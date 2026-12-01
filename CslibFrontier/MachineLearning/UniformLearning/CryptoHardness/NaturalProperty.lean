@@ -16,7 +16,13 @@ import CslibFrontier.Probability.PMF.Uniform
 public import Cslib.Probability.PMF
 
 /-!
-# Learners yield natural properties
+# Low-agreement `P/poly`-natural properties from accurate small-seed learners
+
+This module formalizes an intermediate `P/poly`-natural property step for accurate or
+confidence-amplified membership-query learners with `2 ^ O(n)` uniform seeds and circuit tests,
+after [OliveiraSanthanam2017, Theorem 8] (locator unverified). It does **not** prove
+[OliveiraSanthanam2017, Theorem 8, (1) ⇒ (5)], and it does not close the loop with
+`CslibFrontier.MachineLearning.UniformLearning.CIKK`.
 
 A membership-query learner for a class `C` of Boolean functions, with uniform seeds from a finite
 set, separates `C` from most functions. On a member of `C`, its hypothesis agrees with the target at
@@ -30,26 +36,29 @@ on which the averaged agreement is below `θ` (`QueryLearner.lowAgreement`) form
   compare its hypothesis with the table, with `M t + O(M ^ 2)` gates when each test has `t` gates
   (`QueryLearner.complexity_truthTableTest_lowAgreement_le`).
 
-Asymptotically, learners for `SIZE s` with circuit tests and seed sets of size `2 ^ O(n)`, and an
-accuracy gap `θ - p ≥ 2 ^ (-O(n))`, yield a `P/poly`-natural property useful against `SIZE s`
-(`UniformLearning.isNatural_PPoly_and_isUseful_SIZE`). This is the learning-to-natural-property
-direction of [OliveiraSanthanam2017, Theorem 8, (1) ⇒ (5)]; with the converse of
-[CarmosinoImpagliazzoKabanetsKolokolova2016] (`CslibFrontier.MachineLearning.UniformLearning.CIKK`)
-it closes the loop between learning and natural properties.
+Asymptotically, under the restricted hypotheses below, learners for `SIZE s` with circuit tests of
+size `2 ^ O(n)`, uniform seed sets of size `2 ^ O(n)`, and an accuracy gap `θ - p ≥ 2 ^ (-O(n))`
+yield a `P/poly`-natural property useful against `SIZE s`
+(`UniformLearning.isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap`).
 
-The model differs from the source as follows.
-* **Accurate learners.** The theorem needs `(1 - δ) (1 - ε)` to exceed `1 / 2 + q / 2 ^ (n + 1)`, so
-  it covers strong or confidence-amplified learners. The non-trivial learners of
-  [OliveiraSanthanam2017, Theorem 8, item (1)], with error `1 / 2 - 1 / n ^ k` and confidence
-  `1 - 1 / n`, have `(1 - δ) (1 - ε) = (1 - 1 / n) (1 / 2 + 1 / n ^ k)`, which is below `1 / 2` for
-  `k ≥ 2` and `n ≥ 3`; those learners are not covered as stated.
-* **Uniform seeds from a small set.** The learner's seeds are uniform on a set of size `2 ^ O(n)`,
-  so the property averages exactly over all seeds and points instead of sampling them; arbitrary
-  seed distributions are not handled.
-* **Fair-coin bound.** The bound on random functions is the fair-coin argument, not the bound
+The cited Theorem 8 `(1) ⇒ (5)` objective remains open on
+[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175) (related to
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927)):
+* **Accurate learners only (`hgap`).** The step requires `(1 - δ) (1 - ε)` to exceed
+  `1 / 2 + q / 2 ^ (n + 1)` by `2 ^ (-c n)`. The non-trivial learners of
+  [OliveiraSanthanam2017, Theorem 8, item (1)], with error `1 / 2 - 1 / n ^ k` and failure
+  probability `1 / n`, satisfy `(1 - δ) (1 - ε) ≤ 1 / 2 - 1 / n ^ (k + 1) < 1 / 2` for all
+  `k ≥ 2` and `n ≥ 2`, so they strictly violate `hgap`.
+* **`O(n)`-bit uniform seeds (`hΩ`).** Exact averaging over all `|Ω n| * 2 ^ n` pairs restricts the
+  seed space to `Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1))` uniform seeds. This excludes standard
+  randomized learners using `ω(n)` random bits (even `n` uniform `n`-bit examples),
+  `QueryLearner.bestOf` confidence amplification, and `cikkLearner`; arbitrary seed distributions
+  are not handled.
+* **Fair-coin bound.** The bound on random functions is the fair-coin argument rather than
   [OliveiraSanthanam2017, Lemma 4] on hypotheses of small description.
-* **Nonuniform constructivity.** Constructivity is `P/poly`, by circuit size; running time is not
-  modelled, so this is not the `P`- or `BPP`-natural form.
+* **Nonuniform constructivity.** Constructivity is `P/poly` by circuit size rather than uniform
+  `BPP`- or `P`-natural constructivity; running time is not modelled, and source locators are
+  unverified.
 
 ## Main definitions
 
@@ -58,21 +67,23 @@ The model differs from the source as follows.
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.QueryLearner.notMem_lowAgreement`: usefulness.
-* `Cslib.MachineLearning.UniformLearning.QueryLearner.sub_le_dens_lowAgreement`: largeness.
+* `Cslib.MachineLearning.UniformLearning.QueryLearner.notMem_lowAgreement`: usefulness at one
+  input length.
+* `Cslib.MachineLearning.UniformLearning.QueryLearner.sub_le_dens_lowAgreement`: largeness at one
+  input length.
 * `Cslib.MachineLearning.UniformLearning.QueryLearner.complexity_truthTableTest_lowAgreement_le`:
-  constructivity, for one input length.
-* `Cslib.MachineLearning.UniformLearning.isUseful_lowAgreement`,
-  `Cslib.MachineLearning.UniformLearning.isNatural_PPoly_lowAgreement`,
-  `Cslib.MachineLearning.UniformLearning.isNatural_PPoly_and_isUseful_SIZE`: **learners yield
-  natural properties**.
+  circuit-size constructivity at one input length.
+* `Cslib.MachineLearning.UniformLearning.isUseful_lowAgreement`: asymptotic usefulness of
+  `lowAgreement`.
+* `Cslib.MachineLearning.UniformLearning.isNatural_PPoly_lowAgreement_of_card_le_of_gap`,
+  `Cslib.MachineLearning.UniformLearning.isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap`:
+  intermediate `P/poly`-natural steps for accurate small-seed circuit learners, after
+  [OliveiraSanthanam2017, Theorem 8].
 
 ## References
 
 * [I. C. Oliveira, R. Santhanam, *Conspiracies between learning algorithms, circuit lower bounds,
   and pseudorandomness*][OliveiraSanthanam2017]
-* [M. L. Carmosino, R. Impagliazzo, V. Kabanets, A. Kolokolova, *Learning algorithms from natural
-  proofs*][CarmosinoImpagliazzoKabanetsKolokolova2016]
 -/
 
 public section
@@ -98,14 +109,11 @@ theorem notMem_lowAgreement {A : QueryLearner ι Ω}
     {f : (ι → Bool) → Bool} (hf : f ∈ C) : f ∉ A.lowAgreement ((1 - δ) * (1 - ε)) := by
   classical
   have hbad := ENNReal.toReal_le_of_le_ofReal hδ (learns_iff.1 hA f hf)
-  rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal] at hbad
-  have hδ' : (dens {ω | ε < uniformError f ((A ω).eval f)} : ℝ) ≤ δ := by
-    rw [Finset.nnratCast_dens]
-    exact hbad
-  have := le_expect_dens_eq (fun _ : Ω => f) (fun ω => (A ω).eval f) hε hδ'
+  rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, ← Finset.nnratCast_dens]
+    at hbad
   simp only [lowAgreement, Set.mem_ofPred_eq, not_lt]
-  refine this.trans_eq (expect_congr rfl fun ω _ => ?_)
-  simp only [agrees_eq_true_iff]
+  exact (le_expect_dens_eq (fun _ : Ω => f) (fun ω => (A ω).eval f) hε hbad).trans_eq
+    (expect_congr rfl fun _ _ => by simp only [agrees_eq_true_iff])
 
 /-- **The property is large.** If `A` makes at most `q` queries, then for `θ ≤ 1` at least a
 `θ - p` fraction of all functions lie in `A.lowAgreement θ`, where `p = 1 / 2 + q / 2 ^ (N + 1)`
@@ -119,8 +127,7 @@ theorem sub_le_dens_lowAgreement {A : QueryLearner ι Ω} {q : ℕ} (hA : A.Quer
     have h : 𝔼 g, X g = 𝔼 ω, 𝔼 z, (dens {g | A.agrees ω z g = true} : ℝ) := by
       simp only [X, ← Fintype.expect_boole]
       rw [expect_comm]
-      refine expect_congr rfl fun ω _ => ?_
-      rw [expect_comm]
+      exact expect_congr rfl fun ω _ => expect_comm ..
     rw [h]
     exact expect_le univ_nonempty fun ω _ => expect_dens_agrees_le hA ω
   -- pointwise, `θ` is at most the agreement plus the indicator of the property
@@ -204,7 +211,7 @@ universe u
 
 variable {Ω : ℕ → Type u} [∀ n, Fintype (Ω n)] [∀ n, Nonempty (Ω n)]
 
-/-- **Learners yield useful properties.** If, for all large `n`, the learner `A n` with uniform
+/-- Usefulness of the low-agreement property. If, for all large `n`, the learner `A n` with uniform
 seeds learns `C n` with error `ε n ≤ 1` and confidence `1 - δ n ≤ 1`, then the low-agreement
 property is useful against every class `Λ` whose languages eventually have their slices in `C`. -/
 theorem isUseful_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)}
@@ -217,11 +224,15 @@ theorem isUseful_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)}
   filter_upwards [hA, hΛ L hL] with n hn hLn
   exact notMem_lowAgreement hn (hε n) (hδ n) hLn
 
-/-- Learners for `C` with circuit tests of size `2 ^ O(n)`, seed sets of size `2 ^ O(n)` and an
-accuracy gap of `2 ^ (-O(n))` above `1 / 2 + q / 2 ^ (n + 1)` make the low-agreement property
-`P/poly`-natural. -/
-theorem isNatural_PPoly_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q t : ℕ → ℕ}
-    {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
+/-- An intermediate `P/poly`-natural step for accurate small-seed circuit learners, after
+[OliveiraSanthanam2017, Theorem 8] (locator unverified) and not the cited theorem. Learners with
+circuit tests of size `2 ^ O(n)`, uniform seed sets of size `2 ^ O(n)` (`hΩ`) and an accuracy gap
+of `2 ^ (-O(n))` above `1 / 2 + q / 2 ^ (n + 1)` (`hgap`) make the low-agreement property
+`P/poly`-natural. The `hgap`, `O(n)`-bit seed and nonuniform `P/poly` restrictions leave the
+faithful Theorem 8 `(1) ⇒ (5)` objective open on
+[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
+theorem isNatural_PPoly_lowAgreement_of_card_le_of_gap {A : ∀ n, QueryLearner (Fin n) (Ω n)}
+    {q t : ℕ → ℕ} {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
     (hε : ∀ n, 0 ≤ ε n ∧ ε n ≤ 1) (hδ : ∀ n, 0 ≤ δ n)
     (hgap : ∀ᶠ n in atTop,
@@ -231,29 +242,22 @@ theorem isNatural_PPoly_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q
   refine ⟨_, fun n => le_rfl, ⟨c, ?_⟩, ?_⟩
   · -- largeness
     filter_upwards [hgap] with n hn
-    have hθ : (1 - δ n) * (1 - ε n) ≤ 1 := by
-      nlinarith [hε n, hδ n]
+    have hθ : (1 - δ n) * (1 - ε n) ≤ 1 := by nlinarith [hε n, hδ n]
     obtain ⟨B, hBq, hB⟩ := (hA n).exists_queriesAtMost
-    have hagr (ω : Ω n) (z : BitString n) (g : BooleanFunction n) :
-        B.agrees ω z g = (A n).agrees ω z g := by
-      rw [Bool.eq_iff_iff, agrees_eq_true_iff, agrees_eq_true_iff, hB]
     have hAB : (A n).lowAgreement ((1 - δ n) * (1 - ε n)) =
         B.lowAgreement ((1 - δ n) * (1 - ε n)) := by
-      simp only [lowAgreement, hagr]
+      simp only [lowAgreement, agrees_eq_true_iff, hB]
     have hd := sub_le_dens_lowAgreement hBq hθ
     rw [← hAB, Fintype.card_fin] at hd
     have hset : (A n).lowAgreement ((1 - δ n) * (1 - ε n)) =
         ↑({g | g ∈ (A n).lowAgreement ((1 - δ n) * (1 - ε n))} : Finset (BooleanFunction n)) := by
-      ext g
-      simp
-    rw [hset, Set.ncard_coe_finset]
+      ext; simp
+    rw [hset, Set.ncard_coe_finset, mul_comm]
     rw [Finset.nnratCast_dens, Fintype.card_fun, Fintype.card_bool, Fintype.card_fun,
       Fintype.card_fin, Fintype.card_bool] at hd
-    have h3 : (0 : ℝ) < 2 ^ (c * n) := by positivity
     have key := hn.trans hd
-    rw [inv_le_iff_one_le_mul₀ h3, div_mul_eq_mul_div, le_div_iff₀ (by positivity), one_mul]
-      at key
-    rw [mul_comm]
+    rw [inv_le_iff_one_le_mul₀ (by positivity), div_mul_eq_mul_div, le_div_iff₀ (by positivity),
+      one_mul] at key
     exact_mod_cast key
   · -- constructivity: the tests have `2 ^ O(n)` gates
     refine truthTableLanguage_mem_PPoly_of_complexity_le _
@@ -269,13 +273,22 @@ theorem isNatural_PPoly_lowAgreement {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q
     refine (complexity_truthTableTest_lowAgreement_le (hA n).isCircuitTest _).trans ?_
     gcongr
 
-/-- **Learners yield natural properties** [OliveiraSanthanam2017, Theorem 8]. Let `A n` have
-circuit tests of size `t n ≤ 2 ^ (c (n + 1))` with `q n` queries and uniform seeds from a set of
-size at most `2 ^ (c (n + 1))`. Suppose that for all large `n` it learns the functions with
-circuits of at most `s n` gates with error `ε n ∈ [0, 1]` and confidence `1 - δ n ≤ 1`, with
-accuracy `(1 - δ n) (1 - ε n)` at least `2 ^ (-c n)` above `1 / 2 + q n / 2 ^ (n + 1)`. Then the
-low-agreement property is `P/poly`-natural and useful against `SIZE s`. -/
-theorem isNatural_PPoly_and_isUseful_SIZE {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q t s : ℕ → ℕ}
+/-- An intermediate step toward [OliveiraSanthanam2017, Theorem 8] (locator unverified) for
+accurate or confidence-amplified learners with `O(n)`-bit uniform seeds and nonuniform circuit
+tests; this is **not** Oliveira–Santhanam Theorem 8 `(1) ⇒ (5)`. Let `A n` have circuit tests of
+size `t n ≤ 2 ^ (c (n + 1))` with `q n` queries and uniform seeds from a set of size at most
+`2 ^ (c (n + 1))`. Suppose that for all large `n` it learns the functions with circuits of at most
+`s n` gates with error `ε n ∈ [0, 1]` and confidence `1 - δ n ≤ 1`, with accuracy
+`(1 - δ n) (1 - ε n)` at least `2 ^ (-c n)` above `1 / 2 + q n / 2 ^ (n + 1)`. Then the
+low-agreement property is `P/poly`-natural and useful against `SIZE s`.
+
+Weak `(1 / 2 - 1 / n ^ k, 1 / n)` learners strictly violate `hgap` for all `k ≥ 2, n ≥ 2`, `hΩ`
+excludes `ω(n)`-bit randomized learners, `QueryLearner.bestOf` amplification and `cikkLearner`, and
+constructivity is nonuniform `P/poly` rather than uniform `BPP`- or `P`-natural. The faithful
+Theorem 8 `(1) ⇒ (5)` objective remains open on
+[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
+theorem isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
+    {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q t s : ℕ → ℕ}
     {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
     (hL : ∀ᶠ n in atTop, (A n).Learns (Cslib.Probability.PMF.uniformOfFintype (Ω n))
@@ -285,7 +298,7 @@ theorem isNatural_PPoly_and_isUseful_SIZE {A : ∀ n, QueryLearner (Fin n) (Ω n
       ((2 : ℝ) ^ (c * n))⁻¹ ≤ (1 - δ n) * (1 - ε n) - (1 / 2 + q n / 2 ^ (n + 1))) :
     IsNatural PPoly (fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n))) ∧
       IsUseful (SIZE s) fun n => (A n).lowAgreement ((1 - δ n) * (1 - ε n)) :=
-  ⟨isNatural_PPoly_lowAgreement hΩ ht hA hε hδ hgap,
+  ⟨isNatural_PPoly_lowAgreement_of_card_le_of_gap hΩ ht hA hε hδ hgap,
     isUseful_lowAgreement hL (fun n => (hε n).2) hδ fun _ hL' => Eventually.of_forall hL'⟩
 
 end Cslib.MachineLearning.UniformLearning

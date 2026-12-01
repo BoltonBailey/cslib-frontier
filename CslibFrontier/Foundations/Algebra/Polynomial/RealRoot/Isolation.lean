@@ -179,7 +179,7 @@ theorem natDegree_ge_two_of_two_roots {cs : List ℚ} (hsep : (ofCoeffList cs).S
     (hβ : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot β) (hne : α ≠ β) :
     2 ≤ (ofCoeffList cs).natDegree := by
   let pR := (ofCoeffList cs).map (algebraMap ℚ ℝ)
-  have hpR0 : pR ≠ 0 := (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
+  have hpR0 : pR ≠ 0 := Polynomial.map_ne_zero hsep.ne_zero
   have hsub : ({α, β} : Finset ℝ) ⊆ pR.roots.toFinset := Finset.insert_subset
     (Multiset.mem_toFinset.mpr ((mem_roots hpR0).mpr hα))
     (Finset.singleton_subset_iff.mpr (Multiset.mem_toFinset.mpr ((mem_roots hpR0).mpr hβ)))
@@ -208,9 +208,8 @@ private theorem mem_roots_filter_iff {cs : List ℚ} (hsep : (ofCoeffList cs).Se
     r ∈ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.filter
         (fun x : ℝ => (u : ℝ) < x ∧ x ≤ (v : ℝ)) ↔
       (u : ℝ) < r ∧ r ≤ (v : ℝ) ∧ ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r := by
-  have hpR0 : (ofCoeffList cs).map (algebraMap ℚ ℝ) ≠ 0 :=
-    (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
-  simp only [Finset.mem_filter, Multiset.mem_toFinset, mem_roots hpR0]
+  simp only [Finset.mem_filter, Multiset.mem_toFinset,
+    mem_roots (Polynomial.map_ne_zero hsep.ne_zero)]
   tauto
 
 private theorem unique_root_Ioc_of_card_eq_one {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
@@ -306,9 +305,8 @@ private theorem refineLeftLoop_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Sep
         ⟨lt_of_not_ge fun hrm => hnoL hur hrm hrr, hrv, hrr⟩⟩⟩
     · rw [ite_eq_right hvm_eq]
       have hcntL : sturmVariationsList (sturmSeqList cs) u - vm = 1 := by
-        dsimp only [vm, m] at *; rw [← hvu]; omega
-      have hcntR : vm - sturmVariationsList (sturmSeqList cs) v = 0 := by
-        dsimp only [vm, m] at *; rw [← hvv]; omega
+        rw [← hvu]; omega
+      have hcntR : vm - sturmVariationsList (sturmSeqList cs) v = 0 := by rw [← hvv]; omega
       have hle_m : ∀ {r : ℝ}, r ≤ v →
           ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r → r ≤ m := fun hrv hrr =>
         le_of_not_gt fun hmr => no_root_Ioc_of_card_eq_zero hsep hmv.le hcntR hmr hrv hrr
@@ -425,29 +423,26 @@ private theorem isolateIoc_spec {cs : List ℚ} (hsep : (ofCoeffList cs).Separab
     have hvu_ge : vv ≤ vu := hvu ▸ hvv ▸ sturmVariationsList_antitone hsep huv
     unfold isolateIoc; dsimp only
     split_ifs with hc0 hc1
-    · exact ⟨fun _ h => absurd h List.not_mem_nil, List.Pairwise.nil, by rw [hc0, List.length_nil],
-        fun _ h => absurd h List.not_mem_nil, fun _ ⟨hur, hrv, hrr⟩ =>
+    · exact ⟨fun _ h => (nomatch h), List.Pairwise.nil, by rw [hc0, List.length_nil],
+        fun _ h => (nomatch h), fun _ ⟨hur, hrv, hrr⟩ =>
           (no_root_Ioc_of_card_eq_zero hsep huv (hvu ▸ hvv ▸ hc0) hur hrv hrr).elim⟩
     · have huv_lt : u < v := lt_of_le_of_ne huv fun h => by subst h; omega
       have hwidth0 : (v - u : ℝ) ≤ 2 * (cauchyBoundNat cs : ℝ) := hwidth.trans
         (div_le_self (by positivity) (by exact_mod_cast Nat.one_le_pow depth 2 (by omega)))
       obtain ⟨hiso, hlow, hup, hstrict, hequiv⟩ :=
         refineLeftRoot_spec hsep huv_lt hvu hvv hc1 hwidth0
-      exact ⟨by rintro _ h; obtain rfl := List.mem_singleton.mp h; exact ⟨hiso, hlow, hup, hstrict⟩,
+      exact ⟨List.forall_mem_singleton.mpr ⟨hiso, hlow, hup, hstrict⟩,
         List.pairwise_singleton _ _, by rw [List.length_singleton, hc1],
-        fun _ h r hr => by obtain rfl := List.mem_singleton.mp h
-                           exact ⟨((hequiv r).mp hr).1, ((hequiv r).mp hr).2.1⟩,
-        fun r hr => ⟨_, List.mem_singleton_self _, ((hequiv r).mpr hr).1,
-          ((hequiv r).mpr hr).2.1⟩⟩
+        List.forall_mem_singleton.mpr fun r hr => ((hequiv r).mp hr).imp_right And.left,
+        fun r hr => ⟨_, List.mem_singleton_self _, ((hequiv r).mpr hr).imp_right And.left⟩⟩
     · cases fuel with
       | zero =>
         exfalso
-        have hpR0 : (ofCoeffList cs).map (algebraMap ℚ ℝ) ≠ 0 :=
-          (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
         have hcard : 2 ≤ (((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.filter
             (fun r => (u : ℝ) < r ∧ r ≤ (v : ℝ))).card := by
           rw [← card_roots_Ioc_eq hsep huv, ← hvu, ← hvv]; omega
-        obtain ⟨_, _, hα, hβ, huα, hαβ, hβv⟩ := exists_two_roots_Ioc_of_two_le hpR0 hcard
+        obtain ⟨_, _, hα, hβ, huα, hαβ, hβv⟩ := exists_two_roots_Ioc_of_two_le
+          (Polynomial.map_ne_zero hsep.ne_zero) hcard
         exact not_two_roots_of_width_le hsep hα hβ hαβ huα.le hβv (by omega) hwidth
       | succ fuel' =>
         let m := (u + v) / 2
@@ -471,7 +466,8 @@ private theorem isRoot_mem_cauchyIoc {cs : List ℚ} (hsep : (ofCoeffList cs).Se
     (hr : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r) :
     ((-(cauchyBoundNat cs : ℚ) : ℚ) : ℝ) < r ∧ r ≤ ((cauchyBoundNat cs : ℚ) : ℝ) := by
   have hcb := abs_lt.mp (abs_lt_cauchyBoundNat_of_isRoot hsep.ne_zero hr)
-  exact ⟨by push_cast; exact hcb.1, by push_cast; exact hcb.2.le⟩
+  push_cast
+  exact ⟨hcb.1, hcb.2.le⟩
 
 private theorem isolateRoots_spec_aux {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
     let b : ℚ := (cauchyBoundNat cs : ℚ)
@@ -486,8 +482,7 @@ private theorem isolateRoots_spec_aux {cs : List ℚ} (hsep : (ofCoeffList cs).S
   let b : ℚ := (cauchyBoundNat cs : ℚ)
   have hspec := isolateIoc_spec hsep (mignotteBisectionDepth cs) 0 (-b) b _ _
     (Nat.zero_add _) (by have : (0 : ℚ) ≤ b := Nat.cast_nonneg _; linarith) rfl rfl
-    (by simp only [b, Rat.cast_neg, sub_neg_eq_add, pow_zero, div_one, Rat.cast_natCast, two_mul,
-      le_rfl])
+    (by simp [b, two_mul])
   have heq : isolateRoots cs =
       isolateIoc (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
         (mignotteBisectionDepth cs) (-b) b (sturmVariationsList (sturmSeqList cs) (-b))
@@ -536,8 +531,8 @@ theorem isolateRoots_complete {cs : List ℚ} (hsep : (ofCoeffList cs).Separable
     fun j ⟨hj_low, hj_up⟩ => by_contra fun hne => ?_⟩
   rw [Fin.getElem_fin] at hj_low hj_up
   rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hne) with hlt | hlt
-  · exact (hpw j.1 k j.2 hk_lt hlt).lt_of_le hj_up (by rw [hk_eq]; exact hlow) hr |>.false
-  · exact (hpw k j.1 hk_lt j.2 hlt).lt_of_le (by rw [hk_eq]; exact hup) hj_low hr |>.false
+  · exact (hpw j.val k j.isLt hk_lt hlt).lt_of_le hj_up (by rw [hk_eq]; exact hlow) hr |>.false
+  · exact (hpw k j.val hk_lt j.isLt hlt).lt_of_le (by rw [hk_eq]; exact hup) hj_low hr |>.false
 
 /-- The number of isolating intervals returned by `isolateRoots cs` equals the number of real
 roots of `(ofCoeffList cs).map (algebraMap ℚ ℝ)`. -/
@@ -547,33 +542,34 @@ theorem isolateRoots_length_eq_card_roots {cs : List ℚ} (hsep : (ofCoeffList c
   let b : ℚ := (cauchyBoundNat cs : ℚ)
   rw [(isolateRoots_spec_aux hsep).2.2.1,
     card_roots_Ioc_eq hsep (by have : (0 : ℚ) ≤ b := Nat.cast_nonneg _; linarith)]
-  have hpR0 := (Polynomial.map_ne_zero_iff (algebraMap ℚ ℝ).injective).mpr hsep.ne_zero
   congr 1; ext r
-  simp only [Finset.mem_filter, Multiset.mem_toFinset, and_iff_left_iff_imp]
-  exact fun hr => isRoot_mem_cauchyIoc hsep ((mem_roots hpR0).mp hr)
+  simp only [Finset.mem_filter, Multiset.mem_toFinset, mem_roots', and_iff_left_iff_imp]
+  exact fun hr => isRoot_mem_cauchyIoc hsep hr.2
 
 /-- The unique real root inside the `i`-th isolating interval of `isolateRoots cs`. -/
 noncomputable def isolatedRoot {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     (i : Fin (isolateRoots cs).length) :
     {r : ℝ // ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r} :=
   let I := (isolateRoots cs)[i]
-  let hex := (isolateRoots_isIsolatingFor hsep I (List.getElem_mem i.2)).2.exists
+  let hex := (isolateRoots_isIsolatingFor hsep I (List.getElem_mem i.isLt)).2.exists
   ⟨Classical.choose hex, let ⟨_, _, hroot⟩ := Classical.choose_spec hex; hroot⟩
 
 /-- Membership of `isolatedRoot hsep i` in the `i`-th isolating interval of `isolateRoots cs`. -/
 theorem isolatedRoot_mem {cs : List ℚ} (hsep : (ofCoeffList cs).Separable)
     (i : Fin (isolateRoots cs).length) :
     let I := (isolateRoots cs)[i]
-    let r := (isolatedRoot hsep i).1
+    let r := (isolatedRoot hsep i).val
     (I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) :=
-  let hex := (isolateRoots_isIsolatingFor hsep (isolateRoots cs)[i] (List.getElem_mem i.2)).2.exists
+  let hex :=
+    (isolateRoots_isIsolatingFor hsep (isolateRoots cs)[i] (List.getElem_mem i.isLt)).2.exists
   ⟨(Classical.choose_spec hex).1, (Classical.choose_spec hex).2.1⟩
 
 /-- The isolated real roots are strictly increasing across `Fin (isolateRoots cs).length`. -/
 theorem isolatedRoot_strictMono {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
-    StrictMono (fun i : Fin (isolateRoots cs).length => (isolatedRoot hsep i).1) := fun i j hij =>
-  (List.pairwise_iff_getElem.mp (isolateRoots_intervalGapOk hsep) i.1 j.1 i.2 j.2 hij).lt_of_le
-    (isolatedRoot_mem hsep i).2 (isolatedRoot_mem hsep j).1 (isolatedRoot hsep i).2
+    StrictMono (fun i : Fin (isolateRoots cs).length => (isolatedRoot hsep i).val) := fun i j hij =>
+  (List.pairwise_iff_getElem.mp
+    (isolateRoots_intervalGapOk hsep) i.val j.val i.isLt j.isLt hij).lt_of_le
+    (isolatedRoot_mem hsep i).2 (isolatedRoot_mem hsep j).1 (isolatedRoot hsep i).property
 
 /-- Exact bijection between isolating interval indices `Fin (isolateRoots cs).length` and the set
 of real roots `{r : ℝ // ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot r}`. -/
@@ -582,9 +578,9 @@ theorem isolateRoots_bijective {cs : List ℚ} (hsep : (ofCoeffList cs).Separabl
   ⟨fun _ _ h => (isolatedRoot_strictMono hsep).injective (congrArg Subtype.val h),
     fun ⟨r, hr⟩ => by
       obtain ⟨i, hi_mem, _⟩ := isolateRoots_complete hsep hr
-      have huniq := (isolateRoots_isIsolatingFor hsep _ (List.getElem_mem i.2)).2
+      have huniq := (isolateRoots_isIsolatingFor hsep _ (List.getElem_mem i.isLt)).2
       exact ⟨i, Subtype.ext (huniq.unique
-        ⟨(isolatedRoot_mem hsep i).1, (isolatedRoot_mem hsep i).2, (isolatedRoot hsep i).2⟩
+        ⟨(isolatedRoot_mem hsep i).1, (isolatedRoot_mem hsep i).2, (isolatedRoot hsep i).property⟩
         ⟨hi_mem.1, hi_mem.2, hr⟩)⟩⟩
 
 theorem sturmVariationsList_cauchy_sub_le {cs : List ℚ} (hsep : (ofCoeffList cs).Separable) :
@@ -641,24 +637,24 @@ theorem polySeparable {p : ℚ[X]} (hsq : Squarefree p) :
 noncomputable def polyIsolatedRoot {p : ℚ[X]} (hsq : Squarefree p)
     (i : Fin (isolatePolyRoots p).length) :
     {r : ℝ // (p.map (algebraMap ℚ ℝ)).IsRoot r} :=
-  let r := (isolatedRoot (polySeparable hsq) i).1
+  let r := (isolatedRoot (polySeparable hsq) i).val
   ⟨r, (congrArg (fun q : ℚ[X] => (q.map (algebraMap ℚ ℝ)).IsRoot r)
       (Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree))).mp
-      (isolatedRoot (polySeparable hsq) i).2⟩
+      (isolatedRoot (polySeparable hsq) i).property⟩
 
 /-- Membership of `polyIsolatedRoot hsq i` in the `i`-th isolating interval of
 `isolatePolyRoots p`. -/
 theorem polyIsolatedRoot_mem {p : ℚ[X]} (hsq : Squarefree p)
     (i : Fin (isolatePolyRoots p).length) :
     let I := (isolatePolyRoots p)[i]
-    let r := (polyIsolatedRoot hsq i).1
+    let r := (polyIsolatedRoot hsq i).val
     (I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) :=
   isolatedRoot_mem (polySeparable hsq) i
 
 /-- The isolated real roots of `p.map (algebraMap ℚ ℝ)` are strictly increasing across
 `Fin (isolatePolyRoots p).length`. -/
 theorem polyIsolatedRoot_strictMono {p : ℚ[X]} (hsq : Squarefree p) :
-    StrictMono (fun i : Fin (isolatePolyRoots p).length => (polyIsolatedRoot hsq i).1) :=
+    StrictMono (fun i : Fin (isolatePolyRoots p).length => (polyIsolatedRoot hsq i).val) :=
   isolatedRoot_strictMono (polySeparable hsq)
 
 /-- For any squarefree `p : ℚ[X]`, `polyIsolatedRoot hsq` is a bijection from
@@ -669,6 +665,6 @@ theorem isolatePolyRoots_bijective {p : ℚ[X]} (hsq : Squarefree p) :
   exact ⟨fun _ _ hij => hbij.1 (Subtype.ext (congrArg Subtype.val hij : _)), fun ⟨r, hr⟩ =>
     let ⟨i, hi⟩ := hbij.2 ⟨r,
       (Polynomial.ofCoeffList_coeffsBelow (Nat.lt_succ_self p.natDegree)).symm ▸ hr⟩
-    ⟨i, Subtype.ext (show (polyIsolatedRoot hsq i).1 = r from congrArg Subtype.val hi)⟩⟩
+    ⟨i, Subtype.ext (show (polyIsolatedRoot hsq i).val = r from congrArg Subtype.val hi)⟩⟩
 
 end Cslib.RealRoot

@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
+import CslibFrontier.Foundations.Data.List.Fold
 
 /-! # Direct mapping with the complete original input
 
@@ -42,7 +43,7 @@ theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ 
     (step := fun x mapped value => mapped ++ [f x value]) id' hlist (const []) hstep
     (PolyBounded.of_polynomiallyBounded (fun x => (encIn x).length) hb) (by
       intro x i _
-      simp only [foldlMap, List.nil_append, id_eq]
+      simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq]
       have hlistBound : (encList encA (list x)).length ≤ L (encIn x).length :=
         (hlistSize x).trans (by dsimp [L]; omega)
       have heach : ∀ b ∈ ((list x).take i).map (f x),
@@ -65,6 +66,6 @@ theorem mapWithInput {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ 
       exact (Nat.min_le_right i (list x).length).trans
         ((SizedListEncoding.length_le (encA := encA) (encL := encList encA) (list x)).trans
           hlistBound))
-  simpa only [foldlMap, List.nil_append, id_eq] using hfold
+  simpa only [List.foldl_append_singleton_eq_append_map, List.nil_append, id_eq] using hfold
 
 end Turing.MultiTapeTM.ComputableInPolyTime

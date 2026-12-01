@@ -99,8 +99,6 @@ namespace Cslib.Complexity
 open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean
 open Turing.MultiTapeTM ComputableInPolyTime
 
-attribute [local irreducible] ComputableInPolyTime
-
 variable {α β : Type}
 
 /-! ### Polynomial-time bit-string and binary-number primitives -/
@@ -533,10 +531,10 @@ theorem length_evalCircuitCode (n : ℕ) (code : CircuitCode) (u : List Bool) :
     (evalCircuitCode n code u).length = n :=
   length_padBits n _
 
-/-- On the code of a De Morgan circuit with `n` inputs and `n` outputs, `evalCircuitCode` computes
-the `n`-bit output of the circuit. -/
-theorem evalCircuitCode_code {n : ℕ} (c : Circuit signature n n) (x : Fin n → Bool) :
-    evalCircuitCode n c.code (List.ofFn x) = List.ofFn (c.eval interpretation x) := by
+/-- On the code of a De Morgan circuit with `n` inputs and `m` outputs, `evalCircuitCode m`
+computes the `m`-bit output of the circuit. -/
+theorem evalCircuitCode_code {n m : ℕ} (c : Circuit signature n m) (x : Fin n → Bool) :
+    evalCircuitCode m c.code (List.ofFn x) = List.ofFn (c.eval interpretation x) := by
   rw [evalCircuitCode, evalCircuitOutputs_code, padBits_of_length_eq (List.length_ofFn)]
 
 @[fun_prop]

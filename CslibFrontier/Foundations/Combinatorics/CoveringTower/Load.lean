@@ -154,17 +154,13 @@ theorem sum_be_sq (hj : j ≤ J) : ∑ c, (T.be i n c : ℝ) ^ 2 ≤
       if T.ty e = i then 2 * (n e : ℝ) ^ 2 else 0 := by
     intro e
     by_cases ht : T.ty e = i
-    · rw [ite_eq_left ht]
-      have h3 : ∀ c, (if T.ty e = i ∧ (T.e0 e = c ∨ T.e1 e = c) then (n e : ℝ) ^ 2 else 0) =
-          (if T.e0 e = c then (n e : ℝ) ^ 2 else 0) + if T.e1 e = c then (n e : ℝ) ^ 2 else 0 := by
-        intro c
-        have hne := T.e_ne e
-        by_cases h0 : T.e0 e = c
-        · have h1 : ¬ T.e1 e = c := fun hh => hne (h0.trans hh.symm)
-          simp [ht, h0, h1]
-        · by_cases h1 : T.e1 e = c <;> simp [ht, h0, h1]
-      rw [Finset.sum_congr rfl fun c _ => h3 c, Finset.sum_add_distrib]
-      simp
+    · have hflt : (univ.filter fun c => T.ty e = i ∧ (T.e0 e = c ∨ T.e1 e = c)) =
+          {T.e0 e, T.e1 e} := by
+        ext c
+        simp [ht, eq_comm]
+      rw [ite_eq_left ht, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hflt,
+        Finset.card_pair (T.e_ne e)]
+      push_cast
       ring
     · rw [ite_eq_right ht]
       exact Finset.sum_eq_zero fun c _ => ite_eq_right fun hh => ht hh.1
@@ -227,9 +223,7 @@ theorem sum_end_sq (hj : j < J) :
     intro ω
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun c _ => ?_
-    by_cases hω : T.πV (T.vx i c) = ω
-    · simp [hω]
-    · simp [hω]
+    by_cases hω : T.πV (T.vx i c) = ω <;> simp [hω]
   rw [Finset.sum_congr rfl fun ω _ => e2 ω, Finset.sum_comm]
   refine Finset.sum_congr rfl fun c _ => ?_
   simp
@@ -281,9 +275,7 @@ theorem NN2_nonneg (hb : 0 < b) (m : Sym2 T.Fl → ℕ) : 0 ≤ T.NN2 m := by
   refine mul_nonneg ?_ (Finset.sum_nonneg fun q _ => ?_)
   · have : (0 : ℝ) ≤ b - 1 := by linarith
     positivity
-  · split_ifs
-    · exact le_rfl
-    · exact sq_nonneg _
+  · split_ifs <;> positivity
 
 /-- The norms of the loads of end segments. -/
 theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fin h} {n : T.Ed j → ℕ} :
@@ -311,8 +303,7 @@ theorem end_norm {j : ℕ} (hj : j < J) (hb : 0 < b) (hbD : b ≤ 2 * D) {i : Fi
         ∑ q : Sym2 T.Fl, (T.nEnd i n ω q : ℝ) ^ 2 := by
       refine Finset.sum_le_sum fun q _ => ?_
       split_ifs
-      · exact sq_nonneg _
-      · exact le_rfl
+      exacts [sq_nonneg _, le_rfl]
     have h3 : (0 : ℝ) ≤ ∑ q : Sym2 T.Fl,
         (T.nEnd i n ω q : ℝ) ^ 2 := Finset.sum_nonneg fun q _ => sq_nonneg _
     have h4 : (b : ℝ) * (b - 1) / 2 ≤ (b : ℝ) ^ 2 / 2 := by linarith
@@ -342,7 +333,7 @@ theorem other_le {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : b ≤ 2
         (n e : ℝ) ^ 2)
     (t : T.V (j + 1) i → ℕ)
     (hal : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2)
     (ht : ∀ ω, a₁ * t ω ≤ √(T.NN2 (T.nEnd i n ω)) + a₁) :
     (r : ℝ) * Fintype.card (T.X (j + 1)) / 2 * ∑ e' ∈ univ.filter (fun e' => ¬ T.ty e' = i),
@@ -361,28 +352,28 @@ theorem other_le {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : b ≤ 2
   set f : T.V (j + 1) i → ℝ := fun ω => √(T.NN2 (T.nEnd i n ω)) with hf
   have hf0 : ∀ ω, 0 ≤ f ω := fun ω => Real.sqrt_nonneg _
   have e1 : ∑ e' ∈ univ.filter (fun e' : T.Ed (j + 1) => ¬ T.ty e' = i), (n' e' : ℝ) ^ 2 =
-      ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 := by
-    rw [← Fintype.sum_prod_type' (f := fun ω ν => (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2)]
-    rw [← Equiv.sum_comp (T.nr hj' i) (fun p => (n' ((T.nr hj' i).symm p).1 : ℝ) ^ 2)]
+      ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 := by
+    rw [← Fintype.sum_prod_type' (f := fun ω ν => (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2)]
+    rw [← Equiv.sum_comp (T.nr hj' i) (fun p => (n' ((T.nr hj' i).symm p).val : ℝ) ^ 2)]
     simp only [Equiv.symm_apply_apply]
     exact (Finset.sum_subtype (univ.filter fun e' : T.Ed (j + 1) => ¬ T.ty e' = i)
         (p := fun e' => T.ty e' ≠ i)
       (by simp) fun e' => (n' e' : ℝ) ^ 2)
   rw [e1]
   have h1 : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-      (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 ≤ C₁ * (f ω + a₁) ^ 2 := by
+      (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 ≤ C₁ * (f ω + a₁) ^ 2 := by
     intro ω
     refine (hal ω).trans ?_
     have h2 : (a₁ * (t ω : ℝ)) ^ 2 ≤ (f ω + a₁) ^ 2 :=
       pow_le_pow_left₀ (mul_nonneg ha (Nat.cast_nonneg _)) (ht ω) 2
     calc C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2 = C₁ * (a₁ * (t ω : ℝ)) ^ 2 := by ring
       _ ≤ _ := mul_le_mul_of_nonneg_left h2 hC
-  have h3 : (r : ℝ) * x / 2 * ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 =
-      x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 := by
+  have h3 : (r : ℝ) * x / 2 * ∑ ω, ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 =
+      x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 := by
     rw [← Finset.mul_sum]
     field_simp
   rw [h3]
-  have h4 : x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+  have h4 : x / b * ∑ ω, (r : ℝ) * b / 2 * ∑ ν, (n' ((T.nr hj' i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * (x / b * ∑ ω, (f ω + a₁) ^ 2) := by
     calc _ ≤ x / b * ∑ ω, C₁ * (f ω + a₁) ^ 2 :=
           mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun ω _ => h1 ω) hxb
@@ -414,7 +405,7 @@ theorem kap_le_of_stage {j : ℕ} (hj : j < J) (hr : 0 < r) (hb : 0 < b) (hbD : 
     (hmid : ∀ e', T.ty e' = i → n' e' ≤ ∑ e ∈ univ.filter (fun e => T.πE e = e'), n e)
     (t : T.V (j + 1) i → ℕ)
     (hal : ∀ ω, (r : ℝ) * b / 2 * ∑ ν,
-        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).1 : ℝ) ^ 2 ≤
+        (n' ((T.nr (Nat.succ_le_of_lt hj) i).symm (ω, ν)).val : ℝ) ^ 2 ≤
       C₁ * a₁ ^ 2 * (t ω : ℝ) ^ 2)
     (ht : ∀ ω, a₁ * t ω ≤ √(T.NN2 (T.nEnd i n ω)) + a₁) :
     T.kap n' ≤ ρ * T.kap n + √C₁ * a₁ / b * Fintype.card (T.X (j + 1)) := by

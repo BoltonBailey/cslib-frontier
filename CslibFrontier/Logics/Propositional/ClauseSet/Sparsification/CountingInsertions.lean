@@ -125,11 +125,10 @@ theorem card_counting_marked_le {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ r)
         (ψ t).filter fun C => C ∉ ψ 0 ∧ C.card = j ∧ {l} ⊆ C).card := card_le_card hcover
     _ ≤ ∑ l ∈ literals,
         ((ψ t).filter fun C => C ∉ ψ 0 ∧ C.card = j ∧ {l} ⊆ C).card := card_biUnion_le
-    _ ≤ ∑ _l ∈ literals, 2 * θ (j - 1) := by
-      refine sum_le_sum fun l hl => ?_
-      have hbound := card_counting_newContaining_lt hθ N ψ c H b hstep hchoice (j := j) ht
-        (S := {l}) (by simp) (by simp only [card_singleton]; omega)
-      simpa only [card_singleton] using hbound.le
+    _ ≤ ∑ _l ∈ literals, 2 * θ (j - 1) := sum_le_sum fun l _ =>
+        (card_counting_newContaining_lt hθ N ψ c H b hstep hchoice (j := j) ht
+          (S := {l}) (by simp)
+          (by simp only [card_singleton]; omega)).le
     _ = 4 * declared.card * θ (j - 1) := by
       simp only [sum_const, smul_eq_mul, literals, card_product, card_univ, Fintype.card_bool]
       ring
@@ -154,31 +153,20 @@ theorem countingInsertionCount_eq_present_add_deleted {θ : ℕ → ℕ} (hθ : 
     have hsurv := countingIntro_filter_eq_node_sdiff hθ N ψ c H b hstep hheavy hred hnt hm hj
     have hI : I m = S (m + 1) \ S m := by
       ext C
-      have hsurvC := congrArg (C ∈ ·) hsurv
-      simp only [mem_filter, mem_sdiff, mem_union] at hsurvC
-      simp only [I, S, mem_filter, mem_sdiff, mem_union]
-      tauto
+      have := congrArg (C ∈ ·) hsurv
+      simp only [I, S, mem_filter, mem_sdiff, mem_union] at this ⊢; tauto
     have hD : D m = S m \ S (m + 1) := by
       ext C
-      simp only [D, S, mem_filter, mem_sdiff]
-      tauto
+      simp only [D, S, mem_filter, mem_sdiff]; tauto
     rw [hI, hD, card_sdiff_add_card, card_sdiff_add_card, union_comm]
-  suffices ∀ n, n ≤ N → (∑ m ∈ range n, (I m).card) =
-      (S n).card + ∑ m ∈ range n, (D m).card from this N le_rfl
-  intro n
-  induction n with
-  | zero =>
-    have hS0 : S 0 = ∅ := by
-      apply filter_eq_empty_iff.mpr
-      intro C hC h
-      exact h.1 hC
-    simp [hS0]
-  | succ n ih =>
-    intro hn
-    have hprev := ih (by omega)
-    have hstep := hinc n (by omega)
-    rw [sum_range_succ, sum_range_succ]
-    omega
+  have hS0 : S 0 = ∅ := filter_eq_empty_iff.mpr fun C hC h => h.1 hC
+  have htel : (∑ m ∈ range N, (S (m + 1)).card) = (∑ m ∈ range N, (S m).card) + (S N).card := by
+    simpa only [hS0, card_empty, add_zero] using
+      (sum_range_succ' (fun m => (S m).card) N).symm.trans (sum_range_succ _ _)
+  have hsum := sum_congr (s₁ := range N) rfl fun m hm => hinc m (mem_range.mp hm)
+  simp only [sum_add_distrib, htel] at hsum
+  change (∑ m ∈ range N, (I m).card) = (S N).card + ∑ m ∈ range N, (D m).card
+  exact Nat.add_right_cancel (hsum.trans (by ac_rfl))
 
 /-- Summing the actual one-step deletion charges gives the deletion term of (A.3).
 This part requires both `Choice` priorities and reducedness, but not nontautology. -/
@@ -191,9 +179,8 @@ theorem sum_counting_deleted_marked_le {θ : ℕ → ℕ} (hθ : ∀ r, 1 ≤ θ
   calc
     _ ≤ ∑ m ∈ range N, ∑ i ∈ Ico 1 j, 2 * θ (j - i) *
         ((countingIntro (ψ m) (c m) (H m) (b m) \ (ψ m ∪ ψ 0)).filter
-          fun C => C.card = i).card := by
-      refine sum_le_sum fun m hm => ?_
-      exact card_counting_deleted_marked_le hθ N ψ c H b hstep hchoice hred (mem_range.mp hm) j
+          fun C => C.card = i).card := sum_le_sum fun m hm =>
+      card_counting_deleted_marked_le hθ N ψ c H b hstep hchoice hred (mem_range.mp hm) j
     _ = 2 * ∑ i ∈ Ico 1 j, θ (j - i) * countingInsertionCount N ψ c H b i := by
       rw [sum_comm]
       simp only [countingInsertionCount, mul_sum, mul_assoc]
@@ -228,49 +215,45 @@ theorem countingInsertionCount_le_pow {M : ℕ} (hM : 2 ≤ M)
     (declared : Finset V) (hsupport : ∀ C ∈ ψ 0, ∀ l ∈ C, l.1 ∈ declared)
     {j : ℕ} (hj : 1 ≤ j) :
     countingInsertionCount N ψ c H b j ≤ 4 * (3 * M) ^ (j - 1) * declared.card := by
-  have hθ : ∀ r, 1 ≤ M ^ r := fun r => Nat.one_le_pow r M (by omega)
-  induction j using Nat.strong_induction_on with
-  | _ j ih =>
-    by_cases hj1 : j = 1
-    · subst j
-      have hunit := countingInsertionCount_one_le hθ N ψ c H b hstep
-        (fun i hi => (hchoice i hi).1) hred declared hsupport
-      simp only [Nat.sub_self, pow_zero, mul_one]
-      omega
-    have hj2 : 2 ≤ j := by omega
-    have hrec := countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt
-      declared hsupport hj2
-    have hterm (i : ℕ) (hi : i ∈ Ico 1 j) :
-        M ^ (j - i) * countingInsertionCount N ψ c H b i ≤
-          (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) := by
-      obtain ⟨hi1, hij⟩ := mem_Ico.mp hi
-      have hpow : M ^ (j - i) * M ^ (i - 1) = M ^ (j - 1) := by
-        rw [← pow_add]
-        congr 1
-        omega
-      calc
-        _ ≤ M ^ (j - i) * (4 * (3 * M) ^ (i - 1) * declared.card) :=
-          Nat.mul_le_mul_left _ (ih i hij hi1)
-        _ = (4 * declared.card * (M ^ (j - i) * M ^ (i - 1))) * 3 ^ (i - 1) := by
-          rw [mul_pow]
-          ring
-        _ = _ := by rw [hpow]
-    have hgeom : 1 + 2 * (∑ i ∈ Ico 1 j, (3 : ℕ) ^ (i - 1)) = 3 ^ (j - 1) := by
-      rw [sum_Ico_eq_sum_range]
-      simpa only [Nat.add_sub_cancel_left, Nat.add_sub_cancel, Nat.reduceAdd, mul_comm, add_comm]
-        using geom_sum_mul_add (2 : ℕ) (j - 1)
+  have hθ : ∀ r, 1 ≤ M ^ r := fun r => Nat.one_le_pow r M (zero_lt_two.trans_le hM)
+  rcases Nat.eq_or_lt_of_le hj with h | hj2
+  · subst j
+    simpa using (countingInsertionCount_one_le hθ N ψ c H b hstep
+      (fun i hi => (hchoice i hi).1) hred declared hsupport).trans
+      (Nat.mul_le_mul_right _ (Nat.le_add_left 2 2))
+  have hterm (i : ℕ) (hi : i ∈ Ico 1 j) :
+      M ^ (j - i) * countingInsertionCount N ψ c H b i ≤
+        (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) := by
+    obtain ⟨hi1, hij⟩ := mem_Ico.mp hi
+    have hpow : M ^ (j - i) * M ^ (i - 1) = M ^ (j - 1) := by
+      rw [← pow_add, Nat.sub_add_sub_cancel hij.le hi1]
     calc
-      _ ≤ 4 * declared.card * M ^ (j - 1) +
-          2 * ∑ i ∈ Ico 1 j, M ^ (j - i) * countingInsertionCount N ψ c H b i := hrec
-      _ ≤ 4 * declared.card * M ^ (j - 1) +
-          2 * ∑ i ∈ Ico 1 j, (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) :=
-        Nat.add_le_add_left (Nat.mul_le_mul_left 2 (sum_le_sum hterm)) _
-      _ = (4 * declared.card * M ^ (j - 1)) *
-          (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) := by
-        rw [← mul_sum]
-        ring
-      _ = (4 * declared.card * M ^ (j - 1)) * 3 ^ (j - 1) := by rw [hgeom]
-      _ = _ := by rw [mul_pow]; ring
+      _ ≤ M ^ (j - i) * (4 * (3 * M) ^ (i - 1) * declared.card) :=
+        Nat.mul_le_mul_left _
+          (countingInsertionCount_le_pow hM N ψ c H b hstep hchoice hred hnt declared hsupport hi1)
+      _ = (4 * declared.card * (M ^ (j - i) * M ^ (i - 1))) * 3 ^ (i - 1) := by
+        rw [mul_pow]
+        ac_rfl
+      _ = _ := by rw [hpow]
+  have hgeom : 1 + 2 * (∑ i ∈ Ico 1 j, (3 : ℕ) ^ (i - 1)) = 3 ^ (j - 1) := by
+    rw [sum_Ico_eq_sum_range]
+    simpa only [Nat.add_sub_cancel_left, Nat.add_sub_cancel, Nat.reduceAdd, mul_comm, add_comm]
+      using geom_sum_mul_add (2 : ℕ) (j - 1)
+  calc
+    _ ≤ 4 * declared.card * M ^ (j - 1) +
+        2 * ∑ i ∈ Ico 1 j, M ^ (j - i) * countingInsertionCount N ψ c H b i :=
+      countingInsertionCount_le_rec hθ N ψ c H b hstep hchoice hred hnt declared hsupport hj2
+    _ ≤ 4 * declared.card * M ^ (j - 1) +
+        2 * ∑ i ∈ Ico 1 j, (4 * declared.card * M ^ (j - 1)) * 3 ^ (i - 1) :=
+      Nat.add_le_add_left (Nat.mul_le_mul_left 2 (sum_le_sum hterm)) _
+    _ = (4 * declared.card * M ^ (j - 1)) *
+        (1 + 2 * ∑ i ∈ Ico 1 j, 3 ^ (i - 1)) := by
+      rw [← mul_sum]
+      ring
+    _ = (4 * declared.card * M ^ (j - 1)) * 3 ^ (j - 1) := by rw [hgeom]
+    _ = _ := by rw [mul_pow]; ac_rfl
+termination_by j
+decreasing_by exact hij
 
 /-- The closed insertion bound also holds for any declared-variable budget above the finite
 support's cardinality. No inhabitance or positivity of that budget is required. -/

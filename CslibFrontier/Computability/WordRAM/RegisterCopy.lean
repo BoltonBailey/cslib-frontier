@@ -56,9 +56,7 @@ theorem copyBank_exec (src dst : Fin k → Fin r) (idle : Fin r)
       ∀ j, (∀ i, dst i ≠ j) → y.regs j = x.regs j := by
   induction k generalizing x with
   | zero =>
-    have he : ExecWithin (B := B) w (.op (.copy idle idle)) x x 1 := by
-      convert (ExecWithin.copy (B := B) (w := w) (d := idle) (s := idle) (x := x)) using 1
-      apply Data.ext <;> simp [Data.set]
+    have he : ExecWithin (B := B) w (.op (.copy idle idle)) x x 1 := ExecWithin.copy_self
     exact ⟨x, he, rfl, fun i => Fin.elim0 i, fun _ _ => rfl⟩
   | succ n ih =>
     let a := x.set (dst 0) (x.regs (src 0))

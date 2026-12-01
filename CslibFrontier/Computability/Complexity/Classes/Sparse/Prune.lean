@@ -7,12 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import Mathlib.Data.Finset.Card
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.EraseDupsBy
 
 /-!
 # Pruning a level along a Hausdorff decomposition
@@ -47,13 +54,15 @@ At depth `D` that would put the node at `h` in every `C j`, so outside `L`; the 
 
 The source's `SEARCH-RIGHT` and `SEARCH-LEFT` stop once more than `s` distinct queries have been
 collected, and its `PRUNE` returns the nodes before those that `SEARCH-LEFT` keeps. Here both scans
-are `Cslib.Complexity.Conjunctive.searchRight`, which reads the whole list and does not test its
+are `Cslib.Complexity.BTT.searchRight`, which reads the whole list and does not test its
 first node against the empty set of queries, so `SEARCH-LEFT` from `r` never keeps `r + 1`. The
 positions kept by `SEARCH-RIGHT` are collected as well, which covers the case `r = h`, where the
 source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 ## Main definitions
 
+* `Cslib.Complexity.BTT.hasNewQuery`, `Cslib.Complexity.BTT.searchRight`: the base `SEARCH-RIGHT`
+  scan on an arbitrary list.
 * `Cslib.Complexity.BTT.queriesAt`: the queries of the node at a position.
 * `Cslib.Complexity.BTT.searchRightFrom`, `Cslib.Complexity.BTT.searchLeftFrom`: `SEARCH-RIGHT`
   and `SEARCH-LEFT` on positions.
@@ -62,6 +71,9 @@ source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 ## Main results
 
+* `Cslib.Complexity.BTT.searchRight_sublist`, `Cslib.Complexity.BTT.length_searchRight_le`,
+  `Cslib.Complexity.BTT.mem_searchRight`: `SEARCH-RIGHT` keeps at most `s + 2` nodes and retains
+  the end of every initial run of nodes whose queries lie in a set of at most `s` members.
 * `Cslib.Complexity.BTT.mem_searchRightFrom`, `Cslib.Complexity.BTT.mem_searchLeftFrom`: the
   searches keep the ends of runs of nodes of a set with conjunctive queries (the source's Claims 1
   and 2).
@@ -82,7 +94,113 @@ source's `SEARCH-LEFT` keeps `r + 1`, possibly past the end of the level.
 
 namespace Cslib.Complexity.BTT
 
-open Conjunctive
+/-! ### `SEARCH-RIGHT` -/
+
+section SearchRight
+
+variable {α κ : Type*} [DecidableEq κ] (Q : α → List κ) (s : ℕ)
+
+/-- The test of `SEARCH-RIGHT` at the node `z` after the nodes `pre`, with the queries `Q` and the
+bound `s`: the queries of the nodes `pre` have at most `s` distinct values, and `z` has a query that
+is not among them. -/
+def hasNewQuery (pre : List α) (z : α) : Bool :=
+  decide (((pre.flatMap Q).eraseDupsBy fun u u' => decide (u = u')).length ≤ s) &&
+    (Q z).any fun u => decide (u ∉ pre.flatMap Q)
+
+/-- **`SEARCH-RIGHT`** with the queries `Q` and the bound `s`, on a level in increasing order: keep
+each node whose successor `z` passes `hasNewQuery` with the nodes up to the node, and keep the
+last node. -/
+def searchRight (l : List α) : List α :=
+  (((l.zip l.tail).zipIdx.filter fun ((_, z), j) => hasNewQuery Q s (l.take (j + 1)) z).map
+    fun ((y, _), _) => y) ++ l.drop (l.length - 1)
+
+variable {Q s}
+
+/-- The distinct queries of the nodes `pre` are as many as `hasNewQuery` counts. -/
+private theorem length_eraseDupsBy_flatMap (pre : List α) :
+    ((pre.flatMap Q).eraseDupsBy fun u u' => decide (u = u')).length =
+      (pre.flatMap Q).toFinset.card := by
+  rw [← List.toFinset_card_of_nodup (List.nodup_eraseDupsBy_eq _)]
+  exact congrArg Finset.card (Finset.ext fun _ => by simp [List.mem_eraseDupsBy_eq])
+
+/-- `SEARCH-RIGHT` keeps a sublist of its level. -/
+theorem searchRight_sublist (l : List α) : (searchRight Q s l).Sublist l := by
+  have hmap : (l.consecutivePairs.zipIdx.map fun ((y, _), _) => y) =
+      l.take (l.length - 1) := by
+    rw [← List.dropLast_eq_take, ← List.map_fst_consecutivePairs]
+    exact (List.map_map ..).symm.trans (congrArg (List.map Prod.fst) (List.zipIdx_map_fst 0 _))
+  conv_rhs => rw [← List.take_append_drop (l.length - 1) l]
+  exact (hmap ▸ List.filter_sublist.map _).append (List.Sublist.refl _)
+
+/-- A node passing the test of `SEARCH-RIGHT` raises the number of distinct queries seen: the nodes
+up to any later node have more distinct queries. -/
+private theorem card_lt_of_hasNewQuery {l : List α} {j j' : ℕ} {z : α} (hz : l[j + 1]? = some z)
+    (hnew : hasNewQuery Q s (l.take (j + 1)) z = true) (hjj' : j < j') :
+    ((l.take (j + 1)).flatMap Q).toFinset.card < ((l.take (j' + 1)).flatMap Q).toFinset.card := by
+  rw [hasNewQuery, Bool.and_eq_true, List.any_eq_true] at hnew
+  obtain ⟨-, u, hu, hnotin⟩ := hnew
+  refine Finset.card_lt_card (Finset.ssubset_iff_of_subset ?_ |>.2 ⟨u, ?_, ?_⟩)
+  · intro x hx
+    obtain ⟨y, hy, hxy⟩ := List.mem_flatMap.1 (List.mem_toFinset.1 hx)
+    exact List.mem_toFinset.2 (List.mem_flatMap.2
+      ⟨y, (List.take_prefix_take_left (Nat.succ_le_succ hjj'.le)).subset hy, hxy⟩)
+  · exact List.mem_toFinset.2 (List.mem_flatMap.2 ⟨z, List.mem_of_getElem? (i := j + 1)
+      (by simpa [List.getElem?_take, Nat.succ_lt_succ hjj'] using hz), hu⟩)
+  · simpa using of_decide_eq_true hnotin
+
+/-- **`SEARCH-RIGHT` keeps at most `s + 2` nodes**: the last one, and at most `s + 1` others,
+since each raises the number of distinct queries seen, which is at most `s` when it is kept. -/
+theorem length_searchRight_le (l : List α) : (searchRight Q s l).length ≤ s + 2 := by
+  set P := (l.zip l.tail).zipIdx
+  set F := P.filter fun ((_, z), j) => hasNewQuery Q s (l.take (j + 1)) z
+  set c : ℕ → ℕ := fun j => ((l.take (j + 1)).flatMap Q).toFinset.card
+  have hP : P.Pairwise fun p q => p.2 < q.2 := by
+    have := List.pairwise_lt_range' (s := 0) (n := (l.zip l.tail).length)
+    rwa [← List.zipIdx_map_snd 0, List.pairwise_map] at this
+  have hmemF {p} (hp : p ∈ F) :
+      l[p.2 + 1]? = some p.1.2 ∧ hasNewQuery Q s (l.take (p.2 + 1)) p.1.2 = true :=
+    ⟨List.getElem?_tail ▸
+      (List.getElem?_zip_eq_some.1 (List.mem_zipIdx_iff_getElem?.1 (List.mem_filter.1 hp).1)).2,
+      (List.mem_filter.1 hp).2⟩
+  have hsorted : (F.map fun p => c p.2).Pairwise (· < ·) :=
+    List.pairwise_map.2 ((hP.sublist List.filter_sublist).imp_of_mem
+      fun hp _ hlt => card_lt_of_hasNewQuery (hmemF hp).1 (hmemF hp).2 hlt)
+  have hsub : (F.map fun p => c p.2) ⊆ List.range (s + 1) := by
+    intro n hn
+    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hn
+    have hnew := (hmemF hp).2
+    rw [hasNewQuery, Bool.and_eq_true, decide_eq_true_iff, length_eraseDupsBy_flatMap] at hnew
+    exact List.mem_range.2 (Nat.lt_succ_of_le hnew.1)
+  have hF := List.Nodup.length_le_of_subset (hsorted.imp ne_of_lt) hsub
+  simp only [searchRight, F, P, List.length_append, List.length_map, List.length_drop,
+    List.length_range] at hF ⊢
+  omega
+
+/-- **`SEARCH-RIGHT` keeps the end of a run of nodes whose queries lie in a small set.** If every
+query of the nodes `A` and of `y` lies in a set `K` whose finite subsets have at most `s` members,
+and the node after `y`, if any, has a query outside `K`, then `SEARCH-RIGHT` keeps `y`. -/
+theorem mem_searchRight {K : Set κ} (hc : ∀ T : Finset κ, (∀ u ∈ T, u ∈ K) → T.card ≤ s)
+    {A B : List α} {y : α} (hA : ∀ x ∈ A ++ [y], ∀ u ∈ Q x, u ∈ K)
+    (hB : ∀ z ∈ B.head?, ∃ u ∈ Q z, u ∉ K) : y ∈ searchRight Q s (A ++ y :: B) := by
+  rw [searchRight, List.mem_append]
+  cases B with
+  | nil => exact .inr (by simp)
+  | cons z B =>
+    refine .inl (List.mem_map.2 ⟨((y, z), A.length), List.mem_filter.2 ⟨?_, ?_⟩, rfl⟩)
+    · rw [List.mem_zipIdx_iff_getElem?, List.getElem?_zip_eq_some, List.getElem?_tail]
+      simp
+    · obtain ⟨u, hu, huK⟩ := hB z (by simp)
+      have htake : (A ++ y :: z :: B).take (A.length + 1) = A ++ [y] := by
+        simp [List.take_append]
+      have hW : ∀ u ∈ (A ++ [y]).flatMap Q, u ∈ K := fun u hu => by
+        obtain ⟨x, hx, hux⟩ := List.mem_flatMap.1 hu; exact hA x hx u hux
+      change hasNewQuery Q s ((A ++ y :: z :: B).take (A.length + 1)) z = true
+      rw [htake, hasNewQuery, Bool.and_eq_true, decide_eq_true_iff, length_eraseDupsBy_flatMap,
+        List.any_eq_true]
+      exact ⟨hc _ fun u hu => hW u (List.mem_toFinset.1 hu),
+        u, hu, decide_eq_true fun h => huK (hW u h)⟩
+
+end SearchRight
 
 /-! ### `SEARCH-RIGHT` and `SEARCH-LEFT` on positions -/
 
@@ -95,13 +213,13 @@ def queriesAt (Q : α → List κ) (N : List α) (i : ℕ) : List κ :=
   (N.map Q).getD i []
 
 /-- **`SEARCH-RIGHT` from the position `l`**, with the queries `Q` and the bound `s`: the
-positions of `N` kept by `Cslib.Complexity.Conjunctive.searchRight` on the positions from `l` on,
+positions of `N` kept by `Cslib.Complexity.BTT.searchRight` on the positions from `l` on,
 in increasing order. -/
 def searchRightFrom (Q : α → List κ) (s : ℕ) (N : List α) (l : ℕ) : List ℕ :=
   searchRight (queriesAt Q N) s ((List.range N.length).drop l)
 
 /-- **`SEARCH-LEFT` from the position `r`**, with the queries `Q` and the bound `s`: the positions
-kept by `Cslib.Complexity.Conjunctive.searchRight` on the positions up to `r`, in decreasing
+kept by `Cslib.Complexity.BTT.searchRight` on the positions up to `r`, in decreasing
 order. -/
 def searchLeftFrom (Q : α → List κ) (s : ℕ) (N : List α) (r : ℕ) : List ℕ :=
   searchRight (queriesAt Q N) s (List.range (r + 1)).reverse
@@ -111,12 +229,8 @@ variable {Q : α → List κ} {s : ℕ} {N : List α}
 /-- Splitting the positions from `a` below `c` at `b`. -/
 private theorem range'_split {a b c : ℕ} (hab : a ≤ b) (hbc : b < c) :
     List.range' a (c - a) = List.range' a (b - a) ++ b :: List.range' (b + 1) (c - (b + 1)) := by
-  rw [← List.range'_succ]
-  have happ := List.range'_append_1 (s := a) (m := b - a) (n := c - (b + 1) + 1)
-  rw [show a + (b - a) = b by omega] at happ
-  rw [happ]
-  congr 1
-  omega
+  rw [← List.range'_succ, show c - a = (b - a) + (c - (b + 1) + 1) by omega,
+    ← List.range'_append_1, show a + (b - a) = b by omega]
 
 omit [DecidableEq κ] in
 theorem queriesAt_of_lt {i : ℕ} (hi : i < N.length) : queriesAt Q N i = Q N[i] := by
@@ -139,27 +253,20 @@ theorem mem_searchRightFrom (hC : ∀ y ∈ N, C y ↔ ∀ w ∈ Q y, w ∈ K)
     (hr : r < N.length) (hrun : ∀ i (hi : i < N.length), l ≤ i → i ≤ r → C N[i])
     (hnext : ∀ hr' : r + 1 < N.length, ¬ C N[r + 1]) :
     r ∈ searchRightFrom Q s N l := by
-  have hsplit : (List.range N.length).drop l =
-      List.range' l (r - l) ++ r :: List.range' (r + 1) (N.length - (r + 1)) := by
-    rw [List.range_eq_range', List.drop_range', Nat.zero_add, Nat.mul_one]
-    exact range'_split hlr hr
-  rw [searchRightFrom, hsplit]
+  rw [searchRightFrom, List.range_eq_range', List.drop_range', Nat.zero_add, Nat.mul_one,
+    range'_split hlr hr]
   refine mem_searchRight (K := K) hc (fun x hx w hw => ?_) fun z hz => ?_
-  · have hx' : l ≤ x ∧ x ≤ r := by
-      simp only [List.mem_append, List.mem_range'_1, List.mem_singleton] at hx
-      omega
+  · simp only [List.mem_append, List.mem_range'_1, List.mem_singleton] at hx
     have hxN : x < N.length := by omega
     rw [queriesAt_of_lt hxN] at hw
-    exact (hC _ (List.getElem_mem hxN)).1 (hrun x hxN hx'.1 hx'.2) w hw
+    exact (hC _ (List.getElem_mem hxN)).1 (hrun x hxN (by omega) (by omega)) w hw
   · obtain ⟨rfl, hz'⟩ : z = r + 1 ∧ r + 1 < N.length := by
       rcases hlen : N.length - (r + 1) with _ | k
       · simp [hlen] at hz
       · rw [hlen, List.range'_succ, List.head?_cons, Option.mem_some_iff] at hz
         omega
-    have hout := hnext hz'
-    rw [hC _ (List.getElem_mem hz')] at hout
-    push Not at hout
-    rwa [queriesAt_of_lt hz']
+    rw [queriesAt_of_lt hz']
+    simpa using mt (hC _ (List.getElem_mem hz')).2 (hnext hz')
 
 /-- **`SEARCH-LEFT` keeps the start of a run** (the source's Claim 2). If the nodes at the
 positions from `m` to `r` are in a set `C` whose members are the nodes with all their queries in
@@ -172,18 +279,15 @@ theorem mem_searchLeftFrom (hC : ∀ y ∈ N, C y ↔ ∀ w ∈ Q y, w ∈ K)
     m ∈ searchLeftFrom Q s N r := by
   have hsplit : (List.range (r + 1)).reverse =
       (List.range' (m + 1) (r - m)).reverse ++ m :: (List.range m).reverse := by
-    have hrange : List.range (r + 1) = List.range m ++ m :: List.range' (m + 1) (r - m) := by
-      rw [List.range_eq_range', List.range_eq_range']
-      simpa using range'_split (Nat.zero_le m) (show m < r + 1 by omega)
-    rw [hrange, List.reverse_append, List.reverse_cons, List.append_assoc, List.singleton_append]
+    have hr := range'_split (Nat.zero_le m) (Nat.lt_add_one_of_le hmr)
+    simp only [Nat.sub_zero, Nat.add_sub_add_right, ← List.range_eq_range'] at hr
+    rw [hr, List.reverse_append, List.reverse_cons, List.append_assoc, List.singleton_append]
   rw [searchLeftFrom, hsplit]
   refine mem_searchRight (K := K) hc (fun x hx w hw => ?_) fun z hz => ?_
-  · have hx' : m ≤ x ∧ x ≤ r := by
-      simp only [List.mem_append, List.mem_reverse, List.mem_range'_1, List.mem_singleton] at hx
-      omega
+  · simp only [List.mem_append, List.mem_reverse, List.mem_range'_1, List.mem_singleton] at hx
     have hxN : x < N.length := by omega
     rw [queriesAt_of_lt hxN] at hw
-    exact (hC _ (List.getElem_mem hxN)).1 (hrun x hxN hx'.1 hx'.2) w hw
+    exact (hC _ (List.getElem_mem hxN)).1 (hrun x hxN (by omega) (by omega)) w hw
   · obtain ⟨hm, rfl⟩ : 0 < m ∧ z = m - 1 := by
       rcases m with _ | m
       · simp at hz
@@ -191,10 +295,8 @@ theorem mem_searchLeftFrom (hC : ∀ y ∈ N, C y ↔ ∀ w ∈ Q y, w ∈ K)
           List.head?_cons, Option.mem_some_iff] at hz
         omega
     have hzN : m - 1 < N.length := by omega
-    have hout := hprev hm
-    rw [hC _ (List.getElem_mem hzN)] at hout
-    push Not at hout
-    rwa [queriesAt_of_lt hzN]
+    rw [queriesAt_of_lt hzN]
+    simpa using mt (hC _ (List.getElem_mem hzN)).2 (hprev hm)
 
 end Search
 
@@ -226,9 +328,8 @@ def prune (Q : ℕ → α → List κ) (s D : ℕ) (N : List α) : List α :=
 variable {Q : ℕ → α → List κ} {s D : ℕ} {N : List α}
 
 theorem prune_sublist : (prune Q s D N).Sublist N := by
-  have h := (List.filter_sublist (l := N.zip (List.range N.length))
+  simpa [prune, List.map_fst_zip] using (List.filter_sublist (l := N.zip (List.range N.length))
     (p := fun p => decide (p.2 ∈ prunePositions Q s N D 0 [0]))).map Prod.fst
-  rwa [List.map_fst_zip (by simp)] at h
 
 /-- A node at a collected position is kept. -/
 theorem getElem_mem_prune_of_mem {h : ℕ} (hh : h < N.length)
@@ -265,30 +366,24 @@ theorem length_prunePositions_le (n d : ℕ) (starts : List ℕ) :
       calc 2 * n * left.length * X ≤ 2 * n * (starts.length * P ^ 2) * X := by gcongr
         _ = 2 * n * Y := by ring
     have hgoal : 2 * (n + 1) * starts.length * P ^ (2 * (n + 1)) = 2 * (n + 1) * Y := by
-      rw [show 2 * (n + 1) = 2 + 2 * n by ring, pow_add]
+      rw [Nat.mul_add, mul_one, pow_add]
       ring
     rw [hgoal]
-    have := hright.trans h1
-    have := hleft.trans h2
-    have := hrec.trans h3
-    nlinarith
+    nlinarith [hright.trans h1, hleft.trans h2, hrec.trans h3]
 
 /-- **`PRUNE` keeps at most `2 D (s + 2) ^ (2 D)` nodes.** -/
 theorem length_prune_le : (prune Q s D N).length ≤ 2 * D * (s + 2) ^ (2 * D) := by
   set I := prunePositions Q s N D 0 [0]
   have hnodup : (((N.zip (List.range N.length)).filter fun p => decide (p.2 ∈ I)).map
-      Prod.snd).Nodup := by
-    refine List.Nodup.sublist (List.filter_sublist.map _) ?_
-    rw [List.map_snd_zip (by simp)]
-    exact List.nodup_range
+      Prod.snd).Nodup :=
+    List.Nodup.sublist (List.filter_sublist.map _)
+      (by simpa [List.map_snd_zip] using List.nodup_range)
   have hsub : (((N.zip (List.range N.length)).filter fun p => decide (p.2 ∈ I)).map
-      Prod.snd) ⊆ I := by
-    intro i hi
+      Prod.snd) ⊆ I := fun i hi => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hi
     simpa using (List.mem_filter.1 hp).2
-  have := (hnodup.length_le_of_subset hsub).trans (length_prunePositions_le D 0 [0])
   rw [prune, List.length_map]
-  simpa using this
+  simpa using (hnodup.length_le_of_subset hsub).trans (length_prunePositions_le D 0 [0])
 
 variable {C : ℕ → α → Prop} {K : ℕ → Set κ} {h : ℕ}
 
@@ -302,16 +397,13 @@ private theorem exists_run_end {P : ℕ → Prop} {h n : ℕ} (hP : P h) (hn : h
     have := Nat.find_min hex hjr
     push Not at this
     exact this hj
-  refine ⟨Nat.find hex, hhr, ?_, fun i hi hir => ?_, fun hr1 => ?_⟩
+  refine ⟨Nat.find hex, hhr, ?_, fun i hi hir => ?_, fun _ => hstop.resolve_left (by omega)⟩
   · by_contra hrn
     have := hmin (n - 1) (by omega) (by omega)
     omega
   · induction i, hi using Nat.le_induction with
     | base => exact hP
     | succ i hhi _ => exact (hmin i hhi (by omega)).2
-  · rcases hstop with h1 | h1
-    · omega
-    · exact h1
 
 /-- The start of the longest run of positions satisfying `P` up to `r`. -/
 private theorem exists_run_start {P : ℕ → Prop} {a r : ℕ} (ha : ∀ i, a ≤ i → i ≤ r → P i) :
@@ -319,10 +411,8 @@ private theorem exists_run_start {P : ℕ → Prop} {a r : ℕ} (ha : ∀ i, a �
   classical
   have hex : ∃ m, ∀ i, m ≤ i → i ≤ r → P i := ⟨a, ha⟩
   refine ⟨Nat.find hex, Nat.find_min' hex ha, Nat.find_spec hex, fun hm hP => ?_⟩
-  refine Nat.find_min hex (show Nat.find hex - 1 < Nat.find hex by omega) fun i hi hir => ?_
-  rcases Nat.eq_or_lt_of_le hi with heq | hlt
-  · rwa [← heq]
-  · exact Nat.find_spec hex i (by omega) hir
+  refine Nat.find_min hex (Nat.sub_lt hm one_pos) fun i hi hir => ?_
+  exact (Nat.eq_or_lt_of_le hi).elim (· ▸ hP) fun _ => Nat.find_spec hex i (by omega) hir
 
 /-- **`PRUNE` collects the last position of the level in `L`** (the source's Claim 3), from any
 start position `l ≤ h` at depth `d` whose run of nodes in `C (2 d)` reaches `h`. -/
@@ -336,29 +426,23 @@ private theorem mem_prunePositions (hh : h < N.length)
       h ∈ prunePositions Q s N n d starts := by
   have hmono : ∀ y ∈ N, ∀ j j', j ≤ j' → C j' y → C j y := fun y hy _ _ hjj' =>
     antitone_nat_of_succ_le (f := fun j => C j y) (fun j => hnest j y hy) hjj'
-  intro n
-  induction n with
+  intro n d starts l hd hl hlh hrun
+  induction n generalizing d starts l with
   | zero =>
-    intro d starts l hd _ hlh hrun
     obtain ⟨d', hd', -, hout⟩ := (hleft h hh).1 le_rfl
     exact absurd (hmono _ (List.getElem_mem hh) _ _ (by omega) (hrun h hh hlh le_rfl)) hout
   | succ n ih =>
-    intro d starts l hd hl hlh hrun
     have hdD : d < D := by omega
     /- The longest run of nodes in `C (2 d)` from `l` ends at some `r ≥ h`. -/
     obtain ⟨r, hhr, hrN, hrun', hnext⟩ := exists_run_end
       (P := fun i => ∀ hi : i < N.length, C (2 * d) N[i]) (fun hi => hrun h hi hlh le_rfl) hh
-    have hrunr : ∀ i (hi : i < N.length), l ≤ i → i ≤ r → C (2 * d) N[i] := by
-      intro i hi hli hir
-      rcases le_or_gt i h with hih | hhi
-      · exact hrun i hi hli hih
-      · exact hrun' i hhi.le hir hi
+    have hrunr (i : ℕ) (hi : i < N.length) (hli : l ≤ i) (hir : i ≤ r) : C (2 * d) N[i] :=
+      (le_or_gt i h).elim (hrun i hi hli) fun hhi => hrun' i hhi.le hir hi
     have hr : r ∈ starts.flatMap (searchRightFrom (Q (2 * d)) s N) :=
       List.mem_flatMap.2 ⟨l, hl, mem_searchRightFrom (hQ _ (by omega)) (hc _ (by omega))
         (hlh.trans hhr) hrN hrunr fun hr' hC => hnext hr' fun _ => hC⟩
     /- The nodes after `h` up to `r` are not in `L`, so they are in `C (2 d + 1)`. -/
-    have hodd : ∀ i (hi : i < N.length), h < i → i ≤ r → C (2 * d + 1) N[i] := by
-      intro i hi hhi hir
+    have hodd (i : ℕ) (hi : i < N.length) (hhi : h < i) (hir : i ≤ r) : C (2 * d + 1) N[i] := by
       by_contra hout
       exact absurd ((hleft i hi).2 ⟨d, hdD, hrunr i hi (by omega) hir, hout⟩) (by omega)
     obtain ⟨m, hmh, hrunm, hprev⟩ := exists_run_start
@@ -375,8 +459,8 @@ private theorem mem_prunePositions (hh : h < N.length)
       in `L`, so in `C (2 d + 2)`. -/
       have hmh' : m ≤ h := by
         by_contra hmh'
-        exact hprev (by omega) (by simpa [show m - 1 = h by omega] using fun _ : h < N.length =>
-          hCh)
+        have hm1 : m - 1 = h := by omega
+        exact hprev (by omega) (hm1 ▸ fun _ => hCh)
       refine .inr (ih (d + 1) _ m (by omega) (hmem_left (hmh'.trans hhr)) hmh'
         fun i hi hmi hih => ?_)
       obtain ⟨d', hd', hin, hout⟩ := (hleft i hi).1 hih
@@ -385,12 +469,10 @@ private theorem mem_prunePositions (hh : h < N.length)
       · exact absurd (hmono _ (List.getElem_mem hi) _ _ (by omega) hodd') hout
       · exact hmono _ (List.getElem_mem hi) _ _ (by omega) hin
     · /- The node at `h` is not in `C (2 d + 1)`, so the run starts at `m = h + 1`. -/
-      have hm : m = h + 1 := by
-        refine le_antisymm hmh (Nat.succ_le_of_lt (lt_of_not_ge fun hmh' => hCh ?_))
-        exact hrunm h hmh' hhr hh
-      rcases Nat.eq_or_lt_of_le hhr with rfl | hhr'
-      · exact .inl (.inl hr)
-      · exact .inl (.inr ⟨m, hmem_left (by omega), by omega⟩)
+      have hm : m = h + 1 := le_antisymm hmh
+        (Nat.succ_le_of_lt (lt_of_not_ge fun hmh' => hCh (hrunm h hmh' hhr hh)))
+      exact (Nat.eq_or_lt_of_le hhr).elim (fun h => .inl (.inl (h ▸ hr))) fun _ =>
+        .inl (.inr ⟨m, hmem_left (by omega), by omega⟩)
 
 /-- **`PRUNE` keeps the last node of the level in `L`** (the source's Claim 3). Let the sets
 `C j` decrease along `N`, and let `L` be `⋃ d < D, C (2 d) \ C (2 d + 1)` on `N`, whose members in
@@ -420,6 +502,32 @@ section PolyTime
 
 variable {γ α κ : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encK : κ ↪ List Bool}
   [DecidableEq κ]
+
+/-- The test of `SEARCH-RIGHT` is polynomial-time. -/
+theorem computableInPolyTime_hasNewQuery {Q : γ → α → List κ} {s : γ → ℕ}
+    {pre : γ → List α} {z : γ → α}
+    (hQ : ComputableInPolyTime (fun p : γ × α => Q p.1 p.2) (encPair encIn encA) (encList encK))
+    (hs : ComputableInPolyTime s encIn encUnary)
+    (hpre : ComputableInPolyTime pre encIn (encList encA))
+    (hz : ComputableInPolyTime z encIn encA) :
+    ComputableInPolyTime (fun x => hasNewQuery (Q x) (s x) (pre x) (z x)) encIn encBool := by
+  fun_prop [hasNewQuery]
+
+/-- **`SEARCH-RIGHT` is polynomial-time**, for polynomial-time queries, bound and level. -/
+theorem computableInPolyTime_searchRight {Q : γ → α → List κ} {s : γ → ℕ} {l : γ → List α}
+    (hQ : ComputableInPolyTime (fun p : γ × α => Q p.1 p.2) (encPair encIn encA) (encList encK))
+    (hs : ComputableInPolyTime s encIn encUnary)
+    (hl : ComputableInPolyTime l encIn (encList encA)) :
+    ComputableInPolyTime (fun x => searchRight (Q x) (s x) (l x)) encIn (encList encA) := by
+  have htest : ComputableInPolyTime (fun p : γ × ((α × α) × ℕ) =>
+      hasNewQuery (Q p.1) (s p.1) ((l p.1).take (p.2.2 + 1)) p.2.1.2)
+      (encPair encIn (encPair (encPair encA encA) encUnary)) encBool :=
+    computableInPolyTime_hasNewQuery
+      (encIn := encPair encIn (encPair (encPair encA encA) encUnary)) (encA := encA)
+      (Q := fun p : γ × ((α × α) × ℕ) => Q p.1) (s := fun p => s p.1)
+      (pre := fun p => (l p.1).take (p.2.2 + 1)) (z := fun p => p.2.1.2)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  fun_prop [searchRight]
 
 omit [DecidableEq κ] in
 /-- The queries at a position are polynomial-time. -/
@@ -465,13 +573,6 @@ theorem computableInPolyTime_prunePositions {Q : γ → ℕ → α → List κ} 
   induction n generalizing d with
   | zero => exact const _
   | succ n ih =>
-    have hQ' (j : ℕ) : ComputableInPolyTime (fun p : (γ × List ℕ) × α => Q p.1.1 j p.2)
-        (encPair (encPair encIn (encList encUnary)) encA) (encList encK) :=
-      (hQ j).comp (((fst encIn (encList encUnary)).comp (fst _ encA)).prod (snd _ encA))
-    have hs' : ComputableInPolyTime (fun p : γ × List ℕ => s p.1)
-        (encPair encIn (encList encUnary)) encUnary := hs.comp (fst _ _)
-    have hN' : ComputableInPolyTime (fun p : γ × List ℕ => N p.1)
-        (encPair encIn (encList encUnary)) (encList encA) := hN.comp (fst _ _)
     have hright : ComputableInPolyTime
         (fun p : γ × List ℕ => p.2.flatMap (searchRightFrom (Q p.1 (2 * d)) (s p.1) (N p.1)))
         (encPair encIn (encList encUnary)) (encList encUnary) :=
@@ -480,7 +581,7 @@ theorem computableInPolyTime_prunePositions {Q : γ → ℕ → α → List κ} 
         (Q := fun q => Q q.1.1 (2 * d)) (s := fun q => s q.1.1) (N := fun q => N q.1.1)
         (l := fun q => q.2)
         ((hQ (2 * d)).comp ((((fst _ _).comp (fst _ _)).comp (fst _ encA)).prod (snd _ encA)))
-        (hs.comp ((fst _ _).comp (fst _ _))) (hN.comp ((fst _ _).comp (fst _ _))) (snd _ _))
+        (by fun_prop) (by fun_prop) (snd _ _))
     have hleft : ComputableInPolyTime
         (fun p : γ × List ℕ => (p.2.flatMap (searchRightFrom (Q p.1 (2 * d)) (s p.1)
           (N p.1))).flatMap (searchLeftFrom (Q p.1 (2 * d + 1)) (s p.1) (N p.1)))
@@ -490,8 +591,7 @@ theorem computableInPolyTime_prunePositions {Q : γ → ℕ → α → List κ} 
         (Q := fun q => Q q.1.1 (2 * d + 1)) (s := fun q => s q.1.1) (N := fun q => N q.1.1)
         (r := fun q => q.2)
         ((hQ (2 * d + 1)).comp ((((fst _ _).comp (fst _ _)).comp (fst _ encA)).prod
-          (snd _ encA)))
-        (hs.comp ((fst _ _).comp (fst _ _))) (hN.comp ((fst _ _).comp (fst _ _))) (snd _ _))
+          (snd _ encA))) (by fun_prop) (by fun_prop) (snd _ _))
     have hrec := (ih (d + 1)).comp ((fst encIn (encList encUnary)).prod hleft)
     simp only [prunePositions]
     fun_prop
@@ -508,17 +608,10 @@ theorem computableInPolyTime_prune {Q : γ → ℕ → α → List κ} {s : γ �
   have hpos : ComputableInPolyTime (fun x => prunePositions (Q x) (s x) (N x) D 0 [0]) encIn
       (encList encUnary) :=
     (computableInPolyTime_prunePositions hQ hs hN D 0).comp (id'.prod (const _))
-  have hzip : ComputableInPolyTime (fun x => (N x).zip (List.range (N x).length)) encIn
-      (encList (encPair encA encUnary)) :=
-    (zip encA encUnary).comp (hN.prod (range.comp ((length_list encA).comp hN)))
-  have htest : ComputableInPolyTime
-      (fun q : γ × (α × ℕ) => decide (q.2.2 ∈ prunePositions (Q q.1) (s q.1) (N q.1) D 0 [0]))
-      (encPair encIn (encPair encA encUnary)) encBool :=
-    decide_mem (hpos.comp (fst _ _)) ((snd encA encUnary).comp (snd _ _))
   have hfilter := filterWithInput (list := fun x => (N x).zip (List.range (N x).length))
-    (test := fun x p => decide (p.2 ∈ prunePositions (Q x) (s x) (N x) D 0 [0])) hzip htest
-  unfold prune
-  fun_prop
+    (test := fun x p => decide (p.2 ∈ prunePositions (Q x) (s x) (N x) D 0 [0])) (by fun_prop)
+    (decide_mem (hpos.comp (fst _ _)) ((snd encA encUnary).comp (snd _ _)))
+  fun_prop [prune]
 
 end PolyTime
 

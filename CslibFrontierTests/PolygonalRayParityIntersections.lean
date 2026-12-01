@@ -8,6 +8,7 @@ module
 -- upstream: local-only (ordinary straight-observation parity clients)
 
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityIntersections
+import CslibFrontier.Foundations.Geometry.Polygonal.Perturbation
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionCutEnds
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
@@ -724,7 +725,7 @@ example :
     have he : p.finish = c := Finset.mem_singleton.mp h
     have hr := congrArg Complex.re he
     norm_num [p, c] at hr
-  obtain ⟨r, -, hgerm, -, -, hray⟩ :=
+  obtain ⟨r, -, hgerm, -, -, hray, -⟩ :=
     Route.exists_concat_add_rayParity isOpen_univ hconn {c} {c} (fun _ h => h)
       (fun z _ => Set.mem_univ z) p q rfl (Set.mem_univ p.finish) ha
       (u := ⟨1, 1⟩) (by
@@ -834,6 +835,49 @@ example :
     · exact hm
     · simpa [bend] using hε
   exact hmove (bend m).point rfl rfl hdist w hw
+
+-- The observation is the route start. The next node stays fixed and a later bend can move.
+open Classical in
+example :
+    let p (m : ℂ) : Route := ⟨2, ![0, 1, m, 3]⟩
+    ∃ ε : ℝ, 0 < ε ∧ ∀ m : ℂ, dist m ⟨2, 1⟩ < ε →
+      (0 : ℂ) ∈ segment ℝ ((p m).point 0) ((p m).point 1) ∧
+        ∀ u : ℂ, (p m).rayParity u 0 = (p ⟨2, 1⟩).rayParity u 0 := by
+  let p (m : ℂ) : Route := ⟨2, ![0, 1, m, 3]⟩
+  let c : ℂ := ⟨2, 1⟩
+  let K := Complex.reLm ⁻¹' Set.Ici (1 : ℝ)
+  have hK : Convex ℝ K := (convex_Ici _).linear_preimage Complex.reLm
+  have haway {a b : ℂ} (ha : a ∈ K) (hb : b ∈ K) :
+      (0 : ℂ) ∉ segment ℝ a b := by
+    intro h
+    have hh := hK.segment_subset ha hb h
+    change (1 : ℝ) ≤ (0 : ℂ).re at hh
+    norm_num at hh
+  obtain ⟨ε, hε, hmove⟩ :=
+    (p c).exists_pos_rayParity_eq_of_fixed_observation_segments {0}
+  refine ⟨ε, hε, fun m hm => ?_⟩
+  have hdist (i : Fin ((p c).segments + 1)) : dist ((p m).point i) ((p c).point i) < ε := by
+    fin_cases i
+    · simpa [p] using hε
+    · simpa [p] using hε
+    · exact hm
+    · simpa [p] using hε
+  have hfixed (i : Fin (p c).segments)
+      (h : ∃ z ∈ ({0} : Finset ℂ), z ∈ segment ℝ ((p c).point i.castSucc) ((p c).point i.succ)) :
+      (p m).point i.castSucc = (p c).point i.castSucc ∧
+        (p m).point i.succ = (p c).point i.succ := by
+    obtain ⟨z, hz, hzseg⟩ := h
+    rw [Finset.mem_singleton] at hz
+    subst z
+    fin_cases i
+    · exact ⟨rfl, rfl⟩
+    · change (0 : ℂ) ∈ segment ℝ 1 c at hzseg
+      exact (haway (by norm_num [K]) (by norm_num [K, c]) hzseg).elim
+    · change (0 : ℂ) ∈ segment ℝ c 3 at hzseg
+      exact (haway (by norm_num [K, c]) (by norm_num [K]) hzseg).elim
+  obtain ⟨hseg, hpar⟩ :=
+    hmove (p m).point rfl rfl hdist hfixed 0 (Finset.mem_singleton_self 0)
+  exact ⟨(hseg 0).mpr (left_mem_segment ℝ (0 : ℂ) 1), hpar⟩
 
 private def retracedSegment (a b : ℂ) : Route where
   bends := 1
@@ -1001,5 +1045,133 @@ example :
     simp only [Fintype.sum_bool, BooleanRing.add_self, Bool.zero_eq_false]
   · intro z
     simp only [Fintype.sum_bool, BooleanRing.add_self, Bool.zero_eq_false]
+
+-- Remove a strictly negative interval from a horizontal segment with one vertical crossing.
+example :
+    let F := AffineMap.lineMap (k := ℝ) (-2 : ℂ) 2
+    let q := Route.line (-Complex.I) Complex.I
+    (Route.line (-2) (F (1 / 8))).intersectionParity q +
+      (Route.line (F (3 / 8)) 2).intersectionParity q = true := by
+  intro F q
+  classical
+  have hsep : Disjoint (segment ℝ (F (1 / 8)) (F (3 / 8))) q.support := by
+    change Disjoint (segment ℝ (F (1 / 8)) (F (3 / 8))) (Route.line (-Complex.I) Complex.I).support
+    rw [Route.support_line]
+    apply Set.disjoint_left.mpr
+    intro w hw hv
+    rw [segment_eq_image_lineMap] at hw hv
+    obtain ⟨s, hs, hes⟩ := hw
+    obtain ⟨t, _, het⟩ := hv
+    have hneg : w.re < 0 := by
+      rw [← hes]
+      norm_num [F, AffineMap.lineMap_apply_module, Complex.add_re, Complex.smul_re]
+      linarith [hs.1, hs.2]
+    have hzero : w.re = 0 := by
+      rw [← het]
+      simp [AffineMap.lineMap_apply_module, Complex.add_re]
+    exact hneg.ne hzero
+  have hcross : (Route.line (-2) 2).intersectionParity (Route.line (-Complex.I) Complex.I) =
+      true := by
+    rw [Route.intersectionParity_line_line, decide_eq_true_eq]
+    refine ⟨0, ?_, ?_⟩
+    · rw [openSegment_eq_image_lineMap]
+      exact ⟨1 / 2, by norm_num, by norm_num [AffineMap.lineMap_apply_module', Complex.real_smul]⟩
+    · rw [openSegment_eq_image_lineMap]
+      refine ⟨1 / 2, by norm_num, ?_⟩
+      have hs : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
+      rw [AffineMap.lineMap_apply_module, hs, smul_neg, neg_add_cancel]
+  exact (Route.intersectionParity_line_split_of_disjoint (a := -2) (b := 2)
+    (l := 1 / 8) (u := 3 / 8) (by norm_num) (by norm_num) (by norm_num) hsep).symm.trans hcross
+
+private def verticalWithBend : Route :=
+  (Route.line 0 ⟨0, 1⟩).concat (Route.line ⟨0, 1⟩ ⟨0, 2⟩)
+
+private def verticalBend : Fin verticalWithBend.bends := ⟨0, by
+  have h := Route.segments_concat (Route.line 0 ⟨0, 1⟩) (Route.line ⟨0, 1⟩ ⟨0, 2⟩)
+  change verticalWithBend.bends + 1 = 2 at h
+  omega⟩
+
+-- Coincident bends in two routes can be separated while both routes retain odd parity.
+example : ∃ bend : Bool → Fin verticalWithBend.bends → ℂ,
+    bend false verticalBend ≠ bend true verticalBend ∧
+    ∀ i, (verticalWithBend.replaceBends (bend i)).start = 0 ∧
+      (verticalWithBend.replaceBends (bend i)).finish = ⟨0, 2⟩ ∧
+      (verticalWithBend.replaceBends (bend i)).rayParity 1 ⟨-1, 1 / 2⟩ = true := by
+  let z : ℂ := ⟨-1, 1 / 2⟩
+  have hjoin : (Route.line 0 ⟨0, 1⟩).finish = (Route.line ⟨0, 1⟩ ⟨0, 2⟩).start := rfl
+  have hz : z ∉ verticalWithBend.support := by
+    rw [verticalWithBend, Route.support_concat _ _ hjoin, Route.support_line, Route.support_line]
+    rintro (h | h) <;>
+      rw [segment_eq_image_lineMap] at h <;>
+      obtain ⟨t, _, ht⟩ := h <;>
+      have hreal := congrArg Complex.re ht <;>
+      norm_num [z, AffineMap.lineMap_apply_module', Complex.real_smul] at hreal
+  have hodd : verticalWithBend.rayParity 1 z = true := by
+    rw [verticalWithBend, Route.rayParity_concat _ _ hjoin, Route.rayParity_line,
+      Route.rayParity_line]
+    norm_num [z, RayCrosses, horizontalIntercept, Bool.add_eq_xor]
+  obtain ⟨bend, _, hpar, hinj, _, _, _, _⟩ := Route.exists_replaceBends_avoiding_spans
+    (fun _ : Bool => verticalWithBend) ∅ {z}
+    (fun _ _ hw => (Finset.mem_singleton.mp hw).symm ▸ hz) (η := 1 / 10) (by norm_num)
+  refine ⟨bend, ?_, fun i =>
+    ⟨?_, ?_, ((hpar i z (Finset.mem_singleton_self z)).2 1).trans hodd⟩⟩
+  · intro h
+    have he := hinj (a₁ := ⟨false, verticalBend⟩) (a₂ := ⟨true, verticalBend⟩) h
+    exact Bool.false_ne_true (congrArg Sigma.fst he)
+  · exact (Route.start_replaceBends _ _).trans (Route.endpoint_concat _ _ hjoin false)
+  · exact (Route.finish_replaceBends _ _).trans (Route.endpoint_concat _ _ hjoin true)
+
+-- The two perturbed segments have distinct lines and each avoids the fixed endpoint line.
+example : ∃ q : Route, q.start = 0 ∧ q.finish = ⟨0, 2⟩ ∧
+    Function.Injective (fun i : Fin q.segments =>
+      affineSpan ℝ ({q.point i.castSucc, q.point i.succ} : Set ℂ)) ∧
+    ∀ i : Fin q.segments, affineSpan ℝ ({q.point i.castSucc, q.point i.succ} : Set ℂ) ≠
+      affineSpan ℝ ({0, ⟨0, 2⟩} : Set ℂ) := by
+  let p : Unit → Route := fun _ => verticalWithBend
+  let protectedPoints : Finset ℂ := ∅
+  obtain ⟨bend, -, -, hinj, hfixed, hspans, -, -⟩ :=
+    Route.exists_replaceBends_avoiding_spans p protectedPoints ∅
+      (fun _ _ h => (Finset.notMem_empty _ h).elim) (η := 1) one_pos
+  let q (i : Unit) := (p i).replaceBends (bend i)
+  have hjoin : (Route.line 0 ⟨0, 1⟩).finish = (Route.line ⟨0, 1⟩ ⟨0, 2⟩).start := rfl
+  have hs (i : Unit) : (q i).start = 0 :=
+    (Route.start_replaceBends _ _).trans (Route.endpoint_concat _ _ hjoin false)
+  have hf (i : Unit) : (q i).finish = ⟨0, 2⟩ :=
+    (Route.finish_replaceBends _ _).trans (Route.endpoint_concat _ _ hjoin true)
+  have h0 : (0 : ℂ) ≠ ⟨0, 2⟩ := by
+    intro he
+    have hi := congrArg Complex.im he
+    norm_num at hi
+  have hends : Function.Injective (fun d : Unit × Bool => (q d.1).endpoint d.2) := by
+    rintro ⟨⟨⟩, a⟩ ⟨⟨⟩, b⟩ h
+    have hne : (q ()).start ≠ (q ()).finish := by
+      simpa only [hs, hf] using h0
+    cases a <;> cases b
+    · rfl
+    · exact (hne h).elim
+    · exact (hne h.symm).elim
+    · rfl
+  have hpoint (d : (i : Unit) × Fin (q i).bends) :
+      (q d.1).point d.2.castSucc.succ = bend d.1 d.2 :=
+    Route.point_replaceBends (p d.1) (bend d.1) d.2
+  have hstarts : (fun i => (q i).start) = fun i => (p i).start :=
+    funext fun i => Route.start_replaceBends (p i) (bend i)
+  have hfinishes : (fun i => (q i).finish) = fun i => (p i).finish :=
+    funext fun i => Route.finish_replaceBends (p i) (bend i)
+  have hsep := Route.family_affineSpan_separation q (↑protectedPoints : Set ℂ)
+    (fun _ => verticalBend.isLt) hends
+  dsimp only at hsep
+  rw [funext hpoint, hstarts, hfinishes] at hsep
+  obtain ⟨_, _, hlines, hfixedLines⟩ := hsep hinj (fun d => by
+    rw [hpoint]
+    exact hfixed d) (fun d a b ha hb hab hda hdb => by
+    rw [hpoint] at hda hdb ⊢
+    exact hspans d a b ha hb hab hda hdb)
+  refine ⟨q (), hs (), hf (), hlines.comp (sigma_mk_injective (i := ())), ?_⟩
+  intro i
+  exact hfixedLines ⟨(), i⟩ 0
+    (Or.inl (Or.inr ⟨(), Route.endpoint_concat _ _ hjoin false⟩)) ⟨0, 2⟩
+    (Or.inr ⟨(), Route.endpoint_concat _ _ hjoin true⟩)
+    h0
 
 end CslibFrontierTests.PolygonalRayParityIntersections

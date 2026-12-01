@@ -72,8 +72,6 @@ theorem expanded_grid_table_law :
   classical
   let convertBytes := Equiv.piCongrRight fun _ : GridPoint s =>
     (Keccak.fixedBytesEquivBitsLE (digestBytes s)).symm
-  have restriction := PMF.uniformOfFintype_pi_map_comp_embedding
-    (α := BitString (8 * digestBytes s)) (gridAddress s)
   calc
     _ = (PMF.uniformOfFintype (DigestTable s)).map
         (fun H (p : GridPoint s) =>
@@ -83,8 +81,10 @@ theorem expanded_grid_table_law :
       funext H p
       exact congrArg (expandDigest s) (pointReply_grid s H p)
     _ = _ := by
-      rw [PMF.pi_map, PMF.pi_uniformOfFintype, ← PMF.uniformOfFintype_map_equiv convertBytes,
-        ← restriction, PMF.map_comp, PMF.map_comp]
+      rw [PMF.pi_map, PMF.pi_uniformOfFintype,
+        ← PMF.uniformOfFintype_map_equiv convertBytes,
+        ← PMF.uniformOfFintype_pi_map_comp_embedding
+          (α := BitString (8 * digestBytes s)) (gridAddress s), PMF.map_comp, PMF.map_comp]
       rfl
 
 /-- The oracle word involves neither truncation nor padding on a verifier input. Substituting
@@ -144,11 +144,11 @@ private noncomputable def initial (m : ℕ) : DeviceState m Unit Unit :=
 by the signature bits. Non-byte-aligned context or signature fields decode to a rejecting
 empty signature. -/
 def readForgery (out : List Bool) : Forgery :=
-  let tail := dropFrame out
-  let ctx := unframe tail
-  let sig := dropFrame tail
+  let tail := dropDelimited out
+  let ctx := undelimit tail
+  let sig := dropDelimited tail
   if 8 ∣ ctx.length ∧ 8 ∣ sig.length then
-    ⟨(bitsToFixedBytesBE (ctx.length / 8) ctx).toList, unframe out,
+    ⟨(bitsToFixedBytesBE (ctx.length / 8) ctx).toList, undelimit out,
       (bitsToFixedBytesBE (sig.length / 8) sig).toList⟩
   else ⟨[], [], []⟩
 
@@ -156,12 +156,11 @@ private theorem decodeBytes_encode (bytes : List Byte) :
     (bitsToFixedBytesBE bytes.length (bytesToBitsBE bytes)).toList = bytes := by
   let out := (bitsToFixedBytesBE bytes.length (bytesToBitsBE bytes)).toList
   have hl : out.length = bytes.length := FixedBytes.length_toList _
-  have bits : bytesToBitsBE out = bytesToBitsBE bytes :=
-    bytesToBitsBE_bitsToFixedBytesBE _ _ (length_bytesToBitsBE bytes)
+  have bits := bytesToBitsBE_bitsToFixedBytesBE bytes.length _ (length_bytesToBitsBE bytes)
   rcases lt_trichotomy out bytes with h | h | h
-  · exact ((lt_irrefl _) (bits ▸ (bytesToBitsBE_lt_iff_lt hl).2 h)).elim
+  · exact absurd (bits ▸ (bytesToBitsBE_lt_iff_lt hl).2 h) (lt_irrefl _)
   · exact h
-  · exact ((lt_irrefl _) (bits ▸ (bytesToBitsBE_lt_iff_lt hl.symm).2 h)).elim
+  · exact absurd (bits ▸ (bytesToBitsBE_lt_iff_lt hl.symm).2 h) (lt_irrefl _)
 
 /-- Every message, context and byte signature is representable by a controller output. -/
 theorem readForgery_encoded (f : Forgery) :
@@ -171,8 +170,8 @@ theorem readForgery_encoded (f : Forgery) :
   rw [List.append_assoc]
   unfold readForgery
   dsimp only
-  rw [dropFrame_frame_append, unframe_frame_append, dropFrame_frame_append,
-    unframe_frame_append, length_bytesToBitsBE, length_bytesToBitsBE]
+  rw [dropDelimited_delimit_append, undelimit_delimit_append, dropDelimited_delimit_append,
+    undelimit_delimit_append, length_bytesToBitsBE, length_bytesToBitsBE]
   have div (n : ℕ) : 8 * n / 8 = n := by omega
   simp only [dvd_mul_right, and_self, ite_true, Forgery.mk.injEq, true_and]
   constructor <;> rw [div, decodeBytes_encode]

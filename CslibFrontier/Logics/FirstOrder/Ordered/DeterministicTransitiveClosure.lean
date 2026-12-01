@@ -58,8 +58,8 @@ theorem Definable.dtcDefinable {L : Language} {K : Query L} (hK : Definable K) :
     DTCDefinable K := by
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨.ofFO φ, fun M => ?_⟩
-  have he : (default : Empty → M) = Empty.elim := Subsingleton.elim _ _
-  simpa only [Operator.Formula.Realize, FirstOrder.Language.Sentence.Realize, he] using hφ M
+  simpa only [Operator.Formula.realize_ofFO, Sentence.Realize,
+    Unique.eq_default (Empty.elim : Empty → M)] using hφ M
 
 /-- Deterministic closure definability is closure definability, via `DTC.toTC`. -/
 theorem DTCDefinable.tcDefinable {L : Language} {K : Query L} (hK : DTCDefinable K) :

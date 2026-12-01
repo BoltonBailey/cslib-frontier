@@ -106,21 +106,19 @@ theorem select_extra (U β β' v mode : ℕ) (rs : List (ℕ × ℕ)) (hm : 3 �
 theorem array_split (U Λ : ℕ) (rs : List (ℕ × ℕ)) (t s : ℕ)
     (ht : t < 2 * Λ ^ 2) (hs : s < 3) :
     array U Λ rs (3 * t + s) = select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) s rs := by
-  have hd : (3 * t + s) / 3 = t := by omega
-  have hm : (3 * t + s) % 3 = s := by omega
-  have hn : s ≠ 6 := by omega
-  simp [array, mode, hd, hm, ht, hn, beta, beta', digit]
+  simp [array, mode, show (3 * t + s) / 3 = t by omega, show (3 * t + s) % 3 = s by omega,
+    ht, show s ≠ 6 by omega, beta, beta', digit]
 
 /-- Read the three array specifications belonging to a descriptor. -/
-def root (U Λ : ℕ) (rs : List (ℕ × ℕ)) (t : ℕ) : List ℕ × List ℕ × List ℕ :=
-  (array U Λ rs (3 * t), array U Λ rs (3 * t + 1), array U Λ rs (3 * t + 2))
+def root (U Λ : ℕ) (rs : List (ℕ × ℕ)) (t : ℕ) : Cslib.Algorithms.ThreeSum.ThreeSets (List ℕ) :=
+  ⟨array U Λ rs (3 * t), array U Λ rs (3 * t + 1), array U Λ rs (3 * t + 2)⟩
 
 /-- A descriptor in the split prefix has exactly the requested three compact selections. -/
 theorem root_split (U Λ : ℕ) (rs : List (ℕ × ℕ)) (t : ℕ) (ht : t < 2 * Λ ^ 2) :
     root U Λ rs t =
-      (select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) 0 rs,
+      ⟨select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) 0 rs,
         select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) 1 rs,
-        select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) 2 rs) := by
+        select U (t / 2 / Λ) (t / 2 % Λ) (t % 2) 2 rs⟩ := by
   have h0 := array_split U Λ rs t 0 ht (by decide)
   simp only [Nat.add_zero] at h0
   simp only [root, h0, array_split U Λ rs t 1 ht (by decide),
@@ -129,8 +127,8 @@ theorem root_split (U Λ : ℕ) (rs : List (ℕ × ℕ)) (t : ℕ) (ht : t < 2 *
 /-- The two final descriptors retain their singleton zeros and exact multiplicity scans. -/
 theorem root_extras (U Λ : ℕ) (rs : List (ℕ × ℕ)) :
     root U Λ rs (2 * Λ ^ 2) =
-      (select U 0 0 0 3 rs, [0], select U 0 0 0 5 rs) ∧
-    root U Λ rs (2 * Λ ^ 2 + 1) = (select U 0 0 0 4 rs, [0], [0]) := by
+      ⟨select U 0 0 0 3 rs, [0], select U 0 0 0 5 rs⟩ ∧
+    root U Λ rs (2 * Λ ^ 2 + 1) = ⟨select U 0 0 0 4 rs, [0], [0]⟩ := by
   constructor
   all_goals simp [root, array, mode, select_extra, Nat.add_div, Nat.add_mod,
     show ∀ n, ¬n + 1 < n from fun _ => by omega]
@@ -158,17 +156,13 @@ theorem array_values {input : List ℤ} {rs : List (ℕ × ℕ)}
     u = 0 ∨ ∃ z ∈ input, u = Signed.encode z ∨ u = Signed.encode (2 * z) := by
   unfold array at hu
   split_ifs at hu
-  · exact .inl (by simpa only [List.mem_singleton] using hu)
-  · unfold select at hu
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hu
-    obtain ⟨z, hz, he⟩ := List.mem_map.mp ((hkeys p.1).mp (List.mem_map.mpr
-      ⟨p, (List.mem_filter.mp hp).1, rfl⟩))
+  · exact .inl (List.mem_singleton.mp hu)
+  · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hu
+    obtain ⟨z, hz, he⟩ := List.mem_map.mp ((hkeys p.1).mp
+      (List.mem_map_of_mem (List.mem_of_mem_filter hp)))
     refine .inr ⟨z, hz, ?_⟩
-    rw [← he]
     unfold value
-    split_ifs
-    · exact .inr (twice_encode z)
-    · exact .inl rfl
+    split_ifs <;> simp [← he, twice_encode]
 
 /-- Every compact output word is a canonical signed encoding. -/
 theorem array_canonical {input : List ℤ} {rs : List (ℕ × ℕ)}
@@ -194,28 +188,26 @@ theorem array_magnitude {input : List ℤ} {rs : List (ℕ × ℕ)} {U : ℕ}
     |Signed.decode u| ≤ (2 * U : ℕ) := by
   rcases array_values hkeys U Λ j u hu with rfl | ⟨z, hz, rfl | rfl⟩
   · simp [Signed.decode]
-  · rw [Signed.decode_encode]
-    have := hvalues z hz
-    omega
-  · rw [Signed.decode_encode]
+  · simpa only [Signed.decode_encode] using (hvalues z hz).trans (by omega)
+  · rw [Signed.decode_encode, abs_le]
     have := abs_le.mp (hvalues z hz)
-    apply abs_le.mpr
-    constructor <;> omega
+    omega
 
 /-- The compact root lists before their native layout is assigned. -/
-def roots (U : ℕ) (rs : List (ℕ × ℕ)) : List (List ℕ × List ℕ × List ℕ) :=
+def roots (U : ℕ) (rs : List (ℕ × ℕ)) : List (Cslib.Algorithms.ThreeSum.ThreeSets (List ℕ)) :=
   let Λ := Cslib.Algorithms.ThreeSum.labelBits (2 * U)
   ((List.range Λ).flatMap fun β => (List.range Λ).flatMap fun β' =>
     [false, true].map fun v =>
-      (select U β β' v.toNat 0 rs, select U β β' v.toNat 1 rs,
-        select U β β' v.toNat 2 rs)) ++
-    [(select U 0 0 0 3 rs, [0], select U 0 0 0 5 rs),
-      (select U 0 0 0 4 rs, [0], [0])]
+      ⟨select U β β' v.toNat 0 rs, select U β β' v.toNat 1 rs,
+        select U β β' v.toNat 2 rs⟩) ++
+    [⟨select U 0 0 0 3 rs, [0], select U 0 0 0 5 rs⟩,
+      ⟨select U 0 0 0 4 rs, [0], [0]⟩]
 
 /-- Decode a compact triple to the finite sets used by the existing reduction. -/
-def decodeRoot (T : List ℕ × List ℕ × List ℕ) : Finset ℤ × Finset ℤ × Finset ℤ :=
-  ((T.1.map Signed.decode).toFinset, (T.2.1.map Signed.decode).toFinset,
-    (T.2.2.map Signed.decode).toFinset)
+def decodeRoot (T : Cslib.Algorithms.ThreeSum.ThreeSets (List ℕ)) :
+    Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ) :=
+  ⟨(T.first.map Signed.decode).toFinset, (T.second.map Signed.decode).toFinset,
+    (T.third.map Signed.decode).toFinset⟩
 
 /-- Exact list equality with `ThreeSum.inputs`, preserving root order and every empty array. -/
 theorem roots_decoded {input : List ℤ} {rs : List (ℕ × ℕ)} {U : ℕ}
@@ -224,20 +216,14 @@ theorem roots_decoded {input : List ℤ} {rs : List (ℕ × ℕ)} {U : ℕ}
     (hvalues : ∀ z ∈ input, |z| ≤ (U : ℤ)) :
     (roots U rs).map decodeRoot =
       Cslib.Algorithms.ThreeSum.inputs U (fun i : Fin input.length => input[i]) := by
+  have hB1 := select_B hkeys hcounts hvalues (w := false)
+  have hB2 := select_B hkeys hcounts hvalues (w := true)
+  simp only [Bool.false_eq_true, ↓reduceIte] at hB1 hB2
   simp only [roots, Cslib.Algorithms.ThreeSum.inputs, List.map_append, List.map_flatMap,
-    decodeRoot, select_A hkeys hcounts hvalues,
-    show ∀ β β' v, ((select U β β' v.toNat 1 rs).map Signed.decode).toFinset =
-      Cslib.Algorithms.ThreeSum.splitB (2 * U) β β' v false
-        (Finset.univ.image (fun i : Fin input.length => input[i]))
-      from fun β β' v => select_B hkeys hcounts hvalues β β' v false,
-    show ∀ β β' v, ((select U β β' v.toNat 2 rs).map Signed.decode).toFinset =
-      Cslib.Algorithms.ThreeSum.splitB (2 * U) β β' v true
-        (Finset.univ.image (fun i : Fin input.length => input[i]))
-      from fun β β' v => select_B hkeys hcounts hvalues β β' v true,
-    List.map_cons, List.map_nil, List.toFinset_cons, List.toFinset_nil,
-    Signed.decode, Nat.zero_mod, ↓reduceIte, Nat.zero_div, Int.natCast_zero,
-    Finset.insert_empty, select_twice hkeys hcounts, select_original hkeys hcounts,
-    select_zero hkeys hcounts]
+    decodeRoot, select_A hkeys hcounts hvalues, hB1, hB2, List.map_cons, List.map_nil,
+    List.toFinset_cons, List.toFinset_nil, Signed.decode, Nat.zero_mod, ↓reduceIte,
+    Nat.zero_div, Int.natCast_zero, Finset.insert_empty, select_twice hkeys hcounts,
+    select_original hkeys hcounts, select_zero hkeys hcounts]
 
 private theorem map_range_mul {α : Type*} (a b : ℕ) (f : ℕ → α) :
     (List.range (a * b)).map f =
@@ -255,34 +241,28 @@ theorem roots_indexed (U : ℕ) (rs : List (ℕ × ℕ)) :
     (List.range (2 * Λ ^ 2 + 2)).map (root U Λ rs) = roots U rs := by
   dsimp only
   let Λ := Cslib.Algorithms.ThreeSum.labelBits (2 * U)
-  have hlen : 2 * Λ ^ 2 = Λ * (Λ * 2) := by ring
   change (List.range (2 * Λ ^ 2 + 2)).map (root U Λ rs) = _
   rw [List.range_add, List.map_append]
   have hprefix : (List.range (2 * Λ ^ 2)).map (root U Λ rs) =
       (List.range Λ).flatMap (fun β => (List.range Λ).flatMap fun β' =>
         [false, true].map fun v =>
-          (select U β β' v.toNat 0 rs, select U β β' v.toNat 1 rs,
-            select U β β' v.toNat 2 rs)) := by
-    rw [hlen, map_range_mul]
-    apply List.flatMap_congr
-    intro β hβ
+          ⟨select U β β' v.toNat 0 rs, select U β β' v.toNat 1 rs,
+            select U β β' v.toNat 2 rs⟩) := by
+    rw [show 2 * Λ ^ 2 = Λ * (Λ * 2) by ring, map_range_mul]
+    refine List.flatMap_congr fun β hβ => ?_
     rw [map_range_mul]
-    apply List.flatMap_congr
-    intro β' hβ'
+    refine List.flatMap_congr fun β' hβ' => ?_
     have hb : β < Λ := List.mem_range.mp hβ
     have hb' : β' < Λ := List.mem_range.mp hβ'
-    have hdiv : (β * Λ + β') / Λ = β := Nat.mul_add_div_of_lt β hb'
-    have hmod : (β * Λ + β') % Λ = β' := Nat.mul_add_mod_of_lt hb'
-    have hlt0 : β * (Λ * 2) + (β' * 2 + 0) < 2 * Λ ^ 2 := by nlinarith
-    have hlt1 : β * (Λ * 2) + (β' * 2 + 1) < 2 * Λ ^ 2 := by nlinarith
-    simp only [show List.range 2 = [0, 1] from rfl, List.map_cons, List.map_nil,
-      root_split _ _ _ _ hlt0, root_split _ _ _ _ hlt1]
     have hmul : β * (Λ * 2) = 2 * (β * Λ) := by ring
-    have hd0 : (β * (Λ * 2) + (β' * 2 + 0)) / 2 = β * Λ + β' := by rw [hmul]; omega
-    have hd1 : (β * (Λ * 2) + (β' * 2 + 1)) / 2 = β * Λ + β' := by rw [hmul]; omega
-    have hm0 : (β * (Λ * 2) + (β' * 2 + 0)) % 2 = 0 := by rw [hmul]; omega
-    have hm1 : (β * (Λ * 2) + (β' * 2 + 1)) % 2 = 1 := by rw [hmul]; omega
-    simp only [hd0, hd1, hm0, hm1, hdiv, hmod, Bool.toNat_false, Bool.toNat_true]
+    simp only [show List.range 2 = [0, 1] from rfl, List.map_cons, List.map_nil,
+      root_split _ _ _ _ (by nlinarith : β * (Λ * 2) + (β' * 2 + 0) < 2 * Λ ^ 2),
+      root_split _ _ _ _ (by nlinarith : β * (Λ * 2) + (β' * 2 + 1) < 2 * Λ ^ 2),
+      show (β * (Λ * 2) + (β' * 2 + 0)) / 2 = β * Λ + β' by rw [hmul]; omega,
+      show (β * (Λ * 2) + (β' * 2 + 1)) / 2 = β * Λ + β' by rw [hmul]; omega,
+      show (β * (Λ * 2) + (β' * 2 + 0)) % 2 = 0 by rw [hmul]; omega,
+      show (β * (Λ * 2) + (β' * 2 + 1)) % 2 = 1 by rw [hmul]; omega,
+      Nat.mul_add_div_of_lt β hb', Nat.mul_add_mod_of_lt hb', Bool.toNat_false, Bool.toNat_true]
   rw [hprefix]
   simp only [show List.range 2 = [0, 1] from rfl, List.map_cons, List.map_nil,
     Nat.add_zero, (root_extras U Λ rs).1,
@@ -304,22 +284,18 @@ def readArray (mem : ℕ → ℕ) (a : ℕ) : List ℕ :=
   (List.range (mem a)).map fun i => mem (mem (a + 1) + i)
 
 /-- Follow all six-word descriptors in order and decode their represented sets. -/
-def readRoots (l : Layout) (mem : ℕ → ℕ) : List (Finset ℤ × Finset ℤ × Finset ℤ) :=
+def readRoots (l : Layout) (mem : ℕ → ℕ) : List (Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ)) :=
   (List.range l.count).map fun t =>
     let a := l.descriptors + 6 * t
-    Math.decodeRoot (readArray mem a, readArray mem (a + 2), readArray mem (a + 4))
+    Math.decodeRoot ⟨readArray mem a, readArray mem (a + 2), readArray mem (a + 4)⟩
 
 /-- Exact slot readback includes zero-length arrays and ignores unused capacity. -/
 theorem Output.read_array {l : Layout} {U : ℕ} {rs : List (ℕ × ℕ)} {mem : ℕ → ℕ}
     (h : Output l U rs mem) {j : ℕ} (hj : j < l.arrays) :
     readArray mem (l.descriptors + 2 * j) = Math.array U l.digits rs j := by
   obtain ⟨hl, hp, hm⟩ := h j hj
-  unfold readArray
-  rw [hl, hp]
-  apply List.ext_getElem
-  · simp
-  · intro i hi hi'
-    simpa only [List.getElem_map, List.getElem_range] using hm.get i hi'
+  refine List.ext_getElem (by simp [readArray, hl]) fun i _ hi' => ?_
+  simpa only [readArray, hp, List.getElem_map, List.getElem_range] using hm.get i hi'
 
 /-- The descriptor table reads back as exactly the existing finite frontend list, in order. -/
 theorem Output.readback {n U : ℕ} {input : List ℤ} {rs : List (ℕ × ℕ)} {mem : ℕ → ℕ}
@@ -333,24 +309,22 @@ theorem Output.readback {n U : ℕ} {input : List ℤ} {rs : List (ℕ × ℕ)} 
   have he : readRoots l mem =
       ((List.range l.count).map (Math.root U l.digits rs)).map Math.decodeRoot := by
     simp only [readRoots, List.map_map, Function.comp_def]
-    apply List.map_congr_left
-    intro t ht
+    refine List.map_congr_left fun t ht => ?_
     have hti : t < l.count := List.mem_range.mp ht
     have hs (s : ℕ) (hs : s < 3) :
-        readArray mem (l.descriptors + 6 * t + 2 * s) = Math.array U l.digits rs (3 * t + s) := by
-      have hj : 3 * t + s < l.arrays := by dsimp only [Layout.arrays]; omega
-      have ha : l.descriptors + 6 * t + 2 * s = l.descriptors + 2 * (3 * t + s) := by omega
-      rw [ha]
-      exact h.read_array hj
-    have h0 := hs 0 (by decide)
-    have h1 := hs 1 (by decide)
-    have h2 := hs 2 (by decide)
-    simpa only [Math.root, Nat.mul_zero, Nat.add_zero, Nat.mul_one] using
-      congrArg Math.decodeRoot (congrArg₂ Prod.mk h0 (congrArg₂ Prod.mk h1 h2))
-  rw [he]
-  have hi := Math.roots_indexed U rs
-  change (List.range l.count).map (Math.root U l.digits rs) = Math.roots U rs at hi
-  rw [hi]
+        readArray mem (l.descriptors + 6 * t + 2 * s) = Math.array U l.digits rs (3 * t + s) :=
+      (show l.descriptors + 6 * t + 2 * s = l.descriptors + 2 * (3 * t + s) by omega) ▸
+        h.read_array (by dsimp only [l, Layout.arrays] at hti ⊢; omega)
+    have h0 : readArray mem (l.descriptors + 6 * t) = Math.array U l.digits rs (3 * t) :=
+      hs 0 (by decide)
+    have h1 : readArray mem (l.descriptors + 6 * t + 2) = Math.array U l.digits rs (3 * t + 1) :=
+      hs 1 (by decide)
+    have h2 : readArray mem (l.descriptors + 6 * t + 4) = Math.array U l.digits rs (3 * t + 2) :=
+      hs 2 (by decide)
+    rw [Math.root, h0, h1, h2]
+  have hi : (List.range l.count).map (Math.root U l.digits rs) = Math.roots U rs :=
+    Math.roots_indexed U rs
+  rw [he, hi]
   exact Math.roots_decoded hkeys hcounts hvalues
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Frontend

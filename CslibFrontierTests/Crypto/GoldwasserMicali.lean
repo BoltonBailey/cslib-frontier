@@ -16,8 +16,9 @@ Concrete evaluation and non-vacuity checks for
 
 * arithmetic encryption, Euler-criterion decryption, and homomorphic XOR at `N = 15 = 3 * 5`
   (`z = 2 ∈ QNR_{15}^{+1}`) and at the Blum modulus `N = 21 = 3 * 7` (`z = 20 = -1 mod 21`);
-* support-level correctness, XOR homomorphism, bitwise multi-bit encryption, and Exercise 15.11
-  distributional equality / re-randomization on the Blum key `k21`;
+* support-level correctness, single-bit and componentwise XOR homomorphism (`mulCiphertexts`,
+  `xorCiphertexts`), bitwise multi-bit encryption, and Exercise 15.11 distributional equality /
+  re-randomization on the Blum key `k21`;
 * two bad-`z` counterexamples at `N = 21`: `z = 2 ∈ J_{21}^{-1}` is still decryptable by `(3, 7)`
   yet broken with exact IND-CPA advantage `1` (hence non-negligible) by the certified uniform
   strict-PPT `jacobiAttackAdversary`, whereas `z = 4 ∈ QR_{21}` breaks decryption correctness and
@@ -25,8 +26,9 @@ Concrete evaluation and non-vacuity checks for
 * Blum-modulus key generation `blumKeyGen` on the constant modulus `21`: its public key, uniform
   strict PPT, and correctness;
 * concrete client instantiations of `isPPTOn_qrDistinguisher`, `isPPTOn_qrWordDistinguisher`,
-  `isPPTOn_blumQRDistinguisher`, the headline `indcpa_blumGoldwasserMicali`, and the ideal-key-law
-  statements `indistinguishable_publicKeyGame` and `indistinguishable_publicKeyWordGame`;
+  `isPPTOn_blumQRDistinguisher`, and the headline `indcpa_blumGoldwasserMicali` (textbook
+  `QNR_N^{+1}` key-generation IND-CPA is tested in
+  `CslibFrontierTests.Crypto.GoldwasserMicaliTextbook`);
 * joint satisfiability of the headline's premises `hblum` and `hsize`: the sampler
   `blumWitnessGen` draws Blum moduli with `n`-bit primes at every `n` (Dirichlet's theorem), so
   instantiating the headline at it leaves quadratic residuosity as the only premise.
@@ -107,6 +109,22 @@ example (n : ℕ) {cts : List (List Bool)}
     decryptBits (encPair encNat encNat (3, 7)) cts = [true, false, true, true] :=
   decryptBits_encryptBits (gen := constKeyGen) (mem_support_keyGen_k21 n)
     [true, false, true, true] hcts
+
+/-- Componentwise homomorphic XOR (`xorCiphertexts`, `decryptBits_xorCiphertexts`) across all four
+bit pairs and under unequal-length `List.zipWith` truncation on `k21`. -/
+example (n : ℕ) {cts₁ cts₂ cts₃ : List (List Bool)}
+    (hcts₁ : cts₁ ∈ (ProbComp.eval
+      (encryptBits n (encPair encNat encNat (21, 20)) [true, false, true, false])).support)
+    (hcts₂ : cts₂ ∈ (ProbComp.eval
+      (encryptBits n (encPair encNat encNat (21, 20)) [true, true, false, false])).support)
+    (hcts₃ : cts₃ ∈ (ProbComp.eval
+      (encryptBits n (encPair encNat encNat (21, 20)) [true, true])).support) :
+    decryptBits (encPair encNat encNat (3, 7))
+      (xorCiphertexts (encPair encNat encNat (21, 20)) cts₁ cts₂) = [false, true, true, false] ∧
+    decryptBits (encPair encNat encNat (3, 7))
+      (xorCiphertexts (encPair encNat encNat (21, 20)) cts₁ cts₃) = [false, true] :=
+  ⟨decryptBits_xorCiphertexts (gen := constKeyGen) (mem_support_keyGen_k21 n) hcts₁ hcts₂,
+   decryptBits_xorCiphertexts (gen := constKeyGen) (mem_support_keyGen_k21 n) hcts₁ hcts₃⟩
 
 /-- Exercise 15.11 exact distributional XOR homomorphism and re-randomization on `k21`. -/
 example (b₁ b₂ : Bool) :
@@ -215,15 +233,6 @@ example {gen : ℕ → ProbComp ModulusDesc}
       Encryption.advantage (Encryption.game (blumKeyGen gen) encrypt constBitAdversary) n :=
   indcpa_blumGoldwasserMicali hblum hsize hQR constBitAdversary constBitAdversary_isPPT
 
-example {setup : ℕ → PMF ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard setup) :
-    Negligible fun n =>
-      Game.advantage
-        (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt constBitAdversary false n)
-        (Encryption.publicKeyGame (publicKeyLaw setup n) encrypt constBitAdversary true n) :=
-  indistinguishable_publicKeyGame hsize hQR constBitAdversary constBitAdversary_isPPT
-
 noncomputable def constWordAdversary : Encryption.WordAdversary where
   choose _ _ := pure (([false, false], [true, false]), [])
   guess _ _ _ := pure true
@@ -236,15 +245,6 @@ theorem constWordAdversary_isPPT : constWordAdversary.IsPPT where
 example : IsPPTOn encQRInput encBool
     (fun input => qrWordDistinguisher id constWordAdversary input.1 input.2) :=
   isPPTOn_qrWordDistinguisher .id' constWordAdversary_isPPT
-
-example {setup : ℕ → PMF ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard setup) :
-    Negligible fun n =>
-      Game.advantage
-        (publicKeyWordGame id (publicKeyLaw setup n) constWordAdversary false n)
-        (publicKeyWordGame id (publicKeyLaw setup n) constWordAdversary true n) :=
-  indistinguishable_publicKeyWordGame .id' hsize hQR constWordAdversary constWordAdversary_isPPT
 
 /-! ### The headline's premises `hblum` and `hsize` hold together
 

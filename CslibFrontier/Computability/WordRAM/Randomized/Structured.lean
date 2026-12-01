@@ -118,37 +118,21 @@ variable {w : ℕ}
 theorem unique {c : Code B r} {x : Data r} {m m' : ProbComp (Data r × ℕ)}
     (h : ExecRand w c x m) (h' : ExecRand w c x m') : m = m' := by
   induction h generalizing m' with
-  | op ho =>
-    cases h' with
-    | op ho' => rw [ho] at ho'; cases ho'; rfl
-  | rand _ =>
-    cases h' with
-    | rand _ => rfl
+  | op ho => cases h' with | op ho' => rw [ho] at ho'; cases ho'; rfl
+  | rand _ => cases h'; rfl
   | seq _ _ ih₁ ih₂ =>
     cases h' with
     | seq h₁' h₂' =>
       obtain rfl := ih₁ h₁'
-      refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-      rw [ih₂ z₁ hz₁ (h₂' z₁ hz₁)]
-  | branch_pos hc _ ih =>
+      exact OracleComp.bind_congr_on_support fun z₁ hz₁ => by rw [ih₂ z₁ hz₁ (h₂' z₁ hz₁)]
+  | branch_pos _ _ ih | branch_neg _ _ ih => cases h' <;> first | contradiction | rw [ih ‹_›]
+  | loop_exit _ => cases h' <;> first | rfl | contradiction
+  | loop_iter _ _ _ ihb ihl =>
     cases h' with
-    | branch_pos _ hp => rw [ih hp]
-    | branch_neg hc' _ => exact absurd hc hc'
-  | branch_neg hc _ ih =>
-    cases h' with
-    | branch_pos hc' _ => exact absurd hc' hc
-    | branch_neg _ hn => rw [ih hn]
-  | loop_exit hc =>
-    cases h' with
-    | loop_exit _ => rfl
-    | loop_iter hc' _ _ => exact absurd hc' hc
-  | loop_iter hc _ _ ihb ihl =>
-    cases h' with
-    | loop_exit hc' => exact absurd hc hc'
+    | loop_exit => contradiction
     | loop_iter _ hb' hl' =>
       obtain rfl := ihb hb'
-      refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-      rw [ihl z₁ hz₁ (hl' z₁ hz₁)]
+      exact OracleComp.bind_congr_on_support fun z₁ hz₁ => by rw [ihl z₁ hz₁ (hl' z₁ hz₁)]
 
 /-- Every structured execution takes at least `1` instruction on every path. -/
 theorem pos {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
@@ -159,8 +143,7 @@ theorem pos {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     omega
   | seq _ _ ih₁ _ =>
     supp_cases hz with ⟨z₁, hz₁, z₂, -, rfl⟩
-    have := ih₁ hz₁
-    omega
+    exact Nat.le_add_right_of_le (ih₁ hz₁)
 
 /-- Structured randomized executions preserve word-boundedness on every supported path. -/
 theorem bounded {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
@@ -175,13 +158,10 @@ theorem bounded {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)}
     exact hx.set (hfit.of_le (Nat.le_of_lt_succ k.isLt))
   | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ =>
     supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have hb₁ := ih₁ hx hz₁
-    have hb₂ := ih₂ z₁ hz₁ hb₁ hz₂
-    exact hb₂
+    exact (ih₂ z₁ hz₁ (ih₁ hx hz₁) hz₂ :)
   | branch_pos _ _ ih | branch_neg _ _ ih =>
     supp_cases hz with ⟨z₀, hz₀, rfl⟩
-    have hb₀ := ih hx hz₀
-    exact hb₀
+    exact (ih hx hz₀ :)
   | loop_exit _ =>
     supp_cases hz
     exact hx
@@ -199,25 +179,19 @@ theorem regs_eq {c : Code B r} {x : Data r} {m : ProbComp (Data r × ℕ)} {i : 
     simp only [Data.set_regs, Function.update_of_ne (Ne.symm hi)]
   | seq _ _ ih₁ ih₂ =>
     supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have hr₁ := ih₁ hi.1 hz₁
-    have hr₂ := ih₂ z₁ hz₁ hi.2 hz₂
-    exact hr₂.trans hr₁
+    exact (ih₂ z₁ hz₁ hi.2 hz₂ :).trans (ih₁ hi.1 hz₁)
   | branch_pos _ _ ih =>
     supp_cases hz with ⟨z₀, hz₀, rfl⟩
-    have hr₀ := ih hi.1 hz₀
-    exact hr₀
+    exact (ih hi.1 hz₀ :)
   | branch_neg _ _ ih =>
     supp_cases hz with ⟨z₀, hz₀, rfl⟩
-    have hr₀ := ih hi.2 hz₀
-    exact hr₀
+    exact (ih hi.2 hz₀ :)
   | loop_exit _ =>
     supp_cases hz
     rfl
   | loop_iter _ _ _ ihb ihl =>
     supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have hr₁ := ihb hi hz₁
-    have hr₂ := ihl z₁ hz₁ hi hz₂
-    exact hr₂.trans hr₁
+    exact (ihl z₁ hz₁ hi hz₂ :).trans (ihb hi hz₁)
 
 end ExecRand
 
@@ -232,8 +206,7 @@ theorem ExecRand.codeComp_eq {w : ℕ} {c : Code B r} {x : Data r} {m : ProbComp
     (h : ExecRand w c x m) : codeComp w c x = m := by
   classical
   have hex : ∃ m', ExecRand w c x m' := ⟨m, h⟩
-  simp only [codeComp, hex, ↓reduceDIte]
-  exact hex.choose_spec.unique h
+  simpa only [codeComp, hex, ↓reduceDIte] using hex.choose_spec.unique h
 
 /-- Every deterministic structured execution `Exec w c x y n` lifts to
 `ExecRand w c x (pure (y, n))`. -/
@@ -242,36 +215,55 @@ theorem Exec.execRand {w : ℕ} {c : Code B r} {x y : Data r} {n : ℕ} (h : Exe
   induction h with
   | op ho => exact .op ho
   | @seq c₁ c₂ x y z m n _ _ ih₁ ih₂ =>
-    have hseq := ExecRand.seq ih₁ (m₂ := fun _ => pure (z, n)) fun z' hz' => by
-      cases OracleComp.eq_of_mem_supportWith_pure hz'
-      exact ih₂
-    simpa only [pure_bind] using hseq
+    simpa only [pure_bind] using ExecRand.seq ih₁ (m₂ := fun _ => pure (z, n)) fun _ hz' =>
+      (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ih₂
   | branch_pos hc _ ih =>
     simpa only [map_pure] using ExecRand.branch_pos hc ih
   | branch_neg hc _ ih =>
     simpa only [map_pure] using ExecRand.branch_neg hc ih
   | loop_exit hc => exact .loop_exit hc
   | @loop_iter c body x y z m n hc _ _ ihb ihl =>
-    have hiter := ExecRand.loop_iter hc ihb (ml := fun _ => pure (z, n)) fun z' hz' => by
-      cases OracleComp.eq_of_mem_supportWith_pure hz'
-      exact ihl
-    simpa only [pure_bind] using hiter
+    simpa only [pure_bind] using ExecRand.loop_iter hc ihb (ml := fun _ => pure (z, n))
+      fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
 
 /-- Prepending a deterministic `Exec` onto a randomized `ExecRand` shifts the instruction count by
 `n₁`. -/
 theorem Exec.seqRand {w : ℕ} {c₁ c₂ : Code B r} {x y : Data r} {n₁ : ℕ}
     {m₂ : ProbComp (Data r × ℕ)} (h₁ : Exec w c₁ x y n₁) (h₂ : ExecRand w c₂ y m₂) :
     ExecRand w (.seq c₁ c₂) x ((fun z => (z.1, n₁ + z.2)) <$> m₂) := by
-  have hseq := ExecRand.seq h₁.execRand (m₂ := fun _ => m₂) fun z' hz' => by
-    cases OracleComp.eq_of_mem_supportWith_pure hz'
-    exact h₂
-  simpa only [pure_bind, ← bind_pure_comp] using hseq
+  simpa only [pure_bind, ← bind_pure_comp] using ExecRand.seq h₁.execRand (m₂ := fun _ => m₂)
+    fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ h₂
 
 /-! ## Renaming registers in structured randomized executions -/
 
 section Rename
 
 variable {f : Fin r → Fin r'}
+
+private theorem ExecRand.rename_bind_step (hf : f.Injective) {w extra : ℕ} {c₂ : Code B r}
+    (x : Data r') {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)}
+    (h₂ : ∀ z ∈ m₁.support, ExecRand w c₂ z.1 (m₂ z.1))
+    (ih₂ : ∀ z₁ ∈ m₁.support, ∀ {x' : Data r'}, x'.comap f = z₁.1 →
+      ExecRand w (c₂.rename f) x' ((fun z => (z.1.extend f x', z.2)) <$> m₂ z₁.1)) :
+    ∃ m₂' : Data r' → ProbComp (Data r' × ℕ),
+      (∀ z' ∈ ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> m₁).support,
+        ExecRand w (c₂.rename f) z'.1 (m₂' z'.1)) ∧
+      ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> (do
+        let z₁ ← m₁
+        let z₂ ← m₂ z₁.1
+        pure (z₂.1, z₁.2 + z₂.2 + extra))) = (do
+        let z₁ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> m₁
+        let z₂ ← m₂' z₁.1
+        pure (z₂.1, z₁.2 + z₂.2 + extra)) := by
+  refine ⟨fun d => (fun z => (z.1.extend f x, z.2)) <$> codeComp w c₂ (d.comap f),
+    fun z' hz' => ?_, ?_⟩
+  · supp_cases hz' with ⟨z₁, hz₁, rfl⟩
+    dsimp only
+    rw [Data.comap_extend hf, (h₂ z₁ hz₁).codeComp_eq]
+    simpa only [Data.extend_extend hf] using ih₂ z₁ hz₁ (Data.comap_extend hf z₁.1 x)
+  · simp only [← bind_pure_comp, bind_assoc, pure_bind]
+    refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
+    rw [Data.comap_extend hf, (h₂ z₁ hz₁).codeComp_eq]
 
 /-- Running a structured randomized program through an injective register map `f` transforms its
 outputs via `Data.extend f x`, preserving instruction counts and untouched registers. -/
@@ -282,98 +274,34 @@ theorem ExecRand.rename (hf : f.Injective) {w : ℕ} {c : Code B r} {x : Data r'
   induction h generalizing x with
   | @op o _ y ho =>
     subst hx
-    have ho' : (o.rename f).eval w x = some (y.extend f x) := by
-      rw [Op.eval_rename hf, ho]
-      rfl
-    simpa only [Code.rename, map_pure] using ExecRand.op ho'
+    simpa only [Code.rename, map_pure] using
+      ExecRand.op (y := y.extend f x) (by simp [Op.eval_rename hf, ho])
   | @rand dst src _ hfit =>
     subst hx
-    have hfit' : Fits w (x.regs (f src)) := hfit
-    have heq : ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> (do
-        let k ← ProbComp.unifFin (x.regs (f src))
-        pure ((x.comap f).set dst k.val, 1))) = (do
-        let k ← ProbComp.unifFin (x.regs (f src))
-        pure (x.set (f dst) k.val, 1)) := by
-      rw [← bind_pure_comp, bind_assoc]
-      refine congrArg (ProbComp.unifFin (x.regs (f src)) >>= ·) (funext fun k => ?_)
-      simp only [pure_bind, Data.extend_set hf, Data.extend_comap hf]
-    simp only [Code.rename, Data.comap_regs]
-    rw [heq]
-    exact ExecRand.rand hfit'
+    simpa only [Code.rename, Data.comap_regs, ← bind_pure_comp, bind_assoc, pure_bind,
+      Data.extend_set hf, Data.extend_comap hf] using ExecRand.rand (x := x) hfit
   | @seq c₁ c₂ _ m₁ m₂ _ h₂ ih₁ ih₂ =>
     subst hx
-    have h₁' := ih₁ rfl
-    have hseq := ExecRand.seq h₁'
-      (m₂ := fun y' => (fun z => (z.1.extend f x, z.2)) <$> codeComp w c₂ (y'.comap f))
-      fun z' hz' => by
-        obtain ⟨z₁, hz₁, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz'
-        have hm₂ : codeComp w c₂ ((z₁.1.extend f x).comap f) = m₂ z₁.1 := by
-          rw [Data.comap_extend hf]
-          exact (h₂ z₁ hz₁).codeComp_eq
-        rw [hm₂]
-        have h₂' := ih₂ z₁ hz₁ (x := z₁.1.extend f x) (Data.comap_extend hf z₁.1 x)
-        simpa only [Data.extend_extend hf] using h₂'
-    have heq : ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> (do
-        let z₁ ← m₁
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2))) = (do
-        let z₁ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> m₁
-        let z₂ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> codeComp w c₂ (z₁.1.comap f)
-        pure (z₂.1, z₁.2 + z₂.2)) := by
-      simp only [← bind_pure_comp, bind_assoc, pure_bind]
-      refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-      have hm₂ : codeComp w c₂ ((z₁.1.extend f x).comap f) = m₂ z₁.1 := by
-        rw [Data.comap_extend hf]
-        exact (h₂ z₁ hz₁).codeComp_eq
-      rw [hm₂]
-    simp only [Code.rename]
-    rw [heq]
-    exact hseq
+    obtain ⟨_, hcont, heq⟩ := rename_bind_step (extra := 0) hf x h₂ fun z₁ hz₁ {_} h => ih₂ z₁ hz₁ h
+    simp only [Nat.add_zero] at heq
+    simpa only [Code.rename, ← heq] using ExecRand.seq (ih₁ rfl) hcont
   | @branch_pos cond pos neg _ m hc _ ih =>
     subst hx
-    have h' := ExecRand.branch_pos (neg := neg.rename f) ((Cond.holds_rename _ _).2 hc) (ih rfl)
-    simpa only [Code.rename, Functor.map_map] using h'
+    simpa only [Code.rename, Functor.map_map] using
+      ExecRand.branch_pos (neg := neg.rename f) ((Cond.holds_rename _ _).2 hc) (ih rfl)
   | @branch_neg cond pos neg _ m hc _ ih =>
     subst hx
-    have h' := ExecRand.branch_neg (pos := pos.rename f)
-      (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
-    simpa only [Code.rename, Functor.map_map] using h'
+    simpa only [Code.rename, Functor.map_map] using
+      ExecRand.branch_neg (pos := pos.rename f) (fun h => hc ((Cond.holds_rename _ _).1 h)) (ih rfl)
   | @loop_exit cond body _ hc =>
     subst hx
     simpa only [Code.rename, map_pure, Data.extend_comap hf] using
       ExecRand.loop_exit (body := body.rename f) (fun h => hc ((Cond.holds_rename _ _).1 h))
   | @loop_iter cond body _ mb ml hc _ hl ihb ihl =>
     subst hx
-    have hb' := ihb rfl
-    have hiter := ExecRand.loop_iter ((Cond.holds_rename _ _).2 hc) hb'
-      (ml := fun y' =>
-        (fun z => (z.1.extend f x, z.2)) <$> codeComp w (.loop cond body) (y'.comap f))
-      fun z' hz' => by
-        obtain ⟨z₁, hz₁, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz'
-        have hml : codeComp w (.loop cond body) ((z₁.1.extend f x).comap f) = ml z₁.1 := by
-          rw [Data.comap_extend hf]
-          exact (hl z₁ hz₁).codeComp_eq
-        rw [hml]
-        have hl' := ihl z₁ hz₁ (x := z₁.1.extend f x) (Data.comap_extend hf z₁.1 x)
-        change ExecRand w ((Code.loop cond body).rename f) (z₁.1.extend f x) _ at hl'
-        simpa only [Code.rename, Data.extend_extend hf] using hl'
-    have heq : ((fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> (do
-        let z₁ ← mb
-        let z₂ ← ml z₁.1
-        pure (z₂.1, z₁.2 + z₂.2 + 2))) = (do
-        let z₁ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$> mb
-        let z₂ ← (fun z : Data r × ℕ => (z.1.extend f x, z.2)) <$>
-          codeComp w (.loop cond body) (z₁.1.comap f)
-        pure (z₂.1, z₁.2 + z₂.2 + 2)) := by
-      simp only [← bind_pure_comp, bind_assoc, pure_bind]
-      refine OracleComp.bind_congr_on_support fun z₁ hz₁ => ?_
-      have hml : codeComp w (.loop cond body) ((z₁.1.extend f x).comap f) = ml z₁.1 := by
-        rw [Data.comap_extend hf]
-        exact (hl z₁ hz₁).codeComp_eq
-      rw [hml]
-    simp only [Code.rename]
-    rw [heq]
-    exact hiter
+    obtain ⟨_, hcont, heq⟩ := rename_bind_step (extra := 2) hf x hl fun z₁ hz₁ {_} h => ihl z₁ hz₁ h
+    simpa only [Code.rename, ← heq] using
+      ExecRand.loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl) hcont
 
 end Rename
 
@@ -427,11 +355,10 @@ theorem op {o : Op B r} {y : Data r} (ho : o.eval w x = some y) (hy : P y) :
 theorem rand {dst src : Fin r} (hfit : Fits w (x.regs src))
     (hk : ∀ k : Fin (x.regs src + 1), P (x.set dst k.val)) :
     ExecRandWithin (B := B) w (.rand dst src) x P 1 1 := by
-  refine ⟨_, ExecRand.rand hfit, ?_, ?_⟩
+  refine ⟨_, .rand hfit, ?_, fun z hz => ?_⟩
   · simpa only [Nat.add_zero] using
       (ProbComp.isQueryBounded_unifFin (x.regs src)).bind fun _ => .pure _ 0
-  · intro z hz
-    supp_cases hz with ⟨k, rfl⟩
+  · supp_cases hz with ⟨k, rfl⟩
     exact ⟨hk k, le_rfl⟩
 
 /-- Sequencing rule: composes `ExecRandWithin` specs and sums both step and call budgets. -/
@@ -439,30 +366,24 @@ theorem seq (h₁ : ExecRandWithin w c₁ x P T₁ R₁)
     (h₂ : ∀ y, P y → ExecRandWithin w c₂ y Q T₂ R₂) :
     ExecRandWithin w (.seq c₁ c₂) x Q (T₁ + T₂) (R₁ + R₂) := by
   obtain ⟨m₁, hm₁, hq₁, hsup₁⟩ := h₁
-  have hstep : ∀ z₁ ∈ m₁.support,
+  have hstep (z₁) (hz₁ : z₁ ∈ m₁.support) :
       ExecRand w c₂ z₁.1 (codeComp w c₂ z₁.1) ∧
       (codeComp w c₂ z₁.1).IsQueryBounded R₂ ∧
       ∀ z₂ ∈ (codeComp w c₂ z₁.1).support, Q z₂.1 ∧ z₂.2 ≤ T₂ := by
-    intro z₁ hz₁
     obtain ⟨m₂, hm₂, hq₂, hsup₂⟩ := h₂ z₁.1 (hsup₁ z₁ hz₁).1
-    rw [hm₂.codeComp_eq]
-    exact ⟨hm₂, hq₂, hsup₂⟩
-  refine ⟨_, ExecRand.seq hm₁ fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, ?_⟩
+    exact hm₂.codeComp_eq.symm ▸ ⟨hm₂, hq₂, hsup₂⟩
+  refine ⟨_, .seq hm₁ fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
   · refine OracleComp.IsCostBounded.bind_on_support hq₁ fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using
-      (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
-  · intro z hz
-    supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have h₁' := hsup₁ z₁ hz₁
-    have h₂' := (hstep z₁ hz₁).2.2 z₂ hz₂
-    exact ⟨h₂'.1, Nat.add_le_add h₁'.2 h₂'.2⟩
+    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
+    exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
+      Nat.add_le_add (hsup₁ z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2⟩
 
 /-- Positive branch rule (`+1` step, same call budget). -/
 theorem branch_pos (hc : cond.Holds x) (h : ExecRandWithin w pos x P T R) :
     ExecRandWithin w (.branch cond pos neg) x P (T + 1) R := by
   obtain ⟨m, hm, hq, hsup⟩ := h
-  refine ⟨_, ExecRand.branch_pos hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, ?_⟩
-  intro z hz
+  refine ⟨_, .branch_pos hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, fun z hz => ?_⟩
   obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
   exact ⟨(hsup z₀ hz₀).1, Nat.add_le_add_right (hsup z₀ hz₀).2 1⟩
 
@@ -470,8 +391,7 @@ theorem branch_pos (hc : cond.Holds x) (h : ExecRandWithin w pos x P T R) :
 theorem branch_neg (hc : ¬cond.Holds x) (h : ExecRandWithin w neg x P T R) :
     ExecRandWithin w (.branch cond pos neg) x P (T + 2) R := by
   obtain ⟨m, hm, hq, hsup⟩ := h
-  refine ⟨_, ExecRand.branch_neg hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, ?_⟩
-  intro z hz
+  refine ⟨_, .branch_neg hc hm, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, fun z hz => ?_⟩
   obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
   exact ⟨(hsup z₀ hz₀).1, Nat.add_le_add_right (hsup z₀ hz₀).2 2⟩
 
@@ -494,23 +414,18 @@ theorem loop_iter (hc : cond.Holds x)
     (hl : ∀ y, P y → ExecRandWithin w (.loop cond body) y Q T₂ R₂) :
     ExecRandWithin w (.loop cond body) x Q (T₁ + T₂ + 2) (R₁ + R₂) := by
   obtain ⟨mb, hmb, hqb, hsupb⟩ := hb
-  have hstep : ∀ z₁ ∈ mb.support,
+  have hstep (z₁) (hz₁ : z₁ ∈ mb.support) :
       ExecRand w (.loop cond body) z₁.1 (codeComp w (.loop cond body) z₁.1) ∧
       (codeComp w (.loop cond body) z₁.1).IsQueryBounded R₂ ∧
       ∀ z₂ ∈ (codeComp w (.loop cond body) z₁.1).support, Q z₂.1 ∧ z₂.2 ≤ T₂ := by
-    intro z₁ hz₁
     obtain ⟨ml, hml, hql, hsupl⟩ := hl z₁.1 (hsupb z₁ hz₁).1
-    rw [hml.codeComp_eq]
-    exact ⟨hml, hql, hsupl⟩
-  refine ⟨_, ExecRand.loop_iter hc hmb fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, ?_⟩
+    exact hml.codeComp_eq.symm ▸ ⟨hml, hql, hsupl⟩
+  refine ⟨_, .loop_iter hc hmb fun z₁ hz₁ => (hstep z₁ hz₁).1, ?_, fun z hz => ?_⟩
   · refine OracleComp.IsCostBounded.bind_on_support hqb fun z₁ hz₁ => ?_
-    simpa only [Nat.add_zero] using
-      (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
-  · intro z hz
-    supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
-    have h₁' := hsupb z₁ hz₁
-    have h₂' := (hstep z₁ hz₁).2.2 z₂ hz₂
-    exact ⟨h₂'.1, by omega⟩
+    simpa only [Nat.add_zero] using (hstep z₁ hz₁).2.1.bind fun _ => .pure _ 0
+  · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
+    exact ⟨((hstep z₁ hz₁).2.2 z₂ hz₂).1,
+      Nat.add_le_add_right (Nat.add_le_add (hsupb z₁ hz₁).2 ((hstep z₁ hz₁).2.2 z₂ hz₂).2) 2⟩
 
 /-- **Potential rule for randomized loops.** Suppose every state `x` satisfying `I x` and
 `cond.Holds x` runs `body` within some `T_b` instructions and `R_b` `rand` calls such that every
@@ -523,23 +438,17 @@ theorem loop_potential (I : Data r → Prop) (Φ Ψ : Data r → ℕ)
         (fun y => I y ∧ T_b + 2 + Φ y ≤ Φ x ∧ R_b + Ψ y ≤ Ψ x) T_b R_b)
     (hx : I x) :
     ExecRandWithin w (.loop cond body) x (fun y => I y ∧ ¬cond.Holds y) (Φ x + 2) (Ψ x) := by
-  induction hm : Φ x using Nat.strong_induction_on generalizing x with
-  | _ m ih =>
-    subst hm
+  induction x using (_root_.measure Φ).wf.induction with
+  | h x ih =>
     by_cases hc : cond.Holds x
     · obtain ⟨T_b, R_b, hb⟩ := hbody x hx hc
-      have hnonempty : ∃ y, I y ∧ T_b + 2 + Φ y ≤ Φ x ∧ R_b + Ψ y ≤ Ψ x := by
-        obtain ⟨mb, -, -, hsupb⟩ := hb
-        obtain ⟨z₀, hz₀⟩ := ProbComp.support_nonempty mb
-        exact ⟨z₀.1, (hsupb z₀ hz₀).1⟩
-      obtain ⟨y₀, -, hΦ₀, hΨ₀⟩ := hnonempty
-      have hstep : ExecRandWithin w (.loop cond body) x (fun y => I y ∧ ¬cond.Holds y)
-          (T_b + (Φ x - T_b - 2 + 2) + 2) (R_b + (Ψ x - R_b)) := by
-        refine loop_iter hc hb ?_
-        rintro y ⟨hIy, hΦy, hΨy⟩
-        have hlt : Φ y < Φ x := by omega
-        exact (ih (Φ y) hlt hIy rfl).mono (fun _ h => h) (by omega) (by omega)
-      exact hstep.mono (fun _ h => h) (by omega) (by omega)
+      obtain ⟨mb, -, -, hsupb⟩ := id hb
+      obtain ⟨z₀, hz₀⟩ := ProbComp.support_nonempty mb
+      obtain ⟨-, hΦ₀, hΨ₀⟩ := (hsupb z₀ hz₀).1
+      refine (loop_iter (T₂ := Φ x - T_b) (R₂ := Ψ x - R_b) hc hb ?_).mono
+        (fun _ h => h) (by omega) (by omega)
+      rintro y ⟨hIy, hΦy, hΨy⟩
+      exact (ih y (show Φ y < Φ x by omega) hIy).mono (fun _ h => h) (by omega) (by omega)
     · exact (loop_exit hc ⟨hx, hc⟩).mono (fun _ h => h) (by omega) (Nat.zero_le _)
 
 /-- Renaming a `ExecRandWithin` specification along an injective register map `f`. -/
@@ -547,8 +456,7 @@ theorem rename {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'}
     (h : ExecRandWithin w c (x.comap f) P T R) :
     ExecRandWithin w (c.rename f) x (fun y' => ∃ y, P y ∧ y' = y.extend f x) T R := by
   obtain ⟨m, hm, hq, hsup⟩ := h
-  refine ⟨_, hm.rename hf, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, ?_⟩
-  intro z hz
+  refine ⟨_, hm.rename hf, (OracleComp.isCostBounded_map_iff _ _ _).mpr hq, fun z hz => ?_⟩
   obtain ⟨z₀, hz₀, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
   exact ⟨⟨z₀.1, (hsup z₀ hz₀).1, rfl⟩, (hsup z₀ hz₀).2⟩
 
@@ -613,16 +521,15 @@ private theorem ExecRand.toGeneric {c : Code B r} {x : Data r}
     Cslib.Program.ExecRand (I := instructionSet w B r) (evalGenericOp w) c.toGeneric x m := by
   induction h with
   | @op o x y h =>
-    have he := Cslib.Program.ExecRand.op (I := instructionSet w B r)
-      (evalRand := evalGenericOp w) (o := .inl o) (x := x) (m := pure y)
-      (by simp [evalGenericOp, h])
-    simpa [Code.toGeneric] using he
+    simpa [Code.toGeneric] using
+      Cslib.Program.ExecRand.op (I := instructionSet w B r) (evalRand := evalGenericOp w)
+        (o := .inl o) (x := x) (m := pure y) (by simp [evalGenericOp, h])
   | @rand dst src x h =>
-    have he := Cslib.Program.ExecRand.op (I := instructionSet w B r)
-      (evalRand := evalGenericOp w) (o := .inr (dst, src)) (x := x)
-      (m := (fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src))
-      (by simp [evalGenericOp, h])
-    simpa only [Code.toGeneric, ← bind_pure_comp, bind_assoc, pure_bind] using he
+    simpa only [Code.toGeneric, ← bind_pure_comp, bind_assoc, pure_bind] using
+      Cslib.Program.ExecRand.op (I := instructionSet w B r) (evalRand := evalGenericOp w)
+        (o := .inr (dst, src)) (x := x)
+        (m := (fun k => x.set dst k.val) <$> ProbComp.unifFin (x.regs src))
+        (by simp [evalGenericOp, h])
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos h _ ih => exact .branch_pos h ih
   | branch_neg h _ ih => exact .branch_neg h ih
@@ -638,11 +545,9 @@ theorem ExecRand.runRand_assemble {c : Code B r} {x : Data r} {m : ProbComp (Dat
     runRand w p T (.running ⟨pc, x⟩) = (do
       let z ← m
       runRand w p (T - z.2) (.running ⟨pc + c.size, z.1⟩)) := by
-  have hp' : Cslib.Program.Contains p pc (c.toGeneric.assemble (flatMachine w B r) pc) := by
-    rw [Code.assemble_toGeneric]
-    exact hp
   simpa only [run_generic, Code.size_toGeneric] using
-    h.toGeneric.runRand_assemble (randomizedFlatMachine w B r) hp' hT
+    h.toGeneric.runRand_assemble (randomizedFlatMachine w B r)
+      (Code.assemble_toGeneric c pc ▸ hp) hT
 
 /-- Compiling `c` with `Code.program out` maps every `(y, n)` of `m` to `.halted (y.regs out) y`
 once `T ≥ n + 1` on every path. -/
@@ -654,23 +559,18 @@ theorem ExecRand.runRand_program {c : Code B r} {x : Data r} {m : ProbComp (Data
   rw [h.runRand_assemble (Program.Contains.self (c.program out)).append_left hT_le,
     ← bind_pure_comp]
   refine OracleComp.bind_congr_on_support fun z hz => ?_
-  have h1 : 1 ≤ T - z.2 := by
-    have := hT z hz
-    omega
-  obtain ⟨k, hk⟩ : ∃ k, T - z.2 = k + 1 := ⟨T - z.2 - 1, by omega⟩
-  have hhalt : (c.program out)[0 + c.size]? = some (.halt out) := by
-    simp [Code.program]
-  rw [hk, runRand_succ, stepRand_halt (s := ⟨0 + c.size, z.1⟩) hhalt, pure_bind, runRand_halted]
+  have hk : T - z.2 = T - z.2 - 1 + 1 := (Nat.sub_add_cancel (Nat.sub_pos_of_lt (hT z hz))).symm
+  rw [hk, runRand_succ,
+    stepRand_halt (i := out) (s := ⟨0 + c.size, z.1⟩) (by simp [Code.program]),
+    pure_bind, runRand_halted]
 
 /-- Structured deterministic corollary: a compiled `Exec w c x y n` halts cleanly under `runRand`
 with output `y.regs out` and final machine data `y` at any fuel `T ≥ n + 1`. -/
 theorem Exec.runRand_program {c : Code B r} {x y : Data r} {n T : ℕ}
     (h : Exec w c x y n) (out : Fin r) (hT : n + 1 ≤ T) :
     runRand w (c.program out) T (.running ⟨0, x⟩) = pure (.halted (y.regs out) y) := by
-  rw [h.execRand.runRand_program out fun z hz => by
-    cases OracleComp.eq_of_mem_supportWith_pure hz
-    exact hT]
-  rfl
+  simpa only [map_pure] using h.execRand.runRand_program out fun _ hz =>
+    (OracleComp.eq_of_mem_supportWith_pure hz).symm ▸ hT
 
 /-- Compiling an `ExecRandWithin w c x P T R` certificate via `c.program out` yields
 `RandHaltsWithin`, `RandCallsBounded`, and pathwise `P` on the halting data at any fuel
@@ -682,19 +582,11 @@ theorem ExecRandWithin.program {c : Code B r} {x : Data r} {P : Data r → Prop}
     ∀ cfg ∈ (runRand w (c.program out) T' (.running ⟨0, x⟩)).support,
       ∃ y, cfg = .halted (y.regs out) y ∧ P y := by
   obtain ⟨m, hm, hq, hsup⟩ := h
-  have hrun := hm.runRand_program out (T := T') fun z hz =>
-    (Nat.add_le_add_right (hsup z hz).2 1).trans hT
-  refine ⟨?_, ?_, ?_⟩
-  · intro cfg hcfg
-    rw [hrun] at hcfg
-    obtain ⟨z, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcfg
-    exact ⟨z.1.regs out, z.1, rfl⟩
-  · rw [RandCallsBounded, hrun]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr hq
-  · intro cfg hcfg
-    rw [hrun] at hcfg
-    obtain ⟨z, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcfg
-    exact ⟨z.1, rfl, (hsup z hz).1⟩
+  rw [RandHaltsWithin, RandCallsBounded,
+    hm.runRand_program out fun z hz => (Nat.add_le_add_right (hsup z hz).2 1).trans hT]
+  simp only [OracleComp.mem_supportWith_map_iff, OracleComp.isCostBounded_map_iff,
+    forall_exists_index, and_imp, forall_apply_eq_imp_iff₂]
+  exact ⟨fun z _ => ⟨z.1.regs out, z.1, rfl⟩, hq, fun z hz => ⟨z.1, rfl, (hsup z hz).1⟩⟩
 
 end Compile
 

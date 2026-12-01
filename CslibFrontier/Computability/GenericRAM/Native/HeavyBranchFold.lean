@@ -24,6 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 import Mathlib.Order.Interval.Finset.Nat
@@ -113,15 +114,14 @@ private theorem monomialSum_toFinsetEquation {n : ℕ} {eq : List (List ℕ)}
   simp only [Function.comp_apply, monomial_apply]
   have hiff : (∀ i ∈ f m, σ i = true) ↔ (∀ v ∈ m.toFinset, extendAssignment σ v = true) :=
     ⟨fun h v hv => by
-      have hvm := List.mem_toFinset.mp hv; have hvn := hvars m hm v hvm
+      have hvm := List.mem_toFinset.mp hv
+      have hvn := hvars m hm v hvm
       simpa only [extendAssignment, hvn, ↓reduceDIte] using
         h ⟨v, hvn⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvm⟩),
     fun h i hi => by
-      have him := List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2
-      simpa only [extendAssignment_coe] using h i him⟩
-  by_cases h : ∀ i ∈ f m, σ i = true
-  · rw [ite_eq_left h, ite_eq_left (hiff.mp h)]
-  · rw [ite_eq_right h, ite_eq_right (mt hiff.mpr h)]
+      simpa only [extendAssignment_coe] using
+        h i (List.mem_toFinset.mpr (Finset.mem_filter.mp hi).2)⟩
+  simp only [hiff]
 
 /-- **Specification bridge to `SparseEquations.commonZeroCount`**: for any canonical sparse `𝔽₂`
 system `sys` on `< n` variables, `rootCount n sys` agrees with `Cslib.BitString.commonZeroCount`. -/
@@ -129,17 +129,17 @@ theorem rootCount_eq_commonZeroCount {n : ℕ} {sys : List (List (List ℕ))}
     (hcan : ∀ eq ∈ sys, IsCanonicalEquation eq) (hvars : ∀ eq ∈ sys, ∀ m ∈ eq, ∀ v ∈ m, v < n) :
     rootCount n sys =
       commonZeroCount Finset.univ (fun i : Fin sys.length => toFinsetEquation n sys[i]) := by
-  rw [rootCount, commonZeroCount]; congr 1; ext σ
+  rw [rootCount, commonZeroCount]
+  congr 1
+  ext σ
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, evalSystem_eq_true_iff, IsCommonZero]
   refine ⟨fun h i _ => ?_, fun h eq heq => ?_⟩
-  · rw [monomialSum_toFinsetEquation (hcan sys[i] (List.getElem_mem i.2))
-      (hvars sys[i] (List.getElem_mem i.2)) σ, h sys[i] (List.getElem_mem i.2), bitVal_false]
+  · rw [monomialSum_toFinsetEquation (hcan sys[i] (List.getElem_mem i.isLt))
+      (hvars sys[i] (List.getElem_mem i.isLt)) σ, h sys[i] (List.getElem_mem i.isLt), bitVal_false]
   · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem heq
     have hz := (monomialSum_toFinsetEquation (hcan sys[k] heq) (hvars sys[k] heq) σ).symm.trans
       (h ⟨k, hk⟩ trivial)
-    cases hb : evalMonomialList sys[k] (extendAssignment σ)
-    · rfl
-    · rw [hb, bitVal_true] at hz; exact absurd hz one_ne_zero
+    cases hb : evalMonomialList sys[k] (extendAssignment σ) <;> simp_all
 
 theorem pairwise_lt_heavyVarList (n b₀ : ℕ) (sys : List (List (List ℕ))) :
     (heavyVarList n b₀ sys).Pairwise (· < ·) := List.pairwise_lt_range.filter _
@@ -157,15 +157,8 @@ theorem varDegree_le_of_not_mem_heavyVarList {n b₀ u : ℕ} {sys : List (List 
 private theorem varIncidence_eq_varDegree (sys : List (List (List ℕ))) (v : ℕ) :
     varIncidence Finset.univ (fun i : Fin sys.length => (equationVars sys[i]).toFinset) v =
       varDegree v sys := by
-  have hfil : ({i ∈ (List.finRange sys.length).toFinset | v ∈ (equationVars sys[i]).toFinset} :
-      Finset (Fin sys.length)) =
-      ((List.finRange sys.length).filter fun i => decide (v ∈ equationVars sys[i])).toFinset := by
-    ext i; simp only [Finset.mem_filter, List.mem_toFinset, List.mem_filter, decide_eq_true_eq]
-  rw [varIncidence, ← List.toFinset_finRange, hfil,
-    List.toFinset_card_of_nodup ((List.nodup_finRange _).filter _), ← List.countP_eq_length_filter,
-    varDegree]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.countP_map]
-  exact List.countP_congr fun i _ => by simp only [Function.comp_apply, Fin.getElem_fin]
+  simp only [varIncidence, varDegree, List.countP_eq_card_filter_getElem,
+    List.mem_toFinset, decide_eq_true_eq]
 
 /-- **Specification bridge to `SparseEquations.heavyVars`**: `heavyVarList n b₀ sys` enumerates
 `Cslib.BitString.heavyVars` in strictly increasing order. -/
@@ -182,10 +175,9 @@ theorem length_heavyVarList_le_div (n : ℕ) (sys : List (List (List ℕ))) {b�
   rw [← List.toFinset_card_of_nodup (nodup_heavyVarList n b₀ sys),
     toFinset_heavyVarList_eq_heavyVars]
   refine (card_heavyVars_le_div _ _ _ hb₀).trans (Nat.div_le_div_right (le_of_eq ?_))
-  rw [totalIncidence, ← List.toFinset_finRange, List.sum_toFinset _ (List.nodup_finRange _)]
-  conv_rhs => rw [← (List.ofFn_eq_map.symm.trans (List.ofFn_getElem (xs := sys))), List.map_map]
-  exact congrArg List.sum (List.map_congr_left fun i _ => by simp only [Function.comp_apply,
-    Fin.getElem_fin, equationVars, List.toFinset_card_of_nodup (nodup_sortDedup _)])
+  rw [totalIncidence, ← Fin.sum_univ_fun_getElem]
+  exact Finset.sum_congr rfl fun i _ =>
+    List.toFinset_card_of_nodup (nodup_sortDedup _)
 
 /-! ### 2. Order-Preserving Dense Free-Variable Relabeling -/
 
@@ -238,10 +230,10 @@ private theorem card_freeVars {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀
 noncomputable def freeVarEquiv {n : ℕ} {S : List ℕ} (hS : S.Nodup) (hSn : ∀ s ∈ S, s < n) :
     {i : Fin n // (i : ℕ) ∉ S} ≃ Fin (n - S.length) :=
   Equiv.ofBijective
-    (fun i => ⟨relabelFreeVar S i.1, relabelFreeVar_lt_sub hS hSn i.2 i.1.isLt⟩)
+    (fun i => ⟨relabelFreeVar S i.val, relabelFreeVar_lt_sub hS hSn i.property i.val.isLt⟩)
     ((Fintype.bijective_iff_injective_and_card _).mpr
       ⟨fun i j hij => Subtype.ext <| Fin.ext <|
-        relabelFreeVar_injOn hS i.2 j.2 (congrArg Fin.val hij),
+        relabelFreeVar_injOn hS i.property j.property (congrArg Fin.val hij),
        by rw [card_freeVars hS hSn, Fintype.card_fin]⟩)
 
 /-! ### 3. Multi-Variable Substitution, Canonicalization, and `prepareBranch` -/
@@ -377,22 +369,22 @@ theorem prepareBranch_reduced_canonical {n : ℕ} {S : List ℕ} {vals : List Bo
       (∀ eq' ∈ sys', ∀ m' ∈ eq', ∀ v' ∈ m', v' < n') := by
   obtain ⟨hcontra, hne_nz, rfl, hsys'⟩ := prepareBranch_eq_reduced_iff.mp hred
   refine ⟨rfl, fun h => hne_nz (List.map_eq_nil_iff.mp (hsys'.symm.trans h)), ?_, ?_, ?_, ?_⟩
-  · intro hmem; obtain ⟨_, _, hne, heq⟩ := mem_reduced_exists hred hmem
+  · intro hmem
+    obtain ⟨_, _, hne, heq⟩ := mem_reduced_exists hred hmem
     exact hne (List.map_eq_nil_iff.mp heq.symm)
-  · intro hmem; rw [hsys'] at hmem; obtain ⟨eq₁, heq₁, hmap⟩ := List.mem_map.mp hmem
-    cases eq₁ with
-    | nil => simp only [relabelEquation, List.map_nil, reduceCtorEq] at hmap
-    | cons m₁ ms₁ =>
-      simp only [relabelEquation, List.map_cons, List.cons.injEq, List.map_eq_nil_iff] at hmap
-      exact hcontra (hmap.1 ▸ hmap.2 ▸ heq₁)
-  · intro eq' heq'; obtain ⟨eq₀, heq₀, _, rfl⟩ := mem_reduced_exists hred heq'
+  · simp only [hsys', relabelEquation, List.mem_map, List.map_eq_cons_iff, List.map_eq_nil_iff]
+    rintro ⟨_, heq₁, _, _, rfl, rfl, rfl⟩
+    exact hcontra heq₁
+  · intro eq' heq'
+    obtain ⟨eq₀, heq₀, _, rfl⟩ := mem_reduced_exists hred heq'
     refine isCanonicalEquation_relabelEquation hS
       (isCanonicalEquation_substituteEquation S vals (hcan eq₀ heq₀)) fun m' hm' u hu => ?_
     obtain ⟨_, _, rfl⟩ := mem_substituteEquation_exists hm'
     exact of_decide_eq_true (List.mem_filter.mp hu).2
   · intro eq' heq' m' hm' v' hv'
     obtain ⟨eq₀, heq₀, _, rfl⟩ := mem_reduced_exists hred heq'
-    obtain ⟨m₁, hm₁, rfl⟩ := List.mem_map.mp hm'; obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv'
+    obtain ⟨m₁, hm₁, rfl⟩ := List.mem_map.mp hm'
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hv'
     obtain ⟨m₀, hm₀, rfl⟩ := mem_substituteEquation_exists hm₁
     obtain ⟨hum₀, huS⟩ := List.mem_filter.mp hu
     exact relabelFreeVar_lt_sub hS hSn (of_decide_eq_true huS) (hvars eq₀ heq₀ m₀ hm₀ u hum₀)
@@ -463,9 +455,10 @@ theorem prepareBranch_reduced_varDegree_le {n b₀ : ℕ} {S : List ℕ} {vals :
     ∀ u' < n', varDegree u' sys' ≤ b₀ := by
   have hn' := prepareBranch_freeVars_eq.2 sys' hred; subst hn'
   intro u' hu'; let i := (freeVarEquiv hS hSn).symm ⟨u', hu'⟩
-  have hrel : relabelFreeVar S i.1 = u' :=
+  have hrel : relabelFreeVar S i.val = u' :=
     congrArg Fin.val ((freeVarEquiv hS hSn).apply_symm_apply ⟨u', hu'⟩)
-  rw [← hrel]; exact (varDegree_relabelFreeVar_le hS i.2 hred).trans (hinc i.1 i.1.isLt i.2)
+  rw [← hrel]
+  exact (varDegree_relabelFreeVar_le hS i.property hred).trans (hinc i.val i.val.isLt i.property)
 
 /-! ### 4. Exact Common-Zero Count Preservation -/
 
@@ -544,10 +537,10 @@ private noncomputable def fiberEquiv {n : ℕ} {S : List ℕ} {vals : List Bool}
     (hS : S.Nodup) (hSn : ∀ s ∈ S, s < n) (hvals : vals.length = S.length) :
     BitString (n - S.length) ≃ {σ : BitString n // S.map (extendAssignment σ) = vals} where
   toFun τ := ⟨mergeAssignment hS hSn vals τ, map_extend_mergeAssignment hS hSn hvals τ⟩
-  invFun σ := fun j => σ.1 ((freeVarEquiv hS hSn).symm j).1
+  invFun σ := fun j => σ.val ((freeVarEquiv hS hSn).symm j).val
   left_inv τ := by
     funext j; let u := (freeVarEquiv hS hSn).symm j
-    simp only [mergeAssignment, u.2, ↓reduceDIte, Subtype.eta, Equiv.apply_symm_apply, u]
+    simp only [mergeAssignment, u.property, ↓reduceDIte, Subtype.eta, Equiv.apply_symm_apply, u]
   right_inv := fun ⟨σ, hσ⟩ => by
     apply Subtype.ext; funext i; simp only [mergeAssignment]; split_ifs with hiS
     · rw [← hσ]
@@ -610,20 +603,23 @@ theorem branchRootCount_prepareBranch {n : ℕ} {S : List ℕ} {vals : List Bool
         S.map (extendAssignment σ) = vals ∧ evalSystem sys (extendAssignment σ) = true).card =
       (Finset.univ.filter fun τ : BitString (n - S.length) =>
         evalSystem sys (extendAssignment (mergeAssignment hS hSn vals τ)) = true).card := by
-    symm; refine Finset.card_bij (fun τ _ => (fiberEquiv hS hSn hvals τ).1) ?_ ?_ ?_
-    · intro τ hτ; rw [Finset.mem_filter] at hτ ⊢
-      exact ⟨Finset.mem_univ _, (fiberEquiv hS hSn hvals τ).2, hτ.2⟩
-    · exact fun _ _ _ _ h => (fiberEquiv hS hSn hvals).injective (Subtype.ext h)
-    · intro σ hσ; rw [Finset.mem_filter] at hσ
-      let τ := (fiberEquiv hS hSn hvals).symm ⟨σ, hσ.2.1⟩
-      have hτ : (fiberEquiv hS hSn hvals τ).1 = σ :=
-        congrArg Subtype.val ((fiberEquiv hS hSn hvals).apply_symm_apply ⟨σ, hσ.2.1⟩)
-      refine ⟨τ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, hτ⟩
-      change evalSystem sys (extendAssignment (fiberEquiv hS hSn hvals τ).1) = true
-      rw [hτ]; exact hσ.2.2
+    symm
+    refine Finset.card_bij (fun τ _ => (fiberEquiv hS hSn hvals τ).val)
+      (fun τ hτ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (fiberEquiv hS hSn hvals τ).property,
+        (Finset.mem_filter.mp hτ).2⟩)
+      (fun _ _ _ _ h => (fiberEquiv hS hSn hvals).injective (Subtype.ext h)) fun σ hσ => ?_
+    obtain ⟨-, hmap, hev⟩ := Finset.mem_filter.mp hσ
+    let τ := (fiberEquiv hS hSn hvals).symm ⟨σ, hmap⟩
+    have hτ : (fiberEquiv hS hSn hvals τ).val = σ :=
+      congrArg Subtype.val ((fiberEquiv hS hSn hvals).apply_symm_apply ⟨σ, hmap⟩)
+    refine ⟨τ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, hτ⟩
+    change evalSystem sys (extendAssignment (fiberEquiv hS hSn hvals τ).val) = true
+    rwa [hτ]
   rw [hbij]
-  have heval := fun τ => evalSystem_mergeAssignment (vals := vals) hS hSn hvars τ
-  simp only [heval]; unfold prepareBranch; dsimp only; split_ifs
+  simp only [fun τ => evalSystem_mergeAssignment (vals := vals) hS hSn hvars τ]
+  unfold prepareBranch
+  dsimp only
+  split_ifs
   · simp only [branchRootCount, Finset.filter_false, Finset.card_empty]
   · simp only [branchRootCount, Finset.filter_true_of_mem, implies_true, Finset.card_univ]
     exact BitString.card.symm
@@ -651,7 +647,7 @@ theorem sum_branch_count_eq_rootCount
     cases hout : prepareBranch n S vals sys with
     | contradiction | tautology _ => rfl
     | reduced n' sys' => exact hsolver vals (BitString.length_of_mem_enumList hvals) n' sys' hout
-  have hnd : (enumList S.length).Nodup := (BitString.nodup_enum S.length).map List.ofFn_injective
+  have hnd : (enumList S.length).Nodup := BitString.nodup_enumList S.length
   rw [hmap, List.map_congr_left horacle, ← List.sum_toFinset _ hnd]
   let roots := Finset.univ.filter fun σ : BitString n => evalSystem sys (extendAssignment σ) = true
   have hpart := Finset.card_eq_sum_card_fiberwise
@@ -681,19 +677,18 @@ theorem computableInPolyTime_heavyVarList :
       (encList encNat) := by
   let encSys := encList (encList (encList encNat))
   have hrange : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => (List.range p.1.1).map fun v => v)
+      (fun p : (ℕ × ℕ) × List (List (List ℕ)) => List.range p.1.1)
       (encPair (encPair encUnary encNat) encSys) (encList encNat) :=
-    (ComputableInPolyTime.map ComputableInPolyTime.unary_to_binary).comp
-      (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
+    (ComputableInPolyTime.range.comp ((ComputableInPolyTime.fst _ _).fst'))
+      |>.reencodeList .unary_to_binary
   have hpred : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List (List (List ℕ))) × ℕ => decide (q.1.1.2 < varDegree q.2 q.1.2))
       (encPair (encPair (encPair encUnary encNat) encSys) encNat) encBool :=
     ComputableInPolyTime.binary_lt' ((ComputableInPolyTime.fst _ _).fst'.snd')
       (ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_varDegree.comp
         ((ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.fst _ _).snd'))))
-  exact (ComputableInPolyTime.filterWithInput
-    (test := fun x v => decide (x.1.2 < varDegree v x.2)) hrange hpred).of_enc_eq
-      fun _ => congrArg (encList encNat) (by rw [List.map_id']; rfl)
+  exact ComputableInPolyTime.filterWithInput (test := fun x v => decide (x.1.2 < varDegree v x.2))
+    hrange hpred
 
 @[fun_prop] theorem computableInPolyTime_heavyVarList_comp {α : Type} {encIn : α ↪ List Bool}
     {fn fb : α → ℕ} {fsys : α → List (List (List ℕ))}
@@ -1047,20 +1042,14 @@ private theorem branchCountCertificate_bounds {solver : ℕ → List (List (List
   | contradiction =>
     dsimp only [branchCountCertificate, NativeCertificate.congr, NativeCertificate.option,
       NativeCertificate.linear, NativeCertificate.const, BranchOutcome.toOption, Option.elim,
-      reducedCost]; omega
-  | tautology n' =>
+      reducedCost]
+    omega
+  | tautology _ | reduced _ _ =>
     rw [encBranchOutcome_eq]
     dsimp only [branchCountCertificate, NativeCertificate.congr, NativeCertificate.option,
       NativeCertificate.linear, NativeCertificate.comp, NativeCertificate.payload,
-      NativeCertificate.pull, NativeCertificate.post, BooleanFold.clock, BranchOutcome.toOption,
-      Option.elim, reducedCost]
-    enc_len [encBranchOutcome_eq, BranchOutcome.toOption]
-  | reduced n' sys' =>
-    rw [encBranchOutcome_eq]
-    dsimp only [branchCountCertificate, NativeCertificate.congr, NativeCertificate.option,
-      NativeCertificate.linear, NativeCertificate.comp, NativeCertificate.payload,
-      NativeCertificate.prod, NativeCertificate.fst, NativeCertificate.post,
-      BranchOutcome.toOption, Option.elim, reducedCost]
+      NativeCertificate.pull, NativeCertificate.prod, NativeCertificate.fst, NativeCertificate.post,
+      BooleanFold.clock, BranchOutcome.toOption, Option.elim, reducedCost]
     enc_len [encBranchOutcome_eq, BranchOutcome.toOption]
 
 theorem computableInPolyTime_prepareStep :

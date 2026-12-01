@@ -660,7 +660,7 @@ theorem dens_binLoad_ge_le_pow {ι α : Type*} [Fintype ι] {m k_indep : ℕ} (h
   have : Nonempty (Fin (2 ^ P.hashBits)) := ⟨⟨0, by positivity⟩⟩
   by_cases hm_bin : 2 * (m : ℝ) ≤ 3 * (P.binSize i.succ : ℝ)
   · refine dens_le_of_hash_fiber (hh.mono hk) x _ fun v₀ _ hsub_ind => ?_
-    let f_emb (y : {y : α // y ∈ S}) : {y : α // y ≠ x} := ⟨y.1, fun heq => hx (heq ▸ y.2)⟩
+    let f_emb (y : {y : α // y ∈ S}) : {y : α // y ≠ x} := ⟨y.val, fun heq => hx (heq ▸ y.property)⟩
     let R : Finset {y : α // y ≠ x} :=
       S.attach.map ⟨f_emb, fun _ _ h => Subtype.ext (Subtype.mk.inj h)⟩
     let g (_ : {y : α // y ≠ x}) (hx' : Fin (2 ^ P.hashBits)) : ℝ :=
@@ -684,19 +684,20 @@ theorem dens_binLoad_ge_le_pow {ι α : Type*} [Fintype ι] {m k_indep : ℕ} (h
       (fun _ _ _ => by dsimp [g]; split_ifs <;> constructor <;> norm_num)
       (hmean_sub.trans (by linarith [ha_pos.le])) hm_bin ha_pos
     have hsub_ev : ({θ : {θ : ι // h θ x = v₀} |
-        P.binSize i.succ ≤ P.binLoad (h θ.1) S (h θ.1 x) i.succ} : Finset _) ⊆
+        P.binSize i.succ ≤ P.binLoad (h θ.val) S (h θ.val x) i.succ} : Finset _) ⊆
         ({θ : {θ : ι // h θ x = v₀} |
-          a ≤ |∑ z ∈ R, (g z (h θ.1 z.1) - 𝔼 hx', g z hx')|} : Finset _) := by
+          a ≤ |∑ z ∈ R, (g z (h θ.val z.val) - 𝔼 hx', g z hx')|} : Finset _) := by
       intro θ hθ; rw [Finset.mem_filter] at hθ ⊢; refine ⟨Finset.mem_univ _, ?_⟩
-      have hload : (P.binLoad (h θ.1) S (h θ.1 x) i.succ : ℝ) = ∑ z ∈ R, g z (h θ.1 z.1) := by
-        refine (by rw [Finset.sum_boole, θ.2, binLoad] :
-          (P.binLoad (h θ.1) S (h θ.1 x) i.succ : ℝ) = _).trans
-          ((Finset.sum_attach S fun y => if P.InBin (h θ.1 y) i.succ (P.preferredSlot v₀) ∧
-            i.succ ≤ P.depthCap (h θ.1 y) then (1 : ℝ) else 0).symm.trans ?_)
+      have hload : (P.binLoad (h θ.val) S (h θ.val x) i.succ : ℝ) =
+          ∑ z ∈ R, g z (h θ.val z.val) := by
+        refine (by rw [Finset.sum_boole, θ.property, binLoad] :
+          (P.binLoad (h θ.val) S (h θ.val x) i.succ : ℝ) = _).trans
+          ((Finset.sum_attach S fun y => if P.InBin (h θ.val y) i.succ (P.preferredSlot v₀) ∧
+            i.succ ≤ P.depthCap (h θ.val y) then (1 : ℝ) else 0).symm.trans ?_)
         exact (Finset.sum_map S.attach ⟨f_emb, fun _ _ h => Subtype.ext (Subtype.mk.inj h)⟩
-          fun z => g z (h θ.1 z.1)).symm
+          fun z => g z (h θ.val z.val)).symm
       rw [Finset.sum_sub_distrib]
-      exact (by linarith [show (P.binSize i.succ : ℝ) ≤ ∑ z ∈ R, g z (h θ.1 z.1) from
+      exact (by linarith [show (P.binSize i.succ : ℝ) ≤ ∑ z ∈ R, g z (h θ.val z.val) from
         hload ▸ Nat.cast_le.mpr hθ.2] : a ≤ _).trans (le_abs_self _)
     refine (show (dens _ : ℝ) ≤ dens _ by exact_mod_cast Finset.dens_le_dens hsub_ev).trans
       (hconc.trans_eq ?_)
@@ -879,23 +880,11 @@ theorem expect_snapshotProbeBound_standardParams_le {ι α : Type*} [Fintype ι]
           (pow_le_pow_right₀ (by norm_num) hsub_L)
         _ = 84 * ((1 : ℝ) / 2) ^ (D - i.val) := by rw [div_eq_mul_inv, ← inv_pow, one_div]
     have hgeom (n : ℕ) : ∑ j ∈ Finset.range n, ((1 : ℝ) / 2) ^ (n - j) ≤ 1 := by
-      cases n with
-      | zero => simp
-      | succ n =>
-        have hpow (j : ℕ) (hj : j ∈ Finset.range (n + 1)) :
-            ((1 : ℝ) / 2) ^ (n + 1 - j) = (1 / (2 : ℝ)) ^ (n - j + 1) := by
-          congr 1; rw [Finset.mem_range] at hj; omega
-        have hr : (∑ j ∈ Finset.range (n + 1), (1 / (2 : ℝ)) ^ (n - j + 1)) =
-            ∑ j ∈ Finset.range (n + 1), (1 / (2 : ℝ)) ^ (j + 1) :=
-          Finset.sum_range_reflect (fun k => (1 / (2 : ℝ)) ^ (k + 1)) (n + 1)
-        calc ∑ j ∈ Finset.range (n + 1), ((1 : ℝ) / 2) ^ (n + 1 - j)
-            = ∑ j ∈ Finset.range (n + 1), (1 / (2 : ℝ)) ^ (n - j + 1) := Finset.sum_congr rfl hpow
-          _ = ∑ j ∈ Finset.range (n + 1), (1 / (2 : ℝ)) ^ (j + 1) := hr
-          _ = (1 / 2 : ℝ) * ∑ j ∈ Finset.range (n + 1), (1 / (2 : ℝ)) ^ j := by
-            simp_rw [pow_succ' (1 / (2 : ℝ)), ← Finset.mul_sum]
-          _ ≤ (1 / 2 : ℝ) * 2 :=
-            mul_le_mul_of_nonneg_left (sum_geometric_two_le (n + 1)) (by norm_num)
-          _ = 1 := by ring
+      rw [Finset.sum_congr rfl fun j hj => show ((1 : ℝ) / 2) ^ (n - j) =
+          ((1 : ℝ) / 2) ^ (n - 1 - j + 1) by congr 1; have := Finset.mem_range.mp hj; omega,
+        Finset.sum_range_reflect (fun k => ((1 : ℝ) / 2) ^ (k + 1)) n]
+      simp_rw [pow_succ, ← Finset.sum_mul]
+      linarith [sum_geometric_two_le n]
     have hsum_le : (𝔼 θ, ∑ i : Fin P.depth, err i θ) ≤ 84 := by
       rw [Finset.expect_sum_comm]; refine (Finset.sum_le_sum fun i _ => hterm_le i).trans ?_
       rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun j => ((1 : ℝ) / 2) ^ (D - j)) P.depth]

@@ -132,15 +132,9 @@ def Clause.negate (c : Clause V) : Term V :=
 /-- Evaluating the negated term of a clause `c` negates `c.eval σ`. -/
 @[simp] theorem Clause.eval_negate (σ : V → Bool) (c : Clause V) :
     Term.eval σ c.negate = !c.eval σ := by
-  have h := Term.eval_negate σ (Clause.negate c)
   have hc : (Clause.negate c).negate = c := by
-    simp only [Clause.negate, Term.negate, List.map_map]
-    conv_rhs => rw [← List.map_id c]
-    congr 1
-    funext l
-    simp
-  rw [hc] at h
-  rw [h, Bool.not_not]
+    simp [Clause.negate, Term.negate, Function.comp_def]
+  rw [← Bool.not_not (Term.eval σ c.negate), ← Term.eval_negate, hc]
 
 /-- Negating a clause preserves its length. -/
 @[simp] theorem Clause.length_negate (c : Clause V) : c.negate.length = c.length :=
@@ -163,5 +157,25 @@ def CNF.negate (φ : CNF V) : DNF V :=
   | cons c φ ih =>
     simp only [CNF.negate, List.map_cons, DNF.eval_cons, CNF.eval_cons] at ih ⊢
     rw [ih, Clause.eval_negate, Bool.not_and]
+
+/-- Negating a clause and then the resulting term preserves its literals. -/
+@[simp] theorem Clause.negate_negate (c : Clause V) :
+    Term.negate (Clause.negate c) = c := by
+  simp [Clause.negate, Term.negate, List.map_map, Function.comp_def]
+
+/-- Negating a term and then the resulting clause preserves its literals. -/
+@[simp] theorem Term.negate_negate (t : Term V) :
+    Clause.negate (Term.negate t) = t := by
+  simp [Clause.negate, Term.negate, List.map_map, Function.comp_def]
+
+/-- Taking the Boolean dual twice preserves the CNF. -/
+@[simp] theorem CNF.negate_negate (p : CNF V) :
+    DNF.negate (CNF.negate p) = p := by
+  simp [CNF.negate, DNF.negate, List.map_map, Function.comp_def]
+
+/-- Taking the Boolean dual twice preserves the DNF. -/
+@[simp] theorem DNF.negate_negate (p : DNF V) :
+    CNF.negate (DNF.negate p) = p := by
+  simp [CNF.negate, DNF.negate, List.map_map, Function.comp_def]
 
 end Cslib.Logic.PL

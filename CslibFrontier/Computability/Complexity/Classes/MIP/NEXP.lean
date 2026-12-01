@@ -72,8 +72,8 @@ $$\mathsf{MIP}_2 \subseteq \mathsf{MIP} \subseteq \mathsf{NEXP}.$$
    `MultiTapePTM.comp` and converting to `MultiTapeNTM` via `MultiTapePTM.toNTM` places the
    unpadded language in `NEXP`.
 
-The converse inclusion `NEXP ⊆ MIP₂` (which requires the Babai–Fortnow–Lund multilinearity test
-and the arithmetization of `NEXP` verification tableaux) is not formalized here and remains open.
+The converse uses the arithmetized verification tableau and the two-prover simulation of its
+proof oracle. The umbrella module `Classes.MIP` combines the directions.
 
 ## Main definitions
 
@@ -569,9 +569,9 @@ def checkCert (c d : ℕ) (x : List Bool) (cert : Cert) : Bool :=
   decide (2 ^ t < 2 * cert.length)
 
 /-- Check a certificate on a padded instance `w`: require `(encCert cert).length ≤ w.length` and
-run `checkCert` on the unframed prefix `unframe w`. -/
+run `checkCert` on the unframed prefix `undelimit w`. -/
 def checkPaddedCert (c d : ℕ) (q : List Bool × Cert) : Bool :=
-  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (unframe q.1) q.2
+  decide ((encCert q.2).length ≤ q.1.length) && checkCert M c d (undelimit q.1) q.2
 
 /-- The padded `NP` language associated to `M` and clock polynomial `c * (n + 1) ^ d`. -/
 def paddedMIP (c d : ℕ) : Set (List Bool) :=
@@ -584,43 +584,20 @@ variable [Finite Control]
 theorem computableInPolyTime_checkCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun q : List Bool × Cert => checkCert M c d q.1 q.2)
       (encPair encBits encCert) encBool := by
-  have haccepts := computableInPolyTime_accepts M
-  have hproj := computableInPolyTime_projHistory
-  have hconsistent := computableInPolyTime_consistentHist
-  have ht : ComputableInPolyTime
-      (fun q : List Bool × Cert => c * (q.1.length + 1) ^ d)
+  dsimp only [checkCert]
+  have ht : ComputableInPolyTime (fun q : List Bool × Cert => c * (q.1.length + 1) ^ d)
       (encPair encBits encCert) encUnary := by fun_prop
-  have h1 : ComputableInPolyTime
-      (fun q : List Bool × Cert =>
-        q.2.all fun e => (e.1.length == c * (q.1.length + 1) ^ d) && accepts M q.1 e.1 e.2)
-      (encPair encBits encCert) encBool := by fun_prop
-  have h2 : ComputableInPolyTime
-      (fun q : List Bool × Cert =>
-        q.2.all fun e₁ => q.2.countP (fun e₂ => e₁.1 == e₂.1) == 1)
-      (encPair encBits encCert) encBool := by fun_prop
-  have h3 : ComputableInPolyTime
-      (fun q : List Bool × Cert =>
-        q.2.all fun e₁ => q.2.all fun e₂ =>
-          (List.range p).all fun i => consistentHist (projHistory i e₁.2) (projHistory i e₂.2))
-      (encPair encBits encCert) encBool := by fun_prop
-  have h4 : ComputableInPolyTime
-      (fun q : List Bool × Cert =>
-        decide (2 ^ (c * (q.1.length + 1) ^ d) < 2 * q.2.length))
-      (encPair encBits encCert) encBool := by fun_prop
-  have h := bool_and.comp ((bool_and.comp ((bool_and.comp (h1.prod h2)).prod h3)).prod h4)
-  exact h
+  refine ComputableInPolyTime.bool_and' (ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and' ?_ ?_) ?_) ?_ <;> fun_prop
 
 /-- `checkPaddedCert` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_checkPaddedCert (c d : ℕ) :
     Turing.MultiTapeTM.ComputableInPolyTime (checkPaddedCert M c d) (encPair encBits encCert)
       encBool := by
-  have hlen : ComputableInPolyTime
-      (fun q : List Bool × Cert => decide ((encCert q.2).length ≤ q.1.length))
-      (encPair encBits encCert) encBool := by fun_prop
-  have h := bool_and.comp (hlen.prod ((computableInPolyTime_checkCert M c d).comp
-    ((unframe.comp (fst encBits encCert)).prod (snd encBits encCert))))
-  exact h
+  unfold checkPaddedCert
+  have := computableInPolyTime_checkCert M c d
+  fun_prop
 
 /-- The padded multiprover language `paddedMIP M c d` belongs to `NP encBits`. -/
 theorem paddedMIP_mem_NP (c d : ℕ) : paddedMIP M c d ∈ NP encBits := by
@@ -838,7 +815,7 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
     ext a
     simp only [Set.mem_preimage, MIP.paddedMIP, Set.mem_ofPred_eq, MIP.checkPaddedCert,
       Bool.and_eq_true, decide_eq_true_eq]
-    have hunf : unframe (g a) = enc a := by simp [g, unframe_frame_append]
+    have hunf : undelimit (g a) = enc a := by simp [g, undelimit_delimit_append]
     rw [hunf]
     set x := enc a
     set t := c * (x.length + 1) ^ d

@@ -14,8 +14,10 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.DivMod
 public import Mathlib.Data.List.SignVariations
 public import Mathlib.Data.Nat.Log
 
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Rat.Cast.Order
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Computable Rational Sturm Evaluation, Cauchy Bounds, and Mignotte Depth
@@ -96,9 +98,8 @@ private theorem sturmSeqAux_spec : ∀ (n : ℕ) (p q : List ℚ),
   | succ n ih =>
     intro p q hp hp0 hq hqn
     by_cases hqe : q.isEmpty = true
-    · have hnil : q = [] := List.isEmpty_iff.mp hqe
-      subst hnil
-      simpa only [sturmSeqAux, hqe, ↓reduceIte, List.length_nil] using base hp hp0
+    · obtain rfl := List.isEmpty_iff.mp hqe
+      simpa only [sturmSeqAux, List.isEmpty_nil, ↓reduceIte, List.length_nil] using base hp hp0
     · have hq0 : q ≠ [] := fun hnil => hqe (List.isEmpty_iff.mpr hnil)
       have hr_len_q : (CoeffList.negMod p q).length < q.length :=
         (CoeffList.length_negMod_lt (hq.ofCoeffList_ne_zero hq0)).trans_le
@@ -115,54 +116,48 @@ private theorem sturmSeqAux_spec : ∀ (n : ℕ) (p q : List ℚ),
         · exact (ih_mem f hf).trans
             (max_le (le_max_right _ _) (hr_len_q.le.trans (le_max_right _ _)))
 
+private theorem sturmSeqList_of_ne_nil {cs : List ℚ} (hne : CoeffList.trim cs ≠ []) :
+    (sturmSeqList cs).map ofCoeffList =
+        Polynomial.sturmSeq (ofCoeffList cs) (derivative (ofCoeffList cs)) ∧
+      (sturmSeqList cs).length ≤ (CoeffList.deriv (CoeffList.trim cs)).length + 1 ∧
+      ∀ f ∈ sturmSeqList cs, f.length ≤ (CoeffList.trim cs).length := by
+  have he : (CoeffList.trim cs).isEmpty = false := List.isEmpty_eq_false_iff.mpr hne
+  obtain ⟨hmap, hlen, hmem⟩ := sturmSeqAux_spec (CoeffList.deriv (CoeffList.trim cs)).length
+    (CoeffList.trim cs) (CoeffList.deriv (CoeffList.trim cs))
+    (CoeffList.isTrimmed_trim cs) hne (CoeffList.isTrimmed_deriv (CoeffList.trim cs)) le_rfl
+  simp only [sturmSeqList, he, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨by simpa only [CoeffList.ofCoeffList_deriv, CoeffList.ofCoeffList_trim] using hmap,
+    hlen, fun f hf => (hmem f hf).trans
+      (max_le le_rfl ((CoeffList.length_deriv_le _).trans (Nat.sub_le _ _)))⟩
+
 /-- `sturmSeqList cs` represents
 `Polynomial.sturmSeq (ofCoeffList cs) (derivative (ofCoeffList cs))` elementwise under
 `ofCoeffList`. -/
 theorem sturmSeqList_map_ofCoeffList (cs : List ℚ) :
     (sturmSeqList cs).map ofCoeffList =
       Polynomial.sturmSeq (ofCoeffList cs) (derivative (ofCoeffList cs)) := by
-  simp only [sturmSeqList]
-  by_cases he : (CoeffList.trim cs).isEmpty = true
-  · have h0 : ofCoeffList cs = 0 :=
-      (CoeffList.trim_eq_nil_iff cs).mp (List.isEmpty_iff.mp he)
-    simp only [he, ↓reduceIte, List.map_nil, h0, derivative_zero, Polynomial.sturmSeq_zero_left]
-  · have hspec := sturmSeqAux_spec (CoeffList.deriv (CoeffList.trim cs)).length
-      (CoeffList.trim cs) (CoeffList.deriv (CoeffList.trim cs))
-      (CoeffList.isTrimmed_trim cs) (fun h => he (List.isEmpty_iff.mpr h))
-      (CoeffList.isTrimmed_deriv (CoeffList.trim cs)) le_rfl
-    simp only [he, Bool.false_eq_true, ↓reduceIte, hspec.1, CoeffList.ofCoeffList_deriv,
-      CoeffList.ofCoeffList_trim]
+  by_cases hne : CoeffList.trim cs = []
+  · simp [sturmSeqList, hne, (CoeffList.trim_eq_nil_iff cs).mp hne]
+  · exact (sturmSeqList_of_ne_nil hne).1
 
 /-- Length bound `(sturmSeqList cs).length ≤ (ofCoeffList cs).natDegree + 1`. -/
 theorem sturmSeqList_length_le (cs : List ℚ) :
     (sturmSeqList cs).length ≤ (ofCoeffList cs).natDegree + 1 := by
-  simp only [sturmSeqList]
-  by_cases he : (CoeffList.trim cs).isEmpty = true
-  · simp only [he, ↓reduceIte, List.length_nil, Nat.zero_le]
-  · have hne : CoeffList.trim cs ≠ [] := fun h => he (List.isEmpty_iff.mpr h)
-    have hcs : ofCoeffList cs ≠ 0 := mt (CoeffList.trim_eq_nil_iff cs).mpr hne
-    have hspec := sturmSeqAux_spec (CoeffList.deriv (CoeffList.trim cs)).length
-      (CoeffList.trim cs) (CoeffList.deriv (CoeffList.trim cs))
-      (CoeffList.isTrimmed_trim cs) hne (CoeffList.isTrimmed_deriv (CoeffList.trim cs)) le_rfl
-    have hdp_len := CoeffList.length_deriv_le (CoeffList.trim cs)
-    have hdeg := CoeffList.length_trim_eq_natDegree_add_one hcs
-    simp only [he, Bool.false_eq_true, ↓reduceIte]
+  by_cases hne : CoeffList.trim cs = []
+  · simp [sturmSeqList, hne]
+  · have hlen := (sturmSeqList_of_ne_nil hne).2.1
+    have hdp := CoeffList.length_deriv_le (CoeffList.trim cs)
+    have hdeg := CoeffList.length_trim_eq_natDegree_add_one
+      (mt (CoeffList.trim_eq_nil_iff cs).mpr hne)
     omega
 
 /-- Entry length bound: every list in `sturmSeqList cs` has length at most
 `(CoeffList.trim cs).length`. -/
 theorem sturmSeqList_entry_length_le (cs : List ℚ) {f : List ℚ} (hf : f ∈ sturmSeqList cs) :
     f.length ≤ (CoeffList.trim cs).length := by
-  simp only [sturmSeqList] at hf
-  by_cases he : (CoeffList.trim cs).isEmpty = true
-  · simp only [he, ↓reduceIte, List.not_mem_nil] at hf
-  · have hne : CoeffList.trim cs ≠ [] := fun h => he (List.isEmpty_iff.mpr h)
-    have hspec := sturmSeqAux_spec (CoeffList.deriv (CoeffList.trim cs)).length
-      (CoeffList.trim cs) (CoeffList.deriv (CoeffList.trim cs))
-      (CoeffList.isTrimmed_trim cs) hne (CoeffList.isTrimmed_deriv (CoeffList.trim cs)) le_rfl
-    simp only [he, Bool.false_eq_true, ↓reduceIte] at hf
-    exact (hspec.2.2 f hf).trans
-      (max_le le_rfl ((CoeffList.length_deriv_le (CoeffList.trim cs)).trans (Nat.sub_le _ _)))
+  by_cases hne : CoeffList.trim cs = []
+  · simp [sturmSeqList, hne] at hf
+  · exact (sturmSeqList_of_ne_nil hne).2.2 f hf
 
 /-- Rational Sturm sign variations of a precomputed Sturm sequence at `x : ℚ`. -/
 @[expose] def sturmVariationsList (seq : List (List ℚ)) (x : ℚ) : ℕ :=
@@ -173,43 +168,39 @@ theorem sturmSeqList_entry_length_le (cs : List ℚ) {f : List ℚ} (hf : f ∈ 
 theorem sturmVariationsList_eq_sturmVariations (cs : List ℚ) (x : ℚ) :
     sturmVariationsList (sturmSeqList cs) x =
       Polynomial.sturmVariations ((ofCoeffList cs).map (algebraMap ℚ ℝ)) (x : ℝ) := by
-  rw [Polynomial.sturmVariations, Polynomial.derivative_map,
-    Polynomial.sturmSeq_map (algebraMap ℚ ℝ), ← sturmSeqList_map_ofCoeffList cs, List.map_map,
-    List.map_map]
-  have hlist : ((sturmSeqList cs).map (evalCoeffList x)).map (algebraMap ℚ ℝ) =
-      (sturmSeqList cs).map ((eval (x : ℝ) ∘ Polynomial.map (algebraMap ℚ ℝ)) ∘ ofCoeffList) := by
-    rw [List.map_map]
-    refine List.map_congr_left fun g _ => ?_
-    change _ = eval ((algebraMap ℚ ℝ) x) ((ofCoeffList g).map (algebraMap ℚ ℝ))
-    rw [Polynomial.eval_map, Polynomial.eval₂_hom, eval_ofCoeffList]
-    rfl
-  rw [← hlist, sturmVariationsList]
-  refine (List.signVariations_map (fun q => ?_) _).symm
-  change SignType.sign (q : ℝ) = SignType.sign q
-  rcases lt_trichotomy q 0 with hlt | rfl | hgt
-  · rw [sign_neg hlt, sign_neg (Rat.cast_lt_zero.mpr hlt)]
-  · simp only [Rat.cast_zero, sign_zero]
-  · rw [sign_pos hgt, sign_pos (Rat.cast_pos.mpr hgt)]
+  rw [sturmVariationsList, Polynomial.sturmVariations, Polynomial.derivative_map,
+    Polynomial.sturmSeq_map (algebraMap ℚ ℝ), ← sturmSeqList_map_ofCoeffList cs,
+    ← List.signVariations_map (f := algebraMap ℚ ℝ) fun q => by
+      rcases lt_trichotomy q 0 with h | rfl | h <;> simp [eq_ratCast, sign_neg, sign_pos, *]]
+  simp only [List.map_map]
+  refine congrArg List.signVariations (List.map_congr_left fun g _ => ?_)
+  simpa only [Function.comp_apply, Polynomial.eval_map, eval_ofCoeffList, eq_ratCast] using
+    (Polynomial.eval₂_hom (p := ofCoeffList g) (algebraMap ℚ ℝ) x).symm
 
 /-- Maximum absolute value among a list of rational numbers (`0` on `[]`). -/
 @[expose] def maxAbsList : List ℚ → ℚ
   | [] => 0
   | a :: as => max |a| (maxAbsList as)
 
+/-- The recursive absolute maximum is the maximum fold over the mapped entries. -/
+theorem maxAbsList_eq_foldl (l : List ℚ) :
+    maxAbsList l = (l.map fun a => |a|).foldl max 0 := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [maxAbsList, ih, List.map_cons, List.foldl_cons, max_comm 0 |a|, List.foldl_assoc]
+
 /-- Nonnegativity of `maxAbsList l`. -/
 theorem maxAbsList_nonneg (l : List ℚ) : 0 ≤ maxAbsList l := by
-  induction l with
-  | nil => exact le_rfl
-  | cons a l ih => exact le_trans (abs_nonneg a) (le_max_left _ _)
+  rw [maxAbsList_eq_foldl]
+  exact List.le_foldl_max_self _ _
 
 /-- Every indexed entry `l.getD i 0` has absolute value at most `maxAbsList l`. -/
 theorem abs_getD_le_maxAbsList (l : List ℚ) (i : ℕ) : |l.getD i 0| ≤ maxAbsList l := by
-  induction l generalizing i with
-  | nil => simp only [List.getD_nil, abs_zero, maxAbsList, le_refl]
-  | cons a l ih =>
-    cases i with
-    | zero => simp only [List.getD_cons_zero, maxAbsList, le_max_left]
-    | succ i => simp only [List.getD_cons_succ, maxAbsList]; exact (ih i).trans (le_max_right _ _)
+  by_cases hi : i < l.length
+  · rw [List.getD_eq_getElem _ _ hi, maxAbsList_eq_foldl]
+    exact List.mem_le_foldl_max (List.mem_map_of_mem (f := fun a => |a|) (List.getElem_mem hi))
+  · simpa only [List.getD_eq_default _ _ (Nat.le_of_not_lt hi), abs_zero] using maxAbsList_nonneg l
 
 /-- Computable positive integer upper bound strictly greater than the absolute value of every
 real root of `ofCoeffList cs`. -/
@@ -225,9 +216,7 @@ real root of `ofCoeffList cs`. -/
 /-- `cauchyBoundNat cs` is always at least `1`. -/
 theorem one_le_cauchyBoundNat (cs : List ℚ) : 1 ≤ cauchyBoundNat cs := by
   simp only [cauchyBoundNat]
-  split_ifs
-  · exact le_rfl
-  · exact Nat.le_add_left 1 _
+  split_ifs <;> exact Nat.succ_pos _
 
 private theorem getD_dropLast_of_lt {α : Type*} (l : List α) (d : α) {i : ℕ}
     (hi : i < l.length - 1) : l.dropLast.getD i d = l.getD i d := by
@@ -243,18 +232,16 @@ theorem abs_lt_cauchyBoundNat_of_isRoot {cs : List ℚ} (hcs : ofCoeffList cs �
   have ht : CoeffList.IsTrimmed t := CoeffList.isTrimmed_trim cs
   have ht0 : ofCoeffList t ≠ 0 := (CoeffList.ofCoeffList_trim cs).symm ▸ hcs
   have htnil : t ≠ [] := mt (CoeffList.trim_eq_nil_iff cs).mp hcs
-  have hdeg : t.length = (ofCoeffList t).natDegree + 1 := by
-    rw [CoeffList.ofCoeffList_trim]
-    exact CoeffList.length_trim_eq_natDegree_add_one hcs
+  have hdeg : t.length = (ofCoeffList t).natDegree + 1 :=
+    CoeffList.ofCoeffList_trim cs ▸ CoeffList.length_trim_eq_natDegree_add_one hcs
   have hr' : ((ofCoeffList t).map (algebraMap ℚ ℝ)).IsRoot r :=
     (CoeffList.ofCoeffList_trim cs).symm ▸ hr
   dsimp only [cauchyBoundNat]
   split_ifs with hlen
   · change t.length ≤ 1 at hlen
     have hc := eq_C_of_natDegree_eq_zero (by omega : (ofCoeffList t).natDegree = 0)
-    rw [hc, Polynomial.map_C, IsRoot.def, eval_C, eq_ratCast] at hr'
-    have h0 := Rat.cast_injective (α := ℝ) (hr'.trans Rat.cast_zero.symm)
-    exact absurd (by rw [hc, h0, C_0]) ht0
+    rw [hc, Polynomial.map_C, IsRoot.def, eval_C, eq_ratCast, Rat.cast_eq_zero] at hr'
+    exact absurd (by rw [hc, hr', C_0]) ht0
   · obtain ⟨l, lc, _, hteq⟩ := ht.exists_append_singleton htnil
     have hlead : (ofCoeffList t).leadingCoeff = lc := by
       rw [ht.leadingCoeff_ofCoeffList, hteq, List.getLastD_concat]
@@ -265,16 +252,13 @@ theorem abs_lt_cauchyBoundNat_of_isRoot {cs : List ℚ} (hcs : ofCoeffList cs �
         exact abs_getD_le_maxAbsList t.dropLast i) hr'
     rw [hlead] at hcb
     let b := maxAbsList t.dropLast / |lc| + 1
-    have hb_nonneg : 0 ≤ b :=
-      add_nonneg (div_nonneg (maxAbsList_nonneg _) (abs_nonneg _)) zero_le_one
     have hrat_lt : b < ((Int.natAbs b.num / b.den + 1 : ℕ) : ℚ) := by
-      have hnum_eq : (Int.natAbs b.num : ℚ) / (b.den : ℚ) = |b| := by
-        rw [← Int.cast_natCast, ← Int.abs_eq_natAbs, Int.cast_abs,
-          ← abs_of_pos (by positivity : (0 : ℚ) < b.den), ← abs_div, Rat.num_div_den]
-      conv_lhs => rw [← abs_of_nonneg hb_nonneg, ← hnum_eq]
-      rw [div_lt_iff₀ (by exact_mod_cast b.den_pos)]
-      exact_mod_cast
-        (Nat.lt_div_mul_add (a := b.num.natAbs) b.den_pos).trans_eq (Nat.add_one_mul ..).symm
+      have hlt : b.num < ((b.num.natAbs / b.den + 1) * b.den : ℕ) :=
+        Int.le_natAbs.trans_lt (Int.ofNat_lt.mpr
+          ((Nat.lt_div_mul_add b.den_pos).trans_eq (Nat.add_one_mul ..).symm))
+      conv_lhs => rw [← Rat.num_div_den b]
+      rw [div_lt_iff₀ (Nat.cast_pos.mpr b.den_pos), ← Nat.cast_mul, ← Int.cast_natCast]
+      exact Int.cast_lt.mpr hlt
     rw [hlc, Option.getD_some]
     exact lt_trans hcb (by exact_mod_cast hrat_lt)
 
@@ -287,9 +271,7 @@ theorem abs_lt_cauchyBoundNat_of_isRoot {cs : List ℚ} (hcs : ofCoeffList cs �
 theorem one_le_lcmDens (cs : List ℚ) : 1 ≤ lcmDens cs := by
   induction cs with
   | nil => simp only [lcmDens, le_refl]
-  | cons q qs ih =>
-    simp only [lcmDens]
-    exact Nat.pos_of_ne_zero (Nat.lcm_ne_zero (Rat.den_nz q) (by omega))
+  | cons q qs ih => exact Nat.pos_of_ne_zero (Nat.lcm_ne_zero (Rat.den_nz q) (by omega))
 
 /-- Every element's denominator divides `lcmDens cs`. -/
 theorem dvd_lcmDens {cs : List ℚ} {q : ℚ} (hq : q ∈ cs) : q.den ∣ lcmDens cs := by
@@ -317,8 +299,7 @@ private theorem ofCoeffList_clearDenoms_aux (D : ℕ) (cs : List ℚ)
     simp only [List.map_cons, ofCoeffList_cons, Polynomial.map_add, Polynomial.map_C,
       Polynomial.map_mul, Polynomial.map_X]
     have hcast_div : ((D / q.den : ℕ) : ℚ) = (D : ℚ) / (q.den : ℚ) := by
-      have hd_pos : (q.den : ℚ) ≠ 0 := by exact_mod_cast Rat.den_nz q
-      rw [eq_div_iff hd_pos]
+      rw [eq_div_iff (by exact_mod_cast Rat.den_nz q)]
       exact_mod_cast Nat.div_mul_cancel (hD q List.mem_cons_self)
     have hterm : ((q.num * ((D / q.den : ℕ) : ℤ) : ℤ) : ℚ) = (D : ℚ) * q := by
       rw [Int.cast_mul, Int.cast_natCast, hcast_div, mul_div_assoc',
@@ -343,27 +324,16 @@ theorem one_le_clearDenomsList_fst (cs : List ℚ) : 1 ≤ (clearDenomsList cs).
 @[expose] def sqNormList (ns : List ℤ) : ℕ :=
   ns.foldl (fun acc a => acc + Int.natAbs a ^ 2) 0
 
-private theorem foldl_sqNorm (acc : ℕ) (ns : List ℤ) :
-    ns.foldl (fun s a => s + Int.natAbs a ^ 2) acc =
-      acc + ∑ i ∈ Finset.range ns.length, (Int.natAbs (ns.getD i 0)) ^ 2 := by
-  induction ns generalizing acc with
-  | nil => simp only [List.foldl_nil, List.length_nil, Finset.range_zero, Finset.sum_empty,
-      add_zero]
-  | cons a ns ih =>
-    simp only [List.foldl_cons, List.length_cons, ih (acc + Int.natAbs a ^ 2),
-      Finset.sum_range_succ', List.getD_cons_zero, List.getD_cons_succ]
-    omega
-
 /-- `coeffSqNorm (ofCoeffList ns)` is bounded above by `sqNormList ns`. -/
 theorem coeffSqNorm_ofCoeffList_le (ns : List ℤ) :
     coeffSqNorm (ofCoeffList ns) ≤ sqNormList ns := by
-  rw [sqNormList, foldl_sqNorm, zero_add, coeffSqNorm_eq_sum_range]
+  rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl,
+    ← List.sum_range_getD_eq_sum_map ns 0, coeffSqNorm_eq_sum_range]
   by_cases h0 : ofCoeffList ns = 0
   · simp only [h0, natDegree_zero, zero_add, Finset.range_one, Finset.sum_singleton, coeff_zero,
       Int.natAbs_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, Nat.zero_le]
-  · have hne : ns ≠ [] := fun hnil => h0 (by rw [hnil, ofCoeffList_nil])
-    have := natDegree_ofCoeffList_le ns
-    have := List.length_pos_of_ne_nil hne
+  · have := natDegree_ofCoeffList_le ns
+    have := List.length_pos_of_ne_nil (l := ns) fun hnil => h0 (by rw [hnil, ofCoeffList_nil])
     exact (Finset.sum_le_sum_of_subset (Finset.range_mono (by omega))).trans_eq
       (Finset.sum_congr rfl fun i _ => by rw [coeff_ofCoeffList])
 
@@ -387,12 +357,12 @@ smaller than any root gap when `2 ≤ deg p` (`0` when `deg p ≤ 1`). -/
 /-- `mignotteBisectionDepth cs` vanishes whenever `(ofCoeffList cs).natDegree ≤ 1`. -/
 theorem mignotteBisectionDepth_eq_zero_of_natDegree_le_one {cs : List ℚ}
     (hd : (ofCoeffList cs).natDegree ≤ 1) : mignotteBisectionDepth cs = 0 := by
-  simp only [mignotteBisectionDepth]
-  by_cases h0 : CoeffList.trim cs = []
-  · simp only [h0, List.length_nil, Nat.reduceLeDiff, ↓reduceIte]
-  · have hcs : ofCoeffList cs ≠ 0 := mt (CoeffList.trim_eq_nil_iff cs).mpr h0
-    have := CoeffList.length_trim_eq_natDegree_add_one hcs
-    simp only [show (CoeffList.trim cs).length ≤ 2 by omega, ↓reduceIte]
+  have hlen : (CoeffList.trim cs).length ≤ 2 := by
+    by_cases h0 : CoeffList.trim cs = []
+    · simp [h0]
+    · have := CoeffList.length_trim_eq_natDegree_add_one (mt (CoeffList.trim_eq_nil_iff cs).mpr h0)
+      omega
+  exact ite_eq_left hlen
 
 /-- For nonzero `ofCoeffList cs`, the cleared-denominator integer coefficient squared norm is
 at least `1`. -/
@@ -420,14 +390,11 @@ private theorem mignotteBisectionDepth_of_two_le {cs : List ℚ}
         sqNormList (clearDenomsList (CoeffList.trim cs)).2 ^ ((ofCoeffList cs).natDegree - 1) ∧
       mignotteBisectionDepth cs =
         Nat.clog 4 (4 * cauchyBoundNat cs ^ 2 * mignotteSepSqInv cs / 3 + 1) := by
-  have hcs0 : ofCoeffList cs ≠ 0 := fun h0 => by simp only [h0, natDegree_zero] at hd; omega
+  have hcs0 : ofCoeffList cs ≠ 0 := fun h0 => by simp [h0] at hd
   have hdeg := CoeffList.length_trim_eq_natDegree_add_one hcs0
+  have hd1 : (CoeffList.trim cs).length - 1 = (ofCoeffList cs).natDegree := by omega
   have hlen : ¬(CoeffList.trim cs).length ≤ 2 := by omega
-  refine ⟨by omega, ?_, ?_⟩
-  · simp only [mignotteSepSqInv,
-      show (CoeffList.trim cs).length - 1 = (ofCoeffList cs).natDegree by omega]
-  · change (if (CoeffList.trim cs).length ≤ 2 then 0 else _) = _
-    exact ite_eq_right (fun h => absurd h hlen)
+  exact ⟨hd1, by simp only [mignotteSepSqInv, hd1], ite_eq_right hlen⟩
 
 /-- Dyadic bisection at depth `mignotteBisectionDepth cs` shrinks the interval width
 `2 * cauchyBoundNat cs / 2 ^ K` strictly below the Mignotte separation between any two distinct
@@ -437,32 +404,29 @@ theorem dyadic_width_lt_root_sep {cs : List ℚ} (hsep : (ofCoeffList cs).Separa
     (hα : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot α)
     (hβ : ((ofCoeffList cs).map (algebraMap ℚ ℝ)).IsRoot β) (hne : α ≠ β) :
     2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ mignotteBisectionDepth cs < |α - β| := by
-  let t := CoeffList.trim cs; let b := cauchyBoundNat cs; let s := mignotteSepSqInv cs
-  let k := mignotteBisectionDepth cs; let res := clearDenomsList t
   obtain ⟨_, hs_eq, hk_eq⟩ := mignotteBisectionDepth_of_two_le hd
+  set t := CoeffList.trim cs
+  set b := cauchyBoundNat cs
+  set s := mignotteSepSqInv cs
+  set k := mignotteBisectionDepth cs
+  let res := clearDenomsList t
   have hD0 : (res.1 : ℚ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt (one_le_clearDenomsList_fst t)
   have hmignotte := mignotte_sep_sqNorm_rat hd hsep hD0
     (by rw [← CoeffList.ofCoeffList_trim cs]; exact ofCoeffList_clearDenomsList t) hα hβ hne
   have hs_ge : (ofCoeffList cs).natDegree ^ ((ofCoeffList cs).natDegree + 2) *
-      coeffSqNorm (ofCoeffList res.2) ^ ((ofCoeffList cs).natDegree - 1) ≤ s := by
-    rw [show s = _ from hs_eq]
-    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (coeffSqNorm_ofCoeffList_le res.2) _)
+      coeffSqNorm (ofCoeffList res.2) ^ ((ofCoeffList cs).natDegree - 1) ≤ s :=
+    hs_eq.symm ▸ Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (coeffSqNorm_ofCoeffList_le res.2) _)
   have hmignotte_s : (3 : ℝ) ≤ |α - β| ^ 2 * (s : ℝ) :=
     hmignotte.trans (mul_le_mul_of_nonneg_left (by exact_mod_cast hs_ge) (sq_nonneg _))
-  have hs_pos : (0 : ℝ) < (s : ℝ) := by
-    by_contra hle
-    rw [le_antisymm (le_of_not_gt hle) (Nat.cast_nonneg _), mul_zero] at hmignotte_s
-    linarith
-  have hlt_nat : 4 * b ^ 2 * s < 3 * 4 ^ k := by
-    change k = Nat.clog 4 (4 * b ^ 2 * s / 3 + 1) at hk_eq
-    have := hk_eq ▸ Nat.le_pow_clog (by decide : 1 < 4) (4 * b ^ 2 * s / 3 + 1); omega
-  have h4_eq : (4 : ℝ) ^ k = ((2 : ℝ) ^ k) ^ 2 := by
-    rw [← pow_mul, mul_comm k 2, pow_mul]; norm_num
+  have hs_pos : (0 : ℝ) < (s : ℝ) := pos_of_mul_pos_right (by linarith) (sq_nonneg |α - β|)
+  have hlt : 4 * b ^ 2 * s < 3 * 4 ^ k := by
+    have := hk_eq ▸ Nat.le_pow_clog (by decide : 1 < 4) (4 * b ^ 2 * s / 3 + 1)
+    omega
   have hwidth_sq : (2 * (b : ℝ) / (2 : ℝ) ^ k) ^ 2 * (s : ℝ) < 3 := by
-    rw [show (2 * (b : ℝ) / (2 : ℝ) ^ k) ^ 2 * (s : ℝ) =
-      ((4 : ℝ) * (b : ℝ) ^ 2 * (s : ℝ)) / ((2 : ℝ) ^ k) ^ 2 by ring,
-      div_lt_iff₀ (by positivity), ← h4_eq]
-    exact_mod_cast hlt_nat
+    rw [div_pow, mul_pow, div_mul_eq_mul_div, div_lt_iff₀ (by positivity), ← pow_mul,
+      mul_comm k 2, pow_mul]
+    norm_num only
+    exact_mod_cast hlt
   exact lt_of_pow_lt_pow_left₀ 2 (abs_nonneg _)
     ((mul_lt_mul_iff_left₀ hs_pos).mp (hwidth_sq.trans_le hmignotte_s))
 
@@ -482,10 +446,8 @@ theorem mignotteBisectionDepth_le (cs : List ℚ) (hd : 2 ≤ (ofCoeffList cs).n
   have hx_ge1 : 1 ≤ b ^ 2 * mignotteSepSqInv cs :=
     Nat.mul_pos (Nat.pow_pos (one_le_cauchyBoundNat cs))
       (hs_eq ▸ Nat.mul_pos (Nat.pow_pos (by omega)) (Nat.pow_pos hsn_ge1))
-  have hdiv_le : 4 * b ^ 2 * mignotteSepSqInv cs / 3 + 1 ≤
-      4 * b ^ 2 * mignotteSepSqInv cs := by
-    have : 4 * b ^ 2 * mignotteSepSqInv cs = 4 * (b ^ 2 * mignotteSepSqInv cs) := by ring
-    omega
+  have hdiv_le : 4 * b ^ 2 * mignotteSepSqInv cs / 3 + 1 ≤ 4 * b ^ 2 * mignotteSepSqInv cs := by
+    rw [mul_assoc]; omega
   have clog_pow (a m : ℕ) : a ^ m ≤ 4 ^ (m * Nat.clog 4 a) := by
     rw [mul_comm m _, pow_mul]
     exact Nat.pow_le_pow_left (Nat.le_pow_clog (by decide : 1 < 4) a) m

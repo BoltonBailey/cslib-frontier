@@ -81,9 +81,7 @@ example : run 7 ((inspectPopped 9).program 0) 51 ⟨0, dirty⟩ = some (7, 51) �
 example (x : Data 14) :
     Exec 0 (WordStack.pushRecord registers (Fin.elim0 : Fin 0 → Fin 14) 0) x x 1 ∧
     Exec 0 (WordStack.popRecord registers (Fin.elim0 : Fin 0 → Fin 14) 0) x x 1 := by
-  have h : Exec (B := .standard) 0 (.op (.copy (0 : Fin 14) 0)) x x 1 := by
-    convert (Exec.copy (B := Basis.standard) (w := 0) (x := x) (d := 0) (s := 0)) using 1
-    ext i <;> simp [Data.set]
+  have h : Exec (B := .standard) 0 (.op (.copy (0 : Fin 14) 0)) x x 1 := Exec.copy_self
   exact ⟨h, h⟩
 
 namespace TraversalGraph

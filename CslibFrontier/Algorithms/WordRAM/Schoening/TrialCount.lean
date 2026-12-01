@@ -108,9 +108,8 @@ theorem ofDigits_ceilStep {d : ℕ} (hd : 0 < d) (ds : List ℕ) :
 
 theorem ofDigits_mulStep_iterate (a m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((mulStep a)^[m] ds) = Nat.ofDigits 2 ds * a ^ m := by
-  induction m with
-  | zero => simp
-  | succ m ih => rw [Function.iterate_succ_apply', ofDigits_mulStep, ih, pow_succ, Nat.mul_assoc]
+  have h : Function.Semiconj (Nat.ofDigits 2) (mulStep a) (· * a) := ofDigits_mulStep a
+  simpa only [mul_right_iterate_apply] using h.iterate_right m ds
 
 theorem ofDigits_ceilStep_iterate {d : ℕ} (hd : 0 < d) (m : ℕ) (ds : List ℕ) :
     Nat.ofDigits 2 ((ceilStep d)^[m] ds) = (Nat.ofDigits 2 ds + d ^ m - 1) / d ^ m := by
@@ -136,8 +135,6 @@ theorem schoeningTrials_eq {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     rw [Nat.cast_sub (by omega), Nat.cast_one]
   push_cast [hcast]
   simp only [div_pow]
-  have hp0 : (k : ℝ) ^ n ≠ 0 := pow_ne_zero _ hk0
-  have hp1 : ((k : ℝ) - 1) ^ (k - 3) ≠ 0 := pow_ne_zero _ hk1
   field_simp
 
 /-- **The value of the counter digits** is the trial count. -/
@@ -190,14 +187,11 @@ theorem length_iterate_le {F : List ℕ → List ℕ} {D : ℕ}
 
 /-- Iterating a step that does not shorten the list. -/
 theorem length_iterate_mono {F : List ℕ → List ℕ} (hF : ∀ ds, ds.length ≤ (F ds).length)
-    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length := by
-  induction j with
-  | zero => rw [Nat.le_zero.mp hij]
-  | succ j ih =>
-    rcases Nat.lt_or_ge i (j + 1) with h | h
-    · rw [Function.iterate_succ_apply']
-      exact (ih (by omega)).trans (hF _)
-    · rw [Nat.le_antisymm hij h]
+    {i j : ℕ} (hij : i ≤ j) (ds : List ℕ) : (F^[i] ds).length ≤ (F^[j] ds).length :=
+  (monotone_nat_of_le_succ fun n => by
+    change (F^[n] ds).length ≤ (F^[n + 1] ds).length
+    rw [Function.iterate_succ_apply']
+    exact hF _) hij
 
 /-- The digits of the numerator are binary, and there are at most
 `(1 + n + (k - 3)) D` of them, with `D` the number of digits of `3 n + 2 k`. -/
@@ -206,10 +200,8 @@ theorem numeratorDigits_bound {k : ℕ} (hk : 3 ≤ k) (n : ℕ) :
       ∀ d ∈ numeratorDigits k n, d ≤ 1 := by
   set D := (Nat.digits 2 (3 * n + 2 * k)).length
   have h0 : (mulAddDigits 0 (3 * n + 1) []).length ≤ D := by
-    have := length_mulAddDigits_le (a := 0) (cy := 3 * n + 1) (ds := []) (B := 3 * n + 2 * k)
-      (by simp) (by omega)
-      (show 3 * n + 1 ≤ 3 * n + 2 * k by omega)
-    simpa using this
+    simpa using length_mulAddDigits_le (a := 0) (cy := 3 * n + 1) (ds := []) (B := 3 * n + 2 * k)
+      (by simp) (by omega) (by omega)
   have h1 := length_iterate_le (F := mulStep (2 * (k - 1))) (D := D)
     (fun ds _ => mulStep_digit_le _ ds)
     (fun ds hds => length_mulStep_le (B := 3 * n + 2 * k) hds (by omega)) n
@@ -219,10 +211,7 @@ theorem numeratorDigits_bound {k : ℕ} (hk : 3 ≤ k) (n : ℕ) :
     (fun ds hds => length_mulStep_le (B := 3 * n + 2 * k) hds (by omega)) (k - 3)
     h1.2
   refine ⟨?_, h2.2⟩
-  rw [numeratorDigits]
-  have := h1.1
-  have := h2.1
-  rw [Nat.add_mul, Nat.add_mul, Nat.one_mul]
+  rw [numeratorDigits, Nat.add_mul, Nat.add_mul, Nat.one_mul]
   omega
 
 /-- **The number of digits** of the trial count is at most `counterLen k n c`. -/
@@ -238,8 +227,6 @@ theorem length_counterDigits_le {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     (fun ds _ => ceilStep_digit_le (by omega) ds)
     (fun ds hds => length_ceilStep_le (B := 3 * n + 2 * k) hds (by omega) (by omega)) (k - 3) h3.2
   have h5 := length_mulAddDigits_le h4.2 (le_refl c) (Nat.zero_le c)
-  have := h3.1
-  have := h4.1
   have : (1 + n + (k - 3)) * D + n * D + (k - 3) * D ≤ (2 * n + 2 * k) * D := by
     rw [← Nat.add_mul, ← Nat.add_mul]
     exact Nat.mul_le_mul_right _ (by omega)
@@ -287,7 +274,7 @@ theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
   calc ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤ Real.exp (1 / ((k : ℝ) - 1)) ^ (k - 3) := by
         rw [h1]
         exact pow_le_pow_left₀ (by positivity) (Real.add_one_le_exp _) _
-    _ = Real.exp ((k - 3 : ℕ) * (1 / ((k : ℝ) - 1))) := by rw [Real.exp_nat_mul]
+    _ = Real.exp ((k - 3 : ℕ) * (1 / ((k : ℝ) - 1))) := by rw [Real.exp_natCast_mul]
     _ ≤ Real.exp 1 := by
         rw [Real.exp_le_exp, hcast, ← mul_div_assoc, mul_one, div_le_one hk1]
         linarith
@@ -297,22 +284,17 @@ theorem div_sub_one_pow_le_three {k : ℕ} (hk : 3 ≤ k) :
 theorem schoeningTrials_le {k : ℕ} (hk : 3 ≤ k) (n c : ℕ) :
     (schoeningTrials k n c : ℝ) ≤ (9 * n + 4) * (2 * ((k : ℝ) - 1) / k) ^ n * c := by
   have hk3 : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := by
-    rw [le_div_iff₀ (by linarith)]
-    linarith
+  have hr : 1 ≤ 2 * ((k : ℝ) - 1) / k := (le_div_iff₀ (by linarith)).mpr (by linarith)
   have hrn : 1 ≤ (2 * ((k : ℝ) - 1) / k) ^ n := one_le_pow₀ hr
   have hq := div_sub_one_pow_le_three hk
-  have hq0 : 0 ≤ ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) := by
-    apply pow_nonneg; apply div_nonneg <;> linarith
+  have hq0 : 0 ≤ ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) :=
+    pow_nonneg (div_nonneg (by positivity) (by linarith)) _
   set A := (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n * ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3)
-  have hA0 : 0 ≤ A := by positivity
   have hA : A ≤ 3 * (3 * n + 1) * (2 * ((k : ℝ) - 1) / k) ^ n := by
-    have : (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n * ((k : ℝ) / ((k : ℝ) - 1)) ^ (k - 3) ≤
-        (3 * n + 1 : ℝ) * (2 * ((k : ℝ) - 1) / k) ^ n * 3 := by gcongr
-    linarith
+    linarith [mul_le_mul_of_nonneg_left hq
+      (by positivity : (0 : ℝ) ≤ (3 * n + 1) * (2 * ((k : ℝ) - 1) / k) ^ n)]
   have hceil : (⌈A⌉₊ : ℝ) ≤ (9 * n + 4) * (2 * ((k : ℝ) - 1) / k) ^ n := by
-    have := Nat.ceil_lt_add_one hA0
-    nlinarith
+    nlinarith [Nat.ceil_lt_add_one (by positivity : 0 ≤ A)]
   rw [schoeningTrials]
   push_cast
   exact mul_le_mul_of_nonneg_right hceil (Nat.cast_nonneg c)

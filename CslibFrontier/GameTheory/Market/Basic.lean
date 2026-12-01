@@ -43,10 +43,12 @@ exchange market where each buyer holds a budget-proportional share of every good
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.expenditure`, `Cslib.GameTheory.Market.IsBudgetFeasible`,
-  `Cslib.GameTheory.Market.demandSet`, `Cslib.GameTheory.Market.IsLocallyNonsatiated`: bundle cost,
-  budget feasibility, Marshallian demand correspondence, and local nonsatiation on nonnegative
-  bundles.
+* `Cslib.GameTheory.Market.IsBudgetFeasibleOn`, `Cslib.GameTheory.Market.demandSetOn`,
+  `Cslib.GameTheory.Market.IsLocallyNonsatiatedOn`: general consumption-set (`X : Set (G → ℝ)`)
+  versions of budget feasibility, Marshallian demand, and local nonsatiation, with specializations
+  `Cslib.GameTheory.Market.expenditure`, `Cslib.GameTheory.Market.IsBudgetFeasible`,
+  `Cslib.GameTheory.Market.demandSet`, `Cslib.GameTheory.Market.IsLocallyNonsatiated` on
+  nonnegative bundles.
 * `Cslib.GameTheory.Market.linearUtility`: additive linear utility `∑ g, v g * b g`.
 * `Cslib.GameTheory.Market.ExchangeMarket`: Arrow–Debreu exchange economy, with `totalSupply`,
   `income`, `IsBudgetFeasible`, `demandSet`, `IsFeasibleAllocation`, `excessDemand`,
@@ -68,6 +70,10 @@ exchange market where each buyer holds a budget-proportional share of every good
 * `Cslib.GameTheory.Market.ExchangeMarket.walras_law`: **Walras's law**
   ([CodenottiVaradarajan2007], Section 6.1.1, p. 137): under local nonsatiation, the market value
   of aggregate excess demand vanishes (`expenditure p (E.excessDemand x) = 0`).
+* `Cslib.GameTheory.Market.not_exists_paretoImprovementOn`,
+  `Cslib.GameTheory.Market.not_exists_strictParetoImprovementOn`: shared consumer-level
+  expenditure contradictions on general consumption sets (used by both exchange and production
+  welfare theorems).
 * `Cslib.GameTheory.Market.ExchangeMarket.IsCompetitiveEquilibrium.isParetoOptimal`: **First
   Welfare Theorem** ([ArrowDebreu1954]): under local nonsatiation, every competitive equilibrium
   allocation is Pareto optimal.
@@ -128,6 +134,16 @@ theorem expenditure_nonneg {p b : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hb : ∀ g
     0 ≤ expenditure p b :=
   Finset.sum_nonneg fun g _ => mul_nonneg (hp g) (hb g)
 
+/-- Bundle `b` is **budget-feasible on `X`** at prices `p` and scalar budget `m` if `b ∈ X` and
+its expenditure is at most `m`. -/
+@[expose] def IsBudgetFeasibleOn (X : Set (G → ℝ)) (p : G → ℝ) (m : ℝ) (b : G → ℝ) : Prop :=
+  b ∈ X ∧ expenditure p b ≤ m
+
+theorem IsBudgetFeasibleOn.smul_price_budget {X : Set (G → ℝ)} {p : G → ℝ} {m c : ℝ}
+    {b : G → ℝ} (hc : 0 < c) :
+    IsBudgetFeasibleOn X (c • p) (c * m) b ↔ IsBudgetFeasibleOn X p m b := by
+  simp only [IsBudgetFeasibleOn, expenditure_smul_left, mul_le_mul_iff_right₀ hc]
+
 /-- Bundle `b` is **budget-feasible** at prices `p` and scalar budget `m` if it is nonnegative and
 its expenditure is at most `m`. -/
 @[expose] def IsBudgetFeasible (p : G → ℝ) (m : ℝ) (b : G → ℝ) : Prop :=
@@ -136,6 +152,23 @@ its expenditure is at most `m`. -/
 theorem IsBudgetFeasible.smul_price_budget {p : G → ℝ} {m c : ℝ} {b : G → ℝ} (hc : 0 < c) :
     IsBudgetFeasible (c • p) (c * m) b ↔ IsBudgetFeasible p m b := by
   simp only [IsBudgetFeasible, expenditure_smul_left, mul_le_mul_iff_right₀ hc]
+
+/-- The **Marshallian demand set on `X`** of a consumer with consumption set `X`, utility `u`,
+and budget `m` at prices `p`. -/
+def demandSetOn (X : Set (G → ℝ)) (u : (G → ℝ) → ℝ) (p : G → ℝ) (m : ℝ) : Set (G → ℝ) :=
+  {b | IsBudgetFeasibleOn X p m b ∧ ∀ b', IsBudgetFeasibleOn X p m b' → u b' ≤ u b}
+
+@[simp] theorem mem_demandSetOn {X : Set (G → ℝ)} {u : (G → ℝ) → ℝ} {p : G → ℝ} {m : ℝ}
+    {b : G → ℝ} :
+    b ∈ demandSetOn X u p m ↔
+      IsBudgetFeasibleOn X p m b ∧ ∀ b', IsBudgetFeasibleOn X p m b' → u b' ≤ u b :=
+  Iff.rfl
+
+theorem demandSetOn_smul (X : Set (G → ℝ)) (u : (G → ℝ) → ℝ) (p : G → ℝ) (m : ℝ) {c : ℝ}
+    (hc : 0 < c) :
+    demandSetOn X u (c • p) (c * m) = demandSetOn X u p m := by
+  ext b
+  simp only [mem_demandSetOn, IsBudgetFeasibleOn.smul_price_budget hc]
 
 /-- The **Marshallian demand set** of a consumer with utility `u` and budget `m` at prices `p`:
 the set of budget-feasible bundles maximizing `u` ([CodenottiVaradarajan2007], Section 6.1.1,
@@ -155,6 +188,13 @@ theorem demandSet_smul (u : (G → ℝ) → ℝ) (p : G → ℝ) (m : ℝ) {c : 
   ext b
   simp only [mem_demandSet, IsBudgetFeasible.smul_price_budget hc]
 
+/-- A utility function `u : (G → ℝ) → ℝ` is **locally nonsatiated on `X`** if every
+`ℓ_∞`-neighborhood of every bundle `b ∈ X` contains a strictly preferred bundle `b' ∈ X`
+([ArrowDebreu1954]). -/
+@[expose] def IsLocallyNonsatiatedOn (X : Set (G → ℝ)) (u : (G → ℝ) → ℝ) : Prop :=
+  ∀ b ∈ X, ∀ ε : ℝ, 0 < ε →
+    ∃ b' ∈ X, (∀ g, |b' g - b g| < ε) ∧ u b < u b'
+
 /-- A utility function `u : (G → ℝ) → ℝ` is **locally nonsatiated** on nonnegative consumption
 bundles if every `ℓ_∞`-neighborhood of every nonnegative bundle contains a strictly preferred
 nonnegative bundle ([ArrowDebreu1954]). Note that [CodenottiVaradarajan2007], Section 6.1.1,
@@ -164,40 +204,56 @@ nonsatiation directly. -/
   ∀ b : G → ℝ, (∀ g, 0 ≤ b g) → ∀ ε : ℝ, 0 < ε →
     ∃ b' : G → ℝ, (∀ g, 0 ≤ b' g) ∧ (∀ g, |b' g - b g| < ε) ∧ u b < u b'
 
+/-- Under local nonsatiation on `X`, any bundle `b' ∈ X` weakly preferred to a demanded bundle
+`b ∈ demandSetOn X u p m` costs at least `m`. -/
+theorem IsLocallyNonsatiatedOn.le_expenditure_of_mem_demandSetOn {X : Set (G → ℝ)}
+    {u : (G → ℝ) → ℝ} (hlns : IsLocallyNonsatiatedOn X u) {p : G → ℝ} {m : ℝ} {b b' : G → ℝ}
+    (hb : b ∈ demandSetOn X u p m) (hb'_mem : b' ∈ X) (hub : u b ≤ u b') :
+    m ≤ expenditure p b' := by
+  refine le_of_not_gt fun hlt => ?_
+  set δ : ℝ := m - expenditure p b'
+  have hδ : 0 < δ := sub_pos.2 hlt
+  set S : ℝ := ∑ g : G, |p g|
+  have hS_nn : 0 ≤ S := Finset.sum_nonneg fun g _ => abs_nonneg (p g)
+  have hden : 0 < 1 + S := by linarith
+  obtain ⟨z, hz_mem, hz_dist, huz⟩ := hlns b' hb'_mem (δ / (1 + S)) (div_pos hδ hden)
+  have hz_exp : expenditure p z ≤ m := by
+    have hdiff : expenditure p z - expenditure p b' ≤ S * (δ / (1 + S)) := by
+      calc
+        expenditure p z - expenditure p b'
+          = expenditure p (z - b') := (expenditure_sub p z b').symm
+        _ ≤ ∑ g : G, |p g| * (δ / (1 + S)) := by
+            refine Finset.sum_le_sum fun g _ => (le_abs_self _).trans ?_
+            rw [Pi.sub_apply, abs_mul]
+            exact mul_le_mul_of_nonneg_left (hz_dist g).le (abs_nonneg (p g))
+        _ = S * (δ / (1 + S)) := by rw [← Finset.sum_mul]
+    have hS_le : S * (δ / (1 + S)) ≤ δ := by rw [mul_div_assoc', div_le_iff₀ hden]; nlinarith
+    linarith
+  linarith [hb.2 z ⟨hz_mem, hz_exp⟩]
+
+/-- Budget exhaustion on general consumption sets `X`. -/
+theorem IsLocallyNonsatiatedOn.expenditure_eq_of_mem_demandSetOn {X : Set (G → ℝ)}
+    {u : (G → ℝ) → ℝ} (hlns : IsLocallyNonsatiatedOn X u) {p : G → ℝ} {m : ℝ} {b : G → ℝ}
+    (hb : b ∈ demandSetOn X u p m) : expenditure p b = m :=
+  le_antisymm hb.1.2 (hlns.le_expenditure_of_mem_demandSetOn hb hb.1.1 le_rfl)
+
+/-- Any bundle `b' ∈ X` strictly preferred to a demanded bundle on `X` strictly exceeds the
+consumer's budget (valid without local nonsatiation). -/
+theorem lt_expenditure_of_mem_demandSetOn {X : Set (G → ℝ)} {u : (G → ℝ) → ℝ}
+    {p : G → ℝ} {m : ℝ} {b b' : G → ℝ}
+    (hb : b ∈ demandSetOn X u p m) (hb'_mem : b' ∈ X) (hub : u b < u b') :
+    m < expenditure p b' :=
+  lt_of_not_ge fun hle => not_le_of_gt hub (hb.2 b' ⟨hb'_mem, hle⟩)
+
 /-- Under local nonsatiation, any nonnegative bundle `b'` weakly preferred to a demanded bundle `b`
 costs at least the consumer's budget `m`; otherwise a nearby strictly preferred bundle would also
 be affordable. -/
 theorem IsLocallyNonsatiated.le_expenditure_of_mem_demandSet {u : (G → ℝ) → ℝ}
     (hlns : IsLocallyNonsatiated u) {p : G → ℝ} {m : ℝ} {b b' : G → ℝ}
     (hb : b ∈ demandSet u p m) (hb'_nn : ∀ g, 0 ≤ b' g) (hub : u b ≤ u b') :
-    m ≤ expenditure p b' := by
-  by_contra hlt
-  push Not at hlt
-  set δ : ℝ := m - expenditure p b'
-  have hδ : 0 < δ := sub_pos.2 hlt
-  set S : ℝ := ∑ g : G, |p g|
-  have hS_nn : 0 ≤ S := Finset.sum_nonneg fun g _ => abs_nonneg (p g)
-  have hden : 0 < 1 + S := by linarith
-  obtain ⟨z, hz_nn, hz_dist, huz⟩ := hlns b' hb'_nn (δ / (1 + S)) (div_pos hδ hden)
-  have hz_exp : expenditure p z ≤ m := by
-    have hdiff : expenditure p z - expenditure p b' ≤ S * (δ / (1 + S)) := by
-      calc
-        expenditure p z - expenditure p b'
-          = expenditure p (z - b') := (expenditure_sub p z b').symm
-        _ ≤ ∑ g : G, |p g| * |z g - b' g| := by
-            refine Finset.sum_le_sum fun g _ => ?_
-            simp only [Pi.sub_apply, ← abs_mul]
-            exact le_abs_self _
-        _ ≤ ∑ g : G, |p g| * (δ / (1 + S)) := by
-            refine Finset.sum_le_sum fun g _ => ?_
-            exact mul_le_mul_of_nonneg_left (hz_dist g).le (abs_nonneg (p g))
-        _ = S * (δ / (1 + S)) := by rw [← Finset.sum_mul]
-    have hS_le : S * (δ / (1 + S)) ≤ δ := by
-      rw [mul_div_assoc', div_le_iff₀ hden]
-      nlinarith
-    linarith
-  have hz_feas : IsBudgetFeasible p m z := ⟨hz_nn, hz_exp⟩
-  linarith [hb.2 z hz_feas]
+    m ≤ expenditure p b' :=
+  IsLocallyNonsatiatedOn.le_expenditure_of_mem_demandSetOn (X := {b | ∀ g, 0 ≤ b g})
+    hlns hb hb'_nn hub
 
 /-- **Budget exhaustion**: a locally nonsatiated consumer spends their entire budget at every
 optimal bundle. -/
@@ -210,10 +266,8 @@ theorem IsLocallyNonsatiated.expenditure_eq_of_mem_demandSet {u : (G → ℝ) �
 budget (valid without local nonsatiation). -/
 theorem lt_expenditure_of_mem_demandSet {u : (G → ℝ) → ℝ} {p : G → ℝ} {m : ℝ} {b b' : G → ℝ}
     (hb : b ∈ demandSet u p m) (hb'_nn : ∀ g, 0 ≤ b' g) (hub : u b < u b') :
-    m < expenditure p b' := by
-  by_contra hle
-  push Not at hle
-  exact not_le_of_gt hub (hb.2 b' ⟨hb'_nn, hle⟩)
+    m < expenditure p b' :=
+  lt_expenditure_of_mem_demandSetOn (X := {b | ∀ g, 0 ≤ b g}) hb hb'_nn hub
 
 /-- At nonnegative prices, a locally nonsatiated consumer can have a nonempty demand set only if
 at least one good has a strictly positive price. -/
@@ -221,15 +275,10 @@ theorem IsLocallyNonsatiated.exists_price_pos_of_mem_demandSet {u : (G → ℝ) 
     (hlns : IsLocallyNonsatiated u) {p : G → ℝ} {m : ℝ} {b : G → ℝ}
     (hp : ∀ g, 0 ≤ p g) (hb : b ∈ demandSet u p m) : ∃ g : G, 0 < p g := by
   by_contra hzero
-  push Not at hzero
-  have hp0 : ∀ g, p g = 0 := fun g => le_antisymm (hzero g) (hp g)
-  have hm_nn : 0 ≤ m := by
-    calc
-      0 ≤ expenditure p b := expenditure_nonneg hp hb.1.1
-      _ ≤ m := hb.1.2
+  have hp0 : ∀ g, p g = 0 := fun g => le_antisymm (not_lt.mp fun h => hzero ⟨g, h⟩) (hp g)
+  have hm_nn : 0 ≤ m := (expenditure_nonneg hp hb.1.1).trans hb.1.2
   obtain ⟨b', hb'_nn, -, hub⟩ := hlns b hb.1.1 1 one_pos
-  have hb'_exp : expenditure p b' = 0 := by simp [expenditure, hp0]
-  exact not_le_of_gt hub (hb.2 b' ⟨hb'_nn, by linarith⟩)
+  exact not_le_of_gt hub (hb.2 b' ⟨hb'_nn, by simp [expenditure, hp0, hm_nn]⟩)
 
 /-! ### Linear utilities and bang-per-buck demand -/
 
@@ -240,6 +289,11 @@ def linearUtility (v : G → ℝ) (b : G → ℝ) : ℝ :=
 
 theorem linearUtility_eq_sum (v b : G → ℝ) : linearUtility v b = ∑ g : G, v g * b g := by rfl
 
+private theorem sum_mul_update_sub [DecidableEq G] (w b : G → ℝ) (g : G) (c : ℝ) :
+    ∑ x : G, w x * (Function.update b g c x - b x) = w g * (c - b g) := by
+  rw [Finset.sum_eq_single g (fun x _ hx => by simp [Function.update_of_ne hx]) (by simp)]
+  simp
+
 /-- A linear utility function `linearUtility v` is locally nonsatiated on nonnegative bundles if
 and only if at least one good has strictly positive marginal utility. -/
 theorem isLocallyNonsatiated_linearUtility_iff (v : G → ℝ) :
@@ -248,37 +302,16 @@ theorem isLocallyNonsatiated_linearUtility_iff (v : G → ℝ) :
   constructor
   · intro hlns
     obtain ⟨b', hb'_nn, -, hpos⟩ := hlns 0 (fun _ => le_rfl) 1 one_pos
-    simp only [linearUtility, Pi.zero_apply, mul_zero, Finset.sum_const_zero] at hpos
-    by_contra hall
-    push Not at hall
-    have hle : ∑ g : G, v g * b' g ≤ 0 :=
-      Finset.sum_nonpos fun g _ => mul_nonpos_of_nonpos_of_nonneg (hall g) (hb'_nn g)
-    linarith
+    obtain ⟨g, -, hg⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ) (f := fun _ => (0 : ℝ))
+      (g := fun g => v g * b' g) (by simpa [linearUtility] using hpos)
+    exact ⟨g, pos_of_mul_pos_left hg (hb'_nn g)⟩
   · rintro ⟨g₀, hg₀⟩ b hb_nn ε hε
-    refine ⟨Function.update b g₀ (b g₀ + ε / 2), ?_, ?_, ?_⟩
-    · intro g
-      by_cases h : g = g₀
-      · subst h
-        simp only [Function.update_self]
-        linarith [hb_nn g]
-      · simp only [Function.update_of_ne h]
-        exact hb_nn g
-    · intro g
-      by_cases h : g = g₀
-      · subst h
-        simp only [Function.update_self, add_sub_cancel_left, abs_of_pos (half_pos hε)]
-        linarith
-      · simp only [Function.update_of_ne h, sub_self, abs_zero, hε]
-    · have hdiff : linearUtility v (Function.update b g₀ (b g₀ + ε / 2)) - linearUtility v b =
-          v g₀ * (ε / 2) := by
-        simp only [linearUtility, ← Finset.sum_sub_distrib, ← mul_sub]
-        rw [Finset.sum_eq_single g₀]
-        · simp
-        · intro g _ hne
-          simp [Function.update_of_ne hne]
-        · intro hmem
-          exact False.elim (hmem (Finset.mem_univ g₀))
-      nlinarith
+    refine ⟨Function.update b g₀ (b g₀ + ε / 2),
+      le_update_iff.2 ⟨by linarith [hb_nn g₀], fun j _ => hb_nn j⟩, fun g => ?_, ?_⟩
+    · by_cases h : g = g₀ <;> simp [h, abs_of_pos (half_pos hε), half_lt_self hε, hε]
+    · rw [← sub_pos]
+      simpa [linearUtility, ← Finset.sum_sub_distrib, ← mul_sub, sum_mul_update_sub] using
+        mul_pos hg₀ (half_pos hε)
 
 /-- If a bundle `b` is optimal for `linearUtility v` at nonnegative prices `p`, every good with
 strictly positive marginal utility must have strictly positive price. -/
@@ -287,52 +320,24 @@ theorem price_pos_of_mem_demandSet_linearUtility {v p : G → ℝ} {m : ℝ} {b 
     0 < p g := by
   classical
   refine lt_of_le_of_ne (hp g) fun hpg => ?_
-  have hpg0 : p g = 0 := hpg.symm
   let b' : G → ℝ := Function.update b g (b g + 1)
-  have hb'_nn : ∀ g', 0 ≤ b' g' := by
-    intro g'
-    by_cases h : g' = g
-    · subst h
-      simp only [b', Function.update_self]
-      linarith [hb.1.1 g']
-    · simp only [b', Function.update_of_ne h]
-      exact hb.1.1 g'
+  have hb'_nn : ∀ g', 0 ≤ b' g' :=
+    le_update_iff.2 ⟨by linarith [hb.1.1 g], fun j _ => hb.1.1 j⟩
   have hb'_exp : expenditure p b' = expenditure p b := by
-    have hdiff : expenditure p b' - expenditure p b = 0 := by
-      simp only [expenditure, ← Finset.sum_sub_distrib, ← mul_sub]
-      rw [Finset.sum_eq_single g]
-      · simp [b', hpg0]
-      · intro g' _ hne
-        simp [b', Function.update_of_ne hne]
-      · intro hmem
-        exact False.elim (hmem (Finset.mem_univ g))
-    linarith
-  have hub : linearUtility v b < linearUtility v b' := by
-    have hdiff : linearUtility v b' - linearUtility v b = v g := by
-      simp only [linearUtility, ← Finset.sum_sub_distrib, ← mul_sub]
-      rw [Finset.sum_eq_single g]
-      · simp [b']
-      · intro g' _ hne
-        simp [b', Function.update_of_ne hne]
-      · intro hmem
-        exact False.elim (hmem (Finset.mem_univ g))
-    linarith
-  exact not_le_of_gt hub (hb.2 b' ⟨hb'_nn, by linarith [hb.1.2]⟩)
+    simp [← sub_eq_zero, b', expenditure, ← Finset.sum_sub_distrib, ← mul_sub,
+      sum_mul_update_sub, hpg.symm]
+  have hdiff : linearUtility v b' - linearUtility v b = v g := by
+    simp [b', linearUtility, ← Finset.sum_sub_distrib, ← mul_sub, sum_mul_update_sub]
+  exact not_le_of_gt (by linarith) (hb.2 b' ⟨hb'_nn, hb'_exp.symm ▸ hb.1.2⟩)
 
 private theorem sum_mul_update_two_sub [DecidableEq G] (w b : G → ℝ) {g g' : G} (hgg' : g' ≠ g)
     (val : ℝ) :
     ∑ x : G, w x * (Function.update (Function.update b g 0) g' (b g' + val) x - b x) =
       w g' * val - w g * b g := by
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ g),
-    ← Finset.add_sum_erase _ _ (Finset.mem_erase.2 ⟨hgg', Finset.mem_univ g'⟩)]
-  have hrest : ∑ x ∈ (Finset.univ.erase g).erase g',
-      w x * (Function.update (Function.update b g 0) g' (b g' + val) x - b x) = 0 := by
-    refine Finset.sum_eq_zero fun x hx => ?_
-    have hxg' : x ≠ g' := (Finset.mem_erase.1 hx).1
-    have hxg : x ≠ g := (Finset.mem_erase.1 (Finset.mem_erase.1 hx).2).1
-    simp [Function.update_of_ne hxg', Function.update_of_ne hxg]
-  rw [hrest, add_zero]
-  simp only [Function.update_of_ne (Ne.symm hgg'), Function.update_self]
+  let u := Function.update b g 0
+  have hsplit (x : G) : w x * (Function.update u g' (b g' + val) x - b x) =
+      w x * (Function.update u g' (b g' + val) x - u x) + w x * (u x - b x) := by ring
+  simp only [hsplit, Finset.sum_add_distrib, sum_mul_update_sub, u, Function.update_of_ne hgg']
   ring
 
 /-- **Bang-per-buck characterization of linear demand** ([Vazirani2007], Section 5.2, pp. 105–106):
@@ -348,99 +353,94 @@ theorem mem_demandSet_linearUtility_iff {v p : G → ℝ} {m : ℝ} {b : G → �
   classical
   have hlns : IsLocallyNonsatiated (linearUtility v) :=
     (isLocallyNonsatiated_linearUtility_iff v).2 hns
-  constructor
-  · intro hb
-    refine ⟨hb.1.1, hlns.expenditure_eq_of_mem_demandSet hb, ?_⟩
-    intro g hbg g'
-    by_cases hgg' : g' = g
-    · subst hgg'
-      exact le_rfl
-    · have hpg : 0 < p g := hp g
-      have hpg' : 0 < p g' := hp g'
-      let b' : G → ℝ := Function.update (Function.update b g 0) g' (b g' + p g * b g / p g')
-      have hb'_nn : ∀ k, 0 ≤ b' k := by
-        intro k
-        by_cases hk' : k = g'
-        · subst hk'
-          simp only [b', Function.update_self]
-          exact add_nonneg (hb.1.1 k) (div_nonneg (mul_nonneg hpg.le hbg.le) hpg'.le)
-        · by_cases hk : k = g
-          · subst hk
-            simp [b', Function.update_of_ne hk']
-          · simp only [b', Function.update_of_ne hk', Function.update_of_ne hk]
-            exact hb.1.1 k
+  refine ⟨fun hb => ⟨hb.1.1, hlns.expenditure_eq_of_mem_demandSet hb, fun g hbg g' => ?_⟩, ?_⟩
+  · obtain rfl | hgg' := eq_or_ne g' g
+    · exact le_rfl
+    · let b' : G → ℝ := Function.update (Function.update b g 0) g' (b g' + p g * b g / p g')
+      have hb'_nn (k : G) : 0 ≤ b' k := by
+        simp only [b', Function.update_apply]
+        split_ifs
+        exacts [add_nonneg (hb.1.1 _) (div_nonneg (mul_nonneg (hp g).le hbg.le) (hp g').le),
+          le_rfl, hb.1.1 k]
       have hb'_exp : expenditure p b' = expenditure p b := by
-        have hdiff : expenditure p b' - expenditure p b = 0 := by
-          simp only [expenditure, ← Finset.sum_sub_distrib, ← mul_sub]
-          rw [sum_mul_update_two_sub p b hgg' (p g * b g / p g')]
-          field_simp [hpg'.ne']
-          ring
-        linarith
-      have hfeas : IsBudgetFeasible p m b' := ⟨hb'_nn, by linarith [hb.1.2]⟩
-      have hopt := hb.2 b' hfeas
+        simp [← sub_eq_zero, b', expenditure, ← Finset.sum_sub_distrib, ← mul_sub,
+          sum_mul_update_two_sub p b hgg', mul_div_cancel₀ _ (hp g').ne']
       have hutil_diff : linearUtility v b' - linearUtility v b =
           v g' * (p g * b g / p g') - v g * b g := by
-        simp only [linearUtility, ← Finset.sum_sub_distrib, ← mul_sub]
-        exact sum_mul_update_two_sub v b hgg' (p g * b g / p g')
-      have hle_mul : v g' * (p g * b g / p g') ≤ v g * b g := by linarith
-      rw [div_le_div_iff₀ hpg' hpg]
-      have hpos_bg : 0 < b g := hbg
-      have hmul : v g' * p g * b g ≤ v g * p g' * b g := by
-        have h1 : v g' * (p g * b g) ≤ v g * b g * p g' :=
-          (div_le_iff₀ hpg').1 (by simpa only [mul_div_assoc'] using hle_mul)
-        linarith
-      exact le_of_mul_le_mul_right hmul hpos_bg
+        simp only [b', linearUtility, ← Finset.sum_sub_distrib, ← mul_sub,
+          sum_mul_update_two_sub v b hgg']
+      have hle_mul : v g' * (p g * b g / p g') ≤ v g * b g := by
+        linarith [hb.2 b' ⟨hb'_nn, hb'_exp.trans_le hb.1.2⟩]
+      rw [mul_div_assoc', div_le_iff₀ (hp g')] at hle_mul
+      exact (div_le_div_iff₀ (hp g') (hp g)).2 (le_of_mul_le_mul_right (by linarith) hbg)
   · rintro ⟨hb_nn, hb_exp, hmax⟩
     refine ⟨⟨hb_nn, hb_exp.le⟩, fun b' hb' => ?_⟩
     obtain rfl | hm_pos := hm.eq_or_lt
-    · have hb'0 : ∀ g, b' g = 0 := by
-        intro g
-        by_contra hne
-        have hpos : 0 < b' g := lt_of_le_of_ne (hb'.1 g) (Ne.symm hne)
-        have hterm : 0 < p g * b' g := mul_pos (hp g) hpos
-        have hsum : p g * b' g ≤ expenditure p b' :=
-          Finset.single_le_sum (fun k _ => mul_nonneg (hp k).le (hb'.1 k)) (Finset.mem_univ g)
-        linarith [hb'.2]
-      have hub'0 : linearUtility v b' = 0 := by simp [linearUtility, hb'0]
-      rw [hub'0]
-      exact Finset.sum_nonneg fun g _ => mul_nonneg (hv g) (hb_nn g)
-    · have hex_pos : ∃ g₀ : G, 0 < b g₀ := by
-        by_contra hall0
-        push Not at hall0
-        have hb0 : ∀ g, b g = 0 := fun g => le_antisymm (hall0 g) (hb_nn g)
-        have hexp0 : expenditure p b = 0 := by simp [expenditure, hb0]
-        linarith
-      obtain ⟨g₀, hg₀⟩ := hex_pos
+    · have hb'0 (g : G) : b' g = 0 := by
+        nlinarith [(Finset.single_le_sum (fun k _ => mul_nonneg (hp k).le (hb'.1 k))
+          (Finset.mem_univ g)).trans hb'.2, hp g, hb'.1 g]
+      simpa only [linearUtility, hb'0, mul_zero, Finset.sum_const_zero] using
+        Finset.sum_nonneg fun g _ => mul_nonneg (hv g) (hb_nn g)
+    · obtain ⟨g₀, -, hpb⟩ := Finset.exists_lt_of_sum_lt (s := Finset.univ)
+        (f := fun _ => (0 : ℝ)) (g := fun g => p g * b g)
+        (by rw [Finset.sum_const_zero, ← expenditure_eq_sum, hb_exp]; exact hm_pos)
+      have hg₀ : 0 < b g₀ := pos_of_mul_pos_right hpb (hp g₀).le
       set α : ℝ := v g₀ / p g₀
       have hα_nn : 0 ≤ α := div_nonneg (hv g₀) (hp g₀).le
       have hv_le : ∀ g', v g' ≤ α * p g' := fun g' =>
         (div_le_iff₀ (hp g')).1 (hmax g₀ hg₀ g')
       have hub_eq : linearUtility v b = α * m := by
-        have hterm : ∀ g, v g * b g = α * (p g * b g) := by
-          intro g
-          rcases (hb_nn g).eq_or_lt with hbg0 | hbg
-          · rw [← hbg0]
-            simp
-          · have h1 : v g / p g ≤ α := hmax g₀ hg₀ g
-            have h2 : α ≤ v g / p g := hmax g hbg g₀
-            have heq : v g / p g = α := le_antisymm h1 h2
-            have hv_eq : v g = α * p g := by
-              rw [← heq]
-              exact (div_mul_cancel₀ (v g) (hp g).ne').symm
-            rw [hv_eq, mul_assoc]
-        calc
-          linearUtility v b = ∑ g : G, α * (p g * b g) :=
-            Finset.sum_congr rfl fun g _ => hterm g
-          _ = α * expenditure p b := (Finset.mul_sum _ _ _).symm
-          _ = α * m := by rw [hb_exp]
+        rw [← hb_exp, expenditure, Finset.mul_sum]
+        refine Finset.sum_congr rfl fun g _ => ?_
+        rcases (hb_nn g).eq_or_lt with hbg0 | hbg
+        · simp [← hbg0]
+        · rw [← (le_antisymm (hmax g₀ hg₀ g) (hmax g hbg g₀) : v g / p g = α), ← mul_assoc,
+            div_mul_cancel₀ _ (hp g).ne']
       calc
-        linearUtility v b' = ∑ g : G, v g * b' g := rfl
-        _ ≤ ∑ g : G, (α * p g) * b' g :=
+        linearUtility v b' ≤ ∑ g : G, (α * p g) * b' g :=
           Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_right (hv_le g) (hb'.1 g)
         _ = α * expenditure p b' := by
           simp only [expenditure, mul_assoc, ← Finset.mul_sum]
         _ ≤ α * m := mul_le_mul_of_nonneg_left hb'.2 hα_nn
         _ = linearUtility v b := hub_eq.symm
+
+/-- Shared consumer-level First Welfare Theorem expenditure argument on general consumption sets
+and arbitrary coalitions `S : Finset I`: if every member `i ∈ S` is locally nonsatiated on `X i`
+and demands `x i ∈ demandSetOn (X i) (u i) p (budget i)`, then no consumption profile
+`y i ∈ X i` costing at most `∑ i ∈ S, budget i` can Pareto-dominate `x` on `S`. -/
+theorem not_exists_paretoImprovementOn {I : Type*}
+    {X : I → Set (G → ℝ)} {u : I → (G → ℝ) → ℝ} {budget : I → ℝ} {p : G → ℝ}
+    {x y : I → G → ℝ} {S : Finset I}
+    (hdem : ∀ i ∈ S, x i ∈ demandSetOn (X i) (u i) p (budget i))
+    (hlns : ∀ i ∈ S, IsLocallyNonsatiatedOn (X i) (u i))
+    (hy_mem : ∀ i ∈ S, y i ∈ X i)
+    (hy_cost : ∑ i ∈ S, expenditure p (y i) ≤ ∑ i ∈ S, budget i) :
+    ¬ ((∀ i ∈ S, u i (x i) ≤ u i (y i)) ∧ ∃ i ∈ S, u i (x i) < u i (y i)) := by
+  rintro ⟨hy_le, i₀, hi₀S, hi₀⟩
+  have hsum_lt : ∑ i ∈ S, budget i < ∑ i ∈ S, expenditure p (y i) :=
+    Finset.sum_lt_sum
+      (fun i hi => (hlns i hi).le_expenditure_of_mem_demandSetOn
+        (hdem i hi) (hy_mem i hi) (hy_le i hi))
+      ⟨i₀, hi₀S, lt_expenditure_of_mem_demandSetOn (hdem i₀ hi₀S) (hy_mem i₀ hi₀S) hi₀⟩
+  linarith
+
+/-- Local-nonsatiation-free strict Pareto expenditure argument on general consumption sets: if `S`
+is nonempty and every `i ∈ S` demands `x i`, then no profile `y i ∈ X i` costing at most
+`∑ i ∈ S, budget i` can make every `i ∈ S` strictly better off. -/
+theorem not_exists_strictParetoImprovementOn {I : Type*}
+    {X : I → Set (G → ℝ)} {u : I → (G → ℝ) → ℝ} {budget : I → ℝ} {p : G → ℝ}
+    {x y : I → G → ℝ} {S : Finset I} (hS : S.Nonempty)
+    (hdem : ∀ i ∈ S, x i ∈ demandSetOn (X i) (u i) p (budget i))
+    (hy_mem : ∀ i ∈ S, y i ∈ X i)
+    (hy_cost : ∑ i ∈ S, expenditure p (y i) ≤ ∑ i ∈ S, budget i) :
+    ¬ ∀ i ∈ S, u i (x i) < u i (y i) := by
+  intro hlt
+  obtain ⟨i₀, hi₀⟩ := hS
+  have hsum_lt : ∑ i ∈ S, budget i < ∑ i ∈ S, expenditure p (y i) :=
+    Finset.sum_lt_sum
+      (fun i hi => (lt_expenditure_of_mem_demandSetOn (hdem i hi) (hy_mem i hi) (hlt i hi)).le)
+      ⟨i₀, hi₀, lt_expenditure_of_mem_demandSetOn (hdem i₀ hi₀) (hy_mem i₀ hi₀) (hlt i₀ hi₀)⟩
+  linarith
 
 /-- Shared consumer-level First Welfare Theorem expenditure argument: if every agent `i` is locally
 nonsatiated and chooses an optimal bundle `x i ∈ demandSet (u i) p (budget i)` at nonnegative prices
@@ -456,14 +456,8 @@ theorem not_exists_paretoImprovement {I : Type*} [Fintype I]
       ((∀ i g, 0 ≤ y i g) ∧ ∀ g : G, ∑ i : I, y i g ≤ supply g) ∧
       (∀ i, u i (x i) ≤ u i (y i)) ∧
       ∃ i, u i (x i) < u i (y i) := by
-  rintro ⟨y, hy_feas, hy_le, ⟨i₀, hi₀⟩⟩
-  have h_all : ∀ i ∈ (Finset.univ : Finset I), budget i ≤ expenditure p (y i) :=
-    fun i _ => (hlns i).le_expenditure_of_mem_demandSet (hdem i) (hy_feas.1 i) (hy_le i)
-  have h_strict : budget i₀ < expenditure p (y i₀) :=
-    lt_expenditure_of_mem_demandSet (hdem i₀) (hy_feas.1 i₀) hi₀
-  have hsum_lt : ∑ i : I, budget i < ∑ i : I, expenditure p (y i) :=
-    Finset.sum_lt_sum h_all ⟨i₀, Finset.mem_univ i₀, h_strict⟩
-  have hsum_le : ∑ i : I, expenditure p (y i) ≤ expenditure p supply := by
+  rintro ⟨y, hy_feas, hy_le, hi_lt⟩
+  have hsum_le : ∑ i : I, expenditure p (y i) ≤ ∑ i : I, budget i := by
     calc
       ∑ i : I, expenditure p (y i)
         = ∑ g : G, p g * ∑ i : I, y i g := by
@@ -471,8 +465,10 @@ theorem not_exists_paretoImprovement {I : Type*} [Fintype I]
             exact Finset.sum_comm
       _ ≤ ∑ g : G, p g * supply g :=
             Finset.sum_le_sum fun g _ => mul_le_mul_of_nonneg_left (hy_feas.2 g) (hp g)
-      _ = expenditure p supply := rfl
-  linarith
+      _ = ∑ i : I, budget i := hbudget.symm
+  exact not_exists_paretoImprovementOn (X := fun _ => {b | ∀ g, 0 ≤ b g})
+    (fun i _ => hdem i) (fun i _ => hlns i) (fun i _ => hy_feas.1 i) hsum_le
+    ⟨fun i _ => hy_le i, let ⟨i₀, hi₀⟩ := hi_lt; ⟨i₀, Finset.mem_univ i₀, hi₀⟩⟩
 
 end Consumer
 
@@ -597,13 +593,9 @@ theorem excessDemand_eq_zero_of_other_goods {p : G → ℝ} {x : I → G → ℝ
     (hother : ∀ g, g ≠ g₀ → E.excessDemand x g = 0) :
     E.excessDemand x g₀ = 0 := by
   classical
-  have hsingle : expenditure p (E.excessDemand x) = p g₀ * E.excessDemand x g₀ := by
-    simp only [expenditure]
-    refine Finset.sum_eq_single g₀ (fun g _ hne => ?_) (fun hmem => ?_)
-    · rw [hother g hne, mul_zero]
-    · exact False.elim (hmem (Finset.mem_univ g₀))
-  rw [hsingle] at hwalras
-  exact (mul_eq_zero.1 hwalras).resolve_left hp₀.ne'
+  have hsingle : expenditure p (E.excessDemand x) = p g₀ * E.excessDemand x g₀ :=
+    Finset.sum_eq_single g₀ (fun g _ hne => by rw [hother g hne, mul_zero]) (by simp)
+  exact (mul_eq_zero.1 (hsingle ▸ hwalras)).resolve_left hp₀.ne'
 
 /-- A **competitive (Walrasian) equilibrium** ([ArrowDebreu1954]; [CodenottiVaradarajan2007],
 Section 6.1.1, p. 136) consists of an allocation `x` and nonnegative prices `p` such that every
@@ -622,11 +614,9 @@ theorem IsCompetitiveEquilibrium.isFeasibleAllocation {E : ExchangeMarket I G}
 /-- Scaling equilibrium prices by any positive constant preserves competitive equilibrium. -/
 theorem IsCompetitiveEquilibrium.smul {E : ExchangeMarket I G}
     {x : I → G → ℝ} {p : G → ℝ} (heq : E.IsCompetitiveEquilibrium x p) {c : ℝ} (hc : 0 < c) :
-    E.IsCompetitiveEquilibrium x (c • p) := by
-  refine ⟨fun g => mul_nonneg hc.le (heq.1 g), fun i => ?_, heq.2.2.1, fun g => ?_⟩
-  · rw [E.demandSet_smul p i hc]
-    exact heq.2.1 i
-  · simp only [Pi.smul_apply, smul_eq_mul, mul_assoc, heq.2.2.2 g, mul_zero]
+    E.IsCompetitiveEquilibrium x (c • p) :=
+  ⟨fun g => mul_nonneg hc.le (heq.1 g), fun i => (E.demandSet_smul p i hc).symm ▸ heq.2.1 i,
+    heq.2.2.1, fun g => by simp [smul_eq_mul, mul_assoc, heq.2.2.2 g]⟩
 
 /-- Under local nonsatiation, Walras's law implies that `0 ≤ p`, individual demand optimality, and
 nonpositive excess demand `excessDemand x g ≤ 0` automatically enforce complementary slackness
@@ -637,25 +627,17 @@ theorem IsCompetitiveEquilibrium.of_locallyNonsatiated {E : ExchangeMarket I G}
     (hp : ∀ g, 0 ≤ p g) (hdem : ∀ i, x i ∈ E.demandSet p i)
     (hclear : ∀ g, E.excessDemand x g ≤ 0) :
     E.IsCompetitiveEquilibrium x p := by
-  classical
   refine ⟨hp, hdem, hclear, fun g => ?_⟩
-  have hwalras := E.walras_law hlns hdem
-  have hnonpos : ∀ g' ∈ (Finset.univ : Finset G), p g' * E.excessDemand x g' ≤ 0 :=
-    fun g' _ => mul_nonpos_of_nonneg_of_nonpos (hp g') (hclear g')
-  have hrest : ∑ k ∈ Finset.univ.erase g, p k * E.excessDemand x k ≤ 0 :=
-    Finset.sum_nonpos fun k _ => hnonpos k (Finset.mem_univ k)
-  have hsplit := Finset.add_sum_erase Finset.univ (fun k => p k * E.excessDemand x k)
+  exact (Finset.sum_eq_zero_iff_of_nonpos fun k _ =>
+    mul_nonpos_of_nonneg_of_nonpos (hp k) (hclear k)).1 (E.walras_law hlns hdem) g
     (Finset.mem_univ g)
-  have hsum0 : ∑ k : G, p k * E.excessDemand x k = 0 := hwalras
-  linarith [hnonpos g (Finset.mem_univ g)]
 
 /-- Every positively priced good clears with exact equality (`∑ i, x i g = E.totalSupply g`) in a
 competitive equilibrium. -/
 theorem IsCompetitiveEquilibrium.sum_eq_totalSupply_of_price_pos {E : ExchangeMarket I G}
     {x : I → G → ℝ} {p : G → ℝ} (heq : E.IsCompetitiveEquilibrium x p) {g : G} (hpg : 0 < p g) :
     ∑ i : I, x i g = E.totalSupply g := by
-  have hz : E.excessDemand x g = 0 := (mul_eq_zero.1 (heq.2.2.2 g)).resolve_left hpg.ne'
-  linarith [show E.excessDemand x g = (∑ i : I, x i g) - E.totalSupply g from rfl]
+  exact sub_eq_zero.1 ((mul_eq_zero.1 (heq.2.2.2 g)).resolve_left hpg.ne')
 
 /-- A feasible allocation `x` is **Pareto optimal** if no feasible allocation `y` makes every
 trader weakly better off and at least one trader strictly better off ([ArrowDebreu1954]). -/
@@ -757,13 +739,11 @@ theorem isCompetitiveEquilibrium_iff_bangPerBuck {x : I → G → ℝ} {p : G �
     fun i => (isLocallyNonsatiated_linearUtility_iff (E.utility i)).2 (hns i)
   constructor
   · intro heq
-    refine ⟨fun i g => (heq.2.1 i).1.1 g,
+    exact ⟨fun i g => (heq.2.1 i).1.1 g,
       fun g => heq.sum_eq_totalSupply_of_price_pos (hp g),
-      fun i => (hlns i).expenditure_eq_of_mem_demandSet (heq.2.1 i), ?_⟩
-    intro i g hxg g'
-    have hmem := (mem_demandSet_linearUtility_iff (E.utility_nonneg i)
-      (E.toExchangeMarket.income_nonneg hp_nn i) hp (hns i)).1 (heq.2.1 i)
-    exact hmem.2.2 g hxg g'
+      fun i => (hlns i).expenditure_eq_of_mem_demandSet (heq.2.1 i), fun i =>
+        ((mem_demandSet_linearUtility_iff (E.utility_nonneg i)
+          (E.toExchangeMarket.income_nonneg hp_nn i) hp (hns i)).1 (heq.2.1 i)).2.2⟩
   · rintro ⟨hx_nn, hclear, hexp, hmax⟩
     have hdem : ∀ i, x i ∈ E.toExchangeMarket.demandSet p i := fun i =>
       (mem_demandSet_linearUtility_iff (E.utility_nonneg i)
@@ -835,8 +815,7 @@ theorem IsEquilibrium.isFeasibleAllocation {M : FisherMarket I G} {x : I → G �
 theorem IsEquilibrium.sum_eq_supply_of_price_pos {M : FisherMarket I G}
     {x : I → G → ℝ} {p : G → ℝ} (heq : M.IsEquilibrium x p) {g : G} (hpg : 0 < p g) :
     ∑ i : I, x i g = M.supply g := by
-  have hz : M.supply g - ∑ i : I, x i g = 0 := (mul_eq_zero.1 (heq.2.2.2 g)).resolve_left hpg.ne'
-  linarith
+  exact (sub_eq_zero.1 ((mul_eq_zero.1 (heq.2.2.2 g)).resolve_left hpg.ne')).symm
 
 /-- **Fisher market Walras identity**: in any Fisher market equilibrium under local nonsatiation,
 the total market value of all supplies equals the aggregate buyer budget (`expenditure p M.supply =
@@ -893,9 +872,8 @@ omit [Fintype G] in
 omit [Fintype G] in
 theorem toExchangeMarket_totalSupply (hB : 0 < M.totalBudget) (g : G) :
     M.toExchangeMarket.totalSupply g = M.supply g := by
-  simp only [ExchangeMarket.totalSupply, toExchangeMarket, div_eq_mul_inv, ← Finset.sum_mul]
-  change (M.totalBudget * M.totalBudget⁻¹) * M.supply g = M.supply g
-  rw [mul_inv_cancel₀ hB.ne', one_mul]
+  simp only [ExchangeMarket.totalSupply, toExchangeMarket, div_eq_mul_inv, ← Finset.sum_mul,
+    ← M.totalBudget_eq_sum, mul_inv_cancel₀ hB.ne', one_mul]
 
 theorem toExchangeMarket_income (p : G → ℝ) (i : I) :
     M.toExchangeMarket.income p i = (M.budget i / M.totalBudget) * expenditure p M.supply := by
@@ -910,38 +888,20 @@ theorem isEquilibrium_iff_toExchangeMarket {x : I → G → ℝ} {p : G → ℝ}
     (hB : 0 < M.totalBudget) (hlns : ∀ i, IsLocallyNonsatiated (M.utility i)) :
     M.IsEquilibrium x p ↔
       expenditure p M.supply = M.totalBudget ∧ M.toExchangeMarket.IsCompetitiveEquilibrium x p := by
-  have hsup : ∀ g, M.toExchangeMarket.totalSupply g = M.supply g :=
-    M.toExchangeMarket_totalSupply hB
-  constructor
-  · intro heq
-    have hval := heq.expenditure_supply_eq_totalBudget hlns
-    refine ⟨hval, heq.1, fun i => ?_, fun g => ?_, fun g => ?_⟩
-    · have hinc : M.toExchangeMarket.income p i = M.budget i := by
-        rw [M.toExchangeMarket_income, hval, div_mul_cancel₀ _ hB.ne']
-      have hd : M.toExchangeMarket.demandSet p i = M.demandSet p i := by
-        simp only [ExchangeMarket.demandSet, FisherMarket.demandSet, hinc]
-        rfl
-      rw [hd]
-      exact heq.2.1 i
-    · simp only [ExchangeMarket.excessDemand, hsup g]
-      linarith [heq.2.2.1 g]
-    · simp only [ExchangeMarket.excessDemand, hsup g]
-      linarith [heq.2.2.2 g]
-  · rintro ⟨hval, heq⟩
-    refine ⟨heq.1, fun i => ?_, fun g => ?_, fun g => ?_⟩
-    · have hinc : M.toExchangeMarket.income p i = M.budget i := by
-        rw [M.toExchangeMarket_income, hval, div_mul_cancel₀ _ hB.ne']
-      have hd : M.toExchangeMarket.demandSet p i = M.demandSet p i := by
-        simp only [ExchangeMarket.demandSet, FisherMarket.demandSet, hinc]
-        rfl
-      rw [← hd]
-      exact heq.2.1 i
-    · have hle := heq.2.2.1 g
-      simp only [ExchangeMarket.excessDemand, hsup g] at hle
-      linarith
-    · have hz := heq.2.2.2 g
-      simp only [ExchangeMarket.excessDemand, hsup g] at hz
-      linarith
+  have hsup := M.toExchangeMarket_totalSupply hB
+  have hd (hval : expenditure p M.supply = M.totalBudget) (i : I) :
+      M.toExchangeMarket.demandSet p i = M.demandSet p i := by
+    simp only [ExchangeMarket.demandSet, FisherMarket.demandSet, M.toExchangeMarket_income, hval,
+      div_mul_cancel₀ _ hB.ne', toExchangeMarket_utility]
+  have hcs (g : G) : p g * M.toExchangeMarket.excessDemand x g = 0 ↔
+      p g * (M.supply g - ∑ i, x i g) = 0 := by
+    rw [ExchangeMarket.excessDemand, hsup g, ← neg_sub, mul_neg, neg_eq_zero]
+  refine ⟨fun heq => ?_, fun ⟨hval, heq⟩ =>
+    ⟨heq.1, fun i => hd hval i ▸ heq.2.1 i, fun g => hsup g ▸ sub_nonpos.1 (heq.2.2.1 g),
+      fun g => (hcs g).1 (heq.2.2.2 g)⟩⟩
+  have hval := heq.expenditure_supply_eq_totalBudget hlns
+  exact ⟨hval, heq.1, fun i => hd hval i ▸ heq.2.1 i,
+    fun g => sub_nonpos.2 (hsup g ▸ heq.2.2.1 g), fun g => (hcs g).2 (heq.2.2.2 g)⟩
 
 /-- **Rescaling recovery** ([CodenottiVaradarajan2007], Section 6.1.7, p. 140): any competitive
 equilibrium `(x, p)` of `M.toExchangeMarket` with positive aggregate supply value
@@ -952,9 +912,8 @@ theorem isEquilibrium_smul_of_toExchangeMarket {x : I → G → ℝ} {p : G → 
     (heq : M.toExchangeMarket.IsCompetitiveEquilibrium x p)
     (hval : 0 < expenditure p M.supply) :
     M.IsEquilibrium x ((M.totalBudget / expenditure p M.supply) • p) := by
-  rw [M.isEquilibrium_iff_toExchangeMarket hB hlns]
-  refine ⟨?_, heq.smul (div_pos hB hval)⟩
-  rw [expenditure_smul_left, div_mul_cancel₀ _ hval.ne']
+  exact (M.isEquilibrium_iff_toExchangeMarket hB hlns).2
+    ⟨by rw [expenditure_smul_left, div_mul_cancel₀ _ hval.ne'], heq.smul (div_pos hB hval)⟩
 
 end FisherMarket
 

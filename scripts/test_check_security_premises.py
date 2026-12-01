@@ -250,6 +250,45 @@ class MainTests(unittest.TestCase):
         written[SCHNORR]["why"] = "#5293 §1: to be removed under #5293"
         self.assertEqual(self.run_main(written)[0], 0)
 
+    def test_json_and_summary_json_separate_compiler_aux_and_stale_entries(self) -> None:
+        aux_name = "Cslib.Crypto.Schnorr.step.match_1.congr_eq_1"
+        hits, _ = c.parse("\n".join([
+            row(aux_name, "CslibFrontier.Crypto.Schnorr", 0, ("h_1", "member", "Cslib.Crypto.X")),
+            OUTPUT,
+        ]))
+        gone = "Cslib.Crypto.Schnorr.fixedHelper"
+        base = {
+            SCHNORR: entry(SCHNORR_PATH, ["hDL"]),
+            HELPER: entry(HELPER_PATH, ["hε"]),
+            gone: entry(SCHNORR_PATH, ["hOld"], "already proved"),
+        }
+        json_path = self.baseline.parent / "premises.json"
+        with mock.patch.object(c, "scan", return_value=hits):
+            code, out, err = self.run_main(
+                base, "--report", "--json", str(json_path), "--summary-json"
+            )
+        self.assertEqual((code, err), (0, ""))
+        summary = json.loads(out)
+        self.assertEqual(summary["flagged_theorems"], 3)
+        self.assertEqual(summary["user_flagged_theorems"], 2)
+        self.assertEqual(summary["compiler_aux_flagged_theorems"], 1)
+        self.assertEqual(summary["new_count"], 1)
+        self.assertEqual(summary["new_user_count"], 0)
+        self.assertEqual(summary["new_compiler_aux_count"], 1)
+        self.assertEqual(summary["stale_baseline_count"], 1)
+        self.assertEqual(summary["stale_baseline"][0]["name"], gone)
+        self.assertFalse(summary["ok"])
+
+        full = json.loads(json_path.read_text(encoding="utf-8"))
+        self.assertEqual(full["schema_version"], 1)
+        by_name = {h["name"]: h for h in full["hits"]}
+        self.assertTrue(by_name[aux_name]["compiler_aux"])
+        self.assertFalse(by_name[SCHNORR]["compiler_aux"])
+        self.assertTrue(by_name[SCHNORR]["baselined"])
+        with self.assertRaises(SystemExit) as raised:
+            self.run_main(base, "--json", "-", "--summary-json")
+        self.assertEqual(raised.exception.code, 2)
+
 
 # A compiled module for `CompiledFixtureTests`, under `CslibFrontier/Crypto` so that it is scanned.
 FIXTURE = """module

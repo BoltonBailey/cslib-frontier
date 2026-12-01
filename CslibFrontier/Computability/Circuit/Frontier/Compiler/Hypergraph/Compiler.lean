@@ -117,39 +117,37 @@ def rootSignal (c : Circuit σ n 1) : Wire n c.size → Option (Fin n ⊕ Fin c.
       none
 termination_by w => wireRank w
 
-/-- Every gate returned by `rootSignal` is a multiary gate (`arity ≥ 2`). -/
-theorem rootSignal_mem_multiaryGates (c : Circuit σ n 1) :
-    ∀ (w : Wire n c.size) {k : Fin c.size},
-      rootSignal c w = some (.inr k) → k ∈ c.program.multiaryGates := by
+private theorem rootSignal_inr_induction (c : Circuit σ n 1)
+    {P : Wire n c.size → Fin c.size → Prop}
+    (root : ∀ g, 2 ≤ σ.Arity (c.program.lines g).op → P (.gate g) g)
+    (pass : ∀ g (h0 : 0 < σ.Arity (c.program.lines g).op) {k},
+      P ((c.program.lines g).wires ⟨0, h0⟩) k → P (.gate g) k) :
+    ∀ (w : Wire n c.size) {k : Fin c.size}, rootSignal c w = some (.inr k) → P w k := by
   refine c.program.wire_induction
     (fun i _ h => by unfold rootSignal at h; simp at h) (fun g ih k h => ?_)
   unfold rootSignal at h
   by_cases h2 : 2 ≤ σ.Arity (c.program.lines g).op
   · simp only [h2, ↓reduceIte, Option.some.injEq, Sum.inr.injEq] at h
     subst h
-    exact Program.mem_multiaryGates.mpr h2
+    exact root g h2
   · simp only [h2, ↓reduceIte] at h
     by_cases h0 : 0 < σ.Arity (c.program.lines g).op
     · simp only [h0, ↓reduceDIte] at h
-      exact ih ⟨0, h0⟩ h
+      exact pass g h0 (ih ⟨0, h0⟩ h)
     · simp [h0] at h
+
+/-- Every gate returned by `rootSignal` is a multiary gate (`arity ≥ 2`). -/
+theorem rootSignal_mem_multiaryGates (c : Circuit σ n 1) :
+    ∀ (w : Wire n c.size) {k : Fin c.size},
+      rootSignal c w = some (.inr k) → k ∈ c.program.multiaryGates :=
+  rootSignal_inr_induction c (fun _ h2 => Program.mem_multiaryGates.mpr h2) fun _ _ _ h => h
 
 /-- If `rootSignal c w = some (.inr k)`, then `k + 1 ≤ wireRank w`. -/
 theorem rootSignal_gate_rank_le (c : Circuit σ n 1) :
     ∀ (w : Wire n c.size) {k : Fin c.size},
-      rootSignal c w = some (.inr k) → (k : ℕ) + 1 ≤ wireRank w := by
-  refine c.program.wire_induction
-    (fun i _ h => by unfold rootSignal at h; simp at h) (fun g ih k h => ?_)
-  unfold rootSignal at h
-  by_cases h2 : 2 ≤ σ.Arity (c.program.lines g).op
-  · simp only [h2, ↓reduceIte, Option.some.injEq, Sum.inr.injEq] at h
-    subst h
-    exact le_rfl
-  · simp only [h2, ↓reduceIte] at h
-    by_cases h0 : 0 < σ.Arity (c.program.lines g).op
-    · simp only [h0, ↓reduceDIte] at h
-      exact (ih ⟨0, h0⟩ h).trans (wireRank_arg_lt c.program g ⟨0, h0⟩).le
-    · simp [h0] at h
+      rootSignal c w = some (.inr k) → (k : ℕ) + 1 ≤ wireRank w :=
+  rootSignal_inr_induction c (fun _ _ => le_rfl) fun g h0 _ h =>
+    h.trans (wireRank_arg_lt c.program g ⟨0, h0⟩).le
 
 /-- Evaluate any wire `w` from a valuation `ρ` of inputs and multiary gates by evaluating only
 the nullary and unary gates along the chain to `rootSignal c w`. -/
@@ -284,8 +282,8 @@ theorem card_hyperNode_le (c : Circuit σ n 1) :
 
 /-- Underlying root index in `Fin n ⊕ Fin c.size` of a live signal. -/
 def signalRoot {c : Circuit σ n 1} : LiveSignal c → Fin n ⊕ Fin c.size
-  | .inl i => .inl i.1
-  | .inr g => .inr g.1
+  | .inl i => .inl i.val
+  | .inr g => .inr g.val
 
 theorem signalRoot_injective {c : Circuit σ n 1} :
     Function.Injective (signalRoot (c := c)) := by
@@ -297,8 +295,8 @@ theorem signalRoot_injective {c : Circuit σ n 1} :
 
 theorem signalRoot_live {c : Circuit σ n 1} (w : LiveSignal c) : LiveRoot c (signalRoot w) := by
   rcases w with i | g
-  · exact (mem_liveInputs_iff.mp i.2)
-  · exact (mem_liveGates_iff.mp g.2)
+  · exact (mem_liveInputs_iff.mp i.property)
+  · exact (mem_liveGates_iff.mp g.property)
 
 /-- Lift a root `r` known to satisfy `LiveRoot c r` into `LiveSignal c`. -/
 noncomputable def liftLiveSignal {c : Circuit σ n 1} (r : Fin n ⊕ Fin c.size)
@@ -316,8 +314,8 @@ hyperedge when `u` produces `w` (`w = .inr g` at `u = .inl g`) or reads `w`. -/
 def NodeInEdge (c : Circuit σ n 1) (w : LiveSignal c) : HyperNode c → Prop
   | .inl g =>
     w = .inr g ∨
-      ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-        rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)
+      ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+        rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)
   | .inr () =>
     rootSignal c (c.outputs 0) = some (signalRoot w)
 
@@ -360,7 +358,7 @@ at least one consumer vertex strictly later in topological order (or the output 
 theorem two_le_card_hyperEdge_gate (c : Circuit σ n 1) (g : LiveGate c) :
     2 ≤ (hyperEdge c (.inr g)).card := by
   refine Finset.one_lt_card_iff.mpr ?_
-  have hg : LiveRoot c (.inr g.1) := mem_liveGates_iff.mp g.2
+  have hg : LiveRoot c (.inr g.val) := mem_liveGates_iff.mp g.property
   cases hg with
   | output hout =>
     exact ⟨.inl g, .inr (), self_mem_hyperEdge g, mem_hyperEdge_iff.mpr hout, by simp⟩
@@ -368,11 +366,12 @@ theorem two_le_card_hyperEdge_gate (c : Circuit σ n 1) (g : LiveGate c) :
     let g' : LiveGate c := ⟨k, mem_liveGates_iff.mpr hk⟩
     have hmem' : (.inl g' : HyperNode c) ∈ hyperEdge c (.inr g) :=
       mem_hyperEdge_iff.mpr (Or.inr ⟨a, harg⟩)
-    have hlt : (g.1 : ℕ) + 1 < (k : ℕ) + 1 :=
+    have hlt : (g.val : ℕ) + 1 < (k : ℕ) + 1 :=
       (rootSignal_gate_rank_le c _ harg).trans_lt (wireRank_arg_lt c.program k a)
     have hne : (.inl g : HyperNode c) ≠ .inl g' := by
       intro h
-      have heq : (g.1 : ℕ) = (k : ℕ) := congrArg (fun x : LiveGate c => (x.1 : ℕ)) (Sum.inl.inj h)
+      have heq : (g.val : ℕ) = (k : ℕ) :=
+        congrArg (fun x : LiveGate c => (x.val : ℕ)) (Sum.inl.inj h)
       omega
     exact ⟨.inl g, .inl g', self_mem_hyperEdge g, hmem', hne⟩
 
@@ -389,29 +388,20 @@ theorem card_signals_at_output_le (c : Circuit σ n 1) :
 theorem card_arg_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMost r)
     (g : LiveGate c) :
     (Finset.univ.filter fun w : LiveSignal c =>
-      ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-        rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)).card ≤ r := by
+      ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+        rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)).card ≤ r := by
   classical
-  let m := σ.Arity (c.program.lines g.1).op
-  have hm : m ≤ r := Program.fanInAtMost_iff.mp hfan g.1
+  let m := σ.Arity (c.program.lines g.val).op
+  have hm : m ≤ r := Program.fanInAtMost_iff.mp hfan g.val
   let fiber : Fin m → Finset (LiveSignal c) := fun a =>
     Finset.univ.filter fun w =>
-      rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)
-  have hsub : (Finset.univ.filter fun w : LiveSignal c =>
-      ∃ a : Fin m, rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)) ⊆
-      Finset.univ.biUnion fiber := by
-    intro w hw
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
-    obtain ⟨a, ha⟩ := hw
-    exact Finset.mem_biUnion.mpr
-      ⟨a, Finset.mem_univ a, Finset.mem_filter.mpr ⟨Finset.mem_univ w, ha⟩⟩
+      rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)
   have hfiber_le (a : Fin m) : (fiber a).card ≤ 1 := by
     refine Finset.card_le_one.mpr fun w₁ hw₁ w₂ hw₂ => ?_
     simp only [fiber, Finset.mem_filter, Finset.mem_univ, true_and] at hw₁ hw₂
     exact signalRoot_injective (Option.some.inj (hw₁.symm.trans hw₂))
-  calc (Finset.univ.filter fun w : LiveSignal c =>
-        ∃ a : Fin m, rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)).card
-      ≤ (Finset.univ.biUnion fiber).card := Finset.card_le_card hsub
+  calc _ ≤ (Finset.univ.biUnion fiber).card :=
+        Finset.card_le_card fun w hw => by simpa [fiber] using hw
     _ ≤ ∑ a : Fin m, (fiber a).card := Finset.card_biUnion_le
     _ ≤ ∑ _a : Fin m, 1 := Finset.sum_le_sum fun a _ => hfiber_le a
     _ = m := by simp [m]
@@ -423,8 +413,8 @@ theorem card_signals_at_gate_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAt
       r + 1 := by
   classical
   let S : Finset (LiveSignal c) := Finset.univ.filter fun w : LiveSignal c =>
-    ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-      rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)
+    ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+      rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)
   have hsub : (Finset.univ.filter fun w : LiveSignal c =>
       (.inl g : HyperNode c) ∈ hyperEdge c w) ⊆ insert (.inr g) S := by
     intro w hw
@@ -459,14 +449,9 @@ theorem sum_card_hyperEdge_le {c : Circuit σ n 1} {r : ℕ} (hfan : c.FanInAtMo
     exact Finset.sum_comm
   rw [hswap, Fintype.sum_sum_type, Finset.univ_unique (α := Unit), PUnit.default_eq_unit,
     Finset.sum_singleton]
-  have hgates : ∑ g : LiveGate c,
-      (Finset.univ.filter fun w : LiveSignal c => (.inl g : HyperNode c) ∈ hyperEdge c w).card ≤
-      (r + 1) * Fintype.card (LiveGate c) := by
-    calc ∑ g : LiveGate c,
-          (Finset.univ.filter fun w : LiveSignal c => (.inl g : HyperNode c) ∈ hyperEdge c w).card
-        ≤ ∑ _g : LiveGate c, (r + 1) := Finset.sum_le_sum fun g _ => card_signals_at_gate_le hfan g
-      _ = (r + 1) * Fintype.card (LiveGate c) := by simp [Nat.mul_comm]
-  exact Nat.add_le_add hgates (card_signals_at_output_le c)
+  refine Nat.add_le_add ?_ (card_signals_at_output_le c)
+  calc _ ≤ ∑ _g : LiveGate c, (r + 1) := Finset.sum_le_sum fun g _ => card_signals_at_gate_le hfan g
+    _ = (r + 1) * Fintype.card (LiveGate c) := by simp [Nat.mul_comm]
 
 /-! ### Signal cuts and hypergraph layout width -/
 
@@ -579,8 +564,8 @@ theorem inputAnchor_mem (c : Circuit σ n 1) (i : LiveInput c) :
 
 theorem inputAnchor_ne_self_signal {c : Circuit σ n 1} (i : LiveInput c) (g : LiveGate c)
     (h : inputAnchor c i = .inl g) :
-    ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-      rootSignal c ((c.program.lines g.1).wires a) = some (.inl i.1) := by
+    ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+      rootSignal c ((c.program.lines g.val).wires a) = some (.inl i.val) := by
   have hmem := h ▸ inputAnchor_mem c i
   rcases mem_hyperEdge_iff.mp hmem with h_eq | ha
   · nomatch h_eq
@@ -607,6 +592,24 @@ private theorem extendLocalVal_eq {U : Type*} {c : Circuit σ n 1} (u : HyperNod
   · simp [signalRoot, extendLocalVal, hi, hu]
   · simp [signalRoot, extendLocalVal, hg, hu]
 
+/-- Every root read by an argument of a live gate `g` is the root of a live signal whose hyperedge
+contains `.inl g`. -/
+private theorem exists_signal_of_arg {c : Circuit σ n 1} (g : LiveGate c)
+    {a : Fin (σ.Arity (c.program.lines g.val).op)} {r : Fin n ⊕ Fin c.size}
+    (hr : rootSignal c ((c.program.lines g.val).wires a) = some r) :
+    ∃ w : LiveSignal c, (.inl g : HyperNode c) ∈ hyperEdge c w ∧ signalRoot w = r :=
+  ⟨liftLiveSignal r (.arg (mem_liveGates_iff.mp g.property) a hr),
+    mem_hyperEdge_iff.mpr (Or.inr ⟨a, by rw [signalRoot_liftLiveSignal]; exact hr⟩),
+    signalRoot_liftLiveSignal _ _⟩
+
+/-- The root of the output wire is the root of a live signal whose hyperedge contains the output
+vertex. -/
+private theorem exists_signal_of_output {c : Circuit σ n 1} {r : Fin n ⊕ Fin c.size}
+    (hr : rootSignal c (c.outputs 0) = some r) :
+    ∃ w : LiveSignal c, (.inr () : HyperNode c) ∈ hyperEdge c w ∧ signalRoot w = r :=
+  ⟨liftLiveSignal r (.output hr), mem_hyperEdge_iff.mpr (by simp [NodeInEdge, hr]),
+    signalRoot_liftLiveSignal _ _⟩
+
 open Classical in
 /-- Post-layout Steiner constraint network for `c : Circuit σ n 1` along layout `π`. -/
 noncomputable def hyperNetwork {U : Type*} (c : Circuit σ n 1) (I : Interpretation σ U)
@@ -619,44 +622,34 @@ noncomputable def hyperNetwork {U : Type*} (c : Circuit σ n 1) (I : Interpretat
       (∀ (e : SteinerEdge c) (he : (steinerGraph c π).src e = u ∨ (steinerGraph c π).tgt e = u),
         α e = val ⟨e.1, steinerGraph_end_mem he⟩) ∧
       (∀ (i : LiveInput c) (ha : inputAnchor c i = u),
-        val ⟨.inl i, ha ▸ inputAnchor_mem c i⟩ = x i.1) ∧
+        val ⟨.inl i, ha ▸ inputAnchor_mem c i⟩ = x i.val) ∧
       match u with
       | .inl g =>
         val ⟨.inr g, self_mem_hyperEdge g⟩ =
-          I (c.program.lines g.1).op fun a =>
+          I (c.program.lines g.val).op fun a =>
             evalFromRoots c I (extendLocalVal (.inl g) (c.eval I x 0) val)
-              ((c.program.lines g.1).wires a)
+              ((c.program.lines g.val).wires a)
       | .inr () =>
         evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x 0) val) (c.outputs 0) ∈ Acc
   constraint_congr u x x' α α' hx hα := by
     rintro ⟨val, hedge, hinp, hsem⟩
     refine ⟨val, fun e he => (hα e he).symm.trans (hedge e he), fun i ha => ?_, ?_⟩
     · rw [hinp i ha]
-      exact hx i.1 (by simp [i.2, ha])
+      exact hx i.val (by simp [i.property, ha])
     · rcases u with g | ⟨⟩
       · dsimp only at hsem ⊢
         rw [hsem]
         congr 1
         funext a
-        refine evalFromRoots_congr c I ((c.program.lines g.1).wires a) fun r hr => ?_
-        have hlive : LiveRoot c r := .arg (mem_liveGates_iff.mp g.2) a hr
-        let w := liftLiveSignal r hlive
-        have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-        have hmem : (.inl g : HyperNode c) ∈ hyperEdge c w :=
-          mem_hyperEdge_iff.mpr (Or.inr ⟨a, by rw [hw_root]; exact hr⟩)
-        rw [← hw_root, extendLocalVal_eq (.inl g) _ val w hmem,
-          extendLocalVal_eq (.inl g) _ val w hmem]
+        refine evalFromRoots_congr c I ((c.program.lines g.val).wires a) fun r hr => ?_
+        obtain ⟨w, hw, rfl⟩ := exists_signal_of_arg g hr
+        simp only [extendLocalVal_eq _ _ _ w hw]
       · dsimp only at hsem ⊢
         have heq : evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x 0) val) (c.outputs 0) =
             evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x' 0) val) (c.outputs 0) := by
           refine evalFromRoots_congr c I (c.outputs 0) fun r hr => ?_
-          have hlive : LiveRoot c r := .output hr
-          let w := liftLiveSignal r hlive
-          have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-          have hmem : (.inr () : HyperNode c) ∈ hyperEdge c w :=
-            mem_hyperEdge_iff.mpr (by simp [NodeInEdge, hw_root, hr])
-          rw [← hw_root, extendLocalVal_eq (.inr ()) _ val w hmem,
-            extendLocalVal_eq (.inr ()) _ val w hmem]
+          obtain ⟨w, hw, rfl⟩ := exists_signal_of_output hr
+          simp only [extendLocalVal_eq _ _ _ w hw]
         rwa [← heq]
 
 /-! ### Exact width, degree, read-count, and semantic exactness of `hyperNetwork` -/
@@ -669,10 +662,10 @@ theorem ncard_frontier_hyperNetwork {U : Type*} (c : Circuit σ n 1) (I : Interp
   classical
   set F := (hyperNetwork c I Acc π).frontier π t
   have hmem_F (e : SteinerEdge c) :
-      e ∈ F ↔ (π (steinerNode π e.1 ⟨e.2.1, by omega⟩) : ℕ) < t ∧
-        t ≤ (π (steinerNode π e.1 ⟨e.2.1 + 1, by omega⟩) : ℕ) := by
-    have hlt : (π (steinerNode π e.1 ⟨e.2.1, by omega⟩) : ℕ) <
-        (π (steinerNode π e.1 ⟨e.2.1 + 1, by omega⟩) : ℕ) :=
+      e ∈ F ↔ (π (steinerNode π e.1 ⟨e.2.val, by omega⟩) : ℕ) < t ∧
+        t ≤ (π (steinerNode π e.1 ⟨e.2.val + 1, by omega⟩) : ℕ) := by
+    have hlt : (π (steinerNode π e.1 ⟨e.2.val, by omega⟩) : ℕ) <
+        (π (steinerNode π e.1 ⟨e.2.val + 1, by omega⟩) : ℕ) :=
       pi_steinerNode_strictMono π e.1 (by simp [Fin.lt_def])
     simp only [F, Multigraph.mem_frontier, hyperNetwork, steinerGraph]
     omega
@@ -681,20 +674,13 @@ theorem ncard_frontier_hyperNetwork {U : Type*} (c : Circuit σ n 1) (I : Interp
     rw [hmem_F] at h₁ h₂
     dsimp only at h₁ h₂
     suffices hjeq : (j₁ : ℕ) = (j₂ : ℕ) from congrArg (Sigma.mk w₁) (Fin.ext hjeq)
+    -- The chain positions increase, so two edges of one chain cannot both cross `t`.
+    have hmono {a b : Fin ((hyperEdge c w₁).card - 1)} (hab : a.val < b.val) :
+        (π (steinerNode π w₁ ⟨a.val + 1, by omega⟩) : ℕ) ≤ π (steinerNode π w₁ ⟨b.val, by omega⟩) :=
+      Fin.le_iff_val_le_val.mp <|
+        (pi_steinerNode_strictMono π w₁).monotone (by simp [Fin.le_def]; omega)
     by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have hmono : π (steinerNode π w₁ ⟨j₁.1 + 1, by omega⟩) ≤
-          π (steinerNode π w₁ ⟨j₂.1, by omega⟩) :=
-        (pi_steinerNode_strictMono π w₁).monotone (by simp [Fin.le_def]; omega)
-      have hmono_val : (π (steinerNode π w₁ ⟨j₁.1 + 1, by omega⟩) : ℕ) ≤
-          (π (steinerNode π w₁ ⟨j₂.1, by omega⟩) : ℕ) := Fin.le_iff_val_le_val.mp hmono
-      omega
-    · have hmono : π (steinerNode π w₁ ⟨j₂.1 + 1, by omega⟩) ≤
-          π (steinerNode π w₁ ⟨j₁.1, by omega⟩) :=
-        (pi_steinerNode_strictMono π w₁).monotone (by simp [Fin.le_def]; omega)
-      have hmono_val : (π (steinerNode π w₁ ⟨j₂.1 + 1, by omega⟩) : ℕ) ≤
-          (π (steinerNode π w₁ ⟨j₁.1, by omega⟩) : ℕ) := Fin.le_iff_val_le_val.mp hmono
-      omega
+    rcases lt_or_gt_of_ne hne with hlt | hlt <;> have := hmono hlt <;> omega
   have himg : (fun e : SteinerEdge c => e.1) '' F =
       (hyperCut c (π.initial t) : Set (LiveSignal c)) := by
     ext w
@@ -704,8 +690,8 @@ theorem ncard_frontier_hyperNetwork {U : Type*} (c : Circuit σ n 1) (I : Interp
     · rintro ⟨⟨w', j⟩, heF, rfl⟩
       rw [hmem_F] at heF
       dsimp only at heF
-      exact ⟨⟨_, steinerNode_mem π w' ⟨j.1, by omega⟩, heF.1⟩,
-        ⟨_, steinerNode_mem π w' ⟨j.1 + 1, by omega⟩, heF.2⟩⟩
+      exact ⟨⟨_, steinerNode_mem π w' ⟨j.val, by omega⟩, heF.1⟩,
+        ⟨_, steinerNode_mem π w' ⟨j.val + 1, by omega⟩, heF.2⟩⟩
     · rintro ⟨⟨u, hu, hpu⟩, ⟨v, hv, hpv⟩⟩
       obtain ⟨ju, rfl⟩ := exists_steinerNode_eq π hu
       obtain ⟨jv, rfl⟩ := exists_steinerNode_eq π hv
@@ -762,18 +748,14 @@ theorem maxDegreeLE_hyperNetwork {U : Type*} {c : Circuit σ n 1} {r : ℕ} (hfa
     by_cases hs₁ : (steinerGraph c π).src ⟨w₁, j₁⟩ = u
     · have hs₂ : (steinerGraph c π).src ⟨w₁, j₂⟩ = u := by simpa [tag, hs₁] using hb
       dsimp only [steinerGraph] at hs₁ hs₂
-      have hinj_j := steinerNode_injective π w₁ (hs₁.trans hs₂.symm)
-      have hjeq : (j₁ : ℕ) = (j₂ : ℕ) :=
-        congrArg (Fin.val : Fin (hyperEdge c w₁).card → ℕ) hinj_j
-      exact Subtype.ext (congrArg (Sigma.mk w₁) (Fin.ext hjeq))
+      exact Subtype.ext (congrArg (Sigma.mk w₁)
+        (Fin.ext (Fin.mk.inj_iff.mp (steinerNode_injective π w₁ (hs₁.trans hs₂.symm)))))
     · have hs₂ : ¬(steinerGraph c π).src ⟨w₁, j₂⟩ = u := by simpa [tag, hs₁] using hb
       have ht₁ : (steinerGraph c π).tgt ⟨w₁, j₁⟩ = u := he₁.resolve_left hs₁
       have ht₂ : (steinerGraph c π).tgt ⟨w₁, j₂⟩ = u := he₂.resolve_left hs₂
       dsimp only [steinerGraph] at ht₁ ht₂
-      have hinj_j := steinerNode_injective π w₁ (ht₁.trans ht₂.symm)
-      have hjeq : (j₁ : ℕ) + 1 = (j₂ : ℕ) + 1 :=
-        congrArg (Fin.val : Fin (hyperEdge c w₁).card → ℕ) hinj_j
-      exact Subtype.ext (congrArg (Sigma.mk w₁) (Fin.ext (by omega)))
+      exact Subtype.ext (congrArg (Sigma.mk w₁) (Fin.ext
+        (Nat.succ_injective (Fin.mk.inj_iff.mp (steinerNode_injective π w₁ (ht₁.trans ht₂.symm))))))
   rw [← Nat.card_coe_set_eq]
   calc Nat.card ↥((hyperNetwork c I Acc π).incidenceSet u)
       ≤ Nat.card (S × Bool) := Nat.card_le_card_of_injective tag htag_inj
@@ -795,8 +777,8 @@ theorem ncard_readAt_hyperNetwork_le {U : Type*} {c : Circuit σ n 1} {r : ℕ}
       split_ifs at hi with hmem
       exact ⟨hmem, Option.some.inj hi⟩
     let f : {i : Fin n // i ∈ (hyperNetwork c I Acc π).readAt (.inl g)} →
-        {w : LiveSignal c // ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-          rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)} :=
+        {w : LiveSignal c // ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+          rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)} :=
       fun ⟨i, hi⟩ =>
         ⟨.inl ⟨i, (hmem_read i hi).1⟩,
           inputAnchor_ne_self_signal ⟨i, (hmem_read i hi).1⟩ g (hmem_read i hi).2⟩
@@ -804,13 +786,11 @@ theorem ncard_readAt_hyperNetwork_le {U : Type*} {c : Circuit σ n 1} {r : ℕ}
       rintro ⟨i₁, h₁⟩ ⟨i₂, h₂⟩ h
       have hval : (.inl ⟨i₁, (hmem_read i₁ h₁).1⟩ : LiveSignal c) =
           .inl ⟨i₂, (hmem_read i₂ h₂).1⟩ := congrArg Subtype.val h
-      have hinl := Sum.inl.inj hval
-      have hi_eq : i₁ = i₂ := congrArg (Subtype.val : LiveInput c → Fin n) hinl
-      exact Subtype.ext hi_eq
+      exact Subtype.ext (congrArg (Subtype.val : LiveInput c → Fin n) (Sum.inl.inj hval))
     rw [← Nat.card_coe_set_eq]
     calc Nat.card ↥((hyperNetwork c I Acc π).readAt (.inl g))
-        ≤ Nat.card {w : LiveSignal c // ∃ a : Fin (σ.Arity (c.program.lines g.1).op),
-            rootSignal c ((c.program.lines g.1).wires a) = some (signalRoot w)} :=
+        ≤ Nat.card {w : LiveSignal c // ∃ a : Fin (σ.Arity (c.program.lines g.val).op),
+            rootSignal c ((c.program.lines g.val).wires a) = some (signalRoot w)} :=
           Nat.card_le_card_of_injective f hf_inj
       _ ≤ r := by
           rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
@@ -854,6 +834,16 @@ theorem satisfies_iff_eq_traceSteinerVal {U : Type*} (c : Circuit σ n 1) (I : I
     (Acc : Set U) (π : Layout (HyperNode c)) (x : Fin n → U) (α : SteinerEdge c → U) :
     (hyperNetwork c I Acc π).Satisfies x α ↔
       α = traceSteinerVal c I x ∧ c.eval I x 0 ∈ Acc := by
+  -- An output valuation carrying the true root values evaluates the output wire correctly.
+  have hout (v : {w : LiveSignal c // (.inr () : HyperNode c) ∈ hyperEdge c w} → U)
+      (hv : ∀ w hw, v ⟨w, hw⟩ = trueRootVal c I x (signalRoot w)) :
+      evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x 0) v) (c.outputs 0) =
+        c.eval I x 0 := by
+    rw [show c.eval I x 0 = c.program.trace I x (c.outputs 0) from rfl,
+      ← evalFromRoots_trueRootVal c I x (c.outputs 0)]
+    refine evalFromRoots_congr c I (c.outputs 0) fun r hr => ?_
+    obtain ⟨w, hw, rfl⟩ := exists_signal_of_output hr
+    rw [extendLocalVal_eq (.inr ()) _ v w hw, hv]
   constructor
   · intro hsat
     choose val hedge hinp hsem using hsat
@@ -875,14 +865,14 @@ theorem satisfies_iff_eq_traceSteinerVal {U : Type*} (c : Circuit σ n 1) (I : I
         (hv : v ∈ hyperEdge c w) : val u ⟨w, hu⟩ = val v ⟨w, hv⟩ := by
       obtain ⟨ju, rfl⟩ := exists_steinerNode_eq π hu
       obtain ⟨jv, rfl⟩ := exists_steinerNode_eq π hv
-      exact (hconst w ju.1 ju.2).trans (hconst w jv.1 jv.2).symm
+      exact (hconst w ju.val ju.isLt).trans (hconst w jv.val jv.isLt).symm
     have hval_inp (i : LiveInput c) (u : HyperNode c) (hu : u ∈ hyperEdge c (.inl i)) :
-        val u ⟨.inl i, hu⟩ = x i.1 :=
+        val u ⟨.inl i, hu⟩ = x i.val :=
       (hall_eq (.inl i) u (inputAnchor c i) hu (inputAnchor_mem c i)).trans
         (hinp (inputAnchor c i) i rfl)
-    have hval_gate : ∀ (m : ℕ) (g : LiveGate c), (g.1 : ℕ) = m →
+    have hval_gate : ∀ (m : ℕ) (g : LiveGate c), (g.val : ℕ) = m →
         ∀ (u : HyperNode c) (hu : u ∈ hyperEdge c (.inr g)),
-          val u ⟨.inr g, hu⟩ = c.program.trace I x (.gate g.1) := by
+          val u ⟨.inr g, hu⟩ = c.program.trace I x (.gate g.val) := by
       intro m
       induction m using Nat.strong_induction_on with
       | _ m ih =>
@@ -891,78 +881,45 @@ theorem satisfies_iff_eq_traceSteinerVal {U : Type*} (c : Circuit σ n 1) (I : I
           c.program.trace_gate]
         congr 1
         funext a
-        rw [← evalFromRoots_trueRootVal c I x ((c.program.lines g.1).wires a)]
-        refine evalFromRoots_congr c I ((c.program.lines g.1).wires a) fun r hr => ?_
-        have hlive : LiveRoot c r := .arg (mem_liveGates_iff.mp g.2) a hr
-        let w := liftLiveSignal r hlive
-        have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-        have hmem_g : (.inl g : HyperNode c) ∈ hyperEdge c w :=
-          mem_hyperEdge_iff.mpr (Or.inr ⟨a, by rw [hw_root]; exact hr⟩)
-        rw [← hw_root, extendLocalVal_eq (.inl g) _ (val (.inl g)) w hmem_g]
-        rcases r with j | k
-        · exact hval_inp ⟨j, mem_liveInputs_iff.mpr hlive⟩ (.inl g) hmem_g
-        · have hlt : (k : ℕ) < m := by
-            have := (rootSignal_gate_rank_le c _ hr).trans_lt (wireRank_arg_lt c.program g.1 a)
+        rw [← evalFromRoots_trueRootVal c I x ((c.program.lines g.val).wires a)]
+        refine evalFromRoots_congr c I ((c.program.lines g.val).wires a) fun r hr => ?_
+        obtain ⟨w, hw, rfl⟩ := exists_signal_of_arg g hr
+        rw [extendLocalVal_eq (.inl g) _ (val (.inl g)) w hw]
+        rcases w with i | k
+        · exact hval_inp i (.inl g) hw
+        · have hlt : (k.val : ℕ) < m := by
+            have := (rootSignal_gate_rank_le c _ hr).trans_lt (wireRank_arg_lt c.program g.val a)
             simp only [wireRank] at this
             omega
-          exact ih k hlt ⟨k, mem_liveGates_iff.mpr hlive⟩ rfl (.inl g) hmem_g
+          exact ih k.val hlt k rfl (.inl g) hw
     have hval_true (w : LiveSignal c) (u : HyperNode c) (hu : u ∈ hyperEdge c w) :
         val u ⟨w, hu⟩ = trueRootVal c I x (signalRoot w) := by
       rcases w with i | g
       · exact hval_inp i u hu
-      · exact hval_gate g.1 g rfl u hu
+      · exact hval_gate g.val g rfl u hu
     have hα : α = traceSteinerVal c I x := by
       funext e
       rw [hedge ((steinerGraph c π).src e) e (Or.inl rfl),
         hval_true e.1 _ (steinerGraph_src_mem π e)]
       rfl
-    have hout_eq :
-        evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x 0) (val (.inr ()))) (c.outputs 0) =
-          c.eval I x 0 := by
-      have heval : c.eval I x 0 = c.program.trace I x (c.outputs 0) := rfl
-      rw [heval, ← evalFromRoots_trueRootVal c I x (c.outputs 0)]
-      refine evalFromRoots_congr c I (c.outputs 0) fun r hr => ?_
-      have hlive : LiveRoot c r := .output hr
-      let w := liftLiveSignal r hlive
-      have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-      have hmem : (.inr () : HyperNode c) ∈ hyperEdge c w :=
-        mem_hyperEdge_iff.mpr (by simp [NodeInEdge, hw_root, hr])
-      rw [← hw_root, extendLocalVal_eq (.inr ()) _ (val (.inr ())) w hmem,
-        hval_true w (.inr ()) hmem]
-    exact ⟨hα, hout_eq ▸ hsem (.inr ())⟩
+    exact ⟨hα, hout (val (.inr ())) (fun w => hval_true w _) ▸ hsem (.inr ())⟩
   · rintro ⟨rfl, hacc⟩
     intro u
     let val : {w : LiveSignal c // u ∈ hyperEdge c w} → U :=
-      fun w => trueRootVal c I x (signalRoot w.1)
+      fun w => trueRootVal c I x (signalRoot w.val)
     refine ⟨val, fun _ _ => rfl, fun _ _ => rfl, ?_⟩
     rcases u with g | ⟨⟩
     · dsimp only
-      change c.program.trace I x (.gate g.1) = _
+      change c.program.trace I x (.gate g.val) = _
       rw [c.program.trace_gate]
       congr 1
       funext a
-      rw [← evalFromRoots_trueRootVal c I x ((c.program.lines g.1).wires a)]
-      refine evalFromRoots_congr c I ((c.program.lines g.1).wires a) fun r hr => ?_
-      have hlive : LiveRoot c r := .arg (mem_liveGates_iff.mp g.2) a hr
-      let w := liftLiveSignal r hlive
-      have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-      have hmem : (.inl g : HyperNode c) ∈ hyperEdge c w :=
-        mem_hyperEdge_iff.mpr (Or.inr ⟨a, by rw [hw_root]; exact hr⟩)
-      rw [← hw_root, extendLocalVal_eq (.inl g) _ val w hmem]
+      rw [← evalFromRoots_trueRootVal c I x ((c.program.lines g.val).wires a)]
+      refine evalFromRoots_congr c I ((c.program.lines g.val).wires a) fun r hr => ?_
+      obtain ⟨w, hw, rfl⟩ := exists_signal_of_arg g hr
+      rw [extendLocalVal_eq (.inl g) _ val w hw]
     · dsimp only
-      have hout_eq :
-          evalFromRoots c I (extendLocalVal (.inr ()) (c.eval I x 0) val) (c.outputs 0) =
-            c.eval I x 0 := by
-        have heval : c.eval I x 0 = c.program.trace I x (c.outputs 0) := rfl
-        rw [heval, ← evalFromRoots_trueRootVal c I x (c.outputs 0)]
-        refine evalFromRoots_congr c I (c.outputs 0) fun r hr => ?_
-        have hlive : LiveRoot c r := .output hr
-        let w := liftLiveSignal r hlive
-        have hw_root : signalRoot w = r := signalRoot_liftLiveSignal r hlive
-        have hmem : (.inr () : HyperNode c) ∈ hyperEdge c w :=
-          mem_hyperEdge_iff.mpr (by simp [NodeInEdge, hw_root, hr])
-        rw [← hw_root, extendLocalVal_eq (.inr ()) _ val w hmem]
-      rwa [hout_eq]
+      rwa [hout val fun _ _ => rfl]
 
 /-- Satisfying assignments of `hyperNetwork c I Acc π` are unique on every input `x`. -/
 theorem satisfies_unique {U : Type*} (c : Circuit σ n 1) (I : Interpretation σ U)

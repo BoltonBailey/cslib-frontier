@@ -158,7 +158,7 @@ private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : Record) (s :
   split
   · omega
   · split
-    · simp [encScanState, encList_append, encList_cons, length_frame]
+    · simp [encScanState, encList_append]
       omega
     · split
       · omega
@@ -275,7 +275,7 @@ private theorem step_size (input : Input) (s : State) :
         | some b =>
           have hb : (encRecord b).length ≤ 2 * B + 2 := by
             enc_len [encScanState] at hs
-          simp [encState, encEvent]
+          simp [encState, encEvent, -Cslib.Encoding.length_encList]
           omega
       next => simp [encState]; omega
 

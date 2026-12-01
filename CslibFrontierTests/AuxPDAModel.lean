@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.LogCFL
 import CslibFrontier.Computability.Machines.AuxPDA.Surface
+import all CslibFrontier.Computability.Machines.AuxPDA.StackTransfer
+import all CslibFrontier.Computability.Machines.AuxPDA.Sequential
 
 /-!
 # Tests for the native `AuxPDA` machine model, counting form, surface realizability, and `LogCFL`
@@ -75,6 +77,27 @@ private def dyck1Machine : CountingAuxPDA 0 Bool Unit Unit where
 private def dyck1Cfg (w : List Bool) (pos : Fin (w.length + 2)) (stack : List Unit) :
     AuxPDA.Cfg 0 Bool Unit Unit w :=
   ⟨⟨some (), pos, Fin.elim0, Fin.elim0, []⟩, stack⟩
+
+-- Adding a dirty work tape preserves the occurrence trace and both stack operations.
+example :
+    let word := [false, true]
+    let start := dyck1Cfg word 1 []
+    let finish := dyck1Cfg word 3 []
+    let e : Fin 0 ↪ Fin 1 := Fin.castLEEmb (by decide)
+    let tapes (_ : Fin 1) (pos : ℤ) := if pos = 7 then some true else none
+    let heads (_ : Fin 1) : ℤ := 7
+    ∃ out, (dyck1Machine.extendTapes e).runBranch (start.embedTapes e tapes heads) [0, 0] =
+        some out ∧ out.stack = [] ∧ out.tapes.workTapePos 0 = 7 ∧
+        out.tapes.workTapes 0 7 = some true ∧ out.tapes.inputPos = finish.tapes.inputPos := by
+  intro word start finish e tapes heads
+  have h : (0 : Fin 1) ∉ Set.range e := fun ⟨i, _⟩ => Fin.elim0 i
+  refine ⟨finish.embedTapes e tapes heads, ?_, rfl, ?_, ?_, rfl⟩
+  · rw [runBranch_embedTapes]
+    rfl
+  · exact embed_workTapePos_of_notMem_range e finish.tapes tapes heads h
+  · change (embed e finish.tapes tapes heads).workTapes 0 7 = _
+    rw [embed_workTapes_of_notMem_range e finish.tapes tapes heads h]
+    simp [tapes]
 
 private lemma dyck1Cfg_init (w : List Bool) :
     dyck1Machine.toAuxPDA.initCfg w = dyck1Cfg w ⟨1, by omega⟩ [] := by
@@ -483,5 +506,227 @@ example :
     (realizable_decomp (by decide : 2 ≤ 4)).mpr (.inr ⟨s2, 2, 2, by decide, by decide, rfl,
       hReal02, hReal24⟩)
   exact ⟨hReal02, hReal24, hReal04⟩
+
+/-! ## Boolean stack transfers -/
+
+private def transferCfg (stack : List Bool) : AuxPDA.Cfg 1 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := stack
+
+example :
+    ((pushWorkWord (0 : Fin 1)).runBranch (transferCfg [false]) [0, 0, 0]).map
+      (fun c => c.stack) = some [true, false, false] := rfl
+
+-- The trace pushes two bits and visits the blank at cell two before halting.
+example :
+    let M := pushWorkWord (0 : Fin 1)
+    let start := transferCfg []
+    ∀ p : M.toAuxPDA.RunPath [], p.head = start → p.space ≤ 7 := by
+  intro M start p hhead
+  have hClock : M.HaltsWithin 3 start :=
+    pushWorkWord_haltsWithin 0 start [false, true] rfl (by
+      intro j hj
+      change j ≤ 2 at hj
+      interval_cases j <;> rfl)
+  apply M.space_le_of_runBranch_headRadius p (fun _ => 0) 3
+  rw [hhead]
+  intro trace out h i
+  have hStart (j : Fin 1) : |start.tapes.workTapePos j| ≤ (0 : ℤ) := by
+    change |(0 : ℤ)| ≤ 0
+    decide
+  simpa only [sub_zero] using
+    abs_workTapePos_le_of_length_le h hStart (hClock.length_le h) i
+
+-- A stationary unlabelled step after a halt requires no occurrence in a replay.
+example :
+    let M := pushWorkWord (0 : Fin 1)
+    let stopped : AuxPDA.Cfg 1 Bool Bool Unit [] :=
+      ⟨(transferCfg []).tapes.withState none, []⟩
+    let p : M.toAuxPDA.RunPath [] := (RelSeries.singleton _ stopped).snoc stopped
+      ((M.toAuxPDA.step_of_halt (show stopped.Halted from rfl)).mpr rfl)
+    ∃ indices, indices = [] ∧ M.runBranch p.head indices = some p.last := by
+  intro M stopped p
+  obtain ⟨indices, h⟩ := M.exists_runBranch_of_runPath p
+  refine ⟨indices, ?_, h⟩
+  change M.runBranch stopped indices = some stopped at h
+  rw [M.runBranch_of_halted (show stopped.Halted from rfl)] at h
+  by_contra hne
+  simp [hne] at h
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false, true]) [0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true]) := rfl
+
+example :
+    ((popWorkWord (0 : Fin 1)).runBranch (transferCfg [true]) [0, 0]).map
+      (fun c => (c.tapes.state, c.tapes.output)) = some (none, [false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).runBranch (transferCfg [true, false]) [1, 0, 0]).map
+      (fun c => (c.tapes.workTapes 0 0, c.tapes.workTapes 0 1, c.stack)) =
+      some (some true, some false, [true, false]) := rfl
+
+example :
+    ((guessWorkWord (0 : Fin 1)).branches 3 (transferCfg [true])).card = 4 := by decide
+
+private def transferCfgTwo : AuxPDA.Cfg 2 Bool Bool Unit [] where
+  tapes := { Turing.Cfg.init () [] with
+    workTapes := fun _ z => if z = 0 then some false else if z = 1 then some true else none }
+  stack := [false]
+
+-- The transition that halts the push dispatches the pop on the just-written stack.
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).runBranch
+      (Sequential.left (popWorkWord 1) transferCfgTwo) [0, 0, 0, 0, 0, 0]).map
+      (fun c => (c.tapes.workTapes 1 0, c.tapes.workTapes 1 1, c.stack)) =
+      some (some true, some false, [false]) := rfl
+
+example :
+    (((pushWorkWord (0 : Fin 2)).seq (popWorkWord 1)).branches 6
+      (Sequential.left (popWorkWord 1) transferCfgTwo)).card = 1 := by decide
+
+private def readTransferBit : MultiTapeTM 1 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ _ work =>
+    ⟨0, fun _ => (none, 0), work 0, none⟩
+
+-- A deterministic subroutine reads a work-tape bit with a live auxiliary stack.
+-- Its terminal tape configuration is the same one returned by the deterministic run.
+example :
+    ∃! indices : List ℕ, indices.length ≤ 1 ∧
+      (ofMultiTapeCTM (MultiTapeCTM.ofDeterministic readTransferBit)).runBranch
+        (transferCfg [true, false]) indices =
+        some ⟨{(transferCfg [true, false]).tapes with state := none, output := [false]},
+          [true, false]⟩ := by
+  have hrun : readTransferBit.runFrom (transferCfg [true, false]).tapes 1 =
+      {(transferCfg [true, false]).tapes with state := none, output := [false]} := by
+    rw [MultiTapeTM.runFrom, Function.iterate_one, readTransferBit, MultiTapeTM.step_of_state rfl,
+      MultiTapeTM.tr_ofTr]
+    simp [Turing.Action.apply, Turing.Cfg.workTapeSymbols, transferCfg, Turing.Cfg.init]
+  have hstack : (transferCfg [true, false]).stack = [true, false] := rfl
+  simpa only [hrun, hstack] using existsUnique_runBranch_ofDeterministic readTransferBit
+    (transferCfg [true, false]) 1 (by rw [hrun])
+
+private def drainGuard (_ : Option Bool) (_ : Fin 0 → Option Bool) (top : Option Unit) : Bool :=
+  top.isSome
+
+private def drainTestCfg : AuxPDA.Cfg 0 Bool Unit Unit [] :=
+  ⟨Turing.Cfg.init () [], [(), (), ()]⟩
+
+-- Each nonempty test invokes one pop. The next test halts when the stack is empty.
+example :
+    ((underflowMachine.repeatWhile drainGuard).runBranch (Loop.check drainTestCfg)
+      (List.replicate 7 0)).map (fun c => (c.tapes.state, c.stack)) = some (none, []) := rfl
+
+example :
+    ((underflowMachine.repeatWhile drainGuard).branches 7 (Loop.check drainTestCfg)).card =
+      1 := by decide
+
+private theorem drain_step (cfg : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (rest : List Unit) (hs : cfg.stack = bit :: rest) :
+    underflowMachine.step? (Loop.enter underflowMachine cfg) 0 =
+      some ⟨{cfg.tapes with state := none, output := cfg.tapes.output ++ [true]}, rest⟩ := by
+  simp only [CountingAuxPDA.step?, CountingAuxPDA.actions, Loop.enter, underflowMachine,
+    Turing.Cfg.withState, List.getElem?_cons_zero, Option.bind_some, AuxPDA.Action.apply?, hs,
+    AuxPDA.StackOp.apply?_pop_cons, Option.map_some, Turing.Action.apply, moveInputPos_zero]
+  congr 3 <;> exact funext fun i => i.elim0
+
+private theorem drain_body_run (cfg : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (tail : List Unit) (hs : cfg.stack = bit :: tail) :
+    underflowMachine.runBranch (Loop.enter underflowMachine cfg) [0] =
+      some ⟨{cfg.tapes with state := none, output := cfg.tapes.output ++ [true]}, tail⟩ := by
+  simp [CountingAuxPDA.runBranch, drain_step cfg bit tail hs]
+
+private theorem drain_body_deterministic (cfg : AuxPDA.Cfg 0 Bool Unit Unit []) :
+    (underflowMachine.actions cfg).length ≤ 1 := by
+  cases h : cfg.tapes.state <;> simp [CountingAuxPDA.actions, underflowMachine, h]
+
+private theorem drain_body_trace (cfg out : AuxPDA.Cfg 0 Bool Unit Unit [])
+    (bit : Unit) (tail : List Unit) (hs : cfg.stack = bit :: tail) (indices : List ℕ)
+    (hrun : underflowMachine.runBranch (Loop.enter underflowMachine cfg) indices = some out)
+    (hh : out.Halted) : indices = [0] ∧ out.stack = tail := by
+  have hcanonical := drain_body_run cfg bit tail hs
+  have he := underflowMachine.runBranch_unique_of_actions_length_le_one
+    drain_body_deterministic hrun hcanonical hh rfl
+  rw [he, hcanonical, Option.some.injEq] at hrun
+  exact ⟨he, congrArg AuxPDA.Cfg.stack hrun.symm⟩
+
+example : (underflowMachine.repeatWhile drainGuard).HaltsWithin 7 (Loop.check drainTestCfg) := by
+  let rank (c : AuxPDA.Cfg 0 Bool Unit Unit []) := c.stack.length
+  refine Loop.haltsWithin_of_rank underflowMachine drainGuard (fun _ => True) rank 1
+    ?_ ?_ drainTestCfg trivial
+  · intro cfg _ htest
+    cases hs : cfg.stack with
+    | nil => simp [Loop.test, drainGuard, Cfg.topSym, hs] at htest
+    | cons bit rest =>
+      exact underflowMachine.haltsWithin_of_runBranch_of_actions_length_le_one
+        drain_body_deterministic (drain_body_run cfg bit rest hs) rfl
+  · intro cfg _ htest indices out hrun hh
+    cases hs : cfg.stack with
+    | nil => simp [Loop.test, drainGuard, Cfg.topSym, hs] at htest
+    | cons bit rest =>
+      have hstack := (drain_body_trace cfg out bit rest hs indices hrun hh).2
+      simp [rank, hs, hstack]
+
+-- Every halted execution, including those considered at larger clocks, uses the same trace.
+example (cfg : AuxPDA.Cfg 0 Bool Unit Unit []) (indices : List ℕ)
+    (out : AuxPDA.Cfg 0 Bool Unit (Option Unit) [])
+    (hrun : (underflowMachine.repeatWhile drainGuard).runBranch (Loop.check cfg) indices =
+      some out) (hh : out.Halted) :
+    indices = List.replicate (2 * cfg.stack.length + 1) 0 := by
+  generalize hs : cfg.stack = stack
+  induction stack generalizing cfg indices with
+  | nil =>
+    have ht : Loop.test drainGuard cfg = false := by simp [Loop.test, drainGuard, Cfg.topSym, hs]
+    have he := (Loop.runBranch_eq_some_iff_of_test_false underflowMachine drainGuard
+      cfg out hh indices ht).mp hrun
+    simpa only [hs, List.length_nil, Nat.mul_zero, Nat.zero_add, List.replicate_one] using he.1
+  | cons bit tail ih =>
+    have ht : Loop.test drainGuard cfg = true := by simp [Loop.test, drainGuard, Cfg.topSym, hs]
+    obtain ⟨before, ⟨middle, after, rfl, hfirst, hmid, hafter⟩, -⟩ :=
+      (Loop.runBranch_eq_some_iff_of_test_true underflowMachine drainGuard cfg out hh indices
+        ht).mp hrun
+    obtain ⟨rfl, hstack⟩ := drain_body_trace cfg middle bit tail hs before hfirst hmid
+    rw [ih middle after hafter hstack]
+    simp only [List.singleton_append, List.length_cons, Nat.mul_succ]
+    rfl
+
+-- Two identical pop transitions retain distinct occurrence indices through the loop.
+private def twoPopChoices : CountingAuxPDA 0 Bool Unit Unit :=
+  { underflowMachine with tr := fun q inp work top =>
+      let pop := underflowMachine.tr q inp work top
+      pop ++ pop }
+
+example :
+    ((twoPopChoices.repeatWhile drainGuard).branches 3
+      (Loop.check { drainTestCfg with stack := [()] })).card = 2 := by decide
+
+private def transferPhase (guess : Bool) : CountingAuxPDA 1 Bool Bool Unit :=
+  if guess then guessWorkWord 0 else pushWorkWord 0
+
+private def transferSelect (_ : Option Bool) (_ : Fin 1 → Option Bool)
+    (top : Option Bool) : Bool :=
+  top.getD false
+
+-- A true stack top selects guessing. The two marked cells yield four traces after dispatch.
+example :
+    ((dispatch transferPhase transferSelect).branches 4
+      (Dispatch.entry (fun _ => Unit) (transferCfg [true]))).card = 4 := by decide
+
+-- A false stack top selects the deterministic push instead.
+example :
+    ((dispatch transferPhase transferSelect).runBranch
+      (Dispatch.entry (fun _ => Unit) (transferCfg [false])) [0, 0, 0, 0]).map
+      (fun cfg => cfg.stack) = some [true, false, false] := rfl
+
+example :
+    (dispatch transferPhase transferSelect).runBranch
+      (Dispatch.entry (fun _ => Unit) (transferCfg [true])) [1, 0, 0, 0] = none := rfl
+
+-- Offering the same deterministic phase twice retains both selector occurrences.
+example :
+    ((dispatchMany transferPhase (fun _ _ _ => [false, false])).branches 4
+      (Dispatch.entry (fun _ => Unit) (transferCfg [false]))).card = 2 := by decide
 
 end CslibFrontierTests.AuxPDAModel

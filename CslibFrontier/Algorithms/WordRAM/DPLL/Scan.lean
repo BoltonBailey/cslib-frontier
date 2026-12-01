@@ -150,11 +150,8 @@ theorem codeOn_litCode (π : List (Literal ℕ)) (l : Literal ℕ) :
     codeOn π (litCode l) = π.contains l := by
   unfold codeOn
   rw [Bool.eq_iff_iff, List.any_eq_true, List.contains_iff_mem]
-  constructor
-  · rintro ⟨l', hl', h⟩
-    obtain rfl := litCodeBy_injective Function.injective_id (by simpa using h)
-    exact hl'
-  · exact fun h => ⟨l, h, by simp⟩
+  exact ⟨fun ⟨_, hl', h⟩ => litCodeBy_injective Function.injective_id (by simpa using h) ▸ hl',
+    fun h => ⟨l, h, by simp⟩⟩
 
 theorem unitCode_eq (π : List (Literal ℕ)) (c : Clause ℕ) (o : Option ℕ) :
     (if (c.foldl (litStep π) ⟨0, 0, false, o⟩).cnt == 1 &&
@@ -331,13 +328,12 @@ theorem clauseEnd_spec (π : List (Literal ℕ)) (r : LitRegs) (s : ScanRegs) (x
     cases su <;> cases b <;> cases hco : codeOn π u <;> rw [hco] at hmem <;>
       wram_exec [hcnt, huc, hsat, huf, hzero, hone, hmem] <;>
       wram_simp [endClause, hco, hconf, halls, huf, hunit, hopf, hov] <;> simp
-  · have hk0 : ¬k = 0 := by omega
-    have hk1 : ¬k = 1 := by omega
-    have hb0 : (k == 0) = false := by simpa using hk0
-    have hb1 : (k == 1) = false := by simpa using hk1
+  · have hk0 : k ≠ 0 := by omega
+    have hk1 : k ≠ 1 := by omega
     cases b <;>
       wram_exec [hcnt, hsat, hzero, hone, hk0, hk1] <;>
-      wram_simp [endClause, hconf, halls, huf, hunit, hopf, hov, hb0, hb1] <;> simp
+      wram_simp [endClause, hconf, halls, huf, hunit, hopf, hov,
+        beq_false_of_ne hk0, beq_false_of_ne hk1] <;> simp
 
 private theorem sum_scan_cost (ψ : CNF ℕ) :
     (ψ.map fun c => 17 * c.length + 21 + 2).sum ≤ 23 * (ψ.flatMap encodeClause).length := by
@@ -374,8 +370,7 @@ theorem clauseLoop_spec (π : List (Literal ℕ)) (ψ : CNF ℕ) (s : ScanRegs) 
     simp only [length_encodeClauseBy] at hpψ
     have hNc := hN' c (by simp)
     refine ⟨by omega, ?_⟩
-    unfold clauseBody
-    wram_exec [hlen, hone, hzero]
+    wram_exec [clauseBody, hlen, hone, hzero]
     wram_call (litLoop_spec (w := w) π c ⟨0, 0, false, s'.opened⟩ _ N ..) framed
       with v₂ m₂ ⟨rfl, hr₂, hp₂⟩
     set r := c.foldl (litStep π) ⟨0, 0, false, s'.opened⟩ with hr
@@ -410,8 +405,7 @@ theorem scan_spec (π : List (Literal ℕ)) (φ : CNF ℕ) (x : Data 32) (N : �
       ScanAt y ⟨φ.any (Falsifies π), φ.all (fun c => c.any (Holds π)),
         (unitLiteral? φ π).map litCode, φ.vars.find? fun x => !Assigned π x⟩ := by
   refine WP.exists_execWithin ?_
-  unfold scan
-  wram_exec [hzero, hone, htwo]
+  wram_exec [scan, hzero, hone, htwo]
   wram_call (clauseLoop_spec (w := w) π φ .init _ N ..) framed [ScanRegs.init]
     with v m ⟨rfl, hs⟩
   rw [show (⟨false, true, none, none⟩ : ScanRegs) = .init from rfl, foldl_clauseStep_init] at hs

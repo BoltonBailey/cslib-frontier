@@ -142,8 +142,8 @@ theorem HasResWalkOfLen.resReachable {f : N.Flow} {v : V} {k : ℕ}
 
 private theorem hasResWalkOfLen_add (f : N.Flow) (q : List V) {u w : V} {k : ℕ}
     (hwalk : f.HasResWalkOfLen u k) (hu : q.head? = some u) (hw : q.getLast? = some w)
-    (hq : ∀ e ∈ pathArcs q, 0 < f.resCap e.1 e.2) :
-    f.HasResWalkOfLen w (k + (pathArcs q).length) := by
+    (hq : ∀ e ∈ q.consecutivePairs, 0 < f.resCap e.1 e.2) :
+    f.HasResWalkOfLen w (k + (q.consecutivePairs).length) := by
   induction q generalizing u k with
   | nil => simp at hu
   | cons x rest ih =>
@@ -155,12 +155,14 @@ private theorem hasResWalkOfLen_add (f : N.Flow) (q : List V) {u w : V} {k : ℕ
       simpa using hwalk
     · have hrec := ih (hwalk.succ (hq (x, y) List.mem_cons_self)) rfl (by simpa using hw)
         fun e he => hq e (List.mem_cons_of_mem _ he)
-      simpa [Nat.add_assoc, Nat.add_comm] using hrec
+      convert hrec using 1
+      simp only [List.consecutivePairs_cons_cons, List.length_cons]
+      omega
 
 theorem hasResWalkOfLen_of_walk (f : N.Flow) {p : List V} {v : V}
     (hs : p.head? = some N.s) (ht : p.getLast? = some v)
-    (harcs : ∀ e ∈ pathArcs p, 0 < f.resCap e.1 e.2) :
-    f.HasResWalkOfLen v (pathArcs p).length := by
+    (harcs : ∀ e ∈ p.consecutivePairs, 0 < f.resCap e.1 e.2) :
+    f.HasResWalkOfLen v (p.consecutivePairs).length := by
   simpa using hasResWalkOfLen_add f p .zero hs ht harcs
 
 theorem exists_hasResWalkOfLen_lt_card_of_resReachable (f : N.Flow) {v : V}
@@ -168,8 +170,8 @@ theorem exists_hasResWalkOfLen_lt_card_of_resReachable (f : N.Flow) {v : V}
   obtain ⟨q, hnodup, hqs, hqt, hqarcs⟩ := exists_nodup_list_of_reflTransGen h
   have hq_ne : q ≠ [] := by rintro rfl; simp at hqs
   have := hnodup.length_le_card
-  have := length_pathArcs_add_one hq_ne
-  exact ⟨(pathArcs q).length, by omega, f.hasResWalkOfLen_of_walk hqs hqt hqarcs⟩
+  have := List.length_consecutivePairs_add_one hq_ne
+  exact ⟨(q.consecutivePairs).length, by omega, f.hasResWalkOfLen_of_walk hqs hqt hqarcs⟩
 
 /-- Residual shortest-path distance from `N.s` to `v`, capped at `Fintype.card V` when `v` is
 unreachable. -/
@@ -239,8 +241,8 @@ theorem exists_pred_of_resDist_eq_succ (f : N.Flow) {v : V} {k : ℕ}
 
 theorem resDist_le_add_length_pathArcs (f : N.Flow) {q : List V} {u w : V}
     (hu : q.head? = some u) (hw : q.getLast? = some w)
-    (hq : ∀ e ∈ pathArcs q, 0 < f.resCap e.1 e.2) :
-    f.resDist w ≤ f.resDist u + (pathArcs q).length := by
+    (hq : ∀ e ∈ q.consecutivePairs, 0 < f.resCap e.1 e.2) :
+    f.resDist w ≤ f.resDist u + (q.consecutivePairs).length := by
   by_cases hlt : f.resDist u < Fintype.card V
   · exact f.resDist_le_of_hasResWalkOfLen
       (hasResWalkOfLen_add f q (f.hasResWalkOfLen_resDist hlt) hu hw hq)
@@ -249,11 +251,11 @@ theorem resDist_le_add_length_pathArcs (f : N.Flow) {q : List V} {u w : V}
 /-- Every vertex on a positive-residual-capacity walk starting at `N.s` has `resDist` bounded by
 the walk's arc length. -/
 theorem resDist_mem_le_length_pathArcs (f : N.Flow) {p : List V}
-    (hs : p.head? = some N.s) (harcs : ∀ e ∈ pathArcs p, 0 < f.resCap e.1 e.2)
-    {x : V} (hx : x ∈ p) : f.resDist x ≤ (pathArcs p).length := by
+    (hs : p.head? = some N.s) (harcs : ∀ e ∈ p.consecutivePairs, 0 < f.resCap e.1 e.2)
+    {x : V} (hx : x ∈ p) : f.resDist x ≤ (p.consecutivePairs).length := by
   have hgen (q : List V) (u : V) (hu : q.head? = some u)
-      (hq : ∀ e ∈ pathArcs q, 0 < f.resCap e.1 e.2) (hx : x ∈ q) :
-      f.resDist x ≤ f.resDist u + (pathArcs q).length := by
+      (hq : ∀ e ∈ q.consecutivePairs, 0 < f.resCap e.1 e.2) (hx : x ∈ q) :
+      f.resDist x ≤ f.resDist u + (q.consecutivePairs).length := by
     induction q generalizing u with
     | nil => simp at hx
     | cons a rest ih =>
@@ -265,29 +267,29 @@ theorem resDist_mem_le_length_pathArcs (f : N.Flow) {p : List V}
         · have hstep : f.resDist b ≤ f.resDist a + 1 :=
             f.resDist_le_add_one_of_pos_resCap (hq (a, b) List.mem_cons_self)
           have hrec := ih b rfl (fun e he => hq e (List.mem_cons_of_mem _ he)) hmem'
-          simp only [pathArcs_cons_cons, List.length_cons]; omega
+          simp only [List.consecutivePairs_cons_cons, List.length_cons]; omega
   simpa using hgen p N.s hs harcs hx
 
 /-- A shortest augmenting path: a simple `s`-`t` augmenting path of minimum residual arc length
 `f.resDist N.t`. -/
 @[expose] def IsShortestAugmentingPath (f : N.Flow) (p : List V) : Prop :=
-  f.IsAugmentingPath p ∧ (pathArcs p).length = f.resDist N.t
+  f.IsAugmentingPath p ∧ (p.consecutivePairs).length = f.resDist N.t
 
 theorem IsShortestAugmentingPath.isAugmentingPath {f : N.Flow} {p : List V}
     (hp : f.IsShortestAugmentingPath p) : f.IsAugmentingPath p := hp.1
 
 theorem IsShortestAugmentingPath.length_eq {f : N.Flow} {p : List V}
-    (hp : f.IsShortestAugmentingPath p) : (pathArcs p).length = f.resDist N.t := hp.2
+    (hp : f.IsShortestAugmentingPath p) : (p.consecutivePairs).length = f.resDist N.t := hp.2
 
 /-- Every consecutive arc `(u, v)` along a shortest augmenting path advances `f.resDist` by `1` and
 satisfies `f.resDist v ≤ f.resDist N.t`. -/
 theorem resDist_arc_of_isShortestAugmentingPath (f : N.Flow) {p : List V}
-    (hp : f.IsShortestAugmentingPath p) {u v : V} (he : (u, v) ∈ pathArcs p) :
+    (hp : f.IsShortestAugmentingPath p) {u v : V} (he : (u, v) ∈ p.consecutivePairs) :
     f.resDist v = f.resDist u + 1 ∧ f.resDist v ≤ f.resDist N.t := by
   have hgen (q : List V) (x : V) (hx : q.head? = some x) (hqt : q.getLast? = some N.t)
-      (hq : ∀ a ∈ pathArcs q, 0 < f.resCap a.1 a.2)
-      (hdists : f.resDist N.t = f.resDist x + (pathArcs q).length)
-      (hmem : (u, v) ∈ pathArcs q) :
+      (hq : ∀ a ∈ q.consecutivePairs, 0 < f.resCap a.1 a.2)
+      (hdists : f.resDist N.t = f.resDist x + (q.consecutivePairs).length)
+      (hmem : (u, v) ∈ q.consecutivePairs) :
       f.resDist v = f.resDist u + 1 ∧ f.resDist v ≤ f.resDist N.t := by
     induction q generalizing x with
     | nil => simp at hmem
@@ -299,8 +301,9 @@ theorem resDist_arc_of_isShortestAugmentingPath (f : N.Flow) {p : List V}
         have hstep : f.resDist b ≤ f.resDist a + 1 :=
           f.resDist_le_add_one_of_pos_resCap (hq (a, b) List.mem_cons_self)
         have := f.resDist_le_add_length_pathArcs rfl (by simpa using hqt) htail
-        simp only [pathArcs_cons_cons, List.length_cons] at hdists
-        rcases List.mem_cons.mp (show (u, v) ∈ (a, b) :: pathArcs (b :: rest') from hmem)
+        simp only [List.consecutivePairs_cons_cons, List.length_cons] at hdists
+        rcases List.mem_cons.mp
+          (show (u, v) ∈ (a, b) :: (b :: rest').consecutivePairs from hmem)
           with hEq | hmem'
         · rcases Prod.mk.inj hEq with ⟨rfl, rfl⟩; exact ⟨by omega, by omega⟩
         · exact ih b rfl (by simpa using hqt) htail (by omega) hmem'
@@ -314,8 +317,8 @@ decreases `resDist v` for any vertex `v`. -/
 private theorem resCap_augmentByBottleneck [DecidableEq V] (f : N.Flow) {p : List V}
     (hp : f.IsAugmentingPath p) (u w : V) :
     (f.augmentByBottleneck p hp).resCap u w =
-      if (u, w) ∈ pathArcs p then f.resCap u w - f.bottleneck p
-      else if (w, u) ∈ pathArcs p then f.resCap u w + f.bottleneck p
+      if (u, w) ∈ p.consecutivePairs then f.resCap u w - f.bottleneck p
+      else if (w, u) ∈ p.consecutivePairs then f.resCap u w + f.bottleneck p
       else f.resCap u w :=
   f.resCap_augment hp.nodup hp.head? hp.getLast? (f.bottleneck p)
     (fun _ he => f.bottleneck_le_resCap he) u w
@@ -335,7 +338,7 @@ theorem resDist_le_augmentByBottleneck [DecidableEq V] (f : N.Flow) {p : List V}
         by_cases hpos : 0 < f.resCap u w
         · have := f.resDist_le_add_one_of_pos_resCap hpos; omega
         · have hres' : f'.resCap u w = _ := f.resCap_augmentByBottleneck hp.isAugmentingPath u w
-          have hwu : (w, u) ∈ pathArcs p := by
+          have hwu : (w, u) ∈ p.consecutivePairs := by
             by_contra h; split_ifs at hres' <;> omega
           have := (f.resDist_arc_of_isShortestAugmentingPath hp hwu).1; omega
     exact hind (f'.resDist v) hlt v rfl
@@ -379,52 +382,54 @@ theorem shortestAugmentingSeq_length_le [DecidableEq V] (hst : N.s ≠ N.t) {T :
     T ≤ N.symArcs.card * (Fintype.card V / 2) := by
   let isCrit (e : V × V) : Finset (Fin T) :=
     Finset.univ.filter fun t =>
-      e ∈ pathArcs (paths t.1) ∧ (flows t.1).resCap e.1 e.2 = (flows t.1).bottleneck (paths t.1)
+      e ∈ List.consecutivePairs (paths t.val) ∧
+          (flows t.val).resCap e.1 e.2 = (flows t.val).bottleneck (paths t.val)
   have hcrit_card : ∀ e ∈ N.symArcs, (isCrit e).card ≤ Fintype.card V / 2 := by
     rintro ⟨u, v⟩ _
     have hmaps : ∀ t ∈ isCrit (u, v),
-        (flows t.1).resDist u / 2 ∈ Finset.range (Fintype.card V / 2) := fun t ht => by
-      obtain ⟨hp, _⟩ := hseq t.1 t.2
-      have := (flows t.1).resDist_arc_of_isShortestAugmentingPath hp (Finset.mem_filter.mp ht).2.1
-      have := ((flows t.1).resDist_lt_card_iff_resReachable N.t).mpr
-        ((flows t.1).exists_augmentingPath_iff_resReachable.mp ⟨paths t.1, hp.isAugmentingPath⟩)
+        (flows t.val).resDist u / 2 ∈ Finset.range (Fintype.card V / 2) := fun t ht => by
+      obtain ⟨hp, _⟩ := hseq t.val t.isLt
+      have := (flows t.val).resDist_arc_of_isShortestAugmentingPath hp (Finset.mem_filter.mp ht).2.1
+      have := ((flows t.val).resDist_lt_card_iff_resReachable N.t).mpr
+        ((flows t.val).exists_augmentingPath_iff_resReachable.mp ⟨paths t.val, hp.isAugmentingPath⟩)
       rw [Finset.mem_range]; omega
     have hgap {t₁ t₂ : Fin T} (ht₁ : t₁ ∈ isCrit (u, v)) (ht₂ : t₂ ∈ isCrit (u, v))
-        (hlt : t₁.1 < t₂.1) : (flows t₁.1).resDist u + 2 ≤ (flows t₂.1).resDist u := by
+        (hlt : t₁.val < t₂.val) : (flows t₁.val).resDist u + 2 ≤ (flows t₂.val).resDist u := by
       obtain ⟨he₁, hbot₁⟩ := (Finset.mem_filter.mp ht₁).2
       obtain ⟨he₂, _⟩ := (Finset.mem_filter.mp ht₂).2
-      obtain ⟨hp₁, hnext₁⟩ := hseq t₁.1 t₁.2
-      obtain ⟨hp₂, _⟩ := hseq t₂.1 t₂.2
-      have hzero₁ : (flows (t₁.1 + 1)).resCap u v = 0 := by
+      obtain ⟨hp₁, hnext₁⟩ := hseq t₁.val t₁.isLt
+      obtain ⟨hp₂, _⟩ := hseq t₂.val t₂.isLt
+      have hzero₁ : (flows (t₁.val + 1)).resCap u v = 0 := by
         rw [hnext₁, Flow.resCap_augmentByBottleneck]; simp [he₁, hbot₁]
       obtain ⟨r, hr₁, hr₂, hinc⟩ := exists_zero_to_pos_step (g := fun k => (flows k).resCap u v)
         (by omega) hzero₁ (hp₂.isAugmentingPath.pos_resCap he₂)
       obtain ⟨hpr, hnextr⟩ := hseq r (by omega)
-      have hvu_r : (v, u) ∈ pathArcs (paths r) := by
+      have hvu_r : (v, u) ∈ List.consecutivePairs (paths r) := by
         rw [hnextr, Flow.resCap_augmentByBottleneck] at hinc
         by_contra h; split_ifs at hinc <;> omega
-      have := ((flows t₁.1).resDist_arc_of_isShortestAugmentingPath hp₁ he₁).1
+      have := ((flows t₁.val).resDist_arc_of_isShortestAugmentingPath hp₁ he₁).1
       have := ((flows r).resDist_arc_of_isShortestAugmentingPath hpr hvu_r).1
-      have := N.resDist_mono_of_seq hseq (i := t₁.1) (j := r) (by omega) (by omega) v
-      have := N.resDist_mono_of_seq hseq (i := r) (j := t₂.1) (by omega) (by omega) u
+      have := N.resDist_mono_of_seq hseq (i := t₁.val) (j := r) (by omega) (by omega) v
+      have := N.resDist_mono_of_seq hseq (i := r) (j := t₂.val) (by omega) (by omega) u
       omega
-    have hinj : Set.InjOn (fun t : Fin T => (flows t.1).resDist u / 2) (isCrit (u, v)) :=
+    have hinj : Set.InjOn (fun t : Fin T => (flows t.val).resDist u / 2) (isCrit (u, v)) :=
       fun t₁ ht₁ t₂ ht₂ heq => by
         dsimp only at heq
-        rcases lt_trichotomy t₁.1 t₂.1 with hlt | heq' | hgt
+        rcases lt_trichotomy t₁.val t₂.val with hlt | heq' | hgt
         · have := hgap ht₁ ht₂ hlt; omega
         · exact Fin.ext heq'
         · have := hgap ht₂ ht₁ hgt; omega
     exact (Finset.card_le_card_of_injOn _ hmaps hinj).trans_eq (Finset.card_range _)
   have hcover : (Finset.univ : Finset (Fin T)) ⊆ N.symArcs.biUnion isCrit := fun t _ => by
-    obtain ⟨hp, _⟩ := hseq t.1 t.2
+    obtain ⟨hp, _⟩ := hseq t.val t.isLt
     have haug := hp.isAugmentingPath
-    obtain ⟨e, he, hbot⟩ := (flows t.1).exists_mem_pathArcs_resCap_eq_bottleneck
-      (pathArcs_ne_nil_of_head?_ne_getLast? hst haug.head? haug.getLast?)
+    obtain ⟨e, he, hbot⟩ := (flows t.val).exists_mem_pathArcs_resCap_eq_bottleneck
+      (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hst haug.head? haug.getLast?)
     have := haug.pos_resCap he
-    have := (flows t.1).resCap_le_cap_add_cap e.1 e.2
+    have := (flows t.val).resCap_le_cap_add_cap e.1 e.2
     exact Finset.mem_biUnion.mpr ⟨e,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, ne_of_mem_pathArcs haug.nodup he, by omega⟩,
+      Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, List.ne_of_mem_consecutivePairs haug.nodup he, by omega⟩,
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, he, hbot⟩⟩
   simpa [Fintype.card_fin] using (Finset.card_le_card hcover).trans
     (Finset.card_biUnion_le.trans (Finset.sum_le_sum hcrit_card))
@@ -448,11 +453,11 @@ end Network
 section ExecutableFin
 
 /-- Total `Fin n`-indexed lookup on `Vector α n`. -/
-@[expose] def vget {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) : α := tbl[v.1]
+@[expose] def vget {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) : α := tbl[v.val]
 
 /-- Total `Fin n`-indexed update on `Vector α n`. -/
 @[expose] def vset {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) (x : α) : Vector α n :=
-  tbl.set v.1 x v.2
+  tbl.set v.val x v.isLt
 
 @[simp]
 theorem vget_replicate {α : Type*} {n : ℕ} (a : α) (v : Fin n) :
@@ -466,7 +471,7 @@ theorem vget_vset_self {α : Type*} {n : ℕ} (tbl : Vector α n) (v : Fin n) (x
 
 theorem vget_vset_ne {α : Type*} {n : ℕ} (tbl : Vector α n) {u v : Fin n} (x : α) (h : u ≠ v) :
     vget (vset tbl u x) v = vget tbl v := by
-  have hne : u.1 ≠ v.1 := Fin.val_ne_of_ne h
+  have hne : u.val ≠ v.val := Fin.val_ne_of_ne h
   simp [vget, vset, hne]
 
 /-- Lookup entry `(u, v)` in an `n × n` `Vector` matrix. -/
@@ -538,7 +543,7 @@ structure IsRevWalkTo {n : ℕ} {N : Network (Fin n)} (f : N.Flow)
   nodup : rp.reverse.Nodup
   head? : rp.reverse.head? = some N.s
   getLast? : rp.reverse.getLast? = some v
-  pos_resCap : ∀ e ∈ pathArcs rp.reverse, 0 < f.resCap e.1 e.2
+  pos_resCap : ∀ e ∈ rp.reverse.consecutivePairs, 0 < f.resCap e.1 e.2
 
 theorem IsRevWalkTo.isAugmentingPath {n : ℕ} {N : Network (Fin n)} {f : N.Flow} {rp : List (Fin n)}
     (h : IsRevWalkTo f N.t rp) : f.IsAugmentingPath rp.reverse :=
@@ -598,7 +603,7 @@ theorem tblValid_insert {n : ℕ} {N : Network (Fin n)} {f : N.Flow}
     · rw [List.reverse_cons, List.nodup_append]
       exact ⟨hu_walk.nodup, List.nodup_singleton v, fun a ha b hb hab => by
         subst hab; rw [List.mem_singleton.mp hb] at ha; exact hv_notin ha⟩
-    · rw [List.reverse_cons, pathArcs_append_singleton hpu_ne hu_walk.getLast?,
+    · rw [List.reverse_cons, List.consecutivePairs_append_singleton hpu_ne hu_walk.getLast?,
         List.mem_append, List.mem_singleton] at he
       rcases he with h | rfl
       · exact hu_walk.pos_resCap e h
@@ -688,7 +693,7 @@ graph of `f`. -/
 
 private structure ValidRevPath {n : ℕ} {N : Network (Fin n)} (f : N.Flow) (v : Fin n)
     (rp : List (Fin n)) : Prop extends IsRevWalkTo f v rp where
-  length_eq : (pathArcs rp.reverse).length = f.resDist v
+  length_eq : rp.reverse.consecutivePairs.length = f.resDist v
 
 private structure LayerInv {n : ℕ} {N : Network (Fin n)} (f : N.Flow) (d : ℕ)
     (st : BfsState f) : Prop where
@@ -727,10 +732,8 @@ private theorem scanNeighbors_preserves {n : ℕ} {N : Network (Fin n)} {f : N.F
       obtain ⟨hpos', hnone⟩ := Bool.and_eq_true_iff.mp hcond
       have hpos : 0 < f.resCap u v := of_decide_eq_true hpos'
       have hnone_st : vget st.revPath v = none := Option.isNone_iff_eq_none.mp hnone
-      have hnone_base : vget baseTbl v = none := by
-        cases hb : vget baseTbl v with
-        | none => rfl
-        | some rp => exact absurd (hst.mono_base v rp hb) (by simp [hnone_st])
+      have hnone_base : vget baseTbl v = none := Option.eq_none_iff_forall_ne_some.mpr
+        fun rp hb => by simpa [hnone_st] using hst.mono_base v rp hb
       have hv_lt : f.resDist v < n := by
         have hu_r := (f.resDist_lt_card_iff_resReachable u).mp (by simpa [Fintype.card_fin])
         simpa [Fintype.card_fin] using (f.resDist_lt_card_iff_resReachable v).mpr (hu_r.tail hpos)
@@ -741,7 +744,7 @@ private theorem scanNeighbors_preserves {n : ℕ} {N : Network (Fin n)} {f : N.F
       let st' : BfsState f := ⟨vset st.revPath v (some (v :: rp_u)), v :: st.frontier, hins.1⟩
       have hpu_ne : rp_u.reverse ≠ [] := by intro h; simpa [h] using hu_valid.head?
       have hv_valid : ValidRevPath f v (v :: rp_u) := ⟨hins.1.walk v (v :: rp_u) (by simp), by
-        rw [List.reverse_cons, pathArcs_append_singleton hpu_ne hu_valid.getLast?,
+        rw [List.reverse_cons, List.consecutivePairs_append_singleton hpu_ne hu_valid.getLast?,
           List.length_append, List.length_singleton, hu_valid.length_eq]; omega⟩
       have hst' : StepInv f d baseTbl st' :=
         ⟨List.nodup_cons.mpr ⟨fun h => by
@@ -1008,11 +1011,11 @@ private theorem fget_updateArcsMat {n : ℕ} (δ : ℕ) {es : List (Fin n × Fin
 @[expose] def augmentFlowMatrix {n : ℕ} {N : Network (Fin n)} (M : FlowMatrix N)
     (p : List (Fin n)) (hp : M.toFlow.IsAugmentingPath p) : FlowMatrix N :=
   let δ := M.toFlow.bottleneck p
-  let mat' := updateArcsMat δ (pathArcs p) M.mat
+  let mat' := updateArcsMat δ (p.consecutivePairs) M.mat
   have hfun : ∀ u v, fget mat' u v = (M.toFlow.augmentByBottleneck p hp) u v := fun u v => by
-    rw [fget_updateArcsMat δ (nodup_pathArcs hp.nodup)
-      (fun e he => ne_of_mem_pathArcs hp.nodup he)
-      (fun a b hab => not_swap_mem_pathArcs hp.nodup hab)]
+    rw [fget_updateArcsMat δ (List.Nodup.consecutivePairs hp.nodup)
+      (fun e he => List.ne_of_mem_consecutivePairs hp.nodup he)
+      (fun a b hab => List.not_swap_mem_consecutivePairs hp.nodup hab)]
     rfl
   { mat := mat'
     le_cap := fun u v => by
@@ -1028,9 +1031,9 @@ theorem augmentFlowMatrix_toFlow {n : ℕ} {N : Network (Fin n)} (M : FlowMatrix
     (augmentFlowMatrix M p hp).toFlow = M.toFlow.augmentByBottleneck p hp := by
   ext u v
   simp only [augmentFlowMatrix, FlowMatrix.toFlow_apply]
-  exact fget_updateArcsMat (M.toFlow.bottleneck p) (nodup_pathArcs hp.nodup)
-    (fun e he => ne_of_mem_pathArcs hp.nodup he)
-    (fun a b hab => not_swap_mem_pathArcs hp.nodup hab) M.mat u v
+  exact fget_updateArcsMat (M.toFlow.bottleneck p) (List.Nodup.consecutivePairs hp.nodup)
+    (fun e he => List.ne_of_mem_consecutivePairs hp.nodup he)
+    (fun a b hab => List.not_swap_mem_consecutivePairs hp.nodup hab) M.mat u v
 
 /-- Output of the Edmonds–Karp algorithm on `N : Network (Fin n)`. -/
 structure Output {n : ℕ} (N : Network (Fin n)) where

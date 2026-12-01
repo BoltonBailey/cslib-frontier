@@ -126,6 +126,10 @@ theorem X_sq_sub_one_mem_toPolys [Fintype σ] (P : ParitySystem σ) (i : σ) :
     (X i ^ 2 - 1 : MvPolynomial σ R) ∈ P.toPolys R :=
   mem_toPolys.2 (.inr ⟨i, rfl⟩)
 
+private theorem prod_X_eq_monomial (S : Finset σ) :
+    (∏ i ∈ S, X i : MvPolynomial σ R) = monomial (∑ i ∈ S, single i 1) 1 := by
+  rw [monomial_sum_one]; rfl
+
 /-- The polynomial of an equation with `k` variables has total degree at most `k`. -/
 theorem totalDegree_parityPoly_le (S : Finset σ) (b : Bool) :
     (parityPoly R S b).totalDegree ≤ #S := by
@@ -133,11 +137,6 @@ theorem totalDegree_parityPoly_le (S : Finset σ) (b : Bool) :
   refine (totalDegree_finsetProd _ _).trans ?_
   rw [card_eq_sum_ones]
   exact sum_le_sum fun i _ => (totalDegree_monomial_le (single i 1) (1 : R)).trans (by simp)
-
-private theorem prod_X_eq_monomial (S : Finset σ) :
-    (∏ i ∈ S, X i : MvPolynomial σ R) = monomial (∑ i ∈ S, single i 1) 1 := by
-  rw [monomial_sum_one]
-  rfl
 
 /-- Over a nontrivial ring, the polynomial of an equation with `k` variables has total degree
 exactly `k`. -/
@@ -147,19 +146,13 @@ theorem totalDegree_parityPoly [Nontrivial R] (S : Finset σ) (b : Bool) :
   rcases S.eq_empty_or_nonempty with rfl | hS
   · simp
   classical
-  have hdeg : Finsupp.degree (∑ i ∈ S, single i 1) = #S := by
-    rw [map_sum]
-    simp
-  have hne : (0 : σ →₀ ℕ) ≠ ∑ i ∈ S, single i 1 := fun h => by
-    rw [← h, map_zero] at hdeg
-    exact hS.card_pos.ne hdeg
-  have hmem : (∑ i ∈ S, single i 1) ∈ (parityPoly R S b).support := by
-    rw [mem_support_iff, parityPoly, prod_X_eq_monomial, coeff_sub, coeff_monomial, coeff_C,
-      ite_eq_right_iff.2 fun h => absurd h hne]
-    simp
-  refine le_trans (le_of_eq ?_) (le_totalDegree hmem)
-  change #S = Finsupp.degree (∑ i ∈ S, single i 1)
-  exact hdeg.symm
+  have hdeg : (∑ i ∈ S, single i 1).degree = #S := by simp [map_sum]
+  refine hdeg ▸ le_totalDegree (mem_support_iff.2 ?_)
+  have hne : (0 : σ →₀ ℕ) ≠ ∑ i ∈ S, single i 1 :=
+    fun h => hS.card_pos.ne (by simpa [← h] using hdeg)
+  rw [parityPoly, prod_X_eq_monomial, AddMonoidAlgebra.coeff_sub_apply, coeff_monomial, coeff_C,
+    ite_eq_right hne]
+  simp
 
 end Encoding
 
@@ -169,30 +162,20 @@ theorem exists_eval_eq_zero_iff {R : Type*} [Field R] [LinearOrder R] [IsStrictO
     [Fintype σ] (P : ParitySystem σ) :
     (∃ x : σ → R, ∀ f ∈ P.toPolys R, eval x f = 0) ↔ ∃ a, P.Holds a := by
   have h1 : (1 : R) ≠ -1 := (neg_one_lt_zero.trans zero_lt_one).ne'
-  constructor
-  · rintro ⟨x, hx⟩
-    have hx' (i : σ) : x i = (-1) ^ (decide (x i = -1)).toNat := by
-      have := hx _ (X_sq_sub_one_mem_toPolys P i)
-      rw [eval_sub, eval_pow, eval_X, map_one, sub_eq_zero, sq] at this
-      rcases mul_self_eq_one_iff.1 this with h | h <;> simp [h, h1]
-    refine ⟨fun i => decide (x i = -1), fun e he => ?_⟩
-    have := hx _ (parityPoly_mem_toPolys he)
-    rw [parityPoly, eval_sub, eval_prod, eval_C, sub_eq_zero] at this
-    simp only [eval_X] at this
-    rw [prod_congr rfl fun i _ => hx' i] at this
-    have hc := BitString.chi_eq_neg_one_pow_parityOn (R := R) e.vars fun i => decide (x i = -1)
+  have heval (a : σ → Bool) (S : Finset σ) (b : Bool) :
+      eval (fun i => (-1 : R) ^ (a i).toNat) (parityPoly R S b) = 0 ↔ parityOn S a = b := by
+    have hc := BitString.chi_eq_neg_one_pow_parityOn (R := R) S a
     rw [BitString.chi] at hc
-    have h := hc.symm.trans this
-    revert h
-    cases parityOn e.vars _ <;> cases e.rhs <;> simp [h1, h1.symm]
-  · rintro ⟨a, ha⟩
-    refine ⟨fun i => (-1) ^ (a i).toNat, fun f hf => ?_⟩
+    simp only [parityPoly, eval_sub, eval_prod, eval_C, eval_X, sub_eq_zero, hc]
+    cases parityOn S a <;> cases b <;> simp [h1, h1.symm]
+  refine ⟨fun ⟨x, hx⟩ => ?_, fun ⟨a, ha⟩ => ⟨fun i => (-1) ^ (a i).toNat, ?_⟩⟩
+  · have hx' : x = fun i => (-1) ^ (decide (x i = -1)).toNat := funext fun i => by
+      have h := sub_eq_zero.1 (by simpa using hx _ (X_sq_sub_one_mem_toPolys P i))
+      rcases sq_eq_one_iff.1 h with hi | hi <;> simp [hi, h1]
+    exact ⟨_, fun e he => (heval _ e.vars e.rhs).1 (hx' ▸ hx _ (parityPoly_mem_toPolys he))⟩
+  · rintro f hf
     rcases mem_toPolys.1 hf with ⟨e, he, rfl⟩ | ⟨i, rfl⟩
-    · rw [parityPoly, eval_sub, eval_prod, eval_C, sub_eq_zero]
-      simp only [eval_X]
-      have hc := BitString.chi_eq_neg_one_pow_parityOn (R := R) e.vars a
-      rw [BitString.chi] at hc
-      rw [hc, ha e he]
+    · exact (heval a e.vars e.rhs).2 (ha e he)
     · rw [eval_sub, eval_pow, eval_X, map_one, sub_eq_zero, ← pow_mul]
       cases a i <;> norm_num
 
@@ -217,10 +200,7 @@ theorem parityValue_eq_of_derives {R : Type*} [CommRing R] (hP : ¬ P.Derives w 
   cases c with
   | false => simp [parityValue, h]
   | true =>
-    have hf : ¬ P.Derives w T false := fun hf => by
-      have := Derives.symmDiff hf h (by simp)
-      rw [symmDiff_self, Bool.false_xor] at this
-      exact hP this
+    have hf : ¬ P.Derives w T false := fun hf => hP (by simpa using hf.symmDiff h (by simp))
     simp [parityValue, hf, h]
 
 /-- `parityValue` vanishes on sets of which no equation is derivable. -/
@@ -244,25 +224,23 @@ theorem parityValue_symmDiff {R : Type*} [CommRing R] (hP : ¬ P.Derives w ∅ t
       BitString.neg_one_pow_toNat_xor, mul_comm]
   · push Not at hT
     rw [parityValue_eq_zero hT, mul_zero]
-    refine parityValue_eq_zero fun c hc => hT (c ^^ b) ?_
-    have := hc.symmDiff hS (by rw [symmDiff_symmDiff_cancel_right]; omega)
-    rwa [symmDiff_symmDiff_cancel_right] at this
+    exact parityValue_eq_zero fun c hc => hT (c ^^ b) <| by
+      simpa using hc.symmDiff hS (by rw [symmDiff_symmDiff_cancel_right]; omega)
 
 /-! ### Positive semidefiniteness -/
 
 private theorem sum_sum_ite_nonneg {R : Type*} [CommRing R] [LinearOrder R] [IsOrderedRing R]
     {ι κ : Type*} [DecidableEq κ] (s : Finset ι) (g : ι → κ) (b : ι → R) :
     0 ≤ ∑ i ∈ s, ∑ j ∈ s, if g i = g j then b i * b j else 0 := by
-  have h : ∑ i ∈ s, ∑ j ∈ s, (if g i = g j then b i * b j else 0) =
-      ∑ k ∈ s.image g, (∑ i ∈ s with g i = k, b i) * (∑ i ∈ s with g i = k, b i) := by
-    rw [← sum_fiberwise_of_maps_to (g := g) (t := s.image g) (fun i hi => mem_image_of_mem g hi)]
-    refine sum_congr rfl fun k _ => ?_
+  rw [← sum_fiberwise_of_maps_to fun _ => mem_image_of_mem g]
+  refine sum_nonneg fun k _ => ?_
+  have hk : ∑ i ∈ s with g i = k, ∑ j ∈ s, (if g i = g j then b i * b j else 0) =
+      (∑ i ∈ s with g i = k, b i) * ∑ i ∈ s with g i = k, b i := by
     rw [sum_mul]
     refine sum_congr rfl fun i hi => ?_
     rw [(mem_filter.1 hi).2, mul_sum, sum_filter]
-    exact sum_congr rfl fun j _ => if_congr eq_comm rfl rfl
-  rw [h]
-  exact sum_nonneg fun k _ => mul_self_nonneg _
+    exact sum_congr rfl fun _ _ => if_congr eq_comm rfl rfl
+  exact hk ▸ mul_self_nonneg _
 
 open Classical in
 /-- A representative of the class of `A` under "`A ∆ B` is derivable". -/
@@ -279,18 +257,16 @@ private theorem derives_symmDiff_trans {A B C : Finset σ} (hA : 2 * #A ≤ w) (
     {b c : Bool} (hAB : P.Derives w (A ∆ B) b) (hBC : P.Derives w (B ∆ C) c) :
     P.Derives w (A ∆ C) (b ^^ c) := by
   have hAC : A ∆ B ∆ (B ∆ C) = A ∆ C := by rw [symmDiff_assoc, symmDiff_symmDiff_cancel_left]
-  have hw := card_symmDiff_le A C
-  rw [← hAC] at hw ⊢
-  exact hAB.symmDiff hBC (by omega)
+  exact hAC ▸ hAB.symmDiff hBC (hAC.symm ▸ (card_symmDiff_le A C).trans (by omega))
 
 private theorem rep_eq {A B : Finset σ} (hA : 2 * #A ≤ w) (hB : 2 * #B ≤ w) {c : Bool}
     (h : P.Derives w (A ∆ B) c) : rep P w A = rep P w B := by
-  unfold rep
+  simp only [rep]
   congr 1
   ext C
-  refine and_congr_right fun hC => ⟨fun ⟨c', hc'⟩ => ?_, fun ⟨c', hc'⟩ => ?_⟩
-  · exact ⟨c ^^ c', derives_symmDiff_trans hB hC (symmDiff_comm A B ▸ h) hc'⟩
-  · exact ⟨c ^^ c', derives_symmDiff_trans hA hC h hc'⟩
+  exact and_congr_right fun hC =>
+    ⟨fun ⟨_, hc⟩ => ⟨_, derives_symmDiff_trans hB hC (symmDiff_comm A B ▸ h) hc⟩,
+     fun ⟨_, hc⟩ => ⟨_, derives_symmDiff_trans hA hC h hc⟩⟩
 
 /-- **The moment matrix is positive semidefinite**: if `0 = 1` is not derivable in width `w`,
 then for sets `A i` of size at most `w / 2` and any coefficients `a i`,
@@ -300,22 +276,21 @@ theorem sum_sum_mul_parityValue_nonneg {R : Type*} [CommRing R] [LinearOrder R]
     (A : ι → Finset σ) (hA : ∀ i ∈ s, 2 * #(A i) ≤ w) (a : ι → R) :
     0 ≤ ∑ i ∈ s, ∑ j ∈ s, a i * a j * parityValue P w (A i ∆ A j) := by
   classical
-  let τ : ι → R := fun i => parityValue P w (A i ∆ rep P w (A i))
+  let g (i : ι) := rep P w (A i)
+  let b (i : ι) : R := a i * parityValue P w (A i ∆ g i)
   have key : ∀ i ∈ s, ∀ j ∈ s, a i * a j * parityValue P w (A i ∆ A j) =
-      if rep P w (A i) = rep P w (A j) then (a i * τ i) * (a j * τ j) else 0 := by
-    intro i hi j hj
+      if g i = g j then b i * b j else 0 := fun i hi j hj => by
     split_ifs with h
-    · obtain ⟨-, ci, hci⟩ := rep_spec (P := P) (hA i hi)
+    · dsimp only [g] at h
+      obtain ⟨-, ci, hci⟩ := rep_spec (P := P) (hA i hi)
       obtain ⟨-, cj, hcj⟩ := rep_spec (P := P) (hA j hj)
-      have hd := derives_symmDiff_trans (B := rep P w (A j)) (hA i hi) (hA j hj) (h ▸ hci)
-        (symmDiff_comm (A j) _ ▸ hcj)
-      simp only [τ]
-      rw [parityValue_eq_of_derives hP hd, parityValue_eq_of_derives hP hci,
+      have hd := derives_symmDiff_trans (hA i hi) (hA j hj) (h ▸ hci) (symmDiff_comm (A j) _ ▸ hcj)
+      simp only [b, g, parityValue_eq_of_derives hP hd, parityValue_eq_of_derives hP hci,
         parityValue_eq_of_derives hP hcj, BitString.neg_one_pow_toNat_xor]
       ring
     · rw [parityValue_eq_zero (fun c hc => h (rep_eq (hA i hi) (hA j hj) hc)), mul_zero]
   rw [sum_congr rfl fun i hi => sum_congr rfl fun j hj => key i hi j hj]
-  exact sum_sum_ite_nonneg s (fun i => rep P w (A i)) fun i => a i * τ i
+  exact sum_sum_ite_nonneg s g b
 
 /-! ### The pseudo-expectation -/
 
@@ -329,23 +304,19 @@ private noncomputable def fn (P : ParitySystem σ) (w : ℕ) : MvPolynomial σ R
 
 private theorem fn_monomial (m : σ →₀ ℕ) (c : R) :
     fn P w (monomial m c) = c * parityValue P w (oddSupport m) := by
-  have h : monomial m c = c • basisMonomials σ R m := by
-    rw [coe_basisMonomials, smul_monomial, smul_eq_mul, mul_one]
-  rw [h, map_smul, fn, Module.Basis.constr_basis, smul_eq_mul]
+  rw [show monomial m c = c • basisMonomials σ R m by simp [smul_monomial],
+    map_smul, fn, Module.Basis.constr_basis, smul_eq_mul]
 
 private theorem fn_eq_sum (p : MvPolynomial σ R) :
     fn P w p = ∑ m ∈ p.support, p.coeff m * parityValue P w (oddSupport m) := by
-  conv_lhs => rw [p.as_sum]
-  rw [map_sum]
+  conv_lhs => rw [p.as_sum, map_sum]
   exact sum_congr rfl fun m _ => fn_monomial m _
 
 private theorem fn_mul_monomial (p : MvPolynomial σ R) (n : σ →₀ ℕ) :
     fn P w (p * monomial n 1) =
       ∑ m ∈ p.support, p.coeff m * parityValue P w (oddSupport m ∆ oddSupport n) := by
   conv_lhs => rw [p.as_sum]
-  rw [sum_mul, map_sum]
-  refine sum_congr rfl fun m _ => ?_
-  rw [monomial_mul_monomial, mul_one, fn_monomial, oddSupport_add]
+  simp only [sum_mul, map_sum, monomial_mul_monomial, mul_one, fn_monomial, oddSupport_add]
 
 private theorem fn_mul_C (q : MvPolynomial σ R) (c : R) : fn P w (q * C c) = c * fn P w q := by
   rw [mul_comm, C_mul', map_smul, smul_eq_mul]
@@ -357,8 +328,8 @@ private theorem fn_mul_X_sq_sub_one (q : MvPolynomial σ R) (i : σ) :
     fn P w (q * (X i ^ 2 - 1)) = 0 := by
   rw [mul_sub, mul_one, map_sub, X_pow_eq_monomial, fn_mul_monomial, oddSupport_single_two,
     fn_eq_sum, sub_eq_zero]
-  refine sum_congr rfl fun m _ => ?_
-  rw [show oddSupport m ∆ (∅ : Finset σ) = oddSupport m from symmDiff_bot _]
+  exact sum_congr rfl fun m _ => by
+    rw [show oddSupport m ∆ (∅ : Finset σ) = oddSupport m from symmDiff_bot _]
 
 variable [LinearOrder R] [IsStrictOrderedRing R]
 
@@ -366,17 +337,16 @@ private theorem fn_mul_parityPoly (hP : ¬ P.Derives w ∅ true) {S : Finset σ}
     (hS : ⟨S, b⟩ ∈ P) (q : MvPolynomial σ R) (hq : (q * parityPoly R S b).totalDegree ≤ w) :
     fn P w (q * parityPoly R S b) = 0 := by
   rcases eq_or_ne q 0 with rfl | hq0
-  · rw [zero_mul, map_zero]
+  · simp
   rcases eq_or_ne (parityPoly R S b) 0 with hp | hp0
-  · rw [hp, mul_zero, map_zero]
+  · simp [hp]
   rw [totalDegree_mul_of_isDomain hq0 hp0, totalDegree_parityPoly] at hq
   have hd : P.Derives w S b := Derives.mem hS (by omega)
   rw [parityPoly, mul_sub, map_sub, prod_X_eq_monomial, fn_mul_monomial, fn_mul_C, fn_eq_sum,
     oddSupport_sum_single, mul_sum, sub_eq_zero]
   refine sum_congr rfl fun m hm => ?_
-  have hm' := (card_oddSupport_le_degree m).trans (le_totalDegree hm)
-  rw [parityValue_symmDiff hP hd (by omega)]
-  ring
+  have := (card_oddSupport_le_degree m).trans (le_totalDegree hm)
+  rw [parityValue_symmDiff hP hd (by omega), mul_left_comm]
 
 private theorem fn_sq_nonneg (hP : ¬ P.Derives w ∅ true) (s : MvPolynomial σ R)
     (hs : 2 * s.totalDegree ≤ w) : 0 ≤ fn P w (s ^ 2) := by
@@ -384,13 +354,9 @@ private theorem fn_sq_nonneg (hP : ¬ P.Derives w ∅ true) (s : MvPolynomial σ
       s.coeff m * s.coeff n * parityValue P w (oddSupport m ∆ oddSupport n) := by
     rw [sq]
     conv_lhs => rw [s.as_sum, sum_mul_sum]
-    rw [map_sum]
-    refine sum_congr rfl fun m _ => ?_
-    rw [map_sum]
-    refine sum_congr rfl fun n _ => ?_
-    rw [monomial_mul_monomial, fn_monomial, oddSupport_add]
+    simp only [map_sum, monomial_mul_monomial, fn_monomial, oddSupport_add]
   rw [h]
-  exact sum_sum_mul_parityValue_nonneg hP s.support (fun m => oddSupport m)
+  exact sum_sum_mul_parityValue_nonneg hP s.support oddSupport
     (fun m hm => (Nat.mul_le_mul_left 2
       ((card_oddSupport_le_degree m).trans (le_totalDegree hm))).trans hs) s.coeff
 

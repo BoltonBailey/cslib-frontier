@@ -155,8 +155,8 @@ theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}
     (by fun_prop)
   obtain ⟨K, hK⟩ := polylogBounds_aux 6 ed ce cA (by norm_num)
   refine ⟨ed * 6, fun {J} hJ => ?_⟩
-  have hu : ComputableInO unframe encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_unframe fun _ => rfl)
+  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
+    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
   have hsym := Universal.computableInO_map_eBit
   have hclock := hJ.computableInO
@@ -165,13 +165,13 @@ theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}
     (ComputableInO.const (encMid := encBool) false)
   obtain ⟨cO, hcO⟩ := hU.length_le
   have hbound (x : List Bool) (hs : shortDesc x = true) :
-      x.length + ((unframe x).length + 1) ^ dd + (x.length + J x.length) +
-          ((eIn (decodeDesc (unframe x), x.map eBit, J x.length)).length +
-            (descLen (decodeDesc (unframe x)) + listMax id (x.map eBit) + 2) ^ 6 *
+      x.length + ((undelimit x).length + 1) ^ dd + (x.length + J x.length) +
+          ((eIn (decodeDesc (undelimit x), x.map eBit, J x.length)).length +
+            (descLen (decodeDesc (undelimit x)) + listMax id (x.map eBit) + 2) ^ 6 *
               ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1))) ≤
         K * (x.length + (Nat.log 2 (x.length + 1) + 1) ^ (ed * 6) *
           ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) + 1) := by
-    have hL : 2 ^ (unframe x).length ≤ x.length := of_decide_eq_true hs
+    have hL : 2 ^ (undelimit x).length ≤ x.length := of_decide_eq_true hs
     have hN := length_encList_map_eBit_le x
     have hJ := Universal.length_encNat_le (J x.length)
     refine hK hL ((hcA _).trans (Nat.mul_le_mul_left _ (hL.trans (Nat.le_succ _)))) (hce _)

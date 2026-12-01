@@ -114,10 +114,8 @@ theorem three_le_minDist_parityCheckCode_of_injective {κ ι : Type*} [Fintype �
     exact hne i hsum
   · obtain ⟨i, j, hij, hij_eq⟩ := Finset.card_eq_two.1 h2
     rw [hij_eq, Finset.sum_pair hij] at hsum
-    have heq : col i = col j := by
-      have := congrArg (· + col j) hsum
-      simpa only [BitString.add_cancel_right, zero_add] using this
-    exact hij (hinj heq)
+    exact hij (hinj (by
+      simpa only [BitString.add_cancel_right, zero_add] using congrArg (· + col j) hsum))
 
 end General
 
@@ -130,26 +128,24 @@ this is the standard `[2 ^ m - 1, 2 ^ m - 1 - m, 3]` binary Hamming parity-check
 restriction `(c, 0⃗) ∈ C_s` of [Sergeev2026UniqueDisjointness, §2, Lemma 1, p. 3]. -/
 @[expose] def hammingCheckMatrix (n : ℕ) :
     Matrix (Fin (Nat.clog 2 (n + 1))) (Fin n) Bool :=
-  fun k i => BitString.indexBits (⟨i.1 + 1, Nat.succ_lt_succ i.2⟩ : Fin (n + 1)) k
+  fun k i => BitString.indexBits (⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ : Fin (n + 1)) k
 
 private theorem hammingCheckMatrix_col_ne_zero (n : ℕ) (i : Fin n) :
     (fun k => hammingCheckMatrix n k i) ≠ 0 := by
   intro h0
   have hval := congrArg (fun w => (BitString.equivFin (Nat.clog 2 (n + 1)) w : ℕ)) h0
   have h1 : (BitString.equivFin (Nat.clog 2 (n + 1)) (fun k => hammingCheckMatrix n k i) : ℕ) =
-      i.1 + 1 := by
-    change (BitString.equivFin _ (BitString.indexBits ⟨i.1 + 1, Nat.succ_lt_succ i.2⟩) : ℕ) =
-      i.1 + 1
+      i.val + 1 := by
+    change (BitString.equivFin _ (BitString.indexBits ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) : ℕ) =
+      i.val + 1
     simp only [BitString.indexBits, Equiv.apply_symm_apply, Fin.val_castLE]
   have h2 : (BitString.equivFin (Nat.clog 2 (n + 1)) (0 : BitString _) : ℕ) = 0 :=
     BitString.val_equivFin_false _
   omega
 
 private theorem hammingCheckMatrix_col_injective (n : ℕ) :
-    Function.Injective fun i k => hammingCheckMatrix n k i := by
-  intro i j hij
-  have hinj := BitString.indexBits_injective (n := n + 1) hij
-  exact Fin.ext (Nat.succ.inj (Fin.mk.inj hinj))
+    Function.Injective fun i k => hammingCheckMatrix n k i := fun _ _ hij =>
+  Fin.ext (Nat.succ.inj (Fin.mk.inj (BitString.indexBits_injective (n := n + 1) hij)))
 
 /-- The shortened binary Hamming code `parityCheckCode (hammingCheckMatrix n)` has minimum distance
 at least `3`. -/
@@ -170,12 +166,10 @@ theorem three_le_minDist_hammingSyndrome_preimage (n : ℕ)
 theorem two_pow_clog_succ_le_two_mul {n : ℕ} (hn : 1 ≤ n) :
     2 ^ Nat.clog 2 (n + 1) ≤ 2 * n := by
   have h1 : 1 < n + 1 := by omega
-  have hpos : 0 < Nat.clog 2 (n + 1) := Nat.clog_pos Nat.one_lt_two h1
+  have hpos : 1 ≤ Nat.clog 2 (n + 1) := Nat.clog_pos Nat.one_lt_two h1
   have hlt : 2 ^ (Nat.clog 2 (n + 1) - 1) < n + 1 :=
-    Nat.pow_pred_clog_lt_self Nat.one_lt_two h1
-  obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-  rw [hm] at hlt ⊢
-  simp only [Nat.succ_sub_one, pow_succ'] at hlt ⊢
+    Nat.pow_pred_clog_lt_self 2 h1
+  rw [← Nat.sub_add_cancel hpos, pow_succ']
   omega
 
 /-- For every `n : ℕ`, `2 ^ ⌈log₂ (n + 1)⌉ ≤ max 1 (2 * n)`. -/
@@ -206,14 +200,12 @@ theorem exists_partition_minDist_three {n : ℕ} (hn : 1 ≤ n) :
         have hs : s₁ ≠ s₂ := fun h => hij (congrArg e h)
         simp only [Function.onFun, e.injective.extend_apply, fib, Set.disjoint_left,
           Set.mem_preimage, Set.mem_singleton_iff]
-        intro x hx1 hx2
-        exact hs (hx1.symm.trans hx2)
+        exact fun x hx1 hx2 => hs (hx1.symm.trans hx2)
       · simp only [Function.onFun, Function.extend_apply' _ _ _ hj, Set.disjoint_empty]
     · simp only [Function.onFun, Function.extend_apply' _ _ _ hi, Set.empty_disjoint]
   · refine Set.eq_univ_of_forall fun x => Set.mem_iUnion.2 ⟨e (syndrome (hammingCheckMatrix n) x),
       ?_⟩
-    rw [e.injective.extend_apply]
-    exact rfl
+    rw [e.injective.extend_apply]; exact rfl
   · intro i
     by_cases hi : ∃ s, e s = i
     · obtain ⟨s, rfl⟩ := hi
@@ -236,39 +228,27 @@ theorem three_le_card_symmDiff_of_finsetHammingSyndrome_eq {α : Type*} [Decidab
     3 ≤ (symmDiff a b).card := by
   let va : Fin S.card → Bool := fun i => decide ((S.equivFin.symm i : α) ∈ a)
   let vb : Fin S.card → Bool := fun i => decide ((S.equivFin.symm i : α) ∈ b)
-  have hvne : va ≠ vb := by
-    intro h
-    apply hab
-    ext x
+  have hvne : va ≠ vb := fun h => hab <| Finset.ext fun x => by
     by_cases hx : x ∈ S
     · have hi := congrFun h (S.equivFin ⟨x, hx⟩)
       simpa only [va, vb, Equiv.symm_apply_apply, Subtype.coe_mk, decide_eq_decide] using hi
     · exact iff_of_false (fun hxa => hx (ha hxa)) (fun hxb => hx (hb hxb))
   have hdist : 3 ≤ hammingDist va vb := by
-    have h3 := le_minDist_iff.1
+    exact_mod_cast le_minDist_iff.1
       (three_le_minDist_hammingSyndrome_preimage S.card (finsetHammingSyndrome S a))
       va rfl vb hsyn.symm hvne
-    exact_mod_cast h3
   have heq : hammingDist va vb = (symmDiff a b).card := by
     rw [hammingDist]
-    refine Finset.card_bij (fun i _ => (S.equivFin.symm i : α))
-      (fun i hi => ?_) (fun i₁ _ i₂ _ h => ?_) (fun x hx => ?_)
-    · rw [Finset.mem_filter] at hi
-      rw [Finset.mem_symmDiff]
-      by_cases hia : (S.equivFin.symm i : α) ∈ a
-      · exact Or.inl ⟨hia, fun hib => hi.2 (by simp only [va, vb, hia, hib])⟩
-      · exact Or.inr ⟨by
-          by_contra hib
-          exact hi.2 (by simp only [va, vb, hia, hib]), hia⟩
-    · exact S.equivFin.symm.injective (Subtype.ext h)
-    · have hxS : x ∈ S := (Finset.symmDiff_subset_union.trans (Finset.union_subset ha hb)) hx
-      refine ⟨S.equivFin ⟨x, hxS⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩, ?_⟩
-      · simp only [va, vb, Equiv.symm_apply_apply, Subtype.coe_mk, ne_eq, decide_eq_decide]
-        rw [Finset.mem_symmDiff] at hx
-        rcases hx with ⟨hxa, hxb⟩ | ⟨hxb, hxa⟩
-        · exact fun h => hxb (h.1 hxa)
-        · exact fun h => hxa (h.2 hxb)
-      · simp only [Equiv.symm_apply_apply, Subtype.coe_mk]
+    calc
+      _ = (S.attach.filter fun x => x.val ∈ symmDiff a b).card := by
+        rw [← Finset.univ_eq_attach]
+        refine Finset.card_equiv S.equivFin.symm fun i => ?_
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, va, vb, ne_eq,
+          decide_eq_decide, Finset.mem_symmDiff, ← xor_def, xor_iff_not_iff]
+      _ = _ := by
+        have hsub := Finset.symmDiff_subset_union.trans (Finset.union_subset ha hb)
+        rw [Finset.filter_attach (fun x => x ∈ symmDiff a b), Finset.card_map, Finset.card_attach,
+          Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr hsub]
   exact heq ▸ hdist
 
 end Hamming

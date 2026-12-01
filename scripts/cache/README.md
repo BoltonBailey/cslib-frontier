@@ -223,6 +223,14 @@ standard runner without a commit. A pull request from a branch of this repositor
 of the workflow, so these expressions do not stop a branch from naming a billed runner; restrict
 the runner group in the organization's settings for that.
 
+## Cold-cache gate
+
+After a change of `lean-toolchain` or `lake-manifest.json`, the `cold-cache-gate` job holds
+pull-request and merge-group Lean builds until `main` has saved a `.lake` snapshot for the new
+pins, so that they do not compile from scratch. The limits and release conditions are in
+`scripts/ci/cold_cache_gate.py`. Set the repository variable `DISABLE_COLD_CACHE_GATE` to `1` or
+`true` (`gh variable set DISABLE_COLD_CACHE_GATE --body 1`) to skip the job without a commit.
+
 ## Merge-queue handoff
 
 After all required checks pass, a merge-group run packages its root `.lake/build` outputs in a

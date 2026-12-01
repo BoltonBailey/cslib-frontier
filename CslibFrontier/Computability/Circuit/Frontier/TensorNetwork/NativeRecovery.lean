@@ -731,7 +731,7 @@ theorem exists_pval_interp_eq_add (hirr : Irreducible ((monicOf fl).map (Int.cas
     conv_lhs => rw [Lagrange.eq_ringInterpolate (f := pval N fl (interp N fl ζl w)) hvs (by
       rw [card_univ, Fintype.card_fin]; exact degree_pval_interp_lt ζl w)]
     congr 1 with i : 1
-    rw [← hζl, eval_pval_interp ζl w hinv i.2]
+    rw [← hζl, eval_pval_interp ζl w hinv i.isLt]
   -- The image of the interpolant over `B` takes the values `π (r i)`.
   have hdeg : ((Lagrange.ringInterpolate univ ζ r).map π).degree <
       #(univ : Finset (Fin ζl.length)) :=
@@ -1013,8 +1013,6 @@ end Hermite
 section PolyTime
 
 open Turing.MultiTapeTM
-
-attribute [local irreducible] ComputableInPolyTime
 
 variable {α : Type} {encIn : α ↪ List Bool}
 

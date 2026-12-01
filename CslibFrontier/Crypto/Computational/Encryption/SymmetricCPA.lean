@@ -54,15 +54,15 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 
 /-- The left-or-right encryption oracle with challenge-pair predicate `valid`
-([BonehShoup2023], Section 5.3, Attack Game 5.2): decode `m₀ = unframe request.2` and
-`m₁ = dropFrame request.2`; if `valid n m₀ m₁` holds, encrypt `if bit then m₁ else m₀` under `k`,
-and otherwise answer `[]` without encrypting. -/
+([BonehShoup2023], Section 5.3, Attack Game 5.2): decode `m₀ = undelimit request.2` and
+`m₁ = dropDelimited request.2`; if `valid n m₀ m₁` holds, encrypt `if bit then m₁ else m₀` under
+`k`, and otherwise answer `[]` without encrypting. -/
 @[expose]
 noncomputable def symmetricCPAReplyOn (valid : ℕ → List Bool → List Bool → Bool)
     (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)) (n : ℕ) (k : List Bool)
     (bit : Bool) (request : Unit × List Bool) : ProbComp (List Bool) :=
-  let m0 := unframe request.2
-  let m1 := dropFrame request.2
+  let m0 := undelimit request.2
+  let m1 := dropDelimited request.2
   if valid n m0 m1 then encrypt n k (if bit then m1 else m0) else pure []
 
 /-- The many-query left-or-right CPA experiment with challenge-pair predicate `valid`

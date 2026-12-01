@@ -78,29 +78,23 @@ private theorem avoid_segment_of_avoid_line {c p w : ℂ} (hp : p ≠ c)
     (hw : ∀ t : ℝ, AffineMap.lineMap c p t ≠ w) : p ∉ segment ℝ c w := by
   rw [segment_eq_image_lineMap]
   rintro ⟨t, _, heq⟩
-  have ht : t ≠ 0 := by
-    intro hz
-    rw [hz, AffineMap.lineMap_apply_zero] at heq
-    exact hp heq.symm
-  apply hw t⁻¹
-  rw [← heq, AffineMap.lineMap_lineMap_right, inv_mul_cancel₀ ht,
-    AffineMap.lineMap_apply_one]
+  have ht : t ≠ 0 := fun hz => hp (by simpa [hz] using heq.symm)
+  refine hw t⁻¹ ?_
+  rw [← heq, AffineMap.lineMap_lineMap_right, inv_mul_cancel₀ ht, AffineMap.lineMap_apply_one]
 
 private def auxiliaryRoute (c d w : ℂ) : Route := (Route.line c w).append d
 
 private theorem auxiliary_start (c d w : ℂ) : (auxiliaryRoute c d w).start = c := rfl
 
-private theorem auxiliary_finish (c d w : ℂ) : (auxiliaryRoute c d w).finish = d := by
-  exact Route.endpoint_append (Route.line c w) d true
+private theorem auxiliary_finish (c d w : ℂ) : (auxiliaryRoute c d w).finish = d :=
+  Route.endpoint_append (Route.line c w) d true
 
 private theorem auxiliary_nodes (c d w : ℂ) (k : Fin ((auxiliaryRoute c d w).segments + 1)) :
     (auxiliaryRoute c d w).point k = c ∨ (auxiliaryRoute c d w).point k = w ∨
       (auxiliaryRoute c d w).point k = d := by
   change Fin 3 at k
   fin_cases k
-  · exact Or.inl rfl
-  · exact Or.inr (Or.inl rfl)
-  · exact Or.inr (Or.inr rfl)
+  exacts [Or.inl rfl, Or.inr (Or.inl rfl), Or.inr (Or.inr rfl)]
 
 private noncomputable def forbiddenPairs (c d : ℂ) (points : Finset ℂ)
     (segments : Finset (ℂ × ℂ)) : Finset (ℂ × ℂ) :=
@@ -109,29 +103,26 @@ private noncomputable def forbiddenPairs (c d : ℂ) (points : Finset ℂ)
 
 private theorem forbidden_segment {c d : ℂ} {points : Finset ℂ}
     {segments : Finset (ℂ × ℂ)} {a b : ℂ} (hab : a ≠ b) (h : (a, b) ∈ segments) :
-    (a, b) ∈ forbiddenPairs c d points segments := by
-  apply Finset.mem_filter.mpr
-  exact ⟨Finset.mem_union_left _ (Finset.mem_union_left _
-    (Finset.mem_union_left _ h)), hab⟩
+    (a, b) ∈ forbiddenPairs c d points segments :=
+  Finset.mem_filter.mpr
+    ⟨Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_union_left _ h)), hab⟩
 
 private theorem forbidden_left {c d p : ℂ} {points : Finset ℂ}
     {segments : Finset (ℂ × ℂ)} (hp : p ∈ points) (hc : c ≠ p) :
-    (c, p) ∈ forbiddenPairs c d points segments := by
-  apply Finset.mem_filter.mpr
-  refine ⟨Finset.mem_union_left _ (Finset.mem_union_left _
+    (c, p) ∈ forbiddenPairs c d points segments :=
+  Finset.mem_filter.mpr ⟨Finset.mem_union_left _ (Finset.mem_union_left _
     (Finset.mem_union_right _ (Finset.mem_image_of_mem _ hp))), hc⟩
 
 private theorem forbidden_right {c d p : ℂ} {points : Finset ℂ}
     {segments : Finset (ℂ × ℂ)} (hp : p ∈ points) (hd : d ≠ p) :
-    (d, p) ∈ forbiddenPairs c d points segments := by
-  apply Finset.mem_filter.mpr
-  exact ⟨Finset.mem_union_left _ (Finset.mem_union_right _
-    (Finset.mem_image_of_mem _ hp)), hd⟩
+    (d, p) ∈ forbiddenPairs c d points segments :=
+  Finset.mem_filter.mpr
+    ⟨Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_image_of_mem _ hp)), hd⟩
 
 private theorem forbidden_ends {c d : ℂ} {points : Finset ℂ}
     {segments : Finset (ℂ × ℂ)} (hcd : c ≠ d) :
-    (c, d) ∈ forbiddenPairs c d points segments := by
-  exact Finset.mem_filter.mpr ⟨Finset.mem_union_right _ (Finset.mem_singleton_self _), hcd⟩
+    (c, d) ∈ forbiddenPairs c d points segments :=
+  Finset.mem_filter.mpr ⟨Finset.mem_union_right _ (Finset.mem_singleton_self _), hcd⟩
 
 private theorem exists_auxiliary_apex (c d : ℂ) (hcd : c ≠ d)
     (points : Finset ℂ) (segments : Finset (ℂ × ℂ)) :
@@ -139,28 +130,19 @@ private theorem exists_auxiliary_apex (c d : ℂ) (hcd : c ≠ d)
       (∀ p ∈ forbiddenPairs c d points segments, ∀ t : ℝ,
         AffineMap.lineMap p.1 p.2 t ≠ w) ∧ w ≠ c ∧ w ≠ d := by
   classical
-  let L := forbiddenPairs c d points segments
   obtain ⟨w, hw, hlines⟩ := Cslib.exists_mem_ball_avoiding_lines
-    (fun p : L => p.val.1) (fun p : L => p.val.2)
-    (fun p => (Finset.mem_filter.mp p.property).2) ((c + d) / 2)
-    (by norm_num : (0 : ℝ) < 1)
-  have havoid (p : ℂ × ℂ) (hp : p ∈ L) (t : ℝ) :
-      AffineMap.lineMap p.1 p.2 t ≠ w := hlines ⟨p, hp⟩ t
-  refine ⟨w, hw, havoid, ?_, ?_⟩
-  · intro heq
-    exact havoid (c, d) (forbidden_ends hcd) 0
-      (by simpa only [AffineMap.lineMap_apply_zero] using heq.symm)
-  · intro heq
-    exact havoid (c, d) (forbidden_ends hcd) 1
-      (by simpa only [AffineMap.lineMap_apply_one] using heq.symm)
+    (fun p : forbiddenPairs c d points segments => p.val.1) (fun p => p.val.2)
+    (fun p => (Finset.mem_filter.mp p.property).2) ((c + d) / 2) one_pos
+  exact ⟨w, hw, fun p hp => hlines ⟨p, hp⟩,
+    fun h => hlines ⟨(c, d), forbidden_ends hcd⟩ 0 (by simpa using h.symm),
+    fun h => hlines ⟨(c, d), forbidden_ends hcd⟩ 1 (by simpa using h.symm)⟩
 
 private theorem auxiliary_segment_ne {c d w : ℂ} (hc : w ≠ c) (hd : w ≠ d)
     (j : Fin (auxiliaryRoute c d w).segments) :
     (auxiliaryRoute c d w).point j.castSucc ≠ (auxiliaryRoute c d w).point j.succ := by
   change Fin 2 at j
   fin_cases j
-  · exact hc.symm
-  · exact hd
+  exacts [hc.symm, hd]
 
 private theorem auxiliary_avoids_point {c d w p : ℂ} {points : Finset ℂ}
     {segments : Finset (ℂ × ℂ)} (hp : p ∈ points) (hc : p ≠ c) (hd : p ≠ d)
@@ -183,22 +165,14 @@ private theorem auxiliary_reciprocal {c d w : ℂ} {points : Finset ℂ}
     (hw : ∀ line ∈ forbiddenPairs c d points segments, ∀ t : ℝ,
       AffineMap.lineMap line.1 line.2 t ≠ w) :
     NodesAvoid (auxiliaryRoute c d w) q ∧ NodesAvoid q (auxiliaryRoute c d w) := by
-  have hnot : w ∉ q.support := by
-    rintro hz
+  have hnot : w ∉ q.support := fun hz => by
     obtain ⟨j, t, _, heq⟩ := (q.mem_support_iff w).mp hz
     exact hw _ (forbidden_segment (hne j) (hsegments j)) t heq
-  constructor
-  · intro k
-    rcases auxiliary_nodes c d w k with heq | heq | heq <;> rw [heq]
-    · exact hc
-    · exact hnot
-    · exact hd
-  · intro k
-    apply auxiliary_avoids_point (hpoints k) _ _ hw
-    · intro heq
-      exact hc (heq ▸ Route.point_mem_support q k)
-    · intro heq
-      exact hd (heq ▸ Route.point_mem_support q k)
+  refine ⟨fun k => ?_, fun k => auxiliary_avoids_point (hpoints k)
+    (fun heq => hc (heq ▸ Route.point_mem_support q k))
+    (fun heq => hd (heq ▸ Route.point_mem_support q k)) hw⟩
+  rcases auxiliary_nodes c d w k with heq | heq | heq <;> rw [heq]
+  exacts [hc, hnot, hd]
 
 /-- Private finite construction state; no comparison family is supplied to the public
 necessity result. Vertex avoidance includes isolates and every future edge endpoint. -/
@@ -218,8 +192,8 @@ private structure AuxiliaryOn {E : Type*} [Fintype E] [DecidableEq E]
 
 private theorem auxiliaryOn_empty {E : Type*} [Fintype E] [DecidableEq E]
     (c d : E → ℂ) (R : E × Bool → Route) (V : Finset ℂ) :
-    Nonempty (AuxiliaryOn c d R V ∅) := by
-  refine ⟨⟨fun _ => 0, ?_, ?_, ?_, ?_, ?_⟩⟩ <;> simp
+    Nonempty (AuxiliaryOn c d R V ∅) :=
+  ⟨⟨fun _ => 0, by simp, by simp, by simp, by simp, by simp⟩⟩
 
 private theorem auxiliaryOn_insert {E : Type*} [Fintype E] [DecidableEq E]
     (c d : E → ℂ) (R : E × Bool → Route) (V : Finset ℂ)
@@ -258,185 +232,37 @@ private theorem auxiliaryOn_insert {E : Type*} [Fintype E] [DecidableEq E]
       (fun j => (hR k).segment_ne j) (hclean e k hind).1 (hclean e k hind).2 hw
   have hnewH (f : E) (hf : f ∈ s) (hind : EndsApart c d e f) :
       NodesAvoid (auxiliaryRoute (c e) (d e) w) (H f) ∧
-        NodesAvoid (H f) (auxiliaryRoute (c e) (d e) w) := by
-    apply auxiliary_reciprocal (H f) (hHnodes f hf) (hHsegs f hf)
+        NodesAvoid (H f) (auxiliaryRoute (c e) (d e) w) :=
+    auxiliary_reciprocal (H f) (hHnodes f hf) (hHsegs f hf)
       (auxiliary_segment_ne (A.apex_ne f hf).1 (A.apex_ne f hf).2)
-    · exact A.vertices f hf _ (hcV e) hind.1 hind.2.1
-    · exact A.vertices f hf _ (hdV e) hind.2.2.1 hind.2.2.2
-    · exact hw
+      (A.vertices f hf _ (hcV e) hind.1 hind.2.1)
+      (A.vertices f hf _ (hdV e) hind.2.2.1 hind.2.2.2) hw
   let apex := Function.update A.apex e w
-  refine ⟨⟨apex, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · intro f hf
-    rcases Finset.mem_insert.mp hf with rfl | hf
-    · simpa only [apex, Function.update_self] using hwball
-    · have hfe : f ≠ e := fun h => he (h ▸ hf)
-      simpa only [apex, Function.update_of_ne hfe] using A.apex_ball f hf
-  · intro f hf
-    rcases Finset.mem_insert.mp hf with rfl | hf
-    · simpa only [apex, Function.update_self] using And.intro hwc hwd
-    · have hfe : f ≠ e := fun h => he (h ▸ hf)
-      simpa only [apex, Function.update_of_ne hfe] using A.apex_ne f hf
-  · intro f hf z hz hzc hzd
-    rcases Finset.mem_insert.mp hf with rfl | hf
-    · simpa only [apex, Function.update_self] using auxiliary_avoids_point (hV z hz) hzc hzd hw
-    · have hfe : f ≠ e := fun h => he (h ▸ hf)
-      simpa only [apex, Function.update_of_ne hfe] using A.vertices f hf z hz hzc hzd
-  · intro f hf k hind
-    rcases Finset.mem_insert.mp hf with rfl | hf
-    · simpa only [apex, Function.update_self] using hnewR k hind
-    · have hfe : f ≠ e := fun h => he (h ▸ hf)
-      simpa only [apex, Function.update_of_ne hfe] using A.old f hf k hind
-  · intro f hf g hg hind
-    rcases Finset.mem_insert.mp hf with hfe | hf
-    · subst f
-      rcases Finset.mem_insert.mp hg with hge | hg
-      · subst g
-        exact False.elim (hind.1 rfl)
-      · have hge : g ≠ e := fun h => he (h ▸ hg)
-        simpa only [apex, Function.update_self, Function.update_of_ne hge, H] using
-          (hnewH g hg hind).1
-    · have hfe : f ≠ e := fun h => he (h ▸ hf)
-      rcases Finset.mem_insert.mp hg with hge | hg
-      · subst g
-        simpa only [apex, Function.update_self, Function.update_of_ne hfe, H] using
-          (hnewH f hf (endsApart_symm hind)).2
-      · have hge : g ≠ e := fun h => he (h ▸ hg)
-        simpa only [apex, Function.update_of_ne hfe, Function.update_of_ne hge, H] using
-          A.pairs f hf g hg hind
+  have hupe : apex e = w := Function.update_self ..
+  have hupd (f : E) (hf : f ∈ s) : apex f = A.apex f :=
+    Function.update_of_ne (fun (h : f = e) => he (h ▸ hf)) ..
+  refine ⟨⟨apex, ?_, ?_, ?_, ?_, ?_⟩⟩ <;> simp only [Finset.forall_mem_insert]
+  · exact ⟨hupe ▸ hwball, fun f hf => hupd f hf ▸ A.apex_ball f hf⟩
+  · exact ⟨hupe ▸ ⟨hwc, hwd⟩, fun f hf => hupd f hf ▸ A.apex_ne f hf⟩
+  · exact ⟨fun z hz hzc hzd => hupe ▸ auxiliary_avoids_point (hV z hz) hzc hzd hw,
+      fun f hf => hupd f hf ▸ A.vertices f hf⟩
+  · exact ⟨fun k hind => hupe ▸ hnewR k hind, fun f hf => hupd f hf ▸ A.old f hf⟩
+  · exact ⟨⟨fun hind => absurd rfl hind.1,
+      fun g hg hind => hupe ▸ hupd g hg ▸ (hnewH g hg hind).1⟩,
+      fun f hf => ⟨fun hind => hupe ▸ hupd f hf ▸ (hnewH f hf (endsApart_symm hind)).2,
+        fun g hg hind => hupd f hf ▸ hupd g hg ▸ A.pairs f hf g hg hind⟩⟩
 
 private theorem exists_auxiliaryOn {E : Type*} [Fintype E] [DecidableEq E]
     (c d : E → ℂ) (R : E × Bool → Route) (V : Finset ℂ)
     (hcV : ∀ e, c e ∈ V) (hdV : ∀ e, d e ∈ V) (hcd : ∀ e, c e ≠ d e)
     (hR : ∀ k, (R k).IsSimple)
     (hclean : ∀ e k, EndsApart c d e k.1 → c e ∉ (R k).support ∧ d e ∉ (R k).support) :
-    Nonempty (AuxiliaryOn c d R V Finset.univ) := by
-  have h (s : Finset E) : Nonempty (AuxiliaryOn c d R V s) := by
-    induction s using Finset.induction_on with
-    | empty => exact auxiliaryOn_empty c d R V
-    | @insert e s he ih =>
-      obtain ⟨A⟩ := ih
-      exact auxiliaryOn_insert c d R V hcV hdV hcd hR hclean A e he
-  exact h Finset.univ
-
-private theorem nodesAvoid_mul {p q : Route} (h : NodesAvoid p q) {u : ℂ} (hu : u ≠ 0) :
-    NodesAvoid (Route.mulComplex u p) (Route.mulComplex u q) := by
-  intro k
-  change u * p.point k ∉ (Route.mulComplex u q).support
-  have hinj : Function.Injective (fun z => u * z) := fun _ _ => mul_left_cancel₀ hu
-  simpa only [Route.support_mulComplex, hinj.mem_set_image] using h k
-
-private def cycleStart (u : ℂ) (p q : Route) : Fin p.segments ⊕ Fin q.segments → ℂ :=
-  Sum.elim (fun i => u * p.point i.castSucc) (fun i => u * q.point i.castSucc)
-
-private def cycleFinish (u : ℂ) (p q : Route) : Fin p.segments ⊕ Fin q.segments → ℂ :=
-  Sum.elim (fun i => u * p.point i.succ) (fun i => u * q.point i.succ)
+    Nonempty (AuxiliaryOn c d R V Finset.univ) :=
+  Finset.induction_on Finset.univ (auxiliaryOn_empty c d R V) fun e _ he ih =>
+    ih.elim fun A => auxiliaryOn_insert c d R V hcV hdV hcd hR hclean A e he
 
 private noncomputable def cycleRay (u : ℂ) (p q : Route) (z : ℂ) : Bool :=
-  rayParity (cycleStart u p q) (cycleFinish u p q) (fun _ => true) (u * z)
-
-private theorem cycleRay_eq (u : ℂ) (p q : Route) (z : ℂ) :
-    cycleRay u p q z = p.rayParity u z + q.rayParity u z := by
-  classical
-  unfold cycleRay Route.rayParity
-  dsimp only [cycleStart, cycleFinish, Sum.elim_inl, Sum.elim_inr, rayParity]
-  exact Fintype.sum_sum_type _
-
-private theorem cycle_even (u : ℂ) (p q : Route) (hs : p.start = q.start)
-    (hf : p.finish = q.finish) (z : ℂ) :
-    (∑ i : Fin p.segments ⊕ Fin q.segments,
-      ((if cycleStart u p q i = z then (true : Bool) else 0) +
-        (if cycleFinish u p q i = z then true else 0))) = false := by
-  classical
-  rw [Fintype.sum_sum_type]
-  change (∑ i : Fin p.segments,
-      ((if u * p.point i.castSucc = z then (true : Bool) else 0) +
-        (if u * p.point i.succ = z then true else 0))) +
-    (∑ i : Fin q.segments,
-      ((if u * q.point i.castSucc = z then (true : Bool) else 0) +
-        (if u * q.point i.succ = z then true else 0))) = false
-  rw [Route.sum_segment_endpoint_incidence, Route.sum_segment_endpoint_incidence, hs, hf,
-    BooleanRing.add_self]
-  rfl
-
-private theorem cycle_observe {p q r : Route} {u : ℂ} (hu : u ≠ 0)
-    (hs : p.start = q.start) (hf : p.finish = q.finish)
-    (hp : ∀ i : Fin p.segments, (u * p.point i.castSucc).im ≠ (u * p.point i.succ).im)
-    (hq : ∀ i : Fin q.segments, (u * q.point i.castSucc).im ≠ (u * q.point i.succ).im)
-    (hr : ∀ i : Fin r.segments, (u * r.point i.castSucc).im ≠ (u * r.point i.succ).im)
-    (hpr : NodesAvoid p r) (hqr : NodesAvoid q r)
-    (hrp : NodesAvoid r p) (hrq : NodesAvoid r q) :
-    cycleRay u p q r.finish + cycleRay u p q r.start =
-      p.intersectionParity r + q.intersectionParity r := by
-  classical
-  have hpr' := nodesAvoid_mul hpr hu
-  have hqr' := nodesAvoid_mul hqr hu
-  have hrp' := nodesAvoid_mul hrp hu
-  have hrq' := nodesAvoid_mul hrq hu
-  have h := Route.rayParity_endpoints_add_eq_sum_intersections
-    (cycleStart u p q) (cycleFinish u p q) (fun _ => true) (Route.mulComplex u r)
-    (by intro i; cases i with | inl i => exact hp i | inr i => exact hq i)
-    hr
-    (by
-      intro k i _ hz
-      cases i with
-      | inl i => exact hrp' k (Set.mem_iUnion.mpr ⟨i, hz⟩)
-      | inr i => exact hrq' k (Set.mem_iUnion.mpr ⟨i, hz⟩))
-    (by
-      intro i _
-      cases i with
-      | inl i => exact ⟨hpr' i.castSucc, hpr' i.succ⟩
-      | inr i => exact ⟨hqr' i.castSucc, hqr' i.succ⟩)
-    (cycle_even u p q hs hf)
-  change cycleRay u p q r.finish + cycleRay u p q r.start = _ at h
-  change cycleRay u p q r.finish + cycleRay u p q r.start =
-    ∑ j : Fin r.segments, ∑ i : Fin p.segments ⊕ Fin q.segments,
-      true * decide ((openSegment ℝ (cycleStart u p q i) (cycleFinish u p q i) ∩
-        openSegment ℝ (u * r.point j.castSucc) (u * r.point j.succ)).Nonempty) at h
-  simp only [Fintype.sum_sum_type] at h
-  change cycleRay u p q r.finish + cycleRay u p q r.start =
-    ∑ j : Fin r.segments,
-      ((∑ i : Fin p.segments, decide ((openSegment ℝ
-        (u * p.point i.castSucc) (u * p.point i.succ) ∩
-        openSegment ℝ (u * r.point j.castSucc) (u * r.point j.succ)).Nonempty)) +
-      (∑ i : Fin q.segments, decide ((openSegment ℝ
-        (u * q.point i.castSucc) (u * q.point i.succ) ∩
-        openSegment ℝ (u * r.point j.castSucc) (u * r.point j.succ)).Nonempty))) at h
-  rw [Finset.sum_add_distrib] at h
-  have hsum : (∑ j : Fin r.segments,
-      (∑ i : Fin p.segments, decide ((openSegment ℝ
-        (u * p.point i.castSucc) (u * p.point i.succ) ∩
-          openSegment ℝ (u * r.point j.castSucc) (u * r.point j.succ)).Nonempty))) =
-        Route.intersectionParity (Route.mulComplex u p) (Route.mulComplex u r) := by
-    exact Finset.sum_comm
-  have hsum' : (∑ j : Fin r.segments,
-      (∑ i : Fin q.segments, decide ((openSegment ℝ
-        (u * q.point i.castSucc) (u * q.point i.succ) ∩
-          openSegment ℝ (u * r.point j.castSucc) (u * r.point j.succ)).Nonempty))) =
-        Route.intersectionParity (Route.mulComplex u q) (Route.mulComplex u r) := by
-    exact Finset.sum_comm
-  rw [hsum, hsum', Route.intersectionParity_mulComplex p r hu,
-    Route.intersectionParity_mulComplex q r hu] at h
-  exact h
-
-private theorem comparison_row {p q h k : Route} {u : ℂ} (hu : u ≠ 0)
-    (hsp : p.start = h.start) (hfp : p.finish = h.finish)
-    (hsq : q.start = k.start) (hfq : q.finish = k.finish)
-    (hp : ∀ i : Fin p.segments, (u * p.point i.castSucc).im ≠ (u * p.point i.succ).im)
-    (hq : ∀ i : Fin q.segments, (u * q.point i.castSucc).im ≠ (u * q.point i.succ).im)
-    (hh : ∀ i : Fin h.segments, (u * h.point i.castSucc).im ≠ (u * h.point i.succ).im)
-    (hk : ∀ i : Fin k.segments, (u * k.point i.castSucc).im ≠ (u * k.point i.succ).im)
-    (hpq : NodesAvoid p q) (hqp : NodesAvoid q p)
-    (hhq : NodesAvoid h q) (hqh : NodesAvoid q h)
-    (hhk : NodesAvoid h k) (hkh : NodesAvoid k h) :
-    Route.intersectionParity p q + Route.intersectionParity h k =
-      cycleRay u p h q.start + cycleRay u p h q.finish +
-        cycleRay u q k p.start + cycleRay u q k p.finish := by
-  have h1 := cycle_observe hu hsp hfp hp hh hq hpq hhq hqp hqh
-  have h2 := cycle_observe hu hsq hfq hq hk hh hqh hkh hhq hhk
-  rw [← hsp, ← hfp, Route.intersectionParity_symm q h, Route.intersectionParity_symm k h] at h2
-  have hsum := congrArg₂ (fun a b : Bool => a + b) h1 h2
-  convert hsum.symm using 1 <;>
-    abel_nf; simp only [two_zsmul, BooleanRing.add_self, add_zero]
+  p.rayParity u z + q.rayParity u z
 
 private theorem exists_comparison_axis {E : Type*} [Finite E]
     (c d : E → ℂ) (P Q : E → Route) (V : Finset ℂ)
@@ -453,33 +279,22 @@ private theorem exists_comparison_axis {E : Type*} [Finite E]
   classical
   let _ := Fintype.ofFinite E
   let R (k : E × Bool) := if k.2 then Q k.1 else P k.1
-  have hR (k : E × Bool) : (R k).IsSimple := by
-    rcases k with ⟨e, b⟩
-    cases b <;> simp only [R, ↓reduceIte] <;> first | exact hP e | exact hQ e
-  have hRs (k : E × Bool) : (R k).start = c k.1 := by
-    rcases k with ⟨e, b⟩
-    cases b <;> simp only [R, ↓reduceIte] <;> first | exact hPs e | exact hQs e
-  have hRf (k : E × Bool) : (R k).finish = d k.1 := by
-    rcases k with ⟨e, b⟩
-    cases b <;> simp only [R, ↓reduceIte] <;> first | exact hPf e | exact hQf e
+  have hR : ∀ k : E × Bool, (R k).IsSimple := fun ⟨e, b⟩ => Bool.casesOn b (hP e) (hQ e)
+  have hRs : ∀ k : E × Bool, (R k).start = c k.1 := fun ⟨e, b⟩ => Bool.casesOn b (hPs e) (hQs e)
+  have hRf : ∀ k : E × Bool, (R k).finish = d k.1 := fun ⟨e, b⟩ => Bool.casesOn b (hPf e) (hQf e)
   have hRR (e f : E) (b : Bool) (hind : EndsApart c d e f) :
-      NodesAvoid (R (e, b)) (R (f, b)) := by
-    cases b <;> simp only [R, ↓reduceIte] <;> first | exact hPP e f hind | exact hQQ e f hind
+      NodesAvoid (R (e, b)) (R (f, b)) := Bool.casesOn b (hPP e f hind) (hQQ e f hind)
   have hclean (e : E) (k : E × Bool) (hind : EndsApart c d e k.1) :
-      c e ∉ (R k).support ∧ d e ∉ (R k).support := by
-    have hnodes := hRR e k.1 k.2 hind
-    constructor
-    · simpa only [← hRs (e, k.2), Route.start] using hnodes 0
-    · simpa only [← hRf (e, k.2), Route.finish] using hnodes (Fin.last (R (e, k.2)).segments)
+      c e ∉ (R k).support ∧ d e ∉ (R k).support :=
+    ⟨hRs (e, k.2) ▸ hRR e k.1 k.2 hind 0,
+      hRf (e, k.2) ▸ hRR e k.1 k.2 hind (Fin.last _)⟩
   obtain ⟨A⟩ := exists_auxiliaryOn c d R V hcV hdV hcd hR hclean
   let H (e : E) := auxiliaryRoute (c e) (d e) (A.apex e)
   let F : (E × Bool) ⊕ E → Route := Sum.elim R H
-  have hne (k : (E × Bool) ⊕ E) (j : Fin (F k).segments) :
-      (F k).point j.castSucc ≠ (F k).point j.succ := by
-    cases k with
-    | inl k => exact (hR k).segment_ne j
-    | inr e =>
-      exact auxiliary_segment_ne (A.apex_ne e (Finset.mem_univ _)).1
+  have hne : ∀ (k : (E × Bool) ⊕ E) (j : Fin (F k).segments),
+      (F k).point j.castSucc ≠ (F k).point j.succ
+    | .inl k, j => (hR k).segment_ne j
+    | .inr e, j => auxiliary_segment_ne (A.apex_ne e (Finset.mem_univ _)).1
         (A.apex_ne e (Finset.mem_univ _)).2 j
   obtain ⟨u, hu, hheight⟩ := Route.exists_mul_im_ne_of_segments_ne F hne
   have hRH (e f : E) (b : Bool) (hind : EndsApart c d e f) :
@@ -489,7 +304,7 @@ private theorem exists_comparison_axis {E : Type*} [Finite E]
     A.pairs e (Finset.mem_univ _) f (Finset.mem_univ _) hind
   refine ⟨u, hu, fun e f hind => ?_⟩
   have hrev := endsApart_symm hind
-  have hrow (b : Bool) := comparison_row hu
+  have hrow (b : Bool) := Route.intersectionParity_add_eq_rayParity_of_matching_pairs hu
     ((hRs (e, b)).trans (auxiliary_start _ _ _).symm)
     ((hRf (e, b)).trans (auxiliary_finish _ _ _).symm)
     ((hRs (f, b)).trans (auxiliary_start _ _ _).symm)
@@ -498,12 +313,10 @@ private theorem exists_comparison_axis {E : Type*} [Finite E]
     (hheight (.inr e)) (hheight (.inr f))
     (hRR e f b hind) (hRR f e b hrev)
     (hRH e f b hind).1 (hRH e f b hind).2 (hHH e f hind) (hHH f e hrev)
-  have hrowP := hrow false
-  have hrowQ := hrow true
-  simp only [R, Bool.false_eq_true, ↓reduceIte, hPs, hPf] at hrowP
-  simp only [R, ↓reduceIte, hQs, hQf] at hrowQ
-  have hsum := congrArg₂ (fun a b : Bool => a + b) hrowP hrowQ
-  simp only [cycleRay_eq] at hsum ⊢
+  have hsum := congrArg₂ (· + ·)
+    (by simpa only [R, Bool.false_eq_true, ↓reduceIte, hPs, hPf] using hrow false)
+    (by simpa only [R, ↓reduceIte, hQs, hQf] using hrow true)
+  simp only [cycleRay] at hsum ⊢
   convert hsum.symm using 1 <;>
     abel_nf <;> simp only [two_zsmul, BooleanRing.add_self, add_zero]
 
@@ -513,12 +326,9 @@ private theorem open_index_unique {p : Route} (hp : p.IsSimple) (hopen : p.start
   have hpos := hp.position_eq_of_eval_eq hopen i j ⟨hs.1.le, hs.2.le⟩
     ⟨ht.1.le, ht.2.le⟩ heq
   dsimp only [Route.position] at hpos
-  have hij : i.val < j.val + 1 := by
-    exact_mod_cast (show (i.val : ℝ) < (j.val : ℝ) + 1 by linarith [hs.1, ht.2])
-  have hji : j.val < i.val + 1 := by
-    exact_mod_cast (show (j.val : ℝ) < (i.val : ℝ) + 1 by linarith [ht.1, hs.2])
-  apply Fin.ext
-  omega
+  have hij : i.val < j.val + 1 := by exact_mod_cast (by linarith [hs.1, ht.2] : (i : ℝ) < j + 1)
+  have hji : j.val < i.val + 1 := by exact_mod_cast (by linarith [ht.1, hs.2] : (j : ℝ) < i + 1)
+  exact Fin.ext (by omega)
 
 private theorem nodesAvoid_of_open_contacts {p q : Route} (hp : p.IsSimple)
     (hopen : p.start ≠ p.finish)
@@ -537,29 +347,20 @@ private theorem nodesAvoid_of_open_contacts {p q : Route} (hp : p.IsSimple)
   refine Fin.lastCases ?_ (fun j => ?_) k
   · intro hq
     obtain ⟨i, t, ht, heq⟩ := hcontacts _ (Route.point_mem_support p _) hq
-    have heval : p.eval (Fin.last p.bends) 1 = p.point (Fin.last p.segments) := by
-      simp only [Route.eval, AffineMap.lineMap_apply_one, Fin.succ_last]
-    have hpos := hp.position_eq_of_eval_eq hopen (Fin.last p.bends) i
-      (by norm_num) ⟨ht.1.le, ht.2.le⟩ (heval.trans heq.symm)
-    apply hno p.segments i t ht
-    simpa [Route.position, Route.segments, Nat.cast_add] using hpos
+    have hpos := hp.position_eq_of_eval_eq hopen (Fin.last p.bends) i (by norm_num)
+      ⟨ht.1.le, ht.2.le⟩ ((by simp [Route.eval] : p.eval (Fin.last p.bends) 1 = _).trans heq.symm)
+    exact hno p.segments i t ht (by simpa [Route.position, Route.segments, Nat.cast_add] using hpos)
   · intro hq
     obtain ⟨i, t, ht, heq⟩ := hcontacts _ (Route.point_mem_support p _) hq
-    have heval : p.eval j 0 = p.point j.castSucc := by
-      simp only [Route.eval, AffineMap.lineMap_apply_zero]
-    have hpos := hp.position_eq_of_eval_eq hopen j i (by norm_num)
-      ⟨ht.1.le, ht.2.le⟩ (heval.trans heq.symm)
-    apply hno j.val i t ht
-    simpa only [Route.position, add_zero] using hpos
+    have hpos := hp.position_eq_of_eval_eq hopen j i (by norm_num) ⟨ht.1.le, ht.2.le⟩
+      ((by simp [Route.eval] : p.eval j 0 = _).trans heq.symm)
+    exact hno j.val i t ht (by simpa only [Route.position, add_zero] using hpos)
 
 private theorem endsApart_false_of_endpoint_eq {E : Type*} {c d : E → ℂ} {e f : E}
     (h : EndsApart c d e f) (a b : Bool)
     (heq : (if a then d e else c e) = if b then d f else c f) : False := by
   cases a <;> cases b
-  · exact h.1 heq
-  · exact h.2.1 heq
-  · exact h.2.2.1 heq
-  · exact h.2.2.2 heq
+  exacts [h.1 heq, h.2.1 heq, h.2.2.1 heq, h.2.2.2 heq]
 
 private theorem contact_away_of_vertex_contacts {G : Graph} (D : PolygonalDrawing G)
     (hvc : ∀ e (i : Fin (D.route e).segments) (t : ℝ), t ∈ Set.Icc 0 1 →
@@ -575,10 +376,9 @@ private theorem contact_away_of_vertex_contacts {G : Graph} (D : PolygonalDrawin
   obtain ⟨j, t, hjt, hfz⟩ := ((D.route f).mem_support_iff z).mp hg
   obtain ⟨a, _, hav⟩ := hvc e i s his v hv (hez.trans hz)
   obtain ⟨b, _, hbv⟩ := hvc f j t hjt v hv (hfz.trans hz)
-  apply endsApart_false_of_endpoint_eq hind a b
-  have hend := (D.endpoint_eq e a).trans
+  refine endsApart_false_of_endpoint_eq hind a b ?_
+  simpa only [Route.endpoint, hs, hf] using (D.endpoint_eq e a).trans
     ((congrArg D.vertex (hav.trans hbv.symm)).trans (D.endpoint_eq f b).symm)
-  simpa only [Route.endpoint, hs, hf] using hend
 
 private theorem embedding_nodesAvoid {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (c d : Fin G.edges.length → ℂ)
@@ -587,15 +387,13 @@ private theorem embedding_nodesAvoid {G : Graph} {D : PolygonalDrawing G}
     NodesAvoid (D.route e) (D.route f) := by
   have hef : e ≠ f := by intro h; subst f; exact hind.1 rfl
   intro k hz
-  let z := (D.route e).point k
-  obtain ⟨i, s, his, hez⟩ := ((D.route e).mem_support_iff z).mp (Route.point_mem_support _ _)
-  obtain ⟨j, t, hjt, hfz⟩ := ((D.route f).mem_support_iff z).mp hz
+  obtain ⟨i, s, his, hez⟩ := ((D.route e).mem_support_iff _).mp (Route.point_mem_support _ k)
+  obtain ⟨j, t, hjt, hfz⟩ := ((D.route f).mem_support_iff _).mp hz
   obtain ⟨a, b, _, _, hab⟩ := hD.edge_contacts e f hef i j s t his hjt
     (hez.trans hfz.symm)
-  apply endsApart_false_of_endpoint_eq hind a b
-  have hend := (D.endpoint_eq e a).trans
+  refine endsApart_false_of_endpoint_eq hind a b ?_
+  simpa only [Route.endpoint, hs, hf] using (D.endpoint_eq e a).trans
     ((congrArg D.vertex hab).trans (D.endpoint_eq f b).symm)
-  simpa only [Route.endpoint, hs, hf] using hend
 
 open Classical in
 private theorem pairParity_eq_card_events (p q : Route) :
@@ -606,10 +404,7 @@ private theorem pairParity_eq_card_events (p q : Route) :
   rw [Fintype.card_subtype, Finset.card_eq_sum_ones, Nat.cast_sum, Finset.sum_filter,
     Fintype.sum_prod_type]
   unfold Route.intersectionParity
-  apply Finset.sum_congr rfl
-  intro i _
-  apply Finset.sum_congr rfl
-  intro j _
+  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
   by_cases h : (openSegment ℝ (p.point i.castSucc) (p.point i.succ) ∩
       openSegment ℝ (q.point j.castSucc) (q.point j.succ)).Nonempty <;>
     simp [h, ← Bool.one_eq_true, Bool.zero_eq_false]
@@ -636,28 +431,21 @@ private theorem event_contact_equiv (p q : Route) (T : Set ℂ)
   let toPoint (a : Event) : T := ⟨point a, (hT _).mpr
     ⟨Set.mem_iUnion.mpr ⟨a.val.1, openSegment_subset_segment ℝ _ _ (hpoint a).1⟩,
       Set.mem_iUnion.mpr ⟨a.val.2, openSegment_subset_segment ℝ _ _ (hpoint a).2⟩⟩⟩
-  have hinj : Function.Injective toPoint := by
-    intro a b hab
+  have hinj : Function.Injective toPoint := fun a b hab => by
+    obtain ⟨⟨s, hs, hps⟩, ⟨t, ht, hqt⟩⟩ := by
+      simpa only [openSegment_eq_image_lineMap, Set.mem_image] using hpoint a
+    obtain ⟨⟨s', hs', hps'⟩, ⟨t', ht', hqt'⟩⟩ := by
+      simpa only [openSegment_eq_image_lineMap, Set.mem_image] using hpoint b
     have hab' : point a = point b := congrArg Subtype.val hab
-    have ha := hpoint a
-    have hb := hpoint b
-    simp only [openSegment_eq_image_lineMap, Set.mem_image] at ha hb
-    obtain ⟨s, hs, hps⟩ := ha.1
-    obtain ⟨t, ht, hqt⟩ := ha.2
-    obtain ⟨s', hs', hps'⟩ := hb.1
-    obtain ⟨t', ht', hqt'⟩ := hb.2
-    apply Subtype.ext
-    apply Prod.ext
-    · exact open_index_unique hp hpo _ _ hs hs' (hps.trans (hab'.trans hps'.symm))
-    · exact open_index_unique hq hqo _ _ ht ht' (hqt.trans (hab'.trans hqt'.symm))
-  have hsurj : Function.Surjective toPoint := by
-    intro z
+    exact Subtype.ext (Prod.ext
+      (open_index_unique hp hpo _ _ hs hs' (hps.trans (hab'.trans hps'.symm)))
+      (open_index_unique hq hqo _ _ ht ht' (hqt.trans (hab'.trans hqt'.symm))))
+  have hsurj : Function.Surjective toPoint := fun z => by
     obtain ⟨i, j, s, t, hs, ht, hps, hqt⟩ := hopen z.val z.property
     let a : Event := ⟨(i, j), ⟨z.val,
       hps ▸ lineMap_mem_openSegment ℝ _ _ hs,
       hqt ▸ lineMap_mem_openSegment ℝ _ _ ht⟩⟩
-    refine ⟨a, Subtype.ext ?_⟩
-    exact hsub (toPoint a).property z.property
+    exact ⟨a, Subtype.ext (hsub (toPoint a).property z.property)⟩
   exact ⟨Equiv.ofBijective toPoint ⟨hinj, hsurj⟩⟩
 
 open Classical in
@@ -673,10 +461,9 @@ private theorem pairParity_of_subsingleton_contacts (p q : Route) (T : Set ℂ)
   obtain ⟨eqv⟩ := event_contact_equiv p q T hp hq hpo hqo hT hsub hopen
   rw [pairParity_eq_card_events, Fintype.card_congr eqv]
   by_cases ht : T.Nonempty
-  · obtain ⟨z, hz⟩ := ht
+  · let ⟨z, hz⟩ := ht
     let _ : Unique T := ⟨⟨z, hz⟩, fun a => Subtype.ext (hsub a.property hz)⟩
-    have ht' : T.Nonempty := ⟨z, hz⟩
-    simp only [Fintype.card_unique, Nat.cast_one, ht', decide_true, Bool.one_eq_true]
+    simp only [Fintype.card_unique, Nat.cast_one, ht, decide_true, Bool.one_eq_true]
   · let _ : IsEmpty T := ⟨fun a => ht ⟨a.val, a.property⟩⟩
     simp only [Fintype.card_eq_zero, Nat.cast_zero, ht, decide_false, Bool.zero_eq_false]
 
@@ -688,10 +475,7 @@ private theorem pairParity_embedding {G : Graph} {D : PolygonalDrawing G}
   classical
   have hef : e ≠ f := fun h => by subst f; exact hind.1 rfl
   unfold Route.intersectionParity
-  apply Finset.sum_eq_zero
-  intro i _
-  apply Finset.sum_eq_zero
-  intro j _
+  refine Finset.sum_eq_zero fun i _ => Finset.sum_eq_zero fun j _ => ?_
   have hno : ¬(openSegment ℝ ((D.route e).point i.castSucc) ((D.route e).point i.succ) ∩
       openSegment ℝ ((D.route f).point j.castSucc) ((D.route f).point j.succ)).Nonempty := by
     rintro ⟨z, hp, hq⟩
@@ -701,9 +485,8 @@ private theorem pairParity_embedding {G : Graph} {D : PolygonalDrawing G}
     obtain ⟨a, b, _, _, hab⟩ := hD.edge_contacts e f hef i j s t
       ⟨hs'.1.le, hs'.2.le⟩ ⟨ht'.1.le, ht'.2.le⟩ (he.trans hg.symm)
     apply endsApart_false_of_endpoint_eq hind a b
-    have hend := (D.endpoint_eq e a).trans
+    simpa only [Route.endpoint, hs, hf] using (D.endpoint_eq e a).trans
       ((congrArg D.vertex hab).trans (D.endpoint_eq f b).symm)
-    simpa only [Route.endpoint, hs, hf] using hend
   simp only [hno, decide_false, Bool.zero_eq_false]
 
 private theorem subdivision_end_declared {I : FixedRotationInput} (hI : Valid I)
@@ -717,16 +500,14 @@ private theorem reference_ends_apart {I : FixedRotationInput} (hI : Valid I)
       ((subdivisionGraph I).edges[f]) = true) :
     EndsApart (fun e => ((referenceDrawing I).route e).start)
       (fun e => ((referenceDrawing I).route e).finish) e f := by
-  rw [Dart.edge_eq_vertices e, Dart.edge_eq_vertices f] at hind
-  simp only [independent, Bool.and_eq_true, decide_eq_true_eq] at hind
-  obtain ⟨⟨⟨h00, h01⟩, h10⟩, h11⟩ := hind
+  have hsep := (independent_iff_dart_vertex_ne e f).mp hind
   have hn (a b : Bool) (h : Dart.vertex (e, a) ≠ Dart.vertex (f, b)) :
       (referenceDrawing I).vertex (Dart.vertex (e, a)) ≠
-        (referenceDrawing I).vertex (Dart.vertex (f, b)) := by
-    intro heq
-    exact h (referenceDrawing_vertices_injective hI
+        (referenceDrawing I).vertex (Dart.vertex (f, b)) := fun heq =>
+    h (referenceDrawing_vertices_injective hI
       (subdivision_end_declared hI e a) (subdivision_end_declared hI f b) heq)
-  exact ⟨hn false false h00, hn false true h01, hn true false h10, hn true true h11⟩
+  exact ⟨hn false false (hsep false false), hn false true (hsep false true),
+    hn true false (hsep true false), hn true true (hsep true true)⟩
 
 /-- A necessary algebraic condition for a supplied embedding already at the reference
 vertices and LITERAL frozen routes. This does not place an arbitrary embedding, realize
@@ -747,39 +528,27 @@ theorem query_eq_true_of_positioned_frozen_embedding {I : FixedRotationInput} (h
   let c (e : E) := (ref.route e).start
   let d (e : E) := (ref.route e).finish
   obtain ⟨A, κ, hReg, _⟩ := exists_reference_crossing_regularization hI
-  have hDs (e : E) : (D.route e).start = c e := by
-    calc
-      _ = D.vertex (Dart.vertex (e, false)) := D.endpoint_eq e false
-      _ = ref.vertex (Dart.vertex (e, false)) := hV _ (subdivision_end_declared hI e false)
-      _ = c e := rfl
-  have hDf (e : E) : (D.route e).finish = d e := by
-    calc
-      _ = D.vertex (Dart.vertex (e, true)) := D.endpoint_eq e true
-      _ = ref.vertex (Dart.vertex (e, true)) := hV _ (subdivision_end_declared hI e true)
-      _ = d e := rfl
-  have hAs (e : E) : (A.drawing.route e).start = c e := by
-    calc
-      _ = A.drawing.vertex (Dart.vertex (e, false)) := A.drawing.endpoint_eq e false
-      _ = ref.vertex (Dart.vertex (e, false)) := congrFun A.vertex_eq _
-      _ = c e := rfl
-  have hAf (e : E) : (A.drawing.route e).finish = d e := by
-    calc
-      _ = A.drawing.vertex (Dart.vertex (e, true)) := A.drawing.endpoint_eq e true
-      _ = ref.vertex (Dart.vertex (e, true)) := congrFun A.vertex_eq _
-      _ = d e := rfl
-  have hcd (e : E) : c e ≠ d e := by
-    intro heq
-    exact (subdivision_endpoint_spec hI e).2
-      (referenceDrawing_vertices_injective hI (subdivision_end_declared hI e false)
-        (subdivision_end_declared hI e true) heq)
+  have hDs (e : E) : (D.route e).start = c e :=
+    (D.endpoint_eq e false).trans (hV _ (subdivision_end_declared hI e false))
+  have hDf (e : E) : (D.route e).finish = d e :=
+    (D.endpoint_eq e true).trans (hV _ (subdivision_end_declared hI e true))
+  have hAs (e : E) : (A.drawing.route e).start = c e :=
+    (A.drawing.endpoint_eq e false).trans (congrFun A.vertex_eq _)
+  have hAf (e : E) : (A.drawing.route e).finish = d e :=
+    (A.drawing.endpoint_eq e true).trans (congrFun A.vertex_eq _)
+  have hcd (e : E) : c e ≠ d e := fun heq => (subdivision_endpoint_spec hI e).2
+    (referenceDrawing_vertices_injective hI (subdivision_end_declared hI e false)
+      (subdivision_end_declared hI e true) heq)
+  have hAcd (e : E) : (A.drawing.route e).start ≠ (A.drawing.route e).finish :=
+    hAs e ▸ hAf e ▸ hcd e
   have haway (e f : E) (hind : EndsApart c d e f) (z : ℂ)
       (he : z ∈ (A.drawing.route e).support) (hf : z ∈ (A.drawing.route f).support) :
       ∀ v ∈ G.vertices, z ≠ A.drawing.vertex v :=
     contact_away_of_vertex_contacts A.drawing A.vertex_contacts c d hAs hAf e f hind he hf
   have hAproper (e f : E) (hind : EndsApart c d e f) :
       NodesAvoid (A.drawing.route e) (A.drawing.route f) := by
-    have hef : e ≠ f := by intro h; subst f; exact hind.1 rfl
-    apply nodesAvoid_of_open_contacts (A.simple e) (by rw [hAs, hAf]; exact hcd e)
+    have hef : e ≠ f := fun h => hind.1 (h ▸ rfl)
+    apply nodesAvoid_of_open_contacts (A.simple e) (hAcd e)
     intro z he hf
     obtain ⟨i, j, s, t, hs, ht, heq, _, _⟩ :=
       (hReg e f hef).2.2 z ⟨he, hf, haway e f hind z he hf⟩
@@ -801,120 +570,62 @@ theorem query_eq_true_of_positioned_frozen_embedding {I : FixedRotationInput} (h
     let O := openSegment ℝ (c e) (d e) ∩ openSegment ℝ (c f) (d f)
     let T : Set ℂ := {z | z ∈ (A.drawing.route e).support ∧
       z ∈ (A.drawing.route f).support ∧ ∀ v ∈ G.vertices, z ≠ A.drawing.vertex v}
-    have hb : Set.BijOn (κ e f) O T := (hReg e f hef).1
+    obtain ⟨hb, _, hRegOpen⟩ := hReg e f hef
     have hO : O.Subsingleton := referenceDrawing_open_inter_subsingleton hI e f hef
-    have hT : T.Subsingleton := by
-      intro z hz w hw
-      obtain ⟨a, ha, haz⟩ := hb.surjOn hz
-      obtain ⟨b, hbb, hbw⟩ := hb.surjOn hw
-      rw [← haz, ← hbw, hO ha hbb]
+    have hT : T.Subsingleton := fun z hz w hw => by
+      obtain ⟨a, ha, rfl⟩ := hb.surjOn hz
+      obtain ⟨b, hbb, rfl⟩ := hb.surjOn hw
+      rw [hO ha hbb]
     have hTIff (z : ℂ) : z ∈ T ↔
-        z ∈ (A.drawing.route e).support ∧ z ∈ (A.drawing.route f).support := by
-      constructor
-      · exact fun hz => ⟨hz.1, hz.2.1⟩
-      · rintro ⟨he, hf⟩
-        exact ⟨he, hf, haway e f hap z he hf⟩
+        z ∈ (A.drawing.route e).support ∧ z ∈ (A.drawing.route f).support :=
+      ⟨fun hz => ⟨hz.1, hz.2.1⟩, fun ⟨he, hf⟩ => ⟨he, hf, haway e f hap z he hf⟩⟩
     have hOpen (z : ℂ) (hz : z ∈ T) :
         ∃ (i : Fin (A.drawing.route e).segments) (j : Fin (A.drawing.route f).segments)
           (s t : ℝ), s ∈ Set.Ioo 0 1 ∧ t ∈ Set.Ioo 0 1 ∧
           (A.drawing.route e).eval i s = z ∧ (A.drawing.route f).eval j t = z := by
-      obtain ⟨i, j, s, t, hs, ht, heq, hfq, _⟩ := (hReg e f hef).2.2 z hz
+      obtain ⟨i, j, s, t, hs, ht, heq, hfq, _⟩ := hRegOpen z hz
       exact ⟨i, j, s, t, hs, ht, heq, hfq⟩
     rw [pairParity_of_subsingleton_contacts _ _ T (A.simple e) (A.simple f)
-      (by rw [hAs, hAf]; exact hcd e) (by rw [hAs, hAf]; exact hcd f) hTIff hT hOpen]
-    have hNonempty : T.Nonempty ↔ O.Nonempty := by
-      rw [← hb.image_eq, Set.image_nonempty]
-    by_cases hbit : crossing (referenceOrder I) (G.edges[e]) (G.edges[f]) = true
-    · change decide T.Nonempty = _
-      obtain ⟨z, hz, _⟩ := (referenceDrawing_crossing_iff hI e f hind).mp hbit
-      have ht : T.Nonempty := hNonempty.mpr ⟨z, hz⟩
-      simp only [ht, decide_true, hbit]
-    · change decide T.Nonempty = _
-      have hfalse := Bool.eq_false_iff.mpr hbit
-      have ho : ¬O.Nonempty := by
-        rintro ⟨z, hz⟩
-        apply hbit
-        apply (referenceDrawing_crossing_iff hI e f hind).mpr
-        exact ⟨z, hz, fun w hw => hO hw hz⟩
-      have ht : ¬T.Nonempty := fun ht => ho (hNonempty.mp ht)
-      simp only [ht, decide_false, hfalse]
+      (hAcd e) (hAcd f) hTIff hT hOpen]
+    have hcross := referenceDrawing_crossing_iff hI e f hind
+    exact Bool.eq_iff_iff.2 (decide_eq_true_iff.trans ((hb.image_eq ▸ Set.image_nonempty).trans
+      ⟨fun ⟨z, hz⟩ => hcross.2 ⟨z, hz, fun w hw => hO hw hz⟩,
+        fun h => (hcross.1 h).imp fun _ => And.left⟩))
   let F := frame I
   let index (e : Fin F.segments.length) : E :=
     ⟨e.val, by simpa only [F, frame, G, subdivisionGraph, List.length_map] using e.isLt⟩
   let moves : Moves F := fun e v =>
     cycleRay u (D.route (index e)) (A.drawing.route (index e)) (ref.vertex v.val)
-  have hfrozen : FrozenMoves F moves := by
-    intro e v he
+  have hfrozen : FrozenMoves F moves := fun e v he => by
     have he' : ((subdivide I)[(index e).val]'(by
         simpa only [G, subdivisionGraph, List.length_map] using (index e).isLt)).frozen = true := by
-      change ((subdivide I).getD e.val ((0, 0), false)).frozen = true at he
-      rw [List.getD_eq_getElem _ _ (show e.val < (subdivide I).length from e.isLt)] at he
-      exact he
-    have hkeep := A.route_eq (index e)
-    dsimp only at hkeep
-    simp only [he', ↓reduceIte] at hkeep
+      have hel : e.val < (subdivide I).length := e.isLt
+      simpa only [F, frame, List.getD_eq_getElem _ _ hel] using he
+    have hkeep : A.drawing.route (index e) = ref.route (index e) := by
+      simpa only [he', ↓reduceIte] using A.route_eq (index e)
     change cycleRay u (D.route (index e)) (A.drawing.route (index e)) (ref.vertex v.val) = false
-    rw [hF (index e) he', hkeep, cycleRay_eq, BooleanRing.add_self]
+    rw [hF (index e) he', hkeep, cycleRay, BooleanRing.add_self]
     rfl
-  have hvalue (x : Segment × ℕ) (hix : x.2 < F.segments.length)
-      (hx : F.segments.getD x.2 ((0, 0), false) = x.1)
-      (v : ℕ) (hv : v < F.vertexCount) :
-      finiteMoveValue F moves x v = readMove F moves x.2 v := by
-    by_cases hfixed : x.1.frozen = true
-    · have hz := hfrozen ⟨x.2, hix⟩ ⟨v, hv⟩ (by simpa only [hx] using hfixed)
-      simp only [finiteMoveValue, hfixed, ↓reduceIte, readMove, hix, hv, dite_true, hz]
-    · have hfalse : x.1.frozen = false := Bool.eq_false_iff.mpr hfixed
-      simp only [finiteMoveValue, hfalse, Bool.false_eq_true, ↓reduceIte]
   have hequations : MoveEquations F moves := by
-    intro e he f hf _ hind
-    obtain ⟨helt, heStored⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-    obtain ⟨hflt, hfStored⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp hf)
-    have heget : F.segments.getD e.2 ((0, 0), false) = e.1 := by
-      rw [List.getD_eq_getElem _ _ helt, heStored]
-    have hfget : F.segments.getD f.2 ((0, 0), false) = f.1 := by
-      rw [List.getD_eq_getElem _ _ hflt, hfStored]
-    have hem : e.1 ∈ F.segments := heStored ▸ List.getElem_mem helt
-    have hfm : f.1 ∈ F.segments := hfStored ▸ List.getElem_mem hflt
-    have eb : e.1.source < F.vertexCount ∧ e.1.target < F.vertexCount :=
-      boundedEndpoints_frame hI e.1 hem
-    have fb : f.1.source < F.vertexCount ∧ f.1.target < F.vertexCount :=
-      boundedEndpoints_frame hI f.1 hfm
-    let ei := index ⟨e.2, helt⟩
-    let fi := index ⟨f.2, hflt⟩
-    have heEdge : G.edges[ei] = e.1.endpoints := by
-      change ((subdivide I).map Segment.endpoints)[e.2]'
-        (by simpa only [List.length_map, F, frame] using helt) = e.1.endpoints
-      rw [List.getElem_map]
-      exact congrArg Segment.endpoints heStored
-    have hfEdge : G.edges[fi] = f.1.endpoints := by
-      change ((subdivide I).map Segment.endpoints)[f.2]'
-        (by simpa only [List.length_map, F, frame] using hflt) = f.1.endpoints
-      rw [List.getElem_map]
-      exact congrArg Segment.endpoints hfStored
-    have he0 : Dart.vertex (ei, false) = e.1.source :=
-      congrArg Prod.fst ((Dart.edge_eq_vertices ei).symm.trans heEdge)
-    have he1 : Dart.vertex (ei, true) = e.1.target :=
-      congrArg Prod.snd ((Dart.edge_eq_vertices ei).symm.trans heEdge)
-    have hf0 : Dart.vertex (fi, false) = f.1.source :=
-      congrArg Prod.fst ((Dart.edge_eq_vertices fi).symm.trans hfEdge)
-    have hf1 : Dart.vertex (fi, true) = f.1.target :=
-      congrArg Prod.snd ((Dart.edge_eq_vertices fi).symm.trans hfEdge)
-    have hce : c ei = ref.vertex e.1.source := by change ref.vertex _ = _; rw [he0]
-    have hde : d ei = ref.vertex e.1.target := by change ref.vertex _ = _; rw [he1]
-    have hcf : c fi = ref.vertex f.1.source := by change ref.vertex _ = _; rw [hf0]
-    have hdf : d fi = ref.vertex f.1.target := by change ref.vertex _ = _; rw [hf1]
-    have hind' : independent (G.edges[ei]) (G.edges[fi]) = true := by
-      simpa only [heEdge, hfEdge] using hind
-    have hap : EndsApart c d ei fi := reference_ends_apart hI ei fi hind'
-    have hrow := hswitch ei fi hap
-    rw [pairParity_embedding hD c d hDs hDf ei fi hap, hAcount ei fi hind', zero_add,
-      hce, hde, hcf, hdf, heEdge, hfEdge] at hrow
-    rw [hvalue e helt heget f.1.source fb.1, hvalue e helt heget f.1.target fb.2,
-      hvalue f hflt hfget e.1.source eb.1, hvalue f hflt hfget e.1.target eb.2]
-    dsimp only [ei, fi] at hrow
-    change _ = crossing (referenceOrder I) e.1.endpoints f.1.endpoints
-    simpa only [readMove, helt, hflt, eb.1, eb.2, fb.1, fb.2, dite_true,
-      moves, index, add_assoc] using hrow
+    apply (moveEquations_iff_subdivision_edges hfrozen).mpr
+    intro e f _ hind
+    have hap : EndsApart c d e f := reference_ends_apart hI e f hind
+    have hrow := hswitch e f hap
+    rw [pairParity_embedding hD c d hDs hDf e f hap, hAcount e f hind, zero_add] at hrow
+    have he : e.val < F.segments.length := by
+      simpa only [F, frame, G, subdivisionGraph, List.length_map] using e.isLt
+    have hf : f.val < F.segments.length := by
+      simpa only [F, frame, G, subdivisionGraph, List.length_map] using f.isLt
+    have hvertex (i : E) (b : Bool) : Dart.vertex (i, b) < F.vertexCount :=
+      List.mem_range.mp (subdivision_end_declared hI i b)
+    have index_id (i : E) (hi : i.val < F.segments.length) : index ⟨i.val, hi⟩ = i := Fin.ext rfl
+    have hc (i : E) : c i = ref.vertex (Dart.vertex (i, false)) := rfl
+    have hd (i : E) : d i = ref.vertex (Dart.vertex (i, true)) := rfl
+    change readMove F moves e.val (Dart.vertex (f, false)) +
+      readMove F moves e.val (Dart.vertex (f, true)) +
+      (readMove F moves f.val (Dart.vertex (e, false)) +
+        readMove F moves f.val (Dart.vertex (e, true))) = _
+    simpa only [readMove, he, hf, hvertex, dite_true, moves, index_id, hc, hd, add_assoc] using hrow
   exact (query_eq_true_iff_exists_frozen_moves I).mpr ⟨hI, moves, hfrozen, hequations⟩
 
 /-- An actual embedding of the twice-subdivided graph makes the query accept when no
@@ -925,14 +636,10 @@ theorem query_eq_true_of_unfrozen_embedding {I : FixedRotationInput} (hI : Valid
   obtain ⟨E, hE, hV, _, _, _, _⟩ := hD.exists_vertex_placement
     (subdivisionGraph_endpoints_declared hI)
     (referenceDrawing I).vertex (referenceDrawing_vertices_injective hI)
-  apply query_eq_true_of_positioned_frozen_embedding hI E hE hV
-  intro e he
-  let i : Fin (subdivide I).length :=
-    ⟨e.val, by simpa only [subdivisionGraph, List.length_map] using e.isLt⟩
-  have hem : (subdivide I)[i].endpoints ∈ (frozenGraph I).edges :=
-    List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨List.getElem_mem _, he⟩, rfl⟩
-  rw [hF] at hem
-  exact (List.not_mem_nil hem).elim
+  refine query_eq_true_of_positioned_frozen_embedding hI E hE hV fun e he => False.elim ?_
+  simp only [frozenGraph, Segment.frozen] at hF he
+  exact List.not_mem_nil (hF ▸ List.mem_map_of_mem (List.mem_filter.mpr
+    ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩))
 
 /-- An actual embedding of the original listed graph makes the query accept when no
 subdivision edge is frozen. The proof subdivides the indexed routes and places all
@@ -955,9 +662,8 @@ theorem query_eq_true_of_rotation_embedding {I : FixedRotationInput} (hI : Valid
       E.route (subdivisionDart I d).1 = (referenceDrawing I).route (subdivisionDart I d).1 :=
     hfrozen _ ((frozen_iff_exists_subdivisionDart I _).mpr ⟨d, rfl, hd⟩)
   obtain ⟨F, hF, hpos, hroute⟩ := exists_subdivision_embedding_at_reference hI hE hcenter hspoke
-  apply query_eq_true_of_positioned_frozen_embedding hI F hF hpos
-  intro e he
-  obtain ⟨d, rfl, hd⟩ := (frozen_iff_exists_subdivisionDart I e).mp he
-  exact hroute d hd
+  exact query_eq_true_of_positioned_frozen_embedding hI F hF hpos fun e he => by
+    obtain ⟨d, rfl, hd⟩ := (frozen_iff_exists_subdivisionDart I e).mp he
+    exact hroute d hd
 
 end Cslib.Complexity.Graph.RotationRecognition

@@ -75,14 +75,12 @@ theorem mainLoop_spec (φ : CNF ℕ) (N T : ℕ) (hfit : Fits w (T + 5 * N + 2))
       have hone : y.regs one = 1 := (hy.regs_eq (by decide)).trans h1
       have hx : ¬(Cond.eq go one).Holds y := by simp [Cond.holds_eq, hgo', hone]
       refine ⟨y, (ExecWithin.loop_iter hc hy (ExecWithin.loop_exit hx)).mono ?_, hout, hlist⟩
-      simp only
-      nlinarith
+      simp only [Nat.add_one_mul]; omega
     · rename_i t' hst
       rw [hst] at hys hy
       obtain ⟨z, hz, hzo, hzl⟩ := mainLoop_spec φ N T hfit k t' y a hys h
       refine ⟨z, (ExecWithin.loop_iter hc hy hz).mono ?_, hzo, hzl⟩
-      simp only
-      nlinarith
+      simp only [Nat.add_one_mul]; omega
 
 theorem answerList_answer (N : ℕ) (φ : CNF ℕ) :
     answerList N (Trail.answer φ) = answerWords N φ := by
@@ -106,7 +104,7 @@ theorem memAt_init (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l.1
     simp [encode]; omega
   have hF : HoldsList 2 (φ.flatMap encodeClause) (Data.init (encode N φ) : Data 32).mem := by
     have h := Data.init_realizes_append (r := 32) [N] (φ.flatMap encodeClause) []
-    simp only [List.length_singleton, List.append_nil, List.singleton_append] at h
+    rw [List.length_singleton, List.append_nil, List.singleton_append] at h
     exact h
   exact ⟨hF, by omega, hN,
     fun l hl => by rw [Data.init_mem_of_length_lt (by omega)]; simp [Trail.lits],
@@ -127,21 +125,16 @@ theorem solver_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l.
   have hLF : L = 1 + (φ.flatMap encodeClause).length := by simp [hL, hinputeq]; omega
   rw [← hL] at hfit ⊢
   have hfit' : Fits w (T + 5 * N + 2) := hfit.of_le (by omega)
-  have hm0 : (Data.init input : Data 32).mem 0 = L := by rw [Data.init_mem_zero, hL]
-  have hm1 : (Data.init input : Data 32).mem 1 = N := by
-    rw [Data.init_mem_succ]; simp [hinputeq]
-  have hmem : MemAt φ N T (Data.init input : Data 32).mem [] := by
-    rw [hT, hL]; exact memAt_init N φ hN
+  have hm0 : (Data.init input : Data 32).mem 0 = L := hL ▸ Data.init_mem_zero input
+  have hm1 : (Data.init input : Data 32).mem 1 = N := by simp [Data.init_mem_succ, hinputeq]
+  have hmem : MemAt φ N T (Data.init input : Data 32).mem [] := hT ▸ hL ▸ memAt_init N φ hN
   obtain ⟨k, hk, hrun⟩ := Trail.run_answer φ
   refine WP.exists_execWithin ?_
-  unfold solver setup
-  wram_exec [Data.init_regs, hm0, hm1]
+  wram_exec [solver, setup, Data.init_regs, hm0, hm1]
   wram_call (mainLoop_spec φ N T hfit' k [] _ (Trail.answer φ) ..) framed
     [hmem, Data.init_regs, List.length_nil] with v m ⟨ho, hl⟩
   refine ⟨?_, by omega, by rw [ho, hl, answerList_answer]⟩
-  have : k * (37 * (φ.flatMap encodeClause).length + 62) ≤
-      2 ^ (depth φ + 1) * (37 * L + 62) :=
-    Nat.mul_le_mul hk (by omega)
+  have := Nat.mul_le_mul hk (by omega : 37 * (φ.flatMap encodeClause).length + 62 ≤ 37 * L + 62)
   omega
 
 end Specs
@@ -162,10 +155,8 @@ theorem program_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c, l
       ExecutesList w program (State.init (encode N φ)) (answerWords N φ) n := by
   obtain ⟨y, ⟨n, hn, he⟩, hyo, hyl⟩ := solver_spec N φ hN hfit
   have hlen := length_answerWords_le N φ
-  refine ⟨n + 1, by omega, ?_⟩
-  have := he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))
-  rw [hyl] at this
-  exact this
+  exact ⟨n + 1, by omega,
+    hyl ▸ he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))⟩
 
 theorem depth_le {N : ℕ} {φ : CNF ℕ} (hN : ∀ c ∈ φ, ∀ l ∈ c, l.1 < N) : depth φ ≤ N := by
   have := ((List.nodup_eraseDups φ.vars).subperm (l₂ := List.range N) fun v hv => by
@@ -185,18 +176,12 @@ theorem program_spec_pow (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ 
   have hE : 1 ≤ E := by simp [E, encode]
   have hd : 2 ^ (depth φ + 1) ≤ 2 * 2 ^ N := by
     rw [Nat.pow_succ, Nat.mul_comm]
-    exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by norm_num) (depth_le hN))
-  have hp : 1 ≤ 2 ^ N := Nat.one_le_two_pow
+    exact Nat.mul_le_mul_left 2 (Nat.pow_le_pow_right (by decide) (depth_le hN))
+  have h₁ : 2 ^ (depth φ + 1) * (37 * E + 62) ≤ 198 * (2 ^ N * E) :=
+    (Nat.mul_le_mul hd (by omega : 37 * E + 62 ≤ 99 * E)).trans_eq (by ring)
+  have hNE : 2 ^ N ≤ 2 ^ N * E := Nat.le_mul_of_pos_right _ hE
   have hNp : N < 2 ^ N := Nat.lt_two_pow_self
-  have h₁ : 2 ^ (depth φ + 1) * (37 * E + 62) ≤ 2 * 2 ^ N * (99 * E) :=
-    Nat.mul_le_mul hd (by omega)
-  have h₂ : 10 * N ≤ 10 * (2 ^ N * E) := by
-    have : 2 ^ N ≤ 2 ^ N * E := Nat.le_mul_of_pos_right _ hE
-    omega
-  have h₃ : 14 ≤ 14 * (2 ^ N * E) := by
-    have : 1 ≤ 2 ^ N * E := Nat.mul_pos hp hE
-    omega
-  have : 2 * 2 ^ N * (99 * E) = 198 * (2 ^ N * E) := by ring
+  have h1 : 1 ≤ 2 ^ N * E := Nat.mul_pos Nat.one_le_two_pow hE
   have : 222 * 2 ^ N * E = 222 * (2 ^ N * E) := by ring
   omega
 

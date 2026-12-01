@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.List.Blocks
 
 /-!
 # Symmetric gates reading their wires with multiplicities
@@ -39,6 +40,8 @@ larger depth, and every gate reading at most `n + s` wires (`Unbounded.arity_lin
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.Unbounded.arity_multLine_le`: a line reading its distinct wires reads at
+  most all `n + g` wires.
 * `Cslib.Circuits.Boolean.Unbounded.eval_multCircuit`,
   `Cslib.Circuits.Boolean.Unbounded.depth_multCircuit_le`,
   `Cslib.Circuits.Boolean.Unbounded.arity_lines_multCircuit_le`: aggregating multiplicities keeps
@@ -106,7 +109,7 @@ and a symmetric gate reads each with its multiplicity in `line`. -/
 def multLine : Line extSignature n g → Line multSignature n g
   | ⟨.ac op, w⟩ => ⟨.ac (dedupLine ⟨op, w⟩).op, (dedupLine ⟨op, w⟩).wires⟩
   | ⟨.gate _, w⟩ => ⟨.gate (List.ofFn w).dedup.length
-      fun j => (List.ofFn w).count (List.ofFn w).dedup[j.1], fun j => (List.ofFn w).dedup[j.1]⟩
+      fun j => (List.ofFn w).count (List.ofFn w).dedup[j.val], fun j => (List.ofFn w).dedup[j.val]⟩
 
 private theorem sum_map_filter_eq {α : Type*} (p : α → Bool) (f : α → ℕ) (l : List α) :
     ((l.filter p).map f).sum = (l.map fun a => f a * (p a).toNat).sum := by
@@ -116,15 +119,14 @@ private theorem sum_map_filter_eq {α : Type*} (p : α → Bool) (f : α → ℕ
 
 private theorem countP_eq_sum {α : Type*} (p : α → Bool) (l : List α) :
     l.countP p = (l.map fun a => (p a).toNat).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => cases h : p a <;> simp [h, ih, add_comm]
+  simpa only [Bool.toNat, Bool.cond_eq_ite, List.countP_eq_length_filter] using
+    List.length_filter_eq_sum l p
 
 /-- Reading the distinct wires with their multiplicities counts the true arguments. -/
 private theorem multWeight_count_dedup {k : ℕ} (w : Fin k → Wire n g) (v : Wire n g → Bool) :
     multWeight
-        (fun j : Fin (List.ofFn w).dedup.length => (List.ofFn w).count (List.ofFn w).dedup[j.1])
-        (fun j => v (List.ofFn w).dedup[j.1]) = BitString.weight (v ∘ w) := by
+        (fun j : Fin (List.ofFn w).dedup.length => (List.ofFn w).count (List.ofFn w).dedup[j.val])
+        (fun j => v (List.ofFn w).dedup[j.val]) = BitString.weight (v ∘ w) := by
   rw [multWeight, Fin.sum_univ_fun_getElem (List.ofFn w).dedup
       (fun a => (List.ofFn w).count a * (v a).toNat), ← sum_map_filter_eq,
     List.sum_map_count_dedup_filter_eq_countP, countP_eq_sum, List.map_ofFn, List.sum_ofFn,
@@ -133,7 +135,7 @@ private theorem multWeight_count_dedup {k : ℕ} (w : Fin k → Wire n g) (v : W
 
 /-- Reading the distinct wires with their multiplicities keeps the number of arguments. -/
 private theorem sum_count_dedup {k : ℕ} (w : Fin k → Wire n g) :
-    ∑ j : Fin (List.ofFn w).dedup.length, (List.ofFn w).count (List.ofFn w).dedup[j.1] = k := by
+    ∑ j : Fin (List.ofFn w).dedup.length, (List.ofFn w).count (List.ofFn w).dedup[j.val] = k := by
   rw [Fin.sum_univ_fun_getElem (List.ofFn w).dedup (fun a => (List.ofFn w).count a),
     List.sum_map_count_dedup_eq_length, List.length_ofFn]
 
@@ -173,7 +175,7 @@ theorem depth_multLine_le (line : Line extSignature n g) (depths : Wire n g → 
     exact hle a
 
 /-- A line reading its distinct wires reads at most all `n + g` wires. -/
-private theorem arity_multLine_le (line : Line extSignature n g) :
+theorem arity_multLine_le (line : Line extSignature n g) :
     multSignature.Arity (multLine line).op ≤ n + g := by
   obtain ⟨op, w⟩ := line
   cases op with
@@ -181,17 +183,8 @@ private theorem arity_multLine_le (line : Line extSignature n g) :
   | gate k => exact (List.nodup_dedup _).length_le_card.trans_eq Wire.card
 
 private theorem arity_lines_mapLines_multLine_le (p : Program extSignature n g) (k : Fin g) :
-    multSignature.Arity ((p.mapLines multLine).lines k).op ≤ n + g := by
-  induction p with
-  | empty => exact k.elim0
-  | @gate g p line ih =>
-    induction k using Fin.lastCases with
-    | last =>
-      rw [Program.mapLines_gate, Program.lines_gate_last, Line.mapWires_op]
-      exact (arity_multLine_le line).trans (Nat.le_succ _)
-    | cast k =>
-      rw [Program.mapLines_gate, Program.lines_gate_castSucc, Line.mapWires_op]
-      exact (ih k).trans (Nat.le_succ _)
+    multSignature.Arity ((p.mapLines multLine).lines k).op ≤ n + g :=
+  Program.arity_lines_mapLines_le (B := id) monotone_id arity_multLine_le p k
 
 /-- The circuit whose symmetric gates read their distinct wires with multiplicities, and whose
 conjunctions and disjunctions read their distinct wires once. -/

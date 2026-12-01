@@ -33,8 +33,9 @@ register_result "topological-sort-wordram" where
     (List.finRange n)).map Fin.val within 128 * (n + m + 1) instructions (including halt). \
     Whereas CLRS proves correctness on DAGs, Lean returns reverse DFS finishing order on every \
     graph (with no acyclicity flag output), and by \
-    Cslib.Algorithms.Lean.DFS.isTopologicalOrder_topologicalSort_iff (registered in \
-    topological-sort) this order is a topological order if and only if G is acyclic."
+    Cslib.Algorithms.Lean.DFS.isTopologicalOrder_topologicalSort_iff \
+    (CslibFrontier.Algorithms.Lean.DFS.TopologicalSort) this order is a topological order if \
+    and only if G is acyclic."
 
 register_result "kosaraju-scc-wordram" where
   title := "Kosaraju's strongly connected components in O(n + m) word-RAM instructions"
@@ -55,6 +56,6 @@ register_result "kosaraju-scc-wordram" where
     input encoding Graph.encodeCSR. At every word width w with Fits w G.wordBound (where \
     G.wordBound = 16 * (n + m + 1)), sccProgram outputs sccWords G, the component label \
     indexComponents (sccs G.adj (List.finRange n)) v of each vertex v, within \
-    256 * (n + m + 1) instructions (including halt). See kosaraju-scc for the pure \
-    partition and condensation-ordering bridges (isSCCCondensation_sccs, \
+    256 * (n + m + 1) instructions (including halt). See CslibFrontier.Algorithms.Lean.DFS.SCC \
+    for the pure partition and condensation-ordering bridges (isSCCCondensation_sccs, \
     IsSCCCondensation.indexComponents_eq_iff, and IsSCCCondensation.indexComponents_le_of_edge)."

@@ -108,13 +108,11 @@ def AtomicIndex.Holds {k : ℕ} (a : Fin k → M) : AtomicIndex L k → Prop
   | .inr ⟨⟨_, R⟩, f⟩ => RelMap R (a ∘ f)
 
 @[simp] theorem AtomicIndex.holds_inl {k : ℕ} (a : Fin k → M) (i j : Fin k) :
-    AtomicIndex.Holds a (Sum.inl ⟨(i, j)⟩ : AtomicIndex L k) ↔ a i = a j := by
-  rw [AtomicIndex.Holds]
+    AtomicIndex.Holds a (Sum.inl ⟨(i, j)⟩ : AtomicIndex L k) ↔ a i = a j := Iff.rfl
 
 @[simp] theorem AtomicIndex.holds_inr {k l : ℕ} (a : Fin k → M) (R : L.Relations l)
     (f : Fin l → Fin k) :
-    AtomicIndex.Holds a (Sum.inr ⟨⟨l, R⟩, f⟩ : AtomicIndex L k) ↔ RelMap R (a ∘ f) := by
-  rw [AtomicIndex.Holds]
+    AtomicIndex.Holds a (Sum.inr ⟨⟨l, R⟩, f⟩ : AtomicIndex L k) ↔ RelMap R (a ∘ f) := Iff.rfl
 
 @[simp] theorem AtomicIndex.realize_formula {k : ℕ} (i : AtomicIndex L k) (a : Fin k → M) :
     i.formula.Realize default a ↔ i.Holds a := by
@@ -184,19 +182,16 @@ theorem rankType_eq_iff : ∀ {n k : ℕ} {a : Fin k → M} {b : Fin k → N},
   | n + 1, k, a, b => by
     rw [duplicatorWins_succ, partialIso_iff_holds, RankType.succ_ext_iff, rankType_succ,
       rankType_succ, Set.ext_iff, Set.ext_iff]
-    simp only [Set.mem_ofPred_eq, Set.mem_range]
-    refine and_congr Iff.rfl ⟨fun h => ⟨fun c => ?_, fun d => ?_⟩, fun ⟨hf, hb⟩ T => ?_⟩
+    simp only [Set.mem_ofPred_eq, Set.mem_range, ← rankType_eq_iff]
+    refine and_congr Iff.rfl ⟨fun h => ⟨fun c => ?_, fun d => (h _).2 ⟨d, rfl⟩⟩,
+      fun ⟨hf, hb⟩ T => ⟨?_, ?_⟩⟩
     · obtain ⟨d, hd⟩ := (h _).1 ⟨c, rfl⟩
-      exact ⟨d, rankType_eq_iff.1 hd.symm⟩
-    · obtain ⟨c, hc⟩ := (h _).2 ⟨d, rfl⟩
-      exact ⟨c, rankType_eq_iff.1 hc⟩
-    · constructor
-      · rintro ⟨c, rfl⟩
-        obtain ⟨d, hd⟩ := hf c
-        exact ⟨d, (rankType_eq_iff.2 hd).symm⟩
-      · rintro ⟨d, rfl⟩
-        obtain ⟨c, hc⟩ := hb d
-        exact ⟨c, rankType_eq_iff.2 hc⟩
+      exact ⟨d, hd.symm⟩
+    · rintro ⟨c, rfl⟩
+      obtain ⟨d, hd⟩ := hf c
+      exact ⟨d, hd.symm⟩
+    · rintro ⟨d, rfl⟩
+      exact hb d
 
 /-! ### Hintikka formulas -/
 
@@ -227,40 +222,30 @@ noncomputable def hintikka [Finite (Σ l, L.Relations l)] :
     ∀ {n k : ℕ}, RankType L n k → L.BoundedFormula Empty k
   | 0, _, T => atomicDiagram T
   | _ + 1, _, T =>
-    atomicDiagram T.1 ⊓ BoundedFormula.iInf (fun T' : T.2 => (hintikka T'.1).ex) ⊓
-      (BoundedFormula.iSup fun T' : T.2 => hintikka T'.1).all
+    atomicDiagram T.1 ⊓ BoundedFormula.iInf (fun T' : T.2 => (hintikka T'.val).ex) ⊓
+      (BoundedFormula.iSup fun T' : T.2 => hintikka T'.val).all
 
 theorem realize_hintikka [Finite (Σ l, L.Relations l)] :
     ∀ {n k : ℕ} (T : RankType L n k) (a : Fin k → M),
       (hintikka T).Realize default a ↔ rankType n a = T
-  | 0, _, T, a => by
-    rw [hintikka, rankType_zero]
-    exact realize_atomicDiagram T a
+  | 0, _, T, a => realize_atomicDiagram T a
   | n + 1, k, T, a => by
     rw [RankType.succ_ext_iff, rankType_succ, hintikka]
     fo_simp [realize_hintikka, realize_atomicDiagram, Subtype.forall, Subtype.exists,
       exists_eq_right', and_assoc]
-    refine and_congr Iff.rfl ?_
-    rw [Set.ext_iff]
-    simp only [Set.mem_range]
-    constructor
-    · rintro ⟨h₁, h₂⟩ T
-      exact ⟨fun ⟨c, hc⟩ => hc ▸ h₂ c, fun hT => h₁ T hT⟩
-    · intro h
-      exact ⟨fun T hT => (h T).2 hT, fun c => (h _).1 ⟨c, rfl⟩⟩
+    simp only [Set.ext_iff, Set.mem_range]
+    exact and_congr Iff.rfl ⟨fun ⟨h₁, h₂⟩ S => ⟨fun ⟨c, hc⟩ => hc ▸ h₂ c, h₁ S⟩,
+      fun h => ⟨fun S => (h S).2, fun c => (h _).1 ⟨c, rfl⟩⟩⟩
 
 theorem quantifierRank_hintikka_le [Finite (Σ l, L.Relations l)] :
     ∀ {n k : ℕ} (T : RankType L n k), quantifierRank (hintikka T) ≤ n
-  | 0, _, T => by
-    rw [hintikka]
-    exact (quantifierRank_atomicDiagram T).le
+  | 0, _, T => (quantifierRank_atomicDiagram T).le
   | n + 1, k, T => by
-    rw [hintikka]
-    simp only [quantifierRank_inf, quantifierRank_all, quantifierRank_atomicDiagram, max_le_iff]
-    refine ⟨⟨Nat.zero_le _, quantifierRank_iInf_le fun T => ?_⟩,
-      Nat.succ_le_succ (quantifierRank_iSup_le fun T => quantifierRank_hintikka_le T.1)⟩
-    rw [quantifierRank_ex]
-    exact Nat.succ_le_succ (quantifierRank_hintikka_le T.1)
+    simp only [hintikka, quantifierRank_inf, quantifierRank_all, quantifierRank_atomicDiagram,
+      max_le_iff, Nat.zero_le, true_and]
+    exact ⟨quantifierRank_iInf_le fun S => (quantifierRank_ex _).trans_le
+      (Nat.succ_le_succ (quantifierRank_hintikka_le S.val)),
+      Nat.succ_le_succ (quantifierRank_iSup_le fun S => quantifierRank_hintikka_le S.val)⟩
 
 /-! ### The Ehrenfeucht–Fraïssé theorem -/
 
@@ -270,11 +255,10 @@ if `a` and `b` satisfy the same formulas of quantifier rank at most `n`, then Du
 theorem duplicatorWins_of_forall_realize_iff [Finite (Σ l, L.Relations l)] {n k : ℕ}
     {a : Fin k → M} {b : Fin k → N}
     (h : ∀ φ : L.BoundedFormula Empty k, quantifierRank φ ≤ n →
-      (φ.Realize default a ↔ φ.Realize default b)) : DuplicatorWins L n a b := by
-  rw [← rankType_eq_iff]
-  have hb := (h _ (quantifierRank_hintikka_le (rankType (L := L) n a))).1
-    ((realize_hintikka _ a).2 rfl)
-  exact ((realize_hintikka _ b).1 hb).symm
+      (φ.Realize default a ↔ φ.Realize default b)) : DuplicatorWins L n a b :=
+  rankType_eq_iff.1 ((realize_hintikka _ b).1
+    ((h _ (quantifierRank_hintikka_le (rankType (L := L) n a))).1
+      ((realize_hintikka _ a).2 rfl))).symm
 
 /-- **The Ehrenfeucht–Fraïssé theorem** [Libkin2004]. For a relational language with finitely
 many relation symbols, Duplicator wins the `n`-round game from `(a, b)` exactly when `a` and `b`
@@ -293,8 +277,8 @@ theorem duplicatorWins_iff_forall_formula [L.IsRelational] [Finite (Σ l, L.Rela
     {n k : ℕ} {a : Fin k → M} {b : Fin k → N} :
     DuplicatorWins L n a b ↔ ∀ φ : L.Formula (Fin k), quantifierRank φ ≤ n →
       (φ.Realize a ↔ φ.Realize b) := by
-  refine ⟨fun h _ hφ => h.formula_realize_iff hφ, fun h => ?_⟩
-  refine duplicatorWins_of_forall_realize_iff fun ψ hψ => ?_
+  refine ⟨fun h _ hφ => h.formula_realize_iff hφ,
+    fun h => duplicatorWins_of_forall_realize_iff fun ψ hψ => ?_⟩
   rw [← realize_toFormula_relabel, ← realize_toFormula_relabel]
   exact h _ (by rwa [quantifierRank_formula_relabel, quantifierRank_toFormula])
 
@@ -303,10 +287,8 @@ many relation symbols, Duplicator wins the `n`-round game on `M` and `N` exactly
 satisfy the same sentences of quantifier rank at most `n`. -/
 theorem duplicatorWins_iff_forall_sentence [L.IsRelational] [Finite (Σ l, L.Relations l)]
     {n : ℕ} {a : Fin 0 → M} {b : Fin 0 → N} :
-    DuplicatorWins L n a b ↔ ∀ φ : L.Sentence, quantifierRank φ ≤ n → (M ⊨ φ ↔ N ⊨ φ) := by
-  obtain rfl := Subsingleton.elim a default
-  obtain rfl := Subsingleton.elim b default
-  exact duplicatorWins_iff_forall_realize_iff
+    DuplicatorWins L n a b ↔ ∀ φ : L.Sentence, quantifierRank φ ≤ n → (M ⊨ φ ↔ N ⊨ φ) :=
+  Subsingleton.elim a default ▸ Subsingleton.elim b default ▸ duplicatorWins_iff_forall_realize_iff
 
 /-! ### Consequences -/
 
@@ -320,10 +302,10 @@ theorem exists_finite_quantifierRank_le_realize_iff [L.IsRelational] [Finite (Σ
         ∀ (M : Type w) [L.Structure M] (a : Fin k → M),
           φ.Realize default a ↔ ψ.Realize default a := by
   let F := Set.range fun S : Set (RankType L n k) =>
-    BoundedFormula.iSup fun T : S => hintikka T.1
+    BoundedFormula.iSup fun T : S => hintikka T.val
   refine ⟨F, Set.finite_range _, ?_, fun φ hφ => ?_⟩
   · rintro _ ⟨S, rfl⟩
-    exact quantifierRank_iSup_le fun T => quantifierRank_hintikka_le T.1
+    exact quantifierRank_iSup_le fun T => quantifierRank_hintikka_le T.val
   · refine ⟨_, ⟨{T | ∀ (M : Type w) [L.Structure M] (a : Fin k → M), rankType n a = T →
       φ.Realize default a}, rfl⟩, fun M _ a => ?_⟩
     simp only [BoundedFormula.realize_iSup, realize_hintikka, Subtype.exists, Set.mem_ofPred_eq,

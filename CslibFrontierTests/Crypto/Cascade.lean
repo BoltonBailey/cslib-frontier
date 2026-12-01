@@ -6,8 +6,12 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 module
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildChallenge
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
 import Mathlib.Data.Set.Finite.List
@@ -185,13 +189,15 @@ example :
       pure ([], state) :=
   ⟨rfl, rfl⟩
 
-example :
-    (cascadeChildRouter (realValid 2) (fun _ => 1) toggle 2 1
-      (adaptiveSides 2 [])).IsQueryBounded 3 := by
-  apply isQueryBounded_cascadeChildRouter
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
+private theorem adaptiveSides_isQueryBounded : (adaptiveSides 2 []).IsQueryBounded 3 :=
+  (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
     (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
       (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0
+
+example :
+    (cascadeChildRouter (realValid 2) (fun _ => 1) toggle 2 1
+      (adaptiveSides 2 [])).IsQueryBounded 3 :=
+  isQueryBounded_cascadeChildRouter _ _ _ _ _ adaptiveSides_isQueryBounded
 
 -- A short label determines the order in which the two parents are visited.
 private def visitBothParents : WordOracleComp Unit Bool := do
@@ -308,3 +314,124 @@ example :
 example (source : PMF (BitString 1 → BitString 2)) :
     cascadeChildChallengeGame 0 8 source source source (pure true) = PMF.pure false := by
   simp [cascadeChildChallengeGame]
+
+-- A skipped first-use channel cannot forward even when it is the selected channel.
+example :
+    cascadeChildChallengeHandler toggle 1 2 2 1 [] (1, [true]) ⟨0, []⟩ =
+      pure ([], ⟨0, []⟩) := rfl
+
+-- The challenge receives the normalized block and only the first two reply bits are used.
+example :
+    cascadeChildChallengeHandler toggle 1 2 2 1 [] (1, []) ⟨1, []⟩ = (do
+      let reply ← ProbOracleComp.query ((), [false])
+      return (reply.take 2, ⟨2, []⟩)) := rfl
+
+-- An earlier channel reuses its cached answer on two representations of the same block.
+example :
+    let state : CascadeChildChallengeState := ⟨1, [((0, [false]), [true, true])]⟩
+    cascadeChildChallengeHandler toggle 1 2 2 1 [] (0, []) state =
+      pure ([true, true], state) := rfl
+
+-- A later channel uses its own key row without calling the challenge oracle.
+example :
+    cascadeChildChallengeHandler toggle 1 2 2 0 [true, true, true, false]
+        (1, [true]) ⟨1, []⟩ =
+      pure ([false, true], ⟨2, []⟩) := rfl
+
+example : cascadeChildChallengeProgram toggle 1 2 0 0 (pure true) = pure false := rfl
+
+example :
+    let router := cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents
+    (cascadeChildChallengeProgram toggle 1 2 4 3 router).IsQueryBounded 4 :=
+  isQueryBounded_cascadeChildChallengeProgram toggle 1 2 4 3
+    (isQueryBounded_cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1
+      visitBothParents_isQueryBounded)
+
+-- The adaptive client can observe an ideal row before visiting the challenge channel.
+example :
+    let keys := [true, false, false, true, false, false]
+    let challenge (_ : BitString 1) := BitString.ofList 2 [true, true]
+    let router := cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents
+    OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (fun req : Unit × List Bool => PMF.pure (randomFunctionOracle 1 challenge req.2)))
+        (cascadeChildChallengeAtProgram toggle 1 2 3 1 keys router) =
+      (PMF.uniformOfFintype (Fin 3 × BitString 1 → BitString 2)).bind fun ideal =>
+        let table (channel : Fin 3) (block : BitString 1) :=
+          if channel < 1 then ideal (channel, block)
+          else if channel = 1 then challenge block
+          else BitString.ofList 2 (toggle (BitString.listRow 2 channel.val keys) (List.ofFn block))
+        (ProbOracleComp.runWith (cascadeChildFiniteOracle table) router 0).map Prod.fst :=
+  evalWith_cascadeChildChallengeAtProgram_eq_eager toggle
+    (fun key block hk _ => by unfold toggle; split <;> simpa using hk) (1 : Fin 3) _ _ _
+
+-- The wrapper samples eight indices for four channels of an adaptive client.
+example :
+    let router := cascadeChildRouter (boundedWords 2) (fun _ => 1) toggle 2 1 visitBothParents
+    let source := PMF.pure (fun _ : BitString 1 => BitString.ofList 2 [true, false])
+    (source.bind fun challenge =>
+      OracleComp.evalWith (OracleComp.sumHandler ProbComp.unifOracle
+        (fun req : Unit × List Bool => PMF.pure (randomFunctionOracle 1 challenge req.2)))
+        (cascadeChildChallengeProgram toggle 1 2 4 3 router)) =
+      cascadeChildChallengeGame 4 8 (cascadeKeyedChildFunctionLaw toggle 1 2)
+        (PMF.uniformOfFintype (BitString 1 → BitString 2)) source router :=
+  bind_evalWith_cascadeChildChallengeProgram_eq_game toggle
+    (fun key block hk _ => by unfold toggle; split <;> simpa using hk) 4 3 _ _
+
+-- Mixed-length, prefix-free queries use the single-key PRF game across one adjacent step.
+example :
+    let reduction := cascadeChildDistinguisher realValid (fun _ => 1) (fun _ => 1)
+      (fun _ => 3) (fun _ => 2) toggle adaptiveSides
+    Game.advantage
+        (ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 1))
+        (ProbComp.eval (cascadePrefixHybridGame realValid (fun _ => 1) toggle adaptiveSides 2 2)) =
+      (4 : ℕ) * Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+        (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) :=
+  advantage_cascadePrefixHybridGame_succ_eq realValid (fun _ => 1) (fun _ => 1)
+    (fun _ => 3) (fun _ => 2) toggle adaptiveSides 2 (by decide) (fun _ _ => Nat.one_dvd _)
+    (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
+    adaptiveSides_isQueryBounded (by decide)
+
+-- The uniform reduction crosses two depths and three channels, with padding in both draws.
+example :
+    let reduction := cascadeDistinguisher realValid (fun _ => 1) (fun _ => 2)
+      (fun _ => 3) toggle adaptiveSides
+    (reduction 2 []).IsQueryBounded 3 ∧
+    Game.advantage
+      (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle) adaptiveSides 2))
+      (ProbComp.eval (prfIdealGameOn realValid id adaptiveSides 2)) =
+      (16 : NNReal) * Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+        (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) := by
+  have hcut : ∀ word, realValid 2 word = true → word.length ≤ 2 * 1 := by
+    intro word hw
+    have hmem : word ∈ [[false], [true, false], [true, true]] := by
+      simpa [realValid] using hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl | rfl <;> decide
+  refine ⟨isQueryBounded_cascadeDistinguisher adaptiveSides_isQueryBounded, ?_⟩
+  exact advantage_cascade_eq_dyadic (hops := fun _ => 2) (count := fun _ => 3)
+    2 (by decide) (fun _ _ => Nat.one_dvd _) hcut
+    (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
+    adaptiveSides_isQueryBounded
+
+-- A zero-query client has zero endpoint advantage even with a valid empty message.
+example :
+    let valid := fun (_ : ℕ) (word : List Bool) => decide (word.length = 0)
+    let client : OracleDistinguisher := fun _ _ => pure true
+    Game.advantage
+      (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) fun key _ => key) client 2))
+      (ProbComp.eval (prfIdealGameOn valid id client 2)) = 0 := by
+  dsimp only
+  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_eq'
+    (.const 0)
+  have hq : (pure true : WordOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
+  obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
+    (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
+    (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
+    (fun _ _ => Nat.one_dvd _)
+    (fun _ he => Nat.le_of_eq (of_decide_eq_true he))
+    (fun _ _ _ => rfl) (ComputableInPolyTime.fst _ _)
+    ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
+    (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
+  simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h

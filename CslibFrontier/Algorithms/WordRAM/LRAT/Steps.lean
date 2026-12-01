@@ -12,10 +12,11 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Propagate
 
 /-!
-# An LRAT checker on the word RAM: the steps of a certificate
+# An LRUP (RUP-only LRAT) checker on the word RAM: the steps of a certificate
 
-This file proves that the step loop of the word-RAM LRAT checker
-(`Cslib.Algorithms.WordRAM.LRAT.stepLoop`) computes `Cslib.Logic.PL.CNF.checkLRATAux`.
+This file proves that the step loop of the word-RAM LRUP (RUP-only LRAT) checker
+(`Cslib.Algorithms.WordRAM.LRAT.stepLoop`) computes `Cslib.Logic.PL.CNF.checkLRUPAux` (rejecting
+RAT steps).
 
 ## Main definitions
 
@@ -25,7 +26,7 @@ This file proves that the step loop of the word-RAM LRAT checker
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.LRAT.stepLoop_spec`: the step loop leaves
-  `checkLRATAux db cert` in `out`.
+  `checkLRUPAux db cert` in `out`.
 -/
 
 @[expose] public section
@@ -41,12 +42,7 @@ theorem find?_filter_of_imp {α : Type*} {p q : α → Bool} (l : List α) (h : 
     (l.filter q).find? p = l.find? p := by
   induction l with
   | nil => rfl
-  | cons a l ih =>
-    by_cases hq : q a
-    · simp [hq, List.find?_cons, ih]
-    · have : p a = false := by
-        by_contra hp; exact hq (h a (by simpa using hp))
-      simp [hq, this, ih]
+  | cons a l ih => cases hq : q a <;> cases hp : p a <;> simp_all
 
 /-- Recording the address `a` of the encoding of `c` under number `i` adds `(i, c)` to the
 database. -/
@@ -60,21 +56,16 @@ theorem TableAt.cons {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ
   by_cases hj : i = j
   · subst hj
     refine ⟨fun hn => by simp at hn, fun e he => ?_⟩
-    simp only [List.find?_cons, beq_self_eq_true, Option.some.injEq] at he
-    subst he
-    simp only [Function.update_self]
+    obtain rfl : (i, c) = e := by simpa using he
+    rw [Function.update_self]
     refine ⟨ha, haT, hc.frame fun b _ hb => hfr b ?_⟩
-    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb
-    omega
-  · have hne : tcell T j ≠ tcell T i := by simp only [tcell]; omega
-    have hfind : ((i, c) :: db).find? (·.1 == j) = db.find? (·.1 == j) := by
-      simp [hj]
-    rw [hfind, Function.update_of_ne hne]
+    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb; omega
+  · have hfind : ((i, c) :: db).find? (·.1 == j) = db.find? (·.1 == j) := by simp [hj]
+    rw [hfind, Function.update_of_ne (by simp only [tcell]; omega)]
     refine ⟨(h j).1, fun e he => ?_⟩
     obtain ⟨hpos, hlt, hl⟩ := (h j).2 e he
     refine ⟨hpos, hlt, hl.frame fun b _ hb => hfr b ?_⟩
-    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb
-    omega
+    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb; omega
 
 /-- Clearing the cell of number `i` deletes the clauses numbered `i`. -/
 theorem TableAt.erase {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause ℕ)} (h : TableAt mem T db)
@@ -85,24 +76,16 @@ theorem TableAt.erase {mem : ℕ → ℕ} {T : ℕ} {db : List (ℕ × Clause �
   intro j
   by_cases hj : i = j
   · subst hj
-    have : (db.filter fun e => !(e.1 == i)).find? (·.1 == i) = none := by
-      rw [List.find?_eq_none]
-      intro e he
-      simp only [List.mem_filter, Bool.not_eq_eq_eq_not, Bool.not_true, beq_eq_false_iff_ne] at he
-      simpa using he.2
-    simp [this]
-  · have hne : tcell T j ≠ tcell T i := by simp only [tcell]; omega
-    have hfind : (db.filter fun e => !(e.1 == i)).find? (·.1 == j) = db.find? (·.1 == j) :=
-      find?_filter_of_imp db fun e he => by
-        simp only [beq_iff_eq] at he
-        simp only [he, Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq]
-        exact fun h' => hj h'.symm
-    rw [hfind, Function.update_of_ne hne]
+    have hnone : (db.filter fun e => !(e.1 == i)).find? (·.1 == i) = none :=
+      List.find?_eq_none.mpr fun e he => by simpa using (List.mem_filter.mp he).2
+    simp [hnone]
+  · have hfind : (db.filter fun e => !(e.1 == i)).find? (·.1 == j) = db.find? (·.1 == j) :=
+      find?_filter_of_imp db fun e he => by simpa [beq_iff_eq.mp he] using Ne.symm hj
+    rw [hfind, Function.update_of_ne (by simp only [tcell]; omega)]
     refine ⟨(h j).1, fun e he => ?_⟩
     obtain ⟨hpos, hlt, hl⟩ := (h j).2 e he
     refine ⟨hpos, hlt, hl.frame fun b _ hb => hfr b ?_⟩
-    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb
-    omega
+    simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at hb; omega
 
 /-! ### The trail -/
 
@@ -138,7 +121,7 @@ theorem TrailAt.of_tcell {mem : ℕ → ℕ} {T s : ℕ} {t : List (Literal ℕ)
 /-! ### Work -/
 
 /-- The total length of the clauses the hints of the steps name, in the database of each step,
-following `checkLRATAux` as if every step were accepted. -/
+following `checkLRUPAux` as if every step were accepted. -/
 def stepsWork : List (ℕ × Clause ℕ) → List LRAT.IntAction → ℕ
   | _, [] => 0
   | db, .addEmpty _ hints :: _ => hintsWork db hints.toList
@@ -176,28 +159,20 @@ theorem assumeLoop_spec (ls : List (Literal ℕ)) (trail : List (Literal ℕ)) (
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp (by simpa using hl)
     have hMl := hM l (by simp)
     have hx1 : litCode (Std.Sat.Literal.negate l) ≤ litCode l + 1 := litCodeBy_negate_le _root_.id l
-    have : Fits w (litCode l) := hw.of_le (by omega)
-    have : Fits w (litCode (Std.Sat.Literal.negate l)) := hw.of_le (by omega)
-    have : Fits w (litCode (Std.Sat.Literal.negate l) + litCode (Std.Sat.Literal.negate l)) :=
-      hw.of_le (by omega)
-    have : Fits w (litCode (Std.Sat.Literal.negate l) + litCode (Std.Sat.Literal.negate l) + 1) :=
-      hw.of_le (by omega)
-    have : Fits w (T + (litCode (Std.Sat.Literal.negate l) +
-        litCode (Std.Sat.Literal.negate l) + 1)) := hw.of_le (by omega)
     have hOA : OnlyAsg T x.mem
         (Function.update x.mem (acell T (litCode (Std.Sat.Literal.negate l))) s) :=
       OnlyAsg.update T _ s x.mem
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    unfold assumeBody
-    wram_exec [hlit, hone, litCodeBy_xor_one, hT, hst]
-    wram_call (ih (Std.Sat.Literal.negate l :: trail) _)
-      [hone, hT, hst, hle, htr.update _] with z ⟨hzp, hzoa, hztr, hz1, hzT, hzs, hze⟩
-    · wram_simp at hzp hzoa hze
-      exact ⟨by simp only [List.length_cons]; omega, by rw [hzp], hOA.trans hzoa,
-        by simpa using hztr, hz1, hzT, hzs, hze⟩
-    · wram_simp
-      exact hrest.frame fun a _ ha => hOA.eq_of_lt (by simp only [List.length_map] at ha; omega)
-    · exact fun l' hl' => hM l' (by simp [hl'])
+    wram_exec [assumeBody, hlit, hone, litCodeBy_xor_one, hT, hst]
+    · wram_call (ih (Std.Sat.Literal.negate l :: trail) _)
+        [hone, hT, hst, hle, htr.update _] with z ⟨hzp, hzoa, hztr, hz1, hzT, hzs, hze⟩
+      · wram_simp at hzp hzoa hze
+        exact ⟨by simp only [List.length_cons]; omega, by rw [hzp], hOA.trans hzoa,
+          by simpa using hztr, hz1, hzT, hzs, hze⟩
+      · wram_simp
+        exact hrest.frame fun a _ ha => hOA.eq_of_lt (by simp only [List.length_map] at ha; omega)
+      · exact fun l' hl' => hM l' (by simp [hl'])
+    all_goals exact hw.of_le (by dsimp only [litCode] at hMl hx1 ⊢; omega)
 
 /-- **A RUP step** on the words `i :: encodeClause c ++ encodeNums hints` at `ptr`: when
 propagation from the negated clause along the hints succeeds, it adds `(i, c)` to the database,
@@ -222,13 +197,11 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
       else y.regs out = 0 ∧ y.regs ptr = T := by
   simp only [List.cons_append, List.length_cons, List.length_append, encodeClause, encodeClauseBy,
     encodeNums, List.length_map] at hl hpT
-  obtain ⟨hli, hl⟩ := holdsList_cons_iff.mp hl
-  obtain ⟨hlen, hl⟩ := holdsList_cons_iff.mp hl
-  obtain ⟨hlits, hl⟩ := holdsList_append_iff.mp hl
+  rw [holdsList_cons_iff, holdsList_cons_iff, holdsList_append_iff] at hl
+  obtain ⟨hli, hlen, hlits, hl⟩ := hl
   simp only [List.length_map] at hl
   refine WP.exists_execWithin ?_
-  unfold rupStep
-  wram_exec [hli, hone, hlen]
+  wram_exec [rupStep, hli, hone, hlen]
   wram_call (assumeLoop_spec (w := w) c [] _ M T s) [hone, hT, hst, hlits, hfr.trailAt, hcM, hw]
     with y ⟨hyp, hyoa, hytr, hy1, hyT, hys, hye⟩
   wram_simp at hyp hyoa hye
@@ -245,26 +218,21 @@ theorem rupStep_spec (db : List (ℕ × Clause ℕ)) (i : ℕ) (c : Clause ℕ) 
     with z ⟨hzres, hzp, hzoa, ⟨tr, hztr⟩, hz0, hz1, hzT, hzs⟩
   wram_simp at hzp hzoa
   cases hpr : CNF.propagateHints db (c.map Std.Sat.Literal.negate) hints
-  · rw [hpr] at hzres
-    have hre : z.regs res = z.regs zero := by rw [hzres, hz0]; rfl
-    unfold reject
-    wram_exec [hre]
+  · have hre : z.regs res = z.regs zero := by simp [hzres, hpr, hz0]
+    wram_exec [reject, hre]
     simp only [Bool.false_eq_true, ↓reduceIte]
     wram_simp
     exact ⟨hz0, hz1, by regs_frame, hzT, by regs_frame⟩
-  · rw [hpr] at hzres
-    have hzres' : z.regs res ≠ z.regs zero := by rw [hzres, hz0]; decide
+  · have hzres' : z.regs res ≠ z.regs zero := by simp [hzres, hpr, hz0]
     have hzid : z.regs Reg.id = i := by regs_frame
     have hzc : z.regs caddr = x.regs ptr + 1 := by regs_frame
     wram_exec * [hzres', hzid, hzc]
     simp only [↓reduceIte]
     wram_simp
     have hOA := hyoa.trans hzoa
-    have hcz : HoldsList (x.regs ptr + 1) (encodeClause c) z.mem := by
-      have hc0 : HoldsList (x.regs ptr + 1) (encodeClause c) x.mem :=
-        holdsList_cons_iff.mpr ⟨hlen, hlits⟩
-      exact hc0.frame fun a _ ha => hOA.eq_of_lt (by
-        simp only [encodeClause, encodeClauseBy, List.length_cons, List.length_map] at ha; omega)
+    have hcz : HoldsList (x.regs ptr + 1) (encodeClause c) z.mem :=
+      (holdsList_cons_iff.mpr ⟨hlen, hlits⟩).frame fun a _ ha => hOA.eq_of_lt (by
+        simp only [List.length_cons, List.length_map] at ha; omega)
     refine ⟨hz0, hz1, by regs_frame, hzT, ?_, by regs_frame, ?_, ?_, fun a ha => ?_⟩
     · rw [hzp]; simp [encodeClause, encodeClauseBy, encodeNums]; omega
     · exact (htab.of_onlyAsg hOA).cons i c _ (by omega) (by omega) hcz
@@ -275,10 +243,8 @@ theorem filter_contains_cons (db : List (ℕ × Clause ℕ)) (h : ℕ) (hs : Lis
     (db.filter fun e => !(e.1 == h)).filter (fun e => !hs.contains e.1) =
       db.filter fun e => !(h :: hs).contains e.1 := by
   rw [List.filter_filter]
-  congr 1
-  funext e
-  simp only [List.contains_cons, Bool.not_or]
-  rw [Bool.and_comm]
+  exact congrArg db.filter (funext fun e => by
+    simp only [List.contains_cons, Bool.not_or, Bool.and_comm])
 
 /-- **The deletion loop** clears the table cells of the numbers in `[ptr, hend)`. -/
 theorem delLoop_spec (db : List (ℕ × Clause ℕ)) (ids : List ℕ) (x : Data 28) (M T s : ℕ)
@@ -302,8 +268,7 @@ theorem delLoop_spec (db : List (ℕ × Clause ℕ)) (ids : List ℕ) (x : Data 
     obtain ⟨hlit, hrest⟩ := holdsList_cons_iff.mp hl
     have hhM := hM h (by simp)
     refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    unfold delBody
-    wram_exec [hlit, hT, hzero, hone]
+    wram_exec [delBody, hlit, hT, hzero, hone]
     wram_call (ih (db.filter fun e => !(e.1 == h)) _)
       [hzero, hone, hT, hhe, htab.erase h, hfr.of_tcell h 0]
       with z ⟨hzp, hztab, hzfr, hz0, hz1, hzT, hzm⟩
@@ -327,8 +292,7 @@ theorem delStep_spec (db : List (ℕ × Clause ℕ)) (ids : List ℕ) (x : Data 
       y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs tbase = T ∧ ∀ a < T, y.mem a = x.mem a := by
   obtain ⟨hlen, hrest⟩ := holdsList_cons_iff.mp hl
   refine WP.exists_execWithin ?_
-  unfold delStep
-  wram_exec [hlen, hone]
+  wram_exec [delStep, hlen, hone]
   wram_call (delLoop_spec (w := w) db ids _ M T s) [hzero, hone, hT, hrest, htab, hfr, hM, hw]
     with y ⟨hyp, hytab, hyfr, hy0, hy1, hyT, hym⟩
   wram_simp at hyp hym
@@ -365,7 +329,7 @@ structure StepInv (w M T s : ℕ) (db : List (ℕ × Clause ℕ)) (x : Data 28) 
 /-- The words of a list of steps. -/
 abbrev stepWords (rest : List LRAT.IntAction) : List ℕ := rest.flatMap encodeAction
 
-/-- **The step loop** computes `checkLRATAux db rest` for the steps `rest` at `ptr`, which run to
+/-- **The step loop** computes `checkLRUPAux db rest` for the steps `rest` at `ptr`, which run to
 the end of the input. -/
 theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ)) (x : Data 28)
     (M T s : ℕ) (hinv : StepInv w M T s db x)
@@ -373,16 +337,13 @@ theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ
     (hpT : x.regs ptr + (stepWords rest).length = T)
     (hM : ∀ v ∈ stepWords rest, v + 1 ≤ M) :
     ∃ y, ExecWithin w stepLoop x y (60 * (stepWords rest).length + 20 * stepsWork db rest + 2) ∧
-      y.regs out = (CNF.checkLRATAux db rest).toNat := by
+      y.regs out = (CNF.checkLRUPAux db rest).toNat := by
   induction rest generalizing db s x with
   | nil =>
-    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by omega), by simp [hinv.out, CNF.checkLRATAux]⟩
-    simp only [stepWords, List.flatMap_nil, List.length_nil, Nat.add_zero] at hpT
-    simp [Cond.holds_lt, hpT, hinv.endp]
+    refine ⟨x, (ExecWithin.loop_exit ?_).mono (by omega), by simp [hinv.out, CNF.checkLRUPAux]⟩
+    simp [stepWords, Cond.holds_lt, ← hpT, hinv.endp]
   | cons a rest ih =>
-    have hwords : stepWords (a :: rest) = encodeAction a ++ stepWords rest := by
-      simp [stepWords]
-    rw [hwords] at hl hpT hM
+    rw [stepWords, List.flatMap_cons, ← stepWords] at hl hpT hM
     simp only [List.length_append] at hpT
     obtain ⟨hla, hlr⟩ := holdsList_append_iff.mp hl
     have hpos : 0 < (encodeAction a).length := by cases a <;> simp [encodeAction]
@@ -433,31 +394,25 @@ theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ
         with y ⟨hy0, hy1, hyE, hyT, hyif⟩
       · wram_simp at hyif
         cases hpr : CNF.propagateHints db (c'.map Std.Sat.Literal.negate) hints.toList
-        · simp only [hpr, Bool.false_eq_true, ↓reduceIte] at hyif
-          obtain ⟨hyo, hyp⟩ := hyif
+        · obtain ⟨hyo, hyp⟩ : y.regs out = 0 ∧ y.regs ptr = T := by simpa [hpr] using hyif
           refine WP.loop_exit (by wram_simp [Cond.holds_lt, hyp, hyE]) ⟨?_, ?_⟩
           · simp only [stepsWork, stepWords, List.flatMap_cons, List.length_append, hea,
               Array.length_toList, ← hc']
             omega
-          · rw [hyo]; simp [CNF.checkLRATAux, hpr, c']
-        · simp only [hpr, ↓reduceIte] at hyif
-          obtain ⟨hyp, hys, hyo, hytab, hyfr, hym⟩ := hyif
+          · rw [hyo]; simp [CNF.checkLRUPAux, hpr, c']
+        · obtain ⟨hyp, hys, hyo, hytab, hyfr, hym⟩ := ite_eq_left hpr ▸ hyif
+          have hyp' : y.regs ptr = x.regs ptr + (encodeAction (.addRup i c hints)).length := by
+            rw [hyp, hwl, hea]; omega
+          have hs_le := hinv.stamp_le
           obtain ⟨z, hz, hzo⟩ := ih ((i, c') :: db) y (s + 1)
             ⟨hy0, hy1, by regs_frame, hyE, hyT, hys, by rw [hyo, hinv.out], hytab, hyfr,
-              fun e he l hl => by
-                rcases List.mem_cons.mp he with rfl | he
-                · exact hcl l hl
-                · exact hinv.dbM e he l hl,
-              hw, by rw [hyp]; have := hinv.stamp_le; omega⟩
-            (by
-              rw [hyp]
-              have := hlr.frame (mem' := y.mem) fun a _ ha => hym a (by
-                simp only [stepWords, hea] at ha; omega)
-              convert this using 1
-              rw [hea]; omega)
-            (by rw [hyp]; simp only [stepWords]; omega)
+              List.forall_mem_cons.mpr ⟨hcl, hinv.dbM⟩,
+              hw, by rw [hyp', hea]; omega⟩
+            (hyp'.symm ▸ hlr.frame fun a _ ha =>
+              hym a (by simp only [stepWords, hea] at ha; omega))
+            (by simp only [hyp', hea, stepWords]; omega)
             (fun v hv => hM v (List.mem_append_right _ hv))
-          refine WP.of_execWithin hz ⟨?_, by rw [hzo]; simp [CNF.checkLRATAux, hpr, c']⟩
+          refine WP.of_execWithin hz ⟨?_, by rw [hzo]; simp [CNF.checkLRUPAux, hpr, c']⟩
           simp only [stepsWork, stepWords, List.flatMap_cons, List.length_append, hea,
             Array.length_toList, ← hc'] at hz ⊢
           omega
@@ -466,11 +421,10 @@ theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ
     | addRat i c p hints rh =>
       simp only [encodeAction] at hla hMa hpT
       obtain ⟨htag, -⟩ := holdsList_cons_iff.mp hla
-      unfold reject
-      wram_exec [htag, hinv.zero, hinv.one, hinv.three, hinv.endp]
+      wram_exec [reject, htag, hinv.zero, hinv.one, hinv.three, hinv.endp]
       refine WP.loop_exit (by wram_simp [Cond.holds_lt, hinv.endp]) ?_
       wram_simp
-      exact ⟨by simp [stepsWork, encodeAction]; omega, by simp [CNF.checkLRATAux]⟩
+      exact ⟨by simp [stepsWork, encodeAction]; omega, by simp [CNF.checkLRUPAux]⟩
     | del ids =>
       simp only [encodeAction] at hla hMa hpT
       obtain ⟨htag, hla⟩ := holdsList_cons_iff.mp hla
@@ -481,22 +435,18 @@ theorem stepLoop_spec (rest : List LRAT.IntAction) (db : List (ℕ × Clause ℕ
         [hinv.zero, hinv.one, hinv.tbase, hla, hinv.table, hinv.fresh, hw]
         with y ⟨hyp, hytab, hyfr, hy0, hy1, hyT, hym⟩
       · wram_simp at hyp hym
+        have hyp' : y.regs ptr = x.regs ptr + (encodeAction (.del ids)).length := by
+          simp [hyp, encodeAction, encodeNums]; omega
         obtain ⟨z, hz, hzo⟩ := ih (db.filter fun e => !ids.toList.contains e.1) y s
           ⟨hy0, hy1, by regs_frame, by regs_frame, hyT, by regs_frame, by regs_frame,
             hytab, hyfr,
             fun e he l hl => hinv.dbM e (List.mem_of_mem_filter he) l hl, hw,
             by rw [hyp]; have := hinv.stamp_le; omega⟩
-          (by
-            rw [hyp]
-            have hea : (encodeAction (.del ids)).length = ids.size + 2 := by
-              simp [encodeAction, encodeNums]
-            have := hlr.frame (mem' := y.mem) fun a _ ha => hym a (by
-              simp only [stepWords] at hpT ha; omega)
-            convert this using 1
-            simp; omega)
+          (hyp'.symm ▸ hlr.frame fun a _ ha =>
+            hym a (by simp only [stepWords, encodeAction, List.length_cons, hlen] at *; omega))
           (by rw [hyp]; simp at hpT ⊢; omega)
           (fun v hv => hM v (List.mem_append_right _ hv))
-        refine WP.of_execWithin hz ⟨?_, by rw [hzo]; simp [CNF.checkLRATAux]⟩
+        refine WP.of_execWithin hz ⟨?_, by rw [hzo]; simp [CNF.checkLRUPAux]⟩
         simp [stepsWork, encodeAction, encodeNums]; omega
       · wram_simp; simp; omega
       · intro h hh; have := hMa h (by simp [encodeNums, hh]); omega

@@ -24,7 +24,7 @@ statements.
   own code word.
 * The entries of the equality law over `ℚ` are among `0` and `1`, finitely many; so its tables lie
   in the smallest subring of `ℚ`, and restricted to that subring it is a law with the same tables.
-  -/
+* The equality law over `ℤ`, mapped to `ℚ`, has the tables of the equality law over `ℚ`. -/
 
 set_option linter.privateModule false
 
@@ -66,7 +66,7 @@ chosen on the channel. -/
 example (B : ℕ) (X : Bool → Fin B → Unit → Bool) :
     (if ∀ e k, X false k e = X true k e then (1 : F) else 0) =
       ∑ i : Fin B → Unit, ∑ g : Unit → (k : Fin B) → BitString 1,
-        ∏ p, ∏ k, (equalityLaw F).table p (i k) (fun e => X p k e.1) fun ν => g ν.1 k :=
+        ∏ p, ∏ k, (equalityLaw F).table p (i k) (fun e => X p k e.val) fun ν => g ν.val k :=
   (equalityLaw F).pow B X
 
 /-- The strings of the equality law have length at most one. -/
@@ -104,5 +104,12 @@ example (p : Bool) (X g) :
 
 /-- The restriction is a law over the subring with its own ring structure. -/
 example : Law (⊥ : Subring ℚ) := (equalityLaw ℚ).restrict ⊥ table_mem_bot
+
+/-- The equality law over `ℤ`, mapped to `ℚ`: a law over `ℚ` with the tables of the equality law
+over `ℚ`. -/
+example (p : Bool) (X g) :
+    ((equalityLaw ℤ).map (Int.castRingHom ℚ)).table p () X g = (equalityLaw ℚ).table p () X g := by
+  simp only [Law.map, equalityLaw]
+  split_ifs <;> simp
 
 end CslibFrontierTests.SeparationLaws

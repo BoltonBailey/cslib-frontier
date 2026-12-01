@@ -31,6 +31,8 @@ construction certificate charges the complete intermediate and output tables.
 ## Main results
 
 * `Cslib.PCP.Encoded.Graph.isPolyTime_amplify`: compositional construction certificate.
+* `Cslib.PCP.Encoded.Graph.length_edges_amplify` and
+  `Cslib.PCP.Encoded.Graph.vertices_add_edges_amplify_le`: one-round size bounds.
 * `Cslib.PCP.Encoded.Graph.satisfiable_amplify_iff`: preservation of satisfiability.
 * `Cslib.PCP.Encoded.Graph.le_unsatVal_amplify`: the full quantitative amplification bound.
 * `Cslib.PCP.Encoded.Graph.min_le_unsatVal_amplify`: sufficient fixed gain doubles the value up to
@@ -84,16 +86,38 @@ theorem vertices_amplify (eval : C → α → α → Bool) (fallback : C)
     length_edges_powerPreprocess, FinEnum.toList, List.length_map, List.length_finRange,
     FinEnum.card_eq_fintypeCard, Fintype.card_eq_nat_card]
 
-/-- Every original half-edge contributes one edge for each killed walk, coin and query. -/
+/-- The number of output edges per input edge, counting its two half-edges and all walks, coins
+and queries for each half-edge. -/
+noncomputable def amplifyEdgeFactor (α D : Type) (T q : ℕ) : ℕ :=
+  2 * Nat.card (PowerLabel D T q) * Nat.card (Fin 5 × Rand (PowerAlphabet D α T)) * 6
+
+/-- A bound on the total output vertices and edges per input edge. -/
+noncomputable def amplifySizeFactor (α D : Type) (T q : ℕ) : ℕ :=
+  (2 + 2 * Nat.card (PowerLabel D T q)) *
+    Nat.card (SelectedComposeSlot (PowerAlphabet D α T)) + amplifyEdgeFactor α D T q
+
+/-- The edge count is multiplied by the fixed enumeration factor of the round. -/
 @[simp]
 theorem length_edges_amplify (eval : C → α → α → Bool) (fallback : C)
     (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q] (g : Graph C) :
     (g.amplify eval fallback rotate T q).edges.length =
-      2 * g.edges.length * Fintype.card (PowerLabel D T q) *
-        Fintype.card (Fin 5 × Rand (PowerAlphabet D α T)) * 6 := by
+      amplifyEdgeFactor α D T q * g.edges.length := by
   simp only [amplify, length_edges_composeSelectedEnumerated, length_edges_powerPreprocess,
     FinEnum.toList, List.length_map, List.length_finRange, FinEnum.card_eq_fintypeCard,
-    Fintype.card_eq_nat_card]
+    Fintype.card_eq_nat_card, amplifyEdgeFactor]
+  ring
+
+/-- A single round grows total vertex and edge count by at most its fixed size factor. -/
+theorem vertices_add_edges_amplify_le (eval : C → α → α → Bool) (fallback : C)
+    (rotate : ℕ × (ℕ × D) → ℕ × D) (T q : ℕ) [NeZero q] (g : Graph C) :
+    (g.amplify eval fallback rotate T q).vertices +
+      (g.amplify eval fallback rotate T q).edges.length ≤
+        amplifySizeFactor α D T q * (g.vertices + g.edges.length) := by
+  calc _ = amplifySizeFactor α D T q * g.edges.length := by
+        simp only [vertices_amplify, length_edges_amplify, amplifySizeFactor,
+          Fintype.card_eq_nat_card]
+        ring
+    _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_add_left _ _)
 
 section Correctness
 

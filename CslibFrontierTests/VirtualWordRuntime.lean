@@ -99,7 +99,7 @@ example : Admissible ⟨localQueryAccessData 3 [false, true] 3, [false, true, fa
     |>.runtime_admissible (by decide)
 
 -- Encoding preserves the entire original tail exactly.
-example (n : ℕ) : dropFrame (encInput (family n).val) = List.replicate n true := by
-  exact dropFrame_frame_append _ _
+example (n : ℕ) : dropDelimited (encInput (family n).val) = List.replicate n true := by
+  exact dropDelimited_delimit_append _ _
 
 end Cslib.Complexity.VirtualWordRuntimeTest

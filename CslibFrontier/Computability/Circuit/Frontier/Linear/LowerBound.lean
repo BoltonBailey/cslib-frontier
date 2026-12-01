@@ -122,7 +122,7 @@ theorem Circuit.linearCapacity_affine {F : Type*} [Field F] (c : Circuit (affine
     c.LinearCapacity (affineInterpretation F) := by
   intro W hW
   have := Fintype.ofFinite W
-  choose L b hL using fun w : W => c.program.exists_affine_trace w.1
+  choose L b hL using fun w : W => c.program.exists_affine_trace w.val
   let Φ : (Fin n → F) →ₗ[F] (W → F) := LinearMap.pi L
   have hΦ : Function.Injective Φ := fun x y hxy => hW (funext fun w => by
     have := congrFun hxy w
@@ -187,6 +187,10 @@ namespace Compiler
 
 variable {F : Type u} [Field F] {σ : Signature.{v}} {I : Interpretation σ F} {N : ℕ}
   {M : Matrix (Fin N) (Fin N) F} {c : Circuit σ N N}
+
+/-- A set of coordinates and its complement together have `N` elements. -/
+private theorem ncard_add_ncard_compl_fin (S : Set (Fin N)) : S.ncard + Sᶜ.ncard = N := by
+  rw [ncard_add_ncard_compl, Nat.card_eq_fintype_card, Fintype.card_fin]
 
 /-- The outputs of a circuit computing `x ↦ M x`. -/
 private theorem eval_eq_mulVec (hc : c.Computes I fun x => M *ᵥ x) (x : Fin N → F) (o : Fin N) :
@@ -254,7 +258,7 @@ frontier determine the input. -/
 theorem exists_injective_frontier (hM : M.IsTotallyRegular) (hc : c.Computes I fun x => M *ᵥ x)
     (π : Layout (Vertex c)) :
     ∃ t, Function.Injective fun (x : Fin N → F) (e : (graph c).frontier π t) =>
-      c.program.trace I x e.1.signal.1 := by
+      c.program.trace I x e.val.signal.val := by
   classical
   set G := network c I fun _ => univ
   -- `a t` counts the inputs read and the outputs held by the first `t` vertices.
@@ -289,12 +293,10 @@ theorem exists_injective_frontier (hM : M.IsTotallyRegular) (hc : c.Computes I f
   set Y := outs P
   have hXY : X.ncard + Y.ncard = N := hat
   have hcut : ∀ e ∈ (graph c).edgeCut P,
-      c.program.trace I x e.signal.1 = c.program.trace I x' e.signal.1 :=
+      c.program.trace I x e.signal.val = c.program.trace I x' e.signal.val :=
     fun e he => congrFun hxx' ⟨e, he⟩
   have hcompl : ∀ S : Set (Fin N), Sᶜ.ncard = N - S.ncard := fun S => by
-    have := ncard_add_ncard_compl S
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
+    have := ncard_add_ncard_compl_fin S; omega
   -- Two inputs that agree on a set `B` of coordinates, and whose outputs agree on a set `R` of at
   -- least `|Bᶜ|` outputs, are equal: the matrix is totally regular.
   have key (B R : Set (Fin N)) (z y : Fin N → F) (hBR : Bᶜ.ncard ≤ R.ncard) (hzy : EqOn z y B)
@@ -326,9 +328,9 @@ private theorem le_width_of_isTotallyRegular (hM : M.IsTotallyRegular)
     (hcap : c.LinearCapacity I) (π : Layout (Vertex c)) : N ≤ (graph c).width π := by
   obtain ⟨t, ht⟩ := exists_injective_frontier hM hc π
   -- The wires carried by the frontier.
-  set W := (fun e : Edge c => e.signal.1) '' (graph c).frontier π t
+  set W := (fun e : Edge c => e.signal.val) '' (graph c).frontier π t
   have hW : Function.Injective fun (x : Fin N → F) (w : W) => c.program.trace I x w :=
-    fun x x' h => ht (funext fun e => congrFun h ⟨_, mem_image_of_mem _ e.2⟩)
+    fun x x' h => ht (funext fun e => congrFun h ⟨_, mem_image_of_mem _ e.property⟩)
   exact (hcap W hW).trans ((ncard_image_le (toFinite _)).trans
     ((graph c).ncard_frontier_le_width π t))
 
@@ -344,25 +346,18 @@ theorem eval_eq_of_eqOn_inCut {U : Type*} {n m : ℕ} {c : Circuit σ n m} (I : 
     {P : Set (Vertex c)} {x x' : Fin n → U}
     (hin : EqOn x x' ((network c I fun _ => univ).readIn P))
     (hcut : ∀ e ∈ (graph c).inCut P,
-      c.program.trace I x e.signal.1 = c.program.trace I x' e.signal.1)
+      c.program.trace I x e.signal.val = c.program.trace I x' e.signal.val)
     {o : Fin m} (ho : Vertex.output o ∈ P) :
     c.eval I x o = c.eval I x' o := by
   have hjunc : ∀ (w : Signal c),
-      (Vertex.signal w ∈ P → c.program.trace I x w.1 = c.program.trace I x' w.1) →
+      (Vertex.signal w ∈ P → c.program.trace I x w.val = c.program.trace I x' w.val) →
         ∀ (k : ℕ) (hk : k < fanout c w), Vertex.junction ⟨w, ⟨k, hk⟩⟩ ∈ P →
-          c.program.trace I x w.1 = c.program.trace I x' w.1 := by
+          c.program.trace I x w.val = c.program.trace I x' w.val := by
     intro w hw k
     induction k with
-    | zero =>
-      intro hk hj
-      by_cases hs : Vertex.signal w ∈ P
-      · exact hw hs
-      · exact hcut (.feed ⟨w, ⟨0, hk⟩⟩) ⟨hs, hj⟩
-    | succ k ih =>
-      intro hk hj
-      by_cases hs : Vertex.junction ⟨w, ⟨k, Nat.lt_of_succ_lt hk⟩⟩ ∈ P
-      · exact ih (Nat.lt_of_succ_lt hk) hs
-      · exact hcut (.feed ⟨w, ⟨k + 1, hk⟩⟩) ⟨hs, hj⟩
+    | zero => exact fun hk hj => (em _).elim hw fun hs => hcut (.feed ⟨w, ⟨0, hk⟩⟩) ⟨hs, hj⟩
+    | succ k ih => exact fun hk hj =>
+        (em _).elim (ih (Nat.lt_of_succ_lt hk)) fun hs => hcut (.feed ⟨w, ⟨k + 1, hk⟩⟩) ⟨hs, hj⟩
   have hwire : ∀ (w : Wire n c.size) (hw : Reach c w),
       Vertex.signal ⟨w, hw⟩ ∈ P → c.program.trace I x w = c.program.trace I x' w := by
     refine c.program.wire_induction (fun i hi hP => hin ⟨_, hP, site_of_reach hi⟩) ?_
@@ -371,7 +366,7 @@ theorem eval_eq_of_eqOn_inCut {U : Type*} {n m : ℕ} {c : Circuit σ n m} (I : 
     refine congrArg _ (funext fun a => ?_)
     set e := argEdge hg a
     have htgt : (graph c).tgt e = Vertex.signal ⟨.gate g, hg⟩ := tgt_deliverEdge (.inl ⟨⟨g, a⟩, hg⟩)
-    have hsig : e.signal.1 = (c.program.lines g).wires a :=
+    have hsig : e.signal.val = (c.program.lines g).wires a :=
       congrArg Subtype.val (signal_deliverEdge (.inl ⟨⟨g, a⟩, hg⟩))
     by_cases hs : (graph c).src e ∈ P
     · set j := (junctionEquiv c).symm (.inl ⟨⟨g, a⟩, hg⟩)
@@ -380,19 +375,19 @@ theorem eval_eq_of_eqOn_inCut {U : Type*} {n m : ℕ} {c : Circuit σ n m} (I : 
         fst_junctionEquiv_symm (.inl ⟨⟨g, a⟩, hg⟩)
       have hval := hjunc j.1 (fun hsigP => by
         rw [hj1] at hsigP ⊢
-        exact ih a (.arg a hg) hsigP) j.2.1 j.2.isLt hjP
+        exact ih a (.arg a hg) hsigP) j.2.val j.2.isLt hjP
       rwa [hj1] at hval
     · exact hsig ▸ hcut e ⟨hs, htgt ▸ hP⟩
   have htgt : (graph c).tgt (outEdge c o) = Vertex.output o := tgt_deliverEdge (.inr o)
-  have hsig : (outEdge c o).signal.1 = c.outputs o :=
+  have hsig : (outEdge c o).signal.val = c.outputs o :=
     congrArg Subtype.val (signal_deliverEdge (.inr o))
   change c.program.trace I x (c.outputs o) = c.program.trace I x' (c.outputs o)
   by_cases hs : (graph c).src (outEdge c o) ∈ P
   · set j := (junctionEquiv c).symm (.inr o)
     have hjP : Vertex.junction j ∈ P := hs
-    have hjw : j.1.1 = c.outputs o :=
+    have hjw : j.1.val = c.outputs o :=
       congrArg Subtype.val (fst_junctionEquiv_symm (.inr o))
-    exact hjw ▸ hjunc j.1 (hwire j.1.1 j.1.2) j.2.1 j.2.isLt hjP
+    exact hjw ▸ hjunc j.1 (hwire j.1.val j.1.property) j.2.val j.2.isLt hjP
   · exact hsig ▸ hcut (outEdge c o) ⟨hs, htgt ▸ ho⟩
 
 /-- **Entering cut demand for totally regular maps.** For every set `P` of vertices in the graph of
@@ -407,10 +402,7 @@ theorem min_le_ncard_inCut (hM : M.IsTotallyRegular) (hc : c.Computes I fun x =>
   set Y : Set (Fin N) := {o | Vertex.output o ∈ P}
   set k := min (N - X.ncard) Y.ncard
   have hXcompl : Xᶜ.toFinset.card = N - X.ncard := by
-    rw [← ncard_eq_toFinset_card']
-    have := ncard_add_ncard_compl X
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
+    rw [← ncard_eq_toFinset_card']; have := ncard_add_ncard_compl_fin X; omega
   obtain ⟨C₀, hC₀X, hC₀k⟩ := Finset.exists_subset_card_eq
     (s := Xᶜ.toFinset) (n := k) (by omega)
   set B : Set (Fin N) := (C₀ : Set (Fin N))ᶜ
@@ -418,17 +410,17 @@ theorem min_le_ncard_inCut (hM : M.IsTotallyRegular) (hc : c.Computes I fun x =>
   have hBc : Bᶜ.toFinset.card = k := by
     rw [← ncard_eq_toFinset_card', compl_compl, ncard_coe_finset, hC₀k]
   have hBcard : B.ncard = N - k := by
-    have := ncard_add_ncard_compl B
-    rw [compl_compl, ncard_coe_finset, hC₀k, Nat.card_eq_fintype_card, Fintype.card_fin] at this
+    have := ncard_add_ncard_compl_fin B
+    rw [compl_compl, ncard_coe_finset, hC₀k] at this
     omega
-  set Win : Set (Wire N c.size) := (fun e : Edge c => e.signal.1) '' (graph c).inCut P
+  set Win : Set (Wire N c.size) := (fun e : Edge c => e.signal.val) '' (graph c).inCut P
   set W' : Set (Wire N c.size) := Win ∪ (Wire.input '' B)
   have hinj : Function.Injective fun (x : Fin N → F) (w : W') => c.program.trace I x w := by
     intro x x' hxx'
     have hB : EqOn x x' B := fun i hi => congrFun hxx' ⟨.input i, Or.inr ⟨i, hi, rfl⟩⟩
     have hcut : ∀ e ∈ (graph c).inCut P,
-        c.program.trace I x e.signal.1 = c.program.trace I x' e.signal.1 :=
-      fun e he => congrFun hxx' ⟨e.signal.1, Or.inl ⟨e, he, rfl⟩⟩
+        c.program.trace I x e.signal.val = c.program.trace I x' e.signal.val :=
+      fun e he => congrFun hxx' ⟨e.signal.val, Or.inl ⟨e, he, rfl⟩⟩
     have hout : ∀ o ∈ Y, c.eval I x o = c.eval I x' o :=
       fun o ho => eval_eq_of_eqOn_inCut I (hB.mono hXB) hcut ho
     refine sub_eq_zero.mp (hM.eq_zero_of_mulVec_eq_zero (rows := Y.toFinset)
@@ -460,28 +452,15 @@ theorem min_le_ncard_outCut (hM : M.IsTotallyRegular) (hc : c.Computes I fun x =
     ext i
     obtain ⟨hi, -⟩ := exists_reachable_of_isTotallyRegular hM hc i i
     constructor
-    · rintro ⟨v, hvP, hsite⟩ hvP'
-      obtain ⟨u, huP, hsite'⟩ := hvP'
-      have hvu : v = u := Option.some.inj (hsite.symm.trans hsite')
-      exact hvP (hvu ▸ huP)
-    · intro hiP
-      exact ⟨.signal ⟨.input i, hi⟩, fun hP => hiP ⟨_, hP, site_of_reach hi⟩, site_of_reach hi⟩
-  have hXle : (G.readIn P).ncard ≤ N := by
-    have := ncard_add_ncard_compl (G.readIn P)
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
-  have hXc : N - (G.readIn Pᶜ).ncard = (G.readIn P).ncard := by
-    rw [hread_compl]
-    have := ncard_add_ncard_compl (G.readIn P)
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
-  have hYc : {o : Fin N | Vertex.output o ∈ Pᶜ}.ncard =
-      N - {o : Fin N | Vertex.output o ∈ P}.ncard := by
-    change {o : Fin N | Vertex.output o ∈ P}ᶜ.ncard = _
-    have := ncard_add_ncard_compl {o : Fin N | Vertex.output o ∈ P}
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
-  rwa [hXc, hYc] at h
+    · rintro ⟨v, hvP, hsite⟩ ⟨u, huP, hsite'⟩
+      exact hvP (Option.some.inj (hsite.symm.trans hsite') ▸ huP)
+    · exact fun hiP =>
+        ⟨.signal ⟨.input i, hi⟩, fun hP => hiP ⟨_, hP, site_of_reach hi⟩, site_of_reach hi⟩
+  have hX := ncard_add_ncard_compl_fin (G.readIn P)
+  have hY := ncard_add_ncard_compl_fin {o : Fin N | Vertex.output o ∈ P}
+  rw [hread_compl] at h
+  change min (N - (G.readIn P)ᶜ.ncard) {o : Fin N | Vertex.output o ∈ P}ᶜ.ncard ≤ _ at h
+  omega
 
 /-- **Unbalanced cut demand for totally regular maps.** For *every* set `P` of vertices in the
 graph of a circuit with linear capacity computing `x ↦ M x` for a totally regular `N × N` matrix
@@ -495,14 +474,8 @@ theorem min_le_ncard_edgeCut (hM : M.IsTotallyRegular) (hc : c.Computes I fun x 
       ((graph c).edgeCut P).ncard := by
   have hin := min_le_ncard_inCut hM hc hcap P
   have hout := min_le_ncard_outCut hM hc hcap P
-  have hX : ((network c I fun _ => univ).readIn P).ncard ≤ N := by
-    have := ncard_add_ncard_compl ((network c I fun _ => univ).readIn P)
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
-  have hY : {o : Fin N | Vertex.output o ∈ P}.ncard ≤ N := by
-    have := ncard_add_ncard_compl {o : Fin N | Vertex.output o ∈ P}
-    rw [Nat.card_eq_fintype_card, Fintype.card_fin] at this
-    omega
+  have hX := ncard_add_ncard_compl_fin ((network c I fun _ => univ).readIn P)
+  have hY := ncard_add_ncard_compl_fin {o : Fin N | Vertex.output o ∈ P}
   rw [(graph c).ncard_edgeCut_eq_add P]
   omega
 

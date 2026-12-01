@@ -114,12 +114,8 @@ theorem monotone_iff_forall_update_le [Finite ι] [DecidableEq ι] {β : Type*} 
   rw [monotone_iff_forall_covBy]
   intro a b hab
   obtain ⟨i, c, hc, rfl⟩ := Pi.covBy_iff_exists_right_eq.1 hab
-  have hlt := hc.lt
-  have ha : a i = false := by revert hlt; cases a i <;> cases c <;> decide
-  have hc' : c = true := by revert hlt; cases a i <;> cases c <;> decide
-  subst hc'
-  have := h a i
-  rwa [update_eq_self_iff.2 ha.symm] at this
+  obtain ⟨ha, rfl⟩ := Bool.lt_iff.1 hc.lt
+  simpa [(update_eq_self_iff (f := a) (a := i)).2 ha.symm] using h a i
 
 variable [DecidableEq ι]
 
@@ -143,24 +139,12 @@ theorem mem_violatedEdges {f : (ι → Bool) → Bool} {i : ι} {x : ι → Bool
 /-- A Boolean function is monotone exactly when it has no violated edge in any direction. -/
 theorem monotone_iff_forall_violatedEdges_eq_empty {f : (ι → Bool) → Bool} :
     Monotone f ↔ ∀ i, violatedEdges f i = ∅ := by
-  rw [monotone_iff_forall_update_le]
-  constructor
-  · intro h i
-    ext x
-    simp only [mem_violatedEdges, Finset.notMem_empty, iff_false, not_and]
-    intro hx h1 h2
-    have := h x i
-    rw [update_eq_self_iff.2 hx.symm, h1, h2] at this
-    exact absurd this (by decide)
-  · intro h x i
-    by_contra hlt
-    have h1 : f (update x i false) = true ∧ f (update x i true) = false := by
-      revert hlt; cases f (update x i false) <;> cases f (update x i true) <;> decide
-    have hmem : update x i false ∈ violatedEdges f i := by
-      rw [mem_violatedEdges, update_self, update_idem]
-      exact ⟨rfl, h1⟩
-    rw [h i] at hmem
-    exact Finset.notMem_empty _ hmem
+  simp only [monotone_iff_forall_update_le, eq_empty_iff_forall_notMem, mem_violatedEdges,
+    Bool.le_iff_imp]
+  exact ⟨fun h i x ⟨hxi, h1, h2⟩ =>
+      by simpa [(update_eq_self_iff (f := x) (a := i)).2 hxi.symm, h1, h2] using h x i,
+    fun h x i h1 => by_contra fun h2 => h i (update x i false)
+      ⟨update_self .., by simpa using h1, by simpa using Bool.eq_false_iff.2 h2⟩⟩
 
 end ViolatedEdges
 
@@ -201,13 +185,9 @@ theorem sortAlong_update_true (i : ι) (f : (ι → Bool) → Bool) (x : ι → 
 private theorem ne_sortAlong_iff (f : (ι → Bool) → Bool) (i : ι) (x : ι → Bool) :
     f x ≠ sortAlong i f x ↔ Viol f i x := by
   unfold sortAlong Viol
-  cases hx : x i
-  · have e : update x i false = x := update_eq_self_iff.2 hx.symm
-    rw [e]
-    cases f x <;> cases f (update x i true) <;> simp
-  · have e : update x i true = x := update_eq_self_iff.2 hx.symm
-    rw [e]
-    cases f x <;> cases f (update x i false) <;> simp
+  cases hx : x i <;> rw [(update_eq_self_iff (f := x) (a := i)).2 hx.symm]
+  · cases f x <;> cases f (update x i true) <;> simp
+  · cases f x <;> cases f (update x i false) <;> simp
 
 /-- On a square spanned by the directions `i ≠ j`, sorting along `i` does not increase the number
 of violated `j`-edges: this is the case analysis of the Key Claim, over the 16 labellings of the
@@ -218,12 +198,9 @@ private theorem viol_sortAlong_square (f : (ι → Bool) → Bool) {i j : ι} (h
       (if Viol (sortAlong i f) j (update y i true) then 1 else 0) : ℕ) ≤
     (if Viol f j (update y i false) then 1 else 0) +
       (if Viol f j (update y i true) then 1 else 0) := by
-  simp only [Viol]
-  simp only [update_comm hij, sortAlong_update_false, sortAlong_update_true]
-  generalize f (update (update y j false) i false) = a
-  generalize f (update (update y j false) i true) = b
-  generalize f (update (update y j true) i false) = c
-  generalize f (update (update y j true) i true) = d
+  simp only [Viol, update_comm hij, sortAlong_update_false, sortAlong_update_true]
+  generalize f (update (update y j false) i false) = a, f (update (update y j false) i true) = b,
+    f (update (update y j true) i false) = c, f (update (update y j true) i true) = d
   revert a b c d
   decide
 
@@ -232,11 +209,7 @@ variable [Fintype ι]
 private theorem mem_violatedEdges_iff_viol {f : (ι → Bool) → Bool} {i : ι} {x : ι → Bool} :
     x ∈ violatedEdges f i ↔ x i = false ∧ Viol f i x := by
   rw [mem_violatedEdges, Viol]
-  constructor
-  · rintro ⟨hx, h0, h1⟩
-    exact ⟨hx, by rwa [update_eq_self_iff.2 hx.symm], h1⟩
-  · rintro ⟨hx, h0, h1⟩
-    exact ⟨hx, by rwa [update_eq_self_iff.2 hx.symm] at h0, h1⟩
+  exact and_congr_right fun hx => by rw [(update_eq_self_iff (f := x) (a := i)).2 hx.symm]
 
 /-- Each violated edge has two endpoints. -/
 private theorem card_viol (f : (ι → Bool) → Bool) (i : ι) :
@@ -245,10 +218,8 @@ private theorem card_viol (f : (ι → Bool) → Bool) (i : ι) :
     (fun x => if x i = false ∧ Viol f i x then (1 : ℕ) else 0)
   simp only [update_self, viol_update, true_and, Bool.true_eq_false, false_and,
     ↓reduceIte, add_zero] at h
-  have he : violatedEdges f i = univ.filter fun x => x i = false ∧ Viol f i x := by
-    ext x
-    rw [mem_violatedEdges_iff_viol, mem_filter]
-    simp only [mem_univ, true_and]
+  have he : violatedEdges f i = univ.filter fun x => x i = false ∧ Viol f i x :=
+    Finset.ext fun _ => by simp [mem_violatedEdges_iff_viol]
   rw [he, card_filter, card_filter, h, two_mul]
 
 /-- The endpoints of the violated edges in direction `i`, the points `x` such that `f` decreases
@@ -263,21 +234,14 @@ direction `i`. -/
 theorem hammingDist_sortAlong (f : (ι → Bool) → Bool) (i : ι) :
     hammingDist f (sortAlong i f) = 2 * #(violatedEdges f i) := by
   rw [← card_viol, hammingDist]
-  congr 1
-  ext x
-  simp only [mem_filter, mem_univ, true_and, ne_sortAlong_iff]
+  exact congrArg card (filter_congr fun _ _ => ne_sortAlong_iff _ _ _)
 
 /-- After sorting along `i`, no edge in direction `i` is violated. -/
 theorem violatedEdges_sortAlong_self (f : (ι → Bool) → Bool) (i : ι) :
     violatedEdges (sortAlong i f) i = ∅ := by
-  ext x
-  simp only [mem_violatedEdges, Finset.notMem_empty, iff_false, not_and]
-  intro hx h1
-  have hx' : update x i false = x := update_eq_self_iff.2 hx.symm
-  rw [← hx', sortAlong_update_false] at h1
-  rw [← hx', update_idem, sortAlong_update_true]
-  simp only [Bool.and_eq_true] at h1
-  simp [h1.1]
+  refine eq_empty_iff_forall_notMem.2 fun x hx => ?_
+  obtain ⟨hxi, h1, h2⟩ := mem_violatedEdges.1 hx
+  simp_all [sortAlong]
 
 /-- **The Key Claim** [Roughgarden, §8.3.1][Roughgarden2015CC]: sorting along any direction `i`
 does not increase the number of violated edges in any direction `j`. -/
@@ -349,21 +313,14 @@ theorem distMonotone_le {f g : (ι → Bool) → Bool} (hg : Monotone g) :
 
 /-- The distance to monotone is attained by a monotone function. -/
 theorem exists_monotone_hammingDist_eq_distMonotone (f : (ι → Bool) → Bool) :
-    ∃ g : (ι → Bool) → Bool, Monotone g ∧ hammingDist f g = distMonotone f := by
-  have hne : ((fun g => hammingDist f g) '' {g : (ι → Bool) → Bool | Monotone g}).Nonempty :=
-    ⟨_, (fun _ => false), monotone_const, rfl⟩
-  obtain ⟨g, hg, h⟩ := Nat.sInf_mem hne
-  exact ⟨g, hg, h⟩
+    ∃ g : (ι → Bool) → Bool, Monotone g ∧ hammingDist f g = distMonotone f :=
+  Nat.sInf_mem (s := (hammingDist f ·) '' {g | Monotone g}) ⟨_, fun _ => false, monotone_const, rfl⟩
 
 /-- The distance to monotone vanishes exactly on monotone functions. -/
 theorem distMonotone_eq_zero_iff {f : (ι → Bool) → Bool} : distMonotone f = 0 ↔ Monotone f := by
-  constructor
-  · intro h
-    obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-    rw [h, hammingDist_eq_zero] at hfg
-    rwa [hfg]
-  · intro hf
-    exact Nat.le_zero.1 ((distMonotone_le hf).trans (hammingDist_self f).le)
+  refine ⟨fun h => ?_, fun hf => Nat.le_zero.1 ((distMonotone_le hf).trans (hammingDist_self f).le)⟩
+  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
+  rwa [hammingDist_eq_zero.1 (hfg.trans h)]
 
 /-- The distance to monotone is at most twice the number of violated edges. -/
 theorem distMonotone_le_two_mul_sum (f : (ι → Bool) → Bool) :
@@ -371,40 +328,45 @@ theorem distMonotone_le_two_mul_sum (f : (ι → Bool) → Bool) :
   obtain ⟨g, hg, hd⟩ := exists_monotone_hammingDist_le f
   exact (distMonotone_le hg).trans hd
 
-/-- The violated edges in one direction are at most as many as the distance to monotone: they are
-disjoint, and each has an endpoint at which `f` differs from a nearest monotone function. -/
-theorem card_violatedEdges_le_distMonotone (f : (ι → Bool) → Bool) (i : ι) :
-    #(violatedEdges f i) ≤ distMonotone f := by
-  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-  rw [← hfg, hammingDist]
-  refine card_le_card_of_injOn (fun x => if f x ≠ g x then x else update x i true) ?_ ?_
+/-- Every violated `i`-edge of `f` contributes a distinct disagreement with any function `g`
+that is nondecreasing along direction `i`. -/
+theorem card_violatedEdges_le_hammingDist_of_forall_update_le {f g : (ι → Bool) → Bool} {i : ι}
+    (hg : ∀ x, g (update x i false) ≤ g (update x i true)) :
+    #(violatedEdges f i) ≤ hammingDist f g := by
+  rw [hammingDist]
+  refine Finset.card_le_card_of_injOn
+    (fun x => if f x ≠ g x then x else update x i true) ?_ ?_
   · intro x hx
-    rw [mem_coe, mem_violatedEdges] at hx
-    obtain ⟨hxi, h1, h2⟩ := hx
+    obtain ⟨hxi, h1, h2⟩ := mem_violatedEdges.1 (mem_coe.1 hx)
     simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq]
     split_ifs with h
     · exact h
-    · push Not at h
-      have hmono := hg (update_le_update_iff'.2 (Bool.false_le true) :
-        update x i false ≤ update x i true)
-      rw [update_eq_self_iff.2 hxi.symm] at hmono
-      intro heq
-      rw [← h, h1, ← heq, h2] at hmono
-      exact absurd hmono (by decide)
+    · intro heq
+      have hgx : g x = true := by rw [← not_ne_iff.1 h, h1]
+      have hgx' : g (update x i true) = false := by rw [← heq, h2]
+      have hle := hg x
+      rw [update_eq_self_iff.2 hxi.symm, hgx, hgx'] at hle
+      exact Bool.noConfusion (Bool.le_iff_imp.1 hle rfl)
   · intro x hx y hy hxy
-    rw [mem_coe, mem_violatedEdges] at hx hy
-    simp only at hxy
-    split_ifs at hxy with h1 h2 h2
+    obtain ⟨hxi, _, _⟩ := mem_violatedEdges.1 (mem_coe.1 hx)
+    obtain ⟨hyi, _, _⟩ := mem_violatedEdges.1 (mem_coe.1 hy)
+    dsimp only at hxy
+    split_ifs at hxy
     · exact hxy
-    · have := congrFun hxy i
-      rw [update_self, hx.1] at this
-      exact absurd this (by decide)
-    · have := congrFun hxy i
-      rw [update_self, hy.1] at this
-      exact absurd this (by decide)
-    · have := congrArg (fun z => update z i false) hxy
-      simp only [update_idem] at this
-      rwa [update_eq_self_iff.2 hx.1.symm, update_eq_self_iff.2 hy.1.symm] at this
+    · exact absurd (congrFun hxy i) (by simp [hxi])
+    · exact absurd (congrFun hxy i) (by simp [hyi])
+    · have h' := congrArg (fun z => update z i false) hxy
+      simp only [update_idem] at h'
+      rwa [update_eq_self_iff.2 hxi.symm, update_eq_self_iff.2 hyi.symm] at h'
+
+/-- Every violated edge has an endpoint on which `f` differs from a nearest monotone function, and
+the violated edges in one direction are disjoint, so `|A_i| ≤ distMonotone f`. -/
+theorem card_violatedEdges_le_distMonotone (f : (ι → Bool) → Bool) (i : ι) :
+    #(violatedEdges f i) ≤ distMonotone f := by
+  obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
+  rw [← hfg]
+  exact card_violatedEdges_le_hammingDist_of_forall_update_le
+    fun x => (monotone_iff_forall_update_le.1 hg) x i
 
 /-- The **relative distance to monotone** of `f`: the distance to monotone divided by the
 `2 ^ n` points of the cube. A function is `ε`-far from monotone when `ε ≤ relDistMonotone f`. -/
@@ -420,16 +382,10 @@ differs from `f` on at least an `ε` fraction of the cube. -/
 theorem le_relDistMonotone_iff {f : (ι → Bool) → Bool} {ε : ℝ} :
     ε ≤ relDistMonotone f ↔
       ∀ g : (ι → Bool) → Bool, Monotone g → ε ≤ hammingDist f g / 2 ^ Fintype.card ι := by
-  constructor
-  · intro h g hg
-    refine h.trans ?_
-    rw [relDistMonotone]
-    gcongr
-    exact_mod_cast distMonotone_le hg
-  · intro h
-    obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
-    have := h g hg
-    rwa [hfg] at this
+  refine ⟨fun h g hg => h.trans ?_, fun h => ?_⟩
+  · exact div_le_div_of_nonneg_right (Nat.cast_le.2 (distMonotone_le hg)) (by positivity)
+  · obtain ⟨g, hg, hfg⟩ := exists_monotone_hammingDist_eq_distMonotone f
+    simpa [relDistMonotone, hfg] using h g hg
 
 /-- Monotone functions are at relative distance `0` from monotone. -/
 theorem relDistMonotone_of_monotone {f : (ι → Bool) → Bool} (hf : Monotone f) :

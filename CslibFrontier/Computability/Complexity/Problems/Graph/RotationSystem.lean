@@ -50,6 +50,10 @@ variable {G : Graph} (r : RotationSystem G)
 theorem vertex_rotate (d : Dart G) : (r.rotate d).vertex = d.vertex := by
   exact (r.sameCycle_iff _ _).mp (Equiv.Perm.sameCycle_apply_left.mpr .rfl)
 
+/-- Rotating backwards around a vertex keeps that endpoint. -/
+theorem vertex_rotate_symm (d : Dart G) : (r.rotate.symm d).vertex = d.vertex := by
+  rw [← r.vertex_rotate (r.rotate.symm d), r.rotate.apply_symm_apply]
+
 /-- Reverse an edge, then turn backwards around its new endpoint. -/
 @[expose] def faceNext : Equiv.Perm (Dart G) :=
   (Dart.reversal G).trans r.rotate.symm

@@ -121,11 +121,12 @@ example : let trace := cbcTwoToFourAttack (cbcMacBlocks testPerm 0)
 example : let trace := cbcToThreeAttack (cbcMacBlocks testPerm 0)
     trace.queries.length = 2 ∧ trace.message.length = 3 ∧ trace.Valid (cbcMacBlocks testPerm 0) :=
   cbcToThreeAttack_valid testPerm
-/-- Concrete instantiation of the leaked-intermediate-tags forgery (`cbcLeakedTagsAttack_valid`). -/
-example : let trace := cbcLeakedTagsAttack (cbcAllTagsTwo testPerm)
-    trace.queries.length = 3 ∧ trace.message ∉ trace.queries ∧
-      (cbcAllTagsTwo testPerm trace.message).2 = trace.tag.2 :=
-  cbcLeakedTagsAttack_valid (by decide) testPerm
+/-- Concrete instantiation of the leaked-intermediate-tags forgery (`cbcLeakedTagsAttack_valid`),
+  with `testPerm 0 ≠ testPerm 1` exercising the `a.1 ≠ b.1` branch. -/
+example : (let trace := cbcLeakedTagsAttack (cbcAllTagsTwo testPerm)
+    trace.queries.length = 3 ∧ trace.Valid (cbcAllTagsTwo testPerm)) ∧
+      testPerm 0 ≠ testPerm 1 :=
+  ⟨cbcLeakedTagsAttack_valid (by decide) testPerm, by decide⟩
 /-- Concrete instantiation of the random-IV CBC-MAC forgery (`cbcRandomIVAttack_valid`). -/
 example : let (message, iv', tag) := cbcRandomIVAttack (cbcRandomIVMac testPerm b0 [0])
     message ≠ 0 ∧ cbcRandomIVMac testPerm iv' [message] = (iv', tag) :=

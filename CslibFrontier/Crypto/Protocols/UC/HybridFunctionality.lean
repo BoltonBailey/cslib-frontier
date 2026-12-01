@@ -29,9 +29,10 @@ Closing `F` with a closed resource machine `R κ C : Machine OracleSpec.empty G`
   write to a tape of another ITI, subject to the control function, which determines which
   external-write instructions are allowed; `HybridFunctionality` restricts outgoing calls to
   call-and-return oracle invocations (`ProbOracleComp G`).
-* **Private resource.** In `HybridFunctionality.close F R`, neither the environment nor the
-  adversary can reach `G` directly; any adversary access to the resource must be forwarded by `F`
-  through `onBackdoor`. By contrast, the library's routed `UC.HybridProtocol` construction
+* **Private resource.** In `HybridFunctionality.close F R`, there is no direct raw resource port
+  for the environment or the adversary; all resource calls are mediated by `F`, either through a
+  permitted (including corrupted) party activation via `onInput` or through `onBackdoor`. By
+  contrast, the library's routed `UC.HybridProtocol` construction
   (`CslibFrontier.Crypto.Protocols.UC.Composition`) routes subroutine calls behind `corruptRouter`
   and exposes the subroutine's routed network port to the adversary.
 * **Initialization order and indexing.** Like a `UC.Protocol`, the resource `R` is indexed by
@@ -112,8 +113,9 @@ resource calls go out on `G`. -/
     | .inr q => F.onBackdoor q
 
 /-- Library construction (no cited result): `F` with its resource calls answered by `R`, a private
-resource indexed by `(κ, C)` that neither the environment nor the adversary can reach directly
-(any adversary access must be forwarded by `F` through `onBackdoor`). Because `close` uses
+resource indexed by `(κ, C)` with no direct raw resource port for the environment or the
+adversary; all resource calls are mediated by `F`, either through a permitted (including
+corrupted) party activation via `onInput` or through `onBackdoor`. Because `close` uses
 `Machine.comp`, `R κ C` is initialized before `F.init κ C`. -/
 @[expose] def HybridFunctionality.close (F : HybridFunctionality n In Out BackQ BackR G)
     (R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G) : Protocol n In Out BackQ BackR :=

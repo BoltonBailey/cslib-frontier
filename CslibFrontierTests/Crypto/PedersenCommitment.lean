@@ -29,6 +29,16 @@ open scoped NNReal
 def d23 : schnorrGroups.Desc :=
   ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
+/-- Checked `rfl` layout equality confirming that migrating `PedersenKey` from `Σ` to a
+`structure` with `enc_structure` preserves the exact encoded key words. -/
+example {F : PrimeOrderGroupFamily} (d : F.Desc) (h : F.Carrier d) :
+    F.encPedersenKey ⟨d, h⟩ = encPair F.encDesc encBits (d, F.encode d h) :=
+  rfl
+
+example {F : PrimeOrderGroupFamily} (d : F.Desc) (h : F.Carrier d) :
+    F.pedersenScheme.encodeKey ⟨d, h⟩ = encPair F.encDesc encBits (d, F.encode d h) :=
+  rfl
+
 /-- With generator `g = 2` and commitment key `h = 2 ^ 3 mod 23 = 8`, committing to `m = 4` with
 randomness `r = 5` computes `2 ^ 4 · 8 ^ 5 = 2 ^ 19 ≡ 2 ^ 8 = 3 (mod 23)`. -/
 example : schnorrGroups.encodePedersenCommit (d23, Nat.bits 8, 4, 5) = Nat.bits 3 := by decide

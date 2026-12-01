@@ -115,15 +115,15 @@ variable (oracle : {ι : Type} → LEQuery α ι → ι)
 or not, under every oracle. -/
 theorem countQueries_slotBinM_le (k : α) (rest : List (Triple α β)) :
     (slotBinM LEQuery.ask k rest).countQueries oracle ≤ Nat.clog 2 (rest.length + 1) := by
-  induction hn : rest.length using Nat.strong_induction_on generalizing rest with
-  | _ n ih =>
+  induction rest using (_root_.measure List.length).wf.induction with
+  | h rest ih =>
     rcases rest with _ | ⟨e, l⟩
     · simp
-    · simp only [List.length_cons] at hn
-      have hsub : ∀ l' : List (Triple α β), l'.length ≤ (l.length + 1) / 2 →
-          (slotBinM LEQuery.ask k l').countQueries oracle + 1 ≤ Nat.clog 2 (n + 1) :=
-        fun l' hl' => (Nat.add_le_add_right (ih _ (by omega) l' rfl) 1).trans
-          (Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega))
+    · have hsub : ∀ l' : List (Triple α β), l'.length ≤ (l.length + 1) / 2 →
+          (slotBinM LEQuery.ask k l').countQueries oracle + 1 ≤ Nat.clog 2 (l.length + 1 + 1) :=
+        fun l' hl' =>
+          (Nat.add_le_add_right (ih l' (show l'.length < (e :: l).length by simp; omega)) 1).trans
+            (Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega))
       have ht := hsub ((e :: l).take ((l.length + 1) / 2)) (by simp)
       have hd := hsub (l.drop ((l.length + 1) / 2)) (by simp; omega)
       rw [slotBinM_cons]
@@ -160,8 +160,13 @@ theorem countQueries_lookupBinQ_le_of_occupied (ht : 0 < t) (hk : tr.rootKeys �
         zero_add]
       generalize (slotBinM LEQuery.ask k rest).eval oracle = i
       rcases hc' : (node first rest).children[i]? with _ | c
-      · rcases rest[i]? with _ | e <;> simp <;> grind
-      · have := hB i c hc'; rcases rest[i]? with _ | e <;> simp <;> grind)
+      · rcases rest[i]? with _ | e
+        · simp; omega
+        · by_cases hk : oracle (.le e.1 k) = true <;> simp [hk]
+      · have := hB i c hc'
+        rcases rest[i]? with _ | e
+        · simp; omega
+        · by_cases hk : oracle (.le e.1 k) = true <;> simp [hk]; omega)
     hk hc
 
 /-- Rank by binary in-node search makes at most `⌈log₂ (2 * t)⌉` comparisons per level, under
@@ -262,8 +267,7 @@ theorem rankBinQ_upperBound :
 theorem lookupBinQ_upperBound_size :
     UpperBound (fun p : WFInput α β t => lookupBinQ p.val.2 p.val.1) (fun p => p.val.1.size)
       (fun n => (Nat.clog 2 (2 * t) + 1) * (Nat.log t ((n + 1) / 2) + 1)) :=
-  UpperBound.of_pointwise
-    (fun _ _ h => Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.log_mono_right (by omega))))
+  UpperBound.of_pointwise (monotone_mul_log_size _ t)
     fun oracle p => countQueries_lookupBinQ_le_log oracle p.property p.val.2
 
 /-- Rank by binary in-node search in a well-formed tree of at most `n` entries makes at most
@@ -271,8 +275,7 @@ theorem lookupBinQ_upperBound_size :
 theorem rankBinQ_upperBound_size :
     UpperBound (fun p : WFInput α β t => rankBinQ p.val.2 p.val.1) (fun p => p.val.1.size)
       (fun n => Nat.clog 2 (2 * t) * (Nat.log t ((n + 1) / 2) + 1)) :=
-  UpperBound.of_pointwise
-    (fun _ _ h => Nat.mul_le_mul_left _ (Nat.succ_le_succ (Nat.log_mono_right (by omega))))
+  UpperBound.of_pointwise (monotone_mul_log_size _ t)
     fun oracle p => countQueries_rankBinQ_le_log oracle p.property p.val.2
 
 end UpperBounds

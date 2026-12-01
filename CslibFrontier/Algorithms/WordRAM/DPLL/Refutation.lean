@@ -249,22 +249,15 @@ theorem decodeTree_preorder (φ : CNF ℕ) :
     cases hs : status φ π with
     | sat => cases fuel <;> simp [dfs, hs] at hd
     | conflict =>
-      have hany := any_falsifies_of_status_eq_conflict hs
-      have hidx : φ.findIdx (Falsifies π) < φ.length := List.findIdx_lt_length_of_exists
-        (by simpa using hany)
-      have hp : preorder φ (logOut φ) fuel π = [clauseAddr φ (φ.findIdx (Falsifies π))] := by
-        cases fuel <;> simp [preorder, logOut, hs]
-      have ht : searchTree φ fuel π = .leaf (falsifiedClause φ π) := by
-        cases fuel <;> simp [searchTree, hs]
-      rw [hp] at hk ⊢
-      obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by simp at hk; omega⟩
-      rw [ht, List.singleton_append, decodeTree, ite_eq_left (clauseAddr_lt hidx),
-        clauseAt_clauseAddr]
-      rfl
+      have hidx : φ.findIdx (Falsifies π) < φ.length :=
+        List.findIdx_lt_length_of_exists (by simpa using any_falsifies_of_status_eq_conflict hs)
+      cases k with
+      | zero => cases fuel <;> simp [preorder, logOut, hs] at hk
+      | succ k =>
+        cases fuel <;> simp only [preorder, logOut, searchTree, falsifiedClause, hs,
+          List.singleton_append, decodeTree, ite_eq_left (clauseAddr_lt hidx), clauseAt_clauseAddr]
     | branch l =>
       obtain ⟨fuel, rfl, hlen⟩ := length_openVars_cons_le hs hf
-      have hlen₁ := hlen l rfl
-      have hlen₂ := hlen l.negate rfl
       rw [dfs, hs, Option.or_eq_none_iff] at hd
       have hp : preorder φ (logOut φ) (fuel + 1) π =
           (2 + (φ.flatMap encodeClause).length + litCode l) ::
@@ -273,17 +266,15 @@ theorem decodeTree_preorder (φ : CNF ℕ) :
       rw [hp] at hk ⊢
       simp only [List.length_cons, List.length_append] at hk
       obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
-      have ih₁ := decodeTree_preorder φ fuel _ hlen₁ hd.1 k (by omega)
+      have ih₁ := decodeTree_preorder φ fuel _ (hlen l rfl) hd.1 k (by omega)
         (preorder φ (logOut φ) fuel (l.negate :: π) ++ rest)
-      have ih₂ := decodeTree_preorder φ fuel _ hlen₂ hd.2 k (by omega) rest
+      have ih₂ := decodeTree_preorder φ fuel _ (hlen l.negate rfl) hd.2 k (by omega) rest
       rw [List.cons_append, decodeTree, ite_eq_right (by omega), Nat.add_sub_cancel_left,
         List.append_assoc, ih₁]
       simp only [ih₂]
       obtain ⟨v, b⟩ := l
-      cases b
-      · simp [searchTree, hs, litCode, litCodeBy, Std.Sat.Literal.negate]
-      · simp [searchTree, hs, litCode, litCodeBy, Std.Sat.Literal.negate]
-        omega
+      cases b <;> simp [searchTree, hs, litCode, litCodeBy, Std.Sat.Literal.negate]
+      omega
   termination_by fuel => fuel
 
 /-- **The output determines a tree-like refutation**: on an unsatisfiable formula, the words of the
@@ -325,30 +316,25 @@ theorem findLoop_spec (π : List (Literal ℕ)) (ψ : CNF ℕ) (x : Data 32) (N 
     obtain ⟨hpc, hpψ⟩ := holdsList_append_iff.mp hcl
     obtain ⟨hlen, hlits⟩ := holdsList_cons_iff.mp hpc
     simp only [length_encodeClauseBy] at hpψ
-    have hpψ' : HoldsList (x.regs ptr + 1 + c.length) (ψ.flatMap encodeClause) x.mem := by
-      rwa [show x.regs ptr + 1 + c.length = x.regs ptr + (c.length + 1) by omega]
+    have hpψ' : HoldsList (x.regs ptr + 1 + c.length) (ψ.flatMap encodeClause) x.mem :=
+      Nat.add_right_comm (x.regs ptr) 1 c.length ▸ hpψ
     have hNψ : ∀ c ∈ ψ, ∀ l ∈ c, l.1 < N := fun c' h => hN c' (by simp [h])
-    have hfψ : ¬ Falsifies π c = true → ψ.any (Falsifies π) = true := fun h => by
-      simpa [h] using hf
     have hNc := hN c (by simp)
     obtain ⟨hcnt, -⟩ := foldl_litStep π c ⟨0, 0, false, none⟩
     refine WP.exists_execWithin (WP.loop_iter (by simp [Cond.holds_eq, haux, hone]) ?_)
-    unfold findBody
-    wram_exec [hlen, hone, hzero]
+    wram_exec [findBody, hlen, hone, hzero]
     wram_call (litLoop_spec (w := w) π c ⟨0, 0, false, none⟩ _ N ..) framed
       with v₂ m₂ ⟨rfl, ⟨hcnt₂, -⟩, hp₂⟩
     rw [hcnt] at hcnt₂
     by_cases hc : Falsifies π c = true
-    · have h0 : (notFalse π c).length = 0 := by
-        rw [List.length_eq_zero_iff, notFalse_eq_nil_iff]; exact hc
-      wram_exec [hcnt₂, h0, hzero]
+    · wram_exec [hcnt₂, List.length_eq_zero_iff.2 ((notFalse_eq_nil_iff π c).2 hc), hzero]
       refine WP.of_execWithin (ExecWithin.loop_exit (by wram_simp [Cond.holds_eq, hone])) ?_
       refine ⟨by omega, ?_⟩
       wram_simp [List.findIdx_cons, hc]
       simp
     · have h0 : (notFalse π c).length ≠ 0 := by
         rwa [Ne, List.length_eq_zero_iff, notFalse_eq_nil_iff]
-      have hfψ' := hfψ hc
+      have hfψ' : ψ.any (Falsifies π) = true := by simpa [hc] using hf
       wram_exec [hcnt₂, h0, hzero]
       wram_call (ih _ ..) framed with v₃ m₃ ⟨rfl, hp₃⟩
       refine ⟨by omega, rfl, ?_⟩
@@ -376,8 +362,7 @@ theorem logConflict_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
   have hout : logOut φ (Trail.lits t) = [clauseAddr φ (φ.findIdx (Falsifies (Trail.lits t)))] := by
     simp only [logOut, hc]
   refine WP.exists_execWithin ?_
-  unfold logConflict
-  wram_exec [h2, h1]
+  wram_exec [logConflict, h2, h1]
   wram_call (findLoop_spec (w := w) (Trail.lits t) φ _ N ..) framed [*] with v m ⟨rfl, hptr⟩
   wram_exec [*]
   wram_simp [*]
@@ -399,8 +384,7 @@ theorem logBranch_spec (φ : CNF ℕ) (N T : ℕ) (l : Literal ℕ) (t : Trail) 
   have hmem' := hmem.update_ge (a := T + 4 * N + 2 + log.length) (by omega) (T + litCode l)
   have hlog' := hlog.append_one (T + litCode l)
   refine WP.exists_execWithin ?_
-  unfold logBranch
-  wram_exec [*]
+  wram_exec [logBranch, *]
   wram_simp [*]
   exact ⟨by simp, by simp; omega⟩
 
@@ -439,8 +423,8 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
     have hstep := Trail.step_of_status_eq_conflict hstat
     rw [hc, Bool.toNat_true] at hconf
     wram_exec [hconf, h1]
-    wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁ h₁
-    obtain ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩ := h₁
+    wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁
+      ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩
     have hs₁ : StateAt φ N T (Data.havoc logConflict (x.havoc scan v x.mem) v₁ m₁) t := by
       wram_simp [*]
     refine WP.seq ?_
@@ -458,13 +442,12 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       obtain ⟨hh₂, hz₂⟩ := outputList_eq_iff.1 hl₂
       have hz₂' : m₂ (T + 4 * N + 1) = 0 := (holdsList_cons_iff.1 hz₂).1
       wram_exec [hgo₂, hz]
-      unfold fixHeader
-      wram_exec [*, hlen', e₁]
+      wram_exec [fixHeader, *, hlen', e₁]
       refine ⟨by wram_simp [*], by wram_simp [*], ?_⟩
       rw [outputList_eq_iff]
       wram_simp [*]
       refine ⟨by simp [answerLog, hlen'], ?_⟩
-      rw [answerLog, holdsList_cons_iff, show T + 4 * N + 1 + 1 = T + 4 * N + 2 by omega]
+      rw [answerLog, holdsList_cons_iff]
       exact ⟨by rw [Function.update_of_ne (by omega)]; exact hz₂',
         hlog₂.frame fun a ha _ => Function.update_of_ne (by omega) _ _⟩
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
@@ -489,13 +472,12 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
         simp [logOut, ← hπdef, hstat, ← hT]
       wram_exec [hconf, halls, h1]
       wram_call (push_spec (w := w) φ N T _ t _ hs' (by wram_simp; exact hcode) hv hun hfit')
-        framed with v₂ m₂ ⟨hs₂, hfr₂⟩
+        framed with v₂ m₂ ⟨⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩, hfr₂⟩
       have hl₂ : LogAt N T (Data.havoc push (x.havoc scan v x.mem) v₂ m₂) log := by
         wram_simp [*]
         exact hlog.frame fun a ha _ => by simpa using hfr₂ a (by omega)
       have hs₂' : StateAt φ N T (Data.havoc push (x.havoc scan v x.mem) v₂ m₂)
           (⟨nextLiteral φ π, false⟩ :: t) := by
-        obtain ⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩ := hs₂
         wram_simp [*]
         exact hmem₂
       wram_call (logBranch_spec (w := w) φ N T _ t log _ hs₂' hl₂ hfit) framed
@@ -531,18 +513,15 @@ theorem mainLoopLog_spec (φ : CNF ℕ) (N T : ℕ) :
       obtain ⟨hgo', hout, hlist⟩ := hys
       have hone : y.regs one = 1 := (hy.regs_eq (by decide)).trans h1
       have hx : ¬(Cond.eq go one).Holds y := by simp [Cond.holds_eq, hgo', hone]
-      refine ⟨y, (ExecWithin.loop_iter hc hy (ExecWithin.loop_exit hx)).mono ?_, hout, ?_⟩
-      · simp only
-        nlinarith
-      · simpa [hst] using hlist
+      exact ⟨y, (ExecWithin.loop_iter hc hy (ExecWithin.loop_exit hx)).mono (by nlinarith),
+        hout, by simpa [hst] using hlist⟩
     · rename_i t' hst
       rw [hst] at hys hy
       obtain ⟨hs', hl'⟩ := hys
       obtain ⟨z, hz, hzo, hzl⟩ := mainLoopLog_spec φ N T k t' _ y a hs' hl'
         (hfit.of_le (by simp only [List.length_append]; omega)) h
-      refine ⟨z, (ExecWithin.loop_iter hc hy hz).mono ?_, hzo, by simpa [hst] using hzl⟩
-      simp only
-      nlinarith
+      exact ⟨z, (ExecWithin.loop_iter hc hy hz).mono (by nlinarith),
+        hzo, by simpa [hst] using hzl⟩
 
 /-- The run of the search, `nodes` steps long, ends with the answer of the search, and its log is
 the output of the variant. -/
@@ -553,31 +532,23 @@ private theorem run_nodes (N : ℕ) (φ : CNF ℕ) :
   have hlen : (openVars φ (Trail.lits [])).length ≤ depth φ := by
     simp [Trail.lits, openVars_nil, depth]
   have hrun := Trail.run_add_nodes φ (depth φ) [] 0 hlen
-  rw [Nat.zero_add] at hrun
-  simp only [Trail.lits_nil] at hrun
+  simp only [Nat.zero_add, Trail.lits_nil] at hrun
   unfold Trail.answer refutationWords
   cases hd : dfs φ (depth φ) [] with
   | some π =>
     rw [hd] at hrun
-    have hs : solve φ = .sat (assignment π) := (solve_eq_sat_iff_dfs).2 ⟨π, hd, rfl⟩
+    have hs : solve φ = .sat (assignment π) := solve_eq_sat_iff_dfs.2 ⟨π, hd, rfl⟩
     refine ⟨hrun, ?_⟩
-    have ha := answerList_answer N φ
-    unfold Trail.answer at ha
-    rw [hd] at ha
-    rw [hs, List.append_nil, ← ha]
-    rfl
+    simpa [answerLog, answerList, Trail.answer, hd, hs] using answerList_answer N φ
   | none =>
     rw [hd] at hrun
-    have hs : (solve φ).isSat = false := by rw [isSat_solve_eq_isSome_dfs, hd]; rfl
-    refine ⟨hrun, ?_⟩
+    have hs : (solve φ).isSat = false := by simp [isSat_solve_eq_isSome_dfs, hd]
     have hlog := Trail.runLog_add_nodes φ (logOut φ) (depth φ) [] 0 hlen hd
-    rw [Nat.zero_add] at hlog
-    simp only [Trail.lits_nil] at hlog
+    simp only [Nat.zero_add, Trail.lits_nil] at hlog
     cases hsol : solve φ with
-    | sat σ => rw [hsol] at hs; cases hs
+    | sat σ => exact Bool.noConfusion (hsol ▸ hs)
     | unsat c =>
-      rw [hlog]
-      simp [answerLog, answerWords, hsol, treeWords, Trail.backtrack]
+      exact ⟨hrun, by simp [hlog, answerLog, answerWords, hsol, treeWords, Trail.backtrack]⟩
 
 /-- **The variant on the word RAM** ends with the output `refutationWords N φ` at the address in
 `out`. -/
@@ -587,29 +558,21 @@ theorem solverLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c,
         (2 ^ (depth φ + 1) * (60 * (encode N φ).length + 78) + 10 * N + 14) ∧
       y.regs out = (encode N φ).length + 1 + 4 * N ∧
       outputList y.mem (y.regs out) = refutationWords N φ := by
-  set input := encode N φ with hinput
-  obtain ⟨L, hL⟩ : ∃ L, L = input.length := ⟨_, rfl⟩
-  obtain ⟨T, hT⟩ : ∃ T, T = L + 1 := ⟨_, rfl⟩
-  have hinputeq : input = N :: φ.flatMap encodeClause := rfl
-  have hLF : L = 1 + (φ.flatMap encodeClause).length := by simp [hL, hinputeq]; omega
-  rw [← hL] at hfit ⊢
+  have hLF : (encode N φ).length = 1 + (φ.flatMap encodeClause).length := Nat.add_comm _ 1
   have hnodes := Trail.nodes_lt φ (depth φ) []
-  have hfit' : Fits w (T + 5 * N + 3 + ([] : List ℕ).length + Trail.nodes φ (depth φ) []) :=
+  have hfit' : Fits w
+      ((encode N φ).length + 1 + 5 * N + 3 + ([] : List ℕ).length + Trail.nodes φ (depth φ) []) :=
     hfit.of_le (by simp only [List.length_nil]; omega)
-  have hm0 : (Data.init input : Data 32).mem 0 = L := by rw [Data.init_mem_zero, hL]
-  have hm1 : (Data.init input : Data 32).mem 1 = N := by
-    rw [Data.init_mem_succ]; simp [hinputeq]
-  have hmem : MemAt φ N T (Data.init input : Data 32).mem [] := by
-    rw [hT, hL]; exact memAt_init N φ hN
+  have hm1 : (Data.init (encode N φ) : Data 32).mem 1 = N := by
+    rw [Data.init_mem_succ]; rfl
   obtain ⟨hrun, hwords⟩ := run_nodes N φ
   refine WP.exists_execWithin ?_
-  unfold solverLog setup
-  wram_exec [Data.init_regs, hm0, hm1]
-  wram_call (mainLoopLog_spec φ N T _ [] [] _ (Trail.answer φ) ..) framed
-    [hmem, Data.init_regs, List.length_nil, holdsList_nil] with v m ⟨ho, hl⟩
+  wram_exec [solverLog, setup, Data.init_regs, Data.init_mem_zero, hm1]
+  wram_call (mainLoopLog_spec φ N ((encode N φ).length + 1) _ [] [] _ (Trail.answer φ) ..)
+    framed [memAt_init N φ hN, Data.init_regs, List.length_nil, holdsList_nil] with v m ⟨ho, hl⟩
   refine ⟨?_, by omega, by rw [ho, hl, List.nil_append, hwords]⟩
   have : Trail.nodes φ (depth φ) [] * (60 * (φ.flatMap encodeClause).length + 78) ≤
-      2 ^ (depth φ + 1) * (60 * L + 78) :=
+      2 ^ (depth φ + 1) * (60 * (encode N φ).length + 78) :=
     Nat.mul_le_mul hnodes.le (by omega)
   omega
 
@@ -644,10 +607,8 @@ theorem programLog_spec (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l ∈ c
       ExecutesList w programLog (State.init (encode N φ)) (refutationWords N φ) n := by
   obtain ⟨y, ⟨n, hn, he⟩, hyo, hyl⟩ := solverLog_spec N φ hN hfit
   have hlen := length_refutationWords_le N φ
-  refine ⟨n + 1, by omega, ?_⟩
-  have := he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))
-  rw [hyl] at this
-  exact this
+  exact ⟨n + 1, by omega,
+    hyl ▸ he.executesList out (by rw [hyl, hyo]; exact hfit.of_le (by omega))⟩
 
 /-- **The variant takes an instruction per leaf of the search tree**: on an unsatisfiable
 formula, every halting run of the program on `encode N φ` takes at least as many instructions as
@@ -668,16 +629,13 @@ theorem leafCount_searchTree_le_of_executes (N : ℕ) (φ : CNF ℕ)
   obtain ⟨v', hv'⟩ := hex
   obtain ⟨-, rfl⟩ := hv'.unique h
   -- the words of the tree are in the output
-  have hsol : ∃ c, solve φ = .unsat c := by
-    cases hs : solve φ with
-    | sat σ => exact absurd ⟨σ, solve_sat hs⟩ hφ
-    | unsat c => exact ⟨c, rfl⟩
-  obtain ⟨c, hc⟩ := hsol
-  have hw : refutationWords N φ = 0 :: treeWords φ := by
-    simp [refutationWords, answerWords, hc]
-  have hout : outputList y.mem (L + 1 + 4 * N) = 0 :: treeWords φ := by rw [← hyo, hyl, hw]
-  obtain ⟨-, hcells⟩ := outputList_eq_iff.1 hout
-  obtain ⟨-, htree⟩ := holdsList_cons_iff.1 hcells
+  cases hc : solve φ with
+  | sat σ => exact absurd ⟨σ, solve_sat hc⟩ hφ
+  | unsat c =>
+  have hout : outputList y.mem (L + 1 + 4 * N) = 0 :: treeWords φ := by
+    simpa [← hyo, refutationWords, answerWords, hc] using hyl
+  obtain ⟨-, -, htree⟩ : _ ∧ _ ∧ HoldsList (L + 1 + 4 * N + 1 + 1) (treeWords φ) y.mem := by
+    simpa [outputList_eq_iff, holdsList_cons_iff] using hout
   have hb := hrun.block_lowerBound ⟨L + 1 + 4 * N + 1 + 1, (treeWords φ).length⟩ fun i => by
     simp only
     rw [htree.get i i.isLt, Data.init_mem_of_length_lt (by omega)]
@@ -686,8 +644,7 @@ theorem leafCount_searchTree_le_of_executes (N : ℕ) (φ : CNF ℕ)
   have hleaf := leafCount_searchTree_le_length_preorder φ (logOut φ)
     (fun π hπ => by unfold logOut; cases hs : status φ π <;> simp_all) (depth φ) []
     (by simp [openVars_nil, depth]) (dfs_eq_none_of_not_satisfiable hφ)
-  simp only at hb
-  unfold treeWords at hb
+  dsimp only [treeWords] at hb
   omega
 
 /-- **The running time in the form `c · 2 ^ N · E`**: the variant halts within `301 · 2 ^ N · E`
@@ -703,19 +660,8 @@ theorem programLog_spec_pow (N : ℕ) (φ : CNF ℕ) (hN : ∀ c ∈ φ, ∀ l �
   set E := (encode N φ).length
   have hE : 1 ≤ E := by simp [E, encode]
   have hd' : 2 ^ (depth φ + 1) ≤ 2 * 2 ^ N := by rw [Nat.pow_succ] at hd; omega
-  have hp : 1 ≤ 2 ^ N := Nat.one_le_two_pow
-  have hNp : N < 2 ^ N := Nat.lt_two_pow_self
-  have h₁ : 2 ^ (depth φ + 1) * (60 * E + 78) ≤ 2 * 2 ^ N * (138 * E) :=
-    Nat.mul_le_mul hd' (by omega)
-  have h₂ : 10 * N ≤ 10 * (2 ^ N * E) := by
-    have : 2 ^ N ≤ 2 ^ N * E := Nat.le_mul_of_pos_right _ hE
-    omega
-  have h₃ : 15 ≤ 15 * (2 ^ N * E) := by
-    have : 1 ≤ 2 ^ N * E := Nat.mul_pos hp hE
-    omega
-  have : 2 * 2 ^ N * (138 * E) = 276 * (2 ^ N * E) := by ring
-  have : 301 * 2 ^ N * E = 301 * (2 ^ N * E) := by ring
-  omega
+  linarith [Nat.mul_le_mul_right (60 * E + 78) hd', Nat.mul_le_mul_left (2 ^ N) hE,
+    Nat.one_le_two_pow (n := N), Nat.lt_two_pow_self (n := N)]
 
 /-- **The variant takes `2 ^ Ω(n log n)` instructions on the pigeonhole formulas.** For `m > n`, an
 injective map `f` numbering the variables of `PHP^m_n` below `N`, and a word size `w` that fits

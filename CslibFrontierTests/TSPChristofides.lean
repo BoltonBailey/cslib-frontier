@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
 
 /-!
-# Worked examples of Christofides' algorithm
+# Worked examples of the exhaustive-matching Christofides prototype
 
-These kernel-checked examples (using no `native_decide`) exercise
-`Cslib.Algorithms.Lean.TSP.christofides` and `Cslib.Complexity.TSP.christofidesTour`:
+These kernel-checked examples (using no `native_decide`) exercise the exhaustive-matching
+prototype `Cslib.Algorithms.Lean.TSP.christofidesExhaustive`, its distance-matrix wrapper
+`Cslib.Complexity.TSP.christofidesExhaustiveTour`, and the combinatorial ratio step
+`two_mul_cycleCost_shortcutTour_le_three_mul`:
 
 1. An uneven star on four cities: centre `0` at distance `2` from the leaves `1, 2, 3`, with
    leaf distances `d(1, 2) = 3` and `d(1, 3) = d(2, 3) = 4`. Kruskal's tree is the star, all four
@@ -84,18 +86,18 @@ example : eulerCircuit ([(0, 1), (0, 2), (0, 3)] ++ [(0, 3), (1, 2)] : List (Fin
   decide +kernel
 
 /-- Shortcutting keeps the last visit to each city. -/
-theorem christofides_star : christofides δStar = [1, 2, 3, 0] := by
-  rw [christofides, kruskalEdges_star]
+theorem christofidesExhaustive_star : christofidesExhaustive δStar = [1, 2, 3, 0] := by
+  rw [christofidesExhaustive, kruskalEdges_star]
   decide +kernel
 
-theorem christofidesTour_star : christofidesTour star = [1, 2, 3, 0] := by
-  change (christofides δStar).map Fin.val = _
-  rw [christofides_star]
+theorem christofidesExhaustiveTour_star : christofidesExhaustiveTour star = [1, 2, 3, 0] := by
+  change (christofidesExhaustive δStar).map Fin.val = _
+  rw [christofidesExhaustive_star]
   decide +kernel
 
 /-- The tour has length `11`. -/
-example : tourLength star (christofidesTour star) = 11 := by
-  rw [christofidesTour_star]
+example : tourLength star (christofidesExhaustiveTour star) = 11 := by
+  rw [christofidesExhaustiveTour_star]
   decide +kernel
 
 /-- The Hamiltonian cycles through `0, 1, 2, 3` have lengths `11`, `11` and `12`, so the tour is
@@ -103,9 +105,9 @@ optimal here. -/
 example : [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3]].map (tourLength star) = [11, 12, 11] := by
   decide +kernel
 
-/-- The guarantee applied to the tour `[0, 1, 2, 3]` of length `11`. -/
-example : 2 * tourLength star (christofidesTour star) ≤ 3 * 11 :=
-  two_mul_tourLength_christofidesTour_le_three_mul_of_mem (x := ⟨star, 11⟩) star_isMetric
+/-- The prototype ratio bound applied to the tour `[0, 1, 2, 3]` of length `11`. -/
+example : 2 * tourLength star (christofidesExhaustiveTour star) ≤ 3 * 11 :=
+  two_mul_tourLength_christofidesExhaustiveTour_le_three_mul_of_mem (x := ⟨star, 11⟩) star_isMetric
     ⟨[0, 1, 2, 3], by decide +kernel, by decide +kernel⟩
 
 /-! ### 2. Nonvacuity of the bound for any tree and matching -/
@@ -127,13 +129,15 @@ example : 2 * cycleCost δStar (shortcutTour (kruskalEdges (completeEdges δStar
 
 /-! ### 3. Edge cases -/
 
-example : christofidesTour [] = [] := by decide +kernel
+example : christofidesExhaustiveTour [] = [] := by decide +kernel
 
 /-- One city: the tour is the city alone, and costs the diagonal entry. -/
-example : christofidesTour [[5]] = [0] ∧ tourLength [[5]] (christofidesTour [[5]]) = 5 := by
-  have h : christofidesTour [[5]] = [0] := by
-    change (christofides (finDist [[5]])).map Fin.val = _
-    rw [christofides, kruskalEdges,
+example :
+    christofidesExhaustiveTour [[5]] = [0] ∧
+      tourLength [[5]] (christofidesExhaustiveTour [[5]]) = 5 := by
+  have h : christofidesExhaustiveTour [[5]] = [0] := by
+    change (christofidesExhaustive (finDist [[5]])).map Fin.val = _
+    rw [christofidesExhaustive, kruskalEdges,
       show completeEdges (finDist [[5]]) = [⟨0, 0, 5⟩] by decide +kernel, sortEdges_singleton]
     decide +kernel
   rw [h]

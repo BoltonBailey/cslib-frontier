@@ -34,6 +34,7 @@ produce graphs above the fixed positive gap, with all endpoints in the declared 
 * `Cslib.PCP.Encoded.satisfiable_gapGraph_iff`: completeness and qualitative soundness.
 * `Cslib.PCP.Encoded.gap_le_unsatVal_gapGraph`: the fixed positive soundness gap.
 * `Cslib.PCP.Encoded.isPolyTime_gapGraph`: a uniform certificate for the complete reduction.
+* `Cslib.PCP.Encoded.exists_edge_bound_gapGraph`: a polynomial bound in the size of the split CNF.
 
 ## References
 
@@ -55,6 +56,28 @@ attribute [local instance] Cslib.PCP.HadamardTester.instFinEnumBool
 def gapGraph {V : Type} [DecidableEq V] (φ : CNF V) :
     Graph (SelectedAlphabet → SelectedAlphabet → Bool) :=
   (Graph.ofCompactCNF φ.to3CNF).composeSelectedEnumerated.arithmeticAmplify
+
+/-- The number of edges is polynomial in the clause count after width-three splitting.
+The constants are independent of the formula and its variable type. -/
+theorem exists_edge_bound_gapGraph :
+    ∃ C d : ℕ, ∀ {V : Type} [DecidableEq V] (φ : CNF V),
+      (gapGraph φ).edges.length ≤ C * (φ.to3CNF.length + 1) ^ d := by
+  obtain ⟨C, d, h⟩ := Graph.exists_edge_bound_arithmeticAmplify
+  let A := 3 * Nat.card (Fin 5 × HadamardTester.Rand (Fin 3 → Bool)) * 6
+  refine ⟨C * (A + 1) ^ d, d, fun {V} _ φ => ?_⟩
+  let g := (Graph.ofCompactCNF φ.to3CNF).composeSelectedEnumerated
+  have hg : g.edges.length = A * φ.to3CNF.length := by
+    simp only [g, Graph.length_edges_composeSelectedEnumerated,
+      Graph.length_edges_ofCompactCNF, Fintype.card_eq_nat_card, A]
+    ring
+  have hsize : g.edges.length + 1 ≤ (A + 1) * (φ.to3CNF.length + 1) := by
+    rw [hg, Nat.add_mul, Nat.mul_add, one_mul]
+    omega
+  calc (gapGraph φ).edges.length
+      ≤ C * (g.edges.length + 1) ^ d := h g
+    _ ≤ C * ((A + 1) * (φ.to3CNF.length + 1)) ^ d :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsize _)
+    _ = C * (A + 1) ^ d * (φ.to3CNF.length + 1) ^ d := by rw [mul_pow, Nat.mul_assoc]
 
 /-- The whole reduction is polynomial-time in any efficiently computed input formula. Variable
 names retain their supplied encoding until compaction, including sparse or repeated names. -/

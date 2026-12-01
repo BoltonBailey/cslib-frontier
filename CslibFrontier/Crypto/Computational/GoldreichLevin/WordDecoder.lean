@@ -95,7 +95,7 @@ theorem listStrictMajority_nonzeroSelectors (count : ℕ) (vote : List Bool → 
     simp [indices, hall]
   have heq : nonzeroSelectors count =
       indices.map (fun s => List.ofFn (fun i => decide (i ∈ s))) := by
-    simp only [nonzeroSelectors, enumList, indices, sel, List.filter_map, List.map_map,
+    simp only [nonzeroSelectors, enumList_eq_map_ofFn, indices, sel, List.filter_map, List.map_map,
       Function.comp_def, BitString.supportEquiv_apply, Finset.mem_filter,
       Finset.mem_univ, true_and, Bool.decide_coe]
     congr 2 with guess : 1
@@ -196,7 +196,8 @@ theorem wordCandidates_eq_map {n k : ℕ} (predictor : List Bool → Bool)
     wordCandidates predictor n (List.ofFn (fun i => List.ofFn (masks i))) (enumList k) =
       (candidateList (fun query => predictor (List.ofFn query)) masks).map List.ofFn := by
   rw [wordCandidates, ← nonzeroSelectors]
-  simp only [enumList, candidateList, List.map_map, Function.comp_def, wordCandidate_eq_ofFn]
+  simp only [enumList_eq_map_ofFn, candidateList, List.map_map, Function.comp_def,
+    wordCandidate_eq_ofFn]
 
 /-- Return the first matching candidate, defaulting to a zero word of the input dimension. -/
 def wordCheckCandidates (f : List Bool → List Bool) (dimension : ℕ) (image : List Bool)

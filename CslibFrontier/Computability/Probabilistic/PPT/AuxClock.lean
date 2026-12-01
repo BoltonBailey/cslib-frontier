@@ -21,7 +21,7 @@ frame (input a) ++ z`, while its polynomial step bound `c * ((input a).length + 
 function of the primary input length `(input a).length` alone.
 
 `IsPPTWithAux` and `IsOraclePPTWithAux` capture this machine contract for closed and oracle
-probabilistic programs. Because `frame (input a)` is self-delimiting (`unframe (frame (input a) ++
+probabilistic programs. Because `frame (input a)` is self-delimiting (`undelimit (frame (input a) ++
 z) = input a`), a machine can recover the primary input length from the combined input tape without
 scanning `z`. Since a machine run under any polynomial-time computable clock is clean
 (`Cslib.Probability.IsOraclePPTOn.runOracle_of_clock`), every `IsOraclePPTWithAux`

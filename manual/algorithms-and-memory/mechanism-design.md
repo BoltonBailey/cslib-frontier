@@ -459,8 +459,10 @@ evaluation (`expectedCost = 1/4` at `1/2`), and `constantZero2` failing every ap
 ## Deterministic Strategyproof Location on Intervals, Trees, and Cyclic Graphs
 
 Building on single-peaked metric preferences over `MetricGraph` tree and cycle geometry, three
-modules characterize deterministic strategyproof onto mechanisms following
-[Moulin][moulin80] (primary paper not read directly) and [Schummer and Vohra][schummervohra02] (author preprint, Theorems 1 and 2):
+modules formalize deterministic strategyproof onto mechanisms following
+[Moulin][moulin80] (primary paper not read directly) and [Schummer and Vohra][schummervohra02]
+(author preprint: Theorem 1 on trees, and the shortest-cycle / pure-cycle-graph step toward
+Theorem 2; arbitrary-cycle dictatorship remains open under issue #4327):
 
 * [FacilityLocation.Interval](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Interval.lean):
   formalizes Moulin's generalized median rules via
@@ -481,7 +483,9 @@ modules characterize deterministic strategyproof onto mechanisms following
   describes the correspondence. The source's Theorem 1 (p. 15) states only strategyproofness; the
   strong group strategyproofness is an extension proved here.
 * [FacilityLocation.Cycle](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean):
-  proves cycle dictatorship on graphs with cycles: for any shortest closed cycle (`IsShortestCycle W c`),
+  proves the shortest-cycle and pure-cycle-graph step toward Theorem 2 (not arbitrary-cycle
+  dictatorship, which remains open under issue #4327): for any shortest closed cycle
+  (`IsShortestCycle W c`),
   `exists_cycleDictator_of_isShortestCycle` shows every deterministic strategyproof onto mechanism
   restricts to a dictatorship on profiles supported on `Set.range (circleMap ...)`,
   `exists_cycleDictator_of_not_isAcyclic` yields a shortest-cycle dictatorship whenever
@@ -520,15 +524,42 @@ objectives, multiple-facility (`k ≥ 2`) location, and impossibility/lower-boun
 `1 ≤ α`.
 
 For social choice, Arrow's theorem and the Gibbard–Satterthwaite theorem are formalized for strict
-individual rankings. A finite electorate is necessary, but the infinite-electorate counterexample
-built from a nonprincipal ultrafilter (Fishburn 1970) is not formalized. Also not formalized are the
-corollary for individual weak orders, May's theorem, quantitative (Kalai) versions of Arrow's
-theorem, and the complexity of winner determination and manipulation. See `ROADMAP.md` and issue
-#3282.
+individual rankings and for weak individual orders:
+[WeakOrder](../../CslibFrontier/GameTheory/SocialChoice/WeakOrder.lean) proves Arrow's
+impossibility theorem on weak profiles
+(`WeakSocialWelfareFunction.isDictatorial_of_isPareto_of_isIIA`) under weak Pareto, independence
+of irrelevant alternatives, a finite electorate, and at least three alternatives, together with
+Fishburn's 1970 infinite-electorate counterexample built from a nonprincipal ultrafilter
+(`SocialWelfareFunction.exists_isPareto_and_isIIA_and_not_isDictatorial`); May's theorem on two
+alternatives is in [May](../../CslibFrontier/GameTheory/SocialChoice/May.lean), and
+Gibbard–Satterthwaite for weak individual orders is in
+[WeakGibbardSatterthwaite](../../CslibFrontier/GameTheory/SocialChoice/WeakGibbardSatterthwaite.lean).
+The complexity of winner determination and manipulation is not formalized. See `ROADMAP.md` and
+issue #3282.
+
+Kalai's Fourier-analytic version of Arrow's theorem for 3-candidate Condorcet elections is in
+[CondorcetElection](../../CslibFrontier/Foundations/BooleanAnalysis/CondorcetElection.lean)
+[odonnell14]. Under impartial culture for a single 2-candidate rule `f`, the probability of a
+Condorcet winner is `3/4 - 3/4 Stab_{-1/3}[f]` (`Cslib.BitString.condorcetWinnerProb_eq`). A rule
+that always gives a winner and elects the first candidate under unanimous support is a dictator
+(`Cslib.BitString.exists_eq_of_forall_exists_isCondorcetWinner`), and three unanimous rules that
+always give a winner agree and are the same dictator
+(`Cslib.BitString.eq_of_forall_exists_isCondorcetWinner`,
+`Cslib.BitString.exists_forall_eq_of_forall_exists_isCondorcetWinner`). The probability is at most
+`7/9 + 2/9 W¹[f]`, and with the Friedgut–Kalai–Naor theorem a rule whose probability is at least
+`1 - ε` is `14409/2 · ε`-close to a dictator or a negated dictator.
+[CondorcetLimits](../../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) adds
+Guilbaud's formula, the limit `(3/(2π)) arccos(-1/3)` of the probability for majority
+(`Cslib.BitString.tendsto_condorcetWinnerProb_majority`), and the bound
+`7/9 + 4/(9π) + o(1)` for rules whose degree-one Fourier coefficients are all equal
+(`Cslib.BitString.eventually_condorcetWinnerProb_le`). Arrow's theorem for more than three
+candidates is not formalized
+([#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
 
 [alonfeldmanprocacciatennenholtz10]: ../sources.md#alonfeldmanprocacciatennenholtz10
 [hartline21]: ../sources.md#hartline21
 [moulin80]: ../sources.md#moulin80
 [nisan07]: ../sources.md#nisan07
+[odonnell14]: ../sources.md#odonnell14
 [procacciatennenholtz13]: ../sources.md#procacciatennenholtz13
 [schummervohra02]: ../sources.md#schummervohra02

@@ -157,6 +157,24 @@ noncomputable def beaverTripleWorld (p m : ℕ) [NeZero p] :
     MultiOracleWorld (beaverTripleSpec p m) :=
   fun _ q => beaverTripleFunctionality p m q
 
+/-- `beaverTripleFunctionality p m` is distributed as sampling uniform additive mask share pairs
+`ab : Fin m → ZMod p × ZMod p`, invoking `sharedMulFunctionality m ab` to sample additive shares
+of `(∑ i, (ab i).1) * (∑ i, (ab i).2)`, and assembling `fun i => ⟨(ab i).1, (ab i).2, c i⟩`. -/
+theorem eval_beaverTripleFunctionality_eq_bind_sharedMul (p m : ℕ) [NeZero p] (u : Fin m → Unit) :
+    ProbComp.eval (beaverTripleFunctionality p m u) =
+      (PMF.uniformOfFintype (Fin m → ZMod p × ZMod p)).bind fun ab =>
+        (ProbComp.eval (sharedMulFunctionality m ab)).map fun c i =>
+          ⟨(ab i).1, (ab i).2, c i⟩ := by
+  let e : ((Fin m → ZMod p) × (Fin m → ZMod p)) ≃ (Fin m → ZMod p × ZMod p) :=
+    { toFun := fun ⟨a, b⟩ i => (a i, b i)
+      invFun := fun ab => (fun i => (ab i).1, fun i => (ab i).2)
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun _ => rfl }
+  simp only [beaverTripleFunctionality, sharedMulFunctionality, pmf_norm, ProbComp.eval_uniform]
+  rw [← PMF.uniformOfFintype_map_equiv e, ← PMF.uniformOfFintype_prod]
+  simp only [pmf_norm, e]
+  rfl
+
 /-- Support characterization for `beaverTripleFunctionality`: an `m`-tuple of triple shares lies in
 the support if and only if `∑ i, (t i).c = (∑ i, (t i).a) * (∑ i, (t i).b)`. -/
 theorem mem_support_beaverTripleFunctionality_iff {p m : ℕ} [NeZero p] [NeZero m]
@@ -380,10 +398,10 @@ noncomputable def beaverMulSim (p m : ℕ) [NeZero p] (I : Finset (Fin m)) :
         msgsCompl ⟨j, Finset.mem_compl.mpr hj⟩
     let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
     return fun i =>
-      beaverViewOf i.1 (xyI i)
+      beaverViewOf i.val (xyI i)
         { a := aI i
           b := bI i
-          c := zI i - ((if i.1.val = 0 then op.1 * op.2 else 0) +
+          c := zI i - ((if i.val.val = 0 then op.1 * op.2 else 0) +
             op.1 * bI i + op.2 * aI i) }
         msgs
 
@@ -410,25 +428,15 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       let (a, b, cE) := q
       let msgs : Fin m → ZMod p × ZMod p := fun j => ((xy j).1 - a j, (xy j).2 - b j)
       let op : ZMod p × ZMod p := ∑ j : Fin m, msgs j
-      (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k,
+      (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k,
        I.restrict a, I.restrict b, Iᶜ.restrict msgs)) with q
   · rintro ⟨a₁, b₁, cE₁⟩ ⟨a₂, b₂, cE₂⟩ h
     simp only [Prod.mk.injEq] at h
     rcases h with ⟨hc, haI, hbI, hC⟩
-    have ha : a₁ = a₂ := by
-      ext j
-      by_cases hj : j ∈ I
-      · exact congrFun haI ⟨j, hj⟩
-      · have := congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩
-        simp only [Finset.restrict, Prod.mk.injEq] at this
-        exact sub_right_inj.mp this.1
-    have hb : b₁ = b₂ := by
-      ext j
-      by_cases hj : j ∈ I
-      · exact congrFun hbI ⟨j, hj⟩
-      · have := congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩
-        simp only [Finset.restrict, Prod.mk.injEq] at this
-        exact sub_right_inj.mp this.2
+    have ha : a₁ = a₂ := funext fun j => if hj : j ∈ I then congrFun haI ⟨j, hj⟩ else
+      sub_right_inj.mp (Prod.ext_iff.mp (congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩)).1
+    have hb : b₁ = b₂ := funext fun j => if hj : j ∈ I then congrFun hbI ⟨j, hj⟩ else
+      sub_right_inj.mp (Prod.ext_iff.mp (congrFun hC ⟨j, Finset.mem_compl.mpr hj⟩)).2
     subst ha hb
     exact Prod.ext rfl (Prod.ext rfl (funext fun k => add_left_cancel (congrFun hc k)))
   · have hIcard : I.card + Iᶜ.card = m := by simp
@@ -448,14 +456,14 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
       ProbComp.sum_completeSharesErase j₀ _ cE
     have hz_sum : ∑ i : Fin m, z i = target :=
       sum_beaverMulShare_eq_mul xy t hc_sum
-    have hzE : (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = E.restrict z := by
+    have hzE : (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) = E.restrict z := by
       ext ⟨k, hk⟩
       have hne : k ≠ j₀ := (Finset.mem_erase.mp hk).1
       have hck : c k = cE ⟨k, hk⟩ := by simp [c, ProbComp.completeSharesErase, hne]
       simp [Finset.restrict, z, beaverMulShare, baseTerm, t, hck, add_assoc]
     have hz_eq :
         ProbComp.completeSharesErase j₀ target
-          (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) = z := by
+          (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) = z := by
       rw [hzE]
       exact ProbComp.completeSharesErase_restrict_erase j₀ hz_sum
     refine Prod.ext (funext fun ⟨i, _⟩ => ?_) hz_eq.symm
@@ -466,7 +474,7 @@ theorem perfectSemiHonestPrivateProper_beaverMul (p m : ℕ) [NeZero p] :
         { a := a i
           b := b i
           c := ProbComp.completeSharesErase j₀ target
-              (fun k : E => baseTerm k.1 op (a k.1) (b k.1) + cE k) i -
+              (fun k : E => baseTerm k.val op (a k.val) (b k.val) + cE k) i -
             baseTerm i op (a i) (b i) }
         msgs
     rw [hz_eq, hzi]
@@ -519,13 +527,10 @@ noncomputable def tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) : ProbCo
 @[simp] theorem eval_tamperedOpeningReal (p : ℕ) [NeZero p] (x : ZMod p) :
     ProbComp.eval (tamperedOpeningReal p x) = PMF.pure x := by
   simp only [tamperedOpeningReal, bind_pure_comp, ProbComp.eval_map]
-  calc (ProbComp.eval (beaverTripleFunctionality p 2 (fun _ => ()))).map _
-      = (ProbComp.eval (beaverTripleFunctionality p 2 (fun _ => ()))).map (fun _ => x) := by
-          refine PMF.map_congr_on_support _ _ _ fun t ht => ?_
-          have hc := sum_c_of_mem_support_beaverTripleFunctionality ht
-          simp only [Fin.sum_univ_two] at hc
-          exact tamperedOpeningExtract_eq x t hc
-    _ = PMF.pure x := PMF.map_const _ x
+  refine (PMF.map_congr_on_support _ _ (fun _ => x) fun t ht => ?_).trans (PMF.map_const _ x)
+  have hc := sum_c_of_mem_support_beaverTripleFunctionality ht
+  simp only [Fin.sum_univ_two] at hc
+  exact tamperedOpeningExtract_eq x t hc
 
 /-- Toy distinguishing test checking whether a candidate value equals `1 : ZMod p`. -/
 noncomputable def tamperedOpeningTestOne (p : ℕ) (prog : ProbComp (ZMod p)) : Game :=
@@ -620,9 +625,7 @@ theorem le_advantage_tamperedOpeningBitGame {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     rw [Game.coe_succProbability]
     have htr := ENNReal.toReal_mono (by simp) hideal_le
     simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using htr
-  rw [hsucc_real]
-  have hcast : ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 := by norm_num
-  rw [hcast]
+  rw [hsucc_real, show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num]
   linarith [le_abs_self (1 - (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ))]
 
 end Cslib.Crypto.Protocols.MPC.Beaver

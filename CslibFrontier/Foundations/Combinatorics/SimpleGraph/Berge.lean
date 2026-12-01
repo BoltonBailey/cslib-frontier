@@ -78,8 +78,8 @@ theorem Walk.IsPath.exists_ne_adj_toSubgraph {u v x a : V} {p : G.Walk u v}
   have hN := hp.neighborSet_toSubgraph_internal hi0 hil
   have hne : p.getVert (i - 1) ≠ p.getVert (i + 1) := by
     intro h
-    have := hp.getVert_injOn (by rw [Set.mem_ofPred_eq]; omega)
-      (by rw [Set.mem_ofPred_eq]; omega) h
+    have := hp.getVert_injOn (by rw [Set.mem_Iic]; omega)
+      (by rw [Set.mem_Iic]; omega) h
     omega
   have hmem : ∀ b, b ∈ ({p.getVert (i - 1), p.getVert (i + 1)} : Set V) →
       p.toSubgraph.Adj (p.getVert i) b := fun b hb => by
@@ -272,22 +272,16 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
     have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x =
         if a = b then ∅ else {a, b} := by
       ext y
+      have h₁ : M.Adj x y ↔ y = a := ⟨ha' y, by rintro rfl; exact ha⟩
+      have h₂ : M'.Adj x y ↔ y = b := ⟨hb' y, by rintro rfl; exact hb⟩
       rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj]
-      simp only [spanningCoe_adj]
+      simp only [spanningCoe_adj, h₁, h₂]
       split_ifs with hab
-      · subst hab
-        simp only [Set.mem_empty_iff_false, iff_false]
-        rintro (⟨h, h'⟩ | ⟨h, h'⟩)
-        · exact h' (ha' y h ▸ hb)
-        · exact h' (hb' y h ▸ ha)
+      · subst hab; simp
       · simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
         constructor
-        · rintro (⟨h, -⟩ | ⟨h, -⟩)
-          · exact Or.inl (ha' y h)
-          · exact Or.inr (hb' y h)
-        · rintro (rfl | rfl)
-          · exact Or.inl ⟨ha, fun h => hab (hb' y h)⟩
-          · exact Or.inr ⟨hb, fun h => hab (ha' y h).symm⟩
+        · rintro (⟨h, -⟩ | ⟨h, -⟩) <;> simp [h]
+        · rintro (rfl | rfl) <;> simp [hab, Ne.symm hab]
     rw [hN] at hodd
     split_ifs at hodd with hab
     · simp at hodd
@@ -295,16 +289,12 @@ theorem IsMatching.xor_of_odd_ncard_neighborSet_symmDiff (hM : M.IsMatching)
       exact absurd hodd (by decide)
   · exact Or.inl ⟨hx, hx'⟩
   · exact Or.inr ⟨hx', hx⟩
-  · exfalso
-    have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ := by
-      ext y
-      rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj]
-      simp only [spanningCoe_adj, Set.mem_empty_iff_false, iff_false]
-      rintro (⟨h, -⟩ | ⟨h, -⟩)
-      · exact hx (M.edge_vert h)
-      · exact hx' (M'.edge_vert h)
-    rw [hN, Set.ncard_empty] at hodd
-    exact absurd hodd (by decide)
+  · have hN : (M.spanningCoe ∆ M'.spanningCoe).neighborSet x = ∅ :=
+      Set.eq_empty_of_forall_notMem fun y h => by
+        rw [SimpleGraph.mem_neighborSet, SimpleGraph.symmDiff_adj] at h
+        simp only [spanningCoe_adj] at h
+        exact h.elim (fun h => hx (M.edge_vert h.1)) fun h => hx' (M'.edge_vert h.1)
+    simp [hN] at hodd
 
 /-- **Berge's lemma**, hard direction ([Berge1957], Theorem 1; [Schrijver2017], Theorem 3.2): if
 a matching `M'` covers more vertices than a matching `M`, then there is an `M`-augmenting path. -/
@@ -335,20 +325,14 @@ theorem IsMatching.exists_isAugmentingPath_of_ncard_lt [Finite V] (hM : M.IsMatc
       ext y
       rw [SimpleGraph.mem_neighborSet, SimpleGraph.mem_neighborSet, c.adj_spanningCoe_toSimpleGraph]
       exact ⟨fun h => h.2, fun h => ⟨hx, h⟩⟩
-    have hK' : ∀ x, x ∉ c.supp → K.neighborSet x = ∅ := fun x hx => by
-      ext y
-      rw [SimpleGraph.mem_neighborSet, c.adj_spanningCoe_toSimpleGraph]
-      simp [hx]
+    have hK' : ∀ x, x ∉ c.supp → K.neighborSet x = ∅ := fun x hx =>
+      Set.eq_empty_of_forall_notMem fun y h => hx (c.adj_spanningCoe_toSimpleGraph.1 h).1
     obtain ⟨b, hb⟩ := hM'.exists_neighborSet_symmDiff_eq_singleton hd hd'
     have hdeg : Odd (K.degree d) := by
-      rw [← ncard_neighborSet, hK d rfl, hb, Set.ncard_singleton]
-      exact odd_one
+      rw [← ncard_neighborSet, hK d rfl, hb, Set.ncard_singleton]; exact odd_one
     obtain ⟨w, hwd, hw⟩ := K.exists_ne_odd_degree_of_exists_odd_degree d hdeg
     rw [← ncard_neighborSet] at hw
-    have hwc : w ∈ c.supp := by
-      by_contra hwc
-      rw [hK' w hwc, Set.ncard_empty] at hw
-      exact absurd hw (by decide)
+    have hwc : w ∈ c.supp := by_contra fun hwc => by simp [hK' w hwc] at hw
     rw [hK w hwc] at hw
     have hdw : H.Reachable d w := (ConnectedComponent.exact hwc).symm
     rcases hM.xor_of_odd_ncard_neighborSet_symmDiff hM' hw with h | h
@@ -358,12 +342,9 @@ theorem IsMatching.exists_isAugmentingPath_of_ncard_lt [Finite V] (hM : M.IsMatc
   have hle : (M'.verts \ M.verts).ncard ≤ (M.verts \ M'.verts).ncard := by
     have : Nonempty V := ⟨(Set.nonempty_of_ncard_ne_zero (by omega : M'.verts.ncard ≠ 0)).some⟩
     choose! f hf₁ hf₂ hf₃ using reach
-    refine Set.ncard_le_ncard_of_injOn f (fun d hd => ⟨hf₁ d hd.2 hd.1, hf₂ d hd.2 hd.1⟩) ?_
-    intro d₁ hd₁ d₂ hd₂ heq
-    by_contra hne
-    refine key d₁ d₂ hne hd₁.2 hd₂.2 ((hf₃ d₁ hd₁.2 hd₁.1).trans ?_)
-    rw [heq]
-    exact (hf₃ d₂ hd₂.2 hd₂.1).symm
+    refine Set.ncard_le_ncard_of_injOn f (fun d hd => ⟨hf₁ d hd.2 hd.1, hf₂ d hd.2 hd.1⟩)
+      fun d₁ hd₁ d₂ hd₂ heq => by_contra fun hne => key d₁ d₂ hne hd₁.2 hd₂.2
+        ((hf₃ d₁ hd₁.2 hd₁.1).trans (heq ▸ (hf₃ d₂ hd₂.2 hd₂.1).symm))
   have h₁ := Set.ncard_inter_add_ncard_sdiff_eq_ncard M.verts M'.verts
   have h₂ := Set.ncard_inter_add_ncard_sdiff_eq_ncard M'.verts M.verts
   rw [Set.inter_comm] at h₂
@@ -386,7 +367,7 @@ theorem IsMatching.ncard_verts_eq_two_mul [Finite V] (hM : M.IsMatching) :
   have := Fintype.ofFinite V
   have h1 : ∀ v : M.verts, M.coe.degree v = 1 := fun v => by
     rw [coe_degree, degree_eq_one_iff_existsUnique_adj]
-    exact hM v.2
+    exact hM v.property
   have hsum := M.coe.sum_degrees_eq_twice_card_edges
   rw [Finset.sum_congr rfl fun v _ => by convert h1 v, Finset.sum_const, smul_eq_mul, mul_one,
     Finset.card_univ] at hsum
@@ -403,7 +384,7 @@ theorem isMaximumMatching_iff_ncard [Finite V] :
       M'.edgeSet.ncard ≤ M.edgeSet.ncard := by
     rw [← (Set.toFinite M'.edgeSet).cast_ncard_eq, ← (Set.toFinite M.edgeSet).cast_ncard_eq,
       Nat.cast_le]
-  exact ⟨fun hM => ⟨hM.1, fun M' hM' => (h M').mp (hM.2 M' hM')⟩,
+  exact ⟨fun hM => ⟨hM.isMatching, fun M' hM' => (h M').mp (hM.maximum M' hM')⟩,
     fun hM => ⟨hM.1, fun M' hM' => (h M').mpr (hM.2 M' hM')⟩⟩
 
 /-- In a finite graph a matching is maximum iff it covers at least as many vertices as every

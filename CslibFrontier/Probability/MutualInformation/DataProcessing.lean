@@ -13,6 +13,7 @@ import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 
@@ -62,20 +63,14 @@ theorem mutualInfo_map_swap [Finite α] [Finite β] (p : PMF (α × β)) :
     mutualInfo (p.map Prod.swap) = mutualInfo p := by
   rw [mutualInfo_eq_entropy_add, mutualInfo_eq_entropy_add,
     entropy_map_of_injective p Prod.swap_injective, PMF.map_comp, PMF.map_comp]
-  have h1 : (Prod.fst ∘ (Prod.swap : α × β → β × α)) = Prod.snd := rfl
-  have h2 : (Prod.snd ∘ (Prod.swap : α × β → β × α)) = Prod.fst := rfl
-  rw [h1, h2]
-  ring
+  exact sub_left_inj.mpr (add_comm _ _)
 
 /-- Mutual information is at most the entropy of the first marginal: `I(A; B) ≤ H(A)`. -/
 theorem mutualInfo_le_entropy_map_fst [Finite α] [Finite β] (p : PMF (α × β)) :
     mutualInfo p ≤ entropy (p.map Prod.fst) := by
   rw [← mutualInfo_map_swap]
-  have hsnd : (p.map Prod.swap).map Prod.snd = p.map Prod.fst := by
-    rw [PMF.map_comp]
-    rfl
-  rw [← hsnd]
-  exact mutualInfo_le_entropy_map_snd (p.map Prod.swap)
+  simpa only [PMF.map_comp, Function.comp_def, Prod.snd_swap] using
+    mutualInfo_le_entropy_map_snd (p.map Prod.swap)
 
 /-- Injective re-encoding of the conditioning variable on the support does not change conditional
 mutual information: `I(A; B | e(C)) = I(A; B | C)`. -/
@@ -104,22 +99,13 @@ theorem condMutualInfo_map_pair_self [Finite γ] [Finite α] [Finite β]
       condMutualInfo (ν.map fun ω => (C ω, A ω, B ω)) := by
   rw [condMutualInfo_map, condMutualInfo_map,
     entropy_map_eq_of_comp ν (F := fun ω => (C ω, A ω)) (G := fun ω => (C ω, A ω, C ω))
-      (e := fun p => (p.1, p.2, p.1))
-      (fun _ _ h => Prod.ext (congrArg (fun q : γ × α × γ => q.1) h)
-        (congrArg (fun q : γ × α × γ => q.2.1) h))
-      (fun _ _ => rfl),
+      (e := fun p => (p.1, p.2, p.1)) (fun ⟨_, _⟩ ⟨_, _⟩ h => by cases h; rfl) (fun _ _ => rfl),
     entropy_map_eq_of_comp ν (F := fun ω => (C ω, B ω)) (G := fun ω => (C ω, B ω, C ω))
-      (e := fun p => (p.1, p.2, p.1))
-      (fun _ _ h => Prod.ext (congrArg (fun q : γ × β × γ => q.1) h)
-        (congrArg (fun q : γ × β × γ => q.2.1) h))
-      (fun _ _ => rfl),
+      (e := fun p => (p.1, p.2, p.1)) (fun ⟨_, _⟩ ⟨_, _⟩ h => by cases h; rfl) (fun _ _ => rfl),
     entropy_map_eq_of_comp ν (F := fun ω => (C ω, A ω, B ω))
       (G := fun ω => (C ω, (A ω, C ω), (B ω, C ω)))
       (e := fun p => (p.1, (p.2.1, p.1), (p.2.2, p.1)))
-      (fun _ _ h => Prod.ext (congrArg (fun q : γ × (α × γ) × (β × γ) => q.1) h)
-        (Prod.ext (congrArg (fun q : γ × (α × γ) × (β × γ) => q.2.1.1) h)
-          (congrArg (fun q : γ × (α × γ) × (β × γ) => q.2.2.1) h)))
-      (fun _ _ => rfl)]
+      (fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by cases h; rfl) (fun _ _ => rfl)]
 
 /-- Symmetry of conditional mutual information in its two foreground variables:
 `I(A; B | C) = I(B; A | C)`. -/
@@ -256,25 +242,12 @@ theorem mutualInfo_bind_pair_indep [Finite α] [Finite β] [Finite γ] [Finite �
   let joint := source.bind fun ab => c₀.bind fun r₀ => c₁.map fun r₁ => ((ab.1, r₀), (ab.2, r₁))
   have hfst : joint.map Prod.fst =
       (source.map Prod.fst).bind fun a => c₀.map (a, ·) := by
-    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    calc source.bind (fun ab => c₀.bind fun r₀ => c₁.map (Function.const δ (ab.1, r₀)))
-        = source.bind (fun ab => c₀.map (ab.1, ·)) := by
-          congr 1 with ab : 1
-          simp only [PMF.map_const]
-          rfl
-      _ = (source.map Prod.fst).bind fun a => c₀.map (a, ·) := by
-          rw [PMF.bind_map]
-          rfl
+    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map]
+    exact congrArg source.bind (funext fun ab => congrArg c₀.bind (funext fun r₀ =>
+      c₁.map_const (ab.1, r₀)))
   have hsnd : joint.map Prod.snd =
       (source.map Prod.snd).bind fun b => c₁.map (b, ·) := by
-    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    calc source.bind (fun ab => c₀.bind (fun _ => c₁.map (ab.2, ·)))
-        = source.bind (fun ab => c₁.map (ab.2, ·)) := by
-          congr 1 with ab : 1
-          exact PMF.bind_const c₀ _
-      _ = (source.map Prod.snd).bind fun b => c₁.map (b, ·) := by
-          rw [PMF.bind_map]
-          rfl
+    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const, PMF.bind_map]
   have hjoint : entropy joint = entropy source + entropy c₀ + entropy c₁ := by
     let e : (α × β) × (γ × δ) ≃ (α × γ) × (β × δ) := Equiv.prodProdProdComm α β γ δ
     have heq : joint = (source.bind fun ab => (c₀.bind fun r₀ => c₁.map (r₀, ·)).map (ab, ·)).map
@@ -315,17 +288,8 @@ theorem mutualInfo_eq_entropy_map_snd_sub_logb_of_const_fiber [Finite α] [Finit
       · simp only [hb, ↓reduceIte, conditionalSnd_apply p a ha, hzero a ha b hb, ENNReal.zero_div]
     rw [hcond_eq, entropy_uniformOfFinset (unseen a) hne, hca]
   have hcond : conditionalEntropy p = Real.logb 2 c := by
-    rw [conditionalEntropy_eq_sum]
-    have hterm : ∀ a : α, ((p.map Prod.fst) a).toReal * entropy (conditionalSnd p a) =
-        ((p.map Prod.fst) a).toReal * Real.logb 2 c := by
-      intro a
-      by_cases ha : a ∈ (p.map Prod.fst).support
-      · rw [hcond_supp a ha]
-      · have h0 : (p.map Prod.fst) a = 0 := by
-          by_contra hne0
-          exact ha hne0
-        rw [h0, ENNReal.toReal_zero, zero_mul, zero_mul]
-    rw [Finset.sum_congr rfl fun a _ => hterm a, ← Finset.sum_mul, sum_toReal, one_mul]
+    rw [conditionalEntropy_eq_sum, sum_toReal_mul_congr_support (p.map Prod.fst) hcond_supp,
+      ← Finset.sum_mul, sum_toReal, one_mul]
   rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, hcond]
 
 end Cslib.Probability.PMF

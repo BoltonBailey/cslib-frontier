@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.GameTheory.Congestion.Pricing.Examples
 import CslibFrontier.GameTheory.Congestion.Pricing.Oligopoly
 import CslibFrontier.GameTheory.Congestion.Pricing.ParallelSerial
 import CslibFrontier.GameTheory.Congestion.Pricing.PricedWardrop
@@ -18,25 +19,29 @@ import Mathlib.Tactic.Positivity
 /-!
 # Network pricing, monopoly efficiency, and oligopoly price-of-anarchy tests
 
-Concrete instances and boundary counterexamples for NRTV Chapter 22 (`§22.2–22.3`,
+Concrete instances and boundary counterexamples for NRTV Chapter 22 (§22.2,
 [OzdaglarSrikant2007]; [AcemogluOzdaglar2007MOR]; [AcemogluOzdaglar2007JSAC]):
 
 1. **NRTV Example 22.1** (`l₀(x) = x² / 3`, `l₁(x) = 2 x / 3`, `d = 1`, `R = 1`):
-   social optimum `![2 / 3, 1 / 3]`, Pigovian tolls `![8 / 27, 2 / 9]`, monopoly equilibrium
-   `p = ![23 / 27, 7 / 9]` with zero consumer surplus and `100%` efficiency, and non-optimality of
-   unpriced Wardrop routing.
+   social optimum `![2 / 3, 1 / 3]`, Pigovian tolls `![8 / 27, 2 / 9]` (plus a partial-demand
+   Pigovian witness), unique unpriced Wardrop flow `![√3 - 1, 2 - √3]`, monopoly equilibrium
+   `p = ![23 / 27, 7 / 9]` with zero consumer surplus and `100%` efficiency, and duopoly oligopoly
+   equilibrium satisfying Eq. (22.27) with positive consumer surplus and strict inefficiency.
 2. **Acemoglu–Ozdaglar (2007 MOR) Example 4.2**: 3-link, 2-provider network violating
    `ZeroLatencySingleton` where `![2 / 3, 1 / 3, 0]` is a pure-strategy oligopoly equilibrium with
    `p 2 * x 2 = 0` despite positive provider profit `4 / 9`, while still satisfying the `5 / 6`
    efficiency bound (`8 / 9 ≥ 5 / 6`).
 3. **NRTV Example 22.2 (`5 / 6` tightness)**: exact `5 / 6` equilibrium-to-optimum surplus ratio on
    two links (`n = 0`).
-4. **Elastic-traffic `2 / 3` bound**: concrete quadratic utility `u(X) = X - X² / 2`
-   (`3 / 4 ≥ 2 / 3`) and asymptotic `2 / 3 + 1 / 100` tightness witness.
+4. **Elastic-traffic `2 / 3` bound & non-concave `u'` boundary**: concrete quadratic utility
+   `u(X) = X - X² / 2` (`3 / 4 ≥ 2 / 3`), asymptotic `2 / 3 + 1 / 100` tightness witness, and
+   non-concave `u'` `< 1 / 100` inefficiency witness ([OzdaglarSrikant2007], §22.2.6, p. 585).
 5. **Parallel-serial `1 / 2` bound & boundary counterexamples**: weak OE coordination failure
    (after `[AcemogluOzdaglar2007JSAC]` Example 2), strict OE partial-demand failure
-   (`[AcemogluOzdaglar2007JSAC]` Example 3 with `8` serial links, achieving `32 / 81 < 1 / 2`), and
-   `1 / 2 + 1 / 100` tightness witness for full-demand strict OE (`Theorem 22.5`).
+   (`[AcemogluOzdaglar2007JSAC]` Example 3 with `8` serial links, achieving `32 / 81 < 1 / 2`),
+   `1 / 2 + 1 / 100` tightness witness for full-demand strict OE (`Theorem 22.5`), and positive
+   zero-flow latency (`l₁(0) > 0`) `< 1 / 100` inefficiency witness ([OzdaglarSrikant2007],
+   §22.2.6, p. 586).
 -/
 
 -- This regression module intentionally exports no declarations.
@@ -46,103 +51,112 @@ namespace CslibFrontierTests.GameTheory.NetworkPricing
 
 open Cslib.GameTheory
 
-/-! ### 1. NRTV Example 22.1: social optimum, Pigovian tolls, and monopoly efficiency -/
-
-/-- Latency functions `x² / 3` and `2 x / 3` of NRTV Example 22.1. -/
-noncomputable def twoLinkQuadLatency (i : Fin 2) (x : ℝ) : ℝ :=
-  if i = 0 then x ^ 2 / 3 else 2 * x / 3
-
-/-- Latency derivatives `2 x / 3` and `2 / 3` of `twoLinkQuadLatency`. -/
-noncomputable def twoLinkQuadLatencyDeriv (i : Fin 2) (x : ℝ) : ℝ :=
-  if i = 0 then 2 * x / 3 else 2 / 3
-
-theorem ex22_1_smoothConvex :
-    SmoothConvexLatencies twoLinkQuadLatency twoLinkQuadLatencyDeriv where
-  zero_at_zero i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> simp [twoLinkQuadLatency]
-  monotoneOn i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · intro a ha b _ hab
-      simp only [twoLinkQuadLatency, ↓reduceIte]
-      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ ha hab 2) (by positivity)
-    · intro a _ b _ hab
-      simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte]
-      linarith
-  convexOn i := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · refine ⟨convex_Ici 0, fun a _ b _ w₁ w₂ hw₁ hw₂ hw => ?_⟩
-      simp only [twoLinkQuadLatency, ↓reduceIte, smul_eq_mul]
-      have hdiff : w₁ * (a ^ 2 / 3) + w₂ * (b ^ 2 / 3) - (w₁ * a + w₂ * b) ^ 2 / 3 =
-          w₁ * w₂ * (a - b) ^ 2 / 3 := by
-        rw [show w₁ = 1 - w₂ by linarith]
-        ring
-      have hnn : 0 ≤ w₁ * w₂ * (a - b) ^ 2 / 3 := by positivity
-      linarith
-    · refine ⟨convex_Ici 0, fun a _ b _ w₁ w₂ _ _ _ => ?_⟩
-      simp only [twoLinkQuadLatency, one_ne_zero, ↓reduceIte, smul_eq_mul]
-      linarith
-  hasDerivAt i x _ := by
-    rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
-    · simp only [twoLinkQuadLatencyDeriv, ↓reduceIte]
-      have hfun : twoLinkQuadLatency 0 = fun y => (y * y) / 3 := by
-        ext y; simp only [twoLinkQuadLatency, ↓reduceIte]; ring
-      rw [hfun]
-      convert (((hasDerivAt_id' x).mul (hasDerivAt_id' x)).div_const 3) using 1
-      ring
-    · simp only [twoLinkQuadLatencyDeriv, one_ne_zero, ↓reduceIte]
-      have hfun : twoLinkQuadLatency 1 = fun y => (2 * y) / 3 := by
-        ext y; simp [twoLinkQuadLatency, one_ne_zero]
-      rw [hfun]
-      convert (((hasDerivAt_id' x).const_mul 2).div_const 3) using 1
-      ring
-
-theorem ex22_1_isSocialOptimum :
-    IsSocialOptimum 1 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
-  rw [ex22_1_smoothConvex.isSocialOptimum_iff_kkt]
-  refine ⟨⟨fun i => by fin_cases i <;> norm_num, by simp [Fin.sum_univ_two]; norm_num⟩,
-    5 / 9, by norm_num, by simp [Fin.sum_univ_two]; norm_num,
-    fun i => ?_, fun i _ => ?_⟩
-  · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
-  · fin_cases i <;> simp [twoLinkQuadLatency, twoLinkQuadLatencyDeriv] <;> norm_num
+/-! ### 1. NRTV Example 22.1: social optimum, Pigovian tolls, monopoly, and duopoly -/
 
 theorem ex22_1_pigovian_wardrop :
+    pigovianPrice twoLinkQuadLatencyDeriv ![2 / 3, 1 / 3] = ![8 / 27, 2 / 9] ∧
     IsPricedWardrop 1 1 twoLinkQuadLatency
       (pigovianPrice twoLinkQuadLatencyDeriv ![2 / 3, 1 / 3]) ![2 / 3, 1 / 3] ∧
     (pricedParallelCongestionGame 1 twoLinkQuadLatency
       (pigovianPrice twoLinkQuadLatencyDeriv ![2 / 3, 1 / 3])).IsWardrop ![2 / 3, 1 / 3] := by
   have hsum : ∑ i : Fin 2, (![2 / 3, 1 / 3] : Fin 2 → ℝ) i = 1 := by
     simp [Fin.sum_univ_two]; norm_num
-  have hw := ex22_1_smoothConvex.isPricedWardrop_pigovianPrice_of_sum_eq ex22_1_isSocialOptimum hsum
-  exact ⟨hw, (isPricedWardrop_iff_isWardrop_of_sum_eq hsum hw.2.2.1).mp hw⟩
+  have hw := ex22_1_smoothConvex.isPricedWardrop_pigovianPrice ex22_1_isSocialOptimum.1
+  exact ⟨ex22_1_pigovianPrice, hw, (isPricedWardrop_iff_isWardrop_of_sum_eq hsum hw.2.2.1).mp hw⟩
 
-theorem ex22_1_monopoly_properties :
+theorem ex22_1_partial_demand_pigovian :
+    IsSocialOptimum 2 1 (fun (_ : Fin 1) x => x) (fun _ => 1 / 2) ∧
+    IsPricedWardrop 2 1 (fun (_ : Fin 1) x => x)
+      (pigovianPrice (fun (_ : Fin 1) _ => 1) (fun _ => 1 / 2)) (fun _ => 1 / 2) := by
+  have hsmooth : SmoothConvexLatencies (fun (_ : Fin 1) x => x) (fun (_ : Fin 1) _ => 1) :=
+    { zero_at_zero := fun _ => rfl
+      monotoneOn := fun _ _ _ _ _ hab => hab
+      convexOn := fun _ =>
+        ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => by simp only [smul_eq_mul]; linarith⟩
+      hasDerivAt := fun _ x _ => hasDerivAt_id' x }
+  have hopt : IsSocialOptimum 2 1 (fun (_ : Fin 1) x => x) (fun _ => 1 / 2) := by
+    rw [hsmooth.isSocialOptimum_iff_kkt]
+    refine ⟨⟨fun _ => by norm_num, by simp; norm_num⟩, 0, le_rfl, by ring,
+      fun _ => by norm_num, fun _ _ => by norm_num⟩
+  exact ⟨hopt, hsmooth.isPricedWardrop_pigovianPrice hopt⟩
+
+theorem ex22_1_full_regime_check :
+    IsPricedWardrop 1 1 twoLinkQuadLatency 0 twoLinkQuadUnpricedFlow ∧
+    ¬ IsPricedWardrop 1 1 twoLinkQuadLatency 0 ![2 / 3, 1 / 3] ∧
     (∃ p : Fin 2 → ℝ, IsMonopolyEquilibrium 1 1 twoLinkQuadLatency p ![2 / 3, 1 / 3]) ∧
-    (∀ p : Fin 2 → ℝ, IsMonopolyEquilibrium 1 1 twoLinkQuadLatency p ![2 / 3, 1 / 3] →
-      p 0 = 23 / 27 ∧ p 1 = 7 / 9 ∧
-      consumerSurplus 1 twoLinkQuadLatency p ![2 / 3, 1 / 3] = 0 ∧
-      monopolyProfit p ![2 / 3, 1 / 3] = 67 / 81) := by
-  have hex := (exists_isMonopolyEquilibrium_iff_isSocialOptimum (d := 1) (R := 1) zero_le_one
-    ex22_1_smoothConvex.zero_at_zero).mpr ex22_1_isSocialOptimum
-  have hlat0 : ∀ k, 0 ≤ twoLinkQuadLatency k 0 := fun k => (ex22_1_smoothConvex.zero_at_zero k).ge
-  refine ⟨hex, fun p hme => ?_⟩
-  have hp0 := hme.price_eq_sub_latency hlat0 (i := 0) (by simp)
-  have hp1 := hme.price_eq_sub_latency hlat0 (i := 1) (by simp)
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, twoLinkQuadLatency, ↓reduceIte,
-    one_ne_zero] at hp0 hp1
-  have hcs := hme.consumerSurplus_eq_zero hlat0
-  have hprof := hme.monopolyProfit_eq_socialSurplus hlat0
-  have hsurp : socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] = 67 / 81 := by
-    simp [socialSurplus, Fin.sum_univ_two, twoLinkQuadLatency]
-    norm_num
-  exact ⟨by rw [hp0]; norm_num, by rw [hp1]; norm_num, hcs, hprof.trans hsurp⟩
+    IsOligopolyEquilibrium 1 1 twoLinkQuadLatency id
+      twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow ∧
+    twoLinkQuadDuopolyFlow 0 < 2 / 3 ∧
+    0 < consumerSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyPrice twoLinkQuadDuopolyFlow ∧
+    socialSurplus 1 twoLinkQuadLatency twoLinkQuadDuopolyFlow <
+      socialSurplus 1 twoLinkQuadLatency ![2 / 3, 1 / 3] := by
+  obtain ⟨_, hduop_hi, _⟩ := ex22_1_duopoly_bounds
+  obtain ⟨hunp_lo, _⟩ := ex22_1_unpriced_bounds
+  refine ⟨ex22_1_isPricedWardrop_unpriced.1, fun hw => ?_, ex22_1_monopoly_properties.1,
+    ex22_1_duopoly_isOligopolyEquilibrium, by linarith, ex22_1_duopoly_consumerSurplus_pos,
+    ex22_1_duopoly_surplus_lt_opt⟩
+  have heq := ex22_1_isPricedWardrop_unpriced.2 ![2 / 3, 1 / 3] hw
+  have h0 := congrFun heq 0
+  simp only [Matrix.cons_val_zero] at h0
+  linarith
 
-theorem ex22_1_unpriced_not_optimal :
-    ¬ IsPricedWardrop 1 1 twoLinkQuadLatency 0 ![2 / 3, 1 / 3] := by
-  intro hw
-  have h := hw.2.1 1 0 (by simp)
-  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Pi.zero_apply, add_zero, twoLinkQuadLatency,
-    one_ne_zero, ↓reduceIte] at h
-  norm_num at h
+/-- Boundary witness for `price_eq_two_link_markup` when the competitor link has zero derivative:
+with `l₀(x) = 0`, `l₁(x) = x`, `d = 1`, `R = 2`, `p = x = ![2 / 3, 1 / 3]` is a duopoly OE with
+effective cost `2 / 3 < 2` and satisfies Eq. (22.27) on both links despite `l₀'(x₀) = 0`. -/
+theorem twoLink_zeroCompDeriv_markup :
+    let l : Fin 2 → ℝ → ℝ := fun i x => if i = 0 then 0 else x
+    let l' : Fin 2 → ℝ → ℝ := fun i _ => if i = 0 then 0 else 1
+    let p : Fin 2 → ℝ := ![2 / 3, 1 / 3]
+    IsOligopolyEquilibrium 1 2 l id p p ∧
+      ∀ i : Fin 2, p i = p i * (l' 0 (p 0) + l' 1 (p 1)) := by
+  intro l l' p
+  have hsmooth : SmoothConvexLatencies l l' :=
+    { zero_at_zero := fun i => by rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl <;> simp [l]
+      monotoneOn := fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+        · intro _ _ _ _ _; simp [l]
+        · intro _ _ _ _ hab; simp [l, hab]
+      convexOn := fun i => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+        · exact ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => by simp [l]⟩
+        · exact ⟨convex_Ici 0, fun _ _ _ _ _ _ _ _ _ => by simp [l]⟩
+      hasDerivAt := fun i x _ => by
+        rcases Fin.exists_fin_two.mp ⟨i, rfl⟩ with rfl | rfl
+        · simpa [l, l'] using hasDerivAt_const x (0 : ℝ)
+        · simpa [l, l'] using hasDerivAt_id' x }
+  have hsum : ∑ i : Fin 2, p i = 1 := by simp [p, Fin.sum_univ_two]; norm_num
+  have hw : IsPricedWardrop 1 2 l p p :=
+    isPricedWardrop_of_effectiveCost_eq (K := 2 / 3)
+      ⟨fun i => by fin_cases i <;> simp [p]; norm_num, hsum.le⟩
+      (fun k => by fin_cases k <;> simp [l, p]; norm_num) (by norm_num) (fun _ => hsum)
+  have hoe : IsOligopolyEquilibrium 1 2 l id p p := by
+    refine ⟨fun i => by fin_cases i <;> simp [p]; norm_num, hw,
+      fun s p' x' _ hp'other hw' => ?_⟩
+    have hsum' : x' 0 + x' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hw'.1.2
+    rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl
+    · have hflt : (Finset.univ.filter fun k : Fin 2 => id k = (0 : Fin 2)) = {0} := by decide
+      simp only [providerProfit, hflt, Finset.sum_singleton, p, Matrix.cons_val_zero]
+      rcases (hw'.1.1 0).eq_or_lt with h0 | hpos0
+      · rw [← h0, mul_zero]; norm_num
+      · have hp'1 : p' 1 = 1 / 3 := by simpa [p] using hp'other 1 (by decide)
+        have hward := hw'.2.1 0 1 hpos0
+        simp only [l, ↓reduceIte, one_ne_zero, zero_add, hp'1] at hward
+        have hmul : p' 0 * x' 0 ≤ (4 / 3 - x' 0) * x' 0 :=
+          mul_le_mul_of_nonneg_right (by linarith) hpos0.le
+        nlinarith [sq_nonneg (x' 0 - 2 / 3)]
+    · have hflt : (Finset.univ.filter fun k : Fin 2 => id k = (1 : Fin 2)) = {1} := by decide
+      simp only [providerProfit, hflt, Finset.sum_singleton, p, Matrix.cons_val_one,
+        Matrix.cons_val_zero]
+      rcases (hw'.1.1 1).eq_or_lt with h1 | hpos1
+      · rw [← h1, mul_zero]; norm_num
+      · have hp'0 : p' 0 = 2 / 3 := by simpa [p] using hp'other 0 (by decide)
+        have hward := hw'.2.1 1 0 hpos1
+        simp only [l, ↓reduceIte, one_ne_zero, zero_add, hp'0] at hward
+        have hmul : p' 1 * x' 1 ≤ (2 / 3 - x' 1) * x' 1 :=
+          mul_le_mul_of_nonneg_right (by linarith) hpos1.le
+        nlinarith [sq_nonneg (x' 1 - 1 / 3)]
+  refine ⟨hoe, fun i => hoe.price_eq_two_link_markup hsmooth ⟨0, by simp [p]⟩ ?_⟩
+  fin_cases i <;> simp [l, p] <;> norm_num
 
 /-! ### 2. Acemoglu–Ozdaglar (2007 MOR) Example 4.2: `ZeroLatencySingleton` boundary -/
 
@@ -540,5 +554,27 @@ theorem serial_tightness_witness_hundredth :
   exact ⟨n, hstrong, hopt,
     serial_strict_oligopoly_efficiency_ge_half (serialTightness_smoothConvex n) hstrong hopt
       hopt_pos, hn⟩
+
+theorem elastic_nonconcave_deriv_below_hundredth :
+    ¬ ConcaveOn ℝ (Set.Ici 0) nonConcaveDerivUtilityDeriv ∧
+    ∃ (δ : ℝ) (_ : 0 < δ) (p x xS : Fin 1 → ℝ),
+      IsElasticOligopolyEquilibrium nonConcaveDerivUtilityDeriv (fun _ t => δ * t) p x ∧
+      IsElasticSocialOptimum nonConcaveDerivUtility (fun _ t => δ * t) xS ∧
+      elasticSocialSurplus nonConcaveDerivUtility (fun _ t => δ * t) x <
+        (1 / 100) * elasticSocialSurplus nonConcaveDerivUtility (fun _ t => δ * t) xS := by
+  obtain ⟨δ, hδ, p, x, xS, _, hoe, hopt, _, hlt⟩ :=
+    elasticNonConcaveDeriv_efficiency_lt (ε := 1 / 100) (by norm_num)
+  exact ⟨not_concaveOn_nonConcaveDerivUtilityDeriv, δ, hδ, p, x, xS, hoe, hopt, hlt⟩
+
+theorem serial_pos_base_below_hundredth :
+    ∃ m : ℕ,
+      0 < serialPosBaseLatency m 1 ⟨0, Nat.zero_lt_one⟩ 0 ∧
+      IsStrongSerialOligopolyEquilibrium 1 1 (serialPosBaseLatency m)
+        (serialPosBasePrice m) (serialPosBaseFlow m) ∧
+      socialSurplus 1 (serialPathLatency (serialPosBaseLatency m)) (serialPosBaseFlow m) <
+        (1 / 100) *
+          socialSurplus 1 (serialPathLatency (serialPosBaseLatency m)) serialTightnessOptFlow := by
+  obtain ⟨m, hpos, hstrong, _, hlt⟩ := serialPosBase_efficiency_lt (ε := 1 / 100) (by norm_num)
+  exact ⟨m, hpos, hstrong, hlt⟩
 
 end CslibFrontierTests.GameTheory.NetworkPricing

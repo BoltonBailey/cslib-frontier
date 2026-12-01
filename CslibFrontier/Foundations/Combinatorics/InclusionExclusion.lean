@@ -74,14 +74,8 @@ theorem card_filter_injective_eq_sum_powerset (P : (V → V) → Prop) [Decidabl
   rw [hLHS] at hIE
   rw [hIE, Finset.powerset_univ]
   simp only [zsmul_eq_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, hRHS_term]
-  refine Finset.sum_bij (fun T _ => Tᶜ) (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
-  · intro T₁ _ T₂ _ h
-    exact compl_involutive.injective h
-  · intro S _
-    exact ⟨Sᶜ, Finset.mem_univ _, compl_compl S⟩
-  · intro T _
-    have hcard : #T = Fintype.card V - #Tᶜ := by
-      rw [Finset.card_compl, Nat.sub_sub_self (Finset.card_le_univ T)]
-    rw [hcard]
+  refine Fintype.sum_equiv (Function.Involutive.toPerm (compl : Finset V → Finset V)
+    compl_involutive) _ _ fun T => ?_
+  rw [Function.Involutive.coe_toPerm, Finset.card_compl, Nat.sub_sub_self (Finset.card_le_univ T)]
 
 end Finset

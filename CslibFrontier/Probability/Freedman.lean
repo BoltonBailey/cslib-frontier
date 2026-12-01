@@ -93,42 +93,23 @@ variable {α : Type*}
 private theorem take_snoc_of_le {k j : ℕ} (hj : j ≤ k) (h : Fin k → α) (a : α) :
     Fin.take j (Nat.le_succ_of_le hj) (Fin.snoc (α := fun _ => α) h a) = Fin.take j hj h := by
   ext i
-  simp only [Fin.take_apply]
-  have hcast : Fin.castLE (Nat.le_succ_of_le hj) i = (Fin.castLE hj i).castSucc := by
-    ext; rfl
-  rw [hcast, Fin.snoc_castSucc]
+  exact Fin.snoc_castSucc (α := fun _ => α) _ _ (Fin.castLE hj i)
 
 private theorem take_init_eq {k j : ℕ} (hj : j ≤ k) (h : Fin (k + 1) → α) :
-    Fin.take j hj (Fin.init h) = Fin.take j (Nat.le_succ_of_le hj) h := by
-  ext i
-  simp only [Fin.take_apply, Fin.init]
-  rfl
+    Fin.take j hj (Fin.init h) = Fin.take j (Nat.le_succ_of_le hj) h :=
+  funext fun _ => rfl
 
 private theorem take_self_eq {k : ℕ} (hk : k ≤ k) (h : Fin k → α) :
-    Fin.take k hk h = h := by
-  ext i
-  simp only [Fin.take_apply]
-  rfl
-
-private theorem take_take_eq {n k j : ℕ} (hk : k ≤ n) (hj : j ≤ k) (h : Fin n → α) :
-    Fin.take j hj (Fin.take k hk h) = Fin.take j (hj.trans hk) h := by
-  ext i
-  simp only [Fin.take_apply]
-  rfl
+    Fin.take k hk h = h :=
+  funext fun _ => rfl
 
 private theorem mem_support_seqProcess_succ (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     {k : ℕ} {h : Fin (k + 1) → α} (hh : h ∈ (seqProcess step (k + 1)).support) :
     Fin.init h ∈ (seqProcess step k).support ∧
       h (Fin.last k) ∈ (step k (Fin.init h)).support := by
   simp only [seqProcess, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hh
-  obtain ⟨p, hp, x, hx, heq⟩ := hh
-  have hp_eq : p = Fin.init h := by
-    have := congrArg Fin.init heq
-    rwa [Fin.init_snoc] at this
-  have hx_eq : x = h (Fin.last k) := by
-    have := congrFun heq (Fin.last k)
-    rwa [Fin.snoc_last] at this
-  exact ⟨hp_eq ▸ hp, hx_eq ▸ hp_eq ▸ hx⟩
+  obtain ⟨p, hp, x, hx, rfl⟩ := hh
+  simpa [Fin.init_snoc, Fin.snoc_last] using ⟨hp, hx⟩
 
 private theorem mem_support_seqProcess_take (step : ∀ t : ℕ, (Fin t → α) → PMF α) :
     ∀ {n k : ℕ} (hk : k ≤ n) {h : Fin n → α},
@@ -146,21 +127,19 @@ private theorem mem_support_seqProcess_take (step : ∀ t : ℕ, (Fin t → α) 
 /-- Cumulative predictable quadratic variation `∑ j < k, V j (h_{≤ j})` along a trajectory prefix
 `h : Fin k → α`. -/
 abbrev seqPredVar (V : ∀ j : ℕ, (Fin j → α) → ℝ) (k : ℕ) (h : Fin k → α) : ℝ :=
-  ∑ j : Fin k, V j.1 (Fin.take j.1 j.isLt.le h)
+  ∑ j : Fin k, V j.val (Fin.take j.val j.isLt.le h)
 
 @[simp]
 theorem seqPredVar_zero (V : ∀ j : ℕ, (Fin j → α) → ℝ) (h : Fin 0 → α) :
-    seqPredVar V 0 h = 0 := by
-  simp [seqPredVar]
+    seqPredVar V 0 h = 0 := Finset.sum_empty
 
 @[simp]
 theorem seqPredVar_snoc (V : ∀ j : ℕ, (Fin j → α) → ℝ) (k : ℕ) (h : Fin k → α) (a : α) :
     seqPredVar V (k + 1) (Fin.snoc (α := fun _ => α) h a) = seqPredVar V k h + V k h := by
   simp only [seqPredVar, Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last]
-  congr 1
-  · refine Finset.sum_congr rfl fun j _ => ?_
-    rw [take_snoc_of_le j.isLt.le h a]
-  · rw [take_snoc_of_le le_rfl h a, take_self_eq]
+  exact congrArg₂ (· + ·)
+    (Finset.sum_congr rfl fun j _ => congrArg (V j.val) (take_snoc_of_le j.isLt.le h a))
+    (congrArg (V k) ((take_snoc_of_le le_rfl h a).trans (take_self_eq _ h)))
 
 /-! ### Ville's maximal supermartingale inequality -/
 
@@ -179,31 +158,23 @@ private theorem stoppedProcess_eq_of_not_exists (Z : ∀ k : ℕ, (Fin k → α)
       (¬ ∃ (j : ℕ) (hj : j ≤ k), c ≤ Z j (Fin.take j hj h)) → stoppedProcess Z c k h = Z k h
   | 0, _, _ => rfl
   | k + 1, h, hno => by
-    have hno_init : ¬ ∃ (j : ℕ) (hj : j ≤ k), c ≤ Z j (Fin.take j hj (Fin.init h)) := by
-      rintro ⟨j, hj, hcj⟩
-      rw [take_init_eq hj h] at hcj
-      exact hno ⟨j, Nat.le_succ_of_le hj, hcj⟩
     classical
-    simp only [stoppedProcess, hno_init, ↓reduceIte]
+    exact ite_eq_right (fun ⟨j, hj, hcj⟩ => hno ⟨j, Nat.le_succ_of_le hj, take_init_eq hj h ▸ hcj⟩)
 
 private theorem le_stoppedProcess_of_exists (Z : ∀ k : ℕ, (Fin k → α) → ℝ≥0∞) (c : ℝ≥0∞) :
     ∀ {k : ℕ} (h : Fin k → α),
       (∃ (j : ℕ) (hj : j ≤ k), c ≤ Z j (Fin.take j hj h)) → c ≤ stoppedProcess Z c k h
   | 0, h, ⟨j, hj, hcj⟩ => by
-    obtain rfl : j = 0 := Nat.eq_zero_of_le_zero hj
+    obtain rfl := Nat.eq_zero_of_le_zero hj
     rwa [take_self_eq] at hcj
   | k + 1, h, hex => by
     classical
-    by_cases hinit : ∃ (j : ℕ) (hj : j ≤ k), c ≤ Z j (Fin.take j hj (Fin.init h))
-    · simp only [stoppedProcess, hinit, ↓reduceIte]
-      exact le_stoppedProcess_of_exists Z c (Fin.init h) hinit
-    · simp only [stoppedProcess, hinit, ↓reduceIte]
-      obtain ⟨j, hj, hcj⟩ := hex
+    simp only [stoppedProcess]
+    split_ifs with hinit
+    · exact le_stoppedProcess_of_exists Z c (Fin.init h) hinit
+    · obtain ⟨j, hj, hcj⟩ := hex
       rcases Nat.of_le_succ hj with hjk | rfl
-      · exfalso
-        apply hinit
-        refine ⟨j, hjk, ?_⟩
-        rwa [take_init_eq hjk h]
+      · exact absurd ⟨j, hjk, by rwa [take_init_eq hjk h]⟩ hinit
       · rwa [take_self_eq] at hcj
 
 /-- **Ville's maximal supermartingale inequality** along `seqProcess` [Ville1939]: if
@@ -219,49 +190,18 @@ theorem seqProcess_ville_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (seqProcess step n).toOuterMeasure
         {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n), c ≤ Z k (Fin.take k hk h)} * c ≤
       Z 0 Fin.elim0 := by
-  have htsum_le : ∀ m, m ≤ n →
-      ∑' h : Fin m → α, seqProcess step m h * stoppedProcess Z c m h ≤ Z 0 Fin.elim0 := by
-    intro m hmn
-    induction m with
-    | zero =>
-      rw [seqProcess, tsum_eq_single Fin.elim0 fun h hh =>
-        absurd (Subsingleton.elim h Fin.elim0) hh]
-      simp [stoppedProcess]
-    | succ m ih =>
-      have hm_lt : m < n := Nat.lt_of_succ_le hmn
-      rw [seqProcess, tsum_bind_mul]
-      refine (tsum_le_tsum fun h => ?_).trans (ih hm_lt.le)
-      classical
-      by_cases hh : h ∈ (seqProcess step m).support
-      · rw [tsum_map_mul]
-        refine mul_le_mul_right ?_ _
-        by_cases hex : ∃ (j : ℕ) (hj : j ≤ m), c ≤ Z j (Fin.take j hj h)
-        · have hconst (x : α) :
-              stoppedProcess Z c (m + 1) (Fin.snoc (α := fun _ => α) h x) =
-                stoppedProcess Z c m h := by
-            simp only [stoppedProcess, Fin.init_snoc, hex, ↓reduceIte]
-          simp_rw [hconst]
-          rw [ENNReal.tsum_mul_right, (step m h).tsum_coe, one_mul]
-        · have hnot (x : α) :
-              stoppedProcess Z c (m + 1) (Fin.snoc (α := fun _ => α) h x) =
-                Z (m + 1) (Fin.snoc (α := fun _ => α) h x) := by
-            simp only [stoppedProcess, Fin.init_snoc, hex, ↓reduceIte]
-          simp_rw [hnot]
-          rw [stoppedProcess_eq_of_not_exists Z c h hex]
-          exact hsuper m hm_lt h hh
-      · rw [((seqProcess step m).apply_eq_zero_iff h).mpr hh, zero_mul, zero_mul]
-  let E : Set (Fin n → α) := {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n), c ≤ Z k (Fin.take k hk h)}
-  change (seqProcess step n).toOuterMeasure E * c ≤ Z 0 Fin.elim0
+  have htsum_le := tsum_seqProcess_le_initial step (stoppedProcess Z c) n (fun k hk h hh => by
+    simp only [stoppedProcess, Fin.init_snoc]
+    split_ifs with hex
+    · rw [ENNReal.tsum_mul_right, (step k h).tsum_coe, one_mul]
+    · exact stoppedProcess_eq_of_not_exists Z c h hex ▸ hsuper k hk h hh)
+  set E : Set (Fin n → α) := {h | ∃ (k : ℕ) (hk : k ≤ n), c ≤ Z k (Fin.take k hk h)}
   rw [toOuterMeasure_eq_tsum_mul_indicator, ← ENNReal.tsum_mul_right]
-  refine (tsum_le_tsum fun h => ?_).trans (htsum_le n le_rfl)
+  refine (tsum_le_tsum fun h => ?_).trans (htsum_le.trans_eq (by simp [stoppedProcess]))
   rw [mul_assoc]
-  refine mul_le_mul_right ?_ _
-  classical
   by_cases hh : h ∈ E
-  · rw [Set.indicator_of_mem hh, Pi.one_apply, one_mul]
-    exact le_stoppedProcess_of_exists Z c h hh
-  · rw [Set.indicator_of_notMem hh, zero_mul]
-    exact zero_le
+  · simpa [hh] using mul_le_mul_right (le_stoppedProcess_of_exists Z c h hh) _
+  · simp [hh]
 
 /-! ### Freedman's compensated exponential supermartingale and maximal inequality -/
 
@@ -306,8 +246,7 @@ private theorem freedman_step_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
   refine (mul_le_mul_right hben _).trans_eq ?_
   rw [mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
   have hcancel : -(ψ * V k h) + (V k h / b ^ 2) * (Real.exp (s * b) - 1 - s * b) = 0 := by
-    dsimp only [ψ]
-    ring
+    dsimp only [ψ]; ring
   rw [hcancel, Real.exp_zero, ENNReal.ofReal_one, mul_one]
 
 /-- **Freedman's compensated exponential supermartingale bound** [Freedman1975, §1]: under
@@ -332,27 +271,11 @@ theorem tsum_seqProcess_freedman_exp_le_one (step : ∀ t : ℕ, (Fin t → α) 
     ∑' h : Fin n → α, seqProcess step n h *
       ENNReal.ofReal (Real.exp (s * (X n h - X 0 Fin.elim0) -
         ((Real.exp (s * b) - 1 - s * b) / b ^ 2) * seqPredVar V n h)) ≤ 1 := by
-  set ψ := (Real.exp (s * b) - 1 - s * b) / b ^ 2
-  have hstep := freedman_step_le step X V hb n hd1 hd2 hmean hupper hvar hs
-  induction n with
-  | zero =>
-    rw [seqProcess, tsum_eq_single Fin.elim0 fun h hh =>
-      absurd (Subsingleton.elim h Fin.elim0) hh]
-    simp
-  | succ m ih =>
-    have ih' := ih (fun k hk => hd1 k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hd2 k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hmean k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hupper k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hvar k (Nat.lt_succ_of_lt hk))
-      (fun k hk => hstep k (Nat.lt_succ_of_lt hk))
-    rw [seqProcess, tsum_bind_mul]
-    refine (tsum_le_tsum fun h => ?_).trans ih'
-    classical
-    by_cases hh : h ∈ (seqProcess step m).support
-    · rw [tsum_map_mul]
-      exact mul_le_mul_right (hstep m (Nat.lt_succ_self m) h hh) _
-    · rw [((seqProcess step m).apply_eq_zero_iff h).mpr hh, zero_mul, zero_mul]
+  refine (tsum_seqProcess_le_initial step
+    (fun k h => ENNReal.ofReal (Real.exp (s * (X k h - X 0 Fin.elim0) -
+      ((Real.exp (s * b) - 1 - s * b) / b ^ 2) * seqPredVar V k h))) n
+    (freedman_step_le step X V hb n hd1 hd2 hmean hupper hvar hs)).trans_eq ?_
+  simp
 
 /-- **Freedman's maximal martingale inequality, sharp Poisson/Bennett form**
 [Freedman1975, Theorem (1.6)]: for any discrete supermartingale `X` along `seqProcess step` with
@@ -384,32 +307,22 @@ theorem seqProcess_exists_prefix_ge_and_var_le_bennett (step : ∀ t : ℕ, (Fin
   let Z : ∀ k : ℕ, (Fin k → α) → ℝ≥0∞ := fun k h =>
     ENNReal.ofReal (Real.exp (s * (X k h - X 0 Fin.elim0) - ψ * seqPredVar V k h))
   set c := ENNReal.ofReal (Real.exp (s * ε - ψ * v))
-  have hZ0 : Z 0 Fin.elim0 = 1 := by simp [Z]
-  have hville := seqProcess_ville_le step Z n
-    (freedman_step_le step X V hb n hd1 hd2 hmean hupper hvar hs) c
-  rw [hZ0] at hville
+  have hville := (seqProcess_ville_le step Z n
+    (freedman_step_le step X V hb n hd1 hd2 hmean hupper hvar hs) c).trans_eq
+    (by simp [Z] : Z 0 Fin.elim0 = 1)
   set E := {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
     X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ v}
   have hsub : E ⊆ {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n), c ≤ Z k (Fin.take k hk h)} := by
     rintro h ⟨k, hk, hX_ge, hV_le⟩
     refine ⟨k, hk, ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_)⟩
-    have h1 : s * ε ≤ s * (X k (Fin.take k hk h) - X 0 Fin.elim0) :=
-      mul_le_mul_of_nonneg_left (by linarith) hs
-    have h2 : ψ * seqPredVar V k (Fin.take k hk h) ≤ ψ * v :=
-      mul_le_mul_of_nonneg_left hV_le hψ_nn
-    linarith
-  have hmarkov : (seqProcess step n).toOuterMeasure E * c ≤ 1 :=
-    (mul_le_mul_left (MeasureTheory.measure_mono hsub) c).trans hville
-  have hm := ENNReal.toReal_mono ENNReal.one_ne_top hmarkov
+    have hX' : ε ≤ X k (Fin.take k hk h) - X 0 Fin.elim0 := by linarith
+    linarith [mul_le_mul_of_nonneg_left hX' hs, mul_le_mul_of_nonneg_left hV_le hψ_nn]
+  have hm := ENNReal.toReal_mono ENNReal.one_ne_top
+    ((mul_le_mul_left (MeasureTheory.measure_mono hsub) c).trans hville)
   rw [ENNReal.toReal_one, ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos _).le] at hm
-  have hdiv : ((seqProcess step n).toOuterMeasure E).toReal ≤ Real.exp (-(s * ε - ψ * v)) := by
-    rw [Real.exp_neg, ← one_div, le_div_iff₀ (Real.exp_pos _)]
-    exact hm
-  refine hdiv.trans_eq (congrArg Real.exp ?_)
-  have hrew : -(s * ε - ψ * v) = (v / b ^ 2) * (Real.exp (s * b) - 1 - s * b) - s * ε := by
-    dsimp only [ψ]
-    ring
-  rw [hrew, hexp_eq]
+  refine ((le_div_iff₀ (Real.exp_pos _)).mpr hm).trans_eq ?_
+  rw [one_div, ← Real.exp_neg, ← hexp_eq]
+  exact congrArg Real.exp (by dsimp only [ψ]; ring)
 
 private theorem le_zero_on_support_of_step_nonpos (step : ∀ t : ℕ, (Fin t → α) → PMF α)
     (X : ∀ k : ℕ, (Fin k → α) → ℝ) :
@@ -422,9 +335,8 @@ private theorem le_zero_on_support_of_step_nonpos (step : ∀ t : ℕ, (Fin t �
     obtain ⟨hp, hx⟩ := mem_support_seqProcess_succ step hh
     have hstep := hle k (Nat.lt_succ_self k) (Fin.init h) hp (h (Fin.last k)) hx
     rw [Fin.snoc_init_self] at hstep
-    have hprev := le_zero_on_support_of_step_nonpos step X hp fun j hj =>
-      hle j (Nat.lt_succ_of_lt hj)
-    linarith
+    linarith [le_zero_on_support_of_step_nonpos step X hp fun j hj =>
+      hle j (Nat.lt_succ_of_lt hj)]
 
 /-- **Freedman's maximal martingale inequality, unconditional Bernstein form**
 [Freedman1975, Theorem (1.6)]: under the hypotheses of
@@ -451,81 +363,49 @@ theorem seqProcess_exists_prefix_ge_and_var_le (step : ∀ t : ℕ, (Fin t → �
       Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) := by
   set E := {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
     X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧ seqPredVar V k (Fin.take k hk h) ≤ v}
+  have hzero_of_disj (hempty : ∀ h ∈ (seqProcess step n).support, h ∉ E) :
+      ((seqProcess step n).toOuterMeasure E).toReal ≤
+        Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) := by
+    rw [(PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_left.mpr hempty),
+      ENNReal.toReal_zero]
+    exact (Real.exp_pos _).le
   rcases eq_or_lt_of_le hε with rfl | hε_pos
-  · simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, neg_zero, zero_div,
-      Real.exp_zero]
-    simpa only [ENNReal.toReal_one] using
+  · simpa only [zero_pow two_ne_zero, neg_zero, zero_div, Real.exp_zero, ENNReal.toReal_one] using
       ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ E)
   · rcases eq_or_lt_of_le hb with rfl | hb_pos
-    · have hempty : ∀ h ∈ (seqProcess step n).support, h ∉ E := by
-        rintro h hh ⟨k, hk, hge, _⟩
-        have hsupp_k := mem_support_seqProcess_take step hk hh
-        have hle := le_zero_on_support_of_step_nonpos step X hsupp_k fun j hj =>
-          hupper j (lt_of_lt_of_le hj hk)
-        linarith
-      have hzero : (seqProcess step n).toOuterMeasure E = 0 :=
-        (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_left.mpr fun h hhS hhE =>
-          hempty h hhS hhE)
-      rw [hzero, ENNReal.toReal_zero]
-      exact (Real.exp_pos _).le
+    · refine hzero_of_disj fun h hh ⟨k, hk, hge, _⟩ => ?_
+      linarith [le_zero_on_support_of_step_nonpos step X
+        (mem_support_seqProcess_take step hk hh) fun j hj => hupper j (hj.trans_le hk)]
     · rcases eq_or_lt_of_le hv with rfl | hv_pos
-      · have hempty : ∀ h ∈ (seqProcess step n).support, h ∉ E := by
-          rintro h hh ⟨k, hk, hge, hV_le⟩
-          set hk_pref := Fin.take k hk h
-          have hsupp_k : hk_pref ∈ (seqProcess step k).support :=
-            mem_support_seqProcess_take step hk hh
-          have hV_nn (j : Fin k) : 0 ≤ V j.1 (Fin.take j.1 j.isLt.le hk_pref) := by
-            have hsupp_j := mem_support_seqProcess_take step j.isLt.le hsupp_k
-            exact (tsum_nonneg fun x => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).trans
-              (hvar j.1 (lt_of_lt_of_le j.isLt hk) _ hsupp_j)
-          have hV_zero (j : Fin k) : V j.1 (Fin.take j.1 j.isLt.le hk_pref) = 0 := by
-            have hsum0 : ∑ i : Fin k, V i.1 (Fin.take i.1 i.isLt.le hk_pref) = 0 :=
-              le_antisymm hV_le (Finset.sum_nonneg fun i _ => hV_nn i)
-            exact (Finset.sum_eq_zero_iff_of_nonneg fun i _ => hV_nn i).mp hsum0 j
-              (Finset.mem_univ j)
-          have hzero_step : ∀ (m : ℕ) (hmk : m ≤ k),
-              X m (Fin.take m hmk hk_pref) ≤ X 0 Fin.elim0 := by
-            intro m hmk
-            induction m with
-            | zero =>
-              rw [Subsingleton.elim (Fin.take 0 hmk hk_pref) Fin.elim0]
-            | succ m ihm =>
-              have hm_lt : m < k := Nat.lt_of_succ_le hmk
-              set pm := Fin.take m hm_lt.le hk_pref
-              set pm1 := Fin.take (m + 1) hmk hk_pref
-              have hinit : Fin.init pm1 = pm := by
-                ext i
-                simp only [pm1, pm, Fin.init, Fin.take_apply]
-                rfl
-              have hpm1_snoc : pm1 = Fin.snoc (α := fun _ => α) pm (pm1 (Fin.last m)) := by
-                rw [← hinit, Fin.snoc_init_self]
-              obtain ⟨hp_init, hx_init⟩ :=
-                mem_support_seqProcess_succ step (mem_support_seqProcess_take step hmk hsupp_k)
-              have hp' : pm ∈ (seqProcess step m).support := hinit ▸ hp_init
-              have hx : pm1 (Fin.last m) ∈ (step m pm).support := hinit ▸ hx_init
-              have hVm : V m pm = 0 := hV_zero ⟨m, hm_lt⟩
-              have hvar_m := hvar m (lt_of_lt_of_le hm_lt hk) pm hp'
-              rw [hVm] at hvar_m
-              have hsingle := ((hd2 m (lt_of_lt_of_le hm_lt hk) pm hp').sum_le_tsum
-                {pm1 (Fin.last m)} fun y _ =>
-                  mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).trans hvar_m
-              rw [Finset.sum_singleton] at hsingle
-              have hprob_pos : 0 < (step m pm (pm1 (Fin.last m))).toReal :=
-                ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx) (PMF.apply_ne_top _ _)
-              have hsq0 : (X (m + 1) (Fin.snoc pm (pm1 (Fin.last m))) - X m pm) ^ 2 ≤ 0 :=
-                nonpos_of_mul_nonpos_right hsingle hprob_pos
-              have hdiff0 : X (m + 1) (Fin.snoc pm (pm1 (Fin.last m))) - X m pm = 0 :=
-                sq_eq_zero_iff.mp (le_antisymm hsq0 (sq_nonneg _))
-              rw [← hpm1_snoc] at hdiff0
-              linarith [ihm hm_lt.le]
-          have hkend := hzero_step k le_rfl
-          rw [take_self_eq] at hkend
-          linarith
-        have hzero : (seqProcess step n).toOuterMeasure E = 0 :=
-          (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_left.mpr fun h hhS hhE =>
-            hempty h hhS hhE)
-        rw [hzero, ENNReal.toReal_zero]
-        exact (Real.exp_pos _).le
+      · refine hzero_of_disj fun h hh ⟨k, hk, hge, hV_le⟩ => ?_
+        set hk_pref := Fin.take k hk h
+        have hsupp_k := mem_support_seqProcess_take step hk hh
+        have hV_nn (j : Fin k) : 0 ≤ V j.val (Fin.take j.val j.isLt.le hk_pref) :=
+          (tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).trans
+            (hvar j.val (j.isLt.trans_le hk) _ (mem_support_seqProcess_take step j.isLt.le hsupp_k))
+        have hV_zero (j : Fin k) : V j.val (Fin.take j.val j.isLt.le hk_pref) = 0 :=
+          (Finset.sum_eq_zero_iff_of_nonneg fun i _ => hV_nn i).mp
+            (le_antisymm hV_le (Finset.sum_nonneg fun i _ => hV_nn i)) j (Finset.mem_univ j)
+        have hzero_step (m : ℕ) (hmk : m ≤ k) :
+            X m (Fin.take m hmk hk_pref) ≤ X 0 Fin.elim0 := by
+          induction m with
+          | zero => rw [Subsingleton.elim (Fin.take 0 hmk hk_pref) Fin.elim0]
+          | succ m ihm =>
+            have hm_lt : m < k := Nat.lt_of_succ_le hmk
+            set pm1 := Fin.take (m + 1) hmk hk_pref
+            have hinit : Fin.init pm1 = Fin.take m hm_lt.le hk_pref := funext fun _ => rfl
+            obtain ⟨hp_init, hx_init⟩ :=
+              mem_support_seqProcess_succ step (mem_support_seqProcess_take step hmk hsupp_k)
+            have hsingle := ((hd2 m (hm_lt.trans_le hk) _ hp_init).sum_le_tsum {pm1 (Fin.last m)}
+              fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)).trans
+              ((hinit.symm ▸ hV_zero ⟨m, hm_lt⟩) ▸ hvar m (hm_lt.trans_le hk) _ hp_init)
+            rw [Finset.sum_singleton] at hsingle
+            have hdiff0 := sq_eq_zero_iff.mp (le_antisymm (nonpos_of_mul_nonpos_right hsingle
+              (ENNReal.toReal_pos ((PMF.mem_support_iff _ _).mp hx_init) (PMF.apply_ne_top _ _)))
+              (sq_nonneg _))
+            rw [Fin.snoc_init_self, hinit] at hdiff0
+            linarith [ihm hm_lt.le]
+        linarith [take_self_eq le_rfl hk_pref ▸ hzero_step k le_rfl]
       · exact (seqProcess_exists_prefix_ge_and_var_le_bennett step X V hb_pos hv_pos hε n
           hd1 hd2 hmean hupper hvar).trans
           (Cslib.Probability.exp_neg_klFun_le_exp_bernstein hb_pos hv_pos hε)
@@ -547,15 +427,12 @@ theorem seqProcess_bernstein_maximal_ge_le (step : ∀ t : ℕ, (Fin t → α) �
         {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
           X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧
             seqPredVar V k (Fin.take k hk h) ≤ v}).toReal ≤
-      Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) := by
-  refine seqProcess_exists_prefix_ge_and_var_le step X V hb hv hε n
+      Real.exp (-ε ^ 2 / (2 * (v + b * ε / 3))) :=
+  seqProcess_exists_prefix_ge_and_var_le step X V hb hv hε n
     (fun k hk h hh => summable_toReal_mul_of_abs_le (step k h) _ (hbdd k hk h hh))
-    (fun k hk h hh => summable_toReal_mul_of_abs_le (step k h) _ (C := b ^ 2) fun x hx => by
-      rw [abs_pow]
-      exact pow_le_pow_left₀ (abs_nonneg _) (hbdd k hk h hh x hx) 2)
-    hmean
-    (fun k hk h hh x hx => (le_abs_self _).trans (hbdd k hk h hh x hx))
-    hvar
+    (fun k hk h hh => summable_toReal_mul_of_abs_le (step k h) _ (C := b ^ 2) fun x hx =>
+      (abs_pow _ 2).trans_le (pow_le_pow_left₀ (abs_nonneg _) (hbdd k hk h hh x hx) 2))
+    hmean (fun k hk h hh x hx => (le_abs_self _).trans (hbdd k hk h hh x hx)) hvar
 
 /-- **Sequential Bernstein inequality, upper tail**: if `X` is a supermartingale along `seqProcess`
 with `|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` (`b ≥ 0`) and conditional second moment bounded by a
@@ -574,19 +451,10 @@ theorem seqProcess_bernstein_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
       Real.exp (-ε ^ 2 / (2 * ((∑ k ∈ Finset.range n, vStep k) + b * ε / 3))) := by
   set v := ∑ k ∈ Finset.range n, vStep k
   have hv : 0 ≤ v := Finset.sum_nonneg fun k hk => hvStep k (Finset.mem_range.mp hk)
-  have hmax := seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε n
-    hmean hbdd hvar
-  have hsub : {h : Fin n → α | X 0 Fin.elim0 + ε ≤ X n h} ⊆
-      {h : Fin n → α | ∃ (k : ℕ) (hk : k ≤ n),
-        X 0 Fin.elim0 + ε ≤ X k (Fin.take k hk h) ∧
-          seqPredVar (fun j _ => vStep j) k (Fin.take k hk h) ≤ v} := by
-    intro h hh
-    refine ⟨n, le_rfl, ?_, ?_⟩
-    · rwa [take_self_eq]
-    · simp only [seqPredVar, Fin.sum_univ_eq_sum_range]
-      exact le_rfl
-  exact (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono hsub)).trans hmax
+  refine (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _) (MeasureTheory.measure_mono ?_)).trans
+    (seqProcess_bernstein_maximal_ge_le step X (fun k _ => vStep k) hb hv hε n hmean hbdd hvar)
+  exact fun h hh => ⟨n, le_rfl, (take_self_eq le_rfl h).symm ▸ hh,
+    (Fin.sum_univ_eq_sum_range vStep n).le⟩
 
 /-- **Sequential Bernstein inequality, lower tail** for submartingales with bounded increments. -/
 theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
@@ -601,26 +469,18 @@ theorem seqProcess_bernstein_le_le (step : ∀ t : ℕ, (Fin t → α) → PMF �
     ((seqProcess step n).toOuterMeasure {h : Fin n → α | X n h ≤ X 0 Fin.elim0 - ε}).toReal ≤
       Real.exp (-ε ^ 2 / (2 * ((∑ k ∈ Finset.range n, vStep k) + b * ε / 3))) := by
   have heq : {h : Fin n → α | X n h ≤ X 0 Fin.elim0 - ε} =
-      {h : Fin n → α | -X 0 Fin.elim0 + ε ≤ -X n h} := by
-    ext h
-    simp only [Set.mem_ofPred_eq]
-    constructor <;> intro hh <;> linarith
+      {h : Fin n → α | -X 0 Fin.elim0 + ε ≤ -X n h} :=
+    congrArg Set.ofPred (funext fun _ => propext ⟨fun _ => by linarith, fun _ => by linarith⟩)
   rw [heq]
   refine seqProcess_bernstein_ge_le step (fun k h => -X k h) vStep hb hε n hvStep
     (fun k hk h hh => ?_) (fun k hk h hh x hx => ?_) (fun k hk h hh => ?_)
-  · have hneg : (fun x : α => (step k h x).toReal * (-X (k + 1) (Fin.snoc h x) - -X k h)) =
-        fun x : α => -((step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h)) :=
-      funext fun x => by ring
-    rw [hneg, tsum_neg]
-    exact neg_nonpos.mpr (hmean k hk h hh)
-  · rw [show -X (k + 1) (Fin.snoc h x) - -X k h = -(X (k + 1) (Fin.snoc h x) - X k h) by ring,
-      abs_neg]
-    exact hbdd k hk h hh x hx
-  · have hsq : (fun x : α => (step k h x).toReal * (-X (k + 1) (Fin.snoc h x) - -X k h) ^ 2) =
-        fun x : α => (step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h) ^ 2 :=
-      funext fun x => by ring
-    rw [hsq]
-    exact hvar k hk h hh
+  · have hneg (x : α) : (step k h x).toReal * (-X (k + 1) (Fin.snoc h x) - -X k h) =
+        -((step k h x).toReal * (X (k + 1) (Fin.snoc h x) - X k h)) := by ring
+    simpa only [hneg, tsum_neg, neg_nonpos] using hmean k hk h hh
+  · simpa only [neg_sub_neg, abs_sub_comm] using hbdd k hk h hh x hx
+  · have hsq (x : α) : (-X (k + 1) (Fin.snoc h x) - -X k h) ^ 2 =
+        (X (k + 1) (Fin.snoc h x) - X k h) ^ 2 := by ring
+    simpa only [hsq] using hvar k hk h hh
 
 /-- **Sequential Bernstein inequality, two-sided tail** for martingales with bounded increments. -/
 theorem seqProcess_bernstein_abs_sub_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)

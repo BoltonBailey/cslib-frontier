@@ -212,13 +212,11 @@ variable {M : Type w} [L.Structure M] [Quantifier Q M]
 
 @[simp] theorem realize_inf (φ ψ : GenFormula Q L k) (a : Fin k → M) :
     (φ ⊓ ψ).Realize a ↔ φ.Realize a ∧ ψ.Realize a := by
-  change (φ.imp ψ.not).not.Realize a ↔ _
-  simp only [realize_not, realize_imp, not_imp, not_not]
+  simp only [Min.min, realize_not, realize_imp, not_imp, not_not]
 
 @[simp] theorem realize_sup (φ ψ : GenFormula Q L k) (a : Fin k → M) :
     (φ ⊔ ψ).Realize a ↔ φ.Realize a ∨ ψ.Realize a := by
-  change (φ.not.imp ψ).Realize a ↔ _
-  simp only [realize_imp, realize_not, or_iff_not_imp_left]
+  simp only [Max.max, realize_imp, realize_not, or_iff_not_imp_left]
 
 @[simp] theorem realize_iInf {β : Type*} [Finite β] (f : β → GenFormula Q L k)
     (a : Fin k → M) : (iInf f).Realize a ↔ ∀ b, (f b).Realize a :=
@@ -280,13 +278,11 @@ def quantifierRank : GenFormula Q L k → ℕ
 
 @[simp] theorem quantifierRank_inf (φ ψ : GenFormula Q L k) :
     (φ ⊓ ψ).quantifierRank = max φ.quantifierRank ψ.quantifierRank := by
-  change (φ.imp ψ.not).not.quantifierRank = _
-  rw [quantifierRank_not, quantifierRank_imp, quantifierRank_not]
+  simp only [Min.min, quantifierRank_not, quantifierRank_imp]
 
 @[simp] theorem quantifierRank_sup (φ ψ : GenFormula Q L k) :
     (φ ⊔ ψ).quantifierRank = max φ.quantifierRank ψ.quantifierRank := by
-  change (φ.not.imp ψ).quantifierRank = _
-  rw [quantifierRank_imp, quantifierRank_not]
+  simp only [Max.max, quantifierRank_imp, quantifierRank_not]
 
 /-- A finite conjunction has quantifier rank at most `m` when each conjunct does. -/
 theorem quantifierRank_iInf_le {β : Type*} [Finite β] {f : β → GenFormula Q L k} {m : ℕ}
@@ -349,13 +345,11 @@ def freeVars : GenFormula Q L k → Finset (Fin k)
 
 @[simp] theorem freeVars_inf (φ ψ : GenFormula Q L k) :
     (φ ⊓ ψ).freeVars = φ.freeVars ∪ ψ.freeVars := by
-  change (φ.imp ψ.not).not.freeVars = _
-  rw [freeVars_not, freeVars_imp, freeVars_not]
+  simp only [Min.min, freeVars_not, freeVars_imp]
 
 @[simp] theorem freeVars_sup (φ ψ : GenFormula Q L k) :
     (φ ⊔ ψ).freeVars = φ.freeVars ∪ ψ.freeVars := by
-  change (φ.not.imp ψ).freeVars = _
-  rw [freeVars_imp, freeVars_not]
+  simp only [Max.max, freeVars_imp, freeVars_not]
 
 /-- The free variables of a finite conjunction lie in `S` when those of each conjunct do. -/
 theorem freeVars_iInf_subset {β : Type*} [Finite β] {f : β → GenFormula Q L k} {S : Set (Fin k)}
@@ -376,26 +370,16 @@ theorem realize_congr {M : Type w} [L.Structure M] [Quantifier Q M] {φ : GenFor
     φ.Realize a ↔ φ.Realize a' := by
   induction φ generalizing a a' with
   | falsum => exact Iff.rfl
-  | equal i j =>
-    simp only [freeVars_equal, Finset.mem_insert, Finset.mem_singleton, forall_eq_or_imp,
-      forall_eq] at h
-    rw [realize_equal, realize_equal, h.1, h.2]
-  | rel R f =>
-    rw [realize_rel, realize_rel]
-    have hcomp : a ∘ f = a' ∘ f := funext fun t => h _ (by simp)
-    rw [hcomp]
+  | equal i j => simp_all
+  | rel R f => simp [show a ∘ f = a' ∘ f from funext fun _ => h _ (by simp)]
   | imp φ ψ ihφ ihψ =>
-    simp only [freeVars_imp, Finset.mem_union] at h
-    rw [realize_imp, realize_imp, ihφ fun i hi => h i (Or.inl hi),
-      ihψ fun i hi => h i (Or.inr hi)]
+    exact imp_congr (ihφ fun i hi => h i (Finset.mem_union_left _ hi))
+      (ihψ fun i hi => h i (Finset.mem_union_right _ hi))
   | quant q i φ ih =>
-    simp only [freeVars_quant, Finset.mem_erase] at h
-    rw [realize_quant, realize_quant]
     refine Quantifier.eval_congr q fun c => ih fun j hj => ?_
     by_cases hji : j = i
-    · subst hji
-      simp only [Function.update_self]
-    · simp only [Function.update_of_ne hji, h j ⟨hji, hj⟩]
+    · simp [hji]
+    · simp [hji, h j (Finset.mem_erase.mpr ⟨hji, hj⟩)]
 
 end GenFormula
 
@@ -450,48 +434,37 @@ private theorem toFormula_ex_assignment (i : Fin k) (a : Fin k → M) (c : M) :
       Function.update a i c := by
   funext j
   by_cases hj : j = i
-  · subst hj
-    simp only [Function.comp_apply, ite_eq_left, Sum.elim_inr, Function.update_self]
+  · simp only [hj, Function.comp_apply, ↓reduceIte, Sum.elim_inr, Function.update_self]
     rfl
-  · simp only [Function.comp_apply, ite_eq_right hj, Sum.elim_inl, Function.update_of_ne hj]
+  · simp [hj]
 
 /-- The translation of a formula holds of an assignment exactly when the formula does. -/
 @[simp] theorem realize_toFormula (φ : Formula L k) (a : Fin k → M) :
     (toFormula φ).Realize a ↔ φ.Realize a := by
   induction φ generalizing a with
-  | falsum => simp only [toFormula, Language.Formula.realize_bot, GenFormula.realize_falsum]
-  | equal i j =>
-    simp only [toFormula, Language.Formula.realize_equal, Term.realize_var,
-      GenFormula.realize_equal]
-  | rel R f =>
-    simp only [toFormula, Language.Formula.realize_rel, Term.realize_var, GenFormula.realize_rel]
-    rfl
-  | imp φ ψ ihφ ihψ =>
-    simp only [toFormula, Language.Formula.realize_imp, ihφ, ihψ, GenFormula.realize_imp]
+  | falsum => simp [toFormula]
+  | equal i j => simp [toFormula]
+  | rel R f => simp [toFormula]; rfl
+  | imp φ ψ ihφ ihψ => simp [toFormula, ihφ, ihψ]
   | quant q i φ ih =>
     cases q
     rw [GenFormula.realize_quant, ExistentialQuant.eval_ex, toFormula, Language.Formula.Realize,
       BoundedFormula.realize_ex]
     refine exists_congr fun c => ?_
-    rw [BoundedFormula.realize_relabel, toFormula_ex_assignment, ← ih]
-    exact iff_of_eq (congrArg _ (Subsingleton.elim _ _))
+    rw [BoundedFormula.realize_relabel, toFormula_ex_assignment, ← ih,
+      Language.Formula.boundedFormula_realize_eq_realize]
 
 /-- The translation preserves quantifier rank. -/
 @[simp] theorem quantifierRank_toFormula (φ : Formula L k) :
     FO.quantifierRank (toFormula φ) = φ.quantifierRank := by
   induction φ with
-  | falsum => rw [toFormula, FO.quantifierRank_bot, GenFormula.quantifierRank_falsum]
-  | equal i j =>
-    rw [toFormula, Term.equal, FO.quantifierRank_bdEqual, GenFormula.quantifierRank_equal]
-  | rel R f =>
-    rw [toFormula, Relations.formula, FO.quantifierRank_relations_boundedFormula,
-      GenFormula.quantifierRank_rel]
-  | imp φ ψ ihφ ihψ =>
-    rw [toFormula, FO.quantifierRank_imp, ihφ, ihψ, GenFormula.quantifierRank_imp]
+  | falsum => simp [toFormula]
+  | equal i j => simp [toFormula, Term.equal]
+  | rel R f => simp [toFormula, Relations.formula, FO.quantifierRank_relations_boundedFormula]
+  | imp φ ψ ihφ ihψ => simp [toFormula, ihφ, ihψ]
   | quant q i φ ih =>
     cases q
-    rw [toFormula, FO.quantifierRank_ex, FO.quantifierRank_relabel, ih,
-      GenFormula.quantifierRank_quant]
+    simp [toFormula, ih]
 
 end Formula
 

@@ -10,72 +10,51 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Int.Basic
 public import Mathlib.Data.List.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
-# Conditional query programs and regenerated gate evaluation
+# Uncompiled conditional query trees for signed-digit streams
 
-This module formalizes [OpenAI2026LogSpace, Section 10.1, Lemma 10.2], capturing depth-first
-evaluation of bounded-fan-in conditional Boolean circuits and finite streaming residue procedures
-over operand digit streams and clock-zero structural leaves.
+This module provides uncompiled deterministic conditional query-tree semantics and active-query
+tracing as an intermediate helper after, and not a formalization of,
+[OpenAI2026LogSpace, Section 10.1, Lemma 10.2]. Native Turing-machine or counter-program space
+realization of regenerated gate evaluation remains open and is tracked in #9181.
 
 A `QueryProg Op Struct α` represents a deterministic finite query tree that:
-* queries operand stream digits `(op, j)` while charging `retainedBits` bits of live suspended
-  local state across the recursive call,
-* queries structural predicates `sOp` (at clock zero) while charging `retainedBits` bits of live
-  suspended local state across the call,
-* executes internal scratch-only computations (`scratchStep scratchBits`) that make no operand or
-  structural queries, and
-* returns a value of type `α`.
+* queries operand stream digits `(op, j)` (`queryDigit`),
+* queries structural predicates `sOp` (`queryStruct`), and
+* returns a value of type `α` (`ret`).
 
-Sequential composition (`bindOverhead overheadBits p k`) adds `overheadBits` (recording the return
-mode, branch selector, and bounded pending result of the enclosing frame) to every suspended record
-and scratch step inside `p`, and releases `p`'s entire local frame as soon as `p` returns its
-result to `k`.
-
-We also formalize conditional bounded-fan-in Boolean formula trees (`CondBoolTree`) whose gate
-descriptions are regenerated from root parameters in `regenScratch` shared scratch bits, proving
-**Lemma 10.2** (`CondBoolTree.toQueryProg_eval`, `CondBoolTree.toQueryProg_retainedBits_le`,
-`CondBoolTree.toQueryProg_intrinsic_le`): depth-first evaluation retains at most `2 * depth`
-annotated local bits above any leaf query without storing absolute gate addresses along the path.
-
-## Specification boundary
-
-`QueryProg` and `CondBoolTree` model conditional query-tree semantics and caller-supplied bit
-annotations (`retainedBits`, `scratchBits`, `regenScratch`) prior to native machine compilation.
-Continuations in `QueryProg` (`queryDigit`, `queryStruct`), post-processing maps (`QueryProg.map`),
-and leaf predicates (`CondBoolTree.digitBit`) are host Lean functions; uniform `O(B + d + t)`
-gate/descriptor regeneration and native Turing or counter-program compilation are established by
-downstream machine-realization layers rather than by arbitrary `QueryProg` closures.
+Continuations in `QueryProg` (`queryDigit`, `queryStruct`), post-processing maps
+(`QueryProg.map`), and leaf predicates (`CondBoolTree.digitBit`) are arbitrary host Lean
+functions. Accordingly, this module certifies only exact evaluation semantics (`eval`),
+executed-query tracing (`activeQueries`) with unselected-branch exclusion, query substitution
+(`substDigits`), and a query-count bound for `CondBoolTree.toQueryProg`. It makes no claim about
+uniformity, computability, or Turing-machine workspace.
 
 ## Main definitions
 
-* `Cslib.StreamArithmetic.QueryEvent`: a single executed operand-digit or structural query together
-  with the live `retainedBits` suspended across it.
-* `Cslib.StreamArithmetic.QueryProg`: deterministic finite conditional query program with explicit
-  suspended-record and intrinsic-scratch accounting.
-* `Cslib.StreamArithmetic.QueryProg.bindOverhead`: sequential composition charging a fixed frame
-  overhead during the first subprogram and releasing that frame upon completion.
+* `Cslib.StreamArithmetic.QueryEvent`: a single executed operand-digit or structural query.
+* `Cslib.StreamArithmetic.QueryProg`: uncompiled deterministic finite conditional query tree.
+* `Cslib.StreamArithmetic.QueryProg.bind`: sequential composition of conditional query trees.
 * `Cslib.StreamArithmetic.QueryProg.substDigits`: substitution of subprograms for operand digit
-  queries, used for stage composition in Theorem 10.9.
-* `Cslib.StreamArithmetic.CondBoolTree`: conditional binary Boolean circuit unfolded from its
-  output gate (**Lemma 10.2**).
+  queries.
+* `Cslib.StreamArithmetic.CondBoolTree`: uncompiled conditional binary Boolean tree after
+  [OpenAI2026LogSpace, Lemma 10.2].
 
 ## Main results
 
-* `Cslib.StreamArithmetic.QueryProg.eval_bindOverhead`,
-  `activeQueries_bindOverhead`, `maxIntrinsicBits_bindOverhead_le`: exact semantics and lifetime
-  accounting of sequential composition.
-* `Cslib.StreamArithmetic.QueryProg.eval_substDigits`,
-  `mem_activeQueries_substDigits`, `maxIntrinsicBits_substDigits_le`: exact semantics and
-  suspended/intrinsic accounting under stage composition.
-* `Cslib.StreamArithmetic.CondBoolTree.toQueryProg_retainedBits_le`: **Lemma 10.2** (`2` bits per
-  ancestor gate on the active path).
+* `Cslib.StreamArithmetic.QueryProg.eval_bind`, `activeQueries_bind`: evaluation semantics and
+  executed-query trace of sequential composition.
+* `Cslib.StreamArithmetic.QueryProg.eval_substDigits`, `mem_activeQueries_substDigits`:
+  evaluation semantics and executed-query characterization under digit substitution.
+* `Cslib.StreamArithmetic.CondBoolTree.toQueryProg_eval`,
+  `CondBoolTree.length_activeQueries_toQueryProg_le`: evaluation equivalence and short-circuiting
+  query-count bound (`≤ 2 ^ depth`) for uncompiled `CondBoolTree` trees.
 
 ## References
 
 * [OpenAI, *Exact Derandomization of Logarithmic Space: L = RL = BPL*][OpenAI2026LogSpace],
-  Section 10.1, Lemma 10.2 (23 September 2026, revision `7ef5c0cc`, not peer reviewed).
+  Section 10.1 (after Lemma 10.2; 23 September 2026, revision `7ef5c0cc`, not peer reviewed).
 -/
 
 public section
@@ -85,39 +64,19 @@ namespace Cslib.StreamArithmetic
 universe u u' v w w'
 
 /-- An oracle query event executed along the active branch of a `QueryProg`, recording the
-requested operand/place (or clock-zero structural leaf) and the total local bit-length suspended
-across that query. -/
+requested operand/place or structural predicate. -/
 inductive QueryEvent (Op : Type u) (Struct : Type v) : Type (max u v)
-  | digit (op : Op) (place : ℕ) (retainedBits : ℕ)
-  | struct (sOp : Struct) (retainedBits : ℕ)
+  | digit (op : Op) (place : ℕ)
+  | struct (sOp : Struct)
   deriving DecidableEq
 
-/-- Add `extra` enclosing-frame bits to the suspended record of a `QueryEvent`. -/
-@[expose] def QueryEvent.addBits {Op : Type u} {Struct : Type v} (extra : ℕ) :
-    QueryEvent Op Struct → QueryEvent Op Struct
-  | .digit op j w => .digit op j (extra + w)
-  | .struct sOp w => .struct sOp (extra + w)
-
-/-- Total suspended local record length recorded in a `QueryEvent`. -/
-@[expose] def QueryEvent.retained {Op : Type u} {Struct : Type v} : QueryEvent Op Struct → ℕ
-  | .digit _ _ w => w
-  | .struct _ w => w
-
-@[simp]
-theorem QueryEvent.retained_addBits {Op : Type u} {Struct : Type v} (extra : ℕ)
-    (ev : QueryEvent Op Struct) :
-    (ev.addBits extra).retained = extra + ev.retained := by
-  cases ev <;> rfl
-
-/-- Deterministic finite conditional query program over operand streams `Op` and clock-zero
-structural predicates `Struct`, returning `α`. Here `retainedBits` and `scratchBits` are
-caller-supplied bit annotations on query suspensions and scratch steps, while continuations are
-host Lean functions prior to native machine compilation. -/
+/-- Uncompiled deterministic finite conditional query tree over operand streams `Op` and
+structural predicates `Struct`, returning `α`. Continuations are arbitrary host Lean functions;
+this type carries no machine-space or uniformity semantics (see #9181). -/
 inductive QueryProg (Op : Type u) (Struct : Type v) (α : Type w) : Type (max u v w)
   | ret (val : α)
-  | scratchStep (scratchBits : ℕ) (next : QueryProg Op Struct α)
-  | queryDigit (op : Op) (place : ℕ) (retainedBits : ℕ) (next : ℤ → QueryProg Op Struct α)
-  | queryStruct (sOp : Struct) (retainedBits : ℕ) (next : Bool → QueryProg Op Struct α)
+  | queryDigit (op : Op) (place : ℕ) (next : ℤ → QueryProg Op Struct α)
+  | queryStruct (sOp : Struct) (next : Bool → QueryProg Op Struct α)
 
 namespace QueryProg
 
@@ -128,51 +87,32 @@ variable {Op : Type u} {Struct : Type v}
     (sEnv : Struct → Bool) : α :=
   match prog with
   | .ret val => val
-  | .scratchStep _ next => eval next env sEnv
-  | .queryDigit op j _ next => eval (next (env op j)) env sEnv
-  | .queryStruct sOp _ next => eval (next (sEnv sOp)) env sEnv
+  | .queryDigit op j next => eval (next (env op j)) env sEnv
+  | .queryStruct sOp next => eval (next (sEnv sOp)) env sEnv
 
-/-- Ordered trace of all oracle queries actually executed along `(env, sEnv)`, each tagged with
-its live `retainedBits` at the moment of suspension. -/
+/-- Ordered trace of all oracle queries actually executed along `(env, sEnv)`. Unselected branches
+are not traversed and do not appear in the trace. -/
 @[expose] def activeQueries {α : Type w} (prog : QueryProg Op Struct α) (env : Op → ℕ → ℤ)
     (sEnv : Struct → Bool) : List (QueryEvent Op Struct) :=
   match prog with
   | .ret _ => []
-  | .scratchStep _ next => activeQueries next env sEnv
-  | .queryDigit op j w next => .digit op j w :: activeQueries (next (env op j)) env sEnv
-  | .queryStruct sOp w next => .struct sOp w :: activeQueries (next (sEnv sOp)) env sEnv
+  | .queryDigit op j next => .digit op j :: activeQueries (next (env op j)) env sEnv
+  | .queryStruct sOp next => .struct sOp :: activeQueries (next (sEnv sOp)) env sEnv
 
-/-- Peak intrinsic local + scratch bit-length reached anywhere along the active execution path of
-`prog` on `(env, sEnv)`. -/
-@[expose] def maxIntrinsicBits {α : Type w} (prog : QueryProg Op Struct α) (env : Op → ℕ → ℤ)
-    (sEnv : Struct → Bool) : ℕ :=
-  match prog with
-  | .ret _ => 0
-  | .scratchStep s next => max s (maxIntrinsicBits next env sEnv)
-  | .queryDigit op j w next => max w (maxIntrinsicBits (next (env op j)) env sEnv)
-  | .queryStruct sOp w next => max w (maxIntrinsicBits (next (sEnv sOp)) env sEnv)
-
-/-- Host-level post-processing of the return value; preserves `activeQueries` and
-`maxIntrinsicBits` without charging additional machine scratch. -/
+/-- Host-level post-processing of the return value; preserves `activeQueries`. -/
 @[expose] def map {α : Type w} {β : Type w'} (f : α → β) :
     QueryProg Op Struct α → QueryProg Op Struct β
   | .ret a => .ret (f a)
-  | .scratchStep s next => .scratchStep s (map f next)
-  | .queryDigit op j w next => .queryDigit op j w (fun d => map f (next d))
-  | .queryStruct sOp w next => .queryStruct sOp w (fun b => map f (next b))
+  | .queryDigit op j next => .queryDigit op j (fun d => map f (next d))
+  | .queryStruct sOp next => .queryStruct sOp (fun b => map f (next b))
 
-/-- Sequential composition charging `overheadBits` live frame bits throughout `p`, then popping
-`p`'s frame before entering `k`. -/
-@[expose] def bindOverhead {α : Type w} {β : Type w'} (overheadBits : ℕ)
+/-- Sequential composition of conditional query trees: run `p`, then pass its result to `k`. -/
+@[expose] def bind {α : Type w} {β : Type w'}
     (p : QueryProg Op Struct α) (k : α → QueryProg Op Struct β) : QueryProg Op Struct β :=
   match p with
   | .ret a => k a
-  | .scratchStep s next =>
-      .scratchStep (overheadBits + s) (bindOverhead overheadBits next k)
-  | .queryDigit op j w next =>
-      .queryDigit op j (overheadBits + w) (fun d => bindOverhead overheadBits (next d) k)
-  | .queryStruct sOp w next =>
-      .queryStruct sOp (overheadBits + w) (fun b => bindOverhead overheadBits (next b) k)
+  | .queryDigit op j next => .queryDigit op j (fun d => bind (next d) k)
+  | .queryStruct sOp next => .queryStruct sOp (fun b => bind (next b) k)
 
 @[simp]
 theorem eval_map {α : Type w} {β : Type w'} (f : α → β) (p : QueryProg Op Struct α)
@@ -180,8 +120,7 @@ theorem eval_map {α : Type w} {β : Type w'} (f : α → β) (p : QueryProg Op 
     (p.map f).eval env sEnv = f (p.eval env sEnv) := by
   induction p with
   | ret _ => rfl
-  | scratchStep _ _ ih => exact ih
-  | queryDigit _ _ _ _ ih | queryStruct _ _ _ ih => exact ih _
+  | queryDigit _ _ _ ih | queryStruct _ _ ih => exact ih _
 
 @[simp]
 theorem activeQueries_map {α : Type w} {β : Type w'} (f : α → β) (p : QueryProg Op Struct α)
@@ -189,172 +128,90 @@ theorem activeQueries_map {α : Type w} {β : Type w'} (f : α → β) (p : Quer
     (p.map f).activeQueries env sEnv = p.activeQueries env sEnv := by
   induction p with
   | ret _ => rfl
-  | scratchStep _ _ ih => exact ih
-  | queryDigit _ _ _ _ ih | queryStruct _ _ _ ih => exact congrArg (_ :: ·) (ih _)
+  | queryDigit _ _ _ ih | queryStruct _ _ ih => exact congrArg (_ :: ·) (ih _)
 
 @[simp]
-theorem maxIntrinsicBits_map {α : Type w} {β : Type w'} (f : α → β) (p : QueryProg Op Struct α)
-    (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (p.map f).maxIntrinsicBits env sEnv = p.maxIntrinsicBits env sEnv := by
+theorem eval_bind {α : Type w} {β : Type w'} (p : QueryProg Op Struct α)
+    (k : α → QueryProg Op Struct β) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
+    (p.bind k).eval env sEnv = (k (p.eval env sEnv)).eval env sEnv := by
   induction p with
   | ret _ => rfl
-  | scratchStep _ _ ih => exact congrArg (max _) ih
-  | queryDigit _ _ _ _ ih | queryStruct _ _ _ ih => exact congrArg (max _) (ih _)
+  | queryDigit _ _ _ ih | queryStruct _ _ ih => exact ih _
 
 @[simp]
-theorem eval_bindOverhead {α : Type w} {β : Type w'} (ov : ℕ) (p : QueryProg Op Struct α)
+theorem activeQueries_bind {α : Type w} {β : Type w'} (p : QueryProg Op Struct α)
     (k : α → QueryProg Op Struct β) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (p.bindOverhead ov k).eval env sEnv = (k (p.eval env sEnv)).eval env sEnv := by
+    (p.bind k).activeQueries env sEnv =
+      p.activeQueries env sEnv ++ (k (p.eval env sEnv)).activeQueries env sEnv := by
   induction p with
   | ret _ => rfl
-  | scratchStep _ _ ih => exact ih
-  | queryDigit _ _ _ _ ih | queryStruct _ _ _ ih => exact ih _
-
-/-- **Lifetime release theorem**: `p.bindOverhead ov k` adds `ov` bits only to queries inside `p`;
-queries executed later inside `k (p.eval env sEnv)` inherit zero leftover bits from `p`. -/
-theorem activeQueries_bindOverhead {α : Type w} {β : Type w'} (ov : ℕ) (p : QueryProg Op Struct α)
-    (k : α → QueryProg Op Struct β) (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (p.bindOverhead ov k).activeQueries env sEnv =
-      (p.activeQueries env sEnv).map (QueryEvent.addBits ov) ++
-        (k (p.eval env sEnv)).activeQueries env sEnv := by
-  induction p with
-  | ret _ => rfl
-  | scratchStep _ _ ih => exact ih
-  | queryDigit _ _ _ _ ih | queryStruct _ _ _ ih =>
-    simp only [bindOverhead, activeQueries, eval, List.map_cons, List.cons_append]
+  | queryDigit _ _ _ ih | queryStruct _ _ ih =>
+    simp only [bind, activeQueries, eval, List.cons_append]
     exact congrArg (_ :: ·) (ih _)
 
-theorem maxIntrinsicBits_bindOverhead_le {α : Type w} {β : Type w'} (ov : ℕ)
-    (p : QueryProg Op Struct α) (k : α → QueryProg Op Struct β)
-    (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (p.bindOverhead ov k).maxIntrinsicBits env sEnv ≤
-      max (ov + p.maxIntrinsicBits env sEnv) ((k (p.eval env sEnv)).maxIntrinsicBits env sEnv) := by
-  induction p with
-  | ret _ => exact le_max_right _ _
-  | scratchStep _ _ ih =>
-    simp only [bindOverhead, maxIntrinsicBits, eval]
-    omega
-  | queryDigit op u _ _ ih =>
-    have := ih (env op u)
-    simp only [bindOverhead, maxIntrinsicBits, eval]
-    omega
-  | queryStruct sOp _ _ ih =>
-    have := ih (sEnv sOp)
-    simp only [bindOverhead, maxIntrinsicBits, eval]
-    omega
-
-theorem retained_le_maxIntrinsicBits {α : Type w} (prog : QueryProg Op Struct α)
-    (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
-    (hev : ev ∈ prog.activeQueries env sEnv) :
-    ev.retained ≤ prog.maxIntrinsicBits env sEnv := by
-  induction prog with
-  | ret _ => nomatch hev
-  | scratchStep _ _ ih => exact (ih hev).trans (le_max_right _ _)
-  | queryDigit op u _ _ ih =>
-    rcases List.mem_cons.mp hev with rfl | hev
-    exacts [le_max_left _ _, (ih (env op u) hev).trans (le_max_right _ _)]
-  | queryStruct sOp _ _ ih =>
-    rcases List.mem_cons.mp hev with rfl | hev
-    exacts [le_max_left _ _, (ih (sEnv sOp) hev).trans (le_max_right _ _)]
-
-/-- Substitute child query programs `child op u` (plus `digitReturnBits` return overhead) for every
-operand digit query `(op, u)` in `prog`. Structural queries on `Struct` pass through unchanged. -/
-@[expose] def substDigits {Op₂ : Type u'} {α : Type w} (digitReturnBits : ℕ)
+/-- Substitute child query trees `child op u` for every operand digit query `(op, u)` in `prog`.
+Structural queries on `Struct` pass through unchanged. -/
+@[expose] def substDigits {Op₂ : Type u'} {α : Type w}
     (prog : QueryProg Op Struct α) (child : Op → ℕ → QueryProg Op₂ Struct ℤ) :
     QueryProg Op₂ Struct α :=
   match prog with
   | .ret a => .ret a
-  | .scratchStep s next => .scratchStep s (substDigits digitReturnBits next child)
-  | .queryDigit op u w next =>
-      bindOverhead (w + digitReturnBits) (child op u)
-        (fun d => substDigits digitReturnBits (next d) child)
-  | .queryStruct sOp w next =>
-      .queryStruct sOp w (fun b => substDigits digitReturnBits (next b) child)
+  | .queryDigit op u next =>
+      (child op u).bind (fun d => substDigits (next d) child)
+  | .queryStruct sOp next =>
+      .queryStruct sOp (fun b => substDigits (next b) child)
 
-/-- Semantic soundness of `substDigits`: evaluating the composed program equals evaluating `prog`
-against the stream environment produced by `child`. -/
-theorem eval_substDigits {Op₂ : Type u'} {α : Type w} (retBits : ℕ)
+/-- Semantic soundness of `substDigits`: evaluating the composed query tree equals evaluating
+`prog` against the stream environment produced by `child`. -/
+theorem eval_substDigits {Op₂ : Type u'} {α : Type w}
     (prog : QueryProg Op Struct α) (child : Op → ℕ → QueryProg Op₂ Struct ℤ)
     (env₂ : Op₂ → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (prog.substDigits retBits child).eval env₂ sEnv =
+    (prog.substDigits child).eval env₂ sEnv =
       prog.eval (fun op u => (child op u).eval env₂ sEnv) sEnv := by
   induction prog with
   | ret _ => rfl
-  | scratchStep _ _ ih => exact ih
-  | queryDigit _ _ _ _ ih => simp only [substDigits, eval_bindOverhead, eval]; exact ih _
-  | queryStruct _ _ _ ih => exact ih _
+  | queryDigit _ _ _ ih => simp only [substDigits, eval_bind, eval]; exact ih _
+  | queryStruct _ _ ih => exact ih _
 
-/-- Characterization of every oracle query emitted by `prog.substDigits retBits child`: it is
-either a pass-through structural query of `prog`, or a query emitted by `child op u` for some
-active digit query `(op, u, w)` of `prog` with `w + retBits` added to its suspended record. -/
-theorem mem_activeQueries_substDigits {Op₂ : Type u'} {α : Type w} (retBits : ℕ)
+/-- Characterization of every oracle query emitted by `prog.substDigits child`: it is either a
+pass-through structural query of `prog`, or a query emitted by `child op u` for some active digit
+query `(op, u)` of `prog`. -/
+theorem mem_activeQueries_substDigits {Op₂ : Type u'} {α : Type w}
     (prog : QueryProg Op Struct α) (child : Op → ℕ → QueryProg Op₂ Struct ℤ)
     (env₂ : Op₂ → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op₂ Struct}
-    (hev : ev ∈ (prog.substDigits retBits child).activeQueries env₂ sEnv) :
-    (∃ sOp w, QueryEvent.struct sOp w ∈ prog.activeQueries
-        (fun op u => (child op u).eval env₂ sEnv) sEnv ∧ ev = .struct sOp w) ∨
-      ∃ op u w evChild,
-        QueryEvent.digit op u w ∈ prog.activeQueries
+    (hev : ev ∈ (prog.substDigits child).activeQueries env₂ sEnv) :
+    (∃ sOp, QueryEvent.struct sOp ∈ prog.activeQueries
+        (fun op u => (child op u).eval env₂ sEnv) sEnv ∧ ev = .struct sOp) ∨
+      ∃ op u,
+        QueryEvent.digit op u ∈ prog.activeQueries
           (fun op u => (child op u).eval env₂ sEnv) sEnv ∧
-        evChild ∈ (child op u).activeQueries env₂ sEnv ∧
-        ev = evChild.addBits (w + retBits) := by
-  set env₁ : Op → ℕ → ℤ := fun op u => (child op u).eval env₂ sEnv
+        ev ∈ (child op u).activeQueries env₂ sEnv := by
   induction prog with
   | ret _ => nomatch hev
-  | scratchStep _ _ ih => exact ih hev
-  | queryDigit op u w _ ih =>
-    simp only [substDigits, activeQueries_bindOverhead, List.mem_append, List.mem_map] at hev
-    rcases hev with ⟨evC, hevC, rfl⟩ | hevNext
-    · exact Or.inr ⟨op, u, w, evC, List.mem_cons_self, hevC, rfl⟩
-    · exact (ih ((child op u).eval env₂ sEnv) hevNext).imp
-        (fun ⟨sOp, ws, hs, h⟩ => ⟨sOp, ws, List.mem_cons_of_mem _ hs, h⟩)
-        (fun ⟨op', u', w', evC, hd, hevC, h⟩ =>
-          ⟨op', u', w', evC, List.mem_cons_of_mem _ hd, hevC, h⟩)
-  | queryStruct sOp w _ ih =>
+  | queryDigit op u _ ih =>
+    simp only [substDigits, activeQueries_bind, List.mem_append] at hev
+    rcases hev with hevC | hevNext
+    · exact .inr ⟨op, u, List.mem_cons_self, hevC⟩
+    · exact (ih _ hevNext).imp (fun ⟨s, h, e⟩ => ⟨s, .tail _ h, e⟩)
+        (fun ⟨o, u', h, hc⟩ => ⟨o, u', .tail _ h, hc⟩)
+  | queryStruct sOp _ ih =>
     rcases List.mem_cons.mp hev with rfl | hevNext
-    · exact Or.inl ⟨sOp, w, List.mem_cons_self, rfl⟩
-    · exact (ih (sEnv sOp) hevNext).imp
-        (fun ⟨sOp', ws, hs, h⟩ => ⟨sOp', ws, List.mem_cons_of_mem _ hs, h⟩)
-        (fun ⟨op', u', w', evC, hd, hevC, h⟩ =>
-          ⟨op', u', w', evC, List.mem_cons_of_mem _ hd, hevC, h⟩)
-
-/-- Bound on peak intrinsic local + scratch bits of `prog.substDigits retBits child`. -/
-theorem maxIntrinsicBits_substDigits_le {Op₂ : Type u'} {α : Type w} (retBits : ℕ)
-    (prog : QueryProg Op Struct α) (child : Op → ℕ → QueryProg Op₂ Struct ℤ)
-    (env₂ : Op₂ → ℕ → ℤ) (sEnv : Struct → Bool) {M : ℕ}
-    (hParent : prog.maxIntrinsicBits (fun op u => (child op u).eval env₂ sEnv) sEnv ≤ M)
-    (hChild : ∀ op u w,
-      QueryEvent.digit op u w ∈ prog.activeQueries
-        (fun op u => (child op u).eval env₂ sEnv) sEnv →
-      w + retBits + (child op u).maxIntrinsicBits env₂ sEnv ≤ M) :
-    (prog.substDigits retBits child).maxIntrinsicBits env₂ sEnv ≤ M := by
-  induction prog with
-  | ret _ => exact Nat.zero_le M
-  | scratchStep _ _ ih =>
-    exact max_le ((le_max_left _ _).trans hParent)
-      (ih ((le_max_right _ _).trans hParent) hChild)
-  | queryDigit op u w _ ih =>
-    exact (maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans (max_le
-      (hChild op u w List.mem_cons_self)
-      (ih _ ((le_max_right _ _).trans hParent) fun _ _ _ h =>
-        hChild _ _ _ (List.mem_cons_of_mem _ h)))
-  | queryStruct _ _ _ ih =>
-    exact max_le ((le_max_left _ _).trans hParent)
-      (ih _ ((le_max_right _ _).trans hParent) fun _ _ _ h =>
-        hChild _ _ _ (List.mem_cons_of_mem _ h))
+    · exact .inl ⟨sOp, List.mem_cons_self, rfl⟩
+    · exact (ih _ hevNext).imp (fun ⟨s, h, e⟩ => ⟨s, .tail _ h, e⟩)
+        (fun ⟨o, u', h, hc⟩ => ⟨o, u', .tail _ h, hc⟩)
 
 end QueryProg
 
-section RegeneratedGateEvaluation
+section ConditionalBooleanTrees
 
-/-- Bounded-fan-in conditional Boolean circuit unfolded from its output gate
-[OpenAI2026LogSpace, Lemma 10.2]:
+/-- Uncompiled bounded-fan-in conditional Boolean tree after, and not a machine-space
+formalization of, [OpenAI2026LogSpace, Lemma 10.2] (native space realization is tracked in #9181):
 * constants `const b`,
 * unary negation `notGate c`,
 * binary `andGate c₁ c₂` and `orGate c₁ c₂`,
 * conditional selector `condGate sel onTrue onFalse` (evaluates `sel` first, then only the
   selected branch),
-* digit-bit leaf `digitBit op j bitPred` testing a Boolean predicate of digit `(op, j)`,
+* digit-bit leaf `digitBit op j bitPred` testing a host Lean predicate of digit `(op, j)`,
 * structural leaf `structLeaf sOp`. -/
 inductive CondBoolTree (Op : Type u) (Struct : Type v) : Type (max u v)
   | const (b : Bool)
@@ -391,124 +248,71 @@ variable {Op : Type u} {Struct : Type v}
   | .digitBit _ _ _ => 0
   | .structLeaf _ => 0
 
-/-- Depth-first evaluation of a `CondBoolTree` annotated with `regenScratch` shared scratch bits
-for path-based gate-address regeneration [OpenAI2026LogSpace, Lemma 10.2]. Each active ancestor
-gate charges `2` retained bits (child mode + at most one saved Boolean value) without storing
-absolute gate addresses; uniform realization of `regenScratch` and leaf predicates belongs to
-downstream machine compilation. -/
-@[expose] def toQueryProg (regenScratch : ℕ) :
-    CondBoolTree Op Struct → QueryProg Op Struct Bool
-  | .const b => .scratchStep regenScratch (.ret b)
-  | .notGate c =>
-      .scratchStep regenScratch ((c.toQueryProg regenScratch).bindOverhead 2 (fun b => .ret (!b)))
-  | .andGate l r =>
-      .scratchStep regenScratch
-        ((l.toQueryProg regenScratch).bindOverhead 2 fun b₁ =>
-          (r.toQueryProg regenScratch).bindOverhead 2 fun b₂ => .ret (b₁ && b₂))
-  | .orGate l r =>
-      .scratchStep regenScratch
-        ((l.toQueryProg regenScratch).bindOverhead 2 fun b₁ =>
-          (r.toQueryProg regenScratch).bindOverhead 2 fun b₂ => .ret (b₁ || b₂))
-  | .condGate sel t f =>
-      .scratchStep regenScratch
-        ((sel.toQueryProg regenScratch).bindOverhead 2 fun b =>
-          if b then
-            (t.toQueryProg regenScratch).bindOverhead 2 QueryProg.ret
-          else
-            (f.toQueryProg regenScratch).bindOverhead 2 QueryProg.ret)
-  | .digitBit op j pred =>
-      .scratchStep regenScratch (.queryDigit op j 0 fun d => .ret (pred d))
-  | .structLeaf sOp =>
-      .scratchStep regenScratch (.queryStruct sOp 0 QueryProg.ret)
+/-- Uncompiled depth-first query-tree translation of a `CondBoolTree` (helper after, and not a
+formalization of, [OpenAI2026LogSpace, Lemma 10.2]; native gate regeneration and stack-space
+realization are tracked in #9181). Evaluating `condGate sel t f` queries `sel` first and then only
+the selected branch. -/
+@[expose] def toQueryProg : CondBoolTree Op Struct → QueryProg Op Struct Bool
+  | .const b => .ret b
+  | .notGate c => c.toQueryProg.map (! ·)
+  | .andGate l r => l.toQueryProg.bind fun b₁ => r.toQueryProg.map (b₁ && ·)
+  | .orGate l r => l.toQueryProg.bind fun b₁ => r.toQueryProg.map (b₁ || ·)
+  | .condGate sel t f => sel.toQueryProg.bind fun b => if b then t.toQueryProg else f.toQueryProg
+  | .digitBit op j pred => .queryDigit op j fun d => .ret (pred d)
+  | .structLeaf sOp => .queryStruct sOp .ret
 
-/-- **Lemma 10.2 (correctness of regenerated gate evaluation)**
-[OpenAI2026LogSpace, Lemma 10.2]. -/
+/-- Evaluation-equivalence helper for uncompiled `CondBoolTree.toQueryProg` (not a machine-space
+formalization of [OpenAI2026LogSpace, Lemma 10.2]; see #9181). -/
 @[simp]
-theorem toQueryProg_eval (regenScratch : ℕ) (tree : CondBoolTree Op Struct)
+theorem toQueryProg_eval (tree : CondBoolTree Op Struct)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (tree.toQueryProg regenScratch).eval env sEnv = tree.eval env sEnv := by
+    tree.toQueryProg.eval env sEnv = tree.eval env sEnv := by
   induction tree with
   | const _ | digitBit _ _ _ | structLeaf _ => rfl
-  | notGate _ ih => simp [toQueryProg, eval, QueryProg.eval, ih]
-  | andGate _ _ ihl ihr | orGate _ _ ihl ihr => simp [toQueryProg, eval, QueryProg.eval, ihl, ihr]
-  | condGate s _ _ ihs iht ihf =>
-    simp only [toQueryProg, eval, QueryProg.eval, QueryProg.eval_bindOverhead, ihs]
-    cases s.eval env sEnv <;> simp [QueryProg.eval_bindOverhead, QueryProg.eval, iht, ihf]
-
-/-- **Lemma 10.2 (suspended local record bound)** [OpenAI2026LogSpace, Lemma 10.2]: every leaf
-query executed during `tree.toQueryProg regenScratch` retains at most `2 * tree.depth` annotated
-suspended bits (`O(1)` bits per gate along the active path, zero saved gate addresses, and zero
-bits from unselected conditional branches or completed sibling subtrees). -/
-theorem toQueryProg_retainedBits_le (regenScratch : ℕ) (tree : CondBoolTree Op Struct)
-    (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) {ev : QueryEvent Op Struct}
-    (hev : ev ∈ (tree.toQueryProg regenScratch).activeQueries env sEnv) :
-    ev.retained ≤ 2 * tree.depth := by
-  induction tree generalizing ev with
-  | const _ => nomatch hev
-  | notGate _ ih =>
-    simp only [toQueryProg, QueryProg.activeQueries, QueryProg.activeQueries_bindOverhead,
-      List.append_nil, List.mem_map] at hev
-    obtain ⟨ev₀, hev₀, rfl⟩ := hev
-    have := ih hev₀
-    rw [QueryEvent.retained_addBits, depth]
-    omega
+  | notGate _ ih => simp only [toQueryProg, eval, QueryProg.eval_map, ih]
   | andGate _ _ ihl ihr | orGate _ _ ihl ihr =>
-    simp only [toQueryProg, QueryProg.activeQueries, QueryProg.activeQueries_bindOverhead,
-      List.append_nil, List.mem_append, List.mem_map] at hev
-    rcases hev with ⟨ev₀, hev₀, rfl⟩ | ⟨ev₀, hev₀, rfl⟩ <;>
-      [have := ihl hev₀; have := ihr hev₀] <;>
-      · rw [QueryEvent.retained_addBits, depth]; omega
+    simp only [toQueryProg, eval, QueryProg.eval_bind, QueryProg.eval_map, ihl, ihr]
   | condGate s _ _ ihs iht ihf =>
-    simp only [toQueryProg, QueryProg.activeQueries, QueryProg.activeQueries_bindOverhead,
-      toQueryProg_eval, List.mem_append, List.mem_map] at hev
-    rcases hev with ⟨ev₀, hev₀, rfl⟩ | hevBranch
-    · have := ihs hev₀
-      rw [QueryEvent.retained_addBits, depth]
-      omega
-    · cases hs : s.eval env sEnv <;>
-        simp only [hs, Bool.false_eq_true, ↓reduceIte, QueryProg.activeQueries_bindOverhead,
-          QueryProg.activeQueries, List.append_nil, List.mem_map] at hevBranch <;>
-        obtain ⟨ev₀, hev₀, rfl⟩ := hevBranch <;>
-        [have := ihf hev₀; have := iht hev₀] <;>
-        · rw [QueryEvent.retained_addBits, depth]; omega
-  | digitBit _ _ _ | structLeaf _ =>
-    simp only [toQueryProg, QueryProg.activeQueries, List.mem_singleton] at hev
-    subst hev
-    simp [QueryEvent.retained, depth]
+    simp only [toQueryProg, eval, QueryProg.eval_bind, ihs]
+    cases s.eval env sEnv <;> simp [iht, ihf]
 
-/-- **Lemma 10.2 (intrinsic local + scratch bound)** [OpenAI2026LogSpace, Lemma 10.2]: given the
-caller-supplied `regenScratch` annotation, the peak annotated intrinsic local + scratch storage
-during `tree.toQueryProg regenScratch` is at most `regenScratch + 2 * tree.depth`. -/
-theorem toQueryProg_intrinsic_le (regenScratch : ℕ) (tree : CondBoolTree Op Struct)
+/-- Uncompiled query-count helper for `CondBoolTree.toQueryProg` (not a machine-space
+formalization of [OpenAI2026LogSpace, Lemma 10.2]; see #9181): because `condGate` evaluates only
+its selected branch, the number of executed leaf queries is at most `2 ^ tree.depth`. -/
+theorem length_activeQueries_toQueryProg_le (tree : CondBoolTree Op Struct)
     (env : Op → ℕ → ℤ) (sEnv : Struct → Bool) :
-    (tree.toQueryProg regenScratch).maxIntrinsicBits env sEnv ≤ regenScratch + 2 * tree.depth := by
+    (tree.toQueryProg.activeQueries env sEnv).length ≤ 2 ^ tree.depth := by
   induction tree with
   | const _ | digitBit _ _ _ | structLeaf _ =>
-    simp [toQueryProg, QueryProg.maxIntrinsicBits, depth]
+    simp [toQueryProg, QueryProg.activeQueries, depth]
   | notGate _ ih =>
-    simp only [toQueryProg, QueryProg.maxIntrinsicBits, depth]
-    refine max_le (Nat.le_add_right _ _)
-      ((QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans ?_)
-    simp only [QueryProg.maxIntrinsicBits]
+    simp only [toQueryProg, QueryProg.activeQueries_map, depth, Nat.pow_succ]
     omega
-  | andGate _ _ ihl ihr | orGate _ _ ihl ihr =>
-    simp only [toQueryProg, QueryProg.maxIntrinsicBits, depth]
-    refine max_le (Nat.le_add_right _ _)
-      ((QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans (max_le (by omega) ?_))
-    refine (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans ?_
-    simp only [QueryProg.maxIntrinsicBits]
+  | andGate l r ihl ihr | orGate l r ihl ihr =>
+    simp only [toQueryProg, QueryProg.activeQueries_bind, QueryProg.activeQueries_map,
+      List.length_append, depth, Nat.pow_succ]
+    have hl : 2 ^ l.depth ≤ 2 ^ max l.depth r.depth :=
+      Nat.pow_le_pow_right (by decide) (le_max_left _ _)
+    have hr : 2 ^ r.depth ≤ 2 ^ max l.depth r.depth :=
+      Nat.pow_le_pow_right (by decide) (le_max_right _ _)
     omega
-  | condGate s _ _ ihs iht ihf =>
-    simp only [toQueryProg, QueryProg.maxIntrinsicBits, depth]
-    refine max_le (Nat.le_add_right _ _)
-      ((QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans (max_le (by omega) ?_))
-    rw [toQueryProg_eval]
-    cases s.eval env sEnv <;>
-      refine (QueryProg.maxIntrinsicBits_bindOverhead_le _ _ _ _ _).trans ?_ <;>
-      · simp only [QueryProg.maxIntrinsicBits]; omega
+  | condGate s t f ihs iht ihf =>
+    simp only [toQueryProg, QueryProg.activeQueries_bind, toQueryProg_eval,
+      List.length_append, depth, Nat.pow_succ]
+    have hs : 2 ^ s.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
+      Nat.pow_le_pow_right (by decide) (le_max_left _ _)
+    cases s.eval env sEnv
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have hf : 2 ^ f.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
+        Nat.pow_le_pow_right (by decide) ((le_max_right _ _).trans (le_max_right _ _))
+      omega
+    · simp only [↓reduceIte]
+      have ht : 2 ^ t.depth ≤ 2 ^ max s.depth (max t.depth f.depth) :=
+        Nat.pow_le_pow_right (by decide) ((le_max_left _ _).trans (le_max_right _ _))
+      omega
 
 end CondBoolTree
 
-end RegeneratedGateEvaluation
+end ConditionalBooleanTrees
 
 end Cslib.StreamArithmetic

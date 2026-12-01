@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Probability.OptimalStopping.Prophet
 import CslibFrontier.Probability.OptimalStopping.ProphetIID
 import CslibFrontier.Probability.OptimalStopping.Secretary
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-! Checks for optimal stopping: exact secretary success probabilities for small `n`, the optimal
 cutoff for three candidates and the resulting optimal success probability `1/2`, a rule that never
@@ -99,7 +100,8 @@ theorem median_tightLaws_one :
       1 / 2 ≤ (jointLaw (tightLaws 1)).toOuterMeasure {xs | listMax xs ≤ 1} := by
   classical
   constructor <;>
-  · rw [toOuterMeasure_eq_tsum, tightLaws_eq, tsum_jointLaw_cons_mul, tsum_pure_mul,
+  · rw [toOuterMeasure_eq_tsum, tightLaws_eq, tsum_jointLaw_cons_mul,
+    Cslib.Probability.PMF.tsum_pure_mul,
       tsum_jointLaw_cons_mul, tsum_longShot_mul]
     simp only [tsum_jointLaw_nil_mul, Set.mem_ofPred_eq, listMax]
     norm_num
@@ -155,7 +157,7 @@ example (k : ℕ) : valueFrom reward (tightLaws k) [] = 1 := by
     refine le_iSup_of_le (fun _ => true) (le_of_eq ?_)
     rw [tightLaws_eq, tsum_jointLaw_cons_mul]
     simp only [payoff_cons, ite_true, reward]
-    simp [tsum_pmf_mul_const]
+    simp [Cslib.Probability.PMF.tsum_mul_const]
 
 end Prophet
 

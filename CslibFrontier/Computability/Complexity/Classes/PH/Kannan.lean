@@ -11,9 +11,11 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.Substitution
 public import CslibFrontier.Computability.Complexity.Classes.NP.Image
 public import CslibFrontier.Computability.Complexity.Classes.PH
+public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -65,7 +67,10 @@ not say which of the two languages witnesses the theorem.
 
 * `Cslib.Complexity.Kannan.language_notMem_SIZE`: Kannan's language has no circuits of size
   `O(n ^ k)`.
-* `Cslib.Complexity.Kannan.language_mem_SigmaP_three`: Kannan's language is in `Σ₃`.
+* `Cslib.Complexity.Kannan.eventually_lt_complexity_slice`: its slices need more than
+  `(n + 1) ^ k` gates at all large lengths.
+* `Cslib.Complexity.Kannan.language_mem_SigmaP_three`: Kannan's language is in `Σ₃`, hence in
+  `PSPACE` (`Cslib.Complexity.Kannan.language_mem_PSPACE`).
 * `Cslib.Complexity.exists_mem_SigmaP_two_inter_PiP_two_notMem_SIZE`: **Kannan's theorem**, for
   every `k` some language in `Σ₂ ∩ Π₂` has no circuits of size `O(n ^ k)`.
 * `Cslib.Complexity.exists_mem_SigmaP_two_notMem_SIZE`: its `Σ₂` form.
@@ -176,12 +181,10 @@ theorem eventually_exists_isHard (k : ℕ) : ∀ᶠ n in atTop, ∃ T, IsHard k 
   obtain ⟨f, hf⟩ := hN (arity k n) (le_of_max_le_left hm)
   refine ⟨List.ofFn (MCSP.truthTable _ f), by simp, ?_⟩
   rw [MCSP.tableFunction_ofFn_truthTable]
-  have hm0 : (0 : ℝ) < arity k n := by exact_mod_cast (le_of_max_le_right hm)
-  have hlt : (threshold k n : ℝ) * arity k n < 2 ^ arity k n := by
-    exact_mod_cast threshold_mul_arity_lt (by omega)
-  have : (threshold k n : ℝ) < 2 ^ arity k n / arity k n := by
-    rwa [lt_div_iff₀ hm0]
-  exact_mod_cast this.trans hf
+  have hm0 : (0 : ℝ) < arity k n := by exact_mod_cast le_of_max_le_right hm
+  have hdiv : (threshold k n : ℝ) < 2 ^ arity k n / arity k n :=
+    (lt_div_iff₀ hm0).mpr (by exact_mod_cast threshold_mul_arity_lt (by omega))
+  exact_mod_cast hdiv.trans hf
 
 /-! ### The circuit lower bound -/
 
@@ -195,25 +198,15 @@ private theorem slice_language {k n : ℕ} {T : List Bool} (hT : IsFirstHard k n
   simp only [List.length_ofFn]
   exact ⟨fun ⟨T', hT', h⟩ => hT.unique hT' ▸ h, fun h => ⟨T, hT, h⟩⟩
 
-/-- Feeding the first `m ≤ n` inputs from `m` variables and the others with `false`. -/
-private def restriction (m n : ℕ) (j : Fin n) : Fin m ⊕ Bool :=
-  if h : j.val < m then .inl ⟨j.val, h⟩ else .inr false
-
-private theorem take_ofFn_substitute_restriction {m n : ℕ} (h : m ≤ n) (y : Fin m → Bool) :
-    (List.ofFn (substitute (restriction m n) y)).take m = List.ofFn y := by
-  refine List.ext_getElem (by simp [h]) fun i h₁ h₂ => ?_
-  simp only [List.length_ofFn] at h₂
-  simp [restriction, substitute, h₂]
-
 /-- The slices of Kannan's language need more than `threshold k n - 2` gates where a hard truth
 table exists on at most `n` inputs. -/
 private theorem threshold_lt_complexity_slice {k n : ℕ} {T : List Bool} (hT : IsFirstHard k n T)
     (hm : arity k n ≤ n) :
     threshold k n < complexity interpretation (single ((language k).slice n)) + 2 := by
   refine hT.1.2.trans_le (le_of_eq_of_le ?_
-    (complexity_substitute_le (restriction (arity k n) n) ((language k).slice n)))
+    (complexity_substitute_le (padInputs (arity k n) n) ((language k).slice n)))
   congr 2 with y : 1
-  rw [slice_language hT, take_ofFn_substitute_restriction hm]
+  rw [slice_language hT, take_ofFn_substitute_padInputs hm]
   rfl
 
 /-- **Kannan's language has no circuits of size `O(n ^ k)`.** -/
@@ -229,6 +222,22 @@ theorem language_notMem_SIZE (k c : ℕ) : language k ∉ SIZE fun n => c * (n +
     exact Nat.mul_le_mul_left _ (by omega)
   have hpos : 1 ≤ (n + 1) ^ k := Nat.one_le_pow _ _ (by omega)
   nlinarith
+
+/-- **Kannan's language is hard at all large lengths**: its slices need more than `(n + 1) ^ k`
+gates for every large `n`. -/
+theorem eventually_lt_complexity_slice (k : ℕ) :
+    ∀ᶠ n in atTop, (n + 1) ^ k < complexity interpretation (single ((language k).slice n)) := by
+  filter_upwards [eventually_exists_isHard k, eventually_arity_le k] with n hT hm
+  obtain ⟨T, hT⟩ := exists_isFirstHard hT
+  have hlt := threshold_lt_complexity_slice hT hm
+  have hpos : 1 ≤ (n + 1) ^ k := Nat.one_le_pow _ _ (by omega)
+  have hn : 4 ≤ n + 1 := by
+    have h3 : k + 3 ≤ arity k n := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    omega
+  have hle : (n + 1) ^ k + 2 ≤ threshold k n := by
+    rw [threshold, pow_succ]
+    nlinarith
+  omega
 
 /-! ### The `Σ₃` verifier -/
 
@@ -404,15 +413,11 @@ private theorem isAlternatingVerifier_verifier (k : ℕ) :
 
 /-! ### Polynomial time -/
 
-attribute [local irreducible] ComputableInPolyTime
-
 open ComputableInPolyTime in
 /-- The verifier for Kannan's language is polynomial-time. -/
 private theorem computableInPolyTime_verifier (k : ℕ) :
     ComputableInPolyTime (verifier k) (encPair encBits encBits) encBool := by
-  have hn : ComputableInPolyTime (fun p : List Bool × List Bool => p.1.length)
-      (encPair encBits encBits) encUnary :=
-    length_bits.comp (fst _ _)
+  have hn := length_bits.comp (fst encBits encBits)
   have hm : ComputableInPolyTime (fun p : List Bool × List Bool => arity k p.1.length)
       (encPair encBits encBits) encUnary := by
     unfold arity
@@ -426,30 +431,20 @@ private theorem computableInPolyTime_verifier (k : ℕ) :
     unfold certBound certLength
     fun_prop
   have hs : ComputableInPolyTime (fun p : List Bool × List Bool => threshold k p.1.length)
-      (encPair encBits encBits) encNat := by
-    refine unary_to_binary.comp ?_
-    fun_prop
-  have hM : ComputableInPolyTime (fun p : List Bool × List Bool => 2 ^ arity k p.1.length)
-      (encPair encBits encBits) encUnary :=
-    binary_to_unary_bounded (binary_two_pow.comp hm) htb fun p => two_pow_arity_le k _
-  have hT : ComputableInPolyTime (fun p : List Bool × List Bool => table k p.1.length p.2)
-      (encPair encBits encBits) encBits :=
-    bitsTakeWithInput (snd _ _) hM
-  have hT' : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      table k p.1.length (p.2.drop (tableBound k p.1.length))) (encPair encBits encBits) encBits :=
-    bitsTakeWithInput (bitsDropWithInput (snd _ _) htb) hM
-  have hc : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      p.2.drop (2 * tableBound k p.1.length)) (encPair encBits encBits) encBits :=
-    bitsDropWithInput (snd _ _) (by fun_prop)
-  have hc' : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      p.2.drop (2 * tableBound k p.1.length + certBound k p.1.length))
-      (encPair encBits encBits) encBits :=
-    bitsDropWithInput (snd _ _) (by fun_prop)
-  have hval : ComputableInPolyTime (fun p : List Bool × List Bool =>
-      MCSP.tableValue (table k p.1.length p.2) (p.1.take (arity k p.1.length)))
-      (encPair encBits encBits) encBool :=
-    MCSP.computableInPolyTime_tableValue.comp
-      (hT.prod (bitsTakeWithInput (fst _ _) hm))
+      (encPair encBits encBits) encNat :=
+    unary_to_binary.comp (by fun_prop)
+  have hM := binary_to_unary_bounded (binary_two_pow.comp hm) htb fun _ => two_pow_arity_le k _
+  have hT := bitsTakeWithInput (snd encBits encBits) hM
+  have hT' := bitsTakeWithInput (bitsDropWithInput (snd encBits encBits) htb) hM
+  have hc := bitsDropWithInput (snd encBits encBits)
+    (show ComputableInPolyTime (fun p : List Bool × List Bool => 2 * tableBound k p.1.length)
+      (encPair encBits encBits) encUnary by fun_prop)
+  have hc' := bitsDropWithInput (snd encBits encBits)
+    (show ComputableInPolyTime
+      (fun p : List Bool × List Bool => 2 * tableBound k p.1.length + certBound k p.1.length)
+      (encPair encBits encBits) encUnary by fun_prop)
+  have hval := MCSP.computableInPolyTime_tableValue.comp
+    (hT.prod (bitsTakeWithInput (fst encBits encBits) hm))
   unfold verifier
   have hnotVerifier := bool_not.comp' (MCSP.computableInPolyTime_tableVerifier.comp'
     ((hT.prod hs).prod hc))
@@ -462,6 +457,10 @@ theorem language_mem_SigmaP_three (k : ℕ) :
     (language k : Set (List Bool)) ∈ SigmaP 3 encBits :=
   ⟨_, verifier k, rfl, computableInPolyTime_verifier k,
     isAlternatingVerifier_verifier k⟩
+
+/-- **Kannan's language is in `PSPACE`**, since `Σ₃ ⊆ PSPACE`. -/
+theorem language_mem_PSPACE (k : ℕ) : (language k : Set (List Bool)) ∈ PSPACE encBits :=
+  SigmaP_subset_PSPACE 3 (language_mem_SigmaP_three k)
 
 end Kannan
 

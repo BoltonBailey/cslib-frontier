@@ -123,10 +123,9 @@ theorem ClauseSet.length_le_of_mem_toCNF {ψ : ClauseSet V} {k : ℕ} (hk : ∀ 
 theorem ClauseSet.occurrences_toCNF (ψ : ClauseSet V) (v : V) :
     ψ.toCNF.occurrences v = ψ.occurrences v := by
   simp only [CNF.occurrences, ClauseSet.toCNF, List.countP_map, ClauseSet.occurrences]
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup
-    ((Finset.nodup_toList ψ).filter _)]
-  congr 1
-  ext C
-  simp [Finset.mem_toList]
+  have hcount := (Finset.nodup_toList ψ).card_eq_countP (P := fun C => ∃ l ∈ C, l.1 = v)
+  rw [Finset.toList_toFinset] at hcount
+  rw [hcount]
+  exact List.countP_congr fun _ _ => by simp [Finset.mem_toList]
 
 end Cslib.Logic.PL

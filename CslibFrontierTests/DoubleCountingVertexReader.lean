@@ -25,7 +25,7 @@ open Turing Turing.DoubleCounting.VertexReader Turing.MultiTapeTM
 -- Two bits in MSB order give ID 2; no path or full branch is stored.
 example : result ((machine 3).run [true, false] 2) = some 2 := by decide +kernel
 example : result ((machine 3).run [false, true] 2) = some 1 := by
-  rw [show 2 = Nat.size 3 by decide, result_eq_decodeVertex]
+  rw [show 2 = Nat.size 3 by decide, result_eq_decodeFinWord]
   decide +kernel
 
 -- The accumulator can reach an invalid ID before the final range check rejects it.
@@ -72,7 +72,7 @@ example (w : List Bool) (t : ℕ) : (encState ((machine 3).run w t)).length ≤ 
 -- An ordinary client can consume the actual native space certificate.
 example : ∃ time c, ComputableInTimeAndSpace
     (fun w : List Bool =>
-      (Cslib.DoubleCounting.Scan.Binary.decodeVertex (N := 3) (w.take 2)).map Fin.val)
+      (Cslib.BitString.decodeFinWord (N := 3) (w.take 2)).map Fin.val)
     encBits (encOption encNat) time (fun w => c * (Nat.log2 w.length + 3)) := by
   simpa [show Nat.size 3 = 2 by decide, Nat.add_comm, Nat.add_left_comm] using native_decoder 3
 

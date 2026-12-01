@@ -179,11 +179,8 @@ private theorem sum_div_two_pow_succ_le (y d : ℕ) : ∑ j ∈ range d, y / 2 ^
   | zero => simp
   | succ d ih =>
     rw [sum_range_succ']
-    have h : ∑ j ∈ range d, y / 2 ^ (j + 1 + 1) = ∑ j ∈ range d, y / 2 / 2 ^ (j + 1) :=
-      sum_congr rfl fun j _ => by rw [Nat.div_div_eq_div_mul, ← pow_succ']
-    rw [h]
+    simp only [pow_succ' _ (_ + 1), ← Nat.div_div_eq_div_mul, zero_add, pow_one]
     have := ih (y / 2)
-    simp only [zero_add, pow_one]
     omega
 
 /-- **`a ≤ 4 ε λ`**: `2 ∑_{j < d} u_j ≤ ⌊λ / 2 ^ 15⌋`. -/
@@ -263,11 +260,10 @@ theorem Active.one_le_edges (h : Active C s d M p) : 1 ≤ M :=
 theorem Active.edges_le_mul (h : Active C s d M p) : M ≤ C * s :=
   (Nat.le_mul_of_pos_left M (Nat.pow_pos (by norm_num))).trans h.edges_le
 
-theorem Active.one_le_const (h : Active C s d M p) : 1 ≤ C := by
-  have := h.one_le_edges.trans h.edges_le_mul
-  rcases Nat.eq_zero_or_pos C with rfl | hC
-  · simp at this
-  · exact hC
+theorem Active.one_le_const (h : Active C s d M p) : 1 ≤ C :=
+  Nat.pos_of_ne_zero fun h0 => by
+    have := h.one_le_edges.trans h.edges_le_mul
+    simp [h0] at this
 
 /-- At an active call `s < M ⌊√λ⌋`, since `⌊s / ⌊√λ⌋⌋ < M`. -/
 theorem Active.lt_mul_sqrt (h : Active C s d M p) (hs : 2 ≤ s) :
@@ -298,9 +294,8 @@ theorem Active.le_taper (h : Active C s d M p) (hs : 2 ≤ s) :
   calc σ / (2 ^ 17 * C) = σ * σ / (2 ^ 17 * C * σ) := (Nat.mul_div_mul_right _ _ hσ).symm
     _ ≤ n / (2 ^ 17 * C * σ) := Nat.div_le_div_right (Nat.sqrt_le n)
     _ ≤ n / (2 ^ 17 * 2 ^ d) := by
-        refine Nat.div_le_div_left ?_ (by positivity)
         rw [mul_assoc]
-        exact Nat.mul_le_mul_left _ h2d
+        gcongr
     _ = taper s d := by rw [taper, pow_add]
 
 end Active
@@ -608,10 +603,8 @@ theorem exists_activeBounds (C : ℕ) : ∃ s₀, ∀ s, s₀ ≤ s →
     (∀ d ≤ Nat.log 2 s, precisionBound C s d ≤ s ^ 2) ∧
       ∀ d M p, Active C s d M p → ActiveBounds C s d M p := by
   rcases Nat.eq_zero_or_pos C with rfl | hC
-  · refine ⟨0, fun s _ => ⟨fun d _ => ?_, fun d M p h => absurd h.one_le_const (by norm_num)⟩⟩
-    have := precisionBound_le 0 s d
-    simp only [zero_mul] at this
-    exact this.trans (Nat.zero_le _)
+  · exact ⟨0, fun s _ => ⟨fun d _ => (precisionBound_le 0 s d).trans (by simp),
+      fun d M p h => absurd h.one_le_const (by norm_num)⟩⟩
   obtain ⟨n₀, hn₀⟩ := eventually_atTop.1 (eventually_large C hC)
   refine ⟨2 ^ n₀, fun s hs => ?_⟩
   have hs0 : s ≠ 0 := by grind
@@ -687,7 +680,7 @@ theorem card_modeBudget_le {C s d M p : ℕ} (hA : Active C s d M p) (hs : 2 ≤
       _ = x * y * 2 ^ 10 * (2 ^ d * 8 ^ d) := by rw [pow_add]; ring
       _ ≤ 15 * M * 2 ^ 10 * 16 ^ d := by
           rw [← mul_pow]
-          exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hxy)
+          gcongr; decide
       _ = 15360 * (16 ^ d * M) := by ring
       _ ≤ 15360 * (C * s) := Nat.mul_le_mul_left _ hA.edges_le
       _ = 15360 * C * s := by ring
@@ -731,7 +724,7 @@ theorem sum_branchExponent_le (C : ℕ) {s D : ℕ} (hs : 2 ≤ s) (hD : D ≤ N
   have hX : X ≤ 15360 * C * S + 15360 * C := Nat.mul_div_le_mul_div_add _ _ _
   have hterm : ∀ d, 15360 * C * s / (σ * 8 ^ d) ≤ X / 2 ^ d := fun d => by
     rw [← Nat.div_div_eq_div_mul]
-    exact Nat.div_le_div_left (Nat.pow_le_pow_left (by norm_num) d) (by positivity)
+    gcongr; norm_num
   have hgeo : ∑ d ∈ range D, X / 2 ^ d ≤ 2 * X := by
     have h := sum_div_two_pow_succ_le (2 * X) D
     have heq : ∀ d, 2 * X / 2 ^ (d + 1) = X / 2 ^ d := fun d => by

@@ -153,11 +153,9 @@ def enumSamples (n : ℕ) : List (BitString n × Bool) :=
   simp [enumSamples, List.length_flatMap]
 
 theorem nodup_enumSamples (n : ℕ) : (enumSamples n).Nodup := by
-  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset]
-  have hall : (enumSamples n).toFinset = Finset.univ := by
-    ext p
-    simp
-  rw [hall]
+  have hall : (enumSamples n).toFinset = Finset.univ :=
+    Finset.eq_univ_of_forall fun _ => List.mem_toFinset.mpr (mem_enumSamples _ _)
+  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset, hall]
   simp [BitString]
 
 /-- The samples of an instance `x` listed canonically in the order of `enumSamples x.arity`, with
@@ -168,13 +166,7 @@ def rawSamples (x : Instance) : List (List Bool × Bool) :=
 theorem mem_rawSamples_iff {x : Instance} {p : List Bool × Bool} :
     p ∈ rawSamples x ↔ ∃ y : BitString x.arity, (y, p.2) ∈ x.samples ∧ List.ofFn y = p.1 := by
   rcases p with ⟨w, b⟩
-  simp only [rawSamples, List.mem_map, List.mem_filter, mem_enumSamples, true_and,
-    decide_eq_true_eq, Prod.exists, Prod.mk.injEq]
-  constructor
-  · rintro ⟨y, b', hmem, rfl, rfl⟩
-    exact ⟨y, hmem, rfl⟩
-  · rintro ⟨y, hmem, rfl⟩
-    exact ⟨y, b, hmem, rfl, rfl⟩
+  simp [rawSamples]
 
 @[simp] theorem ofFn_mem_rawSamples_iff (x : Instance) (y : BitString x.arity) (b : Bool) :
     (List.ofFn y, b) ∈ rawSamples x ↔ (y, b) ∈ x.samples := by
@@ -296,9 +288,7 @@ arity `n`, the sample count `S.card`, and the threshold `s`. -/
 
 private theorem card_samples_le_length_encList (x : Instance) :
     x.samples.card ≤ (encList (encPair encBits encBool) (rawSamples x)).length := by
-  have h := SizedListEncoding.length_le (encA := encPair encBits encBool)
-    (encL := encList (encPair encBits encBool)) (rawSamples x)
-  simpa using h
+  simp
 
 private theorem arity_and_card_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     x.arity ≤
@@ -325,10 +315,7 @@ theorem verifier_eq (x : Instance) (w : List Bool) :
     verifier (x, w) =
       MCSP.checkCertificateOn (rawSamples x) Prod.fst (fun p out => out == p.2)
         x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) w := by
-  change rawVerifier (((x.arity, rawSamples x), x.threshold), w) = _
-  unfold rawVerifier
-  dsimp only
-  rw [length_rawSamples]
+  simp [verifier, rawVerifier, toRaw_apply]
 
 private theorem certLength_le_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
     certLength x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) ≤
@@ -382,7 +369,6 @@ theorem computableInPolyTime_rawVerifier :
         encBits)
       encBool := by
   let encSample := encPair encBits encBool
-  let encSamples := encList encSample
   let encIn := encPair (encPair encArityAndSamples encNat) encBits
   have hn : ComputableInPolyTime
       (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
@@ -390,62 +376,39 @@ theorem computableInPolyTime_rawVerifier :
     (ComputableInPolyTime.fst _ _).fst'.fst'
   have hsamples : ComputableInPolyTime
       (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2)
-      encIn encSamples :=
+      encIn (encList encSample) :=
     (ComputableInPolyTime.fst _ _).fst'.snd'
-  have hlen : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.2.length)
-      encIn encUnary :=
-    (ComputableInPolyTime.length_list encSample).comp hsamples
-  have hs : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.2)
-      encIn encNat :=
+  have hS := MCSP.computableInPolyTime_sampleBudget hn
+    ((ComputableInPolyTime.length_list encSample).comp hsamples)
     (ComputableInPolyTime.fst _ _).snd'
-  have hS : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
-        MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2)
-      encIn encUnary :=
-    MCSP.computableInPolyTime_sampleBudget hn hlen hs
-  have hw : ComputableInPolyTime
-      (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.2)
-      encIn encBits :=
-    ComputableInPolyTime.snd _ _
   have haccept : ComputableInPolyTime
       (fun q : ((((ℕ × List (List Bool × Bool)) × ℕ) × List Bool) × (List Bool × Bool)) × Bool =>
         q.2 == q.1.2.2)
       (encPair (encPair encIn encSample) encBool) encBool :=
     ComputableInPolyTime.beq (ComputableInPolyTime.snd _ _)
       (ComputableInPolyTime.fst _ _).snd'.snd'
-  have hfun : rawVerifier = fun r => MCSP.checkCertificateOn r.1.1.2 Prod.fst
-      (fun p out => out == p.2) r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2 :=
-    funext fun _ => rfl
-  rw [hfun]
-  exact MCSP.computableInPolyTime_checkCertificateOn hn hS hw hsamples
-    (ComputableInPolyTime.fst encBits encBool) haccept
+  change ComputableInPolyTime
+    (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
+      MCSP.checkCertificateOn r.1.1.2 Prod.fst (fun p out => out == p.2)
+        r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2) _ _
+  exact MCSP.computableInPolyTime_checkCertificateOn hn hS (ComputableInPolyTime.snd _ _)
+    hsamples (ComputableInPolyTime.fst encBits encBool) haccept
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :
-    ComputableInPolyTime verifier (encPair encBinary encBits) encBool := by
-  have hraw : ComputableInPolyTime
-      (fun p : Instance × List Bool => (toRaw p.1, p.2))
-      (encPair encBinary encBits)
-      (encPair
-        (encPair encArityAndSamples encNat)
-        encBits) :=
-    .of_eq fun _ => rfl
-  exact computableInPolyTime_rawVerifier.comp hraw
+    ComputableInPolyTime verifier (encPair encBinary encBits) encBool :=
+  computableInPolyTime_rawVerifier.comp (.of_eq fun _ => rfl)
 
 /-- Re-encoding a `SuccinctMCSP.Instance` from unary threshold encoding (`enc`) to binary threshold
 encoding (`encBinary`) is computable in polynomial time. -/
 theorem computableInPolyTime_id_enc_encBinary :
     ComputableInPolyTime id enc encBinary := by
-  have hraw : ComputableInPolyTime toRaw enc (encPair encArityAndSamples encUnary) :=
-    .of_eq fun _ => rfl
   have hconv : ComputableInPolyTime
       (fun r : (ℕ × List (List Bool × Bool)) × ℕ => (r.1, r.2))
       (encPair encArityAndSamples encUnary) (encPair encArityAndSamples encNat) :=
     (ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-  exact (hconv.comp hraw).of_enc_eq fun _ => rfl
+  exact (hconv.comp (.of_eq (f := toRaw) fun _ => rfl)).of_enc_eq fun _ => rfl
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `enc` (unary threshold). -/
 theorem computableInPolyTime_verifier :

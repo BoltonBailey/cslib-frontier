@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.LRAT
 
-/-! # Renaming the variables of an LRAT certificate
+/-! # Renaming the variables of an LRUP (RUP-only LRAT) certificate
 
 Renaming the variables of a formula along an injective map `g`, and the literals of a certificate
-along the same map, does not change whether the checker accepts the certificate
-(`Cslib.Logic.PL.CNF.checkLRAT_relabel`). The checker only compares literals for equality and
-looks clauses up by number, and an injective renaming preserves both. A solver can therefore work
-on a formula whose variables have been renamed, for example to `0, …, k - 1`, and translate its
-certificate back to the original variables.
+along the same map, does not change whether the RUP-only checker `Cslib.Logic.PL.CNF.checkLRUP`
+accepts the certificate (`Cslib.Logic.PL.CNF.checkLRUP_relabel`). The checker only compares
+literals for equality and looks clauses up by number, and an injective renaming preserves both. A
+solver can therefore work on a formula whose variables have been renamed, for example to
+`0, …, k - 1`, and translate its certificate back to the original variables.
 
 ## Main definitions
 
@@ -25,7 +25,7 @@ certificate back to the original variables.
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.checkLRAT_relabel`: the checker accepts a renamed certificate for the
+* `Cslib.Logic.PL.CNF.checkLRUP_relabel`: the LRUP checker accepts a renamed certificate for the
   renamed formula exactly when it accepts the original.
 -/
 
@@ -55,16 +55,15 @@ theorem Literal.ofDIMACS_relabelInt (g : ℕ → ℕ) (i : Int) :
     Literal.ofDIMACS (relabelDIMACS g i) = (Literal.ofDIMACS i).map (Prod.map g id) := by
   unfold relabelDIMACS Literal.ofDIMACS
   by_cases hp : 0 < i
-  · simp only [hp, ite_true, Option.map_some]
-    have : (0 : Int) < ((g (i.natAbs - 1) + 1 : ℕ) : Int) := by omega
-    simp only [this, ite_true, Int.natAbs_natCast, Nat.add_sub_cancel, Prod.map]
+  · simp only [hp, ite_true, Option.map_some,
+      show (0 : Int) < ((g (i.natAbs - 1) + 1 : ℕ) : Int) by omega,
+      Int.natAbs_natCast, Nat.add_sub_cancel, Prod.map]
     rfl
   · by_cases hn : i < 0
-    · simp only [hp, hn, ite_false, ite_true, Option.map_some]
-      have h1 : ¬ (0 : Int) < -((g (i.natAbs - 1) + 1 : ℕ) : Int) := by omega
-      have h2 : -((g (i.natAbs - 1) + 1 : ℕ) : Int) < 0 := by omega
-      simp only [h1, h2, ite_false, ite_true, Int.natAbs_neg, Int.natAbs_natCast,
-        Nat.add_sub_cancel, Prod.map]
+    · simp only [hp, hn, ite_false, ite_true, Option.map_some,
+        show ¬ (0 : Int) < -((g (i.natAbs - 1) + 1 : ℕ) : Int) by omega,
+        show -((g (i.natAbs - 1) + 1 : ℕ) : Int) < 0 by omega,
+        Int.natAbs_neg, Int.natAbs_natCast, Nat.add_sub_cancel, Prod.map]
       rfl
     · simp [hp, hn]
 
@@ -84,10 +83,8 @@ theorem Literal.negate_prodMap (l : Literal ℕ) :
 theorem contains_map_prodMap (hg : Function.Injective g) (trail : List (Literal ℕ))
     (l : Literal ℕ) :
     (trail.map (Prod.map g id)).contains (Prod.map g id l) = trail.contains l := by
-  have hinj : Function.Injective (Prod.map g id : Literal ℕ → Literal ℕ) :=
-    hg.prodMap Function.injective_id
   simp only [List.contains_eq_mem, List.mem_map, decide_eq_decide]
-  exact ⟨fun ⟨a, ha, he⟩ => hinj he ▸ ha, fun h => ⟨l, h, rfl⟩⟩
+  exact ⟨fun ⟨_, ha, he⟩ => (hg.prodMap Function.injective_id) he ▸ ha, fun h => ⟨l, h, rfl⟩⟩
 
 /-- Unit propagation along hints is unchanged by an injective renaming of the database and the
 starting literals. -/
@@ -105,32 +102,24 @@ theorem CNF.propagateHints_relabel (hg : Function.Injective g) (db : List (ℕ �
     cases hf : db.find? (·.1 == h) with
     | none => rfl
     | some e =>
-      simp only [Option.map_some]
-      have hfilter : (e.2.relabel g).filter
-          (fun l => !(trail.map (Prod.map g id)).contains (Std.Sat.Literal.negate l)) =
-          (e.2.filter fun l => !trail.contains (Std.Sat.Literal.negate l)).map
-            (Prod.map g id) := by
-        simp only [Clause.relabel, List.filter_map, Function.comp_def, Literal.negate_prodMap,
-          contains_map_prodMap hg]
-      simp only [Clause.residual, hfilter]
+      simp only [Option.map_some, Clause.residual, Clause.relabel, List.filter_map,
+        Function.comp_def, Literal.negate_prodMap, contains_map_prodMap hg]
       cases e.2.filter fun l => !trail.contains (Std.Sat.Literal.negate l) with
       | nil => rfl
       | cons l ls =>
         simp only [List.map_cons]
         have hall : (ls.map (Prod.map g id)).all (· == Prod.map g id l) = ls.all (· == l) := by
           simp only [List.all_map, Function.comp_def]
-          congr 1
-          funext a
-          exact Bool.eq_iff_iff.2 (by simp [hinj.eq_iff])
+          exact congrArg ls.all (funext fun _ => Bool.eq_iff_iff.2 (by simp [hinj.eq_iff]))
         rw [hall]
         cases ls.all (· == l)
         · rfl
         · exact ih (l :: trail)
 
-theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × Clause ℕ))
+theorem CNF.checkLRUPAux_relabel (hg : Function.Injective g) (db : List (ℕ × Clause ℕ))
     (cert : List LRAT.IntAction) :
-    CNF.checkLRATAux (db.map fun e => (e.1, e.2.relabel g)) (cert.map (relabelAction g)) =
-      CNF.checkLRATAux db cert := by
+    CNF.checkLRUPAux (db.map fun e => (e.1, e.2.relabel g)) (cert.map (relabelAction g)) =
+      CNF.checkLRUPAux db cert := by
   induction cert generalizing db with
   | nil => rfl
   | cons a cert ih =>
@@ -138,7 +127,7 @@ theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × 
     | addEmpty i hints =>
       exact CNF.propagateHints_relabel hg db [] hints.toList
     | addRup i c hints =>
-      simp only [List.map_cons, relabelAction, CNF.checkLRATAux, Array.toList_map,
+      simp only [List.map_cons, relabelAction, CNF.checkLRUPAux, Array.toList_map,
         Clause.ofDIMACS_map_relabelDIMACS]
       have htrail : ((Clause.ofDIMACS c.toList).relabel g).map Std.Sat.Literal.negate =
           ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate).map (Prod.map g id) := by
@@ -148,22 +137,22 @@ theorem CNF.checkLRATAux_relabel (hg : Function.Injective g) (db : List (ℕ × 
       exact ih ((i, Clause.ofDIMACS c.toList) :: db)
     | addRat => rfl
     | del ids =>
-      simp only [List.map_cons, relabelAction, CNF.checkLRATAux, List.filter_map,
+      simp only [List.map_cons, relabelAction, CNF.checkLRUPAux, List.filter_map,
         Function.comp_def]
       exact ih _
 
-/-- **The checker is invariant under injective renaming**: it accepts a certificate with its
+/-- **The LRUP checker is invariant under injective renaming**: it accepts a certificate with its
 literals renamed along an injective `g` for the renamed formula exactly when it accepts the
 original certificate for the original formula. -/
-theorem CNF.checkLRAT_relabel (hg : Function.Injective g) (φ : CNF ℕ)
+theorem CNF.checkLRUP_relabel (hg : Function.Injective g) (φ : CNF ℕ)
     (cert : Array LRAT.IntAction) :
-    (φ.relabel g).checkLRAT (cert.map (relabelAction g)) = φ.checkLRAT cert := by
-  unfold CNF.checkLRAT CNF.lratDB
-  have : (CNF.relabel g φ).zipIdx.map (fun e => (e.2 + 1, e.1)) =
+    (φ.relabel g).checkLRUP (cert.map (relabelAction g)) = φ.checkLRUP cert := by
+  unfold CNF.checkLRUP CNF.lratDB
+  have hdb : (CNF.relabel g φ).zipIdx.map (fun e => (e.2 + 1, e.1)) =
       (φ.zipIdx.map fun e => (e.2 + 1, e.1)).map fun e => (e.1, e.2.relabel g) := by
     simp [CNF.relabel, List.zipIdx_map, Function.comp_def]
-  rw [this, Array.toList_map]
-  exact CNF.checkLRATAux_relabel hg _ _
+  rw [hdb, Array.toList_map]
+  exact CNF.checkLRUPAux_relabel hg _ _
 
 end Relabel
 

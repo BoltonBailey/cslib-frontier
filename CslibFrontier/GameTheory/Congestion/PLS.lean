@@ -109,21 +109,42 @@ namespace CongestionCode
 /-- The number of players. -/
 def players (c : CongestionCode) : ℕ := c.playerStrategies.length
 
+theorem players_def (c : CongestionCode) : c.players = c.playerStrategies.length := by
+  rw [players]
+
 /-- The number of resources, one per cost table. -/
 def resources (c : CongestionCode) : ℕ := c.costTables.length
 
+theorem resources_def (c : CongestionCode) : c.resources = c.costTables.length := by
+  rw [resources]
+
 /-- The listed strategies of player `i`. -/
 def strategies (c : CongestionCode) (i : ℕ) : List (List ℕ) := c.playerStrategies.getD i []
+
+theorem strategies_def (c : CongestionCode) (i : ℕ) :
+    c.strategies i = c.playerStrategies.getD i [] := by
+  rw [strategies]
 
 /-- The number of strategies of player `i`: a player with no listed strategy gets one, the empty
 strategy. -/
 def numStrategies (c : CongestionCode) (i : ℕ) : ℕ := max 1 (c.strategies i).length
 
+theorem numStrategies_def (c : CongestionCode) (i : ℕ) :
+    c.numStrategies i = max 1 (c.strategies i).length := by
+  rw [numStrategies]
+
 /-- The resource indices of strategy `k` of player `i`. -/
 def strategy (c : CongestionCode) (i k : ℕ) : List ℕ := (c.strategies i).getD k []
 
+theorem strategy_def (c : CongestionCode) (i k : ℕ) :
+    c.strategy i k = (c.strategies i).getD k [] := by
+  rw [strategy]
+
 /-- The cost table of resource `e`. -/
 def costs (c : CongestionCode) (e : ℕ) : List ℕ := c.costTables.getD e []
+
+theorem costs_def (c : CongestionCode) (e : ℕ) : c.costs e = c.costTables.getD e [] := by
+  rw [costs]
 
 /-- The width of a player's block in a profile string; it is at least every strategy count. -/
 def width (c : CongestionCode) : ℕ := c.playerStrategies.flatten.length + 1
@@ -310,8 +331,18 @@ strategies, strategy `k` uses the in-range resources listed in `strategy i k`, a
 cost of resource `e` at load `k` is entry `k - 1` of its cost table, or `0` if there is none. -/
 def toGame (c : CongestionCode) :
     CongestionGame (Fin c.players) (fun i => Fin (c.numStrategies i)) (Fin c.resources) where
-  resources i a := Finset.univ.filter fun e => e.1 ∈ c.strategy i a
+  resources i a := Finset.univ.filter fun e => e.val ∈ c.strategy i a
   latency e k := ((c.costs e).getD (k - 1) 0 : ℝ)
+
+theorem toGame_resources (c : CongestionCode) (i : Fin c.players)
+    (a : Fin (c.numStrategies i)) :
+    c.toGame.resources i a =
+      Finset.univ.filter fun e : Fin c.resources => e.val ∈ c.strategy i a := by
+  rw [toGame]
+
+theorem toGame_latency (c : CongestionCode) (e : Fin c.resources) (k : ℕ) :
+    c.toGame.latency e k = ((c.costs e).getD (k - 1) 0 : ℝ) := by
+  rw [toGame]
 
 /-- The strategy profile of `c.toGame` decoded from a profile string. -/
 def decode (c : CongestionCode) (u : List Bool) : ∀ i : Fin c.players, Fin (c.numStrategies i) :=
@@ -384,7 +415,7 @@ theorem profileList_update (c : CongestionCode)
   · intro j h1 h2
     simp only [profileList, updateProfile, List.getElem_ofFn, List.getElem_map,
       List.getElem_range, List.length_ofFn]
-    by_cases hj : j = i.1
+    by_cases hj : j = i.val
     · subst hj
       simp
     · have hne : (⟨j, by simpa using h1⟩ : Fin c.players) ≠ i := fun h => hj (by rw [← h])
@@ -438,8 +469,8 @@ theorem decode_encode (c : CongestionCode) (s : ∀ i : Fin c.players, Fin (c.nu
   simp only [decode, encode]
   rw [BitString.listBlock_flatMap _ (by simp) _ i (by simp)]
   simp only [profileList, List.getElem_ofFn, count_thermometer]
-  rw [min_eq_left ((s i).2.le.trans (c.numStrategies_le_width i))]
-  simp [clampStrategy, (s i).2]
+  rw [min_eq_left ((s i).isLt.le.trans (c.numStrategies_le_width i))]
+  simp [clampStrategy, (s i).isLt]
 
 /-- Updating an entry preserves the length. -/
 theorem length_updateProfile (p : List ℕ) (i k : ℕ) : (updateProfile p i k).length = p.length := by
@@ -476,23 +507,17 @@ theorem pureNash_eq_localOptRel :
   | none =>
     simp only [Option.elim, decodeList_eq, le_refl, iff_true]
     intro i a
-    have := List.find?_eq_none.1 hf (i, a) (mem_moves.2 ⟨i.2, a.2⟩)
+    have := List.find?_eq_none.1 hf (i, a) (mem_moves.2 ⟨i.isLt, a.isLt⟩)
     simpa [improving, not_lt] using this
   | some m =>
-    have hm := List.find?_some hf
     obtain ⟨hi, hk⟩ := mem_moves.1 (List.mem_of_find?_eq_some hf)
-    simp only [Option.elim]
-    have hupd : updateProfile (c.profileList (c.decode u)) m.1 m.2
-        = c.profileList (Function.update (c.decode u) ⟨m.1, hi⟩ ⟨m.2, hk⟩) :=
-      (c.profileList_update (c.decode u) ⟨m.1, hi⟩ ⟨m.2, hk⟩).symm
-    rw [hupd, decodeList_eq, decode_encode]
-    simp only [improving, decide_eq_true_eq] at hm
-    rw [hupd] at hm
-    constructor
-    · intro h
-      exact absurd (h ⟨m.1, hi⟩ ⟨m.2, hk⟩) (by rw [← profileList_update]; exact not_le.2 hm)
-    · intro h
-      exact absurd h (not_le.2 hm)
+    have hupd := (c.profileList_update (c.decode u) ⟨m.1, hi⟩ ⟨m.2, hk⟩).symm
+    have hm : c.potential (c.profileList (Function.update (c.decode u) ⟨m.1, hi⟩ ⟨m.2, hk⟩)) <
+        c.potential (c.profileList (c.decode u)) := by
+      simpa only [improving, decide_eq_true_eq, hupd] using List.find?_some hf
+    simp only [Option.elim, hupd, decodeList_eq, decode_encode]
+    exact ⟨fun h => absurd (h ⟨m.1, hi⟩ ⟨m.2, hk⟩) (hupd ▸ not_le.2 hm),
+      fun h => absurd h (not_le.2 hm)⟩
 
 /-- **Finding a pure Nash equilibrium of a congestion game is in `PLS`**
 ([Roughgarden2013CS364A], Lecture #19, Section 3; the class is that of
@@ -521,7 +546,7 @@ theorem pureNash_iff (c : CongestionCode) (u : List Bool) :
         c.potential (c.decodeList u) ≤ c.potential (updateProfile (c.decodeList u) i k) := by
   rw [PureNash, isPureNash_toGame_iff, decodeList_eq]
   refine and_congr_right fun _ => ⟨fun h i hi k hk => h ⟨i, hi⟩ ⟨k, hk⟩, fun h i a => ?_⟩
-  exact h i i.2 a a.2
+  exact h i i.isLt a a.isLt
 
 end CongestionCode
 

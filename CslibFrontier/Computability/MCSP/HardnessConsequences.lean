@@ -42,11 +42,13 @@ reductions (`Cslib.Complexity.NPHard`), several structural collapses and class s
 
    The Lean theorems here assume full `NPHard MCSP.encInstance MCSP` (which implies the hypothesis
    for every language in `NP`, and in particular every tally/sparse language in `NP`), so they
-   formalize the full-`NPHard` specialization of Theorem 4.1. For any problem `A ∈ NEXP`, its
-   exponentially padded version `ntm.padded c` lies in `NP`, and the `NP`-hardness reduction `R`
-   (applied only to `ntm.padded c`) maps padded instances `z (enc a)` of length `2 ^ poly(|enc a|)`
-   to `MCSP` instances `R (z (enc a))`. Reading the `(R (z (enc a))).table` bit at position `y`
-   defines a problem in `EXP` on pairs `(enc a, y)`, hence in `P/poly` when `EXP ⊆ P/poly`.
+   formalize the full-`NPHard` specialization of Theorem 4.1. For any problem `A ∈ NEXP`, a
+   problem `Bpad ∈ NP` decides `A` on exponentially padded instances
+   (`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), and the `NP`-hardness
+   reduction `R` (applied only to `Bpad`) maps padded instances `z (enc a)` of length
+   `2 ^ poly(|enc a|)` to `MCSP` instances `R (z (enc a))`. Reading the
+   `(R (z (enc a))).table` bit at position `y` defines a problem in `EXP` on pairs `(enc a, y)`,
+   hence in `P/poly` when `EXP ⊆ P/poly`.
    Hardwiring `enc a` into the `P/poly` circuits bounds the circuit complexity of
    `(R (z (enc a))).function` by a fixed polynomial `s_bound |enc a|` on arity `m_bound |enc a|`.
    Consequently, membership of `R (z (enc a))` in `MCSP` depends only on the capped threshold
@@ -117,9 +119,9 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean
 
 /-! ### Pair decoding and lifting `EXP ⊆ P/poly` to pairs of bitstrings -/
 
-/-- Decode an encoded pair of bitstrings `frame u ++ v` into `(unframe w, dropFrame w)`. -/
+/-- Decode an encoded pair of bitstrings `frame u ++ v` into `(undelimit w, dropDelimited w)`. -/
 private def decodePair (w : List Bool) : List Bool × List Bool :=
-  (unframe w, dropFrame w)
+  (undelimit w, dropDelimited w)
 
 /-- `decodePair` is a left inverse of `encPair encBits encBits`. -/
 private theorem decodePair_encPair (p : List Bool × List Bool) :
@@ -129,18 +131,18 @@ private theorem decodePair_encPair (p : List Bool × List Bool) :
 /-- `decodePair` is computable in polynomial time. -/
 private theorem computableInPolyTime_decodePair :
     ComputableInPolyTime decodePair encBits (encPair encBits encBits) :=
-  ComputableInPolyTime.unframe.prod ComputableInPolyTime.dropFrame
+  ComputableInPolyTime.undelimit.prod ComputableInPolyTime.dropDelimited
 
 /-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
 private theorem length_encPair_decodePair_le :
     ∀ w : List Bool, (encPair encBits encBits (decodePair w)).length ≤ w.length + 1
-  | [] => by simp [decodePair, unframe, dropFrame]
-  | [false] => by simp [decodePair, unframe, dropFrame]
-  | [true] => by simp [decodePair, unframe, dropFrame]
-  | false :: b :: v => by simp [decodePair, unframe, dropFrame]
+  | [] => by simp [decodePair]
+  | [false] => by simp [decodePair]
+  | [true] => by simp [decodePair]
+  | false :: b :: v => by simp [decodePair]
   | true :: b :: v => by
     have ih := length_encPair_decodePair_le v
-    enc_len [decodePair, unframe, dropFrame] at ih ⊢
+    enc_len [decodePair, undelimit_true_cons_cons, dropDelimited_true_cons_cons] at ih ⊢
 
 /-- If `EXP encBits ⊆ PPolyOn encBits`, then `EXP` on paired bitstrings `encPair encBits encBits`
 also lies in `PPolyOn (encPair encBits encBits)`. -/
@@ -158,9 +160,8 @@ private theorem EXP_encPair_subset_PPolyOn_of_EXP_subset_PPoly
   have hpre : decodePair ⁻¹' L ∈ DTIME encBits fun n => 2 ^ (n + 1) ^ (k + 1) := by
     refine preimage_mem_DTIME (C := 3) hk' hdecO fun w => ?_
     set n := w.length
-    have h₁ : n + 1 ≤ (n + 1) ^ (k + 1) := Nat.le_self_pow (by omega) (n + 1)
-    have h₂ : (n + 1) ^ (k + 1) ≤ 2 ^ (n + 1) ^ (k + 1) := Nat.lt_two_pow_self.le
-    have h₃ : n ≤ 2 ^ (n + 1) ^ (k + 1) := by omega
+    have h₁ : n + 1 ≤ 2 ^ (n + 1) ^ (k + 1) :=
+      (Nat.le_self_pow (by omega) (n + 1)).trans Nat.lt_two_pow_self.le
     have h₄ : 2 ^ (encPair encBits encBits (decodePair w)).length ^ (k + 1) ≤
         2 ^ (n + 1) ^ (k + 1) :=
       Nat.pow_le_pow_right (by norm_num)
@@ -168,13 +169,12 @@ private theorem EXP_encPair_subset_PPolyOn_of_EXP_subset_PPoly
     change n + n + 2 ^ (encPair encBits encBits (decodePair w)).length ^ (k + 1) ≤
       3 * 2 ^ (n + 1) ^ (k + 1) + 3
     omega
-  have hpre_EXP : decodePair ⁻¹' L ∈ EXP encBits := DTIME_two_pow_subset_EXP (by fun_prop) hpre
-  have hpre_PPoly : decodePair ⁻¹' L ∈ PPolyOn encBits := hEXP hpre_EXP
-  have hred : PolyTimeReducible (encPair encBits encBits) encBits L (decodePair ⁻¹' L) :=
+  have hpre_PPoly : decodePair ⁻¹' L ∈ PPolyOn encBits :=
+    hEXP (DTIME_two_pow_subset_EXP (by fun_prop) hpre)
+  exact PolyTimeReducible.mem_PPolyOn
     ⟨encPair encBits encBits, .of_eq fun _ => rfl, fun p => by
       change p ∈ L ↔ decodePair (encPair encBits encBits p) ∈ L
-      rw [decodePair_encPair]⟩
-  exact hred.mem_PPolyOn hpre_PPoly
+      rw [decodePair_encPair]⟩ hpre_PPoly
 
 end Cslib.Complexity
 
@@ -304,16 +304,13 @@ theorem boundedMCSPSearch_eq_true_iff {m S K : ℕ} {T : List Bool} (hT : T.leng
   constructor
   · rintro ⟨u, -, hu⟩
     obtain ⟨c, hcS, hall⟩ := exists_circuit_of_checkCertificate hu
-    refine complexity_le_iff.2 ⟨c, Circuit.computes_single_iff.2 fun y => ?_, hcS⟩
-    have hy := hall y
-    simp only [beq_iff_eq] at hy
-    exact hy
+    exact complexity_le_iff.2
+      ⟨c, Circuit.computes_single_iff.2 fun y => beq_iff_eq.mp (hall y), hcS⟩
   · intro hcomp
     obtain ⟨c, hc, hsize⟩ := exists_computes_size_eq_complexity (I := interpretation)
       (f := single (tableFunction m T))
-    have hcS : c.size ≤ S := hsize ▸ hcomp
     obtain ⟨u, hu_len, hV⟩ := exists_checkCertificate_append
-      (accept := fun y out => out == tableValue T y) hcS fun y => by
+      (accept := fun y out => out == tableValue T y) (hsize ▸ hcomp) fun y => by
         rw [Circuit.computes_single_iff.1 hc y]
         exact beq_self_eq_true _
     exact ⟨u, hu_len, by simpa using hV []⟩
@@ -325,11 +322,8 @@ theorem boundedMCSPSearch_ofFn_eq_true_iff (x : Instance) {S K : ℕ}
     (hK : certLength x.arity S ≤ Nat.log 2 K) :
     boundedMCSPSearch (List.ofFn x.table) S K = true ↔
       complexity interpretation (single x.function) ≤ S := by
-  rw [boundedMCSPSearch_eq_true_iff List.length_ofFn hK]
-  have hfun : tableFunction x.arity (List.ofFn x.table) = x.function := by
-    funext y
-    exact tableValue_ofFn x y
-  rw [hfun]
+  rw [boundedMCSPSearch_eq_true_iff List.length_ofFn hK,
+    (funext (tableValue_ofFn x) : tableFunction x.arity (List.ofFn x.table) = x.function)]
 
 end Cslib.MCSP
 
@@ -346,17 +340,18 @@ open _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean MCSP
 
 This theorem assumes full `NPHard MCSP.encInstance MCSP` (which implies the hypothesis for every
 language in `NP`, and in particular every tally/sparse language in `NP`; the proof applies `hHard`
-only to the unary-padded language `ntm.padded c`), and shows that if `EXP encBits ⊆ PPolyOn encBits`
-then `NEXP enc ⊆ EXP enc` for every encoding `enc` of instances. -/
+only to the padded language `Bpad ∈ NP` given by
+`Cslib.Complexity.exists_mem_NP_frame_append_mem_iff_of_mem_NTIME`), and shows that if
+`EXP encBits ⊆ PPolyOn encBits` then `NEXP enc ⊆ EXP enc` for every encoding `enc` of
+instances. -/
 theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     (hHard : NPHard MCSP.encInstance MCSP) (hEXP : EXP encBits ⊆ PPolyOn encBits)
     {α : Type} (enc : α ↪ List Bool) :
     NEXP enc ⊆ EXP enc := by
   intro A hA
   obtain ⟨k, hk⟩ := mem_NEXP_iff.mp hA
-  obtain ⟨c₁, c₂, k_tapes, State, hfinite, ntm, hdec⟩ := hk
-  set c := Nat.card (Turing.Action k_tapes Bool State) * (c₁ + c₂)
-  obtain ⟨R, hR, hR_iff⟩ := hHard encBits (ntm.padded c) (ntm.padded_mem_NP c)
+  obtain ⟨Bpad, hBpad, hABpad⟩ := exists_mem_NP_frame_append_mem_iff_of_mem_NTIME hk
+  obtain ⟨R, hR, hR_iff⟩ := hHard encBits Bpad hBpad
   let f (n : ℕ) : ℕ := n ^ (k + 1) + 1
   have hf : ComputableInPolyTime f encUnary encUnary := by
     unfold f
@@ -453,18 +448,18 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
   let B_search : Set (List Bool × ℕ) :=
     {p : List Bool × ℕ |
       boundedMCSPSearch (List.ofFn (R p.1).table)
-        (min (s_bound (unframe p.1).length) (R p.1).threshold) p.2 = true}
+        (min (s_bound (undelimit p.1).length) (R p.1).threshold) p.2 = true}
   have hB_search : B_search ∈ P (encPair encBits encUnary) := by
     let encIn := encPair encBits encUnary
-    have hunframe_len : ComputableInPolyTime (fun p : List Bool × ℕ => (unframe p.1).length)
+    have hundelimit_len : ComputableInPolyTime (fun p : List Bool × ℕ => (undelimit p.1).length)
         encIn encUnary :=
       ComputableInPolyTime.length_bits.comp
-        (ComputableInPolyTime.unframe.comp (ComputableInPolyTime.fst encBits encUnary))
+        (ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.fst encBits encUnary))
     have hcap : ComputableInPolyTime
-        (fun p : List Bool × ℕ => s_bound (unframe p.1).length) encIn encUnary :=
-      hs_bound.comp hunframe_len
+        (fun p : List Bool × ℕ => s_bound (undelimit p.1).length) encIn encUnary :=
+      hs_bound.comp hundelimit_len
     have hS : ComputableInPolyTime
-        (fun p : List Bool × ℕ => min (s_bound (unframe p.1).length) (R p.1).threshold)
+        (fun p : List Bool × ℕ => min (s_bound (undelimit p.1).length) (R p.1).threshold)
         encIn encUnary :=
       ComputableInPolyTime.binary_min_unary' hcap
         (hR_thresh.comp (ComputableInPolyTime.fst encBits encUnary))
@@ -478,8 +473,6 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     ext a
     set x := enc a
     set n := x.length
-    have hunframe_zx : (unframe (z x)).length = n := by
-      simp [z, n]
     have hcert_le :
         certLength (R (z x)).arity (min (s_bound n) (R (z x)).threshold) ≤
           Nat.log 2 (2 ^ g n) := by
@@ -488,27 +481,19 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     have hsearch_iff :
         (z x, 2 ^ g n) ∈ B_search ↔ R (z x) ∈ MCSP := by
       change boundedMCSPSearch (List.ofFn (R (z x)).table)
-        (min (s_bound (unframe (z x)).length) (R (z x)).threshold) (2 ^ g n) = true ↔
+        (min (s_bound (undelimit (z x)).length) (R (z x)).threshold) (2 ^ g n) = true ↔
         R (z x) ∈ MCSP
-      rw [hunframe_zx, boundedMCSPSearch_ofFn_eq_true_iff (R (z x)) hcert_le,
-        le_min_iff, MCSP.mem_iff]
-      exact ⟨fun h => h.2, fun h => ⟨hcomp_le x, h⟩⟩
-    have hpad_iff : a ∈ A ↔ z x ∈ ntm.padded c := by
-      refine (hdec.frame_append_mem_padded_iff ?_).symm
-      change Nat.card (Turing.Action k_tapes Bool State) * (c₁ * 2 ^ n ^ k + c₂) ≤
-        c * (frame x ++ List.replicate (2 ^ f n) true).length
-      simp only [List.length_append, length_frame, List.length_replicate]
-      have hpow_le : 2 ^ n ^ k ≤ 2 ^ f n := by
-        refine Nat.pow_le_pow_right (by norm_num) ?_
-        rcases Nat.eq_zero_or_pos n with h0 | hpos
-        · rcases k with _ | k <;> simp [f, h0]
-        · exact (Nat.pow_le_pow_right hpos (Nat.le_succ k)).trans (Nat.le_succ _)
-      have hmul : c₁ * 2 ^ n ^ k + c₂ ≤ (c₁ + c₂) * (2 * n + 1 + 2 ^ f n) := by
-        have : 1 ≤ 2 * n + 1 + 2 ^ f n :=
-          (Nat.le_add_left 1 (2 * n)).trans (Nat.le_add_right _ _)
-        nlinarith
-      rw [Nat.mul_assoc]
-      exact Nat.mul_le_mul_left _ hmul
+      simp only [z, undelimit_delimit_append, n]
+      rw [boundedMCSPSearch_ofFn_eq_true_iff (R (z x)) hcert_le, le_min_iff, MCSP.mem_iff]
+      exact ⟨And.right, fun h => ⟨hcomp_le x, h⟩⟩
+    have hpad_iff : a ∈ A ↔ z x ∈ Bpad := by
+      refine (hABpad a _ ?_).symm
+      change 2 ^ n ^ k ≤ (List.replicate (2 ^ f n) true).length
+      rw [List.length_replicate]
+      refine Nat.pow_le_pow_right (by norm_num) ?_
+      rcases Nat.eq_zero_or_pos n with h0 | hpos
+      · cases k <;> simp [f, h0]
+      · exact (Nat.pow_le_pow_right hpos (Nat.le_succ k)).trans (Nat.le_succ _)
     exact (hpad_iff.trans (hR_iff (z x))).trans hsearch_iff.symm
   exact hA_eq ▸ hEXP_pre
 

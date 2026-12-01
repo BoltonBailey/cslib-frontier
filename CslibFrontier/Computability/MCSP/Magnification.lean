@@ -118,17 +118,12 @@ private theorem exists_wordLt_min {m : ℕ} {P : List Bool → Prop}
   let S : Finset (Lex (BitString m)) :=
     Finset.univ.filter fun x => P (List.ofFn (ofLex x))
   obtain ⟨w₀, hw₀, hPw₀⟩ := h
-  have hS : S.Nonempty := by
-    refine ⟨toLex (BitString.ofList m w₀), Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩⟩
-    simp only [ofLex_toLex, BitString.ofFn_ofList hw₀, hPw₀]
-  let x_min := S.min' hS
-  have hx_mem : x_min ∈ S := Finset.min'_mem S hS
-  refine ⟨List.ofFn (ofLex x_min), List.length_ofFn, (Finset.mem_filter.1 hx_mem).2,
-    fun w' hw' hPw' => ?_⟩
-  have hy_mem : toLex (BitString.ofList m w') ∈ S := by
-    refine Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-    simp only [ofLex_toLex, BitString.ofFn_ofList hw', hPw']
-  have hle : x_min ≤ toLex (BitString.ofList m w') := Finset.min'_le S _ hy_mem
+  have hS : S.Nonempty := ⟨toLex (BitString.ofList m w₀),
+    Finset.mem_filter.2 ⟨Finset.mem_univ _, by simpa [BitString.ofFn_ofList hw₀] using hPw₀⟩⟩
+  refine ⟨List.ofFn (ofLex (S.min' hS)), List.length_ofFn,
+    (Finset.mem_filter.1 (Finset.min'_mem S hS)).2, fun w' hw' hPw' => ?_⟩
+  have hle : S.min' hS ≤ toLex (BitString.ofList m w') := Finset.min'_le S _
+    (Finset.mem_filter.2 ⟨Finset.mem_univ _, by simpa [BitString.ofFn_ofList hw'] using hPw'⟩)
   rw [← BitString.ofFn_ofList hw', Bool.eq_false_iff, ne_eq, BitString.wordLt_ofFn_iff]
   exact not_lt_of_ge hle
 
@@ -138,13 +133,8 @@ private theorem eq_of_wordLt_eq_false {m : ℕ} {w₁ w₂ : List Bool}
     (h₁₂ : BitString.wordLt w₁ w₂ = false) (h₂₁ : BitString.wordLt w₂ w₁ = false) :
     w₁ = w₂ := by
   rw [← BitString.ofFn_ofList hw₁, ← BitString.ofFn_ofList hw₂] at h₁₂ h₂₁ ⊢
-  have h1 : ¬ (toLex (BitString.ofList m w₁) < toLex (BitString.ofList m w₂)) := by
-    rw [← BitString.wordLt_ofFn_iff, h₁₂]
-    decide
-  have h2 : ¬ (toLex (BitString.ofList m w₂) < toLex (BitString.ofList m w₁)) := by
-    rw [← BitString.wordLt_ofFn_iff, h₂₁]
-    decide
-  exact congrArg (List.ofFn ∘ ofLex) (le_antisymm (not_lt.1 h2) (not_lt.1 h1))
+  simp only [Bool.eq_false_iff, ne_eq, BitString.wordLt_ofFn_iff] at h₁₂ h₂₁
+  exact congrArg (List.ofFn ∘ ofLex) (le_antisymm (not_lt.1 h₂₁) (not_lt.1 h₁₂))
 
 /-! ### Subcubes and child-agreement predicates -/
 
@@ -162,13 +152,8 @@ private theorem isPrefixOf_append_singleton {p x : List Bool} {b : Bool}
   simp only [isPrefixOf_eq_take_beq, List.length_append, List.length_singleton, beq_iff_eq,
     List.take_add_one, List.getElem?_eq_getElem hp, Option.toList_some,
     List.getD_eq_getElem _ _ hp]
-  have hlen : (x.take p.length).length = p.length := List.length_take_of_le hp.le
-  constructor
-  · intro h
-    obtain ⟨h1, h2⟩ := List.append_inj h hlen
-    exact ⟨h1, List.singleton_injective h2⟩
-  · rintro ⟨h1, h2⟩
-    rw [h1, h2]
+  exact ⟨fun h => (List.append_inj h (List.length_take_of_le hp.le)).imp_right
+    (fun h2 => List.singleton_injective h2), fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
 
 /-- Whether the candidate circuit `w` agrees at point `x` in the subcube `p` (tested by
 `p.isPrefixOf x`) with the child certificate `w₀` (if `x[p.length] = false`) or `w₁`
@@ -194,14 +179,12 @@ theorem computableInPolyTime_agreesOnPoint {γ : Type} {encIn : γ ↪ List Bool
   have hin : ComputableInPolyTime (fun a => (p a).isPrefixOf (x a)) encIn encBool := by
     simp only [isPrefixOf_eq_take_beq]
     exact (bitsTakeWithInput hx (length_bits.comp hp)).beq hp
-  have hbit : ComputableInPolyTime
-      (fun a => (x a).getD (p a).length false) encIn encBool :=
-    bitsGetDWithInput hx (length_bits.comp hp) false
-  have hew := computableInPolyTime_evalCertificate hn hs hw hx
-  have hew₀ := computableInPolyTime_evalCertificate hn hs hw₀ hx
-  have hew₁ := computableInPolyTime_evalCertificate hn hs hw₁ hx
   unfold agreesOnPoint
-  exact bool_or.comp ((bool_not.comp hin).prod (hew.beq (ite' hbit hew₁ hew₀)))
+  exact bool_or.comp ((bool_not.comp hin).prod
+    ((computableInPolyTime_evalCertificate hn hs hw hx).beq
+      (ite' (bitsGetDWithInput hx (length_bits.comp hp) false)
+        (computableInPolyTime_evalCertificate hn hs hw₁ hx)
+        (computableInPolyTime_evalCertificate hn hs hw₀ hx))))
 
 /-- Whether the candidate circuit `w` agrees on the subcube `p` with the child certificates `w₀`
 (on `p ++ [false]`) and `w₁` (on `p ++ [true]`) at every `n`-bit input. -/
@@ -346,14 +329,11 @@ private theorem isMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBits) 
   have hq1 : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1) encQ encMerge :=
     fst encMerge encBits
   have hn : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.arity)
-      encQ encUnary := by
-    fun_prop
+      encQ encUnary := by fun_prop
   have hs : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.size)
-      encQ encUnary := by
-    fun_prop
+      encQ encUnary := by fun_prop
   have hp : ComputableInPolyTime (fun q : MergeInput × List Bool => q.1.header.subcube)
-      encQ encBits := by
-    fun_prop
+      encQ encBits := by fun_prop
   have hw₀ := computableInPolyTime_mergeCert₀.comp' hq1
   have hw₁ := computableInPolyTime_mergeCert₁.comp' hq1
   have hcert := computableInPolyTime_mergeCertLength.comp' hq1
@@ -393,26 +373,15 @@ private theorem isMinMergedCert_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
   have hmerged := isMergedCert_mem_PPolyOn hNP
   have hmerged' : {r : (MergeInput × List Bool) × List Bool |
       IsMergedCert r.1.1.header.arity r.1.1.header.size r.1.1.header.subcube
-        (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.2} ∈ PPolyOn encQW := by
-    have hred : PolyTimeReducible encQW encQ
-        {r : (MergeInput × List Bool) × List Bool |
-          IsMergedCert r.1.1.header.arity r.1.1.header.size r.1.1.header.subcube
-            (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.2}
-        {q : MergeInput × List Bool |
-          IsMergedCert q.1.header.arity q.1.header.size q.1.header.subcube
-            (mergeCert₀ q.1) (mergeCert₁ q.1) q.2} :=
-      ⟨fun r => (r.1.1, r.2),
-        ((fst encMerge encBits).comp (fst encQ encBits)).prod (snd encQ encBits),
-        fun _ => Iff.rfl⟩
-    exact hred.mem_PPolyOn hmerged
+        (mergeCert₀ r.1.1) (mergeCert₁ r.1.1) r.2} ∈ PPolyOn encQW :=
+    PolyTimeReducible.mem_PPolyOn ⟨fun r => (r.1.1, r.2),
+      ((fst encMerge encBits).comp (fst encQ encBits)).prod (snd encQ encBits),
+      fun _ => Iff.rfl⟩ hmerged
   have hwordLt : {r : (MergeInput × List Bool) × List Bool |
       BitString.wordLt r.2 r.1.2 = false} ∈ PPolyOn encQW := by
-    have hcomp : ComputableInPolyTime
-        (fun r : (MergeInput × List Bool) × List Bool => !BitString.wordLt r.2 r.1.2)
-        encQW encBool :=
-      bool_not.comp (bitsWordLt
-        (snd encQ encBits) ((snd encMerge encBits).comp (fst encQ encBits)))
-    simpa [Bool.not_eq_true'] using PPolyOn.of_computableInPolyTime hcomp
+    simpa [Bool.not_eq_true'] using PPolyOn.of_computableInPolyTime
+      (bool_not.comp (bitsWordLt
+        (snd encQ encBits) ((snd encMerge encBits).comp (fst encQ encBits))))
   have hcert_q : ComputableInPolyTime
       (fun q : MergeInput × List Bool => certLength q.1.header.arity q.1.header.size)
       encQ encUnary :=
@@ -434,25 +403,17 @@ theorem circuitMinMergeLanguage_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
     CircuitMinMergeLanguage ∈ PPolyOn encMerge := by
   let encQ := encPair encMerge encBits
   have hok : {a : MergeInput | mergeOk₀ a = true ∧ mergeOk₁ a = true} ∈ PPolyOn encMerge := by
-    have hok₀ : ComputableInPolyTime mergeOk₀ encMerge encBool :=
-      bitsGetDWithInput (by fun_prop) (const 0) false
-    have hok₁ : ComputableInPolyTime mergeOk₁ encMerge encBool :=
-      bitsGetDWithInput (by fun_prop) computableInPolyTime_mergeStateWidth false
-    simpa [Bool.and_eq_true] using PPolyOn.of_computableInPolyTime (bool_and' hok₀ hok₁)
+    have hcs : ComputableInPolyTime MergeInput.childStates encMerge encBits := by fun_prop
+    simpa [Bool.and_eq_true, mergeOk₀, mergeOk₁] using PPolyOn.of_computableInPolyTime
+      (bool_and' (bitsGetDWithInput hcs (const 0) false)
+        (bitsGetDWithInput hcs computableInPolyTime_mergeStateWidth false))
   have hj_q : ComputableInPolyTime
-      (fun q : MergeInput × List Bool => q.1.header.bitIndex) encQ encUnary := by
-    fun_prop
+      (fun q : MergeInput × List Bool => q.1.header.bitIndex) encQ encUnary := by fun_prop
   have hbit_q : {q : MergeInput × List Bool |
       (q.1.header.bitIndex == 0 || q.2.getD (q.1.header.bitIndex - 1) false) = true} ∈
-      PPolyOn encQ := by
-    have hj0 : ComputableInPolyTime
-        (fun q : MergeInput × List Bool => q.1.header.bitIndex == 0) encQ encBool :=
-      hj_q.beq (const 0)
-    have hget : ComputableInPolyTime
-        (fun q : MergeInput × List Bool => q.2.getD (q.1.header.bitIndex - 1) false)
-        encQ encBool :=
+      PPolyOn encQ :=
+    PPolyOn.of_computableInPolyTime <| bool_or.comp <| (hj_q.beq (const 0)).prod <|
       bitsGetDWithInput (snd encMerge encBits) (unary_sub.comp (hj_q.prod (const 1))) false
-    exact PPolyOn.of_computableInPolyTime (bool_or.comp (hj0.prod hget))
   have hex : {a : MergeInput |
       ∃ w : List Bool, w.length = certLength a.header.arity a.header.size ∧
         (IsMinMergedCert a.header.arity a.header.size a.header.subcube
@@ -461,20 +422,11 @@ theorem circuitMinMergeLanguage_mem_PPolyOn (hNP : NP encBits ⊆ PPolyOn encBit
       PPolyOn encMerge :=
     PPolyOn.exists_of_computableInPolyTime_length hNP computableInPolyTime_mergeCertLength
       (PPolyOn.inf (isMinMergedCert_mem_PPolyOn hNP) hbit_q)
-  have h_eq : CircuitMinMergeLanguage =
-      {a : MergeInput | mergeOk₀ a = true ∧ mergeOk₁ a = true} ∩
-      {a : MergeInput |
-        ∃ w : List Bool, w.length = certLength a.header.arity a.header.size ∧
-          (IsMinMergedCert a.header.arity a.header.size a.header.subcube
-              (mergeCert₀ a) (mergeCert₁ a) w ∧
-            (a.header.bitIndex == 0 || w.getD (a.header.bitIndex - 1) false) = true)} := by
-    ext a
-    simp only [CircuitMinMergeLanguage, Set.mem_inter_iff, Set.mem_ofPred_eq, and_assoc]
-    refine and_congr_right fun _ => and_congr_right fun _ => exists_congr fun w => ?_
-    exact ⟨fun ⟨hmin, hbit⟩ => ⟨hmin.1.1, hmin, hbit⟩,
-      fun ⟨_, hmin, hbit⟩ => ⟨hmin, hbit⟩⟩
-  rw [h_eq]
-  exact PPolyOn.inf hok hex
+  convert PPolyOn.inf hok hex using 1
+  ext a
+  simp only [CircuitMinMergeLanguage, Set.mem_inter_iff, Set.mem_ofPred_eq, and_assoc]
+  exact and_congr_right fun _ => and_congr_right fun _ => exists_congr fun w =>
+    ⟨fun ⟨hmin, hbit⟩ => ⟨hmin.1.1, hmin, hbit⟩, fun ⟨_, hmin, hbit⟩ => ⟨hmin, hbit⟩⟩
 
 /-! ### Subcube certificates and semantic tree synthesis -/
 
@@ -492,11 +444,9 @@ def IsMinSubcubeCert (n s : ℕ) (f : BooleanFunction n) (p w : List Bool) : Pro
       IsSubcubeCert n s f p w' → BitString.wordLt w' w = false
 
 private theorem exists_isMinSubcubeCert_iff {n s : ℕ} {f : BooleanFunction n} {p : List Bool} :
-    (∃ w, IsMinSubcubeCert n s f p w) ↔ ∃ w, IsSubcubeCert n s f p w := by
-  refine ⟨fun ⟨w, hw, _⟩ => ⟨w, hw⟩, fun ⟨w₀, hw₀⟩ => ?_⟩
-  obtain ⟨w, _, hPw, hmin⟩ :=
-    exists_wordLt_min ⟨w₀, hw₀.1, hw₀⟩
-  exact ⟨w, hPw, hmin⟩
+    (∃ w, IsMinSubcubeCert n s f p w) ↔ ∃ w, IsSubcubeCert n s f p w :=
+  ⟨fun ⟨w, hw, _⟩ => ⟨w, hw⟩,
+    fun ⟨w₀, hw₀⟩ => (exists_wordLt_min ⟨w₀, hw₀.1, hw₀⟩).imp fun _ h => h.2⟩
 
 private theorem isMinSubcubeCert_unique {n s : ℕ} {f : BooleanFunction n} {p w₁ w₂ : List Bool}
     (h₁ : IsMinSubcubeCert n s f p w₁) (h₂ : IsMinSubcubeCert n s f p w₂) :
@@ -505,38 +455,32 @@ private theorem isMinSubcubeCert_unique {n s : ℕ} {f : BooleanFunction n} {p w
 
 private theorem isSubcubeCert_append_of_isSubcubeCert {n s : ℕ} {f : BooleanFunction n}
     {p w : List Bool} (hp : p.length < n) (hw : IsSubcubeCert n s f p w) (b : Bool) :
-    IsSubcubeCert n s f (p ++ [b]) w := by
-  refine ⟨hw.1, hw.2.1, fun x hx => hw.2.2 x ?_⟩
-  have hx' : p.length < (List.ofFn x).length := by simpa using hp
-  exact ((isPrefixOf_append_singleton hx').1 hx).1
+    IsSubcubeCert n s f (p ++ [b]) w :=
+  ⟨hw.1, hw.2.1, fun x hx =>
+    hw.2.2 x ((isPrefixOf_append_singleton (by simpa using hp)).1 hx).1⟩
 
 private theorem isMergedCert_iff_isSubcubeCert {n s : ℕ} {f : BooleanFunction n}
     {p w₀ w₁ w : List Bool} (hp : p.length < n)
     (hw₀ : IsSubcubeCert n s f (p ++ [false]) w₀)
     (hw₁ : IsSubcubeCert n s f (p ++ [true]) w₁) :
     IsMergedCert n s p w₀ w₁ w ↔ IsSubcubeCert n s f p w := by
+  have hrhs (x : BitString n) (hx : p.isPrefixOf (List.ofFn x) = true) :
+      (if (List.ofFn x).getD p.length false then evalCertificate n s w₁ (List.ofFn x)
+        else evalCertificate n s w₀ (List.ofFn x)) = f x := by
+    have hlen : p.length < (List.ofFn x).length := by simpa using hp
+    cases hb : (List.ofFn x).getD p.length false <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    · exact hw₀.2.2 x ((isPrefixOf_append_singleton hlen).2 ⟨hx, hb⟩)
+    · exact hw₁.2.2 x ((isPrefixOf_append_singleton hlen).2 ⟨hx, hb⟩)
   refine and_congr_right fun _ => and_congr_right fun _ => ⟨fun h x hx => ?_, fun h x hx => ?_⟩
   · have hpt := h (List.ofFn x) List.length_ofFn
     simp only [agreesOnPoint, hx, Bool.not_true, Bool.false_or, beq_iff_eq] at hpt
-    have hlen : p.length < (List.ofFn x).length := by simpa using hp
-    cases hb : (List.ofFn x).getD p.length false
-    · simp only [hb, Bool.false_eq_true, ↓reduceIte] at hpt
-      exact hpt.trans (hw₀.2.2 x ((isPrefixOf_append_singleton hlen).2 ⟨hx, hb⟩))
-    · simp only [hb, ↓reduceIte] at hpt
-      exact hpt.trans (hw₁.2.2 x ((isPrefixOf_append_singleton hlen).2 ⟨hx, hb⟩))
+    exact hpt.trans (hrhs x hx)
   · obtain ⟨y, rfl⟩ : ∃ y : BitString n, List.ofFn y = x :=
       ⟨BitString.ofList n x, BitString.ofFn_ofList hx⟩
-    have hlen : p.length < (List.ofFn y).length := by simpa using hp
-    simp only [agreesOnPoint, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq]
     cases hin : p.isPrefixOf (List.ofFn y)
-    · left; rfl
-    · right
-      rw [h y hin]
-      cases hb : (List.ofFn y).getD p.length false
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact (hw₀.2.2 y ((isPrefixOf_append_singleton hlen).2 ⟨hin, hb⟩)).symm
-      · simp only [↓reduceIte]
-        exact (hw₁.2.2 y ((isPrefixOf_append_singleton hlen).2 ⟨hin, hb⟩)).symm
+    · simp [agreesOnPoint, hin]
+    · simp only [agreesOnPoint, hin, Bool.not_true, Bool.false_or, beq_iff_eq, h y hin,
+        hrhs y hin]
 
 private theorem isMinMergedCert_iff_isMinSubcubeCert {n s : ℕ} {f : BooleanFunction n}
     {p w₀ w₁ w : List Bool} (hp : p.length < n)
@@ -572,25 +516,15 @@ private theorem getD_zero_ofFn_subcubeState_eq_true_iff (n s : ℕ) (f : Boolean
 private theorem drop_one_ofFn_subcubeState_eq {n s : ℕ} {f : BooleanFunction n}
     {p w : List Bool} (hw : IsMinSubcubeCert n s f p w) :
     (List.ofFn (subcubeState n s f p)).drop 1 = w := by
-  have hwlen : w.length = certLength n s := hw.1.1
   have hdlen : ((List.ofFn (subcubeState n s f p)).drop 1).length = w.length := by
-    rw [List.length_drop, List.length_ofFn, stateWidth, hwlen]
-    omega
+    rw [List.length_drop, List.length_ofFn, stateWidth, hw.1.1]; omega
   refine List.ext_getElem hdlen fun i h1 h2 => ?_
   rw [List.getElem_drop, List.getElem_ofFn, Bool.eq_iff_iff, subcubeState_eq_true_iff]
-  have hi : i < w.length := h2
-  have h1i : ((1 + i : ℕ) == 0) = false := by
-    rw [beq_eq_false_iff_ne]
-    omega
-  have hsub : 1 + i - 1 = i := by omega
-  simp only [h1i, Bool.false_or, hsub]
-  constructor
-  · rintro ⟨w', hw', hbit⟩
-    obtain rfl : w' = w := isMinSubcubeCert_unique hw' hw
-    rwa [List.getD_eq_getElem _ _ hi] at hbit
-  · intro hbit
-    refine ⟨w, hw, ?_⟩
-    rwa [List.getD_eq_getElem _ _ hi]
+  have h0 : ((1 + i : ℕ) == 0) = false := beq_eq_false_iff_ne.2 (by omega)
+  simp only [h0, Bool.false_or, Nat.add_sub_cancel_left]
+  refine ⟨fun ⟨w', hw', hbit⟩ => ?_, fun hbit => ⟨w, hw, by rwa [List.getD_eq_getElem _ _ h2]⟩⟩
+  obtain rfl : w' = w := isMinSubcubeCert_unique hw' hw
+  rwa [List.getD_eq_getElem _ _ h2] at hbit
 
 private theorem mergeOk₀_append_subcubeState (n s : ℕ) (f : BooleanFunction n) (p : List Bool)
     (j : ℕ) :
@@ -599,15 +533,7 @@ private theorem mergeOk₀_append_subcubeState (n s : ℕ) (f : BooleanFunction 
         (subcubeState n s f (p ++ [true])))⟩ =
       (List.ofFn (subcubeState n s f (p ++ [false]))).getD 0 false := by
   simp only [mergeOk₀, List.ofFn_fin_append]
-  have hlen0 : (List.ofFn (subcubeState n s f (p ++ [false]))).length = certLength n s + 1 :=
-    List.length_ofFn
-  have hlen : 0 < (List.ofFn (subcubeState n s f (p ++ [false]))).length := by omega
-  have htot : 0 < (List.ofFn (subcubeState n s f (p ++ [false])) ++
-      List.ofFn (subcubeState n s f (p ++ [true]))).length := by
-    rw [List.length_append]
-    omega
-  rw [List.getD_eq_getElem _ _ htot, List.getElem_append_left hlen,
-    List.getD_eq_getElem _ _ hlen]
+  exact List.getD_append _ _ _ _ (by rw [List.length_ofFn, stateWidth]; omega)
 
 private theorem mergeOk₁_append_subcubeState (n s : ℕ) (f : BooleanFunction n) (p : List Bool)
     (j : ℕ) :
@@ -616,18 +542,7 @@ private theorem mergeOk₁_append_subcubeState (n s : ℕ) (f : BooleanFunction 
         (subcubeState n s f (p ++ [true])))⟩ =
       (List.ofFn (subcubeState n s f (p ++ [true]))).getD 0 false := by
   simp only [mergeOk₁, List.ofFn_fin_append]
-  have hlen0 : (List.ofFn (subcubeState n s f (p ++ [false]))).length = stateWidth n s :=
-    List.length_ofFn
-  have hlen1' : (List.ofFn (subcubeState n s f (p ++ [true]))).length = certLength n s + 1 :=
-    List.length_ofFn
-  have hlen1 : 0 < (List.ofFn (subcubeState n s f (p ++ [true]))).length := by omega
-  have htot : stateWidth n s < (List.ofFn (subcubeState n s f (p ++ [false])) ++
-      List.ofFn (subcubeState n s f (p ++ [true]))).length := by
-    rw [List.length_append, hlen0]
-    omega
-  rw [List.getD_eq_getElem _ _ htot,
-    List.getElem_append_right (by omega), List.getD_eq_getElem _ _ hlen1]
-  simp [hlen0]
+  rw [List.getD_append_right _ _ _ _ (by simp), List.length_ofFn, Nat.sub_self]
 
 private theorem mergeCert₀_append_subcubeState (n s : ℕ) (f : BooleanFunction n) (p : List Bool)
     (j : ℕ) :
@@ -636,9 +551,8 @@ private theorem mergeCert₀_append_subcubeState (n s : ℕ) (f : BooleanFunctio
         (subcubeState n s f (p ++ [true])))⟩ =
       (List.ofFn (subcubeState n s f (p ++ [false]))).drop 1 := by
   simp only [mergeCert₀, List.ofFn_fin_append]
-  have hlen0 : (List.ofFn (subcubeState n s f (p ++ [false]))).length = certLength n s + 1 :=
-    List.length_ofFn
-  rw [List.drop_append_of_le_length (by omega), List.take_left' (by simp [hlen0])]
+  rw [List.drop_append_of_le_length (by rw [List.length_ofFn, stateWidth]; omega),
+    List.take_left' (by rw [List.length_drop, List.length_ofFn, stateWidth]; omega)]
 
 private theorem mergeCert₁_append_subcubeState (n s : ℕ) (f : BooleanFunction n) (p : List Bool)
     (j : ℕ) :
@@ -646,15 +560,10 @@ private theorem mergeCert₁_append_subcubeState (n s : ℕ) (f : BooleanFunctio
       List.ofFn (Fin.append (subcubeState n s f (p ++ [false]))
         (subcubeState n s f (p ++ [true])))⟩ =
       (List.ofFn (subcubeState n s f (p ++ [true]))).drop 1 := by
-  simp only [mergeCert₁, List.ofFn_fin_append]
-  have hlen0 : (List.ofFn (subcubeState n s f (p ++ [false]))).length = stateWidth n s :=
-    List.length_ofFn
-  have hlen1 : (List.ofFn (subcubeState n s f (p ++ [true]))).length = certLength n s + 1 :=
-    List.length_ofFn
-  have hdrop : stateWidth n s + 1 =
-      (List.ofFn (subcubeState n s f (p ++ [false]))).length + 1 := by rw [hlen0]
-  rw [hdrop, List.drop_append, List.drop_eq_nil_of_le (by omega), List.nil_append,
-    Nat.add_sub_cancel_left, List.take_of_length_le (by simp [hlen1])]
+  simp only [mergeCert₁, List.ofFn_fin_append, List.drop_append]
+  rw [List.length_ofFn, List.drop_eq_nil_of_le (by rw [List.length_ofFn]; omega), List.nil_append,
+    Nat.add_sub_cancel_left,
+    List.take_of_length_le (by rw [List.length_drop, List.length_ofFn, stateWidth]; omega)]
 
 /-- The multi-output merge step obtained by hardwiring the header `⟨n, s, p, j⟩` into the
 slices of a language `L` for each output bit `j : Fin (stateWidth n s)`. When `L` encodes
@@ -692,22 +601,15 @@ theorem mergeVec_eq_subcubeState {L : Language Bool}
   simp only [CircuitMinMergeLanguage, Set.mem_ofPred_eq, hdr, y, mergeOk₀_append_subcubeState,
     mergeOk₁_append_subcubeState, mergeCert₀_append_subcubeState, mergeCert₁_append_subcubeState,
     getD_zero_ofFn_subcubeState_eq_true_iff]
-  constructor
-  · rintro ⟨h0, h1, w, hmin, hbit⟩
-    obtain ⟨w₀, hw₀⟩ := exists_isMinSubcubeCert_iff.2 h0
-    obtain ⟨w₁, hw₁⟩ := exists_isMinSubcubeCert_iff.2 h1
-    rw [drop_one_ofFn_subcubeState_eq hw₀, drop_one_ofFn_subcubeState_eq hw₁] at hmin
-    exact ⟨w, (isMinMergedCert_iff_isMinSubcubeCert hp hw₀.1 hw₁.1).1 hmin, hbit⟩
-  · rintro ⟨w, hmin, hbit⟩
-    have h0 : ∃ w₀, IsSubcubeCert n s f (p ++ [false]) w₀ :=
-      ⟨w, isSubcubeCert_append_of_isSubcubeCert hp hmin.1 false⟩
-    have h1 : ∃ w₁, IsSubcubeCert n s f (p ++ [true]) w₁ :=
-      ⟨w, isSubcubeCert_append_of_isSubcubeCert hp hmin.1 true⟩
-    obtain ⟨w₀, hw₀⟩ := exists_isMinSubcubeCert_iff.2 h0
-    obtain ⟨w₁, hw₁⟩ := exists_isMinSubcubeCert_iff.2 h1
-    refine ⟨h0, h1, w, ?_, hbit⟩
-    rw [drop_one_ofFn_subcubeState_eq hw₀, drop_one_ofFn_subcubeState_eq hw₁]
-    exact (isMinMergedCert_iff_isMinSubcubeCert hp hw₀.1 hw₁.1).2 hmin
+  by_cases h01 : (∃ w₀, IsSubcubeCert n s f (p ++ [false]) w₀) ∧
+      ∃ w₁, IsSubcubeCert n s f (p ++ [true]) w₁
+  · obtain ⟨w₀, hw₀⟩ := exists_isMinSubcubeCert_iff.2 h01.1
+    obtain ⟨w₁, hw₁⟩ := exists_isMinSubcubeCert_iff.2 h01.2
+    simp [h01, drop_one_ofFn_subcubeState_eq hw₀, drop_one_ofFn_subcubeState_eq hw₁,
+      isMinMergedCert_iff_isMinSubcubeCert hp hw₀.1 hw₁.1]
+  · exact ⟨fun ⟨h0, h1, _⟩ => absurd ⟨h0, h1⟩ h01, fun ⟨w, hmin, _⟩ => absurd
+      ⟨⟨w, isSubcubeCert_append_of_isSubcubeCert hp hmin.1 false⟩,
+        ⟨w, isSubcubeCert_append_of_isSubcubeCert hp hmin.1 true⟩⟩ h01⟩
 
 private theorem complexity_mergeVec_le (L : Language Bool) (n s : ℕ) (p : List Bool) {M : ℕ}
     (hM : ∀ j : Fin (stateWidth n s),
@@ -718,30 +620,22 @@ private theorem complexity_mergeVec_le (L : Language Bool) (n s : ℕ) (p : List
   refine (complexity_pi_le (fun j y => mergeVec L n s p y j)).trans ?_
   calc ∑ j : Fin (stateWidth n s),
         complexity interpretation (single fun y => mergeVec L n s p y j)
-      ≤ ∑ _j : Fin (stateWidth n s), (M + 2) := by
-        refine Finset.sum_le_sum fun j _ => ?_
-        exact (complexity_substitute_le _ _).trans (Nat.add_le_add_right (hM j) 2)
+      ≤ ∑ _j : Fin (stateWidth n s), (M + 2) :=
+        Finset.sum_le_sum fun j _ =>
+          (complexity_substitute_le _ _).trans (Nat.add_le_add_right (hM j) 2)
     _ = stateWidth n s * (M + 2) := by simp
 
 private theorem complexity_single_comp_proj_le {m : ℕ} (g : Bool → Bool) (i₀ : Fin m) :
     complexity interpretation (single fun x : BitString m => g (x i₀)) ≤ 1 := by
   cases h0 : g false <;> cases h1 : g true
-  · have h : (fun x : BitString m => g (x i₀)) = fun _ => false := by
-      funext x; cases x i₀ <;> assumption
-    rw [h]
-    exact (Synthesis.of_forall_eq_const (s := inputs m) false (fun _ => rfl)).complexity_le
-  · have h : (fun x : BitString m => g (x i₀)) = fun x => x i₀ := by
-      funext x; cases x i₀ <;> assumption
-    rw [h, complexity_single_proj]
-    omega
-  · have h : (fun x : BitString m => g (x i₀)) = fun x => !(x i₀) := by
-      funext x; cases x i₀ <;> simp [h0, h1]
-    rw [h]
-    simpa [complexity_single_proj] using complexity_not_le (fun x : BitString m => x i₀)
-  · have h : (fun x : BitString m => g (x i₀)) = fun _ => true := by
-      funext x; cases x i₀ <;> assumption
-    rw [h]
-    exact (Synthesis.of_forall_eq_const (s := inputs m) true (fun _ => rfl)).complexity_le
+  · exact (Synthesis.of_forall_eq_const (s := inputs m) false fun x => by
+      cases x i₀ <;> assumption).complexity_le
+  · have hg : g = id := funext fun b => by cases b <;> assumption
+    simp [hg, complexity_single_proj]
+  · have hg : g = not := funext fun b => by cases b <;> simp [h0, h1]
+    simpa [hg, complexity_single_proj] using complexity_not_le (fun x : BitString m => x i₀)
+  · exact (Synthesis.of_forall_eq_const (s := inputs m) true fun x => by
+      cases x i₀ <;> assumption).complexity_le
 
 private theorem isSubcubeCert_of_length_eq {n s : ℕ} {f : BooleanFunction n} {p w : List Bool}
     (hp : p.length = n) :
@@ -749,14 +643,10 @@ private theorem isSubcubeCert_of_length_eq {n s : ℕ} {f : BooleanFunction n} {
       w.length = certLength n s ∧ validCertificate n s w = true ∧
         evalCertificate n s w p = f (BitString.ofList n p) := by
   refine and_congr_right fun _ => and_congr_right fun _ => ⟨fun h => ?_, fun h x hx => ?_⟩
-  · have h1 := h (BitString.ofList n p)
+  · simpa [BitString.ofFn_ofList hp] using h (BitString.ofList n p)
       (by simp [isPrefixOf_eq_take_beq, BitString.ofFn_ofList hp])
-    rwa [BitString.ofFn_ofList hp] at h1
-  · have hx' : List.ofFn x = p :=
-      (isPrefixOf_of_length_eq (hp.trans List.length_ofFn.symm)).1 hx
-    have hxy : x = BitString.ofList n p := by
-      rw [← hx', BitString.ofList_ofFn]
-    rw [hx', hxy, h]
+  · obtain rfl := ((isPrefixOf_of_length_eq (hp.trans List.length_ofFn.symm)).1 hx).symm
+    simpa [BitString.ofList_ofFn] using h
 
 /-- The state of a full-length prefix `p`, a single point of `{0, 1} ^ n`, depends only on the
 value of `f` at that point. -/
@@ -866,10 +756,8 @@ private theorem length_frame_encHeader_add_le {n s : ℕ} {p : List Bool} (hp : 
     (frame (encHeader ⟨n, s, p, (j : ℕ)⟩)).length + (stateWidth n s + stateWidth n s) ≤
       48 * (n + s + 1) ^ 2 := by
   have hj : (j : ℕ) < stateWidth n s := j.isLt
-  have hsw : stateWidth n s ≤ 3 * (n + s + 1) ^ 2 + 1 := by
-    have := certLength_le_three_mul_sq n s
-    unfold stateWidth
-    omega
+  have hsw : stateWidth n s ≤ 3 * (n + s + 1) ^ 2 + 1 :=
+    Nat.add_le_add_right (certLength_le_three_mul_sq n s) 1
   simp only [encHeader_apply, encHeaderFields, length_frame, length_encPair, encUnary_apply,
     List.length_replicate, encBits_apply]
   nlinarith
@@ -893,57 +781,45 @@ theorem exists_complexity_yesSet_le_of_NP_subset_PPoly
   let C₁ : ℕ := 6 * (c₀ * 49 ^ c₀ + 3) + 1
   let D₁ : ℕ := 2 * c₀ + 2
   let c : ℕ := max C₁ D₁
-  have hc_pos : 0 < c := by unfold c C₁; omega
-  refine ⟨c, hc_pos, fun s n => ?_⟩
+  refine ⟨c, lt_of_lt_of_le (Nat.succ_pos _) (le_max_left C₁ D₁), fun s n => ?_⟩
   let N : ℕ := n + s n + 1
   have hN_pos : 1 ≤ N := by unfold N; omega
   let M : ℕ := c₀ * (48 * N ^ 2 + 1) ^ c₀
   have hM (p : List Bool) (hp : p.length ≤ n) (j : Fin (stateWidth n (s n))) :
       complexity interpretation
         (single (L.slice ((frame (encHeader ⟨n, s n, p, (j : ℕ)⟩)).length +
-          (stateWidth n (s n) + stateWidth n (s n))))) ≤ M := by
-    set m := (frame (encHeader ⟨n, s n, p, (j : ℕ)⟩)).length +
-      (stateWidth n (s n) + stateWidth n (s n))
-    have hm : m ≤ 48 * N ^ 2 := length_frame_encHeader_add_le hp j
-    exact (hc₀ m).trans (Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (by omega) c₀))
+          (stateWidth n (s n) + stateWidth n (s n))))) ≤ M :=
+    (hc₀ _).trans (Nat.mul_le_mul_left c₀
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (length_frame_encHeader_add_le hp j) 1) c₀))
   have htree : complexity interpretation
       (fun T : BitString (2 ^ n) => subcubeState n (s n) ((truthTable n).symm T) []) ≤
       2 ^ n * (stateWidth n (s n) * (M + 3)) := by
     refine (complexity_subcubeState_tree_le hL hM n [] (by simp)).trans ?_
-    have hle : 2 ^ n - 1 ≤ 2 ^ n := Nat.sub_le _ _
-    have hmul := Nat.mul_le_mul_right (stateWidth n (s n) * (M + 2)) hle
-    nlinarith
+    nlinarith [Nat.mul_le_mul_right (stateWidth n (s n) * (M + 2)) (Nat.sub_le (2 ^ n) 1)]
   have hslice : single ((GapMCSP.yesSet s).slice (2 ^ n)) =
       (single fun v : BitString (stateWidth n (s n)) => v ⟨0, Nat.succ_pos _⟩) ∘
-        fun T => subcubeState n (s n) ((truthTable n).symm T) [] := by
-    funext T i
-    rw [Subsingleton.elim i 0]
-    exact (subcubeState_nil_zero_eq_slice_yesSet s n T).symm
+        fun T => subcubeState n (s n) ((truthTable n).symm T) [] :=
+    funext fun T => funext fun i =>
+      Subsingleton.elim i 0 ▸ (subcubeState_nil_zero_eq_slice_yesSet s n T).symm
   have hcomp : complexity interpretation (single ((GapMCSP.yesSet s).slice (2 ^ n))) ≤
       2 ^ n * (stateWidth n (s n) * (M + 3)) := by
     rw [hslice]
-    have h0 := complexity_comp_le (I := interpretation)
-      (fun T : BitString (2 ^ n) => subcubeState n (s n) ((truthTable n).symm T) [])
-      (single fun v : BitString (stateWidth n (s n)) => v ⟨0, Nat.succ_pos _⟩)
-    rw [complexity_single_proj, Nat.add_zero] at h0
-    exact h0.trans htree
-  have hsw : stateWidth n (s n) ≤ 6 * N ^ 2 := by
-    unfold stateWidth certLength N
-    nlinarith
+    exact (complexity_comp_le (I := interpretation) _ _).trans
+      (by simpa [complexity_single_proj] using htree)
+  have hsw : stateWidth n (s n) ≤ 6 * N ^ 2 := by dsimp [stateWidth, certLength, N]; nlinarith
   have h48 : 48 * N ^ 2 + 1 ≤ 49 * N ^ 2 := by nlinarith
   have hM_le : M + 3 ≤ (c₀ * 49 ^ c₀ + 3) * (N ^ 2) ^ c₀ := by
     have h1 : M ≤ c₀ * 49 ^ c₀ * (N ^ 2) ^ c₀ := by
       calc M ≤ c₀ * (49 * N ^ 2) ^ c₀ :=
             Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left h48 c₀)
         _ = c₀ * 49 ^ c₀ * (N ^ 2) ^ c₀ := by rw [Nat.mul_pow, Nat.mul_assoc]
-    have hpow_pos : 1 ≤ (N ^ 2) ^ c₀ := Nat.one_le_pow _ _ (by nlinarith)
-    nlinarith
+    nlinarith [Nat.one_le_pow c₀ (N ^ 2) (Nat.pow_pos hN_pos)]
   have hprod : stateWidth n (s n) * (M + 3) ≤ C₁ * N ^ D₁ := by
     calc stateWidth n (s n) * (M + 3)
         ≤ (6 * N ^ 2) * ((c₀ * 49 ^ c₀ + 3) * (N ^ 2) ^ c₀) := Nat.mul_le_mul hsw hM_le
       _ = 6 * (c₀ * 49 ^ c₀ + 3) * (N ^ 2 * (N ^ 2) ^ c₀) := by ring
       _ ≤ C₁ * N ^ D₁ := by
-        rw [← Nat.pow_mul, ← pow_add, show 2 + 2 * c₀ = D₁ by unfold D₁; omega]
+        rw [← Nat.pow_mul, ← pow_add, add_comm 2]
         exact Nat.mul_le_mul_right _ (by unfold C₁; omega)
   have hCD : C₁ * N ^ D₁ ≤ c * N ^ c := by gcongr <;> omega
   calc complexity interpretation (single ((GapMCSP.yesSet s).slice (2 ^ n)))
@@ -966,24 +842,19 @@ theorem exists_complexity_yesSet_pow_le_of_NP_subset_PPoly
   let c : ℕ := max C₁ (max D₁ 1)
   refine ⟨c, by positivity, fun n => ?_⟩
   have hbase : n + n ^ k + 1 ≤ 2 * (n + 1) ^ (k + 1) := by
-    have h1 : n + 1 ≤ (n + 1) ^ (k + 1) :=
-      Nat.le_self_pow (by omega) (n + 1)
-    have h2 : n ^ k ≤ (n + 1) ^ (k + 1) :=
-      (Nat.pow_le_pow_left (Nat.le_succ n) k).trans
-        (Nat.pow_le_pow_right (by omega) (Nat.le_succ k))
+    have h1 := Nat.le_self_pow (Nat.add_one_ne_zero k) (n + 1)
+    have h2 := (Nat.pow_le_pow_left (Nat.le_add_right n 1) k).trans
+      (Nat.pow_le_pow_right (Nat.add_pos_right n Nat.one_pos) (Nat.le_add_right k 1))
     omega
   have hpow : (n + n ^ k + 1) ^ c₀ ≤ 2 ^ c₀ * (n + 1) ^ D₁ := by
     calc (n + n ^ k + 1) ^ c₀
         ≤ (2 * (n + 1) ^ (k + 1)) ^ c₀ := Nat.pow_le_pow_left hbase c₀
       _ = 2 ^ c₀ * (n + 1) ^ D₁ := by rw [Nat.mul_pow, ← Nat.pow_mul]
-  have hC : C₁ ≤ c := le_max_left _ _
-  have hD : D₁ ≤ c := (le_max_left _ _).trans (le_max_right _ _)
   calc complexity interpretation (single ((GapMCSP.yesSet fun m => m ^ k).slice (2 ^ n)))
       ≤ 2 ^ n * c₀ * (n + n ^ k + 1) ^ c₀ := hc₀ (fun m => m ^ k) n
     _ ≤ 2 ^ n * c₀ * (2 ^ c₀ * (n + 1) ^ D₁) := Nat.mul_le_mul_left _ hpow
     _ = 2 ^ n * (C₁ * (n + 1) ^ D₁) := by unfold C₁; ring
-    _ ≤ 2 ^ n * (c * (n + 1) ^ c) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul hC (Nat.pow_le_pow_right (by omega) hD))
+    _ ≤ 2 ^ n * (c * (n + 1) ^ c) := by gcongr <;> omega
     _ = 2 ^ n * c * (n + 1) ^ c := by rw [Nat.mul_assoc]
 
 /-- **Hardness magnification for `MCSP[s]` against `NP ⊆ P/poly`**
@@ -998,11 +869,9 @@ theorem not_NP_subset_PPoly_of_yesSet_hard
     (h : ∀ c > 0, ∃ (s : ℕ → ℕ) (n : ℕ),
       2 ^ n * c * (n + s n + 1) ^ c <
         complexity interpretation (single ((GapMCSP.yesSet s).slice (2 ^ n)))) :
-    ¬ (NP encBits ⊆ PPolyOn encBits) := by
-  intro hNP
-  obtain ⟨c, hc_pos, hub⟩ := exists_complexity_yesSet_le_of_NP_subset_PPoly hNP
-  obtain ⟨s, n, hlb⟩ := h c hc_pos
-  exact (lt_irrefl _) ((hub s n).trans_lt hlb)
+    ¬ (NP encBits ⊆ PPolyOn encBits) := fun hNP =>
+  let ⟨c, hc_pos, hub⟩ := exists_complexity_yesSet_le_of_NP_subset_PPoly hNP
+  (h c hc_pos).elim fun s ⟨n, hlb⟩ => (hub s n).not_gt hlb
 
 /-- **Hardness magnification for `MCSP[s]` to `P ≠ NP`**: if for every `c > 0` there exist a
 schedule `s` and input arity `n` such that the `2 ^ n`-bit slice of `GapMCSP.yesSet s` requires
@@ -1014,11 +883,8 @@ theorem P_ne_NP_of_yesSet_hard
     (h : ∀ c > 0, ∃ (s : ℕ → ℕ) (n : ℕ),
       2 ^ n * c * (n + s n + 1) ^ c <
         complexity interpretation (single ((GapMCSP.yesSet s).slice (2 ^ n)))) :
-    P encBits ≠ NP encBits := by
-  intro hEq
-  refine not_NP_subset_PPoly_of_yesSet_hard h ?_
-  rw [← hEq]
-  exact P_subset_PPolyOn
+    P encBits ≠ NP encBits :=
+  fun hEq => not_NP_subset_PPoly_of_yesSet_hard h (hEq ▸ P_subset_PPolyOn)
 
 /-- **Hardness magnification for `MCSP[n ^ k]` against `NP ⊆ P/poly`**
 [McKayMurrayWilliams2019, Theorem 1.4, third bullet]: if for some `k` and every `c > 0`, there is
@@ -1032,11 +898,9 @@ theorem not_NP_subset_PPoly_of_yesSet_pow_hard (k : ℕ)
     (h : ∀ c > 0, ∃ n : ℕ,
       2 ^ n * c * (n + 1) ^ c <
         complexity interpretation (single ((GapMCSP.yesSet fun m => m ^ k).slice (2 ^ n)))) :
-    ¬ (NP encBits ⊆ PPolyOn encBits) := by
-  intro hNP
-  obtain ⟨c, hc_pos, hub⟩ := exists_complexity_yesSet_pow_le_of_NP_subset_PPoly hNP k
-  obtain ⟨n, hlb⟩ := h c hc_pos
-  exact (lt_irrefl _) ((hub n).trans_lt hlb)
+    ¬ (NP encBits ⊆ PPolyOn encBits) := fun hNP =>
+  let ⟨c, hc_pos, hub⟩ := exists_complexity_yesSet_pow_le_of_NP_subset_PPoly hNP k
+  (h c hc_pos).elim fun n hlb => (hub n).not_gt hlb
 
 /-- **Hardness magnification for `MCSP[n ^ k]` to `P ≠ NP`**: if for some `k` and every `c > 0`,
 there is `n` such that the `2 ^ n`-bit slice of `GapMCSP.yesSet (fun m => m ^ k)` requires more
@@ -1048,10 +912,7 @@ theorem P_ne_NP_of_yesSet_pow_hard (k : ℕ)
     (h : ∀ c > 0, ∃ n : ℕ,
       2 ^ n * c * (n + 1) ^ c <
         complexity interpretation (single ((GapMCSP.yesSet fun m => m ^ k).slice (2 ^ n)))) :
-    P encBits ≠ NP encBits := by
-  intro hEq
-  refine not_NP_subset_PPoly_of_yesSet_pow_hard k h ?_
-  rw [← hEq]
-  exact P_subset_PPolyOn
+    P encBits ≠ NP encBits :=
+  fun hEq => not_NP_subset_PPoly_of_yesSet_pow_hard k h (hEq ▸ P_subset_PPolyOn)
 
 end Cslib.MCSP

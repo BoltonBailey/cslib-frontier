@@ -130,7 +130,7 @@ and return `false` exactly when it has halted with output `[true]`; answer `fals
 words. -/
 @[expose] def spaceDiagonal (G : ℕ → ℕ) (x : List Bool) : Bool :=
   if Diagonal.tinyDesc x then
-    Diagonal.verdict (budgetedUniversal (decodeDesc (unframe x), x.map eBit, 2 ^ G x.length,
+    Diagonal.verdict (budgetedUniversal (decodeDesc (undelimit x), x.map eBit, 2 ^ G x.length,
       G x.length))
   else false
 
@@ -183,10 +183,8 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     (encOut := eInS) (g := universalInput G) fun x => by
     simp only [universalInput, eInS, encPair_apply, encBits_apply, List.append_assoc]; rfl
   -- the budgeted universal run and the verdict
-  obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp
-    computableInO_budgetedUniversal
-  obtain ⟨cU, hU⟩ := ComputableInTimeAndSpace.comp_space
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hF) hV
+  obtain ⟨cV, hV, -⟩ := computableInO_verdict.comp computableInO_budgetedUniversal
+  obtain ⟨cU, hU⟩ := hF.computableInTimeAndSpace.comp_space hV
   obtain ⟨dU, hU⟩ := hU.exists_computableTidilyInTimeAndSpace
   -- the test and the case distinction
   obtain ⟨tc, cc, hc⟩ := computableInLogSpace_tinyDesc
@@ -195,12 +193,8 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   obtain ⟨dg, hg⟩ := hg.exists_computableTidilyInTimeAndSpace
   obtain ⟨k, h⟩ := hc.ite (hU.restrict _) (hg.restrict _)
   have e : (fun x => if tinyDesc x then ((Diagonal.verdict ∘ budgetedUniversal) ∘
-      universalInput G) x else false) = spaceDiagonal G := by
-    funext x
-    simp only [spaceDiagonal, Function.comp_apply, universalInput]
-    split_ifs with hx
-    · rw [tinyCut_of_tinyDesc hx]
-    · rfl
+      universalInput G) x else false) = spaceDiagonal G := funext fun x => by
+    by_cases hx : tinyDesc x <;> simp [spaceDiagonal, universalInput, hx, tinyCut_of_tinyDesc]
   rw [e] at h
   -- the sizes of the pieces, up to constants, in `G n + log₂ n`
   obtain ⟨cD, hcD⟩ := exists_length_eDesc_decodeDesc_tinyCut_le
@@ -216,14 +210,11 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
     refine .of_le_linear (60 * cD + 20) (60 * cD + 200) fun x => ?_
     have hB : budgetSpace (universalInput G x) ≤ _ :=
       budgetSpace_le (decodeDesc (tinyCut x)) (x.map eBit) (G x.length) (2 ^ G x.length)
-    have hD : (eDesc (decodeDesc (tinyCut x))).length ≤ cD * (Nat.log2 x.length + 1) := hcD x
-    have hclk : (encNat (2 ^ G x.length)).length = G x.length + 1 := by
-      rw [length_encNat_two_pow]
     have hn : (encNat ((x.map eBit).length + 1)).length ≤ Nat.log2 x.length + 2 := by
       rw [List.length_map]; exact length_encNat_le_log2_add_two le_rfl
     have hmax : (x.map eBit).foldr max 0 ≤ 1 := listMax_le fun b _ => by cases b <;> decide
     simp only [descLen] at hB
-    nlinarith [Nat.zero_le (cD * G x.length)]
+    nlinarith [hcD x, length_encNat_two_pow (G x.length), Nat.zero_le (cD * G x.length)]
   have hO : (fun x => (eOut (budgetedUniversal (universalInput G x))).length) ≼
       fun x : List Bool => G x.length + Nat.log2 x.length :=
     (BigOLe.of_le fun x => length_eOut_budgetedUniversal_le (decodeDesc (tinyCut x)) (x.map eBit)
@@ -231,27 +222,20 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   have hE : (fun x => (encNat ((eInS (universalInput G x)).length + 1)).length) ≼
       fun x : List Bool => G x.length + Nat.log2 x.length := by
     refine .of_le_linear (2 * cD + 4) (2 * cD + 20) fun x => ?_
-    have hD : (eDesc (decodeDesc (tinyCut x))).length ≤ cD * (Nat.log2 x.length + 1) := hcD x
     have hS : (encList encUnary (x.map eBit)).length ≤ (x.map eBit).length * (2 * 1 + 1) :=
       length_encList_le _ _ fun b hb => by
         obtain ⟨c, -, rfl⟩ := List.mem_map.mp hb
-        rw [encUnary_apply, List.length_replicate]
         cases c <;> decide
-    have hclk : (encNat (2 ^ G x.length)).length = G x.length + 1 := by
-      rw [length_encNat_two_pow]
     have hlen : (eInS (universalInput G x)).length + 1 ≤
         (2 * (eDesc (decodeDesc (tinyCut x))).length + 3 * G x.length + 12) * (x.length + 1) := by
-      simp only [universalInput, eInS, length_encPair, encUnary_apply, List.length_replicate, hclk,
-        List.length_map] at hS ⊢
+      simp only [universalInput, eInS, length_encPair, encUnary_apply, List.length_replicate,
+        length_encNat_two_pow (G x.length), List.length_map] at hS ⊢
       nlinarith
     have h₁ := (length_encNat_mono hlen).trans (length_encNat_mul_le _ _)
-    have h₂ := length_encNat_le_self (2 * (eDesc (decodeDesc (tinyCut x))).length +
-      3 * G x.length + 12)
-    have h₃ : (encNat (x.length + 1)).length ≤ Nat.log2 x.length + 2 :=
-      length_encNat_le_log2_add_two le_rfl
-    nlinarith [Nat.zero_le (cD * G x.length)]
-  obtain ⟨K, hK⟩ := exists_space_of_bigOLe
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace h)
+    nlinarith [hcD x, length_encNat_le_self (2 * (eDesc (decodeDesc (tinyCut x))).length +
+      3 * G x.length + 12), length_encNat_le_log2_add_two (j := x.length + 1) le_rfl,
+      Nat.zero_le (cD * G x.length)]
+  obtain ⟨K, hK⟩ := exists_space_of_bigOLe h.computableInTimeAndSpace
     (V := fun x : List Bool => G x.length + Nat.log2 x.length) (by
       simp only [encBits_apply]
       bigO)
@@ -260,13 +244,12 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
 /-- **The diagonal within space `G` decides a problem in `DSPACE G`**, for a space-constructible
 `G` with `log₂ n ≤ G n`. -/
 theorem setOf_spaceDiagonal_mem_DSPACE {G : ℕ → ℕ} (hG : SpaceConstructible G)
-    (hlog : ∀ n, Nat.log2 n ≤ G n) : {x | spaceDiagonal G x = true} ∈ DSPACE encBits G := by
-  obtain ⟨c, t, hc⟩ := computableInTimeAndSpace_spaceDiagonal hG
-  refine mem_DSPACE_iff.mpr ⟨2 * c, c, t, decidableInTimeAndSpace_iff.mpr
-    ⟨spaceDiagonal G, hc.mono (fun _ => le_rfl) fun x => ?_, fun x => Iff.rfl⟩⟩
-  have := hlog x.length
-  simp only [encBits_apply]
-  nlinarith
+    (hlog : ∀ n, Nat.log2 n ≤ G n) : {x | spaceDiagonal G x = true} ∈ DSPACE encBits G :=
+  let ⟨c, t, hc⟩ := computableInTimeAndSpace_spaceDiagonal hG
+  mem_DSPACE_iff.mpr ⟨2 * c, c, t, decidableInTimeAndSpace_iff.mpr
+    ⟨spaceDiagonal G, hc.mono (fun _ => le_rfl) fun x => by
+      have := hlog x.length
+      simp only [encBits_apply]; nlinarith, fun _ => Iff.rfl⟩⟩
 
 open Diagonal in
 /-- On a tiny padded description, the diagonal within space `G` negates the answer of a machine
@@ -283,10 +266,9 @@ theorem spaceDiagonal_desc {k : ℕ} {State : Type} [Fintype State] (eS : State 
     (hout : (tm.runFrom (tm.initCfg (frame (eDesc (desc eS eBit tm)) ++ pad))
       (2 ^ G (frame (eDesc (desc eS eBit tm)) ++ pad).length)).output = [b]) :
     spaceDiagonal G (frame (eDesc (desc eS eBit tm)) ++ pad) = !b := by
-  simp only [spaceDiagonal, htiny, ↓reduceIte]
-  rw [decodeDesc_unframe_frame_append, budgetedUniversal_desc eS eBit tm _ _ _ hbudget]
-  simp only [Cfg.Halted] at hhalt
-  rw [hhalt, hout]
+  rw [Cfg.Halted] at hhalt
+  simp only [spaceDiagonal, htiny, ↓reduceIte, decodeDesc_undelimit_delimit_append,
+    budgetedUniversal_desc eS eBit tm _ _ _ hbudget, hhalt, hout]
   cases b <;> rfl
 
 open Diagonal in
@@ -313,9 +295,8 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
     from this (List.replicate _ false) (List.length_replicate ..).ge
   intro pad hpad
   have hpow := Nat.one_le_two_pow (n := 2 ^ (eDesc (desc eS eBit tm)).length)
-  have hlen : (frame (eDesc (desc eS eBit tm)) ++ pad).length =
-      2 * (eDesc (desc eS eBit tm)).length + 1 + pad.length := by
-    rw [List.length_append, length_frame]
+  have hlen := (List.length_append ..).trans
+    (congrArg (· + pad.length) (length_frame (eDesc (desc eS eBit tm))))
   have htiny : tinyDesc (frame (eDesc (desc eS eBit tm)) ++ pad) = true :=
     tinyDesc_frame_append (by omega)
   generalize hx : frame (eDesc (desc eS eBit tm)) ++ pad = x at hlen htiny
@@ -329,32 +310,24 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
   have hclock : (x.length + 2) * storageBound Bool State k s ≤ 2 ^ G x.length := by
     have hx2 : x.length + 2 ≤ 2 ^ (Nat.log2 x.length + 2) := by
       have := Nat.lt_log2_self (n := x.length)
-      rw [pow_add]
-      omega
-    have hb : base ≤ 2 ^ base := Nat.lt_two_pow_self.le
-    have hes : 4 * (e * s) ≤ 4 * e * (c₁ + c₂) * f x.length + 4 * e * (c₁ + c₂) := by
-      have := Nat.mul_le_mul_left (4 * e) hsf
-      have e₁ : 4 * e * ((c₁ + c₂) * (f x.length + 1)) =
-          4 * e * (c₁ + c₂) * f x.length + 4 * e * (c₁ + c₂) := by ring
-      have e₂ : 4 * (e * s) = 4 * e * s := by ring
-      omega
+      rw [pow_add]; omega
+    have hes : 4 * (e * s) ≤ 4 * e * (c₁ + c₂) * f x.length + 4 * e * (c₁ + c₂) :=
+      (Nat.mul_le_mul_left 4 (Nat.mul_le_mul_left e hsf)).trans_eq (by ring)
     have hy : 4 * e * (c₁ + c₂) * f x.length ≤
         (4 * e * (c₁ + c₂) + 2 * base + 8) * f x.length := Nat.mul_le_mul_right _ (by omega)
     calc (x.length + 2) * storageBound Bool State k s
         ≤ 2 ^ (Nat.log2 x.length + 2) * (base * 2 ^ (e * s)) :=
           Nat.mul_le_mul hx2 (storageBound_le_base_mul_pow s)
       _ ≤ 2 ^ (Nat.log2 x.length + 2) * (2 ^ base * 2 ^ (e * s)) :=
-          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hb)
+          Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
       _ = 2 ^ (Nat.log2 x.length + 2 + base + e * s) := by rw [pow_add, pow_add, pow_add]; ring
       _ ≤ 2 ^ G x.length := Nat.pow_le_pow_right (by norm_num) (by omega)
   obtain ⟨hhalt, hout⟩ := hrun.of_card.runFrom_of_le hclock
   -- the configurations of the simulation fit within the budget
   have hbudget : cfgSpace (desc eS eBit tm) (x.map eBit) (2 ^ G x.length) ≤ G x.length := by
     have hsp : simSpace (desc eS eBit tm) (x.map eBit) (2 ^ G x.length) ≤ s := by
-      rw [simSpace_desc]
-      exact space_le_of_runsInSpace hrun.2.2 _
-    have hk : (desc eS eBit tm).tapes ≤ D := tapes_le _
-    refine le_trans ?_ (h₂ _ hk)
+      simpa only [simSpace_desc] using space_le_of_runsInSpace hrun.2.2 _
+    refine le_trans ?_ (h₂ _ (tapes_le _))
     simp only [cfgSpace, cfgSpaceBound, List.length_map, ← hD]
     gcongr
   -- so the diagonal negates the answer of the decider
@@ -362,9 +335,7 @@ theorem setOf_spaceDiagonal_notMem_DSPACE {f G : ℕ → ℕ} (hlog : ∀ n, 4 *
     subst hx
     exact spaceDiagonal_desc eS tm pad G htiny hbudget hhalt hout
   have hgx := hg x
-  simp only [Set.mem_ofPred_eq, hd] at hgx
-  revert hgx
-  cases g x <;> decide
+  cases hgb : g x <;> simp [hd, hgb] at hgx
 
 /-! ### The space hierarchy theorem -/
 
@@ -377,15 +348,13 @@ machine, and the diagonal reads its input in place, so both the gap `f = o(g)` a
 theorem DSPACE_ssubset_DSPACE {f g : ℕ → ℕ} (hg : SpaceConstructible g)
     (hlog : ∀ n, Nat.log2 n ≤ g n) (hfg : ∀ c, ∀ᶠ n in atTop, c * f n + c ≤ g n) :
     DSPACE encBits f ⊂ DSPACE encBits g := by
-  have hsub : DSPACE encBits f ⊆ DSPACE encBits g := DSPACE_mono_of_eventually_le <| by
-    filter_upwards [hfg 1] with n h
-    omega
+  have hsub : DSPACE encBits f ⊆ DSPACE encBits g :=
+    DSPACE_mono_of_eventually_le ((hfg 1).mono fun _ => by omega)
   refine (Set.ssubset_iff_of_subset hsub).mpr ⟨_, DSPACE_mono_of_le_mul_add (C := 4)
     (fun n => Nat.le_add_right _ _) (setOf_spaceDiagonal_mem_DSPACE (hg.const_mul 4)
       fun n => (hlog n).trans (Nat.le_mul_of_pos_left _ (by norm_num))),
-    setOf_spaceDiagonal_notMem_DSPACE (fun n => Nat.mul_le_mul_left 4 (hlog n)) fun c => ?_⟩
-  filter_upwards [hfg c] with n h
-  omega
+    setOf_spaceDiagonal_notMem_DSPACE (fun n => Nat.mul_le_mul_left 4 (hlog n)) fun c =>
+      (hfg c).mono fun _ => by omega⟩
 
 /-- `⌊log₂ n⌋ ^ (k + 1)` eventually dominates every `c * ⌊log₂ n⌋ ^ k + c`. -/
 theorem eventually_mul_log2_pow_add_le (k c : ℕ) :
@@ -393,11 +362,8 @@ theorem eventually_mul_log2_pow_add_le (k c : ℕ) :
   filter_upwards [eventually_ge_atTop (2 ^ (2 * c + 1))] with n hn
   have hl : 2 * c + 1 ≤ Nat.log2 n :=
     (Nat.le_log2 (by have := Nat.one_le_two_pow (n := 2 * c + 1); omega)).mpr hn
-  have h₁ : 1 ≤ Nat.log2 n ^ k := Nat.one_le_pow _ _ (by omega)
-  have h₂ := Nat.mul_le_mul_right (Nat.log2 n ^ k) hl
-  have h₃ := Nat.mul_le_mul_left c h₁
   rw [pow_succ]
-  nlinarith
+  nlinarith [Nat.one_le_pow k (Nat.log2 n) (by omega)]
 
 /-- **Polylogarithmic space has a strict hierarchy**:
 `DSPACE (log₂ n ^ (k + 1)) ⊂ DSPACE (log₂ n ^ (k + 2))`. -/
@@ -409,10 +375,11 @@ theorem DSPACE_log2_pow_ssubset_DSPACE_log2_pow_succ (k : ℕ) :
 /-- **Logarithmic space is strictly within space `log² n`**: `L = DSPACE (log₂ n)`, and the
 diagonal within space `4 * log₂ n ^ 2` separates them [Sipser, Corollary 9.4][Sipser2013]. -/
 theorem L_ssubset_DSPACE_log2_sq : L encBits ⊂ DSPACE encBits (Nat.log2 · ^ 2) := by
-  rw [show L encBits = DSPACE encBits Nat.log2 from Set.ext fun _ => mem_L_iff_mem_DSPACE]
-  refine DSPACE_ssubset_DSPACE (spaceConstructible_log2_pow 1)
-    (fun n => Nat.le_self_pow (by omega) _) fun c => ?_
-  simpa using eventually_mul_log2_pow_add_le 1 c
+  have hL : L encBits = DSPACE encBits Nat.log2 := Set.ext fun _ => mem_L_iff_mem_DSPACE
+  rw [hL]
+  exact DSPACE_ssubset_DSPACE (spaceConstructible_log2_pow 1)
+    (fun _ => Nat.le_self_pow two_ne_zero _) fun c => by
+      simpa using eventually_mul_log2_pow_add_le 1 c
 
 /-- **Logarithmic space is strictly within polynomial space**: `L ⊂ DSPACE (log₂ n ^ 2)`, which is
 within `PSPACE`. This is the deterministic part of [Sipser, Corollary 9.6][Sipser2013], which
@@ -427,10 +394,8 @@ theorem L_ssubset_PSPACE : L encBits ⊂ PSPACE encBits :=
 theorem eventually_mul_pow_add_le_succ_pow (k c : ℕ) :
     ∀ᶠ n in atTop, c * n ^ k + c ≤ (n + 1) ^ (k + 1) := by
   filter_upwards [eventually_ge_atTop (2 * c)] with n hc
-  have h₁ : n ^ k ≤ (n + 1) ^ k := Nat.pow_le_pow_left (Nat.le_succ n) k
-  have h₂ : 1 ≤ (n + 1) ^ k := Nat.one_le_pow _ _ (by omega)
-  have e : (n + 1) ^ (k + 1) = (n + 1) ^ k * (n + 1) := pow_succ ..
-  nlinarith
+  rw [pow_succ]
+  nlinarith [Nat.pow_le_pow_left (Nat.le_succ n) k, Nat.one_le_pow k (n + 1) (Nat.succ_pos n)]
 
 /-- **Polynomial space has a strict hierarchy**: `DSPACE (n ^ k) ⊂ DSPACE (n ^ (k + 1))`
 [Sipser, Corollary 9.5][Sipser2013]. The diagonal within space `4 * (n + 1) ^ (k + 1)` separates

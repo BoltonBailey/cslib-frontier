@@ -184,9 +184,7 @@ theorem valid_empty (d : ℕ) : (empty d).Valid := by
   | succ d ih =>
     refine ⟨?_, ih, fun _ => ih, ?_, ?_⟩
     · simp [Extrema, bounds, Contains]
-    · intro i
-      simp
-    · simp
+    all_goals simp
 
 /-- Membership lookup on the empty tree at depth `d` always returns `false`. -/
 @[simp] theorem member_empty (d x : ℕ) : (empty d).member x = false := by
@@ -214,9 +212,7 @@ theorem Valid.contains_lt {t : Tree d} (h : t.Valid) {x : ℕ} (hx : t.Contains 
 /-- An empty local header has no represented elements. -/
 theorem not_contains_of_bounds_none {t : Tree d} (hb : t.bounds = none) (x : ℕ) :
     ¬t.Contains x := by
-  cases t with
-  | leaf b => simp only [bounds] at hb; simp [Contains, hb]
-  | node b s c => simp only [bounds] at hb; simp [Contains, hb]
+  cases t <;> simp_all [bounds, Contains]
 
 /-- A node that represents some key has an occupied local header. -/
 theorem bounds_isSome_of_contains {t : Tree d} {x : ℕ} (hx : t.Contains x) :
@@ -256,6 +252,15 @@ theorem index_lt_index {u i j a b : ℕ} (ha : a < u) (hij : i < j) :
     _ ≤ j * u := Nat.mul_le_mul_right u hij
     _ ≤ j * u + b := Nat.le_add_right _ _
 
+/-- Packed keys are ordered when the first cluster index is at most the second and the low
+parts are ordered if the cluster indices coincide. -/
+theorem index_le_index {u i j a b : ℕ} (ha : a < u) (hij : i ≤ j) (hab : i = j → a ≤ b) :
+    i * u + a ≤ j * u + b := by
+  rcases lt_or_eq_of_le hij with hlt | heq
+  · exact (index_lt_index ha hlt).le
+  · rw [heq]
+    exact Nat.add_le_add_left (hab heq) _
+
 /-- Conversely, comparing two keys compares their clusters first, then their low parts: if
 `i * u + a < j * u + b` with `b < u`, then cluster `i` precedes cluster `j`, or they coincide and
 `a < b`. Predecessor and successor queries use this to locate the answer's cluster. -/
@@ -275,18 +280,13 @@ theorem member_iff_contains {t : Tree d} (ht : t.Valid) (x : ℕ) :
   induction d generalizing x with
   | zero =>
     cases t with
-    | leaf b =>
-      cases b with
-      | none => simp [member, Contains]
-      | some b => cases b; simp [member, Contains]
+    | leaf b => rcases b with _ | ⟨m, M⟩ <;> simp [member, Contains]
   | succ d ih =>
     cases t with
     | node b s c =>
-      cases b with
-      | none => simp [member, Contains]
-      | some b =>
-        obtain ⟨m, M⟩ := b
-        by_cases hm : x = m
+      rcases b with _ | ⟨m, M⟩
+      · simp [member, Contains]
+      · by_cases hm : x = m
         · simp [member, Contains, hm]
         · by_cases hi : x / universeSize d < universeSize d
           · let i : Fin (universeSize d) := ⟨x / universeSize d, hi⟩
@@ -295,21 +295,14 @@ theorem member_iff_contains {t : Tree d} (ht : t.Valid) (x : ℕ) :
             · intro hx
               refine ⟨m, M, rfl, Or.inr ⟨i, x % universeSize d, hx, ?_⟩⟩
               simpa only [i, Nat.mul_comm] using (Nat.div_add_mod x (universeSize d)).symm
-            · rintro ⟨m', M', he, hm' | ⟨j, y, hy, hxy⟩⟩
-              · cases he
-                exact False.elim (hm hm')
-              · have hylt := (ht.2.2.1 j).contains_lt hy
-                have hcoord := cluster_coordinates (i := j.val) (universeSize_pos d) hylt
-                have hhigh : x / universeSize d = j.val := by grind
-                have hlow : x % universeSize d = y := by grind
-                have hij : i = j := Fin.ext hhigh
-                simpa only [hij, hlow] using hy
-          · have hx : ¬(Tree.node (some (m, M)) s c).Contains x := by
-              intro hx
-              have hb := ht.contains_lt hx
-              apply hi
-              exact (Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr hb
-            simp [member, hm, hi, hx]
+            · rintro ⟨_, _, ⟨⟩, rfl | ⟨j, y, hy, rfl⟩⟩
+              · exact (hm rfl).elim
+              · have hcoord := cluster_coordinates (i := j.val) (universeSize_pos d)
+                  ((ht.2.2.1 j).contains_lt hy)
+                simpa only [show i = j from Fin.ext hcoord.1, hcoord.2] using hy
+          · simp only [member, hm, hi, ↓reduceIte, ↓reduceDIte, Bool.false_eq_true, false_iff]
+            exact fun hx =>
+              hi ((Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr (ht.contains_lt hx))
 
 end Tree
 

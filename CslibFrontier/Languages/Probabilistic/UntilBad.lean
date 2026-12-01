@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
@@ -80,19 +81,9 @@ structure IdenticalUntilBad (first second : (q : ι) → StateT σ PMF (spec q))
 theorem bad_of_mem_support_run {handler : (q : ι) → StateT σ PMF (spec q)} {bad : σ → Prop}
     (habsorb : ∀ q s, bad s → ∀ x ∈ (handler q s).support, bad x.2)
     (program : OracleComp spec α) {s : σ} (hs : bad s) :
-    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a =>
-    intro x hx
-    simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff] at hx
-    exact hx ▸ hs
-  | query_bind q cont ih =>
-    intro x hx
-    simp only [PFunctor.FreeM.bind_eq_bind, interp_norm, Probability.PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff] at hx
-    obtain ⟨y, hy, hxy⟩ := hx
-    exact ih y.1 (habsorb q s hs y hy) x hxy
+    ∀ x ∈ ((interpret handler program).run s).support, bad x.2 :=
+  fun x hx => run_interpret_invariant handler bad
+    (fun q t ht a t' h => habsorb q t ht (a, t') h) program s hs x.1 x.2 hx
 
 namespace IdenticalUntilBad
 
@@ -110,18 +101,14 @@ theorem run_apply (h : IdenticalUntilBad first second bad) (program : OracleComp
       Probability.PMF.monad_bind_eq_bind, PMF.bind_apply]
     refine tsum_congr fun y => ?_
     by_cases hy : bad y.2
-    · have hzero (handler : (q : ι) → StateT σ PMF (spec q))
-          (habsorb : ∀ q s, bad s → ∀ x ∈ (handler q s).support, bad x.2) :
-          (interpret handler (cont y.1)).run y.2 (a, s') = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
-          hs' (bad_of_mem_support_run habsorb (cont y.1) hy _ hmem)
-      rw [hzero first h.absorb_first, hzero second h.absorb_second, mul_zero, mul_zero]
+    · rw [(PMF.apply_eq_zero_iff _ (a, s')).mpr fun hmem =>
+        hs' (bad_of_mem_support_run h.absorb_first (cont y.1) hy (a, s') hmem),
+        (PMF.apply_eq_zero_iff _ (a, s')).mpr fun hmem =>
+        hs' (bad_of_mem_support_run h.absorb_second (cont y.1) hy (a, s') hmem),
+        mul_zero, mul_zero]
     · by_cases hs : bad s
-      · have hzero (handler : (q : ι) → StateT σ PMF (spec q))
-            (habsorb : ∀ q s, bad s → ∀ x ∈ (handler q s).support, bad x.2) :
-            handler q s y = 0 :=
-          (PMF.apply_eq_zero_iff _ _).mpr fun hmem => hy (habsorb q s hs y hmem)
-        rw [hzero first h.absorb_first, hzero second h.absorb_second, zero_mul, zero_mul]
+      · rw [(PMF.apply_eq_zero_iff _ y).mpr (hy ∘ h.absorb_first q s hs y),
+          (PMF.apply_eq_zero_iff _ y).mpr (hy ∘ h.absorb_second q s hs y), zero_mul, zero_mul]
       · rw [show y = (y.1, y.2) from rfl, h.agree q s hs y.1 y.2 hy, ih y.1 y.2]
 
 /-- **The difference lemma** ([BonehShoup2023], Theorem 4.7): any experiment continuing the run
@@ -153,11 +140,6 @@ theorem symm (h : IdenticalUntilBad first second bad) : IdenticalUntilBad second
   absorb_first := h.absorb_second
   absorb_second := h.absorb_first
 
-/-- A run gives the bad states and the good states total probability one. -/
-private theorem toOuterMeasure_bad_add_good (p : PMF (α × σ)) :
-    p.toOuterMeasure {x | bad x.2} + p.toOuterMeasure {x | ¬bad x.2} = 1 :=
-  Probability.PMF.toOuterMeasure_add_compl_ennreal p _
-
 /-- Handlers that agree until a bad state reach a bad state with the same probability. -/
 theorem bad_eq (h : IdenticalUntilBad first second bad) (program : OracleComp spec α) (s : σ) :
     ((interpret first program).run s).toOuterMeasure {x | bad x.2} =
@@ -167,16 +149,15 @@ theorem bad_eq (h : IdenticalUntilBad first second bad) (program : OracleComp sp
     simp only [PMF.toOuterMeasure_apply]
     refine tsum_congr fun x => ?_
     by_cases hx : bad x.2
-    · rw [Set.indicator_of_notMem (show x ∉ {x : α × σ | ¬bad x.2} from fun h => h hx),
-        Set.indicator_of_notMem (show x ∉ {x : α × σ | ¬bad x.2} from fun h => h hx)]
+    · rw [Set.indicator_of_notMem (show x ∉ {x : α × σ | ¬bad x.2} from (· hx)),
+        Set.indicator_of_notMem (show x ∉ {x : α × σ | ¬bad x.2} from (· hx))]
     · rw [Set.indicator_of_mem (show x ∈ {x : α × σ | ¬bad x.2} from hx),
         Set.indicator_of_mem (show x ∈ {x : α × σ | ¬bad x.2} from hx),
         show x = (x.1, x.2) from rfl, h.run_apply program s x.1 x.2 hx]
-  have hfirst := toOuterMeasure_bad_add_good (bad := bad) ((interpret first program).run s)
-  have hsecond := toOuterMeasure_bad_add_good (bad := bad) ((interpret second program).run s)
-  rw [hgood] at hfirst
   exact (ENNReal.add_left_inj (Probability.PMF.toOuterMeasure_ne_top _ _)).mp
-    (hfirst.trans hsecond.symm)
+    ((hgood ▸ Probability.PMF.toOuterMeasure_add_compl_ennreal
+      ((interpret first program).run s) {x | bad x.2}).trans
+      (Probability.PMF.toOuterMeasure_add_compl_ennreal _ _).symm)
 
 /-- **The difference lemma, two-sided** ([BonehShoup2023], Theorem 4.7): any experiment continuing
 the run of a program accepts with probabilities, under the two handlers, that differ by at most the
@@ -186,13 +167,11 @@ theorem abs_sub_le (h : IdenticalUntilBad first second bad) (program : OracleCom
     |(((interpret first program).run s).bind next b).toReal -
         (((interpret second program).run s).bind next b).toReal| ≤
       (((interpret first program).run s).toOuterMeasure {x | bad x.2}).toReal := by
-  have hle := h.bind_apply_le program s next b
-  have hle' := h.symm.bind_apply_le program s next b
-  rw [← h.bad_eq] at hle'
   have hbad := Probability.PMF.toOuterMeasure_ne_top ((interpret first program).run s)
     {x | bad x.2}
-  have h1 := ENNReal.toReal_le_add hle (PMF.apply_ne_top _ _) hbad
-  have h2 := ENNReal.toReal_le_add hle' (PMF.apply_ne_top _ _) hbad
+  have h1 := ENNReal.toReal_le_add (h.bind_apply_le program s next b) (PMF.apply_ne_top _ _) hbad
+  have h2 := ENNReal.toReal_le_add (h.bad_eq program s ▸ h.symm.bind_apply_le program s next b)
+    (PMF.apply_ne_top _ _) hbad
   exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
 
 end IdenticalUntilBad

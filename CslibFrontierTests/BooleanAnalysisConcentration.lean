@@ -7,17 +7,17 @@ Authors: Vincent Liew
 import CslibFrontier.Foundations.BooleanAnalysis.Concentration
 import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 
-/-! # Spectral concentration and the classes it lets the low-degree algorithm learn
+/-! # Spectral concentration and sample-complexity steps on `lowDegreeLearner`
 
 The character of two of three coordinates has all its weight above degree one and total
 influence two, so the bound `(t + 1) W^{>t}[f] ≤ I[f]` of O'Donnell's Proposition 3.2 is attained
 at `t = 1`. Proposition 3.3 applies at `δ = 1 / 2`, `t = 1` on three bits, where the sets above
-degree one are nonempty. The hypotheses of all three learning corollaries are satisfiable: some
-number of examples lets the low-degree algorithm learn, with error and confidence `1 / 2`, the
-functions of three bits with total influence at most one (degree `3`), the monotone functions of
-four bits (degree `7`), and the functions of three bits with noise sensitivity at most `1 / 12` at
-rate `1 / 2` (degree `1`). The constant functions have noise sensitivity zero, so that last class
-is nonempty.
+degree one are nonempty. The hypotheses of all three sample-complexity steps toward O'Donnell's
+Corollaries 3.32–3.34 are satisfiable: some number of examples lets the noncomputable
+`lowDegreeLearner` learn, with error and confidence `1 / 2`, the functions of three bits with total
+influence at most one (degree `3`), the monotone functions of four bits (degree `7`), and the
+functions of three bits with noise sensitivity at most `1 / 12` at rate `1 / 2` (degree `1`). The
+constant functions have noise sensitivity zero, so that last class is nonempty.
 -/
 
 namespace CslibFrontierTests.BooleanAnalysisConcentration

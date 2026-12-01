@@ -4,7 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.ArthurMerlin
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.CoArthurMerlin
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Overlap
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Event
 
@@ -13,14 +15,19 @@ import CslibFrontier.Probability.StatisticalDistance.Event
 Checked instances: completion of selector bits to a parity, the XOR construction on two constant
 circuits evaluated on concrete selector bits, the distance of the XOR construction on circuits,
 a far instance (two different constant circuits, at distance `1`) in the yes-set and outside the
-no-set of `SD^{2/3,1/3}`, a near instance (two equal circuits, at distance `0`) in the no-set, and
-the Polarization Lemma on instances applied to both.
+no-set of `SD^{2/3,1/3}`, a near instance (two equal circuits, at distance `0`) in the no-set,
+a concrete language in `ReducibleToSD encBool` (and hence in `AM encBool ∩ coAM encBool`),
+threshold-independence on `PromiseReducibleToSD`, and the Polarization Lemma on instances applied
+to both.
 -/
 
 namespace CslibFrontierTests.StatisticalDifference
 
 open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
-open Cslib.Probability.PMF
+open Cslib.Probability.PMF Turing.MultiTapeTM
+
+example {α : Type} (enc : α ↪ List Bool) : ReducibleToSD enc ⊆ AM enc ∩ coAM enc :=
+  Set.subset_inter reducibleToSD_subset_AM reducibleToSD_subset_coAM
 
 /-! ### Completion to a parity -/
 
@@ -103,6 +110,10 @@ def far : SDInstance := ⟨0, 1, constCircuit false, constCircuit true⟩
 /-- Two equal constant circuits. -/
 def near : SDInstance := ⟨0, 1, constCircuit false, constCircuit false⟩
 
+-- With no inputs, only the zero-width hash level contributes. The two samplers have either
+-- one common output fiber of size one or disjoint output supports.
+example : near.affineOverlapCount = 1 ∧ far.affineOverlapCount = 0 := by decide
+
 theorem far_distance : far.distance = 1 := by
   rw [SDInstance.distance, far, outputDist_constCircuit, outputDist_constCircuit]
   exact dist_pure_const
@@ -125,6 +136,33 @@ example : near ∈ (StatisticalDifference (2 / 3) (1 / 3)).no := by
 example : near ∉ (StatisticalDifference (2 / 3) (1 / 3)).yes := by
   rw [mem_yes_statisticalDifference, near_distance]
   norm_num
+
+/-- A concrete language in `ReducibleToSD encBool`: mapping `true ↦ far` and `false ↦ near`
+reduces `{b : Bool | b = true}` to `StatisticalDifference (2 / 3) (1 / 3)` in polynomial time. -/
+theorem boolTrue_mem_reducibleToSD : {b : Bool | b = true} ∈ ReducibleToSD encBool := by
+  refine ⟨fun b => if b then far else near, by fun_prop, ?_, ?_⟩
+  · rintro (_ | _) hb
+    · cases hb
+    · change far ∈ (StatisticalDifference (2 / 3) (1 / 3)).yes
+      rw [mem_yes_statisticalDifference, far_distance]
+      norm_num
+  · rintro (_ | _) hb
+    · change near ∈ (StatisticalDifference (2 / 3) (1 / 3)).no
+      rw [mem_no_statisticalDifference (by norm_num), near_distance]
+      norm_num
+    · exact (hb rfl).elim
+
+example : {b : Bool | b = true} ∈ AM encBool ∩ coAM encBool :=
+  Set.subset_inter reducibleToSD_subset_AM reducibleToSD_subset_coAM boolTrue_mem_reducibleToSD
+
+example : PromiseProblem.PolyTimeReducible encBool encSDInstance
+    (PromiseProblem.ofSet {b : Bool | b = true}) (StatisticalDifference (9 / 10) (1 / 10)) :=
+  (mem_PromiseReducibleToSD_iff_polyTimeReducible (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num)).mp boolTrue_mem_reducibleToSD
+
+example : PromiseProblem.ofSet {b : Bool | b = true} ∈ PromiseReducibleToSD encBool :=
+  mem_PromiseReducibleToSD_of_polyTimeReducible
+    (PromiseProblem.PolyTimeReducible.refl encBool _) boolTrue_mem_reducibleToSD
 
 /-! ### Polarization of instances -/
 

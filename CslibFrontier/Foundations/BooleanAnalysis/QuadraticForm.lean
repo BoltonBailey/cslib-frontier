@@ -45,17 +45,6 @@ open Matrix
 
 variable {ι : Type*} [Fintype ι]
 
-private theorem bitVal_zmod_two_eq_bitEquiv_symm : bitVal (ZMod 2) = bitEquiv.symm :=
-  funext fun b => (bitEquiv_symm_apply b).symm
-
-/-- Reading bits in `𝔽₂` is injective. -/
-theorem bitVal_zmod_two_injective : Function.Injective (bitVal (ZMod 2)) :=
-  bitVal_zmod_two_eq_bitEquiv_symm ▸ bitEquiv.symm.injective
-
-/-- Every element of `𝔽₂` is a bit. -/
-theorem bitVal_zmod_two_surjective : Function.Surjective (bitVal (ZMod 2)) :=
-  bitVal_zmod_two_eq_bitEquiv_symm ▸ bitEquiv.symm.surjective
-
 /-- The *quadratic form* of a square matrix `Q` over `𝔽₂` as a Boolean function: reading the bits
 of `x` as a vector `v` over `𝔽₂`, it is true when `v ⬝ᵥ Q *ᵥ v = 1`. -/
 def quadForm (Q : Matrix ι ι (ZMod 2)) (x : ι → Bool) : Bool :=

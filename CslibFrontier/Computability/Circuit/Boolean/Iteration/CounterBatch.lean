@@ -141,24 +141,18 @@ to `counterBlock x member`. -/
     (member : Fin r) :
     counterBlock (counterBatchPower T x) member =
       ModulusCounter.power T (counterBlock x member) := by
-  funext bit
-  simp [counterBlock]
+  exact funext fun bit => by simp [counterBlock]
 
 /-- The batched power is the `T`-th iterate of the single-step batched update. -/
 theorem iterate_counterBatchPower (T : ℕ) :
     (counterBatchPower (r := r) (k := k) 1)^[T] = counterBatchPower T := by
-  funext x
-  induction T with
-  | zero =>
-    funext i
-    obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-    simp [counterBlock]
-  | succ T ih =>
-    rw [Function.iterate_succ_apply', ih]
-    funext i
-    obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
-    rw [counterBatchPower_apply, counterBatchPower_apply, counterBlock_counterBatchPower,
-      ModulusCounter.power_add]
+  ext x i
+  obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
+  have h : Function.Semiconj (fun y => counterBlock y member)
+      (counterBatchPower (k := k) 1) (ModulusCounter.power 1) :=
+    fun y => counterBlock_counterBatchPower 1 y member
+  simpa only [counterBlock, ModulusCounter.iterate_power, counterBatchPower_apply] using
+    congrFun (h.iterate_right T x) bit
 
 /-- The left half (the modulus) of every state is preserved by `ModulusCounter.power T`. -/
 private theorem counterStep_iterate_left (T : ℕ) (y : BitString (k + k)) (i : Fin k) :
@@ -188,20 +182,18 @@ def residueValues (k T : ℕ) (j : Fin (2 ^ k - 1)) : BitString k :=
 injective. -/
 theorem residueKeys_injective (k : ℕ) : Function.Injective (residueKeys k) := by
   intro i j h
-  have hw : BitVec.ofNat k (i.val + 1) = BitVec.ofNat k (j.val + 1) :=
-    BitVec.eq_of_getLsbD_eq fun b hb => congrFun h ⟨b, hb⟩
-  have hn := congrArg BitVec.toNat hw
-  have hi : i.val + 1 < 2 ^ k := by have := i.isLt; omega
-  have hj : j.val + 1 < 2 ^ k := by have := j.isLt; omega
-  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at hn
+  have hn := congrArg BitVec.toNat
+    (BitVec.eq_of_getLsbD_eq fun b hb => congrFun h ⟨b, hb⟩ :
+      BitVec.ofNat k (i.val + 1) = BitVec.ofNat k (j.val + 1))
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i.val + 1 < 2 ^ k),
+    Nat.mod_eq_of_lt (by omega : j.val + 1 < 2 ^ k)] at hn
   exact Fin.ext (by omega)
 
 private theorem clog_two_pow_add_le (hr : r ≤ 2 ^ (k + k)) :
     Nat.clog 2 (r + (2 ^ k - 1)) ≤ 2 * k + 1 := by
-  apply Nat.clog_le_of_le_pow
+  refine Nat.clog_le_of_le_pow ?_
   have h1 : 2 ^ k ≤ 2 ^ (k + k) := Nat.pow_le_pow_right (by decide) (by omega)
-  rw [show 2 * k + 1 = (k + k) + 1 by omega, pow_succ]
-  omega
+  rw [two_mul, pow_succ]; omega
 
 /-- **Batched modular-counter upper bound.** Using one shared residue dictionary, `r` independent
 `2 k`-bit modular counters can be advanced by `T` steps in size at most
@@ -223,22 +215,14 @@ theorem batched_counter_power (T r : ℕ) (hr : r ≤ 2 ^ (k + k)) :
     ModulusCounter.rightWord (counterBlock x member)
   let rem := fun (member : Fin r) (x : BitString (r * (k + k))) =>
     BitString.equivBitVec (lookupOr (residueKeys k) (residueValues k T) (queries x member))
-  have ha (member : Fin r) : wordWires (a member) ⊆ s1 := by
-    rintro _ ⟨i, rfl⟩
-    left
-    refine ⟨finProdFinEquiv (member, Fin.castAdd k i), ?_⟩
-    funext x
-    simp [a, ModulusCounter.leftWord, counterBlock]
-  have hb (member : Fin r) : wordWires (b member) ⊆ s1 := by
-    rintro _ ⟨i, rfl⟩
-    left
-    refine ⟨finProdFinEquiv (member, Fin.natAdd k i), ?_⟩
-    funext x
-    simp [b, ModulusCounter.rightWord, counterBlock]
-  have hrem (member : Fin r) : wordWires (rem member) ⊆ s1 := by
-    rintro _ ⟨i, rfl⟩
-    right
-    exact Set.mem_iUnion.mpr ⟨member, i, by funext x; simp [rem]⟩
+  have ha (member : Fin r) : wordWires (a member) ⊆ s1 := fun _ ⟨i, h⟩ =>
+    h ▸ .inl ⟨finProdFinEquiv (member, Fin.castAdd k i),
+      funext fun x => by simp [a, ModulusCounter.leftWord, counterBlock]⟩
+  have hb (member : Fin r) : wordWires (b member) ⊆ s1 := fun _ ⟨i, h⟩ =>
+    h ▸ .inl ⟨finProdFinEquiv (member, Fin.natAdd k i),
+      funext fun x => by simp [b, ModulusCounter.rightWord, counterBlock]⟩
+  have hrem (member : Fin r) : wordWires (rem member) ⊆ s1 := fun _ ⟨i, h⟩ =>
+    h ▸ .inr (Set.mem_iUnion.mpr ⟨member, i, funext fun x => by simp [rem]⟩)
   have hadd (member : Fin r) := synthesis_addResidue s1 (a member) (b member) (rem member)
     (ha member) (hb member) (hrem member)
   have hfam := Synthesis.iUnion (fun member => wordWires fun x =>
@@ -250,18 +234,11 @@ theorem batched_counter_power (T r : ℕ) (hr : r ≤ 2 ^ (k + k)) :
     intro hpos
     let j : Fin (2 ^ k - 1) := ⟨(a member x).toNat - 1, by have := (a member x).isLt; omega⟩
     have hj1 : j.val + 1 = (a member x).toNat := Nat.sub_add_cancel hpos
-    have hkey : residueKeys k j = queries x member := by
-      funext bit
-      change (BitVec.ofNat k (j.val + 1)).getLsbD bit.val =
-        counterBlock x member (Fin.castAdd k bit)
-      rw [hj1, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-      exact BitString.getLsbD_equivBitVec (fun i => counterBlock x member (Fin.castAdd k i)) bit
-    have hrw : rem member x = BitVec.ofNat k (T % (a member x).toNat) := by
-      simp only [rem, lookupOr_of_eq (residueValues k T) (residueKeys_injective k) hkey]
-      change BitString.equivBitVec
-        (fun bit : Fin k => (BitVec.ofNat k (T % (j.val + 1))).getLsbD bit.val) = _
-      rw [BitString.equivBitVec_getLsbD, hj1]
-    rw [hrw, BitVec.toNat_ofNat,
+    have hkey : residueKeys k j = queries x member :=
+      funext fun bit => by simp [residueKeys, queries, hj1, a, ModulusCounter.leftWord]
+    simp only [rem, lookupOr_of_eq _ (residueKeys_injective k) hkey]
+    unfold residueValues
+    rw [BitString.equivBitVec_getLsbD, hj1, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt ((Nat.mod_lt _ hpos).trans (a member x).isLt)]
   have h := (Synthesis.of_subset (I := interpretation) (s := inputs (r * (k + k)))
     (t := inputs (r * (k + k))) Set.Subset.rfl).union (hdict.trans hfam)
@@ -272,40 +249,25 @@ theorem batched_counter_power (T r : ℕ) (hr : r ≤ 2 ^ (k + k)) :
     obtain ⟨⟨member, bit⟩, rfl⟩ := finProdFinEquiv.surjective i
     induction bit using Fin.addCases with
     | left i =>
-      left
-      refine ⟨finProdFinEquiv (member, Fin.castAdd k i), ?_⟩
-      funext x
+      refine .inl ⟨finProdFinEquiv (member, Fin.castAdd k i), funext fun x => ?_⟩
       simp only [counterBatchPower_apply, counterStep_iterate_left, counterBlock]
     | right i =>
-      right
-      refine Set.mem_iUnion.mpr ⟨member, i, ?_⟩
-      funext x
+      refine .inr (Set.mem_iUnion.mpr ⟨member, i, funext fun x => ?_⟩)
       simp only [hspec, counterBatchPower_apply, ModulusCounter.power, ModulusCounter.pack,
         Fin.append_right, BitString.equivBitVec_symm_apply, BitVec.getLsbD_eq_getElem, i.isLt, a, b]
   obtain ⟨out, ho, hsize⟩ := (h.mono Set.Subset.rfl hout le_rfl).exists_circuit_outputs
   refine ⟨out, ho, hsize.trans ?_⟩
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
     Nat.zero_add]
-  have hN : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-  have hM : r + (2 ^ k - 1) + 1 = 2 ^ k + r := by omega
+  have hM : r + (2 ^ k - 1) + 1 = 2 ^ k + r := by have := @Nat.one_le_two_pow k; omega
   rw [hM]
   have hc := clog_two_pow_add_le hr
-  have hw : (Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 * (k + k + 1) ≤ 8 * (k + 1) ^ 3 := by
-    have h2 : Nat.clog 2 (r + (2 ^ k - 1)) + 1 ≤ 2 * (k + 1) := by omega
-    have hsq : (Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 ≤ (2 * (k + 1)) ^ 2 := by gcongr
-    have hlin : k + k + 1 ≤ 2 * (k + 1) := by omega
-    have hmul := Nat.mul_le_mul hsq hlin
-    nlinarith
-  have hl : 48 * (2 ^ k + r) * (Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 * (k + k + 1) ≤
-      384 * (k + 1) ^ 3 * (2 ^ k + r) := by
-    calc 48 * (2 ^ k + r) * (Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 * (k + k + 1)
-        = 48 * (2 ^ k + r) * ((Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 * (k + k + 1)) := by ring
-      _ ≤ 48 * (2 ^ k + r) * (8 * (k + 1) ^ 3) := Nat.mul_le_mul_left _ hw
-      _ = 384 * (k + 1) ^ 3 * (2 ^ k + r) := by ring
-  have hk : k + 1 ≤ (k + 1) ^ 3 := by
-    simpa using Nat.pow_le_pow_right (show 1 ≤ k + 1 by omega) (show 1 ≤ 3 by omega)
-  have hr' := Nat.mul_le_mul_left (100 * r) hk
-  nlinarith [Nat.zero_le (2 ^ k * (k + 1) ^ 3), Nat.zero_le (r * (k + 1) ^ 3)]
+  have hw : (Nat.clog 2 (r + (2 ^ k - 1)) + 1) ^ 2 * (k + k + 1) ≤ 8 * (k + 1) ^ 3 :=
+    calc _ ≤ (2 * (k + 1)) ^ 2 * (2 * (k + 1)) := by gcongr <;> omega
+      _ = 8 * (k + 1) ^ 3 := by ring
+  nlinarith [Nat.mul_le_mul_left (48 * (2 ^ k + r)) hw,
+    Nat.mul_le_mul_left (100 * r) (Nat.le_self_pow (by norm_num : 3 ≠ 0) (k + 1)),
+    Nat.zero_le (2 ^ k * (k + 1) ^ 3), Nat.zero_le (r * (k + 1) ^ 3)]
 
 /-- One block of a batched circuit computes the single power with no extra gates: feed the same
 state to every block. -/
@@ -321,43 +283,32 @@ theorem counterPower_of_batched (T : ℕ) (member : Fin r)
   have hout : wires (ModulusCounter.power (k := k) T) ⊆
       wires (fun y => c.eval interpretation (init y)) := by
     rintro _ ⟨bit, rfl⟩
-    refine ⟨finProdFinEquiv (member, bit), ?_⟩
-    funext y
+    refine ⟨finProdFinEquiv (member, bit), funext fun y => ?_⟩
     change c.eval interpretation (init y) _ = ModulusCounter.power T y bit
     rw [hc, counterBatchPower_apply]
-    congr 1 with b : 1
-    simp [counterBlock, init]
-  obtain ⟨out, ho, hs⟩ := (h.mono Set.Subset.rfl hout le_rfl).exists_circuit_outputs
-  exact ⟨out, ho, hs⟩
+    exact congrArg (ModulusCounter.power T · bit) (funext fun b => by simp [counterBlock, init])
+  exact (h.mono Set.Subset.rfl hout le_rfl).exists_circuit_outputs
 
 /-- If `ModulusCounter.power T` is not the identity, every block needs its own output gate. -/
 theorem counterBatch_size_ge_of_ne_id (T : ℕ) (hT : ModulusCounter.power (k := k) T ≠ id)
     (c : Circuit signature (r * (k + k)) (r * (k + k)))
     (hc : c.Computes interpretation (counterBatchPower T)) : r ≤ c.size := by
   classical
-  have hex : ∃ y : BitString (k + k), ∃ bit, ModulusCounter.power T y bit ≠ y bit := by
-    by_contra hn
-    push Not at hn
-    exact hT (funext fun y => funext fun bit => hn y bit)
-  obtain ⟨y, bit, hy⟩ := hex
-  have hright : ∃ j : Fin k, bit = Fin.natAdd k j := by
+  obtain ⟨y, bit, hy⟩ : ∃ y : BitString (k + k), ∃ bit, ModulusCounter.power T y bit ≠ y bit := by
+    by_contra! hn
+    exact hT (funext fun y => funext (hn y))
+  obtain ⟨j, rfl⟩ : ∃ j : Fin k, bit = Fin.natAdd k j := by
     induction bit using Fin.addCases with
     | left i => exact absurd (counterStep_iterate_left T y i) hy
     | right j => exact ⟨j, rfl⟩
-  obtain ⟨j, rfl⟩ := hright
   let g : BitString (k + k) → Bool := fun z => ModulusCounter.power T z (Fin.natAdd k j)
   let e : BitVec k := BitVec.twoPow k j.val
   have he (i : Fin k) : e[i.val] = decide (i = j) := by
-    rw [← BitVec.getLsbD_eq_getElem]
-    simp only [e, BitVec.getLsbD_twoPow]
-    by_cases h : i = j
-    · simp [h]
-    · simp [h, Fin.val_ne_of_ne (Ne.symm h)]
-  have hge : g (ModulusCounter.pack 0 e) = true := by
-    change ModulusCounter.power T (ModulusCounter.pack 0 e) (Fin.natAdd k j) = true
-    rw [counterStep_iterate_joinState_zero]
-    simp only [ModulusCounter.pack, Fin.append_right, BitString.equivBitVec_symm_apply, he,
-      decide_true]
+    simp [e, Fin.val_inj, eq_comm]
+  have hge : g (ModulusCounter.pack 0 e) = true :=
+    (congrFun (counterStep_iterate_joinState_zero T e) (Fin.natAdd k j)).trans
+      (by simp only [ModulusCounter.pack, Fin.append_right, BitString.equivBitVec_symm_apply, he,
+        decide_true])
   have hgz : g (fun _ => false) = false := by
     change ModulusCounter.power T (fun _ => false) (Fin.natAdd k j) = false
     rw [← joinState_zero_zero, counterStep_iterate_joinState_zero, joinState_zero_zero]
@@ -365,18 +316,15 @@ theorem counterBatch_size_ge_of_ne_id (T : ℕ) (hT : ModulusCounter.power (k :=
     if (finProdFinEquiv.symm i).1 = member then
       ModulusCounter.pack 0 e (finProdFinEquiv.symm i).2
     else false
-  have hxe_same (member : Fin r) : counterBlock (xe member) member = ModulusCounter.pack 0 e := by
-    funext b
-    simp [xe, counterBlock]
+  have hxe_same (member : Fin r) : counterBlock (xe member) member = ModulusCounter.pack 0 e :=
+    funext fun b => by simp [xe, counterBlock]
   have hxe_other {member other : Fin r} (h : other ≠ member) :
-      counterBlock (xe member) other = fun _ => false := by
-    funext b
-    simp [xe, counterBlock, h]
+      counterBlock (xe member) other = fun _ => false :=
+    funext fun b => by simp [xe, counterBlock, h]
   let o : Fin r → Fin (r * (k + k)) := fun member => finProdFinEquiv (member, Fin.natAdd k j)
   have heval (member : Fin r) (x : BitString (r * (k + k))) :
-      c.program.trace interpretation x (c.outputs (o member)) = g (counterBlock x member) := by
-    change c.eval interpretation x (o member) = _
-    rw [hc, counterBatchPower_apply]
+      c.program.trace interpretation x (c.outputs (o member)) = g (counterBlock x member) :=
+    (congrFun (hc x) (o member)).trans (counterBatchPower_apply T x member (Fin.natAdd k j))
   have hgate (member : Fin r) : ∃ γ, c.outputs (o member) = Wire.gate γ := by
     cases hw : c.outputs (o member) with
     | gate γ => exact ⟨γ, rfl⟩
@@ -384,8 +332,7 @@ theorem counterBatch_size_ge_of_ne_id (T : ℕ) (hT : ModulusCounter.power (k :=
       exfalso
       have hi (x : BitString (r * (k + k))) : x i = g (counterBlock x member) := by
         rw [← heval member x, hw, Program.trace_input]
-      have h1 := hi (xe member)
-      rw [hxe_same, hge] at h1
+      have h1 : xe member i = true := (hi (xe member)).trans (by rw [hxe_same, hge])
       have hi_eq : i = o member := by
         obtain ⟨⟨m', q⟩, rfl⟩ := finProdFinEquiv.surjective i
         simp only [xe, Equiv.symm_apply_apply] at h1
@@ -398,19 +345,13 @@ theorem counterBatch_size_ge_of_ne_id (T : ℕ) (hT : ModulusCounter.power (k :=
             decide_eq_true_eq] at h1
           rw [h1]
       let xy : BitString (r * (k + k)) := fun i => y (finProdFinEquiv.symm i).2
-      have h2 := hi xy
-      have hb : counterBlock xy member = y := by funext b; simp [xy, counterBlock]
-      rw [hb, hi_eq] at h2
-      exact hy (by simpa [xy, o, g] using h2.symm)
+      have hb : counterBlock xy member = y := funext fun b => by simp [xy, counterBlock]
+      exact hy (by simpa only [hb, hi_eq, xy, o, g, Equiv.symm_apply_apply] using (hi xy).symm)
   choose γ hγ using hgate
-  have hinj : Function.Injective γ := by
-    intro m m' hmm
-    by_contra hne
+  have hinj : Function.Injective γ := fun m m' hmm => by_contra fun hne => by
     have h1 := heval m (xe m)
-    have h2 := heval m' (xe m)
-    rw [hγ m, hmm, ← hγ m'] at h1
-    rw [h1, hxe_same, hxe_other (Ne.symm hne), hge, hgz] at h2
-    exact Bool.false_ne_true h2.symm
+    rw [hγ m, hmm, ← hγ m', heval m' (xe m), hxe_same, hxe_other (Ne.symm hne), hge, hgz] at h1
+    exact Bool.false_ne_true h1
   simpa using Fintype.card_le_of_injective γ hinj
 
 /-- Both lower bounds: a batched circuit is at least as large as any circuit for the single power,
@@ -438,9 +379,7 @@ theorem batched_hard_counter_power (k : ℕ) (hk : 64 ≤ k) :
   obtain ⟨T, hT, hh⟩ := exists_hard_counter_power k hk
   refine ⟨T, hT, fun r hr hrN => ⟨batched_counter_power T r hrN, fun c hc => ?_⟩⟩
   obtain ⟨out, ho, hs⟩ := counterPower_of_batched T ⟨0, hr⟩ c hc
-  refine ⟨(hh out ho).trans_le hs, counterBatch_size_ge_of_ne_id T ?_ c hc⟩
-  intro hid
-  have h0 := hh (Circuit.id signature (k + k)) (fun x => by rw [hid]; rfl)
-  simp at h0
+  refine ⟨(hh out ho).trans_le hs, counterBatch_size_ge_of_ne_id T (fun hid => ?_) c hc⟩
+  simpa using hh (Circuit.id signature (k + k)) fun x => (congrFun hid x).symm
 
 end Cslib.Circuits.Boolean.Iteration

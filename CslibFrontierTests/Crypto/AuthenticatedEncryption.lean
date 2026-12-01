@@ -422,7 +422,7 @@ theorem eval_cpaOneTimeGame_firstBitCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits]
+  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CPA**: one query has advantage `1` at every positive
@@ -447,7 +447,7 @@ theorem eval_cpaOneTimeGame_detCPAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCPAEncryptionOracle
   dsimp only [StateT.run]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits]
+  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- The one-query attack sent through the encryption channel `(false, ·)` of the one-time CCA
@@ -482,7 +482,7 @@ theorem eval_ccaOneTimeGame_firstBitCCAAdversary (bit : Bool) (n : ℕ) :
     ProbComp.eval_pure]
   unfold SymmetricCipher.oneTimeCCAOracle
   dsimp only [StateT.run]
-  simp only [unframe_encPair_encBits, dropFrame_encPair_encBits]
+  simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits]
   cases bit <;> simp [echoCipher, List.replicate_succ]
 
 /-- **`echoCipher` is not one-time IND-CCA**: the same single encryption query has advantage `1`

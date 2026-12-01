@@ -85,7 +85,7 @@ def pk : List Bool := encPair encUnary encBits (2, [])
 
 -- The certification chain visits the nodes `[true]` and `[true, false]`, each certified by its
 -- parent at the matching index.
-example : (certify echo echoSeeded zeroCoins 2 key [true, false]).2.2 =
+example : (certify echo echoSeeded zeroCoins 2 key [true, false]).certificates =
     [([], encPair encUnary encBits (1, [])), ([], encPair encUnary encBits (0, []))] := by
   decide +kernel
 
@@ -116,4 +116,32 @@ example : echoTree.verify pk msg (signWithLeaf echo echoSeeded zeroCoins 2 key l
 
 noncomputable example (S : IndexedSignatureScheme) : S.Seeded := S.seeded
 
+-- Exact word-layout preservation (`rfl`), `Inhabited`, `ext`, and `fun_prop` for `CertState`.
+example (s : CertState) :
+    encCertState s =
+      encPair encBits (encPair (encPair encBits encBits) (encList (encPair encBits encBits)))
+        (s.node, s.keyPair, s.certificates) :=
+  rfl
+
+example : (default : CertState) = ⟨[], ([], []), []⟩ := rfl
+
+example (s₁ s₂ : CertState) (h1 : s₁.node = s₂.node) (h2 : s₁.keyPair = s₂.keyPair)
+    (h3 : s₁.certificates = s₂.certificates) : s₁ = s₂ :=
+  CertState.ext h1 h2 h3
+
+example : ComputableInPolyTime
+    (fun s : CertState => (⟨s.node, s.keyPair, s.certificates⟩ : CertState))
+    encCertState encCertState := by
+  fun_prop
+
 end CslibFrontierTests.Crypto.TreeSignature
+
+namespace CslibFrontierTests.Crypto.TreeSignatureUnopened
+
+example : Turing.MultiTapeTM.ComputableInPolyTime
+    (fun s : Cslib.Crypto.TreeSignature.CertState =>
+      (⟨s.node, s.keyPair, s.certificates⟩ : Cslib.Crypto.TreeSignature.CertState))
+    Cslib.Crypto.TreeSignature.encCertState Cslib.Crypto.TreeSignature.encCertState := by
+  fun_prop
+
+end CslibFrontierTests.Crypto.TreeSignatureUnopened

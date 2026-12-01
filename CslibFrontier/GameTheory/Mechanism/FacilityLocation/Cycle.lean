@@ -18,24 +18,33 @@ import Mathlib.Topology.Connected.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
-# Schummer–Vohra cycle dictatorship on metric graphs
+# Shortest-cycle dictatorship step and dictatorship lifting on metric graphs
 
-This module proves the shortest-cycle case of the cycle dictatorship theorem of
-[SchummerVohra2002] (Theorem 2, p. 21 of the January 2001 author preprint, which covers every
-cycle): any deterministic strategyproof and onto facility-location mechanism on a finite metric
-graph `MetricGraph W` acts as a dictatorship on the points of any shortest cycle `c` (without
-assuming the range stays in the cycle, and without assuming group strategyproofness). When
-`W.graph` is itself isomorphic to a cycle graph `cycleGraph (n + 3)`, every deterministic
+Shortest-cycle and pure-cycle-graph step toward [SchummerVohra2002], Theorem 2 (Section 4, p. 21
+of the January 2001 author preprint); the full arbitrary-cycle statement of Theorem 2 is proved on
+top of these results in `CslibFrontier.GameTheory.Mechanism.FacilityLocation.GeneralCycle`.
+
+This module proves that any deterministic strategyproof facility-location mechanism on a finite
+metric graph `MetricGraph W` that is unanimous on a shortest cycle `c` (`IsShortestCycle W c`) has
+a dictator on `c` (for two agents via `finTwo_cycleDictator_of_isShortestCycle`, and for arbitrary
+finite nonempty electorates via the general lifting theorem `exists_dictator_on_of_finTwo`). As
+corollaries, every finite non-acyclic metric graph has a shortest cycle on which every such
+mechanism is dictatorial, and on a pure cycle graph `cycleGraph (n + 3)`, every deterministic
 strategyproof onto mechanism is globally a dictatorship.
 
 ## Main results
 
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: cycle dictatorship
-  on an explicit shortest cycle `c` ([SchummerVohra2002]).
-* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: any finite cyclic
-  metric graph has a shortest cycle on which every strategyproof onto rule is dictatorial.
-* `Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph`: on `cycleGraph (n + 3)`,
-  every deterministic strategyproof onto rule is a global dictatorship.
+* `Cslib.GameTheory.FacilityLocation.finTwo_cycleDictator_of_isShortestCycle`: two-agent
+  shortest-cycle dictatorship assuming unanimity only on `Set.range (circleMap hs.1)`.
+* `Cslib.GameTheory.FacilityLocation.exists_dictator_on_of_finTwo`: general ultrafilter and strong
+  induction lifting of two-agent dictatorship on any subset `C ⊆ G` with at least two points to
+  arbitrary finite nonempty agent sets.
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_isShortestCycle`: shortest-cycle step
+  consumed by `GeneralCycle.exists_cycleDictator` ([SchummerVohra2002], Theorem 2).
+* `Cslib.GameTheory.FacilityLocation.exists_cycleDictator_of_not_isAcyclic`: shortest-cycle
+  corollary on any finite non-acyclic metric graph.
+* `Cslib.GameTheory.FacilityLocation.exists_dictatorship_of_cycleGraph`: pure-cycle-graph
+  corollary on `cycleGraph (n + 3)`.
 
 ## References
 
@@ -185,7 +194,7 @@ private theorem edgePoint_eq_rayPt {V : Type*} (W : WeightedGraph V) (d : W.grap
     (t : unitInterval) : edgePoint d t = rayPt W d ((t : ℝ) * W.weight d.edge) := by
   have hm : (t : ℝ) * W.weight d.edge / W.weight d.edge = t :=
     mul_div_cancel_right₀ _ (W.dart_weight_pos d).ne'
-  rw [rayPt, Set.projIcc_of_mem zero_le_one (by rw [hm]; exact t.2)]
+  rw [rayPt, Set.projIcc_of_mem zero_le_one (by rw [hm]; exact t.property)]
   exact congrArg (edgePoint d) (Subtype.ext hm.symm)
 
 private theorem dist_vertex_rayPt {V : Type*} (W : WeightedGraph V) [Finite V]
@@ -329,8 +338,8 @@ private theorem uniform_step_of_periodic_local {L : ℝ} (hL : 0 < L) (g : ℝ �
     (hg : ∀ s ∈ Set.Icc 0 L, ∃ η > 0, ∀ u v : ℝ, s - η < u → u ≤ v → v < s + η → g u v)
     (hg_per : ∀ (u v : ℝ) (m : ℤ), g u v → g (u + m * L) (v + m * L)) :
     ∃ δ₀ > 0, ∀ u r : ℝ, 0 ≤ r → r ≤ δ₀ → g u (u + r) := by
-  let η (s : Set.Icc 0 L) := (hg s s.2).choose
-  have hη_pos (s : Set.Icc 0 L) : 0 < η s := (hg s s.2).choose_spec.1
+  let η (s : Set.Icc 0 L) := (hg s s.property).choose
+  have hη_pos (s : Set.Icc 0 L) : 0 < η s := (hg s s.property).choose_spec.1
   obtain ⟨t, ht⟩ := isCompact_Icc.elim_finite_subcover
     (fun s : Set.Icc 0 L => Metric.ball (s : ℝ) (η s / 2)) (fun _ => Metric.isOpen_ball)
     fun s hs => Set.mem_iUnion.mpr ⟨⟨s, hs⟩, Metric.mem_ball_self (by linarith [hη_pos ⟨s, hs⟩])⟩
@@ -352,7 +361,7 @@ private theorem uniform_step_of_periodic_local {L : ℝ} (hL : 0 < L) (g : ℝ �
   simp only [Set.mem_iUnion, exists_prop, Metric.mem_ball, Real.dist_eq] at hball
   obtain ⟨s, hs_t, hdist⟩ := hball
   have hδs : δ₀ ≤ η s / 2 := Finset.inf'_le _ hs_t
-  have hgu' := (hg s s.2).choose_spec.2 u' (u' + r)
+  have hgu' := (hg s s.property).choose_spec.2 u' (u' + r)
     (by linarith [(abs_lt.mp hdist).1]) (by linarith) (by linarith [(abs_lt.mp hdist).2, hδs])
   have h1 : u' + k * L = u := by dsimp only [u']; ring
   have h2 : u' + r + k * L = u + r := by dsimp only [u']; ring
@@ -551,8 +560,8 @@ private theorem edgePoint_close_interior_dart {V : Type*} (W : WeightedGraph V) 
     have hge : ε ≤ min (dist (edgePoint d ⟨t, ht0.le, ht1.le⟩) (vertex d.fst) +
         (u : ℝ) * W.weight d.edge) (dist (edgePoint d ⟨t, ht0.le, ht1.le⟩) (vertex d.snd) +
         (1 - (u : ℝ)) * W.weight d.edge) :=
-      le_min (by linarith [hfar d.fst, mul_nonneg u.2.1 hw.le])
-        (by linarith [hfar d.snd, mul_nonneg (sub_nonneg.mpr u.2.2) hw.le])
+      le_min (by linarith [hfar d.fst, mul_nonneg u.property.1 hw.le])
+        (by linarith [hfar d.snd, mul_nonneg (sub_nonneg.mpr u.property.2) hw.le])
     rw [hdm] at hlt ⊢
     exact min_eq_left (((min_lt_iff.mp hlt).resolve_right hge.not_gt).le.trans hge)
 
@@ -662,23 +671,21 @@ private theorem local_invariance_vertex {V : Type*} (W : WeightedGraph V) [Finit
   have hry_pos : 0 < r_y := mul_pos ht0 (W.dart_weight_pos d)
   have hry_3 : r_y ≤ 3 * δ := hvy_eq.symm.trans_le hvy_3
   have hy_ray : y = rayPt W d r_y := hy_eq.trans (edgePoint_eq_rayPt W d t)
+  have on_cycle (r : ℝ) (hr : |r| ≤ 3 * δ) (hcm : y = circleMap hs.1 (s₀ + r)) :
+      y ∈ (fun r => circleMap hs.1 (s₀ + r)) '' Set.Icc (-δ) δ := by
+    rw [hcm] at hda_y hdb_y ⊢
+    exact mem_image_Icc_of_dist_le_circle W hs hδL hsa hsb hr hda_y hdb_y
   by_cases h1 : d.edge = d₁.edge
   · obtain rfl := dart_eq_of_edge_eq_of_fst_eq h1 (hd_fst.trans hd₁_fst.symm)
-    have hcm : y = circleMap hs.1 (s₀ + (-r_y)) := by
-      rw [show s₀ + (-r_y) = s₀ - r_y by ring, hr1 r_y ⟨hry_pos.le, hry_3⟩, hy_ray]
-    change y ∈ _
-    rw [hcm]
-    rw [hcm] at hda_y hdb_y
-    exact mem_image_Icc_of_dist_le_circle W hs hδL hsa hsb
-      (by rw [abs_neg, abs_of_pos hry_pos]; exact hry_3) hda_y hdb_y
+    refine on_cycle (-r_y) ?_ ?_
+    · rw [abs_neg, abs_of_pos hry_pos]
+      exact hry_3
+    · rw [show s₀ + (-r_y) = s₀ - r_y by ring, hr1 r_y ⟨hry_pos.le, hry_3⟩, hy_ray]
   · by_cases h2 : d.edge = d₂.edge
     · obtain rfl := dart_eq_of_edge_eq_of_fst_eq h2 (hd_fst.trans hd₂_fst.symm)
-      have hcm : y = circleMap hs.1 (s₀ + r_y) := hy_ray.trans (hr2 r_y ⟨hry_pos.le, hry_3⟩).symm
-      change y ∈ _
-      rw [hcm]
-      rw [hcm] at hda_y hdb_y
-      exact mem_image_Icc_of_dist_le_circle W hs hδL hsa hsb
-        (by rw [abs_of_pos hry_pos]; exact hry_3) hda_y hdb_y
+      refine on_cycle r_y ?_ (hy_ray.trans (hr2 r_y ⟨hry_pos.le, hry_3⟩).symm)
+      rw [abs_of_pos hry_pos]
+      exact hry_3
     · exfalso
       have hfull1' : ∀ r ∈ Set.Icc 0 δ, circleMap hs.1 (s₀ - r) = rayPt W d₁ r :=
         fun r hr => hr1 r ⟨hr.1, by linarith [hr.2]⟩
@@ -774,57 +781,49 @@ private theorem local_moulin_circle {V : Type*} (W : WeightedGraph V) [Finite V]
   let φ : Set.Icc (0 : ℝ) (2 * δ) → MetricGraph W := fun t => circleMap hs.1 (s₀ - δ + (t : ℝ))
   have hφ : Isometry φ := isometry_iff_dist_eq.mpr fun t₁ t₂ => by
     have hsub : (s₀ - δ + (t₁ : ℝ)) - (s₀ - δ + (t₂ : ℝ)) = (t₁ : ℝ) - t₂ := by ring
-    have h11 := t₁.2.1
-    have h12 := t₁.2.2
-    have h21 := t₂.2.1
-    have h22 := t₂.2.2
-    have hle : |(s₀ - δ + (t₁ : ℝ)) - (s₀ - δ + (t₂ : ℝ))| ≤ walkLength W.weight c / 2 := by
-      rw [hsub]
-      have habs : |(t₁ : ℝ) - t₂| ≤ 2 * δ := abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
-      linarith [hδL, walkLength_pos_of_not_nil hs.1.not_nil]
-    dsimp only [φ]
-    rw [Subtype.dist_eq, Real.dist_eq, circleMap_dist_eq_of_le hs hle, hsub]
+    have habs : |(t₁ : ℝ) - t₂| ≤ 2 * δ :=
+      abs_sub_le_iff.mpr
+        ⟨by linarith [t₁.property.2, t₂.property.1],
+         by linarith [t₁.property.1, t₂.property.2]⟩
+    rw [Subtype.dist_eq, Real.dist_eq, circleMap_dist_eq_of_le hs
+      (by rw [hsub]; linarith [hδL, walkLength_pos_of_not_nil hs.1.not_nil]), hsub]
   have hrange : ∀ x : Fin 2 → MetricGraph W, (∀ i, x i ∈ Set.range φ) → f x ∈ Set.range φ := by
     intro x hx
     obtain ⟨t0, h0⟩ := hx 0; obtain ⟨t1, h1⟩ := hx 1
     have hx_eq : x = ![circleMap hs.1 (s₀ + ((t0 : ℝ) - δ)),
         circleMap hs.1 (s₀ + ((t1 : ℝ) - δ))] := by
-      ext i; fin_cases i
-      · exact h0.symm.trans (by dsimp only [φ]; congr 1; ring)
-      · exact h1.symm.trans (by dsimp only [φ]; congr 1; ring)
-    obtain ⟨r, hr, hreq⟩ := hinv ((t0 : ℝ) - δ) ⟨by linarith [t0.2.1], by linarith [t0.2.2]⟩
-      ((t1 : ℝ) - δ) ⟨by linarith [t1.2.1], by linarith [t1.2.2]⟩
-    refine ⟨⟨r + δ, by linarith [hr.1], by linarith [hr.2]⟩, ?_⟩
-    dsimp only [φ]
-    rw [hx_eq, ← hreq]
-    congr 1
-    ring
+      ext i
+      fin_cases i
+      · exact h0.symm.trans (congrArg (circleMap hs.1) (by ring))
+      · exact h1.symm.trans (congrArg (circleMap hs.1) (by ring))
+    obtain ⟨r, hr, hreq⟩ :=
+      hinv ((t0 : ℝ) - δ) ⟨by linarith [t0.property.1], by linarith [t0.property.2]⟩
+        ((t1 : ℝ) - δ) ⟨by linarith [t1.property.1], by linarith [t1.property.2]⟩
+    refine ⟨⟨r + δ, ?_, ?_⟩, ?_⟩
+    · linarith [hr.1]
+    · linarith [hr.2]
+    · rw [hx_eq, ← hreq]
+      exact congrArg (circleMap hs.1) (by ring)
   obtain ⟨E, hE⟩ := moulinScheme_of_isometry (by linarith) φ hφ hf_sp hrange
     fun y ⟨t, ht⟩ => ⟨fun _ => y, fun _ => ⟨t, ht⟩, hf_unam y ⟨_, ht⟩⟩
   refine ⟨δ, s₀ - δ + E.alpha {0}, hδ_pos, hδL,
     ⟨by linarith [(E.mem_Icc {0}).1], by linarith [(E.mem_Icc {0}).2]⟩, fun u v hu hv huv => ?_⟩
   let tu : Set.Icc (0 : ℝ) (2 * δ) := ⟨u - (s₀ - δ), by linarith [hu.1], by linarith [hu.2]⟩
   let tv : Set.Icc (0 : ℝ) (2 * δ) := ⟨v - (s₀ - δ), by linarith [hv.1], by linarith [hv.2]⟩
-  have hev := hE ![tu, tv]
   have hcm : (fun i => φ (![tu, tv] i)) = ![circleMap hs.1 u, circleMap hs.1 v] := by
     ext i; fin_cases i
     · change circleMap hs.1 (s₀ - δ + (u - (s₀ - δ))) = circleMap hs.1 u; congr 1; ring
     · change circleMap hs.1 (s₀ - δ + (v - (s₀ - δ))) = circleMap hs.1 v; congr 1; ring
-  rw [hcm] at hev
-  rw [hev]
-  dsimp only [φ]
-  congr 1
   have hm := moulinScheme_finTwo_eq E ![tu, tv]
   dsimp only [Matrix.cons_val_zero, Matrix.cons_val_one] at hm
   rw [max_eq_right (show (tu : ℝ) ≤ tv by dsimp only [tu, tv]; linarith),
     min_eq_right (le_max_right (E.alpha {1}) (tv : ℝ))] at hm
-  rw [hm, add_min, add_max]
-  congr 1
-  · congr 1
-    dsimp only [tu]
-    ring
-  · dsimp only [tv]
-    ring
+  rw [← hcm, hE ![tu, tv]]
+  dsimp only [φ]
+  rw [hm]
+  dsimp only [tu, tv]
+  rw [add_min, add_max, show s₀ - δ + (u - (s₀ - δ)) = u by ring,
+    show s₀ - δ + (v - (s₀ - δ)) = v by ring]
 
 /-- Global orientation dichotomy for small steps: there exists `δ₀ > 0` such that for all `u` and
 `0 ≤ r ≤ δ₀`, `f ![circleMap u, circleMap (u + r)]` uniformly picks either `u` or `u + r`. -/
@@ -882,11 +881,9 @@ private theorem orientation_dichotomy_circle {V : Type*} (W : WeightedGraph V) [
     · exact Or.inr (Or.inl (hR ⟨by linarith, hgt⟩))
   have hper_r : ∀ s, s ∈ loc gR → s + L ∈ loc gR := fun s ⟨η, hη, hr⟩ =>
     ⟨η, hη, fun u v hu huv hv => by
-      have huL : circleMap hs.1 u = circleMap hs.1 (u - L) := by
-        simpa only [L, sub_add_cancel] using circleMap_periodic hs.1 (u - L)
-      have hvL : circleMap hs.1 v = circleMap hs.1 (v - L) := by
-        simpa only [L, sub_add_cancel] using circleMap_periodic hs.1 (v - L)
-      dsimp only [gR]; rw [huL, hvL]
+      dsimp only [gR]
+      rw [← sub_add_cancel u L, ← sub_add_cancel v L, circleMap_periodic hs.1,
+        circleMap_periodic hs.1]
       exact hr (u - L) (v - L) (by linarith) (sub_le_sub_right huv L) (by linarith)⟩
   rcases disjoint_open_periodic_dichotomy hL (hopen gL) (hopen gR) hdisj hper_r hclass with
     h | h
@@ -939,25 +936,23 @@ private theorem eq_of_circle_shift_bounds {V : Type*} (W : WeightedGraph V) [Fin
   have hnegσ : -σ = 1 ∨ -σ = -1 := by rcases hσ with rfl | rfl <;> [right; left] <;> norm_num
   have hσρ : |σ * ρ| ≤ 2 * η := by rw [abs_mul, hσ_abs, one_mul]; exact hρ
   rcases lt_trichotomy (σ * ρ) 0 with hneg | hzero | hpos
-  · have hmul : s + ρ = (s + σ * (R + η')) + (-σ) * (R + η' - σ * ρ) := by
+  · have hmul : s + ρ = (s + σ * (R + η')) + (-σ) * (R + η' - σ * ρ) :=
       calc s + ρ = s + (σ * σ) * ρ := by rw [hσ_sq, one_mul]
         _ = (s + σ * (R + η')) + (-σ) * (R + η' - σ * ρ) := by ring
-    have heq : dist (circleMap hs.1 (s + σ * (R + η'))) y₀ = R + η' - σ * ρ := by
-      rw [hy_cm, hmul]
-      exact dist_circleMap_add_mul_dir hs hnegσ _ _ (by linarith [hη'.1, hη'.2])
-        (by linarith [(abs_le.mp hσρ).1, hη'.2, hη_L])
+    rw [hy_cm, hmul, dist_circleMap_add_mul_dir hs hnegσ _ _
+      (by linarith [hη'.1, hη'.2])
+      (by linarith [(abs_le.mp hσρ).1, hη'.2, hη_L])] at hb
     linarith
   · have hρ0 : ρ = 0 := by
       have h := congrArg (σ * ·) hzero
       rwa [← mul_assoc, hσ_sq, one_mul, mul_zero] at h
     simpa only [hρ0, add_zero] using hy_cm
-  · have hmul : s + ρ = (s + σ * R) + (-σ) * (R - σ * ρ) := by
+  · have hmul : s + ρ = (s + σ * R) + (-σ) * (R - σ * ρ) :=
       calc s + ρ = s + (σ * σ) * ρ := by rw [hσ_sq, one_mul]
         _ = (s + σ * R) + (-σ) * (R - σ * ρ) := by ring
-    have heq : dist (circleMap hs.1 (s + σ * R)) y₀ = R - σ * ρ := by
-      rw [hy_cm, hmul]
-      exact dist_circleMap_add_mul_dir hs hnegσ _ _ (by linarith [(abs_le.mp hσρ).2])
-        (by linarith)
+    rw [hy_cm, hmul, dist_circleMap_add_mul_dir hs hnegσ _ _
+      (by linarith [(abs_le.mp hσρ).2])
+      (by linarith)] at hb₀
     linarith
 
 /-- Near a cycle vertex `circleMap s_v = vertex v`, any interior point `edgePoint d' t'` with
@@ -1016,44 +1011,36 @@ private theorem exists_shared_vertex_of_dist_edgePoint_le {V : Type*} (W : Weigh
       0 < (t'' : ℝ) ∧ (t'' : ℝ) < 1 ∧ edgePoint d'' t'' = edgePoint d' t' ∧
       (t₀ : ℝ) * W.weight d₀.edge + (t'' : ℝ) * W.weight d''.edge ≤ η' := by
   rw [dist_edgePoint_edgePoint_of_edge_ne hde, min_le_iff, min_le_iff, min_le_iff] at hd_le
-  have hwd := (W.dart_weight_pos d).le; have hwd' := (W.dart_weight_pos d').le
-  have hmatch {x x' : V} {p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q)
+  have hwd' := (W.dart_weight_pos d').le
+  have hmatch {x x' : V} {p q : ℝ} (_ : 0 ≤ p) (_ : 0 ≤ q)
       (h : p + W.graph.vertexDist W.weight x x' + q ≤ η') : x' = x ∧ p + q ≤ η' := by
     obtain rfl : x = x' := by
       by_contra hne
       have hv := hvmin x x' hne
-      rw [dist_vertex] at hv
-      linarith
+      rw [dist_vertex] at hv; linarith
     rw [vertexDist_self W.weight_nonneg, add_zero] at h; exact ⟨rfl, h⟩
-  have finish (isFst : Bool)
-      (hdis : ((if isFst then t else unitInterval.symm t : unitInterval) : ℝ) *
-      W.weight (if isFst then d else d.symm).edge +
-      W.graph.vertexDist W.weight (if isFst then d else d.symm).fst d'.fst +
-      (t' : ℝ) * W.weight d'.edge ≤ η' ∨
+  obtain ⟨isFst, hdis⟩ : ∃ isFst : Bool,
       ((if isFst then t else unitInterval.symm t : unitInterval) : ℝ) *
-      W.weight (if isFst then d else d.symm).edge +
-      W.graph.vertexDist W.weight (if isFst then d else d.symm).fst d'.snd +
-      (1 - (t' : ℝ)) * W.weight d'.edge ≤ η') :
-      ∃ (d₀ d'' : W.graph.Dart) (t₀ t'' : unitInterval), d₀ = (if isFst then d else d.symm) ∧
-        t₀ = (if isFst then t else unitInterval.symm t) ∧
-        d''.fst = d₀.fst ∧ d''.edge = d'.edge ∧
-        0 < (t'' : ℝ) ∧ (t'' : ℝ) < 1 ∧ edgePoint d'' t'' = edgePoint d' t' ∧
-        (t₀ : ℝ) * W.weight d₀.edge + (t'' : ℝ) * W.weight d''.edge ≤ η' := by
-    let d₀ := if isFst then d else d.symm
-    let t₀ := if isFst then t else unitInterval.symm t
-    have h0 : 0 ≤ (t₀ : ℝ) * W.weight d₀.edge := mul_nonneg t₀.2.1 (W.dart_weight_pos d₀).le
-    rcases hdis with h | h
-    · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg ht'0.le hwd') h
-      exact ⟨d₀, d', t₀, t', rfl, rfl, hfst, rfl, ht'0, ht'1, rfl, hsum⟩
-    · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg (sub_nonneg.mpr ht'1.le) hwd') h
-      exact ⟨d₀, d'.symm, t₀, unitInterval.symm t', rfl, rfl, hfst, Dart.edge_symm d',
-        sub_pos.mpr ht'1, sub_lt_self 1 ht'0, edgePoint_symm d' t',
-        by simpa only [unitInterval.coe_symm_eq, Dart.edge_symm] using hsum⟩
-  rcases hd_le with h | h
-  · exact ⟨true, finish true h⟩
-  · exact ⟨false, finish false (by
+        W.weight (if isFst then d else d.symm).edge +
+        W.graph.vertexDist W.weight (if isFst then d else d.symm).fst d'.fst +
+        (t' : ℝ) * W.weight d'.edge ≤ η' ∨
+      ((if isFst then t else unitInterval.symm t : unitInterval) : ℝ) *
+        W.weight (if isFst then d else d.symm).edge +
+        W.graph.vertexDist W.weight (if isFst then d else d.symm).fst d'.snd +
+        (1 - (t' : ℝ)) * W.weight d'.edge ≤ η' :=
+    hd_le.elim (fun h => ⟨true, h⟩) fun h => ⟨false, by
       simpa only [Bool.false_eq_true, ↓reduceIte, unitInterval.coe_symm_eq, Dart.edge_symm,
-        show d.symm.fst = d.snd from rfl] using h)⟩
+        show d.symm.fst = d.snd from rfl] using h⟩
+  let d₀ := if isFst then d else d.symm
+  let t₀ := if isFst then t else unitInterval.symm t
+  have h0 : 0 ≤ (t₀ : ℝ) * W.weight d₀.edge := mul_nonneg t₀.property.1 (W.dart_weight_pos d₀).le
+  rcases hdis with h | h
+  · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg ht'0.le hwd') h
+    exact ⟨isFst, d₀, d', t₀, t', rfl, rfl, hfst, rfl, ht'0, ht'1, rfl, hsum⟩
+  · obtain ⟨hfst, hsum⟩ := hmatch h0 (mul_nonneg (sub_nonneg.mpr ht'1.le) hwd') h
+    exact ⟨isFst, d₀, d'.symm, t₀, unitInterval.symm t', rfl, rfl, hfst, Dart.edge_symm d',
+      sub_pos.mpr ht'1, sub_lt_self 1 ht'0, edgePoint_symm d' t',
+      by simpa only [unitInterval.coe_symm_eq, Dart.edge_symm] using hsum⟩
 
 /-! ### Extension steps along vertices and edge interiors -/
 
@@ -1261,19 +1248,23 @@ private theorem extend_dir_step_interior {V : Type*} (W : WeightedGraph V) [Fini
         exists_shared_vertex_of_dist_edgePoint_le W (Ne.symm hde)
           (t := ⟨t, ht0.le, ht1.le⟩) (t' := t') ht'0 ht'1 hvmin
           (by linarith [hη'.2]) (ha_ep ▸ hdu)
-      subst hd₀; subst ht₀
-      cases isFst
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hfst hsum ⊢
-        exact extend_dir_interior_off_dart W hs hf_sp hσ hR_le hη_pos hη_R hη_w hη_L hη' hwmin
-          hR_Icc hvert (by simpa only [Dart.edge_symm, hed] using Ne.symm hde) hfst
-          (sub_pos.mpr ht1) (sub_lt_self 1 ht0) ht''0 ht''1 hsnd_cm
-          (ha_ep.trans (edgePoint_symm d ⟨t, ht0.le, ht1.le⟩).symm)
-          (Or.inl (by simp only [unitInterval.coe_symm_eq, Dart.edge_symm]))
-          (hy_orig.trans hd''_eq.symm) (hd''_eq ▸ hdby_ep) (hd''_eq ▸ hdb0y_ep) hsum
-      · simp only [↓reduceIte] at hfst hsum ⊢
-        exact extend_dir_interior_off_dart W hs hf_sp hσ hR_le hη_pos hη_R hη_w hη_L hη' hwmin
-          hR_Icc hvert (hed ▸ Ne.symm hde) hfst ht0 ht1 ht''0 ht''1 hfst_cm ha_ep (Or.inr rfl)
-          (hy_orig.trans hd''_eq.symm) (hd''_eq ▸ hdby_ep) (hd''_eq ▸ hdb0y_ep) hsum
+      obtain ⟨hne₀, ht₀0, ht₀1, s_v, hs_v, ha_ep₀, hs_diff⟩ :
+          d₀.edge ≠ d''.edge ∧ 0 < (t₀ : ℝ) ∧ (t₀ : ℝ) < 1 ∧ ∃ s_v,
+            circleMap hs.1 s_v = vertex d₀.fst ∧ circleMap hs.1 s = edgePoint d₀ t₀ ∧
+            (s_v = s + (t₀ : ℝ) * W.weight d₀.edge ∨ s_v = s - (t₀ : ℝ) * W.weight d₀.edge) := by
+        subst hd₀
+        subst ht₀
+        cases isFst
+        · exact ⟨by simpa only [Bool.false_eq_true, ↓reduceIte, Dart.edge_symm, hed]
+              using Ne.symm hde,
+            sub_pos.mpr ht1, sub_lt_self 1 ht0, _, hsnd_cm,
+            ha_ep.trans (edgePoint_symm d ⟨t, ht0.le, ht1.le⟩).symm,
+            Or.inl (by simp only [Bool.false_eq_true, ↓reduceIte, unitInterval.coe_symm_eq,
+              Dart.edge_symm])⟩
+        · exact ⟨hed ▸ Ne.symm hde, ht0, ht1, _, hfst_cm, ha_ep, Or.inr rfl⟩
+      exact extend_dir_interior_off_dart W hs hf_sp hσ hR_le hη_pos hη_R hη_w hη_L hη' hwmin
+        hR_Icc hvert hne₀ hfst ht₀0 ht₀1 ht''0 ht''1 hs_v ha_ep₀ hs_diff
+        (hy_orig.trans hd''_eq.symm) (hd''_eq ▸ hdby_ep) (hd''_eq ▸ hdb0y_ep) hsum
 
 /-- Supremum extension: if player `0` dictates for all short shifts `0 ≤ r ≤ δ₀` along direction
 `σ = ±1`, then player `0` dictates throughout the open half-cycle `0 ≤ r < L / 2`. -/
@@ -1444,9 +1435,9 @@ private theorem finTwo_cycleDictator_dir_contra {V : Type*} (W : WeightedGraph V
   rw [show σ * (L / 2 - ε) + σ * (2 * ε) = σ * (L / 2 + ε) by ring] at hd2
   dsimp only [ε] at hd1 hd2; linarith
 
-/-- Two-agent cycle dictatorship: every strategyproof deterministic mechanism that is unanimous on
-a shortest cycle `c` has a dictator `k : Fin 2` on the points of `c`. -/
-private theorem finTwo_cycleDictator {V : Type*} (W : WeightedGraph V) [Finite V]
+/-- Two-agent shortest-cycle dictatorship: every strategyproof deterministic mechanism that is
+unanimous on a shortest cycle `c` has a dictator `k : Fin 2` on the points of `c`. -/
+theorem finTwo_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
     {f : (Fin 2 → MetricGraph W) → MetricGraph W}
@@ -1500,46 +1491,39 @@ private theorem finTwo_cycleDictator {V : Type*} (W : WeightedGraph V) [Finite V
 
 end Fin2CycleDictator
 
-/-! ### Decisive coalitions and ultrafilter reduction -/
+/-! ### Decisive coalitions, ultrafilter reduction, and general dictatorship lifting -/
 
 section CycleDictator
 
-/-- A coalition `S` is **decisive** on the shortest cycle `c` if forcing every member of `S` to `a`
-and every non-member to `b` always returns `a`. -/
-private def IsDecisive {V : Type*} {W : WeightedGraph V} {v₀ : V}
-    {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) {ι : Type*} [DecidableEq ι]
-    (f : (ι → MetricGraph W) → MetricGraph W) (S : Finset ι) : Prop :=
-  ∀ a ∈ Set.range (circleMap hs.1), ∀ b ∈ Set.range (circleMap hs.1),
-    f (fun i => if i ∈ S then a else b) = a
+/-- A coalition `S` is **decisive** on a set `C ⊆ G` if forcing every member of `S` to `a ∈ C`
+and every non-member to `b ∈ C` always returns `a`. -/
+private def IsDecisiveOn {G : Type*} (C : Set G) {ι : Type*} [DecidableEq ι]
+    (f : (ι → G) → G) (S : Finset ι) : Prop :=
+  ∀ a ∈ C, ∀ b ∈ C, f (fun i => if i ∈ S then a else b) = a
 
-private theorem exists_two_distinct_on_cycle {V : Type*} (W : WeightedGraph V) [Finite V]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
-    ∃ p₀ p₁ : MetricGraph W, p₀ ∈ Set.range (circleMap hs.1) ∧
-      p₁ ∈ Set.range (circleMap hs.1) ∧ p₀ ≠ p₁ := by
-  let L := walkLength W.weight c
-  have hL : 0 < L := walkLength_pos_of_not_nil hs.1.not_nil
-  refine ⟨circleMap hs.1 0, circleMap hs.1 (L / 4), ⟨0, rfl⟩, ⟨L / 4, rfl⟩, fun h => ?_⟩
-  have hd : dist (circleMap hs.1 0) (circleMap hs.1 (L / 4)) = L / 4 := by
-    simpa only [zero_add, one_mul] using
-      dist_circleMap_add_mul_dir hs (Or.inl rfl) 0 (L / 4) (by positivity) (by linarith)
-  rw [h, _root_.dist_self] at hd; linarith
+private theorem exists_ne_on_set {G : Type*} {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁) (b : G) :
+    ∃ c' ∈ C, c' ≠ b := by
+  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := hC
+  by_cases he : p₀ = b
+  · exact ⟨p₁, hp₁, he ▸ hp₀₁.symm⟩
+  · exact ⟨p₀, hp₀, he⟩
 
-private theorem isDecisive_or_compl {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_or_compl {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) (S : Finset ι) :
-    IsDecisive hs f S ∨ IsDecisive hs f Sᶜ := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) (S : Finset ι) :
+    IsDecisiveOn C f S ∨ IsDecisiveOn C f Sᶜ := by
   let sel : ι → Fin 2 := fun i => if i ∈ S then 0 else 1
   have hg_sp := merge_isStrategyProof hf_sp sel
-  have hg_unam : ∀ p ∈ Set.range (circleMap hs.1),
-      (fun y : Fin 2 → MetricGraph W => f (fun i => y (sel i))) (fun _ => p) = p :=
+  have hg_unam : ∀ p ∈ C, (fun y : Fin 2 → G => f (fun i => y (sel i))) (fun _ => p) = p :=
     fun p hp => hf_unam p hp
-  obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hg_sp hg_unam
-  have hfun (a b : MetricGraph W) :
-      (fun i => (![a, b] : Fin 2 → MetricGraph W) (sel i)) =
-        fun i => if i ∈ S then a else b := by
+  obtain ⟨k, hk⟩ := h2 _ hg_sp hg_unam
+  have hfun (a b : G) :
+      (fun i => (![a, b] : Fin 2 → G) (sel i)) = fun i => if i ∈ S then a else b := by
     ext i; dsimp only [sel]; split_ifs <;> rfl
   fin_cases k
   · exact Or.inl fun a ha b hb => by
@@ -1552,14 +1536,14 @@ private theorem isDecisive_or_compl {V : Type*} (W : WeightedGraph V) [Finite V]
     have h := hk b hb a ha; dsimp only at h
     rw [hcm]; rwa [hfun b a] at h
 
-private theorem not_isDecisive_disjoint {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem not_isDecisiveOn_disjoint {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof) {S₁ S₂ : Finset ι}
-    (hdisj : Disjoint S₁ S₂) (h1 : IsDecisive hs f S₁) (h2 : IsDecisive hs f S₂) : False := by
+    (hdisj : Disjoint S₁ S₂) (h1 : IsDecisiveOn C f S₁) (h2 : IsDecisiveOn C f S₂) : False := by
   let _ := Fintype.ofFinite ι
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
+  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := hC
   let x := fun i => if i ∈ S₂ then p₁ else p₀
   have hfun : (fun i => if i ∈ (S₁ ∪ S₂)ᶜ then p₁ else x i) =
       fun i => if i ∈ S₁ then p₀ else p₁ := by
@@ -1572,48 +1556,48 @@ private theorem not_isDecisive_disjoint {V : Type*} (W : WeightedGraph V) [Finit
   rw [hfun, h2 p₁ hp₁ p₀ hp₀, h1 p₀ hp₀ p₁ hp₁, _root_.dist_self] at hcoal
   exact hp₀₁ (dist_eq_zero.mp (le_antisymm hcoal dist_nonneg))
 
-private theorem isDecisive_mono {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_mono {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {A B : Finset ι} (hAB : A ⊆ B) (hA : IsDecisive hs f A) : IsDecisive hs f B :=
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {A B : Finset ι} (hAB : A ⊆ B) (hA : IsDecisiveOn C f A) : IsDecisiveOn C f B :=
   let _ := Fintype.ofFinite ι
-  (isDecisive_or_compl W hs hf_sp hf_unam B).resolve_right fun hBc =>
-    not_isDecisive_disjoint W hs hf_sp
+  (isDecisiveOn_or_compl h2 hf_sp hf_unam B).resolve_right fun hBc =>
+    not_isDecisiveOn_disjoint hC hf_sp
       (Finset.disjoint_left.mpr fun _ hi hc => (Finset.mem_compl.mp hc) (hAB hi)) hA hBc
 
-private theorem isDecisive_inter {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+private theorem isDecisiveOn_inter {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {S₁ S₂ : Finset ι} (h1 : IsDecisive hs f S₁) (h2 : IsDecisive hs f S₂) :
-    IsDecisive hs f (S₁ ∩ S₂) := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {S₁ S₂ : Finset ι} (h1 : IsDecisiveOn C f S₁) (h2S : IsDecisiveOn C f S₂) :
+    IsDecisiveOn C f (S₁ ∩ S₂) := by
   let _ := Fintype.ofFinite ι
   intro a ha b hb
   let P₂ := S₁ \ S₂; let P₃ := S₁ ∩ S₂
-  let g (y : Fin 2 → MetricGraph W) := f fun i => if i ∈ P₂ then y 0 else if i ∈ P₃ then y 1 else b
+  let g (y : Fin 2 → G) := f fun i => if i ∈ P₂ then y 0 else if i ∈ P₃ then y 1 else b
   have hg_sp : (Mechanism.deterministic g).IsStrategyProof :=
     restrictTwo_isStrategyProof hf_sp
       (disjoint_sdiff_self_left.mono_right Finset.inter_subset_right) (fun _ => b)
-  have hg_unam : ∀ p ∈ Set.range (circleMap hs.1), g (fun _ => p) = p := fun p hp => by
+  have hg_unam : ∀ p ∈ C, g (fun _ => p) = p := fun p hp => by
     have hfun : (fun i => if i ∈ P₂ then p else if i ∈ P₃ then p else b) =
         fun i => if i ∈ S₁ then p else b := by
       ext i; by_cases hi1 : i ∈ S₁ <;> by_cases hi2 : i ∈ S₂ <;> simp [P₂, P₃, hi1, hi2]
     simpa only [g, hfun] using h1 p hp b hb
-  obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hg_sp hg_unam
+  obtain ⟨k, hk⟩ := h2 g hg_sp hg_unam
   fin_cases k
   · exfalso
-    obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-    obtain ⟨c', hc', hne⟩ : ∃ c' ∈ Set.range (circleMap hs.1), c' ≠ b := by
-      by_cases he : p₀ = b
-      · exact ⟨p₁, hp₁, he ▸ hp₀₁.symm⟩
-      · exact ⟨p₀, hp₀, he⟩
-    have hP₂c : IsDecisive hs f P₂ᶜ := isDecisive_mono W hs hf_sp hf_unam
-      (fun i hi2 => by simp [P₂, hi2]) h2
+    obtain ⟨c', hc', hne⟩ := exists_ne_on_set hC b
+    have hP₂c : IsDecisiveOn C f P₂ᶜ := isDecisiveOn_mono hC h2 hf_sp hf_unam
+      (fun i hi2 => by simp [P₂, hi2]) h2S
     have hfun : (fun i => if i ∈ P₂ then c' else if i ∈ P₃ then b else b) =
         fun i => if i ∈ P₂ᶜ then b else c' := by
       ext i; by_cases hi : i ∈ P₂ <;> simp [hi]
@@ -1628,85 +1612,84 @@ private theorem isDecisive_inter {V : Type*} (W : WeightedGraph V) [Finite V]
     dsimp only [g, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
     rwa [hfun] at hval
 
-/-- Ultrafilter lemma: the decisive coalitions contain a singleton `{i₀}`. -/
-private theorem exists_singleton_isDecisive {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → MetricGraph W) → MetricGraph W}
+/-- Ultrafilter lemma: the decisive coalitions on `C` contain a singleton `{i₀}`. -/
+private theorem exists_singleton_isDecisiveOn {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) :
-    ∃ i₀ : ι, IsDecisive hs f {i₀} := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) :
+    ∃ i₀ : ι, IsDecisiveOn C f {i₀} := by
   classical
   let _ := Fintype.ofFinite ι
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-  have hU_univ : IsDecisive hs f (Finset.univ : Finset ι) := fun a ha _ _ => by
+  rcases hC with ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hC' : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁ := ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hU_univ : IsDecisiveOn C f (Finset.univ : Finset ι) := fun a ha _ _ => by
     simpa only [Finset.mem_univ, ↓reduceIte] using hf_unam a ha
-  have hU_empty : ¬ IsDecisive hs f (∅ : Finset ι) := fun h => by
+  have hU_empty : ¬ IsDecisiveOn C f (∅ : Finset ι) := fun h => by
     have h1 := h p₀ hp₀ p₁ hp₁
     simp only [Finset.notMem_empty, ↓reduceIte] at h1
     rw [hf_unam p₁ hp₁] at h1
     exact hp₀₁ h1.symm
-  let F : Finset (Finset ι) := Finset.univ.filter fun S => IsDecisive hs f S
+  let F : Finset (Finset ι) := Finset.univ.filter fun S => IsDecisiveOn C f S
   obtain ⟨S₀, hS₀_mem, hS₀_min⟩ := F.exists_min_image Finset.card
     ⟨Finset.univ, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hU_univ⟩⟩
-  have hS₀ : IsDecisive hs f S₀ := (Finset.mem_filter.mp hS₀_mem).2
-  have hS₀_ne : S₀.Nonempty := Finset.nonempty_iff_ne_empty.mpr fun h => hU_empty (h ▸ hS₀)
+  have hS₀ : IsDecisiveOn C f S₀ := (Finset.mem_filter.mp hS₀_mem).2
+  have hS₀_ne : S₀.Nonempty := Finset.ne_empty_iff_nonempty.mp fun h => hU_empty (h ▸ hS₀)
   obtain ⟨i₀, hi₀⟩ := hS₀_ne
-  refine ⟨i₀, (isDecisive_or_compl W hs hf_sp hf_unam {i₀}).resolve_right fun hic => ?_⟩
+  refine ⟨i₀, (isDecisiveOn_or_compl h2 hf_sp hf_unam {i₀}).resolve_right fun hic => ?_⟩
   have hF_in : S₀ ∩ ({i₀} : Finset ι)ᶜ ∈ F := Finset.mem_filter.mpr
-    ⟨Finset.mem_univ _, isDecisive_inter W hs hf_sp hf_unam hS₀ hic⟩
+    ⟨Finset.mem_univ _, isDecisiveOn_inter hC' h2 hf_sp hf_unam hS₀ hic⟩
   have hlt : (S₀ ∩ ({i₀} : Finset ι)ᶜ).card < S₀.card :=
     Finset.card_lt_card ⟨Finset.inter_subset_left, fun h => by simpa using h hi₀⟩
   linarith [hS₀_min _ hF_in]
 
-/-! ### Lifting dictatorship to finitely many agents -/
-
-/-- Any merged mechanism `y ↦ f (y ∘ m)` that is a dictatorship of `k` must have `k = m i₀`
-whenever `{i₀}` is decisive for `f`. -/
-private theorem dictator_merge_eq {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
-    {ι ι' : Type*} [Finite ι] [DecidableEq ι]
-    {f : (ι → MetricGraph W) → MetricGraph W}
+/-- Any merged mechanism `y ↦ f (y ∘ m)` that is a dictatorship of `k` on `C` must have `k = m i₀`
+whenever `{i₀}` is decisive on `C` for `f`. -/
+private theorem dictator_merge_eq_on {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι ι' : Type*} [Finite ι] [DecidableEq ι] {f : (ι → G) → G}
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
-    (hf_unam : ∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p)
-    {i₀ : ι} (hi₀ : IsDecisive hs f {i₀}) (m : ι → ι') {k : ι'}
-    (hk : ∀ y : ι' → MetricGraph W, (∀ j, y j ∈ Set.range (circleMap hs.1)) →
-      f (fun i => y (m i)) = y k) : k = m i₀ := by
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p)
+    {i₀ : ι} (hi₀ : IsDecisiveOn C f {i₀}) (m : ι → ι') {k : ι'}
+    (hk : ∀ y : ι' → G, (∀ j, y j ∈ C) → f (fun i => y (m i)) = y k) : k = m i₀ := by
   classical
   let _ := Fintype.ofFinite ι
   by_contra hne
-  obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-  let y : ι' → MetricGraph W := fun j => if j = m i₀ then p₁ else p₀
-  have hyC : ∀ j, y j ∈ Set.range (circleMap hs.1) := fun j => by
-    dsimp only [y]; split_ifs <;> assumption
+  rcases hC with ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  have hC' : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁ := ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩
+  let y : ι' → G := fun j => if j = m i₀ then p₁ else p₀
+  have hyC : ∀ j, y j ∈ C := fun j => by dsimp only [y]; split_ifs <;> assumption
   let S : Finset ι := Finset.univ.filter fun i => m i = m i₀
-  have hS : IsDecisive hs f S :=
-    isDecisive_mono W hs hf_sp hf_unam (fun i hi => by
+  have hS : IsDecisiveOn C f S :=
+    isDecisiveOn_mono hC' h2 hf_sp hf_unam (fun i hi => by
       rw [Finset.mem_singleton.mp hi]; simp [S]) hi₀
   have hfun : (fun i => y (m i)) = fun i => if i ∈ S then p₁ else p₀ := by ext i; simp [y, S]
   have hval := hk y hyC
   rw [hfun, hS p₁ hp₁ p₀ hp₀] at hval
   exact hp₀₁ (by simpa [y, hne] using hval.symm)
 
-/-- Strong induction on `n = Fintype.card ι` lifting the two-agent cycle dictatorship and singleton
-decisive coalition to arbitrary finite agent profiles on the shortest cycle `c`. -/
-private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V) [Finite V]
-    [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
-    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
+private theorem dictator_on_of_finTwo_aux {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k) :
     ∀ n : ℕ, ∀ {ι : Type*} [Fintype ι] [Nonempty ι] [DecidableEq ι],
       Fintype.card ι = n →
-      ∀ {f : (ι → MetricGraph W) → MetricGraph W},
+      ∀ {f : (ι → G) → G},
         (Mechanism.deterministic f).IsStrategyProof →
-        (∀ p ∈ Set.range (circleMap hs.1), f (fun _ => p) = p) →
-        ∃ i₀ : ι, ∀ x : ι → MetricGraph W,
-          (∀ i, x i ∈ Set.range (circleMap hs.1)) → f x = x i₀ := by
+        (∀ p ∈ C, f (fun _ => p) = p) →
+        ∃ i₀ : ι, ∀ x : ι → G, (∀ i, x i ∈ C) → f x = x i₀ := by
   intro n
   induction n using Nat.strong_induction_on with
   | ind n ih =>
     intro ι _ _ _ hcard f hf_sp hf_unam
-    let C := Set.range (circleMap hs.1)
-    obtain ⟨i₀, hi₀_U⟩ := exists_singleton_isDecisive W hs hf_sp hf_unam
+    obtain ⟨i₀, hi₀_U⟩ := exists_singleton_isDecisiveOn hC h2 hf_sp hf_unam
     refine ⟨i₀, ?_⟩
     rcases lt_trichotomy n 2 with hn_lt | rfl | hn_gt
     · intro x hx
@@ -1714,27 +1697,26 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
       have hx_c : x = fun _ => x i₀ := funext fun i => congrArg x (Subsingleton.elim i i₀)
       exact hx_c ▸ hf_unam (x i₀) (hx i₀)
     · let e : ι ≃ Fin 2 := Fintype.equivFinOfCardEq hcard
-      obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs (merge_isStrategyProof hf_sp e)
-        (fun p hp => hf_unam p hp)
-      have hk_fun : ∀ y : Fin 2 → MetricGraph W, (∀ j, y j ∈ C) → f (fun i => y (e i)) = y k :=
+      obtain ⟨k, hk⟩ := h2 _ (merge_isStrategyProof hf_sp e) (fun p hp => hf_unam p hp)
+      have hk_fun : ∀ y : Fin 2 → G, (∀ j, y j ∈ C) → f (fun i => y (e i)) = y k :=
         fun y hy => by
-          simpa only [show (![y 0, y 1] : Fin 2 → MetricGraph W) = y by ext j; fin_cases j <;> rfl]
+          simpa only [show (![y 0, y 1] : Fin 2 → G) = y by ext j; fin_cases j <;> rfl]
             using hk (y 0) (hy 0) (y 1) (hy 1)
-      have hk_eq : k = e i₀ := dictator_merge_eq W hs hf_sp hf_unam hi₀_U e hk_fun
+      have hk_eq : k = e i₀ := dictator_merge_eq_on hC h2 hf_sp hf_unam hi₀_U e hk_fun
       intro x hx
       simpa only [hk_eq, Equiv.symm_apply_apply] using
         hk_fun (fun j => x (e.symm j)) fun j => hx (e.symm j)
-    · have hagree {j₁ j₂ : ι} (hne : j₁ ≠ j₂) (x : ι → MetricGraph W) (hx : ∀ i, x i ∈ C)
+    · have hagree {j₁ j₂ : ι} (hne : j₁ ≠ j₂) (x : ι → G) (hx : ∀ i, x i ∈ C)
           (hx12 : x j₁ = x j₂) : f x = x i₀ := by
         let ι' := { i : ι // i ≠ j₂ }
         have : Nonempty ι' := ⟨⟨j₁, hne⟩⟩
         let m : ι → ι' := fun i => if h : i = j₂ then ⟨j₁, hne⟩ else ⟨i, h⟩
         obtain ⟨k', hk'⟩ := ih (n - 1) (by omega) (ι := ι') (by simp [ι', hcard])
           (merge_isStrategyProof hf_sp m) fun p hp => hf_unam p hp
-        have hk'_eq : k' = m i₀ := dictator_merge_eq W hs hf_sp hf_unam hi₀_U m hk'
-        have hfun : (fun i => x (m i).1) = x := funext fun i => by
+        have hk'_eq : k' = m i₀ := dictator_merge_eq_on hC h2 hf_sp hf_unam hi₀_U m hk'
+        have hfun : (fun i => x (m i).val) = x := funext fun i => by
           by_cases h : i = j₂ <;> simp [m, h, hx12]
-        have hval := hk' (fun i' => x i'.1) fun i' => hx i'.1
+        have hval := hk' (fun i' => x i'.val) fun i' => hx i'.val
         rw [hfun, hk'_eq] at hval
         exact hval.trans (by by_cases h : i₀ = j₂ <;> simp [m, h, hx12])
       intro x hx
@@ -1743,7 +1725,7 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
       obtain ⟨j₁, hj₁, j₂, hj₂, hj₁₂⟩ := Finset.one_lt_card.mp hcard_e
       have hj₁_ne : j₁ ≠ i₀ := Finset.ne_of_mem_erase hj₁
       have hj₂_ne : j₂ ≠ i₀ := Finset.ne_of_mem_erase hj₂
-      let h (z : Fin 2 → MetricGraph W) :=
+      let h (z : Fin 2 → G) :=
         f fun i => if i ∈ ({i₀} : Finset ι) then z 0 else if i ∈ ({j₁} : Finset ι) then z 1 else x i
       have hh_sp := restrictTwo_isStrategyProof hf_sp (Finset.disjoint_singleton.mpr hj₁_ne.symm) x
       have hh_unam : ∀ p ∈ C, h (fun _ => p) = p := fun p hp => by
@@ -1751,7 +1733,7 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         have heq := hagree hj₁_ne.symm (fun i => if i = i₀ then p else if i = j₁ then p else x i)
           (fun i => by split_ifs <;> first | exact hp | exact hx i) (by simp [hj₁_ne])
         simpa only [Finset.mem_singleton, ↓reduceIte] using heq
-      obtain ⟨k, hk⟩ := finTwo_cycleDictator W hs hh_sp hh_unam
+      obtain ⟨k, hk⟩ := h2 h hh_sp hh_unam
       fin_cases k
       · have hfun : (fun i => if i ∈ ({i₀} : Finset ι) then x i₀
             else if i ∈ ({j₁} : Finset ι) then x j₁ else x i) = x := by
@@ -1760,26 +1742,51 @@ private theorem cycleDictator_of_unanimous_aux {V : Type*} (W : WeightedGraph V)
         dsimp only [h, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
         rwa [hfun] at hval
       · exfalso
-        obtain ⟨p₀, p₁, hp₀, hp₁, hp₀₁⟩ := exists_two_distinct_on_cycle W hs
-        obtain ⟨b, hb, hab⟩ : ∃ b ∈ C, b ≠ x j₂ := by
-          by_cases he : x j₂ = p₀
-          · exact ⟨p₁, hp₁, he ▸ hp₀₁.symm⟩
-          · exact ⟨p₀, hp₀, Ne.symm he⟩
+        obtain ⟨b, hb, hab⟩ := exists_ne_on_set hC (x j₂)
         have hag := hagree hj₂_ne.symm
           (fun i => if i = i₀ then x j₂ else if i = j₁ then b else x i)
           (fun i => by split_ifs <;> first | exact hx j₂ | exact hb | exact hx i)
           (by simp [hj₂_ne, hj₁₂.symm])
         have hval := hk (x j₂) (hx j₂) b hb
-        simp only [Finset.mem_singleton, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
+        dsimp only [h, Matrix.cons_val_zero, Matrix.cons_val_one] at hval
+        simp only [Finset.mem_singleton] at hval
         exact hab (hval.symm.trans (by simpa only [↓reduceIte] using hag))
 
-/-! ### Main theorems -/
+/-- **General dictatorship lifting**: if every deterministic strategyproof two-agent mechanism
+unanimous on a subset `C ⊆ G` (containing at least two distinct points) has a dictator on `C`,
+then every deterministic strategyproof finite-agent mechanism unanimous on `C` has a dictator on
+`C`. -/
+theorem exists_dictator_on_of_finTwo {G : Type*} [MetricSpace G] [MeasurableSpace G]
+    [OpensMeasurableSpace G] {C : Set G}
+    (hC : ∃ p₀ p₁ : G, p₀ ∈ C ∧ p₁ ∈ C ∧ p₀ ≠ p₁)
+    (h2 : ∀ g : (Fin 2 → G) → G, (Mechanism.deterministic g).IsStrategyProof →
+      (∀ p ∈ C, g (fun _ => p) = p) → ∃ k : Fin 2, ∀ a ∈ C, ∀ b ∈ C, g ![a, b] = ![a, b] k)
+    {ι : Type*} [Finite ι] [Nonempty ι] [DecidableEq ι]
+    {f : (ι → G) → G}
+    (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
+    (hf_unam : ∀ p ∈ C, f (fun _ => p) = p) :
+    ∃ i₀ : ι, ∀ x : ι → G, (∀ i, x i ∈ C) → f x = x i₀ :=
+  let _ := Fintype.ofFinite ι
+  dictator_on_of_finTwo_aux hC h2 (Fintype.card ι) rfl hf_sp hf_unam
 
-/-- **Schummer–Vohra cycle dictatorship** on shortest cycles ([SchummerVohra2002], Theorem 2,
-for shortest cycles): every deterministic strategyproof
-and onto facility-location mechanism on a finite metric graph `MetricGraph W` acts as a
-dictatorship on the points of any shortest cycle `c` (without assuming the image on `C^ι` lies in
-`C`, and without assuming group strategyproofness). -/
+private theorem exists_two_distinct_on_cycle {V : Type*} (W : WeightedGraph V) [Finite V]
+    {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c) :
+    ∃ p₀ p₁ : MetricGraph W, p₀ ∈ Set.range (circleMap hs.1) ∧
+      p₁ ∈ Set.range (circleMap hs.1) ∧ p₀ ≠ p₁ := by
+  let L := walkLength W.weight c
+  have hL : 0 < L := walkLength_pos_of_not_nil hs.1.not_nil
+  refine ⟨circleMap hs.1 0, circleMap hs.1 (L / 4), ⟨0, rfl⟩, ⟨L / 4, rfl⟩, fun h => ?_⟩
+  have hd : dist (circleMap hs.1 0) (circleMap hs.1 (L / 4)) = L / 4 := by
+    simpa only [zero_add, one_mul] using
+      dist_circleMap_add_mul_dir hs (Or.inl rfl) 0 (L / 4) (by positivity) (by linarith)
+  rw [h, _root_.dist_self] at hd; linarith
+
+/-! ### Shortest-cycle dictatorship theorems -/
+
+/-- Shortest-cycle dictatorship step consumed by `GeneralCycle.exists_cycleDictator` (which proves
+the full arbitrary-cycle statement of [SchummerVohra2002], Theorem 2): every deterministic
+strategyproof and onto facility-location mechanism on a finite metric graph `MetricGraph W` acts as
+a dictatorship on the points of any shortest cycle `c` (`IsShortestCycle W c`). -/
 theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {v₀ : V} {c : W.graph.Walk v₀ v₀} (hs : IsShortestCycle W c)
@@ -1789,12 +1796,15 @@ theorem exists_cycleDictator_of_isShortestCycle {V : Type*} (W : WeightedGraph V
     (hf_onto : Function.Surjective f) :
     ∃ i₀ : ι, ∀ x : ι → MetricGraph W,
       (∀ i, x i ∈ Set.range (circleMap hs.1)) → f x = x i₀ :=
-  let _ := Fintype.ofFinite ι
-  cycleDictator_of_unanimous_aux W hs (Fintype.card ι) rfl hf_sp
-    (fun p _ => unanimous_of_surjective_isStrategyProof hf_sp hf_onto p)
+  exists_dictator_on_of_finTwo (exists_two_distinct_on_cycle W hs)
+    (fun _ hg_sp hg_unam => finTwo_cycleDictator_of_isShortestCycle W hs hg_sp hg_unam)
+    hf_sp (fun p _ => unanimous_of_surjective_isStrategyProof hf_sp hf_onto p)
 
-/-- On any finite non-acyclic metric graph `MetricGraph W`, there exists a shortest cycle `c`
-on which every deterministic strategyproof onto mechanism acts as a dictatorship. -/
+/-- Shortest-cycle corollary of `exists_cycleDictator_of_isShortestCycle`: on any finite
+non-acyclic metric graph `MetricGraph W`, there exists a shortest cycle `c` on which every
+deterministic strategyproof onto mechanism acts as a dictatorship. See
+`GeneralCycle.exists_cycleDictator` for the arbitrary-cycle statement of [SchummerVohra2002],
+Theorem 2. -/
 theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     (hc : ¬ W.graph.IsAcyclic)
@@ -1808,8 +1818,9 @@ theorem exists_cycleDictator_of_not_isAcyclic {V : Type*} (W : WeightedGraph V) 
   obtain ⟨i₀, hi₀⟩ := exists_cycleDictator_of_isShortestCycle W hs hf_sp hf_onto
   exact ⟨v₀, c, hs, i₀, hi₀⟩
 
-/-- Every deterministic strategyproof onto facility-location mechanism on a finite cycle graph
-`cycleGraph (n + 3)` is a global dictatorship. -/
+/-- Pure-cycle-graph corollary of `exists_cycleDictator_of_isShortestCycle`: every deterministic
+strategyproof onto facility-location mechanism on a finite cycle graph `cycleGraph (n + 3)` is a
+global dictatorship. -/
 theorem exists_dictatorship_of_cycleGraph {V : Type*} (W : WeightedGraph V) [Finite V]
     [MeasurableSpace (MetricGraph W)] [OpensMeasurableSpace (MetricGraph W)]
     {n : ℕ} (e : W.graph ≃g SimpleGraph.cycleGraph (n + 3))
@@ -1818,13 +1829,11 @@ theorem exists_dictatorship_of_cycleGraph {V : Type*} (W : WeightedGraph V) [Fin
     (hf_sp : (Mechanism.deterministic f).IsStrategyProof)
     (hf_onto : Function.Surjective f) :
     ∃ i₀ : ι, ∀ x : ι → MetricGraph W, f x = x i₀ := by
-  have hc_W : ((SimpleGraph.cycleGraph.cycle n).map e.symm.toHom).IsCycle :=
-    SimpleGraph.cycleGraph.isCycle_cycle.map e.symm.injective
-  have hna : ¬ W.graph.IsAcyclic := fun h => h _ hc_W
-  obtain ⟨v₀, c, hs⟩ := exists_isShortestCycle (W := W) hna
-  obtain ⟨i₀, hi₀⟩ := exists_cycleDictator_of_isShortestCycle W hs hf_sp hf_onto
-  have hsurj := circleMap_surjective_of_cycleGraph e hs.1
-  exact ⟨i₀, fun x => hi₀ x fun i => hsurj (x i)⟩
+  obtain ⟨_, c, hs, i₀, hi₀⟩ := exists_cycleDictator_of_not_isAcyclic W
+    (fun h => h ((SimpleGraph.cycleGraph.cycle n).map e.symm.toHom)
+      (SimpleGraph.cycleGraph.isCycle_cycle.map e.symm.injective))
+    hf_sp hf_onto
+  exact ⟨i₀, fun x => hi₀ x fun i => circleMap_surjective_of_cycleGraph e hs.1 (x i)⟩
 
 end CycleDictator
 

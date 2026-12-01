@@ -165,20 +165,13 @@ in `S` iff `u ∈ S`. -/
 theorem card_walksFrom_zero (adj : Fin n → Fin n → Bool) (S : Finset (Fin n)) (u : Fin n) :
     #(walksFrom adj S 0 u) = walkCountFrom adj S 0 u := by
   by_cases hu : u ∈ S
-  · have hset : walksFrom adj S 0 u = {fun _ => u} := by
-      ext w
-      simp only [walksFrom, Finset.mem_filter, Finset.mem_univ, true_and, isWalk_one,
-        Finset.mem_singleton]
-      exact ⟨fun ⟨hw0, _⟩ => funext fun i => Fin.eq_zero i ▸ hw0,
-        fun h => by subst h; exact ⟨rfl, fun _ => hu⟩⟩
-    rw [hset, Finset.card_singleton, walkCountFrom, ite_eq_left hu]
-  · have hset : walksFrom adj S 0 u = ∅ := by
-      ext w
-      simp only [walksFrom, Finset.mem_filter, Finset.mem_univ, true_and, isWalk_one,
-        Finset.notMem_empty, iff_false, not_and]
-      intro hw0 hS
-      exact hu (hw0 ▸ hS 0)
-    rw [hset, Finset.card_empty, walkCountFrom, ite_eq_right hu]
+  · rw [walkCountFrom, ite_eq_left hu]
+    refine Finset.card_eq_one.mpr ⟨fun _ => u, ?_⟩
+    ext w
+    simp +contextual [walksFrom, hu, funext_iff, Fin.forall_fin_one]
+  · rw [walkCountFrom, ite_eq_right hu, Finset.card_eq_zero, walksFrom, Finset.filter_eq_empty_iff]
+    rintro w - ⟨rfl, -, hS⟩
+    exact hu (hS 0)
 
 /-- Inductive step: partitioning `(k + 2)`-vertex walks starting at `u` by their second vertex
 `w 1` (`Finset.card_eq_sum_card_fiberwise`) and removing `u` bijects each fiber with
@@ -210,13 +203,9 @@ theorem card_walksFrom_succ (adj : Fin n → Fin n → Bool) (S : Finset (Fin n)
       rw [htail, hw'.1]
       exact ⟨⟨⟨huv.2, hw'.2.1⟩, fun i => Fin.cases huv.1 (fun j => hw'.2.2 j) i⟩, rfl⟩
   · rw [ite_eq_right huv, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro w hw
+    rintro w hw rfl
     simp only [walksFrom, Finset.mem_filter, Finset.mem_univ, true_and, isWalk_succ_succ] at hw
-    intro hw1
-    have hadj : adj u v = true := by
-      rw [← hw.1, ← hw1]
-      exact hw.2.1.1
-    exact huv ⟨hw.1 ▸ hw.2.2 0, hadj⟩
+    exact huv ⟨hw.1 ▸ hw.2.2 0, hw.1 ▸ hw.2.1.1⟩
 
 /-- **`walkCountFrom` counts `(k + 1)`-vertex walks inside `S` starting at `u`.** -/
 theorem card_walksFrom (adj : Fin n → Fin n → Bool) (S : Finset (Fin n)) (k : ℕ) (u : Fin n) :
@@ -267,12 +256,8 @@ variable {n : ℕ}
 
 @[simp] theorem maskCard_eq_card_maskSet (n k : ℕ) :
     maskCard n k = #(maskSet n k) := by
-  have huniv : (univ : Finset (Fin n)) = (List.finRange n).toFinset := by
-    ext i
-    simp
-  rw [maskCard, maskSet, huniv, ← List.toFinset_filter,
-    List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _),
-    List.countP_eq_length_filter]
+  rw [maskCard, maskSet, ← List.ofFn_id, List.countP_ofFn]
+  rfl
 
 /-- Initial walk-count vector for bitmask `k`: `1` at vertices in `maskSet n k`, `0` outside. -/
 @[expose] def initVec (k : ℕ) : Vector ℕ n :=
@@ -282,7 +267,7 @@ variable {n : ℕ}
 @[expose] def stepCell (adj : Fin n → Fin n → Bool) (k : ℕ) (dp : Vector ℕ n)
     (u : Fin n) : ℕ :=
   (List.finRange n).foldl
-    (fun acc (v : Fin n) => acc + if (k.testBit u && adj u v) then dp[v.1] else 0) 0
+    (fun acc (v : Fin n) => acc + if (k.testBit u && adj u v) then dp[v.val] else 0) 0
 
 /-- One round of restricted vector–adjacency multiplication. -/
 @[expose] def stepVec (adj : Fin n → Fin n → Bool) (k : ℕ) (dp : Vector ℕ n) :
@@ -295,7 +280,7 @@ variable {n : ℕ}
 
 /-- Sum the entries of a length-`n` vector. -/
 @[expose] def sumVec (dp : Vector ℕ n) : ℕ :=
-  (List.finRange n).foldl (fun acc (u : Fin n) => acc + dp[u.1]) 0
+  (List.finRange n).foldl (fun acc (u : Fin n) => acc + dp[u.val]) 0
 
 /-- Count the `n`-vertex walks in `adj` whose vertices all lie in `maskSet n k`. -/
 @[expose] def subsetWalks (adj : Fin n → Fin n → Bool) (k : ℕ) : ℕ :=
@@ -320,13 +305,13 @@ vector–adjacency multiplication, and accumulates the signed sum in `ℤ`. -/
 @[simp] theorem stepCell_eq (adj : Fin n → Fin n → Bool) (k : ℕ) (dp : Vector ℕ n)
     (u : Fin n) :
     stepCell adj k dp u =
-      ∑ v : Fin n, if u ∈ maskSet n k ∧ adj u v then dp[v.1] else 0 := by
+      ∑ v : Fin n, if u ∈ maskSet n k ∧ adj u v then dp[v.val] else 0 := by
   simp only [stepCell, Bool.and_eq_true, mem_maskSet]
   rw [← List.foldl_map, ← List.sum_eq_foldl, ← Fin.sum_univ_def]
 
 @[simp] theorem stepVec_eq (adj : Fin n → Fin n → Bool) (k : ℕ) (dp : Vector ℕ n) :
     stepVec adj k dp =
-      Vector.ofFn fun u => ∑ v : Fin n, if u ∈ maskSet n k ∧ adj u v then dp[v.1] else 0 := by
+      Vector.ofFn fun u => ∑ v : Fin n, if u ∈ maskSet n k ∧ adj u v then dp[v.val] else 0 := by
   ext u hu
   simp [stepVec]
 
@@ -351,7 +336,7 @@ theorem rounds_eq (adj : Fin n → Fin n → Bool) (k r : ℕ) :
   simpa [rounds] using h
 
 @[simp] theorem sumVec_eq (dp : Vector ℕ n) :
-    sumVec dp = ∑ u : Fin n, dp[u.1] := by
+    sumVec dp = ∑ u : Fin n, dp[u.val] := by
   simp only [sumVec]
   rw [← List.foldl_map, ← List.sum_eq_foldl, ← Fin.sum_univ_def]
 
@@ -365,10 +350,7 @@ theorem rounds_eq (adj : Fin n → Fin n → Bool) (k r : ℕ) :
 /-- Accumulating `+ f i` over `Fin.foldl m` starting from `0` equals the finite sum `∑ i, f i`. -/
 theorem fin_foldl_eq_sum {M : Type*} [AddCommMonoid M] (m : ℕ) (f : Fin m → M) :
     Fin.foldl m (fun acc i => acc + f i) 0 = ∑ i : Fin m, f i := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [Fin.foldl_succ_last, ih, Fin.sum_univ_castSucc]
+  rw [Fin.foldl_eq_finRange_foldl, ← List.foldl_map, ← List.sum_eq_foldl, ← Fin.sum_univ_def]
 
 /-- **Correctness of `countHamPaths`** [Karp1982] [Bax1993]: `countHamPaths adj` equals the
 number of Hamiltonian paths of `adj`. -/

@@ -90,10 +90,11 @@ theorem eq_of_isThresholdOver_of_featureMoment_eq {X ι : Type*} [Fintype X] [Fi
       (∑ j : ι, a j * (#{x : X | f x = true ∧ g j x = true} : ℝ)) -
         θ * (#{x : X | f x = true} : ℝ) := by
     have hcount : (#{x : X | f x = true} : ℝ) = ∑ x : X, ((f x).toNat : ℝ) := by
-      rw [card_filter, Nat.cast_sum]; exact sum_congr rfl fun x _ => by cases f x <;> simp
+      rw [← Finset.sum_boole]
+      exact sum_congr rfl fun x _ => by cases f x <;> simp
     have hcount_j (j : ι) : (#{x : X | f x = true ∧ g j x = true} : ℝ) =
         ∑ x : X, ((f x).toNat : ℝ) * ((g j x).toNat : ℝ) := by
-      rw [card_filter, Nat.cast_sum]
+      rw [← Finset.sum_boole]
       exact sum_congr rfl fun x _ => by cases f x <;> cases g j x <;> simp
     simp_rw [S, mul_sub, sum_sub_distrib, hcount, hcount_j, mul_sum]; rw [sum_comm]; congr 1
     · exact sum_congr rfl fun x _ => sum_congr rfl fun j _ => by ring
@@ -685,15 +686,15 @@ theorem isDepthTwoOverWeights_eval_embedUpdate {κ : Type*} [Fintype κ]
     choose c₀ d hcd using hlin
     let eU : Fin #U ≃ U := Fintype.equivOfCardEq (by simp)
     let g : Fin #U → (κ → Bool) → Bool := fun r u =>
-      ltfEval (inputWeight c.program (eU r).1) (c.program.lines (eU r).1).op.threshold
+      ltfEval (inputWeight c.program (eU r).val) (c.program.lines (eU r).val).op.threshold
         (embedUpdate emb w u)
-    let a : Fin #U ⊕ κ → ℝ := Sum.elim (fun r => gateWeight c.program top (eU r).1)
+    let a : Fin #U ⊕ κ → ℝ := Sum.elim (fun r => gateWeight c.program top (eU r).val)
       (fun j => inputWeight c.program top (emb j) + ∑ k ∈ F, gateWeight c.program top k * d k j)
     let θ : ℝ := (c.program.lines top).op.threshold -
       ((∑ i ∈ (univ.image emb)ᶜ, inputWeight c.program top i * (w i).toNat) +
         ∑ k ∈ F, gateWeight c.program top k * c₀ k)
-    refine ⟨g, fun r => Or.inr ⟨fun j => inputWeight c.program (eU r).1 (emb j),
-      mem_image_of_mem _ (mem_filter.mp (eU r).2).1, _, ltfEval_embedUpdate hinj _ _ w⟩,
+    refine ⟨g, fun r => Or.inr ⟨fun j => inputWeight c.program (eU r).val (emb j),
+      mem_image_of_mem _ (mem_filter.mp (eU r).property).1, _, ltfEval_embedUpdate hinj _ _ w⟩,
       a, θ, fun u => ?_⟩
     dsimp only; rw [Circuit.eval_of_output_eq_gate hout, eval_gate_eq, sum_mul_embedUpdate hinj]
     have hgate_split : (∑ k : Fin c.size, gateWeight c.program top k * ev k u) =
@@ -712,19 +713,13 @@ theorem isDepthTwoOverWeights_eval_embedUpdate {κ : Type*} [Fintype κ]
         ∑ r : Fin #U, a (Sum.inl r) * ((depthTwoFeatures #U g (Sum.inl r) u).toNat : ℝ) := by
       rw [← sum_coe_sort U, ← eU.sum_comp]; refine sum_congr rfl fun r _ => ?_
       simp only [a, g, ev, depthTwoFeatures, Sum.elim_inl,
-        hk_ltf (eU r).1 (mem_filter.mp (eU r).2).1]
+        hk_ltf (eU r).val (mem_filter.mp (eU r).property).1]
     have hF_sum : (∑ k ∈ F, gateWeight c.program top k * ev k u) =
         (∑ k ∈ F, gateWeight c.program top k * c₀ k) +
           ∑ j : κ, (∑ k ∈ F, gateWeight c.program top k * d k j) * (u j).toNat := by
-      calc (∑ k ∈ F, gateWeight c.program top k * ev k u)
-          = ∑ k ∈ F, gateWeight c.program top k * (c₀ k + ∑ j : κ, d k j * (u j).toNat) :=
-            sum_congr rfl fun k hk => by rw [hcd k hk u]
-        _ = (∑ k ∈ F, gateWeight c.program top k * c₀ k) +
-              ∑ k ∈ F, ∑ j : κ, gateWeight c.program top k * d k j * (u j).toNat := by
-            simp_rw [mul_add, sum_add_distrib, mul_sum, mul_assoc]
-        _ = (∑ k ∈ F, gateWeight c.program top k * c₀ k) +
-              ∑ j : κ, (∑ k ∈ F, gateWeight c.program top k * d k j) * (u j).toNat := by
-            rw [sum_comm]; congr 1; exact sum_congr rfl fun j _ => by rw [sum_mul]
+      rw [sum_congr rfl fun k hk => congrArg _ (hcd k hk u)]
+      simp only [mul_add, sum_add_distrib, mul_sum, sum_mul, mul_assoc]
+      exact congrArg _ sum_comm
     change decide ((c.program.lines top).op.threshold ≤
       ((∑ i ∈ (univ.image emb)ᶜ, inputWeight c.program top i * (w i).toNat) +
         ∑ j : κ, inputWeight c.program top (emb j) * (u j).toNat) +

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Auction.Workspace
 import CslibFrontier.Algorithms.WordRAM.Auction.RowScan
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Matrix.PairChunks
 import CslibFrontier.Tactic.Realize
 
@@ -40,7 +40,6 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.DataStructure
 open Cslib.Algorithms.Lean.Assignment
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
 private def computeNewP (ws : AuctionWS) (rowBase bestJ : ℕ) (sec : SecondState) :
     Memory.Prog ℕ :=
@@ -133,30 +132,23 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
       s'.frontier = s₀.frontier ∧
       (Memory.spec 0).clientResult s₀ (bidStepProg (ws, sp)) = st'.free.length ∧
       AuctionMem ws C st' s' := by
-  obtain ⟨hbO, hbP, hbS, hout, hfr⟩ := hws
+  have ⟨hbO, hbP, hbS, hout, hfr⟩ := hws
   let cZ : Fin ws.n × Fin ws.n → ℤ := fun e => (C e : ℤ)
-  have hC_spread : ∀ i j k : Fin ws.n, cZ (i, k) - cZ (i, j) ≤ (W : ℤ) := fun i j k => by
-    have := hC_le i k
-    dsimp only [cZ]; omega
+  have hC_spread : ∀ i j k : Fin ws.n, cZ (i, k) - cZ (i, j) ≤ (W : ℤ) := fun i _ k =>
+    (Int.sub_le_self _ (Nat.cast_nonneg _)).trans (Int.ofNat_le.mpr (hC_le i k))
   have hp_le : ∀ j : Fin ws.n, st.price j ≤ (W + ws.eps : ℤ) := fun j =>
     hinv.price_le (by simp [hs_free]) hC_spread (by positivity) j
   have hlen_le : st.free.length ≤ ws.n := by
-    have := hinv.free_nodup.length_le_card
-    rwa [Fintype.card_fin] at this
+    simpa using hinv.free_nodup.length_le_card
   have hsp_eq : st.free.length = rest.length + 1 := by simp [hs_free]
+  have htop : st.free.length - 1 = rest.length := by rw [hsp_eq, Nat.add_sub_cancel]
   have hcurI : s₀.mem (ws.bStack + (st.free.length - 1)) = i₀.val := by
-    have h := ham.hStack (st.free.length - 1) (by omega)
-    simpa [hs_free, Nat.sub_self] using h
-  have hbest := findBest_spec ws s₀ ⟨hbO, hbP, hbS, hout, hfr⟩ ham hC_le hp_nn hp_le i₀
-    hfit1 hfit_ws (hfit_p.of_le (by omega))
-  obtain ⟨hsafe_b, hv_b, hmc_b, hs_b, j₀, hbo, hj₀_min, hbj, hbv⟩ := hbest
-  have hsec := findSecond_spec ws s₀ ⟨hbO, hbP, hbS, hout, hfr⟩ ham hC_le hp_nn hp_le i₀ j₀
-    hfit1 hfit_ws (hfit_p.of_le (by omega))
-  obtain ⟨hsafe_s, hv_s, hmc_s, hs_s, hsec_spec⟩ := hsec
+    simpa [hs_free, Nat.sub_self] using ham.hStack (st.free.length - 1) (by omega)
+  obtain ⟨hsafe_b, hv_b, hmc_b, hs_b, j₀, hbo, hj₀_min, hbj, hbv⟩ :=
+    findBest_spec ws s₀ hws ham hC_le hp_nn hp_le i₀ hfit1 hfit_ws (hfit_p.of_le (by omega))
+  obtain ⟨hsafe_s, hv_s, hmc_s, hs_s, hsec_spec⟩ :=
+    findSecond_spec ws s₀ hws ham hC_le hp_nn hp_le i₀ j₀ hfit1 hfit_ws (hfit_p.of_le (by omega))
   let rowBase := ws.bC + i₀.val * ws.n
-  let dBest : ScanRowArgs := ⟨ws.n, rowBase, ws.bPrice⟩
-  let best := (Memory.spec 0).clientResult s₀ (findBestProg dBest)
-  have hbj' : best.bestJ = j₀.val := hbj
   let dSec : ScanSecondArgs := ⟨ws.n, rowBase, ws.bPrice, j₀.val⟩
   let sec := (Memory.spec 0).clientResult s₀ (findSecondProg dSec)
   change (match secondBest cZ st.price i₀ j₀ with
@@ -164,13 +156,13 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
     | some wVal =>
       sec.hasSecond = 1 ∧ (sec.secondVal : ℤ) = wVal ∧ sec.secondVal ≤ 2 * W + ws.eps) at hsec_spec
   have hmul_ij : i₀.val * ws.n + j₀.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i₀, j₀)
-  have hmul_i : i₀.val * ws.n < ws.n * ws.n := by have := j₀.isLt; omega
+  have hj₀_lt := j₀.isLt
+  have hi₀_lt := i₀.isLt
+  have hmul_i : i₀.val * ws.n < ws.n * ws.n := by omega
   let newPZ := bidPrice cZ (ws.eps : ℤ) st.price i₀ j₀
-  have hnewP_nn : 0 ≤ newPZ := by
-    have := le_bidPrice (c := cZ) (ε := (ws.eps : ℤ)) hj₀_min
-    have := hp_nn j₀
-    dsimp only [newPZ]
-    omega
+  have hnewP_nn : 0 ≤ newPZ :=
+    (add_nonneg (hp_nn j₀) (Nat.cast_nonneg _)).trans
+      (le_bidPrice (c := cZ) (ε := (ws.eps : ℤ)) hj₀_min)
   let pBranch : Memory.Prog ℕ := computeNewP ws rowBase j₀.val sec
   have hpBranch :
       (sec.hasSecond = 0 → Fits w (s₀.mem (ws.bPrice + j₀.val) + ws.eps)) ∧
@@ -178,15 +170,11 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
         Fits w (rowBase + j₀.val) ∧
           s₀.mem (rowBase + j₀.val) ≤ sec.secondVal ∧
           Fits w (sec.secondVal - s₀.mem (rowBase + j₀.val) + ws.eps)) ∧
-      (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ pBranch) ∧
-      memoryCost pBranch s₀ ≤ 1 ∧
-      (Memory.spec 0).clientState s₀ pBranch = s₀ ∧
-      (Memory.spec 0).clientResult s₀ pBranch = newPZ.toNat ∧
+      Memory.FramedTriple w s₀ pBranch 1 ∅ (fun r t => r = newPZ.toNat ∧ t = s₀) ∧
       Fits w newPZ.toNat := by
     cases hsb : secondBest cZ st.price i₀ j₀ with
     | none =>
       rw [hsb] at hsec_spec
-      have hhs0 : sec.hasSecond = 0 := hsec_spec
       have hpj_mem : s₀.mem (ws.bPrice + j₀.val) = (st.price j₀).toNat := ham.hPrice j₀
       have hnp_eq : s₀.mem (ws.bPrice + j₀.val) + ws.eps = newPZ.toNat := by
         rw [hpj_mem]; have := hp_nn j₀
@@ -194,17 +182,9 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
       have hnp_fit : Fits w (s₀.mem (ws.bPrice + j₀.val) + ws.eps) := by
         rw [hpj_mem]; have := hp_nn j₀; have := hp_le j₀
         exact hfit_p.of_le (by omega)
-      refine ⟨fun _ => hnp_fit, fun hne => absurd hhs0 hne, ?_, ?_, ?_, ?_, hnp_eq ▸ hnp_fit⟩
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_left hhs0]
-        exact validHistory_read_bind (by omega) (validHistory_pure w _ _)
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_left hhs0]
-        exact memoryCost_read_bind_le fun _ _ => Nat.le_refl 0
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_left hhs0, clientState_bind_read, clientState_pure]
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_left hhs0, clientResult_bind_read, clientResult_pure, hnp_eq]
+      refine ⟨fun _ => hnp_fit, fun hne => absurd hsec_spec hne, ?_, hnp_eq ▸ hnp_fit⟩
+      simp only [pBranch, computeNewP, hsec_spec, ↓reduceIte]
+      framed_triple
     | some wVal =>
       rw [hsb] at hsec_spec
       obtain ⟨hhs1, hsv_z, hsv_le⟩ := hsec_spec
@@ -212,9 +192,7 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
       have hcj_mem : s₀.mem (rowBase + j₀.val) = C (i₀, j₀) := by
         dsimp only [rowBase]; rw [Nat.add_assoc]; exact ham.hC i₀ j₀
       have hw_ge_rc : redCost cZ st.price i₀ j₀ ≤ wVal := by
-        rw [secondBest, List.min?_eq_some_iff] at hsb
-        obtain ⟨hmem_w, _⟩ := hsb
-        obtain ⟨k_w, _, rfl⟩ := List.mem_map.mp hmem_w
+        obtain ⟨k_w, _, rfl⟩ := List.mem_map.mp (List.min?_eq_some_iff.mp hsb).1
         exact hj₀_min k_w
       have hcj_le : s₀.mem (rowBase + j₀.val) ≤ sec.secondVal := by
         rw [hcj_mem]; have := hp_nn j₀
@@ -227,42 +205,14 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
         hfit_p.of_le (by omega)
       have hfrb_j : Fits w (rowBase + j₀.val) :=
         hfit_ws.of_le (by dsimp only [rowBase]; omega)
-      refine ⟨fun h0 => absurd h0 hhs_ne, fun _ => ⟨hfrb_j, hcj_le, hnp_fit⟩,
-        ?_, ?_, ?_, ?_, hnp_eq ▸ hnp_fit⟩
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_right hhs_ne]
-        exact validHistory_read_bind (by dsimp only [rowBase]; omega) (validHistory_pure w _ _)
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_right hhs_ne]
-        exact memoryCost_read_bind_le fun _ _ => Nat.le_refl 0
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_right hhs_ne, clientState_bind_read, clientState_pure]
-      · dsimp only [pBranch, computeNewP]
-        rw [ite_eq_right hhs_ne, clientResult_bind_read, clientResult_pure, hnp_eq]
-  obtain ⟨hbr_pos, hbr_neg, hv_p, hmc_p, hs_p, hres_p, hfit_np⟩ := hpBranch
+      refine ⟨fun h0 => absurd h0 hhs_ne, fun _ => ⟨hfrb_j, hcj_le, hnp_fit⟩, ?_, hnp_eq ▸ hnp_fit⟩
+      simp only [pBranch, computeNewP, hhs_ne, ↓reduceIte]
+      framed_triple
+  obtain ⟨hbr_pos, hbr_neg, hp, hfit_np⟩ := hpBranch
   have hsafe_all : BidStepSafe w (ws, st.free.length) s₀ := by
-    unfold BidStepSafe
-    dsimp only
-    rw [hcurI]
-    change 1 ≤ st.free.length ∧ Fits w 1 ∧ Fits w (ws.bStack + (st.free.length - 1)) ∧
-      Fits w (i₀.val * ws.n) ∧ Fits w rowBase ∧
-      FindBestSafe w dBest s₀ ∧
-      FindSecondSafe w ⟨ws.n, rowBase, ws.bPrice, best.bestJ⟩
-        ((Memory.spec 0).clientState s₀ (findBestProg dBest)) ∧
-      Fits w (ws.bPrice + best.bestJ) ∧ Fits w (ws.bOwner + best.bestJ) ∧ _
-    rw [hs_b, hbj']
-    change _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _ ∧
-      (sec.hasSecond = 0 → Fits w (((Memory.spec 0).clientState s₀
-          (findSecondProg dSec)).mem (ws.bPrice + j₀.val) + ws.eps)) ∧
-      (sec.hasSecond ≠ 0 →
-        Fits w (rowBase + j₀.val) ∧
-          ((Memory.spec 0).clientState s₀ (findSecondProg dSec)).mem
-            (rowBase + j₀.val) ≤ sec.secondVal ∧
-          Fits w (sec.secondVal - ((Memory.spec 0).clientState s₀
-            (findSecondProg dSec)).mem (rowBase + j₀.val) + ws.eps))
-    rw [hs_s]
+    simp only [BidStepSafe, hcurI, hs_b, hbj, hs_s]
     exact ⟨by omega, hfit1, hfit_ws.of_le (by omega),
-      hfit_ws.of_le (by omega), hfit_ws.of_le (by dsimp only [rowBase]; omega),
+      hfit_ws.of_le (by omega), hfit_ws.of_le (by omega),
       hsafe_b, hsafe_s, hfit_ws.of_le (by omega), hfit_ws.of_le (by omega),
       hbr_pos, hbr_neg⟩
   have hst'_eq : bidStep cZ (ws.eps : ℤ) st =
@@ -271,169 +221,101 @@ theorem bidStepProg_spec {w W : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin ws.n 
         free := (st.owner j₀).toList ++ rest
         bids := st.bids + 1 } := by
     simp only [bidStep, hs_free, cZ, hbo, newPZ]
-  have hold_mem : s₀.mem (ws.bOwner + j₀.val) = (st.owner j₀).elim ws.n Fin.val :=
-    ham.hOwner j₀
   let s_mid : Memory.State :=
     ⟨Function.update (Function.update s₀.mem (ws.bPrice + j₀.val) newPZ.toNat)
       (ws.bOwner + j₀.val) i₀.val, s₀.frontier⟩
   have hold_s_mid : (Function.update s₀.mem (ws.bPrice + j₀.val) newPZ.toNat)
-      (ws.bOwner + j₀.val) = (st.owner j₀).elim ws.n Fin.val := by
-    rw [Function.update_of_ne (by omega)]
-    exact hold_mem
-  have hrun_state : (Memory.spec 0).clientState s₀ (bidStepProg (ws, st.free.length)) =
-      if (st.owner j₀).elim ws.n Fin.val = ws.n then
-        s_mid
-      else
-        ⟨Function.update s_mid.mem (ws.bStack + (st.free.length - 1))
-          ((st.owner j₀).elim ws.n Fin.val), s₀.frontier⟩ := by
-    unfold bidStepProg
-    dsimp only
-    rw [clientState_bind_read, hcurI, clientState_bind, hs_b, hbj, clientState_bind, hs_s]
-    change (Memory.spec 0).clientState s₀ (pBranch >>= _) = _
-    rw [clientState_bind, hs_p, hres_p, clientState_bind_write, clientState_bind_read]
-    dsimp only
-    simp only [hold_s_mid]
-    rw [clientState_bind_write]
-    split_ifs
-    · exact clientState_pure _ _
-    · rw [clientState_bind_write, clientState_pure]
-  have hrun_res : (Memory.spec 0).clientResult s₀ (bidStepProg (ws, st.free.length)) =
-      if (st.owner j₀).elim ws.n Fin.val = ws.n then
-        st.free.length - 1
-      else
-        st.free.length := by
-    unfold bidStepProg
-    dsimp only
-    rw [clientResult_bind_read, hcurI, clientResult_bind, hs_b, hbj, clientResult_bind, hs_s]
-    change (Memory.spec 0).clientResult s₀ (pBranch >>= _) = _
-    rw [clientResult_bind, hs_p, hres_p, clientResult_bind_write, clientResult_bind_read]
-    dsimp only
-    simp only [hold_s_mid]
-    rw [clientResult_bind_write]
-    split_ifs
-    · exact clientResult_pure _ _
-    · rw [clientResult_bind_write, clientResult_pure]
-  refine ⟨hsafe_all, ?_, ?_, ?_, ?_, ?_⟩
-  · -- ValidHistory
-    unfold bidStepProg
-    dsimp only
-    refine validHistory_read_bind (by omega) ?_
+      (ws.bOwner + j₀.val) = (st.owner j₀).elim ws.n Fin.val :=
+    (Function.update_of_ne (by omega) _ _).trans (ham.hOwner j₀)
+  let afterBid : Memory.State :=
+    match st.owner j₀ with
+    | none => s_mid
+    | some owner => ⟨Function.update s_mid.mem (ws.bStack + rest.length) owner.val, s₀.frontier⟩
+  have hb : Memory.FramedTriple w s₀ (findBestProg ⟨ws.n, rowBase, ws.bPrice⟩) (2 * ws.n) ∅
+      fun r t => r.bestJ = j₀.val ∧ t = s₀ :=
+    (Memory.FramedTriple.of_readOnly hv_b hs_b rfl hmc_b).mono le_rfl
+      fun _ _ h => ⟨by rw [h.1]; exact hbj, h.2⟩
+  have hs : Memory.FramedTriple w s₀ (findSecondProg dSec) (2 * ws.n) ∅
+      fun r t => r = sec ∧ t = s₀ := Memory.FramedTriple.of_readOnly hv_s hs_s rfl hmc_s
+  have hft : Memory.FramedTriple w s₀ (bidStepProg (ws, st.free.length)) (4 * ws.n + 6) Set.univ
+      fun r t => r = ((st.owner j₀).toList ++ rest).length ∧ t = afterBid := by
+    unfold bidStepProg; dsimp only
+    refine Memory.FramedTriple.read_bind (c := 4 * ws.n + 5) (by omega) ?_
     rw [hcurI]
-    refine validHistory_bind_step hv_b ?_
-    rw [hs_b, hbj]
-    refine validHistory_bind_step hv_s ?_
-    rw [hs_s]
-    change (Memory.spec w).ValidHistory s₀ ((Memory.spec w).clientHistory s₀ (pBranch >>= _))
-    refine validHistory_bind_step hv_p ?_
-    rw [hs_p, hres_p]
-    refine validHistory_write_bind (by omega) hfit_np ?_
-    refine validHistory_read_bind (by dsimp only; omega) ?_
-    dsimp only
-    simp only [hold_s_mid]
-    refine validHistory_write_bind (by dsimp only; omega) (hfit_ws.of_le (by omega)) ?_
-    refine validHistory_ite (fun _ => validHistory_pure w _ _) (fun hne => ?_)
-    have hold_lt : (st.owner j₀).elim ws.n Fin.val < ws.n := by
+    refine Memory.FramedTriple.mono (Memory.FramedTriple.call (c₂ := 2 * ws.n + 5) hb
+      (Set.empty_subset _) fun b t ⟨hbj', ht⟩ _ => ?_) (by omega) fun _ _ => id
+    subst t; rw [hbj']
+    framed_triple
+    · rename_i h; dsimp only at h; rw [hold_s_mid] at h
+      dsimp only [afterBid]
       cases ho : st.owner j₀ with
-      | none => simp [ho] at hne
-      | some p => exact p.isLt
-    exact validHistory_write_bind (by dsimp only; omega) (hfit_ws.of_le (by omega))
-      (validHistory_pure w _ _)
-  · -- memoryCost ≤ 4 * ws.n + 6
-    unfold bidStepProg
-    dsimp only
-    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hcurI,
-      memoryCost_bind', hs_b, hbj, memoryCost_bind', hs_s]
-    change 1 + (_ + (_ + memoryCost (pBranch >>= _) s₀)) ≤ _
-    rw [memoryCost_bind', hs_p, hres_p]
-    have htail_mc : memoryCost
-        (Memory.write (ws.bPrice + j₀.val) newPZ.toNat >>= fun _ =>
-          Memory.read (ws.bOwner + j₀.val) >>= fun oldOwner =>
-            Memory.write (ws.bOwner + j₀.val) i₀.val >>= fun _ =>
-              if oldOwner = ws.n then pure (st.free.length - 1)
-              else Memory.write (ws.bStack + (st.free.length - 1)) oldOwner >>=
-                fun _ => pure st.free.length) s₀ ≤ 4 :=
-      memoryCost_write_bind_le fun _ _ =>
-        memoryCost_read_bind_le fun _ _ =>
-          memoryCost_write_bind_le fun _ _ =>
-            memoryCost_ite_le (Nat.zero_le 1)
-              (memoryCost_write_bind_le fun _ _ => Nat.le_refl 0)
-    omega
+      | none => exact ⟨by simp [htop], rfl⟩
+      | some p => simp [ho, p.isLt.ne] at h
+    · dsimp only; rw [hold_s_mid]
+      cases st.owner j₀ with
+      | none => exact hfit_ws.of_le (by simp only [Option.elim_none]; omega)
+      | some p => exact hfit_ws.of_le (by have := p.isLt; simp only [Option.elim_some]; omega)
+    · rename_i h; dsimp only at h ⊢; rw [hold_s_mid] at h ⊢
+      dsimp only [afterBid, s_mid]
+      cases ho : st.owner j₀ with
+      | none => simp [ho] at h
+      | some p => rw [htop]; exact ⟨by simp [hsp_eq], rfl⟩
+  obtain ⟨hv, hmc, -, hrun_res, hrun_state⟩ := framedTriple_iff_realization.mp hft
+  refine ⟨hsafe_all, hv, hmc, ?_, ?_, ?_⟩
   · -- frontier unchanged
-    rw [hrun_state]
-    split_ifs <;> rfl
+    cases ho : st.owner j₀ <;> simp [hrun_state, afterBid, s_mid, ho]
   · -- clientResult = st'.free.length
     rw [hst'_eq, hrun_res]
-    cases ho : st.owner j₀ with
-    | none => simp [hsp_eq]
-    | some prevI =>
-      have hne : prevI.val ≠ ws.n := ne_of_lt prevI.isLt
-      simp [hne, hsp_eq]
   · -- AuctionMem ws C st' s'
     rw [hst'_eq, hrun_state]
-    have hs_mid_c : ∀ i j : Fin ws.n, s_mid.mem (ws.bC + (i.val * ws.n + j.val)) = C (i, j) :=
-      fun i j => by
-        have hlt_ij : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
-        dsimp only [s_mid]
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-        exact ham.hC i j
-    have hs_mid_owner : ∀ j : Fin ws.n,
-        s_mid.mem (ws.bOwner + j.val) =
-          (Function.update st.owner j₀ (some i₀) j).elim ws.n Fin.val := fun j => by
-      dsimp only [s_mid]
-      by_cases hj : j = j₀
-      · subst hj; simp
-      · have hne : j.val ≠ j₀.val := Fin.val_ne_of_ne hj
-        rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-          Function.update_of_ne hj]
-        exact ham.hOwner j
-    have hs_mid_price : ∀ j : Fin ws.n,
-        s_mid.mem (ws.bPrice + j.val) = (Function.update st.price j₀ newPZ j).toNat := fun j => by
-      dsimp only [s_mid]
-      rw [Function.update_of_ne (by omega)]
-      by_cases hj : j = j₀
-      · subst hj; simp
-      · have hne : j.val ≠ j₀.val := Fin.val_ne_of_ne hj
-        rw [Function.update_of_ne (by omega), Function.update_of_ne hj]
-        exact ham.hPrice j
     have hstack_tail : ∀ k (hk : k < rest.length),
         s₀.mem (ws.bStack + k) = (rest[rest.length - 1 - k]'(by omega)).val := fun k hk => by
-      have hk' : k < st.free.length := by rw [hsp_eq]; omega
-      have h := ham.hStack k hk'
-      simp only [hs_free, List.length_cons,
-        show rest.length + 1 - 1 - k = rest.length - k by omega,
-        show rest.length - k = (rest.length - 1 - k) + 1 by omega,
-        List.getElem_cons_succ] at h
-      exact h
-    cases ho : st.owner j₀ with
-    | none =>
-      simp only [Option.elim_none, ↓reduceIte, Option.toList_none, List.nil_append]
-      refine ⟨hs_mid_c, hs_mid_owner, hs_mid_price, fun k hk => ?_⟩
-      dsimp only [s_mid] at hk ⊢
+      have hidx : rest.length + 1 - 1 - k = (rest.length - 1 - k) + 1 := by omega
+      simpa only [hs_free, List.length_cons, hidx, List.getElem_cons_succ] using
+        ham.hStack k (by omega)
+    have hstack_mid (k : ℕ) : s_mid.mem (ws.bStack + k) = s₀.mem (ws.bStack + k) := by
+      dsimp only [s_mid]
       rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      exact hstack_tail k hk
-    | some prevI =>
-      have hne : prevI.val ≠ ws.n := ne_of_lt prevI.isLt
-      simp only [Option.elim_some, hne, ↓reduceIte, Option.toList_some, List.singleton_append]
-      refine ⟨fun i j => ?_, fun j => ?_, fun j => ?_, fun k hk => ?_⟩
-      · have hlt_ij : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
-        dsimp only
-        rw [Function.update_of_ne (by omega)]
-        exact hs_mid_c i j
-      · dsimp only
-        rw [Function.update_of_ne (by omega)]
-        exact hs_mid_owner j
-      · dsimp only
-        rw [Function.update_of_ne (by omega)]
-        exact hs_mid_price j
-      · simp only [List.length_cons] at hk ⊢
+    have hbeforeStack {address : ℕ} (h : address < ws.bStack) :
+        afterBid.mem address = s_mid.mem address := by
+      unfold afterBid
+      cases st.owner j₀ <;>
+        simp [Function.update_of_ne (by omega : address ≠ ws.bStack + rest.length)]
+    refine ⟨fun i j => ?_, fun j => ?_, fun j => ?_, fun k hk => ?_⟩
+    · have hlt_ij : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
+      rw [hbeforeStack (show ws.bC + (i.val * ws.n + j.val) < ws.bStack by omega)]
+      dsimp only [s_mid]
+      rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+      exact ham.hC i j
+    · have hj_lt := j.isLt
+      rw [hbeforeStack (by omega)]
+      dsimp only [s_mid]
+      rcases eq_or_ne j j₀ with rfl | hj
+      · simp
+      · rw [Function.update_of_ne (by simpa using Fin.val_ne_of_ne hj),
+          Function.update_of_ne (by omega), Function.update_of_ne hj]
+        exact ham.hOwner j
+    · have hj_lt := j.isLt
+      rw [hbeforeStack (by omega)]
+      dsimp only [s_mid]
+      rw [Function.update_of_ne (by omega)]
+      rcases eq_or_ne j j₀ with rfl | hj
+      · simp
+      · simp [hj, Fin.val_ne_of_ne hj, ham.hPrice j]
+    · dsimp only [afterBid]
+      revert hk
+      cases st.owner j₀ with
+      | none =>
+        simp only [Option.toList_none, List.nil_append]
+        exact fun hk => (hstack_mid k).trans (hstack_tail k hk)
+      | some prevI =>
+        simp only [Option.toList_some, List.singleton_append, List.length_cons]
+        intro hk
         rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt_r | rfl
-        · dsimp only [s_mid]
-          rw [Function.update_of_ne (by rw [hsp_eq]; omega), Function.update_of_ne (by omega),
-            Function.update_of_ne (by omega), hstack_tail k hlt_r]
-          simp only [show rest.length + 1 - 1 - k = (rest.length - 1 - k) + 1 by omega,
-            List.getElem_cons_succ]
-        · rw [show st.free.length - 1 = rest.length by rw [hsp_eq]; omega, Function.update_self]
-          simp only [Nat.add_sub_cancel, Nat.sub_self, List.getElem_cons_zero]
+        · rw [Function.update_of_ne (by omega), hstack_mid, hstack_tail k hlt_r]
+          have hpred : rest.length - 1 - k + 1 = rest.length - k := by omega
+          simp only [Nat.add_sub_cancel, ← hpred, List.getElem_cons_succ]
+        · simp
 
 end
 

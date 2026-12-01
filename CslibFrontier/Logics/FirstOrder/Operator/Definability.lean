@@ -157,9 +157,7 @@ theorem falsity : Definable (L := L) policy M I ρ (fun _ (_ : α → _) => Fals
 /-- Equality of two native first-order terms is uniformly definable. -/
 theorem equal (a b : L.Term α) :
     Definable (L := L) policy M I ρ (fun i v => a.realize (M := M i) v = b.realize v) := by
-  apply (ofFO (a.equal b)).congr
-  intro i v
-  simp
+  exact (ofFO (a.equal b)).congr fun _ _ => by simp
 
 /-- Equality of two free variables is an atomic synthesis rule. -/
 theorem var_eq (a b : α) : Definable (L := L) policy M I ρ (fun _ v => v a = v b) :=
@@ -169,9 +167,7 @@ theorem var_eq (a b : α) : Definable (L := L) policy M I ρ (fun _ v => v a = v
 theorem relation {k : ℕ} (r : L.Relations k) (args : Fin k → L.Term α) :
     Definable (L := L) policy M I ρ
       (fun i v => Structure.RelMap (M := M i) r (fun j => (args j).realize v)) := by
-  apply (ofFO (r.formula args)).congr
-  intro i v
-  simp
+  exact (ofFO (r.formula args)).congr fun _ _ => by simp
 
 /-- A base-language relation applied to free variables is an atomic synthesis rule. -/
 theorem relation_vars {k : ℕ} (r : L.Relations k) (args : Fin k → α) :
@@ -201,22 +197,14 @@ theorem rel_vars {k : ℕ} (r : RelVar Γ k) (args : Fin k → α) :
 /-- Unary free-relation application in vector notation is an atomic synthesis rule. -/
 theorem rel₁ (r : RelVar Γ 1) (a : α) :
     Definable (L := L) policy M I ρ (fun i v => ![v a] ∈ ρ i r) := by
-  apply (rel_vars r ![a]).congr
-  intro i v
-  have h : v ∘ ![a] = ![v a] := by
-    funext j
-    exact Fin.cases rfl (fun k => k.elim0) j
-  rw [h]
+  refine (rel_vars r ![a]).congr fun _ v => ?_
+  rw [show v ∘ ![a] = ![v a] from funext (Fin.forall_fin_one.2 rfl)]
 
 /-- Binary free-relation application in vector notation is an atomic synthesis rule. -/
 theorem rel₂ (r : RelVar Γ 2) (a b : α) :
     Definable (L := L) policy M I ρ (fun i v => ![v a, v b] ∈ ρ i r) := by
-  apply (rel_vars r ![a, b]).congr
-  intro i v
-  have h : v ∘ ![a, b] = ![v a, v b] := by
-    funext j
-    exact Fin.cases rfl (fun k => Fin.cases rfl (fun l => l.elim0) k) j
-  rw [h]
+  refine (rel_vars r ![a, b]).congr fun _ v => ?_
+  rw [show v ∘ ![a, b] = ![v a, v b] from funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)]
 
 end Definable
 

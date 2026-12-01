@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
-public import CslibFrontier.Crypto.Protocols.VOLE.BatchMulCheck
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
@@ -51,9 +50,7 @@ private theorem interpret_liftProver {n : ℕ} {α : Type}
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
       (fun _ => PMF.pure c.senderView)) program := by
   rw [liftProver, OracleComp.interpret_interpret]
-  congr 1 with q : 1
-  rcases q with q | q <;>
-    simp [OracleComp.sumHandler, ProbOracleComp.query]
+  congr 1 with (_ | _) <;> simp [OracleComp.sumHandler, ProbOracleComp.query]
 
 /-- The actual malicious sender, including initialization, private coins and repeated setup reads,
 uses only its two vectors. Its first message is fixed before weights, and its complete adaptive
@@ -110,31 +107,21 @@ theorem circuitVerify_sample_iff (C : Circuit (arithSignature F) (p + k) m)
   rw [circuitVerify, decide_eq_true_eq]
   apply and_congr
   · let rows : (Fin p ⊕ Fin C.size ⊕ Fin m) ≃ Fin (p + (C.size + m)) :=
-      (Equiv.sumCongr (Equiv.refl _) finSumFinEquiv).trans finSumFinEquiv
+      (Equiv.sumCongr (.refl _) finSumFinEquiv).trans finSumFinEquiv
     change (∀ i, (circuitLinearCoeffs C *ᵥ
-      voleAdjustReceiver (Fin.init (voleSample u v delta).w) first.1 delta) (rows.symm i) =
+      voleAdjustReceiver (Fin.init (voleSample u v delta).w) first.1
+        (voleSample u v delta).delta) (rows.symm i) =
       circuitLinearTargets C statement.1 statement.2 (rows.symm i) * delta +
         first.2 (rows.symm i)) ↔ _
-    have hlinear (row : Fin p ⊕ Fin C.size ⊕ Fin m) :
-        (circuitLinearCoeffs C *ᵥ
-          voleAdjustReceiver (Fin.init (voleSample u v delta).w) first.1 delta) row =
-        (circuitLinearCoeffs C *ᵥ (Fin.init u + first.1)) row * delta +
-          (circuitLinearCoeffs C *ᵥ Fin.init v) row :=
-      circuitLinear_adjusted C _ (valid_voleSample u v delta) first.1 row
-    simp only [hlinear]
-    constructor
-    · intro h row
-      simpa only [Equiv.symm_apply_apply] using h (rows row)
-    · intro h i
-      exact h (rows.symm i)
+    simp_rw [circuitLinear_adjusted C (voleSample u v delta) (valid_voleSample u v delta) first.1]
+    exact ⟨fun h row => by simpa only [Equiv.symm_apply_apply, voleSample] using h (rows row),
+      fun h i => h (rows.symm i)⟩
   · have hadjust : voleAdjustReceiver (Fin.init (voleSample u v delta).w) first.1 delta =
         fun j => (Fin.init u + first.1) j * delta + v j.castSucc := by
-      funext j
+      ext j
       simp only [voleAdjustReceiver, Fin.init, voleSample, Pi.add_apply]
       ring
-    rw [maskedMulCheckValue]
-    simp only [VOLECorrelation.receiverView]
-    simp only [voleSample] at hadjust ⊢
+    simp only [maskedMulCheckValue, VOLECorrelation.receiverView, voleSample] at hadjust ⊢
     rw [hadjust]
     change _ + (u (Fin.last _) * delta + v (Fin.last _)) = _ ↔ _
     constructor <;> intro h <;> linear_combination h
@@ -168,16 +155,12 @@ theorem toOuterMeasure_circuitVerify_le (C : Circuit (arithSignature F) (p + k) 
       circuitLinearTargets C statement.1 statement.2
   · have hmul : ∃ i : CircuitMulGate C,
         a (circuitMulInput C i 0) * a (circuitMulInput C i 1) ≠ a (circuitMulOutput C i) := by
-      by_contra h
-      push Not at h
-      exact hfalse (exists_witness_of_circuitChecks C statement.1 statement.2 a hlinear h)
-    have hbound := toOuterMeasure_voleMulCheck_batch_le
-      (fun i => a (circuitMulInput C i 0)) (fun i => a (circuitMulInput C i 1))
-      (fun i => a (circuitMulOutput C i)) (fun i => v (circuitMulInput C i 0).castSucc)
-      (fun i => v (circuitMulInput C i 1).castSucc) (fun i => v (circuitMulOutput C i).castSucc)
-      (fun r => (reply r).map fun ab =>
-        (ab.1 - u (Fin.last _), ab.2 - v (Fin.last _))) hmul
-    simp only [pmf_norm] at hbound ⊢
+      contrapose! hfalse
+      exact exists_witness_of_circuitChecks C statement.1 statement.2 a hlinear hfalse
+    have hbound := toOuterMeasure_maskedMulCheckValue_le (Function.Embedding.refl F)
+      (fun i => circuitMulInput C i 0) (fun i => circuitMulInput C i 1)
+      (circuitMulOutput C) u v first.1 hmul reply
+    simp only [pmf_norm, Function.Embedding.refl_apply] at hbound ⊢
     refine le_trans ?_ hbound
     rw [PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
     refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ zero_le
@@ -186,38 +169,26 @@ theorem toOuterMeasure_circuitVerify_le (C : Circuit (arithSignature F) (p + k) 
     change ((PMF.uniformOfFintype F).map _).toOuterMeasure {true} ≤
       ((PMF.uniformOfFintype F).map _).toOuterMeasure {true}
     rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_map_apply]
-    apply MeasureTheory.measure_mono
-    intro delta hdelta
-    exact decide_eq_true ((circuitVerify_sample_iff C statement u v first r ab delta).mp hdelta).2
-  · have hsmall : (do
-        let r ← PMF.uniformOfFintype (CircuitMulGate C → F)
-        let ab ← reply r
-        let delta ← PMF.uniformOfFintype F
-        return circuitVerify C statement (voleSample u v delta).receiverView first r ab
-      ).toOuterMeasure {true} ≤ (Fintype.card F : ℝ≥0∞)⁻¹ := by
-      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-      apply PMF.toOuterMeasure_bind_le
-      intro r
-      apply PMF.toOuterMeasure_bind_le
-      intro ab
-      let rows : (Fin p ⊕ Fin C.size ⊕ Fin m) ≃ Fin (p + (C.size + m)) :=
-        (Equiv.sumCongr (Equiv.refl _) finSumFinEquiv).trans finSumFinEquiv
-      have hne : circuitLinearTargets C statement.1 statement.2 ∘ rows.symm ≠
-          (circuitLinearCoeffs C *ᵥ a) ∘ rows.symm := by
-        intro h
-        apply hlinear
-        funext row
-        simpa using (congrFun h (rows row)).symm
-      refine le_trans ?_ (toOuterMeasure_voleVerifyOpening_le
-        (v := (circuitLinearCoeffs C *ᵥ Fin.init v) ∘ rows.symm)
-        (v' := first.2 ∘ rows.symm) hne)
-      change ((PMF.uniformOfFintype F).map _).toOuterMeasure {true} ≤ _
-      rw [PMF.toOuterMeasure_map_apply]
-      apply MeasureTheory.measure_mono
-      intro delta hdelta i
-      exact ((circuitVerify_sample_iff C statement u v first r ab delta).mp hdelta).1
-        (rows.symm i)
-    exact hsmall.trans (le_add_right le_rfl)
+    refine MeasureTheory.measure_mono fun delta hdelta => ?_
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, circuitVerify, decide_eq_true_eq,
+      VOLECorrelation.receiverView, voleSample] at hdelta ⊢
+    exact (of_decide_eq_true hdelta).2
+  · refine le_trans ?_ (le_add_right le_rfl)
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    refine PMF.toOuterMeasure_bind_le _ _ _ fun r =>
+      PMF.toOuterMeasure_bind_le _ _ _ fun ab => ?_
+    let rows : (Fin p ⊕ Fin C.size ⊕ Fin m) ≃ Fin (p + (C.size + m)) :=
+      (Equiv.sumCongr (.refl _) finSumFinEquiv).trans finSumFinEquiv
+    have hne : circuitLinearTargets C statement.1 statement.2 ∘ rows.symm ≠
+        (circuitLinearCoeffs C *ᵥ a) ∘ rows.symm := fun h =>
+      hlinear (funext fun row => by simpa using (congrFun h (rows row)).symm)
+    refine le_trans ?_ (toOuterMeasure_voleVerifyOpening_le
+      (v := (circuitLinearCoeffs C *ᵥ Fin.init v) ∘ rows.symm)
+      (v' := first.2 ∘ rows.symm) hne)
+    change ((PMF.uniformOfFintype F).map _).toOuterMeasure {true} ≤ _
+    rw [PMF.toOuterMeasure_map_apply]
+    exact MeasureTheory.measure_mono fun delta hdelta i =>
+      ((circuitVerify_sample_iff C statement u v first r ab delta).mp hdelta).1 (rows.symm i)
 
 
 /-- Information-theoretic soundness for the public circuit language in the actual cached VOLE
@@ -232,14 +203,8 @@ theorem circuitCheck_sound (C : Circuit (arithSignature F) (p + k) m) :
   intro statement hfalse α P
   rw [circuitCheck_eval_execute]
   simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  apply PMF.toOuterMeasure_bind_le
-  intro u
-  apply PMF.toOuterMeasure_bind_le
-  intro v
-  apply PMF.toOuterMeasure_bind_le
-  intro st
-  apply PMF.toOuterMeasure_bind_le
-  intro first
+  refine PMF.toOuterMeasure_bind_le _ _ _ fun u => PMF.toOuterMeasure_bind_le _ _ _ fun v =>
+    PMF.toOuterMeasure_bind_le _ _ _ fun st => PMF.toOuterMeasure_bind_le _ _ _ fun first => ?_
   let senderLaw {β : Type} := OracleComp.interpret (m := PMF) (α := β)
     (OracleComp.sumHandler ProbComp.unifOracle (fun _ : Unit => PMF.pure (u, v)))
   have hbound := toOuterMeasure_circuitVerify_le C statement hfalse u v first.1

@@ -82,9 +82,6 @@ theorem tokens_conj (l : List (QBF ℕ)) :
   | nil => rfl
   | cons φ l ih => simpa [conj, tokens] using ih
 
-private theorem tokens_imp (φ ψ : QBF ℕ) :
-    (imp φ ψ).tokens = (Kind.or, 0) :: (Kind.not, 0) :: (φ.tokens ++ ψ.tokens) := rfl
-
 theorem tokens_iff (φ ψ : QBF ℕ) : (iff φ ψ).tokens =
     (Kind.or, 0) :: (Kind.and, 0) :: (φ.tokens ++ ψ.tokens ++
       ((Kind.and, 0) :: (Kind.not, 0) :: (φ.tokens ++ (Kind.not, 0) :: ψ.tokens))) := by
@@ -97,14 +94,15 @@ theorem tokens_lit (v : ℕ) (b : Bool) :
 theorem tokens_ofCNF (φ : CNF ℕ) : (ofCNF φ).tokens = φ.flatMap (fun c => (Kind.and, 0) ::
     (c.flatMap (fun l => (Kind.or, 0) :: (lit l.1 l.2).tokens) ++ [(Kind.bot, 0)])) ++
       [(Kind.top, 0)] := by
-  have hc (c : Clause ℕ) : (ofClause c).tokens =
-      c.flatMap (fun l => (Kind.or, 0) :: (lit l.1 l.2).tokens) ++ [(Kind.bot, 0)] := by
-    induction c with
-    | nil => rfl
-    | cons l c ih => simpa [ofClause, tokens] using ih
   induction φ with
   | nil => rfl
-  | cons c φ ih => simpa [ofCNF, tokens, hc] using ih
+  | cons c φ ih =>
+    have hc : (ofClause c).tokens =
+        c.flatMap (fun l => (Kind.or, 0) :: (lit l.1 l.2).tokens) ++ [(Kind.bot, 0)] := by
+      induction c with
+      | nil => rfl
+      | cons _ _ ihc => simpa [ofClause, tokens] using ihc
+    simpa [ofCNF, tokens, hc] using ih
 
 end Cslib.Logic.PL.QBF
 
@@ -139,12 +137,9 @@ theorem blockVar_inj {k k' i i' j j' : ℕ} (hk : k < 3) (hk' : k' < 3)
 private theorem blockVar_mem_blockVars {w k k' i i' j : ℕ} (hk : k < 3) (hk' : k' < 3) :
     blockVar k i j ∈ blockVars w k' i' ↔ k = k' ∧ i = i' ∧ j < w := by
   simp only [blockVars, List.mem_map, List.mem_range]
-  constructor
-  · rintro ⟨j', hj', h⟩
-    obtain ⟨rfl, rfl, rfl⟩ := blockVar_inj hk' hk h
-    exact ⟨rfl, rfl, hj'⟩
-  · rintro ⟨rfl, rfl, hj⟩
-    exact ⟨j, hj, rfl⟩
+  refine ⟨fun ⟨j', hj', h⟩ => ?_, fun ⟨rfl, rfl, hj⟩ => ⟨j, hj, rfl⟩⟩
+  obtain ⟨rfl, rfl, rfl⟩ := blockVar_inj hk' hk h
+  exact ⟨rfl, rfl, hj'⟩
 
 private theorem nodup_blockVars (w kind i : ℕ) (hk : kind < 3) : (blockVars w kind i).Nodup :=
   List.nodup_range.map fun _ _ h => (blockVar_inj hk hk h).2.2
@@ -153,9 +148,8 @@ private theorem nodup_blockVars (w kind i : ℕ) (hk : kind < 3) : (blockVars w 
 theorem nodup_blockVars_append (w i : ℕ) : (blockVars w 0 i ++ blockVars w 1 i).Nodup := by
   refine List.nodup_append.mpr ⟨nodup_blockVars w 0 i (by omega),
     nodup_blockVars w 1 i (by omega), fun a ha b hb hab => ?_⟩
-  simp only [blockVars, List.mem_map] at ha hb
-  obtain ⟨j, -, rfl⟩ := ha
-  obtain ⟨j', -, rfl⟩ := hb
+  obtain ⟨j, -, rfl⟩ := List.mem_map.mp ha
+  obtain ⟨j', -, rfl⟩ := List.mem_map.mp hb
   exact absurd (blockVar_inj (by omega) (by omega) hab).1 (by omega)
 
 /-- Assignments agreeing outside a list of variables that misses a block hold the same word in
@@ -183,9 +177,7 @@ private theorem exists_agree_block (σ : ℕ → Bool) {w : ℕ} (i : ℕ) {u v 
       block τ w 0 i = u ∧ block τ w 1 i = v := by
   obtain ⟨τ, hτ, h⟩ := exists_agree_map_eq σ (nodup_blockVars_append w i) (bs := u ++ v)
     (by simp [blockVars, hu, hv])
-  rw [List.map_append] at h
-  obtain ⟨h₁, h₂⟩ := List.append_inj h (by simp [blockVars, hu])
-  exact ⟨τ, hτ, h₁, h₂⟩
+  exact ⟨τ, hτ, List.append_inj (List.map_append .. ▸ h) (by simp [block, blockVars, hu])⟩
 
 /-- Any word of width `w` can be held by a block, keeping the other variables. -/
 private theorem exists_agree_block_one (σ : ℕ → Bool) {w k : ℕ} (hk : k < 3) (i : ℕ) {u : List Bool}
@@ -222,9 +214,8 @@ theorem mem_freeVars_eqBlock {w k i k' i' x : ℕ} (hx : x ∈ (eqBlock w k i k'
   simp only [eqBlock, QBF.mem_freeVars_conj, List.mem_map, List.mem_range] at hx
   obtain ⟨_, ⟨j, hj, rfl⟩, hx⟩ := hx
   simp only [QBF.freeVars_iff, QBF.freeVars_var, Finset.mem_union, Finset.mem_singleton] at hx
-  rcases hx with rfl | rfl
-  · exact .inl (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
-  · exact .inr (List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
+  exact hx.imp (fun (h : x = _) => h.symm ▸ List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
+    (fun (h : x = _) => h.symm ▸ List.mem_map.mpr ⟨j, List.mem_range.mpr hj, rfl⟩)
 
 private theorem mem_freeVars_isBlock {w k i x : ℕ} {u : List Bool}
     (hx : x ∈ (isBlock w k i u).freeVars) :
@@ -261,60 +252,43 @@ theorem eval_midpoint {e : List Bool → List Bool → Bool} {w : ℕ} {base : Q
   | zero => exact hbase σ
   | succ i ih =>
     -- blocks of level `i + 1` are untouched by the quantifiers of level `i`
-    have hlow : ∀ k < 3, ∀ k' < 2, ∀ j < w, blockVar k (i + 1) j ∉
-        blockVars w 0 i ++ blockVars w 1 i := by
-      intro k hk k' _ j _ h
+    have hlow {τ₁ τ₂} (hτ : ∀ x ∉ blockVars w 0 i ++ blockVars w 1 i, τ₂ x = τ₁ x)
+        {k} (hk : k < 3) : block τ₂ w k (i + 1) = block τ₁ w k (i + 1) := by
+      refine block_eq_of_agree hτ fun _ _ h => ?_
       rcases List.mem_append.mp h with h | h <;>
-        · obtain ⟨-, h, -⟩ := (blockVar_mem_blockVars hk (by omega)).mp h
-          omega
-    have hmid : ∀ k < 2, ∀ j < w, blockVar k (i + 1) j ∉ blockVars w 2 (i + 1) := by
-      intro k hk j _ h
-      obtain ⟨h, -, -⟩ := (blockVar_mem_blockVars (by omega) (by omega)).mp h
-      omega
+        exact absurd ((blockVar_mem_blockVars hk (by omega)).mp h).2.1 (by omega)
+    have hmid {τ} (hτ : ∀ x ∉ blockVars w 2 (i + 1), τ x = σ x) {k} (hk : k < 2) :
+        block τ w k (i + 1) = block σ w k (i + 1) := by
+      refine block_eq_of_agree hτ fun _ _ h => ?_
+      exact absurd ((blockVar_mem_blockVars (Nat.lt_succ_of_lt hk) (Nat.lt_succ_self 2)).mp h).1
+        (by omega)
     rw [Bool.eq_iff_iff, midpoint, QBF.eval_exs_eq_true_iff]
     simp only [reach, List.any_eq_true, Bool.and_eq_true, BitString.mem_enumList]
     constructor
     · rintro ⟨τ₁, hτ₁, h⟩
       rw [QBF.eval_alls_eq_true_iff] at h
-      have hsrc := block_eq_of_agree hτ₁ (hmid 0 (by omega))
-      have hdst := block_eq_of_agree hτ₁ (hmid 1 (by omega))
       -- the halves, for the words held by the source and target blocks of level `i`
-      have hhalf : ∀ u v, u.length = w → v.length = w →
-          ((u = block σ w 0 (i + 1) ∧ v = block τ₁ w 2 (i + 1)) ∨
-            (u = block τ₁ w 2 (i + 1) ∧ v = block σ w 1 (i + 1))) → reach e w i u v = true := by
-        intro u v hu hv huv
+      have hhalf {u v : List Bool} (hu : u.length = w) (hv : v.length = w)
+          (huv : (u = block σ w 0 (i + 1) ∧ v = block τ₁ w 2 (i + 1)) ∨
+            (u = block τ₁ w 2 (i + 1) ∧ v = block σ w 1 (i + 1))) :
+          reach e w i u v = true := by
         obtain ⟨τ₂, hτ₂, h₁, h₂⟩ := exists_agree_block τ₁ i hu hv
-        have := h τ₂ hτ₂
-        rw [QBF.eval_imp, Bool.or_eq_true, Bool.not_eq_true', ih, h₁, h₂] at this
-        refine this.resolve_left ?_
-        simp only [halves, QBF.eval_or, QBF.eval_and, eval_eqBlock, h₁, h₂,
-          block_eq_of_agree hτ₂ (hlow 0 (by omega) 0 (by omega)),
-          block_eq_of_agree hτ₂ (hlow 1 (by omega) 0 (by omega)),
-          block_eq_of_agree hτ₂ (hlow 2 (by omega) 0 (by omega)), hsrc, hdst]
-        rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp
-      exact ⟨block τ₁ w 2 (i + 1), length_block .., hhalf _ _ (length_block ..)
-        (length_block ..) (.inl ⟨rfl, rfl⟩), hhalf _ _ (length_block ..) (length_block ..)
-        (.inr ⟨rfl, rfl⟩)⟩
+        rcases huv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+          simpa [QBF.eval_imp, halves, QBF.eval_or, QBF.eval_and, eval_eqBlock,
+            hlow hτ₂, hmid hτ₁, h₁, h₂, ih] using h τ₂ hτ₂
+      exact ⟨block τ₁ w 2 (i + 1), length_block ..,
+        hhalf (length_block ..) (length_block ..) (.inl ⟨rfl, rfl⟩),
+        hhalf (length_block ..) (length_block ..) (.inr ⟨rfl, rfl⟩)⟩
     · rintro ⟨m, hm, h₁, h₂⟩
       obtain ⟨τ₁, hτ₁, hτm⟩ := exists_agree_block_one σ (k := 2) (by omega) (i + 1) hm
-      have hsrc := block_eq_of_agree hτ₁ (hmid 0 (by omega))
-      have hdst := block_eq_of_agree hτ₁ (hmid 1 (by omega))
       refine ⟨τ₁, hτ₁, (QBF.eval_alls_eq_true_iff ..).mpr fun τ₂ hτ₂ => ?_⟩
-      rw [QBF.eval_imp, Bool.or_eq_true, Bool.not_eq_true', ih]
-      by_cases hh : (halves w i).eval τ₂ = true
-      · right
-        simp only [halves, QBF.eval_or, QBF.eval_and, eval_eqBlock,
-          block_eq_of_agree hτ₂ (hlow 0 (by omega) 0 (by omega)),
-          block_eq_of_agree hτ₂ (hlow 1 (by omega) 0 (by omega)),
-          block_eq_of_agree hτ₂ (hlow 2 (by omega) 0 (by omega)), hsrc, hdst, hτm,
-          Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hh
-        rcases hh with ⟨ha, hb⟩ | ⟨ha, hb⟩
-        · rw [ha, hb]
-          exact h₁
-        · rw [ha, hb]
-          exact h₂
-      · left
-        simpa using hh
+      rw [QBF.eval_imp, ih]
+      cases hh : (halves w i).eval τ₂
+      · rfl
+      · have hh' : (block τ₂ w 0 i = block σ w 0 (i + 1) ∧ block τ₂ w 1 i = m) ∨
+            (block τ₂ w 0 i = m ∧ block τ₂ w 1 i = block σ w 1 (i + 1)) := by
+          simpa [halves, QBF.eval_or, QBF.eval_and, eval_eqBlock, hlow hτ₂, hmid hτ₁, hτm] using hh
+        simpa using hh'.elim (fun ⟨ha, hb⟩ => ha ▸ hb ▸ h₁) fun ⟨ha, hb⟩ => ha ▸ hb ▸ h₂
 
 /-- The free variables of the midpoint formula of level `i` lie in the source and target blocks
 of level `i`, as soon as those of the formula of level `0` lie in the blocks of level `0`. -/
@@ -348,12 +322,9 @@ theorem eval_savitchFormula {e : List Bool → List Bool → Bool} {w : ℕ} {ba
   rw [Bool.eq_iff_iff, savitchFormula, QBF.eval_exs_eq_true_iff]
   simp only [QBF.eval_and, Bool.and_eq_true, eval_isBlock _ _ _ hu, eval_isBlock _ _ _ hv,
     decide_eq_true_eq, eval_midpoint hbase]
-  constructor
-  · rintro ⟨τ, -, rfl, rfl, h⟩
-    exact h
-  · intro h
-    obtain ⟨τ, hτ, rfl, rfl⟩ := exists_agree_block σ d hu hv
-    exact ⟨τ, hτ, rfl, rfl, h⟩
+  exact ⟨fun ⟨_, _, h₁, h₂, h⟩ => h₁ ▸ h₂ ▸ h, fun h =>
+    let ⟨τ, hτ, h₁, h₂⟩ := exists_agree_block σ d hu hv
+    ⟨τ, hτ, h₁, h₂, h₁.symm ▸ h₂.symm ▸ h⟩⟩
 
 /-- **Savitch's formula is closed**, as soon as the free variables of the formula of level `0` lie
 in the source and target blocks of level `0`. -/
@@ -363,11 +334,9 @@ theorem closed_savitchFormula {w : ℕ} {base : QBF ℕ}
   refine Finset.eq_empty_of_forall_notMem fun x hx => ?_
   simp only [savitchFormula, QBF.freeVars_exs, QBF.freeVars_and, Finset.mem_sdiff,
     Finset.mem_union, List.mem_toFinset, List.mem_append] at hx
-  obtain ⟨hx, hblock⟩ := hx
-  rcases hx with hx | hx | hx
-  · exact hblock (.inl (mem_freeVars_isBlock hx))
-  · exact hblock (.inr (mem_freeVars_isBlock hx))
-  · exact hblock (mem_freeVars_midpoint hbase d x hx)
+  rcases hx with ⟨hx | hx | hx, hblock⟩
+  exacts [hblock (.inl (mem_freeVars_isBlock hx)), hblock (.inr (mem_freeVars_isBlock hx)),
+    hblock (mem_freeVars_midpoint hbase d x hx)]
 
 /-! ### Tokens of the midpoint formulas -/
 
@@ -396,7 +365,7 @@ def levelTokens (w i : ℕ) : List (QBF.Kind × ℕ) :=
 
 private theorem tokens_midpoint_succ (w : ℕ) (base : QBF ℕ) (i : ℕ) :
     (midpoint w base (i + 1)).tokens = levelTokens w i ++ (midpoint w base i).tokens := by
-  simp only [midpoint, QBF.tokens_exs, QBF.tokens_alls, QBF.tokens_imp, levelTokens,
+  simp only [midpoint, QBF.tokens_exs, QBF.tokens_alls, QBF.imp, levelTokens,
     List.append_assoc, List.cons_append, QBF.tokens]
 
 /-- The tokens of the midpoint formula of level `d`: the levels from `d` down to `1`, then the

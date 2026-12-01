@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.FirstOrder.Raw.Interpret
 public import CslibFrontier.Logics.FirstOrder.Raw.Sentence
 public import Mathlib.Basic.Finite.Sum
 import Mathlib.Basic.Finite.Prod
+import Mathlib.Data.List.MinMax
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -139,8 +140,7 @@ theorem realize_tupleGadget {G : Type*} {E : G → G → Prop} {B : ℕ} {args :
     obtain ⟨b1, b2, b3, b4, b5⟩ := hb
     refine ⟨fun i => w' (B + i), b1, fun i hi => b2 i (by omega), b3, fun m hm => ?_,
       fun i hi => ?_⟩
-    · have := b4 m hm
-      rwa [show B + args.length - 1 = B + (args.length - 1) by omega] at this
+    · simpa only [show B + args.length - 1 = B + (args.length - 1) by omega] using b4 m hm
     have hx : args[i] < B := hB _ (List.getElem_mem hi)
     have := b5 i hi
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some,
@@ -186,7 +186,8 @@ modules.) -/
 instance instFiniteTupleVertex [Finite M] : Finite (TupleVertex I K) := by
   have : Finite {l : List M // l.length ≤ K} := (List.finite_length_le M K).to_subtype
   refine Finite.of_injective (β := {l : List M // l.length ≤ K} × Fin (K + 1))
-    (fun q => (⟨q.1.1, q.2.1⟩, ⟨q.1.2, by have := q.2.1; have := q.2.2.1; omega⟩)) ?_
+    (fun q => (⟨q.val.1, q.property.1⟩,
+      ⟨q.val.2, by have := q.property.1; have := q.property.2.1; omega⟩)) ?_
   rintro ⟨⟨l, j⟩, h⟩ ⟨⟨l', j'⟩, h'⟩ he
   simp only [Prod.mk.injEq, Subtype.mk.injEq, Fin.mk.injEq] at he
   obtain ⟨rfl, rfl⟩ := he
@@ -194,11 +195,11 @@ instance instFiniteTupleVertex [Finite M] : Finite (TupleVertex I K) := by
 
 /-- Underlying tuple `q.1.1` of a gadget vertex `q : TupleVertex I K`. -/
 abbrev TupleVertex.elems {I : ℕ → List M → Prop} {K : ℕ} (q : TupleVertex I K) : List M :=
-  q.1.1
+  q.val.1
 
 /-- Position index `q.1.2` of a gadget vertex `q : TupleVertex I K`. -/
 abbrev TupleVertex.index {I : ℕ → List M → Prop} {K : ℕ} (q : TupleVertex I K) : ℕ :=
-  q.1.2
+  q.val.2
 
 /-- The tuple graph on `M ⊕ TupleVertex I K`: loops on `M`, chain edges
 `(l, j + 1) → (l, j)`, and coordinate edges `(l, j) → l[j]`. -/
@@ -218,17 +219,17 @@ theorem isTupleGadget_tupleGraph_iff {bs : List M} (h0 : 0 < bs.length) (hK : bs
     have hinr : ∀ i < bs.length, ∃ q, u i = .inr q := by
       intro i hi
       rcases h : u i with a | q
-      · exact (g1 i hi (by rw [h]; exact rfl)).elim
-      · exact ⟨q, rfl⟩
+      exacts [(g1 i hi (by rw [h]; exact rfl)).elim, ⟨q, rfl⟩]
     obtain ⟨q0, hq0⟩ := hinr 0 h0
-    have hj0 : q0.1.2 = 0 := by
+    have hj0 : q0.val.2 = 0 := by
       by_contra hne
-      have hv : q0.1.2 - 1 < q0.1.1.length := by have := q0.2.2.1; omega
-      refine g3 (.inr ⟨(q0.1.1, q0.1.2 - 1), q0.2.1, hv, q0.2.2.2⟩) (fun h => ?_) ?_
+      have hv : q0.val.2 - 1 < q0.val.1.length := by have := q0.property.2.1; omega
+      refine g3 (.inr ⟨(q0.val.1, q0.val.2 - 1), q0.property.1, hv, q0.property.2.2⟩)
+        (fun h => ?_) ?_
       · simp only [tupleGraph, TupleVertex.index] at h; omega
       · rw [hq0]; exact ⟨rfl, by simp only [TupleVertex.index]; omega⟩
     have hchain : ∀ i < bs.length,
-        ∃ q : TupleVertex I K, u i = .inr q ∧ q.1.1 = q0.1.1 ∧ q.1.2 = i := by
+        ∃ q : TupleVertex I K, u i = .inr q ∧ q.val.1 = q0.val.1 ∧ q.val.2 = i := by
       intro i hi
       induction i with
       | zero => exact ⟨q0, hq0, rfl, hj0⟩
@@ -239,24 +240,24 @@ theorem isTupleGadget_tupleGraph_iff {bs : List M} (h0 : 0 < bs.length) (hK : bs
         rw [hq, hq'] at this
         exact ⟨q', hq', this.1.trans hl, by
           have h2 := this.2; dsimp only [TupleVertex.index] at h2; omega⟩
-    have hlen : q0.1.1.length = bs.length := by
+    have hlen : q0.val.1.length = bs.length := by
       obtain ⟨q, hq, hl, hj⟩ := hchain (bs.length - 1) (by omega)
-      have h1 : bs.length ≤ q0.1.1.length := by have := q.2.2.1; rw [hl] at this; omega
+      have h1 : bs.length ≤ q0.val.1.length := by have := q.property.2.1; rw [hl] at this; omega
       by_contra hne
-      have hv : bs.length < q0.1.1.length := by omega
-      refine g4 (.inr ⟨(q0.1.1, bs.length), q0.2.1, hv, q0.2.2.2⟩) (fun h => ?_) ?_
+      have hv : bs.length < q0.val.1.length := by omega
+      refine g4 (.inr ⟨(q0.val.1, bs.length), q0.property.1, hv, q0.property.2.2⟩) (fun h => ?_) ?_
       · simp only [tupleGraph, TupleVertex.index] at h; omega
       · rw [hq]; exact ⟨hl.symm, by simp only [TupleVertex.index]; omega⟩
-    have hl : q0.1.1 = bs := by
+    have hl : q0.val.1 = bs := by
       apply List.ext_getElem hlen
       intro i h1 h2
       obtain ⟨q, hq, hql, hqj⟩ := hchain i h2
       have := g5 i h2
       rw [hq] at this
-      change q.1.1[q.1.2]? = some bs[i] at this
+      change q.val.1[q.val.2]? = some bs[i] at this
       rw [hql, hqj, List.getElem?_eq_getElem h1] at this
       exact Option.some_injective _ this
-    rw [← hl]; exact q0.2.2.2
+    rw [← hl]; exact q0.property.2.2
   · intro hI
     let vt : ℕ → TupleVertex I K := fun i =>
       ⟨(bs, min i (bs.length - 1)), hK, by simp only; omega, hI⟩
@@ -266,11 +267,11 @@ theorem isTupleGadget_tupleGraph_iff {bs : List M} (h0 : 0 < bs.length) (hK : bs
     · exact ⟨rfl, by simp only [vt, TupleVertex.index]; omega⟩
     · rcases m with a | q
       · exact hm rfl
-      · change bs = q.1.1 ∧ min 0 (bs.length - 1) = q.1.2 + 1 at h; omega
+      · change bs = q.val.1 ∧ min 0 (bs.length - 1) = q.val.2 + 1 at h; omega
     · rcases m with a | q
       · exact hm rfl
-      · change q.1.1 = bs ∧ q.1.2 = min (bs.length - 1) (bs.length - 1) + 1 at h
-        have := q.2.2.1
+      · change q.val.1 = bs ∧ q.val.2 = min (bs.length - 1) (bs.length - 1) + 1 at h
+        have := q.property.2.1
         rw [h.1] at this
         omega
     · change bs[min i (bs.length - 1)]? = some bs[i]
@@ -314,34 +315,21 @@ theorem atoms_toGraph (B : ℕ) (ψ : RawFormula) : ∀ a ∈ (toGraph B ψ).ato
 
 private theorem listRel_iff {G : Type*} {J : ℕ → List G → Prop} {as : List G} (h : as.length = 2) :
     J 0 as ↔ listRel (fun a b => J 0 [a, b]) as := by
-  rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩
-  · simp at h
-  · simp at h
-  · exact Iff.rfl
-  · simp at h
+  rcases as with _ | ⟨a, _ | ⟨b, _ | ⟨c, as⟩⟩⟩ <;> first | exact Iff.rfl | simp at h
 
 private theorem realize_listRel_of_atoms {G : Type*} {J : ℕ → List G → Prop} {φ : RawFormula}
     (hφ : ∀ a ∈ φ.atoms, a = (0, 2)) (w : ℕ → G) :
     φ.Realize J w ↔ φ.Realize (fun _ => listRel fun a b => J 0 [a, b]) w := by
   refine realize_congr_rel φ w fun r as h => ?_
-  obtain ⟨hr, hl⟩ := Prod.mk.inj (hφ _ h)
-  subst hr
+  obtain ⟨rfl, hl⟩ := Prod.mk.inj (hφ _ h)
   exact listRel_iff hl
 
 /-- The largest arity of an atom of `φ`. -/
 private def arityBound (φ : RawFormula) : ℕ := (φ.atoms.map Prod.snd).foldr max 0
 
 private theorem le_arityBound {φ : RawFormula} {a : ℕ × ℕ} (h : a ∈ φ.atoms) :
-    a.2 ≤ arityBound φ := by
-  unfold arityBound
-  generalize φ.atoms = l at h ⊢
-  induction l with
-  | nil => simp at h
-  | cons b l ih =>
-    simp only [List.map_cons, List.foldr_cons]
-    rcases List.mem_cons.1 h with rfl | h
-    · exact le_max_left _ _
-    · exact (ih h).trans (le_max_right _ _)
+    a.2 ≤ arityBound φ :=
+  List.le_max_of_le' 0 (List.mem_map_of_mem (f := Prod.snd) h) le_rfl
 
 theorem finSat_toGraph {ψ : RawFormula} (hψ : ∀ a ∈ ψ.atoms, a.1 = 0 ∧ 0 < a.2) :
     FinSat (toGraph ψ.varBound ψ) ↔ FinSat ψ := by
@@ -381,8 +369,7 @@ theorem finSat_toGraph {ψ : RawFormula} (hψ : ∀ a ∈ ψ.atoms, a.1 = 0 ∧ 
         (fun a ha => ⟨(hψ a ha).1, (hψ a ha).2, le_arityBound ha⟩) le_rfl
         (Sum.inl ∘ v) (e ∘ v) (fun x _ => rfl)).2 ((realize_equiv e I ψ v).2 h)
       intro r args w' u' hargs hwu' hQ
-      have hr : r = 0 := hQ.1
-      subst hr
+      obtain rfl : r = 0 := hQ.1
       have hmap : args.map w' = (args.map (e.symm ∘ u')).map Sum.inl := by
         rw [List.map_map]
         exact List.map_congr_left fun x hx =>

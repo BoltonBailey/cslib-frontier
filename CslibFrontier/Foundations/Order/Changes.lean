@@ -85,25 +85,19 @@ theorem ChangesAtMost.comp_antitone [Preorder α] [Preorder γ] {f : α → β} 
   intro z hz S hS
   rcases S.eq_empty_or_nonempty with rfl | hne
   · exact Nat.zero_le T
-  · set M := S.max' hne + 1
-    let z' : ℕ → α := fun k => g (z (M - min k M))
-    have hz' : Monotone z' := fun _ _ hab => hg (hz (by omega))
-    have hlt : ∀ i ∈ S, i < M := fun i hi => Nat.lt_succ_of_le (S.le_max' i hi)
-    have hinj : Set.InjOn (fun i => M - 1 - i) S := by
-      intro i hi j hj hij
-      have := hlt i hi
-      have := hlt j hj
-      dsimp only at hij
-      omega
-    rw [← Finset.card_image_of_injOn hinj]
-    refine h z' hz' (S.image fun i => M - 1 - i) fun k hk => ?_
-    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hk
-    have hiM := hlt i hi
-    have h1 : M - min (M - 1 - i) M = i + 1 := by omega
-    have h2 : M - min (M - 1 - i + 1) M = i := by omega
-    dsimp only [z']
-    rw [h1, h2]
-    exact (hS i hi).symm
+  set M := S.max' hne + 1
+  have hlt : ∀ i ∈ S, i < M := fun i hi => Nat.lt_succ_of_le (S.le_max' i hi)
+  have hinj : Set.InjOn (fun i => M - 1 - i) S := fun i hi j hj hij => by
+    have := hlt i hi
+    have := hlt j hj
+    dsimp only at hij
+    omega
+  rw [← Finset.card_image_of_injOn hinj]
+  refine h (fun k => g (z (M - min k M))) (fun _ _ hab => hg (hz (by omega))) _ fun k hk => ?_
+  obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hk
+  have := hlt i hi
+  simpa only [Function.comp_apply, show M - min (M - 1 - i) M = i + 1 by omega,
+    show M - min (M - 1 - i + 1) M = i by omega] using (hS i hi).symm
 
 /-- A constant function has no changes. -/
 theorem ChangesAtMost.const [Preorder α] (b : β) :
@@ -139,29 +133,27 @@ theorem ChangesAtMost.pi [Preorder α] {ι : Type*} [Fintype ι] {β : ι → Ty
     ChangesAtMost (fun a i => f i a) (∑ i, T i) := by
   classical
   intro z hz S hS
-  have hsub : S ⊆ Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1)) := by
-    intro k hk
-    have hne := hS k hk
-    obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
-      by_contra hno
-      push Not at hno
-      exact hne (funext hno)
-    exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
+  have hsub : S ⊆ Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1)) :=
+    fun k hk => by
+      obtain ⟨i, hi⟩ : ∃ i, f i (z k) ≠ f i (z (k + 1)) := by
+        by_contra! hno
+        exact hS k hk (funext hno)
+      exact Finset.mem_biUnion.mpr ⟨i, Finset.mem_univ i, Finset.mem_filter.mpr ⟨hk, hi⟩⟩
   calc S.card
       ≤ (Finset.univ.biUnion fun i => S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
         Finset.card_le_card hsub
     _ ≤ ∑ i : ι, (S.filter fun k => f i (z k) ≠ f i (z (k + 1))).card :=
         Finset.card_biUnion_le
     _ ≤ ∑ i : ι, T i :=
-        Finset.sum_le_sum fun i _ => hf i z hz _ fun k hk => (Finset.mem_filter.mp hk).2
+        Finset.sum_le_sum fun i _ => hf i z hz _ fun _ hk => (Finset.mem_filter.mp hk).2
 
 /-- A tuple of functions indexed by a finite set changes at most the sum of the individual
 change bounds. -/
 theorem ChangesAtMost.finset_pi [Preorder α] {ι : Type*} {s : Finset ι} {β : ι → Type*}
     {f : (i : ι) → α → β i} {T : ι → ℕ} (hf : ∀ i ∈ s, ChangesAtMost (f i) (T i)) :
-    ChangesAtMost (fun a (i : s) => f i.1 a) (∑ i ∈ s, T i) := by
+    ChangesAtMost (fun a (i : s) => f i.val a) (∑ i ∈ s, T i) := by
   rw [← s.sum_attach]
-  exact ChangesAtMost.pi fun i => hf i.1 i.2
+  exact ChangesAtMost.pi fun i => hf i.val i.property
 
 /-- `Φ` has at most `M` pieces when it is constant on the level sets of a monotone rank
 function `π : α → ℕ` with values below `M`. -/
@@ -185,27 +177,24 @@ theorem PiecesAtMost.changesAtMost [Preorder α] {Φ : α → β} {M : ℕ}
     (h : PiecesAtMost Φ M) : ChangesAtMost Φ (M - 1) := by
   obtain ⟨π, mono, lt, fac⟩ := h
   intro z hz S hS
-  have key : ∀ i ∈ S, π (z i) < π (z (i + 1)) := by
-    intro i hi
-    rcases (mono (hz (Nat.le_succ i))).lt_or_eq with h | h
-    · exact h
-    · exact absurd (fac _ _ h) (hS i hi)
-  have inj : Set.InjOn (fun i => π (z (i + 1))) S := by
-    intro i hi i' hi' heq
-    simp only at heq
+  have key : ∀ i ∈ S, π (z i) < π (z (i + 1)) := fun i hi =>
+    (mono (hz (Nat.le_succ i))).lt_or_eq.resolve_right fun he => hS i hi (fac _ _ he)
+  have inj : Set.InjOn (fun i => π (z (i + 1))) S := fun i hi i' hi' heq => by
+    dsimp only at heq
     by_contra hne
     rcases Nat.lt_or_gt_of_ne hne with h | h
-    · have h1 : π (z (i + 1)) ≤ π (z i') := mono (hz h)
-      have h2 := key i' hi'
+    · have := mono (hz (by omega : i + 1 ≤ i'))
+      have := key i' hi'
       omega
-    · have h1 : π (z (i' + 1)) ≤ π (z i) := mono (hz h)
-      have h2 := key i hi
+    · have := mono (hz (by omega : i' + 1 ≤ i))
+      have := key i hi
       omega
-  have maps : Set.MapsTo (fun i => π (z (i + 1))) S (Finset.Ioo 0 M) := by
-    intro i hi
-    simp only [Finset.coe_Ioo, Set.mem_Ioo]
-    exact ⟨(Nat.zero_le _).trans_lt (key i hi), lt _⟩
-  simpa only [Nat.card_Ioo, tsub_zero] using Finset.card_le_card_of_injOn _ maps inj
+  simpa only [Nat.card_Ioo, tsub_zero] using Finset.card_le_card_of_injOn
+    (t := Finset.Ioo 0 M) (fun i => π (z (i + 1)))
+    (fun i hi => by
+      simp only [Finset.coe_Ioo, Set.mem_Ioo]
+      exact ⟨(Nat.zero_le _).trans_lt (key i hi), lt _⟩)
+    inj
 
 variable [LinearOrder α]
 
@@ -231,56 +220,43 @@ private theorem card_nonconstant_groups_le {Ψ : α → β} {T : ℕ} (h : Chang
   set bad := (Finset.range G).filter fun g =>
     ∃ j < L, ∃ j' < L, Ψ (z (g * L + j)) ≠ Ψ (z (g * L + j'))
   -- Every nonconstant group contains a change position.
-  have hchange : ∀ g ∈ bad, ∃ c, g * L ≤ c ∧ c < g * L + L ∧ Ψ (z c) ≠ Ψ (z (c + 1)) := by
-    intro g hg
-    obtain ⟨j, hj, j', hj', hne⟩ := (Finset.mem_filter.mp hg).2
-    by_contra hno
-    push Not at hno
-    have hconst := eq_of_forall_not_change (s := fun i => Ψ (z i)) (a := g * L) (m := L - 1)
-      (fun c hc1 hc2 => hno c hc1 (by omega))
-    exact hne ((hconst j (by omega)).trans (hconst j' (by omega)).symm)
+  have hchange : ∀ g ∈ bad, ∃ c, g * L ≤ c ∧ c < g * L + L ∧ Ψ (z c) ≠ Ψ (z (c + 1)) :=
+    fun g hg => by
+      obtain ⟨j, hj, j', hj', hne⟩ := (Finset.mem_filter.mp hg).2
+      by_contra! hno
+      have hc := eq_of_forall_not_change (s := fun i => Ψ (z i)) (a := g * L) (m := L - 1)
+        fun c hc1 hc2 => hno c hc1 (by omega)
+      exact hne ((hc j (by omega)).trans (hc j' (by omega)).symm)
   choose! chg hchg using hchange
-  have inj : Set.InjOn chg bad := by
-    intro g hg g' hg' heq
+  have inj : Set.InjOn chg bad := fun g hg g' hg' heq => by
     obtain ⟨a1, a2, -⟩ := hchg g hg
     obtain ⟨b1, b2, -⟩ := hchg g' hg'
-    have hL : 0 < L := by
-      rcases Nat.eq_zero_or_pos L with h0 | h0
-      · subst h0; simp only [mul_zero, zero_add, Nat.not_lt_zero] at a2
-      · exact h0
-    have e1 : chg g / L = g := Nat.div_eq_of_lt_le a1 (by rw [Nat.succ_mul]; exact a2)
-    have e2 : chg g' / L = g' := Nat.div_eq_of_lt_le b1 (by rw [Nat.succ_mul]; exact b2)
+    have e1 := Nat.div_eq_of_lt_le a1 (a2.trans_eq (Nat.succ_mul g L).symm)
+    have e2 := Nat.div_eq_of_lt_le b1 (b2.trans_eq (Nat.succ_mul g' L).symm)
     rw [← e1, ← e2, heq]
   calc bad.card = (bad.image chg).card := (Finset.card_image_of_injOn inj).symm
-    _ ≤ T := h z hz _ (by
-      intro i hi
+    _ ≤ T := h z hz _ fun i hi => by
       obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hi
-      exact (hchg g hg).2.2)
+      exact (hchg g hg).2.2
 
 /-- The nondecreasing order of a finite set along a linearly ordered key. -/
 private theorem exists_sorted_list {ι : Type*} (P : Finset ι) (key : ι → α) :
     ∃ l : List ι, l.length = P.card ∧ l.Nodup ∧ (∀ a, a ∈ l ↔ a ∈ P) ∧
       ∀ (i j : ℕ) (hi : i < l.length) (hj : j < l.length), i ≤ j → key l[i] ≤ key l[j] := by
-  have htrans : ∀ a b c : ι, decide (key a ≤ key b) = true → decide (key b ≤ key c) = true →
-      decide (key a ≤ key c) = true := by
-    intro a b c hab hbc
-    simp only [decide_eq_true_eq] at hab hbc ⊢
-    exact hab.trans hbc
-  have htotal : ∀ a b : ι, (decide (key a ≤ key b) || decide (key b ≤ key a)) = true := by
-    intro a b
-    simp only [Bool.or_eq_true, decide_eq_true_eq]
-    exact le_total (key a) (key b)
   let l := P.toList.mergeSort (fun a b => decide (key a ≤ key b))
   have hperm : l.Perm P.toList := List.mergeSort_perm _ _
   have hsorted : l.Pairwise (fun a b => decide (key a ≤ key b) = true) :=
-    List.pairwise_mergeSort htrans htotal _
-  refine ⟨l, by rw [hperm.length_eq, Finset.length_toList],
+    List.pairwise_mergeSort
+      (fun a b c hab hbc => decide_eq_true ((of_decide_eq_true hab).trans (of_decide_eq_true hbc)))
+      (fun a b => by
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        exact le_total _ _) _
+  refine ⟨l, hperm.length_eq.trans (Finset.length_toList P),
     hperm.nodup_iff.mpr (Finset.nodup_toList P),
-    fun a => hperm.mem_iff.trans Finset.mem_toList, ?_⟩
-  intro i j hi hj hij
-  rcases hij.lt_or_eq with h | h
-  · simpa only [decide_eq_true_eq] using List.pairwise_iff_getElem.mp hsorted i j hi hj h
-  · subst h; exact le_rfl
+    fun a => hperm.mem_iff.trans Finset.mem_toList, fun i j hi hj hij => ?_⟩
+  rcases hij.lt_or_eq with h | rfl
+  · exact of_decide_eq_true (List.pairwise_iff_getElem.mp hsorted i j hi hj h)
+  · exact le_rfl
 
 /-- **Lemma 1 (sorted groups).** If every `Ψ q` with `q ∈ Q` changes at most `T` times, there are
 a subset `P'` of `P` with at least `⌊|P| / G⌋` elements and a subset `Qbad` of `Q` with
@@ -292,60 +268,45 @@ theorem ChangesAtMost.exists_sorted_group {ι κ : Type*} (P : Finset ι) (Q : F
     ∃ P' ⊆ P, ∃ Qbad ⊆ Q, P.card / G ≤ P'.card ∧ G * Qbad.card ≤ T * Q.card ∧
       ∀ q ∈ Q, q ∉ Qbad → ∀ p ∈ P', ∀ p' ∈ P', Ψ q (key p) = Ψ q (key p') := by
   classical
-  set N := P.card with hNdef
-  set L := N / G with hLdef
+  set N := P.card
+  set L := N / G
   rcases Nat.eq_zero_or_pos L with hL | hL
-  · exact ⟨∅, Finset.empty_subset _, ∅, Finset.empty_subset _,
-      by simp only [Finset.card_empty]; omega,
-      by simp only [Finset.card_empty, mul_zero, Nat.zero_le],
+  · exact ⟨∅, Finset.empty_subset _, ∅, Finset.empty_subset _, by simp [hL], by simp,
       fun _ _ _ _ hp => (Finset.notMem_empty _ hp).elim⟩
   have hGL : G * L ≤ N := Nat.mul_div_le N G
   have hN : 0 < N := lt_of_lt_of_le (Nat.mul_pos hG hL) hGL
   obtain ⟨l, hlen, hnodup, hmem, hsorted⟩ := exists_sorted_list P key
   let z : ℕ → α := fun i => key (l[min i (N - 1)]'(by omega))
-  have hz : Monotone z := by
-    intro i j hij
-    exact hsorted _ _ _ _ (min_le_min_right _ hij)
+  have hz : Monotone z := fun _ _ hij => hsorted _ _ _ _ (min_le_min_right _ hij)
   -- The `g`-th group and its elements.
   let grp : ℕ → Finset ι := fun g => ((l.drop (g * L)).take L).toFinset
-  have hgrp_mem : ∀ g < G, ∀ p ∈ grp g, ∃ j < L, key p = z (g * L + j) := by
-    intro g hg p hp
-    have hp' : p ∈ (l.drop (g * L)).take L := List.mem_toFinset.mp hp
-    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hp'
-    have hjL : j < L := by
-      simp only [List.length_take, List.length_drop] at hj
-      omega
-    have hgL : g * L + j < N := by
-      have : (g + 1) * L ≤ G * L := Nat.mul_le_mul_right _ (by omega)
-      rw [Nat.add_mul, one_mul] at this
-      omega
+  have hgrp_mem : ∀ g < G, ∀ p ∈ grp g, ∃ j < L, key p = z (g * L + j) := fun g hg p hp => by
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hp)
+    have hjL : j < L := by simp only [List.length_take, List.length_drop] at hj; omega
+    have hbd := (Nat.mul_le_mul_right L (by omega : g + 1 ≤ G)).trans hGL
     refine ⟨j, hjL, ?_⟩
     simp only [z, List.getElem_take, List.getElem_drop]
     congr 2
+    rw [Nat.add_mul, one_mul] at hbd
     omega
-  have hgrp_sub : ∀ g, grp g ⊆ P := by
-    intro g p hp
-    exact (hmem p).mp (List.mem_of_mem_drop (List.mem_of_mem_take (List.mem_toFinset.mp hp)))
-  have hgrp_card : ∀ g < G, (grp g).card = L := by
-    intro g hg
-    rw [List.toFinset_card_of_nodup ((hnodup.sublist (List.drop_sublist _ _)).sublist
-      (List.take_sublist _ _))]
+  have hgrp_card : ∀ g < G, (grp g).card = L := fun g hg => by
+    rw [List.toFinset_card_of_nodup
+      ((hnodup.sublist (List.drop_sublist _ _)).sublist (List.take_sublist _ _))]
+    have hbd := (Nat.mul_le_mul_right L (by omega : g + 1 ≤ G)).trans hGL
     simp only [List.length_take, List.length_drop, hlen]
-    have : (g + 1) * L ≤ G * L := Nat.mul_le_mul_right _ (by omega)
-    rw [Nat.add_mul, one_mul] at this
+    rw [Nat.add_mul, one_mul] at hbd
     omega
   -- Bad groups for each function, and double counting.
   let bad : ℕ → κ → Prop := fun g q =>
     ∃ j < L, ∃ j' < L, Ψ q (z (g * L + j)) ≠ Ψ q (z (g * L + j'))
-  have hcount : ∀ q ∈ Q, ((Finset.range G).filter fun g => bad g q).card ≤ T :=
-    fun q hq => card_nonconstant_groups_le (hΨ q hq) hz L G
   have hsum : ∑ g ∈ Finset.range G, (Q.filter fun q => bad g q).card ≤ T * Q.card := by
-    have := Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
+    have hb := Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow
       (s := Finset.range G) (t := Q) bad
-    simp only [Finset.bipartiteAbove, Finset.bipartiteBelow] at this
-    rw [this]
-    calc ∑ q ∈ Q, ((Finset.range G).filter fun g => bad g q).card
-        ≤ ∑ _q ∈ Q, T := Finset.sum_le_sum hcount
+    simp only [Finset.bipartiteAbove, Finset.bipartiteBelow] at hb
+    calc ∑ g ∈ Finset.range G, (Q.filter fun q => bad g q).card
+        = ∑ q ∈ Q, ((Finset.range G).filter fun g => bad g q).card := hb
+      _ ≤ ∑ _q ∈ Q, T :=
+          Finset.sum_le_sum fun q hq => card_nonconstant_groups_le (hΨ q hq) hz L G
       _ = T * Q.card := by rw [Finset.sum_const, Nat.nsmul_eq_mul, mul_comm]
   obtain ⟨g, hg, hgood⟩ := Finset.exists_le_of_sum_le (s := Finset.range G)
     (f := fun g => G * (Q.filter fun q => bad g q).card) (g := fun _ => T * Q.card)
@@ -353,15 +314,13 @@ theorem ChangesAtMost.exists_sorted_group {ι κ : Type*} (P : Finset ι) (Q : F
       rw [← Finset.mul_sum, Finset.sum_const, Finset.card_range, Nat.nsmul_eq_mul]
       exact Nat.mul_le_mul_left _ hsum)
   have hgG : g < G := Finset.mem_range.mp hg
-  refine ⟨grp g, hgrp_sub g, Q.filter fun q => bad g q, Finset.filter_subset _ _,
-    (hgrp_card g hgG).ge, hgood, ?_⟩
-  intro q _ hq p hp p' hp'
-  have hnot : ¬ bad g q := fun hb => hq (Finset.mem_filter.mpr ⟨by assumption, hb⟩)
+  refine ⟨grp g, fun p hp => (hmem p).mp (List.mem_of_mem_drop (List.mem_of_mem_take
+    (List.mem_toFinset.mp hp))), Q.filter fun q => bad g q, Finset.filter_subset _ _,
+    (hgrp_card g hgG).ge, hgood, fun q hqQ hq p hp p' hp' => ?_⟩
   obtain ⟨j, hj, hpj⟩ := hgrp_mem g hgG p hp
   obtain ⟨j', hj', hpj'⟩ := hgrp_mem g hgG p' hp'
   rw [hpj, hpj']
-  by_contra hne
-  exact hnot ⟨j, hj, j', hj', hne⟩
+  exact by_contra fun hne => hq (Finset.mem_filter.mpr ⟨hqQ, j, hj, j', hj', hne⟩)
 
 /-! ### Alternating sequences along ordered lists -/
 
@@ -373,20 +332,16 @@ theorem ChangesAtMost.length_le_succ_of_isChain {α β : Type*} [Preorder α] {f
     ts.length ≤ T + 1 := by
   rcases Nat.eq_zero_or_pos ts.length with h0 | hpos
   · omega
-  · let z : ℕ → α := fun i => ts[min i (ts.length - 1)]'(by omega)
-    have hz : Monotone z := fun i j hij =>
-      hmono.sortedLE.getElem_le_getElem_of_le (min_le_min_right _ hij)
-    have hchg : ∀ i ∈ Finset.range (ts.length - 1), f (z i) ≠ f (z (i + 1)) := by
-      intro i hi
-      have hi' : i + 1 < ts.length := by
-        rw [Finset.mem_range] at hi
-        omega
-      have h1 : min i (ts.length - 1) = i := by omega
-      have h2 : min (i + 1) (ts.length - 1) = i + 1 := by omega
-      have hne := List.isChain_iff_getElem.mp halt i (by simp only [List.length_map]; exact hi')
-      simpa only [z, h1, h2, List.getElem_map] using hne
-    have hcard := hf z hz (Finset.range (ts.length - 1)) hchg
-    rw [Finset.card_range] at hcard
-    omega
+  let z : ℕ → α := fun i => ts[min i (ts.length - 1)]'(by omega)
+  have hcard := hf z (fun _ _ hij =>
+    hmono.sortedLE.getElem_le_getElem_of_le (min_le_min_right _ hij))
+    (Finset.range (ts.length - 1)) fun i hi => by
+      have hi' : i + 1 < ts.length := by rw [Finset.mem_range] at hi; omega
+      have hne := List.isChain_iff_getElem.mp halt i (by simpa only [List.length_map] using hi')
+      simp only [List.getElem_map] at hne
+      simpa only [z, show min i (ts.length - 1) = i by omega,
+        show min (i + 1) (ts.length - 1) = i + 1 by omega] using hne
+  rw [Finset.card_range] at hcard
+  omega
 
 end Cslib

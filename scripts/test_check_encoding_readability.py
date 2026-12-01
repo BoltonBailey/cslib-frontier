@@ -208,9 +208,13 @@ class RuleTests(unittest.TestCase):
     def test_combinators_are_defined(self) -> None:
         root = pathlib.Path(c.ROOT, "CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings")
         source = "\n".join(p.read_text() for p in root.rglob("*.lean"))
+        exported = set(" ".join(re.findall(r"^export Cslib\.Encoding \(([^)]*)\)", source,
+                                           re.M)).split())
         for name, arity in c.COMBINATORS.items():
             with self.subTest(name=name):
-                definition = re.search(rf"\bdef {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
+                if name in exported:  # defined in cslib, where Lean checks that it exists
+                    continue
+                definition = re.search(rf"\b(?:def|abbrev) {name}\b((?:\s*(?:\{{[^}}]*\}}|\([^)]*\)))*)",
                                        source)
                 self.assertIsNotNone(definition)
                 self.assertEqual(definition[1].count("("), arity)

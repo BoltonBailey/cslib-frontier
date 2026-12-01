@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.RealCut
+public import Mathlib.Logic.Relation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import Mathlib.Data.Matrix.ColumnRowPartitioned
-import Mathlib.Logic.Relation
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -47,6 +47,9 @@ reachability relation would increase the value.
 * `Cslib.Algorithms.Lean.MaxFlow.IsFeasibleRealFlow`: capacity and conservation constraints.
 * `Cslib.Algorithms.Lean.MaxFlow.realNetOut`: net outflow at a vertex; the value at the source.
 * `Cslib.Algorithms.Lean.MaxFlow.IsMaxRealFlow`: the greatest value of a feasible flow.
+* `Cslib.Algorithms.Lean.MaxFlow.Residual`: positive-residual-capacity arcs of a flow.
+* `Cslib.Algorithms.Lean.MaxFlow.maxMinCut`: vertices that cannot reach the sink in the residual
+  graph (the unique maximal minimum `s`–`t` cut for a maximum flow).
 
 ## Main results
 
@@ -54,8 +57,13 @@ reachability relation would increase the value.
   flow equals its net flow across any `s`–`t` cut.
 * `Cslib.Algorithms.Lean.MaxFlow.IsFeasibleRealFlow.realNetOut_le_cutWeight`: weak duality.
 * `Cslib.Algorithms.Lean.MaxFlow.exists_isMaxRealFlow`: a maximum flow exists.
+* `Cslib.Algorithms.Lean.MaxFlow.not_resReachable_of_isMaxRealFlow`: a maximum `s`–`t` flow admits
+  no residual path from `s` to `t`.
 * `Cslib.Algorithms.Lean.MaxFlow.isMaxRealFlow_minRealCutBetween`: the **max-flow min-cut
   theorem**, the maximum flow value is `minRealCutBetween W s t`.
+* `Cslib.Algorithms.Lean.MaxFlow.cutWeight_maxMinCut`,
+  `Cslib.Algorithms.Lean.MaxFlow.subset_maxMinCut_of_minCut`: for any maximum `s`–`t` flow `f`,
+  `maxMinCut W f t` is a minimum `s`–`t` cut containing every minimum `s`–`t` cut.
 
 ## References
 
@@ -73,7 +81,7 @@ variable {V : Type*} [Fintype V] {K : Type*} [Field K]
 
 /-- The net outflow `∑ w, f (v, w) - ∑ u, f (u, v)` of `f` at `v`. At the source `s` this is the
 value of the flow. -/
-def realNetOut (f : V × V → K) (v : V) : K :=
+@[expose] def realNetOut (f : V × V → K) (v : V) : K :=
   ∑ w, f (v, w) - ∑ u, f (u, v)
 
 theorem realNetOut_add (f g : V × V → K) (v : V) :
@@ -89,21 +97,18 @@ theorem realNetOut_smul (c : K) (f : V × V → K) (v : V) :
 /-- `c` units on the single arc `(a, b)` leave `a` and enter `b`. -/
 theorem realNetOut_single [DecidableEq V] (a b : V) (c : K) (v : V) :
     realNetOut (Pi.single (a, b) c) v = (if v = a then c else 0) - (if v = b then c else 0) := by
-  simp only [realNetOut, Pi.single_apply, Prod.mk.injEq]
-  congr 1
-  · by_cases hv : v = a <;> simp [hv]
-  · by_cases hv : v = b <;> simp [hv]
+  simp [realNetOut, Pi.single_apply, ite_and]
 
 variable [LinearOrder K]
 
 /-- A feasible `s`–`t` flow for the capacities `W`: every arc value `f (u, v)` lies between `0`
 and `W u v`, and inflow equals outflow at every vertex other than `s` and `t`. -/
-def IsFeasibleRealFlow (W : V → V → K) (s t : V) (f : V × V → K) : Prop :=
+@[expose] def IsFeasibleRealFlow (W : V → V → K) (s t : V) (f : V × V → K) : Prop :=
   (∀ u v, 0 ≤ f (u, v)) ∧ (∀ u v, f (u, v) ≤ W u v) ∧
     ∀ v, v ≠ s → v ≠ t → ∑ u, f (u, v) = ∑ w, f (v, w)
 
 /-- `val` is the greatest value of a feasible `s`–`t` flow for the capacities `W`. -/
-def IsMaxRealFlow (W : V → V → K) (s t : V) (val : K) : Prop :=
+@[expose] def IsMaxRealFlow (W : V → V → K) (s t : V) (val : K) : Prop :=
   IsGreatest ((realNetOut · s) '' {f | IsFeasibleRealFlow W s t f}) val
 
 /-! ### Flow across a cut -/
@@ -122,19 +127,15 @@ theorem IsFeasibleRealFlow.realNetOut_eq_sub (hf : IsFeasibleRealFlow W s t f) {
     (hs : s ∈ X) (ht : t ∉ X) :
     realNetOut f s =
       ∑ u ∈ X, ∑ v ∈ univ \ X, f (u, v) - ∑ u ∈ X, ∑ v ∈ univ \ X, f (v, u) := by
-  have hsum : realNetOut f s = ∑ x ∈ X, realNetOut f x := by
-    rw [sum_eq_single_of_mem s hs]
-    exact fun x hx hxs => hf.realNetOut_eq_zero hxs fun h => ht (h ▸ hx)
-  have hsplit : ∀ x, realNetOut f x =
+  have hsplit (x : V) : realNetOut f x =
       (∑ v ∈ univ \ X, f (x, v) - ∑ v ∈ univ \ X, f (v, x)) +
         (∑ v ∈ X, f (x, v) - ∑ v ∈ X, f (v, x)) := by
-    intro x
     rw [realNetOut, ← sum_sdiff (subset_univ X) (f := fun v => f (x, v)),
       ← sum_sdiff (subset_univ X) (f := fun v => f (v, x))]
     ring
-  have hcomm : ∑ x ∈ X, ∑ v ∈ X, f (v, x) = ∑ x ∈ X, ∑ v ∈ X, f (x, v) := sum_comm
-  rw [hsum, sum_congr rfl fun x _ => hsplit x, sum_add_distrib, sum_sub_distrib, sum_sub_distrib,
-    hcomm, sub_self, add_zero]
+  rw [← sum_eq_single_of_mem s hs (fun x hx hxs => hf.realNetOut_eq_zero hxs fun h => ht (h ▸ hx)),
+    sum_congr rfl fun x _ => hsplit x, sum_add_distrib, sum_sub_distrib, sum_sub_distrib,
+    sum_comm (s := X) (t := X) (f := fun x v => f (v, x)), sub_self, add_zero]
 
 variable [IsStrictOrderedRing K]
 
@@ -143,11 +144,8 @@ cut. -/
 theorem IsFeasibleRealFlow.realNetOut_le_cutWeight (hf : IsFeasibleRealFlow W s t f)
     {X : Finset V} (hs : s ∈ X) (ht : t ∉ X) : realNetOut f s ≤ cutWeight W X := by
   rw [hf.realNetOut_eq_sub hs ht, cutWeight]
-  have hout : ∑ u ∈ X, ∑ v ∈ univ \ X, f (u, v) ≤ ∑ u ∈ X, ∑ v ∈ univ \ X, W u v :=
-    sum_le_sum fun u _ => sum_le_sum fun v _ => hf.2.1 u v
-  have hin : 0 ≤ ∑ u ∈ X, ∑ v ∈ univ \ X, f (v, u) :=
-    sum_nonneg fun u _ => sum_nonneg fun v _ => hf.1 v u
-  linarith
+  linarith [sum_le_sum (s := X) fun u _ => sum_le_sum (s := univ \ X) fun v _ => hf.2.1 u v,
+    sum_nonneg (s := X) fun u _ => sum_nonneg (s := univ \ X) fun v _ => hf.1 v u]
 
 /-! ### Existence of a maximum flow -/
 
@@ -159,13 +157,12 @@ private def inflow (v : V) (e : V × V) : K :=
 omit [LinearOrder K] [IsStrictOrderedRing K] in
 private theorem inflow_dotProduct (v : V) (f : V × V → K) :
     inflow v ⬝ᵥ f = ∑ u, f (u, v) - ∑ w, f (v, w) := by
-  have h₁ : ∑ e : V × V, (if e.2 = v then f e else 0) = ∑ u, f (u, v) := by
-    rw [Fintype.sum_prod_type]
+  simp only [dotProduct, inflow, sub_mul, ite_mul, one_mul, zero_mul, sum_sub_distrib,
+    Fintype.sum_prod_type]
+  congr 1
+  · simp
+  · rw [sum_eq_single v (fun a _ ha => by simp [ha]) (by simp)]
     simp
-  have h₂ : ∑ e : V × V, (if e.1 = v then f e else 0) = ∑ w, f (v, w) := by
-    rw [Fintype.sum_prod_type, sum_eq_single v (fun a _ ha => by simp [ha]) (by simp)]
-    simp
-  simp only [dotProduct, inflow, sub_mul, ite_mul, one_mul, zero_mul, sum_sub_distrib, h₁, h₂]
 
 /-- Conservation at the vertices other than `s` and `t`, as a matrix. -/
 private def conservationMatrix (s t : V) : Matrix V (V × V) K :=
@@ -181,29 +178,21 @@ private def flowBound (W : V → V → K) : (V × V) ⊕ (V × V) ⊕ V ⊕ V �
 
 private theorem flowMatrix_mulVec_le_iff :
     flowMatrix s t *ᵥ f ≤ flowBound W ↔ IsFeasibleRealFlow W s t f := by
-  have hC : ∀ v, (conservationMatrix s t *ᵥ f) v =
+  have hC (v : V) : (conservationMatrix s t *ᵥ f) v =
       if v = s ∨ v = t then 0 else ∑ u, f (u, v) - ∑ w, f (v, w) := by
-    intro v
     simp only [conservationMatrix, mulVec, dotProduct, Matrix.of_apply]
     split_ifs with h
     · simp
-    · rw [← inflow_dotProduct]
-      rfl
+    · exact inflow_dotProduct v f
   simp only [flowMatrix, flowBound, fromRows_mulVec, one_mulVec, neg_mulVec, Sum.elim_le_elim_iff]
   simp only [Pi.le_def, Pi.neg_apply, Pi.zero_apply, neg_nonpos, Prod.forall, hC]
-  constructor
-  · rintro ⟨hcap, hnn, hle, hge⟩
-    refine ⟨hnn, hcap, fun v hs ht => ?_⟩
-    have h := le_antisymm (hle v) (hge v)
-    rw [ite_eq_right (not_or.mpr ⟨hs, ht⟩)] at h
-    exact sub_eq_zero.mp h
-  · rintro ⟨hnn, hcap, hcons⟩
-    have h0 : ∀ v, (if v = s ∨ v = t then (0 : K) else ∑ u, f (u, v) - ∑ w, f (v, w)) = 0 := by
-      intro v
+  refine ⟨fun ⟨hcap, hnn, hle, hge⟩ => ⟨hnn, hcap, fun v hs ht => sub_eq_zero.mp ?_⟩,
+    fun ⟨hnn, hcap, hcons⟩ => ?_⟩
+  · simpa [hs, ht] using le_antisymm (hle v) (hge v)
+  · have h0 (v : V) : (if v = s ∨ v = t then (0 : K) else ∑ u, f (u, v) - ∑ w, f (v, w)) = 0 := by
       split_ifs with h
       · rfl
-      · rw [not_or] at h
-        rw [hcons v h.1 h.2, sub_self]
+      · rw [hcons v (not_or.1 h).1 (not_or.1 h).2, sub_self]
     exact ⟨hcap, hnn, fun v => (h0 v).le, fun v => (h0 v).ge⟩
 
 /-- The value `realNetOut f s` as a linear objective. -/
@@ -223,35 +212,28 @@ theorem exists_isMaxRealFlow (hW : ∀ u v, 0 ≤ W u v) (s t : V) :
     ∃ f, IsFeasibleRealFlow W s t f ∧ IsMaxRealFlow W s t (realNetOut f s) := by
   classical
   have himage : (realNetOut · s) '' {f | IsFeasibleRealFlow W s t f} =
-      (valueCoeff s ⬝ᵥ ·) '' {x | flowMatrix s t *ᵥ x ≤ flowBound W} := by
-    have hset : {f | IsFeasibleRealFlow W s t f} = {x | flowMatrix s t *ᵥ x ≤ flowBound W} :=
-      Set.ext fun _ => flowMatrix_mulVec_le_iff.symm
-    rw [hset]
-    congr 1
-    funext x
-    exact (valueCoeff_dotProduct s x).symm
-  have hzero : IsFeasibleRealFlow W s t 0 :=
-    ⟨fun _ _ => le_rfl, fun u v => hW u v, fun _ _ _ => by simp⟩
+      (valueCoeff s ⬝ᵥ ·) '' {x | flowMatrix s t *ᵥ x ≤ flowBound W} :=
+    congrArg₂ (· '' ·) (funext fun x => (valueCoeff_dotProduct s x).symm)
+      (Set.ext fun _ => flowMatrix_mulVec_le_iff.symm)
   have hbdd : BddAbove ((valueCoeff s ⬝ᵥ ·) '' {x | flowMatrix s t *ᵥ x ≤ flowBound W}) := by
     refine ⟨∑ w, W s w, ?_⟩
     rintro _ ⟨x, hx, rfl⟩
-    have hx' := flowMatrix_mulVec_le_iff.mp hx
-    have hout : ∑ w, x (s, w) ≤ ∑ w, W s w := sum_le_sum fun w _ => hx'.2.1 s w
-    have hin : 0 ≤ ∑ u, x (u, s) := sum_nonneg fun u _ => hx'.1 u s
-    refine (valueCoeff_dotProduct s x).trans_le ?_
-    rw [realNetOut]
-    linarith
+    obtain ⟨hnn, hcap, -⟩ := flowMatrix_mulVec_le_iff.mp hx
+    dsimp only
+    rw [valueCoeff_dotProduct, realNetOut]
+    linarith [sum_le_sum (s := univ) fun w _ => hcap s w,
+      sum_nonneg (s := univ) fun u _ => hnn u s]
   obtain ⟨f, hf, hmax⟩ := exists_isGreatest_of_bddAbove (flowMatrix s t) (flowBound W)
-    (valueCoeff s) ⟨0, flowMatrix_mulVec_le_iff.mpr hzero⟩ hbdd
-  refine ⟨f, flowMatrix_mulVec_le_iff.mp hf, ?_⟩
-  rw [IsMaxRealFlow, himage, ← valueCoeff_dotProduct]
-  exact hmax
+    (valueCoeff s) ⟨0, flowMatrix_mulVec_le_iff.mpr ⟨fun _ _ => le_rfl, hW, fun _ _ _ => by simp⟩⟩
+    hbdd
+  exact ⟨f, flowMatrix_mulVec_le_iff.mp hf,
+    by rwa [IsMaxRealFlow, himage, ← valueCoeff_dotProduct]⟩
 
 /-! ### Max-flow min-cut -/
 
 /-- The arc `(u, v)` has positive residual capacity for `f`: unused capacity on `(u, v)` or
 cancellable flow on `(v, u)`. -/
-private def Residual (W : V → V → K) (f : V × V → K) (u v : V) : Prop :=
+@[expose] def Residual (W : V → V → K) (f : V × V → K) (u v : V) : Prop :=
   f (u, v) < W u v ∨ 0 < f (v, u)
 
 /-- A value between `a` and `a + μ * d` stays above a common lower bound. -/
@@ -321,6 +303,23 @@ private theorem exists_augmentation (hnn : ∀ e, 0 ≤ f e) (hcap : ∀ e, f e 
       · simp only [Pi.add_apply, Pi.single_eq_of_ne he, add_zero]
         exact ⟨le_add_mul_of_le h₀ h₁ (hnn e) (hb e).1, add_mul_le_of_le h₀ h₁ (hcap e) (hb e).2⟩
 
+omit [DecidableEq V] in
+/-- A maximum `s`–`t` flow admits no residual path from `s` to `t` when `s ≠ t`. -/
+theorem not_resReachable_of_isMaxRealFlow (hf : IsFeasibleRealFlow W s t f)
+    (hmax : IsMaxRealFlow W s t (realNetOut f s)) (hst : s ≠ t) :
+    ¬ Relation.ReflTransGen (Residual W f) s t := by
+  classical
+  intro hreach
+  obtain ⟨d, μ, hμ, hnet, hb⟩ :=
+    exists_augmentation (fun e => hf.1 e.1 e.2) (fun e => hf.2.1 e.1 e.2) hreach
+  have hfeas : IsFeasibleRealFlow W s t (f + μ • d) := by
+    refine ⟨fun u v => (hb (u, v)).1, fun u v => (hb (u, v)).2, fun v hvs hvt => ?_⟩
+    rw [eq_comm, ← sub_eq_zero, ← realNetOut]
+    simp [realNetOut_add, realNetOut_smul, hnet, hf.realNetOut_eq_zero hvs hvt, hvs, hvt]
+  have := hmax.2 ⟨_, hfeas, rfl⟩
+  simp only [realNetOut_add, realNetOut_smul, hnet, ↓reduceIte, hst] at this
+  linarith
+
 /-- **Max-flow min-cut theorem** over a linearly ordered field ([Schrijver2003], Theorem 10.3,
 p. 150, extended from `ℝ` to `K`; [FordFulkerson1962], Chapter I, Sections 4–8): for non-negative
 capacities `W` and distinct `s` and `t`, the greatest value of a feasible `s`–`t` flow is the
@@ -336,32 +335,115 @@ theorem isMaxRealFlow_minRealCutBetween (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠
   -- The vertices reachable from `s` in the residual graph form a cut of weight `realNetOut f s`.
   let X : Finset V := univ.filter (Relation.ReflTransGen (Residual W f) s)
   have hsX : s ∈ X := mem_filter.mpr ⟨mem_univ s, Relation.ReflTransGen.refl⟩
-  have htX : t ∉ X := by
-    intro htX
-    obtain ⟨d, μ, hμ, hnet, hb⟩ := exists_augmentation (fun e => hf.1 e.1 e.2)
-      (fun e => hf.2.1 e.1 e.2) (mem_filter.mp htX).2
-    have hfeas : IsFeasibleRealFlow W s t (f + μ • d) := by
-      refine ⟨fun u v => (hb (u, v)).1, fun u v => (hb (u, v)).2, fun v hvs hvt => ?_⟩
-      have h : realNetOut (f + μ • d) v = 0 := by
-        rw [realNetOut_add, realNetOut_smul, hnet, hf.realNetOut_eq_zero hvs hvt]
-        simp [hvs, hvt]
-      rw [realNetOut, sub_eq_zero] at h
-      exact h.symm
-    have hgt : realNetOut f s < realNetOut (f + μ • d) s := by
-      rw [realNetOut_add, realNetOut_smul, hnet]
-      rw [ite_eq_left rfl, ite_eq_right hst, sub_zero, mul_one]
-      linarith
-    exact (hmax.2 ⟨_, hfeas, rfl⟩).not_gt hgt
+  have htX : t ∉ X := fun htX =>
+    not_resReachable_of_isMaxRealFlow hf hmax hst (mem_filter.mp htX).2
   have hsat : ∀ u ∈ X, ∀ v ∈ univ \ X, f (u, v) = W u v ∧ f (v, u) = 0 := by
     intro u hu v hv
     have hres : ¬ Residual W f u v := fun h =>
       (mem_sdiff.mp hv).2 (mem_filter.mpr ⟨mem_univ v, (mem_filter.mp hu).2.tail h⟩)
     simp only [Residual, not_or, not_lt] at hres
     exact ⟨le_antisymm (hf.2.1 u v) hres.1, le_antisymm hres.2 (hf.1 v u)⟩
-  have hval : realNetOut f s = cutWeight W X := by
-    rw [hf.realNetOut_eq_sub hsX htX, cutWeight,
-      sum_congr rfl fun u hu => sum_congr rfl fun v hv => (hsat u hu v hv).1,
-      sum_eq_zero fun u hu => sum_eq_zero fun v hv => (hsat u hu v hv).2, sub_zero]
-  exact hval ▸ minRealCutBetween_le_cutWeight W hsX htX
+  rw [hf.realNetOut_eq_sub hsX htX,
+    sum_congr rfl fun u hu => sum_congr rfl fun v hv => (hsat u hu v hv).1,
+    sum_eq_zero fun u hu => sum_eq_zero fun v hv => (hsat u hu v hv).2, sub_zero, ← cutWeight]
+  exact minRealCutBetween_le_cutWeight W hsX htX
+
+/-! ### Maximal minimum `s`–`t` cut from the residual graph -/
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+/-- The **unique maximal `s`–`t` minimum cut** induced by a maximum flow `f` on `W`: all vertices
+that cannot reach `t` in the residual graph of `f` ([FordFulkerson1962]). -/
+noncomputable def maxMinCut (W : V → V → K) (f : V × V → K) (t : V) : Finset V :=
+  open scoped Classical in
+  univ.filter fun v => ¬ Relation.ReflTransGen (Residual W f) v t
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem mem_maxMinCut {v : V} :
+    v ∈ maxMinCut W f t ↔ ¬ Relation.ReflTransGen (Residual W f) v t := by
+  classical
+  simp [maxMinCut]
+
+omit [DecidableEq V] in
+theorem source_mem_maxMinCut (hf : IsFeasibleRealFlow W s t f)
+    (hmax : IsMaxRealFlow W s t (realNetOut f s)) (hst : s ≠ t) :
+    s ∈ maxMinCut W f t :=
+  mem_maxMinCut.2 (not_resReachable_of_isMaxRealFlow hf hmax hst)
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem sink_notMem_maxMinCut (W : V → V → K) (f : V × V → K) (t : V) :
+    t ∉ maxMinCut W f t := by
+  rw [mem_maxMinCut]
+  exact fun h => h .refl
+
+omit [DecidableEq V] [IsStrictOrderedRing K] in
+theorem sat_of_maxMinCut (hf : IsFeasibleRealFlow W s t f) {u v : V}
+    (hu : u ∈ maxMinCut W f t) (hv : v ∉ maxMinCut W f t) :
+    f (u, v) = W u v ∧ f (v, u) = 0 := by
+  rw [mem_maxMinCut] at hu hv
+  push Not at hv
+  have hnr : ¬ Residual W f u v := fun h => hu (Relation.ReflTransGen.head h hv)
+  simp only [Residual, not_or, not_lt] at hnr
+  exact ⟨le_antisymm (hf.2.1 u v) hnr.1, le_antisymm hnr.2 (hf.1 v u)⟩
+
+/-- For any maximum `s`–`t` flow `f`, `maxMinCut W f t` is a minimum `s`–`t` cut. -/
+theorem cutWeight_maxMinCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
+    (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s)) :
+    cutWeight W (maxMinCut W f t) = minRealCutBetween W s t := by
+  have hs := source_mem_maxMinCut hf hmax hst
+  have ht := sink_notMem_maxMinCut W f t
+  have hval : realNetOut f s = cutWeight W (maxMinCut W f t) := by
+    rw [hf.realNetOut_eq_sub hs ht,
+      sum_congr rfl fun u hu => sum_congr rfl fun v hv =>
+        (sat_of_maxMinCut hf hu (mem_sdiff.1 hv).2).1,
+      sum_eq_zero fun u hu => sum_eq_zero fun v hv =>
+        (sat_of_maxMinCut hf hu (mem_sdiff.1 hv).2).2,
+      sub_zero, ← cutWeight]
+  rw [← hval]
+  exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+
+/-- **Maximality of `maxMinCut`**: for any maximum `s`–`t` flow `f`, every minimum `s`–`t` cut `X`
+is contained in `maxMinCut W f t`. -/
+theorem subset_maxMinCut_of_minCut (hW : ∀ u v, 0 ≤ W u v) (hst : s ≠ t)
+    (hf : IsFeasibleRealFlow W s t f) (hmax : IsMaxRealFlow W s t (realNetOut f s))
+    {X : Finset V} (hs : s ∈ X) (ht : t ∉ X)
+    (hX : cutWeight W X = minRealCutBetween W s t) :
+    X ⊆ maxMinCut W f t := by
+  have hval_eq : realNetOut f s = cutWeight W X := by
+    rw [hX]
+    exact IsGreatest.unique hmax (isMaxRealFlow_minRealCutBetween hW hst)
+  have hno_cross : ∀ u ∈ X, ∀ v ∉ X, ¬ Residual W f u v := by
+    intro u hu v hv hres
+    have hv_sd : v ∈ univ \ X := mem_sdiff.2 ⟨mem_univ _, hv⟩
+    have hdiff_zero :
+        (∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y))) +
+        (∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x)) = 0 := by
+      have hsub := hf.realNetOut_eq_sub hs ht
+      rw [hval_eq, cutWeight] at hsub
+      simp only [sum_sub_distrib]
+      linarith
+    have hnn1 : 0 ≤ ∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y)) :=
+      sum_nonneg fun x _ => sum_nonneg fun y _ => sub_nonneg.2 (hf.2.1 x y)
+    have hnn2 : 0 ≤ ∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x) :=
+      sum_nonneg fun x _ => sum_nonneg fun y _ => hf.1 y x
+    have hz1 : ∑ x ∈ X, ∑ y ∈ univ \ X, (W x y - f (x, y)) = 0 := by linarith
+    have hz2 : ∑ x ∈ X, ∑ y ∈ univ \ X, f (y, x) = 0 := by linarith
+    have h1 := (sum_eq_zero_iff_of_nonneg fun y _ => sub_nonneg.2 (hf.2.1 u y)).1
+      ((sum_eq_zero_iff_of_nonneg fun x _ =>
+        sum_nonneg fun y _ => sub_nonneg.2 (hf.2.1 x y)).1 hz1 u hu) v hv_sd
+    have h2 := (sum_eq_zero_iff_of_nonneg fun y _ => hf.1 y u).1
+      ((sum_eq_zero_iff_of_nonneg fun x _ =>
+        sum_nonneg fun y _ => hf.1 y x).1 hz2 u hu) v hv_sd
+    rcases hres with hlt | hpos <;> linarith
+  intro u hu
+  rw [mem_maxMinCut]
+  intro hreach
+  have hnot : ∀ w, Relation.ReflTransGen (Residual W f) w t → w ∉ X := by
+    intro w hw
+    induction hw using Relation.ReflTransGen.head_induction_on with
+    | refl => exact ht
+    | @head a b hab _ ih =>
+      intro ha
+      exact hno_cross a ha b ih hab
+  exact hnot u hreach hu
 
 end Cslib.Algorithms.Lean.MaxFlow

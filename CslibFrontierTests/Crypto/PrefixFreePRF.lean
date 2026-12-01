@@ -8,6 +8,7 @@ module
 
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
+import CslibFrontier.Crypto.Primitives.UHF.Cascade
 
 /-!
 # Tests for the prefix-free collision wrapper
@@ -248,3 +249,47 @@ example : lpBlockValid (fun _ => 2) 3 [] = true ∧
         (PRF.freshBatchWordBlock 3 [[], [false, false, false]]).getD []) else []).length = 2
     rw [hFresh]
     rfl
+
+-- The cascade bound accepts the empty message and its one-block extension in the same batch.
+example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
+    ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
+      (reduction 3 []).IsQueryBounded 2 ∧
+      Game.succProbability (multiQueryGame pure (fun _ d => lpBlockValid (fun _ => 2) d)
+        (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) emptyWordBatch 3) ≤
+      (6 : ℕ) * Game.advantage (ProbComp.eval (prfRealGame id family reduction 3))
+        (ProbComp.eval (prfIdealGame id id reduction 3)) + (2 : ℕ).choose 2 / (2 : ℝ≥0) ^ 3 := by
+  refine succProbability_multiQueryGame_cascade_le_pointwise emptyWordBatch 3 2 2
+    ComputableInPolyTime.id' (computableInPolyTime_lpBlockValid (.const 2))
+    hF.length_eq hF.polyTime
+    (ComputableInPolyTime.const [[], [false, false, false]]).isPPTOn (by decide)
+    (fun _ hWord => (lpBlockValid_spec hWord).1) (fun _ hWord => (lpBlockValid_spec hWord).2)
+    (by decide) ?_
+  intro guesses hGuesses
+  simp only [emptyWordBatch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hGuesses
+  subst guesses
+  decide
+
+-- At parameter zero the full domain includes the empty word. The multi-query theorem
+-- still yields single-pair security through the shared two-message bridge.
+example {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family) :
+    lpBlockValid (fun _ => 2) 0 [] = true ∧
+    IsComputationalUHF encUnary encBits pure (fun _ d => lpBlockValid (fun _ => 2) d)
+      (fun _ d (key : BitString d) => cascadeFamily id family (List.ofFn key)) := by
+  refine ⟨by decide, IsMultiQueryUHF.isComputationalUHF ?_⟩
+  exact hF.isMultiQueryUHF_cascade ComputableInPolyTime.id' (.const 2)
+    (computableInPolyTime_lpBlockValid (.const 2))
+    (fun _ _ hWord => (lpBlockValid_spec hWord).1) (fun _ _ hWord => (lpBlockValid_spec hWord).2)
+    negligible_inv_two_pow
+
+-- The single-pair reduction works with the fixed two-symbol block alphabet.
+example {family : List Bool → List Bool → List Bool}
+    (hF : PseudorandomFunctionOver (fun _ => 1) id family) :
+    IsComputationalUHF encUnary encBits pure (fun _ _ => lpBlockValid (fun _ => 2) 1)
+      (fun _ d (key : BitString d) => cascadeFamily (fun _ => 1) family (List.ofFn key)) := by
+  have hValid : ComputableInPolyTime (fun p : ℕ × List Bool => lpBlockValid (fun _ => 2) 1 p.2)
+      (encPair encUnary encBits) encBool :=
+    (computableInPolyTime_lpBlockValid (.const 2)).comp
+      ((ComputableInPolyTime.const 1).prod (.snd encUnary encBits))
+  exact hF.isComputationalUHF_cascade (.const 1) (.const 2) hValid
+    (fun _ _ hw => (lpBlockValid_spec hw).1) (fun _ _ hw => (lpBlockValid_spec hw).2)
+    (Filter.Eventually.of_forall fun _ => Nat.zero_lt_one)

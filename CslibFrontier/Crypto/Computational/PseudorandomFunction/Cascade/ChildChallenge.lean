@@ -30,8 +30,9 @@ allowing a power-of-two sampling range.
 ## Main results
 
 * `Cslib.Crypto.advantage_cascadeChildChannelOracle_eq`: exact loss for a sampled challenge
-  channel. This is the distribution step. The word oracle implementation and its strict
-  oracle-PPT certificate are part of the remaining reduction (#5801).
+  channel.
+* `Cslib.Crypto.advantage_cascadeChildChannelOracle_le`: linear loss in the channel budget
+  from a common bound on fixed-channel advantages.
 
 ## References
 
@@ -87,19 +88,76 @@ private theorem bind_cascadeChildChallengeAt {α : Type} {count width n : ℕ}
       Function.update (fun i : Fin count => if i < channel then ideal else real)
           channel (PMF.pure row) = Function.update law channel (PMF.pure row) := by
     funext i
-    by_cases hi : i = channel
-    · simp only [hi, Function.update_self]
-    · rw [Function.update_of_ne hi, Function.update_of_ne hi]
-      have hne : i.val ≠ channel.val := fun h => hi (Fin.ext h)
-      have hlt : (i < channel) ↔ i.val < channel.val + replace.toNat := by
-        cases replace
-        · rfl
-        · change (i.val < channel.val) ↔ i.val < channel.val + 1
-          omega
-      simp only [law, hlt]
+    rcases eq_or_ne i channel with rfl | hi
+    · simp only [Function.update_self]
+    · cases replace
+      · simp [law, hi]
+      · simp [law, hi, le_iff_lt_or_eq, Fin.val_inj]
   simp only [cascadeChildChallengeAt, hupdate]
   rw [← hlaw, ← PMF.bind_bind, PMF.pi_bind_update]
   rfl
+
+private theorem childHybrid_endpoints {count width n : ℕ}
+    (real ideal : PMF (BitString width → BitString n)) {program : WordOracleComp ℕ Bool}
+    (hbudget : program.IsQueryBounded count) :
+    childHybrid (count := count) real ideal 0 program =
+      (ProbOracleComp.runWith (cascadeChildChannelOracle real) program []).map Prod.fst ∧
+    childHybrid (count := count) real ideal count program =
+      (ProbOracleComp.runWith (cascadeChildChannelOracle ideal) program []).map Prod.fst := by
+  constructor
+  · rw [runWith_cascadeChildChannelOracle_eq_finite real hbudget]
+    simp only [childHybrid, Nat.not_lt_zero, ↓reduceIte]
+  · rw [runWith_cascadeChildChannelOracle_eq_finite ideal hbudget]
+    simp only [childHybrid, Fin.is_lt, ↓reduceIte]
+
+/-- A common bound for every fixed child challenge gives a linear loss in the number
+of channels, including the case in which the client makes no queries. -/
+theorem advantage_cascadeChildChannelOracle_le {count width n : ℕ}
+    (real ideal : PMF (BitString width → BitString n)) {program : WordOracleComp ℕ Bool}
+    (hbudget : program.IsQueryBounded count) (ε : NNReal)
+    (hstep : ∀ channel : Fin count,
+      Game.advantage
+        (real.bind fun row => cascadeChildChallengeAt real ideal channel row program)
+        (ideal.bind fun row => cascadeChildChallengeAt real ideal channel row program) ≤ ε) :
+    Game.advantage
+        ((ProbOracleComp.runWith (cascadeChildChannelOracle real) program []).map Prod.fst)
+        ((ProbOracleComp.runWith (cascadeChildChannelOracle ideal) program []).map Prod.fst) ≤
+      count * ε := by
+  obtain ⟨hreal, hideal⟩ := childHybrid_endpoints real ideal hbudget
+  rw [← hreal, ← hideal]
+  refine Game.advantage_hybrid_le
+    (fun i => childHybrid (count := count) real ideal i program) count ε fun i hi => ?_
+  have hbefore := bind_cascadeChildChallengeAt real ideal (⟨i, hi⟩ : Fin count) program false
+  have hafter := bind_cascadeChildChallengeAt real ideal (⟨i, hi⟩ : Fin count) program true
+  simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero, Bool.toNat_true]
+    at hbefore hafter
+  rw [← hbefore, ← hafter]
+  exact hstep ⟨i, hi⟩
+
+/-- Signed gap for the sampled child challenge, so that the result can telescope across
+successive cascade depths. Padding indices reject in both experiments. -/
+theorem succProbability_cascadeChildChannelOracle_eq {count capacity width n : ℕ} [NeZero capacity]
+    (real ideal : PMF (BitString width → BitString n)) {program : WordOracleComp ℕ Bool}
+    (hbudget : program.IsQueryBounded count) (hcapacity : count ≤ capacity) :
+    (Game.succProbability
+        ((ProbOracleComp.runWith (cascadeChildChannelOracle real) program []).map Prod.fst) : ℝ) -
+      Game.succProbability
+        ((ProbOracleComp.runWith (cascadeChildChannelOracle ideal) program []).map Prod.fst) =
+      (capacity : ℝ) *
+        ((Game.succProbability (cascadeChildChallengeGame count capacity real ideal real program) :
+          ℝ) - Game.succProbability
+          (cascadeChildChallengeGame count capacity real ideal ideal program)) := by
+  obtain ⟨hreal, hideal⟩ := childHybrid_endpoints real ideal hbudget
+  rw [← hreal, ← hideal, cascadeChildChallengeGame, cascadeChildChallengeGame]
+  have hrealAt (i : Fin capacity) (h : i.val < count) :=
+    bind_cascadeChildChallengeAt real ideal ⟨i.val, h⟩ program false
+  have hidealAt (i : Fin capacity) (h : i.val < count) :=
+    bind_cascadeChildChallengeAt real ideal ⟨i.val, h⟩ program true
+  simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, add_zero, Bool.toNat_true]
+    at hrealAt hidealAt
+  simp only [hrealAt, hidealAt]
+  exact Game.succProbability_hybrid_average (fun cut => childHybrid (count := count) real ideal cut
+    program) count capacity hcapacity
 
 /-- For a client with at most `count` child calls, sampling a single challenge channel gives
 the full child-oracle advantage divided by the sampling range. Padding the range to
@@ -113,25 +171,9 @@ theorem advantage_cascadeChildChannelOracle_eq {count capacity width n : ℕ} [N
       capacity * Game.advantage
         (cascadeChildChallengeGame count capacity real ideal real program)
         (cascadeChildChallengeGame count capacity real ideal ideal program) := by
-  have hreal : childHybrid (count := count) real ideal 0 program =
-      (ProbOracleComp.runWith (cascadeChildChannelOracle real) program []).map Prod.fst := by
-    rw [runWith_cascadeChildChannelOracle_eq_finite real hbudget]
-    simp only [childHybrid, Nat.not_lt_zero, ↓reduceIte]
-  have hideal : childHybrid (count := count) real ideal count program =
-      (ProbOracleComp.runWith (cascadeChildChannelOracle ideal) program []).map Prod.fst := by
-    rw [runWith_cascadeChildChannelOracle_eq_finite ideal hbudget]
-    simp only [childHybrid, Fin.is_lt, ↓reduceIte]
-  rw [← hreal, ← hideal, cascadeChildChallengeGame, cascadeChildChallengeGame]
-  have hrealAt (i : Fin capacity) (h : i.val < count) :
-      real.bind (fun row => cascadeChildChallengeAt real ideal ⟨i.val, h⟩ row program) =
-        childHybrid (count := count) real ideal i.val program := by
-    simpa using bind_cascadeChildChallengeAt real ideal ⟨i.val, h⟩ program false
-  have hidealAt (i : Fin capacity) (h : i.val < count) :
-      ideal.bind (fun row => cascadeChildChallengeAt real ideal ⟨i.val, h⟩ row program) =
-        childHybrid (count := count) real ideal (i.val + 1) program := by
-    simpa using bind_cascadeChildChallengeAt real ideal ⟨i.val, h⟩ program true
-  simp only [hrealAt, hidealAt]
-  exact Game.advantage_hybrid_average (fun cut => childHybrid (count := count) real ideal cut
-    program) count capacity hcapacity
+  apply NNReal.eq
+  rw [NNReal.coe_mul, NNReal.coe_natCast, Game.coe_advantage, Game.coe_advantage,
+    succProbability_cascadeChildChannelOracle_eq real ideal hbudget hcapacity,
+    abs_mul, Nat.abs_cast]
 
 end Cslib.Crypto

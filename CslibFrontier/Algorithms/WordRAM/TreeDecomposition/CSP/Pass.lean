@@ -59,13 +59,15 @@ private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w i
   obtain ⟨hpow_ge1, hfit_4, hfit_q, hfit_tree, hfit_total, _, hvars_lt_desc, _,
     _, hperSpace_le_total, hc_ge, hfit_tree_vert⟩ := subtree_setup inst hw
   have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
-  intro offset s hsz hexp hmv hwf hs_fr hfit_bud hvars htree hcons
+  intro offset s hsz hexp hmv hafc hwf hs_fr hfit_bud hvars htree hcons
   have hsz_ch_pos := NiceTree.size_pos child
   have hsz_ch : offset + child.size ≤ inst.tree.size := by
     simp only [NiceTree.size_forget] at hsz; omega
   have hexp_ch : maxTableExp child ≤ E := (maxTableExp_le_forget v child).trans hexp
   have hmv_ch : maxTreeVert child ≤ maxTreeVert inst.tree :=
     (maxTreeVert_le_forget v child).trans hmv
+  have hafc_ch : activeForgetCount inst.vars child ≤ activeForgetCount inst.vars inst.tree :=
+    (activeForgetCount_le_forget inst.vars v child).trans hafc
   have hfit_bud_ch : s.frontier + child.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by
     have hmul_le : child.size * perSpace ≤ (NiceTree.forget v child).size * perSpace :=
       Nat.mul_le_mul_right _ (by simp [NiceTree.size_forget])
@@ -74,7 +76,7 @@ private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w i
   rw [encodeNiceTreeAux, HoldsIn.append_iff, length_encodeNiceTreeAux] at htree_app
   obtain ⟨htree_ch, hroot_hold⟩ := htree_app
   obtain ⟨hsafe_ch, hv_ch, hres_ch, hfr_ch, hframe_ch, hdesc_ch, hc_ch⟩ :=
-    ih offset s hsz_ch hexp_ch hmv_ch hwf hs_fr hfit_bud_ch hvars htree_ch hcons
+    ih offset s hsz_ch hexp_ch hmv_ch hafc_ch hwf hs_fr hfit_bud_ch hvars htree_ch hcons
   let cur := offset + child.size
   obtain ⟨s₁, hs₁_def⟩ :
       ∃ s₁, (Memory.spec 0).clientState s (iterate nodeStep env child.size offset) = s₁ := ⟨_, rfl⟩
@@ -130,11 +132,11 @@ private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w i
       change s₁.frontier ≤ s.frontier + child.size * perSpace at hfr_ch
       omega)
   have hfit_cap : Fits w
-      (if inst.counting then inst.domainSize ^ (NiceTree.forget v child).size else 1) :=
+      (if inst.counting then
+        inst.domainSize ^ activeForgetCount inst.vars (.forget v child)
+      else 1) :=
     hw.of_le (by
-      have hsz_le : (NiceTree.forget v child).size ≤ inst.tree.size :=
-        Nat.le_trans (Nat.le_add_left _ offset) hsz
-      have hpow_s := Nat.pow_le_pow_right hq hsz_le
+      have hpow_s := Nat.pow_le_pow_right hq hafc
       unfold TreeCSPInstance.wordBound TreeCSPInstance.maxEntryBound
       dsimp only
       by_cases hcnt : inst.counting = true
@@ -161,7 +163,7 @@ private theorem subtree_forget {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w i
         hfit_total.of_le (by
           rw [hch1_eq]; dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; omega),
         F_lo, inst.counting, child, inst.constraints, inst.vars,
-        rfl, hfit_bag_el, by rw [hch1_eq]; exact hdesc_ch, hFlo₁,
+        rfl, hvars₁, rfl, hfit_bag_el, by rw [hch1_eq]; exact hdesc_ch, hFlo₁,
         hfit_cPow, by rw [harg_v]; exact hs₁_peak, by rw [harg_v]; exact hfit_cap⟩))⟩
   have hr_s (x : ℕ) : (Memory.spec 0).clientState s₁ (Memory.read x) = s₁ := rfl
   have hr_r (x : ℕ) : (Memory.spec 0).clientResult s₁ (Memory.read x) = s₁.mem x := rfl
@@ -362,6 +364,7 @@ private theorem subtree_join_step {w : ℕ} (inst : TreeCSPInstance) (hw : Fits 
     (hsz : offset + (NiceTree.join left right).size ≤ inst.tree.size)
     (hexp_l : maxTableExp left ≤ maxTableExp inst.tree)
     (hexp_r : maxTableExp right ≤ maxTableExp inst.tree)
+    (hafc : activeForgetCount inst.vars (.join left right) ≤ activeForgetCount inst.vars inst.tree)
     (hmid : mid = offset + left.size)
     (hcur : cur = mid + right.size)
     (hFlo₂ : (subtreeEnv inst).descBase + 4 * inst.tree.size ≤ s₂.frontier)
@@ -425,11 +428,11 @@ private theorem subtree_join_step {w : ℕ} (inst : TreeCSPInstance) (hw : Fits 
   have hs₂_peak : Fits w (s₂.frontier + inst.domainSize ^ (bagList left).length) :=
     hfit_total.of_le hfr_bound
   have hfit_cap : Fits w
-      (if inst.counting then inst.domainSize ^ (NiceTree.join left right).size else 1) :=
+      (if inst.counting then
+        inst.domainSize ^ activeForgetCount inst.vars (.join left right)
+      else 1) :=
     hw.of_le (by
-      have hsz_le : (NiceTree.join left right).size ≤ inst.tree.size :=
-        Nat.le_trans (Nat.le_add_left _ offset) hsz
-      have hpow_s := Nat.pow_le_pow_right hq hsz_le
+      have hpow_s := Nat.pow_le_pow_right hq hafc
       unfold TreeCSPInstance.wordBound TreeCSPInstance.maxEntryBound
       dsimp only
       by_cases hcnt : inst.counting = true
@@ -495,7 +498,7 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
   let perCost := 16 + 4 * E + inst.vars.length + inst.domainSize ^ E *
     (E ^ 2 + E + 4 + 3 * inst.constraints.length + inst.totalArity * (2 * E + 3))
   obtain ⟨_, _, _, _, _, _, hvars_lt_desc, hcons_lt_desc, _, _, _, _⟩ := subtree_setup inst hw
-  intro offset s hsz hexp hmv hwf hs_fr hfit_bud hvars htree hcons
+  intro offset s hsz hexp hmv hafc hwf hs_fr hfit_bud hvars htree hcons
   have hsz_l_pos := NiceTree.size_pos left
   have hsz_r_pos := NiceTree.size_pos right
   have hsz_l : offset + left.size ≤ inst.tree.size := by
@@ -508,6 +511,10 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     (maxTreeVert_le_join_left left right).trans hmv
   have hmv_r : maxTreeVert right ≤ maxTreeVert inst.tree :=
     (maxTreeVert_le_join_right left right).trans hmv
+  have hafc_l : activeForgetCount inst.vars left ≤ activeForgetCount inst.vars inst.tree :=
+    (activeForgetCount_le_join_left inst.vars left right).trans hafc
+  have hafc_r : activeForgetCount inst.vars right ≤ activeForgetCount inst.vars inst.tree :=
+    (activeForgetCount_le_join_right inst.vars left right).trans hafc
   have hfit_bud_l : s.frontier + left.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by
     have hmul_le : left.size * perSpace ≤ (NiceTree.join left right).size * perSpace :=
       Nat.mul_le_mul_right _ (by simp [NiceTree.size_join]; omega)
@@ -517,7 +524,7 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     HoldsIn.append_iff, length_encodeNiceTreeAux] at htree_app
   obtain ⟨htree_l, htree_r0, hroot_hold⟩ := htree_app
   obtain ⟨hsafe_l, hv_l, hres_l, hfr_l, hframe_l, hdesc_l, hc_l⟩ :=
-    ihl offset s hsz_l hexp_l hmv_l hwf hs_fr hfit_bud_l hvars htree_l hcons
+    ihl offset s hsz_l hexp_l hmv_l hafc_l hwf hs_fr hfit_bud_l hvars htree_l hcons
   let mid := offset + left.size
   obtain ⟨s₁, hs₁_def⟩ : ∃ s₁,
       (Memory.spec 0).clientState s (iterate nodeStep env left.size offset) = s₁ := ⟨_, rfl⟩
@@ -565,7 +572,7 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     change s₁.frontier ≤ s.frontier + left.size * perSpace at hfr_l
     omega
   obtain ⟨hsafe_r, hv_r, hres_r, hfr_r, hframe_r, hdesc_r, hc_r⟩ :=
-    ihr mid s₁ hsz_r hexp_r hmv_r hwf₁ hFlo₁ hfit_bud_r hvars₁ htree_r₁ hcons₁
+    ihr mid s₁ hsz_r hexp_r hmv_r hafc_r hwf₁ hFlo₁ hfit_bud_r hvars₁ htree_r₁ hcons₁
   let cur := mid + right.size
   obtain ⟨s₂, hs₂_def⟩ : ∃ s₂,
       (Memory.spec 0).clientState s₁ (iterate nodeStep env right.size mid) = s₂ := ⟨_, rfl⟩
@@ -603,7 +610,7 @@ private theorem subtree_join {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
     change s₂.frontier ≤ s₁.frontier + right.size * perSpace at hfr_r
     omega
   obtain ⟨hsafe_root, hv_it_root, hit_root_res, hfr_root, hframe_root, hdesc_root, hc_it_root⟩ :=
-    subtree_join_step inst hw left right offset mid cur s₂ hsz hexp_l hexp_r rfl rfl
+    subtree_join_step inst hw left right offset mid cur s₂ hsz hexp_l hexp_r hafc rfl rfl
       hFlo₂ hfr_bound hroot₂ hdesc_l₂ hdesc_r
   have hsafe_lr : iterationSafe nodeStep nodeStepSafe w env (left.size + right.size) offset s :=
     iterationSafe_add nodeStep nodeStepSafe w env left.size right.size offset s hsafe_l
@@ -684,7 +691,7 @@ private theorem subtree_leaf {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w ins
   obtain ⟨hpow_ge1, hfit_4, hfit_q, hfit_tree, hfit_total, hcons_len_bound, _, _,
     _, _, hc_ge, _⟩ := subtree_setup inst hw
   have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
-  intro offset s hsz _ _ _ hs_fr hfit_bud _ htree hcons
+  intro offset s hsz _ _ _ _ hs_fr hfit_bud _ htree hcons
   have ht_eq := htree
   rw [encodeNiceTreeAux, HoldsIn.cons_iff, HoldsIn.cons_iff, HoldsIn.cons_iff,
     HoldsIn.cons_iff] at ht_eq
@@ -788,13 +795,15 @@ private theorem subtree_introduce {w : ℕ} (inst : TreeCSPInstance) (hw : Fits 
   obtain ⟨_, hfit_4, hfit_q, hfit_tree, hfit_total, _, hvars_lt_desc, hcons_lt_desc,
     _, _, _, _⟩ := subtree_setup inst hw
   have hfit_total' : Fits w (F_lo + inst.tree.size * perSpace) := hfit_total
-  intro offset s hsz hexp hmv hwf hs_fr hfit_bud hvars htree hcons
+  intro offset s hsz hexp hmv hafc hwf hs_fr hfit_bud hvars htree hcons
   have hsz_ch_pos := NiceTree.size_pos child
   have hsz_ch : offset + child.size ≤ inst.tree.size := by
     simp only [NiceTree.size_introduce] at hsz; omega
   have hexp_ch : maxTableExp child ≤ E := (maxTableExp_le_introduce v child).trans hexp
   have hmv_ch : maxTreeVert child ≤ maxTreeVert inst.tree :=
     (maxTreeVert_le_introduce v child).trans hmv
+  have hafc_ch : activeForgetCount inst.vars child ≤ activeForgetCount inst.vars inst.tree :=
+    (activeForgetCount_le_introduce inst.vars v child).trans hafc
   have hfit_bud_ch : s.frontier + child.size * perSpace ≤ F_lo + inst.tree.size * perSpace := by
     have hmul_le : child.size * perSpace ≤ (NiceTree.introduce v child).size * perSpace :=
       Nat.mul_le_mul_right _ (by simp [NiceTree.size_introduce])
@@ -803,7 +812,7 @@ private theorem subtree_introduce {w : ℕ} (inst : TreeCSPInstance) (hw : Fits 
   rw [encodeNiceTreeAux, HoldsIn.append_iff, length_encodeNiceTreeAux] at htree_app
   obtain ⟨htree_ch, hroot_hold⟩ := htree_app
   obtain ⟨hsafe_ch, hv_ch, hres_ch, hfr_ch, hframe_ch, hdesc_ch, hc_ch⟩ :=
-    ih offset s hsz_ch hexp_ch hmv_ch hwf hs_fr hfit_bud_ch hvars htree_ch hcons
+    ih offset s hsz_ch hexp_ch hmv_ch hafc_ch hwf hs_fr hfit_bud_ch hvars htree_ch hcons
   let cur := offset + child.size
   obtain ⟨s₁, hs₁_def⟩ :
       ∃ s₁, (Memory.spec 0).clientState s (iterate nodeStep env child.size offset) = s₁ := ⟨_, rfl⟩
@@ -1116,7 +1125,7 @@ theorem runTreeCSPProg_spec {w : ℕ} (inst : TreeCSPInstance)
   let env : NodeEnv :=
     ⟨if inst.counting then 1 else 0, inst.domainSize, 6, inst.vars.length,
       treePtr, consRawPtr, inst.constraints.length, descBase⟩
-  have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl hwf₁
+  have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl le_rfl hwf₁
     (le_of_eq hs₁_fr.symm) (by rw [hs₁_fr]) hvars₁ htree₁ hcons₁
   obtain ⟨hsafe_tr, hv_tr, _, hfr_tr, _, hdesc_tr, hc_tr⟩ := hfull
   let s₂ := (Memory.spec 0).clientState s₁ (iterNodesProg ((env, 0), inst.tree.size))
@@ -1257,7 +1266,7 @@ theorem runTreeCSPProg_realizes :
            (by rw [length_encodeNiceTree]; dsimp only [treePtr, descBase]; omega) hp₁
        have hcons₁ : HoldsIn consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s₁ :=
          hcons₀.mono (by dsimp only [consRawPtr, treePtr, descBase]; omega) hp₁
-       have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl hwf₁
+       have hfull := subtree_full inst hw inst.tree 0 s₁ (by omega) le_rfl le_rfl le_rfl hwf₁
          (le_of_eq hs₁_fr.symm) (by rw [hs₁_fr]) hvars₁ htree₁ hcons₁
        exact hfull.1)
 

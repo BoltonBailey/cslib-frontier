@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
@@ -43,6 +44,8 @@ first reply is `1`-Lipschitz.
 * `Cslib.ProbOracleComp.LipschitzAt.bind`: constants add under sequencing.
 * `Cslib.ProbOracleComp.lipschitzAt_bool_iff`: agreement with
   [BrownCohenIrvingPiliouras2024, Definition 6.1] on `Bool` replies and output.
+* `Cslib.ProbOracleComp.closeTo_run_of_isQueryBounded`: running a `Q`-query `ProbOracleComp`
+  against `ε`-close probabilistic oracles stays within statistical distance `Q * ε`.
 
 ## References
 
@@ -159,5 +162,19 @@ theorem lipschitzAt_bool_iff {oracle : Query → PMF Bool}
     refine CloseTo.mono ?_ (mul_le_mul_right hsε K)
     rw [← ENNReal.coe_mul, closeTo_coe_iff_dist_le, PMF.dist_bool, NNReal.coe_mul, hs]
     exact h oracle'
+
+/-- Replacing an oracle `oracle₁` by an `ε`-close probabilistic oracle `oracle₂` moves the
+output law of any `Q`-query `ProbOracleComp` program by at most `Q * ε`. -/
+theorem closeTo_run_of_isQueryBounded {Query β : Type} {spec : Query → Type}
+    (oracle₁ oracle₂ : (q : Query) → ProbComp (spec q))
+    {prog : ProbOracleComp spec β} {Q : ℕ} (hQ : prog.IsQueryBounded Q)
+    {ε : ℝ≥0∞} (hclose : ∀ q, CloseTo (ProbComp.eval (oracle₁ q)) (ProbComp.eval (oracle₂ q)) ε) :
+    CloseTo (ProbComp.eval (prog.run oracle₁)) (ProbComp.eval (prog.run oracle₂))
+      ((Q : ℝ≥0∞) * ε) := by
+  have hLip :=
+    (LipschitzAt.of_isQueryBounded hQ (fun q => ProbComp.eval (oracle₁ q)))
+      (fun q => ProbComp.eval (oracle₂ q)) ε hclose
+  simpa only [ProbOracleComp.eval_run, OracleComp.evalWith_eq_interpret, ENNReal.coe_natCast] using
+    hLip
 
 end Cslib.ProbOracleComp

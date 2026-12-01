@@ -12,6 +12,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -129,15 +130,6 @@ variable {ι : Type*} [Fintype ι]
 
 /-! ### Block averages and the full-information block learner (`FIB`) -/
 
-private theorem sum_range_mul_eq_sum_block (K m : ℕ) (f : ℕ → ℝ) :
-    ∑ t ∈ range (K * m), f t = ∑ τ ∈ range K, ∑ r : Fin m, f (τ * m + r.val) := by
-  induction K with
-  | zero => simp only [zero_mul, range_zero, sum_empty]
-  | succ K ih =>
-    rw [Nat.succ_mul, sum_range_add, ih, sum_range_succ]
-    congr 1
-    exact (Fin.sum_univ_eq_sum_range (fun r => f (K * m + r)) m).symm
-
 /-- Block-average loss vector `c^τ` of block `τ` of length `m` [BlumMansour2007AGT, §4.6, p. 94]:
 `c^τ_i = (∑_{r < m} ℓ(τ * m + r, i)) / m`. -/
 noncomputable def blockAvgLoss (m : ℕ) (ℓ : ℕ → ι → ℝ) (τ : ℕ) (i : ι) : ℝ :=
@@ -168,7 +160,7 @@ theorem mul_sum_blockAvgLoss {m : ℕ} (hm : 0 < m) (ℓ : ℕ → ι → ℝ) (
     (m : ℝ) * ∑ τ ∈ range K, blockAvgLoss m ℓ τ i = ∑ t ∈ range (K * m), ℓ t i := by
   have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
   simp only [blockAvgLoss, mul_sum]
-  rw [sum_range_mul_eq_sum_block K m (fun t => ℓ t i)]
+  rw [Finset.sum_range_mul_blocks (fun t => ℓ t i) K m]
   exact sum_congr rfl fun τ _ => mul_div_cancel₀ _ hm_ne
 
 omit [Fintype ι] in
@@ -200,41 +192,40 @@ noncomputable def blockFullInfo (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ
     (t : ℕ) : ι → ℝ :=
   H (blockAvgLoss m ℓ) (t / m)
 
+private theorem blockIdx_lt {σ B m : ℕ} (hσ : σ < B) (r : Fin m) : σ * m + r.val < B * m :=
+  calc σ * m + r.val < (σ + 1) * m := by
+        rw [Nat.add_mul, one_mul]
+        exact Nat.add_lt_add_left r.isLt _
+    _ ≤ B * m := Nat.mul_le_mul_right m hσ
+
+private theorem blockIdx_lt_of_lt_div {σ t m : ℕ} (hσ : σ < t / m) (r : Fin m) :
+    σ * m + r.val < t :=
+  (blockIdx_lt hσ r).trans_le (Nat.div_mul_le_self t m)
+
+private theorem blockIdx_div {m : ℕ} (hm : 0 < m) (τ : ℕ) (r : Fin m) :
+    (τ * m + r.val) / m = τ := by
+  rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ),
+    Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt r.isLt, add_zero]
+
 omit [Fintype ι] in
 private theorem blockAvgLoss_history_mem_Icc {m t : ℕ} {ℓ : ℕ → ι → ℝ}
     (hℓ : ∀ s < t / m * m, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
     ∀ σ < t / m, ∀ i, blockAvgLoss m ℓ σ i ∈ Set.Icc (0 : ℝ) 1 := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · intro σ hσ
-    rw [Nat.div_zero] at hσ
-    exact absurd hσ (Nat.not_lt_zero σ)
-  · intro σ hσ i
-    refine blockAvgLoss_mem_Icc hm fun r => hℓ _ ?_ i
-    have h1 : (σ + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-    have h2 : σ * m + r.val < (σ + 1) * m := by
-      rw [Nat.add_mul, one_mul]
-      exact Nat.add_lt_add_left r.isLt (σ * m)
-    exact lt_of_lt_of_le h2 h1
+    simp at hσ
+  · exact fun σ hσ i => blockAvgLoss_mem_Icc hm fun r => hℓ _ (blockIdx_lt hσ r) i
 
 /-- If `H` is an online algorithm then `blockFullInfo H m` is an online algorithm. -/
 theorem isOnlineAlgorithm_blockFullInfo {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : IsOnlineAlgorithm H)
     (m : ℕ) : IsOnlineAlgorithm (blockFullInfo H m) where
   nonneg hℓ i := hH.nonneg
-    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (lt_of_lt_of_le hs (Nat.div_mul_le_self _ m))) i
+    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (hs.trans_le (Nat.div_mul_le_self _ m))) i
   sum_eq_one hℓ := hH.sum_eq_one
-    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (lt_of_lt_of_le hs (Nat.div_mul_le_self _ m)))
-  congr {ℓ ℓ' t} hℓ h := hH.congr
-    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (lt_of_lt_of_le hs (Nat.div_mul_le_self _ m)))
-    fun σ hσ => blockAvgLoss_congr fun r => by
-      rcases Nat.eq_zero_or_pos m with rfl | hm
-      · rw [Nat.div_zero] at hσ
-        exact absurd hσ (Nat.not_lt_zero σ)
-      · apply h
-        have h1 : (σ + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-        have h2 : σ * m + r.val < (σ + 1) * m := by
-          rw [Nat.add_mul, one_mul]
-          exact Nat.add_lt_add_left r.isLt (σ * m)
-        exact lt_of_lt_of_le (lt_of_lt_of_le h2 h1) (Nat.div_mul_le_self t m)
+    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (hs.trans_le (Nat.div_mul_le_self _ m)))
+  congr hℓ h := hH.congr
+    (blockAvgLoss_history_mem_Icc fun s hs => hℓ s (hs.trans_le (Nat.div_mul_le_self _ m)))
+    fun _ hσ => blockAvgLoss_congr fun r => h _ (blockIdx_lt_of_lt_div hσ r)
 
 /-- Exact total loss of `blockFullInfo H m` over `K` blocks of length `m`
 [BlumMansour2007AGT, §4.6, p. 94]: `L_FIB^{K m} = m * ∑ τ < K, ⟨p^τ, c^τ⟩`. -/
@@ -243,23 +234,16 @@ theorem blockFullInfo_loss_eq (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) 
     ∑ t ∈ range (K * m), ∑ i, blockFullInfo H m ℓ t i * ℓ t i =
       (m : ℝ) * ∑ τ ∈ range K, ∑ i, H (blockAvgLoss m ℓ) τ i * blockAvgLoss m ℓ τ i := by
   have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-  rw [sum_range_mul_eq_sum_block K m, mul_sum]
+  rw [Finset.sum_range_mul_blocks _ K m, mul_sum]
   refine sum_congr rfl fun τ _ => ?_
-  have hdiv : ∀ r : Fin m, (τ * m + r.val) / m = τ := fun r => by
-    rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ),
-      Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt r.isLt, add_zero]
   calc ∑ r : Fin m, ∑ i, blockFullInfo H m ℓ (τ * m + r.val) i * ℓ (τ * m + r.val) i
-      = ∑ r : Fin m, ∑ i, H (blockAvgLoss m ℓ) τ i * ℓ (τ * m + r.val) i := by
-        refine sum_congr rfl fun r _ => sum_congr rfl fun i _ => ?_
-        simp only [blockFullInfo, hdiv r]
-    _ = ∑ i, ∑ r : Fin m, H (blockAvgLoss m ℓ) τ i * ℓ (τ * m + r.val) i := sum_comm
-    _ = ∑ i, H (blockAvgLoss m ℓ) τ i * ∑ r : Fin m, ℓ (τ * m + r.val) i :=
-        sum_congr rfl fun i _ => (mul_sum _ _ _).symm
+      = ∑ i, H (blockAvgLoss m ℓ) τ i * ∑ r : Fin m, ℓ (τ * m + r.val) i := by
+        rw [sum_comm]
+        exact sum_congr rfl fun i _ => by simp [blockFullInfo, blockIdx_div hm, mul_sum]
     _ = (m : ℝ) * ∑ i, H (blockAvgLoss m ℓ) τ i * blockAvgLoss m ℓ τ i := by
         rw [mul_sum]
         refine sum_congr rfl fun i _ => ?_
-        simp only [blockAvgLoss]
-        field_simp
+        rw [blockAvgLoss, mul_left_comm, mul_div_cancel₀ _ hm_ne]
 
 /-- Full-information block regret bound [BlumMansour2007AGT, §4.6, p. 94]:
 if `H` achieves external regret at most `R` on `blockAvgLoss m ℓ` over `K` blocks, then
@@ -272,12 +256,10 @@ theorem blockFullInfo_loss_le [Nonempty ι] {H : (ℕ → ι → ℝ) → ℕ �
     ∑ t ∈ range (K * m), ∑ i, blockFullInfo H m ℓ t i * ℓ t i ≤
       minCumLoss ℓ (K * m) + (m : ℝ) * R := by
   obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss (blockAvgLoss m ℓ) K
-  have h1 := hreg k₀
-  rw [hk₀] at h1
   rw [blockFullInfo_loss_eq H hm ℓ, ← mul_minCumLoss_blockAvgLoss hm ℓ K]
-  have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
   calc (m : ℝ) * ∑ τ ∈ range K, ∑ i, H (blockAvgLoss m ℓ) τ i * blockAvgLoss m ℓ τ i
-      ≤ (m : ℝ) * (minCumLoss (blockAvgLoss m ℓ) K + R) := mul_le_mul_of_nonneg_left h1 hm_nn
+      ≤ (m : ℝ) * (minCumLoss (blockAvgLoss m ℓ) K + R) :=
+        mul_le_mul_of_nonneg_left (hk₀ ▸ hreg k₀) (Nat.cast_nonneg m)
     _ = (m : ℝ) * minCumLoss (blockAvgLoss m ℓ) K + (m : ℝ) * R := mul_add _ _ _
 
 /-! ### Collision-free exploration schedules -/
@@ -372,12 +354,7 @@ private theorem exploredLoss_mem_Icc {m K : ℕ} {Ω : Type*} [Fintype Ω]
     (hℓ : ∀ t < K * m, ∀ i, ℓ t i ∈ Set.Icc (0 : ℝ) 1) {τ : ℕ} (hτ : τ < K) (i : ι) :
     exploredLoss sched ω ℓ τ i ∈ Set.Icc (0 : ℝ) 1 := by
   rw [exploredLoss_of_lt sched ω ℓ hτ i]
-  refine hℓ _ ?_ i
-  have h1 : (τ + 1) * m ≤ K * m := Nat.mul_le_mul_right m hτ
-  have h2 : τ * m + (sched.time (ω ⟨τ, hτ⟩) i).val < (τ + 1) * m := by
-    rw [Nat.add_mul, one_mul]
-    exact Nat.add_lt_add_left (sched.time (ω ⟨τ, hτ⟩) i).isLt (τ * m)
-  exact lt_of_lt_of_le h2 h1
+  exact hℓ _ (blockIdx_lt hτ _) i
 
 omit [Fintype ι] in
 /-- Unbiasedness of `exploredLoss` [BlumMansour2007AGT, §4.6, p. 95]:
@@ -386,16 +363,8 @@ theorem expect_exploredLoss_eq {m K : ℕ} {Ω : Type*} [Fintype Ω] [Nonempty �
     (sched : ExplorationSchedule ι m Ω) (ℓ : ℕ → ι → ℝ) {τ : ℕ} (hτ : τ < K) (i : ι) :
     (𝔼 ω : Fin K → Ω, exploredLoss sched ω ℓ τ i) = blockAvgLoss m ℓ τ i := by
   rw [← Fintype.expect_expect_update (fun ω : Fin K → Ω => exploredLoss sched ω ℓ τ i) ⟨τ, hτ⟩]
-  have hinner : ∀ ω : Fin K → Ω,
-      (𝔼 x : Ω, exploredLoss sched (Function.update ω ⟨τ, hτ⟩ x) ℓ τ i) =
-        blockAvgLoss m ℓ τ i := fun ω => by
-    have heq : (𝔼 x : Ω, exploredLoss sched (Function.update ω ⟨τ, hτ⟩ x) ℓ τ i) =
-        𝔼 x : Ω, ℓ (τ * m + (sched.time x i).val) i :=
-      expect_congr rfl fun x _ => by
-        simp only [exploredLoss_of_lt sched _ ℓ hτ i, Function.update_self]
-    rw [heq]
-    exact sched.expect_apply i (fun r => ℓ (τ * m + r.val) i)
-  simp only [hinner, Fintype.expect_const]
+  simp only [exploredLoss_of_lt _ _ ℓ hτ i, Function.update_self, Fintype.expect_const]
+  exact sched.expect_apply i fun r => ℓ (τ * m + r.val) i
 
 /-- **Causal decoupling identity** [BlumMansour2007AGT, §4.6, eq. (4.2), p. 95]: because `H` is
 causal on `[0, 1]` histories, its round-`τ` distribution depends only on blocks `< τ` and is
@@ -516,20 +485,12 @@ theorem mabPlay_nonneg [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
     {ℓ : ℕ → ι → ℝ} {t : ℕ} (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) (j : ι) :
     0 ≤ mabPlay hm sched H ω ℓ t j := by
   unfold mabPlay
-  by_cases hτ : t / m < K
-  · simp only [hτ, ↓reduceDIte]
-    by_cases h : ∃ i : ι, sched.time (ω ⟨t / m, hτ⟩) i = ⟨t % m, Nat.mod_lt t hm⟩
-    · simp only [h, ↓reduceDIte]
-      split_ifs <;> norm_num
-    · simp only [h, ↓reduceDIte]
-      refine hH.nonneg (exploredLoss_mem_Icc_of_obs sched ω fun σ hσ i => hℓ _ ?_ i) j
-      have h1 : (σ.val + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-      have h2 : σ.val * m + (sched.time (ω σ) i).val < (σ.val + 1) * m := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_lt_add_left (sched.time (ω σ) i).isLt (σ.val * m)
-      exact lt_of_lt_of_le (lt_of_lt_of_le h2 h1) (Nat.div_mul_le_self t m)
-  · simp only [hτ, ↓reduceDIte]
-    positivity
+  split_ifs with hτ h
+  · exact zero_le_one
+  · exact le_rfl
+  · exact hH.nonneg
+      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i) j
+  · positivity
 
 theorem sum_mabPlay_eq_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
     (hm : 0 < m) (sched : ExplorationSchedule ι m Ω)
@@ -537,19 +498,11 @@ theorem sum_mabPlay_eq_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type
     {ℓ : ℕ → ι → ℝ} {t : ℕ} (hℓ : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
     ∑ j : ι, mabPlay hm sched H ω ℓ t j = 1 := by
   unfold mabPlay
-  by_cases hτ : t / m < K
-  · simp only [hτ, ↓reduceDIte]
-    by_cases h : ∃ i : ι, sched.time (ω ⟨t / m, hτ⟩) i = ⟨t % m, Nat.mod_lt t hm⟩
-    · simp only [h, ↓reduceDIte, sum_ite_eq', mem_univ, ↓reduceIte]
-    · simp only [h, ↓reduceDIte]
-      refine hH.sum_eq_one (exploredLoss_mem_Icc_of_obs sched ω fun σ hσ i => hℓ _ ?_ i)
-      have h1 : (σ.val + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-      have h2 : σ.val * m + (sched.time (ω σ) i).val < (σ.val + 1) * m := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_lt_add_left (sched.time (ω σ) i).isLt (σ.val * m)
-      exact lt_of_lt_of_le (lt_of_lt_of_le h2 h1) (Nat.div_mul_le_self t m)
-  · simp only [hτ, ↓reduceDIte]
-    have hN : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  split_ifs with hτ h
+  · simp only [sum_ite_eq', mem_univ, ↓reduceIte]
+  · exact hH.sum_eq_one
+      (exploredLoss_mem_Icc_of_obs sched ω fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i)
+  · have hN : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     simp only [sum_const, card_univ, nsmul_eq_mul, mul_one_div, div_self hN]
 
 /-- **Partial-information (bandit) feedback causality**: in round `t`, `mabPlay` depends *only* on
@@ -569,19 +522,10 @@ theorem mabPlay_bandit_congr [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype 
     mabPlay hm sched H ω ℓ t = mabPlay hm sched H ω ℓ' t := by
   funext j
   unfold mabPlay
-  by_cases hτ : t / m < K
-  · simp only [hτ, ↓reduceDIte]
-    by_cases hex : ∃ i : ι, sched.time (ω ⟨t / m, hτ⟩) i = ⟨t % m, Nat.mod_lt t hm⟩
-    · simp only [hex, ↓reduceDIte]
-    · simp only [hex, ↓reduceDIte]
-      have hcongr : H (exploredLoss sched ω ℓ) (t / m) = H (exploredLoss sched ω ℓ') (t / m) :=
-        hH.congr (exploredLoss_mem_Icc_of_obs sched ω hobs) fun σ hσ => by
-          funext i
-          have hσK : σ < K := lt_trans hσ hτ
-          simp only [exploredLoss_of_lt sched ω _ hσK i]
-          exact h ⟨σ, hσK⟩ hσ i
-      exact congrFun hcongr j
-  · simp only [hτ, ↓reduceDIte]
+  split_ifs with hτ _ _ <;> try rfl
+  exact congrFun (hH.congr (exploredLoss_mem_Icc_of_obs sched ω hobs) fun σ hσ =>
+    funext fun i => by
+      simp only [exploredLoss_of_lt sched ω _ (hσ.trans hτ) i, h ⟨σ, hσ.trans hτ⟩ hσ i]) j
 
 /-- For every fixed exploration seed sequence `ω : Fin K → Ω`, `mabPlay` is a causal online
 algorithm (`IsOnlineAlgorithm`). -/
@@ -591,19 +535,9 @@ theorem isOnlineAlgorithm_mabPlay [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω
     IsOnlineAlgorithm (mabPlay hm sched H ω) where
   nonneg hℓ := mabPlay_nonneg hm sched hH ω hℓ
   sum_eq_one hℓ := sum_mabPlay_eq_one hm sched hH ω hℓ
-  congr {ℓ ℓ' t} hℓ h := mabPlay_bandit_congr hm sched hH ω
-    (fun σ hσ i => by
-      have h1 : (σ.val + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-      have h2 : σ.val * m + (sched.time (ω σ) i).val < (σ.val + 1) * m := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_lt_add_left (sched.time (ω σ) i).isLt (σ.val * m)
-      exact hℓ _ (lt_of_lt_of_le (lt_of_lt_of_le h2 h1) (Nat.div_mul_le_self t m)) i)
-    (fun σ hσ i => by
-      have h1 : (σ.val + 1) * m ≤ t / m * m := Nat.mul_le_mul_right m hσ
-      have h2 : σ.val * m + (sched.time (ω σ) i).val < (σ.val + 1) * m := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_lt_add_left (sched.time (ω σ) i).isLt (σ.val * m)
-      exact congrFun (h _ (lt_of_lt_of_le (lt_of_lt_of_le h2 h1) (Nat.div_mul_le_self t m))) i)
+  congr {_ _ _} hℓ h := mabPlay_bandit_congr hm sched hH ω
+    (fun _ hσ i => hℓ _ (blockIdx_lt_of_lt_div hσ _) i)
+    (fun _ hσ i => congrFun (h _ (blockIdx_lt_of_lt_div hσ _)) i)
 
 /-- At the unique exploration offset assigned to action `i` in block `τ`, `mabPlay` puts mass `1`
 on `i` and `0` on every other action. -/
@@ -613,29 +547,10 @@ theorem mabPlay_apply_explore [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype
     (τ : Fin K) (i j : ι) :
     mabPlay hm sched H ω ℓ (τ.val * m + (sched.time (ω τ) i).val) j =
       if j = i then 1 else 0 := by
-  have hrlt : (sched.time (ω τ) i).val < m := (sched.time (ω τ) i).isLt
-  have hdiv : (τ.val * m + (sched.time (ω τ) i).val) / m = τ.val := by
-    rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ.val),
-      Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt hrlt, add_zero]
-  have hmod : (τ.val * m + (sched.time (ω τ) i).val) % m = (sched.time (ω τ) i).val := by
-    rw [Nat.mul_add_mod_of_lt hrlt]
-  unfold mabPlay
-  have hτ : (τ.val * m + (sched.time (ω τ) i).val) / m < K := by rw [hdiv]; exact τ.isLt
-  have hex : ∃ i' : ι, sched.time (ω ⟨(τ.val * m + (sched.time (ω τ) i).val) / m, hτ⟩) i' =
-      ⟨(τ.val * m + (sched.time (ω τ) i).val) % m, Nat.mod_lt _ hm⟩ := by
-    refine ⟨i, ?_⟩
-    ext
-    simp only [hdiv, Fin.eta, hmod]
-  simp only [hτ, ↓reduceDIte, hex]
-  have huniq : hex.choose = i := by
-    have hfin : (⟨(τ.val * m + (sched.time (ω τ) i).val) / m, hτ⟩ : Fin K) = τ :=
-      Fin.ext hdiv
-    have hspec := congrArg Fin.val hex.choose_spec
-    have hτeq : (sched.time (ω τ) hex.choose).val = (sched.time (ω τ) i).val := by
-      have h1 : ω ⟨(τ.val * m + (sched.time (ω τ) i).val) / m, hτ⟩ = ω τ := congrArg ω hfin
-      simpa only [h1, hmod] using hspec
-    exact (sched.time (ω τ)).injective (Fin.ext hτeq)
-  rw [huniq]
+  simp only [mabPlay, blockIdx_div hm, Nat.mul_add_mod_of_lt (sched.time (ω τ) i).isLt, τ.isLt,
+    ↓reduceDIte, Fin.eta]
+  have hex : ∃ i' : ι, sched.time (ω τ) i' = sched.time (ω τ) i := ⟨i, rfl⟩
+  simp only [hex, ↓reduceDIte, (sched.time (ω τ)).injective hex.choose_spec]
 
 /-- On any non-exploration offset `r` in block `τ`, `mabPlay` plays the base algorithm's
 distribution `H (exploredLoss sched ω ℓ) τ`. -/
@@ -644,20 +559,21 @@ theorem mabPlay_apply_exploit [DecidableEq ι] {m K : ℕ} {Ω : Type*} [Fintype
     (H : (ℕ → ι → ℝ) → ℕ → ι → ℝ) (ω : Fin K → Ω) (ℓ : ℕ → ι → ℝ)
     (τ : Fin K) {r : Fin m} (hr : ∀ i : ι, sched.time (ω τ) i ≠ r) (j : ι) :
     mabPlay hm sched H ω ℓ (τ.val * m + r.val) j = H (exploredLoss sched ω ℓ) τ.val j := by
-  have hdiv : (τ.val * m + r.val) / m = τ.val := by
-    rw [Nat.add_div_of_dvd_right (Nat.dvd_mul_left m τ.val),
-      Nat.mul_div_cancel _ hm, Nat.div_eq_of_lt r.isLt, add_zero]
-  have hmod : (τ.val * m + r.val) % m = r.val := Nat.mul_add_mod_of_lt r.isLt
-  unfold mabPlay
-  have hτ : (τ.val * m + r.val) / m < K := by rw [hdiv]; exact τ.isLt
-  have hnot : ¬ ∃ i : ι, sched.time (ω ⟨(τ.val * m + r.val) / m, hτ⟩) i =
-      ⟨(τ.val * m + r.val) % m, Nat.mod_lt _ hm⟩ := by
-    rintro ⟨i, hi⟩
-    have hfin : (⟨(τ.val * m + r.val) / m, hτ⟩ : Fin K) = τ := Fin.ext hdiv
-    have hr' : (⟨(τ.val * m + r.val) % m, Nat.mod_lt _ hm⟩ : Fin m) = r := Fin.ext hmod
-    rw [hfin, hr'] at hi
-    exact hr i hi
-  rw [dite_eq_left_of_eq_true (eq_true hτ), dite_eq_right_of_eq_false (eq_false hnot), hdiv]
+  simp only [mabPlay, blockIdx_div hm, Nat.mul_add_mod_of_lt r.isLt, τ.isLt, ↓reduceDIte,
+    Fin.eta, hr, exists_false]
+
+private theorem mabPlay_round_loss_le_one [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*}
+    [Fintype Ω] (hm : 0 < m) (sched : ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : IsOnlineAlgorithm H) (ω : Fin K → Ω)
+    {ℓ : ℕ → ι → ℝ} {t : ℕ} (hℓ : ∀ s ≤ t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j ≤ 1 := by
+  have hprev : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs => hℓ s hs.le
+  calc
+    ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j
+      ≤ ∑ j, mabPlay hm sched H ω ℓ t j * 1 :=
+        sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hℓ t le_rfl j).2
+          (mabPlay_nonneg hm sched hH ω hprev j)
+    _ = 1 := by simp [sum_mabPlay_eq_one hm sched hH ω hprev]
 
 /-- Per-block loss bound: for every fixed `ω` and block `τ`, `mabPlay` pays at most `N` on its `N`
 exploration rounds plus the total block loss `m * ⟨p^τ, c^τ⟩` of `p^τ`. -/
@@ -671,67 +587,44 @@ private theorem mabPlay_block_loss_le [DecidableEq ι] [Nonempty ι] {m K : ℕ}
   classical
   have hm_ne : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
   set E : Finset (Fin m) := univ.image (sched.time (ω τ))
-  have hlt_Km : ∀ r : Fin m, τ.val * m + r.val < K * m := fun r => by
-    have h1 : (τ.val + 1) * m ≤ K * m := Nat.mul_le_mul_right m τ.isLt
-    have h2 : τ.val * m + r.val < (τ.val + 1) * m := by
-      rw [Nat.add_mul, one_mul]
-      exact Nat.add_lt_add_left r.isLt (τ.val * m)
-    exact lt_of_lt_of_le h2 h1
-  have hexplore_step : ∀ r ∈ E,
-      ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j ≤ 1 := by
-    intro r _
-    have hprev : ∀ s < τ.val * m + r.val, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i =>
-      hℓ s (lt_trans hs (hlt_Km r)) i
-    calc ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j
-        ≤ ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * 1 :=
-          sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-            (hℓ _ (hlt_Km r) j).2 (mabPlay_nonneg hm sched hH ω hprev j)
-      _ = 1 := by simp only [mul_one, sum_mabPlay_eq_one hm sched hH ω hprev]
-  have hcardE : E.card = Fintype.card ι := by
-    rw [card_image_of_injective _ (sched.time (ω τ)).injective, card_univ]
-  have hsplit : ∑ r : Fin m,
-      ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j =
-      (∑ r ∈ E,
-        ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j) +
-      (∑ r ∈ univ \ E,
-        ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j) := by
-    rw [← sum_sdiff (subset_univ E), add_comm]
   have hE_le : ∑ r ∈ E,
       ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j ≤
       (Fintype.card ι : ℝ) := by
-    calc ∑ r ∈ E, ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j
-        ≤ ∑ _r ∈ E, (1 : ℝ) := sum_le_sum hexplore_step
-      _ = (Fintype.card ι : ℝ) := by simp only [sum_const, nsmul_eq_mul, mul_one, hcardE]
+    calc
+      ∑ r ∈ E, ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j
+        ≤ ∑ _r ∈ E, (1 : ℝ) := sum_le_sum fun r _ => mabPlay_round_loss_le_one hm sched hH ω
+            fun s hs => hℓ s (hs.trans_lt (blockIdx_lt τ.isLt r))
+      _ = (Fintype.card ι : ℝ) := by
+          simp [E, card_image_of_injective _ (sched.time (ω τ)).injective]
   have hEc_le : ∑ r ∈ univ \ E,
       ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j ≤
       (m : ℝ) * ∑ j, H (exploredLoss sched ω ℓ) τ.val j * blockAvgLoss m ℓ τ.val j := by
-    have hrew : ∑ r ∈ univ \ E,
-        ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j =
-        ∑ r ∈ univ \ E,
-          ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ℓ (τ.val * m + r.val) j := by
-      refine sum_congr rfl fun r hr => sum_congr rfl fun j _ => ?_
-      have hnotE : r ∉ E := (mem_sdiff.mp hr).2
-      have hne : ∀ i : ι, sched.time (ω τ) i ≠ r := fun i hi =>
-        hnotE (mem_image.mpr ⟨i, mem_univ i, hi⟩)
-      rw [mabPlay_apply_exploit hm sched H ω ℓ τ hne j]
-    rw [hrew]
+    have hrew : ∀ r ∈ univ \ E, ∀ j,
+        mabPlay hm sched H ω ℓ (τ.val * m + r.val) j = H (exploredLoss sched ω ℓ) τ.val j :=
+      fun r hr => mabPlay_apply_exploit hm sched H ω ℓ τ fun i hi =>
+        (mem_sdiff.mp hr).2 (mem_image.mpr ⟨i, mem_univ i, hi⟩)
     have hH_nn : ∀ j, 0 ≤ H (exploredLoss sched ω ℓ) τ.val j :=
-      hH.nonneg fun σ hσ i => exploredLoss_mem_Icc sched ω hℓ (lt_trans hσ τ.isLt) i
+      hH.nonneg fun _ hσ i => exploredLoss_mem_Icc sched ω hℓ (lt_trans hσ τ.isLt) i
     calc ∑ r ∈ univ \ E,
-          ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ℓ (τ.val * m + r.val) j
-        ≤ ∑ r : Fin m,
-          ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ℓ (τ.val * m + r.val) j :=
+          ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j
+        = ∑ r ∈ univ \ E, ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ℓ (τ.val * m + r.val) j :=
+          sum_congr rfl fun r hr => sum_congr rfl fun j _ => by rw [hrew r hr j]
+      _ ≤ ∑ r : Fin m, ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ℓ (τ.val * m + r.val) j :=
           sum_le_sum_of_subset_of_nonneg sdiff_subset fun r _ _ =>
-            sum_nonneg fun j _ => mul_nonneg (hH_nn j) (hℓ _ (hlt_Km r) j).1
-      _ = ∑ j, H (exploredLoss sched ω ℓ) τ.val j * ∑ r : Fin m, ℓ (τ.val * m + r.val) j := by
-          rw [sum_comm]
-          exact sum_congr rfl fun j _ => (mul_sum _ _ _).symm
+            sum_nonneg fun j _ => mul_nonneg (hH_nn j) (hℓ _ (blockIdx_lt τ.isLt r) j).1
       _ = (m : ℝ) * ∑ j, H (exploredLoss sched ω ℓ) τ.val j * blockAvgLoss m ℓ τ.val j := by
-          rw [mul_sum]
+          rw [sum_comm, mul_sum]
           refine sum_congr rfl fun j _ => ?_
-          simp only [blockAvgLoss]
-          field_simp
-  linarith
+          rw [← mul_sum, blockAvgLoss, mul_left_comm, mul_div_cancel₀ _ hm_ne]
+  calc ∑ r : Fin m, ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j
+      = (∑ r ∈ univ \ E,
+          ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j) +
+        (∑ r ∈ E,
+          ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j) :=
+        (sum_sdiff (subset_univ E)).symm
+    _ ≤ (Fintype.card ι : ℝ) +
+          (m : ℝ) * ∑ j, H (exploredLoss sched ω ℓ) τ.val j * blockAvgLoss m ℓ τ.val j := by
+        linarith
 
 private theorem mabPlay_expected_loss_le_mul [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*}
     [Fintype Ω] [Nonempty Ω] (hm : 0 < m) (sched : ExplorationSchedule ι m Ω)
@@ -747,19 +640,11 @@ private theorem mabPlay_expected_loss_le_mul [DecidableEq ι] [Nonempty ι] {m K
         (Fintype.card ι : ℝ) * K +
           (m : ℝ) * ∑ τ ∈ range K,
             ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j := fun ω => by
-    rw [sum_range_mul_eq_sum_block K m, ← Fin.sum_univ_eq_sum_range]
-    have hsum : ∑ τ : Fin K,
-        ∑ r : Fin m,
-          ∑ j, mabPlay hm sched H ω ℓ (τ.val * m + r.val) j * ℓ (τ.val * m + r.val) j ≤
-        ∑ τ : Fin K, ((Fintype.card ι : ℝ) +
-          (m : ℝ) * ∑ j, H (exploredLoss sched ω ℓ) τ.val j * blockAvgLoss m ℓ τ.val j) :=
-      sum_le_sum fun τ _ => mabPlay_block_loss_le hm sched hH ω hℓ τ
-    simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-      ← mul_sum] at hsum
-    have hfin := Fin.sum_univ_eq_sum_range (fun τ =>
-      ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j) K
-    rw [hfin, mul_comm (K : ℝ)] at hsum
-    exact hsum
+    rw [Finset.sum_range_mul_blocks _ K m, ← Fin.sum_univ_eq_sum_range]
+    refine (sum_le_sum fun τ _ => mabPlay_block_loss_le hm sched hH ω hℓ τ).trans_eq ?_
+    simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_sum]
+    rw [Fin.sum_univ_eq_sum_range (fun τ =>
+      ∑ j, H (exploredLoss sched ω ℓ) τ j * blockAvgLoss m ℓ τ j) K, mul_comm (K : ℝ)]
   have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
   have hexp := expect_sum_online_mul_blockAvgLoss_le sched hH hℓ hreg
   calc (𝔼 ω : Fin K → Ω,
@@ -794,45 +679,37 @@ theorem mabPlay_expected_loss_le [DecidableEq ι] [Nonempty ι] {m K T : ℕ} {�
       minCumLoss ℓ T + (Fintype.card ι : ℝ) * K + ((T - K * m : ℕ) : ℝ) + (m : ℝ) * R := by
   have hhead_ℓ : ∀ t < K * m, ∀ i, ℓ t i ∈ Set.Icc (0 : ℝ) 1 := fun t ht i =>
     hℓ t (lt_of_lt_of_le ht hKm) i
+  have htail : ∀ ω : Fin K → Ω,
+      ∑ r ∈ range (T - K * m),
+        ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j ≤
+        ((T - K * m : ℕ) : ℝ) := fun ω => by
+    calc
+      ∑ r ∈ range (T - K * m), ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j
+        ≤ ∑ _r ∈ range (T - K * m), (1 : ℝ) := sum_le_sum fun r hr =>
+            mabPlay_round_loss_le_one hm sched hH ω fun s hs => hℓ s <|
+              calc s ≤ K * m + r := hs
+                _ < K * m + (T - K * m) := Nat.add_lt_add_left (mem_range.mp hr) _
+                _ = T := Nat.add_sub_of_le hKm
+      _ = ((T - K * m : ℕ) : ℝ) := by simp
+  have hmin_mono : minCumLoss ℓ (K * m) ≤ minCumLoss ℓ T := by
+    obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss ℓ T
+    exact hk₀ ▸ (minCumLoss_le ℓ (K * m) k₀).trans
+      (sum_le_sum_of_subset_of_nonneg (range_mono hKm) fun t ht _ => (hℓ t (mem_range.mp ht) k₀).1)
+  have hmain := mabPlay_expected_loss_le_mul hm sched hH hhead_ℓ hreg
   have hsplit : ∀ ω : Fin K → Ω,
       ∑ t ∈ range T, ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j =
         (∑ t ∈ range (K * m), ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j) +
         (∑ r ∈ range (T - K * m),
           ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j) := fun ω => by
-    conv_lhs => rw [show T = K * m + (T - K * m) by omega]
+    conv_lhs => rw [← Nat.add_sub_of_le hKm]
     exact sum_range_add _ _ _
-  have htail : ∀ ω : Fin K → Ω,
-      ∑ r ∈ range (T - K * m),
-        ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j ≤
-        ((T - K * m : ℕ) : ℝ) := fun ω => by
-    calc ∑ r ∈ range (T - K * m),
-          ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j
-        ≤ ∑ _r ∈ range (T - K * m), (1 : ℝ) := sum_le_sum fun r hr => by
-          have hlt : K * m + r < T := by
-            have := mem_range.mp hr
-            omega
-          have hprev : ∀ s < K * m + r, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i =>
-            hℓ s (lt_trans hs hlt) i
-          calc ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j
-              ≤ ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * 1 :=
-                sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-                  (hℓ _ hlt j).2 (mabPlay_nonneg hm sched hH ω hprev j)
-            _ = 1 := by simp only [mul_one, sum_mabPlay_eq_one hm sched hH ω hprev]
-      _ = ((T - K * m : ℕ) : ℝ) := by simp only [sum_const, card_range, nsmul_eq_mul, mul_one]
-  have hmin_mono : minCumLoss ℓ (K * m) ≤ minCumLoss ℓ T := by
-    obtain ⟨k₀, hk₀⟩ := exists_sum_eq_minCumLoss ℓ T
-    rw [← hk₀]
-    exact (minCumLoss_le ℓ (K * m) k₀).trans
-      (sum_le_sum_of_subset_of_nonneg (range_mono hKm) fun t ht _ =>
-        (hℓ t (mem_range.mp ht) k₀).1)
-  have hmain := mabPlay_expected_loss_le_mul hm sched hH hhead_ℓ hreg
-  calc (𝔼 ω : Fin K → Ω, ∑ t ∈ range T, ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j)
+  calc
+    (𝔼 ω : Fin K → Ω, ∑ t ∈ range T, ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j)
       = (𝔼 ω : Fin K → Ω,
           ∑ t ∈ range (K * m), ∑ j, mabPlay hm sched H ω ℓ t j * ℓ t j) +
         (𝔼 ω : Fin K → Ω, ∑ r ∈ range (T - K * m),
           ∑ j, mabPlay hm sched H ω ℓ (K * m + r) j * ℓ (K * m + r) j) := by
-        rw [← expect_add_distrib]
-        exact expect_congr rfl fun ω _ => hsplit ω
+        rw [expect_congr rfl fun ω _ => hsplit ω, expect_add_distrib]
     _ ≤ (minCumLoss ℓ (K * m) + (Fintype.card ι : ℝ) * K + (m : ℝ) * R) +
         ((T - K * m : ℕ) : ℝ) := by
         refine add_le_add hmain ?_
@@ -864,13 +741,9 @@ noncomputable def mabBlockCount (N T : ℕ) : ℕ :=
 noncomputable def mabBlockLen (N T : ℕ) : ℕ :=
   T / mabBlockCount N T
 
-theorem mabBlockCount_pos {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : 0 < mabBlockCount N T := by
-  unfold mabBlockCount
-  refine Nat.floor_pos.mpr ?_
-  have h1 : (1 : ℝ) ≤ (T : ℝ) / N := by
-    rw [le_div_iff₀ (Nat.cast_pos.mpr hN), one_mul]
-    exact_mod_cast hT
-  exact one_le_rpow h1 (by norm_num)
+theorem mabBlockCount_pos {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : 0 < mabBlockCount N T :=
+  Nat.floor_pos.mpr <| one_le_rpow
+    ((one_le_div (Nat.cast_pos.mpr hN)).mpr (Nat.cast_le.mpr hT)) (by norm_num)
 
 theorem mabBlockCount_mul_mabBlockLen_le (N T : ℕ) :
     mabBlockCount N T * mabBlockLen N T ≤ T :=
@@ -884,16 +757,11 @@ theorem le_mabBlockLen {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : N ≤ mabBlockL
   set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
   have hK_le : (mabBlockCount N T : ℝ) ≤ x := Nat.floor_le (by positivity)
   have hNx_le : (N : ℝ) * x ≤ T := by
-    rw [← pow_le_pow_iff_left₀ (by positivity) hTr (by decide : 3 ≠ 0)]
-    rw [mul_pow, rpow_two_thirds_cube (by positivity)]
-    have hcalc : (N : ℝ) ^ 3 * ((T : ℝ) / N) ^ 2 = (T : ℝ) ^ 2 * N := by field_simp
-    rw [hcalc]
-    have hNT_r : (N : ℝ) ≤ T := by exact_mod_cast hT
-    nlinarith [sq_nonneg (T : ℝ)]
-  have hmul : ((N * mabBlockCount N T : ℕ) : ℝ) ≤ T := by
-    push_cast
-    exact (mul_le_mul_of_nonneg_left hK_le hNr.le).trans hNx_le
-  exact_mod_cast hmul
+    have hfield : (N : ℝ) ^ 3 * ((T : ℝ) / N) ^ 2 = (T : ℝ) ^ 2 * N := by field_simp
+    rw [← pow_le_pow_iff_left₀ (by positivity) hTr (Nat.succ_ne_zero 2), mul_pow,
+      rpow_two_thirds_cube (by positivity), hfield]
+    nlinarith [sq_nonneg (T : ℝ), (by exact_mod_cast hT : (N : ℝ) ≤ T)]
+  exact_mod_cast (mul_le_mul_of_nonneg_left hK_le hNr.le).trans hNx_le
 
 theorem mabBlockLen_pos {N T : ℕ} (hN : 0 < N) (hT : N ≤ T) : 0 < mabBlockLen N T :=
   lt_of_lt_of_le hN (le_mabBlockLen hN hT)
@@ -945,118 +813,93 @@ theorem mabPlay_expected_loss_le_two_thirds [DecidableEq ι] [Nonempty ι] {T : 
     set x : ℝ := ((T : ℝ) / N) ^ ((2 : ℝ) / 3)
     set B : ℝ := (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3)
     have hB_nn : 0 ≤ B := by positivity
-    have hx_ge : 1 ≤ x := one_le_rpow (by
-      rw [le_div_iff₀ hNpos, one_mul]
-      exact_mod_cast hT) (by norm_num)
+    have hx_ge : 1 ≤ x :=
+      one_le_rpow ((one_le_div hNpos).mpr (Nat.cast_le.mpr hT)) (by norm_num)
     have hx_pos : 0 < x := by linarith
     have hK_le_x : (K : ℝ) ≤ x := Nat.floor_le hx_pos.le
     have hx_half_le_K : x / 2 ≤ (K : ℝ) := by
-      by_cases hx2 : x < 2
-      · have h1 : (1 : ℝ) ≤ (K : ℝ) := by exact_mod_cast Nat.le_floor (by exact_mod_cast hx_ge)
-        linarith
-      · have hlt := Nat.lt_floor_add_one x
-        change x < (K : ℝ) + 1 at hlt
-        linarith
+      have h1 : (1 : ℝ) ≤ K := Nat.one_le_cast.mpr hK_pos
+      have hlt : x < (K : ℝ) + 1 := Nat.lt_floor_add_one x
+      rcases lt_or_ge x 2 with hx2 | hx2 <;> linarith
+    have hB_cube : B ^ 3 = (T : ℝ) ^ 2 * N := by
+      dsimp only [B]
+      rw [mul_pow, rpow_two_thirds_cube hTpos.le, rpow_one_third_cube hNpos.le]
     have hNx_eq_B : (N : ℝ) * x = B := by
       refine (pow_left_inj₀ (by positivity) hB_nn (by decide : 3 ≠ 0)).mp ?_
-      rw [mul_pow, rpow_two_thirds_cube (by positivity), show B ^ 3 = (T : ℝ) ^ 2 * N by
-        dsimp only [B]
-        rw [mul_pow, rpow_two_thirds_cube hTpos.le, rpow_one_third_cube hNpos.le]]
+      rw [mul_pow, rpow_two_thirds_cube (div_nonneg hTpos.le hNpos.le), hB_cube]
       field_simp
     have hterm1 : (N : ℝ) * K ≤ B :=
       (mul_le_mul_of_nonneg_left hK_le_x hNpos.le).trans_eq hNx_eq_B
     have hterm2 : ((T - K * m : ℕ) : ℝ) ≤ (1 / 2) * B := by
-      have hrem_nat : T - K * m < K := by
-        change T - K * (T / K) < K
-        rw [show T - K * (T / K) = T % K by have := Nat.div_add_mod T K; omega]
-        exact Nat.mod_lt T hK_pos
-      calc ((T - K * m : ℕ) : ℝ) ≤ (K : ℝ) := by exact_mod_cast hrem_nat.le
-        _ ≤ x := hK_le_x
-        _ = (1 / N) * ((N : ℝ) * x) := by field_simp
-        _ ≤ (1 / 2) * B := by
-            rw [hNx_eq_B]
-            exact mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by norm_num) hNr) hB_nn
+      have hrem_nat : T - K * m < K := (Nat.mod_def T K).symm ▸ Nat.mod_lt T hK_pos
+      calc ((T - K * m : ℕ) : ℝ) ≤ x := (Nat.cast_le.mpr hrem_nat.le).trans hK_le_x
+        _ = (1 / N) * B := by rw [← hNx_eq_B]; field_simp
+        _ ≤ (1 / 2) * B :=
+          mul_le_mul_of_nonneg_right (one_div_le_one_div_of_le (by norm_num) hNr) hB_nn
     have hT_div_eq : (T : ℝ) / √x = B := by
+      have hx6 : (√x) ^ 6 = x ^ 3 := (pow_mul (√x) 2 3).trans (by rw [sq_sqrt hx_pos.le])
       refine (pow_left_inj₀ (by positivity) hB_nn (by decide : 6 ≠ 0)).mp ?_
-      rw [div_pow, show (√x) ^ 6 = x ^ 3 by
-        calc (√x) ^ 6 = ((√x) ^ 2) ^ 3 := by ring
-          _ = x ^ 3 := by rw [sq_sqrt hx_pos.le]]
-      rw [rpow_two_thirds_cube (by positivity), show B ^ 6 = (B ^ 3) ^ 2 by ring,
-        show B ^ 3 = (T : ℝ) ^ 2 * N by
-          dsimp only [B]
-          rw [mul_pow, rpow_two_thirds_cube hTpos.le, rpow_one_third_cube hNpos.le]]
+      rw [div_pow, hx6, rpow_two_thirds_cube (div_nonneg hTpos.le hNpos.le), pow_mul B 3 2, hB_cube]
       field_simp
     have hterm3 : (m : ℝ) * (C * √((K : ℝ) * log N)) ≤ C * √2 * √(log N) * B := by
-      have hm_le : (m : ℝ) ≤ (T : ℝ) / K := by
-        rw [le_div_iff₀ hKr_pos]
-        exact_mod_cast (show m * K ≤ T by rw [mul_comm]; exact hKm)
+      have hm_le : (m : ℝ) ≤ (T : ℝ) / K :=
+        (le_div_iff₀ hKr_pos).mpr (by exact_mod_cast mul_comm K m ▸ hKm)
       have hsqrtK : 0 < √(K : ℝ) := sqrt_pos.mpr hKr_pos
       have hinv : 1 / √(K : ℝ) ≤ √2 / √x := by
         rw [div_le_div_iff₀ hsqrtK (sqrt_pos.mpr hx_pos), one_mul]
-        calc √x = √(2 * (x / 2)) := by ring_nf
+        calc
+          √x = √(2 * (x / 2)) := congrArg Real.sqrt (by ring)
           _ = √2 * √(x / 2) := sqrt_mul (by norm_num) _
           _ ≤ √2 * √(K : ℝ) := mul_le_mul_of_nonneg_left (sqrt_le_sqrt hx_half_le_K) (sqrt_nonneg _)
       have hcore : (m : ℝ) * √((K : ℝ) * log N) ≤ √2 * √(log N) * B := by
         calc (m : ℝ) * √((K : ℝ) * log N)
             ≤ ((T : ℝ) / K) * (√(K : ℝ) * √(log N)) := by
               rw [← sqrt_mul hKr_pos.le]
-              exact mul_le_mul_of_nonneg_right hm_le (sqrt_nonneg _)
+              gcongr
           _ = (T : ℝ) * √(log N) * (1 / √(K : ℝ)) := by
               field_simp [hsqrtK.ne']
               rw [sq_sqrt hKr_pos.le]
-          _ ≤ (T : ℝ) * √(log N) * (√2 / √x) :=
-              mul_le_mul_of_nonneg_left hinv (by positivity)
-          _ = √2 * √(log N) * ((T : ℝ) / √x) := by ring
-          _ = √2 * √(log N) * B := by rw [hT_div_eq]
+          _ ≤ (T : ℝ) * √(log N) * (√2 / √x) := by gcongr
+          _ = √2 * √(log N) * B := by rw [← hT_div_eq]; ring
       calc (m : ℝ) * (C * √((K : ℝ) * log N))
           = C * ((m : ℝ) * √((K : ℝ) * log N)) := by ring
         _ ≤ C * (√2 * √(log N) * B) := mul_le_mul_of_nonneg_left hcore hC
         _ = C * √2 * √(log N) * B := by ring
-    have hsharp :
-        (𝔼 ω : Fin K → (ι ↪ Fin m),
-            ∑ t ∈ range T, ∑ j, mabPlay hm_pos sched (H K) ω ℓ t j * ℓ t j) ≤
-          minCumLoss ℓ T + (3 / 2 + C * √2 * √(log N)) * B := by
-      refine hbase.trans ?_
-      change minCumLoss ℓ T + (N : ℝ) * K + ((T - K * m : ℕ) : ℝ) +
-          (m : ℝ) * (C * √((K : ℝ) * log N)) ≤
-        minCumLoss ℓ T + (3 / 2 + C * √2 * √(log N)) * B
-      have hrew : (3 / 2 + C * √2 * √(log N)) * B = B + (1 / 2) * B + C * √2 * √(log N) * B := by
-        ring
-      linarith
     have hL_gt : (1 / 2 : ℝ) ≤ log (N : ℝ) := by
-      have hlog2 : (0.6931471803 : ℝ) < log 2 := log_two_gt_d9
-      have hmono : log 2 ≤ log (N : ℝ) := log_le_log (by norm_num) hNr
-      linarith
+      linarith [log_two_gt_d9, log_le_log zero_lt_two hNr]
     have hcoef2 : √2 * √(log (N : ℝ)) ≤ 2 * log (N : ℝ) := by
       refine le_of_sq_le_sq ?_ (by positivity)
       rw [mul_pow, sq_sqrt (by norm_num), sq_sqrt hL.le]
       nlinarith
     have hfactor : 3 / 2 + C * √2 * √(log (N : ℝ)) ≤ (3 + 2 * C) * log (N : ℝ) := by
       calc 3 / 2 + C * √2 * √(log (N : ℝ))
-          = 3 / 2 + C * (√2 * √(log (N : ℝ))) := by ring
-        _ ≤ 3 * log (N : ℝ) + C * (2 * log (N : ℝ)) :=
-            add_le_add (by linarith) (mul_le_mul_of_nonneg_left hcoef2 hC)
+          ≤ 3 * log (N : ℝ) + C * (2 * log (N : ℝ)) := by
+            linarith [mul_le_mul_of_nonneg_left hcoef2 hC]
         _ = (3 + 2 * C) * log (N : ℝ) := by ring
-    refine hsharp.trans ?_
-    have hmul := mul_le_mul_of_nonneg_right hfactor hB_nn
-    dsimp only [B] at hmul ⊢
-    linarith
+    calc
+      (𝔼 ω : Fin K → (ι ↪ Fin m),
+          ∑ t ∈ range T, ∑ j, mabPlay hm_pos sched (H K) ω ℓ t j * ℓ t j)
+        ≤ minCumLoss ℓ T + (N : ℝ) * K + ((T - K * m : ℕ) : ℝ) +
+            (m : ℝ) * (C * √((K : ℝ) * log N)) := hbase
+      _ ≤ minCumLoss ℓ T +
+            (3 + 2 * C) * (T : ℝ) ^ ((2 : ℝ) / 3) * (N : ℝ) ^ ((1 : ℝ) / 3) * log N := by
+          have hmul := mul_le_mul_of_nonneg_right hfactor hB_nn
+          dsimp only [B] at hterm1 hterm2 hterm3 hmul
+          rw [mul_right_comm, ← mul_assoc] at hmul
+          linarith
   · -- Degenerate single-action boundary `N = 1`: regret is identically `0` and `log 1 = 0`.
     have hN1 : N = 1 := le_antisymm (by omega) hN_pos
     have : Subsingleton ι := Fintype.card_le_one_iff_subsingleton.mp hN1.le
     obtain ⟨i₀⟩ := ‹Nonempty ι›
-    have hlog0 : log (N : ℝ) = 0 := by rw [hN1, Nat.cast_one, log_one]
-    rw [hlog0, mul_zero, add_zero]
+    simp only [hN1, Nat.cast_one, log_one, mul_zero, add_zero]
     have hpt : ∀ ω : Fin K → (ι ↪ Fin m),
         ∑ t ∈ range T, ∑ j, mabPlay hm_pos sched (H K) ω ℓ t j * ℓ t j =
           ∑ t ∈ range T, ℓ t i₀ := fun ω =>
       sum_congr rfl fun t ht => by
-        have hprev : ∀ s < t, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1 := fun s hs i =>
-          hℓ s (lt_trans hs (mem_range.mp ht)) i
-        have h1 : mabPlay hm_pos sched (H K) ω ℓ t i₀ = 1 := by
-          have hs := sum_mabPlay_eq_one hm_pos sched (hH K) ω hprev
-          rwa [Fintype.sum_subsingleton _ i₀] at hs
-        rw [Fintype.sum_subsingleton _ i₀, h1, one_mul]
+        have hs := sum_mabPlay_eq_one hm_pos sched (hH K) ω
+          fun s hs i => hℓ s (lt_trans hs (mem_range.mp ht)) i
+        rw [Fintype.sum_subsingleton _ i₀] at hs ⊢
+        rw [hs, one_mul]
     have hmin_eq : minCumLoss ℓ T = ∑ t ∈ range T, ℓ t i₀ :=
       le_antisymm (minCumLoss_le ℓ T i₀)
         (le_minCumLoss_iff.mpr fun j => by rw [Subsingleton.elim j i₀])
@@ -1064,8 +907,7 @@ theorem mabPlay_expected_loss_le_two_thirds [DecidableEq ι] [Nonempty ι] {T : 
     calc (𝔼 ω : Fin K → (ι ↪ Fin m),
             ∑ t ∈ range T, ∑ j, mabPlay hm_pos sched (H K) ω ℓ t j * ℓ t j)
         = 𝔼 _ω : Fin K → (ι ↪ Fin m), ∑ t ∈ range T, ℓ t i₀ := expect_congr rfl fun ω _ => hpt ω
-      _ = ∑ t ∈ range T, ℓ t i₀ := Fintype.expect_const _
-      _ ≤ ∑ t ∈ range T, ℓ t i₀ := le_rfl
+      _ ≤ ∑ t ∈ range T, ℓ t i₀ := (Fintype.expect_const _).le
 
 /-- **Explicit Polynomial Weights instantiation of Theorem 4.17** [BlumMansour2007AGT, Theorem 4.17,
 pp. 94–96]: instantiating `mabPlay_expected_loss_le_two_thirds` with capped Polynomial Weights
@@ -1091,13 +933,12 @@ theorem mabMW_expected_loss_le [DecidableEq ι] [Nonempty ι] {T : ℕ}
     prob (mwFactor (min √(log (Fintype.card ι) / K') (1 / 2)))
   have halg : ∀ K', IsOnlineAlgorithm (Hfam K') := fun K' =>
     isOnlineAlgorithm_prob fun x hx => by
+      have hmul := mul_le_mul (min_le_right √(log (Fintype.card ι) / K') (1 / 2))
+        hx.2 hx.1 (by positivity)
       rw [mwFactor_apply]
-      have hη_nn : 0 ≤ min √(log (Fintype.card ι) / K') (1 / 2) :=
-        le_min (sqrt_nonneg _) (by norm_num)
-      have hη_le : min √(log (Fintype.card ι) / K') (1 / 2) ≤ 1 / 2 := min_le_right _ _
-      nlinarith [hx.2]
-  have hbound := mabPlay_expected_loss_le_two_thirds hT halg (by norm_num : (0 : ℝ) ≤ 2)
-    (fun K' c hc k => mw_regret_le_sqrt_of_mem_Icc hc k) hℓ
-  simpa only [Hfam, show (3 : ℝ) + 2 * 2 = 7 by norm_num] using hbound
+      linarith
+  have h7 : (3 : ℝ) + 2 * 2 = 7 := by norm_num
+  simpa only [Hfam, h7] using mabPlay_expected_loss_le_two_thirds hT halg zero_le_two
+    (fun _ _ hc => mw_regret_le_sqrt_of_mem_Icc hc) hℓ
 
 end Cslib.MachineLearning.OnlineLearning.Experts

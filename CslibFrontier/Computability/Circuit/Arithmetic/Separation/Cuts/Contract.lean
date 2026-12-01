@@ -71,7 +71,7 @@ theorem codeTable_congr {p : Ro} {G : (i : ι) → ((ν : {ν // Holds h p ν}) 
     codeTable h code p G z = codeTable h code p G z' := by
   unfold codeTable
   exact sum_congr rfl fun i _ => sum_congr rfl fun g _ =>
-    if_congr (forall_congr' fun ν => by rw [hz ν.1 ν.2]) rfl rfl
+    if_congr (forall_congr' fun ν => by rw [hz ν.val ν.property]) rfl rfl
 
 variable {h code}
 
@@ -120,10 +120,8 @@ theorem sum_prod_codeTable [Fintype Ro] [Nonempty Ro] [Fintype Z]
       hconn (fun p => (f p).1) (fun ν => congrArg Sigma.fst (hpair ν)) p p₀
     obtain ⟨i, hi⟩ : ∃ i, i = (f p₀).1 := ⟨_, rfl⟩
     have hex (p : Ro) : ∃ gp : (ν : {ν // Holds h p ν}) → S i ν, f p = ⟨i, gp⟩ := by
-      have hp := (hall p).trans hi.symm
-      generalize f p = q at hp ⊢
-      obtain ⟨i', g'⟩ := q
-      obtain rfl : i' = i := hp
+      rcases hfp : f p with ⟨i', g'⟩
+      obtain rfl : i' = i := by rw [hi, ← hall p, hfp]
       exact ⟨g', rfl⟩
     choose gp hgp using hex
     have hg (p : Ro) : (fun ν : {ν // Holds h p ν} => gp (h ν false) ⟨ν, false, rfl⟩) = gp p := by

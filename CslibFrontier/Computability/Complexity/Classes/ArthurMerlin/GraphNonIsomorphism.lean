@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Matrix.Reindex
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -260,16 +261,23 @@ private theorem decide_val_eq {σ : Equiv.Perm (Fin n)} {i : Fin n} {j : ℕ} (h
     decide (σ i = ⟨j, hj⟩) = decide (j = σ i) :=
   decide_eq_decide.2 ⟨fun h => by rw [h], fun h => Fin.ext h.symm⟩
 
+private theorem decodeMap_eq {k : ℕ} {u : List Bool} {σ : Equiv.Perm (Fin n)}
+    (hu : ∀ (i : Fin n) (j : ℕ) (hj : j < n),
+      u.getD (k + (i * n + j)) false = decide (σ i = ⟨j, hj⟩)) :
+    decodeMap n k u = σ := by
+  funext i
+  refine Fin.ext (image_eq (σ i).isLt fun j hj => ?_)
+  rw [List.getD_eq_getElem?_getD, List.getElem?_drop, ← List.getD_eq_getElem?_getD, hu i j hj,
+    decide_val_eq hj]
+
 private theorem decodeMap_code {E : ℕ} (hE : 2 * (n * n) ≤ E) (M : Matrix (Fin n) (Fin n) Bool)
     (σ : Equiv.Perm (Fin n)) : decodeMap n (n * n) (List.ofFn (code E M σ)) = σ := by
-  funext i
-  refine Fin.ext (image_eq (σ i).2 fun j hj => ?_)
+  refine decodeMap_eq fun i j hj => ?_
   have hlt : (i : ℕ) * n + j < n * n := index_lt i ⟨j, hj⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_drop, ← List.getD_eq_getElem?_getD,
-    List.getD_ofFn_of_lt _ (by omega)]
+  rw [List.getD_ofFn_of_lt _ (by omega)]
   simp only [code, codeBit, show ¬(n * n + (i * n + j) < n * n) by omega, ↓reduceIte,
     Nat.add_sub_cancel_left]
-  rw [matrixBit_index _ i ⟨j, hj⟩, Matrix.of_apply, decide_val_eq hj]
+  rw [matrixBit_index _ i ⟨j, hj⟩, Matrix.of_apply]
 
 private theorem getD_ofFn_cert_zero {C : ℕ} (hC : 0 < C) (b : Bool) (τ : Equiv.Perm (Fin n)) :
     (List.ofFn (cert C b τ)).getD 0 false = b := by
@@ -278,14 +286,12 @@ private theorem getD_ofFn_cert_zero {C : ℕ} (hC : 0 < C) (b : Bool) (τ : Equi
 
 private theorem decodeMap_cert {C : ℕ} (hC : n * n + 1 ≤ C) (b : Bool) (τ : Equiv.Perm (Fin n)) :
     decodeMap n 1 (List.ofFn (cert C b τ)) = τ := by
-  funext i
-  refine Fin.ext (image_eq (τ i).2 fun j hj => ?_)
+  refine decodeMap_eq fun i j hj => ?_
   have hlt : (i : ℕ) * n + j < n * n := index_lt i ⟨j, hj⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_drop, ← List.getD_eq_getElem?_getD,
-    List.getD_ofFn_of_lt _ (by omega)]
+  rw [List.getD_ofFn_of_lt _ (by omega)]
   simp only [cert, certBit, show 1 + (i * n + j) ≠ 0 by omega, ↓reduceIte,
     Nat.add_sub_cancel_left]
-  rw [matrixBit_index _ i ⟨j, hj⟩, Matrix.of_apply, decide_val_eq hj]
+  rw [matrixBit_index _ i ⟨j, hj⟩, Matrix.of_apply]
 
 /-! ### The test -/
 
@@ -346,78 +352,26 @@ private theorem computableInPolyTime_check {γ : Type} {input : γ ↪ List Bool
     (hu : ComputableInPolyTime u input encBits)
     (hv : ComputableInPolyTime v input encBits) :
     ComputableInPolyTime (fun x => check (n x) (E x) (adj x) (u x) (v x)) input encBool := by
-  unfold check
-  dsimp only
-  have hpad : ComputableInPolyTime
-      (fun x => (List.range (E x - 2 * (n x * n x))).all fun p =>
-        !(u x).getD (2 * (n x * n x) + p) false)
-      input encBool :=
-    ComputableInPolyTime.allWithInput (by fun_prop) (by fun_prop)
-  refine hpad.bool_and' (ComputableInPolyTime.allWithInput (ComputableInPolyTime.range.comp hn)
-    (ComputableInPolyTime.allWithInput
-      (ComputableInPolyTime.range.comp (hn.comp (.fst input encUnary))) ?_))
-  let encQ := encPair (encPair input encUnary) encUnary
-  have hx : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => q.1.1) encQ input :=
-    (ComputableInPolyTime.fst input encUnary).comp (.fst _ encUnary)
-  have hi : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => q.1.2) encQ encUnary :=
-    (ComputableInPolyTime.snd input encUnary).comp (.fst _ encUnary)
-  have hj : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => q.2) encQ encUnary :=
-    .snd _ encUnary
-  have hnq : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => n q.1.1) encQ encUnary := hn.comp hx
-  have huq : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => u q.1.1) encQ encBits := hu.comp hx
-  have hvq : ComputableInPolyTime (fun q : (γ × ℕ) × ℕ => v q.1.1) encQ encBits := hv.comp hx
-  have hudrop : ComputableInPolyTime
-      (fun q : (γ × ℕ) × ℕ => (u q.1.1).drop (n q.1.1 * n q.1.1)) encQ encBits :=
-    ComputableInPolyTime.bitsDropWithInput huq (hnq.unary_mul' hnq)
-  have hvdrop : ComputableInPolyTime
-      (fun q : (γ × ℕ) × ℕ => (v q.1.1).drop 1) encQ encBits :=
-    ComputableInPolyTime.bitsDropWithInput hvq (.const 1)
-  have hfi := computableInPolyTime_image hnq hudrop hi
-  have hfj := computableInPolyTime_image hnq hudrop hj
-  have hτi := computableInPolyTime_image hnq hvdrop hi
-  have hτj := computableInPolyTime_image hnq hvdrop hj
-  have hc₁ := (ComputableInPolyTime.bitsGetDWithInput huq
-    ((hnq.unary_mul' hnq).unary_add' ((hi.unary_mul' hnq).unary_add' hj)) false).beq
-    (hfi.decide_eq' hj)
-  have hc₂ := (hi.decide_eq' hj).bool_or' (hfi.decide_ne hfj)
-  have hc₃ := (ComputableInPolyTime.bitsGetDWithInput huq
-    ((hfi.unary_mul' hnq).unary_add' hfj) false).beq
-    (ComputableInPolyTime.bitsGetDWithInput huq ((hi.unary_mul' hnq).unary_add' hj) false)
-  have hc₄ := (hi.decide_eq' hj).bool_or' (hτi.decide_ne hτj)
-  have hc₅ := (ComputableInPolyTime.bitsGetDWithInput huq
-    ((hτi.unary_mul' hnq).unary_add' hτj) false).beq
-    (hadj hx (ComputableInPolyTime.bitsGetDWithInput hvq (.const 0) false) hi hj)
-  exact (((hc₁.bool_and' hc₂).bool_and' hc₃).bool_and' hc₄).bool_and' hc₅
+  polytime [check]
 
 /-- The test is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_test (N : Polynomial ℕ) :
     ComputableInPolyTime (test N) (encPair encGraphIsomorphism encBits) encBool := by
-  let encX := encPair encGraphIsomorphism encBits
-  have hg₁ : ComputableInPolyTime (fun x : GraphIsomorphismInstance × List Bool => x.1.first)
-      encX encGraph := by
-    fun_prop
-  have hg₂ : ComputableInPolyTime (fun x : GraphIsomorphismInstance × List Bool => x.1.second)
-      encX encGraph := by
-    fun_prop
-  have hn₁ : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance × List Bool => x.1.first.distinctVertices.length)
-      encX encUnary :=
+  have hn (g : GraphIsomorphismInstance × List Bool → Graph)
+      (hg : ComputableInPolyTime g (encPair encGraphIsomorphism encBits) encGraph) :
+      ComputableInPolyTime (fun x => (g x).distinctVertices.length)
+        (encPair encGraphIsomorphism encBits) encUnary :=
     (ComputableInPolyTime.length_list encNat).comp
-      (Graph.computableInPolyTime_distinctVertices.comp hg₁)
-  have hn₂ : ComputableInPolyTime
-      (fun x : GraphIsomorphismInstance × List Bool => x.1.second.distinctVertices.length)
-      encX encUnary :=
-    (ComputableInPolyTime.length_list encNat).comp
-      (Graph.computableInPolyTime_distinctVertices.comp hg₂)
+      (Graph.computableInPolyTime_distinctVertices.comp hg)
   have hE : ComputableInPolyTime
       (fun x : GraphIsomorphismInstance × List Bool => N.eval (encGraphIsomorphism x.1).length)
-      encX encUnary :=
+      (encPair encGraphIsomorphism encBits) encUnary :=
     (ComputableInPolyTime.unary_eval N).comp
       ((ComputableInPolyTime.encoding_length encGraphIsomorphism).comp (.fst _ encBits))
   unfold test
-  exact (hn₂.decide_ne hn₁).bool_or'
-    (computableInPolyTime_check hn₁ hE
+  exact ((hn _ (by fun_prop)).decide_ne (hn _ (by fun_prop))).bool_or'
+    (computableInPolyTime_check (hn _ (by fun_prop)) hE
       (fun hg hb hi hj => hb.ite
         (Graph.computableInPolyTime_adjIndex (by fun_prop) hi hj)
         (Graph.computableInPolyTime_adjIndex (by fun_prop) hi hj))
@@ -433,14 +387,14 @@ variable {E : ℕ} {adj : Bool → ℕ → ℕ → Bool} {u v : List Bool}
 private theorem injective_decodeMap_left (h : check n E adj u v = true) :
     Function.Injective (decodeMap n (n * n) u) := by
   intro i j hij
-  rcases ((check_eq_true_iff.1 h).2 i i.2 j j.2).2.1 with h' | h'
+  rcases ((check_eq_true_iff.1 h).2 i i.isLt j j.isLt).2.1 with h' | h'
   · exact Fin.ext h'
   · exact absurd (congrArg Fin.val hij) h'
 
 private theorem injective_decodeMap_right (h : check n E adj u v = true) :
     Function.Injective (decodeMap n 1 v) := by
   intro i j hij
-  rcases ((check_eq_true_iff.1 h).2 i i.2 j j.2).2.2.2.1 with h' | h'
+  rcases ((check_eq_true_iff.1 h).2 i i.isLt j j.isLt).2.2.2.1 with h' | h'
   · exact Fin.ext h'
   · exact absurd (congrArg Fin.val hij) h'
 
@@ -451,14 +405,14 @@ private theorem reindex_decodeMatrix (h : check n E adj u v = true) :
         (Equiv.ofBijective _ (Finite.injective_iff_bijective.1 (injective_decodeMap_left h)))
         (decodeMatrix n u) =
       decodeMatrix n u :=
-  reindex_eq_iff.2 fun i j => ((check_eq_true_iff.1 h).2 i i.2 j j.2).2.2.1
+  reindex_eq_iff.2 fun i j => ((check_eq_true_iff.1 h).2 i i.isLt j j.isLt).2.2.1
 
 /-- The matrix of an accepted element is a relabelling of the graph named by the certificate. -/
 private theorem decodeMatrix_mem_orbit (h : check n E adj u v = true) :
     decodeMatrix n u ∈ orbit (Matrix.of fun i j : Fin n => adj (v.getD 0 false) i j) :=
   mem_orbit.2
     ⟨Equiv.ofBijective _ (Finite.injective_iff_bijective.1 (injective_decodeMap_right h)),
-      reindex_eq_iff.2 fun i j => ((check_eq_true_iff.1 h).2 i i.2 j j.2).2.2.2.2⟩
+      reindex_eq_iff.2 fun i j => ((check_eq_true_iff.1 h).2 i i.isLt j j.isLt).2.2.2.2⟩
 
 end Check
 
@@ -511,23 +465,23 @@ private theorem code_decodeMatrix_of_check {E C : ℕ} {adj : Bool → ℕ → �
       x := by
   obtain ⟨hrest, hrows⟩ := check_eq_true_iff.1 hz
   funext p
-  change codeBit _ _ p.1 = x p
-  by_cases h₁ : p.1 < n * n
+  change codeBit _ _ p.val = x p
+  by_cases h₁ : p.val < n * n
   · simp only [codeBit, h₁, ↓reduceIte, matrixBit, ↓reduceDIte, BitString.blocksEquiv_symm_apply,
       Matrix.of_symm_apply, decodeMatrix, Matrix.of_apply]
-    rw [index_symm h₁, List.getD_ofFn_of_lt _ p.2]
-  · by_cases h₂ : p.1 - n * n < n * n
+    rw [index_symm h₁, List.getD_ofFn_of_lt _ p.isLt]
+  · by_cases h₂ : p.val - n * n < n * n
     · simp only [codeBit, h₁, ↓reduceIte, matrixBit, h₂, ↓reduceDIte,
         BitString.blocksEquiv_symm_apply, Matrix.of_symm_apply, Matrix.of_apply,
         Equiv.ofBijective_apply, decodeMap]
-      have hrow := (hrows _ (finProdFinEquiv.symm ⟨p.1 - n * n, h₂⟩).1.2 _
-        (finProdFinEquiv.symm ⟨p.1 - n * n, h₂⟩).2.2).1
-      rw [index_symm h₂, Nat.add_sub_cancel' (by omega), List.getD_ofFn_of_lt _ p.2] at hrow
+      have hrow := (hrows _ (finProdFinEquiv.symm ⟨p.val - n * n, h₂⟩).1.isLt _
+        (finProdFinEquiv.symm ⟨p.val - n * n, h₂⟩).2.isLt).1
+      rw [index_symm h₂, Nat.add_sub_cancel' (by omega), List.getD_ofFn_of_lt _ p.isLt] at hrow
       rw [hrow]
       exact decide_eq_decide.2 Fin.ext_iff
     · simp only [codeBit, h₁, ↓reduceIte, matrixBit_of_le _ (Nat.not_lt.1 h₂)]
-      have := hrest (p.1 - 2 * (n * n)) (by omega)
-      rw [Nat.add_sub_cancel' (by omega), List.getD_ofFn_of_lt _ p.2] at this
+      have := hrest (p.val - 2 * (n * n)) (by omega)
+      rw [Nat.add_sub_cancel' (by omega), List.getD_ofFn_of_lt _ p.isLt] at this
       exact this.symm
 
 /-- **The certified pairs**: the elements of `E` bits with a certificate of `C` bits that passes

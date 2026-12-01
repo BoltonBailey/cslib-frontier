@@ -533,8 +533,8 @@ theorem two_mul_doubleTabCodeBound_le_pow_bCharWhp {c n_max : ℕ} (hth : whpThr
       rw [show 2 * c' * (2 * c' + ell) = 4 * c' ^ 2 + 2 * c' * ell by ring]; linarith
     have he2 : 3 * c' ≤ 3 * c' * ell := Nat.le_mul_of_pos_right (3 * c') hell
     calc (c' * kIndepWhp c n_max) ^ (2 * c') * d
-        ≤ (2 ^ (2 * c' + ell)) ^ (2 * c') * 2 ^ (3 * c') :=
-          Nat.mul_le_mul (Nat.pow_le_pow_left hck (2 * c')) (dTabWhp_le_two_pow c)
+        ≤ (2 ^ (2 * c' + ell)) ^ (2 * c') * 2 ^ (3 * c') := by
+          gcongr; exact dTabWhp_le_two_pow c
       _ = 2 ^ (2 * c' * (2 * c' + ell) + 3 * c') := by
           rw [← Nat.pow_mul, Nat.mul_comm (2 * c' + ell) (2 * c'), ← Nat.pow_add]
       _ ≤ 2 ^ (6 * c' ^ 2 * ell + 3 * c' * ell) := Nat.pow_le_pow_right (by decide) (by omega)
@@ -552,8 +552,8 @@ theorem two_mul_doubleTabCodeBound_le_pow_bCharWhp {c n_max : ℕ} (hth : whpThr
   calc 2 * doubleTabCodeBound c' d q (kIndepWhp c n_max)
       = (2 * c') * ((c' * kIndepWhp c n_max) ^ (2 * c') * d) ^ q := by
         unfold doubleTabCodeBound; ring
-    _ ≤ 2 ^ (2 * c') * (2 ^ (6 * c' ^ 2 * ell + 3 * c' * ell)) ^ q :=
-        Nat.mul_le_mul (@Nat.lt_two_pow_self (2 * c')).le (Nat.pow_le_pow_left hterm q)
+    _ ≤ 2 ^ (2 * c') * (2 ^ (6 * c' ^ 2 * ell + 3 * c' * ell)) ^ q := by
+        gcongr; exact Nat.lt_two_pow_self.le
     _ = 2 ^ (2 * c' + q * (6 * c' ^ 2 * ell + 3 * c' * ell)) := by
         rw [← Nat.pow_mul, Nat.mul_comm _ q, ← Nat.pow_add]
     _ ≤ 2 ^ (codeExpWhp c * ell) := Nat.pow_le_pow_right (by decide) hexp_le
@@ -722,6 +722,11 @@ per-slot and per-bucket metadata, shared backyard slab pools, SWAR B+-tree slice
   packedWords n_max (quotBitsWhp U n_max) w +
   packedWords n_max (valBits V) w +
   auxWords
+
+/-- The large-regime layout reserves its first 32 words for the header. -/
+theorem headerWords_le_largeSpaceWhp (c U V w n_max : ℕ) : 32 ≤ largeSpaceWhp c U V w n_max := by
+  dsimp only [largeSpaceWhp]
+  lia
 
 /-- Total `w`-bit word footprint of the WHP succinct dictionary across all `n_max`. -/
 @[expose] def whpSpace (c U V w n_max : ℕ) : ℕ :=
@@ -1178,7 +1183,7 @@ theorem slabScale_le_tMinWhp_cubed {c n_max : ℕ} (hth : whpThreshold c ≤ n_m
     have hell_eq : ell = Nat.clog 2 (Nat.clog 2 n_max) := by
       unfold ell Dynamic.logLogFactor; rw [max_eq_left (four_le_of_whpThreshold_le hth)]
     have hL_lt : 2 ^ (ell - 1) < Nat.clog 2 n_max := by
-      rw [hell_eq]; exact Nat.pow_pred_clog_lt_self Nat.one_lt_two hgt_clog
+      rw [hell_eq]; exact Nat.pow_pred_clog_lt_self 2 hgt_clog
     have hclog_le : Nat.clog 2 n_max ≤ m + 1 :=
       (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
     set d := ell - 27

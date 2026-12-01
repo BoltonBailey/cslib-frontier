@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.BareissElimination
 public import CslibFrontier.Crypto.Computational.Lattice.GIVP
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 
 /-!
 # Finite lattice basis shortening step for `GIVP` from `IncGDD`
@@ -113,14 +114,9 @@ theorem sqNormProd_le_pow {S : Fin n → E} {B : ℝ} (hB : ∀ i, ‖S i‖ ^ 2
     _ = B ^ n := by simp
 
 private theorem pi_norm_update_le {S : Fin n → E} {i : Fin n} {u : E} (hu : ‖u‖ ≤ ‖S‖) :
-    ‖Function.update S i u‖ ≤ ‖S‖ := by
-  rw [pi_norm_le_iff_of_nonneg (norm_nonneg S)]
-  intro j
-  by_cases hji : j = i
-  · subst hji
-    simpa only [Function.update_self] using hu
-  · rw [Function.update_of_ne hji]
-    exact norm_le_pi_norm S j
+    ‖Function.update S i u‖ ≤ ‖S‖ :=
+  (pi_norm_le_iff_of_nonneg (norm_nonneg S)).2
+    ((Function.forall_update_iff S fun _ v => ‖v‖ ≤ ‖S‖).2 ⟨hu, fun j _ => norm_le_pi_norm S j⟩)
 
 /-- The replacement vector `u` has norm at most `(13 / 16) * ‖S‖`. -/
 theorem shortenStep_norm_le {S : Fin n → E} {t u : E}
@@ -146,19 +142,12 @@ theorem shortenStep_sqNormProd_le {S : Fin n → E} {i : Fin n} {t u : E}
     (hu_dist : ‖u - t‖ ≤ (1 / 4 : ℝ) * ‖S‖) :
     sqNormProd (Function.update S i u) ≤ (13 / 16 : ℝ) ^ 2 * sqNormProd S := by
   have hu : ‖u‖ ^ 2 ≤ (13 / 16 : ℝ) ^ 2 * ‖S i‖ ^ 2 := by
-    have h1 := shortenStep_norm_le ht_hi hu_dist
-    rw [← hi] at h1
-    rw [← mul_pow]
-    exact pow_le_pow_left₀ (norm_nonneg u) h1 2
+    rw [← mul_pow, hi]
+    exact pow_le_pow_left₀ (norm_nonneg u) (shortenStep_norm_le ht_hi hu_dist) 2
   unfold sqNormProd
-  rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-      ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
-      Function.update_self]
-  have hrest :
-      ∏ j ∈ Finset.univ.erase i, ‖Function.update S i u j‖ ^ 2 =
-        ∏ j ∈ Finset.univ.erase i, ‖S j‖ ^ 2 :=
-    Finset.prod_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-  rw [hrest, ← mul_assoc]
+  rw [Finset.prod_apply_update_of_mem (Finset.mem_univ i) (fun _ (v : E) => ‖v‖ ^ 2),
+    ← Finset.mul_prod_erase _ (fun j => ‖S j‖ ^ 2) (Finset.mem_univ i),
+    ← mul_assoc]
   exact mul_le_mul_of_nonneg_right hu (Finset.prod_nonneg fun _ _ => sq_nonneg _)
 
 /-- Dichotomy: a full-rank family `S` in `L` either already solves `GIVP^φ_{8γ}` or forms a valid
@@ -170,10 +159,7 @@ theorem isSolution_givp_or_isValidInstance_incGDD [NormedSpace ℝ E]
     GIVP.IsSolution φ (8 * γ) L S ∨ IncGDD.IsValidInstance φ γ L S (‖S‖ / 8) := by
   by_cases h : γ * φ L < ‖S‖ / 8
   · exact Or.inr ⟨hS_li, hS_mem, h⟩
-  · left
-    refine ⟨hS_li, hS_mem, fun j => ?_⟩
-    have hle : ‖S‖ ≤ 8 * γ * φ L := by linarith
-    exact (norm_le_pi_norm S j).trans hle
+  · exact Or.inl ⟨hS_li, hS_mem, fun j => (norm_le_pi_norm S j).trans (by linarith)⟩
 
 end NormedGeometry
 
@@ -200,14 +186,7 @@ theorem shortenStep_linearIndependent {S : Fin n → E} (hS : LinearIndependent 
     let w : E := ∑ j ∈ Finset.univ.erase i, (-(c j / c i)) • S j
     have hu_eq : u = w := by
       have hsplit : c i • u + ∑ j ∈ Finset.univ.erase i, c j • S j = 0 := by
-        rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i)] at hc
-        simpa only [Function.update_self, Function.update_of_ne] using
-          (by
-            rw [← hc]
-            congr 1
-            · simp
-            · refine Finset.sum_congr rfl fun j hj => ?_
-              rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)])
+        rwa [Finset.sum_apply_update_of_mem (Finset.mem_univ i) (fun j v => c j • v)] at hc
       have hcu : c i • u = -(∑ j ∈ Finset.univ.erase i, c j • S j) :=
         eq_neg_of_add_eq_zero_left hsplit
       calc u = (c i)⁻¹ • (c i • u) := (inv_smul_smul₀ hne u).symm
@@ -223,21 +202,12 @@ theorem shortenStep_linearIndependent {S : Fin n → E} (hS : LinearIndependent 
       refine Finset.sum_eq_zero fun j hj => ?_
       rw [inner_smul_right, ht_orth j (Finset.ne_of_mem_erase hj), mul_zero]
     have hnorm_sq : ‖w - t‖ ^ 2 = ‖w‖ ^ 2 + ‖t‖ ^ 2 := by
-      rw [norm_sub_sq_real, real_inner_comm, horth_w]
-      ring
-    have ht_le : ‖t‖ ≤ ‖u - t‖ := by
-      rw [hu_eq]
-      have h1 : ‖t‖ ^ 2 ≤ ‖w - t‖ ^ 2 := by linarith [sq_nonneg ‖w‖]
-      nlinarith [norm_nonneg t, norm_nonneg (w - t)]
-    have hSpos : 0 < ‖S‖ := pi_norm_pos_of_linearIndependent hS i
-    linarith
-  have hS_zero : ∑ j : Fin n, c j • S j = 0 := by
-    rw [← hc]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    by_cases hji : j = i
-    · subst hji; simp [hci]
-    · simp [Function.update_of_ne hji]
-  exact Fintype.linearIndependent_iff.mp hS c hS_zero
+      rw [norm_sub_sq_real, real_inner_comm, horth_w]; ring
+    rw [hu_eq] at hu_dist
+    nlinarith [sq_nonneg ‖w‖, norm_nonneg t, norm_nonneg (w - t),
+      pi_norm_pos_of_linearIndependent hS i]
+  refine Fintype.linearIndependent_iff.mp hS c (hc ▸ Finset.sum_congr rfl fun j _ => ?_)
+  rcases eq_or_ne j i with rfl | hji <;> simp [*]
 
 /-- Bridge from `IncGDD.IsSolution 8 L S t (‖S‖ / 8) u` to the one-round shortening invariants. -/
 theorem shortenStep_of_incGDD {L : Submodule ℤ E} {S : Fin (finrank ℤ L) → E}
@@ -252,12 +222,9 @@ theorem shortenStep_of_incGDD {L : Submodule ℤ E} {S : Fin (finrank ℤ L) →
       ‖Function.update S i u‖ ≤ ‖S‖ ∧
       sqNormProd (Function.update S i u) ≤ (13 / 16 : ℝ) ^ 2 * sqNormProd S := by
   have hu_dist : ‖u - t‖ ≤ (1 / 4 : ℝ) * ‖S‖ := by linarith [hu.dist_le]
-  refine ⟨shortenStep_linearIndependent hS_li ht_orth ht_lo hu_dist, ?_,
+  exact ⟨shortenStep_linearIndependent hS_li ht_orth ht_lo hu_dist,
+    (Function.forall_update_iff S fun _ v => v ∈ L).2 ⟨hu.mem, fun j _ => hS_mem j⟩,
     shortenStep_pi_norm_le ht_hi hu_dist, shortenStep_sqNormProd_le hi ht_hi hu_dist⟩
-  intro j
-  by_cases hji : j = i
-  · subst hji; simpa using hu.mem
-  · rw [Function.update_of_ne hji]; exact hS_mem j
 
 /-! ### 2. Hadamard Potential Lower Bound & Finite Iteration Bound -/
 
@@ -266,10 +233,7 @@ proved via `Cslib.Algorithms.LatticeReduction.one_le_gramPrefixDet`. -/
 theorem one_le_sqNormProd {S : Fin n → E} (hS : LinearIndependent ℝ S)
     (hGram : HasIntegralGram S) : 1 ≤ sqNormProd S := by
   have hdet : 1 ≤ gramPrefixDet S n := one_le_gramPrefixDet hS hGram le_rfl
-  have hfilter : Finset.univ.filter (fun j : Fin n => (j : ℕ) < n) = Finset.univ := by
-    ext j
-    simp
-  rw [gramPrefixDet, hfilter] at hdet
+  rw [gramPrefixDet, Finset.filter_true_of_mem fun j _ => j.isLt] at hdet
   exact hdet.trans <| Finset.prod_le_prod₀ (fun _ _ => sq_nonneg _) fun j _ =>
     pow_le_pow_left₀ (norm_nonneg _) (norm_gramSchmidt_le ℝ S j) 2
 
@@ -297,13 +261,9 @@ private theorem pow_shortenRoundBound_mul_lt_one {n B : ℕ} (hn : 0 < n) :
       _ = 1 := by rw [← mul_pow]; norm_num
   have hrew : ((13 / 16 : ℝ) ^ 2) ^ (shortenRoundBound n B) * (B : ℝ) ^ n =
       ((((13 / 16 : ℝ) ^ 2) ^ 2) ^ L * (B : ℝ)) ^ n := by
-    rw [mul_pow, ← pow_mul, ← pow_mul, ← pow_mul, ← pow_mul]
-    congr 1
-    congr 1
-    dsimp only [shortenRoundBound, L]
+    simp only [shortenRoundBound, L, mul_pow, ← pow_mul]
     ring
-  rw [hrew]
-  exact pow_lt_one₀ (by positivity) hone_term hn.ne'
+  exact hrew ▸ pow_lt_one₀ (by positivity) hone_term hn.ne'
 
 /-- Pure `ℕ`-exponent potential-drop bound: a chain of shortening steps starting from `S₀` with
 `∀ i, ‖S₀ i‖ ^ 2 ≤ B` has length strictly less than `shortenRoundBound n B` whenever `0 < n`. -/
@@ -313,8 +273,7 @@ theorem shortenSteps_lt_bound {E : Type*} [NormedAddCommGroup E] [InnerProductSp
     (hstep : ∀ j < k, sqNormProd (seq (j + 1)) ≤ (13 / 16 : ℝ) ^ 2 * sqNormProd (seq j))
     (hli : LinearIndependent ℝ (seq k)) (hGram : HasIntegralGram (seq k)) :
     k < shortenRoundBound n B := by
-  by_contra hge
-  push Not at hge
+  by_contra! hge
   have hchain : ∀ m ≤ k, sqNormProd (seq m) ≤ ((13 / 16 : ℝ) ^ 2) ^ m * sqNormProd (seq 0) := by
     intro m hm
     induction m with
@@ -334,9 +293,7 @@ theorem shortenSteps_lt_bound {E : Type*} [NormedAddCommGroup E] [InnerProductSp
         ≤ ((13 / 16 : ℝ) ^ 2) ^ k * sqNormProd (seq 0) := hchain k le_rfl
       _ ≤ ((13 / 16 : ℝ) ^ 2) ^ (shortenRoundBound n B) * (B : ℝ) ^ n :=
           mul_le_mul hpow_le (sqNormProd_le_pow hB) (sqNormProd_nonneg _) (by positivity)
-  have hlt1 := pow_shortenRoundBound_mul_lt_one (B := B) hn
-  have hone : (1 : ℝ) ≤ sqNormProd (seq k) := one_le_sqNormProd hli hGram
-  linarith
+  linarith [pow_shortenRoundBound_mul_lt_one (B := B) hn, one_le_sqNormProd hli hGram]
 
 /-! ### 3. Exact Executable Rational Orthogonal Target (`BareissElimination.ratKernelBasis`) -/
 
@@ -360,14 +317,8 @@ theorem sqNormRat_cast_eq_norm_sq {n : ℕ} (v : Fin n → ℚ) :
 
 /-- Every nonzero rational vector has strictly positive `sqNormRat`. -/
 theorem sqNormRat_pos_of_ne_zero {n : ℕ} {v : Fin n → ℚ} (hv : v ≠ 0) : 0 < sqNormRat v := by
-  obtain ⟨k, hk⟩ : ∃ k, v k ≠ 0 := by
-    by_contra h
-    push Not at h
-    exact hv (funext h)
-  have hpos : 0 < (v k) ^ 2 := sq_pos_of_ne_zero hk
-  have hle : (v k) ^ 2 ≤ ∑ j : Fin n, (v j) ^ 2 :=
-    Finset.single_le_sum (fun j _ => sq_nonneg (v j)) (Finset.mem_univ k)
-  exact lt_of_lt_of_le hpos hle
+  obtain ⟨k, hk⟩ := Function.ne_iff.mp hv
+  exact Finset.sum_pos' (fun j _ => sq_nonneg (v j)) ⟨k, Finset.mem_univ k, sq_pos_of_ne_zero hk⟩
 
 /-- Computable exact rational index maximizing squared Euclidean norm among
 `S : Fin (m + 1) → Fin (m + 1) → ℚ`. -/
@@ -428,8 +379,7 @@ theorem norm_maxSqNormIndex_eq_pi_norm {m : ℕ} (S : Fin (m + 1) → Fin (m + 1
 theorem ratOrthoScale_sq_bounds {sqS sqV : ℚ} (hS : 0 < sqS) (hV : 0 < sqV) :
     (1 / 4 : ℚ) * (sqS / sqV) < (ratOrthoScale sqS sqV) ^ 2 ∧
       (ratOrthoScale sqS sqV) ^ 2 ≤ (9 / 16 : ℚ) ^ 2 * (sqS / sqV) := by
-  unfold ratOrthoScale
-  dsimp only
+  dsimp only [ratOrthoScale]
   set q : ℚ := sqS / sqV
   have hq_pos : 0 < q := div_pos hS hV
   have hnum_pos : 0 < q.num := Rat.num_pos.mpr hq_pos
@@ -453,35 +403,25 @@ theorem ratOrthoScale_sq_bounds {sqS sqV : ℚ} (hS : 0 < sqS) (hV : 0 < sqV) :
       calc k ^ 2 ≤ 64 * m := hle_nat
         _ ≤ 64 * (m * m) := Nat.mul_le_mul_left 64 (Nat.le_mul_of_pos_right m hm_pos)
         _ = (8 * m) ^ 2 := by ring
-    by_contra hlt
-    push Not at hlt
-    have h2 : (8 * m) ^ 2 < k ^ 2 := by nlinarith
-    omega
+    exact (Nat.pow_le_pow_iff_left two_ne_zero).mp h1
   have hhi_nat : (k + 1) ^ 2 ≤ 81 * m := by
     calc (k + 1) ^ 2 = k ^ 2 + 2 * k + 1 := by ring
       _ ≤ 64 * m + 2 * (8 * m) + m := by omega
       _ = 81 * m := by ring
-  have hd_q : (0 : ℚ) < (d : ℚ) := Nat.cast_pos.mpr hd_pos
-  have hlo_q : (64 * (p : ℚ) * (d : ℚ)) < ((k + 1 : ℕ) : ℚ) ^ 2 := by
-    have : 64 * p * d < (k + 1) ^ 2 := by simpa [m, mul_assoc] using hlo_nat
-    exact_mod_cast this
+  have hlo_q : 64 * (p : ℚ) * (d : ℚ) < ((k + 1 : ℕ) : ℚ) ^ 2 := by
+    exact_mod_cast (mul_assoc 64 p d).symm ▸ hlo_nat
   have hhi_q : ((k + 1 : ℕ) : ℚ) ^ 2 ≤ 81 * (p : ℚ) * (d : ℚ) := by
-    have : (k + 1) ^ 2 ≤ 81 * p * d := by simpa [m, mul_assoc] using hhi_nat
-    exact_mod_cast this
-  have hsq_eq : (((k + 1 : ℕ) : ℚ) / (16 * (d : ℚ))) ^ 2 =
-      ((k + 1 : ℕ) : ℚ) ^ 2 / (256 * (d : ℚ) ^ 2) := by
-    rw [div_pow]; ring
+    exact_mod_cast (mul_assoc 81 p d).symm ▸ hhi_nat
+  have hden_pos : (0 : ℚ) < (16 * (d : ℚ)) ^ 2 := by positivity
   have hk_def : Nat.sqrt (64 * p * d) = k := by simp [k, m, mul_assoc]
-  rw [hk_def, hsq_eq, hq_eq]
-  constructor
-  · rw [lt_div_iff₀ (by positivity)]
-    have h1 : (1 / 4 : ℚ) * ((p : ℚ) / (d : ℚ)) * (256 * (d : ℚ) ^ 2) =
-        64 * (p : ℚ) * (d : ℚ) := by field_simp; ring
-    linarith
-  · rw [div_le_iff₀ (by positivity)]
-    have h2 : (9 / 16 : ℚ) ^ 2 * ((p : ℚ) / (d : ℚ)) * (256 * (d : ℚ) ^ 2) =
-        81 * (p : ℚ) * (d : ℚ) := by field_simp; ring
-    linarith
+  rw [hk_def, div_pow, hq_eq]
+  refine ⟨(lt_div_iff₀ hden_pos).mpr ?_, (div_le_iff₀ hden_pos).mpr ?_⟩
+  · convert hlo_q using 1
+    field_simp
+    ring
+  · convert hhi_q using 1
+    field_simp
+    ring
 
 /-- `m × (m + 1)` `RatTable` whose rows are `{S j : j ≠ i}` ordered by `i.succAbove`. -/
 @[expose] def omitRowTable {m : ℕ} (S : Fin (m + 1) → Fin (m + 1) → ℚ) (i : Fin (m + 1)) :
@@ -527,8 +467,7 @@ theorem ratOrthoTarget_spec {m : ℕ} (S : Fin (m + 1) → Fin (m + 1) → ℚ)
   change res.rank = M.toMatrix.rank at hrank_eq
   change res.kernelBasis.length = m + 1 - res.rank at hker_len
   have hrank_le : M.toMatrix.rank ≤ m := by
-    have h1 := Matrix.rank_le_card_height M.toMatrix
-    simpa [M, omitRowTable] using h1
+    simpa [M, omitRowTable] using Matrix.rank_le_card_height M.toMatrix
   have hker_pos : 0 < res.kernelBasis.length := by omega
   have hhead : (Cslib.LinearAlgebra.ratKernelBasis M).headD [] = res.kernelBasis[0]'hker_pos :=
     list_headD_eq_getElem_zero hker_pos
@@ -547,23 +486,15 @@ theorem ratOrthoTarget_spec {m : ℕ} (S : Fin (m + 1) → Fin (m + 1) → ℚ)
   have hv_orth : ∀ j, j ≠ iStar → ∑ k : Fin (m + 1), v k * S j k = 0 := by
     intro j hj
     obtain ⟨a, rfl⟩ := Fin.exists_succAbove_eq hj
-    have ha := congr_fun hv_ker a
-    change ∑ k : Fin (m + 1), (omitRowTable S iStar).toMatrix a k * v k = 0 at ha
-    have ha' : ∑ k : Fin (m + 1), S (iStar.succAbove a) k * v k = 0 := by
-      simpa only [omitRowTable_toMatrix_apply] using ha
-    simpa only [mul_comm] using ha'
+    have ha : ∑ k : Fin (m + 1), (omitRowTable S iStar).toMatrix a k * v k = 0 :=
+      congr_fun hv_ker a
+    simpa only [omitRowTable_toMatrix_apply, mul_comm] using ha
   set ρ := ratOrthoScale (sqNormRat (S iStar)) (sqNormRat v)
   have ht_eq : ratOrthoTarget S = fun k => ρ * v k := by
-    funext k
-    change ratOrthoScale (sqNormRat (S iStar))
-      (sqNormRat fun k => ((Cslib.LinearAlgebra.ratKernelBasis M).headD []).getD k.val 0) *
-      ((Cslib.LinearAlgebra.ratKernelBasis M).headD []).getD k.val 0 = ρ * v k
+    dsimp only [ratOrthoTarget]
     rw [hhead]
-  have hS_pos : 0 < sqNormRat (S iStar) := by
-    have hne : S iStar ≠ 0 := by
-      intro h0
-      exact hS.ne_zero iStar (by ext k; simp [toEuclidean, h0])
-    exact sqNormRat_pos_of_ne_zero hne
+  have hS_pos : 0 < sqNormRat (S iStar) :=
+    sqNormRat_pos_of_ne_zero fun h0 => hS.ne_zero iStar (by ext k; simp [toEuclidean, h0])
   have hv_pos : 0 < sqNormRat v := sqNormRat_pos_of_ne_zero hv_ne
   obtain ⟨hlo_q, hhi_q⟩ := ratOrthoScale_sq_bounds hS_pos hv_pos
   have hnorm_t_sq : ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 =
@@ -575,37 +506,22 @@ theorem ratOrthoTarget_spec {m : ℕ} (S : Fin (m + 1) → Fin (m + 1) → ℚ)
     (norm_maxSqNormIndex_eq_pi_norm S).symm
   have ht_sq_lo : (1 / 4 : ℝ) * ‖fun j => toEuclidean (S j)‖ ^ 2 <
       ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 := by
-    have hlo_q' : (1 / 4 : ℚ) * sqNormRat (S iStar) < ρ ^ 2 * sqNormRat v := by
-      have := mul_lt_mul_of_pos_right hlo_q hv_pos
-      rwa [mul_assoc, div_mul_cancel₀ _ hv_pos.ne'] at this
-    have hlo_r : (1 / 4 : ℝ) * (sqNormRat (S iStar) : ℝ) < (ρ : ℝ) ^ 2 * (sqNormRat v : ℝ) := by
-      simpa only [Rat.cast_mul, Rat.cast_pow, Rat.cast_div, Rat.cast_ofNat, Rat.cast_one] using
-        (Rat.cast_lt (K := ℝ)).mpr hlo_q'
-    rwa [sqNormRat_cast_eq_norm_sq, sqNormRat_cast_eq_norm_sq, ← hnorm_t_sq, ← hpi_eq] at hlo_r
+    have hq' : (1 / 4 : ℚ) * sqNormRat (S iStar) < ρ ^ 2 * sqNormRat v := by
+      rwa [← mul_div_assoc, div_lt_iff₀ hv_pos] at hlo_q
+    simpa [hpi_eq, hnorm_t_sq, ← sqNormRat_cast_eq_norm_sq] using (Rat.cast_lt (K := ℝ)).mpr hq'
   have ht_sq_hi : ‖toEuclidean (ratOrthoTarget S)‖ ^ 2 ≤
       (9 / 16 : ℝ) ^ 2 * ‖fun j => toEuclidean (S j)‖ ^ 2 := by
-    have hhi_q' : ρ ^ 2 * sqNormRat v ≤ (9 / 16 : ℚ) ^ 2 * sqNormRat (S iStar) := by
-      have := mul_le_mul_of_nonneg_right hhi_q hv_pos.le
-      rwa [mul_assoc, div_mul_cancel₀ _ hv_pos.ne'] at this
-    have hhi_r :
-        (ρ : ℝ) ^ 2 * (sqNormRat v : ℝ) ≤ (9 / 16 : ℝ) ^ 2 * (sqNormRat (S iStar) : ℝ) := by
-      simpa only [Rat.cast_mul, Rat.cast_pow, Rat.cast_div, Rat.cast_ofNat] using
-        (Rat.cast_le (K := ℝ)).mpr hhi_q'
-    rwa [sqNormRat_cast_eq_norm_sq, sqNormRat_cast_eq_norm_sq, ← hnorm_t_sq, ← hpi_eq] at hhi_r
-  refine ⟨?_, ?_, ?_⟩
-  · intro j hj
-    rw [toEuclidean, toEuclidean, EuclideanSpace.inner_eq_star_dotProduct]
-    simp only [star_trivial, dotProduct, ht_eq]
-    have hsum : ∑ k : Fin (m + 1), ((S j k : ℚ) : ℝ) * ((ρ * v k : ℚ) : ℝ) =
-        (ρ : ℝ) * ((∑ k : Fin (m + 1), v k * S j k : ℚ) : ℝ) := by
-      push_cast
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => by ring
-    rw [hsum, hv_orth j hj, Rat.cast_zero, mul_zero]
-  · nlinarith [norm_nonneg (toEuclidean (ratOrthoTarget S)),
-      norm_nonneg (fun j => toEuclidean (S j))]
-  · nlinarith [norm_nonneg (toEuclidean (ratOrthoTarget S)),
-      norm_nonneg (fun j => toEuclidean (S j))]
+    have hq' : ρ ^ 2 * sqNormRat v ≤ (9 / 16 : ℚ) ^ 2 * sqNormRat (S iStar) := by
+      rwa [← mul_div_assoc, le_div_iff₀ hv_pos] at hhi_q
+    simpa [hpi_eq, hnorm_t_sq, ← sqNormRat_cast_eq_norm_sq] using (Rat.cast_le (K := ℝ)).mpr hq'
+  have hnn_t := norm_nonneg (toEuclidean (ratOrthoTarget S))
+  have hnn_S := norm_nonneg (fun j => toEuclidean (S j))
+  refine ⟨fun j hj => ?_, by nlinarith, by nlinarith⟩
+  rw [toEuclidean, toEuclidean, EuclideanSpace.inner_eq_star_dotProduct]
+  simp only [star_trivial, dotProduct, ht_eq, ← Rat.cast_mul, ← Rat.cast_sum]
+  suffices ∑ k, S j k * (ρ * v k) = 0 from mod_cast this
+  rw [← mul_zero ρ, ← hv_orth j hj, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => by ring
 
 end RationalTarget
 
@@ -707,40 +623,25 @@ private theorem shortenLoopFrom_invariant (L : Submodule ℤ E)
     have ⟨hi, horth, hlo, hhi⟩ := hTarget S hli hmem
     cases hcall : oracles r S (stepTarget S).2 (‖S‖ / 8) with
     | none =>
-      have hnone := shortenLoopFrom_succ_none L stepTarget oracles r fuel S hcall
       dsimp only
-      rw [hnone]
-      refine ⟨hli, hmem, le_rfl, Or.inl ⟨0, Nat.zero_lt_succ fuel, ?_, ?_⟩⟩
-      · rfl
-      · simp [shortenLoopFrom, hcall]
+      rw [shortenLoopFrom_succ_none L stepTarget oracles r fuel S hcall]
+      exact ⟨hli, hmem, le_rfl, Or.inl ⟨0, Nat.zero_lt_succ fuel, rfl, by
+        simp [shortenLoopFrom, hcall]⟩⟩
     | some u =>
       by_cases hvalid : u ∈ L ∧ ‖u - (stepTarget S).2‖ ≤ (1 / 4 : ℝ) * ‖S‖
-      · have hpos := shortenLoopFrom_succ_some_pos L stepTarget oracles r fuel S hcall hvalid
-        dsimp only
-        rw [hpos]
-        have hli' : LinearIndependent ℝ (Function.update S (stepTarget S).1 u) :=
-          shortenStep_linearIndependent hli horth hlo hvalid.2
-        have hmem' : ∀ j, Function.update S (stepTarget S).1 u j ∈ L := fun j => by
-          by_cases hji : j = (stepTarget S).1
-          · subst hji; simpa using hvalid.1
-          · rw [Function.update_of_ne hji]; exact hmem j
-        have hnorm' : ‖Function.update S (stepTarget S).1 u‖ ≤ ‖S‖ :=
-          shortenStep_pi_norm_le hhi hvalid.2
-        have hpot' : sqNormProd (Function.update S (stepTarget S).1 u) ≤
-            (13 / 16 : ℝ) ^ 2 * sqNormProd S :=
-          shortenStep_sqNormProd_le hi hhi hvalid.2
+      · dsimp only
+        rw [shortenLoopFrom_succ_some_pos L stepTarget oracles r fuel S hcall hvalid]
+        obtain ⟨hli', hmem', hnorm', hpot'⟩ := shortenStep_of_incGDD hli hmem hi horth hlo hhi
+          ⟨hvalid.1, by linarith [hvalid.2]⟩
         obtain ⟨hli_o, hmem_o, hnorm_o, hor⟩ :=
           shortenLoopFrom_invariant L stepTarget oracles hTarget fuel (r + 1) _ hli' hmem'
         refine ⟨hli_o, hmem_o, hnorm_o.trans hnorm', ?_⟩
         rcases hor with ⟨k, hk, heq, hhalt⟩ | hpot_o
         · left
+          have hrk : r + (k + 1) = r + 1 + k := by omega
           refine ⟨k + 1, Nat.succ_lt_succ hk, ?_, ?_⟩
-          · rw [shortenLoopFrom_succ_some_pos L stepTarget oracles r k S hcall hvalid]
-            exact heq
-          · rw [shortenLoopFrom_succ_some_pos L stepTarget oracles r k S hcall hvalid]
-            have hadd : r + (k + 1) = r + 1 + k := by omega
-            rw [hadd]
-            exact hhalt
+          · rwa [shortenLoopFrom_succ_some_pos L stepTarget oracles r k S hcall hvalid]
+          · rwa [shortenLoopFrom_succ_some_pos L stepTarget oracles r k S hcall hvalid, hrk]
         · right
           calc sqNormProd (shortenLoopFrom L stepTarget oracles (r + 1) fuel
                   (Function.update S (stepTarget S).1 u))
@@ -748,12 +649,10 @@ private theorem shortenLoopFrom_invariant (L : Submodule ℤ E)
                   sqNormProd (Function.update S (stepTarget S).1 u) := hpot_o
             _ ≤ ((13 / 16 : ℝ) ^ 2) ^ fuel * ((13 / 16 : ℝ) ^ 2 * sqNormProd S) := by gcongr
             _ = ((13 / 16 : ℝ) ^ 2) ^ (fuel + 1) * sqNormProd S := by rw [pow_succ]; ring
-      · have hneg := shortenLoopFrom_succ_some_neg L stepTarget oracles r fuel S hcall hvalid
-        dsimp only
-        rw [hneg]
-        refine ⟨hli, hmem, le_rfl, Or.inl ⟨0, Nat.zero_lt_succ fuel, rfl, ?_⟩⟩
-        simp only [add_zero, shortenLoopFrom, hcall]
-        exact hvalid
+      · dsimp only
+        rw [shortenLoopFrom_succ_some_neg L stepTarget oracles r fuel S hcall hvalid]
+        exact ⟨hli, hmem, le_rfl, Or.inl ⟨0, Nat.zero_lt_succ fuel, rfl, by
+          simpa only [add_zero, shortenLoopFrom, hcall] using hvalid⟩⟩
 
 /-- Finite round-by-round soundness of the MR07 Lemma 5.10 shortening loop: starting from a
 full-rank family `S₀` in a lattice `L` with integral inner products (`∀ x ∈ L, ∀ y ∈ L,
@@ -787,34 +686,21 @@ theorem shortenLoop_isSolution_givp (φ : Submodule ℤ E → ℝ) (γ : ℝ)
     set K := shortenRoundBound (finrank ℤ L) B
     obtain ⟨hli_o, hmem_o, hnorm_o, hor⟩ :=
       shortenLoopFrom_invariant L stepTarget oracles hTarget K 0 S₀ hS₀_li hS₀_mem
-    have hhalt_exists :
-        ∃ k < K,
-          let Sk := shortenLoop L stepTarget oracles k S₀
-          shortenLoop L stepTarget oracles K S₀ = Sk ∧
-          match oracles k Sk (stepTarget Sk).2 (‖Sk‖ / 8) with
-          | some u => ¬ (u ∈ L ∧ ‖u - (stepTarget Sk).2‖ ≤ (1 / 4 : ℝ) * ‖Sk‖)
-          | none => True := by
-      rcases hor with ⟨k, hk, heq, hhalt⟩ | hpot_o
-      · exact ⟨k, hk, heq, by simpa only [zero_add] using hhalt⟩
-      · exfalso
-        have hGram_o : HasIntegralGram (shortenLoop L stepTarget oracles K S₀) :=
-          fun i j => hL_gram _ (hmem_o i) _ (hmem_o j)
-        have h1 : (1 : ℝ) ≤ sqNormProd (shortenLoop L stepTarget oracles K S₀) :=
-          one_le_sqNormProd hli_o hGram_o
-        have hlt1 := pow_shortenRoundBound_mul_lt_one (B := B) hnpos
-        have hleB := mul_le_mul_of_nonneg_left (sqNormProd_le_pow hB)
-          (by positivity : (0 : ℝ) ≤ ((13 / 16 : ℝ) ^ 2) ^ K)
-        linarith
-    obtain ⟨k, hk, heq, hhalt⟩ := hhalt_exists
     refine ⟨?_, hnorm_o⟩
-    rcases isSolution_givp_or_isValidInstance_incGDD φ γ L
-        (shortenLoop L stepTarget oracles K S₀) hli_o hmem_o with hsol | hval
-    · exact hsol
-    · exfalso
-      rw [heq] at hval
-      obtain ⟨u, hcall, hsol⟩ := hOracle k hk hval
-      rw [hcall] at hhalt
-      exact hhalt ⟨hsol.mem, by linarith [hsol.dist_le]⟩
+    rcases hor with ⟨k, hk, heq, hhalt⟩ | hpot_o
+    · simp only [zero_add] at hhalt
+      rcases isSolution_givp_or_isValidInstance_incGDD φ γ L
+          (shortenLoop L stepTarget oracles K S₀) hli_o hmem_o with hsol | hval
+      · exact hsol
+      · rw [shortenLoop, heq] at hval
+        obtain ⟨u, hcall, hsol⟩ := hOracle k hk hval
+        rw [hcall] at hhalt
+        exact False.elim (hhalt ⟨hsol.mem, by linarith [hsol.dist_le]⟩)
+    · have h1 : (1 : ℝ) ≤ sqNormProd (shortenLoop L stepTarget oracles K S₀) :=
+        one_le_sqNormProd hli_o fun i j => hL_gram _ (hmem_o i) _ (hmem_o j)
+      have hleB := mul_le_mul_of_nonneg_left (sqNormProd_le_pow hB)
+        (pow_nonneg (sq_nonneg (13 / 16 : ℝ)) K)
+      linarith [pow_shortenRoundBound_mul_lt_one (B := B) hnpos]
 
 /-- Unconditional guarded shortening step for fixed-iteration loops (`IsPPTOn.iterateWith_spec`):
 replaces `S i` by `u` when `u ∈ L`, `‖u‖ < ‖S i‖`, and `Function.update S i u` is linearly
@@ -836,10 +722,8 @@ theorem shortenGuardedStep_invariants {L : Submodule ℤ E} {S : Fin (finrank �
     LinearIndependent ℝ S' ∧ (∀ j, S' j ∈ L) ∧ ‖S'‖ ≤ ‖S‖ := by
   dsimp only [shortenGuardedStep]
   split_ifs with h
-  · refine ⟨h.2.2, fun j => ?_, pi_norm_update_le (h.2.1.le.trans (norm_le_pi_norm S i))⟩
-    by_cases hji : j = i
-    · subst hji; simpa using h.1
-    · rw [Function.update_of_ne hji]; exact hS_mem j
+  · exact ⟨h.2.2, (Function.forall_update_iff S fun _ v => v ∈ L).2 ⟨h.1, fun j _ => hS_mem j⟩,
+      pi_norm_update_le (h.2.1.le.trans (norm_le_pi_norm S i))⟩
   · exact ⟨hS_li, hS_mem, le_rfl⟩
 
 /-- On every valid `IncGDD` shortening candidate, `shortenGuardedStep` accepts and contracts
@@ -855,14 +739,9 @@ theorem shortenGuardedStep_of_incGDD {L : Submodule ℤ E} {S : Fin (finrank ℤ
       sqNormProd (shortenGuardedStep L S i u) ≤ (13 / 16 : ℝ) ^ 2 * sqNormProd S := by
   have hu_dist : ‖u - t‖ ≤ (1 / 4 : ℝ) * ‖S‖ := by linarith [hu.dist_le]
   have hSpos : 0 < ‖S‖ := pi_norm_pos_of_linearIndependent hS_li i
-  have hlt : ‖u‖ < ‖S i‖ := by
-    have h1 := shortenStep_norm_le ht_hi hu_dist
-    linarith
-  have hli' := shortenStep_linearIndependent hS_li ht_orth ht_lo hu_dist
-  have hcond : u ∈ L ∧ ‖u‖ < ‖S i‖ ∧ LinearIndependent ℝ (Function.update S i u) :=
-    ⟨hu.mem, hlt, hli'⟩
-  have heq : shortenGuardedStep L S i u = Function.update S i u := by
-    simp only [shortenGuardedStep, hcond, and_self, ↓reduceIte]
+  have hlt : ‖u‖ < ‖S i‖ := by linarith [shortenStep_norm_le ht_hi hu_dist]
+  have heq : shortenGuardedStep L S i u = Function.update S i u :=
+    ite_eq_left ⟨hu.mem, hlt, shortenStep_linearIndependent hS_li ht_orth ht_lo hu_dist⟩
   exact ⟨heq, heq ▸ shortenStep_sqNormProd_le hi ht_hi hu_dist⟩
 
 /-- Fixed-iteration guarded-loop soundness (tailored for `IsPPTOn.iterateWith_spec`):
@@ -886,59 +765,38 @@ theorem shortenGuardedIter_isSolution_givp (φ : Submodule ℤ E → ℝ) (γ : 
     let K := shortenRoundBound (finrank ℤ L) B
     GIVP.IsSolution φ (8 * γ) L (seq K) ∧ ‖seq K‖ ≤ ‖seq 0‖ := by
   set K := shortenRoundBound (finrank ℤ L) B
-  have hinv : ∀ k ≤ K,
-      LinearIndependent ℝ (seq k) ∧ (∀ j, seq k j ∈ L) ∧ ‖seq k‖ ≤ ‖seq 0‖ := by
+  have hinv : ∀ k ≤ K, LinearIndependent ℝ (seq k) ∧ ∀ j, seq k j ∈ L := by
     intro k hk
     induction k with
-    | zero => exact ⟨hS₀_li, hS₀_mem, le_rfl⟩
+    | zero => exact ⟨hS₀_li, hS₀_mem⟩
     | succ k ih =>
-      have hkl : k < K := Nat.lt_of_succ_le hk
-      obtain ⟨hli, hmem, hnorm⟩ := ih hkl.le
-      rw [hstep k hkl]
-      obtain ⟨hli', hmem', hnorm'⟩ := shortenGuardedStep_invariants hli hmem _ _
-      exact ⟨hli', hmem', hnorm'.trans hnorm⟩
-  have hmono_norm : ∀ a b, a ≤ b → b ≤ K → ‖seq b‖ ≤ ‖seq a‖ := by
+      obtain ⟨hli, hmem⟩ := ih (Nat.le_of_succ_le hk)
+      rw [hstep k (Nat.lt_of_succ_le hk)]
+      exact (shortenGuardedStep_invariants hli hmem _ _).imp_right And.left
+  have hmono_norm : ∀ {a b}, a ≤ b → b ≤ K → ‖seq b‖ ≤ ‖seq a‖ := by
     intro a b hab hbK
-    induction b with
-    | zero =>
-      have : a = 0 := Nat.le_zero.mp hab
-      subst this; exact le_rfl
-    | succ b ih =>
-      rcases eq_or_lt_of_le hab with rfl | hlt
-      · exact le_rfl
-      · have hbl : b < K := Nat.lt_of_succ_le hbK
-        obtain ⟨hli, hmem, _⟩ := hinv b hbl.le
-        have h1 : ‖seq (b + 1)‖ ≤ ‖seq b‖ := by
-          rw [hstep b hbl]
-          exact (shortenGuardedStep_invariants hli hmem _ _).2.2
-        exact h1.trans (ih (Nat.le_of_lt_succ hlt) hbl.le)
-  obtain ⟨hliK, hmemK, hnormK⟩ := hinv K le_rfl
-  refine ⟨?_, hnormK⟩
+    induction hab with
+    | refl => exact le_rfl
+    | @step m _ ih =>
+      have hml : m < K := Nat.lt_of_succ_le hbK
+      obtain ⟨hli, hmem⟩ := hinv m hml.le
+      rw [hstep m hml]
+      exact (shortenGuardedStep_invariants hli hmem _ _).2.2.trans (ih hml.le)
+  obtain ⟨hliK, hmemK⟩ := hinv K le_rfl
+  refine ⟨?_, hmono_norm (Nat.zero_le K) le_rfl⟩
   by_cases hn : finrank ℤ L = 0
   · exact ⟨hliK, hmemK, fun j => absurd j.isLt (by omega)⟩
   · have hnpos : 0 < finrank ℤ L := Nat.pos_of_ne_zero hn
     by_contra hnot
-    have hval_all : ∀ k < K, IncGDD.IsValidInstance φ γ L (seq k) (‖seq k‖ / 8) := by
-      intro k hk
-      obtain ⟨hlik, hmemk, _⟩ := hinv k hk.le
-      rcases isSolution_givp_or_isValidInstance_incGDD φ γ L (seq k) hlik hmemk with
-        hsol | hval
-      · exfalso
-        apply hnot
-        refine ⟨hliK, hmemK, fun j => ?_⟩
-        have hle_k : ‖seq k‖ ≤ 8 * γ * φ L := by
-          have hne : (Finset.univ : Finset (Fin (finrank ℤ L))).Nonempty :=
-            Finset.univ_nonempty_iff.mpr ⟨⟨0, hnpos⟩⟩
-          obtain ⟨i0, _, hi0⟩ := Finset.exists_max_image Finset.univ (fun j => ‖seq k j‖) hne
-          have hpi : ‖seq k‖ ≤ ‖seq k i0‖ := by
-            rw [pi_norm_le_iff_of_nonneg (norm_nonneg _)]
-            exact fun j => hi0 j (Finset.mem_univ j)
-          exact hpi.trans (hsol.norm_le i0)
-        exact (norm_le_pi_norm (seq K) j).trans ((hmono_norm k K hk.le le_rfl).trans hle_k)
-      · exact hval
+    have hval_all : ∀ k < K, IncGDD.IsValidInstance φ γ L (seq k) (‖seq k‖ / 8) := fun k hk =>
+      let ⟨hlik, hmemk⟩ := hinv k hk.le
+      (isSolution_givp_or_isValidInstance_incGDD φ γ L (seq k) hlik hmemk).resolve_left fun hsol =>
+        hnot ⟨hliK, hmemK, fun j => (norm_le_pi_norm (seq K) j).trans
+          ((hmono_norm hk.le le_rfl).trans ((pi_norm_le_iff_of_nonneg
+            ((norm_nonneg _).trans (hsol.norm_le ⟨0, hnpos⟩))).2 hsol.norm_le))⟩
     have hdrop : ∀ k < K, sqNormProd (seq (k + 1)) ≤ (13 / 16 : ℝ) ^ 2 * sqNormProd (seq k) := by
       intro k hk
-      obtain ⟨hlik, hmemk, _⟩ := hinv k hk.le
+      obtain ⟨hlik, hmemk⟩ := hinv k hk.le
       have ⟨hi, horth, hlo, hhi⟩ := hTarget (seq k) hlik hmemk
       rw [hstep k hk]
       exact (shortenGuardedStep_of_incGDD hlik hi horth hlo hhi

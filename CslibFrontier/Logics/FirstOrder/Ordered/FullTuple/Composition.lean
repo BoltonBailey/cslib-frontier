@@ -103,10 +103,9 @@ def compEquiv (hk : 0 < k) (hl : 0 < l) :
         apply lexEquiv.injective
         apply Fin.ext
         rw [Equiv.apply_symm_apply]
-        change (e (x a)).val = lexRank (flattenTuple (v a))
+        change (x a).val = lexRank (flattenTuple (v a))
         rw [lexRank_flattenTuple]
-        change (x a).val = lexRank (fun j => lexEquiv (lexEquiv.symm (lexEquiv.symm (x a) j)))
-        simp only [Equiv.apply_symm_apply, lexRank]
+        simp only [v, Equiv.apply_symm_apply, lexRank]
       change ((J.comp I).rel R).Realize (fun p => lexEquiv.symm (e (x p.1)) p.2) ↔ _
       simp only [hx]
       rw [J.realize_comp_rel I hk R v]
@@ -136,11 +135,8 @@ theorem realize_comp_onFormula (hk : 0 < k) (hl : 0 < l) {α : Type*}
     I.realize_onFormula hk (J.onFormula φ) (fun p => v p.1 p.2),
     J.realize_onFormula hl φ (fun a j => lexEquiv (v a j))]
   have hv : (fun a => lexEquiv (flattenTuple (v a))) =
-      fun a => J.compEquiv I hk hl (lexEquiv (fun j => lexEquiv (v a j))) := by
-    funext a
-    apply Fin.ext
-    rw [compEquiv_apply_val]
-    exact lexRank_flattenTuple (v a)
+      fun a => J.compEquiv I hk hl (lexEquiv (fun j => lexEquiv (v a j))) :=
+    funext fun a => Fin.ext (lexRank_flattenTuple (v a))
   rw [hv]
   exact StrongHomClass.realize_formula (J.compEquiv I hk hl) φ
 

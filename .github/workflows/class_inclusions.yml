@@ -1,0 +1,27 @@
+name: Class inclusion tables
+
+on:
+  pull_request:
+    paths:
+      - 'tools/class_inclusions/**'
+      - 'scripts/check_docs.py'
+      - 'scripts/test_check_docs.py'
+      - 'scripts/site_shell.py'
+      - 'scripts/test_site_shell.py'
+      - 'docbuild/404.html'
+      - '.github/workflows/docs.yml'
+      - '.github/workflows/class_inclusions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  class-inclusions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test class inclusion builder
+        run: python3 -B -m unittest discover -s tools/class_inclusions -p 'test_*.py'
+      - name: Test documentation compaction and site shell assembly
+        run: python3 -B -m unittest scripts/test_check_docs.py scripts/test_site_shell.py

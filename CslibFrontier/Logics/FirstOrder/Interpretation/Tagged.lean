@@ -143,7 +143,7 @@ instance [Finite T] [∀ t, Finite (ι t)] [Finite M] : Finite (I.Model M) :=
 
 /-- Coordinate tuple `e.2.1` of an element `e` of the tagged model `I.Model M`. -/
 abbrev Model.coords (e : I.Model M) : ι e.1 → M :=
-  e.2.1
+  e.2.val
 
 /-- The tag and coordinates of an element of the interpreted structure. -/
 def Model.toSigma (e : I.Model M) : Σ t, ι t → M :=
@@ -151,8 +151,8 @@ def Model.toSigma (e : I.Model M) : Σ t, ι t → M :=
 
 /-- Two elements of `I.Model M` with equal `toSigma` projections are equal. -/
 theorem Model.ext_toSigma {e e' : I.Model M} (h : e.toSigma = e'.toSigma) : e = e' := by
-  obtain ⟨t, x, hx⟩ := e
-  obtain ⟨t', x', hx'⟩ := e'
+  obtain ⟨t, x, _⟩ := e
+  obtain ⟨t', x', _⟩ := e'
   obtain ⟨rfl, h⟩ := Sigma.mk.inj_iff.1 h
   cases eq_of_heq h
   rfl
@@ -237,9 +237,9 @@ related in `N`. -/
 theorem relMap_copies_two [L'.IsRelational] [L'.Structure N] (R : L'.Relations 2)
     (a b : Copies J N) : RelMap R ![a, b] ↔ a.idx = b.idx ∧ RelMap R ![a.val, b.val] := by
   rw [relMap_copies]
-  refine and_congr ⟨fun h => h 0 1, fun h i j => ?_⟩ (iff_of_eq (congrArg _ (funext fun i => ?_)))
-  · fin_cases i <;> fin_cases j <;> simp [h]
-  · fin_cases i <;> rfl
+  refine and_congr ⟨fun h => h 0 1, fun h i j => ?_⟩
+    (iff_of_eq (congrArg _ (funext fun i => by fin_cases i <;> rfl)))
+  fin_cases i <;> fin_cases j <;> simp [h]
 
 /-- A unary relation in a copy holds exactly when it holds of the underlying element. -/
 theorem relMap_copies_one [L'.IsRelational] [L'.Structure N]
@@ -254,11 +254,8 @@ theorem relMap_copies_one [L'.IsRelational] [L'.Structure N]
 theorem ncard_set_val (s : Set N) :
     {x : Copies J N | x.val ∈ s}.ncard = Nat.card J * s.ncard := by
   rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq, ← Nat.card_prod]
-  exact Nat.card_congr
-    { toFun := fun x => (x.1.idx, ⟨x.1.val, x.2⟩)
-      invFun := fun p => ⟨⟨p.1, p.2.1⟩, p.2.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  exact Nat.card_congr ⟨fun x => (x.val.idx, ⟨x.val.val, x.property⟩),
+    fun p => ⟨⟨p.1, p.2.val⟩, p.2.property⟩, fun _ => rfl, fun _ => rfl⟩
 
 end Copies
 
@@ -343,11 +340,8 @@ theorem realize_domainAt (t : T) (c : Coord T ι → M) :
       (∀ σ : Σ t', ι t', σ.1 ≠ t → c (data σ) = c p) ∧
         (I.domain t).Realize fun i => c (data ⟨t, i⟩) := by
   fo_simp [domainAt, and_assoc]
-  refine and_congr Iff.rfl (and_congr ?_ (and_congr ?_ Iff.rfl))
-  · refine forall_congr' fun t' => ?_
-    split_ifs <;> simp
-  · refine forall_congr' fun σ => ?_
-    split_ifs with h <;> simp [h]
+  exact and_congr Iff.rfl (and_congr (forall_congr' fun _ => by split_ifs <;> simp)
+    (and_congr (forall_congr' fun _ => by split_ifs with h <;> simp [h]) Iff.rfl))
 
 omit [∀ t, Finite (ι t)] in
 /-- `I.relAt R` holds of `c` iff all arguments share the same copy pair `(p, q)` and there is a tag
@@ -392,9 +386,10 @@ theorem realize_toInterpretation_rel_of_nontrivial [Nontrivial M] {n : ℕ}
 `S`. -/
 def subsingletonEquiv [L'.IsRelational] [Subsingleton M] :
     (I.toInterpretation S).Model M ≃[L'] S.Model M where
-  toFun c := ⟨fun _ => c.1 p, (realize_toInterpretation_domain_of_subsingleton S c.1).1 c.2⟩
-  invFun x := ⟨fun _ => x.1 (), (realize_toInterpretation_domain_of_subsingleton S _).2 <| by
-    simpa only [show (fun _ : Unit => x.1 ()) = x.1 from funext fun _ => rfl] using x.2⟩
+  toFun c :=
+    ⟨fun _ => c.val p, (realize_toInterpretation_domain_of_subsingleton S c.val).1 c.property⟩
+  invFun x := ⟨fun _ => x.val (), (realize_toInterpretation_domain_of_subsingleton S _).2 <| by
+    simpa only [show (fun _ : Unit => x.val ()) = x.val from funext fun _ => rfl] using x.property⟩
   left_inv _ := Interpretation.Model.ext (funext fun _ => Subsingleton.elim _ _)
   right_inv _ := Interpretation.Model.ext (funext fun _ => rfl)
   map_fun' f := isEmptyElim f
@@ -449,59 +444,52 @@ private theorem coords_tag_eq_iff {a b : M} (h : a ≠ b) (e : I.Model M) (t : T
 omit [Finite T] [∀ t, Finite (ι t)] in
 private theorem coords_injective {a b a' b' : M} (h : a ≠ b) {e e' : I.Model M}
     (heq : coords a b e = coords a' b' e') : a = a' ∧ b = b' ∧ e = e' := by
-  have ha : a = a' := congrFun heq Coord.p
-  have hb : b = b' := congrFun heq Coord.q
-  subst ha hb
-  refine ⟨rfl, rfl, ?_⟩
-  have ht : e.1 = e'.1 := by
-    have := congrFun heq (tag e.1)
-    rwa [(coords_tag_eq_iff h e e.1).2 rfl, eq_comm, coords_tag_eq_iff h] at this
+  obtain rfl : a = a' := congrFun heq Coord.p
+  obtain rfl : b = b' := congrFun heq Coord.q
+  have ht := congrFun heq (tag e.1)
+  rw [(coords_tag_eq_iff h e e.1).2 rfl, eq_comm, coords_tag_eq_iff h] at ht
   obtain ⟨t, x, hx⟩ := e
   obtain ⟨t', x', hx'⟩ := e'
   obtain rfl : t = t' := ht
-  refine Model.ext_toSigma (Sigma.ext rfl (heq_of_eq (funext fun (i : ι t) => ?_)))
+  refine ⟨rfl, rfl, Model.ext_toSigma (Sigma.ext rfl (heq_of_eq (funext fun (i : ι t) => ?_)))⟩
   have := congrFun heq (data ⟨t, i⟩)
   rwa [coords_data_mk, coords_data_mk] at this
 
 /-- For distinct elements `a ≠ b` and `e : I.Model M`, `coords a b e` satisfies
 `I.domainAt e.1`. -/
 theorem realize_domainAt_coords (a b : M) (h : a ≠ b) (e : I.Model M) :
-    (I.domainAt e.1).Realize (coords a b e) := by
-  refine (realize_domainAt _ _).2 ⟨h, fun t' => ?_, fun ⟨t', i⟩ ht => ?_, ?_⟩
-  · simp only [coords]
-  · simp only [coords, ht, dite_false]
-  · simpa only [coords_data_self] using e.2.2
+    (I.domainAt e.1).Realize (coords a b e) :=
+  (realize_domainAt _ _).2 ⟨h, fun _ => rfl, fun ⟨_, _⟩ ht => dite_eq_right ht,
+    by simpa only [coords_data_self] using e.2.property⟩
 
 /-- First element `p.1.1` of an ordered distinct pair `p : Pairs M`. -/
-abbrev Pairs.fst {M : Type*} (p : Pairs M) : M := p.1.1
+abbrev Pairs.fst {M : Type*} (p : Pairs M) : M := p.val.1
 
 /-- Second element `p.1.2` of an ordered distinct pair `p : Pairs M`. -/
-abbrev Pairs.snd {M : Type*} (p : Pairs M) : M := p.1.2
+abbrev Pairs.snd {M : Type*} (p : Pairs M) : M := p.val.2
 
 /-- The map from the copies of the tagged structure to the compiled structure. -/
 noncomputable def ofCopies [Nontrivial M] (x : Copies (Pairs M) (I.Model M)) :
     (I.toInterpretation S).Model M :=
   ⟨coords x.idx.fst x.idx.snd x.val, (realize_toInterpretation_domain_of_nontrivial S _).2
-    ⟨x.val.1, realize_domainAt_coords _ _ x.idx.2 x.val⟩⟩
+    ⟨x.val.1, realize_domainAt_coords _ _ x.idx.property x.val⟩⟩
 
 /-- On a nontrivial structure `M`, `ofCopies S` is a bijection from `Copies (Pairs M) (I.Model M)`
 to `(I.toInterpretation S).Model M`. -/
 theorem ofCopies_bijective [Nontrivial M] :
     Function.Bijective (ofCopies (I := I) (M := M) S) := by
-  constructor
+  refine ⟨?_, fun ⟨c, hc⟩ => ?_⟩
   · rintro ⟨⟨⟨a, b⟩, h⟩, e⟩ ⟨⟨⟨a', b'⟩, h'⟩, e'⟩ heq
     obtain ⟨rfl, rfl, rfl⟩ := coords_injective h (congrArg Subtype.val heq)
     rfl
-  · rintro ⟨c, hc⟩
-    obtain ⟨t, hct⟩ := (realize_toInterpretation_domain_of_nontrivial S c).1 hc
+  · obtain ⟨t, hct⟩ := (realize_toInterpretation_domain_of_nontrivial S c).1 hc
     obtain ⟨hpq, htag, hdata, hdom⟩ := (realize_domainAt t c).1 hct
     refine ⟨⟨⟨(c p, c q), hpq⟩, ⟨t, fun i => c (data ⟨t, i⟩), hdom⟩⟩,
       Interpretation.Model.ext (funext fun k => ?_)⟩
     rcases k with (_ | _) | t' | ⟨t', i⟩
     · rfl
     · rfl
-    · simp only [ofCopies, coords]
-      rw [htag t']
+    · exact (htag t').symm
     · simp only [ofCopies, coords]
       split_ifs with ht
       · subst ht
@@ -515,8 +503,8 @@ noncomputable def copiesEquiv [L'.IsRelational] [Nontrivial M] :
   toEquiv := Equiv.ofBijective _ (ofCopies_bijective S)
   map_fun' f := isEmptyElim f
   map_rel' {n} R xs := by
-    change ((I.toInterpretation S).rel R).Realize (fun x => coords (xs x.1).idx.1.1
-      (xs x.1).idx.1.2 (xs x.1).val x.2) ↔ _
+    change ((I.toInterpretation S).rel R).Realize (fun x => coords (xs x.1).idx.val.1
+      (xs x.1).idx.val.2 (xs x.1).val x.2) ↔ _
     rw [realize_toInterpretation_rel_of_nontrivial, realize_relAt, Copies.relMap_copies,
       relMap_model]
     refine and_congr ?_ ⟨fun ⟨ts, hts, h⟩ => ?_, fun h => ⟨fun j => (xs j).val.1, fun j => ?_, ?_⟩⟩
@@ -524,9 +512,9 @@ noncomputable def copiesEquiv [L'.IsRelational] [Nontrivial M] :
       have := congrArg Subtype.val (h i j)
       exact ⟨congrArg Prod.fst this, congrArg Prod.snd this⟩
     · obtain rfl : ts = fun j => (xs j).val.1 :=
-        funext fun j => (coords_tag_eq_iff (xs j).idx.2 _ _).1 (hts j)
+        funext fun j => (coords_tag_eq_iff (xs j).idx.property _ _).1 (hts j)
       simpa only [coords_data_self] using h
-    · exact (coords_tag_eq_iff (xs j).idx.2 _ _).2 rfl
+    · exact (coords_tag_eq_iff (xs j).idx.property _ _).2 rfl
     · simpa only [coords_data_self] using h
 
 end Compile
@@ -545,7 +533,7 @@ theorem TaggedInterpretation.nontrivial_toInterpretation_model
   refine ⟨⟨TaggedInterpretation.ofCopies S ⟨⟨(x, y), hxy⟩, e⟩,
     TaggedInterpretation.ofCopies S ⟨⟨(y, x), hxy.symm⟩, e⟩, fun h => hxy ?_⟩⟩
   have := (TaggedInterpretation.ofCopies_bijective S).1 h
-  exact congrArg (fun c : Copies (TaggedInterpretation.Pairs M) (I.Model M) => c.idx.1.1) this
+  exact congrArg (fun c : Copies (TaggedInterpretation.Pairs M) (I.Model M) => c.idx.val.1) this
 
 
 /-! ### Reductions by tagged interpretations -/
@@ -635,8 +623,7 @@ noncomputable def listFormula (l : List (Template L ι t)) (w : T) : L.Formula (
 theorem realize_listFormula [L.Structure M] (l : List (Template L ι t)) {w : T} (x : ι t → M)
     (y : ι w → M) :
     (listFormula l w).Realize (Sum.elim x y) ↔ ∃ τ ∈ l, τ.Holds x ⟨w, y⟩ := by
-  simp only [listFormula, Formula.realize_iSup, realize_formula, List.mem_iff_get]
-  exact ⟨fun ⟨k, h⟩ => ⟨_, ⟨k, rfl⟩, h⟩, fun ⟨_, ⟨k, hk⟩, h⟩ => ⟨k, hk ▸ h⟩⟩
+  simp only [listFormula, Formula.realize_iSup, realize_formula, List.exists_mem_iff_get]
 
 end Template
 

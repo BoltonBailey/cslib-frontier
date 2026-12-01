@@ -91,30 +91,25 @@ def keyRank (k : Fin n → ℕ) (i : Fin n) : ℕ :=
 theorem keyRank_lt (k : Fin n → ℕ) (i : Fin n) : keyRank k i < n := by
   unfold keyRank
   calc (Finset.univ.filter fun j => k j < k i ∨ (k j = k i ∧ j < i)).card
-      < (Finset.univ : Finset (Fin n)).card := by
-        apply Finset.card_lt_card
-        refine Finset.ssubset_iff_of_subset (Finset.filter_subset _ _) |>.2 ⟨i, by simp, ?_⟩
-        simp
+      < (Finset.univ : Finset (Fin n)).card := Finset.card_lt_card
+        (Finset.ssubset_iff_of_subset (Finset.filter_subset _ _) |>.2 ⟨i, by simp, by simp⟩)
     _ = n := by simp
 
 private theorem keyRank_lt_keyRank (k : Fin n → ℕ) {i j : Fin n}
     (h : k i < k j ∨ (k i = k j ∧ i < j)) :
     keyRank k i < keyRank k j := by
   unfold keyRank
-  apply Finset.card_lt_card
-  refine Finset.ssubset_iff_of_subset ?_ |>.2 ⟨i, by simpa using h, by simp⟩
-  intro l hl
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hl ⊢
-  omega
+  refine Finset.card_lt_card (Finset.ssubset_iff_of_subset (fun l hl => ?_) |>.2
+    ⟨i, by simpa using h, by simp⟩)
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hl ⊢; omega
 
 theorem keyRank_injective (k : Fin n → ℕ) : Function.Injective (keyRank k) := by
   intro i j h
   by_contra hij
   rcases lt_trichotomy (k i) (k j) with hk | hk | hk
   · exact (keyRank_lt_keyRank k (Or.inl hk)).ne h
-  · rcases lt_or_gt_of_ne hij with hl | hl
-    · exact (keyRank_lt_keyRank k (Or.inr ⟨hk, hl⟩)).ne h
-    · exact (keyRank_lt_keyRank k (Or.inr ⟨hk.symm, hl⟩)).ne' h
+  · exact (lt_or_gt_of_ne hij).elim (fun hl => (keyRank_lt_keyRank k (Or.inr ⟨hk, hl⟩)).ne h)
+      fun hl => (keyRank_lt_keyRank k (Or.inr ⟨hk.symm, hl⟩)).ne' h
   · exact (keyRank_lt_keyRank k (Or.inl hk)).ne' h
 
 /-- Ordering positions by key, ties broken by position, as a permutation. -/
@@ -129,20 +124,12 @@ noncomputable def rankPerm (k : Fin n → ℕ) : Equiv.Perm (Fin n) :=
 private theorem keyRank_comp {k : Fin n → ℕ} (hk : Function.Injective k) (σ : Equiv.Perm (Fin n))
     (i : Fin n) : keyRank (k ∘ σ) i = keyRank k (σ i) := by
   have hsimp (k : Fin n → ℕ) (hk : Function.Injective k) (i : Fin n) :
-      keyRank k i = (Finset.univ.filter fun j => k j < k i).card := by
-    unfold keyRank
-    congr 1
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro (h | ⟨h, h'⟩)
-      · exact h
-      · exact absurd (hk h ▸ h') (lt_irrefl _)
-    · exact Or.inl
+      keyRank k i = (Finset.univ.filter fun j => k j < k i).card :=
+    congrArg Finset.card <| Finset.ext fun j => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+      exact ⟨fun h => h.elim id fun ⟨he, hl⟩ => absurd (hk he ▸ hl) (lt_irrefl _), Or.inl⟩
   rw [hsimp _ (hk.comp σ.injective), hsimp _ hk]
-  refine Finset.card_bij (fun j _ => σ j) (by simp) (fun _ _ _ _ h => σ.injective h) ?_
-  intro j hj
-  exact ⟨σ.symm j, by simpa using hj, by simp⟩
+  exact Finset.card_equiv σ fun j => by simp
 
 private theorem rankPerm_comp {k : Fin n → ℕ} (hk : Function.Injective k) (σ : Equiv.Perm (Fin n)) :
     rankPerm (k ∘ σ) = σ.trans (rankPerm k) := by
@@ -162,20 +149,15 @@ private theorem relabelFin_eq_flatten (A : Fin n → Fin n → Bool) (k : Fin n 
   rw [relabelFin, List.ofFn_mul]
   congr 2 with r : 1
   congr 1 with s : 1
-  have : (⟨r * n + s, by nlinarith [r.isLt, s.isLt]⟩ : Fin (n * n)) = finProdFinEquiv (r, s) := by
-    ext
-    simp only [finProdFinEquiv_apply_val]
-    ring
-  rw [this, Equiv.symm_apply_apply]
+  have h : (⟨r * n + s, by nlinarith [r.isLt, s.isLt]⟩ : Fin (n * n)) =
+      finProdFinEquiv (r, s) := Fin.ext (by simp only [finProdFinEquiv_apply_val]; ring)
+  rw [h, Equiv.symm_apply_apply]
 
 /-- With distinct keys, isomorphic adjacency matrices are relabeled alike by permuted keys. -/
 theorem relabelFin_comp {A A' : Fin n → Fin n → Bool} {k : Fin n → ℕ}
     (hk : Function.Injective k) (σ : Equiv.Perm (Fin n)) (hA : ∀ i j, A' (σ i) (σ j) = A i j) :
     relabelFin A' k = relabelFin A (k ∘ σ) := by
-  rw [relabelFin, relabelFin, rankPerm_comp hk]
-  congr with t : 1
-  simp only [Equiv.symm_trans_apply]
-  rw [← hA, Equiv.apply_symm_apply, Equiv.apply_symm_apply]
+  simp [relabelFin, rankPerm_comp hk, ← hA]
 
 /-- Equal relabelings come from isomorphic adjacency matrices. -/
 theorem exists_equiv_of_relabelFin_eq {n' : ℕ} {A : Fin n → Fin n → Bool}
@@ -184,11 +166,8 @@ theorem exists_equiv_of_relabelFin_eq {n' : ℕ} {A : Fin n → Fin n → Bool}
     ∃ σ : Fin n ≃ Fin n', ∀ i j, A' (σ i) (σ j) = A i j := by
   obtain ⟨hnn, hf⟩ := Sigma.mk.inj_iff.1 (List.ofFn_inj'.1 h)
   obtain rfl : n = n' := Nat.mul_self_inj.1 hnn
-  have hf := eq_of_heq hf
   refine ⟨(rankPerm k).trans (rankPerm k').symm, fun i j => ?_⟩
-  have := congrFun hf (finProdFinEquiv (rankPerm k i, rankPerm k j))
-  simp only [Equiv.symm_apply_apply, Equiv.symm_apply_apply] at this
-  simpa using this.symm
+  simpa using (congrFun (eq_of_heq hf) (finProdFinEquiv (rankPerm k i, rankPerm k j))).symm
 
 /-! ### Computing relabelings -/
 
@@ -223,19 +202,14 @@ private theorem filter_rankOf_eq (n : ℕ) (keys : List ℕ) (r : Fin n) :
     List.filter_eq, List.count_eq_one_of_mem List.nodup_range (List.mem_range.2 (Fin.isLt _)),
     List.replicate_one]
   intro i hi
-  have hi := List.mem_range.1 hi
-  rw [rankOf_eq n keys ⟨i, hi⟩, ← rankPerm_apply, decide_eq_decide]
-  rw [← Fin.ext_iff, ← Equiv.eq_symm_apply, Fin.ext_iff]
+  rw [rankOf_eq n keys ⟨i, List.mem_range.1 hi⟩, ← rankPerm_apply, decide_eq_decide,
+    ← Fin.ext_iff, ← Equiv.eq_symm_apply, Fin.ext_iff]
 
 private theorem orderOf_eq (n : ℕ) (keys : List ℕ) :
     orderOf n keys = List.ofFn fun r : Fin n => ((rankPerm (keyAt n keys)).symm r : ℕ) := by
-  apply List.ext_getElem (by simp [orderOf])
-  intro r h1 h2
-  simp only [orderOf, List.getElem_map, List.getElem_range, List.getElem_ofFn]
-  have := filter_rankOf_eq n keys ⟨r, by simpa using h2⟩
-  simp only at this
-  rw [this]
-  rfl
+  refine List.ext_getElem (by simp [orderOf]) fun r _ h2 => ?_
+  simp only [orderOf, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+    filter_rankOf_eq n keys ⟨r, by simpa using h2⟩, List.headD_cons]
 
 /-- The adjacency matrix of `G` on the positions of its distinct vertices. -/
 private def adjFin (G : Graph) (i j : Fin G.distinctVertices.length) : Bool := G.adjIndex i j
@@ -330,18 +304,15 @@ private theorem pow_succ_le_descFactorial_add (D n : ℕ) :
         D.descFactorial (n + 2) + (n + 1) * D.descFactorial (n + 1) := by
       rw [Nat.descFactorial_succ D (n + 1), ← Nat.add_mul]
       exact Nat.mul_le_mul_right _ (by omega)
-    have hle := Nat.descFactorial_le_pow D (n + 1)
     calc D ^ (n + 2) = D * D ^ (n + 1) := by ring
       _ ≤ D * (D.descFactorial (n + 1) + (n + 1) ^ 2 * D ^ n) := Nat.mul_le_mul_left _ ih
       _ = D * D.descFactorial (n + 1) + (n + 1) ^ 2 * D ^ (n + 1) := by ring
       _ ≤ D.descFactorial (n + 2) + (n + 1) * D ^ (n + 1) + (n + 1) ^ 2 * D ^ (n + 1) := by
-        have := Nat.mul_le_mul_left (n + 1) hle
+        have := Nat.mul_le_mul_left (n + 1) (Nat.descFactorial_le_pow D (n + 1))
         omega
       _ ≤ D.descFactorial (n + 2) + (n + 2) ^ 2 * D ^ (n + 1) := by
-        have : (n + 1) * D ^ (n + 1) + (n + 1) ^ 2 * D ^ (n + 1) ≤ (n + 2) ^ 2 * D ^ (n + 1) := by
-          rw [← Nat.add_mul]
-          exact Nat.mul_le_mul_right _ (by nlinarith)
-        omega
+        rw [Nat.add_assoc, ← Nat.add_mul]
+        exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (by nlinarith)) _
 
 open Classical in
 /-- **Birthday bound.** Among the functions from `Fin n` to a finite type with `D` elements, the
@@ -357,12 +328,7 @@ private theorem card_filter_not_injective_mul_le (n : ℕ) (β : Type*) [Fintype
     (fun R : Fin n → β => Function.Injective R)
   rw [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, hinj] at hsum
   cases n with
-  | zero =>
-    have : (Finset.univ.filter fun R : Fin 0 → β => ¬ Function.Injective R) = ∅ := by
-      ext R
-      simp [Function.injective_of_subsingleton R]
-    rw [this, Finset.card_empty, zero_mul]
-    exact Nat.zero_le _
+  | zero => simp [Function.injective_of_subsingleton]
   | succ m =>
     have := pow_succ_le_descFactorial_add (Fintype.card β) m
     calc (Finset.univ.filter fun R : Fin (m + 1) → β => ¬ Function.Injective R).card *
@@ -376,33 +342,22 @@ private theorem card_filter_not_injective_div_le (n : ℕ) :
     ((Finset.univ.filter fun R : Fin n → BitString (keyWidth n) =>
       ¬ Function.Injective R).card : ENNReal) /
       Fintype.card (Fin n → BitString (keyWidth n)) ≤ 1 / 16 := by
-  have hbound := card_filter_not_injective_mul_le n (BitString (keyWidth n))
-  have hclog : 16 * n * n ≤ Fintype.card (BitString (keyWidth n)) := by
-    rw [show Fintype.card (BitString (keyWidth n)) = 2 ^ keyWidth n by simp [BitString]]
-    exact Nat.le_pow_clog (by norm_num) _
-  have hcard : Fintype.card (Fin n → BitString (keyWidth n)) =
-      Fintype.card (BitString (keyWidth n)) ^ n := by simp
-  have hzero : n = 0 → (Finset.univ.filter fun R : Fin n → BitString (keyWidth n) =>
-      ¬ Function.Injective R).card = 0 := by
-    rintro rfl
-    simp only [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    exact fun R _ h => h (Function.injective_of_subsingleton R)
-  have hDpos : 0 < Fintype.card (BitString (keyWidth n)) := Fintype.card_pos
-  rw [hcard]
-  generalize Fintype.card (BitString (keyWidth n)) = D at *
-  generalize (Finset.univ.filter fun R : Fin n → BitString (keyWidth n) =>
-      ¬ Function.Injective R).card = bad at *
-  have key : bad * 16 ≤ D ^ n := by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp [hzero rfl]
-    · have : bad * 16 * (n * n) ≤ D ^ n * (n * n) :=
-        calc bad * 16 * (n * n) = bad * (16 * n * n) := by ring
-          _ ≤ bad * D := Nat.mul_le_mul_left _ hclog
-          _ ≤ n ^ 2 * D ^ n := hbound
-          _ = D ^ n * (n * n) := by ring
-      exact Nat.le_of_mul_le_mul_right this (Nat.mul_pos hn hn)
-  exact_mod_cast (ENNReal.natCast_div_le_natCast_div_iff (a := bad) (c := 1)
-    (pow_pos hDpos n).ne' (by norm_num : (16 : ℕ) ≠ 0)).mpr (by simpa using key)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp [Function.injective_of_subsingleton]
+  let D := Fintype.card (BitString (keyWidth n))
+  have hD : D = 2 ^ keyWidth n := by simp [D]
+  have hclog : 16 * n * n ≤ D := hD.symm ▸ Nat.le_pow_clog one_lt_two _
+  have key : (Finset.univ.filter fun R : Fin n → BitString (keyWidth n) =>
+      ¬ Function.Injective R).card * 16 ≤ D ^ n := by
+    refine Nat.le_of_mul_le_mul_right ?_ (Nat.mul_pos hn hn)
+    calc _ * 16 * (n * n) = _ * (16 * n * n) := by ring
+      _ ≤ _ * D := Nat.mul_le_mul_left _ hclog
+      _ ≤ n ^ 2 * D ^ n := card_filter_not_injective_mul_le n (BitString (keyWidth n))
+      _ = D ^ n * (n * n) := by ring
+  rw [Fintype.card_fun, Fintype.card_fin]
+  exact_mod_cast (ENNReal.natCast_div_le_natCast_div_iff (c := 1)
+    (pow_pos (Fintype.card_pos (α := BitString (keyWidth n))) n).ne'
+    (Nat.succ_ne_zero 15)).mpr (by simpa [D] using key)
 
 /-- Two deterministic views of a uniform sample that agree up to a relabeling of the sample
 outside a set of bad samples are close: their expectations of `[0, 1]`-valued functions differ by
@@ -439,10 +394,9 @@ theorem tsum_relabelDist_le {n n' : ℕ} {A : Fin n → Fin n → Bool} {A' : Fi
   obtain rfl : n = n' := Fin.equiv_iff_eq.1 ⟨σ⟩
   refine (tsum_uniform_map_le (fun R => relabelFin A (keyValue ∘ R))
     (fun R => relabelFin A' (keyValue ∘ R)) (Equiv.arrowCongr σ.symm (Equiv.refl _))
-    (fun R => Function.Injective R) (fun R hR => ?_) hf).trans ?_
-  · rw [relabelFin_comp ((keyValue_injective _).comp hR) σ hσ]
-    rfl
-  · exact add_le_add le_rfl (card_filter_not_injective_div_le n)
+    (fun R => Function.Injective R)
+    (fun R hR => relabelFin_comp ((keyValue_injective _).comp hR) σ hσ) hf).trans
+    (add_le_add le_rfl (card_filter_not_injective_div_le n))
 
 /-- Equal relabelings come from isomorphic adjacency matrices. -/
 private theorem exists_equiv_of_mem_support_relabelDist {n n' : ℕ} {A : Fin n → Fin n → Bool}
@@ -487,11 +441,9 @@ theorem acceptProb_round_le {x : GraphIsomorphismInstance} (hx : x ∈ GraphIsom
   refine (acceptProb_guessingRound_le (δ := 1 / 16) (fun f hf => ?_) P).trans_eq ?_
   · simp only [eval_message]
     exact tsum_relabelDist_le σ hσ hf
-  · have h1 : ((17 : ENNReal) / 32) = ((17 / 32 : NNReal) : ENNReal) := by
-      rw [ENNReal.coe_div (by norm_num)]; norm_num
-    have h2 : ((1 : ENNReal) + 1 / 16) / 2 = (((1 + 1 / 16) / 2 : NNReal) : ENNReal) := by
-      rw [ENNReal.coe_div (by norm_num), ENNReal.coe_add, ENNReal.coe_div (by norm_num)]; norm_num
-    rw [h1, h2, ENNReal.coe_inj]
+  · simp (discharger := norm_num) only [← ENNReal.coe_ofNat, ← ENNReal.coe_one,
+      ← ENNReal.coe_div, ← ENNReal.coe_add, ENNReal.coe_inj, ← NNReal.coe_inj,
+      NNReal.coe_div, NNReal.coe_add, NNReal.coe_ofNat, NNReal.coe_one]
     norm_num
 
 /-- **Completeness of one round.** On non-isomorphic graphs the honest prover always names the
@@ -571,11 +523,9 @@ theorem isOraclePPTOn_verifier :
 theorem mem_IP : GraphNonIsomorphism ∈ IP encGraphIsomorphism := by
   refine mem_IP_of isOraclePPTOn_verifier isInteractiveProof_verifier
     (ENNReal.div_le_of_le_mul (by norm_num)) ?_
-  have h1 : ((17 : ENNReal) / 32) = ((17 / 32 : NNReal) : ENNReal) := by
-    rw [ENNReal.coe_div (by norm_num)]; norm_num
-  have h2 : (1 : ENNReal) / 3 = ((1 / 3 : NNReal) : ENNReal) := by
-    rw [ENNReal.coe_div (by norm_num)]; norm_num
-  rw [h1, h2, ← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe]
+  simp (discharger := norm_num) only [← ENNReal.coe_ofNat, ← ENNReal.coe_one,
+    ← ENNReal.coe_div, ← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe,
+    NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_one]
   norm_num
 
 end GraphNonIsomorphism

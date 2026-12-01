@@ -280,10 +280,10 @@ theorem blockCoeff_eq_listCoeff (k : P × G) (β : M → ℕ) (Y X : E → Bool)
   let σ : Fin l.length ≃ {e // S.rowBlock e = k} :=
     Equiv.ofBijective (fun j => ⟨l.get j, (hmem _).1 (List.get_mem _ _)⟩)
       ⟨fun j j' h => (hl.get_inj_iff).1 (congrArg Subtype.val h), fun e => by
-        obtain ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.1).2 e.2)
+        obtain ⟨j, hj⟩ := List.mem_iff_get.1 ((hmem e.val).2 e.property)
         exact ⟨j, Subtype.ext hj⟩⟩
   have hl' : (l.map fun e => S.choiceTerm Y X e) =
-      List.ofFn fun j => S.choiceTerm Y X (σ j).1 := by
+      List.ofFn fun j => S.choiceTerm Y X (σ j).val := by
     conv_lhs => rw [← List.ofFn_get l, List.map_ofFn]
     rfl
   have hcard (φ : {e // S.rowBlock e = k} → Option M) (Z : M) :
@@ -304,10 +304,11 @@ row and the column bits when it is a column. -/
 theorem child_tensor_inl [DecidableEq V] (β : M → ℕ) (g : G) (v : {v // S.group v = g})
     (y : {e // S.group (N.src e) = g} ⊕ {e // S.group (N.tgt e) = g} → Bool) :
     (S.child β g).tensor (.inl v) y =
-      if S.side v.1 then
-        N.tensor v.1 fun e => if h : N.src e = v.1 then y (.inl ⟨e, h ▸ v.2⟩) else false
+      if S.side v.val then
+        N.tensor v.val fun e => if h : N.src e = v.val then y (.inl ⟨e, h ▸ v.property⟩) else false
       else
-        N.tensor v.1 fun e => if h : N.tgt e = v.1 then y (.inr ⟨e, h ▸ v.2⟩) else false :=
+        N.tensor v.val fun e =>
+          if h : N.tgt e = v.val then y (.inr ⟨e, h ▸ v.property⟩) else false :=
   rfl
 
 /-- A packet vertex of a child has the packet tensor at the bits of its ports. -/
@@ -581,6 +582,16 @@ private theorem modeValue_cauchyModeSplitting (q : P) (g : G) (X : E → Bool) {
     · obtain ⟨hq, hg⟩ := S.form_ne_zero (q, Z) e' h0
       exact absurd ⟨hq.symm, hg.symm.trans hZ⟩ h'
 
+omit [Fintype E] [DecidableEq E] in
+private theorem filter_block_eq_map_packetModes (block : P × Fin (2 ^ (i + 1)) × Fin p → P × G)
+    (modes : Fin (2 ^ (i + 1)) × Fin p → Bool) (q : P) (g : G)
+    (hblock : ∀ q' Z, block (q', Z) = (q, g) ↔ q' = q ∧ modes Z = true) :
+    ({Z | block Z = (q, g)} : Finset (P × Fin (2 ^ (i + 1)) × Fin p)) =
+      ({Z | modes Z = true} : Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
+  ext ⟨q', Z⟩
+  simp only [mem_filter, mem_univ, true_and, mem_map, hblock, packetModes_apply, Prod.mk.injEq]
+  exact ⟨fun ⟨rfl, h⟩ => ⟨Z, h, rfl, rfl⟩, fun ⟨_, h, hq, hZ⟩ => ⟨hq.symm, hZ ▸ h⟩⟩
+
 /-- **The packet tensors of the Cauchy children.** For lists `rows` and `cols` of the row and
 column ports of the packet `q` in the group `g`, without repetition and in any order, the packet
 tensor of `cauchyModeSplitting` is `packetEntry` at their slots and bits. -/
@@ -596,26 +607,12 @@ theorem packetTensor_cauchyModeSplitting (β : P × Fin (2 ^ (i + 1)) × Fin p �
   set S := cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti'
   have htarget : ({Z | S.targetBlock Z = (q, g)} : Finset (P × Fin (2 ^ (i + 1)) × Fin p)) =
       ({Z | modeTargets i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
-    ext ⟨q', Z⟩
-    simp only [S, mem_filter, mem_univ, true_and, mem_map, targetBlock_eq_iff, packetModes_apply,
-      Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, h⟩
-      exact ⟨Z, h, rfl, rfl⟩
-    · rintro ⟨Z', h, rfl, rfl⟩
-      exact ⟨rfl, h⟩
+        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
+    filter_block_eq_map_packetModes _ _ q g fun _ _ => targetBlock_eq_iff ..
   have hsource : ({Z | S.sourceBlock Z = (q, g)} : Finset (P × Fin (2 ^ (i + 1)) × Fin p)) =
       ({Z | modeSources i (decide ((sym q).1 = g)) (decide ((sym q).2 = g)) Z.1 = true} :
-        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) := by
-    ext ⟨q', Z⟩
-    simp only [S, mem_filter, mem_univ, true_and, mem_map, sourceBlock_eq_iff, packetModes_apply,
-      Prod.mk.injEq]
-    constructor
-    · rintro ⟨rfl, h⟩
-      exact ⟨Z, h, rfl, rfl⟩
-    · rintro ⟨Z', h, rfl, rfl⟩
-      exact ⟨rfl, h⟩
+        Finset (Fin (2 ^ (i + 1)) × Fin p)).map (packetModes q) :=
+    filter_block_eq_map_packetModes _ _ q g fun _ _ => sourceBlock_eq_iff ..
   rw [ModeSplitting.packetTensor, packetEntry, S.blockCoeff_eq_listCoeff (q, g) β Y X hrows
     (fun e => (hrows' e).trans (by rw [ModeSplitting.rowBlock, Prod.mk.injEq]; exact Iff.rfl)),
     htarget, listCoeff_map, hsource, prod_map,

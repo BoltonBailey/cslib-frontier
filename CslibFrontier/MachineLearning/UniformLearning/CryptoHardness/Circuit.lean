@@ -18,7 +18,12 @@ import CslibFrontier.Foundations.Data.Finset.Density
 import Cslib.Crypto.Primitives.PRG.Basic
 
 /-!
-# Learners with small circuits break pseudorandom functions against circuits
+# Nonuniform circuit-test distinguishing step from small-circuit learners
+
+This module formalizes a nonuniform single-point circuit-test step after [Valiant1984] (locator
+unverified) and [RazborovRudich1997, Section 4], not the uniform polynomial-time unlearnability
+theorem of [Valiant1984], which stays open on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927).
 
 A keyed family `F` of Boolean functions on `n` bits is pseudorandom against circuits when no small
 circuit reading the whole truth table distinguishes the truth table of `F key`, for a uniformly
@@ -39,21 +44,23 @@ truth tables. Learners with circuits have circuit tests:
   its circuit computes (`UniformLearning.QueryLearner.HasAdaptiveCircuit.isCircuitTest_agrees`,
   `UniformLearning.QueryLearner.HasAdaptiveCircuit.hasCircuitTests`).
 
-Hence the security of `F` bounds the accuracy of every learner with circuit tests that learns a
-class containing every member of `F` (`UniformLearning.QueryLearner.Learns.le_of_secure`): if `F`
-resists circuits with `t` gates with advantage `η`, a learner with error `ε` and confidence
-`1 - δ` satisfies `(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + η`. For an exponentially secure
-family (`Cslib.Crypto.PRG.IsExponentiallySecure`) this holds, for every `c`, for all large `n`,
-every learner with `t ≤ 2 ^ (c n)` and `η = 2 ^ (-c n)`
-(`UniformLearning.eventually_le_of_isExponentiallySecure`). This is the argument of
-[Valiant1984] (locator unverified) for the nonuniform circuit model of
-[RazborovRudich1997, Section 4]; the GGM instance is
+Hence the truth-table circuit security of `F` bounds the single-point accuracy of every learner with
+circuit tests that learns a class containing every member of `F`
+(`UniformLearning.QueryLearner.Learns.le_of_secure`): if `F` resists circuits with `t` gates with
+advantage `η`, a learner with error `ε` and confidence `1 - δ` satisfies
+`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + η`. For an exponentially secure family
+(`Cslib.Crypto.PRG.IsExponentiallySecure`) this holds, for every `c`, for all large `n`, every
+learner with `t ≤ 2 ^ (c n)` and `η = 2 ^ (-c n)`
+(`UniformLearning.eventually_le_of_isExponentiallySecure`); the nonuniform GGM step is
 `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM`.
 
-The model differs from the classical statement as follows.
-* **Circuit learners.** The learner is a circuit on each seed; its running time is not modelled.
-* **Fixed seed and point.** The test fixes the learner's seed and the comparison point by
-  averaging; it is the nonuniform test of the circuit model, not a uniform algorithm.
+Gaps relative to the uniform polynomial-time statement, tracked on
+[#4927](https://github.com/cslib-community/cslib-frontier/issues/4927):
+* **Circuit learners.** The learner is a nonuniform circuit on each seed; running time is not
+  modelled.
+* **Fixed seed and single point.** The test fixes the learner's seed and a single comparison point
+  by averaging; it is a nonuniform whole-truth-table circuit test, and the resulting bound is
+  vacuous when `(1 - δ) (1 - ε) ≤ 1 / 2`.
 
 ## Main definitions
 
@@ -69,10 +76,10 @@ The model differs from the classical statement as follows.
   `Cslib.MachineLearning.UniformLearning.QueryLearner.HasAdaptiveCircuit.hasCircuitTests`: the tests
   of an adaptive learner with circuits of `S` gates are circuits of
   `S + q (2 ^ n (2 n + 3) + 1) + 7` gates.
-* `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns.le_of_secure`: **a secure family
-  bounds the accuracy of learners with small circuit tests**.
+* `Cslib.MachineLearning.UniformLearning.QueryLearner.Learns.le_of_secure`: single-point accuracy
+  bound for learners with small circuit tests against a circuit-secure truth-table family.
 * `Cslib.MachineLearning.UniformLearning.eventually_le_of_isExponentiallySecure`: the asymptotic
-  form for exponentially secure families.
+  form for exponentially secure truth-table families.
 
 ## References
 
@@ -122,13 +129,10 @@ private theorem complexity_not_xor_substitute_le {d m p : ℕ} (H : BooleanFunct
         (single fun y : Fin m → Bool => !(H (Fin.append (fun i => y (σ i)) z) ^^ y j)) ≤
       complexity interpretation (single H) + 7 := by
   let ρ : Fin (d + p) → Fin m ⊕ Bool := Fin.append (fun i => .inl (σ i)) fun i => .inr (z i)
-  have hρ (y : Fin m → Bool) : substitute ρ y = Fin.append (fun i => y (σ i)) z := by
-    funext k
-    refine Fin.addCases (fun i => ?_) (fun i => ?_) k <;> simp [ρ, substitute]
-  have hfun : (fun y : Fin m → Bool => !(H (Fin.append (fun i => y (σ i)) z) ^^ y j)) =
-      fun y => !(H (substitute ρ y) ^^ y j) :=
-    funext fun y => by rw [hρ]
-  rw [hfun]
+  have hρ (y : Fin m → Bool) : substitute ρ y = Fin.append (fun i => y (σ i)) z :=
+    funext fun k => by refine Fin.addCases (fun _ => ?_) (fun _ => ?_) k <;> simp [ρ, substitute]
+  rw [show (fun y : Fin m → Bool => !(H (Fin.append (fun i => y (σ i)) z) ^^ y j)) =
+    fun y => !(H (substitute ρ y) ^^ y j) from funext fun y => by rw [hρ]]
   calc complexity interpretation (single fun y : Fin m → Bool => !(H (substitute ρ y) ^^ y j))
       ≤ complexity interpretation (single fun y : Fin m → Bool => H (substitute ρ y) ^^ y j) + 1 :=
         complexity_not_le _
@@ -156,12 +160,11 @@ theorem HasCircuit.isCircuitTest_agrees (hA : A.HasCircuit q S) (ω : Ω) (z : B
     IsCircuitTest (S + 7) fun T : BitString (2 ^ n) =>
       PMF.pure (A.agrees ω z ((truthTable n).symm T)) := by
   obtain ⟨pts, F, hF, hev⟩ := hA ω
-  refine ⟨fun T => !(F (Fin.append (fun i => T (BitString.equivFin n (pts i))) z) ^^
-      T (BitString.equivFin n z)), ?_, ?_⟩
-  · exact (complexity_not_xor_substitute_le F (fun i => BitString.equivFin n (pts i)) z _).trans
-      (Nat.add_le_add_right hF 7)
-  · funext T
-    simp only [agrees_eq_not_xor, hev, truthTable_symm_apply]
+  exact ⟨fun T => !(F (Fin.append (fun i => T (BitString.equivFin n (pts i))) z) ^^
+      T (BitString.equivFin n z)),
+    (complexity_not_xor_substitute_le F (fun i => BitString.equivFin n (pts i)) z _).trans
+      (Nat.add_le_add_right hF 7),
+    funext fun _ => by simp only [agrees_eq_not_xor, hev, truthTable_symm_apply]⟩
 
 /-- A learner with `q` non-adaptive queries and a circuit of `S` gates has circuit tests of size
 `S + 7`. -/
@@ -210,12 +213,14 @@ theorem HasAdaptiveCircuit.hasCircuitTests (hA : A.HasAdaptiveCircuit q S) :
 
 variable {Key : Type*} [Fintype Key] [Nonempty Key]
 
-/-- **A secure family bounds the accuracy of learners with small circuit tests** [Valiant1984]
-(locator unverified). Let `A` have circuit tests of size `t` with `q` queries, and learn, with error
-`ε ≤ 1` and confidence `1 - δ`, a class containing every member of the keyed family `F` of Boolean
-functions on `n` bits. If no test computed with `t` gates distinguishes the truth table of
-`F key`, for a uniform key, from a uniform truth table with advantage more than `η`, then
-`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + η`. -/
+/-- A nonuniform single-point circuit-test step after [Valiant1984] (locator unverified) and
+[RazborovRudich1997, Section 4], not the cited uniform polynomial-time unlearnability theorem. Let
+`A` have circuit tests of size `t` with `q` queries, and learn, with error `ε ≤ 1` and confidence
+`1 - δ`, a class containing every member of the keyed family `F` of Boolean functions on `n` bits.
+If no test computed with `t` gates distinguishes the truth table of `F key`, for a uniform key,
+from a uniform truth table with advantage more than `η`, then
+`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + η`. The uniform polynomial-time objective stays open
+on [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem Learns.le_of_secure {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} {ε δ : ℝ} {t : ℕ}
     {F : Key → BooleanFunction n} {η : ℝ≥0} (hL : A.Learns μ C ε δ) (hA : A.HasCircuitTests q t)
     (hF : ∀ key, F key ∈ C) (hG : (truthTableGenerator F).Secure (IsCircuitTest t) η)
@@ -226,11 +231,10 @@ theorem Learns.le_of_secure {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} 
   have hLB : B.Learns μ C ε δ := by
     rw [learns_iff] at hL ⊢
     simpa only [hB'] using hL
-  have hagree (ω : Ω) (z : BitString n) (g : BooleanFunction n) :
-      B.agrees ω z g = A.agrees ω z g := by
-    rw [Bool.eq_iff_iff, agrees_eq_true_iff, agrees_eq_true_iff, hB']
   obtain ⟨ω, -, z, hz⟩ := exists_dens_agrees_sub_dens_agrees hLB hBq hF hε hδ
-  simp only [hagree, Fintype.card_fin] at hz
+  have hagrees (g : BooleanFunction n) : B.agrees ω z g = A.agrees ω z g := by
+    rw [Bool.eq_iff_iff, agrees_eq_true_iff, agrees_eq_true_iff, hB']
+  simp only [hagrees, Fintype.card_fin] at hz
   have hadv := hG _ (htest ω z)
   rw [Generator.advantage, Generator.toReal_realExperiment_pure,
     Generator.toReal_idealExperiment_pure,
@@ -241,11 +245,12 @@ theorem Learns.le_of_secure {μ : PMF Ω} {C : ConceptClass (BitString n) Bool} 
 
 end QueryLearner
 
-/-- **Exponentially secure families defeat learners with small circuit tests.** Let `F` be an
-exponentially secure keyed family. For every `c`, for all large `n`, every learner with circuit
-tests of size `t ≤ 2 ^ (c n)` with `q` queries that learns a class containing every member of
-`F n` with error `ε ≤ 1` and confidence `1 - δ` satisfies
-`(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)`. -/
+/-- A nonuniform circuit-test step for exponentially secure truth-table families, not a uniform
+polynomial-time unlearnability theorem. Let `F` be an exponentially secure keyed family. For every
+`c`, for all large `n`, every learner with circuit tests of size `t ≤ 2 ^ (c n)` with `q` queries
+that learns a class containing every member of `F n` with error `ε ≤ 1` and confidence `1 - δ`
+satisfies `(1 - δ) (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + 2 ^ (-c n)`. The uniform polynomial-time
+objective stays open on [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927). -/
 theorem eventually_le_of_isExponentiallySecure {Key : ℕ → Type*} [∀ n, Fintype (Key n)]
     [∀ n, Nonempty (Key n)] {F : ∀ n, Key n → BooleanFunction n} (hF : IsExponentiallySecure F)
     (c : ℕ) :
@@ -253,8 +258,7 @@ theorem eventually_le_of_isExponentiallySecure {Key : ℕ → Type*} [∀ n, Fin
       (C : ConceptClass (BitString n) Bool) (ε δ : ℝ) (q t : ℕ), A.HasCircuitTests q t →
       t ≤ 2 ^ (c * n) → A.Learns μ C ε δ → (∀ key, F n key ∈ C) → ε ≤ 1 → 0 ≤ δ →
       (1 - δ) * (1 - ε) ≤ 1 / 2 + q / 2 ^ (n + 1) + ((2 : ℝ) ^ (c * n))⁻¹ := by
-  filter_upwards [hF c] with n hn
-  intro Ω A μ C ε δ q t hA ht hL hFC hε hδ
+  filter_upwards [hF c] with n hn _ _ _ _ _ _ _ _ hA ht hL hFC hε hδ
   have h := hL.le_of_secure hA hFC
     (Generator.Secure.of_admissible hn fun _ ⟨test, htest, h⟩ => ⟨test, htest.trans ht, h⟩) hε hδ
   push_cast at h

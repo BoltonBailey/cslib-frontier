@@ -7,6 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (ordinary module regression tests)
 
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
+import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Reflection
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
@@ -49,6 +51,46 @@ example : port 1 ∈ (PolygonalDrawing.star_isEmbedding 13).rotation.rotationInt
 example : ¬sbtw ((PolygonalDrawing.star 13).direction (port 0))
     ((PolygonalDrawing.star 13).direction (port 1))
     ((PolygonalDrawing.star 13).direction (port 2)) := star_clockwise.not_sbtw
+
+-- Round disk contacts realize the same nonvacuous clockwise triple at the center.
+example : ∃ (D : (starGraph 13).ContinuousDrawing) (cuts : D.DiskCuts),
+    D.IsEmbedding ∧ sbtw (cuts.direction (port 2)) (cuts.direction (port 1))
+      (cuts.direction (port 0)) := by
+  let hP := PolygonalDrawing.star_isEmbedding 13
+  have hdecl := starGraph_endpoints_declared 13
+  have hr := hP.numericalGenusZero hdecl hP.realizes_rotation
+  obtain ⟨D, hD, cuts, hclock⟩ :=
+    (hP.rotation.numericalGenusZero_iff_exists_continuous_diskCuts hdecl).mp hr
+  have hvertices₁ : (port 0).vertex = (port 1).vertex := by decide +kernel
+  have hvertices₂ : (port 1).vertex = (port 2).vertex := by decide +kernel
+  have h₀₁ : port 0 ≠ port 1 := by decide +kernel
+  have h₁₂ : port 1 ≠ port 2 := by decide +kernel
+  have h₀₂ : port 0 ≠ port 2 := by decide +kernel
+  have hinterval := (hP.realizes_rotation.clockwise _ _ _ hvertices₁ hvertices₂ h₀₁ h₁₂ h₀₂).mp
+    star_clockwise
+  exact ⟨D, cuts, hD, (hclock _ _ _ hvertices₁ hvertices₂ h₀₁ h₁₂ h₀₂).mpr hinterval⟩
+
+-- At a high-degree center, the reversed turn appears in the reflected embedding.
+example : let incoming := starDartEquiv 13 (0, false)
+    let outgoing := port 12
+    ∃ (D : (starGraph 13).ContinuousDrawing) (cuts : D.DiskCuts),
+      D.IsEmbedding ∧ D.reflect.IsEmbedding ∧
+      cuts.IsCounterclockwiseTurn incoming outgoing ∧
+      cuts.reflect.IsCounterclockwiseTurn outgoing.reverse incoming.reverse ∧
+      ¬ cuts.IsCounterclockwiseTurn outgoing.reverse incoming.reverse := by
+  dsimp only
+  have hG := starGraph_endpoints_declared 13
+  obtain ⟨D, hD, cuts, hR⟩ :=
+    ((starRotation 13).numericalGenusZero_iff_exists_continuous_diskCuts hG).mp
+      (numericalGenusZero_starRotation 13)
+  have hturn := (cuts.faceNext_eq_iff_counterclockwiseTurn hR _ _).mp
+    (faceNext_starDartEquiv (n := 13) 0 false)
+  refine ⟨D, cuts, hD, hD.reflect, hturn, (cuts.reflect_turn_reverse_iff _ _).mpr hturn, ?_⟩
+  intro h
+  have he := (cuts.faceNext_eq_iff_counterclockwiseTurn hR _ _).mpr h
+  rw [reverse_starDartEquiv, faceNext_starDartEquiv, reverse_starDartEquiv] at he
+  exact (by decide : (11 : Fin 13) ≠ 0)
+    (congrArg Prod.fst ((starDartEquiv 13).injective he))
 
 -- A genuine drawing alone now suffices for the numerical existence conclusion.
 example : ∃ r : RotationSystem (starGraph 13), r.NumericalGenusZero :=

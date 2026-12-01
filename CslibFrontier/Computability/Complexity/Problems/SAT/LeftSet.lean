@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
+import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -72,6 +74,10 @@ assignment, which is the search-to-decision property behind the left-set techniq
 * `Cslib.Complexity.LeftSAT_polyTimeReducible_SAT`, `Cslib.Complexity.LeftSAT_mem_NP`,
   `Cslib.Complexity.SAT_polyTimeReducible_LeftSAT`: the left set and `SAT` reduce to each other,
   and the left set is in `NP`.
+* `Cslib.Complexity.SAT.witnessTree`,
+  `Cslib.Complexity.SAT.witnessTree_leftSet_polyTimeReducible_SAT`,
+  `Cslib.Complexity.SAT.witnessTree_prefixSet_polyTimeReducible_SAT`: the binary witness tree of
+  `SAT`, whose left set and prefix set both reduce to `SAT`.
 
 ## References
 
@@ -122,19 +128,15 @@ theorem eval_atLeast (σ : ℕ → Bool) (a : List (Literal ℕ)) :
   | nil => simp
   | cons l a ih =>
     obtain ⟨v, b⟩ := l
-    have h₁ : ¬(true < false) := by decide
-    have h₃ : false < true := by decide
     simp only [List.map_cons, List.cons_le_cons_iff']
-    cases b with
-    | true =>
-      rw [atLeast_cons_true, CNF.eval_cons, Bool.and_eq_true, ih]
-      rcases hv : σ v <;> simp [hv, h₁]
-    | false =>
-      rw [atLeast_cons_false, CNF.eval_eq_true_iff]
+    cases b
+    · rw [atLeast_cons_false, CNF.eval_eq_true_iff]
       simp only [List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂,
         Clause.eval_cons, Literal.eval_mk, Bool.or_eq_true, beq_iff_eq]
       rw [← ih, CNF.eval_eq_true_iff]
-      cases σ v <;> simp [h₃]
+      cases σ v <;> simp [show false < true by decide]
+    · rw [atLeast_cons_true, CNF.eval_cons, Bool.and_eq_true, ih]
+      cases h : σ v <;> simp [h, Clause.eval_cons, Literal.eval_mk, show ¬(true < false) by decide]
 
 /-- **Satisfiability with a lexicographic lower bound:** `SAT.atLeast a ++ φ` is satisfiable
 exactly when some satisfying assignment of `φ` is lexicographically at least `a`. -/
@@ -195,32 +197,8 @@ theorem mem_LeftSAT_iff_atLeast {φ : CNF ℕ} {w : List Bool} :
     ⟨φ, w⟩ ∈ LeftSAT ↔ w.length = φ.vars.length ∧ SAT.atLeast (φ.vars.zip w) ++ φ ∈ SAT := by
   rw [mem_LeftSAT, SAT.atLeast_append_mem_SAT_iff]
   refine and_congr_right fun hw => exists_congr fun σ => and_congr_right fun _ => ?_
-  have hsnd : (φ.vars.zip w).map Prod.snd = w := List.map_snd_zip (by omega)
-  have hfst : ((φ.vars.zip w).map fun l => σ l.1) = φ.vars.map σ := by
-    rw [show (fun l : ℕ × Bool => σ l.1) = σ ∘ Prod.fst from rfl, ← List.map_map,
-      List.map_fst_zip (by omega)]
-  rw [hsnd, hfst]
-
-/-- The all-`false` word is lexicographically least among the words of its length. -/
-private theorem replicate_false_le : ∀ {w : List Bool}, List.replicate w.length false ≤ w
-  | [] => le_rfl
-  | b :: w => by
-    rw [List.length_cons, List.replicate_succ, List.cons_le_cons_iff']
-    cases b
-    · exact .inr ⟨rfl, replicate_false_le⟩
-    · exact .inl rfl
-
-/-- A word padded with `false` is at most a word of the same length exactly when it is at most
-the prefix of that word of its own length. -/
-private theorem append_replicate_false_le_iff :
-    ∀ {y v : List Bool}, y.length ≤ v.length →
-      (y ++ List.replicate (v.length - y.length) false ≤ v ↔ y ≤ v.take y.length)
-  | [], v, _ => by simpa using replicate_false_le (w := v)
-  | b :: y, [], h => by simp at h
-  | b :: y, c :: v, h => by
-    simp only [List.length_cons, Nat.add_sub_add_right, List.cons_append, List.take_succ_cons,
-      List.cons_le_cons_iff']
-    rw [append_replicate_false_le_iff (by simpa using h)]
+  rw [List.map_snd_zip (by omega), show (fun l : ℕ × Bool => σ l.1) = σ ∘ Prod.fst from rfl,
+    ← List.map_map, List.map_fst_zip (by omega)]
 
 /-- **The search queries the left set at prefixes.** For a node `a` fixing the first occurrences of
 `φ`, `SAT.atLeast a ++ φ` is satisfiable exactly when the values of `a`, padded with `false` to one
@@ -230,22 +208,13 @@ theorem SAT.atLeast_append_mem_SAT_iff_mem_LeftSAT {φ : CNF ℕ} {a : List (Lit
     atLeast a ++ φ ∈ SAT ↔
       ⟨φ, a.map Prod.snd ++ List.replicate (φ.vars.length - a.length) false⟩ ∈ LeftSAT := by
   have hlen : a.length ≤ φ.vars.length := by grind [List.length_map, List.length_take]
-  rw [atLeast_append_mem_SAT_iff, mem_LeftSAT]
-  have hlen' : (a.map Prod.snd ++ List.replicate (φ.vars.length - a.length) false).length =
-      φ.vars.length := by
-    simp only [List.length_append, List.length_map, List.length_replicate]
-    omega
-  refine ⟨fun ⟨σ, hσ, hle⟩ => ⟨hlen', σ, hσ, ?_⟩, fun ⟨_, σ, hσ, hle⟩ => ⟨σ, hσ, ?_⟩⟩
-  all_goals
-    have hval : (a.map fun l => σ l.1) = (φ.vars.map σ).take (a.map Prod.snd).length := by
-      rw [List.length_map, ← List.map_take, ← ha, List.map_map]
-      rfl
-  · have := (append_replicate_false_le_iff (y := a.map Prod.snd) (v := φ.vars.map σ)
-      (by simpa using hlen)).2 (hval ▸ hle)
-    simpa using this
-  · rw [hval]
-    refine (append_replicate_false_le_iff (by simpa using hlen)).1 ?_
-    simpa using hle
+  rw [atLeast_append_mem_SAT_iff, mem_LeftSAT, and_iff_right (by simp; omega)]
+  refine exists_congr fun σ => and_congr_right fun _ => ?_
+  have hval : (a.map fun l => σ l.1) = (φ.vars.map σ).take (a.map Prod.snd).length := by
+    rw [List.length_map, ← List.map_take, ← ha, List.map_map]
+    rfl
+  simpa [hval] using (WitnessTree.append_replicate_false_le_iff (y := a.map Prod.snd)
+    (v := φ.vars.map σ) (by simpa using hlen)).symm
 
 /-! ### Reductions -/
 
@@ -276,11 +245,9 @@ theorem LeftSAT_polyTimeReducible_SAT :
     fun_prop
   · rw [mem_LeftSAT_iff_atLeast]
     dsimp only
-    split
-    · simp_all
-    · simp only [false_and, false_iff, *]
-      rintro ⟨σ, hσ⟩
-      simp at hσ
+    split_ifs with h
+    · exact and_iff_right h
+    · exact iff_of_false (not_and_of_not_left _ h) fun ⟨_, hσ⟩ => by simp at hσ
 
 /-- **The left set of `SAT` is in `NP`.** -/
 theorem LeftSAT_mem_NP : LeftSAT ∈ NP encLeftSAT :=
@@ -293,6 +260,117 @@ theorem SAT_polyTimeReducible_LeftSAT :
   refine ⟨fun φ => ⟨φ, List.replicate φ.vars.length false⟩, by fun_prop, fun φ => ?_⟩
   rw [mem_LeftSAT]
   refine ⟨fun ⟨σ, hσ⟩ => ⟨List.length_replicate .., σ, hσ, ?_⟩, fun ⟨_, σ, hσ, _⟩ => ⟨σ, hσ⟩⟩
-  simpa using replicate_false_le (w := φ.vars.map σ)
+  simpa using WitnessTree.replicate_false_le (w := φ.vars.map σ)
+
+/-! ### The witness tree of `SAT` -/
+
+namespace SAT
+
+/-- Strict verifier for `SAT` matching `LeftSAT`: accepts `(φ, w)` iff `w` gives the values of a
+satisfying assignment along `φ.vars` consistently across repeated occurrences. -/
+@[expose] def strictVerifier (p : CNF ℕ × List Bool) : Bool :=
+  verifier p && decide (p.2 = p.1.vars.map (assignment p.1 p.2))
+
+private theorem strictVerifier_eq_true_iff {φ : CNF ℕ} {w : List Bool} :
+    strictVerifier (φ, w) = true ↔ ∃ σ, φ.eval σ = true ∧ w = φ.vars.map σ := by
+  simp only [strictVerifier, Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨fun ⟨hV, hw⟩ => ⟨assignment φ w, hV, hw⟩, ?_⟩
+  rintro ⟨σ, hσ, rfl⟩
+  have hcongr : ∀ v ∈ φ.vars, assignment φ (φ.vars.map σ) v = σ v :=
+    fun v hv => assignment_vars_map φ σ hv
+  exact ⟨(CNF.eval_congr hcongr).trans hσ,
+    List.map_congr_left fun v hv => (hcongr v hv).symm⟩
+
+private theorem computableInPolyTime_strictVerifier :
+    ComputableInPolyTime strictVerifier (encPair encCNF encBits) encBool := by
+  have hmap : ComputableInPolyTime
+      (fun p : CNF ℕ × List Bool => p.1.vars.map (assignment p.1 p.2))
+      (encPair encCNF encBits) encBits :=
+    ComputableInPolyTime.mapToBitsWithInput (by fun_prop) computableInPolyTime_assignment
+  exact ComputableInPolyTime.bool_and' computableInPolyTime_verifier
+    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd encCNF encBits) hmap)
+
+/-- **The binary witness tree of `SAT`**, with witnesses `φ.vars.map σ` of length `φ.vars.length`
+matching `LeftSAT`. -/
+def witnessTree : WitnessTree encCNF SAT where
+  len φ := φ.vars.length
+  verify := strictVerifier
+  len_polytime := computableInPolyTime_vars_length .id'
+  verify_polytime := computableInPolyTime_strictVerifier
+  mem_iff φ := by
+    refine ⟨fun ⟨σ, hσ⟩ => ⟨φ.vars.map σ, List.length_map ..,
+      strictVerifier_eq_true_iff.2 ⟨σ, hσ, rfl⟩⟩, ?_⟩
+    rintro ⟨w, -, hw⟩
+    obtain ⟨σ, hσ, -⟩ := strictVerifier_eq_true_iff.1 hw
+    exact ⟨σ, hσ⟩
+
+@[simp] theorem witnessTree_len (φ : CNF ℕ) : witnessTree.len φ = φ.vars.length := by rfl
+
+@[simp] theorem witnessTree_verify : witnessTree.verify = strictVerifier := by rfl
+
+/-- The left set of `SAT.witnessTree` is `LeftSAT`. -/
+theorem mem_witnessTree_leftSet_iff {φ : CNF ℕ} {w : List Bool} :
+    (φ, w) ∈ witnessTree.leftSet ↔ ⟨φ, w⟩ ∈ LeftSAT := by
+  simp only [WitnessTree.leftSet, witnessTree, mem_LeftSAT, Set.mem_ofPred_eq,
+    strictVerifier_eq_true_iff]
+  refine and_congr_right fun _ => ⟨?_, ?_⟩
+  · rintro ⟨_, -, ⟨σ, hσ, rfl⟩, hle⟩
+    exact ⟨σ, hσ, hle⟩
+  · rintro ⟨σ, hσ, hle⟩
+    exact ⟨φ.vars.map σ, List.length_map .., ⟨σ, hσ, rfl⟩, hle⟩
+
+/-- **The left set of `SAT.witnessTree` reduces to `SAT`.** -/
+theorem witnessTree_leftSet_polyTimeReducible_SAT :
+    PolyTimeReducible (encPair encCNF encBits) encCNF witnessTree.leftSet SAT :=
+  PolyTimeReducible.trans
+    ⟨fun p : CNF ℕ × List Bool => ⟨p.1, p.2⟩,
+      ComputableInPolyTime.of_eq fun p => (encLeftSAT_apply ⟨p.1, p.2⟩).symm,
+      fun ⟨_, _⟩ => mem_witnessTree_leftSet_iff⟩
+    LeftSAT_polyTimeReducible_SAT
+
+/-- **The prefix set of `SAT.witnessTree` reduces to `SAT`:** fix the first `u.length` occurrences
+of `φ` to the bits of `u` via unit clauses. -/
+theorem witnessTree_prefixSet_polyTimeReducible_SAT :
+    PolyTimeReducible (encPair encCNF encBits) encCNF witnessTree.prefixSet SAT := by
+  refine ⟨fun p => if p.2.length ≤ p.1.vars.length then units (p.1.vars.zip p.2) ++ p.1 else [[]],
+    ?_, fun ⟨φ, u⟩ => ?_⟩
+  · have hφ : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.1) (encPair encCNF encBits)
+        (encList (encList (encPair encNat encBool))) :=
+      ComputableInPolyTime.fst encCNF encBits
+    have hu : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2) (encPair encCNF encBits)
+        (encList encBool) := ComputableInPolyTime.bitsToList.comp (by fun_prop)
+    unfold units encCNF
+    fun_prop
+  · simp only [WitnessTree.prefixSet, witnessTree, Set.mem_ofPred_eq, strictVerifier_eq_true_iff]
+    split_ifs with hlen
+    · refine (and_iff_right hlen).trans ?_
+      rw [mem_SAT, CNF.Satisfiable]
+      simp only [eval_units_append]
+      constructor
+      · rintro ⟨_, -, ⟨σ, hσ, rfl⟩, hpref⟩
+        refine ⟨σ, fun l hl => ?_, hσ⟩
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl
+        have hi' : i < u.length := by simp at hi; omega
+        have htake : (φ.vars.map σ).take u.length = u := by
+          obtain ⟨t, ht⟩ := hpref
+          rw [← ht, List.take_left]
+        have := congrArg (·[i]?) htake
+        simp only [List.getElem?_take_of_lt hi', List.getElem?_map,
+          List.getElem?_eq_getElem (hi'.trans_le hlen), List.getElem?_eq_getElem hi',
+          Option.map_some, Option.some.injEq] at this
+        simpa [List.getElem_zip] using this
+      · rintro ⟨σ, hzip, hσ⟩
+        refine ⟨φ.vars.map σ, List.length_map .., ⟨σ, hσ, rfl⟩, ?_⟩
+        refine ⟨(φ.vars.map σ).drop u.length, ?_⟩
+        have htake : (φ.vars.map σ).take u.length = u := by
+          refine List.ext_getElem (by simp [hlen]) fun i hi _ => ?_
+          have hzi : i < (φ.vars.zip u).length := by simp; omega
+          have hmem : (φ.vars.zip u)[i] ∈ φ.vars.zip u := List.getElem_mem hzi
+          simpa [List.getElem_zip] using hzip _ hmem
+        conv_rhs => rw [← List.take_append_drop u.length (φ.vars.map σ)]
+        rw [htake]
+    · exact iff_of_false (not_and_of_not_left _ hlen) fun ⟨_, hσ⟩ => by simp at hσ
+
+end SAT
 
 end Cslib.Complexity

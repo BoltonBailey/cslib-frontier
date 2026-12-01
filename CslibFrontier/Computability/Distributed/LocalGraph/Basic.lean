@@ -151,17 +151,21 @@ theorem state_succ (x : V → I) (r : ℕ) (u : V) :
   recv := P.recv
   output := g ∘ P.output
 
-@[simp] theorem mapOutput_state {O' : Type*} (g : O → O') (x : V → I) (r : ℕ) :
-    (P.mapOutput g).state G x r = P.state G x r := by
+private theorem state_eq_of_init_send_recv {I' O' : Type*} {Q : BroadcastProtocol I' S M O'}
+    {x' : V → I'} {x : V → I} (hi : ∀ u, Q.init (x' u) = P.init (x u))
+    (hs : Q.send = P.send) (hr : Q.recv = P.recv) (r : ℕ) :
+    Q.state G x' r = P.state G x r := by
   funext u
   induction r generalizing u with
-  | zero => rfl
+  | zero => exact hi u
   | succ r ih =>
-    have hrecv : (P.mapOutput g).recv = P.recv := rfl
-    have hsend : (P.mapOutput g).send = P.send := rfl
-    rw [state_succ, state_succ, hrecv, hsend, ih u]
+    rw [state_succ, state_succ, hr, hs, ih u]
     congr 1
     exact Multiset.map_congr rfl fun w _ => by rw [ih w]
+
+@[simp] theorem mapOutput_state {O' : Type*} (g : O → O') (x : V → I) (r : ℕ) :
+    (P.mapOutput g).state G x r = P.state G x r :=
+  state_eq_of_init_send_recv P G (Q := P.mapOutput g) (fun _ => rfl) rfl rfl r
 
 @[simp] theorem mapOutput_run {O' : Type*} (g : O → O') (x : V → I) (r : ℕ) (u : V) :
     (P.mapOutput g).run G x r u = g (P.run G x r u) := by
@@ -176,16 +180,8 @@ theorem state_succ (x : V → I) (r : ℕ) (u : V) :
   output := P.output
 
 @[simp] theorem comapInput_state {I' : Type*} (f : I' → I) (x : V → I') (r : ℕ) :
-    (P.comapInput f).state G x r = P.state G (f ∘ x) r := by
-  funext u
-  induction r generalizing u with
-  | zero => rfl
-  | succ r ih =>
-    have hrecv : (P.comapInput f).recv = P.recv := rfl
-    have hsend : (P.comapInput f).send = P.send := rfl
-    rw [state_succ, state_succ, hrecv, hsend, ih u]
-    congr 1
-    exact Multiset.map_congr rfl fun w _ => by rw [ih w]
+    (P.comapInput f).state G x r = P.state G (f ∘ x) r :=
+  state_eq_of_init_send_recv P G (Q := P.comapInput f) (fun _ => rfl) rfl rfl r
 
 @[simp] theorem comapInput_run {I' : Type*} (f : I' → I) (x : V → I') (r : ℕ) (u : V) :
     (P.comapInput f).run G x r u = P.run G (f ∘ x) r u := by
@@ -217,16 +213,12 @@ round-`t` outputs of `A`. -/
   output p := B.output p.2
 
 private theorem filterMap_getLeft_map_inl {α β γ : Type*} (s : Multiset α) (f : α → β) :
-    (s.map fun a => (Sum.inl (f a) : β ⊕ γ)).filterMap Sum.getLeft? = s.map f := by
-  induction s using Multiset.induction_on with
-  | empty => rfl
-  | cons a s ih => simp [Multiset.map_cons, ih]
+    (s.map fun a => (Sum.inl (f a) : β ⊕ γ)).filterMap Sum.getLeft? = s.map f :=
+  (Multiset.filterMap_map _ _ s).trans (congrFun (Multiset.filterMap_eq_map f) s)
 
 private theorem filterMap_getRight_map_inr {α β γ : Type*} (s : Multiset α) (f : α → γ) :
-    (s.map fun a => (Sum.inr (f a) : β ⊕ γ)).filterMap Sum.getRight? = s.map f := by
-  induction s using Multiset.induction_on with
-  | empty => rfl
-  | cons a s ih => simp [Multiset.map_cons, ih]
+    (s.map fun a => (Sum.inr (f a) : β ⊕ γ)).filterMap Sum.getRight? = s.map f :=
+  (Multiset.filterMap_map _ _ s).trans (congrFun (Multiset.filterMap_eq_map f) s)
 
 private theorem seq_state_le (A : BroadcastProtocol I S₁ M₁ O₁) {t : ℕ}
     (B : BroadcastProtocol O₁ S₂ M₂ O₂) (G : SimpleGraph V) [G.LocallyFinite] (x : V → I)
@@ -329,7 +321,7 @@ variable {V I S M O : Type*} (P : PortProtocol I S M O)
   | r + 1, u =>
     P.recv r (G.degree u) (state x r u) fun i =>
       let w := (N.port u).symm i
-      P.send r (G.degree w.1) (state x r w.1) (N.port w.1 ⟨u, w.2.symm⟩)
+      P.send r (G.degree w.val) (state x r w.val) (N.port w.val ⟨u, w.property.symm⟩)
 
 /-- Output of node `u` after `r` synchronous rounds on the port-numbered network `N`. -/
 @[expose] def run (x : V → I) (r : ℕ) (u : V) : O :=
@@ -342,7 +334,7 @@ theorem state_succ (x : V → I) (r : ℕ) (u : V) :
     P.state N x (r + 1) u =
       P.recv r (G.degree u) (P.state N x r u) fun i =>
         let w := (N.port u).symm i
-        P.send r (G.degree w.1) (P.state N x r w.1) (N.port w.1 ⟨u, w.2.symm⟩) := rfl
+        P.send r (G.degree w.val) (P.state N x r w.val) (N.port w.val ⟨u, w.property.symm⟩) := rfl
 
 end PortProtocol
 
@@ -381,19 +373,19 @@ theorem toPortProtocol_state {G : SimpleGraph V} [G.LocallyFinite] (N : PortNumb
     rw [huniv, Multiset.map_map]
     have hcomp :
         ((fun i : Fin (G.degree u) =>
-          P.toPortProtocol.send r (G.degree ((N.port u).symm i).1)
-            (P.toPortProtocol.state N x r ((N.port u).symm i).1)
-            (N.port ((N.port u).symm i).1 ⟨u, ((N.port u).symm i).2.symm⟩)) ∘ e) =
-        fun w : G.neighborFinset u => P.send r (P.state G x r w.1) := by
+          P.toPortProtocol.send r (G.degree ((N.port u).symm i).val)
+            (P.toPortProtocol.state N x r ((N.port u).symm i).val)
+            (N.port ((N.port u).symm i).val ⟨u, ((N.port u).symm i).property.symm⟩)) ∘ e) =
+        fun w : G.neighborFinset u => P.send r (P.state G x r w.val) := by
       funext w
       dsimp only [Function.comp_apply]
       rw [hsend]
-      have hw : (N.port u).symm (e w) = ⟨w.1, (G.mem_neighborFinset u w.1).1 w.2⟩ :=
+      have hw : (N.port u).symm (e w) = ⟨w.val, (G.mem_neighborFinset u w.val).1 w.property⟩ :=
         (N.port u).symm_apply_apply _
-      have hw1 : ((N.port u).symm (e w)).1 = w.1 := congrArg Subtype.val hw
-      rw [hw1, ih w.1]
+      have hw1 : ((N.port u).symm (e w)).val = w.val := congrArg Subtype.val hw
+      rw [hw1, ih w.val]
     rw [hcomp, Finset.univ_eq_attach,
-      show (fun w : {x // x ∈ G.neighborFinset u} => P.send r (P.state G x r w.1)) =
+      show (fun w : {x // x ∈ G.neighborFinset u} => P.send r (P.state G x r w.val)) =
         (fun w => P.send r (P.state G x r w)) ∘ Subtype.val from rfl,
       ← Multiset.map_map, Finset.attach_val, Multiset.attach_map_val]
 
@@ -437,12 +429,7 @@ theorem map_neighborFinset_val [G₁.LocallyFinite] [G₂.LocallyFinite]
   have himg : (G₁.neighborFinset u).image φ = G₂.neighborFinset (φ u) := by
     ext v'
     simp only [Finset.mem_image, SimpleGraph.mem_neighborFinset]
-    constructor
-    · rintro ⟨w, hw, rfl⟩
-      exact hφ.adj hw
-    · intro hv'
-      obtain ⟨w, hw, rfl⟩ := hφ.surjOn_neighborSet u hv'
-      exact ⟨w, hw, rfl⟩
+    exact ⟨fun ⟨w, hw, h⟩ => h ▸ hφ.adj hw, fun hv' => hφ.surjOn_neighborSet u hv'⟩
   rw [← himg, Finset.image_val_of_injOn hinj]
 
 /-- A `GraphCovering` preserves vertex degrees. -/
@@ -467,7 +454,7 @@ structure PortCovering {V₁ V₂ : Type*} {G₁ : SimpleGraph V₁} {G₂ : Sim
   degree_eq : ∀ u : V₁, G₁.degree u = G₂.degree (φ u)
   /-- `φ` preserves local port indices on all incident edges. -/
   port_val_eq : ∀ (u : V₁) (w : G₁.neighborSet u),
-    (N₂.port (φ u) ⟨φ w.1, adj w.2⟩).val = (N₁.port u w).val
+    (N₂.port (φ u) ⟨φ w.val, adj w.property⟩).val = (N₁.port u w).val
 
 namespace PortCovering
 
@@ -489,8 +476,8 @@ theorem toGraphCovering (hφ : PortCovering N₁ N₂ φ) : GraphCovering G₁ G
     let j : Fin (G₂.degree (φ u)) := N₂.port (φ u) ⟨v', hv'⟩
     let i : Fin (G₁.degree u) := ⟨j.val, (hφ.degree_eq u).symm ▸ j.isLt⟩
     let w := (N₁.port u).symm i
-    refine ⟨w.1, w.2, ?_⟩
-    have hp : (N₂.port (φ u) ⟨φ w.1, hφ.adj w.2⟩).val = j.val := by
+    refine ⟨w.val, w.property, ?_⟩
+    have hp : (N₂.port (φ u) ⟨φ w.val, hφ.adj w.property⟩).val = j.val := by
       rw [hφ.port_val_eq u w]
       simp only [w, Equiv.apply_symm_apply, i]
     exact congrArg Subtype.val ((N₂.port (φ u)).injective (Fin.ext hp))
@@ -531,18 +518,14 @@ private theorem portRecv_congr {S M : Type*} (P_recv : ℕ → (d : ℕ) → S �
     {m₁ : Fin d₁ → M} {m₂ : Fin d₂ → M}
     (hm : ∀ (i₁ : Fin d₁) (i₂ : Fin d₂), i₁.val = i₂.val → m₁ i₁ = m₂ i₂) :
     P_recv r d₁ s₁ m₁ = P_recv r d₂ s₂ m₂ := by
-  subst hd
-  subst hs
-  congr
-  funext i
-  exact hm i i rfl
+  subst hd hs
+  exact congrArg _ (funext fun i => hm i i rfl)
 
 private theorem portSend_congr {S M : Type*} (P_send : ℕ → (d : ℕ) → S → Fin d → M)
     {r d₁ d₂ : ℕ} (hd : d₁ = d₂) {s₁ s₂ : S} (hs : s₁ = s₂)
     {j₁ : Fin d₁} {j₂ : Fin d₂} (hj : j₁.val = j₂.val) :
     P_send r d₁ s₁ j₁ = P_send r d₂ s₂ j₂ := by
-  subst hd
-  subst hs
+  subst hd hs
   cases Fin.ext hj
   rfl
 
@@ -563,15 +546,15 @@ theorem PortProtocol.state_eq_of_portCovering {V₁ V₂ I S M O : Type*}
     rw [state_succ, state_succ]
     refine portRecv_congr P.recv (hφ.degree_eq u) (ih u) fun i₁ i₂ hi => ?_
     let w₁ := (N₁.port u).symm i₁
-    have hw₂ : (N₂.port (φ u)).symm i₂ = ⟨φ w₁.1, hφ.adj w₁.2⟩ := by
+    have hw₂ : (N₂.port (φ u)).symm i₂ = ⟨φ w₁.val, hφ.adj w₁.property⟩ := by
       apply (N₂.port (φ u)).injective
       apply Fin.ext
       rw [Equiv.apply_symm_apply, hφ.port_val_eq u w₁]
       simpa only [w₁, Equiv.apply_symm_apply] using hi.symm
     dsimp only
     rw [hw₂]
-    exact portSend_congr P.send (hφ.degree_eq w₁.1) (ih w₁.1)
-      (hφ.port_val_eq w₁.1 ⟨u, w₁.2.symm⟩).symm
+    exact portSend_congr P.send (hφ.degree_eq w₁.val) (ih w₁.val)
+      (hφ.port_val_eq w₁.val ⟨u, w₁.property.symm⟩).symm
 
 /-- Output invariance of `PortProtocol.run` along a `PortCovering`. -/
 theorem PortProtocol.run_eq_of_portCovering {V₁ V₂ I S M O : Type*}
@@ -729,7 +712,7 @@ def PortNumbering.bipartiteDoubleCover {V : Type*} [Fintype V]
         ⟨(N.port u ⟨v, hadj⟩).val, hdeg.symm ▸ (N.port u ⟨v, hadj⟩).isLt⟩
       invFun := fun i =>
         let w := (N.port u).symm ⟨i.val, hdeg ▸ i.isLt⟩
-        ⟨(!b, w.1), ⟨(Bool.not_ne_self b).symm, w.2⟩⟩
+        ⟨(!b, w.val), ⟨(Bool.not_ne_self b).symm, w.property⟩⟩
       left_inv := fun ⟨⟨b', w'⟩, hne, hadj⟩ => by
         apply Subtype.ext
         apply Prod.ext
@@ -825,7 +808,7 @@ theorem graphCovering_cycleGraph_six_three :
       SimpleGraph.cycleGraph_adj.2 (Or.inr (add_sub_cancel_left u 1))
     have hadj_sub : u - 1 ∈ (SimpleGraph.cycleGraph (m + 3)).neighborSet u :=
       SimpleGraph.cycleGraph_adj.2 (Or.inl (sub_sub_cancel u 1))
-    { toFun := fun w => if w.1 = u + 1 then ⟨0, by omega⟩ else ⟨1, by omega⟩
+    { toFun := fun w => if w.val = u + 1 then ⟨0, by omega⟩ else ⟨1, by omega⟩
       invFun := fun i => if i.val = 0 then ⟨u + 1, hadj_add⟩ else ⟨u - 1, hadj_sub⟩
       left_inv := fun ⟨w, hw⟩ => by
         apply Subtype.ext

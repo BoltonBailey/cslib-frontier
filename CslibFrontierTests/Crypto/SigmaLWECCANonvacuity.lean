@@ -313,7 +313,7 @@ theorem eval_ccaGame_detCCAAdversary_false (E : SymmetricCipher) (n : ℕ)
   · refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
     unfold ccaOracle
     dsimp only [StateT.run]
-    simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_replicate,
+    simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
       ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
@@ -343,7 +343,7 @@ theorem eval_ccaGame_detCCAAdversary_true (E : SymmetricCipher) {n : ℕ} (hn : 
   · refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
     unfold ccaOracle
     dsimp only [StateT.run]
-    simp only [unframe_encPair_encBits, dropFrame_encPair_encBits, List.length_replicate,
+    simp only [undelimit_encPair_encBits, dropDelimited_encPair_encBits, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind,
       ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]

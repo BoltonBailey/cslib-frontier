@@ -8,12 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Probability.ProbabilityMassFunction.Basic
+public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Basic.ENNReal.Basic
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Expected-amortized composition with distribution invariants
 
+`expectedAmortizedStep_precompose` transports a single step through deterministic preparation.
 `expectedAmortizedSequence` telescopes a potential over distributions while retaining a native
 execution relation. The invariant is indexed by the remaining operations: it can include
 admissibility, conditional seed laws, representation and trajectory-relative peak bounds.
@@ -26,6 +29,25 @@ public section
 namespace Cslib.DataStructure
 
 open scoped ENNReal
+
+/-- A deterministic preparation that preserves charge plus potential on the support transports
+the prepared amortized step inequality back to the original distribution. The execution cost is
+read at each prepared state and the resulting law binds the prepared kernel at those states. -/
+theorem expectedAmortizedStep_precompose {α : Type*}
+    (ν : PMF α) (prepare : α → α) (step : α → PMF α)
+    (cost charge potential : α → ℝ≥0∞)
+    (hprepare : ∀ a ∈ ν.support,
+      charge (prepare a) + potential (prepare a) = charge a + potential a)
+    (hstep : (∑' a, ν.map prepare a * (cost a + ∑' b, step a b * potential b)) ≤
+      ∑' a, ν.map prepare a * (charge a + potential a)) :
+    (∑' a, ν a * cost (prepare a)) + (∑' b, ν.bind (step ∘ prepare) b * potential b) ≤
+      (∑' a, ν a * charge a) + ∑' a, ν a * potential a := by
+  rw [Probability.PMF.tsum_bind_mul, ← tsum_add]
+  simp_rw [← mul_add, Function.comp_apply]
+  rw [← Probability.PMF.tsum_map_mul ν prepare (fun a => cost a + ∑' b, step a b * potential b)]
+  refine hstep.trans_eq ?_
+  rw [Probability.PMF.tsum_map_mul]
+  exact (Probability.PMF.tsum_mul_congr_support ν hprepare).trans (by simp only [mul_add, tsum_add])
 
 /-- Telescope expected potential along a list of operations, retaining native execution evidence.
 `inv ops ν` contains the model's distribution obligations for the remaining operations.

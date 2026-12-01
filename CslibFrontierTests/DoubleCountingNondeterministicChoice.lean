@@ -20,7 +20,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.DoubleCountingNondeterministicChoice
 
 open Turing MultiTapeTM NondeterministicQueryMachine
-open Turing.DoubleCounting.NondeterministicChoice Cslib.DoubleCounting.Scan.Binary
+open Turing.DoubleCounting.NondeterministicChoice Cslib.BitString
 
 private def budget (input : List Bool) : ℕ := Nat.log2 input.length + 3
 
@@ -32,7 +32,7 @@ example (input : List Bool) (v : Fin 3) :
       R.machine.RunsInSpace input (R.k * (2 * (R.c * budget input) + 1)) ∧
         (∃! indices, ∃ final,
           Native.replayChoices R.I R.P R.F R.C (R.machine.initCfg input) indices =
-            some (true :: vertex v, final) ∧ final.Halted ∧ final.output = [true]) := by
+            some (true :: finWord v, final) ∧ final.Halted ∧ final.output = [true]) := by
   obtain ⟨R⟩ := Turing.DoubleCounting.NondeterministicChoice.exists_routines encBits (fun _ => 3)
     budget (fun _ => Nat.add_le_add_left (by decide : 1 ≤ 3) _)
     (fun input => Nat.le_add_left 3 (Nat.log2 input.length))

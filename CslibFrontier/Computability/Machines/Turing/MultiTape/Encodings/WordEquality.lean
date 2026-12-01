@@ -8,6 +8,7 @@ module
 
 public import Cslib.Init
 public import Mathlib.Data.List.Basic
+import Mathlib.Data.List.TakeDrop
 
 /-! # Word comparison by a left fold
 
@@ -26,10 +27,8 @@ namespace EqWords
 
 public lemma foldl_fst (l r : List Bool) (ok : Bool) :
     (l.foldl step (r, ok)).1 = r.drop l.length := by
-  induction l generalizing r ok with
-  | nil => rfl
-  | cons b l ih =>
-    cases r <;> simp [step, ih]
+  rw [← List.foldl_hom (Prod.fst : List Bool × Bool → List Bool)
+    (g₂ := fun rem _ => rem.tail) (fun _ _ => rfl), List.foldl_const, List.tail_iterate]
 
 public lemma foldl_result (l r : List Bool) (ok : Bool) :
     ((l.foldl step (r, ok)).2 && (l.foldl step (r, ok)).1.isEmpty) = (ok && decide (l = r)) := by

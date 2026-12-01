@@ -384,12 +384,9 @@ theorem initialPilotCorrection_constants
     (Real.rpow_nonneg (HP.Q_nonneg _) _) Lg.coe_nonneg, ?_⟩
   intro a b m n
   have hc : |min HP.toHierarchyParams.atomCap (max 0 a) -
-      min HP.toHierarchyParams.atomCap (max 0 b)| ≤ |a-b| := by
-    apply (abs_min_sub_min_le_max _ _ _ _).trans
-    apply max_le
-    · simpa only [sub_self, abs_zero] using abs_nonneg (a-b)
-    · apply (abs_max_sub_max_le_max _ _ _ _).trans
-      exact max_le (by simpa only [sub_self, abs_zero] using abs_nonneg (a-b)) le_rfl
+      min HP.toHierarchyParams.atomCap (max 0 b)| ≤ |a-b| :=
+    (abs_min_sub_min_le_max _ _ _ _).trans <| max_le (by simp) <| by
+      rw [max_comm 0 a, max_comm 0 b]; exact abs_max_sub_max_le_abs a b 0
   have hq' : |HP.toHierarchyParams.atomCutoff a ^ (4⁻¹ : ℝ) -
       HP.toHierarchyParams.atomCutoff b ^ (4⁻¹ : ℝ)| ≤ Lq * |a-b| := by
     have h := hq.dist_le_mul (min HP.toHierarchyParams.atomCap (max 0 a))
@@ -508,7 +505,7 @@ chosen before completing the call; no final RAW error is part of the input. -/
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (R : RoleProfile J)
     (bin ks kt kb : ℕ) (ss st : List (ZMod P))
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J+1) * (4:ℝ)^4))
+  max 1 (spectralWalkLength (walkContraction J)
     (32 * rowNormPow 4 P (rate ks)
       (X R.source (side P ks) (CopyPadding.identifier D ss))
       (Y R.terminal (side P kt) (CopyPadding.identifier D st))
@@ -530,7 +527,7 @@ theorem initialPilotRaw_allocated
   have hNu : 0 ≤ (P : ℝ) * rate ks := by positivity
   have hden : (1:ℝ) < 155648 * (J+1) * (4:ℝ)^4 := by
     have := Nat.cast_nonneg (α := ℝ) J; nlinarith
-  have hr : 0 < 1 - 1 / (155648 * (J+1) * (4:ℝ)^4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (by positivity) hε 0 steps (Nat.le_max_right _ _)
@@ -582,10 +579,7 @@ theorem initialPilotCorrection_accuracy
   refine ⟨L, Lq, Lg, hL, hq, hg, ?_⟩
   intro P J inst D hD R H bin ks kt hks hkt ss st cutoff h C hkh η hη hρη hK hC hC1
     hcover π hπ hY ε hε payment tolerance detectorPayment rawSteps detectorSteps
-  have hp0 : 0 ≤ payment := mul_nonneg (by norm_num)
-    (add_nonneg (pow_nonneg (div_nonneg
-      (mul_nonneg (Real.rpow_nonneg (rate_pos kt).le _) hq) (rate_pos kt).le) 4)
-      (pow_nonneg (mul_nonneg (Real.rpow_nonneg (rate_pos kt).le _) hg) 4))
+  have hp0 : 0 ≤ payment := by dsimp only [payment]; positivity
   have hden : 0 < 1 + payment := by linarith
   have ht : 0 < tolerance := div_pos hε hden
   obtain ⟨hrs, hr⟩ := initialPilotRaw_allocated HP D R bin ks kt kt ss st cutoff h C ht
@@ -600,17 +594,10 @@ theorem initialPilotCorrection_accuracy
   obtain ⟨hds, he⟩ := hd P J D hD R H bin ks kt hkt ss st cutoff h C hkh η hη hρη hK
     hC hC1 hcover π hπ hY tolerance ht
   refine ⟨hrs, hds, (hc P J D R bin ks kt kt ss st cutoff h C rawSteps detectorSteps).trans ?_⟩
-  have hb : _ ≤ payment * tolerance ^ 4 := mul_le_mul_of_nonneg_left
-    (add_le_add (mul_le_mul_of_nonneg_left hr
-        (pow_nonneg (div_nonneg
-          (mul_nonneg (Real.rpow_nonneg (rate_pos kt).le _) hq)
-          (rate_pos kt).le) 4))
-      (mul_le_mul_of_nonneg_left he
-        (pow_nonneg (mul_nonneg (Real.rpow_nonneg (rate_pos kt).le _) hg) 4)))
-    (by norm_num : (0:ℝ) ≤ 64)
-    |>.trans_eq (by dsimp only [payment]; ring)
-  apply hb.trans
-  exact calibrated_fourth_moment hp0 hε
+  refine ((mul_le_mul_of_nonneg_left (add_le_add (mul_le_mul_of_nonneg_left hr (by positivity))
+    (mul_le_mul_of_nonneg_left he (by positivity))) (by norm_num)).trans_eq ?_).trans
+    (calibrated_fourth_moment hp0 hε)
+  dsimp only [payment]; ring
 
 set_option backward.isDefEq.respectTransparency false in
 /-- Allocated root accuracy for the genuine normalized child. Positive RAW/detector

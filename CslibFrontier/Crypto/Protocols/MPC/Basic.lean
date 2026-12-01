@@ -50,8 +50,10 @@ deterministically from its own `PartyView`.
   `Cslib.Crypto.Protocols.MPC.Protocol.outputOfView`,
   `Cslib.Crypto.Protocols.MPC.Steps.mapState`, `Cslib.Crypto.Protocols.MPC.Steps.append`,
   `Cslib.Crypto.Protocols.MPC.Steps.run`, `Cslib.Crypto.Protocols.MPC.Protocol.run`,
-  `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`:
-  local step-by-step party strategies and their real execution semantics.
+  `Cslib.Crypto.Protocols.MPC.Protocol.evalWith`, `Cslib.Crypto.Protocols.MPC.Protocol.realJoint`,
+  `Cslib.Crypto.Protocols.MPC.Protocol.mapInput`,
+  `Cslib.Crypto.Protocols.MPC.mapInputSim`:
+  local step-by-step party strategies, local input re-encoding, and their real execution semantics.
 * `Cslib.Crypto.Protocols.MPC.Functionality`,
   `Cslib.Crypto.Protocols.MPC.Functionality.ofDeterministic`,
   `Cslib.Crypto.Protocols.MPC.CoalitionSimulator`, `Cslib.Crypto.Protocols.MPC.SetupSimulator`,
@@ -76,9 +78,11 @@ deterministically from its own `PartyView`.
   structural evaluation rules for protocols, steps and the ideal sampler.
 * `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.proper`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.le`,
+  `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.mapInput`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateLe.proper_of_succ_eq`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProperWithSetup_pure_iff`: implications
-  between full-coalition, threshold (`I.card ≤ t`), proper-coalition and trivial-setup privacy.
+  between full-coalition, threshold (`I.card ≤ t`), proper-coalition and trivial-setup privacy,
+  and preservation under local party input encodings.
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_of_deterministic`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateLe_of_deterministic`: for deterministic
   functionalities, matching the marginal coalition view distribution (Eq. 7.39, cf. Eqs. 7.7–7.8)
@@ -246,9 +250,7 @@ def Schedule.Received.split {m : ℕ} {spec : MultiOracleSpec}
       (Schedule.Received.split (sc₁ := sc₁) r).2 = r := by
   induction sc₁ with
   | nil => rfl
-  | cons _ sc₁ ih =>
-    rcases r with ⟨r_head, r_tail⟩
-    simp [Schedule.Received.append, Schedule.Received.split, ih]
+  | cons _ sc₁ ih => simp [Schedule.Received.append, Schedule.Received.split, ih]
 
 /-- Party `i`'s complete view of an execution along schedule `sc` (Goldreich Def. 7.2.1, p. 620). -/
 @[ext] structure PartyView {m : ℕ} {spec : MultiOracleSpec}
@@ -404,24 +406,17 @@ def Steps.mapState {m : ℕ} {spec : MultiOracleSpec} {A B Out : Fin m → Type}
     (i : Fin m) (st_i : A i) (recv_i : sc.Received i) :
     (steps.mapState f).outputAt i st_i recv_i = steps.outputAt i (f i st_i) recv_i := by
   induction steps generalizing A with
-  | done output => cases recv_i; rfl
-  | message send next ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
-    exact ih (fun j (p : A j × _) => (f j p.1, p.2)) (st_i, r_head) r_tail
-  | oracle query next ih =>
-    rcases recv_i with ⟨r_head, r_tail⟩
-    exact ih (fun j (p : A j × _) => (f j p.1, p.2)) (st_i, r_head) r_tail
+  | done => rfl
+  | message _ _ ih | oracle _ _ ih =>
+    exact ih (fun j (p : A j × _) => (f j p.1, p.2)) (st_i, recv_i.1) recv_i.2
 
 @[simp] theorem Steps.run_mapState {m : ℕ} {spec : MultiOracleSpec}
     {A B Out : Fin m → Type} {sc : Schedule m spec}
     (f : (i : Fin m) → A i → B i) (steps : Steps B Out sc) (st : (i : Fin m) → A i) :
     (steps.mapState f).run st = steps.run (fun i => f i (st i)) := by
   induction steps generalizing A with
-  | done output => rfl
-  | message send next ih =>
-    simp [Steps.mapState, Steps.run, ih]
-  | oracle query next ih =>
-    simp [Steps.mapState, Steps.run, ih]
+  | done => rfl
+  | message _ _ ih | oracle _ _ ih => simp [Steps.mapState, Steps.run, ih]
 
 @[simp] theorem Steps.evalWith_mapState {m : ℕ} {spec : MultiOracleSpec}
     {A B Out : Fin m → Type} {sc : Schedule m spec}
@@ -447,15 +442,8 @@ def Steps.append {m : ℕ} {spec : MultiOracleSpec} {State Mid Out : Fin m → T
     (steps₁.append steps₂).outputAt i st_i (Schedule.Received.append r₁ r₂) =
       steps₂.outputAt i (steps₁.outputAt i st_i r₁) r₂ := by
   induction steps₁ with
-  | done mid =>
-    cases r₁
-    simp [Steps.append, Steps.outputAt, Schedule.Received.append]
-  | message send next ih =>
-    rcases r₁ with ⟨r_head, r_tail⟩
-    exact ih steps₂ (st_i, r_head) r_tail
-  | oracle query next ih =>
-    rcases r₁ with ⟨r_head, r_tail⟩
-    exact ih steps₂ (st_i, r_head) r_tail
+  | done => simp [Steps.append, Steps.outputAt, Schedule.Received.append]
+  | message _ _ ih | oracle _ _ ih => exact ih steps₂ (st_i, r₁.1) r₁.2
 
 theorem Steps.run_append {m : ℕ} {spec : MultiOracleSpec}
     {State Mid Out : Fin m → Type} {sc₁ sc₂ : Schedule m spec}
@@ -465,13 +453,8 @@ theorem Steps.run_append {m : ℕ} {spec : MultiOracleSpec}
       let r₁ ← steps₁.run st
       let r₂ ← steps₂.run (fun i => steps₁.outputAt i (st i) (r₁ i))
       return fun i => Schedule.Received.append (r₁ i) (r₂ i) := by
-  induction steps₁ with
-  | done mid =>
-    simp [Steps.append, Steps.run, Steps.outputAt, Schedule.Received.append]
-  | message send next ih =>
-    simp [Steps.append, Steps.run, ih, Steps.outputAt, Schedule.Received.append]
-  | oracle query next ih =>
-    simp [Steps.append, Steps.run, ih, bind_assoc, Steps.outputAt, Schedule.Received.append]
+  induction steps₁ <;>
+    simp [Steps.append, Steps.run, *, bind_assoc, Steps.outputAt, Schedule.Received.append]
 
 theorem Steps.evalWith_append {m : ℕ} {spec : MultiOracleSpec}
     {State Mid Out : Fin m → Type} {sc₁ sc₂ : Schedule m spec}
@@ -505,10 +488,8 @@ theorem Protocol.snd_eq_outputOfView_of_mem_support_evalWith {m : ℕ} {spec : M
     {res : ((i : Fin m) → PartyView In Coins sc i) × ((i : Fin m) → Out i)}
     (h : res ∈ (proto.evalWith W x).support) :
     res.2 = fun i => proto.outputOfView i (res.1 i) := by
-  rw [Protocol.evalWith_eq, PMF.mem_support_bind_iff] at h
-  obtain ⟨r, _, hrecv⟩ := h
-  rw [PMF.mem_support_map_iff] at hrecv
-  obtain ⟨recv, _, rfl⟩ := hrecv
+  simp only [Protocol.evalWith_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
+  rcases h with ⟨_, _, _, _, rfl⟩
   rfl
 
 /-- Real joint distribution of the coalition `I`'s views and all `m` parties' outputs when running
@@ -649,12 +630,11 @@ theorem perfectSemiHonestPrivate_of_deterministic
       ProbComp.eval (S I (I.restrict x) (I.restrict (f x))) =
         (proto.evalWith W x).map (fun r => I.restrict r.1))
     (hOut : ∀ x r, r ∈ (proto.evalWith W x).support → r.2 = f x) :
-    PerfectSemiHonestPrivate proto W (Functionality.ofDeterministic f) S := by
-  intro I x
+    PerfectSemiHonestPrivate proto W (Functionality.ofDeterministic f) S := fun I x => by
   simp only [idealJoint, Functionality.ofDeterministic, pure_bind, bind_pure_comp,
     ProbComp.eval_map, hView I x, PMF.map_comp, Protocol.realJoint]
-  refine PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => ?_
-  simp [Prod.map, hOut x r hr]
+  exact PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => by
+    simp [Prod.map, hOut x r hr]
 
 /-- Deterministic bridge lemma for threshold semi-honest privacy (cf.
 `perfectSemiHonestPrivate_of_deterministic`): for a deterministic functionality `f`, matching the
@@ -669,12 +649,11 @@ theorem perfectSemiHonestPrivateLe_of_deterministic
       ProbComp.eval (S I (I.restrict x) (I.restrict (f x))) =
         (proto.evalWith W x).map (fun r => I.restrict r.1))
     (hOut : ∀ x r, r ∈ (proto.evalWith W x).support → r.2 = f x) :
-    PerfectSemiHonestPrivateLe t proto W (Functionality.ofDeterministic f) S := by
-  intro I hI x
+    PerfectSemiHonestPrivateLe t proto W (Functionality.ofDeterministic f) S := fun I hI x => by
   simp only [idealJoint, Functionality.ofDeterministic, pure_bind, bind_pure_comp,
     ProbComp.eval_map, hView I hI x, PMF.map_comp, Protocol.realJoint]
-  refine PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => ?_
-  simp [Prod.map, hOut x r hr]
+  exact PMF.map_congr_on_support (proto.evalWith W x) _ _ fun r hr => by
+    simp [Prod.map, hOut x r hr]
 
 /-! ### Privacy with a trusted setup -/
 
@@ -714,5 +693,52 @@ theorem perfectSemiHonestPrivateProperWithSetup_pure_iff {m : ℕ} {spec : Multi
       PerfectSemiHonestPrivateProper proto W f S := by
   simp only [PerfectSemiHonestPrivateProperWithSetup, PerfectSemiHonestPrivateProper,
     PMF.pure_bind]
+
+/-! ### Local party input encodings -/
+
+/-- Precompose an `m`-party protocol `P` with local party input encodings
+`enc : (i : Fin m) → In i → In' i`. -/
+def Protocol.mapInput {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In In' Coins Out : Fin m → Type}
+    (enc : (i : Fin m) → In i → In' i)
+    (P : Protocol m spec sc In' Coins Out) :
+    Protocol m spec sc In Coins Out where
+  sampleCoins := P.sampleCoins
+  steps := P.steps.mapState fun i ⟨x_i, c_i⟩ => (enc i x_i, c_i)
+
+/-- Coalition simulator for `P.mapInput enc`. -/
+def mapInputSim {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In In' Coins Out : Fin m → Type}
+    (enc : (i : Fin m) → In i → In' i)
+    (S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I)
+    (I : Finset (Fin m)) :
+    CoalitionSimulator sc In Coins Out I :=
+  fun xI yI => do
+    let v ← S I (fun i => enc i.val (xI i)) yI
+    return fun i => ⟨xI i, (v i).coins, (v i).received⟩
+
+/-- Perfect semi-honest privacy is preserved under local input encodings `Protocol.mapInput`. -/
+theorem PerfectSemiHonestPrivate.mapInput {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In In' Coins Out : Fin m → Type}
+    {enc : (i : Fin m) → In i → In' i}
+    {P : Protocol m spec sc In' Coins Out}
+    {W : MultiOracleWorld spec}
+    {f : Functionality m In' Out}
+    {S : (I : Finset (Fin m)) → CoalitionSimulator sc In' Coins Out I}
+    (hP : PerfectSemiHonestPrivate P W f S) :
+    PerfectSemiHonestPrivate (P.mapInput enc) W
+      (fun x => f (fun i => enc i (x i))) (mapInputSim enc S) := by
+  intro I x
+  have h := hP I (fun i => enc i (x i))
+  have hmap := congrArg (PMF.map fun res :
+        ((i : I) → PartyView In' Coins sc i.val) × ((i : Fin m) → Out i) =>
+      (fun i : I =>
+        (⟨x i.val, (res.1 i).coins, (res.1 i).received⟩ : PartyView In Coins sc i.val),
+        res.2)) h
+  simp only [idealJoint, mapInputSim, Protocol.realJoint, Protocol.evalWith_eq,
+    Protocol.outputOfView, Protocol.mapInput, Steps.evalWith_mapState, Steps.outputAt_mapState,
+    bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp,
+    Function.comp_def, Prod.map_apply, Finset.restrict_def, id_eq] at hmap ⊢
+  exact hmap
 
 end Cslib.Crypto.Protocols.MPC

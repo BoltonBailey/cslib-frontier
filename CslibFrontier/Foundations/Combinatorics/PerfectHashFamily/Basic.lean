@@ -84,12 +84,10 @@ private lemma exists_card_filter_lt (T : Finset ℕ) {k : ℕ} (hk : k < #T) :
       (Iio (⟨k, hk⟩ : Fin #T)).map (T.orderEmbOfFin rfl).toEmbedding := by
     ext t
     simp only [mem_filter, mem_map, mem_Iio, RelEmbedding.coe_toEmbedding]
-    constructor
-    · rintro ⟨ht, hlt⟩
-      obtain ⟨j, rfl⟩ : t ∈ Set.range (T.orderEmbOfFin rfl) := by rwa [T.range_orderEmbOfFin]
-      exact ⟨j, (T.orderEmbOfFin rfl).lt_iff_lt.1 hlt, rfl⟩
-    · rintro ⟨j, hj, rfl⟩
-      exact ⟨T.orderEmbOfFin_mem rfl j, (T.orderEmbOfFin rfl).lt_iff_lt.2 hj⟩
+    refine ⟨fun ⟨ht, hlt⟩ => ?_, fun ⟨j, hj, hjt⟩ =>
+      hjt ▸ ⟨T.orderEmbOfFin_mem rfl j, (T.orderEmbOfFin rfl).lt_iff_lt.2 hj⟩⟩
+    obtain ⟨j, rfl⟩ : t ∈ Set.range (T.orderEmbOfFin rfl) := by rwa [T.range_orderEmbOfFin]
+    exact ⟨j, (T.orderEmbOfFin rfl).lt_iff_lt.1 hlt, rfl⟩
   rw [h, card_map, Fin.card_Iio]
 
 /-- `splitHash q s` is perfect for `s`-element sets of numbers below `q`, with values below
@@ -97,12 +95,14 @@ private lemma exists_card_filter_lt (T : Finset ℕ) {k : ℕ} (hk : k < #T) :
 private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ), S ⊆ range q →
     #S = s → ∃ h ∈ splitHash q s, Set.InjOn h S ∧ ∀ x ∈ S, h x < s := by
   classical
-  induction s using Nat.strong_induction_on with | _ s ih
-  intro q S hS hcard
-  rw [splitHash]
-  split_ifs with hs
-  · exact ⟨0, mem_singleton_self _, fun x hx y hy _ => card_le_one.1 (by omega) x hx y hy,
+  intro q
+  fun_induction splitHash q s with
+  | case1 q s hs =>
+    intro S hS hcard
+    exact ⟨0, mem_singleton_self _, fun x hx y hy _ => card_le_one.1 (by omega) x hx y hy,
       fun x hx => hcard ▸ card_pos.2 ⟨x, hx⟩⟩
+  | case2 q s hs ih₁ ih₂ =>
+  intro S hS hcard
   obtain ⟨u, hu, hinj⟩ := exists_injOn_linearHash (p := hashPrime s) hS <| by
     have := (hashPrime_spec s).2.1
     rw [offDiag_card, hcard]
@@ -115,10 +115,10 @@ private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ
     omega
   have hcount' := card_filter_add_card_filter_not (s := S.image u) (· < θ)
   rw [card_image_of_injOn hinj] at hcount'
-  obtain ⟨h₁, hh₁, hinj₁, hlt₁⟩ := ih (s / 2) (by omega) (hashPrime s) {t ∈ S.image u | t < θ}
+  obtain ⟨h₁, hh₁, hinj₁, hlt₁⟩ := ih₁ {t ∈ S.image u | t < θ}
     (fun t ht => hlt t (mem_filter.1 ht).1) hcount
-  obtain ⟨h₂, hh₂, hinj₂, hlt₂⟩ := ih (s - s / 2) (by omega) (hashPrime s)
-    {t ∈ S.image u | ¬t < θ} (fun t ht => hlt t (mem_filter.1 ht).1) (by omega)
+  obtain ⟨h₂, hh₂, hinj₂, hlt₂⟩ := ih₂ {t ∈ S.image u | ¬t < θ}
+    (fun t ht => hlt t (mem_filter.1 ht).1) (by omega)
   have hmem₁ {x} (hx : x ∈ S) (h : u x < θ) : u x ∈ {t ∈ S.image u | t < θ} :=
     mem_filter.2 ⟨mem_image_of_mem u hx, h⟩
   have hmem₂ {x} (hx : x ∈ S) (h : ¬u x < θ) : u x ∈ {t ∈ S.image u | ¬t < θ} :=
@@ -129,15 +129,12 @@ private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ
   · dsimp only at hxy
     split_ifs at hxy with hx' hy' hy'
     · exact hinj hx hy (hinj₁ (hmem₁ hx hx') (hmem₁ hy hy') hxy)
-    · have := hlt₁ _ (hmem₁ hx hx')
-      omega
-    · have := hlt₁ _ (hmem₁ hy hy')
-      omega
+    · exact absurd (hlt₁ _ (hmem₁ hx hx')) (by omega)
+    · exact absurd (hlt₁ _ (hmem₁ hy hy')) (by omega)
     · exact hinj hx hy (hinj₂ (hmem₂ hx hx') (hmem₂ hy hy') (Nat.add_left_cancel hxy))
   · dsimp only
     split_ifs with hx'
-    · have := hlt₁ _ (hmem₁ hx hx')
-      omega
+    · exact (hlt₁ _ (hmem₁ hx hx')).trans_le (Nat.div_le_self s 2)
     · have := hlt₂ _ (hmem₂ hx hx')
       omega
 
@@ -145,32 +142,32 @@ private theorem exists_injOn_splitHash (s : ℕ) : ∀ (q : ℕ) (S : Finset ℕ
 private theorem card_splitHash_mul_le {K : ℕ} (hK : 9 ^ 10 ≤ 2 ^ 8 * K) (s : ℕ) :
     ∀ q, q ≠ 0 → #(splitHash q s) * s ^ 8 ≤ q * K ^ (s - 1) := by
   classical
-  induction s using Nat.strong_induction_on with | _ s ih
-  intro q hq
-  rw [splitHash]
-  split_ifs with hs
-  · interval_cases s
+  intro q
+  fun_induction splitHash q s with
+  | case1 q s hs =>
+    intro hq
+    interval_cases s
     · simp
     · simpa using Nat.one_le_iff_ne_zero.2 hq
+  | case2 q s hs ih₁ ih₂ =>
+  intro hq
   refine (Nat.mul_le_mul_right _ card_image_le).trans ?_
   rw [card_product, card_product, card_product, card_range]
   have hL := card_linearHash_le (p := hashPrime s) hq
   generalize #(linearHash (hashPrime s) q) = L at hL ⊢
   obtain ⟨hp, -, hle⟩ := hashPrime_spec s
+  have h₁ := ih₁ hp.ne_zero
+  have h₂ := ih₂ hp.ne_zero
   generalize hashPrime s = p at *
-  have h₁ := ih (s / 2) (by omega) p hp.ne_zero
-  have h₂ := ih (s - s / 2) (by omega) p hp.ne_zero
   generalize #(splitHash p (s / 2)) = N₁ at h₁
   generalize #(splitHash p (s - s / 2)) = N₂ at h₂
-  have hab : 2 * s ^ 2 ≤ 9 * (s / 2 * (s - s / 2)) := by
-    obtain ⟨k, rfl | rfl⟩ := s.even_or_odd'
-    · rw [Nat.mul_div_cancel_left k two_pos, show 2 * k - k = k by omega]
-      nlinarith
-    · rw [show (2 * k + 1) / 2 = k by omega, show 2 * k + 1 - k = k + 1 by omega]
-      nlinarith [show 1 ≤ k by omega]
   have hs' : 1 + (s / 2 - 1) + (s - s / 2 - 1) = s - 1 := by omega
+  have hab_bd : 1 ≤ s / 2 ∧ s / 2 + (s - s / 2) = s ∧ s / 2 ≤ s - s / 2 ∧
+      s - s / 2 ≤ s / 2 + 1 := by omega
   generalize s / 2 = a at *
   generalize s - a = b at *
+  have hab : 2 * s ^ 2 ≤ 9 * (a * b) := by
+    nlinarith only [hab_bd.1, hab_bd.2.1, hab_bd.2.2.1, hab_bd.2.2.2]
   have hps : p ^ 4 * s ^ 8 ≤ K * (a * b) ^ 8 := by
     refine Nat.le_of_mul_le_mul_left (c := 2 ^ 8) ?_ (by positivity)
     calc 2 ^ 8 * (p ^ 4 * s ^ 8) ≤ 2 ^ 8 * ((3 * s ^ 2) ^ 4 * s ^ 8) := by
@@ -240,6 +237,6 @@ theorem card_perfectHashFamily_le (n r : ℕ) : #(perfectHashFamily n r) ≤ n *
     _ ≤ n * (2 ^ 25) ^ (r - 1) := card_splitHash_mul_le (by norm_num) r n (by omega)
     _ ≤ n * 2 ^ (25 * r) := by
       rw [← pow_mul]
-      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right two_pos (by omega))
+      gcongr; omega
 
 end Cslib

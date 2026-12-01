@@ -210,9 +210,8 @@ private theorem computableInPolyTime_sumBlocksCode {α : Type} {enc : α ↪ Lis
     have hsuccCoinsBin := binary_mul' (const (m + 1)) hcoinsBin
     have hrange₁ : ComputableInPolyTime
         (fun a => ([], List.range (m * coins a))) enc encCode :=
-      (const []).prod <| by
-        simpa only [Function.comp_def, List.map_id'] using
-          unary_to_binary.map.comp (range.comp (unary_mul.comp ((const m).prod hcoins)))
+      (const []).prod ((range.comp (unary_mul.comp ((const m).prod hcoins))).reencodeList
+        unary_to_binary)
     have hrange₂ : ComputableInPolyTime
         (fun a => ([], (List.range (coins a)).map (fun c => c + coins a * m))) enc encCode :=
       (const []).prod <| mapWithInput (range.comp hcoins) <|
@@ -512,9 +511,9 @@ private def realSharedMulPure (m : ℕ) (x : Fin m → Bool × Bool) (tr : Order
   (fun i =>
     m • ((x i).1 * (x i).2) +
       ((orderedPairs m).map fun p =>
-        if p.1.1 = i then (tr p).1 else if p.1.2 = i then (tr p).2 else 0).sum,
-   fun i => ((orderedPairs m).map fun p => if p.1.1 = i then [(tr p).1] else []).flatten,
-   fun i => ((orderedPairs m).map fun p => if p.1.2 = i then [(tr p).2] else []).flatten)
+        if p.val.1 = i then (tr p).1 else if p.val.2 = i then (tr p).2 else 0).sum,
+   fun i => ((orderedPairs m).map fun p => if p.val.1 = i then [(tr p).1] else []).flatten,
+   fun i => ((orderedPairs m).map fun p => if p.val.2 = i then [(tr p).2] else []).flatten)
 
 /-- Deterministic extraction of `(ot_c_delta, ot_a_delta)` from one simulated `multiPartyMulSim m I`
 invocation composed with `twoPartyMulSim`. -/
@@ -526,10 +525,10 @@ private def simSharedMulPure (m : ℕ) [NeZero m] (I : Finset (Fin m))
   let rSim := MultiPartyMul.tildeR (MultiPartyMul.pivotParty I) x₀ y₀ r
   (fun i =>
     ((orderedPairs m).map fun p =>
-      if p.1.1 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.1.2] else []).flatten,
+      if p.val.1 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.val.2] else []).flatten,
    fun i =>
     ((orderedPairs m).map fun p =>
-      if p.1.2 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.1.1] else []).flatten)
+      if p.val.2 = i then [MultiPartyMul.matrixOfCoins x₀ rSim i p.val.1] else []).flatten)
 
 /-- Step 2 accumulator `(wires, ot_coins, ot_ans)`. -/
 private abbrev Step2Acc (m : ℕ) : Type :=
@@ -883,9 +882,8 @@ private theorem computableInPolyTime_buildOutItems {α : Type} {input : α ↪ L
   have ha_shares : ComputableInPolyTime
       (fun p : α × ℕ => fun s : Fin m =>
         ((wires p.1) s).getD ((outputs p.1).getD (r.val * k p.1 + p.2) 0) false)
-      (encPair input encUnary) (encPi encBool) := by
-    refine pi fun s => ?_
-    exact listGetD_binary (encA := encBool) false
+      (encPair input encUnary) (encPi encBool) :=
+    pi fun s => listGetD_binary (encA := encBool) false
       (((pi_apply encBits s).comp hwires).comp (fst input encUnary)) hwIdx
   have hy_bit : ComputableInPolyTime
       (fun p : α × ℕ => if r ∈ I then (y_bits p.1 r).getD p.2 false else false)
@@ -923,8 +921,7 @@ private theorem isOraclePPTOn_realOutCore (m : ℕ) [NeZero m] :
     (tagEncoding := encFinite (OutItem m))
     (tag := id) (branch := fun item _ => realOutCore m item) id' ?_).congr
     fun _ _ _ _ => rfl
-  intro item
-  exact (((isOraclePPTOn_realPairsCalls m (orderedPairs m)).preprocess
+  exact fun item => (((isOraclePPTOn_realPairsCalls m (orderedPairs m)).preprocess
     (const (fun s => (item.2.1 s, GMWCircuit.constShare true s)))).map
     (of_finite (fun tr =>
       finishOutStep m item.1
@@ -943,8 +940,7 @@ private theorem isPPTOn_simOutCore (m : ℕ) [NeZero m] (I : Finset (Fin m)) :
     (tag := id) (branch := fun item _ => simOutCore m I item)
     ComputableInPolyTime.id' ?_).congr
     fun _ => rfl
-  intro item
-  exact isPPTOn_simMulCore m (encStep3Acc m) I item.2.2 _ (finishOutStep m item.1)
+  exact fun item => isPPTOn_simMulCore m (encStep3Acc m) I item.2.2 _ (finishOutStep m item.1)
 
 /-- Single Step 3 output-coordinate transition in `realRunWord`. -/
 private noncomputable def realOutStep (m : ℕ) [NeZero m] (item : OutItem m) (acc : Step3Acc m) :

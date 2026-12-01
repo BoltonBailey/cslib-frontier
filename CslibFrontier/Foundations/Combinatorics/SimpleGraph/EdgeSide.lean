@@ -52,8 +52,7 @@ variable {T : SimpleGraph V}
 
 theorem mem_edgeSide {u v x : V} :
     x ∈ edgeSide T u v ↔ (T.deleteEdges {s(u, v)}).Reachable u x := by
-  unfold edgeSide
-  simp
+  simp [edgeSide]
 
 theorem mem_edgeSide_self (u v : V) : u ∈ edgeSide T u v :=
   mem_edgeSide.mpr (Reachable.refl u)
@@ -66,72 +65,46 @@ theorem notMem_edgeSide_of_isAcyclic (hT : T.IsAcyclic) {u v : V} (huv : T.Adj u
 theorem mem_edgeSide_swap (hT : T.IsTree) {u v : V} (huv : T.Adj u v) (x : V) :
     x ∈ edgeSide T v u ↔ x ∉ edgeSide T u v := by
   rw [mem_edgeSide, mem_edgeSide, Sym2.eq_swap]
-  have hbr := isAcyclic_iff_forall_adj_isBridge.mp hT.isAcyclic huv
-  rw [isBridge_iff] at hbr
-  constructor
-  · intro hv hu
-    exact hbr (hu.trans hv.symm)
-  · intro hu
-    -- Every vertex reaches `u` or `v` in `T - uv`.
-    have key : ∀ a b (q : T.Walk a b), ((T.deleteEdges {s(u, v)}).Reachable u b ∨
-        (T.deleteEdges {s(u, v)}).Reachable v b) →
-        ((T.deleteEdges {s(u, v)}).Reachable u a ∨ (T.deleteEdges {s(u, v)}).Reachable v a) := by
-      intro a b q
-      induction q with
-      | nil => exact id
-      | @cons a c b hac q ih =>
-        intro hb
-        by_cases he : s(a, c) = s(u, v)
-        · rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-          · exact Or.inl (Reachable.refl _)
-          · exact Or.inr (Reachable.refl _)
-        · have hadj : (T.deleteEdges {s(u, v)}).Adj c a := by
-            rw [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_swap]
-            exact ⟨hac.symm, he⟩
-          exact (ih hb).imp (fun h => h.trans hadj.reachable) (fun h => h.trans hadj.reachable)
-    obtain ⟨q⟩ := hT.connected.preconnected x u
-    exact (key x u q (Or.inl (Reachable.refl u))).resolve_left hu
+  have hbr := isBridge_iff.mp (isAcyclic_iff_forall_adj_isBridge.mp hT.isAcyclic huv)
+  refine ⟨fun hv hu => hbr (hu.trans hv.symm), fun hu => ?_⟩
+  by_contra hv
+  obtain ⟨p, hp⟩ := (hT.connected u x).exists_isPath
+  exact hp.isTrail.notMem_edges_of_not_reachable hbr (fun h => hv h.symm)
+    (p.mem_edges_of_not_reachable_deleteEdges hu)
 
 /-- In a tree, the side of `vu` containing `v` is the complement of the side of `uv` containing
 `u`. -/
 theorem edgeSide_swap [DecidableEq V] (hT : T.IsTree) {u v : V} (huv : T.Adj u v) :
     edgeSide T v u = (edgeSide T u v)ᶜ := by
   ext x
-  rw [Finset.mem_compl]
-  exact mem_edgeSide_swap hT huv x
+  simp [mem_edgeSide_swap hT huv x]
 
 /-- Along a path in a forest, the start and the end of the path lie on the two sides of each of
 its darts. -/
 theorem mem_edgeSide_of_mem_darts (hT : T.IsAcyclic) {s t : V} {p : T.Walk s t}
     (hp : p.IsPath) {d : T.Dart} (hd : d ∈ p.darts) :
     s ∈ edgeSide T d.fst d.snd ∧ t ∉ edgeSide T d.fst d.snd := by
-  have hbr := isAcyclic_iff_forall_adj_isBridge.mp hT d.adj
-  rw [isBridge_iff] at hbr
+  have hbr := isBridge_iff.mp (isAcyclic_iff_forall_adj_isBridge.mp hT d.adj)
   have key : ∀ a b (q : T.Walk a b), q.IsPath → ∀ d ∈ q.darts,
       (T.deleteEdges {s(d.fst, d.snd)}).Reachable d.fst a ∧
         (T.deleteEdges {s(d.fst, d.snd)}).Reachable d.snd b := by
     intro a b q
     induction q with
-    | nil => intro _ d hd; simp at hd
+    | nil => simp
     | @cons a a' b haa' q ih =>
-      intro hp d hd
-      rw [Walk.cons_isPath_iff] at hp
-      rw [Walk.darts_cons, List.mem_cons] at hd
-      rcases hd with rfl | hd
-      · refine ⟨Reachable.refl _, ?_⟩
-        rw [reachable_deleteEdges_iff_exists_walk]
-        exact ⟨q, fun h => hp.2 (q.fst_mem_support_of_mem_edges h)⟩
-      · obtain ⟨h1, h2⟩ := ih hp.1 d hd
-        refine ⟨?_, h2⟩
-        have hne : s(a, a') ≠ s(d.fst, d.snd) := by
-          intro h
-          rcases Sym2.eq_iff.mp h with ⟨h', _⟩ | ⟨h', _⟩
-          · exact hp.2 (h' ▸ q.dart_fst_mem_support_of_mem_darts hd)
-          · exact hp.2 (h' ▸ q.dart_snd_mem_support_of_mem_darts hd)
+      rw [Walk.cons_isPath_iff, Walk.darts_cons]
+      rintro ⟨hp1, hp2⟩ d hd
+      rcases List.mem_cons.mp hd with rfl | hd
+      · exact ⟨.refl _, reachable_deleteEdges_iff_exists_walk.mpr
+          ⟨q, fun h => hp2 (q.fst_mem_support_of_mem_edges h)⟩⟩
+      · obtain ⟨h1, h2⟩ := ih hp1 d hd
+        have hne : s(a, a') ≠ s(d.fst, d.snd) := fun h =>
+          (Sym2.eq_iff.mp h).elim
+            (fun ⟨h', _⟩ => hp2 (h' ▸ q.dart_fst_mem_support_of_mem_darts hd))
+            fun ⟨h', _⟩ => hp2 (h' ▸ q.dart_snd_mem_support_of_mem_darts hd)
         have hadj : (T.deleteEdges {s(d.fst, d.snd)}).Adj a' a := by
-          rw [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_swap]
-          exact ⟨haa'.symm, hne⟩
-        exact h1.trans hadj.reachable
+          simpa only [deleteEdges_adj, Set.mem_singleton_iff, Sym2.eq_swap] using ⟨haa'.symm, hne⟩
+        exact ⟨h1.trans hadj.reachable, h2⟩
   obtain ⟨h1, h2⟩ := key s t p hp d hd
   exact ⟨mem_edgeSide.mpr h1, fun h => hbr ((mem_edgeSide.mp h).trans h2.symm)⟩
 
@@ -142,11 +115,11 @@ theorem Reachable.mem_iff_of_forall_adj {u v x y : V} {S : Finset V}
     (hS : ∀ ⦃a b : V⦄, T.Adj a b → s(a, b) ≠ s(u, v) → (a ∈ S ↔ b ∈ S)) :
     x ∈ S ↔ y ∈ S := by
   rw [reachable_iff_reflTransGen] at h
-  induction h with
-  | refl => exact Iff.rfl
-  | tail _ hbc ih =>
-    rw [deleteEdges_adj, Set.mem_singleton_iff] at hbc
-    exact ih.trans (hS hbc.1 hbc.2)
+  refine Relation.reflTransGen_le_of_equivalence_of_le
+    ((Equivalence.of_isEquiv Iff).comap (fun a : V => a ∈ S)) ?_ x y h
+  intro a b hab
+  rw [deleteEdges_adj, Set.mem_singleton_iff] at hab
+  exact hS hab.1 hab.2
 
 /-- A criterion for the side of a tree edge: if `S` contains `u`, misses `v`, and no other edge of
 the tree `T` crosses `S`, then `S` is the side of `uv` containing `u`. -/

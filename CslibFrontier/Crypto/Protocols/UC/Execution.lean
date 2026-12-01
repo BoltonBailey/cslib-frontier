@@ -54,13 +54,17 @@ evaluated at `κ` plus the adversary's budget.
 
 * `Cslib.Crypto.Protocols.UC.partySpec`, `Cslib.Crypto.Protocols.UC.netSpec`,
   `Cslib.Crypto.Protocols.UC.protocolSpec`, `Cslib.Crypto.Protocols.UC.execSpec`: the ports.
+* `Cslib.Crypto.Protocols.UC.queryParty`, `Cslib.Crypto.Protocols.UC.queryAdv`,
+  `Cslib.Crypto.Protocols.UC.queryNet`: named query helpers on the party, adversary, and network
+  ports.
 * `Cslib.Crypto.Protocols.UC.Protocol`, `Cslib.Crypto.Protocols.UC.IdealFunctionality`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.toProtocol`, `Cslib.Crypto.Protocols.UC.Adversary`,
   `Cslib.Crypto.Protocols.UC.Environment`: the participants of the execution.
 * `Cslib.Crypto.Protocols.UC.RoutedNetQ`, `Cslib.Crypto.Protocols.UC.RoutedNetR`,
   `Cslib.Crypto.Protocols.UC.ExecAdversary`: the network port of a protocol behind
   static-corruption routing, and the adversaries that talk to it.
-* `Cslib.Crypto.Protocols.UC.corruptRouter`, `Cslib.Crypto.Protocols.UC.liftNet`,
+* `Cslib.Crypto.Protocols.UC.routeNet`, `Cslib.Crypto.Protocols.UC.routedPure`,
+  `Cslib.Crypto.Protocols.UC.corruptRouter`, `Cslib.Crypto.Protocols.UC.liftNet`,
   `Cslib.Crypto.Protocols.UC.liftAdversary`: static-corruption routing and the adversary's place in
   front of the network port.
 * `Cslib.Crypto.Protocols.UC.execMachine`, `Cslib.Crypto.Protocols.UC.exec`,
@@ -74,6 +78,12 @@ evaluated at `κ` plus the adversary's budget.
 
 * `Cslib.Crypto.Protocols.UC.handle_corruptRouter_map_state`: state representations of protocol
   machines lift through `corruptRouter`.
+* `Cslib.Crypto.Protocols.UC.corruptRouter_invariant_of_mem_support_runFrom`: reflexive, transitive
+  per-activation state invariants lift through `corruptRouter` and multi-step `runFrom` runs.
+* `Cslib.Crypto.Protocols.UC.runFrom_liftNet_map_state`: network-port state representations factor
+  `liftNet` runs through a network-interface machine.
+* `Cslib.Crypto.Protocols.UC.runFrom_liftNet_bind_of_pure`: deterministic prefix simplification for
+  `liftNet (m >>= g)` against a protocol-interface machine.
 * `Cslib.Crypto.Protocols.UC.advantage_self`, `Cslib.Crypto.Protocols.UC.advantage_comm`,
   `Cslib.Crypto.Protocols.UC.advantage_triangle`: the advantage is a pseudometric on executions.
 * `Cslib.Crypto.Protocols.UC.SimPolyBound.refl`, `Cslib.Crypto.Protocols.UC.SimPolyBound.trans`:
@@ -109,6 +119,23 @@ abbrev protocolSpec (n : ℕ) (In Out NetQ NetR : Type) : (Fin n × In) ⊕ NetQ
 /-- The ports of an execution seen by the environment: the party port and the adversary port. -/
 abbrev execSpec (n : ℕ) (In Out AdvQ AdvR : Type) : (Fin n × In) ⊕ AdvQ → Type :=
   partySpec n In Out ⊕ₒ netSpec AdvQ AdvR
+
+/-- Library infrastructure (no cited result): query party `i` with input `x` on the party port of an
+execution or protocol interface (`execSpec` / `protocolSpec`). -/
+abbrev queryParty {n : ℕ} {In Out AdvQ AdvR : Type} (i : Fin n) (x : In) :
+    ProbOracleComp (execSpec n In Out AdvQ AdvR) (Option Out) :=
+  ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR) (.inl (i, x))
+
+/-- Library infrastructure (no cited result): send query `q` to the adversary (or network) port of
+an execution or protocol interface (`execSpec` / `protocolSpec`). -/
+abbrev queryAdv {n : ℕ} {In Out AdvQ AdvR : Type} (q : AdvQ) :
+    ProbOracleComp (execSpec n In Out AdvQ AdvR) AdvR :=
+  ProbOracleComp.query (spec := execSpec n In Out AdvQ AdvR) (.inr q)
+
+/-- Library infrastructure (no cited result): send query `q` on a standalone network port
+(`netSpec NetQ NetR`). -/
+abbrev queryNet {NetQ NetR : Type} (q : NetQ) : ProbOracleComp (netSpec NetQ NetR) NetR :=
+  ProbOracleComp.query (spec := netSpec NetQ NetR) q
 
 /-! ### Participants -/
 
@@ -172,6 +199,40 @@ section Execution
 
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
 
+/-- Network-side static-corruption routing over a monad `m`: an adversary-routed input
+`.inl (i, x)` reaches `onIn i x` only when `i ∈ C` (returning `.inl none` otherwise), and a
+network query `.inr q` is forwarded to `onBack q`. -/
+@[expose] def routeNet {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR) :
+    RoutedNetQ n In NetQ → m (RoutedNetR Out NetR)
+  | .inl (i, x) => if i ∈ C then Sum.inl <$> onIn i x else pure (.inl none)
+  | .inr q => Sum.inr <$> onBack q
+
+/-- Library infrastructure (no cited result): `routeNet` on an adversary-routed party input runs
+`onIn` for corrupted parties and refuses honest parties. -/
+@[simp] theorem routeNet_inl {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
+    (i : Fin n) (x : In) :
+    routeNet C onIn onBack (.inl (i, x)) =
+      if i ∈ C then Sum.inl <$> onIn i x else pure (.inl none) := rfl
+
+/-- Library infrastructure (no cited result): `routeNet` on a network query forwards to `onBack`
+and wraps the reply in `Sum.inr`. -/
+@[simp] theorem routeNet_inr {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
+    (q : NetQ) :
+    routeNet C onIn onBack (.inr q) = Sum.inr <$> onBack q := rfl
+
+/-- Static-corruption routing, for corrupted parties `C`, of a functionality given by pure step
+functions `onIn` (party inputs) and `onBack` (backdoor queries): an input to a corrupted party runs
+the party's step, an input to an honest party is refused, and a backdoor query runs the backdoor
+step. -/
+@[expose] def routedPure {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
+    (q : RoutedNetQ n In BackQ) (s : S) : RoutedNetR Out BackR × S :=
+  Id.run ((routeNet (m := StateM S) C (fun i x => StateT.mk fun s => pure (onIn i x s))
+    (fun b => StateT.mk fun s => pure (onBack b s)) q).run s)
+
 /-- Static-corruption routing. The environment's input `(i, x)` reaches party `i` only when `i` is
 honest; the adversary's `.inl (i, x)` reaches party `i` only when `i` is corrupted; every other
 network query of the adversary is forwarded to the protocol. -/
@@ -183,9 +244,48 @@ network query of the adversary is forwarded to the protocol. -/
   init := P.init
   handle
     | .inl (i, x) => if i ∈ C then pure none else P.handle (.inl (i, x))
-    | .inr (.inl (i, x)) =>
-        if i ∈ C then Sum.inl <$> P.handle (.inl (i, x)) else pure (.inl none)
-    | .inr (.inr q) => Sum.inr <$> P.handle (.inr q)
+    | .inr q => routeNet C (fun i x => P.handle (.inl (i, x))) (fun b => P.handle (.inr b)) q
+
+/-- Library infrastructure (no cited result): on an honest party query (`i ∉ C`), `corruptRouter`
+forwards the activation to `P`. -/
+@[simp] theorem corruptRouter_handle_inl_of_notMem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∉ C) (x : In) :
+    (corruptRouter C P).handle (.inl (i, x)) = P.handle (.inl (i, x)) := by
+  simp only [corruptRouter, hi, ↓reduceIte]
+
+/-- Library infrastructure (no cited result): on a corrupted party query (`i ∈ C`),
+`corruptRouter` returns `none` without changing `P`'s state. -/
+@[simp] theorem corruptRouter_handle_inl_of_mem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∈ C) (x : In) :
+    (corruptRouter C P).handle (.inl (i, x)) = pure none := by
+  simp only [corruptRouter, hi, ↓reduceIte]
+  rfl
+
+/-- Library infrastructure (no cited result): on an adversary-routed query to a corrupted party
+(`i ∈ C`), `corruptRouter` forwards to `P`'s party port and wraps the reply in `Sum.inl`. -/
+@[simp] theorem corruptRouter_handle_inr_inl_of_mem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∈ C) (x : In) :
+    (corruptRouter C P).handle (.inr (.inl (i, x))) = Sum.inl <$> P.handle (.inl (i, x)) := by
+  simp only [corruptRouter, routeNet, hi, ↓reduceIte]
+
+/-- Library infrastructure (no cited result): on an adversary-routed query to an honest party
+(`i ∉ C`), `corruptRouter` returns `.inl none` without changing `P`'s state. -/
+@[simp] theorem corruptRouter_handle_inr_inl_of_notMem (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∉ C) (x : In) :
+    (corruptRouter C P).handle (.inr (.inl (i, x))) = pure (.inl none) := by
+  simp only [corruptRouter, routeNet, hi, ↓reduceIte]
+  rfl
+
+/-- Library infrastructure (no cited result): on a network query `.inr q`, `corruptRouter` forwards
+to `P`'s network port and wraps the reply in `Sum.inr`. -/
+@[simp] theorem corruptRouter_handle_inr_inr (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (q : NetQ) :
+    (corruptRouter C P).handle (.inr (.inr q)) = Sum.inr <$> P.handle (.inr q) := rfl
 
 /-- Intertwining two protocol machines intertwines their `corruptRouter` wrappers for any static
 corruption set `C`. -/
@@ -198,23 +298,97 @@ theorem handle_corruptRouter_map_state (C : Finset (Fin n))
       Prod.map _root_.id f <$> ((corruptRouter C P₂).handle q).run s := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run_pure, map_pure, Prod.map_apply,
-        _root_.id_eq]
-    · simp only [corruptRouter, hi, ↓reduceIte, h (Sum.inl (i, x)) s]
+    · simp only [corruptRouter_handle_inl_of_mem C _ hi]
+      erw [StateT.run_pure, StateT.run_pure]
+      exact (map_pure (Prod.map _root_.id f) (none, s)).symm
+    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
+      exact h (Sum.inl (i, x)) s
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run_map]
-      rw [h (Sum.inl (i, x)) s, Functor.map_map, Functor.map_map]
+    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
+      erw [StateT.run_map, StateT.run_map, h (Sum.inl (i, x)) s, Functor.map_map, Functor.map_map]
       rfl
-    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run_pure, map_pure, Prod.map_apply,
-        _root_.id_eq]
-  · simp only [corruptRouter, StateT.run_map]
-    rw [h (Sum.inr q) s, Functor.map_map, Functor.map_map]
+    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+      erw [StateT.run_pure, StateT.run_pure]
+      exact (map_pure (Prod.map _root_.id f) (Sum.inl none, s)).symm
+  · simp only [corruptRouter_handle_inr_inr]
+    erw [StateT.run_map, StateT.run_map, h (Sum.inr q) s, Functor.map_map, Functor.map_map]
     rfl
+
+/-- Lifts a reflexive, transitive per-activation relation `R` from single steps of `P` through
+`corruptRouter C P` and any multi-step execution `runFrom prog s`. -/
+theorem corruptRouter_invariant_of_mem_support_runFrom {α : Type} (C : Finset (Fin n))
+    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (R : P.State → P.State → Prop) (hrefl : ∀ s, R s s)
+    (htrans : ∀ {a b c}, R a b → R b c → R a c)
+    (hsingle : ∀ q₀ s r,
+      r ∈ (Machine.closeEval ((P.handle q₀).run s)).support → R s r.2)
+    (prog : ProbOracleComp
+      (protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) α)
+    (s : P.State) {x : α × P.State}
+    (hx : x ∈ (Machine.closeEval ((corruptRouter C P).runFrom prog s)).support) :
+    R s x.2 := by
+  refine Machine.mem_support_closeEval_runFrom_invariant
+    (corruptRouter C P) (fun _ => True) R hrefl htrans prog
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) s hx ?_
+  intro q s' y _ hy
+  rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | bq⟩
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inl_of_mem C P hi] at hy
+      rw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+      subst hy; exact hrefl s'
+    · rw [corruptRouter_handle_inl_of_notMem C P hi] at hy
+      exact hsingle (.inl (i, inp)) s' y hy
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inr_inl_of_mem C P hi] at hy
+      erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+      rcases hy with ⟨r, hr, rfl⟩
+      exact hsingle (.inl (i, inp)) s' r hr
+    · rw [corruptRouter_handle_inr_inl_of_notMem C P hi] at hy
+      erw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+      subst hy; exact hrefl s'
+  · rw [corruptRouter_handle_inr_inr] at hy
+    erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+    rcases hy with ⟨r, hr, rfl⟩
+    exact hsingle (.inr bq) s' r hr
 
 /-- A program calling only the network port, as a program calling the ports of a protocol. -/
 abbrev liftNet {α : Type} (program : ProbOracleComp (netSpec NetQ NetR) α) :
     ProbOracleComp (protocolSpec n In Out NetQ NetR) α :=
   Machine.liftRightProgram (partySpec n In Out) program
+
+/-- Running a network-port program `liftNet program` against a protocol-interface machine `M₁`
+from `f s` factors through a network-interface machine `M₂` whenever `f` intertwines `M₁`'s
+network-port handler (`M₁.handle (.inr q)`) with `M₂.handle q`. -/
+theorem runFrom_liftNet_map_state {ιI : Type} {I : ιI → Type} {α : Type}
+    (M₁ : Machine I (protocolSpec n In Out NetQ NetR))
+    (M₂ : Machine I (netSpec NetQ NetR))
+    (f : M₂.State → M₁.State)
+    (h : ∀ q s, (M₁.handle (.inr q)).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s)
+    (program : ProbOracleComp (netSpec NetQ NetR) α) (s : M₂.State) :
+    M₁.runFrom (liftNet program) (f s) = Prod.map _root_.id f <$> M₂.runFrom program s := by
+  let M₁' : Machine I (netSpec NetQ NetR) :=
+    { State := M₁.State
+      init := M₁.init
+      handle := fun q => M₁.handle (.inr q) }
+  have hlift : M₁.runFrom (liftNet program) (f s) = M₁'.runFrom program (f s) := by
+    simp only [Machine.runFrom, liftNet, Machine.liftRightProgram, OracleComp.interpret_interpret]
+    congr 2
+    funext q
+    rcases q with k | q
+    · simp only [sumHandler, OracleComp.interpret_query, Machine.handler]
+    · simp only [sumHandler, ProbOracleComp.query, OracleComp.interpret_query, Machine.handler, M₁']
+  rw [hlift]
+  exact Machine.runFrom_map_state M₁' M₂ f h program s
+
+/-- If the prefix `m` of a network-port program returns `(x, f')` deterministically against a
+protocol-interface machine `R`, then `liftNet (m >>= g)` continues from `f'` with `g x`. -/
+theorem runFrom_liftNet_bind_of_pure {α β : Type}
+    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {m : ProbOracleComp (netSpec NetQ NetR) α} (g : α → ProbOracleComp (netSpec NetQ NetR) β)
+    {f f' : R.State} {x : α} (h : R.runFrom (liftNet m) f = pure (x, f')) :
+    R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
+  dsimp only [liftNet] at h ⊢
+  rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
 adversary's activations call the network port. -/
@@ -228,6 +402,46 @@ protocol. -/
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ)
     (C : Finset (Fin n)) : Machine OracleSpec.empty (execSpec n In Out AdvQ AdvR) :=
   (liftAdversary (A κ C)).comp (corruptRouter C (π κ C))
+
+/-- Library infrastructure (no cited result): an honest party query (`i ∉ C`) to `execMachine`
+bypasses the adversary, runs `π κ C` on party `i`, and leaves the adversary's state unchanged. -/
+theorem execMachine_handle_inl_of_notMem (π : Protocol n In Out NetQ NetR)
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ) (C : Finset (Fin n))
+    {i : Fin n} (hi : i ∉ C) (x : In) (s : (execMachine π A κ C).State) :
+    ((execMachine π A κ C).handle (.inl (i, x))).run s =
+      (fun p : Option Out × (π κ C).State =>
+        ((p.1, (s.1, p.2)) : Option Out × (execMachine π A κ C).State)) <$>
+        ((π κ C).handle (.inl (i, x))).run s.2 := by
+  rcases s with ⟨sA, sP⟩
+  change Equiv.prodAssoc _ _ _ <$> (corruptRouter C (π κ C)).runFrom
+    ((StateT.lift (queryParty i x)).run sA) sP = _
+  simp only [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
+    corruptRouter_handle_inl_of_notMem C (π κ C) hi]
+  exact Functor.map_map _ _ _
+
+/-- Library infrastructure (no cited result): a corrupted party query (`i ∈ C`) to `execMachine`
+returns `none` without invoking the adversary or changing either state. -/
+@[simp] theorem execMachine_handle_inl_of_mem (π : Protocol n In Out NetQ NetR)
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ) (C : Finset (Fin n))
+    {i : Fin n} (hi : i ∈ C) (x : In) :
+    (execMachine π A κ C).handle (.inl (i, x)) = pure none := by
+  funext ⟨sA, sP⟩
+  change Equiv.prodAssoc _ _ _ <$> (corruptRouter C (π κ C)).runFrom
+    ((StateT.lift (queryParty i x)).run sA) sP = pure (none, (sA, sP))
+  simp only [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query,
+    corruptRouter_handle_inl_of_mem C (π κ C) hi, StateT.run_pure, map_pure]
+  rfl
+
+/-- Library infrastructure (no cited result): an adversary query `q` to `execMachine` runs
+`(A κ C).handle q` lifted onto the network port against `corruptRouter C (π κ C)` and reassociates
+the resulting state pair. -/
+theorem execMachine_handle_inr (π : Protocol n In Out NetQ NetR)
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ) (C : Finset (Fin n))
+    (q : AdvQ) (s : (execMachine π A κ C).State) :
+    ((execMachine π A κ C).handle (.inr q)).run s =
+      (fun (((r, sA), sP) : (AdvR × (A κ C).State) × (corruptRouter C (π κ C)).State) =>
+        ((r, (sA, sP)) : AdvR × (execMachine π A κ C).State)) <$>
+        (corruptRouter C (π κ C)).runFrom (liftNet (((A κ C).handle q).run s.1)) s.2 := rfl
 
 /-- The UC execution experiment: the environment's output bit when it interacts with protocol `π`
 and adversary `A`, with corrupted parties `C`, security parameter `κ` and auxiliary input `z`. -/

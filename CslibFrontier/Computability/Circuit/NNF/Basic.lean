@@ -31,14 +31,17 @@ These are the definitions of [ArenasBroadrickLiewVanDenBroeck2026, Section 3.1],
 leaves also allowed, as in [Darwiche2001]. Allowing constants only enlarges the class against
 which lower bounds hold.
 
-**Relation to `DecomposableDAG`.** `Cslib.Circuits.DecomposableDAG`
-(`CslibFrontier/Computability/Circuit/Decomposable.lean`) is a semantic model of *smooth* DNNF:
-every union's children share its scope. NNF circuits here need not be smooth, and smoothing a DNNF
-can cost more than a constant factor in size, so size lower bounds for `DecomposableDAG` do not
-transfer to the paper's DNNF size. This file therefore keeps a separate syntactic model with literal
-leaves, explicit node sharing and size counting every node. The certificate argument of `NNF.Occurs`
-(`CslibFrontier/Computability/Circuit/NNF/Rectangle.lean`) is the unsmoothed counterpart of
-`DecomposableDAG.Occurs`.
+**Relation to `DecomposableDAG` and `Circuit.IsDeterministicDecomposable`.**
+`Cslib.Circuits.DecomposableDAG` (`CslibFrontier/Computability/Circuit/Decomposable.lean`) is the
+semantic model of (not necessarily smooth) decomposable DAGs over an arbitrary alphabet. Every
+decomposable NNF embeds into it on the same node set via
+`NNF.IsDecomposable.toDecomposableDAG` (`CslibFrontier/Computability/Circuit/NNF/Rectangle.lean`),
+preserving acceptance and determinism, and specializing the general multi-partition rectangle cover
+theorem to DNNF size. Every NNF on `Fin n` also compiles into a De Morgan straight-line circuit
+via `NNF.toCircuit` (`CslibFrontier/Computability/Circuit/Boolean/DeterministicDecomposable.lean`),
+mapping d-DNNFs into `Circuit.IsDeterministicDecomposable` and hence into syntactically multilinear
+arithmetic circuits (`NNF.exists_syntacticallyMultilinear`). This file keeps the syntactic NNF
+model with literal leaves, explicit node sharing and node-count size matching the paper.
 
 Evaluation and variable sets are both instances of one bottom-up fold (`NNF.fold`, with the
 unfolding equation `NNF.fold_eq`), defined by structural recursion on a bound for the node
@@ -181,10 +184,8 @@ theorem eval_or {x : ι → Bool} {v l r : N} (h : C.gate v = .or l r) :
 /-- **Induction on nodes**: a property holding at every node whose children satisfy it holds at
 every node. -/
 theorem induction_on {P : N → Prop}
-    (h : ∀ v, (∀ u, C.rank u < C.rank v → P u) → P v) (v : N) : P v := by
-  obtain ⟨n, hn⟩ : ∃ n, C.rank v = n := ⟨_, rfl⟩
-  induction n using Nat.strong_induction_on generalizing v with
-  | _ n ih => exact h v fun u hu => ih (C.rank u) (hn ▸ hu) u rfl
+    (h : ∀ v, (∀ u, C.rank u < C.rank v → P u) → P v) (v : N) : P v :=
+  (_root_.measure C.rank).wf.induction v h
 
 section Vars
 

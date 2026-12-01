@@ -74,6 +74,7 @@ noncomputable def bernoulliStructure (p : (Σ l, L.Relations l) → I) (n : ℕ)
 theorem bernoulliStructure_eq_map (p : (Σ l, L.Relations l) → I) (n : ℕ) [Fintype (Atom L n)] :
     bernoulliStructure p n = (PMF.pi fun a : Atom L n => PMF.coin (p a.1)).map atomStructure := by
   rw [bernoulliStructure]
+  dsimp only
   congr
   exact Subsingleton.elim _ _
 
@@ -138,13 +139,8 @@ theorem not_zero_one_law_bernoulliStructure_of_nullary {p : (Σ l, L.Relations l
       Tendsto (fun n => sentenceProb (bernoulliStructure p n) φ) atTop (nhds 0) ∨
         Tendsto (fun n => sentenceProb (bernoulliStructure p n) φ) atTop (nhds 1) := by
   intro h
-  have hconst : (fun n => sentenceProb (bernoulliStructure p n)
-      (Relations.formula R Fin.elim0)) = fun _ => (p ⟨0, R⟩ : ℝ) :=
-    funext (sentenceProb_bernoulliStructure_nullary p R)
-  rcases h (Relations.formula R Fin.elim0) with h | h <;> rw [hconst] at h <;>
-    have := tendsto_nhds_unique tendsto_const_nhds h
-  · exact hp0.ne' this
-  · exact hp1.ne this
+  simpa only [sentenceProb_bernoulliStructure_nullary, tendsto_const_nhds_iff,
+    hp0.ne', hp1.ne, or_self] using h (Relations.formula R Fin.elim0)
 
 /-- **Nullary relation symbols break the 0-1 law.** If `L` has a nullary relation symbol `R`,
 then the sentence `R` holds in the uniform random structure on `Fin n` with probability exactly

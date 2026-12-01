@@ -15,50 +15,51 @@ import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 
 /-!
-# Finding negative triangles from detection, and all pairs on negative triangles
+# Finding negative triangles and all-pairs negative triangles in `FreeM Q` (intermediate steps)
 
-The first two steps of the reduction of Vassilevska Williams and Williams from the (min,+) product
-to negative triangle detection, as programs in the query model `FreeM Q` that call subroutines.
+This module formalizes only the `FreeM Q` subroutine call-count steps after Vassilevska Williams
+and Williams Lemmas 4.1 and 4.2, with pure matrix slicing, edge masking, loops, and bookkeeping
+uncharged. It is **not** a Word-RAM running-time reduction; the faithful Word-RAM realization with
+charged data movement, in-place masking, and bit-length-aware costs remains open in `#3076`.
 
-* **Finding from detection** (Lemma 4.1). `Cslib.Query.findNegTri det L` finds a negative
+* **Finding from detection** (after Lemma 4.1). `Cslib.Query.findNegTri det L` finds a negative
   triangle in a tripartite graph with three parts of size `2 ^ L`, or reports that there is none,
   using a detection subroutine `det`. It halves each part, runs `det` on the `8` induced
   sub-instances, and recurses into one sub-instance on which `det` answers yes; on parts of size
-  `1` it calls `det` once. If every call of `det m` with `m ≠ 0` costs at most `τ m`, the program
-  costs at most `findNegTriCost τ L = τ 1 + ∑_{l < L} 8 τ (2 ^ l)`. For `τ m = c m ^ e` with
-  `e ≥ 1` this is at most `8 c (2 ^ L) ^ e` (`Cslib.Query.findNegTriCost_rpow_le` in
-  `NegTriangleSubcubic`), the paper's `T'(n) = O(T(n))`.
-* **All pairs on negative triangles** (the pairs form of Lemma 4.2). Lemma 4.2 outputs a maximal
-  set of negative triangles with distinct `I`–`J` pairs; the paper notes that in particular it
-  determines the pairs that lie on a negative triangle, and this is the form formalized here.
+  `1` it calls `det` once. If every call of `det m` with `m ≠ 0` on matrices satisfying entry
+  predicates `pA`, `pB`, `pC` costs at most `τ m`, the program costs at most
+  `findNegTriCost τ L = τ 1 + ∑_{l < L} 8 τ (2 ^ l)` (`cost_findNegTri_le_of_det_cost_le`).
+* **All pairs on negative triangles** (after the pairs form of Lemma 4.2). Lemma 4.2 outputs a
+  maximal set of negative triangles with distinct `I`–`J` pairs; the paper notes that in particular
+  it determines the pairs that lie on a negative triangle, and this is the form formalized here.
   `Cslib.Query.allPairsNegTri find` decides, for every pair `(x, y)`, whether it lies on a
   negative triangle, in a graph whose parts are `Fin t × κ` (`t` blocks of size `|κ|`). For every
   triple of blocks it repeatedly calls the finding subroutine `find` on the sub-instance induced
   by the three blocks, records the pair of each triangle found and removes that edge (sets the
   `I`–`J` weight to `⊤`), until `find` reports none. Every successful call removes a new edge, so
-  there are at most `t ^ 3 + (t |κ|) ^ 2` calls in total: with `n = t |κ|` vertices per part this
-  is `t ^ 3 + n ^ 2` calls on instances with `n / t` vertices per part.
+  there are at most `t ^ 3 + (t |κ|) ^ 2` calls in total (`cost_allPairsNegTri_le_of_find_cost_le`),
+  assuming `pC 0` so edge masking preserves `pC`.
 
-Correctness assumes that the subroutine is correct under the given oracle; the cost bounds hold
-under every oracle (given nonnegative per-call bounds, since a call that is skipped costs `0`).
+Correctness assumes that the subroutine is correct under the given oracle on inputs matching the
+entry predicates `pA`, `pB`, `pC`; the cost bounds hold under every oracle (given nonnegative
+per-call bounds on inputs matching `pA`, `pB`, `pC`, since a skipped call costs `0`).
 
 **What is charged.** `FreeM` charges only the subroutine calls. Building the sub-instances
 (relabelling, masking removed edges), the loops over octants and block triples and the
-bookkeeping of the removed edges are pure code and are free. These programs never compare
-weights: they pass sub-matrices to the subroutine and mask an edge by writing the no-edge weight
-`0`. In a RAM implementation that passes sub-instances as views, the overhead is `O(L)` per
-finding call for halving and `O(t ^ 3 + n ^ 2)` for blocking, matching the accounting of
-Lemma 4.2.
+bookkeeping of the removed edges are pure code and cost `0` in `FreeM Q`. In particular,
+`NegTri.maskedBlock` constructs a fresh `|κ| × |κ|` matrix per finder call rather than mutating an
+array in place; charging all work in Word-RAM is tracked in `#3076`.
 
 `Cslib.Query.padAPNT` runs an all-pairs program on a graph padded with isolated vertices, so that
-the blocking reduction applies to any number of vertices.
+the blocking program applies to any number of vertices.
 
 ## Main definitions
 
-* `Cslib.Query.findNegTri`: finding a negative triangle with a detection subroutine.
-* `Cslib.Query.findNegTriCost`: its cost bound `τ 1 + ∑_{l < L} 8 τ (2 ^ l)`.
-* `Cslib.Query.drainBlock`, `Cslib.Query.allPairsNegTri`: all pairs on negative triangles with a
-  finding subroutine.
+* `Cslib.Query.findNegTri`: `FreeM Q` finding program using a detection subroutine (after
+  Lemma 4.1).
+* `Cslib.Query.findNegTriCost`: its call-cost bound `τ 1 + ∑_{l < L} 8 τ (2 ^ l)`.
+* `Cslib.Query.drainBlock`, `Cslib.Query.allPairsNegTri`: `FreeM Q` all-pairs program using a
+  finding subroutine (after Lemma 4.2).
 * `Cslib.Query.padAPNT`: an all-pairs program on a padded graph.
 * `Cslib.Query.NegTri.halves`, `Cslib.Query.NegTri.octant`:
   `Fin 2 × Fin (2 ^ L) ≃ Fin (2 ^ (L + 1))` and the `8` choices of halves.
@@ -69,11 +70,14 @@ the blocking reduction applies to any number of vertices.
 
 ## Main results
 
-* `Cslib.Query.isNegTriangleAnswer_findNegTri`, `Cslib.Query.cost_findNegTri_le`: Lemma 4.1.
+* `Cslib.Query.isNegTriangleAnswer_findNegTri`,
+  `Cslib.Query.cost_findNegTri_le_of_det_cost_le`: `FreeM Q` correctness and call-cost steps after
+  Lemma 4.1 (not Word-RAM running-time bounds, `#3076`).
 * `Cslib.Query.findNegTriCost_zero`, `Cslib.Query.findNegTriCost_succ`,
   `Cslib.Query.findNegTriCost_nonneg`: the recurrence `T'(2 ^ (L + 1)) = 8 T(2 ^ L) + T'(2 ^ L)`.
-* `Cslib.Query.allPairsNegTri_eval`, `Cslib.Query.cost_allPairsNegTri_le`: the pairs form of
-  Lemma 4.2.
+* `Cslib.Query.allPairsNegTri_eval`, `Cslib.Query.cost_allPairsNegTri_le_of_find_cost_le`:
+  `FreeM Q` correctness and call-cost steps after the pairs form of Lemma 4.2 (not Word-RAM
+  running-time bounds, `#3076`).
 * `Cslib.Query.NegTri.mem_blockTriples`, `Cslib.Query.NegTri.length_blockTriples`: there are
   `t ^ 3` block triples.
 * `Cslib.Query.padAPNT_eval`, `Cslib.Query.cost_padAPNT`: padding.
@@ -92,7 +96,7 @@ namespace Cslib.Query
 
 variable {Q : Type → Type} {S : Type}
 
-/-! ### Finding a negative triangle from detection (Lemma 4.1) -/
+/-! ### Finding a negative triangle from detection (`FreeM` step after Lemma 4.1) -/
 
 section Finding
 
@@ -108,7 +112,8 @@ namespace NegTri
 
 end NegTri
 
-/-- **Finding a negative triangle from detection** (Vassilevska Williams–Williams, Lemma 4.1).
+/-- Intermediate `FreeM Q` finding program after Vassilevska Williams–Williams Lemma 4.1 (not a
+Word-RAM running-time reduction; pure halving and matrix slicing are uncharged, `#3076`).
 On parts of size `2 ^ (L + 1)`, run the detection subroutine `det` on all `8` sub-instances
 induced by a choice of halves `(a, b, c)` of `I`, `J` and `K`, and recurse into the first one on
 which it answers yes. On parts of size `1`, call `det` once. -/
@@ -136,25 +141,42 @@ which it answers yes. On parts of size `1`, call `det` once. -/
 
 variable {R : Type} [LinearOrderedAddCommMonoidWithTop R]
 
-/-- **Lemma 4.1, correctness.** If `det` decides negative triangles under `oracle`, then
-`findNegTri det L` finds a negative triangle or correctly reports that there is none. -/
+/-- Intermediate `FreeM Q` correctness step after Vassilevska Williams–Williams Lemma 4.1 (not the
+Word-RAM running-time theorem, tracked in `#3076`). If `det` decides negative triangles under
+`oracle` on sub-instances whose entries satisfy `pA`, `pB`, `pC`, then `findNegTri det L` finds a
+negative triangle or correctly reports that there is none whenever the entries of `A`, `B`, `C`
+satisfy `pA`, `pB`, `pC`. -/
 theorem isNegTriangleAnswer_findNegTri (oracle : {ι : Type} → Q ι → ι)
     {det : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical R) →
       Matrix (Fin m) (Fin m) (MinTropical R) → Matrix (Fin m) (Fin m) (MinTropical R) →
       FreeM Q Bool}
-    (hdet : ∀ m A B C, (det m A B C).eval oracle = decide (HasNegTriangle A B C)) :
+    {pA pB pC : MinTropical R → Prop}
+    (hdet : ∀ m A B C, (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) → (∀ i j, pC (C i j)) →
+      (det m A B C).eval oracle = decide (HasNegTriangle A B C)) :
     ∀ (L : ℕ) (A B C : Matrix (Fin (2 ^ L)) (Fin (2 ^ L)) (MinTropical R)),
+      (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) → (∀ i j, pC (C i j)) →
       IsNegTriangleAnswer A B C ((findNegTri det L A B C).eval oracle)
-  | 0, A, B, C => by
-    simp only [findNegTri, FreeM.eval_bind, FreeM.eval_pure, hdet]
+  | 0, A, B, C, hA, hB, hC => by
+    simp only [findNegTri, FreeM.eval_bind, FreeM.eval_pure, hdet _ A B C hA hB hC]
     by_cases h : HasNegTriangle A B C
     · simp only [h, decide_true, ite_true, IsNegTriangleAnswer]
       obtain ⟨i, j, k, hijk⟩ := h
-      have h0 : ∀ x : Fin (2 ^ 0), x = 0 := fun x => Fin.ext (by have := x.2; simp at this; omega)
-      rwa [h0 i, h0 j, h0 k] at hijk
-    · simp only [h, decide_false, Bool.false_eq_true, ite_false, IsNegTriangleAnswer]
-      exact not_false
-  | L + 1, A, B, C => by
+      rwa [(Fin.ext (by omega) : i = 0), (Fin.ext (by omega) : j = 0),
+        (Fin.ext (by omega) : k = 0)] at hijk
+    · simp [h, IsNegTriangleAnswer]
+  | L + 1, A, B, C, hA, hB, hC => by
+    have hdet_sub (a b c : Fin 2) :
+        (det (2 ^ L)
+          (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
+          (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
+          (C.submatrix (fun i => NegTri.halves L (a, i))
+            (fun i => NegTri.halves L (b, i)))).eval oracle =
+          decide (HasNegTriangle
+            (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
+            (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
+            (C.submatrix (fun i => NegTri.halves L (a, i))
+              (fun i => NegTri.halves L (b, i)))) :=
+      hdet (2 ^ L) _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
     simp only [findNegTri, FreeM.eval_bind, FreeM.eval_tabulate]
     split
     · next hnone =>
@@ -166,30 +188,24 @@ theorem isNegTriangleAnswer_findNegTri (oracle : {ι : Type} → Q ι → ι)
       have hx := List.find?_eq_none.1 hnone (NegTri.octant.symm o) (List.mem_finRange _)
       rw [Equiv.apply_symm_apply] at hx
       dsimp only [o] at hx
-      rw [hdet, decide_eq_true_iff] at hx
-      apply hx
-      refine ⟨((NegTri.halves L).symm i).2, ((NegTri.halves L).symm j).2,
-        ((NegTri.halves L).symm k).2, ?_⟩
-      rw [isNegTriangle_submatrix]
-      simpa only [Prod.mk.eta, Equiv.apply_symm_apply] using hijk
+      rw [hdet_sub, decide_eq_true_iff] at hx
+      exact hx ⟨((NegTri.halves L).symm i).2, ((NegTri.halves L).symm j).2,
+        ((NegTri.halves L).symm k).2,
+        by simpa only [isNegTriangle_submatrix, Prod.mk.eta, Equiv.apply_symm_apply] using hijk⟩
     · next x hx =>
+      rcases hoct : NegTri.octant x with ⟨a, b, c⟩
       have hdx := List.find?_some hx
-      revert hdx
-      generalize NegTri.octant x = abc
-      obtain ⟨a, b, c⟩ := abc
-      intro hdx
-      dsimp only at hdx ⊢
-      rw [hdet, decide_eq_true_iff] at hdx
+      simp only [hoct, hdet_sub, decide_eq_true_iff] at hdx
       rw [FreeM.eval_bind, FreeM.eval_pure]
       have ih := isNegTriangleAnswer_findNegTri oracle hdet L
         (A.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (c, i)))
         (B.submatrix (fun i => NegTri.halves L (c, i)) (fun i => NegTri.halves L (b, i)))
         (C.submatrix (fun i => NegTri.halves L (a, i)) (fun i => NegTri.halves L (b, i)))
-      revert ih
-      generalize (findNegTri det L _ _ _).eval oracle = res
-      rcases res with _ | ⟨i, j, k⟩
-      · exact fun ih => absurd hdx ih
-      · intro ih
+        (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
+      rcases hres : (findNegTri det L _ _ _).eval oracle with _ | ⟨i, j, k⟩
+      · rw [hres] at ih
+        exact absurd hdx ih
+      · rw [hres] at ih
         exact ih
 
 variable {T : Type} [AddCommMonoid T] [PartialOrder T] [IsOrderedAddMonoid T]
@@ -212,39 +228,44 @@ theorem findNegTriCost_succ (τ : ℕ → T) (L : ℕ) :
 theorem findNegTriCost_nonneg {τ : ℕ → T} (hτ : ∀ m, 0 ≤ τ m) (L : ℕ) : 0 ≤ findNegTriCost τ L :=
   add_nonneg (hτ 1) (Finset.sum_nonneg fun _ _ => nsmul_nonneg (hτ _) _)
 
-/-- **Lemma 4.1, cost.** If every call of `det m` with `m ≠ 0` costs at most `τ m` under
-`oracle`, and `τ ≥ 0`, then `findNegTri det L` costs at most `τ 1 + ∑_{l < L} 8 τ (2 ^ l)`. -/
-theorem cost_findNegTri_le (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
+/-- Intermediate `FreeM Q` call-cost step after Vassilevska Williams–Williams Lemma 4.1 (not a
+Word-RAM running-time bound; pure halving and matrix slicing are uncharged, `#3076`). If every call
+of `det m` with `m ≠ 0` on matrices whose entries satisfy `pA`, `pB`, `pC` costs at most `τ m`
+under `oracle`, and `τ ≥ 0`, then `findNegTri det L A B C` costs at most
+`τ 1 + ∑_{l < L} 8 τ (2 ^ l)` whenever the entries of `A`, `B`, `C` satisfy `pA`, `pB`, `pC`. -/
+theorem cost_findNegTri_le_of_det_cost_le (oracle : {ι : Type} → Q ι → ι)
+    (weight : {ι : Type} → Q ι → T)
     {det : (m : ℕ) → Matrix (Fin m) (Fin m) S → Matrix (Fin m) (Fin m) S →
       Matrix (Fin m) (Fin m) S → FreeM Q Bool}
-    {τ : ℕ → T} (hτ : ∀ m, 0 ≤ τ m)
-    (hdet : ∀ m, m ≠ 0 → ∀ A B C, (det m A B C).cost oracle weight ≤ τ m) :
+    {pA pB pC : S → Prop} {τ : ℕ → T} (hτ : ∀ m, 0 ≤ τ m)
+    (hdet : ∀ m, m ≠ 0 → ∀ A B C, (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) →
+      (∀ i j, pC (C i j)) → (det m A B C).cost oracle weight ≤ τ m) :
     ∀ (L : ℕ) (A B C : Matrix (Fin (2 ^ L)) (Fin (2 ^ L)) S),
+      (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) → (∀ i j, pC (C i j)) →
       (findNegTri det L A B C).cost oracle weight ≤ findNegTriCost τ L
-  | 0, A, B, C => by
+  | 0, A, B, C, hA, hB, hC => by
     simp only [findNegTri, FreeM.cost_bind, FreeM.cost_pure, add_zero, findNegTriCost_zero]
-    exact hdet (2 ^ 0) (pow_ne_zero _ two_ne_zero) A B C
-  | L + 1, A, B, C => by
+    exact hdet (2 ^ 0) (pow_ne_zero _ two_ne_zero) A B C hA hB hC
+  | L + 1, A, B, C, hA, hB, hC => by
     simp only [findNegTri, FreeM.cost_bind, FreeM.cost_tabulate]
     rw [findNegTriCost_succ]
     refine add_le_add ((Finset.sum_le_card_nsmul _ _ _ fun x _ => ?_).trans
       (le_of_eq (by rw [Finset.card_univ, Fintype.card_fin]))) ?_
-    · generalize NegTri.octant x = abc
-      obtain ⟨a, b, c⟩ := abc
+    · rcases NegTri.octant x with ⟨a, b, c⟩
       exact hdet (2 ^ L) (pow_ne_zero _ two_ne_zero) _ _ _
+        (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
     · split
       · rw [FreeM.cost_pure]
         exact findNegTriCost_nonneg hτ L
       · next x _ =>
-        generalize NegTri.octant x = abc
-        obtain ⟨a, b, c⟩ := abc
-        dsimp only
+        rcases NegTri.octant x with ⟨a, b, c⟩
         rw [FreeM.cost_bind, FreeM.cost_pure, add_zero]
-        exact cost_findNegTri_le oracle weight hτ hdet L _ _ _
+        exact cost_findNegTri_le_of_det_cost_le oracle weight hτ hdet L _ _ _
+          (fun _ _ => hA _ _) (fun _ _ => hB _ _) (fun _ _ => hC _ _)
 
 end Finding
 
-/-! ### All pairs on negative triangles by blocking (Lemma 4.2) -/
+/-! ### All pairs on negative triangles by blocking (`FreeM` step after Lemma 4.2) -/
 
 section Blocking
 
@@ -298,9 +319,10 @@ calls. -/
       if P (a, i) (b, j) then pure P
       else drainBlock find A B C a b c f (NegTri.markPair P (a, i) (b, j))
 
-/-- **All pairs on negative triangles** (Vassilevska Williams–Williams, the pairs form of
-Lemma 4.2): drain every block triple in turn, with `|κ| ^ 2 + 1` calls of fuel each. The result
-maps `(x, y)` to whether the pair was recorded. -/
+/-- Intermediate `FreeM Q` all-pairs program after the pairs form of Vassilevska Williams–Williams
+Lemma 4.2 (not a Word-RAM running-time reduction; block extraction, edge masking, and bookkeeping
+are uncharged pure code, `#3076`). Drain every block triple in turn, with `|κ| ^ 2 + 1` calls of
+fuel each; the result maps `(x, y)` to whether the pair was recorded. -/
 @[expose] def allPairsNegTri
     (find : Matrix κ κ S → Matrix κ κ S → Matrix κ κ S → FreeM Q (Option (κ × κ × κ)))
     (A B C : Matrix (Fin t × κ) (Fin t × κ) S) :
@@ -339,8 +361,10 @@ private theorem unmarked_markPair {P : Fin t × κ → Fin t × κ → Bool} {x 
 private theorem cost_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → T)
     {find : Matrix κ κ S → Matrix κ κ S → Matrix κ κ S → FreeM Q (Option (κ × κ × κ))}
-    {τ : T} (hτ : 0 ≤ τ) (hfind : ∀ A B C, (find A B C).cost oracle weight ≤ τ)
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) S) (a b c : Fin t) :
+    {τ : T} (hτ : 0 ≤ τ)
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) S) (a b c : Fin t)
+    (hfind : ∀ P, (find (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)).cost oracle weight ≤ τ) :
     ∀ (f : ℕ) (P : Fin t × κ → Fin t × κ → Bool),
       (drainBlock find A B C a b c f P).cost oracle weight +
           unmarked ((drainBlock find A B C a b c f P).eval oracle) • τ ≤
@@ -351,7 +375,7 @@ private theorem cost_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
   | f + 1, P => by
     simp only [drainBlock, FreeM.cost_bind, FreeM.eval_bind]
     generalize (find _ _ _).eval oracle = r
-    have hc := hfind (NegTri.block A a c) (NegTri.block B c b) (NegTri.maskedBlock C P a b)
+    have hc := hfind P
     rcases r with _ | ⟨i, j, k⟩
     · simp only [FreeM.cost_pure, FreeM.eval_pure, add_zero]
       exact add_le_add hc le_rfl
@@ -359,7 +383,7 @@ private theorem cost_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
       · simp only [hP, ite_true, FreeM.cost_pure, FreeM.eval_pure, add_zero]
         exact add_le_add hc le_rfl
       · simp only [hP, Bool.false_eq_true, ite_false]
-        have ih := cost_drainBlock_le oracle weight hτ hfind A B C a b c f
+        have ih := cost_drainBlock_le oracle weight hτ A B C a b c hfind f
           (NegTri.markPair P (a, i) (b, j))
         rw [unmarked_markPair (P := P) (Bool.eq_false_iff.2 hP), _root_.succ_nsmul]
         calc _ = (find _ _ _).cost oracle weight +
@@ -373,8 +397,10 @@ private theorem cost_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
 private theorem cost_foldlM_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → T)
     {find : Matrix κ κ S → Matrix κ κ S → Matrix κ κ S → FreeM Q (Option (κ × κ × κ))}
-    {τ : T} (hτ : 0 ≤ τ) (hfind : ∀ A B C, (find A B C).cost oracle weight ≤ τ)
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) S) (f : ℕ) :
+    {τ : T} (hτ : 0 ≤ τ)
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) S)
+    (hfind : ∀ a b c P, (find (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)).cost oracle weight ≤ τ) (f : ℕ) :
     ∀ (l : List (Fin t × Fin t × Fin t)) (P : Fin t × κ → Fin t × κ → Bool),
       (l.foldlM (fun P (a, b, c) => drainBlock find A B C a b c f P) P).cost oracle
           weight ≤ l.length • τ + unmarked P • τ
@@ -383,8 +409,8 @@ private theorem cost_foldlM_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
     exact nsmul_nonneg hτ _
   | (a, b, c) :: l, P => by
     simp only [List.foldlM_cons, FreeM.cost_bind, List.length_cons, _root_.succ_nsmul]
-    have h1 := cost_drainBlock_le oracle weight hτ hfind A B C a b c f P
-    have h2 := cost_foldlM_drainBlock_le oracle weight hτ hfind A B C f l
+    have h1 := cost_drainBlock_le oracle weight hτ A B C a b c (hfind a b c) f P
+    have h2 := cost_foldlM_drainBlock_le oracle weight hτ A B C hfind f l
       ((drainBlock find A B C a b c f P).eval oracle)
     calc _ ≤ (drainBlock find A B C a b c f P).cost oracle weight +
           (l.length • τ + unmarked ((drainBlock find A B C a b c f P).eval
@@ -395,15 +421,29 @@ private theorem cost_foldlM_drainBlock_le (oracle : {ι : Type} → Q ι → ι)
       _ ≤ l.length • τ + (τ + unmarked P • τ) := add_le_add le_rfl h1
       _ = _ := by abel
 
-/-- **Lemma 4.2 (pairs form), cost.** If every call of `find` costs at most `τ ≥ 0` under
-`oracle`, then `allPairsNegTri find` costs at most `(t ^ 3 + (t |κ|) ^ 2) τ`: one unsuccessful
-call per block triple and at most one successful call per pair. -/
-theorem cost_allPairsNegTri_le (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
+/-- Intermediate `FreeM Q` call-cost step after the pairs form of Vassilevska Williams–Williams
+Lemma 4.2 (not a Word-RAM running-time bound; block extraction, edge masking, and bookkeeping are
+uncharged pure code, `#3076`). If `pC 0` holds and every call of `find` on block sub-instances
+whose entries satisfy `pA`, `pB`, `pC` costs at most `τ ≥ 0` under `oracle`, then
+`allPairsNegTri find A B C` costs at most `(t ^ 3 + (t |κ|) ^ 2) τ`: one unsuccessful call per
+block triple and at most one successful call per pair. -/
+theorem cost_allPairsNegTri_le_of_find_cost_le (oracle : {ι : Type} → Q ι → ι)
+    (weight : {ι : Type} → Q ι → T)
     {find : Matrix κ κ S → Matrix κ κ S → Matrix κ κ S → FreeM Q (Option (κ × κ × κ))}
-    {τ : T} (hτ : 0 ≤ τ) (hfind : ∀ A B C, (find A B C).cost oracle weight ≤ τ)
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) S) :
+    {pA pB pC : S → Prop} (hpC0 : pC 0) {τ : T} (hτ : 0 ≤ τ)
+    (hfind : ∀ A B C, (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) → (∀ i j, pC (C i j)) →
+      (find A B C).cost oracle weight ≤ τ)
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) S)
+    (hA : ∀ i k, pA (A i k)) (hB : ∀ k j, pB (B k j)) (hC : ∀ i j, pC (C i j)) :
     (allPairsNegTri find A B C).cost oracle weight ≤ (t ^ 3 + (t * Fintype.card κ) ^ 2) • τ := by
-  refine (cost_foldlM_drainBlock_le oracle weight hτ hfind A B C _ _ _).trans (le_of_eq ?_)
+  have hblk : ∀ a b c P, (find (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)).cost oracle weight ≤ τ := fun a b c P =>
+    hfind _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) fun i j => by
+      dsimp only [NegTri.maskedBlock, Matrix.of_apply]
+      split
+      · exact hpC0
+      · exact hC _ _
+  refine (cost_foldlM_drainBlock_le oracle weight hτ A B C hblk _ _ _).trans (le_of_eq ?_)
   have : unmarked (t := t) (κ := κ) (fun _ _ => false) = (t * Fintype.card κ) ^ 2 := by
     simp [unmarked, Fintype.card_prod, sq]
   rw [NegTri.length_blockTriples, this, add_nsmul]
@@ -444,8 +484,11 @@ private theorem blockUnmarked_markPair {P : Fin t × κ → Fin t × κ → Bool
 private theorem drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
     {find : Matrix κ κ (MinTropical R) → Matrix κ κ (MinTropical R) →
       Matrix κ κ (MinTropical R) → FreeM Q (Option (κ × κ × κ))}
-    (hfind : ∀ A B C, IsNegTriangleAnswer A B C ((find A B C).eval oracle))
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R)) (a b c : Fin t) :
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R)) (a b c : Fin t)
+    (hfind : ∀ P, IsNegTriangleAnswer (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)
+      ((find (NegTri.block A a c) (NegTri.block B c b)
+        (NegTri.maskedBlock C P a b)).eval oracle)) :
     ∀ (f : ℕ) (P : Fin t × κ → Fin t × κ → Bool), Sound A B C P → blockUnmarked P a b < f →
       Sound A B C ((drainBlock find A B C a b c f P).eval oracle) ∧
         (∀ x y, P x y = true → (drainBlock find A B C a b c f P).eval oracle x y = true) ∧
@@ -453,7 +496,7 @@ private theorem drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
   | 0, P, _, hf => absurd hf (Nat.not_lt_zero _)
   | f + 1, P, hP, hf => by
     simp only [drainBlock, FreeM.eval_bind]
-    have hr := hfind (NegTri.block A a c) (NegTri.block B c b) (NegTri.maskedBlock C P a b)
+    have hr := hfind P
     revert hr
     generalize (find _ _ _).eval oracle = r
     rcases r with _ | ⟨i, j, k⟩
@@ -483,15 +526,18 @@ private theorem drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
         have hf' : blockUnmarked (NegTri.markPair P (a, i) (b, j)) a b < f := by
           have := blockUnmarked_markPair (Bool.eq_false_iff.2 hPij)
           omega
-        obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle hfind A B C a b c f _ hP' hf'
+        obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle A B C a b c hfind f _ hP' hf'
         refine ⟨h1, fun x y hxy => h2 x y ?_, h3⟩
         simp [NegTri.markPair, hxy]
 
 private theorem foldlM_drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
     {find : Matrix κ κ (MinTropical R) → Matrix κ κ (MinTropical R) →
       Matrix κ κ (MinTropical R) → FreeM Q (Option (κ × κ × κ))}
-    (hfind : ∀ A B C, IsNegTriangleAnswer A B C ((find A B C).eval oracle))
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R)) :
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R))
+    (hfind : ∀ a b c P, IsNegTriangleAnswer (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)
+      ((find (NegTri.block A a c) (NegTri.block B c b)
+        (NegTri.maskedBlock C P a b)).eval oracle)) :
     ∀ (l : List (Fin t × Fin t × Fin t)) (P : Fin t × κ → Fin t × κ → Bool), Sound A B C P →
       let Q' := (l.foldlM (fun P (a, b, c) => drainBlock find A B C a b c
         (Fintype.card κ ^ 2 + 1) P) P).eval oracle
@@ -503,24 +549,39 @@ private theorem foldlM_drainBlock_spec (oracle : {ι : Type} → Q ι → ι)
     exact ⟨hP, fun _ _ h => h⟩
   | (a, b, c) :: l, P, hP => by
     simp only [List.foldlM_cons, FreeM.eval_bind, List.mem_cons, Prod.mk.injEq]
-    obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle hfind A B C a b c
+    obtain ⟨h1, h2, h3⟩ := drainBlock_spec oracle A B C a b c (hfind a b c)
       (Fintype.card κ ^ 2 + 1) P hP (Nat.lt_succ_of_le (blockUnmarked_le P _ _))
-    obtain ⟨g1, g2, g3⟩ := foldlM_drainBlock_spec oracle hfind A B C l _ h1
+    obtain ⟨g1, g2, g3⟩ := foldlM_drainBlock_spec oracle A B C hfind l _ h1
     refine ⟨g1, fun x y h => g2 x y (h2 x y h), ?_⟩
     rintro a' b' c' (⟨rfl, rfl, rfl⟩ | habc)
     · exact fun i j k hijk => g2 _ _ (h3 i j k hijk)
     · exact g3 a' b' c' habc
 
-/-- **Lemma 4.2 (pairs form), correctness.** If `find` finds negative triangles under `oracle`,
-then `allPairsNegTri find A B C` maps `(x, y)` to whether the pair lies on a negative
+/-- Intermediate `FreeM Q` correctness step after the pairs form of Vassilevska Williams–Williams
+Lemma 4.2 (not the Word-RAM running-time theorem, tracked in `#3076`). If `pC 0` holds and `find`
+finds negative triangles under `oracle` on block sub-instances whose entries satisfy `pA`, `pB`,
+`pC`, then `allPairsNegTri find A B C` maps `(x, y)` to whether the pair lies on a negative
 triangle. -/
 theorem allPairsNegTri_eval (oracle : {ι : Type} → Q ι → ι)
     {find : Matrix κ κ (MinTropical R) → Matrix κ κ (MinTropical R) →
       Matrix κ κ (MinTropical R) → FreeM Q (Option (κ × κ × κ))}
-    (hfind : ∀ A B C, IsNegTriangleAnswer A B C ((find A B C).eval oracle))
-    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R)) (x y : Fin t × κ) :
+    {pA pB pC : MinTropical R → Prop} (hpC0 : pC 0)
+    (hfind : ∀ A B C, (∀ i k, pA (A i k)) → (∀ k j, pB (B k j)) → (∀ i j, pC (C i j)) →
+      IsNegTriangleAnswer A B C ((find A B C).eval oracle))
+    (A B C : Matrix (Fin t × κ) (Fin t × κ) (MinTropical R))
+    (hA : ∀ i k, pA (A i k)) (hB : ∀ k j, pB (B k j)) (hC : ∀ i j, pC (C i j))
+    (x y : Fin t × κ) :
     (allPairsNegTri find A B C).eval oracle x y = decide (OnNegTriangle A B C x y) := by
-  obtain ⟨hS, -, hD⟩ := foldlM_drainBlock_spec oracle hfind A B C (NegTri.blockTriples t)
+  have hblk : ∀ a b c P, IsNegTriangleAnswer (NegTri.block A a c) (NegTri.block B c b)
+      (NegTri.maskedBlock C P a b)
+      ((find (NegTri.block A a c) (NegTri.block B c b)
+        (NegTri.maskedBlock C P a b)).eval oracle) := fun a b c P =>
+    hfind _ _ _ (fun _ _ => hA _ _) (fun _ _ => hB _ _) fun i j => by
+      dsimp only [NegTri.maskedBlock, Matrix.of_apply]
+      split
+      · exact hpC0
+      · exact hC _ _
+  obtain ⟨hS, -, hD⟩ := foldlM_drainBlock_spec oracle A B C hblk (NegTri.blockTriples t)
     (fun _ _ => false) (fun _ _ h => absurd h Bool.false_ne_true)
   rw [allPairsNegTri, Bool.eq_iff_iff, decide_eq_true_iff]
   refine ⟨hS x y, ?_⟩

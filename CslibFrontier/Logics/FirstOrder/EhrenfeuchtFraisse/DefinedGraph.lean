@@ -165,31 +165,27 @@ theorem realize_covByFormula_fin (v : α → Fin m) (x y : α) :
 /-- `isTopFormula` on `Fin m`, in terms of values. -/
 theorem realize_isTopFormula_fin (v : α → Fin m) (x : α) :
     (isTopFormula x).Realize v ↔ (v x : ℕ) + 1 = m := by
-  have := (v x).2
+  have := (v x).isLt
   rw [realize_isTopFormula]
-  constructor
-  · intro h
-    have := h ⟨m - 1, by omega⟩
-    fin_index
-  · omega
+  refine ⟨fun h => ?_, fun _ => by omega⟩
+  have := h ⟨m - 1, by omega⟩
+  fin_index
 
 /-- `isBotFormula` on `Fin m`, in terms of values. -/
 theorem realize_isBotFormula_fin (v : α → Fin m) (x : α) :
     (isBotFormula x).Realize v ↔ (v x : ℕ) = 0 := by
-  have := (v x).2
+  have := (v x).isLt
   rw [realize_isBotFormula]
-  constructor
-  · intro h
-    have := h ⟨0, by omega⟩
-    fin_index
-  · omega
+  refine ⟨fun h => ?_, fun _ => by omega⟩
+  have := h ⟨0, by omega⟩
+  fin_index
 
 /-- `twoAboveFormula` on `Fin m`, in terms of values. -/
 theorem realize_twoAboveFormula_fin (v : α → Fin m) (x y : α) :
     (twoAboveFormula x y).Realize v ↔ (v x : ℕ) + 2 = v y := by
   rw [realize_twoAboveFormula]
   simp only [Fin.covBy_iff, Nat.covBy_iff_add_one_eq]
-  have := (v y).2
+  have := (v y).isLt
   exact ⟨fun ⟨z, h₁, h₂⟩ => by omega, fun h => ⟨⟨v x + 1, by omega⟩, rfl, by simp only; omega⟩⟩
 
 end Fin
@@ -220,10 +216,10 @@ noncomputable def definedAdjFormula (δ : L.Formula (Fin 2)) : L.Formula (Fin 2 
 /-- `definedAdjFormula δ` defines adjacency in `definedGraph`. -/
 theorem realize_definedAdjFormula (δ : L.Formula (Fin 2)) (v : Fin 2 × Unit → M) :
     (definedAdjFormula δ).Realize v ↔ (definedGraph M δ).Adj (v (0, ())) (v (1, ())) := by
-  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] := by
-    funext i; fin_cases i <;> rfl
-  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] := by
-    funext i; fin_cases i <;> rfl
+  have h₁ : (v ∘ fun i : Fin 2 => (i, ())) = ![v (0, ()), v (1, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
+  have h₂ : (v ∘ fun i : Fin 2 => (Fin.rev i, ())) = ![v (1, ()), v (0, ())] :=
+    funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
   fo_simp [definedAdjFormula, h₁, h₂, definedGraph_adj]
 
 /-- The one-dimensional interpretation of the language of graphs in `L` defined by `δ`. -/
@@ -239,14 +235,14 @@ noncomputable def graphInterpEquiv (δ : L.Formula (Fin 2)) :
     letI := (definedGraph M δ).structure
     (graphInterp δ).Model M ≃[Language.graph] M :=
   letI := (definedGraph M δ).structure
-  { toFun x := x.1 ()
+  { toFun x := x.val ()
     invFun y := Interpretation.Model.mk (fun _ => y) (Formula.realize_top.2 trivial)
     left_inv _ := Interpretation.Model.ext rfl
     right_inv _ := rfl
     map_fun' f := isEmptyElim f
     map_rel' {n} R x := by
       match n, R with
-      | 2, .adj => exact (realize_definedAdjFormula δ (fun p => (x p.1).1 p.2)).symm }
+      | 2, .adj => exact (realize_definedAdjFormula δ (fun p => (x p.1).val p.2)).symm }
 
 variable (M) in
 /-- An `L`-structure satisfies the pullback along `graphInterp δ` of a graph sentence exactly when
@@ -263,8 +259,8 @@ def definedGraphIso {N : Type*} [L.Structure N] {F : Type*} [EquivLike F M N]
     definedGraph M δ ≃g definedGraph N δ where
   toEquiv := EquivLike.toEquiv e
   map_rel_iff' {x y} := by
-    have h : ∀ a b : M, (e ∘ ![a, b]) = ![e a, e b] := fun a b => by
-      funext i; fin_cases i <;> rfl
+    have h (a b : M) : (e ∘ ![a, b]) = ![e a, e b] :=
+      funext (Fin.forall_fin_two.2 ⟨rfl, rfl⟩)
     simp only [definedGraph_adj, EquivLike.coe_coe, ne_eq, EmbeddingLike.apply_eq_iff_eq, ← h,
       StrongHomClass.realize_formula]
 
@@ -294,26 +290,24 @@ theorem not_exists_sentence_of_even (P : ∀ V : Type u, SimpleGraph V → Prop)
     ¬ ∃ φ : Language.graph.Sentence, ∀ (V : Type u) [Finite V] (G : SimpleGraph V),
       t ≤ Nat.card V → ((letI := G.structure; V ⊨ φ) ↔ P V G) := by
   rintro ⟨φ, hφ⟩
-  obtain ⟨n, hn, htn⟩ : ∃ n, quantifierRank ((graphInterp δ).onSentence φ) ≤ n ∧ max t t₀ ≤ n :=
-    ⟨max (quantifierRank ((graphInterp δ).onSentence φ)) (max t t₀), le_max_left _ _,
-      le_max_right _ _⟩
-  have ht : max t t₀ ≤ 2 ^ n := htn.trans Nat.lt_two_pow_self.le
+  let n := max (quantifierRank ((graphInterp δ).onSentence φ)) (max t t₀)
+  have ht : max t t₀ ≤ 2 ^ n := (le_max_right _ _).trans Nat.lt_two_pow_self.le
   have key : ∀ (M : Type u) [LinearOrder M] [Finite M] [Language.order.Structure M]
       [Language.order.OrderedStructure M], max t t₀ ≤ Nat.card M →
-      (M ⊨ (graphInterp δ).onSentence φ ↔ Even (Nat.card M)) := by
-    intro M _ _ _ _ hM
+      (M ⊨ (graphInterp δ).onSentence φ ↔ Even (Nat.card M)) := fun M _ _ _ _ hM => by
     rw [realize_onSentence_graphInterp, hφ _ _ (le_of_max_le_left hM),
       hP M (le_of_max_le_right hM)]
   let := orderStructure (ULift.{u} (Fin (2 ^ n)))
   let := orderStructure (ULift.{u} (Fin (2 ^ n + 1)))
   have : Language.order.OrderedStructure (ULift.{u} (Fin (2 ^ n))) := ⟨fun _ => Iff.rfl⟩
   have : Language.order.OrderedStructure (ULift.{u} (Fin (2 ^ n + 1))) := ⟨fun _ => Iff.rfl⟩
+  have hc₀ : Nat.card (ULift.{u} (Fin (2 ^ n))) = 2 ^ n :=
+    (Nat.card_ulift _).trans (Nat.card_fin _)
+  have hc₁ : Nat.card (ULift.{u} (Fin (2 ^ n + 1))) = 2 ^ n + 1 :=
+    (Nat.card_ulift _).trans (Nat.card_fin _)
   have h := FiniteLinearOrder.realize_iff_of_two_pow_le_card (M := ULift.{u} (Fin (2 ^ n)))
-    (N := ULift.{u} (Fin (2 ^ n + 1))) (by rw [Nat.card_ulift, Nat.card_fin]; omega)
-    (by rw [Nat.card_ulift, Nat.card_fin]; omega) hn
-  rw [key _ (by rw [Nat.card_ulift, Nat.card_fin]; omega),
-    key _ (by rw [Nat.card_ulift, Nat.card_fin]; omega), Nat.card_ulift, Nat.card_ulift,
-    Nat.card_fin, Nat.card_fin, Nat.even_add_one] at h
+    (N := ULift.{u} (Fin (2 ^ n + 1))) (n := n) (by omega) (by omega) (le_max_left _ _)
+  rw [key _ (by omega), key _ (by omega), hc₀, hc₁, Nat.even_add_one] at h
   exact iff_not_self h
 
 /-- **Parity transfer, odd sizes.** Let `δ` define, in every finite linear order with at least `t₀`

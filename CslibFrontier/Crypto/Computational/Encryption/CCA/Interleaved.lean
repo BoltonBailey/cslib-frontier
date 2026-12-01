@@ -91,7 +91,7 @@ queries and decryption queries in arbitrary order:
   `Cslib.Crypto.Encryption.InterleavedCCA2AdversaryOf.IsQueryBounded`:
   adaptive interleaved-query multi-challenge CCA adversaries, uniform strict PPT certificates, and
   per-stage query bounds.
-* `Cslib.Crypto.Encryption.interleavedCca2Exp`, `Cslib.Crypto.Encryption.interleavedCca2GameOn`,
+* `Cslib.Crypto.Encryption.interleavedCca2GameOn`,
   `Cslib.Crypto.Encryption.interleavedCca2Game`: the interleaved-query multi-challenge CCA
   experiment and `Game`.
 * `Cslib.Crypto.Encryption.INDCCA2InterleavedOn`, `Cslib.Crypto.Encryption.INDCCA2InterleavedOf`,
@@ -484,7 +484,7 @@ queries, and `finish` makes at most `qFinish n` inner decryption queries. -/
   (∀ n pk state lastReply,
     ProbOracleComp.IsQueryBounded (adversary.finish n pk state lastReply) (qFinish n))
 
-/-- Loop state `(state, lastReply, S)` carried between adaptive rounds of `interleavedCca2Exp`:
+/-- Loop state `(state, lastReply, S)` carried between adaptive rounds of `interleavedCca2GameOn`:
 * `state : List Bool` is the adversary's saved state word,
 * `lastReply : List Bool` is the encoded oracle response from the previous round, and
 * `S : List (List Bool)` is the list of challenge ciphertexts generated so far. -/
@@ -522,21 +522,20 @@ abbrev InterleavedLoopState.forbidden (st : InterleavedLoopState) : List (List B
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (n : ℕ) (pk sk : List Bool) (roundBit : Bool)
     (st : InterleavedLoopState) : ProbComp InterleavedLoopState := do
-  let stepRun ← (OracleComp.interpret
+  let ((query, nextState), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
       (cca2MultiPhase2Oracle encOut decrypt n sk st.forbidden))
     (adversary.step n pk st.state st.lastReply)).run ()
-  let stepOut := stepRun.1
-  let orcOut ← interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
-    stepOut.1 st.forbidden
-  return (stepOut.2, orcOut.1, orcOut.2)
+  let (reply, forbidden') ← interleavedCcaWordOracle valid encOut encrypt decrypt n pk sk roundBit
+    query st.forbidden
+  return (nextState, reply, forbidden')
 
 /-- The fully adaptive interleaved-query multi-challenge CCA experiment
 ([BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.1, printed pp. 467–468):
 sample `(pk, sk) ← keyGen n`, iterate `interleavedRoundStep` for `adversary.numRounds n` rounds
 from `([], [], [])`, and run `adversary.finish` against `cca2MultiPhase2Oracle` with the final
 forbidden challenge-ciphertext set `S`. -/
-@[expose] noncomputable def interleavedCca2Exp {Msg Out : Type}
+@[expose] noncomputable def interleavedCca2GameOn {Msg Out : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
     (encOut : Out ↪ List Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
@@ -552,17 +551,6 @@ forbidden challenge-ciphertext set `S`. -/
       (cca2MultiPhase2Oracle encOut decrypt n keys.2 finalSt.forbidden))
     (adversary.finish n keys.1 finalSt.state finalSt.lastReply)).run ()
   return guessOut.1
-
-/-- Alias for `interleavedCca2Exp` matching the `cca2GameOn` / `cca2MultiGameOn` naming
-convention. -/
-noncomputable abbrev interleavedCca2GameOn {Msg Out : Type}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encOut : Out ↪ List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (decrypt : ℕ → List Bool → List Bool → Option Out)
-    (adversary : InterleavedCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool :=
-  interleavedCca2Exp valid encOut keyGen encrypt decrypt adversary bit n
 
 /-- Unrestricted interleaved-query multi-challenge CCA experiment
 (`valid := fun _ _ _ _ => true`). -/
@@ -685,7 +673,7 @@ theorem eval_interleavedCca2GameOn_toInterleaved {Msg Out : Type}
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary.toInterleaved bit n) =
     ProbComp.eval
       (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit n) := by
-  simp only [interleavedCca2GameOn, interleavedCca2Exp, cca2GameOn, CCA2AdversaryOf.toInterleaved,
+  simp only [interleavedCca2GameOn, cca2GameOn, CCA2AdversaryOf.toInterleaved,
     OracleComp.iterate_succ, OracleComp.iterate_zero, initInterleavedLoopState,
     interleavedRoundStep, interleavedCcaWordOracle, interleavedCcaOracle,
     InterleavedLoopState.state, InterleavedLoopState.lastReply, InterleavedLoopState.forbidden,
@@ -862,7 +850,7 @@ Theorem 12.1, printed p. 468): run the first `min split (adversary.numRounds n)`
       (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary 0 n) =
     ProbComp.eval
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary false n) := by
-  simp [interleavedHybridGameOn, interleavedCca2GameOn, interleavedCca2Exp]
+  simp [interleavedHybridGameOn, interleavedCca2GameOn]
 
 /-- Whenever `adversary.numRounds n ≤ split`, `interleavedHybridGameOn` at `split` coincides with
 `interleavedCca2GameOn ... true`. -/
@@ -878,7 +866,7 @@ theorem eval_interleavedHybridGameOn_of_le {Msg Out : Type}
       (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) =
     ProbComp.eval
       (interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary true n) := by
-  simp [interleavedHybridGameOn, interleavedCca2GameOn, interleavedCca2Exp,
+  simp [interleavedHybridGameOn, interleavedCca2GameOn,
     Nat.min_eq_right hle, Nat.sub_eq_zero_of_le hle]
 
 /-- Single-challenge `CCA2AdversaryOf Msg` reduction at fixed hybrid round index `split : ℕ`
@@ -1143,18 +1131,10 @@ private theorem length_interleavedOpenRoundStep_le {Msg : Type} [Inhabited Msg]
   refine length_interleavedOpenRoundStep_le_aux hlenStep (fun m hm ct hct => ?_) (fun c hc => ?_)
   · have he := hlenEnc (q.2.1.1, q.2.1.2, m) ct hct
     simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at he
-    have hbase :
-        2 * q.2.1.1 + 1 + (2 * q.2.1.2.length + 1 + (encMsg m).length) + 1 ≤
-          2 * q.2.1.1 + 2 * q.2.1.2.length + cs * (q.2.1.1 + q.2.1.2.length + 2) ^ ds + 5 := by
-      omega
-    exact he.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hbase de))
+    exact he.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
   · have hd := hlenDec (q.2.1.1, c)
     simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hd
-    have hbase :
-        2 * q.2.1.1 + 1 + c.length + 1 ≤
-          2 * q.2.1.1 + cs * (q.2.1.1 + q.2.1.2.length + 2) ^ ds + 3 := by
-      omega
-    exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left hbase dd))
+    exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
 
 /-- Iterating `interleavedOpenRoundStep` `q.1` times from `q.2.2` is uniformly strict oracle PPT in
 `q = (count, (n, pk), initSt)`. -/
@@ -1322,11 +1302,8 @@ theorem isPPT_interleavedToSingleAt {Msg : Type} [Inhabited Msg]
       (encPair encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (split : ℕ) :
     (interleavedToSingleAt valid encrypt decBound adversary split).IsPPT encMsg where
-  choose := by
-    have h := (isOraclePPTOn_interleavedToSingleAt_choose
-      hvalid hencrypt hdecBound hA).preprocess
-      (ComputableInPolyTime.prod ComputableInPolyTime.id' (ComputableInPolyTime.const split))
-    exact h.isOraclePPT
+  choose := ((isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA).preprocess
+    (input := encPair encUnary encBits) (prepare := fun x => (x, split)) (by fun_prop)).isOraclePPT
   guess :=
     isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA split
 
@@ -1459,16 +1436,11 @@ private theorem mem_S_of_mem_support_interleavedRoundStep {Msg Out : Type}
   obtain ⟨⟨⟨q, state'⟩, ⟨⟩⟩, -, hreply⟩ := hst'
   cases q with
   | challenge m₀ m₁ =>
-    dsimp only at hreply
-    by_cases hv : valid n pk m₀ m₁ = true
-    · simp only [hv, ↓reduceIte] at hreply
+    cases hv : valid n pk m₀ m₁ <;> simp only [hv, Bool.false_eq_true, ↓reduceIte] at hreply <;>
       supp_cases hreply
-      exact List.mem_cons_of_mem _ hct
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte] at hreply
-      supp_cases hreply
-      exact hct
+    · exact hct
+    · exact List.mem_cons_of_mem _ hct
   | decrypt c =>
-    dsimp only at hreply
     by_cases hmem : c ∈ st.2.2 <;>
       simp only [hmem, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] at hreply <;>
       supp_cases hreply <;> exact hct
@@ -1524,10 +1496,8 @@ private theorem eval_interpret_iterate_interleavedOpenRoundStep_phase2 {Msg Out 
   simp only [OracleComp.run_interpret_iterate, ProbComp.eval_iterate]
   symm
   apply Probability.PMF.RepInv.map_eq (inv := fun st' => ct ∈ st'.2.2)
-  apply Probability.PMF.RepInv.iterate (fun (_ : ℕ) (st' : InterleavedLoopState) => ct ∈ st'.2.2)
-  · rfl
-  · exact hct
-  intro _ _ st' hst'
+  refine Probability.PMF.RepInv.iterate (fun (_ : ℕ) (st' : InterleavedLoopState) => ct ∈ st'.2.2)
+    rfl hct fun _ _ st' hst' => ?_
   exact ⟨(eval_interpret_interleavedOpenRoundStep_phase2 valid encOut encrypt decrypt decBound
     adversary roundBit n pk sk ct st' hst' hdecBound).symm,
     fun _ h => mem_S_of_mem_support_interleavedRoundStep h hst'⟩
@@ -1762,10 +1732,10 @@ private theorem eval_interleavedHybridGameOn_split_of_lt {Msg Out : Type}
             (interleavedHybridAfterStep valid encOut encrypt decrypt adversary split n
               keys.1 keys.2 roundBit stMid stepOut.1) := by
   cases roundBit
-  · have hmin : min split (adversary.numRounds n) = split := Nat.min_eq_left (Nat.le_of_lt hlt)
-    have hsub : adversary.numRounds n - split = (adversary.numRounds n - 1 - split) + 1 := by omega
-    simp only [Bool.false_eq_true, ↓reduceIte, interleavedHybridGameOn, hmin, hsub,
-      OracleComp.iterate_succ_bind, ProbComp.eval_bind, PMF.bind_bind]
+  · have hsub : adversary.numRounds n - split = (adversary.numRounds n - 1 - split) + 1 := by omega
+    simp only [Bool.false_eq_true, ↓reduceIte, interleavedHybridGameOn,
+      Nat.min_eq_left (Nat.le_of_lt hlt), hsub, OracleComp.iterate_succ_bind,
+      ProbComp.eval_bind, PMF.bind_bind]
     apply PMF.bind_congr_on_support
     intro keys _
     apply PMF.bind_congr_on_support
@@ -1773,9 +1743,8 @@ private theorem eval_interleavedHybridGameOn_split_of_lt {Msg Out : Type}
     dsimp only [interleavedHybridAfterStep]
     rw [interleavedRoundStep]
     simp only [pmf_norm]
-  · have hmin : min (split + 1) (adversary.numRounds n) = split + 1 := Nat.min_eq_left hlt
-    have hsub : adversary.numRounds n - (split + 1) = adversary.numRounds n - 1 - split := by omega
-    simp only [↓reduceIte, interleavedHybridGameOn, hmin, hsub,
+  · have hsub : adversary.numRounds n - (split + 1) = adversary.numRounds n - 1 - split := by omega
+    simp only [↓reduceIte, interleavedHybridGameOn, Nat.min_eq_left hlt, hsub,
       OracleComp.iterate_succ, ProbComp.eval_bind, PMF.bind_bind]
     apply PMF.bind_congr_on_support
     intro keys _

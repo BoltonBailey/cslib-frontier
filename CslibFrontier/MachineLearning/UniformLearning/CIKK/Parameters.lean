@@ -79,10 +79,14 @@ input length `k n + k` of `Amp(f)`.
   `Cslib.MachineLearning.UniformLearning.cikkK_le_two_pow`,
   `Cslib.MachineLearning.UniformLearning.cikkMasks_le`,
   `Cslib.MachineLearning.UniformLearning.cikkFixed_le`,
+  `Cslib.MachineLearning.UniformLearning.cikkFixed_succ_le_two_pow`,
   `Cslib.MachineLearning.UniformLearning.cikkTrials_le`,
+  `Cslib.MachineLearning.UniformLearning.cikkTrials_le_two_pow`,
   `Cslib.MachineLearning.UniformLearning.cikkRuns_le`,
-  `Cslib.MachineLearning.UniformLearning.cikkSamples_le`: closed forms with exponents linear in
-  `e`, `g` and `h`, for bounds on the queries and hypothesis size of the learner.
+  `Cslib.MachineLearning.UniformLearning.cikkSamples_le`,
+  `Cslib.MachineLearning.UniformLearning.cikkSamples_le_two_pow`,
+  `Cslib.MachineLearning.UniformLearning.cikkQueries_le_two_pow`: closed forms with exponents
+  linear in `e`, `g` and `h`, for bounds on the queries and hypothesis size of the learner.
 
 ## References
 
@@ -250,7 +254,7 @@ theorem log_le_cikkSamples (e g h : ℕ) :
 /-- **`k` is linear in `g`**: `k ≤ 2 ^ (e + 10) (6g + 3e + 36)`. -/
 theorem cikkK_le (e g : ℕ) : cikkK e g ≤ 2 ^ (e + 10) * (6 * g + 3 * e + 36) := by
   have hL : 0 < Nat.clog 2 (6 * g + 3 * e + 36) := Nat.clog_pos (by norm_num) (by omega)
-  have hlt := Nat.pow_pred_clog_lt_self (b := 2) (x := 6 * g + 3 * e + 36) (by norm_num)
+  have hlt := Nat.pow_pred_clog_lt_self 2 (x := 6 * g + 3 * e + 36)
     (by omega)
   simp only [cikkK, cikkLogK]
   generalize Nat.clog 2 (6 * g + 3 * e + 36) = L at hL hlt ⊢
@@ -298,6 +302,57 @@ theorem cikkSamples_le (e g h : ℕ) :
     cikkSamples e g h ≤ 2 ^ (2 * e + 3) * (9 * g + 4 * e + 2 * h + 46) := by
   have := cikkLogK_le e g
   exact Nat.mul_le_mul_left _ (by omega)
+
+/-- **Power-of-two closed form of `cikkTrials`**: `m ≤ 2 ^ (4g + 3e + 26)`. -/
+theorem cikkTrials_le_two_pow (e g : ℕ) : cikkTrials e g ≤ 2 ^ (4 * g + 3 * e + 26) := by
+  have he : e < 2 ^ e := Nat.lt_two_pow_self
+  calc cikkTrials e g ≤ 2 ^ (4 * g + 2 * e + 24) * (e + 4) := cikkTrials_le e g
+    _ ≤ 2 ^ (4 * g + 2 * e + 24) * (4 * 2 ^ e) := by gcongr; omega
+    _ = 2 ^ (4 * g + 3 * e + 26) := by ring
+
+/-- **Power-of-two closed form of `cikkFixed + 1`**: `s + 1 ≤ 2 ^ (g + 2e + 13)`. -/
+theorem cikkFixed_succ_le_two_pow (e g : ℕ) : cikkFixed e g + 1 ≤ 2 ^ (g + 2 * e + 13) := by
+  have hge : g + e < 2 ^ (g + e) := Nat.lt_two_pow_self
+  have h7 : 1 ≤ 2 ^ (e + 7) := Nat.one_le_two_pow
+  calc cikkFixed e g + 1 ≤ 2 ^ (e + 7) * (8 * g + 5 * e + 50) + 2 ^ (e + 7) :=
+        Nat.add_le_add (cikkFixed_le e g) h7
+    _ = 2 ^ (e + 7) * (8 * g + 5 * e + 51) := by ring
+    _ ≤ 2 ^ (e + 7) * (64 * 2 ^ (g + e)) := by gcongr; omega
+    _ = 2 ^ (g + 2 * e + 13) := by ring
+
+/-- **Power-of-two closed form of `cikkSamples`**: `t ≤ (h + 1) 2 ^ (9g + 6e + 49)`. -/
+theorem cikkSamples_le_two_pow (e g h : ℕ) :
+    cikkSamples e g h ≤ (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by
+  have hZ : 9 * g + 4 * e + 46 < 2 ^ (9 * g + 4 * e + 46) := Nat.lt_two_pow_self
+  have hZ2 : 2 ≤ 2 ^ (9 * g + 4 * e + 46) := by omega
+  have hmul : 9 * g + 4 * e + 2 * h + 46 ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 46) := by
+    have := Nat.mul_le_mul_left h hZ2
+    rw [add_one_mul]
+    omega
+  calc cikkSamples e g h ≤ 2 ^ (2 * e + 3) * (9 * g + 4 * e + 2 * h + 46) := cikkSamples_le e g h
+    _ ≤ 2 ^ (2 * e + 3) * ((h + 1) * 2 ^ (9 * g + 4 * e + 46)) := by gcongr
+    _ = (h + 1) * 2 ^ (9 * g + 6 * e + 49) := by ring
+
+/-- **Power-of-two closed form of the CIKK query count**:
+`b * (2 ^ ℓ * 2 ^ (ℓ - 1) * k) + t ≤ (h + 1) * 2 ^ (2ℓ + 10g + 6e + 59)`. -/
+theorem cikkQueries_le_two_pow (ℓ e g h : ℕ) :
+    cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) + cikkSamples e g h ≤
+      (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 59) := by
+  have hR := cikkRuns_le e g h
+  have hK := cikkK_le_two_pow e g
+  have hℓ : 2 ^ ℓ * 2 ^ (ℓ - 1) ≤ 2 ^ (2 * ℓ) := by
+    rw [← pow_add]
+    exact Nat.pow_le_pow_right (by norm_num) (by omega)
+  have h1 : cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g) ≤
+      (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
+    calc cikkRuns e g h * (2 ^ ℓ * 2 ^ (ℓ - 1) * cikkK e g)
+        ≤ (h + 1) * 2 ^ (9 * g + 4 * e + 43) * (2 ^ (2 * ℓ) * 2 ^ (2 * e + g + 15)) := by
+          gcongr
+      _ = (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) := by ring
+  have h2 : cikkSamples e g h ≤ (h + 1) * 2 ^ (2 * ℓ + 10 * g + 6 * e + 58) :=
+    (cikkSamples_le_two_pow e g h).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) (by omega)))
+  exact (Nat.add_le_add h1 h2).trans_eq (by ring)
 
 instance (e g : ℕ) : NeZero (cikkK e g) :=
   ⟨by unfold cikkK; positivity⟩

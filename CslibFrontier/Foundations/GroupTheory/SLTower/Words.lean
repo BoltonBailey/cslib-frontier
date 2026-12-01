@@ -78,20 +78,18 @@ theorem transvection_comm (i j k : Fin h) (hik : i ≠ k) (hkj : k ≠ j) (hij :
         (SpecialLinearGroup.transvection hik y * SpecialLinearGroup.transvection hkj y') =
             SpecialLinearGroup.transvection hij (y * y') := by
   refine Subtype.ext ?_
-  simp only [Matrix.SpecialLinearGroup.coe_mul, SpecialLinearGroup.transvection_coe, ]
-  set a := Matrix.single i k y with ha
-  set b := Matrix.single k j y' with hb
+  simp only [Matrix.SpecialLinearGroup.coe_mul, SpecialLinearGroup.transvection_coe]
+  set a := Matrix.single i k y
+  set b := Matrix.single k j y'
   have haa : a * a = 0 := Matrix.single_mul_single_of_ne _ _ _ _ hik.symm _
   have hbb : b * b = 0 := Matrix.single_mul_single_of_ne _ _ _ _ hkj.symm _
   have hba : b * a = 0 := Matrix.single_mul_single_of_ne _ _ _ _ hij.symm _
   have hab : a * b = Matrix.single i j (y * y') := Matrix.single_mul_single_same _ _ _ _ _
-  rw [← hab]
   have e1 : (1 + a) * (1 + b) * ((1 + a) * (1 + b)) = 1 + a * b +
       ((a + b + a * b) + (a + b + a * b)) +
-      (a * a + a * a * b + b * a + b * b + b * a * b + a * (b * a) + a * (b * b) + a * (b * a) * b)
-          := by
-    noncomm_ring
-  rw [e1, two_nsmul_mat, haa, hba, hbb]
+      (a * a + a * a * b + b * a + b * b + b * a * b + a * (b * a) + a * (b * b) +
+        a * (b * a) * b) := by noncomm_ring
+  rw [← hab, e1, two_nsmul_mat, haa, hba, hbb]
   simp
 
 theorem WL.comm {i j k : Fin h} {hik : i ≠ k} {hkj : k ≠ j} (hij : i ≠ j)
@@ -108,14 +106,10 @@ theorem gen_eq_El (k : Fin h) : (gen h2 k : G h n) =
     by rfl
 
 /-- An elementary matrix `1 + E_{i,i+1}` on the superdiagonal is a generator. -/
-private theorem WL.el_succ {i j : Fin h} (hij : i ≠ j) (hd : i.1 + 1 = j.1) :
+private theorem WL.el_succ {i j : Fin h} (hij : i ≠ j) (hd : i.val + 1 = j.val) :
     WL h2 (SpecialLinearGroup.transvection hij 1 : G h n) 1 := by
-  have hj : j ≠ 0 := by
-    intro e
-    rw [e] at hd
-    simp at hd
-  have h1 : j - 1 = i := by
-    refine Fin.ext ?_
+  have hj : j ≠ 0 := fun e => by simp [e] at hd
+  have h1 : j - 1 = i := Fin.ext <| by
     have h3 : (1 : Fin h) ≤ j := by
       rw [Fin.le_def, Fin.val_one', Nat.mod_eq_of_lt (show 1 < h by omega)]
       omega
@@ -123,56 +117,50 @@ private theorem WL.el_succ {i j : Fin h} (hij : i ≠ j) (hd : i.1 + 1 = j.1) :
     omega
   have h3 := WL.gen (n := n) (h2 := h2) j
   rw [gen_eq_El, tt, ite_eq_right hj] at h3
-  subst h1
-  exact h3
+  exact h1 ▸ h3
 
 /-- Constant elementary matrices above the diagonal. -/
-theorem WL.upper (d : ℕ) (i j : Fin h) (hij : i ≠ j) (hd : i.1 + (d + 1) = j.1) :
+theorem WL.upper (d : ℕ) (i j : Fin h) (hij : i ≠ j) (hd : i.val + (d + 1) = j.val) :
     WL h2 (SpecialLinearGroup.transvection hij 1 : G h n) (4 ^ d) := by
   induction d generalizing j with
   | zero => exact (WL.el_succ hij (by omega)).mono (by simp)
   | succ d ih =>
-    let k : Fin h := ⟨j.1 - 1, by omega⟩
-    have hk : k.1 = j.1 - 1 := rfl
-    have hik : i ≠ k := by
-      intro e
+    let k : Fin h := ⟨j.val - 1, by omega⟩
+    have hik : i ≠ k := fun e => by
       have := congrArg Fin.val e
+      dsimp [k] at this
       omega
-    have hkj : k ≠ j := by
-      intro e
+    have hkj : k ≠ j := fun e => by
       have := congrArg Fin.val e
+      dsimp [k] at this
       omega
-    have h1 := ih k hik (by omega)
-    have h3 : WL h2 (SpecialLinearGroup.transvection hkj 1 : G h n) 1 := WL.el_succ hkj (by omega)
-    have h4 := h1.comm hij h3
+    have h4 := (ih k hik (by dsimp [k]; omega)).comm hij
+      (WL.el_succ hkj (by dsimp [k]; omega))
     rw [one_mul] at h4
-    refine h4.mono ?_
     have : 1 ≤ 4 ^ d := Nat.one_le_pow _ _ (by omega)
-    rw [pow_succ]
-    omega
+    exact h4.mono (by rw [pow_succ]; omega)
 
 theorem WL.upper' (i j : Fin h)
     (hij : i < j) : WL h2 (SpecialLinearGroup.transvection hij.ne 1 : G h n) (4 ^ h) := by
-  have hlt := Fin.lt_def.1 hij
-  refine (WL.upper (j.1 - i.1 - 1) i j hij.ne (by omega)).mono (Nat.pow_le_pow_right (by omega) ?_)
-  have := j.2
-  omega
+  have := Fin.lt_def.1 hij
+  have := j.isLt
+  exact (WL.upper (j.val - i.val - 1) i j hij.ne (by omega)).mono
+    (Nat.pow_le_pow_right (by omega) (by omega))
 
 theorem zero_sub_one (h2 : 2 ≤ h) : (0 : Fin h) - 1 = last h := by
   refine Fin.ext ?_
   rw [zero_sub, Fin.val_neg', Fin.val_one', Nat.mod_eq_of_lt (show 1 < h by omega),
-      Nat.mod_eq_of_lt (by omega)]
+    Nat.mod_eq_of_lt (by omega)]
   rfl
 
 theorem lt_last {i : Fin h} (hi : i ≠ last h) : i < last h := by
   rw [Fin.lt_def]
-  have h1 := i.2
-  have h3 : i.1 ≠ h - 1 := fun e => hi (Fin.ext e)
+  have := i.isLt
+  have : i.val ≠ h - 1 := fun e => hi (Fin.ext e)
   simp only [last]
   omega
 
-theorem zero_ne_last (h2 : 2 ≤ h) : last h ≠ 0 := by
-  intro e
+theorem zero_ne_last (h2 : 2 ≤ h) : last h ≠ 0 := fun e => by
   have := congrArg Fin.val e
   simp [last] at this
   omega
@@ -187,37 +175,29 @@ theorem WL.el_t (h3 : 3 ≤ h) (i j : Fin h) (hij : i ≠ j) :
   have hL0 := zero_ne_last (h := h) h2
   have c1 : WL h2 (SpecialLinearGroup.transvection hL0 (t (n + 1)) : G h n) 1 := by
     have h6 := WL.gen (n := n) (h2 := h2) 0
-    rw [gen_eq_El, tt, ite_eq_left rfl] at h6
     have h7 : (SpecialLinearGroup.transvection (sub_one_ne h2 0) (t (n + 1)) : G h n) =
-        SpecialLinearGroup.transvection hL0 (t (n + 1)) := by
-      refine Subtype.ext ?_
+        SpecialLinearGroup.transvection hL0 (t (n + 1)) := Subtype.ext <| by
       rw [SpecialLinearGroup.transvection_coe, SpecialLinearGroup.transvection_coe, zero_sub_one h2]
-    rwa [h7] at h6
-  have c2 : ∀ j (hj : last h ≠ j),
+    rw [gen_eq_El, tt, ite_eq_left rfl, h7] at h6
+    exact h6
+  have c2 (j : Fin h) (hj : last h ≠ j) :
       WL h2 (SpecialLinearGroup.transvection hj (t (n + 1)) : G h n) (4 ^ (h + 1)) := by
-    intro j hj
-    by_cases h0 : j = 0
-    · subst h0
-      exact c1.mono (by omega)
+    rcases eq_or_ne j 0 with rfl | h0
+    · exact c1.mono (by omega)
     · have h4 := c1.comm hj (WL.upper' (n := n) (h2 := h2) 0 j (Fin.pos_iff_ne_zero.2 h0))
       rw [mul_one] at h4
       exact h4.mono (by omega)
-  have c3 : ∀ i j (hij : i ≠ j),
-      i ≠ last h → j ≠ last h → WL h2 (SpecialLinearGroup.transvection hij (t (n + 1)) : G h n)
-          (4 ^ (h + 2)) := by
-    intro i j hij hi hj
+  have c3 (i j : Fin h) (hij : i ≠ j) (hi : i ≠ last h) (hj : j ≠ last h) :
+      WL h2 (SpecialLinearGroup.transvection hij (t (n + 1)) : G h n) (4 ^ (h + 2)) := by
     have h4 := (WL.upper' (n := n) (h2 := h2) i (last h) (lt_last hi)).comm hij (c2 j hj.symm)
     rw [one_mul] at h4
     exact h4.mono (by omega)
-  by_cases hi : i = last h
-  · subst hi
-    exact (c2 j hij).mono (by omega)
-  · by_cases hj : j = last h
-    · subst hj
-      obtain ⟨k, hk1, hk2⟩ := Fin.exists_ne_and_ne_of_two_lt i (last h) (by omega)
-      replace hk1 := Ne.symm hk1
-      have h4 :=
-          (c3 i k hk1 hi hk2).comm hij (WL.upper' (n := n) (h2 := h2) k (last h) (lt_last hk2))
+  rcases eq_or_ne i (last h) with rfl | hi
+  · exact (c2 j hij).mono (by omega)
+  · rcases eq_or_ne j (last h) with rfl | hj
+    · obtain ⟨k, hk1, hk2⟩ := Fin.exists_ne_and_ne_of_two_lt i (last h) (by omega)
+      have h4 := (c3 i k hk1.symm hi hk2).comm hij
+        (WL.upper' (n := n) (h2 := h2) k (last h) (lt_last hk2))
       rw [mul_one] at h4
       exact h4.mono (by omega)
     · exact (c3 i j hij hi hj).mono (by omega)
@@ -231,56 +211,52 @@ theorem WL.el_pow (h3 : 3 ≤ h)
         (B * m ^ 3) := by
   induction m using Nat.strong_induction_on generalizing i j with
   | _ m ih =>
-    rcases Nat.eq_or_lt_of_le hm with h1 | h1
-    · subst h1
-      simpa using hy i j hij
+    rcases Nat.eq_or_lt_of_le hm with rfl | h1
+    · simpa using hy i j hij
     · obtain ⟨k, hk1, hk2⟩ := Fin.exists_ne_and_ne_of_two_lt i j (by omega)
-      replace hk1 := Ne.symm hk1
-      have hab : m / 2 + (m - m / 2) = m := by omega
-      have p1 := ih (m / 2) (by omega) (by omega) i k hk1
-      have p2 := ih (m - m / 2) (by omega) (by omega) k j hk2
-      have p3 := p1.comm hij p2
+      let a := m / 2
+      let b := m - a
+      have hab : a + b = m := by dsimp [a, b]; omega
+      have ha1 : 1 ≤ a := by dsimp [a]; omega
+      have hb1 : 1 ≤ b := by dsimp [a, b]; omega
+      have hhalf : b = a ∨ b = a + 1 := by dsimp [a, b]; omega
+      have p3 := (ih a (by omega) ha1 i k hk1.symm).comm hij (ih b (by omega) hb1 k j hk2)
       rw [← pow_add, hab] at p3
       refine p3.mono ?_
-      generalize ha : m / 2 = a at *
-      generalize hb : m - a = b at *
-      have hab2 : b = a ∨ b = a + 1 := by omega
-      rw [← hab]
-      have : 2 * (a ^ 3 + b ^ 3) ≤ (a + b) ^ 3 := by
-        have ha1 : 1 ≤ a := by omega
-        rcases hab2 with rfl | rfl
+      have hcube : 2 * (a ^ 3 + b ^ 3) ≤ (a + b) ^ 3 := by
+        rcases hhalf with hb | hb <;> rw [hb]
         · ring_nf; omega
         · linarith [Nat.pow_le_pow_left ha1 2, Nat.pow_le_pow_left ha1 3]
       calc 2 * (B * a ^ 3 + B * b ^ 3) = B * (2 * (a ^ 3 + b ^ 3)) := by ring
-        _ ≤ B * (a + b) ^ 3 := Nat.mul_le_mul_left _ this
+        _ ≤ B * (a + b) ^ 3 := Nat.mul_le_mul_left _ hcube
+        _ = B * m ^ 3 := by rw [hab]
 
 theorem one_add_pow_two_pow (m : ℕ) (y : R m) (e : ℕ) : (1 + y) ^ 2 ^ e = 1 + y ^ 2 ^ e := by
   induction e with
   | zero => simp
   | succ e ih =>
     rw [pow_succ, pow_mul, ih, pow_mul]
-    have h2 := two_eq_zero m
-    linear_combination (y ^ 2 ^ e) * h2
+    linear_combination (y ^ 2 ^ e) * two_eq_zero m
 
 /-- All elementary matrices with entry 1. -/
 theorem WL.el_one (h3 : 3 ≤ h) (i j : Fin h) (hij : i ≠ j) :
     WL h2 (SpecialLinearGroup.transvection hij 1 : G h n) (4 ^ (h + 3) * (2 * (n + 1)) ^ 3) := by
-  obtain ⟨e, he1, he2⟩ : ∃ e, n + 1 ≤ 2 ^ e ∧ 2 ^ e ≤ 2 * (n + 1) := by
-    refine ⟨Nat.clog 2 (n + 1), Nat.le_pow_clog (by omega) _, ?_⟩
+  let e := Nat.clog 2 (n + 1)
+  have he1 : n + 1 ≤ 2 ^ e := Nat.le_pow_clog (by omega) _
+  have he2 : 2 ^ e ≤ 2 * (n + 1) := by
     rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp
-    · have := Nat.pow_pred_clog_lt_self (b := 2) (by omega) (show 1 < n + 1 by omega)
-      have hc : 0 < Nat.clog 2 (n + 1) := Nat.clog_pos (by omega) (by omega)
-      obtain ⟨c, hc'⟩ := Nat.exists_eq_add_of_lt hc
+    · simp [e]
+    · have := Nat.pow_pred_clog_lt_self 2 (show 1 < n + 1 by omega)
+      obtain ⟨c, hc'⟩ := Nat.exists_eq_add_of_lt
+        (Nat.clog_pos (b := 2) (by omega) (show 1 < n + 1 by omega))
+      dsimp only [e]
       rw [hc'] at this ⊢
       simp only [zero_add, Nat.pred_succ] at this ⊢
       rw [pow_succ]
       omega
-  have h1 : t (n + 1) ^ 2 ^ e = 1 := by
-    rw [t, one_add_pow_two_pow, s_pow_ge he1, add_zero]
   have h4 := WL.el_pow (n := n) (h2 := h2) h3 (fun i j hij => WL.el_t h3 i j hij) (2 ^ e)
     (Nat.one_le_pow _ _ (by omega)) i j hij
-  rw [h1] at h4
+  rw [t, one_add_pow_two_pow, s_pow_ge he1, add_zero] at h4
   exact h4.mono (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left he2 3))
 
 /-- All elementary matrices with entry s. -/
@@ -289,10 +265,10 @@ theorem WL.el_s (h3 : 3 ≤ h) (i j : Fin h) (hij : i ≠ j) :
         (4 ^ (h + 3) * (9 * (n + 1) ^ 3)) := by
   have h1 := (WL.el_one (n := n) (h2 := h2) h3 i j hij).mul (WL.el_t h3 i j hij)
   rw [← SpecialLinearGroup.transvection_add, ← s_eq] at h1
-  refine h1.mono ?_
   have : 1 ≤ (n + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
-  calc 4 ^ (h + 3) * (2 * (n + 1)) ^ 3 + 4 ^ (h + 3) = 4 ^ (h + 3) * (8 * (n + 1) ^ 3 + 1) :=
-      by ring
+  refine h1.mono ?_
+  calc 4 ^ (h + 3) * (2 * (n + 1)) ^ 3 + 4 ^ (h + 3)
+      = 4 ^ (h + 3) * (8 * (n + 1) ^ 3 + 1) := by ring
     _ ≤ 4 ^ (h + 3) * (9 * (n + 1) ^ 3) := Nat.mul_le_mul_left _ (by omega)
 
 end Cslib.SLTower

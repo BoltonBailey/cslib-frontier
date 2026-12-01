@@ -103,21 +103,8 @@ theorem natDegree_trinomial (t : ℕ) : (trinomial t).natDegree = 2 * 3 ^ t := b
 /-- Over `ZMod 2`, multiplying `trinomial t` by `X ^ (3 ^ t) + 1` yields `X ^ (3 ^ (t + 1)) + 1`. -/
 theorem mul_trinomial_eq (t : ℕ) :
     (X ^ (3 ^ t) + 1) * trinomial t = X ^ (3 ^ (t + 1)) + 1 := by
-  have h1 : (X ^ (3 ^ t) + 1) * trinomial t =
-      (X ^ (3 * 3 ^ t) + 1) +
-        ((X ^ (2 * 3 ^ t) + X ^ (3 ^ t)) + (X ^ (2 * 3 ^ t) + X ^ (3 ^ t))) := by
-    unfold trinomial
-    have hpow2 : X ^ (3 ^ t) * X ^ (3 ^ t) = (X : (ZMod 2)[X]) ^ (2 * 3 ^ t) := by
-      rw [← pow_add, two_mul]
-    have hpow3 : X ^ (3 ^ t) * X ^ (2 * 3 ^ t) = (X : (ZMod 2)[X]) ^ (3 * 3 ^ t) := by
-      rw [← pow_add, show 3 ^ t + 2 * 3 ^ t = 3 * 3 ^ t by ring]
-    calc (X ^ (3 ^ t) + 1) * (X ^ (2 * 3 ^ t) + X ^ (3 ^ t) + 1)
-        = X ^ (3 ^ t) * X ^ (2 * 3 ^ t) + X ^ (3 ^ t) * X ^ (3 ^ t) + X ^ (3 ^ t) +
-            X ^ (2 * 3 ^ t) + X ^ (3 ^ t) + 1 := by ring
-      _ = (X ^ (3 * 3 ^ t) + 1) +
-            ((X ^ (2 * 3 ^ t) + X ^ (3 ^ t)) + (X ^ (2 * 3 ^ t) + X ^ (3 ^ t))) := by
-        rw [hpow2, hpow3]; ring
-  rw [h1, CharTwo.add_self_eq_zero, add_zero, pow_succ', mul_comm 3 (3 ^ t)]
+  rw [trinomial]
+  linear_combination (X ^ (2 * 3 ^ t) + X ^ (3 ^ t)) * CharTwo.two_eq_zero (R := (ZMod 2)[X])
 
 /-- In `ZMod 3`, `2 ^ (3 ^ t) = 2` for every `t : ℕ`. -/
 private theorem zmod3_two_pow_three_pow (t : ℕ) : (2 : ZMod 3) ^ (3 ^ t) = 2 := by
@@ -131,51 +118,35 @@ private theorem zmod3_two_pow_three_pow (t : ℕ) : (2 : ZMod 3) ^ (3 ^ t) = 2 :
 private theorem zmod_three_pow_two_pow_ne_one (t : ℕ) :
     (2 : ZMod (3 ^ (t + 1))) ^ (3 ^ t) ≠ 1 := by
   intro h
-  have hdvd : 3 ∣ 3 ^ (t + 1) := dvd_pow_self 3 (Nat.succ_ne_zero t)
-  have hcast := congrArg (ZMod.castHom hdvd (ZMod 3)) h
-  simp only [map_pow, map_ofNat, map_one] at hcast
-  rw [zmod3_two_pow_three_pow] at hcast
-  revert hcast
-  decide
+  have hcast := congrArg (ZMod.castHom (dvd_pow_self 3 (Nat.succ_ne_zero t)) (ZMod 3)) h
+  simp only [map_pow, map_ofNat, map_one, zmod3_two_pow_three_pow] at hcast
+  exact absurd hcast (by decide)
 
 /-- The multiplicative order of `2` modulo `3 ^ (t + 1)` is `2 * 3 ^ t`. -/
 theorem orderOf_two_zmod_three_pow (t : ℕ) :
     orderOf (2 : ZMod (3 ^ (t + 1))) = 2 * 3 ^ t := by
-  have h4 : orderOf (4 : ZMod (3 ^ (t + 1))) = 3 ^ t := by
-    simpa [show (1 + 3 : ZMod (3 ^ (t + 1))) = 4 by ring] using
-      ZMod.orderOf_one_add_prime Nat.prime_three (by decide) t
-  have hsq : (4 : ZMod (3 ^ (t + 1))) = (2 : ZMod (3 ^ (t + 1))) ^ 2 := by ring
-  rw [hsq, orderOf_pow' (2 : ZMod (3 ^ (t + 1))) (by decide)] at h4
+  have h13 : (1 + 3 : ZMod (3 ^ (t + 1))) = 2 ^ 2 := by norm_num
+  have h4 := h13 ▸ ZMod.orderOf_one_add_prime Nat.prime_three (by decide) t
+  rw [orderOf_pow' (2 : ZMod (3 ^ (t + 1))) (by decide)] at h4
   set d := orderOf (2 : ZMod (3 ^ (t + 1)))
-  have hgd_dvd : d.gcd 2 ∣ 2 := Nat.gcd_dvd_right d 2
-  have hgd_le : d.gcd 2 ≤ 2 := Nat.le_of_dvd (by decide) hgd_dvd
-  have hgd_pos : 0 < d.gcd 2 := Nat.gcd_pos_of_pos_right d (by decide)
   have h_mul : d = 3 ^ t * d.gcd 2 :=
-    (Nat.div_eq_iff_eq_mul_left hgd_pos (Nat.gcd_dvd_left d 2)).mp h4
-  rcases ( by omega : d.gcd 2 = 1 ∨ d.gcd 2 = 2 ) with h1 | h2
+    (Nat.div_eq_iff_eq_mul_left (Nat.gcd_pos_of_pos_right d (by decide))
+      (Nat.gcd_dvd_left d 2)).mp h4
+  rcases (Nat.dvd_prime Nat.prime_two).mp (Nat.gcd_dvd_right d 2) with h1 | h2
   · rw [h1, mul_one] at h_mul
-    exfalso
-    apply zmod_three_pow_two_pow_ne_one t
-    rw [← h_mul]
-    exact pow_orderOf_eq_one (2 : ZMod (3 ^ (t + 1)))
+    exact (zmod_three_pow_two_pow_ne_one t (h_mul ▸ pow_orderOf_eq_one _)).elim
   · rw [h_mul, h2, mul_comm]
 
 /-- **`trinomial t` is irreducible over `ZMod 2` for every `t : ℕ`**
 [Lidl and Niederreiter, Theorem 2.47][LidlNiederreiter1997]. -/
 theorem irreducible_trinomial (t : ℕ) : Irreducible (trinomial t) := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  have hndvd : ¬ 2 ∣ 3 ^ (t + 1) := by
-    intro hdvd
-    have h23 : 2 ∣ 3 := Nat.prime_two.dvd_of_dvd_pow hdvd
-    omega
-  refine ZMod.irreducible_of_dvd_cyclotomic_of_natDegree hndvd ?_ ?_
-  · exact ⟨1, by rw [← trinomial_eq_cyclotomic, mul_one]⟩
-  · rw [natDegree_trinomial]
-    have hunit : orderOf (ZMod.unitOfCoprime 2 (Nat.prime_two.coprime_iff_not_dvd.mpr hndvd)) =
-        orderOf (2 : ZMod (3 ^ (t + 1))) := by
-      rw [← orderOf_injective (Units.coeHom (ZMod (3 ^ (t + 1)))) Units.coeHom_injective]
-      rfl
-    rw [hunit, orderOf_two_zmod_three_pow]
+  have hndvd : ¬ 2 ∣ 3 ^ (t + 1) := fun h => absurd (Nat.prime_two.dvd_of_dvd_pow h) (by decide)
+  refine ZMod.irreducible_of_dvd_cyclotomic_of_natDegree hndvd
+    ⟨1, by rw [← trinomial_eq_cyclotomic, mul_one]⟩ ?_
+  rw [natDegree_trinomial, ← orderOf_two_zmod_three_pow,
+    ← orderOf_injective (Units.coeHom (ZMod (3 ^ (t + 1)))) Units.coeHom_injective]
+  rfl
 
 /-! ## Bitwise operations, carryless multiplication, and 4-limb reduction on `polyOfCode` -/
 
@@ -193,9 +164,7 @@ theorem polyOfCode_shiftLeft (a k : ℕ) :
     polyOfCode (a <<< k) = X ^ k * polyOfCode a := by
   ext i
   rw [coeff_polyOfCode, coeff_X_pow_mul', Nat.testBit_shiftLeft]
-  by_cases hik : k ≤ i
-  · simp [hik, coeff_polyOfCode]
-  · simp [hik]
+  by_cases hik : k ≤ i <;> simp [hik, coeff_polyOfCode]
 
 /-- Splitting a code at bit `k` into its low `k` bits (`a &&& (2 ^ k - 1)`) and high bits
 (`a >>> k`). -/
@@ -204,11 +173,7 @@ theorem polyOfCode_eq_and_add_shiftRight (a k : ℕ) :
   ext i
   rw [coeff_add, coeff_X_pow_mul', coeff_polyOfCode, coeff_polyOfCode,
     Nat.testBit_and, Nat.testBit_two_pow_sub_one]
-  by_cases hik : k ≤ i
-  · have hlt : ¬ i < k := not_lt.mpr hik
-    simp [hik, hlt, coeff_polyOfCode, Nat.testBit_shiftRight, Nat.add_sub_of_le hik]
-  · have hlt : i < k := lt_of_not_ge hik
-    simp [hik, hlt]
+  by_cases hik : k ≤ i <;> simp [← not_le, hik, coeff_polyOfCode, Nat.testBit_shiftRight]
 
 /-- Carryless multiplication of natural-number polynomial codes over `ZMod 2`. -/
 @[expose] def clmul (a b : ℕ) : ℕ :=
@@ -223,38 +188,24 @@ theorem clmul_zero_right (a : ℕ) : clmul a 0 = 0 := by
 /-- Step equation for `clmul` in terms of bitwise shift and mask. -/
 theorem clmul_step (a b : ℕ) :
     clmul a b = (if b &&& 1 = 1 then a else 0) ^^^ (clmul a (b >>> 1) <<< 1) := by
-  have hand : b &&& 1 = b % 2 := Nat.and_two_pow_sub_one_eq_mod b 1
-  have hshr : b >>> 1 = b / 2 := Nat.shiftRight_eq_div_pow b 1
-  rw [hand, hshr]
-  rcases eq_or_ne b 0 with rfl | hb
-  · simp
-  · rw [clmul, ite_eq_right hb]
+  rw [Nat.and_one_is_mod, Nat.shiftRight_eq_div_pow, pow_one, clmul]
+  by_cases hb : b = 0 <;> simp [hb]
 
 /-- Step recurrence for `clmul u v` using `(v &&& 1) * u`:
 `((v &&& 1) * u) ^^^ (clmul u (v >>> 1) <<< 1) = clmul u v`. -/
 theorem clmul_eq_bit_mul_xor (u v : ℕ) :
     ((v &&& 1) * u) ^^^ (clmul u (v >>> 1) <<< 1) = clmul u v := by
-  rw [clmul_step u v]
-  congr 1
-  have hand : v &&& 1 = v % 2 := Nat.and_two_pow_sub_one_eq_mod v 1
-  rw [hand]
-  rcases Nat.mod_two_eq_zero_or_one v with h0 | h1
-  · simp [h0]
-  · simp [h1]
+  rw [clmul_step u v, Nat.and_one_is_mod]
+  rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h]
 
 /-- Splitting a natural number `a` into its low `c` bits (`a &&& (2 ^ c - 1)`) and shifted high
 bits (`(a >>> c) <<< c`) via bitwise XOR. -/
 theorem and_xor_shiftRight_shiftLeft (a c : ℕ) :
     (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a := by
-  apply Nat.eq_of_testBit_eq
-  intro i
+  refine Nat.eq_of_testBit_eq fun i => ?_
   rw [Nat.testBit_xor, Nat.testBit_and, Nat.testBit_two_pow_sub_one,
     Nat.testBit_shiftLeft, Nat.testBit_shiftRight]
-  by_cases h : i < c
-  · have hge : ¬ c ≤ i := not_le.mpr h
-    simp [h, hge]
-  · have hge : c ≤ i := le_of_not_gt h
-    simp [h, hge, Nat.add_sub_of_le hge]
+  by_cases h : c ≤ i <;> simp [← not_le, h]
 
 /-- Bitwise decomposition of `idx < 2 ^ (2 * c)` into high `c`-bit chunk `u = idx >>> c` and low
 `c`-bit chunk `v = idx &&& (2 ^ c - 1)`, together with properties of
@@ -275,43 +226,22 @@ theorem clmulTab_index_props {c idx : ℕ} (hidx : idx < 2 ^ (2 * c)) :
   have hpow_pos : 0 < 2 ^ c := Nat.two_pow_pos c
   have hu_eq : u = idx / 2 ^ c := Nat.shiftRight_eq_div_pow idx c
   have hv_eq : v = idx % 2 ^ c := Nat.and_two_pow_sub_one_eq_mod idx c
-  have hu_lt : u < 2 ^ c := by
-    rw [hu_eq]
-    apply Nat.div_lt_of_lt_mul
-    rwa [← pow_add, ← two_mul]
-  have hv_lt : v < 2 ^ c := by
-    rw [hv_eq]
-    exact Nat.mod_lt idx hpow_pos
+  have hu_lt : u < 2 ^ c :=
+    hu_eq ▸ Nat.div_lt_of_lt_mul (by rwa [← pow_add, ← two_mul])
+  have hv_lt : v < 2 ^ c := hv_eq ▸ Nat.mod_lt idx hpow_pos
   have huv_eq : (u <<< c) + v = idx := by
     rw [Nat.shiftLeft_eq, hu_eq, hv_eq, Nat.div_add_mod' idx (2 ^ c)]
-  have hv_shr : v >>> 1 = v / 2 := Nat.shiftRight_eq_div_pow v 1
-  have hv_shr_lt : v >>> 1 < 2 ^ c := by
-    rw [hv_shr]
-    exact Nat.lt_of_le_of_lt (Nat.div_le_self v 2) hv_lt
-  have hprev_eq : prevIdx = u * 2 ^ c + (v >>> 1) := by
-    dsimp only [prevIdx]
-    rw [Nat.shiftLeft_eq]
-  have hprev_le : prevIdx ≤ idx := by
-    have : v >>> 1 ≤ v := by rw [hv_shr]; exact Nat.div_le_self v 2
-    dsimp only [prevIdx]
-    omega
-  have hprev_lt : v ≠ 0 → prevIdx < idx := by
-    intro hv0
-    have : v >>> 1 < v := by rw [hv_shr]; omega
-    dsimp only [prevIdx]
-    omega
-  have hprev_zero : v = 0 → prevIdx = idx := by
-    intro hv0
-    have : v >>> 1 = 0 := by rw [hv_shr, hv0]
-    dsimp only [prevIdx]
-    omega
+  have hv_shr_lt : v >>> 1 < 2 ^ c :=
+    Nat.shiftRight_eq_div_pow v 1 ▸ (Nat.div_le_self v 2).trans_lt hv_lt
   have hprev_u : prevIdx >>> c = u := by
-    rw [Nat.shiftRight_eq_div_pow, hprev_eq, Nat.add_comm,
+    dsimp only [prevIdx]
+    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.add_comm,
       Nat.add_mul_div_right _ _ hpow_pos, Nat.div_eq_of_lt hv_shr_lt, zero_add]
   have hprev_v : prevIdx &&& (2 ^ c - 1) = v >>> 1 := by
-    rw [Nat.and_two_pow_sub_one_eq_mod, hprev_eq, Nat.add_comm,
+    dsimp only [prevIdx]
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.add_comm,
       Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hv_shr_lt]
-  exact ⟨hu_lt, hv_lt, huv_eq, hprev_le, hprev_lt, hprev_zero, hprev_u, hprev_v⟩
+  exact ⟨hu_lt, hv_lt, huv_eq, by omega, by omega, by omega, hprev_u, hprev_v⟩
 
 /-- **`clmul` computes polynomial multiplication over `ZMod 2`**. -/
 @[simp]
@@ -323,12 +253,8 @@ theorem polyOfCode_clmul (a b : ℕ) :
     · simp
     · rw [clmul, ite_eq_right hb, polyOfCode_xor, polyOfCode_shiftLeft, pow_one,
         ih (b / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero hb) one_lt_two)]
-      conv_rhs => rw [polyOfCode_eq_C_add_X_mul b]
-      have hbit : polyOfCode (if b % 2 = 1 then a else 0) = polyOfCode a * C (b : ZMod 2) := by
-        rw [natCast_zmod_two_eq]
-        split_ifs <;> simp
-      rw [hbit]
-      ring
+      conv_rhs => rw [polyOfCode_eq_C_add_X_mul b, natCast_zmod_two_eq]
+      split_ifs <;> simp [mul_add, mul_left_comm]
 
 /-- Carryless multiplication by `0` on the left is `0`. -/
 @[simp]
@@ -359,34 +285,21 @@ theorem clmul_shiftLeft_right (a b k : ℕ) : clmul a (b <<< k) = clmul a b <<< 
 theorem clmul_lt_two_pow {a b m n : ℕ} (ha : a < 2 ^ m) (hb : b < 2 ^ n) :
     clmul a b < 2 ^ (m + n) := by
   induction n generalizing b with
-  | zero =>
-    have hb0 : b = 0 := by omega
-    subst hb0
-    simp only [clmul_zero_right, add_zero]
-    positivity
+  | zero => simp [Nat.lt_one_iff.mp hb]
   | succ n ih =>
     rcases eq_or_ne b 0 with rfl | hb0
-    · simp only [clmul_zero_right]
-      positivity
+    · simp
     · rw [clmul, ite_eq_right hb0]
-      have hdiv : b / 2 < 2 ^ n := by
-        rw [pow_succ] at hb
-        omega
-      have hrec := ih hdiv
-      have hsh : clmul a (b / 2) <<< 1 < 2 ^ (m + (n + 1)) := by
-        rw [Nat.shiftLeft_eq, pow_one, ← add_assoc, pow_succ]
-        omega
-      have hlow : (if b % 2 = 1 then a else 0) < 2 ^ (m + (n + 1)) := by
-        have hle : 2 ^ m ≤ 2 ^ (m + (n + 1)) :=
-          Nat.pow_le_pow_right two_pos (Nat.le_add_right m (n + 1))
-        split_ifs <;> omega
-      exact Nat.xor_lt_two_pow hlow hsh
+      have hrec := ih (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hb))
+      have hle := Nat.pow_le_pow_right two_pos (Nat.le_add_right m (n + 1))
+      refine Nat.xor_lt_two_pow (by split_ifs <;> omega) ?_
+      rw [Nat.shiftLeft_eq, pow_one, ← add_assoc, pow_succ]
+      omega
 
 /-- If `a < 2 ^ q` and `b < 2 ^ q`, then `clmul a b < 2 ^ (2 * q)`. -/
 theorem clmul_lt_two_pow_two_mul {a b q : ℕ} (ha : a < 2 ^ q) (hb : b < 2 ^ q) :
-    clmul a b < 2 ^ (2 * q) := by
-  rw [two_mul]
-  exact clmul_lt_two_pow ha hb
+    clmul a b < 2 ^ (2 * q) :=
+  two_mul q ▸ clmul_lt_two_pow ha hb
 
 /-- **8-operation loop-free 4-limb reduction modulo `trinomial t`**:
 viewing a code `c < 2 ^ (4 * 3 ^ t)` as four `3 ^ t`-bit limbs (with the low two limbs kept
@@ -405,24 +318,17 @@ theorem reduceTrinomialCode_lt (t : ℕ) {c : ℕ} (hc : c < 2 ^ (4 * 3 ^ t)) :
   dsimp only [reduceTrinomialCode]
   set r := 3 ^ t
   have hr_le : 2 ^ r ≤ 2 ^ (2 * r) := Nat.pow_le_pow_right two_pos (by omega)
-  have hcLow : c &&& (2 ^ (2 * r) - 1) < 2 ^ (2 * r) := by
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-    exact Nat.mod_lt c (by positivity)
+  have hmask (x k : ℕ) : x &&& (2 ^ k - 1) < 2 ^ k :=
+    Nat.and_two_pow_sub_one_eq_mod x k ▸ Nat.mod_lt x (Nat.two_pow_pos k)
   have hc3 : c >>> (3 * r) < 2 ^ (2 * r) := by
     rw [Nat.shiftRight_eq_div_pow]
-    have hlt : c / 2 ^ (3 * r) < 2 ^ r := by
-      apply Nat.div_lt_of_lt_mul
-      rwa [← pow_add, show 3 * r + r = 4 * r by omega]
-    exact hlt.trans_le hr_le
-  have hc2_r : (c >>> (2 * r)) &&& (2 ^ r - 1) < 2 ^ r := by
-    rw [Nat.and_two_pow_sub_one_eq_mod]
-    exact Nat.mod_lt _ (by positivity)
-  have hc2 : (c >>> (2 * r)) &&& (2 ^ r - 1) < 2 ^ (2 * r) := hc2_r.trans_le hr_le
+    exact (Nat.div_lt_of_lt_mul
+      (by rwa [← pow_add, show 3 * r + r = 4 * r by omega])).trans_le hr_le
   have hc2_sh : ((c >>> (2 * r)) &&& (2 ^ r - 1)) <<< r < 2 ^ (2 * r) := by
-    have hpow : 2 ^ (2 * r) = 2 ^ r * 2 ^ r := by rw [two_mul, pow_add]
-    rw [Nat.shiftLeft_eq, hpow]
-    exact Nat.mul_lt_mul_of_pos_right hc2_r (by positivity)
-  exact Nat.xor_lt_two_pow (Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hcLow hc3) hc2) hc2_sh
+    rw [Nat.shiftLeft_eq, two_mul, pow_add]
+    exact Nat.mul_lt_mul_of_pos_right (hmask _ r) (Nat.two_pow_pos r)
+  exact Nat.xor_lt_two_pow (Nat.xor_lt_two_pow
+    (Nat.xor_lt_two_pow (hmask c (2 * r)) hc3) ((hmask _ r).trans_le hr_le)) hc2_sh
 
 /-- **`reduceTrinomialCode t c` is congruent to `c` modulo `trinomial t` for every `c : ℕ`**. -/
 theorem mk_polyOfCode_reduceTrinomialCode (t c : ℕ) :
@@ -432,33 +338,17 @@ theorem mk_polyOfCode_reduceTrinomialCode (t c : ℕ) :
   set c3 := c >>> (3 * r)
   set c2 := (c >>> (2 * r)) &&& (2 ^ r - 1)
   set cLow := c &&& (2 ^ (2 * r) - 1)
-  have hsplit1 : polyOfCode c = polyOfCode cLow + X ^ (2 * r) * polyOfCode (c >>> (2 * r)) :=
-    polyOfCode_eq_and_add_shiftRight c (2 * r)
+  have h3r : 2 * r + r = 3 * r := by ring
   have hsplit2 : polyOfCode (c >>> (2 * r)) = polyOfCode c2 + X ^ r * polyOfCode c3 := by
-    have h := polyOfCode_eq_and_add_shiftRight (c >>> (2 * r)) r
-    rwa [← Nat.shiftRight_add, show 2 * r + r = 3 * r by omega] at h
-  have hred : polyOfCode (reduceTrinomialCode t c) =
-      polyOfCode cLow + polyOfCode c3 + polyOfCode c2 + X ^ r * polyOfCode c2 := by
-    change polyOfCode (((cLow ^^^ c3) ^^^ c2) ^^^ (c2 <<< r)) = _
-    simp only [polyOfCode_xor, polyOfCode_shiftLeft]
+    simpa only [← Nat.shiftRight_add, h3r] using polyOfCode_eq_and_add_shiftRight (c >>> (2 * r)) r
   have hdiff : polyOfCode c =
       polyOfCode (reduceTrinomialCode t c) +
         (polyOfCode c2 + (X ^ r + 1) * polyOfCode c3) * trinomial t := by
-    rw [hsplit1, hsplit2, hred]
-    have htri : trinomial t = X ^ (2 * r) + X ^ r + 1 := rfl
-    have hrr : (X : (ZMod 2)[X]) ^ r * X ^ r = X ^ (2 * r) := by
-      rw [← pow_add, two_mul]
-    set P0 := polyOfCode cLow
-    set P2 := polyOfCode c2
-    set P3 := polyOfCode c3
-    set Xr : (ZMod 2)[X] := X ^ r
-    have halg :
-        P0 + P3 + P2 + Xr * P2 + (P2 + (Xr + 1) * P3) * (Xr * Xr + Xr + 1) =
-          P0 + (Xr * Xr) * (P2 + Xr * P3) +
-            ((P2 + Xr * P2 + P3 + Xr * P3 + Xr * Xr * P3) +
-              (P2 + Xr * P2 + P3 + Xr * P3 + Xr * Xr * P3)) := by
-      ring
-    rw [htri, ← hrr, halg, CharTwo.add_self_eq_zero, add_zero]
+    rw [polyOfCode_eq_and_add_shiftRight c (2 * r), hsplit2]
+    simp only [reduceTrinomialCode, c3, c2, trinomial, polyOfCode_xor, polyOfCode_shiftLeft]
+    linear_combination (-(polyOfCode c3 + polyOfCode c2 + X ^ r * polyOfCode c2 +
+      X ^ (2 * r) * polyOfCode c3 + X ^ r * polyOfCode c3)) *
+        CharTwo.two_eq_zero (R := (ZMod 2)[X])
   rw [hdiff, map_add, map_mul, AdjoinRoot.mk_self, mul_zero, add_zero]
 
 /-! ## The explicit trinomial field `TrinomialField t` -/
@@ -527,8 +417,7 @@ theorem equivBits_mk (t : ℕ) {p : (ZMod 2)[X]} (hp : p.degree < (2 * 3 ^ t : �
     (j : Fin (2 * 3 ^ t)) :
     equivBits t (AdjoinRoot.mk (trinomial t) p) j = bitEquiv (p.coeff j) := by
   have hdeg : p.degree < (trinomial t).degree := by
-    rw [degree_eq_natDegree (irreducible_trinomial t).ne_zero, natDegree_trinomial]
-    exact hp
+    rwa [degree_eq_natDegree (irreducible_trinomial t).ne_zero, natDegree_trinomial]
   rw [equivBits_apply, basis, Module.Basis.repr_reindex_apply,
     AdjoinRoot.powerBasisAux'_repr_apply_to_fun, AdjoinRoot.modByMonicHom_mk,
     (modByMonic_eq_self_iff (monic_trinomial t)).2 hdeg]
@@ -542,22 +431,16 @@ theorem equivBits_mk (t : ℕ) {p : (ZMod 2)[X]} (hp : p.degree < (2 * 3 ^ t : �
 `AdjoinRoot.mk (trinomial t) (polyOfCode c)` is `c`. -/
 theorem val_equivFin_mk_polyOfCode (t : ℕ) {c : ℕ} (hc : c < 2 ^ (2 * 3 ^ t)) :
     (equivFin t (AdjoinRoot.mk (trinomial t) (polyOfCode c))).val = c := by
-  have hbits : equivBits t (AdjoinRoot.mk (trinomial t) (polyOfCode c)) =
-      (BitString.equivFin (2 * 3 ^ t)).symm ⟨c, hc⟩ := by
-    ext j
-    rw [equivBits_mk t (degree_polyOfCode_lt hc) j, coeff_polyOfCode, RingEquiv.apply_symm_apply,
-      BitString.equivFin_symm_apply]
-  change (BitString.equivFin (2 * 3 ^ t)
-    (equivBits t (AdjoinRoot.mk (trinomial t) (polyOfCode c)))).val = c
-  rw [hbits, Equiv.apply_symm_apply]
+  suffices equivBits t (AdjoinRoot.mk (trinomial t) (polyOfCode c)) =
+      (BitString.equivFin (2 * 3 ^ t)).symm ⟨c, hc⟩ by simp [equivFin, this]
+  ext j
+  simp [equivBits_mk t (degree_polyOfCode_lt hc) j, coeff_polyOfCode]
 
 /-- The inverse of `equivFin t` sends `m : Fin (2 ^ (2 * 3 ^ t))` to
 `AdjoinRoot.mk (trinomial t) (polyOfCode m.val)`. -/
 theorem equivFin_symm_eq_mk_polyOfCode (t : ℕ) (m : Fin (2 ^ (2 * 3 ^ t))) :
-    (equivFin t).symm m = AdjoinRoot.mk (trinomial t) (polyOfCode m.val) := by
-  apply (equivFin t).injective
-  rw [Equiv.apply_symm_apply]
-  exact Fin.ext (val_equivFin_mk_polyOfCode t m.isLt).symm
+    (equivFin t).symm m = AdjoinRoot.mk (trinomial t) (polyOfCode m.val) :=
+  (equivFin t).symm_apply_eq.mpr (Fin.ext (val_equivFin_mk_polyOfCode t m.isLt).symm)
 
 /-- Every `x : TrinomialField t` is the class of `polyOfCode (equivFin t x).val`. -/
 theorem mk_polyOfCode_val_equivFin (t : ℕ) (x : TrinomialField t) :
@@ -578,12 +461,8 @@ by 4-limb reduction `reduceTrinomialCode` on `equivFin t` coordinates. -/
 theorem val_equivFin_mul (t : ℕ) (x y : TrinomialField t) :
     (equivFin t (x * y)).val =
       reduceTrinomialCode t (clmul (equivFin t x).val (equivFin t y).val) := by
-  have hcl : clmul (equivFin t x).val (equivFin t y).val < 2 ^ (4 * 3 ^ t) := by
-    rw [show 4 * 3 ^ t = 2 * (2 * 3 ^ t) by ring]
-    exact clmul_lt_two_pow_two_mul (equivFin t x).isLt (equivFin t y).isLt
-  have hred : reduceTrinomialCode t (clmul (equivFin t x).val (equivFin t y).val) <
-      2 ^ (2 * 3 ^ t) :=
-    reduceTrinomialCode_lt t hcl
+  have hred := reduceTrinomialCode_lt t (Nat.mul_assoc 2 2 (3 ^ t) ▸
+    clmul_lt_two_pow_two_mul (equivFin t x).isLt (equivFin t y).isLt)
   conv_lhs => rw [← mk_polyOfCode_val_equivFin t x, ← mk_polyOfCode_val_equivFin t y]
   rw [← map_mul, ← polyOfCode_clmul, ← mk_polyOfCode_reduceTrinomialCode,
     val_equivFin_mk_polyOfCode t hred]

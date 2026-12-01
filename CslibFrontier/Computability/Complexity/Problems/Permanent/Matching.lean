@@ -116,10 +116,11 @@ theorem bipartitePerfectMatchingCount_eq_zeroOnePermanent (A : List (List Bool))
     BipartitePerfectMatchingCount]
   symm
   refine Nat.card_eq_of_bijective
-    (fun σ => ⟨permSubgraph A σ.1 σ.2, permSubgraph_isPerfectMatching A σ.1 σ.2⟩) ⟨?_, ?_⟩
+    (fun σ => ⟨permSubgraph A σ.val σ.property,
+      permSubgraph_isPerfectMatching A σ.val σ.property⟩) ⟨?_, ?_⟩
   · rintro ⟨σ, hσ⟩ ⟨τ, hτ⟩ h
     have h' := congrArg (fun M : {M : (bipartiteGraph A).Subgraph // M.IsPerfectMatching} =>
-      M.1.Adj) h
+      M.val.Adj) h
     simp only at h'
     refine Subtype.ext (Equiv.ext fun i => ?_)
     have := congrFun (congrFun h' (.inl i)) (.inr (σ i))
@@ -150,16 +151,11 @@ theorem bipartitePerfectMatchingCount_eq_zeroOnePermanent (A : List (List Bool))
           obtain ⟨w, -, hw⟩ := hM (.inl i)
           exact Sum.inr_injective ((hw _ (hf i)).trans (hw _ h).symm),
          fun h => h ▸ hf i⟩
-      apply propext
-      cases u with
-      | inl i =>
-        cases v with
-        | inl k => exact ⟨False.elim, fun h => (M.adj_sub h).elim⟩
-        | inr j => exact (key i j).symm
-      | inr j =>
-        cases v with
-        | inl i => exact (key i j).symm.trans ⟨fun h => M.symm.symm _ _ h,
-            fun h => M.symm.symm _ _ h⟩
-        | inr k => exact ⟨False.elim, fun h => (M.adj_sub h).elim⟩
+      cases u <;> cases v
+      · exact propext ⟨False.elim, fun h => (M.adj_sub h).elim⟩
+      · exact propext (key _ _).symm
+      · exact propext ((key _ _).symm.trans ⟨fun h => M.symm.symm _ _ h,
+          fun h => M.symm.symm _ _ h⟩)
+      · exact propext ⟨False.elim, fun h => (M.adj_sub h).elim⟩
 
 end Cslib.Complexity

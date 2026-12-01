@@ -115,8 +115,8 @@ variable {encW : β ↪ List Bool}
 certificate with `D`, rejects the certificate unless it starts with the framed encoding of the
 decoded witness, and checks that witness. -/
 def witnessVerifier (D : Decoder encW) (check : α × β → Bool) (x : α × List Bool) : Bool :=
-  decide (frame (encW (D.decode (unframe x.2))) ++ dropFrame x.2 = x.2) &&
-    check (x.1, D.decode (unframe x.2))
+  decide (frame (encW (D.decode (undelimit x.2))) ++ dropDelimited x.2 = x.2) &&
+    check (x.1, D.decode (undelimit x.2))
 
 /-- **Malformed certificates are rejected.** `witnessVerifier D check` accepts exactly the
 certificates that consist of the framed encoding of a witness accepted by `check`, followed by any
@@ -164,11 +164,11 @@ theorem computableInPolyTime_witnessVerifier (D : Decoder encW) {check : α × �
     ComputableInPolyTime (witnessVerifier D check) (encPair enc encBits) encBool := by
   obtain ⟨_, _, hD⟩ := D.computable
   have hdecoder : ComputableInPolyTime D.decode encBits encW := hD.computableInPolyTime
-  have hdecode : ComputableInPolyTime (fun x : α × List Bool => D.decode (unframe x.2))
+  have hdecode : ComputableInPolyTime (fun x : α × List Bool => D.decode (undelimit x.2))
       (encPair enc encBits) encW :=
-    hdecoder.comp (unframe.comp (snd enc encBits))
+    hdecoder.comp (undelimit.comp (snd enc encBits))
   exact bool_and' (decide_eq' (bitsAppend ((bitsFrame encW).comp hdecode)
-    (dropFrame.comp (snd enc encBits))) (snd enc encBits))
+    (dropDelimited.comp (snd enc encBits))) (snd enc encBits))
     (hcheck.comp ((fst enc encBits).prod hdecode))
 
 /-- **NP membership from a witness relation** [Papadimitriou, Proposition 9.1][Papadimitriou94].

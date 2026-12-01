@@ -14,38 +14,46 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
 /-!
-# Obliviousness of garbled switch systems from circular correlation robustness
+# Per-instance control-bit reduction for garbled switch systems
 
 The evaluator of a garbled switch system (`Garbling.Switch.Garble`) sees a `SwitchView`: the gate
-material and the input labels. Heath [Heath2024] proves this view simulatable from circular
-correlation robustness of the hash. This file proves the core of that argument: the view on an
-input reveals nothing beyond the *control bits*, whether each switch is open. The simulator
-`simulate` receives the system and one control bit per gate (`SwitchSystem.controls`), samples
-uniform input labels, and recomputes the labels gate by gate: affine gates and closed switches as
-the evaluator would, and the output of each open switch as its source label plus a fresh uniform
-label. It never uses the input, the affine constants or the offset `Δ`.
+material and the input labels. This file proves a per-instance control-bit-conditioned reduction
+identity after Heath [Heath2024] (Appendix A / Figure 4), not obliviousness in the sense of
+[Heath2024] Theorem 4 (tracked in #5293).
 
-**Circular correlation robustness**, in the arithmetic variant
-`Cslib.Crypto.Garbling.CCR.Arithmetic`, in the style of Choi et al. [ChoiKatzKumaresanZhou2012]: the
-oracle keyed by a uniform offset `Δ` of colour `1` answers `(k, t, s)` with `H (k - Δ) t + s • Δ`
-(`CCR.Arithmetic.oracle`). It must be indistinguishable from an oracle answering every query with a
-fresh uniform label, for adversaries that never repeat a tweak (`CCR.Arithmetic.IsTweakUnique`); for
-such adversaries the fresh oracle has the same law as a lazily memoized random function of the
-query (`CCR.Arithmetic.idealGame_eq_runWith_memoize_of_isTweakUnique`, specialized to the reduction
-in `simGame_eq_runWith_memoize_reduction`).
+Specifically, the simulator `simulate` receives the system and one control bit per gate
+(`SwitchSystem.controls`), samples uniform input labels, and recomputes the labels gate by gate:
+affine gates and closed switches as the evaluator would, and the output of each open switch as its
+source label plus a fresh uniform label. Because `simGame` explicitly receives the input-dependent
+control bits `S.controls σ` and `garbleGate` publishes each switch's zero-label colour in the
+clear, this identity permits `realGame` to leak secret control inputs completely (as witnessed by
+`ctrlDistinguisher` on the multiplexer `mux` in `CslibFrontierTests.Crypto.GarblingSwitch`, which
+distinguishes `c = 0` from `c = 1` in `realGame` with advantage `1` for every hash `H`, while
+having advantage `0` between `realGame` and `simGame` given `mux.controls (muxσ x c)`).
 
-This is an arithmetic variant of the assumption Heath uses, which is the Boolean circular
-correlation robustness of Zahur, Rosulek and Evans [ZahurRosulekEvans2015]: there labels are bit
-strings, the oracle answers `H (k ⊕ Δ) t ⊕ b • Δ` for a bit `b`, and the adversary must not ask
-the same `(k, t)` with different bits. Here labels lie in an `R`-module, the shift `s` ranges
-over `R`, and the adversary must not repeat a tweak at all; no implication in either direction
-between the two assumptions is formalized. Control wires are `R`-valued with full-width labels,
-whereas Heath's control wires carry `ℤ_2` values with Boolean labels.
+**Arithmetic circular correlation robustness** (`Cslib.Crypto.Garbling.CCR.Arithmetic`, in the
+style of Choi et al. [ChoiKatzKumaresanZhou2012]): the oracle keyed by a uniform offset `Δ` of
+colour `1` answers `(k, t, s)` with `H (k - Δ) t + s • Δ` (`CCR.Arithmetic.oracle`), compared
+against an oracle answering every query with a fresh uniform label for adversaries that never
+repeat a tweak (`CCR.Arithmetic.IsTweakUnique`); for such adversaries the fresh oracle has the
+same law as a lazily memoized random function of the query
+(`CCR.Arithmetic.idealGame_eq_runWith_memoize_of_isTweakUnique`, specialized to the reduction in
+`simGame_eq_runWith_memoize_reduction`).
 
-**Main theorem** (`advantage_realGame_simGame`). For a well-formed system `S`, an assignment `σ`
-satisfying `S` on input `x`, and every distinguisher `D` of views, the advantage of `D` between the
-real view and the simulated view with the control bits of `σ` *equals* the CCR advantage of the
-explicit reduction `reduction S H col σ D`, which never repeats a tweak
+This arithmetic variant is novel to this library, not the assumption Heath uses: [Heath2024]
+Definition 1 (§2.1) assumes the Boolean circular correlation robustness of Zahur, Rosulek and
+Evans [ZahurRosulekEvans2015], where labels are bit strings, the oracle answers
+`H (k ⊕ Δ) t ⊕ b • Δ` for a bit `b`, and the adversary must not ask the same `(k, t)` with
+different bits. Here labels lie in an `R`-module, the shift `s` ranges over `R`, and the adversary
+must not repeat a tweak at all; no implication in either direction between the two assumptions is
+proved or cited. Control wires are `R`-valued with full-width labels, whereas Heath's control wires
+carry `ℤ_2` values with Boolean labels.
+
+**Per-instance reduction identity** (`advantage_realGame_simGame_of_controls`). For a fixed
+well-formed system `S`, an assignment `σ` satisfying `S` on input `x`, a hash `H`, a colour map
+`col` and a distinguisher `D` of views, the advantage of `D` between the real view and the
+simulated view given the control bits `S.controls σ` *equals* the `CCR.Arithmetic.advantage` of
+the explicit reduction `reduction S H col σ D`, which never repeats a tweak
 (`isTweakUnique_reduction`). The reduction knows `σ`. It samples uniform input labels for the
 values of `σ` and, gate by gate, computes the active label of each wire, the label of its value
 under `σ`. A closed switch has control label `K ctrl`, so the reduction hashes it directly. An open
@@ -55,17 +63,20 @@ switch has control label `K ctrl + Δ`, and its source and output labels differ 
 With the keyed oracle the reduction outputs the real view exactly; with the fresh oracle it
 outputs the simulated view.
 
-This is the single-instance form: the system, input and distinguisher are fixed and the simulator
-is given the control bits. Heath's obliviousness theorem also simulates the control bits, for
-randomized switch systems whose control bits are close to a fixed distribution, and adds the
-statistical distance of that simulation; that step, and the transfer to adversaries choosing the
-system and input, are not formalized here. Running time is not tracked.
+No hardness assumption is applied and no obliviousness bound is concluded: the system, input,
+assignment, hash and distinguisher are fixed, the simulator is given the input-dependent control
+bits `S.controls σ`, and running time / PPT efficiency is not tracked. Reaching [Heath2024]
+Theorem 4 obliviousness (#5293) requires randomized oblivious switch systems whose control-bit
+distribution is statistically close to an input-independent distribution, the statistical-distance
+hop removing `S.controls σ` from the simulator, a scheme family with adversary-chosen `(S, x)`,
+PPT certificates for the simulator and reduction, and either Boolean CCR (Definition 1) or a
+separate `Prop`-valued asymptotic arithmetic CCR assumption.
 
 The source is Heath's Appendix A (ePrint 2024/139): Theorem 4 is the obliviousness theorem, and
 the hybrids of Figure 4 replace the hash of each open switch's control label by a fresh label,
 under the Boolean CCR premise of Definition 1 (§2.1). Here those hybrids collapse into one exact
-reduction for the fixed instance, with the arithmetic CCR assumption and the supplied control bits
-as the adaptations stated above.
+control-bit-conditioned reduction identity for a fixed instance, with the novel arithmetic CCR
+variant and the supplied control bits as the adaptations stated above.
 
 ## Main definitions
 
@@ -79,8 +90,10 @@ as the adaptations stated above.
 * `Cslib.Crypto.Garbling.Switch.idealGame_reduction`,
   `Cslib.Crypto.Garbling.Switch.simGame_eq_runWith_memoize_reduction`: against either the fresh
   uniform oracle or a lazily memoized random function, the reduction plays the simulated view.
-* `Cslib.Crypto.Garbling.Switch.advantage_realGame_simGame`: the view is simulatable from the
-  control bits, with advantage the CCR advantage of the reduction.
+* `Cslib.Crypto.Garbling.Switch.advantage_realGame_simGame_of_controls`: the per-instance
+  control-bit-conditioned reduction identity (a step, not [Heath2024] Theorem 4 obliviousness;
+  #5293), equating distinguishing advantage against `simGame` given `S.controls σ` with
+  `CCR.Arithmetic.advantage` of the reduction.
 
 ## References
 
@@ -111,15 +124,15 @@ structure SwitchView (L : Type) (n : ℕ) where
   input : Fin n → L
 
 /-- The real experiment: garble `S`, give `D` the material and the input labels of `x`. -/
-noncomputable def realGame (S : SwitchSystem n m N R) (H : L → ℕ → L) (col : L →+ ZMod 2)
-    [Fintype L] [Nonempty {Δ : L // col Δ = 1}] (x : Fin n → R)
+@[expose] noncomputable def realGame (S : SwitchSystem n m N R) (H : L → ℕ → L)
+    (col : L →+ ZMod 2) [Fintype L] [Nonempty {Δ : L // col Δ = 1}] (x : Fin n → R)
     (D : SwitchView L n → ProbComp Bool) : Game :=
   ProbComp.eval do
     let G ← garble S H col
     D ⟨G.material, G.encode x⟩
 
 /-- Simulate the gate at position `i` with control bit `b`, given the labels so far. -/
-noncomputable def simGate [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 2) (i : ℕ)
+@[expose] noncomputable def simGate [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 2) (i : ℕ)
     (A : Fin n ⊕ Fin N → L) : SwitchGate n N R → Bool →
       ProbComp (Material L × (Fin n ⊕ Fin N → L))
   | affine terms _ y, _ => pure (.none, Function.update A (.inr y) (termSum A terms))
@@ -131,7 +144,7 @@ noncomputable def simGate [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 2
   | join x y, _ => pure (.shift (A y - A x), A)
 
 /-- Simulate the gates `gs` with their control bits, the first at position `i`. -/
-noncomputable def simGates [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 2) :
+@[expose] noncomputable def simGates [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 2) :
     ℕ → List (SwitchGate n N R) → List Bool → (Fin n ⊕ Fin N → L) →
       ProbComp (List (Material L))
   | i, g :: gs, b :: bs, A => do
@@ -142,14 +155,14 @@ noncomputable def simGates [Fintype L] (H : L → ℕ → L) (col : L →+ ZMod 
 
 /-- The simulator: sample uniform input labels and simulate the gates with the control bits
 `ctrl`. -/
-noncomputable def simulate [Fintype L] (S : SwitchSystem n m N R) (H : L → ℕ → L)
+@[expose] noncomputable def simulate [Fintype L] (S : SwitchSystem n m N R) (H : L → ℕ → L)
     (col : L →+ ZMod 2) (ctrl : List Bool) : ProbComp (SwitchView L n) := do
   let X ← ProbComp.uniform (Fin n → L)
   let μs ← simGates H col 0 S.gates ctrl (Sum.elim X 0)
   return ⟨μs, X⟩
 
 /-- The simulated experiment with control bits `ctrl`. -/
-noncomputable def simGame [Fintype L] (S : SwitchSystem n m N R) (H : L → ℕ → L)
+@[expose] noncomputable def simGame [Fintype L] (S : SwitchSystem n m N R) (H : L → ℕ → L)
     (col : L →+ ZMod 2) (ctrl : List Bool) (D : SwitchView L n → ProbComp Bool) : Game :=
   ProbComp.eval do
     let V ← simulate S H col ctrl
@@ -200,17 +213,15 @@ private theorem isCostBounded_reduceGate [DecidableEq R] (H : L → ℕ → L) (
       (Sum.elim (fun _ => 0) fun q : CCR.Arithmetic.Query L R => if q.tweak = t then 1 else 0)
       (reduceGate H col σ i A g) (if i = t then 1 else 0) := by
   cases g with
-  | affine terms b y => exact .pure _ _
   | switch x y c =>
     by_cases hc : σ c = 0
     · simp only [reduceGate, hc, ite_true]
       exact .pure _ _
     · simp only [reduceGate, hc, ite_false]
-      refine ((ProbOracleComp.isCostBounded_query
+      exact ((ProbOracleComp.isCostBounded_query
         (spec := fun _ : CCR.Arithmetic.Query L R => L) _ ⟨A c, i, σ (.inr y) - σ x⟩).bind (m := 0)
-          fun r => OracleComp.IsCostBounded.pure _ 0).mono ?_
-      simp
-  | join x y => exact .pure _ _
+          fun _ => .pure _ 0).mono (by simp)
+  | _ => exact .pure _ _
 
 private theorem isCostBounded_reduceGates [DecidableEq R] (H : L → ℕ → L)
     (col : L →+ ZMod 2) (σ : Fin n ⊕ Fin N → R) (t : ℕ) :
@@ -245,16 +256,11 @@ private theorem interpret_reduceGate_ideal [DecidableEq R] [Fintype L] (H : L �
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin fun _ => ProbComp.uniform L)
       (reduceGate H col σ i A g) = simGate H col i A g (g.isOpen σ) := by
   cases g with
-  | affine terms b y => rfl
   | switch x y c =>
     by_cases hc : σ c = 0
-    · simp only [reduceGate, SwitchGate.isOpen, hc, ite_true, ne_eq, not_true_eq_false,
-        decide_false, simGate]
-      rfl
-    · simp only [reduceGate, SwitchGate.isOpen, hc, ite_false, ne_eq, not_false_eq_true,
-        decide_true, simGate, OracleComp.interpret_bind, ProbOracleComp.interpret_query]
-      rfl
-  | join x y => rfl
+    · simp [reduceGate, SwitchGate.isOpen, hc, simGate]
+    · simp [reduceGate, SwitchGate.isOpen, hc, simGate, ProbOracleComp.interpret_query]
+  | _ => rfl
 
 private theorem interpret_reduceGates_ideal [DecidableEq R] [Fintype L] (H : L → ℕ → L)
     (col : L →+ ZMod 2) (σ : Fin n ⊕ Fin N → R) :
@@ -313,54 +319,43 @@ private theorem interpret_reduceGate_real [DecidableEq R] (H : L → ℕ → L)
         (reduceGate H col σ i A g) = pure ((garbleGate H col Δ i K g).1, A') ∧
       ∀ w ∈ g.define D, A' w = wireLabel Δ ((garbleGate H col Δ i K g).2 w) (σ w) := by
   -- Away from a newly written wire, both label maps are unchanged.
-  have hkeep : ∀ (y : Fin N) (a k : L), Sum.inr y ∉ D →
-      ∀ w ∈ D, Function.update A (.inr y) a w =
-        wireLabel Δ (Function.update K (.inr y) k w) (σ w) := by
-    intro y a k hy w hw
-    have hne : w ≠ .inr y := fun h => hy (h ▸ hw)
-    rw [Function.update_of_ne hne, Function.update_of_ne hne]
-    exact hA w hw
-  have hnew : ∀ (y : Fin N) (a k : L), a = wireLabel Δ k (σ (.inr y)) → Sum.inr y ∉ D →
+  have hnew (y : Fin N) (a k : L) (ha : a = wireLabel Δ k (σ (.inr y))) (hy : Sum.inr y ∉ D) :
       ∀ w ∈ insert (Sum.inr y) D, Function.update A (.inr y) a w =
         wireLabel Δ (Function.update K (.inr y) k w) (σ w) := by
-    intro y a k ha hy w hw
-    rcases hw with rfl | hw
+    rintro w (rfl | hw)
     · rw [Function.update_self, Function.update_self, ha]
-    · exact hkeep y a k hy w hw
+    · have hne : w ≠ .inr y := fun h => hy (h ▸ hw)
+      rw [Function.update_of_ne hne, Function.update_of_ne hne, hA w hw]
   cases g with
   | affine terms b y =>
     refine ⟨_, rfl, hnew y _ _ ?_ hg.2⟩
-    have hsum : termSum A terms = termSum (fun w => wireLabel Δ (K w) (σ w)) terms :=
-      termSum_congr terms fun p hp => hA p.1 (hg.1 p hp)
-    rw [hsum, termSum_wireLabel, wireLabel, hσ, add_smul]
+    rw [termSum_congr (a' := fun w => wireLabel Δ (K w) (σ w)) terms fun p hp => hA p.1 (hg.1 p hp),
+      termSum_wireLabel, wireLabel, hσ, add_smul]
     abel
   | switch x y c =>
-    have hx := hA x hg.1
-    have hc := hA c hg.2.1
     by_cases hc0 : σ c = 0
-    · have hxy := hσ.2 hc0
-      have hAc : A c = K c := by rw [hc, hc0, wireLabel, zero_smul, add_zero]
+    · have hAc : A c = K c := by rw [hA c hg.2.1, hc0, wireLabel, zero_smul, add_zero]
       refine ⟨Function.update A (.inr y) (A x + H (K c) i), by simp only [reduceGate, hc0,
         ite_true, OracleComp.interpret_pure, garbleGate, hAc], hnew y _ _ ?_ hg.2.2⟩
-      rw [hx, wireLabel, wireLabel, hxy]
+      rw [hA x hg.1, wireLabel, wireLabel, hσ.2 hc0]
       abel
     · have hc1 : σ c = 1 := hσ.1.resolve_left hc0
-      have hAc : A c - Δ = K c := by rw [hc, hc1, wireLabel, one_smul, add_sub_cancel_right]
+      have hAc : A c - Δ = K c := by
+        rw [hA c hg.2.1, hc1, wireLabel, one_smul, add_sub_cancel_right]
       have hcol : col (A c) + 1 = col (K c) := by
-        rw [hc, hc1, wireLabel, one_smul, map_add, hΔ, add_assoc, CharTwo.add_self_eq_zero,
-          add_zero]
+        rw [hA c hg.2.1, hc1, wireLabel, one_smul, map_add, hΔ, add_assoc,
+          CharTwo.add_self_eq_zero, add_zero]
       refine ⟨Function.update A (.inr y)
           (A x + CCR.Arithmetic.oracle H Δ ⟨A c, i, σ (.inr y) - σ x⟩),
         by simp only [reduceGate, hc0, ite_false, interp_norm, pure_bind, garbleGate, hcol],
         hnew y _ _ ?_ hg.2.2⟩
-      rw [CCR.Arithmetic.oracle_apply, hAc, hx, wireLabel, wireLabel, sub_smul]
+      rw [CCR.Arithmetic.oracle_apply, hAc, hA x hg.1, wireLabel, wireLabel, sub_smul]
       abel
   | join x y =>
     refine ⟨A, ?_, hA⟩
     simp only [reduceGate, OracleComp.interpret_pure, garbleGate]
     rw [hA x hg.1, hA y hg.2, wireLabel, wireLabel, hσ]
-    congr 3
-    abel
+    exact congrArg (fun z => pure (Material.shift z, A)) (by abel)
 
 private theorem interpret_reduceGates_real [DecidableEq R] (H : L → ℕ → L)
     (col : L →+ ZMod 2) {Δ : L} (hΔ : col Δ = 1) {σ : Fin n ⊕ Fin N → R} :
@@ -386,40 +381,44 @@ private theorem realGame_reduction [DecidableEq R] [Fintype L] {S : SwitchSystem
     CCR.Arithmetic.realGame H col (reduction S H col σ D) = realGame S H col x D := by
   -- For each offset, the reduction from input labels `X` gives the material of the garbling
   -- with input zero labels `X - x • Δ`.
-  have hmat : ∀ (Δ : {Δ : L // col Δ = 1}) (X : Fin n → L),
+  have hmat (Δ : {Δ : L // col Δ = 1}) (X : Fin n → L) :
       OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin fun q => pure (CCR.Arithmetic.oracle H Δ.1 q))
+        (OracleComp.sumHandler ProbComp.unifFin fun q => pure (CCR.Arithmetic.oracle H Δ.val q))
         (reduceGates H col σ 0 S.gates (Sum.elim X 0)) =
-      pure (garbleWith S H col Δ.1 fun i => X i - x i • Δ.1).material := by
-    intro Δ X
-    refine interpret_reduceGates_real H col Δ.2 0 S.gates _ _ _ ?_ hS hσ.2
-    rintro _ ⟨i, rfl⟩
-    simp only [Sum.elim_inl, wireLabel, hσ.1 i, sub_add_cancel]
+      pure (garbleWith S H col Δ.val fun i => X i - x i • Δ.val).material :=
+    interpret_reduceGates_real H col Δ.property 0 S.gates _ _ _
+      (by
+        rintro _ ⟨i, rfl⟩
+        simp [wireLabel, hσ.1 i]) hS hσ.2
   -- Shifting uniform input labels by `x • Δ` is a bijection.
-  have hshift : ∀ Δ : L, (PMF.uniformOfFintype (Fin n → L)).map (fun K i => K i + x i • Δ) =
-      PMF.uniformOfFintype (Fin n → L) := fun Δ =>
+  have hshift (Δ : L) : (PMF.uniformOfFintype (Fin n → L)).map (fun K i => K i + x i • Δ) =
+      PMF.uniformOfFintype (Fin n → L) :=
     PMF.uniformOfFintype_map_equiv (Equiv.addRight fun i => x i • Δ)
   simp only [CCR.Arithmetic.realGame, PRF.realExperiment, ProbOracleComp.run, realGame, garble,
     reduction, interp_norm, hmat, pure_bind, bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
-  congr 1
-  funext Δ
-  conv_lhs => rw [← hshift Δ.1]
-  rw [PMF.bind_map]
-  congr 1
-  funext K
-  simp only [Function.comp_apply, add_sub_cancel_right, garbleWith]
-  rfl
+  refine congrArg _ (funext fun Δ => ?_)
+  conv_lhs => rw [← hshift Δ.val, PMF.bind_map]
+  exact congrArg _ (funext fun K => by
+    simp only [Function.comp_apply, add_sub_cancel_right, garbleWith]
+    rfl)
 
-/-! ### The main theorem -/
+/-! ### The per-instance reduction identity -/
 
-/-- **Obliviousness from circular correlation robustness.** For a well-formed switch system `S`,
-an assignment `σ` satisfying `S` on input `x`, and every distinguisher `D` of views, the advantage
-of `D` between the real view of the garbling and the simulated view from the control bits of `σ`
-equals the CCR advantage of the tweak-unique reduction `reduction S H col σ D`. -/
-theorem advantage_realGame_simGame [DecidableEq R] [Fintype L] {S : SwitchSystem n m N R}
-    (hS : S.WellFormed) {x : Fin n → R} {σ : Fin n ⊕ Fin N → R} (hσ : S.Satisfies x σ)
-    (H : L → ℕ → L) (col : L →+ ZMod 2) [Nonempty {Δ : L // col Δ = 1}]
-    (D : SwitchView L n → ProbComp Bool) :
+/-- A per-instance control-bit-conditioned reduction identity—a step after [Heath2024] Appendix A
+/ Figure 4, not [Heath2024] Theorem 4 obliviousness (#5293). The simulator `simGame` receives the
+input-dependent control bits `S.controls σ` (so this equality allows the view to leak secret
+control inputs; see `ctrlDistinguisher` on `mux` in `CslibFrontierTests.Crypto.GarblingSwitch`),
+the system `S`, input `x`, assignment `σ`, hash `H` and distinguisher `D` are fixed, no hardness
+assumption is applied, running time / PPT efficiency is not tracked, and the right-hand side is
+the library's novel arithmetic variant `CCR.Arithmetic.advantage` rather than the Boolean CCR of
+[Heath2024] Definition 1. For a well-formed switch system `S`, an assignment `σ` satisfying `S` on
+input `x`, and every distinguisher `D` of views, the advantage of `D` between the real view of the
+garbling and the simulated view given `S.controls σ` equals the `CCR.Arithmetic.advantage` of the
+tweak-unique reduction `reduction S H col σ D`. -/
+theorem advantage_realGame_simGame_of_controls [DecidableEq R] [Fintype L]
+    {S : SwitchSystem n m N R} (hS : S.WellFormed) {x : Fin n → R} {σ : Fin n ⊕ Fin N → R}
+    (hσ : S.Satisfies x σ) (H : L → ℕ → L) (col : L →+ ZMod 2)
+    [Nonempty {Δ : L // col Δ = 1}] (D : SwitchView L n → ProbComp Bool) :
     Game.advantage (realGame S H col x D) (simGame S H col (S.controls σ) D) =
       CCR.Arithmetic.advantage H col (reduction S H col σ D) := by
   rw [CCR.Arithmetic.advantage, realGame_reduction hS hσ H col D, idealGame_reduction S H col σ D]

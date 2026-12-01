@@ -12,14 +12,17 @@ public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Learner
 import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorDeMorgan
 
 /-!
-# The CIKK learner from a test that rejects small circuits
+# Per-length query-count step toward the CIKK learner for De Morgan circuits
 
-Carmosino, Impagliazzo, Kabanets and Kolokolova learn a circuit class from a natural property
-useful against it [Carmosino et al., Theorem 5.1, p. 10:19]
-[CarmosinoImpagliazzoKabanetsKolokolova2016]. This file states the step from usefulness to the
-hypothesis of the learner (`Cslib.MachineLearning.UniformLearning.learns_cikkLearner`) at one
-input length `ℓ` of the test, for fan-in-two De Morgan circuits of bounded size, the class P/poly
-measures.
+This module formalizes a per-length query-count step toward
+[Carmosino et al., Theorem 5.1, p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`
+and fan-in-two De Morgan circuits of bounded size, not Theorem 5.1 itself: `cikkLearner` is
+noncomputable with no running-time certificate, and deriving its slice hypotheses from
+`NaturalProof.IsNatural` and `IsUseful` is not done here. Running-time certification
+(`IsOraclePPTOn`) and odd `p` remain open on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798), and the abstract
+property-to-learner form of Theorem 5.1 remains open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635).
 
 Every function `g_z` of the generator on the amplified target has De Morgan circuit complexity at
 most `cikkPPolyBound n ℓ e g s` when the target has complexity at most `s`
@@ -34,7 +37,9 @@ property, do not change when it is tightened; `cikkPPolyBound_def` unfolds it. I
 this library's and are not tight. The form for constant-depth bases containing AC⁰[2] is
 `CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest`.
 
-Labels:
+Gaps relative to Theorem 5.1 (tracked on
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798) and
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635)):
 * **Per-length form.** The set `D` is one slice of a property, and the usefulness hypothesis is
   stated at the bound at that length. Deriving it from
   `Cslib.Circuits.Boolean.NaturalProof.IsUseful` and choosing `ℓ` and `g` is not done here.
@@ -53,9 +58,8 @@ Labels:
 
 ## Main results
 
-* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_of_lt_complexity`: the CIKK learner
-  whose test accepts a dense set of functions of complexity above `cikkPPolyBound` learns the
-  functions of complexity at most `s`.
+* `Cslib.MachineLearning.UniformLearning.learns_cikkLearner_of_lt_complexity`: per-length
+  query-model step toward Theorem 5.1 for De Morgan circuits of complexity at most `s`.
 
 ## References
 
@@ -69,26 +73,29 @@ namespace Cslib.MachineLearning.UniformLearning
 
 open Finset Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson
 
-/-- The De Morgan circuit size `(2100 · 8)² (ℓ + k s + 6 (k n + k)² + 3 + 1) ^ 8`, with
+/-- The De Morgan circuit size `280 (ℓ + k s + 6 (k n + k)² + 3 + 1) ^ 3`, with
 `k = cikkK e g`, that bounds every function of the CIKK generator on `ℓ` bits for a target on `n`
 bits of De Morgan circuit complexity at most `s`
 (`Cslib.Crypto.PRG.NisanWigderson.complexity_generator_glAmp_le`). -/
 def cikkPPolyBound (n ℓ e g s : ℕ) : ℕ :=
-  (2100 * 8) ^ 2 * (ℓ + (cikkK e g * s + 6 * (cikkK e g * n + cikkK e g) ^ 2 + 3) + 1) ^ 8
+  280 * (ℓ + (cikkK e g * s + 6 * (cikkK e g * n + cikkK e g) ^ 2 + 3) + 1) ^ 3
 
 /-- `cikkPPolyBound` unfolded. -/
 theorem cikkPPolyBound_def (n ℓ e g s : ℕ) :
     cikkPPolyBound n ℓ e g s =
-      (2100 * 8) ^ 2 * (ℓ + (cikkK e g * s + 6 * (cikkK e g * n + cikkK e g) ^ 2 + 3) + 1) ^ 8 := by
+      280 * (ℓ + (cikkK e g * s + 6 * (cikkK e g * n + cikkK e g) ^ 2 + 3) + 1) ^ 3 := by
   rw [cikkPPolyBound]
 
-/-- **Learning from a test that rejects small circuits** [Carmosino et al., Theorem 5.1,
-p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016], for `p = 2` and fan-in-two De Morgan
-circuits, at one input length `ℓ` of the test. Suppose `D` holds at least `2 ^ (2 ^ ℓ + ℓ + 1 - g)`
-functions on `ℓ` bits, each of De Morgan circuit complexity above `cikkPPolyBound n ℓ e g s`. Then
-the CIKK learner with the test `truthTableTest D` learns the functions on `n` bits of De Morgan
-circuit complexity at most `s`, with error `2^{-e}` and confidence `1 - 2^{-h}`. Only queries are
-certified, not running time. -/
+/-- A per-length query-model step toward
+[Carmosino et al., Theorem 5.1, p. 10:19][CarmosinoImpagliazzoKabanetsKolokolova2016] for `p = 2`
+and fan-in-two De Morgan circuits, not Theorem 5.1 itself. Suppose `D` holds at least
+`2 ^ (2 ^ ℓ + ℓ + 1 - g)` functions on `ℓ` bits, each of De Morgan circuit complexity above
+`cikkPPolyBound n ℓ e g s`. Then the noncomputable `cikkLearner` with test `truthTableTest D`
+learns the functions on `n` bits of De Morgan circuit complexity at most `s`, with error `2^{-e}`
+and confidence `1 - 2^{-h}`. Only queries are certified, not running time; the abstract
+property-to-learner form and runtime certificate stay open on
+[#4635](https://github.com/cslib-community/cslib-frontier/issues/4635) and
+[#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
 theorem learns_cikkLearner_of_lt_complexity {n ℓ : ℕ} (s e g h : ℕ) {D : Set (BooleanFunction ℓ)}
     (hdense : 2 ^ 2 ^ ℓ * 2 ^ (ℓ + 1) ≤ 2 ^ g * D.ncard)
     (huse : ∀ F ∈ D, cikkPPolyBound n ℓ e g s < complexity interpretation (single F)) :

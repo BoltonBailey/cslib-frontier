@@ -195,7 +195,7 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
       Encryption.encLoRStageInput encBits :=
     (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp
       (by fun_prop)
-  refine ⟨?_, ?_, ?_, ⟨fun _ => 1, by fun_prop, ?_⟩⟩
+  refine ⟨?_, ?_, ?_, ⟨fun _ => 1, by fun_prop, ?_⟩, ⟨4, 0, ?_⟩⟩
   · simp only [wordAdaptiveAdversary]; ppt
   · simp only [wordAdaptiveAdversary]; ppt
   · simp only [wordAdaptiveAdversary]; ppt
@@ -203,6 +203,8 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
     simp only [wordAdaptiveAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
     subst hchoice
     simp
+  · intro _ _ _ _ _
+    simp [Encryption.ChoiceOut.msgs, encPair_apply, encBool_apply]
 
 -- Both the per-bit and hidden-bit multi-challenge Decision-LWE distinguishers are uniform strict
 -- PPT for any polynomial-time query schedule, and yield asymptotic Q-query security.
@@ -271,11 +273,27 @@ example : gadgetTrapdoor.SamplesShortPreimages 1 := by
 
 open Cslib.Crypto.DualRegev in
 private def dualToyPK : DualRegev.PublicKey 1 2 4 :=
-  (dualA, ![3])
+  ⟨dualA, ![3]⟩
 
 open Cslib.Crypto.DualRegev in
 private def dualToyCT : DualRegev.Ciphertext 2 4 :=
-  (![2, 9], 11)
+  ⟨![2, 9], 11⟩
+
+open Cslib.Crypto.DualRegev in
+-- Checked `rfl` layout equalities confirming that migrating `DualRegev.PublicKey` and
+-- `DualRegev.Ciphertext` from tuple `abbrev`s to `structure`s preserves exact serialized words.
+example {n m w : ℕ} (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
+    (u : Fin n → ZMod (2 ^ w)) :
+    DualRegev.serializePublicKey ⟨A, u⟩ =
+      Cslib.Matrix.toBinary
+        (_root_.Matrix.of (Fin.cons (α := fun _ => Fin n → ZMod (2 ^ w)) u (fun r => A r))) :=
+  rfl
+
+open Cslib.Crypto.DualRegev in
+example {m w : ℕ} (b : Fin m → ZMod (2 ^ w)) (c₀ : ZMod (2 ^ w)) :
+    DualRegev.serializeCiphertext ⟨b, c₀⟩ =
+      Cslib.Matrix.toBinary (_root_.Matrix.of fun _ : Fin 1 => Fin.cons c₀ b) :=
+  rfl
 
 open Cslib.Crypto.DualRegev in
 -- Canonical serialization and zero-padded decoding roundtrip for public keys, secrets, and
@@ -284,7 +302,7 @@ open Cslib.Crypto.DualRegev in
 example :
     DualRegev.decodePublicKey 1 2 4 (DualRegev.serializePublicKey dualToyPK) = dualToyPK ∧
       (DualRegev.serializePublicKey dualToyPK).length = 12 ∧
-      DualRegev.decodePublicKey 1 2 4 [] = (0, 0) ∧
+      DualRegev.decodePublicKey 1 2 4 [] = ⟨0, 0⟩ ∧
       DualRegev.decodePublicKey 1 2 4
         (DualRegev.serializePublicKey dualToyPK ++ [true, true]) = dualToyPK ∧
       DualRegev.decodeCiphertext 2 4 (DualRegev.serializeCiphertext dualToyCT) = dualToyCT ∧

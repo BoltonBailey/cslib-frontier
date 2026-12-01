@@ -27,7 +27,7 @@ open Polygonal RotationSystem
 
 /-- The lifted original end of a retained contracted occurrence has its original name. -/
 theorem contractionLift_vertex_contractedIndex (G : Graph) (u v : ℕ)
-    (e : Fin G.2.length) (side : Bool) :
+    (e : Fin G.edges.length) (side : Bool) :
     (contractionLift G u v (contractedIndex G u v e, side)).vertex =
       Dart.vertex (G := G) (e, side) := by
   have h := contractionLift_relabelEquiv G u v (e, side)
@@ -95,16 +95,15 @@ theorem split_spoke_connector_contact {G : Graph} {u v : ℕ}
     exact ⟨hs0, Or.inl ⟨hdu, ht0⟩⟩
   · have hdv := ((contractionLift_vertex_eq_iff G u v d.val).mp d.property).resolve_left hdu
     simp only [restoredVertex, ite_eq_right hdu, ite_eq_left hdv] at heq
-    have hsep' : (-f) a < (-f) b := by change -f a < -f b; linarith
+    have hsep' : (-f) a < (-f) b := by
+      change -f a < -f b
+      linarith
     have hport : (-f) b < (-f) (D.cutPort ρ d.val) := by
       change -f b < -f (D.cutPort ρ d.val)
       linarith [hpb d hdv]
-    have hrev : AffineMap.lineMap b (D.cutPort ρ d.val) s =
-        AffineMap.lineMap b a (1 - t) := by
-      rw [AffineMap.lineMap_apply_one_sub]
-      exact heq
     obtain ⟨hs0, ht0⟩ := split_connector_contact (-f) hsep' hport hs
-      ⟨by linarith [ht.2], by linarith [ht.1]⟩ hrev
+      ⟨sub_nonneg.2 ht.2, sub_le_self 1 ht.1⟩
+      (heq.trans (AffineMap.lineMap_apply_one_sub b a t).symm)
     exact ⟨hs0, Or.inr ⟨hdv, by linarith⟩⟩
 
 /-- A split spoke visits a restored source vertex only at its own original end. -/
@@ -120,24 +119,22 @@ theorem split_spoke_vertex_contact {G : Graph} {u v : ℕ}
     (heq : AffineMap.lineMap (D.restoredVertex a b (contractionLift G u v d.val).vertex)
       (D.cutPort ρ d.val) s = D.restoredVertex a b w) :
     s = 0 ∧ (contractionLift G u v d.val).vertex = w := by
-  rcases hw with hwu | hwv
+  rcases hw.imp Eq.symm Eq.symm with rfl | rfl
   · have hconn : AffineMap.lineMap (D.restoredVertex a b (contractionLift G u v d.val).vertex)
         (D.cutPort ρ d.val) s = AffineMap.lineMap a b (0 : ℝ) := by
-      have h := heq.trans (congrArg (D.restoredVertex a b) hwu)
-      simpa only [restoredVertex, ↓reduceIte, AffineMap.lineMap_apply_zero] using h
+      simpa only [restoredVertex, ↓reduceIte, AffineMap.lineMap_apply_zero] using heq
     obtain ⟨hs0, hu | hv⟩ := D.split_spoke_connector_contact ρ a b f hsep hpa hpb d hs
       ⟨le_rfl, by norm_num⟩ hconn
-    · exact ⟨hs0, hu.1.trans hwu.symm⟩
+    · exact ⟨hs0, hu.1⟩
     · norm_num at hv
   · have hconn : AffineMap.lineMap (D.restoredVertex a b (contractionLift G u v d.val).vertex)
         (D.cutPort ρ d.val) s = AffineMap.lineMap a b (1 : ℝ) := by
-      have h := heq.trans (congrArg (D.restoredVertex a b) hwv)
       simpa only [restoredVertex, ite_eq_right huv.symm, ↓reduceIte,
-        AffineMap.lineMap_apply_one] using h
+        AffineMap.lineMap_apply_one] using heq
     obtain ⟨hs0, hu | hv⟩ := D.split_spoke_connector_contact ρ a b f hsep hpa hpb d hs
       ⟨by norm_num, le_rfl⟩ hconn
     · norm_num at hu
-    · exact ⟨hs0, hv.1.trans hwv.symm⟩
+    · exact ⟨hs0, hv.1⟩
 
 /-- An interior spoke can meet an exterior route only at its own cut port and
 corresponding actual end. The radius's exterior-contact property is supplied by
@@ -149,7 +146,7 @@ theorem IsEmbedding.spoke_outsideRoute_contact {G : Graph} {D : PolygonalDrawing
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
     {a : ℂ} (ha : a ∈ Metric.ball (D.vertex v) ρ)
-    (d : Dart G) (hd : d.vertex = v) (e : Fin G.2.length)
+    (d : Dart G) (hd : d.vertex = v) (e : Fin G.edges.length)
     (i : Fin (D.outsideRoute v ρ e).segments) {s t : ℝ}
     (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
     (heq : AffineMap.lineMap a (D.cutPort ρ d) s = (D.outsideRoute v ρ e).eval i t) :
@@ -176,7 +173,7 @@ theorem IsEmbedding.outsideRoute_not_mem_ball {G : Graph} {D : PolygonalDrawing 
       (D.outsideRoute v ρ e).eval i t ∈ Metric.closedBall (D.vertex v) ρ →
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
-    (e : Fin G.2.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
+    (e : Fin G.edges.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
     (ht : t ∈ Set.Icc 0 1) : (D.outsideRoute v ρ e).eval i t ∉ Metric.ball (D.vertex v) ρ := by
   intro hin
   obtain ⟨side, _, hv, hp⟩ := hcut e i t ht (Metric.ball_subset_closedBall hin)
@@ -192,13 +189,10 @@ theorem outsideRoute_ne_center_of_contacts {G : Graph} (D : PolygonalDrawing G)
       (D.outsideRoute v ρ e).eval i t ∈ Metric.closedBall (D.vertex v) ρ →
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
-    (e : Fin G.2.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
+    (e : Fin G.edges.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
     (ht : t ∈ Set.Icc 0 1) : (D.outsideRoute v ρ e).eval i t ≠ D.vertex v := by
   intro heq
-  have hball : (D.outsideRoute v ρ e).eval i t ∈ Metric.closedBall (D.vertex v) ρ := by
-    rw [heq]
-    exact Metric.mem_closedBall_self hρ.le
-  obtain ⟨side, _, hv, hp⟩ := hcut e i t ht hball
+  obtain ⟨side, _, hv, hp⟩ := hcut e i t ht (heq.symm ▸ Metric.mem_closedBall_self hρ.le)
   have hdist := hports (e, side) hv
   rw [← hp, heq, dist_self] at hdist
   exact hρ.ne hdist
@@ -208,15 +202,15 @@ Both real parameters are transported through the independent cut maps. -/
 theorem IsEmbedding.outsideRoute_edge_contacts {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (v : ℕ) {ρ : ℝ} (hρ : 0 < ρ)
     (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖)
-    (e f : Fin G.2.length) (hef : e ≠ f)
+    (e f : Fin G.edges.length) (hef : e ≠ f)
     (i : Fin (D.outsideRoute v ρ e).segments) (j : Fin (D.outsideRoute v ρ f).segments)
     {s t : ℝ} (hs : s ∈ Set.Icc 0 1) (ht : t ∈ Set.Icc 0 1)
     (heq : (D.outsideRoute v ρ e).eval i s = (D.outsideRoute v ρ f).eval j t) :
     ∃ side tag, (D.outsideRoute v ρ e).AtEnd i s side ∧
       (D.outsideRoute v ρ f).AtEnd j t tag ∧ Dart.vertex (e, side) = Dart.vertex (f, tag) := by
-  let lo (e : Fin G.2.length) := D.restrictionTime v ρ (e, false)
-  let hi (e : Fin G.2.length) := D.restrictionTime v ρ (e, true)
-  have hbounds (e : Fin G.2.length) : 0 ≤ lo e ∧ 0 ≤ hi e ∧ lo e + hi e < 1 :=
+  let lo (e : Fin G.edges.length) := D.restrictionTime v ρ (e, false)
+  let hi (e : Fin G.edges.length) := D.restrictionTime v ρ (e, true)
+  have hbounds (e : Fin G.edges.length) : 0 ≤ lo e ∧ 0 ≤ hi e ∧ lo e + hi e < 1 :=
     hD.restrictionTime_bounds v hρ hlen e
   change Fin (D.route e).segments at i
   change Fin (D.route f).segments at j
@@ -237,8 +231,8 @@ end. The two independent cut maps preserve its endpoint occurrence. -/
 theorem IsEmbedding.outsideRoute_vertex_contacts {G : Graph} {D : PolygonalDrawing G}
     (hD : D.IsEmbedding) (v : ℕ) {ρ : ℝ} (hρ : 0 < ρ)
     (hlen : ∀ d : Dart G, d.vertex = v → 3 * ρ < ‖D.germ d‖)
-    (e : Fin G.2.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
-    (ht : t ∈ Set.Icc 0 1) (w : ℕ) (hw : w ∈ G.1)
+    (e : Fin G.edges.length) (i : Fin (D.outsideRoute v ρ e).segments) {t : ℝ}
+    (ht : t ∈ Set.Icc 0 1) (w : ℕ) (hw : w ∈ G.vertices)
     (heq : (D.outsideRoute v ρ e).eval i t = D.vertex w) :
     ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = w := by
   let lo := D.restrictionTime v ρ (e, false)
@@ -260,7 +254,7 @@ theorem IsEmbedding.prepend_outsideRoute_simple {G : Graph} {D : PolygonalDrawin
       (D.outsideRoute v ρ e).eval i t ∈ Metric.closedBall (D.vertex v) ρ →
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
-    {a : ℂ} (ha : a ∈ Metric.ball (D.vertex v) ρ) (e : Fin G.2.length)
+    {a : ℂ} (ha : a ∈ Metric.ball (D.vertex v) ρ) (e : Fin G.edges.length)
     (he : Dart.vertex (e, false) = v) (hp : (D.outsideRoute v ρ e).IsSimple) :
     (Route.prepend a (D.outsideRoute v ρ e)).IsSimple := by
   have hstart : (D.outsideRoute v ρ e).start = D.cutPort ρ (e, false) := by
@@ -277,8 +271,7 @@ theorem IsEmbedding.prepend_outsideRoute_simple {G : Graph} {D : PolygonalDrawin
     rw [hstart] at heq
     obtain ⟨hs1, side, hside, hat⟩ :=
       hD.spoke_outsideRoute_contact v hρ hcut ha (e, false) he e j hs ht heq
-    have htag : side = false := (congrArg Prod.snd hside).symm
-    subst side
+    cases hside
     exact Or.inl ⟨hs1, hat⟩
 
 /-- Attach a new last spoke to an actual exterior piece. The old first end, if
@@ -289,7 +282,7 @@ theorem IsEmbedding.append_outsideRoute_simple {G : Graph} {D : PolygonalDrawing
       (D.outsideRoute v ρ e).eval i t ∈ Metric.closedBall (D.vertex v) ρ →
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
-    {b : ℂ} (hb : b ∈ Metric.ball (D.vertex v) ρ) (e : Fin G.2.length)
+    {b : ℂ} (hb : b ∈ Metric.ball (D.vertex v) ρ) (e : Fin G.edges.length)
     (he : Dart.vertex (e, true) = v) (hp : (D.outsideRoute v ρ e).IsSimple) :
     ((D.outsideRoute v ρ e).append b).IsSimple := by
   have hfinish : (D.outsideRoute v ρ e).finish = D.cutPort ρ (e, true) := by
@@ -306,10 +299,9 @@ theorem IsEmbedding.append_outsideRoute_simple {G : Graph} {D : PolygonalDrawing
         (D.outsideRoute v ρ e).eval j s := by
       rw [AffineMap.lineMap_apply_one_sub, ← hfinish]
       exact heq.symm
-    obtain ⟨ht1, side, hside, hat⟩ := hD.spoke_outsideRoute_contact v hρ hcut hb
+    obtain ⟨_, side, hside, hat⟩ := hD.spoke_outsideRoute_contact v hρ hcut hb
       (e, true) he e j ⟨by linarith [ht.2], by linarith [ht.1]⟩ hs hrev
-    have htag : side = true := (congrArg Prod.snd hside).symm
-    subst side
+    cases hside
     exact Or.inl ⟨hat, by linarith⟩
 
 /-- Reattach two independent ends of a cut route, permitting precisely the intended
@@ -322,7 +314,7 @@ theorem IsEmbedding.attach_outsideRoute_simple {G : Graph} {D : PolygonalDrawing
         ∃ side, (D.outsideRoute v ρ e).AtEnd i t side ∧ Dart.vertex (e, side) = v ∧
           (D.outsideRoute v ρ e).eval i t = D.cutPort ρ (e, side))
     {a b : ℂ} (ha : a ∈ Metric.ball (D.vertex v) ρ) (hb : b ∈ Metric.ball (D.vertex v) ρ)
-    (e : Fin G.2.length) (he₀ : Dart.vertex (e, false) = v) (he₁ : Dart.vertex (e, true) = v)
+    (e : Fin G.edges.length) (he₀ : Dart.vertex (e, false) = v) (he₁ : Dart.vertex (e, true) = v)
     (hp : (D.outsideRoute v ρ e).IsSimple)
     (hspokes : ∀ s t : ℝ, s ∈ Set.Icc 0 1 → t ∈ Set.Icc 0 1 →
       AffineMap.lineMap a (D.cutPort ρ (e, false)) s =
@@ -339,9 +331,7 @@ theorem IsEmbedding.attach_outsideRoute_simple {G : Graph} {D : PolygonalDrawing
   have hsphere : D.cutPort ρ (e, true) ∈ Metric.sphere (D.vertex v) ρ := by
     rw [Metric.mem_sphere]
     simpa only [he₁] using hD.dist_cutPort hρ.le (e, true)
-  have hp' : (Route.prepend a p).IsSimple :=
-    hD.prepend_outsideRoute_simple v hρ hcut ha e he₀ hp
-  apply hp'.append
+  apply (hD.prepend_outsideRoute_simple v hρ hcut ha e he₀ hp).append
   · rw [hfinish']
     intro heq
     exact Set.disjoint_left.mp Metric.sphere_disjoint_ball hsphere (heq.symm ▸ hb)
@@ -349,28 +339,18 @@ theorem IsEmbedding.attach_outsideRoute_simple {G : Graph} {D : PolygonalDrawing
     induction j using Fin.cases with
     | zero =>
       rw [Route.eval_prepend_zero, hstart, hfinish'] at heq
-      have hrev : AffineMap.lineMap a (D.cutPort ρ (e, false)) s =
-          AffineMap.lineMap b (D.cutPort ρ (e, true)) (1 - t) := by
-        rw [AffineMap.lineMap_apply_one_sub]
-        exact heq
-      obtain ⟨hs0, ht0⟩ := hspokes s (1 - t) hs ⟨by linarith [ht.2], by linarith [ht.1]⟩ hrev
-      right
-      refine ⟨?_, by linarith⟩
-      simp [Route.AtEnd, Route.position, hs0]
+      obtain ⟨hs0, ht0⟩ := hspokes s (1 - t) hs ⟨sub_nonneg.2 ht.2, sub_le_self 1 ht.1⟩
+        (heq.trans (AffineMap.lineMap_apply_one_sub b _ t).symm)
+      exact Or.inr ⟨by simp [Route.AtEnd, Route.position, hs0], by linarith⟩
     | succ j =>
       change Fin p.segments at j
-      have heq' : p.eval j s = AffineMap.lineMap (Route.prepend a p).finish b t :=
-        (Route.eval_prepend_succ a p j s).symm.trans heq
-      rw [hfinish'] at heq'
       have hrev : AffineMap.lineMap b (D.cutPort ρ (e, true)) (1 - t) = p.eval j s := by
-        rw [AffineMap.lineMap_apply_one_sub]
-        exact heq'.symm
-      obtain ⟨ht1, side, hside, hat⟩ := hD.spoke_outsideRoute_contact v hρ hcut hb
-        (e, true) he₁ e j ⟨by linarith [ht.2], by linarith [ht.1]⟩ hs hrev
-      have htag : side = true := (congrArg Prod.snd hside).symm
-      subst side
-      left
-      refine ⟨?_, by linarith⟩
+        rw [AffineMap.lineMap_apply_one_sub, ← hfinish']
+        exact ((Route.eval_prepend_succ a p j s).symm.trans heq).symm
+      obtain ⟨_, side, hside, hat⟩ := hD.spoke_outsideRoute_contact v hρ hcut hb
+        (e, true) he₁ e j ⟨sub_nonneg.2 ht.2, sub_le_self 1 ht.1⟩ hs hrev
+      cases hside
+      refine Or.inl ⟨?_, by linarith⟩
       change (Route.prepend a p).position j.succ s = (Route.prepend a p).segments
       calc
         _ = 1 + p.position j s := Route.position_prepend_succ a p j s

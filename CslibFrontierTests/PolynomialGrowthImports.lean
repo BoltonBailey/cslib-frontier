@@ -83,16 +83,7 @@ example {α : Type} {size u : α → ℕ} (hu : DegreeBounded size u 2) :
     PolyBounded size (fun a => u a * size a) := by
   growth_poly
 
--- An `encList` length bound without `Complexity.Lists` names `length_le_length_encList`'s module.
-/--
-error: growth_poly: no rule or local fact bounds
-  (fl a).length
-by a polynomial in
-  size a
-Add a `PolyBounded` fact or a certificate for it to the context, or pass one as `growth_poly [h]`.
-The certificate `hfl` gives no bound: `Turing.MultiTapeTM.length_le_length_encList` is not imported. Import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists`.
--/
-#guard_msgs in
+-- An `encList` length bound needs no import beyond the encoding itself.
 example {α : Type} {size : α → ℕ} {fl : α → List ℕ}
     (hfl : PolyBounded size (fun a => (encList encUnary (fl a)).length)) :
     PolyBounded size (fun a => (fl a).length) := by

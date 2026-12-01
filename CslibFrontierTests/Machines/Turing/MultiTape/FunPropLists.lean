@@ -62,10 +62,11 @@ example : ComputableInO (fun p : List Empty × Option Empty => p.1 ++ p.2.toList
       (encOption ⟨Empty.elim, fun e => nomatch e⟩) p).length :=
   .mono (by fun_prop) 2 (fun _ => by omega) fun _ => by omega
 
-/-- `frame'`, `unframe'`, `dropFrame'`, `bitsAppend'` and `bitsLengthUnary'` assemble bit-string
-and unary-length pipelines within linear bounds. -/
+/-- `frame'`, `undelimit'`, `dropDelimited'`, `bitsAppend'` and `bitsLengthUnary'` assemble
+bit-string and unary-length pipelines within linear bounds. -/
 example : ComputableInO
-    (fun p : List Bool × List Bool => (frame (unframe p.1) ++ dropFrame p.2, (unframe p.1).length))
+    (fun p : List Bool × List Bool =>
+      (frame (undelimit p.1) ++ dropDelimited p.2, (undelimit p.1).length))
     (encPair encBits encBits) (encPair encBits encUnary)
     (fun p => (encPair encBits encBits p).length)
     fun p => (encPair encBits encBits p).length :=

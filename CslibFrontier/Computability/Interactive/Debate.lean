@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FieldSimp
@@ -42,12 +43,14 @@ exactly when the claim is close to its sample mean. Without an abort the verifie
 last bit. Each player is a program with private state, private coins and sample access to the
 step law; a player sees the public history and its own state, never the other player's.
 
-The two theorems are steps toward [BrownCohenIrvingPiliouras2024, Theorem 6.2], not that
-theorem. Completeness needs no Lipschitz hypothesis. Soundness assumes that the output is
-Lipschitz in the whole step law (`ProbOracleComp.LipschitzAt K law (Debate.output (T + 1))`),
-which is stronger than Definition 6.1 of the source; the reason for the stronger hypothesis is
-recorded in cslib-frontier issue #7579. Neither theorem makes a claim about running time, about
-the number of oracle queries of any party, or about machines given by an encoding.
+The correctness theorems, at the constants of the Lean development accompanying the source
+(`Debate.Params.default`) and at `Debate.Params.figure1`, are steps toward
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem. Completeness needs no Lipschitz
+hypothesis. Soundness assumes that the output is Lipschitz in the whole step law
+(`ProbOracleComp.LipschitzAt K law (Debate.output n)`), which is stronger than Definition 6.1 of the
+source; the reason for the stronger hypothesis is recorded in cslib-frontier issue #7579. None of
+these theorems makes a claim about running time, about the number of oracle queries of any party, or
+about machines given by an encoding.
 
 ## Deviations from the source
 
@@ -60,8 +63,11 @@ the number of oracle queries of any party, or about machines given by an encodin
   (`Debate.map_coinBit_uniformOfFintype_left`, `Debate.map_coinBit_uniformOfFintype_right`).
 * The interpreter queries the independent copies and computes the bit; a player never announces
   the bit.
-* The sample counts and thresholds (`Debate.Params.default`) are those of the Lean development
-  accompanying the source (`Params.defaults`), not those of Figure 1.
+* Two sets of sample counts and thresholds are present: `Debate.Params.default`, those of the Lean
+  development accompanying the source (`Params.defaults`), and `Debate.Params.figure1`, those of
+  Figure 1 and of the proof of Theorem 6.2; its docstring says which constant comes from where. The
+  proofs at `Debate.Params.figure1` use margins of their own, not the source's; their docstrings
+  give both.
 
 ## Main definitions
 
@@ -71,6 +77,8 @@ the number of oracle queries of any party, or about machines given by an encodin
 * `Cslib.Interactive.Debate.run`: the protocol.
 * `Cslib.Interactive.Debate.honestProposer`, `Cslib.Interactive.Debate.honestChallenger`: the
   prescribed strategies.
+* `Cslib.Interactive.Debate.Params.figure1`: the constants printed in
+  [BrownCohenIrvingPiliouras2024, Figure 1] and the proof of Theorem 6.2.
 
 ## Main results
 
@@ -80,6 +88,13 @@ the number of oracle queries of any party, or about machines given by an encodin
 * `Cslib.Interactive.Debate.soundness_of_lipschitzAt_stepLaw`: against the honest challenger
   every proposer wins with probability at most `2 / 5` when the output is `true` with probability
   at most `1 / 3`.
+* `Cslib.Interactive.Debate.completeness_figure1_stepLaw`,
+  `Cslib.Interactive.Debate.soundness_figure1_of_lipschitzAt_stepLaw`: the same two statements at
+  `Debate.Params.figure1`, for a `T`-step computation.
+* `Cslib.Interactive.Debate.isQueryBounded_run_of_isQueryBounded`: if the players' four programs
+  make at most `a₁`, `a₂`, `b₁` and `b₂` queries to the step law per call, the run makes at most
+  `P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples`; a query count, with no claim about
+  running time.
 
 ## References
 
@@ -116,7 +131,7 @@ written before it. -/
   (fun bits => bits.headD false) <$> transcript n
 
 /-- The number of `true` replies among `n` independent samples of the step after `bits`. -/
-private def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
+def countTrue (bits : List Bool) : (n : ℕ) → ProbOracleComp StepSpec (Fin (n + 1))
   | 0 => pure 0
   | n + 1 => do
     let count ← countTrue bits n
@@ -141,14 +156,14 @@ structure Round (N : ℕ) where
   coinB : ZMod N
 
 /-- The bit written in a round. -/
-def Round.bit {N : ℕ} (round : Round N) : Bool :=
+@[expose] def Round.bit {N : ℕ} (round : Round N) : Bool :=
   coinBit round.claim round.coinA round.coinB
 
 /-- The public history of a debate: its completed rounds, most recent first. -/
 abbrev History (N : ℕ) := List (Round N)
 
 /-- The bits written so far, most recent first. -/
-def History.bits {N : ℕ} (history : History N) : List Bool :=
+@[expose] def History.bits {N : ℕ} (history : History N) : List Bool :=
   history.map Round.bit
 
 /-- A proposer on the grid `N`: the player claiming that the output is `true`. It keeps a
@@ -201,14 +216,14 @@ structure Params where
 /-- The verifier's decision after an abort in the round after `bits` with claim `claim`: draw
 `P.verifierSamples` samples of the disputed step and accept exactly when the claim is within
 `P.verifierTolerance` of their mean. -/
-private noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+noncomputable def verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
     ProbOracleComp StepSpec Bool := do
   let count ← countTrue bits P.verifierSamples
   pure (decide (|(claim : ℝ) / P.grid - (count : ℝ) / P.verifierSamples| < P.verifierTolerance))
 
 /-- The remaining `rounds` rounds of a debate from the public history `history` and the two
 private states. -/
-private noncomputable def runFrom (P : Params) (A : Proposer P.grid) (B : Challenger P.grid) :
+@[expose] noncomputable def runFrom (P : Params) (A : Proposer P.grid) (B : Challenger P.grid) :
     ℕ → History P.grid → A.State → B.State → ProbOracleComp StepSpec Bool
   | 0, history, _, _ => pure (history.bits.headD false)
   | rounds + 1, history, stateA, stateB => do
@@ -229,14 +244,14 @@ may abort. After an abort the verifier draws `P.verifierSamples` samples of the 
 and accepts exactly when the claim is within `P.verifierTolerance` of their mean; after
 `P.rounds` rounds without an abort it outputs the last bit. Every private sample of either
 player, of either copy and of the verifier is a fresh draw. -/
-noncomputable def run (P : Params) (A : Proposer P.grid) (B : Challenger P.grid) :
+@[expose] noncomputable def run (P : Params) (A : Proposer P.grid) (B : Challenger P.grid) :
     ProbOracleComp StepSpec Bool :=
   runFrom P A B P.rounds [] A.init B.init
 
 /-! ### The prescribed strategies -/
 
 /-- A uniform coin on `ZMod N` (the coin `0` in the degenerate case `N = 0`). -/
-private noncomputable def uniformCoin (N : ℕ) : ProbOracleComp StepSpec (ZMod N) :=
+noncomputable def uniformCoin (N : ℕ) : ProbOracleComp StepSpec (ZMod N) :=
   if h : N = 0 then pure 0
   else
     haveI : NeZero N := ⟨h⟩
@@ -244,7 +259,7 @@ private noncomputable def uniformCoin (N : ℕ) : ProbOracleComp StepSpec (ZMod 
 
 /-- The honest proposer: in each round it draws `P.grid` fresh samples of the next step and
 claims the fraction that are `true`; its copy returns a uniform coin. -/
-noncomputable def honestProposer (P : Params) : Proposer P.grid where
+@[expose] noncomputable def honestProposer (P : Params) : Proposer P.grid where
   State := Unit
   init := ()
   claim history := StateT.lift (countTrue history.bits P.grid)
@@ -264,7 +279,7 @@ noncomputable def honestChallenger (P : Params) : Challenger P.grid where
 
 /-- The number of samples after which a sample mean of a `Bool`-valued step is within `error` of
 its probability except with probability at most `failure` (Hoeffding's inequality). -/
-private noncomputable def sampleCount (error failure : ℝ) : ℕ :=
+@[expose] noncomputable def sampleCount (error failure : ℝ) : ℕ :=
   ⌈-Real.log (failure / 2) / (2 * error ^ 2)⌉₊
 
 /-- The parameters for a `(T + 1)`-step computation with Lipschitz constant `K`, following
@@ -275,13 +290,36 @@ except with probability `1 / (100 (T + 1))`; the honest challenger, with the sam
 probability, does not abort a claim within `s` and aborts a claim off by `b`; the verifier
 accepts a claim within `c` and rejects a claim off by `s`, each except with probability
 `1 / 100`. -/
-noncomputable def Params.default (K : ℝ≥0) (T : ℕ) : Params where
+@[expose] noncomputable def Params.default (K : ℝ≥0) (T : ℕ) : Params where
   rounds := T + 1
   grid := sampleCount (1 / (100 * K)) (1 / (100 * (T + 1)))
   challengerSamples := sampleCount (3 / (200 * K)) (1 / (100 * (T + 1)))
   challengerTolerance := 7 / (200 * K)
   verifierSamples := sampleCount (1 / (200 * K)) (1 / 100)
   verifierTolerance := 3 / (200 * K)
+
+/-- The parameters of [BrownCohenIrvingPiliouras2024, Figure 1] and of the proof of Theorem 6.2
+for a `T`-step computation with Lipschitz constant `K`, with `d = ⌈150 K⌉` (`dedebate.tex`,
+line 252):
+
+* `T` rounds (line 253);
+* the verifier draws `r = ⌈192 d ^ 2 log 100⌉` samples (line 263) and accepts when the claim is
+  within `1 / (4 d)` of their mean (line 264);
+* the honest provers draw `R = ⌈192 d ^ 2 log (100 T)⌉` samples (lines 461 and 546), which is
+  also the grid, so that the honest proposer's sample mean is a grid point;
+* the honest challenger aborts unless the claim is within `1 / (2 d)` of its sample mean
+  (line 546).
+
+The source writes `log` without a base and does not round the sample counts. The logarithm is
+natural here: the proof equates `2 exp (-R / (192 d ^ 2))` with `1 / (50 T)` (line 487), which
+holds for the natural logarithm only. The counts are rounded up. -/
+@[expose] noncomputable def Params.figure1 (K : ℝ≥0) (T : ℕ) : Params where
+  rounds := T
+  grid := ⌈192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T)⌉₊
+  challengerSamples := ⌈192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T)⌉₊
+  challengerTolerance := 1 / (2 * (⌈150 * (K : ℝ)⌉₊ : ℝ))
+  verifierSamples := ⌈192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log 100⌉₊
+  verifierTolerance := 1 / (4 * (⌈150 * (K : ℝ)⌉₊ : ℝ))
 
 /-! ### Evaluation against a step law -/
 
@@ -311,13 +349,16 @@ private theorem ev_query (law : List Bool → PMF Bool) (bits : List Bool) :
   OracleComp.evalWith_query _ _
 
 /-- The law of the honest coin on a nonzero grid is uniform. -/
-private theorem ev_uniformCoin {N : ℕ} [NeZero N] (law : List Bool → PMF Bool) :
-    ev law (uniformCoin N) = PMF.uniformOfFintype (ZMod N) := by
-  rw [ev]
-  simp only [uniformCoin, NeZero.ne N, ↓reduceDIte]
-  rw [OracleComp.evalWith_eq_interpret, ProbOracleComp.interpret_sample,
-    ← OracleComp.evalWith_eq_interpret]
+theorem evalWith_uniformCoin {N : ℕ} [NeZero N] (law : List Bool → PMF Bool) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (uniformCoin N) =
+      PMF.uniformOfFintype (ZMod N) := by
+  rw [uniformCoin, dite_eq_right (NeZero.ne N), OracleComp.evalWith_eq_interpret,
+    ProbOracleComp.interpret_sample, ← OracleComp.evalWith_eq_interpret]
   exact ProbComp.eval_uniform (ZMod N)
+
+private theorem ev_uniformCoin {N : ℕ} [NeZero N] (law : List Bool → PMF Bool) :
+    ev law (uniformCoin N) = PMF.uniformOfFintype (ZMod N) :=
+  evalWith_uniformCoin law
 
 /-! ### Sample counts -/
 
@@ -337,11 +378,9 @@ private theorem countLaw_succ_tsum (ν : PMF Bool) (n : ℕ) (F : Fin (n + 2) �
     ∑' k, countLaw ν (n + 1) k * F k =
       ∑' c, countLaw ν n c * (ν true * F c.succ + ν false * F c.castSucc) := by
   rw [countLaw, PMF.tsum_bind_mul]
-  congr 1
-  funext c
-  have hmap : (ν.bind fun bit => PMF.pure (if bit then c.succ else c.castSucc)) =
-      ν.map fun bit => if bit then c.succ else c.castSucc := rfl
-  rw [hmap, PMF.tsum_map_mul, tsum_bool, add_comm (ν false * _)]
+  refine tsum_congr fun c => congrArg (countLaw ν n c * ·) ?_
+  change ∑' k, (ν.map fun bit => if bit then c.succ else c.castSucc) k * F k = _
+  rw [PMF.tsum_map_mul, tsum_bool, add_comm (ν false * _)]
   simp only [ite_true, Bool.false_eq_true, ite_false]
 
 /-- The expected number of `true` samples. -/
@@ -400,11 +439,8 @@ private theorem map_val_countLaw (ν : PMF Bool) :
       cases b <;> simp
     rw [countLaw, PMF.iid]
     simp only [PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_map, hval, PMF.map_comp]
-    have h1 : ((countLaw ν n).bind fun a => ν.bind fun b => PMF.pure (a.val + b.toNat)) =
-        ((countLaw ν n).map Fin.val).bind fun m => ν.bind fun b => PMF.pure (m + b.toNat) := by
-      rw [PMF.bind_map]
-      rfl
-    rw [h1, map_val_countLaw ν n, PMF.bind_map]
+    erw [← PMF.bind_map _ Fin.val fun m => ν.bind fun b => PMF.pure (m + b.toNat)]
+    rw [map_val_countLaw ν n, PMF.bind_map]
     simp only [Function.comp_def, PMF.map, trueCount_cons]
     rw [PMF.bind_comm]
 
@@ -431,28 +467,20 @@ private theorem countLaw_tail (ν : PMF Bool) {n : ℕ} (hn : 0 < n) {e : ℝ} (
     have hmean : (∑ _i : Fin n, ∑ a, (ν a).toReal * if a = true then (1 : ℝ) else 0) =
         n * (ν true).toReal := by simp
     simp only [Set.mem_preimage, Set.mem_ofPred_eq, hsum, hmean]
-    rw [show (trueCount v : ℝ) / n - (ν true).toReal =
-        ((trueCount v : ℝ) - n * (ν true).toReal) / n by field_simp,
-      abs_div, abs_of_pos hn', le_div_iff₀ hn', mul_comm]
-  rw [hsets]
-  exact h
+    rw [div_sub' hn'.ne', abs_div, abs_of_pos hn', le_div_iff₀ hn', mul_comm]
+  rwa [hsets]
 
 private theorem sampleCount_pos {e f : ℝ} (he : 0 < e) (hf0 : 0 < f) (hf : f < 2) :
-    0 < sampleCount e f := by
-  rw [sampleCount, Nat.ceil_pos]
-  have hlog : Real.log (f / 2) < 0 := Real.log_neg (by positivity) (by linarith)
-  have : 0 < 2 * e ^ 2 := by positivity
-  exact div_pos (by linarith) this
+    0 < sampleCount e f :=
+  Nat.ceil_pos.2 (div_pos (neg_pos.2 (Real.log_neg (half_pos hf0) ((div_lt_one two_pos).2 hf)))
+    (mul_pos two_pos (sq_pos_of_pos he)))
 
 private theorem two_mul_exp_sampleCount_le {e f : ℝ} (he : 0 < e) (hf0 : 0 < f) :
     2 * Real.exp (-2 * sampleCount e f * e ^ 2) ≤ f := by
-  have hpos : 0 < 2 * e ^ 2 := by positivity
-  have hceil : -Real.log (f / 2) / (2 * e ^ 2) ≤ sampleCount e f := Nat.le_ceil _
-  rw [div_le_iff₀ hpos] at hceil
-  have hexp : Real.exp (-2 * sampleCount e f * e ^ 2) ≤ f / 2 := by
-    rw [← Real.exp_log (show (0 : ℝ) < f / 2 by positivity)]
-    exact Real.exp_le_exp.2 (by nlinarith)
-  linarith
+  have hceil : -Real.log (f / 2) ≤ sampleCount e f * (2 * e ^ 2) :=
+    (div_le_iff₀ (by positivity)).1 (Nat.le_ceil _)
+  rw [← le_div_iff₀' two_pos, ← Real.exp_log (half_pos hf0)]
+  exact Real.exp_le_exp.2 (by linarith)
 
 /-- With `sampleCount e f` samples the sample mean is off by `e` or more with probability at
 most `f`. -/
@@ -473,8 +501,7 @@ private theorem card_filter_val_lt {N : ℕ} [NeZero N] (k : Fin (N + 1)) :
   | zero => exact absurd rfl (NeZero.ne 0)
   | succ n =>
     have h := Fin.card_filter_val_lt (n := n + 1) (m := k.val)
-    rw [Nat.min_eq_right (Nat.lt_succ_iff.1 k.isLt)] at h
-    exact h
+    rwa [Nat.min_eq_right (Nat.lt_succ_iff.1 k.isLt)] at h
 
 private theorem map_decide_val_lt_uniform {N : ℕ} [NeZero N] (k : Fin (N + 1))
     (e : ZMod N ≃ ZMod N) (f : ZMod N → Bool) (hf : ∀ w, f w = decide ((e w).val < k.val)) :
@@ -507,6 +534,17 @@ private theorem apply_false_of_apply_true {N : ℕ} [NeZero N] (k : Fin (N + 1))
       ENNReal.div_self hN (ENNReal.natCast_ne_top N)]
   rw [h, ← hone] at hsum
   exact (ENNReal.add_right_inj (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hN)).1 hsum
+
+/-- A uniform coin from the proposer's copy makes the bit of a round `false` with probability
+`1 - k / N`, whatever the coin from the challenger's copy. -/
+theorem map_coinBit_uniformOfFintype_right_false {N : ℕ} [NeZero N] (k : Fin (N + 1))
+    (z : ZMod N) :
+    (PMF.uniformOfFintype (ZMod N)).map (fun w => coinBit k z w) false =
+      1 - (k.val : ℝ≥0∞) / N := by
+  rw [← PMF.apply_true_add_apply_false ((PMF.uniformOfFintype (ZMod N)).map fun w =>
+    coinBit k z w), map_coinBit_uniformOfFintype_right]
+  exact (ENNReal.add_sub_cancel_left (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
+    (Nat.cast_ne_zero.2 (NeZero.ne N)))).symm
 
 /-- The expectation of a function of a `Bool`-valued statistic, through the law of the
 statistic. -/
@@ -571,18 +609,15 @@ private theorem ev_verdict (law : List Bool → PMF Bool) (P : Params) (bits : L
     ev law (verdict P bits claim) =
       (countLaw (law bits) P.verifierSamples).map fun count : Fin (P.verifierSamples + 1) =>
         decide (|(claim.val : ℝ) / P.grid - (count.val : ℝ) / P.verifierSamples| <
-          P.verifierTolerance) := by
-  rw [verdict, ev_bind, ev_countTrue]
-  rfl
+          P.verifierTolerance) :=
+  (ev_bind _ _ _).trans (by rw [ev_countTrue]; rfl)
 
 /-- The law of the honest proposer's claim. -/
 private theorem ev_honestProposer_claim (law : List Bool → PMF Bool) (P : Params)
     (history : History P.grid) (state : (honestProposer P).State) :
     ev law (((honestProposer P).claim history).run state) =
-      (countLaw (law history.bits) P.grid).map fun count => (count, state) := by
-  change ev law ((countTrue history.bits P.grid) >>= fun count => pure (count, state)) = _
-  rw [ev_bind, ev_countTrue]
-  rfl
+      (countLaw (law history.bits) P.grid).map fun count => (count, state) :=
+  (ev_bind _ _ _).trans (by rw [ev_countTrue]; rfl)
 
 /-- The law of the honest challenger's decision to abort. -/
 private noncomputable def abortLaw (P : Params) (ν : PMF Bool) (claim : Fin (P.grid + 1)) :
@@ -616,18 +651,14 @@ private theorem ev_runFrom_succ (law : List Bool → PMF Bool) (P : Params) (A :
 
 private theorem one_sub_le_of_add_eq_one {a a' q : ℝ≥0∞} (h : a + a' = 1) (ha : a ≤ q) :
     1 - q ≤ a' := by
-  rw [tsub_le_iff_right, ← h, add_comm]
-  exact add_le_add_right ha a'
+  exact tsub_le_iff_right.2 (h ▸ add_comm a a' ▸ add_le_add_right ha a')
 
 /-- Moving weight from the smaller value to the larger one increases a mixture. -/
 private theorem mix_le_of_le {x x' z z' a b : ℝ≥0∞} (hx : x + x' = 1) (hz : z + z' = 1)
     (hxz : x ≤ z) (hba : b ≤ a) : x * a + x' * b ≤ z * a + z' * b := by
   obtain ⟨d, rfl⟩ := exists_add_of_le hxz
   have hx_top : x ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hx ▸ le_self_add)
-  have hx' : x' = d + z' := by
-    apply (ENNReal.add_right_inj hx_top).1
-    rw [hx, ← hz, add_assoc]
-  rw [hx']
+  rw [(ENNReal.add_right_inj hx_top).1 ((hx.trans hz.symm).trans (add_assoc x d z'))]
   calc x * a + (d + z') * b = x * a + z' * b + d * b := by ring
     _ ≤ x * a + z' * b + d * a := by gcongr
     _ = (x + d) * a + z' * b := by ring
@@ -637,10 +668,7 @@ private theorem mix_le_of_ge {x x' z z' a b : ℝ≥0∞} (hx : x + x' = 1) (hz 
     (hzx : z ≤ x) (hab : a ≤ b) : x * a + x' * b ≤ z * a + z' * b := by
   obtain ⟨d, rfl⟩ := exists_add_of_le hzx
   have hz_top : z ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hz ▸ le_self_add)
-  have hz' : z' = d + x' := by
-    apply (ENNReal.add_right_inj hz_top).1
-    rw [hz, ← hx, add_assoc]
-  rw [hz']
+  rw [(ENNReal.add_right_inj hz_top).1 ((hz.trans hx.symm).trans (add_assoc z d x'))]
   calc (z + d) * a + x' * b = z * a + x' * b + d * a := by ring
     _ ≤ z * a + x' * b + d * b := by gcongr
     _ = z * a + (d + x') * b := by ring
@@ -680,26 +708,20 @@ private theorem le_highLaw_true (ν μ : PMF Bool) {b : ℝ}
 private theorem closeTo_lowLaw (ν : PMF Bool) {b : ℝ} (hb : 0 ≤ b) :
     CloseTo ν (lowLaw ν b) (ENNReal.ofReal b) := by
   rw [closeTo_ofReal_iff_dist_le hb, PMF.dist_bool, lowLaw, PMF.coin_apply_toReal, ite_eq_left rfl]
-  have h0 : 0 ≤ (ν true).toReal := ENNReal.toReal_nonneg
-  have h1 := PMF.toReal_apply_le_one ν true
   have hle : min 1 (max ((ν true).toReal - b) 0) ≤ (ν true).toReal :=
-    (min_le_right _ _).trans (max_le (by linarith) h0)
+    (min_le_right _ _).trans (max_le (by linarith) ENNReal.toReal_nonneg)
   have hge : (ν true).toReal - b ≤ min 1 (max ((ν true).toReal - b) 0) :=
-    le_min (by linarith) (le_max_left _ _)
-  rw [abs_le]
-  constructor <;> linarith
+    le_min (by linarith [PMF.toReal_apply_le_one ν true]) (le_max_left _ _)
+  exact abs_le.2 ⟨by linarith, by linarith⟩
 
 private theorem closeTo_highLaw (ν : PMF Bool) {b : ℝ} (hb : 0 ≤ b) :
     CloseTo ν (highLaw ν b) (ENNReal.ofReal b) := by
   rw [closeTo_ofReal_iff_dist_le hb, PMF.dist_bool, highLaw, PMF.coin_apply_toReal, ite_eq_left rfl]
-  have h0 : 0 ≤ (ν true).toReal := ENNReal.toReal_nonneg
-  have h1 := PMF.toReal_apply_le_one ν true
   have hge : (ν true).toReal ≤ min 1 (max ((ν true).toReal + b) 0) :=
-    le_min h1 (le_max_of_le_left (by linarith))
+    le_min (PMF.toReal_apply_le_one ν true) (le_max_of_le_left (by linarith))
   have hle : min 1 (max ((ν true).toReal + b) 0) ≤ (ν true).toReal + b :=
-    (min_le_right _ _).trans (max_le le_rfl (by linarith))
-  rw [abs_le]
-  constructor <;> linarith
+    (min_le_right _ _).trans (max_le le_rfl (by linarith [ENNReal.toReal_nonneg (a := ν true)]))
+  exact abs_le.2 ⟨by linarith, by linarith⟩
 
 /-- The least probability of the output `false` after `n` more steps from `bits`, over step laws
 that move each step of `law` by at most `b`. -/
@@ -712,12 +734,8 @@ private noncomputable def rejectValue (law : List Bool → PMF Bool) (b : ℝ) :
 
 private theorem rejectValue_le_one (law : List Bool → PMF Bool) (b : ℝ) :
     ∀ n bits, rejectValue law b n bits ≤ 1
-  | 0, bits => by
-    rw [rejectValue]
-    split_ifs <;> simp
-  | n + 1, bits => by
-    rw [rejectValue]
-    exact (min_le_left _ _).trans (mix_le_one _ fun bit => rejectValue_le_one law b n _)
+  | 0, bits => by rw [rejectValue]; split_ifs <;> simp
+  | n + 1, bits => (min_le_left _ _).trans (mix_le_one _ fun _ => rejectValue_le_one law b n _)
 
 /-- Any law of the next bit within `b` of `law` does no better than the best nearby step law. -/
 private theorem rejectValue_succ_le_mix (law : List Bool → PMF Bool) {b : ℝ} (n : ℕ)
@@ -743,8 +761,7 @@ private theorem closeTo_bestLaw (law : List Bool → PMF Bool) {b : ℝ} (hb : 0
     (bits : List Bool) : CloseTo (law bits) (bestLaw law b T bits) (ENNReal.ofReal b) := by
   rw [bestLaw]
   split_ifs
-  · exact closeTo_lowLaw _ hb
-  · exact closeTo_highLaw _ hb
+  exacts [closeTo_lowLaw _ hb, closeTo_highLaw _ hb]
 
 private theorem lawFrom_bestLaw (law : List Bool → PMF Bool) (b : ℝ) (T : ℕ) :
     ∀ n bits, bits.length + n = T + 1 →
@@ -758,8 +775,7 @@ private theorem lawFrom_bestLaw (law : List Bool → PMF Bool) (b : ℝ) (T : �
       lawFrom_bestLaw law b T n (true :: bits) (by simp; omega),
       lawFrom_bestLaw law b T n (false :: bits) (by simp; omega), rejectValue, bestLaw, hlen]
     split_ifs with hle
-    · exact (min_eq_left hle).symm
-    · exact (min_eq_right (le_of_not_ge hle)).symm
+    exacts [(min_eq_left hle).symm, (min_eq_right (le_of_not_ge hle)).symm]
 
 /-! ### Rounds -/
 
@@ -843,12 +859,6 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
     simp only [ev_honestChallenger_abort, PMF.bind_map, Function.comp_def]
     rw [PMF.bind_apply]
     simp only [PMF.bind_apply, tsum_bool, Bool.false_eq_true, ite_false, ite_true]
-    have hIH (coinA : ZMod P.grid) :
-        (1 - vc) * (1 - qc) ^ n *
-            rejectValue law b n (coinBit x.1 coinA coinB :: history.bits) ≤
-          ev law (runFrom P A (honestChallenger P) n (⟨x.1, coinA, coinB⟩ :: history) x.2
-            stateB) false :=
-      reject_ge law P A hsb h1 h2 h3 n (⟨x.1, coinA, coinB⟩ :: history) x.2 stateB
     have ha := PMF.apply_true_add_apply_false (abortLaw P (law history.bits) x.1)
     have hv := PMF.apply_true_add_apply_false (ev law (verdict P history.bits x.1))
     have hbit : (bitLawLeft x.1 coinB true).toReal = (x.1.val : ℝ) / P.grid := by
@@ -863,7 +873,6 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
         fun bit => rejectValue law b n (bit :: history.bits)
     calc (1 - vc) * (1 - qc) ^ (n + 1) * rejectValue law b (n + 1) history.bits
         = (1 - qc) * ((1 - vc) * (1 - qc) ^ n) * rejectValue law b (n + 1) history.bits := by
-          rw [pow_succ]
           ring
       _ ≤ abortLaw P (law history.bits) x.1 true * ev law (verdict P history.bits x.1) false +
             abortLaw P (law history.bits) x.1 false * ((1 - vc) * (1 - qc) ^ n *
@@ -888,7 +897,9 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
           rw [tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, add_comm]
           congr 1
           exact tsum_congr fun coinA => by ring
-      _ ≤ _ := tsum_le_tsum fun coinA => by gcongr; exact hIH coinA
+      _ ≤ _ := tsum_le_tsum fun coinA => by
+          gcongr
+          exact reject_ge law P A hsb h1 h2 h3 n (⟨x.1, coinA, coinB⟩ :: history) x.2 stateB
 
 /-! ### Completeness -/
 
@@ -903,8 +914,7 @@ private theorem tsum_countLaw_mul_mix (ν : PMF Bool) {N : ℕ} [NeZero N] (x y 
       countLaw ν N k * ((k.val : ℝ≥0∞) / N * x + ((N - k.val : ℕ) : ℝ≥0∞) / N * y) =
         countLaw ν N k * (k.val : ℝ≥0∞) * (x / N) +
           countLaw ν N k * ((N - k.val : ℕ) : ℝ≥0∞) * (y / N) := by
-    simp only [div_eq_mul_inv]
-    ring
+    simp only [div_eq_mul_inv]; ring
   have hcancel (z w : ℝ≥0∞) : N * z * (w / N) = z * w := by
     rw [div_eq_mul_inv]
     calc N * z * (w * (N : ℝ≥0∞)⁻¹) = z * w * (N * (N : ℝ≥0∞)⁻¹) := by ring
@@ -959,10 +969,7 @@ private theorem accept_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
     rw [ev_runFrom_succ, ev_honestProposer_claim, PMF.bind_map, PMF.bind_apply, hlaw,
       ← tsum_countLaw_mul_mix (law history.bits) (N := P.grid), ← ENNReal.tsum_mul_left]
     simp only [Function.comp_def, mul_left_comm (1 - vc) (countLaw _ _ _)]
-    have hslack : (1 - vc) * ((n + 1 : ℕ) : ℝ≥0∞) * qc = (1 - vc) * n * qc + (1 - vc) * qc := by
-      push_cast
-      ring
-    rw [hslack]
+    conv_rhs => rw [Nat.cast_add, Nat.cast_one, mul_add, mul_one, add_mul]
     refine tsum_mul_le_tsum_mul_add_of_far _
       {k | c ≤ |(k.val : ℝ) / P.grid - (law history.bits true).toReal|}
       (fun k hk => ?_) (fun k _ => ?_) (hfar history.bits)
@@ -983,18 +990,15 @@ private theorem accept_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
       rw [hmix]
       refine tsum_mul_le_tsum_mul_add _ fun coinB => ?_
       refine le_bind_apply_add _ fun r => ?_
-      by_cases hr : r.1 = true
-      · simp only [hr, ↓reduceIte]
-        have hv := PMF.apply_true_add_apply_false (ev law (verdict P history.bits k))
-        have hacc := one_sub_le_of_add_eq_one ((add_comm _ _).trans hv) (hver _ _ hk'.le)
-        exact ((mul_le_of_le_one_right' (PMF.coe_le_one _ _)).trans hacc).trans le_self_add
-      · simp only [hr]
-        exact accept_ge law P B hfar hver n (⟨k, coinA, coinB⟩ :: history) stateA r.2
+      cases hr : r.1
+      · exact accept_ge law P B hfar hver n (⟨k, coinA, coinB⟩ :: history) stateA r.2
+      · have hv := PMF.apply_true_add_apply_false (ev law (verdict P history.bits k))
+        exact ((mul_le_of_le_one_right' (PMF.coe_le_one _ _)).trans
+          (one_sub_le_of_add_eq_one ((add_comm _ _).trans hv) (hver _ _ hk'.le))).trans le_self_add
     · have hT := map_coinBit_uniformOfFintype_right k (0 : ZMod P.grid)
-      have hF := apply_false_of_apply_true k _ hT
-      rw [← hT, ← hF]
+      rw [← hT, ← apply_false_of_apply_true k _ hT]
       exact mul_le_of_le_one_right' (mix_le_one (bitLawRight k 0)
-        (u := fun bit => lawFrom law n (bit :: history.bits) true) fun bit => PMF.coe_le_one _ _)
+        (u := fun bit => lawFrom law n (bit :: history.bits) true) fun _ => PMF.coe_le_one _ _)
 
 /-! ### The default parameters -/
 
@@ -1002,16 +1006,63 @@ private theorem accept_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
 `p`. -/
 private theorem le_abs_sub_of_le_of_le {a p x d t e : ℝ} (h1 : |a - p| ≤ d) (h2 : t ≤ |a - x|)
     (hte : e + d ≤ t) : e ≤ |x - p| := by
-  have htri := abs_sub_le a p x
-  rw [abs_sub_comm p x] at htri
-  linarith
+  linarith [abs_sub_le a p x, abs_sub_comm p x]
 
 /-- If `a` is at least `d` from `p` but within `t` of `x`, then `x` is at least `d - t` from
 `p`. -/
 private theorem le_abs_sub_of_le_of_lt {a p x d t e : ℝ} (h1 : d ≤ |a - p|) (h2 : |a - x| < t)
     (hte : e + t ≤ d) : e ≤ |x - p| := by
-  have htri := abs_sub_le a x p
-  linarith
+  linarith [abs_sub_le a x p]
+
+/-- **The verifier's check after an abort.** If the claim is closer to the true probability of
+the step than the verifier's tolerance, by a margin `e`, then the verifier rejects it only when
+its sample mean is off by `e`, which by Hoeffding's inequality has probability at most
+`2 exp (-2 r e ^ 2)` for `r` samples. -/
+theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
+    (hsamples : 0 < P.verifierSamples) (bits : List Bool) (claim : Fin (P.grid + 1)) {e : ℝ}
+    (he : 0 ≤ e)
+    (h : |(claim.val : ℝ) / P.grid - (law bits true).toReal| + e ≤ P.verifierTolerance) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) false ≤
+      ENNReal.ofReal (2 * Real.exp (-2 * P.verifierSamples * e ^ 2)) := by
+  change ev law (verdict P bits claim) false ≤ _
+  rw [ev_verdict, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  refine ((countLaw (law bits) _).toOuterMeasure_mono fun count hc => ?_).trans
+    ((ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)).2
+      (countLaw_tail (law bits) hsamples he))
+  exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 (of_decide_eq_false hc.1)) (by linarith)
+
+/-- At a deterministic step every sample is the bit prescribed by the step law, so the count is
+all or nothing. -/
+private theorem evalWith_countTrue_of_pure {law : List Bool → PMF Bool} {bits : List Bool}
+    {bit : Bool} (hlaw : law bits = PMF.pure bit) :
+    ∀ n, OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (countTrue bits n) =
+      PMF.pure (if bit then Fin.last n else 0)
+  | 0 => by
+    rw [countTrue, OracleComp.evalWith_pure]
+    cases bit <;> rfl
+  | n + 1 => by
+    have hquery : OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (ProbOracleComp.query (spec := StepSpec) bits) = law bits :=
+      OracleComp.evalWith_query _ _
+    simp only [countTrue, OracleComp.evalWith_bind, OracleComp.evalWith_pure, hquery, hlaw,
+      evalWith_countTrue_of_pure hlaw n, PMF.pure_bind]
+    cases bit <;> simp
+
+/-- At a deterministic step the verifier accepts every claim within its tolerance of the bit
+prescribed by the step law. -/
+theorem evalWith_verdict_of_pure {law : List Bool → PMF Bool} (P : Params)
+    (hsamples : 0 < P.verifierSamples) {bits : List Bool} {bit : Bool}
+    (hlaw : law bits = PMF.pure bit) (claim : Fin (P.grid + 1))
+    (h : |(claim.val : ℝ) / P.grid - (if bit then 1 else 0)| < P.verifierTolerance) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) =
+      PMF.pure true := by
+  have hr : (P.verifierSamples : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hsamples.ne'
+  simp only [verdict, OracleComp.evalWith_bind, OracleComp.evalWith_pure,
+    evalWith_countTrue_of_pure hlaw, PMF.pure_bind]
+  congr 1
+  rw [decide_eq_true_iff]
+  revert h
+  cases bit <;> intro h <;> simpa [hr] using h
 
 variable {K : ℝ≥0}
 
@@ -1025,7 +1076,6 @@ theorem Params.default_pos (hK : 0 < K) (T : ℕ) :
     0 < (Params.default K T).grid ∧ 0 < (Params.default K T).challengerSamples ∧
       0 < (Params.default K T).verifierSamples ∧ 0 < (Params.default K T).challengerTolerance ∧
         0 < (Params.default K T).verifierTolerance := by
-  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
   exact ⟨sampleCount_pos (by positivity) (by positivity) (default_failure_lt_two T),
     sampleCount_pos (by positivity) (by positivity) (default_failure_lt_two T),
     sampleCount_pos (by positivity) (by norm_num) (by norm_num),
@@ -1078,10 +1128,308 @@ private theorem default_abort_false_le (hK : 0 < K) (T : ℕ) (ν : PMF Bool)
   exact le_abs_sub_of_le_of_lt h (not_le.1 (of_decide_eq_false hcount))
     (le_of_eq (by simp only [Params.default]; field_simp; ring))
 
+/-! #### The constants of Figure 1 -/
+
+/-- The tail bound for a count of any positive size. -/
+private theorem map_countLaw_apply_le_exp (ν : PMF Bool) {n : ℕ} (hn : 0 < n) {e : ℝ}
+    (he : 0 ≤ e) (test : Fin (n + 1) → Bool) (b : Bool)
+    (h : ∀ count, test count = b → e ≤ |(count.val : ℝ) / n - (ν true).toReal|) :
+    (countLaw ν n).map test b ≤ ENNReal.ofReal (2 * Real.exp (-2 * n * e ^ 2)) := by
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  refine ((countLaw ν n).toOuterMeasure_mono
+    (t := {k : Fin (n + 1) | e ≤ |(k.val : ℝ) / n - (ν true).toReal|})
+    fun count hc => h count hc.1).trans ?_
+  rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)]
+  exact countLaw_tail ν hn he
+
+/-- `2 exp (-2 n e ^ 2) ≤ 2 / y` once `192 d ^ 2 log y ≤ n` and `1 / (10 d) ≤ e`. -/
+private theorem two_mul_exp_le_of_count {n d e y : ℝ} (hd : 0 < d) (hy : 1 ≤ y)
+    (hn : 192 * d ^ 2 * Real.log y ≤ n) (he : 1 / (10 * d) ≤ e) :
+    2 * Real.exp (-2 * n * e ^ 2) ≤ 2 / y := by
+  have hL : 0 ≤ Real.log y := Real.log_nonneg hy
+  have hy0 : 0 < y := by linarith
+  have h10 : 1 ≤ 10 * d * e := by
+    rw [div_le_iff₀ (by positivity)] at he
+    linarith
+  have hde : 1 ≤ 100 * d ^ 2 * e ^ 2 := by nlinarith [mul_le_mul h10 h10 zero_le_one (by linarith)]
+  have hkey : Real.log y ≤ 2 * n * e ^ 2 := by
+    have h1 : 2 * (192 * d ^ 2 * Real.log y) * e ^ 2 ≤ 2 * n * e ^ 2 := by gcongr
+    nlinarith [mul_le_mul_of_nonneg_left hde hL]
+  calc 2 * Real.exp (-2 * n * e ^ 2) ≤ 2 * Real.exp (-Real.log y) := by
+        gcongr
+        linarith
+    _ = 2 / y := by rw [Real.exp_neg, Real.exp_log hy0, div_eq_mul_inv]
+
+/-- `d = ⌈150 K⌉` of Figure 1 is positive and at least `150 K`. -/
+private theorem figure1_d (hK : 0 < K) :
+    0 < (⌈150 * (K : ℝ)⌉₊ : ℝ) ∧ 150 * (K : ℝ) ≤ ⌈150 * (K : ℝ)⌉₊ := by
+  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
+  exact ⟨Nat.cast_pos.2 (Nat.ceil_pos.2 (by positivity)), Nat.le_ceil _⟩
+
+private theorem figure1_grid_ge (K : ℝ≥0) (T : ℕ) :
+    192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T) ≤ (Params.figure1 K T).grid :=
+  Nat.le_ceil _
+
+private theorem figure1_challengerSamples_ge (K : ℝ≥0) (T : ℕ) :
+    192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T) ≤
+      (Params.figure1 K T).challengerSamples :=
+  figure1_grid_ge K T
+
+private theorem figure1_verifierSamples_ge (K : ℝ≥0) (T : ℕ) :
+    192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log 100 ≤ (Params.figure1 K T).verifierSamples :=
+  Nat.le_ceil _
+
+private theorem figure1_pos_of_ge {n : ℕ} {x : ℝ} (hx : 0 < x) (h : x ≤ n) : 0 < n :=
+  Nat.cast_pos.1 (hx.trans_le h)
+
+private theorem figure1_grid_pos (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) :
+    0 < (Params.figure1 K T).grid := by
+  have hd := (figure1_d hK).1
+  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
+  have hlog : 0 < Real.log (100 * T) := Real.log_pos (by linarith)
+  exact figure1_pos_of_ge (by positivity) (figure1_grid_ge K T)
+
+/-- The challenger's sample count is the grid. -/
+private theorem figure1_challengerSamples_pos (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) :
+    0 < (Params.figure1 K T).challengerSamples :=
+  figure1_grid_pos hK hT
+
+private theorem figure1_verifierSamples_pos (hK : 0 < K) (T : ℕ) :
+    0 < (Params.figure1 K T).verifierSamples := by
+  have hd := (figure1_d hK).1
+  have hlog : 0 < Real.log 100 := Real.log_pos (by norm_num)
+  exact figure1_pos_of_ge (by positivity) (figure1_verifierSamples_ge K T)
+
+/-- An error of at least `1 / (10 d)` against a count of size at least `192 d ^ 2 log (100 T)`
+fails with probability at most `1 / (50 T)`. -/
+private theorem figure1_exp_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) {n e : ℝ}
+    (hn : 192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log (100 * T) ≤ n)
+    (he : 1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤ e) :
+    ENNReal.ofReal (2 * Real.exp (-2 * n * e ^ 2)) ≤ ENNReal.ofReal (1 / (50 * T)) := by
+  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
+  refine ENNReal.ofReal_le_ofReal ((two_mul_exp_le_of_count (figure1_d hK).1 (by linarith) hn
+    he).trans (le_of_eq ?_))
+  field_simp
+  ring
+
+/-- An error of at least `1 / (10 d)` against a count of size at least `192 d ^ 2 log 100` fails
+with probability at most `1 / 50`. -/
+private theorem figure1_exp_le_verifier (hK : 0 < K) {n e : ℝ}
+    (hn : 192 * (⌈150 * (K : ℝ)⌉₊ : ℝ) ^ 2 * Real.log 100 ≤ n)
+    (he : 1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤ e) :
+    ENNReal.ofReal (2 * Real.exp (-2 * n * e ^ 2)) ≤ ENNReal.ofReal (1 / 50) :=
+  ENNReal.ofReal_le_ofReal ((two_mul_exp_le_of_count (figure1_d hK).1 (by norm_num) hn
+    he).trans (by norm_num))
+
+private theorem figure1_claim_tail (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) (ν : PMF Bool) :
+    (countLaw ν (Params.figure1 K T).grid).toOuterMeasure
+        {k | 1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤
+          |(k.val : ℝ) / (Params.figure1 K T).grid - (ν true).toReal|} ≤
+      ENNReal.ofReal (1 / (50 * T)) := by
+  have hd := (figure1_d hK).1
+  refine le_trans ?_ (figure1_exp_le hK hT (figure1_grid_ge K T) le_rfl)
+  rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by positivity)]
+  exact countLaw_tail ν (figure1_grid_pos hK hT) (by positivity)
+
+private theorem figure1_verdict_false_le (hK : 0 < K) (T : ℕ) (law : List Bool → PMF Bool)
+    (bits : List Bool) (k : Fin ((Params.figure1 K T).grid + 1))
+    (h : |(k.val : ℝ) / (Params.figure1 K T).grid - (law bits true).toReal| ≤
+      1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) :
+    ev law (verdict (Params.figure1 K T) bits k) false ≤ ENNReal.ofReal (1 / 50) := by
+  have hd := (figure1_d hK).1
+  have hd0 : (⌈150 * (K : ℝ)⌉₊ : ℝ) ≠ 0 := hd.ne'
+  rw [ev_verdict]
+  refine (map_countLaw_apply_le_exp (law bits) (figure1_verifierSamples_pos hK T)
+    (e := 3 / (20 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (by positivity) _ false fun count hcount => ?_).trans
+    (figure1_exp_le_verifier hK (figure1_verifierSamples_ge K T) ?_)
+  · exact le_abs_sub_of_le_of_le h (not_lt.1 (of_decide_eq_false hcount))
+      (le_of_eq (by simp only [Params.figure1]; field_simp; ring))
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    linarith
+
+private theorem figure1_verdict_true_le (hK : 0 < K) (T : ℕ) (law : List Bool → PMF Bool)
+    (bits : List Bool) (k : Fin ((Params.figure1 K T).grid + 1))
+    (h : 3 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤
+      |(k.val : ℝ) / (Params.figure1 K T).grid - (law bits true).toReal|) :
+    ev law (verdict (Params.figure1 K T) bits k) true ≤ ENNReal.ofReal (1 / 50) := by
+  have hd := (figure1_d hK).1
+  have hd0 : (⌈150 * (K : ℝ)⌉₊ : ℝ) ≠ 0 := hd.ne'
+  rw [ev_verdict]
+  refine (map_countLaw_apply_le_exp (law bits) (figure1_verifierSamples_pos hK T)
+    (e := 1 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (by positivity) _ true fun count hcount => ?_).trans
+    (figure1_exp_le_verifier hK (figure1_verifierSamples_ge K T) ?_)
+  · exact le_abs_sub_of_le_of_lt h (of_decide_eq_true hcount)
+      (le_of_eq (by simp only [Params.figure1]; field_simp; ring))
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    linarith
+
+private theorem figure1_abort_true_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) (ν : PMF Bool)
+    (k : Fin ((Params.figure1 K T).grid + 1))
+    (h : |(k.val : ℝ) / (Params.figure1 K T).grid - (ν true).toReal| ≤
+      3 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) :
+    abortLaw (Params.figure1 K T) ν k true ≤ ENNReal.ofReal (1 / (50 * T)) := by
+  have hd := (figure1_d hK).1
+  have hd0 : (⌈150 * (K : ℝ)⌉₊ : ℝ) ≠ 0 := hd.ne'
+  refine (map_countLaw_apply_le_exp ν (figure1_challengerSamples_pos hK hT)
+    (e := 1 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (by positivity) _ true fun count hcount => ?_).trans
+    (figure1_exp_le hK hT (figure1_challengerSamples_ge K T) ?_)
+  · exact le_abs_sub_of_le_of_le h (of_decide_eq_true hcount)
+      (le_of_eq (by simp only [Params.figure1]; field_simp; ring))
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    linarith
+
+private theorem figure1_abort_false_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) (ν : PMF Bool)
+    (k : Fin ((Params.figure1 K T).grid + 1))
+    (h : 5 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ)) ≤
+      |(k.val : ℝ) / (Params.figure1 K T).grid - (ν true).toReal|) :
+    abortLaw (Params.figure1 K T) ν k false ≤ ENNReal.ofReal (1 / (50 * T)) := by
+  have hd := (figure1_d hK).1
+  have hd0 : (⌈150 * (K : ℝ)⌉₊ : ℝ) ≠ 0 := hd.ne'
+  refine (map_countLaw_apply_le_exp ν (figure1_challengerSamples_pos hK hT)
+    (e := 1 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (by positivity) _ false fun count hcount => ?_).trans
+    (figure1_exp_le hK hT (figure1_challengerSamples_ge K T) ?_)
+  · exact le_abs_sub_of_le_of_lt h (not_le.1 (of_decide_eq_false hcount))
+      (le_of_eq (by simp only [Params.figure1]; field_simp; ring))
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    linarith
+
 private theorem toReal_one_sub_ofReal {v : ℝ} (h0 : 0 ≤ v) (h1 : v ≤ 1) :
     (1 - ENNReal.ofReal v).toReal = 1 - v := by
   rw [ENNReal.toReal_sub_of_le (ENNReal.ofReal_le_one.2 h1) ENNReal.one_ne_top,
     ENNReal.toReal_one, ENNReal.toReal_ofReal h0]
+
+/-- The acceptance bound of `accept_ge` for a whole run from the empty history, in real
+numbers. -/
+private theorem accept_run_toReal (law : List Bool → PMF Bool) (P : Params) [NeZero P.grid]
+    (B : Challenger P.grid) {c qc vc : ℝ} (hqc : 0 ≤ qc) (hvc0 : 0 ≤ vc) (hvc1 : vc ≤ 1)
+    (hfar : ∀ bits, (countLaw (law bits) P.grid).toOuterMeasure
+      {k | c ≤ |(k.val : ℝ) / P.grid - (law bits true).toReal|} ≤ ENNReal.ofReal qc)
+    (hver : ∀ bits (k : Fin (P.grid + 1)),
+      |(k.val : ℝ) / P.grid - (law bits true).toReal| ≤ c →
+        ev law (verdict P bits k) false ≤ ENNReal.ofReal vc) :
+    (1 - vc) * (ev law (output P.rounds) true).toReal - (1 - vc) * P.rounds * qc ≤
+      (ev law (run P (honestProposer P) B) true).toReal := by
+  have hacc := accept_ge law P B hfar hver P.rounds [] (honestProposer P).init B.init
+  change _ * lawFrom law P.rounds [] true ≤ ev law (run P (honestProposer P) B) true + _ at hacc
+  have hfin := PMF.apply_ne_top (ev law (run P (honestProposer P) B)) true
+  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hfin, by
+    simp [ENNReal.mul_eq_top]⟩) hacc
+  rw [ENNReal.toReal_add hfin (by simp [ENNReal.mul_eq_top]), ENNReal.toReal_mul,
+    ENNReal.toReal_mul, ENNReal.toReal_mul, toReal_one_sub_ofReal hvc0 hvc1,
+    ENNReal.toReal_ofReal hqc, ENNReal.toReal_natCast, ← ev_output] at hreal
+  linarith
+
+/-- The rejection bound of `reject_ge` for a whole run of `n + 1` rounds from the empty history,
+in real numbers, when the output is `K`-Lipschitz in the whole step law: every proposer is
+rejected with probability at least `(1 - vc) (1 - (n + 1) qc) (P[output = false] - K b)`. -/
+private theorem reject_run_toReal (law : List Bool → PMF Bool) (P : Params) [NeZero P.grid]
+    (A : Proposer P.grid) {n : ℕ} (hn : P.rounds = n + 1) {K : ℝ≥0} {s b qc vc : ℝ}
+    (hsb : s ≤ b) (hb : 0 ≤ b) (hqc0 : 0 ≤ qc) (hqc1 : ((n : ℝ) + 1) * qc ≤ 1) (hvc0 : 0 ≤ vc)
+    (hvc1 : vc ≤ 1)
+    (h1 : ∀ bits (k : Fin (P.grid + 1)), |(k.val : ℝ) / P.grid - (law bits true).toReal| ≤ s →
+      abortLaw P (law bits) k true ≤ ENNReal.ofReal qc)
+    (h2 : ∀ bits (k : Fin (P.grid + 1)), b ≤ |(k.val : ℝ) / P.grid - (law bits true).toReal| →
+      abortLaw P (law bits) k false ≤ ENNReal.ofReal qc)
+    (h3 : ∀ bits (k : Fin (P.grid + 1)), s ≤ |(k.val : ℝ) / P.grid - (law bits true).toReal| →
+      ev law (verdict P bits k) true ≤ ENNReal.ofReal vc)
+    (hL : LipschitzAt K law (output (n + 1))) :
+    (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * ((ev law (output (n + 1)) false).toReal - K * b) ≤
+      (ev law (run P A (honestChallenger P)) false).toReal := by
+  have hrej := reject_ge law P A hsb h1 h2 h3 (n + 1) [] A.init (honestChallenger P).init
+  change _ ≤ (ev law (runFrom P A (honestChallenger P) P.rounds [] A.init
+    (honestChallenger P).init) false).toReal
+  rw [hn]
+  have hclose := hL (bestLaw law b n) (ENNReal.ofReal b)
+    (fun bits => closeTo_bestLaw law hb n bits) {false}
+  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hclose
+  change ev law (output (n + 1)) false ≤ ev (bestLaw law b n) (output (n + 1)) false + _ at hclose
+  rw [ev_output (bestLaw law b n), lawFrom_bestLaw law b n (n + 1) [] (by simp)] at hclose
+  have hUtop : rejectValue law b (n + 1) [] ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top (rejectValue_le_one law _ (n + 1) [])
+  have hclose' := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hUtop,
+    ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top⟩) hclose
+  rw [ENNReal.toReal_add hUtop (ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top),
+    ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal hb] at hclose'
+  have hqc1' : qc ≤ 1 := by
+    have : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    nlinarith
+  have hrej' := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hrej
+  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_pow, toReal_one_sub_ofReal hvc0 hvc1,
+    toReal_one_sub_ofReal hqc0 hqc1'] at hrej'
+  have hbern : 1 - ((n : ℝ) + 1) * qc ≤ (1 - qc) ^ (n + 1) := by
+    have h := one_add_mul_le_pow (a := -qc) (by linarith) (n + 1)
+    rw [show (1 : ℝ) + -qc = 1 - qc by ring] at h
+    push_cast at h
+    linarith
+  have hU0 : 0 ≤ (rejectValue law b (n + 1) []).toReal := ENNReal.toReal_nonneg
+  calc (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * ((ev law (output (n + 1)) false).toReal - K * b)
+      ≤ (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * (rejectValue law b (n + 1) []).toReal :=
+        mul_le_mul_of_nonneg_left (by linarith) (mul_nonneg (by linarith) (by linarith))
+    _ ≤ (1 - vc) * (1 - qc) ^ (n + 1) * (rejectValue law b (n + 1) []).toReal := by gcongr
+    _ ≤ _ := hrej'
+
+private theorem completeness_figure1_of_one_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T)
+    {law : List Bool → PMF Bool}
+    (hyes : 2 / 3 ≤ OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output T) true)
+    (B : Challenger (Params.figure1 K T).grid) :
+    3 / 5 ≤ OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+      (run (Params.figure1 K T) (honestProposer (Params.figure1 K T)) B) true := by
+  have : NeZero (Params.figure1 K T).grid := ⟨(figure1_grid_pos hK hT).ne'⟩
+  have hT' : (1 : ℝ) ≤ T := by exact_mod_cast hT
+  have hacc := accept_run_toReal law (Params.figure1 K T) B
+    (c := 1 / (10 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (by positivity) (by norm_num) (by norm_num)
+    (fun bits => figure1_claim_tail hK hT (law bits))
+    (fun bits k h => figure1_verdict_false_le hK T law bits k h)
+  change (1 - 1 / 50) * (ev law (output T) true).toReal -
+    (1 - 1 / 50) * (T : ℝ) * (1 / (50 * T)) ≤ _ at hacc
+  have hslack : (1 - 1 / 50 : ℝ) * T * (1 / (50 * T)) = 49 / 2500 := by
+    field_simp
+    ring
+  have hyes' : (2 / 3 : ℝ) ≤ (ev law (output T) true).toReal := by
+    simpa [ev] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hyes
+  change 3 / 5 ≤ ev law (run (Params.figure1 K T) (honestProposer (Params.figure1 K T)) B) true
+  rw [← ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by simp)) (PMF.apply_ne_top _ _),
+    ENNReal.toReal_div, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  linarith
+
+private theorem soundness_figure1_succ (hK : 0 < K) (T : ℕ) {law : List Bool → PMF Bool}
+    (hL : LipschitzAt K law (output (T + 1)))
+    (hno : OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output (T + 1)) true ≤
+      1 / 3)
+    (A : Proposer (Params.figure1 K (T + 1)).grid) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+      (run (Params.figure1 K (T + 1)) A (honestChallenger (Params.figure1 K (T + 1)))) true ≤
+        2 / 5 := by
+  have hT1 : 1 ≤ T + 1 := by omega
+  have : NeZero (Params.figure1 K (T + 1)).grid := ⟨(figure1_grid_pos hK hT1).ne'⟩
+  obtain ⟨hd, hKd⟩ := figure1_d hK
+  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
+  have hT : (0 : ℝ) < (T : ℝ) + 1 := by positivity
+  have hq : ((T : ℝ) + 1) * (1 / (50 * ((T + 1 : ℕ) : ℝ))) = 1 / 50 := by
+    push_cast
+    field_simp
+  have hrej := reject_run_toReal law (Params.figure1 K (T + 1)) A (n := T) rfl
+    (s := 3 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) (b := 5 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ)))
+    (by gcongr; norm_num) (by positivity) (by positivity) (by rw [hq]; norm_num) (by norm_num)
+    (by norm_num)
+    (fun bits k h => figure1_abort_true_le hK hT1 (law bits) k h)
+    (fun bits k h => figure1_abort_false_le hK hT1 (law bits) k h)
+    (fun bits k h => figure1_verdict_true_le hK (T + 1) law bits k h) hL
+  rw [hq] at hrej
+  -- `K b ≤ 1 / 240`, since `d ≥ 150 K`.
+  have hKb : (K : ℝ) * (5 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) ≤ 1 / 240 := by
+    rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
+    linarith
+  have hno' : ((ev law (output (T + 1))) true).toReal ≤ 1 / 3 := by
+    simpa [ev] using ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp)) hno
+  have hout := Probability.PMF.toReal_true_add_toReal_false (ev law (output (T + 1)))
+  have hrun := Probability.PMF.toReal_true_add_toReal_false
+    (ev law (run (Params.figure1 K (T + 1)) A (honestChallenger (Params.figure1 K (T + 1)))))
+  change ev law (run (Params.figure1 K (T + 1)) A
+    (honestChallenger (Params.figure1 K (T + 1)))) true ≤ 2 / 5
+  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (by finiteness), ENNReal.toReal_div,
+    ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  linarith
 
 end Proofs
 
@@ -1103,33 +1451,21 @@ theorem completeness_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ) {law : List Bo
       (run (Params.default K T) (honestProposer (Params.default K T)) B) true := by
   have : NeZero (Params.default K T).grid := ⟨(Params.default_pos hK T).1.ne'⟩
   have hT : (0 : ℝ) < (T : ℝ) + 1 := by positivity
-  have hacc := accept_ge law (Params.default K T) B
-    (fun bits => default_claim_tail hK T (law bits))
-    (fun bits k h => default_verdict_false_le hK T law bits k h) (T + 1) []
-    (honestProposer (Params.default K T)).init B.init
-  change _ * lawFrom law (T + 1) [] true ≤
-    ev law (run (Params.default K T) (honestProposer (Params.default K T)) B) true + _ at hacc
-  change 2 / 3 ≤ ev law (output (T + 1)) true at hyes
-  change 3 / 5 ≤ ev law (run (Params.default K T) (honestProposer (Params.default K T)) B) true
-  rw [ev_output] at hyes
-  have hfin := PMF.apply_ne_top
-    (ev law (run (Params.default K T) (honestProposer (Params.default K T)) B)) true
-  have hyes' : (2 / 3 : ℝ) ≤ (lawFrom law (T + 1) [] true).toReal := by
-    have := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hyes
-    simpa using this
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hfin, by
-    simp [ENNReal.mul_eq_top]⟩) hacc
-  rw [ENNReal.toReal_add hfin (by simp [ENNReal.mul_eq_top]), ENNReal.toReal_mul,
-    ENNReal.toReal_mul, ENNReal.toReal_mul, toReal_one_sub_ofReal (by norm_num) (by norm_num),
-    ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_natCast] at hreal
-  have hslack : (1 - 1 / 100 : ℝ) * ((T + 1 : ℕ) : ℝ) * (1 / (100 * (T + 1))) = 99 / 10000 := by
+  have hacc := accept_run_toReal law (Params.default K T) B (by positivity) (by norm_num)
+    (by norm_num) (fun bits => default_claim_tail hK T (law bits))
+    (fun bits k h => default_verdict_false_le hK T law bits k h)
+  change (1 - 1 / 100) * (ev law (output (T + 1)) true).toReal -
+    (1 - 1 / 100) * ((T + 1 : ℕ) : ℝ) * (1 / (100 * ((T : ℝ) + 1))) ≤ _ at hacc
+  have hslack : (1 - 1 / 100 : ℝ) * ((T + 1 : ℕ) : ℝ) * (1 / (100 * ((T : ℝ) + 1))) =
+      99 / 10000 := by
     push_cast
     field_simp
     ring
-  rw [hslack] at hreal
-  rw [← ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by simp)) hfin]
-  have h35 : ((3 / 5 : ℝ≥0∞)).toReal = 3 / 5 := by simp
-  rw [h35]
+  have hyes' : (2 / 3 : ℝ) ≤ (ev law (output (T + 1)) true).toReal := by
+    simpa [ev] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hyes
+  change 3 / 5 ≤ ev law (run (Params.default K T) (honestProposer (Params.default K T)) B) true
+  rw [← ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by simp)) (PMF.apply_ne_top _ _),
+    ENNReal.toReal_div, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
   linarith
 
 /-- **Soundness, as a step.** A step toward [BrownCohenIrvingPiliouras2024, Theorem 6.2], not
@@ -1150,66 +1486,281 @@ theorem soundness_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
       (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5 := by
   have : NeZero (Params.default K T).grid := ⟨(Params.default_pos hK T).1.ne'⟩
-  have hK' : (0 : ℝ) < K := by exact_mod_cast hK
   have hT : (0 : ℝ) < (T : ℝ) + 1 := by positivity
-  have hrej := reject_ge law (Params.default K T) A (s := 2 / (100 * (K : ℝ)))
-    (b := 5 / (100 * (K : ℝ))) (by gcongr; norm_num)
+  have hq : ((T : ℝ) + 1) * (1 / (100 * ((T : ℝ) + 1))) = 1 / 100 := by field_simp
+  have hrej := reject_run_toReal law (Params.default K T) A (n := T) rfl
+    (s := 2 / (100 * (K : ℝ))) (b := 5 / (100 * (K : ℝ))) (by gcongr; norm_num) (by positivity)
+    (by positivity) (by rw [hq]; norm_num) (by norm_num) (by norm_num)
     (fun bits k h => default_abort_true_le hK T (law bits) k h)
     (fun bits k h => default_abort_false_le hK T (law bits) k h)
-    (fun bits k h => default_verdict_true_le hK T law bits k h) (T + 1) [] A.init
-    (honestChallenger (Params.default K T)).init
-  change _ * rejectValue law (5 / (100 * (K : ℝ))) (T + 1) [] ≤
-    ev law (run (Params.default K T) A (honestChallenger (Params.default K T))) false at hrej
-  change ev law (output (T + 1)) true ≤ 1 / 3 at hno
-  change ev law (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5
-  have hclose := hL (bestLaw law (5 / (100 * (K : ℝ))) T) (ENNReal.ofReal (5 / (100 * (K : ℝ))))
-    (fun bits => closeTo_bestLaw law (by positivity) T bits) {false}
-  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hclose
-  change ev law (output (T + 1)) false ≤
-    ev (bestLaw law (5 / (100 * (K : ℝ))) T) (output (T + 1)) false + _ at hclose
-  rw [ev_output (bestLaw law (5 / (100 * (K : ℝ))) T),
-    lawFrom_bestLaw law (5 / (100 * (K : ℝ))) T (T + 1) [] (by simp)] at hclose
-  have hU := rejectValue_le_one law (5 / (100 * (K : ℝ))) (T + 1) []
-  have hUtop : rejectValue law (5 / (100 * (K : ℝ))) (T + 1) [] ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top hU
+    (fun bits k h => default_verdict_true_le hK T law bits k h) hL
+  have hK20 : (K : ℝ) * (5 / (100 * (K : ℝ))) = 1 / 20 := by field_simp; ring
+  rw [hq, hK20] at hrej
   have hno' : ((ev law (output (T + 1))) true).toReal ≤ 1 / 3 := by
-    have := ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp)) hno
-    simpa using this
+    simpa [ev] using ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp)) hno
   have hout := Probability.PMF.toReal_true_add_toReal_false (ev law (output (T + 1)))
   have hrun := Probability.PMF.toReal_true_add_toReal_false
     (ev law (run (Params.default K T) A (honestChallenger (Params.default K T))))
-  have hclose' := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hUtop,
-    ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top⟩) hclose
-  rw [ENNReal.toReal_add hUtop (ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top),
-    ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal (by positivity),
-    show (K : ℝ) * (5 / (100 * (K : ℝ))) = 1 / 20 by field_simp; ring] at hclose'
-  have hrej' := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hrej
-  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_pow,
-    toReal_one_sub_ofReal (by norm_num) (by norm_num),
-    toReal_one_sub_ofReal (by positivity) ((div_le_one (by positivity)).2 (by linarith))]
-    at hrej'
-  have hbern : (99 / 100 : ℝ) ≤ (1 - 1 / (100 * ((T : ℝ) + 1))) ^ (T + 1) := by
-    have h := one_add_mul_le_pow (a := -(1 / (100 * ((T : ℝ) + 1))))
-      (by linarith [show (0 : ℝ) < 1 / (100 * ((T : ℝ) + 1)) by positivity,
-        default_failure_lt_two T]) (T + 1)
-    have hcast : (((T + 1 : ℕ) : ℝ)) * -(1 / (100 * ((T : ℝ) + 1))) = -(1 / 100) := by
-      push_cast
-      field_simp
-    rw [hcast] at h
-    calc (99 / 100 : ℝ) = 1 + -(1 / 100) := by norm_num
-      _ ≤ (1 + -(1 / (100 * ((T : ℝ) + 1)))) ^ (T + 1) := h
-      _ = (1 - 1 / (100 * ((T : ℝ) + 1))) ^ (T + 1) := by rw [← sub_eq_add_neg]
-  have hU' : (37 / 60 : ℝ) ≤ (rejectValue law (5 / (100 * (K : ℝ))) (T + 1) []).toReal := by
-    linarith
-  have hprod : (99 / 100 : ℝ) * (99 / 100) * (37 / 60) ≤
-      (1 - 1 / 100) * (1 - 1 / (100 * ((T : ℝ) + 1))) ^ (T + 1) *
-        (rejectValue law (5 / (100 * (K : ℝ))) (T + 1) []).toReal :=
-    mul_le_mul (mul_le_mul (by norm_num) hbern (by norm_num) (by norm_num)) hU' (by norm_num)
-      (mul_nonneg (by norm_num) (le_trans (by norm_num) hbern))
-  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
-    (ENNReal.div_ne_top (by simp) (by simp))]
-  have h25 : ((2 / 5 : ℝ≥0∞)).toReal = 2 / 5 := by simp
-  rw [h25]
+  change ev law (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5
+  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (by finiteness), ENNReal.toReal_div,
+    ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
   linarith
+
+/-- **Completeness at `Params.figure1`, as a step.** A step toward
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem: if the output of a `T`-step
+computation is `true` with probability at least `2 / 3`, then the honest proposer of the protocol of
+Figure 1 at `Params.figure1` makes the verifier accept with probability at least `3 / 5` against
+every challenger. No Lipschitz hypothesis is needed.
+
+The challenger is an arbitrary program with private state, private coins and unbounded sample access
+to the step law. Nothing is claimed about running time or query counts, and the grid replaces the
+real numbers of the source. `Params.figure1` takes the number of rounds and the verifier's sample
+count and threshold from Figure 1, and the honest provers' sample count and the honest challenger's
+threshold from the proof of Theorem 6.2 in Appendix D. The margins in the proof are not the
+source's. Here, with `d = ⌈150 K⌉`, the honest estimate may be off by `1 / (10 d)` and the
+verifier's sample mean by `3 / (20 d)`, the first failing with probability at most `1 / (50 T)` per
+round and the second with probability at most `1 / 50`, by Hoeffding's inequality
+`2 exp (-2 n e ^ 2)`. The source allows `1 / (8 d)` for both (`dedebate.tex`, lines 487, 494 and
+495), with the same failure probabilities, from its bound `2 exp (-e ^ 2 n / 3)` (lines 449 to 453),
+and concludes with `(2 / 3 - 1 / 150) (49 / 50) ^ 2 > 3 / 5` (lines 539 to 541). -/
+theorem completeness_figure1_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
+    {law : List Bool → PMF Bool}
+    (hyes : 2 / 3 ≤ OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output T) true)
+    (B : Challenger (Params.figure1 K T).grid) :
+    3 / 5 ≤ OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+      (run (Params.figure1 K T) (honestProposer (Params.figure1 K T)) B) true := by
+  rcases Nat.eq_zero_or_pos T with rfl | hT
+  · -- With no step the output is `false`, so the hypothesis cannot hold.
+    have h0 : OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output 0) =
+        PMF.pure false := rfl
+    rw [h0] at hyes
+    norm_num at hyes
+  · exact completeness_figure1_of_one_le hK hT hyes B
+
+/-- **Soundness at `Params.figure1`, as a step.** A step toward
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], not that theorem: if the output of a `T`-step
+computation is `K`-Lipschitz in its whole step law and is `true` with probability at most `1 / 3`,
+then against the honest challenger of the protocol of Figure 1 at `Params.figure1`, every proposer
+makes the verifier accept with probability at most `2 / 5`. The Lipschitz hypothesis is in the whole
+step law (every step and every transcript prefix), which is stronger than Definition 6.1 of the
+source; the reason is recorded in cslib-frontier issue #7579.
+
+The proposer is an arbitrary program with private state, private coins and unbounded sample access
+to the step law. Nothing is claimed about running time or query counts, and the grid replaces the
+real numbers of the source. `Params.figure1` takes the number of rounds and the verifier's sample
+count and threshold from Figure 1, and the honest provers' sample count and the honest challenger's
+threshold from the proof of Theorem 6.2 in Appendix D. The margins in the proof are not the
+source's. Here, with `d = ⌈150 K⌉`, claims are split at `3 / (8 d)` and `5 / (8 d)` from the truth,
+and each sample mean may be off by `1 / (8 d)`, failing with probability at most `1 / (50 T)` per
+round for the challenger and `1 / 50` for the verifier; the Lipschitz term is at most
+`K · 5 / (8 d) ≤ 1 / 240`. The source splits at `3 / (8 d)` and `3 / (4 d)` (`dedebate.tex`, line
+550), with the same failure probabilities (lines 584 and 591). -/
+theorem soundness_figure1_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
+    {law : List Bool → PMF Bool} (hL : LipschitzAt K law (output T))
+    (hno : OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (output T) true ≤ 1 / 3)
+    (A : Proposer (Params.figure1 K T).grid) :
+    OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+      (run (Params.figure1 K T) A (honestChallenger (Params.figure1 K T))) true ≤ 2 / 5 := by
+  obtain _ | T := T
+  · -- With no round the protocol outputs `false`.
+    have h0 : OracleComp.evalWith (sumHandler ProbComp.unifOracle law)
+        (run (Params.figure1 K 0) A (honestChallenger (Params.figure1 K 0))) = PMF.pure false :=
+      rfl
+    rw [h0]
+    simp
+  · exact soundness_figure1_succ hK T hL hno A
+
+/-! ### Query counts
+
+A step toward milestone 3 of cslib-frontier issue #7579: the oracle-query component `q` of
+[BrownCohenIrvingPiliouras2024, Theorem 6.2], as a worst-case bound on external queries, that is
+queries to the step law; private samples are free (`ProbOracleComp.IsQueryBounded`). Nothing is
+claimed about running time. The interpreter has one query channel for all parties, so the
+verifier's share is identified as the additive term of `isQueryBounded_run_of_isQueryBounded` and
+by `isQueryBounded_run_of_isQueryBounded_zero`. The Lean development accompanying the source
+counts expected queries per party; the bounds here are worst-case, on every path. -/
+
+/-- `countTrue bits n` makes at most `n` external queries, that is queries to the step law. -/
+theorem isQueryBounded_countTrue (bits : List Bool) (n : ℕ) :
+    (countTrue bits n).IsQueryBounded n := by
+  induction n with
+  | zero => exact .pure _ 0
+  | succ n ih =>
+    exact ih.bind fun count => by
+      simpa using (ProbOracleComp.IsQueryBounded.query (spec := StepSpec) bits).bind fun bit =>
+        .pure (if bit then count.succ else count.castSucc) 0
+
+/-- **The verifier's check.** The check after an abort makes at most `P.verifierSamples` external
+queries, that is queries to the step law. -/
+theorem isQueryBounded_verdict (P : Params) (bits : List Bool) (claim : Fin (P.grid + 1)) :
+    (verdict P bits claim).IsQueryBounded P.verifierSamples := by
+  unfold verdict
+  exact ((isQueryBounded_countTrue bits P.verifierSamples).bind fun _ => .pure _ 0).mono
+    (by simp)
+
+private theorem isQueryBounded_runFrom (P : Params) (A : Proposer P.grid) (B : Challenger P.grid)
+    {a₁ a₂ b₁ b₂ : ℕ}
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded a₁)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded a₂)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded b₁)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded b₂) :
+    ∀ n history stateA stateB, (runFrom P A B n history stateA stateB).IsQueryBounded
+      (n * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples)
+  | 0, history, _, _ => .pure _ _
+  | n + 1, history, stateA, stateB => by
+    have key : (runFrom P A B (n + 1) history stateA stateB).IsQueryBounded
+        (a₁ + (b₂ + (a₂ + (b₁ + (n * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples))))) := by
+      refine (hclaim history stateA).bind fun x => ?_
+      rcases x with ⟨claim, stateA'⟩
+      refine (hcoinB history claim).bind fun coinA => ?_
+      refine (hcoinA history claim).bind fun coinB => ?_
+      refine (habort history ⟨claim, coinA, coinB⟩ stateB).bind fun y => ?_
+      rcases y with ⟨stop, stateB'⟩
+      cases stop
+      · exact isQueryBounded_runFrom P A B hclaim hcoinA habort hcoinB n _ _ _
+      · exact (isQueryBounded_verdict P history.bits claim).mono (by omega)
+    exact key.mono (le_of_eq (by ring))
+
+/-- **The run.** If every call of the players' four programs makes at most `a₁` (the proposer's
+claim), `a₂` (the proposer's copy's coin), `b₁` (the challenger's decision to abort) and `b₂` (the
+challenger's copy's coin) external queries, that is queries to the step law, then the run makes at
+most `P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples`. The additive term is the verifier's
+check, which runs at most once: it ends the run. -/
+theorem isQueryBounded_run_of_isQueryBounded (P : Params) (A : Proposer P.grid)
+    (B : Challenger P.grid) {a₁ a₂ b₁ b₂ : ℕ}
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded a₁)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded a₂)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded b₁)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded b₂) :
+    (run P A B).IsQueryBounded (P.rounds * (a₁ + a₂ + b₁ + b₂) + P.verifierSamples) :=
+  isQueryBounded_runFrom P A B hclaim hcoinA habort hcoinB P.rounds [] A.init B.init
+
+/-- **The verifier's share.** If the players make no external query, the whole run makes at most
+`P.verifierSamples` external queries, that is queries to the step law. -/
+theorem isQueryBounded_run_of_isQueryBounded_zero (P : Params) (A : Proposer P.grid)
+    (B : Challenger P.grid)
+    (hclaim : ∀ history stateA, ((A.claim history).run stateA).IsQueryBounded 0)
+    (hcoinA : ∀ history claim, (A.coin history claim).IsQueryBounded 0)
+    (habort : ∀ history round stateB, ((B.abort history round).run stateB).IsQueryBounded 0)
+    (hcoinB : ∀ history claim, (B.coin history claim).IsQueryBounded 0) :
+    (run P A B).IsQueryBounded P.verifierSamples := by
+  simpa using isQueryBounded_run_of_isQueryBounded P A B hclaim hcoinA habort hcoinB
+
+/-- A program lifted to a state monad keeps its budget. -/
+private theorem isQueryBounded_run_lift {σ α : Type} {m : ProbOracleComp StepSpec α} {n : ℕ}
+    (h : m.IsQueryBounded n) (s : σ) :
+    ((StateT.lift m : StateT σ (ProbOracleComp StepSpec) α).run s).IsQueryBounded n := by
+  have hrun : (StateT.lift m : StateT σ (ProbOracleComp StepSpec) α).run s =
+      m >>= fun a => pure (a, s) := rfl
+  rw [hrun]
+  exact (h.bind fun a => .pure (a, s) 0).mono (by simp)
+
+/-- The honest proposer's claim makes at most `P.grid` external queries, that is queries to the
+step law. A query count, not a running time. -/
+theorem isQueryBounded_honestProposer_claim (P : Params) (history : History P.grid)
+    (state : (honestProposer P).State) :
+    (((honestProposer P).claim history).run state).IsQueryBounded P.grid := by
+  exact isQueryBounded_run_lift (isQueryBounded_countTrue history.bits P.grid) state
+
+/-- A uniform coin is a private sample and makes no external query. -/
+private theorem isQueryBounded_uniformCoin (N : ℕ) : (uniformCoin N).IsQueryBounded 0 := by
+  unfold uniformCoin
+  split
+  · exact .pure _ 0
+  · exact ProbOracleComp.IsQueryBounded.sample _
+
+/-- The honest proposer's copy draws its coin as a private sample, which is free, and makes no
+query to the step law. -/
+theorem isQueryBounded_honestProposer_coin (P : Params) (history : History P.grid)
+    (claim : Fin (P.grid + 1)) : ((honestProposer P).coin history claim).IsQueryBounded 0 :=
+  isQueryBounded_uniformCoin P.grid
+
+/-- The honest challenger's decision to abort makes at most `P.challengerSamples` external
+queries, that is queries to the step law. A query count, not a running time. -/
+theorem isQueryBounded_honestChallenger_abort (P : Params) (history : History P.grid)
+    (round : Round P.grid) (state : (honestChallenger P).State) :
+    (((honestChallenger P).abort history round).run state).IsQueryBounded
+      P.challengerSamples := by
+  exact isQueryBounded_run_lift
+    (((isQueryBounded_countTrue history.bits P.challengerSamples).bind fun _ => .pure _ 0).mono
+      (by simp)) state
+
+/-- The honest challenger's copy draws its coin as a private sample, which is free, and makes no
+query to the step law. -/
+theorem isQueryBounded_honestChallenger_coin (P : Params) (history : History P.grid)
+    (claim : Fin (P.grid + 1)) : ((honestChallenger P).coin history claim).IsQueryBounded 0 :=
+  isQueryBounded_uniformCoin P.grid
+
+/-- The verifier's sample count at `Params.figure1`, which is the count printed in Figure 1, is at
+most `192 (150 K + 1) ^ 2 log 100 + 1`, since `⌈150 K⌉ < 150 K + 1`. It does not depend on `T`. -/
+theorem Params.figure1_verifierSamples_le (K : ℝ≥0) (T : ℕ) :
+    ((Params.figure1 K T).verifierSamples : ℝ) ≤ 192 * (150 * K + 1) ^ 2 * Real.log 100 + 1 := by
+  have hK : (0 : ℝ) ≤ K := K.coe_nonneg
+  have hd : ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ≤ 150 * K + 1 := (Nat.ceil_lt_add_one (by positivity)).le
+  have hd2 : ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 ≤ (150 * K + 1) ^ 2 :=
+    pow_le_pow_left₀ (Nat.cast_nonneg _) hd 2
+  have hlog : 0 ≤ Real.log 100 := Real.log_nonneg (by norm_num)
+  have hx : 0 ≤ 192 * ((⌈150 * (K : ℝ)⌉₊ : ℕ) : ℝ) ^ 2 * Real.log 100 := by positivity
+  refine (Nat.ceil_lt_add_one hx).le.trans ?_
+  nlinarith
+
+/-- `log 100 < 4.86`, from `100 < 2 ^ 7` and `log 2 < 0.6931471808`. -/
+private theorem log_hundred_lt : Real.log 100 < 4.86 := by
+  have h : Real.log 100 ≤ Real.log (2 ^ 7) := Real.log_le_log (by norm_num) (by norm_num)
+  rw [Real.log_pow] at h
+  have := Real.log_two_lt_d9
+  push_cast at h
+  linarith
+
+/-- `log 200 < 5.5452`, from `200 < 2 ^ 8` and `log 2 < 0.6931471808`. -/
+private theorem log_two_hundred_lt : Real.log 200 < 5.5452 := by
+  have h : Real.log 200 ≤ Real.log (2 ^ 8) := Real.log_le_log (by norm_num) (by norm_num)
+  rw [Real.log_pow] at h
+  have := Real.log_two_lt_d9
+  push_cast at h
+  linarith
+
+/-- The verifier's sample count at `Params.figure1` is `O(K ^ 2)`: at most `42000000 K ^ 2 + 1868`.
+It does not depend on `T`. -/
+theorem Params.figure1_verifierSamples_le_mul_sq (K : ℝ≥0) (T : ℕ) :
+    ((Params.figure1 K T).verifierSamples : ℝ) ≤ 42000000 * K ^ 2 + 1868 := by
+  have hK : (0 : ℝ) ≤ K := K.coe_nonneg
+  have h1 : ((150 : ℝ) * K + 1) ^ 2 ≤ 45000 * K ^ 2 + 2 := by
+    nlinarith [sq_nonneg (150 * (K : ℝ) - 1)]
+  have hlog0 : 0 ≤ Real.log 100 := Real.log_nonneg (by norm_num)
+  have h2 : 192 * ((150 : ℝ) * K + 1) ^ 2 * Real.log 100 ≤ 192 * (45000 * K ^ 2 + 2) * 4.86 := by
+    have := mul_le_mul h1 log_hundred_lt.le hlog0 (by positivity)
+    nlinarith
+  have := Params.figure1_verifierSamples_le K T
+  nlinarith
+
+/-- The verifier's sample count at the default constants is at most `20000 log 200 K ^ 2 + 1`; this
+exact form is the one to use when the constant matters. It does not depend on `T`. -/
+theorem Params.default_verifierSamples_le (K : ℝ≥0) (T : ℕ) :
+    ((Params.default K T).verifierSamples : ℝ) ≤ 20000 * Real.log 200 * K ^ 2 + 1 := by
+  have hval : -Real.log (1 / 100 / 2) / (2 * (1 / (200 * (K : ℝ))) ^ 2) =
+      20000 * Real.log 200 * K ^ 2 := by
+    rcases eq_or_ne (K : ℝ) 0 with hK | hK
+    · simp [hK]
+    · rw [show (1 : ℝ) / 100 / 2 = (200 : ℝ)⁻¹ by norm_num, Real.log_inv, neg_neg]
+      field_simp
+      ring
+  have hx : 0 ≤ 20000 * Real.log 200 * (K : ℝ) ^ 2 := by
+    have := Real.log_nonneg (show (1 : ℝ) ≤ 200 by norm_num)
+    positivity
+  change ((⌈-Real.log (1 / 100 / 2) / (2 * (1 / (200 * (K : ℝ))) ^ 2)⌉₊ : ℕ) : ℝ) ≤ _
+  rw [hval]
+  exact (Nat.ceil_lt_add_one hx).le
+
+/-- The verifier's sample count at the default constants is `O(K ^ 2)`: at most
+`111000 K ^ 2 + 1`, from `log 200 < 8 log 2`. The Lean development accompanying the source proves
+`106000 k ^ 2 + 1` for its expected count (`vera_fast`) with a sharper bound on `log 200`; the
+exact form `Params.default_verifierSamples_le` is the statement to use when the constant matters.
+It does not depend on `T`. -/
+theorem Params.default_verifierSamples_le_mul_sq (K : ℝ≥0) (T : ℕ) :
+    ((Params.default K T).verifierSamples : ℝ) ≤ 111000 * K ^ 2 + 1 := by
+  have hK2 : (0 : ℝ) ≤ (K : ℝ) ^ 2 := sq_nonneg _
+  have := Params.default_verifierSamples_le K T
+  nlinarith [log_two_hundred_lt]
 
 end Cslib.Interactive.Debate

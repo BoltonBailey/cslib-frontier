@@ -53,7 +53,7 @@ example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
 /-- Raw encoding views, framing and unframing compose under `fun_prop`. -/
 example {α : Type} (encA : α ↪ List Bool) (g : List Bool → α)
     (hg : ComputableInLogSpace g encBits encA) :
-    ComputableInLogSpace (fun p : List Bool × List Bool => frame (encA (g (unframe p.1))) ++ p.2)
+    ComputableInLogSpace (fun p : List Bool × List Bool => frame (encA (g (undelimit p.1))) ++ p.2)
       (encPair encBits encBits) encBits := by
   fun_prop
 

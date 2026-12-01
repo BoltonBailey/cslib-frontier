@@ -153,7 +153,7 @@ theorem eval_ccaGame_idHalfBlock_replayChallengeCCAAdversary (bit : Bool) (n : �
     Function.comp_def]
   dsimp only [SymmetricCipher.ccaOracle, idHalfBlock, idCipher, BlockCipher.halfBlockCipher,
     StateT.run]
-  simp only [encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append,
+  simp only [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun k _ => ?_).trans
@@ -212,7 +212,7 @@ theorem eval_ccaGame_idHalfBlock_flipNonceCCAAdversary (bit : Bool) (n : ℕ) :
     Function.comp_def]
   dsimp only [SymmetricCipher.ccaOracle, idHalfBlock, idCipher, BlockCipher.halfBlockCipher,
     StateT.run]
-  simp only [encPair_apply, encBits_apply, unframe_frame_append, dropFrame_frame_append,
+  simp only [encPair_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
     List.length_replicate, beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure bit) fun k _ => ?_).trans

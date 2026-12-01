@@ -58,7 +58,7 @@ example (A : Set (List Bool)) (hA : A ∈ DTIME encBits (fun _ => 1)) :
 /-- Linear space is not contained in deterministic time `n ^ (199 / 100)`. -/
 example : ¬ DSPACE encBits (fun n => n) ⊆
     DTIME encBits (fun n => ⌊(n : ℝ) ^ (2 - (1 : ℝ) / 100)⌋₊) :=
-  DSPACE_id_not_subset_DTIME_rpow_sub (by norm_num)
+  (DTIME_rpow_sub_ssubset_DSPACE_id (by norm_num)).not_superset
 
 /-- Even when `2 - ε < 0` (edge case `ε = 3`), the subquadratic separation theorem still holds. -/
 example : DTIME encBits (fun n => ⌊(n : ℝ) ^ (2 - (3 : ℝ))⌋₊) ⊂ DSPACE encBits (fun n => n) :=
@@ -73,13 +73,13 @@ example : DTIME encBits (fun n => ⌊(n : ℝ) ^ ((3 : ℝ) / 2)⌋₊) ⊂ DSPA
 example :
     DTIME encBits (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2) ⊂ DSPACE encBits (fun n => n) ∧
     ¬ DSPACE encBits (fun n => n) ⊆ DTIME encBits (fun n => n ^ 2 / (Nat.log2 n + 1) ^ 2) :=
-  ⟨DTIME_sq_div_log2_sq_ssubset_DSPACE_id, DSPACE_id_not_subset_DTIME_sq_div_log2_sq⟩
+  ⟨DTIME_sq_div_log2_sq_ssubset_DSPACE_id, DTIME_sq_div_log2_sq_ssubset_DSPACE_id.not_superset⟩
 
 /-- Polynomial time–space separations: `DTIME (n ^ 3) ⊂ DSPACE (n ^ 2)`. -/
 example : DTIME encBits (· ^ 3) ⊂ DSPACE encBits (· ^ 2) ∧
     ¬ DSPACE encBits (· ^ 2) ⊆ DTIME encBits (· ^ 3) :=
   ⟨DTIME_pow_ssubset_DSPACE_pow (by decide) (by decide),
-    DSPACE_pow_not_subset_DTIME_pow (by decide) (by decide)⟩
+    (DTIME_pow_ssubset_DSPACE_pow (by decide) (by decide)).not_superset⟩
 
 /-- General constructible space `(n + 1) ^ 2`: subquadratic and log-sharpened separations. -/
 example :

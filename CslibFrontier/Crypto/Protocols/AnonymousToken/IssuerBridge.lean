@@ -52,8 +52,9 @@ reduction are original to this library. Modeling choices relative to the draft p
 
 This bridge stays in the extracted-witness model and bounds oracle queries rather than runtime:
 VOLEitH proof extraction, zero-knowledge, random-oracle or ideal-permutation arguments for `Com`
-and `Tag`, multi-issuer selection, and polynomial-time machine certificates remain tracked under
-#7068.
+and `Tag`, and multi-issuer selection remain tracked under #7068; the certified uniform strict
+oracle-PPT realization `bridgeAdversaryWord` and its word-level game theorem live in
+`IssuerBridgePolyTime`.
 
 It also establishes the standalone arithmetic carry-bit boundary explaining why `(V3)` uses full
 integer equality rather than equality modulo `2 ^ w`: for `w`-bit sums `< 2 ^ (w + 1)` (as implied
@@ -74,11 +75,18 @@ collision between sums under `2 * bound` forces an exact `bound`-credit wraparou
   `ExtractedDraftConservationExecution`, `runExtractedDraftConservation`,
   `extractedDraftConservationAccept`, `extractedDraftConservationExperiment`: draft-style
   stateful issuer oracle and extracted conservation game with range and policy rejections.
-* `bridgeAdversary`: explicit simulation reduction to `Conservation.ExtractedAdversary`.
+* `agreeIssueTransition`, `commitDraftIssue`, `acceptedSpendRefund`, `commitDraftSpend`:
+  reusable draft-transition helpers shared with sibling issuer games.
+* `bridgeAdversary` (with verification cost weight `draftVerifyCost`): explicit simulation
+  reduction to `Conservation.ExtractedAdversary`.
 
 ## Main results
 
-* `bridgeAdversary_queryBound`: `bridgeAdversary` preserves query budgets (`≤ q`).
+* `bridgeAdversary_verifyCostBounded`, `bridgeAdversary_queryBound`: `bridgeAdversary` preserves
+  sharp verification-query budgets (`draftVerifyCost`, charging `0` to `.agreeIssue`) and total
+  query budgets (`≤ q`).
+* `simulate_bridgeAdversary_eq_of_forall`: invariance of `bridgeAdversary` under oracle
+  filtering whenever every forwarded request satisfies a decidable predicate `P`.
 * `eval_extractedDraftConservationExperiment_eq`: exact zero-loss distribution equality between
   `extractedDraftConservationExperiment` and `Conservation.extractedConservationExperiment` on
   `bridgeAdversary`.
@@ -267,9 +275,9 @@ def acceptDraftSpendPre [DecidableEq Nullifier] [DecidableEq Context] [Decidable
   req.withinRange bound &&
     Conservation.acceptRequest com tag S pk st.accepted (.spend (req.toSpendRequest 0))
 
-end
-
-private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
+/-- Apply an `agreeIssue` policy decision `amt?` under `ctx`, returning `none` when declined or a
+sequential ticket `IssueAgreement` appended to `st.pending` while updating `st.policyState`. -/
+def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : PolicyState)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option IssueAgreement × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   match amt? with
@@ -278,22 +286,30 @@ private def agreeIssueTransition (ctx : Context) (amt? : Option ℕ) (pst' : Pol
       (some ⟨st.pending.length, amt⟩,
         { st with policyState := pst', pending := st.pending ++ [⟨ctx, amt⟩] })
 
-private def commitDraftIssue (ticket : ℕ)
+/-- Commit an accepted `.issue` request `creq` with signature `σ`, marking `ticket` consumed and
+appending `creq` to `st.accepted`. -/
+def commitDraftIssue (ticket : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option Sig × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some σ, { st with consumed := ticket :: st.consumed, accepted := st.accepted ++ [creq] })
 
-private def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
+/-- Filter a policy-chosen spend refund `refund?` by the `SpendResponse` range bound `< bound`
+(representing `x' < 2^(8*L)`), returning `none` when declined or out of range. -/
+def acceptedSpendRefund (bound : ℕ) (refund? : Option ℕ) : Option ℕ :=
   match refund? with
   | none => none
   | some refund => if refund < bound then some refund else none
 
-private def commitDraftSpend (refund : ℕ)
+/-- Commit an accepted `.spend` request `creq` with refund `refund` and signature `σ`, appending
+`creq` to `st.accepted`. -/
+def commitDraftSpend (refund : ℕ)
     (creq : Conservation.Request Nullifier Context Opening Commitment Sig) (σ : Sig)
     (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) :
     Option (SpendReply Sig) × IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
   (some ⟨refund, σ⟩, { st with accepted := st.accepted ++ [creq] })
+
+end
 
 private def draftQueryStep {ι : Type} {qspec : ι → Type}
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -430,16 +446,12 @@ theorem run_draftIssuerOracle_spend
         pure (none, st) := by
   simp only [draftIssuerOracle, draftQueryStep, acceptedSpendRefund, commitDraftSpend, StateT.run,
     draftReply]
-  by_cases hpre : acceptDraftSpendPre com tag S bound keys.1 st req = true
-  · simp only [hpre, ↓reduceIte]
-    congr 1 with ⟨refund?, pst'⟩ : 1
-    cases refund? with
-    | none => rfl
-    | some refund =>
-        by_cases hlt : refund < bound
-        · simp only [hlt, ↓reduceIte, bind_map_left]
-        · simp only [hlt, ↓reduceIte]
-  · simp [hpre]
+  split_ifs with hpre
+  · congr 1 with ⟨_ | refund, pst'⟩ : 1
+    · rfl
+    · dsimp only
+      split_ifs <;> simp [bind_map_left]
+  · rfl
 
 /-- An adaptive adversary interacting with the draft-style issuer oracle and returning a target
 context `ctx*`. -/
@@ -523,8 +535,9 @@ private def bridgeHandler [DecidableEq Nullifier] [DecidableEq Context] [Decidab
 
 /-- Explicit simulation reduction from `DraftAdversary` to `Conservation.ExtractedAdversary`.
 Encapsulates `policy`, ticket tracking, and `(V4)` range rejections while forwarding only accepted
-issuances and spends to `Conservation.extractedIssuerOracle`. No runtime certificate is established
-for this program; query bounds are proved in `bridgeAdversary_queryBound` (#7068). -/
+issuances and spends to `Conservation.extractedIssuerOracle`. Query bounds are proved in
+`bridgeAdversary_queryBound`; the certified uniform strict oracle-PPT bit-string realization
+`bridgeAdversaryWord` and its `PMF` law equality live in `IssuerBridgePolyTime` (#7068). -/
 def bridgeAdversary [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     (com : Nullifier → Context → ℕ → Opening → Commitment)
     (tag : Commitment → ℕ → Target)
@@ -542,6 +555,64 @@ def bridgeAdversary [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq C
     (A pk)).run st₀
   return result.1
 
+/-- Query cost charging `0` to `.agreeIssue` (which makes no `Conservation` oracle call) and `1`
+to `.issue` and `.spend`. -/
+@[expose] def draftVerifyCost :
+    DraftQuery Nullifier Context Opening Commitment Sig IssueHint → ℕ
+  | .agreeIssue _ _ => 0
+  | .issue _ => 1
+  | .spend _ => 1
+
+/-- `bridgeAdversary` makes at most `q` `Conservation` queries whenever `A` has `draftVerifyCost`
+budget `q`, charging `0` to `.agreeIssue` calls. -/
+theorem bridgeAdversary_verifyCostBounded
+    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+    (com : Nullifier → Context → ℕ → Opening → Commitment)
+    (tag : Commitment → ℕ → Target)
+    (S : Signature.Scheme PK SK Target Sig)
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+    (bound : ℕ)
+    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
+    (pk : PK) {q : ℕ}
+    (hA : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) draftVerifyCost) (A pk) q) :
+    (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q := by
+  dsimp only [bridgeAdversary]
+  rw [← Nat.zero_add q, ← Nat.add_zero q]
+  refine (ProbOracleComp.IsQueryBounded.sample policy.init).bind fun pst₀ =>
+    (OracleComp.IsCostBounded.run_interpret (fun r st => ?_) hA
+      (IssuerState.mk pst₀ [] [] [])).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  rcases r with k | req
+  · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
+      (ProbOracleComp.IsQueryBounded.sample
+        (spec := fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
+          Option Sig)
+        (ProbComp.unifFin k)).bind fun a => OracleComp.IsCostBounded.pure (a, st) 0
+  · rcases req with ⟨ctx, hint⟩ | ireq | sreq <;>
+      simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler, draftQueryStep,
+        draftVerifyCost]
+    · rw [← Nat.zero_add 0]
+      exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
+    · cases acceptDraftIssue com bound ireq st with
+      | none => exact OracleComp.IsCostBounded.pure (none, st) 1
+      | some creq =>
+          dsimp only
+          rw [← Nat.add_zero 1]
+          refine (ProbOracleComp.IsQueryBounded.query creq).bind fun σ? => ?_
+          cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
+    · split_ifs with hpre
+      · rw [← Nat.zero_add 1]
+        refine (ProbOracleComp.IsQueryBounded.sample _).bind fun ⟨refund?, pst'⟩ => ?_
+        dsimp only
+        cases acceptedSpendRefund bound refund? with
+        | none => exact OracleComp.IsCostBounded.pure _ 1
+        | some refund =>
+            rw [← Nat.add_zero 1]
+            refine (ProbOracleComp.IsQueryBounded.query
+              (Conservation.Request.spend (sreq.toSpendRequest refund))).bind fun σ? => ?_
+            cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
+      · exact OracleComp.IsCostBounded.pure (none, st) 1
+
 /-- `bridgeAdversary` makes at most `q` queries to the `Conservation` oracle whenever `A` makes
 at most `q` draft-oracle queries (no runtime or polynomial-time certificate is claimed here; #7068).
 -/
@@ -554,63 +625,115 @@ theorem bridgeAdversary_queryBound
     (bound : ℕ)
     (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
     (pk : PK) {q : ℕ} (hA : (A pk).IsQueryBounded q) :
-    (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q := by
+    (bridgeAdversary com tag S policy bound A pk).IsQueryBounded q :=
+  bridgeAdversary_verifyCostBounded com tag S policy bound A pk
+    (hA.of_le fun r => by
+      rcases r with _ | dq
+      · exact le_rfl
+      · cases dq <;> simp [draftVerifyCost])
+
+/-- Filtering `bridgeAdversary`'s `Conservation` oracle calls through a decidable predicate `P` is a
+no-op whenever every request emitted by `acceptDraftIssue` or `acceptDraftSpendPre` +
+`acceptedSpendRefund` satisfies `P`. -/
+theorem simulate_bridgeAdversary_eq_of_forall
+    [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+    (com : Nullifier → Context → ℕ → Opening → Commitment)
+    (tag : Commitment → ℕ → Target)
+    (S : Signature.Scheme PK SK Target Sig)
+    (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+    (bound : ℕ)
+    (A : DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint)
+    (pk : PK)
+    (P : Conservation.Request Nullifier Context Opening Commitment Sig → Bool)
+    (hIssue : ∀ (req : DraftIssueRequest Nullifier Opening Commitment)
+      (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) creq,
+      acceptDraftIssue com bound req st = some creq → P creq = true)
+    (hSpend : ∀ (req : DraftSpendRequest Nullifier Context Opening Commitment Sig)
+      (st : IssuerState Nullifier Context Opening Commitment Sig PolicyState) refund,
+      acceptDraftSpendPre com tag S bound pk st req = true →
+      refund < bound →
+      P (.spend (req.toSpendRequest refund)) = true) :
+    ProbOracleComp.simulate
+        (fun creq => if P creq then ProbOracleComp.query creq else pure none)
+        (bridgeAdversary com tag S policy bound A pk) =
+      bridgeAdversary com tag S policy bound A pk := by
+  let filt :
+      (creq : Conservation.Request Nullifier Context Opening Commitment Sig) →
+        ProbOracleComp (fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
+          Option Sig) (Option Sig) :=
+    fun creq => if P creq then ProbOracleComp.query creq else pure none
+  have hfilt : ∀ creq, P creq = true → filt creq = ProbOracleComp.query creq := fun creq h => by
+    simp [filt, h]
+  have hstep : ∀ q st,
+      ProbOracleComp.simulate filt (bridgeHandler com tag S policy bound pk q st) =
+        bridgeHandler com tag S policy bound pk q st := by
+    intro q st
+    rcases q with ⟨ctx, hint⟩ | req | req <;> dsimp only [bridgeHandler, draftQueryStep, draftReply]
+    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_pure]
+    · cases hacc : acceptDraftIssue com bound req st with
+      | none => simp only [ProbOracleComp.simulate_pure]
+      | some creq =>
+          simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+            hfilt creq (hIssue req st creq hacc)]
+          refine congrArg (Bind.bind _) (funext fun σ? => ?_)
+          cases σ? <;> simp only [ProbOracleComp.simulate_pure]
+    · split_ifs with hpre
+      · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+        refine congrArg (Bind.bind _) (funext fun ⟨refund?, pst'⟩ => ?_)
+        cases href : acceptedSpendRefund bound refund? with
+        | none => simp only [ProbOracleComp.simulate_pure]
+        | some refund =>
+            simp only [acceptedSpendRefund] at href
+            cases refund? with
+            | none => nomatch href
+            | some r =>
+                dsimp only at href
+                split_ifs at href with hlt
+                obtain rfl := Option.some.inj href
+                simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+                  hfilt _ (hSpend req st r hpre hlt)]
+                refine congrArg (Bind.bind _) (funext fun σ? => ?_)
+                cases σ? <;> simp only [ProbOracleComp.simulate_pure]
+      · simp only [ProbOracleComp.simulate_pure]
+  have hprog : ∀ {α : Type}
+      (prog : ProbOracleComp (draftReply (Nullifier := Nullifier) (Context := Context)
+        (Opening := Opening) (Commitment := Commitment) (IssueHint := IssueHint) Sig) α)
+      st,
+      ProbOracleComp.simulate filt
+          ((OracleComp.interpret
+            (OracleComp.sumHandler
+              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+              (bridgeHandler com tag S policy bound pk))
+            prog).run st) =
+        (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+            (bridgeHandler com tag S policy bound pk))
+          prog).run st := by
+    intro α prog st
+    let h := OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (bridgeHandler com tag S policy bound pk)
+    induction prog using PFunctor.FreeM.induction generalizing st with
+    | pure a => simp [ProbOracleComp.simulate_pure]
+    | lift_bind q cont ih =>
+        change ProbOracleComp.simulate filt
+            ((OracleComp.interpret h (OracleComp.query q >>= cont)).run st) =
+          (OracleComp.interpret h (OracleComp.query q >>= cont)).run st
+        simp only [h, OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+        rcases q with k | dq
+        · simp only [OracleComp.sumHandler, StateT.run_lift, bind_assoc, pure_bind,
+            ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
+          exact congrArg (Bind.bind _) (funext fun a => ih a st)
+        · simp only [OracleComp.sumHandler, StateT.run, ProbOracleComp.simulate_bind]
+          rw [hstep dq st]
+          exact congrArg (Bind.bind _) (funext fun x => ih x.1 x.2)
   dsimp only [bridgeAdversary]
-  rw [← Nat.zero_add q]
-  refine (ProbOracleComp.IsQueryBounded.sample policy.init).bind fun pst₀ => ?_
-  let st₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState := ⟨pst₀, [], [], []⟩
-  have hbody :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (bridgeHandler com tag S policy bound pk))
-        (A pk)).run st₀).IsQueryBounded q := by
-    refine OracleComp.IsCostBounded.run_interpret (fun r st => ?_) hA st₀
-    rcases r with k | req
-    · simpa [OracleComp.sumHandler, StateT.run, StateT.lift] using
-        (ProbOracleComp.IsQueryBounded.sample
-          (spec := fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
-            Option Sig)
-          (ProbComp.unifFin k)).bind fun a => OracleComp.IsCostBounded.pure (a, st) 0
-    · cases req with
-      | agreeIssue ctx hint =>
-          simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler,
-            draftQueryStep]
-          rw [← Nat.zero_add 1]
-          refine (ProbOracleComp.IsQueryBounded.sample _).bind fun p => ?_
-          exact OracleComp.IsCostBounded.pure _ 1
-      | issue ireq =>
-          simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler,
-            draftQueryStep]
-          cases acceptDraftIssue com bound ireq st with
-          | none => exact OracleComp.IsCostBounded.pure (none, st) 1
-          | some creq =>
-              dsimp only
-              rw [← Nat.add_zero 1]
-              refine (ProbOracleComp.IsQueryBounded.query creq).bind fun σ? => ?_
-              cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
-      | spend sreq =>
-          simp only [OracleComp.sumHandler, Sum.elim_inr, StateT.run, bridgeHandler,
-            draftQueryStep]
-          by_cases hpre : acceptDraftSpendPre com tag S bound pk st sreq = true
-          · simp only [hpre, ↓reduceIte]
-            rw [← Nat.zero_add 1]
-            refine (ProbOracleComp.IsQueryBounded.sample _).bind fun p => ?_
-            rcases p with ⟨refund?, pst'⟩
-            dsimp only
-            cases acceptedSpendRefund bound refund? with
-            | none => exact OracleComp.IsCostBounded.pure _ 1
-            | some refund =>
-                dsimp only
-                rw [← Nat.add_zero 1]
-                refine (ProbOracleComp.IsQueryBounded.query
-                  (spec := fun _ : Conservation.Request Nullifier Context Opening Commitment Sig =>
-                    Option Sig)
-                  (.spend (sreq.toSpendRequest refund))).bind fun σ? => ?_
-                cases σ? <;> exact OracleComp.IsCostBounded.pure _ 0
-          · simp only [hpre, Bool.false_eq_true, ↓reduceIte]
-            exact OracleComp.IsCostBounded.pure (none, st) 1
-  exact hbody.bind fun _ => OracleComp.IsCostBounded.pure _ 0
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    ProbOracleComp.simulate_pure]
+  refine congrArg (Bind.bind _) (funext fun pst₀ => ?_)
+  rw [hprog (A pk) ⟨pst₀, [], [], []⟩]
 
 private theorem acceptRequest_toSpendRequest
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -623,7 +746,8 @@ private theorem acceptRequest_toSpendRequest
       Conservation.acceptRequest com tag S pk accepted (.spend (req.toSpendRequest 0)) := by
   rfl
 
-private theorem acceptRequest_of_acceptDraftIssue
+/-- Every request produced by `acceptDraftIssue` passes `Conservation.acceptRequest`. -/
+theorem acceptRequest_of_acceptDraftIssue
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}
@@ -634,17 +758,16 @@ private theorem acceptRequest_of_acceptDraftIssue
     (h : acceptDraftIssue com bound req st = some creq) :
     Conservation.acceptRequest com tag S pk st.accepted creq = true := by
   simp only [acceptDraftIssue] at h
-  cases hp : st.pending[req.ticket]? with
-  | none => simp [hp] at h
-  | some agreed =>
-      simp only [hp] at h
-      split_ifs at h with hcond
-      · simp only [Option.some.injEq] at h
-        subst creq
-        simp only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq]
-        exact hcond.2.2.2
+  rcases hp : st.pending[req.ticket]? with _ | agreed <;> simp only [hp] at h
+  · nomatch h
+  · split_ifs at h with hcond
+    obtain rfl := Option.some.inj h
+    simpa only [Conservation.acceptRequest, Conservation.acceptLocal, decide_eq_true_eq] using
+      hcond.2.2.2
 
-private theorem acceptRequest_of_acceptDraftSpendPre
+/-- Any request satisfying `acceptDraftSpendPre` passes `Conservation.acceptRequest` for every
+`refund`. -/
+theorem acceptRequest_of_acceptDraftSpendPre
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
     {com : Nullifier → Context → ℕ → Opening → Commitment}
     {tag : Commitment → ℕ → Target}
@@ -679,15 +802,9 @@ theorem eval_extractedDraftConservationExperiment_eq
     ProbComp.eval_bind, PMF.map_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
   dsimp only
-  let extLogOracle :
-      Conservation.Request Nullifier Context Opening Commitment Sig →
-      StateT (List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig))
-        PMF (Option Sig) :=
-    fun req log =>
-      ProbComp.eval
-        (ProbOracleComp.logOracle (Conservation.extractedIssuerOracle com tag S (pk, sk)) req log)
-  let draftOracle :
-      (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint) →
+  let extLogOracle req log := ProbComp.eval
+    (ProbOracleComp.logOracle (Conservation.extractedIssuerOracle com tag S (pk, sk)) req log)
+  let draftOracle : (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint) →
       StateT (IssuerState Nullifier Context Opening Commitment Sig PolicyState) PMF
         (draftReply Sig q) :=
     fun q st => ProbComp.eval (draftIssuerOracle com tag S policy bound (pk, sk) q st)
@@ -707,18 +824,17 @@ theorem eval_extractedDraftConservationExperiment_eq
         (ProbComp.eval policy.init).bind fun pst₀ =>
           (ProbOracleComp.runWith jointOracle (A pk) (⟨pst₀, [], [], []⟩, [])).map
             fun ⟨ctx, _, log⟩ => (ctx, log) := by
-    rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState]
-    dsimp only [bridgeAdversary]
-    rw [ProbOracleComp.runWith_sample_bind]
+    simp only [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, bridgeAdversary,
+      ProbOracleComp.runWith_sample_bind]
     refine PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-    simp only [ProbOracleComp.runWith_pure]
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, PMF.bind_map,
+      ProbOracleComp.runWith_pure]
     rfl
   rw [hrunExt]
   simp only [ProbComp.eval_pure, PMF.pure_map, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun pst₀ _ => ?_
   let st₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState := ⟨pst₀, [], [], []⟩
-  have hcertify_mem : ∀ {β : Type}
+  have hcertify_mem {β : Type}
       (creq : Conservation.Request Nullifier Context Opening Commitment Sig)
       (rejSt : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
       (commit : Sig → Option β × IssuerState Nullifier Context Opening Commitment Sig PolicyState)
@@ -726,134 +842,98 @@ theorem eval_extractedDraftConservationExperiment_eq
       (hreq : Conservation.acceptRequest com tag S pk (log.map Prod.fst) creq = true)
       (hrej : rejSt.accepted = log.map Prod.fst)
       (hacc : ∀ σ, (commit σ).2.accepted = rejSt.accepted ++ [creq])
-      (ans : Option β)
-      (next : IssuerState Nullifier Context Opening Commitment Sig PolicyState ×
-        List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig)),
-      ((ans, next.1), next.2) ∈ (ProbOracleComp.runWith extLogOracle (do
+      {ans : Option β}
+      {st' : IssuerState Nullifier Context Opening Commitment Sig PolicyState}
+      {log' : List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig)}
+      (hmem : ((ans, st'), log') ∈ (ProbOracleComp.runWith extLogOracle (do
           let σ? ← ProbOracleComp.query creq
           match σ? with
           | none => pure (none, rejSt)
-          | some σ => pure (commit σ)) log).support →
-        next.1.accepted = next.2.map Prod.fst := by
-    intro β creq rejSt commit log hreq hrej hacc ans next hmem
+          | some σ => pure (commit σ)) log).support) :
+      st'.accepted = log'.map Prod.fst := by
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at hmem
     dsimp only [extLogOracle, ProbOracleComp.logOracle, Conservation.extractedIssuerOracle] at hmem
     simp only [hreq, ↓reduceIte, ProbComp.eval_map, Functor.map_map, PMF.bind_map,
-      Function.comp_def, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨σ, _, hmem'⟩ := hmem
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hmem'
-    have hL := congrArg Prod.fst hmem'
-    have hSt := congrArg Prod.snd hL
-    have hLg := congrArg Prod.snd hmem'
-    dsimp only at hSt hLg
-    rw [hSt, hLg]
-    simp only [hacc σ, hrej, List.map_append, List.map_cons, List.map_nil]
-  have hcertify_eq : ∀ {β : Type}
+      Function.comp_def, PMF.mem_support_bind_iff, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff, Prod.ext_iff] at hmem
+    obtain ⟨σ, _, ⟨-, rfl⟩, rfl⟩ := hmem
+    simp [hacc σ, hrej]
+  have hcertify_eq {β : Type}
       (creq : Conservation.Request Nullifier Context Opening Commitment Sig)
       (rejSt : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
       (commit : Sig → Option β × IssuerState Nullifier Context Opening Commitment Sig PolicyState)
       (log : List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig))
-      (hreq : Conservation.acceptRequest com tag S pk (log.map Prod.fst) creq = true),
+      (hreq : Conservation.acceptRequest com tag S pk (log.map Prod.fst) creq = true) :
       ((ProbOracleComp.runWith extLogOracle (do
           let σ? ← ProbOracleComp.query creq
           match σ? with
           | none => pure (none, rejSt)
           | some σ => pure (commit σ)) log).map fun (p, _) => p) =
-        (ProbComp.eval (S.sign sk (creq.signedMessage tag))).bind fun σ =>
-          PMF.pure (commit σ) := by
-    intro β creq rejSt commit log hreq
+        (ProbComp.eval (S.sign sk (creq.signedMessage tag))).bind fun σ => PMF.pure (commit σ) := by
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
     dsimp only [extLogOracle, ProbOracleComp.logOracle, Conservation.extractedIssuerOracle]
     simp only [hreq, ↓reduceIte, ProbComp.eval_map, Functor.map_map, PMF.bind_map,
       Function.comp_def, PMF.map_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
-  have hpreserve :
-      ∀ (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint)
-        (state : IssuerState Nullifier Context Opening Commitment Sig PolicyState ×
-          List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig)),
-        state.1.accepted = state.2.map Prod.fst →
-        ∀ (ans : draftReply Sig q)
-          (next : IssuerState Nullifier Context Opening Commitment Sig PolicyState ×
-            List (Conservation.Request Nullifier Context Opening Commitment Sig × Option Sig)),
-          (ans, next) ∈ (jointOracle q state).support →
-          next.1.accepted = next.2.map Prod.fst := by
-    intro q ⟨st, log⟩ hstate
+  have hpreserve (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint) state
+      (hstate : state.1.accepted = state.2.map Prod.fst) :
+      ∀ (ans : draftReply Sig q) next,
+        (ans, next) ∈ (jointOracle q state).support →
+        next.1.accepted = next.2.map Prod.fst := by
+    rcases state with ⟨st, log⟩
     dsimp only at hstate
+    intro ans next hnext
     cases q with
     | agreeIssue ctx hint =>
-        dsimp only [draftReply]
-        intro ans next hnext
-        simp only [jointOracle, bridgeHandler, draftQueryStep, StateT.run, draftReply] at hnext
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample] at hnext
-        simp only [PMF.bind_map, Function.comp_def, PMF.map_bind] at hnext
-        obtain ⟨⟨amt?, pst'⟩, _, hmem⟩ := (PMF.mem_support_bind_iff _ _ _).mp hnext
-        simp only [ProbOracleComp.runWith_pure, PMF.pure_map, PMF.mem_support_pure_iff] at hmem
-        obtain ⟨_, rfl⟩ := hmem
+        simp only [jointOracle, bridgeHandler, draftQueryStep, StateT.run, draftReply,
+          ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
+          Function.comp_def, PMF.map_bind, ProbOracleComp.runWith_pure, PMF.pure_map] at hnext
+        obtain ⟨⟨amt?, _⟩, _, hmem⟩ := (PMF.mem_support_bind_iff ..).mp hnext
+        obtain ⟨_, rfl⟩ := (PMF.mem_support_pure_iff ..).mp hmem
         cases amt? <;> exact hstate
     | issue req =>
-        dsimp only [draftReply]
-        intro ans next hnext
         simp only [jointOracle, bridgeHandler, draftQueryStep, StateT.run, draftReply] at hnext
         cases hacc : acceptDraftIssue com bound req st with
         | none =>
             simp only [hacc, ProbOracleComp.runWith_pure, PMF.pure_map] at hnext
-            obtain ⟨_, rfl⟩ := (PMF.mem_support_pure_iff _ _).mp hnext
-            exact hstate
+            exact (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp hnext)).2 ▸ hstate
         | some creq =>
             simp only [hacc] at hnext
-            obtain ⟨⟨p, log'⟩, hmem, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hnext
-            cases heq
-            exact hcertify_mem creq st (fun σ => commitDraftIssue req.ticket creq σ st) log
-              (hstate ▸ acceptRequest_of_acceptDraftIssue hacc) hstate (fun _ => rfl)
-              p.1 (p.2, log') hmem
+            obtain ⟨⟨_, log'⟩, hmem, ⟨⟩⟩ := (PMF.mem_support_map_iff ..).mp hnext
+            exact hcertify_mem creq st (commitDraftIssue req.ticket creq · st) log
+              (hstate ▸ acceptRequest_of_acceptDraftIssue hacc) hstate (fun _ => rfl) hmem
     | spend req =>
-        dsimp only [draftReply]
-        intro ans next hnext
         simp only [jointOracle, bridgeHandler, draftQueryStep, StateT.run, draftReply] at hnext
-        by_cases hpre : acceptDraftSpendPre com tag S bound pk st req = true
-        · simp only [hpre, ↓reduceIte, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_sample, PMF.bind_map, Function.comp_def, PMF.map_bind] at hnext
-          obtain ⟨⟨refund?, pst'⟩, _, hmem⟩ := (PMF.mem_support_bind_iff _ _ _).mp hnext
+        split_ifs at hnext with hpre
+        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
+            Function.comp_def, PMF.map_bind] at hnext
+          obtain ⟨⟨refund?, pst'⟩, _, hmem⟩ := (PMF.mem_support_bind_iff ..).mp hnext
           cases haccRef : acceptedSpendRefund bound refund? with
           | none =>
-              simp only [haccRef, ProbOracleComp.runWith_pure, PMF.pure_map,
-                PMF.mem_support_pure_iff] at hmem
-              obtain ⟨_, rfl⟩ := hmem
-              exact hstate
+              simp only [haccRef, ProbOracleComp.runWith_pure, PMF.pure_map] at hmem
+              exact (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp hmem)).2 ▸ hstate
           | some refund =>
-              simp only [haccRef, PMF.mem_support_map_iff] at hmem
-              obtain ⟨⟨p, log'⟩, hmem', heq⟩ := hmem
-              cases heq
+              simp only [haccRef] at hmem
+              obtain ⟨⟨_, log'⟩, hmem', ⟨⟩⟩ := (PMF.mem_support_map_iff ..).mp hmem
               exact hcertify_mem (.spend (req.toSpendRequest refund))
-                { st with policyState := pst' }
-                (fun σ => commitDraftSpend refund (.spend (req.toSpendRequest refund)) σ
-                  { st with policyState := pst' })
-                log (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund) hstate
-                (fun _ => rfl) p.1 (p.2, log') hmem'
-        · simp only [hpre, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-            PMF.pure_map] at hnext
-          obtain ⟨_, rfl⟩ := (PMF.mem_support_pure_iff _ _).mp hnext
-          exact hstate
-  have hinv :
-      ∀ ctx st log,
-        (ctx, st, log) ∈ (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).support →
-        st.accepted = log.map Prod.fst :=
-    fun ctx st log hres => ProbOracleComp.runWith_invariant jointOracle
-      (fun p => p.1.accepted = p.2.map Prod.fst) hpreserve (A pk) (st₀, []) rfl ctx (st, log) hres
-  have hproj :
-      (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map (fun (ctx, p) => (ctx, p.1)) =
-        ProbOracleComp.runWith draftOracle (A pk) st₀ := by
+                { st with policyState := pst' } (commitDraftSpend refund _ · _) log
+                (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund) hstate
+                (fun _ => rfl) hmem'
+        · simp only [ProbOracleComp.runWith_pure, PMF.pure_map] at hnext
+          exact (Prod.mk.inj ((PMF.mem_support_pure_iff ..).mp hnext)).2 ▸ hstate
+  have hinv := ProbOracleComp.runWith_invariant jointOracle
+    (fun p => p.1.accepted = p.2.map Prod.fst) hpreserve (A pk) (st₀, []) rfl
+  have hproj : (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map
+      (fun (ctx, p) => (ctx, p.1)) = ProbOracleComp.runWith draftOracle (A pk) st₀ := by
     refine ProbOracleComp.runWith_map_state_of_invariant jointOracle draftOracle Prod.fst
-      (fun p => p.1.accepted = p.2.map Prod.fst) hpreserve (fun q state hstate => ?_)
+      (fun p => p.1.accepted = p.2.map Prod.fst) hpreserve (fun q ⟨st, log⟩ hstate => ?_)
       (A pk) (st₀, []) rfl
-    rcases state with ⟨st, log⟩
     dsimp only at hstate
     cases q with
     | agreeIssue ctx hint =>
         simp only [jointOracle, draftOracle, bridgeHandler, draftIssuerOracle, draftQueryStep,
-          StateT.run, draftReply]
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_bind]
-        simp only [PMF.bind_map, Function.comp_def, PMF.map_bind,
-          ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
+          StateT.run, draftReply, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+          ProbComp.eval_bind, PMF.bind_map, Function.comp_def, PMF.map_bind, ProbComp.eval_pure,
+          ProbOracleComp.runWith_pure, PMF.pure_map]
     | issue req =>
         simp only [jointOracle, draftOracle, bridgeHandler, draftIssuerOracle, draftQueryStep,
           StateT.run, draftReply, PMF.map_comp, Function.comp_def]
@@ -861,51 +941,34 @@ theorem eval_extractedDraftConservationExperiment_eq
         | none => simp [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
         | some creq =>
             simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-            exact hcertify_eq creq st (fun σ => commitDraftIssue req.ticket creq σ st) log
+            exact hcertify_eq creq st (commitDraftIssue req.ticket creq · st) log
               (hstate ▸ acceptRequest_of_acceptDraftIssue hacc)
     | spend req =>
         simp only [jointOracle, draftOracle, bridgeHandler, draftIssuerOracle, draftQueryStep,
           StateT.run, draftReply, PMF.map_comp, Function.comp_def]
-        by_cases hpre : acceptDraftSpendPre com tag S bound pk st req = true
-        · simp only [hpre, ↓reduceIte, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_sample, ProbComp.eval_bind, PMF.bind_map, Function.comp_def,
-            PMF.map_bind]
+        split_ifs with hpre
+        · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_bind,
+            PMF.bind_map, Function.comp_def, PMF.map_bind]
           congr 1 with ⟨refund?, pst'⟩ : 1
           dsimp only
           cases acceptedSpendRefund bound refund? with
           | none => simp [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
           | some refund =>
               simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-              exact hcertify_eq (.spend (req.toSpendRequest refund))
-                { st with policyState := pst' }
-                (fun σ => commitDraftSpend refund (.spend (req.toSpendRequest refund)) σ
-                  { st with policyState := pst' })
-                log (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund)
-        · simp [hpre, ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
-  have hcongr :
-      (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map
-          (fun ⟨ctx, st, _⟩ => extractedDraftConservationAccept ⟨pk, ctx, st.accepted⟩) =
-        (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map
-          (fun ⟨ctx, _, log⟩ => Conservation.extractedConservationAccept ⟨pk, ctx, log⟩) := by
-    refine PMF.map_congr_on_support _ _ _ fun ⟨ctx, st, log⟩ hmem => ?_
-    have heq : st.accepted = log.map Prod.fst := hinv ctx st log hmem
-    dsimp only [extractedDraftConservationAccept, Conservation.extractedConservationAccept]
-    simp only [heq, List.map_map, Function.comp_def]
-  have hd :
-      ((ProbComp.eval (((A pk).runState (draftIssuerOracle com tag S policy bound (pk, sk))).run
-          st₀)).map fun p => extractedDraftConservationAccept ⟨pk, p.1, p.2.accepted⟩) =
-        (ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map
-          (fun ⟨ctx, st, _⟩ => extractedDraftConservationAccept ⟨pk, ctx, st.accepted⟩) := by
-    rw [ProbOracleComp.eval_runState, ← hproj, PMF.map_comp]
-    rfl
-  change
-      ((ProbComp.eval (((A pk).runState (draftIssuerOracle com tag S policy bound (pk, sk))).run
-          st₀)).map fun p => extractedDraftConservationAccept ⟨pk, p.1, p.2.accepted⟩) =
-        ((ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map
-          fun ⟨ctx, _, log⟩ => (ctx, log)).map
-            (fun p => Conservation.extractedConservationAccept ⟨pk, p.1, p.2⟩)
-  rw [hd, hcongr, PMF.map_comp]
-  rfl
+              exact hcertify_eq (.spend (req.toSpendRequest refund)) _
+                (commitDraftSpend refund _ · _) log
+                (hstate ▸ acceptRequest_of_acceptDraftSpendPre hpre refund)
+        · simp [ProbComp.eval_pure, ProbOracleComp.runWith_pure, PMF.pure_map]
+  change ((ProbComp.eval (((A pk).runState (draftIssuerOracle com tag S policy bound (pk, sk))).run
+      st₀)).map fun p => extractedDraftConservationAccept ⟨pk, p.1, p.2.accepted⟩) =
+    ((ProbOracleComp.runWith jointOracle (A pk) (st₀, [])).map fun ⟨ctx, _, log⟩ => (ctx, log)).map
+      fun p => Conservation.extractedConservationAccept ⟨pk, p.1, p.2⟩
+  rw [ProbOracleComp.eval_runState, ← hproj, PMF.map_comp, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun ⟨ctx, st, log⟩ hmem => ?_
+  dsimp only [Function.comp_def, extractedDraftConservationAccept,
+    Conservation.extractedConservationAccept]
+  have hacc_eq : st.accepted = log.map Prod.fst := hinv ctx (st, log) hmem
+  simp only [hacc_eq, List.map_map, Function.comp_def]
 
 private theorem succProbability_extractedDraftConservationExperiment_eq
     [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
@@ -984,14 +1047,10 @@ theorem extractedDraftConservationExperiment_succProbability_le_prod_mk
 private theorem add_lt_two_mul_decomp {a bound : ℕ} (ha : a < 2 * bound) :
     (a < bound ∧ a % bound = a) ∨ (bound ≤ a ∧ a = bound + a % bound) := by
   by_cases hle : bound ≤ a
-  · right
-    have h1 := Nat.div_add_mod a bound
-    have hdiv : a / bound = 1 := Nat.div_eq_of_lt_le (by simpa using hle) (by simpa using ha)
-    rw [hdiv, Nat.mul_one] at h1
-    exact ⟨hle, h1.symm⟩
-  · left
-    have hlt := Nat.lt_of_not_le hle
-    exact ⟨hlt, Nat.mod_eq_of_lt hlt⟩
+  · have hm : a % bound = a - bound :=
+      (Nat.mod_eq_sub_mod hle).trans (Nat.mod_eq_of_lt (by omega))
+    exact Or.inr ⟨hle, by omega⟩
+  · exact Or.inl ⟨Nat.lt_of_not_le hle, Nat.mod_eq_of_lt (Nat.lt_of_not_le hle)⟩
 
 /-- Arithmetic carry-bit boundary for sums `< 2 ^ (w + 1)` (in particular `t + x` and `t' + d`
 under `w`-bit `(V4)` bounds `< 2 ^ w`, where the draft sets `w = 8 * L`): integer equality
@@ -1001,16 +1060,14 @@ theorem eq_iff_mod_eq_and_testBit_eq {a b w : ℕ}
     (ha : a < 2 ^ (w + 1)) (hb : b < 2 ^ (w + 1)) :
     a = b ↔ a % 2 ^ w = b % 2 ^ w ∧ a.testBit w = b.testBit w := by
   refine ⟨fun h => by simp [h], fun ⟨hm, hbit⟩ => ?_⟩
-  have ha2 : a / 2 ^ w < 2 := Nat.div_lt_of_lt_mul (by rw [← Nat.pow_succ]; exact ha)
-  have hb2 : b / 2 ^ w < 2 := Nat.div_lt_of_lt_mul (by rw [← Nat.pow_succ]; exact hb)
+  have ha2 : a / 2 ^ w < 2 := Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_succ])
+  have hb2 : b / 2 ^ w < 2 := Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_succ])
   rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq,
-    Nat.mod_eq_of_lt ha2, Nat.mod_eq_of_lt hb2] at hbit
+    Nat.mod_eq_of_lt ha2, Nat.mod_eq_of_lt hb2, decide_eq_decide] at hbit
   have hq : a / 2 ^ w = b / 2 ^ w := by
-    have := decide_eq_decide.mp hbit
-    generalize a / 2 ^ w = p at ha2 this ⊢
-    generalize b / 2 ^ w = q at hb2 this ⊢
+    generalize a / 2 ^ w = p, b / 2 ^ w = q at ha2 hb2 hbit ⊢
     omega
-  exact (Nat.div_add_mod a _).symm.trans (by rw [hq, hm]; exact Nat.div_add_mod b _)
+  rw [← Nat.div_add_mod a (2 ^ w), ← Nat.div_add_mod b (2 ^ w), hq, hm]
 
 /-- Under `(V4)` bounds `< bound`, any pair of sums `(t + x)` and `(t' + d)` that agree modulo
 `bound` yet violate integer `(V3)` (`t + x ≠ t' + d`) differs by an exact `bound`-credit wraparound
@@ -1020,10 +1077,7 @@ theorem wraparound_gap_of_mod_eq_ne {t x t' d bound : ℕ}
     (hmod : (t + x) % bound = (t' + d) % bound) (hne : t + x ≠ t' + d) :
     t' + d = t + x + bound ∨ t + x = t' + d + bound := by
   rcases add_lt_two_mul_decomp (by omega : t + x < 2 * bound) with ⟨h1, hm1⟩ | ⟨h1, hm1⟩ <;>
-    rcases add_lt_two_mul_decomp (by omega : t' + d < 2 * bound) with ⟨h2, hm2⟩ | ⟨h2, hm2⟩
-  · omega
-  · left; omega
-  · right; omega
-  · omega
+    rcases add_lt_two_mul_decomp (by omega : t' + d < 2 * bound) with ⟨h2, hm2⟩ | ⟨h2, hm2⟩ <;>
+    omega
 
 end Cslib.Crypto.AnonymousToken.IssuerBridge

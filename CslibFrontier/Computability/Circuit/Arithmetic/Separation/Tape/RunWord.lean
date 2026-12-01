@@ -154,8 +154,7 @@ theorem base_succ (u : Fin n → List Γ) (k : Fin n) :
 
 private theorem ofFn_split (u : Fin n → List Γ) (k : Fin n) :
     List.ofFn u = (List.ofFn u).take k ++ u k :: (List.ofFn u).drop (k + 1) := by
-  have hk : (k : ℕ) < (List.ofFn u).length := by simp
-  conv_lhs => rw [← List.take_append_drop k (List.ofFn u), List.drop_eq_getElem_cons hk]
+  conv_lhs => rw [← List.take_append_drop k (List.ofFn u), List.drop_eq_getElem_cons (by simp)]
   simp
 
 theorem wordOf_getElem (u : Fin n → List Γ) (k : Fin n) (p : ℕ) :
@@ -177,45 +176,33 @@ private theorem eq_of_prefix (l m : List Γ) (r : List (Option Γ))
     (h : ∀ p ≤ m.length, (l.map some ++ none :: r)[p]? = (m.map some ++ [none])[p]?) :
     l = m := by
   induction m generalizing l with
-  | nil =>
-    cases l with
-    | nil => rfl
-    | cons a l =>
-      have h0 := h 0 (by simp)
-      simp at h0
+  | nil => cases l with | nil => rfl | cons a l => simpa using h 0 (by simp)
   | cons b m ih =>
-    have h0 := h 0 (by simp)
     cases l with
-    | nil => simp at h0
+    | nil => simpa using h 0 (by simp)
     | cons a l =>
-      simp only [List.map_cons, List.cons_append, List.getElem?_cons_zero, Option.some.injEq] at h0
-      subst h0
-      rw [ih l fun p hp => ?_]
-      have hp' := h (p + 1) (by simpa using hp)
-      simpa using hp'
+      obtain rfl : a = b := by simpa using h 0 (by simp)
+      exact congrArg (a :: ·) (ih l fun p hp => by simpa using h (p + 1) (by simpa using hp))
 
 /-- A code that agrees with `v` at all positions of `v` represents `v`. -/
 theorem eq_of_read (u v : Fin n → List Γ)
     (h : ∀ k : Fin n, ∀ p ≤ (v k).length,
       (wordOf (List.ofFn u))[base v k + p]? = ((v k).map some ++ [none])[p]?) :
     u = v := by
-  have key : ∀ m : ℕ, ∀ k : Fin n, k.1 = m → u k = v k := by
-    intro m
-    induction m using Nat.strong_induction_on with
-    | _ m ih =>
-      rintro k rfl
-      have hb : base u k = base v k := by
-        unfold base
-        congr 2
-        apply List.ext_getElem
-        · simp
-        · intro i h1 _
-          simp only [List.getElem_take, List.getElem_ofFn]
-          simp only [List.length_take, List.length_ofFn] at h1
-          exact ih i (by omega) _ rfl
-      refine eq_of_prefix (u k) (v k) (wordOf ((List.ofFn u).drop (k + 1))) fun p hp => ?_
-      rw [← wordOf_getElem, hb, h k p hp]
-  exact funext fun k => key k k rfl
+  funext k
+  induction k using (measure (Fin.val : Fin n → ℕ)).wf.induction with
+  | h k ih =>
+    have hb : base u k = base v k := by
+      unfold base
+      congr 2
+      apply List.ext_getElem
+      · simp
+      · intro i h1 _
+        simp only [List.getElem_take, List.getElem_ofFn]
+        simp only [List.length_take, List.length_ofFn, lt_min_iff] at h1
+        exact ih ⟨i, h1.2⟩ h1.1
+    refine eq_of_prefix (u k) (v k) (wordOf ((List.ofFn u).drop (k + 1))) fun p hp => ?_
+    rw [← wordOf_getElem, hb, h k p hp]
 
 /-- The one-hot Boolean encoding of the separator-delimited input words. -/
 @[expose] def code [DecidableEq Γ] (N : ℕ) (u : Fin n → List Γ) :

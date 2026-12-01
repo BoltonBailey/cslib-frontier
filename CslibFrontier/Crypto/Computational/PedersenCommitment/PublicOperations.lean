@@ -45,34 +45,27 @@ with the ideal randomness law given by the canonical bits of a uniform `ZMod q` 
 This does not certify sampling that law or key generation. -/
 noncomputable def pedersenPublicOperations : F.pedersenScheme.PublicOperations where
   commit k m coins :=
-    (F.encodePedersenCommit (k.1, F.encode k.1 k.2, ofBits m, ofBits coins), coins)
-  randomness k := (PMF.uniformOfFintype (ZMod (F.order k.1))).map (fun r => r.val.bits)
+    (F.encodePedersenCommit (k.desc, F.encode k.desc k.element, ofBits m, ofBits coins), coins)
+  randomness k := (PMF.uniformOfFintype (ZMod (F.order k.desc))).map (fun r => r.val.bits)
   map_commit k m := by
     simp only [PMF.map_comp, pedersenScheme, pedersenCommitPairLaw]
     congr 1 with r : 1
-    have hr : (ofBits r.val.bits : ZMod (F.order k.1)) = r := by
+    have hr : (ofBits r.val.bits : ZMod (F.order k.desc)) = r := by
       rw [ofBits_bits, ZMod.natCast_zmod_val]
     simp only [Function.comp_apply, encodePedersenCommit_encode, hr]
   commit_polyTime := by
-    have hkey : ComputableInPolyTime
-        (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
-        F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
-    have hpublic := hkey.comp
-      (ComputableInPolyTime.fst F.pedersenScheme.encodeKey (encPair encBits encBits))
-    have hrest := ComputableInPolyTime.snd F.pedersenScheme.encodeKey (encPair encBits encBits)
-    have hm := ComputableInPolyTime.bitsToNat.comp hrest.fst'
-    have hr := ComputableInPolyTime.bitsToNat.comp hrest.snd'
-    exact (F.computableInPolyTime_encodePedersenCommit.comp
-      (hpublic.fst'.prod (hpublic.snd'.prod (hm.prod hr)))).prod hrest.snd'
+    dsimp only [pedersenScheme]
+    have hcommit := F.computableInPolyTime_encodePedersenCommit
+    fun_prop
   verify_polyTime := by
-    have hkey : ComputableInPolyTime
-        (fun k : F.PedersenKey => (k.1, F.encode k.1 k.2))
-        F.pedersenScheme.encodeKey (encPair F.encDesc encBits) := .of_eq fun _ => rfl
-    have hpublic := hkey.comp (ComputableInPolyTime.fst F.pedersenScheme.encodeKey
-      (encPair encBits (encPair encBits encBits)))
-    have hrest := ComputableInPolyTime.snd F.pedersenScheme.encodeKey
-      (encPair encBits (encPair encBits encBits))
-    have hv := F.computableInPolyTime_encodePedersenVerify.comp (hpublic.prod hrest)
+    have hv : ComputableInPolyTime
+        (fun p : F.PedersenKey × List Bool × List Bool × List Bool =>
+          F.encodePedersenVerify ((p.1.desc, F.encode p.1.desc p.1.element), p.2))
+        (encPair F.pedersenScheme.encodeKey
+          (encPair encBits (encPair encBits encBits))) encBool := by
+      dsimp only [pedersenScheme]
+      have hverify := F.computableInPolyTime_encodePedersenVerify
+      fun_prop
     convert hv using 1
     funext ⟨⟨d, h⟩, m, c, o⟩
     exact (F.encodePedersenVerify_encode d h m c o).symm

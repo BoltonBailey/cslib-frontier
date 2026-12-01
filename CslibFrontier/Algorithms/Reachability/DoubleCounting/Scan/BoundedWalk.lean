@@ -7,6 +7,7 @@ Authors: Erik Demaine, Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.NondeterministicChoice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
@@ -34,7 +35,7 @@ public section
 
 namespace Turing.DoubleCounting.BoundedWalk
 
-open Cslib.DoubleCounting.Scan.Binary
+open Cslib.BitString
 
 /-- The live registers of a bounded walk. -/
 structure Registers (N : ℕ) where
@@ -203,11 +204,9 @@ private theorem rank_decreases (s : State N τ) (selector : Bool)
     simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
       machine, halted, Bool.false_eq_true, ite_false, advance, advanceChoice]
     split
-    · have htail : 0 < if choice.stopped then 1 else if choice.reading then
-          N.size - choice.reader.cursor + 1 else N.size + 2 := by
+    · have hpos : 0 < rank N clock (State.choose r choice : State N τ) := by
+        simp only [rank]
         split_ifs <;> omega
-      have hpos : 0 < rank N clock (State.choose r choice : State N τ) := by
-        unfold rank; dsimp only; omega
       split
       · exact ⟨trivial, hpos⟩
       · split
@@ -218,7 +217,8 @@ private theorem rank_decreases (s : State N τ) (selector : Bool)
           by_cases hv : v < N
           · simp only [dite_eq_left hv]
             refine ⟨trivial, ?_⟩
-            unfold rank; simp only [hfuel, Nat.succ_mul]; omega
+            simp only [rank, hfuel, Nat.succ_mul]
+            split_ifs <;> omega
           · simp only [dite_eq_right hv]
             exact ⟨trivial, hpos⟩
     · rename_i hnot
@@ -237,11 +237,9 @@ private theorem rank_decreases (s : State N τ) (selector : Bool)
     simp only [NondeterministicQueryMachine.step, NondeterministicQueryMachine.read,
       machine, halted, Bool.false_eq_true, ite_false, advance, advanceCall]
     cases selector <;> cases remaining
-    · by_cases hs' : (edge.halted s && verdict s) = true
-      · rw [ite_eq_left hs']
-        exact ⟨rfl, by simp [rank, boundary, NondeterministicChoice.machine]⟩
-      · rw [ite_eq_right hs']
-        exact ⟨trivial, by simp [rank]⟩
+    · by_cases hs' : (edge.halted s && verdict s) = true <;>
+        simp [hs', widthInvariant, rank, boundary, NondeterministicChoice.machine,
+          VertexReader.machine]
     all_goals simp [widthInvariant, rank]
 
 /-- The common clock includes destination bits, the routing step, and adjacency return.
@@ -473,29 +471,26 @@ local notation "C" => NondeterministicChoice.machine N
 The other selectors are false, for the routing step and the clocked adjacency call. -/
 def selectors (clock : ℕ) : List (Fin N) → List Bool
   | [] => [false, false]
-  | v :: vs => (true :: vertex v) ++ List.replicate (clock + 2) false ++ selectors clock vs
+  | v :: vs => (true :: finWord v) ++ List.replicate (clock + 2) false ++ selectors clock vs
 
 /-- A complete walk selector can be a prefix of another only for the same destination list. -/
 theorem eq_of_selectors_prefix (clock : ℕ) {a b : List (Fin N)}
     (h : selectors clock a <+: selectors clock b) : a = b := by
   induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => rfl
-    | cons v vs => simp [selectors] at h
+  | nil => cases b <;> simp [selectors] at h ⊢
   | cons u us ih =>
     cases b with
     | nil => simp [selectors] at h
     | cons v vs =>
       simp only [selectors, List.cons_append, List.cons_prefix_cons, true_and,
         List.append_assoc] at h
-      have hprefix : vertex u <+: vertex v :=
+      have hprefix : finWord u <+: finWord v :=
         List.prefix_of_prefix_length_le ((List.prefix_append _ _).trans h)
           (List.prefix_append _ _) (by simp)
-      have hword : vertex u = vertex v := hprefix.eq_of_length (by simp)
+      have hword : finWord u = finWord v := hprefix.eq_of_length (by simp)
       have huv : u = v := Option.some.inj
-        (((decodeVertex_eq_some_iff _ u).2 rfl).symm.trans
-          ((decodeVertex_eq_some_iff _ v).2 hword))
+        (((decodeFinWord_eq_some_iff _ u).2 rfl).symm.trans
+          ((decodeFinWord_eq_some_iff _ v).2 hword))
       subst v
       rw [List.prefix_append_right_inj, List.prefix_append_right_inj] at h
       exact congrArg (u :: ·) (ih h)
@@ -589,14 +584,14 @@ private theorem replay_edge (adjacent : Fin N → Fin N → Bool)
     (hclock : ∀ u v, edge.halted (edge.runFrom input (start u v) clock) = true)
     (hedge : ∀ u v, verdict (edge.runFrom input (start u v) clock) = adjacent u v)
     (r : Registers N) (v : Fin N) :
-    (M).replay input ((true :: vertex v) ++ List.replicate (clock + 2) false) (boundary r) =
+    (M).replay input ((true :: finWord v) ++ List.replicate (clock + 2) false) (boundary r) =
       match r.fuel with
       | 0 => .done none
       | fuel + 1 => if adjacent r.current v then boundary { r with current := v, fuel := fuel }
                     else .done none := by
   have ⟨hfirst, _, hresult⟩ :=
-    (NondeterministicChoice.firstHalting_vertex_iff N input (true :: vertex v) v).mpr rfl
-  have hstop : ((C).run input (true :: vertex v)).stopped = false := by
+    (NondeterministicChoice.firstHalting_vertex_iff N input (true :: finWord v) v).mpr rfl
+  have hstop : ((C).run input (true :: finWord v)).stopped = false := by
     rw [NondeterministicChoice.run_continue]
   rw [NondeterministicQueryMachine.replay_append, boundary,
     replay_choice edge start verdict clock initial input r _ _ hfirst,
@@ -656,7 +651,7 @@ private theorem live_before_stop (adjacent : Fin N → Fin N → Bool)
       by_cases he : adjacent r.current v = true
       · simp only [he, ite_true] at hs
         obtain ⟨pre, hpre, hlive⟩ := ih _ hs
-        let edgeSelectors := (true :: vertex v) ++ List.replicate (clock + 2) false
+        let edgeSelectors := (true :: finWord v) ++ List.replicate (clock + 2) false
         refine ⟨edgeSelectors ++ pre, ?_, ?_⟩
         · simp only [edgeSelectors, selectors, hpre, List.append_assoc]
         · dsimp only [edgeSelectors]
@@ -699,7 +694,7 @@ private theorem firstHalting_selectors (adjacent : Fin N → Fin N → Bool)
 
 /-- An out-of-range fixed-width destination rejects before any adjacency call. -/
 theorem run_invalid_vertex (bits : List Bool) (hwidth : bits.length = N.size)
-    (hinvalid : decodeVertex (N := N) bits = none) :
+    (hinvalid : decodeFinWord (N := N) bits = none) :
     (M).run input (true :: (bits ++ [false])) = .done none := by
   have hfirst := (NondeterministicChoice.firstHalting_continue_iff N input bits).mpr hwidth
   have hstop : ((C).run input (true :: bits)).stopped = false := by
@@ -784,8 +779,8 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
     (hf : (M).FirstHalting input bits (boundary r))
     (hret : (M).replay input bits (boundary r) = .done (some left)) :
     ∃ tail, bits = selectors clock tail ∧ walkResult adjacent r tail = some left := by
-  induction hr : r.fuel using Nat.strong_induction_on generalizing r bits with
-  | ind fuel ih =>
+  induction r using (measure Registers.fuel).wf.induction generalizing bits with
+  | h r ih =>
     obtain ⟨pre, rest, rfl, hfirst⟩ :=
       choice_prefix edge start verdict clock initial input r bits hret
     have hsuffix := firstHalting_suffix edge start verdict clock initial input pre rest _ hf
@@ -822,7 +817,7 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
         · subst pre
           have hdecode := (NondeterministicChoice.firstHalting_vertex_iff N input _ v).mpr rfl
           rw [route_vertex edge start verdict clock initial input r _ hfirst.1
-              (by change ((C).run input (true :: vertex v)).stopped = false
+              (by change ((C).run input (true :: finWord v)).stopped = false
                   rw [NondeterministicChoice.run_continue]) v hdecode.2.2] at hret hlast
           cases hfuel : r.fuel with
           | zero => rw [hfuel, (M).replay_of_halted input rfl] at hret; cases hret
@@ -835,7 +830,8 @@ private theorem successful_walk (adjacent : Fin N → Fin N → Bool)
             have hsuffix' := firstHalting_suffix edge start verdict clock initial input
               (List.replicate (clock + 1) false) suffix _ hlast
             simp only [replay_call_done, hclock, hgood, Bool.and_self, ite_true] at hsuffix'
-            obtain ⟨tail, htail, hwalk⟩ := ih k (by omega) _ _ hsuffix' hnext rfl
+            have hlt : k < r.fuel := hfuel.symm ▸ Nat.lt_succ_self k
+            obtain ⟨tail, htail, hwalk⟩ := ih _ hlt _ hsuffix' hnext
             exact ⟨v :: tail, by simp [selectors, htail, List.replicate_succ], by
               simp [walkResult_cons, hfuel, (hedge r.current v).symm.trans hgood, hwalk]⟩
       · have hh : NondeterministicChoice.isHalted ((C).run input pre) = true := hfirst.1
@@ -855,18 +851,12 @@ theorem firstHalting_remainingFuel_iff (adjacent : Fin N → Fin N → Bool)
       ∃ tail, bits = selectors clock tail ∧
         (walkM readNext (fun u v => pure (adjacent u v))
           initial.target initial.fuel initial.current tail).1 = some left := by
-  constructor
-  · rintro ⟨hf, hresult⟩
-    have hret : (M).run input bits = .done (some left) := by
-      cases he : (M).run input bits <;> rw [he] at hresult
-      · cases hresult
-      · cases hresult
-      · exact congrArg State.done hresult
-    exact successful_walk edge start verdict clock initial input adjacent hclock hedge
-      initial bits hf hret
-  · rintro ⟨tail, rfl, hwalk⟩
-    exact firstHalting_selectors edge start verdict clock initial input adjacent hclock hedge
-      tail hwalk
+  refine ⟨fun ⟨hf, hresult⟩ => ?_, fun ⟨tail, hbits, hwalk⟩ => hbits ▸
+    firstHalting_selectors edge start verdict clock initial input adjacent hclock hedge tail hwalk⟩
+  have hret : (M).run input bits = .done (some left) := by
+    cases he : (M).run input bits <;> simp_all [remainingFuel]
+  exact successful_walk edge start verdict clock initial input adjacent hclock hedge
+    initial bits hf hret
 
 end Replay
 
@@ -1071,13 +1061,8 @@ theorem advanceCall_budget {edge : QueryMachine τ} {verdict : τ → Bool} {dim
     (budget_ite (budget_natIsZero hticks)
       (budget_ite (budget_boolAnd hhalt hvd) hresume hreject) hcontinue)).of_enc_eq fun a => ?_
   cases selector a <;> cases ticks a <;> try rfl
-  by_cases h : (edge.halted (callee a) && verdict (callee a)) = true
-  · let r' := { r a with current := v a }
-    have hword : encState encCallee (boundary r') =
-        choiceWord (encRegisters (dimension a) r')
-          (NondeterministicChoice.machine (dimension a)).init := rfl
-    simpa [advanceCall, h, r'] using hword
-  · simp [advanceCall, h]
+  by_cases h : (edge.halted (callee a) && verdict (callee a)) = true <;>
+    simp [advanceCall, h, boundary, encState_choice]
 
 private theorem callNext_inSpace (encCallee : τ ↪ List Bool)
     (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
@@ -1290,18 +1275,10 @@ private theorem dispatch_readState_eq {κ : Type} {n : ℕ} {call : QueryMachine
         (fun p => p.elim
           (fun active => callDispatch encCallee call verdict (active, context, n, reply, selector))
           (fun result => encState encCallee (.done (N := 0) result))) := by
-  cases n with
-  | zero => exact (Nat.not_lt_zero _ hp).elim
-  | succ n =>
-    cases s with
-    | choose r reader =>
-      simp only [advance, readState, Sum.elim_inl, chooseDispatch, readRegisters_succ]
-      rfl
-    | call r dest remaining callee =>
-      simp only [advance, readState, Sum.elim_inl, Sum.elim_inr,
-        callDispatch, readRegisters_succ, readVertex_succ]
-      rfl
-    | done result => rfl
+  rcases n with _ | n
+  · exact (Nat.not_lt_zero _ hp).elim
+  · cases s <;> simp [advance, readState, chooseDispatch, callDispatch,
+      readRegisters_succ, readVertex_succ] <;> rfl
 
 /-- Dispatch the existing walk update on a nonempty carrier computed from the input. The
 encoded choice and call fields use the same layout as in the fixed-dimension walk. -/
@@ -1433,7 +1410,6 @@ theorem native_firstHalting_accept_iff (registers : α → Registers N)
   rw [R.existsUnique_accepting_replay_iff]
   constructor
   · rintro ⟨hfirst, haccept⟩
-    change (remainingFuel (walk.run (encIn a) bits)).isSome = true at haccept
     obtain ⟨left, hl⟩ := Option.isSome_iff_exists.mp haccept
     obtain ⟨tail, hbits, hwalk⟩ :=
       (firstHalting_remainingFuel_iff edge start verdict clock (registers a) (encIn a)
@@ -1442,7 +1418,7 @@ theorem native_firstHalting_accept_iff (registers : α → Registers N)
   · rintro ⟨tail, left, rfl, hs⟩
     obtain ⟨hfirst, hresult⟩ := firstHalting_selectors edge start verdict clock (registers a)
       (encIn a) adjacent hclock hedge tail hs
-    exact ⟨hfirst, by change (remainingFuel (walk.run _ _)).isSome = true; rw [hresult]; rfl⟩
+    exact ⟨hfirst, Option.isSome_iff_exists.mpr ⟨left, hresult⟩⟩
 
 end Native
 

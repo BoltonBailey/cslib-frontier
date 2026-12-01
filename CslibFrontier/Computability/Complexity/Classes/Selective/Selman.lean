@@ -7,30 +7,40 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.Computability.Complexity.Classes.Selective
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
-# NP-hard P-selective sets: Selman's theorem
+# Self-reducible and NP-hard P-selective sets: Selman's theorem
 
-If some `NP`-hard set is P-selective, then `P = NP` [Selman1979]; see also
-[Hemaspaandra and Torenvliet][HemaspaandraTorenvliet2003]. P-selectivity transfers
-down polynomial-time reductions, so `SAT` would be P-selective, and a selector for `SAT` decides
-it through the self-reduction of `SAT`
-(`Cslib.Complexity.SAT.verifier_search_of_step`): to fix the next variable `v` of a satisfiable
-formula `χ`, ask the selector to choose between `χ ∧ v` and `χ ∧ ¬v`. One of the two is
-satisfiable, so the chosen one is, and fixing `v` to the chosen value keeps the formula
-satisfiable. After the last variable the fixed values satisfy the input formula when it is
-satisfiable, which the verifier checks; the answers of the selector need not be correct
-membership answers.
+If a problem `A` has a binary witness tree `T : Cslib.Complexity.WitnessTree enc A` whose prefix
+set `T.prefixSet` is P-selective, then `A ∈ P`
+(`Cslib.Complexity.WitnessTree.mem_P_of_prefixSet_mem_PSel`). In particular, if `T.prefixSet`
+reduces in polynomial time to `A` (disjunctive prefix self-reducibility) and `A` is P-selective,
+then `A ∈ P` (`Cslib.Complexity.WitnessTree.mem_P_of_mem_PSel`). Starting from the empty prefix,
+the procedure asks a Boolean selector for `T.prefixSet` to choose between `u ++ [true]` and
+`u ++ [false]` at each of the `T.len x` depths; whenever `u` extends to a witness, at least one
+child does, so the chosen child still extends to a witness, and `T.verify` checks the leaf.
+
+Since `SAT.witnessTree.prefixSet` reduces to `SAT`
+(`Cslib.Complexity.SAT.witnessTree_prefixSet_polyTimeReducible_SAT`), a P-selective `SAT` lies in
+`P` (`Cslib.Complexity.SAT.mem_P_of_mem_PSel`), giving Selman's theorem: if some `NP`-hard set is
+P-selective, then `P = NP` (`Cslib.Complexity.NPHard.P_eq_NP_of_mem_PSel`) [Selman1979]; see also
+[Hemaspaandra and Torenvliet][HemaspaandraTorenvliet2003].
 
 ## Main results
 
+* `Cslib.Complexity.WitnessTree.mem_P_of_prefixSet_mem_PSel`: a witness tree with a P-selective
+  prefix set defines a problem in `P`.
+* `Cslib.Complexity.WitnessTree.mem_P_of_mem_PSel`: a prefix self-reducible P-selective problem is
+  in `P`.
 * `Cslib.Complexity.SAT.mem_P_of_mem_PSel`: if `SAT` is P-selective, it is in `P`.
 * `Cslib.Complexity.SAT.mem_PSel_iff_mem_P`: `SAT` is P-selective exactly when it is in `P`.
 * `Cslib.Complexity.NPHard.P_eq_NP_of_mem_PSel`: **Selman's theorem**, a P-selective `NP`-hard
@@ -50,65 +60,90 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Logic.PL Turing.MultiTapeTM
+open Turing.MultiTapeTM
+
+namespace WitnessTree
+
+/-- One-bit prefix walk guided by a Boolean selector `g` on `T.prefixSet`: at each step, extend
+the prefix `u` by `true` if `g` selects `(x, u ++ [true])` over `(x, u ++ [false])`, and by
+`false` otherwise. -/
+private def selectSearch {α : Type} (len : α → ℕ)
+    (g : (α × List Bool) × (α × List Bool) → Bool) (x : α) : List Bool :=
+  (fun u => u ++ [g ((x, u ++ [true]), (x, u ++ [false]))])^[len x] []
+
+/-- **A witness tree with a P-selective prefix set defines a problem in `P`:** walk down the
+binary witness tree using a Boolean selector to choose between the `true` and `false` children at
+each depth, and check the resulting leaf with `T.verify`. -/
+theorem mem_P_of_prefixSet_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
+    (T : WitnessTree enc A) (h : T.prefixSet ∈ PSel (encPair enc encBits)) : A ∈ P enc := by
+  obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 h
+  let step (x : α) (u : List Bool) : List Bool :=
+    u ++ [g ((x, u ++ [true]), (x, u ++ [false]))]
+  have hstep : ComputableInPolyTime (fun p : α × List Bool => step p.1 p.2)
+      (encPair enc encBits) encBits := by
+    have hbit : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
+      ComputableInPolyTime.of_finite _
+    have htrue : ComputableInPolyTime (fun p : α × List Bool => (p.1, p.2 ++ [true]))
+        (encPair enc encBits) (encPair enc encBits) := by fun_prop
+    have hfalse : ComputableInPolyTime (fun p : α × List Bool => (p.1, p.2 ++ [false]))
+        (encPair enc encBits) (encPair enc encBits) := by fun_prop
+    exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.snd enc encBits)
+      (hbit.comp (hg.comp (htrue.prod hfalse)))
+  have hlen_iter : ∀ x i, ((step x)^[i] []).length = i := fun x i => by
+    induction i with
+    | zero => rfl
+    | succ i ih => simp [Function.iterate_succ_apply', step, ih]
+  have hsearch : ComputableInPolyTime (selectSearch T.len g) enc encBits :=
+    ComputableInPolyTime.iterateWith (par := id) (count := T.len) (init := fun _ => [])
+      (step := step) .id' T.len_polytime (.const []) hstep T.len_polytime.polyBounded
+      fun x i hi => by simpa [encBits_apply, hlen_iter x i] using hi
+  refine ⟨fun x => T.verify (x, selectSearch T.len g x),
+    T.verify_polytime.comp (ComputableInPolyTime.id'.prod hsearch), fun x => ?_⟩
+  have hinv : ∀ i ≤ T.len x, x ∈ A → (x, (step x)^[i] []) ∈ T.prefixSet := by
+    intro i hi hx
+    induction i with
+    | zero =>
+      obtain ⟨w, hw, hV⟩ := (T.mem_iff x).1 hx
+      exact ⟨Nat.zero_le _, w, hw, hV, List.nil_prefix⟩
+    | succ i ih =>
+      have hu := ih (Nat.le_of_succ_le hi)
+      have hult : ((step x)^[i] []).length < T.len x := by rw [hlen_iter]; exact hi
+      obtain ⟨_ | _, hb⟩ := T.exists_child_mem_prefixSet hu hult
+      · have hpick := hsel (x, (step x)^[i] [] ++ [true]) (x, (step x)^[i] [] ++ [false]) (.inr hb)
+        rw [Function.iterate_succ_apply']
+        dsimp only [step]
+        cases hgb : g ((x, (step x)^[i] [] ++ [true]), (x, (step x)^[i] [] ++ [false])) <;>
+          simpa [hgb] using hpick
+      · have hpick := hsel (x, (step x)^[i] [] ++ [true]) (x, (step x)^[i] [] ++ [false]) (.inl hb)
+        rw [Function.iterate_succ_apply']
+        dsimp only [step]
+        cases hgb : g ((x, (step x)^[i] [] ++ [true]), (x, (step x)^[i] [] ++ [false])) <;>
+          simpa [hgb] using hpick
+  refine ⟨fun hx => ?_, fun hV => (T.mem_iff x).2 ⟨selectSearch T.len g x, hlen_iter x _, hV⟩⟩
+  obtain ⟨-, w, hw, hV, t, ht⟩ := hinv (T.len x) le_rfl hx
+  have ht0 : t = [] := List.eq_nil_of_length_eq_zero (by
+    have := congrArg List.length ht
+    simp only [List.length_append, hlen_iter, hw] at this
+    omega)
+  have heq : selectSearch T.len g x = w := by simpa [selectSearch, ht0] using ht
+  simpa [heq] using hV
+
+/-- **A prefix self-reducible P-selective problem is in `P`**: when `T.prefixSet` reduces in
+polynomial time to `A` and `A ∈ PSel`, `T.prefixSet` is P-selective and `T` decides `A`. -/
+theorem mem_P_of_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α}
+    (T : WitnessTree enc A)
+    (hred : PolyTimeReducible (encPair enc encBits) enc T.prefixSet A) (h : A ∈ PSel enc) :
+    A ∈ P enc :=
+  T.mem_P_of_prefixSet_mem_PSel (hred.mem_PSel h)
+
+end WitnessTree
 
 namespace SAT
 
-/-- Negate the literals of the last clause of a formula. On `χ ∧ v` it gives `χ ∧ ¬v`
-(`flipLast_append_unit`). -/
-private def flipLast (ψ : CNF ℕ) : CNF ℕ :=
-  (((ψ.reverse.headD []).map fun l => (l.1, !l.2)) :: ψ.reverse.tail).reverse
-
-private theorem flipLast_append_unit (χ : CNF ℕ) (v : ℕ) (b : Bool) :
-    flipLast (χ ++ [[(v, b)]]) = χ ++ [[(v, !b)]] := by
-  simp [flipLast]
-
-private theorem computableInPolyTime_flipLast : ComputableInPolyTime flipLast encCNF encCNF := by
-  unfold flipLast encCNF
-  fun_prop
-
-/-- The query answers built from a selector `f`: on `χ ∧ v`, answer `true` exactly when `f`
-picks `χ ∧ v` over `χ ∧ ¬v`. -/
-private def selectorQuery (f : CNF ℕ → CNF ℕ → CNF ℕ) (ψ : CNF ℕ) : Bool :=
-  decide (f ψ (flipLast ψ) = ψ)
-
-/-- Fixing `v` to the value chosen by a selector for `SAT` keeps a satisfiable formula
-satisfiable. -/
-private theorem selectorQuery_step {f : CNF ℕ → CNF ℕ → CNF ℕ} (hf : IsSelector SAT f)
-    {χ : CNF ℕ} (v : ℕ) (hχ : χ.Satisfiable) :
-    (χ ++ [[(v, selectorQuery f (χ ++ [[(v, true)]]))]]).Satisfiable := by
-  obtain ⟨σ, hσ⟩ := hχ
-  have hone : χ ++ [[(v, true)]] ∈ SAT ∨ χ ++ [[(v, false)]] ∈ SAT := by
-    cases hv : σ v
-    · exact .inr ⟨σ, by simp [CNF.eval_append, hσ, hv]⟩
-    · exact .inl ⟨σ, by simp [CNF.eval_append, hσ, hv]⟩
-  have hmem := hf.mem hone
-  rw [selectorQuery, flipLast_append_unit, Bool.not_true]
-  by_cases h : f (χ ++ [[(v, true)]]) (χ ++ [[(v, false)]]) = χ ++ [[(v, true)]]
-  · rw [decide_eq_true h]
-    rw [h] at hmem
-    exact hmem
-  · rw [decide_eq_false h]
-    rw [(hf.eq_or_eq _ _).resolve_left h] at hmem
-    exact hmem
-
-/-- **A P-selective `SAT` is in `P`**: run the self-reduction, letting the polynomial-time
-selector choose between the two values of each variable, and check the values found with the
-verifier. -/
-theorem mem_P_of_mem_PSel (h : SAT ∈ PSel encCNF) : SAT ∈ P encCNF := by
-  classical
-  obtain ⟨f, hf, hsel⟩ := h
-  have hD : ComputableInPolyTime (selectorQuery f) encCNF encBool := by
-    unfold selectorQuery
-    exact ComputableInPolyTime.decide_eq'
-      (hf.comp (ComputableInPolyTime.id'.prod computableInPolyTime_flipLast))
-      ComputableInPolyTime.id'
-  refine ⟨fun φ => verifier (φ, search (selectorQuery f) φ), ?_, fun φ => ⟨fun hφ => ?_, ?_⟩⟩
-  · exact computableInPolyTime_verifier.comp (ComputableInPolyTime.id'.prod
-      (computableInPolyTime_search (D := fun _ => selectorQuery f) (hD.comp (.snd _ _))
-        ComputableInPolyTime.id'))
-  · exact verifier_search_of_step (fun _ _ _ v _ hsat => selectorQuery_step hsel v hsat) hφ
-  · exact fun h => ⟨_, h⟩
+/-- **A P-selective `SAT` is in `P`**: `SAT.witnessTree.prefixSet` reduces to `SAT`, so the
+prefix-selector search decides `SAT`. -/
+theorem mem_P_of_mem_PSel (h : SAT ∈ PSel encCNF) : SAT ∈ P encCNF :=
+  witnessTree.mem_P_of_mem_PSel witnessTree_prefixSet_polyTimeReducible_SAT h
 
 /-- `SAT` is P-selective exactly when it is in `P`. -/
 theorem mem_PSel_iff_mem_P : SAT ∈ PSel encCNF ↔ SAT ∈ P encCNF :=

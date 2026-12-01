@@ -372,9 +372,9 @@ theorem exists_decryption_length_bound (E : SymmetricCipher) :
   simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hkLen hdecLen
   exact hdecLen.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by lia) dd))
 
-private theorem length_ite_unframe_dropFrame {bit : Bool} {req : List Bool} {n : ℕ}
-    (hm0 : (unframe req).length = n) (hm1 : (dropFrame req).length = n) :
-    (if bit then dropFrame req else unframe req).length = n := by
+private theorem length_ite_undelimit_dropDelimited {bit : Bool} {req : List Bool} {n : ℕ}
+    (hm0 : (undelimit req).length = n) (hm1 : (dropDelimited req).length = n) :
+    (if bit then dropDelimited req else undelimit req).length = n := by
   cases bit <;> simp [hm0, hm1]
 
 /-- The symmetric CPA experiment is uniformly strict PPT in the unary security parameter. -/
@@ -411,8 +411,8 @@ subsequent or malformed queries. -/
 noncomputable def oneTimeCPAEncryptionOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool)
     (bit : Bool) (request : Unit × List Bool) : StateT Bool ProbComp (List Bool) :=
   fun alreadyQueried =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if !alreadyQueried && (m0.length == n) && (m1.length == n) then do
       let ct ← E.encrypt n k (if bit then m1 else m0)
       return (ct, true)
@@ -481,8 +481,8 @@ multi-query CPA encryption oracle (truncating replies to `ctBound`). -/
 noncomputable def cpaOneTimeFilterHandler (n ctBound : ℕ) (request : Unit × List Bool) :
     StateT Bool (WordOracleComp Unit) (List Bool) :=
   fun alreadyQueried =>
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if !alreadyQueried && (m0.length == n) && (m1.length == n) then
       (fun ct => (ct, true)) <$> (List.take ctBound <$> ProbOracleComp.query ((), request.2))
     else
@@ -573,7 +573,7 @@ theorem isOraclePPT_cpaLimitToOneQuery {ctBound : ℕ → ℕ}
     IsOraclePPT encBool (cpaLimitToOneQuery ctBound adversary) := by
   unfold cpaLimitToOneQuery cpaOneTimeFilterHandler
   simpa only [Bool.and_assoc, id_eq] using isOraclePPT_oneTimeFilter
-    (accept := fun n req => (unframe req).length == n && (dropFrame req).length == n)
+    (accept := fun n req => (undelimit req).length == n && (dropDelimited req).length == n)
     (post := id) (by fun_prop) hctBound (by fun_prop) hadversary
 
 /-- When `ctBound n` bounds all ciphertext lengths produced by `E.encrypt n k` on `n`-bit messages,
@@ -589,15 +589,15 @@ theorem eval_cpaGame_cpaLimitToOneQuery (E : SymmetricCipher) (ctBound : ℕ →
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   congr 2; funext request alreadyQueried
   simp only [oneTimeCPAEncryptionOracle, cpaOneTimeFilterHandler, StateT.run]
-  by_cases hcond : (!alreadyQueried && ((unframe request.2).length == n) &&
-      ((dropFrame request.2).length == n)) = true
+  by_cases hcond : (!alreadyQueried && ((undelimit request.2).length == n) &&
+      ((dropDelimited request.2).length == n)) = true
   · simp only [hcond, ↓reduceIte, OracleComp.evalWith_map,
       ProbOracleComp.evalWith_sumHandler_query, symmetricCPAReplyOn]
     simp only [Bool.and_eq_true, beq_iff_eq] at hcond
     simp only [hcond.1.2, hcond.2, beq_self_eq_true, Bool.and_self, ↓reduceIte,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_comp]
     refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
-    have hmb := length_ite_unframe_dropFrame (bit := bit) hcond.1.2 hcond.2
+    have hmb := length_ite_undelimit_dropDelimited (bit := bit) hcond.1.2 hcond.2
     simp only [Function.comp_apply, List.take_of_length_le (hctBound k hk _ hmb ct hct)]
   · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
       OracleComp.evalWith_pure]
@@ -704,7 +704,7 @@ private theorem eval_cpaGame_detCPAAdversary_true (E : SymmetricCipher) (ctBound
     obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by lia : n ≠ 0)
     simp
   refine PMF.bind_eq_pure_of_forall_mem_support fun ke hke => ?_
-  simp only [symmetricCPAReplyOn, unframe_encPair_encBits, dropFrame_encPair_encBits,
+  simp only [symmetricCPAReplyOn, undelimit_encPair_encBits, dropDelimited_encPair_encBits,
     List.length_replicate, beq_self_eq_true, Bool.and_self, ↓reduceIte]
   refine PMF.bind_eq_pure_of_forall_mem_support fun c₁ hc₁ => ?_
   have hc₁Len : c₁.length ≤ ctBound n :=
@@ -1129,8 +1129,8 @@ theorem AuthenticatedEncryption.oneTimeAuthenticatedEncryption {E : SymmetricCip
 
 /-- Stateful two-channel oracle for the adaptive chosen-ciphertext experiment
 ([BonehShoup2023], Section 9.2.2, Attack Game 9.2):
-* On an encryption query `(false, req)`: decode `m0 = unframe req` and `m1 = dropFrame req`; if
-  both have length `n`, encrypt `if bit then m1 else m0` under `k`, prepend the resulting
+* On an encryption query `(false, req)`: decode `m0 = undelimit req` and `m1 = dropDelimited req`;
+  if both have length `n`, encrypt `if bit then m1 else m0` under `k`, prepend the resulting
   ciphertext `ct` to `queriedCiphertexts`, and return `ct`; otherwise return `[]`.
 * On a decryption query `(true, ct)`: if `queriedCiphertexts.contains ct` is `true`, return `[]`
   (prohibited challenge ciphertext); otherwise return `encOption encBits (E.decrypt n k ct)`.
@@ -1151,8 +1151,8 @@ noncomputable def ccaOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool) (bit
       else
         return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, ct :: queriedCiphertexts)
@@ -1181,8 +1181,8 @@ private noncomputable def ccaOracleOn (E : SymmetricCipher) (allow : List (List 
       else
         return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if allow queriedCiphertexts && (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, ct :: queriedCiphertexts)
@@ -1241,9 +1241,9 @@ private theorem isPPTOn_run_ccaOracleOn (E : SymmetricCipher) {allow : List (Lis
   · exact ⟨trivial, Nat.le_add_right _ _⟩
   · simp only [Bool.and_eq_true, beq_iff_eq] at hcond
     have hctLen := hlenEnc (caller.1, caller.2,
-      if bit then dropFrame request.2 else unframe request.2) ct hct
+      if bit then dropDelimited request.2 else undelimit request.2) ct hct
     simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply,
-      length_ite_unframe_dropFrame hcond.1.2 hcond.2] at hctLen
+      length_ite_undelimit_dropDelimited hcond.1.2 hcond.2] at hctLen
     have hbound : ct.length ≤ ce * (3 * caller.1 + 2 * caller.2.length + 4) ^ de :=
       hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
     exact ⟨trivial, by dsimp only [growth]; enc_len⟩
@@ -1294,8 +1294,8 @@ def INDCCA (E : SymmetricCipher) : Prop :=
 
 /-- Stateful two-channel oracle for the one-time adaptive chosen-ciphertext experiment
 ([BonehShoup2023], Section 9.2.2, Attack Game 9.2 and Definition 9.6, printed pp. 362–363):
-* On an encryption query `(false, req)`: decode `m0 = unframe req` and `m1 = dropFrame req`; if
-  no challenge ciphertext has been returned yet (`queriedCiphertexts.isEmpty`) and both messages
+* On an encryption query `(false, req)`: decode `m0 = undelimit req` and `m1 = dropDelimited req`;
+  if no challenge ciphertext has been returned yet (`queriedCiphertexts.isEmpty`) and both messages
   have length `n`, encrypt `if bit then m1 else m0` under `k`, record `[ct]`, and return `ct`;
   otherwise return `[]`.
 * On a decryption query `(true, ct)`: if `queriedCiphertexts.contains ct` is `true`, return `[]`
@@ -1309,8 +1309,8 @@ noncomputable def oneTimeCCAOracle (E : SymmetricCipher) (n : ℕ) (k : List Boo
       else
         return (encOption encBits (E.decrypt n k request.2), queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if queriedCiphertexts.isEmpty && (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, [ct])
@@ -1388,8 +1388,8 @@ noncomputable def ccaOneTimeFilterHandler (n ctBound : ℕ) (decBound : ℕ → 
       (fun reply => (reply, alreadyEncrypted)) <$>
         (List.take (decBound n request.2) <$> ProbOracleComp.query (true, request.2))
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if !alreadyEncrypted && (m0.length == n) && (m1.length == n) then
         (fun ct => (ct, true)) <$>
           (List.take ctBound <$> ProbOracleComp.query (false, request.2))
@@ -1454,12 +1454,12 @@ theorem eval_ccaGame_ccaLimitToOneEncryptionQuery (E : SymmetricCipher) (ctBound
     · simpa only [StateT.run, oneTimeCCAOracle, ccaOneTimeFilterHandler, hreq, id_eq,
         Bool.false_eq_true, ↓reduceIte, Bool.and_assoc] using
         oneTimeLogFilterStep false
-          (fun w => (unframe w).length == n && (dropFrame w).length == n)
-          (fun w => E.encrypt n k (if bit then dropFrame w else unframe w)) (ctBound n)
+          (fun w => (undelimit w).length == n && (dropDelimited w).length == n)
+          (fun w => E.encrypt n k (if bit then dropDelimited w else undelimit w)) (ctBound n)
           (fun q s => ProbComp.eval (E.ccaOracle n k bit q s)) (fun _ _ => rfl)
           (fun w hw ct hct => by
             simp only [Bool.and_eq_true, beq_iff_eq] at hw
-            exact hctBound k hk _ (length_ite_unframe_dropFrame hw.1 hw.2) ct hct)
+            exact hctBound k hk _ (length_ite_undelimit_dropDelimited hw.1 hw.2) ct hct)
           request.2 queried
     · simp only [StateT.run, oneTimeCCAOracle, ccaOneTimeFilterHandler, hreq, ↓reduceIte, id_eq,
         Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ccaOracle]
@@ -1534,8 +1534,8 @@ noncomputable def ccaRejectOracle (E : SymmetricCipher) (n : ℕ) (k : List Bool
     if request.1 then
       return ([], queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, ct :: queriedCiphertexts)
@@ -1562,8 +1562,8 @@ private noncomputable def ccaRejectOracleOn (E : SymmetricCipher) (allow : List 
     if request.1 then
       return ([], queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if allow queriedCiphertexts && (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, ct :: queriedCiphertexts)
@@ -1592,7 +1592,7 @@ noncomputable def ccaToCPAHandler (n ctBound : ℕ) (request : Bool × List Bool
     if request.1 then
       pure ([], ())
     else
-      if ((unframe request.2).length == n) && ((dropFrame request.2).length == n) then
+      if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then
         (fun ct => (ct, ())) <$> (List.take ctBound <$> ProbOracleComp.query ((), request.2))
       else
         pure ([], ())
@@ -1632,8 +1632,8 @@ private theorem runWith_ccaToCPAAdversary_eq {S : Type} (E : SymmetricCipher)
     (hctBound : E.CiphertextLengthLE n (ctBound n))
     (oCPA : Unit × List Bool → StateT S PMF (List Bool)) (proj : List (List Bool) → S)
     (hoCPA : ∀ w l, oCPA ((), w) (proj l) =
-      if allow l && ((unframe w).length == n) && ((dropFrame w).length == n) then
-        (ProbComp.eval (E.encrypt n k (if bit then dropFrame w else unframe w))).map
+      if allow l && ((undelimit w).length == n) && ((dropDelimited w).length == n) then
+        (ProbComp.eval (E.encrypt n k (if bit then dropDelimited w else undelimit w))).map
           fun ct => (ct, proj (ct :: l))
       else PMF.pure ([], proj l)) :
     (ProbOracleComp.runWith oCPA (ccaToCPAAdversary ctBound adversary n []) (proj [])).map
@@ -1649,14 +1649,15 @@ private theorem runWith_ccaToCPAAdversary_eq {S : Type} (E : SymmetricCipher)
   · cases hreq : request.1
     · simp only [StateT.run, ccaRejectOracleOn, ccaToCPAHandler, hreq, Bool.false_eq_true,
         ↓reduceIte]
-      by_cases hlen : (((unframe request.2).length == n) && ((dropFrame request.2).length == n)) =
+      by_cases hlen : (((undelimit request.2).length == n) &&
+        ((dropDelimited request.2).length == n)) =
           true
       · simp only [Bool.and_assoc, hlen, Bool.and_true, ↓reduceIte, Functor.map_map,
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hoCPA]
         cases ha : allow l
         · simp [ProbComp.eval_pure, List.take_nil]
         · simp only [Bool.and_eq_true, beq_iff_eq] at hlen
-          have hmb := length_ite_unframe_dropFrame (bit := bit) hlen.1 hlen.2
+          have hmb := length_ite_undelimit_dropDelimited (bit := bit) hlen.1 hlen.2
           simp only [↓reduceIte, Prod.map_apply, id_eq, pmf_norm]
           rw [← PMF.bind_pure_comp]
           refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
@@ -1694,7 +1695,7 @@ theorem eval_cpaGame_ccaToCPAAdversary (E : SymmetricCipher) (ctBound : ℕ → 
   refine E.runWith_ccaToCPAAdversary_eq (fun _ => true) ctBound adversary bit n k hk hctBound _
     (fun _ => ()) fun w _ => ?_
   simp only [reply, symmetricCPAReplyOn, Bool.true_and, ProbComp.eval_map]
-  by_cases h : (((unframe w).length == n) && ((dropFrame w).length == n)) = true
+  by_cases h : (((undelimit w).length == n) && ((dropDelimited w).length == n)) = true
   · simp [h]
   · simp [h, ProbComp.eval_pure]
 
@@ -1723,9 +1724,10 @@ record `ProbOracleComp.PlantedState (List Bool)`.
   `⟨state.rem - 1, false, []⟩`. So the countdown runs over decryption queries only, and starting
   from `rem = j` captures the decryption query with zero-based index `j`.
 * While `state.hasCaptured = false`, an encryption query `(false, req)` with
-  `(unframe req).length == n && (dropFrame req).length == n` queries the external CI encryption
-  oracle on `if bit then dropFrame req else unframe req` (truncating the reply to its first
-  `ctBound` bits), and any other encryption query returns `[]`; neither changes `state`. -/
+  `(undelimit req).length == n && (dropDelimited req).length == n` queries the external CI
+  encryption oracle on `if bit then dropDelimited req else undelimit req` (truncating the reply to
+  its first `ctBound` bits), and any other encryption query returns `[]`; neither changes `state`.
+-/
 noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool × List Bool) :
     StateT (ProbOracleComp.PlantedState (List Bool)) (WordOracleComp Unit) (List Bool) :=
   fun state =>
@@ -1738,10 +1740,11 @@ noncomputable def ccaToCIHandler (n ctBound : ℕ) (bit : Bool) (request : Bool 
         else
           pure ([], ⟨state.rem - 1, false, []⟩)
       else
-        if ((unframe request.2).length == n) && ((dropFrame request.2).length == n) then
+        if ((undelimit request.2).length == n) && ((dropDelimited request.2).length == n) then
           (fun ct => (ct, state)) <$>
             (List.take ctBound <$>
-              ProbOracleComp.query ((), if bit then dropFrame request.2 else unframe request.2))
+              ProbOracleComp.query
+                ((), if bit then dropDelimited request.2 else undelimit request.2))
         else
           pure ([], state)
 
@@ -1869,8 +1872,8 @@ private noncomputable def ccaBadStepOn (E : SymmetricCipher)
       let dec := E.decrypt n k request.2
       PMF.pure (if reveal then encOption encBits dec else [], ⟨st.queried, dec.isSome⟩)
   else
-    let m0 := unframe request.2
-    let m1 := dropFrame request.2
+    let m0 := undelimit request.2
+    let m1 := dropDelimited request.2
     if allow st.queried && (m0.length == n) && (m1.length == n) then
       (ProbComp.eval (E.encrypt n k (if bit then m1 else m0))).map
         fun ct => (ct, ⟨ct :: st.queried, false⟩)
@@ -1949,8 +1952,8 @@ private theorem bad_ccaBadStepOn_le_sum_planted {α : Type} (E : SymmetricCipher
   unfold ccaBadStepOn ccaRejectOracleOn
   cases hreq : request.1
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    by_cases hallow : (allow s && (unframe request.2).length == n &&
-        (dropFrame request.2).length == n) = true
+    by_cases hallow : (allow s && (undelimit request.2).length == n &&
+        (dropDelimited request.2).length == n) = true
     · simp [hallow, PMF.map_comp, Function.comp_def]
     · simp [hallow, ProbComp.eval_pure]
   · simp only [hreq, Bool.true_and] at hgd
@@ -2000,12 +2003,12 @@ private theorem eval_ciGameOn_ccaToCIAtIndexAdversary_key (E : SymmetricCipher)
         cases request.1
         · simp only [Bool.false_eq_true, ↓reduceIte, StateLens.zoom,
             ProbOracleComp.PlantedOracleState.oracleStateLens, PMF.monad_map_eq_map]
-          by_cases hlenEq : ((unframe request.2).length == n &&
-              (dropFrame request.2).length == n) = true
+          by_cases hlenEq : ((undelimit request.2).length == n &&
+              (dropDelimited request.2).length == n) = true
           · simp only [Bool.and_assoc, hlenEq, Bool.and_true, ↓reduceIte, Functor.map_map,
               ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
             simp only [Bool.and_eq_true, beq_iff_eq] at hlenEq
-            have hmbLen := length_ite_unframe_dropFrame (bit := bit) hlenEq.1 hlenEq.2
+            have hmbLen := length_ite_undelimit_dropDelimited (bit := bit) hlenEq.1 hlenEq.2
             cases allow state.oracleState
             · simp [ProbComp.eval_pure, List.take_nil]
             · simp only [hmbLen, beq_self_eq_true, Bool.true_and, ↓reduceIte, Prod.map_apply, id_eq,
@@ -2568,8 +2571,8 @@ noncomputable def oneTimeCCARejectOracle (E : SymmetricCipher) (n : ℕ) (k : Li
     if request.1 then
       return ([], queriedCiphertexts)
     else
-      let m0 := unframe request.2
-      let m1 := dropFrame request.2
+      let m0 := undelimit request.2
+      let m1 := dropDelimited request.2
       if queriedCiphertexts.isEmpty && (m0.length == n) && (m1.length == n) then do
         let ct ← E.encrypt n k (if bit then m1 else m0)
         return (ct, [ct])
@@ -2616,7 +2619,7 @@ theorem eval_cpaOneTimeGame_ccaToCPAAdversary (E : SymmetricCipher) (ctBound : �
   cases l
   · simp only [oneTimeCPAEncryptionOracle, List.isEmpty, Bool.not_true, Bool.not_false,
       Bool.true_and]
-    by_cases h : (((unframe w).length == n) && ((dropFrame w).length == n)) = true
+    by_cases h : (((undelimit w).length == n) && ((dropDelimited w).length == n)) = true
     · simp [h]
     · simp [h]
   · simp [oneTimeCPAEncryptionOracle]

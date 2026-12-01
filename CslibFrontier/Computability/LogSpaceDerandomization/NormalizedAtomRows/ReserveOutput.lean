@@ -49,30 +49,21 @@ private lemma allocation_max_le (m : ℕ) {a b ε : ℝ} (ha : 0 ≤ a) (hb : 0 
   dsimp only
   let d := (ε / (2 * (m + 1))) ^ 4
   have hd : 0 ≤ d := by dsimp only [d]; positivity
-  have ha' : a * (d / (1 + a + b)) ≤ d := by
-    rw [← mul_div_assoc]
-    apply (div_le_iff₀ (by positivity)).mpr
-    nlinarith
-  have hb' : b * (d / (1 + a + b)) ≤ d := by
-    rw [← mul_div_assoc]
-    apply (div_le_iff₀ (by positivity)).mpr
-    nlinarith
-  have hb'' : b * (d / (1 + b)) ≤ d := by
-    rw [← mul_div_assoc]
-    apply (div_le_iff₀ (by positivity)).mpr
-    nlinarith
+  have hfrac {x y : ℝ} (hx : 0 ≤ x) (hxy : x ≤ y) : x * (d / y) ≤ d := by
+    rw [mul_div_left_comm]
+    exact mul_le_of_le_one_right hd (div_le_one_of_le₀ hxy (hx.trans hxy))
   have hp : max (a * (d / (1 + a + b)))
       (b * (8 * (d / (1 + b) + d / (1 + a + b)))) ≤ 16 * d :=
-    max_le (by linarith) (by nlinarith only [hb', hb''])
+    max_le (by linarith [hfrac ha (by linarith : a ≤ 1 + a + b)])
+      (by nlinarith only [hfrac hb (by linarith : b ≤ 1 + a + b),
+        hfrac hb (by linarith : b ≤ 1 + b)])
   apply (mul_le_mul_of_nonneg_left hp (Nat.cast_nonneg m)).trans
   change (m : ℝ) * (16 * (ε / (2 * (m + 1))) ^ 4) ≤ ε ^ 4
-  have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-  have hm2 : (m : ℝ) + 1 ≤ ((m : ℝ) + 1) ^ 2 := by nlinarith
-  have hm4 : (m : ℝ) ≤ ((m : ℝ) + 1) ^ 4 := by nlinarith [sq_nonneg (((m : ℝ) + 1) ^ 2 - 1)]
+  have hm4 : (m : ℝ) ≤ ((m : ℝ) + 1) ^ 4 := by
+    nlinarith [Nat.cast_nonneg (α := ℝ) m, sq_nonneg ((m : ℝ) ^ 2)]
   calc
     _ = (m : ℝ) * ε ^ 4 / ((m : ℝ) + 1) ^ 4 := by
-      rw [div_pow, mul_pow]
-      field_simp
+      rw [div_mul_eq_div_div, div_pow]
       ring
     _ ≤ ε ^ 4 := (div_le_iff₀ (by positivity)).mpr
       (by nlinarith [mul_le_mul_of_nonneg_right hm4 (pow_nonneg hε 4)])
@@ -101,28 +92,24 @@ theorem actualEstimatedResidual_output_from_cost_reserves
           (side P ctx.sourceExponent) (side P ctx.usageExponent) ctx.direction ctx.sourceSuffix
           ctx.terminalSuffix ctx.terminalExponent ctx.residual σ x y ^ (4⁻¹ : ℝ)) ≤
       Cbound * ε ^ 4 := by
-  obtain ⟨_, _, hfloorbound⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
-    hsmall hcapscale
-  obtain ⟨Cbound, hCbound, hout⟩ := hfloorbound floor hfloor hfloors hfloor1 hfloorθ
+  obtain ⟨Cbound, hCbound, hout⟩ := actual_normalized_fourth_moment_compatible HP hζ hs hmargin
+    hsmall hcapscale hfloor hfloors hfloor1 hfloorθ
   refine ⟨Cbound, hCbound, ?_⟩
-  intro P J inst ctx children ε hε
-  dsimp only
-  intro hreserve
+  intro P J inst ctx children ε hε _ _ hreserve
   have hHPK : 0 < HP.K := FourthRootHierarchyParams.NormalizedRow.rank_pos HP
   have htol : 0 < ctx.tolerance ε := by dsimp only [ReserveOutputContext.tolerance]; positivity
   have hamp : 0 ≤ ctx.amplification ζ := by
     dsimp only [ReserveOutputContext.amplification]; positivity
-  have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
-    have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
-    nlinarith
-  have hr : 0 < reserveOutputContraction J := sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
-  have hr1 : reserveOutputContraction J < 1 := sub_lt_self _ (by positivity)
+  have hr : 0 < walkContraction J := sub_pos.mpr
+    ((div_lt_one (by positivity)).mpr
+      (by linarith [Nat.cast_nonneg (α := ℝ) J]))
+  have hr1 : walkContraction J < 1 := sub_lt_self _ (by positivity)
   let B := commonMeanEnvelope ctx.roles ctx.direction ctx.sourceSuffix ctx.terminalSuffix
     ctx.sourceExponent ctx.terminalExponent ctx.usageExponent ctx.prefixLength
     ctx.preparationLipschitz ctx.gateLipschitz ζ (ctx.input children) (ctx.rawWalk children ζ ε)
     ctx.residual
   have hrawpay (i : ℕ) (_hi : i < ctx.prefixLength) :
-      32 * reserveOutputContraction J ^ (2 * ctx.rawSteps ζ ε (i + 1)) * ctx.payment ≤
+      32 * walkContraction J ^ (2 * ctx.rawSteps ζ ε (i + 1)) * ctx.payment ≤
         (ctx.tolerance ε) ^ 4 / (1 + ctx.amplification ζ) := by
     have hp := spectralWalkLength_payment hr hr1
       (by dsimp only [ResidualStage.payment]; positivity :
@@ -143,12 +130,7 @@ theorem actualEstimatedResidual_output_from_cost_reserves
     have hnum := allocation_max_le (m := ctx.prefixLength)
       (a := (rate ctx.terminalExponent)⁻¹ ^ 4) (b := ctx.amplification ζ)
       (by positivity) hamp hε.le
-    rcases ν with ⟨_ | ⟨_ | _⟩, hν⟩
-    · rw [show (⟨0, hν⟩ : Fin 2) = 0 from rfl] at hp ⊢
-      exact hp.trans hnum
-    · rw [show (⟨1, hν⟩ : Fin 2) = 1 from rfl] at hp ⊢
-      exact hp.trans hnum
-    · omega
+    fin_cases ν <;> exact hp.trans hnum
   apply hout P J ctx.roles.source ctx.roles.terminal ctx.roles.source_terminal.symm
     (side P ctx.sourceExponent) (side P ctx.usageExponent) ctx.direction ctx.direction_ne_zero
     ctx.sourceSuffix ctx.terminalSuffix ctx.horizon ctx.terminalExponent ctx.terminal_in_horizon
@@ -173,19 +155,17 @@ theorem actualEstimatedResidual_output_from_cost_reserves
       (ctx.prepSteps ζ ε) ctx.gateLipschitz_nonneg ctx.preparation_lipschitz
       ctx.gate_lipschitz ζ ctx.residual
   · intro ν i hi
-    rcases ν with ⟨_ | ⟨_ | _⟩, hν⟩
-    · rw [show (⟨0, hν⟩ : Fin 2) = 0 from rfl]
-      have hnoise_eq : actualNoiseEntry ctx.roles.source ctx.roles.terminal
+    fin_cases ν
+    · have hnoise_eq : actualNoiseEntry ctx.roles.source ctx.roles.terminal
           (side P ctx.sourceExponent) (side P ctx.terminalExponent) (side P ctx.usageExponent)
           ctx.direction ctx.sourceSuffix ctx.terminalSuffix ctx.terminalExponent ctx.residual
           (ctx.increment children ζ ε) (fun _ _ _ _ => 0) 0 i =
           actualNoiseEntry ctx.roles.source ctx.roles.terminal
             (side P ctx.sourceExponent) (side P ctx.terminalExponent) (side P ctx.terminalExponent)
             ctx.direction ctx.sourceSuffix ctx.terminalSuffix ctx.terminalExponent ctx.residual
-            (ctx.increment children ζ ε) (fun _ _ _ _ => 0) 0 i := by
-        funext σ x y
-        simp [actualNoiseEntry, twoMaskMean]
-      rw [hnoise_eq]
+            (ctx.increment children ζ ε) (fun _ _ _ _ => 0) 0 i :=
+        funext₃ fun _ _ _ => by simp [actualNoiseEntry, twoMaskMean]
+      rw [Fin.zero_eta, hnoise_eq]
       simpa only [↓reduceIte, one_div] using
         actualEstimatedFirstSignal_noise_le_dyadic HP hHPK ctx.direction
           ctx.roles ctx.horizon ctx.level ctx.sourceExponent ctx.midpointExponent
@@ -200,22 +180,18 @@ theorem actualEstimatedResidual_output_from_cost_reserves
           (by
             simpa only [ReserveOutputContext.rawSteps, Nat.add_sub_cancel] using
               Nat.le_max_left
-                (spectralWalkLength (reserveOutputContraction J)
+                (spectralWalkLength (walkContraction J)
                   ((rate ctx.terminalExponent)⁻¹ ^ 4 * 32 * ctx.payment)
                   ε (dyadicSlack ctx.prefixLength i))
-                (spectralWalkLength (reserveOutputContraction J)
+                (spectralWalkLength (walkContraction J)
                   ((1 + ctx.amplification ζ) * 32 * ctx.payment) (ctx.tolerance ε) 0))
-    · rw [show (⟨1, hν⟩ : Fin 2) = 1 from rfl]
-      simpa only [Fin.isValue, one_ne_zero, ↓reduceIte, one_div] using
+    · simpa only [Fin.mk_one, Fin.isValue, one_ne_zero, ↓reduceIte, one_div] using
         actualSelectedSecondSignal_noise_le_dyadic HP hHPK ctx.direction
           ctx.roles ctx.horizon ctx.sourceExponent ctx.terminalExponent ctx.usageExponent
           ctx.terminal_le_usage ctx.source_in_horizon ctx.sourceSuffix ctx.terminalSuffix
           (ctx.rawWalk children ζ ε) (ctx.rawWalk children ζ ε) (ctx.prepSteps ζ ε)
           ζ ctx.residual i ctx.prefixLength hε
-          (by
-            simp only [ReserveOutputContext.prepSteps, Nat.add_sub_cancel]
-            exact le_rfl)
-    · omega
+          (by simp only [ReserveOutputContext.prepSteps, Nat.add_sub_cancel, le_rfl])
   · intro i σ x y hy
     exact (actualTwoSignal_zero_off ctx.roles.source ctx.roles.terminal
       (side P ctx.sourceExponent) (side P ctx.usageExponent) ctx.direction ctx.sourceSuffix

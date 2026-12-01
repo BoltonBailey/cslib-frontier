@@ -64,18 +64,14 @@ membership. -/
 noncomputable def surprisal (p : PMF α) (a : α) : ℝ := -Real.logb 2 (p a).toReal
 
 /-- Information content is nonnegative, including the chosen value at null outcomes. -/
-theorem surprisal_nonneg (p : PMF α) (a : α) : 0 ≤ surprisal p a := by
-  apply neg_nonneg.mpr
-  exact Real.logb_nonpos (by norm_num) ENNReal.toReal_nonneg (toReal_apply_le_one p a)
+theorem surprisal_nonneg (p : PMF α) (a : α) : 0 ≤ surprisal p a :=
+  neg_nonneg.mpr (Real.logb_nonpos (by norm_num) ENNReal.toReal_nonneg (toReal_apply_le_one p a))
 
 /-- A lower bound on the outcome's probability bounds its information content. -/
 theorem surprisal_le_of_mass_ge (p : PMF α) (a : α) {bound : ℝ}
     (hmass : (2 : ℝ) ^ (-bound) ≤ (p a).toReal) : surprisal p a ≤ bound := by
-  have hpos : 0 < (p a).toReal :=
-    (Real.rpow_pos_of_pos (by norm_num : (0 : ℝ) < 2) _).trans_le hmass
-  have hlog : -bound ≤ Real.logb 2 (p a).toReal :=
-    (Real.le_logb_iff_rpow_le (by norm_num) hpos).mpr hmass
-  simpa only [surprisal, neg_neg] using neg_le_neg hlog
+  have hpos : 0 < (p a).toReal := lt_of_lt_of_le (by positivity) hmass
+  rwa [surprisal, neg_le, Real.le_logb_iff_rpow_le (by norm_num) hpos]
 
 /-- On the support, an upper information bound is exactly a lower probability bound. -/
 theorem surprisal_le_iff_mass_ge (p : PMF α) (a : α) (ha : a ∈ p.support) {bound : ℝ} :
@@ -114,11 +110,10 @@ theorem entropy_nonneg [Finite α] (p : PMF α) : 0 ≤ entropy p := by
 theorem entropy_eq_zero_of_subsingleton_support [Finite α] (p : PMF α)
     (h : p.support.Subsingleton) : entropy p = 0 := by
   obtain ⟨a, ha⟩ := p.support_nonempty
-  have hp : p = PMF.pure a := by
-    calc
-      p = p.bind PMF.pure := (PMF.bind_pure p).symm
+  have hp : p = PMF.pure a :=
+    calc p = p.bind PMF.pure := (PMF.bind_pure p).symm
       _ = p.bind (fun _ => PMF.pure a) :=
-        bind_congr_on_support _ _ _ (fun b hb => congrArg PMF.pure (h hb ha))
+          bind_congr_on_support _ _ _ fun _ hb => congrArg PMF.pure (h hb ha)
       _ = PMF.pure a := PMF.bind_const p _
   simp [hp]
 
@@ -139,8 +134,8 @@ theorem entropy_le_log_card [Fintype α] (p : PMF α) :
     (fun _ _ => by positivity) (by simp [hcard]) (fun _ _ => ENNReal.toReal_nonneg)
   simp only [smul_eq_mul, ← Finset.mul_sum, sum_toReal, mul_one] at h
   have hsum := mul_le_mul_of_nonneg_left h (Nat.cast_nonneg (Fintype.card α))
-  simp only [Real.negMulLog, Real.log_inv, mul_neg, neg_mul, neg_neg] at hsum
-  simp only [← mul_assoc, mul_inv_cancel₀ hcard, one_mul] at hsum
+  simp only [Real.negMulLog, Real.log_inv, mul_neg, neg_mul, neg_neg, ← mul_assoc,
+    mul_inv_cancel₀ hcard, one_mul] at hsum
   simpa only [entropy_eq_sum, Real.negMulLog, neg_mul, Real.logb] using
     div_le_div_of_nonneg_right hsum (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
 
@@ -156,25 +151,22 @@ theorem entropy_map_le [Finite α] [Finite β] (p : PMF α) (f : α → β) :
   classical
   let := Fintype.ofFinite α
   rw [entropy_map_eq_sum, entropy_eq_sum_surprisal]
-  apply Finset.sum_le_sum
-  intro a _
+  refine Finset.sum_le_sum fun a _ => ?_
   by_cases ha : (p a).toReal = 0
   · simp [ha]
-  have hmass := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (le_map_apply p f a)
-  apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
-  exact neg_le_neg (Real.logb_le_logb_of_le (by norm_num)
-    (lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm ha)) hmass)
+  exact mul_le_mul_of_nonneg_left (neg_le_neg (Real.logb_le_logb_of_le (by norm_num)
+    (lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm ha))
+    (ENNReal.toReal_mono (PMF.apply_ne_top _ _) (le_map_apply p f a)))) ENNReal.toReal_nonneg
 
 /-- Re-encoding preserves entropy when distinct supported outcomes remain distinct. -/
 theorem entropy_map_of_injOn [Finite α] [Finite β] (p : PMF α) {f : α → β}
     (hf : Set.InjOn f p.support) : entropy (p.map f) = entropy p := by
   classical
   let : Nonempty α := ⟨p.support_nonempty.choose⟩
-  have hmap : (p.map f).map (Function.invFunOn f p.support) = p := by
-    rw [PMF.map_comp]
-    exact (map_congr_on_support p _ id (fun a ha => hf.leftInvOn_invFunOn ha)).trans
-      (PMF.map_id p)
-  exact le_antisymm (entropy_map_le p f)
+  have hmap : (p.map f).map (Function.invFunOn f p.support) = p :=
+    (PMF.map_comp _ _ _).trans ((map_congr_on_support p _ id
+      fun _ ha => hf.leftInvOn_invFunOn ha).trans (PMF.map_id p))
+  exact (entropy_map_le p f).antisymm
     (by simpa only [hmap] using entropy_map_le (p.map f) (Function.invFunOn f p.support))
 
 /-- Injective re-encoding preserves entropy. -/
@@ -187,16 +179,14 @@ theorem sum_mul_entropy_le_entropy_bind [Fintype α] [Finite β]
     (p : PMF α) (kernel : α → PMF β) :
     (∑ a, (p a).toReal * entropy (kernel a)) ≤ entropy (p.bind kernel) := by
   let := Fintype.ofFinite β
-  simp only [entropy_eq_sum, ← mul_div_assoc, ← Finset.sum_div]
-  apply div_le_div_of_nonneg_right _ (Real.log_nonneg (by norm_num))
-  simp only [Finset.mul_sum]
+  simp only [entropy_eq_sum, ← mul_div_assoc, ← Finset.sum_div, Finset.mul_sum]
+  refine div_le_div_of_nonneg_right ?_ (Real.log_nonneg (by norm_num))
   rw [Finset.sum_comm]
-  apply Finset.sum_le_sum
-  intro b _
-  have h := Real.concaveOn_negMulLog.le_map_sum (t := Finset.univ)
-    (w := fun a => (p a).toReal) (p := fun a => (kernel a b).toReal)
-    (fun _ _ => ENNReal.toReal_nonneg) (sum_toReal p) (fun _ _ => ENNReal.toReal_nonneg)
-  simpa only [smul_eq_mul, bind_apply_toReal] using h
+  refine Finset.sum_le_sum fun b _ => ?_
+  simpa only [smul_eq_mul, bind_apply_toReal] using
+    Real.concaveOn_negMulLog.le_map_sum (t := Finset.univ) (w := fun a => (p a).toReal)
+      (p := fun a => (kernel a b).toReal) (fun _ _ => ENNReal.toReal_nonneg) (sum_toReal p)
+      fun _ _ => ENNReal.toReal_nonneg
 
 /-- The joint entropy is the marginal entropy plus the average conditional entropy. -/
 theorem entropy_bind_pair [Fintype α] [Finite β] (p : PMF α) (kernel : α → PMF β) :
@@ -236,9 +226,9 @@ theorem conditionalEntropy_nonneg [Finite α] [Finite β] (joint : PMF (α × β
 /-- A constant observation reveals nothing about the sampled value. -/
 @[simp] theorem conditionalEntropy_map_const [Finite α] [Finite β] (p : PMF β) (a : α) :
     conditionalEntropy (p.map (a, ·)) = entropy p := by
-  rw [conditionalEntropy, entropy_map_of_injective p (Prod.mk_right_injective a), PMF.map_comp]
-  change entropy p - entropy (p.map (Function.const β a)) = entropy p
-  rw [PMF.map_const, entropy_pure, sub_zero]
+  have hfst : Prod.fst ∘ (a, ·) = Function.const β a := rfl
+  simp [conditionalEntropy, entropy_map_of_injective p (Prod.mk_right_injective a),
+    PMF.map_comp, hfst, PMF.map_const]
 
 /-- The difference-of-entropies definition equals the usual average of conditional entropies. -/
 theorem conditionalEntropy_bind_pair [Fintype α] [Finite β]
@@ -255,17 +245,13 @@ theorem conditionalEntropy_bind_sigma {β : α → Type*}
     conditionalEntropy (p.bind (fun a => (kernel a).map
       (fun pair => ((⟨a, pair.1⟩ : Sigma β), pair.2)))) =
         ∑ a, (p a).toReal * conditionalEntropy (kernel a) := by
-  let joint := p.bind (fun a => (kernel a).map (Sigma.mk a))
-  have h := entropy_map_of_injective joint (Equiv.sigmaProdDistrib β γ).symm.injective
-  simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def,
-    Equiv.sigmaProdDistrib_symm_apply, entropy_bind_sigma] at h
-  simp only [conditionalEntropy, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [h]
-  have hmarginal := entropy_bind_sigma p (fun a => (kernel a).map Prod.fst)
-  simp only [PMF.map_comp, Function.comp_def] at hmarginal
-  rw [hmarginal]
-  simp only [mul_sub, Finset.sum_sub_distrib]
-  ring
+  have h := entropy_map_of_injective (p.bind fun a => (kernel a).map (Sigma.mk a))
+    (Equiv.sigmaProdDistrib β γ).symm.injective
+  have hmarginal := entropy_bind_sigma p fun a => (kernel a).map Prod.fst
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, Equiv.sigmaProdDistrib_symm_apply,
+    entropy_bind_sigma] at h hmarginal
+  simp only [conditionalEntropy, PMF.map_bind, PMF.map_comp, Function.comp_def, h, hmarginal,
+    add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib, ← mul_sub]
 
 /-- For any joint law, conditional entropy averages the normalized conditional distributions. -/
 theorem conditionalEntropy_eq_sum [Fintype α] [Finite β] (joint : PMF (α × β)) :
@@ -284,11 +270,9 @@ theorem conditionalEntropy_observe_ge [Fintype α] [Finite β] [Finite γ]
   let conditional := conditionalSnd (p.map (fun a => (observe a, a)))
   have hreplay : (p.map observe).bind (fun c => ((conditional c).bind kernel).map (c, ·)) =
       p.bind (fun a => (kernel a).map (observe a, ·)) := by
-    have h := congrArg (fun joint : PMF (γ × α) =>
-      joint.bind (fun pair => (kernel pair.2).map (pair.1, ·)))
-        (bind_conditionalSnd (p.map (fun a => (observe a, a))))
-    simpa only [PMF.map_comp, Function.comp_def, PMF.map_bind, PMF.bind_bind, PMF.bind_map]
-      using h
+    simpa only [PMF.map_comp, Function.comp_def, PMF.map_bind, PMF.bind_bind, PMF.bind_map] using
+      congrArg (fun joint : PMF (γ × α) => joint.bind fun pair => (kernel pair.2).map (pair.1, ·))
+        (bind_conditionalSnd (p.map fun a => (observe a, a)))
   calc
     _ = ∑ c, ((p.map observe) c).toReal *
         ∑ a, (conditional c a).toReal * entropy (kernel a) := by
@@ -304,11 +288,9 @@ theorem conditionalEntropy_map_fst_ge [Finite α] [Finite β] [Finite γ]
     conditionalEntropy joint ≤
       conditionalEntropy (joint.map (fun pair => (observe pair.1, pair.2))) := by
   let := Fintype.ofFinite α
-  have h := conditionalEntropy_observe_ge (joint.map Prod.fst) (conditionalSnd joint) observe
-  have hlaw := congrArg (PMF.map (fun pair : α × β => (observe pair.1, pair.2)))
-    (bind_conditionalSnd joint)
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hlaw
-  simpa only [hlaw, ← conditionalEntropy_eq_sum] using h
+  conv_rhs => rw [← bind_conditionalSnd joint]
+  simpa only [PMF.map_bind, PMF.map_comp, Function.comp_def, ← conditionalEntropy_eq_sum] using
+    conditionalEntropy_observe_ge (joint.map Prod.fst) (conditionalSnd joint) observe
 
 /-- Conditional entropy is the expected information content of the hidden value after its
 observation. Null observations are automatically weighted by zero. -/
@@ -324,8 +306,7 @@ theorem conditionalEntropy_eq_sum_surprisal [Fintype α] [Fintype β]
 theorem conditionalEntropy_le_log_card [Finite α] [Fintype β] (joint : PMF (α × β)) :
     conditionalEntropy joint ≤ Real.logb 2 (Fintype.card β) := by
   let := Fintype.ofFinite α
-  rw [conditionalEntropy_eq_sum]
-  exact sum_mul_le _ _ _ (fun _ => entropy_le_log_card _)
+  simpa only [conditionalEntropy_eq_sum] using sum_mul_le _ _ _ fun _ => entropy_le_log_card _
 
 /-- A bit has at most one bit of conditional entropy. -/
 theorem conditionalEntropy_bool_le_one [Finite α] (joint : PMF (α × Bool)) :
@@ -341,31 +322,21 @@ theorem conditionalEntropy_map_le_of_determined [Fintype α] [Finite β] [Fintyp
       ∑ x, (p x).toReal * (if bad (observe x) then Real.logb 2 (Fintype.card γ) else 0) := by
   classical
   let := Fintype.ofFinite β
+  set joint := p.map fun x => (observe x, value x)
+  have hfst : p.map observe = joint.map Prod.fst := by simp [joint, PMF.map_comp, Function.comp_def]
   rw [← sum_map_mul p observe (fun b => if bad b then Real.logb 2 (Fintype.card γ) else 0),
-    conditionalEntropy_eq_sum]
-  apply Finset.sum_le_sum
-  intro b _
-  let joint := p.map (fun x => (observe x, value x))
-  have hmarginal : joint.map Prod.fst = p.map observe := by
-    simp only [joint, PMF.map_comp, Function.comp_def]
-  change ((joint.map Prod.fst) b).toReal * entropy (conditionalSnd joint b) ≤ _
-  rw [← hmarginal]
-  by_cases hb : b ∈ (joint.map Prod.fst).support
-  · apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
-    by_cases hbad : bad b
-    · simpa [hbad] using entropy_le_log_card (conditionalSnd joint b)
-    · suffices hzero : entropy (conditionalSnd joint b) = 0 by simp [hbad, hzero]
-      apply entropy_eq_zero_of_subsingleton_support
-      intro z hz w hw
-      obtain ⟨x, _, hx⟩ := (PMF.mem_support_map_iff _ _ _).mp
-        ((mem_support_conditionalSnd_iff joint b hb z).mp hz)
-      obtain ⟨y, _, hy⟩ := (PMF.mem_support_map_iff _ _ _).mp
-        ((mem_support_conditionalSnd_iff joint b hb w).mp hw)
-      rcases Prod.mk.inj hx with ⟨hxb, hxz⟩
-      rcases Prod.mk.inj hy with ⟨hyb, hyw⟩
-      exact hxz.symm.trans ((hdetermined x y (hxb ▸ hbad) (hxb.trans hyb.symm)).trans hyw)
-  · have hz := (PMF.apply_eq_zero_iff _ _).mpr hb
-    simp [hz]
+    hfst, conditionalEntropy_eq_sum]
+  refine Finset.sum_le_sum fun b _ => ?_
+  split_ifs with hbad
+  · exact mul_le_mul_of_nonneg_left (entropy_le_log_card _) ENNReal.toReal_nonneg
+  · by_cases hb : b ∈ (joint.map Prod.fst).support
+    · rw [entropy_eq_zero_of_subsingleton_support _ fun z hz w hw => ?_, mul_zero]
+      simp only [mem_support_conditionalSnd_iff joint b hb, joint, PMF.mem_support_map_iff,
+        Prod.mk.injEq] at hz hw
+      obtain ⟨x, -, rfl, rfl⟩ := hz
+      obtain ⟨y, -, hy, rfl⟩ := hw
+      exact hdetermined x y hbad hy.symm
+    · simp [(PMF.apply_eq_zero_iff (joint.map Prod.fst) b).mpr hb]
 
 open Classical in
 /-- Entropy can remain only when the observation has more than one possible preimage. -/
@@ -378,18 +349,16 @@ theorem conditionalEntropy_map_le_collision [Fintype α] [Finite β] [Fintype γ
   have hbad (x : α) : bad (observe x) ↔ ∃ y, y ≠ x ∧ observe y = observe x := by
     simpa only [bad, Set.not_subsingleton_iff, Set.mem_ofPred_eq, and_comm] using
       Set.nontrivial_iff_exists_ne (show x ∈ {y | observe y = observe x} from rfl)
-  have h := conditionalEntropy_map_le_of_determined p observe value bad
-    (fun x y hgood hxy => congrArg value ((not_not.mp hgood) rfl hxy.symm))
-  simpa only [hbad] using h
+  simpa only [hbad] using conditionalEntropy_map_le_of_determined p observe value bad
+    fun x y hgood hxy => congrArg value ((not_not.mp hgood) rfl hxy.symm)
 
 /-- Exposing a function, then another observation, accounts for all the source entropy. -/
 theorem entropy_chain_rule_deterministic [Finite α] [Finite β] [Finite γ]
     (p : PMF α) (f : α → β) (g : α → γ) :
     entropy (p.map f) + conditionalEntropy (p.map (fun a => (f a, g a))) +
       conditionalEntropy (p.map (fun a => ((f a, g a), a))) = entropy p := by
-  have h := entropy_map_of_injective p (f := fun a => ((f a, g a), a))
-    (fun a b hab => congrArg Prod.snd hab)
-  simp only [conditionalEntropy, PMF.map_comp, Function.comp_def, h]
+  simp only [conditionalEntropy, PMF.map_comp, Function.comp_def,
+    entropy_map_of_injective p (f := fun a => ((f a, g a), a)) fun _ _ => congrArg Prod.snd]
   ring
 
 /-- Conditional entropy subadditivity along an intermediate revelation `mid`:
@@ -400,14 +369,7 @@ theorem conditionalEntropy_le_add_conditionalEntropy {Ω Obs Mid Tgt : Type*}
     conditionalEntropy (p.map fun ω => (obs ω, tgt ω)) ≤
       conditionalEntropy (p.map fun ω => (obs ω, mid ω)) +
         conditionalEntropy (p.map fun ω => ((obs ω, mid ω), tgt ω)) := by
-  have hle : entropy (p.map fun ω => (obs ω, tgt ω)) ≤
-      entropy (p.map fun ω => ((obs ω, mid ω), tgt ω)) := by
-    have hcomp : (p.map fun ω => ((obs ω, mid ω), tgt ω)).map (fun x => (x.1.1, x.2)) =
-        p.map fun ω => (obs ω, tgt ω) := by
-      rw [_root_.PMF.map_comp]; rfl
-    rw [← hcomp]
-    exact entropy_map_le _ _
-  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢
-  linarith
+  have hle := entropy_map_le (p.map fun ω => ((obs ω, mid ω), tgt ω)) fun x => (x.1.1, x.2)
+  simp only [conditionalEntropy, _root_.PMF.map_comp, Function.comp_def] at hle ⊢; linarith
 
 end Cslib.Probability.PMF

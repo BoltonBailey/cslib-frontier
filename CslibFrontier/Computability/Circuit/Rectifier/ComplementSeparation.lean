@@ -127,7 +127,7 @@ instance [Finite α] [Finite β] : Finite (ComplTwoRectVertex α β) := by
 private def inpEdges [Fintype β] [DecidableEq α] [DecidableEq β] :
     Finset (ComplTwoRectVertex α β × ComplTwoRectVertex α β) :=
   (univ : Finset {c : Finset β // #c = 2}).biUnion fun c =>
-    c.1.map ⟨fun j => (.inp c, .col j), fun _ _ h =>
+    c.val.map ⟨fun j => (.inp c, .col j), fun _ _ h =>
       ComplTwoRectVertex.col.inj (Prod.mk.inj h).2⟩
 
 private def midEdges [Fintype α] [Fintype β] (A : Matrix α β Bool) :
@@ -140,15 +140,15 @@ private def midEdges [Fintype α] [Fintype β] (A : Matrix α β Bool) :
 private def outEdges [Fintype α] [DecidableEq α] [DecidableEq β] :
     Finset (ComplTwoRectVertex α β × ComplTwoRectVertex α β) :=
   (univ : Finset {r : Finset α // #r = 2}).biUnion fun r =>
-    r.1.map ⟨fun i => (.row i, .out r), fun _ _ h =>
+    r.val.map ⟨fun i => (.row i, .out r), fun _ _ h =>
       ComplTwoRectVertex.row.inj (Prod.mk.inj h).1⟩
 
 private theorem card_inpEdges [Fintype β] [DecidableEq α] [DecidableEq β] :
     #(inpEdges (α := α) (β := β)) = 2 * (Fintype.card β).choose 2 := by
   rw [inpEdges, card_biUnion]
-  · calc ∑ c : {c : Finset β // #c = 2}, #(c.1.map _)
-        = ∑ c : {c : Finset β // #c = 2}, #c.1 := sum_congr rfl fun c _ => card_map _
-      _ = ∑ c : {c : Finset β // #c = 2}, 2 := sum_congr rfl fun c _ => c.2
+  · calc ∑ c : {c : Finset β // #c = 2}, #(c.val.map _)
+        = ∑ c : {c : Finset β // #c = 2}, #c.val := sum_congr rfl fun c _ => card_map _
+      _ = ∑ c : {c : Finset β // #c = 2}, 2 := sum_congr rfl fun c _ => c.property
       _ = 2 * (Fintype.card β).choose 2 := by
           rw [sum_const, card_univ, card_twoSubsets, smul_eq_mul, mul_comm]
   · intro c₁ _ c₂ _ hne
@@ -167,9 +167,9 @@ private theorem card_midEdges [Fintype α] [Fintype β] (A : Matrix α β Bool) 
 private theorem card_outEdges [Fintype α] [DecidableEq α] [DecidableEq β] :
     #(outEdges (α := α) (β := β)) = 2 * (Fintype.card α).choose 2 := by
   rw [outEdges, card_biUnion]
-  · calc ∑ r : {r : Finset α // #r = 2}, #(r.1.map _)
-        = ∑ r : {r : Finset α // #r = 2}, #r.1 := sum_congr rfl fun r _ => card_map _
-      _ = ∑ r : {r : Finset α // #r = 2}, 2 := sum_congr rfl fun r _ => r.2
+  · calc ∑ r : {r : Finset α // #r = 2}, #(r.val.map _)
+        = ∑ r : {r : Finset α // #r = 2}, #r.val := sum_congr rfl fun r _ => card_map _
+      _ = ∑ r : {r : Finset α // #r = 2}, 2 := sum_congr rfl fun r _ => r.property
       _ = 2 * (Fintype.card α).choose 2 := by
           rw [sum_const, card_univ, card_twoSubsets, smul_eq_mul, mul_comm]
   · intro r₁ _ r₂ _ hne
@@ -253,7 +253,7 @@ theorem hasDepthLE_three_complTwoRectCircuit (A : Matrix α β Bool) :
 
 private theorem step_from_inp {A : Matrix α β Bool} {c : {c : Finset β // #c = 2}}
     {v : ComplTwoRectVertex α β} (h : (.inp c, v) ∈ (complTwoRectCircuit A).edges) :
-    ∃ j ∈ c.1, v = .col j := by
+    ∃ j ∈ c.val, v = .col j := by
   simp only [complTwoRectCircuit, mem_union] at h
   rcases h with (h₁ | h₂) | h₃
   · obtain ⟨c', -, hj⟩ := mem_biUnion.mp h₁
@@ -291,7 +291,7 @@ private theorem step_from_col {A : Matrix α β Bool} {j : β} {v : ComplTwoRect
 
 private theorem step_from_row {A : Matrix α β Bool} {i : α} {v : ComplTwoRectVertex α β}
     (h : (.row i, v) ∈ (complTwoRectCircuit A).edges) :
-    ∃ r : {r : Finset α // #r = 2}, i ∈ r.1 ∧ v = .out r := by
+    ∃ r : {r : Finset α // #r = 2}, i ∈ r.val ∧ v = .out r := by
   simp only [complTwoRectCircuit, mem_union] at h
   rcases h with (h₁ | h₂) | h₃
   · obtain ⟨c, -, hj⟩ := mem_biUnion.mp h₁
@@ -332,7 +332,7 @@ theorem computes_complTwoRectCircuit (A : Matrix α β Bool) :
   refine ⟨fun hrc => ?_, fun ⟨p⟩ => ?_⟩
   · simp only [Matrix.map_apply, Bool.not_eq_true', Bool.eq_false_iff, ne_eq,
       twoRectMatrix_apply] at hrc
-    have hex : ∃ i ∈ r.1, ∃ j ∈ c.1, A i j = false := by
+    have hex : ∃ i ∈ r.val, ∃ j ∈ c.val, A i j = false := by
       by_contra hall
       apply hrc
       intro i hir j hjc
@@ -511,9 +511,8 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
   by_cases hp3 : p = 3
   · subst hp3
     have hrow : ∀ x : Fin 3 → ZMod 3,
-        6 ≤ #(univ.filter fun y => brownMatrix 3 x y = true) := by
-      intro x
-      rw [card_row_brownMatrix hp x]
+        6 ≤ #(univ.filter fun y => brownMatrix 3 x y = true) :=
+      fun x => (card_row_brownMatrix hp x).ge
     have hbound := mul_sub_le_two_mul_choose_mul_boolMatrixWeight_twoRectMatrix
       (brownMatrix 3) hrow
     rw [card_fin3_zmod] at hbound
@@ -521,7 +520,7 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
       norm_num [Nat.choose] at hbound
       omega
     calc ((3 ^ 3).choose 2) ^ 4 ≤ 2 ^ 23 * 32 ^ 3 := by decide
-      _ ≤ 2 ^ 23 * B_wt ^ 3 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hge32 3)
+      _ ≤ 2 ^ 23 * B_wt ^ 3 := by gcongr
   · have hp5 : p ≠ 5 := by omega
     have hp_ge7 : 7 ≤ p := by
       by_contra hlt
@@ -548,9 +547,8 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
         _ ≤ 32 * ((7 + t) ^ 3) ^ 4 * B_wt := hlem1
         _ = (7 + t) ^ 12 * (32 * B_wt) := by ring
     have hp_le_2pred : 7 + t ≤ 2 * (7 + t - 1) := by omega
-    have hp4_le : (7 + t) ^ 4 ≤ 16 * (7 + t - 1) ^ 4 := by
-      calc (7 + t) ^ 4 ≤ (2 * (7 + t - 1)) ^ 4 := Nat.pow_le_pow_left hp_le_2pred 4
-        _ = 16 * (7 + t - 1) ^ 4 := by ring
+    have hp4_le : (7 + t) ^ 4 ≤ 16 * (7 + t - 1) ^ 4 :=
+      (Nat.pow_le_pow_left hp_le_2pred 4).trans_eq (by ring)
     have hp8_le : (7 + t) ^ 8 ≤ 512 * B_wt := by
       calc (7 + t) ^ 8 = (7 + t) ^ 4 * (7 + t) ^ 4 := by ring
         _ ≤ (7 + t) ^ 4 * (16 * (7 + t - 1) ^ 4) := Nat.mul_le_mul_left _ hp4_le
@@ -559,9 +557,7 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
         _ = 512 * B_wt := by ring
     have h2n_le : 2 * ((7 + t) ^ 3).choose 2 ≤ (7 + t) ^ 6 := by
       rw [two_mul_choose_two]
-      calc (7 + t) ^ 3 * ((7 + t) ^ 3 - 1)
-          ≤ (7 + t) ^ 3 * (7 + t) ^ 3 := Nat.mul_le_mul_left _ (Nat.sub_le _ 1)
-        _ = (7 + t) ^ 6 := by ring
+      exact (Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (by ring)
     have h16n4 : 16 * (((7 + t) ^ 3).choose 2) ^ 4 ≤ 2 ^ 27 * B_wt ^ 3 := by
       calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
           = (2 * ((7 + t) ^ 3).choose 2) ^ 4 := by ring
@@ -569,10 +565,7 @@ theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_th
         _ = ((7 + t) ^ 8) ^ 3 := by ring
         _ ≤ (512 * B_wt) ^ 3 := Nat.pow_le_pow_left hp8_le 3
         _ = 2 ^ 27 * B_wt ^ 3 := by ring
-    refine Nat.le_of_mul_le_mul_left (c := 16) ?_ (by decide)
-    calc 16 * (((7 + t) ^ 3).choose 2) ^ 4
-        ≤ 2 ^ 27 * B_wt ^ 3 := h16n4
-      _ = 16 * (2 ^ 23 * B_wt ^ 3) := by ring
+    linarith
 
 end TheoremOnePartTwo
 
@@ -591,32 +584,19 @@ theorem exists_gt_sergeev_or_complement_separation (N : ℕ) :
   obtain ⟨p, hp_gt, hp_prime, hp_mod⟩ :=
     Nat.forall_exists_prime_gt_and_modEq (N + 3) (q := 4) (a := 3) (by decide) (by decide)
   have : Fact p.Prime := ⟨hp_prime⟩
-  have hp : p % 4 = 3 := by
-    rw [Nat.ModEq] at hp_mod
-    simpa only [Nat.reduceMod] using hp_mod
+  have hp : p % 4 = 3 := hp_mod
   set n := (p ^ 3).choose 2
   have hcard : Fintype.card {s : Finset (Fin 3 → ZMod p) // #s = 2} = n := by
     rw [card_twoSubsets, card_fin3_zmod]
   let e : {s : Finset (Fin 3 → ZMod p) // #s = 2} ≃ Fin n :=
     (Fintype.equivFin _).trans (finCongr hcard)
   let C : Matrix (Fin n) (Fin n) Bool := Matrix.reindex e e (sergeevComplementMatrix p)
-  have hC_compl : C.map (! ·) = Matrix.reindex e e ((sergeevComplementMatrix p).map (! ·)) := by
-    ext i j
+  have hC_compl : C.map (! ·) = Matrix.reindex e e ((sergeevComplementMatrix p).map (! ·)) :=
     rfl
   have hn_gt : N < n := by
-    have hp4 : 4 ≤ p := by omega
-    have hp3_ge : 4 ≤ p ^ 3 := by
-      calc 4 ≤ p ^ 1 := by rw [pow_one]; exact hp4
-        _ ≤ p ^ 3 := Nat.pow_le_pow_right (by omega) (by decide)
+    have hp3 : p ≤ p ^ 3 := Nat.le_self_pow (by norm_num) p
     have h2n : 2 * n = p ^ 3 * (p ^ 3 - 1) := two_mul_choose_two (p ^ 3)
-    have hp_le_n : p ≤ n := by
-      have h1 : 2 * p ≤ 2 * n := by
-        calc 2 * p ≤ p ^ 3 * 3 := by
-              have : 2 ≤ p ^ 2 * 3 := by nlinarith
-              nlinarith [show p ^ 3 = p * p ^ 2 by ring]
-          _ ≤ p ^ 3 * (p ^ 3 - 1) := Nat.mul_le_mul_left _ (by omega)
-          _ = 2 * n := h2n.symm
-      omega
+    have := Nat.mul_le_mul_left (p ^ 3) (show 2 ≤ p ^ 3 - 1 by omega)
     omega
   refine ⟨n, C, hn_gt, ?_, ?_, ?_, ?_, ?_⟩
   · rw [orDepthComplexity_reindex]

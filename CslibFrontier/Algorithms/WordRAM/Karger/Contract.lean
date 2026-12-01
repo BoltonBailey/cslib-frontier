@@ -192,9 +192,7 @@ theorem getElem_flattenMatrix {n : ℕ} (W : Fin n → Fin n → ℕ) (u v : Fin
 theorem mem_flattenMatrix_le_totalDoubledWeight {n : ℕ} (W : Fin n → Fin n → ℕ)
     {x : ℕ} (hx : x ∈ flattenMatrix W) :
     x ≤ totalDoubledWeight W := by
-  unfold flattenMatrix at hx
-  rw [List.mem_ofFn] at hx
-  rcases hx with ⟨idx, rfl⟩
+  rcases List.mem_ofFn.mp hx with ⟨_, rfl⟩
   exact entry_le_totalDoubledWeight W _ _
 
 /-! ### Relocatable workspace representation and address geometry -/
@@ -227,14 +225,10 @@ theorem holdsMatrix_init_single {r n : ℕ} (W : Fin n → Fin n → ℕ) :
 the input length `1 + n * n` and the leading word `a`, and the matrix total fits. -/
 theorem inputFits_cons_flattenMatrix {w a n B : ℕ} {W : Fin n → Fin n → ℕ} (hB : Fits w B)
     (hlen : 1 + n * n ≤ B) (ha : a ≤ B) (htot : Fits w (totalDoubledWeight W)) :
-    InputFits w (a :: flattenMatrix W) := by
-  refine ⟨?_, ?_⟩
-  · simp only [List.length_cons, length_flattenMatrix]
-    exact hB.of_le (by omega)
-  · intro v hv
-    rcases List.mem_cons.mp hv with rfl | hmem
-    · exact hB.of_le ha
-    · exact htot.of_le (mem_flattenMatrix_le_totalDoubledWeight W hmem)
+    InputFits w (a :: flattenMatrix W) :=
+  ⟨by simpa only [List.length_cons, length_flattenMatrix] using hB.of_le (by omega),
+    List.forall_mem_cons.mpr ⟨hB.of_le ha, fun _ hmem =>
+      htot.of_le (mem_flattenMatrix_le_totalDoubledWeight W hmem)⟩⟩
 
 /-- Memory `mem` stores `W : Fin k → Fin k → ℕ` at `(wb, str)` and its row degrees `rowDeg W` at
 `db`. -/
@@ -287,9 +281,7 @@ theorem ContractState.mem_add_one {w wb db str t : ℕ} {W : Fin 2 → Fin 2 →
 private theorem ContractState.eq_of_heldGraph_eq {w wb db str k t : ℕ} {W W' : Fin k → Fin k → ℕ}
     {x : Data 16} (hst : ContractState w wb db str k t W x) (h : heldGraph wb str x = ⟨k, W'⟩) :
     W = W' := by
-  have h' := hst.heldGraph_eq.symm.trans h
-  simp only [Lean.Karger.Graph.mk.injEq, heq_eq_eq, true_and] at h'
-  exact h'
+  simpa only [Lean.Karger.Graph.mk.injEq, heq_eq_eq, true_and] using hst.heldGraph_eq.symm.trans h
 
 theorem matAddr_lt_end {wb str k : ℕ} (hstr : k ≤ str) (i j : Fin k) :
     wb + i.val * str + j.val < wb + str * k := by
@@ -347,10 +339,8 @@ theorem modifies_trans_subset {F F₁ F₂ : Finset ℕ} {m₀ m₁ m₂ : ℕ �
   (h₂ a fun h => ha (hs₂ h)).trans (h₁ a fun h => ha (hs₁ h))
 
 theorem modifies_update_of_mem {F : Finset ℕ} {a : ℕ} (ha : a ∈ F) (m : ℕ → ℕ) (v : ℕ) :
-    Modifies F m (Function.update m a v) := by
-  intro b hb
-  have hne : b ≠ a := fun h => hb (h ▸ ha)
-  exact Function.update_of_ne hne v m
+    Modifies F m (Function.update m a v) :=
+  fun b hb => Function.update_of_ne (fun h : b = a => hb (h ▸ ha)) v m
 
 private theorem modifies_step_update {F : Finset ℕ} {m₁ m₂ : ℕ → ℕ} {a : ℕ}
     (h : Modifies F m₁ m₂) (ha : a ∈ F) (v : ℕ) :
@@ -406,10 +396,7 @@ private theorem prefixSum_succ {k j : ℕ} (hj : j < k) (f : Fin k → ℕ) :
 /-- `prefixSum` up to `k` is the full `Finset.univ` sum. -/
 private theorem prefixSum_full {k : ℕ} (f : Fin k → ℕ) :
     prefixSum f k = ∑ b : Fin k, f b := by
-  unfold prefixSum
-  refine Finset.sum_congr ?_ fun _ _ => rfl
-  ext b
-  simp
+  simp [prefixSum]
 
 /-- `prefixSum` is monotone in its cutoff `j`. -/
 private theorem prefixSum_mono {k : ℕ} (f : Fin k → ℕ) {i j : ℕ} (hle : i ≤ j) :
@@ -517,8 +504,7 @@ private theorem degInnerLoop_exec {w wb db str k t : ℕ} {W : Fin k → Fin k �
     have hv_fit : Fits w (v_val + 1) := hdEnd.of_le (by omega)
     have hread : q.mem (wb + u.val * str + v_val) = W u v := hqmem ▸ hmat u v
     rw [hv_eq] at hqval1
-    unfold degInnerBody
-    wram_exec [hqf.one_eq, hqa1, hv_eq, hread, hqval1, hcell_fit, hsum_fit, hv_fit]
+    wram_exec [degInnerBody, hqf.one_eq, hqa1, hv_eq, hread, hqval1, hcell_fit, hsum_fit, hv_fit]
     refine ⟨⟨by struct_frame hqf, by wram_simp [hqu], by wram_simp [hqtot],
       by wram_simp [hqa1], by wram_simp; omega, ?_, hqmem⟩, by wram_simp [hv_eq]; omega⟩
     wram_simp [prefixSum_succ hv_lt (W u)]; rfl
@@ -559,8 +545,7 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
     have hu_lt : u_val < k := by simpa [Cond.holds_lt, hu_eq, hyf.activeK_eq] using hc
     let u : Fin k := ⟨u_val, hu_lt⟩
     obtain ⟨hmul_fit, hrow_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt hu_lt)
-    unfold degOuterBody
-    wram_exec [hyf.stride_eq, hyf.wBase_eq, hu_eq, hmul_fit, hrow_fit]
+    wram_exec [degOuterBody, hyf.stride_eq, hyf.wBase_eq, hu_eq, hmul_fit, hrow_fit]
     wram_call (degInnerLoop_exec u hstr hwEnd hdEnd htot hymat (by struct_frame hyf)
       (by wram_simp [hu_eq]; rfl) (by wram_simp; rfl) (by wram_simp) (by wram_simp))
       with q ⟨hqf, hqu, hqtot, hval1, hqmem⟩
@@ -587,8 +572,7 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
     · have hau : a.val ≠ u_val := Fin.val_ne_of_ne hne
       rw [Function.update_of_ne (by omega : db + a.val ≠ db + u_val), hqm]
       exact hydeg a (by rw [hu_eq]; omega)
-  unfold computeDegreesAndTotal
-  wram_exec [h1]
+  wram_exec [computeDegreesAndTotal, h1]
   refine WP.name fun x₀ hx₀_eq => ?_
   have hx₀ : OuterInv x₀ := by
     subst hx₀_eq
@@ -805,10 +789,7 @@ private theorem mergeStepMatrix_zero {k : ℕ} {W : Fin k → Fin k → ℕ} (hW
 private theorem mergeStepMatrix_full {k : ℕ} (W : Fin k → Fin k → ℕ) (u v : Fin k)
     (i j : Fin k) :
     mergeStepMatrix W u v k i j = mergePair W u v i j := by
-  unfold mergeStepMatrix
-  have hj : ¬ (k ≤ j.val) := Nat.not_le_of_lt j.isLt
-  have hi : ¬ (k ≤ i.val) := Nat.not_le_of_lt i.isLt
-  simp [hj, hi]
+  simp [mergeStepMatrix, Nat.not_le_of_lt i.isLt, Nat.not_le_of_lt j.isLt]
 
 private theorem mergeStepMatrix_step_eq_of_mem {k : ℕ} (W : Fin k → Fin k → ℕ) (u v : Fin k)
     {c : ℕ} (hc : c = u.val ∨ c = v.val) (i j : Fin k) :
@@ -877,8 +858,7 @@ private theorem compactStepMatrix_step_eq_of_eq {m : ℕ} (W₁ : Fin (m + 1) �
   subst hc
   have aux {a b : Fin m} :
       (a.val = v.val ∧ b.val ≠ v.val ∧ v.val + 1 ≤ b.val) ↔
-        (a.val = v.val ∧ b.val ≠ v.val ∧ v.val ≤ b.val) :=
-    ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩, fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by omega⟩⟩
+        (a.val = v.val ∧ b.val ≠ v.val ∧ v.val ≤ b.val) := by omega
   simp only [compactStepMatrix, aux]
 
 private theorem compactStepMatrix_succ {m : ℕ} {W₁ : Fin (m + 1) → Fin (m + 1) → ℕ}
@@ -997,8 +977,7 @@ theorem uScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
   have hlo : prefixSum (rowDeg W) u.val ≤ r_val := by rw [← degBefore_eq_prefixSum]; omega
   have hhi : r_val < prefixSum (rowDeg W) u.val + rowDeg W u := by
     rw [← degBefore_eq_prefixSum]; omega
-  unfold uScan
-  wram_exec [hrem, h1, hdBase, hmem0, hr1_fit, hdb0_fit]
+  wram_exec [uScan, hrem, h1, hdBase, hmem0, hr1_fit, hdb0_fit]
   wram_call (scanThresholdLoop_exec db (tgt := u) (by decide) hlo hhi hr1_fit
     (hdEnd.of_le (by have := u.isLt; omega)) (hdEnd.of_le (by have := u.isLt; omega))
     u.val _ (by wram_simp [h1]) (by wram_simp [hdBase]) (by wram_simp)
@@ -1043,8 +1022,7 @@ theorem vScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
   have hm0 : x.mem (wb + u.val * str) = W u ⟨0, hk_pos⟩ := by simpa using hmat u ⟨0, hk_pos⟩
   have hlo : prefixSum (W u) v.val ≤ rem_u := by rw [← weightBefore_eq_prefixSum]; omega
   have hhi : rem_u < prefixSum (W u) v.val + W u v := by rw [← weightBefore_eq_prefixSum]; omega
-  unfold vScan
-  wram_exec [huReg, hstride, hwBase, hm0, hmul_fit, hrow_fit]
+  wram_exec [vScan, huReg, hstride, hwBase, hm0, hmul_fit, hrow_fit]
   wram_call (scanThresholdLoop_exec (wb + u.val * str) (tgt := v) (by decide) hlo hhi
     hrem1_fit (hdEnd.of_le (by have := v.isLt; omega))
     (hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr u v)))
@@ -1103,8 +1081,8 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     (matAddr_ne_degAddr hstr hdisj u v v).symm
   have hdu_mem : x.mem (db + u.val) = rowDeg W u := hws.2 u
   have hdv_mem : x.mem (db + v.val) = rowDeg W v := hws.2 v
-  unfold phaseADegrees
-  wram_exec [h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
+  wram_exec [phaseADegrees,
+    h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
     hS1_fit, hS2_eq, hS2_fit, hdu_addr_fit, hdv_addr_fit, hdu_sub_fit, hdv_sub_fit,
     hdu_new_eq, hdu_new_fit]
   refine ⟨?_, ?_, ?_,
@@ -1152,8 +1130,8 @@ private theorem phaseAPtrs_exec {w wb db str m t : ℕ}
       y.regs idx = 0 := by
   obtain ⟨hmul_u_fit, hrow_u_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt u.isLt)
   obtain ⟨hmul_v_fit, hrow_v_fit⟩ := rowBase_fits hwEnd (Nat.le_of_lt v.isLt)
-  unfold phaseAPtrs
-  wram_exec [hf.zero_eq, hf.wBase_eq, hf.stride_eq, huReg, hvReg, hmul_u_fit, hrow_u_fit,
+  wram_exec [phaseAPtrs,
+    hf.zero_eq, hf.wBase_eq, hf.stride_eq, huReg, hvReg, hmul_u_fit, hrow_u_fit,
     hmul_v_fit, hrow_v_fit, hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr v u))]
   refine ⟨?_, fun i => ?_, fun i j => ?_, by struct_frame hf, by wram_simp,
     by wram_simp [huReg], by wram_simp [hvReg], by wram_simp, by wram_simp, by wram_simp⟩
@@ -1238,8 +1216,7 @@ private theorem mergeLoop_exec {w wb db str m t : ℕ}
           simpa [mergeStepMatrix, c, hidx_eq, hc_ne_u, hc_ne_v] using hymat u c
         have hne_uc_vc : wb + u.val * str + c_val ≠ wb + v.val * str + c_val :=
           fun h => huv (matAddr_inj hstr (i₁ := u) (j₁ := c) (i₂ := v) (j₂ := c) h).1
-        unfold mergeUpdate
-        wram_exec [hyf.zero_eq, hyf.one_eq, hyf.wBase_eq, hyf.stride_eq,
+        wram_exec [mergeUpdate, hyf.zero_eq, hyf.one_eq, hyf.wBase_eq, hyf.stride_eq,
           hyu, hyv, hya1, hya2, hidx_eq, hcu, hcv, hne_uc_vc, hread_vc, hread_uc,
           hvc_fit, huc_fit, hsum_fit, hcmul_fit, hcrow_fit, hcv_fit, hcu_fit, hc1_fit]
         refine ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyu],
@@ -1316,8 +1293,8 @@ private theorem compactLoop_exec {w wb db str m t : ℕ}
       have hcv_fit : Fits w (wb + c_val * str + v.val) :=
         hwEnd.of_le (Nat.le_of_lt (matAddr_lt_end hstr c.castSucc v))
       have hread_mc : y.mem (wb + m * str + c_val) = W₁ (Fin.last m) c.castSucc := hyrowm c
-      unfold compactUpdate
-      wram_exec [hyf.one_eq, hyf.wBase_eq, hyf.stride_eq, hyv, hya1, hya2, hidx_eq, hcv,
+      wram_exec [compactUpdate,
+        hyf.one_eq, hyf.wBase_eq, hyf.stride_eq, hyv, hya1, hya2, hidx_eq, hcv,
         hread_mc, hmc_fit, hvc_fit, hcmul_fit, hcrow_fit, hcv_fit, hc1_fit]
       refine ⟨⟨by struct_frame hyf, by wram_simp [hytot], by wram_simp [hyv],
         by wram_simp [hya1], by wram_simp [hya2], by wram_simp; omega,
@@ -1377,8 +1354,7 @@ private theorem compactPhase_exec {w wb db str m t : ℕ}
   have hdm_fit : Fits w (db + m) := hdEnd.of_le (by omega)
   have hdv_fit : Fits w (db + v.val) := hdEnd.of_le (by omega)
   have hread_dm : x.mem (db + m) = rowDeg W₁ (Fin.last m) := hws1.2 (Fin.last m)
-  unfold compactSetup
-  wram_exec [hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
+  wram_exec [compactSetup, hf.wBase_eq, hf.dBase_eq, hf.stride_eq, hf.activeK_eq, hvReg,
     hread_dm, hdm_fit, hdv_fit, hmmul_fit, hmrow_fit, hvmul_fit, hvrow_fit]
   refine WP.name fun x₁ hx₁_eq => ?_
   have hx₁_mem : x₁.mem = Function.update x.mem (db + v.val) (rowDeg W₁ (Fin.last m)) := by
@@ -1432,8 +1408,7 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
   have hdisj_m : wb + str * m ≤ db ∨ db + m ≤ wb := by omega
   have hwEnd_m : Fits w (wb + str * m) := hwEnd.of_le (by omega)
   have hdEnd_m : Fits w (db + m) := hdEnd.of_le (by omega)
-  unfold postRandStep
-  wram_exec
+  wram_exec [postRandStep]
   wram_call (uScan_exec hsamp h0 h1 hwBase hdBase hstride hactiveK htotS hrem hdEnd htot hws.2)
     with y1 ⟨hm1, h1_0, h1_1, h1_wb, h1_db, h1_str, h1_k, h1_t, h1_tot, h1_u, h1_rem⟩
   wram_call (vScan_exec hsamp h1_0 h1_1 h1_wb h1_db h1_str h1_k h1_tot h1_u h1_rem
@@ -1520,13 +1495,8 @@ private theorem contractStep_law_zero {w wb db str t m : ℕ}
     simp only [Op.eval_bin, BinOp.eval, hst.regs_activeK, h1, Nat.add_sub_cancel]
     exact Data.put_of_fits (hst.fits_dEnd.of_le (by omega))
   have hws_next : HoldsWorkspace x_next.mem wb db str (contractMatrix W 0 (Fin.last m)) :=
-    ⟨fun i j => by
-      have hw1 : x.mem (wb + i.val * str + j.val) = W i.castSucc j.castSucc :=
-        hst.workspace.1 i.castSucc j.castSucc
-      change x.mem (wb + i.val * str + j.val) = _; rw [hw1, hW_zero, hcm_zero],
-     fun i => by
-      have hw2 : x.mem (db + i.val) = rowDeg W i.castSucc := hst.workspace.2 i.castSucc
-      change x.mem (db + i.val) = _; rw [hw2, hdeg_zero]; unfold rowDeg; simp [hW_zero]⟩
+    ⟨fun i j => (hst.workspace.1 i.castSucc j.castSucc).trans (by rw [hW_zero, hcm_zero]),
+     fun i => (hst.workspace.2 i.castSucc).trans (by simp [rowDeg, hW_zero, hcm_zero])⟩
   have hst_next : ContractState w wb db str m t (contractMatrix W 0 (Fin.last m)) x_next :=
     ⟨by wram_simp [x_next, hst.regs_wBase], by wram_simp [x_next, hst.regs_dBase],
       by wram_simp [x_next, hst.regs_stride], by wram_simp [x_next],
@@ -1810,11 +1780,9 @@ theorem contractDownToAt_spec {r n w wb db str k t : ℕ} (hr : 16 ≤ r)
     rcases hsup₀ z₀ hz₀ with ⟨ht0, hmod0, W', part', hC', hst'⟩
     exact ⟨ht0, hmod0, fun j hj => Data.extend_castLE_regs_of_le (hrs := hr) z₀.1 x j hj,
       W', part', hC', by rwa [Data.comap_extend hf]⟩
-  · rw [ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
-    convert hsurv₀ B hmin hBnt hBmin using 2
-    ext z; change SurvivalPost W₀ wb db str t (pullbackCut part B) ((z.1.extend f x).comap f) ↔
-      SurvivalPost W₀ wb db str t (pullbackCut part B) z.1
-    rw [Data.comap_extend hf]
+  · simp only [ProbComp.eval_map, PMF.toOuterMeasure_map_apply, Set.preimage, Set.mem_ofPred_eq, f,
+      Data.comap_extend hf]
+    exact hsurv₀ B hmin hBnt hBmin
 
 end Contract
 

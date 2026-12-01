@@ -120,30 +120,25 @@ private theorem monotone_fold_max {α : Type*} (b : ℝ) (g : α → ℝ) :
 
 private theorem fold_max_union {α : Type*} [DecidableEq α] (b : ℝ) (g : α → ℝ) (A B : Finset α) :
     (A ∪ B).fold max b g = max (A.fold max b g) (B.fold max b g) := by
-  apply le_antisymm
-  · rw [Finset.fold_max_le]
-    refine ⟨le_max_of_le_left ((Finset.le_fold_max b).2 (Or.inl le_rfl)), fun x hx => ?_⟩
+  refine le_antisymm ((Finset.fold_max_le _).2 ⟨?_, ?_⟩)
+    (max_le (monotone_fold_max b g Finset.subset_union_left)
+      (monotone_fold_max b g Finset.subset_union_right))
+  · exact le_max_of_le_left ((Finset.le_fold_max b).2 (.inl le_rfl))
+  · intro x hx
     rcases Finset.mem_union.mp hx with hA | hB
-    · exact le_max_of_le_left ((Finset.le_fold_max (g x)).2 (Or.inr ⟨x, hA, le_rfl⟩))
-    · exact le_max_of_le_right ((Finset.le_fold_max (g x)).2 (Or.inr ⟨x, hB, le_rfl⟩))
-  · exact max_le (monotone_fold_max b g Finset.subset_union_left)
-      (monotone_fold_max b g Finset.subset_union_right)
+    · exact le_max_of_le_left ((Finset.le_fold_max (g x)).2 (.inr ⟨x, hA, le_rfl⟩))
+    · exact le_max_of_le_right ((Finset.le_fold_max (g x)).2 (.inr ⟨x, hB, le_rfl⟩))
 
 private theorem isSubmodular_fold_max {α : Type*} [DecidableEq α] (b : ℝ) (g : α → ℝ) :
-    Submodular.IsSubmodular fun T : Finset α => T.fold max b g := by
-  intro A B
-  have hU := fold_max_union b g A B
-  have hI : (A ∩ B).fold max b g ≤ min (A.fold max b g) (B.fold max b g) :=
-    le_min (monotone_fold_max b g Finset.inter_subset_left)
-      (monotone_fold_max b g Finset.inter_subset_right)
-  have hsum := max_add_min (A.fold max b g) (B.fold max b g)
-  linarith
+    Submodular.IsSubmodular fun T : Finset α => T.fold max b g := fun A B => by
+  linarith [fold_max_union b g A B, max_add_min (A.fold max b g) (B.fold max b g),
+    le_min (monotone_fold_max b g (Finset.inter_subset_left (s₁ := A) (s₂ := B)))
+      (monotone_fold_max b g (Finset.inter_subset_right (s₁ := A) (s₂ := B)))]
 
 private theorem fold_max_sub_eq_sub_fold_min {α : Type*} (v : ℝ) (c : α → ℝ) (u : Finset α) :
     u.fold max 0 (fun x => v - c x) = v - u.fold min v c := by
   induction u using Finset.cons_induction with
-  | empty =>
-      simp only [Finset.fold_empty, sub_self]
+  | empty => simp
   | cons x u' hx ih =>
       rw [Finset.fold_cons hx, Finset.fold_cons hx, ih]
       rcases le_total (c x) (u'.fold min v c) with h | h
@@ -183,9 +178,16 @@ theorem secondPrice_def [Fintype ι] [DecidableEq ι] (j : J) (s : ∀ i, S i) (
 theorem secondPrice_update_self [Fintype ι] [DecidableEq ι] (j : J) (s : ∀ i, S i) (i : ι)
     (a : S i) :
     G.secondPrice j (Function.update s i a) i = G.secondPrice j s i := by
-  unfold secondPrice
-  refine Finset.fold_congr fun i' hi' => ?_
-  rw [Function.update_of_ne (Finset.ne_of_mem_erase hi')]
+  exact Finset.fold_congr fun i' hi' =>
+    congrArg (G.serviceCost j i') (Function.update_of_ne (Finset.ne_of_mem_erase hi') a s)
+
+private theorem fold_min_eq_inf' {α : Type*} {s : Finset α} (hne : s.Nonempty) (b : ℝ)
+    (g : α → ℝ) (hle : ∀ x ∈ s, g x ≤ b) : s.fold min b g = s.inf' hne g := by
+  let ⟨x₀, hx₀⟩ := hne
+  exact le_antisymm
+    (Finset.le_inf' hne _ fun x hx => (Finset.fold_min_le (g x)).2 (.inr ⟨x, hx, le_rfl⟩))
+    ((Finset.le_fold_min _).2 ⟨(Finset.inf'_le _ hx₀).trans (hle x₀ hx₀),
+      fun _ hx => Finset.inf'_le _ hx⟩)
 
 /-- Under Section 19.4.1's normalization `serviceCost j i' a ≤ value j` and at least one competing
 provider `i' ≠ i`, `secondPrice j s i` is literally `min_{i' ≠ i} c_{j, s_{i'}}`
@@ -194,13 +196,8 @@ theorem secondPrice_eq_inf' [Fintype ι] [DecidableEq ι] (j : J) (s : ∀ i, S 
     (hne : (Finset.univ.erase i).Nonempty)
     (hle : ∀ i' (a : S i'), G.serviceCost j i' a ≤ G.value j) :
     G.secondPrice j s i =
-      (Finset.univ.erase i).inf' hne fun i' => G.serviceCost j i' (s i') := by
-  apply le_antisymm
-  · refine Finset.le_inf' hne _ fun i' hi' => ?_
-    exact (Finset.fold_min_le (G.serviceCost j i' (s i'))).2 (Or.inr ⟨i', hi', le_rfl⟩)
-  · rw [secondPrice, Finset.le_fold_min]
-    obtain ⟨i₀, hi₀⟩ := hne
-    exact ⟨(Finset.inf'_le _ hi₀).trans (hle i₀ (s i₀)), fun i' hi' => Finset.inf'_le _ hi'⟩
+      (Finset.univ.erase i).inf' hne fun i' => G.serviceCost j i' (s i') :=
+  fold_min_eq_inf' hne _ _ fun i' _ => hle i' (s i')
 
 /-- Profit earned by provider `i` from client `j` at profile `s`: `max 0 (p_{ij}(s) - c_{j, s_i})`.
 If `i` is the unique lowest-cost provider (with `c_{j, s_i} < p_{ij}(s)`), `i` serves `j` at price
@@ -260,17 +257,9 @@ theorem socialWelfare_eq_sum_sub_inf' [Fintype ι] [Nonempty ι] [Fintype J] (s 
     G.socialWelfare (profileSet s) =
       ∑ j : J,
         (G.value j - Finset.univ.inf' Finset.univ_nonempty fun i => G.serviceCost j i (s i)) := by
-  unfold socialWelfare clientSurplus
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [fold_profileSet, fold_max_sub_eq_sub_fold_min]
-  congr 1
-  apply le_antisymm
-  · refine Finset.le_inf' Finset.univ_nonempty _ fun i hi => ?_
-    exact (Finset.fold_min_le (G.serviceCost j i (s i))).2 (Or.inr ⟨i, hi, le_rfl⟩)
-  · rw [Finset.le_fold_min]
-    obtain ⟨i₀⟩ := ‹Nonempty ι›
-    exact ⟨(Finset.inf'_le _ (Finset.mem_univ i₀)).trans (hle j i₀ (s i₀)),
-      fun i hi => Finset.inf'_le _ hi⟩
+  rw [clientSurplus, fold_profileSet, fold_max_sub_eq_sub_fold_min,
+    fold_min_eq_inf' Finset.univ_nonempty _ _ fun i _ => hle j i (s i)]
 
 /-- Embedding of the competitive facility location game as a `UtilityGame` ([TardosWexler2007],
 Section 19.4.3, p. 505). -/
@@ -326,49 +315,31 @@ private theorem clientProfit_eq_clientSurplus_sub [Fintype ι] [DecidableEq ι] 
   unfold clientProfit secondPrice clientSurplus
   rw [fold_profileSet, fold_profileWithout, fold_max_sub_eq_sub_fold_min,
     fold_max_sub_eq_sub_fold_min]
-  dsimp only
-  have hfold : (Finset.univ.fold min (G.value j) fun i' => G.serviceCost j i' (s i')) =
-      min (G.serviceCost j i (s i))
-        ((Finset.univ.erase i).fold min (G.value j) fun i' => G.serviceCost j i' (s i')) := by
-    conv_lhs => rw [← Finset.insert_erase (Finset.mem_univ i)]
-    exact Finset.fold_insert (Finset.notMem_erase i Finset.univ)
-  rw [hfold]
-  let m := (Finset.univ.erase i).fold min (G.value j) fun i' => G.serviceCost j i' (s i')
-  change max 0 (m - G.serviceCost j i (s i)) =
-    (G.value j - min (G.serviceCost j i (s i)) m) - (G.value j - m)
+  set m := (Finset.univ.erase i).fold min (G.value j) fun i' => G.serviceCost j i' (s i')
+  rw [← Finset.insert_erase (Finset.mem_univ i), Finset.fold_insert (Finset.notMem_erase i _)]
   rcases le_total (G.serviceCost j i (s i)) m with h | h
-  · rw [min_eq_left h, max_eq_right (by linarith)]
-    ring
-  · rw [min_eq_right h, max_eq_left (by linarith)]
-    ring
+  · linarith [min_eq_left h, max_eq_right (sub_nonneg.mpr h)]
+  · linarith [min_eq_right h, max_eq_left (sub_nonpos.mpr h)]
 
 /-- Client-by-client budget bound: across all providers `i`, total profit extracted from client `j`
 never exceeds `j`'s social surplus (at most one lowest-cost provider earns positive profit). -/
 private theorem sum_clientProfit_le_clientSurplus [Fintype ι] [DecidableEq ι] (j : J)
     (s : ∀ i, S i) :
     ∑ i : ι, G.clientProfit j s i ≤ G.clientSurplus j (profileSet s) := by
-  by_cases hne : Nonempty ι
+  have hsurp (T) : 0 ≤ G.clientSurplus j T := (Finset.le_fold_max 0).2 (.inl le_rfl)
+  rcases isEmpty_or_nonempty ι with _ | _
+  · simpa only [Finset.univ_eq_empty, Finset.sum_empty] using hsurp (profileSet s)
   · obtain ⟨i₀, _, hi₀⟩ :=
       Finset.exists_min_image Finset.univ (fun i => G.serviceCost j i (s i)) Finset.univ_nonempty
-    have hzero : ∀ i ∈ Finset.univ.erase i₀, G.clientProfit j s i = 0 := by
-      intro i hi
+    have hzero (i) (hi : i ∈ Finset.univ.erase i₀) : G.clientProfit j s i = 0 := by
       have hne_i : i₀ ∈ Finset.univ.erase i :=
         Finset.mem_erase.mpr ⟨(Finset.ne_of_mem_erase hi).symm, Finset.mem_univ i₀⟩
       have hsec_le : G.secondPrice j s i ≤ G.serviceCost j i₀ (s i₀) :=
-        (Finset.fold_min_le (G.serviceCost j i₀ (s i₀))).2 (Or.inr ⟨i₀, hne_i, le_rfl⟩)
-      have hmin_le : G.serviceCost j i₀ (s i₀) ≤ G.serviceCost j i (s i) :=
-        hi₀ i (Finset.mem_univ i)
-      rw [clientProfit_def, max_eq_left (by linarith)]
+        (Finset.fold_min_le (G.serviceCost j i₀ (s i₀))).2 (.inr ⟨i₀, hne_i, le_rfl⟩)
+      rw [clientProfit_def, max_eq_left (sub_nonpos.mpr (hsec_le.trans (hi₀ i (mem_univ i))))]
     rw [← Finset.add_sum_erase Finset.univ (fun i => G.clientProfit j s i) (Finset.mem_univ i₀),
       Finset.sum_eq_zero hzero, add_zero, clientProfit_eq_clientSurplus_sub]
-    have hnonneg : 0 ≤ G.clientSurplus j (profileWithout s i₀) := by
-      unfold clientSurplus
-      exact (Finset.le_fold_max 0).2 (Or.inl le_rfl)
-    linarith
-  · have hEmpty : IsEmpty ι := not_nonempty_iff.mp hne
-    simp only [Finset.univ_eq_empty, Finset.sum_empty]
-    unfold clientSurplus
-    exact (Finset.le_fold_max 0).2 (Or.inl le_rfl)
+    linarith [hsurp (profileWithout s i₀)]
 
 /-- Social welfare in the competitive facility location game is monotone ([TardosWexler2007],
 Theorem 19.18, p. 505). -/
@@ -410,24 +381,17 @@ theorem profit_sub_profit_eq [Fintype ι] [DecidableEq ι] [Fintype J] (s : ∀ 
     (a : S i) :
     G.profit i (Function.update s i a) - G.profit i s =
       G.socialWelfare (profileSet (Function.update s i a)) - G.socialWelfare (profileSet s) := by
-  have hmarg : ∀ k (s' : ∀ l, S l),
-      G.toUtilityGame.utility k s' =
-        G.toUtilityGame.profileValue s' - G.toUtilityGame.socialValue (profileWithout s' k) := by
-    intro k s'
-    simp only [toUtilityGame_utility, profit_def, toUtilityGame_profileValue,
-      toUtilityGame_socialValue, socialWelfare, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun j _ => G.clientProfit_eq_clientSurplus_sub j s' k
+  classical
   simpa only [toUtilityGame_utility, toUtilityGame_profileValue] using
-    IsBasic.utility_sub_utility_eq hmarg s i a
+    IsBasic.utility_sub_utility_eq (G := G.toUtilityGame)
+      G.isBasic_toUtilityGame.utility_eq_marginal s i a
 
 /-- **Theorem 19.16** ([TardosWexler2007], p. 503): the competitive facility location game is an
 exact potential game with social welfare `V(s)` as potential (`-V(s)` for `toCostGame`). -/
 theorem isExactPotential [Fintype ι] [DecidableEq ι] [Fintype J] :
-    G.toCostGame.IsExactPotential (fun s => -G.socialWelfare (profileSet s)) := by
-  intro s i a
+    G.toCostGame.IsExactPotential (fun s => -G.socialWelfare (profileSet s)) := fun s i a => by
   simp only [toCostGame_cost]
-  have h := G.profit_sub_profit_eq s i a
-  linarith
+  linarith [G.profit_sub_profit_eq s i a]
 
 /-- **Corollary 19.17 (existence)** ([TardosWexler2007], p. 504): every finite nonempty competitive
 facility location game admits a pure Nash equilibrium. -/
@@ -523,13 +487,10 @@ private theorem socialWelfare_twoByTwoTight (b₀ b₁ : Bool) :
     twoByTwoTight.socialWelfare (profileSet ![b₀, b₁]) =
       (if !b₀ || b₁ then 1 else 0) + (if b₀ then 1 else 0) := by
   unfold socialWelfare clientSurplus
-  rw [Fin.sum_univ_two, fold_profileSet, fold_profileSet]
-  have huniv : (Finset.univ : Finset (Fin 2)) = {0, 1} := by decide
-  have h01 : (0 : Fin 2) ≠ 1 := by decide
-  rw [huniv, Finset.fold_insert (by simp only [mem_singleton, h01, not_false_eq_true]),
-    Finset.fold_singleton,
-    Finset.fold_insert (by simp only [mem_singleton, h01, not_false_eq_true]),
-    Finset.fold_singleton]
+  have huniv : (Finset.univ : Finset (Fin 2)) = {0, 1} := rfl
+  rw [Fin.sum_univ_two, fold_profileSet, fold_profileSet, huniv,
+    Finset.fold_insert (by decide), Finset.fold_singleton,
+    Finset.fold_insert (by decide), Finset.fold_singleton]
   cases b₀ <;> cases b₁ <;> norm_num [twoByTwoTight]
 
 private theorem neg_le_neg_of_fin_two_bool_update (f : (Fin 2 → Bool) → ℝ)
@@ -554,19 +515,14 @@ theorem exists_competitiveFacilityLocation_poa_eq_two :
       G.toCostGame.IsPureNash s ∧
       0 < G.socialWelfare (profileSet s) ∧
       G.socialWelfare (profileSet o) = 2 * G.socialWelfare (profileSet s) := by
-  refine ⟨twoByTwoTight, ![false, false], ![true, true], ?_, ?_, ?_, ?_⟩
-  · intro j i b
-    fin_cases j <;> fin_cases i <;> cases b <;> norm_num [twoByTwoTight]
-  · have hpot := twoByTwoTight.isExactPotential.isGeneralizedOrdinalPotential
-    apply hpot.isPureNash_of_forall_update_le
-    refine neg_le_neg_of_fin_two_bool_update
-      (fun s => twoByTwoTight.socialWelfare (profileSet s)) ?_ ?_
-    · rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]; norm_num
-    · rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]; norm_num
-  · rw [socialWelfare_twoByTwoTight]
-    norm_num
-  · rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]
-    norm_num
+  refine ⟨twoByTwoTight, ![false, false], ![true, true],
+    fun j i b => by fin_cases j <;> fin_cases i <;> cases b <;> norm_num [twoByTwoTight],
+    twoByTwoTight.isExactPotential.isGeneralizedOrdinalPotential.isPureNash_of_forall_update_le
+      (neg_le_neg_of_fin_two_bool_update (fun s => twoByTwoTight.socialWelfare (profileSet s))
+        (by rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]; norm_num)
+        (by rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]; norm_num)),
+    by rw [socialWelfare_twoByTwoTight]; norm_num,
+    by rw [socialWelfare_twoByTwoTight, socialWelfare_twoByTwoTight]; norm_num⟩
 
 /-! ## Facility opening costs (Section 19.5.3 and Exercise 19.17) -/
 
@@ -609,30 +565,20 @@ theorem isBasic_withOpeningCost [Fintype ι] [DecidableEq ι] [∀ i, DecidableE
     (openingCost : ∀ i, S i → ℝ) :
     (G.withOpeningCost openingCost).IsBasic where
   isSubmodular := by
-    have h1 := G.isBasic_toUtilityGame.isSubmodular
-    have h2 : Submodular.IsSubmodular (fun T : Finset (Σ i, S i) =>
-        ∑ x ∈ T, -openingCost x.1 x.2) :=
-      Submodular.isSubmodular_modularSum fun x : Σ i, S i => -openingCost x.1 x.2
-    have hadd := h1.add h2
-    convert hadd using 1
+    convert G.isBasic_toUtilityGame.isSubmodular.add
+      (Submodular.isSubmodular_modularSum fun x : Σ i, S i => -openingCost x.1 x.2) using 1
     ext T
-    simp only [withOpeningCost_socialValue, toUtilityGame_socialValue, Finset.sum_neg_distrib,
-      sub_eq_add_neg]
+    simp [Submodular.modularSum, Finset.sum_neg_distrib, sub_eq_add_neg]
   sum_utility_le s := by
-    simp only [withOpeningCost_utility, withOpeningCost_profileValue, Finset.sum_sub_distrib]
-    have h := G.isBasic_toUtilityGame.sum_utility_le s
-    simp only [toUtilityGame_utility, toUtilityGame_profileValue] at h
-    linarith
+    simpa only [toUtilityGame_utility, toUtilityGame_profileValue, withOpeningCost_utility,
+      withOpeningCost_profileValue, Finset.sum_sub_distrib, sub_le_sub_iff_right] using
+      G.isBasic_toUtilityGame.sum_utility_le s
   utility_eq_marginal i s := by
-    simp only [withOpeningCost_utility, withOpeningCost_profileValue, withOpeningCost_socialValue,
-      sum_profileWithout]
     have h := G.isBasic_toUtilityGame.utility_eq_marginal i s
-    simp only [toUtilityGame_utility, toUtilityGame_profileValue, toUtilityGame_socialValue] at h
-    have hsum : (∑ k : ι, openingCost k (s k)) -
-        ∑ j ∈ Finset.univ.erase i, openingCost j (s j) = openingCost i (s i) := by
-      rw [← Finset.add_sum_erase Finset.univ (fun k => openingCost k (s k)) (Finset.mem_univ i)]
-      ring
-    linarith
+    simp only [toUtilityGame_utility, toUtilityGame_profileValue, toUtilityGame_socialValue,
+      withOpeningCost_utility, withOpeningCost_profileValue, withOpeningCost_socialValue,
+      sum_profileWithout] at h ⊢
+    linarith [Finset.add_sum_erase Finset.univ (fun k => openingCost k (s k)) (Finset.mem_univ i)]
 
 /-- **Exercise 19.17(b)** ([TardosWexler2007], p. 515): at any pure Nash equilibrium `s` of the
 facility location game with opening costs `f`, the net social welfare of any profile `o` is at most
@@ -646,16 +592,13 @@ theorem netWelfare_le_two_mul_add_openingCost_of_isPureNash [Fintype ι] [Decida
   rw [isPureNash_toCostGame_iff] at hs
   have hdev :=
     G.isValid_toUtilityGame.profileValue_sub_le_sum_deviation G.monotone_socialWelfare s o
-  simp only [toUtilityGame_profileValue, toUtilityGame_utility] at hdev
   have hbud := G.isValid_toUtilityGame.sum_utility_le s
-  simp only [toUtilityGame_profileValue, toUtilityGame_utility] at hbud
   have hne : ∑ i, (G.profit i (Function.update s i (o i)) - openingCost i (o i)) ≤
-      ∑ i, (G.profit i s - openingCost i (s i)) := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    have hi := hs i (o i)
-    simpa only [withOpeningCost_utility, Function.update_self] using hi
-  rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib] at hne
-  simp only [withOpeningCost_profileValue]
+      ∑ i, (G.profit i s - openingCost i (s i)) :=
+    Finset.sum_le_sum fun i _ => by
+      simpa only [withOpeningCost_utility, Function.update_self] using hs i (o i)
+  simp only [toUtilityGame_profileValue, toUtilityGame_utility, Finset.sum_sub_distrib,
+    withOpeningCost_profileValue] at hdev hbud hne ⊢
   linarith
 
 /-- Parametrized 2-provider, 1-client instance with opening costs witnessing unbounded price of
@@ -673,15 +616,12 @@ private theorem openingCostTrap_profileValue {M : ℝ} (hM : 1 ≤ M) (b₀ b₁
       (if !b₀ || b₁ then M else 0) - (if !b₀ then M - 1 else 0) := by
   rw [withOpeningCost_profileValue, Fin.sum_univ_two]
   unfold socialWelfare clientSurplus
-  rw [Fintype.sum_unique, fold_profileSet]
-  have huniv : (Finset.univ : Finset (Fin 2)) = {0, 1} := by decide
-  have h01 : (0 : Fin 2) ≠ 1 := by decide
-  rw [huniv, Finset.fold_insert (by simp only [mem_singleton, h01, not_false_eq_true]),
-    Finset.fold_singleton]
+  have huniv : (Finset.univ : Finset (Fin 2)) = {0, 1} := rfl
+  rw [Fintype.sum_unique, fold_profileSet, huniv,
+    Finset.fold_insert (by decide), Finset.fold_singleton]
   cases b₀ <;> cases b₁ <;> norm_num [openingCostTrapGame, openingCostTrapFee]
-  · rw [max_eq_left (by linarith)]; ring
-  · rw [max_eq_left (by linarith)]; ring
-  · linarith
+  all_goals try rw [max_eq_left (by linarith)]
+  all_goals linarith
 
 /-- **Exercise 19.17(a)** ([TardosWexler2007], p. 515): when facilities have nonnegative opening
 costs, no constant price-of-anarchy bound holds — for every `C : ℝ`, there is a 2-provider,
@@ -696,36 +636,20 @@ theorem exists_withOpeningCost_poa_gt (C : ℝ) :
       0 < (G.withOpeningCost f).profileValue s ∧
       C * (G.withOpeningCost f).profileValue s < (G.withOpeningCost f).profileValue o := by
   let M := max 2 (C + 1)
-  have hM2 : 2 ≤ M := le_max_left _ _
-  have hM1 : 1 ≤ M := by linarith
+  have hM1 : 1 ≤ M := le_trans (by norm_num) (le_max_left 2 (C + 1))
   have hMC : C < M := lt_of_lt_of_le (by linarith) (le_max_right 2 (C + 1))
   refine ⟨openingCostTrapGame M, openingCostTrapFee M, ![false, false], ![true, true],
-    ?_, ?_, ?_, ?_, ?_⟩
-  · intro _ i b
-    dsimp only [openingCostTrapGame]
+    fun _ _ b => ?_, fun i b => ?_, ?_, ?_, ?_⟩
+  · dsimp only [openingCostTrapGame]
     split_ifs <;> constructor <;> linarith
-  · intro i b
-    dsimp only [openingCostTrapFee]
+  · dsimp only [openingCostTrapFee]
     split_ifs <;> linarith
-  · have hpot := ((openingCostTrapGame M).isBasic_withOpeningCost
+  · refine ((openingCostTrapGame M).isBasic_withOpeningCost
       (openingCostTrapFee M)).isExactPotential.isGeneralizedOrdinalPotential
-    apply hpot.isPureNash_of_forall_update_le
-    refine neg_le_neg_of_fin_two_bool_update
-      ((openingCostTrapGame M).withOpeningCost (openingCostTrapFee M)).profileValue ?_ ?_
-    · rw [openingCostTrap_profileValue hM1, openingCostTrap_profileValue hM1]
-      simp only [Bool.not_false, Bool.not_true, Bool.true_or, Bool.false_or, ↓reduceIte,
-        Bool.false_eq_true, sub_zero]
-      linarith
-    · rw [openingCostTrap_profileValue hM1, openingCostTrap_profileValue hM1]
-      simp only [Bool.not_false, Bool.true_or, ↓reduceIte]
-      linarith
-  · rw [openingCostTrap_profileValue hM1]
-    simp only [Bool.not_false, Bool.true_or, ↓reduceIte]
-    linarith
-  · rw [openingCostTrap_profileValue hM1, openingCostTrap_profileValue hM1]
-    simp only [Bool.not_false, Bool.not_true, Bool.true_or, Bool.false_or, ↓reduceIte,
-      Bool.false_eq_true, sub_zero]
-    linarith
+      |>.isPureNash_of_forall_update_le (neg_le_neg_of_fin_two_bool_update _ ?_ ?_) <;>
+    simp [openingCostTrap_profileValue hM1]
+  · simp [openingCostTrap_profileValue hM1]
+  · simpa [openingCostTrap_profileValue hM1] using hMC
 
 end OpeningCosts
 

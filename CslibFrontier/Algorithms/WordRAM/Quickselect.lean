@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.Quicksort
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.List.OrderStatistic
 
 /-!
 # In-place randomized quickselect on the word RAM
@@ -143,9 +144,8 @@ private theorem countP_ge_succ_of_prefix {l : List ℕ} {k : ℕ} (hk : k < l.le
       simp only [List.length_take] at hi
       simpa only [List.getElem_take] using h i (by omega) (by omega), List.length_take]
     omega
-  calc k + 1 = (l.take (k + 1)).countP p := htake.symm
-    _ ≤ (l.take (k + 1) ++ l.drop (k + 1)).countP p := by rw [List.countP_append]; omega
-    _ = l.countP p := by rw [List.take_append_drop]
+  rw [← htake]
+  exact (List.take_sublist _ _).countP_le
 
 private theorem countP_le_of_suffix {l : List ℕ} (k : ℕ) {p : ℕ → Bool}
     (h : ∀ i (hi : i < l.length), k ≤ i → p (l[i]'hi) = false) :
@@ -154,10 +154,10 @@ private theorem countP_le_of_suffix {l : List ℕ} (k : ℕ) {p : ℕ → Bool}
     obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hx
     simp only [List.length_drop] at hj
     simp [List.getElem_drop, h (k + j) (by omega) (by omega)]
-  calc l.countP p = (l.take k ++ l.drop k).countP p := by rw [List.take_append_drop]
-    _ = (l.take k).countP p := by rw [List.countP_append, hdrop, add_zero]
-    _ ≤ (l.take k).length := List.countP_le_length
-    _ ≤ k := by simp
+  have hcount := List.countP_append (p := p) (l₁ := l.take k) (l₂ := l.drop k)
+  rw [List.take_append_drop, hdrop, add_zero] at hcount
+  rw [hcount]
+  exact List.countP_le_length.trans (by simp)
 
 /-- If `xs` is a permutation of `ys` partitioned around index `k < ys.length` so that
 `xs[i] ≤ xs[k]` for `i < k` and `xs[k] ≤ xs[i]` for `k < i < xs.length`, then `xs[k]` equals the
@@ -172,26 +172,16 @@ private theorem eq_mergeSort_getElem_of_perm_of_partitioned {xs ys : List ℕ} {
       ys.mergeSort[k]'(by rw [List.length_mergeSort]; exact hk) := by
   have hkx : k < xs.length := hperm.length_eq ▸ hk
   have hks : k < ys.mergeSort.length := (List.length_mergeSort ys).symm ▸ hk
-  have hp_sort : xs.Perm ys.mergeSort := hperm.trans (List.mergeSort_perm ys _).symm
-  have hp_pw := List.pairwise_iff_getElem.mp (List.pairwise_mergeSort' (· ≤ ·) ys)
-  set v := xs[k]'hkx; set s := ys.mergeSort[k]'hks
-  apply Nat.le_antisymm <;> by_contra hnot
-  · have hlt : s < v := Nat.lt_of_not_ge hnot
-    have hge := countP_ge_succ_of_prefix (p := (· < v)) hks fun i hi hik => decide_eq_true <|
-      hik.eq_or_lt.elim (fun h => by subst h; exact hlt) fun h =>
-        (hp_pw i k hi hks h).trans_lt hlt
-    have hle := countP_le_of_suffix (p := (· < v)) k (l := xs) fun i hi hki =>
-      decide_eq_false <| Nat.not_lt.mpr <|
-        hki.eq_or_lt.elim (fun h => by subst h; exact le_rfl) fun h => hright i h hi
-    have := hp_sort.countP_eq (· < v); omega
-  · have hlt : v < s := Nat.lt_of_not_ge hnot
-    have hge := countP_ge_succ_of_prefix (p := (· ≤ v)) hkx fun i _ hik => decide_eq_true <|
-      hik.eq_or_lt.elim (fun h => by subst h; exact le_rfl) (hleft i)
-    have hle := countP_le_of_suffix (p := (· ≤ v)) k (l := ys.mergeSort) fun i hi hki =>
-      decide_eq_false <| Nat.not_le.mpr <|
-        hki.eq_or_lt.elim (fun h => by subst h; exact hlt) fun h =>
-          hlt.trans_le (hp_pw k i hks hi h)
-    have := hp_sort.countP_eq (· ≤ v); omega
+  have hstat : ys.IsOrderStatistic (· ≤ ·) k xs[k] := by
+    refine ⟨hperm.subset (List.getElem_mem hkx), ?_, ?_⟩
+    · rw [← hperm.countP_eq]
+      exact countP_le_of_suffix k fun i hi hki => decide_eq_false fun hn =>
+        hn (hki.eq_or_lt.elim (fun h => by subst h; exact le_rfl) fun h => hright i h hi)
+    · rw [← hperm.countP_eq]
+      exact countP_ge_succ_of_prefix hkx fun i _ hik => decide_eq_true <|
+        hik.eq_or_lt.elim (fun h => by subst h; exact le_rfl) (hleft i)
+  exact hstat.unique (List.isOrderStatistic_getElem_of_perm (List.mergeSort_perm ys _)
+    (List.pairwise_mergeSort' (· ≤ ·) ys) hks)
 
 /-- `logWidth 2 n ≤ w` suffices to fit every address up to `n + 2` for all `n : ℕ`. -/
 private theorem fits_add_two {n w : ℕ} (hw : logWidth 2 n ≤ w) :
@@ -438,8 +428,7 @@ private theorem narrowRange_spec {w vbase n k vlo vlt vgt vhi vpiv : ℕ}
        y.regs hi - y.regs lo = vhi - vgt) := by
   have hcut (t : ℕ) (h₁ : vlt ≤ t) (h₂ : t ≤ vgt) : IsCut vbase n t x.mem :=
     cut_of_between_lt_gt ⟨hlg.1, h₁, h₂, hlg.2.2⟩ hcut_lo hcut_hi hlt_z heq_z hgt_z
-  unfold narrowRange
-  wram_exec [hone, htarget, hlo, hlo1, hhi, hlt_r, hgt_r]
+  wram_exec [narrowRange, hone, htarget, hlo, hlo1, hhi, hlt_r, hgt_r]
   all_goals
     refine ⟨⟨?_, ?_, ?_, hfit, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
     all_goals wram_simp [hone, htarget, hlo, hlo1, hhi, true_or, or_true]
@@ -464,8 +453,7 @@ private theorem partitionAndNarrow_spec {w vbase n k : ℕ} {s₀ : List ℕ} {m
   have hlo : x.regs Quicksort.Reg.lo = vlo := rfl
   have hhi : x.regs Quicksort.Reg.hi = vhi := rfl
   have hfit_end := hI.fits_end; have hhi_end := hI.hi_le_end; have hbase_lo := hI.base_le_lo
-  unfold partitionAndNarrow Quicksort.partInit
-  wram_exec [hlo, hhi, htmp]
+  wram_exec [partitionAndNarrow, Quicksort.partInit, hlo, hhi, htmp]
   refine WP.Exact.name fun p₀ hp₀ => ?_
   have hp₀_inv : Quicksort.PartInv w vlo vhi (x.mem (vlo + off)) p₀.mem p₀ := by
     subst hp₀
@@ -671,8 +659,7 @@ private theorem selectSetup_spec {w : ℕ} {x : Data 16}
       x_init.regs hi = x.regs base + x.regs len ∧
       SelectInv w (x.regs base) (x.regs len) (x.regs rk)
         (memSlice (x.regs base) (x.regs base + x.regs len) x.mem) x.mem x_init := by
-  unfold selectSetup
-  wram_exec
+  wram_exec [selectSetup]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hfit, ?_, ?_, ?_, ?_, .refl _, .refl _ _, fun a b => ?_,
     fun a b => ?_⟩
   all_goals wram_simp
@@ -774,8 +761,8 @@ theorem loadHeader_spec {w k : ℕ} {input : List ℕ} (hfit : InputFits w (k ::
       x_hdr.regs len = input.length := by
   have hfit_len1 : Fits w (input.length + 1) := by
     simpa only [List.length_cons] using hfit.1
-  unfold loadHeader
-  wram_exec [Data.init_regs, Data.init_mem_zero, Data.init_mem_succ, List.getD_cons_zero,
+  wram_exec [loadHeader,
+    Data.init_regs, Data.init_mem_zero, Data.init_mem_succ, List.getD_cons_zero,
     List.length_cons]
   wram_simp
 
@@ -786,8 +773,7 @@ theorem code_out_of_range_spec {w k : ℕ} {input : List ℕ}
       Exec w code (Data.init (k :: input)) y 7 ∧
       y.regs ans = 0 ∧
       y.mem = (Data.init (r := 16) (k :: input)).mem := by
-  unfold code
-  wram_exec
+  wram_exec [code]
   wram_call (loadHeader_spec hfit) with x_hdr ⟨hmem, -, hrk, hlen⟩
   wram_exec [hrk, hlen]
   wram_simp [hmem]

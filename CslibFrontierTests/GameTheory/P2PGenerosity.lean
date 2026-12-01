@@ -24,8 +24,9 @@ Checked finite examples and algebraic witnesses for `CslibFrontier.GameTheory.P2
   equilibrium, whereas `θ_m = 5 / 2 ≥ 2 / (1 - φ)` does).
 * Service differentiation penalty (`Claim 23.2`): `p = 1 / 2` at `α = 2` sustains `x = 1` even
   under `uniformTail 1`.
-* Uniform exclusion tradeoff (`Exercise 23.2`): `z = 1 / 2` rescues `θ_m = 3` yet strictly reduces
-  welfare when `θ_m = 5, α = 2`.
+* Reduced-demand welfare tradeoff (`exclEquilibrium`): scaling demand by `1 - z = 1 / 2` while
+  keeping `uniformTail` rescues `θ_m = 3` yet strictly reduces scaled welfare when `θ_m = 5, α = 2`
+  (Exercise 23.2's type-based peer exclusion remains open in #7789).
 -/
 
 namespace CslibFrontierTests.GameTheory.P2PGenerosity

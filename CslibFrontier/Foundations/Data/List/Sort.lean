@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Renfei Zhou. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Renfei Zhou
+Authors: Renfei Zhou, Samuel Schlesinger, Jonathan Katz
 -/
 
 module
@@ -18,8 +18,11 @@ the exact split position at which `List.orderedInsert (· ≤ ·) a l` inserts `
 `l.erase a` removes `a` when `a ∈ l`, and characterizes the indices `i` whose entry satisfies
 `l[i] < a`.
 
+`List.insertSortedUnique` inserts into a strictly increasing list, skipping an equal entry.
+
 ## Main results
 
+* `List.Pairwise.insertSortedUnique`: insertion without repetition preserves strict ordering.
 * `List.Pairwise.orderedInsert_eq_take_append_drop`: in a sorted list, `orderedInsert (· ≤ ·) a l`
   splits `l` at `l.countP (· < a)` into `l.take k ++ a :: l.drop k`.
 * `List.Pairwise.erase_eq_take_append_drop`: in a sorted list containing `a`, `l.erase a` splits
@@ -30,6 +33,54 @@ the exact split position at which `List.orderedInsert (· ≤ ·) a l` inserts `
 public section
 
 namespace List
+
+/-- Insert `x` before the first larger entry, or keep the list if the first entry at least
+`x` equals `x`. On a strictly increasing list, this inserts without repetition. -/
+@[expose] def insertSortedUnique {α : Type*} [LinearOrder α] (x : α) : List α → List α
+  | [] => [x]
+  | y :: ys =>
+    if x < y then x :: y :: ys
+    else if x = y then y :: ys
+    else y :: insertSortedUnique x ys
+
+/-- The result contains the inserted element and every original entry. -/
+theorem mem_insertSortedUnique {α : Type*} [LinearOrder α] (x z : α) (l : List α) :
+    z ∈ insertSortedUnique x l ↔ z = x ∨ z ∈ l := by
+  induction l with
+  | nil => simp [insertSortedUnique]
+  | cons y ys ih =>
+    simp only [insertSortedUnique]
+    split_ifs with hlt heq
+    · simp
+    · subst heq
+      simp only [mem_cons]
+      tauto
+    · simp only [mem_cons, ih]
+      tauto
+
+/-- This insertion adds at most one list entry. -/
+theorem length_insertSortedUnique_le {α : Type*} [LinearOrder α] (x : α) (l : List α) :
+    (insertSortedUnique x l).length ≤ l.length + 1 := by
+  induction l with
+  | nil => simp [insertSortedUnique]
+  | cons y ys ih =>
+    simp only [insertSortedUnique]
+    split_ifs <;> simp only [length_cons] <;> omega
+
+/-- Inserting without repetition into a strictly increasing list preserves strict order. -/
+theorem Pairwise.insertSortedUnique {α : Type*} [LinearOrder α] {l : List α}
+    (hl : l.Pairwise (· < ·)) (x : α) : (List.insertSortedUnique x l).Pairwise (· < ·) := by
+  induction l with
+  | nil => simp [List.insertSortedUnique]
+  | cons y ys ih =>
+    obtain ⟨hy, hys⟩ := pairwise_cons.mp hl
+    simp only [List.insertSortedUnique]
+    split_ifs with hlt heq
+    · exact pairwise_cons.mpr ⟨fun z hz => (mem_cons.mp hz).elim
+        (fun h => h ▸ hlt) (fun h => hlt.trans (hy z h)), hl⟩
+    · exact hl
+    · exact pairwise_cons.mpr ⟨fun z hz => (mem_insertSortedUnique x z ys).mp hz |>.elim
+        (fun h => h ▸ lt_of_le_of_ne (le_of_not_gt hlt) (Ne.symm heq)) (hy z), ih hys⟩
 
 private theorem countP_lt_eq_zero {α : Type*} [LinearOrder α] {l : List α} {a : α}
     (h : ∀ y ∈ l, a ≤ y) : l.countP (· < a) = 0 :=

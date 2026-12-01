@@ -52,19 +52,22 @@ structure Assign where
 
 namespace Assign
 
+/-- The empty assignment, which the solver's state holds while its assignment is taken out of it. -/
+def empty : Assign := ⟨#[]⟩
+
 /-- The code of a value: `0` for none, `1` for `false`, `2` for `true`. -/
 @[inline] def code : Option Bool → ℕ
   | none => 0
   | some false => 1
   | some true => 2
 
-/-- The value of a code: `0` is none, `1` is `false`, and any other code `true`. Irreducible, so
-that unification does not try to compute the code of an assignment it cannot evaluate; the kernel
-still runs it. -/
+/-- The value of a code: `1` is `false`, `2` is `true`, and any other code (`0` in particular) is
+`none`. Irreducible, so that unification does not try to compute the code of an assignment it
+cannot evaluate; the kernel still runs it. -/
 @[irreducible] def decode : ℕ → Option Bool
-  | 0 => none
   | 1 => some false
-  | _ => some true
+  | 2 => some true
+  | _ => none
 
 @[simp] theorem decode_zero : decode 0 = none := by unfold decode; rfl
 
@@ -76,44 +79,40 @@ def value (A : Assign) (v : ℕ) : Option Bool := decode (A.vals.getD v 0)
 
 /-- **Whether the literal `l` is true**, read on the code of its variable. -/
 @[inline] def holds (A : Assign) (l : Literal ℕ) : Bool :=
-  match A.vals.getD l.1 0 with
-  | 0 => false
-  | 1 => !l.2
-  | _ => l.2
+  A.vals.getD l.1 0 == if l.2 then 2 else 1
 
 /-- **Whether the literal `l` is false**: `holds` of its negation, without building the negation. -/
 @[inline] def isFalse (A : Assign) (l : Literal ℕ) : Bool :=
-  match A.vals.getD l.1 0 with
-  | 0 => false
-  | 1 => l.2
-  | _ => !l.2
+  A.vals.getD l.1 0 == if l.2 then 1 else 2
 
-private theorem holds_eq_true (A : Assign) (l : Literal ℕ) :
+theorem holds_eq_true (A : Assign) (l : Literal ℕ) :
     A.holds l = true ↔ A.value l.1 = some l.2 := by
   unfold holds value
   obtain ⟨v, x⟩ := l
   generalize A.vals.getD v 0 = c
-  rcases c with _ | _ | c <;> cases x <;> simp [decode]
+  rcases c with _ | _ | _ | c <;> cases x <;> simp [decode]
 
 private theorem isFalse_eq_holds_negate (A : Assign) (l : Literal ℕ) :
     A.isFalse l = A.holds l.negate := by
   unfold isFalse holds
   obtain ⟨v, x⟩ := l
-  simp only [Std.Sat.Literal.negate]
-  generalize A.vals.getD v 0 = c
-  rcases c with _ | _ | c <;> cases x <;> rfl
+  cases x <;> rfl
 
 /-- **Whether the variable `v` is assigned.** -/
-@[inline] def assigned (A : Assign) (v : ℕ) : Bool := A.vals.getD v 0 != 0
+@[inline] def assigned (A : Assign) (v : ℕ) : Bool :=
+  let c := A.vals.getD v 0
+  1 ≤ c && c ≤ 2
 
 /-- A variable is assigned when it has a value. -/
 theorem assigned_eq_isSome (A : Assign) (v : ℕ) : A.assigned v = (A.value v).isSome := by
   unfold assigned value decode
   generalize A.vals.getD v 0 = c
-  rcases c with _ | _ | c <;> rfl
+  rcases c with _ | _ | _ | c <;> simp
 
 /-- Setting the value of `v` to `x`, growing the array if needed. -/
-@[inline] def set (A : Assign) (v : ℕ) (x : Option Bool) : Assign := ⟨A.vals.setGrow v 0 (code x)⟩
+@[inline] def set (A : Assign) (v : ℕ) (x : Option Bool) : Assign :=
+  if h : v < A.vals.size then ⟨A.vals.set v (code x) h⟩
+  else ⟨(A.vals ++ Array.replicate (v - A.vals.size) 0).push (code x)⟩
 
 /-- Assigning the literal `l`. -/
 @[inline] def assign (A : Assign) (l : Literal ℕ) : Assign := A.set l.1 (some l.2)
@@ -141,10 +140,31 @@ theorem ofTrail_nil : ofTrail [] = ⟨#[]⟩ := rfl
 theorem ofTrail_cons (e : Entry) (M : Trail) : ofTrail (e :: M) = (ofTrail M).assign e.lit :=
   assignTrail_cons _ e M
 
+private theorem getD_set (A : Assign) (v w : ℕ) (x : Option Bool) :
+    (A.set v x).vals.getD w 0 = if w = v then code x else A.vals.getD w 0 := by
+  unfold set
+  split
+  · rename_i hv
+    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_set]
+    by_cases hw : w = v
+    · subst hw; simp
+    · simp [hw, Ne.symm hw]
+  · rename_i hv
+    simp only [Array.getD_eq_getD_getElem?, Array.getElem?_push, Array.size_append,
+      Array.size_replicate, Array.getElem?_append, Array.getElem?_replicate]
+    by_cases hw : w = v
+    · subst hw; simp only [↓reduceIte]; split <;> first | rfl | omega
+    · have : ¬ w = A.vals.size + (v - A.vals.size) := by omega
+      simp only [hw, this, ↓reduceIte]
+      by_cases hlt : w < A.vals.size
+      · simp [hlt]
+      · simp only [hlt, ↓reduceIte, Array.getElem?_eq_none (by omega : A.vals.size ≤ w)]
+        split <;> rfl
+
 theorem value_set (A : Assign) (v w : ℕ) (x : Option Bool) :
     (A.set v x).value w = if w = v then x else A.value w := by
-  unfold value set
-  rw [Array.getD_setGrow]
+  unfold value
+  rw [getD_set]
   split <;> simp
 
 theorem assigned_set (A : Assign) (v w : ℕ) (x : Option Bool) :
@@ -211,6 +231,13 @@ theorem Agrees.not_assigned (h : A.Agrees M) {v : ℕ} (hv : v ∉ Trail.vars M)
   rw [← Bool.not_eq_true, h.assigned_iff]; exact hv
 
 theorem agrees_nil : (⟨#[]⟩ : Assign).Agrees [] := fun v b => by simp [value, Trail.lits]
+
+theorem value_replicate (n v : ℕ) : (⟨Array.replicate n 0⟩ : Assign).value v = none := by
+  simp only [value, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]
+  split <;> simp
+
+theorem agrees_replicate (n : ℕ) : (⟨Array.replicate n 0⟩ : Assign).Agrees [] :=
+  fun v b => by simp [value_replicate, Trail.lits]
 
 /-- **Assigning a literal of an unassigned variable** keeps the agreement. -/
 theorem Agrees.cons (h : A.Agrees M) {l : Literal ℕ} (hl : l.1 ∉ Trail.vars M) (d : Bool) :
@@ -365,26 +392,32 @@ theorem lt_foldl_max {α : Type} (key : α → ℕ) :
       simp only [List.foldl_cons]; omega
     · exact h₁ y hy
 
-theorem dedupKeyGo_spec {α : Type} {key : α → ℕ} (hkey : Function.Injective key) :
-    ∀ (xs : List α) (m : Array Bool) (acc : List α), (∀ x ∈ xs, key x < m.size) →
-      (∀ y, m.getD (key y) false = true ↔ y ∈ acc) → acc.Nodup →
+/-- **What removing repetitions keeps**, with a key injective on the elements of `acc` and `xs`:
+the elements of both, each once; the marks hold the keys of the elements kept. -/
+theorem dedupKeyGo_spec {α : Type} {key : α → ℕ} :
+    ∀ (xs : List α) (m : Array Bool) (acc : List α),
+      (∀ x ∈ acc ++ xs, ∀ y ∈ acc ++ xs, key x = key y → x = y) → (∀ x ∈ xs, key x < m.size) →
+      (∀ y, m.getD (key y) false = true ↔ ∃ z ∈ acc, key z = key y) → acc.Nodup →
       (∀ y, y ∈ (dedupKeyGo key xs m acc).1 ↔ y ∈ acc ∨ y ∈ xs) ∧
         (dedupKeyGo key xs m acc).1.Nodup ∧
         ∀ y, (dedupKeyGo key xs m acc).2.getD (key y) false = true ↔
-          y ∈ (dedupKeyGo key xs m acc).1
-  | [], m, acc, _, hm, hnd =>
+          ∃ z ∈ (dedupKeyGo key xs m acc).1, key z = key y
+  | [], m, acc, _, _, hm, hnd =>
     ⟨fun y => by simp [dedupKeyGo], by simpa [dedupKeyGo] using hnd,
       fun y => by simpa [dedupKeyGo] using hm y⟩
-  | x :: xs, m, acc, hsize, hm, hnd => by
+  | x :: xs, m, acc, hkey, hsize, hm, hnd => by
     have hx : key x < m.size := hsize x List.mem_cons_self
     have hsize' : ∀ y ∈ xs, key y < m.size := fun y hy => hsize y (List.mem_cons_of_mem _ hy)
+    have hkey' : ∀ x' ∈ acc ++ xs, ∀ y ∈ acc ++ xs, key x' = key y → x' = y :=
+      fun a ha b hb => hkey a (by simp at ha ⊢; tauto) b (by simp at hb ⊢; tauto)
     rw [dedupKeyGo]
     by_cases hmark : m.getD (key x) false = true
     · rw [ite_eq_left hmark]
-      obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec hkey xs m acc hsize' hm hnd
+      obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec xs m acc hkey' hsize' hm hnd
       refine ⟨fun y => ?_, h₂, h₃⟩
       rw [h₁]
-      have hxa : x ∈ acc := (hm x).1 hmark
+      obtain ⟨z, hz, hzx⟩ := (hm x).1 hmark
+      have hxa : x ∈ acc := hkey z (by simp [hz]) x (by simp) hzx ▸ hz
       simp only [List.mem_cons]
       constructor
       · rintro (h | h)
@@ -395,45 +428,55 @@ theorem dedupKeyGo_spec {α : Type} {key : α → ℕ} (hkey : Function.Injectiv
         · exact .inl hxa
         · exact .inr h
     · rw [ite_eq_right hmark]
-      have hm' : ∀ y, (m.setIfInBounds (key x) true).getD (key y) false = true ↔ y ∈ x :: acc :=
-        fun y => by
-          simp only [Array.getD_eq_getD_getElem?, Array.getElem?_setIfInBounds, List.mem_cons]
-          by_cases hyx : key x = key y
-          · have := hkey hyx
-            subst this
-            simp [hx]
-          · rw [ite_eq_right hyx]
-            have := hm y
-            simp only [Array.getD_eq_getD_getElem?] at this
-            rw [this]
-            exact ⟨.inr, fun h => h.resolve_left fun h' => hyx (h' ▸ rfl)⟩
-      have hnd' : (x :: acc).Nodup := List.nodup_cons.2 ⟨fun h => hmark ((hm x).2 h), hnd⟩
-      obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec hkey xs _ (x :: acc)
+      have hm' : ∀ y, (m.setIfInBounds (key x) true).getD (key y) false = true ↔
+          ∃ z ∈ x :: acc, key z = key y := fun y => by
+        by_cases hyx : key x = key y
+        · have : (m.setIfInBounds (key x) true).getD (key y) false = true := by
+            rw [← hyx]; simp [Array.getD_eq_getD_getElem?, hx]
+          exact ⟨fun _ => ⟨x, List.mem_cons_self, hyx⟩, fun _ => this⟩
+        · have he : (m.setIfInBounds (key x) true).getD (key y) false = m.getD (key y) false := by
+            simp [Array.getD_eq_getD_getElem?, hyx]
+          rw [he, hm y]
+          constructor
+          · rintro ⟨z, hz, hzy⟩
+            exact ⟨z, List.mem_cons_of_mem _ hz, hzy⟩
+          · rintro ⟨z, hz, hzy⟩
+            rcases List.mem_cons.1 hz with rfl | hz
+            · exact absurd hzy hyx
+            · exact ⟨z, hz, hzy⟩
+      have hnd' : (x :: acc).Nodup :=
+        List.nodup_cons.2 ⟨fun h => hmark ((hm x).2 ⟨x, h, rfl⟩), hnd⟩
+      have hkey'' : ∀ x' ∈ (x :: acc) ++ xs, ∀ y ∈ (x :: acc) ++ xs, key x' = key y → x' = y :=
+        fun a ha b hb => hkey a (by simp at ha ⊢; tauto) b (by simp at hb ⊢; tauto)
+      obtain ⟨h₁, h₂, h₃⟩ := dedupKeyGo_spec xs _ (x :: acc) hkey''
         (fun y hy => by simpa using hsize' y hy) hm' hnd'
       refine ⟨fun y => ?_, h₂, h₃⟩
       rw [h₁]
       simp only [List.mem_cons]
       tauto
 
-theorem dedupKey_spec {α : Type} {key : α → ℕ} (hkey : Function.Injective key) (xs : List α) :
-    (∀ y, y ∈ dedupKey key xs ↔ y ∈ [] ∨ y ∈ xs) ∧ (dedupKey key xs).Nodup :=
-  (dedupKeyGo_spec hkey xs (Array.replicate (xs.foldl (fun a x => max a (key x)) 0 + 1) false) []
-    (fun x hx => by simpa using (lt_foldl_max key xs 0).1 x hx)
+/-- **Removing repetitions** with a key injective on the elements of `xs` keeps the elements of
+`xs`, each once. -/
+theorem dedupKey_spec {α : Type} {key : α → ℕ} (xs : List α)
+    (hkey : ∀ x ∈ xs, ∀ y ∈ xs, key x = key y → x = y) :
+    (∀ y, y ∈ dedupKey key xs ↔ y ∈ xs) ∧ (dedupKey key xs).Nodup :=
+  have h := dedupKeyGo_spec xs (Array.replicate (xs.foldl (fun a x => max a (key x)) 0 + 1) false)
+    [] (by simpa using hkey) (fun x hx => by simpa using (lt_foldl_max key xs 0).1 x hx)
     (fun y => by
       simp only [Array.getD_eq_getD_getElem?, Array.getElem?_replicate, List.not_mem_nil,
-        iff_false]
+        false_and, exists_false, iff_false]
       split <;> simp)
-    List.nodup_nil).imp_right And.left
+    List.nodup_nil
+  ⟨fun y => by unfold dedupKey; simpa using h.1 y, h.2.1⟩
 
 /-- With an injective key, removing repetitions keeps the elements. -/
 theorem mem_dedupKey {α : Type} {key : α → ℕ} (hkey : Function.Injective key) {xs : List α}
-    {y : α} : y ∈ dedupKey key xs ↔ y ∈ xs := by
-  simpa using (dedupKey_spec hkey xs).1 y
-
+    {y : α} : y ∈ dedupKey key xs ↔ y ∈ xs :=
+  (dedupKey_spec xs fun _ _ _ _ h => hkey h).1 y
 /-- With an injective key, removing repetitions leaves each element once. -/
 theorem nodup_dedupKey {α : Type} {key : α → ℕ} (hkey : Function.Injective key) (xs : List α) :
     (dedupKey key xs).Nodup :=
-  (dedupKey_spec hkey xs).2
+  (dedupKey_spec xs fun _ _ _ _ h => hkey h).2
 
 theorem dedupKeyGo_of_nodup {α : Type} {key : α → ℕ} (hkey : Function.Injective key) :
     ∀ (xs : List α) (m : Array Bool) (acc : List α), xs.Nodup →
@@ -491,24 +534,40 @@ is the key of exactly one literal. -/
 theorem litOfKey_negKey (l : Literal ℕ) : litOfKey (negKey l) = l.negate := by
   rw [← litCode_negate, litOfKey_litCode]
 
+/-- The key of the negation of the literal of key `c`, without building the literal. -/
+@[inline] def negKeyOf (c : ℕ) : ℕ := (c - (c &&& 1)) + (1 - (c &&& 1))
+
+theorem negKeyOf_eq (c : ℕ) : negKeyOf c = negKey (litOfKey c) := by
+  simp only [negKeyOf, negKey, litOfKey, Nat.and_one_is_mod]
+  rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h] <;> omega
+
 /-- **Whether the literal of the key `c` is true**, read on the key, without building the
 literal. -/
 @[inline] def Assign.holdsKey (A : Assign) (c : ℕ) : Bool :=
-  match A.vals.getD (c / 2) 0 with
-  | 0 => false
-  | 1 => !(c % 2 == 1)
-  | _ => c % 2 == 1
+  A.vals.getD (c / 2) 0 == (c &&& 1) + 1
 
 /-- **Whether the literal of the key `c` is false**, read on the key. -/
 @[inline] def Assign.isFalseKey (A : Assign) (c : ℕ) : Bool :=
-  match A.vals.getD (c / 2) 0 with
-  | 0 => false
-  | 1 => c % 2 == 1
-  | _ => !(c % 2 == 1)
+  A.vals.getD (c / 2) 0 == 2 - (c &&& 1)
 
-theorem Assign.holdsKey_eq (A : Assign) (c : ℕ) : A.holdsKey c = A.holds (litOfKey c) := rfl
+theorem Assign.holdsKey_eq (A : Assign) (c : ℕ) : A.holdsKey c = A.holds (litOfKey c) := by
+  simp only [holdsKey, holds, litOfKey, Nat.and_one_is_mod]
+  rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
 
-theorem Assign.isFalseKey_eq (A : Assign) (c : ℕ) : A.isFalseKey c = A.isFalse (litOfKey c) := rfl
+theorem Assign.isFalseKey_eq (A : Assign) (c : ℕ) : A.isFalseKey c = A.isFalse (litOfKey c) := by
+  simp only [isFalseKey, isFalse, litOfKey, Nat.and_one_is_mod]
+  rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
+
+/-- Assigning the literal of key `c`, without building the literal. -/
+@[inline] def Assign.assignKey (A : Assign) (c : ℕ) : Assign :=
+  let v := c / 2
+  let x := (c &&& 1) + 1
+  if h : v < A.vals.size then ⟨A.vals.set v x h⟩
+  else ⟨(A.vals ++ Array.replicate (v - A.vals.size) 0).push x⟩
+
+theorem Assign.assignKey_eq (A : Assign) (c : ℕ) : A.assignKey c = A.assign (litOfKey c) := by
+  simp only [assignKey, assign, set, litOfKey, code, Nat.and_one_is_mod]
+  rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
 
 /-- Removing repeated literals, in linear time. -/
 abbrev dedupLits (c : Clause ℕ) : Clause ℕ := dedupKey litCode c

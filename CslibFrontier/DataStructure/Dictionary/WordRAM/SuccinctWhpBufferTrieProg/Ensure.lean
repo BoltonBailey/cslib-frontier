@@ -80,7 +80,6 @@ private theorem realizes_bufAllocMetaRt :
     have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
       (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     first
-    | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (by omega)
     | exact rt_meta_safe henv hep (by omega)
 
@@ -206,12 +205,8 @@ private theorem realizes_bufAllocNodeRt :
     have hprod_le : cur * 2 ^ bCharWhp n_max ≤ trieChildEntriesWhp c n_max := by
       unfold trieChildEntriesWhp
       exact Nat.mul_le_mul_right _ hcur.le
-    have hidx_lt : cur * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc cur * 2 ^ bCharWhp n_max + ch
-          < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch _
-        _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur
+    have hidx_lt : cur * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hcur hch
     simp only [hcs_r, hcr_r] at *
     first
     | exact henv.fits_hdr_addr hna32
@@ -270,12 +265,8 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : �
   have hu_g : u < 2 ^ globalPtrBits n_max := lt_two_pow_globalPtrBits_of_le_n_max (by omega)
   have hcur_max : cur < maxTrieNodesWhp c n_max := hcur.trans hu_lt
   set idxC := cur * 2 ^ bCharWhp n_max + ch
-  have hidxC : idxC < trieChildEntriesWhp c n_max := by
-    unfold trieChildEntriesWhp
-    calc cur * 2 ^ bCharWhp n_max + ch
-        < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch _
-      _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-      _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur_max
+  have hidxC : idxC < trieChildEntriesWhp c n_max :=
+    mul_add_lt_mul_bound hcur_max hch
   set s1 : Memory.State :=
     { mem := Function.update s.mem (base + brHdrNA rt) (u + 1), frontier := s.frontier }
   set s2 : Memory.State :=
@@ -369,12 +360,8 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : �
         (v * 2 ^ bCharWhp n_max + c') =
         Function.update tr.trieChild cur (Function.update (tr.trieChild cur) ch u) v c' := by
     intro v hv c' hc'
-    have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc v * 2 ^ bCharWhp n_max + c'
-          < v * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hc' _
-        _ = (v + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hv
+    have hvc_lt : v * 2 ^ bCharWhp n_max + c' < trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hv hc'
     have hs3_s2 : readPacked (base + brOffChild rt) (globalPtrBits n_max) w s3.mem
         (v * 2 ^ bCharWhp n_max + c') =
         readPacked (base + brOffChild rt) (globalPtrBits n_max) w s2.mem
@@ -500,12 +487,8 @@ private theorem realizes_bufEnsureStep :
       rw [Nat.and_two_pow_sub_one_eq_mod]
       exact Nat.mod_lt _ (Nat.two_pow_pos _)
     have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
-        trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1))
-          < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch_lt _
-        _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur
+        trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hcur hch_lt
     first
     | exact rt_child_safe henv hep hidx_lt
     | (dsimp only [mkBufRt, brMaxNodes, brMaskBChar, brPowBChar, brBChar, brBase, brOffChild,
@@ -579,12 +562,8 @@ theorem bufEnsureLoop_spec {c U V w n_max base ep : ℕ}
       exact Nat.and_two_pow_sub_one_eq_mod r_cur (bCharWhp n_max)
     have hch_lt : ch < 2 ^ bCharWhp n_max := Nat.mod_lt _ (Nat.two_pow_pos _)
     set idx := cur * 2 ^ bCharWhp n_max + ch
-    have hidx_lt : idx < trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc cur * 2 ^ bCharWhp n_max + ch
-          < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch_lt _
-        _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur_max
+    have hidx_lt : idx < trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hcur_max hch_lt
     set r_nxt := r_cur / 2 ^ bCharWhp n_max with hr_def
     have hr_eq : r_cur >>> brBChar rt = r_nxt := by
       dsimp only [rt, mkBufRt, brBChar, r_nxt]

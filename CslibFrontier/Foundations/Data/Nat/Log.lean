@@ -25,6 +25,7 @@ stays polynomial after logarithmically many rounds. Similarly `2 ^ (⌊log₂ n�
 * `Nat.pow_clog_le_mul`: `b ^ ⌈log_b n⌉ ≤ b * n` for `n ≠ 0`.
 * `Nat.pow_clog_le_pow_clog_mul_pow_clog`: `m ^ ⌈log_b n⌉ ≤ b ^ ⌈log_b m⌉ * n ^ ⌈log_b m⌉` for
   `n ≠ 0`.
+* `Nat.pow_clog_mul_le`: the polynomial bound after multiplying by the starting size `n`.
 * `Nat.two_pow_log2_succ_le`: `2 ^ (⌊log₂ n⌋ + 1) ≤ 2 (n + 1)`.
 * `Nat.two_pow_clog_two_le`: `2 ^ ⌈log₂ n⌉ ≤ 2 (n + 1)`, also for `n = 0`.
 * `Nat.log_add_one_le`: `⌊log_b (n + 1)⌋ ≤ ⌊log_b n⌋ + 1`.
@@ -44,7 +45,7 @@ variable {b n : ℕ}
 theorem pow_clog_le_mul (hb : 1 < b) (hn : n ≠ 0) : b ^ clog b n ≤ b * n := by
   rcases (one_le_iff_ne_zero.2 hn).eq_or_lt with rfl | hn
   · simpa using hb.le
-  · have := pow_pred_clog_lt_self hb hn
+  · have := pow_pred_clog_lt_self b hn
     rw [← succ_pred_eq_of_pos (clog_pos hb hn), pow_succ']
     exact Nat.mul_le_mul_left _ this.le
 
@@ -56,6 +57,15 @@ theorem pow_clog_le_pow_clog_mul_pow_clog (hb : 1 < b) (m : ℕ) (hn : n ≠ 0) 
     _ = (b ^ clog b n) ^ clog b m := by rw [← Nat.pow_mul, ← Nat.pow_mul, Nat.mul_comm]
     _ ≤ (b * n) ^ clog b m := Nat.pow_le_pow_left (pow_clog_le_mul hb hn) _
     _ = b ^ clog b m * n ^ clog b m := Nat.mul_pow _ _ _
+
+/-- Applying a fixed factor for `⌈log_b n⌉` rounds to a starting size `n` yields a polynomial
+in `n`, including when the starting size is zero. -/
+theorem pow_clog_mul_le (hb : 1 < b) (m n : ℕ) :
+    m ^ clog b n * n ≤ b ^ clog b m * n ^ (clog b m + 1) := by
+  rcases eq_or_ne n 0 with rfl | hn
+  · simp
+  · rw [Nat.pow_succ, ← Nat.mul_assoc]
+    exact Nat.mul_le_mul_right _ (pow_clog_le_pow_clog_mul_pow_clog hb m hn)
 
 /-- `2 ^ (log₂ n + 1)` is at most `2 (n + 1)`. -/
 theorem two_pow_log2_succ_le (n : ℕ) : 2 ^ (Nat.log2 n + 1) ≤ 2 * (n + 1) := by

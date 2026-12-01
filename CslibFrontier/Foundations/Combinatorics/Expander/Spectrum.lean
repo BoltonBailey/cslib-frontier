@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import Mathlib.Analysis.InnerProductSpace.Spectrum
+import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # Spectral theory of the walk operator on regular graphs
@@ -194,8 +195,7 @@ quotient is `μ`: `𝔼 v, f v * G.walk f v = μ * 𝔼 v, f v ^ 2`. -/
 private theorem expect_sq_pos_and_expect_mul_walk_eq {f : V → ℝ} {μ : ℝ} (hf : f ≠ 0)
     (hwalk : G.walk f = μ • f) :
     0 < 𝔼 v, f v ^ 2 ∧ 𝔼 v, f v * G.walk f v = μ * 𝔼 v, f v ^ 2 := by
-  obtain ⟨v₀, hv₀⟩ := Function.ne_iff.1 hf
-  refine ⟨expect_pos' (fun _ _ ↦ sq_nonneg _) ⟨v₀, mem_univ v₀, sq_pos_iff.2 hv₀⟩, ?_⟩
+  refine ⟨Fintype.expect_sq_pos hf, ?_⟩
   rw [hwalk, mul_expect]
   exact expect_congr rfl fun v _ ↦ by
     simp only [Pi.smul_apply, smul_eq_mul]
@@ -211,10 +211,10 @@ private theorem exists_orthogonalWalk_eigenfunction (i : Fin n) :
     ∃ f : V → ℝ, 𝔼 v, f v = 0 ∧ 0 < 𝔼 v, f v ^ 2 ∧
       𝔼 v, f v * G.walk f v = G.isSymmetric_orthogonalWalk.eigenvalues hn i * 𝔼 v, f v ^ 2 := by
   set u := G.isSymmetric_orthogonalWalk.eigenvectorBasis hn i
-  set f : V → ℝ := u.1.ofLp
+  set f : V → ℝ := u.val.ofLp
   have hu_ne : u ≠ 0 := (G.isSymmetric_orthogonalWalk.eigenvectorBasis hn).toBasis.ne_zero i
   have hwalk : G.walk f = G.isSymmetric_orthogonalWalk.eigenvalues hn i • f :=
-    congrArg (fun w : orthogonalSubmodule V ↦ w.1.ofLp)
+    congrArg (fun w : orthogonalSubmodule V ↦ w.val.ofLp)
       (G.isSymmetric_orthogonalWalk.apply_eigenvectorBasis hn i)
   exact ⟨f, (mem_orthogonalSubmodule_iff f).1 (by simp [f]),
     G.expect_sq_pos_and_expect_mul_walk_eq
@@ -257,11 +257,8 @@ theorem spectralExpansion_eq_ciSup_abs_eigenvalues :
       rw [← sq_abs]
       exact pow_le_pow_left₀ (abs_nonneg _) hi 2
     exact mul_le_mul_of_nonneg_right hi2 (sq_nonneg _)
-  have hnorm_u : ‖u‖ ^ 2 = (Fintype.card V : ℝ) * 𝔼 v, f v ^ 2 :=
-    (card_mul_expect_sq f).symm
-  have hnorm_wu : ‖G.orthogonalWalk u‖ ^ 2 = (Fintype.card V : ℝ) * 𝔼 v, G.walk f v ^ 2 :=
-    (card_mul_expect_sq (G.walk f)).symm
-  rw [hnorm_wu, hnorm_u, mul_left_comm] at hle
+  change ‖WithLp.toLp 2 (G.walk f)‖ ^ 2 ≤ c ^ 2 * ‖WithLp.toLp 2 f‖ ^ 2 at hle
+  rw [← card_mul_expect_sq (G.walk f), ← card_mul_expect_sq f, mul_left_comm] at hle
   rcases (Fintype.card V).eq_zero_or_pos with hV | hV
   · have : IsEmpty V := Fintype.card_eq_zero_iff.1 hV
     simp
@@ -295,13 +292,11 @@ theorem secondEigenvalue_eq_orthogonalWalk_eigenvalues_zero (h0 : 0 < n) :
       norm_sq_eq_sum_eigenvectorBasis_repr G.isSymmetric_orthogonalWalk hn u, mul_sum]
     refine sum_le_sum fun i _ ↦ mul_le_mul_of_nonneg_right
       (G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn
-        (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.1))
+        (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.val))
       (sq_nonneg _)
-  have hinner : ⟪u, G.orthogonalWalk u⟫ = (Fintype.card V : ℝ) * 𝔼 v, f v * G.walk f v :=
-    (card_mul_expect_mul (WithLp.toLp 2 f) (WithLp.toLp 2 (G.walk f))).symm
-  have hnorm : ‖u‖ ^ 2 = (Fintype.card V : ℝ) * 𝔼 v, f v ^ 2 :=
-    (card_mul_expect_sq f).symm
-  rw [hinner, hnorm, mul_left_comm] at hle
+  change ⟪WithLp.toLp 2 f, WithLp.toLp 2 (G.walk f)⟫ ≤ _ * ‖WithLp.toLp 2 f‖ ^ 2 at hle
+  rw [← card_mul_expect_mul (WithLp.toLp 2 f) (WithLp.toLp 2 (G.walk f)),
+    ← card_mul_expect_sq f, mul_left_comm] at hle
   exact le_of_mul_le_mul_left hle (Nat.cast_pos.2 Fintype.card_pos)
 
 /-- On at least two vertices, the second eigenvalue `λ₂(G)` is the supremum of the eigenvalues of
@@ -324,7 +319,7 @@ theorem secondEigenvalue_eq_ciSup_eigenvalues [Nontrivial V] :
     (le_ciSup (f := G.isSymmetric_orthogonalWalk.eigenvalues hn) (Finite.bddAbove_range _) ⟨0, h0⟩)
     (ciSup_le fun i ↦ ?_)
   exact G.isSymmetric_orthogonalWalk.eigenvalues_antitone hn
-    (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.1)
+    (show (⟨0, h0⟩ : Fin n) ≤ i from Nat.zero_le i.val)
 
 end OrthogonalSpectrum
 
@@ -367,7 +362,7 @@ theorem walkEuclidean_eigenvalues_zero [Nonempty D] (hm0 : 0 < m) :
   calc (1 : ℝ) = G.isSymmetric_walkEuclidean.eigenvalues hm i := hi.symm
     _ ≤ G.isSymmetric_walkEuclidean.eigenvalues hm ⟨0, hm0⟩ :=
       G.isSymmetric_walkEuclidean.eigenvalues_antitone hm
-        (show (⟨0, hm0⟩ : Fin m) ≤ i from Nat.zero_le i.1)
+        (show (⟨0, hm0⟩ : Fin m) ≤ i from Nat.zero_le i.val)
 
 /-- Any nonzero `u : EuclideanSpace ℝ V` with `𝔼 v, u.ofLp v = 0` and
 `μ * ‖u‖ ^ 2 ≤ ⟪u, G.walkEuclidean u⟫` satisfies `μ ≤ G.secondEigenvalue`. -/
@@ -375,19 +370,13 @@ private theorem le_secondEigenvalue_of_mul_norm_sq_le_inner [Nonempty V]
     {u : EuclideanSpace ℝ V} (hu_ne : u ≠ 0) (hu_exp : 𝔼 v, u.ofLp v = 0) {μ : ℝ}
     (hu_quad : μ * ‖u‖ ^ 2 ≤ ⟪u, G.walkEuclidean u⟫) :
     μ ≤ G.secondEigenvalue := by
-  set f : V → ℝ := u.ofLp
-  have hf_ne : f ≠ 0 := fun h ↦ hu_ne (WithLp.ofLp_injective 2 h)
-  obtain ⟨v₀, hv₀⟩ := Function.ne_iff.1 hf_ne
-  have hpos : 0 < 𝔼 v, f v ^ 2 :=
-    expect_pos' (fun _ _ ↦ sq_nonneg _) ⟨v₀, mem_univ v₀, sq_pos_iff.2 hv₀⟩
-  have hinner : ⟪u, G.walkEuclidean u⟫ = (Fintype.card V : ℝ) * 𝔼 v, f v * G.walk f v :=
-    (card_mul_expect_mul u (G.walkEuclidean u)).symm
-  have hnorm : ‖u‖ ^ 2 = (Fintype.card V : ℝ) * 𝔼 v, f v ^ 2 := by
-    simpa [f] using (card_mul_expect_sq f).symm
-  rw [hinner, hnorm, mul_left_comm] at hu_quad
-  have hle₁ := le_of_mul_le_mul_left hu_quad (Nat.cast_pos.2 Fintype.card_pos)
-  have hle₂ := G.expect_mul_walk_le_secondEigenvalue_mul hu_exp
-  exact le_of_mul_le_mul_right (hle₁.trans hle₂) hpos
+  have hpos : 0 < 𝔼 v, u.ofLp v ^ 2 :=
+    Fintype.expect_sq_pos fun h : u.ofLp = 0 ↦ hu_ne (WithLp.ofLp_injective 2 h)
+  rw [← card_mul_expect_mul u (G.walkEuclidean u), ← card_mul_expect_sq u.ofLp,
+    ofLp_walkEuclidean, mul_left_comm] at hu_quad
+  exact le_of_mul_le_mul_right
+    ((le_of_mul_le_mul_left hu_quad (Nat.cast_pos.2 Fintype.card_pos)).trans
+      (G.expect_mul_walk_le_secondEigenvalue_mul hu_exp)) hpos
 
 /-- When `eigenvalues hm ⟨1, hm1⟩ < 1`, the top eigenvector of `G.walkEuclidean` spans the constant
 functions, so every `x : EuclideanSpace ℝ V` of mean zero has `0`-th coordinate `0` in the
@@ -457,11 +446,7 @@ private theorem secondEigenvalue_le_walkEuclidean_eigenvalues_one [Nonempty D] (
     · have hhi : i₁ ≤ i := Nat.one_le_iff_ne_zero.2 (Fin.val_ne_of_ne hi)
       exact mul_le_mul_of_nonneg_right
         (G.isSymmetric_walkEuclidean.eigenvalues_antitone hm hhi) (sq_nonneg _)
-  have hinner : ⟪x, G.walkEuclidean x⟫ = (Fintype.card V : ℝ) * 𝔼 v, f v * G.walk f v :=
-    (card_mul_expect_mul x (G.walkEuclidean x)).symm
-  have hnorm : ‖x‖ ^ 2 = (Fintype.card V : ℝ) * 𝔼 v, f v ^ 2 :=
-    (card_mul_expect_sq f).symm
-  rw [hinner, hnorm, mul_left_comm] at hle
+  rw [← card_mul_expect_mul x (G.walkEuclidean x), ← card_mul_expect_sq f, mul_left_comm] at hle
   exact le_of_mul_le_mul_left hle (Nat.cast_pos.2 Fintype.card_pos)
 
 /-- On at least two vertices, the second eigenvalue of `G.walkEuclidean` is at most

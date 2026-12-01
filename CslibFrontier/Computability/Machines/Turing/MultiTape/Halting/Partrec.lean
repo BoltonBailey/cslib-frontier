@@ -175,9 +175,7 @@ theorem primrec_intSubOne :
   refine (Primrec.sumCasesOn .id hinl hinr).of_eq fun s => ?_
   rcases s with (_ | n) | n
   · rfl
-  · change Sum.inl n = intEquivNatSumNat (Int.ofNat (n + 1) - 1)
-    rw [Int.ofNat_eq_natCast, Nat.cast_add, Nat.cast_one, add_sub_cancel_right]
-    rfl
+  · simp [intEquivNatSumNat, Int.ofNat_eq_natCast]
   · rfl
 
 theorem primrec_tape_head : Primrec fun t : Tape => intEquivNatSumNat t.head :=
@@ -340,30 +338,24 @@ theorem primrec_act_apply :
     Primrec fun ((act, x, cfg) : Act × List ℕ × SCfg) => act.apply x cfg := by
   have hc : Primrec fun p : Act × List ℕ × SCfg => p.2.2 := Primrec.snd.comp Primrec.snd
   have hx : Primrec fun p : Act × List ℕ × SCfg => p.2.1 := Primrec.fst.comp Primrec.snd
-  have hinp : Primrec fun p : Act × List ℕ × SCfg =>
-      inputSymbol p.2.1 p.2.2.inputPos :=
-    primrec_inputSymbol.comp hx (primrec_scfg_inputPos.comp hc)
-  have hmove : Primrec fun p : Act × List ℕ × SCfg =>
-      moveInput p.2.2.inputPos (inputSymbol p.2.1 p.2.2.inputPos) p.1.inputTape :=
-    primrec_moveInput.comp (Primrec.pair (primrec_scfg_inputPos.comp hc)
+  have hinp := primrec_inputSymbol.comp hx (primrec_scfg_inputPos.comp hc)
+  have hmove := primrec_moveInput.comp
+    (Primrec.pair (primrec_scfg_inputPos.comp hc)
       (Primrec.pair hinp (primrec_act_inputTape.comp Primrec.fst)))
-  have hwork : Primrec fun p : Act × List ℕ × SCfg =>
-      applyTapes p.2.2.workTapes p.1.workTapes :=
-    primrec_applyTapes.comp (primrec_scfg_workTapes.comp hc)
-      (primrec_act_workTapes.comp Primrec.fst)
+  have hwork := primrec_applyTapes.comp
+    (primrec_scfg_workTapes.comp hc) (primrec_act_workTapes.comp Primrec.fst)
   exact (primrec_scfg_mk (primrec_act_state.comp Primrec.fst) hmove hwork).of_eq
     fun ⟨_, _, _⟩ => rfl
 
 theorem primrec_scfg_key :
     Primrec fun ((cfg, x, q) : SCfg × List ℕ × ℕ) => cfg.key x q := by
-  have hinp : Primrec fun p : SCfg × List ℕ × ℕ => inputSymbol p.2.1 p.1.inputPos :=
-    primrec_inputSymbol.comp (Primrec.fst.comp Primrec.snd)
-      (primrec_scfg_inputPos.comp Primrec.fst)
-  have hwork : Primrec fun p : SCfg × List ℕ × ℕ => p.1.workTapes.map Tape.read :=
-    Primrec.list_map (primrec_scfg_workTapes.comp Primrec.fst)
-      (primrec_tape_read.comp Primrec.snd).to₂
+  have hp : Primrec (id : SCfg × List ℕ × ℕ → _) := Primrec.id
+  have hinp := primrec_inputSymbol.comp (Primrec.fst.comp (Primrec.snd.comp hp))
+    (primrec_scfg_inputPos.comp (Primrec.fst.comp hp))
+  have hwork := Primrec.list_map (primrec_scfg_workTapes.comp (Primrec.fst.comp hp))
+    (primrec_tape_read.comp Primrec.snd).to₂
   exact ((Primrec.of_equiv_symm (e := Key.equivTuple)).comp
-    (Primrec.pair (Primrec.snd.comp Primrec.snd) (Primrec.pair hinp hwork))).of_eq
+    (Primrec.pair (Primrec.snd.comp (Primrec.snd.comp hp)) (Primrec.pair hinp hwork))).of_eq
       fun ⟨_, _, _⟩ => rfl
 
 /-- A table lookup by a scanned-symbol key is primitive recursive in the table and key. -/
@@ -445,17 +437,15 @@ theorem primrec_step :
 
 /-- Append the emitted symbol, if there is one, to a finite output word. -/
 theorem primrec_output_append :
-    Primrec₂ fun (out : List ℕ) (symbol : Option ℕ) => out ++ symbol.toList := by
-  exact Primrec.list_append.comp Primrec.fst (Primrec.optionToList.comp Primrec.snd)
+    Primrec₂ fun (out : List ℕ) (symbol : Option ℕ) => out ++ symbol.toList :=
+  Primrec.list_append.comp Primrec.fst (Primrec.optionToList.comp Primrec.snd)
 
 theorem primrec_stepOut :
     Primrec fun (((d, x), out) : (Desc × List ℕ) × (SCfg × List ℕ)) => stepOut d x out := by
-  have hst : Primrec fun p : (Desc × List ℕ) × (SCfg × List ℕ) =>
-      step p.1.1 p.1.2 p.2.1 :=
-    primrec_step.comp
-      (g := fun p : (Desc × List ℕ) × (SCfg × List ℕ) => (p.1.1, p.1.2, p.2.1))
-      (Primrec.pair (Primrec.fst.comp Primrec.fst)
-        (Primrec.pair (Primrec.snd.comp Primrec.fst) (Primrec.fst.comp Primrec.snd)))
+  have hst := primrec_step.comp
+    (g := fun p : (Desc × List ℕ) × (SCfg × List ℕ) => (p.1.1, p.1.2, p.2.1))
+    (Primrec.pair (Primrec.fst.comp Primrec.fst)
+      (Primrec.pair (Primrec.snd.comp Primrec.fst) (Primrec.fst.comp Primrec.snd)))
   exact (Primrec.pair (Primrec.fst.comp hst)
     (primrec_output_append.comp (Primrec.snd.comp Primrec.snd)
       (Primrec.snd.comp hst))).of_eq fun ⟨⟨_, _⟩, _⟩ => rfl
@@ -463,8 +453,7 @@ theorem primrec_stepOut :
 theorem primrec_init : Primrec init := by
   have hrep : Primrec fun d : Desc => List.replicate d.tapes (⟨0, [], []⟩ : Tape) :=
     (Primrec.list_map (Primrec.list_range.comp primrec_desc_tapes)
-      (Primrec.const (⟨0, [], []⟩ : Tape)).to₂).of_eq fun d => by
-      simp
+      (Primrec.const (⟨0, [], []⟩ : Tape)).to₂).of_eq fun _ => by simp
   exact (primrec_scfg_mk (Primrec.option_some.comp primrec_desc_q₀)
     (Primrec.const 1) hrep).of_eq fun _ => rfl
 
@@ -489,10 +478,8 @@ theorem primrec_simulate :
 
 lemma stepOut_iterate_of_state_none (d : Desc) (x : List ℕ) (c : SCfg) (out : List ℕ)
     (h : c.state = none) (k : ℕ) :
-    (stepOut d x)^[k] (c, out) = (c, out) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, stepOut_of_state_eq_none h]
+    (stepOut d x)^[k] (c, out) = (c, out) :=
+  Function.iterate_fixed (stepOut_of_state_eq_none h out) k
 
 theorem simulate_eq_of_halted {d : Desc} {x out : List ℕ} {t₁ t₂ : ℕ} (ht : t₁ ≤ t₂)
     (h : simulate d x t₁ = (out, true)) :
@@ -608,21 +595,13 @@ theorem runFor_eq_simulate [Fintype State] (eS : State ↪ ℕ) (x : List Bool) 
     tm.runFor x t =
       let r := simulate (desc eS eBit tm) (x.map eBit) t
       if r.2 then some (r.1.map (· != 0)) else none := by
+  unfold runFor Cfg.Halted
   rw [simulate_desc]
-  change (if (tm.runFrom (tm.initCfg x) t).state = none then
-      some (tm.runFrom (tm.initCfg x) t).output else none) =
-    if (tm.runFrom (tm.initCfg x) t).state.isNone = true then
-      some (List.map (· != 0) (List.map eBit (tm.runFrom (tm.initCfg x) t).output)) else none
-  cases h : (tm.runFrom (tm.initCfg x) t).state with
+  cases (tm.runFrom (tm.initCfg x) t).state with
   | none =>
-    simp only [Option.isNone_none, ↓reduceIte, Option.some.injEq]
-    rw [List.map_map]
-    conv_lhs => rw [← List.map_id (tm.runFrom (tm.initCfg x) t).output]
-    congr 1
-    funext b
-    cases b <;> rfl
-  | some q =>
-    simp only [reduceCtorEq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
+    simp only [Option.isNone_none, ↓reduceIte, Option.some.injEq, List.map_map]
+    exact (List.map_id'' (fun b => by cases b <;> rfl) _).symm
+  | some _ => simp
 
 /-- For every finite-state binary `MultiTapeTM`, its clocked run `tm.runFor` is primitive
 recursive. -/
@@ -631,17 +610,13 @@ theorem primrec_runFor : Primrec₂ tm.runFor := by
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   let d := desc eS eBit tm
   have heBit : Primrec eBit := Primrec.dom_finite _
-  have hmapIn : Primrec fun x : List Bool => x.map eBit :=
-    Primrec.list_map .id (heBit.comp Primrec.snd).to₂
-  have hsim : Primrec fun p : List Bool × ℕ => simulate d (p.1.map eBit) p.2 :=
-    primrec_simulate.comp (g := fun p : List Bool × ℕ => (d, p.1.map eBit, p.2))
-      (Primrec.pair (Primrec.const d)
-        (Primrec.pair (hmapIn.comp Primrec.fst) Primrec.snd))
+  have hmapIn := Primrec.list_map (f := fun x : List Bool => x) .id (heBit.comp Primrec.snd).to₂
+  have hsim := primrec_simulate.comp (g := fun p : List Bool × ℕ => (d, p.1.map eBit, p.2))
+    (Primrec.pair (Primrec.const d) (Primrec.pair (hmapIn.comp Primrec.fst) Primrec.snd))
   have hneZero : Primrec fun n : ℕ => n != 0 :=
     (Primrec.not.comp ((Primrec.eq.comp .id (Primrec.const 0)).decide)).of_eq fun n => by
       cases n <;> rfl
-  have hmapOut : Primrec fun l : List ℕ => l.map (· != 0) :=
-    Primrec.list_map .id (hneZero.comp Primrec.snd).to₂
+  have hmapOut := Primrec.list_map (f := fun l : List ℕ => l) .id (hneZero.comp Primrec.snd).to₂
   exact Primrec₂.mk <| (Primrec.cond (Primrec.snd.comp hsim)
     (Primrec.option_some.comp (hmapOut.comp (Primrec.fst.comp hsim)))
     (Primrec.const none)).of_eq fun ⟨x, t⟩ => by

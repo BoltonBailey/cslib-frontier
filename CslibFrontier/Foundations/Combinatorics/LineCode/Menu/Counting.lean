@@ -91,18 +91,16 @@ theorem card_filter_forall_mem_le {ι α : Type*} [Fintype ι] [DecidableEq ι] 
   classical
   set T : Finset (ι → α) := {x | ∀ i ∈ S, x i ∈ A (fun j => x j) i}
   let outside : (ι → α) → {i // i ∉ S} → α := fun x j => x j
-  calc #T = ∑ y, #{x ∈ T | outside x = y} :=
-        card_eq_sum_card_fiberwise fun _ _ => mem_coe.mpr (mem_univ _)
-    _ ≤ ∑ _y : {i // i ∉ S} → α, M ^ #S := sum_le_sum fun y _ => ?_
+  calc #T ≤ M ^ #S * #(univ : Finset ({i // i ∉ S} → α)) :=
+        card_le_mul_card_image_of_maps_to (f := outside) (fun _ _ => mem_univ _) _ fun y _ => ?_
     _ = Fintype.card α ^ (Fintype.card ι - #S) * M ^ #S := by
-        rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_subtype_compl,
-          Fintype.card_coe, smul_eq_mul]
+        rw [card_univ, Fintype.card_fun, Fintype.card_subtype_compl, Fintype.card_coe, mul_comm]
   -- Each fiber injects into the allowed values on `S`.
   calc #{x ∈ T | outside x = y}
       ≤ #(Fintype.piFinset fun i : {i // i ∈ S} => A y i) := by
         refine card_le_card_of_injOn (fun x i => x i) (fun x hx => ?_) fun x hx x' hx' hxx' => ?_
         · obtain ⟨hxT, rfl⟩ := mem_filter.mp hx
-          exact Fintype.mem_piFinset.mpr fun i => (mem_filter.mp hxT).2 i i.2
+          exact Fintype.mem_piFinset.mpr fun i => (mem_filter.mp hxT).2 i i.property
         · have hy : outside x = outside x' :=
             (mem_filter.mp hx).2.trans (mem_filter.mp hx').2.symm
           funext i
@@ -110,7 +108,7 @@ theorem card_filter_forall_mem_le {ι α : Type*} [Fintype ι] [DecidableEq ι] 
           · exact congrFun hxx' ⟨i, hi⟩
           · exact congrFun hy ⟨i, hi⟩
     _ = ∏ i : {i // i ∈ S}, #(A y i) := Fintype.card_piFinset _
-    _ ≤ M ^ #(univ : Finset {i // i ∈ S}) := prod_le_pow_card _ _ _ fun i _ => hA y i i.2
+    _ ≤ M ^ #(univ : Finset {i // i ∈ S}) := prod_le_pow_card _ _ _ fun i _ => hA y i i.property
     _ = M ^ #S := by rw [card_univ, Fintype.card_coe]
 
 /-- **Covering menus.** If for every state `s` at most a `2 ^ (-m)` fraction of the candidates

@@ -361,11 +361,11 @@ private theorem reachesOut_matrix (hL : w.length ≤ B)
 variable (ntm) in
 /-- **The instance is computed in logarithmic space** from the framed input. -/
 theorem computableInLogSpace_configurationInstance :
-    ComputableInLogSpace (configurationInstance ntm c) (encFramed encBits) encSTCON := by
+    ComputableInLogSpace (configurationInstance ntm c) (encDelimited encBits) encSTCON := by
   set D := radixExponent State c
   refine (writer ntm D).computableInLogSpace_of_reachesOut
     (D * Fintype.card (Register k) + 1) fun w => ?_
-  simp only [encFramed_apply, encBits_apply]
+  simp only [encDelimited_apply, encBits_apply]
   set VB := vertexBound (k := k) (radix D w.length)
   set S := startID ntm (radix D w.length)
   set B := ((frame w).length + 1) ^ (D * Fintype.card (Register k) + 1)

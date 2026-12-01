@@ -109,16 +109,15 @@ theorem lookStep_inO {TL SL : π × ℕ → ℕ}
       (fun q => (encPair encP (encPair eCfg (encList encUnary)) q).length +
         lookStepTime d look TL SL q) := by
   have hp := ComputableInO.fst encP (encPair eCfg (encList encUnary))
-  have hcfg := (ComputableInO.snd encP (encPair eCfg (encList encUnary))).fst'
-  have hout := (ComputableInO.snd encP (encPair eCfg (encList encUnary))).snd'
+  have hsnd := ComputableInO.snd encP (encPair eCfg (encList encUnary))
+  have hcfg := hsnd.fst'
   have hpos := (hcfg.of_enc_eq (encC := eCfgFields)
     (g := fun q : π × (SCfg × List ℕ) => (q.2.1.state, q.2.1.inputPos, q.2.1.workTapes))
     fun _ => rfl).snd'.fst'
-  have hsym := hlook.comp' (hp.prod hpos)
-  have hctx := ((ComputableInO.const (encIn := encPair encP (encPair eCfg (encList encUnary)))
-    (encMid := eDesc) d).prod hcfg).prod hsym
-  have hsw := stepWith_inO.comp' hctx
-  refine (hsw.fst'.prod (hout.listAppend' hsw.snd'.optionToList')).mono 16
+  have hsw := stepWith_inO.comp' (((ComputableInO.const
+    (encIn := encPair encP (encPair eCfg (encList encUnary))) (encMid := eDesc) d).prod hcfg).prod
+    (hlook.comp' (hp.prod hpos)))
+  refine (hsw.fst'.prod (hsnd.snd'.listAppend' hsw.snd'.optionToList')).mono 16
     (fun q => ?_) fun q => ?_
   all_goals
     have hw := length_eWCtx_le_wTime ((d, q.2.1), look (q.1, q.2.1.inputPos))
@@ -135,9 +134,9 @@ by `w` (`Turing.MultiTapeTM.ofBits`). -/
 private lemma iterate_step_eq (p : π) (c : SCfg × List ℕ) (k : ℕ) :
     (fun s : π × (SCfg × List ℕ) => (s.1, lookStep d look s.1 s.2))^[k] (p, c) =
       (p, (lookStep d look p)^[k] c) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']
+  have h : Function.Semiconj (Prod.mk p) (lookStep d look p)
+      (fun s => (s.1, lookStep d look s.1 s.2)) := fun _ => rfl
+  exact (h.iterate_right k c).symm
 
 /-- **The cost of a run from a configuration.** If the oracle is computable within the time `TL`
 and the space `SL`, and along the run from `c` for `ofBits w` steps every step is within the time
@@ -159,16 +158,17 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
         (ofBits q.2.2 + 1) * (R q + B q + (q.2.2.length + 1) ^ 2))
       (fun q => (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits) q).length +
         R q + B q) := by
-  have hw := (ComputableInO.snd encP (encPair (encPair eCfg (encList encUnary)) encBits)).snd'
-  have hn := ComputableInO.bitsToNat.comp' hw
+  have hsnd := ComputableInO.snd encP (encPair (encPair eCfg (encList encUnary)) encBits)
+  have hn := ComputableInO.bitsToNat.comp' hsnd.snd'
   have hinit := (ComputableInO.fst encP (encPair (encPair eCfg (encList encUnary)) encBits)).prod
-    (ComputableInO.snd encP (encPair (encPair eCfg (encList encUnary)) encBits)).fst'
+    hsnd.fst'
   have hstep := (ComputableInO.fst encP (encPair eCfg (encList encUnary))).prod
     (lookStep_inO d look hlook)
   have hit := ComputableInO.iterate (n := fun q : π × (SCfg × List ℕ) × List Bool => ofBits q.2.2)
     (init := fun q => (q.1, q.2.1)) (step := fun s => (s.1, lookStep d look s.1 s.2))
     (R := fun q => 2 * B q + R q) (Q := fun q => 2 * B q + R q) (B := B) hn hinit hstep
-    (fun q k hk => ?_) (fun q k hk => ?_) (fun q k hk => ?_)
+    (fun q k hk => ?_) (fun q k hk => ?_)
+    (fun q k hk => iterate_step_eq d look q.1 q.2.1 k ▸ hB q k hk)
   rotate_left
   · rw [iterate_step_eq]
     have := hR q k hk
@@ -178,25 +178,17 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
     have := hR q k hk
     have := hB q k hk
     omega
-  · rw [iterate_step_eq]
-    exact hB q k hk
-  refine (hit.snd'.of_enc_eq fun q => ?_).mono 8 (fun q => ?_) fun q => ?_
-  · rw [iterate_step_eq]
-    rfl
+  refine (hit.snd'.of_enc_eq fun q => by rw [iterate_step_eq]; rfl).mono 8
+    (fun q => ?_) fun q => ?_
   all_goals
     have hwL : q.2.2.length ≤
         (encPair encP (encPair (encPair eCfg (encList encUnary)) encBits) q).length := by
-      simp only [length_encPair, encBits_apply]
-      omega
+      simp only [length_encPair, encBits_apply]; omega
     have hn := length_encNat_ofBits_le q.2.2
   · have hX : ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤ (q.2.2.length + 1) ^ 2 := by gcongr
-    have h₁ : 2 * B q + R q + B q + ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤
-        3 * (R q + B q + (q.2.2.length + 1) ^ 2) := by
-      omega
-    have h₂ := Nat.mul_le_mul_left (ofBits q.2.2 + 1) h₁
-    have h₃ : (ofBits q.2.2 + 1) * (3 * (R q + B q + (q.2.2.length + 1) ^ 2)) =
-        3 * ((ofBits q.2.2 + 1) * (R q + B q + (q.2.2.length + 1) ^ 2)) := by
-      ring
+    have h₂ := (Nat.mul_le_mul_left (ofBits q.2.2 + 1)
+      (by omega : 2 * B q + R q + B q + ((encNat (ofBits q.2.2)).length + 1) ^ 2 ≤
+        3 * (R q + B q + (q.2.2.length + 1) ^ 2))).trans_eq (Nat.mul_left_comm _ 3 _)
     omega
   · omega
 

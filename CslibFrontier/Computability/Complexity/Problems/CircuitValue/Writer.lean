@@ -295,10 +295,10 @@ theorem computableInLogSpace {β : Type} {encOut : β ↪ List Bool} {g : List B
     (hT : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
       encBits fun p => wBudget p.1)
     (hpoly : PolynomiallyBounded S.numChunks) :
-    ComputableInLogSpace g (encFramed encBits) encOut := by
+    ComputableInLogSpace g (encDelimited encBits) encOut := by
   obtain ⟨T, hT'⟩ := ReadMachine.exists_toStepMachine_resourceCertificate S.halt_inSpace
     writerAddr_inSpace (step_inSpace hN hC hT)
-  have hc (w : List Bool) : S.machine.toStepMachine.Computes (encFramed encBits w)
+  have hc (w : List Bool) : S.machine.toStepMachine.Computes (encDelimited encBits w)
       (encOut (g w)) := by
     have hrun := S.run_machine w
     have := ReadMachine.computes_toStepMachine (m := S.machine) (x := frame w)
@@ -309,28 +309,28 @@ theorem computableInLogSpace {β : Type} {encOut : β ↪ List Bool} {g : List B
   obtain ⟨A, D, hAD⟩ := polynomiallyBounded_iff_le.1 hpoly'
   let tS := ReadMachine.stateT encNat3 T wBudget
   let tMax (w : List Bool) : ℕ := ∑ i ∈ Finset.range (rounds w + 1),
-    tS (S.machine.toStepMachine.run (encFramed encBits w) i).state
+    tS (S.machine.toStepMachine.run (encDelimited encBits w) i).state
   have hbig := hT'.computableInBigO g rounds hr (fun w => (ho w).symm)
     (tMax := tMax)
     (sMax := fun w => 30 * ((encNat (S.numChunks w.length + 3 * w.length + 5)).length + 1))
     fun w i hi => ⟨Finset.single_le_sum (f := fun i => tS (S.machine.toStepMachine.run
-      (encFramed encBits w) i).state) (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 (by omega)),
+      (encDelimited encBits w) i).state) (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 (by omega)),
       by
         obtain ⟨j, hq, hpos⟩ := ReadMachine.exists_state_run (m := S.machine)
-          (encFramed encBits w) i
+          (encDelimited encBits w) i
         rw [hq]
         exact S.stateS_le w (S.wInv_run w j) (by simpa using hpos)⟩
   obtain ⟨c, hc⟩ := hbig
   refine ⟨_, c * (31 * (Nat.size A + 2 * D + 2)), hc.mono
     (fun _ => le_rfl) fun w => ?_⟩
   have hM : S.numChunks w.length + 3 * w.length + 5 ≤
-      A * ((encFramed encBits w).length + 1) ^ D :=
+      A * ((encDelimited encBits w).length + 1) ^ D :=
     (hAD w.length).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by
-      simp only [encFramed_apply, encBits_apply, length_frame]; omega) D))
+      simp only [encDelimited_apply, encBits_apply, length_frame]; omega) D))
   have hl := length_encNat_le_of_le_mul_pow hM
-  have hX : 1 ≤ Nat.log2 (encFramed encBits w).length + 1 := by omega
+  have hX : 1 ≤ Nat.log2 (encDelimited encBits w).length + 1 := by omega
   beta_reduce
-  generalize Nat.log2 (encFramed encBits w).length + 1 = X at hl hX ⊢
+  generalize Nat.log2 (encDelimited encBits w).length + 1 = X at hl hX ⊢
   generalize (encNat (S.numChunks w.length + 3 * w.length + 5)).length = L at hl ⊢
   generalize Nat.size A + 2 * D = B at hl ⊢
   rw [Nat.mul_assoc]

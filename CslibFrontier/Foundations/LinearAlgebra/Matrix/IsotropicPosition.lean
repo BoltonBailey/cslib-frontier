@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 public import Mathlib.Order.Filter.Basic
 public import Mathlib.Topology.Instances.Real.Lemmas
+import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Algebra.Order.Star.Real
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -85,9 +86,8 @@ theorem dotProduct_sum_smul_vecMulVec_mulVec {R ι : Type*} [CommSemiring R] (s 
       ∑ i ∈ s, c i * (v i ⬝ᵥ u) * (v i ⬝ᵥ w) := by
   rw [sum_mulVec, dotProduct_sum]
   refine sum_congr rfl fun i _ => ?_
-  rw [smul_mulVec, vecMulVec_mulVec, dotProduct_smul, dotProduct_smul, dotProduct_comm u (v i)]
-  simp only [smul_eq_mul, op_smul_eq_mul]
-  ring
+  simp only [smul_mulVec, vecMulVec_mulVec, dotProduct_smul, dotProduct_comm u (v i),
+    smul_eq_mul, op_smul_eq_mul, mul_assoc]
 
 omit [Fintype n] in
 /-- A weighted sum of rank-one matrices `wᵢ • vᵢ vᵢᵀ` over `Fin d` is `Wᵀ (diagonal w) W`, where
@@ -107,26 +107,19 @@ variable [DecidableEq n]
 theorem det_add_smul_vecMulVec {R : Type*} [CommRing R] {B : Matrix n n R} (hB : IsUnit B.det)
     (c : R) (u v : n → R) :
     (B + c • vecMulVec u v).det = B.det * (1 + c * (v ⬝ᵥ (B⁻¹ *ᵥ u))) := by
-  have h : c • vecMulVec u v = replicateCol (Fin 1) (c • u) * replicateRow (Fin 1) v := by
-    ext i j
-    simp [vecMulVec_apply, Matrix.mul_apply, mul_assoc]
+  have h : c • vecMulVec u v = replicateCol (Fin 1) (c • u) * replicateRow (Fin 1) v :=
+    ext fun i j => by simp [vecMulVec_apply, Matrix.mul_apply, mul_assoc]
   have h1 : (1 + replicateRow (Fin 1) v * B⁻¹ * replicateCol (Fin 1) (c • u) :
       Matrix (Fin 1) (Fin 1) R) = Matrix.of fun _ _ => 1 + c * (v ⬝ᵥ (B⁻¹ *ᵥ u)) := by
     ext i j
-    fin_cases i
-    fin_cases j
-    simp only [Matrix.add_apply, Matrix.one_apply_eq, Matrix.mul_apply, replicateRow_apply,
-      replicateCol_apply, Pi.smul_apply, smul_eq_mul, Matrix.of_apply, dotProduct, mulVec]
-    congr 1
-    simp only [sum_mul, mul_sum]
-    rw [sum_comm]
-    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ => by ring
+    fin_cases i, j
+    simp only [Matrix.mul_assoc, Matrix.add_apply, Matrix.one_apply_eq, Matrix.mul_apply,
+      replicateRow_apply, replicateCol_apply, Pi.smul_apply, smul_eq_mul, Matrix.of_apply,
+      dotProduct, mulVec, mul_left_comm (B⁻¹ _ _) c, mul_left_comm (v _) c, ← mul_sum]
   calc (B + c • vecMulVec u v).det
       = B.det * (1 + replicateRow (Fin 1) v * B⁻¹ * replicateCol (Fin 1) (c • u)).det := by
         rw [h]; exact det_add_replicateCol_mul_replicateRow hB (c • u) v
-    _ = B.det * (1 + c * (v ⬝ᵥ (B⁻¹ *ᵥ u))) := by
-        rw [h1, det_fin_one]
-        rfl
+    _ = B.det * (1 + c * (v ⬝ᵥ (B⁻¹ *ᵥ u))) := by rw [h1, det_fin_one]; rfl
 
 omit [DecidableEq n] in
 /-- A positive combination of the rank-one matrices `vᵢ vᵢᵀ` is positive definite when the `vᵢ`
@@ -140,9 +133,8 @@ theorem posDef_sum_smul_vecMulVec {ι : Type*} (s : Finset ι) (c : ι → ℝ)
       simpa using (posSemidef_vecMulVec_self_star (v i)).smul (hc i hi).le
   refine PosDef.of_dotProduct_mulVec_pos hpsd.isHermitian fun w hw => ?_
   rw [star_trivial, dotProduct_sum_smul_vecMulVec_mulVec]
-  obtain ⟨i, hi, hne⟩ : ∃ i ∈ s, v i ⬝ᵥ w ≠ 0 := by
-    by_contra h
-    exact hw (hv w fun i hi => by_contra fun hne => h ⟨i, hi, hne⟩)
+  obtain ⟨i, hi, hne⟩ : ∃ i ∈ s, v i ⬝ᵥ w ≠ 0 :=
+    by_contra fun h => hw (hv w fun i hi => by_contra fun hne => h ⟨i, hi, hne⟩)
   exact sum_pos' (fun j hj => by nlinarith [(hc j hj).le, sq_nonneg (v j ⬝ᵥ w)])
     ⟨i, hi, by nlinarith [hc i hi, sq_pos_of_ne_zero hne]⟩
 
@@ -217,8 +209,7 @@ private theorem exists_le_log_det_sub {X : Type*} [Fintype X] [Nonempty X] {d : 
   let e : Fin m → Fin d ↪ X := fun k =>
     ⟨fun i => σ.symm (k + Fin.castLE hd i), fun i j h => by
       simpa using (Fin.castLE_injective hd) (add_left_cancel (σ.symm.injective h))⟩
-  have hcount : ∀ t : X → ℝ, ∑ k, ∑ i, t (e k i) = d * ∑ x, t x := by
-    intro t
+  have hcount : ∀ t : X → ℝ, ∑ k, ∑ i, t (e k i) = d * ∑ x, t x := fun t => by
     rw [sum_comm]
     have : ∀ i : Fin d, ∑ k : Fin m, t (e k i) = ∑ x, t x := fun i => by
       rw [← σ.symm.sum_comp]
@@ -228,11 +219,8 @@ private theorem exists_le_log_det_sub {X : Type*} [Fintype X] [Nonempty X] {d : 
   have hsum := sum_le_sum fun k (_ : k ∈ (univ : Finset (Fin m))) =>
     log_det_submatrix_sq_add_sum_le U t (e k) (hU (e k))
   rw [sum_add_distrib, hcount, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
-  rw [div_le_iff₀ (by exact_mod_cast hm0)]
-  have h2 : (Real.log (∑ x, Real.exp (t x) • vecMulVec (U x) (U x)).det -
-      d / m * ∑ x, t x) * m = m * Real.log (∑ x, Real.exp (t x) • vecMulVec (U x) (U x)).det -
-        d * ∑ x, t x := by
-    field_simp
+  rw [div_le_iff₀ (by exact_mod_cast hm0), sub_mul, mul_right_comm (d / m : ℝ),
+    div_mul_cancel₀ _ (by positivity)]
   linarith
 
 /-- Changing the single coordinate `t x` to `b` changes `∑ z, g z (t z)` by
@@ -240,8 +228,7 @@ private theorem exists_le_log_det_sub {X : Type*} [Fintype X] [Nonempty X] {d : 
 private theorem sum_apply_update_eq_add_sub {X β M : Type*} [Fintype X] [DecidableEq X]
     [AddCommGroup M] (g : X → β → M) (t : X → β) (x : X) (b : β) :
     ∑ z, g z (Function.update t x b z) = ∑ z, g z (t z) + (g x b - g x (t x)) := by
-  rw [← add_sum_erase _ _ (mem_univ x), ← add_sum_erase _ _ (mem_univ x), Function.update_self,
-    sum_congr rfl fun z hz => by rw [Function.update_of_ne (ne_of_mem_erase hz)]]
+  rw [sum_apply_update_of_mem (mem_univ x) g, sum_erase_eq_sub (mem_univ x)]
   abel
 
 /-- **Lowering one weight.** Replacing `tₓ` by `tₓ - δ` in `A(t) = ∑ₓ exp(tₓ) uₓ uₓᵀ` multiplies
@@ -258,8 +245,7 @@ private theorem det_sum_exp_update_sub {X : Type*} [Fintype X] [DecidableEq X] {
         (Real.exp (t x - δ) - Real.exp (t x)) • vecMulVec (U x) (U x) := by
     simpa only [sub_smul] using
       sum_apply_update_eq_add_sub (fun z s => Real.exp s • vecMulVec (U z) (U z)) t x (t x - δ)
-  rw [hupd, det_add_smul_vecMulVec ht.det_pos.ne'.isUnit, sub_eq_add_neg (t x), Real.exp_add]
-  ring
+  rw [hupd, det_add_smul_vecMulVec ht.det_pos.ne'.isUnit, sub_eq_add_neg (t x), Real.exp_add]; ring
 
 /-- **The scalar step of the near-minimizer argument.** With `δ = ε / (1 + r + ε)`, if lowering a
 weight by `δ` changes the potential by `log (1 + (exp(-δ) - 1) q) + r δ > -δ²`, then the leverage
@@ -275,22 +261,14 @@ private theorem le_add_of_neg_sq_lt_log {q r ε : ℝ} (hq : 0 ≤ q) (hr : 0 �
   have hlog := Real.log_le_sub_one_of_pos hy
   -- `exp(-δ) - 1 ≤ -δ + δ²` for `0 < δ ≤ 1`.
   have hexp : Real.exp (-δ) - 1 ≤ -δ + δ ^ 2 := by
-    have := Real.abs_exp_sub_one_sub_id_le (x := -δ)
-      (by rw [abs_neg, abs_of_pos hδ0]; exact hδ1.le)
-    have := (abs_le.mp this).2
-    nlinarith
+    nlinarith [(abs_le.mp (Real.abs_exp_sub_one_sub_id_le
+      (x := -δ) (by rw [abs_neg, abs_of_pos hδ0]; linarith))).2]
   have key : δ * (1 - δ) * q < δ ^ 2 + r * δ := by
     nlinarith [mul_le_mul_of_nonneg_right hexp hq]
-  have key2 : (1 - δ) * q < δ + r := by
-    by_contra hcon
-    push Not at hcon
-    nlinarith [mul_le_mul_of_nonneg_left hcon hδ0.le]
-  have hδdef : δ * (1 + r + ε) = ε := by rw [hδ]; field_simp
-  by_contra hcon
-  push Not at hcon
-  have : (1 - δ) * (r + ε) < δ + r :=
-    lt_of_le_of_lt (mul_le_mul_of_nonneg_left hcon.le (by linarith)) key2
-  nlinarith
+  have hδdef : δ * (1 + r + ε) = ε := div_mul_cancel₀ ε (by positivity)
+  by_contra! hcon
+  nlinarith [mul_le_mul_of_nonneg_left hcon.le (mul_nonneg hδ0.le (by linarith : 0 ≤ 1 - δ)),
+    congrArg (δ * ·) hδdef]
 
 /-- **Approximate isotropic position** (Forster's lemma up to `ε`). If the `m = |X|` rows of
 `U : Matrix X (Fin d) ℝ` are in general position (every `d × d` submatrix is invertible) and
@@ -306,11 +284,9 @@ theorem exists_isotropic_weights {X : Type*} [Fintype X] {d : ℕ} (U : Matrix X
       ∀ x, p x * (U x ⬝ᵥ ((∑ z, p z • vecMulVec (U z) (U z))⁻¹ *ᵥ U x)) ≤
         d / Fintype.card X + ε := by
   classical
-  have hspan : ∀ w : Fin d → ℝ, (∀ x ∈ (univ : Finset X), U x ⬝ᵥ w = 0) → w = 0 := by
-    intro w hw
-    obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le (α := Fin d) (β := X)
-      (by simpa using hd)
-    exact eq_zero_of_mulVec_eq_zero (hU e) (funext fun i => hw (e i) (mem_univ _))
+  have hspan (w : Fin d → ℝ) (hw : ∀ x ∈ (univ : Finset X), U x ⬝ᵥ w = 0) : w = 0 :=
+    let ⟨e⟩ := Function.Embedding.nonempty_of_card_le (α := Fin d) (β := X) (by simpa using hd)
+    eq_zero_of_mulVec_eq_zero (hU e) (funext fun i => hw (e i) (mem_univ _))
   set A : (X → ℝ) → Matrix (Fin d) (Fin d) ℝ :=
     fun t => ∑ x, Real.exp (t x) • vecMulVec (U x) (U x) with hA
   have hApd : ∀ t, (A t).PosDef := fun t =>
@@ -338,18 +314,13 @@ theorem exists_isotropic_weights {X : Type*} [Fintype X] {d : ℕ} (U : Matrix X
   set t' := Function.update t x (t x - δ)
   have hdet' : (A t').det = (A t).det * (1 + (Real.exp (-δ) - 1) * q) :=
     det_sum_exp_update_sub U t x δ (hApd t)
-  have hy : 0 < 1 + (Real.exp (-δ) - 1) * q := by
-    have h1 := (hApd t').det_pos
-    rw [hdet'] at h1
-    exact pos_of_mul_pos_right h1 (hApd t).det_pos.le
+  have hy : 0 < 1 + (Real.exp (-δ) - 1) * q :=
+    pos_of_mul_pos_right (by rw [← hdet']; exact (hApd t').det_pos) (hApd t).det_pos.le
   have hsum' : ∑ z, t' z = ∑ z, t z - δ :=
     (sum_apply_update_eq_add_sub (fun _ s => s) t x (t x - δ)).trans (by ring)
   have hφ' : φ t' = φ t + Real.log (1 + (Real.exp (-δ) - 1) * q) + r * δ := by
-    simp only [hφ]
-    rw [hdet', Real.log_mul (hApd t).det_pos.ne' hy.ne', hsum']
-    ring
-  have hLt' : (⨅ t, φ t) ≤ φ t' := ciInf_le hbdd t'
-  exact le_add_of_neg_sq_lt_log hq0 hr0 hε hy (by linarith)
+    simp only [hφ, hdet', Real.log_mul (hApd t).det_pos.ne' hy.ne', hsum']; ring
+  exact le_add_of_neg_sq_lt_log hq0 hr0 hε hy (by linarith [ciInf_le hbdd t'])
 
 /-- **General position is generic.** For any `U : Matrix X (Fin d) ℝ` there is a matrix `W` such
 that for all sufficiently small `ε ≠ 0` every `d × d` submatrix of `U + ε • W` is invertible.
@@ -367,30 +338,21 @@ theorem eventually_det_submatrix_add_smul_ne_zero {X : Type*} [Finite X] {d : �
   let P : Polynomial ℝ := det ((Polynomial.X : Polynomial ℝ) •
     (W.submatrix e id).map Polynomial.C + (U.submatrix e id).map Polynomial.C)
   have hWe : (W.submatrix e id).det ≠ 0 := by
-    have : W.submatrix e id = vandermonde fun i => ((σ (e i) : ℕ) : ℝ) := by
-      ext i j; rfl
-    rw [this, det_vandermonde_ne_zero_iff]
-    intro i j h
-    exact e.injective (σ.injective (Fin.ext (by
-      exact_mod_cast (show ((σ (e i) : ℕ) : ℝ) = ((σ (e j) : ℕ) : ℝ) from h))))
-  have hP : P ≠ 0 := by
-    intro h
-    apply hWe
-    rw [← Polynomial.coeff_det_X_add_C_card (W.submatrix e id) (U.submatrix e id)]
-    change P.coeff _ = 0
-    rw [h, Polynomial.coeff_zero]
-  have heval : ∀ ε : ℝ, P.eval ε = ((U + ε • W).submatrix e id).det := by
-    intro ε
+    change (vandermonde fun i => ((σ (e i) : ℕ) : ℝ)).det ≠ 0
+    rw [det_vandermonde_ne_zero_iff]
+    exact fun i j h => e.injective (σ.injective (Fin.ext (Nat.cast_injective h)))
+  have hP : P ≠ 0 := fun h => hWe <| by
+    simpa [P, h, eq_comm] using
+      Polynomial.coeff_det_X_add_C_card (W.submatrix e id) (U.submatrix e id)
+  have heval (ε : ℝ) : P.eval ε = ((U + ε • W).submatrix e id).det := by
     rw [← Polynomial.coe_evalRingHom, RingHom.map_det]
-    congr 1
-    ext i j
+    refine congrArg det (ext fun i j => ?_)
     simp only [Polynomial.coe_evalRingHom, RingHom.mapMatrix_apply, map_apply, Matrix.add_apply,
       Matrix.smul_apply, smul_eq_mul, submatrix_apply, id, Polynomial.eval_add,
       Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_C]
     ring
-  filter_upwards [(Polynomial.eventually_eval_ne_zero_cofinite hP).filter_mono
-    (nhdsNE_le_cofinite 0)] with ε hε
-  rwa [← heval]
+  exact ((Polynomial.eventually_eval_ne_zero_cofinite hP).filter_mono
+    (nhdsNE_le_cofinite 0)).mono fun ε hε => heval ε ▸ hε
 
 end Matrix
 

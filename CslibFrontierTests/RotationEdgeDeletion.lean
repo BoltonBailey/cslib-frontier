@@ -9,6 +9,7 @@ Authors: OpenAI
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateCycles
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionGenus
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionTransport
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceRestriction
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
 import Mathlib.Tactic.FinCases
 
@@ -31,7 +32,7 @@ example : (bridge.componentVertexSet 0).card + (bridgeRotation.componentFaceIndi
   bridgeRotation.component_euler_le (by decide) (0, false)
 
 private theorem bridgeGenus : bridgeRotation.NumericalGenusZero := by
-  have hG : ∀ v ∈ bridge.incidenceVertices, v ∈ bridge.1 := by decide
+  have hG : ∀ v ∈ bridge.incidenceVertices, v ∈ bridge.vertices := by decide
   have h := (RotationCertificate.verifyEuler_eq_true_iff
     (RotationCertificate.verifyRotation_ofRotation bridgeRotation hG)).mp (by decide)
   exact RotationCertificate.decode_ofRotation bridgeRotation hG ▸ h
@@ -64,7 +65,7 @@ example : (torus.componentVertexSet 0).card + (torusRotation.componentFaceIndice
     · rintro ⟨rfl | rfl, h⟩
       · rfl
       · have hbool :=
-          (RotationCertificate.componentBool_eq_true_iff (by decide : 0 ∈ torus.1)).mpr h
+          (RotationCertificate.componentBool_eq_true_iff (by decide : 0 ∈ torus.vertices)).mpr h
         exact False.elim ((by decide : RotationCertificate.componentBool torus 0 9 ≠ true) hbool)
     · rintro rfl
       exact ⟨Or.inl rfl, .refl (by decide)⟩
@@ -125,7 +126,8 @@ private abbrev oneLoop : Graph := ⟨[0], [(0, 0)]⟩
 
 private def sphereBigon : RotationSystem (lastEdgeGraph bridge 0 1) where
   rotate := (Equiv.prodCongr
-    (finCongr (show 2 = (lastEdgeGraph bridge 0 1).2.length by decide)) (Equiv.refl Bool)).permCongr
+    (finCongr (show 2 = (lastEdgeGraph bridge 0 1).edges.length by decide))
+    (Equiv.refl Bool)).permCongr
       (Equiv.prodCongr (Equiv.swap (0 : Fin 2) 1) (Equiv.refl Bool))
   sameCycle_iff := by decide +kernel
 
@@ -148,10 +150,26 @@ example : ([0, 2, 3] : List ℕ).formPerm 2 = 3 ∧ ([0, 3, 2] : List ℕ).formP
 
 private theorem bigonGenus : sphereBigon.NumericalGenusZero := by
   have hG : ∀ v ∈ (lastEdgeGraph bridge 0 1).incidenceVertices,
-      v ∈ (lastEdgeGraph bridge 0 1).1 := by decide
+      v ∈ (lastEdgeGraph bridge 0 1).vertices := by decide
   have h := (RotationCertificate.verifyEuler_eq_true_iff
     (RotationCertificate.verifyRotation_ofRotation sphereBigon hG)).mp (by decide)
   exact RotationCertificate.decode_ofRotation sphereBigon hG ▸ h
+
+private def bigonDirections (i : Fin 2) : Dart (lastEdgeGraph bridge 0 1) :=
+  (i, i == 0)
+
+-- Choosing the reverse dart reorients the first edge and keeps the directed two-step face.
+example :
+    (orientedEdgeGraph bigonDirections).edges = [(1, 0), (0, 1)] ∧
+      ∃ r : RotationSystem (orientedEdgeGraph bigonDirections),
+        r.NumericalGenusZero ∧
+          r.faceNext (orientedEdgeDart bigonDirections 0 false) =
+            orientedEdgeDart bigonDirections 1 false ∧
+          r.faceNext (orientedEdgeDart bigonDirections 1 false) =
+            orientedEdgeDart bigonDirections 0 false := by
+  obtain ⟨r, hr, hface⟩ := sphereBigon.exists_restrict_to_oriented_suffix (by decide)
+    bigonGenus (m := 0) bigonDirections (by decide) (fun i => (Nat.zero_add i.val).symm)
+  exact ⟨by decide, r, hr, hface 0 1 (by decide +kernel), hface 1 0 (by decide +kernel)⟩
 
 -- Actual deletion consumes the universal bound to prove genus zero; its target certificate
 -- and forward successor table are checked independently as well.
@@ -206,5 +224,27 @@ private def torusNoPoint : RotationSystem (lastEdgeGraph oneLoop 0 0) where
 
 example : RotationCertificate.ofRotation torusNoPoint.deleteLastEdge = ⟨[1, 0]⟩ := by
   decide +kernel
+
+private abbrev retainedBridge : Graph := ⟨[0, 1, 2], [(0, 1)]⟩
+
+private def bridgeWithLoop : RotationSystem (lastEdgeGraph retainedBridge 2 2) where
+  rotate := Equiv.swap (lastEdgeDart retainedBridge 2 2 false)
+    (lastEdgeDart retainedBridge 2 2 true)
+  sameCycle_iff := by decide +kernel
+
+-- The two oriented sides of the bridge stay consecutive when the other component loses a loop.
+example : bridgeWithLoop.deleteLastEdge.faceNext (0, false) = (0, true) :=
+  bridgeWithLoop.faceNext_deleteLastEdge_of_step _ _ (by decide +kernel)
+
+example : ∃ r : RotationSystem retainedBridge, r.NumericalGenusZero ∧
+    r.faceNext (0, false) = (0, true) := by
+  have hG : ∀ v ∈ (lastEdgeGraph retainedBridge 2 2).incidenceVertices,
+      v ∈ retainedBridge.vertices := by decide
+  have hverify := RotationCertificate.verifyRotation_ofRotation bridgeWithLoop hG
+  have hz : bridgeWithLoop.NumericalGenusZero :=
+    RotationCertificate.decode_ofRotation bridgeWithLoop hG ▸
+      (RotationCertificate.verifyEuler_eq_true_iff hverify).mp (by decide)
+  obtain ⟨r, hr, hstep⟩ := exists_deleteEdgeSuffix retainedBridge [(2, 2)] bridgeWithLoop hG hz
+  exact ⟨r, hr, hstep _ _ (by decide +kernel)⟩
 
 end CslibFrontierTests.RotationEdgeDeletion

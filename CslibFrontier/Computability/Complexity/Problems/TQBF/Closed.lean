@@ -90,15 +90,14 @@ def freeVarStep (stack : List (List ℕ)) (t : Kind × ℕ) : List (List ℕ) :=
 /-- **The scan of the tokens** of a formula pushes the list of its free variables. -/
 theorem foldl_freeVarStep_tokens (φ : QBF ℕ) (stack : List (List ℕ)) :
     φ.tokens.reverse.foldl freeVarStep stack = φ.freeVarList :: stack := by
+  rw [List.foldl_reverse]
   induction φ generalizing stack with
   | var _ | top | bot => rfl
   | not _ ih | ex _ _ ih | all _ _ ih =>
-    simp only [tokens, List.reverse_cons, List.foldl_append, ih, List.foldl_cons,
-      List.foldl_nil]
+    simp only [tokens, List.foldr_cons, ih]
     rfl
   | and _ _ ihφ ihψ | or _ _ ihφ ihψ =>
-    simp only [tokens, List.reverse_cons, List.reverse_append, List.foldl_append, ihψ, ihφ,
-      List.foldl_cons, List.foldl_nil]
+    simp only [tokens, List.foldr_cons, List.foldr_append, ihψ, ihφ]
     rfl
 
 /-- Whether the scan of a list of tokens finds no free variable. -/
@@ -141,9 +140,7 @@ private theorem length_freeVarStep_le (stack : List (List ℕ)) (t : QBF.Kind ×
   | var | top | bot =>
     simp only [QBF.freeVarStep, QBF.freeVarStepAt]
     enc_len
-  | not =>
-    simp only [QBF.freeVarStep, QBF.freeVarStepAt]
-    omega
+  | not => simp only [QBF.freeVarStep, QBF.freeVarStepAt]; omega
   | and | or =>
     rcases stack with _ | ⟨a, _ | ⟨b, stack⟩⟩ <;>
       simp only [QBF.freeVarStep, QBF.freeVarStepAt, List.headD_nil, List.headD_cons,
@@ -162,27 +159,22 @@ private theorem computableInPolyTime_foldl_freeVarStep :
     ComputableInPolyTime (fun φ : QBF ℕ => φ.tokens.reverse.foldl QBF.freeVarStep [])
       encQBF (encList (encList encNat)) := by
   refine foldlWith_of_bounded_growth (encA := encToken) (encL := encList encToken)
-    (encP := encBool)
-    (step := fun (_ : Bool) => QBF.freeVarStep)
-    (par := fun _ => false) (const false) (by fun_prop) (const []) ?_
-    (growth := fun φ => 4 * (encQBF φ).length + 3)
-    (by growth_poly) ?_
-  · exact freeVarStep_pt.comp ((fst (encPair encBool _) encToken).snd'.prod (snd _ _))
-  · intro φ stack t ht
-    have := length_freeVarStep_le stack t
-    have := length_le_encList_of_mem encToken (List.mem_reverse.mp ht)
-    enc_len [encQBF_apply]
+    (encP := encBool) (step := fun (_ : Bool) => QBF.freeVarStep)
+    (par := fun _ => false) (const false) (by fun_prop) (const [])
+    (freeVarStep_pt.comp ((fst (encPair encBool _) encToken).snd'.prod (snd _ _)))
+    (growth := fun φ => 4 * (encQBF φ).length + 3) (by growth_poly) fun φ stack t ht => ?_
+  have := length_freeVarStep_le stack t
+  have := length_le_encList_of_mem encToken (List.mem_reverse.mp ht)
+  enc_len [encQBF_apply]
 
 /-- **The free variables are listed in polynomial time**, with multiplicity. -/
 @[fun_prop]
 theorem computableInPolyTime_freeVarList :
     ComputableInPolyTime QBF.freeVarList encQBF (encList encNat) := by
-  have h : QBF.freeVarList = fun φ => (φ.tokens.reverse.foldl QBF.freeVarStep []).headD [] := by
-    funext φ
-    rw [QBF.foldl_freeVarStep_tokens, List.headD_cons]
-  rw [h]
+  have h : QBF.freeVarList = fun φ => (φ.tokens.reverse.foldl QBF.freeVarStep []).headD [] :=
+    funext fun φ => by rw [QBF.foldl_freeVarStep_tokens, List.headD_cons]
   have := computableInPolyTime_foldl_freeVarStep
-  fun_prop
+  rw [h]; fun_prop
 
 /-- **Closedness is decided in polynomial time.** -/
 theorem computableInPolyTime_decide_closed :

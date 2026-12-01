@@ -88,8 +88,10 @@ its forgery experiments are instances of `worldGame`.
   `Cslib.Crypto.Protocols.ROMSignature.decide_freshOutputsOnFinalMessage`: full output freshness
   implies final-message freshness, decided by `!queried.contains msg`.
 * `Cslib.Crypto.Protocols.ROMSignature.lookup_of_mem_support_oracle`,
-  `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`: post-call cache lookup and
-  one-step cache-growth bounds for `oracle`.
+  `Cslib.Crypto.Protocols.ROMSignature.length_le_of_mem_support_oracle`,
+  `Cslib.Crypto.Protocols.ROMSignature.lookup_mono_of_mem_support_oracle`,
+  `Cslib.Crypto.Protocols.ROMSignature.interpret_oracle_mono_and_replay`: post-call cache
+  lookup, monotonicity, growth bounds, and deterministic replay for `oracle`.
 * `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftProver`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_liftVerify`,
   `Cslib.Crypto.Protocols.ROMSignature.runWith_world_runLoggedForger_liftOracleForger`,
@@ -208,17 +210,13 @@ noncomputable def oracle (q : Query) : StateT (List (Query × Digest)) PMF Diges
 theorem run_oracle_of_lookup_eq_none {q : Query} {cache : List (Query × Digest)}
     (h : cache.lookup q = none) :
     (oracle Digest q).run cache =
-      (PMF.uniformOfFintype Digest).bind fun c => PMF.pure (c, (q, c) :: cache) := by
-  change memoize (fun _ => PMF.uniformOfFintype Digest) q cache = _
-  rw [memoize_of_none _ _ _ h]
-  rfl
+      (PMF.uniformOfFintype Digest).bind fun c => PMF.pure (c, (q, c) :: cache) :=
+  memoize_of_none (fun _ => PMF.uniformOfFintype Digest) q cache h
 
 /-- A query at a cached point returns the cached digest and leaves the cache unchanged. -/
 theorem run_oracle_of_lookup_eq_some {q : Query} {cache : List (Query × Digest)} {c : Digest}
-    (h : cache.lookup q = some c) : (oracle Digest q).run cache = PMF.pure (c, cache) := by
-  change memoize (fun _ => PMF.uniformOfFintype Digest) q cache = _
-  rw [memoize_of_some _ _ _ _ h]
-  rfl
+    (h : cache.lookup q = some c) : (oracle Digest q).run cache = PMF.pure (c, cache) :=
+  memoize_of_some (fun _ => PMF.uniformOfFintype Digest) q cache c h
 
 /-- A table entry produced by a call of `oracle` is found at its queried point. -/
 theorem lookup_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)}
@@ -229,8 +227,7 @@ theorem lookup_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)
       PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at h
   · obtain ⟨_, _, rfl⟩ := h
     exact List.lookup_cons_self
-  · subst h
-    exact hlookup
+  · exact h.symm ▸ hlookup
 
 /-- A call of `oracle` adds at most one entry to the cache. -/
 theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)}
@@ -241,8 +238,57 @@ theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Dige
       PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at h
   · obtain ⟨_, _, rfl⟩ := h
     exact le_rfl
-  · subst h
-    exact Nat.le_succ _
+  · exact h.symm ▸ Nat.le_succ _
+
+/-- Every cache transition of `oracle` preserves existing bindings and stores `d` at `q`. -/
+theorem lookup_mono_of_mem_support_oracle {q : Query} {c c₁ : List (Query × Digest)} {d : Digest}
+    (h : (d, c₁) ∈ ((oracle Digest q).run c).support) :
+    (∀ q' d', c.lookup q' = some d' → c₁.lookup q' = some d') ∧ c₁.lookup q = some d := by
+  refine ⟨?_, lookup_of_mem_support_oracle h⟩
+  cases hl : c.lookup q with
+  | some d₀ =>
+    rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff] at h
+    rcases Prod.mk.inj h with ⟨_, rfl⟩
+    exact fun _ _ hq => hq
+  | none =>
+    rw [run_oracle_of_lookup_eq_none hl, PMF.mem_support_bind_iff] at h
+    obtain ⟨d₁, -, hp⟩ := h
+    rw [PMF.mem_support_pure_iff] at hp
+    rcases Prod.mk.inj hp with ⟨_, rfl⟩
+    intro q' d' hq'
+    by_cases hqq : q' = q
+    · subst hqq; rw [hl] at hq'; cases hq'
+    · simpa [List.lookup, beq_false_of_ne hqq] using hq'
+
+/-- Running an `OracleComp` against `oracle Digest` preserves existing cache entries, and the same
+program deterministically replays `(a, cFinal)` on any extending cache `cFinal`. -/
+theorem interpret_oracle_mono_and_replay {α : Type}
+    (prog : OracleComp (fun _ : Query => Digest) α)
+    {c c' : List (Query × Digest)} {a : α}
+    (hrun : (a, c') ∈ ((interpret (oracle Digest) prog).run c).support) :
+    (∀ q d, c.lookup q = some d → c'.lookup q = some d) ∧
+      ∀ cFinal : List (Query × Digest),
+        (∀ q d, c'.lookup q = some d → cFinal.lookup q = some d) →
+        (interpret (oracle Digest) prog).run cFinal = PMF.pure (a, cFinal) := by
+  induction prog generalizing c with
+  | pure x =>
+    change (a, c') ∈ (PMF.pure (x, c)).support at hrun
+    rw [PMF.mem_support_pure_iff] at hrun
+    rcases Prod.mk.inj hrun with ⟨rfl, rfl⟩
+    exact ⟨fun _ _ h => h, fun _ _ => rfl⟩
+  | liftBind q k ih =>
+    change (a, c') ∈ (((oracle Digest q).run c).bind fun (d, c₁) =>
+      (interpret (oracle Digest) (k d)).run c₁).support at hrun
+    rw [PMF.mem_support_bind_iff] at hrun
+    obtain ⟨⟨d, c₁⟩, hq, hk⟩ := hrun
+    obtain ⟨hm_q, hlu_q⟩ := lookup_mono_of_mem_support_oracle hq
+    obtain ⟨hm_k, hrep_k⟩ := ih d hk
+    refine ⟨fun q' d' h => hm_k q' d' (hm_q q' d' h), fun cFinal hcFinal => ?_⟩
+    have hlu : cFinal.lookup q = some d := hcFinal q d (hm_k q d hlu_q)
+    change ((oracle Digest q).run cFinal).bind (fun (d', c₁') =>
+      (interpret (oracle Digest) (k d')).run c₁') = PMF.pure (a, cFinal)
+    rw [run_oracle_of_lookup_eq_some hlu, PMF.pure_bind]
+    exact hrep_k cFinal hcFinal
 
 /-- Answer a forger's calls: sign with the secret key, recording the message, or query the
 oracle. Signing and the forger share the oracle. -/
@@ -491,13 +537,10 @@ theorem sufCma0Game_eq_ufCma0Game [DecidableEq M] [DecidableEq Sig]
     (scheme : Scheme PK SK M Sig Query Digest)
     (forger : Forger PK M Sig Query Digest) :
     sufCma0Game scheme forger = ufCma0Game scheme forger := by
-  have haccept :
-      (fun (verified : Bool) (msig : M × Sig) (pairs : List (M × Sig)) =>
-        verified && !pairs.contains msig && pairs.isEmpty) =
-      (fun verified _ pairs => verified && pairs.isEmpty) := by
-    funext verified msig pairs
-    cases pairs <;> simp
-  simp only [sufCma0Game, ufCma0Game, haccept]
+  suffices (fun (v : Bool) (x : M × Sig) (ps : List (M × Sig)) =>
+      v && !ps.contains x && ps.isEmpty) = fun v _ ps => v && ps.isEmpty by
+    simp only [sufCma0Game, ufCma0Game, this]
+  ext v x (_ | _) <;> simp
 
 /-! ### Completeness (`Scheme.Correct` and `Scheme.CorrectOn`) -/
 

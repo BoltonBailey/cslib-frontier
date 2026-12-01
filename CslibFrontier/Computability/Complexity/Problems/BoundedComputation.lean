@@ -47,34 +47,34 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.BitString
 namespace Cslib.Complexity.BoundedComputation
 
 /-- The description field of a bit word read as an instance: the first framed word, decoded. -/
-noncomputable def descOf (w : List Bool) : Desc := decodeDesc (unframe w)
+noncomputable def descOf (w : List Bool) : Desc := decodeDesc (undelimit w)
 
 /-- The input field of a bit word read as an instance: the second framed word. -/
-def inputOf (w : List Bool) : List Bool := unframe (dropFrame w)
+def inputOf (w : List Bool) : List Bool := undelimit (dropDelimited w)
 
 /-- The step bound field of a bit word read as an instance, in binary: the rest after the two
 framed words. -/
-def clockOf (w : List Bool) : List Bool := dropFrame (dropFrame w)
+def clockOf (w : List Bool) : List Bool := dropDelimited (dropDelimited w)
 
 /-- Frame a description and input, followed by a most-significant-bit-first binary clock. -/
 def mk (d : Desc) (x c : List Bool) : List Bool := frame (eDesc d) ++ (frame x ++ c)
 
 @[simp]
 theorem descOf_mk (d : Desc) (x c : List Bool) : descOf (mk d x c) = d :=
-  decodeDesc_unframe_frame_append d _
+  decodeDesc_undelimit_delimit_append d _
 
 @[simp]
 theorem inputOf_mk (d : Desc) (x c : List Bool) : inputOf (mk d x c) = x := by
-  rw [inputOf, mk, dropFrame_frame_append, unframe_frame_append]
+  rw [inputOf, mk, dropDelimited_delimit_append, undelimit_delimit_append]
 
 @[simp]
 theorem clockOf_mk (d : Desc) (x c : List Bool) : clockOf (mk d x c) = c := by
-  rw [clockOf, mk, dropFrame_frame_append, dropFrame_frame_append]
+  rw [clockOf, mk, dropDelimited_delimit_append, dropDelimited_delimit_append]
 
 /-- The step bound written in an instance is below `2 ^ n` for an instance of length `n`. -/
 theorem binaryValue_clockOf_lt (w : List Bool) : binaryValue (clockOf w) < 2 ^ w.length :=
   (binaryValue_lt_two_pow _).trans_le (Nat.pow_le_pow_right (by norm_num)
-    ((length_dropFrame_le _).trans (length_dropFrame_le _)))
+    ((length_dropDelimited_le _).trans (length_dropDelimited_le _)))
 
 /-- Run the decoded machine for the decoded binary clock, returning output and halted flag. -/
 noncomputable def run (w : List Bool) : List ℕ × Bool :=

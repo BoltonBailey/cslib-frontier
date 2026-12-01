@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -149,23 +150,14 @@ theorem span_exec_succinct {U V w n_max base : ℕ}
   let s₁ := x.set baseReg (x.regs frontierReg)
   let s₂ := s₁.set curReg (space U V w n_max)
   let s₃ := s₂.set frontierReg (base + space U V w n_max)
-  have e₁ : ExecWithin (B := .exact) w
-      (.op (.copy baseReg frontierReg)) x s₁ 1 :=
-    ExecWithin.copy
-  have e₂ : ExecWithin (B := .exact) w
-      (.op (.const curReg (space U V w n_max))) s₁ s₂ 1 :=
-    ExecWithin.const (by fits)
   have e₃ : ExecWithin (B := .exact) w
       (.op (.exactBin .add frontierReg frontierReg curReg)) s₂ s₃ 1 := by
     apply ExecWithin.op
-    rw [Op.eval_exactBin]
-    have hfr₂ : s₂.regs frontierReg = base := by
-      simp only [s₂, s₁, Data.set_regs, update_sReg, Fin.reduceEq, ↓reduceIte, hfr]
-    have hcur₂ : s₂.regs curReg = space U V w n_max := by
-      simp only [s₂, Data.set_regs, update_sReg, ↓reduceIte]
-    rw [hfr₂, hcur₂]
+    have hfr₂ : s₂.regs frontierReg = base := by simp [s₂, s₁, hfr]
+    rw [Op.eval_exactBin, hfr₂]
     exact Data.put_of_fits hfit
-  refine ⟨s₃, e₁.seq (e₂.seq e₃), rfl, ?_, ?_, fun j => Fin.elim0 j⟩
+  refine ⟨s₃, ExecWithin.copy.seq ((ExecWithin.const (by fits)).seq e₃), rfl, ?_, ?_,
+    fun j => Fin.elim0 j⟩
   · simp only [s₃, s₂, s₁, Data.set_regs, update_sReg, Fin.reduceEq, ↓reduceIte, hfr]
   · simp only [s₃, Data.set_regs, update_sReg, ↓reduceIte]
 
@@ -188,9 +180,8 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
         Rep U V w n_max base p.1 (Dictionary.empty U) p.2 ∧
         potential U V w n_max base p.1 p.2 ≤ 0 ∧
         Modifies (Block.mk base (space U V w n_max)).footprint x₁.mem p.2.mem := by
-  have hfit_hash : Fits w (base + hashSpace U w n_max) := by
-    refine hfit.of_le ?_
-    wram_omega
+  have hhs : base + hashSpace U w n_max ≤ base + space U V w n_max := by wram_omega
+  have hfit_hash : Fits w (base + hashSpace U w n_max) := hfit.of_le hhs
   have hc_le : 2 * reducedChunkBits
       (reducedTrinomialStep (qBits U n_max) (hashB n_max) (totalMicroBits n_max)) ≤ w :=
     le_of_lt (two_mul_reducedChunkBits_hash_lt hwf.2.1 (le_of_lt hwf.2.2.1) hfit)
@@ -209,11 +200,9 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
     simpa [x₂] using (ExecCodeDist.of_execWithin he_tab).rename coreReg_injective
   have hx₂_comap : x₂.comap coreReg = y_tab :=
     Data.comap_extend coreReg_injective y_tab x₁
-  have hbase₂ : (x₂.comap coreReg).regs 0 = base := by
-    rw [hx₂_comap]; exact hy_base
+  have hbase₂ : (x₂.comap coreReg).regs 0 = base := hx₂_comap ▸ hy_base
   have htab₂ : ReducedKWise.TableRep base w (qBits U n_max) (hashB n_max)
-      (totalMicroBits n_max) 3 (x₂.comap coreReg).mem := by
-    rw [hx₂_comap]; exact hy_tab
+      (totalMicroBits n_max) 3 (x₂.comap coreReg).mem := hx₂_comap ▸ hy_tab
   have hres_rand := ReducedKWise.resampleCode_execRand (x := x₂.comap coreReg)
     hbase₂ (qBits_le_of_le_pow hwf.1 (le_of_lt hwf.2.2.1)) hc_le hfit_hash
   obtain ⟨ν_core, he_res, hunif, hsupp_res⟩ :=
@@ -225,38 +214,22 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
       (fun z hz => by
         obtain ⟨hz0, htab', hseed', hframe, hsteps⟩ :=
           ReducedKWise.mem_support_resampleComp hbase₂ htab₂ hz
-        refine ⟨hz0, htab', hseed', ?_, le_of_eq hsteps⟩
-        intro a ha
+        refine ⟨hz0, htab', hseed', fun a ha => hframe a ?_, le_of_eq hsteps⟩
         simp only [Block.mem_footprint, Block.Owns, not_and_or, not_le, not_lt] at ha
-        apply hframe a
-        rcases ha with hlt | hge
-        · exact Or.inl hlt
-        · exact Or.inr (le_trans (Nat.add_le_add_left (Nat.le_add_right _ _) base) hge))
-  have he_res_ren := he_res.rename coreReg_injective
+        exact ha.imp_right ((Nat.add_le_add_left (Nat.le_add_right _ _) base).trans))
   let lift0 : LatentState (QuotHashSeed U n_max) 240 →
       QuotHashSeed U n_max × Data rSuccinct :=
     fun p => (p.latent, p.data.extend coreReg x₂)
   let ν₀ := ν_core.map lift0
-  have he_res_ν₀ : ExecCodeDist w
-      ((ReducedKWise.resampleCode (qBits U n_max) (hashB n_max)
-        (totalMicroBits n_max) 3).rename coreReg)
-      x₂ (ν₀.map Prod.snd)
-      (ReducedKWise.resampleSteps (qBits U n_max) (hashB n_max) (totalMicroBits n_max) 3 :
-        ℝ≥0∞) := by
-    refine he_res_ren.congr_dist ?_ le_rfl
-    dsimp only [ν₀, lift0]
-    rw [PMF.map_comp, PMF.map_comp]
-    rfl
   refine ⟨ν₀, ?_, ?_, ?_⟩
-  · simpa only [subroutineCode, Nat.cast_add] using he_tab_ren.seq_pure he_res_ν₀
+  · simpa only [subroutineCode, Nat.cast_add] using he_tab_ren.seq_pure
+      ((he_res.rename coreReg_injective).congr_dist
+        (by simp only [ν₀, lift0, PMF.map_comp]; rfl) le_rfl)
   · intro θ
-    dsimp only [ν₀, lift0]
-    rw [PMF.map_comp]
-    change (ν_core.map LatentState.latent) θ ≤ _
-    rw [hunif, one_mul]
+    simp only [ν₀, lift0, PMF.map_comp]
+    exact le_of_eq ((congrArg (· θ) hunif).trans (one_mul _).symm)
   · intro p hp
-    rw [PMF.mem_support_map_iff] at hp
-    obtain ⟨q, hq, rfl⟩ := hp
+    obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp
     obtain ⟨hq_base, hq_tab, hq_seed, hq_mod⟩ := hsupp_res q hq
     have hq_bdd : q.data.Bounded w :=
       he_res.bounded (hx₂_bdd.comap coreReg) q.data
@@ -265,55 +238,25 @@ theorem setup_exec_succinct {U V w n_max base : ℕ}
     have hz_bdd : z.Bounded w := hq_bdd.extend coreReg_injective hx₂_bdd
     have hz_base : z.regs baseReg = base := by
       change (z.comap coreReg).regs 0 = base
-      rw [Data.comap_extend coreReg_injective]
-      exact hq_base
+      rwa [Data.comap_extend coreReg_injective]
     have hz_fr : z.regs frontierReg = base + space U V w n_max := by
-      dsimp only [z, x₂]
-      have h240 : 240 ≤ frontierReg.val := le_rfl
-      rw [Data.extend_regs_of_notMem _ _ (notMem_range_coreReg h240),
-        Data.extend_regs_of_notMem _ _ (notMem_range_coreReg h240)]
-      exact hfr
+      rwa [Data.extend_regs_of_notMem _ _ (notMem_range_coreReg le_rfl),
+        Data.extend_regs_of_notMem _ _ (notMem_range_coreReg le_rfl)]
     have htable_zero : ∀ a, base + hashSpace U w n_max ≤ a →
-        a < base + space U V w n_max → z.mem a = 0 := by
-      intro a ha1 ha2
-      have ha_not_hash : a ∉ (Block.mk base (hashSpace U w n_max)).footprint := by
-        simp only [Block.mem_footprint, Block.Owns]
-        omega
-      have h1 : z.mem a = x₂.mem a := hq_mod a ha_not_hash
-      have h2 : x₂.mem a = x₁.mem a := hy_mod a (Or.inr ha1)
-      have ha_in : a ∈ (Block.mk base (space U V w n_max)).footprint := by
-        simp only [Block.mem_footprint, Block.Owns]
-        exact ⟨by omega, ha2⟩
-      rw [h1, h2, hz a ha_in]
-    have hgm0 : ∀ i, gmAt base U V w n_max (hashSpace U w n_max) z.mem i = 0 :=
-      fun i => congrFun (gmAt_zero_of_init hwf.1 htable_zero) i
-    have hlm0 : ∀ idx, lmAt base U V w n_max (hashSpace U w n_max) z.mem idx = 0 :=
-      fun idx => congrFun (lmAt_zero_of_init hwf.1 htable_zero) idx
-    obtain ⟨hdict0, hpot0⟩ :=
-      dictStateInv_of_zero (s := memoryState frontierReg z) q.latent hgm0 hlm0
-    have hmod_all : Modifies (Block.mk base (space U V w n_max)).footprint x₁.mem z.mem := by
-      intro a ha
-      simp only [Block.mem_footprint, Block.Owns] at ha
-      have ha_not_hash : a ∉ (Block.mk base (hashSpace U w n_max)).footprint := by
-        simp only [Block.mem_footprint, Block.Owns]
-        intro ⟨h1, h2⟩
-        apply ha ⟨h1, lt_of_lt_of_le h2 ?_⟩
-        wram_omega
-      have h1 : z.mem a = x₂.mem a := hq_mod a ha_not_hash
-      have h2 : x₂.mem a = x₁.mem a := by
-        apply hy_mod a
-        by_cases hlt : a < base
-        · exact Or.inl (lt_of_lt_of_le hlt (by dsimp [ReducedKWise.tabBase]; omega))
-        · refine Or.inr ?_
-          simp only [Block.mem_footprint, Block.Owns, hashSpace, not_and_or, not_le, not_lt]
-            at ha_not_hash
-          omega
-      exact h1.trans h2
-    refine ⟨hz_fr, ⟨hz_bdd, hz_base, hz_fr, hq_tab, hq_seed, hdict0⟩, ?_, hmod_all⟩
-    unfold potential
-    change slotPotential n_max (gmAt base U V w n_max (hashSpace U w n_max) (lift0 q).2.mem) = 0
-      at hpot0
-    rw [hpot0, Nat.mul_zero]
+        a < base + space U V w n_max → z.mem a = 0 := fun a ha1 ha2 =>
+      ((hq_mod a (by simp only [Block.mem_footprint, Block.Owns]; omega) : z.mem a = x₂.mem a).trans
+        (hy_mod a (Or.inr ha1))).trans
+          (hz a (by simp only [Block.mem_footprint, Block.Owns]; omega))
+    obtain ⟨hdict0, hpot0⟩ := dictStateInv_of_zero (s := memoryState frontierReg z) q.latent
+      (congrFun (gmAt_zero_of_init hwf.1 htable_zero))
+      (congrFun (lmAt_zero_of_init hwf.1 htable_zero))
+    refine ⟨hz_fr, ⟨hz_bdd, hz_base, hz_fr, hq_tab, hq_seed, hdict0⟩, ?_, fun a ha => ?_⟩
+    · dsimp only [potential, memoryState] at hpot0 ⊢
+      rw [hpot0, Nat.mul_zero]
+    · simp only [Block.mem_footprint, Block.Owns] at ha
+      refine (hq_mod a ?_).trans (hy_mod a ?_)
+      · simp only [Block.mem_footprint, Block.Owns]; omega
+      · simp only [ReducedKWise.tabBase, hashSpace, ReducedKWise.space] at hhs ⊢; omega
 
 theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
     {s_abs : Dictionary.State U} (u : Fin U)
@@ -334,41 +277,22 @@ theorem tsum_mul_probeExcess_le {U V w n_max base : ℕ} (hnU : n_max ≤ U)
     split_ifs with hb_z
     · exact hb₀.hslot.single_valid hb_z
     · exact hb₀.hslot.multi_total_le (Nat.pos_of_ne_zero hb_z)
-  have herase_le : #((Dictionary.dom s_abs).erase u) ≤ n_max :=
-    Finset.card_erase_le.trans hcard_le
   let E (θ : QuotHashSeed U n_max) : ℝ≥0∞ :=
     (probeExcess n_max (qStage1 U n_max θ.1) (polyStage2 U n_max) θ.2
       (Dictionary.dom s_abs) u : ℝ≥0∞)
-  have hmap :
-      (∑' p, ν p * ((8 * opFactor : ℝ≥0∞) * E p.1)) =
-        (8 * opFactor : ℝ≥0∞) * ∑' θ, (ν.map Prod.fst) θ * E θ := by
-    rw [← ENNReal.tsum_mul_left,
-      ← Cslib.Probability.PMF.tsum_map_mul ν Prod.fst
-        (fun θ => (8 * opFactor : ℝ≥0∞) * E θ)]
-    refine tsum_congr fun p => ?_
-    ring
-  have hle_unif :
-      (∑' θ, (ν.map Prod.fst) θ * E θ) ≤
-        ∑' θ, (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ * E θ := by
-    refine tsum_le_tsum fun θ => ?_
-    have hs := hseed θ
-    rw [one_mul] at hs
-    exact mul_le_mul' hs le_rfl
-  have h5 := tsum_uniform_probeExcess_reducedPolyHash_le_five hnU (Dictionary.dom s_abs) u herase_le
-  calc (∑' p, ν p *
-        ((8 * opFactor) *
-          probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
-            (Dictionary.dom s_abs) u : ℕ))
-      = ∑' p, ν p * ((8 * opFactor : ℝ≥0∞) * E p.1) := by
-        refine tsum_congr fun p => ?_
-        push_cast
-        rfl
-    _ = (8 * opFactor : ℝ≥0∞) * ∑' θ, (ν.map Prod.fst) θ * E θ := hmap
+  calc _ = ∑' p, ν p * ((8 * opFactor : ℝ≥0∞) * E p.1) := tsum_congr fun _ => by push_cast; rfl
+    _ = (8 * opFactor : ℝ≥0∞) * ∑' θ, (ν.map Prod.fst) θ * E θ := by
+        rw [← ENNReal.tsum_mul_left,
+          ← Cslib.Probability.PMF.tsum_map_mul ν Prod.fst (fun θ => (8 * opFactor : ℝ≥0∞) * E θ)]
+        exact tsum_congr fun p => by ring
     _ ≤ (8 * opFactor : ℝ≥0∞) *
-          ∑' θ, (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ * E θ :=
-        mul_le_mul' le_rfl hle_unif
-    _ ≤ (8 * opFactor : ℝ≥0∞) * 5 :=
-        mul_le_mul' le_rfl h5
+          ∑' θ, (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ * E θ := by
+        gcongr with θ
+        simpa only [one_mul] using hseed θ
+    _ ≤ (8 * opFactor : ℝ≥0∞) * 5 := by
+        gcongr
+        exact tsum_uniform_probeExcess_reducedPolyHash_le_five hnU (Dictionary.dom s_abs) u
+          (Finset.card_erase_le.trans hcard_le)
     _ = (40 * opFactor : ℝ≥0∞) := by
         norm_cast; ring
 
@@ -390,12 +314,9 @@ theorem input_argVReg (U V w n_max : ℕ) :
 theorem input_sReg_eq_false {U V w n_max : ℕ} {i : Fin 292}
     (h1 : i ≠ 244) (h2 : i ≠ 245) (h3 : i ≠ 246) :
     (subroutineCode U V w n_max).input (sReg i) = false := by
-  dsimp only [subroutineCode]
-  rw [decide_eq_false_iff_not]
+  rw [subroutineCode, decide_eq_false_iff_not]
   rintro (h | h | h)
-  · exact h1 (sReg_injective h)
-  · exact h2 (sReg_injective h)
-  · exact h3 (sReg_injective h)
+  exacts [h1 (sReg_injective h), h2 (sReg_injective h), h3 (sReg_injective h)]
 
 /-- Reusable `Randomized.StateTransitionImpl` certificate over `Basis.exact` for the fixed-capacity
 succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
@@ -557,8 +478,6 @@ noncomputable def impl {U V w n_max base : ℕ}
               (nextSteps p + potential U V w n_max base p.1 (nextData p) : ℕ) := by
           intro p
           dsimp only [μ_step, T_step]
-          rw [tsum_eq_single (p.1, nextData p)
-            (fun q hq => by rw [PMF.pure_apply_of_ne _ _ hq, zero_mul])]
           simp
         simp_rw [hinner]
         have hptwise :
@@ -569,22 +488,19 @@ noncomputable def impl {U V w n_max base : ℕ}
                   ((8 * opFactor) *
                     probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
                       (Dictionary.dom s) (opKey o) : ℕ)) := by
-          refine tsum_le_tsum fun p => ?_
-          by_cases hp : p ∈ ν.support
-          · refine mul_le_mul' le_rfl ?_
-            have hspec := Classical.choose_spec (Classical.choose_spec
-              (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
-            have hd_eq : nextData p =
-                Classical.choose
-                  (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2) :=
-              dite_eq_left hp
-            have hs_eq : nextSteps p =
-                Classical.choose (Classical.choose_spec
-                  (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2)) :=
-              dite_eq_left hp
-            rw [hd_eq, hs_eq]
-            exact_mod_cast hspec.2.2.2.2
-          · rw [(PMF.apply_eq_zero_iff _ _).mpr hp, zero_mul, zero_mul]
+          refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
+          have hspec := Classical.choose_spec (Classical.choose_spec
+            (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2))
+          have hd_eq : nextData p =
+              Classical.choose
+                (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2) :=
+            dite_eq_left hp
+          have hs_eq : nextSteps p =
+              Classical.choose (Classical.choose_spec
+                (exec_opCode hwf hV hfit p.1 s o hv (hsupp p hp).1 (hsupp p hp).2)) :=
+            dite_eq_left hp
+          rw [hd_eq, hs_eq]
+          exact_mod_cast hspec.2.2.2.2
         have hprobe_sum :=
           tsum_mul_probeExcess_le hnU (opKey o) ν hseed (fun p hp => (hsupp p hp).1)
         have hsplit :
@@ -600,7 +516,7 @@ noncomputable def impl {U V w n_max base : ℕ}
                   ((8 * opFactor) *
                     probeExcess n_max (qStage1 U n_max p.1.1) (polyStage2 U n_max) p.1.2
                       (Dictionary.dom s) (opKey o) : ℕ) := by
-          simp_rw [mul_add, tsum_add, ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
+          simp only [mul_add, tsum_add, Cslib.Probability.PMF.tsum_mul_const]
         have hch_eq :
             (273 * opFactor + 284725 : ℝ≥0∞) +
               (40 * opFactor : ℝ≥0∞) =
@@ -652,9 +568,7 @@ theorem totalCost_charge_eq (U V n_max : ℕ) (s₀ : Dictionary.State U)
   induction ops generalizing s₀ with
   | nil => simp
   | cons o os ih =>
-    rw [StateTransitionSpec.totalCost_cons, ih]
-    unfold charge
-    simp only [List.length_cons]
+    simp only [StateTransitionSpec.totalCost_cons, ih, charge, List.length_cons]
     ring
 
 /-- **Headline multi-operation theorem (`seq_expected_amortized`):**
@@ -686,16 +600,9 @@ theorem seq_expected_amortized {U V w n_max base : ℕ}
   let C := impl hw hnU hU hV hfit
   obtain ⟨ν₀, ν_final, T_ops, he_init, hex_steps, hseed_final, hrep_final, hamort⟩ :=
     C.seq_expected_amortized_ofFn ops hx hfr (fun j => Fin.elim0 j) hz hv
-  refine ⟨ν₀, ν_final, T_ops, he_init, hex_steps, fun θ => ?_, hrep_final, ?_⟩
-  · have hs := hseed_final θ
-    change (ν_final.map Prod.fst) θ ≤ 1 * (PMF.uniformOfFintype (QuotHashSeed U n_max)) θ at hs
-    rwa [one_mul] at hs
-  · change C.initTime + T_ops +
-        (∑' q, ν_final q * (potential U V w n_max base q.1 q.2 : ℝ≥0∞)) ≤
-      C.initTime + (0 : ℕ) +
-        ((Dynamic.spec U V n_max).totalCost charge (Dictionary.empty U) ops : ℝ≥0∞)
-      at hamort
-    rw [totalCost_charge_eq] at hamort
-    simpa only [Nat.cast_zero, add_zero] using hamort
+  refine ⟨ν₀, ν_final, T_ops, he_init, hex_steps,
+    fun θ => (hseed_final θ).trans_eq (one_mul _), hrep_final, ?_⟩
+  simpa only [C, impl, Randomized.StateTransitionImpl.ofFn, totalCost_charge_eq,
+    Nat.cast_zero, add_zero] using hamort
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct

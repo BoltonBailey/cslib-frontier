@@ -209,10 +209,8 @@ theorem realize_onSentence (hk : 0 < k) (φ : (language L').Sentence) :
   let := I.inputStructure (n := n)
   let : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
   rw [onSentence, Sentence.Realize, Formula.realize_relabel, Sentence.Realize]
-  convert I.realize_onFormula hk φ (fun a => a.elim) using 1
-  · exact iff_of_eq (congrArg (I.onFormula φ).Realize (Subsingleton.elim _ _))
-  · exact iff_of_eq (congrArg (Formula.Realize (M := Fin (n ^ k)) φ)
-      (Subsingleton.elim _ _))
+  convert I.realize_onFormula hk φ Empty.elim using 2
+  exact Subsingleton.elim _ _
 
 end FullTupleInterpretation
 end Cslib.Logic.FO.Ordered

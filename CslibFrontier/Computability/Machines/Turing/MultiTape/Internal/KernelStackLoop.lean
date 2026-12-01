@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
@@ -39,8 +39,6 @@ phases between them, one round, and the whole run.
 
 ## Main results
 
-* `Turing.MultiTapeTM.StackLoopKernel.transformsTapes_onWords_embed`: `onWords` on embedded tapes,
-  with every other tape arbitrary.
 * `Turing.MultiTapeTM.StackLoopKernel.runs_stackLoop`: the run of the machine on a stack loop that
   halts with an empty stack.
 -/
@@ -195,41 +193,6 @@ current value. -/
     intro x y hxy
     fin_cases x <;> fin_cases y <;> simp_all [Fin.natAdd_inj]⟩
 
-/-! ### Specifications on embedded tapes -/
-
-/-- **`onWords` on embedded tapes**, with every other tape arbitrary: the input on the tape
-selected for the input of `onWords`, its other tapes blank. -/
-theorem transformsTapes_onWords_embed {k K : ℕ} {Symbol S : Type*} {tm : MultiTapeTM k Symbol S}
-    {x y : List Symbol} {t s : ℕ}
-    (h : TransformsTapes tm (fun inp ws => inp = x ∧ ws = fun _ => [])
-      (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = y) t s) (mark : Symbol)
-    (e : Fin (k + 1 + 2) ↪ Fin K) :
-    TransformsTapes ((tm.onWords mark).extendTapes e)
-      (fun _ ws => ws (e (Fin.natAdd (k + 1) 0)) = x ∧
-        ∀ j ≠ Fin.natAdd (k + 1) 0, ws (e j) = [])
-      (fun _ ws ws' em => ws' = Function.update ws (e ((Fin.last k).castAdd 2)) y ∧ em = [])
-      (t + y.length + 6) (s + 2 * x.length + 2 * y.length + 3 * k + 18 + (K - (k + 1 + 2))) := by
-  refine ((ComputesTidilyInTimeAndSpace.onWords mark h).extendTapes e).imp
-    (fun _ ws ⟨hx, hb⟩ => ?_)
-    (fun _ ws ws' _ _ ⟨⟨hv, hy⟩, hx⟩ => ⟨?_, hy⟩) le_rfl le_rfl
-  · funext j
-    by_cases hj : j = Fin.natAdd (k + 1) 0
-    · subst hj
-      simp [hx]
-    · rw [Function.update_of_ne hj]
-      exact hb j hj
-  · funext l
-    by_cases hl : l ∈ Set.range e
-    · obtain ⟨j, rfl⟩ := hl
-      have : ws' (e j) = Function.update (fun j => ws (e j)) ((Fin.last k).castAdd 2) y j :=
-        congrFun hv j
-      rw [this]
-      by_cases hj : j = (Fin.last k).castAdd 2
-      · subst hj
-        simp
-      · rw [Function.update_of_ne hj, Function.update_of_ne (e.injective.ne hj)]
-    · rw [hx l hl, Function.update_of_ne fun h => hl ⟨_, h.symm⟩]
-
 /-! ### Runs of the phases -/
 
 /-- A specification on the words, read on configurations of the stack-loop machine with every head
@@ -267,41 +230,30 @@ private lemma update_tapeWords (c f r p st : List Bool) (j : Fin 6) (x : List Bo
 noncomputable def clearM (j : Fin 6) :=
   (clearWork Bool).extendTapes (tapeEmb (nm (kk := kk) j))
 
+private lemma runs_clear_nm (j : Fin 6) {c f r p st c' f' r' p' st' : List Bool}
+    (hup : Function.update ![[], c, f, r, p, st] j [] = ![[], c', f', r', p', st'])
+    (oc os : ℤ) (out : List Bool) :
+    RunsBetween (clearM (kk := kk) j) (cfgS input c f r p st oc os 0 0 out)
+      (cfgS input c' f' r' p' st' oc os 0 0 out)
+      (3 * ((![[], c, f, r, p, st] j).length + 1))
+      ((![[], c, f, r, p, st] j).length + 1 + (kk + 6)) :=
+  runs_of_spec (e := []) (transformsTapes_clearWork_tapeEmb (Symbol := Bool) (nm j) _) (by simp)
+    (fun _ _ ⟨hws, he⟩ => ⟨by rw [hws, update_tapeWords, hup]; rfl, he⟩) (List.append_nil out).symm
+
 private lemma runs_clearC (c f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
     RunsBetween (clearM (kk := kk) 1) (cfgS input c f r p st oc os 0 0 out)
-      (cfgS input [] f r p st oc os 0 0 out) (3 * (c.length + 1)) (c.length + 1 + (kk + 6)) := by
-  refine runs_of_spec (e := []) (transformsTapes_clearWork_tapeEmb (Symbol := Bool) (nm 1) c)
-    (by simp) (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
+      (cfgS input [] f r p st oc os 0 0 out) (3 * (c.length + 1)) (c.length + 1 + (kk + 6)) :=
+  runs_clear_nm 1 (funext fun i => by fin_cases i <;> rfl) oc os out
 
 private lemma runs_clearF (c f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
     RunsBetween (clearM (kk := kk) 2) (cfgS input c f r p st oc os 0 0 out)
-      (cfgS input c [] r p st oc os 0 0 out) (3 * (f.length + 1)) (f.length + 1 + (kk + 6)) := by
-  refine runs_of_spec (e := []) (transformsTapes_clearWork_tapeEmb (Symbol := Bool) (nm 2) f)
-    (by simp) (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
+      (cfgS input c [] r p st oc os 0 0 out) (3 * (f.length + 1)) (f.length + 1 + (kk + 6)) :=
+  runs_clear_nm 2 (funext fun i => by fin_cases i <;> rfl) oc os out
 
 private lemma runs_clearR (c f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
     RunsBetween (clearM (kk := kk) 3) (cfgS input c f r p st oc os 0 0 out)
-      (cfgS input c f [] p st oc os 0 0 out) (3 * (r.length + 1)) (r.length + 1 + (kk + 6)) := by
-  refine runs_of_spec (e := []) (transformsTapes_clearWork_tapeEmb (Symbol := Bool) (nm 3) r)
-    (by simp) (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
+      (cfgS input c f [] p st oc os 0 0 out) (3 * (r.length + 1)) (r.length + 1 + (kk + 6)) :=
+  runs_clear_nm 3 (funext fun i => by fin_cases i <;> rfl) oc os out
 
 /-- Copying the round word to the blank current-value tape. -/
 noncomputable def copyM := copyWord (copyEmb (kk := kk)) true
@@ -349,6 +301,27 @@ private lemma tapeWords_owEmb_eq_nil {v o : Fin 6} {hv : v.val ≠ 0} {ho : o.va
     · exact absurd rfl hj
     · simp
 
+private lemma runs_words_nm {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Bool} {t s' : ℕ}
+    (h : TransformsTapes tm (fun inp ws => inp = c ∧ ws = fun _ => [])
+      (fun _ _ ws' e => ws' = (fun _ => []) ∧ e = y) t s')
+    (o : Fin 6) {f r p st f' r' p' st' : List Bool} (hnil : ![[], c, f, r, p, st] o = [])
+    (hup : Function.update ![[], c, f, r, p, st] o y = ![[], c, f', r', p', st'])
+    (oc os : ℤ) (out : List Bool)
+    (ho : o.val ≠ 0 := by decide) (h1o : (1 : Fin 6).val ≠ o.val := by decide) :
+    RunsBetween (wordsM tm 1 o (by decide) ho h1o)
+      (cfgS input c f r p st oc os 0 0 out) (cfgS input c f' r' p' st' oc os 0 0 out)
+      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) := by
+  have hrun := runs_of_spec (input := input) (e := []) (oc := oc) (os := os)
+    (out := out) (out' := out)
+    (transformsTapes_onWords_embed h true (owEmb (kk := kk) 1 o (by decide) ho h1o))
+    (c := c) (f := f) (r := r) (p := p) (st := st)
+    (c' := c) (f' := f') (r' := r') (p' := p') (st' := st')
+    ⟨by simp, tapeWords_owEmb_eq_nil hnil⟩
+    (fun _ _ ⟨hws, he⟩ => ⟨by rw [hws, owEmb_out, update_tapeWords, hup]; rfl, he⟩)
+    (List.append_nil out).symm
+  have hsub : kk + 6 - (kk + 1 + 2) = 3 := by omega
+  simpa [wordsM, hsub] using hrun
+
 /-- The halting test: from the current value to the halting flag. -/
 private lemma runs_halt {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Bool} {t s' : ℕ}
     (h : TransformsTapes tm (fun inp ws => inp = c ∧ ws = fun _ => [])
@@ -356,19 +329,8 @@ private lemma runs_halt {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Boo
     (out : List Bool) :
     RunsBetween (wordsM tm 1 2 (by decide) (by decide) (by decide))
       (cfgS input c [] r p st oc os 0 0 out) (cfgS input c y r p st oc os 0 0 out)
-      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) := by
-  have := runs_of_spec (input := input) (e := []) (oc := oc) (os := os) (out := out) (out' := out)
-    (transformsTapes_onWords_embed h true (owEmb (kk := kk) 1 2 (by decide) (by decide)
-      (by decide))) (c := c) (f := []) (r := r) (p := p) (st := st) (c' := c) (f' := y)
-    (r' := r) (p' := p) (st' := st)
-    ⟨by simp, tapeWords_owEmb_eq_nil (by rfl)⟩ (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [owEmb_out, update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
-  simpa [wordsM, show kk + 6 - (kk + 1 + 2) = 3 by omega] using this
+      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) :=
+  runs_words_nm h 2 rfl (funext fun i => by fin_cases i <;> rfl) oc os out
 
 /-- A round machine, from the current value to the pushed frames. -/
 private lemma runs_push {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Bool} {t s' : ℕ}
@@ -377,19 +339,8 @@ private lemma runs_push {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Boo
     (out : List Bool) :
     RunsBetween (wordsM tm 1 4 (by decide) (by decide) (by decide))
       (cfgS input c f r [] st oc os 0 0 out) (cfgS input c f r y st oc os 0 0 out)
-      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) := by
-  have := runs_of_spec (input := input) (e := []) (oc := oc) (os := os) (out := out) (out' := out)
-    (transformsTapes_onWords_embed h true (owEmb (kk := kk) 1 4 (by decide) (by decide)
-      (by decide))) (c := c) (f := f) (r := r) (p := []) (st := st) (c' := c) (f' := f)
-    (r' := r) (p' := y) (st' := st)
-    ⟨by simp, tapeWords_owEmb_eq_nil (by rfl)⟩ (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [owEmb_out, update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
-  simpa [wordsM, show kk + 6 - (kk + 1 + 2) = 3 by omega] using this
+      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) :=
+  runs_words_nm h 4 rfl (funext fun i => by fin_cases i <;> rfl) oc os out
 
 /-- A round machine, from the current value to the round word. -/
 private lemma runs_next {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Bool} {t s' : ℕ}
@@ -398,19 +349,8 @@ private lemma runs_next {S : Type*} {tm : MultiTapeTM kk Bool S} {c y : List Boo
     (out : List Bool) :
     RunsBetween (wordsM tm 1 3 (by decide) (by decide) (by decide))
       (cfgS input c f [] p st oc os 0 0 out) (cfgS input c f y p st oc os 0 0 out)
-      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) := by
-  have := runs_of_spec (input := input) (e := []) (oc := oc) (os := os) (out := out) (out' := out)
-    (transformsTapes_onWords_embed h true (owEmb (kk := kk) 1 3 (by decide) (by decide)
-      (by decide))) (c := c) (f := f) (r := []) (p := p) (st := st) (c' := c) (f' := f)
-    (r' := y) (p' := p) (st' := st)
-    ⟨by simp, tapeWords_owEmb_eq_nil (by rfl)⟩ (by
-      rintro _ _ ⟨rfl, rfl⟩
-      refine ⟨?_, rfl⟩
-      rw [owEmb_out, update_tapeWords]
-      unfold tapeWords
-      congr 1 with i : 1
-      fin_cases i <;> rfl) (List.append_nil out).symm
-  simpa [wordsM, show kk + 6 - (kk + 1 + 2) = 3 by omega] using this
+      (t + y.length + 6) (s' + 2 * c.length + 2 * y.length + 3 * kk + 18 + 3) :=
+  runs_words_nm h 3 rfl (funext fun i => by fin_cases i <;> rfl) oc os out
 
 /-- The initialization: the machine reads the input and writes its output to the current-value
 tape. -/
@@ -540,13 +480,13 @@ private lemma runs_erase (u rest f r p st : List Bool) (oc os : ℤ) (out : List
     (fun j h1 => by fin_cases j <;> simp_all)
 
 /-- Moving the head of the pushed frames to their end. -/
-noncomputable def seekM := (seekEnd Bool).extendTapes (tapeEmb (nm (kk := kk) 4))
+noncomputable def seekM := (forwardWork Bool).extendTapes (tapeEmb (nm (kk := kk) 4))
 
 private lemma runs_seek (c f r p st : List Bool) (oc os : ℤ) (out : List Bool) :
     RunsBetween (seekM (kk := kk)) (cfgS input c f r p st oc os 0 0 out)
       (cfgS input c f r p st oc os 0 p.length out) (p.length + 1)
       (p.length + 1 + 1 + (kk + 6 - 1)) :=
-  runs_one 4 (by simpa using runsBetween_seekEnd (input := input) p 0 out)
+  runs_one 4 (by simpa using runsBetween_forwardWork (input := input) p 0 out)
     (fun j h4 => by fin_cases j <;> simp_all)
 
 /-! ### One round -/

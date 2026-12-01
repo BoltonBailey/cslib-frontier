@@ -273,7 +273,7 @@ def encSumStatement (i : ℕ × F.Desc) : F.Carrier i.2 × F.Carrier i.2 ↪ Lis
 
 /-- The statement map on words: split the pair and add with the family's word addition. -/
 def sumStatementWord (p : (ℕ × F.Desc) × List Bool) : List Bool :=
-  F.add (p.1.2, unframe p.2, dropFrame p.2)
+  F.add (p.1.2, undelimit p.2, dropDelimited p.2)
 
 theorem computableInPolyTime_sumStatementWord :
     ComputableInPolyTime F.sumStatementWord (encPair F.schnorrEncoding.index encBits) encBits := by
@@ -282,14 +282,15 @@ theorem computableInPolyTime_sumStatementWord :
   have hw : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool => p.2)
       (encPair (encPair encUnary F.encDesc) encBits) encBits := by fun_prop
   exact F.computableInPolyTime_add.comp
-    (hd.prod ((ComputableInPolyTime.unframe.comp hw).prod (ComputableInPolyTime.dropFrame.comp hw)))
+    (hd.prod ((ComputableInPolyTime.undelimit.comp hw).prod (ComputableInPolyTime.dropDelimited.comp
+      hw)))
 
 theorem sumStatementWord_encSumStatement (i : ℕ × F.Desc)
     (y : F.Carrier i.2 × F.Carrier i.2) :
     F.sumStatementWord (i, F.encSumStatement i y) =
       F.schnorrEncoding.statement i (F.sumStatement i y) := by
   obtain ⟨u₀, u₁⟩ := y
-  simp only [sumStatementWord, encSumStatement, unframe_encPair, dropFrame_encPair,
+  simp only [sumStatementWord, encSumStatement, undelimit_encPair, dropDelimited_encPair,
     schnorrEncoding, encodeEmbedding, Function.Embedding.coeFn_mk, sumStatement]
   exact F.add_encode i.2 u₀ u₁
 
@@ -374,7 +375,7 @@ example :
       (fun p => (lyubashevskyFamily p).comap (fun x _ => x) (fun y : _ × List Bool => y.1))
       (lyubashevskyEncoding.withStatement fun p =>
         encPair (lyubashevskyEncoding.statement p) encBits) :=
-  efficientVerifier_lyubashevsky.comap (fun _ x _ => x) (gw := fun p => unframe p.2)
-    (by fun_prop) fun _ y => unframe_encPair _ _ y.1 y.2
+  efficientVerifier_lyubashevsky.comap (fun _ x _ => x) (gw := fun p => undelimit p.2)
+    (by fun_prop) fun _ y => undelimit_encPair _ _ y.1 y.2
 
 end

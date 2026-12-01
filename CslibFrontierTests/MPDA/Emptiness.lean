@@ -7,6 +7,7 @@ Authors: Sparsa Roychowdhury
 module
 
 import CslibFrontier.Computability.Automata.MPDA.EmptinessComplete
+import CslibFrontier.Foundations.Data.List.ListsUpTo
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 
@@ -185,5 +186,66 @@ example : isEmptyPrinted crossNop 2 = true := by
   obtain rfl : f = 5 := hf
   rcases wellNestedReach ((mem_wellNestedPairs crossNop).mp hwr) with h | ⟨-, h⟩ <;>
     exact absurd h (by decide)
+
+/-- Non-vacuous check of `List.length_listsUpTo_lt_pow` at the `2 ≤ l.length` threshold. -/
+example : ([0, 1].listsUpTo 2).length < [0, 1].length ^ (2 + 1) :=
+  List.length_listsUpTo_lt_pow (by decide) 2
+
+/-- Non-vacuous check of `MPDA.card_explore_le`, `MPDA.card_addHole_le`, and
+`MPDA.card_successors_le` on `crossNop` (`n = 2`, `|S| = 6`, so `2 ≤ n * |S|²`). -/
+example : (crossNop.explore 2 (listBound 2 (Fin 6) 2) crossNop.initialLists
+    crossNop.initialLists).card ≤ Fintype.card (Fin 6) ^ (2 * 2 + 3) * 2 ^ (2 + 1) :=
+  crossNop.card_explore_le (fun _ hμ => (mem_initialLists.mp hμ).1) (by decide)
+
+example (i : Fin 2) (μ : HoleList 2 (Fin 6)) : (crossNop.addHole i μ).card ≤ 6 :=
+  crossNop.card_addHole_le i μ
+
+example (μ : HoleList 2 (Fin 6)) : (crossNop.successors 2 μ).card ≤ 2 * (6 ^ 2 + 2 * 6) :=
+  crossNop.card_successors_le 2 μ
+
+/-- Degenerate boundary witness for `n = |S| = 1`: `n * |S|² = 1 < 2`, and the search for `K = 1`
+visits two lists (`[]` and `[⟨0, (), ()⟩]`), exceeding the printed bound
+`|S| ^ (2 * 1 + 3) * n ^ (1 + 1) = 1`. -/
+private def oneStackOneState : MPDA 1 Unit Unit Unit where
+  Tr _ _ _ := False
+  start := {()}
+  accept := ∅
+
+private instance (s : Unit) (μ : Unit × Op 1 Unit) (s' : Unit) :
+    Decidable (oneStackOneState.Tr s μ s') :=
+  isFalse id
+
+private instance : DecidablePred (· ∈ oneStackOneState.start) := fun _ => isTrue rfl
+
+example :
+    Fintype.card Unit ^ (2 * 1 + 3) * 1 ^ (1 + 1) <
+      (oneStackOneState.explore 1 (listBound 1 Unit 1) oneStackOneState.initialLists
+        oneStackOneState.initialLists).card := by
+  let μ₀ : HoleList 1 Unit := ⟨[], ()⟩
+  let μ₁ : HoleList 1 Unit := ⟨[⟨0, (), ()⟩], ()⟩
+  have hinit : ∀ μ ∈ oneStackOneState.initialLists, μ.holes = [] :=
+    fun _ hμ => (mem_initialLists.mp hμ).1
+  have hμ₀_init : μ₀ ∈ oneStackOneState.initialLists :=
+    mem_initialLists.mpr ⟨rfl, (), rfl, (mem_wellNestedPairs oneStackOneState).mpr (.refl ())⟩
+  have hμ₁_succ : μ₁ ∈ oneStackOneState.successors 1 μ₀ := by
+    refine Finset.mem_union_left _ ?_
+    simp only [μ₀, List.length_nil, Nat.zero_lt_one, ↓reduceIte]
+    refine Finset.mem_biUnion.mpr ⟨0, Finset.mem_univ _, Finset.mem_image.mpr ⟨((), ()), ?_, rfl⟩⟩
+    exact Finset.mem_filter.mpr ⟨(mem_holeSegments (M := oneStackOneState)).mpr .refl, rfl⟩
+  have hsub : ({μ₀, μ₁} : Finset (HoleList 1 Unit)) ⊆
+      oneStackOneState.explore 1 (listBound 1 Unit 1) oneStackOneState.initialLists
+        oneStackOneState.initialLists := by
+    intro μ hμ
+    rw [mem_explore hinit]
+    rcases Finset.mem_insert.mp hμ with rfl | hμ
+    · exact .init hμ₀_init
+    · rw [Finset.mem_singleton.mp hμ]
+      exact .step (.init hμ₀_init) hμ₁_succ
+  have hne : μ₀ ≠ μ₁ := by simp [μ₀, μ₁]
+  have hcard : 2 ≤ (oneStackOneState.explore 1 (listBound 1 Unit 1) oneStackOneState.initialLists
+      oneStackOneState.initialLists).card := by
+    simpa [Finset.card_pair hne] using Finset.card_le_card hsub
+  simp only [Fintype.card_unit, one_pow, mul_one]
+  omega
 
 end CslibFrontierTests.MPDA.Emptiness

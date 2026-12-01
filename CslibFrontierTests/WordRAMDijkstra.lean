@@ -46,6 +46,7 @@ example : ∃ r, ∃ prog : Program .exact r, ∃ K, LogLinearSpec prog K ∧
   obtain ⟨t, steps, hr, hh, hle, hd⟩ := hp graph 10 fits
   have hm : graph.m = 4 := by decide
   have hlog : Nat.log 2 graph.n = 1 := Nat.log_eq_of_pow_le_of_lt_pow (by decide) (by decide)
+  dsimp only at hle
   rw [hm, hlog] at hle
   refine ⟨r, prog, K, hp, t, steps, hr, hh, hle, ?_⟩
   rw [hd]

@@ -30,9 +30,10 @@ private def pipeline :
   (NativeCompiler.identity (encPair encBool encBool)).comp tagged
 
 /-- Decode the first frame using the total malformed-input convention, then frame that raw result.
-The composition therefore exercises an input outside the image of `encFramed encBits`. -/
-private def malformedReframe : NativeCompiler (fun word => frame (unframe word)) encBits encBits :=
-  (NativeCompiler.encodeFrame encBits).comp NativeCompiler.unframeDecoder
+The composition therefore exercises an input outside the image of `encDelimited encBits`. -/
+private def malformedReframe : NativeCompiler (fun word => frame (undelimit word))
+    encBits encBits :=
+  (NativeCompiler.encodeFrame encBits).comp NativeCompiler.undelimitDecoder
 
 -- State labels are composed constructively along with the machine terms.
 example : (NativeCompiler.identity encBool).stateEncoding =
@@ -143,12 +144,12 @@ example : pipeline.table.toTM.ComputesTidilyInTimeAndSpace
     (pipeline.time true) (pipeline.workspace true) :=
   pipeline.computes true
 
-example : frame (unframe [true]) = [false] := by
+example : frame (undelimit [true]) = [false] := by
   decide
 
 example : malformedReframe.table.toTM.ComputesTidilyInTimeAndSpace [true] [false]
     (malformedReframe.time [true]) (malformedReframe.workspace [true]) := by
-  simpa [unframe, frame] using malformedReframe.computes [true]
+  simpa [undelimit, frame] using malformedReframe.computes [true]
 
 -- The forward comparison keeps the existing plain calculus as the public consumer interface.
 example : ComputableInTimeAndSpace (fun b : Bool => (b, true)) encBool

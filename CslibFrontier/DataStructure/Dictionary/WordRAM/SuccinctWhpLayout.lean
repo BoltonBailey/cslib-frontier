@@ -194,6 +194,12 @@ bits). -/
 @[expose] def offBtVals (c U V w n_max : ℕ) : ℕ :=
   offBtKeys c U V w n_max + packedWords (totalBTreeNodesWhp n_max) (keysWordBitsWhp n_max) w
 
+theorem mul_add_lt_mul_bound {A B a b : ℕ} (ha : a < A) (hb : b < B) :
+    a * B + b < A * B := by
+  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
+    _ = (a + 1) * B := (Nat.succ_mul a B).symm
+    _ ≤ A * B := Nat.mul_le_mul_right _ ha
+
 /-- Total child-pointer entries `maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max` per buffer
 trie. -/
 @[expose] def trieChildEntriesWhp (c n_max : ℕ) : ℕ :=
@@ -309,11 +315,9 @@ theorem largeOffsetChain (c U V w n_max : ℕ) :
     offTrieItems1 c U V w n_max +
         packedWords (6 * qEpochWhp n_max + 6) (globalPtrBits n_max) w =
       largeSpaceWhp c U V w n_max := by
-  have hb_pos : 0 < bktHashWords c w n_max := by
-    unfold bktHashWords BitPackedDoubleTabulation.space
-    omega
-  exact ⟨rfl, hb_pos, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, largeOffsets_eq c U V w n_max⟩
+  exact ⟨rfl, by dsimp only [bktHashWords, BitPackedDoubleTabulation.space]; omega, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    largeOffsets_eq c U V w n_max⟩
 
 /-! ## Section 2: Threshold, bit-width, and word-fit inequalities -/
 
@@ -335,9 +339,8 @@ theorem log_n_max_lt_w {c U w n_max : ℕ} (hth : whpThreshold c ≤ n_max)
     (hnU : n_max ≤ U) (hU : Fits w U) :
     Nat.log 2 n_max < w := by
   have hn0 : 0 < n_max := (whpThreshold_pos c).trans_le hth
-  have hpow : 2 ^ Nat.log 2 n_max ≤ n_max := Nat.pow_log_le_self 2 hn0.ne'
-  have hlt : 2 ^ Nat.log 2 n_max < 2 ^ w := (hpow.trans hnU).trans_lt hU
-  exact (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hlt
+  exact (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+    (((Nat.pow_log_le_self 2 hn0.ne').trans hnU).trans_lt hU)
 
 theorem two_mul_rIndepWhp_lt_qEpochWhp {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     2 * sMaxWhp c n_max < qEpochWhp n_max := by
@@ -356,12 +359,7 @@ theorem two_mul_rIndepWhp_lt_qEpochWhp {c n_max : ℕ} (hth : whpThreshold c ≤
 theorem globalPtrBits_pos_of_large {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     0 < globalPtrBits n_max := by
   have hn : 1 ≤ n_max := (whpThreshold_pos c).trans_le hth
-  have hpow := Nat.le_pow_clog Nat.one_lt_two (n_max + 1)
-  by_contra h0
-  have hz : globalPtrBits n_max = 0 := by unfold globalPtrBits at *; omega
-  unfold globalPtrBits at hz
-  rw [hz, pow_zero] at hpow
-  omega
+  exact Nat.clog_pos Nat.one_lt_two (by omega)
 
 theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     1024 ≤ numBucketsWhp n_max ∧
@@ -387,10 +385,8 @@ theorem large_bounds_lt_n_max {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
     (Nat.mul_le_mul_right _ hM_ge).trans hML12
   have hL12_pos : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (by omega)
   have hnslice : nSliceWhp n_max < n_max := by
-    have hd : 32 * (slabScale n_max) ^ 12 / (tMinWhp n_max - 1) ≤ 32 * (slabScale n_max) ^ 12 :=
-      Nat.div_le_self _ _
-    unfold nSliceWhp
-    omega
+    have hd := Nat.div_le_self (32 * (slabScale n_max) ^ 12) (tMinWhp n_max - 1)
+    dsimp only [nSliceWhp]; omega
   have htotLoc : totalLocalCoordsWhp n_max < n_max := by
     have hcf : capFrontWhp n_max ≤ n_max / 1024 :=
       (Nat.sub_le _ _).trans (Nat.div_le_div_left hM_ge (by decide))
@@ -600,64 +596,30 @@ private theorem bufTrieMemRep_congr {base c U V w n_max ep : ℕ} {tr : BufTrie}
     (hrep : BufTrieMemRep base c U V w n_max ep tr mem₁) :
     BufTrieMemRep base c U V w n_max ep tr mem₂ := by
   have hch := largeOffsetChain c U V w n_max
-  let rp := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max)
+  let rp {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
+    (trieChildEntriesWhp c n_max)
+  let rpM {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
+    (6 * maxTrieNodesWhp c n_max)
+  let rpQ {off} := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max) off
+    (6 * qEpochWhp n_max + 6)
   dsimp only [BufTrieMemRep] at hrep ⊢
   obtain ⟨hna, hia, hhdr_na, hhdr_ia, hch, hpar, hleaf, hitems⟩ := hrep
   rcases hep with rfl | rfl
-  · simp only [↓reduceIte] at hhdr_na hhdr_ia hch hpar hleaf hitems ⊢
-    have hna_pos : hdrBuf0NodeAlloc = 12 := rfl
-    have hia_pos : hdrBuf0ItemAlloc = 13 := rfl
+  all_goals
+    dsimp only [hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc] at *
+    simp +decide only [↓reduceIte] at hhdr_na hhdr_ia hch hpar hleaf hitems ⊢
     refine ⟨hna, hia,
       (hmem _ (by omega) (by omega)).trans hhdr_na,
       (hmem _ (by omega) (by omega)).trans hhdr_ia,
       fun u hu ch hch_lt => ?_, fun u hu1 hu => ?_, fun u hu => ?_, fun id hid => ?_⟩
-    · have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-        unfold trieChildEntriesWhp
-        calc u * 2 ^ bCharWhp n_max + ch < u * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max :=
-              Nat.add_lt_add_left hch_lt _
-          _ = (u + 1) * 2 ^ bCharWhp n_max := by ring
-          _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hu
-      exact rp hw hmem (hch u hu ch hch_lt) hidx (by omega)
-    · exact ⟨rp hw hmem (hpar u hu1 hu).1 (show 4 * u + 0 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega),
-        rp hw hmem (hpar u hu1 hu).2 (show 4 * u + 1 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega)⟩
-    · exact ⟨rp hw hmem (hleaf u hu).1 (show 4 * u + 2 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega),
-        fun hnz => rp hw hmem ((hleaf u hu).2 hnz)
-          (show 4 * u + 3 < 6 * maxTrieNodesWhp c n_max by omega) (by omega)⟩
-    · exact ⟨rp hw hmem (hitems id hid).1 (show id < 6 * qEpochWhp n_max + 6 by omega) (by omega),
-        rp hw hmem (hitems id hid).2.1
-          (show qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) (by omega),
-        rp hw hmem (hitems id hid).2.2
-          (show 2 * qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) (by omega)⟩
-  · simp only [Nat.one_ne_zero, ↓reduceIte] at hhdr_na hhdr_ia hch hpar hleaf hitems ⊢
-    have hna_pos : hdrBuf1NodeAlloc = 14 := rfl
-    have hia_pos : hdrBuf1ItemAlloc = 15 := rfl
-    refine ⟨hna, hia,
-      (hmem _ (by omega) (by omega)).trans hhdr_na,
-      (hmem _ (by omega) (by omega)).trans hhdr_ia,
-      fun u hu ch hch_lt => ?_, fun u hu1 hu => ?_, fun u hu => ?_, fun id hid => ?_⟩
-    · have hidx : u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max := by
-        unfold trieChildEntriesWhp
-        calc u * 2 ^ bCharWhp n_max + ch < u * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max :=
-              Nat.add_lt_add_left hch_lt _
-          _ = (u + 1) * 2 ^ bCharWhp n_max := by ring
-          _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hu
-      exact rp hw hmem (hch u hu ch hch_lt) hidx (by omega)
-    · exact ⟨rp hw hmem (hpar u hu1 hu).1 (show 4 * u + 0 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega),
-        rp hw hmem (hpar u hu1 hu).2 (show 4 * u + 1 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega)⟩
-    · exact ⟨rp hw hmem (hleaf u hu).1 (show 4 * u + 2 < 6 * maxTrieNodesWhp c n_max by omega)
-          (by omega),
-        fun hnz => rp hw hmem ((hleaf u hu).2 hnz)
-          (show 4 * u + 3 < 6 * maxTrieNodesWhp c n_max by omega) (by omega)⟩
-    · exact ⟨rp hw hmem (hitems id hid).1 (show id < 6 * qEpochWhp n_max + 6 by omega) (by omega),
-        rp hw hmem (hitems id hid).2.1
-          (show qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) (by omega),
-        rp hw hmem (hitems id hid).2.2
-          (show 2 * qEpochWhp n_max + id < 6 * qEpochWhp n_max + 6 by omega) (by omega)⟩
+    · exact rp hw hmem (hch u hu ch hch_lt) (mul_add_lt_mul_bound hu hch_lt) (by omega)
+    · exact ⟨rpM hw hmem (hpar u hu1 hu).1 (by omega) (by omega),
+        rpM hw hmem (hpar u hu1 hu).2 (by omega) (by omega)⟩
+    · exact ⟨rpM hw hmem (hleaf u hu).1 (by omega) (by omega),
+        fun hnz => rpM hw hmem ((hleaf u hu).2 hnz) (by omega) (by omega)⟩
+    · obtain ⟨hi1, hi2, hi3⟩ := hitems id hid
+      exact ⟨rpQ hw hmem hi1 (by omega) (by omega), rpQ hw hmem hi2 (by omega) (by omega),
+        rpQ hw hmem hi3 (by omega) (by omega)⟩
 
 /-- Pure footprint invariance of `WhpMemRep`: depends only on memory words in
 `[base, base + whpSpace c U V w n_max)`. -/
@@ -674,40 +636,28 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
   cases st with
   | small sm =>
     obtain ⟨hsm, hm0, hfields⟩ := hrep
-    have hsp : whpSpace c U V w n_max = smallSpaceWhp U V w n_max := by
-      unfold whpSpace; exact ite_eq_left hsm
-    have hs0 : hdrMode = 0 := rfl
-    have hs1 : offSmallPres = 32 := rfl
-    have hs2 : offSmallKeys U w n_max = offSmallPres + packedWords n_max 1 w := rfl
-    have hs3 : offSmallVals U w n_max = offSmallKeys U w n_max + packedWords n_max (keyBits U) w :=
-      rfl
+    rw [whpSpace, ite_eq_left hsm] at hmem
     have hend := smallOffsets_eq U V w n_max
-    refine ⟨hsm, (hmem _ (by omega) (by omega)).trans hm0, fun i hi => ?_⟩
+    dsimp only [offSmallVals, offSmallKeys, offSmallPres] at hend
+    let rp := @readPacked_eq_of_mem_eq base (smallSpaceWhp U V w n_max)
+    refine ⟨hsm, (hmem base (Nat.le_refl _) (by omega)).trans hm0, fun i hi => ?_⟩
     obtain ⟨hp, hk, hv⟩ := hfields i hi
-    exact ⟨(readPacked_congr hw (hidx := hi) fun a ⟨ha1,
-      ha2⟩ => hmem a (by omega) (by omega)).trans hp,
-      (readPacked_congr hw (hidx := hi) fun a ⟨ha1, ha2⟩ => hmem a (by omega) (by omega)).trans hk,
-      (readPacked_congr hw (hidx := hi) fun a ⟨ha1, ha2⟩ => hmem a (by omega) (by omega)).trans hv⟩
+    exact ⟨rp hw hmem hp hi (by dsimp only [offSmallPres]; omega),
+      rp hw hmem hk hi (by dsimp only [offSmallKeys, offSmallPres]; omega),
+      rp hw hmem hv hi (by dsimp only [offSmallVals, offSmallKeys, offSmallPres]; omega)⟩
   | fallback csr =>
     obtain ⟨hth, hseed, hm0, hfb, hqv⟩ := hrep
-    have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := by
-      unfold whpSpace; exact ite_eq_right (Nat.not_lt.mpr hth)
-    have hmemL : ∀ a, base ≤ a → a < base + largeSpaceWhp c U V w n_max → mem₂ a = mem₁ a :=
-      fun a h1 h2 => hmem a h1 (hsp ▸ h2)
+    rw [whpSpace, ite_eq_right (Nat.not_lt.mpr hth)] at hmem
     let rp := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max)
-    have hs0 : hdrMode = 0 := rfl
     refine ⟨hth,
-      hseed.congr_hash hw (fun a ha1 ha2 => (hmemL a (by omega) (by omega)).symm),
-      (hmemL _ (by omega) (by omega)).trans hm0,
-      fun b hb => rp hw hmemL (hfb b hb) (show b < numBucketsWhp n_max + 1 by omega) (by omega),
-      fun i hi => ⟨rp hw hmemL (hqv i hi).1 hi (by omega),
-        rp hw hmemL (hqv i hi).2 hi (by omega)⟩⟩
+      hseed.congr_hash hw (fun a ha1 ha2 => (hmem a (by omega) (by omega)).symm),
+      (hmem base (Nat.le_refl _) (by omega)).trans hm0,
+      fun b hb => rp hw hmem (hfb b hb) (Nat.lt_add_one_of_le hb) (by omega),
+      fun i hi => ⟨rp hw hmem (hqv i hi).1 hi (by omega), rp hw hmem (hqv i hi).2 hi (by omega)⟩⟩
   | fast fs =>
     obtain ⟨hth, hseed, hfast⟩ := hrep
-    have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := by
-      unfold whpSpace; exact ite_eq_right (Nat.not_lt.mpr hth)
-    have hmemL : ∀ a, base ≤ a → a < base + largeSpaceWhp c U V w n_max → mem₂ a = mem₁ a :=
-      fun a h1 h2 => hmem a h1 (hsp ▸ h2)
+    have hmemL : ∀ a, base ≤ a → a < base + largeSpaceWhp c U V w n_max → mem₂ a = mem₁ a := by
+      rwa [whpSpace, ite_eq_right (Nat.not_lt.mpr hth)] at hmem
     have hhdr : ∀ h < 32, mem₂ (base + h) = mem₁ (base + h) :=
       fun h hh => hmemL (base + h) (by omega) (by omega)
     let rp := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max)
@@ -739,8 +689,7 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
       fun sIdx hsIdx => ?_,
       bufTrieMemRep_congr hw (Or.inl rfl) hmemL hbuf0,
       bufTrieMemRep_congr hw (Or.inr rfl) hmemL hbuf1,
-      fun j hj => rp hw hmemL (hdirty j hj)
-        (show 3 * qEpochWhp n_max + j < 6 * qEpochWhp n_max + 6 by omega) (by omega)⟩
+      fun j hj => rp (N := 6 * qEpochWhp n_max + 6) hw hmemL (hdirty j hj) (by omega) (by omega)⟩
     · have hidx : b * totalLocalCoordsWhp n_max + loc <
           numBucketsWhp n_max * totalLocalCoordsWhp n_max := by
         calc b * totalLocalCoordsWhp n_max + loc
@@ -749,22 +698,13 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
           _ = (b + 1) * totalLocalCoordsWhp n_max := by ring
           _ ≤ numBucketsWhp n_max * totalLocalCoordsWhp n_max := Nat.mul_le_mul_right _ hb
       exact rp hw hmemL (hloc b hb loc hloc_lt) hidx (by omega)
-    · have hm := hbmeta b hb
-      exact ⟨rp hw hmemL hm.1 (show 16 * b + 0 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.1 (show 16 * b + 1 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.1 (show 16 * b + 2 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.1 (show 16 * b + 3 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.1 (show 16 * b + 4 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.2.1
-          (show 16 * b + 5 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.2.2.1
-          (show 16 * b + 6 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.2.2.2.1
-          (show 16 * b + 7 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.2.2.2.2.1
-          (show 16 * b + 8 < 16 * numBucketsWhp n_max by omega) (by omega),
-        rp hw hmemL hm.2.2.2.2.2.2.2.2.2
-          (show 16 * b + 9 < 16 * numBucketsWhp n_max by omega) (by omega)⟩
+    · obtain ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9⟩ := hbmeta b hb
+      let rpB {idx val}
+          (h : readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₁ idx = val)
+          (hi : idx < 16 * numBucketsWhp n_max) := rp hw hmemL h hi (by omega)
+      exact ⟨rpB m0 (by omega), rpB m1 (by omega), rpB m2 (by omega), rpB m3 (by omega),
+        rpB m4 (by omega), rpB m5 (by omega), rpB m6 (by omega), rpB m7 (by omega),
+        rpB m8 (by omega), rpB m9 (by omega)⟩
     · have hidx : b * capBackWhp n_max + k < numBucketsWhp n_max * capBackWhp n_max := by
         calc b * capBackWhp n_max + k < b * capBackWhp n_max + capBackWhp n_max :=
               Nat.add_lt_add_left hk _
@@ -775,12 +715,8 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
       have hb_lt : sIdx / 3 < numBucketsWhp n_max := by omega
       have hrole_lt : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
       refine ⟨ha_le,
-        rp hw hmemL halloc_r
-          (show 16 * (sIdx / 3) + 10 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max by omega)
-          (by omega),
-        rp hw hmemL hroot_r
-          (show 16 * (sIdx / 3) + 11 + 2 * (sIdx % 3) < 16 * numBucketsWhp n_max by omega)
-          (by omega),
+        rp (N := 16 * numBucketsWhp n_max) hw hmemL halloc_r (by omega) (by omega),
+        rp (N := 16 * numBucketsWhp n_max) hw hmemL hroot_r (by omega) (by omega),
         fun u hu => ?_⟩
       have hu_ns : u < nSliceWhp n_max := hu.trans_le ha_le
       have hidx : sIdx * nSliceWhp n_max + u < totalBTreeNodesWhp n_max := by
@@ -789,9 +725,9 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
               Nat.add_lt_add_left hu_ns _
           _ = (sIdx + 1) * nSliceWhp n_max := by ring
           _ ≤ (3 * numBucketsWhp n_max) * nSliceWhp n_max := Nat.mul_le_mul_right _ hsIdx
-      exact ⟨rp hw hmemL (hnodes_r u hu).1 hidx (by omega),
-        rp hw hmemL (hnodes_r u hu).2.1 hidx (by omega),
-        rp hw hmemL (hnodes_r u hu).2.2 hidx (by omega)⟩
+      obtain ⟨hn1, hn2, hn3⟩ := hnodes_r u hu
+      exact ⟨rp hw hmemL hn1 hidx (by omega), rp hw hmemL hn2 hidx (by omega),
+        rp hw hmemL hn3 hidx (by omega)⟩
 
 /-! ## Section 5: Precomputed runtime parameter block `WhpParams` (`68 + 16 + 16 = 100` words) -/
 
@@ -1056,17 +992,14 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
       (BitPackedDoubleTabulation.mkHashParams w (w0Whp U) (rRedWhp c n_max)
         (cTabWhp c) (dTabWhp c) (bCharWhp n_max) (fpBitsWhp n_max))
       (base + offHashFp c w n_max) := by
-  have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := by
-    unfold whpSpace; exact ite_eq_right (Nat.not_lt.mpr hth)
-  rw [hsp] at hfit
+  rw [whpSpace, ite_eq_right (Nat.not_lt.mpr hth)] at hfit
   have hlog_w := log_n_max_lt_w hth hnU hU
   have hlog_ge := log_ge_mul_ell hth
   have hell := one_le_logLogFactor n_max
   have hbc_lt : bCharWhp n_max < w := (Nat.div_le_self _ 4).trans_lt hlog_w
   have hb_le : bWhp n_max ≤ w := ((Nat.sub_le _ _).trans_lt hlog_w).le
-  have hfp_le : fpBitsWhp n_max ≤ w := by
-    have : fpBitsWhp n_max ≤ Nat.log 2 n_max := by unfold fpBitsWhp; omega
-    exact (this.trans_lt hlog_w).le
+  have hfp_le : fpBitsWhp n_max ≤ w :=
+    ((by dsimp only [fpBitsWhp]; omega : fpBitsWhp n_max ≤ Nat.log 2 n_max).trans_lt hlog_w).le
   obtain ⟨htb1, _, _, _, _, _⟩ := sublinear_table_bits_le hth
   have hbc_pos : 0 < bCharWhp n_max := by have := bCharWhp_ge_mul_ell hth; omega
   have htop_le :
@@ -1075,34 +1008,19 @@ theorem hashEnvs_of_large {base c U V w n_max : ℕ}
   have hn_lt_w : n_max < 2 ^ w := hnU.trans_lt hU
   have htop_lt : BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) <
       2 ^ w := htop_le.trans_lt hn_lt_w
-  have hbot_le : BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) ≤
-      BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) := by
-    dsimp only [BitPackedDoubleTabulation.botEntries, BitPackedDoubleTabulation.topEntries]
-    have : dTabWhp c ≤ (cTabWhp c + 1) * dTabWhp c := Nat.le_mul_of_pos_left _ (by omega)
-    exact Nat.mul_le_mul_right _ this
   have hbot_lt : BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) < 2 ^ w :=
-    hbot_le.trans_lt htop_lt
+    (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans_lt htop_lt
   have hc1_lt : cTabWhp c + 1 < 2 ^ w := by
-    have hd_pos : 0 < dTabWhp c * 2 ^ bCharWhp n_max :=
-      Nat.mul_pos (dTabWhp_pos c) (Nat.two_pow_pos _)
-    have : cTabWhp c + 1 ≤
-        BitPackedDoubleTabulation.topEntries (cTabWhp c) (dTabWhp c) (bCharWhp n_max) := by
-      dsimp only [BitPackedDoubleTabulation.topEntries]
-      rw [mul_assoc]
-      exact Nat.le_mul_of_pos_right _ hd_pos
-    exact this.trans_lt htop_lt
-  have hd_lt : dTabWhp c < 2 ^ w := by
-    have : dTabWhp c ≤ BitPackedDoubleTabulation.botEntries (dTabWhp c) (bCharWhp n_max) :=
-      Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-    exact this.trans_lt hbot_lt
-  have hfit1 : Fits w ((base + offHashBkt) + bktHashWords c w n_max) := by
-    refine hfit.of_le ?_
-    dsimp only [largeSpaceWhp, offHashBkt, bktHashWords]
-    omega
-  have hfit2 : Fits w ((base + offHashFp c w n_max) + fpHashWords c w n_max) := by
-    refine hfit.of_le ?_
-    dsimp only [largeSpaceWhp, offHashFp, offHashBkt, bktHashWords, fpHashWords]
-    omega
+    refine (?_ : _ ≤ BitPackedDoubleTabulation.topEntries _ _ _).trans_lt htop_lt
+    simpa only [BitPackedDoubleTabulation.topEntries, mul_assoc] using
+      Nat.le_mul_of_pos_right (cTabWhp c + 1) (Nat.mul_pos (dTabWhp_pos c) (Nat.two_pow_pos _))
+  have hd_lt : dTabWhp c < 2 ^ w :=
+    (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans_lt hbot_lt
+  have hfit1 : Fits w ((base + offHashBkt) + bktHashWords c w n_max) :=
+    hfit.of_le (by dsimp only [largeSpaceWhp, offHashBkt, bktHashWords]; omega)
+  have hfit2 : Fits w ((base + offHashFp c w n_max) + fpHashWords c w n_max) :=
+    hfit.of_le (by
+      dsimp only [largeSpaceWhp, offHashFp, offHashBkt, bktHashWords, fpHashWords]; omega)
   exact ⟨⟨w0Whp U, rRedWhp c n_max, cTabWhp c, dTabWhp c, bCharWhp n_max, bWhp n_max,
       hw, w0Whp_pos U, w0Whp_le_w hw hU, hbc_lt, hb_le, htop_lt, hbot_lt, hc1_lt, hd_lt,
       hfit1, rfl⟩,
@@ -1143,14 +1061,9 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
   have h0_fit : Fits w 0 := Nat.two_pow_pos w
   have h1_fit : Fits w 1 := Nat.one_lt_two_pow hw.ne'
   by_cases hsm : n_max < whpThreshold c
-  · have hsp : whpSpace c U V w n_max = smallSpaceWhp U V w n_max := by
-      unfold whpSpace; exact ite_eq_left hsm
-    rw [hsp] at hfit
-    have hs1 : offSmallPres = 32 := rfl
-    have hs2 : offSmallKeys U w n_max = offSmallPres + packedWords n_max 1 w := rfl
-    have hs3 : offSmallVals U w n_max = offSmallKeys U w n_max + packedWords n_max (keyBits U) w :=
-      rfl
+  · rw [whpSpace, ite_eq_left hsm] at hfit
     have hend := smallOffsets_eq U V w n_max
+    dsimp only [offSmallVals, offSmallKeys, offSmallPres] at hend
     refine ⟨fun i => ?_, fun j => ?_⟩
     · dsimp only [mkWhpCoreParams]
       rw [ite_eq_left hsm]
@@ -1162,18 +1075,14 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact hV
       · exact (keyBits_le_w hU).trans_lt hw_lt
       · exact (valBits_le_w hV).trans_lt hw_lt
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact h0_fit
-    · dsimp only [mkWhpParams, wpHash1, wpHash2]
-      rw [ite_eq_left hsm]
+      all_goals
+        try dsimp only [offSmallVals, offSmallKeys, offSmallPres]
+        exact hfit.of_le (by omega)
+    · rw [mkWhpParams, ite_eq_left hsm]
       exact ⟨h0_fit, h0_fit⟩
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     obtain ⟨henv1, henv2⟩ := hashEnvs_of_large hw hth hnU hU hfit
-    have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := by
-      unfold whpSpace; exact ite_eq_right hsm
-    rw [hsp] at hfit
+    rw [whpSpace, ite_eq_right hsm] at hfit
     have hend := largeOffsets_eq c U V w n_max
     have hlog_w := log_n_max_lt_w hth hnU hU
     have hlog_ge := log_ge_mul_ell hth
@@ -1191,6 +1100,12 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
       exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le hth)
     have hch := largeOffsetChain c U V w n_max
+    have hkl_pos : 0 < keyLaneBitsWhp n_max := Nat.succ_pos _
+    have hfp_w : fpBitsWhp n_max < w := by dsimp only [fpBitsWhp]; omega
+    have hkw_w : keysWordBitsWhp n_max < w := by omega
+    have hkl_w : keyLaneBitsWhp n_max < w := by omega
+    have hvl_w : valLaneBitsWhp n_max < w := by omega
+    have h2t_w : 2 * tMinWhp n_max < w := (Nat.le_mul_of_pos_right _ hkl_pos).trans_lt hkw_w
     refine ⟨fun i => ?_, fun j => ?_⟩
     · dsimp only [mkWhpCoreParams]
       rw [ite_eq_right hsm]
@@ -1209,8 +1124,8 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact hM_le_n.trans_lt hn_lt
       · exact (Nat.sub_le _ _).trans_lt (hM_le_n.trans_lt hn_lt)
       · exact ((Nat.sub_le _ _).trans (keyBits_le_w hU)).trans_lt hw_lt
-      · exact (by unfold fpBitsWhp; omega : fpBitsWhp n_max < w).trans hw_lt
-      · exact Nat.pow_lt_pow_right (by decide) (by unfold fpBitsWhp; omega : fpBitsWhp n_max < w)
+      · exact hfp_w.trans hw_lt
+      · exact Nat.pow_lt_pow_right (by decide) hfp_w
       · exact ((Nat.div_le_self _ 4).trans_lt hlog_w).trans hw_lt
       · exact hpbc_lt.trans hn_lt
       · exact (Nat.sub_le _ _).trans_lt (hpbc_lt.trans hn_lt)
@@ -1236,56 +1151,23 @@ theorem fits_mkWhpParams {base c U V w n_max : ℕ}
       · exact hmt_lt.trans hn_lt
       · rw [hMaxBTree_eq]
         exact (by omega : 42 < 1024).trans (hM_ge.trans_lt (hM_le_n.trans_lt hn_lt))
-      · have : tMinWhp n_max < w := by
-          have : tMinWhp n_max ≤ Nat.log 2 n_max := by
-            unfold tMinWhp; exact max_le (by omega) (Nat.div_le_self _ _)
-          omega
-        exact this.trans hw_lt
-      · have hkl_pos : 0 < keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp; positivity
-        have h2t : 2 * tMinWhp n_max ≤ keysWordBitsWhp n_max :=
-          Nat.le_mul_of_pos_right _ hkl_pos
-        exact (h2t.trans_lt (by omega : keysWordBitsWhp n_max < w)).trans hw_lt
-      · have hkl_pos : 0 < keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp; positivity
-        have h2t : 2 * tMinWhp n_max - 1 ≤ keysWordBitsWhp n_max :=
-          (Nat.sub_le _ _).trans (Nat.le_mul_of_pos_right _ hkl_pos)
-        exact (h2t.trans_lt (by omega : keysWordBitsWhp n_max < w)).trans hw_lt
-      · exact (by omega : keyLaneBitsWhp n_max < w).trans hw_lt
-      · exact (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans
-          (Nat.pow_lt_pow_right (by decide) (by omega : keyLaneBitsWhp n_max < w))
-      · exact (swarOnes_lt_two_pow (keyLaneBitsWhp n_max) (2 * tMinWhp n_max)).trans
-          (Nat.pow_lt_pow_right (by decide) (by
-            have : 2 * tMinWhp n_max * keyLaneBitsWhp n_max = keysWordBitsWhp n_max := rfl
-            omega))
+      · have ht : tMinWhp n_max ≤ Nat.log 2 n_max := by
+          unfold tMinWhp
+          exact max_le (by omega) (Nat.div_le_self _ _)
+        exact (ht.trans_lt hlog_w).trans hw_lt
+      · exact h2t_w.trans hw_lt
+      · exact ((Nat.sub_le _ _).trans_lt h2t_w).trans hw_lt
+      · exact hkl_w.trans hw_lt
+      · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hkl_w)
+      · exact (swarOnes_lt_two_pow _ _).trans (Nat.pow_lt_pow_right (by decide) hkw_w)
       · exact (by omega : valsWordBitsWhp n_max < w).trans hw_lt
-      · exact (by omega : keysWordBitsWhp n_max < w).trans hw_lt
-      · exact (by omega : valLaneBitsWhp n_max < w).trans hw_lt
-      · exact (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans
-          (Nat.pow_lt_pow_right (by decide) (by omega : valLaneBitsWhp n_max < w))
+      · exact hkw_w.trans hw_lt
+      · exact hvl_w.trans hw_lt
+      · exact (Nat.sub_le _ 1).trans_lt (Nat.pow_lt_pow_right (by decide) hvl_w)
       · exact (by unfold nodeMetaBitsWhp; omega : nodeMetaBitsWhp n_max < w).trans hw_lt
       · exact hns_lt.trans hn_lt
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact hfit.of_le (by omega)
-      · exact h0_fit
-    · dsimp only [mkWhpParams]
-      rw [ite_eq_right hsm]
+      all_goals exact hfit.of_le (by omega)
+    · rw [mkWhpParams, ite_eq_right hsm]
       exact ⟨BitPackedDoubleTabulation.fits_mkHashParams henv1 j,
         BitPackedDoubleTabulation.fits_mkHashParams henv2 j⟩
 

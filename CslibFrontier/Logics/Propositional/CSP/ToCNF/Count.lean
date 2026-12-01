@@ -49,7 +49,7 @@ theorem Constraint.countUnsat_toCNF (sem : Rel → List Bool → Bool)
     · simp [heq, Ne.symm heq]
   rw [List.countP_congr hcongr]
   have hnodup : (BitString.enumList c.scope.length).Nodup :=
-    (BitString.nodup_enum _).map List.ofFn_injective
+    BitString.nodup_enumList _
   cases eval sem σ c with
   | false =>
     simp only [Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]

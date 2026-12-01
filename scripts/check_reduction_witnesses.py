@@ -2,17 +2,19 @@
 """Point a reviewer at explicit security reductions that have no efficiency certificate (#5293).
 
 Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --report]
-           [--list [PREFIX]] [--advisory] [--update-baseline] [--no-build-check]
-           [--baseline FILE]
+           [--list [PREFIX]] [--advisory] [--update-baseline] [--json FILE] [--summary-json]
+           [--no-build-check] [--baseline FILE]
 
-This is an advisory search for the rule "Security theorems" in AGENTS.md: each reduction is an
-explicit program with an efficiency witness proved from the adversary's certificate, an `isPPT_…`
-or `isOraclePPT_…` lemma or the model's certificate. On a pull request it prints what it finds in
-the changed modules and does not fail. `scripts/check_security_premises.py` finds a theorem that
-assumes the reduction's efficiency; this scan finds a reduction that has no certificate at all.
-A hardness assumption stated for a fixed efficient adversary class cannot be applied to such a
-reduction, because Lean asks for the certificate there, so an uncertified reduction is a place to
-look and not by itself a defect.
+This checks the baseline ratchet for the rule "Security theorems" in AGENTS.md: each reduction is
+an explicit program with an efficiency witness proved from the adversary's certificate, an
+`isPPT_…` or `isOraclePPT_…` lemma or the model's certificate. Pull requests enforce the baseline
+in the changed modules (while merge groups stay non-blocking and pushes to `main` print a full
+report). `scripts/check_security_premises.py` finds a theorem that assumes the reduction's
+efficiency; this scan finds a reduction that has no certificate at all. A hardness assumption
+stated for a fixed efficient adversary class cannot be applied to such a reduction, because Lean
+asks for the certificate there, so an uncertified reduction is a prompt to verify whether it needs
+a certificate, needs a justified `gap` entry, or is genuinely `exempt` (information-theoretic or
+not a reduction).
 
 `scripts/SecurityPremises.lean --reductions` reads the built `.olean` files of the library, with
 CSLib's as context, so it sees elaborated statements. A *reduction* is a definition under
@@ -106,20 +108,18 @@ computes them. A reduction belongs to the module that defines it and to the modu
 theorems that state bounds with it. A change that adds or modifies the checker or the baseline
 covers every module.
 
-Pull requests run `--base REF --advisory`. It prints the differences from the baseline in the
-touched modules (an uncertified reduction without an entry, an entry that no longer matches an
-uncertified reduction, an entry without a `why`, a `via_certified_program` entry that the Lean
-pass does not verify), emits a GitHub `::notice` when running in Actions, and succeeds. So where
-the paragraphs above say that the pass or this checker fails, it reports a difference, which
-fails only under the enforcement below. A difference is a prompt for the reviewer to look, not a
-failure. The scan still fails when it cannot run or the baseline is malformed, because that is a
-broken tool and not a finding. `--report` prints every difference in every module and always
-succeeds; pushes to `main` run it.
-
-Without `--advisory`, `--base` and `--all` enforce, which CI no longer does and which remains for
-local use: a difference in a touched module (`--all`: in any module) fails, and differences in
-other modules are printed but do not fail, since a change can cause them without touching those
-modules, for example by deleting a witness.
+Pull requests run `--base REF`, enforcing the baseline in the touched modules: an uncertified
+reduction without an entry, a stale entry that no longer matches an uncertified reduction (for
+example after a reduction gains its efficiency witness, so resolved entries are pruned and cannot
+silently regress), an entry without a `why`, or a `via_certified_program` entry that the Lean pass
+does not verify fails the check. Differences in modules the change does not touch are printed and
+do not fail, since a change can cause them without touching those modules, and merge groups do not
+enforce the step so queued pull requests never collide on lowered entries. Pushes to `main` run
+`--report`, which prints every difference in every module and succeeds. `--all` enforces every
+module. With `--advisory`, `--base` and `--all` print the differences in the checked modules (with
+a GitHub `::notice` in Actions) and succeed, while still failing on a broken scan or malformed
+baseline. `--json FILE` and `--summary-json` emit machine-readable metrics and per-reduction
+records for CI summaries and site explorers.
 
 `--list [PREFIX]` ignores the baseline and prints every reduction defined in the modules under
 the path PREFIX with its certificate. `--update-baseline` adds `gap` entries with an empty `why`
@@ -357,6 +357,26 @@ class Problems:
         return bool(self.new or self.stale or self.unjustified or self.invalid)
 
 
+def via_reasons(name: str, entry: dict, baseline: dict[str, dict],
+                check: ViaCheck | None) -> list[str]:
+    """Why a `via_certified_program` entry fails verification (both Lean-side and Python-side)."""
+    if check is None:
+        return ["the Lean pass did not verify it"]
+    reasons = list(check.problems)
+    recorded = entry.get(EQUALITY_MODULE, entry["module"])
+    if check.equality_path and check.equality_path != recorded:
+        reasons.append(f"equality `{entry['equality']}` is in {check.equality_path}, not "
+                       f"{recorded}; record its file as `{EQUALITY_MODULE}`, or omit "
+                       "that field when it is the entry's `module`")
+    # A definition that uses the reduction is recorded unless it has a witness of its own, so that
+    # the baseline accounts for every definition that runs it.
+    reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
+                "of its own but has no baseline entry; record it (a `gap` or `exempt` "
+                "entry), or make this entry a `gap`"
+                for d, _ in check.definitions if d not in baseline]
+    return reasons
+
+
 def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
             paths: set[str] | None, checks: dict[str, ViaCheck] | None = None) -> Problems:
     """The differences in the modules `paths` (every module when `None`), with the Lean pass's
@@ -398,21 +418,8 @@ def compare(reductions: dict[str, Reduction], baseline: dict[str, dict],
             stale.append((name, entry, f"now defined in {r.path}"))
         if not entry["why"].strip():
             unjustified.append(name)
-        if via and check is None:
-            invalid.append((name, entry, "the Lean pass did not verify it"))
-        elif check is not None:
-            reasons = list(check.problems)
-            recorded = entry.get(EQUALITY_MODULE, entry["module"])
-            if check.equality_path and check.equality_path != recorded:
-                reasons.append(f"equality `{entry['equality']}` is in {check.equality_path}, not "
-                               f"{recorded}; record its file as `{EQUALITY_MODULE}`, or omit "
-                               "that field when it is the entry's `module`")
-            # A definition that uses the reduction is recorded unless it has a witness of its own,
-            # so that the baseline accounts for every definition that runs it.
-            reasons += [f"`{d}` is a definition that uses `{name}` without an efficiency witness "
-                        "of its own but has no baseline entry; record it (a `gap` or `exempt` "
-                        "entry), or make this entry a `gap`"
-                        for d, _ in check.definitions if d not in baseline]
+        if via:
+            reasons = via_reasons(name, entry, baseline, check)
             if reasons:
                 invalid.append((name, entry, "; ".join(reasons)))
     return Problems(new, stale, unjustified, invalid)
@@ -550,6 +557,120 @@ def status(reductions: dict[str, Reduction], baseline: dict[str, dict], scope_te
             f"{kinds['exempt']} exempt), checking {scope_text}")
 
 
+def summary_data(reductions: dict[str, Reduction], baseline: dict[str, dict] | None = None,
+                 problems: Problems | None = None, elsewhere: Problems | None = None,
+                 scope_text: str | None = None) -> dict:
+    """Machine-readable counts of reductions, certificates, baseline kinds, and drift."""
+    cert_kinds = Counter(r.certificate for r in reductions.values() if r.certificate)
+    uncert = uncertified(reductions)
+    data: dict = {
+        "total_reductions": len(reductions),
+        "certified_reductions": len(reductions) - len(uncert),
+        "certified_by_kind": dict(sorted(cert_kinds.items())),
+        "uncertified_reductions": len(uncert),
+    }
+    if scope_text is not None:
+        data["scope"] = scope_text
+    if baseline is not None:
+        kinds = Counter(entry["kind"] for entry in baseline.values())
+        scoped = sum(entry["kind"] == VIA and SCOPE in entry for entry in baseline.values())
+        data["baseline_total"] = len(baseline)
+        data["baseline_by_kind"] = {
+            "gap": kinds["gap"],
+            VIA: kinds[VIA] - scoped,
+            f"{VIA}_instance": scoped,
+            "exempt": kinds["exempt"],
+        }
+    if problems is not None:
+        stale_list = [
+            {"name": name, "module": entry["module"], "kind": entry["kind"], "reason": reason}
+            for name, entry, reason in problems.stale
+        ]
+        elsewhere_count = (
+            len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
+            + len(elsewhere.invalid) if elsewhere else 0
+        )
+        data.update({
+            "new_count": len(problems.new),
+            "stale_baseline_count": len(problems.stale),
+            "stale_baseline": stale_list,
+            "unjustified_baseline_count": len(problems.unjustified),
+            "invalid_via_count": len(problems.invalid),
+            "elsewhere_count": elsewhere_count,
+            "ok": not bool(problems),
+        })
+    return data
+
+
+def json_report(mode: str, reductions: dict[str, Reduction],
+                baseline: dict[str, dict] | None = None,
+                checks: dict[str, ViaCheck] | None = None,
+                problems: Problems | None = None,
+                elsewhere: Problems | None = None,
+                scope_text: str | None = None) -> dict:
+    """Full structured export of reductions, certificates, `via` checks, and baseline drift."""
+    base = baseline or {}
+    via_checks = checks or {}
+    records = []
+    for r in sorted(reductions.values(), key=lambda x: (x.path, x.line, x.name)):
+        entry = base.get(r.name)
+        vc = via_checks.get(r.name) if entry and entry["kind"] == VIA else None
+        via_info = None
+        if entry and entry["kind"] == VIA:
+            # Compute both Lean-side and Python-side problems directly so untouched modules under
+            # `--base REF --json` never report a failing entry as verified.
+            all_reasons = via_reasons(r.name, entry, base, vc)
+            via_info = {
+                "verified": not all_reasons,
+                "headline_at": vc.headline_at if vc else "",
+                "equality_module": (vc.equality_path if vc and vc.equality_path
+                                    else entry.get(EQUALITY_MODULE, entry["module"])),
+                "problems": all_reasons,
+                "missing": list(vc.missing) if vc else [],
+            }
+        records.append({
+            "name": r.name,
+            "module": r.path,
+            "line": r.line,
+            "theorems": list(r.theorems),
+            "stated_in": list(r.stated_in),
+            "certified": bool(r.certificate),
+            "certificate_kind": r.certificate,
+            "certified_by": list(r.certified_by),
+            "baseline_kind": entry["kind"] if entry else None,
+            "baseline_scope": entry.get(SCOPE) if entry else None,
+            "baseline_entry": entry,
+            "via_check": via_info,
+        })
+    payload: dict = {
+        "schema_version": 1,
+        "tool": "check_reduction_witnesses",
+        "mode": mode,
+        "summary": summary_data(reductions, baseline, problems, elsewhere, scope_text),
+        "reductions": records,
+    }
+    if problems is not None:
+        payload["differences"] = {
+            "new": [
+                {
+                    "name": r.name,
+                    "module": r.path,
+                    "line": r.line,
+                    "theorems": list(r.theorems),
+                    "stated_in": list(r.stated_in),
+                }
+                for r in problems.new
+            ],
+            "stale_baseline": payload["summary"]["stale_baseline"],
+            "unjustified_baseline": list(problems.unjustified),
+            "invalid_via": [
+                {"name": name, "module": entry["module"], "reason": reason}
+                for name, entry, reason in problems.invalid
+            ],
+        }
+    return payload
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -565,30 +686,46 @@ def main(argv: list[str] | None = None) -> int:
                             "under the path PREFIX with its certificate; always succeeds")
     parser.add_argument("--advisory", action="store_true",
                         help="print the differences in the checked modules as prompts for a "
-                             "reviewer and succeed, instead of failing on them; pull requests "
-                             "run `--base REF --advisory`")
+                             "reviewer and succeed, instead of failing on them")
     parser.add_argument("--update-baseline", action="store_true",
                         help="record the uncertified reductions of the checked modules")
+    parser.add_argument("--json", metavar="FILE",
+                        help="write structured reduction-witness and baseline JSON to FILE "
+                             "(or `-` for stdout)")
+    parser.add_argument("--summary-json", action="store_true",
+                        help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
-    if (args.report or args.advisory or args.list is not None) and args.update_baseline:
-        parser.error("--report, --advisory and --list do not combine with --update-baseline")
+    if (args.report or args.advisory or args.list is not None
+            or args.json or args.summary_json) and args.update_baseline:
+        parser.error("--report, --advisory, --list, --json and --summary-json do not combine "
+                     "with --update-baseline")
+    if args.json == "-" and args.summary_json:
+        parser.error("--json - and --summary-json both write JSON to stdout")
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
     baseline = (load_baseline(args.baseline)
                 if args.list is None and args.baseline.exists() else {})
     reductions, checks = scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
-        print(listing(reductions, args.list))
+        chosen = {n: r for n, r in reductions.items() if r.path.startswith(args.list)}
+        if args.json:
+            csp.write_json(args.json, json_report("list", chosen, scope_text=args.list or "all"))
+        if args.summary_json:
+            csp.write_json("-", summary_data(chosen, scope_text=args.list or "all"))
+        elif not stdout_json:
+            print(listing(reductions, args.list))
         return 0
     whole = args.all or args.report
     if not whole and checker_changed(ROOT, args.base):
         whole = True
-        print("This change edits the reduction-witness checker or its baseline, so every module "
-              f"is {'reported' if args.advisory else 'enforced'}.")
+        if not stdout_json:
+            print("This change edits the reduction-witness checker or its baseline, so every "
+                  f"module is {'reported' if args.advisory else 'enforced'}.")
     paths = None if whole else cer.touched_modules(ROOT, args.base)
     scope_text = "every module" if whole else f"{len(paths)} changed module(s)"
     if args.update_baseline:
@@ -599,33 +736,41 @@ def main(argv: list[str] | None = None) -> int:
               + (f" Fill in `why` for: {', '.join(empty)}." if empty else ""))
         return 0
     problems = compare(reductions, baseline, paths, checks)
+    elsewhere = (outside(compare(reductions, baseline, None, checks), problems)
+                 if not args.report and paths is not None else None)
+    mode_name = "report" if args.report else ("advisory" if args.advisory else "enforce")
+    if args.json:
+        csp.write_json(args.json, json_report(mode_name, reductions, baseline, checks, problems,
+                                              elsewhere, scope_text))
+    if args.summary_json:
+        csp.write_json("-", summary_data(reductions, baseline, problems, elsewhere, scope_text))
     summary = status(reductions, baseline, scope_text)
     if args.report:
-        if problems:
-            print(report(problems, advisory=True) + "\n")
-        vias = via_listing(baseline, checks)
-        if vias:
-            print(vias + "\n")
-        print(f"{summary}; report only, nothing is enforced.")
+        if not stdout_json:
+            if problems:
+                print(report(problems, advisory=True) + "\n")
+            vias = via_listing(baseline, checks)
+            if vias:
+                print(vias + "\n")
+            print(f"{summary}; report only, nothing is enforced.")
         return 0
-    elsewhere = (outside(compare(reductions, baseline, None, checks), problems)
-                 if paths is not None else None)
     if args.advisory:
-        if problems:
-            print(report(problems, advisory=True) + "\n")
-            if os.environ.get("GITHUB_ACTIONS") == "true":
-                count = (len(problems.new) + len(problems.stale) + len(problems.unjustified)
-                         + len(problems.invalid))
-                print(f"::notice title=Reduction witnesses (advisory)::{count} difference(s) "
-                      "from the baseline in the modules this change touches, for the reviewer "
-                      "to open; see the step log. Nothing is enforced.")
-        more = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
-                + len(elsewhere.invalid) if elsewhere else 0)
-        print(f"{summary}; advisory, nothing is enforced."
-              + (f" {more} more difference(s) in modules this change does not touch; `--report` "
-                 "lists them." if more else ""))
+        if not stdout_json:
+            if problems:
+                print(report(problems, advisory=True) + "\n")
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    count = (len(problems.new) + len(problems.stale) + len(problems.unjustified)
+                             + len(problems.invalid))
+                    print(f"::notice title=Reduction witnesses (advisory)::{count} difference(s) "
+                          "from the baseline in the modules this change touches, for the reviewer "
+                          "to open; see the step log. Nothing is enforced.")
+            more = (len(elsewhere.new) + len(elsewhere.stale) + len(elsewhere.unjustified)
+                    + len(elsewhere.invalid) if elsewhere else 0)
+            print(f"{summary}; advisory, nothing is enforced."
+                  + (f" {more} more difference(s) in modules this change does not touch; "
+                     "`--report` lists them." if more else ""))
         return 0
-    if elsewhere:
+    if elsewhere and not stdout_json:
         print("Not enforced: differences from the baseline in modules this change does not touch. "
               "They fail the next change to those modules. A change can cause them without "
               "touching those modules, for example by deleting a witness; if this one did, fix "
@@ -638,7 +783,8 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(report(problems), file=sys.stderr)
         return 1
-    print(f"{summary}; every uncertified reduction is recorded.")
+    if not stdout_json:
+        print(f"{summary}; every uncertified reduction is recorded.")
     return 0
 
 

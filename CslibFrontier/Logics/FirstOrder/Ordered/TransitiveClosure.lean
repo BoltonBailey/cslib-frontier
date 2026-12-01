@@ -61,7 +61,7 @@ theorem Definable.posTCDefinable {L : Language} {K : Query L} (hK : Definable K)
     PosTCDefinable K := by
   obtain ⟨φ, hφ⟩ := hK
   refine ⟨.ofFO φ, trivial, fun M => ?_⟩
-  have he : (default : Empty → M) = Empty.elim := Subsingleton.elim _ _
-  simpa only [Operator.Formula.Realize, FirstOrder.Language.Sentence.Realize, he] using hφ M
+  simpa only [Operator.Formula.realize_ofFO, Sentence.Realize,
+    Unique.eq_default (Empty.elim : Empty → M)] using hφ M
 
 end Cslib.Logic.FO.Ordered

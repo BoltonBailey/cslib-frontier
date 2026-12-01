@@ -89,11 +89,11 @@ private theorem toOuterMeasure_none_le {p : Polynomial ℕ} {V : α × List Bool
     simp only [Option.isSome_iff_ne_none, not_not]
   rw [hnone, ENNReal.div_le_iff (by simp) (by simp), ← ENNReal.div_eq_inv_mul,
     ENNReal.le_div_iff_mul_le (by simp) (by simp)]
-  have : (Finset.univ.filter fun r : Fin n → Bool => ¬(V (a, List.ofFn r)).isSome = true).card * 2
-      ≤ 2 ^ n := by
+  have hcard : (Finset.univ.filter fun r : Fin n → Bool =>
+      ¬(V (a, List.ofFn r)).isSome = true).card * 2 ≤ 2 ^ n := by
     simp only [acceptCount] at hhalf
     omega
-  exact_mod_cast this
+  exact_mod_cast hcard
 
 /-- **`ZPP ⊆ ⋃_d ZTIME(n ^ d)`**: repeating a zero-error verifier on fresh random strings until it
 answers decides with zero error in expected polynomial time. -/
@@ -111,13 +111,10 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     if decide (pair.2 = none) then
       (fun v => encode (pair.1, v)) <$> ProbOracleComp.sample (sv pair.1)
     else pure []
+  have hencW : ComputableInPolyTime encode encode encBits := .of_eq fun _ => rfl
   have hencode : ComputableInPolyTime (fun x : (α × Option Bool) × Option Bool =>
       encode (x.1.1, x.2)) (encPair encode (encOption encBool)) encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encode) (encOut := encBits) (f := encode)
-      fun _ => rfl).comp
-      (((ComputableInPolyTime.fst enc (encOption encBool)).comp
-        (ComputableInPolyTime.fst encode (encOption encBool))).prod
-        (ComputableInPolyTime.snd encode (encOption encBool)))
+    hencW.comp (by fun_prop)
   have hbody : IsTidyOraclePPTOn encode encBits body :=
     IsTidyOraclePPTOn.cond (ComputableInPolyTime.decide_eq'
         (ComputableInPolyTime.snd enc (encOption encBool)) (.const none))
@@ -129,8 +126,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   obtain ⟨_, kp, Prep, _, prepM, cp, dp, hprepM⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty) (input := enc)
       (output := encBits) (f := fun a => encode (a, none))
-      ((ComputableInPolyTime.of_eq (encIn := encode) (encOut := encBits) (f := encode)
-        fun _ => rfl).comp ((ComputableInPolyTime.id' (encIn := enc)).prod (.const none)))
+      (hencW.comp ((ComputableInPolyTime.id' (encIn := enc)).prod (.const none)))
   obtain ⟨_, ke, Ext, _, extM, ce, de, hextM⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty) (input := encode)
       (output := encBits) (f := fun pair => [pair.2.getD false])
@@ -149,8 +145,8 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   let B (a : α) : ℕ :=
     (L a + 4 + te a) + ((tp a + (tp a + 4)) + ((8 * L a + 17) + (D a + D a * 2)))
   have hlen (a : α) (v : Option Bool) : encode (a, v) ≠ [] ∧ (encode (a, v)).length ≤ L a := by
-    refine ⟨by simp [encode, encPair, frame], ?_⟩
-    cases v <;> simp [encode, encPair, frame, encOption, L] <;> omega
+    refine ⟨by simp [encode], ?_⟩
+    cases v <;> simp [encode, encOption, L]
   -- for every instance, the miss probabilities of the answer `[indicator A a]` sum to at most `B a`
   have hsum (a : α) : ∑' s, (ProbComp.eval (Z.runClosedConfigFrom s
       (Z.initialConfig (enc a)))).toOuterMeasure
@@ -159,38 +155,29 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
     set w₀ := encode (a, none)
     set ans := encode (a, some (MultiTapeTM.indicator A a))
     -- the loop
+    have hbodyAt (v : Option Bool) := (hbodyM (a, v)).mono
+      (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen a v).2 1) dB))
     have hretry : ∀ w ∈ ({w₀} : Set (List Bool)), bodyM.ComputesTidily w (cB * (L a + 1) ^ dB)
-        (ProbOracleComp.sample ((fun v => encode (a, v)) <$> sv a)) := by
-      rintro w rfl
-      refine ((hbodyM (a, none)).mono (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left
-        (by have := (hlen a none).2; omega) dB))).congr fun _ _ _ => ?_
-      simp [body, encBits, ProbOracleComp.sample_map]
+        (ProbOracleComp.sample ((fun v => encode (a, v)) <$> sv a)) := fun _ hw =>
+      hw ▸ (hbodyAt none).congr fun _ _ _ => by simp [body, encBits, ProbOracleComp.sample_map]
     have hanswer : ∀ w ∈ ({ans} : Set (List Bool)),
-        bodyM.ComputesTidily w (cB * (L a + 1) ^ dB) (pure []) := by
-      rintro w rfl
-      refine ((hbodyM (a, some (MultiTapeTM.indicator A a))).mono (Nat.mul_le_mul_left cB
-        (Nat.pow_le_pow_left (by have := (hlen a (some (MultiTapeTM.indicator A a))).2; omega)
-          dB))).congr fun _ _ _ => ?_
-      simp [body, encBits]
+        bodyM.ComputesTidily w (cB * (L a + 1) ^ dB) (pure []) := fun _ hw =>
+      hw ▸ (hbodyAt (some _)).congr fun _ _ _ => by simp [body, encBits]
     have hsupport : ∀ w ∈ ({w₀} : Set (List Bool)),
         ∀ w' ∈ (ProbComp.eval ((fun v => encode (a, v)) <$> sv a)).support,
           w' ∈ ({w₀} : Set (List Bool)) ∨ w' ∈ ({ans} : Set (List Bool)) := by
-      rintro w - w' hw'
+      rintro w -
       rw [ProbComp.eval_map, ProbComp.eval_map, BitString.eval_sampleList, PMF.map_comp,
-        PMF.mem_support_map_iff] at hw'
-      obtain ⟨word, hword, rfl⟩ := hw'
+        PMF.support_map, Set.forall_mem_image]
+      intro word hword
       have hwlen := BitString.mem_support_uniformList_iff.mp hword
       cases hv : V (a, word) with
       | none => exact Or.inl (by simp [hv, w₀])
       | some b =>
-        refine Or.inr ?_
-        have hb := (hA a).1 (fun i => word.get (i.cast hwlen.symm)) b (by
-          rw [show List.ofFn (fun i => word.get (i.cast hwlen.symm)) = word from
-            List.ext_get (by simp [hwlen]) fun _ _ _ => by simp]
-          exact hv)
-        have : b = MultiTapeTM.indicator A a := by
-          by_cases ha : a ∈ A <;> simp_all [MultiTapeTM.indicator]
-        simp [hv, ans, this]
+        have hfn : List.ofFn (fun i => word.get (i.cast hwlen.symm)) = word := by
+          apply List.ext_getElem <;> simp [hwlen]
+        have hb := (hA a).1 (fun i => word.get (i.cast hwlen.symm)) b (hfn.symm ▸ hv)
+        exact Or.inr (by by_cases ha : a ∈ A <;> simp_all [ans, MultiTapeTM.indicator])
     have hq : ∀ w ∈ ({w₀} : Set (List Bool)),
         (ProbComp.eval ((fun v => encode (a, v)) <$> sv a)).toOuterMeasure {w₀} ≤ 2⁻¹ := by
       rintro w -
@@ -198,10 +185,7 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
         Probability.PMF.map_apply_of_injective _ fun v₁ v₂ h => by simpa using encode.injective h]
       exact toOuterMeasure_none_le hA a
     have hloop := tsum_toOuterMeasure_compl_iterateWhile_le true (Set.mem_singleton w₀) hretry
-      hanswer hsupport hq (by
-        rintro w (rfl | rfl)
-        · exact hlen a none
-        · exact hlen a (some _))
+      hanswer hsupport hq (by rintro w (rfl | rfl) <;> exact hlen a _)
     rw [ENNReal.one_sub_inv_two, inv_inv] at hloop
     -- preparing the first word only shifts the clock
     let good₁ : Set (MultiTapeMachine.Config (kB + 1 + 2 + kp + 2) Bool
@@ -216,17 +200,13 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
           (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ ≤
         (ProbComp.eval (IW.runClosedConfigFrom s (IW.initialConfig w₀))).toOuterMeasure
           {final | final.tapes.state = none ∧ final.tapes.output ∈ ({ans} : Set (List Bool))}ᶜ := by
-      rw [show tp a + (tp a + 4) + s = tp a + (tp a + 4 + s) by omega]
+      rw [Nat.add_assoc (tp a) (tp a + 4) s]
       refine (toOuterMeasure_compl_comp_le_of_halted prepM IW true (good := good₁)
-        (fun c hc => hc.1)
-        (tp a) s
-        fun r hr => ?_).trans_eq ?_
+        (fun c hc => hc.1) (tp a) s fun r hr => ?_).trans_eq ?_
       · rw [hprep, PMF.mem_support_pure_iff] at hr
-        rw [hr]
-        rfl
+        exact hr ▸ rfl
       · rw [hprep, PMF.pure_bind, PMF.toOuterMeasure_map_apply]
-        congr 1
-        ext c
+        refine congrArg _ (Set.ext fun c => ?_)
         change ¬(((c.tapes.state.map Sum.inr).map Sum.inr = none) ∧ c.tapes.output = ans) ↔
           ¬(c.tapes.state = none ∧ c.tapes.output ∈ ({ans} : Set (List Bool)))
         rcases c.tapes.state with _ | _ <;> simp
@@ -244,34 +224,20 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
           final.tapes.output = [MultiTapeTM.indicator A a]}) (fun c hc => hc.1)
         (good₁ := good₁) (fun r hr => ⟨hr.1, hr.2 ▸ (hlen a _).2⟩) (te a)
         (fun r hr final hfinal => ?_) s
-      have hspec : extM.ComputesTidily r.tapes.output (te a)
-          (pure [MultiTapeTM.indicator A a]) := by
-        rw [hr.2]
-        refine ((hextM (a, some (MultiTapeTM.indicator A a))).mono (Nat.mul_le_mul_left ce
-          (Nat.pow_le_pow_left (by have := (hlen a (some (MultiTapeTM.indicator A a))).2; omega)
-            de))).congr fun _ _ _ => ?_
-        simp [encBits]
+      have hspec : extM.ComputesTidily r.tapes.output (te a) (pure [MultiTapeTM.indicator A a]) :=
+        hr.2.symm ▸ ((hextM (a, some _)).mono (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left
+          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp [encBits]
       rw [eval_runClosedConfigFrom_of_computesTidily_pure hspec, PMF.mem_support_pure_iff] at hfinal
-      subst hfinal
-      exact ⟨rfl, rfl⟩
+      exact hfinal ▸ ⟨rfl, rfl⟩
     -- the sums
     have hsumMid := tsum_le_add_of_shift (tp a + (tp a + 4))
-      (f := fun s => (ProbComp.eval (mid.runClosedConfigFrom s
-        (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ)
-      (g := fun s => (ProbComp.eval (IW.runClosedConfigFrom s (IW.initialConfig w₀))).toOuterMeasure
-        {final | final.tapes.state = none ∧ final.tapes.output ∈ ({ans} : Set (List Bool))}ᶜ)
-      (fun _ => PMF.toOuterMeasure_le_one _ _) hmid
+      (fun s => PMF.toOuterMeasure_le_one
+        (ProbComp.eval (mid.runClosedConfigFrom s (mid.initialConfig (enc a)))) good₁ᶜ) hmid
     have hsumZ := tsum_le_add_of_shift (L a + 4 + te a)
-      (f := fun s => (ProbComp.eval (Z.runClosedConfigFrom s
-        (Z.initialConfig (enc a)))).toOuterMeasure {final | final.tapes.state = none ∧
-          final.tapes.output = [MultiTapeTM.indicator A a]}ᶜ)
-      (g := fun s => (ProbComp.eval (mid.runClosedConfigFrom s
-        (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ)
-      (fun _ => PMF.toOuterMeasure_le_one _ _) hZ
+      (fun s => PMF.toOuterMeasure_le_one
+        (ProbComp.eval (Z.runClosedConfigFrom s (Z.initialConfig (enc a)))) _) hZ
     refine hsumZ.trans ((add_le_add le_rfl (hsumMid.trans (add_le_add le_rfl hloop))).trans_eq ?_)
-    simp only [B, D]
-    push_cast
-    ring
+    push_cast [B, D]; ring
   -- the bound is polynomial
   have hB : PolyBounded (fun a => (enc a).length) B := by growth_poly
   obtain ⟨c, d, hc⟩ := hB.exists_le
@@ -287,17 +253,15 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   · -- the probability of having answered tends to one, since the misses are summable
     set G : Set (MultiTapeMachine.Config _ Bool _ Empty (enc a)) :=
       {final | final.tapes.state = none ∧ final.tapes.output = [MultiTapeTM.indicator A a]}
-    have hm : Filter.Tendsto (fun s => (ProbComp.eval (Z.runClosedConfigFrom s
-        (Z.initialConfig (enc a)))).toOuterMeasure Gᶜ) Filter.atTop (nhds 0) :=
-      ENNReal.tendsto_atTop_zero_of_tsum_ne_top
-        (ne_top_of_le_ne_top (ENNReal.natCast_ne_top (B a)) (hsum a))
     have hP (s : ℕ) : (ProbComp.eval (Z.runClosedConfigFrom s
         (Z.initialConfig (enc a)))).toOuterMeasure G = 1 - (ProbComp.eval (Z.runClosedConfigFrom s
           (Z.initialConfig (enc a)))).toOuterMeasure Gᶜ :=
       ENNReal.eq_sub_of_add_eq (PMF.toOuterMeasure_ne_top _ _)
         (PMF.toOuterMeasure_add_compl_ennreal _ G)
     simp only [hP, ← ENNReal.sub_iInf]
-    rw [le_antisymm (ge_of_tendsto' hm fun s => iInf_le _ s) zero_le, tsub_zero]
+    rw [le_antisymm (ge_of_tendsto' (ENNReal.tendsto_atTop_zero_of_tsum_ne_top
+      (ne_top_of_le_ne_top (ENNReal.natCast_ne_top (B a)) (hsum a))) fun s => iInf_le _ s)
+      zero_le, tsub_zero]
 
 /-- **The draft's `ZPP` is the library's `ZPP`**: a problem is decided by zero-error verifiers in
 polynomial time if and only if it is decided with zero error in expected time `O(n ^ d)` for some
@@ -307,9 +271,8 @@ theorem mem_ZPP_iff_exists_mem_ZTIME_pow {A : Set α} :
   ⟨exists_mem_ZTIME_pow_of_mem_ZPP, fun ⟨d, hA⟩ => ZTIME_pow_subset_ZPP d hA⟩
 
 /-- `⋃_d ZTIME(n ^ d) = ZPP`. -/
-theorem iUnion_ZTIME_pow_eq_ZPP : ⋃ d, ZTIME enc (· ^ d) = ZPP enc := by
-  ext A
-  simp only [Set.mem_iUnion, mem_ZPP_iff_exists_mem_ZTIME_pow]
+theorem iUnion_ZTIME_pow_eq_ZPP : ⋃ d, ZTIME enc (· ^ d) = ZPP enc :=
+  Set.ext fun _ => Set.mem_iUnion.trans mem_ZPP_iff_exists_mem_ZTIME_pow.symm
 
 /-- **Arora and Barak, Theorem 7.8**: `ZPP = RP ∩ coRP`, for the draft's `ZPP = ⋃_c ZTIME(n ^ c)`
 of zero-error expected polynomial time [Arora and Barak, Definition 7.7, Theorem 7.8,

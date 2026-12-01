@@ -121,15 +121,15 @@ The added `true` bit is the existing `encOption` tag and is not part of the scal
 @[expose] def pair (left : PartialDecoder enc) (right : PartialDecoder enc') :
     PartialDecoder (encPair enc enc') :=
   checked
-    (fun word => (left.decode (unframe word)).elim none fun a =>
-      (right.decode (dropFrame word)).map fun b => (a, b))
+    (fun word => (left.decode (undelimit word)).elim none fun a =>
+      (right.decode (dropDelimited word)).map fun b => (a, b))
     (fun value => by
-      simp [unframe_frame_append, dropFrame_frame_append])
+      simp [undelimit_delimit_append, dropDelimited_delimit_append])
     (by
       have hleft := left.computable.comp
-        Internal.DecoderWords.unframe_degree.computableInPolyTime
+        Internal.DecoderWords.undelimit_degree.computableInPolyTime
       have hright := right.computable.comp
-        Internal.DecoderWords.dropFrame_degree.computableInPolyTime
+        Internal.DecoderWords.dropDelimited_degree.computableInPolyTime
       exact hleft.optionPair hright)
 
 /-- Decode the existing one-bit sum tag and the selected scalar payload. -/

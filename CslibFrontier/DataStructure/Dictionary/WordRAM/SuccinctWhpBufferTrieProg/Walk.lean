@@ -103,12 +103,8 @@ private theorem realizes_bufWalkStep :
       unfold trieChildEntriesWhp
       exact Nat.mul_le_mul_right _ hcur.le
     have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
-        trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1))
-          < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch_lt _
-        _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur
+        trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hcur hch_lt
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_of_le_n_max (hidx_lt.le.trans htc_n)
@@ -180,12 +176,8 @@ theorem bufWalkLoop_spec {c U V w n_max base ep : ℕ} {tr : BufTrie} {s : Memor
       exact Nat.and_two_pow_sub_one_eq_mod r_cur (bCharWhp n_max)
     have hch_lt : ch < 2 ^ bCharWhp n_max := Nat.mod_lt _ (Nat.two_pow_pos _)
     set idx := cur * 2 ^ bCharWhp n_max + ch
-    have hidx_lt : idx < trieChildEntriesWhp c n_max := by
-      unfold trieChildEntriesWhp
-      calc cur * 2 ^ bCharWhp n_max + ch
-          < cur * 2 ^ bCharWhp n_max + 2 ^ bCharWhp n_max := Nat.add_lt_add_left hch_lt _
-        _ = (cur + 1) * 2 ^ bCharWhp n_max := by ring
-        _ ≤ maxTrieNodesWhp c n_max * 2 ^ bCharWhp n_max := Nat.mul_le_mul_right _ hcur_max
+    have hidx_lt : idx < trieChildEntriesWhp c n_max :=
+      mul_add_lt_mul_bound hcur_max hch_lt
     set r_nxt := r_cur / 2 ^ bCharWhp n_max with hr_def
     have hr_eq : r_cur >>> brBChar rt = r_nxt := by
       dsimp only [rt, mkBufRt, brBChar, r_nxt]

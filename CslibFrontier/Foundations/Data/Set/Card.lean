@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Set.Card
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Counting a finite set by its fibers
@@ -19,6 +20,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 ## Main results
 
+* `Set.sum_ncard_inter_mul`: double counting weighted incidences within a finite set.
 * `Set.ncard_eq_sum_ncard_fiberwise`: a finite set mapped into a finset is the disjoint union of
   its fibers (`Finset.card_eq_sum_card_fiberwise`).
 * `Set.ncard_le_mul_ncard_image`: a finite set whose fibers under `f` have at most `n` elements
@@ -36,6 +38,22 @@ public section
 namespace Set
 
 variable {α β γ : Type*}
+
+open Classical in
+/-- Summing weighted intersections with a finite set counts each element with the weights of
+all sets containing it. -/
+theorem sum_ncard_inter_mul [Fintype β] {R : Type*} [Semiring R]
+    (A : β → Set α) (s : Finset α) (w : β → R) :
+    ∑ i, ((A i ∩ (s : Set α)).ncard : R) * w i = ∑ a ∈ s, ∑ i with a ∈ A i, w i := by
+  calc
+    _ = ∑ i, ∑ a ∈ s.bipartiteAbove (fun i a => a ∈ A i) i, w i :=
+      Finset.sum_congr rfl fun i _ => by
+        have hset : A i ∩ (s : Set α) = ↑(s.filter fun a => a ∈ A i) := by
+          ext a
+          simp [and_comm]
+        rw [hset, ncard_coe_finset, Finset.bipartiteAbove, Finset.sum_const, nsmul_eq_mul]
+    _ = _ := Finset.sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow
+      (fun i a => a ∈ A i) (fun i _ => w i)
 
 /-- A set has fewer than `k` elements, counted with `encard`, exactly when it is finite with fewer
 than `k` elements counted with `ncard`. -/
@@ -103,20 +121,17 @@ theorem mul_ncard_setOf_le_ncard_fiber_le {s : Set α} (hs : s.Finite) (f : α �
   · simp
   set B := {b | n ≤ {a ∈ s | f a = b}.ncard}
   have hB : B.Finite := finite_setOf_le_ncard_fiber hs f hn.ne'
-  have hsub : {a ∈ s | f a ∈ B}.Finite := hs.subset fun a ha => ha.1
-  calc n * B.ncard = ∑ _b ∈ hB.toFinset, n := by
-        rw [Finset.sum_const_nat fun _ _ => rfl, mul_comm, ncard_eq_toFinset_card _ hB]
-    _ ≤ ∑ b ∈ hB.toFinset, {a ∈ {a ∈ s | f a ∈ B} | f a = b}.ncard := by
-        refine Finset.sum_le_sum fun b hb => ?_
-        have hb' : n ≤ {a ∈ s | f a = b}.ncard := hB.mem_toFinset.mp hb
-        refine hb'.trans_eq (congrArg ncard (Set.ext fun a => ?_))
-        constructor
-        · rintro ⟨ha, rfl⟩
-          exact ⟨⟨ha, hB.mem_toFinset.mp hb⟩, rfl⟩
-        · rintro ⟨⟨ha, -⟩, h⟩
-          exact ⟨ha, h⟩
-    _ = {a ∈ s | f a ∈ B}.ncard :=
-        (ncard_eq_sum_ncard_fiberwise hsub fun a ha => hB.mem_toFinset.mpr ha.2).symm
-    _ ≤ s.ncard := ncard_le_ncard (fun a ha => ha.1) hs
+  classical
+  rw [ncard_eq_toFinset_card _ hB, ncard_eq_toFinset_card _ hs]
+  refine (Finset.mul_card_image_le_card_of_maps_to
+    (s := hs.toFinset.filter fun a => f a ∈ B) (f := f)
+    (fun _ ha => hB.mem_toFinset.mpr (Finset.mem_filter.mp ha).2) n
+    (fun b hb => ?_)).trans (Finset.card_filter_le _ _)
+  have hbB : b ∈ B := hB.mem_toFinset.mp hb
+  rw [← ncard_coe_finset]
+  refine (show n ≤ {a ∈ s | f a = b}.ncard from hbB).trans_eq (congrArg ncard ?_)
+  ext a
+  simp only [Finset.mem_coe, Finset.mem_filter, hs.mem_toFinset, mem_ofPred_eq]
+  exact ⟨fun ⟨ha, hab⟩ => ⟨⟨ha, hab.symm ▸ hbB⟩, hab⟩, fun ⟨⟨ha, _⟩, hab⟩ => ⟨ha, hab⟩⟩
 
 end Set

@@ -17,6 +17,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 
 /-!
 # Counting partial assignments and random restrictions
@@ -91,42 +92,30 @@ theorem card_filter_extensions_free_eq (ρ₀ : PartialAssignment ι) (ℓ : ℕ
     simp only [mem_filter, mem_extensions, Fintype.mem_piFinset]
     constructor
     · rintro ⟨⟨hext, -⟩, rfl⟩ i
-      by_cases hi : i ∈ ρ.free
-      · simp only [hi, ↓reduceIte, mem_singleton, mem_free.1 hi]
-      · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.1 fun h => hi (mem_free.2 h)
-        by_cases hi₀ : i ∈ ρ₀.free
-        · cases b <;>
-            simp only [hi, ↓reduceIte, hi₀, mem_insert, mem_singleton, hb, true_or, or_true]
-        · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 fun h => hi₀ (mem_free.2 h)
-          simp only [hi, ↓reduceIte, hi₀, mem_singleton]
-          rw [hext i c hc, hc]
+      rcases hρ : ρ i with _ | (_ | _)
+      · simp [mem_free.2 hρ]
+      all_goals
+        rcases hρ₀ : ρ₀ i with _ | c
+        · simp [mem_free, hρ, hρ₀]
+        · simp [mem_free, hρ, hρ₀, (hext i c hρ₀).symm.trans hρ]
     · intro h
       have hfree : ρ.free = S := by
         ext i
-        have := h i
+        have hi_mem := h i
         by_cases hi : i ∈ S
-        · simp only [hi, ↓reduceIte, mem_singleton] at this
-          simp only [mem_free, this, hi]
-        · by_cases hi₀ : i ∈ ρ₀.free
-          · simp only [hi, ↓reduceIte, hi₀, mem_insert, mem_singleton] at this
-            simp only [mem_free, hi, iff_false]
-            rcases this with hρ | hρ <;> simp only [hρ, reduceCtorEq, not_false_eq_true]
-          · simp only [hi, ↓reduceIte, hi₀, mem_singleton] at this
-            simp only [mem_free, this, hi, iff_false]
-            exact fun h' => hi₀ (mem_free.2 h')
+        · simp_all only [↓reduceIte, mem_singleton, mem_free]
+        · by_cases hi₀ : i ∈ ρ₀.free <;>
+            simp_all only [↓reduceIte, mem_insert, mem_singleton, mem_free, iff_false]
+          rcases hi_mem with hρ | hρ <;> simp [hρ]
       refine ⟨⟨fun i b hb => ?_, hfree ▸ hScard⟩, hfree⟩
       have hi₀ : i ∉ ρ₀.free := by simp only [mem_free, hb, reduceCtorEq, not_false_eq_true]
       have hi : i ∉ S := fun hi => hi₀ (hSsub hi)
       simpa only [hi, ↓reduceIte, hi₀, mem_singleton, hb] using h i
   rw [this, Fintype.card_piFinset]
   simp only [apply_ite card, card_singleton,
-    card_pair (by decide : some false ≠ some true)]
-  rw [prod_ite, prod_const_one, one_mul, prod_ite, prod_const,
-    prod_const_one, mul_one, filter_filter,
-    show ({a | a ∉ S ∧ a ∈ ρ₀.free} : Finset ι) = ρ₀.free \ S by
-      ext a
-      simp only [mem_filter, mem_univ, true_and, mem_sdiff, and_comm],
-    card_sdiff_of_subset hSsub, hScard]
+    card_pair (Bool.false_ne_true ∘ Option.some.inj)]
+  rw [prod_ite, prod_const_one, one_mul, prod_ite, prod_const, prod_const_one, mul_one,
+    filter_comm, filter_univ_mem, ← sdiff_eq_filter, card_sdiff_of_subset hSsub, hScard]
 
 /-- There are `(m choose ℓ) 2 ^ (m - ℓ)` extensions of `ρ₀` leaving `ℓ` of the `m` free
 coordinates of `ρ₀` free. -/
@@ -143,20 +132,12 @@ theorem card_extensions (ρ₀ : PartialAssignment ι) (ℓ : ℕ) :
 theorem card_filter_extensions_free_subset (ρ₀ : PartialAssignment ι) (ℓ : ℕ)
     {U : Finset ι} (hU : U ⊆ ρ₀.free) :
     #{ρ ∈ ρ₀.extensions ℓ | ρ.free ⊆ U} = (#U).choose ℓ * 2 ^ (#ρ₀.free - ℓ) := by
-  rw [card_eq_sum_card_fiberwise (f := free) (t := powersetCard ℓ U)
-    fun ρ hρ => by
-      obtain ⟨hρ_ext, hρ_sub⟩ := mem_filter.1 hρ
-      exact mem_powersetCard.2 ⟨hρ_sub, (mem_extensions.1 hρ_ext).2⟩]
+  rw [card_eq_sum_card_fiberwise (f := free) (t := powersetCard ℓ U) fun ρ hρ =>
+    mem_powersetCard.2 ⟨(mem_filter.1 hρ).2, (mem_extensions.1 (mem_filter.1 hρ).1).2⟩]
   rw [sum_congr rfl (g := fun _ => 2 ^ (#ρ₀.free - ℓ)), sum_const, card_powersetCard, smul_eq_mul]
   intro S hS
   obtain ⟨hSsub, hScard⟩ := mem_powersetCard.1 hS
-  have hfilter :
-      {ρ ∈ {ρ ∈ ρ₀.extensions ℓ | ρ.free ⊆ U} | ρ.free = S} =
-        {ρ ∈ ρ₀.extensions ℓ | ρ.free = S} := by
-    ext ρ
-    simp only [mem_filter]
-    exact ⟨fun ⟨⟨h1, _⟩, h2⟩ => ⟨h1, h2⟩, fun ⟨h1, h2⟩ => ⟨⟨h1, h2 ▸ hSsub⟩, h2⟩⟩
-  rw [hfilter]
+  rw [filter_filter, filter_congr fun ρ _ => and_iff_right_of_imp fun h => h ▸ hSsub]
   exact card_filter_extensions_free_eq ρ₀ ℓ (mem_powersetCard.2 ⟨hSsub.trans hU, hScard⟩)
 
 /-- The number of extensions in `ρ₀.extensions ℓ` that fix every coordinate of `B ⊆ ρ₀.free` is
@@ -165,23 +146,11 @@ theorem card_filter_extensions_not_nonempty_inter (ρ₀ : PartialAssignment ι)
     {B : Finset ι} (hB : B ⊆ ρ₀.free) :
     #{ρ ∈ ρ₀.extensions ℓ | ¬(ρ.free ∩ B).Nonempty} =
       (#ρ₀.free - #B).choose ℓ * 2 ^ (#ρ₀.free - ℓ) := by
-  have heq :
-      {ρ ∈ ρ₀.extensions ℓ | ¬(ρ.free ∩ B).Nonempty} =
-        {ρ ∈ ρ₀.extensions ℓ | ρ.free ⊆ ρ₀.free \ B} := by
-    ext ρ
-    simp only [mem_filter, not_nonempty_iff_eq_empty]
-    refine and_congr_right fun hρ => ?_
-    have hsub := (mem_extensions.1 hρ).1.free_subset
-    constructor
-    · intro hemp i hi
-      refine mem_sdiff.2 ⟨hsub hi, fun hiB => ?_⟩
-      have : i ∈ (∅ : Finset ι) := hemp ▸ mem_inter.2 ⟨hi, hiB⟩
-      exact notMem_empty i this
-    · intro hsub'
-      ext i
-      simp only [mem_inter, notMem_empty, iff_false, not_and]
-      intro hi
-      exact (mem_sdiff.1 (hsub' hi)).2
+  have heq : {ρ ∈ ρ₀.extensions ℓ | ¬(ρ.free ∩ B).Nonempty} =
+      {ρ ∈ ρ₀.extensions ℓ | ρ.free ⊆ ρ₀.free \ B} :=
+    filter_congr fun ρ hρ => by
+      simp [not_nonempty_iff_eq_empty, ← disjoint_iff_inter_eq_empty, subset_sdiff,
+        (mem_extensions.1 hρ).1.free_subset]
   rw [heq, card_filter_extensions_free_subset ρ₀ ℓ sdiff_subset, card_sdiff_of_subset hB]
 
 variable (ι) in
@@ -206,36 +175,29 @@ theorem card_filter_extends_withFree {ρ' : PartialAssignment ι} {ℓ : ℕ}
     (hℓ : #ρ'.free ≤ ℓ) :
     #((withFree ι ℓ).filter fun ρ => ρ'.Extends ρ) =
       (Fintype.card ι - #ρ'.free).choose (ℓ - #ρ'.free) := by
-  have h := card_filter_powersetCard_subset ρ'.free univ ℓ (subset_univ _) hℓ
-  rw [card_univ] at h
-  rw [← h]
+  rw [← card_univ, ← card_filter_powersetCard_subset ρ'.free univ ℓ (subset_univ _) hℓ]
   -- Freeing the coordinates of a superset `F` of `ρ'.free` leaves exactly `F` free.
   have hfree {F : Finset ι} (hsub : ρ'.free ⊆ F) :
       free (fun i => if i ∈ F then none else ρ' i) = F := by
     ext i
-    by_cases hi : i ∈ F
-    · simp only [mem_free, hi, ↓reduceIte]
-    · simp only [mem_free, hi, ↓reduceIte, iff_false]
-      exact fun h => hi (hsub (mem_free.2 h))
+    by_cases hi : i ∈ F <;> simp only [mem_free, hi, ↓reduceIte, iff_false]
+    exact fun h => hi (hsub (mem_free.2 h))
   refine card_nbij' free (fun F i => if i ∈ F then none else ρ' i) (fun ρ hρ => ?_)
     (fun F hF => ?_) (fun ρ hρ => ?_) (fun F hF => ?_)
   · obtain ⟨hρ, hext⟩ := mem_filter.1 hρ
     exact mem_filter.2 ⟨mem_powersetCard.2 ⟨subset_univ _, (mem_withFree.1 hρ)⟩,
       hext.free_subset⟩
   · obtain ⟨hF, hsub⟩ := mem_filter.1 hF
-    refine mem_filter.2 ⟨mem_withFree.2 ?_, fun i b hb => ?_⟩
-    · rw [hfree hsub]
-      exact (mem_powersetCard.1 hF).2
-    · by_cases hi : i ∈ F
-      · simp only [hi, ↓reduceIte, reduceCtorEq] at hb
-      · simp only [hi, ↓reduceIte] at hb
-        exact hb
+    refine mem_filter.2 ⟨mem_withFree.2
+      ((congrArg Finset.card (hfree hsub)).trans (mem_powersetCard.1 hF).2), fun i b hb => ?_⟩
+    dsimp only at hb
+    split_ifs at hb
+    exact hb
   · obtain ⟨-, hext⟩ := mem_filter.1 hρ
     funext i
-    by_cases hi : i ∈ ρ.free
-    · simp only [hi, ↓reduceIte, mem_free.1 hi]
-    · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.1 fun h => hi (mem_free.2 h)
-      simp only [hi, ↓reduceIte, hb, hext i b hb]
+    rcases hρi : ρ i with _ | b
+    · simp only [mem_free.2 hρi, ↓reduceIte]
+    · simp only [mem_free, hρi, reduceCtorEq, ↓reduceIte, hext i b hρi]
   · exact hfree (mem_filter.1 hF).2
 
 /-! ### Drawing random restrictions -/
@@ -249,11 +211,7 @@ theorem card_filter_outside_eq (ρ : PartialAssignment ι) :
   ext z
   simp only [mem_filter, mem_univ, true_and, funext_iff, outside]
   refine forall_congr' fun i => ?_
-  by_cases hi : i ∈ ρ.free
-  · simp only [hi, ↓reduceIte, mem_free.1 hi, not_true_eq_false, false_implies]
-  · obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.1 fun h => hi (mem_free.2 h)
-    simp only [hi, ↓reduceIte, hc, fill, Option.getD_some, not_false_eq_true, forall_const,
-      Option.some.injEq]
+  rcases hρ : ρ i with _ | c <;> simp [mem_free, hρ, fill]
 
 /-- **Drawing a free set and a word**: fixing the coordinates outside a set `J` of `ℓ`
 coordinates to a word `z` draws every partial assignment with `ℓ` free coordinates `2 ^ ℓ`
@@ -267,19 +225,12 @@ theorem sum_card_filter_outside (Q : PartialAssignment ι → Prop) [DecidablePr
     have hfree : #ρ.free = ℓ := mem_withFree.1 (mem_filter.1 hρ).1
     rw [← hfree, ← card_filter_outside_eq ρ]
     refine card_nbij' (fun p => p.2) (fun z => ⟨ρ.free, z⟩) (fun p hp => ?_) (fun z hz => ?_)
-      (fun p hp => ?_) (fun z _ => rfl)
+      (fun p hp => Sigma.ext ((mem_filter.1 hp).2 ▸ free_outside p.1 p.2) HEq.rfl) (fun _ _ => rfl)
     · obtain ⟨-, hpρ⟩ := mem_filter.1 hp
-      have h1 : p.1 = ρ.free := by rw [← hpρ, free_outside]
-      exact mem_filter.2 ⟨mem_univ _, h1 ▸ hpρ⟩
+      exact mem_filter.2 ⟨mem_univ _, (hpρ ▸ free_outside p.1 p.2) ▸ hpρ⟩
     · have hz' : outside ρ.free z = ρ := (mem_filter.1 hz).2
-      refine mem_filter.2 ⟨mem_sigma.2 ⟨mem_powersetCard.2 ⟨subset_univ _, rfl⟩, ?_⟩, hz'⟩
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      change Q (outside ρ.free z)
-      rw [hz']
-      exact (mem_filter.1 hρ).2
-    · obtain ⟨-, hpρ⟩ := mem_filter.1 hp
-      have h1 : p.1 = ρ.free := by rw [← hpρ, free_outside]
-      exact Sigma.ext h1.symm HEq.rfl
+      exact mem_filter.2 ⟨mem_sigma.2 ⟨mem_powersetCard.2 ⟨subset_univ _, rfl⟩,
+        mem_filter.2 ⟨mem_univ _, hz'.symm ▸ (mem_filter.1 hρ).2⟩⟩, hz'⟩
   · obtain ⟨hJ, hz⟩ := mem_sigma.1 hp
     exact mem_filter.2 ⟨mem_withFree.2 (by rw [free_outside]; exact (mem_powersetCard.1 hJ).2),
       (mem_filter.1 hz).2⟩
@@ -291,16 +242,14 @@ theorem sum_card_filter_extensions (P : PartialAssignment ι → Prop) [Decidabl
     (hℓ : ℓ' ≤ ℓ) :
     ∑ ρ ∈ withFree ι ℓ, #{ρ' ∈ ρ.extensions ℓ' | P ρ'} =
       #{ρ' ∈ withFree ι ℓ' | P ρ'} * (Fintype.card ι - ℓ').choose (ℓ - ℓ') := by
-  have h := sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := withFree ι ℓ)
-    (t := (withFree ι ℓ').filter P) (r := fun ρ ρ' => ρ'.Extends ρ)
-  have habove (ρ : PartialAssignment ι) : #{ρ' ∈ ρ.extensions ℓ' | P ρ'} =
-      #(((withFree ι ℓ').filter P).bipartiteAbove (fun ρ ρ' => ρ'.Extends ρ) ρ) := by
-    congr 1
+  have habove (ρ : PartialAssignment ι) : {ρ' ∈ ρ.extensions ℓ' | P ρ'} =
+      ((withFree ι ℓ').filter P).bipartiteAbove (fun ρ ρ' => ρ'.Extends ρ) ρ := by
     ext ρ'
-    simp only [mem_filter, mem_extensions, bipartiteAbove]
+    simp only [mem_filter, mem_extensions, mem_bipartiteAbove]
     tauto
-  rw [sum_congr rfl fun ρ _ => habove ρ, h, sum_congr rfl fun ρ' hρ' => ?_, sum_const,
-    smul_eq_mul]
+  rw [sum_congr rfl fun ρ _ => congrArg card (habove ρ),
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, sum_congr rfl fun ρ' hρ' => ?_,
+    sum_const, smul_eq_mul]
   have hfree : #ρ'.free = ℓ' := mem_withFree.1 (mem_filter.1 hρ').1
   rw [bipartiteBelow, ← hfree, card_filter_extends_withFree (hfree ▸ hℓ)]
 
@@ -313,20 +262,21 @@ theorem sum_extensions_update (ρ₀ : PartialAssignment ι) {t : ℕ} (ht1 : 1 
     ∑ ρ ∈ ρ₀.extensions t, ∑ i ∈ ρ.free,
         (g (update ρ i (some false)) + g (update ρ i (some true))) =
       (#ρ₀.free - (t - 1)) * ∑ ρ' ∈ ρ₀.extensions (t - 1), g ρ' := by
-  rw [show ∑ ρ ∈ ρ₀.extensions t, ∑ i ∈ ρ.free,
+  have hlhs : ∑ ρ ∈ ρ₀.extensions t, ∑ i ∈ ρ.free,
         (g (update ρ i (some false)) + g (update ρ i (some true))) =
       ∑ x ∈ ((ρ₀.extensions t).sigma fun ρ => ρ.free) ×ˢ (univ : Finset Bool),
-        g (update x.1.1 x.1.2 (some x.2)) by
+        g (update x.1.1 x.1.2 (some x.2)) := by
     rw [sum_product, sum_sigma]
-    refine sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => ?_
-    rw [show (univ : Finset Bool) = {false, true} by decide, sum_pair (by decide)]]
-  rw [show (#ρ₀.free - (t - 1)) * ∑ ρ' ∈ ρ₀.extensions (t - 1), g ρ' =
-      ∑ p ∈ (ρ₀.extensions (t - 1)).sigma (fun ρ' => ρ₀.free \ ρ'.free), g p.1 by
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ =>
+      ((Fintype.sum_bool _).trans (add_comm _ _)).symm
+  have hrhs : (#ρ₀.free - (t - 1)) * ∑ ρ' ∈ ρ₀.extensions (t - 1), g ρ' =
+      ∑ p ∈ (ρ₀.extensions (t - 1)).sigma (fun ρ' => ρ₀.free \ ρ'.free), g p.1 := by
     rw [sum_sigma, mul_sum]
     refine sum_congr rfl fun ρ' hρ' => ?_
     obtain ⟨hext, hfree⟩ := mem_extensions.1 hρ'
     dsimp only
-    rw [sum_const, smul_eq_mul, card_sdiff_of_subset hext.free_subset, hfree]]
+    rw [sum_const, smul_eq_mul, card_sdiff_of_subset hext.free_subset, hfree]
+  rw [hlhs, hrhs]
   refine sum_nbij' (fun x => ⟨update x.1.1 x.1.2 (some x.2), x.1.2⟩)
     (fun y => ⟨⟨update y.1 y.2 none, y.2⟩, (y.1 y.2).getD false⟩)
     (fun x hx => ?_) (fun y hy => ?_) (fun x hx => ?_) (fun y hy => ?_) (fun _ _ => rfl)
@@ -358,12 +308,9 @@ theorem sum_extensions_update (ρ₀ : PartialAssignment ι) {t : ℕ} (ht1 : 1 
 theorem mul_card_extensions_sub_one (ρ₀ : PartialAssignment ι) {t : ℕ} (ht1 : 1 ≤ t) :
     (#ρ₀.free - (t - 1)) * #(ρ₀.extensions (t - 1)) = 2 * t * #(ρ₀.extensions t) := by
   have h := (sum_extensions_update ρ₀ ht1 (fun _ => 1)).symm
-  rw [sum_const, smul_eq_mul, mul_one] at h
-  have hinner (ρ : PartialAssignment ι) (hρ : ρ ∈ ρ₀.extensions t) :
-      ∑ i ∈ ρ.free, (1 + 1) = 2 * t := by
-    rw [sum_const, smul_eq_mul, (mem_extensions.1 hρ).2]
-    ring
-  rw [h, sum_congr rfl hinner, sum_const, smul_eq_mul]
+  simp only [sum_const, smul_eq_mul, mul_one] at h
+  rw [h, sum_congr rfl (g := fun _ => t * 2) fun ρ hρ => by simp [(mem_extensions.1 hρ).2],
+    sum_const, smul_eq_mul]
   ring
 
 /-- **Union bound for block survival**: if `ρ₀` has `b * m` free coordinates and `B 0, …, B (b - 1)`
@@ -381,11 +328,9 @@ theorem card_extensions_le_two_mul_card_filter_forall_nonempty
   set A := {ρ ∈ E | ∀ j : Fin b, (ρ.free ∩ B j).Nonempty}
   set Bad : Fin b → Finset (PartialAssignment ι) :=
     fun j => {ρ ∈ E | ¬(ρ.free ∩ B j).Nonempty}
-  have hcompl_sub : E \ A ⊆ univ.biUnion Bad := by
-    intro ρ hρ
+  have hcompl_sub : E \ A ⊆ univ.biUnion Bad := fun ρ hρ => by
     obtain ⟨hρE, hρA⟩ := mem_sdiff.1 hρ
-    rw [mem_filter, not_and] at hρA
-    obtain ⟨j, hj⟩ := not_forall.1 (hρA hρE)
+    obtain ⟨j, hj⟩ := not_forall.1 fun h => hρA (mem_filter.2 ⟨hρE, h⟩)
     exact mem_biUnion.2 ⟨j, mem_univ j, mem_filter.2 ⟨hρE, hj⟩⟩
   have hBad_card (j : Fin b) : #(Bad j) = (b * m - m).choose k * 2 ^ (b * m - k) := by
     rw [card_filter_extensions_not_nonempty_inter ρ₀ k (hBsub j), hfree, hBcard j]
@@ -404,8 +349,7 @@ theorem card_extensions_le_two_mul_card_filter_forall_nonempty
       _ ≤ (b * m).choose k * 2 ^ (b * m - k) :=
           Nat.mul_le_mul_right _ (Nat.two_pow_mul_choose_sub_le hb r)
       _ = #E := hE_card.symm
-  have hAsub : A ⊆ E := filter_subset _ _
-  have hpart : #(E \ A) + #A = #E := card_sdiff_add_card_eq_card hAsub
+  have hpart : #(E \ A) + #A = #E := card_sdiff_add_card_eq_card (filter_subset _ _)
   omega
 
 /-- **Two stages of restrictions, counted.** Drawing a restriction with `ℓ'` free bits by first
@@ -422,34 +366,29 @@ theorem mul_card_filter_withFree_le {n c G H G' ℓ ℓ' : ℕ} (hℓ'ℓ : ℓ'
     c * #{ρ ∈ withFree (Fin n) ℓ' | B' ρ} ≤ G' * #(withFree (Fin n) ℓ') := by
   set W := withFree (Fin n) ℓ
   set F := (n - ℓ').choose (ℓ - ℓ')
-  have hF : 0 < F := Nat.choose_pos (by omega)
   set T := ℓ.choose ℓ' * 2 ^ (ℓ - ℓ')
   have hT : ∀ ρ ∈ W, #(ρ.extensions ℓ') = T := fun ρ hρ => by
     rw [card_extensions, mem_withFree.1 hρ]
   -- each restriction with `ℓ` free bits has few bad extensions, unless it satisfies `B`
   have hper : ∀ ρ ∈ W, c * #{ρ' ∈ ρ.extensions ℓ' | B' ρ'} ≤
       (if B ρ then c else 0) * T + H * T := fun ρ hρ => by
-    by_cases hb : B ρ
-    · simp only [hb, ↓reduceIte]
-      rw [← hT ρ hρ]
-      exact (Nat.mul_le_mul_left _ (card_filter_le _ _)).trans (Nat.le_add_right _ _)
-    · simp only [hb, ↓reduceIte, zero_mul, zero_add]
-      rw [← hT ρ hρ]
-      exact h₂ ρ hρ hb
+    rw [← hT ρ hρ]
+    split_ifs with hb
+    · exact (Nat.mul_le_mul_left _ (card_filter_le _ _)).trans (Nat.le_add_right _ _)
+    · simpa only [zero_mul, zero_add] using h₂ ρ hρ hb
   -- double counting the extensions, with and without the condition
   have hdc := sum_card_filter_extensions B' hℓ'ℓ
   have hall := sum_card_filter_extensions (ι := Fin n) (fun _ => True) hℓ'ℓ
   simp only [filter_true] at hall
   rw [Fintype.card_fin] at hdc hall
   rw [sum_congr rfl hT, sum_const, smul_eq_mul] at hall
-  refine Nat.le_of_mul_le_mul_right (?_ : _ * F ≤ _ * F) hF
+  refine Nat.le_of_mul_le_mul_right (?_ : _ * F ≤ _ * F) (Nat.choose_pos (by omega))
   calc c * #{ρ ∈ withFree (Fin n) ℓ' | B' ρ} * F
       = ∑ ρ ∈ W, c * #{ρ' ∈ ρ.extensions ℓ' | B' ρ'} := by
         rw [mul_assoc, ← hdc, mul_sum]
     _ ≤ ∑ ρ ∈ W, ((if B ρ then c else 0) * T + H * T) := sum_le_sum hper
     _ = c * #{ρ ∈ W | B ρ} * T + #W * H * T := by
-        rw [sum_add_distrib, ← sum_mul, sum_ite, sum_const_zero, add_zero, sum_const,
-          smul_eq_mul, sum_const, smul_eq_mul]
+        rw [sum_add_distrib, ← sum_mul, sum_ite_const_zero, sum_const, smul_eq_mul, smul_eq_mul]
         ring
     _ ≤ G * #W * T + #W * H * T := by gcongr
     _ = (G + H) * #(withFree (Fin n) ℓ') * F := by

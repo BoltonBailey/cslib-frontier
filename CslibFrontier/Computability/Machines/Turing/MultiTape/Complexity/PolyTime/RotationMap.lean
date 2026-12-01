@@ -67,7 +67,7 @@ theorem rotationMap_tensor {G : RotationMap V D} {H : RotationMap W E}
     ComputableInPolyTime (G.tensor H).rot
       (encPair (encPair vertex otherVertex) (encPair label otherLabel))
       (encPair (encPair vertex otherVertex) (encPair label otherLabel)) := by
-  unfold RotationMap.tensor RotationMap.tensorRot
+  unfold RotationMap.tensor RotationMap.tensorRot Function.uncurry
   fun_prop
 
 /-- A zig-zag rotation makes two small-graph calls and one large-graph call, retaining labels. -/
@@ -79,7 +79,7 @@ theorem rotationMap_zigzag {G : RotationMap V D} {H : RotationMap D E}
     ComputableInPolyTime (G.zigzag H).rot
       (encPair (encPair vertex label) (encPair otherLabel otherLabel))
       (encPair (encPair vertex label) (encPair otherLabel otherLabel)) := by
-  unfold RotationMap.zigzag RotationMap.zigzagRot
+  unfold RotationMap.zigzag RotationMap.zigzagRot Function.uncurry
   fun_prop
 
 /-- Field multiplication and subtraction suffice to certify the affine-plane rotation. -/
@@ -91,7 +91,7 @@ theorem rotationMap_affinePlane {K : Type} [Field K] {encode : K ↪ List Bool}
       (encPair encode encode) encode) :
     ComputableInPolyTime (RotationMap.affinePlane K).rot
       (encPair (encPair encode encode) encode) (encPair (encPair encode encode) encode) := by
-  unfold RotationMap.affinePlane RotationMap.affinePlaneRot
+  unfold RotationMap.affinePlane RotationMap.affinePlaneRot Function.uncurry
   fun_prop
 
 /-- Contraction charges slot decoding, the occupied-slot rotation and re-encoding, and the
@@ -107,7 +107,7 @@ theorem rotationMap_contract {I : Type} {slot : I ↪ List Bool}
     ComputableInPolyTime (RotationMap.contractRot encode decode rotate)
       (encPair otherVertex (encPair slot label))
       (encPair otherVertex (encPair slot label)) := by
-  unfold RotationMap.contractRot RotationMap.contractDart
+  unfold RotationMap.contractRot RotationMap.contractDart Function.uncurry
   fun_prop
 
 /-- Vertex renaming charges the forward and backward maps and the complete rotation. -/

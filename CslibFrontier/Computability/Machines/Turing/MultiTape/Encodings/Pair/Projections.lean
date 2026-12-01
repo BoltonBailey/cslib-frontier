@@ -13,16 +13,18 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 /-!
 # Projections of the framed pair encoding
 
-`unframe` and `dropFrame` recover the two components of an `encPair` word. `simp` already
-proves these through `encPair_apply`, `unframe_frame_append` and `dropFrame_frame_append`. The
-named lemmas are for `rw` and for proofs that must not unfold `encPair`.
+`undelimit` and `dropDelimited` recover the two components of an `encPair` word. `simp` already
+proves these through `encPair_apply`, `undelimit_delimit_append` and `dropDelimited_delimit_append`.
+The named lemmas are for `rw` and for proofs that must not unfold `encPair`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.unframe_encPair`: `unframe` reads the first component of an `encPair` word.
-* `Turing.MultiTapeTM.dropFrame_encPair`: `dropFrame` reads the second component.
-* `Turing.MultiTapeTM.unframe_encPair_encBits`, `Turing.MultiTapeTM.dropFrame_encPair_encBits`:
-  the same facts for a raw bit-string component, with `encBits` already removed.
+* `Turing.MultiTapeTM.undelimit_encPair`: `undelimit` reads the first component of an `encPair`
+  word.
+* `Turing.MultiTapeTM.dropDelimited_encPair`: `dropDelimited` reads the second component.
+* `Turing.MultiTapeTM.undelimit_encPair_encBits`,
+  `Turing.MultiTapeTM.dropDelimited_encPair_encBits`: the same facts for a raw bit-string component,
+  with `encBits` already removed.
 -/
 
 public section
@@ -33,24 +35,24 @@ universe u v
 
 variable {α : Type u} {β : Type v}
 
-/-- `unframe` recovers the first component of an `encPair` word. -/
-theorem unframe_encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (a : α) (b : β) :
-    unframe (encPair enc₁ enc₂ (a, b)) = enc₁ a :=
-  unframe_frame_append (enc₁ a) (enc₂ b)
+/-- `undelimit` recovers the first component of an `encPair` word. -/
+theorem undelimit_encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (a : α) (b : β) :
+    undelimit (encPair enc₁ enc₂ (a, b)) = enc₁ a :=
+  undelimit_delimit_append (enc₁ a) (enc₂ b)
 
-/-- `dropFrame` recovers the second component of an `encPair` word. -/
-theorem dropFrame_encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (a : α) (b : β) :
-    dropFrame (encPair enc₁ enc₂ (a, b)) = enc₂ b :=
-  dropFrame_frame_append (enc₁ a) (enc₂ b)
+/-- `dropDelimited` recovers the second component of an `encPair` word. -/
+theorem dropDelimited_encPair (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) (a : α) (b : β) :
+    dropDelimited (encPair enc₁ enc₂ (a, b)) = enc₂ b :=
+  dropDelimited_delimit_append (enc₁ a) (enc₂ b)
 
-/-- `unframe_encPair` for a raw bit-string first component. -/
-theorem unframe_encPair_encBits {γ : Type*} (enc : γ ↪ List Bool) (a : List Bool) (b : γ) :
-    unframe (encPair encBits enc (a, b)) = a :=
-  unframe_encPair encBits enc a b
+/-- `undelimit_encPair` for a raw bit-string first component. -/
+theorem undelimit_encPair_encBits {γ : Type*} (enc : γ ↪ List Bool) (a : List Bool) (b : γ) :
+    undelimit (encPair encBits enc (a, b)) = a :=
+  undelimit_encPair encBits enc a b
 
-/-- `dropFrame_encPair` for a raw bit-string second component. -/
-theorem dropFrame_encPair_encBits {γ : Type*} (enc : γ ↪ List Bool) (a : γ) (b : List Bool) :
-    dropFrame (encPair enc encBits (a, b)) = b :=
-  dropFrame_encPair enc encBits a b
+/-- `dropDelimited_encPair` for a raw bit-string second component. -/
+theorem dropDelimited_encPair_encBits {γ : Type*} (enc : γ ↪ List Bool) (a : γ) (b : List Bool) :
+    dropDelimited (encPair enc encBits (a, b)) = b :=
+  dropDelimited_encPair enc encBits a b
 
 end Turing.MultiTapeTM

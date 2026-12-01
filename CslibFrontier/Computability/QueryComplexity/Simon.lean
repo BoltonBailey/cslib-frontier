@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.Randomized
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.DecisionTree.Composition
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # Simon's problem: the classical randomized lower bound
@@ -116,9 +117,8 @@ def simonInput (E : Fin N ≃ (Fin n → Bool) × Fin n)
     (g : (Fin n → Bool) → Fin n → Bool) : Fin N → Bool := fun i => g (E i).1 (E i).2
 
 @[simp] theorem simonFun_simonInput (E : Fin N ≃ (Fin n → Bool) × Fin n)
-    (g : (Fin n → Bool) → Fin n → Bool) : simonFun E (simonInput E g) = g := by
-  funext a j
-  simp [simonFun, simonInput]
+    (g : (Fin n → Bool) → Fin n → Bool) : simonFun E (simonInput E g) = g :=
+  funext fun _ => funext fun _ => by simp [simonFun, simonInput]
 
 /-- Simon's promise with hidden string `0` says that `f` is injective. -/
 theorem simonPromise_zero_iff (f : (Fin n → Bool) → Fin n → Bool) :
@@ -130,19 +130,10 @@ theorem simonPromise_zero_iff (f : (Fin n → Bool) → Fin n → Bool) :
 /-- The hidden string of Simon's promise is unique. -/
 theorem SimonPromise.eq {f : (Fin n → Bool) → Fin n → Bool} {s s' : Fin n → Bool}
     (h : SimonPromise f s) (h' : SimonPromise f s') : s = s' := by
-  have key : ∀ {s s' : Fin n → Bool}, SimonPromise f s → SimonPromise f s' → s' = 0 → s = 0 := by
-    intro s s' h h' hs'
-    subst hs'
-    rcases (h' 0 s).mp ((h 0 s).mpr (Or.inr (zero_add s).symm)) with hs | hs
-    · exact hs
-    · simpa using hs
-  by_cases hs : s = 0
-  · exact hs.trans (key h' h hs).symm
-  by_cases hs' : s' = 0
-  · exact absurd (key h h' hs') hs
-  rcases (h' 0 s).mp ((h 0 s).mpr (Or.inr (zero_add s).symm)) with h0 | h0
-  · exact absurd h0 hs
-  · simpa using h0
+  rcases (h' 0 s).mp ((h 0 s).mpr (Or.inr (zero_add s).symm)) with rfl | hs
+  · exact ((h 0 s').mp ((h' 0 s').mpr (Or.inr (zero_add s').symm))).elim Eq.symm
+      fun hs => (hs.trans (add_zero 0)).symm
+  · simpa using hs
 
 /-- The representative of `{a, a + s}`: the one that comes first in a fixed order. -/
 private noncomputable def simonRep (s a : Fin n → Bool) : Fin n → Bool :=
@@ -157,11 +148,8 @@ private theorem simonRep_add (s a : Fin n → Bool) : simonRep s (a + s) = simon
   · rfl
   · exact absurd (le_of_lt (not_le.mp h2)) h1
 
-private theorem simonRep_mem (s a : Fin n → Bool) : simonRep s a = a ∨ simonRep s a = a + s := by
-  unfold simonRep
-  split_ifs
-  · exact Or.inl rfl
-  · exact Or.inr rfl
+private theorem simonRep_mem (s a : Fin n → Bool) : simonRep s a = a ∨ simonRep s a = a + s :=
+  ite_eq_or_eq _ _ _
 
 @[simp] private theorem simonRep_zero : simonRep (0 : Fin n → Bool) = id := by
   funext a
@@ -184,9 +172,7 @@ private theorem simonRep_eq_iff (s a b : Fin n → Bool) :
 
 private theorem simonPromise_comp_simonRep (π : Equiv.Perm (Fin n → Bool)) (s : Fin n → Bool) :
     SimonPromise (fun a => π (simonRep s a)) s := by
-  intro a b
-  simp only [EmbeddingLike.apply_eq_iff_eq]
-  exact simonRep_eq_iff s a b
+  exact fun a b => (EmbeddingLike.apply_eq_iff_eq π).trans (simonRep_eq_iff s a b)
 
 /-- The hard input with permutation `π` and hidden string `s`: `f = π ∘ rep_s`. -/
 noncomputable def simonHard (E : Fin N ≃ (Fin n → Bool) × Fin n) (π : Equiv.Perm (Fin n → Bool))
@@ -196,8 +182,7 @@ noncomputable def simonHard (E : Fin N ≃ (Fin n → Bool) × Fin n) (π : Equi
 theorem simonPromise_simonHard (E : Fin N ≃ (Fin n → Bool) × Fin n)
     (π : Equiv.Perm (Fin n → Bool)) (s : Fin n → Bool) :
     SimonPromise (simonFun E (simonHard E π s)) s := by
-  rw [simonHard, simonFun_simonInput]
-  exact simonPromise_comp_simonRep π s
+  simpa only [simonHard, simonFun_simonInput] using simonPromise_comp_simonRep π s
 
 /-- The inputs `a` of `f` some bit of whose value `f(a)` the tree queries on `X`. -/
 private def queriedInputs (E : Fin N ≃ (Fin n → Bool) × Fin n) (t : DecisionTree (Fin N) Bool)
@@ -230,12 +215,7 @@ private theorem simonFixFun_involutive (s : Fin n → Bool) (A : Finset (Fin n �
   classical
   intro x
   by_cases h : (x ∈ A ∧ simonRep s x ≠ x) ∨ (x + s ∈ A ∧ simonRep s (x + s) ≠ x + s)
-  · have h' : (x + s ∈ A ∧ simonRep s (x + s) ≠ x + s) ∨
-        (x + s + s ∈ A ∧ simonRep s (x + s + s) ≠ x + s + s) := by
-      rw [BitString.add_cancel_right]
-      tauto
-    have h'' : (x + s ∈ A ∧ simonRep s (x + s) ≠ x + s) ∨ (x ∈ A ∧ simonRep s x ≠ x) := h.symm
-    simp only [simonFixFun, h, h'', ite_true, BitString.add_cancel_right]
+  · simp only [simonFixFun, h, h.symm, ite_true, BitString.add_cancel_right]
   · simp only [simonFixFun, h, ite_false]
 
 /-- The permutation `simonFixFun s A`. -/
@@ -250,18 +230,12 @@ private theorem simonFix_apply_of_mem {s : Fin n → Bool} {A : Finset (Fin n �
   unfold simonFixFun
   rcases simonRep_mem s a with h | h
   · rw [h]
-    have hn : ¬((a ∈ A ∧ a ≠ a) ∨ (a + s ∈ A ∧ simonRep s (a + s) ≠ a + s)) := by
-      rintro (⟨_, hne⟩ | ⟨hmem, _⟩)
-      · exact hne rfl
-      · exact hA a ha hmem
-    exact ite_eq_right hn
+    exact ite_eq_right fun
+      | .inl ⟨_, hne⟩ => hne rfl
+      | .inr ⟨hmem, _⟩ => hA a ha hmem
   · rw [h]
-    have hy : (a ∈ A ∧ a + s ≠ a) ∨ (a + s ∈ A ∧ simonRep s (a + s) ≠ a + s) := by
-      left
-      refine ⟨ha, fun h' => ?_⟩
-      have : s = 0 := add_left_cancel (h'.trans (add_zero a).symm)
-      exact hA a ha (by rw [this, add_zero]; exact ha)
-    exact ite_eq_left hy
+    refine ite_eq_left (.inl ⟨ha, fun h' => hA a ha ?_⟩)
+    simpa only [add_left_cancel (h'.trans (add_zero a).symm), add_zero] using ha
 
 private theorem simonFix_simonFix (s : Fin n → Bool) (A : Finset (Fin n → Bool)) :
     simonFix s A * simonFix s A = 1 :=
@@ -295,10 +269,8 @@ private theorem simonHard_unfix {ρ : Equiv.Perm (Fin n → Bool)} {s : Fin n �
   have hag := simonInput_agree E t (g := fun a => ρ (simonRep 0 a))
     (g' := fun a => (ρ * simonFix s (queriedInputs E t (simonHard E ρ 0))) (simonRep s a))
     fun a ha => by
-      have ha' : simonFix s (queriedInputs E t (simonHard E ρ 0)) (simonRep s a) = a := by
-        rw [← simonFix_apply_of_mem hA ha]
-        exact simonFixFun_involutive s _ a
-      simp only [simonRep_zero, id, Equiv.Perm.mul_apply, ha']
+      simp only [simonRep_zero, id, Equiv.Perm.mul_apply, ← simonFix_apply_of_mem hA ha]
+      exact congrArg ρ (simonFixFun_involutive s _ a)
   exact ⟨t.eval_eq_of_forall_mem_queries hag,
     congrArg (image fun i => (E i).1) (t.queries_eq_of_forall_mem_queries hag)⟩
 
@@ -311,24 +283,11 @@ private theorem card_simonHard_eq (s : Fin n → Bool) (b : Bool) :
       PairFree s (queriedInputs E t (simonHard E ρ 0))} := by
   refine card_nbij' (fun π => π * simonFix s (queriedInputs E t (simonHard E π s)))
     (fun ρ => ρ * simonFix s (queriedInputs E t (simonHard E ρ 0))) ?_ ?_ ?_ ?_
-  · intro π hπ
-    simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hπ ⊢
-    obtain ⟨h1, h2⟩ := simonHard_fix E t hπ.2
-    rw [h1, h2]
-    exact hπ
-  · intro ρ hρ
-    simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hρ ⊢
-    obtain ⟨h1, h2⟩ := simonHard_unfix E t hρ.2
-    rw [h1, h2]
-    exact hρ
-  · intro π hπ
-    simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hπ
-    simp only
-    rw [(simonHard_fix E t hπ.2).2, mul_assoc, simonFix_simonFix, mul_one]
-  · intro ρ hρ
-    simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hρ
-    simp only
-    rw [(simonHard_unfix E t hρ.2).2, mul_assoc, simonFix_simonFix, mul_one]
+  all_goals (intro x hx; simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hx ⊢)
+  · rwa [(simonHard_fix E t hx.2).1, (simonHard_fix E t hx.2).2]
+  · rwa [(simonHard_unfix E t hx.2).1, (simonHard_unfix E t hx.2).2]
+  · rw [(simonHard_fix E t hx.2).2, mul_assoc, simonFix_simonFix, mul_one]
+  · rw [(simonHard_unfix E t hx.2).2, mul_assoc, simonFix_simonFix, mul_one]
 
 /-- **Few hidden strings collide**: at most `(|A|² - |A|) / 2` nonzero `s` have `a, a + s ∈ A`. -/
 private theorem two_mul_card_not_pairFree_le (A : Finset (Fin n → Bool)) :
@@ -343,13 +302,10 @@ private theorem two_mul_card_not_pairFree_le (A : Finset (Fin n → Bool)) :
     _ ≤ ∑ s ∈ {s ∈ univ.erase (0 : Fin n → Bool) | ¬PairFree s A},
         #{p ∈ A.offDiag | p.1 + p.2 = s} := by
         refine sum_le_sum fun s hs => ?_
-        simp only [mem_filter, mem_erase, mem_univ, and_true, PairFree, not_forall, not_not] at hs
-        obtain ⟨hs0, a, ha, has⟩ := hs
+        obtain ⟨hs0, a, ha, has⟩ : s ≠ 0 ∧ ∃ a ∈ A, a + s ∈ A := by simpa [PairFree] using hs
         have hne : a ≠ a + s := fun h => hs0 (add_left_cancel (h.symm.trans (add_zero a).symm))
-        calc 2 = #{(a, a + s), (a + s, a)} := by
-              rw [card_pair]
-              intro h
-              exact hne (Prod.ext_iff.mp h).1
+        calc 2 = #{(a, a + s), (a + s, a)} :=
+              (card_pair fun h => hne (Prod.ext_iff.mp h).1).symm
           _ ≤ _ := by
               refine card_le_card fun p hp => ?_
               simp only [mem_insert, mem_singleton] at hp
@@ -365,10 +321,8 @@ private theorem two_mul_card_not_pairFree_le (A : Finset (Fin n → Bool)) :
 private theorem sum_card_filter_comm {α γ : Type*} (S : Finset α) (T : Finset γ) (P : γ → Prop)
     (Q : α → γ → Prop) [DecidablePred P] [∀ s ρ, Decidable (Q s ρ)] :
     ∑ s ∈ S, #{ρ ∈ T | P ρ ∧ Q s ρ} = ∑ ρ ∈ T with P ρ, #{s ∈ S | Q s ρ} := by
-  simp only [card_filter]
-  rw [sum_comm, sum_filter]
-  refine sum_congr rfl fun ρ _ => ?_
-  by_cases hP : P ρ <;> simp [hP]
+  simpa only [bipartiteAbove, bipartiteBelow, filter_filter, and_comm] using
+    sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := S) (t := T.filter P) Q
 
 /-- **The per-tree inequality**: a tree of depth at most `q` that answers `false` on `c₀` injective
 hard inputs answers `false` (wrongly) on at least `(2^n - 1 - (q² - q)/2) c₀` hard inputs with
@@ -386,9 +340,7 @@ private theorem card_simonHard_le {q : ℕ} (ht : t.depth ≤ q) :
         #{π : Equiv.Perm (Fin n → Bool) | t.eval (simonHard E π s) = false} := by
     refine sum_le_sum fun s _ => ?_
     rw [← card_simonHard_eq E t s false]
-    exact card_le_card fun π hπ => by
-      simp only [mem_filter, mem_univ, true_and] at hπ ⊢
-      exact hπ.1
+    exact card_le_card (monotone_filter_right _ fun _ _ h => h.1)
   have hswap : ∑ s ∈ univ.erase (0 : Fin n → Bool),
       #{ρ : Equiv.Perm (Fin n → Bool) | t.eval (simonHard E ρ 0) = false ∧
         PairFree s (queriedInputs E t (simonHard E ρ 0))} =
@@ -450,9 +402,7 @@ theorem simon_randomized_lower_bound (μ : RandomizedDecisionTree (Fin N) Bool)
     2 * (2 ^ n - 1) * (1 - 2 * ε) ≤ ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) * (1 - ε) := by
   classical
   have hM : ((2 ^ n - 1 : ℕ) : ℝ) = 2 ^ n - 1 := by
-    rw [Nat.cast_sub Nat.one_le_two_pow]
-    push_cast
-    ring
+    rw [Nat.cast_sub Nat.one_le_two_pow]; push_cast; ring
   have hcardR : (#(univ.erase (0 : Fin n → Bool)) : ℝ) = 2 ^ n - 1 := by
     rw [card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fun, Fintype.card_bool,
       Fintype.card_fin, hM]
@@ -461,10 +411,8 @@ theorem simon_randomized_lower_bound (μ : RandomizedDecisionTree (Fin N) Bool)
   have hpt : ∀ t ∈ μ.weights.support, 2 * (2 ^ n - 1) * (numFalse0 E t : ℝ) ≤
       2 * (numFalse1 E t : ℝ) + ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) * (numFalse0 E t : ℝ) := by
     intro t ht
-    have h := card_simonHard_le E t (RandomizedDecisionTree.depth_le_depth ht)
     rw [← hM]
-    simp only [numFalse0, numFalse1]
-    exact_mod_cast h
+    exact_mod_cast card_simonHard_le E t (RandomizedDecisionTree.depth_le_depth ht)
   have hnumFalse0 : ∀ t : DecisionTree (Fin N) Bool, (numFalse0 E t : ℝ) =
       ∑ ρ : Equiv.Perm (Fin n → Bool), if t.eval (simonHard E ρ 0) = false then 1 else 0 :=
     fun t => by rw [numFalse0, natCast_card_filter]
@@ -483,11 +431,9 @@ theorem simon_randomized_lower_bound (μ : RandomizedDecisionTree (Fin N) Bool)
           rw [sum_comm]
           refine sum_congr rfl fun π _ => ?_
           have hFv : F (simonHard E π s) = true := by
-            rw [hF _ s (simonPromise_simonHard E π s)]
-            simpa using (mem_erase.mp hs).1
+            simpa [hF _ s (simonPromise_simonHard E π s)] using (mem_erase.mp hs).1
           rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum, hFv]
-          refine sum_congr rfl fun t _ => ?_
-          cases t.eval (simonHard E π s) <;> simp
+          exact sum_congr rfl fun t _ => by cases t.eval (simonHard E π s) <;> simp
       _ ≤ ∑ s ∈ univ.erase (0 : Fin n → Bool), ∑ π : Equiv.Perm (Fin n → Bool), ε :=
           sum_le_sum fun s _ => sum_le_sum fun π _ => hμ _ _ (simonPromise_simonHard E π s)
       _ = (2 ^ n - 1) * K * ε := by
@@ -498,50 +444,35 @@ theorem simon_randomized_lower_bound (μ : RandomizedDecisionTree (Fin N) Bool)
     have hρ : ∀ ρ, μ.errorProb F (simonHard E ρ 0) = 1 - ∑ t ∈ μ.weights.support,
         μ.weights t * if t.eval (simonHard E ρ 0) = false then 1 else 0 := by
       intro ρ
-      have hFv : F (simonHard E ρ 0) = false := by
-        rw [hF _ 0 (simonPromise_simonHard E ρ 0)]
-        simp
-      rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum, hFv, eq_sub_iff_add_eq,
-        ← sum_add_distrib]
-      refine (sum_congr rfl fun t _ => ?_).trans hw
-      cases t.eval (simonHard E ρ 0) <;> simp
+      rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum,
+        hF _ 0 (simonPromise_simonHard E ρ 0), eq_sub_iff_add_eq, ← sum_add_distrib]
+      exact (sum_congr rfl fun t _ => by cases t.eval (simonHard E ρ 0) <;> simp).trans hw
     have hsum : ∑ ρ : Equiv.Perm (Fin n → Bool), μ.errorProb F (simonHard E ρ 0) =
         K - ∑ t ∈ μ.weights.support, μ.weights t * (numFalse0 E t : ℝ) := by
       simp only [hρ, sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul, mul_one, hnumFalse0,
         mul_sum]
       rw [sum_comm]
-    have hle : ∑ ρ : Equiv.Perm (Fin n → Bool), μ.errorProb F (simonHard E ρ 0) ≤ K * ε := by
-      calc _ ≤ ∑ ρ : Equiv.Perm (Fin n → Bool), ε :=
-            sum_le_sum fun ρ _ => hμ _ _ (simonPromise_simonHard E ρ 0)
-        _ = K * ε := by rw [sum_const, card_univ, nsmul_eq_mul]
+    have hle := sum_le_sum fun ρ (_ : ρ ∈ univ) => hμ _ _ (simonPromise_simonHard E ρ 0)
+    rw [sum_const, card_univ, nsmul_eq_mul] at hle
     linarith
   have hcomb : 2 * (2 ^ n - 1) * ∑ t ∈ μ.weights.support, μ.weights t * (numFalse0 E t : ℝ) ≤
       2 * ∑ t ∈ μ.weights.support, μ.weights t * (numFalse1 E t : ℝ) +
         ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) *
           ∑ t ∈ μ.weights.support, μ.weights t * (numFalse0 E t : ℝ) := by
     rw [mul_sum, mul_sum, mul_sum, ← sum_add_distrib]
-    refine sum_le_sum fun t ht => ?_
-    have := mul_le_mul_of_nonneg_left (hpt t ht) (μ.weights_nonneg t)
-    linarith
+    exact sum_le_sum fun t ht => by
+      linarith [mul_le_mul_of_nonneg_left (hpt t ht) (μ.weights_nonneg t)]
   have hε0 : 0 ≤ ε :=
     RandomizedDecisionTree.errorProb_nonneg.trans (hμ _ _ (simonPromise_simonHard E 1 0))
   have hQ : (0 : ℝ) ≤ ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) := Nat.cast_nonneg _
-  have hM0 : (0 : ℝ) ≤ 2 ^ n - 1 := by
-    have : (1 : ℝ) ≤ 2 ^ n := one_le_pow₀ (by norm_num)
-    linarith
+  have hM0 : (0 : ℝ) ≤ 2 ^ n - 1 := sub_nonneg.2 (one_le_pow₀ (by norm_num))
   generalize ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) = Q at hcomb hQ ⊢
   generalize ∑ t ∈ μ.weights.support, μ.weights t * (numFalse0 E t : ℝ) = W0 at hcomb hS0
   generalize ∑ t ∈ μ.weights.support, μ.weights t * (numFalse1 E t : ℝ) = W1 at hcomb hS1
-  by_cases hsign : 2 * (2 ^ n - 1) - Q ≤ 0
-  · have h1 : 0 ≤ (Q - 2 * (2 ^ n - 1)) * (1 - ε) := mul_nonneg (by linarith) (by linarith)
-    have h2 : 0 ≤ (2 ^ n - 1) * ε := mul_nonneg hM0 hε0
-    linarith
-  · push Not at hsign
-    have h3 := mul_le_mul_of_nonneg_left hS0 hsign.le
-    have h4 : K * (2 * (2 ^ n - 1) * (1 - 2 * ε) - Q * (1 - ε)) ≤ K * 0 := by
-      linarith
-    have h5 := le_of_mul_le_mul_left h4 hK
-    linarith
+  rcases le_or_gt (2 * (2 ^ n - 1)) Q with hsign | hsign
+  · linarith [mul_nonneg (sub_nonneg.2 hsign) (sub_nonneg.2 hε), mul_nonneg hM0 hε0]
+  · refine le_of_mul_le_mul_left ?_ hK
+    linarith [mul_le_mul_of_nonneg_left hS0 (sub_pos.2 hsign).le]
 
 /-- **The classical lower bound at error `1/3`**: `2^n - 1 ≤ q² - q`. -/
 theorem simon_randomized_lower_bound_third (μ : RandomizedDecisionTree (Fin N) Bool)
@@ -550,11 +481,9 @@ theorem simon_randomized_lower_bound_third (μ : RandomizedDecisionTree (Fin N) 
     (hμ : ∀ X s, SimonPromise (simonFun E X) s → μ.errorProb F X ≤ 1 / 3) :
     2 ^ n - 1 ≤ μ.depth * μ.depth - μ.depth := by
   have h := simon_randomized_lower_bound E μ F hF hμ (by norm_num)
-  have hR : ((2 ^ n - 1 : ℕ) : ℝ) ≤ ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) := by
-    rw [Nat.cast_sub Nat.one_le_two_pow]
-    push_cast
-    linarith
-  exact_mod_cast hR
+  suffices ((2 ^ n - 1 : ℕ) : ℝ) ≤ ((μ.depth * μ.depth - μ.depth : ℕ) : ℝ) from mod_cast this
+  rw [Nat.cast_sub Nat.one_le_two_pow]
+  push_cast; linarith
 
 /-- **Exponential classical lower bound**: for `n ≥ 1`, a randomized decision tree that decides
 Simon's problem with error `1/3` has depth `q` with `2^n ≤ q²`, so `q ≥ 2^{n/2}`. -/
@@ -567,14 +496,10 @@ theorem simon_two_pow_le_depth_sq (μ : RandomizedDecisionTree (Fin N) Bool)
   have h2 : 2 ≤ 2 ^ n := by
     calc 2 = 2 ^ 1 := rfl
       _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn
-  rcases Nat.eq_zero_or_pos μ.depth with hd | hd
-  · rw [hd] at h
-    simp only [mul_zero, Nat.sub_zero, nonpos_iff_eq_zero] at h
-    omega
+  rcases eq_or_ne μ.depth 0 with hd | hd
+  · simp [hd] at h; omega
   · rw [sq]
     have hle := Nat.le_mul_self μ.depth
-    generalize μ.depth * μ.depth = D at h hle ⊢
-    generalize 2 ^ n = P at h h2 ⊢
     omega
 
 /-- **Exponential classical lower bound, as a randomized query complexity**: for `n ≥ 1` and every
@@ -582,10 +507,8 @@ total function `F` that answers Simon's problem on the promise inputs, `2^n ≤ 
 theorem simon_two_pow_le_randomizedComplexity_sq (F : (Fin N → Bool) → Bool)
     (hF : ∀ X s, SimonPromise (simonFun E X) s → F X = decide (s ≠ 0)) (hn : 1 ≤ n) :
     2 ^ n ≤ randomizedComplexity (1 / 3) F ^ 2 := by
-  obtain ⟨μ, hμ, hd⟩ :=
-    exists_computes_depth_eq_randomizedComplexity (ε := 1 / 3) F
-  rw [← hd]
-  exact simon_two_pow_le_depth_sq E μ F hF (fun X _ _ => hμ X) hn
+  obtain ⟨μ, hμ, hd⟩ := exists_computes_depth_eq_randomizedComplexity (ε := 1 / 3) F
+  exact hd ▸ simon_two_pow_le_depth_sq E μ F hF (fun X _ _ => hμ X) hn
 
 /-- **Exponential classical lower bound for the search variant including `s = 0`**: for `n ≥ 1`,
 a randomized decision tree that finds the hidden string with error `1/3` on every promise input,
@@ -600,11 +523,10 @@ theorem simon_search_two_pow_le_depth_sq (μ : RandomizedDecisionTree (Fin N) (F
     (hS : ∀ X s, SimonPromise (simonFun E X) s → S X = s)
     (hμ : ∀ X s, SimonPromise (simonFun E X) s → μ.errorProb S X ≤ 1 / 3) (hn : 1 ≤ n) :
     2 ^ n ≤ μ.depth ^ 2 := by
-  set g : (Fin n → Bool) → Bool := fun s => decide (s ≠ 0) with hg
-  have h := simon_two_pow_le_depth_sq E (RandomizedDecisionTree.mapOutput g μ) (g ∘ S)
-    (fun X s hX => by rw [Function.comp_apply, hS X s hX])
-    (fun X s hX => (RandomizedDecisionTree.errorProb_mapOutput_le g μ S X).trans (hμ X s hX)) hn
-  exact h.trans (Nat.pow_le_pow_left (RandomizedDecisionTree.depth_mapOutput_le g μ) 2)
+  let g := fun s : Fin n → Bool => decide (s ≠ 0)
+  exact (simon_two_pow_le_depth_sq E (μ.mapOutput g) (g ∘ S) (fun X s hX => congrArg g (hS X s hX))
+    (fun X s hX => (μ.errorProb_mapOutput_le g S X).trans (hμ X s hX)) hn).trans
+    (Nat.pow_le_pow_left (μ.depth_mapOutput_le g) 2)
 
 /-- The tree that reads `f(0)` and `f(s')` (`2n` bit queries) and answers whether `s' ≠ 0` and
 `f(0) = f(s')`: on a promise input it answers `true` exactly when `s'` is the nonzero hidden
@@ -642,31 +564,22 @@ theorem simon_search_ne_zero_two_pow_le_sq (μ : RandomizedDecisionTree (Fin N) 
   set φ : DecisionTree (Fin N) (Fin n → Bool) → DecisionTree (Fin N) Bool :=
     fun t => t.bind (simonCheck E) with hφ
   have heval : ∀ t X, (φ t).eval X = decide (t.eval X ≠ 0 ∧
-      simonFun E X 0 = simonFun E X (t.eval X)) := fun t X => by
-    rw [hφ, DecisionTree.eval_bind, eval_simonCheck]
+      simonFun E X 0 = simonFun E X (t.eval X)) := fun t X =>
+    (DecisionTree.eval_bind t _ X).trans (eval_simonCheck E _ X)
+  have hzero (X : Fin N → Bool) (hX : SimonPromise (simonFun E X) 0) (y : Fin n → Bool) :
+      decide (y ≠ 0 ∧ simonFun E X 0 = simonFun E X y) = false :=
+    decide_eq_false fun ⟨hy, he⟩ => hy ((simonPromise_zero_iff _).mp hX he).symm
   set F : (Fin N → Bool) → Bool :=
     fun X => decide (S X ≠ 0 ∧ simonFun E X 0 = simonFun E X (S X)) with hFdef
-  have hF : ∀ X s, SimonPromise (simonFun E X) s → F X = decide (s ≠ 0) := by
-    intro X s hX
-    by_cases hs : s = 0
-    · subst hs
-      have hinj := (simonPromise_zero_iff _).mp hX
-      simp only [hFdef, ne_eq, not_true_eq_false, decide_false, decide_eq_false_iff_not, not_and]
-      exact fun h0 he => h0 (hinj he).symm
-    · simp only [hFdef, hS X s hX hs, hs, ne_eq, not_false_eq_true, true_and, decide_true,
-        decide_eq_true_eq]
-      exact (hX 0 s).mpr (Or.inr (zero_add s).symm)
+  have hF : ∀ X s, SimonPromise (simonFun E X) s → F X = decide (s ≠ 0) := fun X s hX => by
+    rcases eq_or_ne s 0 with rfl | hs
+    · simpa [hFdef] using hzero X hX (S X)
+    · simp [hFdef, hS X s hX hs, hs, (hX 0 s).mpr (Or.inr (zero_add s).symm)]
   have hμ' : ∀ X s, SimonPromise (simonFun E X) s →
-      (RandomizedDecisionTree.mapTree φ μ).errorProb F X ≤ 1 / 3 := by
-    intro X s hX
-    by_cases hs : s = 0
-    · subst hs
-      have hinj := (simonPromise_zero_iff _).mp hX
-      refine (RandomizedDecisionTree.errorProb_mapTree_eq_zero φ μ F X fun t => ?_).trans_le
-        (by norm_num)
-      rw [heval, hF X 0 hX]
-      simp only [ne_eq, not_true_eq_false, decide_false, decide_eq_false_iff_not, not_and]
-      exact fun h0 he => h0 (hinj he).symm
+      (RandomizedDecisionTree.mapTree φ μ).errorProb F X ≤ 1 / 3 := fun X s hX => by
+    rcases eq_or_ne s 0 with rfl | hs
+    · exact (RandomizedDecisionTree.errorProb_mapTree_eq_zero φ μ F X fun t => by
+        simp [heval, hzero X hX (t.eval X), hF X 0 hX]).trans_le (by norm_num)
     · exact (RandomizedDecisionTree.errorProb_mapTree_le φ μ S F X fun t ht => by
         rw [heval, ht]).trans (hμ X s hX hs)
   have hd : (RandomizedDecisionTree.mapTree φ μ).depth ≤ μ.depth + 2 * n :=

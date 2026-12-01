@@ -46,9 +46,9 @@ private abbrev φ : CNF ℕ :=
 private abbrev cert : Array LRAT.IntAction :=
   #[.addRup 5 #[1] #[1, 2], .addEmpty 6 #[5, 3, 4]]
 
-example : φ.checkLRAT cert = true := by decide
+example : φ.checkLRUP cert = true := by decide
 
-example : ¬ φ.Satisfiable := CNF.not_satisfiable_of_checkLRAT (cert := cert) (by decide)
+example : ¬ φ.Satisfiable := CNF.not_satisfiable_of_checkLRUP (cert := cert) (by decide)
 
 -- Lean core's checker accepts the same certificate.
 /-- info: true -/
@@ -56,17 +56,17 @@ example : ¬ φ.Satisfiable := CNF.not_satisfiable_of_checkLRAT (cert := cert) (
 #eval LRAT.check cert φ.toStdSat
 
 -- Hints that do not propagate to a conflict are rejected.
-example : φ.checkLRAT #[.addEmpty 5 #[3, 4]] = false := by decide
+example : φ.checkLRUP #[.addEmpty 5 #[3, 4]] = false := by decide
 
 -- A certificate must reach an empty-clause step.
-example : φ.checkLRAT #[.addRup 5 #[1] #[1, 2]] = false := by decide
+example : φ.checkLRUP #[.addRup 5 #[1] #[1, 2]] = false := by decide
 
 -- RAT steps are rejected.
-example : φ.checkLRAT #[.addRat 5 #[1] (0, true) #[] #[], .addEmpty 6 #[5, 3, 4]] = false := by
+example : φ.checkLRUP #[.addRat 5 #[1] (0, true) #[] #[], .addEmpty 6 #[5, 3, 4]] = false := by
   decide
 
 -- A repeated literal counts once: `a ∨ a` forces `a`, which falsifies `¬a`.
-example : CNF.checkLRAT [[(0, true), (0, true)], [(0, false)]] #[.addEmpty 3 #[1, 2]] = true := by
+example : CNF.checkLRUP [[(0, true), (0, true)], [(0, false)]] #[.addEmpty 3 #[1, 2]] = true := by
   decide
 
 /-- PHP(5, 4): pigeon `i` in hole `j` is the variable `4 * i + j`. -/
@@ -132,9 +132,9 @@ public abbrev phpCert : Array LRAT.IntAction :=
     .addRup 90 #[5] #[88, 72, 81, 2], .addRup 91 #[9] #[89, 82, 73, 3],
     .addRup 92 #[-1] #[90, 6], .addEmpty 93 #[90, 91, 10]]
 
-example : php.checkLRAT phpCert = true := by decide
+example : php.checkLRUP phpCert = true := by decide
 
-example : ¬ php.Satisfiable := CNF.not_satisfiable_of_checkLRAT (cert := phpCert) (by decide)
+example : ¬ php.Satisfiable := CNF.not_satisfiable_of_checkLRUP (cert := phpCert) (by decide)
 
 /-- info: true -/
 #guard_msgs in
@@ -143,16 +143,16 @@ example : ¬ php.Satisfiable := CNF.not_satisfiable_of_checkLRAT (cert := phpCer
 /-! Each way of failing, on the four clauses over two variables. -/
 
 -- A hint naming a deleted clause is rejected.
-example : φ.checkLRAT #[.del #[1], .addRup 5 #[1] #[1, 2], .addEmpty 6 #[5, 3, 4]] = false := by
+example : φ.checkLRUP #[.del #[1], .addRup 5 #[1] #[1, 2], .addEmpty 6 #[5, 3, 4]] = false := by
   decide
 
 -- A hint naming no clause is rejected.
-example : φ.checkLRAT #[.addEmpty 5 #[9]] = false := by decide
+example : φ.checkLRUP #[.addEmpty 5 #[9]] = false := by decide
 
 -- A RUP step whose hint leaves two literals open is rejected.
-example : φ.checkLRAT #[.addRup 5 #[1] #[3], .addEmpty 6 #[5, 3, 4]] = false := by decide
+example : φ.checkLRUP #[.addRup 5 #[1] #[3], .addEmpty 6 #[5, 3, 4]] = false := by decide
 
 -- As in Lean core's checker, the steps after an accepted empty-clause step are not read.
-example : φ.checkLRAT (cert ++ #[.addRat 7 #[1] (0, true) #[] #[]]) = true := by decide
+example : φ.checkLRUP (cert ++ #[.addRat 7 #[1] (0, true) #[] #[]]) = true := by decide
 
 end CslibFrontierTests.Logics.Propositional.CNF.LRAT

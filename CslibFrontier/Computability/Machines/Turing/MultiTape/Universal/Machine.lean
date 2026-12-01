@@ -43,10 +43,10 @@ the configuration and the output so far. The setup term is included even when th
 
 namespace Turing.MultiTapeTM.Universal
 
-/-- The universal function: the output of the machine described by `i.1` on the input `i.2.1`
-after `i.2.2` steps, and whether it has halted. -/
+/-- The output and halt flag for a machine description, input and step count. -/
 @[expose] public def universal (i : Desc × List ℕ × ℕ) : List ℕ × Bool :=
-  simulate i.1 i.2.1 i.2.2
+  let (d, x, t) := i
+  simulate d x t
 
 /-- The encoding of inputs of the universal function, with the number of steps in binary. -/
 public abbrev eIn : Desc × List ℕ × ℕ ↪ List Bool :=
@@ -60,14 +60,16 @@ public abbrev eRun : Ctx × List ℕ ↪ List Bool := encPair eCtx (encList encU
 
 /-- A round of the simulation: a step, collecting the emitted symbol. -/
 @[expose] public def round (s : Ctx × List ℕ) : Ctx × List ℕ :=
-  ((s.1.1, (step s.1.1.1 s.1.1.2 s.1.2).1), s.2 ++ (step s.1.1.1 s.1.1.2 s.1.2).2.toList)
+  let ctx := s.1
+  let next := stepOut ctx.desc ctx.input (ctx.cfg, s.2)
+  (((ctx.desc, ctx.input), next.1), next.2)
 
 lemma round_iterate (d : Desc) (x : List ℕ) (k : ℕ) :
     round^[k] (((d, x), init d), []) =
       (((d, x), ((stepOut d x)^[k] (init d, [])).1), ((stepOut d x)^[k] (init d, [])).2) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih, Function.iterate_succ_apply']; rfl
+  have h : Function.Semiconj (fun s : SCfg × List ℕ => (((d, x), s.1), s.2))
+      (stepOut d x) round := fun _ => rfl
+  exact (h.iterate_right k (init d, [])).symm
 
 open ComputableInO
 
@@ -76,7 +78,8 @@ lemma round_inO : ComputableInO round eRun eRun (fun s => stepTime s.1 + (eRun s
     fun s => (eRun s).length := by
   -- bridge for #862: tidy client of the plain `step_inO`
   have hstep := step_inO.comp' (fst eCtx (encList encUnary))
-  refine .mono (by unfold round; fun_prop) 8 (fun s => ?_) fun s => ?_
+  refine .mono (by unfold round stepOut; dsimp only [Ctx.desc, Ctx.input, Ctx.cfg]; fun_prop)
+    8 (fun s => ?_) fun s => ?_
   all_goals
     have h₁ := length_le_encPair_left eCtx (encList encUnary) s
     dsimp only [eRun] at *
@@ -155,70 +158,65 @@ lemma length_eRun_le (d : Desc) (x : List ℕ) {k t : ℕ} (hk : k ≤ t) :
   simp only [length_encPair, runBound] at *
   omega
 
-lemma universal_eq (i : Desc × List ℕ × ℕ) : universal i =
-    ((round^[i.2.2] (((i.1, i.2.1), init i.1), [])).2,
-      !(round^[i.2.2] (((i.1, i.2.1), init i.1), [])).1.2.state.isSome) := by
-  simp only [universal, simulate, round_iterate]
-  cases ((stepOut i.1 i.2.1)^[i.2.2] (init i.1, [])).1.state <;> rfl
-
 /-- **The time and space of the universal function**, for a description of length `D`, an input of
 encoded length `N` and `t` steps: time `O((t + 1) * (stepBound D N t + runBound D N t))` and space
 `O(runBound D N t)`, plus terms in the length of the encoded input. -/
 public theorem computableInO_universal :
     ComputableInO universal eIn eOut
-      (fun i => (i.2.2 + 1) * (stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-        runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          ((encNat i.2.2).length + 1) ^ 2) + ((eIn i).length + 1) ^ 2)
-      fun i => runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 + (eIn i).length := by
+      (fun (d, x, t) =>
+        let N := (encList encUnary x).length
+        (t + 1) * (stepBound (descLen d) N t + runBound (descLen d) N t +
+          ((encNat t).length + 1) ^ 2) + ((eIn (d, x, t)).length + 1) ^ 2)
+      (fun (d, x, t) =>
+        runBound (descLen d) (encList encUnary x).length t + (eIn (d, x, t)).length) := by
   have hd := fst eDesc (encPair (encList encUnary) encNat)
   have hx := (snd eDesc (encPair (encList encUnary) encNat)).fst'
   have ht := (snd eDesc (encPair (encList encUnary) encNat)).snd'
   have hinit := (((hd.prod hx).prod (init_inO.comp hd)).prod
     (const (encMid := encList encUnary) [])).of_enc_eq (encOut := eRun)
     (g := fun i : Desc × List ℕ × ℕ => (((i.1, i.2.1), init i.1), ([] : List ℕ))) fun _ => rfl
+  let runSize (i : Desc × List ℕ × ℕ) :=
+    runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2
   have hiter := (ComputableInO.iterate (encB := eRun) (step := round) (n := fun i => i.2.2)
     ht hinit round_inO
-    (R := fun i => stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-      runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2)
-    (Q := fun i => runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2)
-    (B := fun i => runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2)
+    (R := fun i => stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 + runSize i)
+    (Q := runSize) (B := runSize)
     (fun i k hk => by
       have h₁ := length_eRun_le i.1 i.2.1 hk
       have h₂ := (stepTime_iterate_le i.1 i.2.1 k).trans (stepBound_mono le_rfl le_rfl hk)
       rw [round_iterate] at h₁
       simp only [round_iterate]
       exact Nat.add_le_add h₂ h₁)
-    (fun i k hk => by
-      exact length_eRun_le i.1 i.2.1 hk)
-    (fun i k hk => by
-      exact length_eRun_le i.1 i.2.1 hk))
+    (fun i _ hk => length_eRun_le i.1 i.2.1 hk)
+    (fun i _ hk => length_eRun_le i.1 i.2.1 hk))
   have hhalted := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     (fun b : Bool => !b)).inO_one.comp_linear
       ((ComputableInDegree.isSome encUnary).inO_one
       -- bridge for #862: tidy client of the plain `state_inO`
       |>.comp_linear (state_inO.comp_linear hiter.fst'.snd'))
-  refine ((hiter.snd'.prod hhalted).mono 16 (fun i => ?_) fun i => ?_).of_enc_eq fun i => ?_
-  · have h₁ : (eDesc i.1).length ≤ (eIn i).length := length_le_encPair_left _ _ i
+  refine ((hiter.snd'.prod hhalted).mono 16 ?_ ?_).of_enc_eq ?_
+  · rintro ⟨d, x, t⟩
+    let i := (d, x, t)
+    have h₁ := length_le_encPair_left eDesc (encPair (encList encUnary) encNat) i
     have h₂ := Nat.pow_le_pow_left (Nat.add_le_add_right h₁ 1) 2
     have h₃ : (eIn i).length + 1 ≤ ((eIn i).length + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
-    have h₄ := Nat.mul_le_mul_left (i.2.2 + 1)
-      (show stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-        runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-        runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          ((encNat i.2.2).length + 1) ^ 2 ≤
-        2 * (stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          ((encNat i.2.2).length + 1) ^ 2) by omega)
+    let stepCost := stepBound (descLen d) (encList encUnary x).length t
+    let clockCost := ((encNat t).length + 1) ^ 2
+    have h₄ := Nat.mul_le_mul_left (t + 1)
+      (show stepCost + runSize i + runSize i + clockCost ≤
+        2 * (stepCost + runSize i + clockCost) by omega)
     rw [Nat.mul_left_comm] at h₄
-    dsimp only [eIn, descLen] at *
+    dsimp only [i, eIn, descLen, runSize, stepCost, clockCost] at *
     omega
-  · have h₁ : (eDesc i.1).length ≤ (eIn i).length := length_le_encPair_left _ _ i
-    have h₂ : (encNat i.2.2).length ≤ (eIn i).length :=
-      (length_le_encPair_right _ _ i.2).trans (length_le_encPair_right _ _ i)
-    dsimp only [eIn, descLen] at *
+  · rintro ⟨d, x, t⟩
+    have h₁ := length_le_encPair_left eDesc (encPair (encList encUnary) encNat) (d, x, t)
+    have h₂ : (encNat t).length ≤ (eIn (d, x, t)).length :=
+      (length_le_encPair_right _ _ (x, t)).trans (length_le_encPair_right _ _ (d, x, t))
+    dsimp only [eIn, descLen, runSize] at *
     omega
-  · rw [universal_eq]
-    rfl
+  · rintro ⟨d, x, t⟩
+    apply congrArg eOut
+    simp only [universal, simulate, Function.comp_apply, round_iterate, Option.not_isSome]
 
 /-- On the description of a machine, the universal function returns the numbered output of the
 machine after the given number of steps, and whether it has halted. -/
