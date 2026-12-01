@@ -19,6 +19,7 @@ An enumeration of each vertex's actual dart fiber determines its cyclic successo
 fibers require no chosen dart, and both ends of a loop remain separate. The directed intervals
 of this rotation are the cyclic order of the enumeration indices. This constructor is used to
 recover the rotation of a polygonal embedding from its clockwise germ directions.
+Inclusive prefix sums express dart-color differences between successive darts.
 -/
 
 public section
@@ -162,5 +163,136 @@ theorem mem_rotationInterval_ofFiberEquiv_iff
     distance_ofFiberEquiv_zero rank v hpos b,
     distance_ofFiberEquiv_zero rank v hpos c]
   rfl
+
+open Classical in
+/-- Sector colors along a vertex cycle are the inclusive prefix sums of the
+dart weights in the first-hit order, up to one constant at that vertex. -/
+theorem color_eq_prefix_of_sector (r : RotationSystem G) (color weight : Dart G → Bool)
+    (hsector : ∀ d, color d + color (r.rotate.symm d) = weight d)
+    {v : ℕ} (o a : {d : Dart G // d.vertex = v}) :
+    color a.val = color o.val + weight o.val +
+      ∑ b : {d : Dart G // d.vertex = v},
+        if r.rotationDistance o.val b.val ≤ r.rotationDistance o.val a.val then weight b.val
+        else 0 := by
+  classical
+  let earlier (b : Dart G) :=
+    r.rotationDistance o.val b ≤ r.rotationDistance o.val a.val
+  have hoa : o.val.vertex = a.val.vertex := o.property.trans a.property.symm
+  have interval (b : Dart G) : b ∈ r.rotationInterval o.val a.val ↔
+      b.vertex = v ∧ b ≠ o.val ∧ earlier b := by
+    constructor
+    · intro hb
+      have hv := (r.vertex_of_mem_rotationInterval o.val a.val b hb).trans o.property
+      obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hb
+      have hle : k + 1 ≤ r.rotationDistance o.val a.val := Finset.mem_range.mp hk
+      have hlt := hle.trans_lt (r.rotationDistance_lt_period hoa)
+      rw [show earlier ((r.rotate ^ (k + 1)) o.val) ↔
+        r.rotationDistance o.val ((r.rotate ^ (k + 1)) o.val) ≤
+          r.rotationDistance o.val a.val from Iff.rfl,
+        r.rotationDistance_pow, Nat.mod_eq_of_lt hlt]
+      refine ⟨hv, fun he => ?_, hle⟩
+      have hd := r.rotationDistance_pow o.val (k + 1)
+      rw [Nat.mod_eq_of_lt hlt, he, r.rotationDistance_self] at hd
+      omega
+    · rintro ⟨hv, hne, hle⟩
+      have hob : o.val.vertex = b.vertex := o.property.trans hv.symm
+      have hpos := r.rotationDistance_pos_of_ne o.val b hob hne
+      exact Finset.mem_image.mpr ⟨r.rotationDistance o.val b - 1,
+        Finset.mem_range.mpr (by change r.rotationDistance o.val b ≤ _ at hle; omega),
+        by rw [Nat.sub_add_cancel hpos, r.pow_rotationDistance o.val b hob]⟩
+  have hsubset :
+      (Finset.univ.filter fun b : Dart G => b.vertex = v).filter earlier =
+        insert o.val (r.rotationInterval o.val a.val) := by
+    ext b
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, interval]
+    by_cases h : b = o.val
+    · subst b
+      simp [o.property, earlier]
+    · simp [h]
+  have ho : o.val ∉ r.rotationInterval o.val a.val :=
+    fun h => (interval o.val).mp h |>.2.1 rfl
+  have hsum := r.sum_rotationInterval o.val a.val hoa color
+  simp_rw [hsector] at hsum
+  change _ = color o.val + weight o.val +
+    ∑ b : {d : Dart G // d.vertex = v}, if earlier b.val then weight b.val else 0
+  rw [← Finset.sum_subtype (Finset.univ.filter fun b : Dart G => b.vertex = v)
+    (fun b => by simp) (fun b => if earlier b then weight b else 0),
+    ← Finset.sum_filter, hsubset, Finset.sum_insert ho, hsum]
+  calc
+    color a.val = color a.val + (weight o.val + weight o.val) +
+        (color o.val + color o.val) := by simp only [BooleanRing.add_self, add_zero]
+    _ = _ := by abel
+
+private theorem sum_prefix_add_sum_prefix_finRotate {n : ℕ} (weight : Fin n → Bool)
+    (heven : ∑ i, weight i = 0) (i : Fin n) :
+    (∑ k, if k ≤ finRotate n i then weight k else 0) +
+      (∑ k, if k ≤ i then weight k else 0) = weight (finRotate n i) := by
+  classical
+  let j := finRotate n i
+  have hj := val_finRotate i
+  change j.val = (if i.val + 1 = n then 0 else i.val + 1) at hj
+  rw [← Finset.sum_filter, ← Finset.sum_filter]
+  change (∑ k ∈ Finset.univ.filter (· ≤ j), weight k) +
+    (∑ k ∈ Finset.univ.filter (· ≤ i), weight k) = weight j
+  by_cases hi : i.val + 1 = n
+  · rw [ite_eq_left hi] at hj
+    have hfirst : Finset.univ.filter (· ≤ j) = {j} := by
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+      rw [Fin.le_iff_val_le_val, Fin.ext_iff]
+      omega
+    have hlast : Finset.univ.filter (· ≤ i) = Finset.univ := by
+      refine Finset.filter_true_of_mem fun k _ => ?_
+      rw [Fin.le_iff_val_le_val]
+      omega
+    rw [hfirst, hlast, Finset.sum_singleton, heven, add_zero]
+  · rw [ite_eq_right hi] at hj
+    have hbefore : j ∉ Finset.univ.filter (· ≤ i) := by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.le_iff_val_le_val]
+      omega
+    have happend : Finset.univ.filter (· ≤ j) = insert j (Finset.univ.filter (· ≤ i)) := by
+      ext k
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+        Fin.le_iff_val_le_val, Fin.ext_iff]
+      omega
+    rw [happend, Finset.sum_insert hbefore, add_assoc, BooleanRing.add_self, add_zero]
+
+open Classical in
+/-- Inclusive prefix colors for an enumeration of a vertex fiber give the
+sector differences of its cyclic successor, including wraparound when the
+weights sum to zero on the fiber. -/
+theorem color_add_rotate_of_prefix
+    (rank : ∀ v, {d : Dart G // d.vertex = v} ≃
+      Fin (Fintype.card {d : Dart G // d.vertex = v}))
+    (color weight : Dart G → Bool) (offset : ℕ → Bool)
+    (hprefix : ∀ v (a : {d : Dart G // d.vertex = v}), color a.val = offset v +
+      ∑ b : {d : Dart G // d.vertex = v}, if rank v b ≤ rank v a then weight b.val else 0)
+    (heven : ∀ v, (∑ b : {d : Dart G // d.vertex = v}, weight b.val) = 0)
+    (d : Dart G) :
+    color ((ofFiberEquiv rank).rotate d) + color d = weight ((ofFiberEquiv rank).rotate d) := by
+  classical
+  let v := d.vertex
+  let a : {d : Dart G // d.vertex = v} := ⟨d, rfl⟩
+  let i := rank v a
+  let j := finRotate _ i
+  let b := (rank v).symm j
+  rw [show (ofFiberEquiv rank).rotate d = b.val from rotate_ofFiberEquiv rank v a]
+  change color b.val + color a.val = weight b.val
+  let w (k : Fin (Fintype.card {d : Dart G // d.vertex = v})) := weight ((rank v).symm k).val
+  have hpref (k : Fin (Fintype.card {d : Dart G // d.vertex = v})) :
+      (∑ z : {d : Dart G // d.vertex = v}, if rank v z ≤ k then weight z.val else 0) =
+        ∑ l, if l ≤ k then w l else 0 := by
+    simpa only [w, Equiv.apply_symm_apply] using
+      ((rank v).symm.sum_comp
+        (fun z => if rank v z ≤ k then weight z.val else 0)).symm
+  have hw : ∑ k, w k = 0 :=
+    ((rank v).symm.sum_comp fun z => weight z.val).trans (heven v)
+  have hb : rank v b = j := Equiv.apply_symm_apply _ _
+  rw [hprefix v b, hprefix v a, hb, hpref, hpref]
+  calc
+    _ = (offset v + offset v) +
+        ((∑ k, if k ≤ j then w k else 0) + (∑ k, if k ≤ i then w k else 0)) := by abel
+    _ = weight b.val := by
+      rw [BooleanRing.add_self, zero_add, sum_prefix_add_sum_prefix_finRotate w hw i]
 
 end Cslib.Complexity.Graph.RotationSystem

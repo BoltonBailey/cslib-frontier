@@ -61,6 +61,25 @@ theorem exists_faceColors_of_dartColors (x : Fin G.edges.length → Bool)
   exact ⟨Quotient.lift (fun d => P d.reverse) fun _ _ he =>
     Equiv.Perm.sameCycle_one.mp (he.map_of_semiconj hQ), funext fun i => hx (i, true)⟩
 
+/-- Colors with the same prescribed difference across each edge and each vertex sector
+give a face coloring whose boundary is that edge labeling. -/
+theorem exists_faceColors_of_route_and_sector_colors (x : Fin G.edges.length → Bool)
+    (color : Dart G → Bool)
+    (hedge : ∀ e, color (e, false) + color (e, true) = x e)
+    (hsector : ∀ d, color d + color (r.rotate.symm d) = x d.1) :
+    ∃ q : r.Face → Bool, r.faceBoundary q = x := by
+  have edge : ∀ d : Dart G, color d + color d.reverse = x d.1
+    | (e, false) => hedge e
+    | (e, true) => (add_comm _ _).trans (hedge e)
+  refine r.exists_faceColors_of_dartColors x (fun d => color d.reverse) (fun d => ?_) fun d => ?_
+  · have hturn : color (r.rotate d) + color d = x (r.rotate d).1 := by
+      simpa only [Equiv.symm_apply_apply] using hsector (r.rotate d)
+    change color (r.rotate d).reverse = color d.reverse.reverse
+    rw [Dart.reverse_reverse]
+    exact add_left_cancel ((edge (r.rotate d)).trans hturn.symm)
+  · rw [Dart.reverse_reverse, ← Bool.add_eq_xor, add_comm]
+    exact edge d
+
 /-- Face boundaries are exactly the edge labels obtained from compatible clockwise dart
 colors. This equivalence requires neither genus zero nor any endpoint declaration premise. -/
 theorem exists_faceColors_iff_exists_dartColors (x : Fin G.edges.length → Bool) :

@@ -8,6 +8,7 @@ module
 -- upstream: local-only (indexed path color regression)
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceDartColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Forward
@@ -280,29 +281,36 @@ private theorem wheel_connected : wheel.induced.IsVertexConnected 3 := by
     · exact (step hu hw huw).trans (step hw hv hwv)
 
 -- With no crossings, the corrected order at the degree-four hub agrees with the original order.
+-- Marking every vertex also preserves every successor in the genus-zero rotation.
 example :
     let Hub := {d : Dart wheel // d.vertex = 0}
     let anchor : Hub := ⟨(0, false), rfl⟩
     Fintype.card Hub = 4 ∧
-      ∃ rank : Hub ≃ Fin (Fintype.card Hub), ∀ a b, rank a < rank b ↔
+      (∃ rank : Hub ≃ Fin (Fintype.card Hub), ∀ a b, rank a < rank b ↔
         wheelRotation.rotationDistance anchor.val a.val <
-          wheelRotation.rotationDistance anchor.val b.val := by
+          wheelRotation.rotationDistance anchor.val b.val) ∧
+      ∃ r : RotationSystem wheel, r.NumericalGenusZero ∧
+        ∀ d : Dart wheel, r.rotate d = wheelRotation.rotate d := by
   classical
   let anchor : {d : Dart wheel // d.vertex = 0} := ⟨(0, false), rfl⟩
-  refine ⟨by decide, ?_⟩
   have hG : ∀ v ∈ wheel.incidenceVertices, v ∈ wheel.vertices := by decide
   have hplanar : wheelRotation.NumericalGenusZero :=
     (RotationCertificate.verifyEuler_eq_true_iff wheel_rotation_check).mp (by decide)
   obtain ⟨D, hD, hR⟩ := wheelRotation.exists_polygonalDrawing hG hplanar
   have hreg := hD.hasRegularContacts (RotationSystem.vertex_mem hG) (by decide)
-  have heven : D.EvenCrossings (fun _ => False) :=
+  have heven (marked : ℕ → Prop) : D.EvenCrossings marked :=
     fun _ _ hne _ => crossingParity_of_embedding hD hne
   have neighbors : ∀ a b : Dart wheel,
       a.vertex = b.vertex → a.reverse.vertex = b.reverse.vertex → a = b := by decide
+  have hopposite (v : ℕ) : Function.Injective fun d : {d : Dart wheel // d.vertex = v} =>
+      d.val.reverse.vertex := fun a b h =>
+    Subtype.ext (neighbors a.val b.val (a.property.trans b.property.symm) h)
+  obtain ⟨r, hr, hrotate⟩ := hreg.exists_numericalGenusZero_of_isVertexConnected hR hD.simple
+    hD.vertices_injective hG (heven fun _ => True) wheel_connected hopposite
+  refine ⟨by decide, ?_, r, hr, fun d => hrotate d trivial⟩
   obtain ⟨rank, hrank⟩ := D.exists_crossingParity_rank_of_isVertexConnected hR hreg hD.simple
-    hD.vertices_injective (RotationSystem.vertex_mem hG) heven wheel_connected
-    (fun a b h => Subtype.ext (neighbors a.val b.val (a.property.trans b.property.symm) h))
-    anchor
+    hD.vertices_injective (RotationSystem.vertex_mem hG) (heven fun _ => False) wheel_connected
+    (hopposite 0) anchor
   have hindex := Dart.edge_injective_on_vertex (G := wheel) (v := 0) fun d _ =>
     hreg.reverse_vertex_ne d
   refine ⟨rank, fun a b => ?_⟩
