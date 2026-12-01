@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Complex.Exponential
 public import Mathlib.Topology.Connected.PathConnected
+public import Mathlib.Topology.Homotopy.Contractible
 import CslibFrontier.Foundations.Analysis.Kakutani
+import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Analysis.Complex.CoveringMap
 import Mathlib.Analysis.Complex.Tietze
 import Mathlib.Analysis.Normed.Module.Connected
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
-import Mathlib.Topology.Connected.LocallyPathConnected
 import Mathlib.Topology.Homotopy.Lifting
 
 /-!
@@ -27,6 +28,8 @@ complement gives a logarithm of the ratio by lifting through the complex
 exponential. Conversely, a logarithm extends off the compact set. If the points
 were separated, exponentiating the extension inside a bounded component would
 remove a zero of a map that agrees with the identity outside a bounded set.
+Contracting a compact set gives the logarithm needed to connect any two points
+in its complement.
 This criterion also transports complement connections along a homotopy from
 the inclusion of the compact set to a homeomorphism onto its replacement.
 A fixed compact obstacle can be carried along in the homotopy. Taking a
@@ -108,9 +111,9 @@ private theorem exists_joinedIn_sphere_of_unbounded_component
   obtain ⟨w, hwK, hw⟩ := hK.isPreconnected.intermediate_value hxK hyK
     (continuous_id.dist continuous_const).continuousOn
       (show r ∈ Icc (dist x c) (dist y c) from ⟨hr, hyr.le⟩)
-  have hpaths := hU.connectedComponentIn.isConnected_iff_isPathConnected.mp hK
   exact ⟨w, mem_sphere.mpr hw,
-    (hpaths.joinedIn x hxK w hwK).mono (connectedComponentIn_subset _ _)⟩
+    (hU.joinedIn_iff_connectedComponentIn_eq hx (connectedComponentIn_subset _ _ hwK)).mpr
+      (connectedComponentIn_eq hwK)⟩
 
 private theorem isBounded_component_or_of_not_joinedIn_compl {A : Set ℂ}
     (hA : IsCompact A) {a b : ℂ} (ha : a ∉ A) (hb : b ∉ A) (h : ¬ JoinedIn Aᶜ a b) :
@@ -178,9 +181,8 @@ theorem joinedIn_compl_iff_exists_log_ratio {A : Set ℂ} (hA : IsCompact A)
   by_contra h
   have hsep {x y : ℂ} (hx : x ∉ A) (hxy : ¬ JoinedIn Aᶜ x y) :
       y ∉ connectedComponentIn Aᶜ x := fun hy =>
-    hxy (((hA.isClosed.isOpen_compl.connectedComponentIn.isConnected_iff_isPathConnected.mp
-      (isConnected_connectedComponentIn_iff.mpr hx)).joinedIn x
-        (mem_connectedComponentIn hx) y hy).mono (connectedComponentIn_subset _ _))
+    hxy ((hA.isClosed.isOpen_compl.joinedIn_iff_connectedComponentIn_eq
+      hx (connectedComponentIn_subset _ _ hy)).mpr (connectedComponentIn_eq hy))
   rcases isBounded_component_or_of_not_joinedIn_compl hA ha hb h with hk | hk
   · exact not_exists_log_of_bounded_component hA.isClosed ha hb hk (hsep ha h) g hg
   · refine not_exists_log_of_bounded_component hA.isClosed hb ha hk (hsep hb (h ∘ JoinedIn.symm))
@@ -198,6 +200,33 @@ private theorem exists_log_ratio_at_one {X : Type*} [TopologicalSpace X]
       (fun z => sub_ne_zero.mpr (hb z))⟩
   exact exists_log_at_one_of_exists_log_at_zero ratio
     (fun z => div_ne_zero (sub_ne_zero.mpr (ha z)) (sub_ne_zero.mpr (hb z))) g hg
+
+/-- A compact contractible subset of the complex plane has path-connected complement. -/
+theorem isPathConnected_compl_of_compact_contractible {A : Set ℂ}
+    (hA : IsCompact A) [ContractibleSpace ↥A] : IsPathConnected Aᶜ := by
+  have hproper : A ≠ univ :=
+    fun h => NormedSpace.unbounded_univ ℝ ℂ (h ▸ hA.isBounded)
+  refine isPathConnected_iff.mpr ⟨ssubset_univ_iff_nonempty_compl.mp
+    (ssubset_of_subset_of_ne (subset_univ A) hproper), fun a ha b hb => ?_⟩
+  obtain ⟨z₀, ⟨H⟩⟩ := id_nullhomotopic ↥A
+  let F : C(unitInterval × ↥A, ℂ) :=
+    ⟨fun p => (H.symm p : ℂ), continuous_subtypeVal.comp H.symm.continuous⟩
+  let g : C(↥A, ℂ) := ContinuousMap.const _
+    (Complex.log (((z₀ : ℂ) - a) / ((z₀ : ℂ) - b)))
+  have hne (z : ↥A) (x : ℂ) (hx : x ∉ A) : (z : ℂ) ≠ x := fun he => hx (he ▸ z.property)
+  obtain ⟨g', hg'⟩ := exists_log_ratio_at_one F
+    (fun p => hne (H.symm p) a ha) (fun p => hne (H.symm p) b hb) g (by
+      intro z
+      change Complex.exp (g z) =
+        ((H.symm (0, z) : ℂ) - a) / ((H.symm (0, z) : ℂ) - b)
+      rw [H.symm.apply_zero]
+      exact Complex.exp_log (div_ne_zero (sub_ne_zero.mpr (hne z₀ a ha))
+        (sub_ne_zero.mpr (hne z₀ b hb))))
+  refine (joinedIn_compl_iff_exists_log_ratio hA ha hb).mpr ⟨g', fun z => ?_⟩
+  have he := hg' z
+  change Complex.exp (g' z) =
+    ((H.symm (1, z) : ℂ) - a) / ((H.symm (1, z) : ℂ) - b) at he
+  rwa [H.symm.apply_one] at he
 
 /-- A homotopy from the inclusion of a compact plane set to a homeomorphism onto
 another one preserves whether any two points avoided throughout are joined in
