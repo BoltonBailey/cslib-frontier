@@ -15,8 +15,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Certificate coverage** ([#1155](https://github.com/cslib-community/cslib-frontier/issues/1155)): Infer encodings for ordinary functional expressions through constructor, projection, lookup and composition rules, and generalize list, bounded-table, cache and nested-loop invariants where clients need them.
   Keep time, workspace and output-size bounds separate through composition, apply cumulative streaming contracts to captured iteration and nested loops, and develop general open-program composition.
 - **Mathlib TM2:** Sublinear work-space comparisons and a linear-space forward simulation.
-- **Single-tape lower bounds** ([#2884](https://github.com/cslib-community/cslib-frontier/issues/2884)): A single-tape palindrome decider in time `O(n²)`, matching the quadratic lower bound for CSLib `SingleTapeTM` deciders.
-  The nondeterministic analogue, under the accept measure, of the theorem that single-tape deciders in time `o(n log n)` accept only regular languages.
+- **Single-tape lower bounds** ([#2884](https://github.com/cslib-community/cslib-frontier/issues/2884)): The nondeterministic analogue, under the accept measure, of the theorem that single-tape deciders in time `o(n log n)` accept only regular languages.
 - **Generic RAM:** Uniform arbitrary-program dispatch with general width-selection and input-fit theorems, and simulation of operations by programs over smaller bases.
   Structured programs and time classes over arbitrary value domains with weighted or bit costs, and simulations between instances.
 - **Word RAM:** An AC⁰ basis, wider-fragment simulations, and transfer of Anthropic's modular machine and APSP algorithms.

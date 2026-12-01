@@ -8,9 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Defs
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Palindrome
-public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Correct
+import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+import Mathlib.Tactic.Ring
 
 /-!
 # Palindromes in linear time with one work tape, and the one-tape/two-tape separation
@@ -21,6 +24,11 @@ tape, and then walks the input head from the right end of the input to the left 
 head walks from the left end of the copy to the right, comparing the two symbols read. It halts
 with output `true` when the input head runs off the left end, and with `false` at the first
 mismatch.
+
+Running `palindromeDecider` through `Turing.MultiTapeTM.toSingleTape` yields a canonical-output
+single-tape palindrome decider running in quadratic time
+(`decidesPalindromesInTime_toSingleTape_palindromeDecider`), matching
+`Cslib.Turing.SingleTapeTM.palindrome_lower_bound` up to the constant.
 
 Together with the quadratic lower bound for single-tape machines
 (`Cslib.Turing.SingleTapeTM.palindrome_lower_bound`), this separates the two models: a language
@@ -40,6 +48,8 @@ is Hennie's [Hennie1965]; the decider is the standard copy-and-compare algorithm
   whether `x` is a palindrome within `3 |x| + 3` steps and `3 |x| + 4` work cells.
 * `Turing.MultiTapeTM.decidableInTimeAndSpace_palindrome`: palindromes are decidable in linear
   time and space by a binary multi-tape machine.
+* `Turing.MultiTapeTM.decidesPalindromesInTime_toSingleTape_palindromeDecider`: simulating
+  `palindromeDecider` on one tape decides palindromes in quadratic time.
 * `Turing.MultiTapeTM.palindrome_tape_separation`: the separation from single-tape machines.
 
 ## References
@@ -47,12 +57,10 @@ is Hennie's [Hennie1965]; the decider is the standard copy-and-compare algorithm
 * [F. C. Hennie, *One-tape, off-line Turing machine computations*][Hennie1965]
 -/
 
-@[expose] public section
-
 namespace Turing.MultiTapeTM
 
 /-- The phases of `palindromeDecider`: copying the input, rewinding the work tape, and comparing. -/
-inductive PalState
+public inductive PalState
   /-- Copy the input onto the work tape. -/
   | copy
   /-- Rewind the work head to the start of the copy. -/
@@ -61,10 +69,10 @@ inductive PalState
   | cmp
   deriving DecidableEq
 
-instance : Fintype PalState := ⟨{.copy, .rewind, .cmp}, by intro q; cases q <;> simp⟩
+public instance : Fintype PalState := ⟨{.copy, .rewind, .cmp}, by intro q; cases q <;> simp⟩
 
 /-- The transition table of `palindromeDecider`. -/
-def palTr : PalState → Option Bool → (Fin 1 → Option Bool) → Action 1 Bool PalState
+private def palTr : PalState → Option Bool → (Fin 1 → Option Bool) → Action 1 Bool PalState
   | .copy, some a, _ => ⟨1, fun _ => (some (some a), 1), none, some .copy⟩
   | .copy, none, _ => ⟨-1, fun _ => (none, -1), none, some .rewind⟩
   | .rewind, _, w =>
@@ -77,14 +85,14 @@ def palTr : PalState → Option Bool → (Fin 1 → Option Bool) → Action 1 Bo
     else ⟨0, fun _ => (none, 0), some false, none⟩
 
 /-- A machine with one work tape deciding palindromes over `Bool` in linear time. -/
-noncomputable def palindromeDecider : MultiTapeTM 1 Bool PalState := ofTr .copy palTr
+public noncomputable def palindromeDecider : MultiTapeTM 1 Bool PalState := ofTr .copy palTr
 
 variable {x : List Bool}
 
 /-- The configuration of `palindromeDecider` with the given state, input position, work tape,
 work head and output. -/
-def palCfg (x : List Bool) (q : Option PalState) (p : Fin (x.length + 2)) (tape : ℤ → Option Bool)
-    (pos : ℤ) (out : List Bool) : Cfg 1 Bool PalState x :=
+private def palCfg (x : List Bool) (q : Option PalState) (p : Fin (x.length + 2))
+    (tape : ℤ → Option Bool) (pos : ℤ) (out : List Bool) : Cfg 1 Bool PalState x :=
   ⟨q, p, fun _ => tape, fun _ => pos, out⟩
 
 private lemma step_palCfg {q : PalState} {p : Fin (x.length + 2)} {tape : ℤ → Option Bool}
@@ -144,7 +152,7 @@ private lemma inputSymbol_palCfg_boundary {q : Option PalState} {tape : ℤ → 
   inputSymbol_eq_none_of_boundary hp
 
 /-- The copy phase: after `i ≤ |x|` steps, the first `i` symbols are on the work tape. -/
-lemma runFrom_copy {i : ℕ} (hi : i ≤ x.length) :
+private lemma runFrom_copy {i : ℕ} (hi : i ≤ x.length) :
     palindromeDecider.runFrom (palindromeDecider.initCfg x) i =
       palCfg x (some .copy) ⟨i + 1, by omega⟩ (tapeOfList (x.take i)) i [] := by
   induction i with
@@ -162,7 +170,7 @@ lemma runFrom_copy {i : ℕ} (hi : i ≤ x.length) :
     · exact Fin.ext (moveInputPos_one_val _ (by simp; omega))
 
 /-- After the copy, the input head steps back onto the last symbol and the rewind starts. -/
-lemma runFrom_copy_end :
+private lemma runFrom_copy_end :
     palindromeDecider.runFrom (palindromeDecider.initCfg x) (x.length + 1) =
       palCfg x (some .rewind) ⟨x.length, by omega⟩ (tapeOfList x) ((x.length : ℤ) - 1) [] := by
   rw [runFrom_succ, runFrom_copy le_rfl, step_palCfg,
@@ -172,7 +180,7 @@ lemma runFrom_copy_end :
   · exact Fin.ext ((moveInputPos_neg_one_val _ (by simp)).trans (by simp))
 
 /-- The rewind: the work head walks left over the copy. -/
-lemma runFrom_rewind {j : ℕ} (hj : j ≤ x.length) :
+private lemma runFrom_rewind {j : ℕ} (hj : j ≤ x.length) :
     palindromeDecider.runFrom
         (palCfg x (some .rewind) ⟨x.length, by omega⟩ (tapeOfList x) ((x.length : ℤ) - 1) []) j =
       palCfg x (some .rewind) ⟨x.length, by omega⟩ (tapeOfList x) ((x.length : ℤ) - 1 - j) [] := by
@@ -191,7 +199,7 @@ lemma runFrom_rewind {j : ℕ} (hj : j ≤ x.length) :
     omega
 
 /-- The rewind ends on the blank left of the copy, and the comparison starts at its first cell. -/
-lemma runFrom_rewind_end :
+private lemma runFrom_rewind_end :
     palindromeDecider.runFrom (palindromeDecider.initCfg x) (2 * x.length + 2) =
       palCfg x (some .cmp) ⟨x.length, by omega⟩ (tapeOfList x) 0 [] := by
   rw [show 2 * x.length + 2 = (x.length + 1) + x.length + 1 by omega, runFrom_succ, runFrom_add,
@@ -204,7 +212,8 @@ lemma runFrom_rewind_end :
   simp
 
 /-- The comparison: while the symbols agree, the input head walks left and the work head right. -/
-lemma runFrom_cmp {i : ℕ} (hi : i ≤ x.length) (hagree : ∀ j < i, x[x.length - 1 - j]? = x[j]?) :
+private lemma runFrom_cmp {i : ℕ} (hi : i ≤ x.length)
+    (hagree : ∀ j < i, x[x.length - 1 - j]? = x[j]?) :
     palindromeDecider.runFrom (palCfg x (some .cmp) ⟨x.length, by omega⟩ (tapeOfList x) 0 []) i =
       palCfg x (some .cmp) ⟨x.length - i, by omega⟩ (tapeOfList x) i [] := by
   induction i with
@@ -233,11 +242,10 @@ private lemma palindrome_iff_agree :
 
 /-- On every input, the decider halts within `3 |x| + 3` steps with output `[true]` on
 palindromes and `[false]` otherwise. -/
-theorem runFrom_palindromeDecider (x : List Bool) :
+private theorem runFrom_palindromeDecider (x : List Bool) :
     (palindromeDecider.runFrom (palindromeDecider.initCfg x) (3 * x.length + 3)).Halted ∧
       (palindromeDecider.runFrom (palindromeDecider.initCfg x) (3 * x.length + 3)).output =
         [decide x.Palindrome] := by
-  -- `i` is the number of agreeing comparisons before the run halts
   obtain ⟨i, hi, hagree, hstop⟩ : ∃ i ≤ x.length, (∀ j < i, x[x.length - 1 - j]? = x[j]?) ∧
       (i = x.length ∨ i < x.length ∧ x[x.length - 1 - i]? ≠ x[i]?) := by
     by_cases hall : ∀ j < x.length, x[x.length - 1 - j]? = x[j]?
@@ -269,6 +277,8 @@ theorem runFrom_palindromeDecider (x : List Bool) :
   rw [runFrom_eq_of_halt _ _ (by omega) hhalt, hrun]
   exact ⟨rfl, rfl⟩
 
+public section
+
 /-- The decider outputs whether its input is a palindrome within `3 |x| + 3` steps and
 `3 |x| + 4` work cells. -/
 theorem computesInTimeAndSpace_palindromeDecider (x : List Bool) :
@@ -291,6 +301,34 @@ theorem decidableInTimeAndSpace_palindrome :
       split_ifs with h <;> simp_all
     simpa [hind] using computesInTimeAndSpace_palindromeDecider x⟩
 
+/-- Simulating `palindromeDecider` on a single tape gives a canonical-output single-tape
+palindrome decider running in quadratic time `576 (3n + 4) (4n + 4)`, matching
+`Cslib.Turing.SingleTapeTM.palindrome_lower_bound` up to the constant. -/
+theorem decidesPalindromesInTime_toSingleTape_palindromeDecider :
+    palindromeDecider.toSingleTape.DecidesPalindromesInTime (.inl false) (.inl true) (.inl true)
+      (fun n => 576 * (3 * n + 4) * (4 * n + 4)) := by
+  intro w hw
+  have hex : ∃ x : List Bool, w = x.map Sum.inl := by
+    induction w with
+    | nil => exact ⟨[], rfl⟩
+    | cons a ws ih =>
+      obtain ⟨x, rfl⟩ := ih fun b hb => hw b (List.mem_cons_of_mem _ hb)
+      rcases hw a List.mem_cons_self with rfl | rfl
+      · exact ⟨false :: x, rfl⟩
+      · exact ⟨true :: x, rfl⟩
+  obtain ⟨x, rfl⟩ := hex
+  refine ⟨[decide x.Palindrome].map .inl, ?_, ?_⟩
+  · have h := palindromeDecider.outputsWithinTime_toSingleTape_of_computesInTimeAndSpace
+      (computesInTimeAndSpace_palindromeDecider x)
+    dsimp only
+    rw [show 576 * (3 * (x.map (Sum.inl (β := ToSingleTape.Cell 1 Bool))).length + 4) *
+        (4 * (x.map (Sum.inl (β := ToSingleTape.Cell 1 Bool))).length + 4) =
+        4 * (2 * 1 + 10) ^ 2 * (3 * x.length + 3 + 1) * (x.length + (3 * x.length + 3) + 1) by
+      simp only [List.length_map]; ring]
+    exact h
+  · simp [List.Palindrome.iff_reverse_eq, ← List.map_reverse,
+      (List.map_injective_iff.mpr Sum.inl_injective).eq_iff]
+
 /-- **The one-tape/two-tape time separation.** Palindromes over `Bool` are decided in `3n + 3`
 steps by a multi-tape machine with a read-only input tape and one work tape, while every
 single-tape machine deciding them (answering under its head, through any letter map) needs
@@ -305,5 +343,7 @@ theorem palindrome_tape_separation :
         n ^ 2 ≤ 64 * Nat.clog 2 (Fintype.card tm.State + 2) * T n :=
   ⟨computesInTimeAndSpace_palindromeDecider, fun tm _ _ _ hdec _ hn =>
     tm.palindrome_lower_bound hdec hn⟩
+
+end
 
 end Turing.MultiTapeTM

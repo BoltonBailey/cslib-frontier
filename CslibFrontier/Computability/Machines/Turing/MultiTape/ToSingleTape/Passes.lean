@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape.Tracks
+public import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
 import Mathlib.Tactic.Ring
 
 /-!
@@ -17,7 +18,6 @@ The occupied cells of the single tape encode tracks `td` (`cellOf`). A block of 
 read in one direction, is `region`. This file computes what each sweep of
 `Turing.MultiTapeTM.toSingleTape` does to such a block, as a `sweepOut`:
 
-* walking leaves the block alone (`sweepOut_walk`);
 * collecting records the symbol under each head (`sweepOut_collect`);
 * the pass of a track rewrites the block into the encoding of the tracks after that track's step
   (`sweepOut_pass`). Its carried flag at a cell says whether the head mark is to be placed there.
@@ -28,10 +28,10 @@ read in one direction, is `region`. This file computes what each sweep of
 
 ## Main results
 
-* `Turing.MultiTapeTM.ToSingleTape.sweepOut_walk`, `sweepOut_collect`, `sweepOut_pass`.
+* `Turing.MultiTapeTM.ToSingleTape.sweepOut_collect`, `sweepOut_pass`.
 -/
 
-@[expose] public section
+public section
 
 open Cslib.Turing
 
@@ -40,12 +40,12 @@ namespace Turing.MultiTapeTM.ToSingleTape
 variable {k : ℕ} {Symbol State : Type}
 
 /-- Cell `z` of the encoding of the tracks `td` for an input of length `n`. -/
-def cellOf (n : ℕ) (td : Track k → TrackTape Symbol) (z : ℤ) : Cell k Symbol :=
+@[expose] def cellOf (n : ℕ) (td : Track k → TrackTape Symbol) (z : ℤ) : Cell k Symbol :=
   ⟨fun j => (td j).cells z, fun j => decide (z = (td j).head), decide (z = -1), decide (z = n),
     decide (z = 0)⟩
 
 /-- The `W` encoded cells `start, start + σ, start + 2σ, …`. -/
-def region (n : ℕ) (td : Track k → TrackTape Symbol) (start σ : ℤ) :
+@[expose] def region (n : ℕ) (td : Track k → TrackTape Symbol) (start σ : ℤ) :
     ℕ → List (Option (Symbol ⊕ Cell k Symbol))
   | 0 => []
   | W + 1 => some (.inr (cellOf n td start)) :: region n td (start + σ) σ W
@@ -80,16 +80,8 @@ lemma exists_of_mem_region {n : ℕ} {td : Track k → TrackTape Symbol} {start 
     · exact ⟨_, rfl⟩
     · exact ih ha
 
-/-- A sweep that leaves every cell as it is returns the block unchanged. -/
-lemma sweepOut_walk {D : Type*} (g : D → Option (Symbol ⊕ Cell k Symbol) → D)
-    (d : D) (cs : List (Option (Symbol ⊕ Cell k Symbol))) :
-    (Cslib.Turing.SingleTapeTM.sweepOut (fun d a => (g d a, a)) d cs).2 = cs := by
-  induction cs generalizing d with
-  | nil => rfl
-  | cons a as ih => simp [Cslib.Turing.SingleTapeTM.sweepOut, ih]
-
 /-- The collecting sweep, as a function of a cell. -/
-def collectF (reads : Track k → Option (Option Symbol)) :
+@[expose] def collectF (reads : Track k → Option (Option Symbol)) :
     Option (Symbol ⊕ Cell k Symbol) → Track k → Option (Option Symbol)
   | some (.inr c) => collectCell reads c
   | _ => reads
@@ -123,12 +115,12 @@ lemma sweepOut_collect (n : ℕ) (td : Track k → TrackTape Symbol) (j : Track 
     · exact sweepOut_collect n td j W (start + 1) _ ⟨i, by omega, by push_cast at hpos ⊢; omega⟩
 
 /-- The sign of a direction. -/
-def dirSign : _root_.Turing.Dir → SignType
+@[expose] def dirSign : _root_.Turing.Dir → SignType
   | .left => -1
   | .right => 1
 
 /-- The pass of track `j` performing `act`, as a function of the carried flag and a cell. -/
-def passF (j : Track k) (act : Option (Option Symbol) × SignType) (p : Bool) :
+@[expose] def passF (j : Track k) (act : Option (Option Symbol) × SignType) (p : Bool) :
     Option (Symbol ⊕ Cell k Symbol) → Bool × Option (Symbol ⊕ Cell k Symbol)
   | some (.inr c) => ((passCell j act.1 act.2 p c).1, some (.inr (passCell j act.1 act.2 p c).2))
   | a => (p, a)
@@ -139,10 +131,6 @@ abbrev Moves (n : ℕ) (td : Track k → TrackTape Symbol) (j : Track k)
     (act : Option (Option Symbol) × SignType) (dir : _root_.Turing.Dir) : Prop :=
   act.2 = dirSign dir ∧
     ¬ (j = .input ∧ (td j).head = match dir with | .right => (n : ℤ) | .left => -1)
-
-lemma dirSign_cast (dir : _root_.Turing.Dir) :
-    ((dirSign dir : SignType) : ℤ) = Cslib.Turing.SingleTapeTM.moveShift (some dir) := by
-  cases dir <;> rfl
 
 section Pass
 
@@ -157,20 +145,19 @@ lemma step_head (hact : act.2 = 0 ∨ act.2 = dirSign dir) :
   rcases hact with h | h <;> rw [h] <;> cases dir <;> by_cases hj : j = .input <;>
     simp [hj, dirSign, Cslib.Turing.SingleTapeTM.moveShift]
 
-lemma step_cells_of_ne {z : ℤ} (hz : z ≠ (td j).head) :
+private lemma step_cells_of_ne {z : ℤ} (hz : z ≠ (td j).head) :
     (TrackTape.step n j act (td j)).cells z = (td j).cells z := by
   simp only [TrackTape.step]
   cases act.1 <;> simp [Function.update_of_ne hz]
 
-lemma step_cells_head :
+private lemma step_cells_head :
     (TrackTape.step n j act (td j)).cells (td j).head =
       act.1.elim ((td j).cells (td j).head) id := by
   simp only [TrackTape.step]
   cases act.1 <;> simp
 
 /-- The pass of `j` on one encoded cell. -/
-lemma passCell_cellOf (hact : act.2 = 0 ∨ act.2 = dirSign dir)
-    (hin : j = .input → -1 ≤ (td j).head ∧ (td j).head ≤ n) (z : ℤ) :
+private lemma passCell_cellOf (hact : act.2 = 0 ∨ act.2 = dirSign dir) (z : ℤ) :
     passCell j act.1 act.2 (decide (Moves n td j act dir ∧
         (td j).head + Cslib.Turing.SingleTapeTM.moveShift (some dir) = z)) (cellOf n td z) =
       (decide (Moves n td j act dir ∧ (td j).head = z),
@@ -178,78 +165,55 @@ lemma passCell_cellOf (hact : act.2 = 0 ∨ act.2 = dirSign dir)
   have hσ : Cslib.Turing.SingleTapeTM.moveShift (some dir) ≠ 0 := by
     cases dir <;> simp [Cslib.Turing.SingleTapeTM.moveShift]
   have hhead := step_head n td j act dir hact
-  -- the condition for moving the mark, read off the encoded cell
   have hcond : movesOn j act.2 (cellOf n td (td j).head) = decide (Moves n td j act dir) := by
     simp only [movesOn, cellOf, Moves]
     rcases hact with h | h <;> rw [h] <;> cases dir <;> by_cases hj : j = .input <;>
       simp [dirSign, hj]
+  have hcell : ∀ {s : Track k → Option Symbol} {m : Track k → Bool},
+      (∀ j', s j' = (Function.update td j (TrackTape.step n j act (td j)) j').cells z) →
+      (∀ j', m j' = decide (z = (Function.update td j (TrackTape.step n j act (td j)) j').head)) →
+      ({ cellOf n td z with sym := s, mark := m } : Cell k Symbol) =
+        cellOf n (Function.update td j (TrackTape.step n j act (td j))) z :=
+    fun hs hm => Cell.ext (funext hs) (funext hm) rfl rfl rfl
   by_cases hp : Moves n td j act dir ∧ (td j).head + Cslib.Turing.SingleTapeTM.moveShift
       (some dir) = z
-  · -- the mark lands here
-    obtain ⟨hmv, rfl⟩ := hp
+  · obtain ⟨hmv, rfl⟩ := hp
     simp only [passCell, and_true, decide_eq_true hmv, ↓reduceIte, Prod.mk.injEq]
-    refine ⟨by simp [hσ], Cell.ext (funext fun j' => ?_) (funext fun j' => ?_) rfl rfl rfl⟩
-    · by_cases hj : j' = j
-      · subst hj
-        simp [cellOf, step_cells_of_ne n td j' act (z := (td j').head +
-          Cslib.Turing.SingleTapeTM.moveShift (some dir)) (by omega)]
-      · simp [cellOf, hj]
-    · by_cases hj : j' = j
-      · subst hj
-        simp [cellOf, hhead, hmv]
-      · simp [cellOf, hj]
+    refine ⟨by simp [hσ], hcell (fun j' => ?_) (fun j' => ?_)⟩
+    · by_cases hj : j' = j <;> simp [cellOf, hj, step_cells_of_ne, hσ]
+    · by_cases hj : j' = j <;> simp [cellOf, hj, hhead, hmv]
   · simp only [passCell, hp, decide_false, Bool.false_eq_true, ↓reduceIte]
     by_cases hz : z = (td j).head
-    · -- the head is here: write, and move the mark on if the head moves
-      subst hz
+    · subst hz
       have hmark : (cellOf n td (td j).head).mark j = true := by simp [cellOf]
       simp only [hmark, ↓reduceIte, hcond]
       by_cases hmv : Moves n td j act dir
       · simp only [and_true, decide_eq_true hmv, ↓reduceIte, Prod.mk.injEq]
-        refine ⟨by simp, ?_⟩
-        refine Cell.ext (funext fun j' => ?_) (funext fun j' => ?_) rfl rfl rfl
-        · by_cases hj : j' = j
-          · subst hj
-            simp [cellOf, step_cells_head]
-          · simp [cellOf, hj]
-        · by_cases hj : j' = j
-          · subst hj
-            simp [cellOf, hhead, hmv, hσ]
-          · simp [cellOf, hj]
-      · simp only [and_true, decide_eq_false hmv, Bool.false_eq_true, ↓reduceIte,
-          Prod.mk.injEq, true_and]
-        refine Cell.ext (funext fun j' => ?_) (funext fun j' => ?_) rfl rfl rfl
-        · by_cases hj : j' = j
-          · subst hj
-            simp [cellOf, step_cells_head]
-          · simp [cellOf, hj]
-        · by_cases hj : j' = j
-          · subst hj
-            simp [cellOf, hhead, hmv]
-          · simp [cellOf, hj]
-    · -- nothing happens here
-      have hmark : (cellOf n td z).mark j = false := by simp [cellOf, hz]
+        refine ⟨by simp, hcell (fun j' => ?_) (fun j' => ?_)⟩
+        · by_cases hj : j' = j <;> simp [cellOf, hj, step_cells_head]
+        · by_cases hj : j' = j <;> simp [cellOf, hj, hhead, hmv, hσ]
+      · simp only [and_true, decide_eq_false hmv, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq,
+          true_and]
+        refine hcell (fun j' => ?_) (fun j' => ?_)
+        · by_cases hj : j' = j <;> simp [cellOf, hj, step_cells_head]
+        · by_cases hj : j' = j <;> simp [cellOf, hj, hhead, hmv]
+    · have hmark : (cellOf n td z).mark j = false := by simp [cellOf, hz]
       simp only [hmark, Bool.false_eq_true, ↓reduceIte, Prod.mk.injEq]
-      refine ⟨by simp [Ne.symm hz], ?_⟩
-      refine Cell.ext (funext fun j' => ?_) (funext fun j' => ?_) rfl rfl rfl
+      refine ⟨by simp [Ne.symm hz], hcell (fun j' => ?_) (fun j' => ?_)⟩
+      · by_cases hj : j' = j <;> simp [hj, step_cells_of_ne n td j act hz]
       · by_cases hj : j' = j
         · subst hj
-          simp [cellOf, step_cells_of_ne n td j' act hz]
-        · simp [cellOf, hj]
-      · by_cases hj : j' = j
-        · subst hj
-          simp only [cellOf, Function.update_self, hhead]
+          simp only [Function.update_self, hhead]
           split_ifs with hmv
           · simp only [decide_eq_decide]
             exact ⟨fun h => absurd h hz, fun h => absurd ⟨hmv, h.symm⟩ hp⟩
           · simp [hz]
-        · simp [cellOf, hj]
+        · simp [hj]
 
 /-- **The pass of a track.** Sweeping the pass of `j`, which performs `act` and moves its head in
 the direction of travel or not at all, over a block rewrites it into the encoding of the tracks
 after `j`'s step. The flag carried into a cell says whether the head mark lands there. -/
-lemma sweepOut_pass (hact : act.2 = 0 ∨ act.2 = dirSign dir)
-    (hin : j = .input → -1 ≤ (td j).head ∧ (td j).head ≤ n) :
+lemma sweepOut_pass (hact : act.2 = 0 ∨ act.2 = dirSign dir) :
     ∀ (W : ℕ) (start : ℤ),
       Cslib.Turing.SingleTapeTM.sweepOut (passF j act)
           (decide (Moves n td j act dir ∧ (td j).head + Cslib.Turing.SingleTapeTM.moveShift
@@ -262,12 +226,12 @@ lemma sweepOut_pass (hact : act.2 = 0 ∨ act.2 = dirSign dir)
   | 0, start => by simp [region, Cslib.Turing.SingleTapeTM.sweepOut]
   | W + 1, start => by
     simp only [region, Cslib.Turing.SingleTapeTM.sweepOut, passF,
-      passCell_cellOf n td j act dir hact hin start]
+      passCell_cellOf n td j act dir hact start]
     have hshift : decide (Moves n td j act dir ∧ (td j).head = start) =
         decide (Moves n td j act dir ∧ (td j).head + Cslib.Turing.SingleTapeTM.moveShift
           (some dir) = start + Cslib.Turing.SingleTapeTM.moveShift (some dir)) := by
       simp
-    rw [hshift, sweepOut_pass hact hin W]
+    rw [hshift, sweepOut_pass hact W]
     simp only [Prod.mk.injEq, and_true]
     congr 3
     push_cast

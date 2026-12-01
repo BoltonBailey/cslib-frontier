@@ -29,7 +29,7 @@ past it.
 * `Turing.MultiTapeTM.ToSingleTape.tracks_step`: a step acts track by track.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.ToSingleTape
 
@@ -45,14 +45,14 @@ variable {k : ℕ} {Symbol State : Type}
 /-- The effect of `(write, move)` on track `j` of an input of length `n`: write under the head,
 then move it, except that the input head stays on cell `-1` or cell `n` rather than move past
 it. -/
-def TrackTape.step (n : ℕ) (j : Track k) (act : Option (Option Symbol) × SignType)
+@[expose] def TrackTape.step (n : ℕ) (j : Track k) (act : Option (Option Symbol) × SignType)
     (t : TrackTape Symbol) : TrackTape Symbol where
   cells := act.1.elim t.cells (Function.update t.cells t.head)
   head := if j = .input ∧ ((act.2 = 1 ∧ t.head = n) ∨ (act.2 = -1 ∧ t.head = -1)) then t.head
     else t.head + act.2
 
 /-- The tracks of a configuration on input `x`. -/
-def tracks {x : List Symbol} (c : Cfg k Symbol State x) : Track k → TrackTape Symbol
+@[expose] def tracks {x : List Symbol} (c : Cfg k Symbol State x) : Track k → TrackTape Symbol
   | .input => ⟨fun z => if 0 ≤ z then x[z.toNat]? else none, (c.inputPos.val : ℤ) - 1⟩
   | .work i => ⟨c.workTapes i, c.workTapePos i⟩
   | .output => ⟨fun z => if 0 ≤ z then c.output[z.toNat]? else none, c.output.length⟩

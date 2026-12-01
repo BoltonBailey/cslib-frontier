@@ -32,7 +32,6 @@ absolute coordinates of `AbsCfg`:
 
 ## Main results
 
-* `Cslib.Turing.BiTape.read_injective`: a tape is determined by what it reads.
 * `Cslib.Turing.SingleTapeTM.outputsWithinTime_of_absRun`.
 * `Cslib.Turing.SingleTapeTM.AbsCfg.run_sweep`.
 -/
@@ -54,9 +53,9 @@ private theorem tape_ext {Γ : Type*} [Inhabited Γ] {T₁ T₂ : _root_.Turing.
   · exact _root_.Turing.ListBlank.ext fun n => h ((n + 1 : ℕ) : ℤ)
 
 /-- A tape is determined by its contents relative to the head. -/
-theorem BiTape.read_injective {Symbol : Type*} :
+private theorem biTape_read_injective {Symbol : Type*} :
     Function.Injective (BiTape.read (Symbol := Symbol)) :=
-  fun t₁ t₂ h => BiTape.equivTape.injective (tape_ext fun i => by
+  fun _ _ h => BiTape.equivTape.injective (tape_ext fun i => by
     simp only [BiTape.nth_equivTape, h])
 
 namespace SingleTapeTM
@@ -88,7 +87,7 @@ theorem outputsWithinTime_of_absRun {l l' : List Γ} {t : ℕ}
     exists_relatesInSteps_of_agrees t _ _ (agrees_init l) (by rw [h])
   obtain ⟨hstate, hrep⟩ := (show _ ∧ _ from hag)
   rw [h] at hstate hrep
-  have htape : c'.BiTape = BiTape.mk₁ l' := BiTape.read_injective (funext fun i => by
+  have htape : c'.BiTape = BiTape.mk₁ l' := biTape_read_injective (funext fun i => by
     simpa using hrep i)
   obtain ⟨_ | q, tape⟩ := c'
   · simp only at htape
@@ -110,6 +109,14 @@ omit [Inhabited Γ] [Fintype Γ] in
   | nil => rfl
   | cons a as ih => simp [sweepOut, ih]
 
+omit [Inhabited Γ] [Fintype Γ] in
+/-- A sweep that leaves every cell as it is returns the block unchanged. -/
+lemma sweepOut_walk {D : Type*} (g : D → Option Γ → D) (d : D) (cs : List (Option Γ)) :
+    (sweepOut (fun d a => (g d a, a)) d cs).2 = cs := by
+  induction cs generalizing d with
+  | nil => rfl
+  | cons a as ih => simp [sweepOut, ih]
+
 /-- **Sweeps.** Suppose that in the states `S d` the machine rewrites each cell `a` of the block
 `cs` (blank or not) to `(f d a).2`, moves in direction `dir` and continues in `S (f d a).1`.
 Started in `S d` on the block `cs`, read in the direction of travel, it runs over the whole
@@ -127,8 +134,8 @@ theorem AbsCfg.run_sweep {D : Type*} (S : D → tm.State) (f : D → Option Γ �
         (sweepOut f d cs).2[j]'(by simpa using hj)) ∧
       (∀ z, (∀ j < cs.length, z ≠ c.pos + moveShift (some dir) * j) →
         (c.run cs.length).cells z = c.cells z)
-  | [], _, d, c, hstate, _ => ⟨hstate, by simp [AbsCfg.run_zero], fun _ hj => absurd hj (by simp),
-      fun _ _ => rfl⟩
+  | [], _, d, c, hstate, _ =>
+    ⟨hstate, by simp [AbsCfg.run_zero], fun _ hj => absurd hj (by simp), fun _ _ => rfl⟩
   | a :: as, hS, d, c, hstate, hcells => by
     have hσ : moveShift (some dir) = 1 ∨ moveShift (some dir) = -1 := by
       cases dir <;> simp [moveShift]
@@ -141,48 +148,35 @@ theorem AbsCfg.run_sweep {D : Type*} (S : D → tm.State) (f : D → Option Γ �
       subst hstate
       simp only [AbsCfg.next, ha, hS d a (by simp)]
     obtain ⟨h₁, h₂, h₃, h₄⟩ := AbsCfg.run_sweep S f dir as
-      (fun d a ha => hS d a (List.mem_cons_of_mem _ ha)) (f d a).1 c.next
-      (by rw [hnext]) (fun j hj => by
+      (fun d a ha => hS d a (List.mem_cons_of_mem _ ha)) (f d a).1 c.next (by rw [hnext])
+      fun j hj => by
         rw [hnext]
-        simp only
-        rw [Function.update_of_ne (by rcases hσ with h | h <;> rw [h] <;> omega)]
-        have := hcells (j + 1) (by simp; omega)
-        rw [List.getElem_cons_succ] at this
-        rw [← this]
-        congr 1
-        push_cast
-        ring)
-    have hrun : c.run (a :: as).length = c.next.run as.length := AbsCfg.run_succ _ _
-    rw [hrun]
+        dsimp only
+        rw [Function.update_of_ne (by rcases hσ with h | h <;> rw [h] <;> omega),
+          show c.pos + moveShift (some dir) + moveShift (some dir) * (j : ℤ) =
+            c.pos + moveShift (some dir) * ((j + 1 : ℕ) : ℤ) by push_cast; ring]
+        exact hcells (j + 1) (by simp; omega)
+    rw [show c.run (a :: as).length = c.next.run as.length from AbsCfg.run_succ _ _]
     refine ⟨h₁, ?_, fun j hj => ?_, fun z hz => ?_⟩
     · rw [h₂, hnext]
       simp only [List.length_cons, Nat.cast_succ]
       ring
     · rcases j with _ | j
-      · rw [h₄ _ fun i hi => ?_]
-        · rw [hnext]
-          simp [sweepOut]
-        · rw [hnext]
-          simp only
-          rcases hσ with h | h <;> rw [h] <;> omega
-      · have := h₃ j (by simpa using hj)
-        rw [hnext] at this ⊢
-        simp only at this ⊢
-        rw [show c.pos + moveShift (some dir) * ((j + 1 : ℕ) : ℤ) =
-          c.pos + moveShift (some dir) + moveShift (some dir) * (j : ℤ) by push_cast; ring, this]
+      · rw [h₄ _ fun i _ => by rw [hnext]; dsimp; rcases hσ with h | h <;> rw [h] <;> omega, hnext]
         simp [sweepOut]
-    · rw [h₄ z fun j hj => ?_]
-      · rw [hnext]
-        simp only
-        rw [Function.update_of_ne (by simpa using hz 0 (by simp))]
-      · rw [hnext]
-        simp only
-        have := hz (j + 1) (by simp; omega)
+      · have hstep := h₃ j (by simpa using hj)
+        rw [hnext] at hstep ⊢
+        simp only [show c.pos + moveShift (some dir) * ((j + 1 : ℕ) : ℤ) =
+          c.pos + moveShift (some dir) + moveShift (some dir) * (j : ℤ) by push_cast; ring,
+          hstep, sweepOut, List.getElem_cons_succ]
+    · rw [h₄ z fun j hj => by
+        rw [hnext]
+        dsimp only
         intro heq
-        apply this
-        rw [heq]
-        push_cast
-        ring
+        exact hz (j + 1) (by simp; omega) (by rw [heq]; push_cast; ring),
+        hnext]
+      dsimp only
+      rw [Function.update_of_ne (by simpa using hz 0 (by simp))]
 
 end SingleTapeTM
 

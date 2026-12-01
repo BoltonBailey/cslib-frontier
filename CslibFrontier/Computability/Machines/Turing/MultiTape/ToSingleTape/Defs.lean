@@ -8,7 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
-public import CslibFrontier.Computability.Machines.Turing.SingleTape.Sweep
+public import Cslib.Computability.Machines.Turing.SingleTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
+import Mathlib.Basic.Finite.Sum
+import Mathlib.Data.Fintype.Option
+import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Sum
 
 /-!
 # Simulating multi-tape machines on one tape: the machine
@@ -42,7 +47,7 @@ symbols, with the head on its first cell. The correctness proof is in
 * `Turing.MultiTapeTM.toSingleTape`: the simulating single-tape machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -60,20 +65,18 @@ inductive Track
   | output
   deriving DecidableEq
 
-/-- `Track k` as `Unit ⊕ Fin k ⊕ Unit`, for finiteness. -/
-def Track.equivSum : Track k ≃ Unit ⊕ Fin k ⊕ Unit where
-  toFun
-    | .input => .inl ()
-    | .work i => .inr (.inl i)
-    | .output => .inr (.inr ())
-  invFun
-    | .inl () => .input
-    | .inr (.inl i) => .work i
-    | .inr (.inr ()) => .output
-  left_inv t := by cases t <;> rfl
-  right_inv t := by rcases t with ⟨⟩ | ⟨⟩ | ⟨⟩ <;> rfl
-
-instance : Fintype (Track k) := Fintype.ofEquiv _ (Track.equivSum k).symm
+instance : Fintype (Track k) :=
+  Fintype.ofEquiv (Unit ⊕ Fin k ⊕ Unit)
+    { toFun
+        | .inl () => .input
+        | .inr (.inl i) => .work i
+        | .inr (.inr ()) => .output
+      invFun
+        | .input => .inl ()
+        | .work i => .inr (.inl i)
+        | .output => .inr (.inr ())
+      left_inv t := by rcases t with ⟨⟩ | ⟨⟩ | ⟨⟩ <;> rfl
+      right_inv t := by cases t <;> rfl }
 
 /-- A cell of the single tape: for each track, its symbol and whether its head is here; and
 whether this is cell `-1`, cell `|x|` or cell `0`. -/
@@ -92,57 +95,38 @@ whether this is cell `-1`, cell `|x|` or cell `0`. -/
 
 variable {k Symbol State}
 
-/-- `Cell` as a product, for finiteness. -/
-def Cell.equivProd : Cell k Symbol ≃
-    (Track k → Option Symbol) × (Track k → Bool) × Bool × Bool × Bool where
-  toFun c := (c.sym, c.mark, c.clampL, c.clampR, c.origin)
-  invFun
-    | (s, m, l, r, o) => ⟨s, m, l, r, o⟩
-
 instance [Fintype Symbol] : Fintype (Cell k Symbol) :=
-  Fintype.ofEquiv _ Cell.equivProd.symm
+  Fintype.ofEquiv ((Track k → Option Symbol) × (Track k → Bool) × Bool × Bool × Bool)
+    { toFun
+        | (s, m, l, r, o) => ⟨s, m, l, r, o⟩
+      invFun c := (c.sym, c.mark, c.clampL, c.clampR, c.origin) }
 
 instance : Inhabited (Cell k Symbol) := ⟨⟨fun _ => none, fun _ => false, false, false, false⟩⟩
 
-/-- `Action` as a product, for finiteness. -/
-def actionEquivProd : Action k Symbol State ≃
-    SignType × (Fin k → Option (Option Symbol) × SignType) × Option Symbol × Option State where
-  toFun a := (a.inputTape, a.workTapes, a.output, a.state)
-  invFun
-    | (i, w, o, s) => ⟨i, w, o, s⟩
-
-instance instFintypeAction [Fintype Symbol] [Fintype State] :
-    Fintype (Action k Symbol State) :=
-  Fintype.ofEquiv _ actionEquivProd.symm
-
 /-- What a track does in a step: the symbol to write under its head, if any, and how its head
 moves. The output writes the emitted symbol and moves on; the input never writes. -/
-def Track.act (a : Action k Symbol State) : Track k → Option (Option Symbol) × SignType
+@[expose] def Track.act (a : Action k Symbol State) : Track k → Option (Option Symbol) × SignType
   | .input => (none, a.inputTape)
   | .work i => a.workTapes i
   | .output => match a.output with
     | none => (none, 0)
     | some s => (some (some s), 1)
 
-/-- The tracks in the order their passes run. -/
-def trackList (k : ℕ) : List (Track k) :=
-  .input :: (List.finRange k).map .work ++ [.output]
-
-/-- The track after `j` in `trackList k`, if any. -/
-def Track.next : Track k → Option (Track k)
+/-- The next track in pass order (input, work tapes `0, …, k - 1`, output), if any. -/
+@[expose] def Track.next : Track k → Option (Track k)
   | .input => if h : 0 < k then some (.work ⟨0, h⟩) else some .output
   | .work i => if h : i.val + 1 < k then some (.work ⟨i.val + 1, h⟩) else some .output
   | .output => none
 
 /-- Whether the head of track `j` at cell `c` leaves it when moving by `move`: it moves, and it is
 not the input head on the cell it does not move past. -/
-def movesOn (j : Track k) (move : SignType) (c : Cell k Symbol) : Bool :=
+@[expose] def movesOn (j : Track k) (move : SignType) (c : Cell k Symbol) : Bool :=
   decide (move ≠ 0) && !(decide (j = .input) && (if move = 1 then c.clampR else c.clampL))
 
 /-- The rewriting of a cell by the pass of track `j` performing `(write, move)`, carrying the
 `pending` head mark from the previous cell. -/
-def passCell (j : Track k) (write : Option (Option Symbol)) (move : SignType) (pending : Bool)
-    (c : Cell k Symbol) : Bool × Cell k Symbol :=
+@[expose] def passCell (j : Track k) (write : Option (Option Symbol)) (move : SignType)
+    (pending : Bool) (c : Cell k Symbol) : Bool × Cell k Symbol :=
   if pending then (false, { c with mark := Function.update c.mark j true })
   else if c.mark j then
     let c' := { c with sym := Function.update c.sym j (write.elim (c.sym j) id) }
@@ -151,11 +135,11 @@ def passCell (j : Track k) (write : Option (Option Symbol)) (move : SignType) (p
   else (false, c)
 
 /-- The cell added beyond the occupied ones when a pass carries the mark of track `j` there. -/
-def newCell (j : Track k) : Cell k Symbol :=
+@[expose] def newCell (j : Track k) : Cell k Symbol :=
   ⟨fun _ => none, fun j' => decide (j' = j), false, false, false⟩
 
 /-- The symbols under the heads, updated by cell `c`. -/
-def collectCell (reads : Track k → Option (Option Symbol)) (c : Cell k Symbol) :
+@[expose] def collectCell (reads : Track k → Option (Option Symbol)) (c : Cell k Symbol) :
     Track k → Option (Option Symbol) :=
   fun j => if c.mark j then some (c.sym j) else reads j
 
@@ -191,70 +175,52 @@ inductive SimState (k : ℕ) (Symbol State : Type)
   /-- Walk right over the erased cells to the origin. -/
   | clean₂
 
-/-- `Phase` into a sum type, for finiteness. -/
-def Phase.enc : Phase k Symbol State → State ⊕ (Action k Symbol State × Track k) ⊕ Unit
-  | .collect q => .inl q
-  | .pass a j => .inr (.inl (a, j))
-  | .clean => .inr (.inr ())
+instance [Finite Symbol] [Finite State] : Finite (Phase k Symbol State) :=
+  Finite.of_injective
+    (fun
+      | .collect q => (Sum.inl q : State ⊕ (Action k Symbol State × Track k) ⊕ Unit)
+      | .pass a j => .inr (.inl (a, j))
+      | .clean => .inr (.inr ()))
+    fun p q h => by cases p <;> cases q <;> simp_all
 
-lemma Phase.enc_injective : Function.Injective (Phase.enc (k := k) (Symbol := Symbol)
-    (State := State)) := by
-  intro p q h
-  cases p <;> cases q <;> simp_all [Phase.enc]
-
-/-- `SimState` into a sum type, for finiteness. -/
-def SimState.enc : SimState k Symbol State →
-    (Unit ⊕ Unit ⊕ Bool) ⊕ (Phase k Symbol State ⊕ Phase k Symbol State) ⊕
-      (State × (Track k → Option (Option Symbol))) ⊕
-      ((Action k Symbol State × Track k × Bool) ⊕ (Action k Symbol State × Track k × Bool)) ⊕
-      (Bool ⊕ Unit)
-  | .init₀ => .inl (.inl ())
-  | .init₁ => .inl (.inr (.inl ()))
-  | .init₂ b => .inl (.inr (.inr b))
-  | .toL p => .inr (.inl (.inl p))
-  | .toR p => .inr (.inl (.inr p))
-  | .collect q r => .inr (.inr (.inl (q, r)))
-  | .passR a j b => .inr (.inr (.inr (.inl (.inl (a, j, b)))))
-  | .passL a j b => .inr (.inr (.inr (.inl (.inr (a, j, b)))))
-  | .clean₁ b => .inr (.inr (.inr (.inr (.inl b))))
-  | .clean₂ => .inr (.inr (.inr (.inr (.inr ()))))
-
-lemma SimState.enc_injective : Function.Injective (SimState.enc (k := k) (Symbol := Symbol)
-    (State := State)) := by
-  intro p q h
-  cases p <;> cases q <;> simp_all [SimState.enc]
-
-instance [Finite Symbol] [Finite State] : Finite (Phase k Symbol State) := by
-  classical
-  have := Fintype.ofFinite Symbol
-  have := Fintype.ofFinite State
-  exact .of_injective _ Phase.enc_injective
-
-instance [Finite Symbol] [Finite State] : Finite (SimState k Symbol State) := by
-  classical
-  have := Fintype.ofFinite Symbol
-  have := Fintype.ofFinite State
-  have := Fintype.ofFinite (Phase k Symbol State)
-  exact .of_injective _ SimState.enc_injective
+instance [Finite Symbol] [Finite State] : Finite (SimState k Symbol State) :=
+  Finite.of_injective
+    (fun
+      | .init₀ => (Sum.inl (.inl ()) :
+          (Unit ⊕ Unit ⊕ Bool) ⊕ (Phase k Symbol State ⊕ Phase k Symbol State) ⊕
+            (State × (Track k → Option (Option Symbol))) ⊕
+            ((Action k Symbol State × Track k × Bool) ⊕
+              (Action k Symbol State × Track k × Bool)) ⊕
+            (Bool ⊕ Unit))
+      | .init₁ => .inl (.inr (.inl ()))
+      | .init₂ b => .inl (.inr (.inr b))
+      | .toL p => .inr (.inl (.inl p))
+      | .toR p => .inr (.inl (.inr p))
+      | .collect q r => .inr (.inr (.inl (q, r)))
+      | .passR a j b => .inr (.inr (.inr (.inl (.inl (a, j, b)))))
+      | .passL a j b => .inr (.inr (.inr (.inl (.inr (a, j, b)))))
+      | .clean₁ b => .inr (.inr (.inr (.inr (.inl b))))
+      | .clean₂ => .inr (.inr (.inr (.inr (.inr ())))))
+    fun p q h => by cases p <;> cases q <;> simp_all
 
 /-- Whether the pass of `j` for `a` runs leftwards. -/
-def passesLeft (a : Action k Symbol State) (j : Track k) : Bool := (j.act a).2 = -1
+@[expose] def passesLeft (a : Action k Symbol State) (j : Track k) : Bool := (j.act a).2 = -1
 
 /-- The state in which to start `next`, standing on the left end of the occupied cells. -/
-def fromLeft : Phase k Symbol State → SimState k Symbol State
+@[expose] def fromLeft : Phase k Symbol State → SimState k Symbol State
   | .collect q => .collect q fun _ => none
   | .pass a j => if passesLeft a j then .toR (.pass a j) else .passR a j false
   | .clean => .toR .clean
 
 /-- The state in which to start `next`, standing on the right end of the occupied cells. -/
-def fromRight : Phase k Symbol State → SimState k Symbol State
+@[expose] def fromRight : Phase k Symbol State → SimState k Symbol State
   | .collect q => .toL (.collect q)
   | .pass a j => if passesLeft a j then .passL a j false else .toL (.pass a j)
   | .clean => .clean₁ false
 
 /-- The phase after the pass of `j` for `a`: the next track's pass, then the next step or the
 cleanup. -/
-def afterPass (a : Action k Symbol State) (j : Track k) : Phase k Symbol State :=
+@[expose] def afterPass (a : Action k Symbol State) (j : Track k) : Phase k Symbol State :=
   match j.next with
   | some j' => .pass a j'
   | none => match a.state with
@@ -262,63 +228,58 @@ def afterPass (a : Action k Symbol State) (j : Track k) : Phase k Symbol State :
     | none => .clean
 
 /-- The output cell of a converted cell: its output symbol, as a plain symbol. -/
-def convert (c : Cell k Symbol) : Option (Symbol ⊕ Cell k Symbol) := (c.sym .output).map .inl
+@[expose] def convert (c : Cell k Symbol) : Option (Symbol ⊕ Cell k Symbol) :=
+  (c.sym .output).map .inl
 
 section Machine
 
 variable [Fintype Symbol] [Fintype State]
 
-/-- A step of the single-tape machine, writing `w`, moving `d` and going to `q`. -/
-def simStep (w : Option (Symbol ⊕ Cell k Symbol)) (d : Option _root_.Turing.Dir)
-    (q : Option (SimState k Symbol State)) :
-    Cslib.Turing.SingleTapeTM.Stmt (Symbol ⊕ Cell k Symbol) × Option (SimState k Symbol State) :=
-  (⟨w, d⟩, q)
-
 /-- The cell `z` of the initial simulated configuration, for `z = -1` (`left`), an input cell
 holding `a`, or cell `|x|` (`a = none`, not `left`); `first` for cell `0`. -/
-def initCell (left first : Bool) (a : Option Symbol) : Cell k Symbol :=
+@[expose] def initCell (left first : Bool) (a : Option Symbol) : Cell k Symbol :=
   ⟨fun j => if j = .input then a else none, fun _ => first, left, !left && a.isNone, first⟩
 
 variable (tm : MultiTapeTM k Symbol State)
 
 /-- The transition table of the simulating machine. -/
-noncomputable def simTr :
+@[expose] noncomputable def simTr :
     SimState k Symbol State → Option (Symbol ⊕ Cell k Symbol) →
       Cslib.Turing.SingleTapeTM.Stmt (Symbol ⊕ Cell k Symbol) × Option (SimState k Symbol State)
-  | .init₀, a => simStep a (some .left) (some .init₁)
-  | .init₁, _ => simStep (some (.inr (initCell true false none))) (some .right) (some (.init₂ true))
+  | .init₀, a => (⟨a, some .left⟩, some .init₁)
+  | .init₁, _ => (⟨some (.inr (initCell true false none)), some .right⟩, some (.init₂ true))
   | .init₂ first, some (.inl a) =>
-    simStep (some (.inr (initCell false first (some a)))) (some .right) (some (.init₂ false))
+    (⟨some (.inr (initCell false first (some a))), some .right⟩, some (.init₂ false))
   | .init₂ first, _ =>
-    simStep (some (.inr (initCell false first none))) none (some (fromRight (.collect tm.q₀)))
-  | .toL next, some (.inr c) => simStep (some (.inr c)) (some .left) (some (.toL next))
-  | .toL next, _ => simStep none (some .right) (some (fromLeft next))
-  | .toR next, some (.inr c) => simStep (some (.inr c)) (some .right) (some (.toR next))
-  | .toR next, _ => simStep none (some .left) (some (fromRight next))
+    (⟨some (.inr (initCell false first none)), none⟩, some (fromRight (.collect tm.q₀)))
+  | .toL next, some (.inr c) => (⟨some (.inr c), some .left⟩, some (.toL next))
+  | .toL next, _ => (⟨none, some .right⟩, some (fromLeft next))
+  | .toR next, some (.inr c) => (⟨some (.inr c), some .right⟩, some (.toR next))
+  | .toR next, _ => (⟨none, some .left⟩, some (fromRight next))
   | .collect q reads, some (.inr c) =>
-    simStep (some (.inr c)) (some .right) (some (.collect q (collectCell reads c)))
+    (⟨some (.inr c), some .right⟩, some (.collect q (collectCell reads c)))
   | .collect q reads, _ =>
     let a := tm.tr q ((reads .input).getD none) fun i => (reads (.work i)).getD none
-    simStep none (some .left) (some (fromRight (.pass a .input)))
+    (⟨none, some .left⟩, some (fromRight (.pass a .input)))
   | .passR a j pending, some (.inr c) =>
-    simStep (some (.inr (passCell j (j.act a).1 (j.act a).2 pending c).2)) (some .right)
-      (some (.passR a j (passCell j (j.act a).1 (j.act a).2 pending c).1))
+    let p := passCell j (j.act a).1 (j.act a).2 pending c
+    (⟨some (.inr p.2), some .right⟩, some (.passR a j p.1))
   | .passR a j pending, _ =>
-    if pending then simStep (some (.inr (newCell j))) none (some (fromRight (afterPass a j)))
-    else simStep none (some .left) (some (fromRight (afterPass a j)))
+    if pending then (⟨some (.inr (newCell j)), none⟩, some (fromRight (afterPass a j)))
+    else (⟨none, some .left⟩, some (fromRight (afterPass a j)))
   | .passL a j pending, some (.inr c) =>
-    simStep (some (.inr (passCell j (j.act a).1 (j.act a).2 pending c).2)) (some .left)
-      (some (.passL a j (passCell j (j.act a).1 (j.act a).2 pending c).1))
+    let p := passCell j (j.act a).1 (j.act a).2 pending c
+    (⟨some (.inr p.2), some .left⟩, some (.passL a j p.1))
   | .passL a j pending, _ =>
-    if pending then simStep (some (.inr (newCell j))) none (some (fromLeft (afterPass a j)))
-    else simStep none (some .right) (some (fromLeft (afterPass a j)))
+    if pending then (⟨some (.inr (newCell j)), none⟩, some (fromLeft (afterPass a j)))
+    else (⟨none, some .right⟩, some (fromLeft (afterPass a j)))
   | .clean₁ passed, some (.inr c) =>
-    if passed then simStep none (some .left) (some (.clean₁ true))
-    else if c.origin then simStep (some (.inr c)) (some .left) (some (.clean₁ true))
-    else simStep (convert c) (some .left) (some (.clean₁ false))
-  | .clean₁ _, _ => simStep none (some .right) (some .clean₂)
-  | .clean₂, some (.inr c) => simStep (convert c) none none
-  | .clean₂, _ => simStep none (some .right) (some .clean₂)
+    if passed then (⟨none, some .left⟩, some (.clean₁ true))
+    else if c.origin then (⟨some (.inr c), some .left⟩, some (.clean₁ true))
+    else (⟨convert c, some .left⟩, some (.clean₁ false))
+  | .clean₁ _, _ => (⟨none, some .right⟩, some .clean₂)
+  | .clean₂, some (.inr c) => (⟨convert c, none⟩, none)
+  | .clean₂, _ => (⟨none, some .right⟩, some .clean₂)
 
 end Machine
 
@@ -326,7 +287,8 @@ end ToSingleTape
 
 open ToSingleTape in
 /-- The single-tape machine simulating `tm`. -/
-noncomputable def toSingleTape {k : ℕ} {Symbol State : Type} [Fintype Symbol] [Fintype State]
+@[expose] noncomputable def toSingleTape {k : ℕ} {Symbol State : Type}
+    [Fintype Symbol] [Fintype State]
     (tm : MultiTapeTM k Symbol State) :
     Cslib.Turing.SingleTapeTM (Symbol ⊕ Cell k Symbol) where
   State := SimState k Symbol State
