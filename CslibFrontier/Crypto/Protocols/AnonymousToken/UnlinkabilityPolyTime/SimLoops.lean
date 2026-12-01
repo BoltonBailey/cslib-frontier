@@ -215,6 +215,41 @@ noncomputable def simChalStepAfterOpen (preRounds : ℕ → ℕ)
       j := cs.j + 1
     }
 
+private theorem computableInPolyTime_iteCommit {Caller : Type} {encC : Caller ↪ List Bool}
+    (Com : WordOpeningCommitment)
+    {nFn idxFn cutFn tPFn : Caller → ℕ} {ckFn dumFn ctxFn nfPFn rPFn : Caller → List Bool}
+    (hn : ComputableInPolyTime nFn encC encUnary)
+    (hck : ComputableInPolyTime ckFn encC encBits)
+    (hdum : ComputableInPolyTime dumFn encC encBits)
+    (hctx : ComputableInPolyTime ctxFn encC encBits)
+    (hidx : ComputableInPolyTime idxFn encC encUnary)
+    (hcut : ComputableInPolyTime cutFn encC encUnary)
+    (hnfP : ComputableInPolyTime nfPFn encC encBits)
+    (htP : ComputableInPolyTime tPFn encC encNat)
+    (hrP : ComputableInPolyTime rPFn encC encBits) :
+    ComputableInPolyTime
+      (fun c =>
+        let msg : CommitMsg (List Bool) (List Bool) :=
+          if idxFn c < cutFn c then ⟨dumFn c, ctxFn c, 0⟩
+          else ⟨nfPFn c, ctxFn c, tPFn c⟩
+        Com.eval (nFn c) (ckFn c) (encCommitMsg msg) (rPFn c))
+      encC encBits := by
+  have hlt : ComputableInPolyTime (fun c => decide (idxFn c < cutFn c)) encC encBool :=
+    ComputableInPolyTime.unary_lt' hidx hcut
+  have hmsgDummy : ComputableInPolyTime
+      (fun c => (⟨dumFn c, ctxFn c, 0⟩ : CommitMsg (List Bool) (List Bool))) encC encCommitMsg :=
+    encCommitMsg_mk_polyTime hdum hctx (ComputableInPolyTime.const 0)
+  have hmsgReal : ComputableInPolyTime
+      (fun c => (⟨nfPFn c, ctxFn c, tPFn c⟩ : CommitMsg (List Bool) (List Bool)))
+      encC encCommitMsg :=
+    encCommitMsg_mk_polyTime hnfP hctx htP
+  have hmsg : ComputableInPolyTime
+      (fun c =>
+        if idxFn c < cutFn c then ⟨dumFn c, ctxFn c, 0⟩ else ⟨nfPFn c, ctxFn c, tPFn c⟩)
+      encC encCommitMsg :=
+    (ComputableInPolyTime.ite hlt hmsgDummy hmsgReal).of_enc_eq fun _ => by simp
+  exact Com.eval_polyTime.comp (hn.prod (hck.prod (hmsg.encoding_comp.prod hrP)))
+
 private theorem computableInPolyTime_simChalCPrime {Caller : Type} {encC : Caller ↪ List Bool}
     (preRounds : ℕ → ℕ) (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
     (Com : WordOpeningCommitment) {f : Caller → WordSimChalCtx}
@@ -229,24 +264,8 @@ private theorem computableInPolyTime_simChalCPrime {Caller : Type} {encC : Calle
           else ⟨x.nfPrime, x.state.ctx, tPrime⟩
         Com.eval x.args.n x.args.ck (encCommitMsg msg) x.rPrime)
       encC encBits := by
-  have hn : ComputableInPolyTime (fun c => (f c).args.n) encC encUnary :=
-    encWordSimChalArgs_n_polyTime (encWordSimChalCtx_args_polyTime hf)
-  have hck : ComputableInPolyTime (fun c => (f c).args.ck) encC encBits :=
-    encWordSimChalArgs_ck_polyTime (encWordSimChalCtx_args_polyTime hf)
-  have hdum : ComputableInPolyTime (fun c => (f c).args.dummyNf) encC encBits :=
-    encWordSimChalArgs_dummyNf_polyTime (encWordSimChalCtx_args_polyTime hf)
-  have hcut : ComputableInPolyTime (fun c => (f c).args.cutoff) encC encUnary :=
-    encWordSimChalArgs_cutoff_polyTime (encWordSimChalCtx_args_polyTime hf)
   have hst : ComputableInPolyTime (fun c => (f c).state) encC encWordSimChalState :=
     encWordSimChalCtx_state_polyTime hf
-  have hctx : ComputableInPolyTime (fun c => (f c).state.ctx) encC encBits :=
-    encWordSimChalState_ctx_polyTime hst
-  have hj : ComputableInPolyTime (fun c => (f c).state.j) encC encUnary :=
-    encWordSimChalState_j_polyTime hst
-  have hnfP : ComputableInPolyTime (fun c => (f c).nfPrime) encC encBits :=
-    encWordSimChalCtx_nfPrime_polyTime hf
-  have hrP : ComputableInPolyTime (fun c => (f c).rPrime) encC encBits :=
-    encWordSimChalCtx_rPrime_polyTime hf
   have hnote : ComputableInPolyTime (fun c => (f c).state.noteAct) encC encSimNote :=
     encWordSimChalState_noteAct_polyTime hst
   have htPrime : ComputableInPolyTime
@@ -259,29 +278,12 @@ private theorem computableInPolyTime_simChalCPrime {Caller : Type} {encC : Calle
   have hidx : ComputableInPolyTime (fun c => 2 + preRounds (f c).args.n + (f c).state.j)
       encC encUnary :=
     ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 2) (hpreRounds.comp hn)) hj
-  have hlt : ComputableInPolyTime
-      (fun c => decide (2 + preRounds (f c).args.n + (f c).state.j < (f c).args.cutoff))
-      encC encBool :=
-    ComputableInPolyTime.unary_lt' hidx hcut
-  have hmsgDummy : ComputableInPolyTime
-      (fun c => (⟨(f c).args.dummyNf, (f c).state.ctx, 0⟩ : CommitMsg (List Bool) (List Bool)))
-      encC encCommitMsg :=
-    encCommitMsg_mk_polyTime hdum hctx (ComputableInPolyTime.const 0)
-  have hmsgReal : ComputableInPolyTime
-      (fun c => (⟨(f c).nfPrime, (f c).state.ctx,
-        (f c).state.noteAct.bal + (f c).state.noteAct.ref - (f c).choice.debit⟩ :
-        CommitMsg (List Bool) (List Bool))) encC encCommitMsg :=
-    encCommitMsg_mk_polyTime hnfP hctx htPrime
-  have hmsg : ComputableInPolyTime
-      (fun c =>
-        if 2 + preRounds (f c).args.n + (f c).state.j < (f c).args.cutoff then
-          ⟨(f c).args.dummyNf, (f c).state.ctx, 0⟩
-        else ⟨(f c).nfPrime, (f c).state.ctx,
-          (f c).state.noteAct.bal + (f c).state.noteAct.ref - (f c).choice.debit⟩)
-      encC encCommitMsg :=
-    (ComputableInPolyTime.ite hlt hmsgDummy hmsgReal).of_enc_eq fun _ => by simp
-  exact Com.eval_polyTime.comp (hn.prod (hck.prod (hmsg.encoding_comp.prod hrP)))
+      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 2)
+        (hpreRounds.comp (by fun_prop)))
+      (encWordSimChalState_j_polyTime hst)
+  exact computableInPolyTime_iteCommit Com
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    hidx (by fun_prop) (by fun_prop) htPrime (by fun_prop)
 
 private theorem isPPTOn_simChalStepAfterOpen (preRounds : ℕ → ℕ)
     (hpreRounds : ComputableInPolyTime preRounds encUnary encUnary)
@@ -970,24 +972,8 @@ private theorem computableInPolyTime_simPreCPrime {Caller : Type} {encC : Caller
           else ⟨x.nfPrime, x.state.ctx, tPrime⟩
         Com.eval x.args.n x.args.ck (encCommitMsg msg) x.rPrime)
       encC encBits := by
-  have hn : ComputableInPolyTime (fun c => (f c).args.n) encC encUnary :=
-    encWordSimPreArgs_n_polyTime (encWordSimPreCtx_args_polyTime hf)
-  have hck : ComputableInPolyTime (fun c => (f c).args.ck) encC encBits :=
-    encWordSimPreArgs_ck_polyTime (encWordSimPreCtx_args_polyTime hf)
-  have hdum : ComputableInPolyTime (fun c => (f c).args.dummyNf) encC encBits :=
-    encWordSimPreArgs_dummyNf_polyTime (encWordSimPreCtx_args_polyTime hf)
-  have hcut : ComputableInPolyTime (fun c => (f c).args.cutoff) encC encUnary :=
-    encWordSimPreArgs_cutoff_polyTime (encWordSimPreCtx_args_polyTime hf)
   have hst : ComputableInPolyTime (fun c => (f c).state) encC encWordSimPreState :=
     encWordSimPreCtx_state_polyTime hf
-  have hctx : ComputableInPolyTime (fun c => (f c).state.ctx) encC encBits :=
-    encWordSimPreState_ctx_polyTime hst
-  have hi : ComputableInPolyTime (fun c => (f c).state.i) encC encUnary :=
-    encWordSimPreState_i_polyTime hst
-  have hnfP : ComputableInPolyTime (fun c => (f c).nfPrime) encC encBits :=
-    encWordSimPreCtx_nfPrime_polyTime hf
-  have hrP : ComputableInPolyTime (fun c => (f c).rPrime) encC encBits :=
-    encWordSimPreCtx_rPrime_polyTime hf
   have hcli : ComputableInPolyTime (fun c => (f c).choice.client) encC encBool :=
     encPreSpendChoice_client_polyTime (encWordSimPreCtx_choice_polyTime hf)
   have hnote : ComputableInPolyTime
@@ -1004,30 +990,11 @@ private theorem computableInPolyTime_simPreCPrime {Caller : Type} {encC : Caller
         (encSimNote_bal_polyTime hnote) (encSimNote_ref_polyTime hnote))
       (encPreSpendChoice_debit_polyTime (encWordSimPreCtx_choice_polyTime hf))
   have hidx : ComputableInPolyTime (fun c => 2 + (f c).state.i) encC encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 2) hi
-  have hlt : ComputableInPolyTime (fun c => decide (2 + (f c).state.i < (f c).args.cutoff))
-      encC encBool :=
-    ComputableInPolyTime.unary_lt' hidx hcut
-  have hmsgDummy : ComputableInPolyTime
-      (fun c => (⟨(f c).args.dummyNf, (f c).state.ctx, 0⟩ : CommitMsg (List Bool) (List Bool)))
-      encC encCommitMsg :=
-    encCommitMsg_mk_polyTime hdum hctx (ComputableInPolyTime.const 0)
-  have hmsgReal : ComputableInPolyTime
-      (fun c =>
-        let noteSel := if (f c).choice.client then (f c).state.note1 else (f c).state.note0
-        (⟨(f c).nfPrime, (f c).state.ctx, noteSel.bal + noteSel.ref - (f c).choice.debit⟩ :
-          CommitMsg (List Bool) (List Bool))) encC encCommitMsg :=
-    encCommitMsg_mk_polyTime hnfP hctx htPrime
-  have hmsg : ComputableInPolyTime
-      (fun c =>
-        let noteSel := if (f c).choice.client then (f c).state.note1 else (f c).state.note0
-        if 2 + (f c).state.i < (f c).args.cutoff then
-          ⟨(f c).args.dummyNf, (f c).state.ctx, 0⟩
-        else ⟨(f c).nfPrime, (f c).state.ctx,
-          noteSel.bal + noteSel.ref - (f c).choice.debit⟩)
-      encC encCommitMsg :=
-    (ComputableInPolyTime.ite hlt hmsgDummy hmsgReal).of_enc_eq fun _ => by simp
-  exact Com.eval_polyTime.comp (hn.prod (hck.prod (hmsg.encoding_comp.prod hrP)))
+    ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 2)
+      (encWordSimPreState_i_polyTime hst)
+  exact computableInPolyTime_iteCommit Com
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    hidx (by fun_prop) (by fun_prop) htPrime (by fun_prop)
 
 private theorem isPPTOn_simPreStepAfterOpen
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -2207,6 +2174,69 @@ private theorem isPPTOn_resumeIssue1Word
     rcases q with ⟨⟨n, st, cStar⟩, v⟩
     simp [resumeIssue1Word]
 
+private theorem isPPTOn_resumeSpend {Ctx : Type} {encCtx : Ctx ↪ List Bool}
+    (S : WordSignatureScheme) (tag : ℕ → List Bool → ℕ → List Bool)
+    (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
+      encSecParamKeyBound encBits)
+    (bound : ℕ → ℕ) (hbound : ComputableInPolyTime bound encUnary encNat)
+    (sys : WordProverSystem)
+    {nFn debFn idxFn roundsFn : Ctx → ℕ}
+    {ckFn pkFn ctxFn nfFn cStarFn : Ctx → List Bool}
+    {finFn : Ctx → List Bool → ProbComp (List Bool)}
+    {nextFn : Ctx → SpendResp (List Bool) (List Bool) → ProbComp Bool}
+    (hn : ComputableInPolyTime nFn encCtx encUnary)
+    (hck : ComputableInPolyTime ckFn encCtx encBits)
+    (hpk : ComputableInPolyTime pkFn encCtx encBits)
+    (hctx : ComputableInPolyTime ctxFn encCtx encBits)
+    (hnf : ComputableInPolyTime nfFn encCtx encBits)
+    (hdeb : ComputableInPolyTime debFn encCtx encNat)
+    (hcStar : ComputableInPolyTime cStarFn encCtx encBits)
+    (hidx : ComputableInPolyTime idxFn encCtx encUnary)
+    (hrounds : ComputableInPolyTime roundsFn encCtx encUnary)
+    (hfin : IsPPTOn (encPair encCtx encBits) encBits (fun p => finFn p.1 p.2))
+    (hnext : IsPPTOn (encPair (encPair encCtx encBits) encBits) encBool
+      (fun q => nextFn q.1.1 (spendRespDecoder.decode q.2))) :
+    IsPPTOn encCtx encBool (fun c =>
+      if !(idxFn c < roundsFn c) then
+        pure false
+      else do
+        let stmtWord := encProofStatement
+          (.spend ⟨pkFn c, ctxFn c, nfFn c, debFn c, cStarFn c⟩)
+        let pi ← sys.simulate (nFn c) (ckFn c) stmtWord
+        let rawResp ← finFn c pi
+        let resp := spendRespDecoder.decode rawResp
+        if !(resp.refund < bound (nFn c) &&
+            S.verify (pkFn c) (tag (nFn c) (cStarFn c) resp.refund) resp.sig) then
+          return false
+        else
+          nextFn c resp) := by
+  let E1 := encPair encCtx encBits
+  let E2 := encPair E1 encBits
+  have hlt : ComputableInPolyTime (fun c => !(idxFn c < roundsFn c)) encCtx encBool :=
+    ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.unary_lt' hidx hrounds)
+  have hstmt : ComputableInPolyTime
+      (fun c => encProofStatement (.spend ⟨pkFn c, ctxFn c, nfFn c, debFn c, cStarFn c⟩))
+      encCtx encBits :=
+    (encProofStatement_spend_polyTime
+      (encSpendStmt_mk_polyTime hpk hctx hnf hdeb hcStar)).encoding_comp
+  have hpi : IsPPTOn encCtx encBits fun c =>
+      sys.simulate (nFn c) (ckFn c)
+        (encProofStatement (.spend ⟨pkFn c, ctxFn c, nfFn c, debFn c, cStarFn c⟩)) :=
+    sys.simulate_ppt.preprocess (hn.prod (hck.prod hstmt))
+  have hcond : ComputableInPolyTime (fun q : (Ctx × List Bool) × List Bool =>
+      let resp := spendRespDecoder.decode q.2
+      !(resp.refund < bound (nFn q.1.1) &&
+        S.verify (pkFn q.1.1) (tag (nFn q.1.1) (cStarFn q.1.1) resp.refund) resp.sig))
+      E2 encBool :=
+    computableInPolyTime_spendRespReject htag S hbound
+      (hn.comp (ComputableInPolyTime.fst _ _).fst')
+      (hpk.comp (ComputableInPolyTime.fst _ _).fst')
+      (hcStar.comp (ComputableInPolyTime.fst _ _).fst')
+      (ComputableInPolyTime.snd _ _)
+  have hbranch := IsPPTOn.cond hcond (ComputableInPolyTime.const false).isPPTOn hnext
+  have hbody := IsPPTOn.bind_pair hpi (IsPPTOn.bind_pair hfin hbranch)
+  exact IsPPTOn.cond hlt (ComputableInPolyTime.const false).isPPTOn hbody
+
 private theorem isPPTOn_resumePreWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
     (htag : ComputableInPolyTime (fun p : ℕ × List Bool × ℕ => tag p.1 p.2.1 p.2.2)
@@ -2226,133 +2256,86 @@ private theorem isPPTOn_resumePreWord
   let E0 := encPair (encPair encUnary (encPair encWordUnlinkHidingState encBits)) encWordContPre
   let E1 := encPair E0 encBits
   let E2 := encPair E1 encBits
-  have hltPre : ComputableInPolyTime
+  have hnoteSel : ComputableInPolyTime
       (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre =>
-        !(q.2.i < preRounds q.1.1)) E0 encBool :=
-    ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.unary_lt'
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre => q.2.i) E0 encUnary)
-      (hpreRounds.comp (by fun_prop)))
-  have hpi : IsPPTOn E0 encBits fun q =>
-      let noteSel := if q.2.cClient then q.2.note1 else q.2.note0
-      sys.simulate q.1.1 q.1.2.1.ck
-        (encProofStatement (.spend ⟨q.2.pk, q.2.ctx, noteSel.nf, q.2.d, q.1.2.2⟩)) := by
-    have hnoteSel : ComputableInPolyTime
-        (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre =>
-          if q.2.cClient then q.2.note1 else q.2.note0) E0 encSimNote :=
-      ComputableInPolyTime.ite (by fun_prop) (by fun_prop) (by fun_prop)
-    have hstmt : ComputableInPolyTime
-        (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre =>
-          let noteSel := if q.2.cClient then q.2.note1 else q.2.note0
-          encProofStatement (.spend ⟨q.2.pk, q.2.ctx, noteSel.nf, q.2.d, q.1.2.2⟩))
-        E0 encBits := by
-      exact (encProofStatement_spend_polyTime (encSpendStmt_mk_polyTime
-        (by fun_prop) (by fun_prop) (encSimNote_nf_polyTime hnoteSel)
-        (by fun_prop) (by fun_prop))).encoding_comp
-    exact sys.simulate_ppt.preprocess
-      ((by fun_prop : ComputableInPolyTime (fun q => q.1.1) E0 encUnary).prod
-        ((by fun_prop : ComputableInPolyTime (fun q => q.1.2.1.ck) E0 encBits).prod hstmt))
-  have hfin : IsPPTOn E1 encBits fun p =>
-      let q := p.1
+        if q.2.cClient then q.2.note1 else q.2.note0) E0 encSimNote := by
+    fun_prop
+  let finFn : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre → List Bool →
+      ProbComp (List Bool) :=
+    fun q pi =>
       let v := q.2
       let noteSel := if v.cClient then v.note1 else v.note0
-      adv.finalizePre q.1.1 v.i v.st noteSel.nf v.d q.1.2.2 p.2 := by
-    have hnoteSel : ComputableInPolyTime
-        (fun p : ((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool =>
-          if p.1.2.cClient then p.1.2.note1 else p.1.2.note0) E1 encSimNote := by
-      fun_prop
-    exact hadv.finalizePre.preprocess ((by fun_prop :
+      adv.finalizePre q.1.1 v.i v.st noteSel.nf v.d q.1.2.2 pi
+  have hfin : IsPPTOn E1 encBits fun p => finFn p.1 p.2 :=
+    hadv.finalizePre.preprocess ((by fun_prop :
       ComputableInPolyTime (fun p => p.1.1.1) E1 encUnary).prod
       ((by fun_prop : ComputableInPolyTime (fun p => p.1.2.i) E1 encUnary).prod
         ((by fun_prop : ComputableInPolyTime (fun p => p.1.2.st) E1 encBits).prod
-          ((encSimNote_nf_polyTime hnoteSel).prod
+          ((encSimNote_nf_polyTime (hnoteSel.comp (ComputableInPolyTime.fst _ _))).prod
             ((by fun_prop : ComputableInPolyTime (fun p => p.1.2.d) E1 encNat).prod
               ((by fun_prop : ComputableInPolyTime (fun p => p.1.1.2.2) E1 encBits).prod
                 (by fun_prop)))))))
   have hpreRun := isPPTOn_runSimPreLoopWord Com tag htag S bound hbound sys nfGen hnfGen
     preRounds challengeSpends hpreRounds hchallengeSpends adv hadv
-  have hbranch : IsPPTOn E2 encBool fun q =>
-      let n := q.1.1.1.1
-      let st := q.1.1.1.2.1
-      let cStar := q.1.1.1.2.2
-      let v := q.1.1.2
-      let resp := spendRespDecoder.decode q.2
-      if !(resp.refund < bound n && S.verify v.pk (tag n cStar resp.refund) resp.sig) then
-        return false
-      else
+  have hresp : ComputableInPolyTime (fun q => spendRespDecoder.decode q.2) E2 encSpendResp :=
+    spendRespDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+  have href : ComputableInPolyTime (fun q => (spendRespDecoder.decode q.2).refund) E2 encNat :=
+    encSpendResp_refund_polyTime hresp
+  have hnoteUpd : ComputableInPolyTime
+      (fun q => (⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩ :
+        SimNote (List Bool))) E2 encSimNote :=
+    encSimNote_mk_polyTime (by fun_prop) (by fun_prop) href
+  have hn0 : ComputableInPolyTime
+      (fun q => if q.1.1.2.cClient then q.1.1.2.note0 else
+        ⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩)
+      E2 encSimNote :=
+    ComputableInPolyTime.ite (by fun_prop) (by fun_prop) hnoteUpd
+  have hn1 : ComputableInPolyTime
+      (fun q => if q.1.1.2.cClient then
+        ⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩ else
+        q.1.1.2.note1) E2 encSimNote :=
+    ComputableInPolyTime.ite (by fun_prop) hnoteUpd (by fun_prop)
+  have hiSucc : ComputableInPolyTime (fun q => q.1.1.2.i + 1) E2 encUnary :=
+    ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1)
+  have hrem : ComputableInPolyTime (fun q => preRounds q.1.1.1.1 - (q.1.1.2.i + 1)) E2 encUnary :=
+    ComputableInPolyTime.unary_sub' (hpreRounds.comp (by fun_prop)) hiSucc
+  let nextFn : (ℕ × WordUnlinkHidingState × List Bool) × WordContPre →
+      SpendResp (List Bool) (List Bool) → ProbComp Bool := fun q resp =>
+    let n := q.1.1
+    let st := q.1.2.1
+    let v := q.2
+    let noteUpdated : SimNote (List Bool) := ⟨v.nfPrime, v.tPrime, resp.refund⟩
+    runSimPreLoopWord Com tag S bound sys nfGen preRounds challengeSpends adv
+      ⟨n, st.ck, st.dummyNf, v.b, st.hop + 1, preRounds n - (v.i + 1),
+        ⟨v.pk, v.ctx, if v.cClient then v.note0 else noteUpdated,
+          if v.cClient then noteUpdated else v.note1, resp.st, v.i + 1⟩⟩
+  have hargs : ComputableInPolyTime
+      (fun q =>
+        let n := q.1.1.1.1
+        let st := q.1.1.1.2.1
+        let v := q.1.1.2
+        let resp := spendRespDecoder.decode q.2
         let noteUpdated : SimNote (List Bool) := ⟨v.nfPrime, v.tPrime, resp.refund⟩
-        let note0' := if v.cClient then v.note0 else noteUpdated
-        let note1' := if v.cClient then noteUpdated else v.note1
-        runSimPreLoopWord Com tag S bound sys nfGen preRounds challengeSpends adv
-          ⟨n, st.ck, st.dummyNf, v.b, st.hop + 1, preRounds n - (v.i + 1),
-            ⟨v.pk, v.ctx, note0', note1', resp.st, v.i + 1⟩⟩ := by
-    have hcond := computableInPolyTime_spendRespReject htag S hbound
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-              List Bool => q.1.1.1.1) E2 encUnary)
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-              List Bool => q.1.1.2.pk) E2 encBits)
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-              List Bool => q.1.1.1.2.2) E2 encBits)
-      (ComputableInPolyTime.snd _ _)
-    have hresp : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-            List Bool => spendRespDecoder.decode q.2) E2 encSpendResp :=
-      spendRespDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-    have href : ComputableInPolyTime (fun q => (spendRespDecoder.decode q.2).refund) E2 encNat :=
-      encSpendResp_refund_polyTime hresp
-    have hnoteUpd : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-            List Bool =>
-          (⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩ :
-            SimNote (List Bool))) E2 encSimNote :=
-      encSimNote_mk_polyTime (by fun_prop) (by fun_prop) href
-    have hn0 : ComputableInPolyTime
-        (fun q => if q.1.1.2.cClient then q.1.1.2.note0 else
-          ⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩)
-        E2 encSimNote :=
-      ComputableInPolyTime.ite (by fun_prop) (by fun_prop) hnoteUpd
-    have hn1 : ComputableInPolyTime
-        (fun q => if q.1.1.2.cClient then
-          ⟨q.1.1.2.nfPrime, q.1.1.2.tPrime, (spendRespDecoder.decode q.2).refund⟩ else
-          q.1.1.2.note1) E2 encSimNote :=
-      ComputableInPolyTime.ite (by fun_prop) hnoteUpd (by fun_prop)
-    have hi : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-            List Bool => q.1.1.2.i) E2 encUnary := by fun_prop
-    have hiSucc : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-            List Bool => q.1.1.2.i + 1) E2 encUnary :=
-      ComputableInPolyTime.unary_add' hi (ComputableInPolyTime.const 1)
-    have hrem : ComputableInPolyTime
-        (fun q => preRounds q.1.1.1.1 - (q.1.1.2.i + 1)) E2 encUnary :=
-      ComputableInPolyTime.unary_sub' (hpreRounds.comp (by fun_prop)) hiSucc
-    have hargs : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContPre) × List Bool) ×
-            List Bool =>
-          let n := q.1.1.1.1
-          let st := q.1.1.1.2.1
-          let v := q.1.1.2
-          let resp := spendRespDecoder.decode q.2
-          let noteUpdated : SimNote (List Bool) := ⟨v.nfPrime, v.tPrime, resp.refund⟩
-          (⟨n, st.ck, st.dummyNf, v.b, st.hop + 1, preRounds n - (v.i + 1),
-            ⟨v.pk, v.ctx, if v.cClient then v.note0 else noteUpdated,
-              if v.cClient then noteUpdated else v.note1, resp.st, v.i + 1⟩⟩ : WordSimPreArgs))
-        E2 encWordSimPreArgs :=
-      encWordSimPreArgs_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-        (by fun_prop) hrem (encWordSimPreState_mk_polyTime (by fun_prop) (by fun_prop) hn0 hn1
-          (encSpendResp_st_polyTime hresp) hiSucc)
-    exact IsPPTOn.cond hcond (ComputableInPolyTime.const false).isPPTOn (hpreRun.preprocess hargs)
-  have hbody := IsPPTOn.bind_pair hpi (IsPPTOn.bind_pair hfin hbranch)
-  exact (IsPPTOn.cond hltPre (ComputableInPolyTime.const false).isPPTOn hbody).congr fun q => by
+        (⟨n, st.ck, st.dummyNf, v.b, st.hop + 1, preRounds n - (v.i + 1),
+          ⟨v.pk, v.ctx, if v.cClient then v.note0 else noteUpdated,
+            if v.cClient then noteUpdated else v.note1, resp.st, v.i + 1⟩⟩ : WordSimPreArgs))
+      E2 encWordSimPreArgs :=
+    encWordSimPreArgs_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      (by fun_prop) hrem (encWordSimPreState_mk_polyTime (by fun_prop) (by fun_prop) hn0 hn1
+        (encSpendResp_st_polyTime hresp) hiSucc)
+  have hnext : IsPPTOn E2 encBool (fun q => nextFn q.1.1 (spendRespDecoder.decode q.2)) :=
+    hpreRun.preprocess hargs
+  exact (isPPTOn_resumeSpend (encCtx := E0) S tag htag bound hbound sys
+    (nFn := fun q => q.1.1) (ckFn := fun q => q.1.2.1.ck) (pkFn := fun q => q.2.pk)
+    (ctxFn := fun q => q.2.ctx)
+    (nfFn := fun q => (if q.2.cClient then q.2.note1 else q.2.note0).nf)
+    (debFn := fun q => q.2.d) (cStarFn := fun q => q.1.2.2) (idxFn := fun q => q.2.i)
+    (roundsFn := fun q => preRounds q.1.1) (finFn := finFn) (nextFn := nextFn)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (encSimNote_nf_polyTime hnoteSel) (by fun_prop) (by fun_prop) (by fun_prop)
+    (hpreRounds.comp (by fun_prop)) hfin hnext).congr fun q => by
     rcases q with ⟨⟨n, st, cStar⟩, v⟩
-    simp [resumePreWord]
+    simp [resumePreWord, finFn, nextFn]
 
 private theorem isPPTOn_resumeChalWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
@@ -2373,29 +2356,10 @@ private theorem isPPTOn_resumeChalWord
   let E0 := encPair (encPair encUnary (encPair encWordUnlinkHidingState encBits)) encWordContChal
   let E1 := encPair E0 encBits
   let E2 := encPair E1 encBits
-  have hltChal : ComputableInPolyTime
-      (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContChal =>
-        !(q.2.j < challengeSpends q.1.1)) E0 encBool :=
-    ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.unary_lt'
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContChal => q.2.j) E0 encUnary)
-      (hchallengeSpends.comp (by fun_prop)))
-  have hpi : IsPPTOn E0 encBits fun q =>
-      sys.simulate q.1.1 q.1.2.1.ck
-        (encProofStatement (.spend ⟨q.2.pk, q.2.ctx, q.2.noteAct.nf, q.2.d, q.1.2.2⟩)) := by
-    have hstmt : ComputableInPolyTime
-        (fun q : (ℕ × WordUnlinkHidingState × List Bool) × WordContChal =>
-          encProofStatement (.spend ⟨q.2.pk, q.2.ctx, q.2.noteAct.nf, q.2.d, q.1.2.2⟩))
-        E0 encBits :=
-      (encProofStatement_spend_polyTime (encSpendStmt_mk_polyTime
-        (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))).encoding_comp
-    exact sys.simulate_ppt.preprocess
-      ((by fun_prop : ComputableInPolyTime (fun q => q.1.1) E0 encUnary).prod
-        ((by fun_prop : ComputableInPolyTime (fun q => q.1.2.1.ck) E0 encBits).prod hstmt))
-  have hfin : IsPPTOn E1 encBits fun p =>
-      let q := p.1
-      adv.finalizeChallenge q.1.1 q.2.j q.2.st q.2.noteAct.nf q.2.d q.1.2.2 p.2 :=
+  let finFn : (ℕ × WordUnlinkHidingState × List Bool) × WordContChal → List Bool →
+      ProbComp (List Bool) :=
+    fun q pi => adv.finalizeChallenge q.1.1 q.2.j q.2.st q.2.noteAct.nf q.2.d q.1.2.2 pi
+  have hfin : IsPPTOn E1 encBits fun p => finFn p.1 p.2 :=
     hadv.finalizeChallenge.preprocess ((by fun_prop :
       ComputableInPolyTime (fun p => p.1.1.1) E1 encUnary).prod
       ((by fun_prop : ComputableInPolyTime (fun p => p.1.2.j) E1 encUnary).prod
@@ -2406,89 +2370,54 @@ private theorem isPPTOn_resumeChalWord
                 (by fun_prop)))))))
   have hchalRun := isPPTOn_runSimChalLoopWord preRounds hpreRounds Com tag htag S bound hbound
     sys nfGen hnfGen adv hadv
-  have hbranch : IsPPTOn E2 encBool fun q =>
-      let n := q.1.1.1.1
-      let st := q.1.1.1.2.1
-      let cStar := q.1.1.1.2.2
-      let v := q.1.1.2
-      let resp := spendRespDecoder.decode q.2
-      if !(resp.refund < bound n && S.verify v.pk (tag n cStar resp.refund) resp.sig) then
-        return false
-      else
-        runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
-          ⟨n, st.ck, st.dummyNf, st.hop + 1, challengeSpends n - (v.j + 1),
-            ⟨v.pk, v.ctx, ⟨v.nfPrime, v.tPrime, resp.refund⟩,
-              v.balOther + v.refOther - v.d, resp.refund, resp.st, v.j + 1⟩⟩ := by
-    have hcond := computableInPolyTime_spendRespReject htag S hbound
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-              List Bool => q.1.1.1.1) E2 encUnary)
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-              List Bool => q.1.1.2.pk) E2 encBits)
-      (by fun_prop :
-        ComputableInPolyTime
-          (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-              List Bool => q.1.1.1.2.2) E2 encBits)
-      (ComputableInPolyTime.snd _ _)
-    have hresp : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => spendRespDecoder.decode q.2) E2 encSpendResp :=
-      spendRespDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
-    have href : ComputableInPolyTime (fun q => (spendRespDecoder.decode q.2).refund) E2 encNat :=
-      encSpendResp_refund_polyTime hresp
-    have hj : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.j) E2 encUnary := by fun_prop
-    have hjSucc : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.j + 1) E2 encUnary :=
-      ComputableInPolyTime.unary_add' hj (ComputableInPolyTime.const 1)
-    have hrem : ComputableInPolyTime
-        (fun q => challengeSpends q.1.1.1.1 - (q.1.1.2.j + 1)) E2 encUnary :=
-      ComputableInPolyTime.unary_sub' (hchallengeSpends.comp (by fun_prop)) hjSucc
-    have hbalO : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.balOther) E2 encNat := by fun_prop
-    have hrefO : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.refOther) E2 encNat := by fun_prop
-    have hd : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.d) E2 encNat := by fun_prop
-    have hbalOther' : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool =>
-          q.1.1.2.balOther + q.1.1.2.refOther - q.1.1.2.d) E2 encNat :=
-      ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hbalO hrefO) hd
-    have hnfP : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.nfPrime) E2 encBits := by fun_prop
-    have htP : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool => q.1.1.2.tPrime) E2 encNat := by fun_prop
-    have hargs : ComputableInPolyTime
-        (fun q : (((ℕ × WordUnlinkHidingState × List Bool) × WordContChal) × List Bool) ×
-            List Bool =>
-          let n := q.1.1.1.1
-          let st := q.1.1.1.2.1
-          let v := q.1.1.2
-          let resp := spendRespDecoder.decode q.2
-          (⟨n, st.ck, st.dummyNf, st.hop + 1, challengeSpends n - (v.j + 1),
-            ⟨v.pk, v.ctx, ⟨v.nfPrime, v.tPrime, resp.refund⟩,
-              v.balOther + v.refOther - v.d, resp.refund, resp.st, v.j + 1⟩⟩ : WordSimChalArgs))
-        E2 encWordSimChalArgs :=
-      encWordSimChalArgs_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-        hrem (encWordSimChalState_mk_polyTime (by fun_prop) (by fun_prop)
-          (encSimNote_mk_polyTime hnfP htP href)
-          hbalOther' href (encSpendResp_st_polyTime hresp) hjSucc)
-    exact IsPPTOn.cond hcond (ComputableInPolyTime.const false).isPPTOn (hchalRun.preprocess hargs)
-  have hbody := IsPPTOn.bind_pair hpi (IsPPTOn.bind_pair hfin hbranch)
-  exact (IsPPTOn.cond hltChal (ComputableInPolyTime.const false).isPPTOn hbody).congr fun q => by
+  have hresp : ComputableInPolyTime (fun q => spendRespDecoder.decode q.2) E2 encSpendResp :=
+    spendRespDecoder.computableInPolyTime.comp (ComputableInPolyTime.snd _ _)
+  have href : ComputableInPolyTime (fun q => (spendRespDecoder.decode q.2).refund) E2 encNat :=
+    encSpendResp_refund_polyTime hresp
+  have hjSucc : ComputableInPolyTime (fun q => q.1.1.2.j + 1) E2 encUnary :=
+    ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1)
+  have hrem : ComputableInPolyTime
+      (fun q => challengeSpends q.1.1.1.1 - (q.1.1.2.j + 1)) E2 encUnary :=
+    ComputableInPolyTime.unary_sub' (hchallengeSpends.comp (by fun_prop)) hjSucc
+  have hbalOther' : ComputableInPolyTime
+      (fun q => q.1.1.2.balOther + q.1.1.2.refOther - q.1.1.2.d) E2 encNat :=
+    ComputableInPolyTime.binary_sub'
+      (ComputableInPolyTime.binary_add' (by fun_prop) (by fun_prop)) (by fun_prop)
+  let nextFn : (ℕ × WordUnlinkHidingState × List Bool) × WordContChal →
+      SpendResp (List Bool) (List Bool) → ProbComp Bool := fun q resp =>
+    let n := q.1.1
+    let st := q.1.2.1
+    let v := q.2
+    runSimChalLoopWord preRounds Com tag S bound sys nfGen adv
+      ⟨n, st.ck, st.dummyNf, st.hop + 1, challengeSpends n - (v.j + 1),
+        ⟨v.pk, v.ctx, ⟨v.nfPrime, v.tPrime, resp.refund⟩,
+          v.balOther + v.refOther - v.d, resp.refund, resp.st, v.j + 1⟩⟩
+  have hargs : ComputableInPolyTime
+      (fun q =>
+        let n := q.1.1.1.1
+        let st := q.1.1.1.2.1
+        let v := q.1.1.2
+        let resp := spendRespDecoder.decode q.2
+        (⟨n, st.ck, st.dummyNf, st.hop + 1, challengeSpends n - (v.j + 1),
+          ⟨v.pk, v.ctx, ⟨v.nfPrime, v.tPrime, resp.refund⟩,
+            v.balOther + v.refOther - v.d, resp.refund, resp.st, v.j + 1⟩⟩ : WordSimChalArgs))
+      E2 encWordSimChalArgs :=
+    encWordSimChalArgs_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+      hrem (encWordSimChalState_mk_polyTime (by fun_prop) (by fun_prop)
+        (encSimNote_mk_polyTime (by fun_prop) (by fun_prop) href)
+        hbalOther' href (encSpendResp_st_polyTime hresp) hjSucc)
+  have hnext : IsPPTOn E2 encBool (fun q => nextFn q.1.1 (spendRespDecoder.decode q.2)) :=
+    hchalRun.preprocess hargs
+  exact (isPPTOn_resumeSpend (encCtx := E0) S tag htag bound hbound sys
+    (nFn := fun q => q.1.1) (ckFn := fun q => q.1.2.1.ck) (pkFn := fun q => q.2.pk)
+    (ctxFn := fun q => q.2.ctx) (nfFn := fun q => q.2.noteAct.nf)
+    (debFn := fun q => q.2.d) (cStarFn := fun q => q.1.2.2) (idxFn := fun q => q.2.j)
+    (roundsFn := fun q => challengeSpends q.1.1) (finFn := finFn) (nextFn := nextFn)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (hchallengeSpends.comp (by fun_prop)) hfin hnext).congr fun q => by
     rcases q with ⟨⟨n, st, cStar⟩, v⟩
-    simp [resumeChalWord]
+    simp [resumeChalWord, finFn, nextFn]
 
 private theorem isPPTOn_resumeAfterComWord
     (Com : WordOpeningCommitment) (tag : ℕ → List Bool → ℕ → List Bool)
