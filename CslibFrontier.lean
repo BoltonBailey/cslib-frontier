@@ -1934,6 +1934,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueAdversary
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Branching
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
+public import CslibFrontier.Languages.Imp.Syntax
 public import CslibFrontier.Privacy.DifferentialPrivacy.PrivacyLoss
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalChildren
@@ -3847,6 +3848,7 @@ public import CslibFrontier.Computability.PolyTime.Int.DotProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.CodeEdge
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.OffMedian
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+public import CslibFrontier.Languages.Imp.Shift
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.AC0Mod
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.TransitiveClosure.Loop
 public import CslibFrontier.Foundations.Data.Fin.Order
@@ -8905,6 +8907,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Harmonic
 public import CslibFrontier.Algorithms.Lean.CDCL.Exec
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Regs
 public import CslibFrontier.Computability.QueryComplexity.Quantum.MeasuredPrefix
+public import CslibFrontier.Languages.Imp.Semantics
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Positive
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
@@ -11249,6 +11252,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.TimeBoun
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.ModeBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
+public import CslibFrontier.Languages.Imp.Compiler
 public import CslibFrontier.Crypto.Protocols.PIR.Block
 public import CslibFrontier.Computability.PCP.RegularConstraintGraph
 public import CslibFrontier.Computability.CellProbe.OfWordRAM
