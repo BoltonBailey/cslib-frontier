@@ -45,6 +45,7 @@ import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.DFSWordRAM
+import CslibFrontierResults.Entries.CarterWegman
 import CslibFrontierResults.Entries.ODonnellMargulisRusso
 import CslibFrontierResults.Entries.ODonnellDerandomization
 import CslibFrontierResults.Entries.SanthanamWilliams
