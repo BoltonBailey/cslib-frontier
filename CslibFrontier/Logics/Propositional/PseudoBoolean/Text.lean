@@ -108,6 +108,11 @@ an implication that CakePB accepts. Everything else (`pol` operations `c`, `m`, 
 relative constraint numbers, `i`, `ia` and `e` without a constraint number, `e` in a subproof,
 `del spec`, levels, and the conclusion `UNSAT` without an ID) is rejected.
 
+**Shrunk variables.** `solx` also reads the variables it shrinks, as `*x` (`solx x1 *x2;`):
+VeriPB's `shrunk_solution` at revision `f50be284`, beyond the documentation and CakePB. Only a
+variable is shrunk (`*~x` is not read), and only in `solx`: `sol` and `soli` reject `*x`, as
+VeriPB does.
+
 **Constraint labels.** Constraint labels of the augmented format (§5, "Constraint Labels") are
 also accepted, as VeriPB 3.0.2 reads them; CakePB rejects them in a proof. A label `@l`
 (`Cslib.Logic.PL.VeriPB.Text.isLabel`) before a rule names the constraint the rule adds, or the
@@ -1062,6 +1067,20 @@ private def lits (N : Names) : List String → Option (List (Literal ℕ) × Lis
   | t :: ts => (N.lit? t).bind fun l => (lits N ts).map fun (ls, rest) => (l :: ls, rest)
   | [] => none
 
+/-- The items of a `solx` solution, up to `;`: literals, and variables marked as shrunk by `*`
+(VeriPB's `shrunk_solution` at revision `f50be284`, beyond the 22 June 2026 documentation and
+CakePB). Only a variable can be shrunk: `*~x` is not read. -/
+private def shrunkLits (N : Names) :
+    List String → Option ((List (Literal ℕ) × List ℕ) × List String)
+  | ";" :: ts => some (([], []), ";" :: ts)
+  | t :: ts =>
+    match dropChar? '*' t with
+    | some r =>
+      (N.var? r).bind fun v => (shrunkLits N ts).map fun ((ls, S), rest) => ((ls, v :: S), rest)
+    | none =>
+      (N.lit? t).bind fun l => (shrunkLits N ts).map fun ((ls, S), rest) => ((l :: ls, S), rest)
+  | [] => none
+
 mutual
 
 /-- An implicational step: `pol`, `rup`, or `pbc` with its subproof, numbered by `c`, with the
@@ -1370,10 +1389,13 @@ private def topStep (N : Names) (fuel : ℕ) (c : Numbering) :
     match lits N ts with
     | some (ρ, ";" :: rest) => some ([.sol ρ], none, c, rest)
     | _ => none
-  | k@"solx" :: ts | k@"soli" :: ts =>
+  | "solx" :: ts =>
+    match shrunkLits N ts with
+    | some ((ρ, S), ";" :: rest) => some ([.solx ρ S], some c.next, c.skip 1, rest)
+    | _ => none
+  | "soli" :: ts =>
     match lits N ts with
-    | some (ρ, ";" :: rest) =>
-      some ([if k == "solx" then .solx ρ else .soli ρ], some c.next, c.skip 1, rest)
+    | some (ρ, ";" :: rest) => some ([.soli ρ], some c.next, c.skip 1, rest)
     | _ => none
   | "obji" :: v :: ";" :: rest => (int? v).map fun v => ([.obji v], some c.next, c.skip 1, rest)
   | "obju" :: kind :: ts =>

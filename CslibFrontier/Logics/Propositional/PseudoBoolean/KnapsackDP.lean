@@ -839,7 +839,7 @@ theorem holds_of_runTop {F : List PBConstr} {pres : List ℕ} {steps : List TopS
     simp only [proj, List.getElem?_map, List.getElem?_idxOf hx, Option.map_some,
       Option.some.injEq] at this
     exact this.symm
-  · simp [hlog] at hm
+  · simp [hlog, logCount] at hm
 
 theorem push_push (e : ProofLog) (a b : List TopStep) (m k m' k' : ℕ) :
     (e.push a m k).push b m' k' = e.push (a ++ b) (m + m') (k + k') := by
