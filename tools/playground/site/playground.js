@@ -29,7 +29,8 @@
   }
 
   async function copyText(button, text, doneLabel) {
-    const prev = button.textContent;
+    if (!button.dataset.origHtml) button.dataset.origHtml = button.innerHTML;
+    if (button._copyTimer) clearTimeout(button._copyTimer);
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -40,20 +41,24 @@
         ta.style.opacity = "0";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand("copy");
+        const ok = document.execCommand("copy");
         ta.remove();
+        if (!ok) throw new Error("Copy command rejected");
       }
       button.textContent = doneLabel || "Copied!";
     } catch (_e) {
       button.textContent = "Copy failed";
     }
-    setTimeout(() => { button.textContent = prev; }, 1600);
+    button._copyTimer = setTimeout(() => {
+      button.innerHTML = button.dataset.origHtml;
+      button._copyTimer = null;
+    }, 1600);
   }
 
-  // ---- Theme sync with tools/viz (`localStorage("viz-theme")`) --------------------------------
+  // ---- Theme sync with tools/viz (`localStorage("viz-theme")`) & site-shell (`theme`) ---------
   function initTheme() {
     let saved = null;
-    try { saved = localStorage.getItem("viz-theme"); } catch (_e) { /* blocked */ }
+    try { saved = localStorage.getItem("viz-theme") || localStorage.getItem("theme"); } catch (_e) { /* blocked */ }
     if (saved === "light" || saved === "dark") {
       document.documentElement.dataset.theme = saved;
     }
@@ -63,7 +68,13 @@
         const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
         const next = dark ? "light" : "dark";
         document.documentElement.dataset.theme = next;
-        try { localStorage.setItem("viz-theme", next); } catch (_e) { /* ignore */ }
+        try {
+          localStorage.setItem("viz-theme", next);
+          localStorage.setItem("theme", next);
+        } catch (_e) { /* ignore */ }
+        if (typeof Event === "function" && document.dispatchEvent) {
+          document.dispatchEvent(new Event("themechange"));
+        }
       };
     }
   }

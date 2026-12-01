@@ -2042,6 +2042,8 @@
       cellError: null,
       lastCex: null,
     };
+    let sqlDebounce = null;
+    const cexCache = new Map();
 
     function loadPreset(id) {
       const p = PRESETS.find((x) => x.id === id) || PRESETS[0];
@@ -2109,6 +2111,7 @@
     }
 
     function render() {
+      if (sqlDebounce !== null) { clearTimeout(sqlDebounce); sqlDebounce = null; }
       let parsed = null, parseErr = null;
       try { parsed = parseSQL(schema, state.sql); } catch (e) { parseErr = e.message; }
 
@@ -2125,8 +2128,13 @@
       const rq2 = parseSQL(schema, rule.afterSql);
       const curR1 = evalQuery(schema, state.db, rq1);
       const curR2 = evalQuery(schema, state.db, rq2);
-      const curAgree = relAt(rule.level, curR1, curR2);
-      const cex = findCounterexample(schema, rq1, rq2, rule.level);
+      const curCapped = Boolean((curR1 && curR1.sandboxLimit) || (curR2 && curR2.sandboxLimit));
+      const curAgree = curCapped ? null : relAt(rule.level, curR1, curR2);
+      let cex = cexCache.get(rule.id);
+      if (!cex) {
+        cex = findCounterexample(schema, rq1, rq2, rule.level);
+        cexCache.set(rule.id, cex);
+      }
       state.lastCex = cex.found ? cex.db : null;
 
       const presetBtns = PRESETS.map((p) =>
@@ -2335,7 +2343,7 @@
           </div>
           <div class="controls" style="margin-top:8px">
             <label for="sql-rule-select" class="small">Transformation:</label>
-            <select id="sql-rule-select" style="flex:1;min-width:260px">${ruleOptions}</select>
+            <select id="sql-rule-select" style="flex:1 1 220px;min-width:0;max-width:100%">${ruleOptions}</select>
             <button class="chip" type="button" id="sql-try-before">Run Before</button>
             <button class="chip" type="button" id="sql-try-after">Run After</button>
           </div>
@@ -2345,9 +2353,11 @@
           </div>
           <p class="small" style="margin:0 0 8px"><b>Side condition:</b> ${esc(rule.guard)} ·
             <b>Lean reference:</b> ${apiLink(rule.module, rule.theorem, rule.theorem)} ·
-            <b>On current tables:</b> ${curAgree
-              ? `<span class="badge badge-good">✓ Match (${esc(rule.level)})</span>`
-              : `<span class="badge badge-bad">✕ Diverge on current tables!</span>`}</p>
+            <b>On current tables:</b> ${curCapped
+              ? `<span class="badge badge-warn">Skipped (&gt; ${MAX_SANDBOX_ROWS.toLocaleString("en-US")}-row sandbox cap)</span>`
+              : curAgree
+                ? `<span class="badge badge-good">✓ Match (${esc(rule.level)})</span>`
+                : `<span class="badge badge-bad">✕ Diverge on current tables!</span>`}</p>
           <p class="small muted" style="margin:0 0 10px">${esc(rule.note)}</p>
           ${cexHtml}
         </div>
@@ -2395,15 +2405,15 @@
         };
       });
       const sqlInput = container.querySelector("#sql-input");
-      let debounce = null;
       sqlInput.oninput = () => {
         state.sql = sqlInput.value;
-        clearTimeout(debounce);
-        debounce = setTimeout(() => {
+        if (sqlDebounce !== null) clearTimeout(sqlDebounce);
+        sqlDebounce = setTimeout(() => {
+          sqlDebounce = null;
           const start = sqlInput.selectionStart, end = sqlInput.selectionEnd;
           render();
           const next = container.querySelector("#sql-input");
-          if (next) { next.focus(); next.setSelectionRange(start, end); }
+          if (next && !container.hidden) { next.focus(); next.setSelectionRange(start, end); }
         }, 260);
       };
       container.querySelectorAll("[data-q]").forEach((b) => {

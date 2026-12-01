@@ -237,7 +237,7 @@
   const PRESETS = [
     {
       id: "lattice-gap",
-      label: "3-matching lattice gap (n=4)",
+      label: "10-matching lattice gap (n=4)",
       inst: {
         n: 4,
         propNames: ["P0", "P1", "P2", "P3"],
@@ -419,9 +419,10 @@
 
       // Map frame actors into active proposing orientation
       const displayInst = state.proposingSide === "proposer" ? inst : swapInstance(inst);
-      const stepSentence = frame.isFinal
-        ? `<span class="badge badge-good">✓ Fixed point (step ${fIdx})</span> No proposer is outranked (<code>I.step s = s</code>); total proposals = <b>${frame.proposalsSoFar}</b> ≤ <code>n² − n + 1 = ${activeRun.maxProposals}</code>.`
-        : `<span class="badge badge-warn">Step ${fIdx} → ${fIdx + 1}</span> <b>${esc(rName(displayInst, frame.nextAction.receiver))}</b> prefers <b>${esc(pName(displayInst, frame.nextAction.preferredProposer))}</b> ≻ <b>${esc(pName(displayInst, frame.nextAction.rejectedProposer))}</b>, turning down <b>${esc(pName(displayInst, frame.nextAction.rejectedProposer))}</b> (advances to choice #${frame.state[frame.nextAction.rejectedProposer] + 2}: <b>${esc(rName(displayInst, frame.nextAction.nextTarget))}</b>).`;
+      const formatStepSentence = (fr, idx) => (fr.isFinal
+        ? `<span class="badge badge-good">✓ Fixed point (step ${idx})</span> No proposer is outranked (<code>I.step s = s</code>); total proposals = <b>${fr.proposalsSoFar}</b> ≤ <code>n² − n + 1 = ${activeRun.maxProposals}</code>.`
+        : `<span class="badge badge-warn">Step ${idx} → ${idx + 1}</span> <b>${esc(rName(displayInst, fr.nextAction.receiver))}</b> prefers <b>${esc(pName(displayInst, fr.nextAction.preferredProposer))}</b> ≻ <b>${esc(pName(displayInst, fr.nextAction.rejectedProposer))}</b>, turning down <b>${esc(pName(displayInst, fr.nextAction.rejectedProposer))}</b> (advances to choice #${fr.state[fr.nextAction.rejectedProposer] + 2}: <b>${esc(rName(displayInst, fr.nextAction.nextTarget))}</b>).`);
+      const stepSentence = formatStepSentence(frame, fIdx);
 
       // n x n blocking-pair matrix
       const matHead = Array.from({ length: n }, (_, r) => `<th class="mono small">${esc(rName(inst, r))}</th>`).join("");
@@ -509,7 +510,7 @@
                 <button type="button" data-side="proposer" aria-pressed="${state.proposingSide === "proposer" && !state.customMu}">Proposer-proposing</button>
                 <button type="button" data-side="receiver" aria-pressed="${state.proposingSide === "receiver" && !state.customMu}">Receiver-proposing</button>
               </div>
-              <span class="small"><code>Inv s</code>: <span class="badge badge-good">${frame.inv.holds ? "✓ holds" : "✗"}</span></span>
+              <span class="small"><code>Inv s</code>: <span id="gs-inv-badge" class="badge badge-good">${frame.inv.holds ? "✓ holds" : "✗"}</span></span>
             </div>
             <div class="controls" style="margin-top:8px">
               <button class="chip" type="button" id="gs-first" ${fIdx === 0 && !state.customMu ? "disabled" : ""}>⏮ 0</button>
@@ -518,19 +519,19 @@
               <button class="chip" type="button" id="gs-next" ${fIdx >= activeRun.frames.length - 1 && !state.customMu ? "disabled" : ""}>Step →</button>
               <button class="chip" type="button" id="gs-end" ${fIdx >= activeRun.frames.length - 1 && !state.customMu ? "disabled" : ""}>Final ⏭</button>
             </div>
-            <p class="small" style="margin:0 0 8px">${state.customMu
+            <p id="gs-step-text" class="small" style="margin:0 0 8px">${state.customMu
               ? `<span class="badge badge-info">Manual perturbation</span> Inspecting custom bijection <code>[${esc(activeMu.map((r, p) => `${pNames[p]}↦${rNames[r]}`).join(", "))}]</code>. Click two proposers or press Reset.`
               : stepSentence}</p>
-            ${!state.customMu && !frame.isFinal
+            <div id="gs-svg-wrap">${!state.customMu && !frame.isFinal
               ? renderBipartiteSVG(displayInst, frame, activeMu, pairCheck, true, state.proposingSide === "proposer")
-              : renderBipartiteSVG(inst, frame, activeMu, pairCheck, false, true)}
+              : renderBipartiteSVG(inst, frame, activeMu, pairCheck, false, true)}</div>
             <div class="btn-row" style="margin-top:6px">
               <button class="chip" type="button" id="gs-perturb">⚡ Swap ${esc(pNames[0])} &amp; ${esc(pNames[1])}'s partners</button>
               ${state.customMu
                 ? `<button class="chip" type="button" id="gs-reset-mu">Restore DA matching</button>`
-                : (state.proposingSide === "proposer" || frame.isFinal
-                  ? `<span class="small muted">Or click any two proposer nodes to swap their partners</span>`
-                  : `<span class="small muted">Jump to Final to click-swap proposer partners</span>`)}
+                : `<span id="gs-swap-note" class="small muted">${state.proposingSide === "proposer" || frame.isFinal
+                  ? "Or click any two proposer nodes to swap their partners"
+                  : "Jump to Final to click-swap proposer partners"}</span>`}
             </div>
           </div>
 
@@ -591,13 +592,69 @@
           render();
         };
       });
+      let curFrameIdx = fIdx;
       const bind = (sel, fn) => { const el = container.querySelector(sel); if (el) el.onclick = fn; };
       bind("#gs-first", () => { state.customMu = null; state.frameIdx = 0; render(); });
-      bind("#gs-prev", () => { state.customMu = null; state.frameIdx = Math.max(0, fIdx - 1); render(); });
-      bind("#gs-next", () => { state.customMu = null; state.frameIdx = Math.min(activeRun.frames.length - 1, fIdx + 1); render(); });
+      bind("#gs-prev", () => { state.customMu = null; state.frameIdx = Math.max(0, curFrameIdx - 1); render(); });
+      bind("#gs-next", () => { state.customMu = null; state.frameIdx = Math.min(activeRun.frames.length - 1, curFrameIdx + 1); render(); });
       bind("#gs-end", () => { state.customMu = null; state.frameIdx = activeRun.frames.length - 1; render(); });
+      const bindSwapNodes = (scope, baseMu) => {
+        if (!scope || !scope.querySelectorAll) return;
+        scope.querySelectorAll("[data-swap-p]").forEach((g) => {
+          const act = () => {
+            const p = Number(g.dataset.swapP);
+            if (state.swapFirst === null) {
+              state.swapFirst = p;
+            } else if (state.swapFirst === p) {
+              state.swapFirst = null;
+            } else {
+              const next = baseMu.slice();
+              const a = state.swapFirst;
+              const tmp = next[a]; next[a] = next[p]; next[p] = tmp;
+              state.customMu = next;
+              state.swapFirst = null;
+            }
+            render();
+          };
+          g.onclick = act;
+          g.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(); } };
+        });
+      };
+
       const sl = container.querySelector("#gs-slider");
-      if (sl) sl.oninput = () => { state.customMu = null; state.frameIdx = Number(sl.value); render(); };
+      if (sl) {
+        sl.oninput = () => {
+          const wasCustom = state.customMu !== null;
+          state.customMu = null;
+          const idx = Math.max(0, Math.min(activeRun.frames.length - 1, Number(sl.value)));
+          curFrameIdx = idx;
+          state.frameIdx = idx;
+          if (wasCustom) { render(); return; }
+          const fr = activeRun.frames[idx];
+          const invEl = container.querySelector("#gs-inv-badge");
+          if (invEl) invEl.textContent = fr.inv.holds ? "✓ holds" : "✗";
+          const txtEl = container.querySelector("#gs-step-text");
+          if (txtEl) txtEl.innerHTML = formatStepSentence(fr, idx);
+          const svgEl = container.querySelector("#gs-svg-wrap");
+          if (svgEl) {
+            svgEl.innerHTML = !fr.isFinal
+              ? renderBipartiteSVG(displayInst, fr, daMu, pairCheck, true, state.proposingSide === "proposer")
+              : renderBipartiteSVG(inst, fr, daMu, pairCheck, false, true);
+            bindSwapNodes(svgEl, daMu);
+          }
+          const noteEl = container.querySelector("#gs-swap-note");
+          if (noteEl) {
+            noteEl.textContent = (state.proposingSide === "proposer" || fr.isFinal)
+              ? "Or click any two proposer nodes to swap their partners"
+              : "Jump to Final to click-swap proposer partners";
+          }
+          const setDis = (sel, d) => { const el = container.querySelector(sel); if (el) el.disabled = d; };
+          setDis("#gs-first", idx === 0);
+          setDis("#gs-prev", idx === 0);
+          setDis("#gs-next", idx >= activeRun.frames.length - 1);
+          setDis("#gs-end", idx >= activeRun.frames.length - 1);
+        };
+      }
 
       bind("#gs-perturb", () => {
         const next = activeMu.slice();
@@ -607,25 +664,7 @@
         render();
       });
       bind("#gs-reset-mu", () => { state.customMu = null; state.swapFirst = null; render(); });
-      container.querySelectorAll("[data-swap-p]").forEach((g) => {
-        const act = () => {
-          const p = Number(g.dataset.swapP);
-          if (state.swapFirst === null) {
-            state.swapFirst = p;
-          } else if (state.swapFirst === p) {
-            state.swapFirst = null;
-          } else {
-            const next = activeMu.slice();
-            const a = state.swapFirst;
-            const tmp = next[a]; next[a] = next[p]; next[p] = tmp;
-            state.customMu = next;
-            state.swapFirst = null;
-          }
-          render();
-        };
-        g.onclick = act;
-        g.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(); } };
-      });
+      bindSwapNodes(container, activeMu);
       container.querySelectorAll("[data-load-mu]").forEach((tr) => {
         tr.onclick = () => {
           const chosen = allStable[Number(tr.dataset.loadMu)];
