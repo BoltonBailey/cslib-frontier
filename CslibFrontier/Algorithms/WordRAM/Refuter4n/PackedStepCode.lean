@@ -73,7 +73,9 @@ of `Layout`.
 Supporting lemmas, not results:
 `CodeOK.rowLt_getD`, `rowLit_lt`, `swapWord_lt`, `pApplyStep_deleteConstantGate`,
 `pApplyStep_deleteShortEqn` (the two steps are `pDeleteConstraint` of the child codes `J` and
-`N + e`), `exec_keepCode` and `exec_swapWordCode`.
+`N + e`), `exec_keepCode`, `exec_swapWordCode` and `deleteConstraintCode_frame` (the frame of
+`exec_deleteConstraintCode` against a list of changed registers that contains the ones the
+program changes).
 
 The dispatch on the step choice is not in this file.
 -/
@@ -538,6 +540,19 @@ theorem exec_deleteConstraintCode {w K : ℕ} {L : Layout} {P : PackedState} (x 
     · unfold deleteConstraintTime; omega
     · rw [ry i hi h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉, r₁ i h₁₀]
     · rw [my c hc, m₁]
+
+/-- The register frame of `exec_deleteConstraintCode` against a list `C` of changed
+registers that contains the registers it may change: every register from `14` on outside `C`
+is kept. -/
+theorem deleteConstraintCode_frame {x y : Data 32} {C : List (Fin 32)}
+    (hC : ∀ j ∈ [Reg.passBase, Reg.passLen, Reg.passVar, Reg.passWord, Reg.argA, Reg.argB, Reg.argC,
+      Reg.argD, Reg.tmp₂, Reg.eqnIdx], j ∈ C)
+    (h : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen → i ≠ Reg.passVar →
+      i ≠ Reg.passWord → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.argD → i ≠ Reg.tmp₂ →
+      i ≠ Reg.eqnIdx → y.regs i = x.regs i) :
+    ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → y.regs i = x.regs i := by
+  intro i hi hL
+  apply h i hi <;> rintro rfl <;> exact hL (hC _ (by decide))
 
 /-! ### The deletion steps and the move -/
 

@@ -7,10 +7,10 @@ Authors: Ryan Anderson
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase3Code
 -- `import all`: runs the private `pairFilterCode` (the filter of the pair records) on its own
 import all CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
-public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedCase3Code
 
 /-!
 # Tests for the Word-RAM code of the packed state of the `4n - 9d` refuter
@@ -52,7 +52,8 @@ compute the constant of `pFindAffineRep` from `exec_evalAuxCode` through `pEvalu
 the representation of `findAffineRep` off `findAffineRepCode` and apply `exec_rowLitCode` on the
 image. The step programs (`pDeleteEqnCode`, `deleteConstraintCode`, `deleteDeadGateCode`,
 `moveAffineStepCode`, `pUnitDeleteCode`, `pairCreationCode`, `degeneratePairCode`,
-`pairInSystemCode`) are run on the image for every equation name, child code, gate name and
+`pairInSystemCode`, `partnersShareChildCode`) are run on the image for every equation name, child
+code, gate name and
 parameter and compared with `pDeleteEqn`, `pDeleteConstraint` and `pApplyStep`; module clients
 perform `.deleteConstantGate J`, `.deleteShortEqn e`, `.moveAffine J` and `.deleteUnitParam x e`
 from `Rep` (two steps also chained through `CodeOK`) and `.pairCreation G` from `CodeOK`. Module
@@ -877,6 +878,41 @@ def okPIS (P : PackedState) (p : ℕ) : Bool :=
 #guard pApplyStep 4 3 { P₆ with gates := 4 } (.pairInSystem 2) ≠ { P₆ with gates := 4 } &&
   pApplyStep 4 3 { P₆ with gates := 5 } (.pairInSystem 2) = { P₆ with gates := 5 }
 
+/-- Run `partnersShareChildCode` for the parameter `p` on the image of `P` and check the image of
+`pApplyStep 4 3 P (.partnersShareChild p)`, the instruction count, the registers `Reg.base`,
+`Reg.argN`, `Reg.numE`, `Reg.numIn`, and every cell below `b = 10` or from the end `32 + 2 k` of
+the pair records on. -/
+def okPSC (P : PackedState) (p : ℕ) : Bool :=
+  okRun partnersShareChildCode 50 (opRegs p 0 0 0 0 0) P
+    (partnersShareChildTime 4 3 2 P.pairs.length) (pApplyStep 4 3 P (.partnersShareChild p))
+    (!layoutRegs.contains ·) fun c => 10 ≤ c && c < 32 + 2 * P.pairs.length
+
+-- Case 3 for every parameter and gate mask, with one pair, with four pair records, and with no
+-- pair; and for every truth table of gate `0` (which reads both members `3` and `2` of the pair)
+#guard (List.range 16).all fun m => (List.range 4).all fun p =>
+  okPSC { P₆ with gates := m } p && okPSC { P₂ with params := 0b1111, gates := m } p &&
+    okPSC { P₀ with gates := m } p
+#guard (List.range 16).all fun t => [2, 3].all fun p =>
+  okPSC { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] } p
+-- both the equation child (gate `0` dead) and the gate child (every truth table) change the state
+#guard pApplyStep 4 3 { P₆ with gates := 0 } (.partnersShareChild 2) ≠ { P₆ with gates := 0 } &&
+  (List.range 16).all fun t => pApplyStep 4 3
+    { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] }
+    (.partnersShareChild 2) ≠
+    { P₆ with gates := 1, gateRows := [⟨t, 5, 4⟩, ⟨6, 2, 3⟩, ⟨14, 0, 5⟩, ⟨1, 3, 3⟩] }
+-- the three outcomes of `pPartnersShareChildStep` (first member fixed, second member fixed,
+-- first member rerouted) each occur for some truth table of gate `0`
+#guard match pFindPair 4 2 P₆ with
+  | some pr => [(List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false ==
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true),
+      (List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false !=
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true &&
+        rowPhi ⟨t, 5, 4⟩ pr.fst false pr.sndBias == rowPhi ⟨t, 5, 4⟩ pr.fst true pr.sndBias),
+      (List.range 16).any (fun t => rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias false !=
+        rowPhi ⟨t, 5, 4⟩ pr.fst pr.fstBias true &&
+        rowPhi ⟨t, 5, 4⟩ pr.fst false pr.sndBias != rowPhi ⟨t, 5, 4⟩ pr.fst true pr.sndBias)].all id
+  | none => false
+
 /-- Module client: the first child of `p` from the children search, decoded back with
 `childOfCode`, is the head of `pGetChildren` when `p` has a child. -/
 example {w b N E n p : ℕ} {P : PackedState} (x : Data 32) (hb : x.regs Reg.base = b)
@@ -1119,6 +1155,34 @@ example {w b N E n G : ℕ} {P : PackedState} (x : Data 32) (hP : CodeOK N E n P
   obtain ⟨y, hy, hI', -, -⟩ :=
     exec_pairCreationCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hG h4 hw haddr hI hP
   exact ⟨y, hy, hI'⟩
+
+/-- Module client: Cases 2, 3 and 4 of a valid represented state on the memory image, the bounds
+of the packed state from `Rep.codeOK` and `Rep.length_pairs_le`. -/
+example {n w b N E p : ℕ} {f : _} {S : Cslib.Circuits.Boolean.AffineDisperser4n.State n}
+    {P : PackedState} (x : Data 32) (hR : Rep N E P S) (hS : S.Valid f)
+    (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
+    (hn : x.regs Reg.numIn = n) (hv : x.regs Reg.passVar = p) (hp : p < N) (h4 : 4 ≤ w)
+    (hw : N + 2 ≤ w) (h8 : Fits w (8 * N + 1))
+    (haddr : Fits w (Layout.top ⟨b, N, E, n⟩ + E + N + 1))
+    (hI : Stored ⟨b, N, E, n⟩ P x.mem) :
+    (∃ y, ExecWithin w degeneratePairCode x y (degeneratePairTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.degeneratePair p)) y.mem) ∧
+    (∃ y, ExecWithin w pairInSystemCode x y (pairInSystemTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.pairInSystem p)) y.mem) ∧
+    (∃ y, ExecWithin w partnersShareChildCode x y
+      (partnersShareChildTime N E n P.pairs.length) ∧
+      Stored ⟨b, N, E, n⟩ (pApplyStep N E P (.partnersShareChild p)) y.mem) := by
+  have hk := hR.length_pairs_le hS
+  have hP := hR.codeOK hS
+  obtain ⟨y₁, h₁, I₁, -⟩ :=
+    exec_degeneratePairCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8
+      (haddr.of_le (by dsimp only [Layout.pairAddr, Layout.top]; omega)) hI hP
+  obtain ⟨y₂, h₂, I₂, -⟩ :=
+    exec_pairInSystemCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8 haddr hI hP hk
+  obtain ⟨y₃, h₃, I₃, -⟩ :=
+    exec_partnersShareChildCode (L := ⟨b, N, E, n⟩) x hb hN hE hn hv hp h4 hw h8
+      (haddr.of_le (by dsimp only [Layout.pairAddr, Layout.top]; omega)) hI hP
+  exact ⟨⟨y₁, h₁, I₁⟩, ⟨y₂, h₂, I₂⟩, ⟨y₃, h₃, I₃⟩⟩
 
 /-- Module client: the literal of a row given by its three words. -/
 example {w b N J : ℕ} {r : GateRow} (x : Data 32) (hb : x.regs Reg.base = b)

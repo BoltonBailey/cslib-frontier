@@ -21,10 +21,11 @@ import Mathlib.Tactic.Ring
 Natural numbers represent bit strings, with an explicit width for bounded-word comparisons.
 Projections retain selected positions in list order; finite-set sketches sort those positions
 by significance. Prefix boundaries replace the low bits with fixed masks. The module also keeps
-three facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
+five facts about single bits: `Nat.testBit_eq_false_of_lt_two_pow` (bits at or above the width
 of a bounded word vanish), `Nat.shiftRight_and_one` (a right shift masked with `1` reads one bit,
-as Word-RAM bit tests compute it) and `Bool.toNat_and_toNat` (the word conjunction of two bits is
-the bit of their conjunction).
+as Word-RAM bit tests compute it), `Bool.toNat_and_toNat` (the word conjunction of two bits is
+the bit of their conjunction), `Bool.toNat_xor_toNat_xor_one` (the complemented exclusive or of
+two bits is the bit of their equality) and `Bool.toNat_inj` (`Bool.toNat` is injective).
 
 ## Main definitions
 
@@ -70,6 +71,15 @@ theorem _root_.Nat.shiftRight_and_one (x c : ℕ) : (x >>> c) &&& 1 = (x.testBit
 /-- The word conjunction of two bits is the bit of their conjunction. -/
 theorem _root_.Bool.toNat_and_toNat (a b : Bool) : a.toNat &&& b.toNat = (a && b).toNat := by
   cases a <;> cases b <;> rfl
+
+/-- The word exclusive or of two bits, complemented with `1`, is the bit of their equality. -/
+theorem _root_.Bool.toNat_xor_toNat_xor_one (a b : Bool) :
+    (a.toNat ^^^ b.toNat) ^^^ 1 = (decide (a = b)).toNat := by
+  cases a <;> cases b <;> decide
+
+/-- `Bool.toNat` is injective. -/
+theorem _root_.Bool.toNat_inj {a b : Bool} : a.toNat = b.toNat ↔ a = b := by
+  cases a <;> cases b <;> decide
 
 /-- Distinct bounded words have a differing bit below their word width. -/
 private theorem differingBits_nonempty {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w)
