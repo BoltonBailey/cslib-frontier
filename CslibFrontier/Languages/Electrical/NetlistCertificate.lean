@@ -53,11 +53,13 @@ not an instability proof.
 
 * `Cslib.Electrical.Text.NetlistCert.guarantee_of_check`.
 * `Cslib.Electrical.Text.exists_parse_of_checkText`.
+* `Cslib.Electrical.Text.NetlistCert.Guarantee.tendsto`: every trajectory with zero input
+  converges to the operating point.
 -/
 
 public section
 
-open Set Matrix Cslib.LinearAlgebra
+open Set Matrix Filter Topology Cslib.LinearAlgebra
 
 namespace Cslib.Electrical.Text
 
@@ -132,6 +134,29 @@ theorem NetlistCert.guarantee_of_check {cert : NetlistCert} {P : ParsedNetlist}
     (LyapunovCert.isExponentiallyStable_of_check hl)
   exact ⟨h₁, h₂, h₃, fun u hu φ i hφ hx t ht =>
     hφ.probe_sub_eq_integral_sparse hc hd he hz P.probes hu hx ht⟩
+
+/-- **Convergence to the operating point.** Under the guarantee, every trajectory on `[0, ∞)`
+with zero input converges to the operating point `cert.z₀`, in all node potentials and branch
+currents. -/
+theorem NetlistCert.Guarantee.tendsto {cert : NetlistCert} {P : ParsedNetlist}
+    (hg : cert.Guarantee P) {φ : ℝ → Fin P.netlist.nodes → ℝ}
+    {i : ℝ → Fin P.netlist.branches.length → ℝ} (h : P.netlist.IsTrajectoryOn 0 φ i (Ici 0)) :
+    Tendsto (fun t => Fin.append (φ t) (i t)) atTop
+      (𝓝 (realOfList P.netlist.size cert.z₀)) := by
+  obtain ⟨-, -, ⟨M, α, hα, hM⟩, -⟩ := hg
+  set w := realOfList P.netlist.size cert.z₀
+  have hlim : Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) *
+      ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - w)‖) atTop (𝓝 0) := by
+    simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
+      (tendsto_id.const_mul_atTop hα)).const_mul M).mul_const
+        ‖WithLp.toLp 2 (Fin.append (φ 0) (i 0) - w)‖
+  have hn : Tendsto (fun t => ‖WithLp.toLp 2 (Fin.append (φ t) (i t)) - WithLp.toLp 2 w‖)
+      atTop (𝓝 0) := by
+    simp only [← WithLp.toLp_sub]
+    exact squeeze_zero' (.of_forall fun _ => norm_nonneg _)
+      ((eventually_ge_atTop 0).mono fun t ht => hM φ i h t ht) hlim
+  simpa [Function.comp_def] using ((PiLp.continuous_ofLp 2 _).tendsto _).comp
+    (tendsto_iff_norm_sub_tendsto_zero.2 hn)
 
 /-- An accepted certificate guarantees stability and the zero-state response of the parsed
 netlist. -/
