@@ -27,6 +27,15 @@ def _num(t):
     return np.asarray(t, dtype=float) / 86400.0
 
 
+def _day_interval(span_seconds: float, max_ticks: int = 18) -> int:
+    """Choose a tick spacing in whole days so static PR x-axis labels stay readable."""
+    raw = max(1.0, span_seconds / 86400.0) / max(1, max_ticks)
+    for step in (2, 3, 5, 7, 10, 14, 21, 30, 60, 90):
+        if step >= raw:
+            return step
+    return max(2, int(np.ceil(raw / 30.0)) * 30)
+
+
 def kind(title: str) -> int:
     """0 for `feat`, 1 for `refactor` and `perf`, 2 for everything else (by title prefix)."""
     m = re.match(r"^\s*(\w+)", title or "")
@@ -138,6 +147,7 @@ def waterfall(H: h.History, out, recs: list[dict]):
         widths.append(0.35 + 1.1 * min(1.0, np.log10(1 + r["add"] + r["del"]) / 5))
     ax.add_collection(LineCollection(segs, colors=cols, linewidths=widths, alpha=0.9))
     t0 = recs[0]["created"]
+    ax3.xaxis.set_major_locator(mdates.DayLocator(interval=_day_interval(max(now, t0) - t0)))
     ax.set_xlim(_num(t0 - 6 * 3600), _num(max(now, t0 + 1800.0) + 6 * 3600))
     ax.set_ylim(len(recs), -10)
     grid = np.arange(t0, max(now, t0 + 1800.0), 1800.0)
@@ -235,7 +245,7 @@ def growth_vs_cleanup(H: h.History, out, recs: list[dict]):
     ax2.yaxis.set_major_formatter(s.FuncFormatter(lambda v, _: f"{v:.0%}"))
     ax2.set_ylabel("Cleanup share\n(1-day average)")
     s.clean_axes(ax2)
-    ax2.xaxis.set_major_locator(mdates.DayLocator(interval=2))
+    ax2.xaxis.set_major_locator(mdates.DayLocator(interval=_day_interval(t_max - t0)))
     ax2.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
     ax.set_xlim(x[0], x[-1] + 0.25)
     tot = max(1, grow.sum() + clean.sum())

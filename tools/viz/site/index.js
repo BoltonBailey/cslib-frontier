@@ -149,12 +149,12 @@
     return items.length ? `<ol>${items.map(render).join("")}</ol>` : `<p class="empty">${empty}</p>`;
   }
   function prLine(p) {
-    const label = p.pr ? `<a href="${V.pr(p.pr)}">#${p.pr}</a> ` : "";
+    const label = p.pr ? `<a href="${esc(V.pr(p.pr))}">#${esc(p.pr)}</a> ` : "";
     const subj = esc(p.subject.replace(/\s*\(#\d+\)\s*$/, ""));
     return `<li><span class="grow" title="${subj}">${label}${subj}</span><span class="right">${signed(p.code, human)}</span></li>`;
   }
 
-  let currentDays = "1";
+  let currentDays = null;
   function renderChanges(days, updateUrl = false) {
     if (!Object.hasOwn(data.changes, days)) days = "1";
     currentDays = days;
@@ -204,7 +204,8 @@
           list(cc.results_removed.slice(0, 8), (id) => `<li><span class="grow"><code class="small">${esc(id)}</code></span></li>`);
       }
       if (cc.audit) {
-        inner += `<div class="section-title">Audit rows that changed (${int(cc.audit.length)})</div>` +
+        const auditTotal = cc.audit_count != null ? cc.audit_count : cc.audit.length;
+        inner += `<div class="section-title">Audit rows that changed (${int(auditTotal)})</div>` +
           list(cc.audit.slice(0, 12), ([book, id, from, to]) => {
             const bLabel = bookByKey.get(book) || book;
             const href = `textbooks.html#book=${encodeURIComponent(book)}&q=${encodeURIComponent(id)}`;
@@ -259,7 +260,9 @@
       } else {
         media = `<a href="${esc(f.png)}"><picture>${f.dark ? `<source srcset="${esc(f.dark)}" media="(prefers-color-scheme: dark)">` : ""}<img src="${esc(f.png)}" alt="${esc(c.title)}: ${esc(c.question)}" loading="lazy" data-light="${esc(f.png)}" data-dark="${esc(f.dark || f.png)}"></picture></a>`;
       }
-      const files = Object.entries(f).filter(([k]) => k !== "dark").map(([k, v]) => `<a href="${esc(v)}">${k.toUpperCase()}</a>`).join("");
+      const files = Object.entries(f).filter(([k]) => k !== "dark").map(([k, v]) =>
+        `<a href="${esc(v)}"${k === "png" && f.dark ? ` data-light="${esc(f.png)}" data-dark="${esc(f.dark)}"` : ""}>${esc(k.toUpperCase())}</a>`
+      ).join("");
       const atlasCta = (c.name === "atlas" || c.name === "atlas-poster")
         ? ` <a href="atlas.html"><b>Interactive Atlas →</b></a>`
         : "";
@@ -272,14 +275,24 @@
 
   function syncImages() {
     const t = document.documentElement.dataset.theme;
+    const osDark = !t && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const wantDark = t === "dark" || osDark;
     gal.querySelectorAll("img[data-dark]").forEach((img) => {
       const src = t === "dark" ? img.dataset.dark : t === "light" ? img.dataset.light : null;
       const source = img.parentElement.querySelector("source");
       if (src) { if (source) source.media = "not all"; img.src = src; }
       else if (source) source.media = "(prefers-color-scheme: dark)";
+      const link = img.closest("a");
+      if (link) link.href = wantDark ? img.dataset.dark : img.dataset.light;
+    });
+    gal.querySelectorAll("a[data-dark]").forEach((a) => {
+      a.href = wantDark ? a.dataset.dark : a.dataset.light;
     });
   }
   document.addEventListener("themechange", syncImages);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncImages);
+  }
   syncImages();
 
   // ---- URL-hash state & anchor navigation ---------------------------------------------------
@@ -287,9 +300,9 @@
   function applyHash() {
     const raw = location.hash.slice(1);
     if (ANCHORS.has(raw) || (raw && document.getElementById(raw) && !raw.includes("="))) {
+      if (currentDays == null) renderChanges("1", false);
       const el = document.getElementById(raw);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      if (currentDays !== "1") renderChanges("1", false);
       return;
     }
     const h = V.getHash();

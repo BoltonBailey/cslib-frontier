@@ -23,8 +23,10 @@ function draw(rows, label) {
   const max = Math.max(1, ...rows.map(r => r.value));
   const x = i => rows.length === 1 ? (left + right)/2 : left + i*(right-left)/(rows.length-1);
   const y = n => bottom - n/max*(bottom-top);
-  for (let tick = 0; tick <= 4; tick++) {
-    const n = max*tick/4;
+  const ticks = max < 4
+    ? Array.from({length: max + 1}, (_, i) => i)
+    : [0, 1, 2, 3, 4].map(t => max * t / 4);
+  for (const n of ticks) {
     svg.append(svgElement('line', {x1:left,x2:right,y1:y(n),y2:y(n),class:'grid'}),
       svgElement('text', {x:left-10,y:y(n)+4,'text-anchor':'end'}, fmt.format(Math.round(n))));
   }
@@ -41,18 +43,36 @@ function draw(rows, label) {
     svgElement('text', {x:right,y:340,'text-anchor':'end'}, rows.at(-1).date));
 }
 function initTheme() {
+  const isDark = () => {
+    const cur = document.documentElement.dataset.theme;
+    if (cur === 'dark') return true;
+    if (cur === 'light') return false;
+    return getComputedStyle(document.documentElement).colorScheme.includes('dark');
+  };
   let saved = null;
-  try { saved = localStorage.getItem('viz-theme'); } catch (e) { /* storage may be blocked */ }
+  try { saved = localStorage.getItem('viz-theme') || localStorage.getItem('theme'); } catch (e) { /* storage may be blocked */ }
   if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
   const btn = document.getElementById('theme-toggle');
   if (!btn) return;
+  const syncLabel = () => {
+    const dark = isDark();
+    btn.textContent = dark ? '☀ Theme' : '◐ Theme';
+    btn.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  };
+  syncLabel();
   btn.addEventListener('click', () => {
-    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark');
-    const next = dark ? 'light' : 'dark';
+    const next = isDark() ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('viz-theme', next); } catch (e) { /* ignore */ }
+    try {
+      localStorage.setItem('viz-theme', next);
+      localStorage.setItem('theme', next);
+    } catch (e) { /* ignore */ }
     document.dispatchEvent(new Event('themechange'));
   });
+  document.addEventListener('themechange', syncLabel);
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncLabel);
+  }
 }
 async function start() {
   initTheme();

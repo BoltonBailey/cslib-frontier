@@ -58,8 +58,8 @@ twelve top-level areas. Hover for values; click an area in the legend to hide or
 <p style="margin:10px 0 0"><button class="chip" id="growth-toggle" type="button">Show as table</button></p>
 <div id="growth-table" hidden style="max-height:420px;overflow:auto;margin-top:10px"></div></div>
 <h2 id="charts">Charts</h2>
-<p class="sub">Each answers one question. Every chart has a dark version, and a CSV of the data
-behind it.</p>
+<p class="sub">Each answers one question. Standard charts include a dark version and a CSV of the
+data behind them; videos and 4K map posters are dark-only.</p>
 <div id="gallery"></div>
 """),
     "modules": ("Modules", "Every module of cslib-frontier: docstring, headline declarations, dependencies, results and tests.", """
