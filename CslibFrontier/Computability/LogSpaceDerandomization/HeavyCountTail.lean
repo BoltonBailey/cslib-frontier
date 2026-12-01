@@ -134,19 +134,6 @@ theorem vertexNormPow_heavyCountTail_le {p : ℕ} (hp : p ≠ 0) {N u : ℝ} (hN
   classical
   exact vertexNormPow_eventTail_le hp hNu X Yt m _ q w ε b hq hw hε hrare hmean
 
-private theorem vertexNormPow_add_le_budgets {p : ℕ} (hp : p ≠ 0) {N u : ℝ}
-    (hNu : 0 ≤ N * u) (X : Ω → V → Prop) [∀ σ x, Decidable (X σ x)]
-    (f g : Ω → V → ℝ) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (hf : vertexNormPow p N u X f ≤ a ^ p) (hg : vertexNormPow p N u X g ≤ b ^ p) :
-    vertexNormPow p N u X (fun σ x => f σ x + g σ x) ≤ (a + b) ^ p := by
-  have h := vertexNormPow_add_rpow_le (X := X) hp hNu f g
-  have hf' := (Real.rpow_le_rpow (by positivity) hf (by positivity)).trans_eq
-    (Real.pow_rpow_inv_natCast ha hp)
-  have hg' := (Real.rpow_le_rpow (by positivity) hg (by positivity)).trans_eq
-    (Real.pow_rpow_inv_natCast hb hp)
-  have hpow := pow_le_pow_left₀ (by positivity) (h.trans (add_le_add hf' hg')) p
-  rwa [Real.rpow_inv_natCast_pow (by positivity) hp] at hpow
-
 open Classical in
 /-- A deterministic rare mean tail and actual correlated first-overflow noise add their rooted
 budgets. Noise receives no rarity factor, even when concentrated on the heavy event. -/
@@ -175,7 +162,7 @@ private theorem vertexNormPow_heavyCountTail_add_noise_le {ι : Type*} {p : ℕ}
       ((∑ j ∈ range m, (q j) ^ (p⁻¹ : ℝ) * ∑ i ∈ Ico j m, w i * ε i) +
         ∑ i ∈ range m, w i * δ i) ^ p := by
   classical
-  refine vertexNormPow_add_le_budgets hp hNu X _ _ ?_ ?_ ?_ ?_
+  refine vertexNormPow_add_le_pow_add hp hNu _ _ ?_ ?_ ?_ ?_
   · exact sum_nonneg fun j hj => mul_nonneg (Real.rpow_nonneg (hq j (mem_range.mp hj)) _)
       (sum_nonneg fun i hi => mul_nonneg (hw i (mem_Ico.mp hi).2) (hε i (mem_Ico.mp hi).2))
   · exact sum_nonneg fun i hi => mul_nonneg (hw i (mem_range.mp hi)) (hδ i (mem_range.mp hi))

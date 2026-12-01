@@ -270,7 +270,7 @@ theorem rawIncomingNormalized_noise_le_lower {k : ℕ}
       (fun σ x z => conditionalWalk (X R.source (side P ks) a)
         (Y R.terminal (side P kt) b) G (fun _ _ => steps) F σ x z -
         rowSliceMean (X R.source (side P ks) a) (Y R.terminal (side P kt) b) F x z) ≤
-      32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ)^4)) ^ (2 * steps) *
+      32 * walkContraction J ^ (2 * steps) *
         incomingMomentBudget HP D ident R l bin ks km kt kb ss sm st Kc binCutoff
           raw prep maximum N u := by
   have hm := rawIncomingNormalized_moment HP hK D ident R l bin ks km kt kb ss sm st

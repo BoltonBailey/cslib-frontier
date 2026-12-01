@@ -505,7 +505,7 @@ chosen before completing the call; no final RAW error is part of the input. -/
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (R : RoleProfile J)
     (bin ks kt kb : ℕ) (ss st : List (ZMod P))
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J+1) * (4:ℝ)^4))
+  max 1 (spectralWalkLength (walkContraction J)
     (32 * rowNormPow 4 P (rate ks)
       (X R.source (side P ks) (CopyPadding.identifier D ss))
       (Y R.terminal (side P kt) (CopyPadding.identifier D st))
@@ -527,7 +527,7 @@ theorem initialPilotRaw_allocated
   have hNu : 0 ≤ (P : ℝ) * rate ks := by positivity
   have hden : (1:ℝ) < 155648 * (J+1) * (4:ℝ)^4 := by
     have := Nat.cast_nonneg (α := ℝ) J; nlinarith
-  have hr : 0 < 1 - 1 / (155648 * (J+1) * (4:ℝ)^4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (by positivity) hε 0 steps (Nat.le_max_right _ _)

@@ -58,7 +58,7 @@ literal stage-rate factor converting its conditional mean to parent matrix units
 rate are explicit. This finite bound does not count environment atoms. -/
 @[expose] def initialPilotOuterSteps (HP : FourthRootHierarchyParams 16 1 16 32 8)
     (P J ks : ℕ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J+1) * (4:ℝ)^4))
+  max 1 (spectralWalkLength (walkContraction J)
     (32 * ((P : ℝ)^2 / (P * rate ks) *
       (2 * HP.Q HP.toHierarchyParams.atomCap)^4)) ε 0)
 
@@ -111,7 +111,7 @@ theorem initialPilotOuter_allocated
   simp only [ZMod.card, Fintype.expect_const] at hrange
   have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
     linarith [Nat.cast_nonneg (α := ℝ) J]
-  have hr : 0 < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (show 0 ≤ 32 * ((P : ℝ) ^ 2 / (P * rate ks) *

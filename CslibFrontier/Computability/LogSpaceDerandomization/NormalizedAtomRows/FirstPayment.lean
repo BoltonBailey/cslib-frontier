@@ -152,7 +152,7 @@ open Finset Cslib Cslib.Probability Cslib.RowCompression
 variable {P J : ℕ} [Fact P.Prime]
 attribute [local instance] Classical.propDecidable
 
-private lemma walkRate_pos (J : ℕ) : (0 : ℝ) < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) := by
+private lemma walkRate_pos (J : ℕ) : (0 : ℝ) < walkContraction J := by
   rw [sub_pos, div_lt_one (by positivity)]
   have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
   nlinarith
@@ -181,7 +181,7 @@ theorem actualFirstSignal_noise_le_payment {q : ℕ} (hq : 0 < q)
       (actualNoiseEntry R.source R.terminal (side P ks) (side P k) Lt D ss st k G
         (firstSignalIncrement F k second) initial 0 i) ≤
       (rate k)⁻¹ ^ 4 * (32 *
-        (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+        walkContraction J ^ (2 * steps (i + 1)) *
         firstSignalPayment HP P Kc ks km k kb CB) := by
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hb := actualFirstSignal_noise_le_lower hq HP hK D R l bin ks km k kb Lt ss sm st Kc
@@ -209,7 +209,7 @@ theorem actualFirstSignal_noise_le_dyadic {q : ℕ} (hq : 0 < q)
     (initial : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
     (hz : ∀ σ x y, initial σ x y 0 = 0)
     (i m : ℕ) {ε : ℝ} (hε : 0 < ε)
-    (hsteps : spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+    (hsteps : spectralWalkLength (walkContraction J)
       ((rate k)⁻¹ ^ 4 * 32 * firstSignalPayment HP P Kc ks km k kb CB)
       ε (dyadicSlack m i) ≤ steps (i + 1)) :
     let F := fun j σ x y => completedRawChild HP D R l bin ks km k kb ss sm st Kc
@@ -258,7 +258,7 @@ theorem actualEstimatedFirstSignal_noise_le_payment
       (actualNoiseEntry R.source R.terminal (side P ks) (side P kt) (side P kt) D ss st kt G
         (firstSignalIncrement F kt second) initial 0 i) ≤
       (rate kt)⁻¹ ^ 4 * (32 *
-        (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+        walkContraction J ^ (2 * steps (i + 1)) *
         (16 * P * (estimatedResidualBound HP P km kt n kb CB) ^ 4)) := by
   dsimp only
   have hn := actualNoiseEntry_firstSignal_row_le R.source R.terminal
@@ -289,7 +289,7 @@ theorem actualEstimatedFirstSignal_noise_le_dyadic
     (initial : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
     (hz : ∀ σ x y, initial σ x y 0 = 0) (i : ℕ)
     {ε : ℝ} (hε : 0 < ε) (m : ℕ)
-    (hsteps : spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+    (hsteps : spectralWalkLength (walkContraction J)
       ((rate kt)⁻¹ ^ 4 * 32 * (16 * P * (estimatedResidualBound HP P km kt n kb CB) ^ 4))
       ε (dyadicSlack m i) ≤ steps (i + 1)) :
     let input := estimatedResidualInput HP D id R l ks km kt n ss sm st kb Kc cutoff

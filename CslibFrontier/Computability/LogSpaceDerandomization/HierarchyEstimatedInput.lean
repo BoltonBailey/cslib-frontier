@@ -289,7 +289,7 @@ theorem estimatedResidualInput_noise_le
       (fun σ x y => F σ x y - rowSliceMean
         (NormalizedMoments.retainedMask R.source (side P ks) D ss)
         (NormalizedMoments.retainedMask R.terminal (side P kt) D st) input x y) ≤
-      32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+      32 * walkContraction J ^ (2 * steps) *
         (16 * P * (estimatedResidualBound HP P km kt n kb CB) ^ 4) := by
   dsimp only
   have hn := noise R.source R.terminal R.source_terminal
@@ -317,7 +317,7 @@ theorem estimatedResidualInput_scaled_noise_le_dyadic
     (maximum : ℕ → ℕ → HierarchyTask.Request HP.k (Fin J) (ZMod P) →
       Environment P J → ZMod P → ℝ) (precision steps : ℕ)
     {amplification ε : ℝ} (ha : 0 ≤ amplification) (hε : 0 < ε) (slack : ℕ)
-    (hsteps : spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+    (hsteps : spectralWalkLength (walkContraction J)
       (amplification * 32 * (16 * P * (estimatedResidualBound HP P km kt n kb CB) ^ 4))
       ε slack ≤ steps) :
     let input := estimatedResidualInput HP D id R l ks km kt n ss sm st kb Kc cutoff
@@ -340,7 +340,7 @@ theorem estimatedResidualInput_scaled_noise_le_dyadic
   have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
     have : (0 : ℝ) ≤ J := Nat.cast_nonneg J
     nlinarith
-  have hr : 0 < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity)) (by positivity)
     hε slack steps hsteps

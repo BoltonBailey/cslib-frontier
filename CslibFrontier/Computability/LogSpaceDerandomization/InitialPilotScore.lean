@@ -179,7 +179,7 @@ theorem initialPilotScore_error
       initialPilotScore HP D R bin ks kt kb ss st cutoff h C steps σ x y -
         PilotRowRecipe.score HP.toHierarchyParams Y (rate kt) mean σ x y) ≤
       (P : ℝ) * (L / rate kt) ^ 4 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           rowNormPow 4 P (rate ks) X Y input) := by
   obtain ⟨La, Lb, ha, hb, hϕ, hρ⟩ := HP.pilot_score_stability_constants
   refine ⟨La + Lb, add_nonneg ha hb, ?_⟩
@@ -201,7 +201,7 @@ score width/rate payment. Zero input moments still receive at least one step. -/
     (HP : FourthRootHierarchyParams 16 1 16 32 8) (L : ℝ)
     (D : ZMod P) (R : RoleProfile J) (bin ks kt kb : ℕ) (ss st : List (ZMod P))
     (cutoff h : ℝ → ℝ) (C : Matrix (ZMod P) (ZMod P) ℝ) (ε : ℝ) : ℕ :=
-  max 1 (spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+  max 1 (spectralWalkLength (walkContraction J)
     ((P : ℝ) * (L / rate kt) ^ 4 * 32 *
       rowNormPow 4 P (rate ks)
         (X R.source (side P ks) (CopyPadding.identifier D ss))
@@ -238,7 +238,7 @@ theorem initialPilotScore_allocated
   intro P J inst D R bin ks kt kb ss st cutoff h C ε hε X Y input mean steps
   have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
     linarith [Nat.cast_nonneg (α := ℝ) J]
-  have hr : 0 < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (show 0 ≤ (P : ℝ) * (L / rate kt) ^ 4 * 32 * rowNormPow 4 P (rate ks) X Y input by positivity)

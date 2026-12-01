@@ -118,6 +118,25 @@ slice is empty. The output is a deterministic table, indexed by the source and e
     (H : Ω → V → V → ℝ) (x y : V) : ℝ :=
   𝔼 σ ∈ ({σ | X σ x ∧ Y σ y} : Finset Ω), H σ x y
 
+/-- A change of the sample space does not change a row norm. -/
+theorem rowNormPow_comp_equiv {Ω' : Type*} [Fintype Ω'] {s : ℕ} {N u : ℝ} {X Y : Ω → V → Prop}
+    [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)] (e : Ω' ≃ Ω) (Z : Ω → V → V → ℝ) :
+    rowNormPow s N u (fun σ => X (e σ)) (fun σ => Y (e σ)) (fun σ => Z (e σ)) =
+      rowNormPow s N u X Y Z := by
+  unfold rowNormPow
+  congr 1
+  exact Fintype.expect_equiv e _ _ fun _ => rfl
+
+omit [Fintype V] in
+/-- A change of the sample space does not change a conditional mean. -/
+theorem conditionalTableMean_comp_equiv {Ω' : Type*} [Fintype Ω'] {X Y : Ω → V → Prop}
+    [∀ σ x, Decidable (X σ x)] [∀ σ y, Decidable (Y σ y)] (e : Ω' ≃ Ω) (H : Ω → V → V → ℝ)
+    (x y : V) :
+    conditionalTableMean (fun σ => X (e σ)) (fun σ => Y (e σ)) (fun σ => H (e σ)) x y =
+      conditionalTableMean X Y H x y := by
+  unfold conditionalTableMean
+  refine expect_nbij' e e.symm ?_ ?_ ?_ ?_ ?_ <;> simp
+
 omit [Fintype V] in
 /-- With separate source, intermediate and terminal seed coordinates, the actual slice is
 exactly the product slice used by `Matrix.expect_correctionAtom_mul_denseAtom`. -/

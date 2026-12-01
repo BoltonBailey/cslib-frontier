@@ -27,7 +27,10 @@ their weighted sum. In particular, it introduces no factor counting the number o
 
 * `Cslib.vertexNormPow_add_rpow_le`: the rooted triangle inequality.
 * `Cslib.vertexNormPow_sum_rpow_le`: the rooted finite-sum inequality.
-* `Cslib.vertexNormPow_sum_le_pow_sum`: a finite weighted sum of individual moment budgets.
+* `Cslib.vertexNormPow_sum_le_pow_sum`, `Cslib.rowNormPow_sum_le_pow_sum`: a finite weighted sum of
+  individual moment budgets.
+* `Cslib.vertexNormPow_add_le_pow_add`, `Cslib.vertexNormPow_sub_le_pow_add`,
+  `Cslib.rowNormPow_sub_le_pow_add`: the same for two terms.
 -/
 
 public section
@@ -112,5 +115,61 @@ theorem vertexNormPow_sum_le_pow_sum (hp : p ≠ 0) (hNu : 0 ≤ N * u)
       Real.pow_rpow_inv_natCast (hw i hi) hp]
     exact mul_le_mul_of_nonneg_left ((Real.rpow_le_rpow (by positivity) (hf i hi)
       (by positivity)).trans_eq (Real.pow_rpow_inv_natCast (hε i hi) hp)) (hw i hi)
+
+/-- Moment budgets of two arrays add up. -/
+theorem vertexNormPow_add_le_pow_add (hp : p ≠ 0)
+    (hNu : 0 ≤ N * u) (f g : Ω → V → ℝ) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (hf : vertexNormPow p N u X f ≤ a ^ p) (hg : vertexNormPow p N u X g ≤ b ^ p) :
+    vertexNormPow p N u X (fun σ x => f σ x + g σ x) ≤ (a + b) ^ p := by
+  have h := vertexNormPow_add_rpow_le (X := X) hp hNu f g
+  have hf' := (Real.rpow_le_rpow (by positivity) hf (by positivity)).trans_eq
+    (Real.pow_rpow_inv_natCast ha hp)
+  have hg' := (Real.rpow_le_rpow (by positivity) hg (by positivity)).trans_eq
+    (Real.pow_rpow_inv_natCast hb hp)
+  have hpow := pow_le_pow_left₀ (by positivity) (h.trans (add_le_add hf' hg')) p
+  rwa [Real.rpow_inv_natCast_pow (by positivity) hp] at hpow
+
+/-- Moment budgets of two arrays bound their difference. -/
+theorem vertexNormPow_sub_le_pow_add (hp : p ≠ 0) (hNu : 0 ≤ N * u) (f g : Ω → V → ℝ) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hf : vertexNormPow p N u X f ≤ a ^ p)
+    (hg : vertexNormPow p N u X g ≤ b ^ p) :
+    vertexNormPow p N u X (fun σ x => f σ x - g σ x) ≤ (a + b) ^ p := by
+  simp only [sub_eq_add_neg]
+  refine vertexNormPow_add_le_pow_add hp hNu f (fun σ x => -g σ x) ha hb hf ?_
+  simpa only [vertexNormPow, abs_neg] using hg
+
+/-! ### The row norm -/
+
+variable {Y : Ω → V → Prop} [∀ σ y, Decidable (Y σ y)]
+
+/-- The row norm is the vertex norm over pairs of vertices. -/
+theorem rowNormPow_eq_vertexNormPow (Z : Ω → V → V → ℝ) :
+    rowNormPow p N u X Y Z =
+      vertexNormPow p N u (fun σ (q : V × V) => X σ q.1 ∧ Y σ q.2) fun σ q => Z σ q.1 q.2 := by
+  simp only [rowNormPow, vertexNormPow, ← sum_product']
+  congr 2
+  funext σ
+  exact sum_congr (Finset.ext fun q => by simp) fun _ _ => rfl
+
+/-- Bounds for the norms of the terms give a bound for the norm of a weighted sum, with no factor
+for the number of terms. -/
+theorem rowNormPow_sum_le_pow_sum (hp : p ≠ 0) (hNu : 0 ≤ N * u) (S : Finset I)
+    (Z : I → Ω → V → V → ℝ) (w ε : I → ℝ) (hw : ∀ i ∈ S, 0 ≤ w i) (hε : ∀ i ∈ S, 0 ≤ ε i)
+    (hZ : ∀ i ∈ S, rowNormPow p N u X Y (Z i) ≤ ε i ^ p) :
+    rowNormPow p N u X Y (fun σ x y => ∑ i ∈ S, w i * Z i σ x y) ≤
+      (∑ i ∈ S, w i * ε i) ^ p := by
+  have h := vertexNormPow_sum_le_pow_sum (X := fun σ (q : V × V) => X σ q.1 ∧ Y σ q.2) hp hNu S
+    (fun i σ q => Z i σ q.1 q.2) w ε hw hε fun i hi => by
+      rw [← rowNormPow_eq_vertexNormPow]
+      exact hZ i hi
+  rwa [← rowNormPow_eq_vertexNormPow (fun σ x y => ∑ i ∈ S, w i * Z i σ x y)] at h
+
+/-- Moment budgets of two tables bound their difference. -/
+theorem rowNormPow_sub_le_pow_add (hp : p ≠ 0) (hNu : 0 ≤ N * u) (Z Z' : Ω → V → V → ℝ) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (hZ : rowNormPow p N u X Y Z ≤ a ^ p)
+    (hZ' : rowNormPow p N u X Y Z' ≤ b ^ p) :
+    rowNormPow p N u X Y (fun σ x y => Z σ x y - Z' σ x y) ≤ (a + b) ^ p := by
+  rw [rowNormPow_eq_vertexNormPow] at hZ hZ' ⊢
+  exact vertexNormPow_sub_le_pow_add hp hNu _ _ ha hb hZ hZ'
 
 end Cslib

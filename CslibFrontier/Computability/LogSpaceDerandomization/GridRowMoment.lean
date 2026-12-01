@@ -21,8 +21,6 @@ open scoped BigOperators
 namespace Matrix.HierarchyParams.H4RankEnvironment
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
-/-- Exact grid frame mass; all prime and rounding dependence is visible. -/
-@[expose] def gridMass (P k : ℕ) : ℝ := ((side P k : ℝ) / P) ^ 4
 
 namespace NormalizedMoments
 /-- Exact source payment, including nonempty copy suffixes and D=0: a single frame

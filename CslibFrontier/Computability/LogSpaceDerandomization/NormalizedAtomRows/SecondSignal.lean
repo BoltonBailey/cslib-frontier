@@ -310,7 +310,7 @@ theorem actualSecondSignal_noise_le_input
       (retainedMask R.terminal (side P kt) D st)
       (actualNoiseEntry R.source R.terminal (side P ks) La (side P kt) D ss st k G
         (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i) ≤
-      ζ ^ 4 * (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+      ζ ^ 4 * (32 * walkContraction J ^ (2 * steps (i + 1)) *
         rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
           (retainedMask R.terminal (side P kt) D st) (input (i + 1))) := by
   dsimp only
@@ -344,7 +344,7 @@ theorem actualSelectedSecondSignal_noise
       (retainedMask R.terminal (side P kt) D st)
       (actualNoiseEntry R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
         (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i) ≤
-      ζ ^ 4 * (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+      ζ ^ 4 * (32 * walkContraction J ^ (2 * steps (i + 1)) *
         rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
           (retainedMask R.terminal (side P kt) D st) (T (i + 1))) := by
   exact actualSecondSignal_noise_le_input R ks kt (side P k) D ss st _ F steps k ζ G hNu i
@@ -370,7 +370,7 @@ theorem actualSelectedSecondSignal_noise_le
       (retainedMask R.terminal (side P kt) D st)
       (actualNoiseEntry R.source R.terminal (side P ks) (side P k) (side P kt) D ss st k G
         (firstSignalIncrement F k (secondSignalIncrement H ζ)) (fun _ _ _ _ => 0) 1 i) ≤
-      ζ ^ 4 * (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps (i + 1)) *
+      ζ ^ 4 * (32 * walkContraction J ^ (2 * steps (i + 1)) *
         (16 * HP.K)) := by
   have hP : (0 : ℝ) < P := by exact_mod_cast (Fact.out : P.Prime).pos
   have hb := actualSelectedSecondSignal_noise HP D R ks k kt husage
@@ -392,7 +392,7 @@ theorem actualSelectedSecondSignal_noise_le_dyadic
     (F : ℕ → Environment P J → ZMod P → ZMod P → ℝ)
     (steps : ℕ → ℕ) (ζ : ℝ) (G : Matrix (ZMod P) (ZMod P) ℝ)
     (i m : ℕ) {ε : ℝ} (hε : 0 < ε)
-    (hsteps : spectralWalkLength (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4))
+    (hsteps : spectralWalkLength (walkContraction J)
       (ζ ^ 4 * 512 * HP.K) ε (dyadicSlack m i) ≤ steps (i + 1)) :
     let T := fun j σ x y => selectedPreparation HP D R st k (A j) σ x y
     let H := fun j => conditionalWalk (retainedMask R.source (side P ks) D ss)
@@ -407,7 +407,7 @@ theorem actualSelectedSecondSignal_noise_le_dyadic
       (ε * (64 : ℝ)⁻¹ ^ dyadicSlack m i) ^ 4 := by
   have hden : (1 : ℝ) < 155648 * (J + 1) * (4 : ℝ) ^ 4 := by
     linarith [Nat.cast_nonneg (α := ℝ) J]
-  have hr : 0 < 1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4) :=
+  have hr : 0 < walkContraction J :=
     sub_pos.mpr ((div_lt_one (by linarith)).mpr hden)
   have hp := spectralWalkLength_payment hr (sub_lt_self _ (by positivity))
     (by positivity : 0 ≤ ζ ^ 4 * 512 * HP.K) hε (dyadicSlack m i) (steps (i + 1)) hsteps

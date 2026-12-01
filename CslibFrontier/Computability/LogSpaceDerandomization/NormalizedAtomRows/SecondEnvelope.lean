@@ -137,7 +137,7 @@ theorem secondMeanEnvelope_walk_moment (R : RoleProfile J) (D : ZMod P)
       (retainedMask R.terminal (side P ku) D st)
       (fun _ => secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ A G) ≤
       P * (|ζ| * (Lh + Lρ) / rate k) ^ 4 * (8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) input +
         rowNormPow 4 N u (retainedMask R.source (side P ks) D ss)
@@ -193,7 +193,7 @@ theorem actualEstimatedResidual_second_envelope_moment
         s.sourceExponent s.terminalExponent ku Lh Lρ ζ
         (s.walkSteps children steps (j + 1)) s.residual) ≤
       P * (|ζ| * (Lh + Lρ) / rate s.terminalExponent) ^ 4 * (8 *
-        (32 * reserveOutputContraction J ^ (2 * steps (j + 1)) * s.payment +
+        (32 * walkContraction J ^ (2 * steps (j + 1)) * s.payment +
           rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
             (fun _ => s.cost children j))) := by
   refine (secondMeanEnvelope_walk_moment s.roles s.direction s.sourceSuffix
@@ -230,7 +230,7 @@ theorem actualCompletedRaw_absolute_moment_le_payment {q : ℕ}
     rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
       (retainedMask R.terminal (side P k) D st) (fun σ x y => A σ x y - G x y) ≤
       8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           firstSignalPayment HP P Kc ks km k kb CB +
           rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) (fun _ => error)) := by
@@ -277,7 +277,7 @@ theorem actualCompletedSecondSignal_envelope_payment {q : ℕ}
       (retainedMask R.terminal (side P ku) D st)
       (fun _ => secondMeanEnvelope R D ss st ks k ku Lh Lρ ζ A G) ≤
       P * (|ζ| * (Lh + Lρ) / rate k) ^ 4 * (8 *
-        (32 * (1 - 1 / (155648 * (J + 1) * (4 : ℝ) ^ 4)) ^ (2 * steps) *
+        (32 * walkContraction J ^ (2 * steps) *
           firstSignalPayment HP P Kc ks km k kb CB +
           rowNormPow 4 P (rate ks) (retainedMask R.source (side P ks) D ss)
             (retainedMask R.terminal (side P k) D st) (fun _ => error))) := by

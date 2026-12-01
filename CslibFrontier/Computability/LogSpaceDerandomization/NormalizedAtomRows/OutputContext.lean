@@ -97,15 +97,15 @@ abbrev tolerance (ctx : ReserveOutputContext HP P J) (ε : ℝ) : ℝ :=
 /-- Raw walk length satisfying both the first-noise and amplified B1 requirements. -/
 abbrev rawSteps (ctx : ReserveOutputContext HP P J) (ζ ε : ℝ) : ℕ → ℕ :=
   fun j => max
-    (spectralWalkLength (reserveOutputContraction J)
+    (spectralWalkLength (walkContraction J)
       ((rate ctx.terminalExponent)⁻¹ ^ 4 * 32 * ctx.payment)
       ε (dyadicSlack ctx.prefixLength (j - 1)))
-    (spectralWalkLength (reserveOutputContraction J)
+    (spectralWalkLength (walkContraction J)
       ((1 + ctx.amplification ζ) * 32 * ctx.payment) (ctx.tolerance ε) 0)
 
 /-- Preparation walk length for the sixteen-rank payment. -/
 abbrev prepSteps (ctx : ReserveOutputContext HP P J) (ζ ε : ℝ) : ℕ → ℕ :=
-  fun j => spectralWalkLength (reserveOutputContraction J) (ζ ^ 4 * 512 * HP.K)
+  fun j => spectralWalkLength (walkContraction J) (ζ ^ 4 * 512 * HP.K)
     ε (dyadicSlack ctx.prefixLength (j - 1))
 
 /-- Completed raw walk on the source and full terminal-rank masks. -/

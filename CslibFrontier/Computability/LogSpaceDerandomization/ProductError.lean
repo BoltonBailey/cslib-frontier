@@ -70,7 +70,8 @@ theorem abs_sum_mul_sub_mul_le {α : Type*} (T : Finset α)
   exact add_le_add (mul_le_mul_of_nonneg_right (ha z hz) (abs_nonneg _))
     (mul_le_mul_of_nonneg_left (hb' z hz) (abs_nonneg _))
 
-private theorem root_mul_sub_pow_le {s : ℕ} (hs : s ≠ 0) {a a' b b' : ℝ}
+/-- The difference of the roots of two products, from those of the factors. -/
+theorem root_mul_sub_pow_le {s : ℕ} (hs : s ≠ 0) {a a' b b' : ℝ}
     (ha : 0 ≤ a) (ha' : 0 ≤ a') (hb : 0 ≤ b) (hb' : 0 ≤ b') :
     |(a * b) ^ (s⁻¹ : ℝ) - (a' * b') ^ (s⁻¹ : ℝ)| ^ s ≤
       2 ^ (s - 1) * (b * |a ^ (s⁻¹ : ℝ) - a' ^ (s⁻¹ : ℝ)| ^ s +
