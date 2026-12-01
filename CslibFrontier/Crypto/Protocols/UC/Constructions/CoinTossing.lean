@@ -318,8 +318,8 @@ covering all four static corruption sets `C ⊆ Fin 2`. -/
           let s₁ := { s with fcom := .committed b0 false }
           if (1 : Fin 2) ∈ C then pure (.inr (.inr (.inl none)), s₁)
           else do let _ ← queryNet (.inl (0, .toss)); return (.inr (.inr (.inl none)), s₁)
-        | .openCom, .active b0 ph =>
-          pure (.inr (.inr (.inl none)), { s with fcom := .active b0 { ph with opened := true } })
+        | .openCom, _ =>
+          pure (.inr (.inr (.inl none)), { s with fcom := s.fcom.applyOpen })
         | _, _ => pure (.inr (.inr (.inl none)), s)
       else match x with
         | .query => pure (.inr (.inr (.inl s.fcom.receiverView)), s)
@@ -600,13 +600,6 @@ private theorem fst_eq_span {Q α S₁ S₂ I : Type} {spec : Q → Type}
       (ProbOracleComp.runWith o₂ prog s₂).map Prod.fst := by
   choose step h1 h2 using h
   exact (fst_eq_sim r₁ hi₁ h1 prog).symm.trans (fst_eq_sim r₂ hi₂ h2 prog)
-private theorem finset_fin2_cases (C : Finset (Fin 2)) :
-    C = ∅ ∨ C = {0} ∨ C = {1} ∨ C = {0, 1} := by
-  by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C
-  · right; right; right; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · right; left; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · right; right; left; ext i; induction i using fin2_ind <;> simp [h0, h1]
-  · left; ext i; induction i using fin2_ind <;> simp [h0, h1]
 
 local macro "sred" : tactic =>
   `(tactic| simp only [realStep_inl, realStep_inr_inl, realStep_net, realStep_sub_p, realStep_sub_b,
@@ -615,9 +608,10 @@ local macro "sred" : tactic =>
     runFcom_sample, runFcom_query, runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl,
     runFcoin_q_inr, runFcoin_poll, coinTossHybrid, coinTossSim, ensureReceiverBit,
     simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
-    CommitmentState.backdoorView, CommitmentState.receiverView,
-    CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen,
-    fcom, fcoin, StateT.run, CommitmentState.committed, ProbComp.eval_pure,
+    ValComState.backdoorView, ValComState.receiverView, ValComState.applyOpen,
+    ValComState.applyDeliverCommit, ValComState.applyDeliverOpen,
+    ValComState.stepInput, ValComState.stepBackdoor,
+    fcom, fcomVal, fcoin, StateT.run, ValComState.committed, ProbComp.eval_pure,
     ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.pure_bind, PMF.bind_pure, PMF.bind_bind,
     PMF.bind_const, Function.comp_def, f01, f10, ite_self, xor_l, Bool.false_eq_true, Bool.not_true,
     Bool.not_false, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and, Bool.or_true,
@@ -1140,6 +1134,42 @@ private theorem step_CE_norm_b (bq : CommitmentBackdoor) (s : StCEI) :
     · simp only [j, nxCEI, mkCEI]; sred; rfl
     · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
 
+private theorem step_CE_norm_net (nq : CoinTossNetQ) (s : StCEI) :
+    ∃ d : PMF (CTSpec (.inr (.inr (.inl nq))) × StCEI),
+      d.bind (fun p => (PMF.pure (mkCEI p.2)).map (p.1, ·)) =
+        (PMF.pure (mkCEI s)).bind (coinTossIdealStep ∅ (.inr (.inr (.inl nq)))) ∧
+      d.bind (fun p => (PMF.pure (normCE (mkCEI p.2))).map (p.1, ·)) =
+        (PMF.pure (normCE (mkCEI s))).bind (stepCE (.inr (.inr (.inl nq)))) := by
+  let j : StCEI := nxCEI (.inr (.inr (.inl nq))) s
+  cases nq with
+  | abort0 | abort1 =>
+    cases s <;> exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
+      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+  | readBit =>
+    rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | _⟩ | _
+    case com1R.none =>
+      refine ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .com1R c (some b1)),
+        ?_, ?_⟩ <;> (simp only [mkCEI, normCE, stepCE_eq]; sred)
+    all_goals
+      refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
+      · simp only [j, nxCEI, mkCEI]; sred; rfl
+      · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
+  | deliverBit b =>
+    rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | b1⟩ | _
+    case com1R.none =>
+      refine ⟨unifBool.eval.map fun b1 => (.inr (.inl .ack),
+        if b1 = b then .done b1 c false else .com1R c (some b1)), ?_, ?_⟩ <;>
+        (simp only [mkCEI, normCE, stepCE_eq]; sred; refine congrArg _ (funext fun b1 => ?_)
+         by_cases hb : b1 = b <;> simp only [hb, ↓reduceIte] <;> sred)
+    case com1R.some =>
+      by_cases hb : b1 = b
+      · subst hb; refine ⟨PMF.pure (.inr (.inl .ack), .done b1 c false), ?_, ?_⟩ <;>
+          (simp only [mkCEI, normCE, stepCE_eq]; sred)
+      · refine ⟨PMF.pure (.inr (.inl .ack), .com1R c (some b1)), ?_, ?_⟩ <;>
+          (simp only [mkCEI, normCE, stepCE_eq]; sred; simp only [hb, ↓reduceIte]; sred)
+    all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
+      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+
 private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (coinTossIdealStep ∅) prog ({}, {})).map Prod.fst =
       (ProbOracleComp.runWith stepCE prog ({}, {})).map Prod.fst := by
@@ -1164,34 +1194,7 @@ private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
       · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
   · cases s <;> exact ⟨PMF.pure (.inl none, j), by simp only [j, nxCEI, mkCEI]; sred,
       by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
-  · cases nq with
-    | abort0 | abort1 =>
-      cases s <;> exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
-        by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
-    | readBit =>
-      rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | _⟩ | _
-      case com1R.none =>
-        refine ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .com1R c (some b1)),
-          ?_, ?_⟩ <;> (simp only [mkCEI, normCE, stepCE_eq]; sred)
-      all_goals
-        refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-        · simp only [j, nxCEI, mkCEI]; sred; rfl
-        · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
-    | deliverBit b =>
-      rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | b1⟩ | _
-      case com1R.none =>
-        refine ⟨unifBool.eval.map fun b1 => (.inr (.inl .ack),
-          if b1 = b then .done b1 c false else .com1R c (some b1)), ?_, ?_⟩ <;>
-          (simp only [mkCEI, normCE, stepCE_eq]; sred; refine congrArg _ (funext fun b1 => ?_)
-           by_cases hb : b1 = b <;> simp only [hb, ↓reduceIte] <;> sred)
-      case com1R.some =>
-        by_cases hb : b1 = b
-        · subst hb; refine ⟨PMF.pure (.inr (.inl .ack), .done b1 c false), ?_, ?_⟩ <;>
-            (simp only [mkCEI, normCE, stepCE_eq]; sred)
-        · refine ⟨PMF.pure (.inr (.inl .ack), .com1R c (some b1)), ?_, ?_⟩ <;>
-            (simp only [mkCEI, normCE, stepCE_eq]; sred; simp only [hb, ↓reduceIte]; sred)
-      all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
-        by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+  · exact step_CE_norm_net nq s
   · cases s <;> exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxCEI, mkCEI]; sred,
       by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
   · exact step_CE_norm_b bq s
@@ -1227,7 +1230,7 @@ theorem eval_exec_coinToss_eq (C : Finset (Fin 2)) (Z : Environment 2 CoinTossIn
   change ((corruptRouter C (coinTossProtocol 0 C)).run (Z κ z)).eval = _
   rw [eval_run_pure (corruptRouter C (coinTossProtocol 0 C)) ((.idle, {}), .idle)
     (by simp [corruptRouter, coinTossProtocol, compose, Machine.comp, hybridWrap, coinTossHybrid,
-      fcom, IdealFunctionality.toProtocol])]
+      fcom, fcomVal, IdealFunctionality.toProtocol])]
   rcases finset_fin2_cases C with rfl | rfl | rfl | rfl
   · exact (run_CE_span (Z κ z)).trans (run_CE_norm (Z κ z)).symm
   · exact (run_C0_real (Z κ z)).trans (run_C0_norm (Z κ z)).symm

@@ -492,11 +492,11 @@ theorem eval_exec_fcom_toHybrid_commitAndOpen (b : Bool) (κ : ℕ) (z : List Bo
     simp only [exec_dummyAdversary, Machine.run, Machine.link, commitAndOpenEnv,
       Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, corruptRouter, routeNet,
       Finset.notMem_empty, ↓reduceIte, StateT.run_map]
-    simp only [fcom, IdealFunctionality.toProtocol, CommitmentState.committed,
-      CommitmentState.receiverView, CommitmentState.applyDeliverCommit,
-      CommitmentState.applyDeliverOpen, Fin.zero_ne_one.symm, ↓reduceIte, StateT.run,
-      ProbOracleComp.sample_pure, pure_bind, bind_pure_comp, Bool.and_self, decide_true, map_pure,
-      Machine.closeProgram_pure, ProbComp.eval_pure]
+    simp only [fcom, fcomVal, IdealFunctionality.toProtocol, ValComState.committed,
+      ValComState.receiverView, ValComState.applyOpen, ValComState.applyDeliverCommit,
+      ValComState.applyDeliverOpen, ValComState.stepInput, ValComState.stepBackdoor,
+      Fin.zero_ne_one.symm, ↓reduceIte, StateT.run, ProbOracleComp.sample_pure, bind_pure_comp,
+      Bool.and_self, decide_true, map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
   exact ⟨by simpa only [IdealFunctionality.toHybrid_toMachine] using h, h⟩
 
 end CslibFrontierTests.Crypto.UCHybridFunctionality

@@ -129,7 +129,7 @@ open scoped NNReal ENNReal
 /-! ### Pre-open hiding and post-commit binding of `fcom` -/
 
 /-- Deterministic transition of `corruptRouter {1} (fcom.toProtocol κ {1})` on the network port
-while `fcom` is in state `CommitmentState.committed b recDel` (independent of `b`). -/
+while `fcom` is in state `ValComState.committed b recDel` (independent of `b`). -/
 @[expose] def fcomCommittedStep
     (q : RoutedNetQ 2 CommitmentInput CommitmentBackdoor) (recDel : Bool) :
     RoutedNetR CommitmentOutput (Option CommitmentOutput) × Bool :=
@@ -145,7 +145,7 @@ while `fcom` is in state `CommitmentState.committed b recDel` (independent of `b
 
 /-- Bit-independent machine capturing the adversary's view of
 `corruptRouter {1} (fcom.toProtocol κ {1})` while `fcom` is in state
-`CommitmentState.committed b recDel`: committer `0` is honest (`0 ∉ {1}`), so `0`'s port returns
+`ValComState.committed b recDel`: committer `0` is honest (`0 ∉ {1}`), so `0`'s port returns
 `none`, while receiver `1`'s `.query` port and the backdoor depend only on the receipt-delivery flag
 `recDel : Bool` and not on `b`. -/
 @[expose] def fcomCommittedView :
@@ -165,7 +165,7 @@ private def fcomRouterState (κ : ℕ) (C : Finset (Fin 2)) (s : CommitmentState
 theorem fcomCommittedView_isBounded : fcomCommittedView.IsBounded 0 :=
   ⟨OracleComp.IsCostBounded.pure _ 0, fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩
 
-/-- On state `CommitmentState.committed b recDel`, every network-port query to
+/-- On state `ValComState.committed b recDel`, every network-port query to
 `corruptRouter {1} (fcom.toProtocol κ {1})` steps `recDel` according to `fcomCommittedStep q recDel`
 and keeps the committed bit at `b`. -/
 theorem handle_corruptRouter_fcom_committed (κ : ℕ) (b : Bool)
@@ -179,7 +179,7 @@ theorem handle_corruptRouter_fcom_committed (κ : ℕ) (b : Bool)
 
 /-- **Pre-open hiding of `fcom` for `C = {1}`:** when only receiver `1` is corrupted, running any
 network program against `corruptRouter {1} (fcom.toProtocol κ {1})` from
-`CommitmentState.committed b recDel` factors through the bit-independent machine
+`ValComState.committed b recDel` factors through the bit-independent machine
 `fcomCommittedView`. -/
 theorem runFrom_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
     (program : ProbOracleComp
@@ -190,7 +190,7 @@ theorem runFrom_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
       (liftNet program) (.committed b recDel) =
       Prod.map _root_.id (.committed b) <$> fcomCommittedView.runFrom program recDel :=
   runFrom_liftNet_map_state (corruptRouter ({1} : Finset (Fin 2)) (fcom.toProtocol κ {1}))
-    fcomCommittedView (CommitmentState.committed b)
+    fcomCommittedView (ValComState.committed b)
     (handle_corruptRouter_fcom_committed κ b) program recDel
 
 /-- State-restricted version of `fcom.toProtocol` once bit `bStar` has been committed: the state is
@@ -231,7 +231,7 @@ theorem runFrom_fcom_committed (κ : ℕ) (b : Bool) {α : Type}
       else
         pure (none, phase)
 
-/-- **Post-commit binding of `fcom`:** from `CommitmentState.active bStar phase`, every activation
+/-- **Post-commit binding of `fcom`:** from `ValComState.active bStar phase`, every activation
 of `fcom.toProtocol` factors through `fcomLocked bStar`. -/
 theorem handle_fcom_locked (κ : ℕ) (C : Finset (Fin 2)) (bStar : Bool)
     (q : RoutedNetQ 2 CommitmentInput CommitmentBackdoor) (phase : CommitmentPhase) :
@@ -241,7 +241,7 @@ theorem handle_fcom_locked (κ : ℕ) (C : Finset (Fin 2)) (bStar : Bool)
   · fin_cases i <;> cases x <;> rcases phase with ⟨_ | _, _ | _, _ | _⟩ <;> rfl
   · cases q <;> rcases phase with ⟨_ | _, _ | _, _ | _⟩ <;> rfl
 
-/-- Running an adversary `S₀` against `fcom` from state `CommitmentState.active bStar phase`
+/-- Running an adversary `S₀` against `fcom` from state `ValComState.active bStar phase`
 factors through `fcomLocked bStar`. -/
 theorem runFrom_execMachine_fcom_locked {AdvQ AdvR : Type}
     (S₀ : FcomAdversary AdvQ AdvR)
@@ -369,7 +369,7 @@ private theorem handle_plainRouter_query_finished
     (h1 : (1 : Fin 2) ∉ C) (s₁ : CommitterState CommitMsg OpenMsg) (res : Option Bool) :
     ((corruptRouter C (scheme.toProtocol κ C)).handle (Sum.inl (1, .query))).run
       (plainRouterState scheme κ C s₁ (.finished res)) =
-      pure (res.map CommitmentOutput.opened, plainRouterState scheme κ C s₁ (.finished res)) := by
+      pure (res.map ValComOutput.opened, plainRouterState scheme κ C s₁ (.finished res)) := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   rw [corruptRouter_handle_inl_of_notMem C _ h1]
   dsimp only [PlainCommitmentScheme.toProtocol, plainRouterState, StateT.run]
@@ -638,7 +638,7 @@ private theorem init_execMachine_fcom {AdvQ AdvR : Type}
     (execMachine fcom.toProtocol S κ C).init =
       (fun sA => fcomExecState S κ C sA .idle) <$> (S κ C).init := by
   simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter, fcom,
-    IdealFunctionality.toProtocol, fcomExecState, pure_bind, bind_pure_comp]
+    fcomVal, IdealFunctionality.toProtocol, fcomExecState, pure_bind, bind_pure_comp]
 
 private theorem handle_execMachine_fcom_commit {AdvQ AdvR : Type}
     (S₁ : FcomAdversary AdvQ AdvR)
@@ -827,7 +827,7 @@ private theorem handle_execMachine_fcom_query_one_idle {AdvQ AdvR : Type}
       pure ((none : execSpec 2 CommitmentInput CommitmentOutput AdvQ AdvR (Sum.inl (1, .query))),
         fcomExecState S₀ κ {0} st .idle) := rfl
 
-/-- When `fcom` is locked to `bStar` (state `CommitmentState.active bStar phase`), running
+/-- When `fcom` is locked to `bStar` (state `ValComState.active bStar phase`), running
 `corruptCommitterSuffix S₁ (!bStar) κ (some (st₁, recDel₁))` against
 `execMachine fcom.toProtocol S₀ κ {0}` always outputs `false`. -/
 private theorem eval_corruptCommitterSuffix_locked_not

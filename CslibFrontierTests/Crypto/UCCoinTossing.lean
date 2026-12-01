@@ -49,9 +49,9 @@ local macro "run_ideal_step" : tactic =>
       coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
       runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl, runFcoin_q_inr,
       pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
-      CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen,
-      CommitmentState.receiverView, CommitmentState.backdoorView,
-      fcoin, StateT.run, CommitmentState.committed, ProbComp.eval_bind, ProbComp.eval_map,
+      ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.applyOpen,
+      ValComState.receiverView, ValComState.backdoorView,
+      fcoin, StateT.run, ValComState.committed, ProbComp.eval_bind, ProbComp.eval_map,
       ProbComp.eval_pure, PMF.map, PMF.pure_bind, PMF.bind_bind, PMF.bind_const,
       PMF.pure_apply_self, Finset.notMem_empty, Finset.mem_singleton, not_false_eq_true,
       ↓reduceIte, decide_true, decide_false, Bool.false_eq_true, Bool.not_true, Bool.not_false,
@@ -215,9 +215,10 @@ private def flipSim : FcomAdversary (RoutedNetQ 2 CommitmentInput CommitmentBack
 
 local macro "flip_simp" : tactic =>
   `(tactic| (
-    simp only [flipFcom, fcom, IdealFunctionality.toProtocol, flipIn, flipOut, flipSt,
-      CommitmentState.committed, CommitmentState.receiverView, CommitmentState.backdoorView,
-      CommitmentState.applyDeliverCommit, CommitmentState.applyDeliverOpen, StateT.run,
+    simp only [flipFcom, fcom, fcomVal, IdealFunctionality.toProtocol, flipIn, flipOut, flipSt,
+      ValComState.committed, ValComState.receiverView, ValComState.backdoorView,
+      ValComState.applyOpen, ValComState.applyDeliverCommit, ValComState.applyDeliverOpen,
+      ValComState.stepInput, ValComState.stepBackdoor, StateT.run,
       ProbOracleComp.sample_pure, map_pure, Sum.map_inr, Option.map_some, Option.map_none,
       Option.getD_some, Option.getD_none, Bool.not_not, Bool.false_eq_true, Bool.and_true,
       Bool.and_false, Bool.true_and, Bool.false_and, ↓reduceIte, Fin.isValue,

@@ -236,7 +236,7 @@ private theorem handle_otpIdeal_readCommit (κ : ℕ) (b : Bool) (recDel : Bool)
   erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
     Machine.runFrom_query]
   change Equiv.prodAssoc _ _ _ <$>
-    (pure (Sum.inr (some CommitmentOutput.receipt), CommitmentState.committed b recDel) >>= _) = _
+    (pure (Sum.inr (some ValComOutput.receipt), ValComState.committed b recDel) >>= _) = _
   erw [pure_bind, Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
     Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left]
   rfl
