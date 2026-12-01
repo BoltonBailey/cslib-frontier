@@ -26,8 +26,9 @@ results of the literature.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.routedPure`: static-corruption routing of a functionality given by
-  step functions, with the instances `authRouted`, `keRouted` and `smtRouted`.
+* `Cslib.Crypto.Protocols.UC.authRouted`, `Cslib.Crypto.Protocols.UC.keRouted`,
+  `Cslib.Crypto.Protocols.UC.smtRouted`: static-corruption routing of the channel, key-exchange,
+  and secure-channel functionalities via `routedPure`.
 * `Cslib.Crypto.Protocols.UC.padRealSender`, `Cslib.Crypto.Protocols.UC.padRealReceiver`,
   `Cslib.Crypto.Protocols.UC.padRealNet`: one activation of the protocol machine.
 * `Cslib.Crypto.Protocols.UC.padIdealNet`, `Cslib.Crypto.Protocols.UC.padDraws`: one activation of
@@ -49,16 +50,6 @@ results of the literature.
 namespace Cslib.Crypto.Protocols.UC
 
 /-! ### Routing of step functions -/
-
-/-- Static-corruption routing, for corrupted parties `C`, of a functionality given by the step
-functions `onIn` (party inputs) and `onBack` (backdoor queries): an input to a corrupted party runs
-the party's step, an input to an honest party is refused, and a backdoor query runs the backdoor
-step. -/
-def routedPure {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (q : RoutedNetQ n In BackQ) (s : S) : RoutedNetR Out BackR × S :=
-  Id.run ((routeNet (m := StateM S) C (fun i x => StateT.mk fun s => pure (onIn i x s))
-    (fun b => StateT.mk fun s => pure (onBack b s)) q).run s)
 
 /-- Library infrastructure (no cited result): if the handlers of a functionality return the step
 functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
@@ -361,16 +352,6 @@ abbrev padIdealMachine (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) (κ 
     (C : Finset (Fin 2)) :
     Machine OracleSpec.empty (execSpec 2 SmtInput (List Bool) PadRealQ PadRealR) :=
   execMachine (fsmt P.msgDom).toProtocol (padSimWith P gen) κ C
-
-/-- Library infrastructure (no cited result): if the first part of a network program returns
-`(x, f')` against a machine, the whole program continues from there. -/
-private theorem runFrom_liftNet_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
-    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {m : ProbOracleComp (netSpec NetQ NetR) α} (g : α → ProbOracleComp (netSpec NetQ NetR) β)
-    {f f' : R.State} {x : α} (h : R.runFrom (liftNet m) f = pure (x, f')) :
-    R.runFrom (liftNet (m >>= g)) f = R.runFrom (liftNet (g x)) f' := by
-  dsimp only [liftNet] at h ⊢
-  rw [Machine.liftRightProgram_bind, Machine.runFrom_bind, h, pure_bind]
 
 section Ideal
 

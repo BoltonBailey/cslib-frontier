@@ -151,6 +151,7 @@ public import CslibFrontier.Computability.WordRAM.Resizable.Randomized
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.Crypto.Computational.EvenMansour
 public import CslibFrontier.Algorithms.Dijkstra.Defs
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Certificates
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.FromNumbers
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpOps
@@ -8629,6 +8630,7 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.UniformBipartite
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.TriangleFree
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval.Defs
 public import CslibFrontier.Algorithms.Reachability.SavitchWalk
@@ -9256,6 +9258,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Circuit.Boolean.CarrySave.Reduce.PolyTime
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Defs
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Size
 public import CslibFrontier.Computability.Probabilistic.Oracle.ReplayParameter
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorComponentEval
