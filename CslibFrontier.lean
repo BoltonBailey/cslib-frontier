@@ -1272,6 +1272,7 @@ public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Logics.SecondOrder.Coloring
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorCall
+public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.MachineLearning.Rademacher.Classification
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
@@ -4552,6 +4553,7 @@ public import CslibFrontier.Computability.Communication.OneOutLowerBound
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantEvaluation
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.ConstantCopies
+public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.EdmondsOutEntry
 public import CslibFrontier.Foundations.Data.List.SelfDelimiting
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
@@ -6570,6 +6572,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Complexity.Polyhedra.QuasiPolynomial
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.ProjectiveSelfImprovement
 public import CslibFrontier.GameTheory.Mechanism.Indirect
+public import CslibFrontier.Probability.LogisticCentering
 public import CslibFrontier.Foundations.Geometry.Polygonal.Trisection
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
@@ -10867,6 +10870,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndepe
 public import CslibFrontier.Computability.Circuit.Support
 public import CslibFrontier.Foundations.ModelTheory.Graph
 public import CslibFrontier.Algorithms.Sorting.Counting
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeCuts.OneBias
 public import CslibFrontier.GameTheory.Market.Production
 public import CslibFrontier.Computability.BranchingProgram.LabelledArithmetic
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RestorationEdges
