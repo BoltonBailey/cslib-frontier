@@ -319,18 +319,6 @@ private theorem dlook_mem {dl : List (ℕ × ℕ)} {S : ℕ} (h : ∃ k, (S, k) 
     rw [← this]
     exact List.mem_of_find?_eq_some hf
 
-private theorem negate_deadClause (S : ℕ) :
-    (I.negD ++ [(S, false)]).map Std.Sat.Literal.negate ++ [] = I.fixedLits ++ [(S, true)] := by
-  simp [List.map_append, negate_negD, Std.Sat.Literal.negate]
-
-private theorem holds_deadClause {σ : ℕ → Bool} (hD : Consistent σ I.fixedLits) {S : ℕ}
-    (h : (I.deadClause S).normalize.Holds σ) : σ S = false := by
-  rw [holds_normalize, deadClause, holds_clause] at h
-  obtain ⟨l, hl, hev⟩ := h
-  rcases List.mem_append.1 hl with hl | hl
-  · simp [I.eval_negD hD l hl] at hev
-  · simp only [List.mem_singleton] at hl; subst hl; simpa using hev
-
 private theorem consistent_fixed {σ : ℕ → Bool} {K : List (Literal ℕ)}
     (h : Consistent σ (I.fixedLits ++ K)) :
     Consistent σ I.fixedLits := (consistent_append.1 h).1
@@ -377,8 +365,8 @@ private theorem deadFinal_spec : ∀ (ts : List Node) (e : ProofLog) (db : List 
       obtain ⟨c, hp, hvc, hnd, hsem⟩ := key
       obtain ⟨h₁, s₁⟩ := Run.pol I h hp hvc
       have hr : rup ((e.next, c) :: db) (I.deadClause t.S) [.neg, .id t.sf, .id e.next] = true := by
-        refine rup_clause ?_
-        rw [negate_deadClause]
+        refine rup_clause_append ?_
+        simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false]
         refine RupOk.id_imp (L := [(t.W, true), (t.P, true)]) (s₁ _ _ ht.sf)
           (nodup_termVar_normalize _) (fun σ hσ hc => ?_) ?_
         · rw [holds_normalize, holds_impl] at hc
@@ -386,12 +374,11 @@ private theorem deadFinal_spec : ∀ (ts : List Node) (e : ProofLog) (db : List 
           simp [Consistent, this]
         exact RupOk.id_conflict ((lookup_cons _ _ _ _).trans (ite_eq_left rfl)) hnd fun σ hσ hc =>
           hsem σ (lit_of hσ (by simp)) (lit_of hσ (by simp)) hc
-      obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr (fun v hv => by
-        obtain ⟨l, hl, rfl⟩ := vars_clause hv
+      obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr (fun _ hv => by
         simp only [ProofLog.push]
-        rcases List.mem_append.1 hl with hl | hl
-        · have := I.vars_negD hl; have := h.2.2.2.1; omega
-        · simp only [List.mem_singleton] at hl; subst hl; exact ht.S)
+        exact vars_clause_append
+          (fun _ hl => by have := I.vars_fixedLits hl; have := h.2.2.2.1; omega)
+          (by simp [ht.S]) hv)
       rw [push_push] at h₂
       obtain ⟨db', h', s', hd', hall, hv⟩ := deadFinal_spec ts _ _ h₂
         (fun u hu => (hts u (List.mem_cons_of_mem _ hu)).mono I (s₁.trans s₂)
@@ -448,32 +435,20 @@ private theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List
         simp only [List.any_eq_false, decide_eq_true_eq] at hany'
         exact hany' _ hb (hts ▸ hA)
       have hr : rup db (I.deadClause o.u.S)
-          (.neg :: o.tr.map (fun x => .id (dlook dl x.tgt.S)) ++ [.id o.succ]) = true := by
-        refine rup_clause ?_
-        rw [negate_deadClause]
-        have := RupOk.imps (db := db) (neg := (I.deadClause o.u.S).negate)
-          (K₀ := I.fixedLits ++ [(o.u.S, true)]) (rest := [.id o.succ])
-          (o.tr.map fun x => (Hint.id (dlook dl x.tgt.S), (x.tgt.S, false))) _ (fun l hl => hl)
-          ?_ ?_
-        · rw [List.map_map] at this; exact this
-        · intro y hy
-          obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hy
-          refine ⟨_, hdl _ (hdead x hx), nodup_termVar_normalize _, fun σ hσ hc => ?_⟩
-          have := I.holds_deadClause (I.consistent_fixed hσ) hc
-          simp [this]
-        · refine RupOk.id_conflict ho.succ (nodup_termVar_normalize _) fun σ hσ hc => ?_
-          have := I.succ_false hi (o := o)
-            (K := (o.tr.map fun x => (Hint.id (dlook dl x.tgt.S), (x.tgt.S, false))).map (·.2) ++
-              (I.fixedLits ++ [(o.u.S, true)])) (fun l hl => by simp [hl])
-            (fun x hx => by
-              simp only [List.mem_append, List.mem_map]; left; exact ⟨_, ⟨x, hx, rfl⟩, rfl⟩) hσ hc
-          have h2 := lit_of hσ (v := o.u.S) (b := true) (by simp)
-          simp [this] at h2
-      obtain ⟨h₁, s₁⟩ := Run.rup I h hr (fun v hv => by
-        obtain ⟨l, hl, rfl⟩ := vars_clause hv
-        rcases List.mem_append.1 hl with hl | hl
-        · have := I.vars_negD hl; have := h.2.2.2.1; omega
-        · simp only [List.mem_singleton] at hl; subst hl; exact ho.u.S)
+          (.neg :: o.tr.map (fun x => .id (dlook dl x.tgt.S)) ++ [.id o.succ]) = true :=
+        rup_dead_clause (D := I.fixedLits) (lit := (o.u.S, false)) (xs := o.tr)
+          (fun x => dlook dl x.tgt.S) (·.tgt.S)
+          (fun x hx => ⟨_, hdl _ (hdead x hx), fun _ hσ hc =>
+            holds_clause_negD_false (I.consistent_fixed hσ) hc⟩)
+          ⟨_, ho.succ, fun σ hσ hc => by
+            have := I.succ_false hi (o := o) (fun _ hl => by simp [hl])
+              (fun x hx => List.mem_append_left _ (List.mem_map.2 ⟨x, hx, rfl⟩)) hσ hc
+            have h2 := lit_of hσ (v := o.u.S) (b := true) (by simp [Std.Sat.Literal.negate])
+            simp [this] at h2⟩
+      obtain ⟨h₁, s₁⟩ := Run.rup I h hr (fun _ hv =>
+        vars_clause_append
+          (fun _ hl => by have := I.vars_fixedLits hl; have := h.2.2.2.1; omega)
+          (by simp [ho.u.S]) hv)
       obtain ⟨db', h', s', hd', hall, hv⟩ := deadLayer_spec hi os _ _ h₁
         (fun u hu => (hos u (List.mem_cons_of_mem _ hu)).mono I s₁ (by simp [ProofLog.push]))
         (hdl.mono I s₁) hL'
@@ -563,10 +538,6 @@ private theorem tgt_tau {o : Out} {b : Bool} (hb : b ∈ o.tr.map (·.val)) :
     exact ⟨y, List.mem_of_find?_eq_some hf, this, by simp [Out.tgt, hf],
       by simp [Out.tau, hf]⟩
 
-private theorem negate_remClause (i : ℕ) (b : Bool) :
-    (I.negD ++ [(i, !b)]).map Std.Sat.Literal.negate ++ [] = I.fixedLits ++ [(i, b)] := by
-  simp [List.map_append, negate_negD, Std.Sat.Literal.negate]
-
 /-- **A removal runs**: if every transition by `b` out of layer `r` leads to a refuted state, the
 refutations, the transitions and the at-least-one constraint of the layer give `D ⇒ xᵢ ≠ b` by
 RUP. -/
@@ -587,44 +558,21 @@ private theorem rup_rem {db : List (ℕ × PBConstr)} {V : ℕ} {next : List Nod
     have hys := hyx rfl
     rw [ht]
     exact hx.dead _ (dlook_mem (hx.cover _ hym (by rw [hys]; exact hall o ho)))
-  rw [show ∀ a b c : List Hint, (Hint.neg :: a) ++ b ++ c = .neg :: (a ++ (b ++ c)) from
-    fun a b c => by simp]
-  refine rup_clause ?_
-  rw [negate_remClause]
-  have h1 := RupOk.imps (db := db) (neg := (I.remClause r.i b).negate)
-    (K₀ := I.fixedLits ++ [(r.i, b)]) (rest := r.outs.map (fun o => .id (o.tau b)) ++ [.id r.alo])
-    (r.outs.map fun o => (Hint.id (dlook dl (o.tgt b).S), ((o.tgt b).S, false))) _
-    (fun l hl => hl) ?_ ?_
-  · rw [List.map_map] at h1; exact h1
-  · intro y hy
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hy
-    refine ⟨_, hdead o ho, nodup_termVar_normalize _, fun σ hσ hc => ?_⟩
-    have := I.holds_deadClause (I.consistent_fixed hσ) hc
-    simp [this]
-  have h2 := RupOk.imps (db := db) (neg := (I.remClause r.i b).negate)
-    (K₀ := (r.outs.map fun o => (Hint.id (dlook dl (o.tgt b).S), ((o.tgt b).S, false))).map
-      (·.2) ++ (I.fixedLits ++ [(r.i, b)])) (rest := [.id r.alo])
-    (r.outs.map fun o => (Hint.id (o.tau b), (o.u.S, false))) _ (fun l hl => hl) ?_ ?_
-  · rw [List.map_map] at h2; exact h2
-  · intro y hy
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hy
-    obtain ⟨z, hz, hzb, ht, hτ⟩ := htr o ho
-    obtain ⟨-, -, -, -, hzl⟩ := (hx.out o ho).tr z hz
-    refine ⟨_, by rw [hτ]; exact hzl, nodup_termVar_normalize _, fun σ hσ hc => ?_⟩
-    rw [hzb] at hc
-    have h3 := lit_of hσ (v := (o.tgt b).S) (b := false)
-      (by simp only [List.mem_append, List.mem_map]; left; exact ⟨_, ⟨o, ho, rfl⟩, rfl⟩)
-    rw [ht] at h3
-    have h4 := lit_of hσ (v := r.i) (b := b) (by simp)
-    cases hu : σ o.u.S
-    · simp [hu]
-    · simp [holds_trClause.1 hc hu h4] at h3
-  · refine I.rupOk_alo hx.lay.alo (fun m hm => by simp [hm]) fun u hu => ?_
-    rw [← hx.outs] at hu
-    obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hu
-    simp only [List.mem_append, List.mem_map]
-    left
-    exact ⟨_, ⟨o, ho, rfl⟩, rfl⟩
+  exact rup_rem_clause Node.S Out.u (fun o => dlook dl (o.tgt b).S) (·.tau b)
+    (fun o => (o.tgt b).S) hx.outs hdead
+    (fun o ho => by
+      obtain ⟨z, hz, hzb, ht, hτ⟩ := htr o ho
+      obtain ⟨-, -, -, -, hzl⟩ := (hx.out o ho).tr z hz
+      refine ⟨_, by rw [hτ]; exact hzl, fun σ hσ hc => ?_⟩
+      rw [hzb] at hc
+      have h3 := lit_of hσ (v := (o.tgt b).S) (b := false)
+        (List.mem_append_left _ (List.mem_map.2 ⟨o, ho, rfl⟩))
+      rw [ht] at h3
+      have h4 := lit_of hσ (v := r.i) (b := b) (by simp [Std.Sat.Literal.negate])
+      cases hu : σ o.u.S
+      · rfl
+      · simp [holds_trClause.1 hc hu h4] at h3)
+    hx.lay.alo
 
 private theorem remLayer_spec {next : List Node} {r : LayerRec} {A : List St}
     {dl : List (ℕ × ℕ)} : ∀ (bs : List Bool) (e : ProofLog) (db : List (ℕ × PBConstr)),
@@ -640,12 +588,9 @@ private theorem remLayer_spec {next : List Node} {r : LayerRec} {A : List St}
     have hlt : r.i < I.n := hx.lt
     by_cases hall : (r.outs.all fun o => I.succSt r.i o.u.st b ∉ A) = true
     · have hr := I.rup_rem hx (hbs b List.mem_cons_self) (by simpa using hall)
-      obtain ⟨h₁, s₁⟩ := Run.rup I h hr (fun v hv => by
-        obtain ⟨l, hl, rfl⟩ := vars_clause hv
-        rcases List.mem_append.1 hl with hl | hl
-        · have := I.vars_negD hl; have := h.2.2.2.1; omega
-        · simp only [List.mem_singleton] at hl; subst hl
-          have := h.2.2.2.1; simp; omega)
+      obtain ⟨h₁, s₁⟩ := Run.rup I h hr (fun _ hv => vars_clause_append
+        (fun _ hl => by have := I.vars_fixedLits hl; have := h.2.2.2.1; omega)
+        (by simp; have := h.2.2.2.1; omega) hv)
       obtain ⟨db', h', s', hys, hcov, hv⟩ := remLayer_spec bs _ _ h₁
         ⟨hx.lt, hx.lay.mono I s₁ (by simp [ProofLog.push]), hx.outs,
           fun o ho => (hx.out o ho).mono I s₁ (by simp [ProofLog.push]), hx.alive,
@@ -964,16 +909,11 @@ private theorem mem_run_removed_iff {j : ℕ} {b : Bool} :
     obtain ⟨y, hy, rfl, rfl⟩ := hm
     obtain ⟨hb, hj, hl⟩ := hys y hy
     refine ⟨hj, hb, fun ⟨σ, hσ, hσj, hfin⟩ => ?_⟩
-    have hc := I.holds_of_run h hl (fun x hx => by
-      obtain ⟨l, hl, rfl⟩ := vars_clause (mem_vars_of_mem_vars_normalize hx)
-      rcases List.mem_append.1 hl with hl | hl
-      · exact I.vars_negD hl
-      · simp only [List.mem_singleton] at hl; subst hl; exact hj) (I.holds_F_of_finalOk hfin)
-    rw [holds_normalize, remClause, holds_clause] at hc
-    obtain ⟨l, hl, hev⟩ := hc
-    rcases List.mem_append.1 hl with hl | hl
-    · simp [I.eval_negD (I.consistent_fixedLits_of_allowed hσ) l hl] at hev
-    · simp only [List.mem_singleton] at hl; subst hl; simp [hσj] at hev
+    have hc := I.holds_of_run h hl (fun _ hx => vars_clause_append (fun _ hl => I.vars_fixedLits hl)
+      (by simp [hj]) (mem_vars_of_mem_vars_normalize hx)) (I.holds_F_of_finalOk hfin)
+    rw [remClause] at hc
+    have hlit := holds_clause_negD_singleton (I.consistent_fixedLits_of_allowed hσ) hc
+    simp [hσj] at hlit
   · rintro ⟨hj, hb, hns⟩
     obtain ⟨k, hk⟩ := hcov j hj b hb ((I.forall_not_alive_iff hj hb).2 hns)
     exact List.mem_map.2 ⟨_, hk, rfl⟩
