@@ -66,7 +66,8 @@ The geometry agrees with traversal when consecutive darts have matching vertices
   let piece i := if (path i).2 then (D.route (path i).1).reverse else D.route (path i).1
   Fin.foldr n (fun i q => (piece i.castSucc).concat q) (piece (Fin.last n))
 
-private theorem dartSequenceRoute_zero {G : Graph} (D : PolygonalDrawing G)
+/-- The concatenation of a one-dart sequence is the oriented route of that dart. -/
+theorem dartSequenceRoute_zero {G : Graph} (D : PolygonalDrawing G)
     (path : Fin 1 → Dart G) :
     let d := path 0
     D.dartSequenceRoute path = if d.2 then (D.route d.1).reverse else D.route d.1 := by

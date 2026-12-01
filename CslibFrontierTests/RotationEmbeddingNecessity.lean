@@ -555,18 +555,38 @@ example :
   rw [he₀, he₁, hf false, hf true] at h
   exact ⟨D, hregular, by simpa only [← Bool.zero_eq_false, add_zero] using h⟩
 
--- The native equations cancel the crossing parity on an actual independent pair.
+-- Native acceptance gives simple routes and even parity on an actual independent pair.
 example :
     let G := subdivisionGraph disjointEdges
     let e : Fin G.edges.length := ⟨1, by decide⟩
     let f : Fin G.edges.length := ⟨3, by decide⟩
-    ∃ D : PolygonalDrawing G, D.HasRegularContacts ∧
-      (D.route e).intersectionParity (D.route f) = false := by
+    ∃ (D : PolygonalDrawing G) (r : RotationSystem G),
+      D.HasRegularContacts ∧ (∀ i, (D.route i).IsSimple) ∧ D.Realizes r ∧
+        (D.route e).intersectionParity (D.route f) = false := by
   dsimp only
   have hquery : query disjointEdges = true := by decide +kernel
-  obtain ⟨D, _, _, _, hregular, heven⟩ := exists_independently_even_reference_drawing hquery
-  refine ⟨D, hregular, heven _ _ ?_⟩
+  obtain ⟨D, r, _, _, _, hregular, hsimple, hreal, heven⟩ :=
+    exists_independently_even_reference_drawing hquery
+  refine ⟨D, r, hregular, hsimple, hreal, heven _ _ (by decide +kernel) (.inl ?_)⟩
   intro b c
   cases b <;> cases c <;> decide +kernel
+
+-- The two ends of an original loop give distinct subdivision edges at its prescribed vertex.
+example :
+    let G := subdivisionGraph fixedLoop
+    let a : Dart G := (⟨0, by decide⟩, false)
+    let b : Dart G := (⟨2, by decide⟩, true)
+    ∃ D : PolygonalDrawing G,
+      (D.route a.1).intersectionParity (D.route b.1) = false ∧
+      D.direction a = (referenceDrawing fixedLoop).direction a ∧
+      D.direction b = (referenceDrawing fixedLoop).direction b := by
+  dsimp only
+  have hquery : query fixedLoop = true := by decide +kernel
+  obtain ⟨D, _, _, _, hdir, _, _, _, heven⟩ := exists_independently_even_reference_drawing hquery
+  let a : Dart (subdivisionGraph fixedLoop) := (⟨0, by decide⟩, false)
+  let b : Dart (subdivisionGraph fixedLoop) := (⟨2, by decide⟩, true)
+  exact ⟨D, heven a.1 b.1 (by decide +kernel)
+    (.inr ⟨a.2, b.2, by decide +kernel, by decide +kernel⟩),
+    hdir a, hdir b⟩
 
 end CslibFrontierTests.RotationEmbeddingNecessity

@@ -7,10 +7,14 @@ Authors: Erik Demaine, OpenAI
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.IntersectionParity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RegularContacts
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRouteMoves
+public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Basic
 public import CslibFrontier.Foundations.Geometry.Polygonal.Perturbation
-public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SimplifyRoutes
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Germs
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Rotation
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.FrozenReference
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceCrossings
 import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
@@ -44,27 +48,17 @@ private theorem eval_between_line_ends (p : Route) (a b c d : ℂ)
   have hj : left.finish = p.start := hs.symm
   have hk : (left.concat p).finish = right.start :=
     (Route.endpoint_concat _ _ hj true).trans hf
-  let outer := Route.concatSegmentEquiv (left.concat p) right
-  let inner := Route.concatSegmentEquiv left p
-  obtain ⟨j, rfl⟩ := outer.surjective i
-  rcases j with j | j
-  · obtain ⟨k, rfl⟩ := inner.surjective j
-    rcases k with k | k
+  rcases Route.concat_eval_cases (left.concat p) right hk i with
+    ⟨j, hij, he⟩ | ⟨j, hij, he⟩
+  · rcases Route.concat_eval_cases left p hj j with ⟨k, hjk, hval⟩ | ⟨k, hjk, hval⟩
     · have hk0 : k.val = 0 := congrArg Fin.val (Fin.eq_zero k)
-      refine Or.inl ⟨?_, fun t => ?_⟩
-      · simpa only [outer, inner, Route.val_concatSegmentEquiv_inl] using hk0
-      · exact (Route.eval_concatSegmentEquiv _ _ hk (.inl (inner (.inl k))) t).trans
-          ((Route.eval_concatSegmentEquiv _ _ hj (.inl k) t).trans (Route.eval_line _ _ k t))
-    · refine Or.inr (Or.inl ⟨k, ?_, fun t => ?_⟩)
-      · simp only [outer, inner, Route.val_concatSegmentEquiv_inl, Route.val_concatSegmentEquiv_inr]
-        rfl
-      · exact (Route.eval_concatSegmentEquiv _ _ hk (.inl (inner (.inr k))) t).trans
-          (Route.eval_concatSegmentEquiv _ _ hj (.inr k) t)
-  · refine Or.inr (Or.inr ⟨?_, fun t => ?_⟩)
-    · simp only [outer, Route.val_concatSegmentEquiv_inr, Route.segments_concat,
-        show j.val = 0 from congrArg Fin.val (Fin.eq_zero j), Nat.add_zero]
-      rfl
-    · exact (Route.eval_concatSegmentEquiv _ _ hk (.inr j) t).trans (Route.eval_line _ _ j t)
+      exact Or.inl ⟨hij.trans (hjk.trans hk0),
+        fun t => (he t).trans ((hval t).trans (Route.eval_line _ _ k t))⟩
+    · exact Or.inr (Or.inl ⟨k, hij.trans hjk, fun t => (he t).trans (hval t)⟩)
+  · have hj0 : j.val = 0 := congrArg Fin.val (Fin.eq_zero j)
+    refine Or.inr (Or.inr ⟨?_, fun t => (he t).trans (Route.eval_line _ _ j t)⟩)
+    rw [hij, Route.segments_concat, hj0, Nat.add_zero]
+    rfl
 
 private theorem injective_points_between_line_ends (p : Route) (a d : ℂ)
     (hp : Function.Injective p.point) (hne : a ≠ d) (ha : a ∉ p.support) (hd : d ∉ p.support) :
@@ -205,6 +199,33 @@ private theorem im_ne_lineMap {a b : ℂ} (hab : a.im ≠ b.im) {t : ℝ} (ht : 
     smul_eq_mul] at h
   have hz : t * (b.im - a.im) = 0 := by linarith only [h]
   exact hab (sub_eq_zero.mp ((mul_eq_zero.mp hz).resolve_left ht)).symm
+
+private theorem reference_frozen_disjoint_open {I : FixedRotationInput} (hI : Valid I)
+    {e f : Fin (subdivisionGraph I).edges.length} (hef : e ≠ f)
+    (he : ((frame I).segments.getD e.val ((0, 0), false)).frozen = true)
+    (hf : ((frame I).segments.getD f.val ((0, 0), false)).frozen = true) :
+    let ref := referenceDrawing I
+    let a (i : Fin (subdivisionGraph I).edges.length) := ref.vertex (Dart.vertex (i, false))
+    let b (i : Fin (subdivisionGraph I).edges.length) := ref.vertex (Dart.vertex (i, true))
+    Disjoint (segment ℝ (a e) (b e)) (openSegment ℝ (a f) (b f)) := by
+  dsimp only
+  have stored (i : Fin (subdivisionGraph I).edges.length)
+      (hi : ((frame I).segments.getD i.val ((0, 0), false)).frozen = true) :
+      ((subdivide I)[i.val]'(by simpa only [subdivisionGraph, List.length_map] using
+        i.isLt)).frozen = true := by
+    have hindex : i.val < (subdivide I).length := by
+      simpa only [subdivisionGraph, List.length_map] using i.isLt
+    simpa only [frame, List.getD_eq_getElem _ _ hindex] using hi
+  refine Set.disjoint_left.mpr fun z hz hw => ?_
+  rw [segment_eq_image_lineMap] at hz
+  rw [openSegment_eq_image_lineMap] at hw
+  obtain ⟨s, hs, hsz⟩ := hz
+  obtain ⟨t, ht, htz⟩ := hw
+  have hval : ((referenceDrawing I).route e).eval 0 s = ((referenceDrawing I).route f).eval 0 t :=
+    (Route.eval_line _ _ _ _).trans ((hsz.trans htz.symm).trans (Route.eval_line _ _ _ _).symm)
+  obtain ⟨_, c, _, hc, _⟩ := referenceDrawing_frozen_edge_contacts hI e f hef
+    (stored e he) (stored f hf) 0 0 hs ⟨ht.1.le, ht.2.le⟩ hval
+  exact Route.not_atEnd_of_mem_Ioo _ 0 ht c hc
 
 /-- Realize the prescribed horizontal ray-parity moves by a drawing with regular contacts.
 The frozen routes and declared vertices stay fixed, and all outgoing germs keep
@@ -464,12 +485,6 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
     obtain ⟨hb, hs⟩ := stub_mem x hx
     have hne : x.1.val ≠ e.val := fun h => x.1.property (h ▸ e.property)
     exact hlocal (center x) (hvertexMem (x.1.val, x.2)) x.1.val e.val hne z hb hs (kept_mem e he)
-  have stored_frozen (e : {e : E // frozen e}) :
-      ((subdivide I)[e.val.val]'(by
-        simpa only [G, subdivisionGraph, List.length_map] using e.val.isLt)).frozen = true := by
-    have hi : e.val.val < (subdivide I).length := by
-      simpa only [G, subdivisionGraph, List.length_map] using e.val.isLt
-    simpa only [frozen, frame, List.getD_eq_getElem _ _ hi] using e.property
   have fix_disjoint (k l : Fixed) (hne : k ≠ l) : Disjoint (closed (.inr k)) (inside (.inr l)) := by
     refine Set.disjoint_left.mpr fun z hz hw => ?_
     rcases k with x | e <;> rcases l with y | f
@@ -493,16 +508,8 @@ theorem exists_reference_drawing_with_regular_move_contacts {I : FixedRotationIn
       exact port_ne y (left_mem_openSegment_iff.mp hw)
     · change z ∈ segment ℝ (a e.val) (b e.val) at hz
       change z ∈ openSegment ℝ (a f.val) (b f.val) at hw
-      rw [segment_eq_image_lineMap] at hz
-      rw [openSegment_eq_image_lineMap] at hw
-      obtain ⟨s, hs, hsz⟩ := hz
-      obtain ⟨t, ht, htz⟩ := hw
       have hef : e.val ≠ f.val := fun h => hne (congrArg Sum.inr (Subtype.ext h))
-      have hval : (ref.route e.val).eval 0 s = (ref.route f.val).eval 0 t :=
-        (Route.eval_line _ _ _ _).trans ((hsz.trans htz.symm).trans (Route.eval_line _ _ _ _).symm)
-      obtain ⟨_, c, _, hc, _⟩ := referenceDrawing_frozen_edge_contacts hI e.val f.val hef
-        (stored_frozen e) (stored_frozen f) 0 0 hs ⟨ht.1.le, ht.2.le⟩ hval
-      exact Route.not_atEnd_of_mem_Ioo _ 0 ht c hc
+      exact Set.disjoint_left.mp (reference_frozen_disjoint_open hI hef e.property f.property) hz hw
   have positive_bends (e : Free) : 0 < (q e).bends := by
     have hcount : 2 ≤ (q e).bends + 1 := hpCount e
     omega
@@ -890,9 +897,7 @@ theorem exists_reference_drawing_with_move_intersectionParity {I : FixedRotation
     x = (x + y) + y := by rw [add_assoc, BooleanRing.add_self, add_zero]
     _ = _ := by rw [hcompare]; ac_rfl
 
-/-- A successful fixed-rotation query gives a regular drawing in which every independent
-edge pair crosses evenly. Frozen routes remain literal and outgoing rays are preserved. -/
-theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
+private theorem exists_regular_independently_even_reference_drawing {I : FixedRotationInput}
     (hquery : query I = true) :
     let G := subdivisionGraph I
     let ref := referenceDrawing I
@@ -923,5 +928,65 @@ theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
   rcases lt_or_gt_of_ne hef with hlt | hlt
   · exact (Route.intersectionParity_symm _ _).trans (sorted f e hlt (fun b c h => hsep c b h.symm))
   · exact sorted e f hlt hsep
+
+private theorem frozen_at_prescribed_vertex {I : FixedRotationInput} (hI : Valid I)
+    (d : Dart (subdivisionGraph I)) (hd : (I.orders.getD d.vertex none).isSome = true) :
+    ((frame I).segments.getD d.1.val ((0, 0), false)).frozen = true := by
+  have hv : d.vertex < I.graph.vertices.length := by
+    by_contra! h
+    rw [List.getD_eq_default _ _ (hI.2.2.1 ▸ h)] at hd
+    cases hd
+  let a := (subdivisionDartEquiv I d.vertex hv).symm ⟨d, rfl⟩
+  have ha : subdivisionDart I a.val = d := subdivisionDart_subdivisionDartEquiv_symm I _ hv _
+  have hindex : d.1.val < (subdivide I).length := by
+    simpa only [subdivisionGraph, List.length_map] using d.1.isLt
+  rw [frame, List.getD_eq_getElem _ _ hindex]
+  exact (frozen_iff_exists_subdivisionDart I d.1).mpr
+    ⟨a.val, congrArg Prod.fst ha.symm, by rwa [a.property]⟩
+
+/-- A successful fixed-rotation query gives a regular drawing with simple routes and a
+realized clockwise rotation. Independent edges and distinct edges incident to a vertex
+with a prescribed order cross evenly. Reference vertices, frozen routes, and outgoing
+directions are preserved. -/
+theorem exists_independently_even_reference_drawing {I : FixedRotationInput}
+    (hquery : query I = true) :
+    let G := subdivisionGraph I
+    let ref := referenceDrawing I
+    ∃ (D : PolygonalDrawing G) (r : RotationSystem G), D.vertex = ref.vertex ∧
+      (∀ e : Fin G.edges.length, ((frame I).segments.getD e.val ((0, 0), false)).frozen = true →
+        D.route e = ref.route e) ∧
+      (∀ d, D.direction d = ref.direction d) ∧
+      D.HasRegularContacts ∧ (∀ e, (D.route e).IsSimple) ∧ D.Realizes r ∧
+      D.EvenCrossings (fun v => (I.orders.getD v none).isSome = true) := by
+  have hI := ((query_eq_true_iff_exists_frozen_moves I).mp hquery).1
+  obtain ⟨D, hD, hfixed, hgerm, hregular, heven⟩ :=
+    exists_regular_independently_even_reference_drawing hquery
+  obtain ⟨E, hE, hreg, hs, hkeep, hgerm', hparity⟩ := hregular.exists_simple_routes
+  have hkept (e : Fin (subdivisionGraph I).edges.length)
+      (he : ((frame I).segments.getD e.val ((0, 0), false)).frozen = true) :
+      E.route e = (referenceDrawing I).route e := by
+    have hsimple : (D.route e).IsSimple := by
+      rw [hfixed e he]
+      exact referenceDrawing_simple hI e
+    exact (hkeep e hsimple).trans (hfixed e he)
+  let hdir := hreg.directions_injective hs
+  refine ⟨E, E.rotationOfDirections hdir, hE.trans hD, hkept, ?_, hreg, hs,
+    E.realizes_rotationOfDirections (fun d => (hs d.1).germ_ne_zero d.2) hdir, ?_⟩
+  · rintro ⟨e, side⟩
+    obtain ⟨a, ha, heq⟩ := hgerm' e side
+    obtain ⟨b, hb, hdq⟩ := hgerm e side
+    simp only [PolygonalDrawing.direction, PolygonalDrawing.germ, heq, hdq, Complex.real_smul,
+      Complex.arg_ofReal_mul ha, Complex.arg_ofReal_mul hb]
+  · intro e f hef hpair
+    rcases hpair with hsep | ⟨b, c, hv, hm⟩
+    · exact (hparity e f hef).trans (heven e f hsep)
+    have hfa := frozen_at_prescribed_vertex hI (e, b) hm
+    have hfb := frozen_at_prescribed_vertex hI (f, c) (hv ▸ hm)
+    rw [hkept _ hfa, hkept _ hfb]
+    change (Route.line _ _).intersectionParity (Route.line _ _) = false
+    rw [Route.intersectionParity_line_line, decide_eq_false_iff_not]
+    rintro ⟨z, hz, hw⟩
+    exact Set.disjoint_left.mp (reference_frozen_disjoint_open hI hef hfa hfb)
+      (openSegment_subset_segment ℝ _ _ hz) hw
 
 end Cslib.Complexity.Graph.RotationRecognition
