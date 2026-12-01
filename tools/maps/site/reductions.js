@@ -131,7 +131,7 @@
           ev.preventDefault();
           state.to = a.dataset.setTo;
           updatePathfinder();
-          highlightGraph();
+          syncPathGraph();
           syncHash();
         };
       });
@@ -163,13 +163,13 @@
     });
   }
 
-  fromSel.onchange = () => { state.from = fromSel.value; updatePathfinder(); highlightGraph(); syncHash(); };
-  toSel.onchange = () => { state.to = toSel.value; updatePathfinder(); highlightGraph(); syncHash(); };
+  fromSel.onchange = () => { state.from = fromSel.value; updatePathfinder(); syncPathGraph(); syncHash(); };
+  toSel.onchange = () => { state.to = toSel.value; updatePathfinder(); syncPathGraph(); syncHash(); };
   explicitChk.onchange = () => { state.explicitOnly = explicitChk.checked; updatePathfinder(); renderGraph(); syncHash(); };
   document.getElementById("swap-btn").onclick = () => {
     [state.from, state.to] = [state.to, state.from];
     updatePathfinder();
-    highlightGraph();
+    syncPathGraph();
     syncHash();
   };
 
@@ -201,10 +201,31 @@
 
   // ---- Layered SVG Reduction Graph --------------------------------------------------------
   const graphEl = document.getElementById("red-graph");
+  const graphNoteEl = document.getElementById("red-graph-note");
+  let renderedNodes = new Set();
 
   function matchesClass(p) {
     if (!state.cls) return true;
     return p.classes.some((c) => c.startsWith(state.cls));
+  }
+
+  function matchesProblemQuery(p, q) {
+    if (!q) return true;
+    return p.id.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) ||
+      p.encoding.toLowerCase().includes(q) || p.classes.join(" ").toLowerCase().includes(q) ||
+      p.module.toLowerCase().includes(q);
+  }
+
+  function syncClassChips() {
+    chipHost.querySelectorAll("button").forEach((x) => {
+      x.setAttribute("aria-pressed", String(x.dataset.cls === state.cls));
+    });
+  }
+
+  function syncPathGraph() {
+    const needRerender = activePath.some((e) => !renderedNodes.has(e.from) || !renderedNodes.has(e.to));
+    if (needRerender) renderGraph();
+    else highlightGraph();
   }
 
   function renderGraph() {
@@ -229,21 +250,37 @@
       if (!seenNode.has(e.to)) { seenNode.add(e.to); nodeIds.push(e.to); }
     });
     if (!nodeIds.length) {
+      renderedNodes = new Set();
+      if (graphNoteEl) graphNoteEl.hidden = true;
       graphEl.innerHTML = `<p class="empty">No reduction edges match this filter (inspect complete problems in the table below).</p>`;
       return;
     }
 
-    // Cap graph at top 60 most-connected nodes so labels always stay crisp and legible.
+    // Cap graph at top 60 most-connected nodes (plus any active path inside this filter) so labels stay crisp.
     const deg = {};
     uniqueEdges.forEach((e) => { deg[e.from] = (deg[e.from] || 0) + 1; deg[e.to] = (deg[e.to] || 0) + 1; });
     const keepSet = new Set(
       nodeIds.sort((a, b) => (deg[b] || 0) - (deg[a] || 0) || a.localeCompare(b)).slice(0, 60)
     );
-    activePath.forEach((e) => { keepSet.add(e.from); keepSet.add(e.to); });
+    activePath.forEach((e) => {
+      if (seenNode.has(e.from) && seenNode.has(e.to)) {
+        keepSet.add(e.from);
+        keepSet.add(e.to);
+      }
+    });
     const gEdges = uniqueEdges.filter((e) => keepSet.has(e.from) && keepSet.has(e.to));
     const gNodes = [...keepSet];
+    renderedNodes = new Set(gNodes);
+    if (graphNoteEl) {
+      if (gNodes.length < nodeIds.length) {
+        graphNoteEl.textContent = `Showing ${M.int(gNodes.length)} of ${M.int(nodeIds.length)} connected problems (top 60 by degree plus active path). Use class filters, the pathfinder, or the table below to inspect all problems.`;
+        graphNoteEl.hidden = false;
+      } else {
+        graphNoteEl.hidden = true;
+      }
+    }
 
-    // Greedy cycle-aware BFS depth assignment from roots (`SAT`, `ThreeSAT`, `STCON`, zero in-degree).
+    // Greedy cycle-aware BFS depth assignment from roots (`SAT`, `STCON`, zero in-degree).
     const inDeg = Object.fromEntries(gNodes.map((n) => [n, 0]));
     const adj = Object.fromEntries(gNodes.map((n) => [n, []]));
     gEdges.forEach((e) => { inDeg[e.to]++; adj[e.from].push(e.to); });
@@ -262,23 +299,25 @@
     }
     gNodes.forEach((n) => { if (!(n in layer)) layer[n] = 0; });
 
-    // Split overly wide layers into neat rows so no row exceeds 9 nodes.
+    // Split overly wide layers into rows of at most 7 nodes so slot width (156px) stays well above max rect width (134px).
     const buckets = [];
     const maxL = Math.max(0, ...Object.values(layer));
     for (let l = 0; l <= maxL; l++) {
       const row = gNodes.filter((n) => layer[n] === l).sort((a, b) => (deg[b] || 0) - (deg[a] || 0) || a.localeCompare(b));
-      for (let i = 0; i < row.length; i += 8) buckets.push(row.slice(i, i + 8));
+      for (let i = 0; i < row.length; i += 7) buckets.push(row.slice(i, i + 7));
     }
 
     const W = 1140;
-    const rowH = 54;
-    const H = Math.max(150, buckets.length * rowH + 36);
+    const padX = 24;
+    const rowH = 56;
+    const topY = 46;
+    const H = Math.max(170, buckets.length * rowH + topY + 12);
     const coords = {};
     buckets.forEach((row, r) => {
-      const y = 28 + r * rowH;
+      const y = topY + r * rowH;
       row.forEach((id, i) => {
-        const x = 70 + ((i + 0.5) / row.length) * (W - 140);
-        const w = Math.min(132, Math.max(58, id.length * 6.8 + 18));
+        const x = padX + ((i + 0.5) / row.length) * (W - padX * 2);
+        const w = Math.min(134, Math.max(58, id.length * 6.8 + 18));
         coords[id] = { x, y, w, h: 24 };
       });
     });
@@ -298,9 +337,16 @@
       const y1 = a.y + (down ? a.h / 2 : -a.h / 2);
       const y2 = b.y + (down ? -b.h / 2 : b.h / 2);
       const midY = (y1 + y2) / 2;
-      const d = a.y === b.y
-        ? `M${a.x.toFixed(1)},${(a.y - a.h / 2).toFixed(1)} Q${((a.x + b.x) / 2).toFixed(1)},${(a.y - 28).toFixed(1)} ${b.x.toFixed(1)},${(b.y - b.h / 2).toFixed(1)}`
-        : `M${a.x.toFixed(1)},${y1.toFixed(1)} C${a.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${y2.toFixed(1)}`;
+      let d;
+      if (a.y === b.y) {
+        // Offset left-to-right above and right-to-left below so reciprocal same-row edges stay distinct inside the viewBox.
+        const goRight = b.x >= a.x;
+        const ey = a.y + (goRight ? -a.h / 2 : a.h / 2);
+        const cy = a.y + (goRight ? -34 : 34);
+        d = `M${a.x.toFixed(1)},${ey.toFixed(1)} Q${((a.x + b.x) / 2).toFixed(1)},${cy.toFixed(1)} ${b.x.toFixed(1)},${ey.toFixed(1)}`;
+      } else {
+        d = `M${a.x.toFixed(1)},${y1.toFixed(1)} C${a.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${y2.toFixed(1)}`;
+      }
       const dash = e.explicit ? "" : ' stroke-dasharray="4,3"';
       svg += `<path class="g-edge" data-from="${M.esc(e.from)}" data-to="${M.esc(e.to)}" d="${d}" ` +
         `fill="none" stroke="var(--axis)" stroke-width="1.35"${dash} marker-end="url(#red-arr)" ` +
@@ -322,16 +368,23 @@
     svg += "</svg>";
     graphEl.innerHTML = svg;
 
+    const activateNode = (id, shiftKey) => {
+      if (shiftKey && connectedIds.includes(id)) {
+        state.to = id;
+        updatePathfinder();
+        syncPathGraph();
+        syncHash();
+      } else {
+        pickProblem(id);
+      }
+    };
     graphEl.querySelectorAll(".g-node").forEach((g) => {
-      g.onclick = (ev) => {
-        const id = g.dataset.id;
-        if (ev.shiftKey && connectedIds.includes(id)) {
-          state.to = id;
-          updatePathfinder();
-          highlightGraph();
-          syncHash();
-        } else {
-          pickProblem(id);
+      const id = g.dataset.id;
+      g.onclick = (ev) => activateNode(id, ev.shiftKey);
+      g.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          activateNode(id, ev.shiftKey);
         }
       };
     });
@@ -443,14 +496,17 @@
       a.onclick = (ev) => { ev.preventDefault(); pickProblem(a.dataset.jump); };
     });
     const fb = detailEl.querySelector("#set-from-btn");
-    if (fb) fb.onclick = (ev) => { ev.preventDefault(); state.from = p.id; updatePathfinder(); highlightGraph(); syncHash(); };
+    if (fb) fb.onclick = (ev) => { ev.preventDefault(); state.from = p.id; updatePathfinder(); syncPathGraph(); syncHash(); };
     const tb = detailEl.querySelector("#set-to-btn");
-    if (tb) tb.onclick = (ev) => { ev.preventDefault(); state.to = p.id; updatePathfinder(); highlightGraph(); syncHash(); };
+    if (tb) tb.onclick = (ev) => { ev.preventDefault(); state.to = p.id; updatePathfinder(); syncPathGraph(); syncHash(); };
   }
 
   function renderEncDetail(enc) {
     if (!enc) { detailEl.innerHTML = `<p class="empty">Select an encoding record to inspect.</p>`; return; }
-    const users = problems.filter((p) => p.encoding && p.encoding.includes(enc.name));
+    const users = problems.filter((p) =>
+      p.encStruct === enc.name ||
+      (p.encoding && p.encoding.split(/[\s()]+/).includes(enc.name))
+    );
     let html = `<h3><code>${M.esc(enc.name)}</code></h3>` +
       `<div class="small">Record type: <code>${M.esc(enc.struct)}</code>${enc.params ? ` · params: <code>${M.esc(enc.params)}</code>` : ""}</div>` +
       `<div class="links"><a href="${M.esc(enc.apiHref)}">API declaration</a>` +
@@ -473,13 +529,7 @@
   function renderList() {
     const q = state.q.trim().toLowerCase();
     if (state.mode === "problems") {
-      const rows = problems.filter((p) => {
-        if (!matchesClass(p)) return false;
-        if (!q) return true;
-        return p.id.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) ||
-          p.encoding.toLowerCase().includes(q) || p.classes.join(" ").toLowerCase().includes(q) ||
-          p.module.toLowerCase().includes(q);
-      });
+      const rows = problems.filter((p) => matchesClass(p) && matchesProblemQuery(p, q));
       countEl.textContent = `${M.int(rows.length)} of ${M.int(problems.length)} problems`;
       if (rows.length && !rows.some((r) => r.id === state.prob)) state.prob = rows[0].id;
       listEl.innerHTML = `<table><thead><tr><th>Problem</th><th>Class</th><th>Encoding</th><th class="r">In/Out</th></tr></thead><tbody>` +
@@ -494,7 +544,7 @@
       listEl.querySelectorAll("tbody tr").forEach((tr) => {
         tr.onclick = () => pickProblem(tr.dataset.id);
       });
-      renderProblemDetail(probById[state.prob] || rows[0]);
+      renderProblemDetail(rows.find((r) => r.id === state.prob) || rows[0]);
     } else {
       const rows = encodings.filter((e) => {
         if (!q) return true;
@@ -513,16 +563,28 @@
       listEl.querySelectorAll("tbody tr").forEach((tr) => {
         tr.onclick = () => { state.enc = tr.dataset.enc; renderList(); syncHash(); };
       });
-      renderEncDetail(encByName[state.enc] || rows[0]);
+      renderEncDetail(rows.find((r) => r.name === state.enc) || rows[0]);
     }
   }
 
   function pickProblem(id) {
     if (!M.has(probById, id)) return;
+    const p = probById[id];
+    let graphDirty = false;
+    if (state.cls && !matchesClass(p)) {
+      state.cls = "";
+      syncClassChips();
+      graphDirty = true;
+    }
+    if (state.q && !matchesProblemQuery(p, state.q.trim().toLowerCase())) {
+      state.q = "";
+      qInput.value = "";
+    }
     state.prob = id;
     if (state.mode !== "problems") { state.mode = "problems"; syncModeButtons(); }
     renderList();
-    highlightGraph();
+    if (graphDirty) renderGraph();
+    else syncPathGraph();
     syncHash();
   }
 
@@ -549,18 +611,26 @@
     });
   }
 
-  // Restore hash state.
-  const h = M.getHash();
-  if (h.mode === "encodings") state.mode = "encodings";
-  if (h.prob && M.has(probById, h.prob)) state.prob = h.prob;
-  if (h.enc && M.has(encByName, h.enc)) state.enc = h.enc;
-  if (h.from && connectedIds.includes(h.from)) state.from = h.from;
-  if (h.to && connectedIds.includes(h.to)) state.to = h.to;
-  if (h.cls) state.cls = h.cls;
-  if (h.q) { state.q = h.q; qInput.value = h.q; }
-  syncModeButtons();
-  chipHost.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cls === state.cls)));
-  updatePathfinder();
-  renderGraph();
-  renderList();
+  const validClasses = new Set(classBuckets.map(([val]) => val));
+  const defaultFrom = state.from;
+  const defaultTo = state.to;
+  function applyHash() {
+    const h = M.getHash();
+    state.mode = h.mode === "encodings" ? "encodings" : "problems";
+    state.prob = (h.prob && M.has(probById, h.prob)) ? h.prob : (problems[0] ? problems[0].id : "");
+    state.enc = (h.enc && M.has(encByName, h.enc)) ? h.enc : (encodings[0] ? encodings[0].name : "");
+    state.from = (h.from && connectedIds.includes(h.from)) ? h.from : defaultFrom;
+    state.to = (h.to && connectedIds.includes(h.to)) ? h.to : defaultTo;
+    state.cls = (h.cls && validClasses.has(h.cls)) ? h.cls : "";
+    state.q = h.q || "";
+    qInput.value = state.q;
+    syncModeButtons();
+    syncClassChips();
+    updatePathfinder();
+    renderGraph();
+    renderList();
+  }
+
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
 })();

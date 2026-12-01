@@ -55,6 +55,12 @@ _REDUCTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 _LEVIN_RED_RE = re.compile(r"\bLevinReduction\s+([A-Za-z0-9_.']+)\s+([A-Za-z0-9_.']+)")
 # Reduction call inside proof body: e.g. `ThreeSAT_npHard.mono ...` or `polyTimeReducible_X_Y`.
 _PROOF_HARD_CALL_RE = re.compile(r"\b([A-Z][A-Za-z0-9_']*?)_(npHard|coNPHard|pspaceHard|nlHard|pHard|sharpPHard|sharpPMetricHard)\b")
+# Start of the next top-level Lean declaration, docstring, attribute, or scope command (column 0).
+_NEXT_TOP_LEVEL_RE = re.compile(
+    r"\n(?:/--|/-!|@\[|(?:public|private|protected|noncomputable|partial|unsafe|scoped|local)\s+"
+    r"|(?:theorem|lemma|def|abbrev|structure|inductive|class|instance|example|axiom|opaque|"
+    r"enc_structure|namespace|section|end|open|variable|universe|attribute|set_option|#)\b)"
+)
 
 _THM_HEADER_RE = re.compile(
     r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(theorem|def)\s+"
@@ -492,10 +498,13 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                         "line": lno,
                         "apiHref": api_href,
                     })
-                    # Inspect the immediately following proof snippet (≤ 350 chars) to see which
-                    # earlier `Src_npHard` theorem this hardness proof chains through!
+                    # Inspect the immediately following proof snippet (≤ 420 chars), bounded at the
+                    # start of the next top-level declaration so adjacent theorems cannot leak in.
                     if not is_complete:
                         proof_snip = text[tm.end(): tm.end() + 420]
+                        stop = _NEXT_TOP_LEVEL_RE.search(proof_snip)
+                        if stop:
+                            proof_snip = proof_snip[:stop.start()]
                         for pm in _PROOF_HARD_CALL_RE.finditer(proof_snip):
                             src_prob = pm.group(1)
                             if src_prob != prob and src_prob not in _GENERIC_VARS:

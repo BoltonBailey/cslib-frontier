@@ -297,6 +297,7 @@ def extract(repo: Path, doc_index: common.DocIndex, guide_links: dict[str, dict]
             strict: bool = True) -> dict:
     """Compute live model counts and verify every simulation/equivalence bridge theorem."""
     models: list[dict] = []
+    covered_file_thms: dict[Path, int] = {}
     for spec in MODEL_SPECS:
         prim = repo / spec["primaryModule"]
         if strict and not prim.is_file():
@@ -319,6 +320,7 @@ def extract(repo: Path, doc_index: common.DocIndex, guide_links: dict[str, dict]
             t, d = common.count_public_decls(txt)
             thms += t
             defs += d
+            covered_file_thms[fp] = t
             if not guide:
                 g = guide_links.get(str(fp.relative_to(repo)))
                 if g:
@@ -381,8 +383,8 @@ def extract(repo: Path, doc_index: common.DocIndex, guide_links: dict[str, dict]
             "models": len(models),
             "bridges": len(bridges),
             "bidirectional": sum(1 for b in bridges if b["bidirectional"]),
-            "modulesCovered": sum(m["modules"] for m in models),
-            "theoremsCovered": sum(m["theorems"] for m in models),
+            "modulesCovered": len(covered_file_thms),
+            "theoremsCovered": sum(covered_file_thms.values()),
             "frozenEntries": sum(frozen.values()),
         },
     }

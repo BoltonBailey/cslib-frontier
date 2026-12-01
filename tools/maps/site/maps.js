@@ -23,6 +23,7 @@ const M = (() => {
   const int = (v) => Math.round(v || 0).toLocaleString("en-US");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inlineCode = (s) => esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>");
   const when = (t) => t
     ? new Date(t * 1000).toLocaleString("en-US",
         { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC"
@@ -79,7 +80,9 @@ const M = (() => {
         `<a class="ext-link" href="${href}">${lbl}</a>`
       ).join("") +
       `</nav><button class="theme-toggle" type="button" aria-label="Toggle light or dark theme">◐ Theme</button></div>`;
-    document.body.prepend(h);
+    const topbar = document.getElementById("csf-topbar");
+    if (topbar) topbar.after(h);
+    else document.body.prepend(h);
 
     h.querySelector(".theme-toggle").addEventListener("click", () => {
       const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark");
@@ -93,7 +96,7 @@ const M = (() => {
     f.className = "page";
     const shortSha = meta.sha.slice(0, 12);
     f.innerHTML =
-      `Generated from <a href="${meta.repoUrl}/commit/${esc(meta.sha)}"><code>${esc(shortSha)}</code></a> ` +
+      `Generated from <a href="${esc(meta.repoUrl)}/commit/${esc(meta.sha)}"><code>${esc(shortSha)}</code></a> ` +
       `(${esc(when(meta.time))}) by <code>tools/maps/build.py</code>. ` +
       (meta.hasIndex
         ? "Declaration anchors verified against the doc-gen4 declaration index."
@@ -133,10 +136,12 @@ const M = (() => {
     tip.style.display = "block";
     const w = tip.offsetWidth, h = tip.offsetHeight;
     let left = x + 14, top = y + 14;
+    const barEl = document.getElementById("csf-topbar");
+    const minTop = (barEl ? barEl.offsetHeight : 0) + 8;
     if (left + w > window.innerWidth - 8) left = x - w - 14;
     if (top + h > window.innerHeight - 8) top = y - h - 14;
     tip.style.left = Math.max(8, left) + "px";
-    tip.style.top = Math.max(8, top) + "px";
+    tip.style.top = Math.max(minTop, top) + "px";
   }
   const hideTip = () => { tip.style.display = "none"; };
   document.addEventListener("mousemove", (ev) => {
@@ -146,7 +151,7 @@ const M = (() => {
   });
 
   return {
-    data, meta, colorAt, has, safeHttpUrl, int, esc, when, source, tree, issue, resultHref,
+    data, meta, colorAt, has, safeHttpUrl, int, esc, inlineCode, when, source, tree, issue, resultHref,
     tiles, pill, header, getHash, setHash, showTip, hideTip,
   };
 })();

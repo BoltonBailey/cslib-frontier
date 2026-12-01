@@ -98,7 +98,7 @@ _DOMAIN_RULES: list[tuple[str, tuple[str, ...]]] = [
                "lubymis", "adjacencylist", "chaincover", "csr", "hamiltonian")),
 ]
 
-_MAIN_DECL_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.']*)`")
+_MAIN_DECL_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.₀-₉'?]*)`")
 _PUB_THM_RE = re.compile(
     r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?theorem\s+([A-Za-z_][A-Za-z0-9_.']*)",
     re.MULTILINE,
@@ -171,20 +171,19 @@ def _classify_domain(pkg: str, title: str) -> str:
 def _human_name(pkg: str) -> str:
     leaf = pkg.rsplit("/", 1)[-1]
     # Keep well-known acronyms intact, insert spaces in CamelCase.
+    special = {
+        "TwoSAT": "2-SAT", "ThreeSum": "3SUM", "VanEmdeBoas": "van Emde Boas Tree",
+        "BPlusTree": "B+ Tree", "BTree": "B-Tree", "AVLTree": "AVL Tree",
+        "CountMin": "Count-Min Sketch", "LubyMIS": "Luby MIS", "MaxCut": "Max-Cut",
+        "MaxDicut": "Max-Dicut", "MaxFlow": "Max-Flow", "MaxTwoSAT": "Max-2-SAT",
+        "FkEstimator": "F_k Moment Estimator", "KServer": "k-Server", "KCenter": "k-Center",
+        "OptimalBST": "Optimal BST", "PseudoBoolean": "VeriPB Pseudo-Boolean",
+    }
+    if leaf in special:
+        return special[leaf]
     if leaf.isupper() or leaf in ("CDCL", "DPLL", "LRAT", "CYK", "DFS", "KMP", "TSP", "AKS",
-                                  "PPSZ", "PPZ", "CSR", "AMS", "CRDT", "ABD", "TwoSAT", "ThreeSum",
-                                  "VanEmdeBoas", "BPlusTree", "BTree", "AVLTree", "CountMin",
-                                  "LubyMIS", "MaxCut", "MaxDicut", "MaxFlow", "MaxTwoSAT",
-                                  "FkEstimator", "KServer", "KCenter", "OptimalBST"):
-        special = {
-            "TwoSAT": "2-SAT", "ThreeSum": "3SUM", "VanEmdeBoas": "van Emde Boas Tree",
-            "BPlusTree": "B+ Tree", "BTree": "B-Tree", "AVLTree": "AVL Tree",
-            "CountMin": "Count-Min Sketch", "LubyMIS": "Luby MIS", "MaxCut": "Max-Cut",
-            "MaxDicut": "Max-Dicut", "MaxFlow": "Max-Flow", "MaxTwoSAT": "Max-2-SAT",
-            "FkEstimator": "F_k Moment Estimator", "KServer": "k-Server", "KCenter": "k-Center",
-            "OptimalBST": "Optimal BST", "PseudoBoolean": "VeriPB Pseudo-Boolean",
-        }
-        return special.get(leaf, leaf)
+                                  "PPSZ", "PPZ", "CSR", "AMS", "CRDT", "ABD"):
+        return leaf
     spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", leaf)
     spaced = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", spaced)
     return spaced
@@ -243,11 +242,14 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
 
         prim_rel = str(primary.relative_to(repo))
         prim_txt = primary.read_text(encoding="utf-8", errors="replace")
-        title, summary, main_res = common.parse_module_header(prim_txt)
+        title, summary, prim_res = common.parse_module_header(prim_txt)
+        main_res: list[tuple[str, str]] = [(b, prim_rel) for b in prim_res]
+        texts_by_rel: dict[str, str] = {prim_rel: prim_txt}
 
         for p in paths:
             rel = str(p.relative_to(repo))
             txt = prim_txt if p == primary else p.read_text(encoding="utf-8", errors="replace")
+            texts_by_rel[rel] = txt
             tc, dc = common.count_public_decls(txt)
             thm_count += tc
             def_count += dc
@@ -268,11 +270,12 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
                 if not summary and s2:
                     summary = s2
                 if len(main_res) < 4 and r2:
-                    main_res.extend(r2[: 4 - len(main_res)])
+                    main_res.extend((b, rel) for b in r2[: 4 - len(main_res)])
 
-        # Resolve up to 5 headline theorem bullets (falling back to public theorems in `primary`).
+        # Resolve up to 5 headline theorem bullets against their defining module in the package
+        # (falling back to public theorems in `primary`).
         seen_hl: set[str] = set()
-        for bullet in main_res[:6]:
+        for bullet, src_rel in main_res[:6]:
             dm = _MAIN_DECL_RE.search(bullet)
             if not dm:
                 continue
@@ -283,13 +286,22 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             desc = re.sub(r"\s+", " ", bullet.split(":", 1)[1]).strip() if ":" in bullet else ""
             if len(desc) > 160:
                 desc = desc[:157].rsplit(" ", 1)[0] + "…"
-            lno = common.find_decl_line(prim_txt, dname)
-            full_d, api_href = doc_index.resolve(prim_rel, dname)
+            mod_rel = src_rel
+            lno = common.find_decl_line(texts_by_rel[src_rel], dname)
+            if lno is None:
+                for cand_rel, cand_txt in texts_by_rel.items():
+                    if cand_rel == src_rel:
+                        continue
+                    cand_ln = common.find_decl_line(cand_txt, dname)
+                    if cand_ln is not None:
+                        mod_rel, lno = cand_rel, cand_ln
+                        break
+            full_d, api_href = doc_index.resolve(mod_rel, dname)
             headlines.append({
                 "decl": full_d,
                 "short": dname.rsplit(".", 1)[-1],
                 "desc": desc,
-                "module": prim_rel,
+                "module": mod_rel,
                 "line": lno,
                 "apiHref": api_href,
             })
@@ -330,6 +342,14 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
         total_modules += mod_count
         total_theorems += thm_count
 
+        folder = ""
+        if mod_count > 1:
+            pkg_dir = repo / "CslibFrontier" / pkg
+            if pkg_dir.is_dir():
+                folder = f"CslibFrontier/{pkg}"
+            elif primary.parent.is_dir():
+                folder = str(primary.parent.relative_to(repo))
+
         entries.append({
             "id": pkg,
             "name": _human_name(pkg),
@@ -340,6 +360,7 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
             "alsoModels": secondary_models,
             "domain": domain,
             "primaryModule": prim_rel,
+            "folder": folder,
             "apiHref": common.module_api_href(prim_rel),
             "modules": mod_count,
             "theorems": thm_count,
@@ -352,7 +373,10 @@ def extract(repo: Path, doc_index: common.DocIndex, bib: dict[str, dict],
 
     entries.sort(key=lambda e: (e["cli"] is None, -e["theorems"], e["name"].lower()))
     bib_subset = {k: bib[k] for k in sorted(cited_keys_used) if k in bib}
-    model_counts = {m: sum(1 for e in entries if e["model"] == m) for m in MODELS}
+    model_counts = {
+        m: sum(1 for e in entries if e["model"] == m or m in e["alsoModels"])
+        for m in MODELS
+    }
     domain_counts = {d: sum(1 for e in entries if e["domain"] == d) for d, _ in DOMAINS}
 
     return {

@@ -72,7 +72,7 @@
       `<div class="links">` +
       `<a href="${M.esc(e.apiHref)}">Primary API page</a>` +
       `<a href="${M.esc(M.source(e.primaryModule))}">Primary source</a>` +
-      (e.modules > 1 ? `<a href="${M.esc(M.tree("CslibFrontier/" + e.id))}">Browse folder</a>` : "") +
+      (e.folder ? `<a href="${M.esc(M.tree(e.folder))}">Browse folder</a>` : "") +
       (e.guide ? `<a href="${M.esc(e.guide.href)}">Guide: ${M.esc(e.guide.title)}</a>` : "") +
       `</div>`;
 
@@ -120,7 +120,7 @@
       if (state.domain && e.domain !== state.domain) return false;
       if (state.cliOnly && !e.cli) return false;
       if (!q) return true;
-      const citeBlob = e.citations.map((k) => bib[k] ? `${k} ${bib[k].author} ${bib[k].title}` : k).join(" ").toLowerCase();
+      const citeBlob = e.citations.map((k) => M.has(bib, k) ? `${k} ${bib[k].author} ${bib[k].title}` : k).join(" ").toLowerCase();
       return e.name.toLowerCase().includes(q) || e.title.toLowerCase().includes(q) ||
         e.id.toLowerCase().includes(q) || e.summary.toLowerCase().includes(q) ||
         (e.cli && e.cli.exe.toLowerCase().includes(q)) || citeBlob.includes(q);
@@ -183,12 +183,20 @@
   cliChk.onchange = () => { state.cliOnly = cliChk.checked; render(); syncHash(); };
   qInput.oninput = () => { state.q = qInput.value; render(); syncHash(); };
 
-  const h = M.getHash();
-  if (h.id && entries.some((e) => e.id === h.id)) state.id = h.id;
-  if (h.model && models.includes(h.model)) state.model = h.model;
-  if (h.domain) state.domain = h.domain;
-  if (h.sort) state.sort = h.sort;
-  if (h.cli === "1") state.cliOnly = true;
-  if (h.q) { state.q = h.q; qInput.value = h.q; }
+  const validDomains = new Set(domains.map((d) => d.id));
+  const validSorts = new Set(["theorems", "modules", "papers", "name"]);
+  function applyHash() {
+    const h = M.getHash();
+    state.model = (h.model && models.includes(h.model)) ? h.model : "";
+    state.domain = (h.domain && validDomains.has(h.domain)) ? h.domain : "";
+    state.sort = (h.sort && validSorts.has(h.sort)) ? h.sort : "theorems";
+    state.cliOnly = h.cli === "1";
+    state.q = h.q || "";
+    qInput.value = state.q;
+    state.id = (h.id && entries.some((e) => e.id === h.id)) ? h.id : (entries[0] ? entries[0].id : "");
+  }
+
+  applyHash();
   render();
+  window.addEventListener("hashchange", () => { applyHash(); render(); });
 })();

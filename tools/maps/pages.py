@@ -81,11 +81,11 @@ metric and Levin reductions plus <code>enc_structure</code> binary record layout
 </div>
 <h2>Reduction graph</h2>
 <p class="sub">Click any problem node to inspect its completeness theorems, incoming/outgoing
-reductions and binary encoding; click a second node or use the pathfinder above to trace a path.</p>
+reductions and binary encoding; Shift-click a node (or use the pathfinder above) to set the target and trace a path.</p>
 <div class="controls">
   <div class="chips" id="cls-chips"></div>
 </div>
-<div class="card graph-card"><div class="svg-scroll" id="red-graph"></div></div>
+<div class="card graph-card"><div class="svg-scroll" id="red-graph"></div><p class="small muted" id="red-graph-note" style="margin:6px 0 0" hidden></p></div>
 <div class="controls" style="margin-top:24px">
   <div class="seg" id="view-mode" role="group" aria-label="Inspector mode">
     <button type="button" data-mode="problems" aria-pressed="true">Problems &amp; completeness</button>

@@ -26,7 +26,7 @@
     `<div class="card bp-card">` +
     `<strong><span class="key" style="background:${M.colorAt(i)};margin-right:6px"></span>${M.esc(b.title)}</strong>` +
     `<div class="chips" style="margin:4px 0">` +
-    M.pill(`${b.count} defects`) +
+    M.pill(`${b.count} defect${b.count === 1 ? "" : "s"}`) +
     M.pill(`${b.corrected} corrected`, "good") +
     M.pill(`${b.sourceIssue} source issue`, "warn") +
     `</div>` +
@@ -140,11 +140,21 @@
   kindSel.onchange = () => { state.kind = kindSel.value; render(); syncHash(); };
   qInput.oninput = () => { state.q = qInput.value; render(); syncHash(); };
 
-  const h = M.getHash();
-  if (h.id && entries.some((e) => `${e.book}:${e.id}` === h.id)) state.id = h.id;
-  if (h.book) state.book = h.book;
-  if (h.disp) state.disp = h.disp;
-  if (h.kind) state.kind = h.kind;
-  if (h.q) { state.q = h.q; qInput.value = h.q; }
+  const validBooks = new Set(books.map((b) => b.id));
+  const validKinds = new Set(defectKinds.map((k) => k.kind));
+  const validDisps = new Set(["Covered, source corrected", "Source issue", "counterexample"]);
+  function applyHash() {
+    const h = M.getHash();
+    state.book = (h.book && validBooks.has(h.book)) ? h.book : "";
+    state.disp = (h.disp && validDisps.has(h.disp)) ? h.disp : "";
+    state.kind = (h.kind && validKinds.has(h.kind)) ? h.kind : "";
+    state.q = h.q || "";
+    qInput.value = state.q;
+    state.id = (h.id && entries.some((e) => `${e.book}:${e.id}` === h.id))
+      ? h.id : (entries[0] ? `${entries[0].book}:${entries[0].id}` : "");
+  }
+
+  applyHash();
   render();
+  window.addEventListener("hashchange", () => { applyHash(); render(); });
 })();

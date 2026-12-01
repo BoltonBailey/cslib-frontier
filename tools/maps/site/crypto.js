@@ -36,11 +36,14 @@
     flagId: flagships[0] ? flagships[0].id : "",
   };
 
-  // Populate section selector.
+  // Populate section selector (exclude prose-only game sections that have 0 table rows;
+  // those appear under the "Advisory baselines" tab).
+  const tableSecs = sections.filter((s) => s.count > 0);
+  const validSecTitles = new Set(tableSecs.map((s) => s.title));
   const secSel = document.getElementById("section-sel");
-  secSel.innerHTML = `<option value="">All ${sections.length} sections</option>` +
-    sections.map((s) =>
-      `<option value="${M.esc(s.title)}">${M.esc(s.title)} (${s.count || s.proseItems.length})</option>`
+  secSel.innerHTML = `<option value="">All ${tableSecs.length} assumption sections</option>` +
+    tableSecs.map((s) =>
+      `<option value="${M.esc(s.title)}">${M.esc(s.title)} (${s.count})</option>`
     ).join("");
   const statusSel = document.getElementById("status-sel");
   const qInput = document.getElementById("q");
@@ -71,11 +74,13 @@
     });
 
     const rows = Math.max(leftSecs.length, rightFlags.length);
-    const W = 1140, padY = 24, rowH = 32;
+    const W = 1200, padY = 24, rowH = 32;
     const H = Math.max(220, rows * rowH + padY * 2);
-    const lx = 290, rx = W - 290;
+    const lx = 340, rx = W - 340;
+    const leftW = lx - 10, rightW = W - rx - 10;
     const ly = (i) => padY + ((i + 0.5) / Math.max(1, leftSecs.length)) * (H - padY * 2);
     const ry = (i) => padY + ((i + 0.5) / Math.max(1, rightFlags.length)) * (H - padY * 2);
+    const trunc = (str, maxC) => (str.length > maxC ? str.slice(0, Math.max(1, maxC - 1)) + "…" : str);
 
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bipartite graph connecting assumption sections to flagship constructions">`;
     links.forEach((lk) => {
@@ -90,49 +95,63 @@
 
     leftSecs.forEach((s, i) => {
       const y = ly(i), col = M.colorAt(i);
-      const lbl = s.title.length > 38 ? s.title.slice(0, 37) + "…" : s.title;
+      const cntStr = String(s.count);
+      const maxLeft = Math.max(12, Math.floor((leftW - 22 - cntStr.length * 7.5 - 18) / 8.2));
+      const lbl = trunc(s.title, maxLeft);
       svg += `<g class="g-node" tabindex="0" role="button" data-sec="${M.esc(s.title)}" ` +
         `data-tip="${M.esc(`${s.title}: ${s.count} assumptions (click to filter)`)}">` +
-        `<rect x="10" y="${(y - 12).toFixed(1)}" width="${lx - 10}" height="24" rx="6" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>` +
-        `<text x="20" y="${(y + 4).toFixed(1)}" font-size="11.5" font-weight="600" fill="var(--ink)">${M.esc(lbl)}</text>` +
-        `<text x="${lx - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink2)">${s.count}</text></g>`;
+        `<rect x="10" y="${(y - 12).toFixed(1)}" width="${leftW}" height="24" rx="6" fill="var(--surface)" stroke="${col}" stroke-width="1.5"/>` +
+        `<text x="20" y="${(y + 4).toFixed(1)}" font-size="11.2" font-weight="600" fill="var(--ink)">${M.esc(lbl)}</text>` +
+        `<text x="${lx - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--ink2)">${cntStr}</text></g>`;
     });
 
     rightFlags.forEach((f, i) => {
       const y = ry(i);
-      const lbl = f.name.length > 31 ? f.name.slice(0, 30) + "…" : f.name;
+      const badge = `${f.assumptions.length}A · ${f.theoremCount}T`;
+      const maxRight = Math.max(12, Math.floor((rightW - 22 - badge.length * 7.2 - 18) / 8.2));
+      const lbl = trunc(f.name, maxRight);
       svg += `<g class="g-node" tabindex="0" role="button" data-fid="${M.esc(f.id)}" ` +
         `data-tip="${M.esc(`${f.name}: ${f.assumptions.length} assumptions, ${f.theoremCount} security theorems, ${f.modules} modules`)}">` +
-        `<rect x="${rx}" y="${(y - 12).toFixed(1)}" width="${W - rx - 10}" height="24" rx="6" fill="var(--surface)" stroke="var(--axis)" stroke-width="1.5"/>` +
-        `<text x="${rx + 10}" y="${(y + 4).toFixed(1)}" font-size="11.5" font-weight="600" fill="var(--ink)">${M.esc(lbl)}</text>` +
-        `<text x="${W - 18}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--ink2)">${f.assumptions.length}A · ${f.theoremCount}T</text></g>`;
+        `<rect x="${rx}" y="${(y - 12).toFixed(1)}" width="${rightW}" height="24" rx="6" fill="var(--surface)" stroke="var(--axis)" stroke-width="1.5"/>` +
+        `<text x="${rx + 10}" y="${(y + 4).toFixed(1)}" font-size="11.2" font-weight="600" fill="var(--ink)">${M.esc(lbl)}</text>` +
+        `<text x="${W - 20}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="var(--ink2)">${M.esc(badge)}</text></g>`;
     });
 
     svg += "</svg>";
     host.innerHTML = svg;
 
     const svgEl = host.querySelector("svg");
+    const activateSec = (sec) => {
+      state.mode = "assumptions";
+      state.section = state.section === sec ? "" : sec;
+      if (state.q) { state.q = ""; qInput.value = ""; }
+      secSel.value = state.section;
+      render();
+      syncHash();
+    };
+    const activateFlag = (fid) => {
+      state.mode = "flagships";
+      state.flagId = fid;
+      if (state.q) { state.q = ""; qInput.value = ""; }
+      render();
+      syncHash();
+    };
     host.querySelectorAll(".g-node[data-sec]").forEach((g) => {
       const sec = g.dataset.sec;
       g.onmouseenter = () => highlightBip(svgEl, (e) => e.dataset.sec === sec);
       g.onmouseleave = () => clearBip(svgEl);
-      g.onclick = () => {
-        state.mode = "assumptions";
-        state.section = state.section === sec ? "" : sec;
-        secSel.value = state.section;
-        render();
-        syncHash();
+      g.onclick = () => activateSec(sec);
+      g.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activateSec(sec); }
       };
     });
     host.querySelectorAll(".g-node[data-fid]").forEach((g) => {
       const fid = g.dataset.fid;
       g.onmouseenter = () => highlightBip(svgEl, (e) => e.dataset.fid === fid);
       g.onmouseleave = () => clearBip(svgEl);
-      g.onclick = () => {
-        state.mode = "flagships";
-        state.flagId = fid;
-        render();
-        syncHash();
+      g.onclick = () => activateFlag(fid);
+      g.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activateFlag(fid); }
       };
     });
   }
@@ -216,7 +235,13 @@
     }
     detailEl.innerHTML = html;
     detailEl.querySelectorAll("[data-fid]").forEach((b) => {
-      b.onclick = () => { state.mode = "flagships"; state.flagId = b.dataset.fid; render(); syncHash(); };
+      b.onclick = () => {
+        state.mode = "flagships";
+        state.flagId = b.dataset.fid;
+        if (state.q) { state.q = ""; qInput.value = ""; }
+        render();
+        syncHash();
+      };
     });
   }
 
@@ -246,7 +271,11 @@
 
     html += `<div class="section-title">Security &amp; protocol theorems (${f.theoremCount})</div>`;
     if (f.theoremIds.length) {
-      html += `<ul class="step-list">${f.theoremIds.slice(0, 45).map(renderTheoremRow).join("")}</ul>`;
+      const shown = f.theoremIds.slice(0, 45);
+      html += `<ul class="step-list">${shown.map(renderTheoremRow).join("")}</ul>`;
+      if (f.theoremCount > shown.length) {
+        html += `<p class="small muted">Showing ${shown.length} of ${M.int(f.theoremCount)} matching theorems.</p>`;
+      }
     } else {
       html += `<p class="small muted">No security-named theorem headers referencing an inventory assumption in this subtree yet.</p>`;
     }
@@ -258,39 +287,56 @@
         state.id = a.dataset.aid;
         state.section = "";
         state.status = "";
+        if (state.q) { state.q = ""; qInput.value = ""; }
         render();
         syncHash();
       };
     });
   }
 
-  function renderBaselines() {
+  function renderBaselines(q) {
     const proseSecs = sections.filter((s) => s.proseItems && s.proseItems.length);
     const kinds = Object.entries(baselines.reductionsByKind)
       .map(([k, n]) => M.pill(`${k}: ${n}`, k === "gap" ? "crit" : k === "via_certified_program" ? "good" : ""))
       .join(" ");
+    const gaps = q
+      ? baselines.reductionGaps.filter((g) =>
+          g.decl.toLowerCase().includes(q) || g.module.toLowerCase().includes(q) || g.why.toLowerCase().includes(q))
+      : baselines.reductionGaps;
     let html = `<div class="card"><h3 style="margin-bottom:6px">Advisory audit baselines (tracked honestly under #5293)</h3>` +
       `<p class="small">Per <code>policy/statements.md</code>, an entry in either baseline notes a known item rather than granting clearance: ` +
       `<a href="${M.esc(M.source(baselines.premisesPath))}"><code>${M.esc(baselines.premisesPath)}</code></a> (${M.int(baselines.premisesTotal)} recorded theorem premises) and ` +
       `<a href="${M.esc(M.source(baselines.reductionsPath))}"><code>${M.esc(baselines.reductionsPath)}</code></a> (${M.int(baselines.reductionsTotal)} recorded reductions).</p>` +
       `<div class="chips" style="margin:10px 0">${kinds}</div>`;
     if (baselines.reductionGaps.length) {
-      html += `<div class="section-title">Open reduction-witness gaps (${baselines.reductionGaps.length})</div>` +
-        `<table class="static-table"><thead><tr><th>Reduction declaration</th><th>Module</th><th>Audit note</th></tr></thead><tbody>` +
-        baselines.reductionGaps.map((g) =>
-          `<tr><td class="name"><code>${M.esc(g.decl)}</code></td>` +
-          `<td class="name"><a href="${M.esc(M.source(g.module))}"><code>${M.esc(g.module.replace("CslibFrontier/Crypto/", ""))}</code></a></td>` +
-          `<td class="small">${M.esc(g.why)}</td></tr>`
-        ).join("") + `</tbody></table>`;
+      const gapCountLbl = q
+        ? `${gaps.length} of ${baselines.reductionGaps.length}`
+        : `${baselines.reductionGaps.length}`;
+      html += `<div class="section-title">Open reduction-witness gaps (${gapCountLbl})</div>`;
+      if (gaps.length) {
+        html += `<div class="table-wrap"><table class="static-table"><thead><tr><th>Reduction declaration</th><th>Module</th><th>Audit note</th></tr></thead><tbody>` +
+          gaps.map((g) =>
+            `<tr><td class="name"><code>${M.esc(g.decl)}</code></td>` +
+            `<td class="name"><a href="${M.esc(M.source(g.module))}"><code>${M.esc(g.module.replace("CslibFrontier/Crypto/", ""))}</code></a></td>` +
+            `<td class="small">${M.esc(g.why)}</td></tr>`
+          ).join("") + `</tbody></table></div>`;
+      } else {
+        html += `<p class="empty">No reduction-witness gap matches “${M.esc(state.q)}”.</p>`;
+      }
     }
     proseSecs.forEach((ps) => {
+      const pItems = q
+        ? ps.proseItems.filter((it) => it.title.toLowerCase().includes(q) || it.summary.toLowerCase().includes(q))
+        : ps.proseItems;
+      if (!pItems.length && q) return;
       html += `<div class="section-title">${M.esc(ps.title)} (game experiment definitions, no hardness claim yet)</div><ul class="step-list">` +
-        ps.proseItems.map((it) =>
+        pItems.map((it) =>
           `<li><strong>${M.esc(it.title)}</strong> (<a href="${M.esc(M.source(inventoryPath, it.line))}">L${it.line}</a>): ${M.esc(it.summary)}</li>`
         ).join("") + `</ul>`;
     });
     html += `</div>`;
     basePanel.innerHTML = html;
+    return gaps.length;
   }
 
   function matchesStatus(a) {
@@ -313,16 +359,18 @@
     secSel.value = state.section;
     statusSel.value = state.status;
 
+    const q = state.q.trim().toLowerCase();
     if (state.mode === "baselines") {
       explorerEl.hidden = true;
       basePanel.hidden = false;
-      countEl.textContent = `${M.int(baselines.premisesTotal)} premise-baseline entries · ${M.int(baselines.reductionsTotal)} reduction-baseline entries`;
-      renderBaselines();
+      const shownGaps = renderBaselines(q);
+      countEl.textContent = q
+        ? `${M.int(shownGaps)} of ${M.int(baselines.reductionGaps.length)} open reduction gaps matching filter`
+        : `${M.int(baselines.premisesTotal)} premise-baseline entries · ${M.int(baselines.reductionsTotal)} reduction-baseline entries`;
       return;
     }
     explorerEl.hidden = false;
     basePanel.hidden = true;
-    const q = state.q.trim().toLowerCase();
 
     if (state.mode === "assumptions") {
       const rows = assumptions.filter((a) => {
@@ -388,14 +436,22 @@
   statusSel.onchange = () => { state.status = statusSel.value; render(); syncHash(); };
   qInput.oninput = () => { state.q = qInput.value; render(); syncHash(); };
 
-  const h = M.getHash();
-  if (["assumptions", "flagships", "baselines"].includes(h.mode)) state.mode = h.mode;
-  if (state.mode === "flagships" && h.id && M.has(flagById, h.id)) state.flagId = h.id;
-  else if (h.id && M.has(assumpById, h.id)) state.id = h.id;
-  if (h.section) state.section = h.section;
-  if (h.status) state.status = h.status;
-  if (h.q) { state.q = h.q; qInput.value = h.q; }
+  const validStatuses = new Set(["standard", "novel", "vocabulary", "verified", "unverified", "nonvac", "no-nonvac"]);
+  function applyHash() {
+    const h = M.getHash();
+    state.mode = ["assumptions", "flagships", "baselines"].includes(h.mode) ? h.mode : "assumptions";
+    state.section = (h.section && validSecTitles.has(h.section)) ? h.section : "";
+    state.status = (h.status && validStatuses.has(h.status)) ? h.status : "";
+    state.q = h.q || "";
+    qInput.value = state.q;
+    state.id = assumptions[0] ? assumptions[0].id : "";
+    state.flagId = flagships[0] ? flagships[0].id : "";
+    if (state.mode === "flagships" && h.id && M.has(flagById, h.id)) state.flagId = h.id;
+    else if (h.id && M.has(assumpById, h.id)) state.id = h.id;
+  }
 
+  applyHash();
   renderBipartite();
   render();
+  window.addEventListener("hashchange", () => { applyHash(); render(); });
 })();

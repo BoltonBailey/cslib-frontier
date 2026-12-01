@@ -454,7 +454,7 @@ def _extract_row_artifacts(raw_note: str, doc_index: common.DocIndex) -> tuple[l
                 "isTest": is_test,
                 "apiHref": "" if is_test else common.module_api_href(rel),
             })
-    first_lib = next((f["path"] for f in lean_files if not f["isTest"]), None)
+    lib_files = [f["path"] for f in lean_files if not f["isTest"]]
     theorems: list[dict] = []
     seen_t: set[str] = set()
     for tok in _CODE_RE.findall(raw_note):
@@ -463,9 +463,22 @@ def _extract_row_artifacts(raw_note: str, doc_index: common.DocIndex) -> tuple[l
         if tok in seen_t:
             continue
         seen_t.add(tok)
-        full_d, href = doc_index.resolve(first_lib, tok)
-        # Do not attach API links to test-only declarations unless resolved cleanly.
-        theorems.append({"name": full_d if doc_index.loaded else tok, "apiHref": href})
+        # Do not attach fallback module API links when `doc_index` is loaded, so Mathlib and
+        # test-only identifiers are not mislinked to unrelated `CslibFrontier` pages.
+        full_d, href = tok, ""
+        if doc_index.loaded:
+            for lf in lib_files:
+                cand_d, cand_h = doc_index.resolve(lf, tok, fallback_to_module=False)
+                if cand_h:
+                    full_d, href = cand_d, cand_h
+                    break
+            if not href and not lib_files and "." in tok:
+                cand_d, cand_h = doc_index.resolve(None, tok, fallback_to_module=False)
+                if cand_h:
+                    full_d, href = cand_d, cand_h
+        elif lib_files:
+            full_d, href = doc_index.resolve(lib_files[0], tok, fallback_to_module=True)
+        theorems.append({"name": full_d if (doc_index.loaded and href) else tok, "apiHref": href})
         if len(theorems) >= 6:
             break
     issues = _extract_issues(raw_note)

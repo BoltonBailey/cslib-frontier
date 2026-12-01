@@ -80,8 +80,14 @@ header.top .ext-link { font-size: 13px; color: var(--muted); }
   border-radius: 6px; padding: 4px 9px; font: inherit; font-size: 13px; cursor: pointer;
 }
 .theme-toggle:hover { background: var(--hover); color: var(--ink); }
+/* When injected under the global site-shell topbar, hide duplicate site links & theme toggle
+   so the local maps sub-bar stays single-line across desktop widths (keep visible standalone). */
+html[data-csf-surface="subsite"] header.top .nav-sep,
+html[data-csf-surface="subsite"] header.top .ext-link,
+html[data-csf-surface="subsite"] header.top .theme-toggle { display: none; }
 
 main { max-width: 1260px; margin: 0 auto; padding: 24px 16px 64px; }
+main [id] { scroll-margin-top: calc(var(--csf-bar-h, 0px) + 64px); }
 h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
 h2 { font-size: 19.5px; margin: 32px 0 8px; }
 h3 { font-size: 16px; margin: 0 0 6px; }
@@ -126,8 +132,9 @@ input[type="search"], select {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
 }
-input[type="search"] { flex: 1; min-width: 220px; }
-.field-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink2); }
+select { max-width: 100%; min-width: 0; }
+input[type="search"] { flex: 1; min-width: min(220px, 100%); }
+.field-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink2); max-width: 100%; min-width: 0; }
 
 /* Status pills */
 .pill {
@@ -150,7 +157,9 @@ input[type="search"] { flex: 1; min-width: 220px; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13.5px; }
-th { font-size: 12px; color: var(--ink2); font-weight: 600; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+th { font-size: 12px; color: var(--ink2); font-weight: 600; background: var(--surface); }
+.list th { position: sticky; top: 0; z-index: 1; }
+.table-wrap { overflow-x: auto; max-width: 100%; }
 td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--hover); }
@@ -176,15 +185,15 @@ tbody tr[aria-selected="true"] { background: var(--hover); box-shadow: inset 3px
 .callout.info { border-left-color: var(--s1); }
 
 /* Hub, CLI, Blueprint & Errata card grids */
-.hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 14px; }
 .hub-card { display: flex; flex-direction: column; gap: 6px; transition: border-color .12s, transform .12s; }
 .hub-card:hover { border-color: var(--axis); text-decoration: none; }
 .hub-card h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--ink); }
 .hub-card p { margin: 0; color: var(--ink2); font-size: 13.5px; flex: 1; }
 .hub-metrics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
-.cli-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 11px; }
-.bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+.cli-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 11px; }
+.bp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 12px; }
 .bp-card { display: flex; flex-direction: column; gap: 6px; }
 .bp-card p { margin: 0; font-size: 13.2px; color: var(--ink2); }
 .bp-foot { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; }
@@ -192,7 +201,7 @@ tbody tr[aria-selected="true"] { background: var(--hover); box-shadow: inset 3px
 /* Interactive SVG graphs */
 .graph-card { padding: 10px 12px; }
 .svg-scroll { overflow-x: auto; }
-.svg-scroll svg { display: block; width: 100%; height: auto; }
+.svg-scroll svg { display: block; width: 100%; min-width: 720px; height: auto; }
 .g-node { cursor: pointer; transition: opacity .12s; }
 .g-edge { cursor: pointer; transition: opacity .12s; }
 .svg-dim .g-node:not(.hi) { opacity: 0.2; }

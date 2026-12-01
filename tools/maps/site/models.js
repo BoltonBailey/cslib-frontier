@@ -17,40 +17,64 @@
     ["Frozen Nov 2026 map", stats.frozenEntries, "Reference entries in manual/"],
   ]);
 
-  // Fixed clean editorial layout coordinates `(x, y)` on a 1120 × 410 canvas, centered around
+  // Fixed clean editorial layout coordinates `(x, y)` on a 1120 × 444 canvas, centered around
   // `multitape-tm` so every simulation and characterization theorem reads at a glance.
   const LAYOUT = {
-    "singletape-tm":     [140, 82],
-    "oracle-tm":         [420, 62],
-    "descriptive-fo":    [720, 62],
-    "sql":               [985, 76],
-    "multitape-tm":      [430, 198],
-    "word-ram":          [145, 225],
-    "probcomp":          [735, 185],
-    "quantum":           [985, 198],
-    "query-cellprobe":   [145, 355],
-    "communication":     [410, 355],
-    "boolean-circuit":   [695, 330],
-    "branching-program": [975, 315],
-    "arithmetic-circuit":[865, 382],
+    "singletape-tm":     [140, 78],
+    "oracle-tm":         [420, 58],
+    "descriptive-fo":    [720, 58],
+    "sql":               [985, 74],
+    "multitape-tm":      [430, 194],
+    "word-ram":          [145, 224],
+    "probcomp":          [735, 182],
+    "quantum":           [985, 194],
+    "query-cellprobe":   [145, 356],
+    "communication":     [405, 356],
+    "boolean-circuit":   [700, 320],
+    "branching-program": [980, 310],
+    "arithmetic-circuit":[865, 404],
+  };
+
+  // Explicit quadratic control points for long bridges that would otherwise cross behind intermediate nodes.
+  const CURVE_CTRL = {
+    "quantum->multitape-tm": [730, 96],
+    "arithmetic-circuit->multitape-tm": [555, 396],
   };
 
   const state = { id: "multitape-tm", family: "", q: "" };
   const graphEl = document.getElementById("model-graph");
 
+  function rectEdgePoint(center, toward, halfW, halfH, pad) {
+    const dx = toward[0] - center[0];
+    const dy = toward[1] - center[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const tx = Math.abs(ux) > 1e-6 ? (halfW + pad) / Math.abs(ux) : Infinity;
+    const ty = Math.abs(uy) > 1e-6 ? (halfH + pad) / Math.abs(uy) : Infinity;
+    const t = Math.min(tx, ty);
+    return [center[0] + ux * t, center[1] + uy * t];
+  }
+
   function renderGraph() {
-    const W = 1120, H = 425;
+    const W = 1120, H = 444;
+    const nw = 200, nh = 44;
+    const halfW = nw / 2, halfH = nh / 2;
     let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Computation models and proved simulation bridge theorems">`;
     svg += `<defs>
-      <marker id="m-arr" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6" markerHeight="5" orient="auto">
+      <marker id="m-arr" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.5" orient="auto">
         <path d="M0,0 L10,4 L0,8 z" fill="var(--axis)"/></marker>
-      <marker id="m-eq" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6" markerHeight="5" orient="auto">
+      <marker id="m-eq" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="6.5" markerHeight="5.5" orient="auto">
         <path d="M0,0 L10,4 L0,8 z" fill="var(--s3)"/></marker>
-      <marker id="m-eq-rev" viewBox="0 0 10 8" refX="1" refY="4" markerWidth="6" markerHeight="5" orient="auto">
+      <marker id="m-eq-rev" viewBox="0 0 10 8" refX="1" refY="4" markerWidth="6.5" markerHeight="5.5" orient="auto">
         <path d="M10,0 L0,4 L10,8 z" fill="var(--s3)"/></marker>
     </defs>`;
 
-    // Count parallel bridges between same unordered pair to curve them apart slightly.
+    // Count parallel bridges between same unordered pair to curve them apart cleanly.
+    const pairTotal = {};
+    bridges.forEach((b) => {
+      const pk = [b.from, b.to].sort().join(":");
+      pairTotal[pk] = (pairTotal[pk] || 0) + 1;
+    });
     const pairSeen = {};
     bridges.forEach((b, idx) => {
       const p1 = LAYOUT[b.from], p2 = LAYOUT[b.to];
@@ -58,15 +82,24 @@
       const pk = [b.from, b.to].sort().join(":");
       const k = pairSeen[pk] || 0;
       pairSeen[pk] = k + 1;
+      const total = pairTotal[pk];
       const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
       const len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
-      const x1 = p1[0] + ux * 68, y1 = p1[1] + uy * 22;
-      const x2 = p2[0] - ux * 68, y2 = p2[1] - uy * 22;
-      const off = (k === 0 ? 0 : (k % 2 ? 22 : -22));
-      const mx = (x1 + x2) / 2 - uy * off, my = (y1 + y2) / 2 + ux * off;
+      const custom = CURVE_CTRL[`${b.from}->${b.to}`];
+      let mx, my;
+      if (custom) {
+        [mx, my] = custom;
+      } else {
+        const off = total === 1 ? 0 : (k - (total - 1) / 2) * 34;
+        mx = (p1[0] + p2[0]) / 2 - uy * off;
+        my = (p1[1] + p2[1]) / 2 + ux * off;
+      }
+      // Aim each endpoint from the node center toward the curve control point so arrows sit outside the box.
+      const [x1, y1] = rectEdgePoint(p1, [mx, my], halfW, halfH, 2.5);
+      const [x2, y2] = rectEdgePoint(p2, [mx, my], halfW, halfH, 2.5);
       const col = b.bidirectional ? "var(--s3)" : "var(--axis)";
-      const sw = b.bidirectional ? "2.2" : "1.55";
+      const sw = b.bidirectional ? "2.1" : "1.6";
       const markers = b.bidirectional
         ? `marker-start="url(#m-eq-rev)" marker-end="url(#m-eq)"`
         : `marker-end="url(#m-arr)"`;
@@ -77,22 +110,29 @@
     });
 
     models.forEach((m) => {
-      const p = LAYOUT[m.id] || [560, 210];
+      const p = LAYOUT[m.id] || [560, 220];
       const col = famColor[m.family] || "var(--s1)";
-      const w = 188, h = 42;
       const shortName = m.name.length > 26 ? m.name.slice(0, 25) + "…" : m.name;
       svg += `<g class="g-node${m.id === state.id ? " sel" : ""}" tabindex="0" role="button" data-id="${M.esc(m.id)}" ` +
         `data-tip="${M.esc(`${m.name}: ${m.modules} modules, ${M.int(m.theorems)} theorems`)}">` +
-        `<rect x="${(p[0] - w / 2).toFixed(1)}" y="${(p[1] - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="8" ` +
+        `<rect x="${(p[0] - halfW).toFixed(1)}" y="${(p[1] - halfH).toFixed(1)}" width="${nw}" height="${nh}" rx="8" ` +
         `fill="var(--surface)" stroke="${col}" stroke-width="1.8"/>` +
-        `<text x="${p[0].toFixed(1)}" y="${(p[1] - 3).toFixed(1)}" text-anchor="middle" font-size="11.6" font-weight="650" fill="var(--ink)">${M.esc(shortName)}</text>` +
-        `<text x="${p[0].toFixed(1)}" y="${(p[1] + 12).toFixed(1)}" text-anchor="middle" font-size="10.4" fill="var(--ink2)">${M.int(m.modules)} mods · ${M.int(m.theorems)} thms</text></g>`;
+        `<text x="${p[0].toFixed(1)}" y="${(p[1] - 3).toFixed(1)}" text-anchor="middle" font-size="11.2" font-weight="650" fill="var(--ink)">${M.esc(shortName)}</text>` +
+        `<text x="${p[0].toFixed(1)}" y="${(p[1] + 12.5).toFixed(1)}" text-anchor="middle" font-size="10.2" fill="var(--ink2)">${M.int(m.modules)} mods · ${M.int(m.theorems)} thms</text></g>`;
     });
 
     svg += "</svg>";
     graphEl.innerHTML = svg;
 
     const svgEl = graphEl.querySelector("svg");
+    const selectModel = (id) => {
+      if (!M.has(byId, id)) return;
+      if (state.family && byId[id].family !== state.family) state.family = "";
+      if (state.q) { state.q = ""; qInput.value = ""; }
+      state.id = id;
+      render();
+      syncHash();
+    };
     graphEl.querySelectorAll(".g-node").forEach((g) => {
       const id = g.dataset.id;
       g.onmouseenter = () => {
@@ -109,10 +149,13 @@
         svgEl.classList.remove("svg-dim");
         svgEl.querySelectorAll(".hi").forEach((x) => x.classList.remove("hi"));
       };
-      g.onclick = () => { state.id = id; render(); syncHash(); };
+      g.onclick = () => selectModel(id);
+      g.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectModel(id); }
+      };
     });
     graphEl.querySelectorAll(".g-edge").forEach((e) => {
-      e.onclick = () => { state.id = e.dataset.from; render(); syncHash(); };
+      e.onclick = () => selectModel(e.dataset.from);
     });
   }
 
@@ -153,8 +196,10 @@
       html += `<ul class="step-list">` + relBridges.map((b) => {
         const other = b.from === m.id ? b.to : b.from;
         const arrow = b.bidirectional ? "↔" : (b.from === m.id ? "→" : "←");
+        const resBadge = b.result
+          ? ` <a class="pill good" href="${M.esc(M.resultHref(b.result.id))}">registered result</a>` : "";
         return `<li><strong>${M.esc(b.label)}</strong> ` +
-          `${b.bidirectional ? M.pill("equivalence", "good") : M.pill("simulation / transfer")} ` +
+          `${b.bidirectional ? M.pill("equivalence", "good") : M.pill("simulation / transfer")}${resBadge} ` +
           `(${arrow} <a href="#" data-jump="${M.esc(other)}">${M.esc(byId[other].name)}</a>)<br>` +
           `<a href="${M.esc(b.apiHref)}"><code>${M.esc(b.decl)}</code></a> · ` +
           `<a href="${M.esc(M.source(b.module, b.line))}"><code>${M.esc(b.module.replace("CslibFrontier/", ""))}#L${b.line}</code></a>` +
@@ -165,7 +210,15 @@
     }
     detailEl.innerHTML = html;
     detailEl.querySelectorAll("[data-jump]").forEach((a) => {
-      a.onclick = (ev) => { ev.preventDefault(); state.id = a.dataset.jump; state.family = ""; render(); syncHash(); };
+      a.onclick = (ev) => {
+        ev.preventDefault();
+        state.id = a.dataset.jump;
+        state.family = "";
+        state.q = "";
+        qInput.value = "";
+        render();
+        syncHash();
+      };
     });
   }
 
@@ -210,11 +263,16 @@
   });
   qInput.oninput = () => { state.q = qInput.value; render(); syncHash(); };
 
-  const h = M.getHash();
-  if (h.id && M.has(byId, h.id)) state.id = h.id;
-  if (h.family && families.includes(h.family)) state.family = h.family;
-  if (h.q) { state.q = h.q; qInput.value = h.q; }
+  function applyHash() {
+    const h = M.getHash();
+    state.family = (h.family && families.includes(h.family)) ? h.family : "";
+    state.q = h.q || "";
+    qInput.value = state.q;
+    state.id = (h.id && M.has(byId, h.id)) ? h.id : (models[0] ? models[0].id : "multitape-tm");
+  }
 
+  applyHash();
   renderGraph();
   render();
+  window.addEventListener("hashchange", () => { applyHash(); render(); });
 })();
