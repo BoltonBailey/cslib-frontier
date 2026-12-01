@@ -80,6 +80,129 @@ private theorem cap_lt_succ_of_cutCapacity_le {n : ℕ} {N : Network (Fin (split
       (fun _ _ => Nat.zero_le _) hx
   omega
 
+private structure LeafUnpack {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (m L : ℕ)
+    (Wset : Finset (Fin n)) (s s1 s2 : Memory.State) : Prop where
+  s1_low : ∀ a < guessBase n, s1.mem a = s.mem a
+  g_eq : ∀ j : Fin L,
+    s1.mem (guessBase n + s.mem (wListBase n + j.val)) = s.mem (digitBase n + j.val)
+  g_le : ∀ v : Fin n, s1.mem (guessBase n + v.val) ≤ 2
+  matrix1 : MatrixLoaded G s1
+  w1 : WListSpec Wset L s1
+  g_eq1 : ∀ j : Fin L,
+    s1.mem (guessBase n + s1.mem (wListBase n + j.val)) = s1.mem (digitBase n + j.val)
+  col01_1 : ∀ v : Fin n, s1.mem (colBase n + v.val) ≤ 1
+  chk_eq : (Memory.spec 0).clientResult s1 (checkProperProg ((n, m), L)) =
+    if ∀ u ∈ Wset, ∀ v ∈ Wset, (prefixGraph G m).Adj u v →
+        u ∉ delSet Wset s1 → v ∉ delSet Wset s1 → guessCol n s1 u ≠ guessCol n s1 v
+    then 1 else 0
+  s2_eq : ∀ a, s2.mem a = s1.mem a
+
+private theorem leafUnpack_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s : Memory.State} (hG : MatrixLoaded G s)
+    (hW : WListSpec Wset L s) (hdig : ∀ j < L, s.mem (digitBase n + j) ≤ 2)
+    (hcol01 : ∀ v : Fin n, s.mem (colBase n + v.val) ≤ 1) :
+    let s1 := (Memory.spec 0).clientState s (unpackGuessProg (n, L))
+    let s2 := (Memory.spec 0).clientState s1 (checkProperProg ((n, m), L))
+    LeafUnpack G m L Wset s s1 s2 := by
+  intro s1 s2
+  obtain ⟨hs1_low, hg_eq, _, hg_le⟩ := unpackGuessProg_spec hW hdig
+  have hG1 : MatrixLoaded G s1 := fun u v =>
+    (hs1_low _ (by dsimp only [guessBase]; nlinarith [u.isLt, v.isLt])).trans (hG u v)
+  have hW1 : WListSpec Wset L s1 :=
+    hW.congr fun a _ ha => hs1_low a (by dsimp only [digitBase, guessBase] at ha ⊢; omega)
+  have hg_eq1 : ∀ j : Fin L,
+      s1.mem (guessBase n + s1.mem (wListBase n + j.val)) = s1.mem (digitBase n + j.val) := by
+    intro j
+    have hL_le := hW.card_le_n
+    rw [hs1_low (wListBase n + j.val) (by dsimp only [wListBase, guessBase]; omega),
+      hs1_low (digitBase n + j.val) (by dsimp only [digitBase, guessBase]; omega)]
+    exact hg_eq j
+  have hcol01_1 : ∀ v : Fin n, s1.mem (colBase n + v.val) ≤ 1 := fun v =>
+    (hs1_low _ (by dsimp only [colBase, guessBase]; omega)).trans_le (hcol01 v)
+  exact ⟨hs1_low, hg_eq, hg_le, hG1, hW1, hg_eq1, hcol01_1,
+    checkProperProg_spec (m := m) hG1 hW1 hg_eq1 hg_le,
+    fun a => preservesAt_checkProperProg a _ s1⟩
+
+private structure LeafMid {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (m L : ℕ)
+    (Wset : Finset (Fin n)) (s s1 s3 s4 : Memory.State) (sepCnt : ℕ)
+    (C : Finset (Fin (splitCount n))) : Prop where
+  s3_low : ∀ a < keepBase n, s3.mem a = s1.mem a
+  s3_keep : ∀ v : Fin n, s3.mem (keepBase n + v.val) ≤ 1 ∧
+    (s3.mem (keepBase n + v.val) = 1 ↔
+      v ∈ keepTerminals (prefixGraph G m) (Wset : Set (Fin n))
+        (delSet Wset s1 : Set (Fin n)) (guessCol n s1)
+        (fun u => s.mem (colBase n + u.val) == 1))
+  s3_flip : ∀ v : Fin n, s3.mem (flipBase n + v.val) ≤ 1 ∧
+    (s3.mem (flipBase n + v.val) = 1 ↔
+      v ∈ flipTerminals (prefixGraph G m) (Wset : Set (Fin n))
+        (delSet Wset s1 : Set (Fin n)) (guessCol n s1)
+        (fun u => s.mem (colBase n + u.val) == 1))
+  isMinCut : (splitNet G m s3).IsMinCut C
+  cutCap_le : (splitNet G m s3).cutCapacity C ≤ n
+  dist_iff : ∀ x : Fin (splitCount n), s4.mem (distBase n + x.val) < splitCount n ↔ x ∈ C
+  sepOut : ∀ v : Fin n, s4.mem (sepOutBase n + v.val) =
+    if s3.mem (wBase n + v.val) = 0 ∧ inIdx v ∈ C ∧ outIdx v ∉ C then 1 else 0
+  sepCnt_eq : sepCnt = (Finset.univ.filter fun v : Fin n => s4.mem (sepOutBase n + v.val) = 1).card
+  sepCnt_cap : sepCnt ≤ (splitNet G m s3).cutCapacity C
+  s4_s1 : ∀ a < keepBase n, s4.mem a = s1.mem a
+  w4 : WListSpec Wset L s4
+  delCnt_eq : (Memory.spec 0).clientResult s4 (countDelProg (n, L)) = (delSet Wset s4).card
+  sepCnt_le : sepCnt ≤ n
+  del_le : (delSet Wset s4).card ≤ n
+
+private theorem leafMid_spec {n m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
+    {Wset : Finset (Fin n)} {s s1 s2 : Memory.State}
+    (hu : LeafUnpack G m L Wset s s1 s2) :
+    let s3 := (Memory.spec 0).clientState s2 (buildTerminalsProg ((n, m), L))
+    let sepCnt := (Memory.spec 0).clientResult s3 (minSepProg (n, m))
+    let s4 := (Memory.spec 0).clientState s3 (minSepProg (n, m))
+    ∃ C : Finset (Fin (splitCount n)), LeafMid G m L Wset s s1 s3 s4 sepCnt C := by
+  intro s3 sepCnt s4
+  have hG2 : MatrixLoaded G s2 := fun u v => (hu.s2_eq _).trans (hu.matrix1 u v)
+  have hW2 : WListSpec Wset L s2 := hu.w1.congr fun a _ _ => hu.s2_eq a
+  have hcol01_2 : ∀ v : Fin n, s2.mem (colBase n + v.val) ≤ 1 :=
+    fun v => (hu.s2_eq _).trans_le (hu.col01_1 v)
+  have hg_eq2 : ∀ j : Fin L,
+      s2.mem (guessBase n + s2.mem (wListBase n + j.val)) = s2.mem (digitBase n + j.val) := by
+    intro j; simp only [hu.s2_eq]; exact hu.g_eq1 j
+  have hg_le2 : ∀ v : Fin n, s2.mem (guessBase n + v.val) ≤ 2 :=
+    fun v => (hu.s2_eq _).trans_le (hu.g_le v)
+  obtain ⟨hs3_low, hs3_keep, hs3_flip⟩ :=
+    buildTerminalsProg_spec (m := m) hG2 hW2 hcol01_2 hg_eq2 hg_le2
+  have hc₀_s2 : (fun v : Fin n => s2.mem (colBase n + v.val) == 1) =
+      fun v => s.mem (colBase n + v.val) == 1 := by
+    funext v
+    rw [hu.s2_eq, hu.s1_low _ (by dsimp only [colBase, guessBase]; have := v.isLt; omega)]
+  have hdel_s2 : delSet Wset s2 = delSet Wset s1 := by ext w; simp [delSet, hu.s2_eq]
+  have hgcol_s2 : guessCol n s2 = guessCol n s1 := by funext w; unfold guessCol; rw [hu.s2_eq]
+  have hG3 : MatrixLoaded G s3 := fun u v =>
+    (hs3_low _ (by dsimp only [keepBase]; nlinarith [u.isLt, v.isLt])).trans (hG2 u v)
+  obtain ⟨hs4_low, C, hmin, hcapC_le, hdist_iff, hsepOut, hsepCnt_eq, hsepCnt_cap⟩ :=
+    minSepProg_spec (m := m) hG3
+  change sepCnt = (Finset.univ.filter fun v : Fin n => s4.mem (sepOutBase n + v.val) = 1).card
+    at hsepCnt_eq
+  have hs4_s1 : ∀ a < keepBase n, s4.mem a = s1.mem a := fun a ha =>
+    (hs4_low a (by dsimp only [keepBase, flowBase] at ha ⊢; omega)).trans
+      ((hs3_low a ha).trans (hu.s2_eq a))
+  have hW4 : WListSpec Wset L s4 :=
+    hu.w1.congr fun a _ ha => hs4_s1 a (by dsimp only [digitBase, keepBase] at ha ⊢; omega)
+  have hg_eq4 : ∀ j : Fin L,
+      s4.mem (guessBase n + s4.mem (wListBase n + j.val)) = s4.mem (digitBase n + j.val) := by
+    intro j
+    have hL_le := hu.w1.card_le_n
+    rw [hs4_s1 (wListBase n + j.val) (by dsimp only [wListBase, keepBase]; omega),
+      hs4_s1 (digitBase n + j.val) (by dsimp only [digitBase, keepBase]; omega),
+      hs4_s1 (guessBase n + s1.mem (wListBase n + j.val))
+        (by dsimp only [guessBase, keepBase]; have := hu.w1.entry_lt j.val j.isLt; omega)]
+    exact hu.g_eq1 j
+  exact ⟨C, fun a ha => (hs3_low a ha).trans (hu.s2_eq a),
+    fun v => by simpa only [hdel_s2, hgcol_s2, hc₀_s2] using hs3_keep v,
+    fun v => by simpa only [hdel_s2, hgcol_s2, hc₀_s2] using hs3_flip v,
+    hmin, hcapC_le, hdist_iff, hsepOut, hsepCnt_eq, hsepCnt_cap, hs4_s1, hW4,
+    countDelProg_spec hW4 hg_eq4,
+    hsepCnt_eq ▸ (Finset.card_le_univ _).trans (by simp),
+    (Finset.card_le_univ _).trans (by simp)⟩
+
 private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {Wset : Finset (Fin n)} {s : Memory.State} (hG : MatrixLoaded G s)
     (hW : WListSpec Wset L s) (hdig : ∀ j < L, s.mem (digitBase n + j) ≤ 2)
@@ -96,94 +219,40 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
   have hpres_base : ∀ a, (a < sepBase n ∨ (wBase n ≤ a ∧ a < guessBase n)) → t.mem a = s.mem a :=
     fun a ha => preservesAt_leafProg ha s
   set s1 := (Memory.spec 0).clientState s (unpackGuessProg (n, L))
-  obtain ⟨hs1_low, hg_eq, _, hg_le⟩ := unpackGuessProg_spec hW hdig
-  have hG1 : MatrixLoaded G s1 := fun u v =>
-    (hs1_low _ (by dsimp only [guessBase]; nlinarith [u.isLt, v.isLt])).trans (hG u v)
-  have hW1 : WListSpec Wset L s1 :=
-    hW.congr fun a _ ha => hs1_low a (by dsimp only [digitBase, guessBase] at ha ⊢; omega)
-  have hg_eq1 : ∀ j : Fin L,
-      s1.mem (guessBase n + s1.mem (wListBase n + j.val)) = s1.mem (digitBase n + j.val) := by
-    intro j
-    have hL_le := hW.card_le_n
-    rw [hs1_low (wListBase n + j.val) (by dsimp only [wListBase, guessBase]; omega),
-      hs1_low (digitBase n + j.val) (by dsimp only [digitBase, guessBase]; omega)]
-    exact hg_eq j
-  have hcol01_1 : ∀ v : Fin n, s1.mem (colBase n + v.val) ≤ 1 := fun v =>
-    (hs1_low _ (by dsimp only [colBase, guessBase]; omega)).trans_le (hcol01 v)
-  have hchk := checkProperProg_spec (m := m) hG1 hW1 hg_eq1 hg_le
   set s2 := (Memory.spec 0).clientState s1 (checkProperProg ((n, m), L))
-  have hs2_eq : ∀ a, s2.mem a = s1.mem a := fun a => preservesAt_checkProperProg a _ s1
+  have hu : LeafUnpack G m L Wset s s1 s2 := leafUnpack_spec hG hW hdig hcol01
   by_cases hprop : ∀ u ∈ Wset, ∀ v ∈ Wset, (prefixGraph G m).Adj u v →
       u ∉ delSet Wset s1 → v ∉ delSet Wset s1 → guessCol n s1 u ≠ guessCol n s1 v
   · have hok1 : (Memory.spec 0).clientResult s1 (checkProperProg ((n, m), L)) = 1 := by
-      rw [hchk, ite_eq_left hprop]
-    have hG2 : MatrixLoaded G s2 := fun u v => (hs2_eq _).trans (hG1 u v)
-    have hW2 : WListSpec Wset L s2 := hW1.congr fun a _ _ => hs2_eq a
-    have hcol01_2 : ∀ v : Fin n, s2.mem (colBase n + v.val) ≤ 1 :=
-      fun v => (hs2_eq _).trans_le (hcol01_1 v)
-    have hg_eq2 : ∀ j : Fin L,
-        s2.mem (guessBase n + s2.mem (wListBase n + j.val)) = s2.mem (digitBase n + j.val) := by
-      intro j; simp only [hs2_eq]; exact hg_eq1 j
-    have hg_le2 : ∀ v : Fin n, s2.mem (guessBase n + v.val) ≤ 2 :=
-      fun v => (hs2_eq _).trans_le (hg_le v)
+      rw [hu.chk_eq, ite_eq_left hprop]
     set s3 := (Memory.spec 0).clientState s2 (buildTerminalsProg ((n, m), L))
-    obtain ⟨hs3_low, hs3_keep, hs3_flip⟩ :=
-      buildTerminalsProg_spec (m := m) hG2 hW2 hcol01_2 hg_eq2 hg_le2
-    have hG3 : MatrixLoaded G s3 := fun u v =>
-      (hs3_low _ (by dsimp only [keepBase]; nlinarith [u.isLt, v.isLt])).trans (hG2 u v)
     set sepCnt := (Memory.spec 0).clientResult s3 (minSepProg (n, m))
     set s4 := (Memory.spec 0).clientState s3 (minSepProg (n, m))
-    obtain ⟨hs4_low, C, hmin, hcapC_le, hdist_iff, hsepOut, hsepCnt_eq, _⟩ :=
-      minSepProg_spec (m := m) hG3
-    change ∀ x : Fin (splitCount n), s4.mem (distBase n + x.val) < splitCount n ↔ x ∈ C at hdist_iff
-    change ∀ v : Fin n, s4.mem (sepOutBase n + v.val) = _ at hsepOut
-    change sepCnt = (Finset.univ.filter fun v : Fin n => s4.mem (sepOutBase n + v.val) = 1).card
-      at hsepCnt_eq
-    have hs4_s1 : ∀ a < keepBase n, s4.mem a = s1.mem a := fun a ha =>
-      (hs4_low a (by dsimp only [keepBase, flowBase] at ha ⊢; omega)).trans
-        ((hs3_low a ha).trans (hs2_eq a))
-    have hW4 : WListSpec Wset L s4 :=
-      hW1.congr fun a _ ha => hs4_s1 a (by dsimp only [digitBase, keepBase] at ha ⊢; omega)
-    have hg_eq4 : ∀ j : Fin L,
-        s4.mem (guessBase n + s4.mem (wListBase n + j.val)) = s4.mem (digitBase n + j.val) := by
-      intro j
-      have hL_le := hW.card_le_n
-      rw [hs4_s1 (wListBase n + j.val) (by dsimp only [wListBase, keepBase]; omega),
-        hs4_s1 (digitBase n + j.val) (by dsimp only [digitBase, keepBase]; omega),
-        hs4_s1 (guessBase n + s1.mem (wListBase n + j.val))
-          (by dsimp only [guessBase, keepBase]; have := hW1.entry_lt j.val j.isLt; omega)]
-      exact hg_eq1 j
-    have hdelCnt : (Memory.spec 0).clientResult s4 (countDelProg (n, L)) =
-        (delSet Wset s4).card := countDelProg_spec hW4 hg_eq4
+    obtain ⟨C, (hm : LeafMid G m L Wset s s1 s3 s4 sepCnt C)⟩ := leafMid_spec hu
     set s5 := (Memory.spec 0).clientState s4 (countDelProg (n, L))
     have hs5_eq : ∀ a, s5.mem a = s4.mem a := fun a => preservesAt_countDelProg a _ s4
-    have hsepCnt_le : sepCnt ≤ n := by
-      rw [hsepCnt_eq]
-      exact (Finset.card_le_univ _).trans (by simp)
-    have hdel_le : (delSet Wset s4).card ≤ n :=
-      (Finset.card_le_univ _).trans (by simp)
     by_cases hsum_le : (delSet Wset s4).card + sepCnt ≤ k
     · have hcond_acc : sepCnt ≤ n ∧ (delSet Wset s4).card ≤ n ∧
-          (delSet Wset s4).card + sepCnt ≤ k := ⟨hsepCnt_le, hdel_le, hsum_le⟩
+          (delSet Wset s4).card + sepCnt ≤ k := ⟨hm.sepCnt_le, hm.del_le, hsum_le⟩
       have hres1 : res = 1 := by
         change (Memory.spec 0).clientResult s (leafProg (((n, k), m), L)) = 1
         unfold leafProg
         dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
         rw [clientResult_bind, clientResult_bind, hok1, ite_eq_left rfl, clientResult_bind,
-          clientResult_bind, clientResult_bind, hdelCnt,
+          clientResult_bind, clientResult_bind, hm.delCnt_eq,
           ite_eq_left hcond_acc, clientResult_bind, clientResult_pure]
       have ht_eq : t = (Memory.spec 0).clientState s5 (commitLeafProg n) := by
         change (Memory.spec 0).clientState s (leafProg (((n, k), m), L)) = _
         unfold leafProg
         dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
         rw [clientState_bind, clientState_bind, hok1, ite_eq_left rfl, clientState_bind,
-          clientState_bind, clientState_bind, hdelCnt,
+          clientState_bind, clientState_bind, hm.delCnt_eq,
           ite_eq_left hcond_acc, clientState_bind, clientState_pure]
       refine ⟨by omega, hpres_base, fun h0 => absurd hres1 (by omega), fun _ => ?_⟩
       rw [ht_eq]
-      have hW5 : WListSpec Wset L s5 := hW4.congr fun a _ _ => hs5_eq a
+      have hW5 : WListSpec Wset L s5 := hm.w4.congr fun a _ _ => hs5_eq a
       have hcol01_5 : ∀ v : Fin n, s5.mem (colBase n + v.val) ≤ 1 := fun v => by
-        rw [hs5_eq, hs4_s1 _ (by dsimp only [colBase, keepBase]; omega)]; exact hcol01_1 v
+        rw [hs5_eq, hm.s4_s1 _ (by dsimp only [colBase, keepBase]; omega)]; exact hu.col01_1 v
       obtain ⟨_, hsep_t, hcol01_t, hcW_t, hcW'_t⟩ :=
         commitLeafProg_spec hW5 hcol01_5
       set s6 := (Memory.spec 0).clientState s5 (commitLeafProg n)
@@ -195,26 +264,27 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         have hv_lt := v.isLt
         rw [Finset.mem_filter]
         simp only [Finset.mem_univ, true_and]
-        rw [hs5_eq, hsepOut v,
-          hs3_low (wBase n + v.val) (by dsimp only [wBase, keepBase]; omega), hs2_eq,
-          hs1_low (wBase n + v.val) (by dsimp only [wBase, guessBase]; omega), hW.w_mem v]
+        rw [hs5_eq, hm.sepOut v,
+          hm.s3_low (wBase n + v.val) (by dsimp only [wBase, keepBase]; omega),
+          hu.s1_low (wBase n + v.val) (by dsimp only [wBase, guessBase]; omega), hW.w_mem v]
         by_cases hvW : v ∈ Wset <;> by_cases hC : inIdx v ∈ C ∧ outIdx v ∉ C <;> simp [hvW, hC]
       have hdel_eq : delSet Wset s5 = delSet Wset s1 := by
         ext w
         simp only [delSet, Finset.mem_filter, hs5_eq,
-          hs4_s1 (guessBase n + w.val) (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
+          hm.s4_s1 (guessBase n + w.val)
+            (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
       have hgcol_eq : guessCol n s5 = guessCol n s1 := by
         funext w
         unfold guessCol
-        rw [hs5_eq,
-          hs4_s1 (guessBase n + w.val) (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
+        rw [hs5_eq, hm.s4_s1 (guessBase n + w.val)
+          (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
       have hS6 : (Finset.univ.filter fun v : Fin n => s6.mem (sepBase n + v.val) = 1) =
           delSet Wset s5 ∪ X := by
         ext v
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, hsep_t v]
         by_cases h : v ∈ delSet Wset s5 ∪ X <;> simp [h]
       have hX_card : X.card = sepCnt := by
-        rw [hsepCnt_eq]
+        rw [hm.sepCnt_eq]
         congr 1
         ext v
         simp [X, hs5_eq]
@@ -227,14 +297,6 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
       let c₀ : Fin n → Bool := fun v => s.mem (colBase n + v.val) == 1
       let side : Fin n → Bool := fun v => decide (outIdx v ∈ C)
       let c' : Fin n → Bool := fun v => s6.mem (colBase n + v.val) == 1
-      have hc₀_s2 : (fun v : Fin n => s2.mem (colBase n + v.val) == 1) = c₀ := by
-        funext v
-        dsimp only [c₀]
-        rw [hs2_eq, hs1_low _ (by dsimp only [colBase, guessBase]; omega)]
-      have hdel_s2 : delSet Wset s2 = delSet Wset s1 := by
-        ext w; simp [delSet, hs2_eq]
-      have hgcol_s2 : guessCol n s2 = guessCol n s1 := by
-        funext w; unfold guessCol; rw [hs2_eq]
       have hside_edges : ∀ ⦃u v : Fin n⦄, (prefixGraph G m).Adj u v →
           u ∉ (Wset : Set (Fin n)) → v ∉ (Wset : Set (Fin n)) →
           u ∉ (X : Set (Fin n)) → v ∉ (X : Set (Fin n)) → side u = side v := by
@@ -256,7 +318,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
             simp only [hu_eq, hv_eq, hadj, ↓reduceIte]
           have hin_v : inIdx v ∈ C := by
             by_contra hnin
-            have hlt := cap_lt_succ_of_cutCapacity_le hcapC_le hout_u hnin
+            have hlt := cap_lt_succ_of_cutCapacity_le hm.cutCap_le hout_u hnin
             omega
           by_contra hnout
           exact hvX ((hX_iff v).mpr ⟨hvW, hin_v, hnout⟩)
@@ -268,9 +330,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
           v ∉ (X : Set (Fin n)) → side v = true := by
         intro v hv hvX
         have hvW : v ∉ Wset := (mem_keepTerminals.mp hv).1
-        have hkeep1 : s3.mem (keepBase n + v.val) = 1 := by
-          rw [(hs3_keep v).2, hdel_s2, hgcol_s2, hc₀_s2]
-          exact hv
+        have hkeep1 : s3.mem (keepBase n + v.val) = 1 := (hm.s3_keep v).2.mpr hv
         have hcap_0v : (splitNet G m s3).cap (splitNet G m s3).s (inIdx v) = n + 1 := by
           unfold splitNet
           dsimp only [inIdx]
@@ -278,7 +338,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
             ite_eq_left hkeep1]
         have hin_v : inIdx v ∈ C := by
           by_contra hnin
-          have hlt := cap_lt_succ_of_cutCapacity_le hcapC_le hmin.1.1 hnin
+          have hlt := cap_lt_succ_of_cutCapacity_le hm.cutCap_le hm.isMinCut.1.1 hnin
           omega
         have hout_v : outIdx v ∈ C := by
           by_contra hnout
@@ -288,9 +348,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
           (delSet Wset s1 : Set (Fin n)) (guessCol n s1) c₀,
           v ∉ (X : Set (Fin n)) → side v = false := by
         intro v hv _
-        have hflip1 : s3.mem (flipBase n + v.val) = 1 := by
-          rw [(hs3_flip v).2, hdel_s2, hgcol_s2, hc₀_s2]
-          exact hv
+        have hflip1 : s3.mem (flipBase n + v.val) = 1 := (hm.s3_flip v).2.mpr hv
         have hcap_v1 : (splitNet G m s3).cap (outIdx v) (splitNet G m s3).t = n + 1 := by
           unfold splitNet
           dsimp only [outIdx]
@@ -299,7 +357,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
           have hsub : v.val + n + 2 - (n + 2) = v.val := by omega
           rw [hsub, ite_eq_left hflip1]
         have hout_v : outIdx v ∉ C := fun hout => by
-          have hlt := cap_lt_succ_of_cutCapacity_le hcapC_le hout hmin.1.2
+          have hlt := cap_lt_succ_of_cutCapacity_le hm.cutCap_le hout hm.isMinCut.1.2
           omega
         exact decide_eq_false hout_v
       have hc'_W : ∀ v ∈ (Wset : Set (Fin n)), c' v = guessCol n s1 v := by
@@ -312,10 +370,10 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         dsimp only [c', c₀, side]
         rw [h]
         simp only [hs5_eq]
-        rw [hs4_s1 (colBase n + v.val) (by dsimp only [colBase, keepBase]; have := v.isLt; omega),
-          hs1_low (colBase n + v.val) (by dsimp only [colBase, guessBase]; have := v.isLt; omega)]
+        rw [hm.s4_s1 (colBase n + v.val) (by dsimp only [colBase, keepBase]; have := v.isLt; omega),
+          hu.s1_low (colBase n + v.val) (by dsimp only [colBase, guessBase]; have := v.isLt; omega)]
         congr 1
-        exact decide_eq_decide.mpr (hdist_iff (outIdx v))
+        exact decide_eq_decide.mpr (hm.dist_iff (outIdx v))
       have hproper := proper_of_side (G := prefixGraph G m)
         (W := (Wset : Set (Fin n))) (D := (delSet Wset s1 : Set (Fin n)))
         (X := (X : Set (Fin n))) (c₀ := c₀) (σ := guessCol n s1) (side := side) (c := c')
@@ -333,7 +391,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         unfold leafProg
         dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
         rw [clientResult_bind, clientResult_bind, hok1, ite_eq_left rfl, clientResult_bind,
-          clientResult_bind, clientResult_bind, hdelCnt,
+          clientResult_bind, clientResult_bind, hm.delCnt_eq,
           ite_eq_right hcond_rej]
         rfl
       have ht_eq : t = s5 := by
@@ -341,14 +399,14 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
         unfold leafProg
         dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
         rw [clientState_bind, clientState_bind, hok1, ite_eq_left rfl, clientState_bind,
-          clientState_bind, clientState_bind, hdelCnt,
+          clientState_bind, clientState_bind, hm.delCnt_eq,
           ite_eq_right hcond_rej]
         rfl
       refine ⟨by omega, hpres_base, fun _ a ha => ?_, fun h1 => absurd hres0 (by omega)⟩
-      rw [ht_eq, hs5_eq, hs4_s1 a (by dsimp only [guessBase, keepBase] at ha ⊢; omega),
-        hs1_low a ha]
+      rw [ht_eq, hs5_eq, hm.s4_s1 a (by dsimp only [guessBase, keepBase] at ha ⊢; omega),
+        hu.s1_low a ha]
   · have hok0 : (Memory.spec 0).clientResult s1 (checkProperProg ((n, m), L)) = 0 := by
-      rw [hchk, ite_eq_right hprop]
+      rw [hu.chk_eq, ite_eq_right hprop]
     have hres0 : res = 0 := by
       change (Memory.spec 0).clientResult s (leafProg (((n, k), m), L)) = 0
       unfold leafProg
@@ -362,7 +420,7 @@ private theorem leafProg_spec {n k m L : ℕ} {G : SimpleGraph (Fin n)} [Decidab
       rw [clientState_bind, clientState_bind, hok0, ite_eq_right (by decide : ¬ (0 = 1))]
       rfl
     refine ⟨by omega, hpres_base, fun _ a ha => ?_, fun h1 => absurd hres0 (by omega)⟩
-    rw [ht_eq, hs2_eq, hs1_low a ha]
+    rw [ht_eq, hu.s2_eq, hu.s1_low a ha]
 
 private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     {Wset T : Finset (Fin n)} {cT : Fin n → Bool} {s : Memory.State}
@@ -381,26 +439,14 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
     rw [hdig_T ⟨j, hj⟩]
     split_ifs <;> decide
   set s1 := (Memory.spec 0).clientState s (unpackGuessProg (n, L))
-  obtain ⟨hs1_low, hg_eq, _, hg_le⟩ := unpackGuessProg_spec hW hdig
-  have hG1 : MatrixLoaded G s1 := fun u v =>
-    (hs1_low _ (by dsimp only [guessBase]; nlinarith [u.isLt, v.isLt])).trans (hG u v)
-  have hW1 : WListSpec Wset L s1 :=
-    hW.congr fun a _ ha => hs1_low a (by dsimp only [digitBase, guessBase] at ha ⊢; omega)
-  have hg_eq1 : ∀ j : Fin L,
-      s1.mem (guessBase n + s1.mem (wListBase n + j.val)) = s1.mem (digitBase n + j.val) := by
-    intro j
-    have hL_le := hW.card_le_n
-    rw [hs1_low (wListBase n + j.val) (by dsimp only [wListBase, guessBase]; omega),
-      hs1_low (digitBase n + j.val) (by dsimp only [digitBase, guessBase]; omega)]
-    exact hg_eq j
-  have hcol01_1 : ∀ v : Fin n, s1.mem (colBase n + v.val) ≤ 1 := fun v =>
-    (hs1_low _ (by dsimp only [colBase, guessBase]; omega)).trans_le (hcol01 v)
+  set s2 := (Memory.spec 0).clientState s1 (checkProperProg ((n, m), L))
+  have hu : LeafUnpack G m L Wset s s1 s2 := leafUnpack_spec hG hW hdig hcol01
   have hgw : ∀ w ∈ Wset, s1.mem (guessBase n + w.val) =
       if w ∈ T then 0 else if cT w then 2 else 1 := by
     intro w hwW
     obtain ⟨j, hj⟩ := (hW.mem_iff_exists w).mp hwW
     have hjw : (⟨s.mem (wListBase n + j.val), hW.entry_lt j.val j.isLt⟩ : Fin n) = w := Fin.ext hj
-    rw [← hj, hg_eq j, hdig_T j, hjw]
+    rw [← hj, hu.g_eq j, hdig_T j, hjw]
   have hdel_T : delSet Wset s1 = T ∩ Wset := by
     ext w
     simp only [delSet, Finset.mem_filter, Finset.mem_inter]
@@ -425,59 +471,17 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
     rw [hσ_T u huW huT, hσ_T v hvW hvT]
     exact hcT u v hadj huT hvT
   have hok1 : (Memory.spec 0).clientResult s1 (checkProperProg ((n, m), L)) = 1 := by
-    rw [checkProperProg_spec (m := m) hG1 hW1 hg_eq1 hg_le, ite_eq_left hprop]
-  set s2 := (Memory.spec 0).clientState s1 (checkProperProg ((n, m), L))
-  have hs2_eq : ∀ a, s2.mem a = s1.mem a := fun a => preservesAt_checkProperProg a _ s1
-  have hG2 : MatrixLoaded G s2 := fun u v => (hs2_eq _).trans (hG1 u v)
-  have hW2 : WListSpec Wset L s2 := hW1.congr fun a _ _ => hs2_eq a
-  have hcol01_2 : ∀ v : Fin n, s2.mem (colBase n + v.val) ≤ 1 :=
-    fun v => (hs2_eq _).trans_le (hcol01_1 v)
-  have hg_eq2 : ∀ j : Fin L,
-      s2.mem (guessBase n + s2.mem (wListBase n + j.val)) = s2.mem (digitBase n + j.val) := by
-    intro j; simp only [hs2_eq]; exact hg_eq1 j
-  have hg_le2 : ∀ v : Fin n, s2.mem (guessBase n + v.val) ≤ 2 :=
-    fun v => (hs2_eq _).trans_le (hg_le v)
+    rw [hu.chk_eq, ite_eq_left hprop]
   set s3 := (Memory.spec 0).clientState s2 (buildTerminalsProg ((n, m), L))
-  obtain ⟨hs3_low, hs3_keep, hs3_flip⟩ :=
-    buildTerminalsProg_spec (m := m) hG2 hW2 hcol01_2 hg_eq2 hg_le2
-  have hG3 : MatrixLoaded G s3 := fun u v =>
-    (hs3_low _ (by dsimp only [keepBase]; nlinarith [u.isLt, v.isLt])).trans (hG2 u v)
   set sepCnt := (Memory.spec 0).clientResult s3 (minSepProg (n, m))
   set s4 := (Memory.spec 0).clientState s3 (minSepProg (n, m))
-  obtain ⟨hs4_low, C, hmin, _, _, _, hsepCnt_eq, hsepCnt_cap⟩ :=
-    minSepProg_spec (m := m) hG3
-  change sepCnt = (Finset.univ.filter fun v : Fin n => s4.mem (sepOutBase n + v.val) = 1).card
-    at hsepCnt_eq
-  change sepCnt ≤ (splitNet G m s3).cutCapacity C at hsepCnt_cap
-  have hs4_s1 : ∀ a < keepBase n, s4.mem a = s1.mem a := fun a ha =>
-    (hs4_low a (by dsimp only [keepBase, flowBase] at ha ⊢; omega)).trans
-      ((hs3_low a ha).trans (hs2_eq a))
-  have hW4 : WListSpec Wset L s4 :=
-    hW1.congr fun a _ ha => hs4_s1 a (by dsimp only [digitBase, keepBase] at ha ⊢; omega)
-  have hg_eq4 : ∀ j : Fin L,
-      s4.mem (guessBase n + s4.mem (wListBase n + j.val)) = s4.mem (digitBase n + j.val) := by
-    intro j
-    have hL_le := hW.card_le_n
-    rw [hs4_s1 (wListBase n + j.val) (by dsimp only [wListBase, keepBase]; omega),
-      hs4_s1 (digitBase n + j.val) (by dsimp only [digitBase, keepBase]; omega),
-      hs4_s1 (guessBase n + s1.mem (wListBase n + j.val))
-        (by dsimp only [guessBase, keepBase]; have := hW1.entry_lt j.val j.isLt; omega)]
-    exact hg_eq1 j
-  have hdelCnt : (Memory.spec 0).clientResult s4 (countDelProg (n, L)) =
-      (delSet Wset s4).card := countDelProg_spec hW4 hg_eq4
+  obtain ⟨C, (hm : LeafMid G m L Wset s s1 s3 s4 sepCnt C)⟩ := leafMid_spec hu
   have hdel4_eq : delSet Wset s4 = T ∩ Wset := by
     rw [← hdel_T]
     ext w
     simp [delSet,
-      hs4_s1 (guessBase n + w.val) (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
+      hm.s4_s1 (guessBase n + w.val) (by dsimp only [guessBase, keepBase]; have := w.isLt; omega)]
   let c₀ : Fin n → Bool := fun v => s.mem (colBase n + v.val) == 1
-  have hc₀_s2 : (fun v : Fin n => s2.mem (colBase n + v.val) == 1) = c₀ := by
-    funext v
-    dsimp only [c₀]
-    rw [hs2_eq,
-        hs1_low (colBase n + v.val) (by dsimp only [colBase, guessBase]; have := v.isLt; omega)]
-  have hdel_s2 : delSet Wset s2 = delSet Wset s1 := by ext w; simp [delSet, hs2_eq]
-  have hgcol_s2 : guessCol n s2 = guessCol n s1 := by funext w; unfold guessCol; rw [hs2_eq]
   let N := splitNet G m s3
   let K : Finset (Fin (splitCount n)) := Finset.univ.filter fun x =>
     x.val = 0 ∨
@@ -511,9 +515,8 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
             let v : Fin n := ⟨y.val - 2, by omega⟩
             have hy_eq : y = inIdx v := Fin.ext (by dsimp only [v, inIdx]; omega)
             have hkeep_v : v ∈ keepTerminals (prefixGraph G m) (Wset : Set (Fin n))
-                (delSet Wset s1 : Set (Fin n)) (guessCol n s1) c₀ := by
-              have hk1' : s3.mem (keepBase n + v.val) = 1 := hk1
-              rwa [(hs3_keep v).2, hdel_s2, hgcol_s2, hc₀_s2] at hk1'
+                (delSet Wset s1 : Set (Fin n)) (guessCol n s1) c₀ :=
+              (hm.s3_keep v).2.mp hk1
             obtain ⟨hvW, w, hwW, hwD, hadj, hne⟩ := mem_keepTerminals.mp hkeep_v
             have hwT : w ∉ T := fun h =>
               hwD (by rw [hdel_T]; exact Finset.mem_inter.mpr ⟨h, hwW⟩)
@@ -545,8 +548,8 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
                 rwa [← huv]
             by_cases hf1 : s3.mem (flipBase n + v.val) = 1
             · have hflip_v : v ∈ flipTerminals (prefixGraph G m) (Wset : Set (Fin n))
-                  (delSet Wset s1 : Set (Fin n)) (guessCol n s1) c₀ := by
-                rwa [(hs3_flip v).2, hdel_s2, hgcol_s2, hc₀_s2] at hf1
+                  (delSet Wset s1 : Set (Fin n)) (guessCol n s1) c₀ :=
+                (hm.s3_flip v).2.mp hf1
               obtain ⟨_, w, hwW, hwD, hadj, heq⟩ := mem_flipTerminals.mp hflip_v
               have hwT : w ∉ T := fun h =>
                 hwD (by rw [hdel_T]; exact Finset.mem_inter.mpr ⟨h, hwW⟩)
@@ -565,8 +568,8 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
               by_cases hw0 : s3.mem (wBase n + v.val) = 0
               · rw [ite_eq_left hw0]
                 have hvW : v ∉ Wset := by
-                  rw [hs3_low _ (by dsimp only [wBase, keepBase]; omega), hs2_eq,
-                    hs1_low _ (by dsimp only [wBase, guessBase]; omega), hW.w_mem v] at hw0
+                  rw [hm.s3_low _ (by dsimp only [wBase, keepBase]; omega),
+                    hu.s1_low _ (by dsimp only [wBase, guessBase]; omega), hW.w_mem v] at hw0
                   by_cases h : v ∈ Wset <;> simp [h] at hw0 ⊢
                 have hxK : v ∈ Wset ∨ v ∈ T ∨ cT v = c₀ v := by
                   rcases hx with h0 | ⟨u, hu, hu_p⟩ | ⟨u, hu, _⟩
@@ -652,21 +655,18 @@ private theorem leafProg_complete_at {n k m L : ℕ} {G : SimpleGraph (Fin n)} [
           exact Finset.mem_image.mpr ⟨v, hv, rfl⟩
       _ = (T \ Wset).card := Finset.card_image_of_injective _ (inIdx_injective n)
   have hsep_le_sdiff : sepCnt ≤ (T \ Wset).card :=
-    hsepCnt_cap.trans ((hmin.2 K hK_cut).trans hK_cap)
+    hm.sepCnt_cap.trans ((hm.isMinCut.2 K hK_cut).trans hK_cap)
   have hsum_T : (delSet Wset s4).card + sepCnt ≤ k := by
     rw [hdel4_eq, Finset.inter_comm]
     have hpart := Finset.card_inter_add_card_sdiff T Wset
     have : Wset ∩ T = T ∩ Wset := Finset.inter_comm Wset T
     rw [Finset.inter_comm] at hpart
     omega
-  have hsep_le_n : sepCnt ≤ n := by
-    rw [hsepCnt_eq]; exact (Finset.card_le_univ _).trans (by simp)
-  have hdel_le_n : (delSet Wset s4).card ≤ n := (Finset.card_le_univ _).trans (by simp)
   unfold leafProg
   dsimp only [CompressCfg.n, CompressCfg.k, CompressCfg.m]
   rw [clientResult_bind, clientResult_bind, hok1, ite_eq_left rfl, clientResult_bind,
-    clientResult_bind, clientResult_bind, hdelCnt,
-    ite_eq_left ⟨hsep_le_n, hdel_le_n, hsum_T⟩, clientResult_bind, clientResult_pure]
+    clientResult_bind, clientResult_bind, hm.delCnt_eq,
+    ite_eq_left ⟨hm.sepCnt_le, hm.del_le, hsum_T⟩, clientResult_bind, clientResult_pure]
 
 private theorem eq_of_base3At_eq {m₁ m₂ : ℕ → ℕ} {base : ℕ} :
     ∀ {L : ℕ}, (∀ j < L, m₁ (base + j) ≤ 2) → (∀ j < L, m₂ (base + j) ≤ 2) →
