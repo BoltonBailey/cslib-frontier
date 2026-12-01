@@ -1727,6 +1727,82 @@ private theorem evalDTCore_spec {w r0 outBase tableFrontier : ℕ} {d : DTSetupA
     · exact ha_not (.inr hx_out)⟩, hsu_safe, hrun_safe, hwf', by rw [hs'_fr, hs1_fr], hres,
     F, hF_len, hF_sub, hF_holds, hF_msf⟩
 
+private theorem evalDTBase_spec {w v edgeBase outBase : ℕ} {C : List (IndexedEdge v)}
+    {s : Memory.State} {prog : Memory.Prog ℕ} {safe : Prop}
+    (hC_lt : C.length < 2)
+    (hprog0 : C.length = 0 → prog = pure 0)
+    (hprog1 : C.length = 1 → prog = (copy4 (edgeBase, outBase) >>= fun _ => pure 1))
+    (hsafe : safe) (hwf : Memory.WellFormed w s)
+    (hsimp : IsSimple (edgeEnds (C.map IndexedEdge.toWeighted)))
+    (hin : HoldsIndexedEdges edgeBase C s.mem)
+    (hin_lt : edgeBase + 4 * C.length ≤ s.frontier)
+    (hout_lt : outBase + 4 * C.length ≤ s.frontier)
+    (hout_disj_in :
+      edgeBase + 4 * C.length ≤ outBase ∨ outBase + 4 * C.length ≤ edgeBase) :
+    Memory.FramedTriple w s prog
+      (15 * (C.length + optDepth (edgeEnds (C.map IndexedEdge.toWeighted)) + 1))
+      (Set.Ico outBase (outBase + 4 * C.length)) fun res s' =>
+        safe ∧
+        Memory.WellFormed w s' ∧
+        s'.frontier ≤ s.frontier ∧
+        res ≤ C.length ∧
+        ∃ F : List (IndexedEdge v),
+          F.length = res ∧
+          F.Subperm C ∧
+          HoldsIndexedEdges outBase F s'.mem ∧
+          IsMinSpanningForest (C.map IndexedEdge.toWeighted) (F.map IndexedEdge.toWeighted) := by
+  by_cases hm0 : C.length = 0
+  · rw [hprog0 hm0]
+    obtain rfl : C = [] := List.eq_nil_of_length_eq_zero hm0
+    refine Memory.FramedTriple.pure ⟨hsafe, hwf, le_rfl, le_rfl, [], rfl, List.Subperm.refl _,
+      fun _ hi => by simp at hi, ?_⟩
+    exact (isMinSpanningForest_iff_threshold_partition _ _).mpr
+      ⟨⟨List.Subperm.refl _, by simp [isAcyclic_nil], rfl⟩, fun _ => rfl⟩
+  · have hC1 : C.length = 1 := by omega
+    rw [hprog1 hC1]
+    obtain ⟨e₀, rfl⟩ := List.length_eq_one_iff.mp hC1
+    have hno : e₀.u ≠ e₀.v := fun heq =>
+      ((isSimple_iff _).mp hsimp).1 ⟨0, by simp⟩ (Sym2.mk_isDiag_iff.mpr heq)
+    have hcp := Memory.FramedTriple.copy (w := w) (s := s) (src := edgeBase)
+      (dst := outBase) (n := 4)
+      (by rcases hout_disj_in with h | h <;> simp at h ⊢ <;> omega)
+      (by simpa using hin_lt) (by simpa using hout_lt) (fun i _ => hwf.mem_fits _)
+      (Q := fun _ s' => safe ∧ Memory.WellFormed w s' ∧
+        s'.frontier ≤ s.frontier ∧ 1 ≤ [e₀].length ∧
+        ∃ F : List (IndexedEdge v), F.length = 1 ∧ F.Subperm [e₀] ∧
+          HoldsIndexedEdges outBase F s'.mem ∧
+          IsMinSpanningForest ([e₀].map IndexedEdge.toWeighted)
+            (F.map IndexedEdge.toWeighted))
+      ⟨hsafe, wellFormed_copy4 hwf edgeBase outBase, le_rfl, by simp, [e₀],
+        rfl, List.Subperm.refl _, fun i hi => by
+          have hi0 : i = 0 := by simpa using hi
+          subst hi0; obtain ⟨hu, hv, hw, hid⟩ := hin 0 (by simp)
+          have hrd : ∀ q < 4, ArrayCopy.copyPrefix s.mem edgeBase outBase 4
+              (outBase + q) = s.mem (edgeBase + q) := fun _ hq =>
+            ArrayCopy.copyPrefix_read hq
+          have hrd0 := hrd 0 (by decide); simp only [Nat.add_zero] at hrd0
+          dsimp only
+          exact ⟨by rw [Nat.mul_zero, Nat.add_zero, hrd0]; exact hu,
+            by rw [Nat.mul_zero, hrd 1 (by decide)]; simpa using hv,
+            by rw [Nat.mul_zero, hrd 2 (by decide)]; simpa using hw,
+            by rw [Nat.mul_zero, hrd 3 (by decide)]; simpa using hid⟩,
+        by
+          refine (isMinSpanningForest_iff_threshold_partition _ _).mpr
+            ⟨⟨List.Subperm.refl _, ?_, rfl⟩, fun _ => rfl⟩
+          rw [isAcyclic_iff, edgePartition]
+          simp only [List.map_cons, List.map_nil, edgePartitionFrom_cons, edgePartitionFrom_nil,
+            IndexedEdge.toWeighted, List.length_cons, List.length_nil]
+          have hnot : (DisjointSet.Partition.discrete v).rel e₀.u e₀.v = false := by
+            rw [DisjointSet.Partition.rel_discrete]; exact decide_eq_false hno
+          rw [DisjointSet.Partition.numComponents_merge_of_not_rel hnot,
+            DisjointSet.Partition.numComponents_discrete]⟩
+    dsimp only [copy4]
+    exact Memory.FramedTriple.mono
+      ((Memory.FramedTriple.bind_same (hcp.mono le_rfl fun _ _ h =>
+        Memory.FramedTriple.pure (c := 0) h)).frame_mono fun a ha => by
+        simp only [List.length_singleton, Nat.mul_one] at ha ⊢; exact ha)
+      (by simp only [List.length_singleton]; omega) fun _ _ h => h
+
 /-- Framed specification of `evalDecisionTreeWithSlotMapProg`: produces an `IsMinSpanningForest`
 sublist `F` at `d.outBase` using caller-supplied `d.slotMap`, at most `m` fresh words, and at most
 `15 * (m + optDepth C + 1)` memory operations, preserving all cells below `s.frontier` outside
@@ -1768,79 +1844,34 @@ theorem evalDecisionTreeWithSlotMapProg_spec {w r0 tableFrontier : ℕ} {d : DTS
           F.Subperm C ∧
           HoldsIndexedEdges d.outBase F s'.mem ∧
           IsMinSpanningForest (C.map IndexedEdge.toWeighted) (F.map IndexedEdge.toWeighted) := by
-  by_cases hm0 : d.numEdges = 0
-  · have hC0 : C = [] := List.eq_nil_of_length_eq_zero (hm_eq.symm.trans hm0)
-    subst hC0
-    have hprog : evalDecisionTreeWithSlotMapProg d = pure 0 := by
-      simp [evalDecisionTreeWithSlotMapProg, hm0]
+  by_cases hm_lt : C.length < 2
+  · refine ((evalDTBase_spec hm_lt
+      (fun h => by dsimp only [evalDecisionTreeWithSlotMapProg]; simp only [hm_eq, h, ↓reduceIte])
+      (fun h => by
+        dsimp only [evalDecisionTreeWithSlotMapProg]
+        simp only [hm_eq, h, Nat.one_ne_zero, ↓reduceIte])
+      ⟨h16, fun h => ⟨by have hC1 : C.length = 1 := hm_eq.symm.trans h; omega,
+          by have hC1 : C.length = 1 := hm_eq.symm.trans h; omega⟩,
+        fun _ _ => by omega⟩
+      hwf hsimp hin hin_lt hout_lt hout_disj_in).frame_mono fun _ ha => Or.inr ha).mono
+      le_rfl fun _ _ ⟨hs, hwf', hfr', hres, F, hF⟩ =>
+      ⟨hs, hwf', by omega, hres, F, hF⟩
+  · have hm_ge : 2 ≤ C.length := by omega
+    have hm0 : d.numEdges ≠ 0 := by omega
+    have hm1 : d.numEdges ≠ 1 := by omega
+    have hcore := @evalDTCore_spec w r0 d.outBase tableFrontier
+      ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, d.slotMap⟩ C s h16 hwf hvr hm_eq hm_ge
+      hsimp hin hin_lt hout_lt hout_disj_in htab hbnd htab_fr hout_disj_tab hslot_lt
+      hslot_disj_in hslot_disj_out hslot_disj_tab hfit_mul hfit
+    have hprog : evalDecisionTreeWithSlotMapProg d =
+        (evalDTSetupWithSlotMap ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, d.slotMap⟩ >>=
+          fun st' => evalDTRunTree ⟨st', d.edgeBase, d.outBase⟩) := by
+      dsimp only [evalDecisionTreeWithSlotMapProg]; simp only [hm0, hm1, ↓reduceIte]
     rw [hprog]
-    refine Memory.FramedTriple.pure ⟨⟨h16, fun h => by omega, fun h => by omega⟩, hwf,
-      by simp, le_rfl, [], rfl, List.Subperm.refl _, fun _ hi => by simp at hi, ?_⟩
-    exact (isMinSpanningForest_iff_threshold_partition _ _).mpr
-      ⟨⟨List.Subperm.refl _, by simp [isAcyclic_nil], rfl⟩, fun _ => rfl⟩
-  · by_cases hm1 : d.numEdges = 1
-    · have hC1 : C.length = 1 := hm_eq.symm.trans hm1
-      obtain ⟨e₀, rfl⟩ := List.length_eq_one_iff.mp hC1
-      have hno : e₀.u ≠ e₀.v := fun heq =>
-        ((isSimple_iff _).mp hsimp).1 ⟨0, by simp⟩ (Sym2.mk_isDiag_iff.mpr heq)
-      have hprog : evalDecisionTreeWithSlotMapProg d = (Memory.copy d.edgeBase d.outBase 4 >>=
-          fun _ => pure 1) := by
-        dsimp only [evalDecisionTreeWithSlotMapProg, copy4]; simp only [hm1, ↓reduceIte]; rfl
-      have hsafe : evalDecisionTreeWithSlotMapProgSafe w d s :=
-        ⟨h16, fun _ => ⟨by simpa using hin_lt, by simpa using hout_lt⟩, fun _ h => absurd hm1 h⟩
-      have hcp := Memory.FramedTriple.copy (w := w) (s := s) (src := d.edgeBase)
-        (dst := d.outBase) (n := 4)
-        (by rcases hout_disj_in with h | h <;> simp at h ⊢ <;> omega)
-        (by simpa using hin_lt) (by simpa using hout_lt) (fun i _ => hwf.mem_fits _)
-        (Q := fun _ s' => evalDecisionTreeWithSlotMapProgSafe w d s ∧ Memory.WellFormed w s' ∧
-          s'.frontier ≤ s.frontier + [e₀].length ∧ 1 ≤ [e₀].length ∧
-          ∃ F : List (IndexedEdge d.numVerts), F.length = 1 ∧ F.Subperm [e₀] ∧
-            HoldsIndexedEdges d.outBase F s'.mem ∧
-            IsMinSpanningForest ([e₀].map IndexedEdge.toWeighted)
-              (F.map IndexedEdge.toWeighted))
-        ⟨hsafe, wellFormed_copy4 hwf d.edgeBase d.outBase, by dsimp only; omega, by simp, [e₀],
-          rfl, List.Subperm.refl _, fun i hi => by
-            have hi0 : i = 0 := by simpa using hi
-            subst hi0; obtain ⟨hu, hv, hw, hid⟩ := hin 0 (by simp)
-            have hrd : ∀ q < 4, ArrayCopy.copyPrefix s.mem d.edgeBase d.outBase 4
-                (d.outBase + q) = s.mem (d.edgeBase + q) := fun _ hq =>
-              ArrayCopy.copyPrefix_read hq
-            have hrd0 := hrd 0 (by decide); simp only [Nat.add_zero] at hrd0
-            dsimp only
-            exact ⟨by rw [Nat.mul_zero, Nat.add_zero, hrd0]; exact hu,
-              by rw [Nat.mul_zero, hrd 1 (by decide)]; simpa using hv,
-              by rw [Nat.mul_zero, hrd 2 (by decide)]; simpa using hw,
-              by rw [Nat.mul_zero, hrd 3 (by decide)]; simpa using hid⟩,
-          by
-            refine (isMinSpanningForest_iff_threshold_partition _ _).mpr
-              ⟨⟨List.Subperm.refl _, ?_, rfl⟩, fun _ => rfl⟩
-            rw [isAcyclic_iff, edgePartition]
-            simp only [List.map_cons, List.map_nil, edgePartitionFrom_cons, edgePartitionFrom_nil,
-              IndexedEdge.toWeighted, List.length_cons, List.length_nil]
-            have hnot : (DisjointSet.Partition.discrete d.numVerts).rel e₀.u e₀.v = false := by
-              rw [DisjointSet.Partition.rel_discrete]; exact decide_eq_false hno
-            rw [DisjointSet.Partition.numComponents_merge_of_not_rel hnot,
-              DisjointSet.Partition.numComponents_discrete]⟩
-      rw [hprog]
-      exact Memory.FramedTriple.mono
-        ((Memory.FramedTriple.bind_same (hcp.mono le_rfl fun _ _ h =>
-          Memory.FramedTriple.pure (c := 0) h)).frame_mono fun a ha => Or.inr (by
-          simp only [List.length_singleton, Nat.mul_one] at ha ⊢; exact ha))
-        (by simp only [List.length_singleton]; omega) fun _ _ h => h
-    · have hm_ge : 2 ≤ C.length := by omega
-      have hcore := @evalDTCore_spec w r0 d.outBase tableFrontier
-        ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, d.slotMap⟩ C s h16 hwf hvr hm_eq hm_ge
-        hsimp hin hin_lt hout_lt hout_disj_in htab hbnd htab_fr hout_disj_tab hslot_lt
-        hslot_disj_in hslot_disj_out hslot_disj_tab hfit_mul hfit
-      have hprog : evalDecisionTreeWithSlotMapProg d =
-          (evalDTSetupWithSlotMap ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, d.slotMap⟩ >>=
-            fun st' => evalDTRunTree ⟨st', d.edgeBase, d.outBase⟩) := by
-        dsimp only [evalDecisionTreeWithSlotMapProg]; simp only [hm0, hm1, ↓reduceIte]
-      rw [hprog]
-      exact hcore.mono (by omega) fun _ _ ⟨hsu_safe, hrun_safe, hwf', hfr', hres, F, hfl, hfs,
-          hfh, hfm⟩ =>
-        ⟨⟨h16, fun h => absurd h hm1, fun _ _ => ⟨hsu_safe, hrun_safe⟩⟩,
-          hwf', hfr', hres, F, hfl, hfs, hfh, hfm⟩
+    exact hcore.mono (by omega) fun _ _ ⟨hsu_safe, hrun_safe, hwf', hfr', hres, F, hfl, hfs,
+        hfh, hfm⟩ =>
+      ⟨⟨h16, fun h => absurd h hm1, fun _ _ => ⟨hsu_safe, hrun_safe⟩⟩,
+        hwf', hfr', hres, F, hfl, hfs, hfh, hfm⟩
 
 /-- Framed specification of `evalDecisionTreeProg`: produces an `IsMinSpanningForest` sublist `F`
 at `d.outBase` using at most `v.choose 2 + m` fresh words and `15 * (m + optDepth C + 1)` memory
@@ -1873,115 +1904,70 @@ theorem evalDecisionTreeProg_spec {w r0 tableFrontier : ℕ} {d : DTQuery}
           F.Subperm C ∧
           HoldsIndexedEdges d.outBase F s'.mem ∧
           IsMinSpanningForest (C.map IndexedEdge.toWeighted) (F.map IndexedEdge.toWeighted) := by
-  by_cases hm0 : d.numEdges = 0
-  · have hC0 : C = [] := List.eq_nil_of_length_eq_zero (hm_eq.symm.trans hm0)
-    subst hC0
-    have hprog : evalDecisionTreeProg d = pure 0 := by simp [evalDecisionTreeProg, hm0]
+  by_cases hm_lt : C.length < 2
+  · refine (evalDTBase_spec hm_lt
+      (fun h => by dsimp only [evalDecisionTreeProg]; simp only [hm_eq, h, ↓reduceIte])
+      (fun h => by
+        dsimp only [evalDecisionTreeProg]; simp only [hm_eq, h, Nat.one_ne_zero, ↓reduceIte])
+      ⟨h16, fun h => ⟨by have hC1 : C.length = 1 := hm_eq.symm.trans h; omega,
+          by have hC1 : C.length = 1 := hm_eq.symm.trans h; omega⟩,
+        fun _ _ => by omega⟩
+      hwf hsimp hin hin_lt hout_lt hout_disj_in).mono le_rfl
+      fun _ _ ⟨hs, hwf', hfr', hres, F, hF⟩ =>
+      ⟨hs, hwf', by omega, hres, F, hF⟩
+  · have hm_ge : 2 ≤ C.length := by omega
+    have hm0 : d.numEdges ≠ 0 := by omega
+    have hm1 : d.numEdges ≠ 1 := by omega
+    let maxE := d.numVerts.choose 2
+    have hmaxE_def : d.numVerts * (d.numVerts - 1) / 2 = maxE := (Nat.choose_two_right _).symm
+    have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := by
+      dsimp only [maxE]
+      rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self d.numVerts).two_dvd]
+    have hnv1 : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
+    have hfit_nv : Fits w d.numVerts := by
+      by_cases hv3 : 3 ≤ d.numVerts
+      · exact hfit.of_le (by
+          have hvc : d.numVerts ≤ maxE := by
+            dsimp only [maxE]; rw [Nat.choose_two_right]
+            exact (Nat.le_div_iff_mul_le (by decide)).mpr
+              (Nat.mul_le_mul_left d.numVerts (by omega))
+          omega)
+      · exact h16.of_le (by omega)
+    have hfit_maxE : Fits w maxE := hfit.of_le (by omega)
+    have hfit_s0 : Fits w (s.frontier + maxE) := hfit.of_le (by omega)
+    have hfit_mul : Fits w (d.numVerts * (d.numVerts - 1)) := by
+      rw [← h2c]
+      have htb_bnd := ((dtTableInBounds_iff _ _ _ _).mp hbnd).1
+      have hlt_pow := Nat.lt_two_pow_self (n := maxE)
+      have hpow : 2 ^ maxE ≤ 2 ^ r0.choose 2 :=
+        Nat.pow_le_pow_right (by decide) (by
+          dsimp only [maxE]
+          rw [Nat.choose_two_right, Nat.choose_two_right]
+          exact Nat.div_le_div_right (Nat.mul_le_mul hvr (Nat.sub_le_sub_right hvr 1)))
+      exact hfit.of_le (by omega)
+    let s0 : Memory.State := ⟨s.mem, s.frontier + maxE⟩
+    have hwf0 : Memory.WellFormed w s0 := ⟨hfit_s0, hwf.mem_fits⟩
+    have hcore := @evalDTCore_spec w r0 d.outBase tableFrontier
+      ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, s.frontier⟩ C s0 h16 hwf0 hvr hm_eq
+      hm_ge hsimp hin (by dsimp [s0]; omega) (by dsimp [s0]; omega) hout_disj_in htab hbnd
+      (by dsimp [s0]; omega) hout_disj_tab (le_refl _) (.inl hin_lt) (.inl hout_lt)
+      (fun a ha => by dsimp only; omega) hfit_mul hfit
+    have hprog : evalDecisionTreeProg d =
+        (Memory.allocDirty maxE >>= fun slotMap' =>
+          evalDTSetupWithSlotMap ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, slotMap'⟩ >>=
+            fun st' => evalDTRunTree ⟨st', d.edgeBase, d.outBase⟩) := by
+      dsimp only [evalDecisionTreeProg]; rw [hmaxE_def]; simp only [hm0, hm1, ↓reduceIte]
     rw [hprog]
-    refine Memory.FramedTriple.pure ⟨⟨h16, fun h => by omega, fun h => by omega⟩, hwf,
-      by simp, le_rfl, [], rfl, List.Subperm.refl _, fun _ hi => by simp at hi, ?_⟩
-    exact (isMinSpanningForest_iff_threshold_partition _ _).mpr
-      ⟨⟨List.Subperm.refl _, by simp [isAcyclic_nil], rfl⟩, fun _ => rfl⟩
-  · by_cases hm1 : d.numEdges = 1
-    · have hC1 : C.length = 1 := hm_eq.symm.trans hm1
-      obtain ⟨e₀, rfl⟩ := List.length_eq_one_iff.mp hC1
-      have hno : e₀.u ≠ e₀.v := fun heq =>
-        ((isSimple_iff _).mp hsimp).1 ⟨0, by simp⟩ (Sym2.mk_isDiag_iff.mpr heq)
-      have hprog : evalDecisionTreeProg d = (Memory.copy d.edgeBase d.outBase 4 >>=
-          fun _ => pure 1) := by
-        dsimp only [evalDecisionTreeProg, copy4]; simp only [hm1, ↓reduceIte]; rfl
-      have hsafe : evalDecisionTreeProgSafe w d s :=
-        ⟨h16, fun _ => ⟨by simpa using hin_lt, by simpa using hout_lt⟩, fun _ h => absurd hm1 h⟩
-      have hcp := Memory.FramedTriple.copy (w := w) (s := s) (src := d.edgeBase)
-        (dst := d.outBase) (n := 4)
-        (by rcases hout_disj_in with h | h <;> simp at h ⊢ <;> omega)
-        (by simpa using hin_lt) (by simpa using hout_lt) (fun i _ => hwf.mem_fits _)
-        (Q := fun _ s' => evalDecisionTreeProgSafe w d s ∧ Memory.WellFormed w s' ∧
-          s'.frontier ≤ s.frontier + d.numVerts.choose 2 + [e₀].length ∧ 1 ≤ [e₀].length ∧
-          ∃ F : List (IndexedEdge d.numVerts), F.length = 1 ∧ F.Subperm [e₀] ∧
-            HoldsIndexedEdges d.outBase F s'.mem ∧
-            IsMinSpanningForest ([e₀].map IndexedEdge.toWeighted)
-              (F.map IndexedEdge.toWeighted))
-        ⟨hsafe, wellFormed_copy4 hwf d.edgeBase d.outBase, by dsimp only; omega, by simp, [e₀],
-          rfl, List.Subperm.refl _, fun i hi => by
-            have hi0 : i = 0 := by simpa using hi
-            subst hi0; obtain ⟨hu, hv, hw, hid⟩ := hin 0 (by simp)
-            have hrd : ∀ q < 4, ArrayCopy.copyPrefix s.mem d.edgeBase d.outBase 4
-                (d.outBase + q) = s.mem (d.edgeBase + q) := fun _ hq =>
-              ArrayCopy.copyPrefix_read hq
-            have hrd0 := hrd 0 (by decide); simp only [Nat.add_zero] at hrd0
-            dsimp only
-            exact ⟨by rw [Nat.mul_zero, Nat.add_zero, hrd0]; exact hu,
-              by rw [Nat.mul_zero, hrd 1 (by decide)]; simpa using hv,
-              by rw [Nat.mul_zero, hrd 2 (by decide)]; simpa using hw,
-              by rw [Nat.mul_zero, hrd 3 (by decide)]; simpa using hid⟩,
-          by
-            refine (isMinSpanningForest_iff_threshold_partition _ _).mpr
-              ⟨⟨List.Subperm.refl _, ?_, rfl⟩, fun _ => rfl⟩
-            rw [isAcyclic_iff, edgePartition]
-            simp only [List.map_cons, List.map_nil, edgePartitionFrom_cons, edgePartitionFrom_nil,
-              IndexedEdge.toWeighted, List.length_cons, List.length_nil]
-            have hnot : (DisjointSet.Partition.discrete d.numVerts).rel e₀.u e₀.v = false := by
-              rw [DisjointSet.Partition.rel_discrete]; exact decide_eq_false hno
-            rw [DisjointSet.Partition.numComponents_merge_of_not_rel hnot,
-              DisjointSet.Partition.numComponents_discrete]⟩
-      rw [hprog]
-      exact Memory.FramedTriple.mono
-        ((Memory.FramedTriple.bind_same (hcp.mono le_rfl fun _ _ h =>
-          Memory.FramedTriple.pure (c := 0) h)).frame_mono fun a ha => by
-          simp only [List.length_singleton, Nat.mul_one] at ha ⊢; exact ha)
-        (by simp only [List.length_singleton]; omega) fun _ _ h => h
-    · have hm_ge : 2 ≤ C.length := by omega
-      let maxE := d.numVerts.choose 2
-      have hmaxE_def : d.numVerts * (d.numVerts - 1) / 2 = maxE := (Nat.choose_two_right _).symm
-      have h2c : 2 * maxE = d.numVerts * (d.numVerts - 1) := by
-        dsimp only [maxE]
-        rw [Nat.choose_two_right, Nat.mul_div_cancel' (Nat.even_mul_pred_self d.numVerts).two_dvd]
-      have hnv1 : 1 ≤ d.numVerts := (C[0]'(by omega)).u.pos
-      have hfit_nv : Fits w d.numVerts := by
-        by_cases hv3 : 3 ≤ d.numVerts
-        · exact hfit.of_le (by
-            have hvc : d.numVerts ≤ maxE := by
-              dsimp only [maxE]; rw [Nat.choose_two_right]
-              exact (Nat.le_div_iff_mul_le (by decide)).mpr
-                (Nat.mul_le_mul_left d.numVerts (by omega))
-            omega)
-        · exact h16.of_le (by omega)
-      have hfit_maxE : Fits w maxE := hfit.of_le (by omega)
-      have hfit_s0 : Fits w (s.frontier + maxE) := hfit.of_le (by omega)
-      have hfit_mul : Fits w (d.numVerts * (d.numVerts - 1)) := by
-        rw [← h2c]
-        have htb_bnd := ((dtTableInBounds_iff _ _ _ _).mp hbnd).1
-        have hlt_pow := Nat.lt_two_pow_self (n := maxE)
-        have hpow : 2 ^ maxE ≤ 2 ^ r0.choose 2 :=
-          Nat.pow_le_pow_right (by decide) (by
-            dsimp only [maxE]
-            rw [Nat.choose_two_right, Nat.choose_two_right]
-            exact Nat.div_le_div_right (Nat.mul_le_mul hvr (Nat.sub_le_sub_right hvr 1)))
-        exact hfit.of_le (by omega)
-      let s0 : Memory.State := ⟨s.mem, s.frontier + maxE⟩
-      have hwf0 : Memory.WellFormed w s0 := ⟨hfit_s0, hwf.mem_fits⟩
-      have hcore := @evalDTCore_spec w r0 d.outBase tableFrontier
-        ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, s.frontier⟩ C s0 h16 hwf0 hvr hm_eq
-        hm_ge hsimp hin (by dsimp [s0]; omega) (by dsimp [s0]; omega) hout_disj_in htab hbnd
-        (by dsimp [s0]; omega) hout_disj_tab (le_refl _) (.inl hin_lt) (.inl hout_lt)
-        (fun a ha => by dsimp only; omega) hfit_mul hfit
-      have hprog : evalDecisionTreeProg d =
-          (Memory.allocDirty maxE >>= fun slotMap' =>
-            evalDTSetupWithSlotMap ⟨d.tableBase, d.numVerts, d.numEdges, d.edgeBase, slotMap'⟩ >>=
-              fun st' => evalDTRunTree ⟨st', d.edgeBase, d.outBase⟩) := by
-        dsimp only [evalDecisionTreeProg]; rw [hmaxE_def]; simp only [hm0, hm1, ↓reduceIte]
-      rw [hprog]
-      refine Memory.Triple.mono (Memory.FramedTriple.allocDirty_bind hfit_s0 hcore)
-        (by omega) fun res s' ⟨hm, hsu_safe, hrun_safe, hwf', hs'_fr, hres, F, hF_len, hF_sub,
-          hF_holds, hF_msf⟩ => ?_
-      refine ⟨⟨hm.1, fun a ha ha_out => hm.2 a ha fun hx => by
-        rcases hx with hx_sm | hx_out
-        · simp only [Set.mem_Ico] at hx_sm; omega
-        · exact ha_out hx_out⟩,
-        ⟨h16, fun h => absurd h hm1, fun _ _ =>
-          ⟨hnv1, hfit_nv, hfit_mul, hmaxE_def ▸ hfit_maxE, hmaxE_def ▸ hfit_s0,
-            hmaxE_def ▸ hsu_safe, hmaxE_def ▸ hrun_safe⟩⟩,
-        hwf', by dsimp [s0] at hs'_fr; omega, hres, F, hF_len, hF_sub, hF_holds, hF_msf⟩
+    refine Memory.Triple.mono (Memory.FramedTriple.allocDirty_bind hfit_s0 hcore)
+      (by omega) fun res s' ⟨hm, hsu_safe, hrun_safe, hwf', hs'_fr, hres, F, hF_len, hF_sub,
+        hF_holds, hF_msf⟩ => ?_
+    refine ⟨⟨hm.1, fun a ha ha_out => hm.2 a ha fun hx => by
+      rcases hx with hx_sm | hx_out
+      · simp only [Set.mem_Ico] at hx_sm; omega
+      · exact ha_out hx_out⟩,
+      ⟨h16, fun h => absurd h hm1, fun _ _ =>
+        ⟨hnv1, hfit_nv, hfit_mul, hmaxE_def ▸ hfit_maxE, hmaxE_def ▸ hfit_s0,
+          hmaxE_def ▸ hsu_safe, hmaxE_def ▸ hrun_safe⟩⟩,
+      hwf', by dsimp [s0] at hs'_fr; omega, hres, F, hF_len, hF_sub, hF_holds, hF_msf⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
