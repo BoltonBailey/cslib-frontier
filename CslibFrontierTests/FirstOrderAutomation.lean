@@ -71,6 +71,41 @@ example : ¬ (∀' R.boundedFormula₂ &0 &0 : L.Sentence).IsQF := by
 
 end QF
 
+/-! ### Unfolding hints -/
+
+private def namedGuard {L : Language} (R : L.Relations 2) : L.Formula (Fin 2) :=
+  rel₂ R 0 1 ⊓ ∼(varEq 0 1)
+
+-- A hint applies only to its own call: the unhinted search does not unfold `namedGuard`.
+example {L : Language} (R : L.Relations 2) :
+    (namedGuard R).IsQF ∧ (namedGuard R).IsQF := by
+  constructor
+  · fo_qf [namedGuard]
+  · fail_if_success fo_qf
+    fo_qf [namedGuard]
+
+private def quantifiedGuard {L : Language} (R : L.Relations 2) : L.Sentence :=
+  ∀' R.boundedFormula₂ &0 &0
+
+/-- error: Unknown constant `noSuchGuard` -/
+#guard_msgs in
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [noSuchGuard]
+
+/-- error: Declaration 'Cslib.Logic.FO.ProjectionFormula.isQF_leaf' cannot be unfolded. -/
+#guard_msgs in
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [ProjectionFormula.isQF_leaf]
+
+-- A hint that occurs in no goal of the search is not reported.
+example {L : Language} (R : L.Relations 2) : (namedGuard R).IsQF := by
+  fo_qf [namedGuard, quantifiedGuard]
+
+/-- Note: fo_qf proves quantifier-freeness from the rules of the Aesop rule set `FirstOrder` -/
+#guard_msgs (whitespace := lax, substring := true) in
+example {L : Language} (R : L.Relations 2) : (quantifiedGuard R).IsQF := by
+  fo_qf [quantifiedGuard]
+
 /-- Concrete interpretations are split by relation symbol and unfolded, and closure under
 isomorphism is registered in the same rule set. -/
 example (N : Language) :

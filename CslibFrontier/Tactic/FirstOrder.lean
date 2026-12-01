@@ -28,7 +28,10 @@ latter, so that a new reduction costs only its semantic argument.
   finite conjunctions and disjunctions, pullback and composition. It searches the Aesop rule set
   `FirstOrder`. A concrete interpretation or projection, defined as a structure instance, is
   split into its domain and relation definitions, with a case for each relation symbol of a
-  concrete vocabulary.
+  concrete vocabulary. `fo_qf [defs]` adds the named definitions as local Aesop unfold rules for
+  that call, unfolding them wherever the search meets them (including inside relation formulas
+  after their symbol is split). Imported ordered-projection modules register projection-formula
+  and numeric-guard combinators in the same rule set.
 * `fo_iso_closed` runs the same search on closure of a class under isomorphism (`IsoClosed`),
   whose lemmas are registered in the rule set `FirstOrder` too.
 * `fo_simp`, defined in `CslibFrontier.Tactic.FirstOrder.Simp` and re-exported here, simplifies
@@ -71,10 +74,12 @@ definition of the relations are unaffected.
 The simprocs unfold a projection of `Interpretation` or `Projection` only when its argument
 unfolds to a structure instance, and a relation definition only when the match on the relation
 symbol reduces, so they never expose auxiliary matchers; for quantifier-freeness, composites are
-unfolded too. `fo_qf` and `fo_iso_closed` run one search and differ only in the note added to
-its error on failure. Aesop's simplifier is disabled in it: the default simp set would rewrite the
-formulas whose shape the rules inspect. Relation symbols are split by a safe rule, as Aesop's
-normalisation rules may not produce several goals.
+unfolded too. `fo_qf` and `fo_iso_closed` share one search, invoking `Aesop.search` directly with
+`FirstOrder` alone and `enableSimp := false`: the default simp set would rewrite the formulas whose
+shape the rules inspect. Optional `fo_qf [defs]` hints are resolved once and added as local
+`Aesop.RuleBuilder.unfoldCore` rules without modifying the global rule set; when no unfold rules
+are present, Aesop's `unfold` normalization pass is disabled as well. Relation symbols are split by
+a safe rule, as Aesop's normalisation rules may not produce several goals.
 
 ## References
 
@@ -194,28 +199,55 @@ private meta def casesRelationSymbol : TacticM Unit := withMainContext do
   throwError "no relation symbol of a concrete vocabulary"
 
 /-- The search shared by `fo_qf` and `fo_iso_closed`: the Aesop rule set `FirstOrder` alone,
-without Aesop's simplifier, appending `note` to its error when it fails. -/
-private meta def searchFirstOrder (note : MessageData) : TacticM Unit :=
+without Aesop's simplifier, with optional local rules `extraRules`, appending `note` to its error
+when it fails. -/
+private meta def searchFirstOrder (note : MessageData)
+    (extraRules : Array Aesop.LocalRuleSetMember := #[]) : TacticM Unit :=
   Cslib.Tactic.withFailureNote note do
-    evalTactic (← `(tactic| aesop (config := { terminal := true, enableSimp := false })
-      (rule_sets := [-default, FirstOrder])))
+    let goal ← getMainGoal
+    goal.withContext do
+      let rsNames :=
+        (← Aesop.getDefaultRuleSetNames).erase Aesop.defaultRuleSetName |>.insert `FirstOrder
+      let rss ← Aesop.Frontend.getGlobalRuleSets rsNames.toArray
+      let options : Aesop.Options :=
+        { terminal := true, enableSimp := false, enableUnfold := false }
+      let mut ruleSet ← Aesop.mkLocalRuleSet rss (← options.toOptions')
+      for member in extraRules do
+        ruleSet := ruleSet.add member
+      let options :=
+        if ruleSet.unfoldRules.isEmpty then options
+        else { options with enableUnfold := true }
+      let (goals, _) ← Aesop.search goal (some ruleSet) options
+      replaceMainGoal goals.toList
 
 /-- `fo_qf` proves that a formula, interpretation, projection formula or projection built from the
 usual constructors is quantifier-free, searching the Aesop rule set `FirstOrder`. It fails if it
-cannot close the goal. -/
-syntax (name := foQF) "fo_qf" : tactic
+cannot close the goal.
+
+`fo_qf [defs]` adds each named definition as a local Aesop unfold rule for this call, unfolding it
+wherever the search meets it without changing the global rule set. Unknown, non-unfoldable, or
+recursive names are errors; a hint that does not occur in any search goal is not reported. -/
+syntax (name := foQF) "fo_qf" (" [" ident,* "]")? : tactic
 
 /-- `fo_iso_closed` proves that a class of structures is closed under isomorphism from a lemma
 registered in the Aesop rule set `FirstOrder` or a hypothesis. It runs the same search as `fo_qf`
 and fails if it cannot close the goal. -/
 syntax (name := foIsoClosed) "fo_iso_closed" : tactic
 
-/-- Elaborate `fo_qf`: the shared search, with a note on failure. -/
-@[tactic foQF] meta def evalFoQF : Tactic := fun _ =>
+/-- Elaborate `fo_qf`: resolve any unfold hints, then run the shared search with a note on
+failure. -/
+@[tactic foQF] meta def evalFoQF : Tactic := fun stx => do
+  let extraRules ← match stx with
+    | `(tactic| fo_qf [$ids,*]) =>
+      withMainContext <| ids.getElems.mapM fun id => withRef id do
+        let decl ← realizeGlobalConstNoOverloadWithInfo id
+        Aesop.RuleBuilder.unfoldCore decl
+    | `(tactic| fo_qf) => pure #[]
+    | _ => throwUnsupportedSyntax
   searchFirstOrder m!"fo_qf proves quantifier-freeness from the rules of the Aesop rule set \
-    `FirstOrder` and hypotheses. Unfold a local definition first, assume `IsQF` for an abstract \
-    formula or interpretation, or register a lemma for a new combinator with \
-    `@[aesop safe apply (rule_sets := [FirstOrder])]`."
+    `FirstOrder` and hypotheses. Use `fo_qf [defs]` to unfold a local definition, assume `IsQF` \
+    for an abstract formula or interpretation, or register a lemma for a new combinator with \
+    `@[aesop safe apply (rule_sets := [FirstOrder])]`." extraRules
 
 /-- Elaborate `fo_iso_closed`: the shared search, with a note on failure. -/
 @[tactic foIsoClosed] meta def evalFoIsoClosed : Tactic := fun _ =>
