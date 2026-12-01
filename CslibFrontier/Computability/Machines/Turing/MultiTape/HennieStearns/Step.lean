@@ -13,10 +13,10 @@ import Mathlib.Tactic.FinCases
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
-# A step of the simulated machine
+# Moving the tracks in a simulated step
 
-After reading and writing the centers of all tracks (`step_apply`), the Hennie–Stearns machine
-moves the tracks whose heads move, one after the other (`runFrom_ops`).
+Given the tracks after reading and writing the centers, the Hennie–Stearns machine moves the
+tracks whose heads move, one after the other (`runFrom_ops`).
 -/
 
 @[expose] public section
@@ -28,7 +28,8 @@ variable {k : ℕ} {Symbol State : Type} {input : List (HSym k Symbol)}
 
 /-! ### The moving tracks -/
 
-lemma nextMoving_some {mv : Fin k → SignType} {i₀ : ℕ} {i : Fin k} (h : nextMoving mv i₀ = some i) :
+private lemma nextMoving_some {mv : Fin k → SignType} {i₀ : ℕ} {i : Fin k}
+    (h : nextMoving mv i₀ = some i) :
     i₀ ≤ i.val ∧ mv i ≠ 0 ∧ ∀ j : Fin k, i₀ ≤ j.val → j.val < i.val → mv j = 0 := by
   simp only [nextMoving] at h
   obtain ⟨tl, htl⟩ := List.head?_eq_some_iff.1 h
@@ -46,7 +47,7 @@ lemma nextMoving_some {mv : Fin k → SignType} {i₀ : ℕ} {i : Fin k} (h : ne
   · have := (List.pairwise_cons.1 hp).1 j hmem
     exact absurd (Fin.lt_def.1 this) (by omega)
 
-lemma nextMoving_none {mv : Fin k → SignType} {i₀ : ℕ} (h : nextMoving mv i₀ = none) :
+private lemma nextMoving_none {mv : Fin k → SignType} {i₀ : ℕ} (h : nextMoving mv i₀ = none) :
     ∀ j : Fin k, i₀ ≤ j.val → mv j = 0 := by
   intro j hj
   simp only [nextMoving, List.head?_eq_none_iff, List.filter_eq_nil_iff, List.mem_finRange,

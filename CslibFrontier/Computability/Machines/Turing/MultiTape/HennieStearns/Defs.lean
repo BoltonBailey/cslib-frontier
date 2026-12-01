@@ -13,8 +13,8 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Sum
-public import Mathlib.Basic.Finite.Prod
-public import Mathlib.Basic.Finite.Sum
+import Mathlib.Basic.Finite.Prod
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # The Hennie–Stearns machine
@@ -91,22 +91,29 @@ variable (k : ℕ) (Symbol State : Type)
 
 variable {k Symbol State}
 
-/-- `ACell` as a product, for finiteness. -/
-def ACell.equivProd : ACell k Symbol ≃ Bool × Bool × Bool × Bool ×
-    (Fin k → Option (Option Symbol)) × (Fin k → Option (Option Symbol)) where
-  toFun c := (c.center, c.start, c.inner, c.trig, c.r, c.l)
-  invFun
-    | (a, b, c, d, e, f) => ⟨a, b, c, d, e, f⟩
+instance [Fintype Symbol] : Fintype (ACell k Symbol) :=
+  Fintype.ofEquiv
+    (Bool × Bool × Bool × Bool × (Fin k → Option (Option Symbol)) ×
+      (Fin k → Option (Option Symbol)))
+    { toFun | (a, b, c, d, e, f) => ⟨a, b, c, d, e, f⟩
+      invFun c := (c.center, c.start, c.inner, c.trig, c.r, c.l)
+      left_inv _ := rfl
+      right_inv _ := rfl }
 
-/-- `BCell` as a product, for finiteness. -/
-def BCell.equivProd : BCell Symbol ≃
-    Option (Option Symbol) × Option (Option Symbol) × Bool × Bool × Bool where
-  toFun c := (c.s, c.d, c.mark, c.outer, c.home)
-  invFun
-    | (a, b, c, d, e) => ⟨a, b, c, d, e⟩
+instance [Fintype Symbol] : Fintype (BCell Symbol) :=
+  Fintype.ofEquiv (Option (Option Symbol) × Option (Option Symbol) × Bool × Bool × Bool)
+    { toFun | (a, b, c, d, e) => ⟨a, b, c, d, e⟩
+      invFun c := (c.s, c.d, c.mark, c.outer, c.home)
+      left_inv _ := rfl
+      right_inv _ := rfl }
 
-instance [Fintype Symbol] : Fintype (ACell k Symbol) := Fintype.ofEquiv _ ACell.equivProd.symm
-instance [Fintype Symbol] : Fintype (BCell Symbol) := Fintype.ofEquiv _ BCell.equivProd.symm
+instance [Finite Symbol] : Finite (ACell k Symbol) := by
+  obtain ⟨_⟩ := nonempty_fintype Symbol
+  infer_instance
+
+instance [Finite Symbol] : Finite (BCell Symbol) := by
+  obtain ⟨_⟩ := nonempty_fintype Symbol
+  infer_instance
 
 /-- The part of a cell for track `i` on side `s`. -/
 def ACell.part (c : ACell k Symbol) (s : Side) (i : Fin k) : Option (Option Symbol) :=
@@ -172,18 +179,18 @@ inductive HState (k : ℕ) (State : Type)
   /-- The move of track `i`, in a step leading to `q` with head moves `mv`. -/
   | op (q : State) (mv : Fin k → SignType) (i : Fin k) (ph : Phase)
 
-/-- `Next` into a sum type. -/
-def Next.enc : Next → Fin 7
+/-- `Next` into a finite type, for finiteness. -/
+private def Next.enc : Next → Fin 7
   | .gatherD => 0 | .gatherS => 1 | .writeS => 2 | .writeD => 3 | .done => 4 | .scan => 5
   | .crWalk => 6
 
-lemma Next.enc_injective : Function.Injective Next.enc := by
+private lemma Next.enc_injective : Function.Injective Next.enc := by
   intro a b h; cases a <;> cases b <;> simp_all [Next.enc]
 
 instance : Finite Next := .of_injective _ Next.enc_injective
 
 /-- `Phase` into a tuple, for finiteness. -/
-def Phase.enc : Phase → Fin 11 × Bool × Bool × Fin 7
+private def Phase.enc : Phase → Fin 11 × Bool × Bool × Fin 7
   | .scan => (0, false, false, 0)
   | .back n => (1, false, false, n.enc)
   | .backB n => (2, false, false, n.enc)
@@ -196,26 +203,26 @@ def Phase.enc : Phase → Fin 11 × Bool × Bool × Fin 7
   | .crWalk => (9, false, false, 0)
   | .cr₃ a b => (10, a, b, 0)
 
-lemma Phase.enc_injective : Function.Injective Phase.enc := by
+private lemma Phase.enc_injective : Function.Injective Phase.enc := by
   intro a b h
   cases a <;> cases b <;> simp only [Phase.enc, Prod.mk.injEq, true_and, and_true] at h <;>
     first | rfl | (congr 1; exact Next.enc_injective h) | simp_all
 
 instance : Finite Phase := .of_injective _ Phase.enc_injective
 
-/-- `HState` into a sum type. -/
-def HState.enc : HState k State → Unit ⊕ State ⊕ (State × (Fin k → SignType) × Fin k × Phase)
+/-- `HState` into a sum type, for finiteness. -/
+private def HState.enc :
+    HState k State → Unit ⊕ State ⊕ (State × (Fin k → SignType) × Fin k × Phase)
   | .init => .inl ()
   | .apply q => .inr (.inl q)
   | .op q mv i ph => .inr (.inr (q, mv, i, ph))
 
-lemma HState.enc_injective : Function.Injective (HState.enc (k := k) (State := State)) := by
+private lemma HState.enc_injective : Function.Injective (HState.enc (k := k) (State := State)) := by
   intro a b h; cases a <;> cases b <;> simp_all [HState.enc]
 
 instance [Finite State] : Finite (HState k State) := by
-  classical
-  have := Fintype.ofFinite State
-  have : Fintype Phase := Fintype.ofFinite _
+  obtain ⟨_⟩ := nonempty_fintype State
+  obtain ⟨_⟩ := nonempty_fintype Phase
   exact .of_injective _ HState.enc_injective
 
 /-- The alphabet of the Hennie–Stearns machine. -/
@@ -247,7 +254,7 @@ def nextMoving (mv : Fin k → SignType) (i : ℕ) : Option (Fin k) :=
   ((List.finRange k).filter fun j => i ≤ j.val ∧ mv j ≠ 0).head?
 
 /-- The side of the move of track `i`. -/
-def srcSide (mv : Fin k → SignType) (i : Fin k) : Side := if mv i = 1 then .R else .L
+abbrev srcSide (mv : Fin k → SignType) (i : Fin k) : Side := Side.ofSign (mv i)
 
 /-- The cells written by `cr₃`: a zone cell half full of blanks. -/
 def newZoneCell (first inner : Bool) : ACell k Symbol :=
@@ -259,8 +266,6 @@ def initCenter : ACell k Symbol := ⟨true, false, false, false, fun _ => some n
 
 /-- The home cell. -/
 def homeCell : BCell Symbol := ⟨none, none, false, false, true⟩
-
-variable (tm : MultiTapeTM k Symbol State)
 
 /-- The state after the move of track `i`: the next moving track, or the next step. -/
 def afterOp (q : State) (mv : Fin k → SignType) (i : Fin k) : HState k State :=

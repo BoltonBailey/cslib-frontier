@@ -34,7 +34,7 @@ at most `t` moves of each track sum to at most `t (log₂ (t + 1) + 1)`.
   machines*][HennieStearns1966]
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -46,13 +46,13 @@ variable {k : ℕ} {Symbol State : Type} (tm : MultiTapeTM k Symbol State)
 namespace HennieStearns
 
 /-- The histories of the tracks after one more step. -/
-def extend (mv : Fin k → SignType) (hist : Fin k → List Side) (i : Fin k) : List Side :=
-  if mv i ≠ 0 then hist i ++ [ZTrack.sideOf (mv i)] else hist i
+private def extend (mv : Fin k → SignType) (hist : Fin k → List Side) (i : Fin k) : List Side :=
+  if mv i ≠ 0 then hist i ++ [Side.ofSign (mv i)] else hist i
 
 /-- **Reaching a running configuration.** After the `n`-th step of `tm`, while it runs, the
 Hennie–Stearns machine represents it, the tracks having the zone lengths of runs of moves of a
 blank track, within `1 + n + 80 ∑ cost` steps. -/
-theorem reach (x : List Symbol) (n : ℕ) (hn : (tm.runFrom (tm.initCfg x) n).state ≠ none) :
+private theorem reach (x : List Symbol) (n : ℕ) (hn : (tm.runFrom (tm.initCfg x) n).state ≠ none) :
     ∃ T Z J, ∃ hist : Fin k → List Side,
       Rep (tm.runFrom (tm.initCfg x) n) Z J
         ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T) ∧
@@ -82,7 +82,7 @@ theorem reach (x : List Symbol) (n : ℕ) (hn : (tm.runFrom (tm.initCfg x) n).st
       fun i => by simpa using blankTrack_valid.run (hist i)
     have htrig : ∀ i, (W i).trig J (srcSide mv i) =
         ((blankTrack (Symbol := Symbol)).run 0 (hist i)).trig (0 + (hist i).length)
-          (ZTrack.sideOf (mv i)) := fun i => by
+          (Side.ofSign (mv i)) := fun i => by
       rw [zero_add]
       exact ZTrack.trig_eq_of_sameLen (hVW i) (hVY i) (hsame i) _
     refine ⟨T + T', movedFrom mv 0 W J, J', extend mv hist, hR', fun i => ?_, fun i => ?_, ?_⟩
@@ -119,33 +119,26 @@ machine `tm` halts on `x` within `t` steps, then the two-work-tape machine `henn
 halts on `x` with the same output within `(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps.
 
 The source bounds the simulation of `n` steps by `a n log₂ n` for `n > 1`, with `a` independent of
-`n`; the explicit bound here also covers `t ≤ 1`. **Deviation:** the simulator works over the
-enlarged alphabet `Symbol ⊕ ACell ⊕ BCell` on all its tapes, so its input is `x.map Sum.inl` and
-its output is `tm`'s mapped by `Sum.inl`, where the source enlarges only the storage tape's
-alphabet and leaves input and output aside (Sections 2–3, pp. 534–535; see
+`n`; the explicit bound here, whose constant depends only on `k`, also covers `t ≤ 1`. The
+statement here is for a run that halts, and adds that the outputs agree. **Deviation:** the
+simulator works over the enlarged alphabet `Symbol ⊕ ACell ⊕ BCell` on all its tapes, so its input
+is `x.map Sum.inl` and its output is `tm`'s mapped by `Sum.inl`, where the source enlarges only the
+storage tape's alphabet and leaves input and output aside (Sections 2–3, pp. 534–535; see
 `Turing.MultiTapeTM.hennieStearns`). -/
 theorem hennieStearns_spec {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg x) t).Halted) :
     ∃ T ≤ (80 * k + 2) * (t + 1) * (Nat.log 2 (t + 1) + 1),
       ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T).Halted ∧
       ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T).output =
         (tm.runFrom (tm.initCfg x) t).output.map Sum.inl := by
-  classical
-  have hex : ∃ n, (tm.runFrom (tm.initCfg x) n).state = none := ⟨t, hhalt⟩
-  set n₀ := Nat.find hex
-  have hn₀ : (tm.runFrom (tm.initCfg x) n₀).state = none := Nat.find_spec hex
-  have hle : n₀ ≤ t := Nat.find_min' hex hhalt
-  have hpos : n₀ ≠ 0 := by
-    intro h
-    rw [h] at hn₀
-    exact Option.some_ne_none _ hn₀
-  obtain ⟨n, hn⟩ : ∃ n, n₀ = n + 1 := Nat.exists_eq_succ_of_ne_zero hpos
-  have hrun : (tm.runFrom (tm.initCfg x) n).state ≠ none :=
-    Nat.find_min hex (show n < n₀ by omega)
-  rw [hn] at hn₀ hle
+  obtain ⟨n₀, hle, hn₀⟩ := exists_haltsAt hhalt
+  obtain ⟨n, rfl⟩ : ∃ n, n₀ = n + 1 := Nat.exists_eq_succ_of_ne_zero fun h =>
+    Option.some_ne_none _ (h ▸ hn₀.halted)
+  have hrun : (tm.runFrom (tm.initCfg x) n).state ≠ none := hn₀.not_halted (Nat.lt_succ_self n)
+  have hh₀ : (tm.step (tm.runFrom (tm.initCfg x) n)).state = none := by
+    rw [← runFrom_succ]; exact hn₀.halted
   obtain ⟨T, Z, J, hist, hR, hlen, -, hT⟩ := reach tm x n hrun
   obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.1 hrun
-  rw [runFrom_succ] at hn₀
-  obtain ⟨hh, hout⟩ := step_halt tm hR hq hn₀
+  obtain ⟨hh, hout⟩ := step_halt tm hR hq hh₀
   rw [← runFrom_add] at hh hout
   refine ⟨T + 1, ?_, hh, ?_⟩
   · have hcost : ∀ i, (blankTrack (Symbol := Symbol)).cost 0 (hist i) ≤
@@ -174,6 +167,6 @@ theorem hennieStearns_spec {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg x) t).Halt
         80 * k * (t + 1) * (Nat.log 2 (t + 1) + 1) +
           2 * (t + 1) * (Nat.log 2 (t + 1) + 1) := by ring
     omega
-  · rw [hout, runFrom_eq_of_halt tm _ hle (by rw [runFrom_succ]; exact hn₀), runFrom_succ]
+  · rw [hout, hn₀.runFrom_eq hle, runFrom_succ]
 
 end Turing.MultiTapeTM

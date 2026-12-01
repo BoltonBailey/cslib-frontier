@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Basic.Sign.Defs
 public import Mathlib.Data.List.Basic
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
@@ -65,9 +66,15 @@ def Side.other : Side → Side
   | .R => .L
   | .L => .R
 
+/-- The side of a head move: right for `1`, left otherwise. -/
+def Side.ofSign (m : SignType) : Side := if m = 1 then .R else .L
+
 @[simp] lemma Side.other_other (s : Side) : s.other.other = s := by cases s <;> rfl
 @[simp] lemma Side.other_ne (s : Side) : s.other ≠ s := by cases s <;> simp [Side.other]
 @[simp] lemma Side.ne_other (s : Side) : s ≠ s.other := (Side.other_ne s).symm
+
+private lemma Side.eq_or_eq_other (s' s : Side) : s' = s ∨ s' = s.other := by
+  cases s <;> cases s' <;> simp [Side.other]
 
 variable {Symbol : Type*}
 
@@ -180,14 +187,14 @@ lemma length_zone_other_trig (hV : Z.Valid J) (s : Side) :
 
 /-! ### Chunks -/
 
-lemma length_chunk {k : ℕ} {l : List (Option Symbol)} (h : 2 ^ (k + 1) - 1 ≤ l.length) :
+private lemma length_chunk {k : ℕ} {l : List (Option Symbol)} (h : 2 ^ (k + 1) - 1 ≤ l.length) :
     (chunk k l).length = 2 ^ k := by
   simp only [chunk, List.length_take, List.length_drop]
   rw [pow_succ] at h
   omega
 
 /-- The chunks below level `j`, followed by the rest, give back the list. -/
-lemma flatMap_chunk_append (j : ℕ) (l : List (Option Symbol)) (h : 2 ^ j - 1 ≤ l.length) :
+private lemma flatMap_chunk_append (j : ℕ) (l : List (Option Symbol)) (h : 2 ^ j - 1 ≤ l.length) :
     (List.range j).flatMap (chunk · l) ++ l.drop (2 ^ j - 1) = l := by
   induction j with
   | zero => simp
@@ -215,7 +222,7 @@ lemma flatMap_fill (j : ℕ) (l : List (Option Symbol)) (h : 2 ^ j - 1 ≤ l.len
 
 /-! ### Decoding -/
 
-lemma flat_add (Z : ZTrack Symbol) (s : Side) (a b : ℕ) :
+private lemma flat_add (Z : ZTrack Symbol) (s : Side) (a b : ℕ) :
     Z.flat (a + b) s = Z.flat a s ++ (List.range b).flatMap fun i => Z.zone s (a + i) := by
   simp [flat, List.range_add, List.flatMap_append, List.flatMap_map]
 
@@ -260,7 +267,7 @@ lemma flatMap_zone_trig (hV : Z.Valid J) (s : Side) :
   rw [this, List.nil_append]
 
 /-- Below the level of a move, the other side holds `2 ^ (j + 1) - 2` symbols. -/
-lemma length_flatMap_other (hV : Z.Valid J) (s : Side) :
+private lemma length_flatMap_other (hV : Z.Valid J) (s : Side) :
     ∀ n ≤ Z.trig J s, ((List.range n).flatMap (Z.zone s.other)).length = 2 ^ (n + 1) - 2
   | 0, _ => by simp
   | n + 1, hn => by
@@ -281,7 +288,7 @@ lemma length_dst (hV : Z.Valid J) (s : Side) :
   omega
 
 /-- The flat list of `J + 1` levels, split after the level of a move. -/
-lemma flat_succ_split (Z' : ZTrack Symbol) (hV : Z.Valid J) (s s' : Side) :
+private lemma flat_succ_split (Z' : ZTrack Symbol) (hV : Z.Valid J) (s s' : Side) :
     Z'.flat (J + 1) s' = Z'.flat (Z.trig J s + 1) s' ++
       (List.range (J - Z.trig J s)).flatMap fun i => Z'.zone s' (Z.trig J s + 1 + i) := by
   have h := flat_add Z' s' (Z.trig J s + 1) (J - Z.trig J s)
@@ -300,12 +307,12 @@ lemma zone_move_other_of_le {s : Side} {k : ℕ} (hk : k ≤ Z.trig J s) :
       fill (Z.trig J s) (Z.center :: (List.range (Z.trig J s + 1)).flatMap (Z.zone s.other)) k := by
   simp [move, show ¬ Z.trig J s < k by omega]
 
-lemma flatMap_move_rest (s s' : Side) (n : ℕ) :
+private lemma flatMap_move_rest (s s' : Side) (n : ℕ) :
     ((List.range n).flatMap fun i => (Z.move J s).zone s' (Z.trig J s + 1 + i)) =
       (List.range n).flatMap fun i => Z.zone s' (Z.trig J s + 1 + i) :=
   List.flatMap_congr fun _ _ => zone_move_of_lt (by omega)
 
-lemma flat_move_self (hV : Z.Valid J) (s : Side) :
+private lemma flat_move_self (hV : Z.Valid J) (s : Side) :
     (Z.move J s).flat (J + 1) s = (Z.flat (J + 1) s).tail := by
   have hlen := length_zone_trig hV s
   rw [flat_succ_split _ hV s s, flat_succ_split _ hV s s, flatMap_move_rest]
@@ -320,7 +327,7 @@ lemma flat_move_self (hV : Z.Valid J) (s : Side) :
   · exact absurd h (zone_trig_ne_nil hV s)
   · simp
 
-lemma flat_move_other (hV : Z.Valid J) (s : Side) :
+private lemma flat_move_other (hV : Z.Valid J) (s : Side) :
     (Z.move J s).flat (J + 1) s.other = Z.center :: Z.flat (J + 1) s.other := by
   rw [flat_succ_split _ hV s s.other, flat_succ_split _ hV s s.other, flatMap_move_rest]
   have hnew : (Z.move J s).flat (Z.trig J s + 1) s.other =
@@ -356,10 +363,6 @@ lemma decode_move_other_succ (hV : Z.Valid J) (s : Side) (m : ℕ) :
     (Z.move J s).decode (J + 1) s.other (m + 1) = Z.decode J s.other m := by
   rw [← decode_mono hV (Nat.le_succ J)]
   simp [decode, flat_move_other hV s]
-
-lemma _root_.Turing.MultiTapeTM.HennieStearns.Side.eq_or_eq_other (s' s : Side) :
-    s' = s ∨ s' = s.other := by
-  cases s <;> cases s' <;> simp [Side.other]
 
 /-- Below the level of a move, every zone is half full afterwards. -/
 lemma length_zone_move_of_lt (hV : Z.Valid J) {s : Side} (s' : Side) {k : ℕ}
@@ -426,19 +429,12 @@ lemma Valid.move (hV : Z.Valid J) (s : Side) : (Z.move J s).Valid (J + 1) := by
     · rw [hlow _ k hk, hlow _ k hk, pow_succ]
       ring
     · have hsum := hV.sum (Z.trig J s)
-      cases s
-      · simp only [Side.other] at hotherj hoth
-        rw [hselfj, hotherj]
-        omega
-      · simp only [Side.other] at hotherj hoth
-        rw [hselfj, hotherj]
-        omega
+      cases s <;> simp only [Side.other] at hotherj hoth <;> rw [hselfj, hotherj] <;> omega
     · rw [zone_move_of_lt hk, zone_move_of_lt hk]
       exact hV.sum k
   · rw [zone_move_of_lt (by omega)]
     exact hV.blank s' k (by omega)
 
 end ZTrack
-
 
 end Turing.MultiTapeTM.HennieStearns

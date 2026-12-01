@@ -28,7 +28,8 @@ variable {k : ℕ} {Symbol State : Type} {x : List Symbol}
 
 /-! ### Reading the input -/
 
-lemma inputSymbol_hcfg {st : Option (HState k State)} {p : Fin ((x.map Sum.inl).length + 2)}
+private lemma inputSymbol_hcfg {st : Option (HState k State)}
+    {p : Fin ((x.map Sum.inl).length + 2)}
     {A B : ℤ → Option (HSym k Symbol)} {pA pB : ℤ} {out : List (HSym k Symbol)}
     {c : Cfg k Symbol State x} (hp : p.val = c.inputPos.val) :
     (hcfg st p A B pA pB out).inputSymbol = c.inputSymbol.map Sum.inl := by
@@ -46,10 +47,10 @@ lemma inputSymbol_hcfg {st : Option (HState k State)} {p : Fin ((x.map Sum.inl).
         (by rw [hpos, hp]; omega) (by rw [hl]; omega)]
     simp
 
-lemma readIn_map (v : Option Symbol) : readIn (k := k) (v.map Sum.inl) = v := by
+private lemma readIn_map (v : Option Symbol) : readIn (k := k) (v.map Sum.inl) = v := by
   cases v <;> rfl
 
-lemma val_moveInputPos_map
+private lemma val_moveInputPos_map
     {p : Fin ((x.map (Sum.inl (β := ACell k Symbol ⊕ BCell Symbol))).length + 2)}
     {c : Cfg k Symbol State x}
     (hp : p.val = c.inputPos.val) (m : SignType) :
@@ -76,7 +77,7 @@ def newCenter (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (i : Fin
 def written (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (i : Fin k) : ZTrack Symbol :=
   (Z i).withCenter (newCenter a Z i)
 
-lemma update_encA_center (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (J : ℕ) :
+private lemma update_encA_center (a : Action k Symbol State) (Z : Fin k → ZTrack Symbol) (J : ℕ) :
     Function.update (encA Z J none) 0
         (some (.inr (.inl { centerCell Z with r := fun i => match (a.workTapes i).1 with
           | none => (centerCell Z).r i
@@ -103,7 +104,7 @@ lemma update_encA_center (a : Action k Symbol State) (Z : Fin k → ZTrack Symbo
 variable (tm : MultiTapeTM k Symbol State)
 
 /-- The action of `tm` in state `q` on the input symbol `v` and the centers of `Z`. -/
-noncomputable abbrev actOf (q : State) (v : Option Symbol) (Z : Fin k → ZTrack Symbol) :
+private noncomputable abbrev actOf (q : State) (v : Option Symbol) (Z : Fin k → ZTrack Symbol) :
     Action k Symbol State :=
   tm.tr q v fun i => (Z i).center
 
@@ -111,7 +112,7 @@ noncomputable abbrev actOf (q : State) (v : Option Symbol) (Z : Fin k → ZTrack
 def moves (a : Action k Symbol State) (i : Fin k) : SignType := (a.workTapes i).2
 
 /-- **Reading and writing the centers.** -/
-lemma step_apply (q : State) {input : List (HSym k Symbol)} (p : Fin (input.length + 2))
+private lemma step_apply (q : State) {input : List (HSym k Symbol)} (p : Fin (input.length + 2))
     (Z : Fin k → ZTrack Symbol) (J : ℕ) (out : List (HSym k Symbol)) :
     (hennieStearns tm).step (hcfg (some (.apply q)) p (encA Z J none) (encB [] []) 0 1 out) =
       hcfg (((actOf tm q (readIn (hcfg (some (.apply q)) p (encA Z J none) (encB [] []) 0 1
@@ -156,7 +157,7 @@ structure Rep (c : Cfg k Symbol State x) (Z : Fin k → ZTrack Symbol) (J : ℕ)
   eq : h = hcfg (c.state.map .apply) h.inputPos (encA Z J none) (encB [] []) 0 1
     (c.output.map Sum.inl)
 
-lemma ZTrack.Agree.congr {Y : ZTrack Symbol} {J J' : ℕ} {t : ℤ → Option Symbol} {p : ℤ}
+private lemma ZTrack.Agree.congr {Y : ZTrack Symbol} {J J' : ℕ} {t : ℤ → Option Symbol} {p : ℤ}
     (h : Y.Agree J t p) (hV : Y.Valid J) (hV' : Y.Valid J') : Y.Agree J' t p := by
   rcases le_total J J' with hJ | hJ
   · exact h.mono hV hJ
@@ -164,7 +165,7 @@ lemma ZTrack.Agree.congr {Y : ZTrack Symbol} {J J' : ℕ} {t : ℤ → Option Sy
     rw [← ZTrack.decode_mono hV' hJ, ← ZTrack.decode_mono hV' hJ]
     exact h.2 m
 
-lemma actOf_rep {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}
+private lemma actOf_rep {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol} {J : ℕ}
     {h : Cfg 2 (HSym k Symbol) (HState k State) (x.map Sum.inl)} (hR : Rep c Z J h) (q : State) :
     actOf tm q (readIn (hcfg (some (HState.apply q)) h.inputPos (encA Z J none)
       (encB [] []) 0 1 (c.output.map Sum.inl)).inputSymbol) Z =
@@ -261,7 +262,7 @@ lemma blankTrack_valid : (blankTrack (Symbol := Symbol)).Valid 0 :=
 lemma blankTrack_balanced : (blankTrack (Symbol := Symbol)).Balanced := fun _ _ => by
   simp [blankTrack]
 
-lemma initCfg_hennieStearns :
+private lemma initCfg_hennieStearns :
     (hennieStearns tm).initCfg (x.map Sum.inl) =
       hcfg (some .init) 1 (fun _ => none) (fun _ => none) 0 0 [] := by
   refine Cfg.ext rfl rfl ?_ ?_ rfl

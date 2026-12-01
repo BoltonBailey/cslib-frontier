@@ -17,7 +17,7 @@ the next state, the machine performs `ZTrack.move` on track `i` (`runFrom_op`), 
 `O(2 ^ j)` for the level `j` of the move (`opTime_le`).
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.HennieStearns
 
@@ -29,8 +29,9 @@ lemma readA_encA_zero (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) 
     readA (encA Z J tg 0) = some (centerCell Z) := by
   simp [encA, aCell, readA]
 
-lemma center_readA_encA (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {n : ℕ} (hn : 1 ≤ n)
-    (c : ACell k Symbol) (hc : readA (encA Z J tg n) = some c) : c.center = false := by
+private lemma center_readA_encA (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {n : ℕ}
+    (hn : 1 ≤ n) (c : ACell k Symbol) (hc : readA (encA Z J tg n) = some c) :
+    c.center = false := by
   rw [readA_encA_nat, aCell] at hc
   simp only [show n ≠ 0 by omega, ↓reduceIte] at hc
   split_ifs at hc
@@ -38,7 +39,7 @@ lemma center_readA_encA (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ
   rfl
 
 /-- **Walking home** on both work tapes. -/
-lemma runFrom_return (nx : Next) (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ)
+private lemma runFrom_return (nx : Next) (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ)
     (src dst : List (Option Symbol)) (m r : ℕ) :
     (hennieStearns tm).runFrom (C q mv i p out (.back nx) (encA Z J tg) (encB src dst) m r)
         (m + 1 + (r + 1)) =
@@ -50,13 +51,13 @@ lemma runFrom_return (nx : Next) (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : O
       fun u hu _ => by rw [readB_encB_pos _ _ (by omega)]; rfl)
 
 /-- The time of a move at level `j` with gathered lists of lengths `d` and `s`. -/
-def moveTime (j d s : ℕ) : ℕ :=
+private def moveTime (j d s : ℕ) : ℕ :=
   (zs j + 1) + (zs j - 1 + 1 + (1 + 1)) + (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (d + 1 + 1)) +
     (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (s + 1 + 1)) + (zs (j + 1) + 1) +
     (zs (j + 1) - 1 + 1 + (s + 1 + 1)) + (zs (j + 1) + 1) + (zs (j + 1) - 1 + 1 + (d + 1 + 1))
 
 /-- **A move at a created level.** -/
-lemma runFrom_move (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J)
+private lemma runFrom_move (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J)
     (hj : (Z i).trig J (srcSide mv i) < J) :
     (hennieStearns tm).runFrom (C q mv i p out .scan (encA Z J none) (encB [] []) 0 1)
         (moveTime ((Z i).trig J (srcSide mv i))
@@ -105,7 +106,8 @@ lemma ZTrack.move_mono {Y : ZTrack Symbol} {J J' : ℕ} (hV : Y.Valid J) (hJ : J
   simp only [ZTrack.move, ZTrack.trig_mono hV hJ]
 
 /-- The number of created levels after a move to side `s`. -/
-def opLevels (Y : ZTrack Symbol) (J : ℕ) (s : Side) : ℕ := if Y.trig J s = J then J + 1 else J
+@[expose] def opLevels (Y : ZTrack Symbol) (J : ℕ) (s : Side) : ℕ :=
+  if Y.trig J s = J then J + 1 else J
 
 /-- The time of a move to side `s`. -/
 def opTime (Y : ZTrack Symbol) (J : ℕ) (s : Side) : ℕ :=

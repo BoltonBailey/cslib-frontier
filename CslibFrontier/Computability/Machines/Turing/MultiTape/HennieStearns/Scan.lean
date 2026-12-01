@@ -36,7 +36,7 @@ lemma part_zoneCell (Z : Fin k → ZTrack Symbol) (tg : Option ℕ) (n : ℕ) (s
   cases s <;> rfl
 
 /-- Marking the first cell of zone `j`. -/
-lemma update_encA_trig (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hj : j < J) :
+private lemma update_encA_trig (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hj : j < J) :
     Function.update (encA Z J none) (zs j : ℤ)
         (some (.inr (.inl { zoneCell Z none (zs j) with trig := true }))) =
       encA Z J (some j) := by
@@ -67,6 +67,23 @@ lemma update_encA_trig (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hj : j < J) :
       · rfl
     · rfl
 
+private lemma runFrom_scan_prefix (Z : Fin k → ZTrack Symbol) {J m : ℕ} (hV : (Z i).Valid J)
+    (hm : m ≤ (Z i).trig J (srcSide mv i)) (hmJ : m ≤ J) (B : ℤ → Option (HSym k Symbol))
+    (pB : ℤ) :
+    (hennieStearns tm).runFrom (C q mv i p out .scan (encA Z J none) B 0 pB) (zs m) =
+      C q mv i p out .scan (encA Z J none) B (zs m) pB := by
+  have := runFrom_walk tm q mv i .scan p (encA Z J none) B 0 pB out 1 0 (zs m) fun u hu => by
+    simp only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero]
+    rw [readA_encA_nat]
+    rcases Nat.eq_zero_or_pos u with rfl | hu0
+    · simp [aCell_zero, opTr, centerCell]
+    · have hl := lvl_lt_of_lt_zs hu0 hu
+      rw [aCell_of_lt hu0 (by omega)]
+      simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte, part_zoneCell,
+        ZTrack.zone_of_lt_trig hV (show lvl u < (Z i).trig J (srcSide mv i) by omega),
+        List.getElem?_nil, Option.isSome_none]
+  simpa only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero] using this
+
 /-- **Scanning.** The move of track `i` to side `s` at level `j < J` finds and marks the first
 cell of zone `j`. -/
 lemma runFrom_scan (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J)
@@ -76,17 +93,8 @@ lemma runFrom_scan (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J)
       C q mv i p out (.back .gatherD) (encA Z J (some ((Z i).trig J (srcSide mv i)))) B
         (zs ((Z i).trig J (srcSide mv i)) - 1) pB := by
   set j := (Z i).trig J (srcSide mv i) with hjdef
-  rw [runFrom_add, runFrom_walk tm q mv i .scan p _ _ 0 pB out 1 0 (zs j) fun u hu => by
-    simp only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero]
-    rw [readA_encA_nat]
-    rcases Nat.eq_zero_or_pos u with rfl | hu0
-    · simp [aCell_zero, opTr, centerCell]
-    · have hl := lvl_lt_of_lt_zs hu0 hu
-      rw [aCell_of_lt hu0 (by omega)]
-      simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte, part_zoneCell,
-        ZTrack.zone_of_lt_trig hV hl, List.getElem?_nil, Option.isSome_none]]
-  simp only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero]
-  rw [runFrom_one, step_op, readA_encA_nat, aCell_of_lt (one_le_zs j) (by rw [lvl_zs]; exact hj)]
+  rw [runFrom_add, runFrom_scan_prefix tm q mv i p out Z hV le_rfl hj.le B pB,
+    runFrom_one, step_op, readA_encA_nat, aCell_of_lt (one_le_zs j) (by rw [lvl_zs]; exact hj)]
   have hreal : ((zoneCell Z none (zs j)).part (srcSide mv i) i).isSome = true := by
     rw [part_zoneCell, lvl_zs, off_zs]
     rcases h : (Z i).zone (srcSide mv i) j with _ | ⟨a, l⟩
@@ -104,18 +112,8 @@ lemma runFrom_scan_blank (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Val
     (hj : (Z i).trig J (srcSide mv i) = J) (B : ℤ → Option (HSym k Symbol)) (pB : ℤ) :
     (hennieStearns tm).runFrom (C q mv i p out .scan (encA Z J none) B 0 pB) (zs J + 1) =
       C q mv i p out (.cr₁ false false) (encA Z J none) B (zs J - 1) pB := by
-  rw [runFrom_add, runFrom_walk tm q mv i .scan p _ _ 0 pB out 1 0 (zs J) fun u hu => by
-    simp only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero]
-    rw [readA_encA_nat]
-    rcases Nat.eq_zero_or_pos u with rfl | hu0
-    · simp [aCell_zero, opTr, centerCell]
-    · have hl := lvl_lt_of_lt_zs hu0 hu
-      rw [aCell_of_lt hu0 hl]
-      simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte, part_zoneCell,
-        ZTrack.zone_of_lt_trig hV (show lvl u < (Z i).trig J (srcSide mv i) by omega),
-        List.getElem?_nil, Option.isSome_none]]
-  simp only [SignType.coe_one, one_mul, zero_add, SignType.coe_zero, zero_mul, add_zero]
-  rw [runFrom_one, step_op, readA_encA_nat, aCell_of_le (one_le_zs J) (by rw [lvl_zs])]
+  rw [runFrom_add, runFrom_scan_prefix tm q mv i p out Z hV hj.ge le_rfl B pB,
+    runFrom_one, step_op, readA_encA_nat, aCell_of_le (one_le_zs J) (by rw [lvl_zs])]
   simp only [opTr, act_apply, Option.elim_none]
   congr 1
   simp

@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
+public import Mathlib.Data.Nat.Log
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Data.Nat.Log
 
 /-!
 # The cost of moves on a zoned track
@@ -21,15 +20,15 @@ A move at level `j` (`ZTrack.trig`) rewrites `O(2 ^ j)` symbols. This file prove
 `n` moves from a *balanced* track, in which every zone is half full, has
 `∑ 2 ^ j ≤ n (log₂ (n + 1) + 1)` (`ZTrack.cost_le`).
 
-For a level `ℓ ≥ 1`, let `count ℓ` be the number of symbols in the right zones below `ℓ`, between
-`0` and `2 ^ (ℓ + 1) - 2`, and `dist ℓ` its distance to the nearer end. A move reaching level `ℓ`
-needs `dist ℓ = 0` (`dist_eq_zero_of_le_trig`) and leaves `dist ℓ = 2 ^ ℓ - 1`
-(`dist_move_of_le_trig`), while any other move lowers `dist ℓ` by at most one
-(`dist_le_dist_move_add_one`). So moves reaching level `ℓ` are at least `2 ^ ℓ - 1` moves apart
-(`nGe_mul_le`), and summing over the levels gives the bound.
+For each level `ℓ ≥ 1`, tracking the distance of the number of symbols in the right zones below
+`ℓ` to its extremes `0` and `2 ^ (ℓ + 1) - 2` shows that a move reaching level `ℓ` starts at
+distance `0` and leaves distance `2 ^ ℓ - 1`, while any other move lowers the distance by at most
+one. Hence moves reaching level `ℓ` are at least `2 ^ ℓ - 1` moves apart, and summing over the
+levels gives the bound.
 
 ## Main definitions
 
+* `Turing.MultiTapeTM.HennieStearns.ZTrack.run`: the track after a run of moves.
 * `Turing.MultiTapeTM.HennieStearns.ZTrack.cost`: `∑ 2 ^ j` over a run of moves.
 * `ZTrack.Balanced`: every zone half full.
 
@@ -56,27 +55,29 @@ def cost : ZTrack Symbol → ℕ → List Side → ℕ
   | _, _, [] => 0
   | Z, J, s :: ss => 2 ^ Z.trig J s + cost (Z.move J s) (J + 1) ss
 
-/-- The number of moves of a run reaching level `ℓ`. -/
-def nGe (ℓ : ℕ) : ZTrack Symbol → ℕ → List Side → ℕ
-  | _, _, [] => 0
-  | Z, J, s :: ss => (if ℓ ≤ Z.trig J s then 1 else 0) + nGe ℓ (Z.move J s) (J + 1) ss
-
 /-- Every zone is half full. -/
 def Balanced (Z : ZTrack Symbol) : Prop := ∀ s j, (Z.zone s j).length = 2 ^ j
 
+/-- The number of moves of a run reaching level `ℓ`. -/
+private def nGe (ℓ : ℕ) : ZTrack Symbol → ℕ → List Side → ℕ
+  | _, _, [] => 0
+  | Z, J, s :: ss => (if ℓ ≤ Z.trig J s then 1 else 0) + nGe ℓ (Z.move J s) (J + 1) ss
+
 /-- The number of symbols in the right zones below level `ℓ`. -/
-def count (Z : ZTrack Symbol) (ℓ : ℕ) : ℕ := ((List.range ℓ).map fun k => (Z.zone .R k).length).sum
+private def count (Z : ZTrack Symbol) (ℓ : ℕ) : ℕ :=
+  ((List.range ℓ).map fun k => (Z.zone .R k).length).sum
 
 /-- The distance of `count ℓ` to the nearer of its extremes `0` and `2 ^ (ℓ + 1) - 2`. -/
-def dist (Z : ZTrack Symbol) (ℓ : ℕ) : ℕ := min (Z.count ℓ) (2 ^ (ℓ + 1) - 2 - Z.count ℓ)
+private def dist (Z : ZTrack Symbol) (ℓ : ℕ) : ℕ :=
+  min (Z.count ℓ) (2 ^ (ℓ + 1) - 2 - Z.count ℓ)
 
 variable {Z : ZTrack Symbol} {J : ℕ}
 
-lemma count_succ (Z : ZTrack Symbol) (ℓ : ℕ) :
+private lemma count_succ (Z : ZTrack Symbol) (ℓ : ℕ) :
     Z.count (ℓ + 1) = Z.count ℓ + (Z.zone .R ℓ).length := by
   simp [count, List.range_succ]
 
-lemma count_le (hV : Z.Valid J) (ℓ : ℕ) : Z.count ℓ ≤ 2 ^ (ℓ + 1) - 2 := by
+private lemma count_le (hV : Z.Valid J) (ℓ : ℕ) : Z.count ℓ ≤ 2 ^ (ℓ + 1) - 2 := by
   induction ℓ with
   | zero => simp [count]
   | succ ℓ ih =>
@@ -87,13 +88,13 @@ lemma count_le (hV : Z.Valid J) (ℓ : ℕ) : Z.count ℓ ≤ 2 ^ (ℓ + 1) - 2 
     rw [pow_succ]
     omega
 
-lemma dist_le (Z : ZTrack Symbol) (ℓ : ℕ) : Z.dist ℓ ≤ 2 ^ ℓ - 1 := by
+private lemma dist_le (Z : ZTrack Symbol) (ℓ : ℕ) : Z.dist ℓ ≤ 2 ^ ℓ - 1 := by
   simp only [dist]
   rw [pow_succ]
   omega
 
 /-- The count of a balanced track is in the middle. -/
-lemma count_of_balanced (hB : Z.Balanced) (ℓ : ℕ) : Z.count ℓ = 2 ^ ℓ - 1 := by
+private lemma count_of_balanced (hB : Z.Balanced) (ℓ : ℕ) : Z.count ℓ = 2 ^ ℓ - 1 := by
   induction ℓ with
   | zero => simp [count]
   | succ ℓ ih =>
@@ -101,50 +102,52 @@ lemma count_of_balanced (hB : Z.Balanced) (ℓ : ℕ) : Z.count ℓ = 2 ^ ℓ - 
     have := Nat.one_le_two_pow (n := ℓ)
     omega
 
-lemma dist_of_balanced (hB : Z.Balanced) (ℓ : ℕ) : Z.dist ℓ = 2 ^ ℓ - 1 := by
+private lemma dist_of_balanced (hB : Z.Balanced) (ℓ : ℕ) : Z.dist ℓ = 2 ^ ℓ - 1 := by
   simp only [dist, count_of_balanced hB, pow_succ]
   omega
 
+private lemma count_of_le_trig_R (hV : Z.Valid J) {ℓ : ℕ} (hℓ : ℓ ≤ Z.trig J .R) :
+    Z.count ℓ = 0 :=
+  List.sum_eq_zero fun _ hx => by
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hx
+    rw [zone_of_lt_trig hV (lt_of_lt_of_le (List.mem_range.1 hk) hℓ), List.length_nil]
+
+private lemma count_of_le_trig_L (hV : Z.Valid J) :
+    ∀ n ≤ Z.trig J .L, Z.count n = 2 ^ (n + 1) - 2
+  | 0, _ => by simp [count]
+  | n + 1, hn => by
+    rw [count_succ, count_of_le_trig_L hV n (by omega)]
+    have h := length_zone_other_of_lt_trig hV (s := .L) (k := n) (by omega)
+    simp only [Side.other] at h
+    rw [h]
+    have := Nat.one_le_two_pow (n := n)
+    rw [pow_succ, pow_succ, pow_succ]
+    omega
+
+private lemma count_move_of_le_trig (hV : Z.Valid J) (s : Side) :
+    ∀ n ≤ Z.trig J s, (Z.move J s).count n = 2 ^ n - 1
+  | 0, _ => by simp [count]
+  | n + 1, hn => by
+    rw [count_succ, count_move_of_le_trig hV s n (by omega), length_zone_move_of_lt hV _ (by omega),
+      pow_succ]
+    have := Nat.one_le_two_pow (n := n)
+    omega
+
 /-- A move reaching level `ℓ` needs the count below `ℓ` at an extreme. -/
-lemma dist_eq_zero_of_le_trig (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : ℓ ≤ Z.trig J s) :
+private lemma dist_eq_zero_of_le_trig (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : ℓ ≤ Z.trig J s) :
     Z.dist ℓ = 0 := by
   cases s with
-  | R =>
-    have : Z.count ℓ = 0 := List.sum_eq_zero fun x hx => by
-      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hx
-      rw [zone_of_lt_trig hV (lt_of_lt_of_le (List.mem_range.1 hk) hℓ), List.length_nil]
-    simp [dist, this]
-  | L =>
-    have : ∀ n ≤ ℓ, Z.count n = 2 ^ (n + 1) - 2 := by
-      intro n hn
-      induction n with
-      | zero => simp [count]
-      | succ n ih =>
-        rw [count_succ, ih (by omega)]
-        have h := length_zone_other_of_lt_trig hV (s := .L) (k := n) (by omega)
-        simp only [Side.other] at h
-        rw [h]
-        have := Nat.one_le_two_pow (n := n)
-        rw [pow_succ, pow_succ, pow_succ]
-        omega
-    simp [dist, this ℓ le_rfl]
+  | R => simp [dist, count_of_le_trig_R hV hℓ]
+  | L => simp [dist, count_of_le_trig_L hV ℓ hℓ]
 
 /-- A move reaching level `ℓ` leaves the count below `ℓ` in the middle. -/
-lemma dist_move_of_le_trig (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : ℓ ≤ Z.trig J s) :
+private lemma dist_move_of_le_trig (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : ℓ ≤ Z.trig J s) :
     (Z.move J s).dist ℓ = 2 ^ ℓ - 1 := by
-  have : ∀ n ≤ ℓ, (Z.move J s).count n = 2 ^ n - 1 := by
-    intro n hn
-    induction n with
-    | zero => simp [count]
-    | succ n ih =>
-      rw [count_succ, ih (by omega), length_zone_move_of_lt hV _ (by omega), pow_succ]
-      have := Nat.one_le_two_pow (n := n)
-      omega
-  simp only [dist, this ℓ le_rfl, pow_succ]
+  simp only [dist, count_move_of_le_trig hV s ℓ hℓ, pow_succ]
   omega
 
 /-- Above its level, a move changes the count below `ℓ` by one. -/
-lemma count_move_of_trig_lt (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : Z.trig J s < ℓ) :
+private lemma count_move_of_trig_lt (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : Z.trig J s < ℓ) :
     (Z.move J s).count ℓ + (if s = .R then 1 else 0) =
       Z.count ℓ + (if s = .R then 0 else 1) := by
   induction ℓ with
@@ -155,50 +158,25 @@ lemma count_move_of_trig_lt (hV : Z.Valid J) {s : Side} {ℓ : ℕ} (hℓ : Z.tr
     · rw [zone_move_of_lt h]
       have := ih h
       omega
-    · -- the level of the move: count the levels up to it
-      subst h
-      have hlow : (Z.move J s).count (Z.trig J s) = 2 ^ Z.trig J s - 1 := by
-        have : ∀ n ≤ Z.trig J s, (Z.move J s).count n = 2 ^ n - 1 := by
-          intro n hn
-          induction n with
-          | zero => simp [count]
-          | succ n ih' =>
-            rw [count_succ, ih' (by omega), length_zone_move_of_lt hV _ (by omega), pow_succ]
-            have := Nat.one_le_two_pow (n := n)
-            omega
-        exact this _ le_rfl
+    · subst h
+      have hlow := count_move_of_le_trig hV s _ le_rfl
       have hsrc := length_zone_trig hV s
       have := Nat.one_le_two_pow (n := Z.trig J s)
       cases s with
       | R =>
-        have hold : Z.count (Z.trig J .R) = 0 := List.sum_eq_zero fun x hx => by
-          obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hx
-          rw [zone_of_lt_trig hV (List.mem_range.1 hk), List.length_nil]
-        rw [hlow, hold, length_zone_move_self_trig hV]
+        rw [hlow, count_of_le_trig_R hV le_rfl, length_zone_move_self_trig hV]
         simp only [↓reduceIte]
         omega
       | L =>
-        have hold : ∀ n ≤ Z.trig J .L, Z.count n = 2 ^ (n + 1) - 2 := by
-          intro n hn
-          induction n with
-          | zero => simp [count]
-          | succ n ih' =>
-            rw [count_succ, ih' (by omega)]
-            have h := length_zone_other_of_lt_trig hV (s := .L) (k := n) (by omega)
-            simp only [Side.other] at h
-            rw [h]
-            have := Nat.one_le_two_pow (n := n)
-            rw [pow_succ, pow_succ, pow_succ]
-            omega
         have h := length_zone_move_other_trig hV .L
         simp only [Side.other] at h
-        rw [hlow, hold _ le_rfl, h]
+        rw [hlow, count_of_le_trig_L hV _ le_rfl, h]
         simp only [reduceCtorEq, ↓reduceIte]
         rw [pow_succ]
         omega
 
 /-- Any move lowers `dist ℓ` by at most one. -/
-lemma dist_le_dist_move_add_one (hV : Z.Valid J) (s : Side) (ℓ : ℕ) :
+private lemma dist_le_dist_move_add_one (hV : Z.Valid J) (s : Side) (ℓ : ℕ) :
     Z.dist ℓ ≤ (Z.move J s).dist ℓ + 1 := by
   by_cases hℓ : ℓ ≤ Z.trig J s
   · rw [dist_eq_zero_of_le_trig hV hℓ]
@@ -210,7 +188,7 @@ lemma dist_le_dist_move_add_one (hV : Z.Valid J) (s : Side) (ℓ : ℕ) :
     cases s <;> simp only [↓reduceIte, reduceCtorEq] at h <;> omega
 
 /-- **Moves reaching level `ℓ` are `2 ^ ℓ - 1` apart.** -/
-lemma nGe_mul_le {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
+private lemma nGe_mul_le {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
     ∀ (ss : List Side) (Z : ZTrack Symbol) (J : ℕ), Z.Valid J →
       Z.nGe ℓ J ss * (2 ^ ℓ - 1) ≤ ss.length + (2 ^ ℓ - 1 - Z.dist ℓ)
   | [], _, _, _ => by simp [nGe]
@@ -229,12 +207,12 @@ lemma nGe_mul_le {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
       simp only [h, ↓reduceIte, zero_add]
       omega
 
-lemma one_add_sum_two_pow (B : ℕ) : 1 + ∑ ℓ ∈ Finset.range B, 2 ^ ℓ = 2 ^ B := by
+private lemma one_add_sum_two_pow (B : ℕ) : 1 + ∑ ℓ ∈ Finset.range B, 2 ^ ℓ = 2 ^ B := by
   induction B with
   | zero => simp
   | succ B ih => rw [Finset.sum_range_succ, ← add_assoc, ih, pow_succ]; ring
 
-lemma sum_two_pow_ite {j : ℕ} : ∀ B, j ≤ B →
+private lemma sum_two_pow_ite {j : ℕ} : ∀ B, j ≤ B →
     ∑ ℓ ∈ Finset.range B, 2 ^ ℓ * (if ℓ + 1 ≤ j then 1 else 0) =
       ∑ ℓ ∈ Finset.range j, 2 ^ ℓ
   | 0, h => by simp [show j = 0 by omega]
@@ -248,7 +226,7 @@ lemma sum_two_pow_ite {j : ℕ} : ∀ B, j ≤ B →
       simp [show ¬ B + 1 ≤ j by omega]
 
 /-- The cost of a run, level by level: a move at level `j ≤ B` costs `1 + ∑_{ℓ < j} 2 ^ ℓ`. -/
-lemma cost_eq {B : ℕ} :
+private lemma cost_eq {B : ℕ} :
     ∀ (ss : List Side) (Z : ZTrack Symbol) (J : ℕ), Z.nGe (B + 1) J ss = 0 →
       Z.cost J ss = ss.length + ∑ ℓ ∈ Finset.range B, 2 ^ ℓ * Z.nGe (ℓ + 1) J ss
   | [], _, _, _ => by simp [cost, nGe]

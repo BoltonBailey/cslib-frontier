@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Cost
-public import Mathlib.Basic.Sign.Defs
 import Mathlib.Tactic.Ring
 
 /-!
@@ -64,12 +63,12 @@ lemma trig_eq_of_sameLen {Y Y' : ZTrack Symbol} {J J' : ℕ} (hV : Y.Valid J) (h
     rw [← List.length_eq_zero_iff, h, List.length_eq_zero_iff] at this
     exact hb this
 
-lemma length_fill_congr {l l' : List (Option Symbol)} (h : l.length = l'.length) (j m : ℕ) :
+private lemma length_fill_congr {l l' : List (Option Symbol)} (h : l.length = l'.length) (j m : ℕ) :
     (fill j l m).length = (fill j l' m).length := by
   simp only [fill, chunk]
   split_ifs <;> simp [h]
 
-lemma length_flatMap_congr {Y Y' : ZTrack Symbol} (h : SameLen Y Y') (s : Side) (n : ℕ) :
+private lemma length_flatMap_congr {Y Y' : ZTrack Symbol} (h : SameLen Y Y') (s : Side) (n : ℕ) :
     ((List.range n).flatMap (Y.zone s)).length = ((List.range n).flatMap (Y'.zone s)).length := by
   induction n with
   | zero => rfl
@@ -140,13 +139,10 @@ lemma Agree.write {Y : ZTrack Symbol} {J : ℕ} {t : ℤ → Option Symbol} {p :
   rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
   exact h.2 m
 
-/-- The side of a head move: right for `1`, left otherwise. -/
-def sideOf (m : SignType) : Side := if m = 1 then .R else .L
-
 /-- Moving the head. -/
 lemma Agree.move {Y : ZTrack Symbol} {J : ℕ} {t : ℤ → Option Symbol} {p : ℤ}
     (h : Y.Agree J t p) (hV : Y.Valid J) {m : SignType} (hm : m ≠ 0) :
-    (Y.move J (sideOf m)).Agree (J + 1) t (p + m) := by
+    (Y.move J (Side.ofSign m)).Agree (J + 1) t (p + m) := by
   have hm' : m = -1 ∨ m = 1 := by
     rcases m with _ | _ | _
     · exact absurd rfl hm
@@ -154,7 +150,7 @@ lemma Agree.move {Y : ZTrack Symbol} {J : ℕ} {t : ℤ → Option Symbol} {p : 
     · exact Or.inr rfl
   rcases hm' with rfl | rfl
   · -- a move to the left
-    have hs : sideOf (-1 : SignType) = .L := rfl
+    have hs : Side.ofSign (-1 : SignType) = .L := rfl
     rw [hs]
     have h0 := decode_move_other_zero hV .L
     have h1 := decode_move_other_succ hV .L
@@ -170,7 +166,7 @@ lemma Agree.move {Y : ZTrack Symbol} {J : ℕ} {t : ℤ → Option Symbol} {p : 
     · rw [decode_move_self hV, (h.2 (n + 1)).2]
       congr 1; push_cast; simp; ring
   · -- a move to the right
-    have hs : sideOf (1 : SignType) = .R := rfl
+    have hs : Side.ofSign (1 : SignType) = .R := rfl
     rw [hs]
     have h0 := decode_move_other_zero hV .R
     have h1 := decode_move_other_succ hV .R

@@ -44,8 +44,6 @@ lemma zs_succ (j : ℕ) : zs (j + 1) = zs j + 2 ^ (j + 1) := by
   have := Nat.one_le_two_pow (n := j)
   omega
 
-lemma zs_zero : zs 0 = 1 := rfl
-
 lemma one_le_zs (j : ℕ) : 1 ≤ zs j := by
   simp only [zs, pow_succ]
   have := Nat.one_le_two_pow (n := j)
@@ -81,14 +79,11 @@ lemma zs_lvl_le {n : ℕ} (hn : 1 ≤ n) : zs (lvl n) ≤ n ∧ n < zs (lvl n + 
   simp only [zs, lvl, show Nat.log 2 (n + 1) - 1 + 1 = Nat.log 2 (n + 1) by omega]
   omega
 
-lemma off_lt {n : ℕ} (hn : 1 ≤ n) : off n < 2 ^ (lvl n + 1) := by
-  have := zs_lvl_le hn
-  rw [zs_succ] at this
-  simp only [off]
-  omega
-
 lemma off_eq {n j : ℕ} (h₁ : zs j ≤ n) (h₂ : n < zs (j + 1)) : off n = n - zs j := by
   simp [off, lvl_eq h₁ h₂]
+
+lemma decide_lt_or_eq (a b : ℕ) : (decide (a < b) || decide (b = a)) = decide (a < b + 1) := by
+  by_cases h : a < b <;> by_cases h' : b = a <;> simp [h, h'] <;> omega
 
 variable {k : ℕ} {Symbol : Type}
 
@@ -133,14 +128,6 @@ lemma lvl_lt_of_lt_zs {n j : ℕ} (hn : 1 ≤ n) (h : n < zs j) : lvl n < j := b
 lemma lt_zs_of_lvl_lt {n j : ℕ} (hn : 1 ≤ n) (h : lvl n < j) : n < zs j :=
   lt_of_lt_of_le (zs_lvl_le hn).2 (zs_mono h)
 
-/-- The cells of zone `j` are those of level `j`. -/
-lemma lvl_eq_iff {n j : ℕ} (hn : 1 ≤ n) : lvl n = j ↔ zs j ≤ n ∧ n < zs (j + 1) := by
-  constructor
-  · rintro rfl
-    exact zs_lvl_le hn
-  · rintro ⟨h₁, h₂⟩
-    exact lvl_eq h₁ h₂
-
 /-! ### Reading the tapes -/
 
 lemma encA_natCast (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) (n : ℕ) :
@@ -152,7 +139,7 @@ lemma encA_natCast (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) (n 
 
 @[simp] lemma centerCell_center (Z : Fin k → ZTrack Symbol) : (centerCell Z).center = true := rfl
 
-lemma readA_encA_of_nonneg (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {z : ℤ}
+private lemma readA_encA_of_nonneg (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {z : ℤ}
     (hz : 0 ≤ z) : readA (encA Z J tg z) = aCell Z J tg z.toNat := by
   simp only [encA, hz, ↓reduceIte]
   cases aCell Z J tg z.toNat <;> rfl
@@ -173,7 +160,8 @@ lemma aCell_of_le {Z : Fin k → ZTrack Symbol} {J : ℕ} {tg : Option ℕ} {n :
     (hJ : J ≤ lvl n) : aCell Z J tg n = none := by
   simp [aCell, show n ≠ 0 by omega, show ¬ lvl n < J by omega]
 
-lemma BCell.eq_empty_of_isEmpty {b : BCell Symbol} (h : b.isEmpty = true) : b = BCell.empty := by
+private lemma BCell.eq_empty_of_isEmpty {b : BCell Symbol} (h : b.isEmpty = true) :
+    b = BCell.empty := by
   obtain ⟨s, d, m, o, h'⟩ := b
   simp only [BCell.isEmpty, Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_eq_eq_not,
     Bool.not_true] at h
@@ -186,16 +174,13 @@ lemma readB_bWrite (b : BCell Symbol) : readB (bWrite (k := k) b) = b := by
   · exact (BCell.eq_empty_of_isEmpty h).symm
   · rfl
 
-lemma readB_encB_zero (src dst : List (Option Symbol)) :
-    readB (encB (k := k) src dst 0) = homeCell := rfl
-
 lemma readB_encB_pos (src dst : List (Option Symbol)) {z : ℤ} (hz : 0 < z) :
     readB (encB (k := k) src dst z) = bCell src dst z.toNat := by
   simp [encB, show z ≠ 0 by omega, hz, readB_bWrite]
 
 /-! ### Reading zones in order -/
 
-lemma flatMap_getElem?_toList_eq_take {α : Type*} (l : List α) (n : ℕ) :
+private lemma flatMap_getElem?_toList_eq_take {α : Type*} (l : List α) (n : ℕ) :
     (List.range n).flatMap (fun t => l[t]?.toList) = l.take n := by
   induction n with
   | zero => simp
@@ -203,12 +188,12 @@ lemma flatMap_getElem?_toList_eq_take {α : Type*} (l : List α) (n : ℕ) :
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, ih, List.take_add_one]
 
 /-- Reading a list at the offsets below `n ≥ length` gives the list. -/
-lemma flatMap_getElem?_toList {α : Type*} (l : List α) {n : ℕ} (h : l.length ≤ n) :
+private lemma flatMap_getElem?_toList {α : Type*} (l : List α) {n : ℕ} (h : l.length ≤ n) :
     (List.range n).flatMap (fun t => l[t]?.toList) = l := by
   rw [flatMap_getElem?_toList_eq_take, List.take_of_length_le h]
 
 /-- The cells below the end of zone `j`, in order: cell `0`, then each zone. -/
-lemma flatMap_range_zs {α : Type*} (f : ℕ → List α) (j : ℕ) :
+private lemma flatMap_range_zs {α : Type*} (f : ℕ → List α) (j : ℕ) :
     (List.range (zs j)).flatMap f =
       f 0 ++ (List.range j).flatMap fun j' => (List.range (2 ^ (j' + 1))).flatMap fun t =>
         f (zs j' + t) := by
@@ -243,51 +228,42 @@ lemma flatMap_cells {α : Type*} (l : ℕ → List α) (c : List α) (j : ℕ)
 
 /-! ### Pushing onto work tape `1` -/
 
-lemma bCell_eq_of_lt {src dst : List (Option Symbol)} {p : ℕ} :
-    bCell src dst p = ⟨src[p - 1]?, dst[p - 1]?, false, false, false⟩ := rfl
+private lemma getElem?_append_singleton_of_ne {α : Type*} (l : List α) (v : α) {i : ℕ}
+    (hi : i ≠ l.length) : (l ++ [v])[i]? = l[i]? := by
+  rw [List.getElem?_append]
+  split_ifs with h
+  · rfl
+  · rw [List.getElem?_eq_none (l := l) (by omega), List.getElem?_eq_none (by simp; omega)]
+
+lemma update_encB_of_cells {f f' : ℕ → BCell Symbol} {n : ℕ} {b : BCell Symbol}
+    (hself : b = f' (n + 1)) (hne : ∀ p, 1 ≤ p → p ≠ n + 1 → f p = f' p) :
+    Function.update
+        (fun z : ℤ => if z = 0 then some (.inr (.inr homeCell))
+          else if 0 < z then bWrite (k := k) (f z.toNat) else none)
+        ((n : ℤ) + 1) (bWrite b) =
+      fun z : ℤ => if z = 0 then some (.inr (.inr homeCell))
+        else if 0 < z then bWrite (k := k) (f' z.toNat) else none := by
+  funext z
+  by_cases hz : z = (n : ℤ) + 1
+  · subst hz
+    rw [Function.update_self, ite_eq_right (by omega), ite_eq_left (by omega),
+      show ((n : ℤ) + 1).toNat = n + 1 by omega, hself]
+  · rw [Function.update_of_ne hz]
+    split_ifs with h₀ h₁
+    · rfl
+    · exact congrArg bWrite (hne z.toNat (by omega) (by omega))
+    · rfl
 
 lemma encB_update_d (src D : List (Option Symbol)) (v : Option Symbol) :
     Function.update (encB (k := k) src D) ((D.length : ℤ) + 1)
-        (bWrite { bCell src D (D.length + 1) with d := some v }) = encB src (D ++ [v]) := by
-  funext z
-  by_cases hz : z = (D.length : ℤ) + 1
-  · subst hz
-    rw [Function.update_self]
-    simp only [encB]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp [bCell, show ((D.length : ℤ) + 1).toNat = D.length + 1 by omega]
-  · rw [Function.update_of_ne hz]
-    simp only [encB]
-    split_ifs with h₀ h₁
-    · rfl
-    · congr 1
-      simp only [bCell, BCell.mk.injEq, true_and, and_true]
-      rw [List.getElem?_append]
-      split_ifs with h₂
-      · rfl
-      · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
-    · rfl
+        (bWrite { bCell src D (D.length + 1) with d := some v }) = encB src (D ++ [v]) :=
+  update_encB_of_cells (f := bCell src D) (f' := bCell src (D ++ [v])) (by simp [bCell])
+    fun p hp hne => by simp [bCell, getElem?_append_singleton_of_ne D v (i := p - 1) (by omega)]
 
 lemma encB_update_s (S D : List (Option Symbol)) (v : Option Symbol) :
     Function.update (encB (k := k) S D) ((S.length : ℤ) + 1)
-        (bWrite { bCell S D (S.length + 1) with s := some v }) = encB (S ++ [v]) D := by
-  funext z
-  by_cases hz : z = (S.length : ℤ) + 1
-  · subst hz
-    rw [Function.update_self]
-    simp only [encB]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp [bCell, show ((S.length : ℤ) + 1).toNat = S.length + 1 by omega]
-  · rw [Function.update_of_ne hz]
-    simp only [encB]
-    split_ifs with h₀ h₁
-    · rfl
-    · congr 1
-      simp only [bCell, BCell.mk.injEq, and_true]
-      rw [List.getElem?_append]
-      split_ifs with h₂
-      · rfl
-      · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
-    · rfl
+        (bWrite { bCell S D (S.length + 1) with s := some v }) = encB (S ++ [v]) D :=
+  update_encB_of_cells (f := bCell S D) (f' := bCell (S ++ [v]) D) (by simp [bCell])
+    fun p hp hne => by simp [bCell, getElem?_append_singleton_of_ne S v (i := p - 1) (by omega)]
 
 end Turing.MultiTapeTM.HennieStearns

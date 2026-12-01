@@ -15,9 +15,9 @@ import Mathlib.Tactic.Ring
 
 When no created zone holds a symbol on the side of a move, the Hennie–Stearns machine creates
 zone `J`, half full of blanks: walking from the end of the created zones to the center, it lays a
-ruler of `2 ^ (J + 1)` marks on work tape `1`, with the middle marked (`runFrom_cr₁`); it then
-walks to the end of the created zones (`runFrom_crWalk`) and, reading the ruler back, writes the
-cells of zone `J` (`runFrom_cr₃`). `runFrom_create` puts the phases together.
+ruler of `2 ^ (J + 1)` marks on work tape `1`, with the middle marked; it then walks to the end
+of the created zones and, reading the ruler back, writes the cells of zone `J`. `runFrom_create`
+puts the phases together.
 -/
 
 @[expose] public section
@@ -31,37 +31,35 @@ variable {k : ℕ} {Symbol State : Type} {input : List (HSym k Symbol)}
 /-! ### The ruler -/
 
 /-- A cell of the ruler, `outer` for the first cell of the outer half of the new zone. -/
-def rulerCell (outer : Bool) : BCell Symbol := { BCell.empty with mark := true, outer := outer }
+private def rulerCell (outer : Bool) : BCell Symbol :=
+  { BCell.empty with mark := true, outer := outer }
 
 /-- Work tape `1` holding the cells `c + 1, …, n` of a ruler whose outer half starts at cell
 `w`. -/
-def encR (c n w : ℕ) : ℤ → Option (HSym k Symbol) :=
+private def encR (c n w : ℕ) : ℤ → Option (HSym k Symbol) :=
   fun z => if z = 0 then some (.inr (.inr homeCell))
     else if c < z.toNat ∧ z.toNat ≤ n then some (.inr (.inr (rulerCell (decide (z.toNat = w)))))
     else none
 
-lemma encR_of_le {c n : ℕ} (w : ℕ) (h : n ≤ c) : encR (k := k) (Symbol := Symbol) c n w =
-    encB [] [] := by
+private lemma encR_of_le {c n : ℕ} (w : ℕ) (h : n ≤ c) :
+    encR (k := k) (Symbol := Symbol) c n w = encB [] [] := by
   funext z
   simp only [encR, encB]
   split_ifs with h₀ h₁ h₂ <;> first | rfl | omega
 
-lemma readB_encR_zero (c n w : ℕ) :
-    readB (encR (k := k) (Symbol := Symbol) c n w 0) = homeCell := rfl
-
-lemma readB_encR_pos (c n w : ℕ) {z : ℤ} (hz : 0 < z) :
+private lemma readB_encR_pos (c n w : ℕ) {z : ℤ} (hz : 0 < z) :
     readB (encR (k := k) (Symbol := Symbol) c n w z) =
       if c < z.toNat ∧ z.toNat ≤ n then rulerCell (decide (z.toNat = w)) else BCell.empty := by
   simp only [encR, show z ≠ 0 by omega, ↓reduceIte]
   split_ifs <;> rfl
 
-lemma home_readB_encR (c n w : ℕ) {z : ℤ} (hz : 0 < z) :
+private lemma home_readB_encR (c n w : ℕ) {z : ℤ} (hz : 0 < z) :
     (readB (encR (k := k) (Symbol := Symbol) c n w z)).home = false := by
   rw [readB_encR_pos _ _ _ hz]
   split_ifs <;> rfl
 
 /-- Laying cell `n + 1` of the ruler. -/
-lemma encR_push {c n w : ℕ} (hc : c ≤ n) {b : Bool} (hb : b = decide (n + 1 = w)) :
+private lemma encR_push {c n w : ℕ} (hc : c ≤ n) {b : Bool} (hb : b = decide (n + 1 = w)) :
     Function.update (encR (k := k) (Symbol := Symbol) c n w) ((n : ℤ) + 1)
         (bWrite { BCell.empty with mark := true, outer := b }) = encR c (n + 1) w := by
   funext z
@@ -76,7 +74,7 @@ lemma encR_push {c n w : ℕ} (hc : c ≤ n) {b : Bool} (hb : b = decide (n + 1 
     split_ifs <;> first | rfl | omega
 
 /-- Clearing cell `c + 1` of the ruler. -/
-lemma encR_pop (c n w : ℕ) :
+private lemma encR_pop (c n w : ℕ) :
     Function.update (encR (k := k) (Symbol := Symbol) c n w) ((c : ℤ) + 1) none =
       encR (c + 1) n w := by
   funext z
@@ -91,7 +89,7 @@ lemma encR_pop (c n w : ℕ) :
 
 /-! ### Laying the ruler -/
 
-lemma cr_start {J u : ℕ} (hu : u + 1 < zs J) :
+private lemma cr_start {J u : ℕ} (hu : u + 1 < zs J) :
     (!decide (2 ^ J < u + 1) && decide (off (zs J - 1 - u) = 0)) = decide (u + 1 = 2 ^ J) := by
   rcases J with _ | J
   · simp [zs] at hu
@@ -107,7 +105,7 @@ lemma cr_start {J u : ℕ} (hu : u + 1 < zs J) :
 
 /-- **Laying the ruler.** From the end of the created zones, the machine walks to the center,
 laying a ruler of `2 ^ (J + 1)` cells on work tape `1` with the outer half marked. -/
-lemma runFrom_cr₁ (Z : Fin k → ZTrack Symbol) (J : ℕ) :
+private lemma runFrom_cr₁ (Z : Fin k → ZTrack Symbol) (J : ℕ) :
     (hennieStearns tm).runFrom
         (C q mv i p out (.cr₁ false false) (encA Z J none) (encB [] []) (zs J - 1) 1)
         (zs J + 1) =
@@ -124,9 +122,7 @@ lemma runFrom_cr₁ (Z : Fin k → ZTrack Symbol) (J : ℕ) :
       simp only [opTr, zoneCell_center, Bool.or_false, Bool.false_eq_true, ↓reduceIte, act_apply,
         Option.elim_none, Option.elim_some]
       rw [encR_push (Nat.zero_le _) (by simp; omega)]
-      have hf : (decide (2 ^ J < u) || decide (u = 2 ^ J)) = decide (2 ^ J < u + 1) := by
-        by_cases h : 2 ^ J < u <;> by_cases h' : u = 2 ^ J <;> simp [h, h'] <;> omega
-      simp only [zoneCell, hf, cr_start (show u + 1 < zs J by omega)]
+      simp only [zoneCell, decide_lt_or_eq, cr_start (show u + 1 < zs J by omega)]
       congr 1
       simp only [SignType.coe_neg_one]
       omega
@@ -157,7 +153,7 @@ lemma runFrom_cr₁ (Z : Fin k → ZTrack Symbol) (J : ℕ) :
 /-! ### Writing the new zone -/
 
 /-- **Walking to the end of the created zones.** -/
-lemma runFrom_crWalk (Z : Fin k → ZTrack Symbol) (J : ℕ) (B : ℤ → Option (HSym k Symbol))
+private lemma runFrom_crWalk (Z : Fin k → ZTrack Symbol) (J : ℕ) (B : ℤ → Option (HSym k Symbol))
     (pB : ℤ) :
     (hennieStearns tm).runFrom (C q mv i p out .crWalk (encA Z J none) B 0 pB) (zs J + 1) =
       C q mv i p out (.cr₃ true false) (encA Z J none) B (zs J) pB := by
@@ -174,8 +170,8 @@ lemma runFrom_crWalk (Z : Fin k → ZTrack Symbol) (J : ℕ) (B : ℤ → Option
   congr 1
   simp
 
-lemma mixA_eq_left {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} (h : ∀ z : ℤ, z < t → A' z = A z) :
-    mixA A A' t = A := by
+private lemma mixA_eq_left {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ}
+    (h : ∀ z : ℤ, z < t → A' z = A z) : mixA A A' t = A := by
   funext z
   simp only [mixA]
   split_ifs with hz
@@ -183,7 +179,7 @@ lemma mixA_eq_left {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} (h : ∀ z 
   · rfl
 
 /-- The cells of a new zone. -/
-lemma zoneCell_new (Z : Fin k → ZTrack Symbol) {J u : ℕ}
+private lemma zoneCell_new (Z : Fin k → ZTrack Symbol) {J u : ℕ}
     (hblank : ∀ i s, (Z i).zone s J = List.replicate (2 ^ J) none) (hu : u < 2 ^ (J + 1)) :
     zoneCell Z none (zs J + u) =
       newZoneCell (decide (u = 0)) (!(decide (2 ^ J < u) || decide (u + 1 = 2 ^ J + 1))) := by
@@ -203,7 +199,7 @@ lemma zoneCell_new (Z : Fin k → ZTrack Symbol) {J u : ℕ}
 
 /-- **Writing the new zone.** Reading the ruler back, the machine writes zone `J`, half full of
 blanks. -/
-lemma runFrom_cr₃ (Z : Fin k → ZTrack Symbol) (J : ℕ)
+private lemma runFrom_cr₃ (Z : Fin k → ZTrack Symbol) (J : ℕ)
     (hblank : ∀ i s, (Z i).zone s J = List.replicate (2 ^ J) none) :
     (hennieStearns tm).runFrom
         (C q mv i p out (.cr₃ true false) (encA Z J none) (encR 0 (2 ^ (J + 1)) (2 ^ J + 1))
@@ -222,7 +218,7 @@ lemma runFrom_cr₃ (Z : Fin k → ZTrack Symbol) (J : ℕ)
       rw [update_mixA_of_eq ?_, encR_pop]
       · have h1 : decide (u + 1 = 0) = false := by simp
         have h2 : (decide (2 ^ J < u) || decide (u + 1 = w)) = decide (2 ^ J < u + 1) := by
-          by_cases h : 2 ^ J < u <;> by_cases h' : u + 1 = w <;> simp [h, h', w] <;> omega
+          simpa only [w, Nat.add_right_cancel_iff] using decide_lt_or_eq (2 ^ J) u
         simp only [h2, h1]
         congr 1
       · have hl : lvl (zs J + u) < J + 1 := by rw [lvl_zs_add hu]; omega

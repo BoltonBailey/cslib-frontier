@@ -33,10 +33,10 @@ variable {k : ℕ} {Symbol State : Type} {input : List (HSym k Symbol)}
 def mixA (A A' : ℤ → Option (HSym k Symbol)) (t : ℕ) : ℤ → Option (HSym k Symbol) :=
   fun z => if z < t then A' z else A z
 
-lemma mixA_self (A A' : ℤ → Option (HSym k Symbol)) (t : ℕ) : mixA A A' t t = A t := by
+private lemma mixA_self (A A' : ℤ → Option (HSym k Symbol)) (t : ℕ) : mixA A A' t t = A t := by
   simp [mixA]
 
-lemma update_mixA (A A' : ℤ → Option (HSym k Symbol)) (t : ℕ) :
+private lemma update_mixA (A A' : ℤ → Option (HSym k Symbol)) (t : ℕ) :
     Function.update (mixA A A' t) (t : ℤ) (A' t) = mixA A A' (t + 1) := by
   funext z
   by_cases hz : z = t
@@ -51,11 +51,11 @@ lemma update_mixA_of_eq {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} {v : O
     (h : A' t = v) : Function.update (mixA A A' t) (t : ℤ) v = mixA A A' (t + 1) := by
   rw [← h, update_mixA]
 
-lemma mixA_succ_of_eq {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} (h : A t = A' t) :
+private lemma mixA_succ_of_eq {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} (h : A t = A' t) :
     mixA A A' (t + 1) = mixA A A' t := by
   rw [← update_mixA, ← h, ← mixA_self A A' t, Function.update_eq_self]
 
-lemma mixA_zero {A A' : ℤ → Option (HSym k Symbol)} (h : ∀ z < 0, A' z = A z) :
+private lemma mixA_zero {A A' : ℤ → Option (HSym k Symbol)} (h : ∀ z < 0, A' z = A z) :
     mixA A A' 0 = A := by
   funext z
   simp only [mixA, Nat.cast_zero]
@@ -73,92 +73,62 @@ lemma mixA_eq_of_ge {A A' : ℤ → Option (HSym k Symbol)} {t : ℕ} (h : ∀ z
 
 /-- Cell `p ≥ 1` of work tape `1` holding the lists `src` and `dst`, with the first `cs` cells of
 `src` and the first `cd` cells of `dst` cleared. -/
-def bCellX (cs cd : ℕ) (src dst : List (Option Symbol)) (p : ℕ) : BCell Symbol :=
+private def bCellX (cs cd : ℕ) (src dst : List (Option Symbol)) (p : ℕ) : BCell Symbol :=
   ⟨if p ≤ cs then none else src[p - 1]?, if p ≤ cd then none else dst[p - 1]?, false, false,
     false⟩
 
 /-- Work tape `1` holding the lists `src` and `dst`, partly cleared. -/
-def encBX (cs cd : ℕ) (src dst : List (Option Symbol)) : ℤ → Option (HSym k Symbol) :=
+private def encBX (cs cd : ℕ) (src dst : List (Option Symbol)) : ℤ → Option (HSym k Symbol) :=
   fun z => if z = 0 then some (.inr (.inr homeCell))
     else if 0 < z then bWrite (bCellX cs cd src dst z.toNat) else none
 
-lemma encBX_zero_zero (src dst : List (Option Symbol)) :
+private lemma encBX_zero_zero (src dst : List (Option Symbol)) :
     encBX (k := k) 0 0 src dst = encB src dst := by
   funext z
   simp only [encBX, encB, bCellX, bCell]
   split_ifs <;> first | rfl | omega
 
-lemma bCellX_length_s (src dst : List (Option Symbol)) {p : ℕ} (hp : 1 ≤ p) :
-    bCellX src.length 0 src dst p = bCell [] dst p := by
-  simp only [bCellX, bCell, List.getElem?_nil, show ¬ p ≤ 0 by omega, ↓reduceIte, BCell.mk.injEq,
-    and_true]
-  split_ifs
-  · rfl
-  · exact List.getElem?_eq_none (by omega)
-
-lemma encBX_length_s (src dst : List (Option Symbol)) :
+private lemma encBX_length_s (src dst : List (Option Symbol)) :
     encBX (k := k) src.length 0 src dst = encB [] dst := by
   funext z
   simp only [encBX, encB]
   split_ifs with h₀ h₁ <;> try rfl
-  rw [bCellX_length_s _ _ (by omega)]
-
-lemma bCellX_length_d (dst : List (Option Symbol)) {p : ℕ} (hp : 1 ≤ p) :
-    bCellX 0 dst.length [] dst p = bCell (Symbol := Symbol) [] [] p := by
-  simp only [bCellX, bCell, List.getElem?_nil, show ¬ p ≤ 0 by omega, ↓reduceIte, BCell.mk.injEq,
-    true_and, and_true]
+  congr 1
+  simp only [bCellX, bCell, List.getElem?_nil, show ¬ z.toNat ≤ 0 by omega, ↓reduceIte,
+    BCell.mk.injEq, and_true]
   split_ifs
   · rfl
   · exact List.getElem?_eq_none (by omega)
 
-lemma encBX_length_d (dst : List (Option Symbol)) :
+private lemma encBX_length_d (dst : List (Option Symbol)) :
     encBX (k := k) 0 dst.length [] dst = encB [] [] := by
   funext z
   simp only [encBX, encB]
   split_ifs with h₀ h₁ <;> try rfl
-  rw [bCellX_length_d _ (by omega)]
+  congr 1
+  simp only [bCellX, bCell, List.getElem?_nil, show ¬ z.toNat ≤ 0 by omega, ↓reduceIte,
+    BCell.mk.injEq, true_and, and_true]
+  split_ifs
+  · rfl
+  · exact List.getElem?_eq_none (by omega)
 
-lemma readB_encBX_pos (cs cd : ℕ) (src dst : List (Option Symbol)) {z : ℤ} (hz : 0 < z) :
+private lemma readB_encBX_pos (cs cd : ℕ) (src dst : List (Option Symbol)) {z : ℤ} (hz : 0 < z) :
     readB (encBX (k := k) cs cd src dst z) = bCellX cs cd src dst z.toNat := by
   simp [encBX, show z ≠ 0 by omega, hz, readB_bWrite]
 
-lemma encBX_pop_s (cs cd : ℕ) (src dst : List (Option Symbol)) :
+private lemma encBX_pop_s (cs cd : ℕ) (src dst : List (Option Symbol)) :
     Function.update (encBX (k := k) cs cd src dst) ((cs : ℤ) + 1)
         (bWrite { bCellX cs cd src dst (cs + 1) with s := none }) =
-      encBX (cs + 1) cd src dst := by
-  funext z
-  by_cases hz : z = (cs : ℤ) + 1
-  · subst hz
-    rw [Function.update_self]
-    simp only [encBX]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp [bCellX, show ((cs : ℤ) + 1).toNat = cs + 1 by omega]
-  · rw [Function.update_of_ne hz]
-    simp only [encBX]
-    split_ifs with h₀ h₁ <;> try rfl
-    simp only [bCellX]
-    congr 3
-    apply propext
-    omega
+      encBX (cs + 1) cd src dst :=
+  update_encB_of_cells (f := bCellX cs cd src dst) (f' := bCellX (cs + 1) cd src dst)
+    (by simp [bCellX]) fun p hp hne => by simp only [bCellX]; congr 2; apply propext; omega
 
-lemma encBX_pop_d (cs cd : ℕ) (src dst : List (Option Symbol)) :
+private lemma encBX_pop_d (cs cd : ℕ) (src dst : List (Option Symbol)) :
     Function.update (encBX (k := k) cs cd src dst) ((cd : ℤ) + 1)
         (bWrite { bCellX cs cd src dst (cd + 1) with d := none }) =
-      encBX cs (cd + 1) src dst := by
-  funext z
-  by_cases hz : z = (cd : ℤ) + 1
-  · subst hz
-    rw [Function.update_self]
-    simp only [encBX]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega)]
-    simp [bCellX, show ((cd : ℤ) + 1).toNat = cd + 1 by omega]
-  · rw [Function.update_of_ne hz]
-    simp only [encBX]
-    split_ifs with h₀ h₁ <;> try rfl
-    simp only [bCellX]
-    congr 3
-    apply propext
-    omega
+      encBX cs (cd + 1) src dst :=
+  update_encB_of_cells (f := bCellX cs cd src dst) (f' := bCellX cs (cd + 1) src dst)
+    (by simp [bCellX]) fun p hp hne => by simp only [bCellX]; congr 2; apply propext; omega
 
 /-! ### Rewriting cells -/
 
@@ -166,16 +136,16 @@ lemma encBX_pop_d (cs cd : ℕ) (src dst : List (Option Symbol)) :
 def ZTrack.withSide (Y Y' : ZTrack Symbol) (s : Side) : ZTrack Symbol :=
   { center := Y'.center, zone := fun s' => if s' = s then Y'.zone s else Y.zone s' }
 
-@[simp] lemma ZTrack.withSide_zone_self (Y Y' : ZTrack Symbol) (s : Side) :
+@[local simp] private lemma ZTrack.withSide_zone_self (Y Y' : ZTrack Symbol) (s : Side) :
     (Y.withSide Y' s).zone s = Y'.zone s := by
   simp [ZTrack.withSide]
 
-@[simp] lemma ZTrack.withSide_zone_other (Y Y' : ZTrack Symbol) (s : Side) :
+@[local simp] private lemma ZTrack.withSide_zone_other (Y Y' : ZTrack Symbol) (s : Side) :
     (Y.withSide Y' s).zone s.other = Y.zone s.other := by
   simp [ZTrack.withSide]
 
-lemma zoneCell_update (Z : Fin k → ZTrack Symbol) (tg : Option ℕ) (n : ℕ) (i : Fin k) (s : Side)
-    (Y : ZTrack Symbol) (hY : Y.zone s.other = (Z i).zone s.other) :
+private lemma zoneCell_update (Z : Fin k → ZTrack Symbol) (tg : Option ℕ) (n : ℕ) (i : Fin k)
+    (s : Side) (Y : ZTrack Symbol) (hY : Y.zone s.other = (Z i).zone s.other) :
     zoneCell (Function.update Z i Y) tg n =
       (zoneCell Z tg n).setPart s i ((Y.zone s (lvl n))[off n]?) := by
   cases s <;>
@@ -185,7 +155,7 @@ lemma zoneCell_update (Z : Fin k → ZTrack Symbol) (tg : Option ℕ) (n : ℕ) 
       · subst h; simp_all [Side.other]
       · simp [Function.update_of_ne h]
 
-lemma centerCell_update (Z : Fin k → ZTrack Symbol) (i : Fin k) (Y : ZTrack Symbol) :
+private lemma centerCell_update (Z : Fin k → ZTrack Symbol) (i : Fin k) (Y : ZTrack Symbol) :
     centerCell (Function.update Z i Y) =
       { centerCell Z with r := Function.update (centerCell Z).r i (some Y.center) } := by
   simp only [centerCell, ACell.mk.injEq, true_and, and_true]
@@ -196,7 +166,7 @@ lemma centerCell_update (Z : Fin k → ZTrack Symbol) (i : Fin k) (Y : ZTrack Sy
 
 /-- Work tape `0` beyond zone `j` does not depend on the zones up to `j`, nor on a mark in
 them. -/
-lemma encA_eq_of_ge {Z Z' : Fin k → ZTrack Symbol} {J j : ℕ} {tg tg' : Option ℕ}
+private lemma encA_eq_of_ge {Z Z' : Fin k → ZTrack Symbol} {J j : ℕ} {tg tg' : Option ℕ}
     (hZ : ∀ i s m, j < m → (Z' i).zone s m = (Z i).zone s m)
     (htg : ∀ m, tg = some m → m ≤ j) (htg' : ∀ m, tg' = some m → m ≤ j)
     (z : ℤ) (hz : (zs (j + 1) : ℤ) ≤ z) : encA Z J tg z = encA Z' J tg' z := by
@@ -221,13 +191,13 @@ lemma encA_eq_of_ge {Z Z' : Fin k → ZTrack Symbol} {J j : ℕ} {tg tg' : Optio
 
 /-- What a pass reading the zones `L` of one side, with `c` at the center, takes from cell
 `n`. -/
-def item {α : Type*} (c : List α) (L : ℕ → List α) (n : ℕ) : List α :=
+private def item {α : Type*} (c : List α) (L : ℕ → List α) (n : ℕ) : List α :=
   if n = 0 then c else (L (lvl n))[off n]?.toList
 
 /-- In a pass spreading the list `U` over zones half full below level `j`, the next item of `U`
 is the one cell `t` holds, and exists exactly when the cell is in the first half of its zone, or
 the list is not used up in zone `j`. -/
-lemma item_next {α : Type*} (c : List α) (L : ℕ → List α) {j : ℕ}
+private lemma item_next {α : Type*} (c : List α) (L : ℕ → List α) {j : ℕ}
     (hlt : ∀ m < j, (L m).length = 2 ^ m) (hj : (L j).length ≤ 2 ^ (j + 1)) {t : ℕ}
     (ht0 : 1 ≤ t) (ht : t < zs (j + 1)) :
     (if zs j ≤ t then ((c ++ (List.range (j + 1)).flatMap L)[
@@ -297,11 +267,11 @@ lemma item_next {α : Type*} (c : List α) (L : ℕ → List α) {j : ℕ}
 
 /-! ### The writing passes -/
 
-lemma bCellX_s_next (cs cd : ℕ) (src dst : List (Option Symbol)) :
+private lemma bCellX_s_next (cs cd : ℕ) (src dst : List (Option Symbol)) :
     (bCellX cs cd src dst (cs + 1)).s = src[cs]? := by
   simp [bCellX]
 
-lemma bCellX_d_next (cs cd : ℕ) (src dst : List (Option Symbol)) :
+private lemma bCellX_d_next (cs cd : ℕ) (src dst : List (Option Symbol)) :
     (bCellX cs cd src dst (cd + 1)).d = dst[cd]? := by
   simp [bCellX]
 
@@ -310,7 +280,7 @@ lemma encA_neg (Z : Fin k → ZTrack Symbol) (J : ℕ) (tg : Option ℕ) {z : �
   simp [encA, show ¬ 0 ≤ z by omega]
 
 /-- The zones up to the level of a move to `s`, as the move lays out the gathered list. -/
-lemma move_layout (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side) :
+private lemma move_layout (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side) :
     [(Y.move J s).center] ++ (List.range (Y.trig J s + 1)).flatMap ((Y.move J s).zone s) =
       Y.zone s (Y.trig J s) := by
   have hlen := ZTrack.length_zone_trig hV s
@@ -322,7 +292,7 @@ lemma move_layout (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side) :
   · simp [ZTrack.move, h]
 
 /-- The other zones up to the level of a move to `s`, as the move lays out the gathered list. -/
-lemma move_layout_other (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side) :
+private lemma move_layout_other (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side) :
     (List.range (Y.trig J s + 1)).flatMap ((Y.move J s).zone s.other) =
       Y.center :: (List.range (Y.trig J s + 1)).flatMap (Y.zone s.other) := by
   have hlen := ZTrack.length_dst hV s
@@ -330,11 +300,80 @@ lemma move_layout_other (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s : Side
       ZTrack.zone_move_other_of_le (by have := List.mem_range.1 hm; omega),
     ZTrack.flatMap_fill _ _ (by rw [hlen]; omega)]
 
-lemma length_move_zone_le (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s s' : Side) :
+private lemma length_move_zone_le (Y : ZTrack Symbol) {J : ℕ} (hV : Y.Valid J) (s s' : Side) :
     ((Y.move J s).zone s' (Y.trig J s)).length ≤ 2 ^ (Y.trig J s + 1) := by
   have := (hV.move s).length s' (Y.trig J s)
   rw [pow_succ] at this ⊢
   omega
+
+private lemma flatMap_item_eq {α : Type*} (c U : List α) (L : ℕ → List α) {j : ℕ}
+    (hlt : ∀ m < j, (L m).length = 2 ^ m) (hj : (L j).length ≤ 2 ^ (j + 1))
+    (hU : c ++ (List.range (j + 1)).flatMap L = U) :
+    (List.range (zs (j + 1))).flatMap (item c L) = U := by
+  rw [← hU]
+  exact flatMap_cells _ _ j fun m hm => by
+    rcases Nat.lt_or_ge m j with h | h
+    · rw [hlt m h, pow_succ]; omega
+    · rw [show m = j by omega]; exact hj
+
+private lemma step_write_zone (Z : Fin k → ZTrack Symbol) (A' : ℤ → Option (HSym k Symbol))
+    {J j t : ℕ} (hj : j < J) (ht0 : 1 ≤ t) (ht : t < zs (j + 1)) (c U : List (Option Symbol))
+    (L : ℕ → List (Option Symbol)) (hlt : ∀ m < j, (L m).length = 2 ^ m)
+    (hjl : (L j).length ≤ 2 ^ (j + 1)) (hU : c ++ (List.range (j + 1)).flatMap L = U)
+    (ph : Bool → Phase) (B : ℕ → ℤ → Option (HSym k Symbol))
+    (hnone : ∀ (cl : ACell k Symbol), cl = zoneCell Z (some j) t → (L (lvl t))[off t]? = none →
+      (if decide (zs j < t + 1) = true then U[((List.range t).flatMap (item c L)).length]?.isSome
+        else cl.inner) = false →
+      opTr q mv i (ph (decide (zs j < t))) (some cl)
+        (readB (B ((List.range t).flatMap (item c L)).length
+          (((List.range t).flatMap (item c L)).length + 1))) =
+      act (some (A' t)) 1 none 0 (some (.op q mv i (ph (decide (zs j < t + 1))))))
+    (hsome : ∀ (cl : ACell k Symbol) (x : Option Symbol), cl = zoneCell Z (some j) t →
+      (L (lvl t))[off t]? = some x →
+      U[((List.range t).flatMap (item c L)).length]? = some x →
+      (if decide (zs j < t + 1) = true then U[((List.range t).flatMap (item c L)).length]?.isSome
+        else cl.inner) = true →
+      ∃ b', opTr q mv i (ph (decide (zs j < t))) (some cl)
+        (readB (B ((List.range t).flatMap (item c L)).length
+          (((List.range t).flatMap (item c L)).length + 1))) =
+        act (some (A' t)) 1 (some b') 1 (some (.op q mv i (ph (decide (zs j < t + 1))))) ∧
+      Function.update (B ((List.range t).flatMap (item c L)).length)
+        (((List.range t).flatMap (item c L)).length + 1) b' =
+      B (((List.range t).flatMap (item c L)).length + 1)) :
+    (hennieStearns tm).step (C q mv i p out (ph (decide (zs j < t)))
+        (mixA (encA Z J (some j)) A' t) (B ((List.range t).flatMap (item c L)).length) t
+        (((List.range t).flatMap (item c L)).length + 1)) =
+      C q mv i p out (ph (decide (zs j < t + 1))) (mixA (encA Z J (some j)) A' (t + 1))
+        (B ((List.range (t + 1)).flatMap (item c L)).length) (t + 1)
+        (((List.range (t + 1)).flatMap (item c L)).length + 1) := by
+  let P : ℕ → List (Option Symbol) := fun u => (List.range u).flatMap (item c L)
+  have hP : P (t + 1) = P t ++ item c L t := by simp [P, List.range_succ, List.flatMap_append]
+  have hl : lvl t < J := by have := lvl_lt_of_lt_zs ht0 ht; omega
+  obtain ⟨hc, hx⟩ := item_next c L hlt hjl ht0 ht
+  rw [hU] at hc hx
+  have hcond : (if decide (zs j < t + 1) = true then U[(P t).length]?.isSome
+      else (zoneCell Z (some j) t).inner) = (L (lvl t))[off t]?.isSome := by
+    rw [← hc]
+    by_cases h : zs j ≤ t
+    · simp only [h, ↓reduceIte, show zs j < t + 1 by omega, decide_true]; rfl
+    · simp [h, show ¬ zs j < t + 1 by omega, zoneCell]
+  rw [step_op, mixA_self, readA_encA_nat, aCell_of_lt ht0 hl]
+  rcases hv : (L (lvl t))[off t]? with _ | x
+  · rw [hv] at hcond
+    rw [hnone _ rfl hv hcond, act_apply]
+    simp only [Option.elim_some, Option.elim_none]
+    rw [update_mixA]
+    have hstep : P (t + 1) = P t := by rw [hP]; simp [item, show t ≠ 0 by omega, hv]
+    rw [show (List.range (t + 1)).flatMap (item c L) = P t from hstep]
+    congr 1
+  · rw [hv] at hcond
+    obtain ⟨b', hop, hupd⟩ := hsome _ x rfl hv (hx x hv) hcond
+    rw [hop, act_apply]
+    simp only [Option.elim_some]
+    rw [update_mixA, hupd]
+    have hstep : P (t + 1) = P t ++ [x] := by rw [hP]; simp [item, show t ≠ 0 by omega, hv]
+    rw [show (List.range (t + 1)).flatMap (item c L) = P t ++ [x] from hstep]
+    congr 1 <;> simp [P]
 
 /-- **Writing the side of the move.** From the center, the machine spreads the list gathered from
 the side of the move of track `i` over the center and the zones of that side up to the level `j`
@@ -359,74 +398,57 @@ lemma runFrom_writeS (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
   set A := encA Z J (some j)
   set A' := encA Z₁ J (some j)
   let Pt : ℕ → List (Option Symbol) := fun t => (List.range t).flatMap (item [M.center] (M.zone s))
-  have hPt : ∀ t, Pt (t + 1) = Pt t ++ item [M.center] (M.zone s) t := fun t => by
-    simp [Pt, List.range_succ, List.flatMap_append]
   have hU : [M.center] ++ (List.range (j + 1)).flatMap (M.zone s) = S := move_layout _ hV s
   have hlt : ∀ m < j, (M.zone s m).length = 2 ^ m := fun m hm =>
     ZTrack.length_zone_move_of_lt hV s hm
   have hjl : (M.zone s j).length ≤ 2 ^ (j + 1) := length_move_zone_le _ hV s s
-  have hfin : Pt (zs (j + 1)) = S := by
-    rw [← hU]
-    exact flatMap_cells _ _ j fun m hm => by
-      rcases Nat.lt_or_ge m j with h | h
-      · rw [hlt m h, pow_succ]; omega
-      · rw [show m = j by omega]; exact hjl
+  have hfin : Pt (zs (j + 1)) = S := flatMap_item_eq [M.center] S (M.zone s) hlt hjl hU
   have hY : ((Z i).withSide M s).zone s.other = (Z i).zone s.other := by simp
   have hrun := runFrom_of_step tm (G := fun t => C q mv i p out
     (.writeS (decide (zs j < t))) (mixA A A' t) (encBX (Pt t).length 0 S D) t ((Pt t).length + 1))
     (W := zs (j + 1)) fun t ht => by
-      rw [step_op, mixA_self, readA_encA_nat, readB_encBX_pos _ _ _ _ (by omega),
-        show (((Pt t).length : ℤ) + 1).toNat = (Pt t).length + 1 by omega]
       rcases Nat.eq_zero_or_pos t with rfl | ht0
-      · have hS : S[0]? = some M.center := by rw [← hU]; rfl
-        have hP1 : Pt (0 + 1) = [M.center] := by simp [hPt, item, Pt]
+      · rw [step_op, mixA_self, readA_encA_nat, readB_encBX_pos _ _ _ _ (by omega),
+          show (((Pt 0).length : ℤ) + 1).toNat = (Pt 0).length + 1 by omega]
+        have hS : S[0]? = some M.center := by rw [← hU]; rfl
+        have hP1 : Pt (0 + 1) = [M.center] := by simp [Pt, item]
         simp only [aCell_zero, opTr, centerCell_center, ↓reduceIte, act_apply, Option.elim_some,
           bCellX_s_next, show (Pt 0).length = 0 from rfl, hS, hP1]
         rw [update_mixA_of_eq ?_]
         · erw [encBX_pop_s]
-          have h1 : decide (zs j < 0 + 1) = decide (zs j < 0) := by
-            have := one_le_zs j; simp; omega
-          rw [h1]
+          rw [show decide (zs j < 0 + 1) = decide (zs j < 0) by
+            have := one_le_zs j; simp; omega]
           congr 1
         · simp [A', Z₁, encA, aCell, centerCell_update, ZTrack.withSide]
       · have hl : lvl t < J := by have := lvl_lt_of_lt_zs ht0 ht; omega
-        rw [aCell_of_lt ht0 hl]
-        simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte, gather_no_stop Z t ht0 ht,
-          trig_zoneCell Z t ht0, bCellX_s_next]
-        have hseen : (decide (zs j < t) || decide (t = zs j)) = decide (zs j < t + 1) := by
-          by_cases h : zs j < t <;> by_cases h' : t = zs j <;> simp [h, h'] <;> omega
-        rw [hseen]
-        obtain ⟨hc, hx⟩ := item_next [M.center] (M.zone s) hlt hjl ht0 ht
-        rw [hU] at hc hx
-        have hcond : (if decide (zs j < t + 1) = true then S[(Pt t).length]?.isSome
-            else (zoneCell Z (some j) t).inner) = (M.zone s (lvl t))[off t]?.isSome := by
-          rw [← hc]
-          by_cases h : zs j ≤ t
-          · simp only [h, ↓reduceIte, show zs j < t + 1 by omega, decide_true]
-            rfl
-          · simp [h, show ¬ zs j < t + 1 by omega, zoneCell]
         have hA : ∀ v, (M.zone s (lvl t))[off t]? = v →
             A' t = some (.inr (.inl ((zoneCell Z (some j) t).setPart s i v))) := by
           rintro v rfl
           simp only [A', encA_natCast, aCell_of_lt ht0 hl, Option.map_some, Z₁,
             zoneCell_update Z _ t i s _ hY, ZTrack.withSide_zone_self]
-        rw [hcond]
-        rcases hv : (M.zone s (lvl t))[off t]? with _ | x
-        · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, act_apply,
-            Option.elim_some, Option.elim_none]
-          rw [update_mixA_of_eq (hA none hv)]
-          have : Pt (t + 1) = Pt t := by
-            rw [hPt]; simp [item, show t ≠ 0 by omega, hv]
-          rw [this]
-          congr 1
-        · have hsx : S[(Pt t).length]? = some x := hx x hv
-          simp only [Option.isSome_some, ↓reduceIte, act_apply, Option.elim_some, hsx]
-          rw [update_mixA_of_eq (hA _ hv)]
-          erw [encBX_pop_s]
-          have : Pt (t + 1) = Pt t ++ [x] := by
-            rw [hPt]; simp [item, show t ≠ 0 by omega, hv]
-          rw [this]
-          congr 1 <;> simp
+        exact step_write_zone tm q mv i p out Z A' hj ht0 ht [M.center] S (M.zone s) hlt hjl hU
+          .writeS (fun n => encBX n 0 S D)
+          (fun cl hcl hv hcond => by
+            subst hcl
+            rw [readB_encBX_pos _ _ _ _ (by omega),
+              show ((((List.range t).flatMap (item [M.center] (M.zone s))).length : ℤ) + 1).toNat =
+                ((List.range t).flatMap (item [M.center] (M.zone s))).length + 1 by omega]
+            simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
+              gather_no_stop Z t ht0 ht, trig_zoneCell Z t ht0, decide_lt_or_eq, bCellX_s_next,
+              hcond, hA none hv]
+            rfl)
+          (fun cl x hcl hv hsx hcond => by
+            subst hcl
+            refine ⟨bWrite { bCellX (Pt t).length 0 S D ((Pt t).length + 1) with s := none },
+              ?_, encBX_pop_s _ 0 S D⟩
+            rw [readB_encBX_pos _ _ _ _ (by omega),
+              show ((((List.range t).flatMap (item [M.center] (M.zone s))).length : ℤ) + 1).toNat =
+                ((List.range t).flatMap (item [M.center] (M.zone s))).length + 1 by omega]
+            simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
+              gather_no_stop Z t ht0 ht, trig_zoneCell Z t ht0, decide_lt_or_eq, bCellX_s_next]
+            rw [hcond]
+            simp only [↓reduceIte, hsx, hA _ hv]
+            rfl)
   have h0 : mixA A A' 0 = A := mixA_zero fun z hz => by simp only [A, A', encA_neg _ _ _ hz]
   simp only [h0, show (Pt 0).length = 0 from rfl, encBX_zero_zero, Nat.cast_zero, zero_add,
     Nat.not_lt_zero, decide_false] at hrun
@@ -440,19 +462,12 @@ lemma runFrom_writeS (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
         · rfl
       · simp [Z₁, Function.update_of_ne h])
       (fun m hm => by cases hm; rfl) (fun m hm => by cases hm; rfl) z hz
-  have hseen : decide (zs j < zs (j + 1)) = true := by simp [zs_strictMono (Nat.lt_succ_self j)]
-  rw [runFrom_add, hrun, runFrom_one, step_op, mixA_self, readA_encA_nat, hseen]
-  rcases Nat.lt_or_ge (j + 1) J with hJ | hJ
-  · rw [aCell_of_lt (one_le_zs _) (by rw [lvl_zs]; exact hJ)]
-    simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
-      show (zoneCell Z (some j) (zs (j + 1))).start = true by simp [zoneCell, off_zs],
-      Bool.true_and, act_apply, Option.elim_none]
-    rw [hfin, encBX_length_s, mixA_eq_of_ge hend]
-    congr 1
-  · rw [aCell_of_le (one_le_zs _) (by rw [lvl_zs]; exact hJ)]
-    simp only [opTr, act_apply, Option.elim_none]
-    rw [hfin, encBX_length_s, mixA_eq_of_ge hend]
-    congr 1
+  rw [runFrom_add, hrun, runFrom_one, hfin, encBX_length_s, mixA_eq_of_ge hend,
+    show decide (zs j < zs (j + 1)) = true by simp [zs_strictMono (Nat.lt_succ_self j)]]
+  exact step_end_pass tm q mv i p out (.writeS true) .writeD Z₁ (some j) _ _ fun a ha => by
+    rcases a with _ | c
+    · rfl
+    · obtain ⟨h1, h2⟩ := ha c rfl; simp [opTr, h1, h2]
 
 /-- **Writing the other side.** From the center, the machine spreads the list gathered from the
 other side of track `i`, with the center, over the zones of that side up to the level `j` of the
@@ -482,50 +497,26 @@ lemma runFrom_writeD (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
   set A := encA Z₁ J (some j)
   set A' := encA Z₂ J none
   let Qt : ℕ → List (Option Symbol) := fun t => (List.range t).flatMap (item [] (M.zone o))
-  have hQt : ∀ t, Qt (t + 1) = Qt t ++ item [] (M.zone o) t := fun t => by
-    simp [Qt, List.range_succ, List.flatMap_append]
   have hU : [] ++ (List.range (j + 1)).flatMap (M.zone o) = D := move_layout_other _ hV s
   have hlt : ∀ m < j, (M.zone o m).length = 2 ^ m := fun m hm =>
     ZTrack.length_zone_move_of_lt hV o hm
   have hjl : (M.zone o j).length ≤ 2 ^ (j + 1) := length_move_zone_le _ hV s o
-  have hfin : Qt (zs (j + 1)) = D := by
-    rw [← hU]
-    exact flatMap_cells _ _ j fun m hm => by
-      rcases Nat.lt_or_ge m j with h | h
-      · rw [hlt m h, pow_succ]; omega
-      · rw [show m = j by omega]; exact hjl
+  have hfin : Qt (zs (j + 1)) = D := flatMap_item_eq [] D (M.zone o) hlt hjl hU
   have hZ₂ : Z₂ = Function.update Z₁ i M := by simp [Z₂, Z₁]
   have hY : M.zone o.other = (Z₁ i).zone o.other := by simp [o, Z₁]
   have hrun := runFrom_of_step tm (G := fun t => C q mv i p out
     (.writeD (decide (zs j < t))) (mixA A A' t) (encBX 0 (Qt t).length [] D) t ((Qt t).length + 1))
     (W := zs (j + 1)) fun t ht => by
-      rw [step_op, mixA_self, readA_encA_nat, readB_encBX_pos _ _ _ _ (by omega),
-        show (((Qt t).length : ℤ) + 1).toNat = (Qt t).length + 1 by omega]
       rcases Nat.eq_zero_or_pos t with rfl | ht0
-      · have hQ1 : Qt (0 + 1) = Qt 0 := by simp [hQt, item]
+      · rw [step_op, mixA_self, readA_encA_nat]
+        have hQ1 : Qt (0 + 1) = Qt 0 := by simp [Qt, item]
         simp only [aCell_zero, opTr, centerCell_center, ↓reduceIte, act_apply, Option.elim_none]
         rw [hQ1, mixA_succ_of_eq]
-        · have h1 : decide (zs j < 0 + 1) = decide (zs j < 0) := by
-            have := one_le_zs j; simp; omega
-          rw [h1]
+        · rw [show decide (zs j < 0 + 1) = decide (zs j < 0) by
+            have := one_le_zs j; simp; omega]
           congr 1
         · simp [A, A', encA, aCell, Z₁, Z₂, centerCell_update, ZTrack.withSide]
       · have hl : lvl t < J := by have := lvl_lt_of_lt_zs ht0 ht; omega
-        rw [aCell_of_lt ht0 hl]
-        simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
-          gather_no_stop Z₁ t ht0 ht, trig_zoneCell Z₁ t ht0, bCellX_d_next]
-        have hseen : (decide (zs j < t) || decide (t = zs j)) = decide (zs j < t + 1) := by
-          by_cases h : zs j < t <;> by_cases h' : t = zs j <;> simp [h, h'] <;> omega
-        rw [hseen]
-        obtain ⟨hc, hx⟩ := item_next [] (M.zone o) hlt hjl ht0 ht
-        rw [hU] at hc hx
-        have hcond : (if decide (zs j < t + 1) = true then D[(Qt t).length]?.isSome
-            else (zoneCell Z₁ (some j) t).inner) = (M.zone o (lvl t))[off t]?.isSome := by
-          rw [← hc]
-          by_cases h : zs j ≤ t
-          · simp only [h, ↓reduceIte, show zs j < t + 1 by omega, decide_true]
-            rfl
-          · simp [h, show ¬ zs j < t + 1 by omega, zoneCell]
         have hA : ∀ v, (M.zone o (lvl t))[off t]? = v →
             A' t = some (.inr (.inl ({ zoneCell Z₁ (some j) t with trig := false }.setPart o i
               v))) := by
@@ -535,23 +526,29 @@ lemma runFrom_writeD (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
           rw [this]
           simp only [A', encA_natCast, aCell_of_lt ht0 hl, Option.map_some, hZ₂,
             zoneCell_update Z₁ _ t i o _ hY]
-        rw [hcond]
-        rcases hv : (M.zone o (lvl t))[off t]? with _ | x
-        · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, act_apply,
-            Option.elim_some, Option.elim_none]
-          erw [update_mixA_of_eq (hA none hv)]
-          have : Qt (t + 1) = Qt t := by
-            rw [hQt]; simp [item, show t ≠ 0 by omega, hv]
-          rw [this]
-          congr 1
-        · have hsx : D[(Qt t).length]? = some x := hx x hv
-          simp only [Option.isSome_some, ↓reduceIte, act_apply, Option.elim_some, hsx]
-          erw [update_mixA_of_eq (hA _ hv)]
-          erw [encBX_pop_d]
-          have : Qt (t + 1) = Qt t ++ [x] := by
-            rw [hQt]; simp [item, show t ≠ 0 by omega, hv]
-          rw [this]
-          congr 1 <;> simp
+        exact step_write_zone tm q mv i p out Z₁ A' hj ht0 ht [] D (M.zone o) hlt hjl hU
+          .writeD (fun n => encBX 0 n [] D)
+          (fun cl hcl hv hcond => by
+            subst hcl
+            rw [readB_encBX_pos _ _ _ _ (by omega),
+              show ((((List.range t).flatMap (item [] (M.zone o))).length : ℤ) + 1).toNat =
+                ((List.range t).flatMap (item [] (M.zone o))).length + 1 by omega]
+            simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
+              gather_no_stop Z₁ t ht0 ht, trig_zoneCell Z₁ t ht0, decide_lt_or_eq, bCellX_d_next,
+              hcond, hA none hv]
+            rfl)
+          (fun cl x hcl hv hsx hcond => by
+            subst hcl
+            refine ⟨bWrite { bCellX 0 (Qt t).length [] D ((Qt t).length + 1) with d := none },
+              ?_, encBX_pop_d 0 _ [] D⟩
+            rw [readB_encBX_pos _ _ _ _ (by omega),
+              show ((((List.range t).flatMap (item [] (M.zone o))).length : ℤ) + 1).toNat =
+                ((List.range t).flatMap (item [] (M.zone o))).length + 1 by omega]
+            simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
+              gather_no_stop Z₁ t ht0 ht, trig_zoneCell Z₁ t ht0, decide_lt_or_eq, bCellX_d_next]
+            rw [hcond]
+            simp only [↓reduceIte, hsx, hA _ hv]
+            rfl)
   have h0 : mixA A A' 0 = A := mixA_zero fun z hz => by simp only [A, A', encA_neg _ _ _ hz]
   simp only [h0, show (Qt 0).length = 0 from rfl, encBX_zero_zero, Nat.cast_zero, zero_add,
     Nat.not_lt_zero, decide_false] at hrun
@@ -565,18 +562,11 @@ lemma runFrom_writeD (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z i).Valid J
         · exact ZTrack.zone_move_of_lt hm
       · simp [Z₁, Z₂, Function.update_of_ne h])
       (fun m hm => by cases hm; rfl) (fun m hm => by cases hm) z hz
-  have hseen : decide (zs j < zs (j + 1)) = true := by simp [zs_strictMono (Nat.lt_succ_self j)]
-  rw [runFrom_add, hrun, runFrom_one, step_op, mixA_self, readA_encA_nat, hseen]
-  rcases Nat.lt_or_ge (j + 1) J with hJ | hJ
-  · rw [aCell_of_lt (one_le_zs _) (by rw [lvl_zs]; exact hJ)]
-    simp only [opTr, zoneCell_center, Bool.false_eq_true, ↓reduceIte,
-      show (zoneCell Z₁ (some j) (zs (j + 1))).start = true by simp [zoneCell, off_zs],
-      Bool.true_and, act_apply, Option.elim_none]
-    rw [hfin, encBX_length_d, mixA_eq_of_ge hend]
-    congr 1
-  · rw [aCell_of_le (one_le_zs _) (by rw [lvl_zs]; exact hJ)]
-    simp only [opTr, act_apply, Option.elim_none]
-    rw [hfin, encBX_length_d, mixA_eq_of_ge hend]
-    congr 1
+  rw [runFrom_add, hrun, runFrom_one, hfin, encBX_length_d, mixA_eq_of_ge hend,
+    show decide (zs j < zs (j + 1)) = true by simp [zs_strictMono (Nat.lt_succ_self j)]]
+  exact step_end_pass tm q mv i p out (.writeD true) .done Z₂ none _ _ fun a ha => by
+    rcases a with _ | c
+    · rfl
+    · obtain ⟨h1, h2⟩ := ha c rfl; simp [opTr, h1, h2]
 
 end Turing.MultiTapeTM.HennieStearns
