@@ -71,6 +71,15 @@ theorem eq_or_eq_reverse_of_edge_eq {G : Graph} {d e : Dart G} (h : d.1 = e.1) :
   cases h
   exact (Bool.eq_or_eq_not b c).imp (Prod.ext rfl) (Prod.ext rfl)
 
+/-- If no dart at `v` belongs to a loop, its edge index determines it. -/
+theorem edge_injective_on_vertex {G : Graph} {v : ℕ}
+    (hloop : ∀ d : Dart G, d.vertex = v → d.reverse.vertex ≠ d.vertex) :
+    Function.Injective fun d : {d : Dart G // d.vertex = v} => d.val.1 := by
+  intro a b hab
+  rcases eq_or_eq_reverse_of_edge_eq hab with h | h
+  · exact Subtype.ext h
+  · exact (hloop b.val b.property ((h ▸ a.property).trans b.property.symm)).elim
+
 /-- Join two prescribed outgoing darts at vertices outside `S` using a path in the graph
 induced on `S`. The first dart is traversed forward and the last backward. The listed edges
 are distinct, the intervening sites are distinct, and every site is in the reachable
