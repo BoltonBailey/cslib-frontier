@@ -122,6 +122,15 @@ theorem Instr.effect_valid {i : Instr M L} {x : State M L} (hx : x.Valid) :
       · rw [List.mem_singleton.mp hn] at hb; cases hb
   | moveData _ _ | op _ _ _ _ | goto _ | ifPtrEq _ _ _ | ifTest _ _ _ _ | halt => exact hx
 
+/-- An instruction neither reads nor changes the label. -/
+theorem Instr.effect_withPc (i : Instr M L) (x : State M L) (pc : ℕ) :
+    i.effect { x with pc := pc } = { i.effect x with pc := pc } := by
+  cases i <;> simp only [Instr.effect, State.setPtr, State.setData, State.modify, State.deref]
+  case loadPtr r f base => cases (x.ptr base).bind (x.heap[·]?) <;> rfl
+  case loadData s f base => cases (x.ptr base).bind (x.heap[·]?) <;> rfl
+  case storePtr f base r => cases x.ptr base <;> rfl
+  case storeData f base s => cases x.ptr base <;> rfl
+
 /-- An instruction creates at most one record and removes none. -/
 theorem Instr.effect_length {i : Instr M L} {x : State M L} :
     x.heap.length ≤ (i.effect x).heap.length ∧

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.PointerMachine.Defs
+import CslibFrontier.Computability.PointerMachine.Basic
 
 /-!
 # Pointer machines as memory machines
@@ -29,7 +30,7 @@ so the runs of the memory machine are the runs `PointerMachine.Runs` of the prog
 
 ## Main definitions
 
-* `Cslib.PointerMachine.Store`, `Cslib.PointerMachine.store`.
+* `Cslib.PointerMachine.Store`, `Cslib.PointerMachine.Tests`, `Cslib.PointerMachine.store`.
 * `Cslib.PointerMachine.toMemoryMachine`, `Cslib.PointerMachine.stateEquiv`.
 
 ## Main results
@@ -47,22 +48,6 @@ open Cslib.Machines Relation
 
 variable {M : Model} {L : Layout}
 
-/-- `x` with label `pc`. -/
-@[expose] def State.withPc (x : State M L) (pc : ℕ) : State M L := { x with pc := pc }
-
-/-- An instruction neither reads nor changes the label. -/
-theorem Instr.effect_withPc (i : Instr M L) (x : State M L) (pc : ℕ) :
-    i.effect (x.withPc pc) = (i.effect x).withPc pc := by
-  have hderef (r) : (x.withPc pc).deref r = x.deref r := rfl
-  cases i with
-  | loadPtr r f base | loadData r f base =>
-    simp only [Instr.effect, hderef]
-    cases x.deref base <;> rfl
-  | storePtr f base r | storeData f base r =>
-    rcases h : x.ptr base with _ | a <;>
-      simp [Instr.effect, State.modify, State.withPc, h]
-  | _ => rfl
-
 /-- The store of a pointer machine: its registers and records, as a state with label `0`. -/
 abbrev Store (M : Model) (L : Layout) := {x : State M L // x.pc = 0}
 
@@ -74,16 +59,9 @@ abbrev Tests (M : Model) (L : Layout) :=
 /-- The store as a memory module: the controller sees what a branch can test, and an
 instruction acts by its effect. -/
 @[expose] def store : MemoryModule (Store M L) (Tests M L) (Instr M L) where
-  tr x i := ⟨(i.effect x.val).withPc 0, rfl⟩
+  tr x i := ⟨{ i.effect x.val with pc := 0 }, rfl⟩
   read x := (fun r₁ r₂ => decide (x.val.ptr r₁ = x.val.ptr r₂),
     fun p s₁ s₂ => M.evalTest p (x.val.data s₁) (x.val.data s₂))
-
-/-- The label after an instruction at label `pc`, from the observed tests. -/
-@[expose] def Instr.nextPc (pc : ℕ) (tests : Tests M L) : Instr M L → ℕ
-  | .goto label => label
-  | .ifPtrEq r₁ r₂ label => if tests.1 r₁ r₂ then label else pc + 1
-  | .ifTest p s₁ s₂ label => if tests.2 p s₁ s₂ then label else pc + 1
-  | _ => pc + 1
 
 /-- A program as a memory machine on its label and its store. -/
 @[expose] def toMemoryMachine (code : List (Instr M L)) :
@@ -93,13 +71,19 @@ instruction acts by its effect. -/
     | (pc, tests) =>
       match code[pc]? with
       | none | some .halt => none
-      | some i => some (i.nextPc pc tests, i)
+      | some i =>
+        let nextPc := match i with
+          | .goto label => label
+          | .ifPtrEq r₁ r₂ label => if tests.1 r₁ r₂ then label else pc + 1
+          | .ifTest p s₁ s₂ label => if tests.2 p s₁ s₂ then label else pc + 1
+          | _ => pc + 1
+        some (nextPc, i)
 
 /-- A state is its label and its store. -/
 @[expose] def stateEquiv : State M L ≃ ℕ × Store M L where
-  toFun x := (x.pc, ⟨x.withPc 0, rfl⟩)
+  toFun x := (x.pc, ⟨{ x with pc := 0 }, rfl⟩)
   invFun
-    | (pc, x) => x.val.withPc pc
+    | (pc, x) => { x.val with pc := pc }
   left_inv _ := rfl
   right_inv := by
     rintro ⟨pc, ⟨⟨_, _, _, _⟩, hx⟩⟩
@@ -110,12 +94,9 @@ instruction acts by its effect. -/
 /-- The memory machine of a program takes exactly the steps of the program. -/
 theorem step_toMemoryMachine (code : List (Instr M L)) (x : State M L) :
     (toMemoryMachine code).step (stateEquiv x) = (step code x).map stateEquiv := by
-  have hnext (i : Instr M L) : i.nextPc x.pc (store.read ⟨x.withPc 0, rfl⟩) = i.next x := by
-    cases i <;> first | rfl | simp [Instr.nextPc, Instr.next, store, State.withPc]
   have hstore (i : Instr M L) :
-      (store.tr ⟨x.withPc 0, rfl⟩ i).val = (i.effect x).withPc 0 := by
+      (store.tr ⟨{ x with pc := 0 }, rfl⟩ i).val = { i.effect x with pc := 0 } := by
     simp only [store, Instr.effect_withPc]
-    rfl
   simp only [MemoryMachine.step, toMemoryMachine, step, MemoryModule.prod, MemoryModule.register,
     id, stateEquiv]
   rcases code[x.pc]? with _ | i
@@ -124,7 +105,7 @@ theorem step_toMemoryMachine (code : List (Instr M L)) (x : State M L) :
     case halt => rfl
     all_goals
       refine congrArg some (Prod.ext ?_ (Subtype.ext ?_)) <;> dsimp only
-      · exact hnext _
+      · first | rfl | simp [Instr.next, store]
       · exact hstore _
 
 /-- A program takes `x` to `y` in `n` steps exactly when its memory machine does. -/

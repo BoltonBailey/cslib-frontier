@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import Cslib.Computability.URM.Execution
+import CslibFrontier.Foundations.Relation.Transport
 
 /-!
 # Unlimited register machines as memory machines
@@ -54,11 +55,6 @@ alone. -/
     | .J .. => σ
   read σ m n := σ.read m = σ.read n
 
-/-- The program counter after an instruction, given the observed equality pattern. -/
-@[expose] def Instr.nextPc (pc : ℕ) (eq : ℕ → ℕ → Bool) : Instr → ℕ
-  | .J m n q => if eq m n then q else pc + 1
-  | _ => pc + 1
-
 variable (p : Program)
 
 /-- A URM program as a memory computer on its program counter and its registers: it starts at
@@ -67,7 +63,8 @@ instruction `0` with the inputs in the first registers, and outputs register `0`
     MemoryComputer (List ℕ) ℕ (ℕ × Regs) (ℕ × (ℕ → ℕ → Bool)) (ℕ × Instr) where
   memory := (MemoryModule.register ℕ).prod registerBank
   control
-    | (pc, eq) => p[pc]?.map fun instr => (instr.nextPc pc eq, instr)
+    | (pc, eq) => p[pc]?.map fun instr =>
+      (match instr with | .J m n q => if eq m n then q else pc + 1 | _ => pc + 1, instr)
   init inputs := (0, Regs.ofInputs inputs)
   output
     | (_, regs) => regs.output
@@ -92,7 +89,7 @@ theorem step_toMemoryComputer_iff (s s' : State) :
   · simp only [Option.map_some, Function.comp_apply, Option.some.injEq, Prod.mk.injEq]
     constructor
     · rcases instr with n | n | ⟨m, n⟩ | ⟨m, n, q⟩ <;>
-        rintro ⟨rfl, rfl⟩ <;> simp only [Instr.nextPc, registerBank]
+        rintro ⟨rfl, rfl⟩ <;> simp only [registerBank]
       · exact .zero h
       · exact .succ h
       · exact .transfer h
@@ -104,7 +101,7 @@ theorem step_toMemoryComputer_iff (s s' : State) :
       | zero h' | succ h' | transfer h' | jump_eq h' _ | jump_ne h' _ =>
         simp only [h, Option.some.injEq] at h'
         subst h'
-        simp_all [Instr.nextPc, registerBank]
+        simp_all [registerBank]
 
 /-- The memory computer of `p` computes what `p` computes. -/
 theorem eval_toMemoryComputer (inputs : List ℕ) :
@@ -112,24 +109,19 @@ theorem eval_toMemoryComputer (inputs : List ℕ) :
   ext result
   rw [Part.eq_some_iff.symm.trans (haltsWithResult_iff_eval (p := p)).symm, MemoryComputer.eval,
     Part.mem_map_iff]
+  have hreach := fun a b =>
+    reflTransGen_equiv_iff stateEquiv (fun s s' => (step_toMemoryComputer_iff p s s').symm) a b
   constructor
   · rintro ⟨c, hc, rfl⟩
-    rw [StateTransition.mem_eval] at hc
-    obtain ⟨hrun, hhalt⟩ := hc
-    refine ⟨stateEquiv.symm c, ?_, ?_, rfl⟩
-    · have := ((toMemoryComputer p).reflTransGen_iff_of_step_iff stateEquiv
-        (step_toMemoryComputer_iff p) (a := State.init inputs) (b := stateEquiv.symm c)).1
-        (by rw [Equiv.apply_symm_apply]; exact hrun)
-      exact this
-    · simp only [State.isHalted, ← List.getElem?_eq_none_iff]
-      simpa [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
-        stateEquiv] using hhalt
+    obtain ⟨hrun, hhalt⟩ := StateTransition.mem_eval.1 hc
+    refine ⟨stateEquiv.symm c, (hreach _ _).2 (by rw [Equiv.apply_symm_apply]; exact hrun), ?_, rfl⟩
+    simp only [State.isHalted, ← List.getElem?_eq_none_iff]
+    simpa [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
+      stateEquiv] using hhalt
   · rintro ⟨s, hrun, hhalt, rfl⟩
-    refine ⟨stateEquiv s, StateTransition.mem_eval.2 ⟨?_, ?_⟩, rfl⟩
-    · exact ((toMemoryComputer p).reflTransGen_iff_of_step_iff stateEquiv
-        (step_toMemoryComputer_iff p)).2 hrun
-    · simp only [State.isHalted, ← List.getElem?_eq_none_iff] at hhalt
-      simp [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
-        stateEquiv, hhalt]
+    refine ⟨stateEquiv s, StateTransition.mem_eval.2 ⟨(hreach _ _).1 hrun, ?_⟩, rfl⟩
+    simp only [State.isHalted, ← List.getElem?_eq_none_iff] at hhalt
+    simp [MemoryMachine.step, toMemoryComputer, MemoryModule.prod, MemoryModule.register,
+      stateEquiv, hhalt]
 
 end Cslib.URM

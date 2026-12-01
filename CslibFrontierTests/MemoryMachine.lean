@@ -6,6 +6,8 @@ Authors: Bolton Bailey
 
 import CslibFrontier.Computability.Machines.Memory.DA
 import CslibFrontier.Computability.Machines.Memory.DPDA
+import CslibFrontier.Computability.Machines.Memory.MultiTape
+import CslibFrontier.Computability.Machines.Memory.PointerMachine
 import CslibFrontier.Computability.Machines.Memory.SingleTape
 import CslibFrontier.Computability.Machines.Memory.Tape
 import CslibFrontier.Computability.Machines.Memory.URM
@@ -15,8 +17,10 @@ import CslibFrontier.Computability.Machines.Memory.URM
 
 A parity automaton run as a memory computer, accepting and rejecting, and the space bound on its
 runs; a pushdown automaton for `aⁿbⁿ` whose memory machine pops the stack; a URM program
-computing `2`; a product of `k` tapes and a work tape; and the reason modules are not lenses:
-after a tape write and a move, the head does not see the written symbol.
+computing `2`; single-tape and multi-tape Turing machines (including halting boundaries); a
+pointer-machine program branching and halting; a product of `k` tapes and a work tape; and the
+reason modules are not lenses: after a tape write and a move, the head does not see the written
+symbol.
 -/
 
 namespace CslibFrontierTests.MemoryMachine
@@ -104,5 +108,72 @@ example :
 /-- Modules are not lenses: a write followed by a move does not read back the written symbol. -/
 example : (MemoryModule.biTape Bool).read
     ((MemoryModule.biTape Bool).tr Turing.BiTape.nil ⟨some true, some .right⟩) = none := rfl
+
+/-- The single-tape identity machine computes `[true, false]` as a memory computer in one step. -/
+example :
+    Turing.BiTape.mk₁ [true, false] ∈
+      (Turing.SingleTapeTM.idComputer (Symbol := Bool)).toMemoryComputer.eval [true, false] := by
+  rw [← Turing.SingleTapeTM.outputs_iff_mem_eval_toMemoryComputer]
+  exact Relation.ReflTransGen.single rfl
+
+/-- A 0-work-tape multi-tape Turing machine that emits its first input bit and halts: its memory
+machine takes one running step and then halts (`none`), even though `MultiTapeTM.step` loops on
+halted configurations. -/
+example :
+    let tm : _root_.Turing.MultiTapeTM 0 Bool Unit :=
+      _root_.Turing.MultiTapeTM.ofTr () fun _ inp _ =>
+        { inputTape := 0, workTapes := fun i => i.elim0, output := inp, state := none }
+    let c₀ : _root_.Turing.Cfg 0 Bool Unit [true] := tm.initCfg [true]
+    let c₁ : _root_.Turing.Cfg 0 Bool Unit [true] :=
+      ⟨none, 1, fun i => i.elim0, fun i => i.elim0, [true]⟩
+    (tm.toMemoryMachine [true]).step (_root_.Turing.MultiTapeTM.cfgEquiv c₀) =
+        some (_root_.Turing.MultiTapeTM.cfgEquiv c₁) ∧
+      (tm.toMemoryMachine [true]).step (_root_.Turing.MultiTapeTM.cfgEquiv c₁) = none := by
+  intro tm c₀ c₁
+  constructor
+  · rw [_root_.Turing.MultiTapeTM.step_toMemoryMachine]
+    have hstep : tm.step c₀ = c₁ := by
+      rw [tm.step_of_state rfl]
+      refine _root_.Turing.Cfg.ext_zero_tapes
+        (by simp [_root_.Turing.Action.apply, tm, c₁])
+        (by simp [_root_.Turing.Action.apply, tm, c₀, c₁])
+        (by simp [_root_.Turing.Action.apply, tm, c₀, c₁])
+    rw [hstep]
+    rfl
+  · rw [_root_.Turing.MultiTapeTM.step_toMemoryMachine]
+    rfl
+
+/-- A pointer-machine program that allocates a record in register `0`, branches on `r₀ = r₀` to
+label `2`, and halts there: its memory machine matches the two running steps and halts (`none`)
+on `.halt`. -/
+example :
+    let M : PointerMachine.Model :=
+      ⟨Unit, (), Empty, Empty, fun e _ _ => e.elim, fun e _ _ => e.elim⟩
+    let L : PointerMachine.Layout := ⟨1, 0, 0, 0⟩
+    let code : List (PointerMachine.Instr M L) :=
+      [.create 0, .ifPtrEq 0 0 2, .halt]
+    let x₀ : PointerMachine.State M L := ⟨0, fun _ => none, fun i => i.elim0, []⟩
+    let x₂ : PointerMachine.State M L :=
+      ⟨2, fun _ => some 0, fun i => i.elim0, [PointerMachine.Record.blank]⟩
+    RelatesInSteps (PointerMachine.toMemoryMachine code).Step
+        (PointerMachine.stateEquiv x₀) (PointerMachine.stateEquiv x₂) 2 ∧
+      (PointerMachine.toMemoryMachine code).step (PointerMachine.stateEquiv x₂) = none := by
+  intro M L code x₀ x₂
+  constructor
+  · rw [PointerMachine.relatesInSteps_toMemoryMachine_iff]
+    let x₁ : PointerMachine.State M L :=
+      ⟨1, fun _ => some 0, fun i => i.elim0, [PointerMachine.Record.blank]⟩
+    refine .head x₀ x₁ x₂ 1 ?_ (.single ?_)
+    · simp only [PointerMachine.step, code, x₀, x₁, PointerMachine.Instr.effect,
+        PointerMachine.Instr.next, PointerMachine.State.setPtr, List.getElem?_cons_zero,
+        List.length_nil, List.nil_append, Option.some.injEq]
+      congr 1
+      funext i
+      fin_cases i
+      rfl
+    · simp [PointerMachine.step, code, x₁, x₂, PointerMachine.Instr.effect,
+        PointerMachine.Instr.next]
+  · rw [PointerMachine.step_toMemoryMachine]
+    rfl
 
 end CslibFrontierTests.MemoryMachine

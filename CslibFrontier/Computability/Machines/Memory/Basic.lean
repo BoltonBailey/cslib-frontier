@@ -70,9 +70,8 @@ followed by a move, for example).
 
 ## Main results
 
-* `MemoryMachine.relatesInSteps_iff_of_step_iff`, `MemoryMachine.reflTransGen_iff_of_step_iff`,
-  `MemoryMachine.relatesInSteps_iff_of_step_eq`: a step-exact translation into a memory machine
-  preserves and reflects runs with their lengths.
+* `MemoryMachine.relatesInSteps_iff_of_step_iff`, `MemoryMachine.relatesInSteps_iff_of_step_eq`:
+  a step-exact translation into a memory machine preserves and reflects runs with their lengths.
 * `MemoryMachine.eval_eq_map_of_step_eq`: it commutes with running to completion.
 * `MemoryMachine.mem_eval_iff_exists_haltsIn`, `MemoryComputer.mem_eval_iff`: results are the
   halting configurations reached in finitely many steps.
@@ -207,18 +206,6 @@ theorem relatesInSteps_iff_of_step_iff {α : Type*} {r : α → α → Prop} (e 
     simpa using hrun.map e.symm fun c d hcd => (h _ _).1 (by simpa using hcd)
   · exact RelatesInSteps.map e fun a b hab => (h a b).2 hab
 
-/-- A step-exact translation `e` of a system with one-step relation `r` into a memory machine
-preserves and reflects reachability. -/
-theorem reflTransGen_iff_of_step_iff {α : Type*} {r : α → α → Prop} (e : α ≃ Contents)
-    (h : ∀ a b, M.Step (e a) (e b) ↔ r a b) {a b : α} :
-    ReflTransGen M.Step (e a) (e b) ↔ ReflTransGen r a b :=
-  ⟨fun hrun => by
-    obtain ⟨n, hn⟩ := hrun.relatesInSteps
-    exact ((M.relatesInSteps_iff_of_step_iff e h).1 hn).reflTransGen,
-  fun hrun => by
-    obtain ⟨n, hn⟩ := hrun.relatesInSteps
-    exact ((M.relatesInSteps_iff_of_step_iff e h).2 hn).reflTransGen⟩
-
 /-- The function version of `relatesInSteps_iff_of_step_iff`: a translation `e` with
 `M.step (e a) = (step' a).map e` preserves and reflects runs of `step'`. -/
 theorem relatesInSteps_iff_of_step_eq {α : Type*} {step' : α → Option α} (e : α ≃ Contents)
@@ -230,12 +217,11 @@ theorem relatesInSteps_iff_of_step_eq {α : Type*} {step' : α → Option α} (e
 `step'` into a memory machine commutes with running to completion. -/
 theorem eval_eq_map_of_step_eq {α : Type u} {step' : α → Option α} (e : α → Contents)
     (h : ∀ a, M.step (e a) = (step' a).map e) (a : α) :
-    StateTransition.eval M.step (e a) = (StateTransition.eval step' a).map e :=
-  StateTransition.tr_eval' _ _ e (StateTransition.fun_respects.2 fun a => by
-    have := h a
-    cases hs : step' a with
-    | none => rw [hs] at this; exact this
-    | some b => rw [hs] at this; exact Relation.TransGen.single this) a
+    StateTransition.eval M.step (e a) = (StateTransition.eval step' a).map e := by
+  refine StateTransition.tr_eval' _ _ e (StateTransition.fun_respects.2 fun a => ?_) a
+  have ha := h a
+  rcases hs : step' a with _ | b <;> rw [hs] at ha
+  exacts [ha, Relation.TransGen.single ha]
 
 end MemoryMachine
 

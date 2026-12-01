@@ -28,7 +28,8 @@ through running configurations, `MultiTapeNTM.runningStepRel`
 
 ## Main definitions
 
-* `Turing.Action.toOp`, `Turing.MultiTapeTM.toMemoryMachine`, `Turing.MultiTapeTM.cfgEquiv`.
+* `Turing.MultiTapeContents`, `Turing.Action.toOp`, `Turing.MultiTapeTM.toMemoryMachine`,
+  `Turing.MultiTapeTM.cfgEquiv`.
 
 ## Main results
 

@@ -40,11 +40,6 @@ open Cslib.Machines
 
 variable {State Symbol Γ : Type*} (M : DPDA State Symbol Γ)
 
-/-- The operation of a move: write its destination state, consume the input symbol or not, and
-replace the stack top by its replacement word. -/
-@[expose] def Move.toOp (consume : Bool) (move : Move State Γ) : State × Bool × List Γ :=
-  (move.state, consume, move.replacement)
-
 /-- A deterministic pushdown automaton as a memory machine on its control register, its unread
 input and its stack. -/
 @[expose] def toMemoryMachine :
@@ -56,8 +51,10 @@ input and its stack. -/
     | (_, _, none) => none
     | (q, a, some γ) =>
       match M.transition q γ none with
-      | some move => some (move.toOp false)
-      | none => a.bind fun a => (M.transition q γ (some a)).map (Move.toOp true)
+      | some move => some (move.state, false, move.replacement)
+      | none =>
+        a.bind fun a => (M.transition q γ (some a)).map fun move =>
+          (move.state, true, move.replacement)
 
 /-- A configuration is its control state, its unread input and its stack. -/
 @[expose] def configEquiv : Config State Symbol Γ ≃ State × List Symbol × List Γ where
@@ -69,19 +66,15 @@ theorem step_toMemoryMachine (c : Config State Symbol Γ) :
     M.toMemoryMachine.step (configEquiv c) = (M.step? c).map configEquiv := by
   obtain ⟨q, input, _ | ⟨γ, tail⟩⟩ := c
   · rfl
-  · cases hε : M.transition q γ none with
-    | some move => simp [MemoryMachine.step, toMemoryMachine, configEquiv, step?, hε,
-        MemoryModule.prod, MemoryModule.register, MemoryModule.stream, MemoryModule.stack,
-        Move.toOp]
+  · simp only [MemoryMachine.step, toMemoryMachine, configEquiv, step?, MemoryModule.prod,
+      MemoryModule.register, MemoryModule.stream, MemoryModule.stack, id, Equiv.coe_fn_mk,
+      List.head?_cons, List.tail_cons]
+    cases M.transition q γ none with
+    | some move => rfl
     | none =>
       cases input with
-      | nil => simp [MemoryMachine.step, toMemoryMachine, configEquiv, step?, hε,
-          MemoryModule.prod, MemoryModule.register, MemoryModule.stream, MemoryModule.stack]
-      | cons a rest =>
-        cases ha : M.transition q γ (some a) <;>
-          simp [MemoryMachine.step, toMemoryMachine, configEquiv, step?, hε, ha,
-            MemoryModule.prod, MemoryModule.register, MemoryModule.stream, MemoryModule.stack,
-            Move.toOp]
+      | nil => rfl
+      | cons a rest => cases ha : M.transition q γ (some a) <;> simp [ha]
 
 /-- `M` relates two configurations in `n` steps exactly when its memory machine does. -/
 theorem relatesInSteps_toMemoryMachine_iff {c d : Config State Symbol Γ} {n : ℕ} :

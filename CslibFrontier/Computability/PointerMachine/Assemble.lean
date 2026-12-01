@@ -40,15 +40,6 @@ namespace Cslib.PointerMachine
 
 variable {M : Model} {L : Layout}
 
-/-- The effect of an instruction does not depend on the program counter. -/
-private theorem Instr.effect_withPc (i : Instr M L) (x : State M L) (pc : ℕ) :
-    i.effect { x with pc := pc } = { i.effect x with pc := pc } := by
-  cases i <;> simp only [Instr.effect, State.setPtr, State.setData, State.modify, State.deref]
-  case loadPtr r f base => cases (x.ptr base).bind (x.heap[·]?) <;> rfl
-  case loadData s f base => cases (x.ptr base).bind (x.heap[·]?) <;> rfl
-  case storePtr f base r => cases x.ptr base <;> rfl
-  case storeData f base s => cases x.ptr base <;> rfl
-
 section Steps
 
 variable {p : List (Instr M L)} {x : State M L} {pc : ℕ}
