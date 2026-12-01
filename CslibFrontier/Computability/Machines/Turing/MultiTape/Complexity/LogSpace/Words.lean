@@ -301,6 +301,16 @@ theorem listFlatten (enc : β ↪ List Bool) :
       change _ = framePayloadsT.run false _ at ih ⊢
       rw [encList_cons, framePayloadsT_run_frame, ← ih, List.flatten_cons, encList_append]
 
+/-- Copying a framed list of bits to a bit word in logarithmic space. -/
+theorem listToBits : ComputableInLogSpace (fun l : List Bool => l) (encList encBool) encBits :=
+  framePayloadsT.computableInLogSpace fun l => by
+    induction l with
+    | nil => rfl
+    | cons b l ih =>
+      change _ = framePayloadsT.run false _ at ih ⊢
+      rw [encList_cons, framePayloadsT_run_frame, ← ih]
+      rfl
+
 /-- Reading the head of a framed list with a default value `d` in logarithmic space. -/
 theorem listHeadD (d : β) :
     ComputableInLogSpace (fun l : List β => l.headD d) (encList encOut) encOut :=

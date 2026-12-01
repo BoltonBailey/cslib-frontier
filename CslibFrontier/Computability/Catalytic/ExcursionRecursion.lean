@@ -445,11 +445,6 @@ theorem Program.Computes.inSpace {value : α → κ → β} {height : α → κ 
       have := hlen a c hc
       dsimp only [W, K] at this ⊢
       omega)
-    (fun a c hc => by
-      have := hlen a c hc
-      change (encControl (L := L) (m := m) encK encC encB c).length ≤ _
-      dsimp only [W, K] at this ⊢
-      omega)
     (fun a => by simp [Program.level])
   refine (hrec.fst'.of_enc_eq fun a => by simp [Program.val]).weaken ⟨5 * K + 30, fun a => ?_⟩
   dsimp only [W]

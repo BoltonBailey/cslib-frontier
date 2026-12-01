@@ -191,7 +191,9 @@ theorem computableInSpace_gameValue {m : α → ℕ}
   refine (bitGame_value (Q := fun a => 3 * (2 * (enc a).length + 1 + m a))
     atm.computableInSpace_haltedAfter atm.computableInSpace_acceptedAfter
     atm.computableInSpace_existentialAfter (fun a u hu => atm.haltedAfter_of_runsInTime (hm a) hu)
-    fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by omega)
+    fun a u hu => ?_).weaken (.of_le_linear 7 3 fun a => by
+      have := Nat.log2_le_self (enc a).length
+      omega)
   simp only [encPair_apply, List.length_append, length_frame, encBits_apply]
   omega
 
