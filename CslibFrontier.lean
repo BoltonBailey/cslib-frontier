@@ -170,6 +170,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization
 public import CslibFrontier.Foundations.Data.Finset.ExpectResample
 public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Conventional
 public import CslibFrontier.DataStructure.StateTransition.ClientMap
+public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.TwoMask
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact
@@ -10062,6 +10063,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Tensor
 public import CslibFrontier.GameTheory.Market.EisenbergGale
 public import CslibFrontier.Crypto.Computational.GeneratorPadding
 public import CslibFrontier.Computability.Kolmogorov.Basic
+public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatorSide
 public import CslibFrontier.Languages.Probabilistic.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.OuterEmit
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTables
