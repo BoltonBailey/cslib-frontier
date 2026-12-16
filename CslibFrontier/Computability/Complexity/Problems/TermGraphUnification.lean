@@ -11,16 +11,16 @@ public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnificati
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Membership
 public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnification.Inverse
 import CslibFrontier.Computability.Complexity.Problems.Unification.Hardness
-import CslibFrontier.Computability.Complexity.Problems.MonotoneCircuitValue.Completeness
 
 /-!
-# P-completeness of finite and unrestricted unification on term DAGs
+# P-completeness of unification on term DAGs and unrestricted unification on strings
 
 Two vertices of one shared table denote finite first-order terms. Can a single
 substitution make those terms equal? Both finite and possibly infinite images
 give P-complete problems. We prove the decision parts of
 Theorems 1 and 2 of [DworkKanellakisMitchell1984] under deterministic logspace
-many-one reductions. The bounds are in bits on multitape machines.
+many-one reductions. The same translation gives the unrestricted decision
+result on strings (pp. 35–36). The bounds are in bits on multitape machines.
 
 ## Reading alongside Dwork, Kanellakis and Mitchell
 
@@ -37,43 +37,46 @@ many-one reductions. The bounds are in bits on multitape machines.
   the packed equations without expanding shared subterms. For unrestricted
   unification we compute the least correspondence equivalence on the table
   itself and only check for clashes.
-* §§3–4, pp. 42–46. `toDAG` transfers hardness to both finite languages via
-  `Unification.logSpaceHard`, which adapts the circuit construction of
-  Theorem 2. In the unrestricted case we use the stronger property of the circuit
-  construction on p. 45. A false output gives a finite witness, while a true one
-  forces two distinct constants to agree even with infinite trees. The general
-  case follows because every produced graph is simple.
+* §§3–4, pp. 42–46. The circuit equations in `Unification.mcvToUnification_mem_iff`
+  have a finite solution for a false output and no solution even in infinite
+  trees for a true output (Theorem 2, p. 45). Translating explicit terms to
+  simple DAGs transfers hardness to both DAG languages. Composing this same
+  translation with the simple DAG decision procedure gives a polynomial-time
+  test for unrestricted unification on explicit terms.
 
 ## Main results
 
 * `unifiable_logSpaceComplete` allows arbitrary sharing.
 * `simpleUnifiable_logSpaceComplete` allows only leaves to be shared.
-* `unrestrictedUnifiable_logSpaceComplete` and `simpleUnrestrictedUnifiable_logSpaceComplete`
-  give the same bounds when a substitution can introduce infinite trees.
+* `Cslib.Complexity.TermGraphUnification.unrestrictedUnifiable_logSpaceComplete` and
+  `simpleUnrestrictedUnifiable_logSpaceComplete` give the same DAG bounds when
+  a substitution can introduce infinite trees.
+* `Cslib.Complexity.Unification.unrestrictedUnifiable_logSpaceComplete` gives the
+  unrestricted bound for two explicit terms over the fixed signature.
 
 ## References
 
-* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §§2–4.
+* [*On the Sequential Nature of Unification*][DworkKanellakisMitchell1984], §§1–4.
 -/
 
 public section
 
-open Turing.MultiTapeTM Cslib.TermRewriting
+open Turing.MultiTapeTM
 
-namespace Cslib.Complexity.TermGraphUnification
+namespace Cslib.Complexity
+
+namespace TermGraphUnification
 
 open TermGraphQuery
 
-/-- In either decision language the word written by `toDAG` has the same answer
-as the original explicit equation. -/
+/-- The word written by `toDAG` preserves finite unifiability in both DAG languages. -/
 theorem enc_toDAG_mem_iff (onlySimple : Bool) (p : UnificationInstance Unification.language ℕ) :
     encInstance (toDAG p) ∈ (if onlySimple then simpleUnifiable else unifiable) ↔
       p ∈ Unifiable Unification.language ℕ := by
   obtain ⟨b, s, H, l, r⟩ := toDAG_spec p
   cases onlySimple <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, unifiable, simpleUnifiable, Set.mem_image,
-      encInstance.injective.eq_iff, exists_eq_right, Set.mem_ofPred_eq, b, s, true_and] <;>
-    simp [H, l, r, unifiable_embed_iff]
+    simp only [Bool.false_eq_true, ↓reduceIte, unifiable, simpleUnifiable,
+      encInstance.injective.mem_set_image] <;> simp [b, s, H, l, r, unifiable_embed_iff]
 
 -- One translation proves hardness for both languages.
 private theorem logSpaceHard (onlySimple : Bool) :
@@ -89,55 +92,66 @@ theorem unifiable_logSpaceComplete : LogSpaceComplete @P encBits unifiable :=
 theorem simpleUnifiable_logSpaceComplete : LogSpaceComplete @P encBits simpleUnifiable :=
   ⟨simpleUnifiable_mem_P, logSpaceHard true⟩
 
-/-! ### The same circuit separates finite success from unrestricted failure -/
+/-! ### Possibly infinite solutions -/
 
-open Unification (mcvToUnification)
-open scoped InfiniteTerm
-
-private theorem mcv_iff (onlySimple : Bool) (x : MonotoneCircuitValueInstance) :
-    encInstance (toDAG (mcvToUnification x)) ∈
+/-- The word written by `toDAG` preserves unrestricted unifiability in both DAG languages,
+even though a solution in the graph language may use additional function symbols. -/
+theorem enc_toDAG_mem_unrestricted_iff (onlySimple : Bool)
+    (p : UnificationInstance Unification.language ℕ) :
+    encInstance (toDAG p) ∈
       (if onlySimple then simpleUnrestrictedUnifiable else unrestrictedUnifiable) ↔
-        x ∉ MonotoneCircuitValue := by
-  obtain ⟨b, s, H, l, r⟩ := toDAG_spec (mcvToUnification x)
-  suffices ⟨embed (mcvToUnification x).lhs, embed (mcvToUnification x).rhs⟩ ∈
-      UnrestrictedUnifiable (TermGraph.language (List Bool)) (List Bool) ↔
-        x ∉ MonotoneCircuitValue by
-    cases onlySimple <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, unrestrictedUnifiable,
-        simpleUnrestrictedUnifiable, Set.mem_image, encInstance.injective.eq_iff,
-        exists_eq_right, Set.mem_ofPred_eq, b, s, true_and] <;> simp [H, l, r, this]
-  constructor
-  · rintro ⟨σ, eq⟩
-    apply Unification.mcvToUnification_output_false_of_eval_eq x (fun t => (embed t).realize σ)
-      _ _ eq
-    · intro _ _ h
-      obtain ⟨_, _, args⟩ := InfiniteTerm.func_inj h
-      exact args
-    · intro h
-      exact encNat.injective.ne (by decide : 1 ≠ 2) (eq_of_heq (InfiniteTerm.func_inj h).1)
-  · intro hx
-    exact unifiable_subset_unrestrictedUnifiable ((unifiable_embed_iff _ _).mpr
-      ((Unification.mcvToUnification_mem_unifiable_iff x).mpr hx))
+        p ∈ UnrestrictedUnifiable Unification.language ℕ := by
+  obtain ⟨b, s, H, l, r⟩ := toDAG_spec p
+  cases onlySimple <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, unrestrictedUnifiable,
+      simpleUnrestrictedUnifiable, encInstance.injective.mem_set_image] <;>
+    simp [b, s, H, l, r, unrestrictedUnifiable_embed_iff]
 
-private theorem unrestricted_logSpaceHard (onlySimple : Bool) :
-    LogSpaceHard @P encBits
+private theorem unrestrictedReducible (onlySimple : Bool) :
+    LogSpaceReducible (encUnificationInstance Unification.language ℕ Unification.symbolCode)
+      encBits (UnrestrictedUnifiable Unification.language ℕ)
       (if onlySimple then simpleUnrestrictedUnifiable else unrestrictedUnifiable) :=
-  LogSpaceHard.trans
-    (HardUnder.compl (fun _ _ h => h.compl) (fun _ _ hA => compl_mem_P hA)
-      MonotoneCircuitValue.logSpaceHard)
-    ⟨_, (toDAG_logSpace.comp' Unification.computableInLogSpace_mcvToUnification).encoding_comp,
-      fun x => (mcv_iff onlySimple x).symm⟩
+  ⟨_, toDAG_logSpace.encoding_comp, fun p => (enc_toDAG_mem_unrestricted_iff onlySimple p).symm⟩
+
+end TermGraphUnification
+
+namespace Unification
+
+private theorem unrestrictedUnifiable_logSpaceHard :
+    LogSpaceHard @P (encUnificationInstance language ℕ symbolCode)
+      (UnrestrictedUnifiable language ℕ) :=
+  logSpaceHard_of_subset unifiable_subset_unrestrictedUnifiable (Set.Subset.refl _)
+
+/-- Deciding whether a substitution by possibly infinite trees identifies two explicit
+finite terms is P-complete under deterministic logspace many-one reductions. The prefix
+encoding uses one binary constructor, two constants and binary variable numbers.
+This is the unrestricted string decision result of [DworkKanellakisMitchell1984],
+pp. 35–36, via the translation on p. 38 and Theorem 2 on p. 45. -/
+theorem unrestrictedUnifiable_logSpaceComplete :
+    LogSpaceComplete @P (encUnificationInstance language ℕ symbolCode)
+      (UnrestrictedUnifiable language ℕ) :=
+  ⟨(TermGraphUnification.unrestrictedReducible true).polyTimeReducible.mem_P
+    TermGraphUnification.simpleUnrestrictedUnifiable_mem_P,
+    unrestrictedUnifiable_logSpaceHard⟩
+
+end Unification
+
+namespace TermGraphUnification
 
 /-- Unrestricted unifiability on general term DAGs is P-complete
 ([DworkKanellakisMitchell1984], Theorem 1, decision part). -/
 theorem unrestrictedUnifiable_logSpaceComplete :
     LogSpaceComplete @P encBits unrestrictedUnifiable :=
-  ⟨unrestrictedUnifiable_mem_P, unrestricted_logSpaceHard false⟩
+  ⟨unrestrictedUnifiable_mem_P,
+    Unification.unrestrictedUnifiable_logSpaceHard.trans (unrestrictedReducible false)⟩
 
 /-- Unrestricted unifiability stays P-complete with sharing confined to leaves
 ([DworkKanellakisMitchell1984], Theorem 2, decision part). -/
 theorem simpleUnrestrictedUnifiable_logSpaceComplete :
     LogSpaceComplete @P encBits simpleUnrestrictedUnifiable :=
-  ⟨simpleUnrestrictedUnifiable_mem_P, unrestricted_logSpaceHard true⟩
+  ⟨simpleUnrestrictedUnifiable_mem_P,
+    Unification.unrestrictedUnifiable_logSpaceHard.trans (unrestrictedReducible true)⟩
 
-end Cslib.Complexity.TermGraphUnification
+end TermGraphUnification
+
+end Cslib.Complexity

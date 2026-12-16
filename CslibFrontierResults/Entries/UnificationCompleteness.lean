@@ -31,7 +31,9 @@ register_result "explicit-finite-unification-logspace-p-complete" where
     Cslib.Complexity.Unification.solve_eq_true_iff,
     Cslib.Complexity.Unification.computableInPolyTime_solve,
     Cslib.Complexity.Unification.mem_P,
+    Cslib.Complexity.Unification.logSpaceHard_of_subset,
     Cslib.Complexity.Unification.logSpaceHard,
+    Cslib.Complexity.Unification.mcvToUnification_mem_iff,
     Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff,
     Cslib.Complexity.Unification.computableInLogSpace_mcvToUnification,
     Cslib.Complexity.Unification.logSpaceReducible_compl_monotoneCircuitValue
@@ -44,5 +46,7 @@ register_result "explicit-finite-unification-logspace-p-complete" where
   reviewNote := "DKM use RAM conventions and ask for a most general unifier graph on success \
     (p. 40). We use the string representation (p. 38) and the decision predicate (p. 39). \
     DKM cite earlier work for membership in P. We implement §3 by Horn saturation. \
+    The same circuit reduction gives the lower bound for possibly infinite solutions \
+    on explicit inputs in explicit-unrestricted-unification-logspace-p-complete. \
     The term-dag-finite-unification and term-dag-unrestricted-unification entries cover \
     the two forms of unifiability on shared inputs."

@@ -34,8 +34,9 @@ of [DworkKanellakisMitchell1984], for a fixed signature on a multitape machine.
   into two terms with a slot per gate argument on each wire replaces the patch board.
 
 This proves a decision result for well-formed explicit inputs. DKM's `UNIFY`
-also asks for a most general unifier graph on success (p. 40). `TermGraphUnification`
-handles both finite and unrestricted unification on shared inputs.
+also asks for a most general unifier graph on success (p. 40). For possibly infinite
+solutions on the same explicit inputs, see `Unification.unrestrictedUnifiable_logSpaceComplete`
+in `TermGraphUnification`, which derives membership in P from the simple DAG case.
 
 ## Main results
 

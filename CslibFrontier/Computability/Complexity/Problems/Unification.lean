@@ -32,6 +32,9 @@ only variables occurring in the equation need to move.
 
 * `Cslib.Complexity.mem_unifiable_of_isUnifier` accepts a unifier over another variable type.
 * `unifiable_subset_unrestrictedUnifiable` transfers finite solutions.
+* `cyclic_mem_unrestrictedUnifiable_diff_unifiable` separates the two notions on
+  `x = f(x, …, x)` for any symbol of positive arity. Hence the inclusion is strict
+  when such a symbol and a variable exist (`unifiable_ssubset_unrestrictedUnifiable`).
 * `mem_unifiable_iff_finite_support` and `mem_unrestrictedUnifiable_iff_finite_support`
   recover the paper's finite support convention.
 * `Cslib.Complexity.mem_unifiable_iff_unify` relates membership to the library unifier.
@@ -123,19 +126,25 @@ theorem mem_unrestrictedUnifiable_iff_finite_support (p : UnificationInstance L 
     (v := σ) σ (fun _ => rfl)
   exact eq.symm.trans (Language.Term.realize_restrictVar τ fun a => h a a.prop)
 
--- In the presence of a unary symbol, the inclusion is strict. The equation
--- x = f(x) has the infinite solution f(f(…)), whereas finite terms grow under f.
-private example (f : L.Functions 1) (x : α) :
-    let p : UnificationInstance L α := ⟨.var x, .func f (fun _ => .var x)⟩
-    p ∈ UnrestrictedUnifiable L α ∧ p ∉ Unifiable L α := by
-  intro p
+/-- The tree labelled `f` at every node solves the cyclic equation `x = f(x, …, x)`.
+No finite term solves it, since applying `f` increases the size. -/
+theorem cyclic_mem_unrestrictedUnifiable_diff_unifiable {n : ℕ} (f : L.Functions (n + 1))
+    (x : α) : (⟨.var x, .func f fun _ => .var x⟩ : UnificationInstance L α) ∈
+      UnrestrictedUnifiable L α \ Unifiable L α := by
   let step : Unit → (InfiniteTerm.shape L α) Unit :=
-    fun _ => .mk (.inr ⟨1, f⟩) (fun _ => ())
+    fun _ => .mk (.inr ⟨n + 1, f⟩) (fun _ => ())
   refine ⟨⟨fun _ => PFunctor.M.corec step (), PFunctor.M.corec_def step ()⟩, ?_⟩
   rintro ⟨σ, eq⟩
   have grows := termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar
-    (σ := σ) (t := p.rhs) (x := x) (by simp [p, termVars]) rfl
+    (σ := σ) (t := .func f fun _ => .var x) (x := x) (by simp [termVars]) rfl
   exact grows.ne (congrArg termSize eq)
+
+/-- With a variable and a symbol of positive arity, the inclusion is strict. -/
+theorem unifiable_ssubset_unrestrictedUnifiable [Nonempty α] {n : ℕ}
+    (f : L.Functions (n + 1)) : Unifiable L α ⊂ UnrestrictedUnifiable L α := by
+  obtain ⟨x⟩ := ‹Nonempty α›
+  exact (Set.ssubset_iff_of_subset unifiable_subset_unrestrictedUnifiable).mpr
+    ⟨_, cyclic_mem_unrestrictedUnifiable_diff_unifiable f x⟩
 
 variable [DecidableEq α] [∀ n, DecidableEq (L.Functions n)]
 

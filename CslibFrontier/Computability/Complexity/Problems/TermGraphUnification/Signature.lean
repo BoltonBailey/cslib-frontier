@@ -23,8 +23,8 @@ alphabet projects back to a solution over the fixed signature.
 
 ## Main results
 
-* `Cslib.Complexity.TermGraphUnification.unifiable_embed_iff` shows that extra symbols
-  in the graph language do not change solvability.
+* `unifiable_embed_iff` and `unrestrictedUnifiable_embed_iff` show that extra symbols
+  in the graph language do not change solvability for either kind of substitution.
 -/
 
 public section
@@ -42,16 +42,23 @@ the constants have codes one and two, and variable `v` has code `v + 3`. -/
     ⟨fun {n} f => encNat (Unification.symbolCode (.inr ⟨n, f⟩)), fun {_} => Empty.elim⟩
   φ.onTerm (t.relabel fun v => encNat (Unification.symbolCode (.inl v)))
 
--- Keep the two constants and the binary constructor. Extra symbols may be
--- interpreted arbitrarily as expressions in the fixed signature.
-private def projectSymbol : (n : ℕ) → List Bool → Unification.language.Term (Fin n)
-  | 0, name => .func (if name = encNat 2 then Symbol.one else Symbol.zero) Language.Term.var
-  | 2, _ => .func Symbol.pair Language.Term.var
-  | _, _ => .func Symbol.zero Fin.elim0
+-- Recover the two constants and the binary constructor. A solution may use
+-- other names or arities, but only the three embedded symbols must round-trip.
+private def projectSymbol : (n : ℕ) → List Bool → Option (Symbol n)
+  | 0, name => some (if name = encNat 2 then Symbol.one else Symbol.zero)
+  | 2, _ => some Symbol.pair
+  | _, _ => none
 
 -- Once the unifier is applied, identifying all remaining variables preserves equality.
 private def project (t : TermGraph.Term (List Bool)) : Unification.Term :=
-  (t.substFunc (fun {n} => projectSymbol n)).relabel fun _ => 0
+  let image (n : ℕ) (name : List Bool) : Unification.language.Term (Fin n) :=
+    match projectSymbol n name with
+    | some f => .func f Language.Term.var
+    | none => .func Symbol.zero Fin.elim0
+  (t.substFunc (fun {n} => image n)).relabel fun _ => 0
+
+private theorem decode_var (v : ℕ) : ofBits (encNat (v + 3)) - 3 = v := by
+  rw [ofBits_encNat, Nat.add_sub_cancel]
 
 /-- Translating both sides of a finite equation preserves and reflects unifiability,
 even when a graph-language unifier uses names outside the translation. -/
@@ -66,15 +73,66 @@ theorem unifiable_embed_iff (s t : Unification.Term) :
       | var => rfl
       | func f ts ih =>
         cases f <;> exact congrArg (Language.Term.func _) (funext ih)
-    exact ⟨τ, (comm s).symm.trans ((congrArg project hσ).trans (comm t))⟩
+    refine ⟨τ, ?_⟩
+    simpa only [IsUnifier, comm] using congrArg project hσ
   · rintro ⟨σ, hσ⟩
     let τ := fun w => embed (σ (ofBits w - 3))
     have comm (u : Unification.Term) : (embed u).subst τ = embed (u.subst σ) := by
       induction u with
-      | var v =>
-        change embed (σ (ofBits (encNat (v + 3)) - 3)) = embed (σ v)
-        rw [ofBits_encNat, Nat.add_sub_cancel]
+      | var v => exact congrArg (embed ∘ σ) (decode_var v)
       | func f ts ih => exact congrArg (Language.Term.func _) (funext ih)
-    exact ⟨τ, (comm s).trans ((congrArg embed hσ).trans (comm t).symm)⟩
+    refine ⟨τ, ?_⟩
+    simpa only [IsUnifier, comm] using congrArg embed hσ
+
+open scoped InfiniteTerm
+
+-- Translate a solution one layer at a time, even along infinite branches.
+-- A variable left in the solution or a symbol of unsupported arity can be
+-- replaced by the same leaf everywhere. This preserves equality of the images.
+private def mapTree {L K : Language} {α β : Type*} (leaf : β)
+    (rename : (n : ℕ) → L.Functions n → Option (K.Functions n)) :
+    InfiniteTerm L α → InfiniteTerm K β :=
+  PFunctor.M.corec fun t =>
+    match PFunctor.M.dest t with
+    | .mk (.inl _) _ => .mk (.inl leaf) Fin.elim0
+    | .mk (.inr ⟨n, f⟩) args =>
+      match rename n f with
+      | some g => .mk (.inr ⟨n, g⟩) args
+      | none => .mk (.inl leaf) Fin.elim0
+
+/-- Embedding both sides preserves and reflects unrestricted unifiability. -/
+theorem unrestrictedUnifiable_embed_iff (s t : Unification.Term) :
+    (⟨embed s, embed t⟩ ∈ UnrestrictedUnifiable (TermGraph.language (List Bool)) (List Bool)) ↔
+      (⟨s, t⟩ ∈ UnrestrictedUnifiable Unification.language ℕ) := by
+  -- Induct on the finite input terms. At each function symbol we need only one
+  -- layer of the translated solution, even if the solution itself is infinite.
+  constructor
+  · rintro ⟨σ, hσ⟩
+    let back : InfiniteTerm (TermGraph.language (List Bool)) (List Bool) →
+        InfiniteTerm Unification.language ℕ := mapTree 0 projectSymbol
+    let τ := fun v : ℕ => back (σ (encNat (v + 3)))
+    have comm (u : Unification.Term) : back ((embed u).realize σ) = u.realize τ := by
+      induction u with
+      | var => rfl
+      | func f ts ih =>
+        unfold back mapTree
+        rw [PFunctor.M.corec_def]
+        cases f <;> exact congrArg (InfiniteTerm.func _) (funext ih)
+    refine ⟨τ, ?_⟩
+    simpa only [IsUnrestrictedUnifier, comm] using congrArg back hσ
+  · rintro ⟨σ, hσ⟩
+    let forward : InfiniteTerm Unification.language ℕ →
+        InfiniteTerm (TermGraph.language (List Bool)) (List Bool) :=
+      mapTree [] (fun n f => some (encNat (Unification.symbolCode (.inr ⟨n, f⟩))))
+    let τ := fun w => forward (σ (ofBits w - 3))
+    have comm (u : Unification.Term) : (embed u).realize τ = forward (u.realize σ) := by
+      induction u with
+      | var v => exact congrArg (forward ∘ σ) (decode_var v)
+      | func f ts ih =>
+        unfold forward mapTree
+        rw [PFunctor.M.corec_def]
+        exact congrArg (InfiniteTerm.func _) (funext ih)
+    refine ⟨τ, ?_⟩
+    simpa only [IsUnrestrictedUnifier, comm] using congrArg forward hσ
 
 end Cslib.Complexity.TermGraphUnification

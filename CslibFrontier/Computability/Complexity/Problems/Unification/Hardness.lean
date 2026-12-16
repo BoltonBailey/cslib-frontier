@@ -16,14 +16,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 
 /-!
-# Logspace P-hardness of finite first-order unifiability
+# Logspace P-hardness of finite and unrestricted first-order unifiability
 
 The reduction from false monotone circuit value uses one binary constructor and two constants.
 Each wire has two endpoint variables. Equality of two terms built with the constructor forces
 their corresponding arguments equal. At AND gates the two inputs connect the endpoints through
 a middle variable. At OR gates either input connects them directly. A true output forces the
-two constants to coincide. For a false output, expanding the references to later wires gives
-a substitution by finite terms.
+two constants to coincide, even if a variable may stand for an infinite tree. For a false
+output, expanding the references to later wires gives a substitution by finite terms.
+Thus the reduction never produces an equation with only infinite solutions.
 
 The construction adapts the lower-bound argument of Dwork, Kanellakis and Mitchell.
 They use simple DAGs, in which only leaves may be shared. Here a deterministic multitape
@@ -41,10 +42,14 @@ a slot for every gate argument lets the construction handle arbitrary fan-out.
 * `Cslib.Complexity.Unification.isUnifier_packEquations_iff` preserves every unifier.
 * `Cslib.Complexity.Unification.mcvToUnification_output_false_of_eval_eq` extends the clash
   argument to evaluations where equal pair values force equal argument values.
-* `Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff` proves correctness on terms.
+* `Cslib.Complexity.Unification.mcvToUnification_mem_iff` proves correctness for every
+  language between finite and unrestricted unifiability.
+  `Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff` is the finite case.
 * `Cslib.Complexity.Unification.computableInLogSpace_mcvToUnification` gives the space bound.
+* `Cslib.Complexity.Unification.logSpaceHard_of_subset` proves P-hardness for every
+  such language.
 * `Cslib.Complexity.Unification.logSpaceReducible_compl_monotoneCircuitValue` and
-  `Cslib.Complexity.Unification.logSpaceHard` give the reduction and P-hardness.
+  `Cslib.Complexity.Unification.logSpaceHard` give the finite reduction and P-hardness.
 
 ## References
 
@@ -435,17 +440,32 @@ theorem mcvToUnification_output_false_of_eval_eq {β : Type*} (x : MonotoneCircu
   apply hne
   simpa [port, Slot.term, constant] using ha
 
-/-- The equation is unifiable exactly when the monotone circuit outputs false. -/
-theorem mcvToUnification_mem_unifiable_iff (x : MonotoneCircuitValueInstance) :
-    mcvToUnification x ∈ Unifiable language ℕ ↔ x ∉ MonotoneCircuitValue := by
+open scoped InfiniteTerm in
+/-- A false output gives a finite solution. A true output rules out even an infinite
+solution. Thus every language between finite and unrestricted unifiability agrees
+on the equations produced by the reduction. -/
+theorem mcvToUnification_mem_iff {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ)
+    (x : MonotoneCircuitValueInstance) : mcvToUnification x ∈ S ↔ x ∉ MonotoneCircuitValue := by
   constructor
-  · rintro ⟨σ, hσ⟩
-    exact mcvToUnification_output_false_of_eval_eq x (·.subst σ) (subst_pair_inj σ)
-      (fun h => nomatch h) hσ
   · intro h
+    obtain ⟨σ, eq⟩ := hinf h
+    apply mcvToUnification_output_false_of_eval_eq x (·.realize σ) _ _ eq
+    · intro _ _ hpair
+      obtain ⟨_, _, args⟩ := InfiniteTerm.func_inj hpair
+      exact args
+    · intro clash
+      cases eq_of_heq (InfiniteTerm.func_inj clash).1
+  · intro h
+    apply hfin
     refine ⟨witness x, (isUnifier_packEquations_iff _ (eqs x)).mpr (witness_unifies x ?_)⟩
     rw [trace_toNat]
     exact Bool.eq_false_iff.mpr h
+
+/-- The equation has a finite unifier exactly when the monotone circuit outputs false. -/
+theorem mcvToUnification_mem_unifiable_iff (x : MonotoneCircuitValueInstance) :
+    mcvToUnification x ∈ Unifiable language ℕ ↔ x ∉ MonotoneCircuitValue :=
+  mcvToUnification_mem_iff (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable x
 
 /-! ### Prefix encoding -/
 
@@ -593,20 +613,35 @@ theorem computableInLogSpace_mcvToUnification :
 
 end Space
 
+private theorem reduction {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ) :
+    LogSpaceReducible encMonotoneCircuitValue (encUnificationInstance language ℕ symbolCode)
+      MonotoneCircuitValueᶜ S :=
+  ⟨mcvToUnification, computableInLogSpace_mcvToUnification,
+    fun x => (mcvToUnification_mem_iff hfin hinf x).symm⟩
+
 /-- Monotone circuits with false output reduce to unifiability of finite terms. -/
 theorem logSpaceReducible_compl_monotoneCircuitValue :
     LogSpaceReducible encMonotoneCircuitValue (encUnificationInstance language ℕ symbolCode)
       MonotoneCircuitValueᶜ (Unifiable language ℕ) :=
-  ⟨mcvToUnification, computableInLogSpace_mcvToUnification,
-    fun x => (mcvToUnification_mem_unifiable_iff x).symm⟩
+  reduction (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable
+
+/-- Any language that accepts every finitely solvable equation and rejects every
+equation with no solution even in infinite trees is P-hard. It may answer either way
+when all solutions require an infinite tree. As in [DworkKanellakisMitchell1984],
+Theorem 2, p. 45, one construction serves both problems. -/
+theorem logSpaceHard_of_subset {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ) :
+    LogSpaceHard @P (encUnificationInstance language ℕ symbolCode) S :=
+  LogSpaceHard.trans
+    (HardUnder.compl (fun _ _ h => h.compl) (fun _ _ hA => compl_mem_P hA)
+      MonotoneCircuitValue.logSpaceHard) (reduction hfin hinf)
 
 /-- Finite first-order unifiability is P-hard under deterministic logspace many-one
 reductions, even with just one binary constructor and two constants. -/
 theorem logSpaceHard :
     LogSpaceHard @P (encUnificationInstance language ℕ symbolCode) (Unifiable language ℕ) :=
-  LogSpaceHard.trans
-    (HardUnder.compl (fun _ _ h => h.compl) (fun _ _ hA => compl_mem_P hA)
-      MonotoneCircuitValue.logSpaceHard) logSpaceReducible_compl_monotoneCircuitValue
+  logSpaceHard_of_subset (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable
 
 /-- A variable can be unified with a constant. -/
 private example : ⟨.var 0, constant true⟩ ∈ Unifiable language ℕ :=
@@ -623,12 +658,11 @@ private example : ⟨constant false, constant true⟩ ∉ Unifiable language ℕ
   rw [const_subst, const_subst] at hσ
   cases (Language.Term.func.inj hσ).2.1
 
-/-- The occurs check rules out the cyclic equation `x = pair x x`. -/
-private example : ⟨.var 0, pair (.var 0) (.var 0)⟩ ∉ Unifiable language ℕ := by
-  rintro ⟨σ, hσ⟩
-  let t : Term := pair (.var 0) (.var 0)
-  have hx : 0 ∈ termVars t := Set.mem_iUnion.mpr ⟨(0 : Fin 2), rfl⟩
-  have hlt := termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar (σ := σ) hx rfl
-  exact hlt.ne (congrArg termSize hσ)
+/-- The occurs check rules out `x = pair x x`, which the full infinite binary tree solves.
+Thus the two bounds in `logSpaceHard_of_subset` differ even for this signature. -/
+private example : ⟨.var 0, pair (.var 0) (.var 0)⟩ ∈
+    UnrestrictedUnifiable language ℕ \ Unifiable language ℕ := by
+  simpa only [pair, Matrix.vec_single_eq_const, Matrix.vecCons_const] using
+    cyclic_mem_unrestrictedUnifiable_diff_unifiable (L := language) Symbol.pair 0
 
 end Cslib.Complexity.Unification
