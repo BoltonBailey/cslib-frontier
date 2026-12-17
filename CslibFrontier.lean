@@ -5717,6 +5717,7 @@ public import CslibFrontier.DataStructure.FenwickTree.WordRAM
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Local
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 public import CslibFrontier.Crypto.Protocols.MAC.VariableLength
+public import CslibFrontier.Computability.WordRAM.Randomized.ForLoop
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.MAWithAdvice
 public import CslibFrontier.Computability.Communication.FactorizationNorm
