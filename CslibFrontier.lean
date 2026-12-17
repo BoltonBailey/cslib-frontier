@@ -7488,6 +7488,7 @@ public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LowerBoun
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.Closure
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.InteractionResources
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WordPPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
 public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
