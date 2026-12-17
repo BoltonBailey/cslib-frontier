@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Order.Group.Abs
+public import Mathlib.Algebra.Order.Ring.Defs
+public import Mathlib.Data.Finset.Card
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic.Linarith
 
 /-!

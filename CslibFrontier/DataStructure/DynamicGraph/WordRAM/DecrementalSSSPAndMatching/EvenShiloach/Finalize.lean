@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAn
 import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Repair
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Even–Shiloach Decremental SSSP: `finalize`, Dispatcher, and `StateTransitionImpl` Assembly

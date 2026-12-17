@@ -15,6 +15,7 @@ import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Export
 import CslibFrontier.Algorithms.WordRAM.Dijkstra.ListEncode
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Fibonacci-heap Dijkstra from the existing framed memory client

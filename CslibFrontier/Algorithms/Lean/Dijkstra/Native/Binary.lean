@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Backen
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Export
 import CslibFrontier.Algorithms.WordRAM.Dijkstra.ListEncode
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native binary-heap Dijkstra from the memory client

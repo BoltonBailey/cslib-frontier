@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Data.List.OfFn
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Sums over ranges, consecutive blocks and residue classes

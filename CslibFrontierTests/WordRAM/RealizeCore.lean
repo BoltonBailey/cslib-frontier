@@ -11,6 +11,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 import CslibFrontier.Computability.WordRAM.Realization.Program
 import CslibFrontier.DataStructure.Queue.Memory
+import Mathlib.Tactic.FinCases
 
 set_option linter.hashCommand false
 set_option linter.privateModule false

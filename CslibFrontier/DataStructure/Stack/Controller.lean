@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 public import CslibFrontier.Computability.WordRAM.Realization.Backend
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 /-!
 # An adaptive stack client compiled to one word-RAM program

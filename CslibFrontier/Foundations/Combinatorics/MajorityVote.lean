@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Combinatorics.FiniteCover.Basic
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr

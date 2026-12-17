@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Program
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Even–Shiloach Decremental SSSP: Framing, Initialization, Loading, and Cursor Scan

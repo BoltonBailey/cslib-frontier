@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Binary
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for `word_enc_structure` and `Dijkstra.Native.Common`

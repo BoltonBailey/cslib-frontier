@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Cascade
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native decrease-key source assembly

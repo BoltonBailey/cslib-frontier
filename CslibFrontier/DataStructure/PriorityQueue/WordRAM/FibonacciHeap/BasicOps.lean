@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.Pr
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Basic
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Fibonacci Heap: Shared Primitives, Initialization, Queries, and Insertion

@@ -13,6 +13,7 @@ public import Mathlib.Computability.RE
 import CslibFrontier.Computability.Languages.D0L.Algebraic
 import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Data.List.OfFn
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Decidability of the D0L sequence equivalence problem

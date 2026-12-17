@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Backend
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Initialize
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Basic
+import Mathlib.Tactic.FinCases
 
 /-!
 # The binary heap's uniform native register interface

@@ -8,8 +8,10 @@ module
 -- upstream: candidate (Mathlib `Data/Nat/Choose/Sum.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Choose.Sum
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Choose.Bounds
+import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

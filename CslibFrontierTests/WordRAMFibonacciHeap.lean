@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
+import Mathlib.Tactic.FinCases
 
 /-!
 # Concrete interpreter and non-vacuity tests for `PriorityQueue.FibonacciHeap`

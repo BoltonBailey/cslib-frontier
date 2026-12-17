@@ -8,7 +8,8 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Data/ZMod/Basic.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Casts of natural-number expressions to `ZMod`

@@ -17,6 +17,7 @@ import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Link
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Cascade
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Fibonacci heap core operation tests

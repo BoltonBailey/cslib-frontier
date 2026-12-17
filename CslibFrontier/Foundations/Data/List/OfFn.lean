@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Order.Interval.Finset.Fin
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.FinRange
 
 /-!

@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Asymptotics.Ring
+public import Mathlib.Analysis.Asymptotics.Defs
+public import Mathlib.Analysis.Normed.Group.Real
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.Asymptotics.Ring
 
 /-!
 # Asymptotic cost bounds

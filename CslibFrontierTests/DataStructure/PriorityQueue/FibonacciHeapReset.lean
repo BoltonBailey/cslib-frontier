@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 
 /-!

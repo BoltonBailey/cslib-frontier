@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Rea
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Decrease
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
 import CslibFrontier.Tactic.Fits
+import Mathlib.Tactic.FinCases
 
 /-!
 # A uniform native method family for the original indexed Fibonacci heap

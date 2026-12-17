@@ -19,6 +19,7 @@ import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native `Memory.Prog` wrapper layer and sparse `O(touchedLen + 1)` Fibonacci heap reset

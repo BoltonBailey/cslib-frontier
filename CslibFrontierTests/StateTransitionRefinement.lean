@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Queue.Spec
 public import CslibFrontier.DataStructure.StateTransition.Refinement
 public import CslibFrontier.Foundations.Analysis.Asymptotics.CostBound
+import Mathlib.Analysis.Asymptotics.Ring
 
 /-!
 # Amortized refinements with a nonzero potential

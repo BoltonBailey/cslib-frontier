@@ -17,6 +17,7 @@ import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.ScatterLis
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Extract
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Backend
 import CslibFrontierTests.FibonacciHeapNativeCore
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native Fibonacci heap extraction and backend tests

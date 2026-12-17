@@ -13,6 +13,7 @@ public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 import CslibFrontier.Foundations.Data.List.OfFn
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Option
 import Mathlib.Tactic.FinCases

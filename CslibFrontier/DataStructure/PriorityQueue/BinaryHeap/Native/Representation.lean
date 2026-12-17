@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Program
+import Mathlib.Tactic.FinCases
 
 /-!
 # The compact heap's raw native representation

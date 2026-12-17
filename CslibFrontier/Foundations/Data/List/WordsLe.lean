@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Set.Finite.List
+public import Mathlib.Basic.Finite.Defs
+public import Mathlib.Data.Finset.Defs
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Words of bounded length

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Computability.WordRAM.Realization.Primitive
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
