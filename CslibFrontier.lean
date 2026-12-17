@@ -12801,6 +12801,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.OnlineNewtonStep
 public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphJacobian
 public import CslibFrontier.Foundations.Data.Finset.Holder
 public import CslibFrontier.Computability.Circuit.Boolean.RegularXorAdvice
 public import CslibFrontier.Computability.ExternalMemory.BTree
