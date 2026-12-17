@@ -8590,7 +8590,7 @@ Hugh L. Montgomery.
 *Ten Lectures on the Interface Between Analytic Number Theory and Harmonic Analysis*.
 CBMS Regional Conference Series in Mathematics, Vol. 84, American Mathematical Society, 1994 (ISBN 978-0-8218-0737-8; bibliography key `Montgomery1994`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean), [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean), and [Applications.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/Applications.lean).
 
 <a id="montgomeryvaughan1974"></a>
 ## montgomeryvaughan1974
@@ -11402,6 +11402,14 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="sosturan1955"></a>
+## sosturan1955
+
+V. T. Sós and P. Turán.
+"On some new theorems in the theory of Diophantine approximations."
+*Acta Mathematica Academiae Scientiarum Hungaricae* 6(3–4), 241–255, 1955 (bibliography key `SosTuran1955`). https://doi.org/10.1007/BF02024389 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean) and [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean).
+
 <a id="spalek2008"></a>
 ## spalek2008
 
@@ -11932,7 +11940,7 @@ Pál Turán.
 *On a New Method of Analysis and Its Applications*.
 Pure and Applied Mathematics, John Wiley & Sons, 1984 (ISBN 978-0-471-89255-7; bibliography key `Turan1984`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), and [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean).
+Cited in [TuranPowerSum.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum.lean), [PowerSumIdentity.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/PowerSumIdentity.lean), [FirstMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/FirstMainTheorem.lean), [SecondMainTheorem.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/SecondMainTheorem.lean), and [Applications.lean](../CslibFrontier/Foundations/NumberTheory/TuranPowerSum/Applications.lean).
 
 <a id="turpincoan1984"></a>
 ## turpincoan1984

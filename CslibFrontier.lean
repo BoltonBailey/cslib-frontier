@@ -2147,6 +2147,7 @@ public import CslibFrontier.Crypto.Protocols.Labrador.RingLs18
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.PlaceBranch
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
+public import CslibFrontier.Foundations.NumberTheory.TuranPowerSum.Applications
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerFaces
 public import CslibFrontier.Probability.MoserTardos.TotalVariation
 public import CslibFrontier.Algorithms.WordRAM.NatNthRoot
@@ -5403,6 +5404,7 @@ public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Amplification.Con
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterCorrectness
 public import CslibFrontier.Foundations.Combinatorics.Additive.GreedySumset
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
+public import CslibFrontier.Foundations.NumberTheory.TuranPowerSum.SecondMainTheorem
 public import CslibFrontier.Probability.KLocality.Addition
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorPotential
 public import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
