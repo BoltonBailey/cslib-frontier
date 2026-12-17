@@ -974,6 +974,17 @@ theorem route_relay (gap : Fin (columns F)) (lane : ℕ) (upper east : Bool) :
 theorem route_endpoints (a : ColumnArm F) :
     a.route.head? = some a.wall ∧ a.route.getLast? = some a.outer := ⟨rfl, rfl⟩
 
+/-- The wall-to-outer arm is a simple orthogonal route. -/
+theorem route_valid (a : ColumnArm F) : IsOrthogonal a.route ∧ IsSimple a.route := by
+  cases a with
+  | clause c literal upper =>
+    rw [route_clause]
+    obtain ⟨ortho, simple⟩ := clauseArm_valid c.val literal upper
+    exact ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩
+  | relay gap lane upper east =>
+    rw [route_relay]
+    exact relayArm_valid gap.val lane upper east
+
 private theorem relayWall_x_pos (gap lane : ℕ) (upper east : Bool) :
     0 < (relayWall gap lane upper east).1 := by
   cases east <;> simp only [relayWall, ite_true, Bool.false_eq_true, ite_false] <;> omega

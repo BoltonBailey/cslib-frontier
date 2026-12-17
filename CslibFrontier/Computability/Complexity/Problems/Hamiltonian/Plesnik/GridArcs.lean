@@ -889,6 +889,91 @@ theorem directedGraph_count_added_arc (F : Formula n) {x y : ℕ}
     rw [plan, listed_program_append, label] at mem ⊢
     exact count_listed_program_fresh_arc first.graph num loc op after unique i' mem
 
+private theorem entryOffset_injective {V : Type} (op : Patch V) :
+    Function.Injective op.entryOffset := by
+  let lane : Coupling Unit := (((), false), ((), true))
+  cases op with
+  | single t => exact (show Function.Injective (Patch.single lane).entryOffset by decide +kernel)
+  | crossing s t =>
+    exact (show Function.Injective (Patch.crossing lane lane).entryOffset by decide +kernel)
+
+private theorem entry_port_eq_of_label {V : Type}
+    {before before' after after' : List (Patch V)} {op op' : Patch V}
+    {i : Fin op.portCount} {j : Fin op'.portCount}
+    (plan : before ++ op :: after = before' ++ op' :: after')
+    (label : (before.map Numbering.added).sum + (op.entryOffset i).val =
+      (before'.map Numbering.added).sum + (op'.entryOffset j).val) :
+    op.port i = op'.port j := by
+  have empty_of_overlap {p q : Patch V} {l r d : List (Patch V)} {x y : ℕ}
+      (tail : p :: l = d ++ q :: r) (lt : x < Numbering.added p)
+      (atIndex : x = (d.map Numbering.added).sum + y) : d = [] := by
+    cases d with
+    | nil => rfl
+    | cons a d =>
+      obtain ⟨rfl, _⟩ := List.cons.inj tail
+      simp only [List.map_cons, List.sum_cons] at atIndex
+      omega
+  have same : before = before' := by
+    rcases List.append_eq_append_iff.mp plan with
+      ⟨d, eq, tail⟩ | ⟨d, eq, tail⟩
+    · rw [eq, List.map_append, List.sum_append] at label
+      rw [empty_of_overlap tail (op.entryOffset i).isLt
+        (y := (op'.entryOffset j).val) (by omega), List.append_nil] at eq
+      exact eq.symm
+    · rw [eq, List.map_append, List.sum_append] at label
+      rw [empty_of_overlap tail (op'.entryOffset j).isLt
+        (y := (op.entryOffset i).val) (by omega), List.append_nil] at eq
+      exact eq
+  subst before'
+  obtain ⟨rfl, _⟩ := List.cons.inj (List.append_cancel_left plan)
+  exact congrArg op.port (entryOffset_injective op (Fin.ext (by omega)))
+
+/-- An arc ending at any added tile vertex occurs exactly once in the listed output. -/
+theorem directedGraph_count_arc_to_added (F : Formula n) {x y : ℕ}
+    (added : (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ y)
+    (mem : (x, y) ∈ (directedGraph F).edges) :
+    (directedGraph F).edges.countP (· == (x, y)) = 1 := by
+  let base := Base.base F.length (relayNames F).length n
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  let out := routedGraph F
+  let num := numbering F
+  let g := numberedGraph F
+  by_cases old : x < a.size
+  · let u := a.decode ⟨x, old⟩
+    let source := num.encode (out.original u)
+    have label : source.val = x :=
+      (Numbering.program_old_val base Base.vertex a (routedProgram F) u).trans
+        (congrArg Fin.val (a.right ⟨x, old⟩))
+    rw [← label] at mem ⊢
+    obtain ⟨b, _, dest⟩ := mem_listed_arc_from.mp mem
+    let target := g.dest source b
+    change target.val = y at dest
+    rw [← dest] at mem ⊢
+    refine count_listed_arc_eq_one g source target mem fun bit bit' _ _ toTarget toTarget' => ?_
+    have recover {t : Bool} (ht : g.dest source t = target) :
+        ∃ (before : List (Patch (Name F))) (op : Patch (Name F))
+            (after : List (Patch (Name F))) (i : Fin op.portCount),
+          routedProgram F = before ++ op :: after ∧
+          (Base.vertex (op.port i).1, (op.port i).2) = (u, t) ∧
+          target.val = a.size + (before.map Numbering.added).sum + (op.entryOffset i).val := by
+      change num.encode (out.graph.dest (num.decode source) t) = target at ht
+      dsimp only [source] at ht
+      rw [num.left] at ht
+      have value := congrArg Fin.val ht
+      rcases numbered_base_slot_cases F (u, t) with
+        ⟨_, unchanged⟩ | ⟨before, op, after, i, plan, port, _, install⟩
+      · have h := added.trans_eq (dest.symm.trans (value.symm.trans unchanged))
+        exact ((a.encode (base.dest u t)).isLt.not_ge h).elim
+      · exact ⟨before, op, after, i, plan, port, value.symm.trans install⟩
+    obtain ⟨before, op, after, i, plan, port, ix⟩ := recover toTarget
+    obtain ⟨before', op', after', j, plan', port', jx⟩ := recover toTarget'
+    have same := entry_port_eq_of_label (plan.symm.trans plan') (by omega :
+      (before.map Numbering.added).sum + (op.entryOffset i).val =
+        (before'.map Numbering.added).sum + (op'.entryOffset j).val)
+    exact (congrArg Prod.snd port).symm.trans
+      ((congrArg Prod.snd same).trans (congrArg Prod.snd port'))
+  · exact directedGraph_count_added_arc F (Nat.le_of_not_gt old) mem
+
 /-- Each clause-cap arc occurs once in the emitted edge list. -/
 theorem directedGraph_count_clause_cap_arc (F : Formula n) (c : Fin F.length)
     {u v : Fin 24} (arc : v ∈ ThreeOr.capNext u) :
