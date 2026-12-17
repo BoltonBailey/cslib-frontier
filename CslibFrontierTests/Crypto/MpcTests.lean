@@ -1923,11 +1923,14 @@ private theorem witness_maliciousGMW_phase12_abort :
     rcases ho with ⟨_, _, rfl⟩
     exact fun _ _ => rfl
 
-/-- Witness 3: concrete `< 1` regime (`k = 67`), `Game.IndistinguishableWithin`, `Negligible`
-decay, and unbiased (`1 / 2`) vs nonzero-bias (`4999 / 10000`, total error `< 1`)
-`biasedRationalRabinOTWorld` bounds for `gmwRabinOTProtocol` on the 2-party identity circuit. -/
+/-- Witness 3 checks the two-party identity circuit for `Game.IndistinguishableWithin`,
+`Negligible` decay and error below one at `k = 67` for channel probabilities `1 / 2` and
+`4999 / 10000`. For randomized GMW on a circuit that ignores its coin, it checks threshold two
+in `rabinOTWorld` and instantiates full corruption with `honestAdversary`. -/
 private theorem witness_maliciousGMW_gmwRabinOT_concrete :
     let C := Circuit.id Boolean.signature (2 * 1)
+    let Cr : Circuit Boolean.signature (2 * 1 + 1) (2 * 1) := Circuit.wiring Boolean.signature
+      (fun i => Fin.castSucc i)
     (gmwRabinOTError 2 1 1 67 C : ℝ) < 1 ∧
       Cslib.Crypto.Negligible (fun k => gmwRabinOTError 2 1 1 k C) ∧
       StatisticallyMaliciousSecure .withAbort 2
@@ -1944,6 +1947,21 @@ private theorem witness_maliciousGMW_gmwRabinOT_concrete :
             (biasedRationalRabinOTWorld 4999 10000))
           (OptFunctionality.ofTotalFunctionality (fun _ => 0)
             (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C)))) ∧
+      StatisticallyMaliciousSecure .withAbort 2
+        ((gmwRabinOTError 2 (1 + 1) 1 67 (Cr.comp (xorPreludeCircuit 2 1 1)) : ℝ≥0) : ℝ≥0∞)
+        (idealHybridRealModel (gmwRabinOTRandomizedProtocol 2 1 1 1 67 Cr) rabinOTWorld)
+        (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+          (randomizedCircuitFunctionality 2 1 1 1 Cr)) ∧
+      (∃ S, ∀ x : Fin 2 → BitString 1,
+        CloseTo
+          (realHybridExec (gmwRabinOTRandomizedProtocol 2 1 1 1 67 Cr) rabinOTWorld Finset.univ
+            (honestAdversary _ Finset.univ) x)
+          (idealWithAbort
+            (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+              (randomizedCircuitFunctionality 2 1 1 1 Cr))
+            Finset.univ S x)
+          ((gmwRabinOTError 2 (1 + 1) 1 67
+            (Cr.comp (xorPreludeCircuit 2 1 1)) : ℝ≥0) : ℝ≥0∞)) ∧
       ∃ S, ∀ (x : Fin 2 → BitString 1)
         (Within : ℕ → ℕ → ((k : ℕ) → ExecutionOutcome (Fin 2) (fun _ => BitString 1)
           ({0} : Finset (Fin 2)) ((idealHybridRealModel (gmwRabinOTProtocol 2 1 1 k C)
@@ -1958,7 +1976,7 @@ private theorem witness_maliciousGMW_gmwRabinOT_concrete :
             (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C)))
             ({0} : Finset (Fin 2)) _ S x)
           Within (fun k _ => gmwRabinOTError 2 1 1 k C) := by
-  intro C
+  intro C Cr
   have hrounds : (gmwOT12Schedule 2 1 1 C).oracleRounds = 6 := by decide
   have hlog : 6 * Real.log (2 * ((gmwOT12Schedule 2 1 1 C).oracleRounds : ℝ)) < (67 : ℝ) := by
     rw [hrounds]
@@ -1970,7 +1988,7 @@ private theorem witness_maliciousGMW_gmwRabinOT_concrete :
     gmwRabinOT_error_lt_one_of_gt_log 2 1 1 67 C (by
       rw [hrounds]
       norm_num) hlog
-  refine ⟨hlt, gmwRabinOT_malicious_negligible 2 1 1 C, ?_, ⟨?_, ?_⟩, ?_⟩
+  refine ⟨hlt, gmwRabinOT_malicious_negligible 2 1 1 C, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
   · simpa using idealHybrid_gmwRabinOT_biased_maliciousSecure 2 1 1 67 1 2 C (fun _ => 0)
   · have h2 : (2 : ℝ) < Real.exp 1 := by
       linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
@@ -2003,6 +2021,9 @@ private theorem witness_maliciousGMW_gmwRabinOT_concrete :
     have hbias : |((min 4999 10000 : ℕ) : ℝ) / (10000 : ℕ) - 1 / 2| = 1 / 10000 := by norm_num
     rw [hbias] at h4
     simpa [hrounds] using h4
+  · exact idealHybrid_gmwRabinOTRandomized_maliciousSecure 2 1 1 1 67 Cr (fun _ => 0)
+  · exact idealHybrid_gmwRabinOTRandomized_maliciousSecure 2 1 1 1 67 Cr (fun _ => 0)
+      Finset.univ (by decide) ⟨Unit, honestAdversary _ Finset.univ⟩
   · obtain ⟨S, hS⟩ := gmwRabinOT_malicious_indistinguishableWithin 2 1 1 C (fun _ => 0)
       ({0} : Finset (Fin 2)) (fun _ => ⟨Unit, honestAdversary _ ({0} : Finset (Fin 2))⟩)
     exact ⟨S, fun x Within => hS x Within⟩
