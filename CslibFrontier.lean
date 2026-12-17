@@ -545,6 +545,7 @@ public import CslibFrontier.Computability.Distributed.CRDT.Counters
 public import CslibFrontier.Foundations.Analysis.Lattice.Schwartz
 public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder.ModelChecker
 public import CslibFrontier.Foundations.Data.List.SumIndicator
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphColumn
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SturmBitBounds
 public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.GameTheory.Strategic.Semialgebraic
