@@ -681,6 +681,70 @@ private theorem CheckedRoute.contact {F : Formula n} {t : Route}
     exact kind.clauseTurn_contact ⟨F.length - 1, by omega⟩ (Nat.sub_add_cancel pos) ne hp hq
   | cap c k => exact kind.clauseCap_contact c k ne hp hq
 
+/-- A route joining a column tile to a clause or relay by one arm and one tile stub.
+The support equality records the join without imposing an orientation on the raw arm. -/
+inductive GridColumnArmRoute (F : Formula n) : Route → Prop
+  /-- A literal bypass entering a column. -/
+  | clauseEntry (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
+      (trace : let stub := ((columnPatch F j l).entryArc port).route
+        let arm := clauseArm c.val literal false
+        support (arm ++ stub.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F
+        (clauseArm c.val literal false ++ ((columnPatch F j l).entryArc port).route.tail)
+  /-- A relay arm entering a column. -/
+  | relayEntry (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (gap : Fin (columns F))
+      (lane : ℕ) (east : Bool)
+      (trace : let stub := ((columnPatch F j l).entryArc port).route
+        let arm := relayArm gap.val lane (gap.val % 2 == 0) east
+        support (arm.reverse ++ stub.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F ((relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
+        ((columnPatch F j l).entryArc port).route.tail)
+  /-- A literal bypass returning to its clause. -/
+  | clauseExit (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
+      (trace : let stub := ((columnPatch F j l).exitArc port).route
+        let arm := clauseArm c.val literal true
+        support (stub ++ arm.reverse.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F (((columnPatch F j l).exitArc port).route ++
+        (clauseArm c.val literal true).reverse.tail)
+  /-- A column exit to a neighboring relay. -/
+  | relayExit (j : Fin (columns F)) (l : Fin (column F j).length)
+      (port : Fin (columnPatch F j l).instruction.portCount) (gap : Fin (columns F))
+      (lane : ℕ) (east : Bool)
+      (trace : let stub := ((columnPatch F j l).exitArc port).route
+        let arm := relayArm gap.val lane ((gap.val % 2 == 0) != true) east
+        support (stub ++ arm.tail) = support arm ∪ support stub) :
+      GridColumnArmRoute F (((columnPatch F j l).exitArc port).route ++
+        (relayArm gap.val lane ((gap.val % 2 == 0) != true) east).tail)
+
+private theorem GridInternalRoute.contact_columnArm {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i)
+    {s : Route} (arm : GridColumnArmRoute F s) {p : ℝ × ℝ}
+    (hp : p ∈ support ((gridDrawing F).routes.getD i.val [])) (hq : p ∈ support s) :
+    SharedRouteEndpoint ((gridDrawing F).routes.getD i.val []) s p := by
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := internal
+  have mem : tile ∈ placedPatches F := by simp [plan]
+  rw [trace] at hp ⊢
+  cases arm with
+  | clauseEntry j l port c literal supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnClauseEntry_contact_internal F mem port c literal arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inr endArm⟩
+  | relayEntry j l port gap lane east supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnRelayEntry_contact_internal F mem port gap lane east arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inr endArm⟩
+  | clauseExit j l port c literal supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnClauseExit_contact_internal F mem port c literal arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inl endArm⟩
+  | relayExit j l port gap lane east supportEq =>
+    obtain ⟨q, point, endArm, endArc⟩ :=
+      columnRelayExit_contact_internal F mem port gap lane east arc supportEq hq hp
+    exact ⟨q, point, endArc, Or.inl endArm⟩
+
 private theorem gridDrawing_contact_or_remaining (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
@@ -688,7 +752,8 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     let r := (gridDrawing F).routes.getD i.val []
     let s := (gridDrawing F).routes.getD j.val []
     (¬CheckedRoute F r → ¬CheckedRoute F s →
-      ¬(GridInternalRoute F i ∧ GridInternalRoute F j) → SharedRouteEndpoint r s p) →
+      ¬((GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
+        (GridColumnArmRoute F r ∧ GridInternalRoute F j)) → SharedRouteEndpoint r s p) →
       SharedRouteEndpoint r s p := by
   intro r s other
   by_cases hr : CheckedRoute F r
@@ -698,14 +763,20 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
   · by_cases hs : CheckedRoute F s
     · have apart : r ≠ s := fun eq => hr (eq.symm ▸ hs)
       exact hs.contact (gridDrawing_route F i.isLt).2.2.2.2 apart hq hp
-    · by_cases internal : GridInternalRoute F i ∧ GridInternalRoute F j
-      · exact internal.1.contact ne internal.2 hp hq
-      · exact other hr hs internal
+    · by_cases known : (GridInternalRoute F i ∧ (GridInternalRoute F j ∨ GridColumnArmRoute F s)) ∨
+          (GridColumnArmRoute F r ∧ GridInternalRoute F j)
+      · rcases known with ⟨internal, otherInternal | arm⟩ | ⟨arm, internal⟩
+        · exact internal.contact ne otherInternal hp hq
+        · exact internal.contact_columnArm arm hp hq
+        · obtain ⟨q, point, atS, atR⟩ := internal.contact_columnArm arm hq hp
+          exact ⟨q, point, atR, atS⟩
+      · exact other hr hs known
 
 /-- A planar drawing follows from endpoint contacts for the remaining distinct route
 pairs. The clause caps, closing route, inter-clause bridges, and the two transfers used
-for nonempty formulas already have the required contacts, as do pairs of internal tile arcs.
-Outgoing edges then give vertex avoidance. -/
+for nonempty formulas already have the required contacts. An internal tile arc also has
+the required contacts with another internal tile arc or a route joining a column to a
+clause or relay. Outgoing edges then give vertex avoidance. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ (i : ℕ) (hi : i < (directedGraph F).edges.length),
       ∀ (j : ℕ) (hj : j < (directedGraph F).edges.length), i ≠ j →
@@ -720,7 +791,8 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
         r ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
       (∀ (c : Fin F.length) (k : Fin ThreeOr.capGraph.edges.length),
         s ≠ (sourceRoute ThreeOr.capGraph (placedClause c.val) k.val).reverse) →
-      ¬(GridInternalRoute F ⟨i, hi⟩ ∧ GridInternalRoute F ⟨j, hj⟩) →
+      ¬((GridInternalRoute F ⟨i, hi⟩ ∧ (GridInternalRoute F ⟨j, hj⟩ ∨ GridColumnArmRoute F s)) ∨
+        (GridColumnArmRoute F r ∧ GridInternalRoute F ⟨j, hj⟩)) →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
