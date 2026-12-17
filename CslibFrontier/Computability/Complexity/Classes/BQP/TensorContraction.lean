@@ -389,7 +389,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   rw [UniformCircuitFamily.onesProb, onesProb_nil] at h'
@@ -416,7 +417,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_NQTIME (hTn : ∀ n, max n 2 ≤ T
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
     (rule := fun p => decide (0 < p.1)) (by fun_prop) fun a g g' r h _ => ?_
   rw [hF a, decide_eq_true_iff, UniformCircuitFamily.acceptProb_eq_onesProb, h]
@@ -450,7 +452,8 @@ theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 �
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  obtain ⟨F, c₁, c₂, hgates, hF⟩ := hL
+  obtain ⟨F, hunif, hF⟩ := hL
+  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
   refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0, 1] [1]
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   obtain ⟨hpost, h₁, h₂⟩ := hF a

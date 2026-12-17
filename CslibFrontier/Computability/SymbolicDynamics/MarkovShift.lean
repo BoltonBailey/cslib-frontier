@@ -844,7 +844,7 @@ private theorem card_preimage_insertGadgets
           simp [Finset.sum_const, Finset.card_range, pow_succ, mul_comm]
     · simp [Finset.not_nonempty_iff_eq_empty.mp hSne]
 
-private theorem tendsto_log_blockCount_linear {X : Subshift V} {h : ℝ}
+private theorem tendsto_log_blockCount_linear [Finite V] {X : Subshift V} {h : ℝ}
     (ht : Filter.Tendsto (fun n : ℕ => Real.log (X.blockCount n) / n) Filter.atTop (nhds h))
     (a b : ℕ) (ha : 1 ≤ a) :
     Filter.Tendsto (fun m : ℕ => Real.log (X.blockCount (a * m + b)) / m)

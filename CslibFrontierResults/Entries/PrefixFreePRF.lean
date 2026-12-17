@@ -25,17 +25,28 @@ register_result "cascade-prefix-free-prf" where
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade,
     Cslib.Crypto.advantage_cascade_le_pointwise,
+    Cslib.Crypto.isOraclePPT_cascadeChildDistinguisherAt,
+    Cslib.Crypto.isOraclePPTOn_cascadeChildDistinguisherAt,
+    Cslib.Crypto.isQueryBounded_cascadeChildDistinguisherAt,
     Cslib.Crypto.isOraclePPT_cascadeDistinguisher,
+    Cslib.Crypto.isQueryBounded_cascadeDistinguisher,
     Cslib.Crypto.advantage_cascade_eq_dyadic
   ]
   scope := "The base PRF maps whole blocks to n-bit keys under a uniform n-bit key. \
     Admitted queries are aligned bit words in a polynomial-time decidable domain whose block \
     width and cap are polynomial-time computable in unary. The block width is eventually \
     positive, and prefix freedom is checked on supported transcripts of valid queries. \
-    A uniform strict oracle-PPT reduction uses fair coins to sample a depth and channel \
-    from dyadic ranges, with a polynomial advantage loss. At a fixed security parameter \
-    and positive width, (6.15) uses the exact cap times the query budget and a strict \
-    oracle-PPT reduction selected at a maximizing depth and channel."
+    The uniform strict oracle-PPT reduction `cascadeDistinguisher` preserves the external \
+    query budget (`isQueryBounded_cascadeDistinguisher`) and uses fair coins to sample a \
+    depth and channel from dyadic ranges, with polynomial advantage loss \
+    `dyadicSize (hops n) * dyadicSize (count n)` (`advantage_cascade_eq_dyadic`). At a fixed \
+    security parameter with positive block width, block cap `hops`, and query budget `count`, \
+    `advantage_cascade_le_pointwise` gives the exact `hops * count` concrete bound (6.15) for \
+    the explicit single-key reduction `cascadeChildDistinguisherAt` at some `depth < hops` and \
+    `channel < count` (selected in the proof by maximizing the single-key advantage over the \
+    finite grid), certified query-bounded by `isQueryBounded_cascadeChildDistinguisherAt` and \
+    strict oracle PPT by `isOraclePPT_cascadeChildDistinguisherAt` (and uniformly in the \
+    indices by `isOraclePPTOn_cascadeChildDistinguisherAt`)."
 
 register_result "cascade-single-pair-universality" where
   title := "The cascade of a secure PRF is computationally universal"

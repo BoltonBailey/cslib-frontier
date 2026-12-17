@@ -186,9 +186,11 @@ def BcastFairRun (ss : ωSequence (BcastState P M S V))
     (xs : ωSequence (BcastAction P M V)) : Prop :=
   ∀ p, BcastProcFaulty p ss xs ∨ BcastProcFair p ss xs
 
-/-- Number of crash-faulty processes in `(ss, xs)` (matching `Cslib.FLP.numProcFaulty`). -/
-@[expose]
-noncomputable def bcastNumProcFaulty (ss : ωSequence (BcastState P M S V))
+/-- Number of crash-faulty processes in `(ss, xs)` over a finite process set `P` (matching
+`Cslib.FLP.numProcFaulty`, with `[Fintype P]` guarding `Set.ncard`). -/
+-- Finiteness restricts the public domain; `Set.ncard` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def bcastNumProcFaulty [Fintype P] (ss : ωSequence (BcastState P M S V))
     (xs : ωSequence (BcastAction P M V)) : ℕ :=
   {p | BcastProcFaulty p ss xs}.ncard
 

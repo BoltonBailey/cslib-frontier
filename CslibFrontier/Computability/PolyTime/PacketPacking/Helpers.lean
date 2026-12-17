@@ -24,7 +24,8 @@ Concrete list- and natural-number definitions for the bipartite packet packing o
 
 * **Label pass**: `WordParams`, `LabelParams`, `cappedLength`, `bestLabel`, `labelStep`,
   `labelSlots`, `labelPass`, `labelWords`, with `labelPass_eq` and `labelWords_eq` bridging to
-  `partialLabels`, `rowLabels`, and `colLabels` whenever `r ^ a ≤ m`.
+  `partialLabels`, `rowLabels`, and `colLabels` in the active regime `0 < r ∧ r ^ a ≤ m`, and
+  `labelPass_eq_of_not_active` / `labelWords_eq_of_not_active` characterizing the clamped regime.
 * **Packets and slots**: `edgeWordPairs`, `classIndices`, `maxLoadOf`, `numPacketsOf`, `slotOf`,
   `packetOf`, `packingOfWords`, `nativePacking`, and `packetSymbols`, with `packingOfWords_eq`,
   `packetSymbols_eq`, `nativePacking_eq`, and `numPackets_nativePacking_mul_le`.
@@ -53,22 +54,84 @@ structure WordParams where
   deriving DecidableEq
 
 /-- Parameters of the label pass: label-word parameters `(wordLen, alphabet)` and the bipartite
-incidences `(column, row)`. -/
+incidences `(column, row)`. The pass operates in the active regime when
+`0 < alphabet ∧ alphabet ^ wordLen ≤ incidences.length`, and clamps the streamed word length to `0`
+via `cappedLength` otherwise. -/
 structure LabelParams extends WordParams where
   /-- Bipartite incidence list `(column, row)` (encoded in binary). -/
   incidences : List (ℕ × ℕ)
   deriving DecidableEq
 
-/-- The label length that the selector streams: `a` when `r ^ a ≤ m`, so that there are at most
-`m` candidates, and `0` otherwise. -/
-@[expose] def cappedLength (a r m : ℕ) : ℕ := if r ^ a ≤ m then a else 0
+/-- The label length that the selector streams: `a` in the active regime `0 < r ∧ r ^ a ≤ m`
+(nonempty alphabet and at most `m` candidates), and `0` otherwise. -/
+@[expose] def cappedLength (a r m : ℕ) : ℕ := if 0 < r ∧ r ^ a ≤ m then a else 0
+
+/-- With word length `0`, `cappedLength` is `0`. -/
+@[simp, scoped grind =] theorem cappedLength_zero_left (r m : ℕ) : cappedLength 0 r m = 0 := by
+  simp only [cappedLength, ite_self]
+
+/-- With an empty alphabet (`r = 0`), `cappedLength` clamps to `0` even when `0 ^ a = 0 ≤ m`. -/
+@[simp, scoped grind =] theorem cappedLength_zero_base (a m : ℕ) : cappedLength a 0 m = 0 := by
+  simp only [cappedLength, lt_self_iff_false, false_and, ↓reduceIte]
+
+/-- With zero edges (`m = 0`), `cappedLength` clamps to `0`. -/
+@[simp, scoped grind =] theorem cappedLength_zero_right (a r : ℕ) : cappedLength a r 0 = 0 := by
+  unfold cappedLength
+  split_ifs with h
+  · exact absurd (Nat.pow_pos (n := a) h.1) (not_lt.mpr h.2)
+  · rfl
+
+/-- In the active regime `0 < r` and `r ^ a ≤ m`, `cappedLength` preserves `a`. -/
+@[simp, scoped grind =] theorem cappedLength_of_pos_le {a r m : ℕ} (hr : 0 < r) (hK : r ^ a ≤ m) :
+    cappedLength a r m = a :=
+  ite_eq_left ⟨hr, hK⟩
+
+/-- Outside the candidate budget (`m < r ^ a`), `cappedLength` clamps to `0`. -/
+@[simp, scoped grind =] theorem cappedLength_of_gt {a r m : ℕ} (hgt : m < r ^ a) :
+    cappedLength a r m = 0 :=
+  ite_eq_right fun h => absurd h.2 (not_le.mpr hgt)
+
+/-- `cappedLength` never exceeds the requested word length `a`. -/
+theorem cappedLength_le (a r m : ℕ) : cappedLength a r m ≤ a := by
+  unfold cappedLength
+  split_ifs <;> omega
+
+scoped grind_pattern cappedLength_le => cappedLength a r m
+
+/-- The candidate count streamed under `cappedLength` is at most `max m 1` (`≤ m` in the active
+regime, and `1` when clamped to length `0`). -/
+theorem pow_cappedLength_le (a r m : ℕ) : r ^ cappedLength a r m ≤ max m 1 := by
+  unfold cappedLength
+  split_ifs with h
+  · exact h.2.trans (le_max_left _ _)
+  · rw [pow_zero]
+    exact le_max_right _ _
+
+scoped grind_pattern pow_cappedLength_le => r ^ cappedLength a r m
 
 /-- The label of a slot chosen by the conditional expectation of the incidence potential:
 `streamBestSlotLabel` with no group term (zero variables) and unit weight, over the capped label
-length. -/
+length (`a` in the active regime `0 < r ∧ r ^ a ≤ p.incidences.length`, and `0` otherwise). -/
 @[expose] def bestLabel (p : LabelParams) (words : PartialSchedules) (slot : Bool × ℕ) : List ℕ :=
   streamBestSlotLabel 0 (cappedLength p.wordLen p.alphabet p.incidences.length) p.alphabet 1
     p.incidences words slot
+
+/-- Every word returned by `bestLabel` has length `cappedLength p.wordLen p.alphabet
+p.incidences.length`. -/
+@[simp, scoped grind =]
+theorem length_bestLabel (p : LabelParams) (words : PartialSchedules) (slot : Bool × ℕ) :
+    (bestLabel p words slot).length = cappedLength p.wordLen p.alphabet p.incidences.length :=
+  length_streamBestSlotLabel 0 _ p.alphabet 1 p.incidences words slot
+
+/-- Every digit of `bestLabel` is strictly below `p.alphabet`, including at `p.alphabet = 0` where
+`cappedLength` clamps the word to `[]`. -/
+theorem mem_bestLabel_lt {p : LabelParams} {words : PartialSchedules} {slot : Bool × ℕ} {x : ℕ}
+    (hx : x ∈ bestLabel p words slot) : x < p.alphabet := by
+  rcases Nat.eq_zero_or_pos p.alphabet with h0 | hr
+  · have hlen : (bestLabel p words slot).length = 0 := by
+      simp only [length_bestLabel, h0, cappedLength_zero_base]
+    exact absurd (List.eq_nil_of_length_eq_zero hlen ▸ hx) List.not_mem_nil
+  · exact mem_streamBestSlotLabel_lt hr 0 _ 1 p.incidences words slot hx
 
 /-- One step of the pass: a slot without a word gets `bestLabel`. -/
 @[expose] def labelStep (p : LabelParams) (words : PartialSchedules) (slot : Bool × ℕ) :
@@ -86,11 +149,66 @@ pairs. -/
   (labelSlots nR nC).foldl (labelStep ⟨⟨a, r⟩, edges.map Prod.swap⟩)
     ⟨List.replicate nR none, List.replicate nC none⟩
 
-/-- **The row and column words**: the pass, with the zero word where none was fixed. -/
+/-- **The row and column words**: the pass, with the capped-length zero word where none was fixed.
+In the active regime `0 < r ∧ r ^ a ≤ edges.length`, every word has length `a` with digits below
+`r`; outside it (`r = 0` or `edges.length < r ^ a`), `cappedLength` clamps to `0` and every word
+is `[]` (`labelWords_eq_of_not_active`). -/
 @[expose] def labelWords (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) :
     List (List ℕ) × List (List ℕ) :=
-  ((labelPass nR nC a r edges).varSched.map (·.getD (List.replicate a 0)),
-    (labelPass nR nC a r edges).facSched.map (·.getD (List.replicate a 0)))
+  let len := cappedLength a r edges.length
+  ((labelPass nR nC a r edges).varSched.map (·.getD (List.replicate len 0)),
+    (labelPass nR nC a r edges).facSched.map (·.getD (List.replicate len 0)))
+
+/-- Outside the active regime (`r = 0` or `edges.length < r ^ a`), `labelPass` assigns every row
+and column slot `some []`. -/
+theorem labelPass_eq_of_not_active {nR nC a r : ℕ} {edges : List (ℕ × ℕ)}
+    (h : ¬ (0 < r ∧ r ^ a ≤ edges.length)) :
+    labelPass nR nC a r edges = ⟨List.replicate nR (some []), List.replicate nC (some [])⟩ := by
+  set p : LabelParams := ⟨⟨a, r⟩, edges.map Prod.swap⟩
+  have hcap : cappedLength p.wordLen p.alphabet p.incidences.length = 0 := by
+    simp only [p, List.length_map]
+    exact ite_eq_right h
+  have hbest (words : PartialSchedules) (slot : Bool × ℕ) : bestLabel p words slot = [] :=
+    List.eq_nil_of_length_eq_zero (by rw [length_bestLabel, hcap])
+  let mk (isCol : Bool) (l other : List (Option (List ℕ))) : PartialSchedules :=
+    if isCol then ⟨other, l⟩ else ⟨l, other⟩
+  have hread (isCol : Bool) (k : ℕ) (l other : List (Option (List ℕ))) :
+      readSlotSchedule (isCol, k) (mk isCol l other) = l.getD k none := by
+    cases isCol <;> rfl
+  have hupd (isCol : Bool) (k : ℕ) (v : Option (List ℕ)) (l other : List (Option (List ℕ))) :
+      updateSlotSchedules (isCol, k) v (mk isCol l other) = mk isCol (l.set k v) other := by
+    cases isCol <;> rfl
+  have hside (isCol : Bool) (n : ℕ) (other : List (Option (List ℕ))) : ∀ k ≤ n,
+      ((List.range k).map fun i => (isCol, i)).foldl (labelStep p)
+        (mk isCol (List.replicate n none) other) =
+        mk isCol (List.replicate k (some []) ++ List.replicate (n - k) none) other := by
+    intro k hk
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [List.range_succ, List.map_append, List.map_singleton, List.foldl_append,
+        ih (Nat.le_of_succ_le hk), List.foldl_cons, List.foldl_nil]
+      have hsub : n - k = (n - (k + 1)) + 1 := by omega
+      rw [hsub, List.replicate_succ]
+      simp only [labelStep, hread, hupd, hbest]
+      rw [List.getD_eq_getElem?_getD,
+        List.getElem?_append_right (by simp : (List.replicate k (some [])).length ≤ k),
+        List.length_replicate, Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.set_append,
+        List.length_replicate, lt_self_iff_false, Nat.sub_self, List.set_cons_zero,
+        List.replicate_succ', List.append_assoc, List.singleton_append]
+  have hrows := hside false nR (List.replicate nC none) nR le_rfl
+  have hcols := hside true nC (List.replicate nR (some [])) nC le_rfl
+  simp only [mk, Bool.false_eq_true, ↓reduceIte, Nat.sub_self, List.replicate_zero,
+    List.append_nil] at hrows hcols
+  rw [labelPass, labelSlots, List.foldl_append, hrows, hcols]
+
+/-- Outside the active regime (`r = 0` or `edges.length < r ^ a`), `labelWords` returns empty
+words for every row and column. -/
+theorem labelWords_eq_of_not_active {nR nC a r : ℕ} {edges : List (ℕ × ℕ)}
+    (h : ¬ (0 < r ∧ r ^ a ≤ edges.length)) :
+    labelWords nR nC a r edges = (List.replicate nR [], List.replicate nC []) := by
+  simp only [labelWords, labelPass_eq_of_not_active h, List.map_replicate, Option.getD_some]
 
 /-! ### Correctness of the label pass -/
 
@@ -171,7 +289,7 @@ variable {m nR nC a r : ℕ} [NeZero r] (rowOf : Fin m → Fin nR) (colOf : Fin 
 
 include rowOf colOf in
 /-- **One step of the pass** is one step of `greedyLabelPassBy` for the incidence potential,
-when `r ^ a ≤ m`. -/
+in the active regime `0 < r` (`[NeZero r]`) and `r ^ a ≤ m`. -/
 theorem labelStep_toWords (hK : r ^ a ≤ m)
     (assigned : (Fin nR → Option (Fin a → Fin r)) × (Fin nC → Option (Fin a → Fin r)))
     (s : Fin nR ⊕ Fin nC) :
@@ -183,7 +301,7 @@ theorem labelStep_toWords (hK : r ^ a ≤ m)
   have hm : 0 < m := hpos.trans_le hK
   set edges := edgesOfFin fun e => (colOf e, rowOf e)
   have hcap : cappedLength a r edges.length = a := by
-    simp only [cappedLength, edges, length_edgesOfFin, hK, ↓reduceIte]
+    simp only [edges, length_edgesOfFin, cappedLength_of_pos_le hr hK]
   have hc : (0 : ℚ) < (r : ℚ) * ((r ^ a : ℕ) : ℚ) ^ 2 := by
     have : (0 : ℚ) < r := by exact_mod_cast hr
     have : (0 : ℚ) < ((r ^ a : ℕ) : ℚ) := by exact_mod_cast hpos
@@ -231,7 +349,8 @@ theorem labelStep_toWords (hK : r ^ a ≤ m)
 /-- The edges of `rowOf` and `colOf` as `(row, column)` pairs. -/
 @[expose] def edgeList : List (ℕ × ℕ) := List.ofFn fun e => ((rowOf e : ℕ), (colOf e : ℕ))
 
-/-- **The pass computes `partialLabels`** when `r ^ a ≤ m`. -/
+/-- **The pass computes `partialLabels`** in the active regime `0 < r` (`[NeZero r]`) and
+`r ^ a ≤ m`. -/
 theorem labelPass_eq (hK : r ^ a ≤ m) :
     labelPass nR nC a r (edgeList rowOf colOf) = toWords (partialLabels rowOf colOf a r) := by
   have hedges : (edgeList rowOf colOf).map Prod.swap = edgesOfFin fun e => (colOf e, rowOf e) := by
@@ -249,11 +368,14 @@ theorem labelPass_eq (hK : r ^ a ≤ m) :
   rw [labelPass, hedges, hslots, List.foldl_map, hinit, partialLabels, greedyLabelPassBy]
   exact List.foldl_hom _ fun assigned s => labelStep_toWords rowOf colOf hK assigned s
 
-/-- **The words are `rowLabels` and `colLabels`** when `r ^ a ≤ m`. -/
+/-- **The words are `rowLabels` and `colLabels`** in the active regime `0 < r` (`[NeZero r]`) and
+`r ^ a ≤ m`. -/
 theorem labelWords_eq (hK : r ^ a ≤ m) :
     labelWords nR nC a r (edgeList rowOf colOf) =
       (List.ofFn fun v => scheduleToWord (rowLabels rowOf colOf a r v),
         List.ofFn fun w => scheduleToWord (colLabels rowOf colOf a r w)) := by
+  have hcap : cappedLength a r (edgeList rowOf colOf).length = a := by
+    simp only [edgeList, List.length_ofFn, cappedLength_of_pos_le (NeZero.pos r) hK]
   have hzero : scheduleToWord (fun _ : Fin a => (0 : Fin r)) = List.replicate a 0 := by
     simp only [scheduleToWord, Fin.val_zero, List.ofFn_const]
   have hget {N : ℕ} (labels : Fin N → Option (Fin a → Fin r)) :
@@ -263,7 +385,7 @@ theorem labelWords_eq (hK : r ^ a ≤ m) :
     congr 1 with v : 1
     cases labels v <;> simp only [Option.map_none, Option.getD_none, Option.map_some,
       Option.getD_some, hzero]
-  simp only [labelWords, labelPass_eq rowOf colOf hK, toWords, hget, rowLabels, colLabels]
+  simp only [labelWords, hcap, labelPass_eq rowOf colOf hK, toWords, hget, rowLabels, colLabels]
 
 end Bridge
 
@@ -436,9 +558,10 @@ theorem packetSymbols_eq (p : Fin (Packing.ofLabels rowOf colOf ρ κ).numPacket
 
 end PacketBridge
 
-/-- **The native packing is the packing of Lemma D.3** when `r ^ a ≤ m`, which (D.6) implies
-(`pow_le_card_of_packing`): the words of `rowLabels` and `colLabels`, the number of packets, and
-the packet and slot of each edge. So Lemma D.3 (1) and (3) hold for its output. -/
+/-- **The native packing is the packing of Lemma D.3** in the active regime `0 < r` (`[NeZero r]`)
+and `r ^ a ≤ m`, which (D.6) implies (`pow_le_card_of_packing`): the words of `rowLabels` and
+`colLabels`, the number of packets, and the packet and slot of each edge. So Lemma D.3 (1) and (3)
+hold for its output. -/
 theorem nativePacking_eq {m nR nC a r : ℕ} [NeZero r] (rowOf : Fin m → Fin nR)
     (colOf : Fin m → Fin nC) (hK : r ^ a ≤ m) :
     nativePacking nR nC a r (edgeList rowOf colOf) =

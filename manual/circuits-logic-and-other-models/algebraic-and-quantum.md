@@ -704,7 +704,7 @@ To place a language in `BQP` with phase gates:
 
 The [checked client](../../CslibFrontierTests/QuantumRealEncoding.lean) does this for the first-bit language. It also checks that the real simulation maps `|1 0⟩` to `|1 1⟩`, which records `S|1⟩ = i|1⟩`. Build it with `lake build CslibFrontierTests.QuantumRealEncoding`.
 
-The parameterized time classes add an explicit gate bound. In each row below there exist natural constants `c1,c2` and one uniform family whose circuit at **every** length n has at most `c1*t(n)+c2` gates. Acceptance conditions apply to encoded instances; they do not impose a language specification on bitstrings outside the encoding's image.
+The parameterized time classes refine `UniformCircuitFamily` with `t`-time uniformity (`UniformCircuitFamily.IsTimeUniform`). In each row below there is one polynomial-time uniform family whose ancilla count `F.width n - n` (in unary) and gate-code list `F.gates n` (in `encList encGateCode`) are each computable from `1^n` in deterministic time `c1*t(n)+c2` (`FTIME`), which automatically implies a gate-count bound `(F.gates n).length ≤ c1*t(n)+c2`. Acceptance conditions apply to encoded instances; they do not impose a language specification on bitstrings outside the encoding's image.
 
 | Class | Acceptance on an encoded instance |
 |---|---|

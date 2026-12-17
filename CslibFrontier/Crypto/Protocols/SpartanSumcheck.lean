@@ -695,7 +695,7 @@ private theorem pcsEvalStep_complete
   have hvis : PCS.verifyEval (PCS.commit (multilinearExtension Z) rand) claim.challenges
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).value
       (PCS.openEval (multilinearExtension Z) rand claim.challenges).proof = true :=
-    hComp.verifyEval_openEval hVal hValid rand claim.challenges
+    hComp.verifyEval_openEval hValid rand claim.challenges
   have hvalEq : (PCS.openEval (multilinearExtension Z) rand claim.challenges).value =
       MvPolynomial.eval claim.challenges (multilinearExtension Z) :=
     (hVal (multilinearExtension Z) rand claim.challenges hValid).trans

@@ -352,7 +352,7 @@ private theorem exists_periodic_orbit_injection [Finite A] [Finite V]
     have hmem := (g q' hq'1 ⟨x, hx.left, hlp⟩).property
     simpa only [SY, hQ, ↓reduceIte] using hmem
 
-private theorem occursIn_periodicSeq_of_block_eq_uR {X : Subshift A} {T : V → V → Prop}
+private theorem occursIn_periodicSeq_of_block_eq_uR [Finite A] {X : Subshift A} {T : V → V → Prop}
     (D : MarkerCodeData X T) {y : ℤ → V} {su : ℤ} {M : ℕ}
     (hM : M ≤ D.R * D.u.length)
     (huR : block y su (D.R * D.u.length) = (List.replicate D.R D.u).flatten) :
@@ -367,7 +367,7 @@ private theorem occursIn_periodicSeq_of_block_eq_uR {X : Subshift A} {T : V → 
   exact occursIn_of_infix (List.take_prefix _ _).isInfix hrep
 
 /-- No periodic image `y = φ₀ p` (for `p ∈ perSet X n`) can contain both `u^R` and `a`. -/
-private theorem not_uR_and_a_in_periodic {X : Subshift A} {T : V → V → Prop}
+private theorem not_uR_and_a_in_periodic [Finite A] {X : Subshift A} {T : V → V → Prop}
     (D : MarkerCodeData X T) {y : ℤ → V} {q : ℕ}
     (hlp : HasLeastPeriod y q)
     (hsafe : D.Q₀ ≤ q → y ∈ SafePeriodic T D.u D.hu.choose (D.D + 1 + D.a.length) q)
@@ -426,7 +426,7 @@ private abbrev inPerNbhd (X : Subshift A) (n : ℕ) (x : ℤ → A) : Prop :=
   ∃ p ∈ perSet X n, agreeK n p x
 
 /-- Bridge transition helper: consecutive entries inside `D.bridge u v` satisfy `T`. -/
-private theorem bridge_step {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_step [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) {k : ℕ} (hk : k + 1 < D.N) :
     T ((D.bridge u v)[k]'(by rw [D.hblen]; omega))
       ((D.bridge u v)[k + 1]'(by rw [D.hblen]; omega)) := by
@@ -434,7 +434,7 @@ private theorem bridge_step {X : Subshift A} {T : V → V → Prop} (D : MarkerC
   exact hbw k (by rw [D.hblen]; exact hk)
 
 /-- Bridge transition helper: `u` transitions to the first entry of `D.bridge u v`. -/
-private theorem bridge_first {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_first [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) :
     T u ((D.bridge u v)[0]'(by rw [D.hblen]; have := D.hN1; omega)) := by
   have hstep := (isWalk_append_iff.mp (isWalk_append_iff.mp (D.hbwalk u v)).left).right.right
@@ -442,7 +442,7 @@ private theorem bridge_first {X : Subshift A} {T : V → V → Prop} (D : Marker
   simpa using hstep
 
 /-- Bridge transition helper: the last entry of `D.bridge u v` transitions to `v`. -/
-private theorem bridge_last {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
+private theorem bridge_last [Finite A] {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T)
     (u v : V) :
     T ((D.bridge u v)[D.N - 1]'(by rw [D.hblen]; have := D.hN1; omega)) v := by
   have hN1 := D.hN1
@@ -458,7 +458,8 @@ private theorem bridge_last {X : Subshift A} {T : V → V → Prop} (D : MarkerC
 
 /-- Packaged combinatorial coding data for Krieger's sliding-block embedding of a nonempty
 subshift `X` into an essential mixing Markov shift `markovShift T`. -/
-private structure KriegerCoder {X : Subshift A} {T : V → V → Prop} (D : MarkerCodeData X T) where
+private structure KriegerCoder [Finite A] {X : Subshift A} {T : V → V → Prop}
+    (D : MarkerCodeData X T) where
   n : ℕ
   hn_base : D.m.length + 2 * D.N + D.D * D.D + 2 ≤ n
   encode : ℕ → List A → List V
@@ -559,7 +560,7 @@ private theorem exists_kriegerCoder [Finite A] [Finite V]
 
 namespace KriegerCoder
 
-variable {X : Subshift A} {T : V → V → Prop} {D : MarkerCodeData X T}
+variable [Finite A] {X : Subshift A} {T : V → V → Prop} {D : MarkerCodeData X T}
 
 /-- Length of the marker plus two mixing bridges surrounding each codeword in a short gap. -/
 private abbrev pad (_C : KriegerCoder D) : ℕ := D.m.length + 2 * D.N

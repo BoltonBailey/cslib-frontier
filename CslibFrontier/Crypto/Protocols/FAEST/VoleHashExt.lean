@@ -131,7 +131,7 @@ theorem faest128s_voleHash_isUniversalHash :
         faest128sEnc1 faest128sEnc2 faest128sEmb faest128sTrunc)
       (((2 : ℝ≥0∞) ^ (128 + 16))⁻¹ + ((2 : ℝ≥0∞) ^ (128 + 51))⁻¹) :=
   voleHash_isUniversalHash_spec (F₁ := BinaryField 128) (F₂ := BinaryField 64)
-    (G_B := BitString 16) (p := faest128sVoleHashParams) (by decide) rfl (by decide)
+    (G_B := BitString 16) (p := faest128sVoleHashParams) faest128sVoleHashParams_valid
     BitString.card faest128sEnc1 faest128sEnc2 faest128sEmb faest128sEmb_injective
     faest128sTrunc faest128sTrunc_surjective
 
@@ -216,8 +216,8 @@ private example :
   let e1 : BitString 1 ≃+ ZMod 2 :=
     (AddEquiv.funUnique (Fin 1) Bool).trans BitString.bitEquiv.symm.toAddEquiv
   refine ⟨voleHashCore_isDeltaUniversalHash_singleBlock (secBits := 1) (tailB := 1) (lHat := 1)
-    (w₂ := 1) le_rfl (by decide) e1 e1 (AddMonoidHom.id (ZMod 2)) Function.injective_id
-    (AddMonoidHom.id (ZMod 2)) Function.surjective_id,
+    (w₂ := 1) le_rfl le_rfl le_rfl (by decide) e1 e1 (AddMonoidHom.id (ZMod 2))
+    Function.injective_id (AddMonoidHom.id (ZMod 2)) Function.surjective_id,
     (fun _ => false), (fun _ => true), fun h => Bool.false_ne_true (congrFun h 0),
     ⟨1, 0, 1, 0, 0, 0⟩, fun h => ?_⟩
   have h1 := congrArg Prod.fst h

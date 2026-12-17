@@ -36,20 +36,28 @@ range, is exactly the gap between two adjacent cascade hybrids.
 ## Main definitions
 
 * `Cslib.Crypto.encodedCascadeChildRouter`: single-port encoded wrapper for the adaptive router.
+* `Cslib.Crypto.cascadeChildDistinguisherAt`: fixed-depth, fixed-channel single-key reduction.
 * `Cslib.Crypto.cascadeChildDistinguisher`: a function-oracle distinguisher for one adjacent step.
 * `Cslib.Crypto.cascadeDistinguisher`: the uniform reduction over depths and channels.
 
 ## Main results
 
 * `Cslib.Crypto.isOraclePPTOn_encodedCascadeChildRouter`: strict oracle PPT for the encoded router.
+* `Cslib.Crypto.isQueryBounded_cascadeChildDistinguisherAt`,
+  `Cslib.Crypto.isOraclePPTOn_cascadeChildDistinguisherAt`,
+  `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisherAt`: query-budget and strict oracle-PPT
+  certificates for `cascadeChildDistinguisherAt`.
 * `Cslib.Crypto.advantage_cascadePrefixHybridGame_succ_eq`: exact advantage for an adjacent
   step.
 * `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisher`: strict oracle PPT for the explicit
   single-key reduction used in the adjacent step.
-* `Cslib.Crypto.isOraclePPT_cascadeDistinguisher`: strict oracle PPT for the uniform reduction.
+* `Cslib.Crypto.isQueryBounded_cascadeDistinguisher`,
+  `Cslib.Crypto.isOraclePPT_cascadeDistinguisher`: query-budget and strict oracle-PPT certificates
+  for the uniform reduction.
 * `Cslib.Crypto.advantage_cascade_eq_dyadic`: exact advantage identity for the uniform reduction.
-* `Cslib.Crypto.advantage_cascade_le_pointwise`: the exact concrete loss in (6.15) at a
-  specified security parameter, with a strict oracle-PPT witness.
+* `Cslib.Crypto.advantage_cascade_le_pointwise`: the exact concrete loss `hops * count` in (6.15)
+  at a specified security parameter, attained by `cascadeChildDistinguisherAt` at some
+  `depth < hops` and `channel < count`.
 * `Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade`: the asymptotic security
   conclusion of Theorem 6.4.
 
@@ -261,8 +269,10 @@ section AdjacentPRF
 
 open Probability Turing.MultiTapeTM
 
-/-- Route at a fixed depth and put the single-key challenge at a fixed child channel. -/
-private noncomputable def cascadeChildDistinguisherAt (valid : ℕ → List Bool → Bool)
+/-- Route the client at a fixed block depth `depth` and forward a fixed child channel `channel`
+among `count` channels to the external single-key PRF oracle. -/
+@[expose]
+noncomputable def cascadeChildDistinguisherAt (valid : ℕ → List Bool → Bool)
     (inLen : ℕ → ℕ) (depth count channel : ℕ) (family : List Bool → List Bool → List Bool)
     (adversary : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   prfMultiReductionWithIndex family n (inLen n) n count channel
@@ -284,6 +294,18 @@ private theorem isQueryBounded_encodedCascadeChildRouter
     (encodedCascadeChildRouter valid inLen family n depth program).IsQueryBounded budget :=
   ProbOracleComp.isCostBounded_simulate (fun _ => ProbOracleComp.IsQueryBounded.query _)
     (isQueryBounded_cascadeChildRouter valid inLen family n depth h)
+
+/-- Routing at a fixed depth and forwarding a fixed child channel preserves the client's
+external query budget. -/
+theorem isQueryBounded_cascadeChildDistinguisherAt
+    {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} {depth count channel : ℕ}
+    {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
+    {n : ℕ} {aux : List Bool} {budget : ℕ}
+    (hbudget : (adversary n aux).IsQueryBounded budget) :
+    (cascadeChildDistinguisherAt valid inLen depth count channel family adversary n
+      aux).IsQueryBounded budget :=
+  isQueryBounded_prfMultiReductionWithIndex family n (inLen n) n count channel
+    (isQueryBounded_encodedCascadeChildRouter (valid n) inLen family n depth hbudget)
 
 /-- The adjacent-step reduction runs in strict oracle polynomial time in the security parameter
 and auxiliary word. It uses a polynomial-time validity test and base family evaluation, and
@@ -309,7 +331,37 @@ theorem isOraclePPT_cascadeChildDistinguisher
       (prepare := fun p : ℕ × List Bool => (p, depth p.1)) (by polytime))
     (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
 
-private theorem isOraclePPT_cascadeChildDistinguisherAt
+/-- `cascadeChildDistinguisherAt` runs in strict oracle polynomial time uniformly over any
+encoded input type `α` supplying unary security parameter, raw auxiliary word, unary cut depth
+and channel count, and binary challenge channel. -/
+theorem isOraclePPTOn_cascadeChildDistinguisherAt {α : Type} {input : α ↪ List Bool}
+    {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
+    {secParam depth count channel : α → ℕ} {aux : α → List Bool}
+    (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hIn : ComputableInPolyTime inLen encUnary encUnary)
+    (hLen : ∀ key block, block.length = inLen key.length → (family key block).length = key.length)
+    (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hA : IsOraclePPT encBool adversary)
+    (hsec : ComputableInPolyTime secParam input encUnary)
+    (haux : ComputableInPolyTime aux input encBits)
+    (hdepth : ComputableInPolyTime depth input encUnary)
+    (hcount : ComputableInPolyTime count input encUnary)
+    (hchannel : ComputableInPolyTime channel input encNat) :
+    IsOraclePPTOn input encBool (fun a =>
+      cascadeChildDistinguisherAt valid inLen (depth a) (count a) (channel a) family adversary
+        (secParam a) (aux a)) :=
+  isOraclePPTOn_prfMultiReductionWithIndex hEval
+    ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
+      (input := input) (prepare := fun a => ((secParam a, aux a), depth a)) (by polytime))
+    hsec (hIn.comp hsec) hsec hcount hchannel
+
+/-- For any fixed cut depth `depth`, channel count `count` and challenge channel `channel`,
+`cascadeChildDistinguisherAt` runs in strict oracle polynomial time uniformly in the security
+parameter and auxiliary word. -/
+theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
@@ -321,11 +373,8 @@ private theorem isOraclePPT_cascadeChildDistinguisherAt
     (hA : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (cascadeChildDistinguisherAt valid inLen depth count channel family
       adversary) :=
-  isOraclePPTOn_prfMultiReductionWithIndex hEval
-    ((isOraclePPTOn_encodedCascadeChildRouter hvalid hIn hLen hEval hA).preprocess
-      (input := encProd encUnary encBits)
-      (prepare := fun p : ℕ × List Bool => (p, depth)) (by polytime))
-    (by polytime) (by polytime) (by polytime) (.const count) (.const channel)
+  isOraclePPTOn_cascadeChildDistinguisherAt hvalid hIn hLen hEval hA
+    (by polytime) (by polytime) (.const depth) (.const count) (.const channel)
 
 private noncomputable def keyedChildFunctionLaw (family : List Bool → List Bool → List Bool)
     (width n : ℕ) : PMF (BitString width → BitString n) :=
@@ -691,28 +740,28 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
     exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le)
 
 /-- Pointwise concrete bound of [BonehShoup2023], v0.6, Theorem 6.4, equation (6.15)
-(printed p. 229). A prefix-free client with at most `count` queries on aligned words
-of at most `hops` blocks has advantage at most `hops * count` times that of some
-strict oracle-PPT reduction. The query predicate specifies the domain on bit words.
-The witness is instantiated at a maximizing depth and channel for the given parameter. -/
+(printed p. 229). For positive block cap `hops` and query budget `count` at security parameter
+`n` with positive block width, a prefix-free client making at most `count` queries on aligned
+words of at most `hops` blocks has cascade advantage at most `hops * count` times the single-key
+PRF advantage of `cascadeChildDistinguisherAt` at some `depth < hops` and `channel < count`
+(selected in the proof by maximizing the single-key advantage over the finite grid).
+The explicit reduction `cascadeChildDistinguisherAt` preserves the query budget
+(`isQueryBounded_cascadeChildDistinguisherAt`) and runs in strict oracle polynomial time
+(`isOraclePPT_cascadeChildDistinguisherAt`, and uniformly in the indices via
+`isOraclePPTOn_cascadeChildDistinguisherAt`). -/
 theorem advantage_cascade_le_pointwise
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
-    (n hops count : ℕ)
-    (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    (hIn : ComputableInPolyTime inLen encUnary encUnary)
+    (n hops count : ℕ) (hhops : 0 < hops) (hcount : 0 < count)
     (hwidth : 0 < inLen n) (halign : ∀ query, valid n query = true → inLen n ∣ query.length)
     (hcut : ∀ query, valid n query = true → query.length ≤ hops * inLen n)
     (hlength : ∀ key block, block.length = inLen key.length →
       (family key block).length = key.length)
-    (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hA : IsOraclePPT encBool adversary)
     (hpf : IsPrefixFreeOn (valid n) n (adversary n []))
     (hbudget : (adversary n []).IsQueryBounded count) :
-    ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
-      (reduction n []).IsQueryBounded count ∧
+    ∃ depth < hops, ∃ channel < count,
+      let reduction :=
+        cascadeChildDistinguisherAt valid inLen depth count channel family adversary
       Game.advantage
         (ProbComp.eval (prfRealGameOn valid (cascadeFamily inLen family) adversary n))
         (ProbComp.eval (prfIdealGameOn valid id adversary n)) ≤
@@ -727,36 +776,24 @@ theorem advantage_cascade_le_pointwise
   have hfixedLen (key block : List Bool) (hk : key.length = n) (hb : block.length = inLen n) :
       (family key block).length = n :=
     (hlength key block (by rw [hk, hb])).trans hk
-  have hbound (ε : NNReal) (hstep : ∀ p, advantage p ≤ ε) :
-      Game.advantage
-        (ProbComp.eval (prfRealGameOn valid (cascadeFamily inLen family) adversary n))
-        (ProbComp.eval (prfIdealGameOn valid id adversary n)) ≤ (hops * count : ℕ) * ε := by
-    rw [← eval_cascadePrefixHybridGame_zero, ← eval_cascadePrefixHybridGame_eq_ideal family
-      adversary hcut, Nat.cast_mul, mul_assoc]
-    refine Game.advantage_hybrid_le
-      (fun i => ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n i))
-      hops (count * ε) fun i hi => ?_
-    obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i)
-      (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
-    rw [hbefore, hafter]
-    refine (advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
-      (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i (adversary m aux))).trans
-      ?_
-    calc _ ≤ ∑ _j ∈ Finset.range count, ε :=
-          Finset.sum_le_sum fun j hj => hstep (⟨i, hi⟩, ⟨j, Finset.mem_range.mp hj⟩)
-      _ = count * ε := by simp [nsmul_eq_mul]
-  by_cases hgrid : Nonempty (Fin hops × Fin count)
-  · let _ := hgrid
-    obtain ⟨p, _, hp⟩ := Finset.exists_max_image Finset.univ advantage Finset.univ_nonempty
-    refine ⟨reduction p, isOraclePPT_cascadeChildDistinguisherAt p.1 count p.2 hvalid hIn
-      hlength hEval hA, ?_, hbound (advantage p) (fun q => hp q (Finset.mem_univ q))⟩
-    exact isQueryBounded_prfMultiReductionWithIndex family n (inLen n) n count p.2
-      (isQueryBounded_encodedCascadeChildRouter (valid n) inLen family n p.1 hbudget)
-  · refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
-      .pure _ _, ?_⟩
-    have hzero := hbound 0 (fun p => (hgrid ⟨p⟩).elim)
-    rw [mul_zero] at hzero
-    exact hzero.trans zero_le
+  have : Nonempty (Fin hops × Fin count) := ⟨(⟨0, hhops⟩, ⟨0, hcount⟩)⟩
+  obtain ⟨p, _, hp⟩ := Finset.exists_max_image Finset.univ advantage Finset.univ_nonempty
+  refine ⟨p.1.val, p.1.isLt, p.2.val, p.2.isLt, ?_⟩
+  dsimp only
+  rw [← eval_cascadePrefixHybridGame_zero, ← eval_cascadePrefixHybridGame_eq_ideal family
+    adversary hcut, Nat.cast_mul, mul_assoc]
+  refine Game.advantage_hybrid_le
+    (fun i => ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n i))
+    hops (count * advantage p) fun i hi => ?_
+  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i)
+    (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
+  rw [hbefore, hafter]
+  refine (advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
+    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i (adversary m aux))).trans
+    ?_
+  calc _ ≤ ∑ _j ∈ Finset.range count, advantage p :=
+        Finset.sum_le_sum fun j hj => hp (⟨i, hi⟩, ⟨j, Finset.mem_range.mp hj⟩) (Finset.mem_univ _)
+    _ = count * advantage p := by simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
 
 end AdjacentPRF
 

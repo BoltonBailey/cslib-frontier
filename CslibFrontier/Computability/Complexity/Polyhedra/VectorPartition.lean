@@ -24,18 +24,21 @@ import Mathlib.Topology.Algebra.Module.FiniteDimension
 /-!
 # Vector Partition Functions and Parametric Rational Polytope Lattice Point Counts
 
-This module proves piecewise quasi-polynomiality of vector partition functions and bounded
-parametric rational convex polytope lattice-point counts on `ℤ^d`:
+This module defines `ℕ∞`-valued vector partition functions (`vectorPartitionCount`) and parametric
+rational polyhedron lattice-point counts (`parametricPolytopeCount`), returning `⊤` on infinite
+fibers, and proves finiteness and piecewise quasi-polynomiality on `ℤ^d` in the pointed regime:
 
 * `vectorPartitionCount_isPiecewiseQuasiPolynomial`: for any integer linear map
-  `A : (Fin s → ℤ) →+ (Fin k → ℤ)` admitting a strictly positive separating linear functional,
-  `b ↦ #{x ∈ ℕ^s : A x = b}` is a piecewise quasi-polynomial on `ℤ^k`.
+  `A : (Fin s → ℤ) →+ (Fin k → ℤ)` admitting a strictly positive separating linear functional, every
+  fiber `{x ∈ ℕ^s : A x = b}` is finite (`vectorPartitionCount A b ≠ ⊤`) and
+  `b ↦ ((vectorPartitionCount A b).toNat : ℚ)` is piecewise quasi-polynomial on `ℤ^k`.
 * `exists_pos_linearFunctional_of_pointed`: Gordan's separation lemma yielding an integer linear
   functional strictly positive on the columns of `A` whenever `ker(A_ℝ) ∩ ℝ≥0^s = {0}`.
 * `parametricPolytopeCount_isPiecewiseQuasiPolynomial`: for any integer linear maps
   `A₁ : ℤ^s →+ ℤ^u`, `A₂ : ℤ^{s'} →+ ℤ^u`, and `B : ℤ^d →+ ℤ^u` with
-  `ker(A_ℝ) ∩ (ℝ≥0^s × ℝ^{s'}) = {0}`, the lattice-point count
-  `n(y) = #{(x, z) ∈ ℕ^s × ℤ^{s'} : A₁ x + A₂ z = B y}` is piecewise quasi-polynomial in `y`.
+  `ker(A_ℝ) ∩ (ℝ≥0^s × ℝ^{s'}) = {0}`, every fiber `{(x, z) ∈ ℕ^s × ℤ^{s'} : A₁ x + A₂ z = B y}` is
+  finite (`parametricPolytopeCount A₁ A₂ B y ≠ ⊤`) and
+  `y ↦ ((parametricPolytopeCount A₁ A₂ B y).toNat : ℚ)` is piecewise quasi-polynomial in `y`.
 -/
 
 public section
@@ -487,12 +490,12 @@ end RaySum
 
 section VectorPartition
 
-/-- The vector partition function `φ_A(b) = #{x ∈ ℕ^s : A x = b}` associated to an integer linear
-map `A : (Fin s → ℤ) →+ (Fin k → ℤ)`. -/
+/-- The extended vector partition function `φ_A(b) = #{x ∈ ℕ^s : A x = b}` in `ℕ∞` associated to an
+integer linear map `A : (Fin s → ℤ) →+ (Fin k → ℤ)`, returning `⊤` when the fiber is infinite. -/
 @[expose]
 noncomputable def vectorPartitionCount {s k : ℕ} (A : (Fin s → ℤ) →+ (Fin k → ℤ))
-    (b : Fin k → ℤ) : ℕ :=
-  Nat.card {x : Fin s → ℕ // A (fun i ↦ (x i : ℤ)) = b}
+    (b : Fin k → ℤ) : ℕ∞ :=
+  ENat.card {x : Fin s → ℕ // A (fun i ↦ (x i : ℤ)) = b}
 
 /-- If `ℓ : ℤ^k →+ ℤ` is strictly positive on every column of `A`, then every fiber
 `{x ∈ ℕ^s : A x = b}` is finite. -/
@@ -521,18 +524,25 @@ theorem finite_vectorPartitionFiber {s k : ℕ} (A : (Fin s → ℤ) →+ (Fin k
   exact Finite.of_injective f hinj
 
 /-- **Vector Partition Function Piecewise Quasi-Polynomiality**: for any integer linear map
-`A : ℤ^s →+ ℤ^k` admitting a strictly positive separating linear functional `ℓ`, the vector
-partition function `b ↦ (vectorPartitionCount A b : ℚ)` is piecewise quasi-polynomial on `ℤ^k`. -/
+`A : ℤ^s →+ ℤ^k` admitting a strictly positive separating linear functional `ℓ`, every count
+`vectorPartitionCount A b` is finite (`≠ ⊤`) and `b ↦ ((vectorPartitionCount A b).toNat : ℚ)` is
+piecewise quasi-polynomial on `ℤ^k`. -/
 theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
     (A : (Fin s → ℤ) →+ (Fin k → ℤ))
     (ℓ : (Fin k → ℤ) →+ ℤ) (hℓ : ∀ i : Fin s, 0 < ℓ (A (Pi.single i 1))) :
-    PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
-      (fun b : Fin k → ℤ ↦ (vectorPartitionCount A b : ℚ)) := by
+    (∀ b : Fin k → ℤ, vectorPartitionCount A b ≠ ⊤) ∧
+      PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
+        (fun b : Fin k → ℤ ↦ ((vectorPartitionCount A b).toNat : ℚ)) := by
+  suffices PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
+      (fun b : Fin k → ℤ ↦ ((vectorPartitionCount A b).toNat : ℚ)) from
+    ⟨fun b ↦ (ENat.card_lt_top.mpr (finite_vectorPartitionFiber A ℓ hℓ b)).ne, this⟩
   induction s with
   | zero =>
-    have heq : ∀ b : Fin k → ℤ, (vectorPartitionCount A b : ℚ) = if b = 0 then 1 else 0 := by
+    have heq : ∀ b : Fin k → ℤ,
+        ((vectorPartitionCount A b).toNat : ℚ) = if b = 0 then 1 else 0 := by
       intro b
       unfold vectorPartitionCount
+      rw [ENat.toNat_card]
       by_cases hb : b = 0
       · subst hb
         have : Unique {x : Fin 0 → ℕ // A (fun i ↦ (x i : ℤ)) = 0} :=
@@ -588,8 +598,9 @@ theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
     let v : Fin k → ℤ := A (Pi.single (Fin.last s) 1)
     have hℓv : 0 < ℓ v := hℓ (Fin.last s)
     have hrec : ∀ b : Fin k → ℤ,
-        (vectorPartitionCount A b : ℚ) =
-        ∑ m ∈ Finset.Icc (0 : ℤ) (ℓ b / ℓ v), (vectorPartitionCount A' (b - m • v) : ℚ) := by
+        ((vectorPartitionCount A b).toNat : ℚ) =
+        ∑ m ∈ Finset.Icc (0 : ℤ) (ℓ b / ℓ v),
+          ((vectorPartitionCount A' (b - m • v)).toNat : ℚ) := by
       intro b
       norm_cast
       have hdecomp : ∀ x : Fin (s + 1) → ℕ,
@@ -645,6 +656,7 @@ theorem vectorPartitionCount_isPiecewiseQuasiPolynomial {s k : ℕ}
           Finite {y : Fin s → ℕ // A' (fun i ↦ (y i : ℤ)) = b - (m : ℤ) • v} :=
         fun m ↦ finite_vectorPartitionFiber A' ℓ hℓ' (b - (m : ℤ) • v)
       unfold vectorPartitionCount
+      simp_rw [ENat.toNat_card]
       rw [Nat.card_congr e, Nat.card_sigma, ← Finset.sum_attach (Finset.Icc (0 : ℤ) (ℓ b / ℓ v))]
       rfl
     have hstep := sum_ray_piecewiseQuasiPoly (ih A' hℓ') v ℓ hℓv
@@ -788,19 +800,21 @@ theorem exists_pos_linearFunctional_of_pointed {s u : ℕ}
     linarith
   exact_mod_cast hreal
 
-/-- Lattice-point count of a bounded parametric rational polytope
-`Δ_{A,B}(y) = {(x, z) ∈ ℝ≥0^s × ℝ^{s'} : A₁ x + A₂ z = B y}`. -/
+/-- Extended lattice-point count in `ℕ∞` of the parametric rational polyhedron
+`Δ_{A,B}(y) = {(x, z) ∈ ℝ≥0^s × ℝ^{s'} : A₁ x + A₂ z = B y}`, returning `⊤` when the fiber is
+infinite (in particular, when the system is not pointed and the polyhedron is unbounded). -/
 @[expose]
 noncomputable def parametricPolytopeCount {s s' u d : ℕ}
     (A₁ : (Fin s → ℤ) →+ (Fin u → ℤ)) (A₂ : (Fin s' → ℤ) →+ (Fin u → ℤ))
-    (B : (Fin d → ℤ) →+ (Fin u → ℤ)) (y : Fin d → ℤ) : ℕ :=
-  Nat.card {p : (Fin s → ℕ) × (Fin s' → ℤ) //
+    (B : (Fin d → ℤ) →+ (Fin u → ℤ)) (y : Fin d → ℤ) : ℕ∞ :=
+  ENat.card {p : (Fin s → ℕ) × (Fin s' → ℤ) //
     A₁ (fun i ↦ (p.1 i : ℤ)) + A₂ p.2 = B y}
 
 /-- **Parametric Rational Polytope Piecewise Quasi-Polynomiality**:
 for any integer linear maps `A₁ : ℤ^s →+ ℤ^u`, `A₂ : ℤ^{s'} →+ ℤ^u`, and `B : ℤ^d →+ ℤ^u` whose
-real kernel intersects `ℝ≥0^s × ℝ^{s'}` trivially, the lattice-point count
-`y ↦ (parametricPolytopeCount A₁ A₂ B y : ℚ)` is a piecewise quasi-polynomial function on `ℤ^d`. -/
+real kernel intersects `ℝ≥0^s × ℝ^{s'}` trivially, every count `parametricPolytopeCount A₁ A₂ B y`
+is finite (`≠ ⊤`) and `y ↦ ((parametricPolytopeCount A₁ A₂ B y).toNat : ℚ)` is a piecewise
+quasi-polynomial function on `ℤ^d`. -/
 theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
     (A₁ : (Fin s → ℤ) →+ (Fin u → ℤ)) (A₂ : (Fin s' → ℤ) →+ (Fin u → ℤ))
     (B : (Fin d → ℤ) →+ (Fin u → ℤ))
@@ -808,8 +822,9 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
       (∀ j, (∑ i, (A₁ (Pi.single i 1) j : ℝ) * x i) +
             (∑ l, (A₂ (Pi.single l 1) j : ℝ) * z l) = 0) →
       x = 0 ∧ z = 0) :
-    PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
-      (fun y : Fin d → ℤ ↦ (parametricPolytopeCount A₁ A₂ B y : ℚ)) := by
+    (∀ y : Fin d → ℤ, parametricPolytopeCount A₁ A₂ B y ≠ ⊤) ∧
+      PiecewiseQuasiPolynomial.IsPiecewiseQuasiPolynomial
+        (fun y : Fin d → ℤ ↦ ((parametricPolytopeCount A₁ A₂ B y).toNat : ℚ)) := by
   let AQ : Matrix (Fin u) (Fin s') ℚ := fun j l ↦ (A₂ (Pi.single l 1) j : ℚ)
   let A₂Q := AQ.mulVecLin
   have hA₂Q_inj : Function.Injective A₂Q := by
@@ -906,17 +921,16 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
     change 0 < ℓ ((D : ℤ) • PA₁ (Pi.single i 1))
     rw [map_zsmul, zsmul_eq_mul, Int.cast_id]
     exact mul_pos (by positivity) (hℓ i)
-  have hDPA₁_pq := vectorPartitionCount_isPiecewiseQuasiPolynomial DPA₁ ℓ hℓD
+  have hDPA₁_pq := (vectorPartitionCount_isPiecewiseQuasiPolynomial DPA₁ ℓ hℓD).2
   let rVec (r : Fin s → Fin D) : Fin s → ℤ := fun i ↦ (r i : ℤ)
   let admissible (r : Fin s → Fin D) (y : Fin d → ℤ) :=
     ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (rVec r)) l
   let residueCount (r : Fin s → Fin D) (y : Fin d → ℤ) : ℚ :=
-    if admissible r y then vectorPartitionCount DPA₁ (P (B y - A₁ (rVec r))) else 0
+    if admissible r y then ((vectorPartitionCount DPA₁ (P (B y - A₁ (rVec r)))).toNat : ℚ) else 0
   have hcount_eq (y : Fin d → ℤ) :
-      (parametricPolytopeCount A₁ A₂ B y : ℚ) = ∑ r, residueCount r y := by
+      parametricPolytopeCount A₁ A₂ B y ≠ ⊤ ∧
+        ((parametricPolytopeCount A₁ A₂ B y).toNat : ℚ) = ∑ r, residueCount r y := by
     classical
-    dsimp only [residueCount, admissible]
-    norm_cast
     let e₁ : {p : (Fin s → ℕ) × (Fin s' → ℤ) // A₁ (fun i ↦ (p.1 i : ℤ)) + A₂ p.2 = B y} ≃
         {x : Fin s → ℕ // P (B y - A₁ (fun i ↦ (x i : ℤ))) = 0 ∧
           ∀ l : Fin s', (D : ℤ) ∣ L (B y - A₁ (fun i ↦ (x i : ℤ))) l} :=
@@ -965,14 +979,22 @@ theorem parametricPolytopeCount_isPiecewiseQuasiPolynomial {s s' u d : ℕ}
         exact (dvd_sub_left (dvd_mul_right (D : ℤ) _)).symm)
     have : ∀ r : goodR, Finite {q // quotientFiber r q} :=
       fun r ↦ finite_vectorPartitionFiber DPA₁ ℓ hℓD _
-    unfold parametricPolytopeCount
+    have hfin : Finite {p : (Fin s → ℕ) × (Fin s' → ℤ) //
+        A₁ (fun i ↦ (p.1 i : ℤ)) + A₂ p.2 = B y} :=
+      Finite.of_equiv _ (e₁.trans (pack.trans e₂).symm).symm
+    refine ⟨(ENat.card_lt_top.mpr hfin).ne, ?_⟩
+    dsimp only [residueCount, admissible]
+    norm_cast
+    unfold parametricPolytopeCount vectorPartitionCount
+    simp_rw [ENat.toNat_card]
     rw [Nat.card_congr (e₁.trans (pack.trans e₂).symm), Nat.card_sigma]
     rw [← Finset.sum_filter]
     symm
     apply Finset.sum_subtype
     intro r
     simp [admissible]
-  simp_rw [hcount_eq]
+  refine ⟨fun y ↦ (hcount_eq y).1, ?_⟩
+  simp_rw [fun y ↦ (hcount_eq y).2]
   apply PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_sum
   intro r _
   have hcomp := PiecewiseQuasiPolynomial.isPiecewiseQuasiPolynomial_compAffine

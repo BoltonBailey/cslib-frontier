@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Boolean.AltFormula.SigmaThree
 import CslibFrontier.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound
 import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Quantitative
 import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
@@ -24,8 +25,9 @@ Concrete non-vacuity and ordinary-`import` client checks verifying `ppszBchParam
 `PPSZ.qbar_two`, `bchEvalSlice 8 1` (codeword, non-codeword, minimum distance `> 3`, size
 `≥ 16`, and concrete `Σ₃^2` lower bound `≥ 4`), `muxBchEvalSlice 9` polarity flipping, and a
 concrete growing-width witness `k n := Nat.clog 2 n` for
-`eventually_ppsz_growing_width_pi_sq_div_six`, plus `k = 0` / `k = 1` boundary witnesses for
-`sigmaThreeSize` and `piThreeSize` in `ℕ∞` (non-constant `⊤` vs constant `0`/`1`).
+`eventually_ppsz_growing_width_pi_sq_div_six`, `k = 0` / `k = 1` boundary witnesses for
+`sigmaThreeSize` and `piThreeSize` in `ℕ∞` (non-constant `⊤` vs constant `0`/`1`), and
+`AltFormula n 3` bridge, composability, and plain-`ℝ` PPSZ checks.
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound
@@ -281,5 +283,111 @@ example :
   · simpa using hmem true
   · rw [piThreeSize_eq_sigmaThreeSize_not]
     simpa using hmem false
+
+/-! ### `AltFormula n 3` Bridge, Composability, and Plain-`ℝ` PPSZ Checks -/
+
+/-- Concrete `AltFormula.bottomFanIn` checks across depths 0–3, empty formulas, and `neg`,
+verified by both `simp` and `scoped grind`. -/
+example :
+    let F : Circuits.Boolean.AltFormula 2 3 := [[[(0, true), (1, false)], [(0, false)]]]
+    Circuits.Boolean.AltFormula.bottomFanIn (n := 2) (d := 0) (0, true) = 0 ∧
+      Circuits.Boolean.AltFormula.bottomFanIn (n := 2) (d := 1) [(0, true), (1, false)] = 2 ∧
+      Circuits.Boolean.AltFormula.bottomFanIn (n := 2) (d := 3) [] = 0 ∧
+      Circuits.Boolean.AltFormula.bottomFanIn (n := 2) (d := 3) [[[]]] = 0 ∧
+      F.bottomFanIn = 2 ∧
+      F.neg.bottomFanIn = 2 := by
+  open scoped Cslib.Circuits.Boolean.AltFormula in
+  intro F
+  have hF : F.bottomFanIn = 2 := by simp [F]
+  refine ⟨by simp, by grind, by simp, by grind, hF, by grind⟩
+
+/-- Concrete positive and negative width-boundary checks for `AltFormula.isSigmaThree_iff` and
+`AltFormula.isPiThree_iff`. -/
+example :
+    let Fs : Circuits.Boolean.AltFormula 2 3 := [[[(0, true), (1, false)]]]
+    IsSigmaThree 2 (fun x : BitString 2 => x 0 || !x 1) Fs ∧
+      ¬ IsSigmaThree 1 (fun x : BitString 2 => x 0 || !x 1) Fs ∧
+      IsPiThree 2 (fun x : BitString 2 => x 0 && !x 1) Fs ∧
+      ¬ IsPiThree 1 (fun x : BitString 2 => x 0 && !x 1) Fs := by
+  intro Fs
+  have hbf : Fs.bottomFanIn = 2 := by simp [Fs]
+  refine ⟨Circuits.Boolean.AltFormula.isSigmaThree_iff.mpr ⟨by omega, fun x => ?_⟩,
+    ?_,
+    Circuits.Boolean.AltFormula.isPiThree_iff.mpr ⟨by omega, fun x => ?_⟩,
+    ?_⟩
+  · cases h0 : x 0 <;> cases h1 : x 1 <;>
+      simp [Fs, Circuits.Boolean.AltFormula.eval, Literal.eval, h0, h1]
+  · intro h
+    have hle := (Circuits.Boolean.AltFormula.isSigmaThree_iff.mp h).1
+    omega
+  · cases h0 : x 0 <;> cases h1 : x 1 <;>
+      simp [Fs, Circuits.Boolean.AltFormula.eval, Literal.eval, h0, h1]
+  · intro h
+    have hle := (Circuits.Boolean.AltFormula.isPiThree_iff.mp h).1
+    omega
+
+/-- One-line composition of a `sigmaThreeSize` lower bound into `AltFormula.size` (and
+`AltFormula.toFormula`) via `AltFormula.sigmaThreeSize_le_size`. -/
+example (hlb : (4 : ℕ∞) ≤ sigmaThreeSize 2 (bchEvalSlice 8 1))
+    (Fs : Circuits.Boolean.AltFormula 8 3) (hb : Fs.bottomFanIn ≤ 2)
+    (he : ∀ x, bchEvalSlice 8 1 x = Circuits.Boolean.AltFormula.eval .or Fs x) :
+    (4 : ℕ∞) ≤ Fs.size ∧ 4 ≤ (Circuits.Boolean.AltFormula.toFormula .or Fs).size := by
+  have hsz : (4 : ℕ∞) ≤ Fs.size :=
+    hlb.trans (Circuits.Boolean.AltFormula.sigmaThreeSize_le_size Fs hb he)
+  refine ⟨hsz, ?_⟩
+  rw [Circuits.Boolean.AltFormula.size_toFormula]
+  exact Nat.cast_le.mp hsz
+
+/-- One-line composition of a `piThreeSize` lower bound into `AltFormula.size` via
+`AltFormula.piThreeSize_le_size`. -/
+example (hlb : (1 : ℕ∞) ≤ piThreeSize 1 (fun x : BitString 1 => x 0))
+    (Gs : Circuits.Boolean.AltFormula 1 3) (hb : Gs.bottomFanIn ≤ 1)
+    (he : ∀ x, x 0 = Circuits.Boolean.AltFormula.eval .and Gs x) :
+    (1 : ℕ∞) ≤ Gs.size :=
+  hlb.trans (Circuits.Boolean.AltFormula.piThreeSize_le_size Gs hb he)
+
+/-- Concrete plain-`ℝ` PPSZ instantiation on the 2-bit repetition code (`00`, `11`), exercising
+both `IsSigmaThree.two_rpow_le_length_of_code` and `two_rpow_le_altFormula_size_of_code` without
+`ENNReal`/`ℕ∞` indirection. -/
+example (Fs : Circuits.Boolean.AltFormula 2 3) (hb : Fs.bottomFanIn ≤ 3)
+    (he : ∀ x : BitString 2, (x 0 == x 1) = Circuits.Boolean.AltFormula.eval .or Fs x) :
+    (2 : ℝ) ^ (PPSZ.mu 3 / ((3 : ℝ) - 1) * (2 : ℕ) - 4 * (2 : ℕ) / Real.logb 2 (2 : ℕ)) ≤
+        Fs.length ∧
+      (2 : ℝ) ^ (PPSZ.mu 3 / ((3 : ℝ) - 1) * (2 : ℕ) - 4 * (2 : ℕ) / Real.logb 2 (2 : ℕ)) ≤
+        Fs.size := by
+  let f : BitString 2 → Bool := fun x => x 0 == x 1
+  have hlog : Real.logb 2 ((2 : ℕ) : ℝ) = 1 := by simp
+  have hdist : ∀ x y : BitString 2, f x = true → f y = true → x ≠ y →
+      Real.logb 2 (2 : ℕ) < hammingDist x y := by
+    intro x y hx hy hne
+    rw [hlog]
+    have h2 : hammingDist x y = 2 := by
+      have hne0 : x 0 ≠ y 0 := by
+        intro h0
+        apply hne
+        funext i
+        fin_cases i
+        · exact h0
+        · simp only [f, beq_iff_eq] at hx hy
+          exact hx.symm.trans (h0.trans hy)
+      have hne1 : x 1 ≠ y 1 := by
+        simp only [f, beq_iff_eq] at hx hy
+        rw [← hx, ← hy]
+        exact hne0
+      rw [hammingDist]
+      have huniv : (univ.filter fun i : Fin 2 => x i ≠ y i) = univ := by
+        ext i
+        fin_cases i <;> simp [hne0, hne1]
+      rw [huniv, card_univ, Fintype.card_fin]
+    rw [h2]
+    norm_num
+  have hcard : (2 : ℝ) ^ (((2 : ℕ) : ℝ) - (2 : ℕ) / Real.logb 2 (2 : ℕ)) ≤
+      #{x : BitString 2 | f x = true} := by
+    rw [hlog]
+    norm_num
+    exact ⟨fun _ => false, by simp [f]⟩
+  exact ⟨(Circuits.Boolean.AltFormula.isSigmaThree_iff.mpr ⟨hb, he⟩).two_rpow_le_length_of_code
+      (by decide) (by decide) hdist hcard,
+    two_rpow_le_altFormula_size_of_code (by decide) (by decide) hdist hcard Fs hb he⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound

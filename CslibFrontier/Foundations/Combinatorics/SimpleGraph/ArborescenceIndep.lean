@@ -45,8 +45,8 @@ are original to this library.
 ## Main definitions
 
 * `SimpleGraph.arborescenceActiveRoots`: roots (`¬∃ u, B.Adj u r`) with at least one outgoing arc.
-* `SimpleGraph.arborescenceCappedEdges`: total outgoing arcs after capping internal vertices at `2`
-  and roots at `3`.
+* `SimpleGraph.arborescenceCappedEdges`: total outgoing arcs on a finite vertex type after capping
+  internal vertices at `2` and roots at `3`.
 
 ## Main results
 
@@ -386,9 +386,12 @@ private theorem root_three_children {p₁ p₂ p₃ : ℝ} (h1lo : 1 / 2 ≤ p�
   {r | (¬∃ u, B.Adj u r) ∧ ∃ v, B.Adj r v}
 
 open Classical in
-/-- Total outgoing arcs after capping internal vertices (`∃ u, B.Adj u w`) at `2` and roots at
-`3`. -/
-@[expose] noncomputable def arborescenceCappedEdges (B : Digraph V) : ℕ :=
+/-- Total outgoing arcs of a digraph on a finite vertex type `V` after capping internal vertices
+(`∃ u, B.Adj u w`) at `2` and roots at `3`. The `[Finite V]` guard ensures that `Set.ncard` and
+`finsum` do not collapse infinite out-degrees or infinite supports to `0`. -/
+-- Finiteness restricts the public domain; `ncard` and `finsum` do not require it.
+@[expose, nolint unusedArguments]
+noncomputable def arborescenceCappedEdges [Finite V] (B : Digraph V) : ℕ :=
   ∑ᶠ w : V, min {v | B.Adj w v}.ncard (if ∃ u, B.Adj u w then 2 else 3)
 
 section TreeDP

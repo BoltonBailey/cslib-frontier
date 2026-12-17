@@ -194,8 +194,12 @@ structure SpendReply (T : Types) where
 /-- Abstract Anonymous Credit Token (ACT) scheme over carrier types `T`, supporting optional public
 verifiability, per-spend challenge binding, and split spend verification / refund issuance. -/
 structure Scheme (T : Types) where
-  /-- Maximum representable credit balance `C_max` (for example, `2^64 - 1` or `2^L - 1`). -/
+  /-- Maximum representable credit balance `C_max`, satisfying `1 ≤ C_max` (for example,
+  `2^64 - 1` or `2^L - 1`). -/
   maxCredit : ℕ
+  /-- The maximum credit balance is at least `1`, ensuring the issuable range
+  `0 < c₀ ≤ maxCredit` is nonempty. -/
+  maxCredit_pos : 1 ≤ maxCredit
   /-- Generate `(pk, vk, sk)`. -/
   keyGen : ProbComp (KeyTriple T.PK T.VK T.SK)
   /-- Client generates a one-shot issuance state and request for initial credits `c₀` under

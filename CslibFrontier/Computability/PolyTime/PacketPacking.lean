@@ -27,10 +27,11 @@ computability for the label pass, packet assignment, full packing, and packet sy
 then the columns. For each slot it streams the `r ^ a` candidates in radix order with
 `Cslib.BalancedSchedules.streamBestSlotLabel`, the selector of Lemma 4.5, scoring them by the
 cleared incidence potential alone: the group term vanishes for zero variables
-(`clearedJointScore_zero_one`). The candidate count is capped (`cappedLength`): when
-`r ^ a ≤ M`, for `M` the number of edges, the selector streams all candidates, and otherwise it
-streams one empty word. So every step runs in polynomial time, and under `r ^ a ≤ M`, which
-(D.6) implies (`pow_le_card_of_packing`), the pass is exactly `partialLabels` (`labelPass_eq`).
+(`clearedJointScore_zero_one`). The candidate count is capped (`cappedLength`): in the active
+regime `0 < r ∧ r ^ a ≤ M`, for `M` the number of edges, the selector streams all candidates, and
+otherwise (`r = 0` or `M < r ^ a`) it clamps the word length to `0` and streams one empty word.
+So every step runs in polynomial time, and under `0 < r ∧ r ^ a ≤ M`, which (D.6) implies
+(`pow_le_card_of_packing`), the pass is exactly `partialLabels` (`labelPass_eq`).
 
 **Packets.** `packingOfWords` follows `Packing.ofLabels`: it numbers the edges within their
 classes (`classIndices`), takes the largest class (`maxLoadOf`) and the number of packets
@@ -39,9 +40,10 @@ arithmetic of `packetEquiv` and `BitString.equivFin`. `packetSymbols` decodes th
 packet. These are exact for any labels (`packingOfWords_eq`, `packetSymbols_eq`).
 
 **Inputs.** The numbers of rows and columns and the label length are in unary, the alphabet size
-and the `(row, column)` edges in binary (`encPackingInput`). The bound `r ^ a ≤ M` is not
-checked: without it the native output is still computed in polynomial time, but it need not be
-`packing`.
+and the `(row, column)` edges in binary (`encPackingInput`). The active regime `0 < r ∧ r ^ a ≤ M`
+is not required for polynomial-time execution: outside it (`r = 0` or `M < r ^ a`), `cappedLength`
+clamps to `0` and the native output is still computed in polynomial time with empty label words
+(`labelWords_eq_of_not_active`), though it need not be `packing`.
 
 ## Main definitions
 
@@ -129,10 +131,15 @@ private theorem computableInPolyTime_cappedLength :
     ComputableInPolyTime.unary_to_binary.comp (by polytime)
   have _ := ComputableInPolyTime.binary_lt' hm (by polytime :
     ComputableInPolyTime (fun p : LabelParams => p.alphabet ^ p.wordLen) encLabelParams encNat)
+  have _ := ComputableInPolyTime.decide_eq'
+    (by polytime : ComputableInPolyTime (fun p : LabelParams => p.alphabet) encLabelParams encNat)
+    (.const (encOut := encNat) 0)
   refine (by polytime : ComputableInPolyTime (fun p : LabelParams =>
-    if !decide (p.incidences.length < p.alphabet ^ p.wordLen) then p.wordLen else 0)
+    if !decide (p.alphabet = 0) && !decide (p.incidences.length < p.alphabet ^ p.wordLen)
+    then p.wordLen else 0)
     encLabelParams encUnary).of_enc_eq fun p => ?_
-  simp only [cappedLength, Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, not_lt]
+  simp only [cappedLength, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
+    decide_eq_false_iff_not, not_lt, Nat.pos_iff_ne_zero]
 
 /-- Label-pass parameters paired with the current partial schedules. -/
 private structure StepState where
@@ -184,7 +191,7 @@ theorem computableInPolyTime_bestLabel :
   let cIn := NativeCertificate.ofPolyTime computableInPolyTime_bestLabelIn
   have hIn := NativeCertificate.ofPolyTime_isPolynomial computableInPolyTime_bestLabelIn
   let c := streamBestSlotCertificate.comp cIn
-  -- The selector streams `r ^ cappedLength … ≤ m + 1` candidates, `m ≤` the input length.
+  -- The selector streams `r ^ cappedLength … ≤ max m 1 ≤ m + 1` candidates, `m ≤` the input length.
   have hcount (q : StepArgs) :
       q.params.alphabet ^ cappedLength q.params.wordLen q.params.alphabet q.params.incidences.length
         + 1 ≤ (encStepArgs q).length + 2 := by
@@ -192,11 +199,8 @@ theorem computableInPolyTime_bestLabel :
       refine (length_le_length_encList (enc := encProd encNat encNat) q.params.incidences).trans ?_
       enc_len [encStepArgs_apply, encStepArgsFields, encStepState_apply, encStepStateFields,
         encLabelParams_apply, encLabelParamsFields]
-    unfold cappedLength
-    split_ifs with h
-    · omega
-    · simp only [pow_zero]
-      omega
+    have hpow := pow_cappedLength_le q.params.wordLen q.params.alphabet q.params.incidences.length
+    omega
   have hc : c.IsPolynomial := by
     refine ⟨?_, ?_⟩
     · growth_poly [hIn.1, hpoly, computableInPolyTime_bestLabelIn,
@@ -237,12 +241,9 @@ private theorem wordsInvariant_labelStep {nR nC a r : ℕ} {incidences : List (�
   unfold labelStep
   split_ifs
   · exact ⟨h1, h2, hw1, hw2⟩
-  have hlen := length_streamBestSlotLabel 0 (cappedLength a r incidences.length) r 1 incidences
-    words slot
-  have hdig {y : ℕ} (hy : y ∈ streamBestSlotLabel 0 (cappedLength a r incidences.length) r 1
-      incidences words slot) : y < max r 1 :=
-    mem_streamBestSlotLabel_lt_max 0 (cappedLength a r incidences.length) r 1 incidences words slot
-      hy
+  have hlen := length_bestLabel ⟨⟨a, r⟩, incidences⟩ words slot
+  have hdig {y : ℕ} (hy : y ∈ bestLabel ⟨⟨a, r⟩, incidences⟩ words slot) : y < max r 1 :=
+    (mem_bestLabel_lt hy).trans_le (le_max_left _ _)
   have hset {L : List (Option (List ℕ))} {i : ℕ}
       (hL : ∀ o ∈ L, ∀ w, o = some w →
         w.length = cappedLength a r incidences.length ∧ ∀ y ∈ w, y < max r 1) :
@@ -287,9 +288,8 @@ theorem computableInPolyTime_labelPass :
     refine (length_encPartialSchedules_le h1 h2 hw1 hw2).trans ?_
     rcases x with ⟨⟨nR, nC, a⟩, r, edges⟩
     set L := (encPackingInput ⟨⟨nR, nC, a⟩, r, edges⟩).length
-    have hcap : cappedLength a r (edges.map Prod.swap).length ≤ a := by
-      unfold cappedLength
-      split_ifs <;> omega
+    have hcap : cappedLength a r (edges.map Prod.swap).length ≤ a :=
+      cappedLength_le a r (edges.map Prod.swap).length
     have ⟨hr, hn, ha⟩ : (encNat r).length ≤ L ∧ nR + nC ≤ 2 * L ∧ a ≤ L := by
       enc_len [L, encPackingInput_apply, encPackingInputFields, encPackingDims_apply,
         encPackingDimsFields]
@@ -303,6 +303,18 @@ theorem computableInPolyTime_labelWords :
       (fun x : PackingInput => labelWords x.numRows x.numCols x.wordLen x.alphabet x.edges)
       encPackingInput (encProd (encList (encList encNat)) (encList (encList encNat))) := by
   have _ := computableInPolyTime_labelPass
+  have hcap : ComputableInPolyTime
+      (fun x : PackingInput => cappedLength x.wordLen x.alphabet x.edges.length)
+      encPackingInput encUnary :=
+    computableInPolyTime_cappedLength.comp
+      (by polytime : ComputableInPolyTime
+        (fun x : PackingInput => LabelParams.mk ⟨x.wordLen, x.alphabet⟩ x.edges)
+        encPackingInput encLabelParams)
+  have _ : ComputableInPolyTime
+      (fun p : PackingInput × Option (List ℕ) =>
+        cappedLength p.1.wordLen p.1.alphabet p.1.edges.length)
+      (encProd encPackingInput encPartialWord) encUnary :=
+    hcap.comp (ComputableInPolyTime.fst _ _)
   polytime [labelWords]
 
 /-! ### Polynomial time of the packets -/
@@ -470,7 +482,7 @@ theorem computableInPolyTime_packingOfWords :
   encProd (encProd (encList (encList encNat)) (encList (encList encNat))) encPlacements
 
 /-- **The native packing is polynomial-time.** With `nativePacking_eq`, Lemma D.3's packing is
-computable in polynomial time whenever `r ^ a` is at most the number of edges. -/
+computable in polynomial time whenever `0 < r` and `r ^ a` is at most the number of edges. -/
 theorem computableInPolyTime_nativePacking :
     ComputableInPolyTime
       (fun x : PackingInput => nativePacking x.numRows x.numCols x.wordLen x.alphabet x.edges)

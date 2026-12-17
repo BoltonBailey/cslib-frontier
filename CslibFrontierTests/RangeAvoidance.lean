@@ -13,19 +13,43 @@ namespace CslibFrontierTests.RangeAvoidance
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Turing.MultiTapeTM
 
-/-! ### `TFΣ₂^P` basics and witness-length convention -/
+/-! ### `TFΣ₂^P` polynomial balance, positive witnesses, and `TFNP` consistency -/
 
-/-- A trivial relation accepting *any* bit string (of unbounded length) still belongs to
-`TFSigma2P`: the empty word witnesses the short-solution guarantee, illustrating that `TFSigma2P`
-follows Korten's Definition 1 without bounding all accepted witnesses. -/
+/-- A trivial relation accepting *any* bit string of unbounded length is not polynomially balanced,
+and is therefore excluded from `TFSigma2P` and `APEPP`. -/
 private def anyWordRel (_ : List Bool) (_ : List Bool) : Prop := True
 
-private theorem anyWordRel_mem_TFSigma2P : anyWordRel ∈ TFSigma2P encBits :=
-  ⟨0, fun _ => ⟨[], by simp, trivial⟩, fun _ => true, ComputableInPolyTime.const true,
-    fun _ _ => by simp [anyWordRel]⟩
+private theorem anyWordRel_notMem_TFSigma2P : anyWordRel ∉ TFSigma2P encBits := by
+  intro h
+  obtain ⟨p, hp⟩ := polyBalanced_searchGraph_iff.1 (TFSigma2P.polyBalanced h)
+  have hlen := hp [] (List.replicate (p.eval 0 + 1) false) trivial
+  simp at hlen
 
-example : IsTotalSearch anyWordRel :=
-  TFSigma2P.isTotalSearch anyWordRel_mem_TFSigma2P
+example : anyWordRel ∉ TFSigma2P encBits :=
+  anyWordRel_notMem_TFSigma2P
+
+example : anyWordRel ∉ APEPP encBits :=
+  fun h => anyWordRel_notMem_TFSigma2P (APEPP_subset_TFSigma2P h)
+
+/-- A polynomially balanced relation accepting every bit string of length at most the input length
+belongs to `TFSigma2P` and collapses to `TFNP` because its graph lies in `P`. -/
+private def boundedLenRel (x w : List Bool) : Prop := w.length ≤ x.length
+
+private theorem boundedLenRel_mem_TFSigma2P : boundedLenRel ∈ TFSigma2P encBits :=
+  mem_TFSigma2P_iff_exists_bounded.2
+    ⟨Polynomial.X, fun _ => ⟨[], by simp [boundedLenRel]⟩,
+      fun _ => true, ComputableInPolyTime.const true, fun _ _ => by simp [boundedLenRel]⟩
+
+example : boundedLenRel ∈ TFSigma2P encBits :=
+  boundedLenRel_mem_TFSigma2P
+
+example : IsTotalSearch boundedLenRel :=
+  TFSigma2P.isTotalSearch boundedLenRel_mem_TFSigma2P
+
+example : boundedLenRel ∈ TFNP encBits :=
+  TFSigma2P.mem_TFNP_of_searchGraph_mem_P boundedLenRel_mem_TFSigma2P
+    ⟨fun p : List Bool × List Bool => decide (p.2.length ≤ p.1.length), by fun_prop,
+      fun _ => by simp [boundedLenRel]⟩
 
 /-- Every `TFNP` relation embeds into `TFΣ₂^P`. -/
 private def emptyRel (_ : List Bool) (w : List Bool) : Prop := w = []
@@ -36,6 +60,10 @@ private theorem emptyRel_mem_TFNP : emptyRel ∈ TFNP encBits :=
 
 example : emptyRel ∈ TFSigma2P encBits :=
   TFNP_subset_TFSigma2P emptyRel_mem_TFNP
+
+/-- The admitted instance predicate `RangeAvoidanceData.IsValid` is decidable in `P`. -/
+example : {d : RangeAvoidanceData | d.IsValid} ∈ P encRangeAvoidanceData :=
+  RangeAvoidanceData.setOf_isValid_mem_P
 
 /-! ### Circuit-contract negative regressions on mismatched codes -/
 

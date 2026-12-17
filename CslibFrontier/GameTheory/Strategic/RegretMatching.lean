@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.Strategic.Dominance
 public import CslibFrontier.GameTheory.Strategic.SwapRegretDynamics
 public import CslibFrontier.MachineLearning.OnlineLearning.RegretMatching
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Finsupp.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -23,8 +21,8 @@ import Mathlib.Tactic.Ring
 This module connects **external, internal, and swap regret** to **approximate coarse correlated and
 correlated equilibria** of repeated normal-form games ([HartMasColell2000] §§2–4, pp. 1129–1139;
 [BlumMansour2007AGT] §4.4, Theorems 4.12 and 4.13), extending
-`CslibFrontier.GameTheory.Strategic.Correlated`, `NoRegret`, and `SwapRegretDynamics` without
-duplication:
+`CslibFrontier.GameTheory.Strategic.Correlated`, `Dominance`, `NoRegret`, and `SwapRegretDynamics`
+without duplication:
 
 1. **Approximate coarse correlated and pairwise correlated equilibria**: complements
    `CostGame.IsApproxCorrelatedEquilibrium` (`Correlated.lean`, [BlumMansour2007AGT] Definition
@@ -48,18 +46,18 @@ duplication:
      [HartMasColell2000] §3, pp. 1133–1134), and
      `empiricalDist_isApproxCoarseCorrelatedEquilibrium_iff` (average external regret `≤ ε i` ↔
      `ε`-CCE).
-3. **Elimination of `ε`-strictly dominated strategies** ([BlumMansour2007AGT] Theorem 4.13): if
-   player `i` incurs cumulative swap regret at most `R` over `T > 0` rounds, the time-averaged
-   probability mass placed on the set of `ε`-dominated actions (`0 < ε`) is at most `R / (ε * T)`
-   (`CostGame.average_epsDominated_le_div`).
-4. **Coupled anytime multi-player regret-matching dynamics**: unlike `hedgeProb` (`Hedge.lean`) and
+3. **Coupled anytime multi-player regret-matching dynamics**: unlike `hedgeProb` (`Hedge.lean`) and
    `blumMansourDynamics` (`SwapRegretDynamics.lean`), which depend on a pre-selected horizon `T`
    and require `T ≥ m_i ln m_i`, both `extRegretMatchingDynamics` ([HartMasColell2000] `(4.2)`,
    Theorem B) and `intRegretMatchingDynamics` ([HartMasColell2000] `(3.1)`, Theorem A & Corollary)
    define a **single horizon-free, parameter-free trajectory** whose product-distribution time
    average at *every* `T > 0` is respectively a `2 M √(|S i| / T)`-CCE and a
    `2 M √(|S i| (|S i| - 1) / T)`-CE (and `2 M √((|S i| - 1) / T)` pairwise correlated
-   `ε`-equilibrium) whenever `|G.cost i s| ≤ M`.
+   `ε`-equilibrium) whenever `|G.cost i s| ≤ M`. Combining this swap-regret bound with
+   `Dominance.lean`'s Theorem 4.13 (`timeAverage_weight_isEpsStrictlyDominatedMixed_set_le`),
+   `intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le` gives an anytime
+   `2 M √(|S i| (|S i| - 1) / T) / ε` upper bound on the time-averaged weight placed on any finite
+   set of `ε`-strictly dominated strategies (by mixed, and in particular pure, dominators).
 
 ## Main definitions
 
@@ -69,8 +67,6 @@ duplication:
   equilibria.
 * `Cslib.GameTheory.CostGame.IsApproxInternalCorrelatedEquilibrium`: Hart and Mas-Colell's pairwise
   correlated `ε`-equilibrium ([HartMasColell2000] §2, p. 1129).
-* `Cslib.GameTheory.CostGame.IsEpsDominated`: `ε`-strict dominance of a pure strategy
-  ([BlumMansour2007AGT] §4.4).
 * `Cslib.GameTheory.CostGame.extRegretMatchingDynamics`,
   `Cslib.GameTheory.CostGame.intRegretMatchingDynamics`: horizon-free coupled multi-player external
   and stationary internal regret-matching dynamics.
@@ -84,8 +80,6 @@ duplication:
   `Cslib.GameTheory.CostGame.empiricalDist_isApproxCoarseCorrelatedEquilibrium_iff`: exact
   bidirectional deterministic bridges from swap, internal, and external regret to `ε`-CE, pairwise
   `ε`-CE ([HartMasColell2000] §3 Proposition), and `ε`-CCE.
-* `Cslib.GameTheory.CostGame.average_epsDominated_le_div`: Theorem 4.13 of [BlumMansour2007AGT]
-  bounding the average play frequency of `ε`-dominated actions by `R / (ε * T)`.
 * `Cslib.GameTheory.CostGame.extRegretMatching_isApproxCoarseCorrelatedEquilibrium`: anytime
   `O(1 / √T)` convergence of coupled external regret-matching to `ε`-CCE ([HartMasColell2000]
   Theorem B).
@@ -93,6 +87,10 @@ duplication:
   `Cslib.GameTheory.CostGame.intRegretMatching_isApproxCorrelatedEquilibrium`: anytime `O(1 / √T)`
   convergence of coupled stationary internal regret-matching to pairwise and swap `ε`-CE
   ([HartMasColell2000] Theorem A and Corollary).
+* `Cslib.GameTheory.CostGame.intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le`:
+  anytime `O(1 / (ε √T))` decay of weight on strategies `ε`-strictly dominated by mixed (and in
+  particular pure) strategies under coupled internal regret-matching ([BlumMansour2007AGT]
+  Theorem 4.13).
 
 ## References
 
@@ -309,48 +307,6 @@ theorem empiricalDist_isCoarseCorrelatedEquilibrium_iff
   refine forall_congr' fun i => forall_congr' fun a => ?_
   rw [Pi.zero_apply, div_le_iff₀ (Nat.cast_pos.mpr hT), zero_mul, sum_sub_distrib, sub_nonpos]
 
-/-! ### Elimination of `ε`-strictly dominated strategies (NRTV Theorem 4.13) -/
-
-variable (G) in
-/-- Strategy `a : S i` of player `i` is **`ε`-dominated** ([BlumMansour2007AGT] §4.4) if some pure
-strategy `b : S i` beats `a` by at least `ε` in cost against every opponent profile. -/
-@[expose] def IsEpsDominated (i : ι) (ε : ℝ) (a : S i) : Prop :=
-  ∃ b : S i, ∀ s : ∀ j, S j, G.cost i (update s i b) + ε ≤ G.cost i (update s i a)
-
-/-- **Theorem 4.13** of [BlumMansour2007AGT] (§4.4): if player `i` incurs cumulative swap regret at
-most `R` over `T > 0` rounds of a joint outcome sequence `σ`, then the time-averaged probability
-mass that player `i` places on any finite set `D` of `ε`-dominated strategies (`0 < ε`) is at most
-`R / (ε * T)`. -/
-theorem average_epsDominated_le_div [∀ j, DecidableEq (S j)]
-    {σ : ℕ → Convexity.StdSimplex ℝ (∀ j, S j)} {T : ℕ} (hT : 0 < T) {i : ι} {ε R : ℝ}
-    (hε : 0 < ε) {D : Finset (S i)} (hD : ∀ a ∈ D, G.IsEpsDominated i ε a)
-    (hR : ∀ δ : S i → S i,
-      ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * G.cost i s) ≤
-        ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * G.cost i (update s i (δ (s i)))) + R) :
-    (∑ t ∈ range T, (σ t).weights.sum (fun s w => w * if s i ∈ D then 1 else 0)) / T ≤
-      R / (ε * T) := by
-  let δ : S i → S i := fun a => if ha : a ∈ D then (hD a ha).choose else a
-  have hpoint (s : ∀ j, S j) :
-      ε * (if s i ∈ D then 1 else 0) ≤ G.cost i s - G.cost i (update s i (δ (s i))) := by
-    dsimp only [δ]
-    split_ifs with hs
-    · have hdom := (hD (s i) hs).choose_spec s
-      rw [update_eq_self] at hdom; linarith
-    · simp
-  have hsum : ε * ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * if s i ∈ D then 1 else 0) ≤
-      R := by
-    rw [mul_sum]
-    have h1 : ∑ t ∈ range T, ε * (σ t).weights.sum (fun s w => w * if s i ∈ D then 1 else 0) ≤
-        ∑ t ∈ range T, ((σ t).weights.sum (fun s w => w * G.cost i s) -
-          (σ t).weights.sum (fun s w => w * G.cost i (update s i (δ (s i))))) :=
-      sum_le_sum fun t _ => by
-        rw [Finsupp.mul_sum, ← Finsupp.sum_sub]
-        exact Finsupp.sum_le_sum fun s _ => by
-          linarith [mul_le_mul_of_nonneg_left (hpoint s) ((σ t).nonneg s)]
-    rw [sum_sub_distrib] at h1; linarith [hR δ]
-  have hT_pos : (0 : ℝ) < T := Nat.cast_pos.mpr hT
-  rw [div_le_div_iff₀ hT_pos (mul_pos hε hT_pos)]; nlinarith
-
 end DeterministicBridges
 
 /-! ### Coupled anytime multi-player regret-matching dynamics -/
@@ -500,6 +456,21 @@ theorem intRegretMatching_isApproxInternalCorrelatedEquilibrium {M : ℝ} (hM : 
   rw [← Real.sqrt_mul_div_self hT', mul_comm (T : ℝ), ← mul_div_assoc, ← add_div]
   exact div_le_div_of_nonneg_right (by linarith) hT'.le
 
+private theorem intRegretMatching_swapRegret_le {M : ℝ} (hM : 0 ≤ M)
+    (hc : ∀ i s, |G.cost i s| ≤ M) (T : ℕ) (i : ι) (δ : S i → S i) :
+    ∑ t ∈ range T, ∑ a, G.intRegretMatchingDynamics t i a *
+        G.deviationCost (G.intRegretMatchingDynamics t) i a ≤
+      ∑ t ∈ range T, ∑ a, G.intRegretMatchingDynamics t i a *
+        G.deviationCost (G.intRegretMatchingDynamics t) i (δ a) +
+        2 * M * √((T : ℝ) * (Fintype.card (S i) * (Fintype.card (S i) - 1 : ℕ))) := by
+  have hbd := internalRegretMatching_swapRegret_le
+    (ℓ := fun s c => G.deviationCost (G.intRegretMatchingDynamics s) i c)
+    (T := T) (by positivity) (fun s _ c d => abs_deviationCost_sub_le hc s i c d) δ
+  simp only [← G.intRegretMatchingDynamics_eq_internalRegretMatchingProb, swapRegretOf,
+    mul_sub, sum_sub_distrib] at hbd
+  rw [mul_comm (T : ℝ)]
+  linarith
+
 /-- **Anytime `O(1 / √T)` convergence of Hart–Mas-Colell stationary regret-matching to `ε`-CE**
 (full swap-regret correlated equilibrium, [BlumMansour2007AGT] Definition 4.11 & Theorem 4.12): if
 `|G.cost i s| ≤ M` (`0 ≤ M`), then at *every* horizon `T > 0`, the time average of
@@ -515,15 +486,29 @@ theorem intRegretMatching_isApproxCorrelatedEquilibrium {M : ℝ} (hM : 0 ≤ M)
         (2 * M * √((T : ℝ) * (Fintype.card (S i) * (Fintype.card (S i) - 1 : ℕ)))) / T := by
     rw [mul_div_assoc (2 * M), Real.sqrt_mul_div_self (Nat.cast_pos.mpr hT)]
   simp only [hslack]
-  refine timeAverage_productDist_isApproxCorrelatedEquilibrium G hT
-    G.intRegretMatchingDynamics_nonneg G.sum_intRegretMatchingDynamics fun i δ => ?_
-  have hbd := internalRegretMatching_swapRegret_le
-    (ℓ := fun s c => G.deviationCost (G.intRegretMatchingDynamics s) i c)
-    (T := T) (by positivity) (fun s _ c d => abs_deviationCost_sub_le hc s i c d) δ
-  simp only [← G.intRegretMatchingDynamics_eq_internalRegretMatchingProb, swapRegretOf,
-    mul_sub, sum_sub_distrib] at hbd
-  rw [mul_comm (T : ℝ)]
-  linarith
+  exact timeAverage_productDist_isApproxCorrelatedEquilibrium G hT
+    G.intRegretMatchingDynamics_nonneg G.sum_intRegretMatchingDynamics
+    (fun i δ => intRegretMatching_swapRegret_le hM hc T i δ)
+
+/-- **Anytime `O(1 / (ε √T))` decay of `ε`-strictly dominated strategies under coupled internal
+regret-matching** ([HartMasColell2000] §3 + [BlumMansour2007AGT] Theorem 4.13): if
+`|G.cost j s| ≤ M` (`0 ≤ M`), then at *every* horizon `T > 0`, the time-averaged probability mass
+player `i` places under `intRegretMatchingDynamics` on any finite set `D` of strategies each
+`ε`-strictly dominated by some mixed (and in particular pure) strategy (`0 < ε`) is at most
+`2 * M * √(|S i| * (|S i| - 1) / T) / ε`. -/
+theorem intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le
+    {M : ℝ} (hM : 0 ≤ M) (hc : ∀ j s, |G.cost j s| ≤ M) {T : ℕ} (hT : 0 < T)
+    {i : ι} {ε : ℝ} (hε : 0 < ε) (D : Finset (S i))
+    (hD : ∀ a ∈ D, G.IsEpsStrictlyDominatedMixed ε i a) :
+    (∑ t ∈ range T, ∑ a ∈ D, G.intRegretMatchingDynamics t i a) / (T : ℝ) ≤
+      2 * M * √(Fintype.card (S i) * (Fintype.card (S i) - 1 : ℕ) / T) / ε := by
+  have hbd := G.timeAverage_weight_isEpsStrictlyDominatedMixed_set_le hT
+    (fun t j => isMixedStrategy_iff.2
+      ⟨G.intRegretMatchingDynamics_nonneg t j, G.sum_intRegretMatchingDynamics t j⟩)
+    hε (fun δ => intRegretMatching_swapRegret_le hM hc T i δ) D hD
+  refine hbd.trans_eq ?_
+  rw [← div_div, div_right_comm, mul_div_assoc (2 * M),
+    Real.sqrt_mul_div_self (Nat.cast_pos.mpr hT)]
 
 end RegretMatchingDynamics
 

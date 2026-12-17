@@ -505,6 +505,7 @@ private abbrev toyActTypes : Types where
 `Token := (bal, nf)`, `PendingSpend := remBal`, `SpendRequest := (nf, debit, chal, oldBal)`. -/
 private def toyActScheme : Scheme toyActTypes where
   maxCredit := 12
+  maxCredit_pos := by decide
   keyGen := pure ⟨1, 1, 1⟩
   issueReq c₀ _ctxIss :=
     if 0 < c₀ ∧ c₀ ≤ 12 then pure (some (c₀, c₀)) else pure none

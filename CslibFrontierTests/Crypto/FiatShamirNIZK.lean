@@ -30,7 +30,7 @@ Concrete verification over `ZMod 5` of
    multiple statements and the shared random oracle instantiate
    `schnorr_advantage_fiatShamirNIZKRealGame_simGame_le` to `2 / 5` (`Qp = 1, Qro = 1`) and
    `6 / 5` (`Qp = 2, Qro = 1`).
-4. **Witness extraction and simulation-extractability**:
+4. **Witness extraction and adaptive real-prove extraction**:
    * A 1-hash knowing prover for statement `u = 3` wins `fiatShamirNIZKPokGame` with probability
      `1`, forcing `fiatShamirNIZKExtract` to output the unique valid witness `some 4` with
      probability at least `9 / 50`.
@@ -431,10 +431,10 @@ theorem succProbability_knowingSimProver :
   simp only [hverTrue, hnotProved]
   simp
 
-/-- Adaptive simulation-extractability on `knowingSimProver` (`Qp = 1, Qro = 1, q = 5`): the bound
-`1 ≤ 1 · 2 / 5 + 2 / 5 + √(2 · ε')` forces both `fiatShamirNIZKSimExtract` (using `PMF.pi`) and
-`fiatShamirNIZKSimExtractWith` (using `linearSimCoinSource`) to output a valid witness with
-probability at least `1 / 50`. -/
+/-- Witness-gated adaptive real-prove extraction on `knowingSimProver` (`Qp = 1, Qro = 1, q = 5`):
+the bound `1 ≤ 1 · 2 / 5 + 2 / 5 + √(2 · ε')` forces both `fiatShamirNIZKSimExtract` (using
+`PMF.pi`) and `fiatShamirNIZKSimExtractWith` (using `linearSimCoinSource`) to output a valid witness
+with probability at least `1 / 50`. -/
 example :
     (1 / 50 : ℝ) ≤ Game.succProbability
       (fiatShamirNIZKSimExtractGame (fun α u => α • (2 : ZMod 5) = u) (fun _ => true)
@@ -661,9 +661,11 @@ example :
 
 open Turing.MultiTapeTM DecodablePrimeOrderGroupFamily in
 /-- Subtle boundary cases of `nizkQuerySlotOf`, `decodeNIZKOutput`, and `nizkSelectCoin` on `d23`:
-malformed hash and non-group prove queries emit no slot (`[]`), invalid witnesses emit `[none]`,
-valid witnesses emit `[some g]`, malformed outer statements decode to commitment `none`, and
-pass-2 coin selection reuses `c₁` only on matching statements. -/
+malformed hash and non-group prove queries emit no slot (`[]`), witness-gated mode
+(`checkWitness = true`) maps invalid witnesses to `[none]` and valid witnesses to `[some g]`,
+witness-free mode (`checkWitness = false`) accepts raw statement words `(2 : ℕ).bits` as `[some g]`
+without any witness while still rejecting non-group words, malformed outer statements decode to
+commitment `none`, and pass-2 coin selection reuses `c₁` only on matching statements. -/
 example :
     let g := schnorrDecodableGroups.generator d23
     let c₁ : NIZKSimCoin := ⟨[true, false], 3⟩
@@ -672,10 +674,12 @@ example :
     let validQuery := encProd encBits encBits ((1 : ℕ).bits, (2 : ℕ).bits)
     let badWitnessQuery := encProd encBits encBits ((2 : ℕ).bits, (2 : ℕ).bits)
     let nonGroupQuery := encProd encBits encBits ((1 : ℕ).bits, (5 : ℕ).bits)
-    schnorrDecodableGroups.nizkQuerySlotOf d23 (true, []) = [] ∧
-      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, nonGroupQuery) = [] ∧
-      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, badWitnessQuery) = [none] ∧
-      schnorrDecodableGroups.nizkQuerySlotOf d23 (false, validQuery) = [some g] ∧
+    schnorrDecodableGroups.nizkQuerySlotOf d23 true (true, []) = [] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 true (false, nonGroupQuery) = [] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 true (false, badWitnessQuery) = [none] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 true (false, validQuery) = [some g] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 false (false, (5 : ℕ).bits) = [] ∧
+      schnorrDecodableGroups.nizkQuerySlotOf d23 false (false, (2 : ℕ).bits) = [some g] ∧
       (schnorrDecodableGroups.decodeNIZKOutput d23 true g ((5 : ℕ).bits, [])).2.1 = none ∧
       nizkSelectCoin simBanks 0 (2 : ℕ).bits = c₁ ∧
       nizkSelectCoin simBanks 0 (8 : ℕ).bits = c₂ := by
@@ -695,15 +699,21 @@ example :
     have h1 : (2 : ZMod (schnorrDecodableGroups.order d23)) = 1 :=
       schnorrDecodableGroups.smul_generator_injective d23 (by simpa using h)
     exact absurd h1 (by decide)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf,
       DecodablePrimeOrderGroupFamily.decodeNIZKPoint]
   · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
       Decoder.decode_enc, hdec5]
-  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf,
+      DecodablePrimeOrderGroupFamily.schnorrNIZKValid, Bool.false_eq_true, ↓reduceIte,
       Decoder.decode_enc, hdec2, ofBits_bits, Nat.cast_ofNat, hne2, decide_false]
-  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf,
+      DecodablePrimeOrderGroupFamily.schnorrNIZKValid, Bool.false_eq_true, ↓reduceIte,
       Decoder.decode_enc, hdec2, ofBits_bits, Nat.cast_one, one_smul, decide_true, ↓reduceIte]
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte,
+      hdec5]
+  · simp only [DecodablePrimeOrderGroupFamily.nizkQuerySlotOf,
+      DecodablePrimeOrderGroupFamily.schnorrNIZKValid, Bool.false_eq_true, ↓reduceIte, hdec2]
   · simp [DecodablePrimeOrderGroupFamily.decodeNIZKOutput, hdec5]
   · simp [nizkSelectCoin]
   · simp [nizkSelectCoin]

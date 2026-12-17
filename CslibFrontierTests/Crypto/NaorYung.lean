@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 * A toy instance of `Cslib.Crypto.Protocols.NaorYung.scheme`: identity encryption of bits and a
   NIZK whose verifier checks that the two ciphertexts are equal.
 * An input-reading `WordCRSNIZK.IsPPT` witness (`echoCRSNIZK`).
-* Non-vacuity witnesses for `WordCRSNIZK.IsZK` (`not_isZK_leakWitness`) and
+* Non-vacuity witnesses for `WordCRSNIZK.IsZK` (`not_isZK_leakWitness`, `not_isZK_superPolySim`) and
   `WordCRSNIZK.IsSound` (`not_isSound_alwaysAccept`).
 * A fixed-length `WordPKE` witness (`toyWordPKE`) exercising `wordRel` (both true and false
   statements) and `word_correct`, showing `malleable_not_indcca2On` applies when `msgLen n ≥ 1`.
@@ -167,7 +167,69 @@ theorem not_isZK_leakWitness :
       exact PMF.bind_const _ _
     simp [CRSNIZK.zkAdvantage, Experiment.advantage, Game.advantage, Game.succProbability,
       hreal, hsim]
-  exact not_negligible_const one_ne_zero ((hZK D hD hvalid).congr hadv)
+  exact not_negligible_const one_ne_zero ((hZK.2.2 D hD hvalid).congr hadv)
+
+/-- A witness-leaking NIZK family with efficient `(setup, prove, verify, simSetup)` whose `simProve`
+emits `List.replicate ((n + 1) ^ n) false`, exceeding every polynomial length bound. -/
+@[expose] def superPolySimNIZK : WordCRSNIZK := fun n =>
+  { setup := pure []
+    prove := fun _ _ w => pure w
+    verify := fun _ _ _ => true
+    simSetup := pure ([], [])
+    simProve := fun _ _ _ => pure (List.replicate ((n + 1) ^ n) false) }
+
+/-- **`WordCRSNIZK.IsZK` requires a uniform strict PPT simulator**: `superPolySimNIZK` has efficient
+`(setup, prove, verify, simSetup)` and vanishes identically in `zkAdvantage` for every valid
+distinguisher on `fun n w _ => w = List.replicate ((n + 1) ^ n) false`, yet fails `IsZK` because
+`simProve` outputs super-polynomially long proofs. -/
+theorem not_isZK_superPolySim :
+    IsPPTOn encUnary encBits (fun n => (superPolySimNIZK n).setup) ∧
+      IsPPTOn WordCRSNIZK.encCallInput encBits
+        (fun (n, crs, x, w) => (superPolySimNIZK n).prove crs x w) ∧
+      ComputableInPolyTime (fun (n, crs, x, π) => (superPolySimNIZK n).verify crs x π)
+        WordCRSNIZK.encCallInput encBool ∧
+      IsPPTOn encUnary (encProd encBits encBits) (fun n => (superPolySimNIZK n).simSetup) ∧
+      (∀ (D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool)),
+        (∀ n, CRSNIZK.ValidZKAdversary (fun w _ => w = List.replicate ((n + 1) ^ n) false) (D n)) →
+        ∀ n, (superPolySimNIZK n).zkAdvantage (D n) = 0) ∧
+      ¬ superPolySimNIZK.IsZK (fun n w _ => w = List.replicate ((n + 1) ^ n) false) := by
+  refine ⟨by realize_ppt [superPolySimNIZK], by realize_ppt [superPolySimNIZK],
+    by realize_ppt [superPolySimNIZK], by realize_ppt [superPolySimNIZK], ?_, ?_⟩
+  · intro D hvalid n
+    have heq : ProbComp.eval ((superPolySimNIZK n).zkRealExperiment (D n)) =
+        ProbComp.eval ((superPolySimNIZK n).zkSimExperiment (D n)) := by
+      ext b
+      simp only [CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment, superPolySimNIZK, pmf_norm,
+        PMF.bind_apply]
+      refine tsum_congr fun out => ?_
+      by_cases hout : ProbComp.eval ((D n).choose []) out = 0
+      · simp [hout]
+      · rw [hvalid n [] out.1.1 out.1.2 out.2 hout]
+    simp [CRSNIZK.zkAdvantage, Experiment.advantage, heq]
+  · intro hZK
+    obtain ⟨c, d, hlen⟩ := hZK.2.1.length_le
+    let n := max c (max 7 (2 * d + 1))
+    have hc : c ≤ n := le_max_left c _
+    have h7 : 7 ≤ n := le_trans (le_max_left 7 _) (le_max_right c _)
+    have hd : 2 * d + 1 ≤ n := le_trans (le_max_right 7 _) (le_max_right c _)
+    have hbound := hlen (n, [], [], []) (List.replicate ((n + 1) ^ n) false)
+      (by simp [superPolySimNIZK])
+    simp only [WordCRSNIZK.encCallInput, encProd_apply, encUnary_apply, encBits_apply,
+      List.length_append, length_delimit, List.length_replicate, List.length_nil,
+      add_zero] at hbound
+    have hbase : 2 * n + 1 + (2 * 0 + 1 + (2 * 0 + 1)) + 1 ≤ (n + 1) ^ 2 := by
+      rw [sq, Nat.add_mul, Nat.mul_add, one_mul, mul_one]
+      have : n * n ≥ 7 * n := Nat.mul_le_mul_right n h7
+      omega
+    have h1 : c * (2 * n + 1 + (2 * 0 + 1 + (2 * 0 + 1)) + 1) ^ d <
+        (n + 1) * ((n + 1) ^ 2) ^ d :=
+      lt_of_le_of_lt (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hbase d))
+        (Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_of_le hc)
+          (Nat.pow_pos (Nat.pow_pos (Nat.succ_pos n))))
+    have h2 : (n + 1) * ((n + 1) ^ 2) ^ d ≤ (n + 1) ^ n := by
+      rw [← pow_mul, ← pow_succ']
+      exact Nat.pow_le_pow_right (Nat.succ_pos n) hd
+    omega
 
 /-- An efficient, perfectly zero-knowledge and complete NIZK whose verifier accepts every proof. -/
 @[expose] def alwaysAcceptNIZK : WordCRSNIZK := fun _ =>
@@ -191,8 +253,9 @@ theorem not_isSound_alwaysAccept :
   refine ⟨⟨by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
       by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
       by realize_ppt [alwaysAcceptNIZK]⟩,
-    fun D _ _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
-      alwaysAcceptNIZK, negligible_zero],
+    ⟨by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
+      fun D _ _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
+        alwaysAcceptNIZK, negligible_zero]⟩,
     fun n => word_correct toyWordPKE alwaysAcceptNIZK toyWordPKE_correct hcomp n, ?_⟩
   intro hSnd
   let falseStmt := delimit [false] ++ (delimit [false] ++ (delimit [] ++ []))

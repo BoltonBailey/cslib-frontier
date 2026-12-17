@@ -145,7 +145,7 @@ example :
 /-- Negative boundary witness: a non-constant `1`-party Boolean function has no positive-advantage
 NOF protocol, so `PublicCoin.ppComplexityFun` returns `⊤` (rather than `0`). -/
 example : PublicCoin.ppComplexityFun (fun x : Fin 1 → Bool => x 0) = ⊤ := by
-  refine PublicCoin.ppComplexityFun_eq_top_of_not_solvable fun c γ μ hγ _ hc hsolves => ?_
+  refine ViewProtocol.PublicCoin.ppComplexity_eq_top_of_not_solvable fun c γ μ hγ _ hc hsolves => ?_
   have hdisc : discrepancy (PMF.uniformOfFintype (Fin 1 → Bool)) (fun x => x 0) ≤ 0 := by
     refine (discrepancy_le_complexDiscrepancy _ _).trans ?_
     change complexDiscrepancyUnif (fun x : Fin 1 → Bool => (signVal (x 0) : ℂ)) ≤ 0
@@ -175,7 +175,7 @@ example :
       (fun x b => Empty.elim (x 0) = b) Set.univ :=
     ViewProtocol.PublicCoin.solves_pure (fun x _ => Empty.elim (x 0)) (by norm_num)
   refine le_antisymm ?_ bot_le
-  refine (PublicCoin.ppComplexityFun_le (c := 0) (γ := 1 / 2) (μ := PMF.pure p)
+  refine (ViewProtocol.PublicCoin.ppComplexity_le (c := 0) (γ := 1 / 2) (μ := PMF.pure p)
     (by norm_num) le_rfl (by simp [p]) hsol).trans ?_
   norm_num
 

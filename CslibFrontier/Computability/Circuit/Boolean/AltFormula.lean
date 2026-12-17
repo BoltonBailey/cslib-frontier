@@ -27,7 +27,9 @@ each path and literals at the bottom (`AltFormula n d`): a literal `(i, b)` hold
 (`AltFormula.eval`), and its size counts the AND and OR gates; literals are free
 (`AltFormula.size`). This is the model of constant-depth circuits in which negations are free and
 only at the inputs. At depth two, alternating formulas are formulas in conjunctive or disjunctive
-normal form (`AltFormula.eval_and_eq_cnf_eval`, `AltFormula.eval_or_eq_dnf_eval`).
+normal form (`AltFormula.eval_and_eq_cnf_eval`, `AltFormula.eval_or_eq_dnf_eval`); at depth three,
+they are disjunctions of CNFs or conjunctions of DNFs (`AltFormula.eval_or_three_eq_any_cnf`,
+`AltFormula.eval_and_three_eq_all_dnf`), with maximum bottom-gate fan-in `AltFormula.bottomFanIn`.
 
 Substituting literals for the inputs costs nothing (`AltFormula.mapInputs`), and negating every
 input computes the negation with the dual root operation (`AltFormula.eval_neg`). Every function
@@ -41,8 +43,9 @@ the negated inputs first (`AltFormula.exists_circuit`).
 * `Cslib.Circuits.Boolean.AltOp`, `Cslib.Circuits.Boolean.AltOp.dual`: root operations (conjunction
   and disjunction) and De Morgan duality.
 * `Cslib.Circuits.Boolean.AltFormula`: alternating formulas of a given depth.
-* `Cslib.Circuits.Boolean.AltFormula.eval`, `Cslib.Circuits.Boolean.AltFormula.size`: their
-  meaning, for a root operation, and their number of gates.
+* `Cslib.Circuits.Boolean.AltFormula.eval`, `Cslib.Circuits.Boolean.AltFormula.size`,
+  `Cslib.Circuits.Boolean.AltFormula.bottomFanIn`: their meaning, for a root operation, their
+  number of gates, and their maximum bottom-gate fan-in.
 * `Cslib.Circuits.Boolean.AltFormula.mapInputs`, `Cslib.Circuits.Boolean.AltFormula.neg`:
   literal substitution and simultaneous input negation.
 * `Cslib.Circuits.Boolean.AltFormula.gate`, `Cslib.Circuits.Boolean.AltFormula.merge`,
@@ -59,6 +62,13 @@ the negated inputs first (`AltFormula.exists_circuit`).
 * `Cslib.Circuits.Boolean.AltFormula.eval_and_eq_cnf_eval`,
   `Cslib.Circuits.Boolean.AltFormula.eval_or_eq_dnf_eval`: depth two is conjunctive and disjunctive
   normal form.
+* `Cslib.Circuits.Boolean.AltFormula.eval_or_three_eq_any_cnf`,
+  `Cslib.Circuits.Boolean.AltFormula.eval_and_three_eq_all_dnf`: depth three is a disjunction of
+  CNFs or a conjunction of DNFs.
+* `Cslib.Circuits.Boolean.AltFormula.bottomFanIn_le_iff`,
+  `Cslib.Circuits.Boolean.AltFormula.bottomFanIn_three_le_iff`,
+  `Cslib.Circuits.Boolean.AltFormula.length_lt_size`: bottom fan-in characterizations and top fan-in
+  size bound.
 * `Cslib.Circuits.Boolean.AltFormula.exists_depth_two`: normal forms as alternating formulas.
 * `Cslib.Circuits.Boolean.AltFormula.exists_circuit`: alternating formulas as circuits over the
   unbounded fan-in basis.
@@ -99,6 +109,61 @@ def size : {d : ℕ} → AltFormula n d → ℕ
   | 0, _ => 0
   | _ + 1, fs => 1 + (fs.map size).sum
 
+/-- The maximum fan-in of the bottom (depth-one) gates of an alternating formula, or `0` when the
+formula has no depth-one gates (e.g. a depth-zero literal or an empty formula). -/
+def bottomFanIn : {d : ℕ} → AltFormula n d → ℕ
+  | 0, _ => 0
+  | 1, ls => ls.length
+  | _ + 2, fs => fs.foldr (fun g m => max (bottomFanIn g) m) 0
+
+/-- A depth-zero literal has no bottom gates, so its bottom fan-in is `0`. -/
+@[simp, scoped grind =] theorem bottomFanIn_zero (l : AltFormula n 0) :
+    bottomFanIn l = 0 :=
+  rfl
+
+/-- A depth-one alternating formula is a single bottom gate whose fan-in is its literal count. -/
+@[simp, scoped grind =] theorem bottomFanIn_one (ls : AltFormula n 1) :
+    bottomFanIn ls = ls.length :=
+  rfl
+
+/-- At depth at least two, the bottom fan-in is the maximum of the children's bottom fan-ins. -/
+@[simp, scoped grind =] theorem bottomFanIn_add_two {d : ℕ} (fs : AltFormula n (d + 2)) :
+    bottomFanIn fs = fs.foldr (fun g m => max (bottomFanIn g) m) 0 :=
+  rfl
+
+/-- An alternating formula of depth at least two has bottom fan-in at most `k` iff every child
+does. -/
+theorem bottomFanIn_le_iff {d k : ℕ} (fs : AltFormula n (d + 2)) :
+    bottomFanIn fs ≤ k ↔ ∀ g ∈ fs, bottomFanIn g ≤ k := by
+  induction fs with
+  | nil => simp
+  | cons g gs ih =>
+    simp only [bottomFanIn_add_two, List.foldr_cons, max_le_iff, List.mem_cons,
+      forall_eq_or_imp] at ih ⊢
+    exact and_congr_right fun _ => ih
+
+/-- A depth-three alternating formula has bottom fan-in at most `k` iff every bottom clause or term
+has length at most `k`. -/
+theorem bottomFanIn_three_le_iff {k : ℕ} (Fs : AltFormula n 3) :
+    bottomFanIn Fs ≤ k ↔ ∀ F ∈ Fs, ∀ c ∈ F, c.length ≤ k := by
+  simp only [bottomFanIn_le_iff, bottomFanIn_one]
+
+/-- Every alternating formula of depth at least two has strictly more gates than its top fan-in
+(one root gate plus at least one gate per child). -/
+theorem length_lt_size {d : ℕ} (fs : AltFormula n (d + 2)) :
+    fs.length < size fs := by
+  have h : ∀ l : List (AltFormula n (d + 1)), l.length ≤ (l.map size).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons g gs ih =>
+      have hg : 1 ≤ size g := by simp [size]
+      rw [List.length_cons, List.map_cons, List.sum_cons]
+      omega
+  have hfs := h fs
+  change fs.length < 1 + (fs.map size).sum
+  omega
+
 /-- Evaluate an alternating formula with `op` at the root. -/
 def eval : {d : ℕ} → AltOp → AltFormula n d → BitString n → Bool
   | 0, _, l, x => Literal.eval x l
@@ -122,6 +187,23 @@ def neg {d : ℕ} (f : AltFormula n d) : AltFormula n d :=
   | zero => rfl
   | succ d ih => simp [size, mapInputs, List.map_map, Function.comp_def, ih]
 
+/-- Substituting literals for the inputs preserves the bottom fan-in. -/
+@[simp, scoped grind =] theorem bottomFanIn_mapInputs {m d : ℕ} (ρ : Fin n → Literal (Fin m))
+    (f : AltFormula n d) :
+    bottomFanIn (mapInputs ρ f) = bottomFanIn f := by
+  match d with
+  | 0 => rfl
+  | 1 => simp [mapInputs]
+  | d + 2 =>
+    induction f with
+    | nil => rfl
+    | cons g gs ih =>
+      have hcons : mapInputs (d := d + 2) ρ (g :: gs) =
+          mapInputs ρ g :: mapInputs (d := d + 2) ρ gs := rfl
+      rw [hcons, bottomFanIn_add_two, bottomFanIn_add_two, List.foldr_cons, List.foldr_cons,
+        bottomFanIn_mapInputs ρ g]
+      exact congrArg (max _) ih
+
 /-- Evaluating an alternating formula after substituting literals is equivalent to evaluating the
 original formula on the evaluated literals. -/
 theorem eval_mapInputs {m d : ℕ} (ρ : Fin n → Literal (Fin m)) (f : AltFormula n d) (op : AltOp)
@@ -137,6 +219,11 @@ theorem eval_mapInputs {m d : ℕ} (ρ : Fin n → Literal (Fin m)) (f : AltForm
 /-- Negating every input of an alternating formula preserves its size. -/
 @[simp] theorem size_neg {d : ℕ} (f : AltFormula n d) : size (neg f) = size f :=
   size_mapInputs _ f
+
+/-- Negating every input of an alternating formula preserves its bottom fan-in. -/
+@[simp, scoped grind =] theorem bottomFanIn_neg {d : ℕ} (f : AltFormula n d) :
+    bottomFanIn (neg f) = bottomFanIn f :=
+  bottomFanIn_mapInputs _ f
 
 /-- **De Morgan's law**: negating every input and dualizing the root operation negates the
 value. -/
@@ -163,6 +250,18 @@ theorem eval_and_eq_cnf_eval (f : AltFormula n 2) (x : BitString n) :
 normal form. -/
 theorem eval_or_eq_dnf_eval (f : AltFormula n 2) (x : BitString n) :
     eval .or f x = DNF.eval x f :=
+  rfl
+
+/-- An alternating formula of depth three with a disjunction at the root is a disjunction of
+formulas in conjunctive normal form (`Σ₃`). -/
+theorem eval_or_three_eq_any_cnf (Fs : AltFormula n 3) (x : BitString n) :
+    eval .or Fs x = Fs.any fun F => CNF.eval x F :=
+  rfl
+
+/-- An alternating formula of depth three with a conjunction at the root is a conjunction of
+formulas in disjunctive normal form (`Π₃`). -/
+theorem eval_and_three_eq_all_dnf (Gs : AltFormula n 3) (x : BitString n) :
+    eval .and Gs x = Gs.all fun G => DNF.eval x G :=
   rfl
 
 /-! ### Building alternating formulas -/

@@ -150,7 +150,8 @@ structure StateSolution {𝒜 : Type*} [CStarAlgebra 𝒜] [PartialOrder 𝒜] [
 
 /-- Alice's measurements in the strategy of an operator solution are projective. -/
 theorem OperatorSolution.isProjective_eqMeasurement [Fintype V] [DecidableEq V] {𝒜 : Type*}
-    [CStarAlgebra 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] (X : L.OperatorSolution 𝒜) (e : E) :
+    [CStarAlgebra 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Nontrivial 𝒜]
+    (X : L.OperatorSolution 𝒜) (e : E) :
     (X.eqMeasurement e).IsProjective :=
   (Measurement.isProjective_ofCommuting _ _ _ _).map _
 

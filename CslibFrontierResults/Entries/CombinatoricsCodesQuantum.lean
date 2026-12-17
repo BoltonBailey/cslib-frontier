@@ -341,14 +341,14 @@ register_result "shephard-stanley-zonotope-ehrhart-reciprocity-pick" where
     triangles."
 
 register_result "strong-extractor-read-once-width-lower-bound" where
-  title := "Read-once branching-program width lower bound for strong extractors"
+  title := "Source-first standard-order ROBP width lower bound for 1-bit strong extractors"
   topic := "pseudorandomness and derandomization"
   original := true
   sources := [
-    { paper := NisanZuckerman1996,
-      theorem := "Definition 2 (randomness extractor definition; background)",
-      locator := "Author copy Randomness_is_linear_in_space.pdf (UT Austin, 15 pp., SHA-256 \
-        819a1f80), Section 1, p. 2" },
+    { paper := Vadhan2012,
+      theorem := "Definition 6.16 (strong (k, ε)-extractor definition; background)",
+      locator := "Author published PDF pseudorandomness-published-Dec12.pdf (SHA-256 bf2ce542, \
+        Foundations and Trends in TCS 7(1–3), 2012), Section 6.2.1, printed p. 178 / PDF p. 181" },
     { paper := HatamiHoza2024,
       theorem := "Definitions 1.5, 3.7, and 3.8 (standard-order ROBP and seeded extractor \
         definitions; background)",
@@ -356,21 +356,30 @@ register_result "strong-extractor-read-once-width-lower-bound" where
         Section 3.4.1 pp. 89–90" }
   ]
   theorems := [
-    Cslib.BranchingPrograms.rpow_lt_card_state_of_isStrongExtractor_readOnce
+    Cslib.BranchingPrograms.card_div_rpow_lt_card_of_isStrongExtractor_factorization,
+    Cslib.BranchingPrograms.rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce
   ]
-  review := .agentReviewed
-  reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \
-    review). Verified NisanZuckerman1996 \
-    https://www.cs.utexas.edu/~diz/Sub%20Websites/Research/Randomness_is_linear_in_space.pdf \
-    (SHA-256 819a1f80, §1 Def. 2 p. 2) and HatamiHoza2024 \
-    https://williamhoza.com/research/papers/HH/fnt-tcs.pdf (SHA-256 be059bfe, §1.5 Def. 1.5 \
-    p. 17, §3.4.1 Defs. 3.7–3.8 pp. 89–90) as the background definitions; neither paper states \
-    this width lower bound as a numbered theorem, so marked original := true. Verified \
-    ReadOnceProgram, IsStrongExtractor, and rpow_lt_card_state_of_isStrongExtractor_readOnce."
-  scope := "Any source-first ReadOnceProgram over a finite state space computing a strong \
-    (k, eps)-extractor on N-bit sources with eps < 1/2 has strictly more than 2^(N - k) states. \
-    Library-original / folklore pigeonhole consequence of the standard ROBP and strong-extractor \
-    definitions (neither background reference states this bound as a numbered theorem)."
+  review := .recorded
+  reviewNote := "Prior HatamiHoza2024 background definition check by reviewer-t1-1c-shard1 on \
+    2026-12-11 at commit 6234d7e3c21 (https://williamhoza.com/research/papers/HH/fnt-tcs.pdf, \
+    SHA-256 be059bfe, §1.5 Def. 1.5 p. 17, §3.4.1 Defs. 3.7–3.8 pp. 89–90). Author checked \
+    Vadhan2012 author published PDF (SHA-256 bf2ce542, §6.2.1 Def. 6.16, printed p. 178 / PDF \
+    p. 181) for the strong-extractor definition (replacing NisanZuckerman1996, which defines weak \
+    seeded extractors). Generalized one-way factorization theorem, source-first ROBP corollary \
+    rename, and updated citation await independent non-author PR delta review; not human review."
+  scope := "Factors out the general one-way communication / factorization row-count lower bound \
+    (card_div_rpow_lt_card_of_isStrongExtractor_factorization): if a strong (k, eps)-extractor \
+    ext : Input -> Seed -> Output over finite nonempty types with eps < 1 - 1 / |Output| factors \
+    as ext x s = g (st x) s through a finite state space S, then |Input| / 2^k < |S| (using no \
+    read-once constraint within Input or Seed). Specializes to any source-first standard-order \
+    ReadOnceProgram (N + r) S Bool reading N source bits before r seed bits (Fin.append x s) and \
+    computing a 1-bit (Bool) strong (k, eps)-extractor with eps < 1/2, yielding 2^(N - k) < |S| \
+    (rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce; source-first ordering is \
+    essential because seed-first ROBPs need only remember the seed). Both statements hold for all \
+    k : Real, with non-vacuous regime 0 < k <= log_2 |Input| (0 < k <= N for BitString N) and \
+    2 <= |Output| (k > log_2 |Input| makes IsStrongExtractor vacuous; k <= 0 or |Output| = 1 makes \
+    IsStrongExtractor and eps < 1 - 1 / |Output| contradictory). Library-original / folklore \
+    pigeonhole consequence of the background definitions."
 
 register_result "gaussian-poincare-and-smooth-max-bounds" where
   title := "Gaussian Poincaré inequality and smooth-max Gaussian bounds"

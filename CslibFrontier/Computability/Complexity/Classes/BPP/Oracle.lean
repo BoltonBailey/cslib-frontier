@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP
+public import CslibFrontier.Computability.Complexity.Classes.Operators
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.BPP.Internal.OracleSim
@@ -25,8 +26,10 @@ import CslibFrontier.Tactic.RealizePPT
 `ComputableInPolyTimeWithOracle A`, mirroring `PWithOracle`, `NPWithOracle`, and `PPWithOracle`
 [Arora and Barak, Sections 3.4 & 7.1][AroraBarak09].
 
-Ignoring the random tape embeds `P^A ⊆ BPP^A` (`Cslib.Complexity.PWithOracle_subset_BPPWithOracle`),
-and ignoring the oracle embeds `BPP ⊆ BPP^A` (`Cslib.Complexity.BPP_subset_BPPWithOracle`).
+The bounded-error operator on `P^A` coincides with `BPP^A` (`Cslib.Complexity.BPOp_PWithOracle`),
+relativizing `Cslib.Complexity.BPOp_P`. Ignoring the random tape embeds `P^A ⊆ BPP^A`
+(`Cslib.Complexity.PWithOracle_subset_BPPWithOracle`), and ignoring the oracle embeds
+`BPP ⊆ BPP^A` (`Cslib.Complexity.BPP_subset_BPPWithOracle`).
 For Zachos's lowness theorem `BPP^{BPP} = BPP` (`Cslib.Complexity.BPPWithOracle_eq_BPP`)
 [Zachos1988], [AroraBarak09]: given `A ∈ BPP encBits` and `L ∈ BPPWithOracle A enc`, extract the
 deterministic finite oracle machine behind the `BPP^A` verifier via
@@ -44,6 +47,7 @@ amplifies back to `BPP` via `Cslib.Complexity.boundedErrorAt_repeatMajority_sq`.
 
 ## Main results
 
+* `Cslib.Complexity.BPOp_PWithOracle`: `BP·P^A = BPP^A`.
 * `Cslib.Complexity.PWithOracle_subset_BPPWithOracle`: `P^A ⊆ BPP^A`.
 * `Cslib.Complexity.BPP_subset_BPPWithOracle`: `BPP ⊆ BPP^A` for every oracle `A`.
 * `Cslib.Complexity.BPPWithOracle_eq_BPP`: Zachos (1988) lowness `BPP^A = BPP` for `A ∈ BPP`.
@@ -71,6 +75,25 @@ replaced by `ComputableInPolyTimeWithOracle A`, as `PWithOracle` relativizes `P`
   {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
     ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
       DecidesWithBoundedError enc p V L}
+
+/-- **`BP·P^A = BPP^A`**: deciding with bounded error by a polynomial-time oracle verifier is
+deciding with bounded error by membership in a problem in `P^A`, relativizing
+`Cslib.Complexity.BPOp_P`. -/
+theorem BPOp_PWithOracle {A : Set (List Bool)} {enc : α ↪ List Bool} :
+    BPOp enc (PWithOracle A (encProd enc encBits)) = BPPWithOracle A enc := by
+  classical
+  ext L
+  constructor
+  · rintro ⟨p, L', ⟨f, hf, hL'⟩, h⟩
+    refine ⟨p, f, hf, ?_⟩
+    convert h using 1
+    funext x
+    simp only [hL' x, Bool.decide_eq_true]
+  · rintro ⟨p, V, hV, h⟩
+    refine ⟨p, {x | V x = true}, ⟨V, hV, fun _ => Iff.rfl⟩, ?_⟩
+    convert h using 1
+    funext x
+    simp only [Set.mem_ofPred_eq, Bool.decide_eq_true]
 
 /-- **`P^A ⊆ BPP^A`**: a deterministic oracle decider is a bounded-error oracle verifier ignoring
 its random string, of length `0`. -/

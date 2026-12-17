@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
+public import Cslib.Computability.Automata.DA.ToNA
 public import Cslib.Computability.Languages.OmegaRegularLanguage
+public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fintype.Card
-import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 import CslibFrontier.Computability.Automata.Omega.McNaughton
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Lattice.Fold
@@ -28,8 +29,9 @@ compilation from deterministic Muller automata to deterministic max-parity autom
 [GurevichHarrington1982, Thomas1990, Thomas1997]:
 
 1. **Deterministic acceptance conditions extending `Cslib.Automata.DA`:** `DA.Parity` and
-   `DA.Streett` complementing upstream `DA.Buchi`, `DA.Muller`, and `DA.Rabin`, with direct
-   complementation (`DA.Parity.compl`) and acceptance-condition conversions
+   `DA.Streett` complementing upstream `DA.Buchi`, `DA.Muller`, and `DA.Rabin`, with canonical
+   nondeterministic embeddings (`DA.Parity.toNAParity`, `DA.Streett.toNAStreett`), direct
+   complementation (`DA.Parity.compl`), and acceptance-condition conversions
    (`DA.Streett.toMuller`, `DA.Parity.toRabin`, `DA.Parity.toStreett`).
 2. **Latest Appearance Record (`DA.LARState`, `DA.Muller.toParity`):** compiles any finite-state
    deterministic Muller automaton to an equivalent deterministic max-parity automaton on
@@ -44,12 +46,16 @@ compilation from deterministic Muller automata to deterministic max-parity autom
 ## Main definitions
 
 * `Cslib.Automata.DA.Parity`, `Cslib.Automata.DA.Streett`: deterministic max-parity and Streett
-  ω-automata with `ωAcceptor` instances.
+  ω-automata with `ωAcceptor` instances and nondeterministic embeddings `DA.Parity.toNAParity`,
+  `DA.Streett.toNAStreett`.
 * `Cslib.Automata.DA.LARState`, `Cslib.Automata.DA.Muller.toParity`: Latest Appearance Record state
   structure and compilation from deterministic Muller to deterministic max-parity automata.
 
 ## Main results
 
+* `Cslib.Automata.DA.Parity.toNAParity_language_eq`,
+  `Cslib.Automata.DA.Streett.toNAStreett_language_eq`: language preservation of the
+  deterministic-to-nondeterministic embeddings into `NA.Parity` and `NA.Streett`.
 * `Cslib.Automata.DA.Parity.compl_language_eq`: direct complementation of finite-state
   deterministic max-parity automata.
 * `Cslib.Automata.DA.Parity.toRabin_language_eq`, `Cslib.Automata.DA.Parity.toStreett_language_eq`,
@@ -91,11 +97,25 @@ namespace Parity
 
 /-- An infinite run of a deterministic max-parity automaton is accepting iff some even priority
 occurs infinitely often and dominates all priorities eventually. -/
-@[simp]
+@[simp, scoped grind =]
 instance {State Symbol : Type*} : ωAcceptor (Parity State Symbol) Symbol where
   Accepts a xs :=
     ∃ p : ℕ, Even p ∧ (∃ᶠ k in atTop, a.prio (a.run xs k) = p) ∧
       (∀ᶠ k in atTop, a.prio (a.run xs k) ≤ p)
+
+/-- View a deterministic max-parity automaton as a nondeterministic max-parity automaton. -/
+@[expose, scoped grind =]
+def toNAParity {State Symbol : Type*} (P : Parity State Symbol) : NA.Parity State Symbol where
+  toNA := P.toNA
+  prio := P.prio
+
+/-- `P.toNAParity` accepts the exact ω-language of `P`. -/
+@[simp, scoped grind =]
+theorem toNAParity_language_eq {State Symbol : Type*} (P : Parity State Symbol) :
+    language P.toNAParity = language P := by
+  apply ωLanguage.mem_ext
+  intro xs
+  simp only [ωAcceptor.mem_language, ωAcceptor.Accepts, toNAParity, DA.toNA_run, exists_eq_left']
 
 end Parity
 
@@ -109,10 +129,24 @@ namespace Streett
 
 /-- An infinite run of a deterministic Streett automaton is accepting iff every pair `(req, grant)`
 visits `grant` infinitely often whenever it visits `req` infinitely often. -/
-@[simp]
+@[simp, scoped grind =]
 instance {State Symbol : Type*} : ωAcceptor (Streett State Symbol) Symbol where
   Accepts a xs :=
     ∀ p ∈ a.pairs, (∃ᶠ k in atTop, a.run xs k ∈ p.1) → (∃ᶠ k in atTop, a.run xs k ∈ p.2)
+
+/-- View a deterministic Streett automaton as a nondeterministic Streett automaton. -/
+@[expose, scoped grind =]
+def toNAStreett {State Symbol : Type*} (S : Streett State Symbol) : NA.Streett State Symbol where
+  toNA := S.toNA
+  pairs := S.pairs
+
+/-- `S.toNAStreett` accepts the exact ω-language of `S`. -/
+@[simp, scoped grind =]
+theorem toNAStreett_language_eq {State Symbol : Type*} (S : Streett State Symbol) :
+    language S.toNAStreett = language S := by
+  apply ωLanguage.mem_ext
+  intro xs
+  simp only [ωAcceptor.mem_language, ωAcceptor.Accepts, toNAStreett, DA.toNA_run, exists_eq_left']
 
 end Streett
 

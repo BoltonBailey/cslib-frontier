@@ -51,8 +51,9 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 
 * `ZLattice.CoarseDichotomy.slack`: the tensor-space slack operator `I - Q - I ⊗ Z`.
 * `ZLattice.CoarseDichotomy.Primal`, `ZLattice.CoarseDichotomy.Dual`: primal and dual certificates
-  of Proposition 7.3.
-* `ZLattice.CoarseDichotomy.projZ`: Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`.
+  of Proposition 7.3 (requiring `Q.IsHermitian`).
+* `ZLattice.CoarseDichotomy.projZ`: Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`
+  (evaluating to `0` at `n = 0`).
 * `ZLattice.CoarseDichotomy.ups`, `ZLattice.CoarseDichotomy.stretch`: the partial-trace operator
   `Υ = tr₂((I - Q - I ⊗ Z)₊)` and stretch matrix `I + (I - b_*⁻¹ Υ)₊`.
 * `ZLattice.CoarseDichotomy.aboveEigenspace`, `ZLattice.CoarseDichotomy.ExpandsOn`,
@@ -62,7 +63,7 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 ## Main results
 
 * `ZLattice.CoarseDichotomy.projZ_spec`, `ZLattice.CoarseDichotomy.projZ_closest`: optimality and
-  non-expansiveness of the Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`.
+  non-expansiveness of the Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}` for all `n : ℕ`.
 * `ZLattice.CoarseDichotomy.regret_le`, `ZLattice.CoarseDichotomy.primal_of_regret`,
   `ZLattice.CoarseDichotomy.subgradient_method`, `ZLattice.CoarseDichotomy.prop_dichotomy`:
   projected subgradient regret bound and Proposition 7.3.
@@ -85,10 +86,10 @@ In the dual case, forming `Υ = tr₂((I - Q - I ⊗ Z)₊)` and the stretch ope
 
 public section
 
-namespace ZLattice.CoarseDichotomy
-
 open Matrix Finset Real Cslib.Quantum
 open scoped MatrixOrder Kronecker InnerProductSpace
+
+namespace ZLattice.CoarseDichotomy
 
 /-! ### Parameters and partial traces -/
 
@@ -382,9 +383,12 @@ section Dichotomy
 variable {n f h : ℕ} {Q S P : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ}
 variable {X Z : Matrix (Fin f) (Fin f) ℝ}
 
-/-- Primal certificate of Proposition 7.3: an operator `0 ⪯ S ⪯ I` on `ℝⁿ ⊗ ℝᶠ` with bounded
-first-system partial trace `tr₁ S ⪯ 2 f I` and pairing `tr((I - Q) S) ≥ Ψ / 2`. -/
+/-- Primal certificate of Proposition 7.3: for a Hermitian operator `Q` on `ℝⁿ ⊗ ℝᶠ`, an operator
+`0 ⪯ S ⪯ I` with bounded first-system partial trace `tr₁ S ⪯ 2 f I` and pairing
+`tr((I - Q) S) ≥ Ψ / 2`. -/
 structure Primal (h : ℕ) (Q S : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) : Prop where
+  /-- `Q` is Hermitian (symmetric). -/
+  q_herm : Q.IsHermitian
   /-- `S` is positive semidefinite. -/
   psd : S.PosSemidef
   /-- `S ≤ I` in the Loewner order. -/
@@ -394,48 +398,117 @@ structure Primal (h : ℕ) (Q S : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) 
   /-- `S` achieves at least half the dichotomy gap against `I - Q`. -/
   big : (dichotomyGap f h : ℝ) / 2 ≤ ((1 - Q) * S).trace
 
-/-- Dual certificate of Proposition 7.3: an operator `Z ⪰ 0` on `ℝᶠ` with
-`f tr Z + tr((I - Q - I ⊗ Z)₊) ≤ Ψ`. Note that `(slack Q Z)⁺` is `CFC.posPart`, which evaluates to
-`0` on non-Hermitian inputs; theorems consuming `Dual` assume `Q.PosSemidef` (so `slack Q Z` is
-Hermitian). -/
+/-- Dual certificate of Proposition 7.3: for a Hermitian operator `Q` on `ℝⁿ ⊗ ℝᶠ`, an operator
+`Z ⪰ 0` on `ℝᶠ` with `f tr Z + tr((I - Q - I ⊗ Z)₊) ≤ Ψ`. Requiring `Q.IsHermitian` ensures that
+`slack Q Z` is Hermitian so `(slack Q Z)⁺` is its genuine spectral positive part rather than the
+`0` fallback of `CFC.posPart` on non-Hermitian inputs. -/
 structure Dual (h : ℕ) (Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ)
     (Z : Matrix (Fin f) (Fin f) ℝ) : Prop where
+  /-- `Q` is Hermitian (symmetric). -/
+  q_herm : Q.IsHermitian
   /-- `Z` is positive semidefinite. -/
   psd : Z.PosSemidef
   /-- The dual objective `f tr Z + tr((I - Q - I ⊗ Z)₊)` is at most the dichotomy gap `Ψ`. -/
   small : (f : ℝ) * Z.trace + (slack Q Z)⁺.trace ≤ dichotomyGap f h
 
-/-- The Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`. -/
+/-- The Frobenius projection onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`. At `n = 0`, the feasible set is `{0}`,
+so `projZ 0 X = 0`. -/
 @[expose] noncomputable def projZ (n : ℕ) (X : Matrix (Fin f) (Fin f) ℝ) :
     Matrix (Fin f) (Fin f) ℝ :=
-  (max 1 (√((X⁺)ᵀ * X⁺).trace / (2 * n)))⁻¹ • X⁺
+  if n = 0 then 0 else (max 1 (√((X⁺)ᵀ * X⁺).trace / (2 * n)))⁻¹ • X⁺
+
+end Dichotomy
+
+end ZLattice.CoarseDichotomy
+
+section CoarseDichotomyAPI
+
+open ZLattice.CoarseDichotomy
+
+namespace Cslib.ForMathlib.ZLattice.CoarseDichotomy
+
+/-- At `n = 0`, the feasible set `{Z ⪰ 0 | ‖Z‖_F ≤ 0}` is `{0}`, so `projZ 0 X = 0`. -/
+@[simp, scoped grind =]
+theorem projZ_zero {f : ℕ} (X : Matrix (Fin f) (Fin f) ℝ) : projZ 0 X = 0 := by
+  simp [projZ]
+
+/-- Projecting the zero matrix onto `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}` yields `0` for every `n`. -/
+@[simp, scoped grind =]
+theorem projZ_zero_matrix {f : ℕ} (n : ℕ) : projZ n (0 : Matrix (Fin f) (Fin f) ℝ) = 0 := by
+  simp [projZ, CFC.posPart_zero]
+
+/-- Explicit scaling formula for `projZ n X` when `n ≠ 0`. -/
+@[scoped grind =]
+theorem projZ_of_ne_zero {f n : ℕ} (hn : n ≠ 0) (X : Matrix (Fin f) (Fin f) ℝ) :
+    projZ n X = (max 1 (√((X⁺)ᵀ * X⁺).trace / (2 * n)))⁻¹ • X⁺ := by
+  simp [projZ, hn]
+
+/-- Every `Dual` certificate implies that `slack Q Z` is Hermitian, so `(slack Q Z)⁺` is its
+spectral positive part rather than the `0` fallback of `CFC.posPart`. -/
+theorem isHermitian_slack_of_dual {n f h : ℕ} {Q : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ}
+    {Z : Matrix (Fin f) (Fin f) ℝ} (hZ : Dual h Q Z) : (slack Q Z).IsHermitian :=
+  isHermitian_slack hZ.q_herm hZ.psd.isHermitian
+
+end Cslib.ForMathlib.ZLattice.CoarseDichotomy
+
+end CoarseDichotomyAPI
+
+namespace ZLattice.CoarseDichotomy
+
+section Dichotomy
+
+variable {n f h : ℕ} {Q S P : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ}
+variable {X Z : Matrix (Fin f) (Fin f) ℝ}
 
 private theorem posSemidef_projZ (n : ℕ) (X : Matrix (Fin f) (Fin f) ℝ) :
-    (projZ n X).PosSemidef :=
-  (Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg X)).smul (by positivity)
+    (projZ n X).PosSemidef := by
+  by_cases hn : n = 0
+  · subst hn
+    rw [Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_zero]
+    exact Matrix.PosSemidef.zero
+  · rw [Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_of_ne_zero hn]
+    exact (Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg X)).smul (by positivity)
 
-private theorem frob_projZ_le (hn : 0 < n) (X : Matrix (Fin f) (Fin f) ℝ) :
+private theorem frob_projZ_le (n : ℕ) (X : Matrix (Fin f) (Fin f) ℝ) :
     √((projZ n X)ᵀ * projZ n X).trace ≤ 2 * n := by
+  by_cases hn : n = 0
+  · subst hn
+    simp [Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_zero]
+  have hn_pos : 0 < n := Nat.pos_of_ne_zero hn
   set t := max (1 : ℝ) (√((X⁺)ᵀ * X⁺).trace / (2 * n))
   have ht : 0 < t := by positivity
   have hn' : (0 : ℝ) < 2 * n := by positivity
   have htr : ((projZ n X)ᵀ * projZ n X).trace = (t⁻¹) ^ 2 * ((X⁺)ᵀ * X⁺).trace := by
-    simp only [projZ, Matrix.transpose_smul, Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul,
-      smul_eq_mul, sq]
+    simp only [Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_of_ne_zero hn, Matrix.transpose_smul,
+      Matrix.smul_mul, Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul, sq, t]
     ring
   rw [htr, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (inv_nonneg.mpr ht.le),
     inv_mul_le_iff₀ ht, ← div_le_iff₀ hn']
   exact le_max_right 1 _
 
-private theorem projZ_pythagoras (hn : 0 < n) (hX : X.IsHermitian) (hZ : Z.PosSemidef)
+private theorem projZ_pythagoras (hX : X.IsHermitian) (hZ : Z.PosSemidef)
     (hZ' : √(Zᵀ * Z).trace ≤ 2 * n) :
     ((X - projZ n X)ᵀ * (X - projZ n X)).trace + ((projZ n X - Z)ᵀ * (projZ n X - Z)).trace ≤
       ((X - Z)ᵀ * (X - Z)).trace := by
+  by_cases hn : n = 0
+  · subst hn
+    have hZ0 : Z = 0 := by
+      have hsqrt0 : √(Zᵀ * Z).trace = 0 :=
+        le_antisymm (by simpa using hZ') (Real.sqrt_nonneg _)
+      have htr0 : (Zᵀ * Z).trace = 0 :=
+        (Real.sqrt_eq_zero (trace_transpose_mul_self_nonneg Z)).mp hsqrt0
+      exact Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp
+        (by simpa [Matrix.conjTranspose_eq_transpose_of_trivial] using htr0)
+    simp [Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_zero, hZ0]
+  have hn_pos : 0 < n := Nat.pos_of_ne_zero hn
   set t := max (1 : ℝ) (√((X⁺)ᵀ * X⁺).trace / (2 * n)) with ht_def
   set p := projZ n X
+  have hp_eq : p = t⁻¹ • X⁺ := Cslib.ForMathlib.ZLattice.CoarseDichotomy.projZ_of_ne_zero hn X
   have hp : p.PosSemidef := posSemidef_projZ n X
   have ht : 0 < t := by positivity
-  have hXpos : X⁺ = t • p := (smul_inv_smul₀ ht.ne' _).symm
+  have hXpos : X⁺ = t • p := by
+    rw [hp_eq]
+    exact (smul_inv_smul₀ ht.ne' _).symm
   have hself : (X * p).trace = t * (pᵀ * p).trace := by
     refine mul_left_cancel₀ ht.ne' ?_
     have hmul := congrArg Matrix.trace (isHermitian_mul_posPart hX)
@@ -472,16 +545,17 @@ private theorem projZ_pythagoras (hn : 0 < n) (hX : X.IsHermitian) (hZ : Z.PosSe
     frobSq_sub_eq hX hZ.isHermitian]
   linarith
 
-/-- Non-expansiveness and feasibility of `projZ n X` on `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`. -/
-theorem projZ_spec (hn : 0 < n) (hX : X.IsHermitian) :
+/-- Non-expansiveness and feasibility of `projZ n X` on `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}` for all `n : ℕ`
+(including `n = 0`, where the feasible set is `{0}`). -/
+theorem projZ_spec (hX : X.IsHermitian) :
     (projZ n X).PosSemidef ∧ √((projZ n X)ᵀ * projZ n X).trace ≤ 2 * n ∧
       ∀ Z : Matrix (Fin f) (Fin f) ℝ, Z.PosSemidef → √(Zᵀ * Z).trace ≤ 2 * n →
         ((projZ n X - Z)ᵀ * (projZ n X - Z)).trace ≤ ((X - Z)ᵀ * (X - Z)).trace := by
-  refine ⟨posSemidef_projZ n X, frob_projZ_le hn X, fun Z hZ hZ' => ?_⟩
-  linarith [projZ_pythagoras hn hX hZ hZ', trace_transpose_mul_self_nonneg (X - projZ n X)]
+  refine ⟨posSemidef_projZ n X, frob_projZ_le n X, fun Z hZ hZ' => ?_⟩
+  linarith [projZ_pythagoras hX hZ hZ', trace_transpose_mul_self_nonneg (X - projZ n X)]
 
 /-- `projZ n X` is strictly closer to `X` than any other point of `{Z ⪰ 0 | ‖Z‖_F ≤ 2 n}`. -/
-theorem projZ_closest (hn : 0 < n) (hX : X.IsHermitian) (hZ : Z.PosSemidef)
+theorem projZ_closest (hX : X.IsHermitian) (hZ : Z.PosSemidef)
     (hZ' : √(Zᵀ * Z).trace ≤ 2 * n) (hne : Z ≠ projZ n X) :
     ((X - projZ n X)ᵀ * (X - projZ n X)).trace < ((X - Z)ᵀ * (X - Z)).trace := by
   have hpos : 0 < ((projZ n X - Z)ᵀ * (projZ n X - Z)).trace := by
@@ -489,7 +563,7 @@ theorem projZ_closest (hn : 0 < n) (hX : X.IsHermitian) (hZ : Z.PosSemidef)
     have hzero : projZ n X - Z = 0 := Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp
       (by simpa [Matrix.conjTranspose_eq_transpose_of_trivial] using h0.symm)
     exact (sub_eq_zero.mp hzero).symm
-  linarith [projZ_pythagoras hn hX hZ hZ']
+  linarith [projZ_pythagoras hX hZ hZ']
 
 /-- The subgradient `Δ(P) = f I - tr₁ P` of the dual objective. -/
 @[expose] def subgrad (P : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) :
@@ -567,7 +641,7 @@ private theorem primal_of_forall (hn : 0 < n) (hf : 0 < f) (hh : 0 < h) (hQ : Q.
     (hlarge : ∀ Z : Matrix (Fin f) (Fin f) ℝ, Z.PosSemidef → √(Zᵀ * Z).trace ≤ 2 * n →
       (dichotomyGap f h : ℝ) / 2 ≤ ((1 - Q) * S).trace + (Z * subgrad S).trace) :
     Primal h Q S := by
-  refine ⟨hS, hS1, ?_, by simpa using hlarge 0 Matrix.PosSemidef.zero (by simp)⟩
+  refine ⟨hQ.isHermitian, hS, hS1, ?_, by simpa using hlarge 0 Matrix.PosSemidef.zero (by simp)⟩
   have hT := (posSemidef_partialTraceLeft_real hS).isHermitian
   rw [hT.le_smul_one_iff_eigenvalues_le]
   intro i
@@ -718,7 +792,7 @@ private theorem mean_regret_le (hf : 0 < f) (hfn : f ≤ n) {l : ℕ} (hl : 0 < 
   have hcloser (i) : ((Zs (i + 1) - Y)ᵀ * (Zs (i + 1) - Y)).trace ≤
       ((Zs i - c • subgrad (Ps i) - Y)ᵀ * (Zs i - c • subgrad (Ps i) - Y)).trace + 0 := by
     rw [add_zero, step i]
-    exact (projZ_spec (hf.trans_le hfn)
+    exact (projZ_spec
       ((hsymm i).sub (isHermitian_smul (isHermitian_subgrad (hP i).1) c))).2.2 Y hY hY'
   have hreg := regret_le hfn h₀ (l := l) (fun i _ => hsymm i) (fun i _ => hP i) hY.isHermitian
     (ξ := 0) fun i _ => hcloser i
@@ -766,7 +840,8 @@ theorem subgradient_method (hf : 0 < f) (hfn : f ≤ n) (hh : 0 < h) (hQ : Q.Pos
   refine primal_of_regret (hf.trans_le hfn) hf hh hQ hl_pos (fun i => Ps i) (fun i => Zs i)
     (fun i => hP i) (a := 1) (b := 1 / 4) (by norm_num) eqP (fun i => ?_) fun Y hY hY' => ?_
   · rw [one_mul]
-    exact le_of_not_ge fun hle => hnoDual ⟨i, i.isLt, posSemidef_subgradIter h₀ step i, hle⟩
+    exact le_of_not_ge fun hle =>
+      hnoDual ⟨i, i.isLt, hQ.isHermitian, posSemidef_subgradIter h₀ step i, hle⟩
   · have hmean := mean_regret_le hf hfn hl_pos h₀ step hP hY hY'
     have hsqrt : 8 * (n : ℝ) ^ 2 * √f / dichotomyGap f h ≤ √l := Real.le_sqrt_of_sq_le hl
     have hbound : 2 * (n : ℝ) ^ 2 * √f / √l ≤ 1 / 4 * dichotomyGap f h := by
@@ -796,8 +871,8 @@ theorem prop_dichotomy (hf : 0 < f) (hh : 0 < h) (hQ : Q.PosSemidef) :
   · have hspec := posProj_spec hQ.isHermitian Matrix.isHermitian_zero
     have hslack0 : slack Q 0 = 1 - Q := by simp [slack]
     rcases le_or_gt (slack Q 0)⁺.trace (dichotomyGap f h) with hle | hgt
-    · exact Or.inr ⟨0, Matrix.PosSemidef.zero, by simpa using hle⟩
-    · refine Or.inl ⟨posProj Q 0, hspec.1.1, hspec.1.2, ?_, ?_⟩
+    · exact Or.inr ⟨0, hQ.isHermitian, Matrix.PosSemidef.zero, by simpa using hle⟩
+    · refine Or.inl ⟨posProj Q 0, hQ.isHermitian, hspec.1.1, hspec.1.2, ?_, ?_⟩
       · have htr := partialTraceLeft_le hspec.1.2
         rw [Fintype.card_fin] at htr
         exact htr.trans (smul_le_smul_of_nonneg_right (by cast_linarith)
@@ -1156,7 +1231,7 @@ private theorem Dual.dot_le_of_ups_quad_le (hZ : Dual h Q Z) (hf : 0 < f) (hh : 
   set Y := (slack Q Z)⁺
   have hYpsd : Y.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.posPart_nonneg _)
   have hYle1 : Y ≤ 1 := by
-    have hS := isHermitian_slack hQ.isHermitian hZ.psd.isHermitian
+    have hS := Cslib.ForMathlib.ZLattice.CoarseDichotomy.isHermitian_slack_of_dual hZ
     have hSle1 : slack Q Z ≤ (1 : ℝ) • (1 : Matrix (Fin n × Fin f) (Fin n × Fin f) ℝ) := by
       rw [one_smul, slack, sub_sub]
       exact sub_le_self _ (Matrix.nonneg_iff_posSemidef.mpr
@@ -1485,7 +1560,8 @@ private example :
   have hceil : flatDim 1 8 = 1 := by
     rw [flatDim]
     exact Nat.ceil_eq_iff (by norm_num) |>.mpr ⟨by norm_num, by norm_num⟩
-  refine ⟨⟨Matrix.PosSemidef.one, le_rfl, ?_, ?_⟩, ⟨Matrix.PosSemidef.zero, ?_⟩⟩
+  refine ⟨⟨Matrix.isHermitian_zero, Matrix.PosSemidef.one, le_rfl, ?_, ?_⟩,
+    ⟨Matrix.isHermitian_one, Matrix.PosSemidef.zero, ?_⟩⟩
   · have htr : partialTraceLeft (1 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ) =
         (2 * (1 : ℕ) : ℝ) • (1 : Matrix (Fin 1) (Fin 1) ℝ) := by
       ext a b
@@ -1499,18 +1575,7 @@ private example :
     norm_num [dichotomyGap, hceil, tt]
   · have hslack : slack (1 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ) 0 = 0 := by
       simp [slack]
-    have hpos0 : ((0 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ)⁺).trace = 0 := by
-      have h0 : (0 : Matrix (Fin 2 × Fin 1) (Fin 2 × Fin 1) ℝ).IsHermitian :=
-        Matrix.isHermitian_zero
-      rw [posPart_eq_cfc]
-      have htr := h0.re_trace_cfc (fun x : ℝ => max x 0)
-      rw [RCLike.re_to_real] at htr
-      rw [htr]
-      exact Finset.sum_eq_zero fun i _ => by
-        have he : h0.eigenvalues i = 0 := by
-          simpa using h0.eigenvalues_eq i
-        simp [he]
-    rw [hslack, hpos0]
+    rw [hslack, CFC.posPart_zero]
     norm_num [dichotomyGap, hceil, tt]
 
 /-- Non-vacuity of `minNormalizedDet_le_rowLattice_mul_transpose` on `ℤ²` with `P = diag(2, 1)`. -/

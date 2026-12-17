@@ -1369,8 +1369,7 @@ theorem IsRegular.iff_da_rabin {Symbol : Type*} {p : ωLanguage Symbol} :
       rw [hbot]
       exact bot_eq_da_rabin Symbol
   · rintro ⟨State, hfin, da, rfl⟩
-    rw [← da.toMuller_language_eq, ← da.toMuller.toNAMuller_language_eq]
-    exact IsRegular.iff_na_muller.mpr ⟨State, hfin, da.toMuller.toNAMuller, rfl⟩
+    exact IsRegular.iff_na_rabin.mpr ⟨State, hfin, da.toNARabin, da.toNARabin_language_eq⟩
 
 /-- **McNaughton's theorem** [McNaughton1966, Safra1988, Thomas1990, Thomas1997]:
 an ω-language over any alphabet `Symbol : Type*` is ω-regular if and only if it is accepted by a

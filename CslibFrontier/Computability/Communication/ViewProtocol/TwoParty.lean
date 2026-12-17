@@ -33,14 +33,24 @@ directly from the unified `ViewProtocol` infrastructure without duplicating proo
   `Cslib.Communication.Protocol.ofViewProtocol`,
   `Cslib.Communication.Protocol.viewProtocolEquiv`: equivalence between `Protocol X Y Z` and
   `ViewProtocol (TwoPartyView X Y) Z`.
+* `Cslib.Communication.PublicCoin.toViewProtocol`,
+  `Cslib.Communication.PublicCoin.ofViewProtocol`: transport between two-party public-coin
+  protocols and `ViewProtocol.PublicCoin (TwoPartyView X Y) Z`.
 
 ## Main results
 
 * `Cslib.Communication.Protocol.run_toViewProtocol`,
   `Cslib.Communication.Protocol.depth_toViewProtocol`,
   `Cslib.Communication.Protocol.leafCount_toViewProtocol`,
-  `Cslib.Communication.Protocol.distributionalError_toViewProtocol`: preservation of semantics and
-  cost across the equivalence.
+  `Cslib.Communication.Protocol.distributionalError_toViewProtocol`,
+  `Cslib.Communication.Protocol.ecomplexity_eq_viewProtocol`: preservation of deterministic
+  semantics, cost, and complexity across the equivalence.
+* `Cslib.Communication.PublicCoin.depth_toViewProtocol`,
+  `Cslib.Communication.PublicCoin.errorProb_toViewProtocol`,
+  `Cslib.Communication.PublicCoin.solves_toViewProtocol_iff`,
+  `Cslib.Communication.PublicCoin.ecomplexity_eq_viewProtocol`,
+  `Cslib.Communication.PublicCoin.ecomplexityFun_eq_viewProtocol`: preservation of public-coin
+  depth, error probability, solving, and complexity across the equivalence.
 * `Cslib.Communication.sum_viewCylinder_twoPartyView`,
   `Cslib.Communication.sum_rect_eq_sum_viewCylinder_twoPartyView`: correspondence between
   combinatorial rectangles `A ×ˢ B` and view cylinders of `twoPartyView`.
@@ -141,7 +151,124 @@ variable {X : Type u} {Y : Type v} {Z : Type w}
   simp only [ViewProtocol.distributionalError_eq, distributionalError, PMF.errorProb,
     run_toViewProtocol]
 
+/-- Two-party deterministic `ecomplexity` agrees with `ViewProtocol.ecomplexity` under
+`twoPartyView`. -/
+theorem ecomplexity_eq_viewProtocol (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) :
+    ecomplexity R A B = ViewProtocol.ecomplexity twoPartyView (fun q z => R q.1 q.2 z) (A ×ˢ B) :=
+  le_antisymm
+    (ViewProtocol.le_ecomplexity_iff.mpr fun p hp =>
+      (ecomplexity_le_depth (p := ofViewProtocol p) fun x hx y hy => by
+        rw [run_ofViewProtocol]; exact hp (x, y) ⟨hx, hy⟩).trans_eq (by rw [depth_ofViewProtocol]))
+    (le_ecomplexity_iff.mpr fun p hp =>
+      (ViewProtocol.ecomplexity_le_depth (p := p.toViewProtocol) fun ⟨x, y⟩ ⟨hx, hy⟩ => by
+        rw [run_toViewProtocol]; exact hp x hx y hy).trans_eq (by rw [depth_toViewProtocol]))
+
+/-- Two-party deterministic `ecomplexityFun` agrees with `ViewProtocol.ecomplexityFun` under
+`twoPartyView`. -/
+theorem ecomplexityFun_eq_viewProtocol (f : X → Y → Z) :
+    ecomplexityFun f = ViewProtocol.ecomplexityFun twoPartyView fun q => f q.1 q.2 := by
+  simp only [ecomplexityFun, ecomplexity_eq_viewProtocol, Set.univ_prod_univ,
+    ViewProtocol.ecomplexityFun]
+
 end Protocol
+
+namespace PublicCoin
+
+variable {X : Type u} {Y : Type v} {Z : Type w}
+
+/-- Embed a two-party public-coin protocol as a view-indexed public-coin protocol over
+`TwoPartyView X Y`. -/
+@[expose] noncomputable def toViewProtocol (μ : PublicCoin X Y Z) :
+    ViewProtocol.PublicCoin (TwoPartyView X Y) Z :=
+  μ.map Protocol.toViewProtocol
+
+/-- Recover a two-party public-coin protocol from a view-indexed public-coin protocol over
+`TwoPartyView X Y`. -/
+@[expose] noncomputable def ofViewProtocol (μ : ViewProtocol.PublicCoin (TwoPartyView X Y) Z) :
+    PublicCoin X Y Z :=
+  μ.map Protocol.ofViewProtocol
+
+@[simp] theorem depth_toViewProtocol (μ : PublicCoin X Y Z) :
+    μ.toViewProtocol.depth = μ.depth :=
+  le_antisymm
+    (ViewProtocol.PublicCoin.depth_le_iff.mpr fun p' hp' => by
+      obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp'
+      rw [p.depth_toViewProtocol]
+      exact depth_le_depth hp)
+    (depth_le_iff.mpr fun p hp => by
+      rw [← p.depth_toViewProtocol]
+      exact ViewProtocol.PublicCoin.depth_le_depth ((PMF.mem_support_map_iff ..).mpr ⟨p, hp, rfl⟩))
+
+@[simp] theorem depth_ofViewProtocol (μ : ViewProtocol.PublicCoin (TwoPartyView X Y) Z) :
+    (ofViewProtocol μ).depth = μ.depth :=
+  le_antisymm
+    (depth_le_iff.mpr fun p' hp' => by
+      obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff ..).mp hp'
+      rw [Protocol.depth_ofViewProtocol]
+      exact ViewProtocol.PublicCoin.depth_le_depth hp)
+    (ViewProtocol.PublicCoin.depth_le_iff.mpr fun p hp => by
+      rw [← Protocol.depth_ofViewProtocol p]
+      exact depth_le_depth ((PMF.mem_support_map_iff ..).mpr ⟨p, hp, rfl⟩))
+
+@[simp] theorem errorProb_toViewProtocol (μ : PublicCoin X Y Z) (R : X → Y → Z → Prop)
+    (q : X × Y) :
+    μ.toViewProtocol.errorProb twoPartyView (fun q z => R q.1 q.2 z) q = μ.errorProb R q.1 q.2 := by
+  rw [ViewProtocol.PublicCoin.errorProb_eq, toViewProtocol, PMF.errorProb_map]
+  simp only [Protocol.run_toViewProtocol, errorProb]
+
+@[simp] theorem errorProb_ofViewProtocol (μ : ViewProtocol.PublicCoin (TwoPartyView X Y) Z)
+    (R : X → Y → Z → Prop) (x : X) (y : Y) :
+    (ofViewProtocol μ).errorProb R x y =
+      μ.errorProb twoPartyView (fun q z => R q.1 q.2 z) (x, y) := by
+  rw [errorProb, ofViewProtocol, PMF.errorProb_map, ViewProtocol.PublicCoin.errorProb_eq]
+  simp only [Protocol.run_ofViewProtocol]
+
+theorem solves_toViewProtocol_iff {μ : PublicCoin X Y Z} {ε : ℝ} {R : X → Y → Z → Prop}
+    {A : Set X} {B : Set Y} :
+    μ.toViewProtocol.Solves twoPartyView ε (fun q z => R q.1 q.2 z) (A ×ˢ B) ↔
+      μ.Solves ε R A B := by
+  constructor
+  · intro h x hx y hy
+    simpa only [errorProb_toViewProtocol] using
+      ViewProtocol.PublicCoin.solves_iff.mp h (x, y) ⟨hx, hy⟩
+  · intro h
+    refine ViewProtocol.PublicCoin.solves_iff.mpr fun ⟨x, y⟩ ⟨hx, hy⟩ => ?_
+    simpa only [errorProb_toViewProtocol] using h x hx y hy
+
+theorem solves_ofViewProtocol_iff {μ : ViewProtocol.PublicCoin (TwoPartyView X Y) Z} {ε : ℝ}
+    {R : X → Y → Z → Prop} {A : Set X} {B : Set Y} :
+    (ofViewProtocol μ).Solves ε R A B ↔
+      μ.Solves twoPartyView ε (fun q z => R q.1 q.2 z) (A ×ˢ B) := by
+  constructor
+  · intro h
+    refine ViewProtocol.PublicCoin.solves_iff.mpr fun ⟨x, y⟩ ⟨hx, hy⟩ => ?_
+    simpa only [errorProb_ofViewProtocol] using h x hx y hy
+  · intro h x hx y hy
+    simpa only [errorProb_ofViewProtocol] using
+      ViewProtocol.PublicCoin.solves_iff.mp h (x, y) ⟨hx, hy⟩
+
+/-- Two-party public-coin `ecomplexity` agrees with `ViewProtocol.PublicCoin.ecomplexity` under
+`twoPartyView`. -/
+theorem ecomplexity_eq_viewProtocol (ε : ℝ) (R : X → Y → Z → Prop) (A : Set X) (B : Set Y) :
+    ecomplexity ε R A B =
+      ViewProtocol.PublicCoin.ecomplexity twoPartyView ε (fun q z => R q.1 q.2 z) (A ×ˢ B) :=
+  le_antisymm
+    (ViewProtocol.PublicCoin.le_ecomplexity_iff.mpr fun μ hμ =>
+      (ecomplexity_le_depth (solves_ofViewProtocol_iff.mpr hμ)).trans_eq
+        (depth_ofViewProtocol μ))
+    (le_ecomplexity_iff.mpr fun μ hμ =>
+      (ViewProtocol.PublicCoin.ecomplexity_le_depth (solves_toViewProtocol_iff.mpr hμ)).trans_eq
+        (depth_toViewProtocol μ))
+
+/-- Two-party public-coin `ecomplexityFun` agrees with `ViewProtocol.PublicCoin.ecomplexityFun`
+under `twoPartyView`. -/
+theorem ecomplexityFun_eq_viewProtocol (ε : ℝ) (f : X → Y → Z) :
+    ecomplexityFun ε f =
+      ViewProtocol.PublicCoin.ecomplexityFun twoPartyView ε fun q => f q.1 q.2 := by
+  simp only [ecomplexityFun, ecomplexity_eq_viewProtocol, Set.univ_prod_univ,
+    ViewProtocol.PublicCoin.ecomplexityFun]
+
+end PublicCoin
 
 /-! ### Rectangles as two-party view cylinders -/
 

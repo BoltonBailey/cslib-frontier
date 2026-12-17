@@ -7,6 +7,7 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Boolean.AltFormula.SigmaThree
 import CslibFrontier.Logics.Propositional.DepthThree.SatisfiabilityCoding
 
 /-! # Quantitative PPSZ forcing-rate bound and `Σ₃^k` lower bounds for error-correcting codes -/
@@ -31,10 +32,21 @@ register_result "ppsz-sigma-three-code-lower-bound" where
       locator := "Section 1, p. 344 and Section 5, pp. 362–363" }
   ]
   theorems := [
+    Cslib.Logic.PL.IsSigmaThree.two_rpow_le_length_of_code,
     Cslib.Logic.PL.two_rpow_le_sigmaThreeSize_of_code,
+    Cslib.Logic.PL.two_rpow_le_altFormula_size_of_code,
     Cslib.Logic.PL.IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le
+  ]
+  corollaries := [
+    Cslib.Circuits.Boolean.AltFormula.isSigmaThree_iff,
+    Cslib.Circuits.Boolean.AltFormula.sigmaThreeSize_le_size
   ]
   scope := "For k ≥ 3, proves Corollary 16 for all n and d ≥ 1, and Theorem 5 for all n ≥ 2 \
     (so log₂ n ≥ 1 > 0) for any code E ⊆ {0, 1}^n of minimum Hamming distance strictly greater \
     than log₂ n with at least 2 ^ (n - n / log₂ n) codewords, giving at least \
-    2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n) CNF gates in any Σ₃^k formula computing E."
+    2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n) CNF formulas in any Σ₃^k formula computing E (exposed \
+    directly in ℝ via IsSigmaThree.two_rpow_le_length_of_code as well as on sigmaThreeSize in \
+    ℕ∞/ℝ≥0∞) and at least that many AND/OR gates in any depth-3 alternating formula \
+    Fs : AltFormula n 3 with disjunction at the root and bottom fan-in ≤ k \
+    (two_rpow_le_altFormula_size_of_code, via AltFormula.isSigmaThree_iff and \
+    AltFormula.sigmaThreeSize_le_size)."

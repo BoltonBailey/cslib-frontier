@@ -16,6 +16,8 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
 import CslibFrontier.Probability.Extractor.LeftoverHash
+import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -36,7 +38,12 @@ Strict-`module` client checks (ordinary `import`, zero `import all`, zero `nativ
   `r' = 14`, width `2 ^ 131068`, `m = 128 = log₂ |X|`, success probability `≤ 1 / 32`) exercising
   `learningSuccProb_le_of_isL2Extractor` in the memory-constrained regime;
 * Concrete `n = 0`, `n = 1`, `n = 20`, and `n = 100` witnesses directly exercising
-  `parityLearning_memory_sample_lower_bound` and `readOnceProgram_parityLearning_lower_bound`.
+  `parityLearning_memory_sample_lower_bound` and `readOnceProgram_parityLearning_lower_bound`;
+* Concrete non-vacuous witnesses for `card_div_rpow_lt_card_of_isStrongExtractor_factorization`
+  (2-bit `Output = BitString 2` at `k = 2`, `ε = 1 / 2 < 3 / 4`),
+  `rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce` (source-first `innerProdROP4` at
+  `0 < k = 3 ≤ 4`, `ε = 1 / 4 < 1 / 2`), strictness of the `ε < 1 - 1 / |Output|` threshold at
+  `ε = 1 / 2`, and `[Nonempty Input]` rejection of `Empty`.
 -/
 
 public section
@@ -422,12 +429,63 @@ private theorem eval_innerProdROP4 (x s : BitString 4) :
   revert x s
   decide
 
-/-- Unconditional concrete instantiation of `rpow_lt_card_state_of_isStrongExtractor_readOnce` on
-`innerProdROP4` (with zero hypotheses). -/
+/-- Unconditional concrete instantiation of
+`rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce` on `innerProdROP4` in the
+non-vacuous regime `0 < k = 3 ≤ 4 = N`, `ε = 1 / 4 < 1 / 2` (with zero hypotheses). -/
 example : (2 : ℝ) < Fintype.card (BitString 4 × Bool) := by
-  have hlb := rpow_lt_card_state_of_isStrongExtractor_readOnce _
+  have hlb := rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce _
     (isStrongExtractor_innerProd 4) (by norm_num) innerProdROP4 eval_innerProdROP4
   have h2 : (2 : ℝ) ^ (((4 : ℕ) : ℝ) - 3) = 2 := by norm_num
   rwa [h2] at hlb
+
+/-- Unconditional concrete non-vacuous instantiation of
+`card_div_rpow_lt_card_of_isStrongExtractor_factorization` on 2-bit output (`Output = BitString 2`,
+threshold `1 - 1 / 4 = 3 / 4`) with `N = 5`, `0 < k = 2 ≤ 5`, and `ε = 1 / 2 < 3 / 4` (strictly
+above the 1-bit `1 / 2` threshold), with zero hypotheses. -/
+example : (8 : ℝ) < Fintype.card (BitString 5) := by
+  have hExt : IsStrongExtractor
+      (fun (x : BitString 5) (rows : Fin 2 → BitString 5) => BitString.LinearHash.hash rows x)
+      (2 : ℝ) ((1 : ℝ) / 2) := by
+    refine BitString.LinearHash.isStrongExtractor 5 2 (δ := 1) (by norm_num) ?_
+    simp only [inv_one, Real.logb_one, mul_zero, add_zero, Nat.cast_ofNat, le_refl]
+  have hε : (1 : ℝ) / 2 < 1 - 1 / (Fintype.card (BitString 2) : ℝ) := by
+    rw [BitString.card]
+    norm_num
+  have hlb := card_div_rpow_lt_card_of_isStrongExtractor_factorization _ hExt hε
+    id (fun x rows => BitString.LinearHash.hash rows x) (fun _ _ => rfl)
+  have hlhs : (Fintype.card (BitString 5) : ℝ) / (2 : ℝ) ^ (2 : ℝ) = 8 := by
+    rw [BitString.card]
+    norm_num
+  rwa [hlhs] at hlb
+
+/-- Boundary sharpness at `ε = 1 - 1 / |Bool| = 1 / 2`: the constant 1-bit map is a strong
+`(2, 1 / 2)`-extractor on `BitString 4` that factors through `Unit` (`|Unit| = 1 ≤ 2 ^ (4 - 2)`),
+showing the strict inequality `ε < 1 - 1 / |Output|` cannot be relaxed to `≤`. -/
+example :
+    IsStrongExtractor (fun (_ : BitString 4) (_ : BitString 1) => false) 2 (1 / 2) ∧
+    (Fintype.card Unit : ℝ) ≤ (Fintype.card (BitString 4) : ℝ) / (2 : ℝ) ^ (2 : ℝ) := by
+  refine ⟨fun source _ => ?_, ?_⟩
+  · rw [PMF.bind_const]
+    have hlhs : ((PMF.uniformOfFintype (BitString 1)).map fun s => (s, false)) =
+        (PMF.uniformOfFintype (BitString 1)).bind fun s => (PMF.pure false).map (s, ·) := by
+      simp only [PMF.map, PMF.pure_bind, Function.comp_def]
+    have hconst : dist (PMF.pure false) (PMF.uniformOfFintype Bool) = 1 / 2 := by
+      rw [dist_pure_left, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+        ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+      norm_num
+    rw [hlhs, ← uniformOfFintype_prod, dist_bind_pair]
+    simp only [hconst, ← Finset.sum_mul, sum_toReal, one_mul, le_refl]
+  · rw [Fintype.card_unit, BitString.card]
+    norm_num
+
+/-- Domain-guard boundary witness: `card_div_rpow_lt_card_of_isStrongExtractor_factorization`
+requires `[Nonempty Input]`, excluding `Input = Empty` where `IsStrongExtractor` is vacuous and
+`0 / 2 ^ k < 0` is false for `S = Empty`. -/
+example : True := by
+  fail_if_success
+    have _ := card_div_rpow_lt_card_of_isStrongExtractor_factorization
+      (Input := Empty) (Seed := Bool) (Output := Bool) (S := Empty)
+      (fun x _ => Empty.elim x) (k := 1) (ε := 0)
+  trivial
 
 end CslibFrontierTests.Computability.BranchingProgram.ReadOnceExtractorLowerBound

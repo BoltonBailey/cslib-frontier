@@ -9,11 +9,14 @@ module
 
 import CslibFrontier.Computability.Communication.NIH.Protocol
 import CslibFrontier.Computability.Communication.NOF.Protocol
+import CslibFrontier.Computability.Communication.NOF.WeaklyUnboundedGIP
 public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
+import CslibFrontier.Computability.Communication.WeaklyUnbounded
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
 
 /-!
 Regression tests for `Cslib.Communication.ViewProtocol` across four distinct observation maps:
@@ -30,6 +33,9 @@ Regression tests for `Cslib.Communication.ViewProtocol` across four distinct obs
    `ViewProtocol.Corrupted` witness (`δ = 1 / 4 < 1 / 2`) exercising
    `Corrupted.mul_sub_distributionalError_le` and `Corrupted.mul_sub_le_of_ecomplexityFun_le`, and
    `IsEmpty ι` boundary checks.
+5. **Unified weakly-unbounded-error complexity (`PP^{cc}`)**: concrete zero-error deterministic
+   witnesses of depths `0`, `1`, and `2` confirming `PublicCoin.ppComplexityFun` pays exact depth
+   `c` (not `c + 1`) and agrees across two-party, `ViewProtocol`, and two-player NOF views.
 -/
 
 open Cslib Cslib.Communication Finset Probability
@@ -299,5 +305,178 @@ example (ν : PMF Bool) :
   exact h
 
 end HypergraphTests
+
+/-! ### 5. Unified weakly-unbounded-error complexity (`PP^{cc}`) -/
+
+section WeaklyUnboundedTests
+
+open scoped ENNReal
+
+/-- Zero-error depth-`0` witness: a constant two-party Boolean function has `PP^{cc}` cost `0`
+(not `1`), agreeing with `ViewProtocol.PublicCoin.ppComplexityFun` at `twoPartyView`. -/
+example :
+    PublicCoin.ppComplexityFun (fun (_ _ : Bool) => false) = 0 ∧
+      PublicCoin.ppComplexityFun (fun (_ _ : Bool) => false) =
+        ViewProtocol.PublicCoin.ppComplexityFun twoPartyView (fun _ : Bool × Bool => false) :=
+  ⟨PublicCoin.ppComplexityFun_const false, rfl⟩
+
+/-- Concrete depth-`1` deterministic protocol returning Alice's bit. -/
+private def aliceBit : Protocol Bool Bool Bool :=
+  .alice id (.output false) (.output true)
+
+/-- Zero-error depth-`1` witness: `fun x _ : Bool => x` has exact deterministic depth `1` and
+exact `PublicCoin.ppComplexityFun = 1` (paying `c = 1`, not `c + 1 = 2`), agreeing between
+two-party and `ViewProtocol`. -/
+example :
+    Protocol.ecomplexityFun (fun (x _ : Bool) => x) = 1 ∧
+      PublicCoin.ppComplexityFun (fun (x _ : Bool) => x) = 1 ∧
+      PublicCoin.ppComplexityFun (fun (x _ : Bool) => x) =
+        ViewProtocol.PublicCoin.ppComplexityFun twoPartyView (fun q : Bool × Bool => q.1) := by
+  have hrun : aliceBit.run = fun (x _ : Bool) => x := by
+    funext x y; cases x <;> rfl
+  have hpp_le : PublicCoin.ppComplexityFun (fun (x _ : Bool) => x) ≤ 1 := by
+    simpa [aliceBit] using PublicCoin.ppComplexityFun_le_depth hrun
+  have hpp_ge : (1 : ℝ≥0∞) ≤ PublicCoin.ppComplexityFun (fun (x _ : Bool) => x) := by
+    rw [PublicCoin.le_ppComplexityFun_iff]
+    intro c γ μ hγ hγ1 hc hsol
+    have hc1 : 1 ≤ c := by
+      by_contra hlt
+      have hc0 : c = 0 := by omega
+      subst hc0
+      obtain ⟨p, hp_mem, hp_err⟩ := hsol.exists_distributionalError_le
+        (PMF.uniformOfFintype (Bool × Bool)) fun _ _ => ⟨trivial, trivial⟩
+      have hp_depth : p.depth = 0 := by
+        have hle : (p.depth : ℕ∞) ≤ 0 := (PublicCoin.depth_le_depth hp_mem).trans hc
+        exact_mod_cast le_antisymm hle bot_le
+      cases p with
+      | output z =>
+        have herr : (Protocol.output z : Protocol Bool Bool Bool).distributionalError
+            (PMF.uniformOfFintype (Bool × Bool)) (fun x _ b => x = b) = 1 / 2 := by
+          have hval (q : Bool × Bool) :
+              (PMF.uniformOfFintype (Bool × Bool) q).toReal = (4 : ℝ)⁻¹ := by
+            simp [PMF.uniformOfFintype_apply]
+          simp only [Protocol.distributionalError, PMF.errorProb,
+            Probability.PMF.toOuterMeasure_apply_toReal, hval, Set.mem_ofPred_eq,
+            Protocol.run_output]
+          cases z <;> norm_num [Fintype.sum_prod_type]
+        linarith
+      | alice _ _ _ | bob _ _ _ => simp at hp_depth
+    have hlog := ViewProtocol.PublicCoin.logb_inv_two_mul_nonneg hγ hγ1
+    have hge_real : (1 : ℝ) ≤ (c : ℝ) + Real.logb 2 (1 / (2 * γ)) := by
+      have : (1 : ℝ) ≤ c := Nat.one_le_cast.mpr hc1
+      linarith
+    simpa only [ENNReal.ofReal_one] using ENNReal.ofReal_le_ofReal hge_real
+  have hdet : Protocol.ecomplexityFun (fun (x _ : Bool) => x) = 1 := by
+    refine le_antisymm (by simpa [aliceBit] using Protocol.ecomplexityFun_le_depth hrun) ?_
+    have hle := hpp_ge.trans (PublicCoin.ppComplexityFun_le_protocol (fun (x _ : Bool) => x))
+    exact ENat.toENNReal_le.mp (by simpa using hle)
+  exact ⟨hdet, le_antisymm hpp_le hpp_ge, rfl⟩
+
+/-- Every deterministic two-party protocol on `Bool × Bool` of depth at most `1` has uniform
+distributional error `1 / 2` against `fun x y => x == y`. -/
+private theorem eq_distributionalError_eq_half_of_depth_le_one (p : Protocol Bool Bool Bool)
+    (hdp : p.depth ≤ 1) :
+    p.distributionalError (PMF.uniformOfFintype (Bool × Bool)) (fun x y b => (x == y) = b) =
+      1 / 2 := by
+  have hval (q : Bool × Bool) : (PMF.uniformOfFintype (Bool × Bool) q).toReal = (4 : ℝ)⁻¹ := by
+    simp [PMF.uniformOfFintype_apply]
+  simp only [Protocol.distributionalError, PMF.errorProb,
+    Probability.PMF.toOuterMeasure_apply_toReal, hval, Set.mem_ofPred_eq]
+  cases p with
+  | output z => cases z <;> norm_num [Fintype.sum_prod_type]
+  | alice send p₀ p₁ =>
+    cases p₀ with
+    | output z₀ =>
+      cases p₁ with
+      | output z₁ =>
+        cases hf : send false <;> cases ht : send true <;> cases z₀ <;> cases z₁ <;>
+          simp [Fintype.sum_prod_type, hf, ht] <;> norm_num
+      | alice _ _ _ | bob _ _ _ => simp at hdp
+    | alice _ _ _ | bob _ _ _ => simp at hdp
+  | bob send p₀ p₁ =>
+    cases p₀ with
+    | output z₀ =>
+      cases p₁ with
+      | output z₁ =>
+        cases hf : send false <;> cases ht : send true <;> cases z₀ <;> cases z₁ <;>
+          simp [Fintype.sum_prod_type, hf, ht] <;> norm_num
+      | alice _ _ _ | bob _ _ _ => simp at hdp
+    | alice _ _ _ | bob _ _ _ => simp at hdp
+
+/-- Zero-error depth-`2` witness: 2-bit equality `twoPartyEq` has exact
+`PublicCoin.ppComplexityFun = 2` (paying `c = 2`, not `c + 1 = 3`), and agrees between two-party
+and `ViewProtocol`. -/
+example :
+    PublicCoin.ppComplexityFun (fun (x y : Bool) => x == y) = 2 ∧
+      PublicCoin.ppComplexityFun (fun (x y : Bool) => x == y) =
+        ViewProtocol.PublicCoin.ppComplexityFun twoPartyView
+          (fun q : Bool × Bool => q.1 == q.2) := by
+  have hrun : twoPartyEq.run = fun (x y : Bool) => x == y := by
+    funext x y
+    cases x <;> cases y <;> rfl
+  have hpp_le : PublicCoin.ppComplexityFun (fun (x y : Bool) => x == y) ≤ 2 := by
+    simpa [twoPartyEq] using PublicCoin.ppComplexityFun_le_depth hrun
+  have hpp_ge : (2 : ℝ≥0∞) ≤ PublicCoin.ppComplexityFun (fun (x y : Bool) => x == y) := by
+    rw [PublicCoin.le_ppComplexityFun_iff]
+    intro c γ μ hγ hγ1 hc hsol
+    have hc2 : 2 ≤ c := by
+      by_contra hlt
+      obtain ⟨p, hp_mem, hp_err⟩ := hsol.exists_distributionalError_le
+        (PMF.uniformOfFintype (Bool × Bool)) fun _ _ => ⟨trivial, trivial⟩
+      have hp_depth : p.depth ≤ 1 := by
+        have hnat : p.depth ≤ c := by exact_mod_cast (PublicCoin.depth_le_depth hp_mem).trans hc
+        omega
+      linarith [eq_distributionalError_eq_half_of_depth_le_one p hp_depth]
+    have hlog := ViewProtocol.PublicCoin.logb_inv_two_mul_nonneg hγ hγ1
+    have hge_real : (2 : ℝ) ≤ (c : ℝ) + Real.logb 2 (1 / (2 * γ)) := by
+      have : (2 : ℝ) ≤ c := by exact_mod_cast hc2
+      linarith
+    have h2 : (2 : ℝ≥0∞) = ENNReal.ofReal (2 : ℝ) := by norm_num
+    rw [h2]
+    exact ENNReal.ofReal_le_ofReal hge_real
+  exact ⟨le_antisymm hpp_le hpp_ge, rfl⟩
+
+/-- Two-player NOF and two-party `PublicCoin.ppComplexityFun` agree on 2-bit equality via
+`ViewProtocol.PublicCoin.ppComplexityFun_equiv`. -/
+example :
+    NOF.PublicCoin.ppComplexityFun (fun x : Fin 2 → Bool => x 0 == x 1) =
+      PublicCoin.ppComplexityFun (fun (x y : Bool) => x == y) := by
+  let e : Bool ≃ Fin 2 :=
+    { toFun := fun b => if b then 0 else 1
+      invFun := fun i => i == 0
+      left_inv := fun b => by cases b <;> rfl
+      right_inv := fun i => by fin_cases i <;> rfl }
+  let h : Bool × Bool ≃ (Fin 2 → Bool) :=
+    { toFun := fun q => ![q.1, q.2]
+      invFun := fun x => (x 0, x 1)
+      left_inv := fun ⟨_, _⟩ => rfl
+      right_inv := fun x => funext fun i => by fin_cases i <;> rfl }
+  let g : ∀ b : Bool, TwoPartyView Bool Bool b ≃ NOF.View (fun _ : Fin 2 => Bool) (e b) :=
+    fun b => match b with
+      | false =>
+        { toFun := fun x _ => x.down
+          invFun := fun v => ULift.up (v ⟨0, by decide⟩)
+          left_inv := fun ⟨_⟩ => rfl
+          right_inv := fun v => funext fun ⟨j, hj⟩ => by
+            obtain rfl : j = 0 := by fin_cases j <;> first | rfl | exact absurd rfl hj
+            rfl }
+      | true =>
+        { toFun := fun y _ => y.down
+          invFun := fun v => ULift.up (v ⟨1, by decide⟩)
+          left_inv := fun ⟨_⟩ => rfl
+          right_inv := fun v => funext fun ⟨j, hj⟩ => by
+            obtain rfl : j = 1 := by fin_cases j <;> first | rfl | exact absurd rfl hj
+            rfl }
+  have hcomm (b : Bool) (q : Bool × Bool) :
+      NOF.view (e b) (h q) = g b (twoPartyView b q) := by
+    cases b <;> funext ⟨j, hj⟩
+    · obtain rfl : j = 0 := by fin_cases j <;> first | rfl | exact absurd rfl hj
+      rfl
+    · obtain rfl : j = 1 := by fin_cases j <;> first | rfl | exact absurd rfl hj
+      rfl
+  exact ViewProtocol.PublicCoin.ppComplexityFun_equiv twoPartyView NOF.view e h g hcomm
+    (fun q => q.1 == q.2)
+
+end WeaklyUnboundedTests
 
 end ViewProtocolTests

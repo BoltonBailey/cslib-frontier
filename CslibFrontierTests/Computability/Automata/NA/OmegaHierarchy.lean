@@ -9,13 +9,16 @@ module
 
 public import Cslib.Computability.Languages.ExampleEventuallyZero
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
+public import CslibFrontier.Computability.Automata.Omega.LAR
 
 /-!
 # Client tests for `CslibFrontier.Computability.Automata.NA.OmegaHierarchy`
 
 Concrete non-vacuous witnesses, computable `NA.Buchi.decideNonempty` and `NA.GenBuchi.toBuchi`
 evaluations via `decide`, boundary cases (`Empty` state type, `Empty` alphabet, `k = 0` generalized
-Büchi, unreachable accept cycle), and instantiations of all `IsRegular.iff_na_*` equivalences,
+Büchi, unreachable accept cycle), asymmetric `(accept, reject)` Rabin-pair regression checks,
+language-preservation checks for `DA.Rabin.toNARabin`, `DA.Streett.toNAStreett`, and
+`DA.Parity.toNAParity`, and instantiations of all `IsRegular.iff_na_*` equivalences,
 `coBuchi_strict_separation`, and `NA.Buchi.nonempty_iff_bounded_lasso`.
 -/
 
@@ -192,5 +195,180 @@ theorem eventuallyZero_hierarchy_witnesses :
   exact ⟨IsRegular.iff_na_genBuchi.mp hreg, IsRegular.iff_na_parity.mp hreg,
     IsRegular.iff_na_rabin.mp hreg, IsRegular.iff_na_streett.mp hreg,
     IsRegular.iff_na_muller.mp hreg⟩
+
+/-! ### Asymmetric `(accept, reject)` Rabin semantics and `DA.*.toNA*` embeddings -/
+
+private def echoDA : DA Bool Bool where
+  tr _ a := a
+  start := false
+
+private theorem echoDA_run_succ (xs : ωSequence Bool) (k : ℕ) :
+    echoDA.run xs (k + 1) = xs k := rfl
+
+/-- Asymmetric deterministic Rabin automaton with `accept = {true} ≠ {false} = reject`,
+distinguishing the `(accept, reject)` = `(inf, fin)` convention from `(fin, inf)`. -/
+private def asymDARabin : DA.Rabin Bool Bool where
+  toDA := echoDA
+  pairs := {({true}, {false})}
+
+/-- Direct nondeterministic Rabin automaton with the same asymmetric pair `({true}, {false})`. -/
+private def asymNARabin : NA.Rabin Bool Bool where
+  Tr _ a q' := q' = a
+  start := {false}
+  pairs := {({true}, {false})}
+
+private theorem asymNARabin_run_eq (xs : ωSequence Bool) (ss : ωSequence Bool)
+    (hrun : asymNARabin.Run xs ss) (k : ℕ) : ss (k + 1) = xs k :=
+  hrun.trans k
+
+private def altWord : ωSequence Bool :=
+  ωSequence.cycle [false, true] (by decide)
+
+example : ωSequence.const true ∈ language asymNARabin := by
+  refine ⟨⟨fun k => if k = 0 then false else true⟩, ⟨rfl, fun k => ?_⟩,
+    ({true}, {false}), Set.mem_singleton _, ?_, ?_⟩
+  · simp only [asymNARabin, ωSequence.get_fun, ωSequence.get_const,
+      Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte]
+  · rw [frequently_atTop]
+    intro N
+    exact ⟨N + 1, Nat.le_succ N, by simp only [ωSequence.get_fun, Nat.add_eq_zero_iff, one_ne_zero,
+      and_false, ↓reduceIte, Set.mem_singleton_iff]⟩
+  · refine eventually_atTop.mpr ⟨1, fun k hk => ?_⟩
+    have hk0 : k ≠ 0 := by omega
+    simp only [ωSequence.get_fun, hk0, ↓reduceIte, Set.mem_singleton_iff, Bool.true_eq_false,
+      not_false_eq_true]
+
+example : ωSequence.const false ∉ language asymNARabin := by
+  rintro ⟨ss, hrun, p, hp, hinf, _⟩
+  simp only [asymNARabin, Set.mem_singleton_iff] at hp
+  subst hp
+  obtain ⟨k, hk, htrue⟩ := frequently_atTop.mp hinf 1
+  cases k with
+  | zero => omega
+  | succ k =>
+    have hstep : ss (k + 1) = false := asymNARabin_run_eq (ωSequence.const false) ss hrun k
+    simp only [Set.mem_singleton_iff] at htrue
+    exact Bool.false_ne_true (hstep.symm.trans htrue)
+
+example : altWord ∉ language asymNARabin := by
+  rintro ⟨ss, hrun, p, hp, _, hnot⟩
+  simp only [asymNARabin, Set.mem_singleton_iff] at hp
+  subst hp
+  obtain ⟨N, hN⟩ := eventually_atTop.mp hnot
+  have hmem := hN (2 * N + 1) (by omega)
+  have hstep : ss (2 * N + 1) = altWord (2 * N) := asymNARabin_run_eq altWord ss hrun (2 * N)
+  have halt : altWord (2 * N) = false := by
+    simp only [altWord, ωSequence.get_cycle, List.length_cons, List.length_nil, Nat.zero_add,
+      Nat.reduceAdd, Nat.mul_mod_right, List.getElem_cons_zero]
+  exact hmem (by simp only [hstep, halt, Set.mem_singleton_iff])
+
+example : ωSequence.const true ∈ language asymDARabin.toNARabin := by
+  rw [DA.Rabin.toNARabin_language_eq]
+  refine ⟨({true}, {false}), Set.mem_singleton _, ?_, ?_⟩
+  · rw [frequently_atTop]
+    intro N
+    exact ⟨N + 1, Nat.le_succ N, by simp only [asymDARabin, echoDA_run_succ, ωSequence.get_const,
+      Set.mem_singleton_iff]⟩
+  · refine eventually_atTop.mpr ⟨1, fun k hk => ?_⟩
+    cases k with
+    | zero => omega
+    | succ k =>
+      simp only [asymDARabin, echoDA_run_succ, ωSequence.get_const, Set.mem_singleton_iff,
+        Bool.true_eq_false, not_false_eq_true]
+
+example : ωSequence.const false ∉ language asymDARabin.toNARabin := by
+  rw [DA.Rabin.toNARabin_language_eq]
+  rintro ⟨p, hp, hinf, _⟩
+  simp only [asymDARabin, Set.mem_singleton_iff] at hp
+  subst hp
+  obtain ⟨k, hk, htrue⟩ := frequently_atTop.mp hinf 1
+  cases k with
+  | zero => omega
+  | succ k =>
+    simp only [asymDARabin, echoDA_run_succ, ωSequence.get_const, Set.mem_singleton_iff,
+      Bool.false_eq_true] at htrue
+
+example : altWord ∉ language asymDARabin.toNARabin := by
+  rw [DA.Rabin.toNARabin_language_eq]
+  rintro ⟨p, hp, _, hnot⟩
+  simp only [asymDARabin, Set.mem_singleton_iff] at hp
+  subst hp
+  obtain ⟨N, hN⟩ := eventually_atTop.mp hnot
+  have hmem := hN (2 * N + 1) (by omega)
+  have halt : altWord (2 * N) = false := by
+    simp only [altWord, ωSequence.get_cycle, List.length_cons, List.length_nil, Nat.zero_add,
+      Nat.reduceAdd, Nat.mul_mod_right, List.getElem_cons_zero]
+  exact hmem (by simp only [asymDARabin, echoDA_run_succ, halt, Set.mem_singleton_iff])
+
+/-- Asymmetric deterministic Streett automaton requiring infinitely many `true`s whenever `false`
+occurs infinitely often. -/
+private def asymDAStreett : DA.Streett Bool Bool where
+  toDA := echoDA
+  pairs := {({false}, {true})}
+
+example : ωSequence.const true ∈ language asymDAStreett.toNAStreett := by
+  rw [DA.Streett.toNAStreett_language_eq]
+  intro p hp hreq
+  simp only [asymDAStreett, Set.mem_singleton_iff] at hp
+  subst hp
+  obtain ⟨k, hk, hfalse⟩ := frequently_atTop.mp hreq 1
+  cases k with
+  | zero => omega
+  | succ k =>
+    simp only [asymDAStreett, echoDA_run_succ, ωSequence.get_const, Set.mem_singleton_iff,
+      Bool.true_eq_false] at hfalse
+
+example : altWord ∈ language asymDAStreett.toNAStreett := by
+  rw [DA.Streett.toNAStreett_language_eq]
+  intro p hp _
+  simp only [asymDAStreett, Set.mem_singleton_iff] at hp
+  subst hp
+  rw [frequently_atTop]
+  intro N
+  refine ⟨2 * N + 2, by omega, ?_⟩
+  have halt : altWord (2 * N + 1) = true := by
+    simp only [altWord, ωSequence.get_cycle, List.length_cons, List.length_nil, Nat.zero_add,
+      Nat.reduceAdd, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt (by decide : 1 < 2),
+      List.getElem_cons_succ, List.getElem_cons_zero]
+  simp only [asymDAStreett, echoDA_run_succ, halt, Set.mem_singleton_iff]
+
+example : ωSequence.const false ∉ language asymDAStreett.toNAStreett := by
+  rw [DA.Streett.toNAStreett_language_eq]
+  intro hacc
+  have htrue := hacc ({false}, {true}) (Set.mem_singleton _) (frequently_atTop.mpr fun N =>
+    ⟨N + 1, Nat.le_succ N, by simp only [asymDAStreett, echoDA_run_succ, ωSequence.get_const,
+      Set.mem_singleton_iff]⟩)
+  obtain ⟨k, hk, hmem⟩ := frequently_atTop.mp htrue 1
+  cases k with
+  | zero => omega
+  | succ k =>
+    simp only [asymDAStreett, echoDA_run_succ, ωSequence.get_const, Set.mem_singleton_iff,
+      Bool.false_eq_true] at hmem
+
+/-- Deterministic max-parity automaton accepting words with infinitely many `true`s. -/
+private def infTrueDAParity : DA.Parity Bool Bool where
+  toDA := echoDA
+  prio b := if b then 2 else 1
+
+example : altWord ∈ language infTrueDAParity.toNAParity := by
+  rw [DA.Parity.toNAParity_language_eq]
+  refine ⟨2, ⟨1, rfl⟩, frequently_atTop.mpr fun N => ⟨2 * N + 2, by omega, ?_⟩,
+    Eventually.of_forall fun k => by dsimp only [infTrueDAParity]; split_ifs <;> omega⟩
+  have halt : altWord (2 * N + 1) = true := by
+    simp only [altWord, ωSequence.get_cycle, List.length_cons, List.length_nil, Nat.zero_add,
+      Nat.reduceAdd, Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt (by decide : 1 < 2),
+      List.getElem_cons_succ, List.getElem_cons_zero]
+  simp only [infTrueDAParity, echoDA_run_succ, halt, ↓reduceIte]
+
+example : ωSequence.const false ∉ language infTrueDAParity.toNAParity := by
+  rw [DA.Parity.toNAParity_language_eq]
+  rintro ⟨p, ⟨m, hm⟩, hinf, _⟩
+  obtain ⟨k, hk, hpk⟩ := frequently_atTop.mp hinf 1
+  cases k with
+  | zero => omega
+  | succ k =>
+    simp only [infTrueDAParity, echoDA_run_succ, ωSequence.get_const, Bool.false_eq_true,
+      ↓reduceIte] at hpk
+    omega
 
 end CslibFrontierTests.Computability.Automata.NA.OmegaHierarchy

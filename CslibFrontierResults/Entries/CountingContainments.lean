@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCounting
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PostBQP
@@ -73,12 +74,22 @@ register_result "bpppath-subset-bpp-with-sat-oracle" where
     { paper := HanHemaspaandraThierauf1997, theorem := "Theorem 3.11(2)",
       locator := "September 1995 revision, approximate-counting argument before Definition 3.8" }
   ]
-  theorems := [Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT]
-  scope := "The verifier-count model uses two #P counts with positive sum. The accepting \
-    fraction is at least \
-    3/4 on members and at most 1/4 on nonmembers. Independent estimates yield a bounded-error \
-    decision procedure with the encoded NP-complete SAT language as its oracle. The paper \
-    presents BPPpath using nondeterministic machines with variable path lengths."
+  theorems := [
+    Cslib.Complexity.BPPpath_subset_BPPWithOracle_SAT,
+    Cslib.Complexity.BPPpath_subset_BPOp_PWithOracle_SAT
+  ]
+  corollaries := [
+    Cslib.Complexity.BPOp_PWithOracle,
+    Cslib.Complexity.mem_BPPpath_of_machine
+  ]
+  scope := "The verifier-count model uses two #P counts with positive sum, with accepting \
+    fraction at least 3/4 on members and at most 1/4 on nonmembers. Independent Stockmeyer \
+    estimates yield a bounded-error decision procedure in BP·P^{SAT}, bridged via \
+    BPOp_PWithOracle to the canonical oracle class BPPWithOracle (encCNF '' SAT) enc for \
+    every input encoding enc. In the forward direction, mem_BPPpath_of_machine embeds any \
+    fixed finite-control variable-path-length MultiTapeCTM with a 3/4 halting-branch gap \
+    into BPPpath (and hence into BPPWithOracle (encCNF '' SAT) enc); the converse \
+    equivalence with variable-path-length machines is not formalized here."
 
 register_result "etr-and-exists-real-in-counting-level-26" where
   title := "ETR and ∃ℝ are contained in C₂₆P"

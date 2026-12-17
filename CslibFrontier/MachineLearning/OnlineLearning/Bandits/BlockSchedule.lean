@@ -31,8 +31,9 @@ adversarial multi-armed bandit reduction of [BlumMansour2007AGT, §4.6, pp. 94�
   [BlumMansour2007AGT, §4.6, eq. (4.2), p. 95]): for any causal `IsOnlineAlgorithm H`,
   `𝔼_ω[⟨p^τ(ω), ĉ^τ(ω)⟩] = 𝔼_ω[⟨p^τ(ω), c^τ⟩]` and `𝔼_ω[min_i Ĉ_i^K] ≤ min_i C_i^K`.
 
-The partial-information bandit learner `mabPlay` and `O(T^{2/3} N^{1/3} ln N)` reduction build on
-this module in `CslibFrontier.MachineLearning.OnlineLearning.Bandit`.
+The partial-information bandit learner `mabPlay`, its `Bandits.RandomizedPolicy` bridge, and the
+`O(T^{2/3} N^{1/3} ln N)` reduction build on this module in
+`CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockReduction`.
 
 ## Main definitions
 

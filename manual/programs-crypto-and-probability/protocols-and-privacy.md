@@ -622,12 +622,18 @@ compiles a public-coin `SigmaProtocol X Y T C Z` into a non-interactive proof sy
   `(Qro + 1) / |C| + √((Qro + 1) * ε')` for `fiatShamirNIZKExtract` (with `oneWayGame` and
   false-statement soundness corollaries). Combining the Attack Game 20.3 zero-knowledge hop with
   `SimCoinSource` presampling and Bellare–Neven Lemma 1 yields a derived fresh-pair
-  simulation-extractability reduction: when the adversary also makes up to `Qp` adaptive prove calls
-  and outputs `(y*, (t*, z*))` whose pair `(y*, t*)` was not returned by the prove oracle,
-  `fiatShamirNIZKSimExtractWith` (with `fiatShamirNIZKSimExtract` using `PMF.pi` over finite `Y` and
-  `linearSimCoinSource` avoiding statement/group finiteness on `SigmaProtocol.linear` and
-  `SigmaProtocol.schnorr`) achieves `ε ≤ Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')`
-  (`succProbability_fiatShamirNIZKRealExtGameOn_le`, `succProbability_fiatShamirNIZKRealExtGame_le`).
+  simulation-extractability and witness-gated real-prove extraction reductions: when the adversary
+  also makes up to `Qp` adaptive prove calls and outputs `(y*, (t*, z*))` whose pair `(y*, t*)` was
+  not returned by the prove oracle, `fiatShamirNIZKSimExtractWith` (with `fiatShamirNIZKSimExtract`
+  using `PMF.pi` over finite `Y` and `linearSimCoinSource` avoiding statement/group finiteness on
+  `SigmaProtocol.linear` and `SigmaProtocol.schnorr`) achieves
+  `ε ≤ (Qro + 1) / |C| + √((Qro + 1) * ε')` against programmable-ROM simulated proofs
+  (`succProbability_fiatShamirNIZKSimExtGameOn_le`, `succProbability_fiatShamirNIZKSimExtGame_le`,
+  which gives witness-free simulation-extractability at `valid := fun _ _ => true`) and
+  `ε ≤ Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')` against witness-gated real proofs
+  where the caller supplies valid `(x, y)` pairs on a non-programmable RO
+  (`succProbability_fiatShamirNIZKRealExtGameOn_le`,
+  `succProbability_fiatShamirNIZKRealExtGame_le`).
   All bounds are exact finite probability laws in `OracleComp`; machine-level `IsPPT` efficiency
   bridges for rewinding extractors are separate.
 

@@ -12,25 +12,53 @@ public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import CslibFrontier.Probability.Extractor.Basic
 import CslibFrontier.Foundations.Data.List.FoldlIdx
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Read-once branching-program width lower bound for strong extractors
+# One-way factorization and source-first ROBP lower bounds for strong extractors
 
-Any source-first `ReadOnceProgram` ([HatamiHoza2024]) reading `N` source bits before `r` seed bits
-that computes a strong `(k, ε)`-extractor ([NisanZuckerman1996]) with `ε < 1 / 2` requires strictly
-more than `2 ^ (N - k)` states (`rpow_lt_card_state_of_isStrongExtractor_readOnce`).
+A strong `(k, ε)`-extractor `ext : Input → Seed → Output` ([Vadhan2012], Definition 6.16) cannot
+factor through a small intermediate state or one-way message space `S` as
+`ext x s = g (st x) s`: whenever `ε < 1 - 1 / |Output|`, every such factorization satisfies
+`|Input| / 2 ^ k < |S|` (`card_div_rpow_lt_card_of_isStrongExtractor_factorization`). The proof is
+purely pigeonhole over the fibers of `st`: if `|S| ≤ |Input| / 2 ^ k`, some fiber `st ⁻¹' {q}` has
+size at least `2 ^ k`, so the flat distribution on that fiber is a `k`-source on which
+`ext x s = g q s` is a deterministic function of the seed `s` alone, forcing statistical distance
+`1 - 1 / |Output|` from uniform on `Seed × Output`. No read-once constraint within the source or
+seed is used.
+
+Specializing to a standard-order read-once branching program `ReadOnceProgram (N + r) S Bool`
+([HatamiHoza2024], Definition 1.5) reading `N` source bits before `r` seed bits (`Fin.append x s`)
+and outputting `1` bit (`Bool`, giving threshold `1 - 1 / |Bool| = 1 / 2`) yields
+`2 ^ (N - k) < Fintype.card S` whenever `ε < 1 / 2`
+(`rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce`). Source-first ordering is
+essential: a seed-first standard-order ROBP only needs to factor through the seed, which for
+short-seed extractors allows width exponential only in the seed length `r` rather than `N - k`.
+
+Both theorems hold for all `k : ℝ`; the non-vacuous parameter regime is `0 < k ≤ log₂ |Input|`
+(i.e., `0 < k ≤ N` for `BitString N`) and `2 ≤ |Output|`. For `k > log₂ |Input|`,
+`IsStrongExtractor ext k ε` is vacuous (every source on `Input` has min-entropy at most
+`log₂ |Input|`) and the bound reduces to `|Input| / 2 ^ k < 1 ≤ |S|`. For `k ≤ 0` (or
+`|Output| = 1`), `IsStrongExtractor ext k ε` and `ε < 1 - 1 / |Output|` are contradictory (every
+point mass has min-entropy `0 ≥ k` and graph distance `1 - 1 / |Output|`).
 
 ## Main results
 
-* `Cslib.BranchingPrograms.rpow_lt_card_state_of_isStrongExtractor_readOnce`:
-  `2 ^ (N - k) < Fintype.card S` for any source-first read-once branching program computing a strong
-  `(k, ε)`-extractor with `ε < 1 / 2`.
+* `Cslib.BranchingPrograms.card_div_rpow_lt_card_of_isStrongExtractor_factorization`:
+  `Fintype.card Input / 2 ^ k < Fintype.card S` for any one-way factorization
+  `ext x s = g (st x) s` of a strong `(k, ε)`-extractor with `ε < 1 - 1 / Fintype.card Output`.
+* `Cslib.BranchingPrograms.rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce`:
+  `2 ^ (N - k) < Fintype.card S` for any source-first standard-order `ReadOnceProgram` computing a
+  1-bit (`Bool`) strong `(k, ε)`-extractor with `ε < 1 / 2`.
 
 ## References
 
-* [N. Nisan and D. Zuckerman, *Randomness is linear in space*][NisanZuckerman1996]
-* [P. Hatami and W. M. Hoza, *Paradigms for unconditional pseudorandom generators*][HatamiHoza2024]
+* [S. P. Vadhan, *Pseudorandomness*][Vadhan2012], Section 6.2.1, Definition 6.16 (printed p. 178 /
+  PDF p. 181)
+* [P. Hatami and W. M. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024],
+  Section 1.5, Definition 1.5 (p. 17) and Section 3.4.1, Definitions 3.7–3.8 (pp. 89–90)
 -/
 
 public section
@@ -64,90 +92,58 @@ private theorem readOnceProgram_eval_append {N r : ℕ} {S : Type*}
     exact Fin.append_right x s ⟨i, hir⟩
   rw [hsplit, htake, hdrop, List.foldlIdx_append, Nat.zero_add, List.length_ofFn]
 
-private theorem dist_uniform_graph_bool_eq_half {r : ℕ} (f : BitString r → Bool) :
-    dist ((PMF.uniformOfFintype (BitString r)).map fun s => (s, f s))
-      (PMF.uniformOfFintype (BitString r × Bool)) = 1 / 2 := by
-  rw [dist_eq, Fintype.sum_prod_type]
-  have hcard_r : (Fintype.card (BitString r) : ℝ) = (2 : ℝ) ^ r := by
-    rw [BitString.card]
-    push_cast
-    rfl
-  have hcard_rb : (Fintype.card (BitString r × Bool) : ℝ) = 2 * (2 : ℝ) ^ r := by
-    rw [Fintype.card_prod, BitString.card, Fintype.card_bool]
-    push_cast
-    ring
-  have hseed_sum : ∀ s : BitString r,
-      ∑ b : Bool,
-        |(((PMF.uniformOfFintype (BitString r)).map fun s' => (s', f s')) (s, b)).toReal -
-          ((PMF.uniformOfFintype (BitString r × Bool)) (s, b)).toReal| =
-        ((2 : ℝ) ^ r)⁻¹ := fun s => by
-    have hmap_val : ∀ b : Bool,
-        (((PMF.uniformOfFintype (BitString r)).map fun s' => (s', f s')) (s, b)).toReal =
-        if b = f s then ((2 : ℝ) ^ r)⁻¹ else 0 := fun b => by
-      rw [PMF.map_apply, tsum_eq_single s (fun s' hs' => by
-        rw [ite_eq_right (fun h => hs' (congrArg Prod.fst h).symm)])]
-      by_cases hb : b = f s
-      · rw [ite_eq_left (show (s, b) = (s, f s) from Prod.ext rfl hb), ite_eq_left hb,
-          PMF.uniformOfFintype_apply_toReal, hcard_r]
-      · rw [ite_eq_right (fun h => hb (congrArg Prod.snd h)), ite_eq_right hb, ENNReal.toReal_zero]
-    rw [Fintype.sum_bool, hmap_val true, hmap_val false, PMF.uniformOfFintype_apply_toReal,
-      PMF.uniformOfFintype_apply_toReal, hcard_rb]
-    have h2r_pos : (0 : ℝ) < (2 : ℝ) ^ r := by positivity
-    have hdiff_nonneg : 0 ≤ ((2 : ℝ) ^ r)⁻¹ - (2 * (2 : ℝ) ^ r)⁻¹ := by
-      rw [mul_inv]
-      linarith [inv_pos.mpr h2r_pos]
-    cases f s <;> simp only [↓reduceIte, Bool.true_eq_false, Bool.false_eq_true, zero_sub, abs_neg]
-    · rw [abs_of_nonneg (by positivity), abs_of_nonneg hdiff_nonneg]
-      field_simp
-      ring
-    · rw [abs_of_nonneg hdiff_nonneg, abs_of_nonneg (by positivity)]
-      field_simp
-      ring
-  rw [sum_congr rfl fun s _ => hseed_sum s, sum_const, card_univ, nsmul_eq_mul, hcard_r,
-    mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ r) ≠ 0)]
+private theorem dist_uniform_graph_eq {Seed Output : Type*}
+    [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] (f : Seed → Output) :
+    dist ((PMF.uniformOfFintype Seed).map fun s => (s, f s))
+      (PMF.uniformOfFintype (Seed × Output)) = 1 - 1 / (Fintype.card Output : ℝ) := by
+  have hlhs : ((PMF.uniformOfFintype Seed).map fun s => (s, f s)) =
+      (PMF.uniformOfFintype Seed).bind fun s => (PMF.pure (f s)).map (s, ·) := by
+    simp only [PMF.map, PMF.pure_bind, Function.comp_def]
+  have hconst : ∀ s : Seed,
+      dist (PMF.pure (f s)) (PMF.uniformOfFintype Output) = 1 - 1 / (Fintype.card Output : ℝ) :=
+    fun s => by rw [dist_pure_left, uniformOfFintype_apply_toReal, one_div]
+  rw [hlhs, ← uniformOfFintype_prod, dist_bind_pair]
+  simp only [hconst, ← Finset.sum_mul, sum_toReal, one_mul]
 
-/-- **Source-First `ReadOnceProgram` Width Lower Bound from `IsStrongExtractor`**: any read-once
-branching program ([HatamiHoza2024]) reading `N` source bits before `r` seed bits that computes a
-strong `(k, ε)`-extractor ([NisanZuckerman1996]) with `ε < 1 / 2` has strictly more than
-`2 ^ (N - k)` states. -/
-theorem rpow_lt_card_state_of_isStrongExtractor_readOnce {N r : ℕ} {S : Type*} [Fintype S]
-    (ext : BitString N → BitString r → Bool) {k ε : ℝ}
-    (hExt : IsStrongExtractor ext k ε) (hε : ε < 1 / 2)
-    (prog : ReadOnceProgram (N + r) S Bool)
-    (hComp : ∀ (x : BitString N) (s : BitString r),
-      prog.eval (Fin.append x s) = ext x s) :
-    (2 : ℝ) ^ ((N : ℝ) - k) < Fintype.card S := by
+/-- **One-Way Factorization Lower Bound from `IsStrongExtractor`**: if a strong `(k, ε)`-extractor
+`ext : Input → Seed → Output` ([Vadhan2012], Definition 6.16) with `ε < 1 - 1 / |Output|` factors
+through a finite state or one-way message space `S` as `ext x s = g (st x) s`, then
+`|Input| / 2 ^ k < |S|`.
+
+Holds for all `k : ℝ`; the non-vacuous parameter regime is `0 < k ≤ log₂ |Input|` and
+`2 ≤ |Output|`. The argument uses only pigeonhole on the fibers of `st` and requires no read-once
+structure within `Input` or `Seed`. -/
+theorem card_div_rpow_lt_card_of_isStrongExtractor_factorization
+    {Input Seed Output S : Type*} [Fintype Input] [Nonempty Input]
+    [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] [Fintype S]
+    (ext : Input → Seed → Output) {k ε : ℝ}
+    (hExt : IsStrongExtractor ext k ε) (hε : ε < 1 - 1 / (Fintype.card Output : ℝ))
+    (st : Input → S) (g : S → Seed → Output)
+    (hfac : ∀ (x : Input) (s : Seed), ext x s = g (st x) s) :
+    (Fintype.card Input : ℝ) / (2 : ℝ) ^ k < Fintype.card S := by
   classical
-  let st : BitString N → S := fun x => (List.ofFn x).foldlIdx prog.stepAt prog.start
-  let g : S → BitString r → Bool := fun q s =>
-    prog.accept ((List.ofFn s).foldlIdx prog.stepAt q N)
-  have hfac : ∀ x s, ext x s = g (st x) s := fun x s => by
-    rw [← hComp x s, readOnceProgram_eval_append]
   by_contra hle
   push Not at hle
-  have hS_ne : (univ : Finset S).Nonempty := ⟨st (fun _ => false), mem_univ _⟩
-  have hfib_exists : ∃ q : S, (2 : ℝ) ^ k ≤ (#{x : BitString N | st x = q} : ℝ) := by
+  obtain ⟨x₀⟩ := ‹Nonempty Input›
+  have hS_ne : (univ : Finset S).Nonempty := ⟨st x₀, mem_univ _⟩
+  have hfib_exists : ∃ q : S, (2 : ℝ) ^ k ≤ (#{x : Input | st x = q} : ℝ) := by
     by_contra hno
     push Not at hno
-    have hsum_nat : ∑ q : S, #{x : BitString N | st x = q} = 2 ^ N := by
-      have h1 := Finset.card_eq_sum_card_fiberwise (f := st) (s := (univ : Finset (BitString N)))
+    have hsum_nat : ∑ q : S, #{x : Input | st x = q} = Fintype.card Input := by
+      have h1 := Finset.card_eq_sum_card_fiberwise (f := st) (s := (univ : Finset Input))
         (t := (univ : Finset S)) (fun _ _ => mem_univ _)
-      rw [card_univ, BitString.card] at h1
+      rw [card_univ] at h1
       exact h1.symm
-    have hsum_lt : (∑ q : S, (#{x : BitString N | st x = q} : ℝ)) <
+    have hsum_lt : (∑ q : S, (#{x : Input | st x = q} : ℝ)) <
         (Fintype.card S : ℝ) * (2 : ℝ) ^ k :=
-      calc ∑ q : S, (#{x : BitString N | st x = q} : ℝ)
+      calc ∑ q : S, (#{x : Input | st x = q} : ℝ)
           < ∑ _q : S, (2 : ℝ) ^ k := Finset.sum_lt_sum_of_nonempty hS_ne fun q _ => hno q
         _ = (Fintype.card S : ℝ) * (2 : ℝ) ^ k := by rw [sum_const, card_univ, nsmul_eq_mul]
-    have hrhs_le : (Fintype.card S : ℝ) * (2 : ℝ) ^ k ≤ (2 : ℝ) ^ N :=
-      calc (Fintype.card S : ℝ) * (2 : ℝ) ^ k
-          ≤ (2 : ℝ) ^ ((N : ℝ) - k) * (2 : ℝ) ^ k :=
-            mul_le_mul_of_nonneg_right hle (by positivity)
-        _ = (2 : ℝ) ^ (N : ℝ) := by rw [← Real.rpow_add two_pos, sub_add_cancel]
-        _ = (2 : ℝ) ^ N := Real.rpow_natCast 2 N
+    have hrhs_le : (Fintype.card S : ℝ) * (2 : ℝ) ^ k ≤ Fintype.card Input :=
+      (le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)).mp hle
     cast_linarith [hsum_nat]
   obtain ⟨q, hq_card⟩ := hfib_exists
-  set Fq : Finset (BitString N) := univ.filter fun x => st x = q
+  set Fq : Finset Input := univ.filter fun x => st x = q
   have hFq_pos : 0 < #Fq := by
     exact_mod_cast (lt_of_lt_of_le (by positivity) hq_card : (0 : ℝ) < #Fq)
   have hFq_ne : Fq.Nonempty := Finset.card_pos.mp hFq_pos
@@ -158,23 +154,53 @@ theorem rpow_lt_card_state_of_isStrongExtractor_readOnce {N r : ℕ} {S : Type*}
   have hdist := hExt (PMF.uniformOfFinset Fq hFq_ne) hk_ent
   have hdet :
       ((PMF.uniformOfFinset Fq hFq_ne).bind fun x =>
-        (PMF.uniformOfFintype (BitString r)).map fun s => (s, ext x s)) =
-      (PMF.uniformOfFintype (BitString r)).map fun s => (s, g q s) := by
+        (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) =
+      (PMF.uniformOfFintype Seed).map fun s => (s, g q s) := by
     ext p
     rw [PMF.bind_apply]
-    have hcongr : ∀ x : BitString N,
+    have hcongr : ∀ x : Input,
         (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype (BitString r)).map fun s => (s, ext x s)) p =
+          ((PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) p =
         (PMF.uniformOfFinset Fq hFq_ne) x *
-          ((PMF.uniformOfFintype (BitString r)).map fun s => (s, g q s)) p := fun x => by
+          ((PMF.uniformOfFintype Seed).map fun s => (s, g q s)) p := fun x => by
       by_cases hx : x ∈ Fq
-      · have hfn : (fun s : BitString r => (s, ext x s)) = (fun s : BitString r => (s, g q s)) :=
+      · have hfn : (fun s : Seed => (s, ext x s)) = (fun s : Seed => (s, g q s)) :=
           funext fun s => by rw [hfac x s, (mem_filter.mp hx).2]
         rw [hfn]
       · rw [(PMF.apply_eq_zero_iff _ x).mpr (by rwa [PMF.mem_support_uniformOfFinset_iff]),
           zero_mul, zero_mul]
     rw [tsum_congr hcongr, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hdet, dist_uniform_graph_bool_eq_half] at hdist
+  rw [hdet, dist_uniform_graph_eq] at hdist
   linarith
+
+/-- **Source-First Standard-Order `ReadOnceProgram` Width Lower Bound from `IsStrongExtractor`**:
+any standard-order read-once branching program ([HatamiHoza2024], Definition 1.5) reading `N`
+source bits before `r` seed bits (`Fin.append x s`) that computes a 1-bit (`Bool`) strong
+`(k, ε)`-extractor ([Vadhan2012], Definition 6.16) with `ε < 1 / 2` has strictly more than
+`2 ^ (N - k)` states.
+
+Corollary of `card_div_rpow_lt_card_of_isStrongExtractor_factorization` via the source-prefix
+state map `x ↦ (List.ofFn x).foldlIdx prog.stepAt prog.start`. Holds for all `k : ℝ`; the
+non-vacuous parameter regime is `0 < k ≤ N`. Source-first ordering is essential: reading a short
+seed before the source allows width exponential only in the seed length `r` rather than `N - k`. -/
+theorem rpow_lt_card_state_of_isStrongExtractor_sourceFirst_readOnce {N r : ℕ} {S : Type*}
+    [Fintype S] (ext : BitString N → BitString r → Bool) {k ε : ℝ}
+    (hExt : IsStrongExtractor ext k ε) (hε : ε < 1 / 2)
+    (prog : ReadOnceProgram (N + r) S Bool)
+    (hComp : ∀ (x : BitString N) (s : BitString r),
+      prog.eval (Fin.append x s) = ext x s) :
+    (2 : ℝ) ^ ((N : ℝ) - k) < Fintype.card S := by
+  have hε' : ε < 1 - 1 / (Fintype.card Bool : ℝ) := by
+    rw [Fintype.card_bool]
+    norm_num
+    exact hε
+  have hlb := card_div_rpow_lt_card_of_isStrongExtractor_factorization ext hExt hε'
+    (fun x => (List.ofFn x).foldlIdx prog.stepAt prog.start)
+    (fun q s => prog.accept ((List.ofFn s).foldlIdx prog.stepAt q N))
+    (fun x s => by rw [← hComp x s, readOnceProgram_eval_append])
+  have hlhs : (Fintype.card (BitString N) : ℝ) / (2 : ℝ) ^ k = (2 : ℝ) ^ ((N : ℝ) - k) := by
+    rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (2 : ℝ) N,
+      Real.rpow_sub two_pos]
+  rwa [hlhs] at hlb
 
 end Cslib.BranchingPrograms

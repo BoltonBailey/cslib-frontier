@@ -27,14 +27,16 @@ non-interactive packed Shamir schemes after [BlakleyMeadows1985], [Yamamoto1986]
 rather than claiming finished cited endpoints.
 
 A `(t, r)`-**ramp secret-sharing scheme** relaxes threshold secret sharing by introducing a gap
-between the privacy threshold `t` and the reconstruction threshold `r`:
+between the privacy threshold `t` and the reconstruction threshold `r` (`t < r`; in particular,
+`r = t + 1` recovers threshold secret sharing):
 * Every coalition `A` of size `r ≤ |A|` determines the secret (`H(S | V_A) = 0`).
 * Every coalition `A` of size `|A| ≤ t` learns nothing about the secret (`H(S | V_A) = H(S)`,
   which implies `I(V_A; S) = 0`).
 
 A `(t, r)`-**linear ramp scheme** (`IsLinearRampScheme`) additionally requires that secret
 equivocation drop linearly across coalition sizes `t ≤ |A| ≤ r`:
-`H(S | V_A) = ((r - |A|) / (r - t)) * H(S)`. This total-equivocation linearity is distinct from
+`H(S | V_A) = ((r - |A|) / (r - t)) * H(S)`, with strictly positive denominator `r - t > 0`
+guaranteed by `t < r`. This total-equivocation linearity is distinct from
 Yamamoto's coordinate-wise strong ramp security (`H(S_J | V_A) = H(S_J)` for sub-secret subsets).
 
 This module establishes:
@@ -107,26 +109,37 @@ variable [Finite Secret] [∀ i, Finite (Share i)]
 
 /-- A `(t, r)`-**ramp secret-sharing scheme** on a finite probability space `(Ω, P)` with secret
 `S : Ω → Secret` and party shares `V i : Ω → Share i`:
+* **Strict threshold gap**: `t < r` (in particular, `r = t + 1` recovers threshold secret sharing,
+  and degenerate zero- or negative-gap parameters `r ≤ t` are excluded).
 * **Perfect `r`-reconstruction**: every coalition `A` of size at least `r` determines the secret,
   `H(S | V_A) = 0`.
 * **Perfect `t`-privacy**: every coalition `A` of size at most `t` learns nothing about the secret,
   `H(S | V_A) = H(S)`. -/
-@[expose] def IsRampScheme (t r : ℕ) (S : Ω → Secret)
-    (V : ∀ i : Party, Ω → Share i) (P : PMF Ω) : Prop :=
-  (∀ A : Finset Party, r ≤ A.card →
-    PMF.conditionalEntropy (P.map fun ω => (fun i : A => V i ω, S ω)) = 0) ∧
-  (∀ A : Finset Party, A.card ≤ t →
+structure IsRampScheme (t r : ℕ) (S : Ω → Secret)
+    (V : ∀ i : Party, Ω → Share i) (P : PMF Ω) : Prop where
+  /-- Strict ramp gap `t < r`: the privacy threshold is strictly below the reconstruction
+  threshold. -/
+  threshold_lt : t < r
+  /-- Perfect `r`-reconstruction: every coalition of size at least `r` determines the secret,
+  `H(S | V_A) = 0`. -/
+  reconstruct : ∀ A : Finset Party, r ≤ A.card →
+    PMF.conditionalEntropy (P.map fun ω => (fun i : A => V i ω, S ω)) = 0
+  /-- Perfect `t`-privacy: every coalition of size at most `t` learns nothing about the secret,
+  `H(S | V_A) = H(S)`. -/
+  privacy : ∀ A : Finset Party, A.card ≤ t →
     PMF.conditionalEntropy (P.map fun ω => (fun i : A => V i ω, S ω)) =
-      PMF.entropy (P.map S))
+      PMF.entropy (P.map S)
 
-/-- A `(t, r)`-**linear ramp secret-sharing scheme**: a `(t, r)`-ramp scheme whose total secret
-equivocation drops linearly across the ramp gap `t ≤ |A| ≤ r`,
-`H(S | V_A) = ((r - |A|) / (r - t)) * H(S)`. Note that linear total equivocation is distinct from
-Yamamoto's coordinate-wise strong ramp security (`H(S_J | V_A) = H(S_J)` for sub-secret subsets). -/
-@[expose] def IsLinearRampScheme (t r : ℕ) (S : Ω → Secret)
-    (V : ∀ i : Party, Ω → Share i) (P : PMF Ω) : Prop :=
-  IsRampScheme t r S V P ∧
-  ∀ A : Finset Party, t ≤ A.card → A.card ≤ r →
+/-- A `(t, r)`-**linear ramp secret-sharing scheme**: a `(t, r)`-ramp scheme (`t < r`) whose total
+secret equivocation drops linearly across the ramp gap `t ≤ |A| ≤ r`,
+`H(S | V_A) = ((r - |A|) / (r - t)) * H(S)`. Because `IsRampScheme` enforces `t < r`, the
+denominator `r - t` is strictly positive and never collapses via division by zero. Note that linear
+total equivocation is distinct from Yamamoto's coordinate-wise strong ramp security
+(`H(S_J | V_A) = H(S_J)` for sub-secret subsets). -/
+structure IsLinearRampScheme (t r : ℕ) (S : Ω → Secret)
+    (V : ∀ i : Party, Ω → Share i) (P : PMF Ω) : Prop extends IsRampScheme t r S V P where
+  /-- Linear total equivocation across the ramp gap `t ≤ |A| ≤ r`. -/
+  linear : ∀ A : Finset Party, t ≤ A.card → A.card ≤ r →
     PMF.conditionalEntropy (P.map fun ω => (fun i : A => V i ω, S ω)) =
       ((r - A.card : ℕ) : ℝ) / ((r - t : ℕ) : ℝ) * PMF.entropy (P.map S)
 
@@ -136,7 +149,7 @@ theorem IsRampScheme.mutualInfo_eq_zero {t r : ℕ} {S : Ω → Secret}
     {V : ∀ i : Party, Ω → Share i} {P : PMF Ω}
     (h : IsRampScheme t r S V P) {A : Finset Party} (hA : A.card ≤ t) :
     PMF.mutualInfo (P.map fun ω => (fun i : A => V i ω, S ω)) = 0 := by
-  rw [PMF.mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, h.2 A hA, PMF.map_comp]
+  rw [PMF.mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, h.privacy A hA, PMF.map_comp]
   change PMF.entropy (P.map S) - PMF.entropy (P.map S) = 0
   ring
 
@@ -145,15 +158,16 @@ coalitions `A` (`|A| = t`) and `B` (`|B| = r - t`), the combined entropy of `B`'
 least the entropy of the secret `H(S)`. -/
 theorem yamamoto_shareEntropy_lower_bound {t r : ℕ} {S : Ω → Secret}
     {V : ∀ i : Party, Ω → Share i} {P : PMF Ω}
-    (h : IsRampScheme t r S V P) (htr : t ≤ r)
+    (h : IsRampScheme t r S V P)
     {A B : Finset Party} (hdisj : Disjoint A B) (hA : A.card = t) (hB : B.card = r - t) :
     PMF.entropy (P.map S) ≤ ∑ i ∈ B, PMF.entropy (P.map (V i)) := by
   classical
+  have htr : t < r := h.threshold_lt
   have hAB : (A ∪ B).card = r := by
     rw [Finset.card_union_of_disjoint hdisj, hA, hB]
     omega
-  have hrec := h.1 (A ∪ B) hAB.ge
-  have hpriv := h.2 A hA.le
+  have hrec := h.reconstruct (A ∪ B) hAB.ge
+  have hpriv := h.privacy A hA.le
   simp only [PMF.conditionalEntropy, PMF.map_comp, Function.comp_def] at hrec hpriv
   let proj : ((∀ i : ↥(A ∪ B), Share i) × Secret) → ((∀ i : A, Share i) × Secret) :=
     fun p => (fun i => p.1 ⟨i.val, Finset.mem_union_left B i.property⟩, p.2)
@@ -185,13 +199,14 @@ theorem yamamoto_shareEntropy_lower_bound {t r : ℕ} {S : Ω → Secret}
   linarith
 
 /-- Average / maximum share-entropy lower bound (after [Yamamoto1986]): in any `(t, r)`-ramp
-scheme with `t < r ≤ |Party|`, at least one party holds a share with entropy at least
+scheme with `r ≤ |Party|`, at least one party holds a share with entropy at least
 `H(S) / (r - t)`. -/
 theorem yamamoto_max_shareEntropy_ge [Fintype Party] {t r : ℕ} {S : Ω → Secret}
     {V : ∀ i : Party, Ω → Share i} {P : PMF Ω}
-    (htr : t < r) (hrn : r ≤ Fintype.card Party) (h : IsRampScheme t r S V P) :
+    (hrn : r ≤ Fintype.card Party) (h : IsRampScheme t r S V P) :
     ∃ i : Party, PMF.entropy (P.map S) / ((r - t : ℕ) : ℝ) ≤ PMF.entropy (P.map (V i)) := by
   classical
+  have htr : t < r := h.threshold_lt
   obtain ⟨A, -, hA⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset Party))
     (by rw [Finset.card_univ]; omega : t ≤ (Finset.univ : Finset Party).card)
   have hcompl : r - t ≤ (Finset.univ \ A).card := by
@@ -200,7 +215,7 @@ theorem yamamoto_max_shareEntropy_ge [Fintype Party] {t r : ℕ} {S : Ω → Sec
   obtain ⟨B, hBsub, hB⟩ := Finset.exists_subset_card_eq hcompl
   have hdisj : Disjoint A B :=
     (Finset.disjoint_sdiff (s := A) (t := Finset.univ)).mono_right hBsub
-  have hsum := yamamoto_shareEntropy_lower_bound h htr.le hdisj hA hB
+  have hsum := yamamoto_shareEntropy_lower_bound h hdisj hA hB
   have hBne : B.Nonempty := Finset.card_pos.mp (by omega)
   obtain ⟨i₀, _, hi₀⟩ := Finset.exists_max_image B (fun i => PMF.entropy (P.map (V i))) hBne
   have hle : ∑ i ∈ B, PMF.entropy (P.map (V i)) ≤
@@ -215,18 +230,19 @@ theorem yamamoto_max_shareEntropy_ge [Fintype Party] {t r : ℕ} {S : Ω → Sec
 end RampDefinitions
 
 /-- Share-cardinality lower bound (after [Yamamoto1986]): if the secret achieves maximal entropy
-`H(S) = log₂ |Secret|` in a `(t, r)`-ramp scheme with `t < r ≤ |Party|`, then some party
+`H(S) = log₂ |Secret|` in a `(t, r)`-ramp scheme with `r ≤ |Party|`, then some party
 satisfies `|Secret| ≤ |Share i| ^ (r - t)`. -/
 theorem yamamoto_card_secret_le_pow {Ω Secret Party : Type*} {Share : Party → Type*}
     [Fintype Party] [Fintype Secret] [∀ i, Fintype (Share i)]
     {t r : ℕ} {S : Ω → Secret} {V : ∀ i : Party, Ω → Share i} {P : PMF Ω}
-    (htr : t < r) (hrn : r ≤ Fintype.card Party) (h : IsRampScheme t r S V P)
+    (hrn : r ≤ Fintype.card Party) (h : IsRampScheme t r S V P)
     (hS : PMF.entropy (P.map S) = Real.logb 2 (Fintype.card Secret)) :
     ∃ i : Party, Fintype.card Secret ≤ Fintype.card (Share i) ^ (r - t) := by
-  obtain ⟨i, hi⟩ := yamamoto_max_shareEntropy_ge htr hrn h
+  obtain ⟨i, hi⟩ := yamamoto_max_shareEntropy_ge hrn h
   have hi_card := hi.trans (PMF.entropy_le_log_card _)
   rw [hS] at hi_card
-  have hpos_rt : (0 : ℝ) < ((r - t : ℕ) : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt htr
+  have hpos_rt : (0 : ℝ) < ((r - t : ℕ) : ℝ) := by
+    exact_mod_cast Nat.sub_pos_of_lt h.threshold_lt
   have hlog : Real.logb 2 (Fintype.card Secret) ≤
       Real.logb 2 ((Fintype.card (Share i) : ℝ) ^ (r - t)) := by
     rw [Real.logb_pow, mul_comm]
@@ -333,11 +349,14 @@ private noncomputable def packPolyLinearEquiv (params : Shamir.PackedParams F Se
   LinearEquiv.ofBijective (packPolyLinearMap params) (packPolyLinearMap_bijective params)
 
 /-- Packed Shamir ramp scheme for arbitrary secret priors (after [BlakleyMeadows1985] and
-[FranklinYung1992]): for any `Shamir.PackedParams` over a finite field `F` and **any** secret
-distribution `pS : PMF (SecretIdx → F)`, pairing `pS` with independent uniform padding randomness
-produces a `(params.privacyThreshold, params.degree + 1)`-ramp scheme. -/
+[FranklinYung1992]): for any `Shamir.PackedParams` over a finite field `F` with strict threshold
+gap `params.privacyThreshold < params.degree + 1` (automatic whenever `SecretIdx` is nonempty) and
+**any** secret distribution `pS : PMF (SecretIdx → F)`, pairing `pS` with independent uniform
+padding randomness produces a `(params.privacyThreshold, params.degree + 1)`-ramp scheme. -/
 theorem packedShamir_isRampScheme_of_prior [Fintype F]
-    (params : Shamir.PackedParams F SecretIdx Party) (pS : PMF (SecretIdx → F)) :
+    (params : Shamir.PackedParams F SecretIdx Party)
+    (htr : params.privacyThreshold < params.degree + 1)
+    (pS : PMF (SecretIdx → F)) :
     IsRampScheme params.privacyThreshold (params.degree + 1)
       Prod.snd
       (fun i p => Shamir.packShare params p.1 p.2 i)
@@ -348,7 +367,7 @@ theorem packedShamir_isRampScheme_of_prior [Fintype F]
   have hS : P.map Prod.snd = pS := by
     simp only [P, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
     exact PMF.map_id pS
-  refine ⟨fun A hA => ?_, fun T hT => ?_⟩
+  refine ⟨htr, fun A hA => ?_, fun T hT => ?_⟩
   · rw [PMF.conditionalEntropy, PMF.map_comp]
     have hdet :
         (P.map fun p => (fun i : A => Shamir.packShare params p.1 p.2 i, p.2)) =
@@ -478,7 +497,7 @@ theorem packedShamir_isLinearRampScheme [Fintype F] [DecidableEq SecretIdx]
       Prod.snd
       (fun i p => Shamir.packShare params p.1 p.2 i)
       (PMF.uniformOfFintype (Shamir.PackedRandomness params × (SecretIdx → F))) := by
-  refine ⟨⟨fun A hA => ?_, fun A hA => ?_⟩, fun A hlo hhi => ?_⟩
+  refine ⟨⟨by omega, fun A hA => ?_, fun A hA => ?_⟩, fun A hlo hhi => ?_⟩
   · rw [packedShamir_conditionalEntropy_secret]
     have h1 : min (Fintype.card SecretIdx + A.card) (params.degree + 1) = params.degree + 1 :=
       Nat.min_eq_right (by omega)

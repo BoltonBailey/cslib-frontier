@@ -93,8 +93,8 @@ these bounds exceed `2` once `n ≥ 2 ^ 102 * ln 2` and `n ≥ 1920 * 10 ^ 14 * 
 
 ## Main definitions
 
-* `Cslib.Logic.PL.SOS.Psatz.Refutation.monomialSize`: total monomial count across the squared
-  polynomials of a Positivstellensatz refutation.
+* `Cslib.Logic.PL.SOS.Psatz.Refutation.monomialSize`: total monomial count across the equation
+  multipliers and squared polynomials of a Positivstellensatz refutation.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInMonomialSize`: existence of a Positivstellensatz refutation
   with factor-product degree `∑ f ∈ t.factors, f.totalDegree ≤ k` and bounded monomial size.
 
@@ -144,21 +144,42 @@ section SizeDefs
 
 variable {σ R : Type*} [CommRing R] [LinearOrder R]
 
-/-- The **total base-monomial size** of a Positivstellensatz refutation: the sum of the numbers of
-nonzero monomials across all squared polynomials `t.base` of its summands. -/
+/-- The **total monomial size** of a Positivstellensatz refutation: the sum of the numbers of
+nonzero monomials across all equation multipliers `p.1` in `r.eqTerms` and all squared polynomials
+`t.base` in `r.summands`. -/
 @[expose] noncomputable def Refutation.monomialSize {I E : Set (MvPolynomial σ R)} {d : ℕ}
     (r : Refutation I E d) : ℕ :=
-  (r.summands.map fun t => t.base.support.card).sum
+  (r.eqTerms.map fun p => p.1.support.card).sum +
+    (r.summands.map fun t => t.base.support.card).sum
 
 /-- The constraints `(I, E)` have a **Positivstellensatz refutation of factor-product degree at
 most `k` and monomial size at most `s`**: a `Psatz.Refutation I E d` (of arbitrary degree `d`)
 whose summands each satisfy `∑ f ∈ t.factors, f.totalDegree ≤ k` (agreeing with a `k`-factor bound
-`#t.factors ≤ k` when every inequality has degree `1`) and whose squared polynomials have total
-monomial size at most `s`. Taking `k = 1` on `cnfIneqs φ` recovers standard single-variable `0/1`
-Sum-of-Squares refutations `∑ hᵢ gᵢ + ∑ cⱼ sⱼ² fⱼ + ∑ c'ₗ tₗ² = -1`. -/
+`#t.factors ≤ k` when every inequality has degree `1`) and whose equation multipliers and squared
+polynomials have total monomial size at most `s`. Taking `k = 1` on `cnfIneqs φ` recovers standard
+single-variable `0/1` Sum-of-Squares refutations `∑ hᵢ gᵢ + ∑ cⱼ sⱼ² fⱼ + ∑ c'ₗ tₗ² = -1`. -/
 @[expose] def RefutableInMonomialSize (I E : Set (MvPolynomial σ R)) (k s : ℕ) : Prop :=
   ∃ d, ∃ r : Refutation I E d,
     (∀ t ∈ r.summands, ∑ f ∈ t.factors, f.totalDegree ≤ k) ∧ r.monomialSize ≤ s
+
+/-- Every Positivstellensatz refutation over a nontrivial ring has monomial size at least `1`,
+since vanishing equation multipliers and squared bases would give `0 = -1`. -/
+theorem Refutation.one_le_monomialSize [Nontrivial R] {I E : Set (MvPolynomial σ R)} {d : ℕ}
+    (r : Refutation I E d) : 1 ≤ r.monomialSize := by
+  by_contra h0
+  have hsz : r.monomialSize = 0 := by omega
+  rw [Refutation.monomialSize, Nat.add_eq_zero_iff] at hsz
+  obtain ⟨heq0, hsum0⟩ := hsz
+  have h1 : (r.eqTerms.map fun p => p.1 * p.2).sum = 0 :=
+    List.sum_eq_zero <| List.forall_mem_map.2 fun p hp => by
+      have hp0 := List.sum_eq_zero_iff.mp heq0 _ (List.mem_map_of_mem hp)
+      rw [support_eq_empty.mp (Finset.card_eq_zero.mp hp0), zero_mul]
+  have h2 : (r.summands.map Summand.toPoly).sum = 0 :=
+    List.sum_eq_zero <| List.forall_mem_map.2 fun t ht => by
+      have ht0 := List.sum_eq_zero_iff.mp hsum0 _ (List.mem_map_of_mem ht)
+      simp [Summand.toPoly_def, support_eq_empty.mp (Finset.card_eq_zero.mp ht0)]
+  have h := r.eq
+  simp [h1, h2] at h
 
 theorem RefutableInMonomialSize.mono {I I' E E' : Set (MvPolynomial σ R)} {k k' s s' : ℕ}
     (h : RefutableInMonomialSize I E k s) (hI : I ⊆ I') (hE : E ⊆ E') (hk : k ≤ k') (hs : s ≤ s') :
@@ -168,6 +189,13 @@ theorem RefutableInMonomialSize.mono {I I' E E' : Set (MvPolynomial σ R)} {k k'
     eqTerm_mem := fun p hp => hE (r.eqTerm_mem p hp)
     factors_subset := fun t ht => (r.factors_subset t ht).trans hI },
     fun t ht => (hrk t ht).trans hk, hrs.trans hs⟩
+
+example :
+    RefutableInMonomialSize (∅ : Set (MvPolynomial (Fin 1) ℤ)) {1} 0 1 ∧
+      ¬ RefutableInMonomialSize (∅ : Set (MvPolynomial (Fin 1) ℤ)) {1} 0 0 :=
+  ⟨⟨0, ⟨[(-1, 1)], [], by simp, by simp, by simp, by simp, by simp, by simp⟩, by simp, by
+      simp [Refutation.monomialSize]⟩,
+    fun ⟨_, r, _, hrs⟩ => absurd (r.one_le_monomialSize.trans hrs) (by omega)⟩
 
 end SizeDefs
 
@@ -739,18 +767,6 @@ private lemma not_forall_eval_zero_base
   rw [heq0, hsum0, add_zero] at hev
   linarith [zero_lt_one (α := R)]
 
-private lemma one_le_monomialSize
-    {I : Set (MvPolynomial V R)} {d : ℕ} (r : Refutation I (booleanAxioms V R) d) :
-    1 ≤ r.monomialSize := by
-  by_contra h0
-  refine not_forall_eval_zero_base r fun t ht => ?_
-  have hsz : r.monomialSize = 0 := by omega
-  have ht0 : t.base.support.card = 0 := by
-    have hle := List.single_le_sum (fun _ _ => Nat.zero_le _) _
-      (List.mem_map_of_mem (f := fun s : Summand V R => s.base.support.card) ht)
-    rw [Refutation.monomialSize] at hsz; omega
-  rw [support_eq_empty.mp (Finset.card_eq_zero.mp ht0), map_zero]
-
 omit [IsStrictOrderedRing R] in
 private lemma mlPoly_toListSummands_eq_neg_one
     {I₀ : Set (MvPolynomial V R)} {d₀ : ℕ}
@@ -792,6 +808,8 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
       (d : ℝ) ≤ k + 4 * √((Fintype.card V : ℝ) * Real.log s) + 4 := by
   classical
   obtain ⟨d₀, r, hrk, hrs⟩ := hs
+  have hbase_le : (r.summands.map fun t => t.base.support.card).sum ≤ s :=
+    (Nat.le_add_left _ _).trans hrs
   let sums : List (ListSummand V R) := r.summands.map fun t => ⟨t.factors.toList, t.weight, t.base⟩
   have hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn (Finset.univ : Finset V) R :=
     List.forall_mem_map.2 fun t₀ ht₀ f hf =>
@@ -808,7 +826,7 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
         have hU_card : U.card ≤ 1 := Finset.card_biUnion_le.trans <|
           (Finset.sum_le_sum fun i _ => card_support_mlPoly_le _).trans <|
             (Fin.sum_univ_fun_getElem (l := r.summands)
-              (f := fun t => t.base.support.card)).trans_le (hrs.trans hs1')
+              (f := fun t => t.base.support.card)).trans_le (hbase_le.trans hs1')
         have h0U : 0 ∈ U := by
           by_contra h0
           refine not_forall_eval_zero_base r fun t ht => ?_
@@ -847,7 +865,7 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
       exact_mod_cast Nat.lt_floor_add_one (L / b)
   have hwide_le : (wideMonoms b (sums.map ListSummand.base)).card ≤ s :=
     (card_wideMonoms_le_sum_support b (sums.map ListSummand.base)).trans
-      (by simpa only [sums, Refutation.monomialSize, List.map_map, Function.comp_def] using hrs)
+      (by simpa only [sums, List.map_map, Function.comp_def] using hbase_le)
   have href := refutableInDegree_of_wideMonoms_mul_pow_lt (S := Finset.univ) le_rfl
     (fun f hf => ⟨hI₀ f hf, Finset.subset_univ _⟩) hfac hw (fun _ _ => Finset.subset_univ _)
     hk_sums (mlPoly_toListSummands_eq_neg_one r)
@@ -879,7 +897,7 @@ theorem exp_le_of_refutableInMonomialSize [Fintype V]
   have hDd : (D : ℝ) ≤ d := by exact_mod_cast hD d hd
   have hs1 : (1 : ℝ) ≤ s := by
     obtain ⟨_, r, -, hrs⟩ := hs
-    exact_mod_cast (one_le_monomialSize r).trans hrs
+    exact_mod_cast r.one_le_monomialSize.trans hrs
   have hkD' : (k : ℝ) + 4 ≤ D := by exact_mod_cast hkD
   rcases Nat.eq_zero_or_pos (Fintype.card V) with hV0 | hVpos
   · simp only [hV0, Nat.cast_zero, zero_mul, Real.sqrt_zero, mul_zero, add_zero] at hdle

@@ -20,7 +20,8 @@ import Mathlib.Algebra.Polynomial.OfFn
 # Ligero interleaved proximity and evaluation soundness against arbitrary provers
 
 `CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic` formalizes single-column consistency of
-the Ligero matrix-code check (`LigeroMatrixIOP.columnReduction_sound`) only for the honest claim
+the Ligero matrix-code check (`LigeroMatrixIOP.columnReduction_honestResponse_sound`) only for the
+honest claim
 `v = ligeroRowComb r U`, leaving cheating prover responses `v ≠ ligeroRowComb r U` and proximity of
 `M` to an interleaved code unbounded. This module closes both gaps by connecting `LigeroMatrixIOP`'s
 generator-matrix operations (`ligeroRowComb`, `ligeroColumnCheck`, `ligeroEval`, `ligeroEvalCheck`)

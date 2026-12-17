@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
+public import Cslib.Computability.Automata.DA.ToNA
 public import Cslib.Computability.Automata.NA.Basic
 public import Cslib.Computability.Languages.OmegaRegularLanguage
 public import Mathlib.Algebra.Ring.Parity
@@ -26,7 +27,9 @@ Boolean nonemptiness decision [Buchi1962, Thomas1990]:
 
 1. **Acceptance conditions extending `Cslib.Automata.NA`:** `NA.GenBuchi` (with counting
    compilation `GenBuchi.toBuchi` forwarding computable `Decidable` instances), `NA.CoBuchi`
-   (with `2 * |Q|` compilation `CoBuchi.toBuchi`), `NA.Parity`, `NA.Rabin`, and `NA.Streett`,
+   (with `2 * |Q|` compilation `CoBuchi.toBuchi`), `NA.Parity`, `NA.Rabin` (using the
+   `(accept, reject)` pair convention and `Set (Set State × Set State)` collection matching
+   upstream `DA.Rabin`, together with `DA.Rabin.toNARabin`), and `NA.Streett`,
    complementing `NA.Buchi` and `NA.Muller`.
 2. **Nondeterministic equivalence across the hierarchy:** `ωLanguage.IsRegular` coincides with
    finite-state acceptance by `NA.GenBuchi`, `NA.Parity`, `NA.Rabin`, `NA.Streett`, and
@@ -401,41 +404,46 @@ namespace Parity
 
 /-- An infinite run of a max-parity automaton is accepting iff some even priority occurs
 infinitely often and dominates all priorities eventually. -/
-@[simp]
+@[simp, scoped grind =]
 instance {State Symbol : Type*} : ωAcceptor (Parity State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
     ∃ p : ℕ, Even p ∧ (∃ᶠ k in atTop, a.prio (ss k) = p) ∧ (∀ᶠ k in atTop, a.prio (ss k) ≤ p)
 
 end Parity
 
-/-- Nondeterministic Rabin automaton with acceptance pairs `(fin, inf)`. -/
+/-- Nondeterministic Rabin automaton with `(accept, reject)` acceptance pairs, matching
+`Cslib.Automata.DA.Rabin`. -/
 structure Rabin (State Symbol : Type*) extends NA State Symbol where
-  /-- Rabin pairs `(fin, inf)`: accepts if some pair avoids `fin` eventually and visits `inf`
-  infinitely often. -/
-  pairs : List (Set State × Set State)
+  /-- The set of `(accept, reject)` pairs: accepts if some pair visits `accept` infinitely often
+  and avoids `reject` eventually. -/
+  pairs : Set (Set State × Set State)
 
 namespace Rabin
 
-/-- An infinite run of a Rabin automaton is accepting iff some pair `(fin, inf)` avoids `fin`
-eventually and visits `inf` infinitely often. -/
-@[simp]
+/-- An infinite run of a Rabin automaton is accepting iff there exists an `(accept, reject)` pair
+such that the states in `accept` appear infinitely often and the states in `reject` cease to appear
+from some point onward. -/
+@[simp, scoped grind =]
 instance {State Symbol : Type*} : ωAcceptor (Rabin State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
-    ∃ p ∈ a.pairs, (∀ᶠ k in atTop, ss k ∉ p.1) ∧ (∃ᶠ k in atTop, ss k ∈ p.2)
+    ∃ p ∈ a.pairs, let ⟨accept, reject⟩ := p
+      (∃ᶠ k in atTop, ss k ∈ accept) ∧
+      (∀ᶠ k in atTop, ss k ∉ reject)
 
 end Rabin
 
-/-- Nondeterministic Streett automaton with fairness pairs `(req, grant)`. -/
+/-- Nondeterministic Streett automaton with fairness pairs `(req, grant)`, matching
+`Cslib.Automata.DA.Streett`. -/
 structure Streett (State Symbol : Type*) extends NA State Symbol where
-  /-- Streett pairs `(req, grant)`: every pair satisfies that visiting `req` infinitely often
-  implies visiting `grant` infinitely often. -/
-  pairs : List (Set State × Set State)
+  /-- The set of `(req, grant)` fairness pairs: every pair satisfies that visiting `req`
+  infinitely often implies visiting `grant` infinitely often. -/
+  pairs : Set (Set State × Set State)
 
 namespace Streett
 
 /-- An infinite run of a Streett automaton is accepting iff every pair `(req, grant)` visits
 `grant` infinitely often whenever it visits `req` infinitely often. -/
-@[simp]
+@[simp, scoped grind =]
 instance {State Symbol : Type*} : ωAcceptor (Streett State Symbol) Symbol where
   Accepts a xs := ∃ ss, a.Run xs ss ∧
     ∀ p ∈ a.pairs, (∃ᶠ k in atTop, ss k ∈ p.1) → (∃ᶠ k in atTop, ss k ∈ p.2)
@@ -463,63 +471,53 @@ private theorem buchi_to_parity {State Symbol : Type*} (A : Buchi State Symbol) 
 
 private theorem buchi_to_rabin {State Symbol : Type*} (A : Buchi State Symbol) :
     ∃ R : Rabin State Symbol, language R = language A := by
-  refine ⟨⟨A.toNA, [(∅, A.accept)]⟩, ?_⟩
+  refine ⟨⟨A.toNA, {(A.accept, ∅)}⟩, ?_⟩
   ext xs
   constructor
-  · rintro ⟨ss, hrun, p, hp, _, hinf⟩
-    simp only [List.mem_singleton] at hp
+  · rintro ⟨ss, hrun, p, hp, hinf, _⟩
+    simp only [Set.mem_singleton_iff] at hp
     subst hp
     exact ⟨ss, hrun, hinf⟩
   · rintro ⟨ss, hrun, hinf⟩
-    exact ⟨ss, hrun, (∅, A.accept), List.mem_singleton_self _,
-      Eventually.of_forall fun _ => Set.notMem_empty _, hinf⟩
+    exact ⟨ss, hrun, (A.accept, ∅), Set.mem_singleton _,
+      hinf, Eventually.of_forall fun _ => Set.notMem_empty _⟩
 
 private theorem buchi_to_streett {State Symbol : Type*} (A : Buchi State Symbol) :
     ∃ S : Streett State Symbol, language S = language A := by
-  refine ⟨⟨A.toNA, [(Set.univ, A.accept)]⟩, ?_⟩
+  refine ⟨⟨A.toNA, {(Set.univ, A.accept)}⟩, ?_⟩
   ext xs
   constructor
   · rintro ⟨ss, hrun, hpair⟩
-    exact ⟨ss, hrun, hpair (Set.univ, A.accept) (List.mem_singleton_self _)
+    exact ⟨ss, hrun, hpair (Set.univ, A.accept) (Set.mem_singleton _)
       (Frequently.of_forall fun _ => Set.mem_univ _)⟩
   · rintro ⟨ss, hrun, hinf⟩
     refine ⟨ss, hrun, fun p hp _ => ?_⟩
-    simp only [List.mem_singleton] at hp
+    simp only [Set.mem_singleton_iff] at hp
     subst hp
     exact hinf
 
-private theorem parity_to_rabin {State Symbol : Type*} [Finite State] (P : Parity State Symbol) :
+private theorem parity_to_rabin {State Symbol : Type*} (P : Parity State Symbol) :
     ∃ R : Rabin State Symbol, language R = language P := by
-  have : Fintype State := Fintype.ofFinite State
-  let M : ℕ := univ.sup P.prio
-  let pairs : List (Set State × Set State) :=
-    (List.range (M / 2 + 1)).map fun e => ({q | 2 * e < P.prio q}, {q | P.prio q = 2 * e})
-  refine ⟨⟨P.toNA, pairs⟩, ?_⟩
+  refine ⟨⟨P.toNA, Set.range fun e : ℕ => ({q | P.prio q = 2 * e}, {q | 2 * e < P.prio q})⟩, ?_⟩
   ext xs
   constructor
-  · rintro ⟨ss, hrun, p, hp, hnot, hinf⟩
-    simp only [pairs, List.mem_map, List.mem_range] at hp
-    obtain ⟨e, _, rfl⟩ := hp
+  · rintro ⟨ss, hrun, _, ⟨e, rfl⟩, hinf, hnot⟩
     exact ⟨ss, hrun, 2 * e, ⟨e, by omega⟩, hinf, hnot.mono fun k hk => not_lt.mp hk⟩
   · rintro ⟨ss, hrun, p, ⟨e, he⟩, hinf, hle⟩
     have hp : p = 2 * e := by omega
     subst hp
-    obtain ⟨k₀, _, hk₀⟩ := frequently_atTop.mp hinf 0
-    have hleM : 2 * e ≤ M := hk₀ ▸ Finset.le_sup (mem_univ (ss k₀))
-    refine ⟨ss, hrun, ({q | 2 * e < P.prio q}, {q | P.prio q = 2 * e}), ?_,
-      hle.mono fun k hk => not_lt.mpr hk, hinf⟩
-    simp only [pairs, List.mem_map, List.mem_range]
-    exact ⟨e, by omega, rfl⟩
+    exact ⟨ss, hrun, _, ⟨e, rfl⟩, hinf, hle.mono fun k hk => not_lt.mpr hk⟩
 
 private theorem rabin_to_muller {State Symbol : Type*} [Finite State] (R : Rabin State Symbol) :
     ∃ M : Muller State Symbol, language M = language R := by
-  refine ⟨⟨R.toNA, {S | ∃ p ∈ R.pairs, ¬ (S ∩ p.1).Nonempty ∧ (S ∩ p.2).Nonempty}⟩, ?_⟩
+  refine ⟨⟨R.toNA, {S | ∃ p ∈ R.pairs, (S ∩ p.1).Nonempty ∧ Disjoint S p.2}⟩, ?_⟩
   ext xs
   change (∃ ss, R.Run xs ss ∧
-      ∃ p ∈ R.pairs, ¬ (ss.infOcc ∩ p.1).Nonempty ∧ (ss.infOcc ∩ p.2).Nonempty) ↔
+      ∃ p ∈ R.pairs, (ss.infOcc ∩ p.1).Nonempty ∧ Disjoint ss.infOcc p.2) ↔
     (∃ ss, R.Run xs ss ∧
-      ∃ p ∈ R.pairs, (∀ᶠ k in atTop, ss k ∉ p.1) ∧ (∃ᶠ k in atTop, ss k ∈ p.2))
-  simp only [← Filter.not_frequently, frequently_mem_iff_infOcc_inter]
+      ∃ p ∈ R.pairs, (∃ᶠ k in atTop, ss k ∈ p.1) ∧ (∀ᶠ k in atTop, ss k ∉ p.2))
+  simp only [← Filter.not_frequently, frequently_mem_iff_infOcc_inter,
+    Set.disjoint_iff_inter_eq_empty, ← Set.not_nonempty_iff_eq_empty]
 
 private theorem streett_to_muller {State Symbol : Type*} [Finite State]
     (S : Streett State Symbol) :
@@ -949,6 +947,26 @@ theorem decideNonempty_eq_true_iff {State Symbol : Type*} [Fintype State] [Decid
 end Buchi
 
 end Cslib.Automata.NA
+
+namespace Cslib.Automata.DA.Rabin
+
+open ωLanguage ωAcceptor
+
+/-- View a deterministic Rabin automaton as a nondeterministic Rabin automaton. -/
+@[expose, scoped grind =]
+def toNARabin {State Symbol : Type*} (a : DA.Rabin State Symbol) : NA.Rabin State Symbol where
+  toNA := a.toNA
+  pairs := a.pairs
+
+/-- `a.toNARabin` accepts the exact ω-language of `a`. -/
+@[simp, scoped grind =]
+theorem toNARabin_language_eq {State Symbol : Type*} (a : DA.Rabin State Symbol) :
+    language a.toNARabin = language a := by
+  apply ωLanguage.mem_ext
+  intro xs
+  simp only [ωAcceptor.mem_language, ωAcceptor.Accepts, toNARabin, DA.toNA_run, exists_eq_left']
+
+end Cslib.Automata.DA.Rabin
 
 namespace Cslib.ωLanguage
 

@@ -18,9 +18,9 @@ Partitions of a type `α` are equivalence relations `Setoid α`, ordered by refi
 every block of `r` lies in a block of `s`. The discrete partition is `⊥` and the partition with one
 block is `⊤`. Mathlib's complete lattice on `Setoid α` provides the join and meet.
 
-The number of blocks of `s` is `blocks s`, defined as `Nat.card (Quotient s)`. Coarsening a
-partition can only decrease its number of blocks, and a partition is determined by any coarser
-partition with as many blocks; so on a finite type the number of blocks is strictly antitone in the
+On a finite type `α`, the number of blocks of `s` is `blocks s`, defined as `Nat.card (Quotient s)`.
+Coarsening a partition can only decrease its number of blocks, and a partition is determined by any
+coarser partition with as many blocks; so the number of blocks is strictly antitone in the
 refinement order.
 
 Mathlib declares no finiteness instance on `Setoid α`. This file adds `Finite (Setoid α)` for
@@ -30,12 +30,12 @@ finite `α` and no `Fintype` instance: statements that sum over the partitions a
 ## Main definitions
 
 * `Cslib.SetPartition.instFiniteSetoid`: a finite type has finitely many partitions.
-* `Cslib.SetPartition.blocks`: the number of blocks of a partition.
+* `Cslib.SetPartition.blocks`: the number of blocks of a partition of a finite type.
 
 ## Main results
 
-* `Cslib.SetPartition.blocks_eq_one_iff`: on a nonempty type, `⊤` is the only partition with one
-  block.
+* `Cslib.SetPartition.blocks_eq_one_iff`: on a finite nonempty type, `⊤` is the only partition with
+  one block.
 * `Cslib.SetPartition.blocks_le_of_le`: a coarser partition has at most as many blocks.
 * `Cslib.SetPartition.eq_of_le_of_blocks_eq`: a partition equals any coarser partition with as
   many blocks.
@@ -59,16 +59,19 @@ instance instFiniteSetoid [Finite α] : Finite (Setoid α) :=
   Finite.of_injective (fun s : Setoid α => (⇑s : α → α → Prop)) fun _ _ h =>
     Setoid.ext fun a b => iff_of_eq (congrFun (congrFun h a) b)
 
-/-- The number of blocks of a partition, that is, of its equivalence classes. -/
-@[expose] noncomputable def blocks (s : Setoid α) : ℕ :=
+/-- The number of blocks (equivalence classes) of a partition of a finite type `α`. The `[Finite α]`
+guard ensures that `Nat.card` does not return `0` on a partition with infinitely many blocks. -/
+-- Finiteness restricts the public domain; `Nat.card` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def blocks [Finite α] (s : Setoid α) : ℕ :=
   Nat.card (Quotient s)
 
 /-! ### Blocks -/
 
 section Blocks
 
-/-- The discrete partition has one block for each element. -/
-theorem blocks_bot : blocks (⊥ : Setoid α) = Nat.card α :=
+/-- The discrete partition of a finite type has one block for each element. -/
+theorem blocks_bot [Finite α] : blocks (⊥ : Setoid α) = Nat.card α :=
   Nat.card_congr Setoid.quotientBotEquiv
 
 /-- A partition of a finite nonempty type has at least one block. -/
@@ -76,8 +79,9 @@ theorem blocks_pos [Finite α] [Nonempty α] (s : Setoid α) : 0 < blocks s :=
   have : Nonempty (Quotient s) := ⟨Quotient.mk s (Classical.arbitrary α)⟩
   Nat.card_pos
 
-/-- A partition of a nonempty type has one block exactly when it is the one-block partition `⊤`. -/
-theorem blocks_eq_one_iff [Nonempty α] {s : Setoid α} : blocks s = 1 ↔ s = ⊤ := by
+/-- A partition of a finite nonempty type has one block exactly when it is the one-block partition
+`⊤`. -/
+theorem blocks_eq_one_iff [Finite α] [Nonempty α] {s : Setoid α} : blocks s = 1 ↔ s = ⊤ := by
   have : Nonempty (Quotient s) := ⟨Quotient.mk s (Classical.arbitrary α)⟩
   rw [blocks, Nat.card_eq_one_iff_unique, ← Quotient.subsingleton_iff]
   exact ⟨fun h => h.1, fun h => ⟨h, inferInstance⟩⟩
@@ -103,9 +107,10 @@ theorem blocks_lt_of_lt [Finite α] {r s : Setoid α} (h : r < s) : blocks s < b
 theorem blocks_le_card [Finite α] (s : Setoid α) : blocks s ≤ Nat.card α :=
   blocks_bot (α := α) ▸ blocks_le_of_le bot_le
 
-/-- The blocks of the kernel of `f`, the partition into the fibers of `f`, correspond to the
-values of `f`. -/
-theorem blocks_ker {β : Type*} (f : α → β) : blocks (Setoid.ker f) = Nat.card (Set.range f) :=
+/-- The blocks of the kernel of `f` on a finite type, the partition into the fibers of `f`,
+correspond to the values of `f`. -/
+theorem blocks_ker [Finite α] {β : Type*} (f : α → β) :
+    blocks (Setoid.ker f) = Nat.card (Set.range f) :=
   Nat.card_congr (Setoid.quotientKerEquivRange f)
 
 end Blocks

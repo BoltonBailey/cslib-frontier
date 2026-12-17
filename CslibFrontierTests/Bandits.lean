@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Boosting.Margin
-import CslibFrontier.MachineLearning.OnlineLearning.Bandit
+import CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockReduction
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.EXP3
 import CslibFrontier.MachineLearning.OnlineLearning.Bandits.UCB1
 import CslibFrontier.MachineLearning.OnlineLearning.Calibration
@@ -316,6 +316,179 @@ example : twoArmStochastic.stochasticRegret ucb1Policy 0 = 0 := by
     twoArmStochastic.pseudoRegret_def]
   simp [StochasticBandit.expectedPulls_def]
 
+/-! ### Deterministic embedding, mixing, loss/reward duality, and unified block reduction -/
+
+/-- `DeterministicPolicy.toRandomized` executes `ucb1Policy` deterministically on
+`twoArmOblivious`: round `0` pulls `false` (loss `0`) and round `1` pulls `true` (loss `0`), giving
+exact total loss `0`, whereas the constant-`true` deterministic policy pays `1 + 0 = 1`. -/
+example :
+    expectedTotal (ucb1Policy (ι := Bool)).toRandomized twoArmOblivious.loss 2 = 0 ∧
+      expectedTotal (⟨fun _ => true⟩ : DeterministicPolicy Bool).toRandomized
+        twoArmOblivious.loss 2 = 1 := by
+  constructor
+  · rw [expectedTotal_toRandomized, Fin.sum_univ_two]
+    have h0 : ucb1Policy.runOblivious twoArmOblivious.loss 2 0 = false := by
+      change ucb1Policy.runOblivious twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = false
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change ucb1Policy.runOblivious twoArmOblivious.loss (0 + 1) (Fin.last 0) = false
+      rw [DeterministicPolicy.runOblivious_last, historyOfArms_zero]
+      have hmem : false ∈ unpulledArms ([] : List (BanditStep Bool)) := by simp
+      rw [ucb1Policy_choose_of_nonempty ⟨false, hmem⟩]
+      exact le_antisymm (min'_le _ false hmem) (Bool.false_le _)
+    have h0_1 : ucb1Policy.runOblivious twoArmOblivious.loss 1 0 = false := by
+      have h :=
+        DeterministicPolicy.runOblivious_castSucc ucb1Policy twoArmOblivious.loss (0 : Fin 1)
+      exact h.symm.trans h0
+    have h1 : ucb1Policy.runOblivious twoArmOblivious.loss 2 1 = true := by
+      change ucb1Policy.runOblivious twoArmOblivious.loss (1 + 1) (Fin.last 1) = true
+      rw [DeterministicPolicy.runOblivious_last]
+      have hhist : historyOfArms twoArmOblivious.loss
+          (ucb1Policy.runOblivious twoArmOblivious.loss 1) = [⟨false, 0⟩] := by
+        rw [historyOfArms_def, List.ofFn_succ, h0_1]
+        simp [twoArmOblivious]
+      rw [hhist]
+      have hmem_t : true ∈ unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool)) := by simp
+      have hnot_f : false ∉ unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool)) := by simp
+      rw [ucb1Policy_choose_of_nonempty ⟨true, hmem_t⟩]
+      have hmin := min'_mem (unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool))) ⟨true, hmem_t⟩
+      cases h : (unpulledArms ([⟨false, 0⟩] : List (BanditStep Bool))).min' ⟨true, hmem_t⟩
+      · rw [h] at hmin
+        exact False.elim (hnot_f hmin)
+      · rfl
+    rw [h0, h1]
+    simp [twoArmOblivious]
+  · rw [expectedTotal_toRandomized, Fin.sum_univ_two]
+    have ht0 : (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss 2 0 = true := by
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = true
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (0 + 1) (Fin.last 0) = true
+      rw [DeterministicPolicy.runOblivious_last]
+    have ht1 : (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss 2 1 = true := by
+      change (⟨fun _ => true⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (Fin.last 1) = true
+      rw [DeterministicPolicy.runOblivious_last]
+    rw [ht0, ht1]
+    simp [twoArmOblivious]
+
+/-- Behavioral mixing (`RandomizedPolicy.mix`) of the two constant deterministic policies on
+`twoArmOblivious` over `T = 2` rounds achieves expected loss `(1 / 2) * (1 / 2) + (1 / 2) * 1 =
+3 / 4`. -/
+example :
+    expectedTotal
+      (RandomizedPolicy.mix (Cslib.Probability.PMF.uniformOfFintype Bool)
+        fun b : Bool => (⟨fun _ => b⟩ : DeterministicPolicy Bool).toRandomized)
+      twoArmOblivious.loss 2 = 3 / 4 := by
+  rw [expectedTotal_mix, Fintype.sum_bool]
+  have hconst (b : Bool) (t : Fin 2) :
+      (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious twoArmOblivious.loss 2 t = b := by
+    fin_cases t
+    · change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (0 : Fin 1).castSucc = b
+      rw [DeterministicPolicy.runOblivious_castSucc]
+      change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (0 + 1) (Fin.last 0) = b
+      rw [DeterministicPolicy.runOblivious_last]
+    · change (⟨fun _ => b⟩ : DeterministicPolicy Bool).runOblivious
+        twoArmOblivious.loss (1 + 1) (Fin.last 1) = b
+      rw [DeterministicPolicy.runOblivious_last]
+  simp only [expectedTotal_toRandomized, hconst, Fin.sum_univ_two,
+    Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num [twoArmOblivious]
+
+/-- Loss-vs-reward conversion on `ObliviousBandit`: `ofReward` / `toReward` round-trip, and
+adapting reward-based `exp3GammaPolicy` via `.flipFeedback` bounds `twoArmOblivious.pseudoRegret`
+directly. -/
+example :
+    ObliviousBandit.ofReward twoArmOblivious.toReward twoArmOblivious.toReward_mem_unitInterval =
+        twoArmOblivious ∧
+      twoArmOblivious.pseudoRegret (exp3GammaPolicy (exp3GammaRate 2 4)).flipFeedback 4 ≤
+        2 * √(8 * (exp 1 - 1) * log 2) := by
+  refine ⟨twoArmOblivious.ofReward_toReward, ?_⟩
+  rw [twoArmOblivious.pseudoRegret_flipFeedback_eq_obliviousRewardRegret]
+  have h := exp3Gamma_rewardRegret_le_sqrt (ι := Bool) 4
+    (fun s _ a => twoArmOblivious.toReward_mem_unitInterval s a)
+  simpa only [Fintype.card_bool, Nat.cast_ofNat,
+    show (exp 1 - 1) * 4 * 2 * log 2 = 8 * (exp 1 - 1) * log 2 by ring] using h
+
+/-- Loss-law conversion on `StochasticBandit`: building a reward bandit via
+`StochasticBandit.ofLossLaw` from a `Bernoulli(1/2)` loss on `false` and `δ_0` loss on `true`
+yields exact loss-gap `gap false = 1 / 2`, `gap true = 0`, and feeds directly into `UCB1`. -/
+example :
+    let lossLaw : Bool → Measure ℝ := fun b => if b then Measure.dirac (0 : ℝ) else bernoulliHalfLaw
+    have hprob : ∀ b, IsProbabilityMeasure (lossLaw b) := fun b => by cases b <;> infer_instance
+    have hmem : ∀ b, ∀ᵐ x ∂(lossLaw b), x ∈ Set.Icc (0 : ℝ) 1 := fun b => by
+      have h0 : ∀ᵐ x ∂Measure.dirac (0 : ℝ), x ∈ Set.Icc (0 : ℝ) 1 :=
+        (ae_dirac_iff (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc).mpr (by norm_num)
+      have h1 : ∀ᵐ x ∂Measure.dirac (1 : ℝ), x ∈ Set.Icc (0 : ℝ) 1 :=
+        (ae_dirac_iff (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc).mpr (by norm_num)
+      cases b
+      · simp only [lossLaw, Bool.false_eq_true, ↓reduceIte, bernoulliHalfLaw, ae_add_measure_iff]
+        exact ⟨Measure.ae_smul_measure h0 _, Measure.ae_smul_measure h1 _⟩
+      · simpa only [lossLaw, ↓reduceIte] using h0
+    let B := StochasticBandit.ofLossLaw lossLaw hprob hmem
+    B.gap false = 1 / 2 ∧ B.gap true = 0 ∧
+      B.pseudoRegret ucb1Policy 10 ≤ 16 * log 10 + (1 + π ^ 2 / 3) / 2 := by
+  intro lossLaw hprob hmem B
+  have hmean_f : ∫ x : ℝ, x ∂(lossLaw false) = 1 / 2 := by
+    change ∫ x : ℝ, x ∂bernoulliHalfLaw = 1 / 2
+    rw [bernoulliHalfLaw]
+    have hint0 : Integrable (fun x : ℝ => x) ((1 / 2 : ℝ≥0∞) • Measure.dirac (0 : ℝ)) :=
+      (integrable_dirac (a := (0 : ℝ)) (f := id) (by simp)).smul_measure (by norm_num)
+    have hint1 : Integrable (fun x : ℝ => x) ((1 / 2 : ℝ≥0∞) • Measure.dirac (1 : ℝ)) :=
+      (integrable_dirac (a := (1 : ℝ)) (f := id) (by simp)).smul_measure (by norm_num)
+    rw [integral_add_measure hint0 hint1, integral_smul_measure, integral_smul_measure,
+      integral_dirac, integral_dirac]
+    norm_num
+  have hmean_t : ∫ x : ℝ, x ∂(lossLaw true) = 0 := by
+    change ∫ x : ℝ, x ∂Measure.dirac (0 : ℝ) = 0
+    simp [integral_dirac]
+  have hinf : (univ.inf' univ_nonempty fun b : Bool => ∫ x : ℝ, x ∂(lossLaw b)) = 0 := by
+    apply le_antisymm
+    · exact (inf'_le (fun b : Bool => ∫ x : ℝ, x ∂(lossLaw b)) (mem_univ true)).trans_eq hmean_t
+    · rw [Finset.le_inf'_iff]
+      intro b _
+      cases b <;> linarith [hmean_f, hmean_t]
+  have hgap_f : B.gap false = 1 / 2 := by
+    rw [StochasticBandit.ofLossLaw_gap, hmean_f, hinf]
+    norm_num
+  have hgap_t : B.gap true = 0 := by
+    rw [StochasticBandit.ofLossLaw_gap, hmean_t, hinf]
+    norm_num
+  refine ⟨hgap_f, hgap_t, ?_⟩
+  rw [← B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable 10]
+  have h := ucb1_stochasticRegret_le B (T := 10) (by omega)
+  have hfilter : (univ.filter fun b : Bool => 0 < B.gap b) = {false} := by
+    ext b
+    cases b <;> simp [hgap_f, hgap_t]
+  rw [hfilter, sum_singleton, Fintype.sum_bool, hgap_f, hgap_t] at h
+  norm_num at h
+  linarith
+
+/-- Unified `Bandits` Theorem 4.17 (`mabMWPolicy_pseudoRegret_le`): on `twoArmOblivious` at
+`T = 16`, the standalone `RandomizedPolicy` `mabMWPolicy` achieves pseudo-regret at most
+`56 * log 2`, and on `Unit` at `T = 5` achieves pseudo-regret at most `0`. -/
+example (E1 : ObliviousBandit Unit) :
+    twoArmOblivious.pseudoRegret (mabMWPolicy (ι := Bool) (T := 16) (by decide)) 16 ≤
+        56 * log 2 ∧
+      E1.pseudoRegret (mabMWPolicy (ι := Unit) (T := 5) (by decide)) 5 ≤ 0 := by
+  constructor
+  · have h := mabMWPolicy_pseudoRegret_le twoArmOblivious (T := 16) (by decide)
+    have hpow16 : (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) = 8 := by
+      have h16 : (16 : ℝ) = 2 ^ (4 : ℝ) := by norm_num
+      rw [h16, ← rpow_mul (by norm_num), ← rpow_add (by norm_num)]
+      norm_num
+    refine h.trans_eq ?_
+    simp only [Fintype.card_bool, Nat.cast_ofNat]
+    calc 7 * (16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3) * log 2
+        = 7 * ((16 : ℝ) ^ ((2 : ℝ) / 3) * (2 : ℝ) ^ ((1 : ℝ) / 3)) * log 2 := by ring
+      _ = 56 * log 2 := by rw [hpow16]; ring
+  · simpa [Fintype.card_unit] using mabMWPolicy_pseudoRegret_le E1 (T := 5) (by decide)
+
 end CslibFrontierTests.Bandits
 
 end CslibFrontierTests.Merged.Bandits
@@ -345,7 +518,7 @@ private lemma isOnlineAlgorithm_pw_half {ι : Type*} [Fintype ι] [Nonempty ι] 
     rw [mwFactor_apply]
     linarith [hx.2]
 
-/-! ### Partial-information (bandit) block-exploration reduction (`Bandit.lean`) -/
+/-! ### Partial-information (bandit) block-exploration reduction (`Bandits/BlockReduction.lean`) -/
 
 /-- Canonical injection `0 ↦ 0, 1 ↦ 1` of `Fin 2` into `Fin 3`. -/
 private def emb23 : Fin 2 ↪ Fin 3 := Fin.castLEEmb (by decide)

@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Nash
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Order.RelClasses
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -51,10 +48,11 @@ vanishing weight placed on `ε`-strictly dominated strategies under low swap reg
   set (`exists_idowdsSeq_eq_idowdsLimit`, `idowdsLimit_nonempty`,
   `not_isWeaklyDominated_idowdsLimit`).
 * **Decay of dominated strategies under swap regret** ([BlumMansour2007AGT], Theorem 4.13, p. 92):
-  if player `i` plays mixed strategies over `T > 0` steps with swap regret at most `R` against its
-  realized `deviationCost` sequence, then the time-averaged weight placed on any set of `ε`-strictly
-  dominated actions (`ε > 0`, dominated by mixed — and in particular pure — actions) is at most
-  `R / (ε * T)`.
+  if player `i` has swap regret at most `R` over `T > 0` rounds (under arbitrary finitely supported
+  joint profile distributions `σ t`, or in particular under product mixed strategies `p t` against
+  its realized `deviationCost` sequence), then the time-averaged weight placed on any set of
+  `ε`-strictly dominated actions (`ε > 0`, dominated by mixed — and in particular pure — actions)
+  is at most `R / (ε * T)`.
 
 All definitions follow `Cslib.GameTheory.CostGame` cost-minimization conventions (`cost = -u`), so
 dominating actions achieve lower or equal cost.
@@ -105,10 +103,11 @@ dominating actions achieve lower or equal cost.
   `Cslib.GameTheory.CostGame.idowdsLimit_nonempty`,
   `Cslib.GameTheory.CostGame.not_isWeaklyDominated_idowdsLimit`: finite-stage stabilization,
   non-emptiness, and fixed-point property of simultaneous `IDoWDS` on finite nonempty games.
-* `Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_set_le`,
+* `Cslib.GameTheory.CostGame.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le`,
+  `Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_set_le`,
   `Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_le`: **Theorem 4.13**
   of [BlumMansour2007AGT], bounding the time-averaged weight on `ε`-strictly dominated strategies
-  by `R / (ε * T)`.
+  by `R / (ε * T)` for arbitrary joint distributions and for product mixed strategies.
 
 ## References
 
@@ -279,35 +278,36 @@ private theorem exists_productWeight_pos {p : ∀ i, S i → ℝ}
     le_antisymm (h s) (productWeight_nonneg (fun j => (hp j).nonneg) s)
   linarith
 
-omit [Fintype ι] in
+omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- Strategy `a` of player `i` is **`ε`-strictly dominated by a mixed strategy** `q`
 ([BlumMansour2007AGT], Section 4.4.4, p. 91) if `q` is a mixed strategy saving at least `ε` in
 expected cost over `a` against every profile of the other players. -/
-@[expose] def IsEpsStrictlyDominatedByMixed (G : CostGame ι S) (ε : ℝ) (i : ι) (a : S i)
-    (q : S i → ℝ) : Prop :=
+@[expose] def IsEpsStrictlyDominatedByMixed (G : CostGame ι S) (ε : ℝ) (i : ι) [Fintype (S i)]
+    (a : S i) (q : S i → ℝ) : Prop :=
   IsMixedStrategy q ∧
     ∀ s : ∀ j, S j, (∑ b : S i, q b * G.cost i (update s i b)) + ε ≤ G.cost i (update s i a)
 
-omit [Fintype ι] in
+omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- Strategy `a` of player `i` is **`ε`-strictly dominated by some mixed strategy**
 ([BlumMansour2007AGT], Section 4.4.4, p. 91). -/
-@[expose] def IsEpsStrictlyDominatedMixed (G : CostGame ι S) (ε : ℝ) (i : ι) (a : S i) : Prop :=
+@[expose] def IsEpsStrictlyDominatedMixed (G : CostGame ι S) (ε : ℝ) (i : ι) [Fintype (S i)]
+    (a : S i) : Prop :=
   ∃ q : S i → ℝ, G.IsEpsStrictlyDominatedByMixed ε i a q
 
-omit [Fintype ι] in
+omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- Every pure `ε`-strictly dominating action induces a mixed `ε`-strictly dominating point mass. -/
-theorem IsEpsStrictlyDominatedBy.isEpsStrictlyDominatedByMixed {i : ι} [DecidableEq (S i)]
-    {ε : ℝ} {a b : S i} (hab : G.IsEpsStrictlyDominatedBy ε i a b) :
+theorem IsEpsStrictlyDominatedBy.isEpsStrictlyDominatedByMixed {i : ι} [Fintype (S i)]
+    [DecidableEq (S i)] {ε : ℝ} {a b : S i} (hab : G.IsEpsStrictlyDominatedBy ε i a b) :
     G.IsEpsStrictlyDominatedByMixed ε i a (Pi.single b 1) := by
   refine ⟨isMixedStrategy_single b, fun s => ?_⟩
   simpa only [Pi.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ,
     ↓reduceIte] using hab s
 
-omit [Fintype ι] in
+omit [Fintype ι] [∀ i, Fintype (S i)] in
 /-- If `a` is `ε`-strictly dominated by a pure action, it is also `ε`-strictly dominated by a mixed
 strategy. -/
-theorem IsEpsStrictlyDominated.isEpsStrictlyDominatedMixed {ε : ℝ} {i : ι} {a : S i}
-    (ha : G.IsEpsStrictlyDominated ε i a) : G.IsEpsStrictlyDominatedMixed ε i a := by
+theorem IsEpsStrictlyDominated.isEpsStrictlyDominatedMixed {ε : ℝ} {i : ι} [Fintype (S i)]
+    {a : S i} (ha : G.IsEpsStrictlyDominated ε i a) : G.IsEpsStrictlyDominatedMixed ε i a := by
   classical
   obtain ⟨b, hb⟩ := ha
   exact ⟨Pi.single b 1, hb.isEpsStrictlyDominatedByMixed⟩
@@ -404,7 +404,7 @@ subtype `A i` and incurs its original cost in `G`. -/
 def restrict (G : CostGame ι S) (A : ∀ i, Set (S i)) : CostGame ι (fun i => A i) where
   cost i s := G.cost i fun j => (s j : S j)
 
-@[simp]
+@[simp, scoped grind =]
 theorem restrict_cost (G : CostGame ι S) (A : ∀ i, Set (S i)) (i : ι) (s : ∀ j, A j) :
     (G.restrict A).cost i s = G.cost i fun j => (s j : S j) := by rfl
 
@@ -643,10 +643,10 @@ def idowdsSeq (G : CostGame ι S) : ℕ → ∀ i, Set (S i)
   | k + 1 => fun i =>
       {a | ∃ ha : a ∈ G.idowdsSeq k i, ¬ (G.restrict (G.idowdsSeq k)).IsWeaklyDominated i ⟨a, ha⟩}
 
-@[simp]
+@[simp, scoped grind =]
 theorem idowdsSeq_zero (G : CostGame ι S) : G.idowdsSeq 0 = fun _ => Set.univ := by rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem idowdsSeq_succ (G : CostGame ι S) (k : ℕ) :
     G.idowdsSeq (k + 1) = fun i =>
       {a | ∃ ha : a ∈ G.idowdsSeq k i,
@@ -989,6 +989,80 @@ section SwapRegretDominance
 variable {ι : Type*} {S : ι → Type*} [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)]
   (G : CostGame ι S)
 
+omit [Fintype ι] [∀ i, Fintype (S i)] in
+/-- **Swap regret bounds the weight on actions `ε`-strictly dominated by mixed strategies** for
+arbitrary sequences of finitely supported joint profile distributions ([BlumMansour2007AGT],
+Section 4.4.4 and Theorem 4.13, pp. 91–92): if over `T > 0` rounds a sequence of joint distributions
+`σ t` incurs cumulative swap regret at most `R` for player `i`, then for any finite set `D` of
+strategies each `ε`-strictly dominated by some mixed strategy (`ε > 0`), the time-averaged
+probability mass placed on `D` is at most `R / (ε * T)`. -/
+theorem timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le
+    {σ : ℕ → Convexity.StdSimplex ℝ (∀ j, S j)} {T : ℕ} (hT : 0 < T)
+    {i : ι} [Fintype (S i)] [DecidableEq (S i)] {R ε : ℝ} (hε : 0 < ε)
+    (hR : ∀ δ : S i → S i,
+      ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * G.cost i s)
+        ≤ ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * G.cost i (update s i (δ (s i)))) + R)
+    (D : Finset (S i)) (hD : ∀ a ∈ D, G.IsEpsStrictlyDominatedMixed ε i a) :
+    (∑ t ∈ range T, (σ t).weights.sum (fun s w => w * if s i ∈ D then 1 else 0)) / (T : ℝ) ≤
+      R / (ε * T) := by
+  let E (f : (∀ j, S j) → ℝ) : ℝ := ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * f s)
+  have hE_sum (f : S i → (∀ j, S j) → ℝ) :
+      ∑ a : S i, E (f a) = E (fun s => ∑ a : S i, f a s) := by
+    simp only [E, Finsupp.sum]
+    rw [sum_comm]
+    exact sum_congr rfl fun t _ => sum_comm.trans <| sum_congr rfl fun s _ => by rw [mul_sum]
+  have hE_mul (c : ℝ) (f : (∀ j, S j) → ℝ) : c * E f = E (fun s => c * f s) := by
+    simp only [E, mul_sum, Finsupp.mul_sum]
+    exact sum_congr rfl fun t _ => Finsupp.sum_congr fun s _ => mul_left_comm _ _ _
+  have hE_le {f g : (∀ j, S j) → ℝ} (hfg : ∀ s, f s ≤ g s) : E f ≤ E g :=
+    sum_le_sum fun t _ => Finsupp.sum_le_sum fun s _ =>
+      mul_le_mul_of_nonneg_left (hfg s) ((σ t).nonneg s)
+  have hchoose (a : S i) : ∃ b : S i, a ∈ D →
+      E (fun s => if s i = a then G.cost i (update s i b) + ε else 0) ≤
+        E (fun s => if s i = a then G.cost i (update s i a) else 0) := by
+    by_cases ha : a ∈ D
+    · obtain ⟨q, hq⟩ := hD a ha
+      let W (b : S i) := E (fun s => if s i = a then G.cost i (update s i b) + ε else 0)
+      obtain ⟨bMin, _, hbMin⟩ := univ.exists_min_image W ⟨a, mem_univ a⟩
+      refine ⟨bMin, fun _ => ?_⟩
+      have hmin : W bMin ≤ ∑ b, q b * W b :=
+        calc W bMin = ∑ b, q b * W bMin := by rw [← sum_mul, hq.1.sum_eq_one, one_mul]
+          _ ≤ ∑ b, q b * W b :=
+              sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hbMin b (mem_univ b)) (hq.1.nonneg b)
+      have hqE : ∑ b, q b * W b =
+          E (fun s => if s i = a then (∑ b, q b * G.cost i (update s i b)) + ε else 0) := by
+        simp_rw [W, hE_mul, hE_sum]
+        refine congrArg E <| funext fun s => ?_
+        split_ifs
+        · simp only [mul_add, sum_add_distrib, ← sum_mul, hq.1.sum_eq_one, one_mul]
+        · simp only [mul_zero, sum_const_zero]
+      exact hmin.trans (hqE.trans_le (hE_le fun s => by split_ifs; exacts [hq.2 s, le_rfl]))
+    · exact ⟨a, fun h => (ha h).elim⟩
+  let δ : S i → S i := fun a => if a ∈ D then (hchoose a).choose else a
+  have hpart (f : (∀ j, S j) → S i → ℝ) :
+      ∑ a : S i, E (fun s => if s i = a then f s a else 0) = E (fun s => f s (s i)) :=
+    (hE_sum _).trans <| congrArg E <| funext fun s => by simp only [sum_ite_eq, mem_univ, ite_true]
+  have hsum_le :
+      E (fun s => G.cost i (update s i (δ (s i))) + if s i ∈ D then ε else 0) ≤ E (G.cost i) := by
+    rw [← hpart (fun s a => G.cost i (update s i (δ a)) + if a ∈ D then ε else 0),
+      ← (hpart (fun s a => G.cost i (update s i a))).trans
+        (congrArg E <| funext fun s => by rw [update_eq_self])]
+    refine sum_le_sum fun a _ => ?_
+    dsimp only [δ]
+    split_ifs with ha
+    · exact (hchoose a).choose_spec ha
+    · simp only [add_zero, le_rfl]
+  have hsplit : E (fun s => G.cost i (update s i (δ (s i))) + if s i ∈ D then ε else 0) =
+      E (fun s => G.cost i (update s i (δ (s i)))) + ε * E (fun s => if s i ∈ D then 1 else 0) := by
+    rw [hE_mul]
+    simp only [E, ← sum_add_distrib, ← Finsupp.sum_add]
+    exact sum_congr rfl fun t _ => Finsupp.sum_congr fun s _ => by
+      split_ifs <;> simp only [mul_add, mul_one, mul_zero, add_zero]
+  have htot : ε * E (fun s => if s i ∈ D then 1 else 0) ≤ R := by linarith [hsum_le, hsplit, hR δ]
+  have hT_pos : (0 : ℝ) < T := Nat.cast_pos.2 hT
+  rw [div_le_div_iff₀ hT_pos (mul_pos hε hT_pos)]
+  nlinarith
+
 /-- **Swap regret bounds the weight on actions `ε`-strictly dominated by mixed strategies**
 ([BlumMansour2007AGT], Section 4.4.4 and Theorem 4.13, pp. 91–92): if over `T > 0` rounds every
 player plays mixed strategies `p t` and player `i` has swap regret at most `R` against its
@@ -1005,57 +1079,27 @@ theorem timeAverage_weight_isEpsStrictlyDominatedMixed_set_le
     (D : Finset (S i)) (hD : ∀ a ∈ D, G.IsEpsStrictlyDominatedMixed ε i a) :
     (∑ t ∈ range T, ∑ a ∈ D, p t i a) / (T : ℝ) ≤ R / (ε * T) := by
   classical
-  have hchoose : ∀ a : S i, ∃ b : S i,
-      a ∈ D → ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b +
-          ε * ∑ t ∈ range T, p t i a ≤
-        ∑ t ∈ range T, p t i a * G.deviationCost (p t) i a := by
-    intro a
-    by_cases ha : a ∈ D
-    · obtain ⟨q, hq⟩ := hD a ha
-      have hne : (univ : Finset (S i)).Nonempty := ⟨a, mem_univ a⟩
-      obtain ⟨bMin, _, hbMin⟩ := univ.exists_min_image
-        (fun b : S i => ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b) hne
-      refine ⟨bMin, fun _ => ?_⟩
-      have hmin_le : ∑ t ∈ range T, p t i a * G.deviationCost (p t) i bMin ≤
-          ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b := by
-        calc ∑ t ∈ range T, p t i a * G.deviationCost (p t) i bMin
-            = ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i bMin := by
-              rw [← sum_mul, hq.1.sum_eq_one, one_mul]
-          _ ≤ ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b :=
-              sum_le_sum fun b _ => mul_le_mul_of_nonneg_left (hbMin b (mem_univ b)) (hq.1.nonneg b)
-      have havg : ∑ b : S i, q b * ∑ t ∈ range T, p t i a * G.deviationCost (p t) i b =
-          ∑ t ∈ range T, p t i a * ∑ b : S i, q b * G.deviationCost (p t) i b := by
-        sum_ring
-      have hstep : ∑ t ∈ range T, p t i a * (∑ b : S i, q b * G.deviationCost (p t) i b) +
-          ε * ∑ t ∈ range T, p t i a ≤
-          ∑ t ∈ range T, p t i a * G.deviationCost (p t) i a := by
-        rw [mul_sum, ← sum_add_distrib]
-        refine sum_le_sum fun t _ => ?_
-        have hdom := hq.sum_mul_deviationCost_add_le (hp t)
-        have hmul := mul_le_mul_of_nonneg_left hdom ((hp t i).nonneg a)
-        linarith
-      linarith [hmin_le, havg, hstep]
-    · exact ⟨a, fun h => (ha h).elim⟩
-  let δ : S i → S i := fun a => if a ∈ D then (hchoose a).choose else a
-  have hby_action : ∑ a : S i, (if a ∈ D then ε * ∑ t ∈ range T, p t i a else 0) +
-      ∑ a : S i, ∑ t ∈ range T, p t i a * G.deviationCost (p t) i (δ a) ≤
-      ∑ a : S i, ∑ t ∈ range T, p t i a * G.deviationCost (p t) i a := by
-    rw [← sum_add_distrib]
-    refine sum_le_sum fun a _ => ?_
-    dsimp only [δ]
-    split_ifs with ha
-    · linarith [(hchoose a).choose_spec ha]
-    · rw [zero_add]
-  have hD_sum : ∑ a : S i, (if a ∈ D then ε * ∑ t ∈ range T, p t i a else 0) =
-      ε * ∑ t ∈ range T, ∑ a ∈ D, p t i a := by
-    rw [sum_ite_mem, univ_inter, ← mul_sum, sum_comm]
-  rw [hD_sum, sum_comm (s := univ) (t := range T),
-    sum_comm (s := univ) (t := range T)] at hby_action
-  have htot : ε * ∑ t ∈ range T, ∑ a ∈ D, p t i a ≤ R := by linarith [hR δ]
-  have hT_pos : (0 : ℝ) < T := Nat.cast_pos.2 hT
-  have hεT_pos : 0 < ε * T := mul_pos hε hT_pos
-  rw [div_le_div_iff₀ hT_pos hεT_pos]
-  nlinarith
+  let σ (t : ℕ) : Convexity.StdSimplex ℝ (∀ j, S j) :=
+    productDist (fun j => (hp t j).nonneg) (fun j => (hp t j).sum_eq_one)
+  have hdev (t : ℕ) (δ : S i → S i) :
+      (σ t).weights.sum (fun s w => w * G.cost i (update s i (δ (s i)))) =
+        ∑ a, p t i a * G.deviationCost (p t) i (δ a) := by
+    rw [productDist_sum, ← sum_mul_sum_productWeight_update (p t) (hp t i).sum_eq_one]
+    refine sum_congr rfl fun a _ => congrArg (p t i a * ·) ?_
+    rw [deviationCost_def]
+    exact sum_congr rfl fun s _ => by rw [update_self, update_idem]
+  have hcost (t : ℕ) :
+      (σ t).weights.sum (fun s w => w * G.cost i s) =
+        ∑ a, p t i a * G.deviationCost (p t) i a := by
+    rw [productDist_sum, G.sum_mul_deviationCost (p t) (hp t i).sum_eq_one]
+  have hmass (t : ℕ) :
+      (σ t).weights.sum (fun s w => w * if s i ∈ D then 1 else 0) = ∑ a ∈ D, p t i a := by
+    rw [productDist_sum, sum_productWeight_mul_apply (fun j _ => (hp t j).sum_eq_one)
+      (fun a => if a ∈ D then (1 : ℝ) else 0)]
+    simp only [mul_ite, mul_one, mul_zero, sum_ite_mem, univ_inter]
+  have hbound := G.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le hT hε
+    (σ := σ) (R := R) (fun δ => by simpa only [hcost, hdev] using hR δ) D hD
+  simpa only [hmass] using hbound
 
 /-- Single-action mixed-dominance form of **Theorem 4.13** ([BlumMansour2007AGT], Section 4.4.4,
 pp. 91–92). -/

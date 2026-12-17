@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
 
 /-! Quantum circuits by tensor contraction: the bipartition and admissibility of the network of a
@@ -87,9 +88,22 @@ theorem acceptProb_readFirst (x : List Bool) :
 /-- The words whose first bit is one. -/
 def FirstBit : Set (List Bool) := {x | x.headD false = true}
 
+/-- Constant functions on unary inputs lie in `FTIME` for every time bound. -/
+theorem const_mem_FTIME {β : Type} {encOut : β ↪ List Bool} (b : β) (t : ℕ → ℕ) :
+    (fun _ : ℕ => b) ∈ FTIME encUnary encOut t :=
+  let ⟨c, h⟩ := computableInTimeAndSpace_of_const (α := ℕ) (encIn := encUnary) (encOut := encOut) b
+  ⟨0, c, fun _ => 0, h.mono (fun _ => by simp) fun _ => le_rfl⟩
+
+/-- `readFirst` is `t`-time uniform for every `t`: both its single ancilla and its empty gate list
+are constant. -/
+theorem isTimeUniform_readFirst (t : ℕ → ℕ) : readFirst.IsTimeUniform t :=
+  ⟨by simpa only [readFirst, Nat.add_sub_cancel_left] using
+      const_mem_FTIME (encOut := encUnary) 1 t,
+    const_mem_FTIME (encOut := encList encGateCode) [] t⟩
+
 /-- Deciding the first bit takes no gates. -/
 theorem firstBit_mem_BQTIME (t : ℕ → ℕ) : FirstBit ∈ BQTIME encBits t := by
-  refine ⟨readFirst, 0, 0, fun n => by simp [readFirst], fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  refine ⟨readFirst, isTimeUniform_readFirst t, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
   · rw [encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = true from hx, ite_true]
     norm_num

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 public import CslibFrontier.Computability.Complexity.Classes.TFSigma2P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Circuit.Encoding.Check
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
 
@@ -21,31 +22,35 @@ import Mathlib.Data.Fintype.Pi
 total search problem: given a stretching Boolean circuit `C : {0, 1} ^ n → {0, 1} ^ m` with
 `n < m`, find an `m`-bit string outside the range of `C`. Totality follows from the dual weak
 pigeonhole principle (`2 ^ n < 2 ^ m`), and verifying a candidate `y` requires checking
-`C(u) ≠ y` for all `n`-bit inputs `u`, placing `RangeAvoidance` in `TFΣ₂^P`
+`y.length = m` and `C(u) ≠ y` for all `n`-bit inputs `u`, placing `RangeAvoidance` in `TFΣ₂^P`
 [Korten, Section 2, Observation 1][Korten2021].
 
 Admitted instances (`Cslib.Complexity.RangeAvoidanceInstance`) are encoded as the validity subtype
-of `Cslib.Complexity.RangeAvoidanceData` enforcing both `inputLen < outputLen` and the exact De
-Morgan circuit contract (`Circuit.ofCode inputLen outputLen code` is `some`), so every admitted
-instance decodes to a well-formed De Morgan circuit with exactly `inputLen` inputs and `outputLen`
-outputs (`Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
-`Cslib.Complexity.RangeAvoidance_iff_toCircuit`) without silent padding of malformed codes.
+of `Cslib.Complexity.RangeAvoidanceData` enforcing both `inputLen < outputLen` and the exact
+circuit contract (`Circuit.ofCode inputLen outputLen code` is `some`) over cslib's De Morgan basis
+with Boolean constants (`Cslib.Circuits.Boolean.signature`, supplying `false`, `true`, `¬`, `∧`,
+`∨`), so every admitted instance decodes to a well-formed stretching circuit with exactly
+`inputLen` inputs and `outputLen` outputs (`Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
+`Cslib.Complexity.RangeAvoidance_iff_toCircuit`) without silent padding of malformed codes. The
+validity contract `RangeAvoidanceData.IsValid` is decidable in polynomial time
+(`Cslib.Complexity.RangeAvoidanceData.setOf_isValid_mem_P`).
 
 The class **`APEPP`** (*Abundant Polynomial Empty Pigeonhole Principle*) consists of the
-`TFΣ₂^P` search problems polynomial-time search-reducible to `RangeAvoidance`
+polynomially balanced `TFΣ₂^P` search problems polynomial-time search-reducible to `RangeAvoidance`
 [Kleinberg, Korten, Mitropolsky and Papadimitriou][KleinbergKortenMitropolskyPapadimitriou2021],
 [Korten, Section 2][Korten2021]. The search problems of Korten's Section 2 are those associated
 with `TFΣ₂^P` relations (Definition 1), so the ambient class is part of the definition, as for
-`PLS`, `PPP`, `PPAD` and `PPA` with `TFNP`. Without it, a relation that always accepts the
-empty word, but accepts other words according to an arbitrary undecidable predicate, would
-search-reduce to `RangeAvoidance` by constant maps. Since `RangeAvoidance ∈ TFΣ₂^P`, it is
-complete for `APEPP` by reflexivity; the companion module
+`PLS`, `PPP`, `PPAD` and `PPA` with `TFNP`. Without it, a non-polynomially-balanced relation, or a
+relation that always accepts the empty word while accepting other words according to an arbitrary
+undecidable predicate, would search-reduce to `RangeAvoidance` by constant maps. Since
+`RangeAvoidance ∈ TFΣ₂^P`, it is complete for `APEPP` by reflexivity; the companion module
 `CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform` compiles uniform
 polynomial-time stretching families into admitted `RangeAvoidanceInstance` values with exact
 widths and explicit polynomial circuit-size bounds, characterizing `APEPP` via uniform stretching
 families.
 
-No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is claimed here.
+No polynomial-time search algorithm (nor any containment in `TFNP` or `FPSearch`, which
+additionally require `FNP` polynomial-time verifiability) or circuit lower bound is claimed here.
 
 ## Main definitions
 
@@ -54,11 +59,11 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
 * `Cslib.Complexity.RangeAvoidanceData`, `Cslib.Complexity.encRangeAvoidanceData`: raw named-field
   data `(inputLen, outputLen, code)` and its `enc_structure` binary encoding.
 * `Cslib.Complexity.RangeAvoidanceData.IsValid`, `Cslib.Complexity.RangeAvoidanceInstance`,
-  `Cslib.Complexity.encRangeAvoidance`: admitted stretching De Morgan circuit instances enforcing
-  `inputLen < outputLen` and exact `Circuit.ofCode` well-formedness.
+  `Cslib.Complexity.encRangeAvoidance`: admitted stretching circuits over `Boolean.signature`
+  enforcing `inputLen < outputLen` and exact `Circuit.ofCode` well-formedness.
 * `Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
   `Cslib.Complexity.RangeAvoidanceInstance.ofCircuit`: round-trip bridge with typed stretching
-  De Morgan circuits `Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m`.
+  circuits `Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m`.
 * `Cslib.Complexity.RangeAvoidance`: the canonical circuit-presented range-avoidance search
   problem (`Empty` in [Korten][Korten2021]).
 * `Cslib.Complexity.APEPP`: `TFΣ₂^P` search problems polynomial-time search-reducible to
@@ -70,12 +75,14 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
   `avoidRel` whenever `n a < m a` (dual weak pigeonhole counting).
 * `Cslib.Complexity.avoidRel_mem_TFSigma2P`: membership of a polynomial-time stretching family in
   `TFΣ₂^P`.
+* `Cslib.Complexity.RangeAvoidanceData.setOf_isValid_mem_P`: the admitted instance predicate
+  `RangeAvoidanceData.IsValid` is decidable in `P`.
 * `Cslib.Complexity.isTotalSearch_RangeAvoidance`: `RangeAvoidance` is a total search problem.
 * `Cslib.Complexity.RangeAvoidance_mem_TFSigma2P`: `RangeAvoidance ∈ TFSigma2P`
   [Korten, Section 2, Observation 1][Korten2021].
 * `Cslib.Complexity.RangeAvoidance_iff_toCircuit`, `Cslib.Complexity.RangeAvoidance_ofCircuit_iff`:
   characterization via `Cslib.Circuits.Circuit.eval` on every admitted instance and on typed
-  stretching De Morgan circuits.
+  stretching circuits over `Boolean.signature`.
 * `Cslib.Complexity.SearchReducible.mem_APEPP`, `Cslib.Complexity.APEPP_subset_TFSigma2P`,
   `Cslib.Complexity.RangeAvoidance_mem_APEPP`, `Cslib.Complexity.APEPP.isTotalSearch`,
   `Cslib.Complexity.RangeAvoidance_searchComplete_APEPP`: closure, the ambient class `TFΣ₂^P`,
@@ -145,22 +152,21 @@ theorem avoidRel_mem_TFSigma2P {enc : α ↪ List Bool} {n m : α → ℕ}
     (hstretch : ∀ a, n a < m a) :
     avoidRel n m F ∈ TFSigma2P enc := by
   obtain ⟨pm, hpm⟩ := (polyBounded hm).exists_polynomial
-  refine mem_TFSigma2P_of_exists_univWidth pm (fun a => ?_) hn
+  refine mem_TFSigma2P_of_exists_univWidth pm (fun a y hy => hy.1 ▸ hpm a)
+    (isTotalSearch_avoidRel hstretch) hn
     (fun x : (α × List Bool) × List Bool =>
       decide (x.1.2.length = m x.1.1) && decide (F (x.1.1, x.2) ≠ x.1.2))
     (by fun_prop) (fun a y => ?_)
-  · obtain ⟨y, hy⟩ := exists_avoid (F := F) (hstretch a)
-    exact ⟨y, hy.1 ▸ hpm a, hy⟩
-  · constructor
-    · intro ⟨hlen, hne⟩ u hu
-      simp [hlen, hne u hu]
-    · intro h
-      have h0 := h (List.replicate (n a) false) List.length_replicate
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h0
-      refine ⟨h0.1, fun u hu => ?_⟩
-      have hu' := h u hu
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hu'
-      exact hu'.2
+  constructor
+  · intro ⟨hlen, hne⟩ u hu
+    simp [hlen, hne u hu]
+  · intro h
+    have h0 := h (List.replicate (n a) false) List.length_replicate
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h0
+    refine ⟨h0.1, fun u hu => ?_⟩
+    have hu' := h u hu
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hu'
+    exact hu'.2
 
 /-! ### Circuit-presented Range Avoidance (`Empty`) -/
 
@@ -180,12 +186,28 @@ enc_structure encRangeAvoidanceData : RangeAvoidanceData where
   inputLen : encUnary, outputLen : encUnary, code : encCode
 
 /-- Validity contract of [Korten, Section 2, Definition 3][Korten2021]: `inputLen < outputLen` and
-`code` decodes to a well-formed De Morgan circuit with exactly `inputLen` inputs and `outputLen`
-outputs. -/
+`code` decodes to a well-formed circuit over `Boolean.signature` (De Morgan basis with Boolean
+constants `{false, true, ¬, ∧, ∨}`) with exactly `inputLen` inputs and `outputLen` outputs. -/
 def RangeAvoidanceData.IsValid (d : RangeAvoidanceData) : Prop :=
   d.inputLen < d.outputLen ∧
     (Circuit.ofCode d.inputLen d.outputLen d.code :
       Option (Circuit signature d.inputLen d.outputLen)).isSome
+
+/-- The validity contract `RangeAvoidanceData.IsValid` is decidable in polynomial time, so the
+admitted subtype `RangeAvoidanceInstance` is a polynomial-time recognizable subset of
+`RangeAvoidanceData`. -/
+theorem RangeAvoidanceData.setOf_isValid_mem_P :
+    {d : RangeAvoidanceData | d.IsValid} ∈ P encRangeAvoidanceData := by
+  have harity : ComputableInPolyTime signature.Arity encOp encNat := .of_finite signature.Arity
+  have hcode :
+      ComputableInPolyTime
+        (fun d : RangeAvoidanceData =>
+          (Circuit.ofCode (σ := signature) d.inputLen d.outputLen d.code).isSome)
+        encRangeAvoidanceData encBool :=
+    Circuits.computableInPolyTime_isSome_ofCode harity (by fun_prop) (by fun_prop) (by fun_prop)
+  exact ⟨fun d => decide (d.inputLen < d.outputLen) &&
+      (Circuit.ofCode (σ := signature) d.inputLen d.outputLen d.code).isSome,
+    by fun_prop, fun d => by simp [RangeAvoidanceData.IsValid]⟩
 
 /-- An admitted instance of circuit **Range Avoidance** (`Empty` in
 [Korten, Section 2, Definition 3][Korten2021]): a `RangeAvoidanceData` record satisfying both

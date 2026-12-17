@@ -527,11 +527,14 @@ words. -/
   ∀ u ∈ X.language, ∀ v ∈ X.language,
     ∃ N : ℕ, ∀ k ≥ N, ∃ w : List A, w.length = k ∧ u ++ w ++ v ∈ X.language
 
-/-- The number `q_p(X)` of periodic points in `X` of least period `p`. -/
-noncomputable def leastPeriodCount (X : Subshift A) (p : ℕ) : ℕ :=
+/-- The number `q_p(X)` of periodic points in `X` of least period `p` (for a finite alphabet
+`A`). -/
+-- Finiteness restricts the public domain; `Nat.card` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def leastPeriodCount [Finite A] (X : Subshift A) (p : ℕ) : ℕ :=
   Nat.card {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x p}
 
-theorem leastPeriodCount_eq_card (X : Subshift A) (p : ℕ) :
+theorem leastPeriodCount_eq_card [Finite A] (X : Subshift A) (p : ℕ) :
     X.leastPeriodCount p = Nat.card {x : ℤ → A // x ∈ X ∧ HasLeastPeriod x p} := by rfl
 
 theorem finite_hasLeastPeriod [Finite A] (X : Subshift A) (p : ℕ) :
@@ -912,7 +915,7 @@ theorem hasLeastPeriod_iff_of_injective {X : Subshift A} {Y : Subshift B}
   simp only [HasLeastPeriod, hper]
 
 /-- An injective sliding block code bounds the count of periodic points of every least period. -/
-theorem leastPeriodCount_le_of_injective [Finite B] {X : Subshift A} {Y : Subshift B}
+theorem leastPeriodCount_le_of_injective [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     {f : ShiftHom X Y} (hinj : Function.Injective f) (p : ℕ) :
     X.leastPeriodCount p ≤ Y.leastPeriodCount p := by
   have : Finite {y : ℤ → B // y ∈ Y ∧ HasLeastPeriod y p} :=
@@ -965,7 +968,7 @@ theorem toFun_surjective {X : Subshift A} {Y : Subshift B} (e : ShiftEquiv X Y) 
     Function.Surjective e.toFun :=
   Function.RightInverse.surjective e.right_inv
 
-theorem leastPeriodCount_eq {X : Subshift A} {Y : Subshift B}
+theorem leastPeriodCount_eq [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     (e : ShiftEquiv X Y) (p : ℕ) : X.leastPeriodCount p = Y.leastPeriodCount p :=
   Nat.card_congr
     { toFun := fun x =>

@@ -52,6 +52,8 @@ compose `IsUniversalHash` directly with
 
 ## Main results
 
+* `Cslib.Crypto.FAEST.VoleHashParams.Valid.tailBitsB_le_lambdaBits`: valid parameters satisfy
+  `tailBitsB ≤ lambdaBits`.
 * `Cslib.Crypto.FAEST.splitBlocks_injective`, `Cslib.Crypto.FAEST.voleHashCore_add`: injectivity of
   zero-padded block splitting and `GF(2)`-linearity of `voleHashCore`.
 * `Cslib.Crypto.FAEST.voleHash_preserves_voleCorrelation`,
@@ -119,6 +121,14 @@ structure VoleHashParams where
   128 ≤ p.lambdaBits ∧ p.subFieldBits = 64 ∧ p.tailBitsB ≤ 50 ∧
     1 ≤ p.lHat ∧ p.lHat ≤ maxVoleHashBits
 
+/-- Under `VoleHashParams.Valid`, the extension tail bit-width `tailBitsB` never exceeds
+`lambdaBits` (`tailBitsB ≤ 50 < 128 ≤ lambdaBits`), ensuring that a surjective truncation
+`F₁ →+ G_B` onto a `2 ^ tailBitsB`-element group is cardinality-consistent. -/
+theorem VoleHashParams.Valid.tailBitsB_le_lambdaBits {p : VoleHashParams} (hp : p.Valid) :
+    p.tailBitsB ≤ p.lambdaBits := by
+  rcases hp with ⟨hsec, _, hB, _, _⟩
+  omega
+
 /-- Concrete `voleHash` parameters for FAEST-128s (`lambdaBits = 128`, `tailBitsB = 16`,
 compressed prefix `lHat = 1536 ≤ 8192`, so total `voleHash` input width is
 `1536 + 128 + 16 = 1680` bits). -/
@@ -174,6 +184,7 @@ private theorem ceilDiv_le_of_le_mul {a b k : ℕ} (hb : 0 < b) (h : a ≤ k * b
   fun i j => if h : i.val * w + j.val < lHat then x ⟨i.val * w + j.val, h⟩ else false
 
 /-- `splitBlocks` maps the zero bit-string to the zero block vector. -/
+@[simp, scoped grind =]
 theorem splitBlocks_zero (lHat w : ℕ) : splitBlocks lHat w 0 = 0 := by
   funext i j
   dsimp only [splitBlocks]
@@ -307,7 +318,8 @@ theorem voleHashCore_add {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCo
     ring
 
 /-- `voleHashCore` maps the zero bit-string to `(0, 0)`. -/
-@[simp] theorem voleHashCore_zero {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
+@[simp, scoped grind =]
+theorem voleHashCore_zero {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     {lHat w₁ w₂ : ℕ}
     (enc₁ : BitString w₁ ≃+ F₁) (enc₂ : BitString w₂ ≃+ F₂)
     (emb : F₂ →+ F₁) (trunc : F₁ →+ G_B) (key : VoleHashKey F₁ F₂) :
@@ -329,7 +341,8 @@ theorem voleHashCore_sub {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCo
   exact eq_sub_of_add_eq h.symm
 
 /-- `voleHash` is an additive homomorphism on `(x₀, x₁)`. -/
-@[simp] theorem voleHash_add {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
+@[simp, scoped grind =]
+theorem voleHash_add {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     {lHat w₁ w₂ : ℕ}
     (enc₁ : BitString w₁ ≃+ F₁) (enc₂ : BitString w₂ ≃+ F₂)
     (emb : F₂ →+ F₁) (trunc : F₁ →+ G_B)
@@ -569,13 +582,15 @@ private theorem toOuterMeasure_le_of_twoBranch_fibers
 /-! ### 4. Exact, Single-Block, Spec, and Scaled AXU / Universality Bounds for `voleHash` -/
 
 /-- **Exact two-branch AXU theorem for `voleHashCore`**:
-for any finite fields `F₁, F₂`, additive group `G_B`, injective `emb : F₂ →+ F₁`, and surjective
-`trunc : F₁ →+ G_B`, `voleHashCore` is
-`((m₁ - 1) * (m₂ - 1)) / (|F₁| * |F₂|) + (|F₁| * |G_B|)⁻¹`-almost-Δ-universal (`AXU`). -/
+for any positive prefix width `1 ≤ lHat`, finite fields `F₁, F₂`, additive group `G_B`, injective
+`emb : F₂ →+ F₁`, and surjective `trunc : F₁ →+ G_B`, `voleHashCore` is
+`((m₁ - 1) * (m₂ - 1)) / (|F₁| * |F₂|) + (|F₁| * |G_B|)⁻¹`-almost-Δ-universal (`AXU`).
+Requiring `1 ≤ lHat` rules out the subsingleton domain `BitString 0` on which
+`IsDeltaUniversalHash` would hold vacuously. -/
 theorem voleHashCore_isDeltaUniversalHash_exact
     {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     [Fintype F₁] [Fintype F₂] [Fintype G_B]
-    {lHat w₁ w₂ : ℕ}
+    {lHat w₁ w₂ : ℕ} (_hl : 1 ≤ lHat)
     (enc₁ : BitString w₁ ≃+ F₁) (enc₂ : BitString w₂ ≃+ F₂)
     (emb : F₂ →+ F₁) (hemb : Function.Injective emb)
     (trunc : F₁ →+ G_B) (hsurj : Function.Surjective trunc) :
@@ -641,13 +656,13 @@ theorem voleHashCore_isDeltaUniversalHash_exact
       exact le_of_eq (by ring)
   simpa only [Nat.cast_mul] using hmain
 
-/-- **Single-block exact AXU bound**: when `lHat ≤ secBits` (including `lHat = 0`), the polynomial
-root-collision term vanishes and `voleHashCore` achieves the exact additive AXU bound
+/-- **Single-block exact AXU bound**: when `1 ≤ lHat ≤ secBits` and `tailB ≤ secBits`, the
+polynomial root-collision term vanishes and `voleHashCore` achieves the exact additive AXU bound
 `(2 ^ (secBits + tailB))⁻¹`. -/
 theorem voleHashCore_isDeltaUniversalHash_singleBlock
     {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     [Fintype F₁] [Fintype F₂] [Fintype G_B]
-    {secBits tailB lHat w₂ : ℕ} (hle : lHat ≤ secBits)
+    {secBits tailB lHat w₂ : ℕ} (hl : 1 ≤ lHat) (hle : lHat ≤ secBits) (_htail : tailB ≤ secBits)
     (hcardB : Fintype.card G_B = 2 ^ tailB)
     (enc₁ : BitString secBits ≃+ F₁) (enc₂ : BitString w₂ ≃+ F₂)
     (emb : F₂ →+ F₁) (hemb : Function.Injective emb)
@@ -655,25 +670,22 @@ theorem voleHashCore_isDeltaUniversalHash_singleBlock
     IsDeltaUniversalHash (PMF.uniformOfFintype (VoleHashKey F₁ F₂))
       (voleHashCore (lHat := lHat) enc₁ enc₂ emb trunc)
       (((2 : ℝ≥0∞) ^ (secBits + tailB))⁻¹) := by
-  have hbase := voleHashCore_isDeltaUniversalHash_exact (lHat := lHat)
+  have hbase := voleHashCore_isDeltaUniversalHash_exact (lHat := lHat) hl
     enc₁ enc₂ emb hemb trunc hsurj
-  have hceil : ceilDiv lHat secBits ≤ 1 :=
-    ceilDiv_le_of_le_mul (pos_of_bitString_equiv enc₁) (by simpa only [one_mul] using hle)
-  have hsub0 : ceilDiv lHat secBits - 1 = 0 := Nat.sub_eq_zero_of_le hceil
-  rw [hsub0, zero_mul, Nat.cast_zero, ENNReal.zero_div, zero_add,
-    card_of_bitString_equiv enc₁, hcardB, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
+  rw [ceilDiv_eq_one_of_le hl hle, Nat.sub_self, zero_mul, Nat.cast_zero, ENNReal.zero_div,
+    zero_add, card_of_bitString_equiv enc₁, hcardB, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat,
     ← pow_add] at hbase
   exact hbase
 
-/-- **Tight bounded-width AXU bound (`lHat ≤ 2 ^ 13`)**: for `128 ≤ p.lambdaBits`,
-`p.subFieldBits = 64`, and `p.lHat ≤ maxVoleHashBits` (with no upper bound required on
-`p.tailBitsB`), `voleHashCore` satisfies the sharp FAEST bound
-`(2 ^ (λ + B))⁻¹ + (2 ^ (λ + 51))⁻¹`. -/
+/-- **Tight bounded-width AXU bound (`p.Valid`)**: under `p.Valid` (`128 ≤ p.lambdaBits`,
+`p.subFieldBits = 64`, `p.tailBitsB ≤ 50`, `1 ≤ p.lHat ≤ maxVoleHashBits`), `voleHashCore`
+satisfies the sharp FAEST bound `(2 ^ (λ + B))⁻¹ + (2 ^ (λ + 51))⁻¹`. Requiring `p.Valid` rules out
+both the subsingleton domain `p.lHat = 0` and infeasible tail widths `p.tailBitsB > p.lambdaBits`.
+-/
 theorem voleHashCore_isDeltaUniversalHash_spec
     {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     [Fintype F₁] [Fintype F₂] [Fintype G_B]
-    {p : VoleHashParams} (hsec : 128 ≤ p.lambdaBits) (h64 : p.subFieldBits = 64)
-    (hlmax : p.lHat ≤ maxVoleHashBits)
+    {p : VoleHashParams} (hp : p.Valid)
     (hcardB : Fintype.card G_B = 2 ^ p.tailBitsB)
     (enc₁ : BitString p.lambdaBits ≃+ F₁) (enc₂ : BitString p.subFieldBits ≃+ F₂)
     (emb : F₂ →+ F₁) (hemb : Function.Injective emb)
@@ -681,6 +693,7 @@ theorem voleHashCore_isDeltaUniversalHash_spec
     IsDeltaUniversalHash (PMF.uniformOfFintype (VoleHashKey F₁ F₂))
       (voleHashCore (lHat := p.lHat) enc₁ enc₂ emb trunc)
       (((2 : ℝ≥0∞) ^ (p.lambdaBits + p.tailBitsB))⁻¹ + ((2 : ℝ≥0∞) ^ (p.lambdaBits + 51))⁻¹) := by
+  rcases hp with ⟨hsec, h64, _, hl1, hlmax⟩
   have hm1 : ceilDiv p.lHat p.lambdaBits ≤ 64 :=
     ceilDiv_le_of_le_mul (by omega) <|
       (show p.lHat ≤ 64 * 128 by
@@ -714,7 +727,7 @@ theorem voleHashCore_isDeltaUniversalHash_spec
     rw [hpow, div_eq_mul_inv, ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl htop),
       ← mul_assoc, ENNReal.mul_inv_cancel (by positivity) htop, one_mul]
   intro x y hxy d
-  refine (voleHashCore_isDeltaUniversalHash_exact (lHat := p.lHat)
+  refine (voleHashCore_isDeltaUniversalHash_exact (lHat := p.lHat) hl1
     enc₁ enc₂ emb hemb trunc hsurj x y hxy d).trans ?_
   rw [card_of_bitString_equiv enc₁, card_of_bitString_equiv enc₂, hcardB,
     Nat.cast_pow, Nat.cast_pow, Nat.cast_pow, Nat.cast_ofNat, add_comm]
@@ -735,17 +748,18 @@ theorem voleHashCore_isDeltaUniversalHash_scaled
     IsDeltaUniversalHash (PMF.uniformOfFintype (VoleHashKey F₁ F₂))
       (voleHashCore (lHat := p.lHat) enc₁ enc₂ emb trunc)
       ((ceilDiv p.lHat p.lambdaBits : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ (p.lambdaBits + p.tailBitsB))⁻¹) := by
-  rcases hp with ⟨hsec, h64, hB, hl1, hlmax⟩
+  have htail : p.tailBitsB ≤ p.lambdaBits := hp.tailBitsB_le_lambdaBits
+  have ⟨hsec, _, hB, hl1, _⟩ := hp
   by_cases hsingle : p.lHat ≤ p.lambdaBits
   · rw [ceilDiv_eq_one_of_le hl1 hsingle, Nat.cast_one, one_mul]
-    exact voleHashCore_isDeltaUniversalHash_singleBlock hsingle hcardB
+    exact voleHashCore_isDeltaUniversalHash_singleBlock hl1 hsingle htail hcardB
       enc₁ enc₂ emb hemb trunc hsurj
   · have hm_ge2 : 2 ≤ ceilDiv p.lHat p.lambdaBits := by
       unfold ceilDiv
       have hgt : p.lambdaBits < p.lHat := Nat.lt_of_not_ge hsingle
       exact (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
     intro x y hxy d
-    refine (voleHashCore_isDeltaUniversalHash_spec hsec h64 hlmax hcardB
+    refine (voleHashCore_isDeltaUniversalHash_spec hp hcardB
       enc₁ enc₂ emb hemb trunc hsurj x y hxy d).trans ?_
     have hinv_le : ((2 : ℝ≥0∞) ^ (p.lambdaBits + 51))⁻¹ ≤
         ((2 : ℝ≥0∞) ^ (p.lambdaBits + p.tailBitsB))⁻¹ :=
@@ -773,13 +787,12 @@ theorem voleHash_isUniversalHash_of_axu
       (voleHash (lHat := lHat) enc₁ enc₂ emb trunc) ε :=
   haxu.isUniversalHash_add_tail
 
-/-- **Tight bounded-width universality of full `voleHash` (`lHat ≤ 2 ^ 13`)**: achieves the sharp
-bound `(2 ^ (p.lambdaBits + p.tailBitsB))⁻¹ + (2 ^ (p.lambdaBits + 51))⁻¹`. -/
+/-- **Tight bounded-width universality of full `voleHash` (`p.Valid`)**: under `p.Valid`, achieves
+the sharp bound `(2 ^ (p.lambdaBits + p.tailBitsB))⁻¹ + (2 ^ (p.lambdaBits + 51))⁻¹`. -/
 theorem voleHash_isUniversalHash_spec
     {F₁ F₂ G_B : Type} [Field F₁] [Field F₂] [AddCommGroup G_B]
     [Fintype F₁] [Fintype F₂] [Fintype G_B]
-    {p : VoleHashParams} (hsec : 128 ≤ p.lambdaBits) (h64 : p.subFieldBits = 64)
-    (hlmax : p.lHat ≤ maxVoleHashBits)
+    {p : VoleHashParams} (hp : p.Valid)
     (hcardB : Fintype.card G_B = 2 ^ p.tailBitsB)
     (enc₁ : BitString p.lambdaBits ≃+ F₁) (enc₂ : BitString p.subFieldBits ≃+ F₂)
     (emb : F₂ →+ F₁) (hemb : Function.Injective emb)
@@ -788,7 +801,7 @@ theorem voleHash_isUniversalHash_spec
       (voleHash (lHat := p.lHat) enc₁ enc₂ emb trunc)
       (((2 : ℝ≥0∞) ^ (p.lambdaBits + p.tailBitsB))⁻¹ + ((2 : ℝ≥0∞) ^ (p.lambdaBits + 51))⁻¹) :=
   voleHash_isUniversalHash_of_axu enc₁ enc₂ emb trunc
-    (voleHashCore_isDeltaUniversalHash_spec hsec h64 hlmax hcardB enc₁ enc₂ emb hemb trunc hsurj)
+    (voleHashCore_isDeltaUniversalHash_spec hp hcardB enc₁ enc₂ emb hemb trunc hsurj)
 
 /-- **Block-scaled universality of full `voleHash` under `p.Valid` (`lHat ≤ 2 ^ 13`)**: achieves
 the collision bound `⌈p.lHat / p.lambdaBits⌉ * (2 ^ (p.lambdaBits + p.tailBitsB))⁻¹`. -/

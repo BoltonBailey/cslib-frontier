@@ -18,9 +18,16 @@ import Mathlib.Tactic.Linarith
 # Stochastic multi-armed bandits and Wald's regret decomposition
 
 Following [AuerCesaBianchiFischer2002, §2] (locator not re-verified against primary PDF), a
-stationary `[0, 1]`-reward stochastic `K`-armed bandit (`StochasticBandit ι`) equips each arm
+stationary `[0, 1]`-**reward** stochastic `K`-armed bandit (`StochasticBandit ι`) equips each arm
 `i : ι` with an arbitrary probability measure `B.law i` on `ℝ` supported a.e. in `[0, 1]`, and
 successive plays of arm `i` yield independent draws from `B.law i` (`B.sampleMeasure T`).
+
+**Loss vs. reward convention:** `StochasticBandit` uses `[0, 1]`-bounded **rewards**, so
+`StochasticBandit.pseudoRegret` measures reward gap-weighted pulls `∑ i, (μ* - μ_i) * 𝔼[N_i(T)]`
+(contrast `ObliviousBandit.pseudoRegret` in `Bandits.Oblivious`, which uses `[0, 1]`-bounded
+**losses**). A `[0, 1]`-loss stochastic bandit enters this interface via
+`StochasticBandit.ofLossLaw`, pushing each arm's loss measure forward along `x ↦ 1 - x` so that
+reward gaps equal loss suboptimality gaps (`ofLossLaw_gap`).
 
 For every Borel-measurable `DeterministicPolicy` (`DeterministicPolicy.IsMeasurable`), the arm
 decisions, pull counts, and observed rewards along `runStochastic pol X t` are measurable
@@ -34,7 +41,8 @@ decisions, pull counts, and observed rewards along `runStochastic pol X t` are m
 * `Cslib.MachineLearning.OnlineLearning.Bandits.DeterministicPolicy.IsMeasurable`: Borel
   measurability of a deterministic bandit policy on finite-length transcripts.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit`: stationary `[0, 1]`-reward
-  stochastic bandit environment, successive-play sample space, and expected / pseudo-regret.
+  stochastic bandit environment, successive-play sample space, reward-convention expected /
+  pseudo-regret, and loss-law conversion `StochasticBandit.ofLossLaw`.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.runStochastic`: deterministic execution against a
   successive-play reward stack.
 
@@ -43,6 +51,9 @@ decisions, pull counts, and observed rewards along `runStochastic pol X t` are m
 * `Cslib.MachineLearning.OnlineLearning.Bandits.measurable_runStochastic_arms_and_vals`,
   `Cslib.MachineLearning.OnlineLearning.Bandits.measurableSet_choose_runStochastic`: measurability
   of trajectories and round-by-round arm choices.
+* `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit.ofLossLaw_mean`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit.ofLossLaw_gap`: mean and
+  suboptimality-gap conversion from `[0, 1]`-loss laws to `[0, 1]`-reward bandits.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit.expectedReward_eq_sum_mean`:
   Wald's identity for stochastic bandits.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit.stochasticRegret_eq_pseudoRegret`:
@@ -76,6 +87,31 @@ theorem DeterministicPolicy.isMeasurable_def {ι : Type*} (pol : DeterministicPo
     pol.IsMeasurable = ∀ (t : ℕ) (arms : Fin t → ι) (i : ι),
       MeasurableSet {vals : Fin t → ℝ | pol.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} := by
   rw [IsMeasurable]
+
+/-- Flipping feedback polarity via `v ↦ 1 - v` preserves Borel measurability of deterministic
+bandit policies. -/
+theorem DeterministicPolicy.IsMeasurable.flipFeedback {ι : Type*}
+    {pol : DeterministicPolicy ι} (hpol : pol.IsMeasurable) :
+    pol.flipFeedback.IsMeasurable := by
+  rw [isMeasurable_def] at hpol ⊢
+  intro t arms i
+  have hpre :
+      {vals : Fin t → ℝ | pol.flipFeedback.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} =
+        (fun (vals : Fin t → ℝ) (r : Fin t) => 1 - vals r) ⁻¹'
+          {vals : Fin t → ℝ | pol.choose (List.ofFn fun r => ⟨arms r, vals r⟩) = i} := by
+    ext vals
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, DeterministicPolicy.flipFeedback_choose,
+      List.map_ofFn]
+    have hfn :
+        (BanditStep.flipFeedback ∘ fun r : Fin t => (⟨arms r, vals r⟩ : BanditStep ι)) =
+          fun r : Fin t => ⟨arms r, 1 - vals r⟩ := by
+      funext r
+      simp only [Function.comp_apply, BanditStep.flipFeedback_mk]
+    rw [hfn]
+  rw [hpre]
+  have hmeas : Measurable fun (vals : Fin t → ℝ) (r : Fin t) => 1 - vals r :=
+    Measurable.of_eval fun r => measurable_const.sub (measurable_pi_apply r)
+  exact hmeas (hpol t arms i)
 
 /-! ### Stochastic bandit protocol and Wald's regret decomposition -/
 
@@ -490,7 +526,12 @@ noncomputable def stochasticRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
     (pol : DeterministicPolicy ι) (T : ℕ) : ℝ :=
   T * B.bestMean - B.expectedReward pol T
 
-/-- Gap-weighted expected pull sum `∑ i, Δ_i * 𝔼[N_i(T)]` (pseudo-regret). -/
+/-- **Reward-convention** pseudo-regret `∑ i, (μ* - μ_i) * 𝔼[N_i(T)]` of `pol` over `T` rounds on
+the `[0, 1]`-reward stochastic bandit `B`.
+
+Contrast `ObliviousBandit.pseudoRegret` (which uses `[0, 1]`-bounded **losses**); to evaluate a
+`[0, 1]`-loss stochastic bandit in this interface, convert via `StochasticBandit.ofLossLaw` (whose
+reward gap `gap i` equals the loss gap `λ_i - min_j λ_j`, by `ofLossLaw_gap`). -/
 noncomputable def pseudoRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
     (pol : DeterministicPolicy ι) (T : ℕ) : ℝ :=
   ∑ i : ι, B.gap i * B.expectedPulls pol T i
@@ -499,6 +540,86 @@ theorem pseudoRegret_def [Fintype ι] [Nonempty ι] [DecidableEq ι]
     (pol : DeterministicPolicy ι) (T : ℕ) :
     B.pseudoRegret pol T = ∑ i : ι, B.gap i * B.expectedPulls pol T i := by
   rw [pseudoRegret]
+
+/-- Construct a `[0, 1]`-reward `StochasticBandit` from per-arm `[0, 1]`-loss probability measures
+`lossLaw` by pushing each arm's loss distribution forward along `x ↦ 1 - x`. -/
+noncomputable def ofLossLaw (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) :
+    StochasticBandit ι where
+  law i := (lossLaw i).map (fun x : ℝ => 1 - x)
+  isProb i := by
+    have := hprob i
+    have hmeas : Measurable (fun x : ℝ => 1 - x) := measurable_const.sub measurable_id
+    exact ⟨by rw [Measure.map_apply hmeas MeasurableSet.univ, Set.preimage_univ, measure_univ]⟩
+  mem_unitInterval i := by
+    have hmeas : Measurable (fun x : ℝ => 1 - x) := measurable_const.sub measurable_id
+    rw [ae_map_iff hmeas.aemeasurable (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc]
+    exact (hmem i).mono fun x hx => ⟨by linarith [hx.2], by linarith [hx.1]⟩
+
+@[simp, scoped grind =]
+theorem ofLossLaw_law (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) (i : ι) :
+    (ofLossLaw lossLaw hprob hmem).law i = (lossLaw i).map (fun x : ℝ => 1 - x) := by
+  rw [ofLossLaw]
+
+/-- Under `ofLossLaw`, arm `i`'s expected reward is `1 - λ_i`, where `λ_i = ∫ x ∂(lossLaw i)` is
+its expected loss. -/
+theorem ofLossLaw_mean (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) (i : ι) :
+    (ofLossLaw lossLaw hprob hmem).mean i = 1 - ∫ x, x ∂(lossLaw i) := by
+  have := hprob i
+  have hmeas : Measurable (fun x : ℝ => 1 - x) := measurable_const.sub measurable_id
+  have hint : Integrable (fun x : ℝ => x) (lossLaw i) :=
+    Integrable.of_mem_Icc 0 1 measurable_id.aemeasurable (hmem i)
+  rw [mean_def, ofLossLaw_law,
+    integral_map hmeas.aemeasurable (f := fun x : ℝ => x) aestronglyMeasurable_id,
+    integral_sub (integrable_const (1 : ℝ)) hint]
+  simp only [integral_const, probReal_univ, smul_eq_mul, mul_one]
+
+/-- Under `ofLossLaw`, the highest expected reward `μ*` equals `1 - min_i λ_i`. -/
+theorem ofLossLaw_bestMean [Fintype ι] [Nonempty ι] (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) :
+    (ofLossLaw lossLaw hprob hmem).bestMean =
+      1 - univ.inf' univ_nonempty fun i => ∫ x, x ∂(lossLaw i) := by
+  apply le_antisymm
+  · rw [bestMean, Finset.sup'_le_iff]
+    intro i _
+    rw [ofLossLaw_mean]
+    have hle : (univ.inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)) ≤ ∫ x, x ∂(lossLaw i) :=
+      inf'_le (fun j => ∫ x, x ∂(lossLaw j)) (mem_univ i)
+    linarith
+  · obtain ⟨i₀, _, hi₀⟩ := exists_mem_eq_inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)
+    have hle := (ofLossLaw lossLaw hprob hmem).mean_le_bestMean i₀
+    rw [ofLossLaw_mean, ← hi₀] at hle
+    exact hle
+
+/-- Under `ofLossLaw`, arm `i`'s reward suboptimality gap `μ* - μ_i` equals its loss suboptimality
+gap `λ_i - min_j λ_j`. -/
+theorem ofLossLaw_gap [Fintype ι] [Nonempty ι] (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1) (i : ι) :
+    (ofLossLaw lossLaw hprob hmem).gap i =
+      (∫ x, x ∂(lossLaw i)) - univ.inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j) := by
+  rw [gap_def, ofLossLaw_bestMean, ofLossLaw_mean]
+  linarith
+
+/-- Under `ofLossLaw`, `StochasticBandit.pseudoRegret` equals the loss-gap-weighted expected pull
+sum `∑ i, (λ_i - min_j λ_j) * 𝔼[N_i(T)]`. -/
+theorem ofLossLaw_pseudoRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
+    (lossLaw : ι → Measure ℝ)
+    (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
+    (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1)
+    (pol : DeterministicPolicy ι) (T : ℕ) :
+    (ofLossLaw lossLaw hprob hmem).pseudoRegret pol T =
+      ∑ i : ι,
+        ((∫ x, x ∂(lossLaw i)) - univ.inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)) *
+          (ofLossLaw lossLaw hprob hmem).expectedPulls pol T i := by
+  rw [pseudoRegret_def]
+  exact sum_congr rfl fun i _ => by rw [ofLossLaw_gap]
 
 section Wald
 

@@ -318,8 +318,8 @@ private theorem isOraclePPT_adaptiveExtProver :
   · fun_prop
   fun_prop
 
--- Finite-control `WithinDiscreteLogControl` asymptotic recovery for both PoK and adaptive SIM-EXT
--- applied to the concrete adaptive provers `nativeProver` and `adaptiveExtProver`.
+-- Finite-control `WithinDiscreteLogControl` asymptotic recovery for PoK and witness-gated
+-- real-prove extraction applied to the concrete provers `nativeProver` and `adaptiveExtProver`.
 example {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrime n))
       primeFields.WithinDiscreteLogControl ε_dl)

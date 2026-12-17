@@ -32,10 +32,11 @@ with `Cslib.Crypto.Protocols.PolyCommitScheme`:
    opening homomorphism (`kzgOpenSingle_add_proof`, `kzgOpenSingle_smul_proof`), and
    `kzgScheme.EvalComplete` / `kzgScheme.OpenValueCorrect`.
 3. **Algebraic evaluation-binding extraction (`kzgExtractTrapdoor`,
-   `extractTrapdoor_of_equivocation`, `kzgScheme_evaluationBindingExtract`):** given commitment
-   `C`, point `z`, and two accepting openings `(y₁, π₁)`, `(y₂, π₂)` with `y₁ ≠ y₂` under
+   `extractTrapdoor_of_equivocation`, `succProbability_kzgScheme_evalBindingGame_le`):** given
+   commitment `C`, point `z`, and two accepting openings `(y₁, π₁)`, `(y₂, π₂)` with `y₁ ≠ y₂` under
    `KZGSRS.setup P desc d τ`, bilinear non-degeneracy forces `τ ≠ z` and explicitly extracts
-   `(y₂ - y₁)⁻¹ • (π₁ - π₂) = (τ - z)⁻¹ • g₀` (a `1`-SDH / shifted inverse trapdoor witness).
+   `(y₂ - y₁)⁻¹ • (π₁ - π₂) = (τ - z)⁻¹ • g₀` (a `1`-SDH / shifted inverse trapdoor witness),
+   yielding a concrete single-instance `PolyCommitScheme.evalBindingGame` advantage bound.
 4. **Batch / multi-point opening (`kzgMultiQuotient`, `kzgOpenMulti`, `kzgVerifyMulti`):** uses
    Mathlib's vanishing polynomial `Lagrange.nodal S id` and Lagrange interpolant
    `Lagrange.interpolate S id y`, proving exact batch completeness (`kzgVerifyMulti_openMulti`),
@@ -46,7 +47,7 @@ with `Cslib.Crypto.Protocols.PolyCommitScheme`:
 
 This module formalizes only the standalone algebraic KZG construction
 ([KateZaveruchaGoldberg2010]): exact completeness, homomorphism, algebraic single-point `1`-SDH
-equivocation extraction (`PolyCommitScheme.EvaluationBindingExtract`), and the multi-point
+equivocation extraction (`succProbability_kzgScheme_evalBindingGame_le`), and the multi-point
 verification relation. It makes no computational `t`-SDH / `t`-polyDH hardness reduction claims,
 PPT efficiency claims on bit-string encodings, zero-knowledge / hiding claims, or trapdoor-free
 batch-equivocation extraction claims.
@@ -375,22 +376,39 @@ theorem kzgScheme_evalComplete (τ : ZMod (P.G₀.order desc)) :
     (kzgScheme (KZGSRS.setup P desc d τ) :
       PolyCommitScheme _ _ _ _ _ _).EvalComplete := by
   intro f _ z hf
-  exact kzgVerifySingle_openSingle τ hf z
+  exact ⟨rfl, kzgVerifySingle_openSingle τ hf z⟩
 
 theorem kzgScheme_openValueCorrect (srs : KZGSRS P desc d) :
     (kzgScheme srs).OpenValueCorrect := by
   intro _ _ _ _
   rfl
 
-theorem kzgScheme_evaluationBindingExtract (τ : ZMod (P.G₀.order desc)) :
-    (kzgScheme (KZGSRS.setup P desc d τ) :
-      PolyCommitScheme _ _ _ _ _ _).EvaluationBindingExtract
-      (fun (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
-        τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc)
-      (fun _ z y₁ π₁ y₂ π₂ => (z, kzgExtractTrapdoor y₁ π₁ y₂ π₂)) := by
-  intro comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂
-  obtain ⟨hτ, hw, _⟩ := extractTrapdoor_of_equivocation τ comm z y₁ π₁ y₂ π₂ hne hv₁ hv₂
-  exact ⟨hτ, hw⟩
+/-- Concrete single-instance KZG evaluation-binding advantage bound: for any trapdoor distribution
+`τDist` over `ZMod (P.G₀.order desc)` and any adversary given only the public SRS
+`KZGSRS.setup P desc d τ`, the probability of outputting an evaluation equivocation for `kzgScheme`
+is at most the probability that `kzgExtractTrapdoor` recovers a shifted `1`-SDH witness
+`(z, (τ - z)⁻¹ • g₀)` with `τ ≠ z`. This is an algebraic concrete game inequality (not an
+asymptotic computational security theorem; see `CslibFrontier.Crypto.Computational.KZG.Security`
+and `CslibFrontier.Crypto.Protocols.KZG.Concrete` for certified uniform strict-PPT reductions). -/
+theorem succProbability_kzgScheme_evalBindingGame_le
+    (τDist : PMF (ZMod (P.G₀.order desc)))
+    (adversary : KZGSRS P desc d →
+      ProbComp (PolyCommitScheme.EvalEquivocation
+        (ZMod (P.G₀.order desc)) (ZMod (P.G₀.order desc))
+        (P.G₀.Carrier desc) (P.G₀.Carrier desc))) :
+    (PolyCommitScheme.evalBindingGame τDist (KZGSRS.setup P desc d)
+        (fun srs => kzgScheme srs) adversary).succProbability ≤
+      (PolyCommitScheme.witnessGame τDist (KZGSRS.setup P desc d)
+        (fun τ (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
+          decide (τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc))
+        (fun srs =>
+          (fun eqv => (eqv.point, kzgExtractTrapdoor eqv.value₁ eqv.proof₁
+            eqv.value₂ eqv.proof₂)) <$> adversary srs)).succProbability := by
+  refine PolyCommitScheme.succProbability_evalBindingGame_le τDist (KZGSRS.setup P desc d)
+    (fun srs => kzgScheme srs) _ _ (fun τ _ eqv heqv => ?_) adversary
+  obtain ⟨hτ, hw, _⟩ := extractTrapdoor_of_equivocation τ eqv.commitment eqv.point
+    eqv.value₁ eqv.proof₁ eqv.value₂ eqv.proof₂ heqv.1 heqv.2.1 heqv.2.2
+  exact decide_eq_true ⟨hτ, hw⟩
 
 end SinglePoint
 

@@ -51,6 +51,85 @@ example : packetSymbols 2 2 1 0 = (0, 1) ∧ packetSymbols 2 2 1 1 = (0, 0) ∧
     packetSymbols 2 2 3 0 = (1, 1) := by
   decide +kernel
 
+/-- Active-regime witness on `K₂,₂`: `0 < 2 ∧ 2 ^ 2 ≤ 4`, `cappedLength` stays `2`, and
+`labelWords_eq` bridges the concrete pass to `rowLabels` / `colLabels` with full-length words. -/
+example :
+    cappedLength 2 2 4 = 2 ∧
+    labelWords 2 2 2 2 (edgeList k22Row k22Col) =
+      (List.ofFn fun v => scheduleToWord (rowLabels k22Row k22Col 2 2 v),
+        List.ofFn fun w => scheduleToWord (colLabels k22Row k22Col 2 2 w)) :=
+  ⟨by decide +kernel, labelWords_eq k22Row k22Col (by decide)⟩
+
+/-! ### Boundary and clamped-regime tests (`r = 0`, `r = 1`, `edges = []`, `r ^ a > m`) -/
+
+/-- Empty alphabet (`r = 0`): `cappedLength` clamps to `0` for `a ≥ 1` both at `m = 0` and at
+`m > 0`, never passing a nonzero word length with alphabet `0` into `streamBestSlotLabel`. -/
+example :
+    cappedLength 1 0 0 = 0 ∧ cappedLength 3 0 0 = 0 ∧
+    cappedLength 1 0 5 = 0 ∧ cappedLength 3 0 10 = 0 := by
+  decide +kernel
+
+/-- With `r = 0` and `a = 2`, `bestLabel`, `labelPass`, and `labelWords` clamp to empty words
+both on empty and nonempty edge lists. -/
+example :
+    bestLabel ⟨⟨2, 0⟩, [(0, 0), (1, 1)]⟩ ⟨[none, none], [none, none]⟩ (false, 0) = [] ∧
+    (labelPass 2 2 2 0 [(0, 0), (1, 1)]).varSched = [some [], some []] ∧
+    (labelPass 2 2 2 0 [(0, 0), (1, 1)]).facSched = [some [], some []] ∧
+    labelWords 2 2 2 0 [(0, 0), (1, 1)] = ([[], []], [[], []]) ∧
+    labelWords 2 2 2 0 [] = ([[], []], [[], []]) := by
+  decide +kernel
+
+/-- Singleton alphabet (`r = 1`): active when `edges` is nonempty (`1 ^ a = 1 ≤ m`) and clamped to
+`0` when `edges = []` (`m = 0`). -/
+example :
+    cappedLength 2 1 0 = 0 ∧ cappedLength 2 1 2 = 2 ∧
+    labelWords 2 2 2 1 [] = ([[], []], [[], []]) ∧
+    labelWords 2 2 2 1 [(0, 0), (1, 1)] = ([[0, 0], [0, 0]], [[0, 0], [0, 0]]) ∧
+    nativePacking 2 2 2 1 [(0, 0), (1, 1)] =
+      (([[0, 0], [0, 0]], [[0, 0], [0, 0]]), 1, [(0, 0), (0, 1)]) := by
+  decide +kernel
+
+/-- Empty edge list (`edges = []`): `cappedLength` clamps to `0` for every positive alphabet, and
+`labelPass` / `labelWords` / `nativePacking` return empty words and `0` packets. -/
+example :
+    cappedLength 2 2 0 = 0 ∧
+    (labelPass 2 2 2 2 []).varSched = [some [], some []] ∧
+    (labelPass 2 2 2 2 []).facSched = [some [], some []] ∧
+    labelWords 2 2 2 2 [] = ([[], []], [[], []]) ∧
+    nativePacking 2 2 2 2 [] = (([[], []], [[], []]), 0, []) := by
+  decide +kernel
+
+/-- Clamped regime `r ^ a > m` (`r = 2, a = 3, m = 4`, where `2 ^ 3 = 8 > 4`): `cappedLength`
+clamps to `0`, `labelStep` stores `some []` at visited slots, and `labelWords` returns uniform
+length-`0` empty words (matching the clamped fallback length). -/
+example :
+    cappedLength 3 2 4 = 0 ∧
+    (labelStep ⟨⟨3, 2⟩, [(0, 0), (1, 0), (0, 1), (1, 1)]⟩
+      ⟨[none, none], [none, none]⟩ (false, 0)).varSched = [some [], none] ∧
+    (labelStep ⟨⟨3, 2⟩, [(0, 0), (1, 0), (0, 1), (1, 1)]⟩
+      ⟨[none, none], [none, none]⟩ (false, 0)).facSched = [none, none] ∧
+    (labelPass 2 2 3 2 [(0, 0), (0, 1), (1, 0), (1, 1)]).varSched = [some [], some []] ∧
+    (labelPass 2 2 3 2 [(0, 0), (0, 1), (1, 0), (1, 1)]).facSched = [some [], some []] ∧
+    labelWords 2 2 3 2 [(0, 0), (0, 1), (1, 0), (1, 1)] = ([[], []], [[], []]) ∧
+    nativePacking 2 2 3 2 [(0, 0), (0, 1), (1, 0), (1, 1)] =
+      (([[], []], [[], []]), 64, [(0, 0), (0, 1), (0, 2), (0, 3)]) := by
+  decide +kernel
+
+/-- Symbolic checks of the `cappedLength` `simp`/`grind` API and clamped-regime theorems. -/
+example (a m : ℕ) :
+    cappedLength a 0 m = 0 ∧ cappedLength 0 a m = 0 ∧ cappedLength a m 0 = 0 := by
+  simp only [cappedLength_zero_base, cappedLength_zero_left, cappedLength_zero_right, and_self]
+
+example (nR nC a : ℕ) (edges : List (ℕ × ℕ)) :
+    labelPass nR nC a 0 edges = ⟨List.replicate nR (some []), List.replicate nC (some [])⟩ ∧
+    labelWords nR nC a 0 edges = (List.replicate nR [], List.replicate nC []) :=
+  ⟨labelPass_eq_of_not_active (by omega), labelWords_eq_of_not_active (by omega)⟩
+
+example (nR nC a r : ℕ) (edges : List (ℕ × ℕ)) (hgt : edges.length < r ^ a) :
+    cappedLength a r edges.length = 0 ∧
+    labelWords nR nC a r edges = (List.replicate nR [], List.replicate nC []) :=
+  ⟨cappedLength_of_gt hgt, labelWords_eq_of_not_active (by omega)⟩
+
 /-! ### Encoding word-preservation checks (#4385, Rule 5) -/
 
 section Encodings

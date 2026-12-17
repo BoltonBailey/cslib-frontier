@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.HigherType.Type2PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Init
 
 /-!
@@ -86,27 +87,103 @@ example :
       h1, singleQueryMachine.stepRunState_query f rfl rfl]; rfl
   exact ⟨hcur2, hsteps, hq⟩
 
-/-- Dynamic bound and multi-tape Turing time equivalence instantiate cleanly on
-`singleQueryMachine`. -/
+/-- Dynamic bound and certified subroutine multi-tape Turing cost upper bound instantiate cleanly
+on `singleQueryMachine`, extracting real `ComputableInTimeAndSpaceOfLength` witnesses for `init`,
+`step`, and `resume` whose time bounds strictly exceed `id` (ruling out degenerate witnesses). -/
 theorem singleQueryMachine_turingTime :
     (∃ c d : ℕ, ∀ f x fuel,
       let rs := singleQueryMachine.run f fuel x
       let maxAns := rs.queries.foldl (fun acc q => max acc (f q).size) 0
       rs.cost ≤ c * (max maxAns x.size + 1) ^ d) ∧
-    (∃ Q : SecondOrderPoly, ∀ f x,
-      let B := singleQueryBound.eval (oracleLength f) x.size
-      x.size + singleQueryMachine.turingCostFrom id id f B
-          (singleQueryMachine.initialRunState x) ≤
-        Q.eval (oracleLength f) x.size) :=
-  ⟨singleQueryMachine_computesInCost.dynamic_bound, by
-    obtain ⟨Q, hQ⟩ := singleQueryMachine_computesInCost.exists_turingTime_secondOrderPoly
-      (tInit := fun n => n) (tStep := id) (tResume := id)
-      Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id Cslib.PolynomiallyBounded.id
-    exact ⟨Q, hQ⟩⟩
+    (∃ (tInit sInit tStep sStep tResume sResume : ℕ → ℕ) (Q : SecondOrderPoly),
+      ComputableInTimeAndSpaceOfLength singleQueryMachine.init encNat
+        singleQueryMachine.encState tInit sInit ∧
+      ComputableInTimeAndSpaceOfLength singleQueryMachine.step singleQueryMachine.encState
+        (encOracleAction singleQueryMachine.encState) tStep sStep ∧
+      ComputableInTimeAndSpaceOfLength
+        (fun p : (Bool × ℕ) × ℕ => singleQueryMachine.resume p.1 p.2)
+        (encProd singleQueryMachine.encState encNat) singleQueryMachine.encState tResume sResume ∧
+      (∀ x : ℕ, x.size + 3 ≤ tInit x.size) ∧
+      (∀ x : ℕ, 2 * x.size + 6 ≤ tStep (x.size + 3)) ∧
+      (∀ ans : ℕ, ans.size + 3 ≤ tResume (ans.size + 7)) ∧
+      ∀ f x,
+        let B := singleQueryBound.eval (oracleLength f) x.size
+        (singleQueryMachine.run f B x).current = .inr (f x) ∧
+        (singleQueryMachine.run f B x).cost ≤
+          singleQueryMachine.turingTotalCost tInit tStep tResume f B x ∧
+        singleQueryMachine.turingTotalCost tInit tStep tResume f B x ≤
+          Q.eval (oracleLength f) x.size) := by
+  refine ⟨singleQueryMachine_computesInCost.dynamic_bound, ?_⟩
+  obtain ⟨tInit, sInit, tStep, sStep, tResume, sResume, Q,
+    _, _, _, _, _, _, hInit, hStep, hResume, hQ⟩ :=
+    singleQueryMachine_computesInCost.exists_turingTime_secondOrderPoly
+  have hbool : ∀ b : Bool, (encBool b).length = 1 := by decide
+  refine ⟨tInit, sInit, tStep, sStep, tResume, sResume, Q, hInit, hStep, hResume, ?_, ?_, ?_, hQ⟩
+  · intro x
+    have hlen := hInit.length_le x
+    simp only [singleQueryMachine, length_encProd, hbool, encNat_apply,
+      Nat.size_eq_bits_len] at hlen
+    omega
+  · intro x
+    have hlen := hStep.length_le (false, x)
+    simp only [singleQueryMachine, Bool.false_eq_true, ↓reduceIte, encOracleAction_query,
+      List.length_cons, length_encProd, hbool, encNat_apply, Nat.size_eq_bits_len,
+      Nat.size_zero] at hlen
+    have harg : 2 * 1 + 1 + x.size = x.size + 3 := by omega
+    rw [harg] at hlen
+    omega
+  · intro ans
+    have hlen := hResume.length_le ((true, 0), ans)
+    simp only [singleQueryMachine, length_encProd, hbool, encNat_apply,
+      Nat.size_eq_bits_len, Nat.size_zero] at hlen
+    have harg : 2 * (2 * 1 + 1 + 0) + 1 + ans.size = ans.size + 7 := by omega
+    rw [harg] at hlen
+    omega
 
--- External-`module` transparency checks: `encOracleAction`, `turingStepCharge`, and
--- `turingCostFrom` unfold definitionally without `import all`, ruling out padded-codeword
--- and identically-zero replacements.
+/-- Concrete three-stage machine exercising `.compute`, `.query`, and `.halt` transitions:
+`(.inl false, x)` performs an internal `.compute` transition to `(.inl true, x)`, then queries `f`
+on `x` and suspends in `(.inr false, 0)`, resumes into `(.inr true, f x)`, and finally halts. -/
+def computeThenQueryMachine : FunctionOracleMachine ((Bool ⊕ Bool) × ℕ) where
+  encState := encProd (encSum encBool encBool) encNat
+  init x := (.inl false, x)
+  step s := s.1.elim
+    (fun queried => if queried then .query s.2 (.inr false, 0) else .compute (.inl true, s.2))
+    (fun _ => .halt s.2)
+  resume _ ans := (.inr true, ans)
+  init_poly := (ComputableInPolyTime.const (Sum.inl false)).prod ComputableInPolyTime.id'
+  step_poly := by
+    let encS := encProd (encSum encBool encBool) encNat
+    have hleft : ComputableInPolyTime
+        (fun p : ((Bool ⊕ Bool) × ℕ) × Bool =>
+          if p.2 then OracleAction.query p.1.2 (.inr false, 0)
+          else .compute (.inl true, p.1.2))
+        (encProd encS encBool) (encOracleAction encS) :=
+      ComputableInPolyTime.ite'
+        (ComputableInPolyTime.snd encS encBool)
+        (computableInPolyTime_oracleAction_query
+          ((ComputableInPolyTime.snd (encSum encBool encBool) encNat).comp
+            (ComputableInPolyTime.fst encS encBool))
+          ((ComputableInPolyTime.const (Sum.inr false)).prod (ComputableInPolyTime.const 0)))
+        (computableInPolyTime_oracleAction_compute
+          ((ComputableInPolyTime.const (Sum.inl true)).prod
+            ((ComputableInPolyTime.snd (encSum encBool encBool) encNat).comp
+              (ComputableInPolyTime.fst encS encBool))))
+    have hright : ComputableInPolyTime
+        (fun p : ((Bool ⊕ Bool) × ℕ) × Bool =>
+          OracleAction.halt (State := (Bool ⊕ Bool) × ℕ) p.1.2)
+        (encProd encS encBool) (encOracleAction encS) :=
+      computableInPolyTime_oracleAction_halt
+        ((ComputableInPolyTime.snd (encSum encBool encBool) encNat).comp
+          (ComputableInPolyTime.fst encS encBool))
+    exact ComputableInPolyTime.sumElimWithInput
+      (ComputableInPolyTime.fst (encSum encBool encBool) encNat) hleft hright
+  resume_poly :=
+    (ComputableInPolyTime.const (Sum.inr true)).prod
+      (ComputableInPolyTime.snd (encProd (encSum encBool encBool) encNat) encNat)
+
+-- External-`module` transparency checks: `encOracleAction`, `turingInitCharge`,
+-- `turingStepCharge`, `turingCostFrom`, and `turingTotalCost` unfold definitionally without
+-- `import all`, ruling out padded-codeword and identically-zero replacements.
 example :
     encOracleAction encNat (.halt 5) = false :: encNat 5 ∧
     encOracleAction encNat (.compute 3) = true :: false :: encNat 3 ∧
@@ -121,11 +198,37 @@ example {State : Type} (M : FunctionOracleMachine State) (tStep tResume f : ℕ 
           M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs) :=
   ⟨rfl, rfl⟩
 
+-- Concrete macro-step subroutine cost checks with realistic non-trivial linear bounds:
+-- exact values, stabilization after halting, operational-cost domination, query-size and
+-- answer-size sensitivity, and `.compute` transition charging.
 example :
+    let tInit : ℕ → ℕ := fun n => 2 * n + 5
+    let tStep : ℕ → ℕ := fun n => 3 * n + 6
+    let tResume : ℕ → ℕ := fun n => 2 * n + 5
     let f : ℕ → ℕ := fun n => n * n + 1
-    singleQueryMachine.turingCostFrom id id f 2 (singleQueryMachine.initialRunState 5) = 34 ∧
-      singleQueryMachine.turingCostFrom id id f 3 (singleQueryMachine.initialRunState 5) = 34 :=
-  ⟨rfl, rfl⟩
+    singleQueryMachine.turingCostFrom tStep tResume f 2 (singleQueryMachine.initialRunState 5) =
+        133 ∧
+      singleQueryMachine.turingTotalCost tInit tStep tResume f 2 5 = 154 ∧
+      singleQueryMachine.turingTotalCost tInit tStep tResume f 3 5 = 154 ∧
+      (singleQueryMachine.run f 2 5).cost <
+        singleQueryMachine.turingTotalCost tInit tStep tResume f 2 5 ∧
+      singleQueryMachine.turingStepCharge tStep tResume (fun _ => 0)
+          (singleQueryMachine.initialRunState 5) <
+        singleQueryMachine.turingStepCharge tStep tResume (fun _ => 0)
+          (singleQueryMachine.initialRunState 17) ∧
+      singleQueryMachine.turingStepCharge tStep tResume (fun _ => 0)
+          (singleQueryMachine.initialRunState 5) <
+        singleQueryMachine.turingStepCharge tStep tResume f
+          (singleQueryMachine.initialRunState 5) ∧
+      (computeThenQueryMachine.run f 3 5).current = .inr 26 ∧
+      (computeThenQueryMachine.run f 3 5).cost ≤
+        computeThenQueryMachine.turingTotalCost tInit tStep tResume f 3 5 ∧
+      computeThenQueryMachine.turingTotalCost tInit tStep tResume f 4 5 =
+        computeThenQueryMachine.turingTotalCost tInit tStep tResume f 3 5 := by
+  refine ⟨rfl, rfl, rfl, by decide, by decide, by decide, rfl,
+    computeThenQueryMachine.cost_le_turingTotalCost _ _ _ _ 3 5,
+    computeThenQueryMachine.turingTotalCost_eq_of_halted _ _ _ _
+      (fuel₁ := 3) (fuel₂ := 4) (out := 26) rfl (by decide)⟩
 
 end CslibFrontierTests.Computability.Complexity.HigherType.FunctionOracleMachine
 

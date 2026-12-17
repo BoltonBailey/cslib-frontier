@@ -70,21 +70,27 @@ extraction and soundness bounds for them in the `OracleComp` random-oracle model
      outputs `some w` with `R w y`. On a false statement this gives the soundness bound
      `(Qro + 1) / |C|` (`succProbability_fiatShamirNIZKPokGame_le_of_false`). [BonehShoup2023],
      Section 20.3.4, proves soundness (Theorem 20.2) by guessing the relevant hash query instead.
-   * *Derived adaptive simulation-extraction bounds* (`fiatShamirNIZKSimExtractWith`,
-     `fiatShamirNIZKSimExtract`, `succProbability_fiatShamirNIZKRealExtGame_le`,
-     `succProbability_fiatShamirNIZKSimExtGame_le`): derived here by combining our Attack Game 20.3
+   * *Derived adaptive extraction and simulation-extraction bounds* (`fiatShamirNIZKSimExtractWith`,
+     `fiatShamirNIZKSimExtract`, `succProbability_fiatShamirNIZKSimExtGame_le`,
+     `succProbability_fiatShamirNIZKRealExtGame_le`): derived here by combining our Attack Game 20.3
      zero-knowledge simulation hop, `SimCoinSource` presampling across forks, and
      [BellareNeven2006], Lemma 1 (rather than stated as a standalone theorem in [BonehShoup2023]).
      When an explicit-coin adversary also makes up to `Qp` adaptive prove calls and outputs
      `(y*, (t*, z*))` whose statement-commitment pair `(y*, t*)` was never returned by the prove
      oracle (which in particular holds whenever `y*` is a fresh statement), the witness-free
      rewinding extractor recovers `some (y*, w*)` with `R w* y*` with probability `ε'` satisfying
-     `ε ≤ Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')` against real proofs (and
-     `ε ≤ (Qro + 1) / |C| + √((Qro + 1) * ε')` against simulated proofs).
+     `ε ≤ (Qro + 1) / |C| + √((Qro + 1) * ε')` against programmable-ROM simulated proofs
+     (`fiatShamirNIZKSimExtGame{,On}`, which captures witness-free adaptive
+     simulation-extractability when `valid` does not inspect the witness, e.g.
+     `valid := fun _ _ => true`), and
+     `ε ≤ Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')` against witness-gated real
+     proofs (`fiatShamirNIZKRealExtGame{,On}`, where the prove oracle runs honest proving on
+     caller-supplied `(x, y)` pairs passing `valid x y = true` over a non-programmable random oracle
+     rather than a witness-free simulator oracle).
 
 Specializations are provided for `SigmaProtocol.linear` and `SigmaProtocol.schnorr`, using an
 explicit statement-independent simulator coin source (`linearSimCoinSource`) so that `linear` and
-`schnorr` simulation-extraction bounds require no finiteness assumption on the statement or group
+`schnorr` adaptive extraction bounds require no finiteness assumption on the statement or group
 carrier types.
 
 Every result is about one Sigma protocol: completeness is an equality of distributions, and the
@@ -95,7 +101,9 @@ for an efficient simulator), while nothing here certifies the simulator `nizkSim
 rewinding extractors as efficient. The generic asymptotic theorems are open (#5293); for Schnorr
 over a prime-order group family, a certified strict-PPT plain-ROM proof-of-knowledge extractor lives
 in `CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK`, and over a decodable prime-order group
-family, certified strict-PPT adaptive simulation-extractability extractors live in
+family, certified strict-PPT adaptive extractors (both witness-free simulation-extractability for
+`schnorrNativeNIZKSimExtGame{,On}` and witness-gated real-prove extraction for
+`schnorrNativeNIZKRealExtGame{,On}`) live in
 `CslibFrontier.Crypto.Computational.SchnorrNIZK.Security`.
 
 ## Main definitions
@@ -143,8 +151,9 @@ family, certified strict-PPT adaptive simulation-extractability extractors live 
   `Cslib.Crypto.Protocols.SigmaProtocol.simForkCoins`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtractWith`,
   `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtract`,
-  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtractGame`: adaptive
-  simulation-extractability experiments, forking program, and witness-free rewinding extractors.
+  `Cslib.Crypto.Protocols.SigmaProtocol.fiatShamirNIZKSimExtractGame`: adaptive witness-gated
+  real-prove and witness-free simulated extraction experiments, forking program, and witness-free
+  rewinding extractors.
 
 ## Main results
 
@@ -179,7 +188,8 @@ family, certified strict-PPT adaptive simulation-extractability extractors live 
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKFreshStmtGameOn_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKRealExtGameOn_le_of_false`:
-  concrete adaptive simulation-extraction and soundness bounds, derived here.
+  concrete adaptive simulation-extraction, witness-gated real-prove extraction, and soundness
+  bounds, derived here.
 * `Cslib.Crypto.Protocols.SigmaProtocol.linear_advantage_fiatShamirNIZKRealGame_simGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.linear_succProbability_fiatShamirNIZKPokGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.linear_succProbability_fiatShamirNIZKRealExtGame_le`:
@@ -404,7 +414,8 @@ theorem nizkSimHandler_inl_congr [DecidableEq Y] [DecidableEq T] [Fintype C] [No
 statement-commitment pairs `(y, t)` returned by valid prove queries. -/
 private abbrev ExtGameState (Y T C : Type) := List ((Y × T) × C) × List (Y × T)
 
-/-- Logged real prove/hash handler, recording `(y, t)` on each valid prove query. -/
+/-- Logged witness-gated real prove/hash handler, recording `(y, t)` on each caller-supplied pair
+`(x, y)` satisfying `valid x y = true` over the non-programmable random oracle `oracle C`. -/
 @[expose] noncomputable def nizkRealExtHandler [DecidableEq Y] [DecidableEq T] [Fintype C]
     [Nonempty C] (P : SigmaProtocol X Y T C Z) (valid : X → Y → Bool) :
     (q : (X × Y) ⊕ (Y × T)) →
@@ -933,10 +944,14 @@ structure NIZKSimProver (X Y T C Z : Type) where
 @[expose] def NIZKSimProver.CallBounded (A : NIZKSimProver X Y T C Z) (Qp Qro : ℕ) : Prop :=
   ∀ s, NIZKCallBounded (A.prove s) Qp Qro
 
-/-- Real adaptive multi-theorem proof-of-knowledge experiment with final-statement guard
-`admissible`: `A` interacts with the real prove and hash oracles and wins when its output
-`(y*, (t*, z*))` satisfies `admissible y*`, passes `fiatShamirNIZKVerify`, and has a fresh
-statement-commitment pair `(y*, t*)` not returned by any valid prove query. -/
+/-- Witness-gated real adaptive multi-theorem proof-of-knowledge experiment with final-statement
+guard `admissible`: `A` interacts with `nizkRealExtHandler` (supplying witness-statement pairs
+`(x, y)` gated by `valid x y = true` to honest proving on a non-programmable random oracle) and
+wins when its output `(y*, (t*, z*))` satisfies `admissible y*`, passes `fiatShamirNIZKVerify`, and
+has a fresh statement-commitment pair `(y*, t*)` not returned by any valid prove query. Because `A`
+must supply a valid witness on each prove call, this is witness-gated real-prove extraction rather
+than witness-free simulation-extractability; use `fiatShamirNIZKSimExtGameOn` with a witness-free
+`valid` (e.g. `fun _ _ => true`) for witness-free simulation-extractability. -/
 @[expose] noncomputable def fiatShamirNIZKRealExtGameOn [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] (admissible : Y → Bool) (P : SigmaProtocol X Y T C Z)
     (valid : X → Y → Bool) (A : NIZKSimProver X Y T C Z) : Game := do
@@ -1239,9 +1254,9 @@ private theorem closeTo_fiatShamirNIZKSimExtGameOn [DecidableEq Y] [DecidableEq 
   exact CloseTo.bind_right A.coins fun s _ =>
     (closeTo_nizkSimExtHandler simulate simulate' valid hclose (hA s).1).bind_left _
 
-/-- Concrete adaptive simulation-extraction bound against real proofs targeting an approximate
-simulator `simulate'` within `δsim` of the exact `SpecialHVZK` simulator `simulate` (general
-`SimCoinSource` and `admissible` form, paying `Qp * δsim` outside the square root). -/
+/-- Concrete witness-gated real-prove extraction bound targeting an approximate simulator
+`simulate'` within `δsim` of the exact `SpecialHVZK` simulator `simulate` (general `SimCoinSource`
+and `admissible` form, paying `Qp * δsim` outside the square root). -/
 theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type} {P : SigmaProtocol X Y T C Z}
     {R_honest : X → Y → Prop} {R : W → Y → Prop} [∀ w y, Decidable (R w y)]
@@ -1278,8 +1293,8 @@ theorem succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo [DecidableEq Y
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal] at hsim ⊢
   linarith
 
-/-- Concrete adaptive simulation-extraction bound against real proofs targeting an approximate
-simulator `simulate'` over finite statement and transcript types (`admissible = true`), via
+/-- Concrete witness-gated real-prove extraction bound targeting an approximate simulator
+`simulate'` over finite statement and transcript types (`admissible = true`), via
 `fiatShamirNIZKSimExtract`. -/
 theorem succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo [DecidableEq Y] [DecidableEq T]
     [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
@@ -1301,14 +1316,16 @@ theorem succProbability_fiatShamirNIZKRealExtGame_le_of_closeTo [DecidableEq Y] 
   succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo hvalid hsound hHVZK hUnpred hclose
     (SimCoinSource.ofFintype simulate') (fun _ => true) hA
 
-/-- Concrete adaptive simulation-extraction bound against real proofs for one Sigma protocol,
-derived here and not a result of [BonehShoup2023] (general `SimCoinSource` and `admissible` form,
-combining the Attack Game 20.3 zero-knowledge hop with `SimCoinSource` presampling and
-[BellareNeven2006], Lemma 1): under `SpecialSoundness`, `SpecialHVZK`, and
-`UnpredictableCommitments R_honest δ`, an adversary making at most `Qp` prove calls and `Qro` hash
-calls wins `fiatShamirNIZKRealExtGameOn` with probability at most
-`Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')`. The extractor has no efficiency
-claim (#5293). -/
+/-- Concrete witness-gated real-prove extraction bound for one Sigma protocol, derived here and not
+a result of [BonehShoup2023] (general `SimCoinSource` and `admissible` form, combining the Attack
+Game 20.3 zero-knowledge hop with `SimCoinSource` presampling and [BellareNeven2006], Lemma 1):
+under `SpecialSoundness`, `SpecialHVZK`, and `UnpredictableCommitments R_honest δ`, an adversary
+making at most `Qp` witness-gated real prove calls and `Qro` hash calls wins
+`fiatShamirNIZKRealExtGameOn` with probability at most
+`Qp * (Qp + Qro) * δ + (Qro + 1) / |C| + √((Qro + 1) * ε')`. For witness-free
+simulation-extractability against simulated proofs, use
+`succProbability_fiatShamirNIZKSimExtGameOn_le` with `valid := fun _ _ => true`. The extractor has
+no efficiency claim (#5293). -/
 theorem succProbability_fiatShamirNIZKRealExtGameOn_le [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type} {P : SigmaProtocol X Y T C Z}
     {R_honest : X → Y → Prop} {R : W → Y → Prop} [∀ w y, Decidable (R w y)]
@@ -1328,9 +1345,9 @@ theorem succProbability_fiatShamirNIZKRealExtGameOn_le [DecidableEq Y] [Decidabl
   simpa using succProbability_fiatShamirNIZKRealExtGameOn_le_of_closeTo (δsim := 0)
     hvalid hsound hHVZK hUnpred (fun _ _ _ => CloseTo.refl _) src admissible hA
 
-/-- The concrete simulation-extraction bound of `succProbability_fiatShamirNIZKRealExtGameOn_le`
-against real proofs, over finite statement and transcript types, with every final statement
-admissible. -/
+/-- The concrete witness-gated real-prove extraction bound of
+`succProbability_fiatShamirNIZKRealExtGameOn_le`, over finite statement and transcript types, with
+every final statement admissible. -/
 theorem succProbability_fiatShamirNIZKRealExtGame_le [DecidableEq Y] [DecidableEq T]
     [Fintype Y] [Finite T] [Finite Z] [Fintype C] [Nonempty C] [DecidableEq C] {W : Type}
     {P : SigmaProtocol X Y T C Z} {R_honest : X → Y → Prop} {R : W → Y → Prop}
@@ -1350,8 +1367,8 @@ theorem succProbability_fiatShamirNIZKRealExtGame_le [DecidableEq Y] [DecidableE
     (SimCoinSource.ofFintype simulate) (fun _ => true) hA
 
 /-- Fresh-statement corollary: outputting an accepted proof on a statement `y*` never queried on an
-accepted prove call (`!(proved.map Prod.fst).contains y*`) implies `(y*, t*) ∉ proved`, so the same
-simulation-extractability bound applies. -/
+accepted witness-gated prove call (`!(proved.map Prod.fst).contains y*`) implies
+`(y*, t*) ∉ proved`, so the same witness-gated real-prove extraction bound applies. -/
 theorem succProbability_fiatShamirNIZKFreshStmtGameOn_le [DecidableEq Y] [DecidableEq T]
     [Fintype C] [Nonempty C] [DecidableEq C] {W : Type} {P : SigmaProtocol X Y T C Z}
     {R_honest : X → Y → Prop} {R : W → Y → Prop} [∀ w y, Decidable (R w y)]
@@ -1486,7 +1503,7 @@ theorem linear_succProbability_fiatShamirNIZKPokGame_le [Fact q.Prime] [Decidabl
             (fiatShamirNIZKExtract (linear ψ u ι) (linearExtract ι) A Qro y) y)) :=
   succProbability_fiatShamirNIZKPokGame_le (linear_specialSoundness ψ u ι) A y hQro
 
-/-- Concrete query-only adaptive multi-theorem simulation-extraction step for
+/-- Concrete query-only witness-gated adaptive multi-theorem real-prove extraction step for
 `SigmaProtocol.linear` when `q` is prime (requiring no finiteness on `Y` or `N`; no simulator or
 extractor efficiency claim, `#5293`). -/
 theorem linear_succProbability_fiatShamirNIZKRealExtGame_le [Fact q.Prime] [DecidableEq Y]
@@ -1569,7 +1586,7 @@ theorem schnorr_succProbability_fiatShamirNIZKPokGame_le [Fintype C] [Nonempty C
             (fiatShamirNIZKExtract (schnorr ι g) (linearExtract ι) A Qro u) u)) :=
   succProbability_fiatShamirNIZKPokGame_le schnorr_specialSoundness A u hQro
 
-/-- Concrete query-only adaptive multi-theorem simulation-extraction step
+/-- Concrete query-only witness-gated adaptive multi-theorem real-prove extraction step
 `Qp * (Qp + Qro) / q + (Qro + 1) / |C| + √((Qro + 1) * ε')` for Schnorr Fiat–Shamir NIZK proofs
 when `g ≠ 0` (requiring no finiteness assumption on `G`; no simulator or extractor efficiency
 claim, `#5293`). -/

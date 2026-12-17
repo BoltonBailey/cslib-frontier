@@ -51,11 +51,14 @@ namespace Subshift
 
 variable {A B : Type*}
 
-/-- The number `|B_n(X)|` of length-`n` blocks occurring in the subshift `X`. -/
-noncomputable def blockCount (X : Subshift A) (n : ℕ) : ℕ :=
+/-- The number `|B_n(X)|` of length-`n` blocks occurring in a subshift `X` over a finite
+alphabet `A`. -/
+-- Finiteness restricts the public domain; `Nat.card` itself does not require it.
+@[nolint unusedArguments]
+noncomputable def blockCount [Finite A] (X : Subshift A) (n : ℕ) : ℕ :=
   Nat.card (X.blocks n)
 
-theorem blockCount_eq_card (X : Subshift A) (n : ℕ) :
+theorem blockCount_eq_card [Finite A] (X : Subshift A) (n : ℕ) :
     X.blockCount n = Nat.card (X.blocks n) := by rfl
 
 theorem card_toFinset_blocks [Finite A] (X : Subshift A) (n : ℕ) :
@@ -74,7 +77,8 @@ theorem blockCount_pos_of_nonempty [Finite A] {X : Subshift A}
     ⟨⟨block x 0 n, X.block_mem_language hx 0 n, length_block _ _ _⟩⟩
   exact Nat.card_pos
 
-theorem blockCount_eq_zero_of_empty {X : Subshift A} (hX : (X : Set (ℤ → A)) = ∅) (n : ℕ) :
+theorem blockCount_eq_zero_of_empty [Finite A] {X : Subshift A}
+    (hX : (X : Set (ℤ → A)) = ∅) (n : ℕ) :
     X.blockCount n = 0 := by
   have hempty : X.blocks n = ∅ := by
     ext w
@@ -151,7 +155,7 @@ theorem leastPeriodCount_le_blockCount [Finite A] (X : Subshift A) (q : ℕ) :
   exact isPeriodic_eq_of_block_eq x₁.property.right.left x₂.property.right.left 0
     (congrArg (fun w => w.val) heq)
 
-theorem blockCount_le_card_of_finite {X : Subshift A}
+theorem blockCount_le_card_of_finite [Finite A] {X : Subshift A}
     (hfin : (X : Set (ℤ → A)).Finite) (n : ℕ) :
     X.blockCount n ≤ Nat.card X := by
   have _ : Finite X := hfin.to_subtype
@@ -216,16 +220,16 @@ theorem blockCount_union_le [Finite A] (X Y : Subshift A) (n : ℕ) :
   exact Finset.card_union_le _ _
 
 open Classical in
-/-- Topological entropy of a subshift `X`, taking `⊥` (`-∞`) on the empty subshift and
-`inf_{n ≥ 1} (log |B_n(X)|) / n = lim_{n → ∞} (log |B_n(X)|) / n` on nonempty subshifts
-([Lind and Marcus, Definition 4.1.1][LindMarcus1995]). -/
-noncomputable def topEntropy (X : Subshift A) : WithBot ℝ :=
+/-- Topological entropy of a subshift `X` over a finite alphabet `A`, taking `⊥` (`-∞`) on the
+empty subshift and `inf_{n ≥ 1} (log |B_n(X)|) / n = lim_{n → ∞} (log |B_n(X)|) / n` on nonempty
+subshifts ([Lind and Marcus, Definition 4.1.1][LindMarcus1995]). -/
+noncomputable def topEntropy [Finite A] (X : Subshift A) : WithBot ℝ :=
   if (X : Set (ℤ → A)).Nonempty then
     ((sInf ((fun n : ℕ => Real.log (X.blockCount n) / n) '' Set.Ici 1) : ℝ) : WithBot ℝ)
   else
     ⊥
 
-theorem topEntropy_eq_bot_iff (X : Subshift A) :
+theorem topEntropy_eq_bot_iff [Finite A] (X : Subshift A) :
     X.topEntropy = ⊥ ↔ (X : Set (ℤ → A)) = ∅ := by
   classical
   unfold topEntropy
@@ -233,7 +237,7 @@ theorem topEntropy_eq_bot_iff (X : Subshift A) :
   · simp [h.ne_empty]
   · simp [Set.not_nonempty_iff_eq_empty.mp h]
 
-theorem topEntropy_of_nonempty {X : Subshift A} (hX : (X : Set (ℤ → A)).Nonempty) :
+theorem topEntropy_of_nonempty [Finite A] {X : Subshift A} (hX : (X : Set (ℤ → A)).Nonempty) :
     X.topEntropy =
       ((sInf ((fun n : ℕ => Real.log (X.blockCount n) / n) '' Set.Ici 1) : ℝ) : WithBot ℝ) := by
   classical
@@ -320,7 +324,7 @@ theorem topEntropy_mono [Finite A] {X Y : Subshift A}
     rw [hbot]
     exact bot_le
 
-theorem blockCount_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
+theorem blockCount_image_le [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     (f : ShiftHom X Y) :
     ∃ C : ℕ, ∀ n : ℕ, f.image.blockCount n ≤ X.blockCount (n + C) := by
   rcases f.isSlidingBlockCode with ⟨m, a, hrule⟩
@@ -358,7 +362,7 @@ theorem blockCount_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
     exact h1.symm.trans h2
   exact Nat.card_le_card_of_injective g hinj
 
-theorem topEntropy_image_le [Finite A] {X : Subshift A} {Y : Subshift B}
+theorem topEntropy_image_le [Finite A] [Finite B] {X : Subshift A} {Y : Subshift B}
     (f : ShiftHom X Y) : f.image.topEntropy ≤ X.topEntropy := by
   by_cases hX : (X : Set (ℤ → A)).Nonempty
   · rcases hX with ⟨x₀, hx₀⟩

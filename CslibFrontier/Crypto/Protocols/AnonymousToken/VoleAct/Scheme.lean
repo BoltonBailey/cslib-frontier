@@ -183,6 +183,7 @@ abbrev VoleActSpendWit (Sig : Type) : Type :=
         (voleActBlindCom π) (kp800ActTag4 π) sig stmt wit) :
     ActConfig (voleActCarriers PK SK Sig SpendProof) where
   maxCredit := u64Max
+  maxCredit_pos := by decide
   nfSecretGen := ProbComp.uniform (FixedBytes 24)
   deriveNf := id
   proofFreeIssue := true
@@ -522,7 +523,8 @@ private lemma twoQueryConsAttack_eq_one {PK SK Sig SpendProof : Type}
           (mkWit σ)).eval.support,
         spendSys.verify ⟨pk, ctxSpend, chal, 0, debit, cNext⟩ pf = true) :
     let cfg : ActConfig (voleActCarriers PK SK Sig SpendProof) :=
-      { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
+      { maxCredit := u64Max, maxCredit_pos := one_le_u64Max,
+        nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
         mint := ⟨voleActBlindCom π, tag, sig, proofFreeIssueSystem _ _⟩,
         spendSys := spendSys, spendRel_iff := hRel, issueRel_iff := fun _ _ => Iff.rfl }
@@ -581,7 +583,8 @@ theorem ablation_noIsInit_cons_eq_one {PK SK Sig SpendProof : Type}
         (voleActBlindCom π) (kp800ActTagNoIsInit π) sig stmt wit)
     (mode : ACT.VerifiabilityMode) (ctx : FixedBytes 16) (chal : FixedBytes 32) :
     let cfg : ActConfig (voleActCarriers PK SK Sig SpendProof) :=
-      { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
+      { maxCredit := u64Max, maxCredit_pos := by decide,
+        nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
         mint := ⟨voleActBlindCom π, kp800ActTagNoIsInit π, sig, proofFreeIssueSystem _ _⟩,
         spendSys := spendSys, spendRel_iff := hRel, issueRel_iff := fun _ _ => Iff.rfl }
@@ -624,7 +627,8 @@ theorem ablation_noCtxIss_cons_eq_one {PK SK Sig SpendProof : Type}
     (mode : ACT.VerifiabilityMode) {ctx₁ ctx₂ : FixedBytes 16} (hne : ctx₁ ≠ ctx₂)
     (chal : FixedBytes 32) :
     let cfg : ActConfig (voleActCarriers PK SK Sig SpendProof) :=
-      { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
+      { maxCredit := u64Max, maxCredit_pos := by decide,
+        nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
         mint := ⟨voleActBlindCom π, kp800ActTagNoCtxIss π, sig, proofFreeIssueSystem _ _⟩,
         spendSys := spendSys, spendRel_iff := hRel, issueRel_iff := fun _ _ => Iff.rfl }
@@ -799,13 +803,15 @@ private example :
         fun _ => pure ⟨0, 0, 0, 0, false, 0, (false, 0), 0, 0, 0⟩⟩
     let cfg1 : ActConfig (voleActCarriers Bool Bool (Bool × FixedBytes 45)
         (VoleActSpendWit (Bool × FixedBytes 45))) :=
-      { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
+      { maxCredit := u64Max, maxCredit_pos := one_le_u64Max,
+        nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
         mint := ⟨voleActBlindCom π, kp800ActTagNoIsInit π, sig, proofFreeIssueSystem _ _⟩,
         spendSys := sys1, spendRel_iff := fun _ _ => Iff.rfl, issueRel_iff := fun _ _ => Iff.rfl }
     let cfg2 : ActConfig (voleActCarriers Bool Bool (Bool × FixedBytes 45)
         (VoleActSpendWit (Bool × FixedBytes 45))) :=
-      { maxCredit := u64Max, nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
+      { maxCredit := u64Max, maxCredit_pos := one_le_u64Max,
+        nfSecretGen := ProbComp.uniform (FixedBytes 24), deriveNf := id,
         proofFreeIssue := true,
         mint := ⟨voleActBlindCom π, kp800ActTagNoCtxIss π, sig, proofFreeIssueSystem _ _⟩,
         spendSys := sys2, spendRel_iff := fun _ _ => Iff.rfl, issueRel_iff := fun _ _ => Iff.rfl }

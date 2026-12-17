@@ -847,7 +847,7 @@ private theorem rotation_contains_a_uR_a {u a : List V} {R k₀ : ℕ}
 
 /-- Bundled marker word, mixing bridge, codeword family, and high-period safe sets for a mixing
 Markov shift `markovShift T` of strictly higher entropy than `X`. -/
-structure MarkerCodeData {A V : Type*} (X : Subshift A) (T : V → V → Prop) where
+structure MarkerCodeData {A V : Type*} [Finite A] (X : Subshift A) (T : V → V → Prop) where
   /-- Uniform mixing gap `N ≥ 1`. -/
   N : ℕ
   /-- `1 ≤ N`. -/

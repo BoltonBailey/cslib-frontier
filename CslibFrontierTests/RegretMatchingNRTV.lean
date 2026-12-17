@@ -38,8 +38,10 @@ Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.
      (witnessing that `empiricalDist chickenCycle 3` lies strictly outside the convex hull of Nash
      equilibrium distributions), plus anytime `intRegretMatchingDynamics` convergence on `chicken`.
 4. **Elimination of `ε`-dominated actions (NRTV Theorem 4.13)**:
-   - Checks `pd.IsEpsDominated i 1 false` in Prisoner's Dilemma and instantiates
-     `average_epsDominated_le_div`.
+   - Checks `pd.IsEpsStrictlyDominated 1 i false` (bridged to `IsEpsStrictlyDominatedMixed`) in
+     Prisoner's Dilemma and instantiates
+     `timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le` and
+     `intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le`.
 -/
 
 set_option linter.privateModule false
@@ -334,17 +336,35 @@ example (i : Fin 2) {σ : ℕ → Convexity.StdSimplex ℝ (Fin 2 → Bool)} {T 
     (hR : ∀ δ : Bool → Bool,
       ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * pd.cost i s) ≤
         ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * pd.cost i (update s i (δ (s i)))) + R) :
-    pd.IsEpsDominated i 1 false ∧
+    pd.IsEpsStrictlyDominated 1 i false ∧
+      pd.IsEpsStrictlyDominatedMixed 1 i false ∧
       (∑ t ∈ range T,
           (σ t).weights.sum (fun s w => w * if s i ∈ ({false} : Finset Bool) then 1 else 0)) /
         T ≤ R / T := by
-  have hdom : pd.IsEpsDominated i 1 false := ⟨true, fun s => by
+  have hdom : pd.IsEpsStrictlyDominated 1 i false := ⟨true, fun s => by
     have hne : i + 1 ≠ i := (by decide : ∀ j : Fin 2, j + 1 ≠ j) i
     dsimp only [pd]
     rw [update_self, update_self, update_of_ne hne, update_of_ne hne]
     cases s (i + 1) <;> norm_num⟩
-  refine ⟨hdom, ?_⟩
-  simpa only [one_mul] using pd.average_epsDominated_le_div hT zero_lt_one (D := {false})
-    (fun a ha => by rw [mem_singleton.mp ha]; exact hdom) hR
+  have hmix : pd.IsEpsStrictlyDominatedMixed 1 i false := hdom.isEpsStrictlyDominatedMixed
+  refine ⟨hdom, hmix, ?_⟩
+  simpa only [one_mul] using pd.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le
+    hT zero_lt_one hR {false} (fun a ha => by rw [mem_singleton.mp ha]; exact hmix)
+
+example (i : Fin 2) {T : ℕ} (hT : 0 < T) :
+    (∑ t ∈ range T, pd.intRegretMatchingDynamics t i false) / (T : ℝ) ≤
+      10 * √(2 / (T : ℝ)) := by
+  have hc : ∀ (j : Fin 2) (s : Fin 2 → Bool), |pd.cost j s| ≤ 5 := fun j s => by
+    dsimp only [pd]
+    cases s j <;> cases s (j + 1) <;> norm_num
+  have hdom : pd.IsEpsStrictlyDominated 1 i false := ⟨true, fun s => by
+    have hne : i + 1 ≠ i := (by decide : ∀ j : Fin 2, j + 1 ≠ j) i
+    dsimp only [pd]
+    rw [update_self, update_self, update_of_ne hne, update_of_ne hne]
+    cases s (i + 1) <;> norm_num⟩
+  have hbd := pd.intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le
+    (M := 5) (by norm_num) hc hT zero_lt_one {false}
+    (fun a ha => by rw [mem_singleton.mp ha]; exact hdom.isEpsStrictlyDominatedMixed)
+  simpa only [sum_singleton, Fintype.card_bool, div_one] using hbd.trans_eq (by norm_num)
 
 end CslibFrontierTests.RegretMatchingNRTV

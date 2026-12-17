@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Probability.LinearCombination
 public import CslibFrontier.Computability.Interactive.Plain
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -25,16 +26,20 @@ import CslibFrontier.Probability.Uniform
 A polynomial commitment scheme (`Cslib.Crypto.Protocols.PolyCommitScheme`) commits to a polynomial
 from an admissible class `ValidPoly` and opens evaluations `eval p z = y` with short proofs
 [Kate, Zaverucha and Goldberg][KateZaveruchaGoldberg2010]. Its core security properties are
-evaluation completeness (`PolyCommitScheme.EvalComplete`), commitment binding
-(`PolyCommitScheme.CommitmentBinding`, `PolyCommitScheme.CommitmentBindingExtract`), and evaluation
-binding at each query point (`PolyCommitScheme.EvaluationBinding`,
-`PolyCommitScheme.EvaluationBindingExtract`). `PolyCommitScheme.CommitmentBinding` and
-`PolyCommitScheme.EvaluationBinding` are perfect binding: they quantify over all valid polynomials
-and randomness, respectively all commitments and pairs of accepting openings, with no adversary,
-probability or setup. The two `Extract` predicates ask a given function `extract` to map every
-binding break to a witness satisfying a given predicate `Collision`; a constant `extract` meets
-them for every scheme whenever some witness satisfies `Collision`. No binding notion against
-bounded adversaries is defined here.
+evaluation completeness (`PolyCommitScheme.EvalComplete`, requiring both that the returned
+`Opening.value` equals `eval p z` and that `verifyEval` accepts `(op.value, op.proof)`), perfect
+commitment binding (`PolyCommitScheme.CommitmentBinding`), and perfect evaluation binding at each
+query point (`PolyCommitScheme.EvaluationBinding`). For keyed scheme families whose binding is
+computational rather than perfect, `PolyCommitScheme.CommitmentCollision`,
+`PolyCommitScheme.EvalEquivocation`, `PolyCommitScheme.commitmentBindingGame`, and
+`PolyCommitScheme.evalBindingGame` package the single-instance binding games over
+`Cslib.Crypto.Game` against an adversary that receives only the public parameters `pub k`.
+Pointwise dominance lemmas (`succProbability_commitmentBindingGame_le`,
+`succProbability_evalBindingGame_le`) reduce binding success probability to
+`PolyCommitScheme.witnessGame` via an explicit public-key extractor `extract`, and asymptotic
+binding reductions (`commitmentBindingGame_indistinguishable_of_witnessGame`,
+`evalBindingGame_indistinguishable_of_witnessGame`) transfer `Game.Indistinguishable` only when the
+caller certifies that composing `extract` preserves adversary admissibility.
 
 When a prover claims `k` evaluations `eval (p i) z = y i` at a point `z`, random-linear-combination
 batching (`Cslib.Crypto.Protocols.batchEvalReduction`) samples a uniform challenge vector
@@ -57,14 +62,19 @@ verifier checks `(v ᵥ* G) j = (r ᵥ* M) j` at queried columns `j` (`ligeroCol
 perfect completeness (`ligeroRowComb_mul`). If some row `i₀` has `M i₀ j ≠ ((U i₀) ᵥ* G) j`, the
 honest row combination `r ᵥ* U` passes the check at column `j` with probability exactly `1 / |F|`
 (`toOuterMeasure_ligeroRowComb_eq`), and against every prover the verifier accepts a response
-equal to `r ᵥ* U` with probability at most `1 / |F|` (`LigeroMatrixIOP.columnReduction_sound`).
+equal to `r ᵥ* U` with probability at most `1 / |F|`
+(`LigeroMatrixIOP.columnReduction_honestResponse_sound`).
 
 This module formalizes one column check as an interactive reduction
 (`LigeroMatrixIOP.columnReduction`): the column `j` is the input statement, `M` is a parameter of
-the verifier rather than an oracle, the response `v` is read in full, and consistency is measured
-against the fixed matrix `U` of the bundle. `LigeroMatrixIOP.columnReduction_sound` does not bound
-the probability that the verifier accepts a response other than `r ᵥ* U`, and no statement here
-says that the rows of `M` are codewords of `G` or close to codewords.
+the verifier rather than an oracle, the response `v` is read in full, and the output relation
+`LigeroMatrixIOP.relOut` directly fixes `v = ligeroRowComb r L.U` against the witness matrix `L.U`.
+Consequently, `LigeroMatrixIOP.columnReduction_honestResponse_rbrSound` and
+`LigeroMatrixIOP.columnReduction_honestResponse_sound` bound only the probability of an accepted
+*honest-response* output `(r, r ᵥ* L.U)` — a cheating prover sending `v ≠ r ᵥ* L.U` can pass
+`ligeroColumnCheck` at a single column with probability `1`. Full cheating-prover interleaved
+proximity and linear-evaluation soundness against arbitrary responses `v` are formalized in
+`CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity`.
 
 ## Main definitions
 
@@ -74,10 +84,19 @@ says that the rows of `M` are codewords of `G` or close to codewords.
 * `Cslib.Crypto.Protocols.PolyCommitScheme.EvalComplete`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.OpenValueCorrect`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.CommitmentBinding`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.CommitmentBindingExtract`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBinding`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBindingExtract`: completeness and binding
+  `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBinding`: completeness and perfect binding
   predicates.
+* `Cslib.Crypto.Protocols.PolyCommitScheme.CommitmentCollision`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.EvalEquivocation`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.IsCommitmentCollision`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.isCommitmentCollision`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.IsEvalEquivocation`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.isEvalEquivocation`: structured binding-break records
+  and winning predicates.
+* `Cslib.Crypto.Protocols.PolyCommitScheme.commitmentBindingGame`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.evalBindingGame`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.witnessGame`: public-keyed binding and witness-search
+  `Cslib.Crypto.Game` experiments.
 * `Cslib.Crypto.Protocols.PolyCommitScheme.direct`: canonical degree-bounded polynomial commitment.
 * `Cslib.Crypto.Protocols.batchEvalReduction`: public-coin interactive reduction batching `k`
   evaluation claims into a single random linear combination.
@@ -92,6 +111,14 @@ says that the rows of `M` are codewords of `G` or close to codewords.
   `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBinding.commitmentBinding_of_eval_inj`:
   evaluation binding forces any valid opening of an honest commitment to equal `eval p z` and
   implies commitment binding when evaluations separate valid polynomials.
+* `Cslib.Crypto.Protocols.PolyCommitScheme.succProbability_commitmentBindingGame_eq_zero`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.succProbability_evalBindingGame_eq_zero`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.succProbability_commitmentBindingGame_le`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.succProbability_evalBindingGame_le`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.commitmentBindingGame_indistinguishable_of_witnessGame`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.evalBindingGame_indistinguishable_of_witnessGame`:
+  zero-advantage perfect binding, concrete extractor advantage dominance, and
+  admissibility-certified asymptotic binding reductions.
 * `Cslib.Probability.uniformOfFintype_map_linearComb`,
   `Cslib.Probability.toOuterMeasure_uniform_linearComb_eq_zero`: a random linear combination
   of a nonzero vector over a finite field is uniform and vanishes with exact probability `1 / |F|`.
@@ -102,8 +129,9 @@ says that the rows of `M` are codewords of `G` or close to codewords.
 * `Cslib.Crypto.Protocols.ligeroRowComb_mul`,
   `Cslib.Crypto.Protocols.toOuterMeasure_ligeroRowComb_eq`,
   `Cslib.Crypto.Protocols.LigeroMatrixIOP.columnReduction_complete`,
-  `Cslib.Crypto.Protocols.LigeroMatrixIOP.columnReduction_sound`: Ligero matrix-code completeness,
-  and soundness for the honest row-combination claim only.
+  `Cslib.Crypto.Protocols.LigeroMatrixIOP.columnReduction_honestResponse_rbrSound`,
+  `Cslib.Crypto.Protocols.LigeroMatrixIOP.columnReduction_honestResponse_sound`: Ligero matrix-code
+  completeness, and honest-response-only soundness for `LigeroMatrixIOP.relOut`.
 
 ## References
 
@@ -118,8 +146,8 @@ public section
 
 namespace Cslib.Crypto.Protocols
 
-open Cslib.Interactive Cslib.Interactive.Spec Cslib.Probability
-open scoped BigOperators ENNReal Matrix
+open Cslib.Crypto Cslib.Interactive Cslib.Interactive.Spec Cslib.Probability
+open scoped BigOperators ENNReal NNReal Matrix
 
 universe u
 
@@ -157,61 +185,153 @@ variable {Poly Randomness Point F Commit Proof : Type u}
 @[expose] def AcceptsEval (c : Commit) (z : Point) (y : F) (π : Proof) : Prop :=
   S.verifyEval c z y π = true
 
+@[simp, scoped grind =]
+theorem acceptsEval_iff (c : Commit) (z : Point) (y : F) (π : Proof) :
+    S.AcceptsEval c z y π ↔ S.verifyEval c z y π = true :=
+  Iff.rfl
+
 instance (c : Commit) (z : Point) (y : F) (π : Proof) : Decidable (S.AcceptsEval c z y π) :=
   inferInstanceAs (Decidable (S.verifyEval c z y π = true))
 
 /-- Evaluation completeness: for every valid polynomial `p`, commitment randomness `r`, and query
-point `z`, the honest opening proof `(openEval p r z).proof` is accepted for the true evaluation
-`eval p z` on `commit p r`. -/
+point `z`, the honest opening `op := openEval p r z` returns the true evaluation
+`op.value = eval p z` and is accepted by `verifyEval (commit p r) z op.value op.proof`. -/
 @[expose] def EvalComplete : Prop :=
   ∀ p r z, S.ValidPoly p →
-    S.verifyEval (S.commit p r) z (S.eval p z) (S.openEval p r z).proof = true
+    (S.openEval p r z).value = S.eval p z ∧
+    S.verifyEval (S.commit p r) z (S.openEval p r z).value (S.openEval p r z).proof = true
 
 /-- Honest opening value correctness: the value of `openEval p r z` is `eval p z`. -/
 @[expose] def OpenValueCorrect : Prop :=
   ∀ p r z, S.ValidPoly p → (S.openEval p r z).value = S.eval p z
 
-/-- Commitment binding: no two distinct valid polynomials produce the same commitment. -/
+/-- Perfect commitment binding: no two distinct valid polynomials produce the same commitment. -/
 @[expose] def CommitmentBinding : Prop :=
   ∀ p₁ r₁ p₂ r₂, S.ValidPoly p₁ → S.ValidPoly p₂ →
     S.commit p₁ r₁ = S.commit p₂ r₂ → p₁ = p₂
 
-/-- Witness-extracting commitment binding: from any two distinct valid polynomials with the same
-commitment, `extract` recovers a witness satisfying `Collision` (such as a hash collision or
-discrete-logarithm relation). Here `extract` is an arbitrary function with no efficiency
-requirement, and a constant `extract` at a witness satisfying `Collision` satisfies the predicate
-for every scheme, so this is a statement about the named `extract` rather than a binding property
-of the scheme alone. -/
-@[expose] def CommitmentBindingExtract {Witness : Type*} (Collision : Witness → Prop)
-    (extract : Poly → Randomness → Poly → Randomness → Witness) : Prop :=
-  ∀ p₁ r₁ p₂ r₂, S.ValidPoly p₁ → S.ValidPoly p₂ →
-    p₁ ≠ p₂ → S.commit p₁ r₁ = S.commit p₂ r₂ → Collision (extract p₁ r₁ p₂ r₂)
-
-/-- Evaluation binding: at any query point `z`, no commitment `c` has two accepting openings
+/-- Perfect evaluation binding: at any query point `z`, no commitment `c` has two accepting openings
 `(y₁, π₁)` and `(y₂, π₂)` for distinct values `y₁ ≠ y₂`. -/
 @[expose] def EvaluationBinding : Prop :=
   ∀ c z y₁ π₁ y₂ π₂,
     S.verifyEval c z y₁ π₁ = true → S.verifyEval c z y₂ π₂ = true → y₁ = y₂
 
-/-- Witness-extracting evaluation binding: from any two accepting openings `(y₁, π₁)` and `(y₂, π₂)`
-of the same commitment `c` at point `z` with `y₁ ≠ y₂`, `extract` recovers a witness satisfying
-`Collision`. As for `CommitmentBindingExtract`, `extract` is an arbitrary function with no
-efficiency requirement, and a constant `extract` at a witness satisfying `Collision` satisfies the
-predicate for every scheme. -/
-@[expose] def EvaluationBindingExtract {Witness : Type*} (Collision : Witness → Prop)
-    (extract : Commit → Point → F → Proof → F → Proof → Witness) : Prop :=
-  ∀ c z y₁ π₁ y₂ π₂, y₁ ≠ y₂ →
-    S.verifyEval c z y₁ π₁ = true → S.verifyEval c z y₂ π₂ = true →
-    Collision (extract c z y₁ π₁ y₂ π₂)
+/-- A commitment-binding collision candidate for a `PolyCommitScheme`: two polynomials paired with
+their commitment randomness. -/
+@[ext] structure CommitmentCollision (Poly Randomness : Type u) where
+  /-- First polynomial. -/
+  poly₁ : Poly
+  /-- Commitment randomness for `poly₁`. -/
+  rand₁ : Randomness
+  /-- Second polynomial. -/
+  poly₂ : Poly
+  /-- Commitment randomness for `poly₂`. -/
+  rand₂ : Randomness
+
+/-- An evaluation-binding equivocation candidate for a `PolyCommitScheme`: a commitment, a query
+point, and two claimed openings `(value₁, proof₁)` and `(value₂, proof₂)`. -/
+@[ext] structure EvalEquivocation (Point F Commit Proof : Type u) where
+  /-- Target commitment. -/
+  commitment : Commit
+  /-- Query point. -/
+  point : Point
+  /-- First claimed evaluation value. -/
+  value₁ : F
+  /-- Opening proof for `value₁`. -/
+  proof₁ : Proof
+  /-- Second claimed evaluation value. -/
+  value₂ : F
+  /-- Opening proof for `value₂`. -/
+  proof₂ : Proof
+
+/-- Predicate that `col` is a valid commitment-binding collision for `S`: both polynomials are
+valid, distinct, and yield the same commitment. -/
+@[expose] def IsCommitmentCollision (col : CommitmentCollision Poly Randomness) : Prop :=
+  S.ValidPoly col.poly₁ ∧ S.ValidPoly col.poly₂ ∧ col.poly₁ ≠ col.poly₂ ∧
+    S.commit col.poly₁ col.rand₁ = S.commit col.poly₂ col.rand₂
+
+instance [DecidableEq Poly] [DecidableEq Commit] [DecidablePred S.ValidPoly]
+    (col : CommitmentCollision Poly Randomness) : Decidable (S.IsCommitmentCollision col) :=
+  inferInstanceAs
+    (Decidable (S.ValidPoly col.poly₁ ∧ S.ValidPoly col.poly₂ ∧ col.poly₁ ≠ col.poly₂ ∧
+      S.commit col.poly₁ col.rand₁ = S.commit col.poly₂ col.rand₂))
+
+/-- Boolean test for `IsCommitmentCollision`. -/
+@[expose] def isCommitmentCollision [DecidableEq Poly] [DecidableEq Commit]
+    [DecidablePred S.ValidPoly] (col : CommitmentCollision Poly Randomness) : Bool :=
+  decide (S.IsCommitmentCollision col)
+
+/-- `isCommitmentCollision` accepts iff `IsCommitmentCollision` holds. -/
+@[simp, scoped grind =]
+theorem isCommitmentCollision_eq_true [DecidableEq Poly] [DecidableEq Commit]
+    [DecidablePred S.ValidPoly] (col : CommitmentCollision Poly Randomness) :
+    S.isCommitmentCollision col = true ↔ S.IsCommitmentCollision col :=
+  decide_eq_true_iff
+
+/-- Predicate that `eqv` is a valid evaluation-binding equivocation for `S`: the two claimed
+values differ and both openings are accepted for `eqv.commitment` at `eqv.point`. -/
+@[expose] def IsEvalEquivocation (eqv : EvalEquivocation Point F Commit Proof) : Prop :=
+  eqv.value₁ ≠ eqv.value₂ ∧
+    S.verifyEval eqv.commitment eqv.point eqv.value₁ eqv.proof₁ = true ∧
+    S.verifyEval eqv.commitment eqv.point eqv.value₂ eqv.proof₂ = true
+
+instance [DecidableEq F] (eqv : EvalEquivocation Point F Commit Proof) :
+    Decidable (S.IsEvalEquivocation eqv) :=
+  inferInstanceAs
+    (Decidable (eqv.value₁ ≠ eqv.value₂ ∧
+      S.verifyEval eqv.commitment eqv.point eqv.value₁ eqv.proof₁ = true ∧
+      S.verifyEval eqv.commitment eqv.point eqv.value₂ eqv.proof₂ = true))
+
+/-- Boolean test for `IsEvalEquivocation`. -/
+@[expose] def isEvalEquivocation [DecidableEq F]
+    (eqv : EvalEquivocation Point F Commit Proof) : Bool :=
+  decide (S.IsEvalEquivocation eqv)
+
+/-- `isEvalEquivocation` accepts iff `IsEvalEquivocation` holds. -/
+@[simp, scoped grind =]
+theorem isEvalEquivocation_eq_true [DecidableEq F]
+    (eqv : EvalEquivocation Point F Commit Proof) :
+    S.isEvalEquivocation eqv = true ↔ S.IsEvalEquivocation eqv :=
+  decide_eq_true_iff
 
 variable {S}
 
-/-- Under `EvalComplete` and `OpenValueCorrect`, both components of `openEval p r z` verify. -/
-theorem EvalComplete.verifyEval_openEval (hcomp : S.EvalComplete) (hval : S.OpenValueCorrect)
+/-- Perfect commitment binding is equivalent to the absence of any `CommitmentCollision`. -/
+theorem commitmentBinding_iff_not_isCommitmentCollision :
+    S.CommitmentBinding ↔ ∀ col, ¬ S.IsCommitmentCollision col := by
+  constructor
+  · intro hbind col ⟨hp₁, hp₂, hne, hcomm⟩
+    exact hne (hbind col.poly₁ col.rand₁ col.poly₂ col.rand₂ hp₁ hp₂ hcomm)
+  · intro hno p₁ r₁ p₂ r₂ hp₁ hp₂ hcomm
+    by_contra hne
+    exact hno ⟨p₁, r₁, p₂, r₂⟩ ⟨hp₁, hp₂, hne, hcomm⟩
+
+/-- Perfect evaluation binding is equivalent to the absence of any `EvalEquivocation`. -/
+theorem evaluationBinding_iff_not_isEvalEquivocation :
+    S.EvaluationBinding ↔ ∀ eqv, ¬ S.IsEvalEquivocation eqv := by
+  constructor
+  · intro hbind eqv ⟨hne, hv₁, hv₂⟩
+    exact hne (hbind eqv.commitment eqv.point eqv.value₁ eqv.proof₁ eqv.value₂ eqv.proof₂ hv₁ hv₂)
+  · intro hno c z y₁ π₁ y₂ π₂ hv₁ hv₂
+    by_contra hne
+    exact hno ⟨c, z, y₁, π₁, y₂, π₂⟩ ⟨hne, hv₁, hv₂⟩
+
+/-- Evaluation completeness implies honest opening value correctness. -/
+theorem EvalComplete.openValueCorrect (hcomp : S.EvalComplete) : S.OpenValueCorrect :=
+  fun p r z hp => (hcomp p r z hp).1
+
+/-- Under `EvalComplete`, both components of `openEval p r z` verify. -/
+theorem EvalComplete.verifyEval_openEval (hcomp : S.EvalComplete)
     {p : Poly} (hp : S.ValidPoly p) (r : Randomness) (z : Point) :
-    S.verifyEval (S.commit p r) z (S.openEval p r z).value (S.openEval p r z).proof = true := by
-  rw [hval p r z hp]
-  exact hcomp p r z hp
+    S.verifyEval (S.commit p r) z (S.openEval p r z).value (S.openEval p r z).proof = true :=
+  (hcomp p r z hp).2
+
+/-- Under `EvalComplete`, the honest opening proof verifies for `eval p z`. -/
+theorem EvalComplete.verifyEval_eval (hcomp : S.EvalComplete)
+    {p : Poly} (hp : S.ValidPoly p) (r : Randomness) (z : Point) :
+    S.verifyEval (S.commit p r) z (S.eval p z) (S.openEval p r z).proof = true := by
+  rw [← (hcomp p r z hp).1]
+  exact (hcomp p r z hp).2
 
 /-- Under `EvalComplete` and `EvaluationBinding`, any accepting opening `(y, π)` for an honest
 commitment `commit p r` to a valid polynomial `p` must satisfy `y = eval p z`. -/
@@ -219,7 +339,8 @@ theorem EvaluationBinding.eq_eval_of_verifyEval (hbind : S.EvaluationBinding)
     (hcomp : S.EvalComplete) {p : Poly} (hp : S.ValidPoly p) (r : Randomness) (z : Point)
     {y : F} {π : Proof} (hver : S.verifyEval (S.commit p r) z y π = true) :
     y = S.eval p z :=
-  hbind (S.commit p r) z y π (S.eval p z) (S.openEval p r z).proof hver (hcomp p r z hp)
+  hbind (S.commit p r) z y π (S.eval p z) (S.openEval p r z).proof hver
+    (hcomp.verifyEval_eval hp r z)
 
 /-- If evaluation completeness and evaluation binding hold, and valid polynomials are determined by
 their evaluations, then commitment binding holds. -/
@@ -229,21 +350,236 @@ theorem EvaluationBinding.commitmentBinding_of_eval_inj (hbind : S.EvaluationBin
       (∀ z, S.eval p₁ z = S.eval p₂ z) → p₁ = p₂) :
     S.CommitmentBinding :=
   fun p₁ r₁ p₂ r₂ hp₁ hp₂ hcomm => hinj p₁ p₂ hp₁ hp₂ fun z =>
-    hbind.eq_eval_of_verifyEval hcomp hp₂ r₂ z (hcomm ▸ hcomp p₁ r₁ z hp₁)
+    hbind.eq_eval_of_verifyEval hcomp hp₂ r₂ z (hcomm ▸ hcomp.verifyEval_eval hp₁ r₁ z)
 
-/-- Strict commitment binding implies witness-extracting commitment binding for any relation. -/
-theorem CommitmentBinding.commitmentBindingExtract (hbind : S.CommitmentBinding)
-    {Witness : Type*} (Collision : Witness → Prop)
-    (extract : Poly → Randomness → Poly → Randomness → Witness) :
-    S.CommitmentBindingExtract Collision extract :=
-  fun p₁ r₁ p₂ r₂ hp₁ hp₂ hne hcomm => (hne (hbind p₁ r₁ p₂ r₂ hp₁ hp₂ hcomm)).elim
+/-! #### Keyed binding games and admissibility-certified reductions -/
 
-/-- Strict evaluation binding implies witness-extracting evaluation binding for any relation. -/
-theorem EvaluationBinding.evaluationBindingExtract (hbind : S.EvaluationBinding)
-    {Witness : Type*} (Collision : Witness → Prop)
-    (extract : Commit → Point → F → Proof → F → Proof → Witness) :
-    S.EvaluationBindingExtract Collision extract :=
-  fun c z y₁ π₁ y₂ π₂ hne hv₁ hv₂ => (hne (hbind c z y₁ π₁ y₂ π₂ hv₁ hv₂)).elim
+/-- Single-instance commitment-binding experiment for a public-keyed polynomial commitment family:
+draws setup state `k ← setup`, gives only the public parameters `pub k` to `adversary`, and accepts
+iff `adversary` outputs a valid commitment-binding collision for `scheme (pub k)`. -/
+@[expose] noncomputable def commitmentBindingGame
+    {Key PubKey Poly Randomness Point F Commit Proof : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq Poly] [DecidableEq Commit] [∀ pk, DecidablePred (scheme pk).ValidPoly]
+    (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) : Game := do
+  let k ← setup
+  let col ← ProbComp.eval (adversary (pub k))
+  return (scheme (pub k)).isCommitmentCollision col
+
+/-- Single-instance evaluation-binding experiment for a public-keyed polynomial commitment family:
+draws setup state `k ← setup`, gives only the public parameters `pub k` to `adversary`, and accepts
+iff `adversary` outputs a valid evaluation-binding equivocation for `scheme (pub k)`. -/
+@[expose] noncomputable def evalBindingGame
+    {Key PubKey Poly Randomness Point F Commit Proof : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq F]
+    (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) : Game := do
+  let k ← setup
+  let eqv ← ProbComp.eval (adversary (pub k))
+  return (scheme (pub k)).isEvalEquivocation eqv
+
+/-- Single-instance witness-search experiment: draws setup state `k ← setup`, gives public
+parameters `pub k` to `solver`, and accepts iff `Hard k w = true` for the returned witness `w`. -/
+@[expose] noncomputable def witnessGame
+    {Key PubKey Witness : Type}
+    (setup : PMF Key) (pub : Key → PubKey) (Hard : Key → Witness → Bool)
+    (solver : PubKey → ProbComp Witness) : Game := do
+  let k ← setup
+  let w ← ProbComp.eval (solver (pub k))
+  return Hard k w
+
+private theorem succProbability_bind_eq_zero_of_false {Key α : Type}
+    (setup : PMF Key) (f : Key → PMF α) (p : Key → α → Bool)
+    (hfalse : ∀ k ∈ setup.support, ∀ a, p k a = false) :
+    Game.succProbability (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) = 0 := by
+  have hzero : (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) true = 0 := by
+    rw [PMF.bind_apply, tsum_eq_zero_iff]
+    intro k
+    by_cases hk : k ∈ setup.support
+    · rw [PMF.bind_apply]
+      have hinner : (∑' a, f k a * PMF.pure (p k a) true) = 0 := by
+        rw [tsum_eq_zero_iff]
+        intro a
+        simp [hfalse k hk a]
+      rw [hinner, mul_zero]
+    · rw [PMF.mem_support_iff, not_not] at hk
+      rw [hk, zero_mul]
+  simp [Game.succProbability, hzero]
+
+private theorem succProbability_bind_le_map {Key α Witness : Type}
+    (setup : PMF Key) (f : Key → PMF α) (p : Key → α → Bool) (q : Key → Witness → Bool)
+    (g : Key → α → Witness)
+    (himp : ∀ k ∈ setup.support, ∀ a, p k a = true → q k (g k a) = true) :
+    Game.succProbability (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) ≤
+      Game.succProbability
+        (setup.bind fun k => ((f k).map (g k)).bind fun w => PMF.pure (q k w)) := by
+  have hle : (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) true ≤
+      (setup.bind fun k => ((f k).map (g k)).bind fun w => PMF.pure (q k w)) true := by
+    rw [PMF.bind_apply, PMF.bind_apply]
+    refine tsum_le_tsum fun k => ?_
+    by_cases hk : k ∈ setup.support
+    · refine mul_le_mul_of_nonneg_left ?_ zero_le
+      rw [PMF.bind_map, PMF.bind_apply, PMF.bind_apply]
+      refine tsum_le_tsum fun a => ?_
+      refine mul_le_mul_of_nonneg_left ?_ zero_le
+      cases hp : p k a
+      · simp
+      · simp [himp k hk a hp]
+    · rw [PMF.mem_support_iff, not_not] at hk
+      simp [hk]
+  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) hle
+
+/-- Perfect commitment binding on `setup.support` forces zero success probability in
+`commitmentBindingGame` against every (even unbounded) adversary. -/
+theorem succProbability_commitmentBindingGame_eq_zero
+    {Key PubKey Poly Randomness Point F Commit Proof : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq Poly] [DecidableEq Commit] [∀ pk, DecidablePred (scheme pk).ValidPoly]
+    (hbind : ∀ k ∈ setup.support, (scheme (pub k)).CommitmentBinding)
+    (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) :
+    (commitmentBindingGame setup pub scheme adversary).succProbability = 0 := by
+  refine succProbability_bind_eq_zero_of_false setup
+    (fun k => ProbComp.eval (adversary (pub k)))
+    (fun k col => (scheme (pub k)).isCommitmentCollision col)
+    fun k hk col => ?_
+  rw [Bool.eq_false_iff]
+  intro htrue
+  exact (commitmentBinding_iff_not_isCommitmentCollision.mp (hbind k hk) col)
+    ((scheme (pub k)).isCommitmentCollision_eq_true col |>.mp htrue)
+
+/-- Perfect evaluation binding on `setup.support` forces zero success probability in
+`evalBindingGame` against every (even unbounded) adversary. -/
+theorem succProbability_evalBindingGame_eq_zero
+    {Key PubKey Poly Randomness Point F Commit Proof : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq F]
+    (hbind : ∀ k ∈ setup.support, (scheme (pub k)).EvaluationBinding)
+    (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) :
+    (evalBindingGame setup pub scheme adversary).succProbability = 0 := by
+  refine succProbability_bind_eq_zero_of_false setup
+    (fun k => ProbComp.eval (adversary (pub k)))
+    (fun k eqv => (scheme (pub k)).isEvalEquivocation eqv)
+    fun k hk eqv => ?_
+  rw [Bool.eq_false_iff]
+  intro htrue
+  exact (evaluationBinding_iff_not_isEvalEquivocation.mp (hbind k hk) eqv)
+    ((scheme (pub k)).isEvalEquivocation_eq_true eqv |>.mp htrue)
+
+/-- Concrete commitment-binding advantage bound from an explicit public-key extractor `extract`:
+if for every `k ∈ setup.support`, every valid commitment collision for `scheme (pub k)` maps via
+`extract (pub k)` to a witness satisfying `Hard k`, then every adversary's success probability in
+`commitmentBindingGame` is at most the witness-search success probability of
+`fun pk => extract pk <$> adversary pk`. Applying a computational hardness assumption requires
+additionally proving that this composed solver belongs to the assumed adversary class. -/
+theorem succProbability_commitmentBindingGame_le
+    {Key PubKey Poly Randomness Point F Commit Proof Witness : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq Poly] [DecidableEq Commit] [∀ pk, DecidablePred (scheme pk).ValidPoly]
+    (Hard : Key → Witness → Bool)
+    (extract : PubKey → CommitmentCollision Poly Randomness → Witness)
+    (hextract : ∀ k ∈ setup.support, ∀ col,
+      (scheme (pub k)).IsCommitmentCollision col → Hard k (extract (pub k) col) = true)
+    (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) :
+    (commitmentBindingGame setup pub scheme adversary).succProbability ≤
+      (witnessGame setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability := by
+  simpa only [commitmentBindingGame, witnessGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_map] using
+    succProbability_bind_le_map setup (fun k => ProbComp.eval (adversary (pub k)))
+      (fun k col => (scheme (pub k)).isCommitmentCollision col) Hard (fun k => extract (pub k))
+      fun k hk col hcol => hextract k hk col
+        (((scheme (pub k)).isCommitmentCollision_eq_true col).mp hcol)
+
+/-- Concrete evaluation-binding advantage bound from an explicit public-key extractor `extract`:
+if for every `k ∈ setup.support`, every valid evaluation equivocation for `scheme (pub k)` maps via
+`extract (pub k)` to a witness satisfying `Hard k`, then every adversary's success probability in
+`evalBindingGame` is at most the witness-search success probability of
+`fun pk => extract pk <$> adversary pk`. Applying a computational hardness assumption requires
+additionally proving that this composed solver belongs to the assumed adversary class. -/
+theorem succProbability_evalBindingGame_le
+    {Key PubKey Poly Randomness Point F Commit Proof Witness : Type}
+    (setup : PMF Key) (pub : Key → PubKey)
+    (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
+    [DecidableEq F]
+    (Hard : Key → Witness → Bool)
+    (extract : PubKey → EvalEquivocation Point F Commit Proof → Witness)
+    (hextract : ∀ k ∈ setup.support, ∀ eqv,
+      (scheme (pub k)).IsEvalEquivocation eqv → Hard k (extract (pub k) eqv) = true)
+    (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) :
+    (evalBindingGame setup pub scheme adversary).succProbability ≤
+      (witnessGame setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability := by
+  simpa only [evalBindingGame, witnessGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ProbComp.eval_map] using
+    succProbability_bind_le_map setup (fun k => ProbComp.eval (adversary (pub k)))
+      (fun k eqv => (scheme (pub k)).isEvalEquivocation eqv) Hard (fun k => extract (pub k))
+      fun k hk eqv heqv => hextract k hk eqv
+        (((scheme (pub k)).isEvalEquivocation_eq_true eqv).mp heqv)
+
+/-- Asymptotic commitment-binding reduction via `Game.Indistinguishable`: if `witnessGame` is hard
+for `SourceAdmissible` solvers, `extract` maps every valid commitment collision (in the support of
+`setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing `extract`
+preserves admissibility (`hadmissible`), then `commitmentBindingGame` is indistinguishable from
+`PMF.pure false` for `TargetAdmissible` adversaries. -/
+theorem commitmentBindingGame_indistinguishable_of_witnessGame
+    {Key PubKey Poly Randomness Point F Commit Proof Witness : Type}
+    {setup : ℕ → PMF Key} {pub : ℕ → Key → PubKey}
+    {scheme : ℕ → PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof}
+    [DecidableEq Poly] [DecidableEq Commit] [∀ n pk, DecidablePred (scheme n pk).ValidPoly]
+    {Hard : ℕ → Key → Witness → Bool}
+    {SourceAdmissible : (ℕ → PubKey → ProbComp Witness) → Prop}
+    {TargetAdmissible : (ℕ → PubKey → ProbComp (CommitmentCollision Poly Randomness)) → Prop}
+    (hHard : Game.Indistinguishable
+      (fun solver n => witnessGame (setup n) (pub n) (Hard n) (solver n))
+      (fun _ _ => PMF.pure false) SourceAdmissible)
+    (extract : ℕ → PubKey → CommitmentCollision Poly Randomness → Witness)
+    (hadmissible : ∀ adversary, TargetAdmissible adversary →
+      SourceAdmissible (fun n pk => extract n pk <$> adversary n pk))
+    (hextract : ∀ n, ∀ k ∈ (setup n).support, ∀ col,
+      (scheme n (pub n k)).IsCommitmentCollision col →
+      Hard n k (extract n (pub n k) col) = true) :
+    Game.Indistinguishable
+      (fun adversary n => commitmentBindingGame (setup n) (pub n) (scheme n) (adversary n))
+      (fun _ _ => PMF.pure false) TargetAdmissible :=
+  hHard.of_succProbability_reduction
+    (fun adversary n pk => extract n pk <$> adversary n pk) hadmissible
+    fun adversary _ n =>
+      succProbability_commitmentBindingGame_le (setup n) (pub n) (scheme n) (Hard n) (extract n)
+        (hextract n) (adversary n)
+
+/-- Asymptotic evaluation-binding reduction via `Game.Indistinguishable`: if `witnessGame` is hard
+for `SourceAdmissible` solvers, `extract` maps every valid evaluation equivocation (in the support
+of `setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing
+`extract` preserves admissibility (`hadmissible`), then `evalBindingGame` is indistinguishable from
+`PMF.pure false` for `TargetAdmissible` adversaries. -/
+theorem evalBindingGame_indistinguishable_of_witnessGame
+    {Key PubKey Poly Randomness Point F Commit Proof Witness : Type}
+    {setup : ℕ → PMF Key} {pub : ℕ → Key → PubKey}
+    {scheme : ℕ → PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof}
+    [DecidableEq F]
+    {Hard : ℕ → Key → Witness → Bool}
+    {SourceAdmissible : (ℕ → PubKey → ProbComp Witness) → Prop}
+    {TargetAdmissible : (ℕ → PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) → Prop}
+    (hHard : Game.Indistinguishable
+      (fun solver n => witnessGame (setup n) (pub n) (Hard n) (solver n))
+      (fun _ _ => PMF.pure false) SourceAdmissible)
+    (extract : ℕ → PubKey → EvalEquivocation Point F Commit Proof → Witness)
+    (hadmissible : ∀ adversary, TargetAdmissible adversary →
+      SourceAdmissible (fun n pk => extract n pk <$> adversary n pk))
+    (hextract : ∀ n, ∀ k ∈ (setup n).support, ∀ eqv,
+      (scheme n (pub n k)).IsEvalEquivocation eqv →
+      Hard n k (extract n (pub n k) eqv) = true) :
+    Game.Indistinguishable
+      (fun adversary n => evalBindingGame (setup n) (pub n) (scheme n) (adversary n))
+      (fun _ _ => PMF.pure false) TargetAdmissible :=
+  hHard.of_succProbability_reduction
+    (fun adversary n pk => extract n pk <$> adversary n pk) hadmissible
+    fun adversary _ n =>
+      succProbability_evalBindingGame_le (setup n) (pub n) (scheme n) (Hard n) (extract n)
+        (hextract n) (adversary n)
 
 /-- The canonical transparent degree-bounded polynomial commitment scheme over `Polynomial F`, in
 which the commitment is the polynomial itself and verification checks the degree bound and direct
@@ -256,18 +592,27 @@ evaluation. -/
   openEval p _ z := { value := p.eval z, proof := () }
   verifyEval c z y _ := decide (c.natDegree ≤ d ∧ c.eval z = y)
 
+instance (F : Type) [CommSemiring F] [DecidableEq F] (d : ℕ) :
+    DecidablePred (direct F d).ValidPoly :=
+  fun p => inferInstanceAs (Decidable (p.natDegree ≤ d))
+
+/-- `PolyCommitScheme.direct` satisfies `EvalComplete` (both honest value correctness and
+verification). -/
 theorem direct_evalComplete (F : Type) [CommSemiring F] [DecidableEq F] (d : ℕ) :
     (direct F d).EvalComplete :=
-  fun _ _ _ hp => by simpa [direct] using hp
+  fun _ _ _ hp => ⟨rfl, by simpa [direct] using hp⟩
 
+/-- `PolyCommitScheme.direct` satisfies `OpenValueCorrect`. -/
 theorem direct_openValueCorrect (F : Type) [CommSemiring F] [DecidableEq F] (d : ℕ) :
     (direct F d).OpenValueCorrect :=
   fun _ _ _ _ => rfl
 
+/-- `PolyCommitScheme.direct` satisfies perfect `CommitmentBinding`. -/
 theorem direct_commitmentBinding (F : Type) [CommSemiring F] [DecidableEq F] (d : ℕ) :
     (direct F d).CommitmentBinding :=
   fun _ _ _ _ _ _ h => h
 
+/-- `PolyCommitScheme.direct` satisfies perfect `EvaluationBinding`. -/
 theorem direct_evaluationBinding (F : Type) [CommSemiring F] [DecidableEq F] (d : ℕ) :
     (direct F d).EvaluationBinding := fun _ _ _ _ _ _ hv₁ hv₂ => by
   simp only [direct, decide_eq_true_eq] at hv₁ hv₂
@@ -519,8 +864,12 @@ column `j`. -/
 @[expose] def relIn [Semiring F] (L : LigeroMatrixIOP F m l n) : Fin n → Unit → Prop :=
   fun j _ => L.RowConsistentAt j
 
-/-- The output relation of the Ligero column reduction: the prover's response `v` equals the true
-row combination `ligeroRowComb r L.U`. -/
+/-- The honest-response output relation of the Ligero column reduction: the prover's response `v`
+equals the true row combination `ligeroRowComb r L.U`. Note that this relation references the
+witness matrix `L.U` directly and therefore excludes cheating responses `v ≠ ligeroRowComb r L.U`
+that still pass `ligeroColumnCheck`. For full cheating-prover proximity and evaluation soundness
+without restricting to `v = ligeroRowComb r L.U`, see
+`CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity`. -/
 @[expose] def relOut [Semiring F] (L : LigeroMatrixIOP F m l n) :
     ((Fin m → F) × (Fin l → F)) → Unit → Prop :=
   fun rv _ => rv.2 = ligeroRowComb rv.1 L.U
@@ -547,10 +896,17 @@ noncomputable def columnReduction [Field F] [Fintype F] [DecidableEq F]
           (.inr (.inl ()))
         return if ligeroColumnCheck L.G L.M c.1 v j then some (c.1, v) else none }
 
+/-- The verifier decision of `LigeroMatrixIOP.columnReduction` on transcript `(r, v, ())`. -/
 theorem columnReduction_outputOn [Field F] [Fintype F] [DecidableEq F]
     (L : LigeroMatrixIOP F m l n) (j : Fin n) (r : Fin m → F) (v : Fin l → F) :
     L.columnReduction.verifier.outputOn j (r, v, ()) =
       if ligeroColumnCheck L.G L.M r v j then some (r, v) else none := by
+  rfl
+
+/-- The challenge sampler of `LigeroMatrixIOP.columnReduction` is uniform over `Fin m → F`. -/
+theorem columnReduction_samplers [Field F] [Fintype F] [DecidableEq F]
+    (L : LigeroMatrixIOP F m l n) :
+    L.columnReduction.verifier.samplers = (ProbComp.uniform (Fin m → F), ()) := by
   rfl
 
 /-- **Completeness of the Ligero column reduction**: if `L.M` is row-consistent with `L.U * L.G` at
@@ -569,10 +925,14 @@ theorem columnReduction_complete [Field F] [Fintype F] [DecidableEq F]
     Matrix.vecMul_apply_eq_sum r L.M j]
   exact (Finset.sum_congr rfl fun i _ => by rw [hj i]).symm
 
-/-- **Round-by-round soundness of the Ligero column reduction**: if column `j` has any inconsistent
-row `L.M i₀ j ≠ ((L.U i₀) ᵥ* L.G) j`, then any prover produces an accepted transcript in
-`language L.relOut` (where `v = ligeroRowComb r L.U`) with probability at most `1 / |F|`. -/
-theorem columnReduction_rbrSound [Field F] [Fintype F] [DecidableEq F]
+/-- Round-by-round honest-response soundness step for the Ligero column reduction: if column `j`
+has any inconsistent row `L.M i₀ j ≠ ((L.U i₀) ᵥ* L.G) j`, then any prover produces an accepted
+transcript whose output lies in the honest-response relation `language L.relOut` (i.e.,
+`v = ligeroRowComb r L.U`) with probability at most `1 / |F|`. This does not bound cheating
+responses `v ≠ ligeroRowComb r L.U`, which can pass `ligeroColumnCheck` at column `j` with
+probability `1`; for full cheating-prover proximity soundness see
+`CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity`. -/
+theorem columnReduction_honestResponse_rbrSound [Field F] [Fintype F] [DecidableEq F]
     (L : LigeroMatrixIOP F m l n) :
     L.columnReduction.verifier.RbrSound (language L.relIn) (language L.relOut)
       (1 / (Fintype.card F : ℝ≥0∞), ()) := by
@@ -593,16 +953,18 @@ theorem columnReduction_rbrSound [Field F] [Fintype F] [DecidableEq F]
     subst hrv
     exact hS (of_decide_eq_true hchk).symm
 
-/-- **Soundness of the Ligero column reduction, for the honest claim only**: if column `j` is not
+/-- Honest-response soundness step for the Ligero column reduction: if column `j` is not
 row-consistent with `L.U * L.G`, then against every prover the verifier accepts and outputs a claim
-in `L.relOut`, that is `(r, v)` with `v = ligeroRowComb r L.U`, with probability at most `1 / |F|`.
-The probability that the verifier accepts some other response `v ≠ ligeroRowComb r L.U` is not
-bounded, so this does not bound a cheating prover's acceptance probability. -/
-theorem columnReduction_sound [Field F] [Fintype F] [DecidableEq F]
+in the honest-response relation `L.relOut` (that is, `(r, v)` with `v = ligeroRowComb r L.U`) with
+probability at most `1 / |F|`. The probability that the verifier accepts a cheating response
+`v ≠ ligeroRowComb r L.U` is not bounded here (and can equal `1`); for full cheating-prover
+proximity and evaluation soundness see
+`CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroProximity`. -/
+theorem columnReduction_honestResponse_sound [Field F] [Fintype F] [DecidableEq F]
     (L : LigeroMatrixIOP F m l n) :
     L.columnReduction.verifier.Sound (oP := OracleSpec.empty) World.plain
       (language L.relIn) (language L.relOut) (1 / (Fintype.card F : ℝ≥0∞)) := by
-  simpa only [PerChallenge.sum, add_zero] using L.columnReduction_rbrSound.sound
+  simpa only [PerChallenge.sum, add_zero] using L.columnReduction_honestResponse_rbrSound.sound
 
 end LigeroMatrixIOP
 

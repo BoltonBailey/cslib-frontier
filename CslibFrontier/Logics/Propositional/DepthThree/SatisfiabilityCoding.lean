@@ -7,10 +7,12 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Quantitative
 public import CslibFrontier.Logics.Propositional.SigmaThree
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Computability.Circuit.Boolean.AltFormula.SigmaThree
 import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Unique
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
@@ -30,10 +32,12 @@ bounds of [Paturi, Pudlák, Saks, and Zane, Section 5][PaturiPudlakSaksZane2005]
 * `IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le`: for `k ≥ 3` and `d ≥ 1`, any `Σ₃^k` formula
   computing `f` has at least `I_d(f) · 2 ^ (-(1 - μ_k / (k - 1) + ε_k^(d)) n)` CNF formulas
   (Corollary 16, pp. 362–363).
-* `two_rpow_le_sigmaThreeSize_of_code`: for `k ≥ 3` and `n ≥ 2`, every `Σ₃^k` formula computing the
-  characteristic function of a code `E ⊆ {0, 1}^n` of minimum Hamming distance `> log₂ n` with
-  `|E| ≥ 2 ^ (n - n / log₂ n)` has size `Σ₃^k(f) ≥ 2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n)`
-  (Theorem 5, pp. 344, 363).
+* `IsSigmaThree.two_rpow_le_length_of_code`, `two_rpow_le_sigmaThreeSize_of_code`,
+  `two_rpow_le_altFormula_size_of_code`: for `k ≥ 3` and `n ≥ 2`, every `Σ₃^k` formula (and every
+  depth-three alternating formula `AltFormula n 3` with disjunction at the root and bottom fan-in
+  at most `k`) computing the characteristic function of a code `E ⊆ {0, 1}^n` of minimum Hamming
+  distance `> log₂ n` with `|E| ≥ 2 ^ (n - n / log₂ n)` has at least
+  `2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n)` CNF formulas / gates (Theorem 5, pp. 344, 363).
 
 For single-bit (`1`-isolated) bounds and parity `Σ₃^k` / `Σ₃` bounds from
 [Paturi, Pudlák, and Zane][PPZ1997] ([journal version][PaturiPudlakZane1999], Lemmas 2 and 4 and
@@ -50,8 +54,12 @@ Theorem 6), see `CslibFrontier.Logics.Propositional.CNF.Coding` and
   (`L = 0` case of PPSZ Theorem 4).
 * `Cslib.Logic.PL.IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le`: `Σ₃^k` lower bound from
   `d`-isolated true inputs (PPSZ Corollary 16).
-* `Cslib.Logic.PL.two_rpow_le_sigmaThreeSize_of_code`: `Σ₃^k` lower bound for error-correcting
-  codes (PPSZ Theorem 5).
+* `Cslib.Logic.PL.IsSigmaThree.two_rpow_le_length_of_code`: plain-`ℝ` `Σ₃^k` lower bound for
+  error-correcting codes (PPSZ Theorem 5).
+* `Cslib.Logic.PL.two_rpow_le_sigmaThreeSize_of_code`: `ℕ∞`/`ℝ≥0∞` `Σ₃^k(f)` lower bound for
+  error-correcting codes (PPSZ Theorem 5).
+* `Cslib.Logic.PL.two_rpow_le_altFormula_size_of_code`: plain-`ℝ` `AltFormula n 3` gate-count lower
+  bound for error-correcting codes (PPSZ Theorem 5 via `AltFormula.isSigmaThree_iff`).
 
 ## References
 
@@ -219,7 +227,7 @@ theorem IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le (hk : 3 ≤ k) (hd : 1 
 characteristic function of an error-correcting code of minimum Hamming distance `> log₂ n` with at
 least `2 ^ (n - n / log₂ n)` codewords, then every `Σ₃^k` formula `Fs` computing `f` has at least
 `2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n)` CNF formulas. -/
-private theorem IsSigmaThree.two_rpow_le_length_of_code (hk : 3 ≤ k) (hn : 2 ≤ n)
+theorem IsSigmaThree.two_rpow_le_length_of_code (hk : 3 ≤ k) (hn : 2 ≤ n)
     {f : BitString n → Bool}
     (hdist : ∀ x y, f x = true → f y = true → x ≠ y → Real.logb 2 n < hammingDist x y)
     (hcard : (2 : ℝ) ^ ((n : ℝ) - n / Real.logb 2 n) ≤ #{x : BitString n | f x = true})
@@ -266,5 +274,21 @@ theorem two_rpow_le_sigmaThreeSize_of_code (hk : 3 ≤ k) (hn : 2 ≤ n) {f : Bi
   obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize (k := k) (by omega) f
   rw [← hlen, ENat.toENNReal_coe, ← ENNReal.ofReal_natCast]
   exact ENNReal.ofReal_le_ofReal (hFs.two_rpow_le_length_of_code hk hn hdist hcard)
+
+/-- **Depth-three alternating-formula lower bound for error-correcting codes**
+[Paturi, Pudlák, Saks, and Zane, Section 1, Theorem 5 (p. 344) and Section 5 (p. 363)]
+[PaturiPudlakSaksZane2005]: for `k ≥ 3` and `n ≥ 2`, every depth-three alternating formula
+`Fs : AltFormula n 3` with disjunction at the root and bottom fan-in at most `k` computing an
+error-correcting code of minimum Hamming distance `> log₂ n` with at least
+`2 ^ (n - n / log₂ n)` codewords has gate count
+`Fs.size ≥ 2 ^ ((μ_k / (k - 1)) n - 4 n / log₂ n)`. -/
+theorem two_rpow_le_altFormula_size_of_code (hk : 3 ≤ k) (hn : 2 ≤ n) {f : BitString n → Bool}
+    (hdist : ∀ x y, f x = true → f y = true → x ≠ y → Real.logb 2 n < hammingDist x y)
+    (hcard : (2 : ℝ) ^ ((n : ℝ) - n / Real.logb 2 n) ≤ #{x : BitString n | f x = true})
+    (Fs : Circuits.Boolean.AltFormula n 3) (hb : Fs.bottomFanIn ≤ k)
+    (he : ∀ x, f x = Circuits.Boolean.AltFormula.eval .or Fs x) :
+    (2 : ℝ) ^ (PPSZ.mu k / ((k : ℝ) - 1) * n - 4 * n / Real.logb 2 n) ≤ Fs.size :=
+  ((Circuits.Boolean.AltFormula.isSigmaThree_iff.mpr ⟨hb, he⟩).two_rpow_le_length_of_code
+    hk hn hdist hcard).trans (Nat.cast_le.mpr (Circuits.Boolean.AltFormula.length_lt_size Fs).le)
 
 end Cslib.Logic.PL

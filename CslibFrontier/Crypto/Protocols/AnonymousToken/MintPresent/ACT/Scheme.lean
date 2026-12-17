@@ -410,8 +410,11 @@ theorem checkActSpendRel_eq_true_iff {C : ActCarriers} [DecidableEq C.Nullifier]
 
 /-- Configuration bundle for the generic Commit-and-Prove ACT scheme. -/
 structure ActConfig (C : ActCarriers) where
-  /-- Maximum representable single-field credit value (e.g. `2^64 - 1`). -/
+  /-- Maximum representable single-field credit value, satisfying `1 ≤ maxCredit` (e.g.
+  `2^64 - 1`). -/
   maxCredit : ℕ
+  /-- The maximum credit balance is at least `1`. -/
+  maxCredit_pos : 1 ≤ maxCredit
   /-- Sampler for fresh secret nullifier seeds. -/
   nfSecretGen : ProbComp C.NfSecret
   /-- Deterministic nullifier derivation (`id` for raw-nullifier instantiations). -/
@@ -452,6 +455,7 @@ proof-bearing mode enforces `0 < c₀ ≤ maxCredit`. (All `ACT` security games 
 @[expose] def commitProveACT {C : ActCarriers} [DecidableEq C.Context] [DecidableEq C.Com]
     (cfg : ActConfig C) : ACT.Scheme (actTypes C) where
   maxCredit := cfg.maxCredit
+  maxCredit_pos := cfg.maxCredit_pos
   keyGen := (fun kp => ⟨kp.1, kp.1, kp.2⟩) <$> cfg.mint.sig.keyGen
   issueReq c₀ ctxIss :=
     if !actValidInitCredit cfg c₀ then pure none
@@ -746,6 +750,7 @@ private example :
         Sig := Unit, IssueProof := Unit, SpendProof := ActSpendWit ℕ Unit (ActComMsg ℕ Bool) Unit }
     let mkCfg (pf : Bool) : ActConfig C :=
       { maxCredit := 10
+        maxCredit_pos := by decide
         nfSecretGen := pure 0
         deriveNf := id
         proofFreeIssue := pf

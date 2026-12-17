@@ -10,19 +10,19 @@ module
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
 # Checked witnesses and non-collapse proofs for `BenDavidHaleviBridge`
 
 Strict `module` client checks (zero `import all`, zero `native_decide`, zero `sorry`) covering:
-1. Uniform `Pi1Form` / `Sigma2Form` witnesses on both sides of `Pi1True` / `Holds` and
-   `sigma1CompleteFragment` vs. `pi1TrueExtension`, plus unconditional intensional non-collapse
-   proofs (`diagEasyForm.desc ≠ levinSatForm.desc` and two distinct false `circuitBlockHardPi1`
+1. Uniform `Pi1Form` / `Sigma2Form` / `Sigma2Form.fiber` witnesses on both sides of `Pi1True` /
+   `Holds`, a nontrivial sound `Σ₁`-complete recursively enumerable (`IsRE`) `ArithDeductiveSystem`
+   built via `reArithSystem` where `T` proves non-empty-table `Π₁⁰`/`Σ₂⁰`/`Π₂⁰` theorems,
+   `(pi1TrueExtension T).ProvesPi2` strictly extends `T.ProvesPi2` via `Π₁⁰`-detachment, and
+   `(pi1TrueExtension T).ProvesPi2` strictly does NOT collapse to `Pi2NegHolds`, plus negative
+   minimality regressions for `Pi1TrueDetaches` and unconditional intensional non-collapse proofs
+   (`diagEasyForm.desc ≠ levinSatForm.desc` and two distinct false `circuitBlockHardPi1`
    descriptions).
 2. Concrete finite evaluations of `clockedGrowth` and `slowInverse` on both an empty-table
    machine (`k = 0`) and a non-empty-table 1-output machine at `k = 1`, plus concrete exponential
@@ -33,7 +33,8 @@ Strict `module` client checks (zero `import all`, zero `native_decide`, zero `so
    contradiction-searchers at the exact refutation boundary.
 5. Non-vacuous instantiations on **non-constant, non-empty decidable languages** (`evenLenLang` and
    `headTrueLang`, never `0` or `⊤`) paired with **exponential self-clocked growth** from
-   `exists_expGrowthDesc` across `BlockInfinitelyOften.{mem_infinitelyOften,
+   `exists_expGrowthDesc` and **genuinely r.e., non-collapsing** `reArithSystem` bridge witnesses
+   (and bare `ProvesPi1ImpPi2` relations) across `BlockInfinitelyOften.{mem_infinitelyOften,
    polyTimeReducible_subinterval}`, `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard`,
    `circuit_mem_blockIO_SIZE_of_provesCircuitBlockImpliesHard`,
    `not_eventually_mem_useful_of_provesCircuitBlockImpliesHard`, `not_isLarge_singleton_slices`,
@@ -67,70 +68,237 @@ private def testAlwaysFalseDesc : Universal.Desc :=
         (⟨0, some (Universal.eBit false), []⟩, emitFalseAct),
         (⟨0, some (Universal.eBit true), []⟩, emitFalseAct) ] }
 
-private theorem testTrueDesc_table_ne_nil : testTrueDesc.table ≠ [] := by
-  simp [testTrueDesc]
+private def testUnreachableFalseDesc : Pi1Form :=
+  { tapes := 0
+    q₀ := 0
+    table :=
+      [ (⟨0, none, []⟩, ⟨SignType.zero, [], some (Universal.eBit true), none⟩),
+        (⟨1, none, []⟩, ⟨SignType.zero, [], some (Universal.eBit false), none⟩) ] }
 
-private theorem pi1True_testTrueDesc : Pi1True testTrueDesc := by
+private def stepToOneTestAct : Universal.Act :=
+  ⟨SignType.zero, [], none, some 1⟩
+
+private def testDelayedFalseDesc : Universal.Desc :=
+  { tapes := 0
+    q₀ := 0
+    table :=
+      [ (⟨0, none, []⟩, stepToOneTestAct),
+        (⟨0, some (Universal.eBit false), []⟩, stepToOneTestAct),
+        (⟨0, some (Universal.eBit true), []⟩, stepToOneTestAct),
+        (⟨1, none, []⟩, emitFalseAct),
+        (⟨1, some (Universal.eBit false), []⟩, emitFalseAct),
+        (⟨1, some (Universal.eBit true), []⟩, emitFalseAct) ] }
+
+private theorem pi1True_testTrueDesc : Pi1True testTrueDesc :=
+  pi1True_of_noFalseEmit (by decide)
+
+private theorem pi1True_testUnreachableFalseDesc : Pi1True testUnreachableFalseDesc := by
   intro n t hfalse
   have hu := Universal.runBool_eq_some_iff.mp hfalse
   rcases t with _ | t
-  · simp [Universal.universal, Universal.simulate, Universal.init, testTrueDesc] at hu
+  · simp [Universal.universal, Universal.simulate, Universal.init, testUnreachableFalseDesc] at hu
   · cases hbits : (encNat n).map Universal.eBit with
     | nil =>
-      have h1 : Universal.stepOut testTrueDesc [] (Universal.init testTrueDesc, []) =
+      have h1 : Universal.stepOut testUnreachableFalseDesc []
+          (Universal.init testUnreachableFalseDesc, []) =
           ({ state := none, inputPos := 1, workTapes := [] }, [Universal.eBit true]) := by
         simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
           Universal.Act.apply, Universal.inputSymbol, Universal.moveInput, Universal.applyTapes,
-          testTrueDesc]
+          testUnreachableFalseDesc]
       simp only [Universal.universal, Universal.simulate] at hu
       rw [hbits, Function.iterate_succ_apply, h1,
         Function.iterate_fixed
           (Universal.stepOut_of_state_eq_none rfl [Universal.eBit true])] at hu
       simp [Universal.eBit] at hu
     | cons hd tl =>
-      have h1 : Universal.stepOut testTrueDesc (hd :: tl) (Universal.init testTrueDesc, []) =
+      have h1 : Universal.stepOut testUnreachableFalseDesc (hd :: tl)
+          (Universal.init testUnreachableFalseDesc, []) =
           ({ state := none, inputPos := 1, workTapes := [] }, []) := by
         simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
-          Universal.inputSymbol, testTrueDesc]
+          Universal.inputSymbol, testUnreachableFalseDesc]
       simp only [Universal.universal, Universal.simulate] at hu
       rw [hbits, Function.iterate_succ_apply, h1,
         Function.iterate_fixed (Universal.stepOut_of_state_eq_none rfl [])] at hu
       simp at hu
 
 private theorem runBool_testAlwaysFalseDesc_one (w : List Bool) :
-    Universal.runBool testAlwaysFalseDesc w 1 = some false := by
+    Universal.runBool testAlwaysFalseDesc w 1 = some false :=
+  runBool_one_of_emitsFalseStep1 (by decide) w
+
+private theorem runBool_testDelayedFalseDesc_two (w : List Bool) :
+    Universal.runBool testDelayedFalseDesc w 2 = some false := by
   refine Universal.runBool_eq_some_iff.mpr ?_
   cases w with
   | nil =>
-    simp [Universal.universal, Universal.simulate, Universal.stepOut, Universal.step,
-      Universal.init, Universal.SCfg.key, Universal.Act.apply, Universal.inputSymbol,
-      Universal.moveInput, Universal.applyTapes, testAlwaysFalseDesc, emitFalseAct]
+    simp [Universal.universal, Universal.simulate, Function.iterate_succ_apply,
+      Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key, Universal.Act.apply,
+      Universal.inputSymbol, Universal.moveInput, Universal.applyTapes,
+      testDelayedFalseDesc, stepToOneTestAct, emitFalseAct]
   | cons b bs =>
     cases b <;>
-      simp [Universal.universal, Universal.simulate, Universal.stepOut, Universal.step,
-        Universal.init, Universal.SCfg.key, Universal.Act.apply, Universal.inputSymbol,
-        Universal.moveInput, Universal.applyTapes, testAlwaysFalseDesc, emitFalseAct,
-        Universal.eBit]
+      simp [Universal.universal, Universal.simulate, Function.iterate_succ_apply,
+        Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key, Universal.Act.apply,
+        Universal.inputSymbol, Universal.moveInput, Universal.applyTapes,
+        testDelayedFalseDesc, stepToOneTestAct, emitFalseAct, Universal.eBit]
 
 private theorem not_pi1True_testAlwaysFalseDesc : ¬ Pi1True testAlwaysFalseDesc :=
   fun h => h 0 1 (runBool_testAlwaysFalseDesc_one (encNat 0))
 
-example : Pi1True testEmptyDesc ∧ sigma1CompleteFragment.ProvesPi1 testEmptyDesc :=
-  ⟨pi1True_of_table_eq_nil rfl, rfl⟩
+private def testDelayedForm : Sigma2Form := ⟨testDelayedFalseDesc⟩
 
-example : Pi1True testTrueDesc ∧ ¬ sigma1CompleteFragment.ProvesPi1 testTrueDesc ∧
-    (pi1TrueExtension sigma1CompleteFragment).ProvesPi1 testTrueDesc :=
-  ⟨pi1True_testTrueDesc, testTrueDesc_table_ne_nil, pi1True_testTrueDesc⟩
+private def testSingleAx : Pi1Form → Sigma2Form → Prop :=
+  fun φ s => φ = testUnreachableFalseDesc ∧ s = testDelayedForm
 
-example : ¬ Pi1True testAlwaysFalseDesc ∧
-    sigma1CompleteFragment.ProvesNotPi1 testAlwaysFalseDesc :=
-  ⟨not_pi1True_testAlwaysFalseDesc, not_pi1True_testAlwaysFalseDesc⟩
+private theorem testSingleAx_sound (φ : Pi1Form) (s : Sigma2Form)
+    (hAx : testSingleAx φ s) (_ : Pi1True φ) : Pi2NegHolds s := by
+  obtain ⟨rfl, rfl⟩ := hAx
+  exact fun _ hc => hc 0 2 (runBool_testDelayedFalseDesc_two _)
 
+private theorem isRE_testSingleAx :
+    IsRE {p : Pi1Form × Sigma2Form | testSingleAx p.1 p.2}
+      (encProd Universal.eDesc encSigma2Form) := by
+  let P : Pi1Form × Sigma2Form → Bool := fun p =>
+    decide (Universal.eDesc p.1 = Universal.eDesc testUnreachableFalseDesc) &&
+      decide (encSigma2Form p.2 = encSigma2Form testDelayedForm)
+  have hP : ComputableInPolyTime P (encProd Universal.eDesc encSigma2Form) encBool :=
+    bool_and.comp
+      ((decide_eq' (encoding_comp (fst Universal.eDesc encSigma2Form))
+          (.const (Universal.eDesc testUnreachableFalseDesc))).prod
+        (decide_eq' (encoding_comp (snd Universal.eDesc encSigma2Form))
+          (.const (encSigma2Form testDelayedForm))))
+  have hEq : {p : Pi1Form × Sigma2Form | testSingleAx p.1 p.2} =
+      {p | ∃ _ : ℕ, P p = true} := by
+    ext ⟨φ, s⟩
+    simp only [Set.mem_ofPred_eq, testSingleAx, P, exists_const, Bool.and_eq_true,
+      decide_eq_true_eq, Universal.eDesc.injective.eq_iff, encSigma2Form.injective.eq_iff]
+  rw [hEq]
+  exact isRE_setOf_exists (hP.comp (fst (encProd Universal.eDesc encSigma2Form) encUnary))
+
+private def testRETheory : ArithDeductiveSystem :=
+  reArithSystem testSingleAx testSingleAx_sound
+
+private theorem testRETheory_isRE : testRETheory.IsRE :=
+  reArithSystem_isRE testSingleAx_sound isRE_testSingleAx
+
+/-- Concrete non-vacuous witness of a nontrivial sound, `Σ₁`-complete, r.e. `ArithDeductiveSystem`:
+proves non-empty-table `Π₁⁰`/`Σ₂⁰`/`Π₂⁰` theorems, leaves concrete true `Π₁⁰`/`Σ₂⁰` sentences
+unproved until `pi1TrueExtension`, strictly extends `ProvesPi2` via `Π₁⁰`-detachment, and leaves
+`diagEasyForm` (a true `Π₂⁰` sentence) unproved even in `pi1TrueExtension`. -/
+private theorem testRETheory_nontrivial_noncollapse :
+    testRETheory.IsRE ∧
+    testRETheory.IsSigma1Complete ∧
+    (testTrueDesc.table ≠ [] ∧ testRETheory.ProvesPi1 testTrueDesc) ∧
+    (Pi1True testUnreachableFalseDesc ∧ ¬ testRETheory.ProvesPi1 testUnreachableFalseDesc ∧
+      (pi1TrueExtension testRETheory).ProvesPi1 testUnreachableFalseDesc) ∧
+    (¬ Pi1True testAlwaysFalseDesc ∧ testRETheory.ProvesNotPi1 testAlwaysFalseDesc) ∧
+    (testRETheory.ProvesSigma2 ⟨testTrueDesc⟩ ∧
+      ¬ testRETheory.ProvesSigma2 ⟨testUnreachableFalseDesc⟩ ∧
+      (pi1TrueExtension testRETheory).ProvesSigma2 ⟨testUnreachableFalseDesc⟩) ∧
+    (Pi2NegHolds ⟨testAlwaysFalseDesc⟩ ∧ testRETheory.ProvesPi2 ⟨testAlwaysFalseDesc⟩) ∧
+    (¬ testRETheory.ProvesPi2 testDelayedForm ∧
+      (pi1TrueExtension testRETheory).ProvesPi2 testDelayedForm) ∧
+    (Pi2NegHolds diagEasyForm ∧ ¬ (pi1TrueExtension testRETheory).ProvesPi2 diagEasyForm) := by
+  have hTrue : noFalseEmit testTrueDesc = true := by decide
+  have hUnreach : noFalseEmit testUnreachableFalseDesc = false := by decide
+  have hStep1Always : emitsFalseStep1 testAlwaysFalseDesc = true := by decide
+  have hStep1Delayed : emitsFalseStep1 testDelayedFalseDesc = false := by decide
+  have hNotDel : ¬ testRETheory.ProvesPi2 testDelayedForm := by
+    rintro (h1 | ⟨φ, hnf, rfl, -⟩)
+    · dsimp only [testDelayedForm] at h1
+      rw [hStep1Delayed] at h1
+      cases h1
+    · rw [hUnreach] at hnf
+      cases hnf
+  have hNotPi1 : ¬ testRETheory.ProvesPi1 testUnreachableFalseDesc :=
+    testRETheory.not_provesPi1_of_provesPi1ImpPi2_not_provesPi2 (Or.inl ⟨rfl, rfl⟩) hNotDel
+  have hUnreachHolds : (⟨testUnreachableFalseDesc⟩ : Sigma2Form).Holds := by
+    refine ⟨0, ?_⟩
+    rw [← Sigma2Form.pi1True_fiber_iff]
+    intro n t hfalse
+    have hcomp := (Universal.Desc.computes_hardwire testUnreachableFalseDesc
+      (delimit (encNat 0)) (encNat n) [Universal.eBit false]).mp
+        ⟨t, Universal.runBool_eq_some_iff.mp hfalse⟩
+    obtain ⟨t', ht'⟩ := hcomp
+    have hfalse' : Universal.runBool testUnreachableFalseDesc
+        (encProd encNat encNat (0, n)) t' = some false :=
+      Universal.runBool_eq_some_iff.mpr ht'
+    have hstep := Universal.runBool_eq_some_iff.mp hfalse'
+    rcases t' with _ | t'
+    · simp [Universal.universal, Universal.simulate, Universal.init,
+        testUnreachableFalseDesc] at hstep
+    · cases hbits : (encProd encNat encNat (0, n)).map Universal.eBit with
+      | nil =>
+        have h1 : Universal.stepOut testUnreachableFalseDesc []
+            (Universal.init testUnreachableFalseDesc, []) =
+            ({ state := none, inputPos := 1, workTapes := [] }, [Universal.eBit true]) := by
+          simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
+            Universal.Act.apply, Universal.inputSymbol, Universal.moveInput, Universal.applyTapes,
+            testUnreachableFalseDesc]
+        simp only [Universal.universal, Universal.simulate] at hstep
+        rw [hbits, Function.iterate_succ_apply, h1,
+          Function.iterate_fixed
+            (Universal.stepOut_of_state_eq_none rfl [Universal.eBit true])] at hstep
+        simp [Universal.eBit] at hstep
+      | cons hd tl =>
+        have h1 : Universal.stepOut testUnreachableFalseDesc (hd :: tl)
+            (Universal.init testUnreachableFalseDesc, []) =
+            ({ state := none, inputPos := 1, workTapes := [] }, []) := by
+          simp [Universal.stepOut, Universal.step, Universal.init, Universal.SCfg.key,
+            Universal.inputSymbol, testUnreachableFalseDesc]
+        simp only [Universal.universal, Universal.simulate] at hstep
+        rw [hbits, Function.iterate_succ_apply, h1,
+          Function.iterate_fixed (Universal.stepOut_of_state_eq_none rfl [])] at hstep
+        simp at hstep
+  have hDiagPi2 : Pi2NegHolds diagEasyForm :=
+    not_exists.mp (mt diagEasyForm_holds_iff_mem_P.mp diagonal_notMem_P)
+  have hDiagUnprov : ¬ (pi1TrueExtension testRETheory).ProvesPi2 diagEasyForm := by
+    rw [testRETheory, pi1TrueExtension_reArithSystem_provesPi2_iff]
+    rintro (h1 | ⟨_, _, -, heq⟩)
+    · have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 1 false
+        (runBool_one_of_emitsFalseStep1 h1 _)
+      rw [diagPolyCheck_zero] at hEq
+      cases hEq
+    · have hfalse : Universal.runBool diagEasyForm.desc (encProd encNat encNat (0, 0)) 2 =
+          some false := by
+        rw [heq]
+        exact runBool_testDelayedFalseDesc_two _
+      have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 2 false hfalse
+      rw [diagPolyCheck_zero] at hEq
+      cases hEq
+  have hNotSigma2 : ¬ testRETheory.ProvesSigma2 ⟨testUnreachableFalseDesc⟩ := by
+    change noFalseEmit testUnreachableFalseDesc ≠ true
+    rw [hUnreach]
+    decide
+  have hTableNe : testTrueDesc.table ≠ [] := List.cons_ne_nil _ _
+  exact ⟨testRETheory_isRE, reArithSystem_isSigma1Complete _ _,
+    ⟨hTableNe, hTrue⟩,
+    ⟨pi1True_testUnreachableFalseDesc, hNotPi1, pi1True_testUnreachableFalseDesc⟩,
+    ⟨not_pi1True_testAlwaysFalseDesc, not_pi1True_testAlwaysFalseDesc⟩,
+    ⟨hTrue, hNotSigma2,
+      (pi1TrueDetaches_iff_holds testRETheory.sound_pi1ImpSigma2 testRETheory.exists_intro _).mpr
+        hUnreachHolds⟩,
+    ⟨pi2NegHolds_of_emitsFalseStep1 hStep1Always, Or.inl hStep1Always⟩,
+    ⟨hNotDel, ⟨testUnreachableFalseDesc, pi1True_testUnreachableFalseDesc, Or.inl ⟨rfl, rfl⟩⟩⟩,
+    ⟨hDiagPi2, hDiagUnprov⟩⟩
+
+/-- Negative minimality regressions on `Pi1TrueDetaches`: dropping `hSound` allows detaching false
+`⟨testAlwaysFalseDesc⟩`, while dropping `hExists` fails to detach true `⟨testTrueDesc⟩`. -/
 example :
-    let S : Sigma2Form := ⟨testAlwaysFalseDesc⟩
-    Pi2NegHolds S ∧ sigma1CompleteFragment.ProvesPi2 S :=
-  ⟨fun _ hc => hc 0 1 (runBool_testAlwaysFalseDesc_one _),
-    fun _ => runBool_testAlwaysFalseDesc_one _⟩
+    (¬ (⟨testAlwaysFalseDesc⟩ : Sigma2Form).Holds ∧
+      Pi1TrueDetaches (fun _ _ => True) ⟨testAlwaysFalseDesc⟩) ∧
+    ((⟨testTrueDesc⟩ : Sigma2Form).Holds ∧
+      ¬ Pi1TrueDetaches (fun _ _ => False) ⟨testTrueDesc⟩) := by
+  refine ⟨⟨fun ⟨_, hc⟩ => hc 0 1 (runBool_testAlwaysFalseDesc_one _),
+    ⟨testTrueDesc, pi1True_testTrueDesc, trivial⟩⟩,
+    ⟨⟨0, (Sigma2Form.pi1True_fiber_iff ⟨testTrueDesc⟩ 0).mp
+      (pi1True_of_noFalseEmit (by rw [Sigma2Form.fiber, noFalseEmit_hardwire]; decide))⟩,
+      fun ⟨_, _, hf⟩ => hf⟩⟩
+
+/-- Concrete `Sigma2Form.fiber` computability and table non-emptiness witness. -/
+example : (Sigma2Form.fiber ⟨testTrueDesc⟩ 0).table ≠ [] ∧
+    Pi1True (Sigma2Form.fiber ⟨testTrueDesc⟩ 0) :=
+  ⟨Sigma2Form.fiber_table_ne_nil ⟨testTrueDesc⟩ 0,
+    pi1True_of_noFalseEmit (by rw [Sigma2Form.fiber, noFalseEmit_hardwire]; decide)⟩
 
 /-- Unconditional intensional non-collapse of `Sigma2Form`: `diagEasyForm.desc` and
 `levinSatForm.desc` are provably distinct machine descriptions. -/
@@ -424,23 +592,54 @@ example :
   rw [hc0, hc1] at hfn
   cases hfn
 
+private noncomputable def headTrueRETheory : ArithDeductiveSystem :=
+  reArithSystem
+    (circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
+    (circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang)
+
+private theorem headTrueRETheory_isRE : headTrueRETheory.IsRE :=
+  reArithSystem_isRE
+    (circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang)
+    (isRE_circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
+
 private theorem unprov_circuitEasyForm_headTrue :
-    ¬ (pi1TrueExtension semanticImpFragment).ProvesPi2
+    ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2
         (circuitEasyForm headTrueLang isDecidable_headTrueLang) := by
-  rw [pi1TrueExtension_semanticImpFragment_provesPi2_iff]
-  intro hneg
+  intro hprov
+  have hneg := (pi1TrueExtension headTrueRETheory).sound_pi2 _ hprov
   obtain ⟨c, hc⟩ := (circuitEasyForm_holds_iff_mem_PPoly headTrueLang
     isDecidable_headTrueLang).mpr headTrueLang_mem_PPoly
   exact hneg c hc
 
-/-- Non-vacuous quasipolynomial circuit deduction, `BlockInfinitelyOften ⊆ InfinitelyOften`, and
-Natural Proofs usefulness incompatibility on `headTrueLang` and exponential `expGrowthWitness`. -/
+private theorem unprov_diagEasyForm_headTrueRETheory :
+    ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2 diagEasyForm := by
+  rw [headTrueRETheory, pi1TrueExtension_reArithSystem_provesPi2_iff]
+  rintro (h1 | ⟨_, _, heq, -⟩)
+  · have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 1 false
+      (runBool_one_of_emitsFalseStep1 h1 _)
+    rw [diagPolyCheck_zero] at hEq
+    cases hEq
+  · have hHolds : diagEasyForm.Holds := by
+      rw [heq]
+      exact (circuitEasyForm_holds_iff_mem_PPoly headTrueLang isDecidable_headTrueLang).mpr
+        headTrueLang_mem_PPoly
+    exact diagonal_notMem_P (diagEasyForm_holds_iff_mem_P.mp hHolds)
+
+/-- Non-vacuous quasipolynomial circuit deduction, `BlockInfinitelyOften ⊆ InfinitelyOften`,
+Natural Proofs usefulness incompatibility, and `IsRE` non-collapse on `headTrueLang` and
+exponential `expGrowthWitness` using the genuinely r.e., non-collapsing theory `headTrueRETheory`
+(plus direct bare-relation invocation of `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard`
+and `notMem_PPoly_iff_not_pi1TrueDetaches`). -/
 example :
     let H := expGrowthWitness
     let s : ℕ → ℕ := fun n => slowInverse H.desc n * (n + 1) ^ (slowInverse H.desc n) + 1
     let C : ∀ n, Set (Cslib.BooleanFunction n) := fun n =>
       {f | s n < Cslib.Circuits.complexity Cslib.Circuits.Boolean.interpretation
         (Cslib.Circuits.single f)}
+    headTrueRETheory.IsRE ∧
+    ¬ (pi1TrueExtension headTrueRETheory).ProvesPi2 diagEasyForm ∧
+    Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2
+      (circuitEasyForm headTrueLang isDecidable_headTrueLang) ∧
     (∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
       H.clockedGrowth k ≤ n →
       n ≤ H.clockedGrowth (H.clockedGrowth k) →
@@ -460,18 +659,44 @@ example :
   let C : ∀ n, Set (Cslib.BooleanFunction n) := fun n =>
     {f | s n < Cslib.Circuits.complexity Cslib.Circuits.Boolean.interpretation
       (Cslib.Circuits.single f)}
-  have hbr := semanticImpFragment_provesCircuitBlockImpliesHard H headTrueLang
+  have hbr := reArithSystem_circuitBlockBridgeAx_provesCircuitBlockImpliesHard H headTrueLang
     isDecidable_headTrueLang
-  have hblk := circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard semanticImpFragment H
+  have hblk := circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard H
     headTrueLang isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue
-  have hmem := circuit_mem_blockIO_SIZE_of_provesCircuitBlockImpliesHard semanticImpFragment H
+  have hmem := circuit_mem_blockIO_SIZE_of_provesCircuitBlockImpliesHard H
     headTrueLang isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue
   have hUse : Cslib.Circuits.Boolean.NaturalProof.IsUseful
       (Cslib.Circuits.Boolean.SIZE s) C :=
     fun L hL => Eventually.of_forall fun n hmemC => Nat.not_lt_of_ge (hL n) hmemC
-  exact ⟨hblk, hmem, BlockInfinitelyOften.mem_infinitelyOften hmem,
-    not_eventually_mem_useful_of_provesCircuitBlockImpliesHard semanticImpFragment H headTrueLang
+  have hDet : Pi1TrueDetaches headTrueRETheory.ProvesPi1ImpSigma2
+      (circuitEasyForm headTrueLang isDecidable_headTrueLang) := by
+    by_contra hnot
+    exact (notMem_PPoly_iff_not_pi1TrueDetaches headTrueRETheory.sound_pi1ImpSigma2
+      headTrueRETheory.exists_intro headTrueLang isDecidable_headTrueLang).mpr hnot
+      headTrueLang_mem_PPoly
+  exact ⟨headTrueRETheory_isRE, unprov_diagEasyForm_headTrueRETheory, hDet,
+    hblk, hmem, BlockInfinitelyOften.mem_infinitelyOften hmem,
+    not_eventually_mem_useful_of_provesCircuitBlockImpliesHard H headTrueLang
       isDecidable_headTrueLang hbr unprov_circuitEasyForm_headTrue hUse⟩
+
+/-- Direct bare-relation invocation of `circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard`
+without constructing an `ArithDeductiveSystem`. -/
+example :
+    ∀ M : ℕ, ∃ k ≥ M, ∀ n : ℕ,
+      expGrowthWitness.clockedGrowth k ≤ n →
+      n ≤ expGrowthWitness.clockedGrowth (expGrowthWitness.clockedGrowth k) →
+      Cslib.Circuits.complexity Cslib.Circuits.Boolean.interpretation
+        (Cslib.Circuits.single (headTrueLang.slice n)) ≤
+        slowInverse expGrowthWitness.desc n * (n + 1) ^ (slowInverse expGrowthWitness.desc n) :=
+  circuit_blockIO_SIZE_of_provesCircuitBlockImpliesHard
+    (ProvesPi1ImpPi2 := circuitBlockBridgeAx expGrowthWitness headTrueLang isDecidable_headTrueLang)
+    expGrowthWitness headTrueLang isDecidable_headTrueLang
+    (fun M => ⟨rfl, M, rfl⟩)
+    (fun ⟨φ, hφ, hAx⟩ =>
+      let ⟨c, hc⟩ := (circuitEasyForm_holds_iff_mem_PPoly headTrueLang
+        isDecidable_headTrueLang).mpr headTrueLang_mem_PPoly
+      circuitBlockBridgeAx_sound expGrowthWitness headTrueLang isDecidable_headTrueLang
+        φ _ hAx hφ c hc)
 
 private theorem encBits_inhabited : ∀ᶠ n in atTop, ∃ x : List Bool, (encBits x).length = n :=
   Eventually.of_forall fun n => ⟨List.replicate n false, by simp⟩
@@ -530,9 +755,21 @@ example :
     encBits_inhabited expGrowthWitness_superPoly hf hred hlen hBlk
   exact ⟨c, d, A', t, hA', hsub⟩
 
-/-- Checked instantiation of `SAT_mem_blockIO_DTIME`, `SAT_mem_blockIO_DTIME_of_*`, and
-`mem_NP_subinterval_of_SAT_blockIO` on `evenLenLang ∈ NP encBits` and `expGrowthWitness`. -/
+private noncomputable def satRETheory : ArithDeductiveSystem :=
+  reArithSystem (satBlockBridgeAx expGrowthWitness) (satBlockBridgeAx_sound expGrowthWitness)
+
+private theorem satRETheory_isRE : satRETheory.IsRE :=
+  reArithSystem_isRE (satBlockBridgeAx_sound expGrowthWitness)
+    (isRE_satBlockBridgeAx expGrowthWitness)
+
+/-- Checked instantiation of `SAT_mem_blockIO_DTIME`, `SAT_mem_blockIO_DTIME_of_*`,
+`SAT_notMem_P_iff_not_pi1TrueDetaches`, and `mem_NP_subinterval_of_SAT_blockIO` on
+`evenLenLang ∈ NP encBits`, `expGrowthWitness`, and the genuinely r.e., non-collapsing theory
+`satRETheory`. -/
 example (hSATP : SAT ∈ P encCNF) :
+    satRETheory.IsRE ∧
+    ¬ (pi1TrueExtension satRETheory).ProvesPi2 diagEasyForm ∧
+    Pi1TrueDetaches satRETheory.ProvesPi1ImpSigma2 levinSatForm ∧
     ∃ (C c d : ℕ) (B : Set (Cslib.Logic.PL.CNF ℕ)) (A' : Set (List Bool)),
       B ⊆ SAT ∧
       B ∈ DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse expGrowthWitness.desc n + 1))) ∧
@@ -548,18 +785,26 @@ example (hSATP : SAT ∈ P encCNF) :
           c * (x.length + 1) ^ d ≤
             expGrowthWitness.clockedGrowth (expGrowthWitness.clockedGrowth k) →
           (x ∈ (evenLenLang : Set (List Bool)) ↔ x ∈ A') := by
-  have hUnprov : ¬ (pi1TrueExtension semanticImpFragment).ProvesPi2 levinSatForm := by
-    rw [pi1TrueExtension_semanticImpFragment_provesPi2_iff]
+  have hUnprov : ¬ (pi1TrueExtension satRETheory).ProvesPi2 levinSatForm := by
+    intro hprov
+    have hneg := (pi1TrueExtension satRETheory).sound_pi2 _ hprov
     obtain ⟨c₀, hc₀⟩ := levinSatForm_holds_iff_SAT_mem_P.mpr hSATP
-    exact fun hneg => hneg c₀ hc₀
+    exact hneg c₀ hc₀
+  have hDiagUnprov : ¬ (pi1TrueExtension satRETheory).ProvesPi2 diagEasyForm := by
+    rw [satRETheory, pi1TrueExtension_reArithSystem_provesPi2_iff]
+    rintro (h1 | ⟨_, _, heq, -⟩)
+    · have hEq := runBool_diagEasyForm_spec.2.1 (0, 0) 1 false
+        (runBool_one_of_emitsFalseStep1 h1 _)
+      rw [diagPolyCheck_zero] at hEq
+      cases hEq
+    · exact noncollapse_diagEasyForm_ne_levinSatForm (congrArg Sigma2Form.desc heq)
+  have hDet : Pi1TrueDetaches satRETheory.ProvesPi1ImpSigma2 levinSatForm := by
+    by_contra hnot
+    exact (SAT_notMem_P_iff_not_pi1TrueDetaches satRETheory.sound_pi1ImpSigma2
+      satRETheory.exists_intro).mpr hnot hSATP
   obtain ⟨C, B, hB_sub, hB_DT, -, hSAT_blk⟩ :=
-    SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard semanticImpFragment expGrowthWitness
-      (semanticImpFragment_provesSatBlockImpliesHard expGrowthWitness) hUnprov
-  -- Note `slowInverse` is monotone on `n`: wait, `t` in `mem_NP_subinterval_of_SAT_blockIO`
-  -- must be monotone, so raise the exponent to `C * (n + 1)` via `slowInverse_le_self` or keep
-  -- `slowInverse` monotone! Let's prove monotonicity of `(n + 1) ^ (C * (slowInverse ... + 1))`?
-  -- Even simpler: `slowInverse d` IS monotone (since `k < slowInverse d n ↔ H̃ k ≤ n`), so `t` is
-  -- monotone directly!
+    SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard expGrowthWitness
+      (reArithSystem_satBlockBridgeAx_provesSatBlockImpliesHard expGrowthWitness) hUnprov
   have hmono_inv : Monotone (slowInverse expGrowthWitness.desc) := by
     intro n₁ n₂ hn
     by_contra hlt
@@ -577,7 +822,7 @@ example (hSATP : SAT ∈ P encCNF) :
       (Nat.mul_le_mul_left C (Nat.add_le_add_right (hmono_inv hab) 1)))
   obtain ⟨c, d, A', hA', hsub⟩ := mem_NP_subinterval_of_SAT_blockIO ht encBits_inhabited
     expGrowthWitness_superPoly evenLenLang_mem_NP hSAT_blk
-  exact ⟨C, c, d, B, A', hB_sub, hB_DT, hA', hsub⟩
+  exact ⟨satRETheory_isRE, hDiagUnprov, hDet, C, c, d, B, A', hB_sub, hB_DT, hA', hsub⟩
 
 example : ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {evenLenLang.slice n}) ∧
     ¬ Cslib.Circuits.Boolean.NaturalProof.IsLarge (fun n => {headTrueLang.slice n}) :=

@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SetPartition.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Module.Submodule.Lattice
 public import Mathlib.Combinatorics.Enumerative.IncidenceAlgebra
 public import Mathlib.Data.Finset.Interval
+public import Mathlib.Data.SetLike.Fintype
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Order.Antichain
 public import Mathlib.Order.Atoms
@@ -93,7 +95,7 @@ order- and matroid-lattice combinatorics built on Mathlib's `LowerSet`, `SupIrre
   `{x : L // SupIrred x} ≃o {x : L // InfIrred x}` in a finite distributive lattice `L`.
 * `Cslib.Order.LatticeCombinatorics.IsMaxBotTopChain`: maximal covering chain from `⊥` to `⊤`.
 * `Cslib.Order.LatticeCombinatorics.whitneySnd`: Whitney numbers of the second kind
-  `W_k(L) = Nat.card {x : L // Order.height x = k}`.
+  `W_k(L) = Nat.card {x : L // Order.height x = k}` for a finite partial order `L`.
 * `Cslib.Order.LatticeCombinatorics.instIsAtomisticFinset`,
   `Cslib.Order.LatticeCombinatorics.instIsAtomisticSetoid`,
   `Cslib.Order.LatticeCombinatorics.instIsUpperModularLatticeSetoid`: geometric-lattice instances
@@ -1009,8 +1011,12 @@ theorem mu_geometric_sign_pos {L : Type u} [Lattice L] [OrderBot L] [LocallyFini
     have hru_le : (Order.height u).toNat ≤ (Order.height z).toNat := height_toNat_mono huz
     exact ih u z huz (by omega)
 
-/-- Whitney numbers of the second kind `W_k(L) = Nat.card {x : L // Order.height x = k}`. -/
-@[expose] noncomputable def whitneySnd (L : Type u) [PartialOrder L] (k : ℕ) : ℕ :=
+/-- Whitney numbers of the second kind `W_k(L) = Nat.card {x : L // Order.height x = k}` for a
+finite partial order `L`. The `[Finite L]` guard ensures that `Nat.card` does not return `0` on an
+infinite level set. -/
+-- Finiteness restricts the public domain; `Nat.card` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def whitneySnd (L : Type u) [PartialOrder L] [Finite L] (k : ℕ) : ℕ :=
   Nat.card {x : L // Order.height x = k}
 
 private theorem card_height_mem {L : Type u} [PartialOrder L] [Finite L] (s : Finset ℕ) :

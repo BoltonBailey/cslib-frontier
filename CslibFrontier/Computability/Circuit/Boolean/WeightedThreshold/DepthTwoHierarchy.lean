@@ -1796,14 +1796,6 @@ private theorem omb_not_isApproxByDegree_pow {r k : ℕ} (hr : 2 ≤ r) (hk : k 
   exact lt_of_lt_of_le (pow_lt_pow_right₀ (by norm_num) hk)
     (pow_le_pow_right₀ (by norm_num) hdiv_ge)
 
-private theorem one_sub_inv_two_pow_pos {k : ℕ} (hk : 1 ≤ k) :
-    (0 : ℝ) < 1 - 1 / (2 : ℝ) ^ k := by
-  have h2 : (2 : ℝ) ≤ (2 : ℝ) ^ k := by
-    exact_mod_cast ((by decide : 2 = 2 ^ 1) ▸ Nat.pow_le_pow_right (by decide) hk)
-  have hdiv : 1 / (2 : ℝ) ^ k ≤ 1 / 2 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]; linarith
-  linarith
-
 /-- Lifting a one-sided approximate-degree lower bound `¬ IsApproxByDegree d ε₀ f` on `f` through
 the flat `(m, 4)`-pattern matrix `pmFlatEval m f` gives a top-weight lower bound on any
 `MajOfThrGate (pmTotalLen m)` computing `pmFlatEval m f`. -/
@@ -2153,45 +2145,64 @@ end Cslib.Circuits.Boolean.WeightedThreshold
 namespace Cslib.Communication
 
 open Finset BitString Probability Cslib.Circuits.Boolean.WeightedThreshold
+open scoped ENNReal
 
 private theorem le_ppComplexityFun_patternFun_of_not_isApproxByDegree {m d b : ℕ}
-    (hb : b ≤ d + 1) {f : (Fin m → Bool) → Bool}
-    (hnot : ∀ t < b, ¬ IsApproxByDegree d (1 - 1 / (2 : ℝ) ^ (t + 1)) f) :
-    (b : ℕ∞) ≤ PublicCoin.ppComplexityFun (patternFun m 4 f) := by
+    (hb : b ≤ d) {f : (Fin m → Bool) → Bool}
+    (hnot : ∀ γ : ℝ, 0 < γ → γ ≤ 1 / 2 → Real.logb 2 (1 / (2 * γ)) < b →
+      ¬ IsApproxByDegree d (1 - γ) f) :
+    (b : ℝ≥0∞) ≤ PublicCoin.ppComplexityFun (patternFun m 4 f) := by
   rw [PublicCoin.le_ppComplexityFun_iff]
-  intro c t hct
+  intro c γ μ hγ hγ1 hc hsol
   by_contra hlt
-  have hnat_lt : c + t < b := by
-    have hcast : ¬ (b : ℕ∞) ≤ ((c + t : ℕ) : ℕ∞) := by simpa only [Nat.cast_add] using hlt
-    exact Nat.lt_of_not_le fun h => hcast (Nat.cast_le.mpr h)
-  obtain ⟨μ, hsol, hdepth⟩ := PublicCoin.ecomplexity_le_iff.mp hct
-  have hε₀_nn : (0 : ℝ) ≤ 1 - 1 / (2 : ℝ) ^ (t + 1) :=
-    (one_sub_inv_two_pow_pos (k := t + 1) (by omega)).le
-  have hlb := PublicCoin.patternFun_ecomplexity_lower_bound_of_not_isApproxByDegree (k := 4)
-    (by omega) hε₀_nn (hnot t (by omega)) hsol hdepth
-  rw [sqrt_four_pow_succ] at hlb
-  have hgap : (1 / (2 : ℝ) ^ t) ≤ (1 - 1 / (2 : ℝ) ^ (t + 1)) - 2 * (1 / 2 - 1 / (2 : ℝ) ^ t) := by
-    rw [pow_succ']
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ t := by positivity
-    have hhalf : 1 / (2 * (2 : ℝ) ^ t) ≤ 1 / (2 : ℝ) ^ t := by
-      rw [div_le_div_iff₀ (by positivity) hpos]; linarith
+  have hlog_nn : 0 ≤ Real.logb 2 (1 / (2 * γ)) :=
+    ViewProtocol.PublicCoin.logb_inv_two_mul_nonneg hγ hγ1
+  have hsum_lt : (c : ℝ) + Real.logb 2 (1 / (2 * γ)) < b := by
+    rw [← ENNReal.ofReal_natCast, ENNReal.ofReal_le_ofReal_iff (by positivity)] at hlt
     linarith
-  have h2le : (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ (c + t) := by
-    have h1 : (1 / (2 : ℝ) ^ t) * (2 : ℝ) ^ (d + 1) ≤ (2 : ℝ) ^ c :=
-      (mul_le_mul_of_nonneg_right hgap (by positivity)).trans hlb
-    rwa [one_div, inv_mul_le_iff₀ (by positivity), ← pow_add, add_comm t c] at h1
-  have hnat : 2 ^ (d + 1) ≤ 2 ^ (c + t) := by exact_mod_cast h2le
-  have := (Nat.pow_le_pow_iff_right one_lt_two).mp hnat
-  omega
+  have hlog_lt : Real.logb 2 (1 / (2 * γ)) < b := by linarith [Nat.cast_nonneg (α := ℝ) c]
+  have hlb := PublicCoin.patternFun_ecomplexity_lower_bound_of_not_isApproxByDegree (k := 4)
+    (by omega) (by linarith : (0 : ℝ) ≤ 1 - γ) (hnot γ hγ hγ1 hlog_lt) hsol hc
+  rw [sqrt_four_pow_succ] at hlb
+  have hpow_le : (2 : ℝ) ^ d ≤ (2 : ℝ) ^ c * (1 / (2 * γ)) := by
+    have hmul := mul_le_mul_of_nonneg_right hlb (by positivity : (0 : ℝ) ≤ 1 / (2 * γ))
+    have hlhs : (1 - γ - 2 * (1 / 2 - γ)) * (2 : ℝ) ^ (d + 1) * (1 / (2 * γ)) = (2 : ℝ) ^ d := by
+      rw [pow_succ]
+      field_simp
+      ring
+    linarith
+  have hlog_ge := Real.logb_le_logb_of_le one_lt_two (by positivity) hpow_le
+  rw [Real.logb_pow, Real.logb_mul (by positivity) (by positivity), Real.logb_pow,
+    Real.logb_self_eq_one one_lt_two, mul_one] at hlog_ge
+  have hb_real : (b : ℝ) ≤ d := Nat.cast_le.mpr hb
+  linarith
 
 /-- **`PP` lower bound on `OMB ∘ PM`**: for every `r : ℕ`,
 `r - 2 ≤ PublicCoin.ppComplexityFun (ombPatternMatrix r)` (`Ω(n^{1/3})`)
 [BuhrmanVereshchaginDeWolf2007], [Sherstov2011PatternMatrix]. -/
 theorem le_ppComplexityFun_ombPattern (r : ℕ) :
-    ((r - 2 : ℕ) : ℕ∞) ≤ PublicCoin.ppComplexityFun (ombPatternMatrix r) := by
+    ((r - 2 : ℕ) : ℝ≥0∞) ≤ PublicCoin.ppComplexityFun (ombPatternMatrix r) := by
   by_cases hr : 2 ≤ r
-  · exact le_ppComplexityFun_patternFun_of_not_isApproxByDegree (d := r) (by omega)
-      fun _ ht => omb_not_isApproxByDegree_pow hr (by omega)
+  · refine le_ppComplexityFun_patternFun_of_not_isApproxByDegree (d := r) (by omega)
+      fun γ hγ _ hlog => ?_
+    have hdiv_ge : r ≤ ombParamLen r / (24 * r ^ 2 + 2) := by
+      rw [Nat.le_div_iff_mul_le (by positivity : 0 < 24 * r ^ 2 + 2), ombParamLen]
+      have hr2 : 2 ≤ 2 * r ^ 2 := by nlinarith
+      nlinarith
+    refine not_isApproxByDegree_omb hγ ?_
+    have hinv_lt : 1 / (2 * γ) < (2 : ℝ) ^ (r - 2) := by
+      have hpow := Real.rpow_lt_rpow_of_exponent_lt one_lt_two hlog
+      rw [Real.rpow_logb zero_lt_two (by norm_num) (by positivity), Real.rpow_natCast] at hpow
+      exact hpow
+    have h2div : 2 / γ < (2 : ℝ) ^ r := by
+      have h4 : (2 : ℝ) ^ r = 4 * (2 : ℝ) ^ (r - 2) := by
+        rw [show (4 : ℝ) = (2 : ℝ) ^ 2 by norm_num, ← pow_add, show 2 + (r - 2) = r by omega]
+      have hdiv : (2 : ℝ) / γ = 4 * (1 / (2 * γ)) := by
+        field_simp
+        ring
+      rw [h4, hdiv]
+      linarith
+    exact lt_of_lt_of_le h2div (pow_le_pow_right₀ (by norm_num) hdiv_ge)
   · simp [show r - 2 = 0 by omega]
 
 /-- **Sign-rank linear upper bound on `OMB ∘ PM`**: for every `m`,
@@ -2327,7 +2338,7 @@ theorem ombPatternCommFamily_notMem_PPCC : ombPatternCommFamily ∉ PPCC := by
     exact Nat.mul_le_mul_right _ (by decide : 104 ≤ 2 ^ 7)
   have hclog_le : Nat.clog 2 n + 1 ≤ 3 * k + 8 :=
     Nat.add_le_add_right (Nat.clog_le_of_le_pow hn_le) 1
-  have hpp_lb : ((r - 2 : ℕ) : ℕ∞) ≤ PublicCoin.ppComplexityFun (ombPatternCommFamily n) := by
+  have hpp_lb : ((r - 2 : ℕ) : ℝ≥0∞) ≤ PublicCoin.ppComplexityFun (ombPatternCommFamily n) := by
     refine (le_ppComplexityFun_ombPattern r).trans ?_
     let embA := pmEncodeAlice (ombParamLen r)
     let embB (y : (Fin (ombParamLen r) → Fin 4) × (Fin (ombParamLen r) → Bool)) : BitString n :=
@@ -2343,7 +2354,7 @@ theorem ombPatternCommFamily_notMem_PPCC : ombPatternCommFamily ∉ PPCC := by
       rw [hB_eq, pmDecodeAlice_encode, pmDecodeBob_encode]
     rwa [heq] at hcomap
   have hpp_ub : PublicCoin.ppComplexityFun (ombPatternCommFamily n) ≤
-      ((M + (3 * k + 8) ^ d : ℕ) : ℕ∞) :=
+      ((M + (3 * k + 8) ^ d : ℕ) : ℝ≥0∞) :=
     (hbound n).trans <| Nat.cast_le.mpr <|
       (hp_le (Nat.clog 2 n + 1)).trans (Nat.add_le_add_left (Nat.pow_le_pow_left hclog_le d) M)
   have hle_nat : r - 2 ≤ M + (3 * k + 8) ^ d := by exact_mod_cast hpp_lb.trans hpp_ub
@@ -2360,13 +2371,12 @@ theorem PPCC_ssubset_UPPCC : PPCC ⊂ UPPCC :=
 `m - 2 ≤ PublicCoin.ppComplexityFun (patternFun (m * (4 * m ^ 2)) 4 (tribes (4 * m ^ 2) m))`
 (`Ω(n^{1/3})`). -/
 theorem le_ppComplexityFun_tribesPattern (m : ℕ) :
-    ((m - 2 : ℕ) : ℕ∞) ≤
+    ((m - 2 : ℕ) : ℝ≥0∞) ≤
       PublicCoin.ppComplexityFun (patternFun (m * (4 * m ^ 2)) 4 (tribes (4 * m ^ 2) m)) := by
   by_cases hm : 2 ≤ m
-  · exact le_ppComplexityFun_patternFun_of_not_isApproxByDegree (d := m - 1) (by omega) fun t _ =>
-      not_isApproxByDegree_of_not_isPTF
-        (by linarith [show (0 : ℝ) < 1 / (2 : ℝ) ^ (t + 1) by positivity])
-        (not_isPTF_minskyPapert_of_lt (by omega))
+  · exact le_ppComplexityFun_patternFun_of_not_isApproxByDegree (d := m - 1) (by omega)
+      fun _ hγ _ _ =>
+        not_isApproxByDegree_of_not_isPTF (by linarith) (not_isPTF_minskyPapert_of_lt (by omega))
   · simp [show m - 2 = 0 by omega]
 
 end Cslib.Communication

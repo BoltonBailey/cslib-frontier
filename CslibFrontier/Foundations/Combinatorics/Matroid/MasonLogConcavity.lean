@@ -34,8 +34,9 @@ forests in `CslibFrontier.Algorithms.Lean.Kruskal.Basic`).
 
 ## Main definitions
 
-* `Matroid.indepCount`: number `I_k(M)` of `k`-element independent subsets of a matroid `M`.
-* `SimpleGraph.spanningForestCount`: number `τ_k(G)` of `k`-edge acyclic spanning subgraphs of `G`.
+* `Matroid.indepCount`: number `I_k(M)` of `k`-element independent subsets of a finite matroid `M`.
+* `SimpleGraph.spanningForestCount`: number `τ_k(G)` of `k`-edge acyclic spanning subgraphs of a
+  finite simple graph `G`.
 
 ## Main results
 
@@ -69,12 +70,16 @@ public section
 
 namespace Matroid
 
-/-- The number `I_k(M)` of `k`-element independent subsets of a matroid `M`. -/
-@[expose] noncomputable def indepCount {α : Type*} (M : Matroid α) (k : ℕ) : ℕ :=
+/-- The number `I_k(M)` of `k`-element independent subsets of a finite matroid `M`. The `[M.Finite]`
+guard ensures that `Set.ncard` counts a finite family rather than returning `0` on an infinite
+family of independent sets. -/
+-- Finiteness restricts the public domain; `ncard` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def indepCount {α : Type*} (M : Matroid α) [M.Finite] (k : ℕ) : ℕ :=
   {I : Set α | M.Indep I ∧ I.encard = k}.ncard
 
-/-- Every matroid has exactly one `0`-element independent set (the empty set). -/
-@[simp] theorem indepCount_zero {α : Type*} (M : Matroid α) : M.indepCount 0 = 1 := by
+/-- Every finite matroid has exactly one `0`-element independent set (the empty set). -/
+@[simp] theorem indepCount_zero {α : Type*} (M : Matroid α) [M.Finite] : M.indepCount 0 = 1 := by
   have hset : {I : Set α | M.Indep I ∧ I.encard = (0 : ℕ)} = {∅} := by
     ext I
     simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, Nat.cast_zero, Set.encard_eq_zero]
@@ -180,9 +185,13 @@ end Matroid
 namespace SimpleGraph
 
 /-- The number `τ_k(G)` of `k`-edge acyclic spanning subgraphs (spanning forests with `k` edges)
-of a simple graph `G`. Unlike maximal spanning forests (`Maximal (fun H => H ≤ G ∧ H.IsAcyclic)`
-as in Kruskal's algorithm), this counts all acyclic spanning subgraphs `H ≤ G` with `k` edges. -/
-@[expose] noncomputable def spanningForestCount {V : Type*} (G : SimpleGraph V) (k : ℕ) : ℕ :=
+of a finite simple graph `G`. Unlike maximal spanning forests
+(`Maximal (fun H => H ≤ G ∧ H.IsAcyclic)` as in Kruskal's algorithm), this counts all acyclic
+spanning subgraphs `H ≤ G` with `k` edges. The `[Finite V]` guard ensures that `Set.ncard` counts a
+finite family rather than returning `0` on an infinite family. -/
+-- Finiteness restricts the public domain; `ncard` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def spanningForestCount {V : Type*} [Finite V] (G : SimpleGraph V) (k : ℕ) : ℕ :=
   {H : SimpleGraph V | H ≤ G ∧ H.IsAcyclic ∧ H.edgeSet.encard = k}.ncard
 
 /-- The number of `k`-edge acyclic spanning subgraphs of `G` equals the number of `k`-element

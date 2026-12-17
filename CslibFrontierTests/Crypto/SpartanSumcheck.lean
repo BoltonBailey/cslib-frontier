@@ -47,6 +47,7 @@ noncomputable def mleDirectPCS (F : Type) [CommRing F] (s : ℕ) :
 private lemma mleDirectPCS_evalComplete (F : Type) [CommRing F] (s : ℕ) :
     (mleDirectPCS F s).EvalComplete := by
   intro p _ z hp
+  refine ⟨rfl, ?_⟩
   simp only [mleDirectPCS, decide_eq_true_eq]
   exact ⟨hp, trivial⟩
 

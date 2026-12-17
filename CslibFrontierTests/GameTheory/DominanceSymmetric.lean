@@ -11,7 +11,7 @@ public import CslibFrontier.GameTheory.Bimatrix.Symmetric
 public import CslibFrontier.GameTheory.Strategic.ApproxNash
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Dominance
-import Mathlib.Data.Fintype.BigOperators
+public import CslibFrontier.GameTheory.Strategic.RegretMatching
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -45,10 +45,13 @@ Nonvacuous checked examples exercising `Strategic.Dominance`, `Strategic.ApproxN
 5. **Equilibrium-correspondence step of [Papadimitriou2007], Theorem 2.4 (`symmReduction`)**:
    equilibrium lift and recovery on shifted Matching Pennies (`1 ≤ A, B`), and
    `exists_addConst_symmReduction` on signed Matching Pennies (`±1`).
-6. **Mixed-strategy `ε`-dominance (`mixedDomGame`), [vonStengel2007] `(3.7)`, and unnormalized
-   Exercise 1.6**: action `2` is `1`-strictly dominated by `(1/2, 1/2, 0)` while undominated by
-   any pure action; symmetric equilibria of `[[3, 3, 0], [4, 0, 1], [0, 4, 5]]`; and
-   `exists_uniformMultiset_isApproxNash_of_nonneg` on unnormalized `[0, 3]` payoffs.
+6. **Mixed-strategy `ε`-dominance (`mixedDomGame`), regret-matching decay, [vonStengel2007]
+   `(3.7)`, and unnormalized Exercise 1.6**: action `2` is `1`-strictly dominated by
+   `(1/2, 1/2, 0)` while undominated by any pure action, with joint-distribution and coupled
+   internal regret-matching Theorem 4.13 decay on both `pd` (pure dominator bridged to mixed) and
+   `mixedDomGame` (strictly mixed dominator); symmetric equilibria of
+   `[[3, 3, 0], [4, 0, 1], [0, 4, 5]]`; and `exists_uniformMultiset_isApproxNash_of_nonneg` on
+   unnormalized `[0, 3]` payoffs.
 -/
 
 public section
@@ -199,6 +202,74 @@ theorem mixedDomGame_swapRegret_decay {p : ℕ → Fin 2 → Fin 3 → ℝ}
   have h := mixedDomGame.timeAverage_weight_isEpsStrictlyDominatedMixed_le hT hp zero_lt_one hR
     mixedDomGame_isEpsStrictlyDominatedMixed
   simpa only [one_mul] using h
+
+/-- Action `2` in `mixedDomGame` is not `1`-strictly dominated by any pure strategy, witnessing
+that `IsEpsStrictlyDominatedMixed` strictly generalizes pure `IsEpsStrictlyDominated`. -/
+theorem mixedDomGame_not_isEpsStrictlyDominated :
+    ¬ mixedDomGame.IsEpsStrictlyDominated 1 0 (2 : Fin 3) :=
+  fun h => mixedDomGame_not_pure_dominated (h.isStrictlyDominated zero_lt_one)
+
+/-- Joint-distribution Theorem 4.13 on `pd`, bridging pure `IsEpsStrictlyDominated` to
+`IsEpsStrictlyDominatedMixed`. -/
+theorem pd_dist_swapRegret_cooperate_decay
+    {σ : ℕ → Convexity.StdSimplex ℝ (Fin 2 → Bool)} {T : ℕ} (hT : 0 < T) {R : ℝ}
+    (hR : ∀ δ : Bool → Bool,
+      ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * pd.cost 0 s)
+        ≤ ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * pd.cost 0 (update s 0 (δ (s 0)))) + R) :
+    (∑ t ∈ range T,
+        (σ t).weights.sum (fun s w => w * if s 0 ∈ ({false} : Finset Bool) then 1 else 0)) /
+      (T : ℝ) ≤ R / T := by
+  have h := pd.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le hT zero_lt_one hR {false}
+    (fun a ha => by
+      rw [mem_singleton.mp ha]
+      exact (pd_cooperate_isEpsStrictlyDominated 0).isEpsStrictlyDominatedMixed)
+  simpa only [one_mul] using h
+
+/-- Joint-distribution Theorem 4.13 on `mixedDomGame` for a strictly mixed dominator. -/
+theorem mixedDomGame_dist_swapRegret_decay
+    {σ : ℕ → Convexity.StdSimplex ℝ (Fin 2 → Fin 3)} {T : ℕ} (hT : 0 < T) {R : ℝ}
+    (hR : ∀ δ : Fin 3 → Fin 3,
+      ∑ t ∈ range T, (σ t).weights.sum (fun s w => w * mixedDomGame.cost 0 s)
+        ≤ ∑ t ∈ range T,
+            (σ t).weights.sum (fun s w => w * mixedDomGame.cost 0 (update s 0 (δ (s 0)))) + R) :
+    (∑ t ∈ range T,
+        (σ t).weights.sum (fun s w => w * if s 0 ∈ ({(2 : Fin 3)} : Finset (Fin 3)) then 1 else 0))
+      / (T : ℝ) ≤ R / T := by
+  have h := mixedDomGame.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le hT zero_lt_one
+    hR {2} (fun a ha => by rw [mem_singleton.mp ha]; exact mixedDomGame_isEpsStrictlyDominatedMixed)
+  simpa only [one_mul] using h
+
+/-- Coupled internal regret-matching Theorem 4.13 decay on `pd` (pure dominator bridged via
+`IsEpsStrictlyDominated.isEpsStrictlyDominatedMixed`). -/
+theorem pd_intRegretMatching_cooperate_decay (i : Fin 2) {T : ℕ} (hT : 0 < T) :
+    (∑ t ∈ range T, pd.intRegretMatchingDynamics t i false) / (T : ℝ) ≤
+      18 * Real.sqrt (2 / (T : ℝ)) := by
+  have hc : ∀ (j : Fin 2) (s : Fin 2 → Bool), |pd.cost j s| ≤ 9 := fun j s => by
+    rw [pd_profile_eq s]
+    fin_cases j <;> cases s 0 <;> cases s 1 <;> norm_num [pd]
+  have hbd := pd.intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le
+    (M := 9) (by norm_num) hc hT zero_lt_one {false}
+    (fun a ha => by
+      rw [mem_singleton.mp ha]
+      exact (pd_cooperate_isEpsStrictlyDominated i).isEpsStrictlyDominatedMixed)
+  simpa only [sum_singleton, Fintype.card_bool, div_one] using hbd.trans_eq (by norm_num)
+
+/-- Coupled internal regret-matching Theorem 4.13 decay on `mixedDomGame` (strictly mixed
+dominator). -/
+theorem mixedDomGame_intRegretMatching_decay {T : ℕ} (hT : 0 < T) :
+    (∑ t ∈ range T, mixedDomGame.intRegretMatchingDynamics t 0 (2 : Fin 3)) / (T : ℝ) ≤
+      12 * Real.sqrt (6 / (T : ℝ)) := by
+  have hc : ∀ (j : Fin 2) (s : Fin 2 → Fin 3), |mixedDomGame.cost j s| ≤ 6 := fun j s => by
+    have h0 : s 0 = 0 ∨ s 0 = 1 ∨ s 0 = 2 := by generalize s 0 = x; fin_cases x <;> decide
+    have h1 : s 1 = 0 ∨ s 1 = 1 ∨ s 1 = 2 := by generalize s 1 = y; fin_cases y <;> decide
+    fin_cases j
+    · rcases h0 with h0 | h0 | h0 <;> rcases h1 with h1 | h1 | h1 <;>
+        norm_num [mixedDomGame, h0, h1]
+    · norm_num [mixedDomGame]
+  have hbd := mixedDomGame.intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le
+    (M := 6) (by norm_num) hc hT zero_lt_one {2}
+    (fun a ha => by rw [mem_singleton.mp ha]; exact mixedDomGame_isEpsStrictlyDominatedMixed)
+  simpa only [sum_singleton, Fintype.card_fin, div_one] using hbd.trans_eq (by norm_num)
 
 /-! ### 2. Order-dependence and simultaneous limit of `IDoWDS` on a `2 × 2` game -/
 

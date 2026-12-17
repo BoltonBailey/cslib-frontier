@@ -169,10 +169,69 @@ example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
   hDL.eufCma_schnorrNativeROMScheme polynomiallyBounded_bertrandPrime (width := fun n => n)
     (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
 
-/-! ### Schnorr Fiat–Shamir NIZK adaptive simulation-extractability clients -/
+/-! ### Schnorr Fiat–Shamir NIZK adaptive extraction clients -/
 
--- Over decodable Schnorr groups, both asymptotic NIZK simulation-extractability steps apply in
--- `module` mode to the concrete `IsOraclePPT` adaptive word prover `nativeForger`.
+-- An adaptive prover that asks the witness-free simulator oracle directly for a simulated proof on
+-- the challenge public key `pk` (supplying no witness), hashes `pk`, and outputs both slices.
+private def witnessFreeSimProver (_ : ℕ) (pk : List Bool) :
+    FunctionOracleComp Bool (List Bool × List Bool) := do
+  let sim ← List.take 1 <$> ProbOracleComp.query (false, pk)
+  let digest ← List.take 3 <$> ProbOracleComp.query (true, pk)
+  return (pk, sim ++ digest)
+
+private theorem witnessFreeSimProver_ppt :
+    IsOraclePPT (encProd encBits encBits) witnessFreeSimProver := by
+  unfold IsOraclePPT witnessFreeSimProver
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  apply IsOraclePPTOn.bind_with (middle := encBits)
+  · fun_prop
+  fun_prop
+
+-- Regression: for every `DecodablePrimeOrderGroupFamily`, querying `schnorrNIZKSimHandler` on the
+-- bare generator word `gW` (with no witness supplied) always returns a `true`-tagged simulated
+-- proof `(t, z)` verifying against the newly programmed cache entry at `(g, some t)` and logs
+-- `(g, some t)` in `proved`, whereas `schnorrNIZKRealHandler` rejects `(0, gW)` with `[]` and
+-- unchanged state.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
+    (respLaw : PMF (ZMod (F.order d)))
+    (cache : List ((F.Carrier d × Option (F.Carrier d)) × BitString m))
+    (proved : List (F.Carrier d × Option (F.Carrier d))) :
+    let g := F.generator d
+    let gW := F.encode d g
+    (∀ reply cache' proved',
+      (reply, (cache', proved')) ∈
+        (F.schnorrNIZKSimHandler d m respLaw (false, gW) (cache, proved)).support →
+      ∃ c z,
+        let t := z • g - (ofBits (List.ofFn c) : ZMod (F.order d)) • g
+        reply = true :: encProd encBits encBits (F.encode d t, F.encScalar d z) ∧
+          cache' = ((g, some t), c) :: cache ∧
+          proved' = (g, some t) :: proved ∧
+          F.encodeSchnorrVerify d gW (F.encode d t) (List.ofFn c) (F.encScalar d z) = true) ∧
+      F.schnorrNIZKRealHandler d m respLaw (false, encProd encBits encBits ([], gW))
+          (cache, proved) =
+        PMF.pure ([], (cache, proved)) := by
+  intro g gW
+  refine ⟨?_, ?_⟩
+  · intro reply cache' proved' hmem
+    simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKSimHandler, gW, F.decode_encode,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmem
+    obtain ⟨c, -, z, -, heq⟩ := hmem
+    obtain ⟨rfl, rfl, rfl⟩ := by simpa only [Prod.mk.injEq] using heq
+    refine ⟨c, z, rfl, rfl, rfl, ?_⟩
+    rw [F.encodeSchnorrVerify_eq_true_iff]
+    have hof : (ofBits (F.encScalar d z) : ZMod (F.order d)) = z := by
+      have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+      simp [PrimeOrderGroupFamily.encScalar, ofBits, Nat.foldr_bit_bits]
+    simp [g, hof]
+  · have hne : ((ofBits ([] : List Bool) : ZMod (F.order d)) • F.generator d) ≠ F.generator d := by
+      simpa [ofBits] using (F.generator_ne_zero d).symm
+    simp only [DecodablePrimeOrderGroupFamily.schnorrNIZKRealHandler, gW, g, Decoder.decode_enc,
+      F.decode_encode, hne, decide_false, Bool.false_eq_true, ↓reduceIte]
+
+-- Over decodable Schnorr groups, both witness-gated real-prove extraction and witness-free
+-- adaptive simulation-extractability asymptotic steps apply in `module` mode.
 example (description : ℕ → schnorrDecodableGroups.Desc)
     (hdescription :
       PolynomiallyBounded fun n => (schnorrDecodableGroups.encDesc (description n)).length)
@@ -183,13 +242,25 @@ example (description : ℕ → schnorrDecodableGroups.Desc)
           (nativeForger n))) ∧
       Negligible (fun n => Game.succProbability
         (schnorrDecodableGroups.schnorrNativeNIZKRealExtGame n (description n) n
-          (nativeForger n))) :=
+          (nativeForger n))) ∧
+      Negligible (fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKSimExtGameOn n (description n) n
+          (witnessFreeSimProver n))) ∧
+      Negligible (fun n => Game.succProbability
+        (schnorrDecodableGroups.schnorrNativeNIZKSimExtGame n (description n) n
+          (witnessFreeSimProver n))) :=
   ⟨DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKRealExtGameOn hDL
       hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
       nativeForger_ppt,
     DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKRealExtGame hDL
       hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
-      nativeForger_ppt⟩
+      nativeForger_ppt,
+    DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKSimExtGameOn hDL
+      hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
+      witnessFreeSimProver_ppt,
+    DecodablePrimeOrderGroupFamily.DiscreteLog.negligible_schnorrNativeNIZKSimExtGame hDL
+      hdescription (width := fun n => n) (by fun_prop) hwq negligible_one_div_two_pow
+      witnessFreeSimProver_ppt⟩
 
 end CslibFrontierTests.Crypto.SchnorrSecurity
 

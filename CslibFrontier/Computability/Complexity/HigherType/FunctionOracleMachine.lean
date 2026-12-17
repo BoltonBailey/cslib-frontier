@@ -29,8 +29,13 @@ During execution, internal transitions charge current and successor encoding len
 oracle query `arg` returning `ans = f arg` incurs the output-length-dependent charge `ans.size + 1`
 together with the query and state encoding lengths. This operational cost model is bounded within a
 second-order polynomial `Cslib.Complexity.HigherType.SecondOrderPoly` evaluated at `(|f|, |x|)` and
-implies a second-order polynomial bound on summed multi-tape Turing step counts plus oracle answer
-lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly`).
+implies a second-order polynomial upper bound on the summed macro-step multi-tape Turing subroutine
+execution time (for certified `Turing.MultiTapeTM` realizations extracted from `init_poly`,
+`step_poly`, and `resume_poly`) plus query-writing, inter-subroutine tape-copying, and
+output-length-dependent oracle charges
+(`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly`). Compiling a
+`FunctionOracleMachine` into a single canonical `Turing.MultiTapeMachine` and proving a two-way
+equivalence with arbitrary multi-tape oracle Turing machines are outside the scope of this module.
 
 ## Main definitions
 
@@ -44,9 +49,12 @@ lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly
   `Cslib.Complexity.HigherType.FunctionOracleMachine.run`: clocked operational execution.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost`: type-2 computation within a
   second-order polynomial cost bound `P(|f|, |x|)`.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingStepCharge`,
-  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`: single-step and summed
-  multi-tape Turing step count plus output-length-dependent oracle charges along a run.
+* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingInitCharge`,
+  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingStepCharge`,
+  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`,
+  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingTotalCost`: initialization,
+  single-transition, and summed macro-step multi-tape Turing subroutine costs plus query-writing,
+  inter-subroutine tape-copying, and output-length-dependent oracle charges along a run.
 
 ## Main results
 
@@ -56,9 +64,13 @@ lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly
   fuel `P(|f|, |x|)` suffices to halt within the same cost bound.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost.dynamic_bound`: dynamic
   first-order polynomial cost bound in terms of the maximum oracle answer length seen so far.
+* `Cslib.Complexity.HigherType.FunctionOracleMachine.cost_le_turingTotalCost`,
+  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingTotalCost_eq_of_halted`: domination of
+  operational run cost by macro-step subroutine cost and stabilization after halting.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost`:
-  second-order polynomial upper bound on summed multi-tape Turing execution time plus oracle answer
-  charges (`exists_turingTime_secondOrderPoly`).
+  certified `Turing.MultiTapeTM` time/space bounds from `init_poly`, `step_poly`, and `resume_poly`
+  whose total macro-step subroutine cost dominates the operational cost and is bounded above by an
+  explicit `SecondOrderPoly` (`exists_turingTime_secondOrderPoly`).
 
 ## References
 
@@ -609,21 +621,38 @@ theorem ComputesInCost.dynamic_bound {M : FunctionOracleMachine State}
         P.eval_mono_oracle monotone_const hlen x.size
     _ ≤ c * (max maxAns x.size + 1) ^ d := hP maxAns x.size
 
-/-- Single-transition multi-tape Turing step charge plus output-length-dependent oracle cost
-`(f arg).size + 1` with respect to transition and resumption time bounds `tStep` and `tResume`. -/
+/-- Initialization charge for executing `M.init` on `x` under a multi-tape Turing time bound
+`tInit`: the `tInit x.size` subroutine steps plus input-length and initial-state transfer overhead
+`x.size + (M.encState (M.init x)).length + 1`. -/
+@[expose] def turingInitCharge (M : FunctionOracleMachine State) (tInit : ℕ → ℕ) (x : ℕ) : ℕ :=
+  tInit x.size + x.size + (M.encState (M.init x)).length + 1
+
+/-- Single-transition macro-step charge for `M` under transition and resumption multi-tape Turing
+time bounds `tStep` and `tResume`. Halted states incur `0`; active transitions charge `tStep` on
+the encoded state length plus inter-subroutine state-copying and output-handoff overhead, and
+`.query arg r` additionally charges query writing (`arg.size`), output-length-dependent oracle
+reply reading (`(f arg).size + 1`, which dominates `max 1 (f arg).size`), framing `(r, f arg)`
+into `encProd M.encState encNat`, `tResume` on that pair encoding, and copying the resumed state.
+-/
 @[expose] def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) (rs : RunState State) : ℕ :=
   match rs.current with
   | .inr _ => 0
   | .inl s =>
+    let slen := (M.encState s).length
     match M.step s with
-    | .halt _ | .compute _ => tStep (M.encState s).length + 1
+    | .halt out => tStep slen + slen + out.size + 1
+    | .compute next => tStep slen + slen + (M.encState next).length + 1
     | .query arg r =>
-      tStep (M.encState s).length + ((f arg).size + 1) +
-        tResume (encProd M.encState encNat (r, f arg)).length + 1
+      let ans := f arg
+      let next := M.resume r ans
+      let pairLen := (encProd M.encState encNat (r, ans)).length
+      tStep slen + slen + arg.size + (ans.size + 1) + pairLen +
+        tResume pairLen + (M.encState next).length + 1
 
-/-- Summed multi-tape Turing step cost plus output-length-dependent oracle charges along `fuel`
-transitions of `M` from `rs`. -/
+/-- Summed macro-step multi-tape Turing subroutine execution cost plus query-writing,
+inter-subroutine tape-copying, and output-length-dependent oracle charges along `fuel` transitions
+of `M` from `rs`. -/
 @[expose] def turingCostFrom (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) : ℕ → RunState State → ℕ
   | 0, _ => 0
@@ -631,23 +660,101 @@ transitions of `M` from `rs`. -/
     M.turingStepCharge tStep tResume f rs +
       M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs)
 
+/-- Total macro-step multi-tape Turing subroutine cost for `fuel` transitions of `M` on `(f, x)`:
+the initialization charge `turingInitCharge` plus `turingCostFrom` starting from
+`initialRunState x`. -/
+@[expose] def turingTotalCost (M : FunctionOracleMachine State)
+    (tInit tStep tResume : ℕ → ℕ) (f : ℕ → ℕ) (fuel x : ℕ) : ℕ :=
+  M.turingInitCharge tInit x + M.turingCostFrom tStep tResume f fuel (M.initialRunState x)
+
 @[simp]
 theorem turingStepCharge_halted (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) {rs : RunState State} {out : ℕ} (h : rs.current = .inr out) :
     M.turingStepCharge tStep tResume f rs = 0 := by
   simp only [turingStepCharge, h]
 
-@[simp]
+@[simp, scoped grind =]
 theorem turingCostFrom_zero (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) (rs : RunState State) :
     M.turingCostFrom tStep tResume f 0 rs = 0 := rfl
 
-@[simp]
+@[simp, scoped grind =]
 theorem turingCostFrom_succ (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) (fuel : ℕ) (rs : RunState State) :
     M.turingCostFrom tStep tResume f (fuel + 1) rs =
       M.turingStepCharge tStep tResume f rs +
         M.turingCostFrom tStep tResume f fuel (M.stepRunState f rs) := rfl
+
+private theorem turingCostFrom_add (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) (a b : ℕ) (rs : RunState State) :
+    M.turingCostFrom tStep tResume f (a + b) rs =
+      M.turingCostFrom tStep tResume f a rs +
+        M.turingCostFrom tStep tResume f b (M.runFrom f a rs) := by
+  induction a generalizing rs with
+  | zero => simp
+  | succ a ih =>
+    rw [Nat.succ_add, turingCostFrom_succ, turingCostFrom_succ, ih, M.runFrom_succ',
+      Nat.add_assoc]
+
+private theorem turingCostFrom_halted (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) (fuel : ℕ) {rs : RunState State} {out : ℕ} (h : rs.current = .inr out) :
+    M.turingCostFrom tStep tResume f fuel rs = 0 := by
+  induction fuel with
+  | zero => rfl
+  | succ k ih =>
+    rw [turingCostFrom_succ, M.turingStepCharge_halted tStep tResume f h,
+      M.stepRunState_halted f h, ih, Nat.zero_add]
+
+/-- Once `M` has halted, additional fuel adds zero macro-step subroutine cost. -/
+theorem turingTotalCost_eq_of_halted (M : FunctionOracleMachine State)
+    (tInit tStep tResume : ℕ → ℕ) (f : ℕ → ℕ) {x fuel₁ fuel₂ out : ℕ}
+    (h₁ : (M.run f fuel₁ x).current = .inr out) (hle : fuel₁ ≤ fuel₂) :
+    M.turingTotalCost tInit tStep tResume f fuel₂ x =
+      M.turingTotalCost tInit tStep tResume f fuel₁ x := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hle
+  rw [turingTotalCost, turingTotalCost, M.turingCostFrom_add, ← run,
+    M.turingCostFrom_halted tStep tResume f k h₁, Nat.add_zero]
+
+private theorem cost_stepRunState_le (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+    (f : ℕ → ℕ) (rs : RunState State) :
+    (M.stepRunState f rs).cost ≤ rs.cost + M.turingStepCharge tStep tResume f rs := by
+  cases hcur : rs.current with
+  | inr _ =>
+    rw [stepRunState_halted M f hcur, turingStepCharge_halted M tStep tResume f hcur]
+    omega
+  | inl s =>
+    cases hact : M.step s with
+    | halt out =>
+      rw [stepRunState_halt M f hcur hact]
+      simp only [turingStepCharge, hcur, hact]
+      omega
+    | compute next =>
+      rw [stepRunState_compute M f hcur hact]
+      simp only [turingStepCharge, hcur, hact]
+      omega
+    | query arg r =>
+      rw [stepRunState_query M f hcur hact]
+      simp only [turingStepCharge, hcur, hact, length_encProd, encNat_apply,
+        Nat.size_eq_bits_len]
+      omega
+
+/-- The macro-step subroutine cost dominates the operational run cost at every step. -/
+theorem cost_le_turingTotalCost (M : FunctionOracleMachine State)
+    (tInit tStep tResume : ℕ → ℕ) (f : ℕ → ℕ) (fuel x : ℕ) :
+    (M.run f fuel x).cost ≤ M.turingTotalCost tInit tStep tResume f fuel x := by
+  have hfrom : ∀ rs, (M.runFrom f fuel rs).cost ≤
+      rs.cost + M.turingCostFrom tStep tResume f fuel rs := by
+    induction fuel with
+    | zero => intro rs; simp
+    | succ k ih =>
+      intro rs
+      rw [runFrom_succ', turingCostFrom_succ]
+      have hstep := M.cost_stepRunState_le tStep tResume f rs
+      have hk := ih (M.stepRunState f rs)
+      omega
+  have h0 := hfrom (M.initialRunState x)
+  dsimp only [run, turingTotalCost, turingInitCharge, initialRunState] at h0 ⊢
+  omega
 
 private theorem poly_at_le_pow {t : ℕ → ℕ} {c d n U D : ℕ}
     (ht : ∀ m, t m ≤ c * (m + 1) ^ d) (hn : n + 1 ≤ U) (hU : 1 ≤ U) (hd : d ≤ D) :
@@ -663,73 +770,101 @@ private theorem turingStepCharge_le_of_halted_at {M : FunctionOracleMachine Stat
     {f : ℕ → ℕ} {x B out k : ℕ}
     (hhalt : (M.run f B x).current = .inr out) (hcostB : (M.run f B x).cost ≤ B) (hk : k ≤ B) :
     M.turingStepCharge tStep tResume f (M.run f k x) ≤
-      (cS + cR + 3) * (3 * B + 2) ^ (max dS dR + 1) := by
+      (cS + cR + 1) * (3 * B + 2) ^ (max dS dR + 1) := by
   set D := max dS dR + 1
   set U := 3 * B + 2
   have hU1 : 1 ≤ U := by omega
   have hUpow : U ≤ U ^ D := by
     simpa only [pow_one] using Nat.pow_le_pow_right hU1 (Nat.succ_pos (max dS dR))
+  have hsum : cS * U ^ D + cR * U ^ D + U ^ D = (cS + cR + 1) * U ^ D := by ring
   cases hcur : (M.run f k x).current with
   | inr _ => simp only [turingStepCharge, hcur, Nat.zero_le]
   | inl s =>
+    have hk1 : k + 1 ≤ B := Nat.lt_of_le_of_ne hk fun h => by
+      subst h
+      rw [hhalt] at hcur
+      cases hcur
+    have hnext : (M.stepRunState f (M.run f k x)).cost ≤ B := by
+      rw [← M.run_succ f k x]
+      exact (M.cost_mono_runFrom f hk1 (M.initialRunState x)).trans hcostB
     have hs_le : (M.encState s).length ≤ B :=
       (M.state_length_le_cost f hcur).trans
         ((M.cost_mono_runFrom f hk (M.initialRunState x)).trans hcostB)
     have hS_le : tStep (M.encState s).length ≤ cS * U ^ D :=
       poly_at_le_pow hS (by omega) hU1 (Nat.le_succ_of_le (le_max_left dS dR))
-    have hnonquery : tStep (M.encState s).length + 1 ≤ (cS + cR + 3) * U ^ D := by
-      calc tStep (M.encState s).length + 1
-          ≤ cS * U ^ D + U ^ D := Nat.add_le_add hS_le (by omega)
-        _ = (cS + 1) * U ^ D := by ring
-        _ ≤ (cS + cR + 3) * U ^ D := Nat.mul_le_mul_right _ (by omega)
     cases hact : M.step s with
-    | halt _ => simpa only [turingStepCharge, hcur, hact] using hnonquery
-    | compute _ => simpa only [turingStepCharge, hcur, hact] using hnonquery
-    | query arg r =>
+    | halt out' =>
+      rw [stepRunState_halt M f hcur hact] at hnext
       simp only [turingStepCharge, hcur, hact]
-      have hk1 : k + 1 ≤ B :=
-        Nat.lt_of_le_of_ne hk fun h => by subst h; rw [hhalt] at hcur; cases hcur
-      have hnext : (M.run f (k + 1) x).cost ≤ B :=
-        (M.cost_mono_runFrom f hk1 (M.initialRunState x)).trans hcostB
-      have hstep : (M.encState r).length + (f arg).size + 1 ≤ (M.run f (k + 1) x).cost := by
-        rw [run_succ, stepRunState_query M f hcur hact]; dsimp only; omega
-      have hpair : (encProd M.encState encNat (r, f arg)).length + 1 ≤ U := by
-        rw [length_encProd, encNat_apply, Nat.size_eq_bits_len]; dsimp only; omega
+      dsimp only at hnext
+      omega
+    | compute next =>
+      rw [stepRunState_compute M f hcur hact] at hnext
+      simp only [turingStepCharge, hcur, hact]
+      dsimp only at hnext
+      omega
+    | query arg r =>
+      rw [stepRunState_query M f hcur hact] at hnext
+      simp only [turingStepCharge, hcur, hact]
+      dsimp only at hnext
+      have hpair_len : (encProd M.encState encNat (r, f arg)).length =
+          2 * (M.encState r).length + 1 + (f arg).size := by
+        rw [length_encProd, encNat_apply, Nat.size_eq_bits_len]
       have hR_le : tResume (encProd M.encState encNat (r, f arg)).length ≤ cR * U ^ D :=
-        poly_at_le_pow hR hpair hU1 (Nat.le_succ_of_le (le_max_right dS dR))
-      calc tStep (M.encState s).length + ((f arg).size + 1) +
-            tResume (encProd M.encState encNat (r, f arg)).length + 1
-          ≤ cS * U ^ D + U ^ D + cR * U ^ D + U ^ D := by omega
-        _ = (cS + cR + 2) * U ^ D := by ring
-        _ ≤ (cS + cR + 3) * U ^ D := Nat.mul_le_mul_right _ (by omega)
+        poly_at_le_pow hR (by omega) hU1 (Nat.le_succ_of_le (le_max_right dS dR))
+      omega
 
-/-- **Multi-tape Turing time equivalence**: if `M` computes `Φ` within second-order polynomial
-operational cost `P`, then for any polynomially bounded multi-tape Turing time functions
-`tInit`, `tStep`, `tResume` (such as those certifying `M.init_poly`, `M.step_poly`,
-`M.resume_poly`), the total summed Turing execution time plus oracle output-length charges
-`(f q).size + 1` along the halting run is bounded by an explicit `SecondOrderPoly`. -/
+/-- **Subroutine multi-tape Turing cost upper bound**: if `M` computes `Φ` within second-order
+polynomial operational cost `P`, then the polynomial-time multi-tape Turing certificates
+`M.init_poly`, `M.step_poly`, and `M.resume_poly` yield certified time and space bounds
+`(tInit, sInit)`, `(tStep, sStep)`, and `(tResume, sResume)` together with an explicit
+`SecondOrderPoly` `Q` such that on every oracle `f` and input `x`, running `M` at fuel
+`B = P(|f|, |x|)` halts with `Φ f x` and its total macro-step subroutine cost `turingTotalCost`
+(summing the certified `MultiTapeTM` subroutine time bounds, query-writing, inter-subroutine
+tape-copying, and output-length-dependent oracle charges) dominates the operational cost
+`(M.run f B x).cost` and is bounded above by `Q(|f|, |x|)`.
+
+This theorem bounds the macro-step sum of the three certified `Turing.MultiTapeTM` subroutines plus
+transfer and oracle charges; it does not compile `M` into a single canonical
+`Turing.MultiTapeMachine` or establish a converse reduction from arbitrary multi-tape oracle Turing
+machines. -/
 theorem ComputesInCost.exists_turingTime_secondOrderPoly {M : FunctionOracleMachine State}
     {Φ : (ℕ → ℕ) → ℕ → ℕ} {P : SecondOrderPoly}
-    (hM : M.ComputesInCost Φ P)
-    {tInit tStep tResume : ℕ → ℕ}
-    (hInit : Cslib.PolynomiallyBounded tInit)
-    (hStep : Cslib.PolynomiallyBounded tStep)
-    (hResume : Cslib.PolynomiallyBounded tResume) :
-    ∃ Q : SecondOrderPoly, ∀ f x,
-      let B := P.eval (oracleLength f) x.size
-      tInit x.size + M.turingCostFrom tStep tResume f B (M.initialRunState x) ≤
-        Q.eval (oracleLength f) x.size := by
-  obtain ⟨cI, dI, hI⟩ := Cslib.polynomiallyBounded_iff_le.mp hInit
-  obtain ⟨cS, dS, hS⟩ := Cslib.polynomiallyBounded_iff_le.mp hStep
-  obtain ⟨cR, dR, hR⟩ := Cslib.polynomiallyBounded_iff_le.mp hResume
-  set C := cS + cR + 3
+    (hM : M.ComputesInCost Φ P) :
+    ∃ (tInit sInit tStep sStep tResume sResume : ℕ → ℕ) (Q : SecondOrderPoly),
+      Cslib.PolynomiallyBounded tInit ∧
+      Cslib.PolynomiallyBounded sInit ∧
+      Cslib.PolynomiallyBounded tStep ∧
+      Cslib.PolynomiallyBounded sStep ∧
+      Cslib.PolynomiallyBounded tResume ∧
+      Cslib.PolynomiallyBounded sResume ∧
+      ComputableInTimeAndSpaceOfLength M.init encNat M.encState tInit sInit ∧
+      ComputableInTimeAndSpaceOfLength M.step M.encState (encOracleAction M.encState)
+        tStep sStep ∧
+      ComputableInTimeAndSpaceOfLength (fun p : State × ℕ => M.resume p.1 p.2)
+        (encProd M.encState encNat) M.encState tResume sResume ∧
+      ∀ f x,
+        let B := P.eval (oracleLength f) x.size
+        (M.run f B x).current = .inr (Φ f x) ∧
+        (M.run f B x).cost ≤ M.turingTotalCost tInit tStep tResume f B x ∧
+        M.turingTotalCost tInit tStep tResume f B x ≤ Q.eval (oracleLength f) x.size := by
+  obtain ⟨tInit, sInit, htInit, hsInit, hInit⟩ := M.init_poly.exists_bounds
+  obtain ⟨tStep, sStep, htStep, hsStep, hStep⟩ := M.step_poly.exists_bounds
+  obtain ⟨tResume, sResume, htResume, hsResume, hResume⟩ := M.resume_poly.exists_bounds
+  obtain ⟨cI, dI, hI⟩ := Cslib.polynomiallyBounded_iff_le.mp htInit
+  obtain ⟨cS, dS, hS⟩ := Cslib.polynomiallyBounded_iff_le.mp htStep
+  obtain ⟨cR, dR, hR⟩ := Cslib.polynomiallyBounded_iff_le.mp htResume
+  set C := cS + cR + 1
   set D := max dS dR + 1
   let pInit : SecondOrderPoly := .mul (.const cI) (.pow (.add .var (.const 1)) dI)
   let pStep : SecondOrderPoly :=
     .mul (.const C) (.pow (.add (.mul (.const 3) P) (.const 2)) D)
-  refine ⟨.add pInit (.mul P pStep), fun f x => ?_⟩
+  refine ⟨tInit, sInit, tStep, sStep, tResume, sResume,
+    .add (.add pInit P) (.mul P pStep),
+    htInit, hsInit, htStep, hsStep, htResume, hsResume, hInit, hStep, hResume, fun f x => ?_⟩
   set B := P.eval (oracleLength f) x.size
   obtain ⟨hhalt, hcostB⟩ := (computesInCost_iff_run_at_bound M Φ P).mp hM f x
+  refine ⟨hhalt, M.cost_le_turingTotalCost tInit tStep tResume f B x, ?_⟩
   have hloop : ∀ m k, k + m = B →
       M.turingCostFrom tStep tResume f m (M.run f k x) ≤ m * (C * (3 * B + 2) ^ D) := by
     intro m
@@ -747,15 +882,20 @@ theorem ComputesInCost.exists_turingTime_secondOrderPoly {M : FunctionOracleMach
   have htotal : M.turingCostFrom tStep tResume f B (M.initialRunState x) ≤
       B * (C * (3 * B + 2) ^ D) := by
     simpa only [run, runFrom_zero] using hloop B 0 (Nat.zero_add B)
-  have hinit_le : tInit x.size ≤ pInit.eval (oracleLength f) x.size := by
-    simpa only [pInit, SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const,
-      SecondOrderPoly.eval_pow, SecondOrderPoly.eval_add, SecondOrderPoly.eval_var] using
-      hI x.size
+  have hinit_cost : (M.initialRunState x).cost ≤ B :=
+    (M.cost_mono_runFrom f (Nat.zero_le B) (M.initialRunState x)).trans hcostB
+  have hinit_le : M.turingInitCharge tInit x ≤ pInit.eval (oracleLength f) x.size + B := by
+    have hI' : tInit x.size ≤ pInit.eval (oracleLength f) x.size := by
+      simpa only [pInit, SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const,
+        SecondOrderPoly.eval_pow, SecondOrderPoly.eval_add, SecondOrderPoly.eval_var] using
+        hI x.size
+    dsimp only [turingInitCharge, initialRunState] at hinit_cost ⊢
+    omega
   have hmul_eq : B * (C * (3 * B + 2) ^ D) =
       (SecondOrderPoly.mul P pStep).eval (oracleLength f) x.size := by
     simp only [pStep, SecondOrderPoly.eval_mul, SecondOrderPoly.eval_const,
       SecondOrderPoly.eval_pow, SecondOrderPoly.eval_add, B]
-  rw [SecondOrderPoly.eval_add, ← hmul_eq]
+  rw [turingTotalCost, SecondOrderPoly.eval_add, SecondOrderPoly.eval_add, ← hmul_eq]
   exact Nat.add_le_add hinit_le htotal
 
 end FunctionOracleMachine

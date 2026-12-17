@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.NOF.ComplexDiscrepancy
+public import CslibFrontier.Computability.Communication.ViewProtocol.WeaklyUnbounded
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
@@ -26,7 +27,8 @@ import Mathlib.Tactic.Ring
 # Exact weakly unbounded-error NOF complexity of the generalized inner product
 
 For a `k`-party Boolean function `f : (∀ i, X i) → Bool`, `NOF.PublicCoin.ppComplexityFun f : ℝ≥0∞`
-is `⨅ { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at most `c` computing `f`
+specializes `ViewProtocol.PublicCoin.ppComplexityFun` to `NOF.view`: it is
+`⨅ { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at most `c` computing `f`
 with worst-case error at most `1 / 2 - γ` (`0 < γ ≤ 1 / 2`), taking value `⊤` when no such protocol
 exists. Pairing `NOF.discrepancy_gip_le_cos_pow` with
 `NOF.PublicCoin.Solves.two_mul_le_two_pow_mul_discrepancy` [BabaiNisanSzegedy1992; Jukna2012] gives
@@ -76,34 +78,13 @@ open scoped BigOperators ENNReal
 /-! ### Weakly unbounded-error public-coin NOF complexity -/
 
 /-- Weakly unbounded-error `k`-party public-coin NOF complexity of a Boolean function `f` in
-`ℝ≥0∞`: `PP_k^{NOF}(f) = ⨅ { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at
-most `c` solving `f` on all inputs with error at most `1 / 2 - γ` (`0 < γ ≤ 1 / 2`), returning `⊤`
-when no such protocol exists (e.g. non-constant `1`-party functions). -/
-@[expose] noncomputable def PublicCoin.ppComplexityFun
+`ℝ≥0∞`: specialization of `ViewProtocol.PublicCoin.ppComplexityFun` to `NOF.view`, giving
+`PP_k^{NOF}(f) = ⨅ { c + log₂ (1 / (2 γ)) }` over public-coin NOF protocols of depth at most `c`
+solving `f` on all inputs with error at most `1 / 2 - γ` (`0 < γ ≤ 1 / 2`), returning `⊤` when
+no such protocol exists (e.g. non-constant `1`-party functions). -/
+noncomputable abbrev PublicCoin.ppComplexityFun
     {ι : Type*} {X : ι → Type*} (f : (∀ i, X i) → Bool) : ℝ≥0∞ :=
-  ⨅ (c : ℕ) (γ : ℝ) (μ : PublicCoin X Bool)
-    (_ : 0 < γ) (_ : γ ≤ 1 / 2) (_ : μ.depth ≤ c)
-    (_ : μ.Solves (1 / 2 - γ) (fun x b => f x = b) Set.univ),
-    ENNReal.ofReal ((c : ℝ) + Real.logb 2 (1 / (2 * γ)))
-
-/-- Upper bound on `PP_k^{NOF}(f)` from any valid public-coin NOF protocol. -/
-theorem PublicCoin.ppComplexityFun_le {ι : Type*} {X : ι → Type*} {f : (∀ i, X i) → Bool}
-    {c : ℕ} {γ : ℝ} {μ : PublicCoin X Bool} (hγ : 0 < γ) (hγ1 : γ ≤ 1 / 2)
-    (hc : μ.depth ≤ c) (hμ : μ.Solves (1 / 2 - γ) (fun x b => f x = b) Set.univ) :
-    PublicCoin.ppComplexityFun f ≤ ENNReal.ofReal ((c : ℝ) + Real.logb 2 (1 / (2 * γ))) :=
-  iInf_le_of_le c <| iInf_le_of_le γ <| iInf_le_of_le μ <|
-    iInf_le_of_le hγ <| iInf_le_of_le hγ1 <| iInf_le_of_le hc <| iInf_le _ hμ
-
-/-- If no public-coin NOF protocol solves `f` with positive advantage `γ ∈ (0, 1 / 2]`, then
-`PP_k^{NOF}(f) = ⊤`. -/
-theorem PublicCoin.ppComplexityFun_eq_top_of_not_solvable
-    {ι : Type*} {X : ι → Type*} {f : (∀ i, X i) → Bool}
-    (h : ∀ (c : ℕ) (γ : ℝ) (μ : PublicCoin X Bool),
-      0 < γ → γ ≤ 1 / 2 → μ.depth ≤ c → ¬ μ.Solves (1 / 2 - γ) (fun x b => f x = b) Set.univ) :
-    PublicCoin.ppComplexityFun f = ⊤ :=
-  eq_top_iff.mpr <| le_iInf fun c => le_iInf fun γ => le_iInf fun μ =>
-    le_iInf fun hγ => le_iInf fun hγ1 => le_iInf fun hc => le_iInf fun hμ =>
-      (h c γ μ hγ hγ1 hc hμ).elim
+  ViewProtocol.PublicCoin.ppComplexityFun view f
 
 /-! ### Sharp `cos (π / 2 ^ k) ^ m` lower bounds for `NOF.gip` -/
 
@@ -509,9 +490,8 @@ end SimultaneousUpperBound
 theorem PublicCoin.mul_logb_sec_le_ppComplexityFun_gip {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
     ENNReal.ofReal ((m : ℝ) * Real.logb 2 (1 / Real.cos (Real.pi / (2 : ℝ) ^ k))) ≤
       PublicCoin.ppComplexityFun (gip : (Fin k → BitString m) → Bool) :=
-  le_iInf fun _ => le_iInf fun _ => le_iInf fun _ => le_iInf fun hγ =>
-    le_iInf fun _ => le_iInf fun hc => le_iInf fun hμ =>
-      ENNReal.ofReal_le_ofReal (PublicCoin.mul_logb_sec_le_add_of_solves_gip hk hγ hμ hc)
+  ViewProtocol.PublicCoin.le_ppComplexity_iff.mpr fun _ _ _ hγ _ hc hμ =>
+    ENNReal.ofReal_le_ofReal (PublicCoin.mul_logb_sec_le_add_of_solves_gip hk hγ hμ hc)
 
 /-- **Matching constructive upper bound on `PP_k^{NOF}(GIP_{k,m})`**: for all `k ≥ 2` and `m : ℕ`,
 `PP_k^{NOF}(GIP_{k,m}) ≤ (2 * k - 1) + m * log₂ (1 / cos (π / 2 ^ k))`. -/
@@ -532,7 +512,7 @@ theorem PublicCoin.ppComplexityFun_gip_le {k : ℕ} (hk : 2 ≤ k) (m : ℕ) :
     have h2 : Real.cos (Real.pi / (2 : ℝ) ^ k) ^ m ≤ 1 := pow_le_one₀ hcos.le (Real.cos_le_one _)
     calc γ₀ ≤ (1 / 2) * 1 := mul_le_mul h1 h2 (pow_nonneg hcos.le m) (by norm_num)
       _ = 1 / 2 := mul_one _
-  refine (PublicCoin.ppComplexityFun_le hγ₀_pos hγ₀_le hdepth₀ hsolves₀).trans
+  refine (ViewProtocol.PublicCoin.ppComplexity_le hγ₀_pos hγ₀_le hdepth₀ hsolves₀).trans
     (ENNReal.ofReal_le_ofReal ?_)
   have hinv : 1 / (2 * γ₀) = (2 : ℝ) ^ (k - 1) * (1 / Real.cos (Real.pi / (2 : ℝ) ^ k)) ^ m := by
     dsimp only [γ₀]

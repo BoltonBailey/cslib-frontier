@@ -63,13 +63,13 @@ polynomial time over Hadamard, NOT, CNOT and Toffoli. -/
 @[expose] def NQP (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ F : UniformCircuitFamily, ∀ a, a ∈ A ↔ 0 < F.acceptProb (enc a)}
 
-/-- Nondeterministic quantum polynomial time is the union of the polynomial gate bounds in
-`NQTIME`. -/
+/-- Nondeterministic quantum polynomial time is the union of the polynomial time-uniform classes
+`NQTIME[n ^ k]`. -/
 theorem NQP_eq_iUnion_NQTIME : NQP enc = ⋃ k : ℕ, NQTIME enc fun n => n ^ k := by
-  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_) (Set.iUnion_subset fun _ _ ⟨F, _, _, _, hF⟩ =>
+  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_) (Set.iUnion_subset fun _ _ ⟨F, _, hF⟩ =>
     ⟨F, hF⟩)
-  obtain ⟨d, c₁, c₂, hg⟩ := F.exists_polynomial_gate_bound
-  exact Set.mem_iUnion.mpr ⟨d, F, c₁, c₂, hg, hF⟩
+  obtain ⟨d, hd⟩ := F.exists_polynomial_timeUniform
+  exact Set.mem_iUnion.mpr ⟨d, F, hd, hF⟩
 
 /-- The nonzero acceptance probability of an elementary circuit detects a nonzero GapP
 numerator in the exact path sum. -/

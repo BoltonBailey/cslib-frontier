@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Complexity.HigherType.Type2PolyTime
 
 open Cslib.Complexity.HigherType in
 register_result "kapron-cook-function-oracle-machine-cost" where
-  title := "Deterministic function-oracle machine cost bounds and multi-tape Turing time \
-    equivalence"
+  title := "Deterministic function-oracle machine cost bounds and subroutine multi-tape Turing \
+    cost upper bound"
   topic := "computability"
   sources := [
     { paper := KapronCook1996, theorem := unverified, locator := unverified },
@@ -28,11 +28,16 @@ register_result "kapron-cook-function-oracle-machine-cost" where
   ]
   review := .recorded
   scope := "Formalizes deterministic function-oracle machines querying total oracles f : ℕ → ℕ \
-    with polynomial-time multi-tape Turing state transitions and output-length-dependent query \
-    charges bounded by a second-order polynomial P(|f|, |x|). Proves equivalence with clocked \
-    execution at fuel P(|f|, |x|), dynamic first-order polynomial cost bounds in the maximum \
-    oracle answer length seen so far, and second-order polynomial upper bounds on summed \
-    multi-tape Turing execution time plus oracle answer charges."
+    whose initialization, transition, and resumption maps are certified polynomial-time \
+    Turing.MultiTapeTM subroutines, with output-length-dependent operational query charges \
+    bounded by a second-order polynomial P(|f|, |x|). Proves equivalence with clocked execution \
+    at fuel P(|f|, |x|), dynamic first-order polynomial cost bounds in the maximum oracle answer \
+    length seen so far, and a second-order polynomial upper bound on the summed macro-step \
+    multi-tape Turing subroutine execution time (extracted from M.init_poly, M.step_poly, and \
+    M.resume_poly) plus query-writing, inter-subroutine tape-copying, and output-length-dependent \
+    oracle answer charges (which dominates the operational cost). A single compiled canonical \
+    Turing.MultiTapeMachine and two-way equivalence with arbitrary multi-tape oracle Turing \
+    machines are not proved here."
 
 register_result "kapron-cook-type2-polytime-closure" where
   title := "Type-2 polynomial-time computability closure, first-order equivalence, and iteration \

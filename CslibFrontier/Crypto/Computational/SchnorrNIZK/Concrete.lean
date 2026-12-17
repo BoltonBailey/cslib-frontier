@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete PoK, Simulation-Extractability, Finite-Control Transfers, and Tightness for Schnorr NIZK
+# Concrete PoK, Witness-Gated Extraction, Finite-Control Transfers, and Tightness for Schnorr NIZK
 
 Concrete quantitative security bounds, `< 1` parameter-regime threshold certificates, finite-control
 `WithinDiscreteLogControl` transfers, and `0`-query / `1`-query tightness and
@@ -32,8 +32,9 @@ boundary refutations over `CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK` a
    single security parameter `n` for concrete saved-coin machines.
 2. **Concrete `< 1` regime thresholds**: arithmetic regimes `schnorrNIZKPokConcreteError_lt_one` and
    `schnorrNIZKRealExtConcreteError_lt_one` guaranteeing non-trivial (`< 1`) concrete PoK and
-   simulation-extractability bounds once `width n` and `n` exceed explicit polynomial coin-budget
-   thresholds and the discrete-log reduction probability satisfies `4 * (B + 1) * dlProb < 1`.
+   witness-gated real-prove extraction bounds once `width n` and `n` exceed explicit polynomial
+   coin-budget thresholds and the discrete-log reduction probability satisfies
+   `4 * (B + 1) * dlProb < 1`.
 3. **Finite-control discrete-log transfers (`WithinDiscreteLogControl`)**: lifts the forking
    adversary `schnorrNIZKPokForkingAdversary` and adaptive extractors `schnorrNIZKSimExtractor` /
    `schnorrNIZKSimPiExtractor` into fixed polynomial `ControlProfile`s via
@@ -49,8 +50,10 @@ boundary refutations over `CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK` a
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNIZKPokConcreteError`: concrete PoK error expression.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNIZKRealExtConcreteError`: concrete simulation-
-  extractability error expression.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNIZKRealExtConcreteError`: concrete witness-gated
+  real-prove extraction error expression (for witness-free adaptive simulation-extractability, see
+  `schnorrNativeNIZKSimExtGameOn` and `schnorrNativeNIZKSimExtGame` in
+  `CslibFrontier.Crypto.Computational.SchnorrNIZK.Security`).
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNIZKZeroGuessProver`: `0`-query `IsOraclePPT` guessing
   prover for `wordNIZKPokGame` and `schnorrNativeNIZKRealExtGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNIZKOneQueryGuessProver`: `1`-query `IsOraclePPT`
@@ -151,7 +154,7 @@ theorem schnorrNIZKPokConcreteError_lt_one {B n m : ℕ} {dlProb : ℝ≥0}
       Real.sqrt_lt_sqrt (by positivity) hmul
   linarith
 
-/-- Concrete single-parameter adaptive simulation-extractability error expression for
+/-- Concrete single-parameter witness-gated real-prove extraction error expression for
 `schnorrNativeNIZKRealExtGameOn` and `schnorrNativeNIZKRealExtGame`:
 `B * (B + B) / 2 ^ m + B / 2 ^ n + (B + 1) / 2 ^ m + √((B + 1) * dlProb) + (B + 1) / 2 ^ n`. -/
 @[expose] noncomputable def schnorrNIZKRealExtConcreteError (B n m : ℕ) (dlProb : ℝ≥0) : ℝ≥0 :=
@@ -175,7 +178,8 @@ theorem schnorrNIZKRealExtConcreteError_mono {B n m : ℕ} {p₁ p₂ : ℝ≥0}
 
 /-- Concrete `< 1` regime certificate for `schnorrNIZKRealExtConcreteError`: when
 `4 * (2 * B * B + B + 1) ≤ 2 ^ m`, `4 * (2 * B + 1) ≤ 2 ^ n`, and
-`4 * (B + 1) * dlProb < 1`, the concrete simulation-extractability error is strictly below `1`. -/
+`4 * (B + 1) * dlProb < 1`, the concrete witness-gated real-prove extraction error is strictly below
+`1`. -/
 theorem schnorrNIZKRealExtConcreteError_lt_one {B n m : ℕ} {dlProb : ℝ≥0}
     (hm : 4 * (2 * B * B + B + 1) ≤ 2 ^ m) (hn : 4 * (2 * B + 1) ≤ 2 ^ n)
     (hdl : 4 * (B + 1 : ℝ) * dlProb < 1) :
@@ -301,7 +305,7 @@ namespace DecodablePrimeOrderGroupFamily
 
 open PrimeOrderGroupFamily
 
-/-! ### Adaptive simulation-extractability concrete bounds and finite-control transfers -/
+/-! ### Witness-gated real-prove extraction concrete bounds and finite-control transfers -/
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
@@ -444,8 +448,8 @@ theorem exists_controlProfile_schnorrNativeNIZKRealExtGame_le {k : ℕ} {Control
 
 variable {F} in
 /-- Concrete-to-asymptotic recovery for `schnorrNativeNIZKRealExtGameOn`: concrete
-`WithinDiscreteLogControl` discrete-log security implies asymptotic simulation-extractability on
-target statements against every uniform `IsOraclePPT` adaptive prover. -/
+`WithinDiscreteLogControl` discrete-log security implies asymptotic witness-gated real-prove
+extraction on target statements against every uniform `IsOraclePPT` adaptive prover. -/
 theorem negligible_schnorrNativeNIZKRealExtGameOn_of_controlWithin {description : ℕ → F.Desc}
     {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin
@@ -467,8 +471,8 @@ theorem negligible_schnorrNativeNIZKRealExtGameOn_of_controlWithin {description 
 
 variable {F} in
 /-- Concrete-to-asymptotic recovery for `schnorrNativeNIZKRealExtGame`: concrete
-`WithinDiscreteLogControl` discrete-log security implies asymptotic lazy-two-pass
-simulation-extractability against every uniform `IsOraclePPT` adaptive prover. -/
+`WithinDiscreteLogControl` discrete-log security implies asymptotic lazy-two-pass witness-gated
+real-prove extraction against every uniform `IsOraclePPT` adaptive prover. -/
 theorem negligible_schnorrNativeNIZKRealExtGame_of_controlWithin {description : ℕ → F.Desc}
     {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin

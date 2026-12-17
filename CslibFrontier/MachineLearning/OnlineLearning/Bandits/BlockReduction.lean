@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.OnlineLearning.Bandit.BlockSchedule
+public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockSchedule
+public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.Oblivious
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Probability.PMF.Simplex
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -24,10 +26,12 @@ import Mathlib.Tactic.Ring
 # Partial-information (multi-armed bandit) block-exploration reduction
 
 This module formalizes the partial-information (multi-armed bandit, MAB) block-exploration
-algorithm `mabPlay` and the `O(T^{2/3} N^{1/3} ln N)` reduction of
-[BlumMansour2007AGT, §4.6, Theorem 4.17, pp. 94–96], building on and re-exporting the block-average
-and exploration-schedule machinery in
-`CslibFrontier.MachineLearning.OnlineLearning.Bandit.BlockSchedule`.
+algorithm `mabPlay`, its `O(T^{2/3} N^{1/3} ln N)` reduction of
+[BlumMansour2007AGT, §4.6, Theorem 4.17, pp. 94–96], and its packaging into the unified
+`Cslib.MachineLearning.OnlineLearning.Bandits` interface (`RandomizedPolicy`,
+`ObliviousBandit.pseudoRegret`), building on and re-exporting the block-average and
+exploration-schedule machinery in
+`CslibFrontier.MachineLearning.OnlineLearning.Bandits.BlockSchedule`.
 
 Given `N = Fintype.card ι` actions, a horizon `T`, `K` blocks of length `m` (`K * m ≤ T`, `N ≤ m`),
 and a causal full-information algorithm `H` (`IsOnlineAlgorithm H`) with external regret bound `R`
@@ -47,6 +51,13 @@ at most `(3 + 2 * C) * T^{2/3} * N^{1/3} * ln N` (`mabPlay_expected_loss_le_two_
 instantiating with capped Polynomial Weights yields `7 * T^{2/3} * N^{1/3} * ln N`
 (`mabMW_expected_loss_le`).
 
+In `Cslib.MachineLearning.OnlineLearning.Bandits`, `mabPolicyOfSeed` extracts earlier blocks'
+explored losses directly from `List (BanditStep ι)` (`exploredLossOfHistory`), and Kuhn behavioral
+mixing (`RandomizedPolicy.mix`) over uniform exploration seeds produces standalone single policies
+`mabPolicy`, `mabBlockPolicy`, and `mabMWPolicy : RandomizedPolicy ι` whose
+`ObliviousBandit.pseudoRegret` satisfies the same `O(T^{2/3} N^{1/3} ln N)` bounds
+(`mabPolicy_pseudoRegret_le`, `mabBlockPolicy_pseudoRegret_le`, `mabMWPolicy_pseudoRegret_le`).
+
 ## Main definitions
 
 * `Cslib.MachineLearning.OnlineLearning.Experts.mabPlay`: partial-information block-exploration
@@ -54,6 +65,11 @@ instantiating with capped Polynomial Weights yields `7 * T^{2/3} * N^{1/3} * ln 
 * `Cslib.MachineLearning.OnlineLearning.Experts.mabBlockCount`,
   `Cslib.MachineLearning.OnlineLearning.Experts.mabBlockLen`: block count `⌊(T / N)^{2/3}⌋` and
   block length `⌊T / K⌋` of [BlumMansour2007AGT, p. 96].
+* `Cslib.MachineLearning.OnlineLearning.Bandits.mabPolicyOfSeed`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.mabPolicy`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.mabBlockPolicy`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.mabMWPolicy`: block-exploration algorithms packaged
+  as `Bandits.RandomizedPolicy`.
 
 ## Main results
 
@@ -65,6 +81,10 @@ instantiating with capped Polynomial Weights yields `7 * T^{2/3} * N^{1/3} * ln 
   `O(T^{2/3} N^{1/3} log N)` bandit reduction ([BlumMansour2007AGT, Theorem 4.17, pp. 94–96]).
 * `Cslib.MachineLearning.OnlineLearning.Experts.mabMW_expected_loss_le`: explicit Polynomial Weights
   (`mwFactor`) instantiation achieving `7 * T^{2/3} * N^{1/3} * ln N` expected regret for `T ≥ N`.
+* `Cslib.MachineLearning.OnlineLearning.Bandits.mabPolicy_pseudoRegret_le`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.mabBlockPolicy_pseudoRegret_le`,
+  `Cslib.MachineLearning.OnlineLearning.Bandits.mabMWPolicy_pseudoRegret_le`: Theorem 4.17 stated
+  directly on `ObliviousBandit.pseudoRegret` for standalone `Bandits.RandomizedPolicy` instances.
 
 ## References
 
@@ -541,3 +561,309 @@ theorem mabMW_expected_loss_le [DecidableEq ι] [Nonempty ι] {T : ℕ}
     (fun _ _ hc => mw_regret_le_sqrt_of_mem_Icc hc) hℓ
 
 end Cslib.MachineLearning.OnlineLearning.Experts
+
+/-! ### Unified `Bandits.RandomizedPolicy` / `ObliviousBandit.pseudoRegret` bridge -/
+
+namespace Cslib.MachineLearning.OnlineLearning.Bandits
+
+open Finset Real
+open scoped BigOperators
+
+variable {ι : Type*} [Fintype ι]
+
+/-- `ObliviousBandit.bestCumLoss` coincides with `Experts.minCumLoss` on `E.loss`. -/
+theorem ObliviousBandit.bestCumLoss_eq_minCumLoss [Nonempty ι] (E : ObliviousBandit ι) (T : ℕ) :
+    E.bestCumLoss T = Experts.minCumLoss E.loss T := by
+  rw [E.bestCumLoss_def]
+  apply le_antisymm
+  · obtain ⟨i₀, hi₀⟩ := Experts.exists_sum_eq_minCumLoss E.loss T
+    rw [← hi₀, ← E.cumLoss_def T i₀]
+    exact inf'_le (E.cumLoss T) (mem_univ i₀)
+  · obtain ⟨i₀, _, hi₀⟩ := exists_mem_eq_inf' univ_nonempty (E.cumLoss T)
+    rw [hi₀, E.cumLoss_def]
+    exact Experts.minCumLoss_le E.loss T i₀
+
+/-- Extract clamped `[0, 1]` single-arm exploration losses observed in earlier blocks from a bandit
+transcript `hist : List (BanditStep ι)` under exploration schedule `(sched, ω)`. -/
+def exploredLossOfHistory {m K : ℕ} {Ω : Type*} [Fintype Ω]
+    (sched : Experts.ExplorationSchedule ι m Ω) (ω : Fin K → Ω)
+    (hist : List (BanditStep ι)) (σ : ℕ) (i : ι) : ℝ :=
+  if hσ : σ < K then
+    match hist[σ * m + (sched.time (ω ⟨σ, hσ⟩) i).val]? with
+    | some step => max 0 (min 1 step.value)
+    | none => 0
+  else 0
+
+omit [Fintype ι] in
+private theorem exploredLossOfHistory_mem_Icc {m K : ℕ} {Ω : Type*} [Fintype Ω]
+    (sched : Experts.ExplorationSchedule ι m Ω) (ω : Fin K → Ω)
+    (hist : List (BanditStep ι)) (σ : ℕ) (i : ι) :
+    exploredLossOfHistory sched ω hist σ i ∈ Set.Icc (0 : ℝ) 1 := by
+  unfold exploredLossOfHistory
+  split_ifs with hσ
+  · cases hist[σ * m + (sched.time (ω ⟨σ, hσ⟩) i).val]? with
+    | none => norm_num
+    | some step => exact ⟨le_max_left _ _, max_le zero_le_one (min_le_left _ _)⟩
+  · norm_num
+
+/-- Single-seed partial-information block-exploration algorithm packaged as a causal
+`Bandits.RandomizedPolicy`: at exploration rounds in block `τ = hist.length / m < K`, plays the
+assigned arm deterministically; at exploitation rounds, plays `H` on the transcript-extracted
+explored losses `exploredLossOfHistory`; and on leftover tail rounds `τ ≥ K`, plays uniformly over
+`ι`. -/
+noncomputable def mabPolicyOfSeed [Nonempty ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
+    (hm : 0 < m) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H) (ω : Fin K → Ω) :
+    RandomizedPolicy ι where
+  play hist :=
+    open Classical in
+    let t := hist.length
+    if hτ : t / m < K then
+      if h : ∃ i : ι, sched.time (ω ⟨t / m, hτ⟩) i = ⟨t % m, Nat.mod_lt t hm⟩ then
+        PMF.pure h.choose
+      else
+        Cslib.Probability.PMF.ofRealWeights (w := H (exploredLossOfHistory sched ω hist) (t / m))
+          ⟨hH.nonneg (fun σ _ i => exploredLossOfHistory_mem_Icc sched ω hist σ i),
+           hH.sum_eq_one (fun σ _ i => exploredLossOfHistory_mem_Icc sched ω hist σ i)⟩
+    else
+      Cslib.Probability.PMF.uniformOfFintype ι
+
+/-- Support invariant for `mabPolicyOfSeed`: every trajectory with nonzero probability under
+`mabPolicyOfSeed hm sched hH ω` pulls arm `i` at every exploration round
+`σ * m + sched.time (ω σ) i`. -/
+private theorem mabPolicyOfSeed_support_explore [Nonempty ι] {m K : ℕ} {Ω : Type*} [Fintype Ω]
+    (hm : 0 < m) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H) (ω : Fin K → Ω)
+    (env : ℕ → ι → ℝ) :
+    ∀ (T : ℕ) (traj : Fin T → ι),
+      trajectoryPMF (mabPolicyOfSeed hm sched hH ω) env T traj ≠ 0 →
+      ∀ (σ : Fin K) (i : ι) (hs : σ.val * m + (sched.time (ω σ) i).val < T),
+        traj ⟨σ.val * m + (sched.time (ω σ) i).val, hs⟩ = i := by
+  intro T
+  induction T with
+  | zero =>
+    intro _ _ _ _ hs
+    exact absurd hs (Nat.not_lt_zero _)
+  | succ T ih =>
+    intro traj hne σ i hs
+    have hsnoc : Fin.snoc (α := fun _ => ι) (Fin.init traj) (traj (Fin.last T)) = traj :=
+      Fin.snoc_init_self traj
+    rw [← hsnoc, trajectoryPMF_apply_snoc] at hne
+    have hprev_ne : trajectoryPMF (mabPolicyOfSeed hm sched hH ω) env T (Fin.init traj) ≠ 0 :=
+      left_ne_zero_of_mul hne
+    have hlast_ne :
+        (mabPolicyOfSeed hm sched hH ω).play (historyOfArms env (Fin.init traj))
+          (traj (Fin.last T)) ≠ 0 :=
+      right_ne_zero_of_mul hne
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hs with hlt | heq
+    · have hinit := ih (Fin.init traj) hprev_ne σ i hlt
+      simpa only [Fin.init_def, Fin.castSucc_mk] using hinit
+    · have hdiv : T / m = σ.val := by
+        rw [← heq, mul_comm, Nat.mul_add_div hm,
+          Nat.div_eq_of_lt (sched.time (ω σ) i).isLt, add_zero]
+      have hmod : T % m = (sched.time (ω σ) i).val := by
+        rw [← heq, Nat.mul_add_mod_of_lt (sched.time (ω σ) i).isLt]
+      have hplay :
+          (mabPolicyOfSeed hm sched hH ω).play (historyOfArms env (Fin.init traj)) =
+            PMF.pure i := by
+        classical
+        simp only [mabPolicyOfSeed, length_historyOfArms, hdiv, σ.isLt, ↓reduceDIte, Fin.eta]
+        have hfin : (⟨T % m, Nat.mod_lt T hm⟩ : Fin m) = sched.time (ω σ) i := Fin.ext hmod
+        have hex : ∃ i' : ι, sched.time (ω σ) i' = ⟨T % m, Nat.mod_lt T hm⟩ :=
+          ⟨i, hfin.symm⟩
+        simp only [hex, ↓reduceDIte]
+        congr 1
+        exact (sched.time (ω σ)).injective (hex.choose_spec.trans hfin)
+      rw [hplay, PMF.pure_apply] at hlast_ne
+      have hval : traj (Fin.last T) = i := by
+        by_contra hne_i
+        exact hlast_ne (ite_eq_right hne_i)
+      have hidx : (⟨σ.val * m + (sched.time (ω σ) i).val, hs⟩ : Fin (T + 1)) = Fin.last T :=
+        Fin.ext heq
+      rw [hidx, hval]
+
+private theorem toReal_mabPolicyOfSeed_play_eq_mabPlay [DecidableEq ι] [Nonempty ι]
+    {m K : ℕ} {Ω : Type*} [Fintype Ω] (hm : 0 < m)
+    (sched : Experts.ExplorationSchedule ι m Ω) {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : Experts.IsOnlineAlgorithm H) (ω : Fin K → Ω) (E : ObliviousBandit ι)
+    {t : ℕ} {prev : Fin t → ι}
+    (hne : trajectoryPMF (mabPolicyOfSeed hm sched hH ω) E.loss t prev ≠ 0) (j : ι) :
+    ((mabPolicyOfSeed hm sched hH ω).play (historyOfArms E.loss prev) j).toReal =
+      Experts.mabPlay hm sched H ω E.loss t j := by
+  classical
+  dsimp only [mabPolicyOfSeed]
+  simp only [length_historyOfArms]
+  unfold Experts.mabPlay
+  by_cases hτ : t / m < K
+  · simp only [hτ, ↓reduceDIte]
+    by_cases hex : ∃ i : ι, sched.time (ω ⟨t / m, hτ⟩) i = ⟨t % m, Nat.mod_lt t hm⟩
+    · simp only [hex, ↓reduceDIte, PMF.pure_apply]
+      split_ifs <;> simp
+    · simp only [hex, ↓reduceDIte, Cslib.Probability.PMF.ofRealWeights_toReal]
+      refine congrFun (hH.congr
+        (fun σ _ i => exploredLossOfHistory_mem_Icc sched ω _ σ i)
+        fun σ hσ => funext fun i => ?_) j
+      have hσK : σ < K := hσ.trans hτ
+      have hs : σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val < t :=
+        (Experts.blockIdx_lt hσ _).trans_le (Nat.div_mul_le_self t m)
+      have hget :
+          (historyOfArms E.loss prev)[σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val]? =
+            some ⟨prev ⟨σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val, hs⟩,
+              E.loss (σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val)
+                (prev ⟨σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val, hs⟩)⟩ := by
+        rw [historyOfArms_def, List.getElem?_ofFn]
+        simp only [hs, ↓reduceDIte]
+      have harm : prev ⟨σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val, hs⟩ = i :=
+        mabPolicyOfSeed_support_explore hm sched hH ω E.loss t prev hne ⟨σ, hσK⟩ i hs
+      have h01 := E.mem_unitInterval (σ * m + (sched.time (ω ⟨σ, hσK⟩) i).val) i
+      simp only [exploredLossOfHistory, hσK, ↓reduceDIte, hget, harm,
+        min_eq_right h01.2, max_eq_right h01.1, Experts.exploredLoss_of_lt]
+  · simp only [hτ, ↓reduceDIte, Cslib.Probability.PMF.uniformOfFintype,
+      Cslib.Probability.PMF.uniformOfFinset_apply, mem_univ, ↓reduceIte, card_univ,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+
+/-- On any `[0, 1]`-loss `ObliviousBandit E`, the expected cumulative loss of the causal policy
+`mabPolicyOfSeed hm sched hH ω` equals the cumulative expected loss of `Experts.mabPlay`. -/
+theorem expectedLoss_mabPolicyOfSeed [DecidableEq ι] [Nonempty ι] {m K : ℕ} {Ω : Type*}
+    [Fintype Ω] (hm : 0 < m) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H) (ω : Fin K → Ω)
+    (E : ObliviousBandit ι) (T : ℕ) :
+    E.expectedLoss (mabPolicyOfSeed hm sched hH ω) T =
+      ∑ t ∈ range T, ∑ j, Experts.mabPlay hm sched H ω E.loss t j * E.loss t j := by
+  induction T with
+  | zero =>
+    simp only [E.expectedLoss_def, expectedTotal_zero, range_zero, sum_empty]
+  | succ T ih =>
+    rw [E.expectedLoss_def, expectedTotal_succ, sum_range_succ, ← E.expectedLoss_def, ih]
+    congr 1
+    have hterm (prev : Fin T → ι) :
+        (trajectoryPMF (mabPolicyOfSeed hm sched hH ω) E.loss T prev).toReal *
+            ∑ a : ι,
+              ((mabPolicyOfSeed hm sched hH ω).play (historyOfArms E.loss prev) a).toReal *
+                E.loss T a =
+          (trajectoryPMF (mabPolicyOfSeed hm sched hH ω) E.loss T prev).toReal *
+            ∑ a : ι, Experts.mabPlay hm sched H ω E.loss T a * E.loss T a := by
+      by_cases h0 : trajectoryPMF (mabPolicyOfSeed hm sched hH ω) E.loss T prev = 0
+      · simp only [h0, ENNReal.toReal_zero, zero_mul]
+      · congr 1
+        exact sum_congr rfl fun a _ => by
+          rw [toReal_mabPolicyOfSeed_play_eq_mabPlay hm sched hH ω E h0 a]
+    simp_rw [hterm]
+    rw [← sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul]
+
+/-- Partial-information block-exploration learner packaged as a standalone causal
+`Bandits.RandomizedPolicy`, obtained by Kuhn behavioral mixing (`RandomizedPolicy.mix`) of
+`mabPolicyOfSeed` over the uniform distribution on exploration seeds `Fin K → Ω`. -/
+noncomputable def mabPolicy [Nonempty ι] {m : ℕ} (K : ℕ) {Ω : Type*} [Fintype Ω] [Nonempty Ω]
+    (hm : 0 < m) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H) :
+    RandomizedPolicy ι :=
+  RandomizedPolicy.mix (Cslib.Probability.PMF.uniformOfFintype (Fin K → Ω))
+    (mabPolicyOfSeed hm sched hH)
+
+/-- On any `[0, 1]`-loss `ObliviousBandit E`, `mabPolicy`'s expected cumulative loss equals the
+uniform average over exploration seeds `ω : Fin K → Ω` of `Experts.mabPlay`'s expected cumulative
+loss. -/
+theorem expectedLoss_mabPolicy [DecidableEq ι] [Nonempty ι] {m : ℕ} (K : ℕ) {Ω : Type*} [Fintype Ω]
+    [Nonempty Ω] (hm : 0 < m) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H)
+    (E : ObliviousBandit ι) (T : ℕ) :
+    E.expectedLoss (mabPolicy K hm sched hH) T =
+      𝔼 ω : Fin K → Ω,
+        ∑ t ∈ range T, ∑ j, Experts.mabPlay hm sched H ω E.loss t j * E.loss t j := by
+  rw [E.expectedLoss_def, mabPolicy, expectedTotal_mix]
+  simp_rw [← E.expectedLoss_def, expectedLoss_mabPolicyOfSeed hm sched hH _ E T]
+  simp only [Cslib.Probability.PMF.uniformOfFintype, Cslib.Probability.PMF.uniformOfFinset_apply,
+    mem_univ, ↓reduceIte, card_univ, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    Fintype.expect_eq_sum_div_card, inv_mul_eq_div, sum_div]
+
+/-- **Generic block-reduction pseudo-regret bound in the `Bandits` interface**
+([BlumMansour2007AGT, §4.6, p. 95]): for any `K * m ≤ T`, `m > 0`, collision-free schedule
+`sched`, and causal full-information algorithm `H` with `K`-round external regret at most `R`,
+the standalone randomized policy `mabPolicy K hm sched hH` satisfies
+`E.pseudoRegret (mabPolicy K hm sched hH) T ≤ N * K + (T - K * m) + m * R`. -/
+theorem mabPolicy_pseudoRegret_le [Nonempty ι] {m K T : ℕ} {Ω : Type*} [Fintype Ω] [Nonempty Ω]
+    (hm : 0 < m) (hKm : K * m ≤ T) (sched : Experts.ExplorationSchedule ι m Ω)
+    {H : (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : Experts.IsOnlineAlgorithm H)
+    (E : ObliviousBandit ι) {R : ℝ}
+    (hreg : ∀ c : ℕ → ι → ℝ, (∀ τ < K, ∀ i, c τ i ∈ Set.Icc (0 : ℝ) 1) →
+      ∀ k : ι, ∑ τ ∈ range K, ∑ i, H c τ i * c τ i ≤ ∑ τ ∈ range K, c τ k + R) :
+    E.pseudoRegret (mabPolicy K hm sched hH) T ≤
+      (Fintype.card ι : ℝ) * K + ((T - K * m : ℕ) : ℝ) + (m : ℝ) * R := by
+  classical
+  rw [E.pseudoRegret_def, expectedLoss_mabPolicy, E.bestCumLoss_eq_minCumLoss]
+  have h := Experts.mabPlay_expected_loss_le hm hKm sched hH
+    (fun t _ i => E.mem_unitInterval t i) hreg
+  linarith
+
+/-- Horizon-`T` block-exploration `RandomizedPolicy` instantiating `mabPolicy` with block count
+`K = ⌊(T / N)^{2/3}⌋`, block length `m = ⌊T / K⌋`, and the canonical uniform injection schedule
+`uniformInjExplorationSchedule` ([BlumMansour2007AGT, §4.6, p. 96]). -/
+noncomputable def mabBlockPolicy [Nonempty ι] {T : ℕ} (hT : Fintype.card ι ≤ T)
+    {H : ℕ → (ℕ → ι → ℝ) → ℕ → ι → ℝ} (hH : ∀ K, Experts.IsOnlineAlgorithm (H K)) :
+    RandomizedPolicy ι :=
+  let N := Fintype.card ι
+  let K := Experts.mabBlockCount N T
+  let m := Experts.mabBlockLen N T
+  have hm : 0 < m := Experts.mabBlockLen_pos Fintype.card_pos hT
+  have hNm : N ≤ m := Experts.le_mabBlockLen Fintype.card_pos hT
+  have : Nonempty (ι ↪ Fin m) :=
+    ⟨(Fintype.equivFin ι).toEmbedding.trans (Fin.castLEEmb hNm)⟩
+  mabPolicy K hm (Experts.uniformInjExplorationSchedule hm hNm) (hH K)
+
+/-- **Partial-information block-exploration reduction in the unified `Bandits` interface**
+([BlumMansour2007AGT, Theorem 4.17, pp. 94–96]): for any `N`-armed `[0, 1]`-loss oblivious bandit
+`E`, horizon `T ≥ N`, and causal full-information algorithm family `H K` with `K`-round external
+regret at most `C * √(K * ln N)` (`C ≥ 0`), the standalone `RandomizedPolicy`
+`mabBlockPolicy hT hH` satisfies
+`E.pseudoRegret (mabBlockPolicy hT hH) T ≤ (3 + 2 * C) * T^{2/3} * N^{1/3} * ln N`. -/
+theorem mabBlockPolicy_pseudoRegret_le [Nonempty ι] (E : ObliviousBandit ι) {T : ℕ}
+    (hT : Fintype.card ι ≤ T) {H : ℕ → (ℕ → ι → ℝ) → ℕ → ι → ℝ}
+    (hH : ∀ K, Experts.IsOnlineAlgorithm (H K)) {C : ℝ} (hC : 0 ≤ C)
+    (hreg : ∀ K (c : ℕ → ι → ℝ), (∀ τ < K, ∀ i, c τ i ∈ Set.Icc (0 : ℝ) 1) →
+      ∀ k : ι, ∑ τ ∈ range K, ∑ i, H K c τ i * c τ i ≤
+        ∑ τ ∈ range K, c τ k + C * √((K : ℝ) * log (Fintype.card ι))) :
+    E.pseudoRegret (mabBlockPolicy hT hH) T ≤
+      (3 + 2 * C) * (T : ℝ) ^ ((2 : ℝ) / 3) * (Fintype.card ι : ℝ) ^ ((1 : ℝ) / 3) *
+        log (Fintype.card ι) := by
+  classical
+  have hm : 0 < Experts.mabBlockLen (Fintype.card ι) T :=
+    Experts.mabBlockLen_pos Fintype.card_pos hT
+  have hNm : Fintype.card ι ≤ Experts.mabBlockLen (Fintype.card ι) T :=
+    Experts.le_mabBlockLen Fintype.card_pos hT
+  have : Nonempty (ι ↪ Fin (Experts.mabBlockLen (Fintype.card ι) T)) :=
+    ⟨(Fintype.equivFin ι).toEmbedding.trans (Fin.castLEEmb hNm)⟩
+  rw [E.pseudoRegret_def, mabBlockPolicy, expectedLoss_mabPolicy, E.bestCumLoss_eq_minCumLoss]
+  have h := Experts.mabPlay_expected_loss_le_two_thirds hT hH hC hreg
+    (fun t _ i => E.mem_unitInterval t i)
+  dsimp only at h
+  linarith
+
+/-- Explicit Polynomial Weights block-exploration `RandomizedPolicy` for horizon `T ≥ N`,
+instantiating `mabBlockPolicy` with capped Polynomial Weights
+`prob (mwFactor (min √(ln N / K) (1 / 2)))`. -/
+noncomputable def mabMWPolicy [Nonempty ι] {T : ℕ} (hT : Fintype.card ι ≤ T) :
+    RandomizedPolicy ι :=
+  mabBlockPolicy hT (H := fun K =>
+    Experts.prob (Experts.mwFactor (min √(log (Fintype.card ι) / K) (1 / 2))))
+    (fun K => Experts.isOnlineAlgorithm_prob fun x hx => by
+      have hmul := mul_le_mul (min_le_right √(log (Fintype.card ι) / K) (1 / 2))
+        hx.2 hx.1 (by positivity)
+      rw [Experts.mwFactor_apply]
+      linarith)
+
+/-- **Explicit Polynomial Weights instantiation of Theorem 4.17 in the unified `Bandits`
+interface** ([BlumMansour2007AGT, Theorem 4.17, pp. 94–96]): for any `[0, 1]`-loss
+`ObliviousBandit E` and horizon `T ≥ N = Fintype.card ι`, the standalone `RandomizedPolicy`
+`mabMWPolicy hT` satisfies
+`E.pseudoRegret (mabMWPolicy hT) T ≤ 7 * T^{2/3} * N^{1/3} * ln N`. -/
+theorem mabMWPolicy_pseudoRegret_le [Nonempty ι] (E : ObliviousBandit ι) {T : ℕ}
+    (hT : Fintype.card ι ≤ T) :
+    E.pseudoRegret (mabMWPolicy hT) T ≤
+      7 * (T : ℝ) ^ ((2 : ℝ) / 3) * (Fintype.card ι : ℝ) ^ ((1 : ℝ) / 3) *
+        log (Fintype.card ι) := by
+  have h7 : (3 : ℝ) + 2 * 2 = 7 := by norm_num
+  simpa only [mabMWPolicy, h7] using mabBlockPolicy_pseudoRegret_le E hT _ zero_le_two
+    (fun _ _ hc => Experts.mw_regret_le_sqrt_of_mem_Icc hc)
+
+end Cslib.MachineLearning.OnlineLearning.Bandits

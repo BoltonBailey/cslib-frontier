@@ -125,15 +125,17 @@ register_result "swap-regret-dominated-decay" where
       locator := "Section 4.4.4, pp. 91–92" }
   ]
   theorems := [
+    Cslib.GameTheory.CostGame.timeAverage_dist_weight_isEpsStrictlyDominatedMixed_set_le,
     Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_set_le,
     Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_le
   ]
-  scope := "Finite cost-minimization games over a horizon T > 0: if every player plays mixed \
-    strategies p t and player i has swap regret at most R against its realized deviationCost \
-    sequence, then the time-averaged probability mass player i places on any set D of \
-    ε-strictly dominated actions (ε > 0, dominated by mixed — and hence in particular pure — \
-    strategies) — and in particular on any single ε-strictly dominated action — is at most \
-    R / (ε * T)."
+  scope := "Cost-minimization games over a horizon T > 0: if player i (with finite strategy set \
+    S i) has swap regret at most R against any sequence of finitely supported joint profile \
+    distributions σ t — and in particular on a finite game when every player plays mixed \
+    strategies p t against its realized deviationCost sequence — then the time-averaged \
+    probability mass player i places on any set D of ε-strictly dominated actions (ε > 0, \
+    dominated by mixed — and hence in particular pure — strategies) — and in particular on any \
+    single ε-strictly dominated action — is at most R / (ε * T)."
 
 register_result "correlated-equilibrium-convexity" where
   title := "Convexity of correlated equilibria and convex combinations of Nash equilibria"
