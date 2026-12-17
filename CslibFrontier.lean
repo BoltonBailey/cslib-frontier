@@ -1387,6 +1387,7 @@ public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivale
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.Input
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Cell
 public import CslibFrontier.Algorithms.ExactTriangle.Hashing
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkTensorContraction
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Preprocess
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
