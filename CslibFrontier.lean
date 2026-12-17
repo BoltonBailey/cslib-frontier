@@ -484,6 +484,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.FourierEntropy
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Core
 public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.Interactive.GKR.WordRounds
+public import CslibFrontier.Foundations.Analysis.Lattice.ExtremalSphericalDesigns
 public import CslibFrontier.Computability.Communication.Lifting.ParameterSpecialization
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.RootReserveOutput
 public import CslibFrontier.Logics.FirstOrder.Operator.DeterministicTransitiveClosure
@@ -4744,6 +4745,7 @@ public import CslibFrontier.Computability.Automata.Transducers.Rational
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.PolyTime
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Sentence
+public import CslibFrontier.Foundations.Analysis.Lattice.LeechSphericalDesign
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.FirstSignal
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyParams
 public import CslibFrontier.GameTheory.Market.BalancedFlow
