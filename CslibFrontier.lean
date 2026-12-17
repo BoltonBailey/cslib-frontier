@@ -4479,6 +4479,7 @@ public import CslibFrontier.Foundations.Combinatorics.Design.OrthogonalSignDesig
 public import CslibFrontier.MachineLearning.StatisticalQuery.Dimension
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import CslibFrontier.Foundations.Relation.FiniteClosure
+public import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.EvalLow
 public import CslibFrontier.Computability.WordRAM.ArrayNormalize
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations
