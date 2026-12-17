@@ -737,8 +737,9 @@ private theorem leaf_modelCountOn_eq {k : ℕ} {u : ClauseBranchState V}
     rw [modelCountOn, Finset.filter_true_of_mem fun σ _ => heval_true _, Finset.card_univ,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
 
-/-- **Exact model-count conservation across `clausePrefixTree k`.** On any width-`≤ k` formula `φ`
-whose variables lie in `declared`, `φ.modelCountOn declared` equals the sum of leaf counts
+/-- **Exact model-count conservation across `clausePrefixTree k`.** For `φ` with each raw
+clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
+`φ.modelCountOn declared` equals the sum of leaf counts
 `if [] ∈ l.formula then 0 else 2 ^ l.unassigned.card` over the leaves of `clausePrefixTree k`. -/
 theorem modelCountOn_eq_sum_clausePrefixTree_leaves {k : ℕ} {φ : CNF V} {declared : Finset V}
     (hwid : ∀ c ∈ φ, c.length ≤ k) (hvars : φ.vars.toFinset ⊆ declared) :
@@ -784,9 +785,9 @@ theorem modelCountOn_eq_sum_clausePrefixTree_leaves {k : ℕ} {φ : CNF V} {decl
   obtain ⟨hwid_l, hvars_l⟩ := reachable_valid hreach hwid hvars
   exact leaf_modelCountOn_eq hleaf hwid_l hvars_l
 
-/-- **Satisfiability equivalence across `clausePrefixTree k`.** A width-`≤ k` formula `φ` with
-variables in `declared` is satisfiable if and only if some leaf of `clausePrefixTree k` contains no
-empty clause. -/
+/-- **Satisfiability equivalence across `clausePrefixTree k`.** For a formula `φ` with
+each raw clause list of length `≤ k` (counting duplicates) and all variables in `declared`,
+satisfiability is equivalent to some leaf of `clausePrefixTree k` containing no empty clause. -/
 theorem satisfiable_iff_exists_clausePrefixTree_leaf {k : ℕ} {φ : CNF V} {declared : Finset V}
     (hwid : ∀ c ∈ φ, c.length ≤ k) (hvars : φ.vars.toFinset ⊆ declared) :
     φ.Satisfiable ↔

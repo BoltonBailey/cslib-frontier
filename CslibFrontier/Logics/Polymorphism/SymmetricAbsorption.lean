@@ -650,8 +650,9 @@ theorem relPow_mono_of_refl {α : Type*} {R : SetRel α α} (hrefl : ∀ a, (a, 
 def IsSubdirect {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   (∀ a : α, ∃ b : β, (a, b) ∈ R) ∧ (∀ b : β, ∃ a : α, (a, b) ∈ R)
 
-/-- A binary relation `R ⊆ α × β` is linked if some positive relational power of `R.comp R.inv`
-equals `Set.univ` [Barto and Kozik][BartoKozik2012]. -/
+/-- For a finite left carrier, linkedness is witnessed by one positive power of `R.comp R.inv`
+covering every pair [Barto and Kozik][BartoKozik2012]. On an infinite left carrier this
+uniform diameter condition could be stronger than connectivity. -/
 def IsLinked {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   ∃ d : ℕ, 0 < d ∧ relPow (SetRel.comp R (SetRel.inv R)) d = Set.univ
 

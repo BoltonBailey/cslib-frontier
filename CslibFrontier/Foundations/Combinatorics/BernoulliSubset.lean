@@ -127,11 +127,13 @@ variable {α : Type*}
   ∑ R ∈ s.powerset, bernWeight s p R * f R
 
 open Classical in
-/-- Probability of an event `E : Finset α → Prop` under `Bern(p)^⊗s`. -/
+/-- Probability of `E` under `Bern(p)^⊗s` when `0 ≤ p ≤ 1`. Outside that interval this
+polynomial in `p` can be negative. -/
 @[expose] noncomputable def bernProb (s : Finset α) (p : ℝ) (E : Finset α → Prop) : ℝ :=
   bernExpect s p fun R => if E R then 1 else 0
 
-/-- Uniform fixed-size probability `#{R ∈ s.powersetCard r | E R} / (#s).choose r`. -/
+/-- Probability of `E` on a uniformly random size-`r` subset when `r ≤ s.card`.
+For larger `r` the sample space is empty and the ratio is zero for every event. -/
 @[expose] noncomputable def sliceProb (s : Finset α) (r : ℕ) (E : Finset α → Prop)
     [DecidablePred E] : ℝ :=
   (((s.powersetCard r).filter E).card : ℝ) / (s.card.choose r : ℝ)

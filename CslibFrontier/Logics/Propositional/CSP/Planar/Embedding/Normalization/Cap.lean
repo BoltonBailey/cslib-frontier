@@ -58,10 +58,10 @@ theorem capPort_project_zero (n a : ℕ) (x : Fin (n + 4) ⊕ Fin a) :
 
 variable {Rel : Type} {arity : Rel → ℕ} {sem : Rel → List Bool → Bool}
 
-/-- The existing guarded cap interpreter has an ordered numerical witness from every
-source witness. Old port 2 is hidden at auxiliary zero, old ports 1 and 3 coincide, and all
-other free and auxiliary labels retain exactly their specified layout. -/
-noncomputable def GadgetWitness.normalizationCap {n : ℕ} (_large : 2 ≤ n)
+/-- The numerical cap works for every `n`, including zero. Old port 2 is hidden at
+auxiliary zero, old ports 1 and 3 coincide, and all other free and auxiliary labels retain
+their specified layout. -/
+noncomputable def GadgetWitness.normalizationCap {n : ℕ}
     {R : Set (Fin (n + 4) → Bool)} {g : PPGadget arity sem R}
     (w : GadgetWitness g) : GadgetWitness (g.substitute capPort) :=
   let h := (w.project (2 : Fin (n + 4))).normalizationZero (1 : Fin (n + 3))

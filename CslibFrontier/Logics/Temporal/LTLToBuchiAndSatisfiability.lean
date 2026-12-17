@@ -778,7 +778,8 @@ structure KripkeStructure (S AP : Type*) where
   /-- State labeling assigning each state its true atomic propositions. -/
   label : S → AP → Bool
 
-/-- Universal `LTL` model-checking relation `K ⊨ φ` over all initial infinite paths. -/
+/-- Universal `LTL` model checking over initial infinite paths. If there are no such
+paths, every formula holds vacuously; finite maximal runs are not included. -/
 @[expose] def KripkeStructure.ModelsForall {S AP : Type*} (K : KripkeStructure S AP)
     (φ : Formula AP) : Prop :=
   ∀ π : ℕ → S, π 0 ∈ K.init → (∀ i : ℕ, π (i + 1) ∈ K.step (π i)) →

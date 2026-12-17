@@ -109,7 +109,7 @@ def pathNicePruned : (pathGraph 4).NiceTreeDecomposition :=
   pathRooted.toNiceTreePruned
 
 example : pathNicePruned.tree.LocalValid := pathNicePruned.localValid
-example : pathNicePruned.bag_root = pathNicePruned.bag_root := rfl
+example : pathNicePruned.tree.bag = ∅ := pathNicePruned.bag_root
 example : pathNicePruned.width ≤ 1 := by
   dsimp only [pathNicePruned]
   have h1 := RootedTreeDecomposition.toNiceTreePruned_width_le pathRooted
@@ -132,7 +132,7 @@ example : pathNicePruned.size ≤ 40 := by
   rw [h2, hc] at h1
   exact h1
 
-/-- Pruning `bloatedPathRooted` reduces its size to at most `40` while keeping width `≤ 1`. -/
+/-- The subsequent nice conversion keeps width at most one and size at most forty. -/
 example :
     bloatedPathRooted.toNiceTreePruned.size ≤ 40 ∧
       bloatedPathRooted.toNiceTreePruned.width ≤ 1 ∧

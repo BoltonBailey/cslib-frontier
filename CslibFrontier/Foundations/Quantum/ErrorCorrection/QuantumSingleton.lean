@@ -305,7 +305,7 @@ theorem erasureKraus_isCPTP (hq : 1 ≤ q) (S : Finset (Fin n)) :
 /-- Every subsystem `S` of size strictly smaller than the code distance `d` is correctable against
 complete erasure/depolarization via a CPTP recovery channel. -/
 theorem exists_erasure_recovery_of_hasDistance {d : ℕ} {P : QuditOp n q}
-    (hq : 1 ≤ q) (hP : IsCodeProjector P) (hd : HasDistance P d)
+    (hq : 1 ≤ q) (hd : HasDistance P d)
     (S : Finset (Fin n)) (hS : S.card < d) :
     ExistsRecoveryChannel P (erasureKraus (n := n) (q := q) S) := by
   have hCPTP : IsCPTP (erasureKraus (n := n) (q := q) S) := erasureKraus_isCPTP hq S
@@ -317,7 +317,7 @@ theorem exists_erasure_recovery_of_hasDistance {d : ℕ} {P : QuditOp n q}
       rw [erasureKraus, liftOp_smul]
     · intro _ _
       rwa [Finset.union_self]
-  exact (knillLaflamme_iff_exists_recovery hP hCPTP).mp hKL
+  exact (knillLaflamme_iff_exists_recovery hd.projector hCPTP).mp hKL
 
 /-- The maximally entangled reference-code state
 `|Φ⟩ = K^{-1/2} ∑_{r : Fin K} |r⟩ ⊗ |v_r⟩` on `Fin K × QuditConfig n q`. -/
@@ -384,7 +384,7 @@ private theorem norm_refCodeStateSplit {K : ℕ} (hK : 0 < K)
 the reduced reference-code state `ρ_{R, S}` factors as `((codeDim P)⁻¹ • I) ⊗ₖ σ_S` with
 `σ_S = partialTraceLeft ρ_{R, S}`, `σ_S.trace = 1`, and `1 ≤ σ_S.rank`. -/
 theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d)
+    (hd : HasDistance P d)
     {v : Fin (codeDim P) → EuclideanSpace ℂ (QuditConfig n q)}
     (hv_orth : Orthonormal ℂ v) (hv_mem : ∀ r, P *ᵥ (v r).ofLp = (v r).ofLp)
     (S : Finset (Fin n)) (hS : S.card < d) :
@@ -392,7 +392,8 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
     refCodeReducedOn v S =
         (((codeDim P : ℂ)⁻¹ • (1 : Matrix (Fin (codeDim P)) (Fin (codeDim P)) ℂ)) ⊗ₖ σ) ∧
       σ.trace = 1 ∧ 1 ≤ σ.rank := by
-  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
+  let hP := hd.projector
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.nontrivial
   have hKpos : (0 : ℝ) < (codeDim P : ℝ) := by exact_mod_cast hK
   have hK_ne : (codeDim P : ℂ) ≠ 0 := by exact_mod_cast Nat.ne_of_gt hK
   have hproj (u₁ : S → Fin q) (w : (Sᶜ : Finset (Fin n)) → Fin q) :
@@ -414,7 +415,7 @@ theorem refCodeReducedOn_eq_kronecker {d : ℕ} {P : QuditOp n q}
         refCodeReducedOn v S (r, u) (r', u') =
           (codeDim P : ℂ)⁻¹ * (if r = r' then 1 else 0) * c := by
     intro u u'
-    obtain ⟨c, hc⟩ := hd.2 S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
+    obtain ⟨c, hc⟩ := hd.detects S hS (liftOp S (Matrix.single u' u 1)) ⟨Matrix.single u' u 1, rfl⟩
     refine ⟨c, fun r r' => ?_⟩
     have hinner_eq :
         star (v r').ofLp ⬝ᵥ (liftOp S (Matrix.single u' u 1) *ᵥ (v r).ofLp) =
@@ -522,7 +523,7 @@ private def tripartitionEquiv (A B C' : Finset (Fin n))
 /-- Rank-squaring half-step: for any disjoint tripartition `A ⊔ B ⊔ C' = Fin n` with `|A| < d`,
 `K * rank(σ_A) ≤ rank(σ_B) * q^{|C'|}` where `σ_S` is the reduced code state on `S`. -/
 private theorem codeDim_mul_rank_le_rank_mul_pow
-    {P : QuditOp n q} (hP : IsCodeProjector P) (hd : HasDistance P d)
+    {P : QuditOp n q} (hd : HasDistance P d)
     {v : Fin (codeDim P) → EuclideanSpace ℂ (QuditConfig n q)}
     (hv_orth : Orthonormal ℂ v) (hv_mem : ∀ r, P *ᵥ (v r).ofLp = (v r).ofLp)
     (A B C' : Finset (Fin n))
@@ -530,9 +531,9 @@ private theorem codeDim_mul_rank_le_rank_mul_pow
     (hcov : A ∪ B ∪ C' = Finset.univ) (hA : A.card < d) :
     codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank ≤
       (partialTraceLeft (refCodeReducedOn v B)).rank * q ^ C'.card := by
-  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.1
+  have hK : 0 < codeDim P := Nat.lt_of_lt_of_le (by decide) hd.nontrivial
   have hK_ne : (codeDim P : ℂ)⁻¹ ≠ 0 := inv_ne_zero (by exact_mod_cast Nat.ne_of_gt hK)
-  obtain ⟨hfacA, _, _⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem A hA
+  obtain ⟨hfacA, _, _⟩ := refCodeReducedOn_eq_kronecker hd hv_orth hv_mem A hA
   have hrank_RA : (refCodeReducedOn v A).rank =
       codeDim P * (partialTraceLeft (refCodeReducedOn v A)).rank := by
     conv_lhs => rw [hfacA]
@@ -575,18 +576,18 @@ private theorem codeDim_mul_rank_le_rank_mul_pow
   exact hbound
 
 private theorem codeDim_le_pow_of_tripartition_lt {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d)
+    (hd : HasDistance P d)
     (A B C' : Finset (Fin n))
     (hAB : Disjoint A B) (hAC : Disjoint A C') (hBC : Disjoint B C')
     (hcov : A ∪ B ∪ C' = Finset.univ)
     (hA : A.card < d) (hB : B.card < d) :
     codeDim P ≤ q ^ C'.card := by
-  obtain ⟨v, hv_orth, hv_mem, _⟩ := hP.exists_orthonormalBasis
-  obtain ⟨_, _, hrA⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem A hA
-  obtain ⟨_, _, hrB⟩ := refCodeReducedOn_eq_kronecker hP hd hv_orth hv_mem B hB
-  have h1 := codeDim_mul_rank_le_rank_mul_pow hP hd hv_orth hv_mem A B C' hAB hAC hBC hcov hA
+  obtain ⟨v, hv_orth, hv_mem, _⟩ := hd.projector.exists_orthonormalBasis
+  obtain ⟨_, _, hrA⟩ := refCodeReducedOn_eq_kronecker hd hv_orth hv_mem A hA
+  obtain ⟨_, _, hrB⟩ := refCodeReducedOn_eq_kronecker hd hv_orth hv_mem B hB
+  have h1 := codeDim_mul_rank_le_rank_mul_pow hd hv_orth hv_mem A B C' hAB hAC hBC hcov hA
   have hcov' : B ∪ A ∪ C' = Finset.univ := by rw [Finset.union_comm B A, hcov]
-  have h2 := codeDim_mul_rank_le_rank_mul_pow hP hd hv_orth hv_mem B A C' hAB.symm hBC hAC
+  have h2 := codeDim_mul_rank_le_rank_mul_pow hd hv_orth hv_mem B A C' hAB.symm hBC hAC
     hcov' hB
   have hmul :
       (codeDim P * codeDim P) *
@@ -619,7 +620,7 @@ private theorem codeDim_le_pow_of_tripartition_lt {P : QuditOp n q}
 any `((n, K, d))_q` quantum error-correcting code with `1 ≤ d` satisfies
 `K ≤ q ^ (n - 2 * (d - 1))`. -/
 theorem quantum_singleton_bound {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd : HasDistance P d) (hd1 : 1 ≤ d) :
+    (hd : HasDistance P d) (hd1 : 1 ≤ d) :
     codeDim P ≤ q ^ (n - 2 * (d - 1)) := by
   let A : Finset (Fin n) := Finset.univ.filter fun i => i.val < d - 1
   let B : Finset (Fin n) := Finset.univ.filter fun i => d - 1 ≤ i.val ∧ i.val < 2 * (d - 1)
@@ -685,35 +686,34 @@ theorem quantum_singleton_bound {P : QuditOp n q}
         right_inv := fun k => by ext; dsimp; omega }
     have := Fintype.card_congr e
     simpa only [Fintype.card_coe, Fintype.card_fin] using this
-  have hbound := codeDim_le_pow_of_tripartition_lt hP hd A B C' hAB hAC hBC hcov hA_card hB_card
+  have hbound := codeDim_le_pow_of_tripartition_lt hd A B C' hAB hAC hBC hcov hA_card hB_card
   rwa [hC_card] at hbound
 
 /-- When `1 ≤ d` and `n < 2 * (d - 1)`, no nontrivial (`K ≥ 2`) quantum code of distance `d`
 exists: `¬ HasDistance P d`. -/
 theorem quantum_singleton_bound_lt {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hd1 : 1 ≤ d) (hnd : n < 2 * (d - 1)) :
+    (hd1 : 1 ≤ d) (hnd : n < 2 * (d - 1)) :
     ¬ HasDistance P d := by
   intro hd
-  have h := quantum_singleton_bound hP hd hd1
+  have h := quantum_singleton_bound hd hd1
   have hsub : n - 2 * (d - 1) = 0 := Nat.sub_eq_zero_of_le (le_of_lt hnd)
   rw [hsub, pow_zero] at h
-  have hdim := hd.1
+  have hdim := hd.nontrivial
   omega
 
 /-- **No-cloning / bipartition erasure obstruction**: if `Fin n` admits a disjoint bipartition
 `A ∪ B = Finset.univ` with `A.card < d` and `B.card < d`, then no nontrivial code projector `P`
 can have distance `d`. -/
 theorem not_hasDistance_of_bipartition_lt {P : QuditOp n q}
-    (hP : IsCodeProjector P)
     (A B : Finset (Fin n)) (hdisj : Disjoint A B) (hcov : A ∪ B = Finset.univ)
     (hA : A.card < d) (hB : B.card < d) :
     ¬ HasDistance P d := by
   intro hd
-  have h := codeDim_le_pow_of_tripartition_lt hP hd A B ∅ hdisj
+  have h := codeDim_le_pow_of_tripartition_lt hd A B ∅ hdisj
     (Finset.disjoint_empty_right A) (Finset.disjoint_empty_right B)
     (by rwa [Finset.union_empty]) hA hB
   rw [Finset.card_empty, pow_zero] at h
-  have hdim := hd.1
+  have hdim := hd.nontrivial
   omega
 
 end QuantumSingleton
@@ -1148,10 +1148,10 @@ theorem codeDim_mul_card_le_of_nondegenerate {ι α : Type*}
     Module.finrank_self, mul_one, Fintype.card_prod, Fintype.card_fin] at hle
   rwa [Nat.mul_comm] at hle
 
-/-- A quantum code `P` of distance `d` is **non-degenerate** if the Knill-Laflamme Gram matrix `c`
-for all Weyl-Heisenberg errors of weight at most `⌊(d - 1) / 2⌋` is injective (non-singular). -/
+/-- A quantum code `P` of distance at least `d` is **non-degenerate** if the Knill-Laflamme
+Gram matrix for all Weyl-Heisenberg errors of weight at most `⌊(d - 1) / 2⌋` is injective. -/
 structure IsNonDegenerate {n q : ℕ} [NeZero q] (P : QuditOp n q) (d : ℕ) : Prop where
-  /-- The code has distance `d`. -/
+  /-- The orthogonal projector encodes a nontrivial code of distance at least `d`. -/
   hasDistance : HasDistance P d
   /-- The Weyl-Heisenberg errors of weight at most `(d - 1) / 2` admit an injective
   Knill-Laflamme Gram matrix. -/
@@ -1182,10 +1182,10 @@ theorem isNonDegenerate_of_orthogonal {n q d : ℕ} [NeZero q] {P : QuditOp n q}
 any non-degenerate `((n, K, d))_q` quantum code satisfies
 `K * ∑_{j=0}^{⌊(d-1)/2⌋} (q^2 - 1)^j * C(n, j) ≤ q^n`. -/
 theorem quantum_hamming_bound_nondegenerate {n q d : ℕ} [NeZero q] {P : QuditOp n q}
-    (hP : IsCodeProjector P) (hnd : IsNonDegenerate P d) :
+    (hnd : IsNonDegenerate P d) :
     codeDim P * ∑ j ∈ Finset.range ((d - 1) / 2 + 1), (q ^ 2 - 1) ^ j * n.choose j ≤ q ^ n := by
   obtain ⟨c, hc, hinj⟩ := hnd.exists_injective_gram
-  have hpack := codeDim_mul_card_le_of_nondegenerate hP hc hinj
+  have hpack := codeDim_mul_card_le_of_nondegenerate hnd.hasDistance.projector hc hinj
   rw [Fintype.card_subtype, card_errorWeight_le n q ((d - 1) / 2),
     Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at hpack
   exact hpack

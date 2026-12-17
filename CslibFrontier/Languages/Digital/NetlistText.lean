@@ -66,8 +66,11 @@ gates contain a loop that does not pass through a flip-flop, and the text is rej
 nets of one such loop, as in `combinational loop: x -> y -> x`.
 
 **Rejected.** Every other line is rejected with a message: other instance types, directives
-other than `.input` and `.end`, wrong numbers of pins and malformed names. If several lines are
-rejected, the message is that of the first.
+other than `.input` and `.end`, wrong numbers of pins and malformed names. Syntax errors are
+reported in line order. After parsing, resolution checks duplicate instance names, duplicate
+drivers, undriven nets and finally combinational loops, in that order. Drivers are grouped as
+inputs, flip-flops and gates. Instance names and uses are checked in flip-flop order before
+gate order, so the first semantic error need not be on the earliest line.
 
 ## Main definitions
 

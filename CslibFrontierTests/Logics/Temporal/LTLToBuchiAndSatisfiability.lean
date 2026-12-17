@@ -72,6 +72,34 @@ example : toggleKripke.decideModels (.next (.atom ())) = true := by decide
 /-- `toggleKripke ⊭ p` (since initial state `false` has `label false () = false`). -/
 example : toggleKripke.decideModels (.atom ()) = false := by decide
 
+example : toggleKripke.decideModels (.eventually (.atom ())) = true := by
+  apply (toggleKripke.decideModels_eq_true_iff _).mpr
+  intro π h0 hstep
+  refine ⟨1, Nat.zero_le _, ?_, fun _ _ _ => not_false⟩
+  change π 1 = true
+  exact (show π 1 = !π 0 from hstep 0).trans (by rw [show π 0 = false from h0]; rfl)
+
+-- On the toggle, the right side first holds at time one. The left must hold at time zero.
+example : toggleKripke.decideModels (.until (.neg (.atom ())) (.atom ())) = true := by
+  apply (toggleKripke.decideModels_eq_true_iff _).mpr
+  intro π h0 hstep
+  refine ⟨1, Nat.zero_le _, ?_, ?_⟩
+  · change π 1 = true
+    exact (show π 1 = !π 0 from hstep 0).trans (by rw [show π 0 = false from h0]; rfl)
+  · intro k _ hk
+    change π k ≠ true
+    rw [show k = 0 by omega, show π 0 = false from h0]
+    decide
+
+example : toggleKripke.decideModels (.until (.atom ()) (.atom ())) = false := by
+  apply Bool.eq_false_iff.mpr
+  intro h
+  let π : ℕ → Bool := Nat.rec false (fun _ b => !b)
+  obtain ⟨j, _, hp, hpre⟩ := (toggleKripke.decideModels_eq_true_iff _).mp h π rfl (fun _ => rfl)
+  cases j with
+  | zero => exact Bool.false_ne_true hp
+  | succ j => exact Bool.false_ne_true (hpre 0 le_rfl (Nat.succ_pos j))
+
 /-- Transfer to semantic `ModelsForall` via `decideModels_eq_true_iff`. -/
 example : toggleKripke.ModelsForall (.next (.atom ())) :=
   (toggleKripke.decideModels_eq_true_iff (.next (.atom ()))).mp (by decide)
@@ -112,7 +140,13 @@ example :
   (satisfiable_iff_small_lasso (Formula.next (.atom ()) : Formula Unit)).mp
     ((decideLTLSat_and_Valid_iff (Formula.next (.atom ()) : Formula Unit)).1.mp (by decide))
 
-/-- Concrete witness for `Formula.models_derived_and_until_unfold` on `F p` and `G p`. -/
+/-- The first true position of this trace discharges the eventuality. -/
+example : (Formula.eventually (.atom ()) : Formula Unit).Models
+    ⟨fun k _ => decide (k = 1)⟩ 0 :=
+  (Formula.models_derived_and_until_unfold ⟨fun k _ => decide (k = 1)⟩ 0 (.atom ()) .bot).1.mpr
+    ⟨1, Nat.zero_le 1, rfl⟩
+
+/-- Concrete witness for `Formula.models_derived_and_until_unfold` on `G p`. -/
 example : (Formula.always (.atom ()) : Formula Unit).Models ⟨fun _ _ => true⟩ 0 :=
   (Formula.models_derived_and_until_unfold ⟨fun _ _ => true⟩ 0 (.atom ()) .bot).2.1.mpr
     (fun _ _ => rfl)

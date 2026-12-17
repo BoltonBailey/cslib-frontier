@@ -1185,7 +1185,7 @@ structure Refutation (φ : CNF ℕ) where
 
 /-- The certificate of a refutation: its log closed with an empty-clause step. -/
 def Refutation.cert (r : Refutation φ) : Array Std.Tactic.BVDecide.LRAT.IntAction :=
-  r.log.finish r.hints r.rup
+  r.log.finish r.hints
 
 /-- The hints refuting a conflict with no decision, the trail `T` still to pass: at an implied
 literal whose variable is seen, its reason is hinted, first, and its variables are seen. -/

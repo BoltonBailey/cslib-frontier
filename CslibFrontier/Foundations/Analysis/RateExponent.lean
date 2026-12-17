@@ -49,7 +49,9 @@ namespace Cslib
 open Filter Topology
 
 /-- The rate exponent of `P`: the infimum of the rates `δ ≥ 0` satisfying `P`. In the
-applications `P δ` says that a task can be done within a resource bound at rate `δ`. -/
+applications `P δ` says that a task can be done within a resource bound at rate `δ`.
+If no nonnegative rate is feasible, the real infimum of the empty set is zero. Interpreting
+a zero exponent as arbitrarily small feasible rates therefore requires feasibility. -/
 noncomputable def rateExponent (P : ℝ → Prop) : ℝ :=
   sInf {δ | 0 ≤ δ ∧ P δ}
 

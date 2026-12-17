@@ -288,6 +288,11 @@ theorem undriven_rejected :
     parse ".title\nFF1 dff q z\n.end" = .error "net without a driver: z" := by
   decide_parse
 
+/-- Resolution checks flip-flop inputs before gate operands even when the gate is earlier. -/
+theorem flipFlop_undriven_first :
+    parse ".title\ng not y z\nff dff q w\n.end" = .error "net without a driver: w" := by
+  decide_parse
+
 /-- Two instances with one name are rejected. -/
 theorem twoInstances_rejected :
     parse ".title\nFF1 dff q r\nFF1 dff r q\n.end" = .error "two instances named FF1" := by

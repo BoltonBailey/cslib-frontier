@@ -42,7 +42,7 @@ empty-clause step, given hints refuting the empty clause, gives a RUP-only (LRUP
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`: a closed log is accepted by `CNF.checkLRUP`.
+* `Cslib.Logic.PL.CNF.LRATLog.checkLRUP_finish`: valid final hints give an accepted log.
 * `Cslib.Logic.PL.CNF.RupHints.resolve`: resolving with a clause of the database extends the hints.
 -/
 
@@ -524,15 +524,15 @@ theorem clause?_delete {log : LRATLog φ} {ids : List ℕ} {i : ℕ} (hi : i ∉
   · rfl
   · rw [clause?, chunkGet_foldl_chunkClear, ite_eq_right hi, clause?]
 
-/-- **Closing the log** with an empty-clause step, given hints along which unit propagation
-reaches a conflict from no assumption. -/
-def finish (log : LRATLog φ) (hints : List ℕ) (_h : propagateHints log.db [] hints = true) :
+/-- Append a candidate empty-clause step without checking its hints.
+`checkLRUP_finish` proves acceptance when propagation reaches a conflict. -/
+def finish (log : LRATLog φ) (hints : List ℕ) :
     Array LRAT.IntAction :=
   (log.steps.reverse ++ [Std.Tactic.BVDecide.LRAT.Action.addEmpty log.next hints.toArray]).toArray
 
-/-- **A closed log is accepted by the LRUP checker.** -/
+/-- A closed log with valid final hints is accepted by the LRUP checker. -/
 theorem checkLRUP_finish {log : LRATLog φ} {hints : List ℕ}
-    (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints h) = true := by
+    (h : propagateHints log.db [] hints = true) : φ.checkLRUP (log.finish hints) = true := by
   rw [checkLRUP, finish, List.toList_toArray, log.run]
   simpa [checkLRUPAux] using h
 

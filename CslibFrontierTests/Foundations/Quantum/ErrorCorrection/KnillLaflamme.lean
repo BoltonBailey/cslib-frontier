@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.Quantum.ErrorCorrection.FiveQubitCode
 import CslibFrontier.Foundations.Quantum.ErrorCorrection.WeightEnumerator
+import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -43,6 +44,28 @@ open Matrix Finset Cslib.Quantum Cslib.Quantum.ErrorCorrection
 
 /-! ### Rank-`≤ 1` negative `HasDistance` checks -/
 
+-- A full-range matrix that scales by two is not an orthogonal code projector.
+example {α : Type} [Fintype α] (E : α → Matrix (Fin 2) (Fin 2) ℂ) :
+    ¬ ExistsRecoveryChannel ((2 : ℂ) • (1 : Matrix (Fin 2) (Fin 2) ℂ)) E := by
+  intro h
+  have hid := h.1.idempotent
+  have he := congrArg (fun M : Matrix (Fin 2) (Fin 2) ℂ => M 0 0) hid
+  norm_num [Matrix.smul_mul, Matrix.mul_smul] at he
+
+-- Map |111b⟩ to |000b⟩ and annihilate every other basis state.
+private noncomputable def shiftFour : QuditOp 4 2 := fun x y =>
+  if x 0 = 0 ∧ x 1 = 0 ∧ x 2 = 0 ∧ y 0 = 1 ∧ y 1 = 1 ∧ y 2 = 1 ∧ x 3 = y 3 then 1 else 0
+
+example : ¬ HasDistance shiftFour 3 := by
+  intro hd
+  have h := congrArg (fun M : QuditOp 4 2 => M 0 ![1, 1, 1, 0]) hd.projector.conjTranspose_eq
+  simp [Matrix.conjTranspose_apply, shiftFour] at h
+
+-- Even an idempotent similarity transform of the four-qubit projector must be Hermitian.
+example (A B : QuditOp 4 2) (h : ¬ (A * fourQubitProjector * B).IsHermitian) :
+    ¬ IsNonDegenerate (A * fourQubitProjector * B) 2 :=
+  fun hnd => h hnd.hasDistance.projector.isHermitian
+
 private theorem zeroProj_not_hasDistance (d : ℕ) : ¬ HasDistance (0 : QuditOp 1 2) d := by
   intro hd
   have hdim : codeDim (0 : QuditOp 1 2) = 0 := by
@@ -50,7 +73,7 @@ private theorem zeroProj_not_hasDistance (d : ℕ) : ¬ HasDistance (0 : QuditOp
       have hP : IsCodeProjector (0 : QuditOp 1 2) := ⟨isHermitian_zero, Matrix.zero_mul _⟩
       rw [← hP.trace_eq_codeDim, trace_zero]
     exact Nat.cast_eq_zero.mp htr
-  have h2 := hd.1
+  have h2 := hd.nontrivial
   omega
 
 private noncomputable def rankOneProj : QuditOp 1 2 :=
@@ -123,7 +146,7 @@ example (O : QuditOp 1 2) (d : ℕ) :
             simp [hy]
           · simp [hzy]
     · simp [hx]
-  · have h2 := hd.1
+  · have h2 := hd.nontrivial
     rw [rankOneProj_codeDim] at h2
     omega
 
@@ -347,20 +370,19 @@ example :
           L ∉ Subgroup.closure (connectedTransversalSet fourQubitProjector) := by
   have hnot3 : ¬ HasDistance fourQubitProjector 3 := by
     intro hd3
-    have hle := quantum_singleton_bound fourQubitProjector_isCodeProjector hd3 (by omega)
+    have hle := quantum_singleton_bound hd3 (by omega)
     rw [fourQubitProjector_codeDim] at hle
     norm_num at hle
   exact ⟨fourQubitProjector_codeDim, fourQubitProjector_hasDistance, hnot3,
-    exists_logical_not_mem_connectedTransversalSubgroup
-      fourQubitProjector_isCodeProjector fourQubitProjector_hasDistance le_rfl⟩
+    exists_logical_not_mem_connectedTransversalSubgroup fourQubitProjector_hasDistance le_rfl⟩
 
 -- `[[5, 1, 3]]` satisfies Shor–Laflamme weight-enumerator agreement `A_j = B_j` for `j < 3`, and
 -- Quantum Singleton excludes any distance-2 code on a single qubit.
-example (P : QuditOp 1 2) (hP : IsCodeProjector P) :
+example (P : QuditOp 1 2) :
     (∀ j < 3, shorLaflammeA fiveQubitProjector j = shorLaflammeB fiveQubitProjector j) ∧
       ¬ HasDistance P 2 :=
   ⟨(hasDistance_iff_weightEnumerator_eq fiveQubitProjector_isCodeProjector
       (by rw [fiveQubitProjector_codeDim])).mp fiveQubitProjector_hasDistance,
-    quantum_singleton_bound_lt hP (by omega) (by omega)⟩
+    quantum_singleton_bound_lt (by omega) (by omega)⟩
 
 end CslibFrontierTests.Foundations.Quantum.ErrorCorrection.KnillLaflamme

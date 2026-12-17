@@ -719,7 +719,9 @@ theorem logicalDim_le (C : StabilizerCode n) : C.logicalDim ≤ n :=
   Nat.sub_le _ _
 
 /-- `C` has quantum distance at least `d` if every nontrivial logical operator `p ∈ C(S) \ S`
-has Pauli weight at least `d`. -/
+has Pauli weight at least `d`. For a code with no logical qubits the centralizer equals the
+stabilizer, so every lower bound holds vacuously. Comparisons with the projector-based
+`ErrorCorrection.HasDistance` require at least one logical qubit. -/
 @[expose] def HasDistance (C : StabilizerCode n) (d : ℕ) : Prop :=
   ∀ p ∈ C.centralizer, p ∉ C.stab → d ≤ pauliVecWeight p
 

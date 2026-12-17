@@ -26,9 +26,9 @@ kernel (`decide +kernel`), together with the reading of the text.
   (`osc_checkText_eq_false`).
 * **The damped tank** (`dampedText`): the same circuit with a `0.5 mS` VCCS, so the net
   conductance is `+0.5 mS` and `A = [[-500, -10⁶], [1000, 0]]`. Its stability certificate is
-  accepted, so every instability certificate with a nonnegative rate is rejected
-  (`damped_checkInstabilityText_eq_false`). A negative rate is not refuted: the certificate at
-  `ε = -1000 s⁻¹` is accepted and bounds below how fast the tank settles.
+  accepted, so every instability certificate is rejected
+  (`damped_checkInstabilityText_eq_false`). The growth checker alone accepts the
+  certificate at `ε = -1000 s⁻¹`, which bounds how fast the tank settles.
 * **Corrupted certificates** of the oscillator are rejected: the rate `1000 s⁻¹` (above the
   spectral abscissa `250 s⁻¹`), a zero `x₀`, and a decoupling with another state matrix.
 -/
@@ -94,14 +94,14 @@ trajectory with zero input whose node potentials and branch currents tend to inf
 theorem osc_unbounded : ∃ P, parse oscText = .ok P ∧ ∃ φ i,
     P.netlist.IsTrajectoryOn 0 φ i (Ici 0) ∧
       Tendsto (fun t => ‖WithLp.toLp 2 (Fin.append (φ t) (i t))‖) atTop atTop := by
-  obtain ⟨P, hP, g⟩ := exists_parse_of_checkInstabilityText oscText_check
+  obtain ⟨P, hP, -, g⟩ := exists_parse_of_checkInstabilityText oscText_check
   exact ⟨P, hP, g.exists_tendsto_norm_atTop (by decide)⟩
 
 /-- **No stability certificate is accepted for the oscillator.** -/
 theorem osc_checkText_eq_false (stab : NetlistCert) : checkText oscText stab = false := by
   rcases h : checkText oscText stab
   · rfl
-  · have := checkInstabilityText_eq_false_of_checkText (cert := oscCert) h (by decide)
+  · have := checkInstabilityText_eq_false_of_checkText (cert := oscCert) h
     rw [oscText_check] at this
     exact absurd this.symm Bool.false_ne_true
 
@@ -151,18 +151,19 @@ def dampedCert : NetlistCert where
 /-- **The damped tank is certified stable.** -/
 theorem dampedText_check : checkText dampedText dampedCert = true := by decide +kernel
 
-/-- **Every instability certificate with a nonnegative rate is rejected for the damped tank.** -/
-theorem damped_checkInstabilityText_eq_false (cert : NetlistInstabilityCert)
-    (h : 0 ≤ cert.inst.rate) : checkInstabilityText dampedText cert = false :=
-  checkInstabilityText_eq_false_of_checkText dampedText_check h
+/-- Every instability certificate is rejected for the damped tank, regardless of rate. -/
+theorem damped_checkInstabilityText_eq_false (cert : NetlistInstabilityCert) :
+    checkInstabilityText dampedText cert = false :=
+  checkInstabilityText_eq_false_of_checkText dampedText_check
 
-/-- **A settling lower bound for the damped tank.** At the rate `-1000 s⁻¹` the certificate is
-accepted: some trajectory with zero input decays no faster than `C exp (-1000 t)`. -/
-theorem dampedText_checkInstability_neg : checkInstabilityText dampedText
+private def settlingBound : NetlistInstabilityCert :=
     { dec := dampedDec, z₀ := [0, 0, 0, 0, 0]
       P := [[(-401/1200600 : ℚ), (-1999/6003000 : ℚ)],
         [(-1999/6003000 : ℚ), (-4004003/12006000 : ℚ)]]
-      inst := ⟨-1000, [1, 0], ⟨[[1], [0, 1]], [1, 1]⟩⟩ } = true := by
-  decide +kernel
+      inst := ⟨-1000, [1, 0], ⟨[[1], [0, 1]], [1, 1]⟩⟩ }
+
+-- The very same negative-rate certificate bounds decay without certifying instability.
+example : checkGrowthBoundText dampedText settlingBound = true := by decide +kernel
+example : checkInstabilityText dampedText settlingBound = false := by decide
 
 end CslibFrontierTests.NetlistInstability

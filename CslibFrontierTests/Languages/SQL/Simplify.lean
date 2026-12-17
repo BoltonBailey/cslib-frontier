@@ -110,6 +110,15 @@ example : ¬(unary .not (unary .not (col 1)) : Expr 2).Equiv Γemp (col 1) := fu
 
 /-! ### Queries -/
 
+-- The static checker distinguishes typed nulls even when the returned rows agree.
+private abbrev nullInt : Query S 1 := project (fun _ => null .int) emp
+private abbrev nullBool : Query S 1 := project (fun _ => null .bool) emp
+
+example : Query.Equiv .ordered nullInt nullBool :=
+  Query.Equiv.project_expr (q := emp) (Γ := Γemp) rfl (fun _ _ _ => rfl)
+
+example : nullInt.typeOf ≠ nullBool.typeOf := by decide
+example : (unionAll nullInt nullBool).typeOf = none := rfl
 /-- `SELECT * FROM (SELECT dept, name FROM emp) AS e JOIN dept ON e.dept = dept.id
 WHERE e.name = 'ann' AND 1 < 2`. -/
 abbrev pushQ : Query S 4 :=

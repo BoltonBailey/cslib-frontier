@@ -834,7 +834,7 @@ circuit `C` on `G` prepares any code state of a distance-`d` quantum error-corre
 with `2 ≤ codeDim P` from an arbitrary product state, then at least one site `i : Fin n` has its
 `r · C.depth`-ball containing at least `d` vertices. -/
 theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
-    {P : QuditOp n 2} (hP : IsCodeProjector P) (hd : HasDistance P d)
+    {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} (C : LayeredLocalCircuit G r)
     {φ : Fin n → EuclideanSpace ℂ Bool} (hφ : ∀ i, ‖φ i‖ = 1)
     (hcode : P *ᵥ (reindexVec (qubitConfigEquiv n) (C.toCircuit.eval (piProdState φ))).ofLp =
@@ -842,6 +842,7 @@ theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
     ∃ i : Fin n, d ≤ (graphBall G {i} (r * C.depth)).card := by
   by_contra hlt
   push Not at hlt
+  have hP := hd.projector
   let e := reindexVec (qubitConfigEquiv n)
   let U : Matrix (Fin n → Bool) (Fin n → Bool) ℂ := C.toCircuit.matrix
   have hU'U : Uᴴ * U = 1 := by
@@ -858,7 +859,7 @@ theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
     have hPi_proj : IsCodeProjector Pi_i :=
       ⟨by rw [IsHermitian, singleQubitOp_conjTranspose, hPi.conjTranspose_eq],
        by rw [← singleQubitOp_mul, hPi.idempotent]⟩
-    obtain ⟨c, hc⟩ := hd.2 (graphBall G {i} (r * C.depth)) (hlt i) (qubitToQuditOp Q)
+    obtain ⟨c, hc⟩ := hd.detects (graphBall G {i} (r * C.depth)) (hlt i) (qubitToQuditOp Q)
       (layeredLocalCircuit_forward_supportedOn C
         (qubitSupportedOn_singleQubitOp i (pureState (φ i))))
     have hQψ : Q *ᵥ ψ.ofLp = ψ.ofLp := by
@@ -883,7 +884,7 @@ theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
       show Pi_i * Uᴴ = Uᴴ * Q by simp only [Q, ← Matrix.mul_assoc, hU'U, Matrix.one_mul],
       ← Matrix.mulVec_mulVec, hQχ]
   obtain ⟨v, horth, hv_code, -⟩ := hP.exists_orthonormalBasis
-  have hK : 2 ≤ codeDim P := hd.1
+  have hK : 2 ≤ codeDim P := hd.nontrivial
   let c (k : Fin (codeDim P)) : ℂ := star (piProdState φ).ofLp ⬝ᵥ (T (v k)).ofLp
   have hc (k : Fin (codeDim P)) : T (v k) = c k • piProdState φ :=
     eq_smul_piProdState_of_forall_pureState_mulVec hφ (T (v k)) fun i =>
@@ -902,14 +903,14 @@ theorem code_state_prep_exists_ball_card_ge_distance {n r d : ℕ}
 on any graph of maximum degree at most `Δ`, preparing a code state of a distance-`d` QECC with
 `2 ≤ codeDim P` from a product state requires `d ≤ (Δ + 1) ^ (r * C.depth)`. -/
 theorem code_state_prep_degree_depth_lb {n r d Δ : ℕ}
-    {P : QuditOp n 2} (hP : IsCodeProjector P) (hd : HasDistance P d)
+    {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} [DecidableRel G.Adj]
     (hΔ : ∀ v, G.degree v ≤ Δ) (C : LayeredLocalCircuit G r)
     {φ : Fin n → EuclideanSpace ℂ Bool} (hφ : ∀ i, ‖φ i‖ = 1)
     (hcode : P *ᵥ (reindexVec (qubitConfigEquiv n) (C.toCircuit.eval (piProdState φ))).ofLp =
       (reindexVec (qubitConfigEquiv n) (C.toCircuit.eval (piProdState φ))).ofLp) :
     d ≤ (Δ + 1) ^ (r * C.depth) := by
-  obtain ⟨i, hi⟩ := code_state_prep_exists_ball_card_ge_distance hP hd C hφ hcode
+  obtain ⟨i, hi⟩ := code_state_prep_exists_ball_card_ge_distance hd C hφ hcode
   have hball := card_graphBall_le G hΔ {i} (r * C.depth)
   rw [Finset.card_singleton, one_mul] at hball
   exact hi.trans hball
@@ -918,13 +919,13 @@ theorem code_state_prep_degree_depth_lb {n r d Δ : ℕ}
 on `SimpleGraph.pathGraph n`, preparing any code state of a distance-`d` QECC with `2 ≤ codeDim P`
 from an arbitrary product state requires `d - 1 ≤ 2 * r * C.depth`. -/
 theorem code_state_prep_pathGraph_depth_lb {n r d : ℕ}
-    {P : QuditOp n 2} (hP : IsCodeProjector P) (hd : HasDistance P d)
+    {P : QuditOp n 2} (hd : HasDistance P d)
     (C : LayeredLocalCircuit (SimpleGraph.pathGraph n) r)
     {φ : Fin n → EuclideanSpace ℂ Bool} (hφ : ∀ i, ‖φ i‖ = 1)
     (hcode : P *ᵥ (reindexVec (qubitConfigEquiv n) (C.toCircuit.eval (piProdState φ))).ofLp =
       (reindexVec (qubitConfigEquiv n) (C.toCircuit.eval (piProdState φ))).ofLp) :
     d - 1 ≤ 2 * r * C.depth := by
-  obtain ⟨i, hi⟩ := code_state_prep_exists_ball_card_ge_distance hP hd C hφ hcode
+  obtain ⟨i, hi⟩ := code_state_prep_exists_ball_card_ge_distance hd C hφ hcode
   have hball := card_graphBall_pathGraph_singleton_le n i (r * C.depth)
   have hle : d ≤ 2 * r * C.depth + 1 := by
     have h1 : d ≤ 2 * (r * C.depth) + 1 := hi.trans hball
@@ -938,7 +939,7 @@ if a distance-`d` code `P` has two code states `ψ₁, ψ₂` distinguished by a
 states on any distance-preserving ancilla extension `ext` requires
 `L ≤ 2 * r * max C₁.depth C₂.depth`. -/
 theorem code_state_bipartite_depth_lb {n N r d L : ℕ}
-    {P : QuditOp n 2} (hP : IsCodeProjector P) (hd : HasDistance P d)
+    {P : QuditOp n 2} (hd : HasDistance P d)
     {G : SimpleGraph (Fin n)} (ext : DistancePreservingExt G N)
     (C₁ C₂ : LayeredLocalCircuit ext.graph r)
     {φ₁ φ₂ : Fin N → EuclideanSpace ℂ Bool} (hφ₁ : ∀ i, ‖φ₁ i‖ = 1) (hφ₂ : ∀ i, ‖φ₂ i‖ = 1)
@@ -969,10 +970,10 @@ theorem code_state_bipartite_depth_lb {n N r d L : ℕ}
   have heq_of_lt : ∀ {S : Finset (Fin n)} {M : Matrix (Fin n → Bool) (Fin n → Bool) ℂ},
       S.card < d → QubitSupportedOn S M → expectVal ψ₁ M = expectVal ψ₂ M := by
     intro S M hSd hM
-    obtain ⟨c, hc⟩ := hd.2 S hSd (qubitToQuditOp M) hM
-    have h1 := expectVal_eq_of_proj_sandwich_eq_smul hP hc hψ₁_code
+    obtain ⟨c, hc⟩ := hd.detects S hSd (qubitToQuditOp M) hM
+    have h1 := expectVal_eq_of_proj_sandwich_eq_smul hd.projector hc hψ₁_code
       (by rw [LinearIsometryEquiv.norm_map, hψ₁_norm])
-    have h2 := expectVal_eq_of_proj_sandwich_eq_smul hP hc hψ₂_code
+    have h2 := expectVal_eq_of_proj_sandwich_eq_smul hd.projector hc hψ₂_code
       (by rw [LinearIsometryEquiv.norm_map, hψ₂_norm])
     rw [qubitToQuditOp, expectVal_reindexVec] at h1 h2
     exact h1.trans h2.symm

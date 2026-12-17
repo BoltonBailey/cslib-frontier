@@ -345,7 +345,8 @@ open scoped MatrixOrder
 exact minimax ratio `optQuadRatio Φ id = 1` and `minQuadSpecCorr Φ id = 1`. -/
 example :
     let boolFeature : Bool → (Fin 2 → ℝ) := fun b => ![1, signVal b]
-    optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
+    HasQuadPTF boolFeature id ∧
+      optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
   intro boolFeature
   let P : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, 1] ![1, 1]
   let Q : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, -1] ![1, -1]
@@ -375,7 +376,9 @@ example :
     intro b
     cases b <;> simp [P, Q, boolFeature, dotProduct, mulVec, Fin.sum_univ_two]
   obtain ⟨cert⟩ := quadPTFCert_of_loewner hB.1 hB.2 hm hr
-  have hopt_le : optQuadRatio boolFeature id ≤ 1 := optQuadRatio_le_of_cert le_rfl ⟨cert⟩
+  have hhas : HasQuadPTF boolFeature id := ⟨1, le_rfl, ⟨cert⟩⟩
+  have hopt_le : optQuadRatio boolFeature id ≤ 1 :=
+    optQuadRatio_le_of_cert le_rfl ⟨cert⟩
   have hle_opt : 1 ≤ optQuadRatio boolFeature id :=
     le_optQuadRatio ⟨1, le_rfl, ⟨cert⟩⟩ fun _ hρ _ => hρ
   have hmin_ge : 1 ≤ minQuadSpecCorr boolFeature id := by
@@ -383,7 +386,7 @@ example :
     rw [heq]
     simpa using weak_duality_quadPTF cert μ₀
   have hmin_le : minQuadSpecCorr boolFeature id ≤ 1 := (minQuadSpecCorr_mem_Icc _ _).2
-  exact ⟨le_antisymm hopt_le hle_opt, le_antisymm hmin_le hmin_ge⟩
+  exact ⟨hhas, le_antisymm hopt_le hle_opt, le_antisymm hmin_le hmin_ge⟩
 
 /-- Negative witness: `id : Bool → Bool` over constant `Φ _ _ = 1` has zero signed correlation
 under uniform `μ`, so `¬ HasQuadPTF (fun _ _ => 1) id`. -/

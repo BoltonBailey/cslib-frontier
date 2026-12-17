@@ -470,7 +470,7 @@ example (i : Fin 6) : (emptyWithAuxWitness.normalizationZero i).certificate =
       ⟨[0, 3, 2, 5, 4, 7, 6, 9, 8, 1]⟩ = true
     decide +kernel
 
-example : (emptyWithAuxWitness.normalizationCap (by decide)).certificate =
+example : emptyWithAuxWitness.normalizationCap.certificate =
     ⟨[0, 3, 2, 5, 4, 7, 6, 1]⟩ := by
   apply table_eq _ _
   · change ∀ d : Dart (incidenceGraph (probeBody ([] : CSP Unit (Fin 4 ⊕ Fin 3))

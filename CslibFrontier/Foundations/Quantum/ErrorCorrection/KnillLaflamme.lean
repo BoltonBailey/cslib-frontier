@@ -314,6 +314,8 @@ end IsCodeProjector
 
 /-- A density matrix supported on the code subspace `range P`. -/
 structure IsCodeState [Fintype ι] (P ρ : Matrix ι ι ℂ) : Prop where
+  /-- The sandwich identity describes support for an orthogonal projector. -/
+  projector : IsCodeProjector P
   /-- A code state is a density matrix. -/
   isDensityMatrix : IsDensityMatrix ρ
   /-- A code state is supported on the code subspace. -/
@@ -322,6 +324,7 @@ structure IsCodeState [Fintype ι] (P ρ : Matrix ι ι ℂ) : Prop where
 theorem isCodeState_pureState [Fintype ι] {P : Matrix ι ι ℂ} (hP : IsCodeProjector P)
     {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) (hmem : P *ᵥ ψ.ofLp = ψ.ofLp) :
     IsCodeState P (pureState ψ) where
+  projector := hP
   isDensityMatrix := isDensityMatrix_pureState hψ
   supported := by
     calc P * pureState ψ * P = P * pureState ψ * Pᴴ := by rw [hP.conjTranspose_eq]
@@ -520,13 +523,13 @@ there exists a matrix `c` such that `P * (E a)ᴴ * E b * P = c a b • P` for a
 /-- Existence of a CPTP recovery channel `R` inverting `E` on all code states of `P`. -/
 @[expose] def ExistsRecoveryChannel [Fintype ι] [DecidableEq ι] [Fintype α]
     (P : Matrix ι ι ℂ) (E : α → Matrix ι ι ℂ) : Prop :=
-  ∃ (β : Type) (_ : Fintype β) (R : β → Matrix ι ι ℂ),
+  IsCodeProjector P ∧ ∃ (β : Type) (_ : Fintype β) (R : β → Matrix ι ι ℂ),
     IsCPTP R ∧ ∀ ρ, IsCodeState P ρ → krausApply R (krausApply E ρ) = ρ
 
 /-- Existence of a CPTP recovery channel `R` inverting `E` on all matrices supported on `P`. -/
 @[expose] def ExistsRecoveryChannelLinear [Fintype ι] [DecidableEq ι] [Fintype α]
     (P : Matrix ι ι ℂ) (E : α → Matrix ι ι ℂ) : Prop :=
-  ∃ (β : Type) (_ : Fintype β) (R : β → Matrix ι ι ℂ),
+  IsCodeProjector P ∧ ∃ (β : Type) (_ : Fintype β) (R : β → Matrix ι ι ℂ),
     IsCPTP R ∧ ∀ ρ, P * ρ * P = ρ → krausApply R (krausApply E ρ) = ρ
 
 /-- Linear recombination `F j = ∑ a, M a j • E a` of Kraus operators satisfying the Knill-Laflamme
@@ -569,9 +572,9 @@ private theorem pureState_conj_quadForm [Fintype ι] (M : Matrix ι ι ℂ)
 /-- **Necessity of Knill-Laflamme**: if a CPTP recovery channel `R` recovers all code states of
 `P` after `E`, then `E` satisfies the Knill-Laflamme condition on `P`. -/
 theorem knillLaflamme_of_exists_recovery [Fintype ι] [DecidableEq ι] [Fintype α]
-    {P : Matrix ι ι ℂ} (hP : IsCodeProjector P) {E : α → Matrix ι ι ℂ}
+    {P : Matrix ι ι ℂ} {E : α → Matrix ι ι ℂ}
     (hrec : ExistsRecoveryChannel P E) : KnillLaflammeCondition P E := by
-  obtain ⟨β, _, R, hR_cptp, hR_rec⟩ := hrec
+  obtain ⟨hP, β, _, R, hR_cptp, hR_rec⟩ := hrec
   have hscalar : ∀ (k : β) (a : α), ∃ μ : ℂ, (R k * E a) * P = μ • P := by
     intro k a
     refine exists_smul_of_forall_unit_eigenvector hP fun ψ hψ hmem => ?_
@@ -847,6 +850,7 @@ theorem exists_recovery_linear_of_knillLaflamme [Fintype ι] [DecidableEq ι] [F
     {E : α → Matrix ι ι ℂ} (hE : IsCPTP E) (hKL : KnillLaflammeCondition P E) :
     ExistsRecoveryChannelLinear P E := by
   classical
+  refine ⟨hP, ?_⟩
   by_cases hP0 : P = 0
   · refine ⟨Unit, inferInstance, fun _ => 1, by simp [IsCPTP], fun ρ hρ => ?_⟩
     have hρ0 : ρ = 0 := by rw [← hρ, hP0, Matrix.zero_mul, Matrix.zero_mul]
@@ -876,9 +880,9 @@ theorem knillLaflamme_iff_exists_recovery [Fintype ι] [DecidableEq ι] [Fintype
     KnillLaflammeCondition P E ↔ ExistsRecoveryChannel P E := by
   constructor
   · intro hKL
-    obtain ⟨β, hβ, R, hR_cptp, hR_lin⟩ := exists_recovery_linear_of_knillLaflamme hP hE hKL
-    exact ⟨β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
-  · exact knillLaflamme_of_exists_recovery hP
+    obtain ⟨-, β, hβ, R, hR_cptp, hR_lin⟩ := exists_recovery_linear_of_knillLaflamme hP hE hKL
+    exact ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
+  · exact knillLaflamme_of_exists_recovery
 
 /-- Bidirectional Knill-Laflamme equivalence with recovery on all matrices supported on `P`. -/
 theorem knillLaflamme_iff_exists_recovery_linear [Fintype ι] [DecidableEq ι] [Fintype α]
@@ -887,9 +891,9 @@ theorem knillLaflamme_iff_exists_recovery_linear [Fintype ι] [DecidableEq ι] [
     KnillLaflammeCondition P E ↔ ExistsRecoveryChannelLinear P E := by
   constructor
   · exact exists_recovery_linear_of_knillLaflamme hP hE
-  · rintro ⟨β, hβ, R, hR_cptp, hR_lin⟩
-    exact knillLaflamme_of_exists_recovery hP
-      ⟨β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
+  · rintro ⟨-, β, hβ, R, hR_cptp, hR_lin⟩
+    exact knillLaflamme_of_exists_recovery
+      ⟨hP, β, hβ, R, hR_cptp, fun ρ hρ => hR_lin ρ hρ.supported⟩
 
 end KnillLaflamme
 
@@ -939,14 +943,22 @@ some operator `A_S` on `S`. -/
 @[expose] def transversalMatrix (U : Fin n → Matrix (Fin q) (Fin q) ℂ) : QuditOp n q :=
   fun x y => ∏ i : Fin n, U i (x i) (y i)
 
-/-- A quantum code projector `P` on `n` qudits has **distance `d`** if `2 ≤ codeDim P`
-(excluding degenerate rank-`≤ 1` projectors, where `P * O * P = c • P` holds vacuously for every
-operator `O` and every `d`) and every operator supported on fewer than `d` qudits acts as a scalar
-multiple of `P` when sandwiched by `P`. -/
-@[expose] def HasDistance (P : QuditOp n q) (d : ℕ) : Prop :=
-  2 ≤ codeDim P ∧
-    ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
-      ∃ c : ℂ, P * O * P = c • P
+/-- Algebraic error-detection identity for supports of size below `d`. An arbitrary
+matrix can satisfy this identity without representing a physical code. -/
+@[expose] def DetectsBelow (P : QuditOp n q) (d : ℕ) : Prop :=
+  ∀ S : Finset (Fin n), S.card < d → ∀ O : QuditOp n q, IsSupportedOn S O →
+    ∃ c : ℂ, P * O * P = c • P
+
+/-- An orthogonal code projector of dimension at least two has distance **at least** `d`
+when it detects every error on fewer than `d` qudits. The dimension condition excludes
+rank-zero and rank-one codes, for which the sandwich criterion is automatic. -/
+structure HasDistance (P : QuditOp n q) (d : ℕ) : Prop where
+  /-- The code is specified by an orthogonal projector. -/
+  projector : IsCodeProjector P
+  /-- The code encodes a nontrivial logical system. -/
+  nontrivial : 2 ≤ codeDim P
+  /-- The detection criterion for small supports. -/
+  detects : DetectsBelow P d
 
 /-- A unitary (or general) operator `U` acts trivially on the code subspace `P` up to a unit
 global phase if `U * P = z • P` for some `z : ℂ` with `‖z‖ = 1`. -/
@@ -1149,11 +1161,11 @@ theorem transversalMatrix_mem_unitaryGroup {U : Fin n → Matrix (Fin q) (Fin q)
 
 theorem HasDistance.mono {P : QuditOp n q} {d₁ d₂ : ℕ} (h : d₁ ≤ d₂) (hd : HasDistance P d₂) :
     HasDistance P d₁ :=
-  ⟨hd.1, fun S hS O hO => hd.2 S (lt_of_lt_of_le hS h) O hO⟩
+  ⟨hd.projector, hd.nontrivial, fun S hS O hO => hd.detects S (lt_of_lt_of_le hS h) O hO⟩
 
 theorem HasDistance.one {P : QuditOp n q} (hP : IsCodeProjector P) (hdim : 2 ≤ codeDim P) :
     HasDistance P 1 := by
-  refine ⟨hdim, fun S hS O hO => ?_⟩
+  refine ⟨hP, hdim, fun S hS O hO => ?_⟩
   obtain rfl : S = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp hS)
   obtain ⟨A, rfl⟩ := hO
   let e : (∅ : Finset (Fin n)) → Fin q := fun i => (Finset.notMem_empty i.val i.property).elim
@@ -1178,14 +1190,15 @@ theorem HasDistance.knillLaflamme_of_support_union_lt {α : Type*} {P : QuditOp 
   have h : ∀ a b, ∃ c : ℂ, P * (E a)ᴴ * E b * P = c • P := fun a b => by
     have hprod : IsSupportedOn (S a ∪ S b) ((E a)ᴴ * E b) :=
       isSupportedOn_mul (isSupportedOn_conjTranspose (hsupp a)) (hsupp b)
-    simpa only [Matrix.mul_assoc] using hd.2 (S a ∪ S b) (hcard a b) _ hprod
+    simpa only [Matrix.mul_assoc] using hd.detects (S a ∪ S b) (hcard a b) _ hprod
   choose c hc using h
   exact ⟨c, hc⟩
 
 theorem HasDistance.proj_mul_oneLocal_mul_proj {P : QuditOp n q} {d : ℕ}
     (hd : HasDistance P d) (hd2 : 2 ≤ d) (i : Fin n) (A : Matrix (Fin q) (Fin q) ℂ) :
     ∃ c : ℂ, P * oneLocalOp i A * P = c • P :=
-  hd.2 {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A) (oneLocalOp_isSupportedOn i A)
+  hd.detects {i} (by rw [Finset.card_singleton]; omega) (oneLocalOp i A)
+    (oneLocalOp_isSupportedOn i A)
 
 end QuditRegister
 

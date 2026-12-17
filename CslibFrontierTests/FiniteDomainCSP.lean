@@ -34,6 +34,16 @@ open SubexponentialSAT
 
 namespace CslibFrontierTests.FiniteCSP
 
+private def requiresTrue : CSP Unit ℕ := [⟨(), [0]⟩]
+
+private def trueSem (_ : Unit) (xs : List Bool) : Bool := xs == [true]
+
+example : requiresTrue.modelCountOn trueSem ∅ (fun _ => false) = 0 := by decide
+example : requiresTrue.modelCountOn trueSem ∅ (fun _ => true) = 1 := by decide
+example : requiresTrue.modelCountOn trueSem {0} (fun _ => false) =
+    requiresTrue.modelCountOn trueSem {0} (fun _ => true) :=
+  CSP.modelCountOn_eq_of_coverage _ _ (by decide) _ _
+
 -- Bit width computation
 example : CSP.bitWidth 1 = 1 := by decide
 example : CSP.bitWidth 2 = 1 := by decide

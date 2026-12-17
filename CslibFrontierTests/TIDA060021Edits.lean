@@ -2031,9 +2031,15 @@ theorem shorts_unstable :
     NetlistInstabilityCert.Guarantee.exists_tendsto_norm_atTop (cert := shortR2Inst) ?_
       (by decide)⟩
   · exact NetlistInstabilityCert.guarantee_of_check
-      (by simpa [checkInstabilityText, shortR1_parse] using shorts_unstable_check.1)
+      (by
+        have h := shorts_unstable_check.1
+        rw [checkInstabilityText, Bool.and_eq_true] at h
+        simpa [checkGrowthBoundText, shortR1_parse] using h.2)
   · exact NetlistInstabilityCert.guarantee_of_check
-      (by simpa [checkInstabilityText, shortR2_parse] using shorts_unstable_check.2)
+      (by
+        have h := shorts_unstable_check.2
+        rw [checkInstabilityText, Bool.and_eq_true] at h
+        simpa [checkGrowthBoundText, shortR2_parse] using h.2)
 
 /-- **No stability certificate exists for the shorted boards**: `checkText` rejects the edited
 texts of `shortR1` and `shortR2` with every certificate. -/
@@ -2041,10 +2047,10 @@ theorem shorts_rejected (cert : NetlistCert) :
     checkText (shortR1.text boardParsed) cert = false ∧
       checkText (shortR2.text boardParsed) cert = false := by
   refine ⟨Bool.eq_false_iff.2 fun h => ?_, Bool.eq_false_iff.2 fun h => ?_⟩
-  · have := checkInstabilityText_eq_false_of_checkText h (cert := shortR1Inst) (by decide)
+  · have := checkInstabilityText_eq_false_of_checkText h (cert := shortR1Inst)
     rw [shorts_unstable_check.1] at this
     exact Bool.false_ne_true this.symm
-  · have := checkInstabilityText_eq_false_of_checkText h (cert := shortR2Inst) (by decide)
+  · have := checkInstabilityText_eq_false_of_checkText h (cert := shortR2Inst)
     rw [shorts_unstable_check.2] at this
     exact Bool.false_ne_true this.symm
 

@@ -53,8 +53,8 @@ open Finset
 variable {α A : Type*} [Fintype α] [Ring A] [StarRing A] [PartialOrder A] [StarOrderedRing A]
   [Algebra ℂ A]
 
-/-- The probability `∑_a Re φ(P_a Q_a)` that the measurements `P` and `Q` agree in the state
-`φ`. -/
+/-- The real overlap `∑_a Re φ(P_a Q_a)` of `P` and `Q` in state `φ`. It is the probability
+of equal outcomes for commuting measurements. Without commutation it may be negative. -/
 noncomputable def agreement (φ : AlgState A) (P Q : Measurement α A) : ℝ :=
   ∑ a, (φ (P.effect a * Q.effect a)).re
 

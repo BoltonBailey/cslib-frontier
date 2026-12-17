@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
+import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -32,15 +34,120 @@ example : ¬ ChannelOp.WellFormed 1 (.hadamard 1) := by decide
 example : ChannelOp.acceptProb 1 [] = 0 := ChannelOp.acceptProb_one_nil
 example : ChannelOp.acceptProb 1 [.not 0] = 1 := ChannelOp.acceptProb_one_not
 
-example : 0 ≤ ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1, .measure 1, .reset 1] :=
-  ChannelOp.acceptProb_nonneg (fun op hop => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl | rfl | rfl <;> decide)
+section BellPair
 
-example : ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1] ≤ 1 :=
-  ChannelOp.acceptProb_le_one (fun op hop => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
-    rcases hop with rfl | rfl <;> decide)
+open Matrix
+
+private def bits (a b : Bool) : Fin 2 → Bool := ![a, b]
+
+private theorem bits_eq {a b c d : Bool} : bits a b = bits c d ↔ a = c ∧ b = d := by
+  constructor
+  · intro h
+    exact ⟨congrFun h 0, congrFun h 1⟩
+  · rintro ⟨rfl, rfl⟩
+    rfl
+
+private theorem gate_pure (g : GateCode) (ψ : Qubits 2) :
+    RealChannelStep.applyDM 2 (.gate g) (pureState ψ) =
+      pureState (Circuit.eval (Circuit.ofCodes 2 [g]) ψ) :=
+  mul_pureState_mul_conjTranspose (Circuit.matrix (Circuit.ofCodes 2 [g])).val ψ
+
+-- The full density matrix has mass on 00 and 11 with the off-diagonal coherence intact.
+private theorem bell :
+    ChannelOp.evalDM 2 [.hadamard 0, .cnot 0 1] =
+      (1 / 2 : ℂ) • pureState (ket (bits true true) + ket (bits false false)) := by
+  obtain ⟨H, hH⟩ : ∃ g, GateCode.toPlacedGate? 2 ⟨true, 0, []⟩ = some g :=
+    Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr (by decide))
+  obtain ⟨C, hC⟩ : ∃ g, GateCode.toPlacedGate? 2 ⟨false, 1, [0]⟩ = some g :=
+    Option.isSome_iff_exists.mp (GateCode.isSome_toPlacedGate?_iff.mpr (by decide))
+  let a : ℂ := (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
+  have hhalf : a * star a = 1 / 2 := by
+    unfold a
+    rw [Complex.star_def, Complex.conj_ofReal, ← Complex.ofReal_mul, ← sq, inv_pow,
+      Real.sq_sqrt (by norm_num)]
+    norm_num
+  have hFirst : H.eval (ket (inputState 2 [])) =
+      a • (ket (bits true false) + ket (bits false false)) := by
+    rw [GateCode.eval_toPlacedGate_hadamard_ket hH (by decide), Fintype.sum_bool]
+    have hbit (b : Bool) : Function.update (inputState 2 []) 0 b = bits b false := by
+      cases b <;> decide
+    simp [hbit, a, show inputState 2 [] 0 = false by rfl, smul_add, add_comm]
+  have hSecond (b : Bool) : C.eval (ket (bits b false)) = ket (bits b b) := by
+    rw [GateCode.eval_toPlacedGate_ket hC (by decide)]
+    apply congrArg ket
+    cases b <;> decide
+  simp only [ChannelOp.evalDM, RealChannelStep.evalDM, List.map_cons, List.map_nil,
+    ChannelOp.toRealChannelStep, RealChannelStep.runDM_cons, RealChannelStep.runDM_nil,
+    gate_pure, Circuit.ofCodes, List.filterMap_cons, List.filterMap_nil, hH, hC,
+    Circuit.eval_cons, Circuit.eval_nil, hFirst, map_smul, map_add, hSecond]
+  rw [pureState_smul, hhalf]
+
+private theorem projectSecond (b x y : Bool) :
+    projBitMat 2 1 b *ᵥ (ket (bits x y)).ofLp =
+      if y = b then (ket (bits x y)).ofLp else 0 := by
+  funext z
+  rw [projBitMat, Matrix.mulVec_diagonal]
+  by_cases hz : z = bits x y
+  · subst z
+    cases b <;> cases y <;> simp [bits]
+  · simp [hz, ite_apply]
+
+private theorem flipSecond :
+    flipBitMat 2 1 *ᵥ (ket (bits true true)).ofLp = (ket (bits true false)).ofLp := by
+  funext z
+  have hflip : Function.update (bits true true) 1 false = bits true false := by decide
+  simp only [Matrix.mulVec, dotProduct, ket_apply, mul_ite, mul_one, mul_zero,
+    Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  change (if z = Function.update (bits true true) 1 false then (1 : ℂ) else 0) = _
+  rw [hflip]
+
+-- Measuring the second bit keeps the correlated populations and removes both cross terms.
+private theorem measured :
+    ChannelOp.evalDM 2 [.hadamard 0, .cnot 0 1, .measure 1] =
+      (1 / 2 : ℂ) • pureState (ket (bits false false)) +
+      (1 / 2 : ℂ) • pureState (ket (bits true true)) := by
+  change RealChannelStep.applyDM 2 (.measure 1)
+    (ChannelOp.evalDM 2 [.hadamard 0, .cnot 0 1]) = _
+  rw [bell]
+  simp only [RealChannelStep.applyDM, Matrix.mul_smul, Matrix.smul_mul,
+    mul_pureState_mul_conjTranspose, WithLp.ofLp_add, Matrix.mulVec_add, projectSecond,
+    Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, zero_add, add_zero, WithLp.toLp_ofLp]
+
+-- Resetting the second bit moves the 11 population to 10 while the 00 population stays put.
+private theorem reset :
+    ChannelOp.evalDM 2 [.hadamard 0, .cnot 0 1, .measure 1, .reset 1] =
+      (1 / 2 : ℂ) • pureState (ket (bits false false)) +
+      (1 / 2 : ℂ) • pureState (ket (bits true false)) := by
+  have hzero : pureState (0 : Qubits 2) = 0 := by
+    apply Matrix.ext
+    intro i j
+    simp
+  change RealChannelStep.applyDM 2 (.reset 1)
+    (ChannelOp.evalDM 2 [.hadamard 0, .cnot 0 1, .measure 1]) = _
+  rw [measured]
+  simp only [RealChannelStep.applyDM, Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul,
+    Matrix.smul_mul, mul_pureState_mul_conjTranspose, ← Matrix.mulVec_mulVec, projectSecond,
+    Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, Matrix.mulVec_zero, flipSecond,
+    WithLp.toLp_zero, WithLp.toLp_ofLp, hzero, smul_zero, zero_add, add_zero]
+
+private theorem acceptTwo (ops : List ChannelOp) :
+    ChannelOp.acceptProb 2 ops =
+      (ChannelOp.evalDM 2 ops (bits true false) (bits true false) +
+       ChannelOp.evalDM 2 ops (bits true true) (bits true true)).re := by
+  have h : onesAt 2 [0] = {bits true false, bits true true} := by decide
+  have hne : bits true false ≠ bits true true := by decide
+  simp only [ChannelOp.acceptProb, RealChannelStep.acceptProb, RealChannelStep.onesProb,
+    h, Finset.sum_pair hne, ChannelOp.evalDM]
+
+example : ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1] = 1 / 2 := by
+  rw [acceptTwo, bell]
+  norm_num [Matrix.smul_apply, smul_eq_mul, bits_eq, Complex.div_re, Complex.normSq_apply]
+
+example : ChannelOp.acceptProb 2 [.hadamard 0, .cnot 0 1, .measure 1, .reset 1] = 1 / 2 := by
+  rw [acceptTwo, reset]
+  norm_num [Matrix.smul_apply, smul_eq_mul, bits_eq, Complex.div_re, Complex.normSq_apply]
+
+end BellPair
 
 example :
     let prog : QuantumProgram .additive 1 :=

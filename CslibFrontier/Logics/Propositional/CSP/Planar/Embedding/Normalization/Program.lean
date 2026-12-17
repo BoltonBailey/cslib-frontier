@@ -33,6 +33,6 @@ noncomputable def Program.orderedWitness {Rel : Type} {ar : Rel → ℕ}
   | _, _, .done _, _, _, w => w
   | _, _, .rotate e rest, _, _, w => rest.orderedWitness (w.normalizationRotate e)
   | _, _, .zero i rest, _, _, w => rest.orderedWitness (w.normalizationZero i)
-  | _, _, .cap large rest, _, _, w => rest.orderedWitness (w.normalizationCap large)
+  | _, _, .cap _ rest, _, _, w => rest.orderedWitness w.normalizationCap
 
 end Cslib.Logic.PL.CSP.Normalization

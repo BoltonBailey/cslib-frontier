@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.CNF.ExactThree
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
@@ -31,23 +32,23 @@ complexity measures [Chvátal and Szemerédi, Theorem 1][ChvatalSzemeredi1988]
 [Ben-Sasson and Galesi, Theorem 5.2][BenSassonGalesi2003]:
 
 1. **Exact `3`-CNF random model** (`Cslib.Logic.PL.CNF.Exact3Clause`,
-   `Cslib.Logic.PL.CNF.random3CNF`, `Cslib.Logic.PL.CNF.random3CNFProb`):
+   `Cslib.Logic.PL.CNF.random3CNF`, `Cslib.Logic.PL.CNF.random3CNFFrac`):
    Each clause is sampled uniformly from `(Fin 3 ↪ Fin n) × (Fin 3 → Bool)` (three distinct
-   variables with independent polarity signs), giving an exact `3`-CNF (`A.width = 3`) with `m`
-   independent clauses.
-2. **Exponential unsatisfiability** (`Cslib.Logic.PL.CNF.random3CNFProb_satisfiable_le`,
-   `Cslib.Logic.PL.CNF.random3CNFProb_satisfiable_six_mul_le`):
+   variables with independent polarity signs), giving a formula satisfying
+   `CNF.IsExactThreeDistinct` with `m` independent clauses.
+2. **Exponential unsatisfiability** (`Cslib.Logic.PL.CNF.random3CNFFrac_satisfiable_le`,
+   `Cslib.Logic.PL.CNF.random3CNFFrac_satisfiable_six_mul_le`):
    For any fixed assignment `σ`, exactly `7 / 8` of all exact `3`-clauses satisfy `σ`. By a union
    bound over all `2 ^ n` assignments, at density `m = 6 * n`,
    `Pr[Satisfiable] ≤ (117649 / 131072) ^ n → 0`.
 3. **Linear boundary expansion w.h.p.**
-   (`Cslib.Logic.PL.CNF.random3CNFProb_not_isBoundaryExpander_le`):
+   (`Cslib.Logic.PL.CNF.random3CNFFrac_not_isBoundaryExpander_le`):
    A first-moment union bound over clause subsets `I` of size `2 ≤ s ≤ n / 2 ^ 25` shows that every
    `S ⊆ φ.toFinset` with `#S ≤ n / 2 ^ 25` satisfies `8 * #S ≤ 5 * #(configVars S)` (hence
    `(n / 2 ^ 25, 1 / 5)`-boundary expansion via `isBoundaryExpander_of_vertexExpansion`) with
    failure probability at most `C₀ / n + (1 / 2) ^ ⌊√n⌋ → 0`.
 4. **Simultaneous resolution hardness w.h.p. and existence**
-   (`Cslib.Logic.PL.CNF.IsHard3CNF`, `Cslib.Logic.PL.CNF.tendsto_random3CNFProb_isHard3CNF`,
+   (`Cslib.Logic.PL.CNF.IsHard3CNF`, `Cslib.Logic.PL.CNF.tendsto_random3CNFFrac_isHard3CNF`,
    `Cslib.Logic.PL.CNF.exists_isHard3CNF_eventually`):
    With probability tending to `1` as `n → ∞`, `random3CNF ω` (`m = 6 * n`) is an unsatisfiable
    exact `3`-CNF requiring simultaneously:
@@ -68,7 +69,7 @@ complexity measures [Chvátal and Szemerédi, Theorem 1][ChvatalSzemeredi1988]
   on `Fin n` with three distinct variables and polarity signs.
 * `Cslib.Logic.PL.CNF.random3CNF`: the `m`-clause exact `3`-CNF assembled from a sample
   `ω : Fin m → Exact3Clause n`.
-* `Cslib.Logic.PL.CNF.random3CNFProb`: uniform probability over `Fin m → Exact3Clause n`.
+* `Cslib.Logic.PL.CNF.random3CNFFrac`: sample fraction, extended by zero on empty spaces.
 * `Cslib.Logic.PL.CNF.IsHard3CNF`: simultaneous unsatisfiability and all six resolution lower
   bounds (`Ω(n)` width, `exp(Ω(n))` DAG size, `Ω(n)` clause & variable space, `Ω(n²)` total space,
   and `2 ^ Ω(n)` tree-like size).
@@ -76,12 +77,12 @@ complexity measures [Chvátal and Szemerédi, Theorem 1][ChvatalSzemeredi1988]
 ## Main results
 
 * `Cslib.Logic.PL.CNF.width_toClause_eq_three`: every `Exact3Clause` has exact width `3`.
-* `Cslib.Logic.PL.CNF.random3CNFProb_eq`: explicit counting formula for `random3CNFProb` under any
+* `Cslib.Logic.PL.CNF.random3CNFFrac_eq`: explicit counting formula for `random3CNFFrac` under any
   `[DecidablePred P]`.
-* `Cslib.Logic.PL.CNF.random3CNFProb_satisfiable_six_mul_le`: `Pr[Satisfiable] ≤ (117649/131072)^n`.
-* `Cslib.Logic.PL.CNF.random3CNFProb_not_isBoundaryExpander_le`: `O(1 / n) + 2 ^ (-⌊√n⌋)` failure
+* `Cslib.Logic.PL.CNF.random3CNFFrac_satisfiable_six_mul_le`: `Pr[Satisfiable] ≤ (117649/131072)^n`.
+* `Cslib.Logic.PL.CNF.random3CNFFrac_not_isBoundaryExpander_le`: `O(1 / n) + 2 ^ (-⌊√n⌋)` failure
   bound for `(n / 2 ^ 25, 1 / 5)`-boundary expansion.
-* `Cslib.Logic.PL.CNF.tendsto_random3CNFProb_isHard3CNF`: `Pr[IsHard3CNF n (random3CNF ω)] → 1` as
+* `Cslib.Logic.PL.CNF.tendsto_random3CNFFrac_isHard3CNF`: `Pr[IsHard3CNF n (random3CNF ω)] → 1` as
   `n → ∞`.
 * `Cslib.Logic.PL.CNF.exists_isHard3CNF_eventually`: deterministic existence of hard `6n`-clause
   exact `3`-CNFs for all sufficiently large `n`.
@@ -122,8 +123,9 @@ abbrev Exact3Clause (n : ℕ) : Type := (Fin 3 ↪ Fin n) × (Fin 3 → Bool)
 @[expose] def random3CNF {n m : ℕ} (ω : Fin m → Exact3Clause n) : CNF (Fin n) :=
   (List.finRange m).map fun i => (ω i).toClause
 
-/-- Uniform probability of an event `P` over `m` independent exact `3`-clauses on `Fin n`. -/
-@[expose] noncomputable def random3CNFProb (n m : ℕ) (P : (Fin m → Exact3Clause n) → Prop) : ℝ :=
+/-- Fraction of samples satisfying `P`, extended by zero on empty sample spaces to allow
+sequences indexed by all natural numbers. -/
+@[expose] noncomputable def random3CNFFrac (n m : ℕ) (P : (Fin m → Exact3Clause n) → Prop) : ℝ :=
   open Classical in
   ((Finset.univ.filter P).card : ℝ) / (Fintype.card (Fin m → Exact3Clause n) : ℝ)
 
@@ -131,7 +133,7 @@ abbrev Exact3Clause (n : ℕ) : Type := (Fin 3 ↪ Fin n) × (Fin 3 → Bool)
 `Ω(n)` width, `exp(Ω(n))` DAG resolution size, `Ω(n)` clause and variable space, `Ω(n²)` total
 space, and `2 ^ Ω(n)` tree-like resolution size. -/
 @[expose] def IsHard3CNF (n : ℕ) (φ : CNF (Fin n)) : Prop :=
-  (∀ A ∈ φ, A.width = 3) ∧
+  φ.IsExactThreeDistinct ∧
     ¬ φ.Satisfiable ∧
     (∀ w, φ.RefutableInWidth w → n / 2 ^ 29 ≤ w) ∧
     (∀ s, φ.RefutableInSize s → Real.exp ((n : ℝ) / 2 ^ 63) ≤ s) ∧
@@ -140,7 +142,7 @@ space, and `2 ^ Ω(n)` tree-like resolution size. -/
     (∀ t, φ.RefutableInTotalSpace t → (n / 2 ^ 29) ^ 2 ≤ 8 * t) ∧
     (∀ T : φ.Derivation [], 2 ^ (n / 2 ^ 29 - 1) ≤ T.size + 1)
 
-/-! ### Basic properties of `Exact3Clause` and `random3CNFProb` -/
+/-! ### Basic properties of `Exact3Clause` and `random3CNFFrac` -/
 
 /-- Every `Exact3Clause n` has exact variable set `{cl.1 0, cl.1 1, cl.1 2}` of cardinality `3`. -/
 private theorem clauseVars_toClause {n : ℕ} (cl : Exact3Clause n) :
@@ -164,6 +166,20 @@ theorem width_toClause_eq_three {n : ℕ} (cl : Exact3Clause n) : cl.toClause.wi
       _ = (clauseVars cl.toClause).card := by rw [clauseVars_toClause]
       _ ≤ cl.toClause.width := card_clauseVars_le_width cl.toClause
   omega
+
+/-- Every sampled clause has three slots and three distinct underlying variables. -/
+theorem isExactThreeDistinct_random3CNF {n m : ℕ} (ω : Fin m → Exact3Clause n) :
+    (random3CNF ω).IsExactThreeDistinct := by
+  intro c hc
+  obtain ⟨i, _, rfl⟩ := List.mem_map.mp hc
+  refine ⟨by simp [Exact3Clause.toClause], ?_⟩
+  rw [Exact3Clause.toClause, List.map_map]
+  exact (List.nodup_finRange 3).map (ω i).1.injective
+
+/-- Resolution width three follows from the exact syntax of each hard clause. -/
+theorem IsHard3CNF.width_eq_three {n : ℕ} {φ : CNF (Fin n)} (h : IsHard3CNF n φ)
+    {c : Clause (Fin n)} (hc : c ∈ φ) : c.width = 3 :=
+  (List.toFinset_card_of_nodup (List.Nodup.of_map Prod.fst (h.1 c hc).2)).trans (h.1 c hc).1
 
 private theorem card_exact3Clause (n : ℕ) :
     Fintype.card (Exact3Clause n) = n.descFactorial 3 * 8 := by
@@ -189,38 +205,38 @@ private theorem card_sample_pos {n m : ℕ} (hn : 3 ≤ n) :
   rw [Fintype.card_fun, Fintype.card_fin]
   exact pow_pos (card_exact3Clause_pos hn) m
 
-/-- Counting formula for `random3CNFProb` under an explicit `[DecidablePred P]` instance. -/
-theorem random3CNFProb_eq {n m : ℕ} (P : (Fin m → Exact3Clause n) → Prop)
+/-- Counting formula for `random3CNFFrac` under an explicit `[DecidablePred P]` instance. -/
+theorem random3CNFFrac_eq {n m : ℕ} (P : (Fin m → Exact3Clause n) → Prop)
     [DecidablePred P] :
-    random3CNFProb n m P =
+    random3CNFFrac n m P =
       ((Finset.univ.filter P).card : ℝ) / (Fintype.card (Fin m → Exact3Clause n) : ℝ) := by
-  unfold random3CNFProb
+  unfold random3CNFFrac
   congr 3
   ext ω
   simp
 
-private theorem random3CNFProb_le_one (n m : ℕ) (P : (Fin m → Exact3Clause n) → Prop) :
-    random3CNFProb n m P ≤ 1 := by
+private theorem random3CNFFrac_le_one (n m : ℕ) (P : (Fin m → Exact3Clause n) → Prop) :
+    random3CNFFrac n m P ≤ 1 := by
   classical
-  rw [random3CNFProb_eq]
+  rw [random3CNFFrac_eq]
   rcases Nat.eq_zero_or_pos (Fintype.card (Fin m → Exact3Clause n)) with h0 | hpos
   · simp [h0]
   · rw [div_le_one (by exact_mod_cast hpos)]
     exact_mod_cast (Finset.card_filter_le Finset.univ P).trans_eq (Finset.card_univ)
 
-private theorem random3CNFProb_mono {n m : ℕ} {P Q : (Fin m → Exact3Clause n) → Prop}
+private theorem random3CNFFrac_mono {n m : ℕ} {P Q : (Fin m → Exact3Clause n) → Prop}
     (h : ∀ ω, P ω → Q ω) :
-    random3CNFProb n m P ≤ random3CNFProb n m Q := by
+    random3CNFFrac n m P ≤ random3CNFFrac n m Q := by
   classical
-  rw [random3CNFProb_eq, random3CNFProb_eq]
+  rw [random3CNFFrac_eq, random3CNFFrac_eq]
   gcongr
   exact h _
 
-private theorem random3CNFProb_compl {n m : ℕ} (hn : 3 ≤ n)
+private theorem random3CNFFrac_compl {n m : ℕ} (hn : 3 ≤ n)
     (P : (Fin m → Exact3Clause n) → Prop) :
-    random3CNFProb n m (fun ω => ¬ P ω) = 1 - random3CNFProb n m P := by
+    random3CNFFrac n m (fun ω => ¬ P ω) = 1 - random3CNFFrac n m P := by
   classical
-  rw [random3CNFProb_eq, random3CNFProb_eq]
+  rw [random3CNFFrac_eq, random3CNFFrac_eq]
   have hpos : (0 : ℝ) < (Fintype.card (Fin m → Exact3Clause n) : ℝ) :=
     by exact_mod_cast card_sample_pos (m := m) hn
   have hdisj : Disjoint (Finset.univ.filter fun ω => ¬ P ω) (Finset.univ.filter P) :=
@@ -233,20 +249,20 @@ private theorem random3CNFProb_compl {n m : ℕ} (hn : 3 ≤ n)
   field_simp [hpos.ne']
   cast_linarith
 
-private theorem random3CNFProb_or_le {n m : ℕ} (P Q : (Fin m → Exact3Clause n) → Prop) :
-    random3CNFProb n m (fun ω => P ω ∨ Q ω) ≤
-      random3CNFProb n m P + random3CNFProb n m Q := by
+private theorem random3CNFFrac_or_le {n m : ℕ} (P Q : (Fin m → Exact3Clause n) → Prop) :
+    random3CNFFrac n m (fun ω => P ω ∨ Q ω) ≤
+      random3CNFFrac n m P + random3CNFFrac n m Q := by
   classical
-  rw [random3CNFProb_eq, random3CNFProb_eq, random3CNFProb_eq, ← add_div]
+  rw [random3CNFFrac_eq, random3CNFFrac_eq, random3CNFFrac_eq, ← add_div]
   gcongr
   exact_mod_cast Finset.card_filter_le_add Finset.univ fun _ _ h => h
 
-private theorem random3CNFProb_exists_le {n m : ℕ} {ι : Type*} (s : Finset ι)
+private theorem random3CNFFrac_exists_le {n m : ℕ} {ι : Type*} (s : Finset ι)
     (P : ι → (Fin m → Exact3Clause n) → Prop) :
-    random3CNFProb n m (fun ω => ∃ i ∈ s, P i ω) ≤
-      ∑ i ∈ s, random3CNFProb n m (P i) := by
+    random3CNFFrac n m (fun ω => ∃ i ∈ s, P i ω) ≤
+      ∑ i ∈ s, random3CNFFrac n m (P i) := by
   classical
-  simp only [random3CNFProb_eq]
+  simp only [random3CNFFrac_eq]
   rw [← Finset.sum_div]
   gcongr
   have hsub : Finset.univ.filter (fun ω => ∃ i ∈ s, P i ω) ⊆
@@ -293,21 +309,21 @@ private theorem card_exact3Clause_sat {n : ℕ} (σ : Fin n → Bool) :
 
 /-- **Unsatisfiability union bound for random exact `3`-CNFs**:
 `Pr[(random3CNF ω).Satisfiable] ≤ 2 ^ n * (7 / 8) ^ m`. -/
-theorem random3CNFProb_satisfiable_le {n m : ℕ} (hn : 3 ≤ n) :
-    random3CNFProb n m (fun ω => (random3CNF ω).Satisfiable) ≤
+theorem random3CNFFrac_satisfiable_le {n m : ℕ} (hn : 3 ≤ n) :
+    random3CNFFrac n m (fun ω => (random3CNF ω).Satisfiable) ≤
       (2 : ℝ) ^ n * (7 / 8 : ℝ) ^ m := by
   classical
-  have h1 : random3CNFProb n m (fun ω => (random3CNF ω).Satisfiable) ≤
-      ∑ σ : Fin n → Bool, random3CNFProb n m (fun ω => (random3CNF ω).eval σ = true) := by
-    have hrew := random3CNFProb_exists_le (n := n) (m := m)
+  have h1 : random3CNFFrac n m (fun ω => (random3CNF ω).Satisfiable) ≤
+      ∑ σ : Fin n → Bool, random3CNFFrac n m (fun ω => (random3CNF ω).eval σ = true) := by
+    have hrew := random3CNFFrac_exists_le (n := n) (m := m)
       (Finset.univ : Finset (Fin n → Bool)) (fun σ ω => (random3CNF ω).eval σ = true)
-    refine (random3CNFProb_mono fun ω hω => ?_).trans hrew
+    refine (random3CNFFrac_mono fun ω hω => ?_).trans hrew
     obtain ⟨σ, hσ⟩ := hω
     exact ⟨σ, Finset.mem_univ σ, hσ⟩
   have heach : ∀ σ : Fin n → Bool,
-      random3CNFProb n m (fun ω => (random3CNF ω).eval σ = true) = (7 / 8 : ℝ) ^ m := by
+      random3CNFFrac n m (fun ω => (random3CNF ω).eval σ = true) = (7 / 8 : ℝ) ^ m := by
     intro σ
-    rw [random3CNFProb_eq]
+    rw [random3CNFFrac_eq]
     let A : Finset (Exact3Clause n) :=
       Finset.univ.filter fun cl : Exact3Clause n => cl.toClause.eval σ = true
     have hfilt : Finset.univ.filter (fun ω : Fin m → Exact3Clause n =>
@@ -330,18 +346,18 @@ theorem random3CNFProb_satisfiable_le {n m : ℕ} (hn : 3 ≤ n) :
     rw [← div_pow]
     congr 1
     field_simp [hpos.ne']
-  calc random3CNFProb n m (fun ω => (random3CNF ω).Satisfiable)
-      ≤ ∑ σ : Fin n → Bool, random3CNFProb n m (fun ω => (random3CNF ω).eval σ = true) := h1
+  calc random3CNFFrac n m (fun ω => (random3CNF ω).Satisfiable)
+      ≤ ∑ σ : Fin n → Bool, random3CNFFrac n m (fun ω => (random3CNF ω).eval σ = true) := h1
     _ = ∑ _σ : Fin n → Bool, (7 / 8 : ℝ) ^ m := Finset.sum_congr rfl fun σ _ => heach σ
     _ = (2 : ℝ) ^ n * (7 / 8 : ℝ) ^ m := by
       simp [Finset.sum_const, Fintype.card_bool, Fintype.card_fin]
 
 /-- At clause density `m = 6 * n`, `Pr[(random3CNF ω).Satisfiable] ≤ (117649 / 131072) ^ n`. -/
-theorem random3CNFProb_satisfiable_six_mul_le {n : ℕ} (hn : 3 ≤ n) :
-    random3CNFProb n (6 * n) (fun ω => (random3CNF ω).Satisfiable) ≤
+theorem random3CNFFrac_satisfiable_six_mul_le {n : ℕ} (hn : 3 ≤ n) :
+    random3CNFFrac n (6 * n) (fun ω => (random3CNF ω).Satisfiable) ≤
       (117649 / 131072 : ℝ) ^ n := by
-  calc random3CNFProb n (6 * n) (fun ω => (random3CNF ω).Satisfiable)
-      ≤ (2 : ℝ) ^ n * (7 / 8 : ℝ) ^ (6 * n) := random3CNFProb_satisfiable_le hn
+  calc random3CNFFrac n (6 * n) (fun ω => (random3CNF ω).Satisfiable)
+      ≤ (2 : ℝ) ^ n * (7 / 8 : ℝ) ^ (6 * n) := random3CNFFrac_satisfiable_le hn
     _ = (2 * (7 / 8 : ℝ) ^ 6) ^ n := by rw [pow_mul, ← mul_pow]
     _ = (117649 / 131072 : ℝ) ^ n := by norm_num
 
@@ -414,9 +430,9 @@ private theorem sum_Icc_half_pow_le (a b : ℕ) :
 
 /-- Exact probability that every clause indexed by `I` lands entirely inside `U`:
 `((#U).descFactorial 3 / n.descFactorial 3) ^ #I`. -/
-private theorem random3CNFProb_clauses_in_subset {n m : ℕ} (hn : 3 ≤ n)
+private theorem random3CNFFrac_clauses_in_subset {n m : ℕ} (hn : 3 ≤ n)
     (I : Finset (Fin m)) (U : Finset (Fin n)) :
-    random3CNFProb n m (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) ≤
+    random3CNFFrac n m (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) ≤
       ((U.card : ℝ) / (n : ℝ)) ^ (3 * I.card) := by
   classical
   let B : Finset (Exact3Clause n) :=
@@ -435,7 +451,7 @@ private theorem random3CNFProb_clauses_in_subset {n m : ℕ} (hn : 3 ≤ n)
     rw [h1, Fintype.card_congr eB, Fintype.card_prod, Fintype.card_embedding_eq, Fintype.card_coe,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     norm_num
-  rw [random3CNFProb_eq]
+  rw [random3CNFFrac_eq]
   have hfilt : Finset.univ.filter (fun ω : Fin m → Exact3Clause n =>
       ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) =
       Fintype.piFinset (fun i : Fin m => if i ∈ I then B else Finset.univ) := by
@@ -749,42 +765,42 @@ private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
 /-- **First-moment boundary-expansion theorem for random `3`-CNFs**:
 for `n ≥ 2 ^ 51`, a random `6n`-clause exact `3`-CNF fails to be an
 `(n / 2 ^ 25, 1 / 5)`-boundary expander with probability at most `C₀ / n + (1 / 2) ^ ⌊√n⌋`. -/
-theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
-    random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5) ≤
+theorem random3CNFFrac_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
+    random3CNFFrac n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5) ≤
       (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) +
         (1 / 2 : ℝ) ^ Nat.sqrt n := by
   classical
   have hn3 : 3 ≤ n := by omega
   let r : ℕ := n / 2 ^ 25
   have hr : (8 * r - 1) / 5 ≤ n := by omega
-  have hunion : random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5) ≤
+  have hunion : random3CNFFrac n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5) ≤
       ∑ s ∈ Finset.Icc 2 r,
         (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
-    calc random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5)
-        ≤ random3CNFProb n (6 * n) (fun ω => ∃ s ∈ Finset.Icc 2 r,
+    calc random3CNFFrac n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5)
+        ≤ random3CNFFrac n (6 * n) (fun ω => ∃ s ∈ Finset.Icc 2 r,
             ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
               ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
                 ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-          random3CNFProb_mono (exists_dense_subset_of_not_isBoundaryExpander hr)
+          random3CNFFrac_mono (exists_dense_subset_of_not_isBoundaryExpander hr)
       _ ≤ ∑ s ∈ Finset.Icc 2 r,
-            random3CNFProb n (6 * n) (fun ω =>
+            random3CNFFrac n (6 * n) (fun ω =>
               ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
                 ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
                   ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-          random3CNFProb_exists_le _ _
+          random3CNFFrac_exists_le _ _
       _ ≤ ∑ s ∈ Finset.Icc 2 r,
             (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
           refine Finset.sum_le_sum fun s hs => ?_
           simp only [Finset.mem_Icc] at hs
-          calc random3CNFProb n (6 * n) (fun ω =>
+          calc random3CNFFrac n (6 * n) (fun ω =>
                   ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
                     ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
                       ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U)
               ≤ ∑ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
                   ∑ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                    random3CNFProb n (6 * n) (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-                (random3CNFProb_exists_le _ _).trans
-                  (Finset.sum_le_sum fun _ _ => random3CNFProb_exists_le _ _)
+                    random3CNFFrac n (6 * n) (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
+                (random3CNFFrac_exists_le _ _).trans
+                  (Finset.sum_le_sum fun _ _ => random3CNFFrac_exists_le _ _)
             _ ≤ ∑ _I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
                   ∑ _U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
                     (((8 * s - 1) / 5 : ℕ) : ℝ) ^ (3 * s) / (n : ℝ) ^ (3 * s) := by
@@ -792,7 +808,7 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
                 have hIcard := (Finset.mem_powersetCard.1 hI).2
                 have hUcard := (Finset.mem_powersetCard.1 hU).2
                 simpa only [hIcard, hUcard, div_pow] using
-                  random3CNFProb_clauses_in_subset hn3 I U
+                  random3CNFFrac_clauses_in_subset hn3 I U
             _ = ((6 * n).choose s : ℝ) * (n.choose ((8 * s - 1) / 5) : ℝ) *
                   ((((8 * s - 1) / 5 : ℕ) : ℝ) / (n : ℝ)) ^ (3 * s) := by
                 simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
@@ -824,7 +840,7 @@ theorem isHard3CNF_of_random3CNF {n : ℕ} (hn : 12 * 2 ^ 29 ≤ n)
   have hr1 : 1 ≤ r := by omega
   have hW12 : 12 ≤ W := by omega
   have h5W : 5 * W ≤ 1 * (r / 2 + 1) := by omega
-  refine ⟨hwidth3, hunsat, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨isExactThreeDistinct_random3CNF ω, hunsat, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro w hw
     have h1 := width_lower_of_isBoundaryExpander hr1 (by decide : 0 < 1) hexp hw
     omega
@@ -869,8 +885,8 @@ theorem isHard3CNF_of_random3CNF {n : ℕ} (hn : 12 * 2 ^ 29 ≤ n)
 `6n`-clause exact `3`-CNF on `Fin n` satisfies `IsHard3CNF` (unsatisfiable, `Ω(n)` width,
 `exp(Ω(n))` DAG size, `Ω(n)` clause and variable space, `Ω(n²)` total space, and `2 ^ Ω(n)`
 tree-like size) with probability tending to `1`. -/
-theorem tendsto_random3CNFProb_isHard3CNF :
-    Tendsto (fun n => random3CNFProb n (6 * n) (fun ω => IsHard3CNF n (random3CNF ω)))
+theorem tendsto_random3CNFFrac_isHard3CNF :
+    Tendsto (fun n => random3CNFFrac n (6 * n) (fun ω => IsHard3CNF n (random3CNF ω)))
       atTop (𝓝 1) := by
   let C₀ : ℝ := 324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5
   let err : ℕ → ℝ := fun n =>
@@ -888,26 +904,26 @@ theorem tendsto_random3CNFProb_isHard3CNF :
   have hlow_tend : Tendsto (fun n => 1 - err n) atTop (𝓝 1) := by
     simpa only [sub_zero] using tendsto_const_nhds.sub herr_tend
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hlow_tend tendsto_const_nhds ?_
-    (Eventually.of_forall fun n => random3CNFProb_le_one n (6 * n) _)
+    (Eventually.of_forall fun n => random3CNFFrac_le_one n (6 * n) _)
   filter_upwards [eventually_ge_atTop (2 ^ 51)] with n hn
   have hn3 : 3 ≤ n := by omega
   have hn12 : 12 * 2 ^ 29 ≤ n := by omega
-  have hfail : random3CNFProb n (6 * n) (fun ω => ¬ IsHard3CNF n (random3CNF ω)) ≤ err n := by
-    have hsub : random3CNFProb n (6 * n) (fun ω => ¬ IsHard3CNF n (random3CNF ω)) ≤
-        random3CNFProb n (6 * n) (fun ω =>
+  have hfail : random3CNFFrac n (6 * n) (fun ω => ¬ IsHard3CNF n (random3CNF ω)) ≤ err n := by
+    have hsub : random3CNFFrac n (6 * n) (fun ω => ¬ IsHard3CNF n (random3CNF ω)) ≤
+        random3CNFFrac n (6 * n) (fun ω =>
           (random3CNF ω).Satisfiable ∨
             ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5) :=
-      random3CNFProb_mono fun ω hnot => by
+      random3CNFFrac_mono fun ω hnot => by
         by_contra hboth
         push Not at hboth
         exact hnot (isHard3CNF_of_random3CNF hn12 hboth.1 hboth.2)
-    have hor := random3CNFProb_or_le (n := n) (m := 6 * n)
+    have hor := random3CNFFrac_or_le (n := n) (m := 6 * n)
       (fun ω => (random3CNF ω).Satisfiable)
       (fun ω => ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5)
-    have hunsat := random3CNFProb_satisfiable_six_mul_le hn3
-    have hexp := random3CNFProb_not_isBoundaryExpander_le hn
+    have hunsat := random3CNFFrac_satisfiable_six_mul_le hn3
+    have hexp := random3CNFFrac_not_isBoundaryExpander_le hn
     exact hsub.trans (hor.trans (add_le_add hunsat hexp))
-  have hcompl := random3CNFProb_compl (m := 6 * n) hn3 (fun ω => IsHard3CNF n (random3CNF ω))
+  have hcompl := random3CNFFrac_compl (m := 6 * n) hn3 (fun ω => IsHard3CNF n (random3CNF ω))
   linarith
 
 /-- **Deterministic existence of hard `6n`-clause exact `3`-CNFs**: for all sufficiently large `n`,
@@ -917,11 +933,11 @@ space, and `2 ^ Ω(n)` tree-like size lower bounds. -/
 theorem exists_isHard3CNF_eventually :
     ∀ᶠ n in atTop, ∃ φ : CNF (Fin n), φ.length = 6 * n ∧ IsHard3CNF n φ := by
   have hpos : ∀ᶠ n in atTop,
-      0 < random3CNFProb n (6 * n) (fun ω => IsHard3CNF n (random3CNF ω)) :=
-    tendsto_random3CNFProb_isHard3CNF.eventually (lt_mem_nhds zero_lt_one)
+      0 < random3CNFFrac n (6 * n) (fun ω => IsHard3CNF n (random3CNF ω)) :=
+    tendsto_random3CNFFrac_isHard3CNF.eventually (lt_mem_nhds zero_lt_one)
   filter_upwards [hpos] with n hn
   classical
-  unfold random3CNFProb at hn
+  unfold random3CNFFrac at hn
   have hcard : 0 < (Finset.univ.filter fun ω : Fin (6 * n) → Exact3Clause n =>
       IsHard3CNF n (random3CNF ω)).card := by
     by_contra h0

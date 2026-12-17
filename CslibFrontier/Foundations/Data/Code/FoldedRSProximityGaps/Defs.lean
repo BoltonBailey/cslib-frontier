@@ -190,7 +190,9 @@ to a subspace `V ≤ F[X]`. -/
   if d = 0 ∨ k = 0 then 0
   else max (((k : ℝ) - 1) / (s : ℝ)) (((k : ℝ) - (d : ℝ)) / ((s : ℝ) - (d : ℝ) + 1))
 
-/-- Hereditary nullity (polymatroid) condition for a weighted subspace family. -/
+/-- Hereditary nullity (polymatroid) condition for a weighted subspace family.
+The dimension interpretation assumes a finite-dimensional ambient space. On infinite-dimensional
+subspaces `Module.finrank` returns zero, so these inequalities do not bound cardinal rank. -/
 @[expose] noncomputable def IsHereditarilyBounded {F V ι : Type*} [Field F] [AddCommGroup V]
     [Module F V] (D : Finset ι) (K : ι → Submodule F V) (c : ι → ℝ) (M : ℝ) : Prop :=
   (∀ α ∈ D, 0 ≤ c α) ∧ 0 ≤ M ∧

@@ -23,7 +23,7 @@ each constraint's scope `c.scope`. Under a uniform scope-length bound `c.scope.l
 relation symbol induces a relation of arity at most `k`.
 
 For any finite inhabited domain `D`, `CSP.modelCountOn sem F declared` counts assignments on a
-declared finite set of variables `declared : Finset V` (extended by `default` outside `declared`)
+declared finite set of variables (using an optional outside assignment, defaulting to `default`)
 that satisfy `F`, and `CSP.modelCount sem F` counts satisfying assignments on the occurring
 variables `F.vars.toFinset`. In the Boolean case `D = Bool`, `default = false`, matching
 `CNF.modelCountOn` and `CNF.modelCount`.
@@ -226,12 +226,23 @@ theorem all_length_le_denseRelabel {k : ℕ} (F : CSP Rel V) :
     (∀ c ∈ F.denseRelabel, c.scope.length ≤ k) ↔ ∀ c ∈ F, c.scope.length ≤ k := by
   simp [denseRelabel, relabel, Constraint.relabel]
 
-/-- Count assignments to `declared : Finset V` (extended by `default` outside `declared`) that
-satisfy `F` under `sem`. -/
+/-- Count assignments on `declared`, fixing every undeclared variable to `outside v`.
+The optional outside assignment defaults to the constant `default`. An incomplete declaration
+therefore conditions on that assignment and does not perform existential projection. -/
 def modelCountOn [Fintype D] [Inhabited D] (sem : Rel → List D → Bool) (F : CSP Rel V)
-    (declared : Finset V) : ℕ :=
+    (declared : Finset V) (outside : V → D := fun _ => default) : ℕ :=
   (Finset.univ.filter fun σ : declared → D =>
-    F.eval sem (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else default) = true).card
+    F.eval sem (fun v => if h : v ∈ declared then σ ⟨v, h⟩ else outside v) = true).card
+
+/-- Once all occurring variables are declared, the outside assignment is immaterial. -/
+theorem modelCountOn_eq_of_coverage [Fintype D] [Inhabited D] (sem : Rel → List D → Bool)
+    (F : CSP Rel V) {declared : Finset V} (hvars : F.vars.toFinset ⊆ declared)
+    (outside outside' : V → D) :
+    F.modelCountOn sem declared outside = F.modelCountOn sem declared outside' := by
+  unfold modelCountOn
+  refine congrArg Finset.card (Finset.filter_congr fun σ _ => ?_)
+  refine Eq.congr_left (eval_congr fun v hv => ?_)
+  simp [hvars (List.mem_toFinset.mpr hv)]
 
 /-- Count satisfying assignments on the occurring variables `F.vars.toFinset`. -/
 def modelCount [Fintype D] [Inhabited D] (sem : Rel → List D → Bool) (F : CSP Rel V) : ℕ :=
