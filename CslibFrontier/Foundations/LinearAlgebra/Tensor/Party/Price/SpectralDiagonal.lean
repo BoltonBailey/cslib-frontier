@@ -19,8 +19,12 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # The diagonal price of the lifted star placements
 
 This conditional step toward [OpenAI2026HamiltonianPermanent, Lemma 2.2] assumes
-`DiagonalRate.Axioms S.delta`. Verifying submodularity and the Euclidean patch law for
-the spectral space and obtaining the sharper Gaussian constant remain open under #8623.
+`DiagonalRate.Axioms S.delta`. Monotonicity (`Cslib.PartyTensor.SpectralSpace.delta_mono`) holds
+in every spectral space. Over an infinite field, so does submodularity
+(`Cslib.PartyTensor.SpectralSpace.delta_submod_of_infinite`), and
+`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch` reduces the assumption to the Euclidean
+patch law. The patch law, submodularity over a finite field and the sharper Gaussian constant
+remain open under #8623.
 
 On the actual finite row placement, the rate of the spectral price system is the
 diagonal rate of the occupied sites. The product ball estimate on a complete CAT(0)
@@ -33,8 +37,8 @@ Euclidean patch laws.
 
 ## Main results
 
-`delta_mono` compares supports via binary units. `dist_zeroLift` shows that `zeroLift`
-preserves distances, and `isBarycenter_zeroLift` gives the barycenter law.
+`dist_zeroLift` shows that `zeroLift` preserves distances, and `isBarycenter_zeroLift` gives
+the barycenter law.
 `rate_zeroLift_le_of_axioms` assumes `DiagonalRate.Axioms` for the lifted space.
 
 ## References
@@ -49,32 +53,7 @@ namespace Cslib.PartyTensor.SpectralSpace
 
 open Finset Cslib.DiagonalRate
 
-variable {K : Type*} {X : Type*} [Field K] [PseudoMetricSpace X] [DecidableEq X]
-
-/-- The rate in a spectral space increases under inclusion of supports. -/
-theorem delta_mono (S : SpectralSpace K X) {A B : Finset X} (hAB : A ⊆ B) :
-    S.delta A ≤ S.delta B := by
-  classical
-  rcases A.eq_empty_or_nonempty with rfl | hA
-  · rw [S.delta_empty]
-    exact S.delta_nonneg B
-  have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
-  have : Nonempty (Fin B.card) := ⟨⟨0, card_pos.mpr (hA.mono hAB)⟩⟩
-  let ι : Fin A.card → Fin B.card := fun i =>
-    B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
-  let z : Fin B.card → X := fun i => B.equivFin.symm i
-  have himg (T : Finset X) : univ.image (fun i => (T.equivFin.symm i).val) = T := by
-    ext x
-    simp only [mem_image, mem_univ, true_and]
-    exact ⟨fun ⟨i, hi⟩ => hi ▸ (T.equivFin.symm i).property,
-      fun hx => ⟨T.equivFin ⟨x, hx⟩, by simp⟩⟩
-  have hA' : univ.image (z ∘ ι) = A := by simpa [z, ι, Function.comp_def] using himg A
-  have hne : (unit K (Fin A.card) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
-  have h := S.toPricedSpace.price_le_of_le z (push_unit_le_unit ι 2) (push_entry_ne_zero ι hne)
-  rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two, hA', himg B] at h
-  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
-
-variable {Y : Type*}
+variable {K : Type*} [Field K] {Y : Type*}
 
 /-- Place a site at zero in the spare Hilbert coordinates. -/
 @[expose] noncomputable def zeroLift (a : Y) : WithLp 2 (Y × SpareHilbert) :=
@@ -101,7 +80,8 @@ variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
 
 /-- Assuming the lifted spectral rate satisfies the diagonal rate axioms, a nonempty
 unit star has scale at most five times the square root of the logarithm of the label
-count. This conditional step leaves verification of the axioms open. -/
+count. This conditional step assumes the axioms; of these, the patch law (and submodularity over a
+finite field) remains open under #8623. -/
 theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
     (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
     (hδ : DiagonalRate.Axioms S.delta)
@@ -113,9 +93,7 @@ theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
   · change S.delta (univ.image (zeroLift ∘ u)) ≤ _
     match d with
     | 0 => omega
-    | 1 =>
-      have h := S.delta_pair (zeroLift (u 0)) (zeroLift (u 0))
-      simpa [Finset.univ_unique, Function.comp_def] using h.le
+    | 1 => simp [Finset.univ_unique, S.delta_singleton]
     | 2 =>
       have he : (univ : Finset (Fin 2)) = {0, 1} := by decide
       rw [he, image_insert, image_singleton, S.delta_pair, Function.comp_apply,

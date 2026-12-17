@@ -72,12 +72,10 @@ namespace SpectralSpace
 variable {K : Type*} [Field K] {E : Type*} [PseudoMetricSpace E] [DecidableEq E]
 
 omit [PseudoMetricSpace E] in
-private theorem labels (A : Finset E) (ha : A.Nonempty) :
-    ∃ (n : ℕ) (_ : 0 < n) (z : Fin n → E), Function.Injective z ∧
-      univ.image z = A := by
+private theorem labels (A : Finset E) :
+    ∃ (n : ℕ) (z : Fin n → E), Function.Injective z ∧ univ.image z = A := by
   let e := Fintype.equivFin A
-  refine ⟨_, Fintype.card_pos_iff.mpr ha.to_subtype, Subtype.val ∘ e.symm,
-    Subtype.val_injective.comp e.symm.injective, ?_⟩
+  refine ⟨_, Subtype.val ∘ e.symm, Subtype.val_injective.comp e.symm.injective, ?_⟩
   ext x
   simp only [mem_image, mem_univ, true_and, Function.comp_apply]
   exact ⟨fun ⟨i, hi⟩ => hi ▸ (e.symm i).property, fun hx => ⟨e ⟨x, hx⟩, by simp⟩⟩
@@ -86,10 +84,7 @@ private theorem labels (A : Finset E) (ha : A.Nonempty) :
 sum of the distances moved. -/
 theorem delta_le_sum_dist (S : SpectralSpace K E) (A : Finset E) (o : E) :
     S.delta A ≤ ∑ x ∈ A, dist x o := by
-  rcases A.eq_empty_or_nonempty with rfl | ha
-  · simp [S.delta_empty]
-  obtain ⟨n, hn, z, hinj, hz⟩ := labels A ha
-  let : NeZero n := ⟨hn.ne'⟩
+  obtain ⟨n, z, hinj, hz⟩ := labels A
   have hsum : (∑ i, dist (z i) o) = ∑ x ∈ A, dist x o := by
     rw [← hz, sum_image hinj.injOn]
   have hne : (unit K (Fin n) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by
@@ -214,10 +209,7 @@ theorem exists_of_tendsto_prices (chart : ℝ → E → Y)
           (chart h ∘ z) T / h) (𝓝[>] 0) (𝓝 (Q.toPricedSpace.price z T)) := by
   have hdiag (A : Finset E) : ∃ d : ℝ, Tendsto
       (fun h : ℝ => h⁻¹ * S.delta (A.image (chart h))) (𝓝[>] 0) (𝓝 d) := by
-    rcases A.eq_empty_or_nonempty with rfl | ha
-    · exact ⟨0, by simp [S.delta_empty]⟩
-    obtain ⟨n, hn, z, _, hz⟩ := labels A ha
-    let : NeZero n := ⟨hn.ne'⟩
+    obtain ⟨n, z, _, hz⟩ := labels A
     obtain ⟨d, hd⟩ := hp z (unit K _ 2) (fun _ => (0 : Fin 2))
       (by rw [unit_entry_of fun _ _ => rfl]; exact one_ne_zero)
     simp_rw [S.price_unit_two, ← image_image, hz] at hd

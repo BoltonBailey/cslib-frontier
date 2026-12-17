@@ -40,7 +40,9 @@ wire prices (`SpectralSpace.toPricedSpace`).
   `Cslib.PartyTensor.PricedSpace.HasExactWirePrices.priceBits_cut`,
   `Cslib.PartyTensor.PricedSpace.twoSite_point_isAdditive_iff`
 * `Cslib.PartyTensor.SpectralSpace.toPricedSpace_hasExactWirePrices`,
+  `Cslib.PartyTensor.SpectralSpace.delta_mul_log_unit`,
   `Cslib.PartyTensor.SpectralSpace.price_unit_two`
+* `Cslib.PartyTensor.SpectralSpace.delta_mono`: the rate increases under inclusion of supports
 
 ## References
 
@@ -221,6 +223,10 @@ namespace SpectralSpace
 variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
   (S : SpectralSpace K X)
 
+/-- A single site has diagonal rate zero. -/
+theorem delta_singleton (x : X) : S.delta {x} = 0 := by
+  simpa using S.delta_pair x x
+
 omit [PseudoMetricSpace X] in
 private theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {a, b} := by
   ext c
@@ -228,12 +234,15 @@ private theorem image_pair (a b : X) : (univ : Finset (Fin 2)).image ![a, b] = {
 
 /-- The logarithmic price of a unit tensor is its support rate times the logarithm of
 the unit size, including supports of zero rate. -/
-private theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X)
-    (n : ℕ) (hn : 1 ≤ n) : S.delta (univ.image z) * Real.log (S.point z (unit K I n)) =
+theorem delta_mul_log_unit {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (n : ℕ)
+    (hn : 1 ≤ n) : S.delta (univ.image z) * Real.log (S.point z (unit K I n)) =
       S.delta (univ.image z) * Real.log n := by
   rcases (S.delta_nonneg (univ.image z)).eq_or_lt with h | h
   · rw [← h, zero_mul, zero_mul]
-  · rw [S.point_unit z h n hn]
+  · have : Nonempty I := by
+      by_contra hI
+      simp [not_nonempty_iff.mp hI, univ_eq_empty, S.delta_empty] at h
+    rw [S.point_unit z h n hn]
 
 private theorem wire_eq_dist {I : Type} [Fintype I] [DecidableEq I] (z : I → X) (p q : I) :
     S.delta (univ.image z) * (S.point z).wireExponent p q = dist (z p) (z q) := by
@@ -266,10 +275,31 @@ theorem toPricedSpace_hasExactWirePrices : S.toPricedSpace.HasExactWirePrices :=
   ⟨S.wire_eq_dist⟩
 
 /-- The price of a two-valued diagonal is its support rate times `log 2`. -/
-theorem price_unit_two {I : Type} [Fintype I] [DecidableEq I] [Nonempty I] (z : I → X) :
+theorem price_unit_two {I : Type} [Fintype I] [DecidableEq I] (z : I → X) :
     S.toPricedSpace.price z (unit K I 2) = S.delta (univ.image z) * Real.log 2 := by
   change S.delta _ * Real.log (S.point z (unit K I 2)) = _
   simpa using S.delta_mul_log_unit z 2 one_le_two
+
+/-- The rate in a spectral space increases under inclusion of supports. -/
+theorem delta_mono {A B : Finset X} (hAB : A ⊆ B) : S.delta A ≤ S.delta B := by
+  classical
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · rw [S.delta_empty]
+    exact S.delta_nonneg B
+  have : Nonempty (Fin A.card) := ⟨⟨0, card_pos.mpr hA⟩⟩
+  let ι : Fin A.card → Fin B.card := fun i =>
+    B.equivFin ⟨A.equivFin.symm i, hAB (A.equivFin.symm i).property⟩
+  let z : Fin B.card → X := fun i => B.equivFin.symm i
+  have himg (T : Finset X) : univ.image (fun i => (T.equivFin.symm i).val) = T := by
+    ext x
+    simp only [mem_image, mem_univ, true_and]
+    exact ⟨fun ⟨i, hi⟩ => hi ▸ (T.equivFin.symm i).property,
+      fun hx => ⟨T.equivFin ⟨x, hx⟩, by simp⟩⟩
+  have hA' : univ.image (z ∘ ι) = A := by simpa [z, ι, Function.comp_def] using himg A
+  have hne : (unit K (Fin A.card) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by simp [unit_entry]
+  have h := S.toPricedSpace.price_le_of_le z (push_unit_le_unit ι 2) (push_entry_ne_zero ι hne)
+  rw [S.toPricedSpace.price_push, S.price_unit_two, S.price_unit_two, hA', himg B] at h
+  exact (mul_le_mul_iff_left₀ (Real.log_pos one_lt_two)).mp h
 
 /-- Tensors with no parties have price zero in a spectral space. -/
 theorem price_isEmpty {I : Type} [Fintype I] [DecidableEq I] [IsEmpty I] (z : I → X)

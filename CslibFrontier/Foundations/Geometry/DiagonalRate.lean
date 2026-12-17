@@ -31,9 +31,13 @@ order bound `δ(A) ≤ r (2 √(π log n) + 1)` for `n ≥ 1` sites
 submodularity on intersecting sets, and the *patch formula*: `δ` is the mean width
 `√(2π) 𝔼 max_{v ∈ V} ⟨v, G⟩` (`Cslib.DiagonalRate.meanWidth`) on every isometric copy of a finite
 subset `V` of a convex Euclidean set. The paper takes submodularity from
-[OpenAI2026EuclideanSpectrum] and derives the patch formula from that paper's flat law in the
-first half of its proof. Neither derivation, nor the connection between `δ` and spectral prices,
-is formalized here; both remain open in
+[OpenAI2026EuclideanSpectrum, Proposition 5.2] and derives the patch formula from that paper's
+flat law in the first half of its proof. For the diagonal rate of a spectral space,
+monotonicity (`Cslib.PartyTensor.SpectralSpace.delta_mono`) is proved over every field. Over an
+infinite field, a step of that proposition gives submodularity
+(`Cslib.PartyTensor.SpectralSpace.delta_submod_of_infinite`), and
+`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch` reduces `Axioms` to the patch formula.
+The patch formula, submodularity over a finite field and the sharper constant remain open in
 [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 
 The proof is the second half of the paper's. A base set `F` at the centre `o` gives
@@ -85,10 +89,12 @@ width its length. -/
 /-- The properties of the *diagonal rate* `δ` that the second half of the proof of
 [OpenAI, Lemma 2.2][OpenAI2026HamiltonianPermanent] uses, on nonempty sets, where the paper
 defines `δ`: it is monotone; it is submodular on intersecting sets
-[OpenAI2026EuclideanSpectrum, submodularity]; and on every isometric copy of a finite subset of a
-convex Euclidean set it is the mean width (the paper's patch formula, which its proof derives from
-the flat law of [OpenAI2026EuclideanSpectrum]). These are hypotheses here: that the diagonal rate
-of spectral prices has them is not formalized. -/
+[OpenAI2026EuclideanSpectrum, Proposition 5.2]; and on every isometric copy of a finite subset of
+a convex Euclidean set it is the mean width (the paper's patch formula, which its proof derives
+from the flat law of [OpenAI2026EuclideanSpectrum]). These are hypotheses here. For the diagonal
+rate of a spectral space, monotonicity is proved over every field and submodularity over an
+infinite field (`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`); the patch formula and
+submodularity over a finite field remain open under #8623. -/
 structure Axioms {X : Type*} [PseudoMetricSpace X] [DecidableEq X] (δ : Finset X → ℝ) : Prop where
   mono : ∀ ⦃S T : Finset X⦄, S.Nonempty → S ⊆ T → δ S ≤ δ T
   submod : ∀ ⦃S T : Finset X⦄, (S ∩ T).Nonempty → δ (S ∪ T) + δ (S ∩ T) ≤ δ S + δ T
@@ -425,8 +431,11 @@ satisfying `Cslib.DiagonalRate.Axioms`, where `Y` is a geodesic metric space and
 space `E` contains linear isometric copies of every `ℝ^k`, `n ≥ 1` points of `Y` within distance
 `r` of `o`, placed at coordinate zero of `E`, have `δ(A) ≤ r (2 √(π log n) + 1)`. The paper proves
 the patch formula for the diagonal rate of spectral prices and takes submodularity from
-[OpenAI2026EuclideanSpectrum]; neither is formalized, so this does not yet bound the diagonal rate
-of spectral prices. The paper's sharper constant `√(2π) n φ(Φ⁻¹(1 - 1/n))` is not formalized. -/
+[OpenAI2026EuclideanSpectrum, Proposition 5.2]. Monotonicity of that rate is proved over every
+field and submodularity over an infinite field
+(`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`), but the patch formula is not, so this
+does not yet bound the diagonal rate of spectral prices. The paper's sharper constant
+`√(2π) n φ(Φ⁻¹(1 - 1/n))` is not formalized (#8623). -/
 theorem Axioms.le_of_dist_le [DecidableEq (WithLp 2 (Y × E))] {δ : Finset (WithLp 2 (Y × E)) → ℝ}
     (hδ : Axioms δ) (hE : ∀ k, Nonempty (EuclideanSpace ℝ (Fin k) →ₗᵢ[ℝ] E))
     (hY : ∀ a b : Y, ∃ γ : ℝ → Y, γ 0 = a ∧ γ (dist a b) = b ∧
