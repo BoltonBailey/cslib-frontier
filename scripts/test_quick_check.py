@@ -1057,8 +1057,11 @@ class QuickCheckTests(unittest.TestCase):
             ("lean-toolchain", lambda: self.write("lean-toolchain", "leanprover/lean4:v4.1.0\n")),
             ("scripts/nolints.json edit", lambda: self.write("scripts/nolints.json", '[["a", "b"]]\n')),
             ("scripts/nolints.json delete", lambda: (self.root / "scripts/nolints.json").unlink()),
-            ("scripts Lean source", lambda: self.write("scripts/Tool.lean", "def main : IO Unit := pure ()\n")),
+            ("scripts/QuickImports.lean planner", lambda: self.write("scripts/QuickImports.lean", "def main : IO Unit := pure ()\n")),
+            ("unlisted Lean directory", lambda: self.write("misc/Tool.lean", "def main : IO Unit := pure ()\n")),
+            ("uppercase scripts Lean ext", lambda: self.write("scripts/Tool.LEAN", "def main : IO Unit := pure ()\n")),
             ("symlink under scripts", lambda: (self.root / "scripts/link.py").symlink_to(self.root / "Demo/Base.lean")),
+            ("symlink scripts Lean source", lambda: (self.root / "scripts/Tool.lean").symlink_to(self.root / "Demo/Base.lean")),
             ("symlink under guide", lambda: self.root.joinpath("guide").mkdir(exist_ok=True) or (
                 self.root / "guide/link.lean").symlink_to(self.root / "Demo/Base.lean")),
         ]
@@ -1548,9 +1551,14 @@ class QuickCheckTests(unittest.TestCase):
         plan_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
         self.assertEqual(plan_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
 
-        # Undeclared `scripts/Other.lean` alongside a declared `[[lean_exe]]` still raises FullCheck.
-        self.write("scripts/Other.lean", "def other : Nat := 1\n")
-        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/Other.lean"):
+        # Standalone `lake env lean --run` script under `scripts/` stays scoped alongside library edits.
+        self.write("scripts/SecurityPremises.lean", "def main : IO Unit := pure ()\n")
+        plan_script_mixed = quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+        self.assertEqual(plan_script_mixed.lint, {"Demo.Middle": ["Demo.Base", "Demo.Middle"]})
+
+        # Undeclared Lean source outside `scripts/` still raises FullCheck.
+        self.write("misc/Other.lean", "def other : Nat := 1\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: misc/Other.lean"):
             quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
 
         # A `[[lean_exe]]` whose `srcDir` overlaps a `[[lean_lib]]` prefix (`Demo/Tool.lean`)
@@ -1593,6 +1601,94 @@ class QuickCheckTests(unittest.TestCase):
                 'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n',
             ),
             frozenset(),
+        )
+
+    def test_lint_only_skips_standalone_script_lean_files(self):
+        self._enable_batteries_linter()
+        self.write("scripts/OldBench.lean", "def main : IO Unit := pure ()\n")
+        self.commit()
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        real_run = subprocess.run
+
+        def fail_on_lake(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "lake":
+                raise AssertionError(f"unexpected lake invocation: {cmd}")
+            return real_run(cmd, *args, **kwargs)
+
+        # Adding/editing/deleting standalone `scripts/*.lean` skips `lake lint` in `--lint-only`
+        # mode, while local non-`--lint-only` mode still falls back conservatively.
+        self.write("scripts/SecurityPremises.lean", "def main : IO Unit := pure ()\n")
+        (self.root / "scripts/OldBench.lean").unlink()
+        with patch.object(quick, "run_lint") as lint_mock, \
+             patch.object(quick.subprocess, "run", side_effect=fail_on_lake), \
+             patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = quick.run_lint_only(self.root, "origin/main", parser=self.simple_headers)
+        self.assertEqual(rc, 0)
+        lint_mock.assert_not_called()
+        self.assertIn("no affected library modules to lint", out.getvalue())
+
+        with self.assertRaises(quick.FullCheck):
+            self.plan()
+
+        # `scripts/QuickImports.lean` (used by `--lint-only` itself) never bypasses even as a `lean_exe`.
+        self.git("reset", "--hard", "origin/main")
+        self.git("clean", "-fd")
+        self.write(
+            "lakefile.toml",
+            (self.root / "lakefile.toml").read_text()
+            + '[[lean_exe]]\nname = "quick_imports"\nsrcDir = "scripts"\nroot = "QuickImports"\n',
+        )
+        self.write("scripts/QuickImports.lean", "def main : IO Unit := pure ()\n")
+        with self.assertRaisesRegex(quick.FullCheck, "outside known libraries: scripts/QuickImports.lean"):
+            quick.make_plan(self.root, "origin/main", parser=self.simple_headers, lint_only=True)
+
+        # Overlapping `[[lean_lib]]` excludes `scripts/` (including case-insensitive matches and
+        # base-only overlaps) and fails closed on malformed configs or `[[lean_exe]]` defaultTargets.
+        base_ok = 'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\n'
+        self.assertEqual(quick._standalone_script_lean_prefixes(base_ok, base_ok), ("scripts/",))
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "scripts"\nroots = []\nglobs = ["scripts.+"]\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "Helper"\nsrcDir = "Scripts"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok + '[[lean_lib]]\nname = "Helper"\nsrcDir = "scripts/sub"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                base_ok,
+                base_ok + '[[lean_lib]]\nname = "ScriptsHelper"\nsrcDir = "scripts"\n',
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                'defaultTargets = ["Demo", "my_exe"]\n[[lean_lib]]\nname = "Demo"\n'
+                '[[lean_exe]]\nname = "my_exe"\nsrcDir = "scripts"\nroot = "MyExe"\n',
+                base_ok,
+            ),
+            (),
+        )
+        self.assertEqual(
+            quick._standalone_script_lean_prefixes(
+                'defaultTargets = ["Demo"]\n[[lean_lib]]\nname = "Demo"\nglobs = ["bad!glob"]\n',
+                base_ok,
+            ),
+            (),
         )
 
     def test_lint_only_blocks_bypass_on_nolints_modified_non_default_import_and_prefix_overlap(self):
