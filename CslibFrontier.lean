@@ -1358,6 +1358,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Majorization
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.SamplePre
 public import CslibFrontier.Computability.PropertyTesting.Distribution.UniformityCollision
 public import CslibFrontier.Probability.BitString.SubsetSum
+public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.BrunTitchmarsh
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Reindex
 public import CslibFrontier.Computability.Circuit.Boolean.Lupanov.FormulaBounds
 public import CslibFrontier.GameTheory.Network.IMM.Online
@@ -4546,6 +4547,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.InputSteps
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Windows
 public import CslibFrontier.Foundations.Quantum.Measurement.LocalAlignment
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Enumerate
+public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.TwinPrimes
 public import CslibFrontier.Computability.Circuit.NNF.Negation.Separation
 public import CslibFrontier.Computability.PCP.Amplification.Family
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
@@ -9519,6 +9521,7 @@ public import CslibFrontier.Crypto.Computational.PRGToOneWay
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartJacobian
 public import CslibFrontier.Crypto.Computational.LogUp.Security
+public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.DenominatorBounds
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
 public import CslibFrontier.Crypto.Game.MultiplicativeConcrete

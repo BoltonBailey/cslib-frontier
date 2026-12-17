@@ -2442,6 +2442,15 @@ Mark Braverman, Anup Rao, Ran Raz, and Amir Yehudayoff.
 *SIAM Journal on Computing* 43(3), 973–986, 2014 (bibliography key `BRRY2014`). https://doi.org/10.1137/120875673 ; ECCC TR10-035 https://eccc.weizmann.ac.il/report/2010/035/ . Checked firsthand on 2026-12-07 UTC against ECCC TR10-035 (SHA-256 `540369dd9cd47919cb108ab44f95af73b062d295d043b9f38148a64dc8c8f801`): Section 4, Lemma 4 (p. 6), Theorem 5 (p. 7), and Theorem 6 (p. 9) for the recursive small-bias PRG fooling regular read-once branching programs.
 Cited in [BRRY.lean](../CslibFrontier/Crypto/Primitives/PRG/BRRY.lean).
 
+<a id="brun1919"></a>
+## brun1919
+
+Viggo Brun.
+"La série $1/5 + 1/7 + 1/11 + 1/13 + 1/17 + 1/19 + 1/29 + 1/31 + \dots$, où les dénominateurs sont «nombres premiers jumeaux» est convergente ou finie."
+*Bulletin des Sciences Mathématiques*, 2e série, vol. 43, pp. 100–104 and 124–128, 1919 (bibliography key `Brun1919`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not a registered endpoint) for lower-member twin-prime reciprocal summability (`Cslib.NumberTheory.SelbergSieve.summable_inv_lowerTwinPrimes`; `#17942`).
+
 <a id="bs23"></a>
 ## bs23
 
@@ -6229,7 +6238,7 @@ Henryk Iwaniec and Emmanuel Kowalski.
 Colloquium Publications 53, American Mathematical Society, 2004, ISBN 0-8218-3633-1 (bibliography key `IwaniecKowalski2004`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
-Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
+Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve, denominator lower bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and twin-prime sieve bounds (`#17942`).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -8583,7 +8592,7 @@ Hugh L. Montgomery and Robert C. Vaughan.
 *Multiplicative Number Theory I: Classical Theory*, Cambridge Studies in Advanced Mathematics 97, Cambridge University Press, Cambridge, 2007 (ISBN 978-0-521-84903-6; bibliography key `MontgomeryVaughan2007`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
 Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`).
-Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ sieve, harmonic/logarithmic denominator bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and lower-member twin-prime reciprocal summability (`#17942`).
 
 <a id="moore05"></a>
 ## moore05
@@ -10926,7 +10935,7 @@ Atle Selberg.
 "On an elementary method in the theory of primes."
 *Forhandlinger utgitt av Kongelige Norske Videnskabers Selskab*, Trondhjem, vol. 19, no. 18, pp. 64–67, 1947 (bibliography key `Selberg1947`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve step infrastructure (`#17942`).
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve framework and its arithmetic steps (`#17942`).
 
 <a id="sergeev2013additivemultiplicative"></a>
 ## sergeev2013additivemultiplicative
