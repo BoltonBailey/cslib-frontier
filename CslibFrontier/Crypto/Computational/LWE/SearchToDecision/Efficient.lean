@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Probabilistic.Traverse
@@ -29,7 +30,7 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Reindex
-import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -128,8 +129,17 @@ def shiftRerandomizeRows (n m q j g : ℕ) (block : List (List ℕ)) (s' r : Lis
     b' :: a'
 
 /-- Absolute difference between two natural acceptance counts. -/
-private def countDist (a b : ℕ) : ℕ :=
+@[expose] def countDist (a b : ℕ) : ℕ :=
   if a < b then b - a else a - b
+
+/-- Cast of `countDist` to `ℝ` equals the absolute difference. -/
+theorem countDist_cast (a b : ℕ) : (countDist a b : ℝ) = |(a : ℝ) - b| := by
+  unfold countDist
+  split_ifs with h
+  · rw [Nat.cast_sub h.le, abs_of_nonpos (by exact_mod_cast (by omega : (a : ℤ) - b ≤ 0))]
+    ring
+  · rw [Nat.cast_sub (not_lt.mp h),
+      abs_of_nonneg (by exact_mod_cast (by omega : 0 ≤ (a : ℤ) - b))]
 
 /-- Selection step for `argmaxGuess`. -/
 private def argmaxStep (par : List ℕ × ℕ) (best g : ℕ) : ℕ :=
@@ -148,7 +158,7 @@ def argmaxGuess (q cU : ℕ) (counts : List ℕ) : ℕ :=
 
 /-- One uniform comparison trial drawing `m * (n + 1)` approximate residues modulo `q` via
 `ProbComp.sampleModNat width q`. -/
-private noncomputable def uniformTrialWord (κ m n q width : ℕ)
+@[expose] noncomputable def uniformTrialWord (κ m n q width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) : ProbComp Bool := do
   let flat ← OracleComp.replicate (m * (n + 1)) (ProbComp.sampleModNat width q)
   adversary κ (encodeNatRows (unflattenRows m (n + 1) flat))
@@ -181,6 +191,15 @@ private noncomputable def reduceSearchToDecisionRows (κ n m q N width : ℕ)
 noncomputable def reduceSearchToDecisionWord (κ n m q N width : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) :=
   reduceSearchToDecisionRows κ n m q N width adversary (decodeZModRows q word)
+
+/-- `reduceSearchToDecisionWord` depends on `adversary κ` only pointwise on encoded inputs. -/
+theorem reduceSearchToDecisionWord_congr {κ n m q N width : ℕ}
+    {adv₁ adv₂ : ℕ → List Bool → ProbComp Bool}
+    (h : ∀ w, adv₁ κ w = adv₂ κ w) (word : List Bool) :
+    reduceSearchToDecisionWord κ n m q N width adv₁ word =
+      reduceSearchToDecisionWord κ n m q N width adv₂ word := by
+  simp only [reduceSearchToDecisionWord, reduceSearchToDecisionRows,
+    uniformTrialWord, coordTrialWord, h]
 
 /-! ### Polynomial-time certificates -/
 
@@ -281,10 +300,11 @@ theorem isPPT_reduceSearchToDecisionWord {n m q N width : ℕ → ℕ}
 /-! ### Statistical bridge to exact uniform residue sampling -/
 
 /-- Exact uniform residue sampler in `ℕ` (drawing `ZMod q` uniformly and taking `ZMod.val`). -/
-private noncomputable def uniformModNat (q : ℕ) [NeZero q] : ProbComp ℕ :=
+@[expose] noncomputable def uniformModNat (q : ℕ) [NeZero q] : ProbComp ℕ :=
   ZMod.val <$> ProbComp.uniform (ZMod q)
 
-private theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
+/-- Exact uniform residue sampling in `ℕ` is close in total variation to `ProbComp.sampleModNat`. -/
+theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
     CloseTo (ProbComp.eval (uniformModNat q)) (ProbComp.eval (ProbComp.sampleModNat width q))
       ((q : ℝ≥0∞) / 2 ^ width) := by
   have h := (closeTo_uniform_sampleModNat width q).map ZMod.val
@@ -297,8 +317,16 @@ private theorem closeTo_uniformModNat_sampleModNat (width q : ℕ) [NeZero q] :
       Nat.mod_eq_of_lt (Nat.mod_lt _ (NeZero.pos q))]
   simpa only [hleft, hright] using h
 
+/-- `OracleComp.replicate k (uniformModNat q)` evaluates to uniform `Fin k → ZMod q` mapped by
+`ZMod.val`. -/
+theorem eval_replicate_uniformModNat (k q : ℕ) [NeZero q] :
+    ProbComp.eval (OracleComp.replicate k (uniformModNat q)) =
+      (PMF.uniformOfFintype (Fin k → ZMod q)).map fun v => List.ofFn fun i => (v i).val :=
+  ProbComp.eval_replicate_of_uniform k (uniformModNat q) ZMod.val
+    (by simp [uniformModNat, ProbComp.eval_map, ProbComp.eval_uniform])
+
 /-- Exact-uniform twin of `uniformTrialWord`. -/
-private noncomputable def uniformTrialExact (κ m n q : ℕ) [NeZero q]
+@[expose] noncomputable def uniformTrialExact (κ m n q : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) : ProbComp Bool := do
   let flat ← OracleComp.replicate (m * (n + 1)) (uniformModNat q)
   adversary κ (encodeNatRows (unflattenRows m (n + 1) flat))
@@ -328,13 +356,28 @@ private noncomputable def reduceSearchToDecisionExact (κ n m q N : ℕ) [NeZero
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp (List Bool) :=
   reduceSearchToDecisionExactRows κ n m q N adversary (decodeZModRows q word)
 
-private theorem closeTo_uniformTrialExact_word (κ m n q width : ℕ) [NeZero q]
+/-- Total-variation closeness between `uniformTrialExact` and `uniformTrialWord`. -/
+theorem closeTo_uniformTrialExact_word (κ m n q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) :
     CloseTo (ProbComp.eval (uniformTrialExact κ m n q adversary))
       (ProbComp.eval (uniformTrialWord κ m n q width adversary))
       ((m * (n + 1) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
   simpa only [uniformTrialExact, uniformTrialWord, ProbComp.eval_bind] using
     ((closeTo_uniformModNat_sampleModNat width q).eval_replicate (m * (n + 1))).bind_left _
+
+/-- Total-variation closeness between `OracleComp.countTrue N` of `uniformTrialExact` and
+`uniformTrialWord`. -/
+theorem closeTo_countTrue_uniformTrialExact_word (κ m n q N width : ℕ) [NeZero q]
+    (adversary : ℕ → List Bool → ProbComp Bool) :
+    CloseTo
+      (ProbComp.eval (OracleComp.countTrue N (uniformTrialExact κ m n q adversary)))
+      (ProbComp.eval (OracleComp.countTrue N (uniformTrialWord κ m n q width adversary)))
+      ((N * (m * (n + 1)) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
+  unfold OracleComp.countTrue
+  simp only [ProbComp.eval_map]
+  refine ((closeTo_uniformTrialExact_word κ m n q width adversary).eval_replicate N).map
+    _ |>.mono ?_
+  push_cast; ring_nf; rfl
 
 private theorem closeTo_coordTrialExact_word (κ n m q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) (block : List (List ℕ)) (j g : ℕ) :
@@ -362,15 +405,7 @@ private theorem closeTo_reduceSearchToDecisionExact_word (κ n m q N width : ℕ
       (((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)) := by
   unfold reduceSearchToDecisionExact reduceSearchToDecisionWord
     reduceSearchToDecisionExactRows reduceSearchToDecisionRows
-  have hcU : CloseTo
-      (ProbComp.eval (OracleComp.countTrue N (uniformTrialExact κ m n q adversary)))
-      (ProbComp.eval (OracleComp.countTrue N (uniformTrialWord κ m n q width adversary)))
-      ((N * (m * (n + 1)) : ℕ) * ((q : ℝ≥0∞) / 2 ^ width)) := by
-    unfold OracleComp.countTrue
-    simp only [ProbComp.eval_map]
-    refine ((closeTo_uniformTrialExact_word κ m n q width adversary).eval_replicate N).map
-      _ |>.mono ?_
-    push_cast; ring_nf; rfl
+  have hcU := closeTo_countTrue_uniformTrialExact_word κ m n q N width adversary
   have htrial (rows : List (List ℕ)) (j g t : ℕ) :=
     closeTo_coordTrialExact_word κ n m q width adversary
       ((rows.drop (((j * q + g) * N + t) * m)).take m) j g
@@ -515,14 +550,6 @@ private theorem encList_encZMod_eq (q : ℕ) [NeZero q] (l : List (ZMod q)) :
   dsimp only [encZMod, Function.Embedding.coeFn_mk, Function.comp_def]
   rw [ZMod.cast_eq_val]
 
-private theorem encList_encList_encZMod_eq (q : ℕ) [NeZero q] (rs : List (List (ZMod q))) :
-    encList (encList (encZMod q)) rs =
-      encList (encList encIntBin) (rs.map fun r => r.map fun a => (a.val : ℤ)) := by
-  rw [encList_eq_encList_bits_map, encList_eq_encList_bits_map (enc := encList encIntBin),
-    List.map_map]
-  congr 1
-  exact List.map_congr_left fun r _ => encList_encZMod_eq q r
-
 /-- Decoding `encMatrix rows cols q M` with `decodeZModRows q` recovers `(M i j).val`. -/
 theorem decodeZModRows_encMatrix {rows cols q : ℕ} [Fact (Nat.Prime q)]
     (M : Matrix (Fin rows) (Fin cols) (ZMod q)) :
@@ -575,23 +602,79 @@ private theorem slice_decodeZModRows_encMatrix {n q N m : ℕ} [Fact (Nat.Prime 
     simp [blockIndexEquiv, hslot, base]
   exact congrArg (fun k => (P k ⟨c, hc'⟩).val) (Fin.ext hbi.symm)
 
-private theorem encodeNatRows_unflattenRows {m n q : ℕ} [Fact (Nat.Prime q)]
+/-- Unflattening `m * (n + 1)` canonical residues and encoding via `encodeNatRows` equals
+`encMatrix m (n + 1) q`. -/
+theorem encodeNatRows_unflattenRows {m n q : ℕ} [NeZero q]
     (flat : Fin (m * (n + 1)) → ZMod q) :
     encodeNatRows (unflattenRows m (n + 1) (List.ofFn fun k => (flat k).val)) =
       encMatrix m (n + 1) q (fun i c => flat ⟨i.val * (n + 1) + c.val, by
         nlinarith [i.isLt, c.isLt]⟩) := by
-  dsimp only [encodeNatRows, unflattenRows, encMatrix, Function.Embedding.coeFn_mk]
-  rw [encList_encList_encZMod_eq, List.map_ofFn]
-  congr 1
-  refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-  have him : i < m := by simpa using hi₂
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Function.comp_def]
-  have hle : i * (n + 1) + (n + 1) ≤ m * (n + 1) := by nlinarith [him]
-  refine List.ext_getElem (by
-    simp only [List.length_map, List.length_take, List.length_drop, List.length_ofFn]
-    rw [Nat.min_eq_left (by omega)]) fun c hc₁ hc₂ => ?_
-  simp only [List.getElem_map, List.getElem_take, List.getElem_drop, List.getElem_ofFn]
+  refine encodeNatRows_eq_encMatrix _ _ (by simp [unflattenRows]) (fun row hrow => ?_)
+    (fun i c => ?_)
+  · simp only [unflattenRows, List.mem_map, List.mem_range] at hrow
+    obtain ⟨i, hi, rfl⟩ := hrow
+    have hle : i * (n + 1) + (n + 1) ≤ m * (n + 1) := by nlinarith
+    refine ⟨by simp only [List.length_take, List.length_drop, List.length_ofFn]; omega,
+      fun x hx => ?_⟩
+    rw [List.mem_iff_getElem] at hx
+    obtain ⟨k, _, rfl⟩ := hx
+    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
+    exact ZMod.val_lt _
+  · have hle : i.val * (n + 1) + (n + 1) ≤ m * (n + 1) := by nlinarith [i.isLt]
+    have hrowlt : i.val < (unflattenRows m (n + 1) (List.ofFn fun k => (flat k).val)).length := by
+      simp [unflattenRows, i.isLt]
+    have hcollt :
+        c.val < ((unflattenRows m (n + 1) (List.ofFn fun k => (flat k).val))[i.val]).length := by
+      simp only [unflattenRows, List.getElem_map, List.getElem_range, List.length_take,
+        List.length_drop, List.length_ofFn]
+      omega
+    simp only [List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_getElem hrowlt, Option.getD_some,
+      List.getElem?_eq_getElem hcollt, Option.getD_some]
+    simp only [unflattenRows, List.getElem_map, List.getElem_range, List.getElem_take,
+      List.getElem_drop, List.getElem_ofFn, ZMod.natCast_zmod_val]
+
+private theorem shiftRerandomizeRows_dot_cast {n m q : ℕ} [Fact (Nat.Prime q)]
+    (block : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) (s' : Fin n → ZMod q) (i : Fin m) :
+    ((((List.range n).map fun c =>
+      ((List.ofFn fun i : Fin m => List.ofFn fun c : Fin (n + 1) => (block i c).val).getD
+        i.val []).getD (c + 1) 0 *
+        (List.ofFn fun c => (s' c).val).getD c 0).sum : ℕ) : ZMod q) =
+      Matrix.mulVec (fun (r' : Fin m) (c : Fin n) => block r' c.succ) s' i := by
+  rw [List.sum_map_range]
+  simp only [Nat.cast_sum, Matrix.mulVec, dotProduct]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  rw [List.getD_ofFn_eq_dite, dite_eq_left i.isLt, List.getD_ofFn_eq_dite,
+    dite_eq_left (by omega : c.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left c.isLt]
+  simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
   rfl
+
+private theorem shiftRerandomizeRows_row_mem_lt {n m q j g : ℕ} [NeZero q]
+    (block : List (List ℕ)) (r₀ s' r : List ℕ)
+    (hmem : r₀ ∈ shiftRerandomizeRows n m q j g block s' r) :
+    r₀.length = n + 1 ∧ ∀ x ∈ r₀, x < q := by
+  simp only [shiftRerandomizeRows, List.mem_map, List.mem_range] at hmem
+  obtain ⟨i, _, rfl⟩ := hmem
+  refine ⟨by simp, fun x hx => ?_⟩
+  simp only [List.mem_cons, List.mem_map, List.mem_range] at hx
+  rcases hx with rfl | ⟨c, _, rfl⟩
+  · exact Nat.mod_lt _ (NeZero.pos q)
+  · split_ifs <;> exact Nat.mod_lt _ (NeZero.pos q)
+
+private theorem shiftRerandomizeRows_getD_0 {n m q j g : ℕ} (block : List (List ℕ))
+    (s' r : List ℕ) {i : ℕ} (hi : i < m) :
+    ((shiftRerandomizeRows n m q j g block s' r).getD i []).getD 0 0 =
+      ((block.getD i []).getD 0 0 +
+        ((List.range n).map fun c => (block.getD i []).getD (c + 1) 0 * s'.getD c 0).sum +
+        (g + s'.getD j 0) * r.getD i 0) % q := by
+  simp [shiftRerandomizeRows, List.getD_eq_getElem?_getD, hi]
+
+private theorem shiftRerandomizeRows_getD_succ {n m q j g : ℕ} (block : List (List ℕ))
+    (s' r : List ℕ) {i c : ℕ} (hi : i < m) (hc : c < n) :
+    ((shiftRerandomizeRows n m q j g block s' r).getD i []).getD (c + 1) 0 =
+      if c == j then ((block.getD i []).getD (c + 1) 0 + r.getD i 0) % q
+      else (block.getD i []).getD (c + 1) 0 % q := by
+  simp [shiftRerandomizeRows, List.getD_eq_getElem?_getD, hi, hc]
 
 private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prime q)]
     (block : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) (j : Fin n) (g : ZMod q)
@@ -601,61 +684,68 @@ private theorem encodeNatRows_shiftRerandomizeRows {n m q : ℕ} [Fact (Nat.Prim
         (List.ofFn fun c => (s' c).val) (List.ofFn fun i => (r i).val)) =
       encMatrix m (n + 1) q
         (shiftCoordinate (rerandomizeSecret block s') j (g + s' j) r) := by
-  dsimp only [encodeNatRows, shiftRerandomizeRows, encMatrix, Function.Embedding.coeFn_mk]
-  rw [encList_encList_encZMod_eq, List.map_ofFn]
-  congr 1
-  refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-  have him : i < m := by simpa using hi₂
-  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Function.comp_def]
-  rw [List.ofFn_succ, List.map_cons]
-  have hdot :
-      ((((List.range n).map fun c =>
-        ((List.ofFn fun i : Fin m => List.ofFn fun c : Fin (n + 1) => (block i c).val).getD i
-          []).getD (c + 1) 0 *
-          (List.ofFn fun c => (s' c).val).getD c 0).sum : ℕ) : ZMod q) =
-        Matrix.mulVec (fun (r' : Fin m) (c : Fin n) => block r' c.succ) s' ⟨i, him⟩ := by
-    rw [List.sum_map_range]
-    simp only [Nat.cast_sum, Matrix.mulVec, dotProduct]
-    refine Finset.sum_congr rfl fun c _ => ?_
-    rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
-      dite_eq_left (by omega : c.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left c.isLt]
-    simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
-    rfl
-  refine List.ext_getElem (by simp) fun c hc₁ hc₂ => ?_
-  rcases c with _ | c
-  · simp only [List.getElem_cons_zero, shiftCoordinate, rerandomizeSecret, Fin.cons_zero,
-      Fin.cons_succ]
-    congr 1
-    rw [← ZMod.val_natCast (n := q)]
-    refine congrArg ZMod.val ?_
-    rw [Nat.cast_add, Nat.cast_add, hdot, List.getD_ofFn_eq_dite, dite_eq_left him,
+  refine encodeNatRows_eq_encMatrix _ _ (by simp [shiftRerandomizeRows])
+    (fun _ h => shiftRerandomizeRows_row_mem_lt _ _ _ _ h) fun i c => ?_
+  refine Fin.cases ?_ (fun c => ?_) c
+  · simp only [Fin.val_zero]
+    rw [shiftRerandomizeRows_getD_0 _ _ _ i.isLt, ZMod.natCast_mod,
+      Nat.cast_add, Nat.cast_add, Nat.cast_mul, Nat.cast_add,
+      shiftRerandomizeRows_dot_cast block s' i, List.getD_ofFn_eq_dite, dite_eq_left i.isLt,
       List.getD_ofFn_eq_dite, dite_eq_left (Nat.succ_pos n), List.getD_ofFn_eq_dite,
-      dite_eq_left j.isLt, List.getD_ofFn_eq_dite, dite_eq_left him]
-    push_cast
-    simp only [ZMod.natCast_zmod_val, add_assoc, Fin.eta]
+      dite_eq_left j.isLt, List.getD_ofFn_eq_dite, dite_eq_left i.isLt]
+    simp only [ZMod.natCast_zmod_val, shiftCoordinate, rerandomizeSecret, Fin.cons_zero,
+      Fin.cons_succ, add_assoc]
     rfl
-  · have hcn : c < n := by simpa using hc₁
-    simp only [List.getElem_cons_succ, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-      shiftCoordinate, rerandomizeSecret, Fin.cons_succ]
-    congr 1
-    by_cases hcj : c = j.val
-    · simp only [hcj, beq_self_eq_true, ↓reduceIte]
-      rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
-        dite_eq_left (by omega : j.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left him,
-        Fin.eta, ← ZMod.val_natCast (n := q)]
-      refine congrArg ZMod.val ?_
-      push_cast
+  · simp only [Fin.val_succ]
+    rw [shiftRerandomizeRows_getD_succ _ _ _ i.isLt c.isLt]
+    by_cases hcj : c.val = j.val
+    · have hfin : c = j := Fin.ext hcj
+      simp only [beq_self_eq_true, ↓reduceIte, ZMod.natCast_mod, Nat.cast_add,
+        shiftCoordinate, rerandomizeSecret, Fin.cons_succ, hfin]
+      rw [List.getD_ofFn_eq_dite, dite_eq_left i.isLt, List.getD_ofFn_eq_dite,
+        dite_eq_left (by omega : j.val + 1 < n + 1), List.getD_ofFn_eq_dite, dite_eq_left i.isLt]
       simp only [ZMod.natCast_zmod_val]
       rfl
-    · have hfin : (⟨c, hcn⟩ : Fin n) ≠ j := fun h => hcj (congrArg Fin.val h)
-      simp only [beq_iff_eq, hcj, ↓reduceIte, hfin]
-      rw [List.getD_ofFn_eq_dite, dite_eq_left him, List.getD_ofFn_eq_dite,
-        dite_eq_left (by omega : c + 1 < n + 1), ← ZMod.val_natCast (n := q)]
-      refine congrArg ZMod.val ?_
+    · have hfin : c ≠ j := fun h => hcj (congrArg Fin.val h)
+      simp only [beq_iff_eq, hcj, ↓reduceIte, ZMod.natCast_mod, shiftCoordinate,
+        rerandomizeSecret, Fin.cons_succ, hfin]
+      rw [List.getD_ofFn_eq_dite, dite_eq_left i.isLt, List.getD_ofFn_eq_dite,
+        dite_eq_left (by omega : c.val + 1 < n + 1)]
       simp only [ZMod.natCast_zmod_val]
       rfl
 
-private theorem eval_uniformTrialExact (κ m n q : ℕ) [Fact (Nat.Prime q)]
+/-- Re-randomizing encoded matrix rows via `shiftRerandomizeRows` with `j = 0`, `g = 0`, and
+empty shift vector `[]` matches `encMatrix` applied to `rerandomizeSecret block s'`. -/
+theorem encodeNatRows_shiftRerandomizeRows_nil {n m q : ℕ} [Fact (Nat.Prime q)]
+    (block : Matrix (Fin m) (Fin (n + 1)) (ZMod q)) (s' : Fin n → ZMod q) :
+    encodeNatRows (shiftRerandomizeRows n m q 0 0
+        (List.ofFn fun i => List.ofFn fun c => (block i c).val)
+        (List.ofFn fun c => (s' c).val) []) =
+      encMatrix m (n + 1) q (rerandomizeSecret block s') := by
+  refine encodeNatRows_eq_encMatrix _ _ (by simp [shiftRerandomizeRows])
+    (fun _ h => shiftRerandomizeRows_row_mem_lt _ _ _ _ h) fun i c => ?_
+  refine Fin.cases ?_ (fun c => ?_) c
+  · simp only [Fin.val_zero]
+    rw [shiftRerandomizeRows_getD_0 _ _ _ i.isLt, List.getD_nil, mul_zero, add_zero,
+      ZMod.natCast_mod, Nat.cast_add, shiftRerandomizeRows_dot_cast block s' i,
+      List.getD_ofFn_eq_dite, dite_eq_left i.isLt,
+      List.getD_ofFn_eq_dite, dite_eq_left (Nat.succ_pos n)]
+    simp only [ZMod.natCast_zmod_val, rerandomizeSecret, Fin.cons_zero]
+    rfl
+  · simp only [Fin.val_succ]
+    rw [shiftRerandomizeRows_getD_succ _ _ _ i.isLt c.isLt, List.getD_nil, add_zero]
+    split_ifs
+    · rw [ZMod.natCast_mod, List.getD_ofFn_eq_dite, dite_eq_left i.isLt,
+        List.getD_ofFn_eq_dite, dite_eq_left (by omega : c.val + 1 < n + 1)]
+      simp only [ZMod.natCast_zmod_val, rerandomizeSecret]
+      rfl
+    · rw [ZMod.natCast_mod, List.getD_ofFn_eq_dite, dite_eq_left i.isLt,
+        List.getD_ofFn_eq_dite, dite_eq_left (by omega : c.val + 1 < n + 1)]
+      simp only [ZMod.natCast_zmod_val, rerandomizeSecret]
+      rfl
+
+/-- `uniformTrialExact` evaluates to `uniformLaw`. -/
+theorem eval_uniformTrialExact (κ m n q : ℕ) [Fact (Nat.Prime q)]
     (adversary : ℕ → List Bool → ProbComp Bool) :
     ProbComp.eval (uniformTrialExact κ m n q adversary) =
       uniformLaw (fun M => adversary κ (encMatrix m (n + 1) q M)) := by
@@ -664,8 +754,7 @@ private theorem eval_uniformTrialExact (κ m n q : ℕ) [Fact (Nat.Prime q)]
   have hrep : ProbComp.eval (OracleComp.replicate (m * (n + 1)) (uniformModNat q)) =
       (PMF.uniformOfFintype (Fin (m * (n + 1)) → ZMod q)).map
         fun flat => List.ofFn fun k => (flat k).val :=
-    ProbComp.eval_replicate_of_uniform (m * (n + 1)) (uniformModNat q) ZMod.val
-      (by simp [uniformModNat, ProbComp.eval_map, ProbComp.eval_uniform])
+    eval_replicate_uniformModNat (m * (n + 1)) q
   let e : (Fin (m * (n + 1)) → ZMod q) ≃ Matrix (Fin m) (Fin (n + 1)) (ZMod q) :=
     { toFun := fun flat i c => flat ⟨i.val * (n + 1) + c.val, by nlinarith [i.isLt, c.isLt]⟩
       invFun := fun M idx =>
@@ -767,13 +856,8 @@ private theorem argmaxGuess_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
   rw [hget _ (ZMod.val_lt _), ZMod.natCast_zmod_val, hget _ hlt] at hle_nat
   have hle : |(trueCount (X (some (j, s j))) : ℝ) - trueCount (X none)| ≤
       |(trueCount (X (some (j, w))) : ℝ) - trueCount (X none)| := by
-    have hcd (a b : ℕ) : (countDist a b : ℝ) = |(a : ℝ) - b| := by
-      unfold countDist; split_ifs with h
-      · rw [Nat.cast_sub h.le, abs_of_nonpos (by exact_mod_cast (by omega : (a : ℤ) - b ≤ 0))]
-        ring
-      · rw [Nat.cast_sub (not_lt.mp h),
-          abs_of_nonneg (by exact_mod_cast (by omega : 0 ≤ (a : ℤ) - b))]
-    simpa only [hcd] using (by exact_mod_cast hle_nat : (countDist _ _ : ℝ) ≤ countDist _ _)
+    simpa only [countDist_cast] using
+      (by exact_mod_cast hle_nat : (countDist _ _ : ℝ) ≤ countDist _ _)
   set cU := (trueCount (X none) : ℝ)
   set cR := (trueCount (X (some (j, s j))) : ℝ)
   set cW := (trueCount (X (some (j, w))) : ℝ)
@@ -783,13 +867,15 @@ private theorem argmaxGuess_eq_of_close {n q N : ℕ} [Fact (Nat.Prime q)]
   have h2 := abs_sub_comm (N * pR) cR ▸ abs_sub_le (N * pR) cR (N * pU)
   linarith [abs_sub_le cR cU (N * pU)]
 
-private theorem sum_toNat_eq_trueCount {N : ℕ} (x : Fin N → Bool) :
+/-- Sum of `Bool.toNat` over `Fin N` equals `trueCount`. -/
+theorem sum_toNat_eq_trueCount {N : ℕ} (x : Fin N → Bool) :
     (∑ i : Fin N, (x i).toNat) = trueCount x := by
   unfold trueCount
   rw [Finset.card_filter]
   exact Finset.sum_congr rfl fun i _ => by cases x i <;> rfl
 
-private theorem list_count_ofFn_true {N : ℕ} (x : Fin N → Bool) :
+/-- Counting `true` in `List.ofFn x` equals `trueCount x`. -/
+theorem list_count_ofFn_true {N : ℕ} (x : Fin N → Bool) :
     (List.ofFn x).count true = trueCount x := by
   simpa only [BitString.weight_eq_sum_toNat, sum_toNat_eq_trueCount] using
     (BitString.count_true_ofFn x).trans (BitString.weight_eq_sum_toNat x)
@@ -981,25 +1067,39 @@ private theorem eval_reduceSearchToDecisionExact (n m q : ℕ) [Fact (Nat.Prime 
         rw [← Probability.PMF.pi_bind]
         exact congrArg (fun ν : ∀ o, PMF (Fin N → Bool) => (PMF.pi ν).bind _) (funext hK)
 
-private theorem searchGame_reduceSearchToDecisionExact {n m q : ℕ} [Fact (Nat.Prime q)]
-    (κ : ℕ) (noise : PMF (ZMod q)) (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ) :
-    (PMF.uniformOfFintype (Fin n → ZMod q)).bind (fun s =>
-      (PMF.pi fun o => PMF.pi fun _ : Fin N =>
-        estimatorLaw noise (fun M => adversary κ (encMatrix m (n + 1) q M)) s o).bind fun X =>
-          PMF.pure (decide (∀ j : Fin n,
-            argmaxGuess q (trueCount (X none))
-              (List.ofFn fun g : Fin q => trueCount (X (some (j, (g.val : ZMod q))))) =
-              (s j).val))) =
-      searchGame n (searchSamples n q N m) q noise
+/-- Search LWE game with a fixed secret `s : Fin n → ZMod q`. -/
+@[expose] noncomputable def fixedSecretSearchGame (n m q : ℕ) [Fact (Nat.Prime q)]
+    (noise : PMF (ZMod q)) (s : Fin n → ZMod q)
+    (solver : List Bool → ProbComp (List Bool)) : PMF Bool :=
+  (sampleLaw n m q noise s).bind fun P =>
+    (ProbComp.eval (solver (encMatrix m (n + 1) q P))).map fun w =>
+      decide (w = encZModVec n q s)
+
+/-- `searchGame` averages `fixedSecretSearchGame` over a uniform secret `s : Fin n → ZMod q`. -/
+theorem searchGame_eq_bind_fixedSecretSearchGame (n m q : ℕ) [Fact (Nat.Prime q)]
+    (noise : PMF (ZMod q)) (solver : List Bool → ProbComp (List Bool)) :
+    searchGame n m q noise solver =
+      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s =>
+        fixedSecretSearchGame n m q noise s solver := by
+  simp only [searchGame, fixedSecretSearchGame, sampleLaw, PMF.map, pmf_norm]
+
+private theorem fixedSecretSearchGame_reduceSearchToDecisionExact_eq {n m q : ℕ}
+    [Fact (Nat.Prime q)] (κ : ℕ) (noise : PMF (ZMod q))
+    (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ) (s : Fin n → ZMod q) :
+    (PMF.pi fun o => PMF.pi fun _ : Fin N =>
+      estimatorLaw noise (fun M => adversary κ (encMatrix m (n + 1) q M)) s o).bind (fun X =>
+        PMF.pure (decide (∀ j : Fin n,
+          argmaxGuess q (trueCount (X none))
+            (List.ofFn fun g : Fin q => trueCount (X (some (j, (g.val : ZMod q))))) =
+            (s j).val))) =
+      fixedSecretSearchGame n (searchSamples n q N m) q noise s
         (reduceSearchToDecisionExact κ n m q N adversary) := by
-  simp only [searchGame, pmf_norm]
-  refine congrArg _ (funext fun s => ?_)
   have hev := eval_reduceSearchToDecisionExact n m q κ noise adversary N s
   have hev_map := congrArg (PMF.map fun w => decide (w = encZModVec n q s)) hev
   rw [PMF.map_bind, PMF.map_bind] at hev_map
   simp only [PMF.map, PMF.pure_bind, Function.comp_def, encIntBin_map_ofFn_eq_encZModVec]
     at hev_map
-  simpa only [sampleLaw, pmf_norm] using hev_map.symm
+  simpa only [fixedSecretSearchGame, sampleLaw, PMF.map, pmf_norm] using hev_map.symm
 
 private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
     (noise : PMF (ZMod q)) (D : Matrix (Fin m) (Fin (n + 1)) (ZMod q) → ProbComp Bool)
@@ -1058,9 +1158,27 @@ private theorem searchGame_exact_false_le {n m q : ℕ} [Fact (Nat.Prime q)]
           Fintype.card_fin, ZMod.card, nsmul_eq_mul, B]
         push_cast; ring
 
-/-- Concrete finite-budget success bound for the exact-uniform computable-argmax twin
+/-- Convert a `CloseTo` bound of the form `(A : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)` between two
+Boolean games into a real bound on their difference in success probability. -/
+theorem closeTo_succProb_abs_sub_le {p₁ p₂ : PMF Bool} {A q width : ℕ}
+    (h : CloseTo p₁ p₂ ((A : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width))) :
+    |(Game.succProbability p₁ : ℝ) - Game.succProbability p₂| ≤
+      (A : ℝ) * ((q : ℝ) / 2 ^ width) := by
+  let ε : ℝ := (A : ℝ) * ((q : ℝ) / 2 ^ width)
+  have hε : 0 ≤ ε := by positivity
+  have hENN : ((A : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)) = ENNReal.ofReal ε := by
+    dsimp only [ε]
+    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast]
+    simp [ENNReal.ofReal_pow]
+  have hdiff := (hENN ▸ h).abs_toReal_sub_le hε {true}
+  rwa [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
+    ← Game.coe_succProbability, ← Game.coe_succProbability] at hdiff
+
+/-- Fixed-secret finite-budget success bound for the exact-uniform computable-argmax twin
 `reduceSearchToDecisionExact`. -/
-private theorem searchToDecisionExact {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZMod q)}
+private theorem fixedSecretSearchGame_reduceSearchToDecisionExact_ge {n m q : ℕ}
+    [Fact (Nat.Prime q)] {noise : PMF (ZMod q)} (s : Fin n → ZMod q)
     (κ : ℕ) (adversary : ℕ → List Bool → ProbComp Bool) (N : ℕ) :
     1 - (n * q + 1) * (2 * Real.exp (-(N * (Game.advantage
         (distinguishingGame
@@ -1068,21 +1186,49 @@ private theorem searchToDecisionExact {n m q : ℕ} [Fact (Nat.Prime q)] {noise 
           (adversary κ))
         (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
           (adversary κ)) : ℝ) ^ 2) / 8)) ≤
-      Game.succProbability (searchGame n (searchSamples n q N m) q noise
+      Game.succProbability (fixedSecretSearchGame n (searchSamples n q N m) q noise s
         (reduceSearchToDecisionExact κ n m q N adversary)) := by
   set D := fun M : Matrix (Fin m) (Fin (n + 1)) (ZMod q) => adversary κ (encMatrix m (n + 1) q M)
   set B := (n * q + 1) * (2 * Real.exp (-(N * |(realLaw noise D true).toReal -
     (uniformLaw D true).toReal| ^ 2) / 8))
   have hB : 0 ≤ B := by positivity
-  set game := searchGame n (searchSamples n q N m) q noise
+  set game := fixedSecretSearchGame n (searchSamples n q N m) q noise s
     (reduceSearchToDecisionExact κ n m q N adversary) with hgame
   simp only [Game.coe_advantage, Game.coe_succProbability, distinguishingGame_eq_bind,
     realEnsemble, uniformEnsemble, pmf_norm]
   change 1 - B ≤ (game true).toReal
   have hfalse : game false ≤ ENNReal.ofReal B := by
-    rw [hgame, ← searchGame_reduceSearchToDecisionExact κ noise adversary N]
-    exact PMF.bind_apply_le_on_support _ fun s _ => searchGame_exact_false_le noise D N s
+    rw [hgame, ← fixedSecretSearchGame_reduceSearchToDecisionExact_eq κ noise adversary N s]
+    exact searchGame_exact_false_le noise D N s
   linarith [PMF.toReal_false_eq_one_sub game, ENNReal.toReal_le_of_le_ofReal hB hfalse]
+
+/-- Fixed-secret finite-budget search success bound for the computable PPT reduction
+`reduceSearchToDecisionWord`. -/
+theorem fixedSecretSearchGame_reduceSearchToDecisionWord_ge {n m q : ℕ} [Fact (Nat.Prime q)]
+    {noise : PMF (ZMod q)} (s : Fin n → ZMod q)
+    (κ : ℕ) (adversary : ℕ → List Bool → ProbComp Bool) (N width : ℕ) :
+    1 - (n * q + 1) * (2 * Real.exp (-(N * (Game.advantage
+          (distinguishingGame
+            (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
+            (adversary κ))
+          (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
+            (adversary κ)) : ℝ) ^ 2) / 8)) -
+        ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
+      Game.succProbability (fixedSecretSearchGame n (searchSamples n q N m) q noise s
+        (reduceSearchToDecisionWord κ n m q N width adversary)) := by
+  have hclose : CloseTo
+      (fixedSecretSearchGame n (searchSamples n q N m) q noise s
+        (reduceSearchToDecisionExact κ n m q N adversary))
+      (fixedSecretSearchGame n (searchSamples n q N m) q noise s
+        (reduceSearchToDecisionWord κ n m q N width adversary))
+      (((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width)) := by
+    simp only [fixedSecretSearchGame]
+    refine CloseTo.bind_right _ fun P _ => ?_
+    exact (closeTo_reduceSearchToDecisionExact_word κ n m q N width adversary _).map _
+  have hdiff := closeTo_succProb_abs_sub_le hclose
+  have hexact := fixedSecretSearchGame_reduceSearchToDecisionExact_ge s κ adversary N (m := m)
+    (noise := noise)
+  linarith [(abs_le.mp hdiff).right]
 
 /-- Concrete finite-budget search success bound for the computable PPT reduction
 `reduceSearchToDecisionWord`, combining the Hoeffding bound for `reduceSearchToDecisionExact` with
@@ -1098,58 +1244,101 @@ theorem searchToDecisionWord {n m q : ℕ} [Fact (Nat.Prime q)] {noise : PMF (ZM
         ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
       Game.succProbability (searchGame n (searchSamples n q N m) q noise
         (reduceSearchToDecisionWord κ n m q N width adversary)) := by
-  let ε : ℝ := ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width)
-  have hε : 0 ≤ ε := by positivity
-  have hENN :
-      ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ≥0∞) * ((q : ℝ≥0∞) / 2 ^ width) =
-        ENNReal.ofReal ε := by
-    dsimp only [ε]
-    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
-      ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast]
-    simp [ENNReal.ofReal_pow]
-  have hclose : CloseTo
-      (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionExact κ n m q N adversary))
-      (searchGame n (searchSamples n q N m) q noise
-        (reduceSearchToDecisionWord κ n m q N width adversary))
-      (ENNReal.ofReal ε) := by
-    simp only [searchGame, pmf_norm, ← hENN]
-    refine CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun A _ =>
-      CloseTo.bind_right _ fun e _ => ?_
-    exact (closeTo_reduceSearchToDecisionExact_word κ n m q N width adversary _).map _
-  have hdiff := hclose.abs_toReal_sub_le hε {true}
-  rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton,
-    ← Game.coe_succProbability, ← Game.coe_succProbability] at hdiff
-  have hexact := searchToDecisionExact (n := n) (m := m) (q := q) (noise := noise) κ adversary N
-  linarith [(abs_le.mp hdiff).right]
+  let B : ℝ := (n * q + 1) * (2 * Real.exp (-(N * (Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => n) (fun _ => m) (fun _ => q) (fun _ => noise) 0)
+        (adversary κ))
+      (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
+        (adversary κ)) : ℝ) ^ 2) / 8)) +
+    ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width)
+  have hB : 0 ≤ B := by positivity
+  have hfalse : searchGame n (searchSamples n q N m) q noise
+      (reduceSearchToDecisionWord κ n m q N width adversary) false ≤ ENNReal.ofReal B := by
+    rw [searchGame_eq_bind_fixedSecretSearchGame]
+    refine PMF.bind_apply_le_on_support _ fun s _ => ?_
+    have hsucc := fixedSecretSearchGame_reduceSearchToDecisionWord_ge s κ adversary N width
+      (m := m) (noise := noise)
+    rw [Game.coe_succProbability] at hsucc
+    rw [ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) hB]
+    linarith [PMF.toReal_false_eq_one_sub (fixedSecretSearchGame n (searchSamples n q N m) q noise s
+      (reduceSearchToDecisionWord κ n m q N width adversary))]
+  have hto := ENNReal.toReal_le_of_le_ofReal hB hfalse
+  rw [Game.coe_succProbability]
+  linarith [PMF.toReal_false_eq_one_sub (searchGame n (searchSamples n q N m) q noise
+    (reduceSearchToDecisionWord κ n m q N width adversary))]
 
-private theorem exp_mul_add_le (a b : ℝ) (hb : 4 ≤ b) :
-    (a + 1) * (2 * Real.exp (-(a + b))) ≤ 2 / 5 := by
-  have h5 : (5 : ℝ) ≤ Real.exp 4 := by linarith [Real.add_one_le_exp (4 : ℝ)]
-  have ha := Real.add_one_le_exp a
-  rcases le_or_gt (a + 1) 0 with ha0 | ha0
-  · exact (mul_nonpos_of_nonpos_of_nonneg ha0 (by positivity)).trans (by norm_num)
-  · real_log [ha, h5]
+/-- Combined exponential-polynomial tail bound
+`(a + 1) * (2 * Real.exp (-(a + (k + 4)))) ≤ (1 / 8) * (2 ^ k)⁻¹`. -/
+theorem exp_mul_add_le_inv_two_pow (a : ℝ) (k : ℕ) :
+    (a + 1) * (2 * Real.exp (-(a + ((k + 4 : ℕ) : ℝ)))) ≤ (1 / 8 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by
+  have h1 : (a + 1) * Real.exp (-a) ≤ 1 := by
+    have ha := Real.add_one_le_exp a
+    rw [Real.exp_neg, ← div_eq_mul_inv]
+    exact (div_le_one (Real.exp_pos a)).mpr ha
+  have h2 : Real.exp (-((k + 4 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ (k + 4) :=
+    Real.exp_le_half_pow (k + 4) le_rfl
+  have hpow : (1 / 2 : ℝ) ^ (k + 4) = (1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by
+    rw [pow_add, one_div, inv_pow]; norm_num; ring
+  calc (a + 1) * (2 * Real.exp (-(a + ((k + 4 : ℕ) : ℝ))))
+      = ((a + 1) * Real.exp (-a)) * (2 * Real.exp (-((k + 4 : ℕ) : ℝ))) := by
+          rw [neg_add, Real.exp_add]; ring
+    _ ≤ 1 * (2 * ((1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹)) :=
+          mul_le_mul h1 (by gcongr; exact h2.trans_eq hpow) (by positivity) (by positivity)
+    _ = (1 / 8 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by ring
 
-private theorem nat_tv_bound_le (N A q k : ℕ) :
-    ((N * A : ℕ) : ℝ) * ((q : ℝ) / 2 ^ (q + N + A + k + 4)) ≤ 1 / 16 := by
+/-- Total-variation arithmetic bound `(a : ℝ) * (b / 2 ^ (b + a + k)) ≤ (2 ^ k)⁻¹`. -/
+theorem nat_pair_div_two_pow_le (a b k : ℕ) :
+    (a : ℝ) * ((b : ℝ) / 2 ^ (b + a + k)) ≤ ((2 : ℝ) ^ k)⁻¹ := by
+  have hprod : (a * b : ℕ) ≤ 2 ^ (b + a) := by
+    calc a * b ≤ 2 ^ a * 2 ^ b := Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self.le
+      _ = 2 ^ (b + a) := by rw [← Nat.pow_add, add_comm]
+  have hpow : (2 : ℝ) ^ (b + a + k) = (2 : ℝ) ^ (b + a) * (2 : ℝ) ^ k := by rw [pow_add]
+  have hden : (a * b : ℝ) ≤ (2 : ℝ) ^ (b + a) := by exact_mod_cast hprod
+  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
+  calc (a : ℝ) * b ≤ (2 : ℝ) ^ (b + a) := hden
+    _ = ((2 : ℝ) ^ k)⁻¹ * ((2 : ℝ) ^ (b + a) * (2 : ℝ) ^ k) := by
+        have hk : (2 : ℝ) ^ k ≠ 0 := by positivity
+        field_simp
+    _ = ((2 : ℝ) ^ k)⁻¹ * 2 ^ (b + a + k) := by rw [hpow]
+
+/-- Total-variation arithmetic bound
+`((N * A : ℕ) : ℝ) * (q / 2 ^ (q + N + A + k + 4)) ≤ (1 / 16) * (2 ^ k)⁻¹`. -/
+theorem nat_prod_div_two_pow_le (N A q k : ℕ) :
+    ((N * A : ℕ) : ℝ) * ((q : ℝ) / 2 ^ (q + N + A + k + 4)) ≤ (1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹ := by
   have hprod : (N * A * q : ℕ) ≤ 2 ^ (q + N + A) := by
     calc N * A * q ≤ 2 ^ N * 2 ^ A * 2 ^ q :=
-          Nat.mul_le_mul (Nat.mul_le_mul (Nat.lt_two_pow_self.le) (Nat.lt_two_pow_self.le))
-            (Nat.lt_two_pow_self.le)
+          Nat.mul_le_mul (Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self.le)
+            Nat.lt_two_pow_self.le
       _ = 2 ^ (q + N + A) := by
           rw [← Nat.pow_add, ← Nat.pow_add, show N + A + q = q + N + A by omega]
-  have hpow : (2 : ℝ) ^ (q + N + A + k + 4) = (2 : ℝ) ^ (q + N + A) * 2 ^ (k + 4) := by
-    rw [show q + N + A + k + 4 = (q + N + A) + (k + 4) by omega, pow_add]
-  have h16 : (16 : ℝ) ≤ (2 : ℝ) ^ (k + 4) := by
-    calc (16 : ℝ) = (2 : ℝ) ^ 4 := by norm_num
-      _ ≤ (2 : ℝ) ^ (k + 4) := pow_le_pow_right₀ (by norm_num) (by omega)
+  have hpow : (2 : ℝ) ^ (q + N + A + k + 4) = (2 : ℝ) ^ (q + N + A) * (2 ^ 4 * 2 ^ k) := by
+    rw [show q + N + A + k + 4 = (q + N + A) + (4 + k) by omega, pow_add, pow_add]; ring
   have hden : (N * A * q : ℝ) ≤ (2 : ℝ) ^ (q + N + A) := by exact_mod_cast hprod
   rw [Nat.cast_mul, mul_div_assoc', div_le_iff₀ (by positivity)]
-  calc ((N : ℝ) * A) * q ≤ (2 : ℝ) ^ (q + N + A) := by simpa [mul_assoc] using hden
-    _ = 1 / 16 * ((2 : ℝ) ^ (q + N + A) * 16) := by ring
-    _ ≤ 1 / 16 * ((2 : ℝ) ^ (q + N + A) * 2 ^ (k + 4)) := by gcongr
-    _ = 1 / 16 * 2 ^ (q + N + A + k + 4) := by rw [hpow]
+  calc ((N : ℝ) * A) * q ≤ (2 : ℝ) ^ (q + N + A) := by simpa only [mul_assoc] using hden
+    _ = (1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹ * ((2 : ℝ) ^ (q + N + A) * (2 ^ 4 * 2 ^ k)) := by
+        have hk : (2 : ℝ) ^ k ≠ 0 := by positivity
+        field_simp; norm_num
+    _ = (1 / 16 : ℝ) * ((2 : ℝ) ^ k)⁻¹ * 2 ^ (q + N + A + k + 4) := by rw [hpow]
+
+/-- Any non-negligible `ℝ≥0` function exceeds `(c * (κ + 1) ^ d)⁻¹` for infinitely many `κ`,
+with `0 < c`. -/
+theorem exists_poly_upper_pos {f : ℕ → ℝ≥0} (hf : ¬ Negligible f) :
+    ∃ c d : ℕ, 0 < c ∧ ∃ᶠ κ : ℕ in atTop, ((c * (κ + 1) ^ d : ℕ) : ℝ)⁻¹ < (f κ : ℝ) := by
+  rw [negligible_iff_eventually_le_inv_polynomial] at hf
+  push Not at hf
+  obtain ⟨p, hp, hpos, hfreq⟩ := hf
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
+  have hc_pos : 0 < c := by
+    have h0 := hcd 0
+    have hp0 := hpos 0
+    simp only [zero_add, one_pow, mul_one] at h0
+    omega
+  refine ⟨c, d, hc_pos, hfreq.mono fun κ hκ => ?_⟩
+  have hle : (p κ : ℝ) ≤ (c * (κ + 1) ^ d : ℕ) := by exact_mod_cast hcd κ
+  have hp0 : (0 : ℝ) < p κ := Nat.cast_pos.mpr (hpos κ)
+  rw [one_div] at hκ
+  exact (inv_anti₀ hp0 hle).trans_lt hκ
 
 /-- Canonical amplification trial count `C ^ 2 * (8 * (n * q + κ + 4))` turning distinguishing
 advantage at least `C⁻¹` into Hoeffding error at most `2 / 5`. -/
@@ -1160,6 +1349,33 @@ advantage at least `C⁻¹` into Hoeffding error at most `2 / 5`. -/
 total-variation error from `ProbComp.sampleModNat` at most `1 / 16`. -/
 @[expose] def searchAmpWidth (n m q κ N : ℕ) : ℕ :=
   q + N + (m * (n + 1) + n * q * (n + m)) + κ + 4
+
+/-- Hoeffding tail bound for `searchAmpTrials`: when `0 < C` and `C⁻¹ ≤ adv`,
+`(n * q + 1) * (2 * exp (-(searchAmpTrials n q t C * adv ^ 2) / 8)) ≤ (1 / 8) * 2 ^ (-t)`. -/
+theorem searchAmp_hoeffding_le {n q t C : ℕ} {adv : ℝ} (hC : 0 < C) (hinv : (C : ℝ)⁻¹ ≤ adv) :
+    (n * q + 1 : ℝ) * (2 * Real.exp (-((searchAmpTrials n q t C : ℝ) * adv ^ 2) / 8)) ≤
+      (1 / 8 : ℝ) * ((2 : ℝ) ^ t)⁻¹ := by
+  have hadv_sq : ((n * q + t + 4 : ℕ) : ℝ) ≤ (searchAmpTrials n q t C : ℝ) * adv ^ 2 / 8 := by
+    have h1 : 1 ≤ (C : ℝ) * adv := by
+      have hinv' : 1 / (C : ℝ) ≤ adv := by rw [one_div]; exact hinv
+      have h1' : 1 ≤ adv * C := (div_le_iff₀ (by positivity)).mp hinv'
+      linarith
+    have h2 : 1 ≤ (C : ℝ) ^ 2 * adv ^ 2 := by
+      simpa only [mul_pow, one_pow] using pow_le_pow_left₀ (by positivity) h1 2
+    have hmul : ((n * q + t + 4 : ℕ) : ℝ) * 8 ≤ (searchAmpTrials n q t C : ℝ) * adv ^ 2 := by
+      calc ((n * q + t + 4 : ℕ) : ℝ) * 8
+          = 1 * (8 * ((n * q + t + 4 : ℕ) : ℝ)) := by ring
+        _ ≤ ((C : ℝ) ^ 2 * adv ^ 2) * (8 * ((n * q + t + 4 : ℕ) : ℝ)) := by gcongr
+        _ = (searchAmpTrials n q t C : ℝ) * adv ^ 2 := by
+            dsimp only [searchAmpTrials]; push_cast; ring
+    linarith
+  have heq : (n * q : ℝ) + ((t + 4 : ℕ) : ℝ) = ((n * q + t + 4 : ℕ) : ℝ) := by push_cast; ring
+  have hle : Real.exp (-((searchAmpTrials n q t C : ℝ) * adv ^ 2) / 8) ≤
+      Real.exp (-((n * q : ℝ) + ((t + 4 : ℕ) : ℝ))) :=
+    Real.exp_le_exp.mpr (by rw [← heq] at hadv_sq; linarith)
+  calc (n * q + 1 : ℝ) * (2 * Real.exp (-((searchAmpTrials n q t C : ℝ) * adv ^ 2) / 8))
+      ≤ (n * q + 1 : ℝ) * (2 * Real.exp (-((n * q : ℝ) + ((t + 4 : ℕ) : ℝ)))) := by gcongr
+    _ ≤ (1 / 8 : ℝ) * ((2 : ℝ) ^ t)⁻¹ := exp_mul_add_le_inv_two_pow (n * q : ℝ) t
 
 /-- Amplified concrete search-to-decision bound: when `0 < C` and `adversary κ` achieves
 distinguishing advantage at least `C⁻¹` between `realEnsemble` and `uniformEnsemble`, choosing
@@ -1185,30 +1401,12 @@ theorem fortyThreeEightieths_le_searchGame_reduceSearchToDecisionWord {n m q κ 
       (adversary κ))
     (distinguishingGame (uniformEnsemble (fun _ => n) (fun _ => m) (fun _ => q) 0)
       (adversary κ))
-  have hadv_sq : ((n * q + κ + 4 : ℕ) : ℝ) ≤ (N : ℝ) * adv ^ 2 / 8 := by
-    have h1 : 1 ≤ (C : ℝ) * adv := by
-      have hinv' : 1 / (C : ℝ) ≤ adv := by rw [one_div]; exact hinv
-      have h1' : 1 ≤ adv * C := (div_le_iff₀ (by positivity)).mp hinv'
-      linarith
-    have h2 : 1 ≤ (C : ℝ) ^ 2 * adv ^ 2 := by
-      simpa [mul_pow] using pow_le_pow_left₀ (by positivity) h1 2
-    have hmul : ((n * q + κ + 4 : ℕ) : ℝ) * 8 ≤ (N : ℝ) * adv ^ 2 := by
-      calc ((n * q + κ + 4 : ℕ) : ℝ) * 8
-          = 1 * (8 * ((n * q + κ + 4 : ℕ) : ℝ)) := by ring
-        _ ≤ ((C : ℝ) ^ 2 * adv ^ 2) * (8 * ((n * q + κ + 4 : ℕ) : ℝ)) := by gcongr
-        _ = (N : ℝ) * adv ^ 2 := by dsimp only [N, searchAmpTrials]; push_cast; ring
-    linarith
-  have hhoeff : (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8)) ≤ 2 / 5 := by
-    have hle : Real.exp (-(N * adv ^ 2) / 8) ≤ Real.exp (-((n * q : ℝ) + ((κ + 4 : ℕ) : ℝ))) := by
-      refine Real.exp_le_exp.mpr ?_
-      push_cast at hadv_sq ⊢
-      linarith
-    calc (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8))
-        ≤ (n * q + 1 : ℝ) * (2 * Real.exp (-((n * q : ℝ) + ((κ + 4 : ℕ) : ℝ)))) := by gcongr
-      _ ≤ 2 / 5 := exp_mul_add_le (n * q) (κ + 4 : ℕ) (by exact_mod_cast (by omega : 4 ≤ κ + 4))
+  have hinv_le : ((2 : ℝ) ^ κ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
+  have hhoeff : (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8)) ≤ 2 / 5 :=
+    (searchAmp_hoeffding_le hC hinv).trans (by nlinarith)
   have htv' : ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
       1 / 16 :=
-    nat_tv_bound_le N (m * (n + 1) + n * q * (n + m)) q κ
+    (nat_prod_div_two_pow_le N (m * (n + 1) + n * q * (n + m)) q κ).trans (by nlinarith)
   have hbound : (1 : ℝ) - (n * q + 1 : ℝ) * (2 * Real.exp (-(N * adv ^ 2) / 8)) -
       ((N * (m * (n + 1) + n * q * (n + m)) : ℕ) : ℝ) * ((q : ℝ) / 2 ^ width) ≤
       Game.succProbability (searchGame n (searchSamples n q N m) q noise

@@ -10,6 +10,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRD
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.FRDPolyTime
 import Mathlib.Algebra.Field.ZMod
@@ -563,6 +564,330 @@ example :
     ⟨B2, hB2, hsrch 0 (by norm_num)⟩, hno_search⟩
 
 end ConcreteTests
+
+/-! ### Tests for `SearchToDecision.WorstCase` -/
+
+section WorstCaseTests
+
+open Filter
+open scoped ENNReal
+
+example : shiftRerandomizeRows 1 1 3 0 0 [[1, 2]] [1] [] = [[0, 2]] := by decide
+
+private theorem posGapDistinguisher_fixedSecret_accept (s : Fin 1 → ZMod 2) :
+    (Game.succProbability (distinguishingGame
+      (fixedSecretEnsemble 1 1 2 (PMF.pure 0) s) posGapDistinguisher) : ℝ) =
+      if s 0 = 0 then 1 else 1 / 2 := by
+  rw [Game.coe_succProbability, distinguishingGame_eq_bind, fixedSecretEnsemble,
+    PMF.monad_bind_eq_bind, PMF.bind_map]
+  change (((sampleLaw 1 1 2 (PMF.pure 0) s).bind fun M =>
+    ProbComp.eval (posGapDistinguisher (encMatrix 1 2 2 M))) true).toReal = _
+  have hpi : PMF.pi (fun _ : Fin 1 => PMF.pure (0 : ZMod 2)) = PMF.pure (fun _ => 0) :=
+    pi_fin1_pure_zero
+  simp only [sampleLaw, posGapDistinguisher_encMatrix, ProbComp.eval_pure, hpi,
+    PMF.bind_bind, PMF.pure_bind]
+  rw [← PMF.uniformOfFintype_map_equiv mat11Equiv]
+  simp only [PMF.bind_map, Function.comp_def, PMF.bind_apply, PMF.uniformOfFintype_apply,
+    PMF.pure_apply, LWE.publicMatrix, Matrix.mulVec, dotProduct, Fin.sum_univ_one, Fin.cons_zero,
+    mat11Equiv_apply, add_zero, tsum_fintype, ZMod.card]
+  rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} by decide]
+  simp only [Finset.sum_pair (by decide : (0 : ZMod 2) ≠ 1), zero_mul, one_mul, decide_true,
+    ↓reduceIte, mul_one, Nat.cast_ofNat]
+  rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) (s 0) with h0 | h1
+  · simp only [h0, decide_true, ↓reduceIte, mul_one, ENNReal.inv_two_add_inv_two,
+      ENNReal.toReal_one]
+  · simp only [h1, (by decide : (1 : ZMod 2) ≠ 0), decide_false, Bool.true_eq_false, ↓reduceIte,
+      mul_zero, add_zero, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+    norm_num
+
+private theorem posGapDistinguisher_fixedSecret_advantage (s : Fin 1 → ZMod 2) :
+    (Game.advantage
+      (distinguishingGame (fixedSecretEnsemble 1 1 2 (PMF.pure 0) s) posGapDistinguisher)
+      (distinguishingGame (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)
+        posGapDistinguisher) : ℝ) =
+      if s 0 = 0 then 1 / 2 else 0 := by
+  rw [Game.coe_advantage, posGapDistinguisher_fixedSecret_accept,
+    posGapDistinguisher_uniform_accept]
+  split_ifs <;> norm_num
+
+private theorem posGapDistinguisher_goodSecretSet_half :
+    goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher (1 / 2 : ℝ) = {0} := by
+  ext s
+  simp only [goodSecretSet, Finset.mem_filter, Finset.mem_univ, true_and,
+    Finset.mem_singleton, posGapDistinguisher_fixedSecret_advantage]
+  constructor
+  · intro h
+    funext i
+    fin_cases i
+    change s 0 = 0
+    by_contra hne
+    simp only [hne, ↓reduceIte] at h
+    norm_num at h
+  · rintro rfl
+    norm_num
+
+-- Non-vacuous Lemma 4.1 witness on `posGapDistinguisher`: exact good-secret set is `{0}`
+-- (fraction `1 / 2`), exceeding Markov bounds; amplification at `C = 2, t = 2` gives `≤ 1 / 4`
+-- uniform acceptance, `≥ 3 / 4` acceptance on `s = 0`, and `≥ 1 / 8` average advantage; all-secret
+-- amplification at `C = 4, t = 2` gives `≥ 3 / 4` on BOTH `s = 0` and `s = 1`.
+example :
+    (goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher (1 / 2 : ℝ)).card = 1 ∧
+    (1 / 8 : ℝ) ≤
+      ((goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher (1 / 8 : ℝ)).card : ℝ) /
+        ((2 : ℝ) ^ 1) ∧
+    (Game.succProbability (distinguishingGame
+      (uniformEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 2 * 1) (fun _ => 2) 0)
+      (amplifyDistinguisherWord 0 1 1 2 (ampDistTrials 2 2)
+        (ampDistWidth 1 1 2 (ampDistTrials 2 2) 2) 2 (fun _ => posGapDistinguisher))) : ℝ) ≤
+      1 / 4 ∧
+    (3 / 4 : ℝ) ≤ Game.succProbability (distinguishingGame
+      (fixedSecretEnsemble 1 (ampDistTrials 2 2 * 1) 2 (PMF.pure 0) (fun _ => 0))
+      (amplifyDistinguisherWord 0 1 1 2 (ampDistTrials 2 2)
+        (ampDistWidth 1 1 2 (ampDistTrials 2 2) 2) 2 (fun _ => posGapDistinguisher))) ∧
+    (1 / 8 : ℝ) ≤ Game.advantage
+      (distinguishingGame
+        (realEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 2 * 1) (fun _ => 2)
+          (fun _ => PMF.pure 0) 0)
+        (amplifyDistinguisherWord 0 1 1 2 (ampDistTrials 2 2)
+          (ampDistWidth 1 1 2 (ampDistTrials 2 2) 2) 2 (fun _ => posGapDistinguisher)))
+      (distinguishingGame
+        (uniformEnsemble (fun _ => 1) (fun _ => ampDistTrials 2 2 * 1) (fun _ => 2) 0)
+        (amplifyDistinguisherWord 0 1 1 2 (ampDistTrials 2 2)
+          (ampDistWidth 1 1 2 (ampDistTrials 2 2) 2) 2 (fun _ => posGapDistinguisher))) ∧
+    (∀ s : Fin 1 → ZMod 2,
+      (3 / 4 : ℝ) ≤ Game.succProbability (distinguishingGame
+        (fixedSecretEnsemble 1 (ampDistTrials 8 2 * 1) 2 (PMF.pure 0) s)
+        (amplifyDistinguisherWord 0 1 1 2 (ampDistTrials 8 2)
+          (ampDistWidth 1 1 2 (ampDistTrials 8 2) 2) 8
+          (fun k w => rerandomizeDistinguisherWord k 1 1 2 (2 + 1 + 4 + 2)
+            (fun _ => posGapDistinguisher) w)))) := by
+  have hcard :
+      (goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher (1 / 2 : ℝ)).card = 1 := by
+    rw [posGapDistinguisher_goodSecretSet_half, Finset.card_singleton]
+  have hhalf := half_le_goodSecretFraction_of_advantage (n := 1) (m := 1) (q := 2)
+    (PMF.pure 0) posGapDistinguisher (ε := 1 / 4)
+    (by rw [show PMF.pure (0 : ZMod 2) = pure 0 from rfl, posGapDistinguisher_advantage])
+  obtain ⟨hunif, hgood⟩ := amplifyDistinguisherWord_exp_bounds (n := 1) (m := 1) (q := 2)
+    (C := 2) (t := 2) (by omega) (PMF.pure 0) 0 (fun _ => posGapDistinguisher)
+  have hfrac : (1 / 2 : ℝ) ≤
+      ((goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher ((2 : ℕ) : ℝ)⁻¹).card : ℝ) /
+        ((2 : ℝ) ^ 1) := by
+    norm_num [hcard]
+  have havg := advantage_amplifyDistinguisherWord_ge_of_goodFraction (n := 1) (m := 1) (q := 2)
+    (C := 2) (t := 2) (by omega) (PMF.pure 0) 0 (fun _ => posGapDistinguisher) hfrac
+  obtain ⟨_, hall⟩ := allSecret_exp_bounds_of_avg_advantage (n := 1) (m := 1) (q := 2)
+    (C := 4) (t := 2) (by omega) (PMF.pure 0) 0 (fun _ => posGapDistinguisher)
+    (fun k w => rerandomizeDistinguisherWord k 1 1 2 (2 + 1 + 4 + 2)
+      (fun _ => posGapDistinguisher) w)
+    (fun _ => rfl)
+    (by
+      rw [show PMF.pure (0 : ZMod 2) = pure 0 from rfl, posGapDistinguisher_advantage]
+      norm_num)
+  refine ⟨hcard, ?_, ?_, ?_, ?_, fun s => ?_⟩
+  · norm_num at hhalf ⊢
+    exact hhalf
+  · norm_num at hunif ⊢
+    exact hunif
+  · have h := hgood (fun _ => 0) (by
+      rw [posGapDistinguisher_fixedSecret_advantage]
+      norm_num)
+    norm_num at h ⊢
+    exact h
+  · norm_num at havg ⊢
+    exact havg
+  · have h := hall s
+    norm_num at h ⊢
+    exact h
+
+-- Non-vacuous Lemma 4.2 worst-case all-secret witness on `posGapDistinguisher`:
+-- both `reduceSearchToDecisionWord` and the good-secret-fraction reduction recover EVERY secret
+-- `s : Fin 1 → ZMod 2` (including `s = 1`, where `posGapDistinguisher` has `0` advantage) with
+-- probability `≥ 3 / 4 > 1 / 2`, and `rerandomizeSearchWord` preserves `1 / 2` up to TV.
+example :
+    (∀ s : Fin 1 → ZMod 2,
+      let N := searchAmpTrials 1 2 2 4
+      let width := searchAmpWidth 1 1 2 2 N
+      (3 / 4 : ℝ) ≤ Game.succProbability (fixedSecretSearchGame 1
+        (searchSamples 1 2 N 1) 2 (PMF.pure 0) s
+        (reduceSearchToDecisionWord 0 1 1 2 N width
+          (fun _ => posGapDistinguisher)))) ∧
+    (∀ s : Fin 1 → ZMod 2,
+      let t₁ := 2 + 2
+      let N₁ := ampDistTrials 2 t₁
+      let w₁ := ampDistWidth 1 1 2 N₁ t₁
+      let D₁ : ℕ → List Bool → ProbComp Bool := fun k w =>
+        amplifyDistinguisherWord k 1 1 2 N₁ w₁ 2 (fun _ => posGapDistinguisher) w
+      let N₂ := searchAmpTrials 1 2 2 (2 * 2)
+      let w₂ := searchAmpWidth 1 (N₁ * 1) 2 2 N₂
+      (3 / 4 : ℝ) ≤ Game.succProbability (fixedSecretSearchGame 1
+        (searchSamples 1 2 N₂ (N₁ * 1)) 2 (PMF.pure 0) s
+        (reduceSearchToDecisionWord 0 1 (N₁ * 1) 2 N₂ w₂ D₁))) ∧
+    (∀ s : Fin 1 → ZMod 2,
+      (1 / 2 : ℝ) - (2 : ℝ) / 2 ^ 10 ≤ Game.succProbability (fixedSecretSearchGame 1 0 2
+        (PMF.pure 0) s
+        (rerandomizeSearchWord 1 0 2 10 (primeZeroSecretSolver (fun _ => 1) 0)))) := by
+  refine ⟨fun s => ?_, fun s => ?_, fun s => ?_⟩
+  · have h := one_sub_inv_two_pow_le_reduceSearchToDecisionWord (n := 1) (m := 1) (q := 2)
+      (κ := 0) (C := 4) (t := 2) (PMF.pure 0) (fun _ => posGapDistinguisher) (by omega)
+      (by
+        rw [show PMF.pure (0 : ZMod 2) = pure 0 from rfl, posGapDistinguisher_advantage]
+        norm_num) s
+    exact le_trans (by norm_num : (3 / 4 : ℝ) ≤ 1 - ((2 : ℝ) ^ 2)⁻¹) h
+  · have hfrac : ((2 : ℕ) : ℝ)⁻¹ ≤
+        ((goodSecretSet 1 1 2 (PMF.pure 0) posGapDistinguisher ((2 : ℕ) : ℝ)⁻¹).card : ℝ) /
+          ((2 : ℝ) ^ 1) := by
+      rw [show ((2 : ℕ) : ℝ)⁻¹ = (1 / 2 : ℝ) by norm_num,
+        posGapDistinguisher_goodSecretSet_half, Finset.card_singleton]
+      norm_num
+    have h := one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord (n := 1) (m := 1) (q := 2)
+      (κ := 0) (C_gap := 2) (C_frac := 2) (t := 2) (PMF.pure 0) (fun _ => posGapDistinguisher)
+      (by omega) (by omega) hfrac
+      (fun k w => amplifyDistinguisherWord k 1 1 2 (ampDistTrials 2 (2 + 2))
+        (ampDistWidth 1 1 2 (ampDistTrials 2 (2 + 2)) (2 + 2)) 2 (fun _ => posGapDistinguisher) w)
+      (fun _ => rfl) s
+    dsimp only at h ⊢
+    exact le_trans (by norm_num : (3 / 4 : ℝ) ≤ 1 - ((2 : ℝ) ^ 2)⁻¹) h
+  · have h := succProbability_fixedSecretSearchGame_rerandomizeSearchWord (n := 1) (m := 0) (q := 2)
+      (width := 10) (PMF.pure 0) (primeZeroSecretSolver (fun _ => 1) 0) s
+    rw [succProbability_searchGame_primeZeroSecretSolver (fun _ => 1) (fun _ => 0) (fun _ => 2)
+      (fun _ => PMF.pure 0) 0] at h
+    refine le_trans (le_of_eq ?_) h
+    norm_num
+
+private theorem succProbability_searchGame_uniformNoise_le (n m : ℕ)
+    (solver : List Bool → ProbComp (List Bool)) :
+    (Game.succProbability (searchGame n m 2 (PMF.uniformOfFintype (ZMod 2)) solver) : ℝ) ≤
+      ((2 : ℝ) ^ n)⁻¹ := by
+  classical
+  have hlaw : searchGame n m 2 (PMF.uniformOfFintype (ZMod 2)) solver =
+      ((PMF.uniformOfFintype (Matrix (Fin m) (Fin (n + 1)) (ZMod 2))).bind fun P =>
+        ProbComp.eval (solver (encMatrix m (n + 1) 2 P))).bind fun guess =>
+          (PMF.uniformOfFintype (Fin n → ZMod 2)).bind fun s =>
+            PMF.pure (decide (guess = encZModVec n 2 s)) := by
+    simp only [searchGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pi_uniformOfFintype]
+    have h1 (s : Fin n → ZMod 2) :
+        ((PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod 2))).bind fun A =>
+          (PMF.uniformOfFintype (Fin m → ZMod 2)).bind fun e =>
+            (ProbComp.eval (solver (encMatrix m (n + 1) 2 (LWE.publicMatrix A s e)))).bind
+              fun guess => PMF.pure (decide (guess = encZModVec n 2 s))) =
+        (PMF.uniformOfFintype (Matrix (Fin m) (Fin (n + 1)) (ZMod 2))).bind fun P =>
+          (ProbComp.eval (solver (encMatrix m (n + 1) 2 P))).bind fun guess =>
+            PMF.pure (decide (guess = encZModVec n 2 s)) := by
+      rw [← uniform_bind_publicMatrix s]
+      simp only [PMF.bind_bind, PMF.pure_bind]
+    simp_rw [h1]
+    rw [PMF.bind_comm]
+    simp only [PMF.bind_bind]
+    exact congrArg _ (funext fun P => PMF.bind_comm _ _ _)
+  have hcard : Fintype.card (Fin n → ZMod 2) = 2 ^ n := by simp [ZMod.card]
+  have hle_enn : searchGame n m 2 (PMF.uniformOfFintype (ZMod 2)) solver true ≤
+      ((2 ^ n : ℕ) : ℝ≥0∞)⁻¹ := by
+    rw [hlaw, PMF.bind_apply]
+    calc ∑' guess, ((PMF.uniformOfFintype _).bind fun P =>
+            ProbComp.eval (solver (encMatrix m (n + 1) 2 P))) guess *
+            ((PMF.uniformOfFintype (Fin n → ZMod 2)).bind fun s =>
+              PMF.pure (decide (guess = encZModVec n 2 s))) true
+        ≤ ∑' guess, ((PMF.uniformOfFintype _).bind fun P =>
+            ProbComp.eval (solver (encMatrix m (n + 1) 2 P))) guess *
+            ((2 ^ n : ℕ) : ℝ≥0∞)⁻¹ := by
+          refine tsum_le_tsum fun guess => mul_le_mul_right ?_ _
+          rw [PMF.bind_apply, tsum_fintype]
+          simp only [PMF.uniformOfFintype_apply, hcard, ← Finset.mul_sum]
+          have hsum_le : (∑ s : Fin n → ZMod 2,
+              PMF.pure (decide (guess = encZModVec n 2 s)) true) ≤ 1 := by
+            by_cases hex : ∃ s₀ : Fin n → ZMod 2, guess = encZModVec n 2 s₀
+            · obtain ⟨s₀, rfl⟩ := hex
+              rw [Finset.sum_eq_single s₀]
+              · simp
+              · intro s _ hs
+                simp [PMF.pure_apply, show encZModVec n 2 s₀ ≠ encZModVec n 2 s from
+                  fun h => hs ((encZModVec n 2).injective h).symm]
+              · exact fun hmem => (hmem (Finset.mem_univ s₀)).elim
+            · rw [Finset.sum_eq_zero]
+              · exact zero_le
+              · exact fun s _ => by
+                  simp [PMF.pure_apply, show guess ≠ encZModVec n 2 s from fun h => hex ⟨s, h⟩]
+          simpa only [mul_one] using mul_le_mul_right hsum_le (((2 ^ n : ℕ) : ℝ≥0∞)⁻¹)
+      _ = ((2 ^ n : ℕ) : ℝ≥0∞)⁻¹ := by
+          rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [Game.coe_succProbability]
+  have hreal := ENNReal.toReal_mono
+    (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (by positivity))) hle_enn
+  simpa only [ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_pow,
+    ENNReal.toReal_ofNat, Nat.cast_pow, Nat.cast_ofNat] using hreal
+
+-- Two-sided non-vacuity of asymptotic `exists_worstCaseSolver_of_nonnegl_advantage`:
+-- (1) at `(1, 1, 2, 2, PMF.pure 0)`, `posGapDistinguisher` yields an overwhelming PPT
+--     worst-case solver succeeding with probability `≥ 1 - 2 ^ (-2)` for infinitely many `κ`;
+-- (2) at growing dimension `n κ = κ, q κ = 2, t κ = κ` with uniform noise, NO uniform PPT solver
+--     can succeed with probability `≥ 1 - 2 ^ (-κ)` across all `s` for infinitely many `κ`,
+--     so `PrimeDecisionLWE id id (fun _ => 2) uniform` holds constructively.
+example :
+    (∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
+      ∃ solver : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits solver ∧
+        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin 1 → ZMod 2,
+          1 - ((2 : ℝ) ^ 2)⁻¹ ≤
+            Game.succProbability (fixedSecretSearchGame 1 (M κ) 2 (PMF.pure 0) s (solver κ))) ∧
+    PrimeDecisionLWE id id (fun _ => 2) (fun _ => PMF.uniformOfFintype (ZMod 2)) := by
+  have hD : IsPPT encBool (fun _ => posGapDistinguisher) :=
+    (ComputableInPolyTime.decide_or
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 0]]))))
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 1]]))))).isPPTOn
+  refine ⟨exists_worstCaseSolver_of_nonnegl_advantage (fun _ => 1) (fun _ => 1) (fun _ => 2)
+      (fun _ => 2) (fun _ => PMF.pure 0) (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const 2) _ hD ?_, ?_⟩
+  · intro hneg
+    have heq : (fun κ => Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) κ)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) κ)
+          posGapDistinguisher)) = fun _ => (4⁻¹ : ℝ≥0) := by
+      funext κ
+      apply NNReal.coe_injective
+      change (Game.advantage
+        (distinguishingGame
+          (realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => pure 0) 0)
+          posGapDistinguisher)
+        (distinguishingGame
+          (uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2) 0)
+          posGapDistinguisher) : ℝ) = ((4⁻¹ : ℝ≥0) : ℝ)
+      rw [posGapDistinguisher_advantage]
+      norm_num
+    rw [heq] at hneg
+    exact not_negligible_const (by norm_num) hneg
+  intro adversary hadversary
+  by_contra hnonnegl
+  obtain ⟨M, hM, solver, hsolver, hfreq⟩ :=
+    exists_worstCaseSolver_of_nonnegl_advantage id id (fun _ => 2) id
+      (fun _ => PMF.uniformOfFintype (ZMod 2)) (by fun_prop) (by fun_prop)
+      (ComputableInPolyTime.const 2) (by fun_prop) adversary hadversary hnonnegl
+  obtain ⟨κ, hall, hκ⟩ := (hfreq.and_eventually (eventually_ge_atTop 2)).exists
+  have hle := succProbability_searchGame_uniformNoise_le κ (M κ) (solver κ)
+  have hge : 1 - ((2 : ℝ) ^ κ)⁻¹ ≤
+      Game.succProbability (searchGame κ (M κ) 2 (PMF.uniformOfFintype (ZMod 2)) (solver κ)) := by
+    rw [searchGame_eq_bind_fixedSecretSearchGame]
+    exact NNReal.coe_le_coe.mpr <| Game.le_succProbability_bind_of_support
+      (PMF.uniformOfFintype (Fin κ → ZMod 2))
+      (fun s => fixedSecretSearchGame κ (M κ) 2 (PMF.uniformOfFintype (ZMod 2)) s (solver κ))
+      (c := ⟨1 - ((2 : ℝ) ^ κ)⁻¹, sub_nonneg.mpr
+        (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))⟩)
+      fun s _ => NNReal.coe_le_coe.mp (by
+        change 1 - ((2 : ℝ) ^ κ)⁻¹ ≤ _
+        simpa only [id] using hall s)
+  have hpow : (4 : ℝ) ≤ (2 : ℝ) ^ κ := by
+    calc (4 : ℝ) = (2 : ℝ) ^ 2 := by norm_num
+      _ ≤ (2 : ℝ) ^ κ := pow_le_pow_right₀ (by norm_num) hκ
+  have hinv : ((2 : ℝ) ^ κ)⁻¹ ≤ 1 / 4 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) hpow
+  linarith
+
+end WorstCaseTests
 
 end CslibFrontierTests.Crypto.LWESearchToDecision
 

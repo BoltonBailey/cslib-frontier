@@ -258,7 +258,8 @@ private theorem gaussInv?_eq (A : Matrix (Fin n) (Fin n) (ZMod q)) :
   if h : A.det = 0 then simp [gaussInv?, h] else simpa [h] using (gaussInv?_eq_some_inv A).mp h
 
 omit [Fact (Nat.Prime q)] in
-private theorem decodeZModVec_encZModVec (v : Fin n → ZMod q) :
+/-- Decoding inverts the vector encoding. -/
+theorem decodeZModVec_encZModVec (v : Fin n → ZMod q) :
     decodeZModVec n q (encZModVec n q v) = v := by
   funext i
   simp only [decodeZModVec, encZModVec, encZMod, Function.Embedding.coeFn_mk, frames_encList,
@@ -591,11 +592,11 @@ theorem searchNormalForm {n m q : ℕ} [Fact (Nat.Prime q)]
 /-! ### Polynomial-time Gauss–Jordan realization and PPT witnesses -/
 
 /-- Decode a framed binary vector word into canonical residues modulo `q`. -/
-private def decodeZModVecRows (q : ℕ) (word : List Bool) : List ℕ :=
+@[expose] def decodeZModVecRows (q : ℕ) (word : List Bool) : List ℕ :=
   (frames word).map fun w => (decodeIntBin w % (q : ℤ)).toNat
 
 /-- Encode canonical residue naturals using the same binary-integer framing as `encZModVec`. -/
-private def encodeNatVec (xs : List ℕ) : List Bool :=
+@[expose] def encodeNatVec (xs : List ℕ) : List Bool :=
   encList encIntBin (xs.map Int.ofNat)
 
 /-- `decodeZModRows` is computable in polynomial time for any binary modulus `q`. -/
@@ -620,14 +621,18 @@ theorem computableInPolyTime_encodeNatRows {α : Type} {input : α ↪ List Bool
       (fun a => (rows a).map (List.map Int.ofNat))
       input (encList (encList encIntBin))).encoding_comp
 
-private theorem computableInPolyTime_decodeZModVecRows {α : Type} {input : α ↪ List Bool}
+/-- `decodeZModVecRows` is computable in polynomial time for any binary modulus `q`. -/
+@[fun_prop, program_certificate]
+theorem computableInPolyTime_decodeZModVecRows {α : Type} {input : α ↪ List Bool}
     {q : α → ℕ} {word : α → List Bool}
     (hq : ComputableInPolyTime q input encNat)
     (hword : ComputableInPolyTime word input encBits) :
     ComputableInPolyTime (fun a => decodeZModVecRows (q a) (word a)) input (encList encNat) := by
   realize_ppt [decodeZModVecRows]
 
-private theorem computableInPolyTime_encodeNatVec {α : Type} {input : α ↪ List Bool}
+/-- `encodeNatVec` is computable in polynomial time. -/
+@[fun_prop, program_certificate]
+theorem computableInPolyTime_encodeNatVec {α : Type} {input : α ↪ List Bool}
     {xs : α → List ℕ}
     (hxs : ComputableInPolyTime xs input (encList encNat)) :
     ComputableInPolyTime (fun a => encodeNatVec (xs a)) input encBits :=
@@ -655,7 +660,8 @@ private theorem decodeZModRows_getD_cast {n m q : ℕ} (hq : 0 < q) (word : List
     · simp [List.getElem?_eq_none (not_lt.mp hj)]
   · simp [List.getElem?_eq_none (not_lt.mp hi)]
 
-private theorem decodeZModVecRows_getD_cast {n q : ℕ} (hq : 0 < q) (word : List Bool) (i : Fin n) :
+/-- Entrywise cast of `decodeZModVecRows` agrees with `decodeZModVec`. -/
+theorem decodeZModVecRows_getD_cast {n q : ℕ} (hq : 0 < q) (word : List Bool) (i : Fin n) :
     (((decodeZModVecRows q word).getD i.val 0 : ℕ) : ZMod q) = decodeZModVec n q word i := by
   dsimp only [decodeZModVecRows, decodeZModVec]
   simp only [List.getD_eq_getElem?_getD]
@@ -664,7 +670,8 @@ private theorem decodeZModVecRows_getD_cast {n q : ℕ} (hq : 0 < q) (word : Lis
     exact intCast_emod_toNat_zmod hq _
   · simp [List.getElem?_eq_none (not_lt.mp hi)]
 
-private theorem encodeNatVec_eq_encZModVec {n q : ℕ} [NeZero q] (xs : List ℕ)
+/-- Canonical residue vectors encode identically under `encodeNatVec` and `encZModVec`. -/
+theorem encodeNatVec_eq_encZModVec {n q : ℕ} [NeZero q] (xs : List ℕ)
     (v : Fin n → ZMod q) (hlen : xs.length = n) (hlt : ∀ x ∈ xs, x < q)
     (hcast : ∀ i : Fin n, (xs.getD i.val 0 : ZMod q) = v i) :
     encodeNatVec xs = encZModVec n q v := by
@@ -683,7 +690,8 @@ private theorem encodeNatVec_eq_encZModVec {n q : ℕ} [NeZero q] (xs : List ℕ
     ZMod.cast_eq_val]
   rfl
 
-private theorem encodeNatRows_eq_encMatrix {m k q : ℕ} [NeZero q] (rows : List (List ℕ))
+/-- Canonical residue row tables encode identically under `encodeNatRows` and `encMatrix`. -/
+theorem encodeNatRows_eq_encMatrix {m k q : ℕ} [NeZero q] (rows : List (List ℕ))
     (M : Matrix (Fin m) (Fin k) (ZMod q)) (hlen : rows.length = m)
     (hrow : ∀ row ∈ rows, row.length = k ∧ ∀ x ∈ row, x < q)
     (hcast : ∀ i : Fin m, ∀ j : Fin k, ((rows.getD i.val []).getD j.val 0 : ZMod q) = M i j) :
