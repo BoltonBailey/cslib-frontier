@@ -19,10 +19,12 @@ by the original `fAuthGMW`-hybrid construction `maliciousGMWAuthProtocol n wIn w
 straight-line simulator `maliciousGMWAuthSim n wIn wOut C`, for arbitrary `n wIn wOut : ℕ` and
 Boolean circuit `C : Circuit Boolean.signature (n * wIn) (n * wOut)`.
 
-The OT-hybrid realization of `fAuthGMW`, uniform strict-PPT word-port emulation certificates, and
-honest-protocol `Protocol.IsPPT` certificates remain open under `#1212`. Security here holds in
-this library's static-corruption, call-bounded, pull-only UC execution model; no equivalence with
-polynomial-time ITM UC ([Canetti2020]) is claimed.
+The OT-hybrid realization of `fAuthGMW` and `κ`-indexed / growing-circuit-family uniformity remain
+open under `#1212` (uniform strict-PPT word-port emulation for *fixed* `(n, wIn, wOut, C)` and
+finite-state `Protocol.IsPPT` certificates for `maliciousGMWAuthBoundedProtocol` are established
+in `MaliciousGMW.Certificates` and `MaliciousGMW.Realize`). Security here holds in this library's
+static-corruption, call-bounded, pull-only UC execution model; no equivalence with polynomial-time
+ITM UC ([Canetti2020]) is claimed.
 
 ## Main results
 

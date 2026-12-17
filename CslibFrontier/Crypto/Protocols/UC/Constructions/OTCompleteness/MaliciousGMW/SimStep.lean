@@ -23,7 +23,8 @@ certificates for `fAuthGMWBounded`, `maliciousGMWAuthHybrid`, and `maliciousGMWA
 `fAuthGMWBounded` is introduced alongside `fAuthGMW` because `AuthGMWState n` stores uncountable
 `ℕ → Option Bool` wire tables and therefore cannot carry a `WordCodec`; only step-level coupling
 (`toAuthState_empty`, `toAuthState_stepInput`, `toAuthState_stepBackdoor`) is proved here, while
-full `exec` equivalence, `PPTCertificate` packaging, and UC realization remain open under `#1212`.
+full `exec` equivalence, `PPTCertificate` packaging, and fixed-circuit UC realization are in
+`MaliciousGMW.Certificates` and `MaliciousGMW.Realize`.
 
 ## Model boundary
 
@@ -491,35 +492,6 @@ private theorem onBackdoor_unnarrow_eq {n M : ℕ} {a : AuthGMWState n} (hcap : 
     rw [hcap]
     by_cases hw : w < M <;> simp [hw, evalNarrowNat_of_lt, narrowNat_lt_iff]
   | abort => rfl
-
-private theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
-    [Finite S] [Nonempty S] [Finite QT] {encQT : QT ↪ List Bool}
-    (port : WordPort Q R) (narrowQ : Q → QT) (unnarrowQ : QT → Q)
-    (step : Q → S → R × S)
-    (hnarrow : ComputableInPolyTime (fun w : List Bool => narrowQ (port.queryDecoder.decode w))
-      encBits encQT)
-    (heq : ∀ (q : Q) (s : S), step q s = step (unnarrowQ (narrowQ q)) s) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep port (WordCodec.ofDecoder (Decoder.finite S))
-        fun q s => pure (step q s)) := by
-  let dec := Decoder.finite S
-  let codec := WordCodec.ofDecoder dec
-  let fn : QT × S → List Bool × List Bool := fun (qt, s) =>
-    let res := step (unnarrowQ qt) s
-    (port.reply res.1, codec.enc res.2)
-  have hfn : ComputableInPolyTime fn (encProd encQT (encFinite S))
-      (encProd encBits encBits) := ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime codec.decode encBits (encFinite S) := dec.computableInPolyTime
-  have hcomp : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        fn (narrowQ (port.queryDecoder.decode p.1), codec.decode p.2))
-      (encProd encBits encBits) (encProd encBits encBits) := by
-    realize_ppt
-  refine hcomp.isPPTOn.congr fun p => ?_
-  dsimp only [IdealFunctionality.wordStep, StateT.run, fn]
-  rw [map_pure, ProbComp.eval_pure]
-  conv_rhs => rw [heq]
-  rfl
 
 /-- Single-activation word-level `onInput` step certificate for `fAuthGMWBounded n M` at fixed
 `(n, M)` (not across growing circuit/capacity families, `#1212` / `#5285`). Uniform strict PPT

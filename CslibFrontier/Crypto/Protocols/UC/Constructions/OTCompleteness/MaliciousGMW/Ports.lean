@@ -28,7 +28,8 @@ together with finiteness witnesses and constant encoded reply-length bounds for 
 
 Every construction belongs to this library's static-corruption, fixed-rank (`n ≥ 1`, `[NeZero n]`),
 pull-based, uniform strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`) toward
-`#1212` (not yet full `PPTCertificate` realization). No equivalence with interactive Turing
+`#1212` (fixed-circuit `PPTCertificate` packaging and UC realization over these ports are in
+`MaliciousGMW.Certificates` and `MaliciousGMW.Realize`). No equivalence with interactive Turing
 machine UC ([Canetti2020]) is claimed.
 
 ## Main definitions

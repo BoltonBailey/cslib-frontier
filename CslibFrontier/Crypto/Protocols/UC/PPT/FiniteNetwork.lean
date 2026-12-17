@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-! # Strict-PPT certificates for finite-state network handlers
 
@@ -20,6 +22,15 @@ The initial state and transition table are independent of the security parameter
 transition program may use the adversarial network. A word-level certificate for each
 lowered transition therefore suffices by finite dispatch on the coalition, request and
 decoded state. This construction is used by the coin-tossing and receiver-output AND simulators.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.ofFiniteNetwork`: lifts lowered finite-state
+  transition certificates on a finite-query network port to a `PPTCertificate`.
+* `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_lowerWith_of_fairCoins`: lowers a fair-coin
+  network computation over a finite-reply port to `IsOraclePPTOn`.
+* `Cslib.Crypto.Protocols.UC.wordStep_pure_of_narrow_isPPT`: strict-PPT certificate for a pure
+  finite-state word step that reads its query through a finite polynomial-time tag.
 -/
 
 public section
@@ -109,5 +120,40 @@ theorem WordPort.isOraclePPTOn_lowerWith_of_fairCoins {Q R α : Type}
       exact (port.lowerWith_queryBind (lim := id) ComputableInPolyTime.id'
         (ComputableInPolyTime.const req) fun r => ih r (hcont r)).congr
         fun _ _ _ _ => rfl
+
+/-- A pure finite-state word step is strict PPT under the `noncomputable` unary-rank
+`Decoder.finite S` state codec whenever it depends on the query only through a finite tag
+`narrowQ q` that is polynomial-time computable from the query word (`hnarrow`, `heq`); a finite
+query type takes `narrowQ = unnarrowQ = id`. The step table is a fixed
+`ComputableInPolyTime.of_finite` witness, so the certificate is not uniform in `Nat.card QT` or
+`Nat.card S` (`#5285`). -/
+theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
+    [Finite S] [Nonempty S] [Finite QT] {encQT : QT ↪ List Bool}
+    (port : WordPort Q R) (narrowQ : Q → QT) (unnarrowQ : QT → Q)
+    (step : Q → S → R × S)
+    (hnarrow : ComputableInPolyTime (fun w : List Bool => narrowQ (port.queryDecoder.decode w))
+      encBits encQT)
+    (heq : ∀ (q : Q) (s : S), step q s = step (unnarrowQ (narrowQ q)) s) :
+    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (IdealFunctionality.wordStep port (WordCodec.ofDecoder (Decoder.finite S))
+        fun q s => pure (step q s)) := by
+  let dec := Decoder.finite S
+  let codec := WordCodec.ofDecoder dec
+  let fn : QT × S → List Bool × List Bool := fun (qt, s) =>
+    let res := step (unnarrowQ qt) s
+    (port.reply res.1, codec.enc res.2)
+  have hfn : ComputableInPolyTime fn (encProd encQT (encFinite S))
+      (encProd encBits encBits) := ComputableInPolyTime.of_finite _
+  have _ : ComputableInPolyTime codec.decode encBits (encFinite S) := dec.computableInPolyTime
+  have hcomp : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        fn (narrowQ (port.queryDecoder.decode p.1), codec.decode p.2))
+      (encProd encBits encBits) (encProd encBits encBits) := by
+    realize_ppt
+  refine hcomp.isPPTOn.congr fun p => ?_
+  dsimp only [IdealFunctionality.wordStep, StateT.run, fn]
+  rw [map_pure, ProbComp.eval_pure]
+  conv_rhs => rw [heq]
+  rfl
 
 end Cslib.Crypto.Protocols.UC
