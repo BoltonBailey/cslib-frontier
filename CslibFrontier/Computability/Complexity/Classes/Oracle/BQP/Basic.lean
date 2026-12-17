@@ -506,15 +506,6 @@ theorem isClassical_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W) :
     exact IsClassical.append.mpr
       ⟨isClassical_swapWireCodes (by omega) (by omega) (by omega), ih (by omega)⟩
 
-private theorem readBit_classicalRun_swapWireCodes_right {left right width : ℕ} (hne : left ≠ right)
-    (hleft : left < width) (hright : right < width) (x : Fin width → Bool) :
-    readBit (classicalRun (swapWireCodes left right) x) right = readBit x left := by
-  simp only [swapWireCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
-    List.all_cons, List.all_nil, Bool.and_true,
-    hleft, hright, hne.symm, and_true, decide_true, decide_false, Bool.true_and,
-    Bool.false_and, Bool.xor_false]
-  cases readBit x left <;> cases readBit x right <;> rfl
-
 private theorem readBit_classicalRun_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W)
     (X : Fin W → Bool) (hzero : readBit X ℓ = false) :
     readBit (classicalRun (shiftInputRightCodes ℓ) X) 0 = false ∧

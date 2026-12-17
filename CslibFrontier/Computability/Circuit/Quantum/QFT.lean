@@ -361,15 +361,6 @@ private theorem isClassical_bitReverseGateCodes (k : ℕ) :
   have hlt := List.mem_range.mp hi
   exact GateCode.isClassical_swapWireCodes (width := k) (by omega) (by omega) (by omega) g hsw
 
-private theorem readBit_classicalRun_swapWireCodes_right {left right width : ℕ}
-    (hne : left ≠ right) (hleft : left < width) (hright : right < width) (x : Fin width → Bool) :
-    readBit (GateCode.classicalRun (GateCode.swapWireCodes left right) x) right =
-      readBit x left := by
-  simp only [GateCode.swapWireCodes, GateCode.classicalRun_cons, GateCode.classicalRun_nil,
-    GateCode.readBit_classicalStep, List.all_cons, List.all_nil, Bool.and_true, hleft, hright,
-    hne.symm, and_true, decide_true, decide_false, Bool.true_and, Bool.false_and, Bool.xor_false]
-  cases readBit x left <;> cases readBit x right <;> rfl
-
 private theorem classicalRun_bitReversePrefix {k r : ℕ} (hr : r ≤ k / 2) (x : Fin k → Bool)
     (q : ℕ) (hq : q < k) :
     readBit (GateCode.classicalRun
@@ -390,7 +381,7 @@ private theorem classicalRun_bitReversePrefix {k r : ℕ} (hr : r ≤ k / 2) (x 
       rw [ite_eq_right hnot, ite_eq_left (Or.inl (Nat.lt_succ_self q))]
     · by_cases hqrr : q = k - 1 - r
       · subst hqrr
-        rw [readBit_classicalRun_swapWireCodes_right hne hrk hrrk, ih (by omega) r hrk]
+        rw [GateCode.readBit_classicalRun_swapWireCodes_right hne hrk hrrk, ih (by omega) r hrk]
         have hnot : ¬(r < r ∨ k - r ≤ r) := by omega
         have hback : k - 1 - (k - 1 - r) = r := by omega
         rw [ite_eq_right hnot, ite_eq_left (Or.inr (by omega)), hback]

@@ -7,10 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -661,3 +664,107 @@ example :
   · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hS]
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.IP
+
+open Cslib.Complexity Cslib.Quantum Finset Turing.MultiTapeTM
+
+/-- Concrete boundary check: on the empty game `[]` and empty input `[]`, `ofAMGame` attains exact
+acceptance probability `1` for an always-accepting verifier and `0` (upper-bounded for every
+prover workspace) for an always-rejecting verifier. -/
+example :
+    ∃ (F₁ F₀ : UniformCircuitFamily),
+      let hg : ComputableInPolyTime (fun _ : ℕ => ([] : GameShape)) encUnary encGameShape :=
+        ComputableInPolyTime.const []
+      (∃ s : (UniformInteractiveVerifier.ofAMGame _ hg F₁).Strategy 0 0,
+        (UniformInteractiveVerifier.ofAMGame _ hg F₁).acceptProb [] s = 1) ∧
+      (∀ (p : ℕ) (s : (UniformInteractiveVerifier.ofAMGame _ hg F₀).Strategy 0 p),
+        (UniformInteractiveVerifier.ofAMGame _ hg F₀).acceptProb [] s ≤ 0) := by
+  have hV₁ : ComputableInPolyTime (fun _ : List Bool × List Bool => true)
+      (encProd encBits encBits) encBool := ComputableInPolyTime.const true
+  have hV₀ : ComputableInPolyTime (fun _ : List Bool × List Bool => false)
+      (encProd encBits encBits) encBool := ComputableInPolyTime.const false
+  obtain ⟨F₁, hF₁⟩ := exists_uniformCircuitFamily hV₁
+  obtain ⟨F₀, hF₀⟩ := exists_uniformCircuitFamily hV₀
+  refine ⟨F₁, F₀, ?_, ?_⟩
+  · obtain ⟨s, hs⟩ := UniformInteractiveVerifier.exists_strategy_ofAMGame
+      (fun _ => ([] : GameShape)) (ComputableInPolyTime.const []) F₁ []
+      (payoff := fun _ => 1) fun t _ => by
+        have h := hF₁ ([], t)
+        simpa [encProd, encBits] using h
+    rw [GameShape.evalRat_nil, Rat.cast_one] at hs
+    exact ⟨s, hs⟩
+  · intro p s
+    have hle := UniformInteractiveVerifier.acceptProb_ofAMGame_le
+      (fun _ => ([] : GameShape)) (ComputableInPolyTime.const []) F₀ []
+      (payoff := fun _ => 0) (fun t _ => by
+        have h := hF₀ ([], t)
+        simpa [encProd, encBits] using h.le) s
+    rw [GameShape.evalRat_nil, Rat.cast_zero] at hle
+    exact hle
+
+/-- Concrete `AM` vs `MA` single-bit matching games on empty input: when Arthur sends a coin first
+and Merlin echoes it (`[(.verifier, 1), (.prover, 1)]`), the honest prover achieves `1`; when
+Merlin commits first (`[(.prover, 1), (.verifier, 1)]`), every quantum prover with arbitrary
+private workspace `p` is bounded above by `1 / 2`, while the honest prover achieves `1 / 2`. -/
+example :
+    ∃ F : UniformCircuitFamily,
+      let hgAM : ComputableInPolyTime (fun _ : ℕ => [(.verifier, 1), (.prover, 1)])
+          encUnary encGameShape := ComputableInPolyTime.const _
+      let hgMA : ComputableInPolyTime (fun _ : ℕ => [(.prover, 1), (.verifier, 1)])
+          encUnary encGameShape := ComputableInPolyTime.const _
+      (∃ s : (UniformInteractiveVerifier.ofAMGame _ hgAM F).Strategy 0 2,
+        (UniformInteractiveVerifier.ofAMGame _ hgAM F).acceptProb [] s = 1) ∧
+      (∀ (p : ℕ) (s : (UniformInteractiveVerifier.ofAMGame _ hgMA F).Strategy 0 p),
+        (UniformInteractiveVerifier.ofAMGame _ hgMA F).acceptProb [] s ≤ (1 : ℝ) / 2) ∧
+      (∃ s : (UniformInteractiveVerifier.ofAMGame _ hgMA F).Strategy 0 2,
+        (UniformInteractiveVerifier.ofAMGame _ hgMA F).acceptProb [] s = (1 : ℝ) / 2) := by
+  have hV : ComputableInPolyTime
+      (fun p : List Bool × List Bool => p.2.getD 0 false == p.2.getD 1 false)
+      (encProd encBits encBits) encBool := by polytime
+  obtain ⟨F, hF⟩ := exists_uniformCircuitFamily hV
+  let pay : List Bool → ℚ := fun t => if t.getD 0 false == t.getD 1 false then 1 else 0
+  have hpay (t : List Bool) : F.acceptProb (delimit [] ++ t) = (pay t : ℝ) := by
+    have h := hF ([], t)
+    change F.acceptProb (delimit [] ++ t) = _ at h
+    rw [h]
+    dsimp only [pay]
+    split_ifs <;> simp
+  have hsum1 (f : Bool → ℚ) : (∑ r : Fin 1 → Bool, f (r 0)) = f false + f true := by
+    rw [Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) (fun r => f (r 0)) f fun _ => rfl,
+      Fintype.sum_bool, add_comm]
+  have hvalAM : GameShape.evalRat true [(.verifier, 1), (.prover, 1)] pay = 1 := by
+    simp only [GameShape.evalRat_verifier, GameShape.evalRat_prover_true, GameShape.evalRat_nil,
+      List.ofFn_succ, List.ofFn_zero, List.cons_append, List.nil_append, Fin.isValue, pow_one]
+    have hinner (r : Fin 1 → Bool) :
+        (univ.sup' univ_nonempty fun y : Fin 1 → Bool => pay [r 0, y 0]) = 1 := by
+      refine le_antisymm (sup'_le _ _ fun y _ => by
+        dsimp only [pay]
+        split_ifs <;> norm_num) ?_
+      exact le_sup'_of_le _ (mem_univ r) (by simp [pay])
+    simp only [hinner]
+    rw [hsum1 fun _ => 1]
+    norm_num
+  have hvalMA : GameShape.evalRat true [(.prover, 1), (.verifier, 1)] pay = 1 / 2 := by
+    simp only [GameShape.evalRat_prover_true, GameShape.evalRat_verifier, GameShape.evalRat_nil,
+      List.ofFn_succ, List.ofFn_zero, List.cons_append, List.nil_append, Fin.isValue, pow_one]
+    have hinner (y : Fin 1 → Bool) : (∑ r : Fin 1 → Bool, pay [y 0, r 0]) / 2 = 1 / 2 := by
+      rw [hsum1 fun b => pay [y 0, b]]
+      cases y 0 <;> norm_num [pay]
+    simp only [hinner, sup'_const]
+  refine ⟨F, ?_, ?_, ?_⟩
+  · obtain ⟨s, hs⟩ := UniformInteractiveVerifier.exists_strategy_ofAMGame _
+      (ComputableInPolyTime.const _) F [] (payoff := pay) fun t _ => hpay t
+    rw [hvalAM, Rat.cast_one] at hs
+    exact ⟨s, hs⟩
+  · intro p s
+    have hle := UniformInteractiveVerifier.acceptProb_ofAMGame_le _
+      (ComputableInPolyTime.const _) F [] (payoff := pay) (fun t _ => (hpay t).le) s
+    rw [hvalMA, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hle
+    exact hle
+  · obtain ⟨s, hs⟩ := UniformInteractiveVerifier.exists_strategy_ofAMGame _
+      (ComputableInPolyTime.const _) F [] (payoff := pay) fun t _ => hpay t
+    rw [hvalMA, Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] at hs
+    exact ⟨s, hs⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.IP

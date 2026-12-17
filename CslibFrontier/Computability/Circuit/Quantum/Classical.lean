@@ -439,6 +439,15 @@ theorem readBit_classicalRun_swapWireCodes {left right width : ℕ} (hne : left 
     readBit (classicalRun (swapWireCodes left right) x) left = readBit x right := by
   simp [swapWireCodes, readBit_classicalStep, hleft, hright, hne, hne.symm]
 
+/-- The right wire after a swap contains the former left-wire bit. -/
+theorem readBit_classicalRun_swapWireCodes_right {left right width : ℕ} (hne : left ≠ right)
+    (hleft : left < width) (hright : right < width) (x : Fin width → Bool) :
+    readBit (classicalRun (swapWireCodes left right) x) right = readBit x left := by
+  simp only [swapWireCodes, classicalRun_cons, classicalRun_nil, readBit_classicalStep,
+    List.all_cons, List.all_nil, Bool.and_true, hleft, hright, hne.symm, and_true, decide_true,
+    decide_false, Bool.true_and, Bool.false_and, Bool.xor_false]
+  cases readBit x left <;> cases readBit x right <;> rfl
+
 /-- A wire outside a swapped pair is unchanged. -/
 theorem readBit_classicalRun_swapWireCodes_of_ne {left right q width : ℕ}
     (hql : q ≠ left) (hqr : q ≠ right) (x : Fin width → Bool) :

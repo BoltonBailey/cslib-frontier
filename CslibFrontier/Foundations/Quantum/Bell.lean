@@ -77,12 +77,16 @@ theorem maxEntangled_apply (p : ι × ι) :
 theorem maxEntangled_apply_of_ne {i j : ι} (h : i ≠ j) : (maxEntangled ι).ofLp (i, j) = 0 := by
   simp [maxEntangled_apply, h]
 
+/-- The squared norm of the real scalar `(√r)⁻¹` embedded in `ℂ` is `r⁻¹` for `0 ≤ r`. -/
+theorem norm_inv_sqrt_sq {r : ℝ} (hr : 0 ≤ r) :
+    ‖(((Real.sqrt r)⁻¹ : ℝ) : ℂ)‖ ^ 2 = r⁻¹ := by
+  rw [Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt hr]
+
 /-- The maximally entangled state is a unit vector. -/
 theorem norm_maxEntangled [Nonempty ι] : ‖maxEntangled ι‖ = 1 := by
   rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq,
     Fintype.sum_prod_type]
-  have hc : ‖(((Real.sqrt (Fintype.card ι))⁻¹ : ℝ) : ℂ)‖ ^ 2 = (Fintype.card ι : ℝ)⁻¹ := by
-    rw [Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow, Real.sq_sqrt (Nat.cast_nonneg _)]
+  have hc := norm_inv_sqrt_sq (Nat.cast_nonneg (Fintype.card ι))
   have hsum (x : ι) : ∑ y, ‖(maxEntangled ι).ofLp (x, y)‖ ^ 2 = (Fintype.card ι : ℝ)⁻¹ := by
     rw [Finset.sum_eq_single x (fun y _ hy => by rw [maxEntangled_apply_of_ne (Ne.symm hy),
       norm_zero, sq, zero_mul]) (by simp), maxEntangled_apply_self, hc]

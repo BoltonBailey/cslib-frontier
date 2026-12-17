@@ -206,12 +206,6 @@ private theorem star_tilesRight_apply (j : Fin 5) (i : Fin 3) :
 private theorem norm_ofReal_sq (r : ℝ) : ‖(r : ℂ)‖ ^ 2 = r ^ 2 := by
   rw [Complex.norm_real, Real.norm_eq_abs, sq_abs]
 
-private theorem norm_inv_sqrt_two_sq : ‖(((Real.sqrt 2)⁻¹ : ℝ) : ℂ)‖ ^ 2 = (2 : ℝ)⁻¹ := by
-  rw [norm_ofReal_sq, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-
-private theorem norm_inv_sqrt_three_sq : ‖(((Real.sqrt 3)⁻¹ : ℝ) : ℂ)‖ ^ 2 = (3 : ℝ)⁻¹ := by
-  rw [norm_ofReal_sq, inv_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
-
 theorem norm_tilesLeft (j : Fin 5) : ‖tilesLeft j‖ = 1 := by
   rw [← sq_eq_sq₀ (norm_nonneg _) zero_le_one, one_pow, EuclideanSpace.norm_sq_eq,
     Fin.sum_univ_three]
@@ -381,7 +375,7 @@ private theorem one_sub_trace_tilesUPBProj_mul_pureState_prodState
           (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (w.ofLp 0 - w.ofLp 1) by
             simp [tilesLeft]
             ring,
-        norm_mul, mul_pow, norm_inv_sqrt_two_sq, one_div]
+        norm_mul, mul_pow, norm_inv_sqrt_sq (by norm_num), one_div]
     · rw [hdot 2, show w.ofLp 0 * (tilesLeft 2).ofLp 0 + w.ofLp 1 * (tilesLeft 2).ofLp 1 +
           w.ofLp 2 * (tilesLeft 2).ofLp 2 = w.ofLp 2 by simp [tilesLeft]]
     · rw [hdot 3, show w.ofLp 0 * (tilesLeft 3).ofLp 0 + w.ofLp 1 * (tilesLeft 3).ofLp 1 +
@@ -389,13 +383,13 @@ private theorem one_sub_trace_tilesUPBProj_mul_pureState_prodState
           (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (w.ofLp 1 - w.ofLp 2) by
             simp [tilesLeft]
             ring,
-        norm_mul, mul_pow, norm_inv_sqrt_two_sq, one_div]
+        norm_mul, mul_pow, norm_inv_sqrt_sq (by norm_num), one_div]
     · rw [hdot 4, show w.ofLp 0 * (tilesLeft 4).ofLp 0 + w.ofLp 1 * (tilesLeft 4).ofLp 1 +
           w.ofLp 2 * (tilesLeft 4).ofLp 2 =
           (((Real.sqrt 3)⁻¹ : ℝ) : ℂ) * (w.ofLp 0 + w.ofLp 1 + w.ofLp 2) by
             simp [tilesLeft]
             ring,
-        norm_mul, mul_pow, norm_inv_sqrt_three_sq, one_div]
+        norm_mul, mul_pow, norm_inv_sqrt_sq (by norm_num), one_div]
   obtain ⟨hL0, hL1, hL2, hL3, hL4⟩ := hinner_left u
   obtain ⟨hR3, hR0, hR1, hR2, hR4⟩ := hinner_left v
   change ‖inner ℂ (tilesLeft 0) u‖ ^ 2 * ‖inner ℂ (tilesLeft 1) v‖ ^ 2 +

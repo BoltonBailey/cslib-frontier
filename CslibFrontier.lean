@@ -3327,6 +3327,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Arithmetic.CRT
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 public import CslibFrontier.Computability.WordRAM.ExpandCode
 public import CslibFrontier.Computability.QueryComplexity.DirectSum
+public import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 public import CslibFrontier.Computability.Automata.Tree.Homomorphism
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
