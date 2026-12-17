@@ -44,8 +44,8 @@ Strictly computable (`0 noncomputable`), zero-`Real`, and zero-`Complex` formali
 * `Cslib.Algebra.PBWAndGrassmannPlucker.IsPlueckerRealization`, `IsPlueckerDecomposable`,
   `grassmann_pluecker_decomposable_iff`, `plueckerMinorVec_mul`, and
   `grassmann_pluecker_gl_unique`.
-* `Cslib.Algebra.PBWAndGrassmannPlucker.kleinQuadric`, `klein_quadric_g24_minor_identity`, and
-  `klein_quadric_g24_decomposable_iff`.
+* `Cslib.Algebra.PBWAndGrassmannPlucker.kleinQuadric`, `kleinQuadric_eq_altEval`,
+  `klein_quadric_g24_minor_identity`, and `klein_quadric_g24_decomposable_iff`.
 
 ## Implementation notes
 
@@ -908,7 +908,8 @@ abbrev kleinQuadric {R : Type u} [CommRing R] (p : PlueckerIdx 4 2 → R) : R :=
     p (plueckerPair4 0 2 (by decide)) * p (plueckerPair4 1 3 (by decide)) +
     p (plueckerPair4 0 3 (by decide)) * p (plueckerPair4 1 2 (by decide))
 
-private theorem kleinQuadric_eq_altEval {R : Type u} [CommRing R] (p : PlueckerIdx 4 2 → R) :
+/-- Express `kleinQuadric p` in terms of `plueckerAltEval p` on ordered pairs. -/
+theorem kleinQuadric_eq_altEval {R : Type u} [CommRing R] (p : PlueckerIdx 4 2 → R) :
     kleinQuadric p =
       plueckerAltEval p ![0, 1] * plueckerAltEval p ![2, 3] -
         plueckerAltEval p ![0, 2] * plueckerAltEval p ![1, 3] +

@@ -7,31 +7,24 @@ Authors: Edward Lockhart
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CompoundCore
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.Spectrum
 public import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Analysis.CStarAlgebra.Matrix
 
 /-!
 # Exterior Compound Matrices
 
-For a square matrix `M : Matrix ι ι R` over a commutative ring and a linearly ordered index type
-`ι`, the `k`-th exterior compound matrix `Matrix.compoundMatrix k M` is indexed by
-`Set.powersetCard ι k` and has `(S, T)`-entry equal to the `k × k` minor of `M` on the increasing
-enumerations of `S` and `T`. Cauchy–Binet gives multiplicativity, and for a positive semidefinite
-complex matrix on `Fin d` with `k ≤ d` the `L²` operator norm of `compoundMatrix k M` equals the
-product of the `k` largest eigenvalues of `M`.
-
-## Main definitions
-
-* `Matrix.compoundMatrix`: the `k`-th exterior compound matrix on `Set.powersetCard ι k`.
+Extends `CslibFrontier.Foundations.LinearAlgebra.Matrix.CompoundCore` (`Matrix.compoundMatrix`,
+diagonal/identity evaluation, Cauchy–Binet multiplicativity, conjugate transpose, and ring-map
+functoriality over arbitrary commutative rings) with topological continuity and complex
+positive-semidefinite/unitary results: for a positive semidefinite complex matrix on `Fin d` with
+`k ≤ d`, the `L²` operator norm of `compoundMatrix k M` equals the product of the `k` largest
+eigenvalues of `M`.
 
 ## Main results
 
-* `Matrix.compoundMatrix_diagonal`, `Matrix.compoundMatrix_one`, `Matrix.compoundMatrix_mul`,
-  `Matrix.compoundMatrix_conjTranspose`, `Matrix.continuous_compoundMatrix`: algebraic and
-  topological compatibility of `compoundMatrix`.
+* `Matrix.continuous_compoundMatrix`: continuity of `compoundMatrix k` over a topological ring.
 * `Matrix.PosSemidef.compoundMatrix`, `Matrix.compoundMatrix_mem_unitaryGroup`: preservation of
   positive semidefiniteness and unitarity over `ℂ`.
 * `Matrix.PosSemidef.l2_opNorm_compoundMatrix_eq_prod_sortDesc`: the `L2Operator` norm of
@@ -48,66 +41,6 @@ open Finset Set.powersetCard
 section CommRing
 
 variable {ι R : Type*} [LinearOrder ι] [CommRing R]
-
-/-- The `k`-th exterior compound matrix of `M : Matrix ι ι R`, whose `(S, T)`-entry is the `k × k`
-minor of `M` on the strictly increasing enumerations of `S, T : Set.powersetCard ι k`. -/
-@[expose] def compoundMatrix (k : ℕ) (M : Matrix ι ι R) :
-    Matrix (Set.powersetCard ι k) (Set.powersetCard ι k) R :=
-  fun S T => (M.submatrix (ofFinEmbEquiv.symm S) (ofFinEmbEquiv.symm T)).det
-
-private theorem eq_of_forall_ofFinEmbEquiv_symm_mem_range {k : ℕ}
-    {S T : Set.powersetCard ι k}
-    (h : ∀ i : Fin k, ofFinEmbEquiv.symm S i ∈ Set.range (ofFinEmbEquiv.symm T)) :
-    S = T := by
-  refine Subtype.ext (eq_of_subset_of_card_le (fun x hx => ?_) (by rw [S.prop, T.prop]))
-  obtain ⟨i, rfl⟩ := (mem_range_ofFinEmbEquiv_symm_iff_mem S x).mpr hx
-  exact (mem_range_ofFinEmbEquiv_symm_iff_mem T _).mp (h i)
-
-/-- The `k`-th compound matrix of a diagonal matrix is diagonal with `k`-fold products along each
-`k`-subset `S`. -/
-theorem compoundMatrix_diagonal [DecidableEq ι] (k : ℕ) (v : ι → R) :
-    compoundMatrix k (diagonal v) =
-      diagonal fun S : Set.powersetCard ι k => ∏ j : Fin k, v (ofFinEmbEquiv.symm S j) := by
-  ext S T
-  by_cases hST : S = T
-  · subst hST
-    have hsub : (diagonal v).submatrix (ofFinEmbEquiv.symm S) (ofFinEmbEquiv.symm S) =
-        diagonal fun j : Fin k => v (ofFinEmbEquiv.symm S j) := by
-      ext i j
-      by_cases hij : i = j
-      · subst hij; simp
-      · simp [diagonal_apply_ne _ hij,
-          diagonal_apply_ne _ ((ofFinEmbEquiv.symm S).injective.ne hij)]
-    rw [compoundMatrix, hsub, det_diagonal, diagonal_apply_eq]
-  · have hex : ∃ i₀ : Fin k, ofFinEmbEquiv.symm S i₀ ∉ Set.range (ofFinEmbEquiv.symm T) := by
-      by_contra hall
-      push Not at hall
-      exact hST (eq_of_forall_ofFinEmbEquiv_symm_mem_range hall)
-    obtain ⟨i₀, hi₀⟩ := hex
-    rw [compoundMatrix, det_eq_zero_of_row_eq_zero i₀ fun j => by
-      rw [submatrix_apply, diagonal_apply_ne _ fun h => hi₀ ⟨j, h.symm⟩], diagonal_apply_ne _ hST]
-
-/-- The `k`-th compound matrix of the identity is the identity. -/
-@[simp] theorem compoundMatrix_one [DecidableEq ι] (k : ℕ) :
-    compoundMatrix k (1 : Matrix ι ι R) = 1 := by
-  simpa [← diagonal_one] using compoundMatrix_diagonal k (1 : ι → R)
-
-/-- **Multiplicativity of compound matrices** (via Cauchy–Binet):
-`compoundMatrix k (A * B) = compoundMatrix k A * compoundMatrix k B`. -/
-theorem compoundMatrix_mul [Fintype ι] (k : ℕ) (A B : Matrix ι ι R) :
-    compoundMatrix k (A * B) = compoundMatrix k A * compoundMatrix k B := by
-  ext S T
-  have hsub := (submatrix_mul A B (ofFinEmbEquiv.symm S) id (ofFinEmbEquiv.symm T)
-    Function.bijective_id).symm
-  rw [Matrix.mul_apply, compoundMatrix, ← hsub, det_mul_eq_sum_powersetCard]
-  rfl
-
-/-- Conjugate transpose commutes with `compoundMatrix k`. -/
-theorem compoundMatrix_conjTranspose [StarRing R] (k : ℕ) (M : Matrix ι ι R) :
-    compoundMatrix k Mᴴ = (compoundMatrix k M)ᴴ := by
-  ext S T
-  simp only [compoundMatrix, conjTranspose_apply, ← det_conjTranspose]
-  rfl
 
 /-- `compoundMatrix k` is continuous in the product topology on matrices over a topological
 commutative ring. -/

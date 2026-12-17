@@ -4698,7 +4698,7 @@ The Dilworth module credits this note with the reduction of Dilworth's theorem t
 William Fulton.
 *Young Tableaux: With Applications to Representation Theory and Geometry*.
 London Mathematical Society Student Texts, vol. 35, Cambridge University Press, 1997 (bibliography key `Fulton1997`). https://doi.org/10.1017/CBO9780511626241 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
-Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
+Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean) and [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean).
 
 <a id="fulton1998"></a>
 ## fulton1998
@@ -5524,6 +5524,14 @@ Sariel Har-Peled, Piotr Indyk, Rajeev Motwani.
 Cited for the `(r, cr, p₁, p₂)` form of locality-sensitive families, for the LSH `(c, r)`-near-neighbour structure with exponent `ρ = log (1/p₁) / log (1/p₂)` (locator Theorem 3.4, from secondary summaries; not checked against the text).
 According to those summaries, Theorem 3.4 is stated for a fully dynamic structure with `p₁, p₂ ∈ (0, 1)`, and the library formalizes only the static structure.
 Also cited for `ρ ≤ 1/c` for bit sampling in Hamming space (locator Section 3.2.1, from secondary summaries; not checked against the text).
+
+<a id="harris1992"></a>
+## harris1992
+
+Joe Harris.
+*Algebraic Geometry: A First Course*.
+Graduate Texts in Mathematics, vol. 133, Springer-Verlag, New York, 1992 (bibliography key `Harris1992`, ISBN `978-0-387-97716-4`). https://doi.org/10.1007/978-1-4757-2189-8 . Bibliographic metadata checked via catalog records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean) for the Plücker embedding of Grassmannians, quadratic Plücker relations, and the Klein quadric.
 
 <a id="hartline21"></a>
 ## hartline21
@@ -6932,6 +6940,14 @@ Stephen C. Kleene and Emil L. Post.
 Annals of Mathematics (2) 59(3), 379–407, 1954. https://doi.org/10.2307/1969708 . Bibliographic metadata checked on 2026-11-08; the article is paywalled and was not inspected.
 The manual attributes to it, following the customary attribution, the existence of two Turing-incomparable sets below `0′` by the finite extension method.
 No section or theorem locator is claimed.
+
+<a id="kleimanlaksov1972"></a>
+## kleimanlaksov1972
+
+Steven L. Kleiman and Dan Laksov.
+"Schubert Calculus."
+*The American Mathematical Monthly* 79(10), 1061–1082, 1972 (bibliography key `KleimanLaksov1972`). https://doi.org/10.1080/00029890.1972.11993188 . Bibliographic metadata checked via bibliographic records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [PluckerEmbeddingAndGrassmannian.lean](../CslibFrontier/Foundations/AlgebraicGeometry/PluckerEmbeddingAndGrassmannian.lean) for exterior-algebra Grassmannians and Plücker relations.
 
 <a id="klein2000"></a>
 ## klein2000
