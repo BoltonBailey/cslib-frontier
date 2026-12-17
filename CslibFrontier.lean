@@ -1873,6 +1873,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedR
 public import CslibFrontier.Computability.Complexity.Reduction.EncTuring
 public import CslibFrontier.Crypto.Computational.Kilian.RawVerifier
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security
+public import CslibFrontier.Foundations.AlgebraicGeometry.WeilHeightAndMahlerMeasure
 public import CslibFrontier.GameTheory.Evolutionary.CournotImitation
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Computability.PropertyTesting.Boolean.SharpLinearityAndGroupBLR

@@ -1966,6 +1966,14 @@ Andrej Bogdanov, Kenji Obata and Luca Trevisan.
 *Proceedings of the 43rd Annual IEEE Symposium on Foundations of Computer Science (FOCS)*, 93–102, 2002 (bibliography key `BogdanovObataTrevisan2002`). https://doi.org/10.1109/SFCS.2002.1181886 . Bibliographic metadata checked via DOI and secondary records; the proceedings full text was not inspected firsthand, so only paper-level citations are used.
 Cited at paper level in [BogdanovObataTrevisan.lean](../CslibFrontier/Computability/PropertyTesting/BoundedDegree/BogdanovObataTrevisan.lean) for bounded-degree `3-LIN₂` and `3-CNF` adaptive two-sided property-testing lower bounds.
 
+<a id="bombierigubler2006"></a>
+## bombierigubler2006
+
+Enrico Bombieri and Walter Gubler.
+*Heights in Diophantine Geometry*.
+New Mathematical Monographs, vol. 4, Cambridge University Press, 2006 (bibliography key `BombieriGubler2006`). https://doi.org/10.1017/CBO9780511542879 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="bonehboyen2004"></a>
 ## bonehboyen2004
 
@@ -5699,6 +5707,14 @@ Johan Håstad, Russell Impagliazzo, Leonid A. Levin, Michael Luby.
 *SIAM Journal on Computing* 28(4), 1364–1396, 1999. https://doi.org/10.1137/S0097539793244708 . Verified against the 1999 SIAM edition PDF at https://www.cs.bu.edu/fac/lnd/pdf/hill.pdf#page=15 (SHA-256 `bed322a1729a8241791c7031e4aa1294982f95b7cc0d70445674b2c30b2e6eef`): Definitions 2.1 and 2.4 (pp. 1368–1369, statistical distance in the half-`L¹` convention and collision/Rényi entropy), Definition 4.6 (p. 1377, efficient pairwise-independent family with a uniform bit seed), and Section 4.5, Lemma 4.8 (starts on printed p. 1378; proof continues on p. 1379).
 Cited in [MinEntropy/LeftoverHash.lean](../CslibFrontier/Probability/MinEntropy/LeftoverHash.lean) (`IsTwoUniversal.leftover_hash_two_pow`) and [CslibFrontierTests/Probability/LeftoverHash.lean](../CslibFrontierTests/Probability/LeftoverHash.lean) as a comparison of the numerical bound when `m = k - 2e` (positive integer `e`): HILL swaps the two output coordinates and assumes collision entropy and an efficient pairwise-independent family with a uniform bit seed, whereas `leftover_hash_two_pow` is a min-entropy corollary for a two-universal family under the supplied seed distribution (`IsTwoUniversal.leftover_hash` has the collision-probability scope).
 
+<a id="hindrysilverman2000"></a>
+## hindrysilverman2000
+
+Marc Hindry and Joseph H. Silverman.
+*Diophantine Geometry: An Introduction*.
+Graduate Texts in Mathematics, vol. 201, Springer, 2000 (bibliography key `HindrySilverman2000`). https://doi.org/10.1007/978-1-4612-1210-2 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="hirahara2018"></a>
 ## hirahara2018
 
@@ -7347,6 +7363,14 @@ Leslie Lamport, Robert Shostak and Marshall Pease.
 "The Byzantine Generals Problem."
 *ACM Transactions on Programming Languages and Systems* 4(3), 382–401, July 1982. https://doi.org/10.1145/357172.357176 ; author-hosted copy of the typeset article: https://lamport.azurewebsites.net/pubs/byz.pdf . Checked against that copy on 2026-11-08 UTC by worker w169-omt: §1, pp. 383–384 (conditions 1′ and 2 on the values `v(i)`, the interactive consistency conditions IC1 and IC2, and the reduction in which each general sends its value by a solution to the commander problem); §3, pp. 387–388 (the oral-message assumptions A1–A3, the default order RETREAT, the definition of `OM(m)` and of `majority`, and the remark that values are prefixed by the sequence of relaying lieutenants); p. 390 (Lemma 1: `OM(m)` satisfies IC2 with more than `2k + m` generals and at most `k` traitors; Theorem 1: `OM(m)` satisfies IC1 and IC2 with more than `3m` generals and at most `m` traitors); §7, pp. 400–401 (message paths of length up to `m + 1`, and up to `(n − 1)(n − 2)⋯(n − m − 1)` messages).
 
+<a id="lang1983"></a>
+## lang1983
+
+Serge Lang.
+*Fundamentals of Diophantine Geometry*.
+Springer, 1983 (bibliography key `Lang1983`). https://doi.org/10.1007/978-1-4757-1810-2 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
+
 <a id="langemckenzietapp2000"></a>
 ## langemckenzietapp2000
 
@@ -7889,6 +7913,14 @@ I. G. Macdonald.
 "Polynomials associated with finite cell-complexes."
 *Journal of the London Mathematical Society* (2) 4(1), 181–192, 1971 (bibliography key `Macdonald1971`). https://doi.org/10.1112/jlms/s2-4.1.181 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="mahler1962"></a>
+## mahler1962
+
+Kurt Mahler.
+"On Some Inequalities for Polynomials in Several Variables."
+*Journal of the London Mathematical Society* s1-37(1), 341–344, 1962 (bibliography key `Mahler1962`). https://doi.org/10.1112/jlms/s1-37.1.341 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
 
 <a id="mahler64"></a>
 ## mahler64
@@ -11103,6 +11135,14 @@ Klaas Sikkel and Anton Nijholt.
 "Parsing of Context-Free Languages."
 In Grzegorz Rozenberg and Arto Salomaa (eds.), *Handbook of Formal Languages, Volume 2: Linear Modeling: Background and Application*, pp. 61–100, Springer, 1997 (bibliography key `SikkelNijholt1997`). https://doi.org/10.1007/978-3-662-07675-0_2 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
 Cited in [Parsing/Schema.lean](../CslibFrontier/Algorithms/Lean/Parsing/Schema.lean), [Parsing/CYK.lean](../CslibFrontier/Algorithms/Lean/Parsing/CYK.lean), and [Parsing/Earley.lean](../CslibFrontier/Algorithms/Lean/Parsing/Earley.lean) for the parsing-schema framework, the CYK compatibility schema, and the derivation of Earley from CYK via bottom-up Earley and top-down filtering.
+
+<a id="silverman2009"></a>
+## silverman2009
+
+Joseph H. Silverman.
+*The Arithmetic of Elliptic Curves* (2nd ed.).
+Graduate Texts in Mathematics, vol. 106, Springer, 2009 (bibliography key `Silverman2009`). https://doi.org/10.1007/978-0-387-09494-6 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [WeilHeightAndMahlerMeasure.lean](../CslibFrontier/Foundations/AlgebraicGeometry/WeilHeightAndMahlerMeasure.lean).
 
 <a id="simpson05"></a>
 ## simpson05
