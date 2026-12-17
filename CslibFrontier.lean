@@ -2314,6 +2314,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Opening
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
 public import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
 public import CslibFrontier.Foundations.Algebra.HurwitzRadon.Stufe
+public import CslibFrontier.Foundations.NumberTheory.TuranPowerSum
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.FiniteLinearOrder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 public import CslibFrontier.Foundations.Analysis.NoncommutativeGrothendieck.StateExtraction
@@ -6441,6 +6442,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Regular
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
 public import CslibFrontier.Languages.Probabilistic.Oracle.Norm.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
+public import CslibFrontier.Foundations.NumberTheory.TuranPowerSum.PowerSumIdentity
 public import CslibFrontier.Foundations.Data.Fin.Counting
 public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
@@ -7107,6 +7109,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeGa
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.FinalTables
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
 public import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
+public import CslibFrontier.Foundations.NumberTheory.TuranPowerSum.FirstMainTheorem
 public import CslibFrontier.Computability.PolyTime.CommonCountingAccum
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
 public import CslibFrontier.Algorithms.Lean.Parsing.Earley
