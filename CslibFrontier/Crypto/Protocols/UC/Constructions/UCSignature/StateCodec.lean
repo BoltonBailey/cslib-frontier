@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -43,14 +44,16 @@ authenticated-channel constructions.
   `Cslib.Crypto.Protocols.UC.computable_sigPendingTriple`: ledger acceptance, verdict, and pending
   verification extraction rules are computable in polynomial time on `encSigState`.
 * `Cslib.Crypto.Protocols.UC.computable_fsigOnInput`,
-  `Cslib.Crypto.Protocols.UC.computable_fsigOnBackdoor`: the party and backdoor transitions of
-  `fsig` are computable in polynomial time on `encSigState`.
+  `Cslib.Crypto.Protocols.UC.computable_fsigOnBackdoor`,
+  `Cslib.Crypto.Protocols.UC.computable_sigRoutedNetWith`: the party, backdoor, and statically
+  routed network transitions of `fsig` are computable in polynomial time on `encSigState`.
 * `Cslib.Crypto.Protocols.UC.sigInputWordSize_le_query`,
   `Cslib.Crypto.Protocols.UC.length_encSigState_fsigOnInput_le`,
   `Cslib.Crypto.Protocols.UC.length_reply_fsigOnInput_le`,
   `Cslib.Crypto.Protocols.UC.length_encSigState_fsigOnBackdoor_le`,
-  `Cslib.Crypto.Protocols.UC.length_reply_fsigOnBackdoor_le`: state-word growth and reply-length
-  bounds for both transitions.
+  `Cslib.Crypto.Protocols.UC.length_reply_fsigOnBackdoor_le`,
+  `Cslib.Crypto.Protocols.UC.length_sigIdealNetPort_sigRoutedNet_le`: state-word growth and
+  reply-length bounds for both transitions and the routed network interface.
 
 ## References
 
@@ -432,5 +435,62 @@ theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
   rw [length_encSigState]
   rcases b with _ | pk | _ | sig | _ | ok <;>
     enc_len [fsigOnBackdoor, hk, hs, hv, ha]
+
+/-- Statically routed network activations of `fsig` (`sigRoutedNet`) are computable in polynomial
+time in `(C, e)` and `q` under `encSigState` and `sigIdealNetPort`. -/
+theorem computable_sigRoutedNetWith :
+    ComputableInPolyTime
+      (fun x : (Finset (Fin 2) × SigState) × RoutedNetQ 2 SigInput SigBackQ =>
+        sigRoutedNet x.1.1 x.2 x.1.2)
+      (encProd (encProd (encFinite (Finset (Fin 2))) encSigState) sigIdealNetPort.query)
+      (encProd sigIdealNetPort.reply encSigState) := by
+  have _ := computable_fsigOnInput
+  have _ := computable_fsigOnBackdoor
+  refine (by realize_ppt [sigIdealNetPort, WordPort.sum] :
+      ComputableInPolyTime
+        (fun x : (Finset (Fin 2) × SigState) × RoutedNetQ 2 SigInput SigBackQ =>
+          x.2.elim
+            (fun q => if q.1 ∈ x.1.1 then
+              (Sum.inl (fsigOnInput q.1 q.2 x.1.2).1, (fsigOnInput q.1 q.2 x.1.2).2)
+              else (Sum.inl none, x.1.2))
+            (fun b => (Sum.inr (fsigOnBackdoor b x.1.2).1,
+              (fsigOnBackdoor b x.1.2).2)))
+        (encProd (encProd (encFinite (Finset (Fin 2))) encSigState) sigIdealNetPort.query)
+        (encProd sigIdealNetPort.reply encSigState)).of_enc_eq fun ⟨⟨C, e⟩, q⟩ => by
+    rcases q with ⟨i, inp⟩ | b
+    · simp only [Sum.elim_inl, sigRoutedNet_inl]
+    · simp only [Sum.elim_inr, sigRoutedNet_inr]
+
+/-- Every statically routed network activation of `fsig` produces a `sigIdealNetPort` reply of
+length at most `(encSigState e).length + 1` and lengthens `encSigState` by at most
+`12 * (sigIdealNetPort.query q).length + 12`. -/
+theorem length_sigIdealNetPort_sigRoutedNet_le (C : Finset (Fin 2))
+    (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) :
+    (sigIdealNetPort.reply (sigRoutedNet C q e).1).length ≤ (encSigState e).length + 1 ∧
+      (encSigState (sigRoutedNet C q e).2).length ≤
+        (encSigState e).length + 12 * (sigIdealNetPort.query q).length + 12 := by
+  rcases q with ⟨i, x⟩ | b
+  · have hq : (sigIOPort.query x).length ≤ (sigIdealNetPort.query (Sum.inl (i, x))).length := by
+      enc_len [sigIdealNetPort, WordPort.sum, sigPartyPort, WordPort.party]
+    have h1 := length_reply_fsigOnInput_le i x e
+    have h2 := length_encSigState_fsigOnInput_le i x e
+    have h3 := sigInputWordSize_le_query x
+    have hrep : ∀ o : Option SigOutput,
+        (sigIdealNetPort.reply (Sum.inl o)).length = (sigPartyPort.reply o).length + 1 :=
+      fun _ => rfl
+    rw [sigRoutedNet_inl]
+    split_ifs <;> dsimp only
+    · exact ⟨(hrep _).le.trans (Nat.succ_le_succ h1), by omega⟩
+    · refine ⟨?_, by omega⟩
+      enc_len [sigIdealNetPort, WordPort.sum, sigPartyPort, WordPort.party]
+  · have h1 := length_reply_fsigOnBackdoor_le b e
+    have h2 := length_encSigState_fsigOnBackdoor_le b e
+    have hq : (sigBackPort.query b).length ≤ (sigIdealNetPort.query (Sum.inr b)).length :=
+      Nat.le_succ _
+    have hrep : (sigIdealNetPort.reply (Sum.inr (fsigOnBackdoor b e).1)).length =
+        (sigBackPort.reply (fsigOnBackdoor b e).1).length + 1 := rfl
+    rw [sigRoutedNet_inr]
+    dsimp only
+    exact ⟨hrep.le.trans (Nat.succ_le_succ h1), by omega⟩
 
 end Cslib.Crypto.Protocols.UC

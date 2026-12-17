@@ -39,10 +39,19 @@ extensions are tracked in #8377.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthChanInv`: the invariant of the ideal execution.
+* `Cslib.Crypto.Protocols.UC.AuthChanState.IsClean`: domain-membership normal-form invariant for
+  `AuthChanState`.
+* `Cslib.Crypto.Protocols.UC.AuthMove`: nine-move characterization of a normalized protocol network
+  step.
 * `Cslib.Crypto.Protocols.UC.authReal`: the protocol state behind an ideal state.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.AuthChanState.IsClean.clean_eq`,
+  `Cslib.Crypto.Protocols.UC.AuthChanState.clean_isClean`,
+  `Cslib.Crypto.Protocols.UC.authChanStep_move`, `Cslib.Crypto.Protocols.UC.AuthMove.isClean`,
+  `Cslib.Crypto.Protocols.UC.authChanSend_eq`: normal-form and single-step move invariants shared by
+  the simulation and strict-PPT bounds.
 * `Cslib.Crypto.Protocols.UC.authIdealNet_spec`: a network activation of the simulator keeps the
   invariant and matches the network activation of the protocol.
 * `Cslib.Crypto.Protocols.UC.authReal_sender`, `Cslib.Crypto.Protocols.UC.authReal_receiver`: the
@@ -74,7 +83,7 @@ simulator's copies, brought up to date with the word that `fauth` has recorded. 
 /-- The words that a protocol state holds are in their domains, and its key registration stores
 the security parameter. Such a state is its own normal form (`AuthChanState.IsClean.clean_eq`),
 so the words that the protocol and the simulator store are bounded by the domains. -/
-private structure AuthChanState.IsClean (p : AuthChanState) : Prop where
+structure AuthChanState.IsClean (p : AuthChanState) : Prop where
   /-- The key registration stores the security parameter. -/
   param : p.reg.secParam = κ
   /-- The registered key is in the key domain. -/
@@ -139,7 +148,7 @@ private def authPush (s : AuthChanSimState) (f : AuthState) : AuthState :=
 
 /-- What a network activation of the protocol over `fsig` does to the two states, from a protocol
 state in normal form: one of nine moves. -/
-private inductive AuthMove (p : AuthChanState) (e : SigState) : AuthChanState × SigState → Prop
+inductive AuthMove (p : AuthChanState) (e : SigState) : AuthChanState × SigState → Prop
   /-- Nothing changes. -/
   | stay : AuthMove p e (p, e)
   /-- A routed step of the embedded key-registration channel `fauth D.key`. -/
@@ -176,7 +185,7 @@ variable {D : AuthChanDomains} {κ : ℕ} {C : Finset (Fin 2)}
 
 /-- A protocol state whose words are in their domains, and whose key registration stores the
 security parameter, is its own normal form. -/
-private theorem AuthChanState.IsClean.clean_eq {p : AuthChanState} (h : p.IsClean D κ) :
+theorem AuthChanState.IsClean.clean_eq {p : AuthChanState} (h : p.IsClean D κ) :
     p.clean D κ = p := by
   obtain ⟨⟨κr, ⟨key, released⟩⟩, pending, keyed, wire, candidate, latched⟩ := p
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
@@ -204,6 +213,24 @@ private theorem AuthChanState.IsClean.clean_eq {p : AuthChanState} (h : p.IsClea
     | none => rfl
     | some m => simp [Option.filter, h6 m rfl]
   simp only [AuthChanState.clean, e1, e2, e3, e4, e5, ← e0]
+
+/-- Normalization `AuthChanState.clean D κ` always produces a state satisfying `IsClean D κ`. -/
+theorem AuthChanState.clean_isClean (D : AuthChanDomains) (κ : ℕ) (p : AuthChanState) :
+    (p.clean D κ).IsClean D κ := by
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · intro pk hpk
+    dsimp only [AuthChanState.clean] at hpk
+    split_ifs at hpk with hk
+    rw [hpk] at hk
+    exact hk
+  · intro m hm
+    exact (Option.filter_eq_some_iff.mp hm).2
+  · intro m σ hw
+    exact Bool.and_eq_true _ _ |>.mp (Option.filter_eq_some_iff.mp hw).2
+  · intro m hm
+    exact (Option.filter_eq_some_iff.mp hm).2
+  · intro m hm
+    exact (Option.filter_eq_some_iff.mp hm).2
 
 /-- What an input of the signer changes in the slots of `fsig`: nothing of the verification
 exchange, and the signing request only by `sign`. -/
@@ -304,7 +331,7 @@ private theorem sigRouted_move (b : RoutedNetQ 2 SigInput SigBackQ) (p : AuthCha
 
 /-- A network activation of the protocol over `fsig`, from a protocol state in normal form, makes
 one of the moves. -/
-private theorem authChanStep_move (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
+theorem authChanStep_move (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
     {p : AuthChanState} (hp : p.IsClean D κ) (e : SigState) :
     AuthMove D κ C p e (authChanStep D κ C a (p, e)).2 := by
   rcases a with (q | w) | b
@@ -320,7 +347,7 @@ private theorem authChanStep_move (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput Si
   · exact sigRouted_move b p e
 
 /-- Every move keeps the protocol state in normal form. -/
-private theorem AuthMove.isClean {p p' : AuthChanState} {e e' : SigState} (h : p.IsClean D κ)
+theorem AuthMove.isClean {p p' : AuthChanState} {e e' : SigState} (h : p.IsClean D κ)
     (hm : AuthMove D κ C p e (p', e')) : p'.IsClean D κ := by
   cases hm with
   | reg q =>
@@ -661,7 +688,8 @@ private theorem AuthMove.link {p p' : AuthChanState} {e e' : SigState} {f : Auth
 
 /-! ### Bringing the copies up to date -/
 
-private theorem authChanSend_eq {p : AuthChanState} (e : SigState) (x : AuthInput) :
+/-- Unfolding equation for `authChanSend D κ x (p, e)` in terms of `p.clean` and `fresh`. -/
+theorem authChanSend_eq {p : AuthChanState} (e : SigState) (x : AuthInput) :
     authChanSend D κ x (p, e) = match (p.clean D κ).fresh D κ x with
       | some m => ({ p.clean D κ with pending := some m }, (fsigOnInput 0 .keyGen e).2)
       | none => (p.clean D κ, e) := by

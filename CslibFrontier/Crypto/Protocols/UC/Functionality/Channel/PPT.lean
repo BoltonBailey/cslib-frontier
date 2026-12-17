@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Routed
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
@@ -30,6 +31,7 @@ Turing machine formulation of [Canetti2020] is claimed).
 
 Shared across `fauth_isPPT`,
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Certificates.lean`,
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAuthChannel/Certificates.lean`,
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/SimBounds.lean`, and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/SimStep.lean`.
 
@@ -47,11 +49,14 @@ Shared across `fauth_isPPT`,
   `Cslib.Crypto.Protocols.UC.length_encAuthState_input_le`,
   `Cslib.Crypto.Protocols.UC.length_encAuthState_backdoor`: exact encoded lengths and transition
   length bounds.
+* `Cslib.Crypto.Protocols.UC.length_authIdealNetPort_reply_authRouted_le`: reply length bound for a
+  routed `fauth dom` step.
 * `Cslib.Crypto.Protocols.UC.computable_authSlot_submit`,
   `Cslib.Crypto.Protocols.UC.computable_authSlot_release`,
   `Cslib.Crypto.Protocols.UC.computable_authSlot_read`,
   `Cslib.Crypto.Protocols.UC.computable_authState_input`,
-  `Cslib.Crypto.Protocols.UC.computable_authState_backdoor`: polynomial-time transition lemmas.
+  `Cslib.Crypto.Protocols.UC.computable_authState_backdoor`,
+  `Cslib.Crypto.Protocols.UC.computable_authRouted`: polynomial-time transition lemmas.
 * `Cslib.Crypto.Protocols.UC.fauth_isPPT`: uniform strict-PPT certificate for `fauth dom`.
 
 ## References
@@ -238,5 +243,84 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
       simp only [fauth, StateT.run, ProbComp.eval_pure] at hres
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       exact (length_encAuthState_backdoor _ s).le.trans (Nat.le_add_right _ _) }⟩
+
+/-- Every statically routed `fauth dom` transition `authRouted` is computable in polynomial time
+under `encAuthState` and `authIdealNetPort`. -/
+theorem computable_authRouted {dom : ℕ → List Bool → Bool}
+    (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
+      (encProd encUnary encBits) encBool) :
+    ComputableInPolyTime
+      (fun x : (Finset (Fin 2) × AuthState) × RoutedNetQ 2 AuthInput AuthBackdoor =>
+        authRouted dom x.1.1 x.2 x.1.2)
+      (encProd (encProd (encFinite (Finset (Fin 2))) encAuthState) authIdealNetPort.query)
+      (encProd authIdealNetPort.reply encAuthState) := by
+  have _ := computable_authState_input hdom
+  have _ := computable_authState_backdoor
+  have _ : ComputableInPolyTime
+      (fun p : (Finset (Fin 2) × AuthState) × (Fin 2 × AuthInput) =>
+        if p.2.1 ∈ p.1.1 then
+          (Sum.inl (AuthState.input dom p.2.1 p.2.2 p.1.2).1,
+            (AuthState.input dom p.2.1 p.2.2 p.1.2).2)
+        else (Sum.inl none, p.1.2))
+      (encProd (encProd (encFinite (Finset (Fin 2))) encAuthState) authPartyPort.query)
+      (encProd authIdealNetPort.reply encAuthState) := by
+    unfold authIdealNetPort WordPort.sum
+    realize_ppt
+  refine (by realize_ppt [authIdealNetPort, WordPort.sum] :
+      ComputableInPolyTime
+        (fun x : (Finset (Fin 2) × AuthState) × RoutedNetQ 2 AuthInput AuthBackdoor =>
+          x.2.elim
+            (fun q => if q.1 ∈ x.1.1 then
+              (Sum.inl (AuthState.input dom q.1 q.2 x.1.2).1,
+                (AuthState.input dom q.1 q.2 x.1.2).2)
+              else (Sum.inl none, x.1.2))
+            (fun b => (Sum.inr (AuthState.backdoor b x.1.2).1,
+              (AuthState.backdoor b x.1.2).2)))
+        (encProd (encProd (encFinite (Finset (Fin 2))) encAuthState) authIdealNetPort.query)
+        (encProd authIdealNetPort.reply encAuthState)).of_enc_eq fun ⟨⟨C, s⟩, q⟩ => by
+    rcases q with ⟨i, inp⟩ | b
+    · simp only [Sum.elim_inl, authRouted, routedPure_inl]
+    · rfl
+
+/-- Every routed `fauth dom` step produces an `authIdealNetPort` reply of length at most `B + 4`
+whenever any stored word in `r.slot.msg` has length at most `B`. -/
+theorem length_authIdealNetPort_reply_authRouted_le {B : ℕ} (dom : ℕ → List Bool → Bool)
+    (C : Finset (Fin 2)) (q : RoutedNetQ 2 AuthInput AuthBackdoor) (r : AuthState)
+    (hr : ∀ pk, r.slot.msg = some pk → pk.length ≤ B) :
+    (authIdealNetPort.reply (authRouted dom C q r).1).length ≤ B + 4 := by
+  rcases q with ⟨i, x⟩ | b
+  · cases x with
+    | send w =>
+      by_cases hi : i ∈ C <;>
+        enc_len [authRouted, routedPure_inl, hi, ↓reduceIte, AuthState.input, authIdealNetPort,
+          WordPort.sum, WordPort.party, authIn]
+    | recv =>
+      by_cases hi : i ∈ C
+      · simp only [authRouted, routedPure_inl, hi, ↓reduceIte, AuthState.input, AuthSlot.read]
+        by_cases hi1 : i = 1
+        · simp only [hi1, ↓reduceIte]
+          split_ifs
+          · cases hm : r.slot.msg with
+            | none => enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
+            | some pk =>
+              have hpk := hr pk hm
+              enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
+          · enc_len [authIdealNetPort, WordPort.sum, WordPort.party, authIn]
+        · enc_len [hi1, ↓reduceIte, authIdealNetPort, WordPort.sum, WordPort.party, authIn]
+      · enc_len [authRouted, routedPure_inl, hi, ↓reduceIte, authIdealNetPort, WordPort.sum,
+          WordPort.party, authIn]
+  · cases b with
+    | release =>
+      enc_len [authRouted, routedPure_inr, AuthState.backdoor, authIdealNetPort, WordPort.sum,
+        authBack, WordPort.ofDecoder]
+    | leak =>
+      cases hm : r.slot.msg with
+      | none =>
+        enc_len [authRouted, routedPure_inr, AuthState.backdoor, hm, authIdealNetPort,
+          WordPort.sum, authBack, WordPort.ofDecoder]
+      | some pk =>
+        have hpk := hr pk hm
+        enc_len [authRouted, routedPure_inr, AuthState.backdoor, hm, authIdealNetPort,
+          WordPort.sum, authBack, WordPort.ofDecoder]
 
 end Cslib.Crypto.Protocols.UC

@@ -121,47 +121,6 @@ private theorem length_enc_sigRoutedCall_le (C : Finset (Fin 2)) (i : Fin 2) (x 
   · rw [length_jucSigSimCodec_eq, length_jucSigSimCodec_eq]
     exact length_encSigState_fsigOnInput_le i x e
 
-private theorem sigRoutedNet_bounds (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigInput SigBackQ)
-    (e : SigState) :
-    (sigIdealNetPort.reply (sigRoutedNet C q e).1).length ≤ (jucSigSimCodec.enc e).length + 1 ∧
-      (jucSigSimCodec.enc (sigRoutedNet C q e).2).length ≤
-        (jucSigSimCodec.enc e).length + 12 * (sigIdealNetPort.query q).length + 12 := by
-  rcases q with ⟨i, x⟩ | b
-  · have hq : (sigIOPort.query x).length ≤ (sigIdealNetPort.query (Sum.inl (i, x))).length := by
-      change _ ≤ (false :: encProd (encFinEnum (Fin 2)) sigIOPort.query (i, x)).length
-      enc_len
-    have h1 := length_reply_fsigOnInput_le i x e
-    have h2 := length_encSigState_fsigOnInput_le i x e
-    have h3 := sigInputWordSize_le_query x
-    rw [sigRoutedNet_inl, length_jucSigSimCodec_eq]
-    split_ifs
-    · refine ⟨?_, ?_⟩
-      · change (sigIdealNetPort.reply (Sum.inl (fsigOnInput i x e).1)).length ≤ _
-        rw [length_idealReply_party]
-        change (sigPartyPort.reply (fsigOnInput i x e).1).length + 1 ≤ _
-        omega
-      · change (jucSigSimCodec.enc (fsigOnInput i x e).2).length ≤ _
-        rw [length_jucSigSimCodec_eq]
-        omega
-    · refine ⟨?_, ?_⟩
-      · change (sigIdealNetPort.reply (Sum.inl none)).length ≤ _
-        enc_len [length_idealReply_party]
-      · change (jucSigSimCodec.enc e).length ≤ _
-        rw [length_jucSigSimCodec_eq]
-        omega
-  · have h1 := length_reply_fsigOnBackdoor_le b e
-    have h2 := length_encSigState_fsigOnBackdoor_le b e
-    have hq : (sigBackPort.query b).length ≤ (sigIdealNetPort.query (Sum.inr b)).length :=
-      Nat.le_succ _
-    rw [sigRoutedNet_inr, length_jucSigSimCodec_eq]
-    refine ⟨?_, ?_⟩
-    · change (sigIdealNetPort.reply (Sum.inr (fsigOnBackdoor b e).1)).length ≤ _
-      rw [length_idealReply_back]
-      omega
-    · change (jucSigSimCodec.enc (fsigOnBackdoor b e).2).length ≤ _
-      rw [length_jucSigSimCodec_eq]
-      omega
-
 /-! ### The four activations of the simulator -/
 
 /-- Library infrastructure (no cited result): the reply of `jucSigSim m` to an input of a
@@ -212,8 +171,8 @@ theorem length_sigRoutedNet_le (m : ℕ) [NeZero m] (C : Finset (Fin 2))
       (jucSigSimCodec.enc (sigRoutedNet C q e).2).length ≤
         (jucSigSimCodec.enc e).length +
           12 * ((jucRealNetPort m).query (Sum.inr (Sum.inr q))).length + 12 := by
-  have h := sigRoutedNet_bounds C q e
-  rw [length_realReply_net, length_realQuery_net]
+  have h := length_sigIdealNetPort_sigRoutedNet_le C q e
+  simp only [length_realReply_net, length_realQuery_net, length_jucSigSimCodec_eq]
   omega
 
 end Cslib.Crypto.Protocols.UC

@@ -175,17 +175,6 @@ private theorem computable_subBackdoor {α : Type} {encIn : α ↪ List Bool} {m
 
 /-! ### The shared copy behind the routing, and the forwarded delivery -/
 
-private theorem computable_onFin {k : ℕ} {γ β δ : Type} {eg : γ ↪ List Bool}
-    {eb : β ↪ List Bool} {ed : δ ↪ List Bool} {f : γ → Fin k → β → δ}
-    (h : ∀ i, ComputableInPolyTime (fun p : γ × β => f p.1 i p.2) (encProd eg eb) ed) :
-    ComputableInPolyTime (fun p : γ × (Fin k × β) => f p.1 p.2.1 p.2.2)
-      (encProd eg (encProd (encFinEnum (Fin k)) eb)) ed := by
-  have hg : ComputableInPolyTime (fun p : γ × (Fin k × β) => (p.1, p.2.2))
-      (encProd eg (encProd (encFinEnum (Fin k)) eb)) (encProd eg eb) := by fun_prop
-  exact ComputableInPolyTime.finite_cases (tagEncoding := encFinEnum (Fin k))
-    (tag := fun p : γ × (Fin k × β) => p.2.1) (branch := fun i p => f p.1 i p.2.2)
-    (by fun_prop) fun i => (h i).comp hg
-
 /-- Library infrastructure (no cited result): a call of party `i` to the shared copy of `fsig`
 behind the routing for `C` is polynomial time in the state word and the input. -/
 theorem computable_sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) :
@@ -206,21 +195,9 @@ theorem computable_sigRoutedNet (C : Finset (Fin 2)) :
       (encProd sigIdealNetPort.reply jucSigSimCodec.enc) := by
   change ComputableInPolyTime _ (encProd encSigState sigIdealNetPort.query)
     (encProd sigIdealNetPort.reply encSigState)
-  have _ : ComputableInPolyTime
-      (fun p : SigState × (Fin 2 × SigInput) => sigRoutedNet C (.inl p.2) p.1)
-      (encProd encSigState (encProd (encFinEnum (Fin 2)) sigIOPort.query))
-      (encProd sigIdealNetPort.reply encSigState) :=
-    computable_onFin (f := fun s i x => sigRoutedNet C (.inl (i, x)) s) fun i => by
-      have _ := computable_fsigOnInput
-      by_cases h : i ∈ C <;> simp only [sigRoutedNet_inl, h, ↓reduceIte] <;> realize_ppt
-  have _ := computable_fsigOnBackdoor
-  refine (by realize_ppt : ComputableInPolyTime
-      (fun p : SigState × RoutedNetQ 2 SigInput SigBackQ =>
-        p.2.elim (fun x => sigRoutedNet C (.inl x) p.1)
-          fun b => (Sum.inr (fsigOnBackdoor b p.1).1, (fsigOnBackdoor b p.1).2))
-      (encProd encSigState sigIdealNetPort.query)
-      (encProd sigIdealNetPort.reply encSigState)).of_enc_eq fun p => by
-    rcases p with ⟨s, _ | _⟩ <;> rfl
+  exact computable_sigRoutedNetWith.comp
+    (g := fun p : SigState × RoutedNetQ 2 SigInput SigBackQ => ((C, p.1), p.2))
+    (by realize_ppt)
 
 private def fwdSign (m : ℕ) [NeZero m] (e : SigState) (sig : List Bool) :
     Option (SubSessionBackdoor (Fin m) SigBackQ) :=

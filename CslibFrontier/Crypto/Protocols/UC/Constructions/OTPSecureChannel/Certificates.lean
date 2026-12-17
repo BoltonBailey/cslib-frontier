@@ -133,15 +133,6 @@ private abbrev encOB : Option (List Bool) ↪ List Bool := encSilentOption encBi
 private abbrev padSubPort := WordPort.sum keNet authIdealNetPort
 private abbrev smtIf := WordInterface.net smtNet
 
-/-- Routed query context for `authRouted`. -/
-private structure AuthRoutedIn where
-  /-- Corrupted party set. -/
-  corrupted : F2
-  /-- Current authenticated-channel state. -/
-  state : AuthState
-  /-- Incoming routed network query. -/
-  query : PadNetQ
-
 /-- Routed query context for `keRouted`. -/
 private structure KeRoutedIn where
   /-- Corrupted party set. -/
@@ -202,11 +193,6 @@ private structure FetchIn where
 
 noncomputable section
 
-private enc_structure encAuthRoutedIn : AuthRoutedIn where
-  corrupted : encF2,
-  state : encAuthState,
-  query : authIdealNetPort.query
-
 private enc_structure encKeRoutedIn : KeRoutedIn where
   corrupted : encF2,
   state : encKeState,
@@ -241,8 +227,7 @@ private enc_structure encFetchIn : FetchIn where
 
 end
 
-attribute [local fun_prop] encAuthRoutedIn_corrupted_polyTime encAuthRoutedIn_state_polyTime
-  encAuthRoutedIn_query_polyTime encAuthRoutedIn_mk_polyTime
+attribute [local fun_prop]
   encKeRoutedIn_corrupted_polyTime encKeRoutedIn_state_polyTime
   encKeRoutedIn_query_polyTime encKeRoutedIn_mk_polyTime
   encStepSubIn_corrupted_polyTime encStepSubIn_state_polyTime
@@ -294,25 +279,6 @@ private theorem poly_clean (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
     | some k =>
       cases hk : P.keyDom x.1.secParam k <;>
         simp only [Option.elim_some, Option.filter_some, hk, ↓reduceIte, Bool.false_eq_true]
-private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
-    (h : P.Efficient gen) :
-    PTime (fun x : AuthRoutedIn => authRouted P.ctDom x.corrupted x.query x.state)
-      encAuthRoutedIn (encProd authIdealNetPort.reply encAuthState) := by
-  have _ := computable_authState_input h.ctDom_poly
-  have _ := computable_authState_backdoor
-  refine (by realize_ppt [authIdealNetPort, WordPort.sum, authPartyPort, WordPort.party] :
-      PTime (fun x : AuthRoutedIn =>
-        x.query.elim
-          (fun q => if q.1 ∈ x.corrupted then
-            (Sum.inl (AuthState.input P.ctDom q.1 q.2 x.state).1,
-              (AuthState.input P.ctDom q.1 q.2 x.state).2)
-            else (Sum.inl none, x.state))
-          (fun b => (Sum.inr (AuthState.backdoor b x.state).1,
-            (AuthState.backdoor b x.state).2)))
-        encAuthRoutedIn (encProd authIdealNetPort.reply encAuthState)).of_enc_eq fun x => by
-    rcases x with ⟨_, _, ⟨_, _⟩ | _⟩ <;>
-      [simp only [Sum.elim_inl, authRouted, routedPure_inl]; rfl]
-
 private theorem poly_keRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
     PTime (fun x : KeRoutedIn => keRouted P.keyDom x.corrupted x.query x.state)
@@ -356,7 +322,7 @@ private theorem poly_stepP (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
       PTime C enc encF2 → PTime st enc encAuthState → PTime q enc authIdealNetPort.query →
       PTime (fun a => authRouted P.ctDom (C a) (q a) (st a)) enc
         (encProd authIdealNetPort.reply encAuthState) := fun hC hst hq =>
-    (poly_authRouted P h).comp (encAuthRoutedIn_mk_polyTime hC hst hq)
+    (computable_authRouted h.ctDom_poly).comp ((hC.prod hst).prod hq)
   refine (by realize_ppt [padSubPort, WordPort.sum] :
       PTime (fun x : StepSubIn =>
         x.query.elim
@@ -718,18 +684,14 @@ private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
     · cases b <;> enc_len [PadSimState.stepSubP, keRouted, routedPure_inr, KeState.backdoor,
         padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
         Function.Embedding.trans_apply, Equiv.coe_toEmbedding, WordPort.sum, keNet, keBack]
-  · rcases a with ⟨i, x⟩ | b
-    · cases x <;> by_cases hi : i ∈ C <;> simp only [PadSimState.stepSubP, authRouted,
-        routedPure_inl, hi, ↓reduceIte, AuthState.input, AuthSlot.read, padRealPort, padHetNetPort,
-        WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk, Function.Embedding.trans_apply,
-        Equiv.coe_toEmbedding, authIdealNetPort, WordPort.sum, WordPort.party, authIn, encSum_inr,
-        encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
-        length_encOption_bits] <;>
-        first | omega | (by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte] <;> omega)
-    · cases b <;> enc_len [PadSimState.stepSubP, authRouted, routedPure_inr, AuthState.backdoor,
-        padRealPort, padHetNetPort, WordPort.ofEquiv, PadHetNetR.equivSum, Equiv.coe_fn_mk,
-        Function.Embedding.trans_apply, Equiv.coe_toEmbedding, authIdealNetPort, WordPort.sum,
-        authBack, length_encOption_bits]
+  · have hrep := length_authIdealNetPort_reply_authRouted_le P.ctDom C a s.auth hc
+    have hpad : ∀ r : PadNetR,
+        (padRealPort.reply (.inr (.inr ⟨(1 : Fin 2), r⟩))).length =
+          (authIdealNetPort.reply r).length + 3 := fun _ => rfl
+    change (padRealPort.reply (.inr (.inr ⟨(1 : Fin 2),
+      (authRouted P.ctDom C a s.auth).1⟩))).length ≤ ℓ.eval κ + 9
+    rw [hpad]
+    exact (Nat.add_le_add_right hrep 3).trans (by omega)
 end Helpers
 
 /-! ### Strict-PPT certificate and global bounds -/

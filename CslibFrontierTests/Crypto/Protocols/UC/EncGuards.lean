@@ -120,10 +120,6 @@ example (x : PlainArg) :
 
 /-! ### `OTPSecureChannel.Certificates` -/
 
-example (C : F2) (s : AuthState) (q : PadNetQ) :
-    encAuthRoutedIn ⟨C, s, q⟩ =
-      encProd encF2 (encProd encAuthState authIdealNetPort.query) (C, (s, q)) := rfl
-
 example (C : F2) (s : KeState) (q : KeQ) :
     encKeRoutedIn ⟨C, s, q⟩ =
       encProd encF2 (encProd encKeState keNet.query) (C, (s, q)) := rfl
