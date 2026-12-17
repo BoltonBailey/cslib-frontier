@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.Trials
-import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -27,7 +26,8 @@ Claim 3.3, p. 7, to this representation.
 
 * `length_transcript_rrVisit` equates the number of queries with the increase in cost.
 * `rrCost_eq_sum_inDegree` recovers padded indegrees for exact rows.
-* `IndependentCascadeModel.integral_rrCost_eq_sum` expresses the mean as a sum over vertices.
+* `rrCost_univ_le_card_add_sum_inDegree` bounds all padded rows by the graph size.
+* `integral_rrCost_eq_sum` expresses the mean as a sum over vertices for any sample law.
 * `IndependentCascadeModel.integral_rrCost_bounds` bounds the mean cost using any seed set
   whose influence dominates all singletons.
 -/
@@ -110,6 +110,34 @@ theorem rrCost_eq_sum_inDegree {G : Digraph V} [DecidableRel G.Adj]
   rw [← Digraph.card_inNeighbors, ← hv, List.toFinset_card_of_nodup (hn v), rrRow]
   cases incoming v <;> simp
 
+/-- Across all exact rows, padding adds at most one slot per vertex. -/
+theorem rrCost_univ_le_card_add_sum_inDegree {G : Digraph V} [DecidableRel G.Adj]
+    (hadj : ∀ v w, w ∈ incoming v ↔ G.Adj w v) (hn : ∀ v, (incoming v).Nodup) :
+    rrCost incoming univ ≤ Fintype.card V + ∑ v, G.inDegree v := by
+  rw [rrCost_eq_sum_inDegree incoming hadj hn]
+  calc
+    _ ≤ ∑ v, (1 + G.inDegree v) :=
+      sum_le_sum fun _ _ => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
+    _ = _ := by rw [sum_add_distrib, sum_const, card_univ, smul_eq_mul, mul_one]
+
+/-- Each visited row contributes its padded length with the probability of hitting its
+singleton. This holds for any law on vertex sets, including dependent row entries. -/
+theorem integral_rrCost_eq_sum [DecidableEq V] [MeasurableSpace (Finset V)]
+    [MeasurableSingletonClass (Finset V)] (μ : PMF (Finset V)) :
+    (∫ Z, (rrCost incoming Z : ℝ) ∂μ.toMeasure) =
+      ∑ v, ((rrRow incoming v).length : ℝ) *
+        (μ.toOuterMeasure {R | (({v} : Finset V) ∩ R).Nonempty}).toReal := by
+  let A (v : V) := {R : Finset V | (({v} : Finset V) ∩ R).Nonempty}
+  have hsum (Z : Finset V) : (rrCost incoming Z : ℝ) =
+      ∑ v, (A v).indicator (fun _ => ((rrRow incoming v).length : ℝ)) Z := by
+    simp [A, Set.indicator, Finset.Nonempty, rrCost]
+  rw [show (fun Z => (rrCost incoming Z : ℝ)) = _ from funext hsum,
+    integral_finsetSum _ fun _ _ => Integrable.of_finite]
+  refine sum_congr rfl fun v _ => ?_
+  have hm := (Set.toFinite (A v)).measurableSet
+  rw [integral_indicator_const _ hm, smul_eq_mul, measureReal_def,
+    μ.toMeasure_apply_eq_toOuterMeasure_apply hm, mul_comm]
+
 namespace IndependentCascadeModel
 
 variable [DecidableEq V] [Nonempty V]
@@ -131,13 +159,10 @@ The singleton hit identity gives the mean inspection count without a seed budget
 theorem integral_rrCost_eq_sum :
     (∫ Z, (rrCost incoming Z : ℝ) ∂IC.rrLaw.toMeasure) =
       ∑ v, ((rrRow incoming v).length : ℝ) * (IC.influence {v} / Fintype.card V) := by
-  have hsum (Z : Finset V) : (rrCost incoming Z : ℝ) =
-      ∑ v, ((rrRow incoming v).length : ℝ) *
-        (if (({v} : Finset V) ∩ Z).Nonempty then 1 else 0) := by
-    simp [Finset.Nonempty, mul_ite, rrCost]
-  rw [show (fun Z => (rrCost incoming Z : ℝ)) = _ from funext hsum,
-    integral_finsetSum _ fun _ _ => Integrable.of_finite]
-  exact sum_congr rfl fun v _ => by rw [integral_const_mul, IC.integral_rrHit]
+  rw [Network.integral_rrCost_eq_sum]
+  refine sum_congr rfl fun v _ => ?_
+  rw [IC.influence_eq_card_mul_rr_hit, mul_div_cancel_left₀ _
+    (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
 
 /-- The mean inspection count `AVG` is at least one and at most `m_slot` times the
 hit probability of any `T` whose influence dominates all singletons. In particular,

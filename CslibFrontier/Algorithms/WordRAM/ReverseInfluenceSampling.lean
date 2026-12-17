@@ -140,14 +140,9 @@ variable [DecidableRel G.Adj]
 private theorem slots_le (hadj : ∀ v u, u ∈ incoming v ↔ G.Adj u v)
     (hnd : ∀ v, (incoming v).Nodup) :
     rrCost incoming univ ≤ 2 * risEdgeCount G := by
-  rw [rrCost_eq_sum_inDegree incoming hadj hnd]
-  calc
-    _ ≤ ∑ v : Fin n, (1 + G.inDegree v) :=
-      sum_le_sum fun _ _ => max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _)
-    _ ≤ _ := by
-      rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_one,
-        two_mul, risEdgeCount]
-      exact Nat.add_le_add (le_max_left _ _) (le_max_right _ _)
+  refine (rrCost_univ_le_card_add_sum_inDegree incoming hadj hnd).trans ?_
+  rw [Fintype.card_fin, two_mul, risEdgeCount]
+  exact Nat.add_le_add (le_max_left _ _) (le_max_right _ _)
 
 private theorem budget_bounds {ε : ℝ} (hn : 2 ≤ n) (hk : 0 < k)
     (hε : 0 < ε) (hε' : ε < 1 / 2)

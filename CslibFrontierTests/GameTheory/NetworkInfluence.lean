@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
+import CslibFrontier.GameTheory.Network.IMM
 import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.GameTheory.Network.TriggeringModel.Cascade
 import CslibFrontier.GameTheory.Network.TriggeringModel.Instances
@@ -53,6 +54,8 @@ and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
    extra slots, exhausted candidate lists and the effect of repeated samples.
 7. **Triggering sets** checks dependent incoming edges and the role of self-loops.
 8. **Clocked RIS** checks the decoded output law and a nontrivial approximation on two vertices.
+9. **IMM** checks the stopping rule, prefix reuse, charges and the approximation guarantee
+   with dependent incoming edges.
 -/
 
 public section
@@ -845,5 +848,127 @@ example :
     norm_num [hi] at hh
     linarith [Real.exp_neg_one_lt_d9]
   · rfl
+
+/-! ## 9. IMM under the triggering model -/
+
+section
+
+open IMM Finset
+
+-- Five copies of {0} pass the first test at equality. The two extra draws favor 1,
+-- so discarding the pilot would change the winner. With unit weights the bill is
+-- 5 + 2 * 7 for records and 2 * 8 for candidate slots.
+private example :
+    let P : Schedule := ⟨1, 2, 3⟩
+    let xs : List (Fin 8) := [0, 1, 2, 3, 4, 5, 6, 7]
+    let ω : Fin 25 → Finset (Fin 8) := fun i => if i.val < 5 then {0} else {1}
+    P.run (fun _ => 1) xs 1 ω = ⟨{0}, 7, 1, 35⟩ := by
+  intro P xs ω
+  have hp : P.probe 1 = 5 := by norm_num [Schedule.probe, P]
+  have hu : xs.eraseDups = [0, 1, 2, 3, 4, 5, 6, 7] := by decide
+  have hg (t : ℕ) (ht : t ≤ 25) (h : t = 5 ∨ t = 7) :
+      submodularGreedy (rrCoverage (Fin.take t ht ω)) xs 1 = {0} := by
+    rw [submodularGreedy, hu, submodularGreedyLoop, submodularGreedyLoop]
+    let f := rrCoverage (Fin.take t ht ω)
+    change insert (scanCandidates f ∅ 0 (f {0}) [1, 2, 3, 4, 5, 6, 7]).1 ∅ = {0}
+    rw [scanCandidates_eq_of_forall_le]
+    · rfl
+    · intro v _
+      unfold f
+      rw [rrCoverage_eq_card_filter, rrCoverage_eq_card_filter, Nat.cast_le]
+      rcases h with rfl | rfl <;> decide +revert
+  have hh (t : ℕ) (ht : t ≤ 25) (h : t = 5) : rrCoverage (Fin.take t ht ω) {0} = 5 := by
+    subst t
+    rw [rrCoverage_eq_card_filter]
+    norm_cast
+  have he : P.estimate xs 1 ω 1 = 1 / 2 := by
+    rw [Schedule.estimate, dite_eq_left (by omega : P.probe 1 ≤ 25)]
+    dsimp only
+    rw [hg _ _ (.inl hp), hh _ _ hp, hp]
+    norm_num [P]
+  have hs : P.stop xs 1 ω = 1 := by
+    have hl := P.stop_le_of_pass xs 1 ω (le_refl 1) (by rw [he, pow_one])
+    exact le_antisymm hl (P.stop_pass xs 1 ω (hl.trans_lt (by decide))).1
+  have ht : P.length xs 1 ω = 7 := by
+    rw [Schedule.length, Schedule.lower, hs]
+    norm_num [he, Schedule.required, hp, P]
+  have hseed : P.seeds xs 1 ω = {0} := hg _ _ (.inr (by rw [ht]; decide))
+  rw [Schedule.run_eq]
+  simp only [hseed, Schedule.charges, Schedule.volume, Schedule.work, ht, hs,
+    show min 7 25 = 7 by decide, sum_range_succ, sum_range_zero, hp]
+  norm_num [scans, Schedule.probe, Fin.card_filter_val_lt]
+
+-- An exhausted tape cannot supply the first required record.
+private example (P : Schedule) (ω : Fin 0 → Finset (Fin 2)) :
+    (P.run (fun _ => 1) [0, 1] 1 ω).samples = 0 := by
+  simp [Schedule.run_eq]
+
+-- Vertex 1 always takes 0. Vertex 2 takes both predecessors or neither. Vertex 3 is isolated.
+private abbrev forkGraph : Digraph (Fin 4) :=
+  Digraph.mk' fun u v => decide ((u = 0 ∧ v = 1) ∨ ((u = 0 ∨ u = 1) ∧ v = 2))
+
+private noncomputable def forkModel : TriggeringModel forkGraph where
+  trigger v :=
+    if h : v = 1 then PMF.pure ⟨{0}, by simp [forkGraph, h]⟩
+    else (PMF.uniformOfFintype Bool).map fun b =>
+      if h : v = 2 ∧ b = true then
+        ⟨{0, 1}, by simp [forkGraph, h.1]⟩
+      else ⟨∅, by simp⟩
+
+-- Seed 0 reaches at least two vertices. Neither sink reaches another vertex, so
+-- a successful run with ε = 1/10 must choose one of the two nonsinks.
+private example :
+    3 / 4 ≤ ((forkModel.imm [0, 1, 2, 3] 1 (1 / 10) 1).toOuterMeasure
+      {out | out.seeds = {0} ∨ out.seeds = {1}}).toReal := by
+  have h := forkModel.imm_approx_and_expected_work (xs := [0, 1, 2, 3])
+    (k := 1) (ε := 1 / 10) (ℓ := 1) (by decide) (by decide) (by decide) (by decide)
+    (by norm_num) (by norm_num) zero_le_one
+  have spread (S : Finset (Fin 4)) : forkModel.influence S =
+      ∑ H, (forkModel.liveGraphLaw H).toReal * (liveReachable H S).card := by
+    rw [forkModel.influence_eq_card_mul_rr_hit, TriggeringModel.rrLaw,
+      ← expect_card_liveReachable_eq_card_mul_rr_hit, PMF.expect]
+  have h0 : 2 ≤ forkModel.influence {0} := by
+    rw [spread]
+    refine PMF.le_sum_toReal_mul_of_support _ fun H hH => ?_
+    rw [TriggeringModel.liveGraphLaw, PMF.support_map] at hH
+    obtain ⟨rows, hr, rfl⟩ := hH
+    have h1 := (PMF.mem_support_pi_iff _ _).mp hr 1
+    simp only [forkModel, dite_true, PMF.mem_support_pure_iff] at h1
+    have hedge : (TriggeringModel.graph rows).Adj 0 1 := by
+      change 0 ∈ (rows 1).val
+      rw [h1]
+      simp
+    have hsub : ({0, 1} : Finset (Fin 4)) ⊆ liveReachable (TriggeringModel.graph rows) {0} :=
+      insert_subset (subset_liveReachable _ _ (mem_singleton_self _))
+        (singleton_subset_iff.mpr (mem_liveReachable.mpr ⟨0, mem_singleton_self _, .single hedge⟩))
+    exact_mod_cast (show 2 ≤ ({0, 1} : Finset (Fin 4)).card by decide).trans (card_le_card hsub)
+  refine le_trans (by norm_num : (3 : ℝ) / 4 ≤ 1 - 1 / (Fintype.card (Fin 4) : ℝ) ^ (1 : ℝ))
+    (h.2.1.trans ?_)
+  rw [← PMF.toOuterMeasure_apply_inter_support]
+  refine PMF.toOuterMeasure_toReal_mono _ ?_
+  rintro out ⟨hgood, hout⟩
+  obtain ⟨v, hv⟩ := card_eq_one.mp (h.1 out hout).1
+  by_cases hsrc : v = 0 ∨ v = 1
+  · rcases hsrc with rfl | rfl
+    · exact .inl hv
+    · exact .inr hv
+  have hs : forkModel.influence {v} ≤ 1 := by
+    rw [spread]
+    refine PMF.sum_toReal_mul_le_of_support _ fun H hH => ?_
+    rw [TriggeringModel.liveGraphLaw, PMF.support_map] at hH
+    obtain ⟨rows, _, rfl⟩ := hH
+    have hc : liveReachable (TriggeringModel.graph rows) {v} = {v} := by
+      refine liveReachable_eq_self_of_closed fun u hu w huw => ?_
+      obtain rfl := mem_singleton.mp hu
+      have ha := (rows w).property u huw
+      simp [forkGraph, not_or.mp hsrc] at ha
+    simp [hc]
+  have hh := hgood {0} (by decide)
+  rw [hv] at hh
+  exfalso
+  have hr : 1 / 2 < 1 - Real.exp (-1) - 1 / 10 := by linarith [Real.exp_neg_one_lt_d9]
+  linarith only [hs, hh, mul_lt_mul_of_pos_right hr (by linarith : 0 < forkModel.influence {0}), h0]
+
+end
 
 end CslibFrontierTests.GameTheory.NetworkInfluence

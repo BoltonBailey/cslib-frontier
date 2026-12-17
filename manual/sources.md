@@ -11472,6 +11472,28 @@ Each vertex draws a joint subset of its predecessors independently of the other 
 The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\mathcal M}(S)=n\Pr[S\cap R\ne\varnothing]$.
 The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
+[IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) proves a step toward Theorem 4 (p. 1545) under the triggering model.
+The expected machine running time remains open.
+[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903) tracks triggering-set sampling, threshold arithmetic and greedy selection on the Word-RAM.
+The analysis on p. 1545 assumes that sampling a triggering set takes time linear in the vertex's in-degree.
+For $n\ge 2$, $1\le k\le n$, $0<\epsilon\le 1$ and $\ell\ge 0$, `TriggeringModel.imm_approx_and_expected_work` gives exactly $k$ seeds and probability at least $1-n^{-\ell}$ of attaining $(1-1/e-\epsilon)$ times the best influence among sets of size at most $k$.
+At $\ell=0$ the probability lower bound is zero.
+The approximation factor is positive exactly when $\epsilon<1-1/e$.
+NodeSelection breaks ties by the first occurrence in a list containing all vertices.
+[The schedule](../CslibFrontier/GameTheory/Network/IMM/Parameters.lean) uses equations (5), (6) and (9) with the multiplicative confidence adjustment of Algorithm 3.
+In Algorithm 2 (p. 1544), we use the real quotient on line 11 and follow the two $\le$ loop guards literally, sampling through $\lfloor\theta\rfloor+1$ and retaining every earlier record, including repetitions.
+[Online sampling](../CslibFrontier/GameTheory/Network/IMM/Online.lean) extends a single independent tape on demand.
+`TriggeringModel.imm_eq_map_run` identifies the joint law of seeds, sample count, probe count and charge with that of `Schedule.run` on a finite tape of independent RR sets.
+[Chen2018IMM, §2.4, p. 5](https://arxiv.org/pdf/1808.09363v3#page=5) explains why a guarantee at a fixed length need not hold conditional on the length chosen from the same samples.
+Our [probability argument](../CslibFrontier/GameTheory/Network/IMM/Approximation.lean) controls all eligible prefixes simultaneously and uses the finite greedy coefficient to handle sample reuse.
+
+The same run satisfies an original bound on [abstract work](../CslibFrontier/GameTheory/Network/IMM/Execution.lean).
+Each RR set $R$ contributes $\sum_{v\in R}\max(1,\deg^-(v))$ once for generation and once per selection using it, including intermediate tests.
+Each selection contributes another $nk$ candidate slots.
+The factor $66050=2\cdot33024+2$ covers generation, selection and candidate slots.
+The per-draw identity `TriggeringModel.cost_rrDraw` accounts for padded predecessor rows.
+The aggregate charge omits input preparation, deduplication, indexing, threshold arithmetic and the implementation of the triggering distributions.
+
 <a id="tao2010"></a>
 ## tao2010
 
