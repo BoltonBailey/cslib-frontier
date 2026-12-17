@@ -22,6 +22,9 @@ successful pair of guesses carries its own parse and matrix-entry witnesses.
 ## Main results
 
 * `exponentBitsEquiv` codes the degree-bounded exponent vectors.
+* `card_guessedColumnChoices` writes the cardinality of the guessed column as the
+  distinguished-row indicator plus a sum of witness-count products over rows and valid
+  exponent vectors.
 * `exists_signed_binary_column_disagreement_bounded` separates signed wirings while
   retaining the Frobenius power bound.
 
@@ -98,6 +101,25 @@ private def columnGuessEquiv (valid : M → Prop) (rowCode : I ≃ IBit)
   intro i
   exact (Equiv.sigmaSubtypeEquivOfSubset (F i) valid (fun m x => hvalid i m x.1)).symm.trans
     (Equiv.sigmaCongrLeft' (β := fun m : Subtype valid => F i m.val) expCode)
+
+/-- The cardinality of the guessed column is the distinguished-row indicator plus, over every
+row and valid exponent vector, the product of the two witness counts. The codes do not change
+the count. -/
+theorem card_guessedColumnChoices [Fintype I] {valid : M → Prop} [Fintype (Subtype valid)]
+    (rowCode : I ≃ IBit) (expCode : Subtype valid ≃ MBit)
+    (C : I → M → Type*) (E : M → I → I → Type*) (H₀ H : I)
+    [∀ i (m : Subtype valid), Finite (C i m.val)]
+    [∀ (m : Subtype valid) i, Finite (E m.val i H)] :
+    Nat.card (GuessedColumnChoices valid rowCode expCode C E H₀ H) =
+      (if H = H₀ then 1 else 0) +
+        ∑ i, ∑ m : Subtype valid, Nat.card (C i m) * Nat.card (E m.val i H) := by
+  let := Fintype.ofEquiv I rowCode
+  let := Fintype.ofEquiv _ expCode
+  rw [GuessedColumnChoices, Nat.card_sum, Nat.card_fin, Nat.card_sigma]
+  simp only [rowCode.apply_eq_iff_eq, Nat.card_sigma, Nat.card_prod]
+  congr 1
+  exact Fintype.sum_equiv rowCode.symm _ _ fun i =>
+    Fintype.sum_equiv expCode.symm _ _ fun m => rfl
 
 variable {Q β : Type*} [Fintype Q] {n s h b Hmax : ℕ}
 
