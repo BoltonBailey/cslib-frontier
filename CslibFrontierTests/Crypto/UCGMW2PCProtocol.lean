@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimBothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
@@ -929,5 +930,27 @@ private example :
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
       ProbOracleComp.runWith_pure, PMF.pure_map]
     simp [AuthGMWState.onInput]
+
+/-- Smoke test for `authGMW2HonestEnv` and `eval_exec_authGMW2HonestEnv`: verifies threshold
+completeness (`6 ≤ cap κ`), ideal-world agreement via `authGMW2Sim`, and `0` UC advantage on
+concrete honest executions at `cap := fun _ => 6`. -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 6
+    (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅
+        (authGMW2HonestEnv true true) 0 []).eval = PMF.pure true ∧
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅
+          (authGMW2HonestEnv true false) 0 [false]).eval = PMF.pure true ∧
+      (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) ∅
+          (authGMW2HonestEnv false true) 0 []).eval = PMF.pure true ∧
+      UC.advantage (authGMW2Protocol cap) (fAuthGMW 2 cap).toProtocol
+        (dummyAdversary 2 _ _) (authGMW2Sim cap) ∅ (authGMW2HonestEnv false false) 0 [] = 0 := by
+  intro cap
+  refine ⟨eval_exec_authGMW2HonestEnv cap 0 (by decide) true true [],
+    eval_exec_authGMW2HonestEnv cap 0 (by decide) true false [false], ?_, ?_⟩
+  · rw [← eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0) (Finset.notMem_empty 1)
+      (authGMW2HonestEnv false true) []]
+    exact eval_exec_authGMW2HonestEnv cap 0 (by decide) false true []
+  · rw [UC.advantage, eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0)
+      (Finset.notMem_empty 1) (authGMW2HonestEnv false false) [], Game.advantage_self]
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
