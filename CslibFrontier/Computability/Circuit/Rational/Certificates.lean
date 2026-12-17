@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.CyclotomicGrid
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import Mathlib.LinearAlgebra.Matrix.CharP
 
 /-!

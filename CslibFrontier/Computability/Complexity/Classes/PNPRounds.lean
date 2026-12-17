@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure

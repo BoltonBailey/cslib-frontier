@@ -15,7 +15,7 @@ public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.TotalDegree

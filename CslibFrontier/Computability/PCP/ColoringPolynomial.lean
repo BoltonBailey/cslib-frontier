@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 

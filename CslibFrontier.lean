@@ -1671,6 +1671,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Witness
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 public import CslibFrontier.Probability.Entropy.Continuity
 public import CslibFrontier.Foundations.Data.Code.JustesenFamily
+public import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Machine
 public import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Admissible
@@ -13437,6 +13438,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.GMW.RabinOT
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.UnaryAttachment
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
 public import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
+public import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.CoverBridge

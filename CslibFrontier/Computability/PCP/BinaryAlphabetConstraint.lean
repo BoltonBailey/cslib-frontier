@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import Mathlib.Data.List.GetD
 
 /-!

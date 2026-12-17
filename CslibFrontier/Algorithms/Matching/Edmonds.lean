@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.BipartiteMatching
 public import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 public import Mathlib.LinearAlgebra.Matrix.Permutation
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Tactic.TotalDegree
 
 /-!

@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.Basic
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.Defs
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree

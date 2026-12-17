@@ -12,8 +12,8 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.RingTheory.Nullstellensatz
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Inductions
 import Mathlib.LinearAlgebra.Dual.Lemmas

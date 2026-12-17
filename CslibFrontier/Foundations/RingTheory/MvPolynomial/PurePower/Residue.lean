@@ -18,10 +18,11 @@ public import Mathlib.LinearAlgebra.Quotient.Basic
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.Ideal.Span
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.DividedDifferences
 import CslibFrontier.Foundations.Data.MvPolynomial.ReproducingKernel
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import Lean.Elab.Tactic.Omega
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Finsupp.Order
 import Mathlib.Data.Finsupp.Weight

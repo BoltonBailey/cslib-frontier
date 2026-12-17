@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageDirection
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectionIntegrality
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.RingTheory.Algebraic.Integral
 import Mathlib.Tactic.Ring
 import Mathlib.RingTheory.Polynomial.Resultant.Basic

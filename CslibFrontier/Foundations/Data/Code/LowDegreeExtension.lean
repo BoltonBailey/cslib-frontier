@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
 public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.FieldTheory.Finite.UnitSum
 import Mathlib.Algebra.BigOperators.Ring.Finset

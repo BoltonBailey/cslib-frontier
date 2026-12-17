@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.WindowPolynomial
 import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Tactic.Ring
 
 /-!
 # Layer recursion for list-approximating `1hotSUM`

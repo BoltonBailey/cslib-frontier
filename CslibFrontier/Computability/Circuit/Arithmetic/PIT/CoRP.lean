@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.NormNum.GCD
 
 /-!
 # Polynomial identity testing in `coRP`

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PermMatching
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
 import CslibFrontier.Tactic.TotalDegree
