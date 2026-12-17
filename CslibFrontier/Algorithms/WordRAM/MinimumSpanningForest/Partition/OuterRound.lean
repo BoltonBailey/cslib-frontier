@@ -44,6 +44,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
+open scoped PartLayout
 
 private theorem shInv_next_round {w ic₀ nc₀ m : ℕ}
     {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
@@ -62,14 +63,7 @@ private theorem remDeg_eq_of_mod {w n ic nc : ℕ} (L : PartLayout w n) {m₁ m�
     (h : ∀ x, m₂ x ≠ m₁ x →
       InSHPool ic nc (2 * L.es.length) (4 * L.es.length) (L.emptySH ic nc) x ∨ L.bufBase ≤ x)
     (S : Finset (Fin n)) : remDeg n L.offBase m₂ S = remDeg n L.offBase m₁ S :=
-  remDeg_congr S fun _ _ => by_contra fun hne => by
-    have := L.csr_lt_itemBase
-    have := L.hit_nd
-    have := L.hnd_buf
-    rcases h _ hne with hp | _
-    · have := L.inSHPool_lt_bufBase rfl rfl hp
-      omega
-    · omega
+  remDeg_congr S fun _ _ => by grind
 
 private theorem djp_treeEdges_nodup {n : ℕ} (D : DynamicDJPTree n) : D.treeEdges.Nodup := by
   have hne : ∀ i j : Fin D.numSteps, i.val < j.val → D.edge i ≠ D.edge j := fun i j hlt hij => by
@@ -281,7 +275,7 @@ theorem partRoundFinish_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.Sta
     hmc_diff, fun x => by
       rw [hs5_agree_4 _ (by omega), hdead4 x]
       simp [lift, V_i, ← mem_djpVertsList_iff, List.mem_iff_getElem, Fin.exists_iff,
-        show size = W.D.numSteps + 1 from W.hsize, djpVertsList_length],
+        show size = W.D.numSteps + 1 from W.hsize],
     fun k => (hs5_agree_4 _ (by omega)).trans (hlifts k), hm0, hm1, hm2, hm3,
     W.htree_mem.congr fun x _ hx => (hagree_53 x (by omega)).trans (hagree_30 x (by
       rw [W.htree_len] at hx; have := W.htlen; have := W.htlen_le; omega)),
@@ -540,13 +534,9 @@ theorem PartitionRoundExecution.edgeState_cases {w n : ℕ} {L : PartLayout w n}
     s'.mem (L.bufBase + 14 * n + i.val) ≤ 2 := by
   rw [R.edgeState_update i]
   split_ifs with h1 h2
-  · have := ((R.mem_emitted_iff i).mp h1).1
-    simp [h1, R.emitted_not_corrupt i h1]
-    omega
-  · have := R.corrupt_unclaimed i h2
-    simp [h1, h2]
-    omega
-  · exact ⟨by simp [h1], by simp [h2], fun h0 => ⟨h0, h1, h2⟩, hle i⟩
+  · grind [(R.mem_emitted_iff i).mp h1, R.emitted_not_corrupt i h1]
+  · grind [R.corrupt_unclaimed i h2]
+  · grind [hle i]
 
 /-- Each DJP tree edge comes from an input edge that was unclaimed when the round started. -/
 theorem PartitionRoundExecution.treeEdge_source {w n : ℕ} {L : PartLayout w n}
@@ -726,8 +716,6 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
   subst hcont
   let V_i := W.D.treeVerts W.D.numSteps
   have hcard_Vi : V_i.card = size := (djpVerts_card W.D W.D.numSteps le_rfl).trans W.hsize.symm
-  have hu_in_Vi : u ∈ V_i := mem_djpVerts_mono W.D.root W.D.vOut (Nat.zero_le _)
-    (Finset.mem_singleton.mpr W.hroot.symm)
   obtain ⟨hinter_le, hcl_2n, htl_u, hcl_u, hnc_u⟩ := W.round_counts hu_alive hnc_dead hcl_dead
   have hfin := partRoundFinish_spec L s₀ dead0 inCur0 edgeState0 h₀.itemCount h₀.nodeCount tLen0 u
     numComps cEdgeLen0 cLiftLen0 mcLen0 tLen0 h₀ h_end hitPrev size tLen' s₂ W hcsr₀ hin₀ hdead₀
@@ -765,7 +753,7 @@ theorem partRunRound_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     (frontier_eq := hfr_fn.trans (W.hfr.trans hfr₀.symm)) (itemCount_mono := W.hic_ge)
     (treeLen_eq := W.htree_len ▸ W.htlen) (treeIndexed_length := W.htree_len)
     (treeIndexed_map := W.htree_w) (treeIndexed_source := W.htree_src)
-    (root_eq := W.hroot) (vertex_mem := hu_in_Vi)
+    (root_eq := W.hroot) (vertex_mem := W.hroot ▸ r.root_mem_verts)
     (inCur_of_mem := fun x hx => (hincur_fn x).trans (W.hincur_in x hx).1)
     (inCur_of_notMem := fun x hx => (hincur_fn x).trans (W.hincur_out x hx))
     (edgeState_update := fun i => by simpa [i.isLt] using hest_fn i i.isLt)

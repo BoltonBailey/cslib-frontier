@@ -68,8 +68,7 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     ∃ W' : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a' s',
       (memoryCost prog s : ℚ) + djpPot W' ≤ djpPot W ∧ djpRank W' < djpRank W := by
   let m := L.es.length
-  have hfuel_fit : Fits w (500 * (2 * m + 1)) := by
-    simpa [partSHFuel, shFuelBound, partRankThreshold] using L.hfit_fuel
+  have hfuel_fit : Fits w (500 * (2 * m + 1)) := L.hfit_fuel
   have hbuf_lt : L.bufBase < s.frontier :=
     W.hfr.symm ▸ Nat.lt_add_of_pos_right (Nat.add_pos_left (Nat.mul_pos (by decide) L.hn_pos) _)
   rcases shExtractMin_spec W.hsh (W.hrt.symm ▸ le_rfl) hfuel_fit with
@@ -126,9 +125,8 @@ theorem partDjpStep_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     obtain ⟨hvh, hcost, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
     refine ⟨(partDjpStepSafe_def w _ s).mpr ⟨L.h16, hfuel_fit, hbuf_lt, hsafe_ext,
         fun _ => hit0_val ▸ hdisp_safe⟩, hvh, hst.symm ▸ hdisp_fr,
-      fun x hx => hst.symm ▸ (hdisp_mod x hx).trans (not_ne_iff.mp fun hne =>
-        hx (.inl (by simpa only [InSHPool, PartLayout.emptySH, W.hib, W.hnb] using hs1_mod x hne))),
-      ?_⟩
+      fun x hx => hst.symm ▸ (hdisp_mod x hx).trans
+        (by_contra fun hne => hx (.inl ((L.inSHPool_emptySH W.hib W.hnb).mp (hs1_mod x hne)))), ?_⟩
     rw [hres, hst]
     rw [W.hrt] at hphi_ext
     exact ⟨W', by cast_linarith, hrank'⟩
@@ -212,8 +210,8 @@ theorem partRoundInit_spec {w n : ℕ} (L : PartLayout w n)
     have hmod_all : ∀ x, s'.mem x ≠ s₀.mem x →
         InSHPool ic0 nc0 (2 * L.es.length) (4 * L.es.length) (L.emptySH ic0 nc0) x ∨
         (L.bufBase + n ≤ x ∧ x < L.bufBase + 4 * n) := fun x hx =>
-      if hdiff : s'.mem x = s₁.mem x then .inr (hs1_mod x (hdiff ▸ hx))
-      else .inl (by simpa only [InSHPool, PartLayout.emptySH, hib₀, hnb₀] using hexp_mod x hdiff)
+      if h : s'.mem x = s₁.mem x then .inr (hs1_mod x (h ▸ hx))
+      else .inl ((L.inSHPool_emptySH hib₀ hnb₀).mp (hexp_mod x h))
     have hrem_exp := remDeg_eq_of_agree_below L hagree_exp.1
       (Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u})
     have ⟨hin_in', hin_out'⟩ := djp_inCur_transport hn_pos
@@ -310,9 +308,8 @@ theorem partDjpLoop_spec {w n : ℕ} (L : PartLayout w n) (s₀ : Memory.State)
     let I (wt : WType) (a : PartDjpState) (s : Memory.State) : Prop := wt.1.1 = a ∧ wt.1.2 = s
     have hrank0 : djpRank (⟨⟨⟨1, 0, 1, tLen0, h₀⟩, s₁⟩, W₀⟩ : WType).2 ≤ 2 * m + 1 := by
       have hlen := shInv_forestItems_length_le W₀.hsh
-      have h2 := W₀.hic_le
-      dsimp only [djpRank] at hlen h2 ⊢
-      simp only [Nat.one_ne_zero, ↓reduceIte]
+      have hle := W₀.hic_le
+      simp only [djpRank, Nat.one_ne_zero, ↓reduceIte] at hlen hle ⊢
       omega
     have hbw := boundedWhile_rat_witness_spec (fun _ (s : PartDjpState) => s.cont ≠ 0)
       partDjpStep partDjpStepSafe w ⟨L.toEnv, cid⟩ (0 : ℚ) (le_refl 0)

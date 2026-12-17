@@ -522,8 +522,8 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
                 ((F_comps[i.val]'(by omega)).map IndexedEdge.toWeighted) := by
   have hsum_edges_le : (rounds.map fun r => r.compLocal.length).sum ≤ m' := by
     have := hperm.length_eq
-    simp only [List.length_append, List.length_flatMap, PartitionRoundWitness.compGlobal,
-      List.length_map] at this
+    simp only [List.length_append, List.length_flatMap, PartitionRoundWitness.compGlobal_length]
+      at this
     omega
   have hfit_tot : Fits w (s.frontier + 5 * (rounds.map fun r => r.compLocal.length).sum +
       (rounds.map fun r => r.compLocal.length).sum * r0) := by stride_omega

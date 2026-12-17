@@ -85,24 +85,11 @@ private theorem ccPot_zero {n offBase adjBase compBase queueBase : ℕ}
     (hcsr : HoldsUndirCSR offBase adjBase es mem)
     (hinit : ∀ u : Fin n, mem (compBase + u.val) = n) :
     ccPot (n := n) offBase compBase queueBase 0 0 mem = 4 * n + 8 * es.length := by
-  have hsum : ∀ k ≤ n, mem offBase ≤ mem (offBase + k) ∧
-      (∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i))) =
-        mem (offBase + k) - mem offBase := fun k hk => by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      obtain ⟨h0, hsum_k⟩ := ih (by omega)
-      have hk_le : mem (offBase + k) ≤ mem (offBase + k + 1) := hcsr.off_mono ⟨k, hk⟩
-      rw [Finset.sum_range_succ, hsum_k, show offBase + (k + 1) = offBase + k + 1 by omega]
-      exact ⟨by omega, by omega⟩
-  have hdeg := (hsum n le_rfl).2
-  rw [← Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
-    hcsr.off_zero, hcsr.off_end, Nat.sub_zero] at hdeg
   have hcongr : ccPot (n := n) offBase compBase queueBase 0 0 mem =
       ∑ u : Fin n, (4 + 4 * (mem (offBase + u.val + 1) - mem (offBase + u.val))) :=
     Finset.sum_congr rfl fun u _ => by simp [hinit u]
   rw [hcongr, Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, smul_eq_mul,
-    ← Finset.mul_sum, hdeg]; omega
+    ← Finset.mul_sum, hcsr.sum_deg]; omega
 
 private theorem ccPot_step_pop {n offBase compBase queueBase cid head : ℕ}
     {m₁ m₂ : ℕ → ℕ} (u : Fin n) (hoff : ∀ j ≤ n, m₂ (offBase + j) = m₁ (offBase + j))

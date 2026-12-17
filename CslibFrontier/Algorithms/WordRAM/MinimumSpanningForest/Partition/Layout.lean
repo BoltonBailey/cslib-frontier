@@ -35,9 +35,10 @@ partition subroutine in `Partition.{DjpOps, DjpStep, DjpLoop}`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.partRankThreshold_eq_eps`:
   `partRankThreshold = rankThresholdForEps (1 / 16)`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.PartLayout.inSHPool_bounds`,
-  `PartLayout.inSHPool_lt_bufBase`, `PartLayout.congr_below_itemBase`,
-  `PartLayout.agree_outside_inSHPool`: framing lemmas isolating the Soft-Heap pools, CSR/edge
-  arrays, and partition workspace.
+  `PartLayout.inSHPool_emptySH`, `PartLayout.inSHPool_lt_bufBase`,
+  `PartLayout.congr_below_itemBase`, `PartLayout.agree_outside_inSHPool`: framing lemmas isolating
+  the Soft-Heap pools, CSR/edge arrays, and partition workspace (with a scoped `PartLayout` `grind`
+  API over `PartLayout.emptySH`, `SoftHeap.InSHPool`, and the workspace separation bounds).
 -/
 
 public section
@@ -478,17 +479,31 @@ namespace PartLayout
   ⟨n, L.es.length, L.edgeBase, L.maxsize, L.offBase, L.adjBase, L.bufBase⟩
 
 /-- Empty Soft-Heap handle anchored at `L`'s item and node pools with counts `(ic, nc)`. -/
-@[expose] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
+@[expose, scoped grind =] def emptySH {w n : ℕ} (L : PartLayout w n) (ic nc : ℕ) : SHHandle :=
   ⟨L.itemBase, L.nodeBase, 0, ic, nc, partRankThreshold⟩
+
+/-- Any Soft-Heap handle sharing `L.itemBase` and `L.nodeBase` defines the same `InSHPool` region
+as `L.emptySH ic nc`. -/
+theorem inSHPool_emptySH {w n ic nc capI capN : ℕ} (L : PartLayout w n) {h : SHHandle}
+    (hib : h.itemBase = L.itemBase) (hnb : h.nodeBase = L.nodeBase) {x : ℕ} :
+    InSHPool ic nc capI capN h x ↔ InSHPool ic nc capI capN (L.emptySH ic nc) x := by
+  simp only [InSHPool, emptySH, hib, hnb]
+
+attribute [scoped grind =] InSHPool
+
+scoped grind_pattern PartLayout.hin_lt => self.edgeBase
+scoped grind_pattern PartLayout.hoff_ge => self.initFrontier
+scoped grind_pattern PartLayout.hoff_adj => self.offBase
+scoped grind_pattern PartLayout.hadj_it => self.adjBase
+scoped grind_pattern PartLayout.hit_nd => self.itemBase
+scoped grind_pattern PartLayout.hnd_buf => self.nodeBase
 
 /-- Bounds on addresses inside `InSHPool ic nc capI capN h`. -/
 theorem inSHPool_bounds {ic nc capI capN : ℕ} {h : SHHandle} {x : ℕ}
     (hx : InSHPool ic nc capI capN h x) :
     (h.itemBase ≤ x ∧ x < h.itemBase + 3 * (capI + 1)) ∨
     (h.nodeBase ≤ x ∧ x < h.nodeBase + 12 * (capN + 1)) := by
-  rcases hx with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · left; omega
-  · right; omega
+  grind
 
 /-- Any cell in `InSHPool` (anchored at `L.itemBase`, `L.nodeBase`) lies in
 `[L.itemBase, L.bufBase)`. -/
@@ -496,18 +511,14 @@ theorem inSHPool_lt_bufBase {w n ic nc : ℕ} (L : PartLayout w n)
     {h : SHHandle} (hib : h.itemBase = L.itemBase) (hnb : h.nodeBase = L.nodeBase)
     {x : ℕ} (hx : InSHPool ic nc (2 * L.es.length) (4 * L.es.length) h x) :
     L.itemBase ≤ x ∧ x < L.bufBase := by
-  have := L.hit_nd
-  have := L.hnd_buf
-  rcases inSHPool_bounds hx with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [hib] at * <;> rw [hnb] at * <;> omega
+  grind
 
 /-- Input edges end below `L.itemBase`. -/
 theorem edge_lt_itemBase {w n : ℕ} (L : PartLayout w n) :
     L.edgeBase + 4 * L.es.length ≤ L.itemBase := by
-  have := L.hin_lt
-  have := L.hoff_ge
-  have := L.hoff_adj
-  have := L.hadj_it
-  omega
+  grind
+
+scoped grind_pattern edge_lt_itemBase => L.edgeBase
 
 /-- CSR offsets and adjacency lie below `L.itemBase`. -/
 theorem csr_lt_itemBase {w n : ℕ} (L : PartLayout w n) :
@@ -517,29 +528,21 @@ theorem csr_lt_itemBase {w n : ℕ} (L : PartLayout w n) :
 /-- Input edges end below `L.bufBase`. -/
 theorem edge_lt_bufBase {w n : ℕ} (L : PartLayout w n) :
     L.edgeBase + 4 * L.es.length ≤ L.bufBase := by
-  have := L.edge_lt_itemBase
-  have := L.hit_nd
-  have := L.hnd_buf
-  omega
+  grind
 
 /-- CSR offsets and adjacency lie below `L.bufBase`. -/
 theorem csr_lt_bufBase {w n : ℕ} (L : PartLayout w n) :
     L.offBase + n + 1 ≤ L.adjBase ∧ L.adjBase + 4 * L.es.length ≤ L.bufBase := by
-  have h1 := L.csr_lt_itemBase
-  have := L.hit_nd
-  have := L.hnd_buf
-  exact ⟨h1.1, by omega⟩
+  grind
 
 /-- If `m₂` agrees with `m₁` on `[0, L.itemBase)`, then `HoldsIndexedEdges L.edgeBase L.es` and
 `HoldsUndirCSR L.offBase L.adjBase L.es` transfer from `m₁` to `m₂`. -/
 theorem congr_below_itemBase {w n : ℕ} (L : PartLayout w n) {m₁ m₂ : ℕ → ℕ}
     (hagree : ∀ x < L.itemBase, m₂ x = m₁ x) :
     (HoldsIndexedEdges L.edgeBase L.es m₁ → HoldsIndexedEdges L.edgeBase L.es m₂) ∧
-    (HoldsUndirCSR L.offBase L.adjBase L.es m₁ → HoldsUndirCSR L.offBase L.adjBase L.es m₂) := by
-  have he := L.edge_lt_itemBase
-  have hc := L.csr_lt_itemBase
-  refine ⟨fun h => h.congr fun x _ hx => hagree x (by omega),
-    fun h => h.congr (fun x _ hx => hagree x (by omega)) (fun x _ hx => hagree x (by omega))⟩
+    (HoldsUndirCSR L.offBase L.adjBase L.es m₁ → HoldsUndirCSR L.offBase L.adjBase L.es m₂) :=
+  ⟨fun h => h.congr fun x _ _ => hagree x (by grind),
+    fun h => h.congr (fun x _ _ => hagree x (by grind)) (fun x _ _ => hagree x (by grind))⟩
 
 /-- A memory update modifying only `InSHPool` leaves `[0, L.itemBase)` and `[L.bufBase, ...)`
 untouched. -/
@@ -547,10 +550,8 @@ theorem agree_outside_inSHPool {w n ic nc : ℕ} (L : PartLayout w n)
     {h : SHHandle} (hib : h.itemBase = L.itemBase) (hnb : h.nodeBase = L.nodeBase)
     {m₁ m₂ : ℕ → ℕ}
     (hmod : ∀ x, m₂ x ≠ m₁ x → InSHPool ic nc (2 * L.es.length) (4 * L.es.length) h x) :
-    (∀ x < L.itemBase, m₂ x = m₁ x) ∧ (∀ x, L.bufBase ≤ x → m₂ x = m₁ x) := by
-  refine ⟨fun x hx => by_contra fun hne => ?_, fun x hx => by_contra fun hne => ?_⟩
-  · have := L.inSHPool_lt_bufBase hib hnb (hmod x hne); omega
-  · have := L.inSHPool_lt_bufBase hib hnb (hmod x hne); omega
+    (∀ x < L.itemBase, m₂ x = m₁ x) ∧ (∀ x, L.bufBase ≤ x → m₂ x = m₁ x) :=
+  ⟨fun x _ => by grind, fun x _ => by grind⟩
 
 end PartLayout
 

@@ -78,10 +78,22 @@ structure PartitionRoundWitness (n : ℕ) where
     List (IndexedEdge n) :=
   r.compLocal.map fun e => ⟨r.lift e.u, r.lift e.v, e.weight, e.id⟩
 
+/-- Length of `r.compGlobal` equals `r.compLocal.length`. -/
+@[simp]
+theorem PartitionRoundWitness.compGlobal_length {n : ℕ} (r : PartitionRoundWitness n) :
+    r.compGlobal.length = r.compLocal.length :=
+  List.length_map _
+
 /-- Vertex set `V_i = tree.treeVerts tree.numSteps` of round `r`. -/
 @[expose] def PartitionRoundWitness.verts {n : ℕ} (r : PartitionRoundWitness n) :
     Finset (Fin n) :=
   r.tree.treeVerts r.tree.numSteps
+
+/-- The DJP tree root belongs to its round's vertex set `r.verts`. -/
+@[simp]
+theorem PartitionRoundWitness.root_mem_verts {n : ℕ} (r : PartitionRoundWitness n) :
+    r.tree.root ∈ r.verts :=
+  mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
 
 /-- Vertices `⋃_{j < i} V_j` of the rounds before index `i`. -/
 @[expose] def PartitionRoundWitness.prevVerts {n : ℕ} (rounds : List (PartitionRoundWitness n))
@@ -89,6 +101,7 @@ structure PartitionRoundWitness (n : ℕ) where
   (Finset.univ.filter fun j : Fin rounds.length => j.val < i).biUnion
     fun j => (rounds[j.val]'j.isLt).verts
 
+/-- Membership characterization of `prevVerts rounds i`. -/
 theorem PartitionRoundWitness.mem_prevVerts {n : ℕ} {rounds : List (PartitionRoundWitness n)}
     {i : ℕ} {x : Fin n} :
     x ∈ prevVerts rounds i ↔
@@ -146,29 +159,18 @@ theorem PartitionRoundMeta.congr {n maxsize compMetaBase liftMetaBase bound : �
       mem₁ (compMetaBase + 3 * i.val + 2) + 4 * r.compLocal.length ≤ bound ∧
       mem₁ (liftMetaBase + i.val) + r.numVerts ≤ bound)
     (h : PartitionRoundMeta maxsize compMetaBase liftMetaBase rounds mem₁) :
-    PartitionRoundMeta maxsize compMetaBase liftMetaBase rounds mem₂ := by
-  refine
-    { numVerts_eq := fun i => (hagree _ (by have := i.isLt; omega)).trans (h.numVerts_eq i)
-      numEdges_eq := fun i => (hagree _ (by have := i.isLt; omega)).trans (h.numEdges_eq i)
-      holdsEdges := fun i => by
-        have heb : mem₂ (compMetaBase + 3 * i.val + 2) = mem₁ (compMetaBase + 3 * i.val + 2) :=
-          hagree _ (by have := i.isLt; omega)
-        rw [heb]
-        have hbi := (hbounds i).1
-        exact (h.holdsEdges i).congr fun a ha1 ha2 => hagree a (by omega)
-      lift_eq := fun i k => by
-        have hlb : mem₂ (liftMetaBase + i.val) = mem₁ (liftMetaBase + i.val) :=
-          hagree _ (by have := i.isLt; omega)
-        rw [hlb]
-        have hk := k.isLt
-        have hbi := (hbounds i).2
-        exact (hagree _ (by omega)).trans (h.lift_eq i k)
-      numVerts_le := h.numVerts_le
-      numVerts_le_two_mul := h.numVerts_le_two_mul
-      lift_injective := h.lift_injective
-      isSimple := h.isSimple
-      compGlobal_verts := h.compGlobal_verts
-      inter_prev_card_le_one := h.inter_prev_card_le_one }
+    PartitionRoundMeta maxsize compMetaBase liftMetaBase rounds mem₂ :=
+  { h with
+    numVerts_eq := fun i => (hagree _ (by omega)).trans (h.numVerts_eq i)
+    numEdges_eq := fun i => (hagree _ (by omega)).trans (h.numEdges_eq i)
+    holdsEdges := fun i => by
+      rw [hagree (compMetaBase + 3 * i.val + 2) (by omega)]
+      have := (hbounds i).1
+      exact (h.holdsEdges i).congr fun a _ _ => hagree a (by omega)
+    lift_eq := fun i k => by
+      rw [hagree (liftMetaBase + i.val) (by omega)]
+      have := (hbounds i).2
+      exact (hagree _ (by omega)).trans (h.lift_eq i k) }
 
 /-! ## Section 2: Decision-Tree Depth Sum Bridge -/
 
@@ -180,39 +182,32 @@ private theorem optDepth_compLocal_eq_global {n : ℕ} (r : PartitionRoundWitnes
     (hlift_inj : Function.Injective r.lift) :
     optDepth (edgeEnds (r.compLocal.map IndexedEdge.toWeighted)) =
       optDepth (toGlobalEnds r).2 := by
-  let G₁ := edgeEnds (r.compLocal.map IndexedEdge.toWeighted)
-  let G₂ := (toGlobalEnds r).2
   have hlen : (r.compLocal.map IndexedEdge.toWeighted).length =
-      (r.compGlobal.map IndexedEdge.toWeighted).length := by
-    simp [PartitionRoundWitness.compGlobal]
-  let σ : Fin (r.compLocal.map IndexedEdge.toWeighted).length ≃
-      Fin (r.compGlobal.map IndexedEdge.toWeighted).length :=
-    ⟨Fin.cast hlen, Fin.cast hlen.symm, fun _ => rfl, fun _ => rfl⟩
-  let φ : Fin r.numVerts ↪ Fin n := ⟨r.lift, hlift_inj⟩
-  refine optDepth_reindex G₁ G₂ σ φ fun i => ?_
-  dsimp only [G₁, G₂, toGlobalEnds, edgeEnds, PartitionRoundWitness.compGlobal,
-    IndexedEdge.toWeighted, σ, φ]
-  simp only [List.getElem_map, Sym2.map_mk]
+      (r.compGlobal.map IndexedEdge.toWeighted).length := by simp
+  refine optDepth_reindex _ _ (finCongr hlen) ⟨r.lift, hlift_inj⟩ fun i => ?_
+  simp only [toGlobalEnds, edgeEnds, PartitionRoundWitness.compGlobal, IndexedEdge.toWeighted,
+    List.getElem_map]
   rfl
+
+private theorem compVerts_toGlobalEnds_subset {n : ℕ} (r : PartitionRoundWitness n)
+    (hverts : ∀ e ∈ r.compGlobal, e.u ∈ r.verts ∧ e.v ∈ r.verts) :
+    compVerts (toGlobalEnds r).2 ⊆ r.verts := by
+  intro x hx
+  simp only [compVerts, Finset.mem_biUnion, Sym2.mem_toFinset, toGlobalEnds, edgeEnds,
+    List.getElem_map, IndexedEdge.toWeighted, Sym2.mem_iff] at hx
+  obtain ⟨i, -, rfl | rfl⟩ := hx
+  exacts [(hverts _ (List.getElem_mem _)).1, (hverts _ (List.getElem_mem _)).2]
 
 private theorem compVertsList_subset_rounds {n : ℕ} (qs : List (PartitionRoundWitness n))
     (hverts : ∀ q ∈ qs, ∀ e ∈ q.compGlobal, e.u ∈ q.verts ∧ e.v ∈ q.verts) :
     ∀ x ∈ compVertsList (qs.map toGlobalEnds), ∃ q ∈ qs, x ∈ q.verts := by
   induction qs with
-  | nil => intro x hx; simp [compVertsList] at hx
+  | nil => simp [compVertsList]
   | cons q rest ih =>
     intro x hx
-    simp only [List.map_cons, compVertsList, Finset.mem_union] at hx
-    rcases hx with hq | hr
-    · simp only [compVerts, Finset.mem_biUnion, Finset.mem_univ, Sym2.mem_toFinset, true_and]
-        at hq
-      obtain ⟨i, hxi⟩ := hq
-      have hi : i.val < q.compGlobal.length := by simpa [toGlobalEnds] using i.isLt
-      have he := hverts q List.mem_cons_self _ (List.getElem_mem hi)
-      dsimp only [toGlobalEnds, edgeEnds] at hxi
-      simp only [List.getElem_map, IndexedEdge.toWeighted, Sym2.mem_iff] at hxi
-      rcases hxi with rfl | rfl
-      exacts [⟨q, List.mem_cons_self, he.1⟩, ⟨q, List.mem_cons_self, he.2⟩]
+    rcases Finset.mem_union.mp hx with hq | hr
+    · exact ⟨q, List.mem_cons_self,
+        compVerts_toGlobalEnds_subset q (hverts q List.mem_cons_self) hq⟩
     · obtain ⟨q', hq', hxq⟩ := ih (fun a ha => hverts a (List.mem_cons_of_mem _ ha)) x hr
       exact ⟨q', List.mem_cons_of_mem _ hq', hxq⟩
 
@@ -231,44 +226,23 @@ private theorem validDecomp_rounds_take_reverse {n : ℕ}
     have ht_lt : t < rounds.length := ht
     have htake : rounds.take (t + 1) = rounds.take t ++ [rounds[t]'ht_lt] := by
       rw [List.take_add_one, List.getElem?_eq_getElem ht_lt]; rfl
-    rw [htake, List.reverse_append, List.reverse_singleton, List.singleton_append, List.map_cons]
-    rw [validDecomp_cons]
-    refine ⟨?_, ih (Nat.le_of_lt ht_lt)⟩
-    let r := rounds[t]'ht_lt
-    let prev := (Finset.univ.filter fun j : Fin rounds.length =>
-      j.val < t).biUnion (fun j => (rounds[j.val]'j.isLt).verts)
-    have hsub1 : compVerts (toGlobalEnds r).2 ⊆ r.verts := by
-      intro x hx
-      simp only [compVerts, Finset.mem_biUnion, Finset.mem_univ, Sym2.mem_toFinset, true_and] at hx
-      obtain ⟨i, hxi⟩ := hx
-      have hi : i.val < r.compGlobal.length := by simpa [toGlobalEnds] using i.isLt
-      have he := (hrounds ⟨t, ht_lt⟩).1 _ (List.getElem_mem hi)
-      dsimp only [toGlobalEnds, edgeEnds] at hxi
-      simp only [List.getElem_map, IndexedEdge.toWeighted, Sym2.mem_iff] at hxi
-      rcases hxi with rfl | rfl
-      exacts [he.1, he.2]
-    have hsub2 : compVertsList ((rounds.take t).reverse.map toGlobalEnds) ⊆ prev := by
-      intro x hx
-      obtain ⟨q, hq_rev, hxq⟩ := compVertsList_subset_rounds (rounds.take t).reverse
-        (fun q hq => by
-          have hq_take : q ∈ rounds.take t := List.mem_reverse.mp hq
-          obtain ⟨j, hj, hqj⟩ := List.getElem_of_mem hq_take
-          have hj_lt : j < t := by
-            rw [List.length_take] at hj; exact lt_of_lt_of_le hj (Nat.min_le_left _ _)
-          have hj_r : j < rounds.length := lt_trans hj_lt ht_lt
-          have hqr : q = rounds[j]'hj_r := by simpa [List.getElem_take] using hqj.symm
-          rw [hqr]
-          exact (hrounds ⟨j, hj_r⟩).1) x hx
-      have hq_take : q ∈ rounds.take t := List.mem_reverse.mp hq_rev
-      obtain ⟨j, hj, hqj⟩ := List.getElem_of_mem hq_take
-      have hj_lt : j < t := by
-        rw [List.length_take] at hj; exact lt_of_lt_of_le hj (Nat.min_le_left _ _)
-      have hj_r : j < rounds.length := lt_trans hj_lt ht_lt
-      have hqr : q = rounds[j]'hj_r := by simpa [List.getElem_take] using hqj.symm
-      exact Finset.mem_biUnion.mpr ⟨⟨j, hj_r⟩,
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj_lt⟩, hqr ▸ hxq⟩
-    exact (Finset.card_le_card (Finset.inter_subset_inter hsub1 hsub2)).trans
-      (hrounds ⟨t, ht_lt⟩).2
+    rw [htake, List.reverse_append, List.reverse_singleton, List.singleton_append, List.map_cons,
+      validDecomp_cons]
+    refine ⟨?_, ih ht_lt.le⟩
+    have hrev : ∀ q ∈ (rounds.take t).reverse,
+        ∃ j : Fin rounds.length, j.val < t ∧ q = rounds[j.val]'j.isLt := fun q hq => by
+      obtain ⟨j, hj, hqj⟩ := List.getElem_of_mem (List.mem_reverse.mp hq)
+      have hj_lt : j < t := lt_of_lt_of_le hj (by simp)
+      exact ⟨⟨j, hj_lt.trans ht_lt⟩, hj_lt, by simpa [List.getElem_take] using hqj.symm⟩
+    have hsub2 : compVertsList ((rounds.take t).reverse.map toGlobalEnds) ⊆ prevVerts rounds t :=
+      fun x hx => by
+        obtain ⟨q, hq_rev, hxq⟩ := compVertsList_subset_rounds _ (fun q hq =>
+          let ⟨j, _, hj⟩ := hrev q hq
+          hj ▸ (hrounds j).1) x hx
+        obtain ⟨j, hj, rfl⟩ := hrev q hq_rev
+        exact mem_prevVerts.mpr ⟨j, hj, hxq⟩
+    exact (Finset.card_le_card (Finset.inter_subset_inter
+      (compVerts_toGlobalEnds_subset _ (hrounds ⟨t, ht_lt⟩).1) hsub2)).trans (hrounds ⟨t, ht_lt⟩).2
 
 private theorem edgeUnionList_ends_equiv {n : ℕ} (L : List (List (WeightedEdge n ℕ))) :
     let Cs := L.map fun xs => (⟨xs.length, edgeEnds xs⟩ : Σ e, Fin e → Sym2 (Fin n))
@@ -276,55 +250,38 @@ private theorem edgeUnionList_ends_equiv {n : ℕ} (L : List (List (WeightedEdge
       ∀ i : Fin (edgeCountList Cs),
         edgeUnionList Cs i = s(L.flatten[(σ i).val].u, L.flatten[(σ i).val].v) := by
   induction L with
-  | nil =>
-    simp only [List.flatten_nil, List.length_nil]
-    exact ⟨Equiv.refl (Fin 0), fun i => Fin.elim0 i⟩
+  | nil => exact ⟨Equiv.refl (Fin 0), fun i => i.elim0⟩
   | cons xs rest ih =>
     obtain ⟨σ_r, hσ_r⟩ := ih
     dsimp only [List.map_cons, edgeCountList, edgeUnionList, List.flatten_cons]
-    let m1 := xs.length
     let m2 := edgeCountList (rest.map fun ys => (⟨ys.length, edgeEnds ys⟩ :
       Σ e, Fin e → Sym2 (Fin n)))
-    have hlen : m1 + rest.flatten.length = (xs ++ rest.flatten).length := by simp [m1]
-    let e_sum : Fin (m1 + m2) ≃ Fin m1 ⊕ Fin m2 := finSumFinEquiv.symm
-    let e_rhs : Fin m1 ⊕ Fin rest.flatten.length ≃ Fin (xs ++ rest.flatten).length :=
-      finSumFinEquiv.trans (Fin.castOrderIso hlen).toEquiv
-    let σ : Fin (m1 + m2) ≃ Fin (xs ++ rest.flatten).length :=
-      (e_sum.trans (Equiv.sumCongr (Equiv.refl _) σ_r)).trans e_rhs
+    have hlen : xs.length + rest.flatten.length = (xs ++ rest.flatten).length := by simp
+    let σ := (finSumFinEquiv.symm.trans (Equiv.sumCongr (Equiv.refl _) σ_r)).trans
+      (finSumFinEquiv.trans (finCongr hlen))
     refine ⟨σ, fun i => ?_⟩
-    have hi_lt : i.val < m1 + m2 := i.isLt
-    rcases Nat.lt_or_ge i.val m1 with hi | hi
-    · let j : Fin m1 := ⟨i.val, hi⟩
+    rcases Nat.lt_or_ge i.val xs.length with hi | hi
+    · let j : Fin xs.length := ⟨i.val, hi⟩
       have hj : Fin.castAdd m2 j = i := Fin.ext rfl
-      have h1 : e_sum i = .inl j := by
-        change finSumFinEquiv.symm i = .inl j
-        rw [← hj]; exact finSumFinEquiv.symm_apply_apply (.inl j)
-      have hσ_val : (σ i).val = j.val := by
-        change ((finSumFinEquiv.trans (Fin.castOrderIso hlen).toEquiv)
-          ((Equiv.sumCongr (Equiv.refl _) σ_r) (e_sum i))).val = j.val
-        rw [h1]; rfl
-      have hσ_val' : (σ (Fin.castAdd m2 j)).val = j.val := by rw [hj]; exact hσ_val
+      have hsum : finSumFinEquiv.symm (Fin.castAdd m2 j) = .inl j :=
+        finSumFinEquiv.symm_apply_apply (.inl j)
       rw [← hj]
       change edgeUnion (edgeEnds xs) _ (Fin.castAdd m2 j) = _
       rw [edgeUnion_castAdd]
-      simp only [hσ_val', List.getElem_append_left j.isLt]
-      rfl
-    · let j : Fin m2 := ⟨i.val - m1, Nat.sub_lt_left_of_lt_add hi hi_lt⟩
-      have hj : Fin.natAdd m1 j = i := Fin.ext (Nat.add_sub_cancel' hi)
-      have h1 : e_sum i = .inr j := by
-        change finSumFinEquiv.symm i = .inr j
-        rw [← hj]; exact finSumFinEquiv.symm_apply_apply (.inr j)
-      have hσ_val : (σ i).val = m1 + (σ_r j).val := by
-        change ((finSumFinEquiv.trans (Fin.castOrderIso hlen).toEquiv)
-          ((Equiv.sumCongr (Equiv.refl _) σ_r) (e_sum i))).val = m1 + (σ_r j).val
-        rw [h1]; rfl
-      have hσ_val' : (σ (Fin.natAdd m1 j)).val = m1 + (σ_r j).val := by rw [hj]; exact hσ_val
+      simp only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, hsum, Sum.map_inl, Equiv.refl_apply,
+        finSumFinEquiv_apply_left, finCongr_apply, Fin.val_cast, Fin.val_castAdd,
+        List.getElem_append_left j.isLt, edgeEnds]
+    · let j : Fin m2 := ⟨i.val - xs.length, Nat.sub_lt_left_of_lt_add hi i.isLt⟩
+      have hj : Fin.natAdd xs.length j = i := Fin.ext (Nat.add_sub_cancel' hi)
+      have hsum : finSumFinEquiv.symm (Fin.natAdd xs.length j) = .inr j :=
+        finSumFinEquiv.symm_apply_apply (.inr j)
       rw [← hj]
-      change edgeUnion (edgeEnds xs) _ (Fin.natAdd m1 j) = _
+      change edgeUnion (edgeEnds xs) _ (Fin.natAdd xs.length j) = _
       rw [edgeUnion_natAdd]
-      have hge : m1 ≤ m1 + (σ_r j).val := Nat.le_add_right _ _
-      simp only [hσ_val', List.getElem_append_right hge, m1, Nat.add_sub_cancel_left]
-      exact hσ_r j
+      simpa only [σ, Equiv.trans_apply, Equiv.sumCongr_apply, hsum, Sum.map_inr,
+        finSumFinEquiv_apply_right, finCongr_apply, Fin.val_cast, Fin.val_natAdd,
+        List.getElem_append_right (Nat.le_add_right xs.length _),
+        Nat.add_sub_cancel_left] using hσ_r j
 
 private theorem edgeUnionList_isSimple_of_subperm {n : ℕ}
     (L : List (List (WeightedEdge n ℕ))) (es : List (WeightedEdge n ℕ))
@@ -334,28 +291,24 @@ private theorem edgeUnionList_isSimple_of_subperm {n : ℕ}
   obtain ⟨σ, hσ⟩ := edgeUnionList_ends_equiv L
   have hsimp' := (isSimple_iff _).mp hsimp
   have hnd_es : (es.map fun e : WeightedEdge n ℕ => s(e.u, e.v)).Nodup :=
-    List.nodup_iff_injective_get.mpr fun i j hij => by
-      have heq : edgeEnds es ⟨i.val, by simpa only [List.length_map] using i.isLt⟩ =
-          edgeEnds es ⟨j.val, by simpa only [List.length_map] using j.isLt⟩ := by
-        simpa [edgeEnds, List.get_eq_getElem] using hij
-      exact Fin.ext (congrArg (Fin.val : Fin es.length → ℕ) (hsimp'.2 heq))
+    List.nodup_iff_injective_getElem.mpr fun i j hij => by
+      simp only [List.getElem_map] at hij
+      exact Fin.ext (congrArg (Fin.val : Fin es.length → ℕ)
+        (hsimp'.2 (a₁ := ⟨i.val, by simpa only [List.length_map] using i.isLt⟩)
+          (a₂ := ⟨j.val, by simpa only [List.length_map] using j.isLt⟩) hij))
   let endsFlat := L.flatten.map fun e : WeightedEdge n ℕ => s(e.u, e.v)
   have hnd_flat : endsFlat.Nodup := (List.subperm_map _ hsub).nodup hnd_es
   rw [isSimple_iff]
   refine ⟨fun i => ?_, fun i₁ i₂ hij => ?_⟩
-  · rw [hσ i]
-    obtain ⟨j, hj, hje⟩ := List.getElem_of_mem (hsub.subset (List.getElem_mem (σ i).isLt))
-    have hne := hsimp'.1 ⟨j, by simpa using hj⟩
-    dsimp only [edgeEnds] at hne
-    rwa [hje] at hne
+  · obtain ⟨j, hj, hje⟩ := List.getElem_of_mem (hsub.subset (List.getElem_mem (σ i).isLt))
+    rw [hσ i, ← hje]
+    exact hsimp'.1 ⟨j, hj⟩
   · rw [hσ i₁, hσ i₂] at hij
-    have heq : endsFlat.get ⟨(σ i₁).val, by simpa only [endsFlat, List.length_map] using
-          (σ i₁).isLt⟩ =
-        endsFlat.get ⟨(σ i₂).val, by simpa only [endsFlat, List.length_map] using
-          (σ i₂).isLt⟩ := by
-      simpa only [endsFlat, List.get_eq_getElem, List.getElem_map] using hij
     exact σ.injective (Fin.ext (congrArg (Fin.val : Fin endsFlat.length → ℕ)
-      (List.nodup_iff_injective_get.mp hnd_flat heq)))
+      (List.nodup_iff_injective_getElem.mp hnd_flat
+        (a₁ := ⟨(σ i₁).val, by simpa only [endsFlat, List.length_map] using (σ i₁).isLt⟩)
+        (a₂ := ⟨(σ i₂).val, by simpa only [endsFlat, List.length_map] using (σ i₂).isLt⟩)
+        (by simpa only [endsFlat, List.getElem_map] using hij))))
 
 private theorem map_compGlobal_flatten {n : ℕ} (qs : List (PartitionRoundWitness n)) :
     (qs.map fun r => r.compGlobal.map IndexedEdge.toWeighted).flatten =
@@ -387,48 +340,32 @@ theorem partition_optDepth_sum_le {n : ℕ} {es : List (IndexedEdge n)}
       optDepthMN es.length n := by
   let Cs := rounds.reverse.map toGlobalEnds
   have hV : ValidDecomp Cs := by
-    have h := validDecomp_rounds_take_reverse rounds
+    simpa [Cs] using validDecomp_rounds_take_reverse rounds
       (fun i => ⟨(hrounds i).2.1, (hrounds i).2.2⟩) rounds.length le_rfl
-    rw [List.take_length] at h
-    exact h
   have hsub_es : ((rounds.reverse.map fun r =>
       r.compGlobal.map IndexedEdge.toWeighted).flatten).Subperm
-      (es.map IndexedEdge.toWeighted) := by
-    rw [map_compGlobal_flatten]
-    have hp1 : (rounds.reverse.flatMap PartitionRoundWitness.compGlobal).Perm
-        (rounds.flatMap PartitionRoundWitness.compGlobal) :=
-      (List.reverse_perm _).flatMap fun _ _ => List.Perm.refl _
-    exact List.subperm_map _ (hp1.subperm.trans hsub)
+      (es.map IndexedEdge.toWeighted) :=
+    map_compGlobal_flatten rounds.reverse ▸ List.subperm_map _
+      (((List.reverse_perm _).flatMap fun _ _ => List.Perm.refl _).subperm.trans hsub)
   have hCs_eq : Cs = (rounds.reverse.map fun r =>
       r.compGlobal.map IndexedEdge.toWeighted).map fun xs =>
       (⟨xs.length, edgeEnds xs⟩ : Σ e, Fin e → Sym2 (Fin n)) := by
     simp [Cs, List.map_map, Function.comp_def, toGlobalEnds]
-  have hCs_simp : IsSimple (edgeUnionList Cs) := by
-    rw [hCs_eq]
-    exact edgeUnionList_isSimple_of_subperm _ _ hsub_es hsimp
-  have hm_le : (Cs.map Sigma.fst).sum ≤ es.length := by
-    have h1 := hsub_es.length_le
-    rw [List.length_map] at h1
-    have hsum_eq := sum_compGlobal_length rounds.reverse
-    exact (le_of_eq hsum_eq).trans h1
-  have hlem := sum_optDepth_le_optDepthMN Cs hV hCs_simp hm_le
   have hsum_loc : (rounds.map fun r =>
       optDepth (edgeEnds (r.compLocal.map IndexedEdge.toWeighted))).sum =
       (Cs.map fun c => optDepth c.2).sum := by
     have heq_r : rounds.map (fun r => optDepth (edgeEnds
         (r.compLocal.map IndexedEdge.toWeighted))) =
-        rounds.map (fun r => optDepth (toGlobalEnds r).2) := by
-      refine List.map_congr_left fun r hr => ?_
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hr
-      exact optDepth_compLocal_eq_global _ (hrounds ⟨i, hi⟩).1
+        rounds.map (fun r => optDepth (toGlobalEnds r).2) :=
+      List.map_congr_left fun r hr =>
+        let ⟨i, hi, hri⟩ := List.getElem_of_mem hr
+        hri ▸ optDepth_compLocal_eq_global _ (hrounds ⟨i, hi⟩).1
     rw [heq_r]
-    have hperm_m : (rounds.map fun r => optDepth (toGlobalEnds r).2).Perm
-        (Cs.map fun c => optDepth c.2) := by
-      dsimp only [Cs]
-      rw [List.map_map]
-      exact (List.reverse_perm rounds).symm.map _
-    exact hperm_m.sum_eq
-  exact hsum_loc ▸ hlem
+    exact (((List.reverse_perm rounds).symm.map _).sum_eq).trans
+      (by simp [Cs, List.map_map, Function.comp_def])
+  exact hsum_loc ▸ sum_optDepth_le_optDepthMN Cs hV
+    (hCs_eq ▸ edgeUnionList_isSimple_of_subperm _ _ hsub_es hsimp)
+    ((sum_compGlobal_length rounds.reverse).trans_le (by simpa using hsub_es.length_le))
 
 /-! ## Section 3: Conglomerate Active-Vertex Bound -/
 
@@ -523,10 +460,10 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
       ((Finset.mem_filter.mp (hJ_sub.1 ha₀)).2.trans
         (Finset.mem_filter.mp (Finset.mem_sdiff.mp hb₀).1).2.symm))
     let U_J : Finset (Fin n) := J.biUnion V_comp
-    have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J := Finset.mem_biUnion.mpr
-      ⟨a₀, ha₀, mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)⟩
+    have ha₀_mem : (rounds[a₀.val]'a₀.isLt).tree.root ∈ U_J :=
+      Finset.mem_biUnion.mpr ⟨a₀, ha₀, (rounds[a₀.val]'a₀.isLt).root_mem_verts⟩
     have hb₀_mem : (rounds[b₀.val]'b₀.isLt).tree.root ∈ V_comp b₀ :=
-      mem_djpVerts_mono _ _ (Nat.zero_le _) (Finset.mem_singleton_self _)
+      (rounds[b₀.val]'b₀.isLt).root_mem_verts
     by_cases hb_in : (rounds[b₀.val]'b₀.isLt).tree.root ∈ U_J
     · obtain ⟨a, haJ, hba⟩ := Finset.mem_biUnion.mp hb_in
       exact ⟨a, haJ, b₀, hb₀, _, Finset.mem_inter.mpr ⟨hba, hb₀_mem⟩⟩
@@ -547,12 +484,9 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
       have hfv : f.v ∈ V_comp ⟨k, hk⟩ := hfs ▸ mem_djpVerts_mono _ _ s_step.isLt hmem_e.2
       exact hcross.elim (fun h => step hfu hfv h.1 h.2) fun h => step hfv hfu h.1 h.2
   obtain ⟨e_act, he_act, hact_eq⟩ := hactive y
-  let x_act : Fin n := if conglomFn e_act.u = c then e_act.u else e_act.v
-  have hx_act_c : conglomFn x_act = c := by
-    dsimp only [x_act]
-    split_ifs with h
-    · exact h
-    · exact hact_eq.resolve_left h
+  obtain ⟨x_act, hx_end, hx_act_c⟩ : ∃ x_act, (x_act = e_act.u ∨ x_act = e_act.v) ∧
+      conglomFn x_act = c :=
+    hact_eq.elim (fun h => ⟨e_act.u, .inl rfl, h⟩) fun h => ⟨e_act.v, .inr rfl, h⟩
   obtain ⟨r_act, hr_act, hxr_act⟩ := hcov x_act
   obtain ⟨i_act, hi_act, rfl⟩ := List.getElem_of_mem hr_act
   have hi_act_mem : (⟨i_act, hi_act⟩ : Fin rounds.length) ∈ I_c := Finset.mem_filter.mpr
@@ -560,9 +494,9 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
   have hlem := maxsize_le_card_biUnion_of_stop V_comp
     (fun i => (hstop i).imp_right fun h => h.imp_right fun ⟨h3, _⟩ ⟨i', hne, hi'⟩ => h3 i' hne hi')
     I_c ⟨_, hi_act_mem⟩ hclosed hI_conn
-  have hsub_Sc : I_c.biUnion V_comp ⊆ S y := fun x hx => by
-    obtain ⟨i, hi, hxi⟩ := Finset.mem_biUnion.mp hx
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+  have hsub_Sc : I_c.biUnion V_comp ⊆ S y := fun x hx =>
+    let ⟨i, hi, hxi⟩ := Finset.mem_biUnion.mp hx
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       (verts_conglom_eq hconglom_rel (List.getElem_mem i.isLt) hxi).trans
         (Finset.mem_filter.mp hi).2⟩
   refine (?_ : maxsize ≤ (I_c.biUnion V_comp).card).trans (Finset.card_le_card hsub_Sc)
@@ -574,10 +508,7 @@ theorem partition_conglom_active_verts_le {n nConglom n_a maxsize : ℕ}
     · have hx_i0 : x_act ∈ (rounds[i₀.val]'i₀.isLt).verts :=
         (Finset.card_le_one.mp hcard1.le ⟨i_act, hi_act⟩ hi_act_mem i₀ hi₀) ▸ hxr_act
       have hno := hno_rem e_act he_act
-      dsimp only [x_act] at hx_i0
-      split_ifs at hx_i0
-      · exact absurd hx_i0 hno.1
-      · exact absurd hx_i0 hno.2
+      exact (hx_end.elim (fun h => hno.1 (h ▸ hx_i0)) (fun h => hno.2 (h ▸ hx_i0))).elim
 
 /-! ## Section 4: Weak-Support MSF Lifting Bridge -/
 
@@ -591,13 +522,9 @@ private theorem mem_djpVerts_last {n : ℕ} (D : DynamicDJPTree n) (hpos : 0 < D
     {z : Fin n} (hz : z ∈ D.treeVerts D.numSteps)
     (hne : z ≠ D.vOut ⟨D.numSteps - 1, Nat.sub_lt hpos Nat.one_pos⟩) :
     z ∈ D.treeVerts (D.numSteps - 1) := by
-  have h : ∀ s : ℕ, s = (D.numSteps - 1) + 1 →
-      z ∈ djpVerts D.root D.vOut s → z ∈ djpVerts D.root D.vOut (D.numSteps - 1) := by
-    rintro _ rfl hm
-    dsimp only [djpVerts] at hm
-    simp only [Nat.sub_lt hpos Nat.one_pos, ↓reduceDIte, Finset.mem_insert] at hm
-    exact hm.resolve_left hne
-  exact h D.numSteps (Nat.sub_add_cancel hpos).symm hz
+  have h : z ∈ djpVerts D.root D.vOut ((D.numSteps - 1) + 1) := by rwa [Nat.sub_add_cancel hpos]
+  simp only [djpVerts, Nat.sub_lt hpos Nat.one_pos, ↓reduceDIte, Finset.mem_insert] at h
+  exact h.resolve_left hne
 
 private theorem djpVerts_truncate {n : ℕ} (D : DynamicDJPTree n) (k : ℕ) (hk : k ≤ D.numSteps) :
     ∀ m ≤ k, djpVerts D.root (fun s : Fin k => D.vOut ⟨s.val, Nat.lt_of_lt_of_le s.isLt hk⟩) m =
@@ -605,10 +532,7 @@ private theorem djpVerts_truncate {n : ℕ} (D : DynamicDJPTree n) (k : ℕ) (hk
   | 0, _ => rfl
   | m + 1, hm => by
     have hmk : m < k := hm
-    have hmd : m < D.numSteps := Nat.lt_of_lt_of_le hmk hk
-    dsimp only [djpVerts]
-    simp only [hmk, hmd, ↓reduceDIte]
-    rw [djpVerts_truncate D k hk m (Nat.le_of_lt hmk)]
+    simp only [djpVerts, hmk, lt_of_lt_of_le hmk hk, ↓reduceDIte, djpVerts_truncate D k hk m hmk.le]
 
 private def truncateDJP {n : ℕ} (D : DynamicDJPTree n) (k : ℕ) (hk : k ≤ D.numSteps) :
     DynamicDJPTree n where
@@ -648,9 +572,7 @@ private theorem isBorderEdge_mono {n : ℕ} {S T : Finset (Fin n)} {z : Fin n}
 private theorem isBorderEdge_cross {n : ℕ} {S T : Finset (Fin n)} {z : Fin n}
     {e : WeightedEdge n ℕ} (hz : z ∈ S) (hST : S ⊆ T) (h : IsBorderEdge T z e) :
     e.u ∈ S ↔ e.v ∉ S := by
-  rcases h with ⟨rfl, hnv⟩ | ⟨rfl, hnu⟩
-  · exact ⟨fun _ hv => hnv (hST hv), fun _ => hz⟩
-  · exact ⟨fun hu => absurd (hST hu) hnu, fun hnv => absurd hz hnv⟩
+  rcases h with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> grind
 
 /-- The step-`s` edge of `D` leaves any `S ∌ vOut s` at `vIn s`, and any `S ∌ vIn s` at
 `vOut s`. -/
@@ -658,9 +580,7 @@ private theorem isBorderEdge_edge {n : ℕ} (D : DynamicDJPTree n) (s : Fin D.nu
     {S : Finset (Fin n)} :
     (D.vOut s ∉ S → IsBorderEdge S (D.vIn s) (D.edge s)) ∧
       (D.vIn s ∉ S → IsBorderEdge S (D.vOut s) (D.edge s)) := by
-  rcases D.ends_match s with ⟨hu, hv⟩ | ⟨hv, hu⟩
-  · exact ⟨fun h => .inl ⟨hu, hv ▸ h⟩, fun h => .inr ⟨hv, hu ▸ h⟩⟩
-  · exact ⟨fun h => .inr ⟨hv, hu ▸ h⟩, fun h => .inl ⟨hu, hv ▸ h⟩⟩
+  rcases D.ends_match s with ⟨_, _⟩ | ⟨_, _⟩ <;> grind
 
 /-- A vertex `z` of the tree before step `s`, carrying a border edge `e` of that prefix tree which
 `D` does not corrupt, is joined to the vertex `vOut s` added at step `s` by tree edges of weight
@@ -753,33 +673,29 @@ private theorem partRootOf_eq_of_inter {n : ℕ} (rounds : List (PartitionRoundW
       partRootOf rounds hcov j₁ = partRootOf rounds hcov j₂ from this _ j₁ j₂ le_rfl h
   intro s
   induction s with
-  | zero =>
-    intro j₁ j₂ hs _
-    exact congrArg (partRootOf rounds hcov) (Fin.ext (by omega))
+  | zero => exact fun j₁ j₂ hs _ => congrArg (partRootOf rounds hcov) (Fin.ext (by omega))
   | succ s ih =>
     have step : ∀ {a b : Fin rounds.length} {z : Fin n},
         a.val < b.val → a.val + b.val ≤ s + 1 →
         z ∈ (rounds[a.val]'a.isLt).verts → z ∈ (rounds[b.val]'b.isLt).verts →
-        partRootOf rounds hcov a = partRootOf rounds hcov b := by
-      intro a b z hlt hs hza hzb
-      have hz_prev : z ∈ prevVerts rounds b.val := mem_prevVerts.mpr ⟨a, hlt, hza⟩
+        partRootOf rounds hcov a = partRootOf rounds hcov b := fun {a b z} hlt hs hza hzb => by
+      have hz_prev : z ∈ prevVerts rounds b.val := mem_prevVerts.mpr ⟨_, hlt, hza⟩
       have hne : (prevVerts rounds b.val ∩ (rounds[b.val]'b.isLt).verts).Nonempty :=
         ⟨z, Finset.mem_inter.mpr ⟨hz_prev, hzb⟩⟩
-      have hchoose_eq : hne.choose = z := by
-        have hc := Finset.mem_inter.mp hne.choose_spec
-        exact (hstop_prev b _ hc.2 hc.1).2.trans (hstop_prev b z hzb hz_prev).2.symm
+      have hchoose_eq : hne.choose = z :=
+        let ⟨h1, h2⟩ := Finset.mem_inter.mp hne.choose_spec
+        (hstop_prev _ _ h2 h1).2.trans (hstop_prev _ z hzb hz_prev).2.symm
       conv_rhs => rw [partRootOf]; simp only [hne, ↓reduceDIte]
-      have hjr_le : (partRoundOf rounds hcov hne.choose).val ≤ a.val := by
-        by_contra hgt'
-        exact partRoundOf_min rounds hcov hne.choose a (not_le.mp hgt') (hchoose_eq ▸ hza)
-      exact ih a (partRoundOf rounds hcov hne.choose) (by omega)
+      have hjr_le : (partRoundOf rounds hcov hne.choose).val ≤ a.val := by_contra fun hgt' =>
+        partRoundOf_min rounds hcov hne.choose _ (not_le.mp hgt') (hchoose_eq ▸ hza)
+      exact ih _ (partRoundOf rounds hcov hne.choose) (by omega)
         ⟨z, Finset.mem_inter.mpr ⟨hza, hchoose_eq ▸ partRoundOf_mem rounds hcov hne.choose⟩⟩
     intro j₁ j₂ hs ⟨z, hz⟩
-    rw [Finset.mem_inter] at hz
+    obtain ⟨hz1, hz2⟩ := Finset.mem_inter.mp hz
     rcases Nat.lt_trichotomy j₁.val j₂.val with hlt | heq | hgt
-    · exact step hlt hs hz.1 hz.2
+    · exact step hlt hs hz1 hz2
     · exact congrArg (partRootOf rounds hcov) (Fin.ext heq)
-    · exact (step hgt (by omega) hz.2 hz.1).symm
+    · exact (step hgt (by omega) hz2 hz1).symm
 
 /-- `z` is a light border vertex of round `r` at weight `w`, witnessed by `e`: `z ∈ r.verts`, and
 `e` has weight at most `w`, leaves `r.verts` at `z` and is not corrupted by `r.tree`. -/

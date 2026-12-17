@@ -59,6 +59,11 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 
+attribute [local client_simps] StateTransitionSpec.clientHistory
+  StateTransitionSpec.runClient_lift_bind' StateTransitionSpec.validHistory_cons
+  StateTransitionSpec.stepFn Memory.read Memory.write Memory.step_read Memory.step_write
+  Memory.valid
+
 /-! ## Word-Encoded Result, Emission, and Outer-Loop Types -/
 
 /-- Output handle returned by the Word-RAM `Partition` subroutine (`partitionProg`). -/
@@ -400,14 +405,10 @@ def partWriteLocalEdgeSafe (w : ℕ) (d : PartWriteLocalEdgeArgs) (s : Memory.St
 private theorem realizes_partWriteLocalEdge : Realizes .exact
     partWriteLocalEdge WordEncoding.encode WordEncoding.encode
     partWriteLocalEdgeSafe (fun _ _ => 0) := by
-  unfold partWriteLocalEdge
   realize [realizes_partWriteStride4] with hv
   all_goals
     obtain ⟨h16, hc1, he_lt, hu_lt, hv_lt, hd_lt⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals first
     | rw [partWriteStride4Safe_def]
       exact ⟨h16, hd_lt⟩
@@ -422,9 +423,7 @@ theorem partWriteLocalEdge_def (d : PartWriteLocalEdgeArgs) : partWriteLocalEdge
             Memory.read (d.edgeBase + 4 * d.eIdx + 2) >>= fun wt =>
               Memory.read (d.edgeBase + 4 * d.eIdx + 3) >>= fun eid =>
                 partWriteStride4 ⟨d.dstBase, d.cEdgeLen, lu, lv, wt, eid⟩ >>= fun _ =>
-                  pure (d.cEdgeLen + 1)) := by
-  unfold partWriteLocalEdge
-  rfl
+                  pure (d.cEdgeLen + 1)) := by rfl
 
 /-- Unfolding equation for `partWriteLocalEdgeSafe`. -/
 theorem partWriteLocalEdgeSafe_def (w : ℕ) (d : PartWriteLocalEdgeArgs) (s : Memory.State) :
@@ -434,9 +433,7 @@ theorem partWriteLocalEdgeSafe_def (w : ℕ) (d : PartWriteLocalEdgeArgs) (s : M
        Fits w 16 ∧ Fits w (d.cEdgeLen + 1) ∧
          d.edgeBase + 4 * d.eIdx + 3 < s.frontier ∧
          d.localBase + u < s.frontier ∧ d.localBase + v < s.frontier ∧
-         d.dstBase + 4 * d.cEdgeLen + 3 < s.frontier) := by
-  unfold partWriteLocalEdgeSafe
-  rfl
+         d.dstBase + 4 * d.cEdgeLen + 3 < s.frontier) := by rfl
 
 /-- Conditionally claims edge `d.eIdx` for component `d.cid` when active and `inCur[d.nb] =
 d.cid`. -/
@@ -463,14 +460,10 @@ def partMaybeEmitLocalSafe (w : ℕ) (d : PartMaybeEmitLocalArgs) (s : Memory.St
 private theorem realizes_partMaybeEmitLocal : Realizes .exact
     partMaybeEmitLocal WordEncoding.encode WordEncoding.encode
     partMaybeEmitLocalSafe (fun _ _ => 0) := by
-  unfold partMaybeEmitLocal
   realize [realizes_partWriteLocalEdge] with hv
   all_goals
     obtain ⟨h16, _, hst_lt, hnb_lt, hwle⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.write, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partMaybeEmitLocal`. -/
@@ -482,9 +475,7 @@ theorem partMaybeEmitLocal_def (d : PartMaybeEmitLocalArgs) : partMaybeEmitLocal
             partWriteLocalEdge
               ⟨d.edgeBase, d.bufBase + 2 * d.n, d.bufBase + 14 * d.n + 2 * d.m,
                 d.eIdx, d.cEdgeLen⟩
-        else pure d.cEdgeLen) := by
-  unfold partMaybeEmitLocal
-  rfl
+        else pure d.cEdgeLen) := by rfl
 
 /-- Unfolding equation for `partMaybeEmitLocalSafe`. -/
 theorem partMaybeEmitLocalSafe_def (w : ℕ) (d : PartMaybeEmitLocalArgs) (s : Memory.State) :
@@ -494,9 +485,7 @@ theorem partMaybeEmitLocalSafe_def (w : ℕ) (d : PartMaybeEmitLocalArgs) (s : M
         (s.mem (d.bufBase + 14 * d.n + d.eIdx) = 0 → s.mem (d.bufBase + d.n + d.nb) = d.cid →
           partWriteLocalEdgeSafe w
             ⟨d.edgeBase, d.bufBase + 2 * d.n, d.bufBase + 14 * d.n + 2 * d.m, d.eIdx, d.cEdgeLen⟩
-            ⟨Function.update s.mem (d.bufBase + 14 * d.n + d.eIdx) 1, s.frontier⟩)) := by
-  unfold partMaybeEmitLocalSafe
-  rfl
+            ⟨Function.update s.mem (d.bufBase + 14 * d.n + d.eIdx) 1, s.frontier⟩)) := by rfl
 
 /-- Single CSR half-edge scan step emitting internal edges of `V_i` into `C_i`. -/
 def partEmitEdgeStep (d : PartAdjEnv × PartCursor) : Memory.Prog PartCursor := do
@@ -521,14 +510,10 @@ def partEmitEdgeStepSafe (w : ℕ) (d : PartAdjEnv × PartCursor) (s : Memory.St
 private theorem realizes_partEmitEdgeStep : Realizes .exact
     partEmitEdgeStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partEmitEdgeStepSafe (fun _ _ => 0) := by
-  unfold partEmitEdgeStep
   realize [realizes_partMaybeEmitLocal] with hv
   all_goals
     obtain ⟨h16, hj1, hadj_lt, hme⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partEmitEdgeStep`. -/
@@ -537,9 +522,7 @@ theorem partEmitEdgeStep_def (d : PartAdjEnv × PartCursor) : partEmitEdgeStep d
       Memory.read (d.1.adjBase + 2 * d.2.idx + 1) >>= fun eIdx =>
         partMaybeEmitLocal
           ⟨d.1.edgeBase, d.1.bufBase, d.1.n, d.1.m, d.1.cid, nb, eIdx, d.2.count⟩ >>= fun c' =>
-            pure ⟨d.2.idx + 1, c'⟩) := by
-  unfold partEmitEdgeStep
-  rfl
+            pure ⟨d.2.idx + 1, c'⟩) := by rfl
 
 /-- Unfolding equation for `partEmitEdgeStepSafe`. -/
 theorem partEmitEdgeStepSafe_def (w : ℕ) (d : PartAdjEnv × PartCursor) (s : Memory.State) :
@@ -548,9 +531,7 @@ theorem partEmitEdgeStepSafe_def (w : ℕ) (d : PartAdjEnv × PartCursor) (s : M
         partMaybeEmitLocalSafe w
           ⟨d.1.edgeBase, d.1.bufBase, d.1.n, d.1.m, d.1.cid,
             s.mem (d.1.adjBase + 2 * d.2.idx),
-            s.mem (d.1.adjBase + 2 * d.2.idx + 1), d.2.count⟩ s) := by
-  unfold partEmitEdgeStepSafe
-  rfl
+            s.mem (d.1.adjBase + 2 * d.2.idx + 1), d.2.count⟩ s) := by rfl
 
 /-- Scans one live vertex `compVerts[d.2.idx]`'s CSR slice to emit internal edges of `C_i`. -/
 def partEmitVertStep (d : PartEmitVertEnv × PartCursor) : Memory.Prog PartCursor := do
@@ -581,14 +562,10 @@ def partEmitVertStepSafe (w : ℕ) (d : PartEmitVertEnv × PartCursor) (s : Memo
 private theorem realizes_partEmitVertStep : Realizes .exact
     partEmitVertStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partEmitVertStepSafe (fun _ _ => 0) := by
-  unfold partEmitVertStep
   realize [realizes_partEmitEdgeStep] with hv
   all_goals
     obtain ⟨h16, ht1, hcv_lt, hoff_lt, hle, hiter⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partEmitVertStep`. -/
@@ -599,9 +576,7 @@ theorem partEmitVertStep_def (d : PartEmitVertEnv × PartCursor) : partEmitVertS
           iterate partEmitEdgeStep
             ⟨d.1.adjBase, d.1.edgeBase, d.1.bufBase, d.1.n, d.1.m, d.1.cid⟩
             (endJ - startJ) ⟨startJ, d.2.count⟩ >>= fun res =>
-              pure ⟨d.2.idx + 1, res.count⟩) := by
-  unfold partEmitVertStep
-  rfl
+              pure ⟨d.2.idx + 1, res.count⟩) := by rfl
 
 /-- Unfolding equation for `partEmitVertStepSafe`. -/
 theorem partEmitVertStepSafe_def (w : ℕ) (d : PartEmitVertEnv × PartCursor) (s : Memory.State) :
@@ -613,9 +588,7 @@ theorem partEmitVertStepSafe_def (w : ℕ) (d : PartEmitVertEnv × PartCursor) (
          d.1.offBase + u + 1 < s.frontier ∧ startJ ≤ endJ ∧
          iterationSafe partEmitEdgeStep partEmitEdgeStepSafe w
            ⟨d.1.adjBase, d.1.edgeBase, d.1.bufBase, d.1.n, d.1.m, d.1.cid⟩
-           (endJ - startJ) ⟨startJ, d.2.count⟩ s) := by
-  unfold partEmitVertStepSafe
-  rfl
+           (endJ - startJ) ⟨startJ, d.2.count⟩ s) := by rfl
 
 /-- Processes one corrupted edge index from `corrBuf[d.2.idx]`, copying to `M_C` if
 `edgeState = 0`. -/
@@ -649,14 +622,10 @@ def partEmitCorrStepSafe (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s : Memor
 private theorem realizes_partEmitCorrStep : Realizes .exact
     partEmitCorrStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partEmitCorrStepSafe (fun _ _ => 0) := by
-  unfold partEmitCorrStep
   realize [realizes_partCopyIndexedEdge] with hv
   all_goals
     obtain ⟨h16, ht1, hmc1, _, hcb_lt, hst_lt, hcopy⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partEmitCorrStep`. -/
@@ -669,9 +638,7 @@ theorem partEmitCorrStep_def (d : PartEdgeBufEnv × PartCursor) : partEmitCorrSt
               ⟨d.1.edgeBase, d.1.bufBase + 14 * d.1.n + 6 * d.1.m, eIdx, d.2.count⟩ >>= fun _ =>
               pure ⟨d.2.idx + 1, d.2.count + 1⟩
         else
-          pure ⟨d.2.idx + 1, d.2.count⟩) := by
-  unfold partEmitCorrStep
-  rfl
+          pure ⟨d.2.idx + 1, d.2.count⟩) := by rfl
 
 /-- Unfolding equation for `partEmitCorrStepSafe`. -/
 theorem partEmitCorrStepSafe_def (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s : Memory.State) :
@@ -684,9 +651,7 @@ theorem partEmitCorrStepSafe_def (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s
          (s.mem (d.1.bufBase + 14 * d.1.n + eIdx) = 0 →
            partCopyIndexedEdgeSafe w
              ⟨d.1.edgeBase, d.1.bufBase + 14 * d.1.n + 6 * d.1.m, eIdx, d.2.count⟩
-             ⟨Function.update s.mem (d.1.bufBase + 14 * d.1.n + eIdx) 2, s.frontier⟩)) := by
-  unfold partEmitCorrStepSafe
-  rfl
+             ⟨Function.update s.mem (d.1.bufBase + 14 * d.1.n + eIdx) 2, s.frontier⟩)) := by rfl
 
 /-- Copies `compVerts[d.2.idx]` to `cLiftAll[d.2.count]` and marks `dead[v] := 1`. -/
 def partMarkDeadStep (d : PartMarkDeadEnv × PartCursor) : Memory.Prog PartCursor := do
@@ -711,14 +676,10 @@ def partMarkDeadStepSafe (w : ℕ) (d : PartMarkDeadEnv × PartCursor) (s : Memo
 private theorem realizes_partMarkDeadStep : Realizes .exact
     partMarkDeadStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partMarkDeadStepSafe (fun _ _ => 0) := by
-  unfold partMarkDeadStep
   realize with hv
   all_goals
     obtain ⟨h16, ht1, hl1, hcv_lt, hcl_lt, hd_lt⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.write, Memory.step_read, Memory.step_write, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partMarkDeadStep`. -/
@@ -726,9 +687,7 @@ theorem partMarkDeadStep_def (d : PartMarkDeadEnv × PartCursor) : partMarkDeadS
     (Memory.read (d.1.bufBase + 3 * d.1.n + d.2.idx) >>= fun v =>
       Memory.write (d.1.bufBase + 4 * d.1.n + d.2.count) v >>= fun _ =>
         Memory.write (d.1.bufBase + v) 1 >>= fun _ =>
-          pure ⟨d.2.idx + 1, d.2.count + 1⟩) := by
-  unfold partMarkDeadStep
-  rfl
+          pure ⟨d.2.idx + 1, d.2.count + 1⟩) := by rfl
 
 /-- Unfolding equation for `partMarkDeadStepSafe`. -/
 theorem partMarkDeadStepSafe_def (w : ℕ) (d : PartMarkDeadEnv × PartCursor) (s : Memory.State) :
@@ -737,9 +696,7 @@ theorem partMarkDeadStepSafe_def (w : ℕ) (d : PartMarkDeadEnv × PartCursor) (
        Fits w 16 ∧ Fits w (d.2.idx + 1) ∧ Fits w (d.2.count + 1) ∧
          d.1.bufBase + 3 * d.1.n + d.2.idx < s.frontier ∧
          d.1.bufBase + 4 * d.1.n + d.2.count < s.frontier ∧
-         d.1.bufBase + v < s.frontier) := by
-  unfold partMarkDeadStepSafe
-  rfl
+         d.1.bufBase + v < s.frontier) := by rfl
 
 /-- Writes stride-3 component metadata and stride-1 lift pointer for round `d.numComps`. -/
 def partWriteRoundMeta (d : PartWriteRoundMetaArgs) : Memory.Prog Unit := do
@@ -757,12 +714,9 @@ def partWriteRoundMetaSafe (w : ℕ) (d : PartWriteRoundMetaArgs) (s : Memory.St
 private theorem realizes_partWriteRoundMeta : Realizes .exact
     partWriteRoundMeta WordEncoding.encode WordEncoding.encode
     partWriteRoundMetaSafe (fun _ _ => 0) := by
-  unfold partWriteRoundMeta
   realize
   all_goals
-    have h16 := h.1
-    have hcm_lt := h.2.1
-    have hlm_lt := h.2.2
+    obtain ⟨h16, hcm_lt, hlm_lt⟩ := h
     fits
 
 /-- Unfolding equation for `partWriteRoundMeta`. -/
@@ -770,17 +724,13 @@ theorem partWriteRoundMeta_def (d : PartWriteRoundMetaArgs) : partWriteRoundMeta
     (Memory.write (d.bufBase + 6 * d.n + 3 * d.numComps) d.numVerts >>= fun _ =>
       Memory.write (d.bufBase + 6 * d.n + 3 * d.numComps + 1) d.numLocalEdges >>= fun _ =>
         Memory.write (d.bufBase + 6 * d.n + 3 * d.numComps + 2) d.cEdgeBase >>= fun _ =>
-          Memory.write (d.bufBase + 9 * d.n + d.numComps) d.cLiftBase) := by
-  unfold partWriteRoundMeta
-  rfl
+          Memory.write (d.bufBase + 9 * d.n + d.numComps) d.cLiftBase) := by rfl
 
 /-- Unfolding equation for `partWriteRoundMetaSafe`. -/
 theorem partWriteRoundMetaSafe_def (w : ℕ) (d : PartWriteRoundMetaArgs) (s : Memory.State) :
     partWriteRoundMetaSafe w d s =
       (Fits w 16 ∧ d.bufBase + 6 * d.n + 3 * d.numComps + 2 < s.frontier ∧
-        d.bufBase + 9 * d.n + d.numComps < s.frontier) := by
-  unfold partWriteRoundMetaSafe
-  rfl
+        d.bufBase + 9 * d.n + d.numComps < s.frontier) := by rfl
 
 /-- Emits component `C_i` edges from `liveCount` live vertices (`d.size` or `d.size - 1`). -/
 def partEmitComp (d : PartEmitCompArgs) : Memory.Prog PartCursor := do
@@ -799,7 +749,6 @@ def partEmitCompSafe (w : ℕ) (d : PartEmitCompArgs) (s : Memory.State) : Prop 
 private theorem realizes_partEmitComp : Realizes .exact
     partEmitComp WordEncoding.encode WordEncoding.encode
     partEmitCompSafe (fun _ _ => 0) := by
-  unfold partEmitComp
   realize [realizes_partEmitVertStep]
   all_goals
     obtain ⟨h16, hsub, hiter⟩ := h
@@ -813,18 +762,14 @@ theorem partEmitComp_def (d : PartEmitCompArgs) : partEmitComp d =
     (if d.hitPrev = 0 then
       iterate partEmitVertStep d.env d.size ⟨0, d.cEdgeLen⟩
     else
-      iterate partEmitVertStep d.env (d.size - 1) ⟨0, d.cEdgeLen⟩) := by
-  unfold partEmitComp
-  rfl
+      iterate partEmitVertStep d.env (d.size - 1) ⟨0, d.cEdgeLen⟩) := by rfl
 
 /-- Unfolding equation for `partEmitCompSafe`. -/
 theorem partEmitCompSafe_def (w : ℕ) (d : PartEmitCompArgs) (s : Memory.State) :
     partEmitCompSafe w d s =
       (Fits w 16 ∧ (d.hitPrev ≠ 0 → 1 ≤ d.size) ∧
         iterationSafe partEmitVertStep partEmitVertStepSafe w d.env
-          (if d.hitPrev = 0 then d.size else d.size - 1) ⟨0, d.cEdgeLen⟩ s) := by
-  unfold partEmitCompSafe
-  rfl
+          (if d.hitPrev = 0 then d.size else d.size - 1) ⟨0, d.cEdgeLen⟩ s) := by rfl
 
 /-- Runs `partEmitCorrStep` over `d.numCorr` collected corrupted edges. -/
 def partEmitCorrLoop (d : PartEmitCorrLoopArgs) : Memory.Prog PartCursor :=
@@ -839,22 +784,18 @@ def partEmitCorrLoopSafe (w : ℕ) (d : PartEmitCorrLoopArgs) (s : Memory.State)
 private theorem realizes_partEmitCorrLoop : Realizes .exact
     partEmitCorrLoop WordEncoding.encode WordEncoding.encode
     partEmitCorrLoopSafe (fun _ _ => 0) := by
-  unfold partEmitCorrLoop
   realize [realizes_partEmitCorrStep]
   exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Unfolding equation for `partEmitCorrLoop`. -/
 theorem partEmitCorrLoop_def (d : PartEmitCorrLoopArgs) : partEmitCorrLoop d =
-    iterate partEmitCorrStep d.env d.numCorr ⟨0, d.mcLen⟩ := by
-  unfold partEmitCorrLoop
-  rfl
+    iterate partEmitCorrStep d.env d.numCorr ⟨0, d.mcLen⟩ := by rfl
 
 /-- Unfolding equation for `partEmitCorrLoopSafe`. -/
 theorem partEmitCorrLoopSafe_def (w : ℕ) (d : PartEmitCorrLoopArgs) (s : Memory.State) :
     partEmitCorrLoopSafe w d s =
       (Fits w 16 ∧
         iterationSafe partEmitCorrStep partEmitCorrStepSafe w d.env d.numCorr ⟨0, d.mcLen⟩ s) := by
-  unfold partEmitCorrLoopSafe
   rfl
 
 /-- Runs `partMarkDeadStep` over `d.size` round vertices. -/
@@ -870,22 +811,18 @@ def partMarkDeadLoopSafe (w : ℕ) (d : PartMarkDeadLoopArgs) (s : Memory.State)
 private theorem realizes_partMarkDeadLoop : Realizes .exact
     partMarkDeadLoop WordEncoding.encode WordEncoding.encode
     partMarkDeadLoopSafe (fun _ _ => 0) := by
-  unfold partMarkDeadLoop
   realize [realizes_partMarkDeadStep]
   exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Unfolding equation for `partMarkDeadLoop`. -/
 theorem partMarkDeadLoop_def (d : PartMarkDeadLoopArgs) : partMarkDeadLoop d =
-    iterate partMarkDeadStep d.env d.size ⟨0, d.cLiftLen⟩ := by
-  unfold partMarkDeadLoop
-  rfl
+    iterate partMarkDeadStep d.env d.size ⟨0, d.cLiftLen⟩ := by rfl
 
 /-- Unfolding equation for `partMarkDeadLoopSafe`. -/
 theorem partMarkDeadLoopSafe_def (w : ℕ) (d : PartMarkDeadLoopArgs) (s : Memory.State) :
     partMarkDeadLoopSafe w d s =
       (Fits w 16 ∧
         iterationSafe partMarkDeadStep partMarkDeadStepSafe w d.env d.size ⟨0, d.cLiftLen⟩ s) := by
-  unfold partMarkDeadLoopSafe
   rfl
 
 /-! ## Round Finish, Full Round, Outer Loop, Remaining Edges, and Top-Level `partitionProg` -/
@@ -948,20 +885,11 @@ def partRoundFinishSafe (w : ℕ) (d : PartRoundFinishArgs) (s : Memory.State) :
 theorem realizes_partRoundFinish : Realizes .exact
     partRoundFinish WordEncoding.encode WordEncoding.encode
     partRoundFinishSafe (fun _ _ => 0) := by
-  unfold partRoundFinish
   realize [realizes_partEmitComp, realizes_shCollectCorrupted,
     realizes_partEmitCorrLoop, realizes_partMarkDeadLoop, realizes_partWriteRoundMeta]
-  all_goals first
-    | exact h.2.2.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2.2.2.2.2.2
-    | (have h16 := h.1; have hu1 := h.2.1; have hnc1 := h.2.2.1
-       have h2m := h.2.2.2.1; have hce := h.2.2.2.2.1
-       have hbuf := h.2.2.2.2.2.1; have hcep := h.2.2.2.2.2.2.1
-       have hclp := h.2.2.2.2.2.2.2.1; fits)
+  all_goals
+    obtain ⟨h16, hu1, hnc1, h2m, hce, hbuf, hcep, hclp, hs1, hs2, hs3, hs4, hs5⟩ := h
+    first | assumption | fits
 
 /-- Unfolding equation for `partRoundFinish`. -/
 theorem partRoundFinish_def (d : PartRoundFinishArgs) : partRoundFinish d =
@@ -984,9 +912,7 @@ theorem partRoundFinish_def (d : PartRoundFinishArgs) : partRoundFinish d =
                       pure ⟨d.outer.u + 1, d.outer.numComps + 1, cRes.count, lRes.count,
                         mRes.count, d.djp.tLen,
                         ⟨d.djp.sh.itemBase, d.djp.sh.nodeBase, 0, d.djp.sh.itemCount,
-                          d.djp.sh.nodeCount, d.djp.sh.rankThreshold⟩⟩) := by
-  unfold partRoundFinish
-  rfl
+                          d.djp.sh.nodeCount, d.djp.sh.rankThreshold⟩⟩) := by rfl
 
 /-- Unfolding equation for `partRoundFinishSafe`. -/
 theorem partRoundFinishSafe_def (w : ℕ) (d : PartRoundFinishArgs) (s : Memory.State) :
@@ -1019,9 +945,7 @@ theorem partRoundFinishSafe_def (w : ℕ) (d : PartRoundFinishArgs) (s : Memory.
          partWriteRoundMetaSafe w
            ⟨env.bufBase, env.n, outer.numComps, djp.size, cRes.count - outer.cEdgeLen,
              env.bufBase + 14 * env.n + 2 * env.m + 4 * outer.cEdgeLen,
-             env.bufBase + 4 * env.n + outer.cLiftLen⟩ s₄) := by
-  unfold partRoundFinishSafe
-  rfl
+             env.bufBase + 4 * env.n + outer.cLiftLen⟩ s₄) := by rfl
 
 /-- Executes one full dynamic-DJP round starting from live root `d.2.u`. -/
 def partRunRound (d : PartEnv × PartOuterState) : Memory.Prog PartOuterState := do
@@ -1049,21 +973,16 @@ def partRunRoundSafe (w : ℕ) (d : PartEnv × PartOuterState) (s : Memory.State
 theorem realizes_partRunRound : Realizes .exact
     partRunRound (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partRunRoundSafe (fun _ _ => 0) := by
-  unfold partRunRound
   realize [realizes_partRoundInit, realizes_partDjpLoop, realizes_partRoundFinish]
-  all_goals first
-    | exact h.2.2.1
-    | exact h.2.2.2.1
-    | exact h.2.2.2.2
-    | (have h16 := h.1; have hnc1 := h.2.1; fits)
+  all_goals
+    obtain ⟨h16, hnc1, hs1, hs2, hs3⟩ := h
+    assumption
 
 /-- Unfolding equation for `partRunRound`. -/
 theorem partRunRound_def (d : PartEnv × PartOuterState) : partRunRound d =
     (partRoundInit ⟨d.1, d.2.numComps + 1, d.2.u, d.2.sh⟩ >>= fun h0 =>
       partDjpLoop ⟨d.1, d.2.numComps + 1, d.2.tLen, h0⟩ >>= fun st1 =>
-        partRoundFinish ⟨d.1, d.2, d.2.sh.nodeCount, st1⟩) := by
-  unfold partRunRound
-  rfl
+        partRoundFinish ⟨d.1, d.2, d.2.sh.nodeCount, st1⟩) := by rfl
 
 /-- Unfolding equation for `partRunRoundSafe`. -/
 theorem partRunRoundSafe_def (w : ℕ) (d : PartEnv × PartOuterState) (s : Memory.State) :
@@ -1076,9 +995,7 @@ theorem partRunRoundSafe_def (w : ℕ) (d : PartEnv × PartOuterState) (s : Memo
        let s₂ := (Memory.spec 0).clientState s₁ (partDjpLoop loopArgs)
        Fits w 16 ∧ Fits w (d.2.numComps + 1) ∧ partRoundInitSafe w initArgs s ∧
          partDjpLoopSafe w loopArgs s₁ ∧
-         partRoundFinishSafe w ⟨d.1, d.2, d.2.sh.nodeCount, st1⟩ s₂) := by
-  unfold partRunRoundSafe
-  rfl
+         partRoundFinishSafe w ⟨d.1, d.2, d.2.sh.nodeCount, st1⟩ s₂) := by rfl
 
 /-- Outer vertex scan step: skips already-claimed vertices (`dead[u] ≠ 0`), otherwise runs a
 dynamic-DJP round starting at `u`. -/
@@ -1102,14 +1019,10 @@ def partOuterStepSafe (w : ℕ) (d : PartEnv × PartOuterState) (s : Memory.Stat
 private theorem realizes_partOuterStep : Realizes .exact
     partOuterStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partOuterStepSafe (fun _ _ => 0) := by
-  unfold partOuterStep
   realize [realizes_partRunRound] with hv
   all_goals
     obtain ⟨h16, hu1, hd_lt, hrun⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [ne_eq, StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   fits
 
 /-- Unfolding equation for `partOuterStep`. -/
@@ -1117,17 +1030,13 @@ theorem partOuterStep_def (d : PartEnv × PartOuterState) : partOuterStep d =
     (Memory.read (d.1.bufBase + d.2.u) >>= fun dead =>
       if dead ≠ 0 then
         pure ⟨d.2.u + 1, d.2.numComps, d.2.cEdgeLen, d.2.cLiftLen, d.2.mcLen, d.2.tLen, d.2.sh⟩
-      else partRunRound d) := by
-  unfold partOuterStep
-  rfl
+      else partRunRound d) := by rfl
 
 /-- Unfolding equation for `partOuterStepSafe`. -/
 theorem partOuterStepSafe_def (w : ℕ) (d : PartEnv × PartOuterState) (s : Memory.State) :
     partOuterStepSafe w d s =
       (Fits w 16 ∧ Fits w (d.2.u + 1) ∧ d.1.bufBase + d.2.u < s.frontier ∧
-        (s.mem (d.1.bufBase + d.2.u) = 0 → partRunRoundSafe w d s)) := by
-  unfold partOuterStepSafe
-  rfl
+        (s.mem (d.1.bufBase + d.2.u) = 0 → partRunRoundSafe w d s)) := by rfl
 
 /-- Scans edge `d.2.idx`, copying it to `hRemBase` if still active (`edgeState[idx] = 0`). -/
 def partEmitRemStep (d : PartEdgeBufEnv × PartCursor) : Memory.Prog PartCursor := do
@@ -1155,14 +1064,10 @@ def partEmitRemStepSafe (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s : Memory
 private theorem realizes_partEmitRemStep : Realizes .exact
     partEmitRemStep (appendWords WordEncoding.encode WordEncoding.encode) WordEncoding.encode
     partEmitRemStepSafe (fun _ _ => 0) := by
-  unfold partEmitRemStep
   realize [realizes_partCopyIndexedEdge] with hv
   all_goals
     obtain ⟨h16, he1, hr1, _, hst_lt, hcopy⟩ := h
-    dsimp only [StateTransitionSpec.clientHistory] at hv
-    simp_all only [StateTransitionSpec.runClient_lift_bind',
-      StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
-      Memory.read, Memory.step_read, Memory.valid]
+    simp_all only [client_simps]
   all_goals fits
 
 /-- Unfolding equation for `partEmitRemStep`. -/
@@ -1172,9 +1077,7 @@ theorem partEmitRemStep_def (d : PartEdgeBufEnv × PartCursor) : partEmitRemStep
         partCopyIndexedEdge
           ⟨d.1.edgeBase, d.1.bufBase + 14 * d.1.n + 10 * d.1.m, d.2.idx, d.2.count⟩ >>= fun _ =>
           pure ⟨d.2.idx + 1, d.2.count + 1⟩
-      else pure ⟨d.2.idx + 1, d.2.count⟩) := by
-  unfold partEmitRemStep
-  rfl
+      else pure ⟨d.2.idx + 1, d.2.count⟩) := by rfl
 
 /-- Unfolding equation for `partEmitRemStepSafe`. -/
 theorem partEmitRemStepSafe_def (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s : Memory.State) :
@@ -1185,7 +1088,6 @@ theorem partEmitRemStepSafe_def (w : ℕ) (d : PartEdgeBufEnv × PartCursor) (s 
         (s.mem (d.1.bufBase + 14 * d.1.n + d.2.idx) = 0 →
           partCopyIndexedEdgeSafe w
             ⟨d.1.edgeBase, d.1.bufBase + 14 * d.1.n + 10 * d.1.m, d.2.idx, d.2.count⟩ s)) := by
-  unfold partEmitRemStepSafe
   rfl
 
 /-- Runs the outer vertex scan across `0 .. d.env.n - 1`. -/
@@ -1201,24 +1103,19 @@ def partRunOuterLoopSafe (w : ℕ) (d : PartSetupResult) (s : Memory.State) : Pr
 private theorem realizes_partRunOuterLoop : Realizes .exact
     partRunOuterLoop WordEncoding.encode WordEncoding.encode
     partRunOuterLoopSafe (fun _ _ => 0) := by
-  unfold partRunOuterLoop
   realize [realizes_partOuterStep]
   exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Unfolding equation for `partRunOuterLoop`. -/
 theorem partRunOuterLoop_def (d : PartSetupResult) : partRunOuterLoop d =
-    iterate partOuterStep d.env d.env.n ⟨0, 0, 0, 0, 0, 0, d.sh⟩ := by
-  unfold partRunOuterLoop
-  rfl
+    iterate partOuterStep d.env d.env.n ⟨0, 0, 0, 0, 0, 0, d.sh⟩ := by rfl
 
 /-- Unfolding equation for `partRunOuterLoopSafe`. -/
 theorem partRunOuterLoopSafe_def (w : ℕ) (d : PartSetupResult) (s : Memory.State) :
     partRunOuterLoopSafe w d s =
       (Fits w 16 ∧
         iterationSafe partOuterStep partOuterStepSafe w
-          d.env d.env.n ⟨0, 0, 0, 0, 0, 0, d.sh⟩ s) := by
-  unfold partRunOuterLoopSafe
-  rfl
+          d.env d.env.n ⟨0, 0, 0, 0, 0, 0, d.sh⟩ s) := by rfl
 
 /-- Runs the post-loop scan collecting remaining active edges into `hRemBase`. -/
 def partRunRemLoop (d : PartEdgeBufEnv) : Memory.Prog PartCursor :=
@@ -1232,22 +1129,17 @@ def partRunRemLoopSafe (w : ℕ) (d : PartEdgeBufEnv) (s : Memory.State) : Prop 
 private theorem realizes_partRunRemLoop : Realizes .exact
     partRunRemLoop WordEncoding.encode WordEncoding.encode
     partRunRemLoopSafe (fun _ _ => 0) := by
-  unfold partRunRemLoop
   realize [realizes_partEmitRemStep]
   exact h.2
 
 /-- Unfolding equation for `partRunRemLoop`. -/
 theorem partRunRemLoop_def (d : PartEdgeBufEnv) : partRunRemLoop d =
-    iterate partEmitRemStep d d.m ⟨0, 0⟩ := by
-  unfold partRunRemLoop
-  rfl
+    iterate partEmitRemStep d d.m ⟨0, 0⟩ := by rfl
 
 /-- Unfolding equation for `partRunRemLoopSafe`. -/
 theorem partRunRemLoopSafe_def (w : ℕ) (d : PartEdgeBufEnv) (s : Memory.State) :
     partRunRemLoopSafe w d s =
-      (Fits w 16 ∧ iterationSafe partEmitRemStep partEmitRemStepSafe w d d.m ⟨0, 0⟩ s) := by
-  unfold partRunRemLoopSafe
-  rfl
+      (Fits w 16 ∧ iterationSafe partEmitRemStep partEmitRemStepSafe w d d.m ⟨0, 0⟩ s) := by rfl
 
 /-- Specialization of [PettieRamachandran2002] §3.2 (Fig. 2, p. 21) `Partition(G, t, ε)` over
 `Memory.Prog` with target component size `t = d.maxsize` and fixed `ε = 1 / 16`
@@ -1290,17 +1182,12 @@ def partitionProgSafe (w : ℕ) (d : PartSetupArgs) (s : Memory.State) : Prop :=
 theorem realizes_partitionProg : Realizes .exact
     partitionProg WordEncoding.encode WordEncoding.encode
     partitionProgSafe (fun _ _ => 0) := by
-  unfold partitionProg
   realize [realizes_partSetup, realizes_partRunOuterLoop, realizes_partRunRemLoop,
     realizes_connectedComponentsProg]
-  all_goals first
-    | exact (h.2 (by assumption)).2.1
-    | exact (h.2 (by assumption)).2.2.1
-    | exact (h.2 (by assumption)).2.2.2.1
-    | exact (h.2 (by assumption)).2.2.2.2.1
-    | exact (h.2 (by assumption)).2.2.2.2.2.1
-    | exact (h.2 (by assumption)).2.2.2.2.2.2
-    | (have h16 := h.1; have hbuf := (h.2 hc).1; fits)
+  all_goals
+    obtain ⟨hbuf, hs1, hs2, hs3, hfr, hfit, hends⟩ := h.2 (by assumption)
+    have h16 := h.1
+    first | assumption | fits
 
 /-- Unfolding equation for `partitionProg`. -/
 theorem partitionProg_def (d : PartSetupArgs) : partitionProg d =
@@ -1313,7 +1200,6 @@ theorem partitionProg_def (d : PartSetupArgs) : partitionProg d =
               let b := setup.env.bufBase
               pure ⟨res.numComps, b + 6 * d.n, b + 9 * d.n, b + 14 * d.n + 6 * d.m,
                 res.mcLen, b + 14 * d.n + 10 * d.m, hRem.count, cc.compBase, cc.numComps⟩) := by
-  unfold partitionProg
   rfl
 
 /-- Unfolding equation for `partitionProgSafe`. -/
@@ -1335,8 +1221,6 @@ theorem partitionProgSafe_def (w : ℕ) (d : PartSetupArgs) (s : Memory.State) :
           Fits w (s₃.frontier + (4 * d.n + 4 * res.tLen + 1)) ∧
           ∀ j < res.tLen,
             s₃.mem (setup.env.bufBase + 10 * d.n + 4 * j) < d.n ∧
-            s₃.mem (setup.env.bufBase + 10 * d.n + 4 * j + 1) < d.n)) := by
-  unfold partitionProgSafe
-  rfl
+            s₃.mem (setup.env.bufBase + 10 * d.n + 4 * j + 1) < d.n)) := by rfl
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

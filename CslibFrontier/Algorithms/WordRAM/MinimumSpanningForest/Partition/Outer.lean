@@ -88,15 +88,13 @@ private abbrev edgeSlice {w n : ℕ} (L : PartLayout w n) (mem : ℕ → ℕ) (v
   ((List.finRange L.es.length).filter fun i =>
       decide (mem (L.bufBase + 14 * n + i.val) = v)).map fun i => L.es[i.val]'i.isLt
 
+open scoped PartLayout in
 /-- Modifications within `outerModSet L` leave all cells below `L.itemBase` unchanged. -/
 private theorem outerModSet_agree_below_itemBase {w n : ℕ} {L : PartLayout w n}
     {s₀ s : Memory.State} (hfr₀ : s₀.frontier = L.bufBase + (14 * n + 14 * L.es.length))
     (hmod : Memory.Modifies (outerModSet L) s₀ s) :
-    ∀ x < L.itemBase, s.mem x = s₀.mem x := fun x hx =>
-  have := L.hit_nd
-  have := L.hnd_buf
-  hmod.mem_eq_of_not_mem (by omega) fun hm => hm.elim
-    (fun hp => by have := L.inSHPool_lt_bufBase rfl rfl hp; omega) (by omega)
+    ∀ x < L.itemBase, s.mem x = s₀.mem x := fun x _ =>
+  hmod.mem_eq_of_not_mem (by grind) (by grind)
 
 /-- Extending the set of edges carrying flag `v` by a disjoint duplicate-free index list appends
 those edges up to permutation. -/

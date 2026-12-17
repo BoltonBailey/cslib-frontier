@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpStep
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -46,6 +45,7 @@ namespace Cslib.Algorithms.WordRAM.MinimumSpanningForest
 open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.Algorithms.Lean.Kruskal Cslib.Query.MinimumSpanningForest
 open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
+open scoped PartLayout
 
 /-! ## Three-Write Round Update Helper -/
 
@@ -55,35 +55,31 @@ open Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
     (Function.update (Function.update mem (bufBase + 3 * n + size) v) (bufBase + n + v) cid)
     (bufBase + 2 * n + v) size
 
+/-- Piecewise evaluation equation for `write3Mem`. -/
+@[scoped grind =]
+theorem write3Mem_apply (bufBase n size cid v : ℕ) (mem : ℕ → ℕ) (x : ℕ) :
+    write3Mem bufBase n size cid v mem x =
+      if x = bufBase + 2 * n + v then size
+      else if x = bufBase + n + v then cid
+      else if x = bufBase + 3 * n + size then v
+      else mem x := by
+  simp only [write3Mem, Function.update_apply]
+
 private theorem write3Mem_wf {w bufBase n size cid v : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hv : Fits w v) (hcid : Fits w cid) (hsz : Fits w size) :
-    Memory.WellFormed w ⟨write3Mem bufBase n size cid v s.mem, s.frontier⟩ := by
-  refine ⟨hwf.frontier_fits, fun a => ?_⟩
-  by_cases h1 : a = bufBase + 2 * n + v
-  · subst h1
-    update_simp [write3Mem]
-    exact hsz
-  · by_cases h2 : a = bufBase + n + v
-    · subst h2
-      update_simp [write3Mem]
-      exact hcid
-    · by_cases h3 : a = bufBase + 3 * n + size
-      · subst h3
-        update_simp [write3Mem]
-        exact hv
-      · update_simp [write3Mem]
-        exact hwf.mem_fits a
+    Memory.WellFormed w ⟨write3Mem bufBase n size cid v s.mem, s.frontier⟩ :=
+  ⟨hwf.frontier_fits, fun a => by grind [hwf.mem_fits a]⟩
 
 /-- `write3Mem` leaves every address other than the three written slots unchanged. -/
 theorem write3Mem_agree_outside {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
     (hx1 : x ≠ bufBase + 3 * n + size) (hx2 : x ≠ bufBase + n + v)
     (hx3 : x ≠ bufBase + 2 * n + v) : write3Mem bufBase n size cid v mem x = mem x := by
-  update_simp [write3Mem]
+  grind
 
 private theorem write3Mem_in_range {bufBase n size cid v x : ℕ} {mem : ℕ → ℕ}
     (hv_lt : v < n) (hsz_lt : size < n) (hmod : write3Mem bufBase n size cid v mem x ≠ mem x) :
-    bufBase + n ≤ x ∧ x < bufBase + 4 * n :=
-  by_contra fun _ => hmod (write3Mem_agree_outside (by omega) (by omega) (by omega))
+    bufBase + n ≤ x ∧ x < bufBase + 4 * n := by
+  grind
 
 /-! ## Dynamic-DJP Round Witness, Termination Rank, and Potential -/
 
@@ -224,15 +220,8 @@ theorem DjpWitness.agree_outside_mod
 
 private theorem djpWitness_agree_below_pool
     (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s) :
-    ∀ x < L.itemBase, s.mem x = s₀.mem x := by
-  have := L.hit_nd
-  have := L.hnd_buf
-  refine fun x hx => W.agree_outside_mod (fun h => ?_) (by omega) (by omega)
-  rcases PartLayout.inSHPool_bounds (h := L.emptySH ic0 nc0) h with ⟨h1, _⟩ | ⟨h1, _⟩
-  · dsimp only [PartLayout.emptySH] at h1
-    omega
-  · dsimp only [PartLayout.emptySH] at h1
-    omega
+    ∀ x < L.itemBase, s.mem x = s₀.mem x :=
+  fun _ _ => W.agree_outside_mod (by grind) (by grind) (by grind)
 
 /-- Preserves `HoldsUndirCSR` under any `DjpWitness`. -/
 theorem djpWitness_csr (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
@@ -250,19 +239,14 @@ theorem djpWitness_edges (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 
 theorem djpWitness_dead (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
     (hdead₀ : ∀ x < n, s₀.mem (L.bufBase + x) = dead0 x) :
     ∀ x < n, s.mem (L.bufBase + x) = dead0 x := fun x hx =>
-  (W.agree_outside_mod
-    (fun h => Nat.not_lt.mpr (Nat.le_add_right _ _) (L.inSHPool_lt_bufBase rfl rfl h).2)
-    (by omega) (by omega)).trans (hdead₀ x hx)
+  (W.agree_outside_mod (by grind) (by omega) (by omega)).trans (hdead₀ x hx)
 
 /-- Preserves `edgeState0` under any `DjpWitness`. -/
 theorem djpWitness_edgeState (W : DjpWitness L s₀ dead0 inCur0 edgeState0 cid ic0 nc0 tLen0 u a s)
     (hedge₀ : ∀ i < L.es.length, s₀.mem (L.bufBase + 14 * n + i) = edgeState0 i) :
-    ∀ i < L.es.length, s.mem (L.bufBase + 14 * n + i) = edgeState0 i := by
+    ∀ i < L.es.length, s.mem (L.bufBase + 14 * n + i) = edgeState0 i := fun i hi =>
   have := W.htlen_le
-  exact fun i hi =>
-    (W.agree_outside_mod
-      (fun h => Nat.not_lt.mpr (by omega) (L.inSHPool_lt_bufBase rfl rfl h).2)
-      (by omega) (by omega)).trans (hedge₀ i hi)
+  (W.agree_outside_mod (by grind) (by omega) (by omega)).trans (hedge₀ i hi)
 
 /-- A DJP round meets the dead vertices in no vertex when it stopped without hitting a previous
 component, and otherwise in exactly its last vertex. -/
@@ -291,18 +275,15 @@ theorem DjpWitness.liveVerts_iff
       (djpVertsList W.D)[j.val]'(by rw [djpVertsList_length, ← W.hsize]; exact j.isLt)
     k.val < liveCount ↔ dead0 (lift k).val = 0 := by
   intro liveCount lift
-  have hsz : a.size = W.D.numSteps + 1 := W.hsize
-  have hverts_in_Vi : ∀ j : Fin a.size, lift j ∈ W.D.treeVerts W.D.numSteps := fun j => by
-    dsimp only [lift]
-    rw [← mem_djpVertsList_iff]
-    exact List.getElem_mem (by rw [djpVertsList_length, ← hsz]; exact j.isLt)
-  have hlift_inj : Function.Injective lift := fun x y hxy =>
+  have hverts_in_Vi : ∀ j : Fin a.size, lift j ∈ W.D.treeVerts W.D.numSteps := fun j =>
+    (mem_djpVertsList_iff W.D _).mp (List.getElem_mem _)
+  have hlift_inj : Function.Injective lift := fun _ _ hxy =>
     Fin.ext ((djpVertsList_nodup W.D).getElem_inj_iff.mp hxy)
   by_cases hp0 : a.hitPrev = 0
   · simp only [liveCount, hp0, ↓reduceIte, k.isLt, true_iff]
     exact W.hno_hit hp0 _ (hverts_in_Vi k)
   obtain ⟨-, -, h1, hdead⟩ := W.hhit_prev hp0
-  have := k.isLt
+  have hsz := W.hsize
   have hlast : lift ⟨a.size - 1, by omega⟩ = W.D.vOut ⟨W.D.numSteps - 1, by omega⟩ := by
     simpa [lift, show a.size - 1 = W.D.numSteps - 1 + 1 by omega] using
       djpVertsList_getElem_succ W.D ⟨W.D.numSteps - 1, by omega⟩
@@ -319,33 +300,25 @@ theorem DjpWitness.size_add_one_le_and_tlen_lt
     (hhit0 : a.hitPrev = 0) {vOut : Fin n} (hvOut : vOut ∉ W.D.treeVerts W.D.numSteps) :
     a.size + 1 ≤ n ∧ a.tLen < n := by
   let deadSet : Finset (Fin n) := Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0
-  have hsz : a.size + 1 ≤ n := by
-    have hcard := Finset.card_insert_of_notMem hvOut
-    have hle := (Finset.card_le_univ (insert vOut (W.D.treeVerts W.D.numSteps))).trans_eq
-      (Fintype.card_fin n)
-    rw [hcard, djpVerts_card W.D W.D.numSteps le_rfl] at hle
-    have := W.hsize
-    omega
-  have htlen : a.tLen < n := by
-    have hcu := Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun x hxd hxt =>
-      (Finset.mem_filter.mp hxd).2 (W.hno_hit hhit0 x hxt) :
-      Disjoint deadSet (W.D.treeVerts W.D.numSteps))
-    rw [djpVerts_card W.D W.D.numSteps le_rfl] at hcu
-    have hle := (Finset.card_le_univ (deadSet ∪ W.D.treeVerts W.D.numSteps)).trans_eq
-      (Fintype.card_fin n)
-    dsimp only [deadSet] at hcu hle
-    have := W.htlen_dead
-    omega
-  exact ⟨hsz, htlen⟩
+  have h1 := (Finset.card_le_univ (insert vOut (W.D.treeVerts W.D.numSteps))).trans_eq
+    (Fintype.card_fin n)
+  rw [Finset.card_insert_of_notMem hvOut, djpVerts_card W.D W.D.numSteps le_rfl] at h1
+  have h2 := (Finset.card_le_univ (deadSet ∪ W.D.treeVerts W.D.numSteps)).trans_eq
+    (Fintype.card_fin n)
+  have hdisj : Disjoint deadSet (W.D.treeVerts W.D.numSteps) :=
+    Finset.disjoint_left.mpr fun x hxd hxt => by
+      simp only [deadSet, Finset.mem_filter, Finset.mem_univ, true_and] at hxd
+      exact hxd (W.hno_hit hhit0 x hxt)
+  rw [Finset.card_union_of_disjoint hdisj, djpVerts_card W.D W.D.numSteps le_rfl] at h2
+  grind [W.hsize, W.htlen_dead]
 
 /-! ## Shared Step Plumbing and Framing Helpers -/
 
 /-- `remDeg` reads only CSR offsets, which lie below the Soft-Heap pool. -/
 theorem remDeg_eq_of_agree_below {w n : ℕ} (L : PartLayout w n) {m₁ m₂ : ℕ → ℕ}
     (h : ∀ x < L.itemBase, m₂ x = m₁ x) (S : Finset (Fin n)) :
-    remDeg n L.offBase m₂ S = remDeg n L.offBase m₁ S := by
-  have := L.csr_lt_itemBase
-  exact remDeg_congr S fun _ _ => h _ (by omega)
+    remDeg n L.offBase m₂ S = remDeg n L.offBase m₁ S :=
+  remDeg_congr S fun _ _ => h _ (by grind)
 
 /-- `write3Mem` leaves `[0, L.itemBase)` unchanged and preserves `SHInv`. -/
 theorem write3Mem_frame {w n ic0 nc0 sz cid v : ℕ} {L : PartLayout w n}
@@ -356,14 +329,10 @@ theorem write3Mem_frame {w n ic0 nc0 sz cid v : ℕ} {L : PartLayout w n}
     (hfr : s'.frontier = s.frontier) (hagree : ∀ x < L.bufBase, s'.mem x = s.mem x) :
     let t : Memory.State := ⟨write3Mem L.bufBase n sz cid v s'.mem, s'.frontier⟩
     (∀ x < L.itemBase, t.mem x = s.mem x) ∧
-    SHInv w ic0 nc0 (2 * L.es.length) (4 * L.es.length) h roots created t := by
-  have hbelow : ∀ x < L.bufBase, write3Mem L.bufBase n sz cid v s'.mem x = s.mem x :=
-    fun x hx => (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans (hagree x hx)
-  have := L.hit_nd
-  have := L.hnd_buf
-  exact ⟨fun x hx => hbelow x (by omega),
+    SHInv w ic0 nc0 (2 * L.es.length) (4 * L.es.length) h roots created t :=
+  ⟨fun x hx => by grind,
     hsh.congr_outside (write3Mem_wf hwf' (by fits [L.hfit_end]) hcid (by fits [L.hfit_end]))
-      hfr fun a' ha' => hbelow a' (L.inSHPool_lt_bufBase hib hnb ha').2⟩
+      hfr fun a' ha' => by grind⟩
 
 /-- Address range modified by a DJP step relative to pre-round state `s₀`. -/
 abbrev DjpModRange {w n : ℕ} (L : PartLayout w n) (ic0 nc0 tLen0 sz x : ℕ) : Prop :=
@@ -421,9 +390,8 @@ theorem djp_inCur_transport {n bufBase cid : ℕ} {inCur0 : ℕ → ℕ}
       ∃ k < sz, s'.mem (bufBase + 3 * n + k) = x.val ∧ s'.mem (bufBase + 2 * n + x.val) = k) ∧
     (∀ x : Fin n, x ∉ S → s'.mem (bufBase + n + x.val) = inCur0 x.val) :=
   ⟨fun x hx => by
-    rcases hin x hx with ⟨h1, k, hk, h2, h3⟩
-    exact ⟨(hagree _ (by omega) (by omega)).trans h1, k, hk,
-      (hagree _ (by omega) (by omega)).trans h2, (hagree _ (by omega) (by omega)).trans h3⟩,
+    rcases hin x hx with ⟨_, k, hk, _, _⟩
+    exact ⟨by grind, k, hk, by grind, by grind⟩,
    fun x hx => (hagree _ (by omega) (by omega)).trans (hout x hx)⟩
 
 /-- Composes `DjpModRange` with a subsequent Soft-Heap pool modification. -/
@@ -432,10 +400,9 @@ theorem inSHPool_mod_trans {w n ic₀ nc₀ tLen₀ sz' : ℕ} {L : PartLayout w
     (hnb : h₀.nodeBase = L.nodeBase)
     (hs : ∀ x, s.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x)
     (hs' : ∀ x, s'.mem x ≠ s.mem x → InSHPool ic₀ nc₀ (2 * L.es.length) (4 * L.es.length) h₀ x) :
-    ∀ x, s'.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x := fun x hx => by
-  by_cases hdiff : s'.mem x = s.mem x
-  · exact hs x (hdiff ▸ hx)
-  · exact .inl (by simpa only [InSHPool, PartLayout.emptySH, hib, hnb] using hs' x hdiff)
+    ∀ x, s'.mem x ≠ s₀.mem x → DjpModRange L ic₀ nc₀ tLen₀ sz' x := fun x hx =>
+  if h : s'.mem x = s.mem x then hs x (h ▸ hx)
+  else .inl ((L.inSHPool_emptySH hib hnb).mp (hs' x h))
 
 /-- Updates `inCur`/`localIdx`/`compVerts` invariants when `write3Mem` inserts `vNew ∉ S`. -/
 theorem write3Mem_incur {n bufBase sz cid : ℕ} {inCur0 : ℕ → ℕ}
@@ -447,19 +414,15 @@ theorem write3Mem_incur {n bufBase sz cid : ℕ} {inCur0 : ℕ → ℕ}
     (∀ x : Fin n, x ∈ insert vNew S → m' (bufBase + n + x.val) = cid ∧
       ∃ k < sz + 1, m' (bufBase + 3 * n + k) = x.val ∧ m' (bufBase + 2 * n + x.val) = k) ∧
     (∀ x : Fin n, x ∉ insert vNew S → m' (bufBase + n + x.val) = inCur0 x.val) := by
-  intro m'
   refine ⟨fun x hx => ?_, fun x hx => ?_⟩
   · rcases Finset.mem_insert.mp hx with rfl | hx_old
-    · refine ⟨by update_simp [m', write3Mem], sz, Nat.lt_succ_self _,
-        by update_simp [m', write3Mem], by update_simp [m', write3Mem]⟩
-    · rcases hin x hx_old with ⟨h1, k, hk, h2, h3⟩
+    · exact ⟨by grind, sz, by omega, by grind, by grind⟩
+    · rcases hin x hx_old with ⟨_, k, hk, _, _⟩
       have hne : x.val ≠ vNew.val := fun h => hv_not (Fin.ext h ▸ hx_old)
-      refine ⟨(write3Mem_agree_outside (by omega) (by omega) (by omega)).trans h1, k,
-        Nat.lt_succ_of_lt hk, (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans h2,
-        (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans h3⟩
+      exact ⟨by grind, k, Nat.lt_succ_of_lt hk, by grind, by grind⟩
   · rw [Finset.mem_insert, not_or] at hx
     have hne : x.val ≠ vNew.val := fun h => hx.1 (Fin.ext h)
-    exact (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans (hout x hx.2)
+    grind [hout x hx.2]
 
 /-- An edge with neither endpoint in `S` that crosses `insert vOut S` is incident to `vOut` with
 its other endpoint outside `insert vOut S`. -/
@@ -496,12 +459,10 @@ theorem djpPot_rank_step {a' : PartDjpState} {s' : Memory.State}
         djpPot W + (totalPhi partRankThreshold roots₁ - totalPhi partRankThreshold W.roots) ∧
       djpRank W' < djpRank W := by
   have h10 : (if a'.cont = 0 then (0 : ℚ) else 10) ≤ 10 := by split_ifs <;> norm_num
-  refine ⟨?_, ?_⟩
-  · dsimp only [djpPot]
-    simp only [hcont, ↓reduceIte]
-    cast_linarith
-  · dsimp only [djpRank]
-    split_ifs <;> omega
+  refine ⟨?_, by grind [djpRank]⟩
+  dsimp only [djpPot]
+  simp only [hcont, ↓reduceIte]
+  cast_linarith
 
 /-- Packages the three-write singleton initialization state `s₁` at `u` before optional root
 expansion in `partRoundInit`. -/
@@ -532,18 +493,16 @@ theorem write3Mem_init_singleton {w n : ℕ} (L : PartLayout w n)
         (L.bufBase + 3 * n) u.val) (L.bufBase + n + u.val) cid)
         (L.bufBase + 2 * n + u.val) 0, s₀.frontier⟩ = s₁ := by
   intro s₁
-  have hn_pos := L.hn_pos
-  obtain ⟨hs1_below, hs1_sh⟩ := write3Mem_frame (sz := 0) hsh₀ hib₀ hnb₀ hsh₀.wf u.isLt hn_pos
+  obtain ⟨hs1_below, hs1_sh⟩ := write3Mem_frame (sz := 0) hsh₀ hib₀ hnb₀ hsh₀.wf u.isLt L.hn_pos
     hcid_fit rfl fun _ _ => rfl
   have ⟨hs1_in, hs1_out⟩ := write3Mem_incur (cid := cid) (inCur0 := inCur0)
-    (mem := s₀.mem) (S := ∅) (Finset.notMem_empty u) hn_pos (fun _ h => by simp at h)
+    (mem := s₀.mem) (S := ∅) (Finset.notMem_empty u) L.hn_pos (fun _ h => by simp at h)
     fun x _ => hincur₀ x.val x.isLt
   refine ⟨hs1_sh, (L.congr_below_itemBase hs1_below).1 hin₀,
     (L.congr_below_itemBase hs1_below).2 hcsr₀,
-    fun i hi => (write3Mem_agree_outside (by omega) (by omega) (by omega)).trans (hedge₀ i hi),
-    fun _ hx => write3Mem_in_range u.isLt hn_pos hx, ?_,
-    fun k hk => by update_simp [s₁, write3Mem], by simpa using hs1_in, by simpa using hs1_out,
-    by simp [s₁, write3Mem]⟩
+    fun i hi => by grind [hedge₀ i hi],
+    fun _ hx => write3Mem_in_range u.isLt L.hn_pos hx, ?_,
+    fun k hk => by grind, by simpa using hs1_in, by simpa using hs1_out, by simp [s₁, write3Mem]⟩
   rw [← remDeg_eq_of_agree_below L hs1_below,
     show Finset.univ.filter (fun x : Fin n => dead0 x.val ≠ 0) ∪ {u} =
       insert u (Finset.univ.filter fun x : Fin n => dead0 x.val ≠ 0) by
