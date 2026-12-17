@@ -31,12 +31,23 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
 * `Cslib.Crypto.Protocols.UC.pairEmb`, `Cslib.Crypto.Protocols.UC.pairIndex`,
   `Cslib.Crypto.Protocols.UC.pairCorrupt`: injective party embedding `Fin 2 ↪ Fin n`, its partial
   inverse on `Fin n`, and corruption-set restriction.
+* `Cslib.Crypto.Protocols.UC.pairList`, `Cslib.Crypto.Protocols.UC.pairCount`,
+  `Cslib.Crypto.Protocols.UC.pairAt`, `Cslib.Crypto.Protocols.UC.pair0`,
+  `Cslib.Crypto.Protocols.UC.pair1`, `Cslib.Crypto.Protocols.UC.orderedPair`,
+  `Cslib.Crypto.Protocols.UC.findPair`, `Cslib.Crypto.Protocols.UC.pairRoleOf`: canonical
+  indexing of unordered pairs `{p₀, p₁}` (`p₀ < p₁`) in `Fin n`.
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair`: lift a two-party `Protocol` onto `(p0, p1)`.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.embedPair`: lift a two-party `IdealFunctionality`
   onto `(p0, p1)`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.pairEmb_of_pairIndex_eq_some`,
+  `Cslib.Crypto.Protocols.UC.pair0_lt_pair1`, `Cslib.Crypto.Protocols.UC.pairEmb_findPair_self`,
+  `Cslib.Crypto.Protocols.UC.pairEmb_findPair_other`, `Cslib.Crypto.Protocols.UC.findPair_comm`,
+  `Cslib.Crypto.Protocols.UC.findPair_of_pairEmb`,
+  `Cslib.Crypto.Protocols.UC.pairIndex_findPair_self`: partial-inverse recovery and
+  unordered-pair indexing soundness and symmetry laws.
 * `Cslib.Crypto.Protocols.UC.IdealFunctionality.toProtocol_embedPair`: `embedPair` commutes with
   `IdealFunctionality.toProtocol`.
 * `Cslib.Crypto.Protocols.UC.Protocol.embedPair_handle_inl_of_ne`: inert parties (`i ≠ p0`,
@@ -114,7 +125,9 @@ theorem pairIndex_of_ne {n : ℕ} {p0 p1 i : Fin n} (hne : p0 ≠ p1) (h0 : i �
     pairIndex p0 p1 hne i = none := by
   simp [pairIndex, h0, h1]
 
-private theorem pairEmb_of_pairIndex_eq_some {n : ℕ} {p0 p1 i : Fin n} {hne : p0 ≠ p1} {j : Fin 2}
+/-- Partial-inverse recovery: if `pairIndex p0 p1 hne i = some j`, then `pairEmb p0 p1 hne j = i`.
+-/
+theorem pairEmb_of_pairIndex_eq_some {n : ℕ} {p0 p1 i : Fin n} {hne : p0 ≠ p1} {j : Fin 2}
     (h : pairIndex p0 p1 hne i = some j) : pairEmb p0 p1 hne j = i := by
   dsimp only [pairIndex] at h
   split_ifs at h with h0 h1
@@ -122,6 +135,157 @@ private theorem pairEmb_of_pairIndex_eq_some {n : ℕ} {p0 p1 i : Fin n} {hne : 
     exact h0.symm
   · cases h
     exact h1.symm
+
+/-! ### Unordered-pair indexing over `Fin n` -/
+
+/-- Canonical duplicate-free list of all strictly ordered pairs `(i, j)` with `i < j` in `Fin n`. -/
+@[expose] def pairList (n : ℕ) : List (Fin n × Fin n) :=
+  (List.finRange n).flatMap fun i =>
+    ((List.finRange n).filter fun j => decide (i < j)).map fun j => (i, j)
+
+/-- Number of unordered pairs of distinct parties among `n` parties. -/
+@[expose] def pairCount (n : ℕ) : ℕ := (pairList n).length
+
+/-- The strictly ordered pair `(p₀, p₁)` at session index `e : Fin (pairCount n)`. -/
+@[expose] def pairAt {n : ℕ} (e : Fin (pairCount n)) : Fin n × Fin n :=
+  (pairList n)[e.val]'e.isLt
+
+/-- First (smaller) endpoint of pairwise session `e`. -/
+@[expose] def pair0 {n : ℕ} (e : Fin (pairCount n)) : Fin n := (pairAt e).1
+
+/-- Second (larger) endpoint of pairwise session `e`. -/
+@[expose] def pair1 {n : ℕ} (e : Fin (pairCount n)) : Fin n := (pairAt e).2
+
+/-- Membership in `pairList n` is equivalent to `p.1 < p.2`. -/
+theorem mem_pairList_iff {n : ℕ} (p : Fin n × Fin n) : p ∈ pairList n ↔ p.1 < p.2 := by
+  simp only [pairList, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
+    List.mem_filter, decide_eq_true_eq]
+  constructor
+  · rintro ⟨i, j, hij, h⟩
+    cases h
+    exact hij
+  · intro h
+    exact ⟨p.1, p.2, h, Prod.mk.eta⟩
+
+/-- `pairList n` has no duplicate pairs. -/
+theorem pairList_nodup (n : ℕ) : (pairList n).Nodup := by
+  refine List.nodup_flatMap.mpr ⟨fun i _ => ?_, ?_⟩
+  · exact ((List.nodup_finRange n).filter _).map fun _ _ h => (Prod.mk.inj h).2
+  · refine (List.nodup_finRange n).imp_of_mem fun {i j} _ _ hij => ?_
+    intro x hxi hxj
+    simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and] at hxi hxj
+    rcases hxi with ⟨_, _, rfl⟩
+    rcases hxj with ⟨_, _, h⟩
+    exact hij (Prod.mk.inj h).1.symm
+
+/-- Every pairwise session `e` has `pair0 e < pair1 e`. -/
+theorem pair0_lt_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e < pair1 e :=
+  (mem_pairList_iff (pairAt e)).mp (List.getElem_mem e.isLt)
+
+/-- Every pairwise session `e` connects two distinct parties (`pair0 e ≠ pair1 e`). -/
+theorem pair0_ne_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e ≠ pair1 e :=
+  ne_of_lt (pair0_lt_pair1 e)
+
+/-- Distinct session indices name distinct ordered pairs. -/
+theorem pairAt_injective {n : ℕ} : Function.Injective (@pairAt n) := fun _ _ h =>
+  (List.nodup_iff_injective_getElem.mp (pairList_nodup n)) h
+
+/-- Canonical ordered pair `(min i j, max i j)` for two distinct parties `i ≠ j`. -/
+@[expose] def orderedPair {n : ℕ} (i j : Fin n) : Fin n × Fin n :=
+  if i < j then (i, j) else (j, i)
+
+/-- Ordered pairs of distinct parties belong to `pairList n`. -/
+theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    orderedPair i j ∈ pairList n := by
+  rw [mem_pairList_iff]
+  dsimp only [orderedPair]
+  split_ifs with h
+  · exact h
+  · exact lt_of_le_of_ne (le_of_not_gt h) hne.symm
+
+/-- Unique pairwise session index connecting two distinct parties `i ≠ j`. -/
+@[expose] def findPair {n : ℕ} (i j : Fin n) (hne : i ≠ j) : Fin (pairCount n) :=
+  ⟨(pairList n).idxOf (orderedPair i j),
+    List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne)⟩
+
+/-- Two-party role (`0` or `1`) played by `i` in the pairwise session between `i` and `j`. -/
+@[expose] def pairRoleOf {n : ℕ} (i j : Fin n) : Fin 2 :=
+  if i < j then 0 else 1
+
+/-- `pairAt (findPair i j hne)` recovers `orderedPair i j`. -/
+theorem pairAt_findPair {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    pairAt (findPair i j hne) = orderedPair i j :=
+  List.getElem_idxOf (List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne))
+
+/-- Swapping the two distinct parties selects the same pairwise session. -/
+theorem findPair_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    findPair j i hne.symm = findPair i j hne := by
+  apply pairAt_injective
+  rw [pairAt_findPair, pairAt_findPair]
+  dsimp only [orderedPair]
+  by_cases h : i < j
+  · simp [h, not_lt.mpr (le_of_lt h)]
+  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
+    simp [h, hji]
+
+/-- Swapping `i` and `j` flips `pairRoleOf`. -/
+theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    pairRoleOf j i = 1 - pairRoleOf i j := by
+  dsimp only [pairRoleOf]
+  by_cases h : i < j
+  · simp [h, not_lt.mpr (le_of_lt h)]
+  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
+    simp [h, hji]
+
+/-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
+theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    let e := findPair i j hne
+    pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pairRoleOf i j) = i := by
+  intro e
+  have hat : pairAt e = orderedPair i j := pairAt_findPair hne
+  have h0 : pair0 e = (orderedPair i j).1 := congrArg Prod.fst hat
+  have h1 : pair1 e = (orderedPair i j).2 := congrArg Prod.snd hat
+  dsimp only [pairRoleOf]
+  split_ifs with h
+  · exact h0.trans (congrArg Prod.fst (ite_eq_left h))
+  · exact h1.trans (congrArg Prod.snd (ite_eq_right h))
+
+/-- `pairEmb` on `findPair i j hne` maps `1 - pairRoleOf i j` to `j`. -/
+theorem pairEmb_findPair_other {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    let e := findPair i j hne
+    pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - pairRoleOf i j) = j := by
+  simpa only [findPair_comm hne, pairRoleOf_comm hne] using pairEmb_findPair_self hne.symm
+
+/-- `pairIndex` on `findPair i j hne` maps `i` to `some (pairRoleOf i j)`. -/
+theorem pairIndex_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
+    pairIndex (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
+      (pair0_ne_pair1 (findPair i j hne)) i = some (pairRoleOf i j) := by
+  have h := pairIndex_pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
+    (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j)
+  have hself : pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
+      (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j) = i :=
+    pairEmb_findPair_self hne
+  rwa [hself] at h
+
+/-- Recovering `e` from its endpoints `(pair0 e, pair1 e)`. -/
+theorem findPair_pair0_pair1 {n : ℕ} (e : Fin (pairCount n)) :
+    findPair (pair0 e) (pair1 e) (pair0_ne_pair1 e) = e := by
+  apply pairAt_injective
+  rw [pairAt_findPair, orderedPair, ite_eq_left (pair0_lt_pair1 e)]
+  rfl
+
+/-- Recovering `(e, role)` from the embedded pair endpoints of `e`. -/
+theorem findPair_of_pairEmb {n : ℕ} (e : Fin (pairCount n)) (role : Fin 2) :
+    let i := pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) role
+    let j := pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role)
+    ∃ hne : i ≠ j, findPair i j hne = e ∧ pairRoleOf i j = role := by
+  fin_cases role
+  · refine ⟨pair0_ne_pair1 e, findPair_pair0_pair1 e, ?_⟩
+    simp [pairRoleOf, pair0_lt_pair1 e]
+  · refine ⟨(pair0_ne_pair1 e).symm, ?_, ?_⟩
+    · change findPair (pair1 e) (pair0 e) (pair0_ne_pair1 e).symm = e
+      exact (findPair_comm (pair0_ne_pair1 e)).trans (findPair_pair0_pair1 e)
+    · simp [pairRoleOf, not_lt.mpr (le_of_lt (pair0_lt_pair1 e))]
 
 /-! ### Protocol and ideal-functionality pairwise lifting -/
 

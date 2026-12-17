@@ -3948,6 +3948,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrizatio
 public import CslibFrontier.Languages.Probabilistic.Plurality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ReadInput
 public import CslibFrontier.Computability.Distributed.Byzantine.RecursiveOralMessages
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHCom
 public import CslibFrontier.Foundations.Data.Nat.Log2
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionCuts
 public import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
@@ -6974,6 +6975,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refu
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Concrete
 public import CslibFrontier.Probability.PoissonBinomial.Reflection
 public import CslibFrontier.Probability.Forking
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocol
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Interfaces
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Sublinear

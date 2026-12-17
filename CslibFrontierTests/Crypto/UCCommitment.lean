@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -1167,7 +1168,7 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteCommitment
 
 /-!
-## Concrete UC tests for `fHCom`, `fHCom2`, and `fHComAnd`
+## Concrete UC tests for `fHCom`, `fHCom2`, `fHComAnd`, and `fMultiHCom`
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
@@ -1227,5 +1228,50 @@ example (sender : Fin 2)
   ⟨fHComAnd_andSound_succWithin sender (fun _ => 3) A C _,
    not_brokenAndHCom_andSound_succWithin_of_lt sender (cap := fun _ => 3) (κ := 0)
      (by decide) (ε := fun _ _ => 1 / 2) (by norm_num)⟩
+
+/-- Boundary pair counts (`n = 0, 1, 2, 3`) for unordered-pair session indexing. -/
+private example :
+    pairCount 0 = 0 ∧ pairCount 1 = 0 ∧ pairCount 2 = 1 ∧ pairCount 3 = 3 := by
+  decide
+
+/-- Concrete ideal `fMultiHCom` execution trace (`n = 3`) plus `n = 1` isolated-party boundary. -/
+private example :
+    (let s0 : MultiHComState 3 := MultiHComState.init 3 2
+     let s1 := (s0.stepInput 0 (.commit 0 true)).2
+     let s2 := (s1.stepInput 0 (.commit 1 false)).2
+     let s3 := (s2.stepBackdoor (.deliverCommit 0 0 2)).2
+     let r2Com := (s3.stepInput 2 (.queryCommit 0 0)).1
+     let s4 := (s3.stepInput 0 (.openLin [0, 1])).2
+     let s5 := (s4.stepBackdoor (.deliverOpen 0 [0, 1] 2)).2
+     let r2Open := (s5.stepInput 2 (.queryOpen 0 [0, 1])).1
+     let s6 := (s5.stepBackdoor (.abort 0)).2
+     let r1Com := (s6.stepInput 1 (.queryCommit 0 0)).1
+     let r2OpenAfterAbort := (s6.stepInput 2 (.queryOpen 0 [0, 1])).1
+     (s2.bank 0).allCommitted [0, 1] = true ∧
+       r2Com = some (.committed 0 0) ∧
+       r2Open = some (.openedLin 0 [0, 1] true) ∧
+       r1Com = some .aborted ∧
+       r2OpenAfterAbort = some (.openedLin 0 [0, 1] true)) ∧
+    (let u0 : MultiHComState 1 := MultiHComState.init 1 1
+     (u0.stepInput 0 (.queryCommit 0 0)).1 = none ∧
+       (u0.stepInput 0 (.queryOpen 0 [0])).1 = none ∧
+       (u0.stepBackdoor (.deliverCommit 0 0 0)).2 = u0) := by
+  refine ⟨?_, ?_⟩
+  · decide
+  · refine ⟨rfl, rfl, rfl⟩
+
+/-- Concrete `allAckMask`, `canDeliverCommit`, and `extractPairOpened` boundary checks (`κ = 0`). -/
+private example :
+    (let vk : VerKey 3 := ⟨1, ⟨0, 0, 2, 0⟩⟩
+     let pub0 : MultiHComPubState 3 := {}
+     let pub1 := (((pub0.setAckMask vk).setAckMask ⟨2, ⟨0, 0, 2, 0⟩⟩).setAckMask
+       ⟨1, ⟨0, 0, 1, 0⟩⟩).setAckMask ⟨2, ⟨0, 0, 1, 0⟩⟩
+     let pub2 := ((((pub1.setChallenge ⟨0, 0, 1, 0⟩ false).setResponse ⟨0, 0, 1, 0⟩ true).setVer
+       ⟨1, ⟨0, 0, 1, 0⟩⟩).setVer ⟨2, ⟨0, 0, 1, 0⟩⟩).setVer vk |>.setVer ⟨2, ⟨0, 0, 2, 0⟩⟩
+     allAckMask pub1 ⟨0, 0, 2, 0⟩ = true ∧
+       canDeliverCommit 0 pub2 0 0 = true ∧
+       extractPairOpened [0, 3] (some (.openedLin [0, 3] true)) = some true ∧
+       extractPairOpened [0, 3] (some (.openedLin [0] true)) = none) := by
+  decide
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
