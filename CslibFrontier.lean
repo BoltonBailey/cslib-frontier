@@ -10002,6 +10002,7 @@ public import CslibFrontier.Tactic.Space
 public import CslibFrontier.Probability.StatisticalDistance.XOR
 public import CslibFrontier.Crypto.Computational.Homomorphic.Layered.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayProviders
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EvaluationCircuit
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.Graph.DirectedCycle
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
