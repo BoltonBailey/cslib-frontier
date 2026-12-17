@@ -16920,6 +16920,7 @@ public import CslibFrontier.Foundations.Combinatorics.HalfShareDesign
 public import CslibFrontier.Computability.Circuit.Monotone.Tardos.Separation
 public import CslibFrontier.Computability.Circuit.Local
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.RewriteGadget
+public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
 public import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OOptionPrimitives
 public import CslibFrontier.Foundations.Combinatorics.NoMonochromaticRectangle
