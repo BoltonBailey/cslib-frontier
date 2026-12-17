@@ -100,13 +100,11 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
   classical
   refine ⟨dirDeriv_isHomogeneous hP.isHomogeneous w,
     dirDeriv_isNonnegCoeff hP.coeff_nonneg (fun i => (hw i).le), ?_, ?_⟩
-  · -- Part 1: M-convexity of `(dirDeriv w P).support` (union of coordinate shifts of `P.support`).
+  · -- Part 1: M-convexity of the downward shadow `{γ | ∃ k, γ + e_k ∈ P.support}`.
     have hmem : ∀ γ : σ →₀ ℕ,
         γ ∈ (dirDeriv w P).support ↔ ∃ k : σ, γ + Finsupp.single k (1 : ℕ) ∈ P.support := by
       intro γ
-      rw [MvPolynomial.mem_support_iff]
-      unfold dirDeriv
-      rw [MvPolynomial.coeff_sum]
+      rw [MvPolynomial.mem_support_iff, dirDeriv, MvPolynomial.coeff_sum]
       have hterm_nn : ∀ k ∈ Finset.univ,
           0 ≤ (MvPolynomial.C (w k) * MvPolynomial.pderiv k P).coeff γ := fun k _ => by
         rw [MvPolynomial.coeff_C_mul]
@@ -115,212 +113,136 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
       · intro hne
         by_contra hall
         push Not at hall
-        apply hne
-        refine Finset.sum_eq_zero fun k _ => ?_
-        rw [MvPolynomial.coeff_C_mul, MvPolynomial.coeff_pderiv,
-          MvPolynomial.notMem_support_iff.mp (hall k), zero_mul, mul_zero]
+        exact hne <| Finset.sum_eq_zero fun k _ => by
+          rw [MvPolynomial.coeff_C_mul, MvPolynomial.coeff_pderiv,
+            MvPolynomial.notMem_support_iff.mp (hall k), zero_mul, mul_zero]
       · rintro ⟨k, hk⟩ hsum0
         have htk := (Finset.sum_eq_zero_iff_of_nonneg hterm_nn).mp hsum0 k (Finset.mem_univ k)
         rw [MvPolynomial.coeff_C_mul, MvPolynomial.coeff_pderiv] at htk
         have hpos : ((γ k : ℝ) + 1) ≠ 0 := by positivity
-        have hc0 : P.coeff (γ + Finsupp.single k (1 : ℕ)) = 0 :=
+        exact MvPolynomial.mem_support_iff.mp hk <|
           (mul_eq_zero.mp ((mul_eq_zero.mp htk).resolve_left (hw k).ne')).resolve_right hpos
-        exact (MvPolynomial.mem_support_iff.mp hk) hc0
     intro α hα β hβ i hi
     obtain ⟨k₁, hα'⟩ := (hmem α).mp hα
     obtain ⟨k₂, hβ'⟩ := (hmem β).mp hβ
     set α' := α + Finsupp.single k₁ (1 : ℕ)
     set β' := β + Finsupp.single k₂ (1 : ℕ)
-    have hadd_comm_sub : ∀ (μ : σ →₀ ℕ) (a b c : σ), 0 < μ a →
+    have hshift : ∀ (μ : σ →₀ ℕ) (a b c : σ), 0 < μ a →
         (μ - Finsupp.single a (1 : ℕ) + Finsupp.single b (1 : ℕ)) + Finsupp.single c (1 : ℕ) =
         (μ + Finsupp.single c (1 : ℕ)) - Finsupp.single a (1 : ℕ) + Finsupp.single b (1 : ℕ) := by
       intro μ a b c hμa
       ext m
-      simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-        Finsupp.single_apply]
-      by_cases hma : m = a
-      · subst hma
-        simp only [↓reduceIte]
-        omega
-      · simp only [hma, ↓reduceIte, Nat.sub_zero]
-        omega
-    by_cases hik₂ : i = k₂
-    · rcases hik₂ with rfl
-      by_cases hlt : β i + 1 < α' i
-      · have hi' : β' i < α' i := by
-          simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
-          omega
-        obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' i hi'
-        have hji : j ≠ i := fun h => by
-          subst h
-          omega
-        have hj : α j < β j := by
-          simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-            hji, ↓reduceIte, add_zero] at hj'
-          omega
-        refine ⟨j, hj, (hmem _).mpr ⟨k₁, ?_⟩⟩
-        rw [hadd_comm_sub α i j k₁ (by omega)]
+      simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+      split_ifs <;> subst_vars <;> omega
+    by_cases hi' : β' i < α' i
+    · obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' i hi'
+      by_cases hj : α j < β j
+      · refine ⟨j, hj, (hmem _).mpr ⟨k₁, ?_⟩⟩
+        rw [hshift α i j k₁ (by omega)]
         exact hstep
-      · have hαi_eq : α i = β i + 1 := by
-          simp only [α', FunLike.coe_add, Pi.add_apply] at hlt
+      · -- `α' j < β' j` with `β j ≤ α j` forces `j = k₂`, `α k₂ = β k₂`, `k₁ ≠ k₂`, `i ≠ k₂`.
+        have hjk₂ : j = k₂ := by
+          by_contra hne
+          simp only [α', β', add_apply, Finsupp.single_apply] at hj'
+          split_ifs at hj' <;> subst_vars <;> omega
+        subst hjk₂
+        have hk₁j : k₁ ≠ j := by
+          rintro rfl
+          simp only [α', β', add_apply, Finsupp.single_eq_same] at hj'
           omega
-        have hk₁i : k₁ ≠ i := by
-          intro h
-          subst h
-          simp only [α', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hlt
+        have hij : i ≠ j := by
+          rintro rfl
           omega
-        by_cases hk₁_lt : α k₁ < β k₁
-        · refine ⟨k₁, hk₁_lt, (hmem _).mpr ⟨i, ?_⟩⟩
-          have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single k₁ (1 : ℕ) +
-              Finsupp.single i (1 : ℕ) = α' := by
+        set γ := α' - Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)
+        by_cases hk₁i : k₁ = i
+        · subst hk₁i
+          have hγ_eq : γ = α + Finsupp.single j (1 : ℕ) := by
             ext m
-            simp only [α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-              Finsupp.single_apply]
-            by_cases hmi : m = i
-            · rcases hmi with rfl
-              simp only [↓reduceIte]
-              omega
-            · simp only [hmi, ↓reduceIte, Nat.sub_zero, add_zero]
-          rw [hrew]
-          exact hα'
-        · have hk₁' : β' k₁ < α' k₁ := by
-            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-              ↓reduceIte, hk₁i, add_zero]
-            omega
-          obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' k₁ hk₁'
-          have hjk₁ : j ≠ k₁ := fun h => by
-            subst h
-            omega
-          have hji : j ≠ i := by
-            intro h
-            subst h
-            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-              ↓reduceIte, Ne.symm hk₁i, add_zero] at hj'
-            omega
-          have hj : α j < β j := by
-            simp only [α', β', add_apply, Finsupp.single_apply, hjk₁, hji,
-              ↓reduceIte, add_zero] at hj'
-            omega
-          refine ⟨j, hj, (hmem _).mpr ⟨i, ?_⟩⟩
-          convert hstep using 1
-          ext m
-          simp only [α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-            Finsupp.single_apply]
-          split_ifs <;> subst_vars <;> omega
-    · have hi' : β' i < α' i := by
-        simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-          hik₂, ↓reduceIte, add_zero]
-        omega
-      obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' i hi'
-      by_cases hjk₂ : j ≠ k₂
-      · have hj : α j < β j := by
-          simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-            hjk₂, ↓reduceIte, add_zero] at hj'
-          omega
-        refine ⟨j, hj, (hmem _).mpr ⟨k₁, ?_⟩⟩
-        rw [hadd_comm_sub α i j k₁ (by omega)]
-        exact hstep
-      · push Not at hjk₂
-        rcases hjk₂ with rfl
-        by_cases hlt_k₂ : α j < β j
-        · refine ⟨j, hlt_k₂, (hmem _).mpr ⟨k₁, ?_⟩⟩
-          rw [hadd_comm_sub α i j k₁ (by omega)]
-          exact hstep
-        · have hαk₂_eq : α j = β j := by
-            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
-            omega
-          have hk₁k₂ : k₁ ≠ j := by
-            intro h
-            subst h
-            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
-            omega
-          set γ := α' - Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)
-          by_cases hk₁i : k₁ = i
-          · rcases hk₁i with rfl
-            have hγ_eq : γ = α + Finsupp.single j (1 : ℕ) := by
+            simp only [γ, α', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+            split_ifs <;> subst_vars <;> omega
+          have hiγ : β' k₁ < γ k₁ := by
+            simp only [hγ_eq, β', add_apply, Finsupp.single_apply]
+            split_ifs <;> subst_vars <;> omega
+          obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hiγ
+          have hj₂ : α j₂ < β j₂ := by
+            simp only [hγ_eq, β', add_apply, Finsupp.single_apply] at hj₂'
+            split_ifs at hj₂' <;> omega
+          refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
+          rw [hshift α k₁ j₂ j (by omega), ← hγ_eq]
+          exact hstep2
+        · by_cases hk₁_lt : α k₁ < β k₁
+          · refine ⟨k₁, hk₁_lt, (hmem _).mpr ⟨j, ?_⟩⟩
+            have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single k₁ (1 : ℕ) +
+                Finsupp.single j (1 : ℕ) = γ := by
               ext m
-              simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-                Finsupp.single_apply]
-              by_cases hmi : m = k₁
-              · rcases hmi with rfl
-                simp only [↓reduceIte]
-                omega
-              · simp only [hmi, ↓reduceIte, add_zero, Nat.sub_zero]
-            have hiγ : β' k₁ < γ k₁ := by
-              rw [hγ_eq]
-              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-                hik₂, ↓reduceIte, add_zero]
-              omega
-            obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hiγ
-            have hj₂k₂ : j₂ ≠ j := by
-              intro h
-              subst h
-              rw [hγ_eq] at hj₂'
-              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj₂'
-              omega
+              simp only [γ, α', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> omega
+            rwa [hrew]
+          · have hk₁γ : β' k₁ < γ k₁ := by
+              simp only [γ, α', β', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> first | exact absurd rfl hk₁j | omega
+            obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hk₁γ
             have hj₂ : α j₂ < β j₂ := by
-              rw [hγ_eq] at hj₂'
-              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
-                hj₂k₂, ↓reduceIte, add_zero] at hj₂'
-              exact hj₂'
-            refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
-            rw [hadd_comm_sub α k₁ j₂ j (by omega), ← hγ_eq]
-            exact hstep2
-          · by_cases hk₁_lt : α k₁ < β k₁
-            · refine ⟨k₁, hk₁_lt, (hmem _).mpr ⟨j, ?_⟩⟩
-              have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single k₁ (1 : ℕ) +
-                  Finsupp.single j (1 : ℕ) = γ := by
-                rw [hadd_comm_sub α i k₁ j (by omega)]
-                ext m
-                simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-                  Finsupp.single_apply]
-                by_cases hmi : m = i
-                · rcases hmi with rfl
-                  simp only [↓reduceIte, Ne.symm hk₁i, hik₂]
-                · simp only [hmi, ↓reduceIte, Nat.sub_zero]
-                  omega
-              rw [hrew]
-              exact hstep
-            · have hk₁γ : β' k₁ < γ k₁ := by
-                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
-                  Pi.sub_apply, Finsupp.single_apply]
-                simp only [↓reduceIte, hk₁k₂, hk₁i, Nat.sub_zero, add_zero]
-                omega
-              obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hk₁γ
-              have hj₂k₂ : j₂ ≠ j := by
-                intro h
-                subst h
-                have hij : ¬ i = j₂ := hik₂
-                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
-                  Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [↓reduceIte, Ne.symm hk₁k₂, Ne.symm hij, Nat.sub_zero, add_zero] at hj₂'
-                omega
-              have hj₂k₁ : j₂ ≠ k₁ := fun h => by
-                subst h
+              have hj₂k₁ : j₂ ≠ k₁ := by
+                rintro rfl
                 omega
               have hj₂i : j₂ ≠ i := by
-                intro h
-                subst h
-                have hji : ¬ j = j₂ := Ne.symm hik₂
-                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
-                  Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [↓reduceIte, Ne.symm hk₁i, Ne.symm hji, add_zero] at hj₂'
-                omega
-              have hj₂ : α j₂ < β j₂ := by
-                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
-                  Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [hj₂k₁, hj₂k₂, hj₂i, ↓reduceIte, Nat.sub_zero, add_zero] at hj₂'
-                exact hj₂'
-              refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
-              have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) +
-                  Finsupp.single j (1 : ℕ) =
-                  γ - Finsupp.single k₁ (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) := by
-                ext m
-                simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-                  Finsupp.single_apply]
-                split_ifs <;> subst_vars <;> omega
-              rw [hrew]
-              exact hstep2
+                rintro rfl
+                simp only [γ, α', β', add_apply, Finsupp.tsub_apply, Finsupp.single_apply] at hj₂'
+                split_ifs at hj₂' <;> subst_vars <;> first | exact absurd rfl hk₁i | omega
+              simp only [γ, α', β', add_apply, Finsupp.tsub_apply, Finsupp.single_apply] at hj₂'
+              split_ifs at hj₂' <;> subst_vars <;> omega
+            refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
+            have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) +
+                Finsupp.single j (1 : ℕ) =
+                γ - Finsupp.single k₁ (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) := by
+              ext m
+              simp only [γ, α', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> omega
+            rwa [hrew]
+    · -- `¬ (β' i < α' i)` with `β i < α i` forces `i = k₂`, `α i = β i + 1`, and `k₁ ≠ i`.
+      have hik₂ : i = k₂ := by
+        by_contra hne
+        simp only [α', β', add_apply, Finsupp.single_apply] at hi'
+        split_ifs at hi' <;> subst_vars <;> omega
+      subst hik₂
+      have hαi_eq : α i = β i + 1 := by
+        simp only [α', β', add_apply, Finsupp.single_apply] at hi'
+        split_ifs at hi' <;> omega
+      have hk₁i : k₁ ≠ i := by
+        rintro rfl
+        simp only [α', β', add_apply, Finsupp.single_eq_same] at hi'
+        omega
+      by_cases hk₁_lt : α k₁ < β k₁
+      · refine ⟨k₁, hk₁_lt, (hmem _).mpr ⟨i, ?_⟩⟩
+        have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single k₁ (1 : ℕ) +
+            Finsupp.single i (1 : ℕ) = α' := by
+          ext m
+          simp only [α', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+          split_ifs <;> subst_vars <;> omega
+        rwa [hrew]
+      · have hk₁' : β' k₁ < α' k₁ := by
+          simp only [α', β', add_apply, Finsupp.single_apply]
+          split_ifs <;> subst_vars <;> first | exact absurd rfl hk₁i | omega
+        obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' k₁ hk₁'
+        have hj : α j < β j := by
+          have hjk₁ : j ≠ k₁ := by
+            rintro rfl
+            omega
+          have hji : j ≠ i := by
+            rintro rfl
+            simp only [α', β', add_apply, Finsupp.single_apply] at hj'
+            split_ifs at hj' <;> subst_vars <;> first | exact absurd rfl hk₁i | omega
+          simp only [α', β', add_apply, Finsupp.single_apply] at hj'
+          split_ifs at hj' <;> subst_vars <;> omega
+        refine ⟨j, hj, (hmem _).mpr ⟨i, ?_⟩⟩
+        have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ) +
+            Finsupp.single i (1 : ℕ) =
+            α' - Finsupp.single k₁ (1 : ℕ) + Finsupp.single j (1 : ℕ) := by
+          ext m
+          simp only [α', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+          split_ifs <;> subst_vars <;> omega
+        rwa [hrew]
   · -- Part 2: Degree-2 Hessian equals `hessian w (iterPDeriv α P)` by Euler's identity.
     intro α hα
     rw [iterPDeriv_dirDeriv]

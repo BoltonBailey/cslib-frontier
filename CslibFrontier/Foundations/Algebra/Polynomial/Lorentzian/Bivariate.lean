@@ -151,6 +151,11 @@ private lemma hasAtMostOnePosEig_fin2_iff {H : Matrix (Fin 2) (Fin 2) ℝ}
       ring
     nlinarith [sq_nonneg (u 0 * v 1 - u 1 * v 0)]
 
+private lemma mem_support_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} {α : Fin 2 →₀ ℕ} :
+    α ∈ (bivHomog d a).support ↔ α 0 + α 1 = d ∧ a (α 1) ≠ 0 := by
+  rw [MvPolynomial.mem_support_iff, coeff_bivHomog]
+  split_ifs with h <;> simp [h]
+
 private lemma factorial_add_two (n : ℕ) :
     (n + 2).factorial = (n + 2) * (n + 1) * n.factorial := by
   rw [Nat.factorial_succ, Nat.factorial_succ, mul_assoc]
@@ -163,12 +168,10 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
       (∀ k, 1 ≤ k → k < d →
         ((k + 1 : ℕ) : ℝ) * ((d - k + 1 : ℕ) : ℝ) * a (k - 1) * a (k + 1) ≤
           (k : ℝ) * ((d - k : ℕ) : ℝ) * a k ^ 2) := by
-  -- Step 1: equivalence for coefficient nonnegativity.
   have hnn_iff : (∀ α, 0 ≤ (bivHomog d a).coeff α) ↔ ∀ k ≤ d, 0 ≤ a k := by
     constructor
     · intro hnn k hk
-      let α : Fin 2 →₀ ℕ := Finsupp.single 0 (d - k) + Finsupp.single 1 k
-      have h := hnn α
+      have h := hnn (Finsupp.single 0 (d - k) + Finsupp.single 1 k)
       rw [coeff_bivHomog, single0_add_single1_apply_zero, single0_add_single1_apply_one,
         Nat.sub_add_cancel hk] at h
       simpa only [↓reduceIte] using h
@@ -177,7 +180,6 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
       split_ifs with hdeg
       · exact hnn (α 1) (by omega)
       · exact le_refl 0
-  -- Step 2: equivalence between degree-2 Hessian signature and ultra-log-concavity.
   have hhess_iff : (∀ k ≤ d, 0 ≤ a k) →
       ((∀ γ : Fin 2 →₀ ℕ, (∑ i : Fin 2, γ i) + 2 = d →
           HasAtMostOnePosEig (MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)))) ↔
@@ -190,99 +192,59 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
           ((k + 1 : ℕ) : ℝ) * ((d - k + 1 : ℕ) : ℝ) * a (k - 1) * a (k + 1) ≤
             (k : ℝ) * ((d - k : ℕ) : ℝ) * a k ^ 2) := by
       intro γ k hγ1 hγ0 hk1 hkd
+      obtain ⟨p, hp⟩ : ∃ p, d - k = p + 1 := ⟨d - k - 1, by omega⟩
+      obtain ⟨q, hq⟩ : ∃ q, k = q + 1 := ⟨k - 1, by omega⟩
+      have hγ0' : γ 0 = p := by omega
+      have hγ1' : γ 1 = q := by omega
+      have hHentry : ∀ i j : Fin 2,
+          MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)) i j =
+            a ((γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) 1) *
+              (((γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) 0).factorial : ℝ) *
+              (((γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) 1).factorial : ℝ) := by
+        intro i j
+        rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
+        have hdeg : (γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) 0 +
+            (γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) 1 = d := by
+          rcases (by omega : i.val = 0 ∨ i.val = 1) with hi | hi <;>
+            rcases (by omega : j.val = 0 ∨ j.val = 1) with hj | hj
+          all_goals
+            have hi' : i = 0 ∨ i = 1 := by
+              first | exact Or.inl (Fin.ext hi) | exact Or.inr (Fin.ext hi)
+            have hj' : j = 0 ∨ j = 1 := by
+              first | exact Or.inl (Fin.ext hj) | exact Or.inr (Fin.ext hj)
+            rcases hi' with rfl | rfl <;> rcases hj' with rfl | rfl <;>
+              (simp only [add_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte, hγ0', hγ1']
+               omega)
+        simp only [hdeg, ↓reduceIte, mul_assoc]
       have hH00 : MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)) 0 0 =
-          a (k - 1) * ((d - k + 1).factorial : ℝ) * ((k - 1).factorial : ℝ) := by
-        rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
-        have e0 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (0 : Fin 2) (1 : ℕ)) 0 =
-            d - k + 1 := by
-          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ0]
-          omega
-        have e1 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 =
-            k - 1 := by
-          simp only [FunLike.coe_add, Pi.add_apply,
-            Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero, hγ1]
-        have hsum : d - k + 1 + (k - 1) = d := by omega
-        rw [e0, e1, hsum]
-        simp only [↓reduceIte, mul_assoc]
+          a q * ((p + 2).factorial : ℝ) * (q.factorial : ℝ) := by
+        simpa [Finsupp.single_apply, hγ0', hγ1', add_assoc] using hHentry 0 0
       have hH01 : MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)) 0 1 =
-          a k * ((d - k).factorial : ℝ) * (k.factorial : ℝ) := by
-        rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
-        have e0 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 =
-            d - k := by
-          rw [add_apply, add_apply, Finsupp.single_eq_same,
-            Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hγ0]
-          omega
-        have e1 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 =
-            k := by
-          rw [add_apply, add_apply, Finsupp.single_eq_same,
-            Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero, hγ1]
-          omega
-        rw [e0, e1, Nat.sub_add_cancel hkd.le]
-        simp only [↓reduceIte, mul_assoc]
+          a (q + 1) * ((p + 1).factorial : ℝ) * ((q + 1).factorial : ℝ) := by
+        simpa [Finsupp.single_apply, hγ0', hγ1'] using hHentry 0 1
       have hH11 : MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)) 1 1 =
-          a (k + 1) * ((d - k - 1).factorial : ℝ) * ((k + 1).factorial : ℝ) := by
-        rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
-        have e0 : (γ + Finsupp.single (1 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 =
-            d - k - 1 := by
-          simp only [FunLike.coe_add, Pi.add_apply,
-            Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hγ0]
-        have e1 : (γ + Finsupp.single (1 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 =
-            k + 1 := by
-          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ1]
-          omega
-        have hsum : d - k - 1 + (k + 1) = d := by omega
-        rw [e0, e1, hsum]
-        simp only [↓reduceIte, mul_assoc]
+          a (q + 2) * (p.factorial : ℝ) * ((q + 2).factorial : ℝ) := by
+        simpa [Finsupp.single_apply, hγ0', hγ1', add_assoc] using hHentry 1 1
       have hH00_nn : 0 ≤ MvPolynomial.hessian 0 (iterPDeriv γ (bivHomog d a)) 0 0 := by
         rw [hH00]
-        exact mul_nonneg (mul_nonneg (hnn (k - 1) (by omega)) (Nat.cast_nonneg _))
-          (Nat.cast_nonneg _)
-      rw [hasAtMostOnePosEig_fin2_iff (hessian_isSymm _ 0) hH00_nn, hH00, hH01, hH11]
-      have hd1 : d - k - 1 + 1 = d - k := by omega
-      have hd2 : d - k - 1 + 2 = d - k + 1 := by omega
-      have hk_1 : k - 1 + 1 = k := by omega
-      have hk_2 : k - 1 + 2 = k + 1 := by omega
-      have hf1 : ((d - k + 1).factorial : ℝ) =
-          ((d - k + 1 : ℕ) : ℝ) * ((d - k : ℕ) : ℝ) * ((d - k - 1).factorial : ℝ) := by
-        have h1 : (d - k + 1).factorial = (d - k + 1) * (d - k) * (d - k - 1).factorial := by
-          have := factorial_add_two (d - k - 1)
-          rwa [hd2, hd1] at this
-        exact_mod_cast h1
-      have hf2 : ((d - k).factorial : ℝ) = ((d - k : ℕ) : ℝ) * ((d - k - 1).factorial : ℝ) := by
-        have h1 : (d - k).factorial = (d - k) * (d - k - 1).factorial := by
-          have := Nat.factorial_succ (d - k - 1)
-          rwa [hd1] at this
-        exact_mod_cast h1
-      have hf3 : ((k + 1).factorial : ℝ) =
-          ((k + 1 : ℕ) : ℝ) * (k : ℝ) * ((k - 1).factorial : ℝ) := by
-        have h1 : (k + 1).factorial = (k + 1) * k * (k - 1).factorial := by
-          have := factorial_add_two (k - 1)
-          rwa [hk_2, hk_1] at this
-        exact_mod_cast h1
-      have hf4 : (k.factorial : ℝ) = (k : ℝ) * ((k - 1).factorial : ℝ) := by
-        have h1 : k.factorial = k * (k - 1).factorial := by
-          have := Nat.factorial_succ (k - 1)
-          rwa [hk_1] at this
-        exact_mod_cast h1
-      rw [hf1, hf2, hf3, hf4]
-      set C : ℝ := ((d - k - 1).factorial : ℝ) ^ 2 * ((k - 1).factorial : ℝ) ^ 2 *
-        ((d - k : ℕ) : ℝ) * (k : ℝ)
+        exact mul_nonneg (mul_nonneg (hnn q (by omega)) (Nat.cast_nonneg _)) (Nat.cast_nonneg _)
+      rw [hasAtMostOnePosEig_fin2_iff (hessian_isSymm _ 0) hH00_nn, hH00, hH01, hH11,
+        factorial_add_two p, factorial_add_two q, Nat.factorial_succ p, Nat.factorial_succ q,
+        hp, hq]
+      simp only [Nat.add_sub_cancel, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat]
+      set C : ℝ := (p.factorial : ℝ) ^ 2 * (q.factorial : ℝ) ^ 2 * ((p : ℝ) + 1) * ((q : ℝ) + 1)
       have hC_pos : 0 < C := by
-        have h1 : (0 : ℝ) < ((d - k - 1).factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos _)
-        have h2 : (0 : ℝ) < ((k - 1).factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos _)
-        have h3 : (0 : ℝ) < ((d - k : ℕ) : ℝ) := Nat.cast_pos.mpr (by omega)
-        have h4 : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
+        have hp' : (0 : ℝ) < (p.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos _)
+        have hq' : (0 : ℝ) < (q.factorial : ℝ) := Nat.cast_pos.mpr (Nat.factorial_pos _)
         positivity
-      have hlhs : a (k - 1) * (((d - k + 1 : ℕ) : ℝ) * ((d - k : ℕ) : ℝ) *
-            ((d - k - 1).factorial : ℝ)) * ((k - 1).factorial : ℝ) *
-          (a (k + 1) * ((d - k - 1).factorial : ℝ) *
-            (((k + 1 : ℕ) : ℝ) * (k : ℝ) * ((k - 1).factorial : ℝ))) =
-          C * (((k + 1 : ℕ) : ℝ) * ((d - k + 1 : ℕ) : ℝ) * a (k - 1) * a (k + 1)) := by
+      have hlhs : a q * (((p : ℝ) + 2) * ((p : ℝ) + 1) * (p.factorial : ℝ)) * (q.factorial : ℝ) *
+          (a (q + 2) * (p.factorial : ℝ) * (((q : ℝ) + 2) * ((q : ℝ) + 1) * (q.factorial : ℝ))) =
+          C * (((q : ℝ) + 1 + 1) * ((p : ℝ) + 1 + 1) * a q * a (q + 1 + 1)) := by
         dsimp only [C]
         ring
-      have hrhs : (a k * (((d - k : ℕ) : ℝ) * ((d - k - 1).factorial : ℝ)) *
-            ((k : ℝ) * ((k - 1).factorial : ℝ))) ^ 2 =
-          C * ((k : ℝ) * ((d - k : ℕ) : ℝ) * a k ^ 2) := by
+      have hrhs : (a (q + 1) * (((p : ℝ) + 1) * (p.factorial : ℝ)) *
+            (((q : ℝ) + 1) * (q.factorial : ℝ))) ^ 2 =
+          C * (((q : ℝ) + 1) * ((p : ℝ) + 1) * a (q + 1) ^ 2) := by
         dsimp only [C]
         ring
       rw [hlhs, hrhs]
@@ -292,15 +254,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
       let γ : Fin 2 →₀ ℕ := Finsupp.single 0 (d - k - 1) + Finsupp.single 1 (k - 1)
       have hγ0 : γ 0 = d - k - 1 := single0_add_single1_apply_zero _ _
       have hγ1 : γ 1 = k - 1 := single0_add_single1_apply_one _ _
-      have hsum : (∑ i : Fin 2, γ i) + 2 = d := by
-        rw [Fin.sum_univ_two, hγ0, hγ1]
-        omega
-      exact (hcalc γ k hγ1 hγ0 hk1 hkd).mp (hH γ hsum)
+      exact (hcalc γ k hγ1 hγ0 hk1 hkd).mp (hH γ (by rw [Fin.sum_univ_two, hγ0, hγ1]; omega))
     · intro hulc γ hγ
       rw [Fin.sum_univ_two] at hγ
       exact (hcalc γ (γ 1 + 1) (by omega) (by omega) (by omega) (by omega)).mpr
         (hulc (γ 1 + 1) (by omega) (by omega))
-  -- Step 3: equivalence between M-convex support and no internal zeros.
   constructor
   · intro hL
     have hnn := hnn_iff.mp hL.coeff_nonneg
@@ -309,14 +267,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
     have hstep_ind : ∀ m : ℕ, i + m ≤ j → 0 < a (i + m) := by
       intro m
       induction m with
-      | zero =>
-        intro _
-        simpa only [add_zero] using hai
+      | zero => exact fun _ => by simpa only [add_zero] using hai
       | succ m ih =>
         intro hle
         by_cases heq : i + (m + 1) = j
-        · rw [heq]
-          exact haj
+        · exact heq ▸ haj
         · have hprev : 0 < a (i + m) := ih (by omega)
           let α : Fin 2 →₀ ℕ := Finsupp.single 0 (d - (i + m)) + Finsupp.single 1 (i + m)
           let β : Fin 2 →₀ ℕ := Finsupp.single 0 (d - j) + Finsupp.single 1 j
@@ -324,102 +279,54 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
           have hα1 : α 1 = i + m := single0_add_single1_apply_one _ _
           have hβ0 : β 0 = d - j := single0_add_single1_apply_zero _ _
           have hβ1 : β 1 = j := single0_add_single1_apply_one _ _
-          have hαsupp : α ∈ (bivHomog d a).support := by
-            rw [MvPolynomial.mem_support_iff, coeff_bivHomog, hα0, hα1,
-              Nat.sub_add_cancel (by omega)]
-            simpa only [↓reduceIte] using hprev.ne'
-          have hβsupp : β ∈ (bivHomog d a).support := by
-            rw [MvPolynomial.mem_support_iff, coeff_bivHomog, hβ0, hβ1, Nat.sub_add_cancel hjd]
-            simpa only [↓reduceIte] using haj.ne'
+          have hαsupp : α ∈ (bivHomog d a).support :=
+            mem_support_bivHomog_iff.mpr ⟨by omega, by simpa only [hα1] using hprev.ne'⟩
+          have hβsupp : β ∈ (bivHomog d a).support :=
+            mem_support_bivHomog_iff.mpr ⟨by omega, by simpa only [hβ1] using haj.ne'⟩
           obtain ⟨r, hr, hnext⟩ := hL.mConvexSupport α hαsupp β hβsupp 0 (by omega)
-          match r with
-          | ⟨0, _⟩ =>
-            change α 0 < β 0 at hr
-            omega
-          | ⟨1, _⟩ =>
-            rw [MvPolynomial.mem_support_iff, coeff_bivHomog] at hnext
-            have hn0 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-                Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 = d - (i + (m + 1)) := by
-              rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-                Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hα0]
-              omega
+          rcases (show r = 0 ∨ r = 1 by
+            rcases r with ⟨_ | _ | _, h⟩ <;> [left; right; omega] <;> rfl) with rfl | rfl
+          · exact absurd hr (by omega)
+          · have hne := (mem_support_bivHomog_iff.mp hnext).2
             have hn1 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
                 Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = i + (m + 1) := by
-              rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-                Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), Nat.sub_zero, hα1]
+              simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq,
+                ↓reduceIte, hα1]
               omega
-            change (if (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-                Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 +
-              (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-                Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = d then
-              a ((α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-                Finsupp.single (1 : Fin 2) (1 : ℕ)) 1) else 0) ≠ 0 at hnext
-            rw [hn0, hn1, Nat.sub_add_cancel (by omega)] at hnext
-            simp only [↓reduceIte] at hnext
-            exact lt_of_le_of_ne (hnn _ (by omega)) (Ne.symm hnext)
-    have h := hstep_ind (k - i) (by omega)
-    rwa [Nat.add_sub_cancel' hik.le] at h
+            rw [hn1] at hne
+            exact lt_of_le_of_ne (hnn _ (by omega)) (Ne.symm hne)
+    simpa only [Nat.add_sub_cancel' hik.le] using hstep_ind (k - i) (by omega)
   · rintro ⟨hnn, hnozero, hulc⟩
     refine ⟨bivHomog_isHomogeneous d a, hnn_iff.mpr hnn, ?_, (hhess_iff hnn).mpr hulc⟩
     intro α hα β hβ r hr
-    rw [MvPolynomial.mem_support_iff, coeff_bivHomog] at hα hβ
-    split_ifs at hα with hdegα
-    · split_ifs at hβ with hdegβ
-      · have haα : 0 < a (α 1) := lt_of_le_of_ne (hnn (α 1) (by omega)) (Ne.symm hα)
-        have haβ : 0 < a (β 1) := lt_of_le_of_ne (hnn (β 1) (by omega)) (Ne.symm hβ)
-        match r with
-        | ⟨0, _⟩ =>
-          change β 0 < α 0 at hr
-          refine ⟨1, by omega, ?_⟩
-          rw [MvPolynomial.mem_support_iff, coeff_bivHomog]
-          have hn0 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-              Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 = α 0 - 1 := by
-            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-              Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero]
-          have hn1 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-              Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = α 1 + 1 := by
-            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-              Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), Nat.sub_zero]
-          have hsum : α 0 - 1 + (α 1 + 1) = d := by omega
-          change (if (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-              Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 +
-            (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-              Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = d then
-            a ((α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
-              Finsupp.single (1 : Fin 2) (1 : ℕ)) 1) else 0) ≠ 0
-          rw [hn0, hn1, hsum]
-          simp only [↓reduceIte]
-          by_cases heq : α 1 + 1 = β 1
-          · rw [heq]
-            exact haβ.ne'
-          · exact (hnozero (α 1) (α 1 + 1) (β 1) (by omega) (by omega) (by omega) haα haβ).ne'
-        | ⟨1, _⟩ =>
-          change β 1 < α 1 at hr
-          refine ⟨0, by omega, ?_⟩
-          rw [MvPolynomial.mem_support_iff, coeff_bivHomog]
-          have hn0 : (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
-              Finsupp.single (0 : Fin 2) (1 : ℕ)) 0 = α 0 + 1 := by
-            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-              Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), Nat.sub_zero]
-          have hn1 : (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
-              Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 = α 1 - 1 := by
-            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
-              Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero]
-          have hsum : α 0 + 1 + (α 1 - 1) = d := by omega
-          change (if (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
-              Finsupp.single (0 : Fin 2) (1 : ℕ)) 0 +
-            (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
-              Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 = d then
-            a ((α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
-              Finsupp.single (0 : Fin 2) (1 : ℕ)) 1) else 0) ≠ 0
-          rw [hn0, hn1, hsum]
-          simp only [↓reduceIte]
-          by_cases heq : β 1 = α 1 - 1
-          · rw [← heq]
-            exact haβ.ne'
-          · exact (hnozero (β 1) (α 1 - 1) (α 1) (by omega) (by omega) (by omega) haβ haα).ne'
-      · exact absurd rfl hβ
-    · exact absurd rfl hα
+    obtain ⟨hdegα, hαne⟩ := mem_support_bivHomog_iff.mp hα
+    obtain ⟨hdegβ, hβne⟩ := mem_support_bivHomog_iff.mp hβ
+    have haα : 0 < a (α 1) := lt_of_le_of_ne (hnn (α 1) (by omega)) (Ne.symm hαne)
+    have haβ : 0 < a (β 1) := lt_of_le_of_ne (hnn (β 1) (by omega)) (Ne.symm hβne)
+    rcases (show r = 0 ∨ r = 1 by
+      rcases r with ⟨_ | _ | _, h⟩ <;> [left; right; omega] <;> rfl) with rfl | rfl
+    · refine ⟨1, by omega, mem_support_bivHomog_iff.mpr ⟨?_, ?_⟩⟩
+      · simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte]
+        omega
+      · have hn1 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
+            Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = α 1 + 1 := by
+          simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte,
+            Nat.sub_zero]
+        rw [hn1]
+        rcases eq_or_lt_of_le (show α 1 + 1 ≤ β 1 by omega) with heq | hlt
+        · exact heq ▸ haβ.ne'
+        · exact (hnozero (α 1) (α 1 + 1) (β 1) (by omega) hlt (by omega) haα haβ).ne'
+    · refine ⟨0, by omega, mem_support_bivHomog_iff.mpr ⟨?_, ?_⟩⟩
+      · simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte]
+        omega
+      · have hn1 : (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
+            Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 = α 1 - 1 := by
+          simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte,
+            add_zero]
+        rw [hn1]
+        rcases eq_or_lt_of_le (show β 1 ≤ α 1 - 1 by omega) with heq | hlt
+        · exact heq ▸ haβ.ne'
+        · exact (hnozero (β 1) (α 1 - 1) (α 1) hlt (by omega) (by omega) haβ haα).ne'
 
 private lemma bivHomog_mul_poly {d₁ d₂ : ℕ} {p q : Polynomial ℝ}
     (hp : p.natDegree ≤ d₁) (hq : q.natDegree ≤ d₂) :

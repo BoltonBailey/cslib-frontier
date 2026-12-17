@@ -179,11 +179,53 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
 private abbrev weightedIP (S : Finset σ) (π u v : σ → ℝ) : ℝ :=
   ∑ i ∈ S, π i * u i * v i
 
+private lemma weightedIP_comm (S : Finset σ) (π u v : σ → ℝ) :
+    weightedIP S π u v = weightedIP S π v u := by
+  sum_ring [weightedIP]
+
+private lemma weightedIP_self_nonneg {S : Finset σ} {π : σ → ℝ}
+    (hπ_pos : ∀ i ∈ S, 0 < π i) (u : σ → ℝ) :
+    0 ≤ weightedIP S π u u :=
+  Finset.sum_nonneg fun i hi => by
+    have := mul_nonneg (hπ_pos i hi).le (sq_nonneg (u i))
+    linarith [sq (u i)]
+
+private lemma weightedIP_self_eq_zero {S : Finset σ} {π : σ → ℝ}
+    (hπ_pos : ∀ i ∈ S, 0 < π i) {u : σ → ℝ} (hu0 : weightedIP S π u u = 0) :
+    ∀ i ∈ S, u i = 0 := fun i hi => by
+  have hnn : ∀ j ∈ S, 0 ≤ π j * u j * u j := fun j hj => by
+    have := mul_nonneg (hπ_pos j hj).le (sq_nonneg (u j))
+    linarith [sq (u j)]
+  have hterm := (Finset.sum_eq_zero_iff_of_nonneg hnn).mp hu0 i hi
+  exact sq_eq_zero_iff.mp
+    ((mul_eq_zero.mp (by linarith [sq (u i)] : π i * u i ^ 2 = 0)).resolve_left (hπ_pos i hi).ne')
+
 /-- Unit vector in the `π`-weighted orthogonal complement of `1` supported on `S`. -/
 private structure UnitOrthVec (S : Finset σ) (π : σ → ℝ) (u : σ → ℝ) : Prop where
   zero_outside : ∀ i, i ∉ S → u i = 0
   norm_eq_one : weightedIP S π u u = 1
   orth_one : weightedIP S π (fun _ => 1) u = 0
+
+/-- Every `π`-unit vector orthogonal to `1` on `S` attains a strictly positive maximum on `S`
+and is not constant on `S`. -/
+private lemma UnitOrthVec.exists_pos_max_ne_const [DecidableEq σ] {S : Finset σ} {π u : σ → ℝ}
+    (hπ_pos : ∀ i ∈ S, 0 < π i) (hu : UnitOrthVec S π u) :
+    ∃ i_max ∈ S, 0 < u i_max ∧ (∀ j ∈ S, u j ≤ u i_max) ∧
+      (S \ S.filter (fun i => u i = u i_max)).Nonempty := by
+  have hS_ne : S.Nonempty := Finset.ne_empty_iff_nonempty.mp fun hSe => by
+    simpa only [hSe, weightedIP, Finset.sum_empty, zero_ne_one] using hu.norm_eq_one
+  obtain ⟨i_max, hi_maxS, hi_max⟩ := Finset.exists_max_image S u hS_ne
+  have ha_pos : 0 < u i_max := lt_of_not_ge fun hle0 => by
+    have hzero := (Finset.sum_eq_zero_iff_of_nonpos fun j hj => by
+      nlinarith [hπ_pos j hj, hi_max j hj]).mp hu.orth_one
+    have h0 : weightedIP S π u u = 0 := Finset.sum_eq_zero fun i hi =>
+      mul_eq_zero_of_left (by simpa only [mul_one] using hzero i hi) (u i)
+    linarith [hu.norm_eq_one]
+  refine ⟨i_max, hi_maxS, ha_pos, hi_max, Finset.ne_empty_iff_nonempty.mp fun hBe => ?_⟩
+  have hpos : 0 < weightedIP S π (fun _ => 1) u := Finset.sum_pos (fun i hi => by
+    rw [(Finset.mem_filter.mp (Finset.sdiff_eq_empty_iff_subset.mp hBe hi)).2, mul_one]
+    exact mul_pos (hπ_pos i hi) ha_pos) hS_ne
+  linarith [hu.orth_one]
 
 /-- Finite-dimensional Rayleigh-quotient theorem on `{1}⊥` for a `π`-self-adjoint operator `M`
 supported on `S`: if `x` is a `1`-orthogonal vector with positive `π`-norm, then the Rayleigh
@@ -207,89 +249,61 @@ private lemma exists_rayleigh_eigenvector_on_orth [Finite σ]
       weightedIP S π x₀ (M x₀) ≤ lam * weightedIP S π x₀ x₀ := by
   classical
   have := Fintype.ofFinite σ
-  have hip_eq_zero : ∀ u : σ → ℝ, weightedIP S π u u = 0 → ∀ i ∈ S, u i = 0 := fun u hu0 i hi => by
-    have hnonneg : ∀ j ∈ S, 0 ≤ π j * u j * u j := fun j hj => by
-      have := mul_nonneg (hπ_pos j hj).le (sq_nonneg (u j))
-      linarith [sq (u j)]
-    have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg hnonneg).mp hu0 i hi
-    have hsq0 : u i ^ 2 = 0 := by
-      have h1 : π i * u i ^ 2 = 0 := by linarith [sq (u i)]
-      exact (mul_eq_zero.mp h1).resolve_left (hπ_pos i hi).ne'
-    exact sq_eq_zero_iff.mp hsq0
   let K : Set (σ → ℝ) := {u | UnitOrthVec S π u}
   have hnorm_mem_K : ∀ u : σ → ℝ,
       (∀ i, i ∉ S → u i = 0) → 0 < weightedIP S π u u → weightedIP S π (fun _ => 1) u = 0 →
       ((Real.sqrt (weightedIP S π u u))⁻¹ • u) ∈ K := fun u hu_out hu_pos hu_1 => by
     set s := (Real.sqrt (weightedIP S π u u))⁻¹
-    have hs2 : s ^ 2 = (weightedIP S π u u)⁻¹ := by
-      simp only [s, inv_pow, Real.sq_sqrt hu_pos.le]
+    have hs2 : s ^ 2 = (weightedIP S π u u)⁻¹ := by simp only [s, inv_pow, Real.sq_sqrt hu_pos.le]
     refine ⟨fun i hi => by simp only [Pi.smul_apply, smul_eq_mul, hu_out i hi, mul_zero], ?_, ?_⟩
     · have h1 : weightedIP S π (s • u) (s • u) = s ^ 2 * weightedIP S π u u := by
         sum_ring [weightedIP, Pi.smul_apply, smul_eq_mul]
-      rw [h1, hs2]
-      exact inv_mul_cancel₀ hu_pos.ne'
+      rw [h1, hs2, inv_mul_cancel₀ hu_pos.ne']
     · have h1 : weightedIP S π (fun _ => 1) (s • u) = s * weightedIP S π (fun _ => 1) u := by
         sum_ring [weightedIP, Pi.smul_apply, smul_eq_mul]
       rw [h1, hu_1, mul_zero]
   -- Establish compactness of the weighted sphere `K` to obtain a Rayleigh maximizer `uStar`.
-  have hK_ne : K.Nonempty := ⟨_, hnorm_mem_K x₀ hx₀_out hx₀_pos hx₀_one⟩
-  have hip_cont : Continuous (fun u : σ → ℝ => weightedIP S π u u) :=
-    continuous_finsetSum S fun i _ =>
-      (continuous_const.mul (continuous_apply i)).mul (continuous_apply i)
-  have hip1_cont : Continuous (fun u : σ → ℝ => weightedIP S π (fun _ => 1) u) :=
-    continuous_finsetSum S fun i _ => continuous_const.mul (continuous_apply i)
   have hK_closed : IsClosed K := by
-    have h1 : IsClosed {u : σ → ℝ | ∀ i, i ∉ S → u i = 0} := by
-      have heq : {u : σ → ℝ | ∀ i, i ∉ S → u i = 0} =
-          ⋂ i : σ, ⋂ (_ : i ∉ S), {u : σ → ℝ | u i = 0} := by
-        ext u
-        simp only [Set.mem_ofPred_eq, Set.mem_iInter]
-      rw [heq]
-      exact isClosed_iInter fun i => isClosed_iInter fun _ =>
-        isClosed_eq (continuous_apply i) continuous_const
-    have hK_eq : K = {u : σ → ℝ | ∀ i, i ∉ S → u i = 0} ∩
+    have hK_eq : K = (⋂ i : σ, ⋂ (_ : i ∉ S), {u : σ → ℝ | u i = 0}) ∩
         ({u : σ → ℝ | weightedIP S π u u = 1} ∩
           {u : σ → ℝ | weightedIP S π (fun _ => 1) u = 0}) := by
       ext u
+      simp only [K, Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred_eq]
       exact ⟨fun hu => ⟨hu.zero_outside, hu.norm_eq_one, hu.orth_one⟩,
         fun ⟨h1, h2, h3⟩ => ⟨h1, h2, h3⟩⟩
     rw [hK_eq]
-    exact h1.inter ((isClosed_eq hip_cont continuous_const).inter
-      (isClosed_eq hip1_cont continuous_const))
+    refine (isClosed_iInter fun i => isClosed_iInter fun _ =>
+      isClosed_eq (continuous_apply i) continuous_const).inter <|
+      (isClosed_eq (continuous_finsetSum S fun i _ =>
+        (continuous_const.mul (continuous_apply i)).mul (continuous_apply i))
+        continuous_const).inter
+      (isClosed_eq (continuous_finsetSum S fun i _ =>
+        continuous_const.mul (continuous_apply i)) continuous_const)
   have hK_bounded : Bornology.IsBounded K := by
     set B : ℝ := ∑ i ∈ S, (π i)⁻¹ + 1
     rw [Metric.isBounded_iff_subset_closedBall 0]
     refine ⟨Real.sqrt B, fun u hu => ?_⟩
-    rw [Metric.mem_closedBall, dist_zero_right,
-      pi_norm_le_iff_of_nonneg (Real.sqrt_nonneg B)]
+    rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (Real.sqrt_nonneg B)]
     intro i
     by_cases hi : i ∈ S
-    · have hle : π i * u i ^ 2 ≤ weightedIP S π u u := by
-        have hterm : π i * u i ^ 2 = π i * u i * u i := by ring
-        rw [hterm]
+    · have hle : π i * u i ^ 2 ≤ 1 := by
+        rw [← hu.norm_eq_one, show π i * u i ^ 2 = π i * u i * u i by ring]
         exact Finset.single_le_sum (f := fun j => π j * u j * u j) (fun j hj => by
-          have h1 : 0 ≤ π j * u j ^ 2 := mul_nonneg (hπ_pos j hj).le (sq_nonneg (u j))
-          have h2 : π j * u j * u j = π j * u j ^ 2 := by ring
-          linarith) hi
-      rw [hu.norm_eq_one] at hle
-      have hu2 : u i ^ 2 ≤ (π i)⁻¹ := by
-        have hpi := hπ_pos i hi
-        nlinarith [inv_pos.mpr hpi, mul_inv_cancel₀ hpi.ne']
-      have hinv_le : (π i)⁻¹ ≤ B := by
-        have h1 : (π i)⁻¹ ≤ ∑ j ∈ S, (π j)⁻¹ :=
-          Finset.single_le_sum (fun j hj => inv_nonneg.mpr (hπ_pos j hj).le) hi
-        linarith
-      have hsq : |u i| ^ 2 ≤ B := by
-        rw [sq_abs]
-        linarith
-      calc ‖u i‖ = |u i| := Real.norm_eq_abs _
-        _ = Real.sqrt (|u i| ^ 2) := (Real.sqrt_sq (abs_nonneg _)).symm
-        _ ≤ Real.sqrt B := Real.sqrt_le_sqrt hsq
+          have := mul_nonneg (hπ_pos j hj).le (sq_nonneg (u j))
+          linarith [sq (u j)]) hi
+      have hpi := hπ_pos i hi
+      have hu2 : u i ^ 2 ≤ (π i)⁻¹ := by nlinarith [inv_pos.mpr hpi, mul_inv_cancel₀ hpi.ne']
+      have hinv_le : (π i)⁻¹ ≤ ∑ j ∈ S, (π j)⁻¹ :=
+        Finset.single_le_sum (fun j hj => inv_nonneg.mpr (hπ_pos j hj).le) hi
+      rw [Real.norm_eq_abs]
+      refine Real.le_sqrt_of_sq_le ?_
+      rw [sq_abs]
+      linarith
     · rw [hu.zero_outside i hi, norm_zero]
       exact Real.sqrt_nonneg B
   obtain ⟨uStar, huStarK, huStarMax⟩ :=
     (Metric.isCompact_of_isClosed_isBounded hK_closed hK_bounded).exists_isMaxOn
-      hK_ne hM_cont.continuousOn
+      ⟨_, hnorm_mem_K x₀ hx₀_out hx₀_pos hx₀_one⟩ hM_cont.continuousOn
   -- Show the residual `r = M uStar - lam • uStar` vanishes on `S` via `uStar + t • r`.
   set lam := weightedIP S π uStar (M uStar)
   let r : σ → ℝ := M uStar - lam • uStar
@@ -306,16 +320,13 @@ private lemma exists_rayleigh_eigenvector_on_orth [Finite σ]
         weightedIP S π uStar (M uStar) - lam * weightedIP S π uStar uStar := by
       sum_ring [weightedIP, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
     rw [hsub, huStarK.norm_eq_one, mul_one, sub_self]
-  have hrr_nonneg : 0 ≤ weightedIP S π r r := Finset.sum_nonneg fun i hi => by
-    have := mul_nonneg (hπ_pos i hi).le (sq_nonneg (r i))
-    linarith [sq (r i)]
   have hrr_zero : weightedIP S π r r = 0 := by
     by_contra hrr_ne
-    have hrr_pos : 0 < weightedIP S π r r := lt_of_le_of_ne hrr_nonneg (Ne.symm hrr_ne)
+    have hrr_pos : 0 < weightedIP S π r r :=
+      lt_of_le_of_ne (weightedIP_self_nonneg hπ_pos r) (Ne.symm hrr_ne)
     have hquad_le : ∀ t : ℝ,
         2 * t * weightedIP S π r r + t ^ 2 * (weightedIP S π r (M r) - lam * weightedIP S π r r) ≤
-          0 := by
-      intro t
+          0 := fun t => by
       let z : σ → ℝ := uStar + t • r
       have hz_norm : weightedIP S π z z = 1 + t ^ 2 * weightedIP S π r r := by
         have hexp : weightedIP S π z z =
@@ -327,78 +338,106 @@ private lemma exists_rayleigh_eigenvector_on_orth [Finite σ]
         rw [hz_norm]
         positivity
       set s := (Real.sqrt (weightedIP S π z z))⁻¹
-      have hs2 : s ^ 2 = (weightedIP S π z z)⁻¹ := by
-        simp only [s, inv_pow, Real.sq_sqrt hz_pos.le]
-      have hszK : s • z ∈ K := hnorm_mem_K z
+      have hmax : weightedIP S π (s • z) (M (s • z)) ≤ lam := huStarMax <| hnorm_mem_K z
         (fun i hi => by
           simp only [z, Pi.add_apply, Pi.smul_apply, smul_eq_mul, huStarK.zero_outside i hi,
             hr_out i hi, mul_zero, add_zero])
-        hz_pos
-        (by
+        hz_pos (by
           have h1 : weightedIP S π (fun _ => 1) z =
               weightedIP S π (fun _ => 1) uStar + t * weightedIP S π (fun _ => 1) r := by
             sum_ring [weightedIP, z, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
           rw [h1, huStarK.orth_one, hr_1, mul_zero, add_zero])
-      have hmax : weightedIP S π (s • z) (M (s • z)) ≤ lam := huStarMax hszK
       have hΦsz : weightedIP S π (s • z) (M (s • z)) =
-          s ^ 2 * (weightedIP S π uStar (M uStar) + 2 * t * weightedIP S π r (M uStar) +
-            t ^ 2 * weightedIP S π r (M r)) := by
-        have hMsz : M (s • z) = s • (M uStar + t • M r) := hM_lin s t uStar r
-        rw [hMsz]
-        have hcross : weightedIP S π uStar (M r) = weightedIP S π r (M uStar) := by
-          rw [hM_symm]
-          exact Finset.sum_congr rfl fun i _ => by ring
+          s ^ 2 * (lam + 2 * t * weightedIP S π r r + t ^ 2 * weightedIP S π r (M r)) := by
+        rw [hM_lin s t uStar r]
+        have hcross : weightedIP S π uStar (M r) = weightedIP S π r (M uStar) :=
+          (hM_symm uStar r).trans (weightedIP_comm S π (M uStar) r)
+        have hrMu : weightedIP S π r (M uStar) = weightedIP S π r r := by
+          have h1 : weightedIP S π r (M uStar) =
+              weightedIP S π r r + lam * weightedIP S π uStar r := by
+            sum_ring [weightedIP, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+          rw [h1, hr_u, mul_zero, add_zero]
         have hexp : weightedIP S π (s • z) (s • (M uStar + t • M r)) =
-            s ^ 2 * (weightedIP S π uStar (M uStar) + t * weightedIP S π uStar (M r) +
+            s ^ 2 * (lam + t * weightedIP S π uStar (M r) +
               t * weightedIP S π r (M uStar) + t ^ 2 * weightedIP S π r (M r)) := by
-          sum_ring [weightedIP, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-        rw [hexp, hcross]
+          sum_ring [weightedIP, lam, z, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+        rw [hexp, hcross, hrMu]
         ring
-      have hrMu : weightedIP S π r (M uStar) = weightedIP S π r r := by
-        have h1 : weightedIP S π r (M uStar) =
-            weightedIP S π r r + lam * weightedIP S π uStar r := by
-          sum_ring [weightedIP, r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-        rw [h1, hr_u, mul_zero, add_zero]
-      rw [hΦsz, hrMu, hs2] at hmax
-      have hmul : lam + 2 * t * weightedIP S π r r + t ^ 2 * weightedIP S π r (M r) ≤
-          lam * weightedIP S π z z := by
-        have := (inv_mul_le_iff₀ hz_pos).mp hmax
-        linarith
-      rw [hz_norm] at hmul
+      rw [hΦsz, show s ^ 2 = (weightedIP S π z z)⁻¹ by
+        simp only [s, inv_pow, Real.sq_sqrt hz_pos.le]] at hmax
+      have := (inv_mul_le_iff₀ hz_pos).mp hmax
+      rw [hz_norm] at this
       linarith
     set C := |weightedIP S π r (M r) - lam * weightedIP S π r r| + 1
     have hC : 0 < C := by positivity
     set t₀ := weightedIP S π r r / C
-    have ht₀ : 0 < t₀ := div_pos hrr_pos hC
     have hbad := hquad_le t₀
-    have habs : -(weightedIP S π r (M r) - lam * weightedIP S π r r) ≤ C := by
-      have := neg_le_abs (weightedIP S π r (M r) - lam * weightedIP S π r r)
-      linarith
+    have habs := neg_le_abs (weightedIP S π r (M r) - lam * weightedIP S π r r)
     have h1 : t₀ * C = weightedIP S π r r := div_mul_cancel₀ _ hC.ne'
-    nlinarith [sq_nonneg t₀]
+    nlinarith [div_pos hrr_pos hC, sq_nonneg t₀]
   have hMeig : ∀ i ∈ S, M uStar i = lam * uStar i := fun i hi => by
-    have hr0 : r i = 0 := hip_eq_zero r hrr_zero i hi
+    have hr0 := weightedIP_self_eq_zero hπ_pos hrr_zero i hi
     simp only [r, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, sub_eq_zero] at hr0
     exact hr0
   -- Compare `x₀` against the maximum `lam` on `K`.
   set sx := (Real.sqrt (weightedIP S π x₀ x₀))⁻¹
-  have hsx2 : sx ^ 2 = (weightedIP S π x₀ x₀)⁻¹ := by
-    simp only [sx, inv_pow, Real.sq_sqrt hx₀_pos.le]
   have hle_lam : weightedIP S π (sx • x₀) (M (sx • x₀)) ≤ lam :=
     huStarMax (hnorm_mem_K x₀ hx₀_out hx₀_pos hx₀_one)
   have hscale : weightedIP S π (sx • x₀) (M (sx • x₀)) = sx ^ 2 * weightedIP S π x₀ (M x₀) := by
     have hM_sx : M (sx • x₀) = sx • M x₀ := by
-      have := hM_lin sx 0 x₀ 0
-      simpa only [zero_smul, add_zero] using this
+      simpa only [zero_smul, add_zero] using hM_lin sx 0 x₀ 0
     rw [hM_sx]
     sum_ring [weightedIP, Pi.smul_apply, smul_eq_mul]
-  rw [hscale, hsx2] at hle_lam
-  have hx₀_le : weightedIP S π x₀ (M x₀) ≤ lam * weightedIP S π x₀ x₀ := by
-    have := (inv_mul_le_iff₀ hx₀_pos).mp hle_lam
-    linarith
-  exact ⟨uStar, lam, huStarK, rfl, hMeig, hx₀_le⟩
+  rw [hscale, show sx ^ 2 = (weightedIP S π x₀ x₀)⁻¹ by
+    simp only [sx, inv_pow, Real.sq_sqrt hx₀_pos.le]] at hle_lam
+  exact ⟨uStar, lam, huStarK, rfl, hMeig, by linarith [(inv_mul_le_iff₀ hx₀_pos).mp hle_lam]⟩
 
 variable [Fintype σ]
+
+/-- Euler identity applied to a Hessian row: `(hessian w Q *ᵥ w) i = m * ∂_i Q(w)` for
+degree-`(m + 1)` homogeneous `Q`. -/
+private lemma hessian_mulVec_self {m : ℕ} {Q : MvPolynomial σ ℝ}
+    (hdeg : Q.IsHomogeneous (m + 1)) (w : σ → ℝ) (i : σ) :
+    ((MvPolynomial.hessian w Q).mulVec w) i =
+      (m : ℝ) * MvPolynomial.eval w (MvPolynomial.pderiv i Q) := by
+  simp only [mulVec, dotProduct, MvPolynomial.hessian]
+  have hrew : ∑ j : σ, MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j Q)) * w j =
+      ∑ j : σ, w j * MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv i Q)) :=
+    Finset.sum_congr rfl fun j _ => by rw [MvPolynomial.pderiv_comm, mul_comm]
+  rw [hrew, euler_identity (isHomogeneous_pderiv hdeg i) w]
+
+/-- Double Euler identity for the Hessian quadratic form:
+`w ⬝ᵥ (hessian w Q *ᵥ w) = (m + 1) * m * Q(w)` for degree-`(m + 1)` homogeneous `Q`. -/
+private lemma dotProduct_hessian_mulVec_self {m : ℕ} {Q : MvPolynomial σ ℝ}
+    (hdeg : Q.IsHomogeneous (m + 1)) (w : σ → ℝ) :
+    dotProduct w ((MvPolynomial.hessian w Q).mulVec w) =
+      (m + 1 : ℝ) * (m : ℝ) * MvPolynomial.eval w Q := by
+  have h1 : dotProduct w ((MvPolynomial.hessian w Q).mulVec w) =
+      (m : ℝ) * ∑ i : σ, w i * MvPolynomial.eval w (MvPolynomial.pderiv i Q) := by
+    sum_ring [dotProduct, hessian_mulVec_self hdeg w]
+  rw [h1, euler_identity hdeg w]
+  push_cast
+  ring
+
+/-- Weighted sum of partial-derivative Hessian quadratic forms equals `m` times the Hessian
+quadratic form for degree-`(m + 2)` homogeneous `P`. -/
+private lemma sum_hessian_pderiv_quad {m : ℕ} {P : MvPolynomial σ ℝ}
+    (hdeg : P.IsHomogeneous (m + 2)) (w v : σ → ℝ) :
+    ∑ i : σ, w i * dotProduct v ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec v) =
+      (m : ℝ) * dotProduct v ((MvPolynomial.hessian w P).mulVec v) := by
+  calc ∑ i : σ, w i * dotProduct v ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec v)
+      = ∑ j : σ, ∑ k : σ, v j * v k * ∑ i : σ, w i * MvPolynomial.eval w
+          (MvPolynomial.pderiv i (MvPolynomial.pderiv j (MvPolynomial.pderiv k P))) := by
+        simp only [dotProduct, mulVec, MvPolynomial.hessian, Finset.mul_sum]
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun j _ => ?_
+        rw [Finset.sum_comm]
+        refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun i _ => ?_
+        rw [MvPolynomial.pderiv_comm k i, MvPolynomial.pderiv_comm j i]
+        ring
+    _ = (m : ℝ) * dotProduct v ((MvPolynomial.hessian w P).mulVec v) := by
+        simp_rw [fun j k => euler_identity (isHomogeneous_pderiv (isHomogeneous_pderiv hdeg k) j) w]
+        sum_ring [dotProduct, mulVec, MvPolynomial.hessian]
 
 /-- ALOV local-to-global theorem: every Lorentzian polynomial has a Hessian with at most one
 positive eigenvalue at every point of `posOrthant σ`. -/
@@ -408,394 +447,203 @@ private lemma isLorentzian_hessian_posOrthant
   classical
   induction d generalizing P with
   | zero =>
-    intro w _
-    have hH : MvPolynomial.hessian w P = 0 := by
-      ext i j
+    exact fun w _ => (show MvPolynomial.hessian w P = 0 from Matrix.ext fun i j => by
       simp only [MvPolynomial.hessian, pderiv_eq_zero_of_isHomogeneous_zero hP.isHomogeneous j,
-        map_zero, Matrix.zero_apply]
-    rw [hH]
-    exact hasAtMostOnePosEig_zero
+        map_zero, Matrix.zero_apply]) ▸ hasAtMostOnePosEig_zero
   | succ d ih =>
-    cases d with
-    | zero =>
-      intro w _
-      have hH : MvPolynomial.hessian w P = 0 := by
-        ext i j
-        have h0 := pderiv_eq_zero_of_isHomogeneous_zero (isHomogeneous_pderiv hP.isHomogeneous j) i
-        simp [MvPolynomial.hessian, h0]
-      rw [hH]
-      exact hasAtMostOnePosEig_zero
-    | succ d =>
-      cases d with
-      | zero =>
-        intro w _
-        rw [hessian_eq_zero_eval_of_deg_two hP.isHomogeneous w]
-        simpa only [iterPDeriv_zero] using hP.hessian_hasAtMostOnePosEig 0 (by
-          simp only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
-      | succ d =>
-        intro w hw
-        by_cases hP0 : P = 0
-        · subst hP0
-          rw [hessian_zero]
-          exact hasAtMostOnePosEig_zero
-        -- Set up the active-variable weighted Markov operator `M` and inner product `ip`.
-        let H := MvPolynomial.hessian w P
-        have hHsym : H.IsSymm := hessian_isSymm P w
-        let S : Finset σ := Finset.univ.filter (fun i => MvPolynomial.pderiv i P ≠ 0)
-        let g : σ → ℝ := fun i => MvPolynomial.eval w (MvPolynomial.pderiv i P)
-        let π : σ → ℝ := fun i => w i * g i
-        let c : ℝ := (d + 2 : ℝ)
-        have hc : 0 < c := by positivity
-        have hπ_pos : ∀ i ∈ S, 0 < π i := fun i hi =>
-          mul_pos (hw i)
-            (eval_pos_of_nonneg_ne_zero (isNonnegCoeff_pderiv hP.coeff_nonneg i)
-              (Finset.mem_filter.mp hi).2 hw)
-        have hg_pos : ∀ i ∈ S, 0 < g i := fun i hi =>
-          eval_pos_of_nonneg_ne_zero (isNonnegCoeff_pderiv hP.coeff_nonneg i)
-            (Finset.mem_filter.mp hi).2 hw
-        have hg_zero : ∀ i, i ∉ S → g i = 0 := fun i hi => by
-          have h0 : MvPolynomial.pderiv i P = 0 := by
-            by_contra hne
-            exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
-          simp only [g, h0, map_zero]
-        have hH_zero_left : ∀ i, i ∉ S → ∀ j, H i j = 0 := fun i hi j => by
-          have h0 : MvPolynomial.pderiv i P = 0 := by
-            by_contra hne
-            exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
-          simp only [H, MvPolynomial.hessian]
-          rw [MvPolynomial.pderiv_comm, h0, map_zero, map_zero]
-        have hH_zero_right : ∀ i j, j ∉ S → H i j = 0 := fun i j hj => by
-          rw [← hHsym.apply i j]
-          exact hH_zero_left j hj i
-        have hH_nonneg : ∀ i j, 0 ≤ H i j := fun i j => by
-          by_cases h0 : MvPolynomial.pderiv i (MvPolynomial.pderiv j P) = 0
-          · simp only [H, MvPolynomial.hessian, h0, map_zero, le_refl]
-          · exact (eval_pos_of_nonneg_ne_zero
-              (isNonnegCoeff_pderiv (isNonnegCoeff_pderiv hP.coeff_nonneg j) i) h0 hw).le
-        have heuler_g : ∀ i, ∑ j : σ, H i j * w j = c * g i := fun i => by
-          have h1 := euler_identity (isHomogeneous_pderiv hP.isHomogeneous i) w
-          have hrew : ∑ j : σ, H i j * w j =
-              ∑ j : σ, w j *
-                MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv i P)) :=
-            Finset.sum_congr rfl fun j _ => by
-              simp only [H, MvPolynomial.hessian, MvPolynomial.pderiv_comm, mul_comm]
-          rw [hrew, h1]
-          simp only [c, g, Nat.cast_add, Nat.cast_ofNat]
-        let M : (σ → ℝ) → (σ → ℝ) := fun x i =>
-          if i ∈ S then (∑ j ∈ S, H i j * (w j * x j)) / (c * g i) else 0
-        let ip : (σ → ℝ) → (σ → ℝ) → ℝ := weightedIP S π
-        have hM_quad : ∀ x y : σ → ℝ,
-            ip x (M y) = (1 / c) *
-              dotProduct (fun i => w i * x i) (H.mulVec (fun j => w j * y j)) := by
-          intro x y
-          simp only [ip, M, π, dotProduct, mulVec]
-          rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
-          · refine Finset.sum_congr rfl fun i hi => ?_
-            simp only [hi, ↓reduceIte]
-            have hgi : g i ≠ 0 := (hg_pos i hi).ne'
-            have hsum_eq : ∑ j ∈ S, H i j * (w j * y j) = ∑ j : σ, H i j * (w j * y j) :=
-              Finset.sum_subset (Finset.subset_univ S) fun j _ hj => by
-                rw [hH_zero_right i j hj, zero_mul]
+    rcases d with _ | _ | d
+    · exact fun w _ => (show MvPolynomial.hessian w P = 0 from Matrix.ext fun i j => by
+        simp [MvPolynomial.hessian,
+          pderiv_eq_zero_of_isHomogeneous_zero (isHomogeneous_pderiv hP.isHomogeneous j) i]) ▸
+        hasAtMostOnePosEig_zero
+    · intro w _
+      rw [hessian_eq_zero_eval_of_deg_two hP.isHomogeneous w]
+      simpa only [iterPDeriv_zero] using hP.hessian_hasAtMostOnePosEig 0 (by
+        simp only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
+    · intro w hw
+      -- Set up the active-variable weighted Markov operator `M` and inner product `weightedIP S π`.
+      let H := MvPolynomial.hessian w P
+      have hHsym : H.IsSymm := hessian_isSymm P w
+      let S : Finset σ := Finset.univ.filter (fun i => MvPolynomial.pderiv i P ≠ 0)
+      let g : σ → ℝ := fun i => MvPolynomial.eval w (MvPolynomial.pderiv i P)
+      let π : σ → ℝ := fun i => w i * g i
+      let c : ℝ := (d + 2 : ℝ)
+      have hc : 0 < c := by positivity
+      have hpderiv_zero : ∀ i, i ∉ S → MvPolynomial.pderiv i P = 0 := fun i hi => by
+        simpa only [S, Finset.mem_filter, Finset.mem_univ, true_and, not_not] using hi
+      have hg_pos : ∀ i ∈ S, 0 < g i := fun i hi =>
+        eval_pos_of_nonneg_ne_zero (isNonnegCoeff_pderiv hP.coeff_nonneg i)
+          (Finset.mem_filter.mp hi).2 hw
+      have hπ_pos : ∀ i ∈ S, 0 < π i := fun i hi => mul_pos (hw i) (hg_pos i hi)
+      have hH_zero_left : ∀ i, i ∉ S → ∀ j, H i j = 0 := fun i hi j => by
+        simp only [H, hessian, pderiv_comm i j, hpderiv_zero i hi, map_zero]
+      have hsum_S : ∀ i (f : σ → ℝ), ∑ j ∈ S, H i j * f j = ∑ j : σ, H i j * f j := fun i f =>
+        sum_subset (subset_univ S) fun j _ hj => by
+          rw [(hHsym.apply i j).symm.trans (hH_zero_left j hj i), zero_mul]
+      have hH_nonneg : ∀ i j, 0 ≤ H i j := fun i j => by
+        rw [show H i j = eval w (pderiv i (pderiv j P)) from rfl, eval_eq]
+        exact sum_nonneg fun α _ => mul_nonneg
+          (isNonnegCoeff_pderiv (isNonnegCoeff_pderiv hP.coeff_nonneg j) i α)
+          (prod_nonneg fun k _ => pow_nonneg (hw k).le _)
+      have heuler_g : ∀ i, (H.mulVec w) i = c * g i := fun i => by
+        simpa only [H, c, g, Nat.cast_add, Nat.cast_ofNat] using
+          hessian_mulVec_self hP.isHomogeneous w i
+      let M : (σ → ℝ) → (σ → ℝ) := fun x i =>
+        if i ∈ S then (∑ j ∈ S, H i j * (w j * x j)) / (c * g i) else 0
+      have hM_quad : ∀ x y : σ → ℝ,
+          weightedIP S π x (M y) =
+            (1 / c) * dotProduct (fun i => w i * x i) (H.mulVec (fun j => w j * y j)) := by
+        intro x y
+        simp only [weightedIP, M, π, dotProduct, mulVec]
+        rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
+        · refine Finset.sum_congr rfl fun i hi => ?_
+          simp only [hi, ↓reduceIte, hsum_S i (fun j => w j * y j)]
+          field_simp [hc.ne', (hg_pos i hi).ne']
+        · intro i _ hi
+          rw [sum_eq_zero fun j _ => by rw [hH_zero_left i hi j, zero_mul], mul_zero, mul_zero]
+      have hM_symm : ∀ x y : σ → ℝ, weightedIP S π x (M y) = weightedIP S π (M x) y := fun x y => by
+        rw [weightedIP_comm S π (M x) y, hM_quad, hM_quad, dotProduct_mulVec_symm hHsym]
+      have hM_orth_one : ∀ x : σ → ℝ,
+          weightedIP S π (fun _ => 1) (M x) = weightedIP S π (fun _ => 1) x := fun x => by
+        rw [hM_symm]
+        refine Finset.sum_congr rfl fun i hi => ?_
+        have hrow : ∑ j ∈ S, H i j * w j = c * g i := (hsum_S i w).trans (heuler_g i)
+        simp only [M, hi, ↓reduceIte, mul_one, hrow, div_self (mul_pos hc (hg_pos i hi)).ne']
+      -- Induction hypothesis on each `pderiv i P` yields the Oppenheim contraction bound.
+      have hM_le_sq : ∀ x : σ → ℝ, weightedIP S π x (M x) ≤ weightedIP S π (M x) (M x) := by
+        intro x
+        let wx : σ → ℝ := fun k => w k * x k
+        have h_each : ∀ i ∈ S,
+            dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) ≤
+              ((d + 1 : ℝ) * c * g i) * (M x i) ^ 2 := fun i hi => by
+          have hHi := ih (hP.pderiv i) w hw
+          have hHi_w : ∀ j, ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec w) j =
+              (d + 1 : ℝ) * H i j := fun j => by
+            simpa only [H, MvPolynomial.hessian, MvPolynomial.pderiv_comm j i, Nat.cast_add,
+              Nat.cast_one] using hessian_mulVec_self (isHomogeneous_pderiv hP.isHomogeneous i) w j
+          have hwHiw : dotProduct w ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec w) =
+              (d + 1 : ℝ) * c * g i := by
+            rw [dotProduct_hessian_mulVec_self (isHomogeneous_pderiv hP.isHomogeneous i) w]
+            dsimp only [c, g]
+            push_cast
+            ring
+          have hwHiwx : dotProduct w ((hessian w (pderiv i P)).mulVec wx) =
+              (d + 1 : ℝ) * c * g i * M x i := by
+            rw [dotProduct_mulVec_symm hHi.isSymm w wx]
+            simp only [dotProduct, hHi_w, M, hi, ↓reduceIte]
+            have hsum_eq : ∑ j : σ, wx j * ((d + 1 : ℝ) * H i j) =
+                (d + 1 : ℝ) * ∑ j ∈ S, H i j * (w j * x j) := by
+              rw [hsum_S i (fun j => w j * x j)]
+              sum_ring [wx]
             rw [hsum_eq]
-            field_simp [hc.ne', hgi]
-          · intro i _ hi
-            have hrow : ∑ j : σ, H i j * (w j * y j) = 0 :=
-              Finset.sum_eq_zero fun j _ => by rw [hH_zero_left i hi j, zero_mul]
-            rw [hrow, mul_zero, mul_zero]
-        have hM_symm : ∀ x y : σ → ℝ, ip x (M y) = ip (M x) y := by
-          intro x y
-          have hsym_ip : ip (M x) y = ip y (M x) := by sum_ring [ip, weightedIP]
-          rw [hsym_ip, hM_quad, hM_quad, dotProduct_mulVec_symm hHsym]
-        have hM_one : ∀ i ∈ S, M (fun _ => 1) i = 1 := fun i hi => by
-          simp only [M, hi, ↓reduceIte, mul_one]
-          have hsum_eq : ∑ j ∈ S, H i j * w j = ∑ j : σ, H i j * w j :=
-            Finset.sum_subset (Finset.subset_univ S) fun j _ hj => by
-              rw [hH_zero_right i j hj, zero_mul]
-          rw [hsum_eq, heuler_g i]
-          exact div_self (mul_pos hc (hg_pos i hi)).ne'
-        have hM_orth_one : ∀ x : σ → ℝ, ip (fun _ => 1) (M x) = ip (fun _ => 1) x := fun x => by
-          rw [hM_symm]
-          exact Finset.sum_congr rfl fun i hi => by rw [hM_one i hi]
-        -- Induction hypothesis on each `pderiv i P` yields the Oppenheim contraction bound.
-        have hM_le_sq : ∀ x : σ → ℝ, ip x (M x) ≤ ip (M x) (M x) := by
-          intro x
-          let wx : σ → ℝ := fun k => w k * x k
-          have h_each : ∀ i ∈ S,
-              dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) ≤
-                ((d + 1 : ℝ) * c * g i) * (M x i) ^ 2 := by
-            intro i hi
-            let Hi := MvPolynomial.hessian w (MvPolynomial.pderiv i P)
-            have hHi : HasAtMostOnePosEig Hi := ih (hP.pderiv i) w hw
-            have hHi_w : ∀ j, (Hi.mulVec w) j = (d + 1 : ℝ) * H i j := fun j => by
-              simp only [Hi, mulVec, dotProduct, MvPolynomial.hessian]
-              have h1 := euler_identity
-                (isHomogeneous_pderiv (isHomogeneous_pderiv hP.isHomogeneous i) j) w
-              have hrew : ∑ k : σ,
-                  MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv k
-                    (MvPolynomial.pderiv i P))) * w k =
-                  ∑ k : σ, w k *
-                    MvPolynomial.eval w (MvPolynomial.pderiv k (MvPolynomial.pderiv j
-                      (MvPolynomial.pderiv i P))) :=
-                Finset.sum_congr rfl fun k _ => by rw [mul_comm, MvPolynomial.pderiv_comm j k]
-              rw [hrew, h1]
-              simp only [H, MvPolynomial.hessian, MvPolynomial.pderiv_comm j i,
-                Nat.cast_add, Nat.cast_one]
-            have hwHiw : dotProduct w (Hi.mulVec w) = (d + 1 : ℝ) * c * g i := by
-              have h2 : dotProduct w (Hi.mulVec w) = (d + 1 : ℝ) * ∑ j : σ, H i j * w j := by
-                sum_ring [dotProduct, hHi_w]
-              rw [h2, heuler_g i, mul_assoc]
-            have hwHiwx : dotProduct w (Hi.mulVec wx) = (d + 1 : ℝ) * c * g i * M x i := by
-              rw [dotProduct_mulVec_symm hHi.isSymm w wx]
-              simp only [dotProduct, hHi_w, M, hi, ↓reduceIte]
-              have hsum_eq : ∑ j : σ, wx j * ((d + 1 : ℝ) * H i j) =
-                  (d + 1 : ℝ) * ∑ j ∈ S, H i j * (w j * x j) := by
-                rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
-                · refine Finset.sum_congr rfl fun j _ => ?_
-                  dsimp only [wx]
-                  ring
-                · intro j _ hj
-                  rw [hH_zero_right i j hj, mul_zero, mul_zero]
-              rw [hsum_eq]
-              have hgi : g i ≠ 0 := (hg_pos i hi).ne'
-              field_simp [hc.ne', hgi]
-            have hpos_den : 0 < (d + 1 : ℝ) * c * g i :=
-              mul_pos (mul_pos (by positivity) hc) (hg_pos i hi)
-            have hpos_w : 0 < dotProduct w (Hi.mulVec w) := by
-              rw [hwHiw]
-              exact hpos_den
-            have hcs := hHi.cauchy_sylvester w wx hpos_w
-            rw [hwHiw, hwHiwx] at hcs
-            nlinarith
-          have hsum_le : ∑ i ∈ S, w i *
-              dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) ≤
-              ∑ i ∈ S, w i * (((d + 1 : ℝ) * c * g i) * (M x i) ^ 2) :=
-            Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left (h_each i hi) (hw i).le
-          have hlhs : ∑ i ∈ S, w i *
-              dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) =
-              (d + 1 : ℝ) * c * ip x (M x) := by
-            rw [hM_quad]
-            have hmul : (d + 1 : ℝ) * c * ((1 / c) * dotProduct wx (H.mulVec wx)) =
-                (d + 1 : ℝ) * dotProduct wx (H.mulVec wx) := by field_simp [hc.ne']
-            rw [hmul]
-            have hext : ∑ i ∈ S, w i *
-                dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) =
-                ∑ i : σ, w i *
-                  dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) :=
-              Finset.sum_subset (Finset.subset_univ S) fun i _ hi => by
-                have h0 : MvPolynomial.pderiv i P = 0 := by
-                  by_contra hne
-                  exact hi (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hne⟩)
-                rw [h0, hessian_zero, zero_mulVec, dotProduct_zero, mul_zero]
-            rw [hext]
-            have hcomm : ∀ i j k : σ,
-                MvPolynomial.pderiv j (MvPolynomial.pderiv k (MvPolynomial.pderiv i P)) =
-                  MvPolynomial.pderiv i (MvPolynomial.pderiv j (MvPolynomial.pderiv k P)) :=
-              fun i j k => by rw [MvPolynomial.pderiv_comm k i, MvPolynomial.pderiv_comm j i]
-            have hstep1 : ∑ i : σ, w i *
-                dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) =
-                ∑ j : σ, ∑ i : σ, w i * (wx j * ∑ k : σ,
-                  MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                    (MvPolynomial.pderiv k P))) * wx k) := by
-              sum_ring [dotProduct, mulVec, MvPolynomial.hessian, hcomm]
-            have hstep2 : ∑ j : σ, ∑ i : σ, w i * (wx j * ∑ k : σ,
-                  MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                    (MvPolynomial.pderiv k P))) * wx k) =
-                ∑ j : σ, wx j * ∑ k : σ, wx k * ∑ i : σ,
-                  w i * MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                    (MvPolynomial.pderiv k P))) := by
-              sum_ring
-            have heul : ∀ j k : σ, ∑ i : σ,
-                w i * MvPolynomial.eval w (MvPolynomial.pderiv i (MvPolynomial.pderiv j
-                  (MvPolynomial.pderiv k P))) = (d + 1 : ℝ) * H j k := fun j k => by
-              have h1 := euler_identity
-                (isHomogeneous_pderiv (isHomogeneous_pderiv hP.isHomogeneous k) j) w
-              simpa only [H, MvPolynomial.hessian, Nat.cast_add, Nat.cast_one] using h1
-            rw [hstep1, hstep2]
-            simp_rw [heul]
-            sum_ring [dotProduct, mulVec]
-          have hrhs : ∑ i ∈ S, w i * (((d + 1 : ℝ) * c * g i) * (M x i) ^ 2) =
-              (d + 1 : ℝ) * c * ip (M x) (M x) := by
-            sum_ring [ip, weightedIP, π]
-          rw [hlhs, hrhs] at hsum_le
-          have hpos : 0 < (d + 1 : ℝ) * c := mul_pos (by positivity) hc
+            field_simp [hc.ne', (hg_pos i hi).ne']
+          have hpos_den : 0 < (d + 1 : ℝ) * c * g i :=
+            mul_pos (mul_pos (by positivity) hc) (hg_pos i hi)
+          have hcs := hHi.cauchy_sylvester w wx (hwHiw ▸ hpos_den)
+          rw [hwHiw, hwHiwx] at hcs
           nlinarith
-        -- Apply the Rayleigh-quotient theorem on `{1}⊥` and rule out `lam ≥ 1` via M-convexity.
-        have horth_ip : ∀ x : σ → ℝ, ip (fun _ => 1) x = 0 → ip x (M x) ≤ 0 := by
-          intro x hx1
-          let x₀ : σ → ℝ := fun i => if i ∈ S then x i else 0
-          have hx0_1 : ip (fun _ => 1) x₀ = 0 := by
-            rw [← hx1]
-            exact Finset.sum_congr rfl fun i hi => by simp only [x₀, hi, ↓reduceIte]
-          have hx0_M : ip x₀ (M x₀) = ip x (M x) := by
-            simp only [ip, M, x₀]
-            refine Finset.sum_congr rfl fun i hi => ?_
-            simp only [hi, ↓reduceIte]
+        have hlhs : ∑ i ∈ S, w i *
+            dotProduct wx ((MvPolynomial.hessian w (MvPolynomial.pderiv i P)).mulVec wx) =
+            (d + 1 : ℝ) * c * weightedIP S π x (M x) := by
+          rw [hM_quad, show (d + 1 : ℝ) * c * ((1 / c) * dotProduct wx (H.mulVec wx)) =
+              (d + 1 : ℝ) * dotProduct wx (H.mulVec wx) by field_simp [hc.ne'],
+            Finset.sum_subset (Finset.subset_univ S) fun i _ hi => by
+              rw [hpderiv_zero i hi, hessian_zero, zero_mulVec, dotProduct_zero, mul_zero]]
+          simpa only [H, Nat.cast_add, Nat.cast_one] using
+            sum_hessian_pderiv_quad hP.isHomogeneous w wx
+        have hsum_le : (d + 1 : ℝ) * c * weightedIP S π x (M x) ≤
+            (d + 1 : ℝ) * c * weightedIP S π (M x) (M x) := by
+          rw [← hlhs, show (d + 1 : ℝ) * c * weightedIP S π (M x) (M x) =
+              ∑ i ∈ S, w i * (((d + 1 : ℝ) * c * g i) * (M x i) ^ 2) by
+            sum_ring [weightedIP, π]]
+          exact Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left (h_each i hi) (hw i).le
+        nlinarith [mul_pos (by positivity : (0 : ℝ) < d + 1) hc]
+      -- Apply Rayleigh maximization on `{1}⊥` and rule out `lam ≥ 1` via M-convexity.
+      have hM_lin : ∀ (s t : ℝ) (u v : σ → ℝ), M (s • (u + t • v)) = s • (M u + t • M v) := by
+        intro s t u v
+        ext i
+        by_cases hi : i ∈ S
+        · sum_ring [M, hi, ↓reduceIte, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+        · simp only [M, hi, ↓reduceIte, Pi.smul_apply, Pi.add_apply, smul_eq_mul, mul_zero,
+            add_zero]
+      have hM_cont : Continuous (fun u : σ → ℝ => weightedIP S π u (M u)) := by
+        simp_rw [hM_quad]
+        exact continuous_const.mul (continuous_finsetSum univ fun i _ =>
+          (continuous_const.mul (continuous_apply i)).mul (continuous_finsetSum univ fun j _ =>
+            continuous_const.mul (continuous_const.mul (continuous_apply j))))
+      refine hasAtMostOnePosEig_of_orth_nonpos hHsym (w := w) fun y hy => ?_
+      let x : σ → ℝ := fun i => y i / w i
+      have hwx : (fun i => w i * x i) = y := funext fun i => mul_div_cancel₀ _ (hw i).ne'
+      have hx1 : weightedIP S π (fun _ => 1) x = 0 := by
+        rw [← hM_orth_one x, hM_quad,
+          show (fun i => w i * 1) = w from funext fun i => mul_one (w i), hwx, hy, mul_zero]
+      have hxM_le : weightedIP S π x (M x) ≤ 0 := by
+        let x₀ : σ → ℝ := fun i => if i ∈ S then x i else 0
+        have hx0_1 : weightedIP S π (fun _ => 1) x₀ = 0 :=
+          (Finset.sum_congr rfl fun i hi => by simp only [x₀, hi, ↓reduceIte]).trans hx1
+        have hx0_M : weightedIP S π x₀ (M x₀) = weightedIP S π x (M x) :=
+          Finset.sum_congr rfl fun i hi => by
+            simp only [M, x₀, hi, ↓reduceIte]
             congr 2
             exact Finset.sum_congr rfl fun j hj => by simp only [hj, ↓reduceIte]
-          rw [← hx0_M]
-          by_cases hnorm0 : ip x₀ x₀ = 0
-          · have hzero : ∀ i ∈ S, x₀ i = 0 := fun i hi => by
-              have hnonneg : ∀ j ∈ S, 0 ≤ π j * x₀ j * x₀ j := fun j hj => by
-                have := mul_nonneg (hπ_pos j hj).le (sq_nonneg (x₀ j))
-                linarith [sq (x₀ j)]
-              have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg hnonneg).mp hnorm0 i hi
-              have h1 : π i * x₀ i ^ 2 = 0 := by linarith [sq (x₀ i)]
-              exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h1).resolve_left (hπ_pos i hi).ne')
-            have hval : ip x₀ (M x₀) = 0 := Finset.sum_eq_zero fun i hi => by
-              rw [hzero i hi, mul_zero, zero_mul]
-            rw [hval]
-          · have hnorm_pos : 0 < ip x₀ x₀ := lt_of_le_of_ne
-              (Finset.sum_nonneg fun i hi => by
-                have := mul_nonneg (hπ_pos i hi).le (sq_nonneg (x₀ i))
-                linarith [sq (x₀ i)]) (Ne.symm hnorm0)
-            have hM_out : ∀ u i, i ∉ S → M u i = 0 := fun u i hi => by
-              simp only [M, hi, ↓reduceIte]
-            have hM_lin : ∀ (s t : ℝ) (u v : σ → ℝ),
-                M (s • (u + t • v)) = s • (M u + t • M v) := by
-              intro s t u v
-              ext i
-              by_cases hi : i ∈ S
-              · sum_ring [M, hi, ↓reduceIte, Pi.smul_apply, Pi.add_apply, smul_eq_mul]
-              · simp only [M, hi, ↓reduceIte, Pi.smul_apply, Pi.add_apply, smul_eq_mul,
-                  mul_zero, add_zero]
-            have hM_cont : Continuous (fun u : σ → ℝ => ip u (M u)) := by
-              refine continuous_finsetSum S fun i _ =>
-                (continuous_const.mul (continuous_apply i)).mul ?_
-              by_cases hi : i ∈ S
-              · simp only [M, hi, ↓reduceIte]
-                exact (continuous_finsetSum S fun j _ =>
-                  continuous_const.mul (continuous_const.mul (continuous_apply j))).div_const _
-              · simp only [M, hi, ↓reduceIte]
-                exact continuous_const
-            obtain ⟨uStar, lam, huStarK, hlam_eq, hMeig, hx0_le⟩ :=
-              exists_rayleigh_eigenvector_on_orth hπ_pos hM_out hM_lin hM_cont hM_symm hM_orth_one
-                (fun i hi => by simp only [x₀, hi, ↓reduceIte]) hnorm_pos hx0_1
-            have hlam_sq : lam ≤ lam ^ 2 := by
-              have hle := hM_le_sq uStar
-              have hsq : ip (M uStar) (M uStar) = lam ^ 2 * ip uStar uStar := by
-                simp only [ip, weightedIP, Finset.mul_sum]
-                refine Finset.sum_congr rfl fun i hi => ?_
-                rw [hMeig i hi]
-                ring
-              rw [hsq] at hle
-              change weightedIP S π uStar (M uStar) ≤ lam ^ 2 * weightedIP S π uStar uStar at hle
-              rw [huStarK.norm_eq_one, mul_one, ← hlam_eq] at hle
-              exact hle
-            -- Rule out `lam ≥ 1` by taking the maximum-entry set `A ⊂ S` as a graph cut.
-            have hlam_lt_one : lam < 1 := by
-              by_contra hge
-              push Not at hge
-              have hS_ne : S.Nonempty := by
-                by_contra hSe
-                rw [Finset.not_nonempty_iff_eq_empty] at hSe
-                have := huStarK.norm_eq_one
-                simp only [hSe, Finset.sum_empty] at this
-                norm_num at this
-              obtain ⟨i_max, hi_maxS, hi_max⟩ := Finset.exists_max_image S uStar hS_ne
-              set a := uStar i_max
-              have ha_pos : 0 < a := by
-                by_contra hle0
-                push Not at hle0
-                have hall_le : ∀ i ∈ S, uStar i ≤ 0 := fun i hi => (hi_max i hi).trans hle0
-                have hzero_all : ∀ i ∈ S, uStar i = 0 := fun i hi => by
-                  have hnonpos : ∀ j ∈ S, 0 ≤ -(π j * 1 * uStar j) := fun j hj => by
-                    have := mul_nonpos_of_nonneg_of_nonpos (hπ_pos j hj).le (hall_le j hj)
-                    linarith
-                  have hsum0 : ∑ j ∈ S, -(π j * 1 * uStar j) = 0 := by
-                    rw [Finset.sum_neg_distrib]
-                    linarith [huStarK.orth_one]
-                  have hti := (Finset.sum_eq_zero_iff_of_nonneg hnonpos).mp hsum0 i hi
-                  exact (mul_eq_zero.mp (by linarith : π i * uStar i = 0)).resolve_left
-                    (hπ_pos i hi).ne'
-                have h0 : ip uStar uStar = 0 := Finset.sum_eq_zero fun i hi => by
-                  rw [hzero_all i hi, mul_zero]
-                linarith [huStarK.norm_eq_one]
-              let A : Finset σ := S.filter (fun i => uStar i = a)
-              have hAS : A ⊆ S := Finset.filter_subset _ S
-              have hA_ne : A.Nonempty := ⟨i_max, Finset.mem_filter.mpr ⟨hi_maxS, rfl⟩⟩
-              have hB_ne : (S \ A).Nonempty := by
-                by_contra hBe
-                rw [Finset.not_nonempty_iff_eq_empty] at hBe
-                have hall_a : ∀ i ∈ S, uStar i = a := fun i hi => by
-                  have hiA : i ∈ A := by
-                    by_contra hnot
-                    exact Finset.notMem_empty i (hBe ▸ Finset.mem_sdiff.mpr ⟨hi, hnot⟩)
-                  exact (Finset.mem_filter.mp hiA).2
-                have hsum_pos : 0 < ip (fun _ => 1) uStar :=
-                  Finset.sum_pos (fun i hi => by
-                    rw [hall_a i hi, mul_one]
-                    exact mul_pos (hπ_pos i hi) ha_pos) hS_ne
-                linarith [huStarK.orth_one]
-              have hcut : ∀ i ∈ A, ∀ j ∈ S \ A,
-                  MvPolynomial.pderiv i (MvPolynomial.pderiv j P) = 0 := by
-                intro i hiA j hjB
-                have hiS : i ∈ S := hAS hiA
-                have hjS : j ∈ S := (Finset.mem_sdiff.mp hjB).1
-                have hui : uStar i = a := (Finset.mem_filter.mp hiA).2
-                have huj_lt : uStar j < a := lt_of_le_of_ne (hi_max j hjS) fun heq =>
-                  (Finset.mem_sdiff.mp hjB).2 (Finset.mem_filter.mpr ⟨hjS, heq⟩)
-                have hdiff_nonneg : ∀ k ∈ S, 0 ≤ H i k * w k * (a - uStar k) := fun k hk =>
-                  mul_nonneg (mul_nonneg (hH_nonneg i k) (hw k).le)
-                    (sub_nonneg.mpr (hi_max k hk))
-                have hsum_diff : ∑ k ∈ S, H i k * w k * (a - uStar k) ≤ 0 := by
-                  have hM_i : M uStar i = lam * a := by rw [hMeig i hiS, hui]
-                  have hsum_u : ∑ k ∈ S, H i k * (w k * uStar k) = lam * a * (c * g i) := by
-                    simp only [M, hiS, ↓reduceIte] at hM_i
-                    exact (div_eq_iff (mul_pos hc (hg_pos i hiS)).ne').mp hM_i
-                  have hsum_1 : ∑ k ∈ S, H i k * w k = c * g i := by
-                    rw [← heuler_g i]
-                    exact Finset.sum_subset (Finset.subset_univ S) fun k _ hk => by
-                      rw [hH_zero_right i k hk, zero_mul]
-                  have hexp : ∑ k ∈ S, H i k * w k * (a - uStar k) =
-                      a * (∑ k ∈ S, H i k * w k) - ∑ k ∈ S, H i k * (w k * uStar k) := by
-                    sum_ring
-                  rw [hexp, hsum_1, hsum_u]
-                  have hpos_acg : 0 < a * (c * g i) := mul_pos ha_pos (mul_pos hc (hg_pos i hiS))
-                  have hfac : a * (c * g i) - lam * a * (c * g i) =
-                      (1 - lam) * (a * (c * g i)) := by ring
-                  rw [hfac]
-                  exact mul_nonpos_of_nonpos_of_nonneg (by linarith) hpos_acg.le
-                have hsum0 : ∑ k ∈ S, H i k * w k * (a - uStar k) = 0 :=
-                  le_antisymm hsum_diff (Finset.sum_nonneg hdiff_nonneg)
-                have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg hdiff_nonneg).mp hsum0 j hjS
-                have hHij0 : H i j = 0 :=
-                  (mul_eq_zero.mp
-                    ((mul_eq_zero.mp hterm0).resolve_right (sub_pos.mpr huj_lt).ne')).resolve_right
-                    (hw j).ne'
-                by_contra hpd_ne
-                have hpos := eval_pos_of_nonneg_ne_zero
-                  (isNonnegCoeff_pderiv (isNonnegCoeff_pderiv hP.coeff_nonneg j) i) hpd_ne hw
-                simp only [H, MvPolynomial.hessian] at hHij0
-                linarith
-              exact mconvex_graph_connected hP.isHomogeneous hP.mConvexSupport
-                rfl hAS hA_ne hB_ne hcut
-            have hlam_nonpos : lam ≤ 0 := by nlinarith
-            nlinarith
-        -- Convert `ip x (M x) ≤ 0` on `{1}⊥` back into `yᵀ H y ≤ 0` on `{H w}⊥`.
-        refine hasAtMostOnePosEig_of_orth_nonpos hHsym (w := w) fun y hy => ?_
-        let x : σ → ℝ := fun i => y i / w i
-        have hwx : (fun i => w i * x i) = y := by
-          ext i
-          exact mul_div_cancel₀ _ (hw i).ne'
-        have hx1 : ip (fun _ => 1) x = 0 := by
-          have h1 : dotProduct w (H.mulVec y) = c * ip (fun _ => 1) x := by
-            rw [dotProduct_mulVec_symm hHsym w y]
-            simp only [dotProduct, mulVec, ip, π, x]
-            rw [Finset.mul_sum, ← Finset.sum_subset (Finset.subset_univ S)]
-            · refine Finset.sum_congr rfl fun i _ => ?_
-              rw [heuler_g i]
-              have hwi := (hw i).ne'
-              field_simp [hwi]
-            · intro i _ hi
-              rw [heuler_g i, hg_zero i hi, mul_zero, mul_zero]
-          rw [h1] at hy
-          exact (mul_eq_zero.mp hy).resolve_left hc.ne'
-        have hquad := hM_quad x x
-        rw [hwx] at hquad
-        have hle := horth_ip x hx1
-        rw [hquad] at hle
-        have h1 : 0 < 1 / c := one_div_pos.mpr hc
-        nlinarith
+        rw [← hx0_M]
+        by_cases hnorm0 : weightedIP S π x₀ x₀ = 0
+        · have h0 : weightedIP S π x₀ (M x₀) = 0 := Finset.sum_eq_zero fun i hi => by
+            rw [weightedIP_self_eq_zero hπ_pos hnorm0 i hi, mul_zero, zero_mul]
+          linarith
+        · have hnorm_pos : 0 < weightedIP S π x₀ x₀ :=
+            lt_of_le_of_ne (weightedIP_self_nonneg hπ_pos x₀) (Ne.symm hnorm0)
+          obtain ⟨uStar, lam, huStarK, hlam_eq, hMeig, hx0_le⟩ :=
+            exists_rayleigh_eigenvector_on_orth hπ_pos
+              (fun _ i hi => by simp only [M, hi, ↓reduceIte]) hM_lin hM_cont hM_symm hM_orth_one
+              (fun i hi => by simp only [x₀, hi, ↓reduceIte]) hnorm_pos hx0_1
+          have hlam_sq : lam ≤ lam ^ 2 := by
+            have hle := hM_le_sq uStar
+            have hsq : weightedIP S π (M uStar) (M uStar) =
+                lam ^ 2 * weightedIP S π uStar uStar := by
+              simp only [weightedIP, Finset.mul_sum]
+              refine Finset.sum_congr rfl fun i hi => ?_
+              rw [hMeig i hi]
+              ring
+            rw [hsq, huStarK.norm_eq_one, mul_one, ← hlam_eq] at hle
+            exact hle
+          have hlam_lt_one : lam < 1 := by
+            by_contra hge
+            push Not at hge
+            obtain ⟨i_max, hi_maxS, ha_pos, hi_max, hB_ne⟩ := huStarK.exists_pos_max_ne_const hπ_pos
+            set a := uStar i_max
+            let A : Finset σ := S.filter (fun i => uStar i = a)
+            refine mconvex_graph_connected hP.isHomogeneous hP.mConvexSupport rfl (A := A)
+              (Finset.filter_subset _ S) ⟨i_max, Finset.mem_filter.mpr ⟨hi_maxS, rfl⟩⟩ hB_ne
+              fun i hiA j hjB => ?_
+            obtain ⟨hiS, hui⟩ := Finset.mem_filter.mp hiA
+            obtain ⟨hjS, hjNA⟩ := Finset.mem_sdiff.mp hjB
+            have huj_lt : uStar j < a := lt_of_le_of_ne (hi_max j hjS) fun heq =>
+              hjNA (Finset.mem_filter.mpr ⟨hjS, heq⟩)
+            have hdiff_nn : ∀ k ∈ S, 0 ≤ H i k * w k * (a - uStar k) := fun k hk =>
+              mul_nonneg (mul_nonneg (hH_nonneg i k) (hw k).le) (sub_nonneg.mpr (hi_max k hk))
+            have hsum_diff : ∑ k ∈ S, H i k * w k * (a - uStar k) ≤ 0 := by
+              have hM_i : M uStar i = lam * a := by rw [hMeig i hiS, hui]
+              simp only [M, hiS, ↓reduceIte] at hM_i
+              have hsum_u := (div_eq_iff (mul_pos hc (hg_pos i hiS)).ne').mp hM_i
+              rw [show ∑ k ∈ S, H i k * w k * (a - uStar k) =
+                  a * (∑ k ∈ S, H i k * w k) - ∑ k ∈ S, H i k * (w k * uStar k) by sum_ring,
+                (hsum_S i w).trans (heuler_g i), hsum_u,
+                show a * (c * g i) - lam * a * (c * g i) = (1 - lam) * (a * (c * g i)) by ring]
+              exact mul_nonpos_of_nonpos_of_nonneg (by linarith)
+                (mul_pos ha_pos (mul_pos hc (hg_pos i hiS))).le
+            have hterm0 := (Finset.sum_eq_zero_iff_of_nonneg hdiff_nn).mp
+              (le_antisymm hsum_diff (Finset.sum_nonneg hdiff_nn)) j hjS
+            have hHij0 : H i j = 0 :=
+              (mul_eq_zero.mp ((mul_eq_zero.mp hterm0).resolve_right
+                (sub_pos.mpr huj_lt).ne')).resolve_right (hw j).ne'
+            by_contra hpd_ne
+            exact (eval_pos_of_nonneg_ne_zero
+              (isNonnegCoeff_pderiv (isNonnegCoeff_pderiv hP.coeff_nonneg j) i) hpd_ne hw).ne' hHij0
+          nlinarith
+      have hquad := hM_quad x x
+      rw [hwx] at hquad
+      nlinarith [one_div_pos.mpr hc]
 
 /-- Directional derivative along a line `t ↦ eval (x + t • v) P`. -/
 private lemma hasDerivAt_eval_line (P : MvPolynomial σ ℝ) (x v : σ → ℝ) (t : ℝ) :
@@ -929,23 +777,10 @@ private lemma concaveOn_log_of_hessian_posOrthant
         have hHw : HasAtMostOnePosEig Hw := hhess w hw
         have hHw_w : ∀ i, (Hw.mulVec w) i =
             (d + 1 : ℝ) * MvPolynomial.eval w (MvPolynomial.pderiv i P) := fun i => by
-          simp only [Hw, mulVec, dotProduct, MvPolynomial.hessian]
-          have h1 := euler_identity (isHomogeneous_pderiv hdeg i) w
-          have hrew : ∑ j : σ, MvPolynomial.eval w
-                (MvPolynomial.pderiv i (MvPolynomial.pderiv j P)) * w j =
-              ∑ j : σ, w j *
-                MvPolynomial.eval w (MvPolynomial.pderiv j (MvPolynomial.pderiv i P)) :=
-            Finset.sum_congr rfl fun j _ => by rw [MvPolynomial.pderiv_comm, mul_comm]
-          rw [hrew, h1]
-          push_cast
-          rfl
+          simpa only [Hw, Nat.cast_add, Nat.cast_one] using hessian_mulVec_self hdeg w i
         have hwHw : dotProduct w (Hw.mulVec w) = (d + 2 : ℝ) * (d + 1 : ℝ) * φ t := by
-          have h2 : dotProduct w (Hw.mulVec w) =
-              (d + 1 : ℝ) * ∑ i : σ, w i * MvPolynomial.eval w (MvPolynomial.pderiv i P) := by
-            sum_ring [dotProduct, hHw_w]
-          rw [h2, euler_identity hdeg w]
-          simp only [φ, w, Nat.cast_add]
-          ring
+          simpa only [Hw, φ, w, Nat.cast_add, Nat.cast_one, add_assoc, one_add_one_eq_two] using
+            dotProduct_hessian_mulVec_self hdeg w
         have hwHv : dotProduct w (Hw.mulVec v) = (d + 1 : ℝ) * φ' t := by
           rw [dotProduct_mulVec_symm hHw.isSymm w v]
           sum_ring [dotProduct, hHw_w, φ', w]

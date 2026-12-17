@@ -51,6 +51,49 @@ section Equivalence
 
 variable {σ : Type*}
 
+/-- If `∂_k P` has M-convex support, then any two monomials in `P.support` sharing coordinate `k`
+admit an exchange step. -/
+private lemma exchange_of_pderiv_mconvex {P : MvPolynomial σ ℝ} {k : σ}
+    (hmc : IsMConvexSupport (MvPolynomial.pderiv k P).support)
+    {γ δ : σ →₀ ℕ} (hγ : γ ∈ P.support) (hδ : δ ∈ P.support)
+    (hγk : 0 < γ k) (hδk : 0 < δ k) {r : σ} (hr : δ r < γ r) :
+    ∃ j : σ, γ j < δ j ∧ γ - Finsupp.single r 1 + Finsupp.single j 1 ∈ P.support := by
+  classical
+  have hsub : ∀ {μ : σ →₀ ℕ}, μ ∈ P.support → 0 < μ k →
+      μ - Finsupp.single k (1 : ℕ) ∈ (MvPolynomial.pderiv k P).support := fun hμ hk =>
+    (mem_support_pderiv_iff k _).mpr (by rwa [tsub_add_cancel_of_le (finsupp_single_le_of_pos hk)])
+  have hr' : (δ - Finsupp.single k (1 : ℕ)) r < (γ - Finsupp.single k (1 : ℕ)) r := by
+    simp only [Finsupp.tsub_apply, Finsupp.single_apply]
+    split_ifs <;> subst_vars <;> omega
+  obtain ⟨j, hj', hstep⟩ := hmc _ (hsub hγ hγk) _ (hsub hδ hδk) r hr'
+  have hj : γ j < δ j := by
+    simp only [Finsupp.tsub_apply, Finsupp.single_apply] at hj'
+    split_ifs at hj' <;> subst_vars <;> omega
+  have hrew : (γ - Finsupp.single k (1 : ℕ) - Finsupp.single r (1 : ℕ) +
+      Finsupp.single j (1 : ℕ)) + Finsupp.single k (1 : ℕ) =
+      γ - Finsupp.single r (1 : ℕ) + Finsupp.single j (1 : ℕ) := by
+    ext m
+    simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+    split_ifs <;> subst_vars <;> omega
+  exact ⟨j, hj, hrew ▸ (mem_support_pderiv_iff k _).mp hstep⟩
+
+private lemma eq_ite_one_of_sum_eq_one [DecidableEq σ] {s : Finset σ} {f : σ → ℕ} {a : σ}
+    (hsum : ∑ k ∈ s, f k = 1) (ha : a ∈ s) (hfa : f a ≠ 0) :
+    ∀ k ∈ s, f k = if k = a then 1 else 0 := by
+  intro k hk
+  by_cases hka : k = a
+  · subst hka
+    have hle : f k ≤ 1 := hsum ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _) hk
+    simp only [↓reduceIte]
+    omega
+  · have hpair : f a + f k ≤ 1 := by
+      rw [← hsum, ← Finset.sum_pair (Ne.symm hka)]
+      refine Finset.sum_le_sum_of_subset_of_nonneg (fun m hm => ?_) (fun _ _ _ => Nat.zero_le _)
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hm
+      rcases hm with rfl | rfl <;> assumption
+    simp only [hka, ↓reduceIte]
+    omega
+
 private lemma finset_sum_dec_at {s : Finset σ} {f g : σ → ℕ} {a : σ}
     (ha : a ∈ s) (hfa : 0 < f a)
     (hga : g a = f a - 1) (hrest : ∀ k ∈ s, k ≠ a → g k = f k) :
@@ -417,221 +460,109 @@ private lemma exists_mixed_of_concaveOn_log {σ : Type*} [Finite σ]
   set SB := P.support.filter (fun γ => ∀ k : σ, 0 < γ k → 0 < β k)
   set A : ℝ := ∑ γ ∈ SA, P.coeff γ
   set B : ℝ := ∑ γ ∈ SB, P.coeff γ
-  have hαSA : α ∈ SA := Finset.mem_filter.mpr ⟨hα, fun _ hk => hk⟩
-  have hβSB : β ∈ SB := Finset.mem_filter.mpr ⟨hβ, fun _ hk => hk⟩
-  have hA_pos : 0 < A := by
-    have hα_pos : 0 < P.coeff α :=
-      lt_of_le_of_ne (hnn α) (Ne.symm (MvPolynomial.mem_support_iff.mp hα))
-    exact Finset.sum_pos' (fun γ _ => hnn γ) ⟨α, hαSA, hα_pos⟩
-  have hB_pos : 0 < B := by
-    have hβ_pos : 0 < P.coeff β :=
-      lt_of_le_of_ne (hnn β) (Ne.symm (MvPolynomial.mem_support_iff.mp hβ))
-    exact Finset.sum_pos' (fun γ _ => hnn γ) ⟨β, hβSB, hβ_pos⟩
+  have hA_pos : 0 < A := Finset.sum_pos' (fun γ _ => hnn γ)
+    ⟨α, Finset.mem_filter.mpr ⟨hα, fun _ hk => hk⟩,
+      lt_of_le_of_ne (hnn α) (Ne.symm (MvPolynomial.mem_support_iff.mp hα))⟩
+  have hB_pos : 0 < B := Finset.sum_pos' (fun γ _ => hnn γ)
+    ⟨β, Finset.mem_filter.mpr ⟨hβ, fun _ hk => hk⟩,
+      lt_of_le_of_ne (hnn β) (Ne.symm (MvPolynomial.mem_support_iff.mp hβ))⟩
   set D : ℕ := d + 3
   set a : ℝ := (1 / A) ^ (1 / (D : ℝ))
   set b : ℝ := (1 / B) ^ (1 / (D : ℝ))
   have ha_pos : 0 < a := Real.rpow_pos_of_pos (one_div_pos.mpr hA_pos) _
   have hb_pos : 0 < b := Real.rpow_pos_of_pos (one_div_pos.mpr hB_pos) _
-  have hD_ne : (D : ℝ) ≠ 0 := by positivity
-  have hAa : A * a ^ D = 1 := by
-    have h1 : a ^ D = 1 / A := by
-      dsimp only [a]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (one_div_nonneg.mpr hA_pos.le),
-        one_div_mul_cancel hD_ne, Real.rpow_one]
-    rw [h1]
-    exact mul_one_div_cancel hA_pos.ne'
-  have hBb : B * b ^ D = 1 := by
-    have h1 : b ^ D = 1 / B := by
-      dsimp only [b]
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (one_div_nonneg.mpr hB_pos.le),
-        one_div_mul_cancel hD_ne, Real.rpow_one]
-    rw [h1]
-    exact mul_one_div_cancel hB_pos.ne'
+  have hpow_cancel : ∀ {X : ℝ}, 0 < X → X * ((1 / X) ^ (1 / (D : ℝ))) ^ D = 1 := fun {X} hX => by
+    have hD_ne : (D : ℝ) ≠ 0 := by positivity
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (one_div_nonneg.mpr hX.le),
+      one_div_mul_cancel hD_ne, Real.rpow_one, mul_one_div_cancel hX.ne']
+  have hAa : A * a ^ D = 1 := hpow_cancel hA_pos
+  have hBb : B * b ^ D = 1 := hpow_cancel hB_pos
   -- Send coordinates outside `supp α ∪ supp β` to `0`, converging to `A t^D + B s^D`.
   let mkPt : ℝ → ℝ → ℝ → σ → ℝ := fun t s ε k =>
     if 0 < α k then t else if 0 < β k then s else ε
-  have hlim_eval : ∀ t s : ℝ, 0 < t → 0 < s →
-      Filter.Tendsto (fun n : ℕ => MvPolynomial.eval (mkPt t s (1 / ((n : ℝ) + 1))) P)
-        Filter.atTop (nhds (A * t ^ D + B * s ^ D)) := by
-    intro t s ht hs
-    have hlim_term : ∀ γ ∈ P.support,
-        Filter.Tendsto (fun n : ℕ => P.coeff γ * ∏ k ∈ γ.support,
-          (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k))
-          Filter.atTop (nhds (if γ ∈ SA then P.coeff γ * t ^ D
-            else if γ ∈ SB then P.coeff γ * s ^ D else 0)) := by
-      intro γ hγ
+  have hmkPt_pos : ∀ {t s ε : ℝ}, 0 < t → 0 < s → 0 < ε → mkPt t s ε ∈ posOrthant σ :=
+    fun ht hs hε k => by
+      simp only [mkPt]
+      split_ifs <;> assumption
+  have heval_zero : ∀ t s : ℝ, MvPolynomial.eval (mkPt t s 0) P = A * t ^ D + B * s ^ D := by
+    intro t s
+    rw [MvPolynomial.eval_eq]
+    have hprod_const : ∀ (γ : σ →₀ ℕ) (v : ℝ), γ ∈ P.support →
+        (∀ k ∈ γ.support, mkPt t s 0 k = v) →
+        ∏ k ∈ γ.support, (mkPt t s 0 k) ^ (γ k) = v ^ D := fun γ v hγ hv => by
+      rw [Finset.prod_congr rfl fun k hk => by rw [hv k hk], Finset.prod_pow_eq_pow_sum]
+      congr 1
       have hdegγ : ∑ k : σ, γ k = D :=
         (finsupp_weight_one_eq_sum γ).symm.trans (hdeg (MvPolynomial.mem_support_iff.mp hγ))
-      have hconst_prod : ∀ (γ : σ →₀ ℕ) (v : ℝ), (∑ k : σ, γ k = D) →
-          (∀ n : ℕ, ∀ k ∈ γ.support, mkPt t s (1 / ((n : ℝ) + 1)) k = v) →
-          Filter.Tendsto (fun n : ℕ => P.coeff γ * ∏ k ∈ γ.support,
-            (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k))
-            Filter.atTop (nhds (P.coeff γ * v ^ D)) := by
-        intro γ v hdegγ hv
-        have hconst : ∀ n : ℕ, P.coeff γ * ∏ k ∈ γ.support,
-            (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) = P.coeff γ * v ^ D := fun n => by
-          congr 1
-          rw [Finset.prod_congr rfl fun k hk => by rw [hv n k hk], Finset.prod_pow_eq_pow_sum]
-          congr 1
-          rw [← hdegγ]
-          exact Finset.sum_subset (Finset.subset_univ _) fun k _ hk =>
-            Finsupp.notMem_support_iff.mp hk
-        simp_rw [hconst]
-        exact tendsto_const_nhds
+      rw [← hdegγ]
+      exact Finset.sum_subset (Finset.subset_univ _) fun k _ hk => Finsupp.notMem_support_iff.mp hk
+    have hterm : ∀ γ ∈ P.support, P.coeff γ * ∏ k ∈ γ.support, (mkPt t s 0 k) ^ (γ k) =
+        (if γ ∈ SA then P.coeff γ * t ^ D else 0) + (if γ ∈ SB then P.coeff γ * s ^ D else 0) := by
+      intro γ hγ
       by_cases hγA : γ ∈ SA
-      · simp only [hγA, ↓reduceIte]
-        exact hconst_prod γ t hdegγ fun _ k hk => by
-          have hαk : 0 < α k := (Finset.mem_filter.mp hγA).2 k
-            (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hk))
-          simp only [mkPt, hαk, ↓reduceIte]
-      · simp only [hγA, ↓reduceIte]
-        by_cases hγB : γ ∈ SB
-        · simp only [hγB, ↓reduceIte]
-          exact hconst_prod γ s hdegγ fun _ k hk => by
-            have hβk : 0 < β k := (Finset.mem_filter.mp hγB).2 k
-              (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hk))
+      · have hγB : γ ∉ SB := fun hB => by
+          have hdegγ : ∑ k : σ, γ k = D :=
+            (finsupp_weight_one_eq_sum γ).symm.trans (hdeg (MvPolynomial.mem_support_iff.mp hγ))
+          obtain ⟨k, _, hk⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ k : σ, γ k ≠ 0)
+          have h1 := (Finset.mem_filter.mp hγA).2 k (Nat.pos_of_ne_zero hk)
+          have h2 := (Finset.mem_filter.mp hB).2 k (Nat.pos_of_ne_zero hk)
+          rcases hdisj k with h0 | h0 <;> omega
+        simp only [hγA, hγB, ↓reduceIte, add_zero]
+        rw [hprod_const γ t hγ fun k hk => by
+          have hαk := (mem_filter.mp hγA).2 k (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hk))
+          simp only [mkPt, hαk, ↓reduceIte]]
+      · by_cases hγB : γ ∈ SB
+        · simp only [hγA, hγB, ↓reduceIte, zero_add]
+          rw [hprod_const γ s hγ fun k hk => by
+            have hβk := (mem_filter.mp hγB).2 k (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hk))
             have hαk : ¬ 0 < α k := by rcases hdisj k with h0 | h0 <;> omega
-            simp only [mkPt, hαk, hβk, ↓reduceIte]
-        · simp only [hγB, ↓reduceIte]
-          -- Outside `SA ∪ SB` with no mixed monomial, `γ` hits a coordinate outside `α` and `β`.
+            simp only [mkPt, hαk, hβk, ↓reduceIte]]
+        · simp only [hγA, hγB, ↓reduceIte, add_zero]
           have hex_out : ∃ k₀ ∈ γ.support, α k₀ = 0 ∧ β k₀ = 0 := by
             by_contra hall
             push Not at hall
-            have hin_union : ∀ k : σ, 0 < γ k → 0 < α k ∨ 0 < β k := by
-              intro k hk
-              have hmem : k ∈ γ.support := Finsupp.mem_support_iff.mpr hk.ne'
+            have hin_union : ∀ k : σ, 0 < γ k → 0 < α k ∨ 0 < β k := fun k hk => by
               by_contra hneither
               push Not at hneither
-              have := hall k hmem (by omega)
+              have := hall k (Finsupp.mem_support_iff.mpr hk.ne') (by omega)
               omega
             have hexA : ∃ a' : σ, 0 < α a' ∧ 0 < γ a' := by
               by_contra hnoA
               push Not at hnoA
-              apply hγB
-              refine Finset.mem_filter.mpr ⟨hγ, fun k hk => ?_⟩
-              rcases hin_union k hk with hαk | hβk
-              · exact absurd (hnoA k hαk) (by omega)
-              · exact hβk
+              exact hγB <| Finset.mem_filter.mpr ⟨hγ, fun k hk =>
+                (hin_union k hk).resolve_left fun hαk => absurd (hnoA k hαk) (by omega)⟩
             have hexB : ∃ b' : σ, 0 < β b' ∧ 0 < γ b' := by
               by_contra hnoB
               push Not at hnoB
-              apply hγA
-              refine Finset.mem_filter.mpr ⟨hγ, fun k hk => ?_⟩
-              rcases hin_union k hk with hαk | hβk
-              · exact hαk
-              · exact absurd (hnoB k hβk) (by omega)
+              exact hγA <| Finset.mem_filter.mpr ⟨hγ, fun k hk =>
+                (hin_union k hk).resolve_right fun hβk => absurd (hnoB k hβk) (by omega)⟩
             exact hNoMix γ hγ ⟨hexA, hexB, hin_union⟩
           obtain ⟨k₀, hk₀, hα0, hβ0⟩ := hex_out
-          have hγk₀ : 1 ≤ γ k₀ := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hk₀)
-          set M : ℝ := max t (max s 1)
-          have hM_ge1 : 1 ≤ M := le_trans (le_max_right s 1) (le_max_right t _)
-          have hM_nonneg : 0 ≤ M := by linarith
-          have hbound : ∀ n : ℕ,
-              |P.coeff γ * ∏ k ∈ γ.support, (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k)| ≤
-                (P.coeff γ * M ^ D) * (1 / ((n : ℝ) + 1)) := by
-            intro n
-            have hε_pos : 0 < 1 / ((n : ℝ) + 1) := by positivity
-            have hε_le1 : 1 / ((n : ℝ) + 1) ≤ 1 := by
-              rw [div_le_one (by positivity)]
-              linarith
-            have hprod_pos : 0 ≤ P.coeff γ * ∏ k ∈ γ.support,
-                (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) := by
-              refine mul_nonneg (hnn γ) (Finset.prod_nonneg fun k _ => pow_nonneg ?_ _)
-              simp only [mkPt]
-              split_ifs <;> linarith
-            rw [abs_of_nonneg hprod_pos, ← Finset.mul_prod_erase _ _ hk₀]
-            have hk0_eq : mkPt t s (1 / ((n : ℝ) + 1)) k₀ = 1 / ((n : ℝ) + 1) := by
-              simp only [mkPt, hα0, hβ0, lt_self_iff_false, ↓reduceIte]
-            rw [hk0_eq]
-            have hpow_le : (1 / ((n : ℝ) + 1)) ^ (γ k₀) ≤ 1 / ((n : ℝ) + 1) := by
-              simpa only [pow_one] using pow_le_pow_of_le_one hε_pos.le hε_le1 hγk₀
-            have hrest_le : ∏ k ∈ γ.support.erase k₀,
-                (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) ≤ M ^ D := by
-              have hle_prod : ∏ k ∈ γ.support.erase k₀,
-                  (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) ≤
-                  ∏ k ∈ γ.support.erase k₀, M ^ (γ k) := by
-                have hgen : ∀ S : Finset σ,
-                    ∏ k ∈ S, (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) ≤
-                    ∏ k ∈ S, M ^ (γ k) := by
-                  intro S
-                  induction S using Finset.induction_on with
-                  | empty => simp only [Finset.prod_empty, le_refl]
-                  | insert k S hk ihS =>
-                    rw [Finset.prod_insert hk, Finset.prod_insert hk]
-                    have hbase_nn : 0 ≤ mkPt t s (1 / ((n : ℝ) + 1)) k := by
-                      simp only [mkPt]
-                      split_ifs <;> linarith
-                    have hbase_le : mkPt t s (1 / ((n : ℝ) + 1)) k ≤ M := by
-                      simp only [mkPt]
-                      split_ifs
-                      · exact le_max_left _ _
-                      · exact le_trans (le_max_left s 1) (le_max_right t _)
-                      · exact hε_le1.trans hM_ge1
-                    refine mul_le_mul (pow_le_pow_left₀ hbase_nn hbase_le _) ihS
-                      (Finset.prod_nonneg fun j _ => pow_nonneg (by
-                        simp only [mkPt]
-                        split_ifs <;> linarith) _)
-                      (pow_nonneg hM_nonneg _)
-                exact hgen _
-              calc ∏ k ∈ γ.support.erase k₀, (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k)
-                  ≤ ∏ k ∈ γ.support.erase k₀, M ^ (γ k) := hle_prod
-                _ = M ^ (∑ k ∈ γ.support.erase k₀, γ k) := Finset.prod_pow_eq_pow_sum _ _ _
-                _ ≤ M ^ D := by
-                    refine pow_le_pow_right₀ hM_ge1 ?_
-                    rw [← hdegγ]
-                    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
-                      (fun _ _ _ => Nat.zero_le _)
-            have hmul1 : (1 / ((n : ℝ) + 1)) ^ (γ k₀) *
-                ∏ k ∈ γ.support.erase k₀, (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) ≤
-                (1 / ((n : ℝ) + 1)) * M ^ D :=
-              mul_le_mul hpow_le hrest_le (Finset.prod_nonneg fun k _ => pow_nonneg (by
-                simp only [mkPt]
-                split_ifs <;> linarith) _) hε_pos.le
-            have := mul_le_mul_of_nonneg_left hmul1 (hnn γ)
-            linarith
-          have hzero : Filter.Tendsto (fun n : ℕ => (P.coeff γ * M ^ D) * (1 / ((n : ℝ) + 1)))
-              Filter.atTop (nhds 0) := by
-            simpa only [mul_zero] using
-              (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul (P.coeff γ * M ^ D)
-          exact squeeze_zero_norm hbound hzero
-    have hsum_eval : ∀ n : ℕ, MvPolynomial.eval (mkPt t s (1 / ((n : ℝ) + 1))) P =
-        ∑ γ ∈ P.support, P.coeff γ * ∏ k ∈ γ.support, (mkPt t s (1 / ((n : ℝ) + 1)) k) ^ (γ k) :=
-      fun n => MvPolynomial.eval_eq _ _
-    simp_rw [hsum_eval]
-    have htot := tendsto_finsetSum P.support hlim_term
-    have hdisjAB : Disjoint SA SB := by
-      rw [Finset.disjoint_left]
-      intro γ hγA hγB
-      have hdegγ : ∑ k : σ, γ k = D :=
-        (finsupp_weight_one_eq_sum γ).symm.trans
-          (hdeg (MvPolynomial.mem_support_iff.mp (Finset.mem_filter.mp hγA).1))
-      obtain ⟨k, _, hk⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ k : σ, γ k ≠ 0)
-      have hαk := (Finset.mem_filter.mp hγA).2 k (Nat.pos_of_ne_zero hk)
-      have hβk := (Finset.mem_filter.mp hγB).2 k (Nat.pos_of_ne_zero hk)
-      rcases hdisj k with h0 | h0 <;> omega
-    have hrhs_eq : ∑ γ ∈ P.support,
-        (if γ ∈ SA then P.coeff γ * t ^ D else if γ ∈ SB then P.coeff γ * s ^ D else 0) =
-        A * t ^ D + B * s ^ D := by
-      have hsplit : ∀ γ ∈ P.support,
-          (if γ ∈ SA then P.coeff γ * t ^ D else if γ ∈ SB then P.coeff γ * s ^ D else 0) =
-          (if γ ∈ SA then P.coeff γ * t ^ D else 0) +
-          (if γ ∈ SB then P.coeff γ * s ^ D else 0) := fun γ _ => by
-        by_cases h1 : γ ∈ SA
-        · have h2 : γ ∉ SB := Finset.disjoint_left.mp hdisjAB h1
-          simp only [h1, h2, ↓reduceIte, add_zero]
-        · simp only [h1, ↓reduceIte, zero_add]
-      rw [Finset.sum_congr rfl hsplit, Finset.sum_add_distrib, ← Finset.sum_filter,
-        ← Finset.sum_filter]
-      have hSA_eq : P.support.filter (fun γ => γ ∈ SA) = SA := by
-        ext γ
-        simp only [Finset.mem_filter, and_iff_right_iff_imp]
-        exact fun h => (Finset.mem_filter.mp h).1
-      have hSB_eq : P.support.filter (fun γ => γ ∈ SB) = SB := by
-        ext γ
-        simp only [Finset.mem_filter, and_iff_right_iff_imp]
-        exact fun h => (Finset.mem_filter.mp h).1
-      rw [hSA_eq, hSB_eq, ← Finset.sum_mul, ← Finset.sum_mul]
-    rwa [hrhs_eq] at htot
+          have h0 : (mkPt t s 0 k₀) ^ (γ k₀) = 0 := by
+            simp only [mkPt, hα0, hβ0, lt_self_iff_false, ↓reduceIte]
+            exact zero_pow (Finsupp.mem_support_iff.mp hk₀)
+          rw [Finset.prod_eq_zero hk₀ h0, mul_zero]
+    rw [Finset.sum_congr rfl hterm, Finset.sum_add_distrib, ← Finset.sum_filter,
+      ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.filter_mem_eq_inter,
+      Finset.inter_eq_right.mpr (Finset.filter_subset _ _),
+      Finset.inter_eq_right.mpr (Finset.filter_subset _ _), ← Finset.sum_mul, ← Finset.sum_mul]
+  have hlim_eval : ∀ t s : ℝ,
+      Filter.Tendsto (fun n : ℕ => MvPolynomial.eval (mkPt t s (1 / ((n : ℝ) + 1))) P)
+        Filter.atTop (nhds (A * t ^ D + B * s ^ D)) := by
+    intro t s
+    rw [← heval_zero t s, MvPolynomial.eval_eq]
+    simp_rw [MvPolynomial.eval_eq]
+    refine tendsto_finsetSum P.support fun γ _ => Filter.Tendsto.const_mul _ ?_
+    induction γ.support using Finset.induction_on with
+    | empty => simpa only [Finset.prod_empty] using tendsto_const_nhds
+    | insert k s hk ih =>
+      simp_rw [Finset.prod_insert hk]
+      refine Filter.Tendsto.mul (Filter.Tendsto.pow ?_ (γ k)) ih
+      simp only [mkPt]
+      split_ifs
+      · exact tendsto_const_nhds
+      · exact tendsto_const_nhds
+      · exact tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)
   -- Apply midpoint log-concavity between `(2a, b)` and `(a, 2b)` and pass to the limit.
   have hineq_n : ∀ n : ℕ,
       MvPolynomial.eval (mkPt (2 * a) b (1 / ((n : ℝ) + 1))) P *
@@ -639,12 +570,10 @@ private lemma exists_mixed_of_concaveOn_log {σ : Type*} [Finite σ]
       (MvPolynomial.eval (mkPt ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b) (1 / ((n : ℝ) + 1))) P) ^ 2 := by
     intro n
     have hε : 0 < 1 / ((n : ℝ) + 1) := by positivity
-    have hx1 : mkPt (2 * a) b (1 / ((n : ℝ) + 1)) ∈ posOrthant σ := fun k => by
-      simp only [mkPt]
-      split_ifs <;> positivity
-    have hx2 : mkPt a (2 * b) (1 / ((n : ℝ) + 1)) ∈ posOrthant σ := fun k => by
-      simp only [mkPt]
-      split_ifs <;> positivity
+    have hx1 := hmkPt_pos (by positivity : 0 < 2 * a) hb_pos hε
+    have hx2 := hmkPt_pos ha_pos (by positivity : 0 < 2 * b) hε
+    have hxm := hmkPt_pos (by positivity : 0 < (3 / 2 : ℝ) * a)
+      (by positivity : 0 < (3 / 2 : ℝ) * b) hε
     have hmid_pt : (1 / 2 : ℝ) • mkPt (2 * a) b (1 / ((n : ℝ) + 1)) +
         (1 / 2 : ℝ) • mkPt a (2 * b) (1 / ((n : ℝ) + 1)) =
         mkPt ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b) (1 / ((n : ℝ) + 1)) := by
@@ -656,15 +585,9 @@ private lemma exists_mixed_of_concaveOn_log {σ : Type*} [Finite σ]
     rw [hmid_pt] at hmid
     simp only [smul_eq_mul] at hmid
     have hPne : P ≠ 0 := MvPolynomial.support_nonempty.mp ⟨α, hα⟩
-    have hp1 : 0 < MvPolynomial.eval (mkPt (2 * a) b (1 / ((n : ℝ) + 1))) P :=
-      eval_pos_of_nonneg_ne_zero hnn hPne hx1
-    have hp2 : 0 < MvPolynomial.eval (mkPt a (2 * b) (1 / ((n : ℝ) + 1))) P :=
-      eval_pos_of_nonneg_ne_zero hnn hPne hx2
-    have hpm : 0 < MvPolynomial.eval (mkPt ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b)
-        (1 / ((n : ℝ) + 1))) P :=
-      eval_pos_of_nonneg_ne_zero hnn hPne fun k => by
-        simp only [mkPt]
-        split_ifs <;> positivity
+    have hp1 := eval_pos_of_nonneg_ne_zero hnn hPne hx1
+    have hp2 := eval_pos_of_nonneg_ne_zero hnn hPne hx2
+    have hpm := eval_pos_of_nonneg_ne_zero hnn hPne hxm
     have hlog_mul : Real.log (MvPolynomial.eval (mkPt (2 * a) b (1 / ((n : ℝ) + 1))) P *
         MvPolynomial.eval (mkPt a (2 * b) (1 / ((n : ℝ) + 1))) P) ≤
         Real.log ((MvPolynomial.eval (mkPt ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b)
@@ -672,11 +595,8 @@ private lemma exists_mixed_of_concaveOn_log {σ : Type*} [Finite σ]
       rw [Real.log_mul hp1.ne' hp2.ne', Real.log_pow]
       cast_linarith
     exact (Real.log_le_log_iff (mul_pos hp1 hp2) (sq_pos_of_pos hpm)).mp hlog_mul
-  have hlim1 := hlim_eval (2 * a) b (by positivity) hb_pos
-  have hlim2 := hlim_eval a (2 * b) ha_pos (by positivity)
-  have hlim3 := hlim_eval ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b) (by positivity) (by positivity)
-  have hlim_le := le_of_tendsto_of_tendsto (hlim1.mul hlim2) (hlim3.pow 2)
-    (Filter.Eventually.of_forall hineq_n)
+  have hlim_le := le_of_tendsto_of_tendsto ((hlim_eval (2 * a) b).mul (hlim_eval a (2 * b)))
+    ((hlim_eval ((3 / 2 : ℝ) * a) ((3 / 2 : ℝ) * b)).pow 2) (Filter.Eventually.of_forall hineq_n)
   have hv1 : A * (2 * a) ^ D + B * b ^ D = 2 ^ D + 1 := by
     rw [mul_pow, ← mul_assoc, mul_comm A, mul_assoc, hAa, hBb, mul_one]
   have hv2 : A * a ^ D + B * (2 * b) ^ D = 1 + 2 ^ D := by
@@ -686,26 +606,24 @@ private lemma exists_mixed_of_concaveOn_log {σ : Type*} [Finite σ]
       mul_assoc, hBb, mul_one]
     ring
   rw [hv1, hv2, hv3] at hlim_le
-  have hsq : ((2 : ℝ) ^ D + 1) ^ 2 ≤ (2 * (3 / 2 : ℝ) ^ D) ^ 2 := by linarith
   have hlin : (2 : ℝ) ^ D + 1 ≤ 2 * (3 / 2 : ℝ) ^ D := by
-    have hp1 : 0 ≤ (2 : ℝ) ^ D + 1 := by positivity
-    have hp2 : 0 ≤ 2 * (3 / 2 : ℝ) ^ D := by positivity
+    have : (0 : ℝ) ≤ (2 : ℝ) ^ D + 1 := by positivity
+    have : (0 : ℝ) ≤ 2 * (3 / 2 : ℝ) ^ D := by positivity
     nlinarith
-  have h2D : (0 : ℝ) < 2 ^ D := by positivity
-  have hmul : ((2 : ℝ) ^ D + 1) * 2 ^ D ≤ 2 * (3 / 2 : ℝ) ^ D * 2 ^ D :=
-    mul_le_mul_of_nonneg_right hlin h2D.le
-  have hpow4 : (2 : ℝ) ^ D * 2 ^ D = 4 ^ D := by
-    rw [← mul_pow]
-    norm_num
-  have hpow3 : (3 / 2 : ℝ) ^ D * 2 ^ D = 3 ^ D := by
-    rw [← mul_pow]
-    norm_num
   have hbad : (4 : ℝ) ^ D + 2 ^ D ≤ 2 * 3 ^ D := by
-    calc (4 : ℝ) ^ D + 2 ^ D = ((2 : ℝ) ^ D + 1) * 2 ^ D := by rw [add_mul, one_mul, hpow4]
+    have hmul := mul_le_mul_of_nonneg_right hlin (by positivity : (0 : ℝ) ≤ 2 ^ D)
+    have h4 : (2 : ℝ) ^ D * 2 ^ D = 4 ^ D := by
+      rw [← mul_pow]
+      norm_num
+    have h3 : (3 / 2 : ℝ) ^ D * 2 ^ D = 3 ^ D := by
+      rw [← mul_pow]
+      norm_num
+    calc (4 : ℝ) ^ D + 2 ^ D = ((2 : ℝ) ^ D + 1) * 2 ^ D := by rw [add_mul, one_mul, h4]
       _ ≤ 2 * (3 / 2 : ℝ) ^ D * 2 ^ D := hmul
-      _ = 2 * 3 ^ D := by rw [mul_assoc, hpow3]
-  have hstrict := two_mul_three_pow_lt_four_pow d
-  linarith
+      _ = 2 * 3 ^ D := by rw [mul_assoc, h3]
+  have h2D : (0 : ℝ) < 2 ^ D := by positivity
+  dsimp only [D] at hbad h2D
+  linarith [two_mul_three_pow_lt_four_pow d]
 
 section ReverseEquivalence
 
@@ -727,394 +645,198 @@ private lemma isStronglyLogConcave_imp_isLorentzian
     {d : ℕ} {P : MvPolynomial σ ℝ} (hP : IsStronglyLogConcave d P) :
     IsLorentzian d P := by
   classical
-  have hhess : ∀ α : σ →₀ ℕ, (∑ i : σ, α i) + 2 = d →
-      HasAtMostOnePosEig (MvPolynomial.hessian 0 (iterPDeriv α P)) := by
-    intro α hα
-    have hdeg2 : (iterPDeriv α P).IsHomogeneous 2 := by
+  refine ⟨hP.isHomogeneous, hP.coeff_nonneg, ?_, fun α hα => ?_⟩
+  · induction d generalizing P with
+    | zero =>
+      intro α hα _ _ i hi
+      have hdegα : ∑ k : σ, α k = 0 :=
+        (finsupp_weight_one_eq_sum α).symm.trans (hP.isHomogeneous (mem_support_iff.mp hα))
+      have := single_le_sum (f := fun k => α k) (fun _ _ => Nat.zero_le _) (mem_univ i)
+      omega
+    | succ d ih =>
+      rcases d with _ | _ | d
+      · intro α hα β hβ i hi
+        have hdeg : ∀ μ ∈ P.support, ∑ k : σ, μ k = 1 := fun μ hμ =>
+          (finsupp_weight_one_eq_sum μ).symm.trans (hP.isHomogeneous (mem_support_iff.mp hμ))
+        obtain ⟨j, _, hj⟩ := exists_ne_zero_of_sum_ne_zero (by rw [hdeg β hβ]; decide)
+        have hα_eq := finsupp_eq_single_of_sum_eq_one (hdeg α hα) (by omega : α i ≠ 0)
+        have hβ_eq := finsupp_eq_single_of_sum_eq_one (hdeg β hβ) hj
+        refine ⟨j, ?_, ?_⟩
+        · rw [hα_eq, hβ_eq, Finsupp.single_eq_same,
+            Finsupp.single_eq_of_ne (fun h => lt_irrefl _ (h ▸ hα_eq ▸ hβ_eq ▸ hi))]
+          omega
+        · rw [hα_eq, tsub_self, zero_add, ← hβ_eq]
+          exact hβ
+      · exact isMConvexSupport_of_deg_two_lorentzian hP.isHomogeneous hP.coeff_nonneg <|
+          hasAtMostOnePosEig_of_deg_two_concaveOn_log hP.isHomogeneous hP.coeff_nonneg
+            (by simpa only [iterPDeriv_zero] using hP.concaveOn_log_iterPDeriv 0)
+      · have hih := fun k => ih (isStronglyLogConcave_pderiv hP k)
+        intro α hα β hβ i hi
+        by_cases hsh : ∃ k : σ, 0 < α k ∧ 0 < β k
+        · obtain ⟨k, hαk, hβk⟩ := hsh
+          exact exchange_of_pderiv_mconvex (hih k) hα hβ hαk hβk hi
+        · -- Disjoint supports: minimize `(d + 4) * wB + excess` over mixed monomials.
+          push Not at hsh
+          have hdisj : ∀ k : σ, α k = 0 ∨ β k = 0 := fun k =>
+            (eq_or_ne (α k) 0).imp_right fun h0 =>
+              Nat.eq_zero_of_le_zero (hsh k (Nat.pos_of_ne_zero h0))
+          have hconc : ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (eval x P)) :=
+            (iterPDeriv_zero P ▸ hP.concaveOn_log_iterPDeriv 0).resolve_left
+              (support_nonempty.mp ⟨α, hα⟩)
+          let FA := univ.filter (fun k : σ => 0 < α k)
+          let FB := univ.filter (fun k : σ => 0 < β k)
+          have hmemA : ∀ {k : σ}, k ∈ FA ↔ 0 < α k := fun {_} => by simp [FA]
+          have hmemB : ∀ {k : σ}, k ∈ FB ↔ 0 < β k := fun {_} => by simp [FB]
+          have hsum_deg : ∀ {μ : σ →₀ ℕ} {s : Finset σ}, μ ∈ P.support →
+              (∀ k, 0 < μ k → k ∈ s) → ∑ k ∈ s, μ k = d + 3 := fun {μ s} hμ hs => by
+            rw [← (finsupp_weight_one_eq_sum μ).symm.trans
+                (hP.isHomogeneous (mem_support_iff.mp hμ)),
+              sum_subset (subset_univ _)]
+            exact fun k _ hk => Nat.eq_zero_of_not_pos fun hpos => hk (hs k hpos)
+          let Mix := P.support.filter (fun γ => IsMixedMonomial α β γ)
+          let wB : (σ →₀ ℕ) → ℕ := fun γ => ∑ k ∈ FB, γ k
+          let excess : (σ →₀ ℕ) → ℕ := fun γ => ∑ k ∈ FA, (γ k - α k)
+          let score : (σ →₀ ℕ) → ℕ := fun γ => (d + 4) * wB γ + excess γ
+          have hMix_ne : Mix.Nonempty :=
+            let ⟨γ, hγ, hm⟩ := exists_mixed_of_concaveOn_log hP.isHomogeneous hP.coeff_nonneg
+              hconc hα hβ hdisj
+            ⟨γ, mem_filter.mpr ⟨hγ, hm⟩⟩
+          have hstep_Mix : ∀ {μ : σ →₀ ℕ} {r a : σ},
+              (∀ k : σ, 0 < μ k → 0 < α k ∨ 0 < β k) → 0 < α a →
+              μ - Finsupp.single r 1 + Finsupp.single a 1 ∈ P.support →
+              0 < wB (μ - Finsupp.single r 1 + Finsupp.single a 1) →
+              μ - Finsupp.single r 1 + Finsupp.single a 1 ∈ Mix := fun {μ r a} hsupp hαa hm hp =>
+            mem_filter.mpr ⟨hm, ⟨⟨a, hαa, by simp only [add_apply, Finsupp.single_eq_same]; omega⟩,
+              let ⟨b', hb', hμ'⟩ := exists_ne_zero_of_sum_ne_zero hp.ne'
+              ⟨b', hmemB.mp hb', Nat.pos_of_ne_zero hμ'⟩,
+              fun k hk => if hka : k = a then Or.inl (hka ▸ hαa) else by
+                rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_of_ne hka, add_zero] at hk
+                exact hsupp k (by omega)⟩⟩
+          obtain ⟨γ, hγMix, hγmin⟩ := exists_min_image Mix score hMix_ne
+          obtain ⟨hγ_supp, hγ_mix⟩ := mem_filter.mp hγMix
+          obtain ⟨b₀, hβb₀, hγb₀⟩ := hγ_mix.exists_right
+          have hαb₀ : α b₀ = 0 := (hdisj b₀).resolve_right (by omega)
+          have hwB_eq1 : wB γ = 1 := by
+            have hle1 : γ b₀ ≤ wB γ := single_le_sum (fun _ _ => Nat.zero_le _) (hmemB.mpr hβb₀)
+            by_contra hne1
+            obtain ⟨a₀, hαa₀, hγa₀⟩ := hγ_mix.exists_left
+            obtain ⟨j, hj, hγ₁⟩ :=
+              exchange_of_pderiv_mconvex (hih a₀) hγ_supp hα hγa₀ hαa₀ (r := b₀) (by omega)
+            set γ₁ := γ - Finsupp.single b₀ (1 : ℕ) + Finsupp.single j (1 : ℕ)
+            have hβj : β j = 0 := (hdisj j).resolve_left (by omega)
+            have hwB_γ₁ : wB γ₁ = wB γ - 1 := finsupp_sum_filter_exchange FB
+              (hmemB.mpr hβb₀) hγb₀ (mt hmemB.mp (by omega))
+            have hex_le : excess γ₁ ≤ d + 3 :=
+              (sum_le_sum fun k _ => Nat.sub_le (γ₁ k) (α k)).trans <|
+                (sum_le_sum_of_subset_of_nonneg (subset_univ FA) (fun _ _ _ => Nat.zero_le _)).trans
+                  (hsum_deg hγ₁ fun _ _ => mem_univ _).le
+            have hle : (d + 4) * wB γ + excess γ ≤ (d + 4) * wB γ₁ + excess γ₁ :=
+              hγmin γ₁ (hstep_Mix hγ_mix.subset_union (by omega) hγ₁
+                (hwB_γ₁.symm ▸ Nat.sub_pos_of_lt (by omega : 1 < wB γ)))
+            have hmul : (d + 4) * wB γ₁ + (d + 4) = (d + 4) * wB γ := by
+              rw [← Nat.mul_add_one, hwB_γ₁, Nat.sub_add_cancel (by omega)]
+            omega
+          have hexcess0 : excess γ = 0 := by
+            by_contra hne0
+            obtain ⟨a₁, ha₁, ha₁_ne⟩ := exists_ne_zero_of_sum_ne_zero hne0
+            have hαa₁ : 0 < α a₁ := hmemA.mp ha₁
+            obtain ⟨a₂, ha₂, hγ'⟩ :=
+              exchange_of_pderiv_mconvex (hih a₁) hγ_supp hα (by omega) hαa₁ (r := a₁) (by omega)
+            set γ' := γ - Finsupp.single a₁ (1 : ℕ) + Finsupp.single a₂ (1 : ℕ)
+            have hβa₁ : β a₁ = 0 := (hdisj a₁).resolve_left (by omega)
+            have hβa₂ : β a₂ = 0 := (hdisj a₂).resolve_left (by omega)
+            have hwB_γ' : wB γ' = 1 := by
+              rw [← hwB_eq1]
+              refine sum_congr rfl fun k hk => ?_
+              have hβk := hmemB.mp hk
+              simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> omega
+            have hdec : excess γ' + 1 = excess γ := by
+              refine finset_sum_dec_at (a := a₁) ha₁ (by omega) ?_ fun k _ hka₁ => ?_
+              · simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+                split_ifs <;> subst_vars <;> omega
+              · simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+                split_ifs <;> subst_vars <;> first | exact absurd rfl hka₁ | omega
+            have hle : (d + 4) * wB γ + excess γ ≤ (d + 4) * wB γ' + excess γ' :=
+              hγmin γ' (hstep_Mix hγ_mix.subset_union (by omega) hγ' (hwB_γ'.symm ▸ Nat.one_pos))
+            rw [hwB_γ', hwB_eq1] at hle
+            omega
+          -- Conclude `γ = α - e_{a₀} + e_{b₀}` and transfer the exchange to coordinate `i`.
+          have hγ_le_α : ∀ k : σ, 0 < α k → γ k ≤ α k := fun k hαk =>
+            Nat.sub_eq_zero_iff_le.mp ((sum_eq_zero_iff.mp hexcess0) k (hmemA.mpr hαk))
+          have hγ_on_B := eq_ite_one_of_sum_eq_one hwB_eq1 (hmemB.mpr hβb₀) hγb₀.ne'
+          have hsumA_α : ∑ k ∈ FA, α k = d + 3 := hsum_deg hα fun _ => hmemA.mpr
+          have hsumA_γ : ∑ k ∈ FA, γ k = d + 2 := by
+            have hdisjF : Disjoint FA FB := disjoint_filter.mpr fun k _ h1 h2 => by
+              rcases hdisj k with h0 | h0 <;> omega
+            have hunion := hsum_deg hγ_supp fun k hk => mem_union.mpr
+              ((hγ_mix.subset_union k hk).imp hmemA.mpr hmemB.mpr)
+            rw [sum_union hdisjF] at hunion
+            change (∑ k ∈ FA, γ k) + wB γ = d + 3 at hunion
+            omega
+          have hdiff_sum : ∑ k ∈ FA, (α k - γ k) = 1 := by
+            have hadd : (∑ k ∈ FA, (α k - γ k)) + ∑ k ∈ FA, γ k = ∑ k ∈ FA, α k := by
+              rw [← sum_add_distrib]
+              exact sum_congr rfl fun k hk => Nat.sub_add_cancel (hγ_le_α k (hmemA.mp hk))
+            omega
+          obtain ⟨a₀, ha₀, ha₀_ne⟩ := exists_ne_zero_of_sum_ne_zero (by omega :
+            ∑ k ∈ FA, (α k - γ k) ≠ 0)
+          have hdiff_at := eq_ite_one_of_sum_eq_one hdiff_sum ha₀ ha₀_ne
+          have hγ_eq : γ = α - Finsupp.single a₀ (1 : ℕ) + Finsupp.single b₀ (1 : ℕ) := by
+            ext k
+            simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+            by_cases hαk : 0 < α k
+            · have hd := hdiff_at k (hmemA.mpr hαk)
+              have hle := hγ_le_α k hαk
+              split_ifs at hd ⊢ <;> subst_vars <;> omega
+            · have hαa₀ := hmemA.mp ha₀
+              by_cases hβk : 0 < β k
+              · have hB := hγ_on_B k (hmemB.mpr hβk)
+                split_ifs at hB ⊢ <;> subst_vars <;> omega
+              · have hγk0 : γ k = 0 := Nat.eq_zero_of_not_pos fun hk =>
+                  (hγ_mix.subset_union k hk).elim hαk hβk
+                split_ifs <;> subst_vars <;> omega
+          by_cases ha₀i : a₀ = i
+          · exact ⟨b₀, by omega, ha₀i ▸ hγ_eq ▸ hγ_supp⟩
+          · have hαi : 0 < α i := by omega
+            have hβi : β i = 0 := (hdisj i).resolve_left (by omega)
+            have hγi : γ i = α i := by
+              rw [hγ_eq]
+              simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> first | exact absurd rfl ha₀i | omega
+            obtain ⟨b₁, hb₁, hδ⟩ :=
+              exchange_of_pderiv_mconvex (hih b₀) hγ_supp hβ hγb₀ hβb₀ (r := i) (by omega)
+            have hβb₁ : 0 < β b₁ := by omega
+            have hαb₁ : α b₁ = 0 := (hdisj b₁).resolve_right (by omega)
+            set δ := γ - Finsupp.single i (1 : ℕ) + Finsupp.single b₁ (1 : ℕ)
+            have hsumA_δ : ∑ k ∈ FA, δ k = d + 1 := by
+              have hdec := finsupp_sum_filter_exchange FA (γ := γ) (a := i) (b := b₁)
+                (hmemA.mpr hαi) (by omega : 0 < γ i) (mt hmemA.mp (by omega))
+              change ∑ k ∈ FA, δ k = _ at hdec
+              omega
+            obtain ⟨a₂, ha₂, hδa₂⟩ :=
+              exists_ne_zero_of_sum_ne_zero (by omega : ∑ k ∈ FA, δ k ≠ 0)
+            have hδi : δ i < α i := by
+              simp only [δ, add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+              split_ifs <;> subst_vars <;> omega
+            obtain ⟨j, hj, hfinal⟩ := exchange_of_pderiv_mconvex (hih a₂) hα hδ
+              (hmemA.mp ha₂) (Nat.pos_of_ne_zero hδa₂) hδi
+            have hj_mem : j = b₀ ∨ j = b₁ := by
+              by_contra hneither
+              push Not at hneither
+              have hδj_le : δ j ≤ α j := by
+                simp only [δ, hγ_eq, add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+                split_ifs <;> subst_vars <;>
+                  first | exact absurd rfl hneither.1 | exact absurd rfl hneither.2 | omega
+              omega
+            refine ⟨j, ?_, hfinal⟩
+            rcases hj_mem with rfl | rfl <;> omega
+  · have hdeg2 : (iterPDeriv α P).IsHomogeneous 2 := by
       have h := isHomogeneous_iterPDeriv hP.isHomogeneous α (by omega)
       have hsub : d - ∑ i : σ, α i = 2 := by omega
       rwa [hsub] at h
     exact hasAtMostOnePosEig_of_deg_two_concaveOn_log hdeg2
       (isNonnegCoeff_iterPDeriv hP.coeff_nonneg α) (hP.concaveOn_log_iterPDeriv α)
-  refine ⟨hP.isHomogeneous, hP.coeff_nonneg, ?_, hhess⟩
-  clear hhess
-  induction d generalizing P with
-  | zero =>
-    intro α hα β hβ i hi
-    have hdegα : ∑ k : σ, α k = 0 :=
-      (finsupp_weight_one_eq_sum α).symm.trans
-        (hP.isHomogeneous (MvPolynomial.mem_support_iff.mp hα))
-    have hle : α i ≤ ∑ k : σ, α k :=
-      Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-    omega
-  | succ d ih =>
-    cases d with
-    | zero =>
-      intro α hα β hβ i hi
-      have hdegα : ∑ k : σ, α k = 1 :=
-        (finsupp_weight_one_eq_sum α).symm.trans
-          (hP.isHomogeneous (MvPolynomial.mem_support_iff.mp hα))
-      have hdegβ : ∑ k : σ, β k = 1 :=
-        (finsupp_weight_one_eq_sum β).symm.trans
-          (hP.isHomogeneous (MvPolynomial.mem_support_iff.mp hβ))
-      obtain ⟨j, _, hj⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega : ∑ k : σ, β k ≠ 0)
-      have hα_eq : α = Finsupp.single i (1 : ℕ) :=
-        finsupp_eq_single_of_sum_eq_one hdegα (by omega)
-      have hβ_eq : β = Finsupp.single j (1 : ℕ) :=
-        finsupp_eq_single_of_sum_eq_one hdegβ hj
-      have hij : i ≠ j := by
-        intro heq
-        subst heq
-        rw [hα_eq, hβ_eq] at hi
-        exact lt_irrefl _ hi
-      refine ⟨j, ?_, ?_⟩
-      · rw [hα_eq, hβ_eq, Finsupp.single_eq_same, Finsupp.single_eq_of_ne (Ne.symm hij)]
-        omega
-      · rw [hα_eq, tsub_self, zero_add, ← hβ_eq]
-        exact hβ
-    | succ d =>
-      cases d with
-      | zero =>
-        have hH : HasAtMostOnePosEig (MvPolynomial.hessian 0 P) :=
-          hasAtMostOnePosEig_of_deg_two_concaveOn_log hP.isHomogeneous hP.coeff_nonneg (by
-            simpa only [iterPDeriv_zero] using hP.concaveOn_log_iterPDeriv 0)
-        exact isMConvexSupport_of_deg_two_lorentzian hP.isHomogeneous hP.coeff_nonneg hH
-      | succ d =>
-        -- Whenever two support monomials share a coordinate `k`, exchange lifts from `pderiv k P`.
-        have hshared : ∀ γ ∈ P.support, ∀ δ ∈ P.support, ∀ k : σ, 0 < γ k → 0 < δ k →
-            ∀ r : σ, δ r < γ r →
-              ∃ j : σ, γ j < δ j ∧ γ - Finsupp.single r 1 + Finsupp.single j 1 ∈ P.support := by
-          intro γ hγ δ hδ k hγk hδk r hr
-          have hleγ : Finsupp.single k (1 : ℕ) ≤ γ := finsupp_single_le_of_pos hγk
-          have hleδ : Finsupp.single k (1 : ℕ) ≤ δ := finsupp_single_le_of_pos hδk
-          have hγ' : γ - Finsupp.single k (1 : ℕ) ∈ (MvPolynomial.pderiv k P).support :=
-            (mem_support_pderiv_iff k _).mpr (by
-              rw [tsub_add_cancel_of_le hleγ]
-              exact hγ)
-          have hδ' : δ - Finsupp.single k (1 : ℕ) ∈ (MvPolynomial.pderiv k P).support :=
-            (mem_support_pderiv_iff k _).mpr (by
-              rw [tsub_add_cancel_of_le hleδ]
-              exact hδ)
-          have hr' : (δ - Finsupp.single k (1 : ℕ)) r < (γ - Finsupp.single k (1 : ℕ)) r := by
-            simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_apply]
-            split_ifs with hkr
-            · subst hkr
-              omega
-            · omega
-          obtain ⟨j, hj', hstep⟩ := ih (isStronglyLogConcave_pderiv hP k) _ hγ' _ hδ' r hr'
-          have hj : γ j < δ j := by
-            simp only [Finsupp.coe_tsub, Pi.sub_apply, Finsupp.single_apply] at hj'
-            split_ifs at hj' with hkj
-            · subst hkj
-              omega
-            · omega
-          refine ⟨j, hj, ?_⟩
-          have hstep' := (mem_support_pderiv_iff k _).mp hstep
-          have hrew : (γ - Finsupp.single k (1 : ℕ) - Finsupp.single r (1 : ℕ) +
-              Finsupp.single j (1 : ℕ)) + Finsupp.single k (1 : ℕ) =
-              γ - Finsupp.single r (1 : ℕ) + Finsupp.single j (1 : ℕ) := by
-            ext m
-            simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-              Finsupp.single_apply]
-            by_cases hmk : m = k
-            · rcases hmk with rfl
-              by_cases hmr : m = r
-              · rcases hmr with rfl
-                simp only [↓reduceIte]
-                omega
-              · simp only [↓reduceIte, hmr]
-                omega
-            · simp only [hmk, ↓reduceIte, Nat.sub_zero, add_zero]
-          rwa [hrew] at hstep'
-        intro α hα β hβ i hi
-        by_cases hsh : ∃ k : σ, 0 < α k ∧ 0 < β k
-        · obtain ⟨k, hαk, hβk⟩ := hsh
-          exact hshared α hα β hβ k hαk hβk i hi
-        · -- Disjoint supports: find a mixed monomial and minimize its weights.
-          push Not at hsh
-          have hdisj : ∀ k : σ, α k = 0 ∨ β k = 0 := fun k => by
-            by_cases h0 : α k = 0
-            · exact Or.inl h0
-            · have := hsh k (Nat.pos_of_ne_zero h0)
-              exact Or.inr (by omega)
-          have hPne : P ≠ 0 := MvPolynomial.support_nonempty.mp ⟨α, hα⟩
-          have hconc : ConcaveOn ℝ (posOrthant σ) (fun x => Real.log (MvPolynomial.eval x P)) := by
-            have h0 := hP.concaveOn_log_iterPDeriv 0
-            rw [iterPDeriv_zero] at h0
-            exact h0.resolve_left hPne
-          let Mix := P.support.filter (fun γ => IsMixedMonomial α β γ)
-          have hMix_ne : Mix.Nonempty := by
-            obtain ⟨γ, hγ, hmix⟩ :=
-              exists_mixed_of_concaveOn_log hP.isHomogeneous hP.coeff_nonneg hconc hα hβ hdisj
-            exact ⟨γ, Finset.mem_filter.mpr ⟨hγ, hmix⟩⟩
-          let wB : (σ →₀ ℕ) → ℕ := fun γ => ∑ k ∈ Finset.univ.filter (fun k => 0 < β k), γ k
-          have hstep_Mix : ∀ {μ : σ →₀ ℕ} {r a : σ},
-              (∀ k : σ, 0 < μ k → 0 < α k ∨ 0 < β k) → 0 < α a →
-              μ - Finsupp.single r 1 + Finsupp.single a 1 ∈ P.support →
-              0 < wB (μ - Finsupp.single r 1 + Finsupp.single a 1) →
-              μ - Finsupp.single r 1 + Finsupp.single a 1 ∈ Mix := by
-            intro μ r a hsupp hαa hmem' hpos
-            refine Finset.mem_filter.mpr ⟨hmem', ⟨?_, ?_, ?_⟩⟩
-            · refine ⟨a, hαa, ?_⟩
-              simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-                Finsupp.single_eq_same]
-              omega
-            · obtain ⟨b', hb', hμ'b'⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
-              exact ⟨b', (Finset.mem_filter.mp hb').2, Nat.pos_of_ne_zero hμ'b'⟩
-            · intro k hk
-              by_cases hka : k = a
-              · subst hka
-                exact Or.inl hαa
-              · have hak : ¬ a = k := Ne.symm hka
-                rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_of_ne (Ne.symm hak),
-                  add_zero] at hk
-                exact hsupp k (by omega)
-          -- Step 1: minimize `wB` over `Mix` to reach `wB γ₀ = 1`.
-          obtain ⟨γ₀, hγ₀Mix, hγ₀min⟩ := Finset.exists_min_image Mix wB hMix_ne
-          have hwB_eq1 : wB γ₀ = 1 := by
-            obtain ⟨hγ₀_supp, hγ₀_mix⟩ := Finset.mem_filter.mp hγ₀Mix
-            obtain ⟨b₀, hβb₀, hγ₀b₀⟩ := hγ₀_mix.exists_right
-            have hwB_ge1 : 1 ≤ wB γ₀ := by
-              have hle : γ₀ b₀ ≤ wB γ₀ := Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ b₀, hβb₀⟩)
-              omega
-            by_contra hne1
-            have hwB_ge2 : 2 ≤ wB γ₀ := by omega
-            obtain ⟨a₀, hαa₀, hγ₀a₀⟩ := hγ₀_mix.exists_left
-            have hαb₀ : α b₀ = 0 := (hdisj b₀).resolve_right (by omega)
-            obtain ⟨j, hj, hγ₁⟩ := hshared γ₀ hγ₀_supp α hα a₀ hγ₀a₀ hαa₀ b₀ (by omega)
-            set γ₁ := γ₀ - Finsupp.single b₀ (1 : ℕ) + Finsupp.single j (1 : ℕ)
-            have hαj : 0 < α j := by omega
-            have hβj : β j = 0 := (hdisj j).resolve_left (by omega)
-            have hj_not : j ∉ Finset.univ.filter (fun k => 0 < β k) := by
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-              omega
-            have hwB_γ₁ : wB γ₁ = wB γ₀ - 1 :=
-              finsupp_sum_filter_exchange (Finset.univ.filter (fun k => 0 < β k))
-                (γ := γ₀) (a := b₀) (b := j)
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ b₀, hβb₀⟩) hγ₀b₀ hj_not
-            have hwB_γ₁_pos : 0 < wB γ₁ := by
-              rw [hwB_γ₁]
-              omega
-            have hγ₁Mix : γ₁ ∈ Mix := hstep_Mix hγ₀_mix.subset_union hαj hγ₁ hwB_γ₁_pos
-            have hle := hγ₀min γ₁ hγ₁Mix
-            omega
-          -- Step 2: among `γ ∈ Mix` with `wB γ = 1`, minimize excess above `α` to reach `0`.
-          let Mix1 := Mix.filter (fun γ => wB γ = 1)
-          have hMix1_ne : Mix1.Nonempty := ⟨γ₀, Finset.mem_filter.mpr ⟨hγ₀Mix, hwB_eq1⟩⟩
-          let excess : (σ →₀ ℕ) → ℕ :=
-            fun γ => ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), (γ k - α k)
-          obtain ⟨γ, hγMix1, hγmin⟩ := Finset.exists_min_image Mix1 excess hMix1_ne
-          obtain ⟨hγMix, hγwB⟩ := Finset.mem_filter.mp hγMix1
-          obtain ⟨hγ_supp, hγ_mix⟩ := Finset.mem_filter.mp hγMix
-          have hexcess0 : excess γ = 0 := by
-            by_contra hne0
-            obtain ⟨a₁, ha₁, ha₁_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne0
-            have hαa₁ : 0 < α a₁ := (Finset.mem_filter.mp ha₁).2
-            have hlt_a₁ : α a₁ < γ a₁ := by omega
-            obtain ⟨a₂, ha₂, hγ'⟩ := hshared γ hγ_supp α hα a₁ (by omega) hαa₁ a₁ hlt_a₁
-            set γ' := γ - Finsupp.single a₁ (1 : ℕ) + Finsupp.single a₂ (1 : ℕ)
-            have hαa₂ : 0 < α a₂ := by omega
-            have hβa₁ : β a₁ = 0 := (hdisj a₁).resolve_left (by omega)
-            have hβa₂ : β a₂ = 0 := (hdisj a₂).resolve_left (by omega)
-            have ha₁₂ : a₁ ≠ a₂ := fun h => by
-              subst h
-              omega
-            have hwB_γ' : wB γ' = 1 := by
-              rw [← hγwB]
-              refine Finset.sum_congr rfl fun k hk => ?_
-              have hβk : 0 < β k := (Finset.mem_filter.mp hk).2
-              have h1 : ¬ a₁ = k := fun h => by
-                rw [h] at hβa₁
-                omega
-              have h2 : ¬ a₂ = k := fun h => by
-                rw [h] at hβa₂
-                omega
-              simp [γ', h1, h2]
-            have hwB_γ'_pos : 0 < wB γ' := by
-              rw [hwB_γ']
-              omega
-            have hγ'Mix1 : γ' ∈ Mix1 :=
-              Finset.mem_filter.mpr ⟨hstep_Mix hγ_mix.subset_union hαa₂ hγ' hwB_γ'_pos, hwB_γ'⟩
-            have hexcess_lt : excess γ' < excess γ := by
-              have h1 : excess γ' + 1 = excess γ := by
-                refine finset_sum_dec_at (a := a₁) ha₁ (by omega) ?_ ?_
-                · have ha₂₁ : ¬ a₂ = a₁ := Ne.symm ha₁₂
-                  simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                    ↓reduceIte, Ne.symm ha₂₁, add_zero]
-                  omega
-                · intro k _ hka₁
-                  by_cases h2 : k = a₂
-                  · rcases h2 with rfl
-                    simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                      hka₁, ↓reduceIte, Nat.sub_zero]
-                    omega
-                  · simp [γ', hka₁, h2]
-              omega
-            have hle := hγmin γ' hγ'Mix1
-            omega
-          -- Step 3: conclude `γ = α - e_{a₀} + e_{b₀}` and transfer the exchange to coordinate `i`.
-          obtain ⟨b₀, hβb₀, hγb₀⟩ := hγ_mix.exists_right
-          have hαb₀ : α b₀ = 0 := (hdisj b₀).resolve_right (by omega)
-          have hγ_le_α : ∀ k : σ, 0 < α k → γ k ≤ α k := fun k hαk => by
-            have hk : k ∈ Finset.univ.filter (fun k => 0 < α k) :=
-              Finset.mem_filter.mpr ⟨Finset.mem_univ k, hαk⟩
-            have hterm0 := (Finset.sum_eq_zero_iff.mp hexcess0) k hk
-            omega
-          have hγ_on_B : ∀ k : σ, 0 < β k → γ k = if k = b₀ then 1 else 0 := fun k hβk => by
-            by_cases hkb : k = b₀
-            · rcases hkb with rfl
-              have hle : γ k ≤ wB γ := Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ k, hβb₀⟩)
-              simp only [↓reduceIte]
-              omega
-            · simp only [hkb, ↓reduceIte]
-              have hsub : ({b₀, k} : Finset σ) ⊆ Finset.univ.filter (fun m => 0 < β m) := by
-                intro m hm
-                simp only [Finset.mem_insert, Finset.mem_singleton] at hm
-                rcases hm with rfl | rfl <;> exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, ‹_›⟩
-              have hpair := Finset.sum_le_sum_of_subset_of_nonneg hsub (f := fun m => γ m)
-                (fun _ _ _ => Nat.zero_le _)
-              rw [Finset.sum_pair (Ne.symm hkb)] at hpair
-              change γ b₀ + γ k ≤ wB γ at hpair
-              omega
-          have hsumA_α : ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), α k = d + 3 := by
-            have htot : ∑ k : σ, α k = d + 3 :=
-              (finsupp_weight_one_eq_sum α).symm.trans
-                (hP.isHomogeneous (MvPolynomial.mem_support_iff.mp hα))
-            rw [← htot, Finset.sum_subset (Finset.subset_univ _)]
-            intro k _ hk
-            have : ¬ 0 < α k := fun h => hk (Finset.mem_filter.mpr ⟨Finset.mem_univ k, h⟩)
-            omega
-          have hsumA_γ : ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), γ k = d + 2 := by
-            have htot : ∑ k : σ, γ k = d + 3 :=
-              (finsupp_weight_one_eq_sum γ).symm.trans
-                (hP.isHomogeneous (MvPolynomial.mem_support_iff.mp hγ_supp))
-            have hdisjF : Disjoint (Finset.univ.filter (fun k => 0 < α k))
-                (Finset.univ.filter (fun k => 0 < β k)) := by
-              rw [Finset.disjoint_left]
-              intro k hkA hkB
-              have h1 := (Finset.mem_filter.mp hkA).2
-              have h2 := (Finset.mem_filter.mp hkB).2
-              rcases hdisj k with h0 | h0 <;> omega
-            have hunion : ∑ k ∈ Finset.univ.filter (fun k => 0 < α k) ∪
-                Finset.univ.filter (fun k => 0 < β k), γ k = d + 3 := by
-              rw [← htot, Finset.sum_subset (Finset.subset_univ _)]
-              intro k _ hk
-              by_contra hne0
-              apply hk
-              rw [Finset.mem_union]
-              rcases hγ_mix.subset_union k (Nat.pos_of_ne_zero hne0) with h1 | h2
-              · exact Or.inl (Finset.mem_filter.mpr ⟨Finset.mem_univ k, h1⟩)
-              · exact Or.inr (Finset.mem_filter.mpr ⟨Finset.mem_univ k, h2⟩)
-            rw [Finset.sum_union hdisjF] at hunion
-            change (∑ k ∈ Finset.univ.filter (fun k => 0 < α k), γ k) + wB γ = d + 3 at hunion
-            omega
-          have hdiff_sum : ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), (α k - γ k) = 1 := by
-            have hadd : (∑ k ∈ Finset.univ.filter (fun k => 0 < α k), (α k - γ k)) +
-                ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), γ k =
-                ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), α k := by
-              rw [← Finset.sum_add_distrib]
-              exact Finset.sum_congr rfl fun k hk =>
-                Nat.sub_add_cancel (hγ_le_α k (Finset.mem_filter.mp hk).2)
-            omega
-          obtain ⟨a₀, ha₀, ha₀_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega :
-            ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), (α k - γ k) ≠ 0)
-          have hγ_eq : γ = α - Finsupp.single a₀ (1 : ℕ) + Finsupp.single b₀ (1 : ℕ) := by
-            ext k
-            simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-              Finsupp.single_apply]
-            by_cases hαk : 0 < α k
-            · have hb₀k : ¬ b₀ = k := fun h => by
-                rw [← h] at hαk
-                omega
-              simp only [Ne.symm hb₀k, ↓reduceIte, add_zero]
-              have hkF : k ∈ Finset.univ.filter (fun m => 0 < α m) :=
-                Finset.mem_filter.mpr ⟨Finset.mem_univ k, hαk⟩
-              by_cases hka₀ : k = a₀
-              · subst hka₀
-                have hle : α k - γ k ≤ 1 := by
-                  rw [← hdiff_sum]
-                  exact Finset.single_le_sum (f := fun m => α m - γ m)
-                    (fun _ _ => Nat.zero_le _) hkF
-                have hle2 := hγ_le_α k hαk
-                simp only [↓reduceIte]
-                omega
-              · have ha₀k : ¬ a₀ = k := Ne.symm hka₀
-                have hpair : (α a₀ - γ a₀) + (α k - γ k) ≤ 1 := by
-                  rw [← hdiff_sum]
-                  have hsub : ({a₀, k} : Finset σ) ⊆ Finset.univ.filter (fun m => 0 < α m) := by
-                    intro m hm
-                    simp only [Finset.mem_insert, Finset.mem_singleton] at hm
-                    rcases hm with rfl | rfl <;> assumption
-                  have hs := Finset.sum_le_sum_of_subset_of_nonneg hsub (f := fun m => α m - γ m)
-                    (fun _ _ _ => Nat.zero_le _)
-                  rw [Finset.sum_pair ha₀k] at hs
-                  exact hs
-                have hle2 := hγ_le_α k hαk
-                simp only [Ne.symm ha₀k, ↓reduceIte, Nat.sub_zero]
-                omega
-            · have hαk0 : α k = 0 := by omega
-              have ha₀k : ¬ a₀ = k := fun h => by
-                have := (Finset.mem_filter.mp ha₀).2
-                rw [h] at this
-                omega
-              simp only [hαk0, Ne.symm ha₀k, ↓reduceIte, Nat.sub_zero, zero_add]
-              by_cases hβk : 0 < β k
-              · rw [hγ_on_B k hβk]
-              · have hb₀k : ¬ b₀ = k := fun h => by
-                  rw [← h] at hβk
-                  exact hβk hβb₀
-                simp only [Ne.symm hb₀k, ↓reduceIte]
-                by_contra hne
-                rcases hγ_mix.subset_union k (Nat.pos_of_ne_zero hne) with h1 | h2 <;> omega
-          by_cases ha₀i : a₀ = i
-          · refine ⟨b₀, by omega, ?_⟩
-            rw [← ha₀i, ← hγ_eq]
-            exact hγ_supp
-          · have hαi : 0 < α i := by omega
-            have hβi : β i = 0 := (hdisj i).resolve_left (by omega)
-            have hγi : γ i = α i := by
-              rw [hγ_eq]
-              have h1 : ¬ a₀ = i := ha₀i
-              have h2 : ¬ b₀ = i := fun h => by
-                rw [← h] at hβi
-                omega
-              simp [h1, h2]
-            obtain ⟨b₁, hb₁, hδ⟩ := hshared γ hγ_supp β hβ b₀ hγb₀ hβb₀ i (by omega)
-            have hβb₁ : 0 < β b₁ := by omega
-            have hαb₁ : α b₁ = 0 := (hdisj b₁).resolve_right (by omega)
-            set δ := γ - Finsupp.single i (1 : ℕ) + Finsupp.single b₁ (1 : ℕ)
-            have hsumA_δ : ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), δ k = d + 1 := by
-              have hb₁_not : b₁ ∉ Finset.univ.filter (fun k => 0 < α k) := by
-                simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-                omega
-              have hdec := finsupp_sum_filter_exchange (Finset.univ.filter (fun k => 0 < α k))
-                (γ := γ) (a := i) (b := b₁)
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ i, hαi⟩) (by omega : 0 < γ i) hb₁_not
-              change ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), δ k = _ at hdec
-              omega
-            obtain ⟨a₂, ha₂, hδa₂⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by omega :
-              ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), δ k ≠ 0)
-            have hδi : δ i < α i := by
-              have hb₁i : ¬ b₁ = i := fun h => by
-                rw [h] at hβb₁
-                omega
-              simp only [δ, add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                ↓reduceIte, Ne.symm hb₁i, add_zero]
-              omega
-            obtain ⟨j, hj, hfinal⟩ := hshared α hα δ hδ a₂
-              (Finset.mem_filter.mp ha₂).2 (Nat.pos_of_ne_zero hδa₂) i hδi
-            have hj_mem : j = b₀ ∨ j = b₁ := by
-              by_contra hneither
-              push Not at hneither
-              have hδj_le : δ j ≤ α j := by
-                simp only [δ, hγ_eq, add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                  hneither.2, hneither.1, ↓reduceIte, add_zero]
-                omega
-              omega
-            refine ⟨j, ?_, hfinal⟩
-            rcases hj_mem with rfl | rfl <;> omega
 
 /-- **Brändén–Huh Theorem 2.30 (Lorentzian ↔ Strongly Log-Concave)**. -/
 theorem isLorentzian_iff_isStronglyLogConcave {d : ℕ} {P : MvPolynomial σ ℝ} :
