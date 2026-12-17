@@ -245,13 +245,12 @@ example :
       (gCompose xorWithCoin coinReaderProto) :=
   (GEmulates.refl coinSetup coinReaderProto).compose xorWithCoin_polyBounded
 
-/-- Concrete composition and transitivity instantiate cleanly with explicit polynomial overhead. -/
+-- The forwarding branch fits inside the same polynomial as plain replacement.
 example :
     GEmulatesWithin coinSetup
       (gCompose xorWithCoin coinReaderProto)
       (gCompose xorWithCoin coinReaderProto)
-      (Polynomial.X * (Polynomial.X.comp (Polynomial.X + 1) + 1 + 2) +
-        (Polynomial.X.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (Polynomial.X.comp (Polynomial.X + 1) + 1))
       (fun _ _ _ => 0) :=
   (GEmulatesWithin.refl coinSetup coinReaderProto).compose xorWithCoin_polyBounded
 
@@ -708,11 +707,13 @@ private theorem poke_bound (w : Pos) : (poke w).PolyBounded 2 := fun _ _ => by
       ((OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ 2
 
--- With a separate parent position the same child proof gives zero error under composition.
-example : ∃ g, AuthEmulatesWithin (flagSetup none) id
+-- Pin the overhead even when the child protocols differ and the parent can write.
+example : AuthEmulatesWithin (flagSetup none) id
     (GlobalPort.compose (poke (some 0)) (readFlag none true))
-    (GlobalPort.compose (poke (some 0)) (readFlag none false)) g (fun _ _ _ => 0) := by
-  refine ⟨_, flag_secure.compose (poke_bound (some 0)) ?_⟩
+    (GlobalPort.compose (poke (some 0)) (readFlag none false))
+    (compSimPoly ((Polynomial.X * (1 + 2) + (1 + 1)).comp (Polynomial.X + 1) + 1))
+    (fun _ _ _ => 0) := by
+  apply flag_secure.compose (poke_bound (some 0))
   simp [Set.disjoint_singleton_right, flagRoles]
 
 -- Give the parent the same functionality position instead.
@@ -800,7 +801,7 @@ example (p : Path) (owner : Path → Option (Fin 1)) {G : GlobalSetup Log} {g : 
     AuthEmulatesWithin G owner
       (GlobalPort.compose (outerAt (p.child true)) π)
       (GlobalPort.compose (outerAt (p.child true)) φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) 2)) := by
   have ho : (outerAt (p.child true)).PolyBounded 2 :=
     bindOuter_polyBounded (B := Inside {p.child true} Calls) _ xorWithCoin_polyBounded

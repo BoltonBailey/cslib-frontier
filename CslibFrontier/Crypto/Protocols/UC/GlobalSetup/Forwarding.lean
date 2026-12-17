@@ -15,6 +15,8 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 A call either invokes the private handler or passes through to the setup. Only a
 nonempty setup needs a forwarding allowance. The two branches share this allowance.
+After child replacement, the dummy simulator already has a positive budget.
+Thus authenticated replacement can match the overhead of `GEmulatesWithin.compose`.
 The bound counts calls per activation and does not charge for local computation.
 -/
 
@@ -46,15 +48,22 @@ variable {Q : Type} {b : ℕ}
 theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
   simp [forwardBound, max_eq_left hb]
 
+/-- One extra call always pays for forwarding, even at zero private budget. -/
+theorem forwardBound_le_succ (Q : Type) (b : ℕ) : forwardBound Q b ≤ b + 1 := by
+  unfold forwardBound
+  split
+  · exact max_le (Nat.le_succ _) (Nat.le_add_left _ _)
+  · exact Nat.le_succ _
+
+/-- Lift any upper bound on the two branches through adversary attachment. -/
+theorem simBound_le_of_le {t : ℕ} (a : ℕ) (h : forwardBound Q b ≤ t) :
+    simBound Q b a ≤ a * (t + 1) + t :=
+  Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.succ_le_succ h)) h
+
 /-- The pointwise cost stays within the original `gCompSim_isBounded_at` envelope. -/
 theorem simBound_le (Q : Type) (b a : ℕ) :
-    simBound Q b a ≤ a * (b + 2) + (b + 1) := by
-  have h : forwardBound Q b ≤ b + 1 := by
-    unfold forwardBound
-    split
-    · exact max_le (Nat.le_succ _) (Nat.le_add_left _ _)
-    · exact Nat.le_succ _
-  exact Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.succ_le_succ h)) h
+    simBound Q b a ≤ a * (b + 2) + (b + 1) :=
+  simBound_le_of_le a (forwardBound_le_succ Q b)
 
 /-- Exposing only the setup branch preserves every positive private call budget. -/
 theorem passRight_bound {J K : Type} {I : J → Type} {E : K → Type} {B : Q → Type}

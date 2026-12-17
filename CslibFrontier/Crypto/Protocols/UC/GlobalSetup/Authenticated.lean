@@ -7,6 +7,7 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.PortView
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.SessionPath
 
@@ -339,17 +340,21 @@ theorem routeAccess_atSet_gCompSim
   bindAdv_gCompSim (B := Stamped I B) (install (access D owner C))
     (fun k _ => S k C) (fun k _ => A k C)
 
-/-- Absorption preserves every direct adversary call, including calls as corrupted parties. -/
-theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
-    {ε : Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesDummyWithin G owner π φ pD ε) :
-    AuthEmulatesWithin G owner π φ (Polynomial.X * (pD + 2) + (pD + 1))
+/-- Attach an adversary with any polynomial covering the private and forwarding branches
+at each corruption set. The simulator retains precisely the adversary's caller permissions. -/
+private theorem AuthEmulatesDummyWithin.attach {pD p : Polynomial ℕ}
+    {ε : Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesDummyWithin G owner π φ pD ε)
+    (hp : ∀ κ C, Ambient.forwardBound (↥(access D owner C) × Q) (pD.eval κ) ≤ p.eval κ) :
+    AuthEmulatesWithin G owner π φ (compSimPoly p)
       (fun pA pZ => ε (absorbPoly pZ pA)) := by
   obtain ⟨S, hS, hadv⟩ := h
   intro Aq Ar A pA hA
   refine ⟨fun κ C => gCompSim (atCorruption S C) (atCorruption A C) κ C,
-    pA * (pD + 2) + (pD + 1), fun κ C =>
-      gCompSim_polyBounded (frozen_bound hS C) (frozen_bound hA C) κ C,
-    simPolyBound_gCompSim pD pA, ?_⟩
+    pA * (p + 1) + p, ?_, simPolyBound_compSim p pA, ?_⟩
+  · intro κ C
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
+    exact (Ambient.gCompSim_bound (D := atCorruption S C) (A := atCorruption A C)
+      (k := κ) (C := C) (hS κ C) (hA κ C)).mono (Ambient.simBound_le_of_le _ (hp κ C))
   intro C Z pZ hZ κ z
   let f := accessOutsideMap (Q := Q) D owner C
   have ha := bindAdv_polyBounded (B := Inside (outside D owner C) B) f (frozen_bound hA C)
@@ -357,6 +362,17 @@ theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
     gCompSim (fun k' _ => S k' c) (fun k' _ => A k' c) k c) C) C _ κ z ≤ _
   rw [routeAccess_atSet_gCompSim S A C, gAdvantage_gCompSim, gAbsorbAdversary_install]
   exact hadv C _ _ (gAbsorbAdversary_polyBounded C ha hZ) κ z
+
+/-- Absorption preserves every direct adversary call, including calls as corrupted parties. -/
+theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
+    {ε : Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesDummyWithin G owner π φ pD ε) :
+    AuthEmulatesWithin G owner π φ (Polynomial.X * (pD + 2) + (pD + 1))
+      (fun pA pZ => ε (absorbPoly pZ pA)) := by
+  have hp : pD + 1 + 1 = pD + 2 := by ring
+  simpa only [compSimPoly, hp] using h.attach (p := pD + 1) (by
+    intro κ C
+    rw [Polynomial.eval_add, Polynomial.eval_one]
+    exact Ambient.forwardBound_le_succ _ _)
 
 /-- Install each component's view before `gCompose`. Security of the replacement additionally
 requires disjointness, so that the outer component has no access to the child's positions. -/
@@ -444,15 +460,18 @@ theorem AuthEmulatesWithin.compose {pρ g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesWithin G owner π φ g ε)
     (hρ : ρ.PolyBounded pρ) (hd : Disjoint D E) :
     AuthEmulatesWithin G owner (GlobalPort.compose ρ π) (GlobalPort.compose ρ φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   obtain ⟨pD, hg, S, hS, hadv⟩ := h.dummy
   have hD : AuthEmulatesDummyWithin G owner π φ (g.comp (Polynomial.X + 1)) (ε 1) :=
-    ⟨S, fun κ C => (hS κ C).mono (hg.le_eval_comp κ), hadv⟩
-  exact (hD.compose hρ hd).emulates
+    ⟨S, fun k C => (hS k C).mono (hg.le_eval_comp k), hadv⟩
+  apply (hD.compose hρ hd).attach
+  intro κ C
+  rw [Polynomial.eval_add, Polynomial.eval_one, Ambient.forwardBound_pos _ (Nat.le_add_left 1 _)]
 
 /-- Replace a child when both reservations project into different branches of one session
-tree. Only the assigned positions need paths. No allocation scheme is imposed on the setup. -/
+tree. This preserves the `AuthEmulatesWithin.compose` overhead. Only the assigned positions
+need paths. No allocation scheme is imposed on the setup. -/
 theorem AuthEmulatesWithin.compose_children {Root Label : Type} {p : SessionPath Root Label}
     {i j : Label} {pρ g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesWithin G owner π φ g ε)
@@ -460,7 +479,7 @@ theorem AuthEmulatesWithin.compose_children {Root Label : Type} {p : SessionPath
     (hd : Set.MapsTo path D (p.child i).subtree)
     (he : Set.MapsTo path E (p.child j).subtree) :
     AuthEmulatesWithin G owner (GlobalPort.compose ρ π) (GlobalPort.compose ρ φ)
-      (Polynomial.X * (g.comp (Polynomial.X + 1) + 1 + 2) + (g.comp (Polynomial.X + 1) + 1 + 1))
+      (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   exact h.compose hρ (Set.disjoint_left.mpr fun _ hx hy =>
     Set.disjoint_left.mp (p.disjoint_children hne) (hd hx) (he hy))
