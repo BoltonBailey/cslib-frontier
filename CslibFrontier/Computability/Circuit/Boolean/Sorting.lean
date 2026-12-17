@@ -45,6 +45,7 @@ The circuit constructor is executable; the gate-count theorems do not certify it
 * `Cslib.Circuits.Boolean.bitonicSortTraceCircuit`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.layer`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.pair`,
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.comparator`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.pairs`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.halves`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.collect`,
@@ -379,13 +380,18 @@ def layerScatter (n r : ℕ) : Fin (n * 2 + (n + n) * r) → Fin (n * (2 + (r + 
         (fun j => finProdFinEquiv (j, Fin.natAdd 2 (Fin.castAdd r jb.2)))
         (fun j => finProdFinEquiv (j, Fin.natAdd 2 (Fin.natAdd r jb.2))) jb.1)
 
+/-- The comparator (compare-exchange element) that `layer` replicates: `pair` with the flag that
+the second record's key is lexicographically smaller than the first's. -/
+def comparator {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) :
+    Circuit signature (r + r) (2 + (r + r)) :=
+  pair (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit ascending
+
 /-- Compare a layer and retain all of its controls before the payload. -/
 def layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascending : Bool) :
     Circuit signature ((n + n) * r) (n * 2 + (n + n) * r) :=
-  let comparator := pair
-    (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit ascending
   (Circuit.wiring signature (layerScatter n r)).comp
-    ((comparator.replicate n).comp (Circuit.wiring signature (bitonicLayerCircuit.gather n r)))
+    (((comparator key ascending).replicate n).comp
+      (Circuit.wiring signature (bitonicLayerCircuit.gather n r)))
 
 open Classical in
 private theorem flag_eq_decide {k r : ℕ} (key : Fin k → Fin r) (x y : BitString r) :
@@ -406,9 +412,9 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
   apply ext
   · rw [controls_pack]
     funext j bit
-    simp only [circuit_simps, controls, layer, layerScatter, BitString.block, Fin.addCases_left,
-      Equiv.symm_apply_apply, Circuit.eval_replicate_apply, bitonicLayerCircuit.gather_pair,
-      eval_pair, flag_eq_decide, pairs, BitonicSort.layerFlags]
+    simp only [circuit_simps, controls, layer, comparator, layerScatter, BitString.block,
+      Fin.addCases_left, Equiv.symm_apply_apply, Circuit.eval_replicate_apply,
+      bitonicLayerCircuit.gather_pair, eval_pair, flag_eq_decide, pairs, BitonicSort.layerFlags]
     cases ascending <;>
       simp only [Bool.false_eq_true, ↓reduceIte, decide_not, Bool.not_not] <;>
       congr 2 <;> first
@@ -417,7 +423,7 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
   · rw [records_pack]
     funext j bit
     cases j using Fin.addCases <;>
-      simp only [circuit_simps, records, layer, layerScatter, BitString.block,
+      simp only [circuit_simps, records, layer, comparator, layerScatter, BitString.block,
         Fin.addCases_right, Fin.addCases_left, Equiv.symm_apply_apply, Circuit.eval_replicate_apply,
         bitonicLayerCircuit.gather_pair, eval_pair, flag_eq_decide, BitonicSort.compareLayer,
         BitonicSort.compareLayer.source]
@@ -431,12 +437,9 @@ private theorem eval_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascend
 
 private theorem cost_layer {k r : ℕ} (key : Fin k → Fin r) (n : ℕ) (ascending : Bool)
     (cost : signature.Op → ℕ) :
-    (layer key n ascending).program.cost cost = n *
-      (compareSwapCircuit.record
-        (Formula.lexLt (Fin.natAdd r ∘ key) (Fin.castAdd r ∘ key)).toCircuit).program.cost
-          cost := by
-  simp only [circuit_simps, layer, Circuit.cost_program_replicate, cost_pair, Nat.zero_add,
-    Nat.add_zero]
+    (layer key n ascending).program.cost cost = n * (comparator key true).program.cost cost := by
+  simp only [circuit_simps, layer, comparator, Circuit.cost_program_replicate, cost_pair,
+    Nat.zero_add, Nat.add_zero]
 
 /-- Run one traced circuit on each half of a record array. -/
 def halves {a b n r : ℕ} (left : Circuit signature (n * r) (a * 2 + n * r))
@@ -542,6 +545,7 @@ private theorem cost_program_bitonicMergeTraceCircuit {k r : ℕ} (key : Fin k �
   | succ d ih =>
     simp only [bitonicMergeTraceCircuit]
     erw [cost_chain, cost_layer, cost_halves, ih, mergeTraceSize]
+    simp only [comparator, cost_pair]
     ring
 
 /-- A traced sort computes each comparator once, retaining its existing control pair. -/
@@ -644,7 +648,7 @@ theorem cost_program_bitonicLayerCircuit {k r : ℕ} (key : Fin k → Fin r) (n 
   rcases Decidable.eq_or_ne r 0 with rfl | hr
   · simp [bitonicLayerCircuit, compareSwapCircuit, Circuit.id]
   · rw [bitonicLayerCircuit, ite_eq_right hr, Circuit.cost_program_comp,
-      Circuit.cost_program_wiring, Nat.add_zero, cost_layer,
+      Circuit.cost_program_wiring, Nat.add_zero, cost_layer, comparator, cost_pair,
       compareSwapCircuit.cost_record_eq_exchange, compareSwapCircuit, ite_eq_right hr]
 
 /-- Exact merge cost: `depth * 2^depth / 2` comparisons, stated without natural division. -/

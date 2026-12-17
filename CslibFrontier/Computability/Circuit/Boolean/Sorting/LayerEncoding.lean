@@ -21,6 +21,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 The forward layer pairs records across the two halves and retains both polarities of every
 comparison flag. The inverse layer uses those saved controls to switch new payloads.
 
+## Main results
+
+* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.comparator_uniform`: the code of one comparator
+  is generated in polynomial time from the record width and the key wires.
+* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.layer_uniform` and
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.unlayer_uniform`: the same for a forward and an
+  inverse layer.
+
 ## References
 
 * [Batcher, *Sorting Networks and Their Applications*][Batcher1968]
@@ -100,6 +108,20 @@ theorem pair_uniform {α : Type} {enc : α ↪ List Bool} {r : α → ℕ} (up :
     polytime
   · exact record_uniform hr hf
 
+/-- Generate one comparator of a traced layer from the record width and the key wires. -/
+theorem comparator_uniform {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
+    {key : (x : α) → Fin (k x) → Fin (r x)} (up : Bool)
+    (hr : ComputableInPolyTime r enc encUnary) (hk : ComputableInPolyTime k enc encUnary)
+    (hkey : ComputableInPolyTime (fun q : Σ x, Fin (k x) => (key q.1 q.2).val)
+      (Circuit.encWithFinUnary enc k) encNat) :
+    ComputableInPolyTime (fun x => (comparator (key x) up).code) enc encCode := by
+  let ekey := Circuit.encWithFinUnary enc k
+  have hp : ComputableInPolyTime (fun q : Σ x, Fin (k x) => q.1) ekey enc :=
+    Circuit.computableInPolyTime_withFinUnary_fst id'
+  exact pair_uniform up hr <| lexLt_uniform (l := fun x => Fin.natAdd (r x) ∘ key x)
+    (r := fun x => Fin.castAdd (r x) ∘ key x) (by polytime) hk
+      (by simp only [Function.comp_apply, Fin.val_natAdd]; polytime) hkey
+
 /-- The flat input index for each position of an adjacent pair of records. -/
 theorem gather_val (n r : ℕ) (i : Fin (n * (r + r))) :
     (gather n r i).val = if i.val%(r + r) < r then i.val%(r + r) + r*(i.val/(r + r))
@@ -146,12 +168,6 @@ theorem layer_uniform {α : Type} {enc : α ↪ List Bool} {n r k : α → ℕ}
     (hkey : ComputableInPolyTime (fun q : Σ x, Fin (k x) => (key q.1 q.2).val)
       (Circuit.encWithFinUnary enc k) encNat) :
     ComputableInPolyTime (fun x => (layer (key x) (n x) up).code) enc encCode := by
-  let ekey := Circuit.encWithFinUnary enc k
-  have hp : ComputableInPolyTime (fun q : Σ x, Fin (k x) => q.1) ekey enc :=
-    Circuit.computableInPolyTime_withFinUnary_fst id'
-  have hf := lexLt_uniform (l := fun x => Fin.natAdd (r x) ∘ key x)
-    (r := fun x => Fin.castAdd (r x) ∘ key x) (by polytime) hk
-      (by simp only [Function.comp_apply, Fin.val_natAdd]; polytime) hkey
   have hi : ComputableInPolyTime (fun x => (n x + n x) * r x) enc encNat := by polytime
   unfold layer
   apply Circuit.computableInPolyTime_code_comp hi
@@ -160,7 +176,7 @@ theorem layer_uniform {α : Type} {enc : α ↪ List Bool} {n r k : α → ℕ}
     polytime
   · exact Circuit.computableInPolyTime_code_comp hi
       (Circuit.computableInPolyTime_code_replicate (by polytime) hn
-        (pair_uniform up hr hf)) (gather_uniform hn hr)
+        (comparator_uniform up hr hk hkey)) (gather_uniform hn hr)
 
 /-- Payload wire index in the inverse permutation. -/
 theorem scatter_val (n r : ℕ) (i : Fin ((n + n) * r)) :
