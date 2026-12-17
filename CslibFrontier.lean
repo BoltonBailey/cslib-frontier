@@ -6417,6 +6417,7 @@ public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Model
 public import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
+public import CslibFrontier.Languages.Digital.DualRailCheck
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.OpenPath
 public import CslibFrontier.Computability.MCSP.PartialNP
 public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
