@@ -71,6 +71,19 @@ private theorem MvPolynomial.height_of_isMaximal {n : ℕ} (m : Ideal (MvPolynom
     rw [ih p] at h
     simpa only [P, e.height_map, Nat.cast_succ] using h
 
+/-- A ring integral over `k[X₁, …, Xₛ]` has Krull dimension at most `s`. -/
+private theorem ringKrullDim_le_of_isIntegral {R : Type*} [CommRing R] [Algebra k R] {s : ℕ}
+    (g : MvPolynomial (Fin s) k →ₐ[k] R) (hi : g.IsIntegral) : ringKrullDim R ≤ s := by
+  let B := MvPolynomial (Fin s) k
+  let := g.toRingHom.toAlgebra
+  have : Algebra.IsIntegral B R := ⟨hi⟩
+  have hB : ringKrullDim B = s := by
+    simp [B, MvPolynomial.ringKrullDim_of_isNoetherianRing_of_finite, ringKrullDim_eq_zero_of_field]
+  refine le_of_le_of_eq ?_ hB
+  apply Order.krullDim_le_of_strictMono (PrimeSpectrum.comap (algebraMap B R))
+  intro x y hxy
+  exact Ideal.IsIntegral.under_lt_under (R := B) (show x.asIdeal < y.asIdeal from hxy)
+
 variable (k) in
 /-- A maximal ideal of a domain of finite type over a field has height equal to the
 transcendence degree and to the Krull dimension of the domain, and these are finite. -/
@@ -93,27 +106,25 @@ theorem Ideal.exists_trdeg_eq_height {R : Type*} [CommRing R] [IsDomain R]
   have hlow : (s : ℕ∞) ≤ m.height := calc
     (s : ℕ∞) = p.height := (MvPolynomial.height_of_isMaximal p).symm
     _ ≤ m.height := by rw [h]; exact le_self_add
-  have hdim : ringKrullDim R ≤ ringKrullDim B := by
-    apply Order.krullDim_le_of_strictMono (PrimeSpectrum.comap (algebraMap B R))
-    intro x y hxy
-    exact Ideal.IsIntegral.under_lt_under (R := B) (show x.asIdeal < y.asIdeal from hxy)
-  have hB : ringKrullDim B = s := by
-    simp [B, MvPolynomial.ringKrullDim_of_isNoetherianRing_of_finite, ringKrullDim_eq_zero_of_field]
   have hm := m.height_le_ringKrullDim_of_isPrime
-  have hup := hdim.trans_eq hB
+  have hup := ringKrullDim_le_of_isIntegral g hi
   have hlow' : (s : WithBot ℕ∞) ≤ m.height := by exact_mod_cast hlow
   exact ⟨s, hseq, le_antisymm hup (hlow'.trans hm),
     le_antisymm (by exact_mod_cast hm.trans hup) hlow⟩
 
-/-- A domain of finite type over a field whose transcendence degree is at most `h` has Krull
+/-- An algebra of finite type over a field whose transcendence degree is at most `h` has Krull
 dimension at most `h`. -/
-theorem Algebra.krullDimLE_of_trdeg_le {R : Type*} [CommRing R] [IsDomain R]
+theorem Algebra.krullDimLE_of_trdeg_le {R : Type*} [CommRing R]
     [Algebra k R] [Algebra.FiniteType k R] {h : ℕ} (hh : Algebra.trdeg k R ≤ h) :
     Ring.KrullDimLE h R := by
-  obtain ⟨m, _⟩ := Ideal.exists_maximal R
-  obtain ⟨s, hs, hdim, _⟩ := m.exists_trdeg_eq_height k
-  rw [Ring.krullDimLE_iff, hdim]
-  exact_mod_cast (show s ≤ h by exact_mod_cast hs ▸ hh)
+  rw [Ring.krullDimLE_iff]
+  cases subsingleton_or_nontrivial R
+  · simp [ringKrullDim_eq_bot_of_subsingleton]
+  obtain ⟨s, g, hg, hi⟩ := exists_integral_inj_algHom_of_fg k R
+  have hs : (s : Cardinal) ≤ Algebra.trdeg k R := by
+    simpa using ((MvPolynomial.algebraicIndependent_X (Fin s) k).map' hg).lift_cardinalMk_le_trdeg
+  have hsh : s ≤ h := by exact_mod_cast hs.trans hh
+  exact (ringKrullDim_le_of_isIntegral g hi).trans (by exact_mod_cast hsh)
 
 /-- In a domain of finite type over a field, a finite algebraically independent family has at
 most as many members as the height of any maximal ideal. -/

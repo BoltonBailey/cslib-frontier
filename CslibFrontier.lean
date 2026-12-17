@@ -4606,6 +4606,7 @@ public import CslibFrontier.Probability.Minimax.Fano
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Computability.Circuit.Monotone.PebblingLifting
 public import CslibFrontier.Crypto.Computational.HashChainAuth
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceCuts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 public import CslibFrontier.Foundations.Data.List.IdxOf
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.Paths
