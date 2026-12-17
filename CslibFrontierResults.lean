@@ -9,6 +9,7 @@ import CslibFrontierResults.Entries.GabberGalil
 import CslibFrontierResults.Entries.McNaughton
 import CslibFrontierResults.Entries.MatrixMultiplicationSpectrum
 import CslibFrontierResults.Entries.ODonnellKhintchineKahane
+import CslibFrontierResults.Entries.SemaphoreCodes
 import CslibFrontierResults.Entries.DeltaSigma
 import CslibFrontierResults.Entries.DualAttackTightness
 import CslibFrontierResults.Entries.BasisPartitions
