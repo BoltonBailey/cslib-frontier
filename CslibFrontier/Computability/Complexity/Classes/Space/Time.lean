@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 
@@ -21,6 +22,8 @@ to cslib pull request #767; no hierarchy theorem is needed.
 
 ## Main results
 
+* `Cslib.Complexity.mem_DSPACE_iff_computableInSpace`: `DSPACE` in terms of textbook uncharged
+  `Turing.MultiTapeTM.ComputableInSpace`.
 * `Cslib.Complexity.DTIME_subset_DSPACE`: `DTIME t ⊆ DSPACE t`.
 * `Cslib.Complexity.exists_mem_DTIME_of_mem_DSPACE`: a problem in `DSPACE s` lies in
   `DTIME ((n + 2) * 2 ^ (c * s n))` for some machine-dependent constant `c`.
@@ -38,6 +41,24 @@ namespace Cslib.Complexity
 open Turing Turing.MultiTapeTM
 
 variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
+
+/-- **Membership in `DSPACE` via `ComputableInSpace`**: a problem lies in `DSPACE enc s`
+exactly when some Boolean decider is computable within work space `O(s |enc a|)`. -/
+theorem mem_DSPACE_iff_computableInSpace {s : ℕ → ℕ} :
+    A ∈ DSPACE enc s ↔
+      ∃ f : α → Bool, ComputableInSpace f enc encBool (fun a => s (enc a).length) ∧
+        ∀ a, a ∈ A ↔ f a = true := by
+  rw [mem_DSPACE_iff]
+  constructor
+  · rintro ⟨c₁, c₂, t, h⟩
+    obtain ⟨f, hf, hA⟩ := decidableInTimeAndSpace_iff.mp h
+    exact ⟨f, ⟨t, c₁ + c₂, hf.mono (fun _ => le_rfl) fun a => by
+      dsimp only
+      rw [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_add, Nat.mul_one]
+      omega⟩, hA⟩
+  · rintro ⟨f, ⟨t, c, hf⟩, hA⟩
+    exact ⟨c, c, t, decidableInTimeAndSpace_iff.mpr
+      ⟨f, hf.mono (fun _ => le_rfl) fun _ => by rw [Nat.mul_add, Nat.mul_one], hA⟩⟩
 
 /-- **Time bounds space**: a machine visits at most one new cell per work tape and step, so
 `DTIME t ⊆ DSPACE t`. -/
