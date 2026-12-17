@@ -4248,6 +4248,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Solve
 public import CslibFrontier.Foundations.Data.BitString.Propagation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Program
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.BatchedDLEQ
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Core
 public import CslibFrontier.Crypto.Computational.HQC.INDCPA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeClosure
@@ -13139,6 +13140,7 @@ public import CslibFrontier.Probability.PMF.EmbeddingPerm
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact.PolyTime
 public import CslibFrontier.Computability.Circuit.Formula.RestrictionCount
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.FreeLieMonomials

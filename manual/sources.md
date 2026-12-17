@@ -3572,6 +3572,14 @@ Harold Davenport.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, and in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`).
 
+<a id="davidsonfazhernandezsullivanwood2023"></a>
+## davidsonfazhernandezsullivanwood2023
+
+Alex Davidson, Armando Faz-Hernandez, Nick Sullivan, and Christopher A. Wood.
+*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023, https://doi.org/10.17487/RFC9497 , https://www.rfc-editor.org/rfc/rfc9497 (bibliography key `DavidsonFazHernandezSullivanWood2023`).
+Bibliographic metadata only (`references.bib`); the full RFC text was not inspected locally in this pass and no section or page locators are verified here.
+Cited in [BatchedDLEQ.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/BatchedDLEQ.lean) and [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) for RFC 9497 `OPRF`/`VOPRF`/`POPRF` modes, domain separation, and batched Chaum–Pedersen DLEQ proofs (`#17987`).
+
 <a id="dawargradelkullmannpago2025"></a>
 ## dawargradelkullmannpago2025
 
@@ -11959,6 +11967,15 @@ Helge Tverberg.
 "A generalization of Radon's theorem II."
 *Bulletin of the Australian Mathematical Society* 24(3), 321–325, 1981 (bibliography key `Tverberg1981`). https://doi.org/10.1017/S0004972700004858 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="tyagiceliristenpartsullivantessarowood2022"></a>
+## tyagiceliristenpartsullivantessarowood2022
+
+Nirvan Tyagi, Sofía Celi, Thomas Ristenpart, Nick Sullivan, Stefano Tessaro, and Christopher A. Wood.
+"A Fast and Simple Partially Oblivious PRF, with Applications."
+*Advances in Cryptology -- EUROCRYPT 2022*, Springer, 2022; IACR Cryptology ePrint Archive Report 2021/864, https://eprint.iacr.org/2021/864 (bibliography key `TyagiCeliRistenpartSullivanTessaroWood2022`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no section or theorem locators are verified here.
+Cited in [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/RFC9497/Spec.lean) for the `3HashTDH` partially oblivious PRF (`POPRF`, RFC 9497 mode `0x02`, `#17987`).
 
 <a id="uov26"></a>
 ## uov26
