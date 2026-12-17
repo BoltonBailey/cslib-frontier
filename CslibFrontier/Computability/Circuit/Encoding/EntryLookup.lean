@@ -71,22 +71,6 @@ theorem getElem?_appendCode_snd (n : ℕ) (c d : List (Op × List ℕ) × List �
       else (d.2[o - c.2.length]?).map (shiftCodeWire n c.1.length) := by
   rw [appendCode, List.getElem?_append, List.getElem?_map]
 
-private theorem getElem?_copies {α β : Type*} (l : List α) (f : ℕ → α → β) (k i : ℕ) :
-    ((List.range k).flatMap fun t => l.map (f t))[i]? =
-      if 0 < l.length ∧ i / l.length < k then (l[i % l.length]?).map (f (i / l.length))
-      else none := by
-  split_ifs with h
-  · have hi : i / l.length < (List.range k).length := by simpa using h.2
-    have e := List.getElem?_flatMap_mul_add (List.range k) (fun t => l.map (f t)) l.length
-      (fun _ _ => List.length_map _) hi (Nat.mod_lt i h.1)
-    simpa only [Nat.div_add_mod', List.getElem_range, List.getElem?_map] using e
-  · apply List.getElem?_eq_none
-    rw [List.length_flatMap]
-    simp only [List.length_map, List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-    rcases Nat.eq_zero_or_pos l.length with hl | hl
-    · simp [hl]
-    · exact (Nat.le_div_iff_mul_le hl).mp (by omega)
-
 /-- For disjoint copies, divide the gate position by the gate count of one copy. -/
 theorem getElem?_replicateCode_fst (n k : ℕ) (c : List (Op × List ℕ) × List ℕ) (g : ℕ) :
     (replicateCode n k c).1[g]? =
@@ -94,7 +78,8 @@ theorem getElem?_replicateCode_fst (n k : ℕ) (c : List (Op × List ℕ) × Lis
         (c.1[g % c.1.length]?).map
           (Prod.map _root_.id (List.map (replicateWire n c.1.length k (g / c.1.length))))
       else none :=
-  getElem?_copies c.1 (fun t => Prod.map _root_.id (List.map (replicateWire n c.1.length k t))) k g
+  ForMathlib.List.getElem?_flatMap_range_map c.1
+    (fun t => Prod.map _root_.id (List.map (replicateWire n c.1.length k t))) k g
 
 /-- For disjoint copies, divide the output position by the output count of one copy. -/
 theorem getElem?_replicateCode_snd (n k : ℕ) (c : List (Op × List ℕ) × List ℕ) (o : ℕ) :
@@ -102,6 +87,6 @@ theorem getElem?_replicateCode_snd (n k : ℕ) (c : List (Op × List ℕ) × Lis
       if 0 < c.2.length ∧ o / c.2.length < k then
         (c.2[o % c.2.length]?).map (replicateWire n c.1.length k (o / c.2.length))
       else none :=
-  getElem?_copies c.2 (replicateWire n c.1.length k) k o
+  ForMathlib.List.getElem?_flatMap_range_map c.2 (replicateWire n c.1.length k) k o
 
 end Cslib.Circuits.Circuit

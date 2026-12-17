@@ -8712,6 +8712,7 @@ public import CslibFrontier.Languages.Electrical.ScatteringMargins
 public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.SourceParity
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagConsumer
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Protocol
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Degree

@@ -24,6 +24,8 @@ import Mathlib.Data.List.GetD
 * `List.getD_flatMap_ofFn`: read a cell at its ordinary flat row-major index.
 * `List.getElem?_flatMap_mul_add`: read entry `j` of block `i` of a flattened list whose blocks
   all have length `M`.
+* `Cslib.ForMathlib.List.getElem?_flatMap_range_map`: read an entry of `k` relabeled copies of
+  one list by the quotient and remainder of its index.
 * `List.take_succ_finRange`: extend a prefix `(finRange n).take k` by one element `⟨k, hk⟩`.
 * `List.mul_add_lt_sq`: row-major index `a * n + b < n * n` for `a < n` and `b < n`.
 * `List.fin_mul_add_inj`: row-major flat-index injectivity for `Fin M × Fin N`.
@@ -105,3 +107,25 @@ theorem fin_mul_add_inj {M N : ℕ} {x₁ x₂ : Fin M} {y₁ y₂ : Fin N} :
     (finProdFinEquiv.apply_eq_iff_eq (x := (x₁, y₁)) (y := (x₂, y₂)))
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Indexing `k` copies of `l`, copy `t` mapped by `f t`: position `i` is entry `i % l.length` of
+copy `i / l.length`, and past the last copy there is no entry. -/
+theorem getElem?_flatMap_range_map {α β : Type*} (l : List α) (f : ℕ → α → β) (k i : ℕ) :
+    ((List.range k).flatMap fun t => l.map (f t))[i]? =
+      if 0 < l.length ∧ i / l.length < k then (l[i % l.length]?).map (f (i / l.length))
+      else none := by
+  split_ifs with h
+  · have hi : i / l.length < (List.range k).length := by simpa using h.2
+    have e := List.getElem?_flatMap_mul_add (List.range k) (fun t => l.map (f t)) l.length
+      (fun _ _ => List.length_map _) hi (Nat.mod_lt i h.1)
+    simpa only [Nat.div_add_mod', List.getElem_range, List.getElem?_map] using e
+  · apply List.getElem?_eq_none
+    rw [List.length_flatMap]
+    simp only [List.length_map, List.map_const', List.length_range, List.sum_replicate_nat]
+    rcases Nat.eq_zero_or_pos l.length with hl | hl
+    · simp [hl]
+    · exact (Nat.le_div_iff_mul_le hl).mp (by omega)
+
+end Cslib.ForMathlib.List
