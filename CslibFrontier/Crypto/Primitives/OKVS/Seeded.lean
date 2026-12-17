@@ -63,6 +63,8 @@ original formalization; no correspondence to a numbered statement of the cited p
   `Cslib.Crypto.OKVS.encodeDist` for every right-inverse matrix when encoding succeeds.
 * `Cslib.Crypto.OKVS.SeededLinearOKVS.cosetEncodeMat_uniform_on_subset`: partial-target (`Q`)
   affine-coset uniformity for multi-column encoding.
+* `Cslib.Crypto.OKVS.SeededLinearOKVS.cosetEncodeMat_joint_uniform`: joint uniformity of the
+  coset-masked OKVS matrix and derived additive pad.
 * `Cslib.Crypto.OKVS.SeededLinearOKVS.closeTo_cosetEncode_uniform`: seeded obliviousness — over
   random seed, mask, and values, `(seed, cosetEncode seed keys vals r)` is `O.failBound`-close in
   total variation to `(seed, some T)` with independent uniform `T`.
@@ -329,6 +331,54 @@ theorem cosetEncodeMat_uniform_on_subset (O : SeededLinearOKVS K R Seed n m)
     O.cosetEncodeMat_subset_nonempty Q hok
   rw [hlhs, hfib]
   relabel_uniform eT
+
+/-- For an admissible seed (`hok : (O.detEncode seed keys 0).isSome`), under a uniform additive pad
+`pad` and uniform coset mask `r`, the OKVS matrix `O.cosetEncodeMat seed keys (vals + pad) r` is
+uniformly distributed and determines `pad` via `decode T - vals`. -/
+theorem cosetEncodeMat_joint_uniform (O : SeededLinearOKVS K R Seed n m) {C : ℕ} (seed : Seed)
+    (keys : Fin n → K) (vals : Fin n → Fin C → R) (hok : (O.detEncode seed keys 0).isSome) :
+    ((PMF.uniformOfFintype (Fin n → Fin C → R)).bind fun pad =>
+      (PMF.uniformOfFintype (Fin C → Fin m → R)).map fun r =>
+        (O.cosetEncodeMat seed keys (fun col i => vals i col + pad i col) r, pad)) =
+      (PMF.uniformOfFintype (Fin C → Fin m → R)).map fun T =>
+        (some T, fun i col => (O.okvsOfSeed seed).decode (T col) (keys i) - vals i col) := by
+  classical
+  obtain ⟨s, hs⟩ := O.exists_section hok
+  let f : (Fin C → Fin m → R) → (Fin C → Fin n → R) :=
+    fun T col i => (O.okvsOfSeed seed).decode (T col) (keys i)
+  let sMat : (Fin C → Fin n → R) → (Fin C → Fin m → R) := fun w col => s (w col)
+  have hf_add : ∀ T₁ T₂, f (T₁ + T₂) = f T₁ + f T₂ := fun T₁ T₂ =>
+    funext fun col => funext fun i => (O.okvsOfSeed seed).decode_add (T₁ col) (T₂ col) (keys i)
+  have hfs : ∀ w, f (sMat w) = w := fun w =>
+    funext fun col => funext fun i =>
+      O.detEncode_correct seed keys (w col) (s (w col)) (hs (w col)) i
+  let ePad : (Fin n → Fin C → R) ≃ (Fin C → Fin n → R) :=
+    { toFun := fun pad col i => vals i col + pad i col
+      invFun := fun w i col => w col i - vals i col
+      left_inv := fun pad => funext fun i => funext fun col => add_sub_cancel_left _ _
+      right_inv := fun w => funext fun col => funext fun i => add_sub_cancel _ _ }
+  have hstep1 :
+      ((PMF.uniformOfFintype (Fin n → Fin C → R)).bind fun pad =>
+        (PMF.uniformOfFintype (Fin C → Fin m → R)).map fun r =>
+          (O.cosetEncodeMat seed keys (fun col i => vals i col + pad i col) r, pad)) =
+      ((PMF.uniformOfFintype (Fin C → Fin n → R)).bind fun w =>
+        (PMF.uniformOfFintype (Fin C → Fin m → R)).map fun r =>
+          sMat (w - f r) + r).map fun T =>
+        (some T, fun i col => f T col i - vals i col) := by
+    simp only [PMF.map_bind, PMF.map_comp]
+    relabel_uniform ePad with pad
+    refine congrArg (PMF.map · _) (funext fun r => ?_)
+    have hT : O.cosetEncodeMat seed keys (fun col i => vals i col + pad i col) r =
+        some (sMat (ePad pad - f r) + r) := by
+      simp only [cosetEncodeMat, hok, ↓reduceDIte, cosetEncode]
+      refine congrArg some (funext fun col => ?_)
+      change (Option.map (r col + ·) (O.detEncode seed keys (ePad pad col - f r col))).get _ =
+        s (ePad pad col - f r col) + r col
+      simp [hs, add_comm]
+    have hfT : f (sMat (ePad pad - f r) + r) = ePad pad := by rw [hf_add, hfs, sub_add_cancel]
+    simp only [Function.comp_def, hT, hfT]
+    exact Prod.ext rfl (ePad.left_inv pad).symm
+  rw [hstep1, PMF.uniformOfFintype_bind_shifted_add_uniform f sMat]
 
 private theorem cosetEncode_uniform_of_uniform (O : SeededLinearOKVS K R Seed n m) (seed : Seed)
     (keys : Fin n → K) (hok : (O.detEncode seed keys 0).isSome) :

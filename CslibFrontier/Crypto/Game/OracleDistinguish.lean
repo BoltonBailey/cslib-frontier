@@ -53,8 +53,9 @@ distinguishers onto either single oracle via `RandomOracle.projLeft` / `RandomOr
 
 ## Main results
 
-* `Cslib.Crypto.Game.oracleDistAdvantage_le_of_closeTo`: statistical-closeness transfer to
-  `oracleDistAdvantage`.
+* `Cslib.Crypto.Game.advantage_le_min_one_toNNReal`,
+  `Cslib.Crypto.Game.oracleDistAdvantage_le_of_closeTo`: statistical-closeness transfer (including
+  `ℝ≥0∞`-clamped `(min ε 1).toNNReal` conversion) to `Game.advantage` and `oracleDistAdvantage`.
 * `Cslib.Crypto.Game.runOracleDistinguisher_memoizeSum_eq_projLeft`,
   `Cslib.Crypto.Game.runOracleDistinguisher_memoizeSum_eq_projRight`,
   `Cslib.Crypto.Game.oracleDistAdvantage_memoizeSum_eq_projLeft`,
@@ -90,6 +91,15 @@ against stateful handler `oracle` from state `st` and taking its Boolean output 
     (D : X → ProbOracleComp spec Bool) : ℝ≥0 :=
   Game.advantage (runOracleDistinguisher oracle idealDist D)
     (runOracleDistinguisher oracle realDist D)
+
+/-- Statistical closeness `CloseTo` between Boolean games with an `ℝ≥0∞` bound `ε` yields
+`Game.advantage g₁ g₂ ≤ (min ε 1).toNNReal`, safely clamping `ε = ⊤` to `1`. -/
+theorem advantage_le_min_one_toNNReal {g₁ g₂ : Game} {ε : ℝ≥0∞}
+    (h : CloseTo g₁ g₂ ε) : Game.advantage g₁ g₂ ≤ (min ε 1).toNNReal := by
+  refine ENNReal.coe_le_coe.mp ?_
+  rw [ENNReal.coe_toNNReal (lt_of_le_of_lt (min_le_right _ _) ENNReal.one_lt_top).ne]
+  exact le_min (Game.closeTo_iff_coe_advantage_le.mp h)
+    (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one g₁ g₂))
 
 /-- Statistical closeness `CloseTo` between `(payload, state)` distributions bounds
 `oracleDistAdvantage` against every adaptive distinguisher `D`. -/

@@ -10,9 +10,12 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Pre-resolving a finite list of lazy random-oracle queries
@@ -47,10 +50,15 @@ step executes.
   `Cslib.RandomOracle.mem_support_answerList_dom_sub`,
   `Cslib.RandomOracle.answerList_bind_map_getD_comm`,
   `Cslib.RandomOracle.runWith_answer_mapM_query`,
-  `Cslib.RandomOracle.answerList_fresh`: cache-hit elimination, idempotence, concatenation,
+  `Cslib.RandomOracle.answerList_fresh`,
+  `Cslib.RandomOracle.answerList_congr_fresh`,
+  `Cslib.RandomOracle.answerList_fresh_fin_inj`,
+  `Cslib.RandomOracle.answerList_fresh_nodup_map`,
+  `Cslib.RandomOracle.ofList_eq_of_mem_iff`: cache-hit elimination, idempotence, concatenation,
   permutation invariance, support coverage/domain growth, readout commutation, batch
-  `List.mapM ProbOracleComp.query` evaluation, and i.i.d. fresh-list sampling via
-  `OracleComp.replicate`.
+  `List.mapM ProbOracleComp.query` evaluation, i.i.d. fresh-list sampling via
+  `OracleComp.replicate` or injective `PMF.uniformOfFintype` lookup overlays, and key-consistent
+  `ofList` rearrangement.
 * `Cslib.RandomOracle.updateList_of_notMem`, `Cslib.RandomOracle.updateList_update_of_mem`,
   `Cslib.RandomOracle.updateList_map_getD`: frame, overwrite, and lookup laws for `updateList`.
 -/
@@ -452,6 +460,140 @@ theorem answerList_fresh {Q G : Type} [DecidableEq Q]
         exact hnone q' (List.mem_cons_of_mem _ hq')
       rw [ih (Function.update c q (some d)) hnone']
       rfl
+
+private theorem answerList_eq_dedup {Q G : Type} [DecidableEq Q]
+    (dist : Q → PMF G) (qs : List Q) (c : Cache fun _ : Q => G) :
+    answerList dist qs c = answerList dist qs.dedup c := by
+  induction qs generalizing c with
+  | nil => rfl
+  | cons q qs ih =>
+    by_cases hmem : q ∈ qs
+    · rw [List.dedup_cons_of_mem hmem, answerList_cons_of_mem dist hmem c, ih]
+    · rw [List.dedup_cons_of_notMem hmem, answerList_cons, answerList_cons]
+      refine congrArg (PMF.bind _) (funext fun r => ih r.2)
+
+private theorem answerList_filter_none_of_nodup {Q G : Type} [DecidableEq Q]
+    (dist : Q → PMF G) {qs : List Q} (hnd : qs.Nodup) (c : Cache fun _ : Q => G) :
+    answerList dist qs c = answerList dist (qs.filter fun q => (c q).isNone) c := by
+  induction qs generalizing c with
+  | nil => rfl
+  | cons q qs ih =>
+    obtain ⟨hq_not, hnd'⟩ := List.nodup_cons.mp hnd
+    cases hc : c q with
+    | some v =>
+      rw [List.filter_cons_of_neg (by simp [hc]), answerList_cons_of_some dist qs hc, ih hnd' c]
+    | none =>
+      rw [List.filter_cons_of_pos (by simp [hc]), answerList_cons, answerList_cons,
+        answer_of_none dist c q hc]
+      simp only [PMF.bind_map, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun v => ?_)
+      have hfilt : qs.filter (fun x => (Function.update c q (some v) x).isNone) =
+          qs.filter (fun x => (c x).isNone) := by
+        refine List.filter_congr fun x hx => ?_
+        rw [Function.update_of_ne (fun h => hq_not (by rwa [← h]))]
+      rw [ih hnd' _, hfilt]
+
+/-- Two query lists with the same uncached elements induce identical `answerList` distributions on
+cache `c`. -/
+theorem answerList_congr_fresh {Q G : Type} [DecidableEq Q]
+    (dist : Q → PMF G) {qs₁ qs₂ : List Q} {c : Cache fun _ : Q => G}
+    (h : ∀ q, c q = none → (q ∈ qs₁ ↔ q ∈ qs₂)) :
+    answerList dist qs₁ c = answerList dist qs₂ c := by
+  rw [answerList_eq_dedup dist qs₁ c, answerList_filter_none_of_nodup dist (List.nodup_dedup qs₁) c,
+    answerList_eq_dedup dist qs₂ c, answerList_filter_none_of_nodup dist (List.nodup_dedup qs₂) c]
+  refine answerList_perm dist ?_ c
+  refine (List.perm_ext_iff_of_nodup ((List.nodup_dedup qs₁).filter _)
+    ((List.nodup_dedup qs₂).filter _)).mpr fun q => ?_
+  simp only [List.mem_filter, List.mem_dedup, Option.isNone_iff_eq_none]
+  exact ⟨fun ⟨hq, hc⟩ => ⟨(h q hc).mp hq, hc⟩, fun ⟨hq, hc⟩ => ⟨(h q hc).mpr hq, hc⟩⟩
+
+/-- Answering `n` distinct uncached queries from `PMF.uniformOfFintype G` matches sampling a
+uniform function `Fin n → G` and prepending its lookup table onto `c` via `Option.or`. Unlike
+`answerList_fresh` (which handles arbitrary `ProbComp G` and repeated queries via
+`OracleComp.replicate` and `updateList`), this form exposes a `Fin n → G` draw directly and
+composes with `RandomOracle.ofList` via `List.lookup_append`. -/
+theorem answerList_fresh_fin_inj {Q G : Type} [DecidableEq Q] [Fintype G] [Nonempty G]
+    {n : ℕ} (q : Fin n → Q) (hq : Function.Injective q)
+    (c : Cache fun _ : Q => G) (hnone : ∀ i : Fin n, c (q i) = none) :
+    answerList (fun _ : Q => PMF.uniformOfFintype G) ((List.finRange n).map q) c =
+      (PMF.uniformOfFintype (Fin n → G)).map fun vals =>
+        fun x => (((List.finRange n).map fun i => (q i, vals i)).lookup x).or (c x) := by
+  induction n generalizing c with
+  | zero =>
+    simp only [List.finRange_zero, List.map_nil, answerList, List.lookup_nil, Option.none_or]
+    change PMF.pure c = (PMF.uniformOfFintype (Fin 0 → G)).map fun _ => c
+    exact (PMF.map_const _ c).symm
+  | succ m ih =>
+    rw [List.finRange_succ, List.map_cons, answerList_cons,
+      answer_of_none _ c (q 0) (hnone 0), PMF.uniformOfFintype_fin_succ m,
+      PMF.map_bind, PMF.bind_map]
+    refine congrArg (PMF.bind _) (funext fun v0 => ?_)
+    have hnone' : ∀ i : Fin m, Function.update c (q 0) (some v0) (q i.succ) = none := fun i => by
+      rw [Function.update_of_ne (fun h => Fin.succ_ne_zero i (hq h))]
+      exact hnone i.succ
+    have hq' : Function.Injective (fun i : Fin m => q i.succ) := fun a b h => Fin.succ_inj.mp (hq h)
+    rw [List.map_map]
+    dsimp only [Function.comp_def]
+    rw [ih (fun i : Fin m => q i.succ) hq' _ hnone', PMF.map_comp]
+    refine congrArg (PMF.map · _) (funext fun vt => funext fun x => ?_)
+    simp only [Function.comp_def, List.map_cons, List.map_map,
+      List.lookup_cons, Fin.cons_zero, Fin.cons_succ]
+    by_cases hx : x = q 0
+    · subst hx
+      have hmiss : ((List.finRange m).map fun i => (q i.succ, vt i)).lookup (q 0) = none := by
+        rw [List.lookup_eq_none_iff]
+        intro p hp
+        obtain ⟨i, _, rfl⟩ := List.mem_map.mp hp
+        exact bne_iff_ne.mpr fun h => Fin.succ_ne_zero i (hq h.symm)
+      simp [hmiss]
+    · simp [beq_false_of_ne hx, Function.update_of_ne hx]
+
+/-- Answering an injective family of uncached queries indexed by a `Nodup` exhaustive list `l`
+over `Fintype ι` matches sampling a uniform function `ι → G` and prepending its lookup table onto
+`c` via `Option.or`. -/
+theorem answerList_fresh_nodup_map {ι Q G : Type} [DecidableEq ι] [DecidableEq Q]
+    [Fintype ι] [Fintype G] [Nonempty G]
+    (l : List ι) (hl_nd : l.Nodup) (hl_all : ∀ i : ι, i ∈ l)
+    (q : ι → Q) (hq : Function.Injective q)
+    (c : Cache fun _ : Q => G) (hnone : ∀ i : ι, c (q i) = none) :
+    answerList (fun _ : Q => PMF.uniformOfFintype G) (l.map q) c =
+      (PMF.uniformOfFintype (ι → G)).map fun vals =>
+        fun x => ((l.map fun i => (q i, vals i)).lookup x).or (c x) := by
+  let e : Fin l.length ≃ ι := List.Nodup.getEquivOfForallMemList l hl_nd hl_all
+  have hl_eq : l = (List.finRange l.length).map e := by
+    apply List.ext_getElem (by simp)
+    intro k hk _
+    simp [e]
+  have hq' : Function.Injective (q ∘ e) := hq.comp e.injective
+  have hstep := answerList_fresh_fin_inj (q ∘ e) hq' c (fun k => hnone (e k))
+  rw [hl_eq, List.map_map, hstep]
+  symm
+  relabel_uniform (Equiv.arrowCongr e (Equiv.refl G)) with f
+  funext x
+  simp [List.map_map, Function.comp_def]
+
+/-- Two association lists with the same membership induce identical `RandomOracle.ofList` caches
+whenever `l₂` assigns at most one value per key. -/
+theorem ofList_eq_of_mem_iff {Q G : Type} [DecidableEq Q] {l₁ l₂ : List (Q × G)}
+    (hcons : ∀ a b, a ∈ l₂ → b ∈ l₂ → a.1 = b.1 → a.2 = b.2)
+    (hmem : ∀ p, p ∈ l₁ ↔ p ∈ l₂) :
+    ofList l₁ = ofList l₂ := by
+  funext q
+  simp only [ofList]
+  cases hl : l₁.lookup q with
+  | none =>
+    symm
+    rw [List.lookup_eq_none_iff]
+    intro p hp
+    exact List.lookup_eq_none_iff.mp hl p ((hmem p).mpr hp)
+  | some v =>
+    have hm : (q, v) ∈ l₂ := (hmem (q, v)).mp (List.mem_of_lookup_eq_some hl)
+    cases hr : l₂.lookup q with
+    | none =>
+      have hne := List.lookup_eq_none_iff.mp hr (q, v) hm
+      simp at hne
+    | some w =>
+      exact congrArg some (hcons (q, v) (q, w) hm (List.mem_of_lookup_eq_some hr) rfl)
 
 end Cslib.RandomOracle
 

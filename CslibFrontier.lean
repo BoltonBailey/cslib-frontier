@@ -1845,6 +1845,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Crypto.Computational.Falcon.BerExp
 public import CslibFrontier.GameTheory.Evolutionary.Basic
 public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Oblivious
+public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Hybrid
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Rpow
 public import CslibFrontier.Foundations.Combinatorics.Expander.VisitCount
 public import CslibFrontier.Computability.Streaming.Communication
@@ -9877,6 +9878,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Join
 public import CslibFrontier.Logics.FirstOrder.Problems.ColoringToCNF
 public import CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
+public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Stage1
 public import CslibFrontier.Computability.PCP.KPlayerXOR.CommutingEmbedding.OrderedContradiction
 public import CslibFrontier.Foundations.LinearAlgebra.SquarefreeMoments
 public import CslibFrontier.Foundations.BooleanAnalysis.MargulisRusso
@@ -10212,6 +10214,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Row
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.CayleyDegreeSeq
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.SubjectReduction
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.ConvexHull
+public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Basic
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
 public import CslibFrontier.Computability.Complexity.Classes.BPP
@@ -11357,6 +11360,7 @@ public import CslibFrontier.Foundations.GroupTheory.SL2F4CayleyMixing
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Logics.FirstOrder.Ordered.Multiplication.Columns
 public import CslibFrontier.Languages.Probabilistic.Oracle.Codec
+public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann
 public import CslibFrontier.Crypto.Computational.ShamirIBS.Concrete
 public import CslibFrontier.Computability.WordRAM.Trace.RectangularWireGather
 public import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
