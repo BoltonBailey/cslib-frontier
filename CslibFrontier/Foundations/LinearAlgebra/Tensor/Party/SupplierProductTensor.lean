@@ -87,22 +87,6 @@ private theorem exteriorSectorTensor_productSummands {Z : Fin (n + m) → Type*}
   exact exteriorSectorForm_productSummands A B C hA hB v w p
     (fun i => finBasis K (⋀[K]^(p i) (Z i)) (x i))
 
-private theorem copiedMaps_equiv_supplier {X : Fin n → Type*} [∀ i, AddCommGroup (X i)]
-    [∀ i, Module K (X i)] [∀ i, FiniteDimensional K (X i)]
-    (A : Fin n → Submodule K E) (f : ∀ i, X i →ₗ[K] E) (hA : ∀ i, (f i).range = A i)
-    (k : ℕ) (p : Fin n → ℕ) (v : ⋀[K]^(finrank K (Fin k → E)) (Fin k → E) ≃ₗ[K] K) :
-    AntisymmRel (· ≤ ·) (exteriorSectorTensor (fun i => (f i).compLeft (Fin k)) p v)
-      (supplierSector A k p v) := by
-  let a (i) := (f i).compLeft (Fin k)
-  let b (i) := (A i).subtype.compLeft (Fin k)
-  have he : (fun i => (a i).range) = (fun i => (b i).range) := by
-    funext i
-    simp only [a, b, LinearMap.range_compLeft, Submodule.range_subtype, hA]
-  refine (exteriorSectorTensor_equiv_range a p v).trans ?_
-  have ht := congrArg (fun U : Fin n → Submodule K (Fin k → E) =>
-    exteriorSectorTensor (fun i => (U i).subtype) p v) he
-  exact ht ▸ (exteriorSectorTensor_equiv_range b p v).symm
-
 /-- The list supplying the two summands from separate parties. -/
 @[expose] def summandSuppliers (A : Fin n → Submodule K E) (B : Fin m → Submodule K H) :
     Fin (n + m) → Submodule K (E × H) :=
@@ -154,8 +138,10 @@ theorem supplierSector_productSummands [Nonempty (Fin (n + m))]
   refine (exteriorSectorTensor_postcomp_equiv e c p u (productVolume v w)).symm.trans ?_
   refine (exteriorSectorTensor_productSummands L R (fun i => e.toLinearMap.comp (c i))
     hL hR v w p).trans ?_
-  have l := copiedMaps_equiv_supplier A a hl k (fun i => p (i.castAdd m)) v
-  have r := copiedMaps_equiv_supplier B b hr k (fun i => p (i.natAdd n)) w
+  have l := exteriorSectorTensor_compLeft_equiv_supplierSector A a hl k
+    (fun i => p (i.castAdd m)) v
+  have r := exteriorSectorTensor_compLeft_equiv_supplierSector B b hr k
+    (fun i => p (i.natAdd n)) w
   exact antisymmRel_mul (l.image (monotone_push _)) (r.image (monotone_push _))
 
 end Cslib.PartyTensor

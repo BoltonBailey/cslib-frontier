@@ -39,27 +39,14 @@ private theorem supplierSector_equiv_columnMap (C : Matrix (Fin k) (Fin n) K) (p
     (vol : ⋀[K]^(finrank K (Fin h → Fin k → K)) (Fin h → Fin k → K) ≃ₗ[K] K) :
     AntisymmRel (· ≤ ·) (supplierSector (colSub C) h p vol)
       (exteriorSectorTensor (copiedColumn C h) p vol) := by
-  let M := copiedColumn C h
-  let inc (i : Fin n) := LinearMap.piMap fun _ : Fin h => (colSub C i).subtype
-  let column (i : Fin n) : colSub C i := ⟨fun r => C r i, Submodule.mem_span_singleton_self _⟩
-  let f (i : Fin n) := LinearMap.piMap fun _ : Fin h =>
-    LinearMap.toSpanSingleton K (colSub C i) (column i)
-  have hfactor (i : Fin n) : (inc i).comp (f i) = M i := by
-    apply LinearMap.ext
-    intro v
-    funext e r
-    exact (copiedColumn_apply C i v e r).symm
-  have hsurj (i : Fin n) : Function.Surjective (f i) := by
-    intro x
-    choose v hv using fun e => Submodule.mem_span_singleton.mp (x e).property
-    refine ⟨v, funext fun e => Subtype.ext (hv e)⟩
-  choose g hg using fun i => (f i).exists_rightInverse_of_surjective
-    (LinearMap.range_eq_top.mpr (hsurj i))
-  have hsection (i : Fin n) : (M i).comp (g i) = inc i := by
-    rw [← hfactor, LinearMap.comp_assoc, hg, LinearMap.comp_id]
-  change AntisymmRel (· ≤ ·) (exteriorSectorTensor inc p vol) _
-  exact ⟨by simpa only [hsection] using exteriorSectorTensor_comp_le M g p vol,
-    by simpa only [hfactor] using exteriorSectorTensor_comp_le inc f p vol⟩
+  have hc : copiedColumn C h =
+      fun i => (LinearMap.toSpanSingleton K _ fun r => C r i).compLeft (Fin h) := by
+    funext i
+    ext v e r
+    simp [mul_comm]
+  rw [hc]
+  exact (exteriorSectorTensor_compLeft_equiv_supplierSector _ _
+    (fun i => (LinearMap.span_singleton_eq_range K _ _).symm) h p vol).symm
 
 private def wordSupport (x : Fin h → Bool) : Finset (Fin h) := univ.filter fun e => x e
 

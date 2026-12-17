@@ -40,6 +40,8 @@ allows linear maps and inclusions of their images to represent the same sector
   mutually restricting tensors.
 * `Cslib.PartyTensor.supplierSector_mono`: enlarging supplier spaces can only enlarge the tensor
   in the restriction preorder.
+* `Cslib.PartyTensor.exteriorSectorTensor_compLeft_equiv_supplierSector`: copies of linear maps
+  onto the supplier spaces give a sector equivalent to the supplier sector.
 
 ## References
 
@@ -184,5 +186,22 @@ theorem supplierSector_mono [FiniteDimensional K E] {A B : Fin n → Submodule K
     supplierSector A h p vol ≤ supplierSector B h p vol :=
   exteriorSectorTensor_comp_le (fun i => LinearMap.piMap (fun _ : Fin h => (B i).subtype))
     (fun i => LinearMap.piMap (fun _ : Fin h => Submodule.inclusion (hAB i))) p vol
+
+/-- Copies of linear maps onto the subspaces `A i` and copies of the inclusions of the `A i`
+give mutually restricting sector tensors. -/
+theorem exteriorSectorTensor_compLeft_equiv_supplierSector [FiniteDimensional K E]
+    (A : Fin n → Submodule K E) (f : ∀ i, X i →ₗ[K] E) (hA : ∀ i, (f i).range = A i) (h : ℕ)
+    (p : Fin n → ℕ) (vol : ⋀[K]^(finrank K (Fin h → E)) (Fin h → E) ≃ₗ[K] K) :
+    AntisymmRel (· ≤ ·) (exteriorSectorTensor (fun i => (f i).compLeft (Fin h)) p vol)
+      (supplierSector A h p vol) := by
+  let a (i) := (f i).compLeft (Fin h)
+  let b (i) := (A i).subtype.compLeft (Fin h)
+  have he : (fun i => (a i).range) = (fun i => (b i).range) := by
+    funext i
+    simp only [a, b, LinearMap.range_compLeft, Submodule.range_subtype, hA]
+  refine (exteriorSectorTensor_equiv_range a p vol).trans ?_
+  have ht := congrArg (fun U : Fin n → Submodule K (Fin h → E) =>
+    exteriorSectorTensor (fun i => (U i).subtype) p vol) he
+  exact ht ▸ (exteriorSectorTensor_equiv_range b p vol).symm
 
 end Cslib.PartyTensor
