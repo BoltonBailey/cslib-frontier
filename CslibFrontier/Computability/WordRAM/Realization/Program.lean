@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Flat programs from graded memory-client realizations
@@ -35,6 +36,8 @@ through `Realizes.exists_refines`; no new execution judgment is introduced here.
 * `Realizes.exists_program`: a uniform flat program for every static output coordinate, with
   bound `C * (memoryCost + work + 1) + 1`, including the trailing halt.
 * `inputPrefix_exec`: a charged, memory-preserving native list-input prefix.
+* `ExecWithin.inputPrefix_seq_rename`: a run on the low register bank, preceded by
+  that prefix, from the native list input.
 * `Realizes.exists_init_program`: the same uniform flat-program bound from `Data.init`,
   absorbing the actual prefix into its exchange constant.
 * `Realizes.exists_unit_program`, `Realizes.exists_init_unit_program`: zero-output clients
@@ -98,15 +101,14 @@ def inputPrefix {r k : ℕ} (frontier ptr : Fin r) (src : Fin k → Fin r) : Cod
       (.seq (.op (.const ptr 1))
         (.seq (.op (.exactBin .add frontier frontier ptr)) (inputLoads ptr src 0))))
 
-/-- Argument installation takes at most `2 * k + 5` native instructions. Its memory is unchanged;
-only the frontier, pointer and source registers can change. The frontier-fit premise also pays
-for the constant one and every input address. -/
-theorem inputPrefix_exec {r k w : ℕ} (frontier ptr : Fin r) (src : Fin k → Fin r)
+-- The run of the prefix needs no bound on the input words; only `inputPrefix_exec`'s
+-- boundedness conclusion does.
+private theorem inputPrefix_execWithin {r k w : ℕ} (frontier ptr : Fin r) (src : Fin k → Fin r)
     (words : List ℕ) (hi : Function.Injective src) (hp : ptr ≠ frontier)
     (hd : ∀ i, src i ≠ ptr) (hf : ∀ i, src i ≠ frontier)
-    (hk : k ≤ words.length) (hw : Fits w (words.length + 1)) (hin : InputFits w words) :
+    (hk : k ≤ words.length) (hw : Fits w (words.length + 1)) :
     ∃ y, ExecWithin w (inputPrefix frontier ptr src) (Data.init words) y (2 * k + 5) ∧
-      y.Bounded w ∧ memoryState frontier y = Memory.State.init words ∧
+      memoryState frontier y = Memory.State.init words ∧
       (∀ i, y.regs (src i) = words.getD i.val 0) ∧
       ∀ j, j ≠ frontier → j ≠ ptr → (∀ i, src i ≠ j) → y.regs j = 0 := by
   let x : Data r := Data.init words
@@ -126,10 +128,46 @@ theorem inputPrefix_exec {r k w : ℕ} (frontier ptr : Fin r) (src : Fin k → F
   obtain ⟨y, ey, hm, ho, hframe⟩ := inputLoads_exec (w := w) ptr src 0 x₄ hi hd fun _ => by fits
   have he : ExecWithin w (inputPrefix frontier ptr src) x y (2 * k + 5) :=
     (e₁.seq (e₂.seq (e₃.seq (e₄.seq ey)))).mono (by omega)
-  refine ⟨y, he, he.bounded (Data.Bounded.init hin),
+  refine ⟨y, he,
     Memory.State.ext hm ((hframe frontier hp.symm hf).trans (by simp [x₄, Memory.State.init])),
     fun i => by simpa [x₄, x₃, x₂, x₁, x] using ho i,
     fun j hj hptr hs => (hframe j hptr hs).trans (by simp [x₄, x₃, x₂, x₁, x, hj, hptr])⟩
+
+/-- Argument installation takes at most `2 * k + 5` native instructions. Its memory is unchanged;
+only the frontier, pointer and source registers can change. The frontier-fit premise also pays
+for the constant one and every input address. -/
+theorem inputPrefix_exec {r k w : ℕ} (frontier ptr : Fin r) (src : Fin k → Fin r)
+    (words : List ℕ) (hi : Function.Injective src) (hp : ptr ≠ frontier)
+    (hd : ∀ i, src i ≠ ptr) (hf : ∀ i, src i ≠ frontier)
+    (hk : k ≤ words.length) (hw : Fits w (words.length + 1)) (hin : InputFits w words) :
+    ∃ y, ExecWithin w (inputPrefix frontier ptr src) (Data.init words) y (2 * k + 5) ∧
+      y.Bounded w ∧ memoryState frontier y = Memory.State.init words ∧
+      (∀ i, y.regs (src i) = words.getD i.val 0) ∧
+      ∀ j, j ≠ frontier → j ≠ ptr → (∀ i, src i ≠ j) → y.regs j = 0 :=
+  let ⟨y, he, hm, ho, hz⟩ := inputPrefix_execWithin frontier ptr src words hi hp hd hf hk hw
+  ⟨y, he, he.bounded (Data.Bounded.init hin), hm, ho, hz⟩
+
+/-- A run of `p` on `k` registers, from the input memory with the first `k` input words in its
+registers, extends to a run from the native list input: `inputPrefix` loads those words into
+registers `0, ..., k - 1`, using registers `k` and `k + 1` as frontier and pointer, and then the
+renamed `p` runs. The prefix costs `2 * k + 5` further instructions, and the low registers and
+memory end as `p` leaves them. -/
+theorem _root_.Cslib.WordRAM.ExecWithin.inputPrefix_seq_rename {k w T : ℕ} {p : Code .exact k}
+    {x y : Data k} (run : ExecWithin w p x y T) (words : List ℕ) (hk : k ≤ words.length)
+    (hw : Fits w (words.length + 1)) (hregs : ∀ i, x.regs i = words.getD i.val 0)
+    (hmem : x.mem = (Data.init words : Data k).mem) :
+    ∃ out, ExecWithin w (.seq
+      (inputPrefix (Fin.natAdd k (0 : Fin 2)) (Fin.natAdd k 1) (Fin.castAdd 2))
+      (p.rename (Fin.castAdd 2))) (Data.init words) out (2 * k + 5 + T) ∧
+      out.comap (Fin.castAdd 2) = y := by
+  have inj := Fin.castAdd_injective k 2
+  obtain ⟨z, load, mem, loaded, _⟩ := inputPrefix_execWithin
+    (Fin.natAdd k (0 : Fin 2)) (Fin.natAdd k 1) (Fin.castAdd 2) words inj (by fin_index)
+    (fun _ => by fin_index) (fun _ => by fin_index) hk hw
+  have view : z.comap (Fin.castAdd 2) = x := Data.ext
+    (funext fun i => (loaded i).trans (hregs i).symm)
+    ((congrArg Memory.State.mem mem).trans hmem.symm)
+  exact ⟨_, load.seq ((view.symm ▸ run).rename inj), Data.comap_extend inj y z⟩
 
 end Cslib.WordRAM.Realization
 
