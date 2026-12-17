@@ -49,7 +49,7 @@ def code : Code .exact 10 := ram_exact[
   while idx < len do [⟪scanWord⟫]]
 
 /-- Initialize the input interval, header size and width limit. -/
-def initial (base count head limit : ℕ) (mem : ℕ → ℕ) : Data 10 :=
+@[expose] def initial (base count head limit : ℕ) (mem : ℕ → ℕ) : Data 10 :=
   ⟨![base, count, head, limit, 0, 0, 0, 0, 0, 0], mem⟩
 
 /-- Contribution of a single width, with zero contribution for an invalid width. -/

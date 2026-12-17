@@ -12138,6 +12138,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
 public import CslibFrontier.Foundations.LinearAlgebra.MultiplicationForm
 public import CslibFrontier.DataStructure.PriorityQueue.Spec
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeUpdate
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegionAdmission
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei.EdmondsGallai
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSCorrect
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.LowerBound
