@@ -468,7 +468,9 @@ theorem writeItemTupleGenProg_framedTriple {w totalBits idx : ℕ} {e : ItemBufE
 
 /-! ## Section 2: In-Place Cycle-Following Permutation (`cyclePermItemsGenProg`) -/
 
-private theorem readItemTuple_congr {e : ItemBufEnv} {mem mem' : ℕ → ℕ} {idx : ℕ}
+/-- Congruence for `readItemTuple` when all bits in `[itemSlotBitOff e idx, itemDoneBitOff e idx)`
+agree. -/
+theorem readItemTuple_congr {e : ItemBufEnv} {mem mem' : ℕ → ℕ} {idx : ℕ}
     (heq : ∀ off width,
       itemSlotBitOff e idx ≤ off → off + width ≤ itemDoneBitOff e idx →
       readBitsAt e.streamBase off width e.w mem' =
@@ -477,7 +479,9 @@ private theorem readItemTuple_congr {e : ItemBufEnv} {mem mem' : ℕ → ℕ} {i
   dsimp only [readItemTuple, itemSlotBitOff, itemDoneBitOff] at heq ⊢
   congr 1 <;> exact heq _ _ (by omega) (by omega)
 
-private theorem itemSlot_disjoint_of_ne {e : ItemBufEnv} {idx target : ℕ}
+/-- Distinct item indices `idx ≠ target` occupy disjoint bit ranges
+`[itemSlotBitOff e _, itemDoneBitOff e _ + 1)`. -/
+theorem itemSlot_disjoint_of_ne {e : ItemBufEnv} {idx target : ℕ}
     (hst : e.stride = 6 * e.fieldBits + 1) (hne : idx ≠ target) :
     itemDoneBitOff e idx + 1 ≤ itemSlotBitOff e target ∨
     itemDoneBitOff e target + 1 ≤ itemSlotBitOff e idx := by
