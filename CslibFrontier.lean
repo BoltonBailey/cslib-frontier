@@ -17517,6 +17517,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoP
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78
 public import CslibFrontier.Algorithms.WordRAM.HeldKarp
 public import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridExpansion
 public import CslibFrontier.Foundations.Data.Nat.BlockMove
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Logics.FirstOrder.Problems.CNF
