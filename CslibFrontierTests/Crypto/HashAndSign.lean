@@ -204,4 +204,38 @@ example :
     (fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [false] [true] 0 pk)
     (by norm_num)
 
+-- Concrete Merkle–Damgård hash-and-sign reduction (`2 ≤ n`):
+example {n : ℕ} (hn : 2 ≤ n) :
+    Game.succProbability (ProbComp.eval (mdEchoWordScheme.eufCmaGame idCollisionForger n)) ≤
+      Game.succProbability
+        (ProbComp.eval (echoSignatureScheme.eufCmaGame
+          (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) n)) +
+      Game.succProbability
+        (ProbComp.eval (collisionGame xorCompress validCompressionInput
+          (merkleDamgardWrapper xorCompress
+            (HashAndSign.collisionFinder echoSignatureScheme (merkleDamgard xorCompress)
+              computableInPolyTime_mdXor length_mdXor idCollisionForger)) n)) :=
+  HashAndSign.succProbability_eufCmaGame_merkleDamgard_le echoSignatureScheme xorCompress
+    computableInPolyTime_xorCompress (fun k x _ => length_xorCompress k x)
+    (sig_length_le_echoSignatureScheme n) idCollisionForger hn
+
+-- Per-adversary existential finite-control Merkle–Damgård hash-and-sign witness (`2 ≤ n`):
+example :
+    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {εh : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun A m => ProbComp.eval (collisionGame xorCompress validCompressionInput A m))
+          (WithinCollisionControl encBits) εh →
+        ∀ {n : ℕ}, 2 ≤ n →
+          Game.succProbability
+              (ProbComp.eval (mdEchoWordScheme.eufCmaGame idCollisionForger n)) ≤
+            Game.succProbability
+              (ProbComp.eval (echoSignatureScheme.eufCmaGame
+                (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) n)) +
+            εh n B :=
+  HashAndSign.exists_succProbability_eufCmaGame_merkleDamgard_le_of_control
+    echoSignatureScheme xorCompress computableInPolyTime_xorCompress
+    (fun k x _ => length_xorCompress k x) (fun {_} _ => sig_length_le_echoSignatureScheme _)
+    isOraclePPT_idCollisionForger
+
 end CslibFrontierTests.Crypto.HashAndSign

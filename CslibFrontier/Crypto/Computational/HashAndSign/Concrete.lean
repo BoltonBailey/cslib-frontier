@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.HashAndSign
+public import CslibFrontier.Crypto.Computational.MerkleDamgard.Concrete
 public import CslibFrontier.Crypto.Game.Concrete
 
 /-!
@@ -36,7 +37,19 @@ Original concrete-security infrastructure (`#4088`, `#5285`) building on
      lifting remains open under `#4088`/`#5285`), and recover asymptotic
      `WordSignatureScheme.EUFCMA` from concrete bounds on finite-control / computational signature
      classes (via `collisionResistantForOn_of_controlWithin`).
-2. **`1`-query colliding-hash breaks, `n = 0` boundary, and sharpness witnesses:**
+2. **Concrete Merkle–Damgård hash-and-sign composition (`2 ≤ n`):**
+   * `succProbability_eufCmaGame_merkleDamgard_le`,
+     `exists_succProbability_eufCmaGame_merkleDamgard_le_of_control`, and
+     `wordEUFCMA_merkleDamgard_of_concrete`: compose the concrete hash-and-sign reduction with
+     `succProbability_collisionGame_merkleDamgard_le` using the one-bit-per-block transform
+     `merkleDamgard` (`2 ≤ n`), rather than length-strengthened `lengthStrengthenedMD`
+     ([BonehShoup2023], Theorem 8.3, p. 297).
+     `exists_succProbability_eufCmaGame_merkleDamgard_le_of_control` extracts
+     `B : ControlProfile` existentially per `(S, h, adversary)` (fixed across `n` and `εh`,
+     not uniform across `adversary`) while `baseForger` stays unmapped (`#4088`/`#5285`), and
+     `wordEUFCMA_merkleDamgard_of_concrete` requires `SigWithin` to constrain finite control /
+     encoded description size per `#5285`.
+3. **`1`-query colliding-hash breaks, `n = 0` boundary, and sharpness witnesses:**
    * `not_succWithin_eufCmaGame_of_collision`: at any parameter `n`, a single distinct message pair
      `(m₀, m₁)` colliding under every `n`-bit key `s` (`∀ s, s.length = n → H s m₀ = H s m₁`)
      yields a `1`-query break (`HashAndSign.succProbability_eufCmaGame_fixedCollisionForger`,
@@ -57,6 +70,10 @@ Original concrete-security infrastructure (`#4088`, `#5285`) building on
   `Cslib.Crypto.HashAndSign.exists_succProbability_eufCmaGame_le_of_control`,
   `Cslib.Crypto.HashAndSign.wordEUFCMA_of_concrete`: per-adversary finite-control collision bound
   unpacking and asymptotic `EUFCMA` recovery.
+* `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_merkleDamgard_le`,
+  `Cslib.Crypto.HashAndSign.exists_succProbability_eufCmaGame_merkleDamgard_le_of_control`,
+  `Cslib.Crypto.HashAndSign.wordEUFCMA_merkleDamgard_of_concrete`: concrete and
+  concrete-to-asymptotic Merkle–Damgård hash-and-sign bounds (`merkleDamgard`, `2 ≤ n`).
 * `Cslib.Crypto.HashAndSign.not_succWithin_eufCmaGame_of_collision`,
   `Cslib.Crypto.HashAndSign.succProbability_eufCmaGame_zero`,
   `Cslib.Crypto.HashAndSign.not_succWithin_eufCmaGame_zero`: `1`-query collision breaks, `n = 0`
@@ -65,7 +82,8 @@ Original concrete-security infrastructure (`#4088`, `#5285`) building on
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 13.1–13.2 (Theorem 13.1, p. 533).
+  Section 8.4 (Theorem 8.3, p. 297; contrasting `lengthStrengthenedMD` against one-bit-per-block
+  `merkleDamgard`) and Sections 13.1–13.2 (Theorem 13.1, p. 533).
 * Background on `HashAndSign` via [J. Katz, Y. Lindell][KatzLindell2020].
 -/
 
@@ -173,6 +191,20 @@ theorem exists_succProbability_eufCmaGame_le_of_control (S : SignatureScheme)
   exact (succProbability_eufCmaGame_le S H hH hlen adversary n (hbound n)).trans
     (add_le_add le_rfl (hCol n B (collisionFinder S H hH hlen adversary) (hw n)))
 
+/-- Asymptotic `SignatureScheme.EUFCMA` recovery from finite-control / computational `SuccWithin`
+bounds on `S.eufCmaGame`. -/
+private theorem signatureEUFCMA_of_succWithin {SigResource : Type*}
+    {S : SignatureScheme} {SigWithin : ℕ → SigResource → Forger → Prop}
+    {εSig : ℕ → SigResource → ℝ≥0}
+    (hSig : Game.SuccWithin (fun F m => ProbComp.eval (S.eufCmaGame F m)) SigWithin εSig)
+    (hSigAsymp : ∀ F : Forger, IsOraclePPT (encProd encBits encBits) F →
+      ∃ r : ℕ → SigResource,
+        (∀ᶠ n in Filter.atTop, SigWithin n (r n) F) ∧ Negligible fun n => εSig n (r n)) :
+    S.EUFCMA :=
+  SignatureScheme.EUFCMA.of_negligible fun F hF => by
+    obtain ⟨r, hwithin, hneg⟩ := hSigAsymp F hF
+    exact negligible_of_eventually_le hneg (hwithin.mono fun n hn => hSig n (r n) F hn)
+
 /-- Asymptotic `CollisionResistantOn` recovery from finite-control `WithinCollisionControl encBits`
 bounds on `collisionGame`. -/
 private theorem collisionResistantOn_of_controlWithin {H : List Bool → List Bool → List Bool}
@@ -206,13 +238,123 @@ theorem wordEUFCMA_of_concrete {SigResource : Type*}
       (WithinCollisionControl encBits) εCol)
     (hColNeg : ∀ B : ControlProfile,
       PolynomiallyBounded B.profile → Negligible fun n => εCol n B) :
-    (scheme S H hH hlen).EUFCMA := by
-  have hS : S.EUFCMA := SignatureScheme.EUFCMA.of_negligible fun F hF => by
-    obtain ⟨r, hwithin, hneg⟩ := hSigAsymp F hF
-    refine negligible_of_eventually_le hneg (hwithin.mono fun n hn => hSig n (r n) F hn)
-  exact hS.wordEUFCMA_hashAndSign (collisionResistantOn_of_controlWithin hCol hColNeg) hH hlen
+    (scheme S H hH hlen).EUFCMA :=
+  (signatureEUFCMA_of_succWithin hSig hSigAsymp).wordEUFCMA_hashAndSign
+    (collisionResistantOn_of_controlWithin hCol hColNeg) hH hlen
 
 end ConcreteReduction
+
+section MerkleDamgardComposition
+
+/-! ### Concrete Merkle–Damgård hash-and-sign composition (`2 ≤ n`) -/
+
+/-- **Concrete Merkle–Damgård hash-and-sign reduction (`2 ≤ n`):** composes
+`HashAndSign.succProbability_eufCmaGame_le` with `succProbability_collisionGame_merkleDamgard_le`,
+reducing EUF-CMA against `HashAndSign.scheme S (merkleDamgard h)` directly to EUF-CMA against `S`
+and `2n → n` compression collision finding against `h`. Uses the one-bit-per-block encoding
+`merkleDamgard h` (`2 ≤ n`) rather than length-strengthened `lengthStrengthenedMD`
+([BonehShoup2023], Theorem 8.3, p. 297). -/
+theorem succProbability_eufCmaGame_merkleDamgard_le (S : SignatureScheme)
+    (h : List Bool → List Bool → List Bool)
+    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
+    {bound : ℕ → ℕ} {n : ℕ}
+    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      ∀ msg : List Bool, msg.length = n →
+        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
+    (adversary : Forger) (hn : 2 ≤ n) :
+    Game.succProbability
+        (ProbComp.eval
+          ((scheme S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+            (fun k _ => length_merkleDamgard (hlen k))).eufCmaGame adversary n)) ≤
+      Game.succProbability
+        (ProbComp.eval
+          (S.eufCmaGame (baseForger (merkleDamgard h) bound adversary) n)) +
+      Game.succProbability
+        (ProbComp.eval
+          (collisionGame h validCompressionInput
+            (merkleDamgardWrapper h
+              (collisionFinder S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+                (fun k _ => length_merkleDamgard (hlen k)) adversary)) n)) := by
+  refine (succProbability_eufCmaGame_le S (merkleDamgard h)
+    (computableInPolyTime_merkleDamgard hh hlen) (fun k _ => length_merkleDamgard (hlen k))
+    adversary n hbound).trans ?_
+  refine add_le_add le_rfl ?_
+  exact succProbability_collisionGame_merkleDamgard_le
+    (fun k x hk hx => (hlen k x (hk ▸ hx)).trans hk) _ hn
+
+/-- **Per-adversary existential finite-control Merkle–Damgård hash-and-sign bound (`2 ≤ n`):**
+extracts a single polynomially bounded `ControlProfile` `B` (fixed across `n` and `εh`, but
+depending existentially on `S`, `h`, and `adversary` rather than uniformly across `adversary`)
+witnessing the `2n → n` compression collision term against `WithinCollisionControl encBits`. Here
+`baseForger` stays unmapped; an explicit adversary-budget-to-`ControlProfile` overhead map (with
+oracle finite-control lifting) remains open under `#4088`/`#5285`. Uses one-bit-per-block
+`merkleDamgard h` rather than length-strengthened `lengthStrengthenedMD`
+([BonehShoup2023], Theorem 8.3, p. 297). -/
+theorem exists_succProbability_eufCmaGame_merkleDamgard_le_of_control (S : SignatureScheme)
+    (h : List Bool → List Bool → List Bool)
+    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
+    {bound : ℕ → ℕ}
+    (hbound : ∀ {n : ℕ}, 2 ≤ n → ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      ∀ msg : List Bool, msg.length = n →
+        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
+    {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {εh : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (fun A m => ProbComp.eval (collisionGame h validCompressionInput A m))
+          (WithinCollisionControl encBits) εh →
+        ∀ {n : ℕ}, 2 ≤ n →
+          Game.succProbability
+              (ProbComp.eval
+                ((scheme S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+                  (fun k _ => length_merkleDamgard (hlen k))).eufCmaGame adversary n)) ≤
+            Game.succProbability
+              (ProbComp.eval
+                (S.eufCmaGame (baseForger (merkleDamgard h) bound adversary) n)) + εh n B := by
+  have hcolPPT : IsPPT (encProd encBits encBits)
+      (merkleDamgardWrapper h
+        (collisionFinder S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+          (fun k _ => length_merkleDamgard (hlen k)) adversary)) :=
+    isPPT_merkleDamgardWrapper hh hlen
+      (isPPT_collisionFinder S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+        (fun k _ => length_merkleDamgard (hlen k)) hadversary)
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hcolPPT
+  refine ⟨B, hB, fun {εh} hComp {n} hn => ?_⟩
+  exact (succProbability_eufCmaGame_merkleDamgard_le S h hh hlen (hbound hn)
+    adversary hn).trans (add_le_add le_rfl (hComp n B _ (hw n)))
+
+/-- **Concrete-to-asymptotic Merkle–Damgård `EUFCMA` recovery:** recovers asymptotic `EUFCMA` of
+`HashAndSign.scheme S (merkleDamgard h)` from concrete signature security `(SigWithin, εSig)`
+against `S` (where per `#5285` `SigWithin` must constrain finite control / encoded description size,
+not merely halting steps or `Game.WithinAllQueries`) and finite-control
+`WithinCollisionControl encBits` bounds on the `2n → n` compression function `h`. Uses
+one-bit-per-block `merkleDamgard h` rather than length-strengthened `lengthStrengthenedMD`
+([BonehShoup2023], Theorem 8.3, p. 297). -/
+theorem wordEUFCMA_merkleDamgard_of_concrete {SigResource : Type*}
+    {S : SignatureScheme} {h : List Bool → List Bool → List Bool}
+    (hh : ComputableInPolyTime (fun p : List Bool × List Bool => h p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, x.length = 2 * k.length → (h k x).length = k.length)
+    {SigWithin : ℕ → SigResource → Forger → Prop} {εSig : ℕ → SigResource → ℝ≥0}
+    (hSig : Game.SuccWithin (fun F m => ProbComp.eval (S.eufCmaGame F m)) SigWithin εSig)
+    (hSigAsymp : ∀ F : Forger, IsOraclePPT (encProd encBits encBits) F →
+      ∃ r : ℕ → SigResource,
+        (∀ᶠ n in Filter.atTop, SigWithin n (r n) F) ∧ Negligible fun n => εSig n (r n))
+    {εh : ℕ → ControlProfile → ℝ≥0}
+    (hComp : Game.SuccWithin
+      (fun A m => ProbComp.eval (collisionGame h validCompressionInput A m))
+      (WithinCollisionControl encBits) εh)
+    (hCompNeg : ∀ B : ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εh n B) :
+    (scheme S (merkleDamgard h) (computableInPolyTime_merkleDamgard hh hlen)
+      (fun k _ => length_merkleDamgard (hlen k))).EUFCMA :=
+  (signatureEUFCMA_of_succWithin hSig hSigAsymp).wordEUFCMA_merkleDamgard
+    ⟨hh, hlen, collisionResistantOn_of_controlWithin hComp hCompNeg⟩
+
+end MerkleDamgardComposition
 
 section SharpnessAndAttacks
 
