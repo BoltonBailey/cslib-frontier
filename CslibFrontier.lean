@@ -862,6 +862,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TwoSAT
 public import CslibFrontier.Computability.Machines.Turing.TM2.ConfigBound
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.CanonicalTower
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexTensors
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.HonestCommitterCore
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
