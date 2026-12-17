@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Find open pull requests that need review, queueing or other tender action.
 
-Usage: python3 scripts/tender_report.py [--pr N ...] [--json] [--jobs 4] [--repo OWNER/NAME]
+Usage: python3 scripts/tender_report.py [--pr N ...] [--source-checks] [--json] [--jobs 4]
+                                        [--repo OWNER/NAME]
        python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
 
 `--share` instead prints an advisory, title-based per-author proxy for the improvement share
@@ -42,6 +43,13 @@ health of the `bump/next` branch, reporting:
   `lean-checks` attempt that started before the latest pin change on the live `main` branch.
   Fetch `main` in a full checkout to enable that advisory. A later start date alone cannot
   establish which pins were tested.
+* **Primary-source checks needed**: open, non-draft, unqueued PRs without an uncleared
+  `REQUEST_CHANGES` at the current head that carry an active `HOLD` awaiting a separate
+  non-author / outside-fleet primary-source check (excluding `ci-wait`, CI `source-checks`
+  waits, maintainer workflow/meta approvals, and completed source checks awaiting author edits).
+  Lists PR, author login (so outside fleets can filter `author != <login>`), head SHA, hold
+  owner/expiry, status (`only blocker` vs. other blockers), and reason. `--source-checks`
+  renders only this queue and skips unrelated checks to save REST calls.
 * **Approved at the head, not ready**: an active `HOLD`, required checks pending or failed,
   a conflict, mergeability not yet computed, or a base other than `main`.
 * **Restack candidates**: approved PRs whose lower PR has landed (the base branch's PR merged, or
@@ -123,6 +131,54 @@ BUMP_NEXT_ISSUE_SEARCH_FMT = (
 BUMP_NEXT_RUNS_FMT = (
     "repos/{repo}/actions/workflows/lean_action_ci.yml/runs?branch=bump/next&per_page=5"
 )
+# Active HOLD reasons indicating a pending independent / outside-fleet primary-source check,
+# distinct from CI `source-checks` waits, maintainer approvals, or author-fix holds.
+_AWAITING_AUTHOR = re.compile(
+    r"\b(?:await(?:s|ing)?|waiting[\s-]+(?:for|on)|needs?)[\s-]+(?:the[\s-]+)?author\b",
+    re.IGNORECASE,
+)
+_SOURCE_CHECK_RESULT_OR_FIX = re.compile(
+    r"\b(?:(?:(?:(?:primary|independent|separate|delta)[\s-]+)?source"
+    r"|outside[\s-]+(?:authoring[\s-]+)?fleet(?:[\s-]+(?:primary[\s-]+)?source)?)"
+    r"[\s-]+(?:delta[\s-]+)?(?:check|verif\w*)[\s-]+"
+    r"(?:reference|confirm\w*|found|report\w*|identif\w*|fail\w*|"
+    r"posted|record\w*|complet\w*|reject\w*|passed|cleared)"
+    r"|(?:await(?:s|ing)?|waiting[\s-]+(?:for|on)|needs?)[\s-]+(?:the[\s-]+)?"
+    r"(?:corrected|removal|maintainer|fix\w*|update\w*|revision))\b",
+    re.IGNORECASE,
+)
+_SOURCE_CHECK_PENDING = re.compile(
+    r"\b(?:"
+    r"(?:await(?:s|ing)?|pending|need(?:s|ed)?|require(?:s|d)?|waiting[\s-]+(?:for|on))"
+    r"[\s-]+(?:[A-Za-z0-9_/]+[\s-]+){0,6}"
+    r"(?:(?:primary[\s-]+)?source[\s-]+(?:delta[\s-]+)?(?:check(?!s\b)|review|verif\w*)"
+    r"|outside[\s-]+(?:authoring[\s-]+)?fleet[\s-]+(?:(?:primary[\s-]+)?source[\s-]+)?"
+    r"(?:delta[\s-]+)?(?:check(?!s\b)|verif\w*))"
+    r"|outside[\s-]+(?:authoring[\s-]+)?fleet[\s-]+(?:(?:primary[\s-]+)?source[\s-]+)?"
+    r"(?:delta[\s-]+)?(?:check(?!s\b)|verif\w*)"
+    r"|(?:(?:separate|independent|non[\s-]+author)[\s-]+){1,3}"
+    r"(?:primary[\s-]+)?source[\s-]+(?:delta[\s-]+)?(?:check(?!s\b)|verif\w*)"
+    r")\b"
+    r"|^(?:delta[\s-]+)?primary[\s-]+source[\s-]+(?:delta[\s-]+)?"
+    r"(?:check(?!s\b)|review|verif\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def is_primary_source_hold(hold: gr.Hold) -> bool:
+    """Whether a `HOLD` is waiting on a separate/outside-fleet primary-source check."""
+    if gr.is_ci_wait_owner(hold.owner):
+        return False
+    text = hold.reason.strip().strip("\"'")
+    if not text or _AWAITING_AUTHOR.search(text):
+        return False
+    for clause in re.split(r"[;\n]+", text):
+        clause = clause.strip()
+        if not clause or _SOURCE_CHECK_RESULT_OR_FIX.search(clause):
+            continue
+        if _SOURCE_CHECK_PENDING.search(clause):
+            return True
+    return False
 
 
 def improvement_share(log: str) -> list[dict]:
@@ -217,6 +273,15 @@ def _request_cleared(pr: dict, request: gr.Verdict, later_verdicts: Iterable[gr.
              or supersedes(later.post.body, request.reviewer or None))
         for later in later_verdicts
     )
+
+
+def _has_uncleared_request_changes(a: Analysis) -> bool:
+    """Whether `a`'s current head has an uncleared `REQUEST_CHANGES` verdict."""
+    for index, verdict in enumerate(a.current_verdicts):
+        if verdict.decision == "REQUEST_CHANGES":
+            if not _request_cleared(a.pr, verdict, a.current_verdicts[index + 1:]):
+                return True
+    return False
 
 
 def author_approval_reason(pr: dict, approval: gr.Verdict) -> str:
@@ -564,7 +629,8 @@ def bump_next_health(gh: gr.GitHub, now: datetime, *, fetch_log=None) -> dict:
 
 
 def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None, jobs: int = 4,
-                 maintainer: str = gr.MAINTAINER, sleep=time.sleep) -> dict:
+                 maintainer: str = gr.MAINTAINER, sleep=time.sleep, *,
+                 source_checks_only: bool = False) -> dict:
     pulls = gh.open_pulls()
     same_repo = [p for p in pulls
                  if (((p.get("head") or {}).get("repo") or {}).get("full_name") or "").lower()
@@ -579,7 +645,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         drafts = []
     else:
         scan = [p for p in pulls if not p.get("draft")]
-        drafts = [p for p in pulls if p.get("draft")]
+        drafts = [] if source_checks_only else [p for p in pulls if p.get("draft")]
     scan.sort(key=lambda p: p["number"])
     drafts.sort(key=lambda p: p["number"])
     timelines = gr.parallel(lambda p: gh.timeline(p["number"]), scan + drafts, jobs)
@@ -591,23 +657,33 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
 
     report = {"repo": gh.repo, "generated_at": gr.fmt_time(now),
               "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
-              "bump_next": bump_next_health(gh, now) if not numbers else None,
+              "bump_next": (bump_next_health(gh, now)
+                            if not numbers and not source_checks_only else None),
               "needs_review": [], "review_deferred": [], "ready": [],
-              "needs_check": [], "blocked": [], "restack": [],
+              "source_check_needed": [], "needs_check": [], "blocked": [], "restack": [],
               "expired_holds": [], "stale_claims": [], "released": [], "depends": []}
-    declared = {p["number"]: found for p in scan + drafts
+    if source_checks_only:
+        dep_targets = [
+            a.pr for a in analyses
+            if not a.queued and not a.pr.get("draft")
+            and any(h.state(now) == "active" and is_primary_source_hold(h) for h in a.holds)
+        ]
+    else:
+        dep_targets = scan + drafts
+    declared = {p["number"]: found for p in dep_targets
                 if (found := queue_depends.parse(p.get("body"))).numbers or found.malformed}
     states = dependency_states(gh, declared, open_pulls,
                                {a.number for a in analyses if a.queued}, jobs)
     waiting = {number: queue_depends.waiting(number, found, states,
                                              open_pulls[number]["base"]["ref"])
                for number, found in declared.items()}
-    for number in sorted(declared):
-        p = open_pulls[number]
-        report["depends"].append({
-            "number": number, "title": p.get("title", ""), "url": p.get("html_url", ""),
-            "head": p["head"]["sha"], "draft": bool(p.get("draft")),
-            "depends": list(declared[number].numbers), "waiting": waiting[number]})
+    if not source_checks_only:
+        for number in sorted(declared):
+            p = open_pulls[number]
+            report["depends"].append({
+                "number": number, "title": p.get("title", ""), "url": p.get("html_url", ""),
+                "head": p["head"]["sha"], "draft": bool(p.get("draft")),
+                "depends": list(declared[number].numbers), "waiting": waiting[number]})
 
     def row(a: Analysis, **extra) -> dict:
         approval = (a.other_approval if a.other_approval and not a.at_head
@@ -677,26 +753,73 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
 
     candidates = []
     for a in analyses:
-        pr_author = (a.pr.get("user") or {}).get("login", "")
-        if release := gr.open_release(a.posts, author=pr_author):
-            report["released"].append(release_row(a.pr, release, a))
-        for hold in a.holds:
-            if hold.state(now) == "expired":
-                report["expired_holds"].append({
-                    "number": a.number, "owner": hold.owner, "until": gr.fmt_time(hold.expires),
-                    "reason": hold.reason, "url": hold.post.url})
-        for claim in a.claims:
-            if claim.ended_by is None and claim.expires <= now:
-                notes = [] if claim.head == a.head else ["head moved since the claim"]
-                if claim.lease_too_long:
-                    notes.append("lease longer than 45 minutes")
-                report["stale_claims"].append({
-                    "number": a.number, "by": claim.by, "head": claim.head,
-                    "until": gr.fmt_time(claim.expires), "url": claim.post.url, "notes": notes})
+        pr_author = ((a.pr.get("user") or {}).get("login") or "")
+        if not source_checks_only:
+            if release := gr.open_release(a.posts, author=pr_author):
+                report["released"].append(release_row(a.pr, release, a))
+            for hold in a.holds:
+                if hold.state(now) == "expired":
+                    report["expired_holds"].append({
+                        "number": a.number, "owner": hold.owner, "until": gr.fmt_time(hold.expires),
+                        "reason": hold.reason, "url": hold.post.url})
+            for claim in a.claims:
+                if claim.ended_by is None and claim.expires <= now:
+                    notes = [] if claim.head == a.head else ["head moved since the claim"]
+                    if claim.lease_too_long:
+                        notes.append("lease longer than 45 minutes")
+                    report["stale_claims"].append({
+                        "number": a.number, "by": claim.by, "head": claim.head,
+                        "until": gr.fmt_time(claim.expires), "url": claim.post.url, "notes": notes})
         if a.queued:
             continue
+        active_hold_objs = [h for h in a.holds if h.state(now) == "active"]
         active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.expires)}: {h.reason}"
-                        for h in a.holds if h.state(now) == "active"]
+                        for h in active_hold_objs]
+        source_holds = [h for h in active_hold_objs if is_primary_source_hold(h)]
+        if source_holds and not a.pr.get("draft") and not _has_uncleared_request_changes(a):
+            latest_hold = source_holds[-1]
+            source_hold_ids = {id(h) for h in source_holds}
+            other_blockers = [
+                f"HOLD by `{h.owner}` until {gr.fmt_time(h.expires)}: {h.reason}"
+                for h in active_hold_objs if id(h) not in source_hold_ids
+            ]
+            other_blockers += list(waiting.get(a.number, []))
+            base = a.pr["base"]["ref"]
+            self_approval = (
+                author_approval_reason(a.pr, a.approval)
+                if a.at_head and a.approval is not None else ""
+            )
+            approved_at_head = bool(
+                a.at_head and base == "main" and not a.retargeted and not self_approval
+            )
+            if base != "main":
+                lower_num = open_heads.get(base)
+                other_blockers.append(
+                    f"stacked on open #{lower_num}" if lower_num is not None
+                    else f"stacked on `{base}`"
+                )
+            elif a.approval and a.retargeted:
+                other_blockers.append(
+                    f"retargeted to `main` at {gr.fmt_time(a.retargeted)}, after the approval"
+                )
+            elif not a.at_head:
+                other_blockers.append(
+                    "head moved since approval" if a.approval else "not approved at current head"
+                )
+            elif self_approval:
+                other_blockers.append(f"approval {self_approval}")
+            report["source_check_needed"].append(row(
+                a,
+                author=pr_author,
+                approved_at_head=approved_at_head,
+                hold_owner=latest_hold.owner,
+                hold_until=gr.fmt_time(latest_hold.expires),
+                hold_url=latest_hold.post.url,
+                reason=latest_hold.reason,
+                other_blockers=other_blockers,
+            ))
+        if source_checks_only:
+            continue
         review_intake(a, active_holds)
         if a.pr["base"]["ref"] != "main":
             if not a.approval:
@@ -773,6 +896,11 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
             report["released"].append(release_row(pr_data, release))
     report["released"].sort(key=lambda e: e["number"])
     report["needs_review"].sort(key=lambda e: (e["author_can_write"], e["number"]))
+    report["source_check_needed"].sort(
+        key=lambda e: (not (e["approved_at_head"] and not e["other_blockers"]),
+                       not e["approved_at_head"],
+                       e["number"])
+    )
     return report
 
 
@@ -801,6 +929,48 @@ def approval_cell(entry: dict) -> str:
     if not entry.get("approval_url"):
         return ""
     return f"[{entry['approval_age']} ago]({entry['approval_url']})"
+
+
+def _source_check_status_cell(entry: dict) -> str:
+    if entry.get("approved_at_head") and not entry.get("other_blockers"):
+        return "only blocker"
+    blockers = entry.get("other_blockers") or []
+    return "; ".join(blockers) if blockers else "check status"
+
+
+def _render_source_checks_section(rows: list[dict]) -> list[str]:
+    out = [f"## Primary-source checks needed ({len(rows)})", ""]
+    if rows:
+        out += [
+            "Outside-fleet reviewers: filter to `Author` != your login, verify the primary source "
+            "and definitions, and record the check in the PR.",
+            "",
+            "| PR | Author | Head | Hold owner | Until | Status | Reason |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for e in rows:
+            until_cell = (f"[{e['hold_until']}]({e['hold_url']})" if e.get("hold_url")
+                          else e["hold_until"])
+            out.append(
+                f"| {pr_cell(e)} | `{gr.markdown_cell(e['author'])}` | `{gr.short(e['head'])}` | "
+                f"`{gr.markdown_cell(e['hold_owner'])}` | {until_cell} | "
+                f"{gr.markdown_cell(_source_check_status_cell(e))} | "
+                f"{gr.markdown_cell(gr.excerpt(e['reason'], 120))} |"
+            )
+        out.append("")
+    return out
+
+
+def render_source_checks(report: dict) -> str:
+    out = [
+        f"# Primary-source check queue for {report['repo']} at {report['generated_at']}",
+        "",
+        f"Scanned {report['scanned']} open PRs. Read-only: nothing was queued or posted. "
+        "Reread each PR before acting.",
+        "",
+    ]
+    out += _render_source_checks_section(report.get("source_check_needed", []))
+    return "\n".join(out)
 
 
 def render(report: dict) -> str:
@@ -860,6 +1030,8 @@ def render(report: dict) -> str:
         out += ["", "Queue commands, for a non-author, from a trusted checkout of current `main`:",
                 "", "```bash"] + [e["command"] for e in report["ready"]] + ["```"]
     out.append("")
+
+    out += _render_source_checks_section(report.get("source_check_needed", []))
 
     out += [f"## Released to coordinators ({len(report['released'])})", ""]
     if report["released"]:
@@ -932,6 +1104,8 @@ def _validate_git_ref(ref: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pr", type=int, action="append", help="only these PRs (repeatable)")
+    parser.add_argument("--source-checks", action="store_true",
+                        help="show only PRs waiting on active primary-source check HOLDs")
     parser.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
     parser.add_argument("--jobs", type=int, default=4, help="concurrent API calls (default 4)")
     parser.add_argument("--repo", default=gr.REPO)
@@ -947,6 +1121,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.days < 0:
         parser.error("--days must be non-negative")
+    if args.source_checks and args.share:
+        parser.error("--source-checks cannot be combined with --share")
     if args.share:
         try:
             _validate_git_ref(args.ref)
@@ -977,11 +1153,24 @@ def main(argv: list[str] | None = None) -> int:
     try:
         gh.require_budget(args.min_remaining)
         report = build_report(gh, gr.utcnow(), args.pr, max(1, args.jobs),
-                              args.maintainer)
+                              args.maintainer, source_checks_only=args.source_checks)
     except gr.GitHubError as error:
         print(f"tender_report: {error}", file=sys.stderr)
         return 2
     report["api_calls"] = gh.calls
+    if args.source_checks:
+        if args.json:
+            payload = {
+                "repo": report["repo"],
+                "generated_at": report["generated_at"],
+                "scanned": report["scanned"],
+                "source_check_needed": report["source_check_needed"],
+                "api_calls": gh.calls,
+            }
+            print(json.dumps(payload, indent=2))
+        else:
+            print(render_source_checks(report) + f"\n_{gh.calls} REST calls._")
+        return 0
     print(json.dumps(report, indent=2) if args.json else render(report)
           + f"\n_{gh.calls} REST calls._")
     return 0

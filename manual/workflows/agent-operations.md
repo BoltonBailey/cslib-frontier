@@ -244,7 +244,12 @@ root when its number is also included. Recheck the live head and discussion and 
 
 The report also lists PRs approved at their exact current head (an approving review of that commit
 or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
-based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued.
+**Primary-source checks needed** surfaces open, non-draft, unqueued PRs carrying an active `HOLD`
+for a separate non-author or outside-fleet primary-source check—showing PR, author login, head
+SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
+can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
+prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
