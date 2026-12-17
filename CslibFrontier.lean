@@ -11236,6 +11236,7 @@ public import CslibFrontier.Crypto.Computational.BulletproofRange.Scheme.TreeExt
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyConversion
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseEquations.Degree
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocol
 public import CslibFrontier.Computability.Automata.Tree.Infinite
 public import CslibFrontier.Foundations.Data.Finset.Quantile
