@@ -46,8 +46,9 @@ example : simulate 1 (fun _ _ => ((), false) : Fin 1 → Fin 2 → Unit × Bool)
 `1/4` and confidence `1/2`: `2 exp (-40 (1/2)² / 2) = 2 exp (-5) ≤ 1/2`. -/
 example : PACLearning.IsPACLearnerFor (1 * 40) ⟨1 / 4, by norm_num, by norm_num⟩
     ⟨1 / 2, by norm_num, by norm_num⟩ constants (realizable (PMF.pure ()) constants) := by
-  refine (signLearner_learns.mono subset_rfl le_rfl (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0))
-    |>.isPACLearnerFor signLearner_isQueryBounded (by norm_num) ?_)
+  refine (signLearner_learns.mono subset_rfl (by norm_num) le_rfl
+    (by norm_num : (0 : ℝ) ≤ (1 / 4 : ℝ≥0))
+    |>.isPACLearnerFor signLearner_isQueryBounded ?_)
   have h5 : (6 : ℝ) ≤ Real.exp 5 := by
     have := Real.add_one_le_exp (5 : ℝ)
     linarith
@@ -80,7 +81,7 @@ example : OracleComp.IsQueryBounded (lowDegree (Fin 3) 1) 4 := by
 of three bits under the uniform distribution with error `4 (1/4)² = 1/4`. -/
 example : Learns (lowDegree (Fin 3) 1) (PMF.uniformOfFintype (Fin 3 → Bool))
     {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S} (1 / 4) (1 / 4) := by
-  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4)
+  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
   rw [card_filter_card_le_one] at h
   norm_num at h
   exact h
@@ -97,11 +98,12 @@ example (m : ℕ) (ε δ : Set.Ioo (0 : ℝ≥0) 1) (hε : (1 / 4 : ℝ) ≤ ε.
       {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}
       (realizable (PMF.uniformOfFintype (Fin 3 → Bool))
         {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}) := by
-  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4)
+  have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
   rw [card_filter_card_le_one] at h
   have hq := isQueryBounded_lowDegree (ι := Fin 3) 1
   rw [card_filter_card_le_one] at hq
-  refine (h.mono subset_rfl le_rfl ?_).isPACLearnerFor hq (by norm_num) (by exact_mod_cast hm)
+  refine (h.mono subset_rfl (by norm_num) le_rfl ?_).isPACLearnerFor hq
+    (by exact_mod_cast hm)
   norm_num
   linarith
 

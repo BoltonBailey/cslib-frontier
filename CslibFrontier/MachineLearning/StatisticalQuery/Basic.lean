@@ -149,35 +149,37 @@ theorem corr_not_right (D : PMF X) (f g : X → Bool) :
     corr D f (fun x => !g x) = -corr D f g := by
   simp only [corr, BitString.signVal_not, mul_neg, sum_neg_distrib]
 
-/-- The learner `A` learns the concept class `C` under `D` from statistical queries of tolerance
-`τ` with error `ε`: for every target `c ∈ C`, whatever answers within `τ` of the expectations the
-oracle gives, possibly depending on the earlier calls, the hypothesis disagrees with `c` with
+/-- The learner `A` learns the concept class `C` under `D` from statistical queries of nonnegative
+tolerance `τ` with error `ε`: for every target `c ∈ C`, any answers within `τ` of the expectations
+the oracle gives, possibly depending on the earlier calls, the hypothesis disagrees with `c` with
 probability at most `ε` [Kearns1998, Definition 3]. -/
 def Learns (A : Algorithm X) (D : PMF X) (C : PACLearning.ConceptClass X Bool) (τ ε : ℝ) :
     Prop :=
-  ∀ c ∈ C, ∀ h ∈ OracleComp.supportWith (valid D c τ) A, disagreement D c h ≤ ε
+  0 ≤ τ ∧ ∀ c ∈ C, ∀ h ∈ OracleComp.supportWith (valid D c τ) A, disagreement D c h ≤ ε
 
-/-- The learner `A` learns `C` under `D` with tolerance `τ` and error `ε` against every answer
-function within tolerance: an oracle answering each query by a fixed value within `τ` of its
+/-- The learner `A` learns `C` under `D` with nonnegative tolerance `τ` and error `ε` against every
+answer function within tolerance: an oracle answering each query by a fixed value within `τ` of its
 expectation. This is weaker than `Learns` (`Learns.learnsStateless`), so lower bounds stated for
 it apply to `Learns`. -/
 def LearnsStateless (A : Algorithm X) (D : PMF X) (C : PACLearning.ConceptClass X Bool)
     (τ ε : ℝ) : Prop :=
-  ∀ c ∈ C, ∀ answer : Query X → ℝ, (∀ φ, |answer φ - expect D c φ| ≤ τ) →
+  0 ≤ τ ∧ ∀ c ∈ C, ∀ answer : Query X → ℝ, (∀ φ, |answer φ - expect D c φ| ≤ τ) →
     disagreement D c (run A answer) ≤ ε
 
 /-- A learner against adaptive answers is a learner against answer functions. -/
 theorem Learns.learnsStateless {A : Algorithm X} {D : PMF X}
     {C : PACLearning.ConceptClass X Bool} {τ ε : ℝ} (h : Learns A D C τ ε) :
-    LearnsStateless A D C τ ε := fun c hc _ hanswer =>
-  h c hc _ (OracleComp.interpret_id_mem_supportWith hanswer A)
+    LearnsStateless A D C τ ε :=
+  ⟨h.1, fun c hc _ hanswer => h.2 c hc _ (OracleComp.interpret_id_mem_supportWith hanswer A)⟩
 
 /-- Learning is monotone: a smaller class, a smaller tolerance and a larger error. -/
 theorem Learns.mono {A : Algorithm X} {D : PMF X} {C C' : PACLearning.ConceptClass X Bool}
-    {τ τ' ε ε' : ℝ} (h : Learns A D C τ ε) (hC : C' ⊆ C) (hτ : τ' ≤ τ) (hε : ε ≤ ε') :
+    {τ τ' ε ε' : ℝ} (h : Learns A D C τ ε) (hC : C' ⊆ C) (hτ' : 0 ≤ τ')
+    (hτ : τ' ≤ τ) (hε : ε ≤ ε') :
     Learns A D C' τ' ε' := by
+  refine ⟨hτ', ?_⟩
   intro c hc g hg
   have hsub : ∀ φ, valid D c τ' φ ⊆ valid D c τ φ := fun _ _ ha => le_trans ha hτ
-  exact (h c (hC hc) g (OracleComp.supportWith_mono hsub A hg)).trans hε
+  exact (h.2 c (hC hc) g (OracleComp.supportWith_mono hsub A hg)).trans hε
 
 end Cslib.MachineLearning.StatisticalQuery

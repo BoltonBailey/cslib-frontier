@@ -106,8 +106,8 @@ theorem exists_learns_idNot :
       Learns A (PMF.uniformOfFintype Bool) idNot (1 / 8) 0 := by
   obtain ⟨A, hq, -, hA⟩ := exists_learns_sqDim (PMF.uniformOfFintype Bool) idNot
   rw [sqDim_idNot] at hq hA
-  refine ⟨A, hq, fun c hc h hh => (disagreement_eq_zero_of_lt ?_).le⟩
-  have := hA (1 / 8) c hc h hh
+  refine ⟨A, hq, by norm_num, fun c hc h hh => (disagreement_eq_zero_of_lt ?_).le⟩
+  have := (hA (1 / 8) (by norm_num)).2 c hc h hh
   norm_num at this ⊢
   linarith
 
@@ -121,9 +121,9 @@ example : Learns (corrLearner [id]) (PMF.uniformOfFintype Bool) idNot (1 / 8) 0 
       · rw [corr_self, abs_one]
         norm_num
       · rw [corr_comm, corr_id_not, abs_neg, abs_one]
-        norm_num⟩) (1 / 8)
-  refine fun c hc g hg => (disagreement_eq_zero_of_lt ?_).le
-  have := h c hc g hg
+        norm_num⟩) (1 / 8) (by norm_num)
+  refine ⟨by norm_num, fun c hc g hg => (disagreement_eq_zero_of_lt ?_).le⟩
+  have := h.2 c hc g hg
   norm_num at this ⊢
   linarith
 

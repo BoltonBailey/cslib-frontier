@@ -83,7 +83,7 @@ theorem LearnsStateless.two_pow_card_le_of_parityOn_mem {ι : Type} [Fintype ι]
     intro S T hST
     rw [corr_uniformOfFintype_parityOn, ite_eq_right hST, abs_zero]
   have hβ : 0 < 1 - 2 * ε := by linarith
-  have h := hA.card_le_of_abs_corr_le (f := fun S : Finset ι => parityOn S) hq hC hcorr hτ.le
+  have h := hA.card_le_of_abs_corr_le (f := fun S : Finset ι => parityOn S) hq hC hcorr
     hε0 hε.le (by positivity) (by positivity)
   calc (2 : ℝ) ^ Fintype.card ι = (Fintype.card (Finset ι) : ℝ) := by
         rw [Fintype.card_finset, Nat.cast_pow, Nat.cast_ofNat]

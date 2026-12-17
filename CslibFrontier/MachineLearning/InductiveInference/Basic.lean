@@ -108,7 +108,7 @@ def Text.content (t : Text α) : Set α := {x | ∃ n, t n = some x}
 abbrev Learner (α : Type*) := List (Option α) → Set α
 
 /-- `φ` **identifies** `L` **in the limit** when on every text for `L` its conjectures are
-eventually `L`. -/
+eventually `L`. This conditional guarantee is vacuous when `L` has no text. -/
 @[expose] def Identifies (φ : Learner α) (L : Set α) : Prop :=
   ∀ t : Text α, t.content = L → ∀ᶠ n in atTop, φ (t.take n) = L
 

@@ -30,14 +30,16 @@ register_result "nrtv-prediction-market-no-trade-agreement" where
     Cslib.GameTheory.PredictionMarket.isREE_commonValue_iff_omniscient_of_isFullyRevealing,
     Cslib.GameTheory.PredictionMarket.milgrom_stokey_no_trade
   ]
-  scope := "Finite state space Ω with nonnegative common prior P : Ω → ℝ and information \
-    partitions modeled as Setoid Ω. Section 26.2.2.3 of Pennock–Sami (2007) presents fully \
-    revealing rational expectations equilibria and no-trade results in prose and cites Aumann \
-    (1976) and Milgrom–Stokey (1982) in §26.7; here Aumann's agreement theorem, the omniscient-\
-    forecast characterization of fully revealing REE, and the finite-agent Milgrom–Stokey \
-    no-trade theorem (for risk-neutral zero-sum interim individually rational trades on a \
-    common-knowledge event) are formalized in full, with posterior conditions quantified over \
-    positive-probability states 0 < P ω to avoid null-cell division artifacts."
+  scope := "Finite state space Ω with information partitions modeled as Setoid Ω. Aumann's \
+    agreement and Milgrom–Stokey no-trade use a nonnegative common prior together with their \
+    stated positive-probability events or states. The fully revealing conditioning lemma leaves \
+    P unconstrained. IsREE and its common-value characterization additionally require \
+    IsMixedStrategy P, full state-space support ∀ ω, 0 < P ω, and a clearing operator that clears \
+    every unanimous valuation at its agreed price. Pennock–Sami (2007) describe \
+    quantity-dependent supply and demand, whereas the Lean iff starts with an already fully \
+    revealing price in a common-value model and an abstract clearing operator satisfying that \
+    unanimity condition. The finite-agent no-trade theorem covers risk-neutral zero-sum interim \
+    individually rational trades on a common-knowledge event."
 
 register_result "nrtv-divisible-order-matching-conp-complete" where
   title := "Divisible compound order matching with unlimited base events is coNP-complete"

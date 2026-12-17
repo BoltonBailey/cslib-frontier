@@ -182,37 +182,57 @@ variable {V : Type*} (p : CoordinationPayoffs) (G : SimpleGraph V)
 
 /-- Payoff to vertex `v` in a locally finite graph `G` from choosing old behavior `A` when the set
 of `B`-adopters is `S`. -/
--- Local finiteness restricts the public domain; `Set.ncard` itself does not require it.
-@[nolint unusedArguments]
 noncomputable def payoffA [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
-  p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ)
+  open Classical in
+  p.uAA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
+    p.uAB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 
 /-- Payoff to vertex `v` in a locally finite graph `G` from choosing new behavior `B` when the set
 of `B`-adopters is `S`. -/
--- Local finiteness restricts the public domain; `Set.ncard` itself does not require it.
-@[nolint unusedArguments]
 noncomputable def payoffB [G.LocallyFinite] (S : Set V) (v : V) : ℝ :=
-  p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ)
+  open Classical in
+  p.uBA * (((G.neighborFinset v).filter fun w => w ∉ S).card : ℝ) +
+    p.uBB * (((G.neighborFinset v).filter fun w => w ∈ S).card : ℝ)
 
 variable [G.LocallyFinite]
+
+private theorem card_filter_neighborFinset_mem_eq_ncard_inter (S : Set V)
+    [DecidablePred (· ∈ S)] (v : V) :
+    ((G.neighborFinset v).filter fun w => w ∈ S).card =
+      (G.neighborSet v ∩ S).ncard := by
+  rw [← Set.ncard_coe_finset]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
+
+private theorem card_filter_neighborFinset_not_mem_eq_ncard_sdiff (S : Set V)
+    [DecidablePred (· ∈ S)] (v : V) :
+    ((G.neighborFinset v).filter fun w => w ∉ S).card =
+      (G.neighborSet v \ S).ncard := by
+  rw [← Set.ncard_coe_finset]
+  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
 
 theorem payoffA_def (S : Set V) (v : V) :
     p.payoffA G S v =
       p.uAA * ((G.neighborSet v \ S).ncard : ℝ) + p.uAB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  rfl
+  classical
+  simp only [payoffA, card_filter_neighborFinset_not_mem_eq_ncard_sdiff,
+    card_filter_neighborFinset_mem_eq_ncard_inter]
 
 theorem payoffB_def (S : Set V) (v : V) :
     p.payoffB G S v =
       p.uBA * ((G.neighborSet v \ S).ncard : ℝ) + p.uBB * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  rfl
+  classical
+  simp only [payoffB, card_filter_neighborFinset_not_mem_eq_ncard_sdiff,
+    card_filter_neighborFinset_mem_eq_ncard_inter]
 
 @[simp] theorem normalized_payoffA (q : ℝ) (S : Set V) (v : V) :
     (normalized q).payoffA G S v = q * ((G.neighborSet v \ S).ncard : ℝ) := by
-  simp only [payoffA, normalized, zero_mul, add_zero]
+  rw [payoffA_def]
+  simp only [normalized, zero_mul, add_zero]
 
 @[simp] theorem normalized_payoffB (q : ℝ) (S : Set V) (v : V) :
     (normalized q).payoffB G S v = (1 - q) * ((G.neighborSet v ∩ S).ncard : ℝ) := by
-  simp only [payoffB, normalized, zero_mul, zero_add]
+  rw [payoffB_def]
+  simp only [normalized, zero_mul, zero_add]
 
 /-- Synchronous best-response update for general edge payoffs `p`: a vertex adopts `B` iff its
 payoff from `B` is at least its payoff from `A` (ties broken in favor of `B`, [Kleinberg2007],
@@ -248,18 +268,6 @@ def toCostGame : CostGame V (fun _ => Bool) where
     (p.toCostGame G).cost v s = -(p.payoff G v s) := by
   rfl
 
-private theorem card_filter_neighborFinset_eq_ncard_inter (s : V → Bool) (v : V) :
-    ((G.neighborFinset v).filter (fun w => s w = true)).card =
-      (G.neighborSet v ∩ {w | s w = true}).ncard := by
-  rw [← Set.ncard_coe_finset]
-  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-
-private theorem card_filter_neighborFinset_false_eq_ncard_sdiff (s : V → Bool) (v : V) :
-    ((G.neighborFinset v).filter (fun w => s w = false)).card =
-      (G.neighborSet v \ {w | s w = true}).ncard := by
-  rw [← Set.ncard_coe_finset]
-  exact congrArg Set.ncard (Set.ext fun w => by simp [SimpleGraph.mem_neighborSet])
-
 private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v b) =
       p.edgePayoff b false * ((G.neighborSet v \ {w | s w = true}).ncard : ℝ) +
@@ -271,22 +279,32 @@ private theorem payoff_update_bool [DecidableEq V] (b : Bool) (v : V) (s : V →
   · rw [Function.update_self,
       Function.update_of_ne (G.ne_of_adj ((G.mem_neighborFinset v w).mp hw)).symm]
     cases s w <;> rfl
-  · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul, Bool.not_eq_true,
-      card_filter_neighborFinset_eq_ncard_inter, card_filter_neighborFinset_false_eq_ncard_sdiff]
+  · simp only [Finset.sum_ite, Finset.sum_const, nsmul_eq_mul]
+    have htrue :
+        ((G.neighborFinset v).filter fun w => s w = true).card =
+          (G.neighborSet v ∩ {w | s w = true}).ncard := by
+      simpa only [Set.mem_ofPred_eq] using
+        (card_filter_neighborFinset_mem_eq_ncard_inter (G := G) {w | s w = true} v)
+    have hnot :
+        ((G.neighborFinset v).filter fun w => ¬s w = true).card =
+          (G.neighborSet v \ {w | s w = true}).ncard := by
+      simpa only [Set.mem_ofPred_eq] using
+        (card_filter_neighborFinset_not_mem_eq_ncard_sdiff (G := G) {w | s w = true} v)
+    rw [htrue, hnot]
     ring
 
 /-- Evaluating `payoff` when `v` chooses `A` (`false`) against the rest of profile `s` yields
 `payoffA` at `{w | s w = true}`. -/
 theorem payoff_update_false [DecidableEq V] (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v false) = p.payoffA G {w | s w = true} v := by
-  simpa only [payoffA, edgePayoff_false_false, edgePayoff_false_true] using
+  simpa only [payoffA_def, edgePayoff_false_false, edgePayoff_false_true] using
     payoff_update_bool p G false v s
 
 /-- Evaluating `payoff` when `v` chooses `B` (`true`) against the rest of profile `s` yields
 `payoffB` at `{w | s w = true}`. -/
 theorem payoff_update_true [DecidableEq V] (v : V) (s : V → Bool) :
     p.payoff G v (Function.update s v true) = p.payoffB G {w | s w = true} v := by
-  simpa only [payoffB, edgePayoff_true_false, edgePayoff_true_true] using
+  simpa only [payoffB_def, edgePayoff_true_false, edgePayoff_true_true] using
     payoff_update_bool p G true v s
 
 /-- Every fixed point of `p.bestResponseStep G` defines a pure Nash equilibrium of the networked

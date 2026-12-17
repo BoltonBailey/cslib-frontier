@@ -10,6 +10,8 @@ import CslibFrontier.Probability.MarkovChain.RandomWalk
 import CslibFrontier.Probability.MarkovChain.RotationMap
 import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 import CslibFrontier.Probability.MarkovChain.Spectral
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
 /-!
@@ -17,6 +19,8 @@ import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 
 * **Source-form client checks** for [LevinPeres2017] Theorem 12.4 (`(12.10)` and `(12.13)`),
   Theorem 12.5 (`(12.14)`–`(12.15)`), Lemma 12.2, and Lemma 13.6.
+* **Nonreversible shift on `Bool × Bool`** mixes exactly in two steps. Its one-step contraction
+  gap is zero, yet the only real eigenvalue on the mean-zero subspace is zero.
 * **Periodic two-state swap chain on `Bool` vs its lazy version**: `swapChain` has maximal
   spectral gap `γ = 2` (`spectralGap_le_two` is tight) yet `γ_* = 0` (`λ_* = 1`) and
   `mixingTime (1 / 4) = ⊤`, whereas `swapChain.lazy` has `γ_* = 1`, `λ_* = 0`,
@@ -43,6 +47,74 @@ open scoped BigOperators ENNReal Cslib.Probability.PMF
 example (P : MarkovChain Unit) (π : PMF Unit) :
     P.spectralContraction π = 0 ∧ P.spectralGap π = 0 := by
   simp
+
+/-! ### 2. Nonreversible shift on two bits -/
+
+private noncomputable def shiftChain : MarkovChain (Bool × Bool) where
+  step x := (uniformOfFintype Bool).map (Prod.mk x.2)
+
+/-- Each step drops the first bit and appends a fresh fair bit. The sign of the first bit
+retains its norm for one step, but two steps erase all dependence on the initial pair. -/
+example :
+    let π := uniformOfFintype (Bool × Bool)
+    shiftChain.IsStationary π ∧ ¬ shiftChain.IsReversible π ∧
+      shiftChain.absSpectralGap π = 0 ∧ shiftChain.distToStationary π 2 = 0 ∧
+      ∀ μ : ℝ, (∃ f : Bool × Bool → ℝ, f ≠ 0 ∧ (∑ x, (π x).toReal * f x) = 0 ∧
+        shiftChain.stepOp f = μ • f) ↔ μ = 0 := by
+  intro π
+  have hπ : shiftChain.IsStationary π := by
+    change (uniformOfFintype (Bool × Bool)).bind
+      ((fun b : Bool => (uniformOfFintype Bool).map (Prod.mk b)) ∘ Prod.snd) = π
+    rw [← _root_.PMF.bind_map, uniformOfFintype_prod_map_snd]
+    exact uniformOfFintype_prod Bool Bool
+  have htwo (x : Bool × Bool) : (shiftChain ^ 2) x = π := by
+    rw [sq, MarkovChain.mul_apply]
+    change ((uniformOfFintype Bool).map (Prod.mk x.2)).bind shiftChain = π
+    rw [_root_.PMF.bind_map]
+    exact uniformOfFintype_prod Bool Bool
+  have hd : shiftChain.distToStationary π 2 = 0 := by
+    refine le_antisymm (shiftChain.distToStationary_le π (fun x => ?_) le_rfl)
+      (shiftChain.distToStationary_nonneg π 2)
+    simp only [htwo, dist_self, le_refl]
+  let sign (b : Bool) : ℝ := if b then 1 else -1
+  have hmean : ∑ x, (π x).toReal * sign x.1 = 0 := by
+    rw [← sum_map_mul π Prod.fst sign]
+    norm_num [π, uniformOfFintype_prod_map_fst, Fintype.sum_bool, sign, uniformOfFintype_apply]
+  have hstep (x : Bool × Bool) :
+      shiftChain.stepOp (fun y => sign y.1) x = sign x.2 := by
+    rw [stepOp_apply]
+    refine (sum_map_mul (uniformOfFintype Bool) (Prod.mk x.2) (fun y => sign y.1)).trans ?_
+    simp only [← Finset.sum_mul, sum_toReal, one_mul]
+  have hsq (b : Bool) : sign b ^ 2 = 1 := by cases b <;> norm_num [sign]
+  have hnorm : shiftChain.spectralContraction π = 1 := by
+    refine le_antisymm hπ.spectralContraction_le_one ?_
+    have h := hπ.sum_mul_stepOp_sq_le_spectralContraction (f := fun y => sign y.1) hmean
+    simp only [hstep, hsq, mul_one, sum_toReal] at h
+    nlinarith [shiftChain.spectralContraction_nonneg π]
+  refine ⟨hπ, ?_, ?_, hd, ?_⟩
+  · intro hrev
+    have h := hrev.spectralContraction_pow_le_two_mul_distToStationary
+      (fun x => by simp [π, uniformOfFintype_apply]) 2
+    norm_num [hnorm, hd] at h
+  · linarith [shiftChain.one_sub_absSpectralGap π]
+  · intro μ
+    constructor
+    · rintro ⟨f, hf, hm, heig⟩
+      have h := shiftChain.pow_abs_le_two_mul_distToStationary_of_mean_zero π hf hm heig 2
+      rw [hd, mul_zero, sq_abs] at h
+      exact sq_eq_zero_iff.mp (le_antisymm h (sq_nonneg _))
+    · rintro rfl
+      refine ⟨shiftChain.stepOp (fun y => sign y.1), ?_, (hπ.sum_mul_stepOp _).trans hmean, ?_⟩
+      · intro h
+        have ht := congrFun h (true, true)
+        norm_num [hstep, sign] at ht
+      · rw [zero_smul]
+        have h : (shiftChain ^ 2).stepOp (fun y => sign y.1) = 0 := by
+          funext x
+          rw [stepOp_apply, htwo]
+          exact hmean
+        rw [sq, map_mul] at h
+        exact h
 
 /-! ### 3. Periodic two-state swap chain vs lazy swap chain on `Bool` -/
 

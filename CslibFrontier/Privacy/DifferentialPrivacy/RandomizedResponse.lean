@@ -519,16 +519,16 @@ theorem renyiDifferentiallyPrivate_randomizedResponseLaw_iff {p : I} (hp0 : 0 < 
       1 < α ∧
         Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
           (α - 1) ≤ ε := by
-  refine ⟨fun h => ⟨h.1, ?_⟩, fun ⟨hα, hε⟩ =>
+  refine ⟨fun h => ⟨h.order, ?_⟩, fun ⟨hα, hε⟩ =>
     (renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα).mono hε⟩
   set M : ℝ := (p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)
   have hq0 : 0 < (1 : ℝ) - p := sub_pos.mpr hp1
   have hM0 : 0 < M := by positivity
-  have hmom := (Probability.PMF.renyiDiv_le_ofReal_iff h.1 _ _ h.2.1).mp
-    (h.2.2 (x := true) (y := false) trivial)
+  have hmom := (Probability.PMF.renyiDiv_le_ofReal_iff h.order _ _ h.budget).mp
+    (h.bound (x := true) (y := false) trivial)
   rw [renyiMoment_randomizedResponseLaw_ne hp0 hp1 (by decide : true ≠ false),
     ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le] at hmom
-  rw [div_le_iff₀ (sub_pos.mpr h.1), mul_comm ε (α - 1)]
+  rw [div_le_iff₀ (sub_pos.mpr h.order), mul_comm ε (α - 1)]
   exact (Real.log_le_iff_le_exp hM0).mpr hmom
 
 /-- **Mironov's binary randomized response RDP bound** [Mironov2017, Proposition 5]: for any
@@ -542,7 +542,7 @@ theorem renyiDifferentiallyPrivate_randomizedResponseLaw_comp {D : Type*} (Adj :
       (Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
         (α - 1)) :=
   let h := renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα
-  ⟨h.1, h.2.1, fun _ _ _ => h.2.2 trivial⟩
+  ⟨h.order, h.budget, fun _ _ _ => h.bound trivial⟩
 
 /-- The `n`-respondent randomized-response survey with truthful probability `p ∈ (0, 1)` satisfies
 the same order-`α` Rényi differential privacy bound under `HammingAdjacent` for every `1 < α`. -/
@@ -552,7 +552,7 @@ theorem renyiDifferentiallyPrivate_randomizedResponseSurveyLaw {p : I} (hp0 : 0 
       (Real.log ((p : ℝ) ^ α * (1 - p) ^ (1 - α) + (1 - p) ^ α * (p : ℝ) ^ (1 - α)) /
         (α - 1)) :=
   RenyiDifferentiallyPrivate.pi hα
-    (renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα).2.1
+    (renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα).budget
     fun _ => renyiDifferentiallyPrivate_randomizedResponseLaw hp0 hp1 hα
 
 /-- The two-fair-coin protocol `randomizedResponse` satisfies
@@ -593,7 +593,7 @@ theorem renyiDifferentiallyPrivate_randomizedResponseSurvey (n : ℕ) {α : ℝ}
       (Real.log ((3 / 4) * (3 : ℝ) ^ (α - 1) + (1 / 4) * (3 : ℝ) ^ (1 - α)) / (α - 1)) := by
   simp only [eval_randomizedResponseSurvey]
   exact RenyiDifferentiallyPrivate.pi (M := fun _ truth => ProbComp.eval (randomizedResponse truth))
-    hα (renyiDifferentiallyPrivate_randomizedResponse hα).2.1
+    hα (renyiDifferentiallyPrivate_randomizedResponse hα).budget
     fun _ => renyiDifferentiallyPrivate_randomizedResponse hα
 
 /-- The expected number of "Yes" answers is `n / 4 + (number of true "Yes") / 2`

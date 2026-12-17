@@ -501,7 +501,8 @@ theorem isStrictlyProper_brierScore {Ω : Type*} [Fintype Ω] [DecidableEq Ω] :
 
 /-! ### Logarithmic scoring rule -/
 
-/-- The **logarithmic scoring rule**: `S(p, ω) = Real.log (p ω)`
+/-- The logarithmic scoring rule. Only use it on reports with positive
+probability for each outcome in the support of the truth.
 [FriedmanResnickSami2007, §27.4.2, pp. 686–687; GneitingRaftery2007]. -/
 noncomputable def logScore (Ω : Type*) : ScoringRule Ω where
   score p ω := Real.log (p ω)

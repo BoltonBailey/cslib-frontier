@@ -222,8 +222,8 @@ example :
     rw [efDiv_eq_tsum, tsum_fintype, Fintype.sum_bool]
     simp [q, hpt_ne0]
   have hr_two : renyiDiv 2 p q = ⊤ := by
-    rw [renyiDiv_eq_top_iff, renyiMoment_eq_efDiv one_lt_two, efDiv_eq_tsum, tsum_fintype,
-      Fintype.sum_bool]
+    rw [renyiDiv_eq_top_iff, renyiMoment_eq_efDiv one_lt_two, efDiv_eq_tsum,
+      tsum_fintype, Fintype.sum_bool]
     simp [q, hpt_ne0]
   exact ⟨htv, hchi, hkl, hr_two⟩
 

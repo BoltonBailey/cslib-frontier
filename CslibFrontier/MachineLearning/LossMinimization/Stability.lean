@@ -81,9 +81,9 @@ increase `𝔼_{(S, z'), i} [ℓ(A(S⁽ⁱ⁾), z_i) - ℓ(A S, z_i)]` of the lo
 it is replaced by an independent example `z'`, for a uniformly random index `i`
 [ShalevShwartzBenDavid2014, Theorem 13.2]. Here `S⁽ⁱ⁾` is `Function.update S i z'`.
 
-Both terms are Bochner integrals, which are `0` for non-integrable integrands. So a rule whose
-losses are not integrable under `D` has gap `0`, and the gap, and stability defined from it, carry
-information only for integrable losses; the results below assume integrability. -/
+Each summand is one Bochner integral of a difference. It is zero by convention if that
+difference is nonintegrable. The two losses may have a common nonintegrable part that cancels,
+leaving a nonzero integrable difference. Splitting the integral requires separate integrability. -/
 noncomputable def replaceOneGap (ℓ : W → Z → ℝ) (D : Measure Z) {m : ℕ}
     (A : (Fin m → Z) → W) : ℝ :=
   𝔼 i, ∫ p, (ℓ (A (Function.update p.1 i p.2)) (p.1 i) - ℓ (A p.1) (p.1 i))

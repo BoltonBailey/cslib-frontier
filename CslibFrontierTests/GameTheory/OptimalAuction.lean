@@ -34,12 +34,19 @@ noncomputable abbrev unifVirtualValue : ℝ → ℝ := virtualValue unif fun _ =
 instance : IsProbabilityMeasure unif :=
   ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
 
+-- A zero constant admits every positive bid, whose infimum is zero.
+example : reservePrice (fun _ => 0) = 0 := by
+  apply (isReserveThreshold_reservePrice (φ := fun _ => 0)
+    (fun _ _ _ _ _ => le_rfl) ⟨1, zero_lt_one, le_rfl⟩).unique
+  exact ⟨le_rfl, fun _ _ => le_rfl, fun _ hv _ => hv.le⟩
+
 /-! ### The uniform distribution -/
 
 /-- The uniform distribution has density `1` and is regular, `φ(3/4) = 1/2`, and the reserve price
 is `1/2`. -/
 example : HasValueDensity unif (fun _ => 1) 1 ∧ IsRegular unif (fun _ => 1) 1 ∧
-    unifVirtualValue (3 / 4) = 1 / 2 ∧ reservePrice unifVirtualValue = 1 / 2 := by
+    unifVirtualValue (3 / 4) = 1 / 2 ∧
+      reservePrice unifVirtualValue = 1 / 2 := by
   refine ⟨hasValueDensity_uniform, isRegular_uniform, ?_, reservePrice_uniform⟩
   have h : unifVirtualValue (3 / 4) = 2 * (3 / 4) - 1 :=
     virtualValue_uniform ⟨by norm_num, by norm_num⟩
@@ -267,7 +274,9 @@ theorem isReserveThreshold_rising : IsReserveThreshold risingVirtualValue (1 / R
   exact ⟨hr0.le, fun v hv => (hφ v (hr0.trans hv)).2 hv.le, fun v hv0 hv => (hφ v hv0).1 hv⟩
 
 /-- The Myerson reserve price for `F(v) = v²` on `[0, 1]` is `1 / √3`. -/
-theorem reservePrice_rising : reservePrice risingVirtualValue = 1 / Real.sqrt 3 :=
+theorem reservePrice_rising :
+    reservePrice risingVirtualValue =
+      1 / Real.sqrt 3 :=
   (isRegular_rising.isReserveThreshold hasValueDensity_rising).unique isReserveThreshold_rising
 
 /-- Boundary check at `v = 0`: Lean's `/ 0 = 0` makes `risingVirtualValue 0 = 0` although
@@ -316,7 +325,9 @@ example :
     let M : Mechanism (Fin 1) := ⟨fun _ _ => 1 / 2, fun _ _ => 0⟩
     M.allocation 0 ∉ singleItemFeasible ∧
       ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ => unif) ≤
-        ∫ v, ∑ i : Fin 1, max (reservePrice unifVirtualValue) (highestOtherBid v i) *
+        ∫ v, ∑ i : Fin 1, max
+          (reservePrice unifVirtualValue)
+          (highestOtherBid v i) *
           reserveAllocation unifVirtualValue v i ∂Measure.pi (fun _ => unif) := by
   refine ⟨fun h => ?_, integral_sum_payment_le_secondPriceReserve hasValueDensity_uniform
     isRegular_uniform (fun _ _ _ _ _ => le_rfl)

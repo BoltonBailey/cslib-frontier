@@ -390,7 +390,7 @@ private theorem toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le [Fintype
       {b | ε < disagreement D c (simulateNoisy η' q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * (1 - 2 * η') ^ 2 * γ ^ 2) / 2)) := by
   have hsub : OracleComp.supportWith _ (rcnLift η' A) ⊆ {h | disagreement D c h ≤ ε} :=
-    fun h hh => hA c hc h (supportWith_rcnLift_subset D c hη0 hη1 hη'0 hη'1 hη' hbias A hh)
+    fun h hh => hA.2 c hc h (supportWith_rcnLift_subset D c hη0 hη1 hη'0 hη'1 hη' hbias A hh)
   have hsim := toOuterMeasure_simulate_notMem_le (isQueryBounded_rcnLift η' hq) hsub
     (PMF.pi fun _ : Fin m => noisyLabelled D c η hη0 hη1) fun ψ => by
       simpa only [Set.mem_ofPred_eq, not_le] using
@@ -405,12 +405,12 @@ finite-sample semantic simulation step after [Kearns1998] and [AngluinLaird1988]
 `2 * q * exp (-m * (1 - 2 * η)² * τ² / 2)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulateNoisy_le [Fintype X] {A : Algorithm X}
     {D : PMF X} {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ ε) {q : ℕ}
-    (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C)
+    (hq : OracleComp.IsQueryBounded A q) {c : X → Bool} (hc : c ∈ C)
     {η : ℝ} (hη0 : 0 ≤ η) (hη1 : η ≤ 1) (hη : η ≠ 1 / 2) (m : ℕ) (hm : 0 < m) :
     (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => noisyLabelled D c η hη0 hη1).toOuterMeasure
       {b | ε < disagreement D c (simulateNoisy η q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * (1 - 2 * η) ^ 2 * τ ^ 2) / 2)) :=
-  toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le hA hq hc hη0 hη1 hη0 hη1 hη hτ
+  toOuterMeasure_lt_disagreement_simulateNoisy_of_bias_le hA hq hc hη0 hη1 hη0 hη1 hη hA.1
     (by simp) m hm
 
 /-! ### Unknown-noise-rate simulation -/
@@ -591,10 +591,9 @@ theorem Learns.toOuterMeasure_lt_disagreement_simulateUnknownNoise_le [Fintype X
   have hη1 : η ≤ 1 := by linarith
   have hpos_b : 0 < 1 - 2 * η_b := by linarith
   have hKR : (0 : ℝ) < K := Nat.cast_pos.mpr hK
-  have hτ : 0 ≤ τ := nonneg_of_mul_nonneg_right (by linarith : 0 ≤ ((K : ℝ) * (1 - 2 * η_b)) * τ)
-    (mul_pos hKR hpos_b)
+  have hτ : 0 ≤ τ := hA.1
   have hε : 0 ≤ ε := by
-    have hdis := hA.learnsStateless c hc (expect D c) fun φ => by simp [hτ]
+    have hdis := hA.learnsStateless.2 c hc (expect D c) fun φ => by simp [hτ]
     linarith [disagreement_nonneg D c (run A (expect D c))]
   obtain ⟨j₀, hj₀⟩ := exists_abs_noiseRateGrid_sub_le hη0 hη hK
   set η₀ := noiseRateGrid η_b K j₀
@@ -657,6 +656,7 @@ private example :
     OracleComp.IsCostBounded.liftBind φ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
   have hA : Learns A (PMF.uniformOfFintype Bool) {fun _ => false, fun _ => true}
       (1 / 4) ((1 / 4) / 2) := by
+    refine ⟨by norm_num, ?_⟩
     intro c' hc' h hh
     obtain ⟨a, ha, rfl⟩ := Set.mem_iUnion₂.mp hh
     have hconst (b : Bool) (hb : c' = fun _ => b) : disagreement (PMF.uniformOfFintype Bool)

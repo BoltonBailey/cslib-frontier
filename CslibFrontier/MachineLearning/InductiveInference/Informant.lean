@@ -46,8 +46,8 @@ the obstruction to learning from text is the lack of negative data, not the size
 
 As for texts, learners are arbitrary functions conjecturing languages (the ineffective model).
 Gold's informants present the words over a finite alphabet with their bits [Gold1967, §2]; here
-the strings form an arbitrary type, and the result needs no countability of it (a type with an
-informant is countable anyway, since an informant enumerates it).
+the strings form a nonempty countable type. These assumptions ensure that every target has
+an informant, including the empty language.
 
 `identifiableFromInformant_of_countable` is proved by viewing an informant for `L` as a pause-free
 text for the graph `{(x, b) | b = true ↔ x ∈ L}` over `α × Bool`. Distinct graphs are incomparable,
@@ -76,14 +76,26 @@ membership bit for `L`. -/
 @[expose] def Informant.IsFor (i : Informant α) (L : Set α) : Prop :=
   (∀ x, ∃ n, (i n).fst = x) ∧ ∀ n, ((i n).snd = true ↔ (i n).fst ∈ L)
 
+/-- Enumerate every string and report its membership bit. -/
+theorem Informant.exists_isFor [Nonempty α] [Countable α] (L : Set α) :
+    ∃ i : Informant α, i.IsFor L := by
+  classical
+  obtain ⟨f, hf⟩ := exists_surjective_nat α
+  refine ⟨⟨fun n => (f n, decide (f n ∈ L))⟩, ?_, ?_⟩
+  · intro x
+    obtain ⟨n, hn⟩ := hf x
+    exact ⟨n, by simp [ωSequence.get_fun, hn]⟩
+  · intro n
+    simp [ωSequence.get_fun]
+
 /-- A learner from informant conjectures a language from each finite sequence of labelled
 strings. -/
 abbrev InformantLearner (α : Type*) := List (α × Bool) → Set α
 
 /-- `φ` **identifies** `L` **in the limit from informant** when on every informant for `L` its
-conjectures are eventually `L`. -/
+conjectures are eventually `L`, and at least one such informant exists. -/
 @[expose] def IdentifiesFromInformant (φ : InformantLearner α) (L : Set α) : Prop :=
-  ∀ i : Informant α, i.IsFor L → ∀ᶠ n in atTop, φ (i.take n) = L
+  (∃ i : Informant α, i.IsFor L) ∧ ∀ i : Informant α, i.IsFor L → ∀ᶠ n in atTop, φ (i.take n) = L
 
 /-- A class of languages is **identifiable in the limit from informant** when one learner
 identifies each of its languages from informant. -/
@@ -98,10 +110,11 @@ class of languages is ineffectively identifiable in the limit using identificati
 enumeration."
 
 Deviations from the source: learners conjecture languages rather than names (§2, pp. 450–451),
-and strings form an arbitrary type rather than the words over a finite alphabet. The informant is
-Gold's arbitrary informant (§2, p. 450), which presents every string, with its membership, at
+and strings form a nonempty countable type rather than the words over a finite alphabet.
+The informant is Gold's arbitrary informant (§2, p. 450), which presents every string with a bit at
 least once. -/
-theorem identifiableFromInformant_of_countable {𝓛 : Set (Set α)} (hc : 𝓛.Countable) :
+theorem identifiableFromInformant_of_countable [Nonempty α] [Countable α]
+    {𝓛 : Set (Set α)} (hc : 𝓛.Countable) :
     IdentifiableFromInformant 𝓛 := by
   let graph (L : Set α) : Set (α × Bool) := {p | p.snd = true ↔ p.fst ∈ L}
   have hgraph_sub {L₁ L₂ : Set α} (h : graph L₁ ⊆ graph L₂) : L₁ = L₂ := Set.ext fun x ↦
@@ -114,7 +127,8 @@ theorem identifiableFromInformant_of_countable {𝓛 : Set (Set α)} (hc : 𝓛.
     refine ⟨∅, finite_empty, empty_subset _, ?_⟩
     rintro _ ⟨L', _, rfl⟩ _ hss
     exact hss.ne (congrArg graph (hgraph_sub hss.subset)))
-  refine ⟨fun σ ↦ {x | (x, true) ∈ φ (σ.map some)}, fun L hL i ⟨hall, hbit⟩ ↦ ?_⟩
+  refine ⟨fun σ ↦ {x | (x, true) ∈ φ (σ.map some)}, fun L hL ↦
+    ⟨Informant.exists_isFor L, fun i ⟨hall, hbit⟩ ↦ ?_⟩⟩
   have ht : Text.content (i.map some) = graph L := Set.ext fun ⟨x, b⟩ ↦ by
     simp only [Text.mem_content, ωSequence.get_map, Option.some.injEq, graph, mem_ofPred_eq]
     refine ⟨fun ⟨n, hn⟩ ↦ by simpa [hn] using hbit n, fun hb ↦ ?_⟩

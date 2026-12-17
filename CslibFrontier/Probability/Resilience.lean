@@ -30,8 +30,8 @@ Chattopadhyay and Zuckerman fix the bits outside `Q` by a distribution on those 
 (`Cslib.BitString.isUndetermined_congr`), so `coalitionInfluence D Q f` is their `I_{Q,D'}(f)` for
 the marginal `D'` of `D` outside `Q`. The marginal of a `k`-wise independent distribution is again
 `k`-wise independent, and a `k`-wise independent distribution outside `Q` extends by uniform bits on
-`Q`, so the worst case over `k`-wise independent distributions is the same in both readings; this
-equivalence is not formalized.
+`Q`, so the worst case over `k`-wise independent distributions is the same in both readings. See
+`Cslib.BitString.isKWiseResilient_iff_forall_compl` in `Probability.Resilience.NOBF`.
 
 A function is *`(q, ε)`-resilient* (`Cslib.BitString.IsResilient`) if every coalition of `q` bits
 has influence at most `ε` under the uniform distribution
@@ -246,8 +246,8 @@ undefined. -/
 /-- A function is *`t`-independent `(q, ε)`-resilient* if every coalition of `q` bits has
 influence at most `ε` under every `t`-wise independent distribution
 [Chattopadhyay–Zuckerman, Definition 1.10][ChattopadhyayZuckerman2019], with `D` a distribution on
-all bits. This is equivalent to their reading, with a distribution on the bits outside `Q`, by an
-argument not formalized here (see the module docstring). For `q > card ι` there is no coalition of
+all bits. This is equivalent to their reading, with a distribution on the bits outside `Q`, by
+`Cslib.BitString.isKWiseResilient_iff_forall_compl`. For `q > card ι` there is no coalition of
 `q` bits and the predicate holds vacuously, while their largest influence `I_{q,t}(f)` is
 undefined. -/
 @[expose] def IsKWiseResilient (t q : ℕ) (ε : ℝ) (f : (ι → Bool) → Bool) : Prop :=

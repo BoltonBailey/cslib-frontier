@@ -133,7 +133,7 @@ open Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson
 /-- **Zero-advice infinitely-often subexponential deterministic `±1/12`-`CAPP`**: for every root
 `r ≥ 1`, there exists a deterministic estimator `est` on `Circuit.encCircuit encOp 1` succeeding
 with error `≤ 1 / 12` in time `O(2 ^ Nat.nthRoot r m)` on all admitted circuits at infinitely many
-input arities `m`. -/
+input arities `m`. The estimate is rational and may lie outside `[0, 1]`. -/
 @[expose] def HasIOSubexpDetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →

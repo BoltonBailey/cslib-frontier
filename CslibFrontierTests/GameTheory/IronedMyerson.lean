@@ -1147,7 +1147,8 @@ example :
             (fun _ => 1) (1 / 3) v i) ∂Measure.pi (fun _ => unif)) ∧
       (∫ v, ((∑ i, halfLottery.payment v i) - (1 / 3) * ∑ i, halfLottery.allocation v i)
           ∂Measure.pi (fun _ => unif) ≤
-        ∫ v : Fin 1 → ℝ, ((∑ i, max (reservePrice fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
+        ∫ v : Fin 1 → ℝ, ((∑ i, max
+            (reservePrice fun z => virtualValue unif (fun _ => 1) z - 1 / 3)
             (highestOtherBid v i) *
           reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i) -
           (1 / 3) * ∑ i, reserveAllocation (fun z => virtualValue unif (fun _ => 1) z - 1 / 3) v i)

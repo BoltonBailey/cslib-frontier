@@ -43,8 +43,21 @@ theorem disagreement_pure (c h : Unit → Bool) :
 theorem signLearner_isQueryBounded : signLearner.IsQueryBounded 1 :=
   .liftBind signQuery _ 0 fun _ => .pure _ 0
 
+-- A single query with no admissible answers cannot certify the constant wrong output.
+example : ¬ Learns
+    (OracleComp.query signQuery >>= fun _ => pure (fun _ => false) :
+      OracleComp (spec Unit) (Unit → Bool))
+    (PMF.pure ()) {fun _ => true} (-1) 0 := by
+  intro h
+  exact (by norm_num : ¬ (0 : ℝ) ≤ -1) h.1
+
+example : ¬ LearnsStateless signLearner (PMF.pure ()) constants (-1) 0 := by
+  intro h
+  exact (by norm_num : ¬ (0 : ℝ) ≤ -1) h.1
+
 /-- With tolerance `1/2` the learner learns the constant concepts exactly. -/
 theorem signLearner_learns : Learns signLearner (PMF.pure ()) constants (1 / 2) 0 := by
+  refine ⟨by norm_num, ?_⟩
   intro c hc h hh
   rw [signLearner, OracleComp.mem_supportWith_bind_iff] at hh
   obtain ⟨a, ha, hh⟩ := hh
@@ -78,7 +91,7 @@ theorem not_signLearner_learnsStateless :
     simp only [expect, Fintype.univ_unit, Finset.sum_singleton, PMF.pure_apply, ite_true,
       ENNReal.toReal_one, one_mul, zero_sub, abs_neg]
     exact φ.abs_le_one () true
-  have hdis := h (fun _ => true) (Or.inr rfl) _ hvalid
+  have hdis := h.2 (fun _ => true) (Or.inr rfl) _ hvalid
   have hrun : run signLearner (fun _ => 0) = fun _ => false := by
     funext x
     rw [run, signLearner, OracleComp.interpret_id_query_bind]
@@ -107,7 +120,7 @@ example : corr (PMF.uniformOfFintype (Fin 3 → Bool)) (parityOn {0}) (parityOn 
 /-- The statistical query dimension bound for the `2 ^ n` parities, which have pairwise correlation
 `0 ≤ 1 / 2 ^ n`: exact learning from `q` queries of tolerance `τ` needs `2 ^ n τ ^ 2 - 1 ≤ 2 q`. -/
 example (n : ℕ) (hn : 1 ≤ n) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBounded q)
-    (τ : ℝ) (hτ : 0 ≤ τ)
+    (τ : ℝ)
     (hA : LearnsStateless A (PMF.uniformOfFintype (Fin n → Bool)) {f | ∃ S, f = parityOn S} τ 0) :
     (2 : ℝ) ^ n * τ ^ 2 - 1 ≤ 2 * q := by
   have hcard : Fintype.card (Finset (Fin n)) = 2 ^ n := by
@@ -119,14 +132,14 @@ example (n : ℕ) (hn : 1 ≤ n) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq 
     (by
       rw [hcard]
       calc 2 = 2 ^ 1 := (pow_one 2).symm
-        _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hn) hτ
+        _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hn)
   rw [hcard, Nat.cast_pow, Nat.cast_ofNat] at h
   exact h
 
 /-- The statistical query dimension bound with accuracy `τ` for the `2 ^ n` parities: learning them
 with error `(1 - τ) / 2` from `q` queries of tolerance `τ` needs `2 ^ n τ ^ 2 - 1 ≤ 2 q + 1`. -/
 example (n : ℕ) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBounded q)
-    (τ : ℝ) (hτ : 0 ≤ τ) (hτ1 : τ ≤ 1)
+    (τ : ℝ) (hτ1 : τ ≤ 1)
     (hA : LearnsStateless A (PMF.uniformOfFintype (Fin n → Bool)) {f | ∃ S, f = parityOn S} τ
       ((1 - τ) / 2)) :
     (2 : ℝ) ^ n * τ ^ 2 - 1 ≤ 2 * q + 1 := by
@@ -135,7 +148,7 @@ example (n : ℕ) (A : Algorithm (Fin n → Bool)) (q : ℕ) (hq : A.IsQueryBoun
   have h := hA.card_mul_sq_sub_one_le_two_mul_add_one hq
     (f := fun S : Finset (Fin n) => parityOn S) (fun S => ⟨S, rfl⟩) (fun S T hST => by
       rw [corr_uniformOfFintype_parityOn, ite_eq_right hST]
-      positivity) hτ (by linarith) (by linarith)
+      positivity) (by linarith) (by linarith)
   rw [hcard, Nat.cast_pow, Nat.cast_ofNat] at h
   exact h
 

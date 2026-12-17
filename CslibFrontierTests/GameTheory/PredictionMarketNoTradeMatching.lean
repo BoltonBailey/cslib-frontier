@@ -212,6 +212,7 @@ example :
     isFullyRevealingPrice_of_injective combinedPartition_twoAgentParts hinj
   refine ⟨hfr, ?_⟩
   rw [isREE_commonValue_iff_omniscient_of_isFullyRevealing
+    (isMixedStrategy_iff.mpr ⟨unif4_nonneg, by norm_num [unif4]⟩) unif4_pos
     (fun g ω c hc => by simp [clearAvg, hc 0, hc 1]) hfr]
   intro ω
   have hcell : infoCell (combinedPartition twoAgentParts) ω = {ω} := by

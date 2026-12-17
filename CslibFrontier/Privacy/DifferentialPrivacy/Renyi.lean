@@ -76,9 +76,14 @@ universe u v w
 /-- A mechanism `M : D → PMF R` is `(α, ε)`-Rényi differentially private relative to `Adj` when
 `1 < α`, `0 ≤ ε`, and `renyiDiv α (M x) (M y) ≤ ofReal ε` for all `Adj x y`
 [Mironov2017, Definition 4]. -/
-@[expose] def RenyiDifferentiallyPrivate {D : Type u} {R : Type v}
-    (Adj : D → D → Prop) (M : D → PMF R) (α ε : ℝ) : Prop :=
-  1 < α ∧ 0 ≤ ε ∧ ∀ ⦃x y⦄, Adj x y → Probability.PMF.renyiDiv α (M x) (M y) ≤ ENNReal.ofReal ε
+structure RenyiDifferentiallyPrivate {D : Type u} {R : Type v}
+    (Adj : D → D → Prop) (M : D → PMF R) (α ε : ℝ) : Prop where
+  /-- The finite-order formula has a positive denominator. -/
+  order : 1 < α
+  /-- The privacy budget is nonnegative. -/
+  budget : 0 ≤ ε
+  /-- Every adjacent pair meets the divergence bound. -/
+  bound : ∀ ⦃x y⦄, Adj x y → Probability.PMF.renyiDiv α (M x) (M y) ≤ ENNReal.ofReal ε
 
 namespace RenyiDifferentiallyPrivate
 
@@ -89,19 +94,21 @@ variable {D : Type u} {R : Type v} {R' : Type w} {Adj : D → D → Prop} {M : D
 /-- Rényi differential privacy is monotone in the privacy budget `ε`. -/
 theorem mono {ε' : ℝ} (h : RenyiDifferentiallyPrivate Adj M α ε) (hε : ε ≤ ε') :
     RenyiDifferentiallyPrivate Adj M α ε' :=
-  ⟨h.1, h.2.1.trans hε, fun _ _ hxy => (h.2.2 hxy).trans (ENNReal.ofReal_le_ofReal hε)⟩
+  ⟨h.order, h.budget.trans hε, fun _ _ hxy => (h.bound hxy).trans (ENNReal.ofReal_le_ofReal hε)⟩
 
 /-- **Post-processing** [Mironov2017, Section III]: applying a Markov kernel `K` preserves
 `(α, ε)`-Rényi differential privacy. -/
 theorem bind (h : RenyiDifferentiallyPrivate Adj M α ε) (K : R → PMF R') :
     RenyiDifferentiallyPrivate Adj (fun x => (M x).bind K) α ε :=
-  ⟨h.1, h.2.1, fun _ _ hxy => (Probability.PMF.renyiDiv_bind_le h.1 _ _ K).trans (h.2.2 hxy)⟩
+  ⟨h.order, h.budget, fun _ _ hxy =>
+    (Probability.PMF.renyiDiv_bind_le h.order _ _ K).trans (h.bound hxy)⟩
 
 /-- Deterministic post-processing preserves `(α, ε)`-Rényi differential privacy
 [Mironov2017, Section III]. -/
 theorem map (h : RenyiDifferentiallyPrivate Adj M α ε) (f : R → R') :
     RenyiDifferentiallyPrivate Adj (fun x => (M x).map f) α ε :=
-  ⟨h.1, h.2.1, fun _ _ hxy => (Probability.PMF.renyiDiv_map_le h.1 _ _ f).trans (h.2.2 hxy)⟩
+  ⟨h.order, h.budget, fun _ _ hxy =>
+    (Probability.PMF.renyiDiv_map_le h.order _ _ f).trans (h.bound hxy)⟩
 
 /-- **Conversion from RDP to approximate DP** [Mironov2017, Proposition 3]: if `M` is
 `(α, ε)`-Rényi differentially private, then for every `0 < δ`, `M` is
@@ -110,7 +117,7 @@ theorem differentiallyPrivate {δ : ℝ} (hδ : 0 < δ)
     (h : RenyiDifferentiallyPrivate Adj M α ε) :
     DifferentiallyPrivate Adj M (ε + Real.log (1 / δ) / (α - 1)) (ENNReal.ofReal δ) :=
   DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ hxy =>
-    Probability.PMF.hockeyStick_le_of_renyiDiv_le h.1 h.2.1 hδ (h.2.2 hxy)
+    Probability.PMF.hockeyStick_le_of_renyiDiv_le h.order h.budget hδ (h.bound hxy)
 
 end Basic
 
@@ -129,11 +136,11 @@ private theorem bind_pair_of_support {M₁ : D → PMF R₁} {M₂ : R₁ → D 
         let r₁ ← M₁ x
         let r₂ ← M₂ r₁ x
         return (r₁, r₂)) α (ε₁ + ε₂) := by
-  refine ⟨h₁.1, add_nonneg h₁.2.1 hε₂, fun x y hxy => ?_⟩
+  refine ⟨h₁.order, add_nonneg h₁.budget hε₂, fun x y hxy => ?_⟩
   simp only [monad_bind_eq_bind, monad_pure_eq_pure]
-  rw [ENNReal.ofReal_add h₁.2.1 hε₂]
-  exact (Probability.PMF.renyiDiv_bind_pair_le h₁.1 (M₁ x) (M₁ y)
-    fun r₁ hr₁ => (h₂ r₁ (hP x r₁ hr₁)).2.2 hxy).trans (add_le_add (h₁.2.2 hxy) le_rfl)
+  rw [ENNReal.ofReal_add h₁.budget hε₂]
+  exact (Probability.PMF.renyiDiv_bind_pair_le h₁.order (M₁ x) (M₁ y)
+    fun r₁ hr₁ => (h₂ r₁ (hP x r₁ hr₁)).bound hxy).trans (add_le_add (h₁.bound hxy) le_rfl)
 
 /-- **Adaptive sequential composition** [Mironov2017, Proposition 1]: running an `(α, ε₁)`-RDP
 mechanism `M₁` followed by an adaptively chosen `(α, ε₂)`-RDP mechanism `M₂ r₁` (`0 ≤ ε₂`) and
@@ -191,9 +198,8 @@ theorem pi {ι X Y : Type*} [Fintype ι] [Finite Y] {M : ι → X → PMF Y} {α
     · rw [Function.update_of_ne hji, hxy.eq_of_ne hi hji]
   have hR := Probability.PMF.pi_bind_update (Function.update (fun j => M j (x j)) i (M i (y i))) i
   simp only [Function.update_self, Function.update_idem] at hR
-  dsimp only
   rw [hupdate, ← Probability.PMF.pi_bind_update (fun j => M j (x j)) i, ← hR]
-  exact ((h i).bind _).2.2 trivial
+  exact ((h i).bind _).bound trivial
 
 end Composition
 

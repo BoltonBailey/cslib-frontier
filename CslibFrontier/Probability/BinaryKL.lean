@@ -66,7 +66,10 @@ namespace Cslib.Probability
 open InformationTheory Set
 
 /-- The binary relative entropy `q log (q / p) + (1 - q) log ((1 - q) / (1 - p))` of Bernoulli
-parameters, in nats. -/
+parameters, in nats, for `0 < p < 1`. At `p = 0`, only the `klFun (1 - q)` summand remains;
+at `p = 1`, only `klFun q` remains. Use `InformationTheory.klDiv` from
+`CslibFrontier.Probability.Divergence` for the extended divergence, where mismatched supports
+have infinite KL divergence. -/
 noncomputable def binaryKL (q p : ℝ) : ℝ :=
   p * klFun (q / p) + (1 - p) * klFun ((1 - q) / (1 - p))
 

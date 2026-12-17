@@ -181,8 +181,8 @@ theorem IsReserveThreshold.unique {φ : ℝ → ℝ} {r r' : ℝ} (hr : IsReserv
       linarith [hs.2.2 _ (hs'.1.trans_lt h1) (hs'.2.1 _ h1)]
   exact le_antisymm (key hr hr') (key hr' hr)
 
-/-- The **reserve price** for `φ`: the infimum of the positive bids with nonnegative virtual
-valuation. -/
+/-- The **reserve price**, defined as the infimum of positive bids with nonnegative virtual value.
+It is zero when there is no such bid; threshold theorems separately assume nonemptiness. -/
 noncomputable def reservePrice (φ : ℝ → ℝ) : ℝ :=
   sInf {v | 0 < v ∧ 0 ≤ φ v}
 
@@ -414,7 +414,8 @@ theorem integral_sum_payment_le_secondPriceReserve {μ : Measure ℝ} [IsProbabi
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
     (hMm : ∀ i, Measurable fun v => M.allocation v i) :
     ∫ v, ∑ i, M.payment v i ∂Measure.pi (fun _ : ι => μ) ≤
-      ∫ v, ∑ i, max (reservePrice (virtualValue μ f)) (highestOtherBid v i) *
+      ∫ v, ∑ i, max (reservePrice (virtualValue μ f))
+        (highestOtherBid v i) *
         reserveAllocation (virtualValue μ f) v i ∂Measure.pi (fun _ : ι => μ) := by
   refine (integral_sum_payment_le_reserve hμ hreg hM hIR hMX hMm).trans_eq (integral_congr_ae ?_)
   filter_upwards [ae_nonneg fun _ : ι => hμ] with v hv

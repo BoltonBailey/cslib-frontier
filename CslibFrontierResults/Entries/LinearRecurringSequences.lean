@@ -65,7 +65,8 @@ register_result "lidl-niederreiter-period-eq-order" where
     X ^ e - 1 (0 when there is none). Accepted deviation: the source states the result for \
     ultimately periodic sequences over a finite field, with the eventual period and the order \
     of the minimal polynomial after factoring out powers of X; the two statements agree for \
-    purely periodic sequences, that is when the minimal polynomial has nonzero constant term \
+    purely periodic sequences. Over a finite field this is equivalent to a nonzero constant \
+    term of the minimal polynomial \
     (minimalPeriod_shift_pos_iff). Eventually periodic sequences are not treated; the \
     ultimately periodic statement remains open (#12246)."
 

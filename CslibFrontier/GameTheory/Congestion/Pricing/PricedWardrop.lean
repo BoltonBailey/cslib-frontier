@@ -134,6 +134,28 @@ some link has effective cost strictly below `R`. -/
     (∀ i, 0 < x i → latency i (x i) + p i ≤ R) ∧
     ((∃ j, latency j (x j) + p j < R) → ∑ i, x i = d)
 
+namespace IsPricedWardrop
+
+variable {d R : ℝ} {latency : Link → ℝ → ℝ} {p x : Link → ℝ}
+  (h : IsPricedWardrop d R latency p x)
+
+include h
+
+theorem feasible : IsFeasiblePricedFlow d x := h.1
+
+theorem flow_nonneg : ∀ i, 0 ≤ x i := h.1.1
+
+theorem sum_le_demand : ∑ i, x i ≤ d := h.1.2
+
+theorem used_le : ∀ i j, 0 < x i → latency i (x i) + p i ≤ latency j (x j) + p j :=
+  h.2.1
+
+theorem used_le_reservation : ∀ i, 0 < x i → latency i (x i) + p i ≤ R := h.2.2.1
+
+theorem saturated : (∃ j, latency j (x j) + p j < R) → ∑ i, x i = d := h.2.2.2
+
+end IsPricedWardrop
+
 /-- **Social surplus** `∑ i, (R - latency i (x i)) * x i` ([Ozdaglar and Srikant, Eq. (22.25),
 p. 582][OzdaglarSrikant2007]). -/
 @[expose] def socialSurplus (R : ℝ) (latency : Link → ℝ → ℝ) (x : Link → ℝ) : ℝ :=
@@ -766,7 +788,7 @@ theorem IsMonopolyEquilibrium.consumerSurplus_eq_zero {d R : ℝ} {latency : Lin
     (hlat0 : ∀ k, 0 ≤ latency k 0) :
     consumerSurplus R latency p x = 0 := by
   refine Finset.sum_eq_zero fun i _ => ?_
-  rcases (hme.2.1.1.1 i).eq_or_lt with hxi | hxi
+  rcases (hme.2.1.flow_nonneg i).eq_or_lt with hxi | hxi
   · simp [← hxi]
   · rw [hme.price_eq_sub_latency hlat0 hxi]
     ring

@@ -52,10 +52,12 @@ register_result "gold-informant-identifiable" where
     §8 p. 460; scan of Information and Control 10 (1967), 447–474, SHA-256 379f7a9e…78239) \
     against identifiableFromInformant_of_countable, Informant, Informant.IsFor, \
     InformantLearner, IdentifiesFromInformant, and IdentifiableFromInformant in \
-    https://github.com/cslib-community/cslib-frontier/pull/9111 (at d0d3d1229c)."
+    https://github.com/cslib-community/cslib-frontier/pull/9111 (at d0d3d1229c). An outside-\
+    authoring-fleet delta source check at pullrequestreview-6385509949 compared Gold's arbitrary \
+    informants and the nonempty-countable domain with head 29a33b894f64."
   scope := "In §8 (\"Language identifiability\", p. 460), Gold states in unnumbered prose that \
     from informant any countable class of languages is ineffectively identifiable in the limit \
     using identification by enumeration. Ineffective learners conjecturing languages rather than \
-    names; arbitrary informant (§2, p. 450) over an arbitrary type of strings (if the string type \
-    is uncountable, no informant exists and identification holds vacuously); no effective \
+    names; arbitrary informant (§2, p. 450) over a nonempty countable type of strings. \
+    Every target has an informant by Informant.exists_isFor. No effective \
     enumeration of the class or effective learner is required."

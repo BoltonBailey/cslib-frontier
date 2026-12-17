@@ -397,19 +397,19 @@ negative budgets `ε < 0` even on a constant point-mass mechanism (`renyiDiv_sel
 `PMF.pure` on adjacent distinct inputs at every order `1 < α`. -/
 example {α : ℝ} (hα : α ≤ 1) (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε :=
-  fun h => not_lt_of_ge hα h.1
+  fun h => not_lt_of_ge hα h.order
 
 example {α ε : ℝ} (hε : ε < 0) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True)
       (fun _ => _root_.PMF.pure true) α ε :=
-  fun h => not_le_of_gt hε h.2.1
+  fun h => not_le_of_gt hε h.budget
 
 example (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure 1 ε ∧
       ∀ α : ℝ, 1 < α →
         ¬ RenyiDifferentiallyPrivate (fun _ _ : Bool => True) _root_.PMF.pure α ε := by
-  refine ⟨fun h => lt_irrefl 1 h.1, fun α hα h => ?_⟩
-  have hle := h.2.2 (x := true) (y := false) trivial
+  refine ⟨fun h => lt_irrefl 1 h.order, fun α hα h => ?_⟩
+  have hle := h.bound (x := true) (y := false) trivial
   have htop : renyiDiv α (_root_.PMF.pure true) (_root_.PMF.pure false) = ⊤ := by
     rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
     simp [ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
@@ -523,13 +523,13 @@ example {α : ℝ} (hα : 1 < α) (ε : ℝ) :
     ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 0) α ε ∧
     ¬ RenyiDifferentiallyPrivate (fun _ _ => True) (randomizedResponseLaw 1) α ε := by
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · have hle := h.2.2 (x := true) (y := false) trivial
+  · have hle := h.bound (x := true) (y := false) trivial
     have htop : renyiDiv α (randomizedResponseLaw 0 true) (randomizedResponseLaw 0 false) = ⊤ := by
       rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
       simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]
     rw [htop, top_le_iff] at hle
     exact ENNReal.ofReal_ne_top hle
-  · have hle := h.2.2 (x := true) (y := false) trivial
+  · have hle := h.bound (x := true) (y := false) trivial
     have htop : renyiDiv α (randomizedResponseLaw 1 true) (randomizedResponseLaw 1 false) = ⊤ := by
       rw [renyiDiv_eq_top_iff, renyiMoment, tsum_fintype, Fintype.sum_bool]
       simp [randomizedResponseLaw_apply, ENNReal.top_rpow_of_pos (sub_pos.mpr hα)]

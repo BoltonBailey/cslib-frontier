@@ -41,7 +41,9 @@ functions of positive `ℓ²(π)` norm:
 * `P.spectralContraction π` (`λ_*`, `(12.6)` and `(12.8)`) is the supremum of
   `√(⟨P f, P f⟩_π / ⟨f, f⟩_π)`, which for reversible `P` equals the supremum of
   `|⟨f, P f⟩_π| / ⟨f, f⟩_π` (`IsReversible.spectralContraction_eq_ciSup_abs`);
-* `P.absSpectralGap π` (`γ_* := 1 - λ_*`, Section 12.2) is the absolute spectral gap.
+* `P.absSpectralGap π` (`γ_* := 1 - λ_*`, Section 12.2) is the absolute spectral gap for
+  a reversible chain with full-support `π` on a nontrivial state space; generally it is the
+  one-step `ℓ²(π)` contraction gap.
 
 When `S` has at least two states and `π` is strictly positive, conjugating `P.stepOp` into
 `EuclideanSpace ℝ S` by `D_π^{1/2}` (`Lemma 12.2`) produces non-constant eigenfunctions of
@@ -75,7 +77,8 @@ Combining `ℓ²(π)` variance contraction (`(12.8)`, Exercise 12.4) with Pearso
 * `Cslib.Probability.MarkovChain.stepOp`: the Markov transition operator as a monoid homomorphism.
 * `Cslib.Probability.MarkovChain.dirichletForm`: the Dirichlet form `𝓔(f)`.
 * `Cslib.Probability.MarkovChain.spectralContraction`: the `ℓ²(π)` contraction factor `λ_*`.
-* `Cslib.Probability.MarkovChain.absSpectralGap`: the absolute spectral gap `γ_* = 1 - λ_*`.
+* `Cslib.Probability.MarkovChain.absSpectralGap`: the `ℓ²(π)` contraction gap `1 - λ_*`,
+  equal to the absolute spectral gap in the reversible, full-support, nontrivial case.
 * `Cslib.Probability.MarkovChain.spectralGap`: the spectral gap `γ = 1 - λ₂`.
 
 ## Main results
@@ -508,11 +511,15 @@ noncomputable def spectralContraction (P : MarkovChain S) (π : PMF S) : ℝ :=
   ⨆ f : {f : S → ℝ // ∑ x, (π x).toReal * f x = 0 ∧ 0 < ∑ x, (π x).toReal * f x ^ 2},
     Real.sqrt ((∑ x, (π x).toReal * P.stepOp f.val x ^ 2) / ∑ x, (π x).toReal * f.val x ^ 2)
 
-/-- The **absolute spectral gap** `γ_* := 1 - λ_*` ([LevinPeres2017], Section 12.2, p. 163). -/
+/-- One-step contraction gap on the mean-zero subspace. For a stationary reversible chain on a
+nontrivial state space with full-support stationary distribution, this is the **absolute spectral
+gap** `γ_* := 1 - λ_*` ([LevinPeres2017], Section 12.2, p. 163).
+For a nonnormal kernel singular values can differ from eigenvalue moduli. -/
 noncomputable def absSpectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=
   1 - P.spectralContraction π
 
-/-- The **spectral gap** `γ = 1 - λ₂` ([LevinPeres2017], Section 12.2, `(12.7)`, and Lemma 13.7,
+/-- The variational gap, equal to the **spectral gap** `γ = 1 - λ₂` in the reversible,
+nondegenerate case ([LevinPeres2017], Section 12.2, `(12.7)`, and Lemma 13.7,
 `(13.3)`, p. 182): the infimum of `𝓔(f) / ⟨f, f⟩_π` over the `π`-mean-zero functions of positive
 `ℓ²(π)` second moment, or `0` when no such function exists. -/
 noncomputable def spectralGap (P : MarkovChain S) (π : PMF S) : ℝ :=

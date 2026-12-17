@@ -158,13 +158,13 @@ target `c ∈ C`, each query answered by the empirical mean on its own block, gi
 error above `ε` with probability at most `2 q exp (-m τ² / 2)`. -/
 theorem Learns.toOuterMeasure_lt_disagreement_simulate_le {A : Algorithm X} {D : PMF X}
     {C : ConceptClass X Bool} {τ ε : ℝ} (hA : Learns A D C τ ε) {q : ℕ}
-    (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ) {c : X → Bool} (hc : c ∈ C) (m : ℕ)
+    (hq : OracleComp.IsQueryBounded A q) {c : X → Bool} (hc : c ∈ C) (m : ℕ)
     (hm : 0 < m) :
     (PMF.pi fun _ : Fin q => PMF.pi fun _ : Fin m => labelled D c).toOuterMeasure
       {b | ε < disagreement D c (simulate q b A)} ≤
         q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
   have h := toOuterMeasure_simulate_notMem_le hq (good := {h | disagreement D c h ≤ ε})
-    (hA c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m hm φ hτ
+    (hA.2 c hc) _ fun φ => toOuterMeasure_empirical_notMem_valid_le D c m hm φ hA.1
   simpa only [Set.mem_ofPred_eq, not_le] using h
 
 /-! ### PAC learning -/
@@ -206,7 +206,7 @@ running `A` on `q` blocks of `m` examples is a PAC learner with error `ε` and c
 from `q m` examples, for the distributions of a `D`-random point labelled by a concept of `C`. -/
 theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] {A : Algorithm X}
     {D : PMF X} {C : ConceptClass X Bool} {τ : ℝ} {ε δ : Set.Ioo (0 : ℝ≥0) 1}
-    (hA : Learns A D C τ ε.val) {q : ℕ} (hq : OracleComp.IsQueryBounded A q) (hτ : 0 ≤ τ)
+    (hA : Learns A D C τ ε.val) {q : ℕ} (hq : OracleComp.IsQueryBounded A q)
     {m : ℕ} (hm : q * (2 * Real.exp (-(m * τ ^ 2) / 2)) ≤ δ.val) :
     IsPACLearnerFor (q * m) ε δ C (realizable D C) := by
   refine ⟨simulateLearner A q m, fun μ _ hμ => ?_⟩
@@ -230,7 +230,7 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
     _ ≤ q * ENNReal.ofReal (2 * Real.exp (-(m * τ ^ 2) / 2)) := by
         rcases Nat.eq_zero_or_pos q with rfl | hq0
         · have h0 := toOuterMeasure_simulate_notMem_le hq
-            (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA c hc)
+            (good := {h | disagreement D c h ≤ (ε.val : ℝ)}) (hA.2 c hc)
             (PMF.pi fun _ : Fin m => labelled D c) fun _ => PMF.toOuterMeasure_le_one _ _
           simpa only [Set.mem_ofPred_eq, not_le, Nat.cast_zero, zero_mul] using h0
         have hm0 : 0 < m := by
@@ -240,7 +240,7 @@ theorem Learns.isPACLearnerFor [MeasurableSpace X] [MeasurableSingletonClass X] 
           have hδ1 : (δ.val : ℝ) < 1 := δ.property.2
           simp only [Nat.cast_zero, zero_mul, neg_zero, zero_div, Real.exp_zero, mul_one] at hm
           linarith
-        exact hA.toOuterMeasure_lt_disagreement_simulate_le hq hτ hc m hm0
+        exact hA.toOuterMeasure_lt_disagreement_simulate_le hq hc m hm0
     _ ≤ δ := by ennreal_to_real using hm
 
 end Cslib.MachineLearning.StatisticalQuery

@@ -242,9 +242,9 @@ private theorem contPayoff₂_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ 
 for `0 ≤ δ < 1`, `(grimK k, grimK k)` is an SPNE if and only if `1 + δ ^ (k + 1) ≤ 2 * δ`. -/
 theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : ℕ) :
     IsSPNE δ (grimK k) (grimK k) ↔ 1 + δ ^ (k + 1) ≤ 2 * δ := by
-  rw [isSPNE_iff_noOneShotDev hδ₀ hδ₁]
+  rw [isSPNE_iff_noOneShotDev]
   refine ⟨fun h => ?_, fun hδ => ?_⟩
-  · have hosd := h.1 [] .defect
+  · have hosd := h.2.1 [] .defect
     rw [contPayoff₁_grimK hδ₀ hδ₁, contPayoff₁_grimK hδ₀ hδ₁, grimKState_snoc] at hosd
     simp only [grimK, grimKState, List.foldl_nil, ↓reduceIte, reduceCtorEq, false_and,
       pdPayoff, pow_zero] at hosd
@@ -266,7 +266,7 @@ theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : �
         cases a <;>
           simp only [grimK, hm, Nat.succ_ne_zero, ↓reduceIte, pdPayoff, pow_succ'] <;>
           linarith
-    refine ⟨hone, fun h b => ?_⟩
+    refine ⟨⟨hδ₀, hδ₁⟩, hone, fun h b => ?_⟩
     have hsym := hone (h.map PDRound.swap) b
     have hact : grimK k (h.map PDRound.swap) = grimK k h := by
       simp [grimK, grimKState_map_swap]
@@ -284,8 +284,9 @@ theorem isSPNE_grimK_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) (k : �
 
 /-- Any finite punishment length `k` requires a strictly higher discount factor than Grim's
 `1 / 2` ([FriedmanResnickSami2007, §27.2, p. 681]). -/
-theorem half_lt_of_isSPNE_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) {k : ℕ}
+theorem half_lt_of_isSPNE_grimK {δ : ℝ} {k : ℕ}
     (h : IsSPNE δ (grimK k) (grimK k)) : 1 / 2 < δ := by
+  obtain ⟨hδ₀, hδ₁⟩ := ((isSPNE_iff_noOneShotDev _ _).mp h).1
   have hle := (isSPNE_grimK_iff hδ₀ hδ₁ k).mp h
   have hpos : 0 < δ := by
     by_contra hle0
@@ -297,11 +298,13 @@ theorem half_lt_of_isSPNE_grimK {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
   linarith
 
 /-- One-period punishment (`k = 1`) is never an SPNE for any `0 ≤ δ < 1` on NRTV's payoffs. -/
-theorem not_isSPNE_grimK_one {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
+theorem not_isSPNE_grimK_one {δ : ℝ} :
     ¬ IsSPNE δ (grimK 1) (grimK 1) := by
-  rw [isSPNE_grimK_iff hδ₀ hδ₁]
-  simp only [Nat.reduceAdd]
-  nlinarith [sq_pos_of_pos (sub_pos.mpr hδ₁)]
+  intro h
+  obtain ⟨hδ₀, hδ₁⟩ := ((isSPNE_iff_noOneShotDev _ _).mp h).1
+  have h := (isSPNE_grimK_iff hδ₀ hδ₁ 1).mp h
+  simp only [Nat.reduceAdd] at h
+  nlinarith [h, sq_pos_of_pos (sub_pos.mpr hδ₁)]
 
 /-! ### Finite-state stationary Markov repeated-game framework -/
 

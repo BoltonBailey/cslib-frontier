@@ -215,7 +215,7 @@ theorem IsStrictSerialOligopolyEquilibrium.price_pos_and_flow_pos [DecidableEq P
     0 < p i j ∧ 0 < x i := by
   have hpath := h.toPath
   have hprod_pos : 0 < p i j * x i := by
-    refine lt_of_le_of_ne (mul_nonneg (hstrict.1 i j) (hstrict.2.1.1.1 i)) fun hzero => ?_
+    refine lt_of_le_of_ne (mul_nonneg (hstrict.1 i j) (hstrict.2.1.flow_nonneg i)) fun hzero => ?_
     let pHigh : ℝ := max (p i j + 1) (R + 1)
     have hpHigh_nonneg : 0 ≤ pHigh := by linarith [(le_max_right _ _ : R + 1 ≤ pHigh)]
     have hpHigh_ne : pHigh ≠ p i j := by linarith [(le_max_left _ _ : p i j + 1 ≤ pHigh)]
@@ -231,7 +231,7 @@ theorem IsStrictSerialOligopolyEquilibrium.price_pos_and_flow_pos [DecidableEq P
         (le_max_right (p i j + 1) (R + 1) : R + 1 ≤ pHigh)]
     exact lt_irrefl (0 : ℝ) (by
       simpa [hx'i0, ← hzero] using hstrict.2.2 i j pHigh x' hpHigh_nonneg hpHigh_ne hx')
-  exact ⟨pos_of_mul_pos_left hprod_pos (hstrict.2.1.1.1 i),
+  exact ⟨pos_of_mul_pos_left hprod_pos (hstrict.2.1.flow_nonneg i),
     pos_of_mul_pos_right hprod_pos (hstrict.1 i j)⟩
 
 /-- Shared reduction of single-serial-link downward perturbations to

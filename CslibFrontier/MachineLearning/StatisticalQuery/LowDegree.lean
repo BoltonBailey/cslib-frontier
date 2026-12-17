@@ -252,13 +252,15 @@ theorem isQueryBounded_lowDegree (t : ℕ) :
 
 /-- **The low-degree algorithm learns from statistical queries** [LinialMansourNisan1993]
 [Kearns1998, Section 6]. Let `N` be the number of sets of at most `t` coordinates. Under the
-uniform distribution with tolerance `τ`, the low-degree algorithm of degree `t` learns, with error
+uniform distribution with nonnegative tolerance `τ`, the degree-`t` algorithm learns, with error
 `N τ² + κ`, every class of Boolean functions whose Fourier weight, read as signs, on the sets of
 more than `t` coordinates is at most `κ`. -/
 theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ : ℝ}
+    (hτ : 0 ≤ τ)
     (hC : ∀ c ∈ C, ∑ S with t < #S, fourierCoeff (fun x => signVal (c x)) S ^ 2 ≤ κ) :
     Learns (lowDegree ι t) (PMF.uniformOfFintype (ι → Bool)) C τ
       (#{S : Finset ι | #S ≤ t} * τ ^ 2 + κ) := by
+  refine ⟨hτ, ?_⟩
   intro c hc h hh
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t} with hT
   have hcompl : Tᶜ = ({S : Finset ι | t < #S} : Finset (Finset ι)) := by
@@ -270,16 +272,16 @@ theorem learns_lowDegree (t : ℕ) {C : ConceptClass (ι → Bool) Bool} {τ κ 
   exact add_le_add le_rfl (hC c hc)
 
 /-- **Parities on at most `t` coordinates are learnable from statistical queries.** Under the
-uniform distribution with tolerance `τ`, the low-degree algorithm of degree `t` learns the parities
+uniform distribution with nonnegative tolerance `τ`, the degree-`t` algorithm learns the parities
 on at most `t` coordinates with error `N τ²`, where `N` is the number of sets of at most `t`
 coordinates: about `n ^ t` queries of tolerance about `n ^ {-t/2}` suffice, whereas the parities on
 all `n` coordinates need `2 ^ {Ω(n)}` queries or tolerance `2 ^ {-Ω(n)}`
 (`LearnsStateless.two_pow_card_le_of_parityOn_mem`). -/
-theorem learns_lowDegree_parityOn (t : ℕ) {τ : ℝ} :
+theorem learns_lowDegree_parityOn (t : ℕ) {τ : ℝ} (hτ : 0 ≤ τ) :
     Learns (lowDegree ι t) (PMF.uniformOfFintype (ι → Bool))
       {c | ∃ S : Finset ι, #S ≤ t ∧ c = parityOn S} τ (#{S : Finset ι | #S ≤ t} * τ ^ 2) := by
   rw [← add_zero ((#{S : Finset ι | #S ≤ t} : ℝ) * τ ^ 2)]
-  refine learns_lowDegree t ?_
+  refine learns_lowDegree t hτ ?_
   rintro c ⟨S, hS, rfl⟩
   refine (sum_eq_zero fun U hU => ?_).le
   have hUS : U ≠ S := fun h => (mem_filter.1 hU).2.not_ge (h ▸ hS)
@@ -356,12 +358,13 @@ private example :
   have hLle : loss L ≤ 1 / 16 := hloss02 ▸ hLmin {0, 2} (by decide) (by decide)
   have hlearns : Learns (spectralQueries (terms L)) (PMF.uniformOfFintype (Fin 3 → Bool))
       {c} (1 / 8 : ℝ) (1 / 16) := by
+    refine ⟨by norm_num, ?_⟩
     rintro _ rfl h hh
     refine (hLerr c (fun j hj => hU_all j (mem_sdiff.mp hj).1)
       (valid (PMF.uniformOfFintype (Fin 3 → Bool)) c (1 / 8)) (fun _ _ => ?_) h hh).trans hLle
     simp only [τ, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, Set.Subset.rfl]
   exact ⟨hU_all, L, hLsub, hLB, hLle, hLle.trans_lt (by norm_num [hloss01]),
-    hlearns.learnsStateless c rfl (expect (PMF.uniformOfFintype (Fin 3 → Bool)) c)
+    hlearns.learnsStateless.2 c rfl (expect (PMF.uniformOfFintype (Fin 3 → Bool)) c)
       (fun _ => by norm_num)⟩
 
 end Cslib.MachineLearning.StatisticalQuery

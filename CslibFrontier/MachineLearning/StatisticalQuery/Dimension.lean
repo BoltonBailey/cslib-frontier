@@ -357,10 +357,12 @@ private theorem forall₂_askCorr {possible : Query X → Set ℝ} {gs : List (X
 
 /-- **The correlational learner learns a covered class.** If every concept `c ∈ C` has
 correlation of absolute value more than `γ` with some concept of `gs`, then `corrLearner gs` learns
-`C` under `D` with tolerance `τ` and error `(1 - γ) / 2 + τ`. -/
+`C` under `D` with nonnegative tolerance `τ` and error `(1 - γ) / 2 + τ`. -/
 theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
-    {gs : List (X → Bool)} {γ : ℝ} (hcover : ∀ c ∈ C, ∃ g ∈ gs, γ < |corr D c g|) (τ : ℝ) :
+    {gs : List (X → Bool)} {γ : ℝ} (hcover : ∀ c ∈ C, ∃ g ∈ gs, γ < |corr D c g|) (τ : ℝ)
+    (hτ : 0 ≤ τ) :
     Learns (corrLearner gs) D C τ ((1 - γ) / 2 + τ) := by
+  refine ⟨hτ, ?_⟩
   intro c hc h hh
   obtain ⟨g₀, hg₀, hγ⟩ := hcover c hc
   supp_cases hh [corrLearner] with ⟨answers, hanswers, rfl⟩
@@ -400,20 +402,20 @@ theorem learns_corrLearner {D : PMF X} {C : PACLearning.ConceptClass X Bool}
 the analogue of [BlumEtAl1994, Theorem 13] for the threshold `1 / d`. For
 `d = sqDim D C` there is a learner making at most `d` queries, each the correlational query of a
 concept of `C`, that learns `C` under `D` with tolerance `τ` and error `1/2 - 1/(2 (d + 1)) + τ`,
-for every `τ`. Its hypotheses are concepts of `C` or their negations. -/
+for every `0 ≤ τ`. Its hypotheses are concepts of `C` or their negations. -/
 theorem exists_learns_sqDim (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
     ∃ A : Algorithm X, A.IsQueryBounded (sqDim D C) ∧
       OracleComp.QueriesSatisfy (fun φ => ∃ g ∈ C, φ = corrQuery g) A ∧
-      ∀ τ : ℝ, Learns A D C τ (1 / 2 - 1 / (2 * ((sqDim D C : ℝ) + 1)) + τ) := by
+      ∀ τ : ℝ, 0 ≤ τ → Learns A D C τ (1 / 2 - 1 / (2 * ((sqDim D C : ℝ) + 1)) + τ) := by
   classical
   obtain ⟨G, hGC, hcard, hcover⟩ := exists_cover_sqDim D C
-  refine ⟨corrLearner G.toList, ?_, ?_, fun τ => ?_⟩
+  refine ⟨corrLearner G.toList, ?_, ?_, fun τ hτ => ?_⟩
   · exact (isQueryBounded_corrLearner _).mono (by rw [length_toList]; exact hcard)
   · refine (queriesSatisfy_corrLearner _).mono fun φ ⟨g, hg, hφ⟩ => ⟨g, hGC (mem_toList.1 hg), hφ⟩
   · have h := learns_corrLearner (D := D) (C := C) (gs := G.toList)
       (fun c hc => by
         obtain ⟨g, hg, hlt⟩ := hcover c hc
-        exact ⟨g, mem_toList.2 hg, hlt⟩) τ
+        exact ⟨g, mem_toList.2 hg, hlt⟩) τ hτ
     have e : (1 - 1 / ((sqDim D C : ℝ) + 1)) / 2 = 1 / 2 - 1 / (2 * ((sqDim D C : ℝ) + 1)) := by
       field_simp
     rwa [e] at h
@@ -427,14 +429,14 @@ correlate with one more concept of the family; for exact learning see
 `LearnsStateless.card_mul_sq_sub_one_le_two_mul`. -/
 theorem LearnsStateless.sqDimOneSided_mul_sq_le {D : PMF X}
     {C : PACLearning.ConceptClass X Bool} {A : Algorithm X} {τ ε : ℝ}
-    (hA : LearnsStateless A D C τ ε) {q : ℕ} (hq : A.IsQueryBounded q) (hτ : 0 ≤ τ) (hε : 0 ≤ ε)
+    (hA : LearnsStateless A D C τ ε) {q : ℕ} (hq : A.IsQueryBounded q) (hε : 0 ≤ ε)
     (hετ : τ ≤ 1 - 2 * ε) :
     sqDimOneSided D C * τ ^ 2 ≤ 2 * q + 2 := by
   obtain ⟨F, hFC, hF, hpair⟩ := exists_finset_card_eq_sqDimOneSided D C
   have h := hA.card_mul_sq_sub_one_le_two_mul_add_one (κ := F) hq (f := Subtype.val)
     (fun f => hFC f.property) (fun f g hfg => by
       rw [Fintype.card_coe, hF]
-      exact hpair f.property g.property (Subtype.coe_ne_coe.2 hfg)) hτ hε hετ
+      exact hpair f.property g.property (Subtype.coe_ne_coe.2 hfg)) hε hετ
   rw [Fintype.card_coe, hF] at h
   linarith
 
@@ -445,9 +447,9 @@ theorem LearnsStateless.sqDimOneSided_mul_sq_le {D : PMF X}
 (`LearnsStateless.sqDimOneSided_mul_sq_le` and `sqDim_le_sqDimOneSided`). -/
 theorem LearnsStateless.sqDim_mul_sq_le {D : PMF X} {C : PACLearning.ConceptClass X Bool}
     {A : Algorithm X} {τ ε : ℝ} (hA : LearnsStateless A D C τ ε) {q : ℕ}
-    (hq : A.IsQueryBounded q) (hτ : 0 ≤ τ) (hε : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
+    (hq : A.IsQueryBounded q) (hε : 0 ≤ ε) (hετ : τ ≤ 1 - 2 * ε) :
     sqDim D C * τ ^ 2 ≤ 2 * q + 2 := by
-  have h := hA.sqDimOneSided_mul_sq_le hq hτ hε hετ
+  have h := hA.sqDimOneSided_mul_sq_le hq hε hετ
   cast_nlinarith [sqDim_le_sqDimOneSided D C, sq_nonneg τ]
 
 /-- **The one-sided statistical query dimension is polynomial in the statistical query
@@ -461,7 +463,8 @@ theorem sqDimOneSided_le (D : PMF X) (C : PACLearning.ConceptClass X Bool) :
   set d : ℝ := (sqDim D C : ℝ) with hd
   have hd0 : 0 ≤ d := Nat.cast_nonneg _
   have hd1 : 0 < d + 1 := by linarith
-  have h := (hA (1 / (3 * (d + 1)))).learnsStateless.sqDimOneSided_mul_sq_le hq (by positivity)
+  have h := (hA (1 / (3 * (d + 1))) (by positivity)).learnsStateless.sqDimOneSided_mul_sq_le
+    hq
     (by
       have : 1 / (2 * (d + 1)) ≤ 1 / 2 := by gcongr; linarith
       have : 0 ≤ 1 / (3 * (d + 1)) := by positivity
@@ -508,7 +511,7 @@ theorem tfae_polynomiallyBounded_sqDim {X : ℕ → Type} [∀ n, Fintype (X n)]
       (PolynomiallyBounded.const 4).mul hdim |>.add (PolynomiallyBounded.const 3), fun n => ?_⟩
     obtain ⟨A, hq, hcorr, hA⟩ := exists_learns_sqDim (D n) (C n)
     refine ⟨A, hq, hcorr, ?_⟩
-    have h := hA (1 / ((4 * sqDim (D n) (C n) + 3 : ℕ) + 1 : ℝ))
+    have h := hA (1 / ((4 * sqDim (D n) (C n) + 3 : ℕ) + 1 : ℝ)) (by positivity)
     have e : (1 / 2 - 1 / (2 * ((sqDim (D n) (C n) : ℝ) + 1)) +
         1 / ((4 * sqDim (D n) (C n) + 3 : ℕ) + 1 : ℝ)) =
         1 / 2 - 1 / ((4 * sqDim (D n) (C n) + 3 : ℕ) + 1 : ℝ) := by
@@ -530,12 +533,11 @@ theorem tfae_polynomiallyBounded_sqDim {X : ℕ → Type} [∀ n, Fintype (X n)]
     have hP1 : 1 ≤ P := le_add_of_nonneg_left (Nat.cast_nonneg _)
     -- Raise a negative error bound to `0`, which only weakens the guarantee.
     have hA' : LearnsStateless A (D n) (C n) (1 / P) (max (1 / 2 - 1 / P) 0) :=
-      fun c hc answer hanswer => (hA c hc answer hanswer).trans (le_max_left _ _)
-    have hτ : (0 : ℝ) ≤ 1 / P := by positivity
+      ⟨hA.1, fun c hc answer hanswer => (hA.2 c hc answer hanswer).trans (le_max_left _ _)⟩
     have hετ : 1 / P ≤ 1 - 2 * max (1 / 2 - 1 / P) 0 := by
       have : 1 / P ≤ 1 := div_le_one_of_le₀ hP1 (by linarith)
-      rcases max_cases (1 / 2 - 1 / P) 0 with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith
-    have hbound := hA'.sqDimOneSided_mul_sq_le hAq hτ (le_max_right _ _) hετ
+      rcases max_cases (1 / 2 - 1 / P) 0 with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> linarith [hA.1]
+    have hbound := hA'.sqDimOneSided_mul_sq_le hAq (le_max_right _ _) hετ
     rw [one_div_pow, mul_one_div, div_le_iff₀ (by positivity), hP] at hbound
     exact_mod_cast hbound
   tfae_have 2 → 1 := fun h => h.mono_of_le fun n => sqDim_le_sqDimOneSided (D n) (C n)
