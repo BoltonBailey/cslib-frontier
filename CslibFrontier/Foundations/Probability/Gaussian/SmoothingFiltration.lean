@@ -21,12 +21,12 @@ arbitrary rank, and it agrees with `dualSubmodule` on full-rank lattices
 
 Following Definitions 3.1, 3.4 and 3.6 of the second paper of `anthropics/formal-math/lattices`
 (*Approximate search SVP reduces to SIS and SIVP and, quantumly, to LWE and GapSVP*), a lattice `Λ`
-is smooth at width `s` relative to `ε` (`ZLattice.IsSmooth`) when every subgroup `W` of its dual
-has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing filtration of a
-lattice `L` (`ZLattice.smoothTerm`) is the supremum of the smooth subgroups of `L`, and the
-`i`-th smoothing minimum `𝔰_i(L)` (`ZLattice.smoothingMinimum`) is the least width at which
-`L_(s)` has rank at least `i`. Here the rank of a subgroup is the dimension of its real span
-(`ZLattice.spanRank`), which is its rank as a lattice when it is discrete.
+is smooth at positive width `s` relative to `ε` (`ZLattice.IsSmooth`) when every subgroup `W` of
+its dual has mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. The term `L_(s)` of the smoothing filtration
+of a lattice `L` (`ZLattice.smoothTerm`) is the supremum of the smooth subgroups of `L`, and the
+`i`-th smoothing minimum `𝔰_i(L)` (`ZLattice.smoothingMinimum`) is the infimum of positive
+widths for which `L_(s)` has rank at least `i`. The rank is the dimension of the real span
+(`ZLattice.spanRank`), which agrees with lattice rank for a discrete subgroup.
 
 The basic comparison with the successive minima goes through lines: a line `ℤ ∙ x` is smooth at
 every width `s ≥ η_ε(ℤ) · ‖x‖` (`ZLattice.isSmooth_span_singleton`), where `η_ε(ℤ)` is the
@@ -93,18 +93,26 @@ theorem spanDual_eq_dualSubmodule (L : Submodule ℤ E) [DiscreteTopology L] [Is
     spanDual L = LinearMap.BilinForm.dualSubmodule (innerₗ E) L := by
   rw [spanDual, IsZLattice.span_top, Submodule.restrictScalars_top, top_inf_eq]
 
-/-- `Λ` is smooth at width `s` relative to `ε`: every subgroup `W` of the dual of `Λ` inside its
-span has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. -/
+/-- `Λ` is smooth at positive width `s` relative to `ε`: every subgroup `W` of the dual of `Λ`
+inside its span has Gaussian mass `ρ_{1/s}(W) ≤ (1 + ε)^{rk W}`. -/
 @[expose] def IsSmooth (ε s : ℝ) (Λ : Submodule ℤ E) : Prop :=
-  ∀ W ≤ spanDual Λ, gaussianMass W (1 / s) 0 ≤ (1 + ε) ^ spanRank W
+  0 < s ∧ ∀ W ≤ spanDual Λ, gaussianMass W (1 / s) 0 ≤ (1 + ε) ^ spanRank W
 
 /-- The term `L_(s)` of the smoothing filtration: the supremum of the subgroups of `L` that are
 smooth at width `s` relative to `ε`. -/
 @[expose] noncomputable def smoothTerm (ε : ℝ) (L : Submodule ℤ E) (s : ℝ) : Submodule ℤ E :=
   sSup {Λ | Λ ≤ L ∧ IsSmooth ε s Λ}
 
-/-- The `i`-th smoothing minimum `𝔰_i(L)`: the least positive width at which the filtration term
-`L_(s)` has rank at least `i`. -/
+-- Nonpositive widths admit no smooth subgroup, so the filtration term is trivial.
+private example (ε : ℝ) (L : Submodule ℤ E) {s : ℝ} (hs : s ≤ 0) :
+    smoothTerm ε L s = ⊥ := by
+  apply le_bot_iff.mp
+  unfold smoothTerm
+  exact sSup_le fun _ h => (hs.not_gt h.2.1).elim
+
+/-- The `i`-th smoothing minimum is the infimum of positive widths at which `L_(s)` has
+rank at least `i`. It is zero for `i = 0` and also when no width qualifies, by the empty
+real infimum convention. Attainment is a separate question. -/
 @[expose] noncomputable def smoothingMinimum (ε : ℝ) (L : Submodule ℤ E) (i : ℕ) : ℝ :=
   sInf {s | 0 < s ∧ i ≤ spanRank (smoothTerm ε L s)}
 
@@ -141,8 +149,8 @@ private theorem eq_smul_of_mem_span_singleton {x w : E} (hx : x ≠ 0)
   have hx2 : ‖x‖ ^ 2 ≠ 0 := pow_ne_zero 2 (norm_ne_zero_iff.2 hx)
   rw [real_inner_smul_left, real_inner_self_eq_norm_sq, mul_div_cancel_right₀ c hx2]
 
-/-- Below the smoothing parameter of `ℤ`, the integer theta sum `∑ₖ exp(-π t² k²)` is at most
-`1 + ε`. -/
+/-- At or above the smoothing parameter of `ℤ`, the integer theta sum `∑ₖ exp(-π t² k²)`
+is at most `1 + ε`. -/
 private theorem tsum_gaussianWeight_int_le {ε t : ℝ} (hε : 0 < ε)
     (ht : smoothingParameter intLatticeReal ε ≤ t) :
     ∑' k : ℤ, gaussianWeight (1 / t) (k : ℝ) ≤ 1 + ε := by
@@ -162,6 +170,7 @@ theorem isSmooth_span_singleton {ε s : ℝ} (hε : 0 < ε) {x : E} (hx : x ≠ 
     IsSmooth ε s (Submodule.span ℤ {x}) := by
   have hxpos : 0 < ‖x‖ := norm_pos_iff.2 hx
   have ht : smoothingParameter intLatticeReal ε ≤ s / ‖x‖ := (le_div_iff₀ hxpos).2 hs
+  refine ⟨(mul_pos (smoothingParameter_pos intLatticeReal hε) hxpos).trans_le hs, ?_⟩
   intro W hW
   rcases eq_or_ne W ⊥ with rfl | hW0
   · rw [gaussianMass_bot]
@@ -228,7 +237,7 @@ theorem smoothTerm_eq_self {ε s : ℝ} (hε : 0 < ε) (hs : smoothingParameter 
   have hspos : 0 < s := (smoothingParameter_pos L hε).trans_le hs
   have : DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
     discreteTopology_dualSubmodule L
-  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl fun W hW ↦ ?_)
+  refine le_antisymm (smoothTerm_le ε L s) (le_smoothTerm le_rfl ⟨hspos, fun W hW ↦ ?_⟩)
   rcases eq_or_ne W ⊥ with rfl | hW0
   · rw [gaussianMass_bot]
     exact one_le_pow₀ (by linarith)
