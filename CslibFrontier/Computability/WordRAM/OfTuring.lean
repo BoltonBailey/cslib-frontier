@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Function
+public import CslibFrontier.Computability.WordRAM.RegisterDispatch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
@@ -279,11 +280,10 @@ end Exec
 /-! ## The simulator -/
 
 /-- Dispatch on the contents of register `reg`: run `body j` when it holds `j < N`, comparing it
-with the constants `N - 1, …, 0` loaded into `rTmp`. -/
-def dispatch (reg : Fin (regs k)) (body : ℕ → Code .additive (regs k)) :
-    ℕ → Code .additive (regs k)
-  | 0 => skip
-  | j + 1 => .seq (constC rTmp j) (.branch (.eq reg rTmp) (body j) (dispatch reg body j))
+with the constants `N - 1, …, 0` loaded into `rTmp` (`switch` with `skip` as the default). -/
+def dispatch (reg : Fin (regs k)) (body : ℕ → Code .additive (regs k)) (N : ℕ) :
+    Code .additive (regs k) :=
+  switch reg rTmp skip N fun j => body j
 
 /-- Read the input symbol and continue with `next` of it. -/
 def inputTree (next : Option Bool → Code .additive (regs k)) : Code .additive (regs k) :=
@@ -535,27 +535,6 @@ private theorem Sim.set_scratch {inp : List Bool} {x : Data (regs k)} {c : Cfg k
           pow := by wram_simp; exact h.pow
           tapes := h.tapes.set (by simp) v
           input := h.input }
-
-/-- Dispatch selects the body of the value held in the register. -/
-private theorem dispatch_spec {reg : Fin (regs k)} (hreg : reg ≠ rTmp)
-    {body : ℕ → Code .additive (regs k)}
-    {v T : ℕ} {y : Data (regs k)} :
-    ∀ {N : ℕ} {x : Data (regs k)}, x.regs reg = v → v < N → N ≤ 2 ^ w →
-      ExecWithin w (body v) (x.set rTmp v) y T →
-      ExecWithin w (dispatch reg body N) x y (T + 3 * N)
-  | 0, _, _, hvN, _, _ => absurd hvN (Nat.not_lt_zero v)
-  | N + 1, x, hv, hvN, hN, hbody => by
-    have hfit : Fits w N := by fits
-    by_cases h : v = N
-    · subst h
-      refine ((execWithin_const hfit).seq (ExecWithin.branch_pos ?_ hbody)).mono (by omega)
-      simp only [Cond.holds_eq]; wram_simp; exact hv
-    · have hset : (x.set rTmp N).set rTmp v = x.set rTmp v := by
-        ext <;> simp [Data.set, Function.update_idem]
-      have hrest := dispatch_spec hreg (N := N) (x := x.set rTmp N)
-        (by wram_simp; exact hv) (by omega) (by omega) (by rwa [hset])
-      refine ((execWithin_const hfit).seq (ExecWithin.branch_neg ?_ hrest)).mono (by omega)
-      simp only [Cond.holds_eq]; wram_simp; exact fun he => h (hv ▸ he)
 
 private theorem symCode_le (s : Option Bool) : symCode s ≤ 2 := by
   rcases s with _ | _ | _ <;> simp [symCode]
@@ -1027,7 +1006,7 @@ theorem stepCodeWith_spec {actCode : Action k Bool Q → Code .additive (regs k)
       htapes hcur hzero hone hact k le_rfl _
       (fun i hi => absurd i.isLt (by omega)) x₁ hx₁).imp fun y hy => ⟨hy.1.mono (by omega), hy.2⟩)
     hx'
-  refine ⟨y, (dispatch_spec (reg := rState) (by fin_index) (T := 13 * k + 14) (N := m) hv hlt hm
+  refine ⟨y, (switch_exec (reg := rState) (T := 13 * k + 14) (by fin_index) _ ⟨e q, hlt⟩ hv hm
     ?_).mono ?_, hS⟩
   · simp only [hlt, ↓reduceDIte, he]; exact hy
   · wram_omega

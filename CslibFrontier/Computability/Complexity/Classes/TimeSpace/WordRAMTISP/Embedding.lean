@@ -372,7 +372,7 @@ private theorem traceExec_dispatch_writes {k w : ℕ} {reg : Fin (regs k)}
     (hbody : ∀ j x y n ts, (∀ i : Fin k, x.regs (rAdr i) ∈ W) →
       TraceExec w (body j) x y n ts → Probe.writes ts ⊆ W) :
     ∀ N {x y : Data (regs k)} {n : ℕ} {ts : List Probe},
-      (∀ i : Fin k, x.regs (rAdr i) ∈ W) → TraceExec w (dispatch reg body N) x y n ts →
+      (∀ i : Fin k, x.regs (rAdr i) ∈ W) → TraceExec w (OfTuring.dispatch reg body N) x y n ts →
       Probe.writes ts ⊆ W
   | 0, _, _, _, _, _, h => by cases h with | op _ => simp [Op.probes, Probe.writes]
   | N + 1, x, y, n, ts, hx, h => by
@@ -397,6 +397,7 @@ private theorem traceExec_stepCode_writes {k m w n : ℕ} {Q : Type}
     {x y : Data (regs k)} {ts : List Probe} {W : Finset ℕ}
     (hx : ∀ i : Fin k, x.regs (rAdr i) ∈ W) (h : TraceExec w (stepCode δ e) x y n ts) :
     Probe.writes ts ⊆ W := by
+  unfold stepCode stepCodeWith at h
   refine traceExec_dispatch_writes (fun j x y n ts hx hj => ?_) m hx h
   split_ifs at hj with hjm
   · exact traceExec_inputTree_writes (fun a x y n ts hx ha =>

@@ -13639,6 +13639,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Dual
 public import CslibFrontier.Foundations.Geometry.CAT0.GridLawBlocks
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
 public import CslibFrontier.Algorithms.IntegerPower.Approximation
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshShapeLookup
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Phase
 public import CslibFrontier.Computability.Circuit.Quantum.PathNetworkPolyTime
