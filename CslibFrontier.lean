@@ -16314,6 +16314,7 @@ public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborFinal
 public import CslibFrontier.Crypto.Computational.BatchVerify.Scheme
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.Basic
+public import CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapTDH
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroBatchIOP
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.MinBound
 public import CslibFrontier.Foundations.Data.BitString.OrderedMoments

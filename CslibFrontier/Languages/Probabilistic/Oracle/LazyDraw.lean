@@ -37,8 +37,9 @@ Generic lazy-vs-eager single-draw pre-sampling rules for stateful PMF handlers r
 
 ## Main results
 
-* `Cslib.ProbOracleComp.runWith_presample`: lifting a single-step pre-sampling commutation to full
-  adaptive `ProbOracleComp` executions via `runWith`.
+* `Cslib.ProbOracleComp.runWith_presample_state`: lifting a single-step pre-sampling commutation to
+  full adaptive `ProbOracleComp` executions via `runWith`, retaining the final state.
+* `Cslib.ProbOracleComp.runWith_presample`: output-marginal specialization projecting `Prod.fst`.
 -/
 
 public section
@@ -69,6 +70,54 @@ theorem presampleRelate_fst_eq {State R : Type} {d₀ : PMF R} {read : State →
     simp only [h, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
     exact hm.1
 
+/-- Shared lazy-vs-eager single-draw pre-sampling rule for stateful PMF handlers, retaining the
+final state alongside the program's output. -/
+theorem runWith_presample_state {Query α State R : Type} {spec : Query → Type}
+    (step : PMF R → (q : Query) → StateT State PMF (spec q))
+    (dR : PMF R) (read : State → Option R) (s₀ : State) (h₀ : read s₀ = none)
+    (hstep : ∀ q s,
+      (step dR q s).bind (fun p => (presampleRelate dR read p.2).map (p.1, ·)) =
+      (presampleRelate dR read s).bind fun p =>
+        (step (PMF.pure p.2) q p.1).map fun (x : spec q × State) => (x.1, (x.2, p.2)))
+    (prog : ProbOracleComp spec α) :
+    ProbOracleComp.runWith (step dR) prog s₀ =
+      dR.bind fun r => ProbOracleComp.runWith (step (PMF.pure r)) prog s₀ := by
+  let f₂ : (q : Query) → StateT (State × R) PMF (spec q) :=
+    fun q p => (step (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2))
+  have hsim := runWith_simulation (step dR) f₂ (presampleRelate dR read) hstep prog s₀
+  have hproj := congrArg (PMF.map fun x : α × (State × R) => (x.1, x.2.1)) hsim
+  have hlhs :
+      ((ProbOracleComp.runWith (step dR) prog s₀).bind
+          fun p => (presampleRelate dR read p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1)) =
+        ProbOracleComp.runWith (step dR) prog s₀ := by
+    rw [PMF.map_bind]
+    have hinner : ∀ p : α × State,
+        ((presampleRelate dR read p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1)) = PMF.pure p := by
+      intro p
+      rw [PMF.map_comp, ← PMF.bind_pure_comp]
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure p) fun ⟨s', r⟩ hm => ?_).trans
+        (PMF.bind_const _ _)
+      simp [presampleRelate_fst_eq hm]
+    simp only [hinner, PMF.bind_pure]
+  rw [hlhs] at hproj
+  rw [hproj]
+  dsimp only [presampleRelate]
+  rw [h₀, PMF.bind_map, PMF.map_bind]
+  refine congrArg dR.bind (funext fun r => ?_)
+  exact ProbOracleComp.runWith_map_state_of_invariant f₂ (step (PMF.pure r)) Prod.fst
+    (fun p => p.2 = r)
+    (fun q p hp _ p' hm => by
+      rw [PMF.mem_support_map_iff] at hm
+      rcases hm with ⟨_, _, heq⟩
+      cases heq
+      exact hp)
+    (fun q ⟨s, r'⟩ hp => by
+      dsimp only at hp
+      subst hp
+      simp only [f₂, PMF.map_comp, Function.comp_def]
+      exact PMF.map_id _)
+    prog (s₀, r) rfl
+
 /-- Shared lazy-vs-eager single-draw pre-sampling rule for stateful PMF handlers. -/
 theorem runWith_presample {Query α State R : Type} {spec : Query → Type}
     (step : PMF R → (q : Query) → StateT State PMF (spec q))
@@ -80,26 +129,7 @@ theorem runWith_presample {Query α State R : Type} {spec : Query → Type}
     (prog : ProbOracleComp spec α) :
     (ProbOracleComp.runWith (step dR) prog s₀).map Prod.fst =
       dR.bind fun r => (ProbOracleComp.runWith (step (PMF.pure r)) prog s₀).map Prod.fst := by
-  let f₂ : (q : Query) → StateT (State × R) PMF (spec q) :=
-    fun q p => (step (PMF.pure p.2) q p.1).map fun x => (x.1, (x.2, p.2))
-  have h := runWith_map_fst_simulation_of_invariant (step dR) f₂ (presampleRelate dR read)
-    (fun _ => True) (fun _ _ _ _ _ _ => trivial) (fun q s _ => hstep q s) prog s₀ trivial
-  rw [h]
-  dsimp only [presampleRelate]
-  rw [h₀, PMF.bind_map]
-  refine congrArg dR.bind (funext fun r => ?_)
-  exact ProbOracleComp.runWith_map_fst_of_invariant f₂ (step (PMF.pure r)) Prod.fst
-    (fun p => p.2 = r)
-    (fun q p hp _ p' hm => by
-      rw [PMF.mem_support_map_iff] at hm
-      rcases hm with ⟨_, _, heq⟩
-      cases heq
-      exact hp)
-    (fun q p hp => by
-      subst hp
-      simp only [f₂, PMF.map_comp, Function.comp_def]
-      exact PMF.map_id _)
-    prog (s₀, r) rfl
+  rw [runWith_presample_state step dR read s₀ h₀ hstep prog, PMF.map_bind]
 
 /-- Single-step pre-sampling helper for a general transition `m` whose support leaves `read`
 invariant and whose switched handler commutes `r` out untouched. -/

@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Decodable
+import CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapTDH
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -32,6 +33,10 @@ exports from `GapCDH.Assumption` and `GapCDH.WordKEM`) through ordinary `import`
 * Certified uniform strict oracle-PPT KEM CCA distinguisher instantiation with
   `isOraclePPTOn_dhKEMToGapCDHWord`, the fair-coin bound `advantage_dhKEMCCAWordGame_le`, and
   `GapCDH.dhKEMROMINDCCA`.
+* One-More Gap Tweaked-Inversion DH (`OneMoreGapTDH`) concrete boundary witnesses on `d23`
+  (scalar/tweak field `ZMod 11`): `tweakEvalReply`/`tweakDDHPred` agreement and invalid-word
+  rejection, `sk + t = 0` abort, and `oneMoreGapTDHAccept` distinct-index/count/validity
+  boundaries.
 -/
 
 -- Regression client module exercising ordinary imports; exports no test fixtures.
@@ -184,5 +189,149 @@ example {setup : ℕ → PMF schnorrDecodableGroups.Desc}
     (hGap : schnorrDecodableGroups.GapCDH setup) :
     schnorrDecodableGroups.DHKEMROMINDCCA setup id :=
   hGap.dhKEMROMINDCCA ComputableInPolyTime.id'
+
+/-! ### One-More Gap Tweaked-Inversion DH (`OneMoreGapTDH`) boundary witnesses on `d23` -/
+
+section OneMoreGapTDH
+
+open Cslib.Crypto.OneMoreGapTDH
+
+private abbrev Scalar11 := ZMod (schnorrDecodableGroups.order d23)
+
+private abbrev g11 : schnorrDecodableGroups.Carrier d23 := schnorrDecodableGroups.generator d23
+
+private abbrev enc11 (k : Scalar11) : List Bool :=
+  schnorrDecodableGroups.encode d23 (k • g11)
+
+private theorem isElem_five_false : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
+  (schnorrDecodableGroups_isElem _).trans (by decide)
+
+-- With `sk = 2`, `t = 3` in `ZMod 11`, `sk + t = 5 ≠ 0` and `5 * 7 ≡ 2 (mod 11)`.
+-- `tweakEvalReply` returns `some (enc11 7)`, `tweakDDHPred` accepts `(2•g, 7•g)`, rejects
+-- `(2•g, 1•g)`, and both reject the out-of-subgroup word `(5 : ℕ).bits`.
+example :
+    tweakEvalReply schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (enc11 2) =
+      some (enc11 7) ∧
+    tweakDDHPred schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (enc11 2) (enc11 7) =
+      true ∧
+    tweakDDHPred schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (enc11 2) (enc11 1) =
+      false ∧
+    tweakEvalReply schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (5 : ℕ).bits = none ∧
+    tweakDDHPred schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (5 : ℕ).bits (enc11 7) =
+      false := by
+  have h5ne : (2 : Scalar11) + (3 : Scalar11) ≠ 0 := by decide
+  have hinv : ((2 : Scalar11) + (3 : Scalar11))⁻¹ * (2 : Scalar11) = (7 : Scalar11) :=
+    (inv_mul_eq_iff_eq_mul₀ h5ne).mpr (by decide)
+  have hneq : ((2 : Scalar11) + (3 : Scalar11)) • ((1 : Scalar11) • g11) ≠
+      (2 : Scalar11) • g11 := by
+    intro h
+    rw [smul_smul] at h
+    exact absurd (schnorrDecodableGroups.smul_generator_injective d23 h) (by decide)
+  have hrep :
+      tweakEvalReply schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11) (enc11 2) =
+        some (enc11 7) := by
+    rw [tweakEvalReply_encode, smul_smul, hinv, ite_eq_left_iff]
+    exact fun h => absurd h5ne h
+  refine ⟨hrep, ?_, ?_, ?_, ?_⟩
+  · exact (tweakEvalReply_eq_some_iff_tweakDDHPred schnorrDecodableGroups d23 2 3 _ _).mp hrep
+  · simp only [tweakDDHPred_encode, hneq, and_false, decide_false]
+  · exact tweakEvalReply_of_isElem_false 2 3 isElem_five_false
+  · have hnone := tweakEvalReply_of_isElem_false (d := d23) (2 : Scalar11) (3 : Scalar11)
+      isElem_five_false
+    cases h : tweakDDHPred schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+        (5 : ℕ).bits (enc11 7) with
+    | false => rfl
+    | true =>
+      have hsome :=
+        (tweakEvalReply_eq_some_iff_tweakDDHPred schnorrDecodableGroups d23 2 3 _ _).mpr h
+      rw [hnone] at hsome
+      cases hsome
+
+-- Zero-tweak abort on `ZMod 11` (`sk = 2`, `t = 9`, `sk + t = 0`): `tweakEvalReply = none`,
+-- `tweakDDHPred = false`, and `oneMoreGapTDHAccept = false` even at `evalCount 9 = 0`.
+example :
+    tweakEvalReply schnorrDecodableGroups d23 (2 : Scalar11) (9 : Scalar11) (enc11 1) = none ∧
+    tweakDDHPred schnorrDecodableGroups d23 (2 : Scalar11) (9 : Scalar11) (enc11 1) (enc11 1) =
+      false ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11)
+      { challenges := [(1 : Scalar11) • g11], evalCount := fun _ => 0 }
+      ⟨9, [⟨0, enc11 1⟩]⟩ = false := by
+  have h0 : (2 : Scalar11) + (9 : Scalar11) = 0 := by decide
+  refine ⟨tweakEvalReply_of_add_eq_zero h0 _, tweakDDHPred_of_add_eq_zero h0 _ _, ?_⟩
+  simp [oneMoreGapTDHAccept, h0]
+
+private def tdhStateEval1 : OneMoreGapTDH.State schnorrDecodableGroups d23 :=
+  { challenges := [(2 : Scalar11) • g11, (4 : Scalar11) • g11]
+    evalCount := Function.update (fun _ => 0) (3 : Scalar11) 1 }
+
+private def tdhStateEval2 : OneMoreGapTDH.State schnorrDecodableGroups d23 :=
+  { challenges := [(2 : Scalar11) • g11, (4 : Scalar11) • g11]
+    evalCount := Function.update (fun _ => 0) (3 : Scalar11) 2 }
+
+-- Acceptance boundaries on `ZMod 11` (`sk = 2`, `t* = 3`, `sk + t* = 5`, `5 * 7 ≡ 2`, `5 * 3 ≡ 4`):
+-- succeeds at `card = evalCount + 1`, fails on duplicate indices, too few solutions, invalid word
+-- `(5 : ℕ).bits`, and out-of-range challenge index `5`.
+example :
+    (distinctValidIndices schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges [⟨0, enc11 7⟩, ⟨1, enc11 3⟩]).card = 2 ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11) tdhStateEval1
+      ⟨3, [⟨0, enc11 7⟩, ⟨1, enc11 3⟩]⟩ = true ∧
+    (distinctValidIndices schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges [⟨0, enc11 7⟩, ⟨0, enc11 7⟩]).card = 1 ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11) tdhStateEval1
+      ⟨3, [⟨0, enc11 7⟩, ⟨0, enc11 7⟩]⟩ = false ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11) tdhStateEval1
+      ⟨3, [⟨0, enc11 7⟩]⟩ = false ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11) tdhStateEval2
+      ⟨3, [⟨0, enc11 7⟩, ⟨1, enc11 3⟩]⟩ = false ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11)
+      { challenges := tdhStateEval1.challenges, evalCount := fun _ => 0 }
+      ⟨3, [⟨0, enc11 7⟩, ⟨1, (5 : ℕ).bits⟩]⟩ = false ∧
+    oneMoreGapTDHAccept schnorrDecodableGroups d23 (2 : Scalar11)
+      { challenges := tdhStateEval1.challenges, evalCount := fun _ => 0 }
+      ⟨3, [⟨0, enc11 7⟩, ⟨5, enc11 3⟩]⟩ = false := by
+  have h5ne : (2 : Scalar11) + (3 : Scalar11) ≠ 0 := by decide
+  have hv0 : isValidSolution schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges ⟨0, enc11 7⟩ = true := by
+    rw [isValidSolution_eq_true_iff]
+    exact ⟨(2 : Scalar11) • g11, rfl, (7 : Scalar11) • g11,
+      schnorrDecodableGroups.decode_encode d23 ((7 : Scalar11) • g11),
+      by rw [smul_smul]; exact congrArg (· • g11) (by decide)⟩
+  have hv1 : isValidSolution schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges ⟨1, enc11 3⟩ = true := by
+    rw [isValidSolution_eq_true_iff]
+    exact ⟨(4 : Scalar11) • g11, rfl, (3 : Scalar11) • g11,
+      schnorrDecodableGroups.decode_encode d23 ((3 : Scalar11) • g11),
+      by rw [smul_smul]; exact congrArg (· • g11) (by decide)⟩
+  have hbadWord : isValidSolution schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges ⟨1, (5 : ℕ).bits⟩ = false := by
+    have hdec : schnorrDecodableGroups.decode d23 (5 : ℕ).bits = none :=
+      schnorrDecodableGroups.decode_eq_none_iff.mpr
+        ((schnorrDecodableGroups.isElem_eq_false_iff d23 _).mp isElem_five_false)
+    simp [isValidSolution, tdhStateEval1, hdec]
+  have hbadIdx : isValidSolution schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges ⟨5, enc11 3⟩ = false := by
+    simp [isValidSolution, tdhStateEval1]
+  have hcard2 : (distinctValidIndices schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges [⟨0, enc11 7⟩, ⟨1, enc11 3⟩]).card = 2 := by
+    simp [distinctValidIndices, hv0, hv1]
+  have hcard1Dup : (distinctValidIndices schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges [⟨0, enc11 7⟩, ⟨0, enc11 7⟩]).card = 1 := by
+    simp [distinctValidIndices, hv0]
+  have hcard1Single : (distinctValidIndices schnorrDecodableGroups d23 (2 : Scalar11) (3 : Scalar11)
+      tdhStateEval1.challenges [⟨0, enc11 7⟩]).card = 1 := by
+    simp [distinctValidIndices, hv0]
+  have hev1 : tdhStateEval1.evalCount (3 : Scalar11) = 1 := by simp [tdhStateEval1]
+  have hev2 : tdhStateEval2.evalCount (3 : Scalar11) = 2 := by simp [tdhStateEval2]
+  have hchEq : tdhStateEval2.challenges = tdhStateEval1.challenges := rfl
+  refine ⟨hcard2, ?_, hcard1Dup, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [oneMoreGapTDHAccept, h5ne, hv0, hv1, hcard2, hev1]
+  · simp [oneMoreGapTDHAccept, h5ne, hv0, hcard1Dup, hev1]
+  · simp [oneMoreGapTDHAccept, h5ne, hv0, hcard1Single, hev1]
+  · simp [oneMoreGapTDHAccept, hchEq, h5ne, hv0, hv1, hcard2, hev2]
+  · simp [oneMoreGapTDHAccept, hbadWord]
+  · simp [oneMoreGapTDHAccept, hbadIdx]
+
+end OneMoreGapTDH
 
 end CslibFrontierTests.Crypto.GapCDHDecodable
