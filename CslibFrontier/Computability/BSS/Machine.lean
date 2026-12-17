@@ -18,8 +18,9 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 Defines canonical uniform Blum–Shub–Smale register machines `Cslib.BSS.BSSMachine`
 ([BlumShubSmale1989; Burgisser2000]) parameterized by branch alphabet `β` (`EqBranch` or
 `PosBranch`), their exact depth-`≤ fuel` unrolling into intrinsically scoped `AlgTree`s, and the
-uniform and tree-based function/counting complexity classes `FP_BSS`, `FP_ADT_poly`, `SumFP_BSS`,
-and `SumFP_ADT_poly` together with their basic inclusions.
+uniform (`FP_BSS`, `SumFP_BSS`), polynomial-advice (`P_BSS_poly`, `FP_BSS_poly`, `SumFP_BSS_poly`),
+and polynomial-depth tree (`FP_ADT_poly`, `SumFP_ADT_poly`) complexity classes together with their
+basic inclusions and tree-extraction bridges.
 
 ## Main definitions
 
@@ -28,17 +29,22 @@ and `SumFP_ADT_poly` together with their basic inclusions.
 * `Cslib.BSS.BSSMachine.ReachIn`: exact-step non-halting reachability relation.
 * `Cslib.BSS.BSSMachine.unrollFrom`, `Cslib.BSS.BSSMachine.unroll`: depth-`≤ fuel` unrolling into
   an intrinsically scoped `AlgTree K (Fin n) (AlgArg K (Fin n)) β 0`.
-* `Cslib.BSS.FieldFuncFamily`, `Cslib.BSS.boolToField`, `Cslib.BSS.FP_BSS`,
-  `Cslib.BSS.FP_ADT_poly`, `Cslib.BSS.SumFP_BSS`, `Cslib.BSS.SumFP_ADT_poly`: uniform BSS and
+* `Cslib.BSS.FieldFuncFamily`, `Cslib.BSS.boolToField`, `Cslib.BSS.P_BSS_poly`,
+  `Cslib.BSS.FP_BSS`, `Cslib.BSS.FP_BSS_poly`, `Cslib.BSS.FP_ADT_poly`, `Cslib.BSS.SumFP_BSS`,
+  `Cslib.BSS.SumFP_BSS_poly`, `Cslib.BSS.SumFP_ADT_poly`: uniform BSS, polynomial-advice BSS, and
   polynomial-depth algebraic computation tree complexity classes.
 
 ## Main results
 
-* `Cslib.BSS.BSSMachine.depth_unroll_le`, `Cslib.BSS.BSSMachine.evalArg_unroll_of_halted`: exact
-  simulation of a `fuel`-step uniform BSS machine by a depth-`≤ fuel` `AlgTree`.
-* `Cslib.BSS.FP_BSS_subset_FP_ADT_poly`, `Cslib.BSS.FP_BSS_subset_SumFP_BSS`,
-  `Cslib.BSS.FP_ADT_poly_subset_SumFP_ADT_poly`, `Cslib.BSS.SumFP_BSS_subset_SumFP_ADT_poly`:
-  inclusions among uniform BSS and tree complexity classes.
+* `Cslib.BSS.BSSMachine.depth_unroll_le`, `Cslib.BSS.BSSMachine.evalArg_unroll_of_halted`,
+  `Cslib.BSS.FP_BSS_poly.exists_algTree`: exact simulation of uniform and advice-assisted BSS
+  machines by polynomial-depth `AlgTree`s.
+* `Cslib.BSS.P_BSS_poly_subset_ADT_poly`, `Cslib.BSS.FP_BSS_subset_FP_BSS_poly`,
+  `Cslib.BSS.FP_BSS_poly_subset_FP_ADT_poly`, `Cslib.BSS.FP_BSS_subset_FP_ADT_poly`,
+  `Cslib.BSS.FP_BSS_subset_SumFP_BSS`, `Cslib.BSS.FP_BSS_poly_subset_SumFP_BSS_poly`,
+  `Cslib.BSS.FP_ADT_poly_subset_SumFP_ADT_poly`, `Cslib.BSS.SumFP_BSS_subset_SumFP_BSS_poly`,
+  `Cslib.BSS.SumFP_BSS_poly_subset_SumFP_ADT_poly`, `Cslib.BSS.SumFP_BSS_subset_SumFP_ADT_poly`:
+  inclusions among uniform BSS, polynomial-advice BSS, and tree complexity classes.
 
 ## References
 
@@ -481,7 +487,120 @@ theorem BSSMachine.evalArg_unroll_of_halted {K : Type u} [Field K] {β : Type} [
     (fun k => by dsimp only [BSSMachine.initState]; split_ifs <;> rfl)
     y h
 
-/-! ### Uniform BSS complexity classes (`FP_BSS`, `SumFP_BSS`) and tree classes -/
+/-! ### Substituting fixed advice coordinates into unrolled `AlgTree`s -/
+
+/-- Substitute a fixed advice suffix `a : Fin m → K` as constants for the rightmost `m` inputs of
+a scoped `AlgArg`. -/
+private def AlgArg.fixRight {K : Type u} {n m k : ℕ} (a : Fin m → K) :
+    AlgArg K (Fin (n + m)) k → AlgArg K (Fin n) k
+  | .input i => Fin.addCases AlgArg.input (fun j => .const (a j)) i
+  | .const c => .const c
+  | .val j => .val j
+
+private theorem AlgArg.eval_fixRight {K : Type u} {n m k : ℕ} (x : Fin n → K) (a : Fin m → K)
+    (vals : Fin k → K) :
+    ∀ u : AlgArg K (Fin (n + m)) k, (u.fixRight a).eval x vals = u.eval (Fin.append x a) vals
+  | .input i => by
+    refine Fin.addCases (fun p => ?_) (fun q => ?_) i
+    · dsimp only [AlgArg.fixRight]
+      simp only [Fin.addCases_left, AlgArg.eval_input, Fin.append_left]
+    · dsimp only [AlgArg.fixRight]
+      simp only [Fin.addCases_right, AlgArg.eval_const, AlgArg.eval_input, Fin.append_right]
+  | .const _ => rfl
+  | .val _ => rfl
+
+/-- Substitute a fixed advice suffix `a : Fin m → K` as constants throughout an `AlgTree` and
+replace every leaf `out` with the continuation subtree `f out`. -/
+private def AlgTree.fixRightBind {K : Type u} {n m : ℕ} {α α' : ℕ → Type*} {β : Type}
+    (a : Fin m → K) (f : ∀ {k}, α k → AlgTree K (Fin n) α' β k) :
+    {k : ℕ} → AlgTree K (Fin (n + m)) α β k → AlgTree K (Fin n) α' β k
+  | _, .leaf out => f out
+  | _, .comp op u v next => .comp op (u.fixRight a) (v.fixRight a) (next.fixRightBind a f)
+  | _, .branch kind v yes no =>
+      .branch kind (v.fixRight a) (yes.fixRightBind a f) (no.fixRightBind a f)
+
+private theorem AlgTree.depth_fixRightBind_le {K : Type u} {n m c : ℕ} {α α' : ℕ → Type*}
+    {β : Type} (a : Fin m → K) (f : ∀ {k}, α k → AlgTree K (Fin n) α' β k)
+    (hf : ∀ {k} (out : α k), (f out).depth ≤ c) :
+    ∀ {k : ℕ} (T : AlgTree K (Fin (n + m)) α β k), (T.fixRightBind a f).depth ≤ T.depth + c
+  | _, .leaf out => by
+    dsimp only [AlgTree.fixRightBind]
+    simpa only [AlgTree.depth_leaf, zero_add] using hf out
+  | _, .comp _ _ _ next => by
+    dsimp only [AlgTree.fixRightBind]
+    simp only [AlgTree.depth_comp]
+    have ih := next.depth_fixRightBind_le a f hf
+    omega
+  | _, .branch _ _ yes no => by
+    dsimp only [AlgTree.fixRightBind]
+    simp only [AlgTree.depth_branch]
+    have ihy := yes.depth_fixRightBind_le a f hf
+    have ihn := no.depth_fixRightBind_le a f hf
+    omega
+
+private theorem AlgTree.runFrom_fixRightBind {K : Type u} [Field K] {n m : ℕ} {α α' : ℕ → Type*}
+    {β : Type} [BranchSem β K] (x : Fin n → K) (a : Fin m → K)
+    (f : ∀ {k}, α k → AlgTree K (Fin n) α' β k) :
+    ∀ {k : ℕ} (T : AlgTree K (Fin (n + m)) α β k) (vals : Fin k → K),
+      (T.fixRightBind a f).runFrom x vals =
+        (T.runFrom (Fin.append x a) vals).bind fun r => (f r.out).runFrom x r.vals
+  | _, .leaf out, vals => by
+    dsimp only [AlgTree.fixRightBind]
+    simp only [AlgTree.runFrom_leaf, Option.bind_some]
+  | _, .comp op u v next, vals => by
+    dsimp only [AlgTree.fixRightBind]
+    cases op with
+    | add =>
+      simp only [AlgTree.runFrom_comp_add, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+    | sub =>
+      simp only [AlgTree.runFrom_comp_sub, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+    | mul =>
+      simp only [AlgTree.runFrom_comp_mul, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+    | div =>
+      classical
+      simp only [AlgTree.runFrom_comp_div, AlgArg.eval_fixRight]
+      split_ifs
+      · rfl
+      · exact next.runFrom_fixRightBind x a f _
+  | _, .branch kind v yes no, vals => by
+    classical
+    dsimp only [AlgTree.fixRightBind]
+    simp only [AlgTree.runFrom_branch, AlgArg.eval_fixRight]
+    split_ifs
+    · exact yes.runFrom_fixRightBind x a f vals
+    · exact no.runFrom_fixRightBind x a f vals
+
+private theorem AlgTree.evalArg_fixRight {K : Type u} [Field K] {n m : ℕ} {β : Type}
+    [BranchSem β K] (T : AlgTree K (Fin (n + m)) (AlgArg K (Fin (n + m))) β 0)
+    (x : Fin n → K) (a : Fin m → K) :
+    (T.fixRightBind a (fun out => .leaf (out.fixRight a))).evalArg x =
+      T.evalArg (Fin.append x a) := by
+  simp only [AlgTree.evalArg, AlgTree.evalArgFrom,
+    T.runFrom_fixRightBind x a (fun out => .leaf (out.fixRight a)) Fin.elim0]
+  cases T.runFrom (Fin.append x a) Fin.elim0 with
+  | none => rfl
+  | some r =>
+    simp only [Option.bind_some, AlgTree.runFrom_leaf, Option.map_some, AlgArg.eval_fixRight]
+
+/-! ### BSS complexity classes (`P_BSS_poly`, `FP_BSS`, `SumFP_BSS`, `/poly`, and tree classes) -/
+
+/-- Nonuniform polynomial-time Blum–Shub–Smale decision class `P_K/poly` (polynomial-advice
+extension of the uniform BSS model [BlumShubSmale1989]; [Burgisser2000]): language families of
+polynomially bounded input dimension decided by a single uniform `BSSMachine K β` supplied with
+polynomial-length advice `a m : Fin (adv m) → K` appended to the input tape (so `idx 0` starts at
+`L.inputDim n + adv (L.inputDim n)`), halting within `T (L.inputDim n)` steps with `1` on
+`L.mem n` and `0` outside `L.mem n` (defaulting to `β = EqBranch` for `P_K/poly`, or
+`β = PosBranch` for `P_R^≤/poly`). -/
+@[expose, nolint defsWithUnderscore] def P_BSS_poly (K : Type u) [Field K]
+    (β : Type := EqBranch) [BranchSem β K] : Set (AlgLanguage K) :=
+  {L | PolynomiallyBounded L.inputDim ∧
+    ∃ (M : BSSMachine K β) (adv T : ℕ → ℕ) (a : ∀ m, Fin (adv m) → K),
+      PolynomiallyBounded adv ∧ PolynomiallyBounded T ∧
+      ∀ n (x : Fin (L.inputDim n) → K),
+        (x ∈ L.mem n →
+          M.run (T (L.inputDim n)) (Fin.append x (a (L.inputDim n))) = .halted 1) ∧
+        (x ∉ L.mem n →
+          M.run (T (L.inputDim n)) (Fin.append x (a (L.inputDim n))) = .halted 0)}
 
 /-- A family of scalar functions over a field `K`: at size parameter `n`, a function
 `(Fin (dim n) → K) → K`. -/
@@ -514,6 +633,21 @@ Burgisser2000]): families of polynomially bounded input dimension computed by a 
     ∃ (M : BSSMachine K β) (T : ℕ → ℕ), PolynomiallyBounded T ∧
       ∀ n (x : Fin (f.dim n) → K), M.run (T (f.dim n)) x = .halted (f.eval n x)}
 
+/-- Nonuniform polynomial-time Blum–Shub–Smale function class `FP_K/poly` (polynomial-advice
+extension of the uniform BSS model [BlumShubSmale1989]; [Burgisser2000]): families of polynomially
+bounded input dimension computed by a single uniform `BSSMachine K β` supplied with
+polynomial-length advice `a m : Fin (adv m) → K` appended to the input tape (so `idx 0` starts at
+`f.dim n + adv (f.dim n)`), halting within time `T (f.dim n)` polynomially bounded in the input
+dimension `f.dim n` (defaulting to `β = EqBranch` for `FP_K/poly`, or `β = PosBranch` for ordered
+`FP_R^≤/poly`). -/
+@[expose, nolint defsWithUnderscore] def FP_BSS_poly (K : Type u) [Field K]
+    (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
+  {f | PolynomiallyBounded f.dim ∧
+    ∃ (M : BSSMachine K β) (adv T : ℕ → ℕ) (a : ∀ m, Fin (adv m) → K),
+      PolynomiallyBounded adv ∧ PolynomiallyBounded T ∧
+      ∀ n (x : Fin (f.dim n) → K),
+        M.run (T (f.dim n)) (Fin.append x (a (f.dim n))) = .halted (f.eval n x)}
+
 /-- Index-parameterized polynomial-depth algebraic computation tree function class
 `FP_ADT_poly`: dimension-extensional families of polynomially bounded input dimension.
 The tree depth bound is polynomial in the family index `n`, while `FP_BSS` bounds time in
@@ -543,6 +677,25 @@ root-counting `#P_K` [Meer2000].) -/
           (∀ e, M.run (T (f.dim n)) (Fin.append x (boolToField e)) = .halted (v e)) ∧
           f.eval n x = ∑ e : Fin (w.eval (f.dim n)) → Bool, v e}
 
+/-- Nonuniform Boolean-sum counting class `∑·FP_K/poly` ([Burgisser2000], extending the uniform
+BSS model [BlumShubSmale1989]): families of the form
+`f n x = ∑_{e ∈ {0, 1}^{w.eval (f.dim n)}} M(x, e, a (f.dim n))` where `w : Polynomial ℕ` fixes a
+polynomial witness length in the input dimension `f.dim n`, `M` is a uniform `BSSMachine K β`
+supplied with polynomial-length advice `a m : Fin (adv m) → K` appended to the input tape (so
+`idx 0` starts at `f.dim n + w.eval (f.dim n) + adv (f.dim n)`), halting within time
+`T (f.dim n)` polynomially bounded in `f.dim n` (defaulting to `β = EqBranch` for `∑·FP_K/poly`,
+or `β = PosBranch` for ordered `∑·FP_R^≤/poly`). -/
+@[expose, nolint defsWithUnderscore] def SumFP_BSS_poly (K : Type u) [Field K]
+    (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
+  {f | PolynomiallyBounded f.dim ∧
+    ∃ (w : Polynomial ℕ) (M : BSSMachine K β) (adv T : ℕ → ℕ) (a : ∀ m, Fin (adv m) → K),
+      PolynomiallyBounded adv ∧ PolynomiallyBounded T ∧
+      ∀ n (x : Fin (f.dim n) → K),
+        ∃ v : (Fin (w.eval (f.dim n)) → Bool) → K,
+          (∀ e, M.run (T (f.dim n))
+              (Fin.append (Fin.append x (boolToField e)) (a (f.dim n))) = .halted (v e)) ∧
+          f.eval n x = ∑ e : Fin (w.eval (f.dim n)) → Bool, v e}
+
 /-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
 dimension-extensional families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)`.
 Witness length and depth are polynomial in the family index `n`, with
@@ -570,16 +723,85 @@ theorem sumFP_witness_of_eq {K : Type u} [Field K] {β : Type} [BranchSem β K]
       y = ∑ e : Fin k → Bool, v e :=
   hk ▸ h
 
+/-- Every family in `FP_BSS_poly K β` is computed at each index `n` by an algebraic computation
+tree of depth polynomially bounded in `f.dim n`, obtained by unrolling the advice-assisted
+`BSSMachine` and substituting the advice vector as constants. -/
+theorem FP_BSS_poly.exists_algTree {K : Type u} [Field K] {β : Type} [BranchSem β K]
+    {f : FieldFuncFamily K} (hf : f ∈ FP_BSS_poly K β) :
+    ∃ d : ℕ → ℕ, PolynomiallyBounded d ∧
+      ∀ n, ∃ T : AlgTree K (Fin (f.dim n)) (AlgArg K (Fin (f.dim n))) β 0,
+        T.depth ≤ d (f.dim n) ∧ ∀ x, T.evalArg x = some (f.eval n x) := by
+  rcases hf with ⟨_, M, adv, T, a, _, hT, hrun⟩
+  refine ⟨T, hT, fun n => ?_⟩
+  let tree := (M.unroll (f.dim n + adv (f.dim n)) (T (f.dim n))).fixRightBind
+    (a (f.dim n)) (fun out => .leaf (out.fixRight (a (f.dim n))))
+  refine ⟨tree, ?_, fun x => ?_⟩
+  · exact (AlgTree.depth_fixRightBind_le _ _ (fun _ => le_rfl) _).trans
+      (by simpa only [add_zero] using M.depth_unroll_le _ _)
+  · rw [AlgTree.evalArg_fixRight]
+    exact M.evalArg_unroll_of_halted (hrun n x)
+
+/-- Every language in `P_BSS_poly K β` lies in `ADT_poly K β`: unrolling the advice-assisted
+`BSSMachine`, substituting the advice suffix as constants, and dividing `1` by each leaf's
+`{0, 1}` output before `.leaf true` yields an `AlgTree` of depth `≤ T (L.inputDim n) + 1` that
+evaluates to `some true` on `L.mem n` and aborts (`none`) outside `L.mem n`, for any branch
+alphabet `β` (including branchless `β = Empty`). -/
+theorem P_BSS_poly_subset_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    P_BSS_poly K β ⊆ ADT_poly K β := by
+  classical
+  rintro L ⟨hdim, M, adv, T, a, _, hT, hdec⟩
+  refine ⟨hdim, fun n => T (L.inputDim n) + 1,
+    (hT.comp hdim).add (PolynomiallyBounded.const 1), fun n => ?_⟩
+  let leafDec : ∀ {k}, AlgArg K (Fin (L.inputDim n + adv (L.inputDim n))) k →
+      AlgTree K (Fin (L.inputDim n)) (fun _ => Bool) β k :=
+    fun out => .comp .div (.const 1) (out.fixRight (a (L.inputDim n))) (.leaf true)
+  let tree := (M.unroll (L.inputDim n + adv (L.inputDim n)) (T (L.inputDim n))).fixRightBind
+    (a (L.inputDim n)) leafDec
+  refine ⟨tree, ?_, fun x => ?_⟩
+  · exact (AlgTree.depth_fixRightBind_le _ _ (fun _ => le_rfl) _).trans
+      (Nat.add_le_add_right (M.depth_unroll_le _ _) 1)
+  · have heval (y : K)
+        (hy : M.run (T (L.inputDim n)) (Fin.append x (a (L.inputDim n))) = .halted y) :
+        tree.eval x = if y = 0 then none else some true := by
+      have hun := M.evalArg_unroll_of_halted hy
+      simp only [AlgTree.evalArg, AlgTree.evalArgFrom, Option.map_eq_some_iff] at hun
+      obtain ⟨r, hrun, hrval⟩ := hun
+      simp only [AlgTree.eval, AlgTree.evalFrom, tree,
+        AlgTree.runFrom_fixRightBind, hrun, Option.bind_some, leafDec, AlgTree.runFrom_comp_div,
+        AlgArg.eval_fixRight, hrval]
+      split_ifs
+      · rfl
+      · simp only [AlgTree.runFrom_leaf, Option.map_some]
+    by_cases hx : x ∈ L.mem n
+    · rw [AlgTree.Accepts, heval 1 ((hdec n x).1 hx), ite_eq_right one_ne_zero]
+      exact iff_of_true rfl hx
+    · rw [AlgTree.Accepts, heval 0 ((hdec n x).2 hx), ite_eq_left rfl]
+      exact iff_of_false (fun h => nomatch h) hx
+
+/-- Every uniform polynomial-time BSS function family lies in `FP_BSS_poly`. -/
+theorem FP_BSS_subset_FP_BSS_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    FP_BSS K β ⊆ FP_BSS_poly K β := by
+  rintro f ⟨hdim, M, T, hT, hrun⟩
+  exact ⟨hdim, M, fun _ => 0, T, fun _ => Fin.elim0, PolynomiallyBounded.const 0, hT,
+    fun n x => by
+      simpa only [Fin.append_right_nil x Fin.elim0 rfl, Fin.cast_refl, Function.comp_id] using
+        hrun n x⟩
+
+/-- Every nonuniform polynomial-time BSS function family lies in `FP_ADT_poly`. -/
+theorem FP_BSS_poly_subset_FP_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    FP_BSS_poly K β ⊆ FP_ADT_poly K β := by
+  intro f hf
+  obtain ⟨d, hd, htrees⟩ := FP_BSS_poly.exists_algTree hf
+  rcases hf with ⟨hdim, M, adv, T, a, _, _, hrun⟩
+  have hext : f.DimensionExtensional := by
+    refine ⟨fun m x => outputOrZero (M.run (T m) (Fin.append x (a m))), fun n x => ?_⟩
+    simp only [hrun, outputOrZero]
+  exact ⟨hdim, hext, fun n => d (f.dim n), hd.comp hdim, htrees⟩
+
 /-- Every uniform polynomial-time BSS function family lies in `FP_ADT_poly`. -/
 theorem FP_BSS_subset_FP_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
-    FP_BSS K β ⊆ FP_ADT_poly K β := by
-  rintro f ⟨hdim, M, T, hT, hrun⟩
-  have hext : f.DimensionExtensional := by
-    refine ⟨fun m x => outputOrZero (M.run (T m) x), fun n x => ?_⟩
-    simp only [hrun, outputOrZero]
-  exact ⟨hdim, hext, fun n => T (f.dim n), hT.comp hdim, fun n =>
-    ⟨M.unroll (f.dim n) (T (f.dim n)), M.depth_unroll_le _ _,
-      fun x => M.evalArg_unroll_of_halted (hrun n x)⟩⟩
+    FP_BSS K β ⊆ FP_ADT_poly K β :=
+  (FP_BSS_subset_FP_BSS_poly K).trans (FP_BSS_poly_subset_FP_ADT_poly K)
 
 /-- Every uniform polynomial-time BSS function family lies in `SumFP_BSS`. -/
 theorem FP_BSS_subset_SumFP_BSS (K : Type u) [Field K] {β : Type} [BranchSem β K] :
@@ -588,6 +810,16 @@ theorem FP_BSS_subset_SumFP_BSS (K : Type u) [Field K] {β : Type} [BranchSem β
   refine ⟨hdim, 0, M, T, hT, fun n x => sumFP_witness_of_eq Polynomial.eval_zero ?_⟩
   exact ⟨fun _ => f.eval n x,
     fun e => by simpa [Fin.append_right_nil x (boolToField e) rfl] using hrun n x, by simp⟩
+
+/-- Every nonuniform polynomial-time BSS function family lies in `SumFP_BSS_poly`. -/
+theorem FP_BSS_poly_subset_SumFP_BSS_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    FP_BSS_poly K β ⊆ SumFP_BSS_poly K β := by
+  rintro f ⟨hdim, M, adv, T, a, hadv, hT, hrun⟩
+  refine ⟨hdim, 0, M, adv, T, a, hadv, hT, fun n x => ?_⟩
+  rw [Polynomial.eval_zero]
+  exact ⟨fun _ => f.eval n x, fun e => by
+    simpa only [Fin.append_right_nil x (boolToField e) rfl, Fin.cast_refl, Function.comp_id] using
+      hrun n x, by simp⟩
 
 /-- Every polynomial-depth algebraic tree function family lies in `SumFP_ADT_poly`. -/
 theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
@@ -598,22 +830,42 @@ theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
   exact ⟨T, hTd, fun x => ⟨fun _ => f.eval n x,
     fun e => by simpa [Fin.append_right_nil x (boolToField e) rfl] using hTev x, by simp⟩⟩
 
-/-- Every `SumFP_BSS` family lies in `SumFP_ADT_poly`. -/
-theorem SumFP_BSS_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
-    [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_ADT_poly K β := by
+/-- Every `SumFP_BSS` family lies in `SumFP_BSS_poly`. -/
+theorem SumFP_BSS_subset_SumFP_BSS_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
+    SumFP_BSS K β ⊆ SumFP_BSS_poly K β := by
   rintro f ⟨hdim, w, M, T, hT, hsum⟩
+  refine ⟨hdim, w, M, fun _ => 0, T, fun _ => Fin.elim0, PolynomiallyBounded.const 0, hT,
+    fun n x => ?_⟩
+  obtain ⟨v, hv, hfeq⟩ := hsum n x
+  exact ⟨v, fun e => by
+    simpa only [Fin.append_right_nil _ Fin.elim0 rfl, Fin.cast_refl, Function.comp_id] using hv e,
+    hfeq⟩
+
+/-- Every `SumFP_BSS_poly` family lies in `SumFP_ADT_poly`. -/
+theorem SumFP_BSS_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
+    [BranchSem β K] : SumFP_BSS_poly K β ⊆ SumFP_ADT_poly K β := by
+  rintro f ⟨hdim, w, M, adv, T, a, _, hT, hsum⟩
   have hext : f.DimensionExtensional := by
     refine ⟨fun m x => ∑ e : Fin (w.eval m) → Bool,
-      outputOrZero (M.run (T m) (Fin.append x (boolToField e))), fun n x => ?_⟩
+      outputOrZero (M.run (T m) (Fin.append (Fin.append x (boolToField e)) (a m))), fun n x => ?_⟩
     obtain ⟨v, hv, heq⟩ := hsum n x
     rw [heq]
-    apply Finset.sum_congr rfl
-    intro e _
-    simp only [hv, outputOrZero]
+    exact Finset.sum_congr rfl fun e _ => by simp only [hv, outputOrZero]
   refine ⟨hdim, hext, fun n => w.eval (f.dim n), fun n => T (f.dim n),
-    (PolynomiallyBounded.polynomial_eval w).comp hdim, hT.comp hdim, fun n =>
-    ⟨M.unroll (f.dim n + w.eval (f.dim n)) (T (f.dim n)), M.depth_unroll_le _ _, fun x => ?_⟩⟩
+    (PolynomiallyBounded.polynomial_eval w).comp hdim, hT.comp hdim, fun n => ?_⟩
+  let tree := (M.unroll (f.dim n + w.eval (f.dim n) + adv (f.dim n)) (T (f.dim n))).fixRightBind
+    (a (f.dim n)) (fun out => .leaf (out.fixRight (a (f.dim n))))
+  refine ⟨tree,
+    (AlgTree.depth_fixRightBind_le _ _ (fun _ => le_rfl) _).trans
+      (by simpa only [add_zero] using M.depth_unroll_le _ _), fun x => ?_⟩
   obtain ⟨v, hv, hfeq⟩ := hsum n x
-  exact ⟨v, fun e => M.evalArg_unroll_of_halted (hv e), hfeq⟩
+  exact ⟨v, fun e => by
+    rw [AlgTree.evalArg_fixRight]
+    exact M.evalArg_unroll_of_halted (hv e), hfeq⟩
+
+/-- Every `SumFP_BSS` family lies in `SumFP_ADT_poly`. -/
+theorem SumFP_BSS_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
+    [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_ADT_poly K β :=
+  (SumFP_BSS_subset_SumFP_BSS_poly K).trans (SumFP_BSS_poly_subset_SumFP_ADT_poly K)
 
 end Cslib.BSS

@@ -44,9 +44,10 @@ ring-hom-parameterized symbolic trace `lexTraceMod`, rational extraction
   unified ring-hom-parameterized symbolic rational trace along the lexicographic-sign path.
 * `Cslib.BSS.BSSMachine.toOrdBSSMachine`: 5-slot compilation of equality-branching `BSSMachine`s
   into `OrdBSSMachine`s.
-* `Cslib.BSS.FP_OrdBSS`, `Cslib.BSS.FP_OrdADT_poly`, `Cslib.BSS.SumFP_OrdBSS`,
-  `Cslib.BSS.SumFP_OrdADT_poly`: ordered specializations (`PosBranch`) of uniform BSS and
-  polynomial-depth algebraic tree classes.
+* `Cslib.BSS.FP_OrdBSS`, `Cslib.BSS.FP_OrdBSS_poly`, `Cslib.BSS.FP_OrdADT_poly`,
+  `Cslib.BSS.SumFP_OrdBSS`, `Cslib.BSS.SumFP_OrdBSS_poly`, `Cslib.BSS.SumFP_OrdADT_poly`: ordered
+  specializations (`PosBranch`) of uniform BSS, polynomial-advice BSS, and polynomial-depth
+  algebraic tree classes.
 
 ## Main results
 
@@ -59,6 +60,9 @@ ring-hom-parameterized symbolic trace `lexTraceMod`, rational extraction
   soundness, synthesis, and division-free degree bounds.
 * `Cslib.BSS.OrdAlgTree.exists_rational_repr`: lex-sign path rational extraction with `HasCircuit`
   size `≤ 5 * T.depth + 3`.
+* `Cslib.BSS.FP_BSS_subset_FP_OrdBSS`, `Cslib.BSS.FP_BSS_poly_subset_FP_OrdBSS_poly`,
+  `Cslib.BSS.SumFP_BSS_subset_SumFP_OrdBSS`, `Cslib.BSS.SumFP_BSS_poly_subset_SumFP_OrdBSS_poly`:
+  equality-branching to ordered-branching class inclusions.
 * `Cslib.BSS.permFamily_mem_SumFP_OrdBSS`, `Cslib.BSS.hcFamily_mem_SumFP_OrdBSS`: explicit uniform
   ordered BSS membership of `permFamily R` and `hcFamily R` in `SumFP_OrdBSS R`.
 
@@ -1116,6 +1120,11 @@ Burgisser2000], specialization of `FP_BSS R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev FP_OrdBSS (R : Type u) [Field R] [LinearOrder R] :=
   FP_BSS R PosBranch
 
+/-- Nonuniform ordered polynomial-time BSS function class `FP_R^≤/poly` ([BlumShubSmale1989;
+Burgisser2000], specialization of `FP_BSS_poly R PosBranch`). -/
+@[nolint defsWithUnderscore] abbrev FP_OrdBSS_poly (R : Type u) [Field R] [LinearOrder R] :=
+  FP_BSS_poly R PosBranch
+
 /-- Ordered polynomial-depth algebraic tree function class `FP_OrdADT_poly` (specialization
 of `FP_ADT_poly R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev FP_OrdADT_poly (R : Type u) [Field R] [LinearOrder R] :=
@@ -1125,6 +1134,11 @@ of `FP_ADT_poly R PosBranch`). -/
 specialization of `SumFP_BSS R PosBranch`). -/
 @[nolint defsWithUnderscore] abbrev SumFP_OrdBSS (R : Type u) [Field R] [LinearOrder R] :=
   SumFP_BSS R PosBranch
+
+/-- Nonuniform ordered Boolean-sum counting class `∑·FP_R^≤/poly` ([Burgisser2000],
+specialization of `SumFP_BSS_poly R PosBranch`). -/
+@[nolint defsWithUnderscore] abbrev SumFP_OrdBSS_poly (R : Type u) [Field R] [LinearOrder R] :=
+  SumFP_BSS_poly R PosBranch
 
 /-- Ordered polynomial-depth algebraic tree Boolean-sum class `SumFP_OrdADT_poly`
 (specialization of `SumFP_ADT_poly R PosBranch`). -/
@@ -1140,10 +1154,24 @@ theorem FP_BSS_subset_FP_OrdBSS : FP_BSS R ⊆ FP_OrdBSS R := by
   exact ⟨hdim, M.toOrdBSSMachine, fun m => 5 * T m, (PolynomiallyBounded.const 5).mul hT,
     fun n x => M.toOrdBSSMachine_run_of_halted (hrun n x)⟩
 
+/-- Every equality-branching `FP_BSS_poly` family lies in `FP_OrdBSS_poly`. -/
+theorem FP_BSS_poly_subset_FP_OrdBSS_poly : FP_BSS_poly R ⊆ FP_OrdBSS_poly R := by
+  rintro f ⟨hdim, M, adv, T, a, hadv, hT, hrun⟩
+  exact ⟨hdim, M.toOrdBSSMachine, adv, fun m => 5 * T m, a, hadv,
+    (PolynomiallyBounded.const 5).mul hT, fun n x => M.toOrdBSSMachine_run_of_halted (hrun n x)⟩
+
 theorem SumFP_BSS_subset_SumFP_OrdBSS : SumFP_BSS R ⊆ SumFP_OrdBSS R := by
   rintro f ⟨hdim, w, M, T, hT, hsum⟩
   refine ⟨hdim, w, M.toOrdBSSMachine, fun m => 5 * T m, (PolynomiallyBounded.const 5).mul hT,
     fun n x => ?_⟩
+  obtain ⟨v, hv, hfeq⟩ := hsum n x
+  exact ⟨v, fun e => M.toOrdBSSMachine_run_of_halted (hv e), hfeq⟩
+
+/-- Every equality-branching `SumFP_BSS_poly` family lies in `SumFP_OrdBSS_poly`. -/
+theorem SumFP_BSS_poly_subset_SumFP_OrdBSS_poly : SumFP_BSS_poly R ⊆ SumFP_OrdBSS_poly R := by
+  rintro f ⟨hdim, w, M, adv, T, a, hadv, hT, hsum⟩
+  refine ⟨hdim, w, M.toOrdBSSMachine, adv, fun m => 5 * T m, a, hadv,
+    (PolynomiallyBounded.const 5).mul hT, fun n x => ?_⟩
   obtain ⟨v, hv, hfeq⟩ := hsum n x
   exact ⟨v, fun e => M.toOrdBSSMachine_run_of_halted (hv e), hfeq⟩
 

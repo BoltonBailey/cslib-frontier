@@ -26,8 +26,8 @@ hierarchy ([BlumShubSmale1989; Burgisser2000; Meer2000; Strassen1973b]):
   prime predicates, simultaneous circuit `Synthesis`, division-free degree bounds, and generic-path
   / Schwartz–Zippel rational extraction.
 * `CslibFrontier.Computability.BSS.Machine`: canonical uniform `BSSMachine`, depth-`≤ fuel`
-  unrolling into `AlgTree`, and complexity classes `FP_BSS`, `FP_ADT_poly`, `SumFP_BSS`, and
-  `SumFP_ADT_poly`.
+  unrolling into `AlgTree`, and complexity classes `P_BSS_poly`, `FP_BSS`, `FP_BSS_poly`,
+  `FP_ADT_poly`, `SumFP_BSS`, `SumFP_BSS_poly`, and `SumFP_ADT_poly`.
 * `CslibFrontier.Computability.BSS.SumFP`: explicit uniform `O(n²)` BSS machines placing
   `permFamily K` and `hcFamily K` in `SumFP_BSS K`.
 
