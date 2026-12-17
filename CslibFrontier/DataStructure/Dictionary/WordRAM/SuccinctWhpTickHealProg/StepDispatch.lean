@@ -210,7 +210,8 @@ theorem realizes_whpStepPureGen :
             exact ⟨c, U, V, w, n_max, ⟨hc_pos, hw, rfl, hsm_lt, hnU, hU, hV, hfit_sp⟩, rfl⟩)
        | fast fs =>
          obtain ⟨hth, hseed, hfs_rep⟩ := hrep
-         have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.2.1
+         have hm1 : s.mem base = 1 := by
+           simpa only [hdrMode, Nat.add_zero] using hfs_rep.header.mode
          first
          | (exfalso; omega)
          | (have henv_lg : WhpLargeEnv c U V w n_max w base :=
@@ -308,7 +309,7 @@ theorem whpStepPureGenProg_spec {c U V w n_max base : ℕ}
   | fast fs =>
     obtain ⟨hth, hseed, hfs_rep⟩ := hrep
     have hsp_eq : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hth.not_gt
-    have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.2.1
+    have hm1 : s.mem base = 1 := by simpa only [hdrMode, Nat.add_zero] using hfs_rep.header.mode
     have henv_lg : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit_sp⟩
     obtain ⟨hfs_mc, hfs_vp, hfs_m⟩ := fastStepPureGenProg_spec henv_lg hseed hfs_rep hv hval_op
     dsimp only [whpStepPure]

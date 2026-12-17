@@ -186,10 +186,9 @@ example :
   decide +kernel
 
 -- Full reachable 2-round asynchronous trace on `Fin 6, t = 1` (`5 * 1 < 6`):
--- Correct processes `0..4` have inputs `0, 0, 1/2, 1, 1`; faulty process `5` equivocates (`-50` to
--- `0, 1` and `+50` to `2, 3, 4` in both rounds, plus duplicate replay flooding). Processes `0, 1`
--- hear from `{0, 1, 2, 3, 5}` (omitting slow `4`) while `2, 3, 4` hear from `{1, 2, 3, 4, 5}`
--- (omitting slow `0`), and `4` buffers round-1 messages before finishing round 0.
+-- Correct processes `0..4` have inputs `0, 0, 1/2, 1, 1`. Faulty process `5` equivocates.
+-- In both rounds `0, 1` omit `4` and `2, 3` omit `0`. Process `4` omits `0` in round 0 but
+-- receives the entire round-1 quorum from `{0, 1, 2, 3, 5}` before it completes round 0.
 private def asyncInp6 : Fin 6 → ℚ
   | 0 => 0
   | 1 => 0

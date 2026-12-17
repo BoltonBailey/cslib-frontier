@@ -86,7 +86,7 @@ private theorem realizes_stage1EnterStage2 :
   obtain ⟨hd_st, hd_res, _, _⟩ := readDirtyBucketGenProg_spec henv hdc0 hrep (s := s)
   obtain ⟨_, hr_res, _, _⟩ := readRebSliceIdxGenProg_spec henv hb0 hrep (s := s)
   refine ⟨⟨henv.fits_const (by decide), ⟨c, U, V, w, n_max, henv, rfl⟩,
-    wp_large_qEpoch hth ▸ hdc0.trans_le hrep.1⟩, ?_⟩
+    wp_large_qEpoch hth ▸ hdc0.trans_le hrep.header.dirtyCount_le⟩, ?_⟩
   dsimp only
   rw [hd_st, hd_res]
   refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩, wp_large_M hth ▸ hb0⟩, ?_⟩

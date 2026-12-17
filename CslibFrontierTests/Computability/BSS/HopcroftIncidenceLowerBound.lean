@@ -172,7 +172,7 @@ theorem signCoverCertifiedOrdAlgTree_one_one_witness :
       leaf_covers := fun _ _ _ _ i j =>
         ⟨⟨Finset.univ, Finset.univ⟩, List.mem_singleton.mpr rfl,
           Finset.mem_univ i, Finset.mem_univ j⟩
-      leaf_monochromatic := fun P H π hpath r hr => by
+      input_monochromatic := fun P H π hpath r hr => by
         have hr_eq : r = ⟨Finset.univ, Finset.univ⟩ := List.mem_singleton.mp hr
         subst hr_eq
         rw [htrace P H] at hpath

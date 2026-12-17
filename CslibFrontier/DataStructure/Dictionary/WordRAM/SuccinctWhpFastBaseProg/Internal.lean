@@ -135,19 +135,7 @@ theorem bktMeta_congr_of_readPacked {base c U V w n_max b : ℕ} {fs : FastState
     (h9 : ∀ k < 10,
       readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₂ (16 * b + k) =
         readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₁ (16 * b + k))
-    (hm :
-      let bm := offBktMeta c U V w n_max
-      let g := globalPtrBits n_max
-      readPacked (base + bm) g w mem₁ (16 * b + 0) = fs.bktCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 1) = fs.bktSalt b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 2) = fs.liveRole b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 3) = fs.liveInsCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 4) = fs.overmarsRole b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 5) = fs.overmarsActive b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 6) = fs.overmarsCursor b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 7) = fs.overmarsInsCount b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 8) = fs.rebDoneFlag b ∧
-      readPacked (base + bm) g w mem₁ (16 * b + 9) = fs.rebQueued b) :
+    (hm : FastBucketRep base c U V w n_max fs mem₁ b) :
     let bm := offBktMeta c U V w n_max
     let g := globalPtrBits n_max
     readPacked (base + bm) g w mem₂ (16 * b + 0) = fs.bktCount b ∧
@@ -160,16 +148,16 @@ theorem bktMeta_congr_of_readPacked {base c U V w n_max b : ℕ} {fs : FastState
     readPacked (base + bm) g w mem₂ (16 * b + 7) = fs.overmarsInsCount b ∧
     readPacked (base + bm) g w mem₂ (16 * b + 8) = fs.rebDoneFlag b ∧
     readPacked (base + bm) g w mem₂ (16 * b + 9) = fs.rebQueued b :=
-  ⟨(h9 0 (by decide)).trans hm.1,
-    (h9 1 (by decide)).trans hm.2.1,
-    (h9 2 (by decide)).trans hm.2.2.1,
-    (h9 3 (by decide)).trans hm.2.2.2.1,
-    (h9 4 (by decide)).trans hm.2.2.2.2.1,
-    (h9 5 (by decide)).trans hm.2.2.2.2.2.1,
-    (h9 6 (by decide)).trans hm.2.2.2.2.2.2.1,
-    (h9 7 (by decide)).trans hm.2.2.2.2.2.2.2.1,
-    (h9 8 (by decide)).trans hm.2.2.2.2.2.2.2.2.1,
-    (h9 9 (by decide)).trans hm.2.2.2.2.2.2.2.2.2⟩
+  ⟨(h9 0 (by decide)).trans hm.bktCount,
+    (h9 1 (by decide)).trans hm.bktSalt,
+    (h9 2 (by decide)).trans hm.liveRole,
+    (h9 3 (by decide)).trans hm.liveInsCount,
+    (h9 4 (by decide)).trans hm.overmarsRole,
+    (h9 5 (by decide)).trans hm.overmarsActive,
+    (h9 6 (by decide)).trans hm.overmarsCursor,
+    (h9 7 (by decide)).trans hm.overmarsInsCount,
+    (h9 8 (by decide)).trans hm.rebDoneFlag,
+    (h9 9 (by decide)).trans hm.rebQueued⟩
 
 /-- `BufTrieMemRep` invariance when headers `12..15` and `[offTrieChild0, largeSpaceWhp)` are
 unchanged (or `offTrieItems0` is only modified at indices `≥ 3 * qEpochWhp`). -/
@@ -305,9 +293,9 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
   have hseed' : SeedWhpMemRep base c U w n_max θ s'.mem :=
     hseed.congr_hash hw fun a ha1 ha2 =>
       (hfence a (Or.inr (Or.inl ⟨by dsimp [offHashBkt] at ha1; omega, ha2⟩))).symm
-  have hslices0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf0 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have hbuf1 := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have hslices0 := hrep.arrays.slices
+  have hbuf0 := hrep.arrays.buf0
+  have hbuf1 := hrep.arrays.buf1
   have hbuf_c : ∀ ep, ep = 0 ∨ ep = 1 →
       BufTrieMemRep base c U V w n_max ep (fs.buf ep) s.mem →
       BufTrieMemRep base c U V w n_max ep (fs'.buf ep) s'.mem := fun ep hep htr => by
@@ -317,9 +305,11 @@ theorem fastStep_nonSliceNonBuf {base c U V w n_max : ℕ} {θ : SeedWhp c U n_m
       (fun a ha1 ha2 => hfence a (Or.inr (Or.inr (Or.inl ⟨by omega, ha2⟩))))
       hit0 (fun a ha1 _ => hfence a (Or.inr (Or.inr (Or.inr ha1)))) htr
   rcases hhdrs with ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11⟩
-  refine ⟨hfr, hseed', ⟨hdc_le, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11,
-    hqv, hloc, hbmeta, hbptr, hpool, fun sIdx hsIdx => ?_,
-    hbuf_c 0 (Or.inl rfl) hbuf0, hbuf_c 1 (Or.inr rfl) hbuf1, hdirty⟩, hout⟩
+  refine ⟨hfr, hseed', ⟨⟨hdc_le, m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11⟩,
+    fun b hb => ?_, ⟨hqv, hloc, hbptr, hpool, fun sIdx hsIdx => ?_,
+      hbuf_c 0 (Or.inl rfl) hbuf0, hbuf_c 1 (Or.inr rfl) hbuf1, hdirty⟩⟩, hout⟩
+  · obtain ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ := hbmeta b hb
+    exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
   rw [hsl_eq]
   have hrole_lt : sIdx % 3 < 3 := Nat.mod_lt _ (by decide)
   exact bTreeSliceMemRep_congr hw hsIdx
@@ -425,8 +415,8 @@ theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
       houtW a (by rcases hbm_disj with h1 | h2 <;> omega)
   have hhdr_eq : ∀ h < 16, m' (base + h) = s.mem (base + h) :=
     fun h _ => houtW (base + h) (Or.inl (by omega))
-  obtain ⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    hqv0, hloc0, hbmeta0, hbptr0, hpool0, -, -, -, hdirty0⟩ := id hrep
+  obtain ⟨⟨hdc_le0, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta0, ⟨hqv0, hloc0, hbptr0, hpool0, -, -, -, hdirty0⟩⟩ := id hrep
   have hdc_e : fs'.dirtyCount = fs.dirtyCount := (congrArg FastState.dirtyCount hfs : _)
   have hquot' := readPacked_writePacked_disj_or_1d hw hidxW (fun i hi => (hqv0 i hi).1) hquot
   have hval' := readPacked_writePacked_disj_or_1d hw hidxW (fun i hi => (hqv0 i hi).2) hval
@@ -454,7 +444,8 @@ theorem fastStep_pureArray {base c U V w n_max offW NW kW idxW valW : ℕ}
         (congrArg FastState.overmarsRole hfs : _), (congrArg FastState.overmarsActive hfs : _),
         (congrArg FastState.overmarsCursor hfs : _), (congrArg FastState.overmarsInsCount hfs : _),
         (congrArg FastState.rebDoneFlag hfs : _), (congrArg FastState.rebQueued hfs : _)]
-      exact bktMeta_congr_of_readPacked (fun k hk => hbm_all _ (by omega)) (hbmeta0 b hb))
+      exact bktMeta_congr_of_readPacked (fs := fs) (fun k hk => hbm_all _ (by omega))
+        (hbmeta0 b hb))
     (readPacked_writePacked_disj_or_2d hw hidxW hbptr0 hbptr)
     (fun j hj => ⟨hfree' j hj, hown' j hj⟩)
     (fun j hj => by

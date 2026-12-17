@@ -169,6 +169,13 @@ steps. -/
 def Reachable (sys : ProgressSystem P) (s : sys.State) : Prop :=
   sys.lts.CanReach sys.init s
 
+/-- Client-side nonvacuity condition for the conditional progress guarantees. All processes
+start idle and any idle process in a reachable state may start an operation. -/
+@[expose]
+def AcceptsInvocations (sys : ProgressSystem P) : Prop :=
+  (∀ p, ¬ sys.Active sys.init p) ∧
+    ∀ s, sys.Reachable s → ∀ p, ¬ sys.Active s p → ∃ s', sys.Invoke s p s'
+
 theorem Reachable.init (sys : ProgressSystem P) : sys.Reachable sys.init :=
   LTS.CanReach.refl sys.lts sys.init
 

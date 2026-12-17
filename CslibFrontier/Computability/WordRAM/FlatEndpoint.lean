@@ -110,9 +110,10 @@ theorem ExecWithin.prefix_bounds_program_init {B : Basis} {r w W P T k : ℕ} {c
 
 /-- Certificate that a width-independent structured program `code` halts from `State.init (inp a)`
 at minimum width `wMin a` within `time a` instructions in a state satisfying `post a`, with
-minimum-width word universe `2 ^ wMin a` bounded by `wordEnv a`. -/
+minimum-width word universe `2 ^ wMin a` bounded by `wordEnv a`. Compilation clients choose
+the output register. The postcondition must establish any claim about its contents. -/
 structure FlatEndpoint {B : Basis} {r : ℕ} {α : Type*}
-    (code : Code B r) (out : Fin r) (wMin wordEnv : α → ℕ)
+    (code : Code B r) (wMin wordEnv : α → ℕ)
     (inp : α → List ℕ) (time : α → ℕ) (post : α → Data r → Prop) : Prop where
   /-- The structured program never inspects the physical word width. -/
   not_readsWidth : ¬code.ReadsWidth
@@ -125,24 +126,24 @@ structure FlatEndpoint {B : Basis} {r : ℕ} {α : Type*}
 
 namespace FlatEndpoint
 
-variable {B : Basis} {r : ℕ} {α : Type*} {code : Code B r} {out : Fin r}
+variable {B : Basis} {r : ℕ} {α : Type*} {code : Code B r}
   {wMin wordEnv : α → ℕ} {inp : α → List ℕ} {time : α → ℕ} {post : α → Data r → Prop}
 
 /-- The compiled flat program never inspects the physical word width. -/
 theorem program_not_readsWidth
-    (E : FlatEndpoint code out wMin wordEnv inp time post) :
+    (E : FlatEndpoint code wMin wordEnv inp time post) (out : Fin r) :
     ¬(code.program out).ReadsWidth :=
   Code.not_readsWidth_program E.not_readsWidth out
 
 /-- Every physical width `W ≥ wMin a` admits the encoded input `inp a`. -/
-theorem inputFits (E : FlatEndpoint code out wMin wordEnv inp time post)
+theorem inputFits (E : FlatEndpoint code wMin wordEnv inp time post)
     (a : α) {W : ℕ} (hW : wMin a ≤ W) : InputFits W (inp a) :=
   (E.inputFits_min a).mono hW
 
 /-- At every physical width `W ≥ wMin a`, the compiled flat program runs from `State.init (inp a)`
 to a `W`-bounded terminal state satisfying `post a` within `time a` instructions and halts in one
 further instruction. -/
-theorem runs (E : FlatEndpoint code out wMin wordEnv inp time post)
+theorem runs (E : FlatEndpoint code wMin wordEnv inp time post) (out : Fin r)
     (a : α) {W : ℕ} (hW : wMin a ≤ W) :
     ∃ y n, n ≤ time a ∧
       Runs W (code.program out) (State.init (inp a)) ⟨code.size, y⟩ n ∧
@@ -158,7 +159,7 @@ theorem runs (E : FlatEndpoint code out wMin wordEnv inp time post)
 /-- At every physical width `W ≥ wMin a`, every reachable prefix of `code.program out` from
 `State.init (inp a)` has register and memory words below `wordEnv a` and zero memory from
 `wordEnv a` onward. -/
-theorem prefix_bounds (E : FlatEndpoint code out wMin wordEnv inp time post)
+theorem prefix_bounds (E : FlatEndpoint code wMin wordEnv inp time post) (out : Fin r)
     (a : α) {W k : ℕ} {s : State r} (hW : wMin a ≤ W)
     (hr : Runs W (code.program out) (State.init (inp a)) s k) :
     (∀ i, s.data.regs i < wordEnv a) ∧ (∀ q, s.data.mem q < wordEnv a) ∧

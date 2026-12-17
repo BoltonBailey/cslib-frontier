@@ -177,14 +177,14 @@ theorem realizes_delRemRebGen :
     (base := base) (hdrOff := hdrRebScanCursor) (s := s) (by decide)
   obtain ⟨hst_o, hres_o, _, _⟩ := readOldEpProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s)
+    hrep.header.curEp (s := s)
   have hfit_old : Fits w (2 + fs.oldEp) := by
     have h4 : 4 ≤ 2 ^ w := (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos h2w)
     rcases hce with hc | hc <;> simp only [Fits, FastState.oldEp, hc] <;> omega
   dsimp only [Function.comp_apply]
   rw [hcp_eq]
   refine ⟨⟨⟨c, U, V, w, n_max, henv, rfl⟩,
-      wp_large_qEpoch hth ▸ hrep.2.2.2.2.2.2.2.1.trans_le hrep.1⟩, ?_⟩
+      wp_large_qEpoch hth ▸ hrep.header.dirtyCount.trans_le hrep.header.dirtyCount_le⟩, ?_⟩
   simp only [hst_ra, hres_ra, hst_rc, hst_o, hres_o, clientResult_pure_whp]
   refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide : hdrRebScanCursor < 32)⟩,
     ⟨h2w, henv.fits_hdr_addr (by decide : hdrCurEp < 32)⟩, hfit_old,
@@ -256,10 +256,10 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
   obtain ⟨hst_ra, hres_ra, hmc_ra, hvp_ra⟩ := readRebActiveBGenProg_spec henv hrep (b := b) (s := s)
   obtain ⟨hst_rc, hres_rc, hmc_rc, hvp_rc⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebScanCursor) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.2.2.2.2.2.1] at hres_rc
+  rw [hrep.header.rebScanCursor] at hres_rc
   obtain ⟨hst_o, hres_o, hmc_o, hvp_o⟩ := readOldEpProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s)
+    hrep.header.curEp (s := s)
   set rebActiveB : Bool :=
     decide (fs.rebStage = 2 ∧ fs.dirtyIdx < fs.dirtyCount ∧
       fs.dirtyBuckets fs.dirtyIdx = b ∧ fs.rebCandSalt < sMaxWhp c n_max ∧
@@ -295,7 +295,7 @@ theorem delRemRebGenProg_fastStep {c U V w n_max base b loc_del st_del : ℕ}
     obtain ⟨hins_r, rm, hv_r⟩ := hreb_fn ((Bool.and_eq_true _ _).mp hcond).1
     obtain ⟨hst_cs, hres_cs, hmc_cs, hvp_cs⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrRebCandSalt) (s := s) (by decide)
-    rw [hrep.2.2.2.2.2.2.2.2.2.1] at hres_cs
+    rw [hrep.header.rebCandSalt] at hres_cs
     obtain ⟨hmh_st, hmh_res, hmh_mc, hmh_vp⟩ :=
       mkHashRtGenProg_spec (c := c) (U := U) (V := V) (w := w) (n_max := n_max) (base := base) hth s
     obtain ⟨hfp_st, hfp_res, hfp_mc, hfp_vp⟩ :=

@@ -76,10 +76,20 @@ structure FastMemHdrs (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ →
 theorem fastMemHdrs {base c U V w n_max : ℕ} {fs : FastState} {mem : ℕ → ℕ}
     (hrep : FastMemRep base c U V w n_max fs mem) :
     FastMemHdrs base c U V w n_max fs mem :=
-  let ⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11, _, _, hbmeta, _⟩ :=
-    hrep
-  ⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    fun b hb => (hbmeta b hb).1⟩
+  { dc_le := hrep.header.dirtyCount_le
+    mode := hrep.header.mode
+    poolFreeTop := hrep.header.poolFreeTop
+    curEp := hrep.header.curEp
+    epochClock := hrep.header.epochClock
+    rebStage := hrep.header.rebStage
+    stageCursor := hrep.header.stageCursor
+    dirtyCount := hrep.header.dirtyCount
+    dirtyIdx := hrep.header.dirtyIdx
+    rebCandSalt := hrep.header.rebCandSalt
+    rebScanCursor := hrep.header.rebScanCursor
+    rebInsCount := hrep.header.rebInsCount
+    rebCollision := hrep.header.rebCollision
+    bktCount_read := fun b hb => (hrep.bucket b hb).bktCount }
 
 /-- Named bucket accessor for a `bufCheckSlotGenProg` result `(presentFlag, (bkt, loc))`. -/
 abbrev slotCheckBucket (cs : ℕ × (ℕ × ℕ)) : ℕ := cs.2.1

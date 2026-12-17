@@ -182,7 +182,7 @@ private def tasProcRank {R V : Type*} (ps : ProcState (TASState R V) V) : ℕ :=
 
 private theorem waitFree_testAndSetProtocol {P R : Type*} {V : Type u}
     [Finite P] [DecidableEq P] [DecidableEq R] (regOf : P → R) (v₀ : V) (other : P → P) :
-    (testAndSetProtocol regOf v₀ other).WaitFree :=
+    (testAndSetProtocol regOf v₀ other).GloballyTerminating :=
   (testAndSetProtocol regOf v₀ other).waitFree_of_procRank tasProcRank fun c p hact => by
     rw [(testAndSetProtocol regOf v₀ other).step_of_active hact]
     rw [Config.Active] at hact
@@ -343,7 +343,7 @@ theorem solvesWaitFreeConsensus_testAndSetProtocol {P R : Type*} {V : Type u}
     (hother : ∀ p q : P, p ≠ q → other p = q) :
     (testAndSetProtocol regOf v₀ other).SolvesWaitFreeConsensus := by
   let π := testAndSetProtocol regOf v₀ other
-  have hwf : π.WaitFree := waitFree_testAndSetProtocol regOf v₀ other
+  have hwf : π.GloballyTerminating := waitFree_testAndSetProtocol regOf v₀ other
   have htas_true {inp c p v} (hr : π.Reachable inp c) (hp : (c.proc p).decided = some v) :
       ∃ w, inp w = v ∧ ∀ q u, (c.proc q).decided = some u → u = inp w := by
     have hinv := tasInv_reachable regOf hreg v₀ other hother hr

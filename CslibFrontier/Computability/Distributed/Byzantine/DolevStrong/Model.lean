@@ -115,7 +115,8 @@ faulty and send `adv r j i` in round `r + 1`. -/
 
 /-- Honest signature discipline: whenever `π.send` for process `j` at step `r` emits a chain `c`,
 every signer `k ∈ c.signers` with `k ≠ j` appeared on a chain for `c.value` that `j` received in
-some earlier step `r' < r`. -/
+some earlier step `r' < r`. Each witness authenticates a value and signer independently.
+Neither the order of signers nor the inner chain is authenticated. -/
 @[expose] def WellSigned : Prop :=
   ∀ (F : Finset P) (adv : ℕ → P → P → List (SignedChain P V)) (input : V) (r : ℕ) (j dst : P)
     (c : SignedChain P V), c ∈ π.send r j (π.state F adv input r j) dst →
@@ -125,7 +126,8 @@ some earlier step `r' < r`. -/
 
 /-- Adversarial unforgeability: in round `r + 1` (step `r`), a faulty process `j ∈ F` can only
 include a correct process `k ∉ F` in `c.signers` if `k` genuinely emitted a chain for `c.value`
-carrying `k`'s signature in some earlier step `r' < r`. -/
+carrying `k`'s signature in some earlier step `r' < r`. In particular, a faulty sender may recombine
+signatures on the same value, even reversing the order in which the signers appeared. -/
 @[expose] def Unforgeable (F : Finset P) (input : V) (adv : ℕ → P → P → List (SignedChain P V)) :
     Prop :=
   ∀ (r : ℕ), ∀ j ∈ F, ∀ (i : P), ∀ c ∈ adv r j i, ∀ k ∈ c.signers, k ∉ F →

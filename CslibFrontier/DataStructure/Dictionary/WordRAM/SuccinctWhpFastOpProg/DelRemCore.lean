@@ -63,9 +63,10 @@ private theorem inLiveTag_reads_step {c U V w n_max base b : ℕ} {fs : FastStat
       (readBktFieldGenProg (((mkWhpCoreParams c U V w n_max, base), b), 8)) s
       (fs.rebDoneFlag b) 2 := by
   have := headerWords_le_largeSpaceWhp c U V w n_max
-  exact ⟨hrep.2.2.2.2.2.1 ▸ .of (readHdrProg_spec (w := w) (base := base) (hdrOff := hdrRebStage)
+  exact ⟨hrep.header.rebStage ▸
+      .of (readHdrProg_spec (w := w) (base := base) (hdrOff := hdrRebStage)
       (by dsimp [hdrRebStage]; omega)),
-    .of (readOldEpProg_spec (w := w) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1),
+    .of (readOldEpProg_spec (w := w) (by dsimp [hdrCurEp]; omega) hce hrep.header.curEp),
     CostBoundedStep.readBkt henv hb (by decide : 8 < 10) hrep⟩
 
 /-- Sub-helper 6.1a: delete `rKey_u` from `buf 0` (`st_del = 2`) or `buf 1` (`st_del = 3`). -/

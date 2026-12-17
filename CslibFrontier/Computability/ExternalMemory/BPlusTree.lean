@@ -70,7 +70,7 @@ variable {α β H : Type} [LinearOrder α]
 degree `t` with a caller-supplied layout of at most `c` blocks per node, `lookupR` incurs at most
 `c * (Nat.log t tr.size + 1)` block transfers under LRU (and hence also under the ideal cache via
 `idealIOCost_le_lruIOCost`); see `BPlusTree.NodeAccess.eval_lookupR` for evaluation correctness. -/
-theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) (k : α) :
@@ -81,7 +81,7 @@ theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : �
 
 /-- **External-memory B+-tree minimum query (`O(log_t N)` I/Os):** see
 `BPlusTree.NodeAccess.eval_minR` for evaluation correctness. -/
-theorem minR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem minR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) :
@@ -92,7 +92,7 @@ theorem minR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
 
 /-- **External-memory B+-tree maximum query (`O(log_t N)` I/Os):** see
 `BPlusTree.NodeAccess.eval_maxR` for evaluation correctness. -/
-theorem maxR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem maxR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) :
@@ -104,7 +104,7 @@ theorem maxR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
 /-- **External-memory linked-leaf B+-tree successor query (`O(log_t N)` I/Os):** incurs at most
 `c * (Nat.log t tr.size + 2)` block transfers (a single root-to-leaf descent plus at most one
 linked sibling leaf); see `BPlusTree.NodeAccess.eval_succR` for evaluation correctness. -/
-theorem succR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem succR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height + 1 ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) (k : α) :
@@ -119,7 +119,7 @@ per node, `rangeR` incurs at most
 `c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2)` block transfers under
 LRU (and hence also under the ideal cache); see `BPlusTree.NodeAccess.eval_rangeR` for evaluation
 correctness. -/
-theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t heightFuel leafFuel c : ℕ}
+theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t heightFuel leafFuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
     (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
     (hh : tr.height ≤ heightFuel) (hl : tr.leaves.length - 1 ≤ leafFuel)

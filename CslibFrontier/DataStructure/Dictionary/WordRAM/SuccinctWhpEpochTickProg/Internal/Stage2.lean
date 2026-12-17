@@ -174,7 +174,7 @@ theorem realizes_epochTickStage2Gen :
        first
        | exact henv.fits_hdr_addr (by dsimp [hdrRebCandSalt]; omega)
        | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-       | (rw [wp_large_qEpoch hth]; exact hdi_lt.trans_le hrep.1)
+       | (rw [wp_large_qEpoch hth]; exact hdi_lt.trans_le hrep.header.dirtyCount_le)
        | (have hcs_lt : fs.rebCandSalt < sMaxWhp c n_max := by assumption
           obtain ⟨hb, hrIdx, hcnt_le, hq_all, hbp_v, hcoll_k, hrvS, hrIdxS, hcandS_lt,
             hinsS_le, hdiS, hnxtS⟩ :=

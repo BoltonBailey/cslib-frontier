@@ -164,7 +164,7 @@ theorem solvesOmissionPartialSync_omissionQuorumProtocol
       (rotatingCoordinator procs fallback) t).SolvesOmissionPartialSync t where
   irrevocable deliver x _ _ hr i val hdec :=
     omission_irrevocable (rotatingCoordinator procs fallback) deliver x hr i val hdec
-  agreement _ _ deliver x _ _ _ _ _ _ _ _ h₁ h₂ :=
+  agreement deliver x _ _ _ _ _ _ h₁ h₂ :=
     omission_agreement (rotatingCoordinator procs fallback) hprocs hn deliver x h₁ h₂
   validity deliver _ _ hv r i _ hw :=
     omission_validity (rotatingCoordinator procs fallback) hprocs hn deliver hv r i hw
@@ -402,8 +402,7 @@ theorem not_solvesOmissionPartialSync {P V S M : Type*}
     (h2 : 2 ≤ Fintype.card P) (h2t : Fintype.card P ≤ 2 * t) :
     ¬ π.SolvesOmissionPartialSync t := fun h =>
   not_omissionPartialSync_weakUnanimity π h2 h2t
-    (fun deliver x r₁ r₂ i j v₁ v₂ _ => h.agreement ∅ (Nat.zero_le t) deliver x r₁ r₂
-      i (Finset.notMem_empty i) j (Finset.notMem_empty j) v₁ v₂)
+    (fun deliver x r₁ r₂ i j v₁ v₂ _ => h.agreement deliver x r₁ r₂ i j v₁ v₂)
     (fun deliver x v _ => h.validity deliver x v)
     h.termination
 

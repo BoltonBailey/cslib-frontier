@@ -292,7 +292,12 @@ example :
       rw [pow_one]
       omega
   have hadt : f ∈ FP_ADT_poly ℚ := by
-    refine ⟨hdim, fun n => n + 1,
+    have hext : f.DimensionExtensional := by
+      let g : (m : ℕ) → (Fin m → ℚ) → ℚ
+        | 0, _ => 0
+        | k + 1, x => (x 0) ^ (2 ^ (2 ^ k))
+      exact ⟨g, fun _ _ => rfl⟩
+    refine ⟨hdim, hext, fun n => n + 1,
       Cslib.PolynomiallyBounded.id.add (Cslib.PolynomiallyBounded.const 1),
       fun n => ⟨sqTree (2 ^ Nat.log2 (n + 1)) (.input 0), ?_, fun x => ?_⟩⟩
     · rw [sqTree_depth]

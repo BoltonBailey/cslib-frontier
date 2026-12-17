@@ -96,7 +96,7 @@ example :
 
 example : AchievesLockstepSkew (lockstepClockAvg (P := Fin 1) (1 : ℚ) 5) 1 5 0 := by
   simpa using lockstepClockAvg_achievesSkew (P := Fin 1) (K := ℚ) (d_min := 1) (d_max := 5)
-    (by norm_num)
+    (by norm_num) (by norm_num)
 
 -- Fin 2: (1 - 1 / 2) * u = u / 2 = 2, attained on both E₀ and shifted E₁.
 example :
@@ -147,25 +147,34 @@ example :
 -- On Fin 4 with [d_min, d_max] = [1, 5], skew 3 is achievable (in 1 lockstep round), whereas
 -- 299 / 100 is impossible for any deterministic LockstepProtocol of any round count R.
 example : ∃ (R : ℕ) (π : LockstepProtocol (Fin 4) ℚ R), AchievesLockstepSkew π 1 5 3 := by
-  rw [exists_achievesLockstepSkew_iff (by norm_num)]
+  rw [exists_achievesLockstepSkew_iff (by norm_num) (by norm_num)]
   norm_num
 
 example :
     ¬ ∃ (R : ℕ) (π : LockstepProtocol (Fin 4) ℚ R), AchievesLockstepSkew π 1 5 (299 / 100) := by
-  rw [exists_achievesLockstepSkew_iff (by norm_num)]
+  rw [exists_achievesLockstepSkew_iff (by norm_num) (by norm_num)]
   norm_num
 
--- Direct client check of `lockstepClockSync_lower_bound` on `twoRoundEcho` over `ℚ`.
-example {γ : ℚ} (h : AchievesLockstepSkew twoRoundEcho 1 5 γ) : 3 ≤ γ := by
-  have hlb := lockstepClockSync_lower_bound (d_min := (1 : ℚ)) (d_max := 5) (by norm_num) h
+-- Algebraic shift invariance alone does not make the echo protocol schedulable.
+-- Process 0 echoes at time 1 even though process 3's first message arrives at time 4.
+example {γ : ℚ} : ¬ AchievesLockstepSkew twoRoundEcho 1 5 γ := by
+  intro h
+  have bad := h.causal (fun _ => 0) (fun _ _ _ => 1)
+    (fun _ _ _ => ⟨le_rfl, by norm_num⟩) 0 (by decide) 0 0 3
+  revert bad
+  decide +kernel
+
+example {γ : ℚ} {R : ℕ} {π : LockstepProtocol (Fin 4) ℚ R}
+    (h : AchievesLockstepSkew π 1 5 γ) : 3 ≤ γ := by
+  have hlb := lockstepClockSync_lower_bound h
   norm_num at hlb
   exact hlb
 
 -- Continuous-time instantiation over `ℝ` on Fin 4: lockstep minimax skew is (3/4)*(d_max - d_min).
-example {d_min d_max γ : ℝ} (hd : d_min ≤ d_max) :
+example {d_min d_max γ : ℝ} (hmin : 0 ≤ d_min) (hd : d_min ≤ d_max) :
     (∃ (R : ℕ) (π : LockstepProtocol (Fin 4) ℝ R), AchievesLockstepSkew π d_min d_max γ) ↔
       (3 / 4 : ℝ) * (d_max - d_min) ≤ γ := by
-  rw [exists_achievesLockstepSkew_iff hd]
+  rw [exists_achievesLockstepSkew_iff hmin hd]
   norm_num
 
 /-! ### Lockstep drift-free Byzantine trimmed-midpoint step on `Fin 4, t = 1` over `ℚ` -/

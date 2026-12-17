@@ -24,7 +24,7 @@ instead of `w₂`; `Basis.standard` truncating subtraction underflow and divisio
 `programMapSimulates` transport, and output saturation (`v = 20 ≥ 8`); `standalonePackedCode` and
 `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`; flat randomized
 `compileCodeRand_program` and `compileCodeRand_execCodeDist` (including shrinking `Code.loopUntil`,
-`a = 0` exact halting-fiber equality, growing `compileCodeRandExpected`, and unbounded Las Vegas
+`a = 0` exact halting-fiber equality, growing `compileCodeRandExpected`, and Las Vegas
 `ExecCodeDistBounded.loop_geometric` retry loops in both shrinking and growing regimes);
 and negative `NextBounded` and `ExecutesBounded` boundaries.
 -/
@@ -508,9 +508,9 @@ example :
     (zero_bidirRel (by omega) (by decide) (by decide)) h
   exact ⟨μ, by simpa using hμ, hmap⟩
 
-/-- Unbounded Las Vegas geometric retry loop: initialize `regs 1 := 1`, `regs 0 := 1`, then draw
-`regs 0 ← Uniform({0, 1})` until `regs 0 ≠ regs 1`. Terminates almost surely in expected time 10
-with no finite worst-case step bound. -/
+/-- Geometric retry loop: initialize `regs 1 := 1`, `regs 0 := 1`, then draw
+`regs 0 ← Uniform({0, 1})` until `regs 0 ≠ regs 1`. The regression proves an expected cost of
+at most 10 before the final halt, with a deterministic exit state. -/
 private def geometricRetryCode (isExact : Bool) : Code (wordBasis isExact) 2 :=
   .seq (.op (.const 1 1)) (.seq (.op (.const 0 1)) (.loop (.eq 0 1) (.rand 0 1)))
 
@@ -593,7 +593,12 @@ private theorem exec_geometricRetry (isExact : Bool) {w₁ S : ℕ} (hw₁ : 1 �
     hloop_raw.congr_dist hdist (le_of_eq hcost)
   exact (hop1.seq_pure (hop2.seq_pure hloop)).mono (by norm_num)
 
-/-- Shrinking-regime (`w₁ = 5 → w₂ = 3`, `a = 0`) unbounded Las Vegas retry-loop lifting via
+-- The bound also applies directly to the compiled tail sum, without a finite-tree premise.
+example (out : Fin 2) :
+    expectedTime 5 ((geometricRetryCode false).program out) ⟨0, zeroData 2⟩ ≤ 10 + 1 :=
+  ((exec_geometricRetry false (w₁ := 5) (S := 2) (by decide)).toExecCodeDist.program_halts out).1
+
+/-- Shrinking-regime (`w₁ = 5 → w₂ = 3`, `a = 0`) Las Vegas retry-loop lifting via
 `compileCodeRand_program`: almost-sure halting, tight packed frontier, upper-memory preservation,
 finite expected time, and exact halting-fiber probability `1` on the exit state. -/
 example (out : Fin (randBidirRegs 2 2 0)) :
@@ -619,7 +624,7 @@ example (out : Fin (randBidirRegs 2 2 0)) :
   exact ⟨hhalt, hfr, hup, by simpa using hexp,
     by simpa [zeroData, initBidir] using hfib ((zeroData 2).set 1 1)⟩
 
-/-- Growing-regime (`w₁ = 2 → w₂ = 4`, `a = 1`) unbounded Las Vegas retry-loop lifting via
+/-- Growing-regime (`w₁ = 2 → w₂ = 4`, `a = 1`) Las Vegas retry-loop lifting via
 `compileCodeRand_program`: fault-freedom, almost-sure halting, finite expected time, and exact
 halting-fiber probability `1` on the exit state. -/
 example (out : Fin (randBidirRegs 2 1 1)) :

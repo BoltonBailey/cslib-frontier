@@ -26,8 +26,10 @@ and have width-dependent execution time.
 Program execution contracts are conditional on `InputFits`. The existential decision predicates
 also require `InputAdmissible`: every instance has an allowed width at which its input fits.
 A logarithmic lower threshold is not an input-fit certificate: word-count size alone
-does not bound input words. An input-dependent width schedule can communicate advice. No effective
-code/encoding selection or identification with Turing-machine complexity is asserted.
+does not bound input words. A fitting width in a logarithmic window suffices for polynomial
+word values (see `WordRAM.Invariance` for bit inputs). Width selection and input preparation can
+supply advice. For end-to-end polynomial time, `Program.DecidesInTime.mem_P_of_width` in
+`Complexity.Classes.P.WordRAM` charges both computations relative to a binary input encoding.
 
 ## Main definitions
 
@@ -273,7 +275,8 @@ def DecidableInTime (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
     P.BoundedCode ∧ P.DecidesInTime encode A time allowed ∧ InputAdmissible encode allowed
 
 /-- Uniform decision by one fixed program, possibly reading word size, with at least one allowed
-fitting width for every instance. -/
+fitting width for every instance. This measures execution after loading the input. Even an
+injective encoding can put an arbitrary membership bit in its first word. -/
 def UniformDecidableInTime (B : Basis) (A : Set α) (encode : ℕ → α → List ℕ)
     (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∃ r, ∃ p : Program B r,

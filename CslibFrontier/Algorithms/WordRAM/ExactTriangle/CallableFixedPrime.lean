@@ -66,7 +66,7 @@ theorem entry_endpoint {m n g p : ℕ} (values : List ℤ)
     ∃ a : Data 64,
       Instances.Output n (D m) g p V
         (.init (PreparationInput.input n (D m) g p values)) a ∧
-      FlatEndpoint entryProgram Reg.found
+      FlatEndpoint entryProgram
         (fun _ : Unit => inputWidth n (D m) g p values)
         (fun _ => prefixBound n (D m) g p values)
         (fun _ => PreparationInput.input n (D m) g p values)
@@ -153,7 +153,7 @@ theorem runs_input {W m n g p : ℕ} (values : List ℤ)
             y.mem q = (Data.init (PreparationInput.input n (D m) g p values) : Data 640).mem q) ∧
           ∀ j : Fin 640, j.val < 160 → y.regs j = 0 := by
   obtain ⟨a, hout, E⟩ := entry_endpoint values hlen hD hg hp hN
-  obtain ⟨y, t, ht, hruns, hexec, ybound, yf, ys, yiff, yw, yframe, ysel⟩ := E.runs () hW
+  obtain ⟨y, t, ht, hruns, hexec, ybound, yf, ys, yiff, yw, yframe, ysel⟩ := E.runs Reg.found () hW
   exact ⟨E.inputFits () hW, a, hout, y, t, by omega, hruns, hexec, ybound,
     yf, ys, yiff, yw, yframe, ysel⟩
 
@@ -204,7 +204,7 @@ theorem bounded_reachable_input {W m n g p k : ℕ} (values : List ℤ)
       (∀ q, s.data.mem q < prefixBound n (D m) g p values) ∧
       ∀ q, prefixBound n (D m) g p values ≤ q → s.data.mem q = 0 := by
   obtain ⟨_, _, E⟩ := entry_endpoint values hlen hD hg hp hN
-  exact E.prefix_bounds () hW hr
+  exact E.prefix_bounds Reg.found () hW hr
 
 /-- Halt-inclusive complete caller bound. It includes all copies, setup, source instructions,
 recursion, index/dispatch, normalization, return copies and exactly one final halt. The box

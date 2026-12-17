@@ -109,7 +109,7 @@ private theorem realizes_insPopFreeSlotGen :
     | exact henv.fits_hdr_addr (by decide)
     | exact ⟨c, U, V, w, n_max, henv, rfl⟩
     | (obtain ⟨_, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-         (n_max := n_max) (by decide) hrep.2.2.1
+         (n_max := n_max) (by decide) hrep.header.poolFreeTop
        have hps_le := (large_index_bounds hth).2.2.2.1
        simp only [ht_res, wp_large_poolSize hth]; omega))
 
@@ -196,7 +196,7 @@ theorem realizes_fastInsertAllocGen :
           first
           | exact ⟨c, U, V, w, n_max, fs, henv, rfl, hrep, hpos, hle_ps⟩
           | (obtain ⟨ht_st, ht_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-               (n_max := n_max) (by decide) hrep.2.2.1
+               (n_max := n_max) (by decide) hrep.header.poolFreeTop
              obtain ⟨hp_st, hp_res, _, _⟩ :=
                readPoolFreeStackGenProg_spec henv
                  (by omega : fs.poolFreeTop - 1 < poolSizeWhp n_max) hrep (s := s)
@@ -235,7 +235,7 @@ theorem fastInsertAllocGenProg_fastStep {c U V w n_max base b X : ℕ}
       unfold totalLocalCoordsWhp at hX_tl; omega
     set top' := fs.poolFreeTop - 1
     obtain ⟨ht_st, ht_res, ht_mc, ht_vp⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-      (n_max := n_max) (by decide) hrep.2.2.1
+      (n_max := n_max) (by decide) hrep.header.poolFreeTop
     obtain ⟨hp_st, hp_res, hp_mc, hp_vp⟩ :=
       readPoolFreeStackGenProg_spec henv (by omega : top' < poolSizeWhp n_max) hrep
     obtain ⟨hwh_mc, hwh_vp, hwh_step⟩ := writeHdrProg_fastStep (hdrOff := hdrPoolFreeTop) henv
@@ -490,7 +490,7 @@ theorem realizes_insFinishCollisionGen :
     | (rw [wp_large_M hth]; exact hb)
     | (rw [wp_large_totalLoc hth]; exact hX_tl)
     | (obtain ⟨hep_st, hep_res, _, _⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-         (n_max := n_max) (by decide) hrep.2.2.2.1
+         (n_max := n_max) (by decide) hrep.header.curEp
        have htag_lt : 2 + fs.curEp < 4 := by rcases hce with hc | hc <;> omega
        first
        | (rw [hep_res]
@@ -580,7 +580,7 @@ theorem insFinishCollisionGenProg_fastStep {c U V w n_max base b X rKey : ℕ}
         buf := Function.update fs.buf ep tr' } s s' := by
   have htag_lt : 2 + fs.curEp < 4 := by rcases hce with hc | hc <;> omega
   obtain ⟨hep_st, hep_res, hep_mc, hep_vp⟩ := readHdr_large_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (by decide) hrep.2.2.2.1
+    (n_max := n_max) (by decide) hrep.header.curEp
   obtain ⟨hwc_mc, hwc_vp, hwc_step⟩ :=
     insWriteCntLocGenProg_fastStep henv hb hX_tl htag_lt hseed hrep
   obtain ⟨hbi_mc, hbi_vp, hbi_step⟩ :=

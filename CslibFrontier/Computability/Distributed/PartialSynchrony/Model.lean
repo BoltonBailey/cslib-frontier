@@ -173,9 +173,9 @@ structure SolvesOmissionPartialSync (t : ℕ) : Prop where
   /-- Decisions are write-once. -/
   irrevocable : ∀ deliver x r₁ r₂, r₁ ≤ r₂ → ∀ i v,
     π.omissionDecision deliver x r₁ i = some v → π.omissionDecision deliver x r₂ i = some v
-  /-- Unconditional agreement across correct processes and rounds, even without `GST`. -/
-  agreement : ∀ F : Finset P, F.card ≤ t → ∀ deliver x r₁ r₂,
-    ∀ i ∉ F, ∀ j ∉ F, ∀ v₁ v₂,
+  /-- Uniform agreement for all processes, including senders that omit messages. The omission
+  semantics depend only on the delivery schedule, so the same decisions arise for `F = ∅`. -/
+  agreement : ∀ deliver x r₁ r₂ i j v₁ v₂,
       π.omissionDecision deliver x r₁ i = some v₁ →
       π.omissionDecision deliver x r₂ j = some v₂ → v₁ = v₂
   /-- Unconditional strong unanimity: if all initial values equal `v`, only `v` can be decided. -/
@@ -192,9 +192,10 @@ theorem SolvesByzantinePartialSync.toOmission {π : PartialSyncProtocol P V S M}
   irrevocable deliver x r₁ r₂ hr i v hdec := by
     simp only [omissionDecision, π.omissionState_eq_byzantineState ∅] at hdec ⊢
     exact h.irrevocable ∅ (Nat.zero_le t) deliver _ x r₁ r₂ hr i (Finset.notMem_empty i) v hdec
-  agreement F hF deliver x r₁ r₂ i hi j hj v₁ v₂ h₁ h₂ := by
-    simp only [omissionDecision, π.omissionState_eq_byzantineState F] at h₁ h₂
-    exact h.agreement F hF deliver _ x r₁ r₂ i hi j hj v₁ v₂ h₁ h₂
+  agreement deliver x r₁ r₂ i j v₁ v₂ h₁ h₂ := by
+    simp only [omissionDecision, π.omissionState_eq_byzantineState ∅] at h₁ h₂
+    exact h.agreement ∅ (Nat.zero_le t) deliver _ x r₁ r₂ i (Finset.notMem_empty i)
+      j (Finset.notMem_empty j) v₁ v₂ h₁ h₂
   validity deliver x v hv r i w hdec := by
     simp only [omissionDecision, π.omissionState_eq_byzantineState ∅] at hdec
     exact h.validity ∅ (Nat.zero_le t) deliver _ x v (fun j _ => hv j) r i

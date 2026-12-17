@@ -21,7 +21,7 @@ import Mathlib.Algebra.Group.Nat.Defs
   contrasted with `testAndSetObj`, `swapObj`, and `fetchAndAddObj`;
 * `decide`-checked universal construction log replay for both a concurrent bank account with
   overdraft protection and a concurrent FIFO queue, together with proved `ValidSlotSchedule`
-  witnesses exercising `universalInvoke_linearizable_of_validSlotSchedule` and
+  witnesses exercising `universalInvoke_logOrder_of_validSlotSchedule` and
   `universalInvoke_slotIdx_bijective_of_validSlotSchedule`;
 * instantiations of the `≤ 1`, `≤ 2`, and `∀ n` consensus-hierarchy theorems. -/
 set_option linter.privateModule false
@@ -213,7 +213,7 @@ theorem bank_universal_execution :
   decide
 
 /-- Proof that `bankSlots` satisfies `ValidSlotSchedule`, making
-`universalInvoke_linearizable_of_validSlotSchedule` concrete and non-vacuous on staggered real-time
+`universalInvoke_logOrder_of_validSlotSchedule` concrete and non-vacuous on staggered log-prefix
 operations (`0`, `1`, `2` all precede `3`!). -/
 theorem validSlotSchedule_bankSlots :
     ValidSlotSchedule bankSlots bankOps bankStartSlot := by
@@ -258,7 +258,7 @@ example :
       Function.Injective (fun p => (res p).slotIdx) ∧
       (∀ p q, (res p).slotIdx < bankStartSlot q → (res p).slotIdx < (res q).slotIdx) := by
   obtain ⟨res, hres, hinj, hprec, _⟩ :=
-    universalInvoke_linearizable_of_validSlotSchedule bankSpec validSlotSchedule_bankSlots
+    universalInvoke_logOrder_of_validSlotSchedule bankSpec validSlotSchedule_bankSlots
   exact ⟨res, hres, hinj, hprec⟩
 
 /-- Concurrent FIFO queue state machine (`enqueue` / `dequeue`) replayed via `universalInvoke`,
@@ -334,7 +334,7 @@ example :
       (∀ p, universalInvoke queueSpec queueSlots p (queueOps p) 0 = some (res p)) ∧
       ∀ p, (order p).val = (res p).slotIdx := by
   obtain ⟨res, hres, _, _, _⟩ :=
-    universalInvoke_linearizable_of_validSlotSchedule queueSpec validSlotSchedule_queueSlots
+    universalInvoke_logOrder_of_validSlotSchedule queueSpec validSlotSchedule_queueSlots
   obtain ⟨order, hord⟩ :=
     universalInvoke_slotIdx_bijective_of_validSlotSchedule validSlotSchedule_queueSlots hres
   exact ⟨res, order, hres, hord⟩

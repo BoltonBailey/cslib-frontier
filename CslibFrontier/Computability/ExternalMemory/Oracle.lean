@@ -150,7 +150,7 @@ private theorem length_flatMap_le_mul {α β : Type*} (xs : List α) (f : α →
 
 /-- If every node handle is assigned at most `c` blocks (`(layout h).length ≤ c`), then `lruIOCost`
 on `oracleBlockTrace` is at most `c * countQueries s prog`. -/
-theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : Finset ℕ) (s : H → V)
+theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : LRUState P) (s : H → V)
     (layout : H → List ℕ) {c : ℕ} (hc : ∀ h, (layout h).length ≤ c)
     (prog : (PFunctor.mk H fun _ => V).FreeM γ) :
     lruIOCost P s₀ (oracleBlockTrace s layout prog) ≤ c * countQueries s prog := by

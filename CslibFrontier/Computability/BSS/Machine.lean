@@ -491,6 +491,15 @@ structure FieldFuncFamily (K : Type u) : Type u where
   /-- Function evaluated at size parameter `n`. -/
   eval (n : ℕ) : (Fin (dim n) → K) → K
 
+/-- The index selects an input dimension. Two indices with the same dimension must specify
+the same function whenever a family is compared to a machine that reads only the input vector. -/
+@[expose] def FieldFuncFamily.DimensionExtensional {K : Type u} (f : FieldFuncFamily K) : Prop :=
+  ∃ g : (m : ℕ) → (Fin m → K) → K, ∀ n x, f.eval n x = g (f.dim n) x
+
+private def outputOrZero {K : Type u} [Zero K] : BSSOutcome K → K
+  | .halted v => v
+  | _ => 0
+
 /-- Convert a Boolean witness vector `e : Fin w → Bool` into `{0, 1}`-valued field entries. -/
 @[expose] def boolToField {K : Type u} [Zero K] [One K] {w : ℕ} (e : Fin w → Bool) : Fin w → K :=
   fun i => if e i then 1 else 0
@@ -506,12 +515,14 @@ Burgisser2000]): families of polynomially bounded input dimension computed by a 
       ∀ n (x : Fin (f.dim n) → K), M.run (T (f.dim n)) x = .halted (f.eval n x)}
 
 /-- Index-parameterized polynomial-depth algebraic computation tree function class
-`FP_ADT_poly`: families of polynomially bounded input dimension computed by `AlgTree`s of depth
+`FP_ADT_poly`: dimension-extensional families of polynomially bounded input dimension.
+The tree depth bound is polynomial in the family index `n`, while `FP_BSS` bounds time in
+`f.dim n`. Each tree has depth
 `T.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
 polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def FP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
-  {f | PolynomiallyBounded f.dim ∧
+  {f | PolynomiallyBounded f.dim ∧ f.DimensionExtensional ∧
     ∃ d : ℕ → ℕ, PolynomiallyBounded d ∧
       ∀ n, ∃ T : AlgTree K (Fin (f.dim n)) (AlgArg K (Fin (f.dim n))) β 0,
         T.depth ≤ d n ∧ ∀ x, T.evalArg x = some (f.eval n x)}
@@ -533,12 +544,13 @@ root-counting `#P_K` [Meer2000].) -/
           f.eval n x = ∑ e : Fin (w.eval (f.dim n)) → Bool, v e}
 
 /-- Index-parameterized polynomial-depth algebraic tree Boolean-sum class `SumFP_ADT_poly`:
-families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)` for `AlgTree`s `T_n` of depth
+dimension-extensional families of the form `f n x = ∑_{e ∈ {0, 1}^{w n}} T_n(x, e)`.
+Witness length and depth are polynomial in the family index `n`, with
 `T_n.depth ≤ d n` (allowing up to `2 ^ (d n)` leaves and `2 ^ (d n + 1) - 1` total nodes, with no
 polynomial bound on tree size or restriction on hardcoded field constants). -/
 @[expose, nolint defsWithUnderscore] def SumFP_ADT_poly (K : Type u) [Field K]
     (β : Type := EqBranch) [BranchSem β K] : Set (FieldFuncFamily K) :=
-  {f | PolynomiallyBounded f.dim ∧
+  {f | PolynomiallyBounded f.dim ∧ f.DimensionExtensional ∧
     ∃ (w d : ℕ → ℕ), PolynomiallyBounded w ∧ PolynomiallyBounded d ∧
       ∀ n, ∃ T : AlgTree K (Fin (f.dim n + w n)) (AlgArg K (Fin (f.dim n + w n))) β 0,
         T.depth ≤ d n ∧
@@ -562,7 +574,10 @@ theorem sumFP_witness_of_eq {K : Type u} [Field K] {β : Type} [BranchSem β K]
 theorem FP_BSS_subset_FP_ADT_poly (K : Type u) [Field K] {β : Type} [BranchSem β K] :
     FP_BSS K β ⊆ FP_ADT_poly K β := by
   rintro f ⟨hdim, M, T, hT, hrun⟩
-  exact ⟨hdim, fun n => T (f.dim n), hT.comp hdim, fun n =>
+  have hext : f.DimensionExtensional := by
+    refine ⟨fun m x => outputOrZero (M.run (T m) x), fun n x => ?_⟩
+    simp only [hrun, outputOrZero]
+  exact ⟨hdim, hext, fun n => T (f.dim n), hT.comp hdim, fun n =>
     ⟨M.unroll (f.dim n) (T (f.dim n)), M.depth_unroll_le _ _,
       fun x => M.evalArg_unroll_of_halted (hrun n x)⟩⟩
 
@@ -577,8 +592,8 @@ theorem FP_BSS_subset_SumFP_BSS (K : Type u) [Field K] {β : Type} [BranchSem β
 /-- Every polynomial-depth algebraic tree function family lies in `SumFP_ADT_poly`. -/
 theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
     [BranchSem β K] : FP_ADT_poly K β ⊆ SumFP_ADT_poly K β := by
-  rintro f ⟨hdim, d, hd, htrees⟩
-  refine ⟨hdim, fun _ => 0, d, PolynomiallyBounded.const 0, hd, fun n => ?_⟩
+  rintro f ⟨hdim, hext, d, hd, htrees⟩
+  refine ⟨hdim, hext, fun _ => 0, d, PolynomiallyBounded.const 0, hd, fun n => ?_⟩
   obtain ⟨T, hTd, hTev⟩ := htrees n
   exact ⟨T, hTd, fun x => ⟨fun _ => f.eval n x,
     fun e => by simpa [Fin.append_right_nil x (boolToField e) rfl] using hTev x, by simp⟩⟩
@@ -587,7 +602,15 @@ theorem FP_ADT_poly_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
 theorem SumFP_BSS_subset_SumFP_ADT_poly (K : Type u) [Field K] {β : Type}
     [BranchSem β K] : SumFP_BSS K β ⊆ SumFP_ADT_poly K β := by
   rintro f ⟨hdim, w, M, T, hT, hsum⟩
-  refine ⟨hdim, fun n => w.eval (f.dim n), fun n => T (f.dim n),
+  have hext : f.DimensionExtensional := by
+    refine ⟨fun m x => ∑ e : Fin (w.eval m) → Bool,
+      outputOrZero (M.run (T m) (Fin.append x (boolToField e))), fun n x => ?_⟩
+    obtain ⟨v, hv, heq⟩ := hsum n x
+    rw [heq]
+    apply Finset.sum_congr rfl
+    intro e _
+    simp only [hv, outputOrZero]
+  refine ⟨hdim, hext, fun n => w.eval (f.dim n), fun n => T (f.dim n),
     (PolynomiallyBounded.polynomial_eval w).comp hdim, hT.comp hdim, fun n =>
     ⟨M.unroll (f.dim n + w.eval (f.dim n)) (T (f.dim n)), M.depth_unroll_le _ _, fun x => ?_⟩⟩
   obtain ⟨v, hv, hfeq⟩ := hsum n x

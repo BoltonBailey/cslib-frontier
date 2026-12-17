@@ -119,6 +119,32 @@ private theorem inputFits_map_toNat {k : ℕ} (hk : 0 < k) {w : ℕ} (a : α)
   · obtain ⟨b, -, rfl⟩ := List.mem_map.1 hv
     exact (Bool.toNat_le b).trans_lt (Nat.one_lt_two_pow_iff.2 (by omega))
 
+/-- A fitting width in a logarithmic window gives an actual run with polynomially bounded
+words. The fit hypothesis supplies admissibility, independently of the program. -/
+private theorem answers_of_fitting_window {A : Set α} {time : α → ℕ → ℕ}
+    {encode : ℕ → α → List ℕ} {size : α → ℕ} {k K r : ℕ} {p : Program B r}
+    (hp : p.DecidesInTime encode A time (fun a w => logWidth k (size a) ≤ w))
+    (hw : ∀ a, ∃ w, logWidth k (size a) ≤ w ∧ w ≤ logWidth K (size a) ∧
+      InputFits w (encode w a)) (a : α) :
+    ∃ w, InputFits w (encode w a) ∧ 2 ^ w ≤ 2 ^ K * (size a + 1) ^ K ∧
+      p.Answers w (encode w a) (a ∈ A) (time a w) := by
+  obtain ⟨w, hlo, hhi, hi⟩ := hw a
+  exact ⟨w, hi, (Nat.pow_le_pow_right (by decide : 0 < 2) hhi).trans
+    (two_pow_logWidth_le K (size a)), hp a w hlo hi⟩
+
+-- With one bit per word the lower threshold itself fits, uniformly over the input.
+private example {A : Set α} {time : α → ℕ → ℕ}
+    (h : UniformDecidableInTimeLogWord B A (fun _ a => (encIn a).map Bool.toNat)
+      (fun a => (encIn a).length) time) :
+    ∃ (K r : ℕ) (p : Program B r), ∀ a, ∃ w, InputFits w ((encIn a).map Bool.toNat) ∧
+      2 ^ w ≤ 2 ^ K * ((encIn a).length + 1) ^ K ∧
+      p.Answers w ((encIn a).map Bool.toNat) (a ∈ A) (time a w) := by
+  obtain ⟨k, hk, r, p, hp, _⟩ := h
+  refine ⟨k, r, p, answers_of_fitting_window (size := fun a => (encIn a).length)
+    (k := k) (K := k) hp ?_⟩
+  exact fun a =>
+    ⟨logWidth k (encIn a).length, le_rfl, le_rfl, inputFits_map_toNat (encIn := encIn) hk a le_rfl⟩
+
 /-- **A uniform polynomial-time word-RAM function has polynomially bounded values.** At the
 smallest admitted word size, `logWidth k |encIn a|`, the output `f a` is one word, so
 `f a < 2 ^ logWidth k |encIn a| ≤ 2 ^ k (|encIn a| + 1) ^ k`. -/

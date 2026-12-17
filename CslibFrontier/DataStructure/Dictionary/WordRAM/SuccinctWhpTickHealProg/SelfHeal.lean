@@ -544,13 +544,12 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
       hseed_ras,
     ?_, htot.frontier, htot.step.valid,
     fun a ha => htot.frame a (by simp only [Set.mem_Ico]; omega)⟩
-  dsimp only [FastMemRep]
-  refine ⟨Nat.zero_le _, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    fun i hi => ⟨h_ras_fin.readPacked_eq hw hi (hqv_ras i hi).1,
+  refine ⟨⟨Nat.zero_le _, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    fun b hb => ?_,
+    ⟨fun i hi => ⟨h_ras_fin.readPacked_eq hw hi (hqv_ras i hi).1,
       h_ras_fin.readPacked_eq hw hi (hqv_ras i hi).2⟩,
     fun b hb loc hloc => h_ras_fin.readPacked_eq hw (mul_add_lt_mul_bound hb hloc)
       (hls_ras b hb loc hloc),
-    fun b hb => ?_,
     fun b hb k hk => h_ras_fin.readPacked_eq hw (mul_add_lt_mul_bound hb hk) (hbp_ras b hb k hk),
     fun j hj => ⟨h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).1,
       h_ras_fin.readPacked_eq hw hj (hpool_ras j hj).2⟩,
@@ -563,12 +562,14 @@ theorem csrToFastGenProg_spec {c U V w n_max base : ℕ}
       (show ∀ idx < trieChildEntriesWhp c n_max,
           readPacked (base + offTrieChild1 c U V w n_max) (globalPtrBits n_max) w _ idx = 0 from
         fun idx hidx => h_whd.readPacked_eq hw hidx (hztc_ch idx hidx).2) htm1_2,
-    fun _ h => absurd h (Nat.not_lt_zero _)⟩
+    fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
   · have hs_b := (hffm_keep (16 * b + 1) (by omega) (Or.inl (by omega))).trans (hbab_salts b hb)
     obtain ⟨_, _, _, _, _, _, _, _, _⟩ := hffm_bm b hb
-    rw [show fs.bktCount b = _ from ite_eq_left hb, show fs.liveInsCount b = _ from ite_eq_left hb,
-      show fs.bktSalt b = salts b from ite_eq_left hb]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    all_goals
+      try rw [show fs.bktCount b = _ from ite_eq_left hb]
+      try rw [show fs.liveInsCount b = _ from ite_eq_left hb]
+      try rw [show fs.bktSalt b = salts b from ite_eq_left hb]
       exact h_ffm_fin.readPacked_eq hw (show _ < 16 * numBucketsWhp n_max by omega) (by assumption)
   · have hdiv_lt : sIdx / 3 < numBucketsWhp n_max := by omega
     let hbm_bab idx (hidx : idx < 16 * numBucketsWhp n_max) (h10 : 10 ≤ idx % 16) :=

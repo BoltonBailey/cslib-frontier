@@ -73,7 +73,8 @@ all inputs equal `v`, any protocol solving `SolvesFDAsyncRoundConsensus t IsEven
 `a ∈ A` to decide `some v` at some subround `K`. -/
 private theorem isolated_half_decides {P V S M : Type*} [Fintype P] [DecidableEq P]
     {π : FDAsyncRoundProtocol P V S M} {t : ℕ}
-    (hsol : π.SolvesFDAsyncRoundConsensus t IsEventuallyPerfect)
+    (hsol : π.SolvesFDAsyncRoundConsensus t
+      (fun F H => F.Correct.Nonempty ∧ IsEventuallyPerfect F H))
     {A C : Finset P} (hC : ∀ p, p ∈ C ↔ p ∉ A)
     (hC_le : C.card ≤ t) (hA_quorum : Fintype.card P - t ≤ A.card)
     {a : P} (ha : a ∈ A) (partDeliver : ℕ → P → P → Bool)
@@ -102,10 +103,10 @@ private theorem isolated_half_decides {P V S M : Type*} [Fintype P] [DecidableEq
       exact heq ▸ hA_quorum
   have ha_corr : a ∈ F_c.Correct := fun _ hc => ((hC a).mp hc) ha
   obtain ⟨K, hK⟩ := hsol.termination F_c (fun _ => hC_le) H_c id partDeliver (fun _ => v)
-    hadm hEP a ha_corr
+    hadm ⟨⟨a, ha_corr⟩, hEP⟩ a ha_corr
   obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hK
   obtain ⟨_, hw_eq⟩ := hsol.validity F_c (fun _ => hC_le) H_c id partDeliver (fun _ => v)
-    hadm hEP K a ha_corr w hw
+    hadm ⟨⟨a, ha_corr⟩, hEP⟩ K a w hw
   exact ⟨K, hw_eq ▸ hw⟩
 
 /-- Transports an isolated-half decision on `A` (with complement `C` crashed) to a zero-crash run
@@ -137,13 +138,14 @@ private theorem decision_healed_of_isolated {P V S M : Type*} [DecidableEq P]
 /-- Asynchronous-round step for #7503 (after
 [Chandra and Toueg, Theorem 6.3.1, pp. 247–248][ChandraToueg1996]): when
 `2 ≤ Fintype.card P ≤ 2 * t` and `V` has at least two distinct values, no `FDAsyncRoundProtocol`
-solves `SolvesFDAsyncRoundConsensus t IsEventuallyPerfect` (and hence none solves it under `◇S` or
-`◇W`). -/
-theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
+solves consensus even when the eventually perfect detector is required only on runs with
+a surviving process. Both isolated halves and the healed run have survivors. -/
+theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect_with_survivor {P V S M : Type*}
     [Fintype P] [DecidableEq P] [Nontrivial V]
     (π : FDAsyncRoundProtocol P V S M) {t : ℕ}
     (h2 : 2 ≤ Fintype.card P) (h2t : Fintype.card P ≤ 2 * t) :
-    ¬ π.SolvesFDAsyncRoundConsensus t IsEventuallyPerfect := by
+    ¬ π.SolvesFDAsyncRoundConsensus t
+      (fun F H => F.Correct.Nonempty ∧ IsEventuallyPerfect F H) := by
   intro hsol
   obtain ⟨v₀, v₁, hne⟩ := exists_pair_ne V
   obtain ⟨A₀, -, hA₀_card⟩ := Finset.exists_subset_card_eq
@@ -205,7 +207,19 @@ theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
         decide_eq_true_eq, hC₀])
     (fun _ q p hp => by
       simp only [partDeliver, (hC₀ p).mp hp, iff_false, decide_eq_true_eq, hC₀]) ha₁ hw₁
-  exact hne (hsol.agreement F_A (fun _ => by simp [F_A]) H_A id deliver_A x_A hadm_A hEP_A
+  exact hne (hsol.agreement F_A (fun _ => by simp [F_A]) H_A id deliver_A x_A hadm_A
+    ⟨⟨a₀, by simp [F_A]⟩, hEP_A⟩
     K₀ K₁ a₀ (by simp [F_A]) a₁ (by simp [F_A]) v₀ v₁ hdec_a₀ hdec_a₁)
+
+/-- Shared-clock asynchronous-round step for #7503, after [ChandraToueg1996], Theorem 6.3.1:
+the same partition rules out an eventually perfect detector with no survivor restriction.
+This is an intermediate model-specific step, not the cited result itself. -/
+theorem not_solvesFDAsyncRoundConsensus_eventuallyPerfect {P V S M : Type*}
+    [Fintype P] [DecidableEq P] [Nontrivial V]
+    (π : FDAsyncRoundProtocol P V S M) {t : ℕ}
+    (h2 : 2 ≤ Fintype.card P) (h2t : Fintype.card P ≤ 2 * t) :
+    ¬ π.SolvesFDAsyncRoundConsensus t IsEventuallyPerfect :=
+  fun h => not_solvesFDAsyncRoundConsensus_eventuallyPerfect_with_survivor π h2 h2t
+    (h.mono fun _ _ _ hEP => hEP.2)
 
 end Cslib.Distributed.FailureDetectors

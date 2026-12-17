@@ -282,8 +282,8 @@ every word within Hamming distance `δ |P|` of the codeword of `x` it outputs ea
 probability at least `1 / 2 + ε`. This is [Kerenidis and de Wolf, Definition 1 and
 Appendix B][KerenidisDeWolf2004] (arXiv:quant-ph/0208062v2), with adaptive decoders allowed.
 
-For `δ < 0` no word is within distance `δ |P|` of a codeword, so every decoder making at most `q`
-queries is a `(q, δ, ε)` local decoder; the statements below assume `0 < δ` where it matters. -/
+For `δ < 0` and `Nonempty P`, the radius is negative, so the query bound alone suffices.
+For empty `P`, the radius is zero for every `δ` and correctness still applies to the empty word. -/
 structure IsLocalDecoder [DecidableEq Γ] (C : (ι → Bool) → P → Γ) (q : ℕ) (δ ε : ℝ)
     (A : LocalDecoder ι P Γ) : Prop where
   /-- Each bit is decoded with at most `q` queries on every path. -/

@@ -19,6 +19,11 @@ consensus specification (`FDAsyncRoundProtocol.SolvesFDAsyncRoundConsensus`), an
 subsingleton base-case protocol (`ownInputFDProtocol`) after
 [Chandra and Toueg, §§2.5, 5, 6.2][ChandraToueg1996] (part of #7503).
 
+The processes share a global subround clock. Every nonsuspected sender must deliver to each
+correct recipient by that tick. In particular, without crashes or suspicions every recipient
+gets every message. The model omits independent local round completions and late deliveries.
+For the event-driven objective see #7503.
+
 ## Main definitions
 
 * `Cslib.Distributed.FailureDetectors.FDAsyncRoundProtocol`: deterministic asynchronous-round
@@ -76,7 +81,7 @@ structure FDAsyncRoundProtocol (P V State Msg : Type*) where
   /-- Optional decision read from local state (`none` while undecided). -/
   output : P → State → Option V
 
-/-- Asynchronous network admissibility for subround clock `tick` and link schedule `deliver` under
+/-- Shared-clock network admissibility for subround clock `tick` and link schedule `deliver` under
 failure pattern `F`, detector history `H`, and fault budget `t` (step network model for #7503):
 * `tick_strictMono`: subround completion ticks advance strictly (`k ≤ tick k`).
 * `wait_or_suspect`: for each correct recipient `p ∈ F.Correct` and process `q`, either `q` is
@@ -170,6 +175,9 @@ satisfying `DetPred` (step specification for #7503, after
 [Chandra and Toueg, §5, p. 239][ChandraToueg1996]). -/
 structure SolvesFDAsyncRoundConsensus [Fintype P] (t : ℕ)
     (DetPred : FailurePattern P → DetectorHistory P → Prop) : Prop where
+  /-- A detector history must actually admit a schedule whenever a correct process remains. -/
+  realizable : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) → F.Correct.Nonempty →
+    ∀ H, DetPred F H → ∃ tick deliver, AdmissibleFDNetwork F H t tick deliver
   /-- Decisions of correct processes are irrevocable across subrounds. -/
   irrevocable : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) →
     ∀ H tick deliver x, AdmissibleFDNetwork F H t tick deliver → DetPred F H →
@@ -182,32 +190,33 @@ structure SolvesFDAsyncRoundConsensus [Fintype P] (t : ℕ)
       ∀ k₁ k₂, ∀ p₁ ∈ F.Correct, ∀ p₂ ∈ F.Correct, ∀ v₁ v₂,
         π.decision F H tick deliver x k₁ p₁ = some v₁ →
         π.decision F H tick deliver x k₂ p₂ = some v₂ → v₁ = v₂
-  /-- Every decided value was proposed by some process (`Uniform validity`). -/
+  /-- On admissible runs, every decision comes from an input, including decisions of processes
+  that later crash. -/
   validity : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) →
     ∀ H tick deliver x, AdmissibleFDNetwork F H t tick deliver → DetPred F H →
-      ∀ k, ∀ p ∈ F.Correct, ∀ v,
-        π.decision F H tick deliver x k p = some v → ∃ q, x q = v
+      ∀ k p v, π.decision F H tick deliver x k p = some v → ∃ q, x q = v
   /-- Every correct process eventually decides under any admissible schedule and `DetPred`
   detector. -/
   termination : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) →
     ∀ H tick deliver x, AdmissibleFDNetwork F H t tick deliver → DetPred F H →
       ∀ p ∈ F.Correct, ∃ k, (π.decision F H tick deliver x k p).isSome = true
 
-/-- Monotonicity in the detector predicate: if `DetPred₁` implies `DetPred₂` (e.g. `◇P → ◇S`), any
-protocol solving consensus under the weaker class `DetPred₂` also solves it under `DetPred₁`. -/
+/-- A detector implication on failure patterns within budget transports the consensus contract.
+It must cover patterns without survivors as well, since uniform validity still applies. -/
 theorem SolvesFDAsyncRoundConsensus.mono [Fintype P] {π : FDAsyncRoundProtocol P V S M} {t : ℕ}
     {DetPred₁ DetPred₂ : FailurePattern P → DetectorHistory P → Prop}
     (h : π.SolvesFDAsyncRoundConsensus t DetPred₂)
-    (himp : ∀ F, F.Correct.Nonempty → ∀ H, DetPred₁ F H → DetPred₂ F H) :
+    (himp : ∀ F : FailurePattern P, (∀ s, (F s).card ≤ t) → ∀ H, DetPred₁ F H → DetPred₂ F H) :
     π.SolvesFDAsyncRoundConsensus t DetPred₁ where
+  realizable F hF hcorr H hdet := h.realizable F hF hcorr H (himp F hF H hdet)
   irrevocable F hF H tick deliver x hadm hdet k₁ k₂ hk p hp v hdec :=
-    h.irrevocable F hF H tick deliver x hadm (himp F ⟨p, hp⟩ H hdet) k₁ k₂ hk p hp v hdec
+    h.irrevocable F hF H tick deliver x hadm (himp F hF H hdet) k₁ k₂ hk p hp v hdec
   agreement F hF H tick deliver x hadm hdet k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂ :=
-    h.agreement F hF H tick deliver x hadm (himp F ⟨p₁, hp₁⟩ H hdet) k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂
-  validity F hF H tick deliver x hadm hdet k p hp v hdec :=
-    h.validity F hF H tick deliver x hadm (himp F ⟨p, hp⟩ H hdet) k p hp v hdec
+    h.agreement F hF H tick deliver x hadm (himp F hF H hdet) k₁ k₂ p₁ hp₁ p₂ hp₂ v₁ v₂ h₁ h₂
+  validity F hF H tick deliver x hadm hdet :=
+    h.validity F hF H tick deliver x hadm (himp F hF H hdet)
   termination F hF H tick deliver x hadm hdet p hp :=
-    h.termination F hF H tick deliver x hadm (himp F ⟨p, hp⟩ H hdet) p hp
+    h.termination F hF H tick deliver x hadm (himp F hF H hdet) p hp
 
 end FDAsyncRoundProtocol
 
@@ -239,12 +248,19 @@ predicate `DetPred`. -/
 theorem solvesFDAsyncRoundConsensus_ownInput {P V : Type*} [Fintype P] [DecidableEq P]
     [Subsingleton P] (t : ℕ) (DetPred : FailurePattern P → DetectorHistory P → Prop) :
     (ownInputFDProtocol P V).SolvesFDAsyncRoundConsensus t DetPred where
+  realizable F hF _ H _ := by
+    apply exists_admissibleFDNetwork_of_strongCompleteness hF
+    refine ⟨0, fun p hp q hq _ _ => ?_⟩
+    obtain ⟨s, hs⟩ := hp
+    have heq := Subsingleton.elim p q
+    subst q
+    exact (hq s hs).elim
   irrevocable F _ H tick deliver x _ _ k₁ k₂ _ p _ v hdec := by
     simpa only [ownInputFDProtocol_decision] using hdec
   agreement F _ H tick deliver x _ _ k₁ k₂ p₁ _ p₂ _ v₁ v₂ h₁ h₂ := by
     rw [ownInputFDProtocol_decision, Option.some.injEq] at h₁ h₂
     rw [← h₁, ← h₂, Subsingleton.elim p₁ p₂]
-  validity F _ H tick deliver x _ _ k p _ v hdec := by
+  validity F _ H tick deliver x _ _ k p v hdec := by
     rw [ownInputFDProtocol_decision, Option.some.injEq] at hdec
     exact ⟨p, hdec⟩
   termination F _ H tick deliver x _ _ p _ :=

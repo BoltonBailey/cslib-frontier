@@ -277,24 +277,25 @@ structure ConsensusSlotExec (P Msg : Type*) [LinearOrder Msg] (F : Set P) where
   decide_requires_propose : ∀ p t k, k < (decidedBatches p t).length →
     ∃ t₀ ≤ t, ∃ batch, Proposed p k t₀ batch
   /-- Task 3 fairness at correct processes `p ∉ F`: whenever `p` is at slot `k` with an undelivered
-  R-delivered message, `p` eventually executes `propose(k, -)`. -/
+  R-delivered message, it has already proposed in that slot or eventually will. A process
+  awaiting a decision need not repeat its proposal. -/
   task3_fair : ∀ p ∉ F, ∀ t k,
     (decidedBatches p t).length = k →
     (∃ m ∈ rDelivered p t, m ∉ runConsensusSlots (decidedBatches p t)) →
     ∃ t' batch, Proposed p k t' batch
-  /-- Crash-stop bound on faulty proposers ([ChandraToueg1996], Lemma 7.1.4, p. 251): each faulty
-  process `r ∈ F` crashes after finitely many steps and therefore proposes in only finitely many
-  Consensus slots. -/
-  faulty_eventually_halted : ∀ r ∈ F, ∃ K_r, ∀ k, K_r ≤ k → ∀ t batch, ¬ Proposed r k t batch
+  /-- Slot bound used in [ChandraToueg1996], Lemma 7.1.4, p. 251. Each faulty process proposes in
+  only finitely many slots. This bound on slot indices permits retries in the same slot. -/
+  faulty_bounded_slots : ∀ r ∈ F, ∃ K_r, ∀ k, K_r ≤ k → ∀ t batch, ¬ Proposed r k t batch
   /-- Consensus **Uniform Agreement** per slot `k`: any two processes that decide slot `k` decide
   extensionally equal message sets `msgSet^k`. -/
   cons_agreement : ∀ p q t₁ t₂ k (hk₁ : k < (decidedBatches p t₁).length)
     (hk₂ : k < (decidedBatches q t₂).length) m,
     m ∈ (decidedBatches p t₁)[k] ↔ m ∈ (decidedBatches q t₂)[k]
   /-- Consensus **Uniform Validity** per slot `k`: any decided batch in slot `k` was proposed by
-  some process `r` in slot `k`. -/
+  some process `r` in slot `k` no later than the decision. -/
   cons_validity : ∀ p t k (hk : k < (decidedBatches p t).length),
-    ∃ r t_r batch, Proposed r k t_r batch ∧ ∀ m, m ∈ (decidedBatches p t)[k] ↔ m ∈ batch
+    ∃ r t_r batch, t_r ≤ t ∧ Proposed r k t_r batch ∧
+      ∀ m, m ∈ (decidedBatches p t)[k] ↔ m ∈ batch
   /-- Consensus **Termination** per slot `k`: if all correct processes `q ∉ F` propose in slot `k`,
   then all correct processes eventually decide slot `k`. -/
   cons_termination : ∀ k, (∀ q ∉ F, ∃ t batch, Proposed q k t batch) →
@@ -403,7 +404,7 @@ theorem integrity (E : ConsensusSlotExec P Msg F) (p : P) (t : ℕ) (m : Msg)
     (hm : m ∈ E.aDelivered p t) : m ∈ E.bcast := by
   obtain ⟨batch, hbatch_mem, hm_in⟩ := (mem_runConsensusSlots _ m).mp hm
   obtain ⟨k, hk_lt, rfl⟩ := List.getElem_of_mem hbatch_mem
-  obtain ⟨r, t_r, propBatch, hprop, hiff⟩ := E.cons_validity p t k hk_lt
+  obtain ⟨r, t_r, propBatch, _, hprop, hiff⟩ := E.cons_validity p t k hk_lt
   have hm_prop : m ∈ propBatch := (hiff m).mp hm_in
   have hm_rdeliv : m ∈ E.rDelivered r t_r :=
     (((E.propose_spec r k t_r propBatch hprop).2.2 m).mp hm_prop).1
@@ -452,7 +453,7 @@ theorem validity [Finite P] (E : ConsensusSlotExec P Msg F) {m : Msg} (hm_cb : m
     if hq : q ∉ F then (E.rb_validity m hm_cb q hq).imp fun _ hτ _ => hτ
     else ⟨0, fun hc => absurd hc hq⟩
   choose kFaultyFn hkFaultyFn using fun r : P =>
-    if hr : r ∈ F then (E.faulty_eventually_halted r hr).imp fun _ hK _ => hK
+    if hr : r ∈ F then (E.faulty_bounded_slots r hr).imp fun _ hK _ => hK
     else ⟨0, fun hc => absurd hc hr⟩
   let K_F : ℕ := Finset.univ.sup kFaultyFn
   let K_C : ℕ := Finset.univ.sup (fun q => (E.decidedBatches q (tauFn q)).length) + 1
@@ -473,7 +474,7 @@ theorem validity [Finite P] (E : ConsensusSlotExec P Msg F) {m : Msg} (hm_cb : m
         obtain ⟨t_next, ht_next⟩ := (E.ct_lemma_7_1_2 k ⟨p, hp, t_prop, b_prop, hprop_k⟩).2 p hp
         exact ⟨t_next, Nat.succ_le_of_lt ht_next⟩
   obtain ⟨t_star, ht_star⟩ := hp_reaches (K_star + 1)
-  obtain ⟨r, t_r, batch_r, hprop_r, hiff_r⟩ :=
+  obtain ⟨r, t_r, batch_r, _, hprop_r, hiff_r⟩ :=
     E.cons_validity p t_star K_star (Nat.lt_of_succ_le ht_star)
   have hr_not_F : r ∉ F := fun hrF =>
     hkFaultyFn r hrF K_star

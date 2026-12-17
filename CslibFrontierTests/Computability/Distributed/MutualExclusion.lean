@@ -274,6 +274,7 @@ private def singleTurnProtocol : MutexProtocol (Fin 3) Unit (Option (Fin 3)) Tur
     | .releaseTurn => .exit
   enterTrying _ _ := .checkFree
   exitCS _ _ := .releaseTurn
+  exitCS_section _ _ _ := Or.inl rfl
   step p
     | .rem => .localStep .rem
     | .checkFree => .read () fun v => if v.isNone then .writeTurn else .checkFree
@@ -322,11 +323,12 @@ example : ¬ singleTurnProtocol.MutuallyExclusive := fun hme =>
     (by decide)
 
 -- General 1-register impossibility instantiated on `Fin 3` (`Unit`) and `Fin 2` (`Empty` / `Unit`):
-example : ¬ singleTurnProtocol.DeadlockFreeMutex :=
+example : ¬ (singleTurnProtocol.MutuallyExclusive ∧ singleTurnProtocol.EntryProgress) :=
   not_deadlockFreeMutex_of_single_register (by decide) (by decide) singleTurnProtocol
 
 example {Val State : Type*} [DecidableEq Val]
-    (π : MutexProtocol (Fin 2) Unit Val State) : ¬ π.DeadlockFreeMutex :=
+    (π : MutexProtocol (Fin 2) Unit Val State) :
+    ¬ (π.MutuallyExclusive ∧ π.EntryProgress) :=
   not_deadlockFreeMutex_of_single_register (by decide) (by decide) π
 
 end CslibFrontierTests.Computability.Distributed.MutualExclusion

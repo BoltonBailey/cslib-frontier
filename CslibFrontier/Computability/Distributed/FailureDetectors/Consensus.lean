@@ -56,7 +56,7 @@ namespace Cslib.Distributed.FailureDetectors
 
 /-! ### Exact asynchronous-round resilience characterizations -/
 
-/-- Asynchronous-round step for #7503 (after
+/-- Shared-clock asynchronous-round step for #7503 (after
 [Chandra and Toueg, Theorems 6.2.3 and 6.3.1, pp. 246–248][ChandraToueg1996]): over
 `[Nontrivial V]`, `t`-resilient consensus in `FDAsyncRoundProtocol` under `IsEventuallyStrong`
 (`◇S`) is solvable if and only if `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`. -/
@@ -67,8 +67,8 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff.{u, v} (P : Type
       Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P := by
   refine ⟨fun ⟨S, M, π, hsol⟩ => ?_, ?_⟩
   · by_contra! h
-    exact not_solvesFDAsyncRoundConsensus_eventuallyPerfect π (by omega) h.2
-      (hsol.mono fun _ hcorr _ hEP => hEP.toEventuallyStrong hcorr)
+    exact not_solvesFDAsyncRoundConsensus_eventuallyPerfect_with_survivor π (by omega) h.2
+      (hsol.mono fun _ _ _ hEP => hEP.2.toEventuallyStrong hEP.1)
   · rintro (h1 | h2t)
     · have : Subsingleton P := Fintype.card_le_one_iff_subsingleton.mp h1
       exact ⟨V, PUnit.{v + 1}, ownInputFDProtocol P V,
@@ -81,7 +81,7 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff.{u, v} (P : Type
       exact ⟨CTState V, CTMsg V, ctRoundProtocol P V procs fallback,
         solvesFDAsyncRoundConsensus_ctRoundProtocol hprocs fallback h2t⟩
 
-/-- Asynchronous-round step for #7503 (after
+/-- Shared-clock asynchronous-round step for #7503 (after
 [Chandra and Toueg, Theorems 6.2.3 and 6.3.1, pp. 246–248][ChandraToueg1996]): over
 `[Nontrivial V]`, strengthening `◇S` to `◇P` (`IsEventuallyPerfect`) yields the identical
 asynchronous-round resilience threshold `Fintype.card P ≤ 1 ∨ 2 * t < Fintype.card P`. -/
@@ -99,6 +99,8 @@ theorem exists_solvesFDAsyncRoundConsensus_eventuallyPerfect_iff.{u, v} (P : Typ
         solvesFDAsyncRoundConsensus_ownInput t IsEventuallyPerfect⟩
     · obtain ⟨S, M, π, hsol⟩ :=
         (exists_solvesFDAsyncRoundConsensus_eventuallyStrong_iff P V t).mpr (Or.inr h2t)
-      exact ⟨S, M, π, hsol.mono fun _ hcorr _ hEP => hEP.toEventuallyStrong hcorr⟩
+      refine ⟨S, M, π, hsol.mono ?_⟩
+      intro F hF H hEP
+      exact hEP.toEventuallyStrong (F.correct_nonempty_of_card_lt hF (by omega))
 
 end Cslib.Distributed.FailureDetectors

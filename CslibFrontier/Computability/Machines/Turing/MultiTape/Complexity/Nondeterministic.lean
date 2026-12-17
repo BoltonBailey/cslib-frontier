@@ -30,14 +30,14 @@ A machine *recognizes* `A` within space `s` (`Turing.MultiTapeNTM.RecognizesInSp
 every encoded instance every computation prefix visits at most `s a` work-tape cells (upstream
 `Turing.MultiTapeNTM.RunsInSpace`), and `a ∈ A` exactly when some computation path accepts. No
 time bound is imposed: a branch may run forever or end stuck, and neither accepts. It *decides*
-`A` within space `s` (`Turing.MultiTapeNTM.DecidesInSpace`) when moreover every branch halts
+`A` within space `s` (`Turing.MultiTapeNTM.DecidesInSpace`) when running prefixes are bounded
 [Sipser, Definition 8.1][Sipser2013]: on every encoded instance some number of steps `t` bounds
 every computation path (upstream `Turing.MultiTapeNTM.RunsInTime`). A path may still end stuck
 before `t` steps; it does not accept, as a branch of a textbook machine that has no move rejects.
 The bound `t` may depend arbitrarily on the instance. For machines with finitely many states, as
 in `NL` and `NPSPACE`, there are finitely many actions, so the machine branches finitely and by
-König's lemma this is equivalent to every branch halting; with infinitely many states it can
-be strictly stronger. The terminology follows Sipser's for deterministic machines,
+König's lemma this is equivalent to the absence of infinite running branches. With infinitely
+many states it can be strictly stronger. The terminology follows Sipser's deterministic machines,
 which *recognize* a language when they may loop and *decide* it when they halt on every input.
 
 `Turing.MultiTapeNTM.DecidableInPolyTime` asks for one machine with a binary alphabet and finitely
@@ -50,8 +50,8 @@ many states, and one polynomially bounded time bound, for all instances. Like
 * `Turing.MultiTapeNTM.DecidesInTime`: a machine decides a problem within a time bound.
 * `Turing.MultiTapeNTM.RecognizesInSpace`: a machine recognizes a problem within a space bound,
   with no halting requirement.
-* `Turing.MultiTapeNTM.DecidesInSpace`: a machine decides a problem within a space bound, every
-  branch halting.
+* `Turing.MultiTapeNTM.DecidesInSpace`: a machine recognizes within the space bound and has
+  a per-input bound on running prefixes.
 * `Turing.MultiTapeNTM.DecidableInTime`, `Turing.MultiTapeNTM.DecidableInPolyTime`: some finite
   binary machine decides a problem within a time bound, or within a polynomial time bound.
 
@@ -67,7 +67,7 @@ many states, and one polynomially bounded time bound, for all instances. Like
 * `Turing.MultiTapeNTM.runsInTime_one_of_forall_step_initCfg`: a machine whose first steps all
   halt runs within one step.
 * `Turing.MultiTapeNTM.DecidesInSpace.recognizesInSpace`: a decider is a recognizer.
-* `Turing.MultiTapeNTM.DecidesInSpace.exists_runsInTime`: every branch of a decider halts.
+* `Turing.MultiTapeNTM.DecidesInSpace.exists_runsInTime`: bounded running prefixes.
 * `Turing.MultiTapeNTM.RunsInTime.runsInSpace`: space is at most time.
 * `Turing.MultiTapeNTM.DecidesInTime.decidesInSpace`: a time-bounded decider is a space-bounded
   one.
@@ -224,9 +224,9 @@ theorem RecognizesInSpace.mono {ntm : MultiTapeNTM k Bool State} {enc : α ↪ L
   fun a => ⟨(h a).1.mono (hs a), (h a).2⟩
 
 /-- `ntm` decides `A` within space `s` relative to the encoding `enc`: it recognizes `A` within
-space `s`, and every branch halts [Sipser, Definition 8.1][Sipser2013]: on every encoded instance
-some number of steps bounds every computation path. A path may end stuck before the bound; it does
-not accept. -/
+space `s` with a per-input bound on running prefixes [Sipser, Definition 8.1][Sipser2013]. On
+every encoded instance, paths reaching the bound have halted. Shorter maximal paths may be stuck
+and reject. -/
 def DecidesInSpace (ntm : MultiTapeNTM k Bool State) (enc : α ↪ List Bool) (A : Set α)
     (s : α → ℕ) : Prop :=
   ntm.RecognizesInSpace enc A s ∧ ∀ a, ∃ t, ntm.RunsInTime (enc a) t
@@ -236,8 +236,9 @@ theorem DecidesInSpace.recognizesInSpace {ntm : MultiTapeNTM k Bool State} {enc 
     {A : Set α} {s : α → ℕ} (h : ntm.DecidesInSpace enc A s) : ntm.RecognizesInSpace enc A s :=
   h.1
 
-/-- Every branch of a decider halts: on every encoded instance some number of steps bounds every
-computation path. -/
+/-- Every path reaching the per-input time bound has halted. Halted paths can stutter,
+and a shorter maximal path may be stuck and reject without reaching a halting state. For total
+transitions, `ComputationPath.exists_halted_extension` supplies an actual halting extension. -/
 theorem DecidesInSpace.exists_runsInTime {ntm : MultiTapeNTM k Bool State}
     {enc : α ↪ List Bool} {A : Set α} {s : α → ℕ} (h : ntm.DecidesInSpace enc A s) (a : α) :
     ∃ t, ntm.RunsInTime (enc a) t :=
@@ -279,7 +280,7 @@ theorem RunsInTime.runsInSpace {t : ℕ} (h : ntm.RunsInTime input t) :
     ((RunPath.space_le_mul_time_add_one q.toRunPath).trans_eq (by rw [← hq]; rfl))
 
 /-- A decider within time `t` decides within the space it visits in that time, `k * (t a + 1)`, and
-every branch halts within `t a` steps. -/
+every path reaching `t a` steps has halted. -/
 theorem DecidesInTime.decidesInSpace {ntm : MultiTapeNTM k Bool State}
     {enc : α ↪ List Bool} {A : Set α} {t : α → ℕ} (h : ntm.DecidesInTime enc A t) :
     ntm.DecidesInSpace enc A fun a => k * (t a + 1) :=

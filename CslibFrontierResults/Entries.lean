@@ -11447,7 +11447,7 @@ register_result "herlihy-register-consensus-number-one" where
     type P ([Fintype P] [DecidableEq P]) and indexed family of atomic multi-reader multi-writer \
     read/write registers registerObj (init i) (where RegOp.read returns some s without modifying \
     s and RegOp.write v overwrites s with v returning none), with wait-free termination modeled \
-    as reachable-from-initConfig accessibility of active transitions (Protocol.WaitFree : \
+    as accessibility from initConfig of active transitions (Protocol.GloballyTerminating : \
     ∀ inp, Acc π.StepRel (π.initConfig inp)). Proves binary SolvesWaitFreeConsensus is \
     impossible whenever 2 ≤ Fintype.card P (not_waitFreeConsensus_registers) and solvable if \
     and only if Fintype.card P ≤ 1 (exists_register_consensus_iff, paired with 1-step \
@@ -11494,7 +11494,7 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
-    [DecidableEq P]) with reachable-from-initConfig Protocol.WaitFree over any indexed family of \
+    [DecidableEq P]) with Protocol.GloballyTerminating over any indexed family of \
     deterministic shared objects objs i satisfying Herlihy's commuting-or-overwriting \
     ('interfering', p. 134) state predicate IsCommutingOrOverwriting (proved in the same module \
     for registerObj, testAndSetObj, swapObj, and fetchAndAddObj over any AddCommSemigroup): \

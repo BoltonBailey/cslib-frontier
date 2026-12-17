@@ -96,7 +96,7 @@ private theorem realizes_delMoveRebCollision :
       (by dsimp [hdrRebCandSalt]; omega)
       (s := (Memory.spec 0).clientState s
         (resetBTreeSliceGenProg ((mkWhpCoreParams c U V w n_max, base), rIdx)))
-    rw [hrs_step.2.2.1.2.2.2.2.2.2.2.2.2.1] at hres_c
+    rw [hrs_step.2.2.1.header.rebCandSalt] at hres_c
     simp only [hres_c, wp_large_M hth] at *
     first
     | trivial
@@ -132,7 +132,7 @@ private theorem delMoveRebCollisionProg_fastStep {c U V w n_max base rIdx : ℕ}
     (resetBTreeSliceGenProg ((mkWhpCoreParams c U V w n_max, base), rIdx))
   obtain ⟨hst_c, hres_c, hmc_c, hvp_c⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebCandSalt) (s := s1) (by decide)
-  rw [hrs_step.2.2.1.2.2.2.2.2.2.2.2.2.1] at hres_c
+  rw [hrs_step.2.2.1.header.rebCandSalt] at hres_c
   obtain ⟨hw1_mc, hw1_vp, hw1_step⟩ := writeHdrProg_fastStep (hdrOff := hdrRebCandSalt) henv
     (by decide) (henv.fits_of_le_n_max (by omega))
     nofun hrs_step.2.1 hrs_step.2.2.1 (val := fs.rebCandSalt + 1)
@@ -201,7 +201,7 @@ private theorem realizes_delMoveRebInsertInc :
       (base := base) (hdrOff := hdrRebInsCount) (s := s_bi) (by decide)
     have hfit_i : Fits w
         ((Memory.spec 0).clientResult s_bi (readHdrProg (base, hdrRebInsCount)) + 1) := by
-      simp only [hres_i, hbi_step.2.2.1.2.2.2.2.2.2.2.2.2.2.2.1]
+      simp only [hres_i, hbi_step.2.2.1.header.rebInsCount]
       exact henv.fits_of_le_n_max (by omega)
     dsimp only [s_bi] at hst_i hfit_i
     simp only [hst_i] at *
@@ -247,7 +247,7 @@ private theorem delMoveRebInsertIncProg_fastStep {c U V w n_max base rIdx loc_de
     (by dsimp [hdrRebInsCount]; omega)
     (s := (Memory.spec 0).clientState s
       (btreeInsertGenProg ((((mkWhpCoreParams c U V w n_max, base), rIdx), fp_cand_last), loc_del)))
-  rw [hbi_step.2.2.1.2.2.2.2.2.2.2.2.2.2.2.1] at hres_i
+  rw [hbi_step.2.2.1.header.rebInsCount] at hres_i
   obtain ⟨hwh_mc, hwh_vp, hwh_step⟩ := writeHdrProg_fastStep (hdrOff := hdrRebInsCount) henv
     (by decide) (henv.fits_of_le_n_max (by omega))
     nofun hbi_step.2.1 hbi_step.2.2.1 (val := fs.rebInsCount + 1)
@@ -377,7 +377,7 @@ theorem realizes_delMoveRebGen :
     have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
     obtain ⟨hst_o, hres_o, _, _⟩ := readOldEpProg_spec (w := w)
       (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-      hrep.2.2.2.1 (s := s)
+      hrep.header.curEp (s := s)
     simp only [hst_o, hres_o] at *
     first
     | exact h2w
@@ -426,7 +426,7 @@ theorem delMoveRebGenProg_fastStep
   have hval_ld := loc_lt_two_pow_valLaneBits hld
   obtain ⟨hst_o, hres_o, hmc_o, hvp_o⟩ := readOldEpProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s)
+    hrep.header.curEp (s := s)
   have hO := bind_of_readOnly hst_o hres_o hvp_o
   have hcond_iff :
       ((if rebActiveB then 1 else 0) = 1 ∧ (st_last = 1 ∨ st_last = 2 + fs.oldEp)) ↔
@@ -439,7 +439,7 @@ theorem delMoveRebGenProg_fastStep
     obtain ⟨hcs_lt, hins_lt, rm, hv_r⟩ := hreb_fn ((Bool.and_eq_true _ _).mp hcond).1
     obtain ⟨hst_rc, hres_rc, hmc_rc, hvp_rc⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrRebScanCursor) (s := s) (by decide)
-    rw [hrep.2.2.2.2.2.2.2.2.2.2.1] at hres_rc
+    rw [hrep.header.rebScanCursor] at hres_rc
     obtain ⟨hrs_st, hrs_res, hrs_mc, hrs_vp⟩ := readRebSliceIdxGenProg_spec henv hb hrep (s := s)
     have hR := bind_of_readOnly hst_rc hres_rc hvp_rc
     have hI := bind_of_readOnly hrs_st hrs_res hrs_vp

@@ -315,7 +315,7 @@ private theorem realizes_stage2SwapPreAdvance :
        dsimp only at hdi_res
        simp only [hdi_st, hdi_res] at *
        have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-       have hdc_le := hrep.1
+       have hdc_le := hrep.header.dirtyCount_le
        exact henv.fits_of_le_n_max (by omega))
   )
 
@@ -344,7 +344,7 @@ private theorem stage2SwapPreAdvanceProg_fastStep {c U V w n_max base b omRole :
         rebCollision := 0 } s s' := by
   have hth := henv.2.2.2.1
   have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have homIdx_lt : 3 * b + omRole < 3 * numBucketsWhp n_max := by omega
   obtain ⟨hrs1_mc, hrs1_vp, hrs1_step⟩ :=
     resetBTreeSliceGenProg_fastStep henv homIdx_lt hseed hrep (s := s)
@@ -415,7 +415,7 @@ private theorem realizes_stage2SwapAdvanceNext :
        simp only [hdc_st, hdc_res] at *
        have hlt_nxt : nextIdx < fsSw.dirtyCount := by omega
        first
-       | (have hdc_le := hrep.1
+       | (have hdc_le := hrep.header.dirtyCount_le
           rw [wp_large_qEpoch hth]
           omega)
        | (obtain ⟨hbN, hrN⟩ := hnxt_fn hlt_nxt

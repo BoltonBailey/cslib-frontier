@@ -98,7 +98,7 @@ theorem readFastLocGenProg_spec {c U V w n_max base b loc : ℕ} {fs : FastState
   obtain ⟨hst, hres, hmc, hvp⟩ := readLocStateGenProg_spec henv hb hloc (s := s)
   unfold readFastLocGenProg
   simp only [wp_large_offLocState hth, wp_large_totalLoc hth, wp_large_w hth]
-  exact ⟨hst, hres.trans (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb loc hloc), hmc, hvp⟩
+  exact ⟨hst, hres.trans (hrep.arrays.locState b hb loc hloc), hmc, hvp⟩
 
 /-- Write `fs.locState b loc := tag` (`tag < 4`, `d = ((((cp, base), b), loc), tag)`). -/
 @[irreducible] def writeFastLocGenProg :
@@ -192,7 +192,7 @@ theorem readPoolFreeStackGenProg_spec {c U V w n_max base j : ℕ} {fs : FastSta
   unfold readPoolFreeStackGenProg
   simp only [wp_large_offPoolFreeStack hth, wp_large_globalPtrBits hth, wp_large_w hth]
   exact ⟨rfl, (clientResult_readPackedGen _ _ _ _ _ _).trans
-    (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j hj).1, rfl, validProg_readPacked henv.2.1 hj
+    (hrep.arrays.pool j hj).1, rfl, validProg_readPacked henv.2.1 hj
       (seg_add_le (WhpLargeEnv.seg_end_le c U V w n_max).2.2.2.2.2.2.2.1)⟩
 
 /-- Write `fs.poolFreeStack j := pSlot`

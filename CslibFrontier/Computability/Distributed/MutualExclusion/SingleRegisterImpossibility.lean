@@ -19,7 +19,7 @@ This module formalizes deterministic asynchronous multi-writer atomic read/write
 `MutexSection`) and proves the 1-register covering-write base step
 (`not_deadlockFreeMutex_of_single_register`) toward [BurnsLynch1993], Theorem 5.1 (p. 177).
 
-Here `MutexProtocol.DeadlockFree` asks for some process to reach `.cs` from an initially trying
+Here `MutexProtocol.EntryProgress` asks for some process to reach `.cs` from an initially trying
 state under `MutexProtocol.WeakFair` (scheduling `.trying` and `.exit`) and
 `MutexProtocol.CSEventuallyExits`, whereas [BurnsLynch1993] (§§2–3, pp. 173–175) asks for a region
 change in each nonnull fair history. The proof handles `Fintype.card Reg ≤ 1` (`2 ≤ Fintype.card P`)
@@ -35,13 +35,15 @@ indistinguishability replay and Lemma 5.4's covering-write argument, pp. 177, 18
   `Cslib.Distributed.MutualExclusion.MutexConfig`,
   `Cslib.Distributed.MutualExclusion.MutexAction`: general deterministic asynchronous atomic
   read/write register mutual-exclusion protocols and their `Cslib.LTS` semantics
-  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, `DeadlockFree`, `DeadlockFreeMutex`).
+  (`MutuallyExclusive`, `WeakFair`, `CSEventuallyExits`, and `EntryProgress`). The impossibility
+  proof needs mutual exclusion and entry progress.
 
 ## Main results
 
 * `Cslib.Distributed.MutualExclusion.not_deadlockFreeMutex_of_single_register`: Single-Register
   Impossibility Step toward [BurnsLynch1993], Theorem 5.1 (#7296) — for `2 ≤ Fintype.card P` and
-  `Fintype.card Reg ≤ 1`, no `MutexProtocol P Reg Val State` achieves `DeadlockFreeMutex`.
+  `Fintype.card Reg ≤ 1`, no `MutexProtocol P Reg Val State` has both mutual exclusion and
+  entry progress.
 
 ## References
 
@@ -108,6 +110,9 @@ structure MutexProtocol (P Reg Val State : Type*) where
   step : P → State → RegStep Reg Val State
   /-- Environment transition when `p` leaves `.cs` into `.exit` or `.remainder`. -/
   exitCS : P → State → State
+  /-- An exit event really leaves the critical section. -/
+  exitCS_section : ∀ p st, sectionOf p st = .cs →
+    sectionOf p (exitCS p st) = .exit ∨ sectionOf p (exitCS p st) = .remainder
   /-- Every process starts in `.remainder`. -/
   init_remainder : ∀ p, sectionOf p (initLocal p) = .remainder
   /-- Leaving `.remainder` places `p` into `.trying` or `.cs`. -/
@@ -289,7 +294,24 @@ def CSEventuallyExits (π : MutexProtocol P Reg Val State)
     (ss : ωSequence (MutexConfig P Reg Val State)) (μs : ωSequence (MutexAction P)) : Prop :=
   ∀ p i, (ss i).inCS π p → ∃ k ≥ i, μs k = .exit p
 
-/-- **Deadlock Freedom** (critical-section entry from an initially trying state): in every infinite
+/-- The environment's exit guarantee on an execution gives genuine nonmembership in the
+critical section at some later state. -/
+theorem CSEventuallyExits.eventually_not_inCS [DecidableEq P] [DecidableEq Reg]
+    {π : MutexProtocol P Reg Val State} {ss : ωSequence (MutexConfig P Reg Val State)}
+    {μs : ωSequence (MutexAction P)} (h : π.CSEventuallyExits ss μs)
+    (hexec : π.lts.OmegaExecution ss μs) {p : P} {i : ℕ} (hi : (ss i).inCS π p) :
+    ∃ j > i, ¬ (ss j).inCS π p := by
+  obtain ⟨k, hk, hact⟩ := h p i hi
+  refine ⟨k + 1, Nat.lt_succ_of_le hk, ?_⟩
+  have htr : π.step? (ss k) (μs k) = some (ss (k + 1)) := hexec k
+  rw [hact] at htr
+  simp only [step?, Option.ite_none_right_eq_some, Option.some.injEq] at htr
+  obtain ⟨hcs, hnext⟩ := htr
+  rw [← hnext]
+  simp only [MutexConfig.inCS, Function.update_self]
+  rcases π.exitCS_section p _ hcs with hx | hx <;> simp [hx]
+
+/-- **Entry progress** (critical-section entry from an initially trying state): in every infinite
 execution from a reachable configuration with at least one trying process, assuming `WeakFair`
 (scheduling active processes in `.trying` or `.exit`) and `CSEventuallyExits`, some process
 eventually reaches `.cs` (`∃ k q, (ss k).inCS π q`).
@@ -299,16 +321,10 @@ in each nonnull fair history (stepping every process outside `.remainder`), this
 some process to reach `.cs` from an initially trying state under `WeakFair` and
 `CSEventuallyExits`. -/
 @[expose]
-def DeadlockFree [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Val State) : Prop :=
+def EntryProgress [DecidableEq P] [DecidableEq Reg] (π : MutexProtocol P Reg Val State) : Prop :=
   ∀ ss μs, π.Reachable (ss 0) → π.lts.OmegaExecution ss μs →
     π.WeakFair ss μs → π.CSEventuallyExits ss μs →
     (∃ p, (ss 0).isTrying π p) → ∃ k q, (ss k).inCS π q
-
-/-- Combined specification: `π` achieves both `MutuallyExclusive` and `DeadlockFree`. -/
-@[expose]
-def DeadlockFreeMutex [DecidableEq P] [DecidableEq Reg]
-    (π : MutexProtocol P Reg Val State) : Prop :=
-  π.MutuallyExclusive ∧ π.DeadlockFree
 
 end MutexProtocol
 
@@ -418,11 +434,11 @@ private theorem soloIter_replay (π : MutexProtocol P Reg Val State) (p : P) :
         (fun j hj => htry (j + 1) (Nat.succ_lt_succ hj))
     exact ⟨hmem_k, hloc_k, .stepL htr_b hmtr_k⟩
 
-/-- Under weak-fairness `DeadlockFree`, any process `p` invoking `enterTrying` solo from
+/-- Under weak-fairness `EntryProgress`, any process `p` invoking `enterTrying` solo from
 `π.initConfig` (while all `q ≠ p` remain quiescently in `.remainder`) enters `.cs` after some
 minimal number `k` of solo `execRegStep` transitions, staying in `.trying` for all `j < k`. -/
 private theorem solo_enters_cs_from_init {π : MutexProtocol P Reg Val State}
-    (hdf : π.DeadlockFree) (p : P) :
+    (hdf : π.EntryProgress) (p : P) :
     let c_enter :=
       { π.initConfig with
         localState := Function.update π.initConfig.localState p (π.enterTrying p (π.initLocal p)) }
@@ -474,7 +490,7 @@ private theorem solo_enters_cs_from_init {π : MutexProtocol P Reg Val State}
 `p₁ ≠ p₀` is still at `π.initLocal p₁`, `p₁` can enter trying and replay its solo run into `.cs`
 without modifying `c.localState p₀`. -/
 private theorem run_second_solo_into_cs {π : MutexProtocol P Reg Val State}
-    (hdf : π.DeadlockFree) {c : MutexConfig P Reg Val State} (hr : π.Reachable c)
+    (hdf : π.EntryProgress) {c : MutexConfig P Reg Val State} (hr : π.Reachable c)
     {p₀ p₁ : P} (hp_ne : p₀ ≠ p₁)
     (hmem : c.mem = π.initMem) (hloc₁ : c.localState p₁ = π.initLocal p₁) :
     ∃ c', π.Reachable c' ∧ c'.inCS π p₁ ∧ c'.localState p₀ = c.localState p₀ := by
@@ -498,11 +514,10 @@ private theorem run_second_solo_into_cs {π : MutexProtocol P Reg Val State}
 /-- Intermediate 1-register covering-write base step toward the `Fintype.card P ≤ Fintype.card Reg`
 space lower bound of [BurnsLynch1993] (Theorem 5.1, p. 177; tracked in #7296): for
 `2 ≤ Fintype.card P` processes and `Fintype.card Reg ≤ 1` atomic multi-writer read/write registers,
-no deterministic asynchronous `MutexProtocol` satisfies `DeadlockFreeMutex` (`MutuallyExclusive` and
-`DeadlockFree`).
+no deterministic asynchronous `MutexProtocol` has both mutual exclusion and entry progress.
 
 Here `MutexProtocol` includes `.remainder`, `.trying`, `.cs`, and `.exit` (`MutexSection`), and
-`MutexProtocol.DeadlockFree` asks for some process to reach `.cs` from an initially trying state
+`MutexProtocol.EntryProgress` asks for some process to reach `.cs` from an initially trying state
 under `MutexProtocol.WeakFair` (scheduling `.trying` and `.exit`) and
 `MutexProtocol.CSEventuallyExits`, whereas [BurnsLynch1993] (§§2–3, pp. 173–175) asks for a region
 change in each nonnull fair history. The proof uses one poised blind write to erase the second
@@ -512,7 +527,7 @@ theorem not_deadlockFreeMutex_of_single_register
     {P Reg Val State : Type*} [Fintype P] [Fintype Reg] [DecidableEq P] [DecidableEq Reg]
     (hP : 2 ≤ Fintype.card P) (hReg : Fintype.card Reg ≤ 1)
     (π : MutexProtocol P Reg Val State) :
-    ¬ π.DeadlockFreeMutex := by
+    ¬ (π.MutuallyExclusive ∧ π.EntryProgress) := by
   rintro ⟨hme, hdf⟩
   obtain ⟨p₀, p₁, hp_ne⟩ := Fintype.exists_pair_of_one_lt_card (by omega : 1 < Fintype.card P)
   have : Subsingleton Reg := Fintype.card_le_one_iff_subsingleton.mp hReg

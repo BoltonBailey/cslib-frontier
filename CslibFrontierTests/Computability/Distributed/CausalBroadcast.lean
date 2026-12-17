@@ -352,7 +352,7 @@ def concreteSlotExec : ConsensusSlotExec (Fin 3) ℕ ({2} : Set (Fin 3)) where
       simp only [Finset.mem_insert, Finset.mem_singleton] at hm_r
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hm_na
       omega
-  faulty_eventually_halted r hr := by
+  faulty_bounded_slots r hr := by
     simp only [Set.mem_singleton_iff] at hr
     subst hr
     refine ⟨1, fun k hk t batch hprop => ?_⟩
@@ -370,12 +370,16 @@ def concreteSlotExec : ConsensusSlotExec (Fin 3) ℕ ({2} : Set (Fin 3)) where
   cons_validity p t k hk := by
     rcases concreteDecided_slot_mem p t (k := k) hk 0 with ⟨hk0, _⟩ | ⟨hk1, _⟩
     · subst hk0
-      refine ⟨2, 0, [30, 10], Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun m => ?_⟩
+      refine ⟨2, 0, [30, 10], Nat.zero_le _, Or.inl ⟨rfl, rfl, rfl, rfl⟩, fun m => ?_⟩
       rcases concreteDecided_slot_mem p t 0 hk m with ⟨_, hiff⟩ | ⟨hk1, _⟩
       · rw [hiff]; simp only [List.mem_cons, List.not_mem_nil, or_false]; omega
       · omega
     · subst hk1
-      refine ⟨0, 1, [20], Or.inr (Or.inr ⟨by decide, rfl, rfl, rfl⟩), fun m => ?_⟩
+      have ht : 1 ≤ t := by
+        cases t with
+        | zero => simp [concreteDecided] at hk
+        | succ n => exact Nat.succ_pos n
+      refine ⟨0, 1, [20], ht, Or.inr (Or.inr ⟨by decide, rfl, rfl, rfl⟩), fun m => ?_⟩
       rcases concreteDecided_slot_mem p t 1 hk m with ⟨hk0, _⟩ | ⟨_, hiff⟩
       · omega
       · rw [hiff]; simp

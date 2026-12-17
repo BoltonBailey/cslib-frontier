@@ -491,19 +491,21 @@ theorem initFastGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max}
   refine ⟨SeedWhpMemRep.congr_hash hw
       (fun a ha1 ha2 => (hm a (by omega) (by omega) (by omega)).symm) hseed, ?_,
     hf2.trans hf1, ?_, hvp, fun a ha => hm a (by omega) (by omega) (by omega)⟩
-  · dsimp only [FastMemRep, emptyFastState, BTreeSliceMemRep, zeroBTreeSlice]
-    refine ⟨Nat.zero_le _, hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide),
+  · dsimp only [emptyFastState]
+    refine ⟨⟨Nat.zero_le _, hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide),
       hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide),
       hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide), hhdr _ (by decide),
-      hhdr _ (by decide), fun i hi => ⟨rz hi (by omega), rz hi (by omega)⟩,
+      hhdr _ (by decide)⟩, fun b hb => ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+      ⟨fun i hi => ⟨rz hi (by omega), rz hi (by omega)⟩,
       fun b hb loc hloc => rz (mul_add_lt_mul_bound hb hloc) (by omega),
-      fun b hb => ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩,
       fun b hb k hk => rz (mul_add_lt_mul_bound hb hk) (by omega),
       fun j hj => ⟨(hps j hj).trans (ite_eq_left hj).symm, rz hj (by omega)⟩,
       fun sIdx hsIdx => ⟨Nat.zero_le _, ?_, ?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩,
-      hbuf 0 (.inl rfl), hbuf 1 (.inr rfl), fun _ h => absurd h (Nat.not_lt_zero _)⟩
+      hbuf 0 (.inl rfl), hbuf 1 (.inr rfl), fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
     -- The remaining entries are bucket-metadata words: `overmarsRole` is `1`, the rest `0`.
-    all_goals rw [hbm _ (by omega)]; split_ifs <;> omega
+    all_goals
+      rw [hbm _ (by omega)]
+      split_ifs <;> (first | rfl | omega)
   · unfold initFastGenProg
     simp only [memoryCost_bind', hmk.1, hmk.2.1, hmk.2.2.1]
     dsimp only [mkInitFastRt, ifrBase, ifrM, ifrPoolSize, p1, p2, s1, s2, rt] at hmc1 hmc2 hmc3 ⊢

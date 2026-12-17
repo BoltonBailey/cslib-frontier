@@ -314,7 +314,7 @@ theorem realizes_delMoveLiveOmGen :
     readHdrProg_large_spec c U V w n_max (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
   obtain ⟨hsO, hrO, _, _⟩ := readOldEpProg_spec (w := w) (F := F) (s := s)
     ((Nat.add_lt_add_left (by decide : hdrCurEp < 32) base).trans_le
-      (Nat.add_le_add_left (headerWords_le_largeSpaceWhp c U V w n_max) base)) hce hrep.2.2.2.1
+      (Nat.add_le_add_left (headerWords_le_largeSpaceWhp c U V w n_max) base)) hce hrep.header.curEp
   obtain ⟨hs8, hr8, _, _⟩ := readBktFieldGenProg_spec henv hb (by decide : 8 < 10) hrep (s := s)
   obtain ⟨hsI, _, _, _⟩ := inLiveTreeProg_spec (w := w) (F := F) (st := st_last) (s := s)
     (rebStage := s.mem (base + hdrRebStage)) (oldEp := fs.oldEp) (rebDoneB := fs.rebDoneFlag b)
@@ -371,10 +371,10 @@ theorem delMoveLiveOmGenProg_fastStep
   set cp := mkWhpCoreParams c U V w n_max
   have hS := CostBoundedStep.of (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide))
-  rw [hrep.2.2.2.2.2.1] at hS
+  rw [hrep.header.rebStage] at hS
   have hO := CostBoundedStep.of (readOldEpProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
-    hrep.2.2.2.1 (s := s))
+    hrep.header.curEp (s := s))
   have hIL := CostBoundedStep.of (inLiveTreeProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (rebStage := fs.rebStage) (oldEp := fs.oldEp)
     (rebDoneB := fs.rebDoneFlag b) (st := st_last) (s := s))

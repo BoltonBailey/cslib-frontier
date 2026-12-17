@@ -234,7 +234,10 @@ theorem condTimeBounded_eq_condTimeBoundedAt (t : ℕ → ℕ) (x y : List Bool)
     condTimeBounded t x y = condTimeBoundedAt (t x.length) x y :=
   rfl
 
-/-- Conditional time-bounded Kolmogorov complexity $K^t(x \mid y)$ as a natural number. -/
+/-- Conditional time-bounded Kolmogorov complexity $K^t(x \mid y)$ as a natural number.
+
+**Warning**: `⊤` projects to zero. Use `condTimeBounded` for comparisons unless the budget
+admits a program. -/
 noncomputable def condTimeBoundedNat (t : ℕ → ℕ) (x y : List Bool) : ℕ :=
   (condTimeBounded t x y).toNat
 

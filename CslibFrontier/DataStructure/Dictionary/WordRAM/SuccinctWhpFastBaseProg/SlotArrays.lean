@@ -97,7 +97,7 @@ theorem readQuotGenProg_spec {c U V w n_max base p : ℕ} {fs : FastState} {s : 
   unfold readQuotGenProg
   simp only [wp_large_offQuot hth, wp_large_quotBits hth, wp_large_w hth]
   exact ⟨rfl, (clientResult_readPackedGen _ _ _ _ _ _).trans
-    (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p hp).1, rfl, validProg_readPacked hw hp hle⟩
+    (hrep.arrays.slot p hp).1, rfl, validProg_readPacked hw hp hle⟩
 
 /-- Write `fs.quotArr p := q_val` (`p < n_max`, `d = (((cp, base), p), q_val)`). -/
 @[irreducible] def writeQuotGenProg : ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
@@ -181,7 +181,7 @@ theorem readValGenProg_spec {c U V w n_max base p : ℕ} {fs : FastState} {s : M
   unfold readValGenProg
   simp only [wp_large_offVal hth, wp_large_valBits hth, wp_large_w hth]
   exact ⟨rfl, (clientResult_readPackedGen _ _ _ _ _ _).trans
-    (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p hp).2, rfl, validProg_readPacked hw hp hle⟩
+    (hrep.arrays.slot p hp).2, rfl, validProg_readPacked hw hp hle⟩
 
 /-- Write `fs.valArr p := v_val` (`p < n_max`, `d = (((cp, base), p), v_val)`). -/
 @[irreducible] def writeValGenProg : ((WhpCoreParams × ℕ) × ℕ) × ℕ → Memory.Prog Unit
@@ -281,7 +281,7 @@ theorem readBackPtrGenProg_spec {c U V w n_max base b k : ℕ} {fs : FastState}
   simp only [wp_large_capBack hth, wp_large_offBackPtr hth, wp_large_globalPtrBits hth,
     wp_large_w hth, pure_bind]
   exact ⟨rfl, (clientResult_readPackedGen _ _ _ _ _ _).trans
-    (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb k hk), rfl,
+    (hrep.arrays.backPtr b hb k hk), rfl,
     validProg_readPacked henv.2.1 (mul_add_lt_mul_bound hb hk)
       (backPtr_seg_le c U V w n_max base)⟩
 

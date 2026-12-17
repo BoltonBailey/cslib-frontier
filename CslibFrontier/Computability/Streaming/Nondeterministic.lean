@@ -181,8 +181,8 @@ possible between items during each pass, from its start to its end (before `endP
   {q | ∃ s : List α, s.length ≤ m ∧
     ∃ k < p, ∃ t, t <+: s ∧ ∃ q₀ ∈ A.passes s k, q ∈ A.statesFrom q₀ t}
 
-/-- `A` **uses at most `b` bits of memory during `p` passes over streams of length at most `m`**:
-the memory states it can reach have an injective encoding by `b`-bit strings. -/
+/-- The states held between items and before each `endPass` fit into `b` bits. The final
+`endPass` can generate fresh states. A peak memory bound must charge those as well. -/
 @[expose] def SpaceLE (p m b : ℕ) : Prop :=
   ∃ enc : σ → BitString b, Set.InjOn enc (A.reachable p m)
 

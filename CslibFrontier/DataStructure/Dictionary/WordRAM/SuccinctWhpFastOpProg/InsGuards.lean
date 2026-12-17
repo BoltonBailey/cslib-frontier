@@ -127,7 +127,7 @@ theorem insCheckCapPoolGenProg_spec {c U V w n_max base b : ℕ}
   simp only [getBktField] at hc0_res
   obtain ⟨ht_st, ht_res, ht_mc, ht_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrPoolFreeTop) (s := s) (by decide)
-  rw [hrep.2.2.1] at ht_res
+  rw [hrep.header.poolFreeTop] at ht_res
   dsimp only
   unfold insCheckCapPoolGenProg
   dsimp only
@@ -196,14 +196,15 @@ theorem realizes_insCheckRKeyGuardsGen :
     rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
   obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hc_st, _, _, _⟩ :=
     bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   obtain ⟨hst_st, hst_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst_res
+  rw [hrep.header.rebStage] at hst_res
   obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
+      hrep.header.curEp (s := s)
   simp only [hce_st, hce_res, hc_st, hst_st, hst_res, hro_st, hro_res]
   refine ⟨⟨henv.fits_const (by decide), henv.fits_hdr_addr (by decide)⟩,
     ⟨c, U, V, w, n_max, fs.buf fs.curEp, curMap, henv, rfl, hce, hrep.buf_rep hce, hv_cur⟩,
@@ -244,14 +245,15 @@ theorem insCheckRKeyGuardsGenProg_spec {c U V w n_max base rKey : ℕ}
     rcases hce with hc | hc <;> simp [FastState.oldEp, hc]
   obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hc_st, hc_res, hc_mc, hc_vp⟩ :=
     bufLookupGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   obtain ⟨hst_st, hst_res, hst_mc, hst_vp⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst_res
+  rw [hrep.header.rebStage] at hst_res
   obtain ⟨hro_st, hro_res, hro_mc, hro_vp⟩ := readOldEpProg_spec (w := w)
-    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce hrep.2.2.2.1 (s := s)
+    (F := base + largeSpaceWhp c U V w n_max) (by dsimp [hdrCurEp]; omega) hce
+      hrep.header.curEp (s := s)
   dsimp only
   unfold insCheckRKeyGuardsGenProg
   dsimp only
@@ -445,7 +447,7 @@ theorem realizes_insCheckFpCapOptGen :
   have h32_sp := headerWords_le_largeSpaceWhp c U V w n_max
   obtain ⟨hce_st, hce_res, _, _⟩ := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-  rw [hrep.2.2.2.1] at hce_res
+  rw [hrep.header.curEp] at hce_res
   obtain ⟨hev_st, _, _, _⟩ :=
     bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
   refine ⟨henv.fits_const (by decide), ?_⟩
@@ -488,7 +490,7 @@ theorem insCheckFpCapOptGenProg_spec {c U V w n_max base rKey : ℕ}
     simp only [↓reduceIte, true_and, wp_large_bufItemCap hth]
     obtain ⟨hce_st, hce_res, hce_mc, hce_vp⟩ := readHdrProg_large_spec c U V w n_max
       (base := base) (hdrOff := hdrCurEp) (s := s) (by decide)
-    rw [hrep.2.2.2.1] at hce_res
+    rw [hrep.header.curEp] at hce_res
     obtain ⟨hev_st, hev_res, hev_mc, hev_vp⟩ :=
       bufEverPresentGenProg_spec henv hce (hrep.buf_rep hce) hv_cur (rKey := rKey) (s := s)
     obtain ⟨_, _, _, hmIa, _⟩ := hrep.buf_rep hce

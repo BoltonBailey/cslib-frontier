@@ -198,7 +198,9 @@ structure MonochromaticSignCover (P : Fin n → Fin d → ℝ)
 /-- A leaf-cover-certified `Cslib.BSS.OrdAlgTree ℝ (HopcroftCoord d n m) Bool` wrapper for
 Hopcroft's problem: it pairs a canonical decision tree deciding `HasIncidence` with a
 caller-supplied monochromatic sign cover `leafRects π` at every rejecting leaf `π`, completely
-independent of `tree.depth` and operational execution. This wrapper does not formalize an
+independent of `tree.depth` and operational execution. The sign may vary with the input.
+Every decider admits the same singleton cover on every path, and duplicating those rectangles
+inflates work without changing execution. This wrapper does not formalize an
 operational Erickson ([Erickson1996], §4) query-region partitioning algorithm or prove
 Theorem 4.2 / Corollary 4.3 runtime extraction (`T_A = Ω(Φ)`), which remains an open
 formalization step. -/
@@ -217,7 +219,7 @@ structure SignCoverCertifiedOrdAlgTree (d n m : ℕ) where
     ∀ i : Fin n, ∀ j : Fin m, ∃ r ∈ leafRects π, i ∈ r.pts ∧ j ∈ r.hyps
   /-- On every non-incident input reaching leaf path `π`, each rectangle in `leafRects π` is
   strictly sign-monochromatic. -/
-  leaf_monochromatic : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d) (π : List Bool),
+  input_monochromatic : ∀ (P : Fin n → Fin d → ℝ) (H : Fin m → AffineHyperplane d) (π : List Bool),
     ordTreeLeafPath (hopcroftInput P H) Fin.elim0 tree = some (false, π) →
     ∀ r ∈ leafRects π,
       (∀ i ∈ r.pts, ∀ j ∈ r.hyps, (H j).rhs < ∑ c, (H j).normal c * P i c) ∨
@@ -266,7 +268,7 @@ theorem SignCoverCertifiedOrdAlgTree.extract_signCover
           rcases List.mem_iff_get.mp hr with ⟨t, rfl⟩
           exact ⟨t, hi, hj⟩
         monochromatic := fun t =>
-          A.leaf_monochromatic P H π hpath (L.get t) (List.get_mem L t) }
+          A.input_monochromatic P H π hpath (L.get t) (List.get_mem L t) }
     refine ⟨π, C, rfl, ?_⟩
     unfold MonochromaticSignCover.work SignCoverCertifiedOrdAlgTree.leafWork
     change ∑ t : Fin L.length, ((L.get t).pts.card + (L.get t).hyps.card) =
@@ -848,7 +850,7 @@ theorem nonempty_signCoverCertifiedOrdAlgTree (d n m : ℕ) :
     leaf_covers := fun _ _ _ _ i j =>
       ⟨⟨{i}, {j}⟩, List.mem_map.mpr ⟨(i, j), hall_mem i j, rfl⟩,
         Finset.mem_singleton_self i, Finset.mem_singleton_self j⟩
-    leaf_monochromatic := fun P H π hpath r hr => by
+    input_monochromatic := fun P H π hpath r hr => by
       obtain ⟨π', hπ'⟩ := hdec P H
       rw [hπ'] at hpath
       have hout : (open scoped Classical in decide (HasIncidence P H)) = false :=

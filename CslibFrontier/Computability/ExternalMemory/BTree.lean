@@ -64,7 +64,7 @@ variable {α β H : Type} [LinearOrder α]
 `c * (Nat.log t ((tr.size + 1) / 2) + 1)` block transfers under LRU (and hence also under the ideal
 cache via `idealIOCost_le_lruIOCost`); see `BTree.NodeAccess.eval_lookupR` for evaluation
 correctness. -/
-theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) (k : α) :
@@ -75,7 +75,7 @@ theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : �
 
 /-- **External-memory B-tree minimum query (`O(log_t N)` I/Os):** see
 `BTree.NodeAccess.eval_minR` for evaluation correctness. -/
-theorem minR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem minR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) :
@@ -86,7 +86,7 @@ theorem minR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
 
 /-- **External-memory B-tree maximum query (`O(log_t N)` I/Os):** see
 `BTree.NodeAccess.eval_maxR` for evaluation correctness. -/
-theorem maxR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem maxR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) :
@@ -97,7 +97,7 @@ theorem maxR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
 
 /-- **External-memory order-statistic B-tree rank query (`O(log_t N)` I/Os):** see
 `BTree.NodeAccess.eval_rankR` for evaluation correctness. -/
-theorem rankR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem rankR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : RankedStore α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : DenotesRanked s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) (k : α) :
@@ -111,7 +111,7 @@ minimum degree `t ≥ 2` with a caller-supplied layout of at most `c` blocks per
 at most `c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))`
 block transfers under LRU (and hence also under the ideal cache); see `BTree.NodeAccess.eval_rangeR`
 for evaluation correctness. -/
-theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : Finset ℕ) {t fuel c : ℕ}
+theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
     (hc : ∀ h, (layout h).length ≤ c) (lo hi : α) :

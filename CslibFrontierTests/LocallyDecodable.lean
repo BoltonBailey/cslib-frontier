@@ -8,8 +8,10 @@ import CslibFrontier.Computability.LocallyDecodable.Hadamard
 import CslibFrontier.Computability.LocallyDecodable.LinearTwoQuery
 import CslibFrontier.Computability.LocallyDecodable.LowerBound
 import CslibFrontier.Computability.LocallyDecodable.OneQuery
+import CslibFrontier.Computability.LocallyDecodable.Relaxed
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Linarith
 
 /-!
 # Locally decodable codes: tightness, impossibility, and adaptivity witnesses
@@ -27,6 +29,28 @@ namespace CslibFrontierTests.LocallyDecodable
 open Cslib Cslib.Code Cslib.BitString Probability
 
 /-! ### Repetition code tightness and impossibility -/
+
+-- Perfect correction on a singleton image cannot certify a positive message dimension.
+example (q : ℕ) (δ s : ℝ) :
+    ¬ IsNonadaptiveLCC (fun _ : Fin 1 → Bool => fun _ : Fin 1 => false) q δ s := by
+  intro h
+  have heq : (fun _ : Fin 1 => false) = (fun _ : Fin 1 => true) := h.1 rfl
+  exact Bool.false_ne_true (congrFun heq 0)
+
+-- Even negative relative radius gives absolute radius zero on the empty block.
+example (C : (Unit → Bool) → Fin 0 → Bool) (q : ℕ) :
+    ¬ IsLocallyDecodable C q (-1) (1 / 4) := by
+  rintro ⟨A, hA⟩
+  let y : Fin 0 → Bool := Fin.elim0
+  have hdist (x : Unit → Bool) :
+      (hammingDist y (C x) : ℝ) ≤ -1 * Fintype.card (Fin 0) := by
+    rw [Subsingleton.elim (C x) y]
+    simp
+  have h₀ := hA.correct (fun _ => false) y () (hdist _)
+  have h₁ := hA.correct (fun _ => true) y () (hdist _)
+  have hs := toReal_decodeLaw_add_not y (A ()) true
+  rw [Bool.not_true] at hs
+  linarith
 
 private def repetition : (Unit → Bool) → Fin 3 → Bool := fun x _ => x ()
 

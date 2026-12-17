@@ -1779,10 +1779,29 @@ private lemma nextCodeStep_iterate (hi twoPowW M lo bound code0 : ℕ) :
           obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hbnd j (by omega)
           exact ⟨h1, h2, h3, h4, h5, h6.trans (by omega)⟩
 
+private abbrev NextCodeArgs := (((ℕ × ℕ) × ℕ) × ℕ) × ℕ
+
+private abbrev encNextCodeArgs : NextCodeArgs ↪ List Bool :=
+  encProd (encProd (encProd (encProd encNat encNat) encNat) encNat) encNat
+
+private def NextCodeSt.initial (hi twoPowW M lo code0 : ℕ) : NextCodeSt where
+  hi := hi
+  twoPowW := twoPowW
+  M := M
+  lo := lo
+  bound := (hi * twoPowW) ^ M
+  code := code0
+
+-- Decode the left-associated product only at the boundary of the space certificate.
+private def nextCodeInitial (q : NextCodeArgs) : NextCodeSt :=
+  NextCodeSt.initial q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2
+
+private noncomputable def nextCodeSteps (st : NextCodeSt) : ℕ :=
+  Classical.choose (nextCodeStep_iterate st.hi st.twoPowW st.M st.lo st.bound st.code)
+
 private noncomputable def nextCodeRun (hi twoPowW M lo code0 : ℕ) : NextCodeSt :=
-  let bound := (hi * twoPowW) ^ M
-  let st0 : NextCodeSt := ⟨hi, twoPowW, M, lo, bound, code0⟩
-  (nextCodeStep^[Classical.choose (nextCodeStep_iterate hi twoPowW M lo bound code0)]) st0
+  let st := NextCodeSt.initial hi twoPowW M lo code0
+  (nextCodeStep^[nextCodeSteps st]) st
 
 private lemma nextCodeDone_inSpace :
     ComputableInSpaceWithOutput nextCodeDone encNextCodeSt encBool fun st =>
@@ -1806,33 +1825,33 @@ private lemma nextCodeStep_inSpace :
   have _ := nextCodeDone_inSpace
   space [nextCodeStep]
 
-private lemma nextCodeRun_hlen (q : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) (j : ℕ)
-    (hj : j ≤ Classical.choose (nextCodeStep_iterate q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2
-      ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2) q.2)) :
-    (encNextCodeSt (nextCodeStep^[j]
-      ⟨q.1.1.1.1, q.1.1.1.2, q.1.1.2, q.1.2, (q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2, q.2⟩)).length ≤
-      32 * ((q.1.1.2 + 1) * ((encNat q.1.1.1.1).length + (encNat q.1.1.1.2).length + 2) +
-        (encProd (encProd (encProd (encProd encNat encNat) encNat) encNat)
-          encNat q).length + 1) := by
-  set st0 : NextCodeSt :=
-    ⟨q.1.1.1.1, q.1.1.1.2, q.1.1.2, q.1.2, (q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2, q.2⟩
+private lemma nextCodeRun_hlen (q : NextCodeArgs) (j : ℕ)
+    (hj : j ≤ nextCodeSteps (nextCodeInitial q)) :
+    let st := nextCodeInitial q
+    (encNextCodeSt (nextCodeStep^[j] st)).length ≤
+      32 * ((st.M + 1) * ((encNat st.hi).length + (encNat st.twoPowW).length + 2) +
+        (encNextCodeArgs q).length + 1) := by
+  rcases q with ⟨⟨⟨⟨hi, twoPowW⟩, M⟩, lo⟩, code0⟩
+  dsimp only [nextCodeInitial, NextCodeSt.initial, encNextCodeArgs]
+  let st0 := NextCodeSt.initial hi twoPowW M lo code0
   obtain ⟨_, _, _, hbnd⟩ := Classical.choose_spec
-    (nextCodeStep_iterate q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2) q.2)
+    (nextCodeStep_iterate hi twoPowW M lo ((hi * twoPowW) ^ M) code0)
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hbnd j hj
-  have hpow_len : (encNat ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2)).length ≤
-      q.1.1.2 * ((encNat q.1.1.1.1).length + (encNat q.1.1.1.2).length) + 1 := by
-    have hp := length_encNat_pow_le (q.1.1.1.1 * q.1.1.1.2) q.1.1.2
-    have hm := length_encNat_mul_le q.1.1.1.1 q.1.1.1.2
+  have hpow_len : (encNat ((hi * twoPowW) ^ M)).length ≤
+      M * ((encNat hi).length + (encNat twoPowW).length) + 1 := by
+    have hp := length_encNat_pow_le (hi * twoPowW) M
+    have hm := length_encNat_mul_le hi twoPowW
     exact hp.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ hm) 1)
   have hcode_len : (encNat (nextCodeStep^[j] st0).code).length ≤
-      (encNat q.2).length + (encNat ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2)).length := by
+      (encNat code0).length + (encNat ((hi * twoPowW) ^ M)).length := by
     refine (length_encNat_mono h6).trans ?_
     rw [length_encNat_eq_size, length_encNat_eq_size, length_encNat_eq_size]
-    rcases le_total q.2 ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2) with hle | hle
+    rcases le_total code0 ((hi * twoPowW) ^ M) with hle | hle
     · rw [max_eq_right hle]
       omega
     · rw [max_eq_left hle]
       omega
+  dsimp only [st0, NextCodeSt.initial] at hcode_len
   simp only [encNextCodeSt_apply, encNextCodeStFields, length_encProd]
   rw [h1, h2, h3, h4, h5]
   nlinarith
@@ -1866,8 +1885,9 @@ private lemma nextCodeRun_inSpace :
       (encProd encIn encNat) encNextCodeSt fun x => (encProd encIn encNat x).length := by
     space
   have hinit := budget_comp_linear hmk hp0
-  have hspec := fun q : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ =>
-    nextCodeStep_iterate q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 ((q.1.1.1.1 * q.1.1.1.2) ^ q.1.1.2) q.2
+  have hspec := fun q : NextCodeArgs =>
+    let st := nextCodeInitial q
+    nextCodeStep_iterate st.hi st.twoPowW st.M st.lo st.bound st.code
   let B (q : (((ℕ × ℕ) × ℕ) × ℕ) × ℕ) :=
     32 * ((q.1.1.2 + 1) * ((encNat q.1.1.1.1).length + (encNat q.1.1.1.2).length + 2) +
       (encIn q).length + 1)

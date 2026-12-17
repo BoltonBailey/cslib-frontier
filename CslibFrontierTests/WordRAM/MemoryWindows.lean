@@ -346,7 +346,7 @@ private def postCond (p : ℕ × ℕ) (y : Data 16) : Prop :=
   y.regs rOut = p.1 + p.2 ∧ y.regs rGuard = 77 ∧ y.mem 0 = 2
 
 private theorem pairSumEndpoint :
-    FlatEndpoint fullCode rOut wMin wordEnv encodePair stepBudget postCond where
+    FlatEndpoint fullCode wMin wordEnv encodePair stepBudget postCond where
   not_readsWidth := by
     have he : ¬entrySetup.ReadsWidth := by decide
     have hd : ¬dynamicCall.ReadsWidth :=
@@ -429,9 +429,17 @@ example : ∃ y n,
     Executes 1024 (fullCode.program rOut) (State.init [19, 23]) 42 (n + 1) ∧
     y.Bounded 1024 ∧ y.regs rGuard = 77 ∧ y.mem 0 = 2 := by
   have hW : wMin (19, 23) ≤ 1024 := by decide +kernel
-  obtain ⟨y, n, hn, hruns, hexec, hbound, hout, hguard, hm0⟩ := pairSumEndpoint.runs (19, 23) hW
+  obtain ⟨y, n, hn, hruns, hexec, hbound, hout, hguard, hm0⟩ :=
+    pairSumEndpoint.runs rOut (19, 23) hW
   refine ⟨y, n, hn, hruns, ?_, hbound, hguard, hm0⟩
   simpa [hout, encodePair] using hexec
+
+-- The same postcondition certifies a different value when the halt reads the guard register.
+example {W : ℕ} (hW : wMin (19, 23) ≤ W) :
+    ∃ n ≤ stepBudget (19, 23),
+      Executes W (fullCode.program rGuard) (State.init [19, 23]) 77 (n + 1) := by
+  obtain ⟨_, n, hn, _, hexec, _, _, hguard, _⟩ := pairSumEndpoint.runs rGuard (19, 23) hW
+  exact ⟨n, hn, by simpa [hguard, encodePair] using hexec⟩
 
 -- Checked prefix-envelope bound across all wider widths `W ≥ wMin p`:
 example {W k : ℕ} {s : State 16} (hW : wMin (19, 23) ≤ W)
@@ -439,14 +447,14 @@ example {W k : ℕ} {s : State 16} (hW : wMin (19, 23) ≤ W)
     (∀ i, s.data.regs i < wordEnv (19, 23)) ∧
       (∀ q, s.data.mem q < wordEnv (19, 23)) ∧
       ∀ q, wordEnv (19, 23) ≤ q → s.data.mem q = 0 :=
-  pairSumEndpoint.prefix_bounds (19, 23) hW hr
+  pairSumEndpoint.prefix_bounds rOut (19, 23) hW hr
 
 -- Nonvacuity check: `FlatEndpoint` is refutable for a false output claim (`999 ≠ 19 + 23`).
-example : ¬FlatEndpoint fullCode rOut wMin wordEnv encodePair stepBudget
+example : ¬FlatEndpoint fullCode wMin wordEnv encodePair stepBudget
     (fun _ y => y.regs rOut = 999) := by
   intro hbad
-  obtain ⟨y, _, -, -, hexec1, -, hbad_out⟩ := hbad.runs (19, 23) le_rfl
-  obtain ⟨y', _, -, -, hexec2, -, hout, -, -⟩ := pairSumEndpoint.runs (19, 23) le_rfl
+  obtain ⟨y, _, -, -, hexec1, -, hbad_out⟩ := hbad.runs rOut (19, 23) le_rfl
+  obtain ⟨y', _, -, -, hexec2, -, hout, -, -⟩ := pairSumEndpoint.runs rOut (19, 23) le_rfl
   rw [hbad_out] at hexec1
   rw [hout] at hexec2
   obtain ⟨hval, -⟩ := hexec1.unique hexec2

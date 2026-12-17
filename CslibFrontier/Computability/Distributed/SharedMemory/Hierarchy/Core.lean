@@ -163,7 +163,7 @@ theorem Protocol.waitFree_of_procRank [Finite P]
     {objs : ∀ i, ObjSpec (Op i) (Resp i) (ObjState i)} (π : Protocol P objs S V)
     (rank : ProcState S V → ℕ)
     (hdec : ∀ c p, c.Active p → rank ((π.step p c).proc p) < rank (c.proc p)) :
-    π.WaitFree := by
+    π.GloballyTerminating := by
   let _ : Fintype P := Fintype.ofFinite P
   have hacc : ∀ s : Finset P, ∀ c,
       Acc (fun c' c => ∃ p ∈ s, c.Active p ∧ π.step p c = c') c := by
@@ -187,12 +187,12 @@ theorem Protocol.waitFree_of_procRank [Finite P]
           · exact ihn _ (hrank ▸ hdec c p hact) _ rfl
           · have hne : a ≠ p := fun h => ha (h ▸ hps)
             exact ihc _ ⟨p, hps, hact, rfl⟩ (by rw [π.step_proc_of_ne c hne, hrank])
-  exact Protocol.WaitFree.of_wellFounded ⟨fun c => by
+  exact Protocol.GloballyTerminating.of_wellFounded ⟨fun c => by
     simpa only [Finset.mem_univ, true_and] using hacc Finset.univ c⟩
 
 private theorem waitFree_of_decides_in_one_step [Finite P]
     {objs : ∀ i, ObjSpec (Op i) (Resp i) (ObjState i)} (π : Protocol P objs S V)
-    (hdec : ∀ p s r, (π.decideVal p s r).isSome = true) : π.WaitFree :=
+    (hdec : ∀ p s r, (π.decideVal p s r).isSome = true) : π.GloballyTerminating :=
   π.waitFree_of_procRank (fun ps => if ps.decided.isNone then 1 else 0) fun c p hact => by
     rw [π.step_of_active hact]
     rw [Config.Active] at hact
@@ -246,7 +246,7 @@ theorem solvesWaitFreeConsensus_one {P I V : Type*} {Op Resp ObjState : I → Ty
     (oneProcProtocol (P := P) (V := V) objs i₀ op₀).SolvesWaitFreeConsensus := by
   let π := oneProcProtocol (P := P) (V := V) objs i₀ op₀
   have hsub : Subsingleton P := Fintype.card_le_one_iff_subsingleton.mp hcard
-  have hwf : π.WaitFree := waitFree_of_decides_in_one_step π fun _ _ _ => rfl
+  have hwf : π.GloballyTerminating := waitFree_of_decides_in_one_step π fun _ _ _ => rfl
   let Inv (inp : P → V) (c : Config P ObjState V V) : Prop :=
     ∀ p, (c.proc p).state = inp p ∧ ∀ v, (c.proc p).decided = some v → v = inp p
   have hinv (inp c) (hr : π.Reachable inp c) : Inv inp c := by
@@ -448,7 +448,7 @@ p. 135):** `casConsensusProtocol` solves wait-free consensus for **every** finit
 theorem solvesWaitFreeConsensus_cas {P V : Type*} [Finite P] [DecidableEq P] [DecidableEq V] :
     (casConsensusProtocol P V).SolvesWaitFreeConsensus := by
   let π := casConsensusProtocol P V
-  have hwf : π.WaitFree :=
+  have hwf : π.GloballyTerminating :=
     waitFree_of_decides_in_one_step π fun _ _ r => by cases r <;> rfl
   let Inv (inp : P → V) (c : Config P (fun _ : Unit => Option V) V V) : Prop :=
     (∀ p, (c.proc p).state = inp p) ∧

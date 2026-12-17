@@ -116,7 +116,8 @@ theorem hardwareClock_arrival [AddCommGroup K] (c : P → K) (δ : ℕ → P →
   simp only [hardwareClock, arrivalReading]
   abel
 
-/-- Every round's message transit delays lie within `[d_min, d_max]`. -/
+/-- Algebraic interval membership for the shift lemmas. `AchievesLockstepSkew` also requires a
+nonnegative, ordered interval and causal sends. -/
 @[expose] def ValidDelays [LE K] (d_min d_max : K) (δ : ℕ → P → P → K) : Prop :=
   ∀ r p q, d_min ≤ δ r p q ∧ δ r p q ≤ d_max
 
@@ -201,17 +202,30 @@ end LockstepProtocol
 initial drift-free hardware clock offsets `c` and all message transit delays `δ` in
 `[d_min, d_max]` (a synchronous lockstep step after [Lundelius and Lynch][LundeliusLynch1984];
 asynchronous event-driven clock synchronization is tracked in `#7202`). -/
-@[expose] def AchievesLockstepSkew [AddCommGroup K] [LinearOrder K] {R : ℕ}
-    (π : LockstepProtocol P K R) (d_min d_max γ : K) : Prop :=
-  ∀ (c : P → K) (δ : ℕ → P → P → K), ValidDelays d_min d_max δ →
+structure AchievesLockstepSkew [AddCommGroup K] [LinearOrder K] {R : ℕ}
+    (π : LockstepProtocol P K R) (d_min d_max γ : K) : Prop where
+  /-- Delays cannot run backwards. -/
+  nonneg : 0 ≤ d_min
+  /-- The interval admits schedules, including the constant minimum delay. -/
+  ordered : d_min ≤ d_max
+  /-- A send using the previous round's full view must wait for every arrival in it. -/
+  causal : ∀ (c : P → K) (δ : ℕ → P → P → K), ValidDelays d_min d_max δ →
+    ∀ r (hr : r + 1 < R) p q s,
+      (π.localView c δ (r + 1) hr.le p).lastArrival s ≤
+        π.sendTime ⟨r + 1, hr⟩ p (π.localView c δ (r + 1) hr.le p) q
+  /-- The resulting clock offsets obey the advertised skew bound. -/
+  skew : ∀ (c : P → K) (δ : ℕ → P → P → K), ValidDelays d_min d_max δ →
     ∀ p q : P, |π.syncOffset c δ p - π.syncOffset c δ q| ≤ γ
 
 /-- Achieving lockstep clock skew `γ` implies achieving any larger skew bound `γ' ≥ γ`. -/
 theorem AchievesLockstepSkew.mono [AddCommGroup K] [LinearOrder K] {R : ℕ}
     {π : LockstepProtocol P K R} {d_min d_max γ γ' : K}
     (h : AchievesLockstepSkew π d_min d_max γ) (hγ : γ ≤ γ') :
-    AchievesLockstepSkew π d_min d_max γ' :=
-  fun c δ hδ p q => (h c δ hδ p q).trans hγ
+    AchievesLockstepSkew π d_min d_max γ' where
+  nonneg := h.nonneg
+  ordered := h.ordered
+  causal := h.causal
+  skew c δ hδ p q := (h.skew c δ hδ p q).trans hγ
 
 /-! ### Time-shift indistinguishability -/
 

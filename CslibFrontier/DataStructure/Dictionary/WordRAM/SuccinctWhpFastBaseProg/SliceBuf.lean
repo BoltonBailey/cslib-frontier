@@ -108,25 +108,35 @@ private theorem fastStep_of_core {base c U V w n_max : ℕ} {θ : SeedWhp c U n_
     fun hidx hlo hhi => readPacked_congr hw (hidx := hidx) fun a ⟨ha1, ha2⟩ =>
       hmid a ((Nat.add_le_add_left hlo base).trans ha1)
         (ha2.trans_le (by rw [Nat.add_assoc]; exact Nat.add_le_add_left hhi base))
-  dsimp only [FastMemRep] at hrep
-  rcases hrep with ⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    hqv, hloc, hbmeta, hbptr, hpool, hslices, hbuf0, hbuf1, hdirty⟩
+  rcases hrep with ⟨⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+    hbmeta, ⟨hqv, hloc, hbptr, hpool, hslices, hbuf0, hbuf1, hdirty⟩⟩
   refine ⟨hfr, hseed', ?_, hout⟩
-  dsimp only [FastMemRep]
-  simp (disch := decide) only [hhdr, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-    true_and]
-  exact ⟨hdc_le,
-    fun i hi => ⟨(hrp_pre hi (hv_l.trans addLe) h32_q).trans (hqv i hi).1,
+  refine ⟨⟨hdc_le,
+    (hhdr hdrMode (by decide)).trans hm0,
+    (hhdr hdrPoolFreeTop (by decide)).trans hm1,
+    (hhdr hdrCurEp (by decide)).trans hm2,
+    (hhdr hdrEpochClock (by decide)).trans hm3,
+    (hhdr hdrRebStage (by decide)).trans hm4,
+    (hhdr hdrStageCursor (by decide)).trans hm5,
+    (hhdr hdrDirtyCount (by decide)).trans hm6,
+    (hhdr hdrDirtyIdx (by decide)).trans hm7,
+    (hhdr hdrRebCandSalt (by decide)).trans hm8,
+    (hhdr hdrRebScanCursor (by decide)).trans hm9,
+    (hhdr hdrRebInsCount (by decide)).trans hm10,
+    (hhdr hdrRebCollision (by decide)).trans hm11⟩, fun b hb => ?_,
+    ⟨fun i hi => ⟨(hrp_pre hi (hv_l.trans addLe) h32_q).trans (hqv i hi).1,
       (hrp_pre hi (addLe.trans addLe) (h32_q.trans addLe)).trans (hqv i hi).2⟩,
     fun b hb loc hlt => (hrp_pre (mul_add_lt_mul_bound hb hlt) le_rfl
       (h32_q.trans (addLe.trans hv_l))).trans (hloc b hb loc hlt),
-    fun b hb => bktMeta_congr_of_readPacked (hbm b hb) (hbmeta b hb),
     fun b hb k hk => (hrp_mid (mul_add_lt_mul_bound hb hk) addLe
       (addLe.trans (addLe.trans addLe))).trans (hbptr b hb k hk),
     fun j hj => ⟨(hrp_mid hj (addLe.trans hbp_p) addLe).trans (hpool j hj).1,
       (hrp_mid hj (addLe.trans (hbp_p.trans addLe)) le_rfl).trans (hpool j hj).2⟩,
     fun sIdx hsIdx => hsl sIdx hsIdx (hslices sIdx hsIdx),
-    hb0 hbuf0, hb1 hbuf1, fun j hj => (hd j hj).trans (hdirty j hj)⟩
+    hb0 hbuf0, hb1 hbuf1, fun j hj => (hd j hj).trans (hdirty j hj)⟩⟩
+  obtain ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩ :=
+    bktMeta_congr_of_readPacked (hbm b hb) (hbmeta b hb)
+  exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
 
 /-- Lift any `BufEpFrame` + `BufTrieMemRep` update on `ep ∈ {0, 1}` into `FastStateStep`. -/
 theorem fastStep_of_bufEpFrame {base c U V w n_max ep : ℕ} {θ : SeedWhp c U n_max}
@@ -138,7 +148,7 @@ theorem fastStep_of_bufEpFrame {base c U V w n_max ep : ℕ} {θ : SeedWhp c U n
     (hbfr : BufEpFrame base c U V w n_max ep s.mem s'.mem) :
     FastStateStep base c U V w n_max θ
       { fs with buf := Function.update fs.buf ep tr' } s s' := by
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have hpre_tc0 : ∀ a < base + offTrieChild0 c U V w n_max,
       (∀ h, 12 ≤ h → h < 16 → a ≠ base + h) → s'.mem a = s.mem a := fun a ha hne => by
     refine hbfr.mem_outside hep (Or.inl ⟨ha, ?_, ?_⟩) <;>
@@ -202,7 +212,7 @@ private theorem fastStep_of_sliceUpdate {base c U V w n_max sIdx : ℕ} {θ : Se
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
   have hti1_sp : offTrieItems1 c U V w n_max ≤ largeSpaceWhp c U V w n_max := by
     rw [← largeOffsets_eq c U V w n_max]; exact addLe
-  have hdc_le := hrep.1
+  have hdc_le := hrep.header.dirtyCount_le
   have hbuf_c : ∀ ep, ep = 0 ∨ ep = 1 → ∀ tr,
       BufTrieMemRep base c U V w n_max ep tr s.mem →
       BufTrieMemRep base c U V w n_max ep tr s'.mem :=
@@ -291,7 +301,7 @@ theorem btreeDeleteGenProg_fastStep {c U V w n_max base sIdx insCount q : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', hoth, hout⟩ :=
     btreeDeleteGenProg_spec henv hsIdx hins hsl_rep hv hq (s := s)
   exact ⟨hmc, hvp, fastStep_of_btreeInPlace henv.2.1 hsIdx hfr hseed hrep hsl' hoth hout⟩
@@ -313,7 +323,7 @@ theorem btreeUpdateGenProg_fastStep {c U V w n_max base sIdx insCount q newVal :
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', hoth, hout⟩ :=
     btreeUpdateGenProg_spec henv hsIdx hins hsl_rep hv hq hval (s := s)
   exact ⟨hmc, hvp, fastStep_of_btreeInPlace henv.2.1 hsIdx hfr hseed hrep hsl' hoth hout⟩
@@ -335,7 +345,7 @@ theorem btreeInsertGenProg_fastStep {c U V w n_max base sIdx insCount q val : �
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog ∧
     FastStateStep base c U V w n_max θ
       { fs with slices := Function.update fs.slices sIdx sl' } s s' := by
-  have hsl_rep := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  have hsl_rep := hrep.arrays.slices sIdx hsIdx
   obtain ⟨hfr, hmc, hvp, hsl', _, hoth, hbm, hout⟩ :=
     btreeInsertGenProg_spec henv hsIdx hins hsl_rep hv hq hval (s := s)
   exact ⟨hmc, hvp, fastStep_of_sliceUpdate henv.2.1 hsIdx hfr hseed hrep hsl' hoth hbm hout⟩

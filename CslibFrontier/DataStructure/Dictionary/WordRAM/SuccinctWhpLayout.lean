@@ -500,53 +500,118 @@ allocated prefix `0 .. sl.alloc - 1`. -/
     readPacked (base + offItems) gBits w mem (qEp + id) = tr.itemBucket id ∧
     readPacked (base + offItems) gBits w mem (2 * qEp + id) = tr.itemLoc id)
 
-/-- Memory representation of `FastState` at `base` (`mem[base] = 1`). -/
-@[expose] def FastMemRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop :=
-  let M := numBucketsWhp n_max
-  let gBits := globalPtrBits n_max
-  let qEp := qEpochWhp n_max
-  fs.dirtyCount ≤ qEp ∧
-  mem (base + hdrMode) = 1 ∧
-  mem (base + hdrPoolFreeTop) = fs.poolFreeTop ∧
-  mem (base + hdrCurEp) = fs.curEp ∧
-  mem (base + hdrEpochClock) = fs.epochClock ∧
-  mem (base + hdrRebStage) = fs.rebStage ∧
-  mem (base + hdrStageCursor) = fs.stageCursor ∧
-  mem (base + hdrDirtyCount) = fs.dirtyCount ∧
-  mem (base + hdrDirtyIdx) = fs.dirtyIdx ∧
-  mem (base + hdrRebCandSalt) = fs.rebCandSalt ∧
-  mem (base + hdrRebScanCursor) = fs.rebScanCursor ∧
-  mem (base + hdrRebInsCount) = fs.rebInsCount ∧
-  mem (base + hdrRebCollision) = fs.rebCollision ∧
-  (∀ i < n_max,
+/-- Header words of the fast layout and the bound on the dirty stack cursor. -/
+structure FastHeaderRep (base n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop where
+  /-- Number of entries in the dirty stack. -/
+  dirtyCount_le : fs.dirtyCount ≤ qEpochWhp n_max
+  /-- The tag is the fast-mode tag. -/
+  mode : mem (base + hdrMode) = 1
+  /-- Index of the next unused pool entry. -/
+  poolFreeTop : mem (base + hdrPoolFreeTop) = fs.poolFreeTop
+  /-- Current epoch. -/
+  curEp : mem (base + hdrCurEp) = fs.curEp
+  /-- Epoch clock. -/
+  epochClock : mem (base + hdrEpochClock) = fs.epochClock
+  /-- Rebuild stage. -/
+  rebStage : mem (base + hdrRebStage) = fs.rebStage
+  /-- Rebuild stage cursor. -/
+  stageCursor : mem (base + hdrStageCursor) = fs.stageCursor
+  /-- Dirty stack count. -/
+  dirtyCount : mem (base + hdrDirtyCount) = fs.dirtyCount
+  /-- Dirty stack index. -/
+  dirtyIdx : mem (base + hdrDirtyIdx) = fs.dirtyIdx
+  /-- Candidate rebuild salt. -/
+  rebCandSalt : mem (base + hdrRebCandSalt) = fs.rebCandSalt
+  /-- Rebuild scan cursor. -/
+  rebScanCursor : mem (base + hdrRebScanCursor) = fs.rebScanCursor
+  /-- Rebuild insertion count. -/
+  rebInsCount : mem (base + hdrRebInsCount) = fs.rebInsCount
+  /-- Rebuild collision flag. -/
+  rebCollision : mem (base + hdrRebCollision) = fs.rebCollision
+
+/-- Packed arrays, tree slices and buffer tries in the fast layout. -/
+structure FastArrayRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop where
+  /-- Quotient and value of a slot. -/
+  slot : ∀ i < n_max,
     readPacked (base + offQuotWhp c w n_max) (quotBitsWhp U n_max) w mem i = fs.quotArr i ∧
-    readPacked (base + offValWhp c U w n_max) (valBits V) w mem i = fs.valArr i) ∧
-  (∀ b < M, ∀ loc < totalLocalCoordsWhp n_max,
+    readPacked (base + offValWhp c U w n_max) (valBits V) w mem i = fs.valArr i
+  /-- Location status in a bucket. -/
+  locState : ∀ b < numBucketsWhp n_max, ∀ loc < totalLocalCoordsWhp n_max,
     readPacked (base + offLocState c U V w n_max) 2 w mem (b * totalLocalCoordsWhp n_max + loc) =
-      fs.locState b loc) ∧
-  (∀ b < M,
-    let bm := offBktMeta c U V w n_max
-    readPacked (base + bm) gBits w mem (16 * b + 0) = fs.bktCount b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 1) = fs.bktSalt b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 2) = fs.liveRole b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 3) = fs.liveInsCount b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 4) = fs.overmarsRole b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 5) = fs.overmarsActive b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 6) = fs.overmarsCursor b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 7) = fs.overmarsInsCount b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 8) = fs.rebDoneFlag b ∧
-    readPacked (base + bm) gBits w mem (16 * b + 9) = fs.rebQueued b) ∧
-  (∀ b < M, ∀ k < capBackWhp n_max,
-    readPacked (base + offBackPtr c U V w n_max) gBits w mem (b * capBackWhp n_max + k) =
-      fs.backPtr b k) ∧
-  (∀ j < poolSizeWhp n_max,
-    readPacked (base + offPoolFreeStack c U V w n_max) gBits w mem j = fs.poolFreeStack j ∧
-    readPacked (base + offPoolOwner c U V w n_max) gBits w mem j = fs.poolOwner j) ∧
-  (∀ sIdx < 3 * M, BTreeSliceMemRep base c U V w n_max sIdx (fs.slices sIdx) mem) ∧
-  BufTrieMemRep base c U V w n_max 0 (fs.buf 0) mem ∧
-  BufTrieMemRep base c U V w n_max 1 (fs.buf 1) mem ∧
-  (∀ j < fs.dirtyCount,
-    readPacked (base + offTrieItems0 c U V w n_max) gBits w mem (3 * qEp + j) = fs.dirtyBuckets j)
+      fs.locState b loc
+  /-- Bucket back pointers. -/
+  backPtr : ∀ b < numBucketsWhp n_max, ∀ k < capBackWhp n_max,
+    readPacked (base + offBackPtr c U V w n_max) (globalPtrBits n_max) w mem
+      (b * capBackWhp n_max + k) = fs.backPtr b k
+  /-- Pool free stack and owners. -/
+  pool : ∀ j < poolSizeWhp n_max,
+    readPacked (base + offPoolFreeStack c U V w n_max) (globalPtrBits n_max) w mem j =
+      fs.poolFreeStack j ∧
+    readPacked (base + offPoolOwner c U V w n_max) (globalPtrBits n_max) w mem j = fs.poolOwner j
+  /-- Tree slices. -/
+  slices : ∀ j < 3 * numBucketsWhp n_max, BTreeSliceMemRep base c U V w n_max j (fs.slices j) mem
+  /-- Buffer for epoch zero. -/
+  buf0 : BufTrieMemRep base c U V w n_max 0 (fs.buf 0) mem
+  /-- Buffer for epoch one. -/
+  buf1 : BufTrieMemRep base c U V w n_max 1 (fs.buf 1) mem
+  /-- Dirty bucket indices. -/
+  dirtyBuckets : ∀ j < fs.dirtyCount,
+    readPacked (base + offTrieItems0 c U V w n_max) (globalPtrBits n_max) w mem
+      (3 * qEpochWhp n_max + j) = fs.dirtyBuckets j
+
+/-- The ten live fields of a packed metadata record at bucket `b`. -/
+structure FastBucketRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) (b : ℕ) :
+    Prop where
+  /-- Bucket count. -/
+  bktCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 0) =
+      fs.bktCount b
+  /-- Bucket salt. -/
+  bktSalt :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 1) =
+      fs.bktSalt b
+  /-- Live role. -/
+  liveRole :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 2) =
+      fs.liveRole b
+  /-- Live insertion count. -/
+  liveInsCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 3) =
+      fs.liveInsCount b
+  /-- Overmars role. -/
+  overmarsRole :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 4) =
+      fs.overmarsRole b
+  /-- Overmars activity flag. -/
+  overmarsActive :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 5) =
+      fs.overmarsActive b
+  /-- Overmars cursor. -/
+  overmarsCursor :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 6) =
+      fs.overmarsCursor b
+  /-- Overmars insertion count. -/
+  overmarsInsCount :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 7) =
+      fs.overmarsInsCount b
+  /-- Rebuild completion flag. -/
+  rebDoneFlag :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 8) =
+      fs.rebDoneFlag b
+  /-- Rebuild queue flag. -/
+  rebQueued :
+    readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem (16 * b + 9) =
+      fs.rebQueued b
+
+/-- Memory representation of a fast state. The header, per-bucket metadata and packed
+arrays share the same base, state and memory. -/
+structure FastMemRep (base c U V w n_max : ℕ) (fs : FastState) (mem : ℕ → ℕ) : Prop where
+  /-- Scalar header and dirty stack bound. -/
+  header : FastHeaderRep base n_max fs mem
+  /-- Metadata of each addressable bucket. -/
+  bucket : ∀ b < numBucketsWhp n_max, FastBucketRep base c U V w n_max fs mem b
+  /-- Packed arrays, tree slices and buffers. -/
+  arrays : FastArrayRep base c U V w n_max fs mem
 
 /-- Memory representation of the two static double-tabulation seeds `θ.bkt` and `θ.fp` in the large
 regime. -/
@@ -654,12 +719,11 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
     have hhdr : ∀ h < 32, mem₂ (base + h) = mem₁ (base + h) :=
       fun h hh => hmemL (base + h) (by omega) (by omega)
     let rp := @readPacked_eq_of_mem_eq base (largeSpaceWhp c U V w n_max)
-    dsimp only [FastMemRep] at hfast ⊢
-    rcases hfast with ⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11,
-      hqv, hloc, hbmeta, hbptr, hpool, hslices, hbuf0, hbuf1, hdirty⟩
+    rcases hfast with ⟨⟨hdc_le, hm0, hm1, hm2, hm3, hm4, hm5, hm6, hm7, hm8, hm9, hm10, hm11⟩,
+      hbmeta, ⟨hqv, hloc, hbptr, hpool, hslices, hbuf0, hbuf1, hdirty⟩⟩
     refine ⟨hth,
       hseed.congr_hash hw (fun a ha1 ha2 => (hmemL a (by omega) (by omega)).symm),
-      hdc_le,
+      ⟨⟨hdc_le,
       (hhdr hdrMode (by decide)).trans hm0,
       (hhdr hdrPoolFreeTop (by decide)).trans hm1,
       (hhdr hdrCurEp (by decide)).trans hm2,
@@ -671,18 +735,26 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
       (hhdr hdrRebCandSalt (by decide)).trans hm8,
       (hhdr hdrRebScanCursor (by decide)).trans hm9,
       (hhdr hdrRebInsCount (by decide)).trans hm10,
-      (hhdr hdrRebCollision (by decide)).trans hm11,
-      fun i hi => ⟨rp hw hmemL (hqv i hi).1 hi (by omega),
+      (hhdr hdrRebCollision (by decide)).trans hm11⟩,
+      fun b hb => ?_,
+      ⟨fun i hi => ⟨rp hw hmemL (hqv i hi).1 hi (by omega),
         rp hw hmemL (hqv i hi).2 hi (by omega)⟩,
       fun b hb loc hloc_lt => ?_,
-      fun b hb => ?_,
       fun b hb k hk => ?_,
       fun j hj => ⟨rp hw hmemL (hpool j hj).1 hj (by omega),
         rp hw hmemL (hpool j hj).2 hj (by omega)⟩,
       fun sIdx hsIdx => ?_,
       bufTrieMemRep_congr hw (Or.inl rfl) hmemL hbuf0,
       bufTrieMemRep_congr hw (Or.inr rfl) hmemL hbuf1,
-      fun j hj => rp (N := 6 * qEpochWhp n_max + 6) hw hmemL (hdirty j hj) (by omega) (by omega)⟩
+      fun j hj =>
+        rp (N := 6 * qEpochWhp n_max + 6) hw hmemL (hdirty j hj) (by omega) (by omega)⟩⟩⟩
+    · obtain ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9⟩ := hbmeta b hb
+      let rpB {idx val}
+          (h : readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₁ idx = val)
+          (hi : idx < 16 * numBucketsWhp n_max) := rp hw hmemL h hi (by omega)
+      exact ⟨rpB m0 (by omega), rpB m1 (by omega), rpB m2 (by omega), rpB m3 (by omega),
+        rpB m4 (by omega), rpB m5 (by omega), rpB m6 (by omega), rpB m7 (by omega),
+        rpB m8 (by omega), rpB m9 (by omega)⟩
     · have hidx : b * totalLocalCoordsWhp n_max + loc <
           numBucketsWhp n_max * totalLocalCoordsWhp n_max := by
         calc b * totalLocalCoordsWhp n_max + loc
@@ -691,13 +763,6 @@ theorem WhpMemRep.congr_footprint {base c U V w n_max : ℕ} {θ : SeedWhp c U n
           _ = (b + 1) * totalLocalCoordsWhp n_max := by ring
           _ ≤ numBucketsWhp n_max * totalLocalCoordsWhp n_max := Nat.mul_le_mul_right _ hb
       exact rp hw hmemL (hloc b hb loc hloc_lt) hidx (by omega)
-    · obtain ⟨m0, m1, m2, m3, m4, m5, m6, m7, m8, m9⟩ := hbmeta b hb
-      let rpB {idx val}
-          (h : readPacked (base + offBktMeta c U V w n_max) (globalPtrBits n_max) w mem₁ idx = val)
-          (hi : idx < 16 * numBucketsWhp n_max) := rp hw hmemL h hi (by omega)
-      exact ⟨rpB m0 (by omega), rpB m1 (by omega), rpB m2 (by omega), rpB m3 (by omega),
-        rpB m4 (by omega), rpB m5 (by omega), rpB m6 (by omega), rpB m7 (by omega),
-        rpB m8 (by omega), rpB m9 (by omega)⟩
     · have hidx : b * capBackWhp n_max + k < numBucketsWhp n_max * capBackWhp n_max := by
         calc b * capBackWhp n_max + k < b * capBackWhp n_max + capBackWhp n_max :=
               Nat.add_lt_add_left hk _

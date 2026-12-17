@@ -479,8 +479,8 @@ private theorem realizes_probeOldBufCandGen :
       (F := base + largeSpaceWhp c U V w n_max)
       (Nat.add_lt_add_left
         ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
-      hce_or hrep.2.2.2.1 (s := s)
-    simp only [hst_st, hst_res, hrep.2.2.2.2.2.1, hro_st, hro_res] at *
+      hce_or hrep.header.curEp (s := s)
+    simp only [hst_st, hst_res, hrep.header.rebStage, hro_st, hro_res] at *
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr (by decide)
@@ -509,7 +509,7 @@ private theorem probeOldBufCandGenProg_spec {c U V w n_max base b q_val rKey : �
       (2 * cTabWhp c + 16) := by
   have hst := CostBoundedStep.of (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide))
-  rw [hrep.2.2.2.2.2.1] at hst
+  rw [hrep.header.rebStage] at hst
   unfold probeOldBufCandGenProg
   simp only [pure_bind]
   by_cases hle3 : fs.rebStage ≤ 3
@@ -518,7 +518,7 @@ private theorem probeOldBufCandGenProg_spec {c U V w n_max base b q_val rKey : �
       (F := base + largeSpaceWhp c U V w n_max)
       (Nat.add_lt_add_left
         ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
-      hce_or hrep.2.2.2.1 (s := s))
+      hce_or hrep.header.curEp (s := s))
     exact .weaken (hst.bind (.if_pos hle3 (hro.bind (probeBufCandGenProg_spec henv
       (fs.oldEp_or hce_or) hrep hv_old hb hcnt_le hbp_v)))) (by rw [ite_eq_left hle3])
   · exact .weaken (hst.bind (.if_neg hle3 (.pure s _))) (by rw [ite_eq_right hle3])
@@ -581,7 +581,7 @@ theorem realizes_fastFindLocBqGen :
       hbp_v (q_val := q_val) (rKey := rKey) (s := s)).clientState_eq
     have hc2_st (rKey : ℕ) := (probeOldBufCandGenProg_spec henv hrep hv.curEp_or hbo_fn
       hb hcnt_le hbp_v (q_val := q_val) (rKey := rKey) (s := s)).clientState_eq
-    simp only [mkWhpParams_fst, hmh_st, hmh_res, hrk_st, hce_st, hce_res, hrep.2.2.2.1,
+    simp only [mkWhpParams_fst, hmh_st, hmh_res, hrk_st, hce_st, hce_res, hrep.header.curEp,
       hc1_st, hc2_st] at *
     first
     | exact henv.fits_const (by decide)
@@ -624,7 +624,7 @@ theorem fastFindLocBqGenProg_spec {c U V w n_max base : ℕ}
   simp only [u.isLt, ↓reduceDIte, Fin.eta] at hrk
   have hce := CostBoundedStep.of (readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrCurEp) (s := s) (by decide))
-  rw [hrep.2.2.2.1] at hce
+  rw [hrep.header.curEp] at hce
   obtain ⟨_, _, curMap, hv_cur, _⟩ := hv.bufCur_valid
   have hbo_fn : fs.rebStage ≤ 3 → ∃ oldMap,
       ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap := fun hle3 => by

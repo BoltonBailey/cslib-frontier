@@ -48,6 +48,12 @@ def paramsOneBlock : Params := ⟨4, 4, by decide, by decide⟩
 /-- Two-block cache (`M = 8, B = 4`, `cacheBlocks = 2`). -/
 def paramsTwoBlocks : Params := ⟨8, 4, by decide, by decide⟩
 
+-- Same resident set. The first miss evicts 2 in the first run and 1 in the second.
+example :
+    lruIOCost paramsTwoBlocks ⟨[1, 2], by decide, by decide⟩ [3, 1] = 1 ∧
+    lruIOCost paramsTwoBlocks ⟨[2, 1], by decide, by decide⟩ [3, 1] = 2 := by
+  decide +kernel
+
 /-- Non-divisible hierarchy (`M = 5, B = 3`, `cacheBlocks = 1`, `doubleMem.cacheBlocks = 3`). -/
 def paramsNonDiv : Params := ⟨5, 3, by decide, by decide⟩
 

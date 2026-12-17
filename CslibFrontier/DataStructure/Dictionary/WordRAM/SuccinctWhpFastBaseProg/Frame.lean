@@ -155,15 +155,15 @@ theorem FastMemRep.slice_rep {base c U V w n_max sIdx : ℕ} {fs : FastState} {m
     (hsIdx : sIdx < 3 * numBucketsWhp n_max)
     (hrep : FastMemRep base c U V w n_max fs mem) :
     BTreeSliceMemRep base c U V w n_max sIdx (fs.slices sIdx) mem :=
-  hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 sIdx hsIdx
+  hrep.arrays.slices sIdx hsIdx
 
 theorem FastMemRep.buf_rep {base c U V w n_max ep : ℕ} {fs : FastState} {mem : ℕ → ℕ}
     (hep : ep = 0 ∨ ep = 1)
     (hrep : FastMemRep base c U V w n_max fs mem) :
     BufTrieMemRep base c U V w n_max ep (fs.buf ep) mem := by
   rcases hep with rfl | rfl
-  · exact hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  · exact hrep.arrays.buf0
+  · exact hrep.arrays.buf1
 
 theorem bufTrie_caps_of_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) {tr : BufTrie}
     (hia : tr.itemAlloc ≤ 2 * sMaxWhp c n_max)

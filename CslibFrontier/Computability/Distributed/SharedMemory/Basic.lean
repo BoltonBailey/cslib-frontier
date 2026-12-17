@@ -32,12 +32,12 @@ state from the returned response, and optionally writes its decision to `decided
 decided, its decision is immutable and `p` takes no further active transitions in `Protocol.lts`.
 
 `Protocol.SolvesWaitFreeConsensus` specifies wait-free consensus ([Herlihy1991], §3, p. 130):
-* **Wait-free termination (`Protocol.WaitFree`):** from every initial configuration
+* **Global termination (`Protocol.GloballyTerminating`):** from every initial configuration
   `π.initConfig inp`, the active-step relation `Protocol.StepRel` is accessible
   (`∀ inp, Acc π.StepRel (π.initConfig inp)`), i.e., no infinite sequence of active steps exists
   from any reachable configuration (`Protocol.Reachable.acc`). Unlike global `WellFounded`,
   unreachable local states in `S` impose no restriction on impossibility theorems, while
-  bounded-step protocols discharge `WaitFree` in one line via `Protocol.WaitFree.of_wellFounded`.
+  bounded-step protocols use `Protocol.GloballyTerminating.of_wellFounded`.
 * **Agreement (`Config.Agreed`):** no reachable configuration decides two distinct values.
 * **Validity:** every value decided in a reachable configuration equals some process's initial
   input.
@@ -64,7 +64,7 @@ engine ([Herlihy1991], §3.1, pp. 131–133):
 * `Cslib.Distributed.SharedMemory.Protocol`: asynchronous deterministic shared-memory protocol.
 * `Cslib.Distributed.SharedMemory.Protocol.lts`: active-step `Cslib.LTS` of a protocol.
 * `Cslib.Distributed.SharedMemory.Protocol.StepRel`,
-  `Cslib.Distributed.SharedMemory.Protocol.WaitFree`: active-step relation and reachable wait-free
+  `Cslib.Distributed.SharedMemory.Protocol.GloballyTerminating`: active-step relation and global
   termination from every `initConfig`.
 * `Cslib.Distributed.SharedMemory.Protocol.SolvesWaitFreeConsensus`: wait-free consensus
   specification (termination, agreement, validity).
@@ -240,24 +240,26 @@ def Reachable (π : Protocol P objs S V) (inp : P → V) (c : Config P ObjState 
 abbrev StepRel (π : Protocol P objs S V) (c' c : Config P ObjState S V) : Prop :=
   ∃ p, c.Active p ∧ π.step p c = c'
 
-/-- Wait-free termination ([Herlihy1991], §2.3 & §3, pp. 129–130): from every initial configuration
+/-- Global termination of all active steps from every initial configuration
 `π.initConfig inp`, the active-step relation `π.StepRel` is accessible, so no infinite sequence of
-active steps exists from any reachable configuration. -/
-abbrev WaitFree (π : Protocol P objs S V) : Prop :=
+active steps exists from any reachable configuration. With infinitely many processes this is
+stronger than individual wait-freedom. Infinitely many fresh callers could each finish in one
+step while the global execution never terminates. -/
+abbrev GloballyTerminating (π : Protocol P objs S V) : Prop :=
   ∀ inp : P → V, Acc π.StepRel (π.initConfig inp)
 
-/-- Any protocol whose active-step relation is globally well-founded is wait-free. -/
-theorem WaitFree.of_wellFounded {π : Protocol P objs S V} (hwf : WellFounded π.StepRel) :
-    π.WaitFree :=
+/-- Any protocol whose active-step relation is globally well-founded terminates. -/
+theorem GloballyTerminating.of_wellFounded {π : Protocol P objs S V} (hwf : WellFounded π.StepRel) :
+    π.GloballyTerminating :=
   fun inp => hwf.apply (π.initConfig inp)
 
 /-- `π.SolvesWaitFreeConsensus` states that `π` solves wait-free consensus over `P` and `V`
-([Herlihy1991], §3, p. 130): active steps from every `initConfig` are accessible (`WaitFree`),
+([Herlihy1991], §3, p. 130) with global termination (`GloballyTerminating`),
 reachable configurations satisfy agreement, and every decided value in a reachable configuration
 equals some process's initial input. -/
 structure SolvesWaitFreeConsensus (π : Protocol P objs S V) : Prop where
   /-- No infinite sequence of active steps exists. -/
-  waitFree : π.WaitFree
+  waitFree : π.GloballyTerminating
   /-- Reachable configurations never decide two distinct values. -/
   agreement : ∀ inp c, π.Reachable inp c → c.Agreed
   /-- Every decided value in a reachable configuration is some process's initial input. -/
@@ -349,7 +351,7 @@ theorem acc_of_canReach (π : Protocol P objs S V) {c c' : Config P ObjState S V
 /-- Every configuration reachable from `π.initConfig inp` in a wait-free protocol is accessible
 under `StepRel`. -/
 theorem Reachable.acc {π : Protocol P objs S V} {inp : P → V} {c : Config P ObjState S V}
-    (hr : π.Reachable inp c) (hwf : π.WaitFree) : Acc π.StepRel c :=
+    (hr : π.Reachable inp c) (hwf : π.GloballyTerminating) : Acc π.StepRel c :=
   π.acc_of_canReach (hwf inp) hr
 
 /-- Invariant principle for configurations reachable under `inp`, derived from

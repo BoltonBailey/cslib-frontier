@@ -262,13 +262,15 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       packedWords (M * totalLocalCoordsWhp n_max) 2 w = offBktMeta c U V w n_max := rfl
   have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by wram_omega
   have hdisj := perm_seg_disjoint c U V w n_max
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hrep_qv, _, hrep_bm, hrep_bp, hrep_pool, _⟩ := hrep
+  have hrep_qv := hrep.arrays.slot
+  have hrep_bp := hrep.arrays.backPtr
+  have hrep_pool := hrep.arrays.pool
   set s0 : Memory.State :=
     { mem := writePacked (base + offFbStart c U V w n_max) (globalPtrBits n_max) w s.mem 0 0
       frontier := s.frontier }
   have hbm_rep (b : ℕ) (hb : b < M) : readPacked (base + offBktMeta c U V w n_max)
       (globalPtrBits n_max) w s.mem (16 * b) = fs.bktCount b := by
-    simpa only [Nat.add_zero] using (hrep_bm b hb).1
+    simpa only [Nat.add_zero] using (hrep.bucket b hb).bktCount
   obtain ⟨hfb_all, hout_fb, hf_fb, hvp_fb⟩ := fbPrefixLoop_spec henv hbm_rep hfb_le_n s0
     (readPacked_writePacked_self _ _ _ _ _ (Nat.two_pow_pos _))
     (fun a ha => writePacked_outside hw _ (show 0 < numBucketsWhp n_max + 1 by omega) _ (by omega))

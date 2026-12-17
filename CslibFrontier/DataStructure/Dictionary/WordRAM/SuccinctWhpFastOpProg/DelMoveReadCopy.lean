@@ -329,7 +329,7 @@ theorem delMoveReadInfoGenProg_spec {c U V w n_max base b loc_last : ℕ}
   obtain ⟨hcs_st, hcs_res, hcs_mc, hcs_vp⟩ := readHdrProg_spec (w := w)
     (F := base + largeSpaceWhp c U V w n_max) (base := base) (hdrOff := hdrRebCandSalt)
     (by dsimp [hdrRebCandSalt, largeSpaceWhp]; omega) (s := s)
-  rw [hrep.2.2.2.2.2.2.2.2.2.1] at hcs_res
+  rw [hrep.header.rebCandSalt] at hcs_res
   obtain ⟨hfp2_st, hfp2_res, hfp2_mc, hfp2_vp⟩ :=
     fpAtGenProg_spec henv hseed hrep hb hll hbp_ll (salt := fs.rebCandSalt) (s := s)
   have htot : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s

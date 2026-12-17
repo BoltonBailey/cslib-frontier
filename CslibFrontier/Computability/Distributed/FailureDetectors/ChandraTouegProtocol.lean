@@ -671,11 +671,12 @@ theorem solvesFDAsyncRoundConsensus_ctRoundProtocol
     {procs : List P} (hprocs : ∀ p : P, p ∈ procs) (fallback : P)
     {t : ℕ} (ht : 2 * t < Fintype.card P) :
     (ctRoundProtocol P V procs fallback).SolvesFDAsyncRoundConsensus t IsEventuallyStrong where
+  realizable _ hF _ _ hES := exists_admissibleFDNetwork_of_strongCompleteness hF hES.1
   irrevocable F _ H tick deliver x _ _ _ _ hk p _ v hdec :=
     ctRoundProtocol_irrevocable F H tick deliver x hk p v hdec
   agreement F _ H tick deliver x _ _ _ _ _ _ _ _ _ _ h₁ h₂ :=
     ctRoundProtocol_uniform_agreement F H tick deliver x h₁ h₂
-  validity F _ H tick deliver x _ _ _ _ _ _ hdec :=
+  validity F _ H tick deliver x _ _ _ _ _ hdec :=
     ctRoundProtocol_validity F H tick deliver x hdec
   termination _ _ _ _ _ x hadm hES p hp :=
     (ctRoundProtocol_terminates_of_isEventuallyStrong hprocs fallback ht hadm hES x).imp

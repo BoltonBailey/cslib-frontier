@@ -119,7 +119,7 @@ private theorem realizes_delHitPrepGen :
   all_goals try exact ⟨c, U, V, w, n_max, henv, rfl⟩
   all_goals (
     have hdc_mem : s.mem (base + hdrDirtyCount) ≤ qEpochWhp n_max :=
-      hrep.2.2.2.2.2.2.2.1.trans_le hrep.1
+      hrep.header.dirtyCount.trans_le hrep.header.dirtyCount_le
     obtain ⟨hc0_st, hc0_res, _, _⟩ :=
       readBktFieldGenProg_spec henv hb (by decide : 0 < 10) hrep (s := s)
     simp only [getBktField] at hc0_res

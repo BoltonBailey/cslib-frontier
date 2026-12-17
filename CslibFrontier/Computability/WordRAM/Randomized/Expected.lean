@@ -41,7 +41,8 @@ deterministic step counts (`Executes.expectedTime_eq`).
 For structured `Code B r` programs, `expectedCodeTime` measures the expected instruction count of
 `codeComp w c x` when a finite, fault-free `ExecRand` tree exists, and is `⊤` otherwise. Thus
 unbounded almost-surely terminating loops can receive a conservative infinite structured cost.
-It satisfies exact sequential
+For compiled code, `expectedTime` sums running probabilities up to halt or fault and counts
+the final halt on success. The structured cost `expectedCodeTime` satisfies exact sequential
 additivity (`expectedCodeTime_seq`), branch laws (`expectedCodeTime_branch_pos`,
 `expectedCodeTime_branch_neg`, `expectedCodeTime_branch_le`), and a potential/drift bound for
 `while` loops (`expectedCodeTime_loop_le_of_drift`).
@@ -468,8 +469,8 @@ theorem codeComp_execRand {w : ℕ} {c : Code B r} {x : Data r}
   obtain ⟨m, hm⟩ := hex
   rwa [hm.codeComp_eq]
 
-/-- Expected instruction count of a structured program `c` from data `x` at word size `w`, or `⊤`
-if `c` can fault or diverge on some path from `x`. -/
+/-- Structured instruction count excluding the final halt. This finite-tree convention assigns
+`⊤` when there is no finite fault-free `ExecRand` tree, even for a loop of finite mean cost. -/
 noncomputable def expectedCodeTime (w : ℕ) (c : Code B r) (x : Data r) : ℝ≥0∞ :=
   open Classical in
   if ∃ m, ExecRand w c x m then

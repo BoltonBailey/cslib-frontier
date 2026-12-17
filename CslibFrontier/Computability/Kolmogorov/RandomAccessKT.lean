@@ -47,8 +47,8 @@ Turing machine type
 * `MKTP.enc` pairs `word : List Bool` (`encBits`) with `threshold : ℕ` encoded in **unary**
   (`encUnary`), matching
   [Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (`(x, 1^s)`) and
-  `MKtP` / `MINKT`, and `MKTP.language U` is the uncapped set
-  `{inst | ktComplexity U inst.word ≤ inst.threshold}`. Finite-state shifted universality for `KT`
+  `MKtP` / `MINKT`, and `MKTP.language U` for a finite control is the uncapped set
+  `{inst | ktComplexity U.machine inst.word ≤ inst.threshold}`. Finite-state shifted universality
   remains tracked under `#798`.
 
 ## Main definitions
@@ -62,7 +62,8 @@ Turing machine type
 * `Cslib.Kolmogorov.MKTP.directCopyMachine`: `0`-work-tape machine forwarding `encNat i` directly
   to `descOracle`.
 * `Cslib.Kolmogorov.MKTP.Instance`, `Cslib.Kolmogorov.MKTP.enc`, `Cslib.Kolmogorov.MKTP.language`:
-  instances, unary-threshold encoding, and decision language for `MKTP_U`.
+  instances, unary-threshold encoding, and decision language for `MKTP_U` with
+  `Cslib.Kolmogorov.MKTP.FiniteControl`.
 
 ## Main results
 
@@ -510,40 +511,50 @@ structure Instance where
 enc_structure enc : Instance where
   word : encBits, threshold : encUnary
 
-/-- Decision language for `MKTP_U`: `(x, s) ∈ language U` iff `ktComplexity U x ≤ s`
+/-- A machine with a finite set of control states for the decision problem. The counting
+bounds on raw complexity also apply without this restriction. -/
+structure FiniteControl where
+  /-- Number of work tapes. -/
+  k : ℕ
+  /-- Control states. -/
+  State : Type
+  /-- Excludes unbounded information stored in control. -/
+  finite : Finite State
+  /-- Random-access machine operating on these states. -/
+  machine : MultiTapeMachine k Bool State Unit Id
+
+/-- Decision language for a fixed finite-control machine. Counting lemmas for `ktComplexity`
+allow arbitrary state spaces. Finiteness here excludes encoding a noneffective function in
+unbounded control. A universal-machine interpretation additionally needs universality of `U`.
+For this machine, `(x, s) ∈ language U` iff `ktComplexity U.machine x ≤ s`
 ([Allender et al., Section 2][AllenderBuhrmanKouckyVanMelkebeekRonneburger2006]). -/
-def language {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) : Set Instance :=
-  { inst | ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) }
+def language (U : FiniteControl) : Set Instance :=
+  { inst | ktComplexity U.machine inst.word ≤ (inst.threshold : ℕ∞) }
 
 /-- Membership characterization for `MKTP.language U`. -/
-theorem mem_language_iff {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (inst : Instance) :
-    inst ∈ language U ↔ ktComplexity U inst.word ≤ (inst.threshold : ℕ∞) :=
+theorem mem_language_iff (U : FiniteControl) (inst : Instance) :
+    inst ∈ language U ↔ ktComplexity U.machine inst.word ≤ (inst.threshold : ℕ∞) :=
   Iff.rfl
 
 /-- `MKTP.language U` is monotone in the threshold. -/
-theorem mem_language_mono {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) {x : List Bool} {s s' : ℕ}
+theorem mem_language_mono (U : FiniteControl) {x : List Bool} {s s' : ℕ}
     (hmem : (⟨x, s⟩ : Instance) ∈ language U) (hs : s ≤ s') :
     (⟨x, s'⟩ : Instance) ∈ language U :=
   (mem_language_iff U _).mpr (((mem_language_iff U _).mp hmem).trans (Nat.cast_le.mpr hs))
 
 /-- **Counting bound for `MKTP.language`:** at most `2 ^ s - 1` binary strings of length `n`
 satisfy `⟨x, s⟩ ∈ language U`. -/
-theorem encard_setOf_length_eq_mem_language_le {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) (n s : ℕ) :
+theorem encard_setOf_length_eq_mem_language_le (U : FiniteControl) (n s : ℕ) :
     {x : List Bool | x.length = n ∧ (⟨x, s⟩ : Instance) ∈ language U}.encard ≤
       ((2 ^ s - 1 : ℕ) : ℕ∞) :=
-  encard_setOf_length_eq_ktComplexity_le_le U n s
+  encard_setOf_length_eq_ktComplexity_le_le U.machine n s
 
-/-- **Incompressibility for `MKTP.language`:** for every deterministic oracle machine `U`,
+/-- **Incompressibility for `MKTP.language`:** for every finite-control machine `U`,
 length `n`, and threshold `s ≤ n`, there exists a string `x` of length `n` with
 `⟨x, s⟩ ∉ language U`. -/
-theorem exists_not_mem_language {k : ℕ} {State : Type}
-    (U : MultiTapeMachine k Bool State Unit Id) {n s : ℕ} (hs : s ≤ n) :
+theorem exists_not_mem_language (U : FiniteControl) {n s : ℕ} (hs : s ≤ n) :
     ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
-  obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U n
+  obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U.machine n
   refine ⟨x, hx_len, fun hmem => ?_⟩
   have hle : ((n + 1 : ℕ) : ℕ∞) ≤ (s : ℕ∞) := hx_kt.trans hmem
   have : n + 1 ≤ s := by exact_mod_cast hle
@@ -551,20 +562,26 @@ theorem exists_not_mem_language {k : ℕ} {State : Type}
 
 /-! ### Non-vacuity and boundary witnesses for `MKTP.language` -/
 
-private example : ⟨[true], 4⟩ ∈ language directCopyMachine := by
-  rw [mem_language_iff, ktComplexity_directCopyMachine]
+private def copyControl : FiniteControl := ⟨0, Bool, inferInstance, directCopyMachine⟩
+
+private example : ⟨[true], 4⟩ ∈ language copyControl := by
+  rw [mem_language_iff]
+  simp only [copyControl, ktComplexity_directCopyMachine]
   decide
 
-private example : ⟨[true], 3⟩ ∉ language directCopyMachine := by
-  rw [mem_language_iff, ktComplexity_directCopyMachine]
+private example : ⟨[true], 3⟩ ∉ language copyControl := by
+  rw [mem_language_iff]
+  simp only [copyControl, ktComplexity_directCopyMachine]
   decide
 
-private example : ⟨[], 2⟩ ∈ language directCopyMachine := by
-  rw [mem_language_iff, ktComplexity_directCopyMachine]
+private example : ⟨[], 2⟩ ∈ language copyControl := by
+  rw [mem_language_iff]
+  simp only [copyControl, ktComplexity_directCopyMachine]
   decide
 
-private example : ⟨[], 1⟩ ∉ language directCopyMachine := by
-  rw [mem_language_iff, ktComplexity_directCopyMachine]
+private example : ⟨[], 1⟩ ∉ language copyControl := by
+  rw [mem_language_iff]
+  simp only [copyControl, ktComplexity_directCopyMachine]
   decide
 
 end Cslib.Kolmogorov.MKTP

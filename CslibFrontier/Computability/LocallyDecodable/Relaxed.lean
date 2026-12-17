@@ -327,9 +327,11 @@ structure IsNonadaptiveRelaxedTargetDecoder [DecidableEq Γ] (C : (Fin k → Γ)
 def IsNonadaptiveLDC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ)) (q : ℕ) (δ s : ℝ) : Prop :=
   ∃ D : NonadaptiveLocalDecoder n k Γ q, IsNonadaptiveLocalTargetDecoder C (fun b i ↦ b i) δ s D
 
-/-- A code `C` is a nonadaptive `(q, δ, s)`-LCC. -/
+/-- An injective code `C` with a nonadaptive `(q, δ, s)` corrector. For image-only correction
+use `IsNonadaptiveLocalTargetDecoder C C` directly. -/
 def IsNonadaptiveLCC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ)) (q : ℕ) (δ s : ℝ) : Prop :=
-  ∃ D : NonadaptiveLocalDecoder n n Γ q, IsNonadaptiveLocalTargetDecoder C C δ s D
+  Function.Injective C ∧ ∃ D : NonadaptiveLocalDecoder n n Γ q,
+    IsNonadaptiveLocalTargetDecoder C C δ s D
 
 /-- A code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLDC (see
 `IsNonadaptiveRelaxedTargetDecoder`). -/
@@ -338,11 +340,12 @@ def IsNonadaptiveRLDC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ))
   ∃ D : NonadaptiveRelaxedLocalDecoder n k Γ q,
     IsNonadaptiveRelaxedTargetDecoder C (fun b i ↦ b i) δ c s D
 
-/-- A code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLCC (see
+/-- An injective code `C` is a two-condition nonadaptive `(q, δ, c, s)`-RLCC (see
 `IsNonadaptiveRelaxedTargetDecoder`). -/
 def IsNonadaptiveRLCC [DecidableEq Γ] (C : (Fin k → Γ) → (Fin n → Γ))
     (q : ℕ) (δ c s : ℝ) : Prop :=
-  ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q, IsNonadaptiveRelaxedTargetDecoder C C δ c s D
+  Function.Injective C ∧ ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
+    IsNonadaptiveRelaxedTargetDecoder C C δ c s D
 
 /-- Characterization of `IsNonadaptiveLDC`. -/
 theorem isNonadaptiveLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ} :
@@ -353,7 +356,8 @@ theorem isNonadaptiveLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n →
 /-- Characterization of `IsNonadaptiveLCC`. -/
 theorem isNonadaptiveLCC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ s : ℝ} :
     IsNonadaptiveLCC C q δ s ↔
-      ∃ D : NonadaptiveLocalDecoder n n Γ q, IsNonadaptiveLocalTargetDecoder C C δ s D := by rfl
+      Function.Injective C ∧ ∃ D : NonadaptiveLocalDecoder n n Γ q,
+        IsNonadaptiveLocalTargetDecoder C C δ s D := by rfl
 
 /-- Characterization of `IsNonadaptiveRLDC`. -/
 theorem isNonadaptiveRLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ c s : ℝ} :
@@ -364,7 +368,7 @@ theorem isNonadaptiveRLDC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n �
 /-- Characterization of `IsNonadaptiveRLCC`. -/
 theorem isNonadaptiveRLCC_iff [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)} {δ c s : ℝ} :
     IsNonadaptiveRLCC C q δ c s ↔
-      ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
+      Function.Injective C ∧ ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
         IsNonadaptiveRelaxedTargetDecoder C C δ c s D := by rfl
 
 /-! ### Canonical form under perfect completeness -/
@@ -528,7 +532,7 @@ theorem canonical_nonadaptive_rlcc [DecidableEq Γ] {C : (Fin k → Γ) → (Fin
     ∃ D : NonadaptiveRelaxedLocalDecoder n n Γ q,
       IsNonadaptiveRelaxedTargetDecoder C C δ 1 s D ∧
       IsCanonicalNonadaptiveDecoder C C D :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp h
+  let ⟨_, _, hD⟩ := isNonadaptiveRLCC_iff.mp h
   canonical_nonadaptive_target hD
 
 /-! ### Heavy/light coordinates, smoothability, and derived local rules -/
@@ -1075,8 +1079,8 @@ theorem rlcc_to_lcc_imperfect [Fintype Γ] [Nonempty Γ] [DecidableEq Γ]
     (hC : IsNonadaptiveRLCC C q δ (1 - ε) s) (hδ : 0 < δ) (hr : 0 ≤ r) :
     IsNonadaptiveLCC C q r
       (ε + s * (Fintype.card Γ : ℝ) ^ q * (1 - 1 / (Fintype.card Γ : ℝ)) + r * (q : ℝ) / δ) :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp hC
-  isNonadaptiveLCC_iff.mpr (nonadaptive_relaxed_to_local_imperfect hD hδ hr)
+  let ⟨hinj, _, hD⟩ := isNonadaptiveRLCC_iff.mp hC
+  isNonadaptiveLCC_iff.mpr ⟨hinj, nonadaptive_relaxed_to_local_imperfect hD hδ hr⟩
 
 /-! ### Unanimous soundness amplification for perfect-completeness relaxed decoders -/
 
@@ -1164,8 +1168,8 @@ theorem nonadaptive_rldc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k 
 theorem nonadaptive_rlcc_amplification [Finite Γ] [DecidableEq Γ] {C : (Fin k → Γ) → (Fin n → Γ)}
     {δ s : ℝ} (hC : IsNonadaptiveRLCC C q δ 1 s) {t : ℕ} (ht : 1 ≤ t) :
     IsNonadaptiveRLCC C (t * q) δ 1 (s ^ t) :=
-  let ⟨_, hD⟩ := isNonadaptiveRLCC_iff.mp hC
-  isNonadaptiveRLCC_iff.mpr (nonadaptive_relaxed_target_amplification hD ht)
+  let ⟨hinj, _, hD⟩ := isNonadaptiveRLCC_iff.mp hC
+  isNonadaptiveRLCC_iff.mpr ⟨hinj, nonadaptive_relaxed_target_amplification hD ht⟩
 
 end LocalCodes
 

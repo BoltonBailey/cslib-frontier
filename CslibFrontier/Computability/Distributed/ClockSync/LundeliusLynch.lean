@@ -25,7 +25,7 @@ event-driven lower bound (which remains open in
 [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
 
 Over a complete network of `n = Fintype.card P` processes with unit-rate drift-free hardware clocks
-and message transit delays in `[d_min, d_max]` (`d_min ≤ d_max`), we show for deterministic
+and message transit delays in `[d_min, d_max]` (`0 ≤ d_min ≤ d_max`), we show for deterministic
 fixed-`R`-round lockstep protocols (`LockstepProtocol P K R`) that the minimax worst-case clock
 skew is `((n - 1) / n) * (d_max - d_min)` (for `n = 1`, `0 ≤ γ` holds trivially from `|x - x| = 0`):
 
@@ -100,21 +100,22 @@ private theorem validDelays_prefixShift {P : Type u} {K : Type v}
 /-- A synchronous lockstep, drift-free `R`-round step towards
 [Lundelius and Lynch][LundeliusLynch1984], and not the cited asynchronous event-driven lower bound
 (`#7202`): any deterministic `R`-round `LockstepProtocol P K R` achieving worst-case skew `γ` on a
-nonempty finite complete network `P` against transit delays in `[d_min, d_max]` (`d_min ≤ d_max`)
+nonempty finite complete network `P` with delays in `[d_min, d_max]` (`0 ≤ d_min ≤ d_max`)
 satisfies `((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min) ≤ γ` (for
 `Fintype.card P = 1`, `0 ≤ γ` follows immediately from `|x - x| = 0`; the prefix-shift telescoping
 argument applies to `2 ≤ Fintype.card P`). -/
 theorem lockstepClockSync_lower_bound {P : Type u} [Fintype P] [Nonempty P]
     {K : Type v} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     {R : ℕ} {π : LockstepProtocol P K R} {d_min d_max γ : K}
-    (hd : d_min ≤ d_max) (hπ : AchievesLockstepSkew π d_min d_max γ) :
+    (hπ : AchievesLockstepSkew π d_min d_max γ) :
     ((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min) ≤ γ := by
+  have hd := hπ.ordered
   set n := Fintype.card P
   have hn_pos : 1 ≤ n := Fintype.card_pos
   have hnK : (0 : K) < n := Nat.cast_pos.mpr hn_pos
   by_cases hn1 : n = 1
   · obtain ⟨p₀⟩ := ‹Nonempty P›
-    have h0 := hπ (fun _ => 0) (fun _ _ _ => d_min) (fun _ _ _ => ⟨le_rfl, hd⟩) p₀ p₀
+    have h0 := hπ.skew (fun _ => 0) (fun _ _ _ => d_min) (fun _ _ _ => ⟨le_rfl, hd⟩) p₀ p₀
     simpa only [hn1, Nat.cast_one, sub_self, zero_div, zero_mul, abs_zero] using h0
   · have hn2 : 2 ≤ n := by omega
     let e : P ≃ Fin n := Fintype.equivFin P
@@ -130,7 +131,7 @@ theorem lockstepClockSync_lower_bound {P : Type u} [Fintype P] [Nonempty P]
       have hk1 : k + 1 < n := by omega
       let p₀ := e.symm ⟨k, hk0⟩
       let p₁ := e.symm ⟨k + 1, hk1⟩
-      have hskew := hπ (shiftOffsets c₀ (s (k + 1))) (shiftDelays δ₀ (s (k + 1)))
+      have hskew := hπ.skew (shiftOffsets c₀ (s (k + 1))) (shiftDelays δ₀ (s (k + 1)))
         (validDelays_prefixShift e hd (k + 1)) p₀ p₁
       simp only [syncOffset_shift_eq, s, p₀, p₁, Equiv.apply_symm_apply, lt_add_one,
         lt_self_iff_false, ↓reduceIte, add_zero] at hskew
@@ -144,7 +145,7 @@ theorem lockstepClockSync_lower_bound {P : Type u} [Fintype P] [Nonempty P]
         dsimp only [δ₀]
         split_ifs
         exacts [⟨le_rfl, hd⟩, ⟨hd, le_rfl⟩]
-      have h0 := hπ c₀ δ₀ hδ₀ (e.symm ⟨n - 1, Nat.sub_lt hn_pos zero_lt_one⟩)
+      have h0 := hπ.skew c₀ δ₀ hδ₀ (e.symm ⟨n - 1, Nat.sub_lt hn_pos zero_lt_one⟩)
         (e.symm ⟨0, zero_lt_one.trans_le hn_pos⟩)
       simp only [z, Nat.sub_lt hn_pos zero_lt_one, zero_lt_one.trans_le hn_pos, ↓reduceDIte]
       exact (le_abs_self _).trans h0
@@ -166,12 +167,15 @@ broadcasts at local clock reading `0` and sets its clock adjustment to
 /-- A synchronous lockstep, drift-free 1-round step after
 [Lundelius and Lynch][LundeliusLynch1984], and not the cited asynchronous event-driven result
 (`#7202`): `lockstepClockAvg` achieves worst-case lockstep clock skew
-`((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min)` whenever `d_min ≤ d_max`. -/
+`((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min)` whenever `0 ≤ d_min ≤ d_max`. -/
 theorem lockstepClockAvg_achievesSkew {P : Type u} [Fintype P] [DecidableEq P] [Nonempty P]
     {K : Type v} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {d_min d_max : K} (hd : d_min ≤ d_max) :
+    {d_min d_max : K} (hmin : 0 ≤ d_min) (hd : d_min ≤ d_max) :
     AchievesLockstepSkew (lockstepClockAvg (P := P) d_min d_max) d_min d_max
       (((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min)) := by
+  refine ⟨hmin, hd, ?_, ?_⟩
+  · intro _ _ _ r hr
+    omega
   intro c δ hδ p q
   set n := Fintype.card P
   have hn_pos : 1 ≤ n := Fintype.card_pos
@@ -221,17 +225,17 @@ theorem lockstepClockAvg_achievesSkew {P : Type u} [Fintype P] [DecidableEq P] [
 [Lundelius and Lynch][LundeliusLynch1984], and not a characterization over asynchronous
 event-driven protocols (`#7202`): there exists a round count `R` and a deterministic
 `LockstepProtocol P K R` achieving worst-case clock skew `γ` on `P` against transit delays in
-`[d_min, d_max]` (`d_min ≤ d_max`) if and only if
+`[d_min, d_max]` (`0 ≤ d_min ≤ d_max`) if and only if
 `((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min) ≤ γ` (trivial `0 ≤ γ` for
 `Fintype.card P = 1`; `lockstepClockSync_lower_bound` and `lockstepClockAvg_achievesSkew` for
 `2 ≤ Fintype.card P`). -/
 theorem exists_achievesLockstepSkew_iff {P : Type u} [Fintype P] [Nonempty P]
     {K : Type v} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    {d_min d_max γ : K} (hd : d_min ≤ d_max) :
+    {d_min d_max γ : K} (hmin : 0 ≤ d_min) (hd : d_min ≤ d_max) :
     (∃ (R : ℕ) (π : LockstepProtocol P K R), AchievesLockstepSkew π d_min d_max γ) ↔
       ((Fintype.card P - 1 : K) / Fintype.card P) * (d_max - d_min) ≤ γ := by
   let _ := Classical.decEq P
-  exact ⟨fun ⟨_, _, hπ⟩ => lockstepClockSync_lower_bound hd hπ,
-    fun hγ => ⟨1, lockstepClockAvg d_min d_max, (lockstepClockAvg_achievesSkew hd).mono hγ⟩⟩
+  exact ⟨fun ⟨_, _, hπ⟩ => lockstepClockSync_lower_bound hπ,
+    fun hγ => ⟨1, lockstepClockAvg d_min d_max, (lockstepClockAvg_achievesSkew hmin hd).mono hγ⟩⟩
 
 end Cslib.Distributed.ClockSync

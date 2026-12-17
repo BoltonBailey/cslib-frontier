@@ -399,7 +399,7 @@ private theorem realizes_overmarsActivateRt :
     have hth := henv.2.2.2.1
     have h16M := sixteen_mul_numBuckets_le_n_max hth
     have h3M := (large_index_bounds hth).2.2.2.2.1
-    have hor_r := (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb).2.2.2.2.1
+    have hor_r := (hrep.bucket b hb).overmarsRole
     clear hrep hwords hmem
     try dsimp only [mkBktMetaRt]
     try repeat rw [clientState_readPackedGen]
@@ -505,7 +505,7 @@ private theorem realizes_checkCoordInLiveRt :
       (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
     obtain ⟨hro_st, hro_res, _, _⟩ := readOldEpProg_spec (w := w)
       (F := base + largeSpaceWhp c U V w n_max)
-      (by dsimp [hdrCurEp]; omega) hce_or hrep.2.2.2.1 (s := s)
+      (by dsimp [hdrCurEp]; omega) hce_or hrep.header.curEp (s := s)
     obtain ⟨hlc_st, _, _, _⟩ := readLocStateGenProg_spec henv hb hloc (s := s)
     have hold_le1 : fs.oldEp ≤ 1 := by rcases hce_or with h0 | h1 <;> simp [FastState.oldEp, *]
     clear hrep hwords hmem
@@ -539,13 +539,13 @@ private theorem checkCoordInLiveRtProg_spec {c U V w n_max base b loc : ℕ}
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
   have hst := readHdrProg_large_spec c U V w n_max
     (base := base) (hdrOff := hdrRebStage) (s := s) (by decide)
-  rw [hrep.2.2.2.2.2.1] at hst
+  rw [hrep.header.rebStage] at hst
   have hlc := readLocStateGenProg_spec henv hb hloc (s := s)
   have hlc' : ExactReadSpec w (base + largeSpaceWhp c U V w n_max) s
       (readLocStateGenProg
         (((base, offLocState c U V w n_max), (totalLocalCoordsWhp n_max, w)), (b, loc)))
       (fs.locState b loc) 2 :=
-    ⟨hlc.1, hlc.2.1.trans (hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb loc hloc), hlc.2.2.1, hlc.2.2.2⟩
+    ⟨hlc.1, hlc.2.1.trans (hrep.arrays.locState b hb loc hloc), hlc.2.2.1, hlc.2.2.2⟩
   dsimp only
   unfold checkCoordInLiveRtProg
   simp only [pure_bind, readPacked_mkBktMetaRt_eq henv.2.2.2.1]
@@ -553,7 +553,7 @@ private theorem checkCoordInLiveRtProg_spec {c U V w n_max base b loc : ℕ}
   exact ExactReadSpec.toAnd ((ExactReadSpec.of hst).bind <|
     .bind (.of (readOldEpProg_spec (Nat.add_lt_add_left
       ((by decide : hdrCurEp < 32).trans_le (headerWords_le_largeSpaceWhp c U V w n_max)) base)
-      hce_or hrep.2.2.2.1)) <|
+      hce_or hrep.header.curEp)) <|
     .bind (.of (readBktFieldGenProg_spec henv hb (by decide : 8 < 10) hrep)) <|
     .bind hlc' <| .of inLiveTreeProg_spec) rfl rfl
 
@@ -627,11 +627,11 @@ private theorem realizes_overmarsScanPrepareRt :
     have hth := henv.2.2.2.1
     have h16M := sixteen_mul_numBuckets_le_n_max hth
     have h3M := (large_index_bounds hth).2.2.2.2.1
-    have hbm := hrep.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 b hb
-    have hcnt_r := hbm.1
+    have hbm := hrep.bucket b hb
+    have hcnt_r := hbm.bktCount
     dsimp only [Nat.add_zero] at hcnt_r
-    have hor_r := hbm.2.2.2.2.1
-    have hcur_r := hbm.2.2.2.2.2.2.1
+    have hor_r := hbm.overmarsRole
+    have hcur_r := hbm.overmarsCursor
     clear hbm hwords hmem
     try dsimp only [mkBktMetaRt]
     try repeat rw [clientState_readPackedGen]
