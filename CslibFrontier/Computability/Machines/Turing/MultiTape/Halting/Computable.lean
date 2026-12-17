@@ -66,8 +66,6 @@ models.
 
 namespace Turing.MultiTapeTM
 
-universe u
-
 variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
 
@@ -102,7 +100,7 @@ theorem IsComputable.of_finite [Finite α] (f : α → β) : IsComputable f encI
   (ComputableInPolyTime.of_finite f).isComputable
 
 /-- Pairs of computable functions are computable. -/
-theorem IsComputable.prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
+theorem IsComputable.prod {α β₁ β₂ : Type*} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
     {enc₂ : β₂ ↪ List Bool} {enc : β₁ × β₂ ↪ List Bool} [PairEncoding enc₁ enc₂ enc]
     {f : α → β₁} {g : α → β₂} (hf : IsComputable f encIn enc₁) (hg : IsComputable g encIn enc₂) :
     IsComputable (fun a => (f a, g a)) encIn enc :=
@@ -111,9 +109,8 @@ theorem IsComputable.prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {
   let ⟨_, h⟩ := PairEncoding.pair_mono hf hg
   h.isComputable
 
-/-- Conditional selection between computable Boolean functions is computable. The carrier lives in
-`Type`, as `Turing.MultiTapeTM.IsComputable.prod` pairs into `Bool × Bool`. -/
-theorem IsComputable.ite {α : Type} {encIn : α ↪ List Bool} {c t e : α → Bool}
+/-- Conditional selection between computable Boolean functions is computable. -/
+theorem IsComputable.ite {α : Type*} {encIn : α ↪ List Bool} {c t e : α → Bool}
     (hc : IsComputable c encIn encBool) (ht : IsComputable t encIn encBool)
     (he : IsComputable e encIn encBool) :
     IsComputable (fun a => if c a then t a else e a) encIn encBool :=
@@ -172,9 +169,8 @@ theorem IsDecidable.compl (h : IsDecidable L enc) : IsDecidable Lᶜ enc :=
 theorem isDecidable_compl_iff : IsDecidable Lᶜ enc ↔ IsDecidable L enc :=
   ⟨fun h => compl_compl L ▸ h.compl, IsDecidable.compl⟩
 
-/-- **Decidable sets are closed under intersection**: run both deciders and take the conjunction.
-The carrier lives in `Type`, as `Turing.MultiTapeTM.IsComputable.prod` pairs into `Bool × Bool`. -/
-theorem IsDecidable.inter {α : Type} {L L' : Set α} {enc : α ↪ List Bool} (h : IsDecidable L enc)
+/-- **Decidable sets are closed under intersection**: run both deciders and take the conjunction. -/
+theorem IsDecidable.inter {α : Type*} {L L' : Set α} {enc : α ↪ List Bool} (h : IsDecidable L enc)
     (h' : IsDecidable L' enc) : IsDecidable (L ∩ L') enc :=
   let ⟨f, hf, hL⟩ := h.exists_isComputable
   let ⟨g, hg, hL'⟩ := h'.exists_isComputable
@@ -183,7 +179,7 @@ theorem IsDecidable.inter {α : Type} {L L' : Set α} {enc : α ↪ List Bool} (
       fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg), fun a => by simp [hL a, hL' a]⟩
 
 /-- **Decidable sets are closed under union.** -/
-theorem IsDecidable.union {α : Type} {L L' : Set α} {enc : α ↪ List Bool} (h : IsDecidable L enc)
+theorem IsDecidable.union {α : Type*} {L L' : Set α} {enc : α ↪ List Bool} (h : IsDecidable L enc)
     (h' : IsDecidable L' enc) : IsDecidable (L ∪ L') enc := by
   simpa only [Set.compl_inter, compl_compl] using (h.compl.inter h'.compl).compl
 

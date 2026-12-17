@@ -54,8 +54,6 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
-universe u
-
 variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
 
@@ -65,7 +63,7 @@ attribute [fun_prop] fst' snd'
 /-- Project a first component and convert its encoding. Certifying the pair-valued function first
 determines the source encoding before automation searches for the conversion certificate. -/
 @[fun_prop]
-theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem fstWithEncoding {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : α ↪ List Bool} {f : γ → α × β}
     (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encA output) :
@@ -75,7 +73,7 @@ theorem fstWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β �
 /-- Project a second component and convert its encoding. The pair certificate fixes the source
 encoding; the conversion certificate supplies the efficient change of representation. -/
 @[fun_prop]
-theorem sndWithEncoding {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem sndWithEncoding {α β γ : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {output : β ↪ List Bool} {f : γ → α × β}
     (hf : ComputableInPolyTime f encC (encProd encA encB))
     (h : ComputableInPolyTime (fun a => a) encB output) :

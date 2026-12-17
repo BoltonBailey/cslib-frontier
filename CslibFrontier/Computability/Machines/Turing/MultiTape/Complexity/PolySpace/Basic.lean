@@ -38,7 +38,7 @@ namespace Turing.MultiTapeTM
 
 attribute [fun_prop] ComputableInPolySpace
 
-variable {α β : Type} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+variable {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
 
 namespace ComputableInPolySpace
 

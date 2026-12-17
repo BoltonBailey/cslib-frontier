@@ -47,7 +47,8 @@ public lemma encSilentOption_none : encSilentOption enc none = [] := rfl
 public lemma encSilentOption_some (a : α) : encSilentOption enc (some a) = true :: enc a := rfl
 
 public instance : OptionEncoding enc (encSilentOption enc) where
-  none_eq := rfl
+  isNone := ⟨(ComputableInDegree.of_isEmpty fun o => by cases o <;> rfl).1,
+    ⟨1, fun _ => by simp⟩⟩
   some := .of_cons_true fun _ => rfl
   getD d := .of_isEmpty_ite d (fun o ho => by cases o <;> simp_all)
     (.of_tail fun ⟨o, ho⟩ => by cases o <;> simp at ho ⊢)

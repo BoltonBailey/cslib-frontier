@@ -106,7 +106,7 @@ theorem comp' {f : β → γ} {g : α → β} (hf : ComputableInPolyTime f encMi
 
 /-- **Pairing**, for any encoding of pairs, through its pairing combinator. -/
 @[fun_prop]
-theorem pair {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
+theorem pair {α β₁ β₂ : Type*} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
     {enc₂ : β₂ ↪ List Bool} {enc : β₁ × β₂ ↪ List Bool} [PairEncoding enc₁ enc₂ enc]
     {f : α → β₁} {g : α → β₂} (hf : ComputableInPolyTime f encIn enc₁)
     (hg : ComputableInPolyTime g encIn enc₂) :
@@ -206,14 +206,14 @@ theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
 
 /-- The first projection of an encoding of pairs, from its linear-time machine. -/
 theorem _root_.Turing.MultiTapeTM.PairEncoding.computableInPolyTime_fst
-    {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+    {β₁ β₂ : Type*} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {enc : β₁ × β₂ ↪ List Bool} [h : PairEncoding enc₁ enc₂ enc] :
     ComputableInPolyTime (fun p : β₁ × β₂ => p.1) enc enc₁ :=
   h.fst.computableInPolyTime
 
 /-- The second projection of an encoding of pairs, from its linear-time machine. -/
 theorem _root_.Turing.MultiTapeTM.PairEncoding.computableInPolyTime_snd
-    {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+    {β₁ β₂ : Type*} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {enc : β₁ × β₂ ↪ List Bool} [h : PairEncoding enc₁ enc₂ enc] :
     ComputableInPolyTime (fun p : β₁ × β₂ => p.2) enc enc₂ :=
   h.snd.computableInPolyTime
@@ -221,13 +221,13 @@ theorem _root_.Turing.MultiTapeTM.PairEncoding.computableInPolyTime_snd
 
 /-- Project the first entry of an ordinary framed pair. -/
 @[fun_prop]
-theorem fst {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
+theorem fst {α β : Type*} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
     ComputableInPolyTime (fun p : α × β => p.1) (encProd enc₁ enc₂) enc₁ :=
   PairEncoding.computableInPolyTime_fst (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
 /-- Project the second entry of an ordinary framed pair. -/
 @[fun_prop]
-theorem snd {α β : Type u} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
+theorem snd {α β : Type*} (enc₁ : α ↪ List Bool) (enc₂ : β ↪ List Bool) :
     ComputableInPolyTime (fun p : α × β => p.2) (encProd enc₁ enc₂) enc₂ :=
   PairEncoding.computableInPolyTime_snd (enc₁ := enc₁) (enc₂ := enc₂) (enc := encProd enc₁ enc₂)
 
@@ -246,18 +246,18 @@ theorem polyBounded_length {f : α → β} (hf : ComputableInPolyTime f encIn en
 
 /-- Pair two computed outputs using the standard pair encoding. -/
 @[fun_prop]
-theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
+theorem prod {α β₁ β₂ : Type*} {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool}
     {enc₂ : β₂ ↪ List Bool} {f : α → β₁} {g : α → β₂}
     (hf : ComputableInPolyTime f encIn enc₁) (hg : ComputableInPolyTime g encIn enc₂) :
     ComputableInPolyTime (fun a => (f a, g a)) encIn (encProd enc₁ enc₂) := pair hf hg
 
 /-- Project the first entry after computing a pair; the input universe is independent. -/
-theorem fst' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+theorem fst' {β₁ β₂ : Type*} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).1) encIn enc₁ := (fst enc₁ enc₂).comp hf
 
 /-- Project the second entry after computing a pair; the input universe is independent. -/
-theorem snd' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+theorem snd' {β₁ β₂ : Type*} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁ × β₂} (hf : ComputableInPolyTime f encIn (encProd enc₁ enc₂)) :
     ComputableInPolyTime (fun a => (f a).2) encIn enc₂ := (snd enc₁ enc₂).comp hf
 
@@ -267,7 +267,7 @@ theorem bool_and : ComputableInPolyTime (fun p : Bool × Bool => p.1 && p.2)
     (encProd encBool encBool) encBool := of_finite _
 
 /-- Conjunction of two computed Booleans. -/
-theorem bool_and' {γ : Type} {input : γ ↪ List Bool} {left right : γ → Bool}
+theorem bool_and' {γ : Type*} {input : γ ↪ List Bool} {left right : γ → Bool}
     (hleft : ComputableInPolyTime left input encBool)
     (hright : ComputableInPolyTime right input encBool) :
     ComputableInPolyTime (fun a => left a && right a) input encBool :=
@@ -291,7 +291,7 @@ theorem bool_xor : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
 
 /-- Conjunction preserves the full input encoding of both decision procedures. -/
 @[fun_prop]
-theorem decide_and {α : Type} {encA : α ↪ List Bool}
+theorem decide_and {α : Type*} {encA : α ↪ List Bool}
     {left right : α → Prop} [∀ a, Decidable (left a)] [∀ a, Decidable (right a)]
     (hleft : ComputableInPolyTime (fun a => decide (left a)) encA encBool)
     (hright : ComputableInPolyTime (fun a => decide (right a)) encA encBool) :
@@ -300,7 +300,7 @@ theorem decide_and {α : Type} {encA : α ↪ List Bool}
 
 /-- A proposition-valued conditional computes its decision in the standard Boolean encoding. -/
 @[fun_prop]
-theorem ite_decide {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem ite_decide {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {condition : α → Prop} [∀ a, Decidable (condition a)] {yes no : α → β}
     (hcondition : ComputableInPolyTime (fun a => decide (condition a)) encA encBool)
     (hyes : ComputableInPolyTime yes encA encB)

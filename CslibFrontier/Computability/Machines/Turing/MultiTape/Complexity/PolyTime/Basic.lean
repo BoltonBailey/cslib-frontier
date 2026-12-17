@@ -39,7 +39,7 @@ end Turing.MultiTapeTM
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
-variable {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+variable {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
 
 /-- Disjunction of efficiently decidable propositions uses the standard Boolean encoding. -/
 @[fun_prop]

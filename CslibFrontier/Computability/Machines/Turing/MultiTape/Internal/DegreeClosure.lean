@@ -38,10 +38,8 @@ theorem append {enc₂ : δ ↪ List Bool} {f₁ : α → β} {f₂ : α → δ}
     (h₁.2.add_max h₂.2).mono fun a => by simp [hg]⟩
   simpa only [hg a] using ((htm₁ a).append (htm₂ a)).computesInTimeAndSpace
 
-universe u
-
 /-- Generic pairing retains the resource degree as its encoded-output bound. -/
-theorem pair {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
+theorem pair {α β₁ β₂ : Type*} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {enc : β₁ × β₂ ↪ List Bool} [hP : PairEncoding enc₁ enc₂ enc] {f : α → β₁} {g : α → β₂}
     (hf : ComputableInDegree f encIn enc₁ d₁ e₁)

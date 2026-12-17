@@ -52,11 +52,68 @@ lemma iterate_foldStep (l : List α) (b : β) {n : ℕ} (hn : n ≤ l.length) :
 /-- The number of rounds of the fold on a state. -/
 def rounds (o : Option (List α × β)) : ℕ := o.elim 0 fun p => p.1.length
 
-lemma isLeast_rounds {enc₁ : List α × β ↪ List Bool} {enc : Option (List α × β) ↪ List Bool}
-    (h : OptionEncoding enc₁ enc) (o : Option (List α × β)) :
-    IsLeast {n | enc ((foldStep step a₀ b₀)^[n + 1] o) = []} (rounds o) := by
-  have hnone (x : Option (List α × β)) : enc x = [] ↔ x = none := by
-    rw [← h.none_eq, enc.injective.eq_iff]
+/-- Wrap an option encoding as a silent encoding (`none ↦ []`, `some p ↦ true :: encO (some p)`),
+so `iterateWhile` detects termination on the empty word for any `OptionEncoding`. -/
+private def silentEmb {S : Type*} (encO : Option S ↪ List Bool) : Option S ↪ List Bool :=
+  ⟨fun o => o.elim [] fun _ => true :: encO o, by
+    rintro (_ | a) (_ | b) h <;> simp_all⟩
+
+private lemma silentEmb_none {S : Type*} (encO : Option S ↪ List Bool) :
+    silentEmb encO none = [] := rfl
+
+private lemma silentEmb_some {S : Type*} (encO : Option S ↪ List Bool) (x : S) :
+    silentEmb encO (some x) = true :: encO (some x) := rfl
+
+private lemma encodeSilent {S : Type*} {enc₁ : S ↪ List Bool} {encO : Option S ↪ List Bool}
+    [hOE : OptionEncoding enc₁ encO] :
+    ComputableInDegree (id : Option S → Option S) encO (silentEmb encO) 1 1 := by
+  have hnone : ComputableInDegree (id ∘ Subtype.val)
+      ((Function.Embedding.subtype fun o : Option S => o.isNone = true).trans encO)
+      (silentEmb encO) 1 0 := by
+    convert (ComputableInDegree.const (encIn :=
+      (Function.Embedding.subtype fun o : Option S => o.isNone = true).trans encO)
+      (encMid := silentEmb encO) (none : Option S)) using 1
+    funext ⟨o, ho⟩
+    cases o <;> simp at ho ⊢
+  have hsome : ComputableInDegree (id ∘ Subtype.val)
+      ((Function.Embedding.subtype fun o : Option S => o.isNone = false).trans encO)
+      (silentEmb encO) 1 1 :=
+    ComputableInDegree.of_cons_true fun ⟨o, ho⟩ => by
+      cases o with
+      | none => simp at ho
+      | some x => exact silentEmb_some encO x
+  convert ComputableInDegree.ite hOE.isNone hnone hsome using 1
+  · funext o; cases o <;> rfl
+  all_goals decide
+
+private lemma decodeSilent {S : Type*} (encO : Option S ↪ List Bool) :
+    ComputableInDegree (id : Option S → Option S) (silentEmb encO) encO 1 1 :=
+  ComputableInDegree.of_isEmpty_ite none
+    (fun o ho => by
+      cases o with
+      | none => rfl
+      | some x => rw [silentEmb_some] at ho; exact nomatch ho)
+    (ComputableInDegree.of_tail fun ⟨o, ho⟩ => by
+      cases o with
+      | none => rw [silentEmb_none] at ho; simp at ho
+      | some x => exact (congrArg List.tail (silentEmb_some encO x)).symm)
+
+private lemma optionEncoding_silentEmb {S : Type*} {enc₁ : S ↪ List Bool}
+    {encO : Option S ↪ List Bool} [hOE : OptionEncoding enc₁ encO] :
+    OptionEncoding enc₁ (silentEmb encO) where
+  isNone := ⟨(ComputableInDegree.of_isEmpty fun o => by
+    cases o with
+    | none => rw [silentEmb_none]; rfl
+    | some x => rw [silentEmb_some]; rfl).1, ⟨1, fun _ => by simp⟩⟩
+  some := (encodeSilent (enc₁ := enc₁) (encO := encO)).comp hOE.some
+  getD d := (hOE.getD d).comp (decodeSilent encO)
+
+lemma isLeast_rounds {enc : Option (List α × β) ↪ List Bool} (o : Option (List α × β)) :
+    IsLeast {n | silentEmb enc ((foldStep step a₀ b₀)^[n + 1] o) = []} (rounds o) := by
+  have hnone (x : Option (List α × β)) : silentEmb enc x = [] ↔ x = none := by
+    cases x with
+    | none => simp [silentEmb_none]
+    | some p => simp [silentEmb_some]
   simp only [IsLeast, lowerBounds, Set.mem_ofPred_eq, hnone]
   rcases o with _ | ⟨l, b⟩
   · exact ⟨Function.iterate_fixed (foldStep_none step a₀ b₀) _, fun _ _ => Nat.zero_le _⟩
@@ -180,32 +237,34 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
   · refine ⟨1, ki, Qi, inferInstance, tmi, fun x => ?_⟩
     simpa only [Subsingleton.elim (list x) [], List.foldl_nil, one_mul] using
       (hinit x).mono (by omega) (by omega)
+  have : OptionEncoding encS (silentEmb encO) := optionEncoding_silentEmb
   obtain ⟨cF, kF, QF, _, tmF, hF⟩ := roundMachine (encA := encA) (encL := encL) (encS := encS)
-    (encO := encO) step a₀ (init x₀) hstep
+    (encO := silentEmb encO) step a₀ (init x₀) hstep
   set g := foldStep step a₀ (init x₀)
   let tAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
     fun n => roundCost step a₀ (init x₀) encS tStep (g^[n] o)
   let sAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
     fun n => roundCost step a₀ (init x₀) encS sStep (g^[n] o)
   let lAlong (o : Option (List α × β)) := (Finset.Iic (rounds o)).sup
-    fun n => (encO (g^[n] o)).length
+    fun n => (silentEmb encO (g^[n] o)).length
   have htAlong (o) : tAlong o = _ := rfl
   have hsAlong (o) : sAlong o = _ := rfl
   have hlAlong (o) : lAlong o = _ := rfl
   let ci := 2 * (kF + 3) * (6 * kF + 54) + (4 * kF + 42)
   have hloop (o) : (tmF.iterateWhile true).ComputesTidilyInTimeAndSpace
-      (encO o) (encO (g^[rounds o] o))
+      (silentEmb encO o) (silentEmb encO (g^[rounds o] o))
       ((cF + ci) * ((rounds o + 1) * (tAlong o + lAlong o + 1)))
       ((ci * (cF + 1) + 1) * (sAlong o + lAlong o + 1)) := by
-    have hr := isLeast_rounds step a₀ (init x₀) hOE o
+    have hr := isLeast_rounds step a₀ (init x₀) (enc := encO) o
     have hround (n : ℕ) (hn : n ≤ rounds o) :
-        tmF.ComputesTidilyInTimeAndSpace (encO (g^[n] o)) (encO (g^[n + 1] o))
+        tmF.ComputesTidilyInTimeAndSpace (silentEmb encO (g^[n] o))
+          (silentEmb encO (g^[n + 1] o))
           (cF * (tAlong o + lAlong o + 1)) (cF * (sAlong o + lAlong o + 1)) := by
       have ht := Finset.le_sup (f := fun n =>
         roundCost step a₀ (init x₀) encS tStep (g^[n] o)) (Finset.mem_Iic.mpr hn)
       have hs := Finset.le_sup (f := fun n =>
         roundCost step a₀ (init x₀) encS sStep (g^[n] o)) (Finset.mem_Iic.mpr hn)
-      have hl := Finset.le_sup (f := fun n => (encO (g^[n] o)).length)
+      have hl := Finset.le_sup (f := fun n => (silentEmb encO (g^[n] o)).length)
         (Finset.mem_Iic.mpr hn)
       change _ ≤ tAlong o at ht
       change _ ≤ sAlong o at hs
@@ -215,10 +274,10 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
         (s' := cF * (sAlong o + lAlong o + 1))
         (Nat.mul_le_mul_left cF (by omega)) (Nat.mul_le_mul_left cF (by omega))
     have h := computesTidily_iterateWhile
-      (w := fun n => encO (g^[n] o))
+      (w := fun n => silentEmb encO (g^[n] o))
       (t := cF * (tAlong o + lAlong o + 1))
       (s := cF * (sAlong o + lAlong o + 1)) (l := lAlong o) hround
-      (fun n hn => Finset.le_sup (f := fun n => (encO (g^[n] o)).length)
+      (fun n hn => Finset.le_sup (f := fun n => (silentEmb encO (g^[n] o)).length)
         (Finset.mem_Iic.mpr hn))
       (fun n hn he => Nat.not_le_of_lt hn (hr.2 (by simpa using he)))
       (by simpa using hr.1) true
@@ -235,10 +294,11 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
     have hl := hlMax x 0 (Nat.zero_le _)
     simpa using Nat.mul_le_mul_left cp (Nat.add_le_add_right (Nat.add_le_add_left hl (s x)) 1)
   obtain ⟨cP, kP, QP, _, tmP, hP⟩ := Internal.NormalForm.bigO hpair
-  obtain ⟨cs, kS, QS, _, tmS, hS⟩ := Internal.NormalForm.linear hOE.some
+  obtain ⟨cs, kS, QS, _, tmS, hS⟩ := Internal.NormalForm.linear
+    ((encodeSilent (enc₁ := encS) (encO := encO)).comp hOE.some)
   let cStart := cP + cs + 6 * max kP kS + 30
   have hstart (x) : (tmS.comp tmP true).ComputesTidilyInTimeAndSpace
-      (encIn x) (encO (some (list x, init x)))
+      (encIn x) (silentEmb encO (some (list x, init x)))
       (cStart * (t x + lMax x + 1)) (cStart * (s x + lMax x + 1)) := by
     have hl : (encS (list x, init x)).length ≤ lMax x := by
       simpa using hlMax x 0 (Nat.zero_le _)
@@ -248,7 +308,7 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
       dsimp [cStart]
       ring_nf at hlc ⊢
       omega
-  have hcs (p : List α × β) : (encO (some p)).length ≤ cs * ((encS p).length + 1) :=
+  have hcs (p : List α × β) : (silentEmb encO (some p)).length ≤ cs * ((encS p).length + 1) :=
     (hS p).length_output_le
   have hrounds (x : γ) : rounds (some (list x, init x)) = (list x).length := rfl
   have hstate (x : γ) {i : ℕ} (hi : i ≤ (list x).length) : g^[i] (some (list x, init x)) =
@@ -280,18 +340,19 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
     rw [hsAlong]
     exact Finset.sup_le fun i hi => hstep_le x (hsMax x) (by rwa [Finset.mem_Iic, hrounds] at hi)
   have hlen (x : γ) {i : ℕ} (hi : i ≤ (list x).length) :
-      (encO (g^[i] (some (list x, init x)))).length ≤ cs * (lMax x + 1) := by
+      (silentEmb encO (g^[i] (some (list x, init x)))).length ≤ cs * (lMax x + 1) := by
     rw [hstate x hi]
     exact (hcs _).trans (Nat.mul_le_mul_left cs (Nat.add_le_add_right (hlMax x i hi) 1))
   have hlx (x : γ) : lAlong (some (list x, init x)) ≤ cs * (lMax x + 1) := by
     rw [hlAlong]
     exact Finset.sup_le fun i hi => hlen x (by rwa [Finset.mem_Iic, hrounds] at hi)
   obtain ⟨cf, kf, Qf, _, tmf, hf⟩ := Internal.NormalForm.linear
-    (hSE.snd.comp (hOE.getD ([], init x₀)))
+    ((hSE.snd.comp (hOE.getD ([], init x₀))).comp (decodeSilent encO))
   let A := (cF + ci) * (cs + 2)
   let D := (ci * (cF + 1) + 1) * (cs + 2)
   have hrun (x) : (tmF.iterateWhile true).ComputesTidilyInTimeAndSpace
-      (encO (some (list x, init x))) (encO (some ([], (list x).foldl step (init x))))
+      (silentEmb encO (some (list x, init x)))
+      (silentEmb encO (some ([], (list x).foldl step (init x))))
       (A * (((list x).length + 1) * (tMax x + lMax x + 1)))
       (D * (sMax x + lMax x + 1)) := by
     have hfinal : g^[rounds (some (list x, init x))] (some (list x, init x)) =
@@ -322,10 +383,10 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
     tmf.comp ((tmF.iterateWhile true).comp (tmS.comp tmP true) true) true, fun x => ?_⟩
   have h := ((hstart x).comp (hrun x) true).comp
     (hf (some ([], (list x).foldl step (init x)))) true
-  have hi : (encO (some (list x, init x))).length ≤ cs * (lMax x + 1) := by
+  have hi : (silentEmb encO (some (list x, init x))).length ≤ cs * (lMax x + 1) := by
     apply (hcs _).trans (Nat.mul_le_mul_left cs _)
     have hh := hlMax x 0 (Nat.zero_le _); simpa using Nat.add_le_add_right hh 1
-  have he : (encO (some ([], (list x).foldl step (init x)))).length ≤
+  have he : (silentEmb encO (some ([], (list x).foldl step (init x)))).length ≤
       cs * (lMax x + 1) := by
     apply (hcs _).trans (Nat.mul_le_mul_left cs _)
     have hh := hlMax x (list x).length le_rfl
@@ -335,9 +396,9 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
       nlinarith
     change cStart * (t x + lMax x + 1) +
       A * (((list x).length + 1) * (tMax x + lMax x + 1)) +
-      4 * (encO (some (list x, init x))).length + 9 +
-      cf * ((encO (some ([], (list x).foldl step (init x)))).length + 1) +
-      4 * (encO (some ([], (list x).foldl step (init x)))).length + 9 ≤ _
+      4 * (silentEmb encO (some (list x, init x))).length + 9 +
+      cf * ((silentEmb encO (some ([], (list x).foldl step (init x)))).length + 1) +
+      4 * (silentEmb encO (some ([], (list x).foldl step (init x)))).length + 9 ≤ _
     have hiw := Nat.mul_le_mul_left 4 hi
     have hew := Nat.mul_le_mul_left (cf + 4) he
     have him := Nat.mul_le_mul_left (cStart + (cf + 8) * cs) hm
@@ -345,9 +406,9 @@ public theorem foldl {γ α β : Type u} {encIn : γ ↪ List Bool}
     ring_nf at hiw hew him ⊢
     omega
   · change cStart * (s x + lMax x + 1) + D * (sMax x + lMax x + 1) +
-      5 * (encO (some (list x, init x))).length + K₁ +
-      cf * ((encO (some ([], (list x).foldl step (init x)))).length + 1) +
-      5 * (encO (some ([], (list x).foldl step (init x)))).length + K₂ ≤ _
+      5 * (silentEmb encO (some (list x, init x))).length + K₁ +
+      cf * ((silentEmb encO (some ([], (list x).foldl step (init x)))).length + 1) +
+      5 * (silentEmb encO (some ([], (list x).foldl step (init x)))).length + K₂ ≤ _
     have hiw := Nat.mul_le_mul_left 5 hi
     have hew := Nat.mul_le_mul_left (cf + 5) he
     dsimp only [C]

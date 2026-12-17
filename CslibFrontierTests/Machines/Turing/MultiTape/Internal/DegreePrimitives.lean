@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOpti
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 
@@ -84,5 +85,46 @@ example (enc : Empty ↪ List Bool) :
   have hi : ComputableInTimeAndSpace id encBits encBits (fun w => w.length + 1) (fun _ => 0) :=
     ⟨k, Q, hfin, tm, htm⟩
   simpa [Nat.add_assoc] using PairEncoding.pair (enc := encProd encBits encBits) hi hi
+
+-- PairEncoding.pair lifts across independent universes (`ULift.{1}` inputs paired into `Type 0`).
+example :
+    ∃ c, ComputableInTimeAndSpace (fun x : ULift.{1} (List Bool) => (x.down, x.down))
+      liftedWord (encProd encBits encBits)
+      (fun x => c * (x.down.length + 2))
+      (fun x => c * ((encProd encBits encBits (x.down, x.down)).length + 1)) := by
+  obtain ⟨k, Q, hfin, tm, htm⟩ := computableInTimeAndSpace_id (enc := encBits)
+  have h : ComputableInTimeAndSpace (ULift.down (α := List Bool)) liftedWord encBits
+      (fun x => x.down.length + 1) (fun _ => 0) :=
+    ⟨k, Q, hfin, tm, fun x => htm x.down⟩
+  simpa [Nat.add_assoc] using PairEncoding.pair (enc := encProd encBits encBits) h h
+
+-- Non-silent option encodings (`none ↦ [false]`, `some w ↦ true :: w`) satisfy `OptionEncoding`.
+private def taggedOption : Option (List Bool) ↪ List Bool :=
+  ⟨fun o => o.elim [false] (true :: ·), by
+    rintro (_ | a) (_ | b) h <;> simp_all⟩
+
+example : taggedOption none ≠ [] ∧ OptionEncoding encBits taggedOption := by
+  refine ⟨by decide, ?_⟩
+  have hisSome : ComputableInDegree Option.isSome taggedOption encBool 1 1 :=
+    ComputableInDegree.of_take_one fun o => by cases o <;> rfl
+  have hisNone : ComputableInDegree Option.isNone taggedOption encBool 1 0 :=
+    ⟨((ComputableInDegree.of_finite Bool.not).comp hisSome |>.of_enc_eq fun o => by
+      cases o <;> rfl).1, ⟨1, fun _ => by simp⟩⟩
+  refine ⟨hisNone, ComputableInDegree.of_cons_true fun _ => rfl, fun d => ?_⟩
+  have hnone : ComputableInDegree ((fun o : Option (List Bool) => o.getD d) ∘ Subtype.val)
+      ((Function.Embedding.subtype fun o : Option (List Bool) => o.isNone = true).trans
+        taggedOption) encBits 1 0 := by
+    convert ComputableInDegree.const (encIn :=
+      (Function.Embedding.subtype fun o : Option (List Bool) => o.isNone = true).trans
+        taggedOption) (encMid := encBits) d using 1
+    funext ⟨o, ho⟩
+    cases o <;> simp at ho ⊢
+  have hsome : ComputableInDegree ((fun o : Option (List Bool) => o.getD d) ∘ Subtype.val)
+      ((Function.Embedding.subtype fun o : Option (List Bool) => o.isNone = false).trans
+        taggedOption) encBits 1 1 :=
+    ComputableInDegree.of_tail fun ⟨o, ho⟩ => by cases o <;> simp at ho ⊢; rfl
+  convert ComputableInDegree.ite hisNone hnone hsome using 1
+  · funext o; cases o <;> rfl
+  all_goals decide
 
 end CslibFrontierTests.Internal.DegreePrimitives

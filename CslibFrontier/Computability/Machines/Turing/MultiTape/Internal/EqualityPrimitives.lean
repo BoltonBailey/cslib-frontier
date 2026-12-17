@@ -92,7 +92,7 @@ public theorem eqWords :
   · simpa using congrArg encBool (EqWords.foldl_result p.1 p.2 true).symm
 
 /-- Equality, for any encoding. -/
-public theorem eq {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
+public theorem eq {α : Type*} [DecidableEq α] (enc : α ↪ List Bool) :
     ComputableInOWithOutput (fun p : α × α => decide (p.1 = p.2)) (encProd enc enc) encBool
       (fun p => ((enc p.1).length + 1) * ((enc p.1).length + (enc p.2).length + 1))
       fun p => (encProd enc enc p).length := by
@@ -111,8 +111,8 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Compare computed values for equality, inferring their common encoding from the arguments. -/
 @[fun_prop]
-theorem decide_eq' {α : Type}
-    {β : Type}
+theorem decide_eq' {α : Type*}
+    {β : Type*}
     {encA : α ↪ List Bool}
     {encB : β ↪ List Bool}
     [_inst4 : DecidableEq β]
@@ -128,7 +128,7 @@ theorem decide_eq' {α : Type}
 
 /-- Lawful Boolean equality compares computed values through their common encoding. -/
 @[fun_prop]
-theorem beq {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem beq {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     [BEq β] [LawfulBEq β] {left right : α → β}
     (hleft : ComputableInPolyTime left encA encB)
     (hright : ComputableInPolyTime right encA encB) :

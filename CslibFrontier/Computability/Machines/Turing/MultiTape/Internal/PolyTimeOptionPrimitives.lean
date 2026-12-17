@@ -51,9 +51,8 @@ theorem optionIsSome {value : α → Option β}
 theorem optionIsNone {value : α → Option β}
     (hvalue : ComputableInPolyTime value encA (encSilentOption encB)) :
     ComputableInPolyTime (fun a => (value a).isNone) encA encBool :=
-  (bool_not.comp (optionIsSome hvalue)).of_enc_eq fun a => by
-    dsimp only [Function.comp_apply]
-    cases value a <;> rfl
+  (OptionEncoding.isNone (enc₁ := encB) (enc := encSilentOption encB)).computableInPolyTime.comp
+    hvalue
 
 /-- Branch on a computed option, charging its full value and any captured original input. -/
 @[fun_prop]

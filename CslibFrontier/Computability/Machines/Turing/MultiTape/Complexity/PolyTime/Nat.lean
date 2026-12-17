@@ -119,7 +119,7 @@ theorem unary_max : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
 
 /-- Equality of computed unary counters, fixing the intermediate encoding for proof search. -/
 @[fun_prop]
-theorem unary_beq {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+theorem unary_beq {α : Type*} {input : α ↪ List Bool} {left right : α → ℕ}
     (hleft : ComputableInPolyTime left input encUnary)
     (hright : ComputableInPolyTime right input encUnary) :
     ComputableInPolyTime (fun a => left a == right a) input encBool :=
@@ -163,7 +163,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 
 /-- Add two computed unary naturals with the same full input context. -/
 @[fun_prop]
-theorem unary_add' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+theorem unary_add' {α : Type*} {input : α ↪ List Bool} {left right : α → ℕ}
     (hleft : ComputableInPolyTime left input encUnary)
     (hright : ComputableInPolyTime right input encUnary) :
     ComputableInPolyTime (fun a => left a + right a) input encUnary :=
@@ -171,7 +171,7 @@ theorem unary_add' {α : Type} {input : α ↪ List Bool} {left right : α → �
 
 /-- Subtract two computed unary naturals with the same full input context. -/
 @[fun_prop]
-theorem unary_sub' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+theorem unary_sub' {α : Type*} {input : α ↪ List Bool} {left right : α → ℕ}
     (hleft : ComputableInPolyTime left input encUnary)
     (hright : ComputableInPolyTime right input encUnary) :
     ComputableInPolyTime (fun a => left a - right a) input encUnary :=
@@ -179,7 +179,7 @@ theorem unary_sub' {α : Type} {input : α ↪ List Bool} {left right : α → �
 
 /-- Multiply two computed unary naturals with the same full input context. -/
 @[fun_prop]
-theorem unary_mul' {α : Type} {input : α ↪ List Bool} {left right : α → ℕ}
+theorem unary_mul' {α : Type*} {input : α ↪ List Bool} {left right : α → ℕ}
     (hleft : ComputableInPolyTime left input encUnary)
     (hright : ComputableInPolyTime right input encUnary) :
     ComputableInPolyTime (fun a => left a * right a) input encUnary :=
