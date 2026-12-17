@@ -1427,6 +1427,7 @@ public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.VirtualWord
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessSound
 public import CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.POPRF
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichterConcrete
 public import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Basic
 public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Basic
@@ -14852,6 +14853,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.IteratedProd
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliTwoParam
 public import CslibFrontier.Crypto.Primitives.PRG.Nisan
 public import CslibFrontier.Computability.Catalytic.MixedRadixSperner
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Protocol
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Polygonal
 public import CslibFrontier.Crypto.Computational.RLWE.RGSW.Concrete
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Exact
