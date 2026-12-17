@@ -21,6 +21,8 @@ by the uniqueness statement.
 ## Main definitions
 
 * `labels` assigns bits to ports. `edgeBits` reads the two matched edges for each consumer.
+  `labels_input_unused`, `labels_gate_unused`, `labels_output_copy` and `labels_output_unused`
+  give the labels of the ports that no pair reaches.
 
 ## Main results
 
@@ -114,14 +116,47 @@ private theorem labels_operand {L : Layout} (order : Fin L.count ≃ CircuitCons
   simp only [ite_eq_right (by omega : a.val ≠ 2), he]
   rw [operandValue, dite_eq_left a.isLt]
 
+private theorem labels_output_port {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (j : Fin o) (p : Fin 3) :
+    labels c order x (3 * (n + c.size + j.val) + p.val) =
+      if p.val = 2 then false else c.eval interpretation x j := by
+  have hj := j.isLt
+  rw [labels_port c order x _ _ p.isLt, portValue, dite_eq_right (by omega),
+    dite_eq_right (by omega), dite_eq_left (by omega)]
+  simp only [Nat.add_sub_cancel_left]
+
 private theorem labels_output {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (j : Fin o) :
-    labels c order x (circuitOwner c (.inr j)) = c.eval interpretation x j := by
-  have hj := j.isLt
-  change labels c order x (3 * (n + c.size + j.val) + 0) = _
-  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_right (by omega),
-    dite_eq_right (by omega), dite_eq_left (by omega)]
-  simp only [Nat.add_sub_cancel_left, show (0 : ℕ) ≠ 2 from by decide, ite_false]
+    labels c order x (circuitOwner c (.inr j)) = c.eval interpretation x j :=
+  labels_output_port c order x j 0
+
+/-- The middle port of an input vertex is labelled false. -/
+theorem labels_input_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (i : Fin n) : labels c order x (3 * i.val + 1) = false := by
+  rw [labels_port c order x _ _ (by decide), portValue, dite_eq_left i.isLt]
+  rfl
+
+/-- An operand port beyond the arity of its gate is labelled false. -/
+theorem labels_gate_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (g : Fin c.size) (j : Fin 2)
+    (hj : signature.Arity (c.program.lines g).op ≤ j.val) :
+    labels c order x (3 * (n + g.val) + j.val) = false := by
+  have hg := g.isLt
+  rw [labels_port c order x _ _ (j.isLt.trans (by decide)), portValue, dite_eq_right (by omega),
+    dite_eq_left (by omega), ite_eq_right (by have := j.isLt; omega)]
+  simp only [Nat.add_sub_cancel_left, operandValue, dite_eq_right (Nat.not_lt_of_ge hj)]
+
+/-- The exterior copy port of an output vertex carries the evaluated output. -/
+theorem labels_output_copy {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (j : Fin o) :
+    labels c order x (3 * (n + c.size + j.val) + 1) = c.eval interpretation x j :=
+  labels_output_port c order x j 1
+
+/-- The last port of an output vertex is labelled false. -/
+theorem labels_output_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
+    (x : BitString n) (j : Fin o) :
+    labels c order x (3 * (n + c.size + j.val) + 2) = false :=
+  labels_output_port c order x j 2
 
 private theorem labels_receiver {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (a : CircuitConsumer c) :

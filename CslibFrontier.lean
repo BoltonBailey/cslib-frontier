@@ -8208,6 +8208,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.SharpSatisfiabi
 public import CslibFrontier.Computability.Complexity.Classes.MIP.LineTest
 public import CslibFrontier.Foundations.Combinatorics.BinomialTail
 public import CslibFrontier.Crypto.Protocols.MPC.KOS15.Concrete
+public import CslibFrontier.Computability.WordRAM.Trace.CompleteGraphLabels
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ContractSpec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute
 public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.FractionalCovering
