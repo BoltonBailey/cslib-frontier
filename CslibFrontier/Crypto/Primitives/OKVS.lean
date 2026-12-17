@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Languages.Probabilistic.Semantics
 public import Cslib.Probability.PMF
 public import Mathlib.LinearAlgebra.Span.Defs
 public import Mathlib.LinearAlgebra.Vandermonde
@@ -74,7 +75,8 @@ This module formalizes five layers of linear OKVS:
 
 * `Cslib.Crypto.OKVS.LinearOKVS`, `Cslib.Crypto.OKVS.LinearOKVS.decode`,
   `Cslib.Crypto.OKVS.LinearOKVS.rowMatrix`: linear OKVS, decoding, and key-list row matrices.
-* `Cslib.Crypto.OKVS.encodeDist`: the randomized affine-fiber encoder.
+* `Cslib.Crypto.OKVS.encodeDist`, `Cslib.Crypto.OKVS.encodeComp`: the randomized affine-fiber
+  encoder as a `PMF` and as a `ProbComp` program (`Cslib.Crypto.OKVS.eval_encodeComp`).
 * `Cslib.Crypto.OKVS.rightInvOrZero`: a fixed right inverse, for encoding at random keys.
 * `Cslib.Crypto.OKVS.vandermondeOKVS`: the polynomial OKVS.
 * `Cslib.Crypto.OKVS.LinearOKVS.RowOutsideSpan`: a key's row lies outside the encoded row space.
@@ -199,6 +201,21 @@ theorem encodeDist_eq [Fintype R] (M : Matrix (Fin n) (Fin m) R)
     (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
     encodeDist M Rinv v =
       (PMF.uniformOfFintype (Fin m → R)).map fun u => Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u)) := by
+  rfl
+
+/-- The randomized affine-fiber encoder as a `ProbComp` program whose evaluation is
+`encodeDist M Rinv v` (`eval_encodeComp`). -/
+@[expose] noncomputable def encodeComp {R : Type} [Ring R] [Fintype R] {m n : ℕ}
+    (M : Matrix (Fin n) (Fin m) R) (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    ProbComp (Fin m → R) := do
+  let u ← ProbComp.uniform (Fin m → R)
+  return Rinv *ᵥ v + (u - Rinv *ᵥ (M *ᵥ u))
+
+/-- Evaluating `encodeComp` recovers `encodeDist`. -/
+@[simp] theorem eval_encodeComp {R : Type} [Ring R] [Fintype R] {m n : ℕ}
+    (M : Matrix (Fin n) (Fin m) R) (Rinv : Matrix (Fin m) (Fin n) R) (v : Fin n → R) :
+    ProbComp.eval (encodeComp M Rinv v) = encodeDist M Rinv v := by
+  simp only [encodeComp, encodeDist, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   rfl
 
 /-- A fixed right inverse of `M` when one exists, and `0` otherwise. Protocols whose encoded keys

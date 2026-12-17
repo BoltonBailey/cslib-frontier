@@ -13467,6 +13467,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bi
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti.BehrendUpperBound
 public import CslibFrontier.Probability.BitString.UniformSplit
+public import CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed
 public import CslibFrontier.Crypto.Primitives.PRF.IdealPermModel
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
@@ -17055,6 +17056,7 @@ public import CslibFrontier.Crypto.Quantum.QROM.BcsTrace
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Challenges
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Consolidation
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier
+public import CslibFrontier.Probability.Uniform.Shuffle
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase3Mem
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ExplicitTablesPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap

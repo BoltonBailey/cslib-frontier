@@ -59,9 +59,15 @@ zero-error semi-honest receiver privacy.
   VOLE-OPRF core. Without `H₂`, `senderOPRF` is affine-linear in `Δ` and is not a PRF: knowing
   even one non-member `x ∉ Y` and its value `senderOPRF x` recovers
   `Δ = (senderOPRF x - O.decode v x) / (O.decode P x - H x)` and lets the receiver evaluate
-  `senderOPRF` on arbitrary keys.
+  `senderOPRF` on arbitrary keys. `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed` adds the
+  key-bound outer random oracle `H₂`, tag shuffling, and concrete semi-honest ideal-VOLE,
+  fixed-input, query-bounded NPROM sender-privacy bounds (under `X.Nodup` and a decode-collision
+  bound or `HasSlack`).
 * **No sender privacy:** Sender privacy (hiding `X \ Y` from the receiver) is not proved here and
-  cannot hold for the unhashed linear core without the outer hash `H₂`.
+  cannot hold for the unhashed linear core without the outer hash `H₂` (concrete semi-honest
+  ideal-VOLE, fixed-input, query-bounded NPROM sender-privacy bounds under `X.Nodup` and a
+  decode-collision bound or `HasSlack` are proved in
+  `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`).
 * **Pairwise separation / non-member non-collision premise:** Exact intersection recovery in
   `volePSIReceiverOutput_ne_inter_prob_le` assumes pairwise separation
   `O.decode P (X a) ≠ H (X a) ∨ O.row (X a) ≠ O.row (Y b)` for distinct `X a ≠ Y b` (and
