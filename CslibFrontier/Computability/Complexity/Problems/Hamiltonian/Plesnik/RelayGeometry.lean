@@ -857,6 +857,17 @@ theorem clauseArm_support {c : ℕ} {literal : Fin 3} {upper : Bool} {p : ℝ ×
   rw [clauseArm, support_pair] at hp
   simpa [Orthogonal.segment, realPoint, mem_horizontal] using hp
 
+/-- Two clause arms can meet only when they use the same lower or upper port of the same literal. -/
+theorem clauseArm_arm_contact {a c : ℕ} {i j : Fin 3} {upper top : Bool} {p : ℝ × ℝ}
+    (ha : p ∈ support (clauseArm a i upper)) (hc : p ∈ support (clauseArm c j top)) :
+    a = c ∧ i = j ∧ upper = top := by
+  have height : laneHeight (3 * a + i.val) upper = laneHeight (3 * c + j.val) top := by
+    exact_mod_cast (clauseArm_support ha).1.symm.trans (clauseArm_support hc).1
+  obtain ⟨row, sign⟩ := laneHeight_inj height
+  have hi := i.isLt
+  have hj := j.isLt
+  exact ⟨by omega, Fin.ext (by omega), sign⟩
+
 /-- Translate a clause cap into its three lanes to the left of the relay columns. -/
 @[expose] def placedClause (c : ℕ) : Graph.OrthogonalDrawing :=
   ThreeOr.capDrawing.translate (-5, 60 * c)
@@ -909,7 +920,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (ht : p ∈ support r) (ha : p ∈ support (clauseArm c.val literal upper)) :
     k.val = 0 ∧
       (∃ l : Fin ((column F k)[i.val].before).length,
-        ((column F k)[i.val].before)[l.val]? = some (c, literal)) ∧
+        columnLane F k i.val + l.val = 3 * c.val + literal.val) ∧
       p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
   obtain ⟨⟨hxl, _⟩, _⟩ := placedTile_support_bounds F k i hr ht
   obtain ⟨hy, _, hx⟩ := clauseArm_support ha
@@ -921,10 +932,7 @@ theorem clauseArm_tile_contact (F : Formula n) (c : Fin F.length) (literal : Fin
     (Or.inl (by simp [hk, hz]))
   have he : laneHeight (columnLane F k i.val + lane.val) u =
       laneHeight (3 * c.val + literal.val) upper := by exact_mod_cast hu.symm.trans hy
-  have hname : ((column F k)[i.val].before)[lane.val]? = some (c, literal) := by
-    rw [← (column_ports_at F k i lane).1, (laneHeight_inj he).1, hk]
-    exact orderAt_initial_lane F c literal
-  exact ⟨hk, ⟨lane, hname⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
+  exact ⟨hk, ⟨lane, (laneHeight_inj he).1⟩, Prod.ext (by simpa [realPoint] using hz) hy⟩
 
 /-- Join the exit of one clause to the entry of the next along the cap boundary. -/
 @[expose] def clauseBridge (c : ℕ) : Route :=
