@@ -3681,6 +3681,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.ClockedTable
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.RecoveryInvariants
 public import CslibFrontier.Probability.SaksZhou.Walk
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 public import CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.SharedInterval
@@ -9890,6 +9891,7 @@ public import CslibFrontier.Languages.Electrical.RegulatorHeadroom
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.ScanLoopInv
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Forms
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 public import CslibFrontier.Algorithms.Recursion.StackRecursionTree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Views
 public import CslibFrontier.Computability.WordRAM.PermutationInverse

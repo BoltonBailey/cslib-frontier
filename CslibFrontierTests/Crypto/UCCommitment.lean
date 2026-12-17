@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -1273,5 +1275,65 @@ private example :
        extractPairOpened [0, 3] (some (.openedLin [0, 3] true)) = some true ∧
        extractPairOpened [0, 3] (some (.openedLin [0] true)) = none) := by
   decide
+
+/-!
+### Word ports and word states for `fHCom2` and `fHComAnd`
+-/
+
+section HComWordLayer2Tests
+
+open Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
+
+/-- Port-decoder round-trips and `HComOutput.toAnd` embedding for `fHCom2` and `fHComAnd`. -/
+private example :
+    (let q2 : HCom2Backdoor := { sender := 1, cmd := .deliverOpen [0, 2] }
+     let qaIn : Fin 2 × HComAndInput := (0, .proveAnd 0 1 2)
+     let qaBack : HComAndBackdoor := .deliverAnd 1 2
+     hcom2BackPort.queryDecoder.decode (hcom2BackPort.query q2) = q2 ∧
+       hcomAndPartyPort.queryDecoder.decode (hcomAndPartyPort.query qaIn) = qaIn ∧
+       hcomAndBackPort.queryDecoder.decode (hcomAndBackPort.query qaBack) = qaBack ∧
+       HComOutput.toAnd (.openedLin [0, 2] true) = .openedLin [0, 2] true) := by
+  refine ⟨hcom2BackPort.queryDecoder.decode_enc _, hcomAndPartyPort.queryDecoder.decode_enc _,
+    hcomAndBackPort.queryDecoder.decode_enc _, rfl⟩
+
+/-- Bidirectional `HCom2WordState` commit, delivery, cross-party query, and per-bank abort
+isolation. -/
+private example :
+    (let s0 := HCom2WordState.init 2
+     let s1 := (s0.stepInput 0 (.commit 0 true)).2
+     let s2 := (s1.stepInput 1 (.commit 0 false)).2
+     let s3 := (s2.stepBackdoor { sender := 0, cmd := .deliverCommit 0 }).2
+     let r0 := (s3.stepInput 1 (.queryCommit 0)).1
+     let r1Before := (s3.stepInput 0 (.queryCommit 0)).1
+     let s4 := (s3.stepBackdoor { sender := 1, cmd := .abort }).2
+     let r1After := (s4.stepInput 0 (.queryCommit 0)).1
+     hcom2WordStateDecoder.decode (encHCom2WordState s3) = s3 ∧
+       r0 = some (.committed 0) ∧
+       r1Before = none ∧
+       r1After = some .aborted ∧
+       (s4.bank 0).aborted = false) := by
+  refine ⟨hcom2WordStateDecoder.decode_enc _, rfl, rfl, rfl, rfl⟩
+
+/-- Execution equivalence and strict-PPT instantiation for `fHCom2Word` and `fHComAndWord` at
+linear capacity `fun κ => κ + 1`. -/
+private example {AdvQ AdvR : Type}
+    (A2 : ExecAdversary 2 HComInput HComOutput HCom2Backdoor (Option HComOutput) AdvQ AdvR)
+    (AAnd : ExecAdversary 2 HComAndInput HComAndOutput HComAndBackdoor (Option HComAndOutput)
+      AdvQ AdvR)
+    (C : Finset (Fin 2))
+    (Z2 : Environment 2 HComInput HComOutput AdvQ AdvR)
+    (ZAnd : Environment 2 HComAndInput HComAndOutput AdvQ AdvR)
+    (κ : ℕ) (z : List Bool) :
+    (exec (fHCom2Word (fun k => k + 1)).toProtocol A2 C Z2 κ z).eval =
+        (exec (fHCom2 (fun k => k + 1)).toProtocol A2 C Z2 κ z).eval ∧
+      (fHCom2Word (fun k => k + 1)).IsPPT hcomPartyPort hcom2BackPort ∧
+      (exec (fHComAndWord (fun k => k + 1)).toProtocol AAnd C ZAnd κ z).eval =
+        (exec (fHComAnd (fun k => k + 1)).toProtocol AAnd C ZAnd κ z).eval ∧
+      (fHComAndWord (fun k => k + 1)).IsPPT hcomAndPartyPort hcomAndBackPort := by
+  have hcap : ComputableInPolyTime (fun k : ℕ => k + 1) encUnary encNat := by realize_ppt
+  exact ⟨eval_exec_fHCom2Word_eq _ A2 C Z2 κ z, fHCom2Word_isPPT hcap,
+    eval_exec_fHComAndWord_eq _ AAnd C ZAnd κ z, fHComAndWord_isPPT hcap⟩
+
+end HComWordLayer2Tests
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment

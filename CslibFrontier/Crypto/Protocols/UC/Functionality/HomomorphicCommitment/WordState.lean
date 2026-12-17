@@ -49,6 +49,12 @@ cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
   `Cslib.Crypto.Protocols.UC.HComWordState.stepBackdoor_toHComState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComWord_eq`: exact UC execution equivalence with `fHCom`.
 * `Cslib.Crypto.Protocols.UC.fHComWord_isPPT`: uniform strict-PPT certificate for `fHComWord`.
+* `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepSender`,
+  `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepReceiver`,
+  `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepBackdoor`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_stepSender_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_stepBackdoor_le`: step polytime and length
+  bounds shared with `HomomorphicCommitment.WordState2`.
 
 ## Scope and guarantees
 
@@ -332,8 +338,9 @@ private theorem computable_hcomWord_allCommitted :
       (encProd encHComWordState (encList encNat)) encBool := by
   realize_ppt [HComWordState.allCommitted]
 
+/-- `HComWordState.stepSender` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem computable_hcomWord_stepSender :
+theorem computable_hcomWord_stepSender :
     ComputableInPolyTime (fun p : HComWordState × HComInput => p.1.stepSender p.2)
       (encProd encHComWordState encHComInput)
       (encProd (encSilentOption encHComOutput) encHComWordState) := by
@@ -345,8 +352,9 @@ private theorem computable_hcomWord_stepSender :
     ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
   all_goals realize_ppt [HComWordState.stepSender]
 
+/-- `HComWordState.stepReceiver` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem computable_hcomWord_stepReceiver :
+theorem computable_hcomWord_stepReceiver :
     ComputableInPolyTime (fun p : HComWordState × HComInput => p.1.stepReceiver p.2)
       (encProd encHComWordState encHComInput)
       (encProd (encSilentOption encHComOutput) encHComWordState) := by
@@ -370,7 +378,8 @@ private theorem computable_hcomWord_stepInput (sender : Fin 2) :
     (encProd (encSilentOption encHComOutput) encHComWordState)
   realize_ppt [HComWordState.stepInput]
 
-private theorem computable_hcomWord_stepBackdoor :
+/-- `HComWordState.stepBackdoor` is computable in polynomial time. -/
+theorem computable_hcomWord_stepBackdoor :
     ComputableInPolyTime (fun p : HComBackdoor × HComWordState => p.2.stepBackdoor p.1)
       (encProd hcomBackPort.query encHComWordState)
       (encProd hcomBackPort.reply encHComWordState) := by
@@ -394,7 +403,8 @@ private theorem length_encHComWordState (s : HComWordState) :
       2 * (encList (encList encNat) s.openDelivered).length + 6 := by
   enc_len [encHComWordState_apply, encHComWordStateFields]
 
-private theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComWordState) :
+/-- Encoded-state growth bound for `HComWordState.stepSender`. -/
+theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComWordState) :
     (encHComWordState (s.stepSender x).2).length ≤
       (encHComWordState s).length + 8 * (hcomPartyPort.query (0, x)).length + 16 := by
   cases x with
@@ -436,7 +446,8 @@ private theorem length_encHComWordState_stepInput_le (sender : Fin 2) (q : Fin 2
     omega
   · cases x <;> dsimp only [HComWordState.stepReceiver] <;> omega
 
-private theorem length_encHComWordState_stepBackdoor_le (q : HComBackdoor) (s : HComWordState) :
+/-- Encoded-state growth bound for `HComWordState.stepBackdoor`. -/
+theorem length_encHComWordState_stepBackdoor_le (q : HComBackdoor) (s : HComWordState) :
     (encHComWordState (s.stepBackdoor q).2).length ≤
       (encHComWordState s).length + 8 * (hcomBackPort.query q).length + 32 := by
   cases q with
