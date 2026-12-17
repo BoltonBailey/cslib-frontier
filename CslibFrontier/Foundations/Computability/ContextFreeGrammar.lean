@@ -37,9 +37,9 @@ open leanprover-community/mathlib4#33601.
 
 * `ContextFreeGrammar.relatesInSteps_append_split`: step-counting decomposition of derivations
   from `u ++ v` into derivations from `u` and `v`.
-* `ContextFreeGrammar.derives_append_iff`: `u ++ v` derives `w` iff `w = x ++ y` with `u`
-  deriving `x` and `v` deriving `y`; `Derives.append_split` is the forward direction and
-  `Derives.append` the converse.
+* `Cslib.ForMathlib.ContextFreeGrammar.derives_append_iff`: `u ++ v` derives `w` iff
+  `w = x ++ y` with `u` deriving `x` and `v` deriving `y`; `Derives.append_split` is the forward
+  direction and `Derives.append` the converse.
 * `ContextFreeGrammar.relatesInSteps_map_terminal_iff`,
   `ContextFreeGrammar.derives_map_terminal_iff`: a word of terminals derives only itself (in `0`
   steps).
@@ -112,11 +112,28 @@ theorem Derives.append {u v x y : List (Symbol T g.NT)} (hu : g.Derives u x)
     (hv : g.Derives v y) : g.Derives (u ++ v) (x ++ y) :=
   (hu.append_right v).trans (hv.append_left x)
 
+end ContextFreeGrammar
+
+section
+
+open ContextFreeGrammar
+
+namespace Cslib.ForMathlib.ContextFreeGrammar
+
 /-- `u ++ v` derives `w` exactly when `w` splits into a word derived from `u` followed by a word
 derived from `v`. -/
-theorem derives_append_iff {u v w : List (Symbol T g.NT)} :
+theorem derives_append_iff {T : Type*} {g : ContextFreeGrammar T}
+    {u v w : List (Symbol T g.NT)} :
     g.Derives (u ++ v) w ↔ ∃ x y, g.Derives u x ∧ g.Derives v y ∧ w = x ++ y :=
   ⟨Derives.append_split, fun ⟨_, _, hx, hy, h⟩ => h ▸ hx.append hy⟩
+
+end Cslib.ForMathlib.ContextFreeGrammar
+
+end
+
+namespace ContextFreeGrammar
+
+variable {T : Type*} {g : ContextFreeGrammar T}
 
 /-- A word of terminals rewrites in `n` steps only to itself in `0` steps. -/
 theorem relatesInSteps_map_terminal_iff {w : List T} {v : List (Symbol T g.NT)} {n : ℕ} :

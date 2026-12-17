@@ -816,7 +816,7 @@ private theorem realizes_append {T_F T : Type*} {F : ContextFreeGrammar T_F}
     · rintro ⟨_, hu, hd⟩
       obtain ⟨⟨u₁, u₂⟩, hp, rfl⟩ := Finset.mem_image.mp hu
       obtain ⟨hu₁, hu₂⟩ := Finset.mem_product.mp hp
-      obtain ⟨x, y, hx, hy, hxy⟩ := ContextFreeGrammar.derives_append_iff.mp hd
+      obtain ⟨x, y, hx, hy, hxy⟩ := Cslib.ForMathlib.ContextFreeGrammar.derives_append_iff.mp hd
       obtain ⟨w₁, w₂, rfl, rfl, rfl⟩ := List.map_eq_append_iff.mp hxy
       exact ⟨w₁, (hL₁ w₁).mp ⟨u₁, hu₁, (hder₁ u₁ w₁).mp hx⟩,
         w₂, (hL₂ w₂).mp ⟨u₂, hu₂, (hder₂ u₂ w₂).mp hy⟩, rfl⟩

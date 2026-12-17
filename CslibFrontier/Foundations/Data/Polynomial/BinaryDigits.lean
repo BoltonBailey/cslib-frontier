@@ -32,11 +32,14 @@ degree bound and a bound on this value give exact recovery from a list of coeffi
 * `Polynomial.eval_one_binaryDigits`: evaluation at `1` counts the set binary digits.
 * `Polynomial.eval_one_binaryDigits_le`: the coefficient sum is at most the binary length.
 * `Polynomial.natDegree_binaryDigits_le`: the degree is at most the binary length less one.
-* `Polynomial.coeff_le_eval_one`: a coefficient of a natural polynomial is at most its value at `1`.
+* `Cslib.ForMathlib.Polynomial.coeff_le_eval_one`: a coefficient of a natural polynomial is at
+  most its value at `1`.
 * `Polynomial.ofCoeffList_coeffsBelow_mod`: recovery from bounded coefficient residues.
 -/
 
 public section
+
+open Polynomial
 
 namespace Polynomial
 
@@ -72,6 +75,10 @@ theorem natDegree_binaryDigits_le (n : ℕ) : (binaryDigits n).natDegree ≤ n.s
   simpa only [binaryDigits, List.length_map, Nat.size_eq_bits_len] using
     natDegree_ofCoeffList_le (n.bits.map Bool.toNat)
 
+end Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
+
 /-- A coefficient of a polynomial over the natural numbers is at most the sum of its
 coefficients, its value at `1`. -/
 theorem coeff_le_eval_one (p : ℕ[X]) (i : ℕ) : p.coeff i ≤ p.eval 1 := by
@@ -83,13 +90,18 @@ theorem coeff_le_eval_one (p : ℕ[X]) (i : ℕ) : p.coeff i ≤ p.eval 1 := by
   · rw [coeff_eq_zero_of_natDegree_lt (Nat.lt_of_not_ge hi)]
     exact Nat.zero_le _
 
+end Cslib.ForMathlib.Polynomial
+
+namespace Polynomial
+
 /-- A polynomial over the natural numbers is recovered from the residues of sufficiently
 many low coefficients when its coefficient sum is below the modulus. -/
 theorem ofCoeffList_coeffsBelow_mod {p : ℕ[X]} {ℓ M : ℕ} (hdeg : p.natDegree < ℓ)
     (hM : p.eval 1 < M) :
     ofCoeffList ((List.range ℓ).map fun i => p.coeff i % M) = p := by
   have hlist : (List.range ℓ).map (fun i => p.coeff i % M) = p.coeffsBelow ℓ := by
-    exact List.map_congr_left fun i _ => Nat.mod_eq_of_lt ((coeff_le_eval_one p i).trans_lt hM)
+    exact List.map_congr_left fun i _ =>
+      Nat.mod_eq_of_lt ((Cslib.ForMathlib.Polynomial.coeff_le_eval_one p i).trans_lt hM)
   rw [hlist, ofCoeffList_coeffsBelow hdeg]
 
 end Polynomial
