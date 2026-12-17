@@ -2047,6 +2047,7 @@ public import CslibFrontier.Computability.MCSP.Magnification.MaskOracle
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Containments
 public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 public import CslibFrontier.Computability.DecisionTree.Dual
+public import CslibFrontier.Crypto.Protocols.MPC.CDM.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMPrep
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
