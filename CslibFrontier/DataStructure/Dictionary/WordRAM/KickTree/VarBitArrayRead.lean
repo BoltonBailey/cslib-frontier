@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
@@ -933,6 +934,12 @@ cubby `fc`. -/
       vbaPageGOff vp mem fc ((locPagesOf fc p.1).getD (p.2 / cap) 0))
     ((p.2 % cap) * slabW) slabW / 2 ^ (40 * p.1)
 
+/-- The low two fields `c + lp * 2 ^ ell` of a packed `scDir` entry fit in `5 * ell` bits. -/
+theorem vbaScDir_low_lt {ell c lp : ℕ} (hc : c < 2 ^ ell) (hlp : lp < vbaPLocal ell) :
+    c + lp * 2 ^ ell < 2 ^ (5 * ell) := by
+  rw [Nat.mul_comm lp, show 5 * ell = ell + 4 * ell by omega]
+  exact Nat.add_two_pow_mul_lt hc hlp
+
 /-- Euclidean unpacking of a packed `scDir` entry `c + lp * 2 ^ ell + sl * 2 ^ (5 * ell)`. -/
 theorem vbaScDir_unpack_eq {ell c lp sl : ℕ} (hc : c < 2 ^ ell) (hlp : lp < vbaPLocal ell) :
     (c + lp * 2 ^ ell + sl * 2 ^ (5 * ell)) / 2 ^ ell % vbaPLocal ell = lp ∧
@@ -943,11 +950,7 @@ theorem vbaScDir_unpack_eq {ell c lp sl : ℕ} (hc : c < 2 ^ ell) (hlp : lp < vb
     ring
   have hq1 : (c + lp * 2 ^ ell + sl * 2 ^ (5 * ell)) / 2 ^ ell = lp + sl * vbaPLocal ell := by
     rw [hrew, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hc, zero_add]
-  have hlt5 : c + lp * 2 ^ ell < 2 ^ (5 * ell) := by
-    have hl : lp < 2 ^ (4 * ell) := hlp
-    have hle := Nat.mul_le_mul_right (2 ^ ell) (by omega : 1 + lp ≤ 2 ^ (4 * ell))
-    rw [Nat.add_mul, one_mul, ← Nat.pow_add] at hle
-    exact (Nat.add_lt_add_right hc _).trans_le (hle.trans_eq (congrArg (2 ^ ·) (by omega)))
+  have hlt5 : c + lp * 2 ^ ell < 2 ^ (5 * ell) := vbaScDir_low_lt hc hlp
   exact ⟨hq1.symm ▸ (by rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlp]),
     by rw [Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hlt5, zero_add]⟩
 
@@ -1344,15 +1347,17 @@ private theorem vba_witness_base {b powB powBH rExp regW offPop ell w k389 k390 
   refine ⟨hv0, hpre, ⟨vba_witness_s0_fit (w := w) hb hpowB hpowBH hrExp hreg hw hpg_le hoff hb_lt
     hpw, fun _ => Nat.two_pow_pos _⟩, hpg_le, hpw⟩
 
-/-- Non-vacuous witness inhabiting `VBAPre 266369`, `Memory.WellFormed 266369`, and
-`vp.frp.base + 32 ≤ vp.frp.base + vp.offAux` at `b = 4162`, `ell = 65`, `G = 2`,
-`numCubbies = 1`, `maxPages = 1`. -/
+/-- Non-vacuous witness inhabiting `VBAPre 266369`, `Memory.WellFormed 266369`,
+`vp.frp.base + 32 ≤ vp.frp.base + vp.offAux`, and `vp.offMeta = vp.offAux + 3 * vp.regWords`
+at `b = 4162`, `ell = 65`, `G = 2`, `numCubbies = 1`, `maxPages = 1`. -/
 theorem VBAPre.exists_witness :
     ∃ (vp : VBAParams) (s : Memory.State),
       VBAPre 266369 vp s ∧ Memory.WellFormed 266369 s ∧
-        vp.frp.base + 32 ≤ vp.frp.base + vp.offAux := by
+        vp.frp.base + 32 ≤ vp.frp.base + vp.offAux ∧
+        vp.offMeta = vp.offAux + 3 * vp.regWords := by
   obtain ⟨_, hpre, hwf, _⟩ := vba_witness_base rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  exact ⟨_, _, hpre, hwf, by decide⟩
+  refine ⟨_, _, hpre, hwf, by decide, ?_⟩
+  dsimp only
 
 private theorem vba_witness {b powB powBH rExp regW ell w k389 k390 : ℕ} (hb : b = 4162)
     (hpowB : powB = 2 ^ b) (hpowBH : powBH = 2 ^ (b / 2)) (hrExp : rExp = 402)

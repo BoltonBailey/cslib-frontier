@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
+import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -370,11 +371,6 @@ private theorem slot_off_bd {slotsBitOff idx n' mSp totalBits : ℕ} (hi : idx <
   have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hi
   omega
 
-private theorem pack2_lt {K a b A B : ℕ} (hA : A < K ^ a) (hB : B < K ^ b) :
-    A + K ^ a * B < K ^ (a + b) := by
-  rw [Nat.pow_add, Nat.add_comm, Nat.mul_comm (K ^ a) (K ^ b)]
-  exact Nat.mul_add_lt_mul_of_lt_of_lt hB hA
-
 private theorem pack2_digit {K a r A B : ℕ} (hK : 0 < K) (hA : A < K ^ a) :
     ((A + K ^ a * B) / K ^ r) % K =
       if r < a then (A / K ^ r) % K else (B / K ^ (r - a)) % K := by
@@ -447,7 +443,9 @@ private theorem spliceBaseK_bounds_le {K n' rOld rNew kNew spillIdx : ℕ}
   have hhi : spillIdx / K ^ (rNew + 1) < K ^ (n' - rNew - 1) :=
     Nat.div_lt_of_lt_mul (by
       rwa [← Nat.pow_add, show rNew + 1 + (n' - rNew - 1) = n' by omega])
-  have h3 := pack2_lt hlo (pack2_lt hmid (pack2_lt ((pow_one K).symm ▸ hkNew) hhi))
+  have h3 := Cslib.ForMathlib.Nat.add_pow_mul_lt hlo
+    (Cslib.ForMathlib.Nat.add_pow_mul_lt hmid
+      (Cslib.ForMathlib.Nat.add_pow_mul_lt ((pow_one K).symm ▸ hkNew) hhi))
   rw [show rOld + (rNew - rOld + (1 + (n' - rNew - 1))) = n' by omega] at h3
   refine ⟨hout_eq ▸ h3, fun r hr => ?_⟩
   rw [hout_eq, pack2_digit hK hlo]
@@ -497,7 +495,9 @@ private theorem spliceBaseK_bounds_gt {K n' rOld rNew kNew spillIdx : ℕ}
   have hhi : spillIdx / K ^ (rOld + 1) < K ^ (n' - rOld - 1) :=
     Nat.div_lt_of_lt_mul (by
       rwa [← Nat.pow_add, show rOld + 1 + (n' - rOld - 1) = n' by omega])
-  have h3 := pack2_lt hlo (pack2_lt ((pow_one K).symm ▸ hkNew) (pack2_lt hmid hhi))
+  have h3 := Cslib.ForMathlib.Nat.add_pow_mul_lt hlo
+    (Cslib.ForMathlib.Nat.add_pow_mul_lt ((pow_one K).symm ▸ hkNew)
+      (Cslib.ForMathlib.Nat.add_pow_mul_lt hmid hhi))
   rw [show rNew + (1 + (rOld - rNew + (n' - rOld - 1))) = n' by omega] at h3
   refine ⟨hout_eq ▸ h3, fun r hr => ?_⟩
   rw [hout_eq, pack2_digit hK hlo]
