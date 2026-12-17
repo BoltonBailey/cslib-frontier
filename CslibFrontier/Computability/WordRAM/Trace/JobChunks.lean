@@ -40,6 +40,8 @@ processors is the private completion count of the issued jobs.
 
 ## Main results
 
+* `readChunk_bounds`: a successfully parsed chunk has at most `fuel` jobs, each of at most
+  `cap` bits.
 * `headerWidth_le_iff`: the header fits `w` bits exactly when `√n < 2 ^ w`.
 * `maxRecord_half`: for `4096 ≤ n` the largest record fills at most half a chunk.
 * `reserved_shape_of_cost`: jobs within the length cap and the public clock fill exactly the
@@ -206,6 +208,19 @@ private theorem readChunk_chunkBits (w cap chunk : ℕ) (hw : cap < 2 ^ w) (js :
     (hj : ∀ j ∈ js, j.length ≤ cap) (hf : (records w js).length ≤ chunk) :
     readChunk w cap chunk (chunkBits w chunk js) = some js :=
   readChunk_records w cap hw js _ _ ((jobs_le_records w js).trans hf) hj
+
+/-- A successfully parsed chunk has at most `fuel` jobs, each of at most `cap` bits. -/
+theorem readChunk_bounds {w cap fuel : ℕ} {bits : List Bool} {js : List (List Bool)}
+    (h : readChunk w cap fuel bits = some js) :
+    js.length ≤ fuel ∧ ∀ j ∈ js, j.length ≤ cap := by
+  fun_induction readChunk w cap fuel bits generalizing js with
+  | case1 | case2 => cases h; simp
+  | case3 | case4 | case6 => cases h
+  | case5 fuel bs len data hfit ih =>
+    obtain ⟨rest, hr, ⟨⟩⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨hl, hj⟩ := ih hr
+    refine ⟨Nat.succ_le_succ hl, List.forall_mem_cons.mpr ⟨?_, hj⟩⟩
+    exact (List.length_take_le ..).trans hfit.2.1
 
 /-- Number of binary header bits needed for lengths through the private input cap. -/
 def headerWidth (n : ℕ) : ℕ := Nat.clog 2 (n.sqrt + 1)

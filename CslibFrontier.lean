@@ -16138,6 +16138,7 @@ public import CslibFrontier.Crypto.Protocols.Labrador.FoldBase
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 public import CslibFrontier.Computability.Circuit.SumOfTerms
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
+public import CslibFrontier.Computability.WordRAM.Trace.ChunkReplay
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryData
