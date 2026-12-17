@@ -11396,6 +11396,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.DecreaseKe
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Theory.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Reference
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Run
+public import CslibFrontier.Probability.MaskingSpillover
 public import CslibFrontier.Probability.MatrixBernstein
 public import CslibFrontier.Crypto.Primitives.PRG.ReadOnceBias
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve.PolyTime

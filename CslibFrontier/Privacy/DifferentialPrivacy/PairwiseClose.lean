@@ -92,6 +92,12 @@ namespace PairwiseClose
 
 variable {P : S → Measure Ω} {ε : ℝ} {δ : ℝ≥0∞}
 
+/-- **Post-processing.** The images of pairwise-close laws under a measurable map are pairwise
+close with the same parameters. -/
+theorem map {Ω' : Type*} [MeasurableSpace Ω'] (h : PairwiseClose P ε δ) {f : Ω → Ω'}
+    (hf : Measurable f) : PairwiseClose (fun s => (P s).map f) ε δ := fun s s' A hA => by
+  simpa only [Measure.map_apply hf hA] using h s s' _ (hf hA)
+
 /-- **Guessing a secret after pairwise-close leakage.** Let the secret have prior masses `π s`, of
 total at most `1` and each at most `m`, and let the observation given `s` have law `P s`, the
 family being `(ε, δ)`-pairwise close. A strategy that turns each observation `o` into at most `q`
