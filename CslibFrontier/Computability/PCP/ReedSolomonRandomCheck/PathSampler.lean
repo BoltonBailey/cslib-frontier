@@ -16,6 +16,7 @@ public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Uniform
 
@@ -27,6 +28,7 @@ Defines the tape budget `reedSolomonTapeBudget` and the recursive fair-bit path 
 fair-coin query-cost bounds (`isCostBounded_sampler`, `queriesSatisfy_sampler`,
 `isQueryBounded_sampler`), equivalence with the uniform recursive law (`sample_of_large`), and
 full support (`mem_support_sample`).
+The complete fixed-width tape space has size at most `2^k * (2 * (k + 1))^4`.
 -/
 
 public section
@@ -38,6 +40,14 @@ open Code Module
 /-- Fair-bit budget for the additive Reed–Solomon verifier at root rank `k`.
 The same width suffices for encoded replay on a uniform tape. -/
 @[expose] def reedSolomonTapeBudget (k : ℕ) : ℕ := k + 4 * Nat.clog 2 (k - 5)
+
+/-- The complete tape space for the rank-`k` sampler is at most a quartic factor larger
+than the field of size `2 ^ k`. This also bounds the padded tape space at small ranks. -/
+theorem two_pow_reedSolomonTapeBudget_le (k : ℕ) :
+    2 ^ reedSolomonTapeBudget k ≤ 2 ^ k * (2 * (k + 1)) ^ 4 := by
+  rw [reedSolomonTapeBudget, pow_add, Nat.mul_comm 4, pow_mul]
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+    ((Nat.two_pow_clog_two_le _).trans (Nat.mul_le_mul_left _ (by omega))) _)
 
 variable {F : Type*} [Field F] [Algebra (ZMod 2) F]
 

@@ -28,6 +28,8 @@ at that point. Each phase runs only when the preceding phase accepts.
   composition given certificates for the two supplied checks and input preparation.
 * `Cslib.PCP.run_binaryAffineRandomCheck`: for fixed replies, both comparisons have their
   decoded field semantics.
+* `Cslib.PCP.binaryAffineRandomCheck_eq_sample`: sampling a shared tape followed by the
+  supplied-tape verifier gives the randomized program.
 -/
 
 public section
@@ -80,7 +82,10 @@ variable {Op α : Type} (labelChannel comparisonChannel quotientChannel : Op)
   (prepare : α → BinaryAffineVerifierInput)
   (checkLabeling checkQuotient : α × List Bool → FunctionOracleComp Op Bool)
 
-private def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op Bool := do
+/-- Run the affine checks on a supplied tape, using the same prefixes as the randomized
+verifier. The labeling and quotient callbacks receive their prefixes without further sampling
+by the affine checker. -/
+def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op Bool := do
   let p := prepare a
   if ← checkLabeling (a, tape.take p.labelingWidth) then
     if ← (p.evaluationInput tape).checkVanishing comparisonChannel quotientChannel
@@ -100,6 +105,19 @@ noncomputable def binaryAffineRandomCheck (a : α) : FunctionOracleComp Op Bool 
     (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
   binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
     checkLabeling checkQuotient a tape
+
+/-- The shared-tape verifier samples one uniform bit list before running the supplied-tape
+checks. This equality holds as an oracle program, including its query order. -/
+theorem binaryAffineRandomCheck_eq_sample (a : α) :
+    binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a = (do
+        let p := prepare a
+        let tape ← ProbOracleComp.sample
+          (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
+        binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+          checkLabeling checkQuotient a tape) := by
+  unfold binaryAffineRandomCheck
+  rfl
 
 /-- Equal affine data and equal subchecks at the supplied arguments give the same verifier
 program, even when the instance families have different index types. -/

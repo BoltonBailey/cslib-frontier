@@ -38,6 +38,8 @@ Reed–Solomon checks on a shared random tape.
   the external word queries.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock` bounds the tape
   logarithmically in the requested vertex count and alphabet size.
+* `Cslib.PCP.length_wrappedDeBruijnCompiledAffineInput_modulusTail_le_selectedClock` bounds
+  the field rank using the logarithm of the padded consistency threshold.
 -/
 
 public section
@@ -83,6 +85,25 @@ private theorem packedSize_selectedClock_le (layers k : ℕ) :
     _ ≤ (2 * max layers 2) * (2 ^ (k + 1) * 2) := Nat.mul_le_mul_right _ hpad
     _ = _ := by ring
 
+/-- Bound the selected verifier field's rank by the binary logarithm of the padded consistency
+threshold plus one. The factor four covers clock padding and the two tagged vertex copies. -/
+theorem length_wrappedDeBruijnCompiledAffineInput_modulusTail_le_selectedClock
+    (layers k : ℕ) (alphabet : List (List Bool))
+    (accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool) (labelingWidth quotientWidth : ℕ) :
+    let input := wrappedDeBruijnCompiledAffineInput (wrappedDeBruijnClockTail layers) k
+      (wrappedDeBruijnClockOrder layers) alphabet accepts labelingWidth quotientWidth
+    let vertices := 2 ^ (k + 1) * max layers 2
+    input.modulusTail.length ≤
+      Nat.log 2 (100 * (18 * alphabet.length + 1) * (vertices * 4)) + 1 := by
+  let points := 2 ^ ((wrappedDeBruijnClockTail layers).length + k + 2)
+  have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
+  dsimp only
+  simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
+    List.length_ofFn, BitString.length_enumList]
+  rw [length_wrappedDeBruijnVerifierModulusTail hpoints]
+  exact Nat.succ_le_succ (Nat.log_mono_right (Nat.mul_le_mul_left _
+    ((Nat.sub_le points 1).trans (packedSize_selectedClock_le layers k))))
+
 /-- With a clock selected from the layer request, the verifier draws logarithmically many bits
 in the requested vertex count times one more than the alphabet size. The vertex count uses a
 minimum of two layers, and the external word-query bound is 277. -/
@@ -105,15 +126,9 @@ theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier_selectedClock {A : T
   let rank := (prepare a).modulusTail.length
   change reedSolomonTapeBudget rank ≤ 5 * (Nat.log 2 thresholdBound + 1)
   have hclog := (Nat.clog_le_self 2 (rank - 5)).trans (Nat.sub_le rank 5)
-  have hrank : rank ≤ Nat.log 2 thresholdBound + 1 := by
-    let points := 2 ^ ((wrappedDeBruijnClockTail (layers a)).length + k a + 2)
-    have hpoints : 1 < points := Nat.one_lt_two_pow (by omega)
-    dsimp only [rank, prepare]
-    simp only [wrappedDeBruijnCompiledAffineInput_eq_affineInput, wrappedDeBruijnAffineInput,
-      List.length_ofFn, BitString.length_enumList]
-    rw [length_wrappedDeBruijnVerifierModulusTail hpoints]
-    exact Nat.succ_le_succ (Nat.log_mono_right (Nat.mul_le_mul_left _
-      ((Nat.sub_le points 1).trans (packedSize_selectedClock_le (layers a) (k a)))))
+  have hrank : rank ≤ Nat.log 2 thresholdBound + 1 :=
+    length_wrappedDeBruijnCompiledAffineInput_modulusTail_le_selectedClock
+      (layers a) (k a) (alphabet a) (accepts a) labelingWidth quotientWidth
   unfold reedSolomonTapeBudget
   omega
 

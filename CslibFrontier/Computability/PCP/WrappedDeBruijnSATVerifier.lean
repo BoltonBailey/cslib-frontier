@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PCP.AffineProximityWordCheck
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.PathSampler
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnSAT
 import CslibFrontier.Computability.PCP.WrappedDeBruijnVerifier
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
 # The paired affine verifier for SAT
@@ -24,12 +25,17 @@ and the nearly linear constant-gap reduction remain under #8457.
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnSATVerifier`: the paired affine verifier on an input CNF.
+* `Cslib.PCP.wrappedDeBruijnSATVerifierOnTape`: its checks on a supplied tape.
 * `Cslib.PCP.wrappedDeBruijnSATVerifierTapeLength`: the length of its shared tape.
 
 ## Main results
 
+* `Cslib.PCP.two_pow_wrappedDeBruijnSATVerifierTapeLength_le`: a nearly linear bound
+  on the number of possible tapes.
 * `Cslib.PCP.isOraclePPTOn_wrappedDeBruijnSATVerifier`: strict oracle polynomial time on
   the binary-variable CNF encoding.
+* `Cslib.PCP.eval_run_wrappedDeBruijnSATVerifier_eq_onTape`: the outcome law obtained by
+  averaging the supplied-tape checks.
 * `Cslib.PCP.wrappedDeBruijnSATVerifier_correct`: completeness and rejection in terms of SAT.
 * `Cslib.PCP.isCostBounded_wrappedDeBruijnSATVerifier`: the fair-bit and word-query budget.
 -/
@@ -80,6 +86,28 @@ theorem wrappedDeBruijnSATVerifierTapeLength_eq (φ : CNF ℕ) :
     Nat.one_lt_two_pow (by omega))]
   rfl
 
+/-- Run the compiled SAT verifier's checks using the supplied tape. -/
+def wrappedDeBruijnSATVerifierOnTape (φ : CNF ℕ)
+    (tape : List Bool) : FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
+  binaryAffineCanonicalPairedReedSolomonCheckOnTape
+    wrappedDeBruijnSATVerifierInput (fun _ => 2) φ tape
+
+/-- For any fixed reply function, averaging the fixed-tape checks over uniform tapes gives
+the outcome distribution of the randomized SAT verifier. The tapes all have the declared
+shared-tape length. -/
+theorem eval_run_wrappedDeBruijnSATVerifier_eq_onTape (φ : CNF ℕ)
+    (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    let width := wrappedDeBruijnSATVerifierTapeLength φ
+    ProbComp.eval ((wrappedDeBruijnSATVerifier φ).run
+      (fun q => pure (reply q))) =
+      (BitString.uniformList width).bind (fun tape =>
+        ProbComp.eval ((wrappedDeBruijnSATVerifierOnTape φ tape).run
+          (fun q => pure (reply q)))) := by
+  simp only [wrappedDeBruijnSATVerifier, wrappedDeBruijnSATVerifierTapeLength,
+    wrappedDeBruijnSATVerifierOnTape, binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample,
+    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
+    BitString.eval_sampleList]
+
 /-- Charge the shared fair-bit tape once and at most 277 external word queries. -/
 theorem isCostBounded_wrappedDeBruijnSATVerifier (φ : CNF ℕ)
     (coinCost : ℕ → ℕ) (queryCost : ℕ) :
@@ -128,5 +156,69 @@ theorem wrappedDeBruijnSATVerifier_correct (φ : CNF ℕ) :
     (fun ψ => wrappedDeBruijnSATLabelWidth ψ + 1) wrappedDeBruijnSATClauses φ 0 0
   rw [satisfiable_wrappedDeBruijnSATClauses_iff] at h
   exact h
+
+private theorem two_pow_reedSolomonTapeBudget_le_of_threshold_le
+    {rank threshold size K : ℕ} (hK : K.size ≤ 28) (hpos : 0 < threshold)
+    (hrank : rank ≤ Nat.log 2 threshold + 1)
+    (hthreshold : threshold ≤ K * (size + 1) * (size.size + 1) ^ 2) :
+    2 ^ reedSolomonTapeBudget rank ≤ (2 * K * 130 ^ 4) * (size + 1) * (size.size + 1) ^ 6 := by
+  let L := size.size + 1
+  have hfield : 2 ^ rank ≤ 2 * threshold := by
+    calc 2 ^ rank ≤ 2 ^ (Nat.log 2 threshold + 1) := Nat.pow_le_pow_right (by decide) hrank
+      _ = 2 * 2 ^ Nat.log 2 threshold := by rw [pow_succ']
+      _ ≤ 2 * threshold := Nat.mul_le_mul_left _ (Nat.pow_log_le_self _ hpos.ne')
+  have hbits : rank ≤ 64 * L := by
+    have hrankSize : rank ≤ threshold.size := by
+      rw [Nat.size_eq_log_two_add_one hpos.ne']
+      exact hrank
+    have h : rank ≤ (K * (size + 1) * L ^ 2).size :=
+      hrankSize.trans (Nat.size_le_size hthreshold)
+    have hmul := Nat.size_mul_le (K * (size + 1)) (L ^ 2)
+    have hleft := Nat.size_mul_le K (size + 1)
+    have hsucc : (size + 1).size ≤ size.size + 2 := Nat.size_add_le size 1
+    have hpow := Nat.size_pow_le L 2
+    have hL := Nat.size_le_self L
+    omega
+  calc
+    2 ^ reedSolomonTapeBudget rank
+      ≤ 2 ^ rank * (2 * (rank + 1)) ^ 4 := two_pow_reedSolomonTapeBudget_le rank
+    _ ≤ (2 * (K * (size + 1) * L ^ 2)) * (130 * L) ^ 4 :=
+      Nat.mul_le_mul (hfield.trans (Nat.mul_le_mul_left _ hthreshold))
+        (Nat.pow_le_pow_left (by omega) _)
+    _ = _ := by ring
+
+/-- The SAT verifier has at most a linear times sixth-power-logarithmic number of
+fixed-width tapes in the number of clauses and literal occurrences.
+The bound counts tapes with multiplicity when different tapes take the same verifier path. -/
+theorem two_pow_wrappedDeBruijnSATVerifierTapeLength_le :
+    ∃ C : ℕ, ∀ φ : CNF ℕ,
+      let size := φ.length + φ.vars.length
+      2 ^ wrappedDeBruijnSATVerifierTapeLength φ ≤
+        C * (size + 1) * (size.size + 1) ^ 6 := by
+  let K := 14800 * 8192
+  refine ⟨2 * K * 130 ^ 4, fun φ => ?_⟩
+  let size := φ.length + φ.vars.length
+  let L := size.size + 1
+  let rank := (wrappedDeBruijnSATVerifierInput φ).modulusTail.length
+  let vertices :=
+    2 ^ (wrappedDeBruijnSATLabelWidth φ + 2) * max (wrappedDeBruijnSATLayerRequest φ) 2
+  let threshold := 3700 * (vertices * 4)
+  have hthreshold : threshold ≤ K * (size + 1) * L ^ 2 := by
+    calc
+      threshold = 14800 * vertices := by
+        dsimp only [threshold]
+        ring
+      _ ≤ 14800 * (8192 * (size + 1) * L ^ 2) :=
+        Nat.mul_le_mul_left _ (wrappedDeBruijnSATRequestedVertices_le φ)
+      _ = _ := by
+        dsimp only [K]
+        ring
+  have hpos : 0 < threshold := by unfold threshold vertices; positivity
+  have hrank : rank ≤ Nat.log 2 threshold + 1 := by
+    exact length_wrappedDeBruijnCompiledAffineInput_modulusTail_le_selectedClock
+      (wrappedDeBruijnSATLayerRequest φ) (wrappedDeBruijnSATLabelWidth φ + 1)
+      [[false], [true]] (wrappedDeBruijnSATVerifierAccepts φ) 0 0
+  exact two_pow_reedSolomonTapeBudget_le_of_threshold_le (rank := rank) (size := size)
+    (by decide : K.size ≤ 28) hpos hrank hthreshold
 
 end Cslib.PCP

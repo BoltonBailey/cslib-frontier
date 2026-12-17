@@ -41,12 +41,15 @@ and monomial shifts from the supplied affine data and answer degree bound.
 
 * `binaryAffineCanonicalPairedReedSolomonRandomCheck`: the full-field affine verifier with
   paired checks for the labeling and quotient words.
+* `binaryAffineCanonicalPairedReedSolomonCheckOnTape`: the same checks on a supplied tape.
 
 ## Main results
 
 * `isOraclePPTOn_binaryAffineReedSolomonRandomCheck`: strict oracle time for the composition.
 * `isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck`: strict oracle time for
   the paired composition, including computation of the binary exponents.
+* `binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample`: uniform tape replay gives
+  the randomized verifier program.
 * `binaryAffineCanonicalPairedReedSolomonRandomCheck_complete`: a satisfying labeling gives
   an oracle that accepts with probability one.
 * `binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge`: a quantitative rejection
@@ -115,6 +118,18 @@ private def pairedReedSolomonSubcheck {α : Type}
   reedSolomonSubcheck prepare basisWords fun x w table basis tape =>
     reedSolomonEncodedOracleCheckOnTapePaired data original shifted w table basis tape (exponent x)
 
+private def pairedLabelingCheck {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
+    (exponent : α → ℕ) : α × List Bool → FunctionOracleComp PairedChannel Bool :=
+  pairedReedSolomonSubcheck prepare basisWords (.inl (.inl ())) (.inl (.inr false))
+    (.inl (.inr true)) exponent
+
+private def pairedQuotientCheck {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
+    (exponent : α → ℕ) : α × List Bool → FunctionOracleComp PairedChannel Bool :=
+  pairedReedSolomonSubcheck prepare basisWords (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+    (.inr (.inr (.inr true))) exponent
+
 /-- Check both the labeling and quotient words and their respective monomial multiples.
 Both tests of a pair read the same data channel and receive the same tape prefix. Within each
 proof channel, `false` selects the original proof and `true` selects the shifted proof. -/
@@ -123,10 +138,8 @@ private noncomputable def binaryAffinePairedReedSolomonRandomCheck {α : Type}
     (labelingExponent quotientExponent : α → ℕ) (a : α) :
     FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
   binaryAffineRandomCheck (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) prepare
-    (pairedReedSolomonSubcheck prepare basisWords (.inl (.inl ())) (.inl (.inr false))
-      (.inl (.inr true)) labelingExponent)
-    (pairedReedSolomonSubcheck prepare basisWords (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
-      (.inr (.inr (.inr true))) quotientExponent) a
+    (pairedLabelingCheck prepare basisWords labelingExponent)
+    (pairedQuotientCheck prepare basisWords quotientExponent) a
 
 /-- The paired affine checker is strict oracle PPT given polynomial-time preparation of the
 affine data, basis words and both binary exponents. It bounds reply handling on every channel. -/
@@ -161,6 +174,15 @@ private theorem canonicalPreparation_polyTime : ComputableInPolyTime canonicalPr
 private def nativeCutoff (p : BinaryAffineVerifierInput) : ℕ :=
   2 ^ p.modulusTail.length / 8
 
+private def canonicalBasisWords (p : BinaryAffineVerifierInput) : List (List Bool) :=
+  BitString.listSingles p.modulusTail.length
+
+private def canonicalLabelingExponent (p : BinaryAffineVerifierInput) : ℕ :=
+  nativeCutoff p - p.roots.length
+
+private def canonicalQuotientExponent (p : BinaryAffineVerifierInput) (answerDegree : ℕ) : ℕ :=
+  nativeCutoff p - p.slots.length * answerDegree * (p.roots.length - 1)
+
 /-- Prepare the paired affine verifier using the supplied modulus tail followed by its monic
 leading bit. The constructor uses the full coordinate basis and derives the three tape widths
 and the shifts from the affine input and the binary answer degree bound. Each shift is the
@@ -170,10 +192,35 @@ noncomputable def binaryAffineCanonicalPairedReedSolomonRandomCheck {α : Type}
     (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) :
     FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
   binaryAffinePairedReedSolomonRandomCheck (canonicalPreparation ∘ prepare)
-    (fun x => BitString.listSingles (prepare x).modulusTail.length)
-    (fun x => nativeCutoff (prepare x) - (prepare x).roots.length)
-    (fun x => nativeCutoff (prepare x) -
-      (prepare x).slots.length * answerDegree x * ((prepare x).roots.length - 1)) a
+    (canonicalBasisWords ∘ prepare) (canonicalLabelingExponent ∘ prepare)
+    (fun x => canonicalQuotientExponent (prepare x) (answerDegree x)) a
+
+/-- Replay the canonical paired affine verifier on a supplied tape. It uses the same field
+coordinates, degree shifts, and proof channels as the randomized verifier. -/
+def binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) (tape : List Bool) :
+    FunctionOracleComp (AffineProximityWordOp Bool Bool) Bool :=
+  let canonical := canonicalPreparation ∘ prepare
+  let basisWords := canonicalBasisWords ∘ prepare
+  binaryAffineCheckOnTape (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) canonical
+    (pairedLabelingCheck canonical basisWords (canonicalLabelingExponent ∘ prepare))
+    (pairedQuotientCheck canonical basisWords
+      (fun x => canonicalQuotientExponent (prepare x) (answerDegree x))) a tape
+
+/-- The canonical verifier samples one shared tape of exactly the Reed–Solomon tape
+budget. The same fixed-tape program is then run for each outcome. -/
+theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_eq_sample {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) :
+    binaryAffineCanonicalPairedReedSolomonRandomCheck prepare answerDegree a = (do
+      let tape ← ProbOracleComp.sample
+        (BitString.sampleList (reedSolomonTapeBudget (prepare a).modulusTail.length))
+      binaryAffineCanonicalPairedReedSolomonCheckOnTape prepare answerDegree a tape) := by
+  have hwidth : (prepare a).modulusTail.length ≤
+      reedSolomonTapeBudget (prepare a).modulusTail.length := Nat.le_add_right _ _
+  simp only [binaryAffineCanonicalPairedReedSolomonRandomCheck,
+    binaryAffinePairedReedSolomonRandomCheck, binaryAffineRandomCheck_eq_sample,
+    binaryAffineCanonicalPairedReedSolomonCheckOnTape, Function.comp_apply,
+    canonicalPreparation, max_eq_left hwidth, max_self]
 
 /-- The canonical paired verifier uses only the prepared affine input and answer degree at
 the supplied argument. -/
@@ -187,10 +234,11 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_congr {α β : Type}
   apply binaryAffineRandomCheck_congr
   · exact congrArg canonicalPreparation hprepare
   · intro tape
-    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare]
+    simp only [pairedLabelingCheck, pairedReedSolomonSubcheck, reedSolomonSubcheck,
+      canonicalBasisWords, canonicalLabelingExponent, Function.comp_apply, hprepare]
   · intro tape
-    simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, Function.comp_apply, hprepare,
-      hdegree]
+    simp only [pairedQuotientCheck, pairedReedSolomonSubcheck, reedSolomonSubcheck,
+      canonicalBasisWords, canonicalQuotientExponent, Function.comp_apply, hprepare, hdegree]
 
 /-- The canonical verifier samples one Reed–Solomon tape, shared by all four leaf checks.
 Each leaf check issues at most 64 word queries. The affine and product comparisons add
@@ -229,7 +277,9 @@ theorem isOraclePPTOn_binaryAffineCanonicalPairedReedSolomonRandomCheck
       prepare answerDegree) := by
   have := canonicalPreparation_polyTime
   exact isOraclePPTOn_binaryAffinePairedReedSolomonRandomCheck
-    (by polytime) (by polytime) (by polytime [nativeCutoff]) (by polytime [nativeCutoff])
+    (by polytime) (by polytime [canonicalBasisWords])
+    (by polytime [canonicalLabelingExponent, nativeCutoff])
+    (by polytime [canonicalQuotientExponent, nativeCutoff])
 
 private theorem listSingles_eq_basisWords {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
     {w : ℕ} (B : Module.Basis (Fin w) (ZMod 2) F) :
@@ -349,9 +399,10 @@ private theorem run_canonicalPairedVerifier_eq [fieldFact : Fact (Irreducible g)
       _ _ a reply (by exact hroots),
     run_binaryAffineRandomCheck _ _ _ (fun _ : Unit => canonicalPreparation p)
       _ _ () reply (by exact hroots)]
-  simp only [pairedReedSolomonSubcheck, reedSolomonSubcheck, listSingles_eq_basisWords B,
-    ← hrootCount, nativeCutoff, ← BinaryField.natCard_adjoinRoot_append_true (p).modulusTail,
-    Function.comp_def]
+  simp only [pairedLabelingCheck, pairedQuotientCheck, pairedReedSolomonSubcheck,
+    reedSolomonSubcheck, canonicalBasisWords, canonicalLabelingExponent, canonicalQuotientExponent,
+    listSingles_eq_basisWords B, ← hrootCount, nativeCutoff,
+    ← BinaryField.natCard_adjoinRoot_append_true (p).modulusTail, Function.comp_def]
 
 /-- For a nonempty set of vanishing points and a satisfying labeling polynomial of degree
 at most `|H| - 1`, there is a fixed oracle that makes the canonical paired affine verifier
