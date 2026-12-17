@@ -14573,6 +14573,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireWid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FrameMachines
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Polarity
 public import CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
+public import CslibFrontier.GameTheory.Extensive.RestrictInfoSet
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HittingSet
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildSize

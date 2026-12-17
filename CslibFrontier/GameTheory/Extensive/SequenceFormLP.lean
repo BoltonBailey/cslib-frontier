@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.GameTheory.Extensive.RestrictInfoSet
 public import CslibFrontier.GameTheory.Extensive.SequenceForm
 public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
@@ -37,7 +38,10 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   `isBehaviorNash_iff_isSeqNash`, `exists_isSeqNash`, `exists_isBehaviorNash`): under perfect
   recall for both players, mixed Nash equilibria of `T.toCostGame` and behavioral Nash equilibria
   (`IsBehaviorNash`) match bilinear sequence-form equilibria (`IsSeqNash`) without requiring
-  positive chance probabilities.
+  positive chance probabilities. Under perfect recall, behavioral Nash equilibria exist for
+  finitely many players and information-set types of any size (`exists_isBehaviorNash`): the
+  occurring information sets are finite, and restricting to them preserves the equilibria
+  (`ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`).
 * **Two-player zero-sum sequence-form LP minimax theorem**
   (`ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`, [vonStengel2007], Theorem 3.13, Section 3.11,
   p. 73): in a two-player zero-sum extensive-form game with perfect recall, applying
@@ -68,6 +72,8 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
 * `Cslib.GameTheory.Extensive.isSeqNash_iff_complementarity`: **Theorem 3.14**
   ([vonStengel2007], Section 3.11, p. 74) — sequence-form LCP / complementarity characterization of
   two-player Nash equilibria.
+* `Cslib.GameTheory.Extensive.ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`: restricting the
+  information-set types preserves behavioral Nash equilibria.
 * `Cslib.GameTheory.Extensive.isMixedNash_toCostGame_iff_isSeqNash`,
   `Cslib.GameTheory.Extensive.isBehaviorNash_iff_isSeqNash`,
   `Cslib.GameTheory.Extensive.exists_isSeqNash`,
@@ -374,9 +380,37 @@ increases expected payoff. -/
     ∀ i (β' : ∀ h : H i, Act i h → ℝ), IsBehaviorStrategy β' →
       T.evalBehavior (Function.update β i β') i ≤ T.evalBehavior β i
 
-/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect recall
-(via Nash's theorem on `T.toCostGame` and Kuhn's theorem). -/
-theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i, Finite (H i)]
+/-- A profile is a behavior Nash equilibrium of `T` iff it is a behavior profile at every
+information set and its restriction is a behavior Nash equilibrium of `T.restrictInfoSet P hP`. -/
+theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
+    [∀ i h, Fintype (Act i h)] {P : ∀ i, H i → Prop} {T : ExtensiveTree ι H Act}
+    (hP : ∀ i h, T.OccursInfoSet i h → P i h) {β : ∀ i, ∀ h : H i, Act i h → ℝ} :
+    T.IsBehaviorNash β ↔ (∀ i, IsBehaviorStrategy (β i)) ∧
+      (T.restrictInfoSet P hP).IsBehaviorNash (fun i (h : {h : H i // P i h}) => β i h.val) := by
+  have hupd (i : ι) (γ : ∀ h : H i, Act i h → ℝ) :
+      (fun j (h : {h : H j // P j h}) => Function.update β i γ j h.val) =
+        Function.update (fun j (h : {h : H j // P j h}) => β j h.val) i (fun h => γ h.val) :=
+    funext fun j => Function.apply_update
+      (fun j (x : ∀ h : H j, Act j h → ℝ) (h : {h : H j // P j h}) => x h.val) β i γ j
+  refine ⟨fun hN => ⟨hN.1, fun i h => hN.1 i h.val, fun i γ hγ => ?_⟩,
+    fun ⟨hbeh, hN⟩ => ⟨hbeh, fun i γ hγ => ?_⟩⟩
+  · classical
+    let δ : ∀ h : H i, Act i h → ℝ := fun h => if hh : P i h then γ ⟨h, hh⟩ else β i h
+    have hδ : (fun h : {h : H i // P i h} => δ h.val) = γ := by
+      funext h
+      simp [δ, h.property]
+    have hδbeh : IsBehaviorStrategy δ := fun h => by
+      by_cases hh : P i h
+      · simpa [δ, hh] using hγ ⟨h, hh⟩
+      · simpa [δ, hh] using hN.1 i h
+    rw [← hδ, ← hupd, T.evalBehavior_restrictInfoSet hP, T.evalBehavior_restrictInfoSet hP]
+    exact hN.2 i δ hδbeh
+  · rw [← T.evalBehavior_restrictInfoSet hP, ← T.evalBehavior_restrictInfoSet hP, hupd]
+    exact hN.2 i _ fun h => hγ h.val
+
+/-- Existence of a behavioral Nash equilibrium in a finite extensive game with perfect recall and
+finite information-set types (via Nash's theorem on `T.toCostGame` and Kuhn's theorem). -/
+private theorem exists_isBehaviorNash_of_finite [Finite ι] [DecidableEq ι] [∀ i, Finite (H i)]
     [∀ i h, Fintype (Act i h)] [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act}
     (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
@@ -421,6 +455,31 @@ theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i, Finite (H i)]
     CostGame.IsMixedNash.expectedCost_le_update hμ i (isMixedStrategy_behaviorToMixed hβ')
   rw [T.toCostGame_expectedCost, T.toCostGame_expectedCost] at hcost
   linarith
+
+/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect recall,
+for information-set types of any size. Only finitely many information sets occur
+(`ExtensiveTree.finite_occursInfoSet`); on the tree restricted to them the equilibrium comes from
+Nash's theorem on `toCostGame` and Kuhn's theorem, and it extends to `T` by any behavior strategy
+at the other information sets (`ExtensiveTree.isBehaviorNash_restrictInfoSet_iff`). -/
+theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Act i h)]
+    [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
+    ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
+  classical
+  have := T.finite_occursInfoSet
+  obtain ⟨β', hβ'⟩ := exists_isBehaviorNash_of_finite
+    (T := T.restrictInfoSet T.OccursInfoSet fun _ _ h => h) fun i => (hpr i).restrictInfoSet
+  let β : ∀ i, ∀ h : H i, Act i h → ℝ := fun i h =>
+    if hh : T.OccursInfoSet i h then β' i ⟨h, hh⟩
+    else pureToBehavior (fun _ => Classical.arbitrary _) h
+  have hrestr : (fun i (h : {h : H i // T.OccursInfoSet i h}) => β i h.val) = β' := by
+    funext i h
+    simp [β, h.property]
+  have hbeh (i : ι) : IsBehaviorStrategy (β i) := fun h => by
+    by_cases hh : T.OccursInfoSet i h
+    · simpa [β, hh] using hβ'.1 i ⟨h, hh⟩
+    · simpa [β, hh] using isBehaviorStrategy_pureToBehavior (fun _ => Classical.arbitrary _) h
+  exact ⟨β, (ExtensiveTree.isBehaviorNash_restrictInfoSet_iff fun _ _ h => h).2
+    ⟨hbeh, hrestr ▸ hβ'⟩⟩
 
 end BehaviorNash
 

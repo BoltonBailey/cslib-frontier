@@ -337,7 +337,7 @@ theorem fig33NonSPE_isBehaviorNash_not_isBehaviorSPE :
   · simp [fig33NonSPE]
   · simp [fig33NonSPE]
 
-/-- Selten's SPE existence theorem (`exists_isBehaviorSPE`) applies to Figure 3.3. -/
+/-- The subgame-perfect existence step (`exists_isBehaviorSPE`) applies to Figure 3.3. -/
 theorem fig33Tree_exists_isBehaviorSPE :
     ∃ β : ∀ i, ∀ h : Fig33H i, Fig33Act i h → ℝ, fig33Tree.IsBehaviorSPE β :=
   fig33Tree.exists_isBehaviorSPE fig33Tree_perfectRecall
