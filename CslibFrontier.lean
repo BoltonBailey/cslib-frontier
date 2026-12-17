@@ -4327,6 +4327,7 @@ public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAn
 public import CslibFrontier.Computability.Communication.BSM.PolynomialDegree
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT
 public import CslibFrontier.Foundations.Analysis.LaplaceTransform.Basic
+public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.SubgraphThreshold
 public import CslibFrontier.Logics.Propositional.Resolution.CDCLSimulation
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Simulation
 public import CslibFrontier.MachineLearning.UniformLearning.AC0

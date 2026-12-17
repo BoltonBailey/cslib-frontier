@@ -4653,6 +4653,8 @@ Debrecen* 6 (1959), 290–297; that paper was not inspected.
 Also inspected Lemma 33.10 (pp. 696–697, truncated inclusion-exclusion/Bonferroni bounds) and Theorem 33.11 (pp. 697–698, Brun's sieve).
 The source's `B_r` (written `B_k = E[choose(S_n, k)]`) is formalized as the sum of `r`-fold intersection measures with limit `lam^r / r!` (binomial-moment normalization).
 The formalization deliberately extends the result to finite measures by using the `r = 0` hypothesis to require that the total mass converges to 1.
+Also inspected §5.1, Theorems 5.2 and 5.3 (pp. 75–79, threshold for the appearance of a fixed small subgraph `H` in `G(n, p)`).
+[SubgraphThreshold.lean](../CslibFrontier/Foundations/Probability/Combinatorics/BinomialRandomGraph/SubgraphThreshold.lean) formalizes both halves using the equivalent (not proved in Lean) per-subgraph copy-count conditions `n ^ v(J) * p(n) ^ e(J) → 0` and `n ^ v(J) * p(n) ^ e(J) → ∞` rather than the rational-exponent form `p(n) * n ^ (1 / m(H))`.
 The publisher's ISBN and DOI are from catalogue records.
 
 <a id="fulkerson1956"></a>
