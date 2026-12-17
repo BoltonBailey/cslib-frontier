@@ -77,17 +77,29 @@ register_result "krajicek-pudlak-resolution-feasible-interpolation" where
     Cslib.Logic.PL.Resolution.proofSystem_hasPolyTimeInterpolation,
     Cslib.Logic.PL.Resolution.proofSystem_hasFeasibleInterpolation
   ]
+  corollaries := [
+    Cslib.Logic.PL.Resolution.exists_proof_of_refutableInSize,
+    Cslib.Logic.PL.Resolution.exists_refutableInSize_of_proofSystem,
+    Cslib.Logic.PL.Resolution.proofSystem_closedUnderRestrictions
+  ]
   scope := "Unconditional for the canonical Cook–Reckhow resolution refutation system \
     Cslib.Logic.PL.Resolution.proofSystem over encCNF. Resolution refutations are encoded as \
-    explicit rule-tagged ProofCert certificates (proved equivalent to CNF.IsProof via \
-    isProof_of_checkCert and exists_checkCert_of_isProof). Extracts polynomial-size De Morgan \
-    interpolant circuits uniformly in polynomial time via CNF.interpolantCode. Paywalled \
+    explicit rule-tagged deduplicated ProofCert certificates with binary (encNat) premise indices \
+    and List.eraseDups deduplication at every resolution step, proved polynomially bit-size \
+    equivalent to canonical set-clause CNF.RefutableInSize via exists_proof_of_refutableInSize \
+    (O(s * (|encCNF φ| + log s)) bit-length compilation from s-line CNF.IsProof refutations) and \
+    exists_refutableInSize_of_proofSystem. Extracts polynomial-size De Morgan interpolant circuits \
+    directly from deduplicated ProofCert lines in polynomial time (4 gates per line). Paywalled \
     historical credit Krajicek1997 (JSL 62(2):457–486) was not inspected locally."
   review := .agentReviewed
   reviewNote := "Agent source and faithfulness audit by reviewer-t1-1c-shard3 on 2026-12-11 \
     (not human review) against Pudlak1997 (https://users.math.cas.cz/~pudlak/interpol.ps, \
-    11.6.96, SHA-256 0e2217b2, Sec. 3 Theorem 1 pp. 5–6). Checked \
-    proofSystem_hasPolyTimeInterpolation, proofSystem_hasFeasibleInterpolation, and \
+    11.6.96, SHA-256 0e2217b2, Sec. 3 Theorem 1 pp. 5–6). Updated on 2026-12-17 to deduplicate \
+    resolvents via List.eraseDups with binary (encNat) premise indices and prove O(s * (|encCNF \
+    φ| + log s)) bit-size compilation from CNF.RefutableInSize (eliminating exponential literal \
+    blowup on DAG proofs). Checked proofSystem_hasPolyTimeInterpolation, \
+    proofSystem_hasFeasibleInterpolation, exists_proof_of_refutableInSize, \
+    exists_refutableInSize_of_proofSystem, proofSystem_closedUnderRestrictions, and \
     Resolution.proofSystem; paywalled JSL 1997 pagination of Pudlak1997 and Krajicek1997 \
     (JSL 62(2):457–486) were not inspected (Krajicek1997 retained as historical credit in \
     scope)."

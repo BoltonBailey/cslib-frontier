@@ -285,24 +285,10 @@ private theorem exists_witnessPoly_resVerifierCircuit_complete :
       ∃ (L : ℕ) (w : BitString L), L ≤ witnessPoly.eval (n + m + π.length) ∧
         (resVerifierCircuit n m L).eval Boolean.interpretation
           (Fin.append (cnfMatrixBits n m (Resolution.proofSystem π).compact) w) 0 = true := by
-  obtain ⟨cL, dL, hLlen⟩ := (Resolution.encProofCert_lines_polyTime
-    Resolution.proofCertDecoder.computableInPolyTime).polyBounded_length.exists_le
-  let qLine : Polynomial ℕ := .C cL * (.X + 1) ^ dL + 1
+  obtain ⟨qLine, hqLine⟩ := Resolution.exists_refutableInSize_of_proofSystem
   refine ⟨2 * .X * qLine, fun n m π hlen hvars => ?_⟩
   let φ : CNF ℕ := Resolution.proofSystem π
-  obtain ⟨ls, hpf, hnil, hls_le⟩ :
-      ∃ ls : List (Clause ℕ), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ qLine.eval π.length := by
-    let cert := Resolution.proofCertDecoder.decode π
-    rw [show φ = Resolution.evalCert cert from Resolution.proofSystem_apply π, Resolution.evalCert]
-    simp only [qLine, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-    split_ifs with hck
-    · obtain ⟨hpf, hnil⟩ := Resolution.isProof_of_checkCert hck
-      refine ⟨(cert.lines.map Resolution.ResLine.clause).reverse, hpf, hnil, ?_⟩
-      exact (by simpa only [List.length_reverse, List.length_map] using
-        length_le_length_encList Resolution.encResLine cert.lines : _ ≤ _).trans
-        ((by simpa [cert, encBits_apply] using hLlen π : _ ≤ _).trans (Nat.le_succ _))
-    · exact ⟨[[]], CNF.IsProof.nil.mem List.mem_cons_self, List.mem_cons_self, by simp⟩
+  obtain ⟨ls, hpf, hnil, hls_le⟩ := hqLine π
   have hpf_comp : φ.compact.IsProof (ls.map (Clause.relabel φ.vars.idxOf)) :=
     hpf.relabel_of_injOn fun u hu v hv heq => by
       rw [← List.getElem_idxOf (List.idxOf_lt_length_of_mem hu),
