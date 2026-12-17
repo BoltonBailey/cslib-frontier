@@ -17577,6 +17577,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SpikyNoise
 public import CslibFrontier.Foundations.Quantum.Algebra.AlgState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Scale
+public import CslibFrontier.Computability.Languages.Code.BifixMaximal
 public import CslibFrontier.Computability.PCP.Encoded.GenericComposition
 public import CslibFrontier.GameTheory.Extensive.PerfectInfo
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.MatrixProduct
