@@ -9088,6 +9088,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Privacy
 public import CslibFrontier.Crypto.Computational.GMW.Protocol
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Instance
 public import CslibFrontier.Foundations.Data.List.Forall2
+public import CslibFrontier.Foundations.Data.Multiset.Esymm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateFinish
 public import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 public import CslibFrontier.Computability.PostCorrespondence.Variants

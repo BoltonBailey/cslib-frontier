@@ -16,6 +16,7 @@ public import CslibFrontier.Foundations.Data.List.OfFn
 public import Mathlib.RingTheory.Trace.Defs
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Multiset.Esymm
 import Mathlib.Data.List.GetD
 
 /-!
@@ -91,11 +92,6 @@ coordinates `zs`, for `t ≥ 1`, by dynamic programming over `e₁, …, e_t`. -
 def esymmCoords (tab : List (List (List Bool))) (t : ℕ) (zs : List (List Bool)) : List Bool :=
   (zs.foldl (esymmStep tab) (List.replicate t [])).getD (t - 1) []
 
-private theorem esymm_cons_succ {R : Type*} [CommSemiring R] (a : R) (s : Multiset R) (j : ℕ) :
-    (a ::ₘ s).esymm (j + 1) = s.esymm (j + 1) + a * s.esymm j := by
-  simp only [Multiset.esymm, Multiset.powersetCard_cons, Multiset.map_add, Multiset.sum_add,
-    Multiset.map_map, Function.comp_def, Multiset.prod_cons, Multiset.sum_map_mul_left]
-
 private theorem fieldOfBits_foldl_esymmStep {B : Basis (Fin n) (ZMod 2) F}
     {tab : List (List (List Bool))} (htab : IsMulTable B tab) (zs : List (List Bool))
     (E : List (List Bool)) (s : Multiset F)
@@ -113,7 +109,7 @@ private theorem fieldOfBits_foldl_esymmStep {B : Basis (Fin n) (ZMod 2) F}
       rw [hlen] at hj
       rw [List.getD_eq_getElem _ _ (by rw [hlen]; exact hj)]
       simp only [esymmStep, List.getElem_map, List.getElem_range]
-      rw [htab.1, fieldOfBits_listXor, esymm_cons_succ]
+      rw [htab.1, fieldOfBits_listXor, Cslib.ForMathlib.Multiset.esymm_cons_succ]
       split_ifs with hj0
       · subst hj0
         simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, hE 0 hj,
