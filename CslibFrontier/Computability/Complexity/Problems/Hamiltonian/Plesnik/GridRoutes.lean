@@ -42,6 +42,8 @@ The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
 Every numbered arc has a route with its grid endpoints and a layout case for its source.
 Two distinct tile arcs can meet only at a common endpoint of the same placed tile.
+The bridges and turns in the relay array are disjoint from tile arcs. They meet joined
+column arms only at the arms' outer endpoints.
 -/
 
 public section
@@ -2942,77 +2944,135 @@ theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
     (columnPatch_mem F a.col a.piece) mem a.stub a.exit wall r stub hq
   exact ⟨q, point, endpoint.trans internal, ends⟩
 
-private theorem columnTileSource_contact_of_relayConnector {F : Formula n}
-    {j : Fin (columns F)} {i : Fin (column F j).length}
-    {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r t : Route}
-    (kind : ColumnTileSourceRoute F j i u r)
-    (tileApart : ∀ s ∈ (placedTile F j i).routes, Disjoint (support t) (support s))
-    (eastOfClause : ∀ {p}, p ∈ support t → 0 < p.1)
-    (relayContact : ∀ (gap lane : ℕ) (upper east : Bool) {p : ℝ × ℝ},
-      p ∈ support t → p ∈ support (relayArm gap lane upper east) →
-      let q := relayPoint gap lane upper
-      p = realPoint q ∧ (t.head? = some q ∨ t.getLast? = some q))
-    {p : ℝ × ℝ} (ht : p ∈ support t) (hr : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ r.getLast? = some q ∧
-      (t.head? = some q ∨ t.getLast? = some q) := by
-  have away {x y : ℕ} (arc : (columnPatch F j i).Arc x y) (hit : p ∈ support arc.route) :
-      False :=
-    Set.disjoint_left.mp (arc.disjoint_of_supporting_routes tileApart) ht hit
+private theorem relayBridge_contact_arm {j lane k row : ℕ} {upper east : Bool} {p : ℝ × ℝ}
+    (hp : p ∈ support (relayBridge j lane)) (hq : p ∈ support (relayArm k row upper east)) :
+    let q := relayPoint k row upper
+    p = realPoint q ∧ ((relayBridge j lane).head? = some q ∨
+      (relayBridge j lane).getLast? = some q) := by
+  obtain ⟨rfl, atEnd, point⟩ := relayBridge_arm_contact hp hq
+  refine ⟨point, ?_⟩
+  rcases atEnd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+private theorem relayTurn_contact_arm {j k lanes row : ℕ} {down upper east : Bool}
+    (positive : 0 < lanes) {p : ℝ × ℝ}
+    (hp : p ∈ support (relayTurn j lanes down)) (hq : p ∈ support (relayArm k row upper east)) :
+    let q := relayPoint k row upper
+    p = realPoint q ∧ ((relayTurn j lanes down).head? = some q ∨
+      (relayTurn j lanes down).getLast? = some q) := by
+  obtain ⟨gaps, rfl, rfl, point⟩ := relayTurn_arm_contact positive hp hq
+  obtain ⟨start, finish⟩ := relayTurn_endpoints j lanes down
+  refine ⟨point, ?_⟩
+  rcases gaps with rfl | rfl
+  · exact Or.inl start
+  · exact Or.inr finish
+
+/-- The basic relay exit routes internal to the relay array. -/
+inductive GridRelayConnector (F : Formula n) : Route → Prop
+  /-- A bridge between adjacent relay vertices of a column. -/
+  | bridge (j : Fin (columns F)) (lane : ℕ) (near : lane + 1 < 3 * F.length) :
+      GridRelayConnector F
+        (if j.val % 2 = 0 then (relayBridge j.val lane).reverse else relayBridge j.val lane)
+  /-- A turn between consecutive relay columns. -/
+  | turn (j : Fin (columns F)) (next : j.val + 1 < columns F) :
+      GridRelayConnector F (relayTurn j.val (3 * F.length) (j.val % 2 == 0))
+
+/-- The bridge uses the same support in either column orientation. -/
+theorem relayBridge_support_oriented (j lane : ℕ) :
+    support (if j % 2 = 0 then (relayBridge j lane).reverse else relayBridge j lane) =
+      support (relayBridge j lane) := by
+  split <;> simp only [support_reverse]
+
+private theorem GridRelayConnector.bounds {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) {p : ℝ × ℝ} (hp : p ∈ support r) :
+    0 < p.1 ∧ p.1 ≤ 282 * (F.length : ℝ) + 46 := by
   cases kind with
-  | internal _ _ arc => exact (away arc hr).elim
-  | clause port _ c literal _ _ _ trace =>
-    rw [trace] at hr
-    rcases hr with arm | stub
-    · exact ((not_lt_of_ge (clauseArm_support arm).2.2) (eastOfClause ht)).elim
-    · exact (away ((columnPatch F j i).exitArc port) stub).elim
-  | relay port lane k east _ _ trace =>
-    rw [trace] at hr
-    rcases hr with arm | stub
-    · obtain ⟨point, endpoint⟩ := relayContact k.val (columnLane F j i.val + lane.val)
-        ((k.val % 2 == 0) != true) (!east) ht arm
-      exact ⟨_, point, by simp [relayArm, List.getLast?_append], endpoint⟩
-    · exact (away ((columnPatch F j i).exitArc port) stub).elim
+  | bridge j lane _ =>
+    rw [relayBridge_support_oriented] at hp
+    have hx := (relayBridge_bounds hp).1
+    have hj : j.val ≤ 6 * F.length := by
+      have bound := j.isLt.trans_le (columns_eq F).le
+      omega
+    constructor <;> cast_linarith only [hx, hj, Nat.zero_le j.val]
+  | turn j next =>
+    have hj : j.val + 1 ≤ 6 * F.length := by
+      have bound := next.trans_le (columns_eq F).le
+      omega
+    have positive : 0 < 3 * F.length := by omega
+    have h := (relayTurn_bounds positive hp).1
+    constructor <;> cast_linarith only [h.1, h.2, hj, Nat.zero_le j.val]
 
-/-- A bridge in a relay gap can meet a column route only at the latter's relay endpoint. -/
-theorem ColumnTileSourceRoute.relayBridge_contact {F : Formula n}
-    {j : Fin (columns F)} {i : Fin (column F j).length}
-    {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r : Route}
-    (kind : ColumnTileSourceRoute F j i u r) (gap lane : ℕ) {p : ℝ × ℝ}
-    (hp : p ∈ support (relayBridge gap lane)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ r.getLast? = some q ∧
-      ((relayBridge gap lane).head? = some q ∨ (relayBridge gap lane).getLast? = some q) := by
-  refine columnTileSource_contact_of_relayConnector kind
-    (fun _ => relayBridge_disjoint_tile F gap lane j i) ?_ ?_ hp hq
-  · intro p ha
-    linarith [(relayBridge_bounds ha).1, Nat.cast_nonneg (α := ℝ) gap]
-  · intro k row upper east p ha hb
-    obtain ⟨rfl, atEnd, point⟩ := relayBridge_arm_contact ha hb
-    refine ⟨point, ?_⟩
-    rcases atEnd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact Or.inl rfl
-    · exact Or.inr rfl
+private theorem GridRelayConnector.disjoint_column {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) (j : Fin (columns F)) (i : Fin (column F j).length)
+    {s : Route} (mem : s ∈ (placedTile F j i).routes) :
+    Disjoint (support r) (support s) := by
+  cases kind with
+  | bridge k lane _ =>
+    rw [relayBridge_support_oriented]
+    exact relayBridge_disjoint_tile F k.val lane j i mem
+  | turn k _ => exact relayTurn_disjoint_tile F k.val _ j i mem
 
-/-- A turn between relay gaps can meet a column route only at the latter's relay endpoint. -/
-theorem ColumnTileSourceRoute.relayTurn_contact {F : Formula n}
-    {j : Fin (columns F)} {i : Fin (column F j).length}
-    {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r : Route}
-    (kind : ColumnTileSourceRoute F j i u r) (gap : ℕ) (down : Bool)
-    (lanes : 0 < 3 * F.length) {p : ℝ × ℝ}
-    (hp : p ∈ support (relayTurn gap (3 * F.length) down)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ r.getLast? = some q ∧
-      ((relayTurn gap (3 * F.length) down).head? = some q ∨
-        (relayTurn gap (3 * F.length) down).getLast? = some q) := by
-  refine columnTileSource_contact_of_relayConnector kind
-    (fun _ => relayTurn_disjoint_tile F gap down j i) ?_ ?_ hp hq
-  · intro p ha
-    linarith [(relayTurn_bounds lanes ha).1.1, Nat.cast_nonneg (α := ℝ) gap]
-  · intro k row upper east p ha hb
-    obtain ⟨gaps, rfl, rfl, point⟩ := relayTurn_arm_contact lanes ha hb
-    obtain ⟨start, finish⟩ := relayTurn_endpoints gap (3 * F.length) down
-    refine ⟨point, ?_⟩
-    rcases gaps with rfl | rfl
-    · exact Or.inl start
-    · exact Or.inr finish
+/-- A bridge or turn in the relay array is disjoint from each placed tile arc. -/
+theorem GridRelayConnector.disjoint_patchArc {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
+    {u v : ℕ} (arc : tile.Arc u v) : Disjoint (support r) (support arc.route) := by
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · exact arc.disjoint_of_supporting_routes (fun _ => kind.disjoint_column j i)
+  · have h := lane.isLt.trans_le (grouped_length F).le
+    have present : 1 ≤ F.length := by omega
+    refine arc.disjoint_of_supporting_routes fun _ listed =>
+      Set.disjoint_left.mpr fun p hp hq => ?_
+    cast_linarith only [(kind.bounds hp).2,
+      (placedFanTile_support_bounds F lane listed hq).1.1, present]
+  · refine arc.disjoint_of_supporting_routes fun _ listed =>
+      Set.disjoint_left.mpr fun p hp hq => ?_
+    have lower := (variableComplement_bounds F v listed hq).1.1
+    rw [variableRailPoint_column] at lower
+    cast_linarith only [(kind.bounds hp).2, lower, Nat.zero_le F.length]
+
+private theorem GridRelayConnector.contact_arm {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) (a : ColumnArm F) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support a.route) :
+    p = realPoint a.outer ∧ (r.head? = some a.outer ∨ r.getLast? = some a.outer) := by
+  cases a with
+  | clause c literal upper =>
+    rw [ColumnArm.route_clause, support_reverse] at hq
+    exact ((not_lt_of_ge (clauseArm_support hq).2.2) (kind.bounds hp).1).elim
+  | relay j lane upper east =>
+    have outer : (ColumnArm.relay j lane upper east).outer = relayPoint j.val lane upper := by
+      apply Option.some.inj
+      rw [← (ColumnArm.route_endpoints (ColumnArm.relay j lane upper east)).2,
+        ColumnArm.route_relay]
+      rfl
+    rw [outer]
+    rw [ColumnArm.route_relay] at hq
+    cases kind with
+    | bridge k index near =>
+      by_cases down : k.val % 2 = 0
+      · simp only [down, ite_true, support_reverse] at hp
+        simpa only [down, ite_true, List.head?_reverse, List.getLast?_reverse, or_comm] using
+          relayBridge_contact_arm hp hq
+      · simp only [down, ite_false] at hp ⊢
+        exact relayBridge_contact_arm hp hq
+    | turn k next =>
+      have bound := next.trans_le (columns_eq F).le
+      exact relayTurn_contact_arm (by omega) hp hq
+
+/-- A relay bridge or turn meets a joined column arm only at the arm's outer
+endpoint, which must also be an endpoint of the connector. -/
+theorem ColumnArmJoin.contact_relayConnector {F : Formula n} (a : ColumnArmJoin F)
+    {r : Route} (kind : GridRelayConnector F r) {p : ℝ × ℝ}
+    (hp : p ∈ support a.route) (hq : p ∈ support r) :
+    p = realPoint a.arm.outer ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer ∧
+      (r.head? = some a.arm.outer ∨ r.getLast? = some a.arm.outer) := by
+  obtain ⟨trace, _, endpoint⟩ := a.route_spec
+  rw [trace] at hp
+  have away := kind.disjoint_patchArc (columnPatch_mem F a.col a.piece) a.stub
+  obtain ⟨point, endR⟩ := kind.contact_arm a.arm hq
+    (hp.resolve_right (fun atStub => Set.disjoint_left.mp away hq atStub))
+  exact ⟨point, endpoint, endR⟩
 
 private theorem fanPatch_split_unique (F : Formula n) (lane : Fin (grouped F).length)
     {before after earlier later : List (PlacedPatch (Name F))}
