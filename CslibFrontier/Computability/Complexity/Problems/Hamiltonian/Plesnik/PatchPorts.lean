@@ -808,6 +808,107 @@ private theorem installPortMap_fresh_arc_iff [DecidableEq V]
   apply installPortMap_arc_iff_of_agrees g num op unique _ ok u v b (Or.inl fresh)
   exact fun i eq => installPortMap_not_boundary_of_fresh g num op unique fresh i eq
 
+-- A boundary target can be identified with any other boundary target by installation.
+-- Internal targets retain distinct codes, and are never identified with a boundary target.
+private def templateTargetCode (op : Patch V) (v : op.template.Vertex) : ℕ :=
+  let label := (op.templateNumbering.encode v).val
+  if Layout.patchTerminalCount op ≤ label then label - Layout.patchTerminalCount op + 1 else 0
+
+private theorem template_target_codes_distinct (op : Patch V) (v : op.template.Vertex)
+    (fresh : Layout.patchTerminalCount op ≤ (op.templateNumbering.encode v).val)
+    (basic : op.template.graph.enabled v false = true)
+    (alternate : op.template.graph.enabled v true = true) :
+    templateTargetCode op (op.template.graph.dest v false) ≠
+      templateTargetCode op (op.template.graph.dest v true) := by
+  let check (p : Patch Unit) : Prop :=
+    ∀ i : Fin p.templateNumbering.size,
+      Layout.patchTerminalCount p ≤ i.val →
+      let u := p.templateNumbering.decode i
+      p.template.graph.enabled u false = true → p.template.graph.enabled u true = true →
+      templateTargetCode p (p.template.graph.dest u false) ≠
+        templateTargetCode p (p.template.graph.dest u true)
+  cases op with
+  | single a =>
+    let p : Patch Unit := .single (((), false), ((), true))
+    have table : check p := by decide +kernel
+    let i := (Patch.single a).templateNumbering.encode v
+    have h := table i fresh
+    have decoded : p.templateNumbering.decode i = v := p.templateNumbering.left _
+    rw [decoded] at h
+    exact h basic alternate
+  | crossing a b =>
+    let p : Patch Unit := .crossing (((), false), ((), true)) (((), false), ((), true))
+    have table : check p := by decide +kernel
+    let i := (Patch.crossing a b).templateNumbering.encode v
+    have h := table i fresh
+    have decoded : p.templateNumbering.decode i = v := p.templateNumbering.left _
+    rw [decoded] at h
+    exact h basic alternate
+
+private theorem template_label_ge_of_fresh [DecidableEq V] (g : SlotGraph V) (num : Numbering V)
+    (op : Patch V) (unique : Function.Injective op.port) (v : op.template.Vertex)
+    (fresh : num.size ≤
+      ((Numbering.installNumbering g num op).encode ((installPortMap g op unique).point v)).val) :
+    Layout.patchTerminalCount op ≤ (op.templateNumbering.encode v).val := by
+  by_contra! small
+  let i : Fin (2 * op.portCount) := ⟨(op.templateNumbering.encode v).val, small⟩
+  have label := op.template_original_of_label i rfl
+  exact installPortMap_not_boundary_of_fresh g num op unique fresh i
+    (congrArg (installPortMap g op unique).point label)
+
+private theorem templateTargetCode_eq_installed_code [DecidableEq V] (g : SlotGraph V)
+    (num : Numbering V) (op : Patch V) (unique : Function.Injective op.port)
+    (v : op.template.Vertex) :
+    let label := ((Numbering.installNumbering g num op).encode
+      ((installPortMap g op unique).point v)).val
+    templateTargetCode op v = if num.size ≤ label then label - num.size + 1 else 0 := by
+  dsimp only
+  by_cases fresh : Layout.patchTerminalCount op ≤ (op.templateNumbering.encode v).val
+  · have label := (installPortMap_fresh g num op unique v false fresh).2.2
+    simp only [templateTargetCode, ite_eq_left fresh, label, Nat.le_add_right, ite_true,
+      Nat.add_sub_cancel_left]
+  · have old : ¬num.size ≤ ((Numbering.installNumbering g num op).encode
+        ((installPortMap g op unique).point v)).val :=
+      fun installed => fresh (template_label_ge_of_fresh g num op unique v installed)
+    simp only [templateTargetCode, ite_eq_right fresh, ite_eq_right old]
+
+/-- An added vertex with both slots enabled has distinct destinations after installation,
+even if different boundary terminals map to the same host vertex. -/
+theorem install_fresh_slots_ne [DecidableEq V] (g : SlotGraph V) (num : Numbering V)
+    (op : Patch V) (unique : Function.Injective op.port) (u : (install g op).Vertex)
+    (fresh : num.size ≤ ((Numbering.installNumbering g num op).encode u).val)
+    (basic : (install g op).graph.enabled u false = true)
+    (alternate : (install g op).graph.enabled u true = true) :
+    (install g op).graph.dest u false ≠ (install g op).graph.dest u true := by
+  let out := (install g op).graph
+  let M := installPortMap g op unique
+  let n := op.templateNumbering
+  let a := Numbering.installNumbering g num op
+  have lift (b : Bool) (live : out.enabled u b = true) :
+      ∃ x : op.template.Vertex, op.template.graph.enabled x b = true ∧
+        Layout.patchTerminalCount op ≤ (n.encode x).val ∧
+        (a.encode u).val = num.size + ((n.encode x).val - Layout.patchTerminalCount op) ∧
+        M.point (op.template.graph.dest x b) = out.dest u b := by
+    obtain ⟨⟨x, bit⟩, liveT, tagEq, dest⟩ :=
+      (installPortMap_fresh_arc_iff g num op unique u (out.dest u b) b fresh).mp ⟨live, rfl⟩
+    have source : M.point x = u := congrArg Prod.fst tagEq
+    have internal := template_label_ge_of_fresh g num op unique x (source.symm ▸ fresh)
+    obtain ⟨_, bitEq, label⟩ := installPortMap_fresh g num op unique x bit internal
+    have same : bit = b := bitEq.symm.trans (congrArg Prod.snd tagEq)
+    subst bit
+    exact ⟨x, liveT, internal, source ▸ label, dest⟩
+  obtain ⟨x, xLive, xFresh, xLabel, xDest⟩ := lift false basic
+  obtain ⟨y, yLive, yFresh, yLabel, yDest⟩ := lift true alternate
+  have same : x = y := (show Function.LeftInverse _ _ from n.left).injective (Fin.ext (by omega))
+  subst y
+  intro dest
+  apply template_target_codes_distinct op x xFresh xLive yLive
+  rw [templateTargetCode_eq_installed_code g num op unique,
+    templateTargetCode_eq_installed_code g num op unique]
+  change (if num.size ≤ (a.encode (M.point (op.template.graph.dest x false))).val then _ else _) =
+    (if num.size ≤ (a.encode (M.point (op.template.graph.dest x true))).val then _ else _)
+  rw [xDest, yDest, dest]
+
 -- The two ports may be different slots of the same relay vertex.
 private example :
     let g := doubleStation.close
@@ -920,12 +1021,8 @@ theorem install_numbered_fresh_arc_cases {V : Type} [DecidableEq V]
     rw [patchTemplateGraph_eq_listed, mem_listed_arc]
     exact ⟨t.2, by simpa only [Numbering.renumber, n, op.templateNumbering.left] using
       (show g'.enabled x t.2 = true ∧ n.encode (g'.dest x t.2) = n.encode y from ⟨liveT, rfl⟩)⟩
-  have inside : patchTerminalCount op ≤ (n.encode x).val := by
-    by_contra! small
-    let i : Fin (2 * op.portCount) := ⟨(n.encode x).val, small⟩
-    have label := op.template_original_of_label i rfl
-    exact SlotGraph.installPortMap_not_boundary_of_fresh g num op unique fresh i
-      ((congrArg M.point label).trans hx)
+  have inside : patchTerminalCount op ≤ (n.encode x).val :=
+    SlotGraph.template_label_ge_of_fresh g num op unique x (hx.symm ▸ fresh)
   have source := (installPortMap_fresh g num op unique x b inside).2.2
   change (a.encode (M.point x)).val = num.size + ((n.encode x).val - patchTerminalCount op)
     at source
