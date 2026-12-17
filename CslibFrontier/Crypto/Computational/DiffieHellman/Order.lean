@@ -27,6 +27,11 @@ inverse-order bound as a hypothesis.
 
 Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
+## Main definitions
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.ddhZeroDistinguisher`: PPT DDH distinguisher testing whether
+  the candidate shared group element `w` is `0`.
+
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`,
@@ -52,6 +57,9 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
 * `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`,
   `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_of_inv_sq`: bounding
   the expected inverse group order from a pointwise acceptance gap on supported group descriptions.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhZeroDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_ddh`: PPT witness for
+  `ddhZeroDistinguisher` and concrete inverse-order bound by `2 * Game.advantage`.
 
 ## References
 
@@ -68,10 +76,11 @@ open Probability Probability.PMF Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- Test whether the candidate shared element is the identity (original). -/
-private def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
+def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
   fun _ _ _ _ w => pure (decide (w = 0))
 
-private theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
+/-- Uniform strict-PPT witness for `ddhZeroDistinguisher F` (original). -/
+theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
     (ddhZeroDistinguisher F).IsPPT := by
   refine (ComputableInPolyTime.isPPTOn (f := fun x : F.DDHInput =>
     decide (F.encode x.groupParameters x.candidateShared = F.encode x.groupParameters 0))
@@ -137,7 +146,7 @@ theorem expected_inv_order_le_two_mul_advantage_of_inv_sq (F : PrimeOrderGroupFa
 /-- For any setup distribution `setup`, the expected inverse group order
 `∑' d, setup n d * (F.order d)⁻¹` is at most twice the DDH advantage of testing whether the
 candidate shared element is the identity (original). -/
-private theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
+theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (n : ℕ) :
     (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)

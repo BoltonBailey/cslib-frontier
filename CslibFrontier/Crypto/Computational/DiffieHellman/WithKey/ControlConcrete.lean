@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
 public import CslibFrontier.Crypto.Game.Concrete
 
@@ -33,6 +34,10 @@ its asymptotic recovery (`ddh_of_controlWithin`) and finite-control lift across 
 * `Cslib.Crypto.PrimeOrderGroupFamily.ddh_of_controlWithin`: asymptotic recovery of
   `PrimeOrderGroupFamily.DDH` when the concrete error surface is negligible on polynomial
   step profiles.
+* `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinDDHControl_ddhZeroDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_epsilon_of_ddhControlWithin`:
+  polynomial finite-control admissibility for `ddhZeroDistinguisher` and elimination of
+  `(∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal` against any `WithinDDHControl` bound.
 -/
 
 public section
@@ -40,7 +45,7 @@ public section
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Probability.ControlTime Turing.MultiTapeTM
-open scoped NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- A DDH distinguisher over `F` runs within finite-control profile `B` on `F.encDDHInput`. -/
 abbrev WithinDDHControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : ControlProfile)
@@ -106,5 +111,24 @@ theorem ddh_of_controlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.
   intro D hD
   obtain ⟨b, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hD
   exact negligible_of_le (hneg b hb) fun n => hDDH n b D (hw n)
+
+/-- Fixed-profile polynomial finite-control admissibility witness for `ddhZeroDistinguisher F`,
+depending only on `F`. -/
+theorem exists_withinDDHControl_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
+    ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
+      ∀ n : ℕ, WithinDDHControl F n B₀ (ddhZeroDistinguisher F) :=
+  exists_withinControlProfile_of_isPPTOn (isPPT_ddhZeroDistinguisher F)
+
+/-- Eliminate `(∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal` directly from any concrete
+`WithinDDHControl` bound `ε` evaluated at a fixed profile `B₀` realizing
+`ddhZeroDistinguisher F`. -/
+theorem expected_inv_order_le_two_mul_epsilon_of_ddhControlWithin {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} {ε : ℕ → ControlProfile → ℝ≥0}
+    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+      (WithinDDHControl F) ε)
+    {n : ℕ} {B₀ : ControlProfile} (hB₀ : WithinDDHControl F n B₀ (ddhZeroDistinguisher F)) :
+    (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤ 2 * ε n B₀ :=
+  (expected_inv_order_le_two_mul_advantage_ddh F setup n).trans
+    (mul_le_mul_of_nonneg_left (hDDH n B₀ (ddhZeroDistinguisher F) hB₀) zero_le)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
