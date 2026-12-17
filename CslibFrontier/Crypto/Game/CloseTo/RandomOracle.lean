@@ -11,18 +11,24 @@ public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 public import CslibFrontier.Languages.Probabilistic.Transcript
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# The visible effect of one overwritten oracle entry
+# The visible effect of overwritten oracle entries
 
-The result of a memoized oracle computation can change only if it queries the overwritten key.
-The comparison projects away the private cache and charges the query probability in the
-unmodified execution. It includes overwriting an existing entry with a different value.
+The result of a memoized oracle computation can change only if it queries a key where two initial
+caches disagree (`closeTo_run_interpret_memoize_cons` for a single prepended entry). When the
+differing key set `S a` depends on a secret `a ← μ` whose per-query hitting probability is at most
+`ε`, any `qMax`-query randomized program shifts by at most `qMax * ε`
+(`closeTo_runWith_answer_of_hit_le`).
 
 ## Main results
 
+* `closeTo_runWith_answer_of_hit_le`: visible-output closeness against a randomly chosen hidden
+  differing set `S a` with per-query hitting probability at most `ε`.
 * `closeTo_run_interpret_memoize_cons`: visible-output closeness after prepending one entry.
 * `entry_mem_iff_lookup_isSome`: transcript query membership agrees with key lookup on the pair
   projection.
@@ -55,87 +61,238 @@ private theorem visible_closeTo_of_untilBad {State : Type}
   rw [← h.bad_eq]
   exact (h.closeTo_run program state).map Prod.fst
 
-private noncomputable def replaceAnswer (distribution : Query → PMF Value)
-    (target : Query) (value : Value) (q : Query) :
-    StateT (Cache (fun _ : Query => Value)) PMF Value :=
-  fun cache => if q = target then PMF.pure (value, Function.update cache target (some value))
-    else answer distribution q cache
+private noncomputable def effectiveCache (S : Set Query)
+    (base₁ : Cache (fun _ : Query => Value))
+    (state : Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value)) :
+    Cache (fun _ : Query => Value) :=
+  letI := Classical.decPred (· ∈ S)
+  fun k => if k ∈ S ∧ ∀ e ∈ state.2, e.1 ≠ k then base₁ k else state.1 k
 
-private theorem replaceAnswer_map (distribution : Query → PMF Value)
-    (target : Query) (value : Value) (q : Query) (cache : Cache (fun _ : Query => Value)) :
-    (replaceAnswer distribution target value q cache).map
-        (fun out => (out.1, Function.update out.2 target (some value))) =
-      answer distribution q (Function.update cache target (some value)) := by
+private noncomputable def overrideAnswer (distribution : Query → PMF Value)
+    (S : Set Query) (base₁ : Cache (fun _ : Query => Value)) (q : Query) :
+    StateT (Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value)) PMF Value :=
+  letI := Classical.decPred (· ∈ S)
+  fun state =>
+    let c0 := if q ∈ S then effectiveCache S base₁ state else state.1
+    (answer distribution q c0).map fun (v, c') => (v, (c', ⟨q, v⟩ :: state.2))
+
+private theorem effectiveCache_step_mem (S : Set Query) (base₁ : Cache (fun _ : Query => Value))
+    (state : Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value))
+    (q : Query) (v : Value) (c' : Cache (fun _ : Query => Value))
+    (hother : ∀ k, k ≠ q → c' k = effectiveCache S base₁ state k) :
+    effectiveCache S base₁ (c', ⟨q, v⟩ :: state.2) = c' := by
   classical
-  rcases eq_or_ne q target with rfl | hq
-  · simp [replaceAnswer, answer]
-  · simp only [replaceAnswer, hq, ↓reduceIte]
-    exact (answer_update_of_ne distribution hq value cache).symm
+  funext k
+  simp only [effectiveCache]
+  by_cases hkq : k = q
+  · subst hkq
+    simp
+  · split_ifs with h
+    · have h' : k ∈ S ∧ ∀ e ∈ state.2, e.1 ≠ k :=
+        ⟨h.1, fun e he => h.2 e (List.mem_cons_of_mem _ he)⟩
+      rw [hother k hkq]
+      dsimp only [effectiveCache]
+      rw [ite_eq_left h']
+    · rfl
 
-private theorem replaceAnswer_run (distribution : Query → PMF Value)
-    (target : Query) (value : Value) (program : OracleComp (fun _ : Query => Value) α)
-    (cache : Cache (fun _ : Query => Value)) :
-    ((interpret (replaceAnswer distribution target value) program).run cache).map
-        (fun out => (out.1, Function.update out.2 target (some value))) =
-      (interpret (answer distribution) program).run
-        (Function.update cache target (some value)) :=
-  run_interpret_map_state (replaceAnswer distribution target value) (answer distribution)
-    (fun cache => Function.update cache target (some value))
-    (replaceAnswer_map distribution target value) program cache
+private theorem overrideAnswer_map (distribution : Query → PMF Value)
+    (S : Set Query) (base₁ : Cache (fun _ : Query => Value)) (q : Query)
+    (state : Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value)) :
+    (overrideAnswer distribution S base₁ q state).map
+        (fun out => (out.1, effectiveCache S base₁ out.2)) =
+      answer distribution q (effectiveCache S base₁ state) := by
+  classical
+  by_cases hq : q ∈ S
+  · simp only [overrideAnswer, hq, ↓reduceIte, PMF.map_comp, Function.comp_def]
+    cases hlk : effectiveCache S base₁ state q with
+    | some v =>
+      simp only [answer, hlk, PMF.pure_map]
+      congr 1
+      exact Prod.ext rfl (effectiveCache_step_mem S base₁ state q v _ (fun _ _ => rfl))
+    | none =>
+      simp only [answer, hlk, PMF.map_comp, Function.comp_def]
+      congr 1 with v : 1
+      exact Prod.ext rfl (effectiveCache_step_mem S base₁ state q v _ (fun k hk =>
+        Function.update_of_ne hk _ _))
+  · simp only [overrideAnswer, hq, ↓reduceIte, PMF.map_comp, Function.comp_def]
+    have hqeq : effectiveCache S base₁ state q = state.1 q := by
+      simp [effectiveCache, hq]
+    have heff_cons (v : Value) :
+        effectiveCache S base₁ (state.1, ⟨q, v⟩ :: state.2) = effectiveCache S base₁ state := by
+      funext k
+      simp only [effectiveCache]
+      by_cases hkS : k ∈ S
+      · have hne : q ≠ k := fun h => hq (h ▸ hkS)
+        simp [hkS, hne]
+      · simp [hkS]
+    cases hlk : state.1 q with
+    | some v =>
+      simp only [answer, hqeq, hlk, PMF.pure_map, heff_cons]
+    | none =>
+      simp only [answer, hqeq, hlk, PMF.map_comp, Function.comp_def]
+      congr 1 with v : 1
+      refine Prod.ext rfl (funext fun k => ?_)
+      simp only [effectiveCache]
+      by_cases hkq : k = q
+      · subst hkq
+        simp [hq]
+      · by_cases hkS : k ∈ S
+        · have hne : q ≠ k := Ne.symm hkq
+          simp [effectiveCache, hkS, hne, Function.update_of_ne hkq]
+        · simp [effectiveCache, hkS, Function.update_of_ne hkq]
+
+private theorem effectiveCache_init (S : Set Query)
+    {base₁ base₂ : Cache (fun _ : Query => Value)} (hagree : ∀ q, q ∉ S → base₁ q = base₂ q) :
+    effectiveCache S base₁ (base₂, []) = base₁ := by
+  classical
+  funext k
+  simp only [effectiveCache, List.not_mem_nil, IsEmpty.forall_iff, implies_true, and_true]
+  split_ifs with hk
+  · rfl
+  · exact (hagree k hk).symm
 
 omit [DecidableEq Query] in
 private theorem transcript_absorb
-    (handler : Query → StateT (Cache (fun _ : Query => Value)) PMF Value)
-    (target : Query) (q : Query) (state : Cache (fun _ : Query => Value) ×
+    (handler : Query →
+      StateT (Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value)) PMF Value)
+    (S : Set Query) (q : Query) (state : Cache (fun _ : Query => Value) ×
       Transcript (fun _ : Query => Value))
-    (h : ∃ entry ∈ state.2, entry.1 = target) :
-    ∀ out ∈ (withTranscript handler q state).support,
-      ∃ entry ∈ out.2.2, entry.1 = target := by
-  rw [withTranscript, PMF.support_map, Set.forall_mem_image]
-  intro _ _
-  obtain ⟨entry, he, ht⟩ := h
-  exact ⟨entry, List.mem_cons_of_mem _ he, ht⟩
+    (hstep : ∀ out ∈ (handler q state).support, ∃ v, out.2.2 = ⟨q, v⟩ :: state.2)
+    (h : ∃ entry ∈ state.2, entry.1 ∈ S) :
+    ∀ out ∈ (handler q state).support, ∃ entry ∈ out.2.2, entry.1 ∈ S := by
+  intro out hout
+  obtain ⟨v, hv⟩ := hstep out hout
+  obtain ⟨entry, he, hS⟩ := h
+  exact ⟨entry, hv ▸ List.mem_cons_of_mem _ he, hS⟩
 
-private theorem replaceAnswer_untilBad (distribution : Query → PMF Value)
-    (target : Query) (value : Value) :
+private theorem overrideAnswer_untilBad (distribution : Query → PMF Value)
+    (S : Set Query) (base₁ : Cache (fun _ : Query => Value)) :
     IdenticalUntilBad
-      (withTranscript (replaceAnswer distribution target value))
+      (overrideAnswer distribution S base₁)
       (withTranscript (answer distribution))
-      (fun state => ∃ entry ∈ state.2, entry.1 = target) where
+      (fun state => ∃ entry ∈ state.2, entry.1 ∈ S) where
   agree q state _ reply next hgood := by
     classical
-    by_cases hq : q = target
-    · subst q
-      suffices ∀ h : Query → StateT (Cache (fun _ : Query => Value)) PMF Value,
-          withTranscript h target state (reply, next) = 0 by rw [this, this]
-      intro h
-      by_contra hnz
-      obtain ⟨⟨_, _⟩, _, ⟨⟩⟩ :=
-        (PMF.mem_support_map_iff _ _ _).mp ((PMF.mem_support_iff _ _).mpr hnz)
-      exact hgood ⟨⟨target, reply⟩, List.mem_cons_self, rfl⟩
-    · simp only [withTranscript, replaceAnswer, hq, ↓reduceIte]
-  absorb_first q state hs := transcript_absorb _ target q state hs
-  absorb_second q state hs := transcript_absorb _ target q state hs
+    by_cases hq : q ∈ S
+    · have hzero : ∀ (h : Query →
+          StateT (Cache (fun _ : Query => Value) × Transcript (fun _ : Query => Value)) PMF Value),
+          (∀ out ∈ (h q state).support, out.2.2 = ⟨q, out.1⟩ :: state.2) →
+          h q state (reply, next) = 0 := fun h htr => by
+        by_contra hnz
+        have hmem : (reply, next) ∈ (h q state).support := (PMF.mem_support_iff _ _).mpr hnz
+        exact hgood ⟨⟨q, reply⟩, htr _ hmem ▸ List.mem_cons_self, hq⟩
+      rw [hzero (overrideAnswer distribution S base₁) (fun out hout => by
+            supp_cases hout [overrideAnswer] with ⟨⟨_, _⟩, _, rfl⟩
+            rfl),
+          hzero (withTranscript (answer distribution)) (fun out hout => by
+            supp_cases hout [withTranscript] with ⟨⟨_, _⟩, _, rfl⟩
+            rfl)]
+    · simp only [overrideAnswer, withTranscript, hq, ↓reduceIte]
+  absorb_first q state hs := transcript_absorb _ S q state (fun out hout => by
+      supp_cases hout [overrideAnswer] with ⟨⟨v, _⟩, _, rfl⟩
+      exact ⟨v, rfl⟩) hs
+  absorb_second q state hs := transcript_absorb _ S q state (fun out hout => by
+      supp_cases hout [withTranscript] with ⟨⟨v, _⟩, _, rfl⟩
+      exact ⟨v, rfl⟩) hs
 
-private theorem closeTo_answer_update (distribution : Query → PMF Value)
-    (target : Query) (value : Value) (program : OracleComp (fun _ : Query => Value) α)
-    (cache : Cache (fun _ : Query => Value)) :
+/-- Running an `OracleComp` under `answer distribution` from two caches that agree off `S` changes
+the visible output marginal by at most the probability that the unmodified run queries `S`. -/
+private theorem closeTo_answer_of_agree_off (distribution : Query → PMF Value)
+    (S : Set Query) {base₁ base₂ : Cache (fun _ : Query => Value)}
+    (hagree : ∀ q, q ∉ S → base₁ q = base₂ q)
+    (program : OracleComp (fun _ : Query => Value) α) :
     CloseTo
-      (((interpret (answer distribution) program).run
-        (Function.update cache target (some value))).map Prod.fst)
-      (((interpret (answer distribution) program).run cache).map Prod.fst)
-      (((interpret (withTranscript (answer distribution)) program).run (cache, [])).toOuterMeasure
-        {out | ∃ entry ∈ out.2.2, entry.1 = target}) := by
-  have h := visible_closeTo_of_untilBad (replaceAnswer_untilBad distribution target value)
-    program (cache, [])
+      (((interpret (answer distribution) program).run base₁).map Prod.fst)
+      (((interpret (answer distribution) program).run base₂).map Prod.fst)
+      (((interpret (withTranscript (answer distribution)) program).run (base₂, [])).toOuterMeasure
+        {(_, _, trace) | ∃ entry ∈ trace, entry.1 ∈ S}) := by
+  have h := visible_closeTo_of_untilBad (overrideAnswer_untilBad distribution S base₁)
+    program (base₂, [])
   have hl := congrArg (PMF.map Prod.fst)
-    (run_interpret_withTranscript (replaceAnswer distribution target value) program cache [])
+    (run_interpret_map_state (overrideAnswer distribution S base₁) (answer distribution)
+      (effectiveCache S base₁) (overrideAnswer_map distribution S base₁) program (base₂, []))
   have hr := congrArg (PMF.map Prod.fst)
-    (run_interpret_withTranscript (answer distribution) program cache [])
-  have hp := congrArg (PMF.map Prod.fst)
-    (replaceAnswer_run distribution target value program cache)
-  simp only [PMF.map_comp, Function.comp_def] at hl hr hp
-  rwa [hl, hr, hp] at h
+    (run_interpret_withTranscript (answer distribution) program base₂ [])
+  simp only [PMF.map_comp, Function.comp_def, effectiveCache_init S hagree] at hl hr
+  rwa [hl, hr] at h
+
+/-- Running a `ProbOracleComp` under `answer distribution` from two caches that agree off `S`
+changes the visible output marginal by at most the probability that the unmodified run queries `S`.
+-/
+private theorem closeTo_runWith_answer_of_agree_off (distribution : Query → PMF Value)
+    (S : Set Query) {base₁ base₂ : Cache (fun _ : Query => Value)}
+    (hagree : ∀ q, q ∉ S → base₁ q = base₂ q)
+    (program : ProbOracleComp (fun _ : Query => Value) α) :
+    CloseTo
+      ((ProbOracleComp.runWith (answer distribution) program base₁).map Prod.fst)
+      ((ProbOracleComp.runWith (answer distribution) program base₂).map Prod.fst)
+      ((ProbOracleComp.runWith (withTranscript (answer distribution)) program
+        (base₂, [])).toOuterMeasure {(_, _, trace) | ∃ entry ∈ trace, entry.1 ∈ S}) := by
+  have hub := (overrideAnswer_untilBad distribution S base₁).probOracleComp
+  have h : CloseTo
+      ((ProbOracleComp.runWith (overrideAnswer distribution S base₁) program
+        (base₂, [])).map Prod.fst)
+      ((ProbOracleComp.runWith (withTranscript (answer distribution)) program
+        (base₂, [])).map Prod.fst)
+      ((ProbOracleComp.runWith (withTranscript (answer distribution)) program
+        (base₂, [])).toOuterMeasure {(_, _, trace) | ∃ entry ∈ trace, entry.1 ∈ S}) := by
+    rw [← hub.bad_eq]
+    exact (hub.closeTo_run program (base₂, [])).map Prod.fst
+  have hl := congrArg (PMF.map Prod.fst)
+    (ProbOracleComp.runWith_map_state (overrideAnswer distribution S base₁) (answer distribution)
+      (effectiveCache S base₁) (overrideAnswer_map distribution S base₁) program (base₂, []))
+  have hr := congrArg (PMF.map Prod.fst)
+    (ProbOracleComp.run_interpret_withTranscript (answer distribution) program base₂ [])
+  simp only [PMF.map_comp, Function.comp_def, effectiveCache_init S hagree] at hl hr
+  rwa [hl, hr] at h
+
+/-- If a random cache `base₁ a` (`a ← μ`) agrees with `base₂` outside a secret set `S a` whose
+single-query hitting probability is at most `ε`, then any `qMax`-query `ProbOracleComp` changes
+its visible output marginal by at most `qMax * ε`. -/
+theorem closeTo_runWith_answer_of_hit_le {β : Type} (distribution : Query → PMF Value)
+    (μ : PMF β) (base₁ : β → Cache (fun _ : Query => Value))
+    (base₂ : Cache (fun _ : Query => Value)) (S : β → Set Query) (ε : ℝ≥0∞)
+    (hagree : ∀ a ∈ μ.support, ∀ q, q ∉ S a → base₁ a q = base₂ q)
+    (hhit : ∀ q, μ.toOuterMeasure {a | q ∈ S a} ≤ ε)
+    {qMax : ℕ} (program : ProbOracleComp (fun _ : Query => Value) α)
+    (hq : program.IsQueryBounded qMax) :
+    CloseTo
+      (μ.bind fun a =>
+        (ProbOracleComp.runWith (answer distribution) program (base₁ a)).map Prod.fst)
+      ((ProbOracleComp.runWith (answer distribution) program base₂).map Prod.fst)
+      ((qMax : ℝ≥0∞) * ε) := by
+  let ν := ProbOracleComp.runWith (withTranscript (answer distribution)) program (base₂, [])
+  have hmix := CloseTo.bind_right_tsum μ fun a ha =>
+    closeTo_runWith_answer_of_agree_off distribution (S a) (hagree a ha) program
+  rw [PMF.bind_const] at hmix
+  refine hmix.mono ?_
+  have hton :
+      (∑' a, μ a * ν.toOuterMeasure {(_, _, trace) | ∃ e ∈ trace, e.1 ∈ S a}) =
+      ∑' out, ν out * μ.toOuterMeasure {a | ∃ e ∈ out.2.2, e.1 ∈ S a} := by
+    simp only [PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
+    rw [tsum_comm]
+    refine tsum_congr fun ⟨_, _, trace⟩ => tsum_congr fun a => ?_
+    simp only [Set.indicator, Set.mem_ofPred_eq]
+    split_ifs <;> simp [mul_comm]
+  rw [hton]
+  calc ∑' out, ν out * μ.toOuterMeasure {a | ∃ e ∈ out.2.2, e.1 ∈ S a}
+      ≤ ∑' out, ν out * ((qMax : ℝ≥0∞) * ε) := by
+        refine PMF.tsum_mul_mono_support ν fun out hout => ?_
+        have hlen : out.2.2.length ≤ qMax := hq.length_transcript_le (answer distribution) hout
+        have hsub : {a | ∃ e ∈ out.2.2, e.1 ∈ S a} ⊆
+            ⋃ i : Fin out.2.2.length, {a | (out.2.2[i]).1 ∈ S a} := by
+          intro a ⟨e, he, hS⟩
+          obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
+          exact Set.mem_iUnion.mpr ⟨⟨i, hi⟩, hS⟩
+        calc μ.toOuterMeasure {a | ∃ e ∈ out.2.2, e.1 ∈ S a}
+            ≤ μ.toOuterMeasure (⋃ i : Fin out.2.2.length, {a | (out.2.2[i]).1 ∈ S a}) :=
+              μ.toOuterMeasure.mono hsub
+          _ ≤ ∑ i : Fin out.2.2.length, μ.toOuterMeasure {a | (out.2.2[i]).1 ∈ S a} :=
+              MeasureTheory.measure_iUnion_fintype_le _ _
+          _ ≤ ∑ _i : Fin out.2.2.length, ε := Finset.sum_le_sum fun i _ => hhit _
+          _ = (out.2.2.length : ℝ≥0∞) * ε := by simp [Finset.sum_const]
+          _ ≤ (qMax : ℝ≥0∞) * ε := mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hlen) zero_le
+    _ = (qMax : ℝ≥0∞) * ε := by rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul]
 
 /-- Prepending one entry changes the visible result law by at most the probability that the
 unmodified execution queries its key. The final private caches are not compared. -/
@@ -148,7 +305,16 @@ theorem closeTo_run_interpret_memoize_cons (distribution : Query → PMF Value)
       (((interpret (withTranscript (memoize distribution)) program).run (cache, [])).toOuterMeasure
         {(_, _, trace) | ∃ entry ∈ trace, entry.1 = target}) := by
   classical
-  have h := closeTo_answer_update distribution target value program (ofList cache)
+  have h :
+      CloseTo
+        (((interpret (answer distribution) program).run
+          (Function.update (ofList cache) target (some value))).map Prod.fst)
+        (((interpret (answer distribution) program).run (ofList cache)).map Prod.fst)
+        (((interpret (withTranscript (answer distribution)) program).run
+          (ofList cache, [])).toOuterMeasure
+          {out | ∃ entry ∈ out.2.2, entry.1 = target}) :=
+    closeTo_answer_of_agree_off distribution {target}
+      (fun _ hq => Function.update_of_ne hq _ _) program
   have hl := congrArg (PMF.map Prod.fst)
     (run_interpret_memoize distribution program ((target, value) :: cache))
   have hr := congrArg (PMF.map Prod.fst) (run_interpret_memoize distribution program cache)

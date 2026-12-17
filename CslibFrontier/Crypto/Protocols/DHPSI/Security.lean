@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF.Bind
@@ -514,50 +515,6 @@ private theorem memoize_bind_of_some {Query Digest α : Type} [BEq Query]
     (memoize ν q c).bind f = f (v, c) := by
   simp [memoize, h, PMF.monad_pure_eq_pure, PMF.pure_bind]
 
-private theorem runWith_memoize_lookup_congr_gen {Query Digest α γ : Type} [BEq Query]
-    [LawfulBEq Query] (ν : Query → PMF Digest) (p : ProbOracleComp (fun _ : Query => Digest) α)
-    (k : α → List (Query × Digest) → PMF γ)
-    (hk : ∀ a c₁ c₂, (∀ q, c₁.lookup q = c₂.lookup q) → k a c₁ = k a c₂)
-    {c₁ c₂ : List (Query × Digest)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
-    ((ProbOracleComp.runWith (memoize ν) p c₁).bind fun r => k r.1 r.2) =
-      ((ProbOracleComp.runWith (memoize ν) p c₂).bind fun r => k r.1 r.2) := by
-  induction p using OracleComp.induction generalizing c₁ c₂ with
-  | pure a => simpa [ProbOracleComp.runWith_pure] using hk a c₁ c₂ h
-  | query_bind op cont ih =>
-    rw [show PFunctor.FreeM.bind (OracleComp.query op) cont =
-      (OracleComp.query op >>= cont) from rfl]
-    cases op with
-    | inl m =>
-      simp only [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
-        OracleComp.sumHandler, PMF.bind_bind, PMF.bind_map]
-      exact congrArg (PMF.bind _) (funext fun x => ih x h)
-    | inr q =>
-      change ((ProbOracleComp.runWith (memoize ν)
-          (ProbOracleComp.query (spec := fun _ : Query => Digest) q >>= cont) c₁).bind
-          fun r => k r.1 r.2) =
-        ((ProbOracleComp.runWith (memoize ν)
-          (ProbOracleComp.query (spec := fun _ : Query => Digest) q >>= cont) c₂).bind
-          fun r => k r.1 r.2)
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
-      rcases hq : c₁.lookup q with _ | v
-      · have hq2 : c₂.lookup q = none := by rw [← h q, hq]
-        rw [memoize_bind_of_none ν hq, memoize_bind_of_none ν hq2]
-        refine congrArg (PMF.bind (ν q)) (funext fun v => ih v fun z => ?_)
-        by_cases hz : z = q
-        · subst hz; simp [List.lookup]
-        · simp [List.lookup, beq_false_of_ne hz, h z]
-      · have hq2 : c₂.lookup q = some v := by rw [← h q, hq]
-        rw [memoize_bind_of_some ν hq, memoize_bind_of_some ν hq2]
-        exact ih v h
-
-private theorem runWith_memoize_lookup_congr {Query Digest α : Type} [BEq Query] [LawfulBEq Query]
-    (ν : Query → PMF Digest) (p : ProbOracleComp (fun _ : Query => Digest) α)
-    {c₁ c₂ : List (Query × Digest)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
-    (ProbOracleComp.runWith (memoize ν) p c₁).map Prod.fst =
-      (ProbOracleComp.runWith (memoize ν) p c₂).map Prod.fst := by
-  rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-  exact runWith_memoize_lookup_congr_gen ν p (fun a _ => PMF.pure a) (fun _ _ _ _ => rfl) h
-
 private theorem lookup_cons_cons_comm {Query Digest : Type} [BEq Query] [LawfulBEq Query]
     {q q' : Query} (hne : q' ≠ q) (v w : Digest) (c : List (Query × Digest)) :
     ∀ k, ((q, v) :: (q', w) :: c).lookup k = ((q', w) :: (q, v) :: c).lookup k := by
@@ -567,105 +524,6 @@ private theorem lookup_cons_cons_comm {Query Digest : Type} [BEq Query] [LawfulB
   · by_cases h2 : k = q'
     · subst h2; simp [List.lookup, beq_false_of_ne hne]
     · simp [List.lookup, beq_false_of_ne h1, beq_false_of_ne h2]
-
-private theorem runWith_memoize_discard_fresh {Query Digest α : Type} [BEq Query] [LawfulBEq Query]
-    (ν : Query → PMF Digest) {q q' : Query} (hqq' : q' ≠ q)
-    (cont : Digest → ProbOracleComp (fun _ : Query => Digest) α)
-    {c : List (Query × Digest)} (h1 : c.lookup q = none)
-    (hih : ∀ w c', ((memoize ν q c').bind fun r =>
-        (ProbOracleComp.runWith (memoize ν) (cont w) r.2).map Prod.fst) =
-      (ProbOracleComp.runWith (memoize ν) (cont w) c').map Prod.fst) :
-    ((memoize ν q c).bind fun r => (memoize ν q' r.2).bind fun a =>
-        (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst) =
-      (memoize ν q' c).bind fun a =>
-        (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst := by
-  rcases h2 : c.lookup q' with _ | w
-  · have hstep : (fun v => (memoize ν q' ((q, v) :: c)).bind fun a =>
-        (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst) = fun v =>
-        (ν q').bind fun w =>
-          (ProbOracleComp.runWith (memoize ν) (cont w) ((q', w) :: (q, v) :: c)).map Prod.fst :=
-      funext fun v => memoize_bind_of_none ν (by rw [List.lookup_cons_of_ne hqq', h2]) _
-    rw [memoize_bind_of_none ν h1, memoize_bind_of_none ν h2]
-    dsimp only; rw [hstep, PMF.bind_comm]
-    refine congrArg (PMF.bind (ν q')) (funext fun w => ?_)
-    have hih' := hih w ((q', w) :: c)
-    rw [memoize_bind_of_none ν (by rw [List.lookup_cons_of_ne hqq'.symm, h1])] at hih'
-    dsimp only at hih'; rw [← hih']
-    exact congrArg (PMF.bind (ν q)) (funext fun v =>
-      runWith_memoize_lookup_congr ν (cont w) (lookup_cons_cons_comm hqq'.symm w v c))
-  · rw [memoize_bind_of_none ν h1, memoize_bind_of_some ν h2]
-    dsimp only
-    have hstep : (fun v => (memoize ν q' ((q, v) :: c)).bind fun a =>
-        (ProbOracleComp.runWith (memoize ν) (cont a.1) a.2).map Prod.fst) = fun v =>
-        (ProbOracleComp.runWith (memoize ν) (cont w) ((q, v) :: c)).map Prod.fst :=
-      funext fun v => memoize_bind_of_some ν (by rw [List.lookup_cons_of_ne hqq', h2]) _
-    rw [hstep, ← memoize_bind_of_none ν h1
-      (fun r => (ProbOracleComp.runWith (memoize ν) (cont w) r.2).map Prod.fst)]
-    exact hih w c
-
-private theorem runWith_memoize_discard_one {Query Digest α : Type} [BEq Query] [LawfulBEq Query]
-    (ν : Query → PMF Digest) (q : Query) (p : ProbOracleComp (fun _ : Query => Digest) α)
-    (c : List (Query × Digest)) :
-    ((memoize ν q c).bind fun r =>
-        (ProbOracleComp.runWith (memoize ν) p r.2).map Prod.fst) =
-      (ProbOracleComp.runWith (memoize ν) p c).map Prod.fst := by
-  induction p using OracleComp.induction generalizing c with
-  | pure a =>
-    simp only [ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind, Function.comp_apply,
-      PMF.bind_const]
-  | query_bind op cont ih =>
-    rw [show PFunctor.FreeM.bind (OracleComp.query op) cont =
-      (OracleComp.query op >>= cont) from rfl]
-    cases op with
-    | inl m =>
-      simp only [ProbOracleComp.runWith, OracleComp.runWith_bind, OracleComp.runWith_query,
-        OracleComp.sumHandler, PMF.map_bind, PMF.bind_map, Function.comp_apply]
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      simpa only [ProbOracleComp.runWith] using ih x c
-    | inr q' =>
-      change ((memoize ν q c).bind fun r =>
-          (ProbOracleComp.runWith (memoize ν)
-            (ProbOracleComp.query (spec := fun _ : Query => Digest) q' >>= cont) r.2).map
-            Prod.fst) =
-        (ProbOracleComp.runWith (memoize ν)
-          (ProbOracleComp.query (spec := fun _ : Query => Digest) q' >>= cont) c).map Prod.fst
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
-      by_cases hqq' : q' = q
-      · subst hqq'
-        rcases h : c.lookup q' with _ | v
-        · rw [memoize_bind_of_none ν h, memoize_bind_of_none ν h]
-          dsimp only
-          refine congrArg (PMF.bind (ν q')) (funext fun v => ?_)
-          rw [memoize_bind_of_some ν (by simp [List.lookup] : ((q', v) :: c).lookup q' = some v)]
-        · rw [memoize_bind_of_some ν h]
-      · rcases h1 : c.lookup q with _ | v
-        · exact runWith_memoize_discard_fresh ν hqq' cont h1 (fun w c' => ih w c')
-        · rw [memoize_bind_of_some ν h1]
-
-private theorem runWith_dhpsiROOracle_discard_hashes (F : DecodablePrimeOrderGroupFamily)
-    (d : F.Desc) (xs : List (List Bool)) {α : Type} (p : FunctionOracleComp Unit α)
-    (c : List ((Unit × List Bool) × List Bool)) :
-    ((ProbOracleComp.runWith (dhpsiROOracle F d)
-        (dhpsiQueryHashes (dhpsiHashLen F d) xs) c).bind fun r =>
-        (ProbOracleComp.runWith (dhpsiROOracle F d) p r.2).map Prod.fst) =
-      (ProbOracleComp.runWith (dhpsiROOracle F d) p c).map Prod.fst := by
-  unfold dhpsiQueryHashes
-  induction (dhpsiCanonWords xs) generalizing c with
-  | nil => simp [ProbOracleComp.runWith_pure]
-  | cons x ls ih =>
-    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.bind_map,
-      Function.comp_apply, Prod.map, id_def, PMF.pure_bind]
-    have hstep : ∀ r ∈ (dhpsiROOracle F d ((), x) c).support,
-        ((ProbOracleComp.runWith (dhpsiROOracle F d)
-          (ls.mapM fun x => (x, ·) <$> (List.take (dhpsiHashLen F d) <$>
-            ProbOracleComp.query ((), x))) r.2).bind fun s =>
-          (ProbOracleComp.runWith (dhpsiROOracle F d) p s.2).map Prod.fst) =
-          (ProbOracleComp.runWith (dhpsiROOracle F d) p r.2).map Prod.fst :=
-      fun r _ => ih r.2
-    rw [PMF.bind_congr_on_support _ _ _ hstep]
-    exact runWith_memoize_discard_one _ ((), x) p c
 
 /-! ### ZMod-valued RO representation and birthday collisions -/
 
@@ -4394,7 +4252,8 @@ private theorem dhpsiHybridGame_bot_eq (F : DecodablePrimeOrderGroupFamily) {V :
     rw [hmap p.2]
   rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun randWords => ?_)
-  exact runWith_dhpsiROOracle_discard_hashes F d (spec.randQueries choice) _ st₁
+  exact RandomOracle.runWith_memoize_discard_prog _
+    (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) _ st₁
 
 private theorem runWith_dhpsiServerRound2Word_bind (F : DecodablePrimeOrderGroupFamily)
     (limit : ℕ) (d : F.Desc) (β : ℕ) (msg₁ B : List (List Bool))
@@ -4421,15 +4280,6 @@ private theorem runWith_dhpsiSpecStage1 (F : DecodablePrimeOrderGroupFamily) {V 
 private theorem dhpsiCanonWords_dhpsiCanonInter (xs ys : List (List Bool)) :
     dhpsiCanonWords (dhpsiCanonInter xs ys) = dhpsiCanonInter xs ys := by
   unfold dhpsiCanonInter; exact dhpsiCanonWords_idem _
-
-private theorem runWith_memoize_lookup_congr_bind {Query Digest α γ : Type}
-    [BEq Query] [LawfulBEq Query] (ν : Query → PMF Digest)
-    (p : ProbOracleComp (fun _ : Query => Digest) α) (k : List (Query × Digest) → PMF γ)
-    (hk : ∀ c₁ c₂, (∀ q, c₁.lookup q = c₂.lookup q) → k c₁ = k c₂)
-    {c₁ c₂ : List (Query × Digest)} (h : ∀ q, c₁.lookup q = c₂.lookup q) :
-    ((ProbOracleComp.runWith (memoize ν) p c₁).bind fun r => k r.2) =
-      ((ProbOracleComp.runWith (memoize ν) p c₂).bind fun r => k r.2) :=
-  runWith_memoize_lookup_congr_gen ν p (fun _ c => k c) (fun _ => hk) h
 
 private theorem memoize_bind_comm_lookup {Query Digest γ : Type} [BEq Query] [LawfulBEq Query]
     (ν : Query → PMF Digest) (q₁ q₂ : Query) (c : List (Query × Digest))
@@ -4489,7 +4339,8 @@ private theorem runWith_dhpsiROOracle_queryOne_comm_list (F : DecodablePrimeOrde
           ((ProbOracleComp.runWith (dhpsiROOracle F d)
             (ys.mapM fun x => (x, ·) <$> (List.take (dhpsiHashLen F d) <$>
               ProbOracleComp.query ((), x))) c₂).bind fun s => k s.2) :=
-      fun _ _ h => runWith_memoize_lookup_congr_bind _ _ k hk h
+      fun _ _ h =>
+        RandomOracle.runWith_memoize_lookup_congr_gen _ _ (fun _ c => k c) (fun _ => hk) h
     let ν : Unit × List Bool → PMF (List Bool) := fun _ =>
       (PMF.uniformOfFintype (ZMod (F.order d))).map fun t => F.encode d (t • F.generator d)
     have hswap := memoize_bind_comm_lookup ν q ((), y) c _ hcongr
@@ -4548,7 +4399,8 @@ private theorem runWith_dhpsiROOracle_queryHashes_comm (F : DecodablePrimeOrderG
                 ProbOracleComp.query ((), x))) s.2).bind fun t => k t.2) := fun r => ih r
     simp_rw [hstep]
     exact runWith_dhpsiROOracle_queryOne_comm_list F d ((), x) (dhpsiCanonWords ys) c _
-      (fun _ _ h => runWith_memoize_lookup_congr_bind _ _ k hk h)
+      (fun _ _ h =>
+        RandomOracle.runWith_memoize_lookup_congr_gen _ _ (fun _ c => k c) (fun _ => hk) h)
 
 private theorem runWith_dhpsiROOracle_hashList_cons_snd (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (x : List Bool) (ls : List (List Bool))
@@ -5778,7 +5630,8 @@ private theorem dhpsiServer2RealNoCol_advantage_uniformα_le
   dsimp only; simp only [dhpsiBlindWords_zmod_val]
   exact congrArg (PMF.bind _) (funext fun β =>
     (runWith_dhpsiServerRound2Word_bind F (dhpsiHashLen F d) d β _ _ _ st₁ _).trans
-      (runWith_dhpsiROOracle_discard_hashes F d (dhpsiCanonWords ch.serverSet) _ st₁))
+      (RandomOracle.runWith_memoize_discard_prog _
+        (dhpsiQueryHashes (dhpsiHashLen F d) (dhpsiCanonWords ch.serverSet)) _ st₁))
 
 private theorem dhpsiServer2RealUniformαD_eq_hybrid_top
     (Z : DHPSIEnvironment F.Desc DHPSIServerView2) (hZ : Z.IsPPT F.encDesc encDHPSIServerView2)
@@ -6092,7 +5945,7 @@ private theorem dhpsiServer3RealUniformαD_swap
     have hB_lu : (dhpsiCanonWords ch.serverSet).map (fun y => (c₁.lookup ((), y)).getD []) =
         (dhpsiCanonWords ch.serverSet).map (fun y => (c₂.lookup ((), y)).getD []) :=
       List.map_congr_left fun y _ => by rw [hl ((), y)]
-    dsimp only [k]; rw [hA_lu, hB_lu]; exact runWith_memoize_lookup_congr _ _ hl
+    dsimp only [k]; rw [hA_lu, hB_lu]; exact RandomOracle.runWith_memoize_lookup_congr _ _ hl
   have hL_lu :
       ((ProbOracleComp.runWith (dhpsiROOracle F d)
           (dhpsiQueryHashes (dhpsiHashLen F d) (dhpsiCanonWords ch.clientSet)) st₀).bind

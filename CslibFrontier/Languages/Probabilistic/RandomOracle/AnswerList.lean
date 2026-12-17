@@ -7,7 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -25,6 +28,10 @@ step executes.
 
 * `Cslib.RandomOracle.answerList`: sequentially populate every query in `qs` against `cache`
   (unfolding at the head `q :: qs` via `Cslib.RandomOracle.answerList_cons`).
+* `Cslib.RandomOracle.updateList`: batch-update a lazy cache along paired query and value lists
+  with last-write-wins semantics on repeated keys (unfolding via
+  `Cslib.RandomOracle.updateList_nil_left`, `Cslib.RandomOracle.updateList_nil_right`, and
+  `Cslib.RandomOracle.updateList_cons`).
 
 ## Main results
 
@@ -35,8 +42,17 @@ step executes.
 * `Cslib.RandomOracle.answer_update_of_ne`: updating an unrelated cache key commutes with
   `RandomOracle.answer`.
 * `Cslib.RandomOracle.answerList_cons_of_some`, `Cslib.RandomOracle.answerList_cons_of_mem`,
-  `Cslib.RandomOracle.mem_support_answerList`: cache-hit elimination, idempotence on cached
-  elements, and support invariance/coverage of `answerList`.
+  `Cslib.RandomOracle.answerList_append`, `Cslib.RandomOracle.answerList_perm`,
+  `Cslib.RandomOracle.answerList_eq_of_all_some`, `Cslib.RandomOracle.mem_support_answerList`,
+  `Cslib.RandomOracle.mem_support_answerList_dom_sub`,
+  `Cslib.RandomOracle.answerList_bind_map_getD_comm`,
+  `Cslib.RandomOracle.runWith_answer_mapM_query`,
+  `Cslib.RandomOracle.answerList_fresh`: cache-hit elimination, idempotence, concatenation,
+  permutation invariance, support coverage/domain growth, readout commutation, batch
+  `List.mapM ProbOracleComp.query` evaluation, and i.i.d. fresh-list sampling via
+  `OracleComp.replicate`.
+* `Cslib.RandomOracle.updateList_of_notMem`, `Cslib.RandomOracle.updateList_update_of_mem`,
+  `Cslib.RandomOracle.updateList_map_getD`: frame, overwrite, and lookup laws for `updateList`.
 -/
 
 public section
@@ -202,6 +218,240 @@ theorem answer_update_of_ne [DecidableEq Query]
     simp only [answer, Function.update_of_ne hne, hlk, PMF.map_comp, Function.comp_def]
     congr 1 with v : 1
     rw [Function.update_comm hne]
+
+/-- `answerList` splits over list concatenation via `PMF.bind`. -/
+theorem answerList_append [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
+    (qs₁ qs₂ : List Query) (cache : Cache Response) :
+    answerList distribution (qs₁ ++ qs₂) cache =
+      (answerList distribution qs₁ cache).bind (answerList distribution qs₂) := by
+  induction qs₁ generalizing cache with
+  | nil => simp [answerList]
+  | cons q qs ih =>
+    simp only [List.cons_append, answerList_cons, PMF.bind_bind]
+    exact congrArg (PMF.bind _) (funext fun p => ih p.2)
+
+/-- `answerList` is invariant under permutations of its query list. -/
+theorem answerList_perm [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
+    {qs₁ qs₂ : List Query} (h : qs₁.Perm qs₂) (cache : Cache Response) :
+    answerList distribution qs₁ cache = answerList distribution qs₂ cache := by
+  induction h generalizing cache with
+  | nil => rfl
+  | cons q _ ih =>
+    simp only [answerList_cons]
+    exact congrArg (PMF.bind _) (funext fun p => ih p.2)
+  | swap q₁ q₂ qs =>
+    simp only [answerList_cons]
+    have hcomm := congrArg (PMF.bind · fun ((_, _), c₂) => answerList distribution qs c₂)
+      (answer_comm distribution q₂ q₁ cache)
+    simpa [pmf_norm] using hcomm
+  | trans _ _ ih₁ ih₂ => exact (ih₁ cache).trans (ih₂ cache)
+
+/-- `answerList` returns the cache unchanged when every query in `qs` is already populated. -/
+theorem answerList_eq_of_all_some [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q)) (qs : List Query) {cache : Cache Response}
+    (hsome : ∀ q ∈ qs, (cache q).isSome = true) :
+    answerList distribution qs cache = PMF.pure cache := by
+  induction qs with
+  | nil => rfl
+  | cons q qs ih =>
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (hsome q List.mem_cons_self)
+    rw [answerList_cons_of_some distribution qs hv]
+    exact ih fun q' hq' => hsome q' (List.mem_cons_of_mem _ hq')
+
+/-- Any newly populated entry in the support of `answerList distribution qs cache` comes from
+`qs`. -/
+theorem mem_support_answerList_dom_sub [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q)) (qs : List Query)
+    {cache cache' : Cache Response} (hm : cache' ∈ (answerList distribution qs cache).support) :
+    ∀ q', cache' q' ≠ none → cache q' ≠ none ∨ q' ∈ qs := by
+  induction qs generalizing cache with
+  | nil =>
+    intro q' hq'
+    supp_cases hm [answerList]
+    exact Or.inl hq'
+  | cons q0 qs0 ih =>
+    intro q' hq'
+    rw [answerList_cons] at hm
+    supp_cases hm with ⟨⟨v0, c1⟩, hstep0, hrest0⟩
+    rcases ih hrest0 q' hq' with hc1 | hmem0
+    · cases h0 : cache q0 with
+      | some v' =>
+        rw [answer_of_some _ cache q0 v' h0] at hstep0
+        supp_cases hstep0
+        exact Or.inl hc1
+      | none =>
+        rw [answer_of_none _ cache q0 h0, PMF.mem_support_map_iff] at hstep0
+        obtain ⟨w, -, heq⟩ := hstep0
+        cases heq
+        by_cases hqq0 : q' = q0
+        · exact Or.inr (hqq0 ▸ List.mem_cons_self)
+        · dsimp only at hc1
+          rw [Function.update_of_ne hqq0] at hc1
+          exact Or.inl hc1
+    · exact Or.inr (List.mem_cons_of_mem _ hmem0)
+
+/-- Batch-update a homogeneous lazy cache along paired query and value lists, stopping at the end
+of the shorter list (silently ignoring any trailing unpaired elements). Repeated keys are
+last-write-wins (unlike first-match `ofList` and `answerList`). -/
+def updateList [DecidableEq Query] {G : Type u} (c : Cache fun _ : Query => G) :
+    List Query → List G → Cache fun _ : Query => G
+  | [], _ => c
+  | _, [] => c
+  | q :: qs, d :: ds => updateList (Function.update c q (some d)) qs ds
+
+/-- `updateList` with an empty query list leaves the cache unchanged. -/
+@[simp] theorem updateList_nil_left [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (ds : List G) :
+    updateList c [] ds = c := by rfl
+
+/-- `updateList` with an empty value list leaves the cache unchanged. -/
+@[simp] theorem updateList_nil_right [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (qs : List Query) :
+    updateList c qs [] = c := by
+  cases qs <;> rfl
+
+/-- `updateList` at a cons pair updates the head entry then processes the tail. -/
+@[simp] theorem updateList_cons [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (q : Query) (qs : List Query) (d : G) (ds : List G) :
+    updateList c (q :: qs) (d :: ds) = updateList (Function.update c q (some d)) qs ds := by rfl
+
+/-- `updateList` leaves every key outside `qs` unchanged. -/
+theorem updateList_of_notMem [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (qs : List Query) (ds : List G) {q' : Query}
+    (hq' : q' ∉ qs) :
+    updateList c qs ds q' = c q' := by
+  induction qs generalizing c ds with
+  | nil => rfl
+  | cons q qs ih =>
+    cases ds with
+    | nil => rfl
+    | cons d ds =>
+      have hne : q' ≠ q := fun h => hq' (h ▸ List.mem_cons_self)
+      rw [updateList_cons, ih _ ds (fun h => hq' (List.mem_cons_of_mem _ h)),
+        Function.update_of_ne hne]
+
+/-- An initial cache update at `q ∈ qs` is overwritten by `updateList` whenever
+`qs.length ≤ ds.length`. -/
+theorem updateList_update_of_mem [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) {q : Query} (v : Option G) {qs : List Query} {ds : List G}
+    (hq : q ∈ qs) (hlen : qs.length ≤ ds.length) :
+    updateList (Function.update c q v) qs ds = updateList c qs ds := by
+  induction qs generalizing c ds with
+  | nil => nomatch hq
+  | cons q' qs ih =>
+    cases ds with
+    | nil => simp at hlen
+    | cons d ds =>
+      simp only [updateList_cons]
+      by_cases hqq' : q = q'
+      · subst hqq'
+        rw [Function.update_idem]
+      · rw [Function.update_comm hqq']
+        exact ih _ ((List.mem_cons.mp hq).resolve_left hqq') (Nat.le_of_succ_le_succ hlen)
+
+/-- Reading back `qs` after `updateList c qs ds` recovers `ds` whenever `qs` is `Nodup` and
+`ds.length = qs.length`. -/
+theorem updateList_map_getD [DecidableEq Query] {G : Type u}
+    (c : Cache fun _ : Query => G) (d0 : G) {qs : List Query} {ds : List G}
+    (hnd : qs.Nodup) (hlen : ds.length = qs.length) :
+    qs.map (fun q => (updateList c qs ds q).getD d0) = ds := by
+  induction qs generalizing c ds with
+  | nil => cases ds <;> simp at hlen ⊢
+  | cons q qs ih =>
+    cases ds with
+    | nil => simp at hlen
+    | cons d ds =>
+      obtain ⟨hq_not, hqs_nd⟩ := List.nodup_cons.mp hnd
+      simp only [List.map_cons, updateList_cons]
+      rw [updateList_of_notMem _ qs ds hq_not, Function.update_self, Option.getD_some,
+        ih _ hqs_nd (Nat.succ.inj hlen)]
+
+/-- Commuting a readout kernel `f` over `qs₁` past a subsequent `answerList` over `qs₂`. -/
+theorem answerList_bind_map_getD_comm [DecidableEq Query] {G β γ : Type u}
+    (distribution : Query → PMF G) (d0 : G) (qs₁ qs₂ : List Query)
+    (cache : Cache fun _ : Query => G)
+    (f : List G → PMF β) (k : β → Cache (fun _ : Query => G) → PMF γ) :
+    ((answerList distribution qs₁ cache).bind fun cache₁ =>
+      (f (qs₁.map fun q => (cache₁ q).getD d0)).bind fun b =>
+        (answerList distribution qs₂ cache₁).bind fun cache₂ => k b cache₂) =
+    (answerList distribution (qs₁ ++ qs₂) cache).bind fun cache₂ =>
+      (f (qs₁.map fun q => (cache₂ q).getD d0)).bind fun b => k b cache₂ := by
+  rw [answerList_append, PMF.bind_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun cache₁ hc₁ => ?_
+  obtain ⟨_, hdom₁⟩ := mem_support_answerList distribution qs₁ _ hc₁
+  rw [PMF.bind_comm]
+  refine PMF.bind_congr_on_support _ _ _ fun cache₂ hc₂ => ?_
+  obtain ⟨hkeep₂, _⟩ := mem_support_answerList distribution qs₂ cache₁ hc₂
+  have hmap_eq : qs₁.map (fun q => (cache₁ q).getD d0) = qs₁.map (fun q => (cache₂ q).getD d0) := by
+    refine List.map_congr_left fun q hq => ?_
+    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hdom₁ q hq)
+    rw [hd, hkeep₂ q d hd]
+  rw [hmap_eq]
+
+/-- Evaluating a batch `List.mapM ProbOracleComp.query` under `answer dist` equals `answerList`
+paired with reading back the final cache at `qs`. -/
+theorem runWith_answer_mapM_query {Q G : Type} [DecidableEq Q]
+    (dist : Q → PMF G) (d0 : G) (qs : List Q) (c : Cache fun _ : Q => G) :
+    ProbOracleComp.runWith (answer dist)
+        (qs.mapM fun q => ProbOracleComp.query (spec := fun _ : Q => G) q) c =
+      (answerList dist qs c).map fun c' =>
+        (qs.map fun q => (c' q).getD d0, c') := by
+  induction qs generalizing c with
+  | nil => simp [List.mapM_nil, ProbOracleComp.runWith_pure, answerList]
+  | cons q qs ih =>
+    rw [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      answerList_cons, PMF.map_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨v, c₁⟩ hmem => ?_
+    rw [ProbOracleComp.runWith_bind, ih c₁, PMF.bind_map]
+    simp only [ProbOracleComp.runWith_pure, Function.comp_def, List.map_cons]
+    refine Probability.PMF.map_congr_on_support _ _ _ fun c₂ hc₂ => ?_
+    obtain ⟨hkeep, _⟩ := mem_support_answerList dist qs c₁ hc₂
+    have hq₁ : c₁ q = some v := by
+      cases hq : c q with
+      | some v₀ =>
+        rw [answer_of_some _ c q v₀ hq] at hmem
+        supp_cases hmem
+        exact hq
+      | none =>
+        rw [answer_of_none _ c q hq] at hmem
+        supp_cases hmem with ⟨w, -, rfl, rfl⟩
+        exact Function.update_self q (some w) c
+    rw [hkeep q v hq₁, Option.getD_some]
+
+/-- Answering a list of uncached queries from a constant sampler `sample : ProbComp G` equals
+drawing `qs.length` independent samples via `OracleComp.replicate` and batch-updating the cache
+with `updateList` (without requiring `qs.Nodup`). -/
+theorem answerList_fresh {Q G : Type} [DecidableEq Q]
+    (sample : ProbComp G) (qs : List Q) (c : Cache fun _ : Q => G)
+    (hnone : ∀ q ∈ qs, c q = none) :
+    answerList (fun _ : Q => ProbComp.eval sample) qs c =
+      (ProbComp.eval (OracleComp.replicate qs.length sample)).map (updateList c qs) := by
+  induction qs generalizing c with
+  | nil => simp [answerList, OracleComp.replicate_zero]
+  | cons q qs ih =>
+    by_cases hmem : q ∈ qs
+    · rw [answerList_cons_of_mem _ hmem c, ih c fun q' hq' => hnone q' (List.mem_cons_of_mem _ hq')]
+      simp only [List.length_cons, OracleComp.replicate_succ, ProbComp.eval_bind,
+        ProbComp.eval_map, PMF.map_bind, PMF.map_comp, Function.comp_def, updateList_cons]
+      trans (ProbComp.eval sample).bind fun _ =>
+          (ProbComp.eval (OracleComp.replicate qs.length sample)).map (updateList c qs)
+      · exact (PMF.bind_const _ _).symm
+      · refine congrArg (PMF.bind _) (funext fun d => ?_)
+        refine Probability.PMF.map_congr_on_support _ _ _ fun ds hds => ?_
+        exact (updateList_update_of_mem c (some d) hmem
+          ((ProbComp.mem_support_replicate_iff qs.length sample ds).mp hds).1.symm.le).symm
+    · have hq0 : c q = none := hnone q List.mem_cons_self
+      rw [answerList_cons, answer_of_none _ c q hq0]
+      simp only [List.length_cons, OracleComp.replicate_succ, ProbComp.eval_bind,
+        ProbComp.eval_map, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+      refine congrArg (PMF.bind (ProbComp.eval sample)) (funext fun d => ?_)
+      have hnone' : ∀ q' ∈ qs, Function.update c q (some d) q' = none := fun q' hq' => by
+        rw [Function.update_of_ne (fun h : q' = q => hmem (h ▸ hq'))]
+        exact hnone q' (List.mem_cons_of_mem _ hq')
+      rw [ih (Function.update c q (some d)) hnone']
+      rfl
 
 end Cslib.RandomOracle
 
