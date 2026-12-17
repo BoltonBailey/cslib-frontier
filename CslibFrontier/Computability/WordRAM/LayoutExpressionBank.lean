@@ -12,8 +12,9 @@ public import CslibFrontier.Computability.WordRAM.LayoutExpressionRow
 /-!
 # Represent public register banks by fixed native expressions
 
-A bank has one expression for each static register index. Fixed array concatenation and
-selection preserve this property. The compiled row is the same for every scalar input.
+A bank has one expression for each static register index. The compiled row is the same for
+every scalar input. Fixed vector assembly of banks is in
+`CslibFrontier.Computability.WordRAM.LayoutColumns`.
 -/
 
 public section
@@ -77,35 +78,6 @@ namespace Bank
 theorem comp {β : Type*} {m : ℕ} {outer : β → Fin m → ℕ} {f : β → ι → ℕ}
     {project : α → β} (h : Bank outer f) (input : Bank env (fun x => outer (project x))) :
     Bank env (fun x => f (project x)) := fun i => (h i).comp input
-
-theorem constant (f : ι → ℕ) : Bank env (fun _ => f) := fun i => Scalar.literal (f i)
-
-theorem cons {r : ℕ} {f : α → ℕ} {g : α → Fin r → ℕ} (hf : Scalar env f) (hg : Bank env g) :
-    Bank env (fun x => Matrix.vecCons (f x) (g x)) :=
-  Fin.cases hf (fun i => hg i)
-
-theorem snoc {r : ℕ} {f : α → Fin r → ℕ} {g : α → ℕ} (hf : Bank env f) (hg : Scalar env g) :
-    Bank env (fun x => Fin.snoc (f x) (g x)) := by
-  intro i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simpa only [Fin.snoc_last] using hg
-  · simpa only [Fin.snoc_castSucc] using hf j
-
-theorem append {a b : ℕ} {f : α → Fin a → ℕ} {g : α → Fin b → ℕ}
-    (hf : Bank env f) (hg : Bank env g) : Bank env (fun x => Fin.append (f x) (g x)) := by
-  intro i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simpa only [Fin.append_left] using hf j
-  · simpa only [Fin.append_right] using hg j
-
-theorem update [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ} (i : ι)
-    (hf : Bank env f) (hg : Scalar env g) :
-    Bank env (fun x => Function.update (f x) i (g x)) := by
-  intro j
-  by_cases same : j = i
-  · subst j
-    simpa only [Function.update_self] using hg
-  · simpa only [Function.update_of_ne same] using hf j
 
 /-- A single fixed native program writes the bank when its output words and interval fit. -/
 theorem writer_for_outputs {r : ℕ} {f : α → Fin r → ℕ} (h : Bank env f) :
