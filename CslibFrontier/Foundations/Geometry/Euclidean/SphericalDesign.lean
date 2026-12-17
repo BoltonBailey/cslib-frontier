@@ -49,6 +49,9 @@ harmonic polynomial `P` of degree `1 ≤ m ≤ t` has vanishing sum `∑ v ∈ X
   nonempty subset on a positive-radius sphere is a `0`-design.
 * `Cslib.ForMathlib.SphericalDesign.isSphericalDesign_image_smul_iff`: nonzero scalar rescaling
   invariance of `IsSphericalDesign`.
+* `Cslib.ForMathlib.SphericalDesign.isSphericalDesign_of_even_zonalMoments`: constant-agnostic
+  backward zonal-moment criterion (`0` for odd degrees `1 ≤ m ≤ t` and `c m * ‖u‖^m` for even
+  degrees).
 * `Cslib.ForMathlib.SphericalDesign.isSphericalDesign_iff_zonalMoments`: bidirectional equivalence
   between `IsSphericalDesign X t` and isotropic moments `∑ v ∈ X, ⟪u, v⟫^m =
   sphericalZonalCoeff d m r * |X| * ‖u‖^m` for all `m ≤ t`, proved via explicit harmonic zonal
@@ -222,33 +225,35 @@ private theorem constantCoeff_diffOp_linearFormPoly_pow {d m : ℕ} (u : Euclide
       Nat.factorial_succ, Nat.cast_mul]
     ring
 
-private theorem isSphericalDesign_of_zonalMoments {d t : ℕ}
+/-- Any finite nonempty configuration `X` on a positive-radius sphere whose odd zonal moments up to
+degree `t` vanish and whose even zonal moments up to degree `t` have the isotropic form
+`c m * ‖u‖ ^ m` (with `c m` independent of `u`) is a spherical `t`-design. -/
+theorem isSphericalDesign_of_even_zonalMoments {d t : ℕ}
     {X : Finset (EuclideanSpace ℝ (Fin d))}
-    (hne : X.Nonempty) (r : ℝ) (hr : 0 < r) (hsph : ∀ v ∈ X, ‖v‖ = r)
-    (hmom : ∀ m : ℕ, m ≤ t → ∀ u : EuclideanSpace ℝ (Fin d),
-      ∑ v ∈ X, inner ℝ u v ^ m = sphericalZonalCoeff d m r * X.card * ‖u‖ ^ m) :
+    (hne : X.Nonempty) {r : ℝ} (hr : 0 < r) (hsph : ∀ v ∈ X, ‖v‖ = r) (c : ℕ → ℝ)
+    (hmom : ∀ m : ℕ, 1 ≤ m → m ≤ t → ∀ u : EuclideanSpace ℝ (Fin d),
+      ∑ v ∈ X, inner ℝ u v ^ m = if Even m then c m * ‖u‖ ^ m else 0) :
     IsSphericalDesign X t := by
   refine ⟨hne, ⟨r, hr, hsph⟩, fun m hm1 hmt P hP hharm => ?_⟩
   have hpoly : (∑ v ∈ X, linearFormPoly v ^ m) =
-      if Even m then C (sphericalZonalCoeff d m r * X.card) * sqNormPoly d ^ (m / 2) else 0 := by
+      if Even m then C (c m) * sqNormPoly d ^ (m / 2) else 0 := by
     refine MvPolynomial.funext fun u => ?_
     let u' : EuclideanSpace ℝ (Fin d) := WithLp.toLp 2 u
     have hu' : u'.ofLp = u := rfl
     rw [map_sum, Finset.sum_congr rfl fun v _ => by
       rw [map_pow, ← hu', eval_linearFormPoly, real_inner_comm]]
-    rw [hmom m hmt u']
+    rw [hmom m hm1 hmt u']
     split_ifs with hev
     · rcases hev with ⟨k, rfl⟩
       rw [map_mul, eval_C, map_pow, ← hu', eval_sqNormPoly,
         show (k + k) / 2 = k by omega, show k + k = 2 * k by omega, ← pow_mul]
-    · simp only [sphericalZonalCoeff, hev, ↓reduceIte, zero_mul, map_zero]
+    · simp only [map_zero]
   have hap := congrArg (fun R => constantCoeff (diffOp R P)) hpoly
   simp only [map_sum, LinearMap.sum_apply] at hap
   rw [Finset.sum_congr rfl fun v _ => constantCoeff_diffOp_linearFormPoly_pow v hP,
     ← Finset.mul_sum] at hap
   have hrhs : constantCoeff (diffOp
-      (if Even m then C (sphericalZonalCoeff d m r * X.card) * sqNormPoly d ^ (m / 2) else 0) P) =
-      0 := by
+      (if Even m then C (c m) * sqNormPoly d ^ (m / 2) else 0) P) = 0 := by
     split_ifs with hev
     · rcases hev with ⟨k, rfl⟩
       have hk1 : 1 ≤ (k + k) / 2 := by omega
@@ -748,7 +753,10 @@ theorem isSphericalDesign_iff_zonalMoments {d t : ℕ}
       ∀ m : ℕ, m ≤ t → ∀ u : EuclideanSpace ℝ (Fin d),
         ∑ v ∈ X, inner ℝ u v ^ m = sphericalZonalCoeff d m r * X.card * ‖u‖ ^ m :=
   ⟨fun hX => zonalMoments_of_isSphericalDesign hX hr hsph,
-   fun hmom => isSphericalDesign_of_zonalMoments hne r hr hsph hmom⟩
+   fun hmom => isSphericalDesign_of_even_zonalMoments hne hr hsph
+     (fun m => sphericalZonalCoeff d m r * X.card) fun m _ hmt u => by
+       rw [hmom m hmt u]
+       by_cases hev : Even m <;> simp [sphericalZonalCoeff, hev]⟩
 
 end MainEquivalence
 
