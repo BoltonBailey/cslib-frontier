@@ -71,8 +71,10 @@ depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded 
 * `Cslib.Circuits.Formula.FanInAtMost`: every operation node has arity at most `r`.
 * `Cslib.Circuits.Formula.cost`: the sum of operation weights, with input leaves free.
 * `Cslib.Circuits.Formula.depthWith`: the depth when each operation costs a given number of levels.
-* `Cslib.Circuits.Formula.minDepthWith`: the least depth with costs of a formula computing a
-  function, in `ℕ∞`.
+* `Cslib.Circuits.Formula.minCostWith`, `Cslib.Circuits.Formula.minSizeWith`,
+  `Cslib.Circuits.Formula.minLeafSize`, `Cslib.Circuits.Formula.minDepthWith`: the least
+  measure, weighted operation-node size, input-leaf size, and weighted depth of a formula
+  computing a function, in `ℕ∞` (`⊤` when no formula computes the function).
 * `Cslib.Circuits.Formula.gate₂`, `Cslib.Circuits.Formula.balanced`: an operation of arity two
   applied to two formulas, and the balanced tree of such an operation over a list of formulas.
 * `Cslib.Circuits.Formula.bind`: substitution of formulas for the inputs; `Formula.rename`
@@ -83,9 +85,12 @@ depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded 
 ## Main results
 
 * `Cslib.Circuits.Formula.map_eval`: evaluation commutes with homomorphisms.
-* `Cslib.Circuits.Formula.minDepthWith_le`, `Cslib.Circuits.Formula.le_minDepthWith_iff`,
-  `Cslib.Circuits.Formula.exists_depthWith_eq_minDepthWith`: upper and lower bounds on the least
-  depth, which is attained when some formula computes the function.
+* `Cslib.Circuits.Formula.minCostWith_le_of_computes`, `Cslib.Circuits.Formula.le_minCostWith_iff`,
+  `Cslib.Circuits.Formula.minCostWith_eq_top_iff`,
+  `Cslib.Circuits.Formula.exists_measure_eq_minCostWith`,
+  `Cslib.Circuits.Formula.natCast_toNat_minCostWith`: upper bounds, lower bounds, `⊤`
+  characterization, attainment, and witness-guarded `.toNat` bridge for `minCostWith` (and
+  specializations for `minSizeWith`, `minLeafSize`, and `minDepthWith`).
 * `Cslib.Circuits.Formula.leafSize_le_pow_depth`, `Cslib.Circuits.Formula.leafSize_le`: leaf size
   under bounded fan-in.
 * `Cslib.Circuits.Formula.leafSize_le_leafCount`,
@@ -630,43 +635,236 @@ theorem depthWith_balanced_le {cost : σ.Op → ℕ} (unit : Formula σ n) {l : 
 
 end Balanced
 
-/-! ### Least depth -/
+/-! ### Least cost, size, leaf size, and depth -/
 
-section MinDepthWith
+section MinCostWith
 
-variable {I : Interpretation σ U} {cost : σ.Op → ℕ} {f : (Fin n → U) → U}
+variable {I : Interpretation σ U} {measure : Formula σ n → ℕ} {weight : σ.Op → ℕ}
+  {cost : σ.Op → ℕ} {f : (Fin n → U) → U}
+
+variable (I measure) in
+/-- The least value of `measure` among all formulas computing `f` under `I`, or `⊤` if no formula
+computes `f`. -/
+noncomputable def minCostWith (f : (Fin n → U) → U) : ℕ∞ :=
+  ⨅ F : {F : Formula σ n // F.Computes I f}, (measure F.val : ℕ∞)
+
+/-- The least cost is at most the cost of every formula computing the function. -/
+theorem minCostWith_le_of_computes {F : Formula σ n} (hF : F.Computes I f) :
+    minCostWith I measure f ≤ measure F :=
+  iInf_le_of_le ⟨F, hF⟩ le_rfl
+
+scoped grind_pattern minCostWith_le_of_computes => minCostWith I measure f, F.Computes I f
+
+/-- Lower bounds on the least cost are lower bounds on the cost of every formula computing the
+function, including when there is none (`minCostWith I measure f = ⊤`). -/
+theorem le_minCostWith_iff {k : ℕ∞} :
+    k ≤ minCostWith I measure f ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ measure F := by
+  simp only [minCostWith, le_iInf_iff, Subtype.forall]
+
+/-- The least cost is finite exactly when some formula computes the function. -/
+theorem minCostWith_ne_top_iff :
+    minCostWith I measure f ≠ ⊤ ↔ ∃ F : Formula σ n, F.Computes I f := by
+  rw [minCostWith, ENat.iInf_natCast_ne_top, nonempty_subtype]
+
+/-- The least cost is `⊤` exactly when no formula computes the function. -/
+theorem minCostWith_eq_top_iff :
+    minCostWith I measure f = ⊤ ↔ ¬ ∃ F : Formula σ n, F.Computes I f := by
+  rw [← not_iff_not, not_not]
+  exact minCostWith_ne_top_iff
+
+/-- A pointwise smaller measure yields a smaller least cost. -/
+theorem minCostWith_mono {measure₁ measure₂ : Formula σ n → ℕ}
+    (h : ∀ F : Formula σ n, measure₁ F ≤ measure₂ F) :
+    minCostWith I measure₁ f ≤ minCostWith I measure₂ f :=
+  le_minCostWith_iff.2 fun F hF =>
+    (minCostWith_le_of_computes hF).trans (by exact_mod_cast h F)
+
+/-- When some formula computes the function, the least cost is attained. -/
+theorem exists_measure_eq_minCostWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ∃ F : Formula σ n, F.Computes I f ∧ (measure F : ℕ∞) = minCostWith I measure f := by
+  have : Nonempty {F : Formula σ n // F.Computes I f} := nonempty_subtype.2 h
+  obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
+    fun F : {F : Formula σ n // F.Computes I f} => (measure F.val : ℕ∞)
+  exact ⟨F, hF, hmin⟩
+
+/-- Given a witness that some formula computes `f`, casting `(minCostWith I measure f).toNat` back
+to `ℕ∞` recovers `minCostWith I measure f`. -/
+theorem natCast_toNat_minCostWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ((minCostWith I measure f).toNat : ℕ∞) = minCostWith I measure f :=
+  ENat.natCast_toNat (minCostWith_ne_top_iff.2 h)
+
+/-- Given a formula computing `f`, `(minCostWith I measure f).toNat` is at most `measure F`. -/
+theorem toNat_minCostWith_le_of_computes {F : Formula σ n} (hF : F.Computes I f) :
+    (minCostWith I measure f).toNat ≤ measure F := by
+  exact_mod_cast (natCast_toNat_minCostWith ⟨F, hF⟩).trans_le (minCostWith_le_of_computes hF)
+
+scoped grind_pattern toNat_minCostWith_le_of_computes =>
+  (minCostWith I measure f).toNat, F.Computes I f
+
+/-- Given a witness that some formula computes `f`, some formula attains
+`(minCostWith I measure f).toNat`. -/
+theorem exists_measure_eq_toNat_minCostWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ∃ F : Formula σ n, F.Computes I f ∧ measure F = (minCostWith I measure f).toNat := by
+  obtain ⟨F, hF, hmin⟩ := exists_measure_eq_minCostWith (measure := measure) h
+  exact ⟨F, hF, by exact_mod_cast hmin.trans (natCast_toNat_minCostWith h).symm⟩
+
+/-- Given a witness that some formula computes `f`, lower bounds on
+`(minCostWith I measure f).toNat` are lower bounds on every formula computing `f`. -/
+theorem le_toNat_minCostWith_iff (h : ∃ F : Formula σ n, F.Computes I f) {k : ℕ} :
+    k ≤ (minCostWith I measure f).toNat ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ measure F := by
+  rw [← ENat.natCast_le_natCast, natCast_toNat_minCostWith h, le_minCostWith_iff]
+  simp only [ENat.natCast_le_natCast]
+
+variable (I weight) in
+/-- The least operation-weighted size (`Formula.cost weight`) of a formula computing `f` under `I`,
+or `⊤` if no formula computes `f`. -/
+noncomputable def minSizeWith (f : (Fin n → U) → U) : ℕ∞ :=
+  minCostWith I (Formula.cost weight) f
+
+/-- `minSizeWith` is `minCostWith` for `Formula.cost`. -/
+@[scoped grind =]
+theorem minSizeWith_eq_minCostWith :
+    minSizeWith I weight f = minCostWith I (Formula.cost weight) f :=
+  rfl
+
+/-- The least weighted size is at most the weighted cost of every formula computing `f`. -/
+theorem minSizeWith_le {F : Formula σ n} (hF : F.Computes I f) :
+    minSizeWith I weight f ≤ F.cost weight :=
+  minCostWith_le_of_computes hF
+
+/-- Lower bounds on `minSizeWith` are lower bounds on the weighted cost of every formula computing
+`f`, including when there is none. -/
+theorem le_minSizeWith_iff {k : ℕ∞} :
+    k ≤ minSizeWith I weight f ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ F.cost weight :=
+  le_minCostWith_iff
+
+/-- The least weighted size is finite exactly when some formula computes the function. -/
+theorem minSizeWith_ne_top_iff :
+    minSizeWith I weight f ≠ ⊤ ↔ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_ne_top_iff
+
+/-- The least weighted size is `⊤` exactly when no formula computes the function. -/
+theorem minSizeWith_eq_top_iff :
+    minSizeWith I weight f = ⊤ ↔ ¬ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_eq_top_iff
+
+/-- When some formula computes the function, the least weighted size is attained. -/
+theorem exists_cost_eq_minSizeWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ∃ F : Formula σ n, F.Computes I f ∧ (F.cost weight : ℕ∞) = minSizeWith I weight f :=
+  exists_measure_eq_minCostWith h
+
+/-- Given a witness that some formula computes `f`, casting `(minSizeWith I weight f).toNat` back
+to `ℕ∞` recovers `minSizeWith I weight f`. -/
+theorem natCast_toNat_minSizeWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ((minSizeWith I weight f).toNat : ℕ∞) = minSizeWith I weight f :=
+  natCast_toNat_minCostWith h
+
+variable (I) in
+/-- The least input-leaf size (`Formula.leafSize`) of a formula computing `f` under `I`, or `⊤` if
+no formula computes `f`. -/
+noncomputable def minLeafSize (f : (Fin n → U) → U) : ℕ∞ :=
+  minCostWith I Formula.leafSize f
+
+/-- `minLeafSize` is `minCostWith` for `Formula.leafSize`. -/
+@[scoped grind =]
+theorem minLeafSize_eq_minCostWith :
+    minLeafSize I f = minCostWith I Formula.leafSize f :=
+  rfl
+
+/-- The least leaf size is at most the leaf size of every formula computing the function. -/
+theorem minLeafSize_le {F : Formula σ n} (hF : F.Computes I f) :
+    minLeafSize I f ≤ F.leafSize :=
+  minCostWith_le_of_computes hF
+
+/-- Lower bounds on `minLeafSize` are lower bounds on the leaf size of every formula computing the
+function, including when there is none. -/
+theorem le_minLeafSize_iff {k : ℕ∞} :
+    k ≤ minLeafSize I f ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ F.leafSize :=
+  le_minCostWith_iff
+
+/-- The least leaf size is finite exactly when some formula computes the function. -/
+theorem minLeafSize_ne_top_iff :
+    minLeafSize I f ≠ ⊤ ↔ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_ne_top_iff
+
+/-- The least leaf size is `⊤` exactly when no formula computes the function. -/
+theorem minLeafSize_eq_top_iff :
+    minLeafSize I f = ⊤ ↔ ¬ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_eq_top_iff
+
+/-- When some formula computes the function, the least leaf size is attained. -/
+theorem exists_leafSize_eq_minLeafSize (h : ∃ F : Formula σ n, F.Computes I f) :
+    ∃ F : Formula σ n, F.Computes I f ∧ (F.leafSize : ℕ∞) = minLeafSize I f :=
+  exists_measure_eq_minCostWith h
+
+/-- Given a witness that some formula computes `f`, casting `(minLeafSize I f).toNat` back to `ℕ∞`
+recovers `minLeafSize I f`. -/
+theorem natCast_toNat_minLeafSize (h : ∃ F : Formula σ n, F.Computes I f) :
+    ((minLeafSize I f).toNat : ℕ∞) = minLeafSize I f :=
+  natCast_toNat_minCostWith h
+
+/-- Given a formula computing `f`, `(minLeafSize I f).toNat` is at most `F.leafSize`. -/
+theorem toNat_minLeafSize_le {F : Formula σ n} (hF : F.Computes I f) :
+    (minLeafSize I f).toNat ≤ F.leafSize :=
+  toNat_minCostWith_le_of_computes hF
+
+/-- Given a witness that some formula computes `f`, some formula attains `(minLeafSize I f).toNat`.
+-/
+theorem exists_leafSize_eq_toNat_minLeafSize (h : ∃ F : Formula σ n, F.Computes I f) :
+    ∃ F : Formula σ n, F.Computes I f ∧ F.leafSize = (minLeafSize I f).toNat :=
+  exists_measure_eq_toNat_minCostWith h
+
+/-- Given a witness that some formula computes `f`, lower bounds on `(minLeafSize I f).toNat` are
+lower bounds on every formula computing `f`. -/
+theorem le_toNat_minLeafSize_iff (h : ∃ F : Formula σ n, F.Computes I f) {k : ℕ} :
+    k ≤ (minLeafSize I f).toNat ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ F.leafSize :=
+  le_toNat_minCostWith_iff h
 
 variable (I cost) in
 /-- The least depth with costs `cost` of a formula computing `f` under `I`, or `⊤` if no formula
 computes `f`. -/
 noncomputable def minDepthWith (f : (Fin n → U) → U) : ℕ∞ :=
-  ⨅ F : {F : Formula σ n // F.Computes I f}, (F.val.depthWith cost : ℕ∞)
+  minCostWith I (Formula.depthWith cost) f
+
+/-- `minDepthWith` is `minCostWith` for `Formula.depthWith`. -/
+@[scoped grind =]
+theorem minDepthWith_eq_minCostWith :
+    minDepthWith I cost f = minCostWith I (Formula.depthWith cost) f :=
+  rfl
 
 /-- The least depth is at most the depth of every formula computing the function. -/
 theorem minDepthWith_le {F : Formula σ n} (hF : F.Computes I f) :
     minDepthWith I cost f ≤ F.depthWith cost :=
-  iInf_le_of_le ⟨F, hF⟩ le_rfl
+  minCostWith_le_of_computes hF
 
 /-- Lower bounds on the least depth are lower bounds on the depth of every formula computing the
 function, including when there is none. -/
 theorem le_minDepthWith_iff {k : ℕ∞} :
-    k ≤ minDepthWith I cost f ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ F.depthWith cost := by
-  simp only [minDepthWith, le_iInf_iff, Subtype.forall]
+    k ≤ minDepthWith I cost f ↔ ∀ F : Formula σ n, F.Computes I f → k ≤ F.depthWith cost :=
+  le_minCostWith_iff
 
 /-- The least depth is finite exactly when some formula computes the function. -/
 theorem minDepthWith_ne_top_iff :
-    minDepthWith I cost f ≠ ⊤ ↔ ∃ F : Formula σ n, F.Computes I f := by
-  rw [minDepthWith, ENat.iInf_natCast_ne_top, nonempty_subtype]
+    minDepthWith I cost f ≠ ⊤ ↔ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_ne_top_iff
+
+/-- The least depth is `⊤` exactly when no formula computes the function. -/
+theorem minDepthWith_eq_top_iff :
+    minDepthWith I cost f = ⊤ ↔ ¬ ∃ F : Formula σ n, F.Computes I f :=
+  minCostWith_eq_top_iff
 
 /-- When some formula computes the function, the least depth is attained. -/
 theorem exists_depthWith_eq_minDepthWith (h : ∃ F : Formula σ n, F.Computes I f) :
-    ∃ F : Formula σ n, F.Computes I f ∧ (F.depthWith cost : ℕ∞) = minDepthWith I cost f := by
-  have : Nonempty {F : Formula σ n // F.Computes I f} := nonempty_subtype.2 h
-  obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
-    fun F : {F : Formula σ n // F.Computes I f} => (F.val.depthWith cost : ℕ∞)
-  exact ⟨F, hF, hmin⟩
+    ∃ F : Formula σ n, F.Computes I f ∧ (F.depthWith cost : ℕ∞) = minDepthWith I cost f :=
+  exists_measure_eq_minCostWith h
 
-end MinDepthWith
+/-- Given a witness that some formula computes `f`, casting `(minDepthWith I cost f).toNat` back to
+`ℕ∞` recovers `minDepthWith I cost f`. -/
+theorem natCast_toNat_minDepthWith (h : ∃ F : Formula σ n, F.Computes I f) :
+    ((minDepthWith I cost f).toNat : ℕ∞) = minDepthWith I cost f :=
+  natCast_toNat_minCostWith h
+
+end MinCostWith
 
 /-- A formula is synthesized with one gate for each operation node. -/
 theorem synthesis_eval (I : Interpretation σ U) (F : Formula σ n) :

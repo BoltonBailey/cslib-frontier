@@ -14,9 +14,9 @@ import Mathlib.Data.Nat.Prime.Basic
 /-!
 # Client tests for rectifier (`OR`) circuits, Brown's matrix, and Sergeev's complement separation
 
-Exercises the public module interface under ordinary imports. Domain checks ensure that
-natural-valued `orComplexity` rejects an infinite row or column type, while extended-natural
-`orDepthComplexity` remains available on those domains. Concrete finite examples cover:
+Exercises the public module interface under ordinary imports. Domain checks confirm that
+extended-natural `orComplexity` and `orDepthComplexity` both represent infeasible infinite-domain
+matrices by `⊤` (never collapsing to `0`). Concrete finite examples cover:
 
 1. **Disjoint-poles boundary (`idMatrix n`):** the `n × n` Boolean identity matrix is `2`-free of
    weight `n`, so `orComplexity (idMatrix n) = n` and `orDepthComplexity 1 (idMatrix n) = n`
@@ -37,13 +37,11 @@ namespace CslibFrontierTests.RectifierComplementSeparation
 
 open Finset Cslib Cslib.Circuits
 
--- Neither infinite matrix dimension may collapse the natural-valued minimum to zero.
-example : True := by
-  fail_if_success
-    have _ := orComplexity (fun (_ : ℕ) (_ : Fin 1) => false)
-  fail_if_success
-    have _ := orComplexity (fun (_ : Fin 1) (_ : ℕ) => false)
-  trivial
+-- Infinite matrix dimensions evaluate to `⊤` (no finite rectifier circuit exists), never `0`.
+example :
+    orComplexity (fun (_ : ℕ) (_ : Fin 1) => false) = ⊤ ∧
+    orComplexity (fun (_ : Fin 1) (_ : ℕ) => false) = ⊤ :=
+  ⟨orComplexity_eq_top_of_infinite_left _, orComplexity_eq_top_of_infinite_right _⟩
 
 -- The extended-natural API still represents infeasible infinite-domain problems by `⊤`.
 example : orDepthComplexity 0 (fun (_ : ℕ) (_ : Fin 1) => true) = ⊤ :=
@@ -87,7 +85,7 @@ example : orDepthComplexity 0 (idMatrix 1) = ⊤ ∧ 1 ≤ orComplexity (idMatri
   refine ⟨orDepthComplexity_zero_eq_top (i := 0) (j := 0) rfl, le_orComplexity fun _ C hC => ?_⟩
   obtain ⟨p⟩ := (hC 0 0).mp rfl
   obtain ⟨v, he, -⟩ := p.uncons (C.inp_ne_out 0 0)
-  exact card_pos.mpr ⟨(C.inp 0, v), he⟩
+  exact Nat.cast_le.mpr (card_pos.mpr ⟨(C.inp 0, v), he⟩)
 
 /-- Asymmetric `2 × 3` matrix with row `0 = [true, true, false]` and row `1 = [true, true, true]`:
 contains one `2 × 2` all-ones rectangle (`{0, 1} × {0, 1}`) and one `false` entry `(0, 2)`. -/
@@ -146,9 +144,9 @@ example : ¬ IsRectangleFreeMatrix (brownMatrix 3) 2 := by
 /-- Concrete instantiation of Sergeev's Theorem 1(ii) at `p = 3` (`n = C(27, 2) = 351`). -/
 example :
     orDepthComplexity 3 (sergeevComplementMatrix 3) ≤ (2457 : ℕ) ∧
-    orComplexity (sergeevComplementMatrix 3) ≤ 2457 ∧
+    orComplexity (sergeevComplementMatrix 3) ≤ (2457 : ℕ) ∧
     IsRectangleFreeMatrix ((sergeevComplementMatrix 3).map (! ·)) 2 ∧
-    351 ^ 4 ≤ 2 ^ 23 * orComplexity ((sergeevComplementMatrix 3).map (! ·)) ^ 3 :=
+    (351 ^ 4 : ℕ) ≤ (2 ^ 23 : ℕ) * orComplexity ((sergeevComplementMatrix 3).map (! ·)) ^ 3 :=
   ⟨orDepthComplexity_three_sergeevComplementMatrix_le (p := 3) rfl,
     orComplexity_sergeevComplementMatrix_le (p := 3) rfl,
     isRectangleFreeMatrix_compl_sergeevComplementMatrix (p := 3) rfl,

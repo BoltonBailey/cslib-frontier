@@ -373,10 +373,11 @@ theorem partialFormulaDepth_le_agreement_two (f : BitString n → Option Bool) :
     rcases Nat.le_one_iff_eq_zero_or_eq_one.1 h with h0 | h1
     · rw [partialFormulaDepth_eq_zero_of_isEmpty
         (by cases b <;> [right; left] <;> exact Fintype.card_eq_zero_iff.1 h0)]
-      exact Nat.zero_le _
+      exact bot_le
     · obtain ⟨⟨v, hv⟩, huniq⟩ := Fintype.card_eq_one_iff.1 h1
       refine (partialFormulaDepth_le (F := negIf (!b) (minterm v)) fun x c hx => ?_).trans
-        ((depthWith_negIf (!b) (minterm v)).le.trans (depthWith_minterm_le v))
+        (ENat.natCast_le_natCast.2
+          ((depthWith_negIf (!b) (minterm v)).le.trans (depthWith_minterm_le v)))
       rw [eval_negIf, eval_minterm]
       rcases eq_or_ne c b with rfl | hcb
       · have hxv : x = v := congrArg Subtype.val (huniq ⟨x, hx⟩)
@@ -387,25 +388,33 @@ theorem partialFormulaDepth_le_agreement_two (f : BitString n → Option Bool) :
   · by_cases hF : 2 ≤ Fintype.card {x // f x = some false}
     · obtain ⟨H, hH, hd⟩ := exists_computesPartial_depthWith_eq (agreement 2 f)
       obtain ⟨G, hG, hGd, -⟩ := exists_computesPartial_of_agreement_two hT hF hH
-      exact (partialFormulaDepth_le hG).trans (hd ▸ hGd)
-    · exact (hle1 false (by omega)).trans (by omega)
-  · exact (hle1 true (by omega)).trans (by omega)
+      calc partialFormulaDepth f ≤ (G.depthWith binaryCost : ℕ∞) := partialFormulaDepth_le hG
+        _ ≤ ((H.depthWith binaryCost + Nat.clog 2 n + 1 : ℕ) : ℕ∞) := ENat.natCast_le_natCast.2 hGd
+        _ = partialFormulaDepth (agreement 2 f) + Nat.clog 2 n + 1 := by
+          push_cast
+          rw [hd]
+    · exact (hle1 false (by omega)).trans (le_trans le_add_self le_self_add)
+  · exact (hle1 true (by omega)).trans (le_trans le_add_self le_self_add)
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Theorem 1.5, size.** If `|f⁻¹(0)|, |f⁻¹(1)| ≥ 2`,
 then `L(f) ≤ 2 n L(Agr₂(f))`. -/
 theorem partialFormulaSize_le_agreement_two
     (hT : 2 ≤ Fintype.card {x // f x = some true}) (hF : 2 ≤ Fintype.card {x // f x = some false}) :
-    partialFormulaSize f ≤ 2 * n * partialFormulaSize (agreement 2 f) := by
+    partialFormulaSize f ≤ (2 * n : ℕ) * partialFormulaSize (agreement 2 f) := by
   obtain ⟨H, hH, hL⟩ := exists_computesPartial_leafSize_eq (agreement 2 f)
   obtain ⟨G, hG, -, hGL⟩ := exists_computesPartial_of_agreement_two hT hF hH
-  exact (partialFormulaSize_le hG).trans (hL ▸ hGL)
+  calc partialFormulaSize f ≤ (G.leafSize : ℕ∞) := partialFormulaSize_le hG
+    _ ≤ ((2 * n * H.leafSize : ℕ) : ℕ∞) := ENat.natCast_le_natCast.2 hGL
+    _ = (2 * n : ℕ) * partialFormulaSize (agreement 2 f) := by
+      rw [Nat.cast_mul, hL]
 
 /-- Non-vacuity witness at `n = 2`: the first-bit function has two inputs on each side, giving
 `L(f) ≤ 4 · L(Agr₂(f))`. -/
 private example :
     let f : BitString 2 → Option Bool := fun x => some (x 0)
-    partialFormulaSize f ≤ 4 * partialFormulaSize (agreement 2 f) :=
-  partialFormulaSize_le_agreement_two (by decide) (by decide)
+    partialFormulaSize f ≤ 4 * partialFormulaSize (agreement 2 f) := by
+  simpa using partialFormulaSize_le_agreement_two (f := fun x : BitString 2 => some (x 0))
+    (by decide) (by decide)
 
 end Boolean
 

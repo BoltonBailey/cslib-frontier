@@ -505,29 +505,31 @@ theorem exists_computes_b2_depthWith_eq (f : BooleanFunction n) :
     (exists_b2Formula_computes f)
   exact ⟨F, hF, by exact_mod_cast hd.trans (natCast_b2FormulaDepth f).symm⟩
 
-/-- Least leaf size of a `B₂` formula computing `f`. -/
+/-- Least leaf size of a `B₂` formula computing `f`, extracted from the canonical `ℕ∞` infimum
+`Formula.minLeafSize` (which is finite by `exists_b2Formula_computes`). -/
 noncomputable def b2FormulaSize (f : BooleanFunction n) : ℕ :=
-  sInf {L | ∃ F : Formula (fullSignature 2 Bool) n,
-    F.Computes fullInterpretation f ∧ F.leafSize = L}
+  (Formula.minLeafSize (fullInterpretation (k := 2)) f).toNat
+
+/-- Casting `b2FormulaSize f` to `ℕ∞` recovers `Formula.minLeafSize fullInterpretation f`. -/
+@[simp, scoped grind =]
+theorem natCast_b2FormulaSize (f : BooleanFunction n) :
+    (b2FormulaSize f : ℕ∞) = Formula.minLeafSize (fullInterpretation (k := 2)) f :=
+  Formula.natCast_toNat_minLeafSize (exists_b2Formula_computes f)
 
 theorem b2FormulaSize_le {f : BooleanFunction n} {F : Formula (fullSignature 2 Bool) n}
     (hF : F.Computes fullInterpretation f) :
     b2FormulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+  Formula.toNat_minLeafSize_le hF
 
 theorem exists_computes_b2_leafSize_eq (f : BooleanFunction n) :
     ∃ F : Formula (fullSignature 2 Bool) n,
-      F.Computes fullInterpretation f ∧ F.leafSize = b2FormulaSize f := by
-  obtain ⟨F, hF⟩ := exists_b2Formula_computes f
-  exact Nat.sInf_mem (s := {L | ∃ F : Formula (fullSignature 2 Bool) n,
-    F.Computes fullInterpretation f ∧ F.leafSize = L}) ⟨_, F, hF, rfl⟩
+      F.Computes fullInterpretation f ∧ F.leafSize = b2FormulaSize f :=
+  Formula.exists_leafSize_eq_toNat_minLeafSize (exists_b2Formula_computes f)
 
 theorem le_b2FormulaSize_iff {f : BooleanFunction n} {k : ℕ} :
     k ≤ b2FormulaSize f ↔
       ∀ F : Formula (fullSignature 2 Bool) n, F.Computes fullInterpretation f → k ≤ F.leafSize :=
-  ⟨fun h _ hF => h.trans (b2FormulaSize_le hF), fun h => by
-    obtain ⟨F, hF, hL⟩ := exists_computes_b2_leafSize_eq f
-    exact hL ▸ h F hF⟩
+  Formula.le_toNat_minLeafSize_iff (exists_b2Formula_computes f)
 
 /-- `B₂` formula depth is at most De Morgan formula depth. -/
 theorem b2FormulaDepth_le_formulaDepth (f : BooleanFunction n) :

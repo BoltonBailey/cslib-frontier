@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
 import CslibFrontier.Computability.Circuit.Boolean.Formula.TalAndreev
+import CslibFrontier.Computability.Circuit.Boolean.PartialKarchmerWigderson
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import Mathlib.Tactic.NormNum
 
@@ -206,5 +207,33 @@ example :
         norm_num)
     norm_num at h
     omega
+
+/-! ### Canonical `ℕ∞` infima, contradictory partial relations, and `.toNat` bridges -/
+
+/-- Canonical `ℕ∞` boundary checks:
+1. Overlapping sets `X ∩ Y ≠ ∅` evaluate to `⊤` under both `sepFormulaDepth` and `sepFormulaSize`
+   (and agree with `Protocol.ecomplexity DiffersAt X Y = ⊤`).
+2. `partialFormulaDepth` and `partialFormulaSize` agree with `formulaDepth` and `formulaSize` on
+   total functions, and `natCast_formulaSize` / `natCast_b2FormulaSize` agree with
+   `Formula.minLeafSize`. -/
+example :
+    let X : Set (BitString 1) := {![false]}
+    let Y : Set (BitString 1) := {![false]}
+    sepFormulaDepth X Y = ⊤ ∧
+    sepFormulaSize X Y = ⊤ ∧
+    sepFormulaDepth X Y =
+      Cslib.Communication.Protocol.ecomplexity Cslib.Communication.DiffersAt X Y ∧
+    (formulaSize (parity 2) : ℕ∞) = Formula.minLeafSize Boolean.interpretation (parity 2) ∧
+    (b2FormulaSize (parity 2) : ℕ∞) = Formula.minLeafSize (fullInterpretation (k := 2)) (parity 2) ∧
+    partialFormulaSize (fun x => some (parity 2 x)) = formulaSize (parity 2) ∧
+    partialFormulaDepth (fun x => some (parity 2 x)) = formulaDepth (parity 2) := by
+  intro X Y
+  have hoverlap : ¬ Disjoint X Y := fun h =>
+    Set.disjoint_left.1 h (Set.mem_singleton (![false] : BitString 1))
+      (Set.mem_singleton (![false] : BitString 1))
+  exact ⟨sepFormulaDepth_eq_top_iff.2 hoverlap, sepFormulaSize_eq_top_iff.2 hoverlap,
+    sepFormulaDepth_eq_ecomplexity X Y, natCast_formulaSize (parity 2),
+    natCast_b2FormulaSize (parity 2), partialFormulaSize_some (parity 2),
+    partialFormulaDepth_some (parity 2)⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Formula.Bounds

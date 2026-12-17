@@ -51,12 +51,20 @@ example :
     krichevskiiBound_of_one_le (by decide : 1 ≤ 16)]
   norm_cast
 
-/-- Non-monotone boundary check: negation has `eformulaSize = ⊤` (not `0`). -/
-example : eformulaSize (fun x : BitString 1 => !(x 0)) = ⊤ := by
-  by_contra hne
-  have hmono : Monotone (fun x : BitString 1 => !(x 0)) := eformulaSize_ne_top_iff.1 hne
-  have hle : (![false] : BitString 1) ≤ ![true] := fun i => by fin_cases i; decide
-  exact absurd (hmono hle) (by decide)
+/-- Non-monotone boundary check: negation evaluates to `⊤` (never `0`) under canonical
+`Formula.minLeafSize`, `Formula.minSizeWith`, `Formula.minCostWith`, and `eformulaSize`. -/
+example :
+    eformulaSize (fun x : BitString 1 => !(x 0)) = ⊤ ∧
+    Formula.minLeafSize interpretation (fun x : BitString 1 => !(x 0)) = ⊤ ∧
+    Formula.minSizeWith interpretation (fun _ => 1) (fun x : BitString 1 => !(x 0)) = ⊤ ∧
+    Formula.minCostWith interpretation Formula.leafSize (fun x : BitString 1 => !(x 0)) = ⊤ := by
+  have hnot : ¬ ∃ F : Formula signature 1, F.Computes interpretation (fun x => !(x 0)) := by
+    rw [exists_computes_iff_monotone]
+    intro hmono
+    have hle : (![false] : BitString 1) ≤ ![true] := fun i => by fin_cases i; decide
+    exact absurd (hmono hle) (by decide)
+  exact ⟨Formula.minLeafSize_eq_top_iff.2 hnot, Formula.minLeafSize_eq_top_iff.2 hnot,
+    Formula.minSizeWith_eq_top_iff.2 hnot, Formula.minCostWith_eq_top_iff.2 hnot⟩
 
 /-- `th2Formula 3` has `5` leaves and agrees with `threshold 3 2` on concrete `BitString 3`
 inputs of weight `1` and `2`. -/

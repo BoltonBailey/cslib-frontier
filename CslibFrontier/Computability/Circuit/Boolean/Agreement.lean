@@ -128,11 +128,11 @@ theorem ecomplexity_kwRelation_agreement [NeZero k] (f : BitString n → Option 
 
 /-- **Remark 3.5 with the Karchmer–Wigderson theorem**: the formula depth of `Agr_k(f)` is the
 communication complexity of the one-out-of-`k` problem of the Karchmer–Wigderson game of `f`. -/
-theorem natCast_partialFormulaDepth_agreement [NeZero n] [NeZero k]
+theorem partialFormulaDepth_agreement [NeZero n] [NeZero k]
     (f : BitString n → Option Bool) :
-    (partialFormulaDepth (agreement k f) : ℕ∞) =
+    partialFormulaDepth (agreement k f) =
       Protocol.ecomplexity (OneOut.Relation (k := k) (kwRelation f)) Set.univ Set.univ := by
-  rw [natCast_partialFormulaDepth_eq_ecomplexity, ecomplexity_kwRelation_agreement]
+  rw [partialFormulaDepth_eq_ecomplexity, ecomplexity_kwRelation_agreement]
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.3, upper bound.** For `k, n ≥ 1`,
 `D(Agr_k(f)) ≤ D(f)`. The source applies a formula for `f` to the first block; here the same
@@ -140,9 +140,8 @@ step is `OneOut.ecomplexity_le`, which runs a protocol for the game of `f` on th
 coordinate, under Remark 3.5 and the Karchmer–Wigderson theorem. -/
 theorem partialFormulaDepth_agreement_le [NeZero n] [NeZero k] (f : BitString n → Option Bool) :
     partialFormulaDepth (agreement k f) ≤ partialFormulaDepth f := by
-  have h := OneOut.ecomplexity_le (kwRelation f) (0 : Fin k)
-  rw [← natCast_partialFormulaDepth_eq_ecomplexity, ← natCast_partialFormulaDepth_agreement] at h
-  exact_mod_cast h
+  rw [partialFormulaDepth_agreement, partialFormulaDepth_eq_ecomplexity]
+  exact OneOut.ecomplexity_le (kwRelation f) (0 : Fin k)
 
 /-- `f⁻¹(b)` has at most `2ⁿ` elements. -/
 private theorem card_preimage_le (b : Bool) :
@@ -156,30 +155,24 @@ not needed. -/
 theorem partialFormulaDepth_le_max_agreement [NeZero n] [NeZero k]
     (f : BitString n → Option Bool) :
     partialFormulaDepth f ≤ max (partialFormulaDepth (agreement k f)) (Nat.clog 2 n) +
-      (18 * Nat.clog 2 k + 3 * Nat.clog 2 (n + 1) + 3) := by
+      (18 * Nat.clog 2 k + 3 * Nat.clog 2 (n + 1) + 3 : ℕ) := by
   rcases isEmpty_or_nonempty {x // f x = some true} with hA | hA
   · simp [partialFormulaDepth_eq_zero_of_isEmpty (.inl hA)]
   rcases isEmpty_or_nonempty {y // f y = some false} with hB | hB
   · simp [partialFormulaDepth_eq_zero_of_isEmpty (.inr hB)]
   have h := OneOut.ecomplexity_le_oneOut (k := k) (R := kwRelation f) kwRelation_total
     (card_preimage_le true) (card_preimage_le false)
-  rw [← natCast_partialFormulaDepth_eq_ecomplexity, ← natCast_partialFormulaDepth_agreement,
-    Fintype.card_fin] at h
-  have hmax : ((max (partialFormulaDepth (agreement k f)) (Nat.clog 2 n) : ℕ) : ℕ∞) =
-      max (partialFormulaDepth (agreement k f) : ℕ∞) (Nat.clog 2 n : ℕ) :=
-    Monotone.map_max fun _ _ h => Nat.cast_le.mpr h
-  rw [← hmax] at h
-  exact_mod_cast h
+  simpa only [← partialFormulaDepth_eq_ecomplexity, ← partialFormulaDepth_agreement,
+    Fintype.card_fin] using h
 
 /-- The Karchmer–Wigderson game on one bit is solved by naming its only coordinate. -/
 private theorem partialFormulaDepth_one (f : BitString 1 → Option Bool) :
     partialFormulaDepth f = 0 := by
-  have h : (partialFormulaDepth f : ℕ∞) ≤ (0 : ℕ) := by
-    rw [natCast_partialFormulaDepth_eq_ecomplexity]
-    exact Protocol.ecomplexity_le_iff.mpr ⟨.output 0, fun x _ y _ => by
-      obtain ⟨i, hi⟩ := kwRelation_total x y
-      simpa only [Protocol.run_output, Fin.eq_zero i] using hi, le_rfl⟩
-  exact Nat.eq_zero_of_le_zero (by exact_mod_cast h)
+  refine le_antisymm ?_ bot_le
+  rw [partialFormulaDepth_eq_ecomplexity]
+  exact Protocol.ecomplexity_le_iff.mpr ⟨.output 0, fun x _ y _ => by
+    obtain ⟨i, hi⟩ := kwRelation_total x y
+    simpa only [Protocol.run_output, Fin.eq_zero i] using hi, le_rfl⟩
 
 /-- The logarithmic term used for both formula-depth lower bounds, at widths `n ≥ 2`. -/
 private theorem formulaDepth_log_loss_le (hn : 2 ≤ n) :
@@ -193,13 +186,19 @@ private theorem formulaDepth_log_loss_le (hn : 2 ≤ n) :
 `k, n ≥ 1`, `D(f) ≤ D(Agr_k(f)) + 18 ⌈log₂ k⌉ + 11 ⌊log₂ n⌋`. -/
 theorem partialFormulaDepth_le_agreement [NeZero n] [NeZero k] (f : BitString n → Option Bool) :
     partialFormulaDepth f ≤
-      partialFormulaDepth (agreement k f) + 18 * Nat.clog 2 k + 11 * Nat.log 2 n := by
+      partialFormulaDepth (agreement k f) + (18 * Nat.clog 2 k + 11 * Nat.log 2 n : ℕ) := by
   by_cases hn : n = 1
   · subst n
     simp [partialFormulaDepth_one]
   · have h := partialFormulaDepth_le_max_agreement (k := k) f
     have hloss := formulaDepth_log_loss_le (n := n) (by have := NeZero.pos n; omega)
-    omega
+    refine h.trans ?_
+    have hmax : max (partialFormulaDepth (agreement k f)) (Nat.clog 2 n) ≤
+        partialFormulaDepth (agreement k f) + Nat.clog 2 n :=
+      max_le le_self_add le_add_self
+    refine (add_le_add hmax le_rfl).trans ?_
+    rw [add_assoc, ← Nat.cast_add]
+    exact add_le_add le_rfl (ENat.natCast_le_natCast.2 (by omega))
 
 /-- **[ChukhinKulikovMihajlinSmal2026], Corollary 1.4, formula depth.** For `n ≥ 1` and
 `1 ≤ k ≤ min {|f⁻¹(0)|, |f⁻¹(1)|}`, `D(f) ≤ 19 · D(Agr_k(f)) + 11 ⌊log₂ n⌋`.
@@ -208,7 +207,7 @@ theorem partialFormulaDepth_le_mul [NeZero n] [NeZero k] (f : BitString n → Op
     (hA : k ≤ Fintype.card {x // f x = some true})
     (hB : k ≤ Fintype.card {y // f y = some false}) :
     partialFormulaDepth f ≤
-      19 * partialFormulaDepth (agreement k f) + 11 * Nat.log 2 n := by
+      19 * partialFormulaDepth (agreement k f) + (11 * Nat.log 2 n : ℕ) := by
   by_cases hn : n = 1
   · subst n
     simp [partialFormulaDepth_one]
@@ -217,12 +216,10 @@ theorem partialFormulaDepth_le_mul [NeZero n] [NeZero k] (f : BitString n → Op
   have : Nonempty {y // f y = some false} := Fintype.card_pos_iff.mp (hk.trans_le hB)
   have h := OneOut.ecomplexity_le_mul_oneOut (k := k) (R := kwRelation f) kwRelation_total
     (card_preimage_le true) (card_preimage_le false) hA hB
-  rw [← natCast_partialFormulaDepth_eq_ecomplexity, ← natCast_partialFormulaDepth_agreement,
+  rw [← partialFormulaDepth_eq_ecomplexity, ← partialFormulaDepth_agreement,
     Fintype.card_fin] at h
-  have h' : partialFormulaDepth f ≤ 19 * partialFormulaDepth (agreement k f) +
-      (Nat.clog 2 n + 3 * Nat.clog 2 (n + 1) + 3) := by exact_mod_cast h
-  have hloss := formulaDepth_log_loss_le (n := n) (by have := NeZero.pos n; omega)
-  omega
+  exact h.trans (add_le_add le_rfl (ENat.natCast_le_natCast.2
+    (formulaDepth_log_loss_le (n := n) (by have := NeZero.pos n; omega))))
 
 /-- Two distinct strings with first bit `1` form a valid input of the agreement function. -/
 private example : agreement 2 (fun x : BitString 2 => some (x 0))

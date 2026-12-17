@@ -409,11 +409,14 @@ theorem orDepthComplexity_three_compl_twoRectMatrix_le_seven_mul [Fintype α]
 theorem pow_four_boolMatrixWeight_le_eight_mul_orComplexity_twoRectMatrix [Fintype α]
     {A : Matrix α α Bool} {k : ℕ} (hA : IsRectangleFreeMatrix A k)
     (hdense : 4 * Fintype.card α ^ 3 ≤ boolMatrixWeight A ^ 2) :
-    boolMatrixWeight A ^ 4 ≤ 8 * (k * Fintype.card α) ^ 4 * orComplexity (twoRectMatrix A) := by
-  have hB : boolMatrixWeight (twoRectMatrix A) ≤
-      ((k - 1).choose 2) ^ 2 * orComplexity (twoRectMatrix A) := by
+    (boolMatrixWeight A ^ 4 : ℕ) ≤
+      (8 * (k * Fintype.card α) ^ 4 : ℕ) * orComplexity (twoRectMatrix A) := by
+  obtain ⟨_, C, hC, hs⟩ := exists_computes_size_eq_orComplexity (twoRectMatrix A)
+  rw [← hs, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
+  have hB : boolMatrixWeight (twoRectMatrix A) ≤ ((k - 1).choose 2) ^ 2 * C.size := by
     simpa only [Nat.add_sub_cancel] using
-      boolMatrixWeight_le_sq_pred_mul_orComplexity hA.twoRectMatrix
+      hC.boolMatrixWeight_le_sq_pred_mul_size hA.twoRectMatrix
   have hch2 : 2 * (k - 1).choose 2 ≤ k ^ 2 := by
     rw [Nat.two_mul_choose_two]
     calc (k - 1) * (k - 1 - 1) ≤ (k - 1) * (k - 1) :=
@@ -427,12 +430,11 @@ theorem pow_four_boolMatrixWeight_le_eight_mul_orComplexity_twoRectMatrix [Finty
   calc boolMatrixWeight A ^ 4
       ≤ 32 * Fintype.card α ^ 4 * boolMatrixWeight (twoRectMatrix A) :=
         pow_four_boolMatrixWeight_le_mul_boolMatrixWeight_twoRectMatrix A hdense
-    _ ≤ 32 * Fintype.card α ^ 4 * (((k - 1).choose 2) ^ 2 * orComplexity (twoRectMatrix A)) :=
+    _ ≤ 32 * Fintype.card α ^ 4 * (((k - 1).choose 2) ^ 2 * C.size) :=
         Nat.mul_le_mul_left _ hB
-    _ = 8 * (4 * ((k - 1).choose 2) ^ 2) * Fintype.card α ^ 4 *
-          orComplexity (twoRectMatrix A) := by ring
-    _ ≤ 8 * k ^ 4 * Fintype.card α ^ 4 * orComplexity (twoRectMatrix A) := by gcongr
-    _ = 8 * (k * Fintype.card α) ^ 4 * orComplexity (twoRectMatrix A) := by ring
+    _ = 8 * (4 * ((k - 1).choose 2) ^ 2) * Fintype.card α ^ 4 * C.size := by ring
+    _ ≤ 8 * k ^ 4 * Fintype.card α ^ 4 * C.size := by gcongr
+    _ = 8 * (k * Fintype.card α) ^ 4 * C.size := by ring
 
 /-- **Sergeev's explicit complement-separation matrix**
 `C = (twoRectMatrix (brownMatrix p)).map (! ·)` of dimension `C(p ^ 3, 2) × C(p ^ 3, 2)`
@@ -473,9 +475,9 @@ theorem orDepthComplexity_three_sergeevComplementMatrix_le (hp : p % 4 = 3) :
 pp. 1–2): for prime `p ≡ 3 (mod 4)`,
 `orComplexity (sergeevComplementMatrix p) ≤ 7 * C(p ^ 3, 2)`. -/
 theorem orComplexity_sergeevComplementMatrix_le (hp : p % 4 = 3) :
-    orComplexity (sergeevComplementMatrix p) ≤ 7 * (p ^ 3).choose 2 :=
-  Nat.cast_le.mp ((orComplexity_le_orDepthComplexity 3 _).trans
-    (orDepthComplexity_three_sergeevComplementMatrix_le hp))
+    orComplexity (sergeevComplementMatrix p) ≤ (7 * (p ^ 3).choose 2 : ℕ) :=
+  (orComplexity_le_orDepthComplexity 3 _).trans
+    (orDepthComplexity_three_sergeevComplementMatrix_le hp)
 
 /-- **Sergeev's Theorem 1(ii), `2`-freeness of the complement** ([Sergeev2014ORComplement], p. 2):
 for prime `p ≡ 3 (mod 4)`, `(sergeevComplementMatrix p).map (! ·)` is `2`-rectangle-free. -/
@@ -499,10 +501,11 @@ pp. 1–3): for every prime `p ≡ 3 (mod 4)` and `n = C(p ^ 3, 2)`,
 `n ^ 4 ≤ 2 ^ 23 * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3`. -/
 theorem choose_pow_four_le_mul_orComplexity_compl_sergeevComplementMatrix_pow_three
     (hp : p % 4 = 3) :
-    ((p ^ 3).choose 2) ^ 4 ≤
-      2 ^ 23 * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3 := by
+    (((p ^ 3).choose 2) ^ 4 : ℕ) ≤
+      (2 ^ 23 : ℕ) * orComplexity ((sergeevComplementMatrix p).map (! ·)) ^ 3 := by
   rw [orComplexity_compl_sergeevComplementMatrix_eq_boolMatrixWeight hp,
-    map_not_sergeevComplementMatrix]
+    map_not_sergeevComplementMatrix, ← Nat.cast_pow, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
   set B_wt := boolMatrixWeight (twoRectMatrix (brownMatrix p))
   by_cases hp3 : p = 3
   · subst hp3
@@ -573,10 +576,10 @@ theorem exists_gt_sergeev_or_complement_separation (N : ℕ) :
     ∃ (n : ℕ) (C : Matrix (Fin n) (Fin n) Bool),
       N < n ∧
       orDepthComplexity 3 C ≤ (7 * n : ℕ) ∧
-      orComplexity C ≤ 7 * n ∧
+      orComplexity C ≤ (7 * n : ℕ) ∧
       IsRectangleFreeMatrix (C.map (! ·)) 2 ∧
       orComplexity (C.map (! ·)) = boolMatrixWeight (C.map (! ·)) ∧
-      n ^ 4 ≤ 2 ^ 23 * orComplexity (C.map (! ·)) ^ 3 := by
+      (n ^ 4 : ℕ) ≤ (2 ^ 23 : ℕ) * orComplexity (C.map (! ·)) ^ 3 := by
   obtain ⟨p, hp_gt, hp_prime, hp_mod⟩ :=
     Nat.forall_exists_prime_gt_and_modEq (N + 3) (q := 4) (a := 3) (by decide) (by decide)
   have : Fact p.Prime := ⟨hp_prime⟩

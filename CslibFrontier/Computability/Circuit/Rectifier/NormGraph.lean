@@ -1452,7 +1452,8 @@ theorem isRectangleFreeMatrix_projectiveNormMatrix (p : ℕ) [Fact p.Prime] {s :
 `p ^ s * (p - 1) * (p ^ s - 1) ≤ s * s! * orComplexity (projectiveNormMatrix p s)`. -/
 theorem weight_le_mul_orComplexity_projectiveNormMatrix (p : ℕ) [Fact p.Prime] {s : ℕ}
     (hs : s ≠ 0) :
-    p ^ s * (p - 1) * (p ^ s - 1) ≤ s * s.factorial * orComplexity (projectiveNormMatrix p s) := by
+    (p ^ s * (p - 1) * (p ^ s - 1) : ℕ) ≤
+      (s * s.factorial : ℕ) * orComplexity (projectiveNormMatrix p s) := by
   have hk : 2 ≤ s + 1 := by omega
   have hl : 2 ≤ s.factorial + 1 := Nat.succ_le_succ (Nat.factorial_pos s)
   have h := boolMatrixWeight_le_mul_orComplexity_of_bipartiteFree hk hl
@@ -1469,8 +1470,12 @@ theorem weight_le_mul_orComplexity_projectiveNormMatrix (p : ℕ) [Fact p.Prime]
 power yields `N ^ (2 * s + 1) ≤ (2 * s * s!) ^ (s + 1) * OR(A) ^ (s + 1)`. -/
 theorem pow_card_normVertex_le_mul_orComplexity_projectiveNormMatrix (p : ℕ) [Fact p.Prime]
     {s : ℕ} (hs : s ≠ 0) :
-    (Fintype.card (NormVertex p s)) ^ (2 * s + 1) ≤
-      (2 * s * s.factorial) ^ (s + 1) * (orComplexity (projectiveNormMatrix p s)) ^ (s + 1) := by
+    ((Fintype.card (NormVertex p s)) ^ (2 * s + 1) : ℕ) ≤
+      ((2 * s * s.factorial) ^ (s + 1) : ℕ) *
+        (orComplexity (projectiveNormMatrix p s)) ^ (s + 1) := by
+  obtain ⟨_, C, _, hCs⟩ := exists_computes_size_eq_orComplexity (projectiveNormMatrix p s)
+  rw [← hCs, ← Nat.cast_pow, ← Nat.cast_mul]
+  refine Nat.cast_le.mpr ?_
   rw [card_normVertex p hs]
   set N := p ^ s * (p - 1)
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
@@ -1487,7 +1492,10 @@ theorem pow_card_normVertex_le_mul_orComplexity_projectiveNormMatrix (p : ℕ) [
       _ = (p ^ s) ^ (s + 1) := by rw [← pow_mul, ← pow_mul, mul_comm]
       _ ≤ (2 * (p ^ s - 1)) ^ (s + 1) := Nat.pow_le_pow_left hps_le (s + 1)
       _ = 2 ^ (s + 1) * (p ^ s - 1) ^ (s + 1) := mul_pow 2 (p ^ s - 1) (s + 1)
-  have hW := weight_le_mul_orComplexity_projectiveNormMatrix p hs
+  have hW : N * (p ^ s - 1) ≤ s * s.factorial * C.size := by
+    have h := weight_le_mul_orComplexity_projectiveNormMatrix p hs
+    rw [← hCs, ← Nat.cast_mul] at h
+    exact Nat.cast_le.mp h
   calc N ^ (2 * s + 1) = N ^ (s + 1) * N ^ s := by
         rw [← pow_add]
         congr 1
@@ -1496,9 +1504,9 @@ theorem pow_card_normVertex_le_mul_orComplexity_projectiveNormMatrix (p : ℕ) [
     _ = 2 ^ (s + 1) * (N * (p ^ s - 1)) ^ (s + 1) := by
         rw [mul_pow]
         ring
-    _ ≤ 2 ^ (s + 1) * (s * s.factorial * orComplexity (projectiveNormMatrix p s)) ^ (s + 1) :=
+    _ ≤ 2 ^ (s + 1) * (s * s.factorial * C.size) ^ (s + 1) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hW (s + 1))
-    _ = (2 * s * s.factorial) ^ (s + 1) * (orComplexity (projectiveNormMatrix p s)) ^ (s + 1) := by
+    _ = (2 * s * s.factorial) ^ (s + 1) * C.size ^ (s + 1) := by
         rw [mul_pow, mul_pow, mul_pow, mul_pow]
         ring
 
@@ -1519,7 +1527,8 @@ theorem exists_gt_normGraph_orComplexity_lower_bound {s : ℕ} (hs : s ≠ 0) (M
     ∃ (n : ℕ) (A : Matrix (Fin n) (Fin n) Bool),
       M < n ∧
       IsRectangleFreeMatrix A (s.factorial + 1) ∧
-      n ^ (2 * s + 1) ≤ (2 * s * s.factorial) ^ (s + 1) * (orComplexity A) ^ (s + 1) := by
+      (n ^ (2 * s + 1) : ℕ) ≤
+        ((2 * s * s.factorial) ^ (s + 1) : ℕ) * (orComplexity A) ^ (s + 1) := by
   obtain ⟨p, hp_ge, hp_prime⟩ := Nat.exists_infinite_primes (M + 2)
   have : Fact p.Prime := ⟨hp_prime⟩
   set n := Fintype.card (NormVertex p s)
@@ -1553,28 +1562,33 @@ theorem exists_gt_normGraph_beats_five_thirds (C M : ℕ) :
     ∃ (n : ℕ) (A : Matrix (Fin n) (Fin n) Bool),
       M < n ∧
       IsRectangleFreeMatrix A 7 ∧
-      C * n ^ 5 < (orComplexity A) ^ 3 := by
+      (C * n ^ 5 : ℕ) < (orComplexity A) ^ 3 := by
   obtain ⟨n, A, hn_gt, hfree, hbound⟩ :=
     exists_gt_normGraph_orComplexity_lower_bound (s := 3) (by decide) (max M (C ^ 4 * 36 ^ 12))
+  obtain ⟨_, circ, _, hcirc⟩ := exists_computes_size_eq_orComplexity A
   simp only [Nat.factorial] at hfree hbound
+  rw [← hcirc, ← Nat.cast_pow, ← Nat.cast_mul] at hbound
+  have hbound_nat : n ^ 7 ≤ 36 ^ 4 * circ.size ^ 4 := Nat.cast_le.mp hbound
   have hnM : M < n := (le_max_left _ _).trans_lt hn_gt
   have hnC : C ^ 4 * 36 ^ 12 < n := (le_max_right _ _).trans_lt hn_gt
   have hn_pos : 0 < n := by omega
-  have hpow3 : n ^ 21 ≤ 36 ^ 12 * (orComplexity A) ^ 12 := by
+  have hpow3 : n ^ 21 ≤ 36 ^ 12 * circ.size ^ 12 := by
     calc n ^ 21 = (n ^ 7) ^ 3 := by ring
-      _ ≤ (36 ^ 4 * (orComplexity A) ^ 4) ^ 3 := Nat.pow_le_pow_left hbound 3
-      _ = 36 ^ 12 * (orComplexity A) ^ 12 := by ring
-  have hstrict : 36 ^ 12 * (C * n ^ 5) ^ 4 < 36 ^ 12 * ((orComplexity A) ^ 3) ^ 4 := by
+      _ ≤ (36 ^ 4 * circ.size ^ 4) ^ 3 := Nat.pow_le_pow_left hbound_nat 3
+      _ = 36 ^ 12 * circ.size ^ 12 := by ring
+  have hstrict : 36 ^ 12 * (C * n ^ 5) ^ 4 < 36 ^ 12 * (circ.size ^ 3) ^ 4 := by
     calc 36 ^ 12 * (C * n ^ 5) ^ 4 = (C ^ 4 * 36 ^ 12) * n ^ 20 := by ring
       _ < n * n ^ 20 := Nat.mul_lt_mul_of_pos_right hnC (pow_pos hn_pos 20)
       _ = n ^ 21 := by ring
-      _ ≤ 36 ^ 12 * (orComplexity A) ^ 12 := hpow3
-      _ = 36 ^ 12 * ((orComplexity A) ^ 3) ^ 4 := by ring
-  have hlt4 : (C * n ^ 5) ^ 4 < ((orComplexity A) ^ 3) ^ 4 :=
+      _ ≤ 36 ^ 12 * circ.size ^ 12 := hpow3
+      _ = 36 ^ 12 * (circ.size ^ 3) ^ 4 := by ring
+  have hlt4 : (C * n ^ 5) ^ 4 < (circ.size ^ 3) ^ 4 :=
     Nat.lt_of_mul_lt_mul_left hstrict
-  have hlt : C * n ^ 5 < (orComplexity A) ^ 3 := by
+  have hlt : C * n ^ 5 < circ.size ^ 3 := by
     by_contra hge
     exact not_lt_of_ge (Nat.pow_le_pow_left (Nat.le_of_not_lt hge) 4) hlt4
-  exact ⟨n, A, hnM, hfree, hlt⟩
+  refine ⟨n, A, hnM, hfree, ?_⟩
+  rw [← hcirc, ← Nat.cast_pow]
+  exact Nat.cast_lt.mpr hlt
 
 end Cslib.Circuits

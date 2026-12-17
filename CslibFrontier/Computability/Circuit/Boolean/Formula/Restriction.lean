@@ -453,29 +453,32 @@ open Formula BitString
 variable {n : ℕ} {f : BooleanFunction n}
 
 /-- The *formula size* of a Boolean function: the least leaf size of a De Morgan formula computing
-it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012]. Every function has a formula
-(`Formula.exists_computes`), so the least leaf size exists. -/
+it, Jukna's `L(f)` [Jukna, Chapter 6][Jukna2012], extracted from the canonical `ℕ∞` infimum
+`Formula.minLeafSize` (which is finite because every function has a formula,
+`Formula.exists_computes`). -/
 noncomputable def formulaSize (f : BooleanFunction n) : ℕ :=
-  sInf {L | ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = L}
+  (Formula.minLeafSize interpretation f).toNat
+
+/-- Casting `formulaSize f` to `ℕ∞` recovers `Formula.minLeafSize interpretation f`. -/
+@[simp, scoped grind =]
+theorem natCast_formulaSize (f : BooleanFunction n) :
+    (formulaSize f : ℕ∞) = Formula.minLeafSize interpretation f :=
+  Formula.natCast_toNat_minLeafSize (Formula.exists_computes f)
 
 /-- The formula size is at most the leaf size of every formula computing the function. -/
 theorem formulaSize_le {F : Formula signature n} (hF : F.Computes interpretation f) :
     formulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+  Formula.toNat_minLeafSize_le hF
 
 /-- Some formula computing the function has the least leaf size. -/
 theorem exists_computes_leafSize_eq (f : BooleanFunction n) :
-    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = formulaSize f := by
-  obtain ⟨F, hF⟩ := Formula.exists_computes f
-  exact Nat.sInf_mem (s := {L | ∃ F : Formula signature n, F.Computes interpretation f ∧
-    F.leafSize = L}) ⟨_, F, hF, rfl⟩
+    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = formulaSize f :=
+  Formula.exists_leafSize_eq_toNat_minLeafSize (Formula.exists_computes f)
 
 /-- Lower bounds on the formula size are lower bounds on the leaf size of every formula. -/
 theorem le_formulaSize_iff {k : ℕ} :
     k ≤ formulaSize f ↔ ∀ F : Formula signature n, F.Computes interpretation f → k ≤ F.leafSize :=
-  ⟨fun h _ hF => h.trans (formulaSize_le hF), fun h => by
-    obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq f
-    exact hL ▸ h F hF⟩
+  Formula.le_toNat_minLeafSize_iff (Formula.exists_computes f)
 
 /-- A constant function has formula size zero. -/
 @[simp] theorem formulaSize_const (b : Bool) : formulaSize (fun _ : BitString n => b) = 0 :=

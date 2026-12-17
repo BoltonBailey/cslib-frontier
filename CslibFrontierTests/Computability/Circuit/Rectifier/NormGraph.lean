@@ -30,8 +30,8 @@ example :
     Fintype.card (NormVertex 3 3) = 54 ∧
       boolMatrixWeight (projectiveNormMatrix 3 3) = 1404 ∧
       IsRectangleFreeMatrix (projectiveNormMatrix 3 3) 7 ∧
-      78 ≤ orComplexity (projectiveNormMatrix 3 3) ∧
-      54 ^ 7 ≤ 36 ^ 4 * (orComplexity (projectiveNormMatrix 3 3)) ^ 4 := by
+      (78 : ℕ) ≤ orComplexity (projectiveNormMatrix 3 3) ∧
+      (54 ^ 7 : ℕ) ≤ (36 ^ 4 : ℕ) * (orComplexity (projectiveNormMatrix 3 3)) ^ 4 := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
   have hcard : Fintype.card (NormVertex 3 3) = 54 :=
     (card_normVertex 3 (by decide)).trans (by decide)
@@ -39,9 +39,14 @@ example :
     (boolMatrixWeight_projectiveNormMatrix 3 (by decide)).trans (by decide)
   refine ⟨hcard, hw, (by decide : (3 : ℕ).factorial + 1 = 7) ▸
       isRectangleFreeMatrix_projectiveNormMatrix 3 (by decide), ?_, ?_⟩
-  · have h := weight_le_mul_orComplexity_projectiveNormMatrix 3 (s := 3) (by decide)
-    norm_num [Nat.factorial] at h
-    omega
+  · obtain ⟨_, C, _, hCs⟩ := exists_computes_size_eq_orComplexity (projectiveNormMatrix 3 3)
+    have h := weight_le_mul_orComplexity_projectiveNormMatrix 3 (s := 3) (by decide)
+    rw [← hCs, ← Nat.cast_mul] at h
+    have hnat : 3 ^ 3 * (3 - 1) * (3 ^ 3 - 1) ≤ 3 * (3 : ℕ).factorial * C.size :=
+      Nat.cast_le.mp h
+    norm_num [Nat.factorial] at hnat
+    rw [← hCs]
+    exact Nat.cast_le.mpr (by omega)
   · simpa [Nat.factorial, hcard] using
       pow_card_normVertex_le_mul_orComplexity_projectiveNormMatrix 3 (s := 3) (by decide)
 

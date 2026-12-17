@@ -132,38 +132,34 @@ open Cslib Finset
 /-! ### Monotone formula leaf size -/
 
 /-- The least leaf size of a monotone formula computing a Boolean function `f`, or `⊤` if no
-monotone formula computes `f` (matching `Monotone.eformulaDepth`). -/
-@[expose]
-noncomputable def eformulaSize {n : ℕ} (f : BooleanFunction n) : ℕ∞ :=
-  ⨅ F : {F : Formula signature n // F.Computes interpretation f}, (F.val.leafSize : ℕ∞)
+monotone formula computes `f`: `Formula.minLeafSize` over the monotone basis (matching
+`Monotone.eformulaDepth`). -/
+noncomputable abbrev eformulaSize {n : ℕ} (f : BooleanFunction n) : ℕ∞ :=
+  Formula.minLeafSize interpretation f
 
 /-- Every monotone formula computing `f` has leaf size at least `eformulaSize f`. -/
 theorem eformulaSize_le {n : ℕ} {f : BooleanFunction n} {F : Formula signature n}
     (hF : F.Computes interpretation f) : eformulaSize f ≤ F.leafSize :=
-  iInf_le_of_le ⟨F, hF⟩ le_rfl
+  Formula.minLeafSize_le hF
 
 /-- Lower bounds on `eformulaSize f` are lower bounds on the leaf size of every monotone formula
 computing `f`, including when there is none (`eformulaSize f = ⊤`). -/
 theorem le_eformulaSize_iff {n : ℕ} {f : BooleanFunction n} {k : ℕ∞} :
     k ≤ eformulaSize f ↔
-      ∀ F : Formula signature n, F.Computes interpretation f → k ≤ F.leafSize := by
-  simp only [eformulaSize, le_iInf_iff, Subtype.forall]
+      ∀ F : Formula signature n, F.Computes interpretation f → k ≤ F.leafSize :=
+  Formula.le_minLeafSize_iff
 
 /-- The monotone formula leaf size of a function is finite exactly when the function is monotone. -/
 theorem eformulaSize_ne_top_iff {n : ℕ} {f : BooleanFunction n} :
-    eformulaSize f ≠ ⊤ ↔ Monotone f := by
-  rw [eformulaSize, ENat.iInf_natCast_ne_top, nonempty_subtype, exists_computes_iff_monotone]
+    eformulaSize f ≠ ⊤ ↔ Monotone f :=
+  Formula.minLeafSize_ne_top_iff.trans exists_computes_iff_monotone
 
 /-- Every monotone Boolean function is computed by a monotone formula of leaf size
 `eformulaSize f`. -/
 theorem exists_computes_leafSize_eq {n : ℕ} {f : BooleanFunction n} (hf : Monotone f) :
     ∃ F : Formula signature n,
-      F.Computes interpretation f ∧ (F.leafSize : ℕ∞) = eformulaSize f := by
-  have : Nonempty {F : Formula signature n // F.Computes interpretation f} :=
-    nonempty_subtype.2 (exists_computes_of_monotone hf)
-  obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
-    fun F : {F : Formula signature n // F.Computes interpretation f} => (F.val.leafSize : ℕ∞)
-  exact ⟨F, hF, hmin⟩
+      F.Computes interpretation f ∧ (F.leafSize : ℕ∞) = eformulaSize f :=
+  Formula.exists_leafSize_eq_minLeafSize (exists_computes_of_monotone hf)
 
 private theorem leafSize_bind {σ : Signature} {n m : ℕ} (F : Formula σ n)
     (s : Fin n → Formula σ m) :

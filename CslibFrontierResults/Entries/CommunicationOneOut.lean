@@ -45,7 +45,7 @@ register_result "partial-karchmer-wigderson-depth" where
     { paper := ChukhinKulikovMihajlinSmal2026, theorem := "Theorem 3.2 and Definition 3.1",
       locator := "STOC submission 865, §3.1, printed p. 7 (PDF p. 8)" }
   ]
-  theorems := [Cslib.Circuits.Boolean.natCast_partialFormulaDepth_eq_ecomplexity]
+  theorems := [Cslib.Circuits.Boolean.partialFormulaDepth_eq_ecomplexity]
   review := .agentReviewed
   reviewNote := "codex-review-4744 checked the pinned manuscript and this correspondence at \
     59fdab1209 in https://github.com/cslib-community/cslib-frontier/pull/4744."
@@ -81,7 +81,7 @@ register_result "agreement-formula-depth" where
   ]
   corollaries := [
     Cslib.Circuits.Boolean.agreement_eq_some_iff,
-    Cslib.Circuits.Boolean.natCast_partialFormulaDepth_agreement,
+    Cslib.Circuits.Boolean.partialFormulaDepth_agreement,
     Cslib.Circuits.Boolean.partialFormulaDepth_le_max_agreement
   ]
   scope := "Partial Boolean functions on n ≥ 1 bits, with k ≥ 1. Agreement's depth is at most \
