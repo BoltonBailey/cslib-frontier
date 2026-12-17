@@ -759,6 +759,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplif
 public import CslibFrontier.Foundations.Data.List.EraseDups
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulLayout
 public import CslibFrontier.Foundations.Algebra.DFT
+public import CslibFrontier.Crypto.Protocols.DLEQVRF.Concrete
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.FromSAT
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
 public import CslibFrontier.Computability.QueryComplexity.DegreeSeparation
