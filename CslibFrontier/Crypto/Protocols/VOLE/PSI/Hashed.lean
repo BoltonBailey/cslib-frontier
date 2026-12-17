@@ -540,10 +540,12 @@ private theorem hashedVolePSI_receiver_mid_eq_ideal (O : LinearOKVS K F m) (H : 
     Game.runOracleDistinguisher (Cslib.memoize dist)
       (MPC.twoPartyIdealNPROM (hashedVolePSIFunctionality (K := K) (nY := nY)) 1
         (hashedVolePSISenderSim O H) Y X) D
-  · simp only [Game.runOracleDistinguisher, midDist, hashedVolePSIRealJoint, MPC.twoPartyIdealNPROM,
+  · simp only [Game.runOracleDistinguisher, midDist, hashedVolePSIRealJoint,
+      MPC.twoPartyIdealPROM, MPC.NPROMSimulator.toPROM, ProbOracleComp.runWith_map, Prod.map,
       hashedVolePSIFunctionality, hashedVolePSISenderSim, MPC.twoPartyTuple_one,
       ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbComp.eval_uniform, ProbOracleComp.runWith_pure, pmf_norm, Function.comp_def]
+      ProbComp.eval_uniform, ProbOracleComp.runWith_pure, pmf_norm, Function.comp_def,
+      List.append_nil]
     refine congrArg (PMF.bind _) (funext fun P => ?_)
     rw [← voleIdealDist_map_psiSenderView P, PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun c =>
@@ -820,8 +822,9 @@ private theorem hashedVolePSI_sender_sim_eq (O : LinearOKVS K F m)
     have h1 := (perm_filter_mem_append_notMem (Finset.univ.image Y) X).length_eq
     rw [List.length_append, ← (hashedVolePSIInterList_perm hXnd).length_eq] at h1
     dsimp only [interList, X_non]; omega
-  simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealNPROM, hashedVolePSIFunctionality,
-    MPC.twoPartyTuple_zero, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def]
+  simp only [Game.runOracleDistinguisher, MPC.twoPartyIdealPROM, MPC.NPROMSimulator.toPROM,
+    ProbOracleComp.runWith_map, Prod.map, hashedVolePSIFunctionality, MPC.twoPartyTuple_zero,
+    ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def, List.append_nil]
   refine (congrArg (PMF.bind _)
     (funext fun r : HashedVolePSIReceiverView K F Digest m nY × List ((K × F) × Digest) =>
       RandomOracle.runWith_memoize_map_fst_eq_answer dist (D (r.1, idealOut)) r.2)).trans ?_

@@ -11446,6 +11446,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Concrete
+public import CslibFrontier.Languages.Probabilistic.RandomOracle.SumProjection
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Propagation
 public import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 public import CslibFrontier.MachineLearning.UniformLearning.NonadaptiveCircuit
