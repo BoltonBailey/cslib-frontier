@@ -299,7 +299,7 @@ theorem absolutelyContinuousOnInterval_sqrt_gaussianPDFReal (m : ℝ) (v : ℝ�
   exact ContDiffOn.absolutelyContinuousOnInterval (by fun_prop)
 
 /-- `∫ (x - m)² φ = v` for the Gaussian density `φ` of mean `m` and variance `v ≠ 0`. -/
-private theorem integral_gaussianPDFReal_mul_sq (m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+theorem integral_gaussianPDFReal_mul_sq (m : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     ∫ x, gaussianPDFReal m v x * (x - m) ^ 2 = v := by
   have h := variance_fun_id_gaussianReal (μ := m) (v := v)
   rw [variance_eq_integral measurable_id'.aemeasurable, integral_id_gaussianReal,

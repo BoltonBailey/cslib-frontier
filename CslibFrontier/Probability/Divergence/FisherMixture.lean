@@ -83,7 +83,7 @@ private theorem isLocalMin_of_nonneg {g : ℝ → ℝ} {x : ℝ} (hg : ∀ y, 0 
 
 /-- `(√g)′² = g′² / (4 g)` for a nonnegative `g` differentiable at `x`. Where `g x = 0` both sides
 are `0`: `g` and `√g` have a minimum there, and `g′² / 0 = 0`. -/
-private theorem deriv_sqrt_sq {g : ℝ → ℝ} {x : ℝ} (hd : DifferentiableAt ℝ g x)
+theorem deriv_sqrt_sq {g : ℝ → ℝ} {x : ℝ} (hd : DifferentiableAt ℝ g x)
     (hg : ∀ y, 0 ≤ g y) : deriv (fun y => √(g y)) x ^ 2 = deriv g x ^ 2 / (4 * g x) := by
   rcases (hg x).eq_or_lt with hx | hx
   · rw [(isLocalMin_of_nonneg hg hx.symm).deriv_eq_zero,
