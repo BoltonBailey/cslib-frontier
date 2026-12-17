@@ -50,6 +50,10 @@ ghost-ranked trace calculus (`ForestTrace`) used to compose multi-level lower-bo
   traces with `cCoarse + qs.length ≤ cFine`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.ForestTrace.blockLift`: embeds single-block traces
   into a product coloring `Fin (K * S)`.
+* `Cslib.DataStructure.DisjointSet.LowerBound.ForestTrace.refineColor`: lifts a trace for a merged
+  coloring `g ∘ col₀` to the finer coloring `col₀` without losing color crossings.
+* `Cslib.DataStructure.DisjointSet.LowerBound.ForestTrace.toExec`: forgets the active root pool,
+  giving an `IsValidRankedForestExec`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.ForestTrace.toExec_patch`: translates a token-active
   `ForestTrace` under `patchPolicy` into an `IsValidRankedForestExec` from any multi-token forest.
 
@@ -314,6 +318,14 @@ theorem ForestTrace.col_eq (ht : ForestTrace pol R F₀ grk₀ F₁ grk₁ nl qs
   | link _ _ _ _ _ _ hcol _ _ ih => exact ih.trans hcol
   | @find F _ _ _ v _ _ _ _ _ ih => exact ih.trans (pol.valid_rewire F v).col_eq
 
+/-- Forget the active root pool and the identities of the queried nodes of a `ForestTrace`. -/
+theorem ForestTrace.toExec (ht : ForestTrace pol R F₀ grk₀ F₁ grk₁ nl qs c) :
+    IsValidRankedForestExec pol F₀ grk₀ F₁ grk₁ nl qs.length c := by
+  induction ht with
+  | refl F grk => exact .refl F grk
+  | link _ _ hr₁ hr₂ hne hgrk hcol hpar _ ih => exact .link hr₁ hr₂ hne hgrk hcol hpar ih
+  | find v _ _ ih => exact .find v ih
+
 /-- Widening the allowed active root pool preserves `ForestTrace`. -/
 theorem ForestTrace.mono {R₁ R₂ : Fin V → Prop} (hR : ∀ u, R₁ u → R₂ u)
     (ht : ForestTrace pol R₁ F₀ grk₀ F₁ grk₁ nl qs c) :
@@ -460,6 +472,33 @@ end ForestTraceProps
     obtain ⟨j, hj, hij, hpij⟩ := hrw.reparent_strict_ancestor i (hch ▸ hi)
     refine ⟨j, hch.symm ▸ hj, hij, ?_⟩
     simpa only [hch] using hpij
+
+/-- Lift a trace under `recolorPolicy pol col₀` whose coloring is a merging `g ∘ col₀` back to the
+finer coloring `col₀`, with the same links and queries and at least as many color crossings. -/
+theorem ForestTrace.refineColor {K₁ K₂ V : ℕ} (pol : AdversaryPolicy K₁ V)
+    (col₀ : Fin V → Fin K₁) (g : Fin K₁ → Fin K₂) {R : Fin V → Prop}
+    {G₀ G₁ : ColoredPointerForest K₂ V} {grk₀ grk₁ : Fin V → ℕ}
+    {nl : ℕ} {qs : List (Fin V)} {c : ℕ}
+    (ht : ForestTrace (recolorPolicy pol col₀) R G₀ grk₀ G₁ grk₁ nl qs c)
+    (hG₀ : G₀.col = g ∘ col₀) :
+    ∃ c' : ℕ, ForestTrace pol R ⟨G₀.parent, col₀, G₀.acyclic⟩ grk₀
+      ⟨G₁.parent, col₀, G₁.acyclic⟩ grk₁ nl qs c' ∧ c ≤ c' := by
+  induction ht with
+  | refl G grk => exact ⟨0, .refl _ grk, Nat.le_refl 0⟩
+  | @link _ G_mid _ _ _ _ _ _ _ _ hR₁ hR₂ hr₁ hr₂ hne hgrk hcol hpar _ ih =>
+    obtain ⟨c', htr, hle⟩ := ih (hcol.trans hG₀)
+    exact ⟨c', .link (F₁ := ⟨G_mid.parent, col₀, G_mid.acyclic⟩)
+      hR₁ hR₂ hr₁ hr₂ hne hgrk rfl hpar htr, hle⟩
+  | @find G _ _ _ v _ _ _ hne_root _ ih =>
+    let F : ColoredPointerForest K₁ V := ⟨G.parent, col₀, G.acyclic⟩
+    have hF'_eq : pol.rewire F v = ⟨(pol.rewire F v).parent, col₀, (pol.rewire F v).acyclic⟩ := by
+      ext u <;> simp only [(pol.valid_rewire F v).col_eq, F]
+    obtain ⟨c', htr, hle⟩ := ih hG₀
+    refine ⟨_, .find (F := F) v
+      (fun heq => hne_root (by simp only [hG₀, Function.comp_apply]; exact congrArg g heq))
+      (hF'_eq.symm ▸ htr), Nat.add_le_add ?_ hle⟩
+    rw [hG₀, rootChain_parent_independent G F rfl V v]
+    exact colorCrossings_map_le col₀ g _
 
 /-- **Trace-Level Star-Lift:** lift a coarse `Fin K` trace under `recolorPolicy pol col₀` back to
 fine colors `col₀ : Fin V → Fin (K * S)`, adding at least `qs.length` extra fine color crossings. -/

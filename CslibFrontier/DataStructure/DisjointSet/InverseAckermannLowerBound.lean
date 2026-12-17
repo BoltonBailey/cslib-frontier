@@ -15,26 +15,42 @@ public import CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound
 import CslibFrontier.DataStructure.DisjointSet.Tarjan
 
 /-!
-# Zero-`Real` `Ω(m · α(m, n))` Lower Bound and Two-Parameter Pincer for Disjoint Sets
+# `Ω(m · α(m, n))` for Memoryless Ancestor-Rewiring Disjoint-Set Forests
 
-Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` matching inverse-Ackermann lower bound
-complementing the amortized upper bound of [Tarjan1975], [Seidel2006], and [CLRS2009] across
-separable ancestor-rewiring pointer forests ([Tarjan1977]; [Tarjan1979]; [TarjanVanLeeuwen1984]):
+For every memoryless ancestor-rewiring policy (`AdversaryPolicy`: the linking rule and the
+strict-ancestor rewiring of each find path depend only on the current forest) and all
+`m ≥ n ≥ 1`, some sequence of `m` links and finds on `n` singletons visits at least
+`m * α(m, n) / 8` nodes. Full path compression, path halving and path splitting
+([TarjanVanLeeuwen1984]) are such policies. For the array-backed `UnionFind.run` (full compression,
+union by rank) the bound matches the upper bound `UnionFind.tarjan_run_two_param` ([Tarjan1975];
+[Seidel2006]; [CLRS2009]), so its worst-case cost is `Θ(m · α(m, n))`. Here `α` is
+`Nat.inverseAckermannTwo`, a constant-shift variant of Tarjan's function.
 
-1. **Separable Ancestor-Rewiring Colored Pointer Forests (`ColoredForest`):** explicit full path
-   compression, Tarjan–van Leeuwen path halving, and path splitting ([TarjanVanLeeuwen1984]),
-   together with the pointwise coarsened-color star-lift lemma.
-2. **Adversarial Policies, Ranked Traces, and Tournaments (`ForestTrace`):** `AdversaryPolicy`,
-   `IsValidForestExec`, `IsValidRankedForestExec`, ghost-ranked `ForestTrace` combinators,
-   equal-rank pairing tournaments, block/star lifting, and multi-token patching.
-3. **Primitive-Recursive Hard Schedule (`HardSchedule`):** the schedule `hardRank k d` and
-   `hardFindCount k d` ([Tarjan1977]; [Tarjan1979]) forcing `k * hardFindCount k d` color-changing
-   pointer traversals under every adversarial tie-breaking and path-rewiring policy.
-4. **Ackermann Growth Sandwich (`AckermannSandwich`):** two-sided comparison between `hardRank` and
-   `Nat.ackermann` establishing `k + 1 ≤ α(m, N) ≤ k + 2`.
-5. **Concrete `UnionFind.run` Coupling and Pure-Query Potential (`UnionFindCoupling`):** compiles
-   ranked traces into live `UnionFind.run (UnionFind.init N)` clients and bounds pure `same`
-   sequences via the `deepSet` cardinality potential.
+The range `m ≥ n ≥ 1` matches [Tarjan1977], Theorem 5.4, but both the model and the meaning of
+`m` differ. Tarjan's hard instance performs `m` finds intermixed with `n - 1` unions and counts
+reference-machine instructions under the separated-record conditions (which allow auxiliary node
+state and non-ancestor restructuring); that theorem is not proved here and remains open in this
+library. Here the memoryless ancestor-rewiring policy (`AdversaryPolicy`) is fixed first,
+`nl + q = m` counts total links and finds, and the lower bound charges `q + c` find-path node
+visits.
+
+1. **Colored pointer forests (`ColoredForest`):** full path compression, path halving and path
+   splitting, with the pointwise coarsened-color star-lift lemma.
+2. **Policies, traces and tournaments (`ForestTrace`):** `AdversaryPolicy`, `IsValidForestExec`,
+   `IsValidRankedForestExec`, ghost-ranked `ForestTrace` combinators, equal-rank pairing
+   tournaments, block/star lifting, recoloring, and multi-token patching.
+3. **Primitive-recursive hard schedule (`HardSchedule`):** the schedule `hardRank k d` and
+   `hardFindCount k d`, forcing `k * hardFindCount k d` color-changing pointer traversals on
+   `2 ^ hardRank k d` nodes under every `AdversaryPolicy`, and its side-by-side run on disjoint
+   blocks.
+4. **All sizes:** the sizes `hardSize k q = 2 ^ hardRank k (4 ^ (k - 1) * q)` are extremely sparse
+   (at `k = 2, q ≥ 1` each is at least `2 ^ 2 ^ 2059`). For given `m ≥ n`, let `q = m / n` and take
+   the largest `k` with `2 * hardSize k q ≤ n`. Disjoint blocks of that size fill at least a quarter
+   of the nodes, and the failure of level `k + 1` gives `α(m, n) ≤ k + 3` (`AckermannSandwich`), so
+   the gaps between sizes cost only an additive constant in `α`.
+5. **`UnionFind.run` coupling and pure-query potential (`UnionFindCoupling`):** compiles ranked
+   executions into `UnionFind.run (UnionFind.init n)` clients and bounds pure `same` sequences via
+   the `deepSet` cardinality potential.
 
 ## Main definitions
 
@@ -68,17 +84,19 @@ separable ancestor-rewiring pointer forests ([Tarjan1977]; [Tarjan1979]; [Tarjan
   path halving, and path splitting preserve acyclicity and satisfy `IsValidPathRewire`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.colorCrossings_coarse_add_one_le`: pointwise
   coarsened-coloring star-lift inequality.
-* `Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule`: universal
-  `k * hardFindCount k d` crossing lower bound across every multi-token forest and
-  `AdversaryPolicy`.
+* `Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule`:
+  `k * hardFindCount k d` crossing lower bound at size `2 ^ hardRank k d` for every multi-token
+  forest and `AdversaryPolicy`.
+* `Cslib.DataStructure.DisjointSet.LowerBound.exists_rankedForestExec_omega_inverseAckermann`:
+  `Ω(m · α(m, n))` lower bound for every `AdversaryPolicy` and all `m ≥ n ≥ 1`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.pathHalving_and_pathSplitting_omega_inverseAckermann`:
-  two-parameter `Ω(m · α(m, N))` lower bound for exact path halving and exact path splitting
+  the same bound for exact path halving and exact path splitting with any memoryless linking rule
   ([TarjanVanLeeuwen1984]).
-* `Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_hardParams_le`,
-  `Cslib.DataStructure.DisjointSet.LowerBound.le_inverseAckermannTwo_hardParams`: two-sided
-  sandwich `k + 1 ≤ α(m, N) ≤ k + 2`.
-* `Cslib.DataStructure.DisjointSet.LowerBound.unionFind_twoParam_inverseAckermann_pincer`: tight
-  two-parameter `Θ(m · α(m, N))` pincer on concrete `UnionFind.run`.
+* `Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_le_of_log_le`,
+  `Cslib.DataStructure.DisjointSet.LowerBound.le_inverseAckermannTwo_hardParams`: upper and lower
+  bounds on `α(m, n)` from the schedule level.
+* `Cslib.DataStructure.DisjointSet.LowerBound.unionFind_twoParam_inverseAckermann_pincer`:
+  worst-case `Θ(m · α(m, n))` cost of `UnionFind.run` at all `m ≥ n ≥ 1`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.not_exists_linear_bound_unionFind`: superlinearity of
   `UnionFind.run` at every density `q : ℕ`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.runSameList_total_le_linear`: linear
@@ -87,7 +105,7 @@ separable ancestor-rewiring pointer forests ([Tarjan1977]; [Tarjan1979]; [Tarjan
 ## Implementation notes
 
 This umbrella module re-exports the five infrastructure submodules under
-`CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound` and proves all nine headline
+`CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound` and proves the headline
 results in one defining module so downstream clients and result registries import a single entry
 point. Reducible abbreviations `hardSize`, `hardOpCount`, and `ColoredPointerForest.discrete` keep
 every public theorem statement free of inline `let` bindings while preserving definitional
@@ -142,15 +160,16 @@ theorem colorCrossings_coarse_add_one_le {numBlocks blockSize V : ℕ}
       colorCrossings F.col (rootChain F V v) :=
   colorCrossings_coarse_chain_le F coarseColor v (fun u hu => Fin.ext (hlocal u hu)) hne_root
 
-/-! ### Universal separable ancestor-rewiring lower bound -/
+/-! ### Level-`(k, d)` lower bound for memoryless ancestor-rewiring policies -/
 
-/-- **Universal Separable Ancestor-Rewiring Lower Bound** (in the memoryless-on-forest-state
-strict-ancestor-rewiring model `AdversaryPolicy`, cf. [Tarjan1977]; [Tarjan1979]): for all `k ≥ 1`,
-`d : ℕ`, every valid multi-token forest `F₀` with one root token per color, and every
-`AdversaryPolicy`, there exists a valid execution performing `2 ^ hardRank k d - 1` equal-ghost-rank
-root links (so each merged root combines `2 ^ r` root tokens at ghost rank `r`, independent of
-pre-existing physical component sizes or heights in `F₀`) and issuing `hardFindCount k d` queries
-traversing at least `k * hardFindCount k d` color-changing parent pointers. -/
+/-- **Level-`(k, d)` crossing lower bound for memoryless ancestor-rewiring policies**
+(`AdversaryPolicy`; after the separable-machine arguments of [Tarjan1977] and [Tarjan1979]), at the
+single size of `2 ^ hardRank k d` root tokens: for all `k ≥ 1` and `d : ℕ`, every valid multi-token
+forest `F₀` with one root token per color, and every `AdversaryPolicy`, there exists a valid
+execution performing `2 ^ hardRank k d - 1` equal-ghost-rank root links (so each merged root
+combines `2 ^ r` root tokens at ghost rank `r`, independent of pre-existing physical component sizes
+or heights in `F₀`) and issuing `hardFindCount k d` queries traversing at least
+`k * hardFindCount k d` color-changing parent pointers. -/
 theorem exists_validForestExec_hardSchedule {k : ℕ} (hk : 1 ≤ k) (d : ℕ) {V : ℕ}
     (pol : AdversaryPolicy (2 ^ hardRank k d) V)
     (F₀ : ColoredPointerForest (2 ^ hardRank k d) V)
@@ -185,47 +204,33 @@ theorem exists_validForestExec_hardSchedule {k : ℕ} (hk : 1 ≤ k) (d : ℕ) {
   rw [hpf₀, List.length_map, hsched.ps_length] at hexec
   exact ⟨F₁, grk₁, crossSteps, hexec.toExec, hexec, hsched.crossings_ge⟩
 
-/-! ### Two-sided inverse-Ackermann sandwich and path halving / splitting -/
+/-! ### Inverse-Ackermann bounds and the lower bound at all sizes -/
 
-/-- Upper bound `Nat.inverseAckermannTwo m N ≤ k + 2` for all `k ≥ 1` and `q : ℕ`. -/
-theorem inverseAckermannTwo_hardParams_le {k q : ℕ} (hk : 1 ≤ k) :
-    Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) ≤ k + 2 := by
-  rcases Nat.eq_zero_or_pos q with rfl | hq
-  · -- Degenerate density `q = 0`: `hardOpCount k 0 / hardSize k 0 = 0` and `hardRank k 0 ≤ 2`.
-    rw [Nat.inverseAckermannTwo, Nat.inverseAckermannAt_le_iff (by omega),
-      hardParams_div k 0, max_eq_right (Nat.le_refl 1)]
-    have hrk0 : hardRank k 0 ≤ 2 := by
-      rcases k with _ | _ | k'
-      · omega
-      · simp [hardRank_one]
-      · simp [hardRank_succ_succ_zero]
-    have hlog : Nat.log 2 (hardSize k 0) = hardRank k 0 := by
-      simp only [hardSize, Nat.mul_zero]
-      exact Nat.log_pow (b := 2) (by decide) _
-    have hack : 7 ≤ Nat.ackermann (k + 2) 1 :=
-      (by decide : 7 ≤ Nat.ackermann 2 1).trans (Nat.ackermann_monotone_left 1 (by omega))
-    rw [hlog]
-    omega
-  · -- Positive density `q ≥ 1`: apply `hardRank_lt_ackermann_upper` and `ackermann_apply_le_succ`.
-    rw [Nat.inverseAckermannTwo, Nat.inverseAckermannAt_le_iff (by omega),
-      hardParams_div k q, max_eq_right (Nat.succ_pos q)]
-    have hlog : Nat.log 2 (hardSize k q) = hardRank k (4 ^ (k - 1) * q) :=
-      Nat.log_pow (b := 2) (by decide) _
-    rw [hlog]
-    set d := 4 ^ (k - 1) * q
-    have hrk : hardRank k d < Nat.ackermann (k + 1) (2 * d + 2) :=
-      hardRank_lt_ackermann_upper k d
-    have hk_eq : (k - 1) + 2 = k + 1 := by omega
-    have hd_le : 2 * d + 3 ≤ Nat.ackermann (k + 1) (q + 1) := by
-      have h := two_mul_four_pow_lt_ackermann q (k - 1)
-      rwa [hk_eq] at h
-    have hq_le : q + 1 < Nat.ackermann (k + 1) (2 * d + 2) := by
+/-- If `n` has at most `hardRank k (4 ^ (k - 1) * (m / n))` binary digits after the leading one,
+then `Nat.inverseAckermannTwo m n ≤ k + 2`. -/
+theorem inverseAckermannTwo_le_of_log_le {k m n : ℕ}
+    (hlog : Nat.log 2 n ≤ hardRank k (4 ^ (k - 1) * (m / n))) :
+    Nat.inverseAckermannTwo m n ≤ k + 2 := by
+  rcases k with _ | k
+  · rw [hardRank_zero] at hlog
+    rw [Nat.inverseAckermannTwo_eq_one_of_log_le (hlog.trans (Nat.zero_le _))]
+    decide
+  · rw [Nat.inverseAckermannTwo, Nat.inverseAckermannAt_le_iff (by omega),
+      max_eq_right (Nat.succ_pos _)]
+    simp only [Nat.add_sub_cancel] at hlog
+    set q := m / n
+    set d := 4 ^ k * q
+    have hrk : hardRank (k + 1) d < Nat.ackermann (k + 2) (2 * d + 2) :=
+      hardRank_lt_ackermann_upper (k + 1) d
+    have hd_le : 2 * d + 3 ≤ Nat.ackermann (k + 2) (q + 1) :=
+      two_mul_four_pow_lt_ackermann q k
+    have hq_le : q + 1 < Nat.ackermann (k + 2) (2 * d + 2) := by
       have hqd : q ≤ d := Nat.le_mul_of_pos_left q (Nat.pow_pos (by decide))
-      exact lt_of_le_of_lt (by omega) (Nat.lt_ackermann (k + 1) (2 * d + 2))
+      exact lt_of_le_of_lt (by omega) (Nat.lt_ackermann (k + 2) (2 * d + 2))
     have hdouble :
-        2 * Nat.ackermann (k + 1) (2 * d + 2) + 2 < Nat.ackermann (k + 1) (2 * d + 3) :=
-      two_mul_ackermann_lt_succ (k := k + 1) (by omega) (2 * d + 2)
-    have hstep : Nat.ackermann (k + 1) (2 * d + 3) ≤ Nat.ackermann (k + 2) (q + 1) :=
+        2 * Nat.ackermann (k + 2) (2 * d + 2) + 2 < Nat.ackermann (k + 2) (2 * d + 3) :=
+      two_mul_ackermann_lt_succ (k := k + 2) (by omega) (2 * d + 2)
+    have hstep : Nat.ackermann (k + 2) (2 * d + 3) ≤ Nat.ackermann (k + 1 + 2) (q + 1) :=
       ackermann_apply_le_succ hd_le
     omega
 
@@ -252,142 +257,175 @@ theorem le_inverseAckermannTwo_hardParams {k q : ℕ} (hk : 2 ≤ k) (hq : 1 ≤
           omega))
   omega
 
-/-- **Tarjan–van Leeuwen Path-Halving and Path-Splitting `Ω(m · α(m, N))` Lower Bound**
-([TarjanVanLeeuwen1984]): on the discrete forest of size `N = hardSize k q` (`k, q ≥ 1`), for
-**every** root-link tie-breaking rule `firstWins`, both exact path halving and exact path splitting
-give valid `AdversaryPolicy` instances and admit valid ranked executions (`IsValidRankedForestExec`
-from initial ghost rank `fun _ => 0`, alongside `IsValidForestExec`) performing `N - 1`
-equal-ghost-rank root links and `q * N` finds whose unpadded color-changing traversals satisfy
-`k * (q * N) ≤ crossSteps` and
-`hardOpCount k q * (Nat.inverseAckermannTwo (hardOpCount k q) N - 2) ≤ 2 * crossSteps`. -/
-theorem pathHalving_and_pathSplitting_omega_inverseAckermann {k q : ℕ} (hk : 1 ≤ k) (hq : 1 ≤ q) :
-    (∀ firstWins : (Fin (hardSize k q) → Fin (hardSize k q)) →
-        Fin (hardSize k q) → Fin (hardSize k q) → Bool,
-      ∃ (polHalve : AdversaryPolicy (hardSize k q) (hardSize k q))
-        (F₁ : ColoredPointerForest (hardSize k q) (hardSize k q))
-        (grk₁ : Fin (hardSize k q) → ℕ) (crossSteps : ℕ),
-        polHalve.firstWins = firstWins ∧
-        (∀ F v, (polHalve.rewire F v).parent =
-          pathHalveChain F.parent (rootChain F (hardSize k q) v)) ∧
-        IsValidForestExec polHalve (ColoredPointerForest.discrete (hardSize k q)) F₁
-          (hardSize k q - 1) (q * hardSize k q) crossSteps ∧
-        IsValidRankedForestExec polHalve (ColoredPointerForest.discrete (hardSize k q))
-          (fun _ => 0) F₁ grk₁ (hardSize k q - 1) (q * hardSize k q) crossSteps ∧
-        k * (q * hardSize k q) ≤ crossSteps ∧
-        hardOpCount k q * (Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) - 2) ≤
-          2 * crossSteps) ∧
-    (∀ firstWins : (Fin (hardSize k q) → Fin (hardSize k q)) →
-        Fin (hardSize k q) → Fin (hardSize k q) → Bool,
-      ∃ (polSplit : AdversaryPolicy (hardSize k q) (hardSize k q))
-        (F₁ : ColoredPointerForest (hardSize k q) (hardSize k q))
-        (grk₁ : Fin (hardSize k q) → ℕ) (crossSteps : ℕ),
-        polSplit.firstWins = firstWins ∧
-        (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
-        IsValidForestExec polSplit (ColoredPointerForest.discrete (hardSize k q)) F₁
-          (hardSize k q - 1) (q * hardSize k q) crossSteps ∧
-        IsValidRankedForestExec polSplit (ColoredPointerForest.discrete (hardSize k q))
-          (fun _ => 0) F₁ grk₁ (hardSize k q - 1) (q * hardSize k q) crossSteps ∧
-        k * (q * hardSize k q) ≤ crossSteps ∧
-        hardOpCount k q * (Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) - 2) ≤
-          2 * crossSteps) := by
-  set d := 4 ^ (k - 1) * q
-  set N := hardSize k q
-  set m := hardOpCount k q
-  have hM : hardFindCount k d = q * N := hardFindCount_hardParams k q
-  have halpha0 : Nat.inverseAckermannTwo m N ≤ k + 2 := inverseAckermannTwo_hardParams_le hk
-  have halpha : Nat.inverseAckermannTwo m N - 2 ≤ k := by omega
-  have hm_le : m ≤ 2 * (q * N) := by
-    have hN_le : N ≤ q * N := Nat.le_mul_of_pos_left N hq
-    have hm_def : m = (N - 1) + q * N := rfl
+/-- For `1 ≤ n` and `m / n ≥ 1`, either `n` is too small for level `1` and `α(m, n) ≤ 3`, or some
+level `k ≥ 1` has `2 * hardSize k (m / n) ≤ n` and `α(m, n) ≤ k + 3`. -/
+private theorem exists_level {m n : ℕ} (hn : 1 ≤ n) (hq : 1 ≤ m / n) :
+    Nat.inverseAckermannTwo m n ≤ 3 ∨
+      ∃ k, 1 ≤ k ∧ 2 * hardSize k (m / n) ≤ n ∧ Nat.inverseAckermannTwo m n ≤ k + 3 := by
+  have halpha : ∀ j, n < 2 * hardSize (j + 1) (m / n) → Nat.inverseAckermannTwo m n ≤ j + 3 :=
+    fun j hj => inverseAckermannTwo_le_of_log_le
+      (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by omega) (hj.trans_eq Nat.pow_succ'.symm)))
+  have hex : ∃ j, n < 2 * hardSize (j + 1) (m / n) := by
+    refine ⟨n, ?_⟩
+    have hd : 1 ≤ 4 ^ (n + 1 - 1) * (m / n) := Nat.mul_pos (Nat.pow_pos (by decide)) hq
+    have h1 := two_mul_le_hardRank (k := n + 1) hd
+    have h2 : hardRank (n + 1) (4 ^ (n + 1 - 1) * (m / n)) < hardSize (n + 1) (m / n) :=
+      Nat.lt_two_pow_self
     omega
-  have hbound : ∀ crossSteps : ℕ, k * (q * N) ≤ crossSteps →
-      m * (Nat.inverseAckermannTwo m N - 2) ≤ 2 * crossSteps := fun cs hcs => by
-    calc m * (Nat.inverseAckermannTwo m N - 2)
-        ≤ (2 * (q * N)) * k := Nat.mul_le_mul hm_le halpha
-      _ = 2 * (k * (q * N)) := by
-          rw [Nat.mul_assoc 2 (q * N) k, Nat.mul_comm (q * N) k]
-      _ ≤ 2 * cs := Nat.mul_le_mul_left 2 hcs
-  refine ⟨fun firstWins => ?_, fun firstWins => ?_⟩
-  · let polHalve : AdversaryPolicy N N :=
-      ⟨firstWins,
-       fun F v => (pathHalveChain_valid F v).toForest,
-       fun F v => (pathHalveChain_valid F v).isValidPathRewire⟩
-    obtain ⟨F₁h, grk₁h, csh, hexh, hrankh, hleh⟩ := exists_validForestExec_hardSchedule hk d
-      polHalve (ColoredPointerForest.discrete N) id (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexh hrankh hleh
-    exact ⟨polHalve, F₁h, grk₁h, csh, rfl, fun _ _ => rfl, hexh, hrankh, hleh, hbound csh hleh⟩
-  · let polSplit : AdversaryPolicy N N :=
-      ⟨firstWins,
-       fun F v => (pathSplitParent_valid F v).toForest,
-       fun F v => (pathSplitParent_valid F v).isValidPathRewire⟩
-    obtain ⟨F₁s, grk₁s, css, hexs, hranks, hles⟩ := exists_validForestExec_hardSchedule hk d
-      polSplit (ColoredPointerForest.discrete N) id (fun _ => rfl) (fun _ => rfl)
-    rw [hM] at hexs hranks hles
-    exact ⟨polSplit, F₁s, grk₁s, css, rfl, fun _ _ => rfl, hexs, hranks, hles, hbound css hles⟩
+  have hmin := fun j => Nat.find_min (m := j) hex
+  have hj := halpha _ (Nat.find_spec hex)
+  rcases hfind : Nat.find hex with _ | j
+  · exact Or.inl (by rwa [hfind] at hj)
+  · rw [hfind] at hj
+    exact Or.inr ⟨j + 1, Nat.succ_pos j, Nat.le_of_not_lt (hmin j (by omega)), hj⟩
 
-/-! ### Exact two-parameter `UnionFind.run` pincer, superlinearity, and pure-query contrast -/
+/-- Queries on the discrete forest traverse no edges and change nothing, so any number `p` of them
+can precede an execution. -/
+private theorem prepend_trivial_finds {n nl q c : ℕ} {pol : AdversaryPolicy n n} (v : Fin n)
+    {grk₀ grk₁ : Fin n → ℕ} {F₁ : ColoredPointerForest n n}
+    (h : IsValidRankedForestExec pol (ColoredPointerForest.discrete n) grk₀ F₁ grk₁ nl q c) :
+    ∀ p : ℕ, IsValidRankedForestExec pol (ColoredPointerForest.discrete n) grk₀ F₁ grk₁ nl
+      (q + p) c
+  | 0 => h
+  | p + 1 => by
+    let F := ColoredPointerForest.discrete n
+    have hch : rootChain F n v = [v] := rootChain_eq_of_parent_eq _ rfl
+    have hrw := pol.valid_rewire F v
+    have hfix : pol.rewire F v = F := by
+      refine ColoredPointerForest.ext (funext fun u => ?_) hrw.col_eq
+      by_cases hu : u = v
+      · subst hu
+        simpa only [F, Function.iterate_id, id_eq] using hrw.parent_root
+      · exact hrw.parent_eq_of_notMem u (by rwa [hch, List.mem_singleton])
+    have hrest : IsValidRankedForestExec pol (pol.rewire F v) grk₀ F₁ grk₁ nl (q + p) c := by
+      rw [hfix]
+      exact prepend_trivial_finds v h p
+    have hfind := IsValidRankedForestExec.find v hrest
+    rw [hch] at hfind
+    simpa only [colorCrossings, Nat.zero_add, Nat.add_assoc] using hfind
 
-/-- **Exact Two-Parameter `Θ(m · Nat.inverseAckermannTwo m n)` Pincer on Live `UnionFind.run`**
-([Tarjan1975]; [Tarjan1979]): for all `k ≥ 2, q ≥ 1`, some client on `N = hardSize k q` elements
-of length `m = hardOpCount k q` achieves `k + 1 ≤ α(m, N) ≤ k + 2` and forces
-`m * α(m, N) ≤ 2 * steps` alongside `steps ≤ m * (5 * α(m, N) + 2)`. -/
-theorem unionFind_twoParam_inverseAckermann_pincer {k q : ℕ} (hk : 2 ≤ k) (hq : 1 ≤ q) :
-    ∃ client : (spec (hardSize k q)).Client PUnit,
-      ((spec (hardSize k q)).clientHistory
-        (Partition.discrete (hardSize k q)) client).length = hardOpCount k q ∧
-      hardOpCount k q / hardSize k q = q ∧
-      k + 1 ≤ Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) ∧
-      Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) ≤ k + 2 ∧
-      hardOpCount k q * Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) ≤
-        2 * total id (UnionFind.run (UnionFind.init (hardSize k q)) client).traces ∧
-      total id (UnionFind.run (UnionFind.init (hardSize k q)) client).traces ≤
-        hardOpCount k q *
-          (5 * Nat.inverseAckermannTwo (hardOpCount k q) (hardSize k q) + 2) := by
-  -- Extract a hard schedule under `ufPolicy` and replay it as a concrete `UnionFind.run` client.
-  set d := 4 ^ (k - 1) * q
-  set N := hardSize k q
-  obtain ⟨_, _, ps, crossSteps, _, hsched⟩ :=
-    hardSchedule_aux k (by omega) d 0 (ufPolicy N) (ColoredPointerForest.discrete N) (fun _ => 0)
-      id (fun c _ => c)
-      ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl,
-        fun _ _ => Function.iterate_id N ▸ rfl, fun _ => rfl⟩
-  obtain ⟨client, hlen, hsteps_ge⟩ :=
-    trace_to_unionFind_client (hsched.trace.mono fun _ _ => trivial) rfl
-      (UnionFind.init N) (Partition.discrete N)
-      (fun u => UnionFind.parent_ofSize N u.val)
-      (fun u => UnionFind.rank_ofSize N u.val)
-  have hM : hardFindCount k d = q * N := hardFindCount_hardParams k q
-  have hcross_le : k * (q * N) ≤ crossSteps := hM ▸ hsched.crossings_ge
-  rw [List.length_map, hsched.ps_length, hM] at hlen hsteps_ge
-  -- Combine the two-sided inverse-Ackermann sandwich with the lower and Tarjan upper bounds.
-  have hlo : k + 1 ≤ Nat.inverseAckermannTwo (hardOpCount k q) N :=
-    le_inverseAckermannTwo_hardParams hk hq
-  have hhi : Nat.inverseAckermannTwo (hardOpCount k q) N ≤ k + 2 :=
-    inverseAckermannTwo_hardParams_le (by omega)
-  have hm_le : hardOpCount k q ≤ 2 * (q * N) := by
-    have hN_le : N ≤ q * N := Nat.le_mul_of_pos_left N hq
-    have hm_def : hardOpCount k q = (N - 1) + q * N := rfl
+/-- **`Ω(m · α(m, n))` for every memoryless ancestor-rewiring policy, at all `m ≥ n ≥ 1`.** For
+every `AdversaryPolicy` (a linking rule and a strict-ancestor find-path rewiring, both functions of
+the current forest only), some execution on `n` singletons has exactly `m` operations, `nl` links
+and `q` finds, whose finds visit `q + c` nodes in total with
+`m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c)`. Every node has its own color, so `c` counts all
+parent pointers traversed.
+
+This is an analogue of [Tarjan1977], Theorem 5.4, for a narrower model, not that theorem:
+Tarjan's hard instance has `m` finds and `n - 1` intermixed unions and counts reference-machine
+instructions under the separated-record conditions (allowing auxiliary node state and non-ancestor
+restructuring), whereas here `nl + q = m` counts total links and finds and `q + c` counts find-path
+node visits. -/
+theorem exists_rankedForestExec_omega_inverseAckermann {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m)
+    (pol : AdversaryPolicy n n) :
+    ∃ (F₁ : ColoredPointerForest n n) (grk₁ : Fin n → ℕ) (nl q c : ℕ),
+      IsValidRankedForestExec pol (ColoredPointerForest.discrete n) (fun _ => 0) F₁ grk₁ nl q c ∧
+      nl + q = m ∧ m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c) := by
+  have hq : 1 ≤ m / n := Nat.div_pos hm hn
+  rcases exists_level hn hq with halpha | ⟨k, hk, hkn, halpha⟩
+  · -- Small `n`: `α(m, n) ≤ 3`, and `m` trivial queries suffice.
+    refine ⟨_, _, 0, 0 + m, 0, prepend_trivial_finds ⟨0, hn⟩ (.refl _ _) m, by omega, ?_⟩
+    have := Nat.mul_le_mul_left m halpha
     omega
-  have hlb : hardOpCount k q * Nat.inverseAckermannTwo (hardOpCount k q) N ≤
-      2 * total id (UnionFind.run (UnionFind.init N) client).traces := by
-    calc hardOpCount k q * Nat.inverseAckermannTwo (hardOpCount k q) N
-        ≤ (2 * (q * N)) * (k + 2) := Nat.mul_le_mul hm_le hhi
-      _ = 2 * (2 * (q * N) + k * (q * N)) := by
-          rw [Nat.mul_add 2 (2 * (q * N)) (k * (q * N)), Nat.mul_add (2 * (q * N)) k 2,
-            Nat.mul_assoc 2 (q * N) k, Nat.mul_comm (q * N) k,
-            Nat.mul_comm (2 * (q * N)) 2, Nat.add_comm]
-      _ ≤ 2 * (2 * (q * N) + crossSteps) := Nat.mul_le_mul_left 2 (Nat.add_le_add_left hcross_le _)
-      _ ≤ 2 * total id (UnionFind.run (UnionFind.init N) client).traces :=
-          Nat.mul_le_mul_left 2 hsteps_ge
+  · -- Fill between `n / 4` and `n / 2` of the nodes with hard blocks of level `k`, then pad.
+    set S := hardSize k (m / n)
+    have hS : 0 < S := Nat.pow_pos (by decide)
+    set K := n / (2 * S)
+    have hK : 1 ≤ K := Nat.div_pos hkn (by omega)
+    have hKS_le : 2 * (K * S) ≤ n := by
+      have h := Nat.div_mul_le_self n (2 * S)
+      rwa [Nat.mul_left_comm] at h
+    have hKS_ge : n ≤ 4 * (K * S) := by
+      have h : n < K * (2 * S) + 2 * S := Nat.lt_div_mul_add (by omega)
+      rw [Nat.mul_left_comm] at h
+      have : S ≤ K * S := Nat.le_mul_of_pos_left S hK
+      omega
+    obtain ⟨F₁, grk₁, qs, c, htr, hlen, hc⟩ :=
+      hardSchedule_blocks (d := 4 ^ (k - 1) * (m / n)) (K := K) hk
+        (show K * S ≤ n by omega) pol
+    rw [hardFindCount_hardParams, Nat.mul_left_comm] at hlen
+    -- `m < (m / n + 1) * n ≤ 2 * (m / n) * n ≤ 8 * qs.length`, and links plus queries fit in `m`.
+    have hmn : m / n * n ≤ m := Nat.div_mul_le_self m n
+    have hm_lt : m < m / n * n + n := Nat.lt_div_mul_add hn
+    have hn_le : n ≤ m / n * n := Nat.le_mul_of_pos_left n hq
+    have hQ_ge : m / n * n ≤ 4 * qs.length := by
+      rw [hlen, Nat.mul_left_comm]
+      exact Nat.mul_le_mul_left _ hKS_ge
+    have hQ_le : 2 * qs.length ≤ m / n * n := by
+      rw [hlen, Nat.mul_left_comm]
+      exact Nat.mul_le_mul_left _ hKS_le
+    have hnl : K * (S - 1) ≤ K * S := Nat.mul_le_mul_left K (Nat.sub_le S 1)
+    refine ⟨F₁, grk₁, K * (S - 1), qs.length + (m - K * (S - 1) - qs.length), c,
+      prepend_trivial_finds ⟨0, hn⟩ htr.toExec _, by omega, ?_⟩
+    have hk8 : k * m ≤ 8 * c := by
+      calc k * m ≤ k * (8 * qs.length) := Nat.mul_le_mul_left k (by omega)
+        _ = 8 * (k * qs.length) := Nat.mul_left_comm k 8 _
+        _ ≤ 8 * c := Nat.mul_le_mul_left 8 hc
+    calc m * Nat.inverseAckermannTwo m n ≤ m * (k + 3) := Nat.mul_le_mul_left m halpha
+      _ = k * m + 3 * m := by rw [Nat.mul_add, Nat.mul_comm m k, Nat.mul_comm m 3]
+      _ ≤ 8 * (qs.length + (m - K * (S - 1) - qs.length) + c) := by omega
+
+/-- **`Ω(m · α(m, n))` for path halving and path splitting under any memoryless linking rule, at
+all `m ≥ n ≥ 1`** (algorithms of [TarjanVanLeeuwen1984]). For every `firstWins`, which picks the
+surviving root from the current parent pointers, both exact path halving and exact path splitting
+have an execution on `n` singletons with `m` operations whose `q` finds visit `q + c` nodes with
+`m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c)`. -/
+theorem pathHalving_and_pathSplitting_omega_inverseAckermann {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m)
+    (firstWins : (Fin n → Fin n) → Fin n → Fin n → Bool) :
+    (∃ (polHalve : AdversaryPolicy n n) (F₁ : ColoredPointerForest n n) (grk₁ : Fin n → ℕ)
+        (nl q c : ℕ),
+      polHalve.firstWins = firstWins ∧
+      (∀ F v, (polHalve.rewire F v).parent = pathHalveChain F.parent (rootChain F n v)) ∧
+      IsValidRankedForestExec polHalve (ColoredPointerForest.discrete n) (fun _ => 0) F₁ grk₁
+        nl q c ∧
+      nl + q = m ∧ m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c)) ∧
+    (∃ (polSplit : AdversaryPolicy n n) (F₁ : ColoredPointerForest n n) (grk₁ : Fin n → ℕ)
+        (nl q c : ℕ),
+      polSplit.firstWins = firstWins ∧
+      (∀ F v, (polSplit.rewire F v).parent = pathSplitParent F v) ∧
+      IsValidRankedForestExec polSplit (ColoredPointerForest.discrete n) (fun _ => 0) F₁ grk₁
+        nl q c ∧
+      nl + q = m ∧ m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c)) := by
+  let polHalve : AdversaryPolicy n n :=
+    ⟨firstWins, fun F v => (pathHalveChain_valid F v).toForest,
+      fun F v => (pathHalveChain_valid F v).isValidPathRewire⟩
+  let polSplit : AdversaryPolicy n n :=
+    ⟨firstWins, fun F v => (pathSplitParent_valid F v).toForest,
+      fun F v => (pathSplitParent_valid F v).isValidPathRewire⟩
+  obtain ⟨F₁, grk₁, nl, q, c, h⟩ := exists_rankedForestExec_omega_inverseAckermann hn hm polHalve
+  obtain ⟨F₁', grk₁', nl', q', c', h'⟩ :=
+    exists_rankedForestExec_omega_inverseAckermann hn hm polSplit
+  exact ⟨⟨polHalve, F₁, grk₁, nl, q, c, rfl, fun _ _ => rfl, h⟩,
+    ⟨polSplit, F₁', grk₁', nl', q', c', rfl, fun _ _ => rfl, h'⟩⟩
+
+/-! ### Two-parameter `UnionFind.run` pincer, superlinearity, and pure-query contrast -/
+
+/-- **Two-parameter `Θ(m · α(m, n))` worst case of `UnionFind.run` (full path compression, union by
+rank) at all `m ≥ n ≥ 1`:** some client on `n` elements of total history length `m` (links and
+finds combined, rather than `m` finds plus `n - 1` unions) forces
+`m * Nat.inverseAckermannTwo m n ≤ 8 * steps`, while
+`steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2)`. The universal upper bound for every client of
+history length `m` is supplied separately by `UnionFind.tarjan_run_two_param` ([Tarjan1975]). -/
+theorem unionFind_twoParam_inverseAckermann_pincer {m n : ℕ} (hn : 1 ≤ n) (hm : n ≤ m) :
+    ∃ client : (spec n).Client PUnit,
+      ((spec n).clientHistory (Partition.discrete n) client).length = m ∧
+      m * Nat.inverseAckermannTwo m n ≤
+        8 * total id (UnionFind.run (UnionFind.init n) client).traces ∧
+      total id (UnionFind.run (UnionFind.init n) client).traces ≤
+        m * (5 * Nat.inverseAckermannTwo m n + 2) := by
+  obtain ⟨_, _, nl, q, c, hexec, hnq, hlb⟩ :=
+    exists_rankedForestExec_omega_inverseAckermann hn hm (ufPolicy n)
+  obtain ⟨client, hlen, hcost⟩ :=
+    exec_to_unionFind_client hexec (UnionFind.init n) (Partition.discrete n)
+      (fun u => UnionFind.parent_ofSize n u.val) (fun u => UnionFind.rank_ofSize n u.val)
+  rw [hnq] at hlen
   obtain ⟨_, _, hub⟩ := UnionFind.tarjan_run_two_param client
-  have hub' : total id (UnionFind.run (UnionFind.init N) client).traces ≤
-      hardOpCount k q * (5 * Nat.inverseAckermannTwo (hardOpCount k q) N + 2) := by
-    change total id (UnionFind.run (UnionFind.init N) client).traces ≤
-      ((spec N).clientHistory (Partition.discrete N) client).length *
-        (5 * Nat.inverseAckermannTwo
-          ((spec N).clientHistory (Partition.discrete N) client).length N + 2) at hub
-    rwa [hlen] at hub
-  exact ⟨client, hlen, hardParams_div k q, hlo, hhi, hlb, hub'⟩
+  refine ⟨client, hlen, by omega, ?_⟩
+  change total id (UnionFind.run (UnionFind.init n) client).traces ≤
+    ((spec n).clientHistory (Partition.discrete n) client).length *
+      (5 * Nat.inverseAckermannTwo
+        ((spec n).clientHistory (Partition.discrete n) client).length n + 2) at hub
+  rwa [hlen] at hub
 
 /-- **Tarjan Superlinearity Theorem:** at every fixed density `q : ℕ`, no linear bound `C * m`
 holds on the step cost of `UnionFind.run (UnionFind.init n)` across clients with `q * n ≤ m`. -/
@@ -397,37 +435,25 @@ theorem not_exists_linear_bound_unionFind (q : ℕ) :
       total id (UnionFind.run (UnionFind.init n) client).traces ≤
         C * ((spec n).clientHistory (Partition.discrete n) client).length := by
   rintro ⟨C, hC⟩
-  let q' := max 1 q
+  -- At level `k = 8 * C + 2` and density `max 1 q`, `α(m, N) > 8 * C` contradicts the bound.
+  set q' := max 1 q
   have hq' : 1 ≤ q' := Nat.le_max_left 1 q
-  let k := 2 * C + 2
-  let N := hardSize k q'
-  obtain ⟨client, hlen, _, hlo, _, hlb, _⟩ :=
-    unionFind_twoParam_inverseAckermann_pincer (k := k) (q := q') (by omega) hq'
-  let m := ((spec N).clientHistory (Partition.discrete N) client).length
-  have hN_pos : 1 ≤ N := Nat.one_le_pow _ 2 (by decide)
-  have hqm' : q' * N ≤ m := by
-    change q' * N ≤ ((spec N).clientHistory (Partition.discrete N) client).length
-    rw [hlen]
-    exact Nat.le_add_left _ _
-  have hqm : q * N ≤ m := (Nat.mul_le_mul_right N (Nat.le_max_right 1 q)).trans hqm'
-  have hm_pos : 1 ≤ m := (Nat.mul_le_mul hq' hN_pos).trans hqm'
-  have hub := hC N client hqm
-  have hlo' : 2 * C + 3 ≤ Nat.inverseAckermannTwo m N := by
-    change 2 * C + 3 ≤ Nat.inverseAckermannTwo
-      ((spec N).clientHistory (Partition.discrete N) client).length N
-    rwa [hlen]
-  have hlb' : m * Nat.inverseAckermannTwo m N ≤
-      2 * total id (UnionFind.run (UnionFind.init N) client).traces := by
-    change ((spec N).clientHistory (Partition.discrete N) client).length *
-      Nat.inverseAckermannTwo ((spec N).clientHistory (Partition.discrete N) client).length N ≤ _
-    rwa [hlen]
-  have h1 : m * (2 * C + 3) ≤ 2 * total id (UnionFind.run (UnionFind.init N) client).traces :=
-    (Nat.mul_le_mul_left m hlo').trans hlb'
-  have h2 : 2 * total id (UnionFind.run (UnionFind.init N) client).traces ≤ m * (2 * C) := by
-    calc 2 * total id (UnionFind.run (UnionFind.init N) client).traces
-        ≤ 2 * (C * m) := Nat.mul_le_mul_left 2 hub
-      _ = m * (2 * C) := by rw [← Nat.mul_assoc, Nat.mul_comm _ m]
-  have h3 : 2 * C + 3 ≤ 2 * C := Nat.le_of_mul_le_mul_left (h1.trans h2) hm_pos
+  set N := hardSize (8 * C + 2) q'
+  set m := hardOpCount (8 * C + 2) q'
+  have hN : 1 ≤ N := Nat.one_le_pow _ 2 (by decide)
+  have hqm : q' * N ≤ m := Nat.le_add_left _ _
+  have hNm : N ≤ m := (Nat.le_mul_of_pos_left N hq').trans hqm
+  obtain ⟨client, hlen, hlb, _⟩ := unionFind_twoParam_inverseAckermann_pincer hN hNm
+  have hub := hC N client
+    (hlen.symm ▸ (Nat.mul_le_mul_right N (Nat.le_max_right 1 q)).trans hqm)
+  rw [hlen] at hub
+  have halpha : 8 * C + 3 ≤ Nat.inverseAckermannTwo m N :=
+    le_inverseAckermannTwo_hardParams (by omega) hq'
+  have h : m * (8 * C + 3) ≤ m * (8 * C) := by
+    calc m * (8 * C + 3) ≤ m * Nat.inverseAckermannTwo m N := Nat.mul_le_mul_left m halpha
+      _ ≤ 8 * (C * m) := hlb.trans (Nat.mul_le_mul_left 8 hub)
+      _ = m * (8 * C) := by rw [← Nat.mul_assoc, Nat.mul_comm]
+  have := Nat.le_of_mul_le_mul_left h (hN.trans hNm)
   omega
 
 /-- **Pure-Query Linear Cost Bound** ([CLRS2009]): from any `UnionFind.State n`, any sequence `qs`

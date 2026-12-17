@@ -16,8 +16,9 @@ import Mathlib.Order.Iterate
 
 This module compares the primitive-recursive schedule parameter `hardRank k d` against the diagonal
 Ackermann hierarchy `Nat.ackermann` from both sides, supplying the arithmetic inequalities behind
-the two-parameter inverse-Ackermann sandwich `k + 1 ≤ α(hardOpCount k q, hardSize k q) ≤ k + 2`
-proved in `CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound`.
+the bounds `k + 1 ≤ α(hardOpCount k q, hardSize k q)` and `α(m, n) ≤ k + 2` for
+`Nat.log 2 n ≤ hardRank k (4 ^ (k - 1) * (m / n))` proved in
+`CslibFrontier.DataStructure.DisjointSet.InverseAckermannLowerBound`.
 
 ## Main results
 

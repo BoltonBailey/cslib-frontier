@@ -683,7 +683,8 @@ theorem fullCompressParent_idempotent (F : ColoredPointerForest K V) (v u : Fin 
 
 /-! ### Color crossings and coarsened-coloring star-lift -/
 
-private theorem colorCrossings_map_le {K₁ K₂ : ℕ} (col : Fin V → Fin K₁) (g : Fin K₁ → Fin K₂) :
+/-- Merging colors along `g` does not increase `colorCrossings`. -/
+theorem colorCrossings_map_le {K₁ K₂ : ℕ} (col : Fin V → Fin K₁) (g : Fin K₁ → Fin K₂) :
     ∀ l : List (Fin V), colorCrossings (g ∘ col) l ≤ colorCrossings col l
   | [] => Nat.le_refl 0
   | [_] => Nat.le_refl 0

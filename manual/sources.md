@@ -11768,7 +11768,8 @@ Section 2, pp. 4–7, checked on 2026-11-14: explicit-reference memory, instruct
 This check corrects the earlier manual claim that behavior on undefined data was unspecified.
 The pointer-machine model uses total semantics and does not prove source equivalence or the lower bound.
 Sections 4–5 checked firsthand on 2026-12-11 UTC: §4 Theorem 4.1 (p. 18 [PDF p. 20], `O(m · α(m, n))` pure-reference-machine upper bound), §5 Lemma 5.1 (pp. 25–26 [PDF pp. 27–28], `B(i, j) + 1 ≤ A(i, 2j)`), Theorem 5.3 (pp. 26–30 [PDF pp. 28–32], `km` link lower bound), Corollary 5.1 (pp. 30–31 [PDF pp. 32–33], `(k - 1)m` link lower bound), and Theorem 5.4 (pp. 31–32 [PDF pp. 33–34], `c · m · α(m, n)` separable reference-machine lower bound with `c = 1 / 148`).
-Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as the §5 lower-bound setting; the formalization proves a narrower memoryless-on-forest-state `AdversaryPolicy` lower bound along sparse sizes `N = 2 ^ hardRank k (4 ^ (k - 1) * q)` paired with array-backed `UnionFind.tarjan_run_two_param` (not §4 Theorem 4.1's pure reference machine or §5 Theorems 5.3–5.4 for arbitrary `m ≥ n ≥ 1`).
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) as the §5 lower-bound setting; the formalization proves a lower bound for the narrower memoryless-on-forest-state `AdversaryPolicy` class at all `m ≥ n ≥ 1` (`exists_rankedForestExec_omega_inverseAckermann`, constant `1 / 8`, counting `nl + q = m` total links and finds and `q + c` find-path node visits rather than Tarjan's `m` finds plus `n - 1` intermixed unions and reference-machine instructions), paired with the upper bound `UnionFind.tarjan_run_two_param` for array-backed `UnionFind.run`.
+§4 Theorem 4.1's pure reference machine and §5 Theorems 5.3–5.4 for general separable reference machines are not proved.
 
 <a id="tarjan79"></a>
 ## tarjan79
@@ -11785,7 +11786,7 @@ The chapter distinguishes the formal model from source-faithful algorithms and l
 Robert Endre Tarjan and Jan van Leeuwen.
 "Worst-Case Analysis of Set Union Algorithms."
 *Journal of the ACM* 31(2), 245–281, 1984 (bibliography key `TarjanVanLeeuwen1984`). https://doi.org/10.1145/62.2160 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
-Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for path halving, path splitting, and separable ancestor-rewiring lower bounds (`pathHalving_and_pathSplitting_omega_inverseAckermann`).
+Cited in [InverseAckermannLowerBound.lean](../CslibFrontier/DataStructure/DisjointSet/InverseAckermannLowerBound.lean) for the path-halving and path-splitting algorithms, whose `Ω(m · α(m, n))` lower bound under memoryless linking rules is `pathHalving_and_pathSplitting_omega_inverseAckermann`.
 
 <a id="teia1993"></a>
 ## teia1993

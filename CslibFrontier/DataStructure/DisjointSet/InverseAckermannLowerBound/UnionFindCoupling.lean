@@ -14,12 +14,12 @@ import CslibFrontier.Tactic.FinsetCard
 /-!
 # Concrete `UnionFind.run` Trace Coupling and Pure-Query Potential
 
-This module bridges the abstract colored-forest trace calculus to concrete `UnionFind.run`
+This module bridges abstract colored-forest executions to concrete `UnionFind.run`
 executions:
 
-1. **Trace-to-Client Coupling (`ufPolicy`, `trace_to_unionFind_client`):** replays any ranked
-   `ForestTrace` under full path compression (`ufPolicy N`) as an explicit `(spec N).Client PUnit`
-   whose `UnionFind.run` step cost is at least `2 * qs.length + c`.
+1. **Execution-to-Client Coupling (`ufPolicy`, `exec_to_unionFind_client`):** replays any
+   `IsValidRankedForestExec` under full path compression (`ufPolicy N`) as an explicit
+   `(spec N).Client PUnit` whose `UnionFind.run` step cost is at least `2 * q + c`.
 2. **Pure-Query Potential (`runSameList`, `deepSet`, `runSameList_total_add_deepSet_le`):** tracks
    the number of nodes at depth `≥ 2` (`deepSet uf`) across sequences of pure `DisjointSet.same`
    queries, yielding the linear `4 * qs.length + n` pure-query upper bound in
@@ -36,8 +36,9 @@ executions:
 
 ## Main results
 
-* `Cslib.DataStructure.DisjointSet.LowerBound.trace_to_unionFind_client`: compiles any
-  `ForestTrace (ufPolicy N)` into a concrete `UnionFind.run` client with cost `≥ 2 * |qs| + c`.
+* `Cslib.DataStructure.DisjointSet.LowerBound.exec_to_unionFind_client`: compiles any
+  `IsValidRankedForestExec (ufPolicy N)` into a concrete `UnionFind.run` client with cost
+  `≥ 2 * q + c`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.runSameList_total_add_deepSet_le`: amortized
   potential bound `total + |deepSet final| ≤ 4 * qs.length + |deepSet init|`.
 * `Cslib.DataStructure.DisjointSet.LowerBound.deepSet_card_le`: cardinality bound
@@ -66,7 +67,7 @@ namespace Cslib.DataStructure.DisjointSet.LowerBound
 
 open Cslib.DataStructure Cslib.DataStructure.DisjointSet
 
-/-! ### Coupling `ForestTrace` to `UnionFind.run` -/
+/-! ### Coupling ranked executions to `UnionFind.run` -/
 
 private theorem uf_parent_compress_chain {N : ℕ} (uf : Batteries.UnionFind)
     (F : ColoredPointerForest N N) (hsz : uf.size = N)
@@ -224,7 +225,7 @@ private theorem uf_step_union_coupled {N : ℕ} (s : UnionFind.State N)
     · simp only [Ne.symm (Fin.val_ne_of_ne hu), ↓reduceIte, Function.update_of_ne hu]
 
 private theorem uf_step_same_self_coupled {N : ℕ} (s : UnionFind.State N)
-    (F : ColoredPointerForest N N) {grk : Fin N → ℕ} (hFcol : F.col = id)
+    (F : ColoredPointerForest N N) {grk : Fin N → ℕ}
     (hpar_s : ∀ u : Fin N, s.uf.parent u.val = (F.parent u).val)
     (hrank_s : ∀ u : Fin N, s.uf.rank u.val = grk u) (v : Fin N) :
     (∀ u : Fin N, (UnionFind.step s (.same v v)).state.uf.parent u.val =
@@ -236,57 +237,51 @@ private theorem uf_step_same_self_coupled {N : ℕ} (s : UnionFind.State N)
   have hsz₁ : (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest.size = N :=
     (UnionFind.compressWithSteps_size _ _).trans s.size_eq
   let F' : ColoredPointerForest N N := (fullCompressParent_valid F v).toForest
-  obtain ⟨_, _, hpar₂⟩ := uf_compress_coupled _ F' hsz₁ hpar₁ v
+  obtain ⟨hsteps₂, _, hpar₂⟩ := uf_compress_coupled _ F' hsz₁ hpar₁ v
   refine ⟨fun u => (hpar₂ u).trans (congrArg Fin.val (fullCompressParent_idempotent F v u)),
     fun u => by simp only [UnionFind.compressWithSteps_forest, UnionFind.find_rank, hrank_s u], ?_⟩
-  have hcc : colorCrossings F.col (rootChain F N v) + 1 = (rootChain F N v).length := by
-    rw [hFcol, colorCrossings_id_nodup (rootChain_nodup F N v),
-      max_eq_right (rootChain_length_pos F N v)]
-  have hsteps₂ : 0 < UnionFind.findSteps
-      (UnionFind.compressWithSteps s.uf ⟨v.val, s.size_eq.symm ▸ v.isLt⟩).forest
-      ⟨v.val, hsz₁.symm ▸ v.isLt⟩ := UnionFind.findSteps_pos _ _
+  have hmap : colorCrossings F.col (rootChain F N v) ≤ colorCrossings id (rootChain F N v) :=
+    colorCrossings_map_le id F.col (rootChain F N v)
+  have hid := colorCrossings_id_nodup (rootChain_nodup F N v)
+  have hlen₁ := rootChain_length_pos F N v
+  have hlen₂ := rootChain_length_pos F' N v
   change colorCrossings F.col (rootChain F N v) + 2 ≤
     UnionFind.findSteps s.uf _ + UnionFind.findSteps _ _
   omega
 
-/-- Replay a full-path-compression `ForestTrace` under `ufPolicy N` as a concrete
-`(spec N).Client PUnit` with `UnionFind.run` step cost at least `2 * qs.length + c`. -/
-theorem trace_to_unionFind_client {N : ℕ} :
+/-- Replay a ranked full-path-compression execution under `ufPolicy N` as a concrete
+`(spec N).Client PUnit` with `UnionFind.run` step cost at least `2 * q + c`. -/
+theorem exec_to_unionFind_client {N : ℕ} :
     ∀ {F₀ F₁ : ColoredPointerForest N N} {grk₀ grk₁ : Fin N → ℕ}
-      {nl : ℕ} {qs : List (Fin N)} {c : ℕ},
-      ForestTrace (ufPolicy N) (fun _ => True) F₀ grk₀ F₁ grk₁ nl qs c →
-      F₀.col = id →
+      {nl q c : ℕ},
+      IsValidRankedForestExec (ufPolicy N) F₀ grk₀ F₁ grk₁ nl q c →
       ∀ (s : UnionFind.State N) (p : Partition N),
         (∀ u : Fin N, s.uf.parent u.val = (F₀.parent u).val) →
         (∀ u : Fin N, s.uf.rank u.val = grk₀ u) →
         ∃ client : (spec N).Client PUnit,
-          ((spec N).clientHistory p client).length = nl + qs.length ∧
-          2 * qs.length + c ≤ total id (UnionFind.run s client).traces := by
-  intro F₀ F₁ grk₀ grk₁ nl qs c ht
+          ((spec N).clientHistory p client).length = nl + q ∧
+          2 * q + c ≤ total id (UnionFind.run s client).traces := by
+  intro F₀ F₁ grk₀ grk₁ nl q c ht
   induction ht with
   | refl =>
-    intro _ s p _ _
+    intro s p _ _
     exact ⟨pure PUnit.unit, rfl, Nat.le_refl 0⟩
-  | @link F F_mid _ grk _ r₁ r₂ nl' qs' c' _ _ hr₁ hr₂ hne hgrk hcol hpar _ ih =>
-    intro hFcol s p hpar_s hrank_s
+  | @link F F_mid _ grk _ r₁ r₂ _ _ _ hr₁ hr₂ hne hgrk _ hpar _ ih =>
+    intro s p hpar_s hrank_s
     simp only [ufPolicy, Bool.false_eq_true, ↓reduceIte] at hpar ⊢
     obtain ⟨hpar_st, hrank_st⟩ :=
       uf_step_union_coupled s F hr₁ hr₂ hne hgrk hpar_s hrank_s
     obtain ⟨client, hlen, hcost⟩ := prepend_op_client (.union r₁ r₂) s p (Nat.zero_le _)
-      (ih (hcol.trans hFcol) _ _
+      (ih _ _
         (fun u => (hpar_st u).trans (congrArg (fun f => (f u).val) hpar.symm)) hrank_st)
     exact ⟨client, by omega, by simpa only [Nat.zero_add] using hcost⟩
-  | @find F _ grk _ v nl' qs' c' _ _ ih =>
-    intro hFcol s p hpar_s hrank_s
+  | @find F _ grk _ v _ _ _ _ ih =>
+    intro s p hpar_s hrank_s
     obtain ⟨hpar_st, hrank_st, htrace_ge⟩ :=
-      uf_step_same_self_coupled s F hFcol hpar_s hrank_s v
+      uf_step_same_self_coupled s F hpar_s hrank_s v
     obtain ⟨client, hlen, hcost⟩ := prepend_op_client (.same v v) s p htrace_ge
-      (ih hFcol _ _ hpar_st hrank_st)
-    refine ⟨client, ?_, ?_⟩
-    · rw [List.length_cons]
-      omega
-    · rw [List.length_cons]
-      omega
+      (ih _ _ hpar_st hrank_st)
+    exact ⟨client, by omega, by omega⟩
 
 /-! ### Pure-query potential -/
 
