@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.GeometricTail
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagLaw
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
+import Mathlib.LinearAlgebra.StdBasis
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -116,46 +118,11 @@ theorem thresholds_val {m₁ m₂ : ℕ} :
       have h₂' : j - 1 < m₂ := by omega
       rw [thresholds_val (Fin.init H) (j - 1) h₁' h₂']
 
-/-- **Coordinate subspaces are in direct sum**: `dim_*(Σ_j e_j L_j) = Σ_j dim_* L_j`. -/
+/-- **Coordinate subspaces are in direct sum**: `dim_*(Σ_j e_j L_j) = Σ_j dim_* L_j`, the
+standard-basis case of `dim_addImg_zero_eq_sum_of_linearIndependent`. -/
 theorem dim_addImg_single {ι : Type} [Fintype ι] [DecidableEq ι] (L : ι → PPExpr K J Unit) :
-    D.dim (PPExpr.addImg (PPExpr.zero ι) L fun j => Pi.single j 1) = ∑ j, D.dim (L j) := by
-  classical
-  let R : Matrix ι (Σ _ : ι, Unit) K := fun r x => if x.1 = r then 1 else 0
-  let R' : Matrix (Σ _ : ι, Unit) ι K := fun x r => if x.1 = r then 1 else 0
-  have hR : R' * R = 1 := by
-    ext x y
-    obtain ⟨i, ⟨⟩⟩ := x
-    obtain ⟨i', ⟨⟩⟩ := y
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    simp only [R, R', Sigma.mk.injEq, heq_eq_eq, and_true, mul_ite, mul_one, mul_zero]
-    by_cases h : i = i'
-    · subst h
-      simp
-    · simp [h]
-  rw [← D.dim_dsum (fun j : ι => L j), ← D.dim_image_of_leftInverse hR]
-  refine D.dim_eq_of_eval_eq fun N _ _ S => ?_
-  ext w
-  rw [PPExpr.mem_eval_addImg, PPExpr.eval_image, Submodule.mem_map]
-  constructor
-  · rintro ⟨u, hu, x, hx, rfl⟩
-    rw [PPExpr.eval_zero, Submodule.mem_bot] at hu
-    subst hu
-    refine ⟨fun y => x y.1, (PPExpr.mem_eval_dsum _ S _).mpr fun i => ?_, ?_⟩
-    · have := hx i
-      rw [PPExpr.MemOne] at this
-      convert this using 1
-    · funext r
-      rw [Matrix.matMap_apply, Fintype.sum_sigma]
-      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
-  · rintro ⟨v, hv, rfl⟩
-    refine ⟨0, by rw [PPExpr.eval_zero]; exact Submodule.zero_mem _, fun k => v ⟨k, ()⟩,
-      fun k => ?_, ?_⟩
-    · have := (PPExpr.mem_eval_dsum _ S _).mp hv k
-      rw [PPExpr.MemOne]
-      convert this using 1
-    · funext r
-      rw [Matrix.matMap_apply, Fintype.sum_sigma]
-      simp [R, Pi.single_apply, ite_smul, Finset.sum_apply]
+    D.dim (PPExpr.addImg (PPExpr.zero ι) L fun j => Pi.single j 1) = ∑ j, D.dim (L j) :=
+  dim_addImg_zero_eq_sum_of_linearIndependent D L (Pi.linearIndependent_single_one ι K)
 
 /-! ### The Vandermonde curve -/
 
