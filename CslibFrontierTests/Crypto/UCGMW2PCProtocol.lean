@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimBothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 
@@ -882,5 +883,51 @@ private example :
         (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)) :=
   ⟨fAuthGMWBounded_isPPT 2 4, maliciousGMWAuthHybrid_isPPT 2 1 1 andCircuit,
     maliciousGMWAuthHybrid_isReplyBounded 2 1 1 andCircuit⟩
+
+/-- Smoke test for both-honest exact simulation of `authGMW2Protocol`: bounded simulator, zero
+UC advantage, and non-vacuous concrete execution distribution matching `fAuthGMW`. -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 1
+    let Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), .commitInput 0 0 true))
+      let r ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), .queryWire 0))
+      pure (r == some .wireReady)
+    (authGMW2Sim cap).PolyBounded 3 ∧
+      UC.advantage (authGMW2Protocol cap) (fAuthGMW 2 cap).toProtocol
+        (dummyAdversary 2 _ _) (authGMW2Sim cap) ∅ Z 0 [] = 0 ∧
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅ Z 0 []).eval = PMF.pure false := by
+  intro cap Z
+  have hEq :
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅ Z 0 []).eval =
+        (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) ∅ Z 0 []).eval :=
+    eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0) (Finset.notMem_empty 1) Z []
+  refine ⟨authGMW2Sim_polyBounded cap, ?_, ?_⟩
+  · rw [UC.advantage, hEq, Game.advantage_self]
+  · rw [hEq]
+    dsimp only [exec]
+    rw [Machine.eval_run_eq_bind_closeEval]
+    let mkSt (sS : AGMWSimState) (sF : AuthGMWState 2) :
+        (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).State := (sS, sF)
+    have hinit :
+        (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).init.eval =
+          PMF.pure (mkSt (AGMWSimState.init 1 ∅) { cap := 1 }) := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        authGMW2Sim, fAuthGMW, IdealFunctionality.toProtocol, cap, mkSt]
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    have hstep (i : Fin 2) (x : AuthGMWInput 2) (sS : AGMWSimState) (sF : AuthGMWState 2) :
+        Machine.closeEval (((execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).handle
+          (.inl (i, x))).run (mkSt sS sF)) =
+          PMF.pure ((sF.onInput i x).1, mkSt sS (sF.onInput i x).2) := by
+      refine (closeEval_authGMW2Ideal_party cap 0 ∅ i x sS sF).trans ?_
+      rw [ite_eq_right (Finset.notMem_empty i)]
+      rfl
+    rw [hinit, PMF.pure_bind, Machine.closeEval_runFrom]
+    dsimp only [Z]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      ProbOracleComp.runWith_pure, PMF.pure_map]
+    simp [AuthGMWState.onInput]
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
