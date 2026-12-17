@@ -8,46 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.CharP.Defs
-public import Mathlib.Algebra.Field.Basic
-public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Data.Fin.VecNotation
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finset.Image
-public import Mathlib.Data.Finset.Powerset
-public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Finsupp.Basic
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Int.Basic
-public import Mathlib.Data.Nat.Choose.Basic
-public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Prime.Defs
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Order.Interval.Finset.Fin
-public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Monic
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Int.Interval
 import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Data.Nat.Choose.Multinomial
-import Mathlib.Data.Nat.Prime.Factorial
-import Mathlib.LinearAlgebra.Matrix.Block
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.Tactic.Ring
 
 /-!
 # Restricted sumsets: Alon–Nathanson–Ruzsa, Dias da Silva–Hamidoune, Snevily, and Olson

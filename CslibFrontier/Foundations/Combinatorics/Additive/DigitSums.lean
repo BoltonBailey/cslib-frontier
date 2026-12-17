@@ -7,7 +7,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Group.Subgroup.Lattice
+public import Mathlib.Data.Finset.Prod
+public import Mathlib.Data.ZMod.Defs
+public import Mathlib.SetTheory.Cardinal.Finite
+
 import CslibFrontier.Foundations.Data.ZMod.Multiples
 import Mathlib.Algebra.Group.Action.Pointwise.Finset
 import Mathlib.Algebra.BigOperators.Ring.Finset

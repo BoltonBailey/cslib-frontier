@@ -9,17 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Multiset.Basic
+public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.Data.Nat.Log
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.Nat.Prime.Defs
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
-import Mathlib.Algebra.Order.BigOperators.Group.Multiset
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Sym.Card
-import Mathlib.RingTheory.UniqueFactorizationDomain.Nat
 import Mathlib.RingTheory.ZMod.UnitsCyclic
-import Mathlib.Tactic.Ring
 
 /-!
 # Explicit finite `B_k`-sequences

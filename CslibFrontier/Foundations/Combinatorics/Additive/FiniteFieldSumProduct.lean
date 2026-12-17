@@ -8,36 +8,23 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.CharP.Defs
-public import Mathlib.Algebra.Field.Defs
-public import Mathlib.Algebra.Field.Subfield.Basic
+public import Mathlib.Algebra.Field.Subfield.Defs
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Int.Basic
-public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.Set.Card
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Field.Subfield.Basic
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.GroupWithZero.Action.Pointwise.Finset
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.Action.Pointwise.Finset
 import Mathlib.Combinatorics.Additive.Energy
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Combinatorics.Pigeonhole
-import Mathlib.Data.Finset.Image
-import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Log
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.FieldTheory.Finite.Basic
@@ -640,7 +627,9 @@ theorem sarkozy_exists_add_eq_mul (F : Type u) [Field F] [Fintype F]
         Fintype.card F ^ 3 :=
       calc (Fintype.card F - #A) * (Fintype.card F - #B) * (Fintype.card F - #D₁)
           ≤ (Fintype.card F - #A) * Fintype.card F * Fintype.card F := by gcongr
-        _ < Fintype.card F * Fintype.card F * Fintype.card F := by nlinarith
+        _ < Fintype.card F * Fintype.card F * Fintype.card F :=
+            Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right h1 Fintype.card_pos)
+              Fintype.card_pos
         _ = Fintype.card F ^ 3 := by ring
     omega
   by_cases hC0 : (0 : F) ∉ C
@@ -668,7 +657,7 @@ theorem sarkozy_exists_add_eq_mul (F : Type u) [Field F] [Fintype F]
         rw [hC1, mul_one] at hcard
         have h4 : 4 * (#A * #B) ≤ (#A + #B) ^ 2 := by
           zify
-          nlinarith [sq_nonneg ((#A : ℤ) - #B)]
+          nlinarith only [sq_nonneg ((#A : ℤ) - #B)]
         have h4q3 : 4 * (#A * #B * #D) ≤ Fintype.card F ^ 3 :=
           calc 4 * (#A * #B * #D) = (4 * (#A * #B)) * #D := by ring
             _ ≤ Fintype.card F ^ 2 * Fintype.card F :=
@@ -689,11 +678,18 @@ theorem sarkozy_exists_add_eq_mul (F : Type u) [Field F] [Fintype F]
           have hABZ : (#A : ℤ) + #B ≤ Fintype.card F := by exact_mod_cast hAB_le
           have h1 : (0 : ℤ) ≤ (Fintype.card F : ℤ) * (#D : ℤ) *
               ((Fintype.card F : ℤ) - #A - #B) :=
-            mul_nonneg (mul_nonneg (by linarith) (by linarith)) (by linarith)
+            mul_nonneg (mul_nonneg (by linarith only [hqZ]) (by linarith only [hDZ]))
+              (by linarith only [hABZ])
           have h2 : (0 : ℤ) < (Fintype.card F : ℤ) *
               ((Fintype.card F : ℤ) * #A + #B * ((Fintype.card F : ℤ) - #A)) :=
-            mul_pos (by linarith) (by nlinarith)
-          nlinarith
+            mul_pos (by linarith only [hqZ]) (by nlinarith only [hqZ, hAZ, hBZ, hABZ])
+          have hring : ((Fintype.card F : ℤ) - #A) * ((Fintype.card F : ℤ) - #B) *
+              ((Fintype.card F : ℤ) - #D) + (#A : ℤ) * #B * #D =
+              (Fintype.card F : ℤ) ^ 3 -
+                (Fintype.card F : ℤ) * ((Fintype.card F : ℤ) * #A +
+                  #B * ((Fintype.card F : ℤ) - #A)) -
+                (Fintype.card F : ℤ) * #D * ((Fintype.card F : ℤ) - #A - #B) := by ring
+          linarith only [hring, h1, h2]
         have hsplit : #A * #B * #C * #D = #A * #B * (#C - 1) * #D + #A * #B * #D := by
           calc #A * #B * #C * #D = #A * #B * ((#C - 1) + 1) * #D := by
                 rw [Nat.sub_add_cancel hC_pos]
@@ -781,7 +777,9 @@ theorem card_add_mul_gt_half_and_two_eq_univ (F : Type u) [Field F] [Fintype F] 
         have hmul : #A * #B * #C < Fintype.card F ^ 2 := by
           have : #A * #B * #C ≤ #A * 1 * Fintype.card F :=
             Nat.mul_le_mul (Nat.mul_le_mul_left #A hB1) hC_le
-          nlinarith
+          rw [mul_one] at this
+          exact this.trans_lt
+            (sq (Fintype.card F) ▸ Nat.mul_lt_mul_of_pos_right hA_lt Fintype.card_pos)
         omega
       let B₀ : Finset F := B.erase 0
       have hB₀_ge : #B - 1 ≤ #B₀ := Finset.pred_card_le_card_erase
@@ -836,7 +834,7 @@ theorem card_add_mul_gt_half_and_two_eq_univ (F : Type u) [Field F] [Fintype F] 
           have hC1 : (1 : ℤ) ≤ #C := by exact_mod_cast hC_pos
           have hAq' : (#A : ℤ) < Fintype.card F := by exact_mod_cast hA_lt
           have hCq' : (#C : ℤ) < Fintype.card F := by exact_mod_cast hC_lt
-          nlinarith
+          nlinarith only [hA1, hC1, hAq', hCq']
         omega
   have hhit (f : F → F) (hf : Function.Injective f) : ∃ x ∈ S, ∃ y ∈ S, f y = x := by
     have hnd : ¬ Disjoint S (S.image f) := fun hd => by
@@ -934,7 +932,9 @@ theorem garaev_sum_product_exact (F : Type u) [Field F] [Fintype F] [DecidableEq
     have hqN : ((Fintype.card F : ℤ) * (#A : ℤ) ^ 3) ≤ ((Fintype.card F * N : ℕ) : ℤ) := by
       exact_mod_cast Nat.mul_le_mul_left (Fintype.card F) hN_ge
     push_cast at hqN ⊢
-    nlinarith
+    have hring : (#A : ℤ) ^ 2 * ((Fintype.card F : ℤ) * #A - #(A + A) * #(A * A)) =
+        (Fintype.card F : ℤ) * (#A : ℤ) ^ 3 - #(A + A) * #A * #A * #(A * A) := by ring
+    linarith only [hqN, hring]
   have hdiff_nn : 0 ≤ (#A : ℤ) ^ 2 * ((Fintype.card F * #A - #(A + A) * #(A * A) : ℕ) : ℤ) := by
     positivity
   have hsq_le :
@@ -1070,7 +1070,7 @@ theorem garaev_exists_extremal_sum_product {p : ℕ} [Fact p.Prime] {N : ℕ}
   · refine ⟨Finset.univ, by simp [ZMod.card], fun h => absurd h (lt_irrefl _), ?_⟩
     exact (Nat.pow_le_pow_left
       (max_le (by simp [ZMod.card]) (by simp [ZMod.card]) : _ ≤ N) 2).trans_lt
-      (by nlinarith [hp.two_le])
+      (by nlinarith only [hp.two_le])
   · let s : ℕ := Nat.sqrt ((p - 1) * (N - 1))
     let L : ℕ := s + 1
     have hL_le : L ≤ p - 1 := Nat.succ_le_of_lt <| Nat.sqrt_lt'.2 <|
@@ -1158,9 +1158,11 @@ theorem garaev_exists_extremal_sum_product {p : ℕ} [Fact p.Prime] {N : ℕ}
     have hs_sq : s ^ 2 ≤ (p - 1) * (N - 1) := by simpa [sq] using Nat.sqrt_le ((p - 1) * (N - 1))
     have hp2 : 2 ≤ p := hp.two_le
     zify [show 1 ≤ p by omega, hN1] at hs_sq ⊢
+    have hpZ : (2 : ℤ) ≤ p := by exact_mod_cast hp2
+    have hNZ : (1 : ℤ) ≤ N := by exact_mod_cast hN1
     have h2s : 2 * (s : ℤ) ≤ (p - 1 : ℤ) + (N - 1 : ℤ) := by
-      nlinarith [sq_nonneg ((p - 1 : ℤ) - (N - 1))]
-    nlinarith
+      nlinarith only [hs_sq, sq_nonneg ((p - 1 : ℤ) - (N - 1)), hpZ, hNZ]
+    nlinarith only [hs_sq, h2s, hpZ, hNZ]
 
 /-! ### Part C. Log-Free Katz–Shen (2008) `ZMod p` & Bourgain–Katz–Tao (2004) Sum–Product -/
 

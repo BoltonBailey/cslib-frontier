@@ -9,23 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Sym.Sym2
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Data.Finset.Sum
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # GKST Matching-Cut Inequality and `𝔽₂`-Span Bipartite Representation Bound

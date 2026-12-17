@@ -9,19 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-public import Mathlib.Data.ZMod.Basic
 
-import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fourier-Free Bourgain Regular Bohr Sets on `Fin n → ZMod M`
@@ -89,32 +80,40 @@ public lemma logb_two_one_add_ge {w : ℝ} (hw0 : 0 ≤ w) (hw1 : w ≤ 1) :
 
 private lemma neg_logb_two_one_sub_ge {w : ℝ} (hw0 : 0 ≤ w) (hw1 : w < 1) :
     w ≤ -Real.logb 2 (1 - w) := by
-  have h1w : 0 < 1 - w := by linarith
-  real_log [Real.logb, show 1 - w ≤ Real.exp (-w) by linarith [Real.add_one_le_exp (-w)],
-    Real.log_two_lt_d9]
+  have h1w : 0 < 1 - w := sub_pos.mpr hw1
+  have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hlog2_le : Real.log 2 ≤ 1 := (Real.log_two_lt_d9.trans (by norm_num)).le
+  have hlog_le : Real.log (1 - w) ≤ -w := by
+    have hexp : 1 - w ≤ Real.exp (-w) := by linarith only [Real.add_one_le_exp (-w)]
+    calc Real.log (1 - w) ≤ Real.log (Real.exp (-w)) := Real.log_le_log h1w hexp
+      _ = -w := Real.log_exp (-w)
+  rw [Real.logb, ← neg_div, le_div_iff₀ hlog2_pos]
+  nlinarith only [hw0, hlog2_le, hlog_le]
 
 private lemma two_rpow_gt_one_add {k : ℝ} (hk : 0 < k) : 1 + k < (2 : ℝ) ^ (2 * k) := by
   have hlog2 : (1 / 2 : ℝ) < Real.log 2 := lt_trans (by norm_num) Real.log_two_gt_d9
   rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-  nlinarith [Real.add_one_le_exp (Real.log 2 * (2 * k))]
+  nlinarith only [hk, hlog2, Real.add_one_le_exp (Real.log 2 * (2 * k))]
 
 private lemma two_rpow_neg_lt_one_sub {k : ℝ} (hk0 : 0 < k) (hk1 : k ≤ 1 / 100) :
     (2 : ℝ) ^ (-(2 * k)) < 1 - k := by
   have hlog2 : (69 / 100 : ℝ) < Real.log 2 := lt_trans (by norm_num) Real.log_two_gt_d9
   have hpos : 0 < (2 : ℝ) ^ (2 * k) := by positivity
-  rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), inv_lt_comm₀ hpos (by linarith)]
+  have h1k : 0 < 1 - k := by linarith only [hk1]
+  rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), inv_lt_comm₀ hpos h1k]
   have hexp : 1 + Real.log 2 * (2 * k) ≤ (2 : ℝ) ^ (2 * k) := by
     rw [Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2)]
-    linarith [Real.add_one_le_exp (Real.log 2 * (2 * k))]
-  rw [inv_lt_iff_one_lt_mul₀ (by linarith : (0 : ℝ) < 1 - k)]
+    linarith only [Real.add_one_le_exp (Real.log 2 * (2 * k))]
+  rw [inv_lt_iff_one_lt_mul₀ h1k]
   have hmul : (1 + Real.log 2 * (2 * k)) * (1 - k) ≤ (2 : ℝ) ^ (2 * k) * (1 - k) :=
-    mul_le_mul_of_nonneg_right hexp (by linarith)
+    mul_le_mul_of_nonneg_right hexp h1k.le
   have hlog2_lt : Real.log 2 < 1 := lt_trans Real.log_two_lt_d9 (by norm_num)
-  have hfac : 0 < 2 * Real.log 2 - 1 - 2 * k * Real.log 2 := by nlinarith
+  have hfac : 0 < 2 * Real.log 2 - 1 - 2 * k * Real.log 2 := by
+    nlinarith only [hk1, hlog2, hlog2_lt]
   have hprod : 0 < k * (2 * Real.log 2 - 1 - 2 * k * Real.log 2) := mul_pos hk0 hfac
   have hid : (1 + Real.log 2 * (2 * k)) * (1 - k) =
       1 + k * (2 * Real.log 2 - 1 - 2 * k * Real.log 2) := by ring
-  linarith
+  linarith only [hmul, hprod, hid]
 
 /-! ### Section 2: Ambient Group `Vec n M`, Inner Product, and Torus Norm -/
 
@@ -586,49 +585,75 @@ private lemma log_jump_of_violation {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M
   have hf_mono : Monotone f := logb_card_bohr_monotone Γ hρ₀0
   have hcardρ_pos : (0 : ℝ) < ((bohr Γ ρ).card : ℝ) :=
     Nat.cast_pos.mpr (bohr_nonempty Γ hρ.le).card_pos
-  have hpow_add : (2 : ℝ) ^ (t + s) * ρ₀ = (2 : ℝ) ^ s * ρ := by real_log [ρ]
-  have hpow_sub : (2 : ℝ) ^ (t - s) * ρ₀ = (2 : ℝ) ^ (-s) * ρ := by real_log [ρ]
+  have hpow_add : (2 : ℝ) ^ (t + s) * ρ₀ = (2 : ℝ) ^ s * ρ := by
+    dsimp only [ρ]
+    rw [Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
+    ring
+  have hpow_sub : (2 : ℝ) ^ (t - s) * ρ₀ = (2 : ℝ) ^ (-s) * ρ := by
+    dsimp only [ρ]
+    rw [sub_eq_add_neg, Real.rpow_add (by norm_num : (0 : ℝ) < 2)]
+    ring
   rcases le_or_gt 0 κ with hκ0 | hκ0
   · have habs : |κ| = κ := abs_of_nonneg hκ0
     have hcard_ge : ((bohr Γ ρ).card : ℝ) ≤ ((bohr Γ ((1 + κ) * ρ)).card : ℝ) := by
-      exact_mod_cast card_le_card (bohr_mono Γ (by nlinarith))
+      exact_mod_cast card_le_card (bohr_mono Γ (by nlinarith only [hκ0, hρ]))
     rw [abs_of_nonneg (sub_nonneg.mpr hcard_ge), habs] at hκ_gt
     have hrad : (1 + κ) * ρ ≤ (2 : ℝ) ^ s * ρ := mul_le_mul_of_nonneg_right
-      (by dsimp only [s]; rw [habs]; linarith [two_rpow_gt_one_add (by rwa [← habs] : 0 < κ)]) hρ.le
+      (by
+        dsimp only [s]
+        rw [habs]
+        linarith only [two_rpow_gt_one_add (by rwa [← habs] : 0 < κ)]) hρ.le
     have hcard2 : ((bohr Γ ((1 + κ) * ρ)).card : ℝ) ≤
         ((bohr Γ ((2 : ℝ) ^ (t + s) * ρ₀)).card : ℝ) := by
       rw [hpow_add]; exact_mod_cast card_le_card (bohr_mono Γ hrad)
     have hlt2 : (1 + 100 * (d : ℝ) * κ) * ((bohr Γ ρ).card : ℝ) <
-        ((bohr Γ ((2 : ℝ) ^ (t + s) * ρ₀)).card : ℝ) := lt_of_lt_of_le (by linarith) hcard2
+        ((bohr Γ ((2 : ℝ) ^ (t + s) * ρ₀)).card : ℝ) :=
+      lt_of_lt_of_le (by linarith only [hκ_gt]) hcard2
     have hw1 : 100 * (d : ℝ) * κ ≤ 1 := by
       rw [habs] at hκ_le
       rcases eq_or_lt_of_le (Nat.cast_nonneg (α := ℝ) d) with hd0 | hdpos
       · rw [← hd0]; norm_num
-      · linarith [(le_div_iff₀ (by positivity : (0 : ℝ) < 100 * (d : ℝ))).mp hκ_le]
+      · linarith only [(le_div_iff₀ (by positivity : (0 : ℝ) < 100 * (d : ℝ))).mp hκ_le]
     have hlog := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) (by positivity) hlt2
     rw [Real.logb_mul (by positivity) hcardρ_pos.ne'] at hlog
     have hlogw := logb_two_one_add_ge (by positivity) hw1
-    have hft : f (t - s) ≤ f t := hf_mono (by linarith [abs_nonneg κ])
-    dsimp only [f, ρ, s] at hlog hft ⊢; rw [habs] at hlog hft ⊢; linarith
+    have hft : f (t - s) ≤ f t :=
+      hf_mono (by linarith only [abs_nonneg κ, show s = 2 * |κ| from rfl])
+    dsimp only [f, ρ, s] at hlog hft ⊢; rw [habs] at hlog hft ⊢; linarith only [hlog, hlogw, hft]
   · have hcard_le : ((bohr Γ ((1 + κ) * ρ)).card : ℝ) ≤ ((bohr Γ ρ).card : ℝ) := by
-      exact_mod_cast card_le_card (bohr_mono Γ (by nlinarith))
+      exact_mod_cast card_le_card (bohr_mono Γ (by nlinarith only [hκ0, hρ]))
     rw [abs_of_nonpos (sub_nonpos.mpr hcard_le)] at hκ_gt
     have hrad : (2 : ℝ) ^ (-s) * ρ ≤ (1 + κ) * ρ := mul_le_mul_of_nonneg_right
-      (by dsimp only [s]; linarith [two_rpow_neg_lt_one_sub hκ_pos hle100, abs_of_neg hκ0]) hρ.le
+      (by
+        dsimp only [s]
+        linarith only [two_rpow_neg_lt_one_sub hκ_pos hle100, abs_of_neg hκ0]) hρ.le
     have hcard2 : ((bohr Γ ((2 : ℝ) ^ (t - s) * ρ₀)).card : ℝ) ≤
         ((bohr Γ ((1 + κ) * ρ)).card : ℝ) := by
       rw [hpow_sub]; exact_mod_cast card_le_card (bohr_mono Γ hrad)
     have hlt2 : ((bohr Γ ((2 : ℝ) ^ (t - s) * ρ₀)).card : ℝ) <
-        (1 - 100 * (d : ℝ) * |κ|) * ((bohr Γ ρ).card : ℝ) := lt_of_le_of_lt hcard2 (by linarith)
+        (1 - 100 * (d : ℝ) * |κ|) * ((bohr Γ ρ).card : ℝ) :=
+      lt_of_le_of_lt hcard2 (by linarith only [hκ_gt])
     have hcard_ts_pos : (0 : ℝ) < ((bohr Γ ((2 : ℝ) ^ (t - s) * ρ₀)).card : ℝ) :=
       Nat.cast_pos.mpr (bohr_nonempty Γ (by positivity)).card_pos
     have hw_lt1 : 100 * (d : ℝ) * |κ| < 1 := by
-      linarith [pos_of_mul_pos_left (lt_trans hcard_ts_pos hlt2) hcardρ_pos.le]
+      linarith only [pos_of_mul_pos_left (lt_trans hcard_ts_pos hlt2) hcardρ_pos.le]
     have hlog := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) hcard_ts_pos hlt2
-    rw [Real.logb_mul (by linarith) hcardρ_pos.ne'] at hlog
+    rw [Real.logb_mul (by linarith only [hw_lt1]) hcardρ_pos.ne'] at hlog
     have hlogw := neg_logb_two_one_sub_ge (by positivity) hw_lt1
-    have hft : f t ≤ f (t + s) := hf_mono (by linarith [abs_nonneg κ])
-    dsimp only [f, ρ, s] at hlog hft ⊢; linarith
+    have hft : f t ≤ f (t + s) :=
+      hf_mono (by linarith only [abs_nonneg κ, show s = 2 * |κ| from rfl])
+    dsimp only [f, ρ, s] at hlog hft ⊢; linarith only [hlog, hlogw, hft]
+
+private lemma two_rpow_mul_mem_Icc {ρ₀ : ℝ} (t : ℝ) (hρ₀0 : 0 < ρ₀)
+    (ht1 : -1 ≤ t) (ht0 : t ≤ 0) :
+    (2 : ℝ) ^ t * ρ₀ ∈ Set.Icc (ρ₀ / 2) ρ₀ :=
+  ⟨calc ρ₀ / 2 = (2 : ℝ) ^ (-1 : ℝ) * ρ₀ := by
+          rw [Real.rpow_neg_one, inv_eq_one_div, one_div_mul_eq_div]
+      _ ≤ (2 : ℝ) ^ t * ρ₀ :=
+        mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_le (by norm_num) ht1) hρ₀0.le,
+   calc (2 : ℝ) ^ t * ρ₀ ≤ (2 : ℝ) ^ (0 : ℝ) * ρ₀ :=
+        mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_le (by norm_num) ht0) hρ₀0.le
+      _ = ρ₀ := by rw [Real.rpow_zero, one_mul]⟩
 
 private lemma log_jump_of_not_regular {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
     (hd_pos : 0 < Γ.card) {ρ₀ t : ℝ} (hρ₀0 : 0 < ρ₀) (hρ₀1 : ρ₀ ≤ 1 / 4)
@@ -641,11 +666,11 @@ private lemma log_jump_of_not_regular {n M : ℕ} [NeZero M] (Γ : Finset (Vec n
   set d : ℕ := Γ.card
   set ρ : ℝ := (2 : ℝ) ^ t * ρ₀
   have hd_r : (1 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd_pos
-  have hρ_lo : ρ₀ / 2 ≤ ρ := by real_log [ρ, show (-1 : ℝ) ≤ t by linarith [ht.left]]
-  have hρ_hi : ρ ≤ ρ₀ := by real_log [ρ, show t ≤ (0 : ℝ) by linarith [ht.right]]
+  obtain ⟨hρ_lo, hρ_hi⟩ := two_rpow_mul_mem_Icc t hρ₀0 (by linarith only [ht.left])
+    (by linarith only [ht.right])
   dsimp only [IsRegularBohr] at hnotreg
   push Not at hnotreg
-  obtain ⟨κ, hκ_le, hκ_gt⟩ := hnotreg (by linarith) (hρ_hi.trans hρ₀1)
+  obtain ⟨κ, hκ_le, hκ_gt⟩ := hnotreg (by linarith only [hρ₀0, hρ_lo]) (hρ_hi.trans hρ₀1)
   rw [max_eq_right hd_r] at hκ_le
   have hκ_pos : 0 < |κ| := by
     by_contra h0
@@ -654,12 +679,13 @@ private lemma log_jump_of_not_regular {n M : ℕ} [NeZero M] (Γ : Finset (Vec n
     simp only [add_zero, one_mul, sub_self, abs_zero, mul_zero, zero_mul,
       lt_self_iff_false] at hκ_gt
   have hle100 : |κ| ≤ 1 / 100 := hκ_le.trans
-    ((div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 100)).mpr (by nlinarith))
-  have hjump := log_jump_of_violation Γ hρ₀0 (by linarith) hκ_pos hκ_le hle100 hκ_gt
-  refine ⟨(t - 2 * |κ|, t + 2 * |κ|), by linarith [ht.left, hle100], by linarith, by linarith,
-    by linarith [ht.right, hle100], ?_⟩
+    ((div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 100)).mpr (by linarith only [hd_r]))
+  have hjump :=
+    log_jump_of_violation Γ hρ₀0 (by linarith only [hρ₀0, hρ_lo]) hκ_pos hκ_le hle100 hκ_gt
+  refine ⟨(t - 2 * |κ|, t + 2 * |κ|), by linarith only [ht.left, hle100], by linarith only [hκ_pos],
+    by linarith only [hκ_pos], by linarith only [ht.right, hle100], ?_⟩
   rw [show (t + 2 * |κ|) - (t - 2 * |κ|) = 2 * (2 * |κ|) by ring]
-  linarith
+  linarith only [hjump]
 
 private lemma evenSublist_chain_of_no_triple {S : Finset (ℝ × ℝ)}
     (hno_triple : ∀ a ∈ S, ∀ b ∈ S, ∀ c ∈ S,
@@ -809,18 +835,28 @@ public lemma exists_isRegularBohr {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
         Nat.cast_pos.mpr (bohr_nonempty Γ hρ₀0.le).card_pos
       have hcard1 : (0 : ℝ) < ((bohr Γ (ρ₀ / 2)).card : ℝ) :=
         Nat.cast_pos.mpr (bohr_nonempty Γ (by positivity)).card_pos
-      have h0 : (2 : ℝ) ^ (0 : ℝ) * ρ₀ = ρ₀ := by real_log
-      have h1 : (2 : ℝ) ^ (-1 : ℝ) * ρ₀ = ρ₀ / 2 := by real_log
+      have h0 : (2 : ℝ) ^ (0 : ℝ) * ρ₀ = ρ₀ := by rw [Real.rpow_zero, one_mul]
+      have h1 : (2 : ℝ) ^ (-1 : ℝ) * ρ₀ = ρ₀ / 2 := by
+        rw [Real.rpow_neg_one]
+        ring
       dsimp only [f]
       rw [h0, h1]
-      real_log [Real.logb, card_bohr_le_four_pow_mul Γ ρ₀]
+      have h4 : ((bohr Γ ρ₀).card : ℝ) ≤ (2 : ℝ) ^ (2 * d) * ((bohr Γ (ρ₀ / 2)).card : ℝ) := by
+        have hle := card_bohr_le_four_pow_mul Γ ρ₀
+        rw [show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul] at hle
+        exact hle
+      have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hcard0 h4
+      rw [Real.logb_mul (by positivity) hcard1.ne', Real.logb_pow,
+        Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one, Nat.cast_mul,
+        Nat.cast_ofNat] at hlog
+      linarith only [hlog]
     obtain ⟨S, hSP, hScov, hno_sub, hno_triple⟩ := exists_minimal_interval_cover
       (P := fun q => -1 < q.fst ∧ q.fst < q.snd ∧ q.snd < 0 ∧
         25 * (d : ℝ) * (q.snd - q.fst) < f q.snd - f q.fst)
       (fun t ht => by
-        obtain ⟨p, h1, h2, h3, h4, h5⟩ := log_jump_of_not_regular Γ hd_pos hρ₀0 hρ₀1 ht (hno _ ⟨by
-          real_log [show (-1 : ℝ) ≤ t by linarith [ht.left]], by
-          real_log [show t ≤ (0 : ℝ) by linarith [ht.right]]⟩)
+        obtain ⟨p, h1, h2, h3, h4, h5⟩ := log_jump_of_not_regular Γ hd_pos hρ₀0 hρ₀1 ht
+          (hno _ (two_rpow_mul_mem_Icc t hρ₀0 (by linarith only [ht.left])
+            (by linarith only [ht.right])))
         exact ⟨p, h2, h3, h1, lt_trans h2 h3, h4, h5⟩)
     have hupper := minimal_cover_sum_le_twice (logb_card_bohr_monotone Γ hρ₀0)
       (fun q hq => ⟨(hSP q hq).1, (hSP q hq).2.1, (hSP q hq).2.2.1⟩) hno_sub hno_triple
@@ -830,7 +866,8 @@ public lemma exists_isRegularBohr {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
     have hstrict : 25 * (d : ℝ) * ∑ q ∈ S, (q.snd - q.fst) < ∑ q ∈ S, (f q.snd - f q.fst) := by
       rw [mul_sum]
       exact sum_lt_sum_of_nonempty ⟨q₀, hq₀S⟩ fun q hq => (hSP q hq).2.2.2
-    nlinarith
+    have hd_r : (1 : ℝ) ≤ (d : ℝ) := by exact_mod_cast hd_pos
+    nlinarith only [hf_range, hupper, hcov, hstrict, hd_r]
 
 /-! ### Section 5: Translation Stability and Regular Bohr Averaging -/
 
@@ -845,8 +882,8 @@ public lemma card_bohr_symmDiff_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)
   let B := bohr Γ ρ
   let Bin := bohr Γ ((1 - η) * ρ)
   let Bout := bohr Γ ((1 + η) * ρ)
-  have hBin_sub_B : Bin ⊆ B := bohr_mono Γ (by nlinarith [hreg.left])
-  have hB_sub_Bout : B ⊆ Bout := bohr_mono Γ (by nlinarith [hreg.left])
+  have hBin_sub_B : Bin ⊆ B := bohr_mono Γ (by nlinarith only [hη0, hreg.left])
+  have hB_sub_Bout : B ⊆ Bout := bohr_mono Γ (by nlinarith only [hη0, hreg.left])
   have hpt : ∀ x : Vec n M,
       |(if x ∈ B then (1 : ℝ) else 0) - (if x - y ∈ B then (1 : ℝ) else 0)| ≤
         if x ∈ Bout \ Bin then (1 : ℝ) else 0 := by
@@ -876,7 +913,7 @@ public lemma card_bohr_symmDiff_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)
   have hneg := hreg.2.2 (-η) (by rwa [abs_neg, abs_of_nonneg hη0])
   rw [abs_of_nonneg hη0] at hpos
   rw [abs_neg, abs_of_nonneg hη0, show (1 + -η) * ρ = (1 - η) * ρ by ring] at hneg
-  linarith [(le_abs_self _).trans hpos, (neg_le_abs _).trans hneg]
+  linarith only [hsum_le, (le_abs_self _).trans hpos, (neg_le_abs _).trans hneg]
 
 /-- Boundary-escape count bound for a regular Bohr set shifted by `y ∈ B(Γ, η ρ)`. -/
 public lemma card_bohr_sdiff_shift_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η : ℝ}
@@ -957,7 +994,7 @@ private lemma sum_indSet_shift_ge {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)}
             _ = |indSet B₀ y - indSet B₀ (y - u)| := one_mul _
       _ ≤ 200 * (Γ.card : ℝ) * η * (B₀.card : ℝ) := by
           simpa only [indSet] using card_bohr_symmDiff_le hreg hη0 hη1 hu
-  linarith
+  linarith only [hdiff]
 
 /-- Regular Bohr averaging lower bound on shifted densities of `A` along `Bsub ⊆ B(Γ, η ρ)`. -/
 public lemma avg_inter_shift_bohr {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η : ℝ}
@@ -1008,6 +1045,7 @@ public lemma avg_inter_shift_bohr {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)}
       (Bsub.card : ℝ) * ((A ∩ B₀).card : ℝ) by
         rw [← mul_assoc, div_mul_cancel₀ _ hB₀_pos.ne', mul_comm]]
     ring
-  linarith
+  rw [hrew]
+  exact hsum_ge
 
 end Cslib.Combinatorics.Additive.TorusBohr

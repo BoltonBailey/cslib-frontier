@@ -7,26 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 public import CslibFrontier.Probability.Additive.RuzsaTriangle
 public import CslibFrontier.Probability.Collision
-public import CslibFrontier.Probability.Entropy
-public import Mathlib.Algebra.Group.Subgroup.Defs
-public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Probability.Divergence
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Analysis.Convex.Jensen
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Additive Energy, Combinatorial and Entropic Ruzsa Distance, and the Gowers `U²` Bridge

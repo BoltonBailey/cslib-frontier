@@ -8,56 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Algebra.Module.Pi
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Algebra.Ring.Rat
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Data.Nat.Prime.Basic
-public import Mathlib.Data.Rat.Defs
+public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
 
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Basic
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Finset.Disjoint
-import Mathlib.Data.Finset.Filter
-import Mathlib.Data.Finset.Image
-import Mathlib.Data.Finset.Insert
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.Powerset
+import Mathlib.Algebra.Field.Rat
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.EquivFin
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Int.Basic
 import Mathlib.Data.Int.ModEq
 import Mathlib.Data.Int.NatAbs
-import Mathlib.Data.Nat.GCD.Basic
-import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Nat.Prime.Infinite
-import Mathlib.Data.Rat.Cast.CharZero
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Matrix.DotProduct
-import Mathlib.LinearAlgebra.Span.Basic
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Shelah's Primitive-Recursive Hales–Jewett Theorem and Rado's Columns Condition

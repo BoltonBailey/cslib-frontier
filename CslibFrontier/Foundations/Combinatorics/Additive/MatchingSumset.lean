@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Group.Defs
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
-public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -415,7 +412,7 @@ private theorem find_gap (A S : Finset G) (d n : ℕ)
   apply Nat.le_of_mul_le_mul_left _ (show 0 < d by omega)
   have hl := Nat.mul_le_mul_right #A hd
   rw [mul_left_comm d]
-  nlinarith
+  nlinarith only [he, hl]
 
 private theorem many_differences (A B D S : Finset G)
     (h : Fintype.card G < #A + #B) (hab : Rows A B D) (hba : Rows B A D)
@@ -432,8 +429,8 @@ private theorem many_differences (A B D S : Finset G)
   rw [card_image_of_injOn hi, offDiag_card]
   have h₁ := Nat.mul_le_mul hl hl
   have h₂ := Nat.mul_le_mul_right #S (show 2 ≤ #S by omega)
-  have := Nat.sub_add_cancel (show #S ≤ #S * #S by omega)
-  nlinarith
+  have hsub := Nat.sub_add_cancel (show #S ≤ #S * #S by omega)
+  nlinarith only [h₁, h₂, hsub]
 
 section
 variable (H : AddSubgroup G) [Fintype H]

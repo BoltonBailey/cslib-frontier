@@ -8,21 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
-public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Analysis.Fourier.Product
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
 import CslibFrontier.Foundations.Combinatorics.Additive.TorusBohrSet
 import CslibFrontier.Foundations.Data.Finset.Holder
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -121,7 +118,11 @@ lemma logb_two_lt_self {x : ℝ} (hx : 0 < x) : Real.logb 2 x < x := by
     rw [Real.log_div hx.ne' (by norm_num)]
     ring
   rw [Real.logb, div_lt_iff₀ hlog2_pos]
-  nlinarith
+  nlinarith only [hlog2_gt, hlog2_lt, hhalf, hlogx, hx]
+
+lemma logb_div_eq_add {a b c : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    Real.logb 2 (a / c) = Real.logb 2 (a / b) + Real.logb 2 (b / c) := by
+  rw [← Real.logb_mul (div_pos ha hb).ne' (div_pos hb hc).ne', div_mul_div_cancel₀ hb.ne']
 
 lemma eight_pow_le_choose_eight_mul (m : ℕ) : 8 ^ m ≤ (8 * m).choose m := by
   have hfact_pos : 0 < m.factorial := Nat.factorial_pos m
@@ -624,7 +625,7 @@ lemma parseval {n M : ℕ} [NeZero M] (φ : Vec n M → ℝ) :
 
 lemma piFinset_const_card_and_nonempty {α : Type*} (K : ℕ)
     {S : Finset α} (hS : S.Nonempty) {P : Finset (Fin K → α)}
-    (hP : P = Fintype.piFinset (fun _ : Fin K => S) := by rfl) :
+    (hP : P = Fintype.piFinset (fun _ : Fin K => S)) :
     (P.card : ℝ) = (S.card : ℝ) ^ K ∧ P.Nonempty := by
   subst hP
   refine ⟨?_, ?_⟩
@@ -632,12 +633,10 @@ lemma piFinset_const_card_and_nonempty {α : Type*} (K : ℕ)
   · obtain ⟨s₀, hs₀⟩ := hS
     exact ⟨fun _ => s₀, Fintype.mem_piFinset.mpr fun _ => hs₀⟩
 
-lemma max_one_card_bounds {α : Type*} (Γ : Finset α) {d D : ℝ}
-    (hd : d = (Γ.card : ℝ) := by rfl) (hD : D = max (1 : ℝ) d := by rfl) :
-    1 ≤ D ∧ d ≤ D ∧ 0 < D := by
-  subst hd
-  subst hD
-  exact ⟨le_max_left 1 _, le_max_right 1 _, lt_of_lt_of_le zero_lt_one (le_max_left 1 _)⟩
+lemma max_one_card_bounds {α : Type*} (Γ : Finset α) :
+    1 ≤ max (1 : ℝ) (Γ.card : ℝ) ∧ (Γ.card : ℝ) ≤ max (1 : ℝ) (Γ.card : ℝ) ∧
+      0 < max (1 : ℝ) (Γ.card : ℝ) :=
+  ⟨le_max_left 1 _, le_max_right 1 _, lt_of_lt_of_le zero_lt_one (le_max_left 1 _)⟩
 
 lemma subset_density_le_one {α : Type*} {A B : Finset α}
     (hAB : A ⊆ B) (hB : B.Nonempty) : (A.card : ℝ) / (B.card : ℝ) ≤ 1 := by
@@ -647,9 +646,10 @@ lemma subset_density_le_one {α : Type*} {A B : Finset α}
 lemma scaled_sq_div_200_le_inv_100 {c α D : ℝ} (hc : c ≤ 2) (hα0 : 0 ≤ α) (hα1 : α ≤ 1)
     (hD : 0 < D) : c * α ^ 2 / (200 * D) ≤ 1 / (100 * D) := by
   rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  have hαsq : α ^ 2 ≤ 1 := by nlinarith
-  have hca : c * α ^ 2 ≤ 2 := (mul_le_mul_of_nonneg_right hc (sq_nonneg α)).trans (by nlinarith)
-  nlinarith
+  have hαsq : α ^ 2 ≤ 1 := by nlinarith only [hα0, hα1]
+  have hca : c * α ^ 2 ≤ 2 :=
+    (mul_le_mul_of_nonneg_right hc (sq_nonneg α)).trans (by linarith only [hαsq])
+  nlinarith only [hca, hD]
 
 lemma mul_200_card_div_le {d D x : ℝ} (hd : d ≤ D) (hD : 0 < D) (hx : 0 ≤ x) :
     200 * d * (x / (200 * D)) ≤ x := by
@@ -751,7 +751,7 @@ lemma plancherel_kfold_corr {n M : ℕ} [NeZero M] (φ : Vec n M → ℝ)
       (char γ z₀).re ≤ ‖char γ z₀‖ := Complex.re_le_norm _
       _ = 1 := norm_char _ _
   have hnn : 0 ≤ ‖fourier φ γ‖ ^ 2 * ‖fourier (indProb T) γ‖ ^ (2 * k) := by positivity
-  nlinarith
+  exact (mul_le_mul_of_nonneg_left hcre hnn).trans_eq (mul_one _)
 
 /-! ### Section 2: Lemma 2.1 — Bourgain Regular Bohr Sets, `2`-Dilation, & Volume Bounds -/
 
@@ -1004,7 +1004,7 @@ lemma abs_corrB_bal_ind_le {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ η
     exact hbound (-z) (neg_mem_bohr hz)
 
 lemma bohr_nonempty_and_card_pos {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
-    {ρ : ℝ} (hρ : 0 ≤ ρ) {B : Finset (Vec n M)} (hB : B = bohr Γ ρ := by rfl) :
+    {ρ : ℝ} (hρ : 0 ≤ ρ) {B : Finset (Vec n M)} (hB : B = bohr Γ ρ) :
     B.Nonempty ∧ (0 : ℝ) < (B.card : ℝ) := by
   subst hB
   have hne : (bohr Γ ρ).Nonempty := bohr_nonempty Γ hρ
@@ -1012,7 +1012,7 @@ lemma bohr_nonempty_and_card_pos {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M))
 
 lemma balanced_ind_props {n M : ℕ} [NeZero M] {A₂ B₂ : Finset (Vec n M)}
     (hsub : A₂ ⊆ B₂) (hB₂ : B₂.Nonempty) {α₂ : ℝ} (hα₂_pos : 0 < α₂)
-    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ) := by rfl) :
+    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ)) :
     let f₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x - indSet B₂ x
     (∀ x, x ∉ B₂ → f₂ x = 0) ∧ (∑ x : Vec n M, f₂ x = 0) ∧ (∀ x, |f₂ x| ≤ α₂⁻¹) := by
   subst hα₂
@@ -1039,7 +1039,7 @@ lemma balanced_ind_props {n M : ℕ} [NeZero M] {A₂ B₂ : Finset (Vec n M)}
 
 lemma abs_convB_balanced_le {n M : ℕ} [NeZero M] {A₂ B₂ : Finset (Vec n M)}
     (hsub : A₂ ⊆ B₂) (hB₂ : B₂.Nonempty) {α₂ : ℝ} (hα₂_pos : 0 < α₂)
-    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ) := by rfl) (w : Vec n M) :
+    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ)) (w : Vec n M) :
     let f₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x - indSet B₂ x
     |convB B₂ f₂ f₂ w| ≤ 2 * α₂⁻¹ := by
   dsimp only
@@ -1072,7 +1072,7 @@ lemma abs_convB_balanced_le {n M : ℕ} [NeZero M] {A₂ B₂ : Finset (Vec n M)
 
 lemma sum_sq_balanced_ind {n M : ℕ} [NeZero M] {A₂ B₂ : Finset (Vec n M)}
     (hsub : A₂ ⊆ B₂) (hB₂ : B₂.Nonempty) {α₂ : ℝ} (hα₂_pos : 0 < α₂)
-    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ) := by rfl) :
+    (hα₂ : α₂ = (A₂.card : ℝ) / (B₂.card : ℝ)) :
     ∑ x : Vec n M, (α₂⁻¹ * indSet A₂ x - indSet B₂ x) ^ 2 = (B₂.card : ℝ) * (α₂⁻¹ - 1) := by
   have hB₂_pos : (0 : ℝ) < (B₂.card : ℝ) := Nat.cast_pos.mpr hB₂.card_pos
   have hterm : ∀ x : Vec n M, (α₂⁻¹ * indSet A₂ x - indSet B₂ x) ^ 2 =
@@ -1109,12 +1109,13 @@ lemma regularBohr_card_add_sub_le {n M : ℕ} [NeZero M]
   set d : ℝ := (Γ.card : ℝ)
   set D : ℝ := max (1 : ℝ) d
   obtain ⟨_, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ
-  obtain ⟨_, hB_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le
+  obtain ⟨_, hB_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le rfl
   set κ : ℝ := δ / ρ
   have hκ_nn : 0 ≤ κ := div_nonneg hδ hreg.left.le
   have hκ_hi : κ ≤ c / (200 * D) := (div_le_iff₀ hreg.left).mpr hhi
   have hκ_reg : κ ≤ 1 / (100 * D) :=
-    hκ_hi.trans ((div_le_div_iff₀ (by positivity) (by positivity)).mpr (by nlinarith))
+    hκ_hi.trans ((div_le_div_iff₀ (by positivity) (by positivity)).mpr
+      (by nlinarith only [hc2, hD_pos]))
   have hrp := hreg.right.right κ (by rw [abs_of_nonneg hκ_nn]; exact hκ_reg)
   have hrm := hreg.right.right (-κ) (by rw [abs_neg, abs_of_nonneg hκ_nn]; exact hκ_reg)
   rw [show (1 + κ) * ρ = ρ + δ by dsimp only [κ]; field_simp [hreg.left.ne'],
@@ -1129,14 +1130,17 @@ lemma regularBohr_card_add_sub_le {n M : ℕ} [NeZero M]
     rw [card_sdiff, inter_eq_left.mpr hsub, Nat.cast_sub (card_le_card hsub)]
   have hup := (abs_le.mp hrp).right
   have hlo := (abs_le.mp hrm).left
-  constructor <;> nlinarith
+  have h100 : 100 * d * κ * ((bohr Γ ρ).card : ℝ) ≤ (c / 2) * ((bohr Γ ρ).card : ℝ) := by
+    have hm := mul_le_mul_of_nonneg_right h200dκ hB_pos.le
+    linarith only [hm]
+  constructor <;> linarith only [hup, hlo, h100, hsc]
 
 lemma regularBohr_card_add_lt_five_fourth {n M : ℕ} [NeZero M]
     {Γ : Finset (Vec n M)} {ρ ρ' c : ℝ} (hreg : IsRegularBohr Γ ρ)
     (hρ' : 0 < ρ') (hc : 0 < c)
     (hhi : c * ρ' ≤ (1 / (4 * 200 * max (1 : ℝ) (Γ.card : ℝ))) * ρ) :
     ((bohr Γ (ρ + c * ρ')).card : ℝ) < (5 / 4 : ℝ) * ((bohr Γ ρ).card : ℝ) := by
-  obtain ⟨_, hB_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le
+  obtain ⟨_, hB_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le rfl
   have hle := (regularBohr_card_add_sub_le hreg (mul_nonneg hc.le hρ'.le) (c := 1 / 4)
     (by norm_num) (by norm_num) (hhi.trans_eq (by ring))).left
   linarith
@@ -1152,7 +1156,7 @@ lemma exists_regularBohr_div_mul_200 {n M : ℕ} [NeZero M]
   have hη_pos : 0 < η := div_pos zero_lt_one hη_denom
   have hη_le1 : η ≤ 1 := by
     dsimp only [η]; rw [div_le_one hη_denom]
-    nlinarith
+    nlinarith only [hc, hD_ge1]
   exact exists_isRegularBohr Γ (mul_pos hη_pos hreg.left)
     ((mul_le_of_le_one_left hreg.left.le hη_le1).trans hreg.right.left)
 
@@ -1216,19 +1220,19 @@ lemma abs_convB_bal_gt_of_bohr {n M : ℕ} [NeZero M] {Γ A₂ : Finset (Vec n M
   set d : ℝ := (Γ.card : ℝ)
   set D : ℝ := max (1 : ℝ) d
   obtain ⟨_, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ
-  obtain ⟨hB₂_ne, _⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
+  obtain ⟨hB₂_ne, _⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
   set α₂ := (A₂.card : ℝ) / (B₂.card : ℝ)
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   let a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x
   let b₂ : Vec n M → ℝ := indSet B₂
   let f₂ : Vec n M → ℝ := fun x => a₂ x - b₂ x
-  obtain ⟨hf₂_supp, hf₂_zero, hf₂_bdd⟩ := balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos
+  obtain ⟨hf₂_supp, hf₂_zero, hf₂_bdd⟩ := balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos rfl
   set η : ℝ := (2 : ℝ) ^ (-6 : ℤ) * α / (200 * D)
   have h26 : (2 : ℝ) ^ (-6 : ℤ) = 1 / 64 := by norm_num
   have hη_le : η ≤ 1 / (100 * D) := by
     dsimp only [η]
     rw [h26, div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith
+    nlinarith only [hα_le1, hD_pos]
   have h200dη : 200 * d * η ≤ (2 : ℝ) ^ (-6 : ℤ) * α :=
     mul_200_card_div_le hd_le_D hD_pos (by positivity)
   have h2v : twiceG v ∈ bohr Γ (η * ρ₂) := by
@@ -1238,21 +1242,21 @@ lemma abs_convB_bal_gt_of_bohr {n M : ℕ} [NeZero M] {Γ A₂ : Finset (Vec n M
       dsimp only [η]
       rw [← h27]
       ring
-    linarith [hρ₃_hi]
+    linarith only [hρ₃_hi, hrew]
   have hbb := corrB_ind_ge hreg₂ (by positivity : 0 ≤ η) hη_le h2v
   have hfb := abs_corrB_bal_ind_le hreg₂ (by positivity : 0 ≤ η) hη_le h2v
     hf₂_supp hf₂_zero hf₂_bdd
   have h1 : (63 / 64 : ℝ) ≤ convB B₂ b₂ b₂ (twiceG v) := by
     rw [convB_bohr_eq_corrB]
     rw [h26] at h200dη
-    linarith
+    linarith only [hbb, h200dη, hα_le1]
   have h2 : |convB B₂ f₂ b₂ (twiceG v)| < 1 / 32 := by
     rw [convB_bohr_eq_corrB]
     have hle1 : |corrB B₂ f₂ b₂ (twiceG v)| ≤ α₂⁻¹ * ((2 : ℝ) ^ (-6 : ℤ) * α) :=
       hfb.left.trans (mul_le_mul_of_nonneg_left h200dη (by positivity))
     have hlt2 : α₂⁻¹ * ((2 : ℝ) ^ (-6 : ℤ) * α) < 1 / 32 := by
       rw [h26, ← div_eq_inv_mul, div_lt_iff₀ hα₂_pos]
-      linarith
+      linarith only [hα₂_gt78, hα_pos]
     exact lt_of_le_of_lt hle1 hlt2
   have h3 : |convB B₂ b₂ f₂ (twiceG v)| < 1 / 32 := by
     rw [convB_comm]
@@ -1270,7 +1274,7 @@ lemma abs_convB_bal_gt_of_bohr {n M : ℕ} [NeZero M] {Γ A₂ : Finset (Vec n M
   have hnegphi : -convB B₂ f₂ f₂ (twiceG v) ≤ |convB B₂ f₂ f₂ (twiceG v)| := neg_le_abs _
   have hfb_lo : -(1 / 32 : ℝ) < convB B₂ f₂ b₂ (twiceG v) := (abs_lt.mp h2).left
   have hbf_lo : -(1 / 32 : ℝ) < convB B₂ b₂ f₂ (twiceG v) := (abs_lt.mp h3).left
-  linarith
+  linarith only [h1, hexp, hnegphi, hfb_lo, hbf_lo]
 
 /-- Helper for Lemma 2.2: pointwise upper bound and `A₃`-averaged lower bound on `|φ (2 v)|`. -/
 lemma lemma_2_2_avg_phi {n M : ℕ} [NeZero M]
@@ -1296,8 +1300,8 @@ lemma lemma_2_2_avg_phi {n M : ℕ} [NeZero M]
   dsimp only
   set B₂ := bohr Γ ρ₂
   set B₃ := bohr Γ ρ₃
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
-  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃)
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
+  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃) rfl
   set A₂ := A' ∩ B₂
   set A₃ := A' ∩ B₃
   set α₂ := (A₂.card : ℝ) / (B₂.card : ℝ)
@@ -1328,11 +1332,11 @@ lemma lemma_2_2_avg_phi {n M : ℕ} [NeZero M]
       have hsq : ((7 / 8 : ℝ) * α) ^ 2 < α₂ ^ 2 :=
         pow_lt_pow_left₀ hα₂_gt78 (by positivity) (by norm_num)
       have hmul := mul_lt_mul_of_pos_right hsq hB₂_pos
-      nlinarith [show ((7 / 8 : ℝ) * α) ^ 2 * (B₂.card : ℝ) =
+      linarith only [hmul, hHB, show ((7 / 8 : ℝ) * α) ^ 2 * (B₂.card : ℝ) =
         (49 / 64 : ℝ) * (α ^ 2 * (B₂.card : ℝ)) by ring]
     refine hsum_a2.trans_lt ?_
     rw [div_lt_iff₀ (by positivity)]
-    nlinarith
+    nlinarith only [hdenom, hα₃_pos]
   have hA₃_ne : A₃.Nonempty := nonempty_of_div_card_pos hα₃_pos
   have hpt_lower : ∀ v ∈ B₃, (59 / 64 : ℝ) - convB B₂ a₂ a₂ (twiceG v) < |φ (twiceG v)| :=
     fun v hv => abs_convB_bal_gt_of_bohr hreg₂ hα_pos hα_le1 hρ₃_hi inter_subset_right hα₂_gt78 hv
@@ -1387,7 +1391,7 @@ lemma avg_shift_abs_convB_gt {n M : ℕ} [NeZero M]
   set d : ℝ := (Γ.card : ℝ)
   set D : ℝ := max (1 : ℝ) d
   obtain ⟨_, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ
-  obtain ⟨_, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃)
+  obtain ⟨_, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃) rfl
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   set η₄ : ℝ := (2 : ℝ) ^ (-7 : ℤ) * α ^ 2 / (200 * D)
   have hη₄_le : η₄ ≤ 1 / (100 * D) :=
@@ -1463,7 +1467,7 @@ lemma avg_shift_abs_convB_gt {n M : ℕ} [NeZero M]
         norm_num [div_eq_mul_inv]; ring, div_lt_iff₀ hα₂_pos]
     have hprod : ((7 / 8 : ℝ) * α) * ((7 / 8 : ℝ) * α) < α₃ * α₂ :=
       mul_lt_mul'' hα₃_gt78 hα₂_gt78 (by positivity) (by positivity)
-    nlinarith [sq_pos_of_pos hα_pos]
+    nlinarith only [hprod, sq_pos_of_pos hα_pos]
   linarith
 
 /-- Helper for Lemma 2.2: shift-before-Hölder lifting given an already-aligned translate `A'`. -/
@@ -1493,8 +1497,8 @@ lemma lemma_2_2_shift_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   set B₂ := bohr Γ ρ₂
   set B₃ := bohr Γ ρ₃
   set B₄ := bohr Γ ρ₄
-  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃)
-  obtain ⟨hB₄_ne, hB₄_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₄.left.le (B := B₄)
+  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le (B := B₃) rfl
+  obtain ⟨hB₄_ne, hB₄_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₄.left.le (B := B₄) rfl
   set A₂ := A' ∩ B₂
   set A₃ := A' ∩ B₃
   set α₂ := (A₂.card : ℝ) / (B₂.card : ℝ)
@@ -1630,9 +1634,9 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
   set D : ℝ := max (1 : ℝ) d
   set α : ℝ := ((A ∩ B₀).card : ℝ) / (B₀.card : ℝ)
   obtain ⟨hD_ge1, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ
-  obtain ⟨hB₀_ne, hB₀_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
-  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le
+  obtain ⟨hB₀_ne, hB₀_pos⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le rfl
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
+  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le rfl
   have hα_le1 : α ≤ 1 := subset_density_le_one inter_subset_right hB₀_ne
   -- Check early density increment cases.
   by_cases hinc2 : ∃ x₀ ∈ B₀, (1 + (2 : ℝ) ^ (-22 : ℤ)) * α ≤
@@ -1652,16 +1656,16 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
     have h25 : (2 : ℝ) ^ (-25 : ℤ) ≤ 1 := by norm_num
     have h25α : (2 : ℝ) ^ (-25 : ℤ) * α ≤ 1 :=
-      (mul_le_mul_of_nonneg_right h25 hα_pos.le).trans (by linarith)
-    nlinarith
+      (mul_le_mul_of_nonneg_right h25 hα_pos.le).trans (by linarith only [hα_le1])
+    nlinarith only [h25α, hD_pos]
   have hB₂_sub : B₂ ⊆ bohr Γ (η₂ * ρ) := bohr_mono Γ hρ₂_hi
   have hρ₃_le_ρ₂ : ρ₃ ≤ ρ₂ := by
     have hη₃_le1 : η₃ ≤ 1 := by
       dsimp only [η₃]
       rw [div_le_one (by positivity)]
       have h7 : (2 : ℝ) ^ (-7 : ℤ) ≤ 1 := by norm_num
-      nlinarith
-    exact hρ₃_hi.trans (by nlinarith [hreg₂.left])
+      nlinarith only [h7, hα_pos, hα_le1, hD_ge1]
+    exact hρ₃_hi.trans (mul_le_of_le_one_left hreg₂.left.le hη₃_le1)
   have hB₃_sub : B₃ ⊆ bohr Γ (η₂ * ρ) := (bohr_mono Γ hρ₃_le_ρ₂).trans hB₂_sub
   have havg2 : α - 200 * d * η₂ ≤
       (1 / (B₀.card : ℝ)) * ∑ x₀ ∈ B₀, ((A ∩ B₂.image (· + x₀)).card : ℝ) / (B₂.card : ℝ) :=
@@ -1687,7 +1691,12 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
     dsimp only [score]
     rw [sum_add_distrib]
     have h24 : (2 : ℝ) ^ (-24 : ℤ) = 2 * (2 : ℝ) ^ (-25 : ℤ) := by norm_num
-    nlinarith
+    have hsum_eq : (B₀.card : ℝ) * ((2 - (2 : ℝ) ^ (-24 : ℤ)) * α) =
+        (B₀.card : ℝ) * (α - (2 : ℝ) ^ (-25 : ℤ) * α) +
+          (B₀.card : ℝ) * (α - (2 : ℝ) ^ (-25 : ℤ) * α) := by
+            rw [h24]
+            ring
+    linarith only [h2, h3, hsum_eq]
   obtain ⟨x₀, hx₀B₀, hx₀_ge⟩ := exists_le_of_sum_le hB₀_ne hsum_ge
   refine ⟨x₀, ?_⟩
   dsimp only
@@ -1709,8 +1718,10 @@ lemma lemma_2_2_alignment_and_holder {n M : ℕ} [NeZero M] (hodd : Odd M)
     rwa [← hα₂_eq, ← hα₃_eq] at hx₀_ge
   have hconst_mul : ((2 : ℝ) ^ (-24 : ℤ) + (2 : ℝ) ^ (-22 : ℤ)) * α < (2 : ℝ) ^ (-21 : ℤ) * α := by
     exact mul_lt_mul_of_pos_right (by norm_num) hα_pos
-  have hα₂_lo : (1 - (2 : ℝ) ^ (-21 : ℤ)) * α < α₂ := by linarith
-  have hα₃_lo : (1 - (2 : ℝ) ^ (-21 : ℤ)) * α < α₃ := by linarith
+  have hα₂_lo : (1 - (2 : ℝ) ^ (-21 : ℤ)) * α < α₂ := by
+    linarith only [hx₀_ge', hα₃_hi, hconst_mul]
+  have hα₃_lo : (1 - (2 : ℝ) ^ (-21 : ℤ)) * α < α₃ := by
+    linarith only [hx₀_ge', hα₂_hi, hconst_mul]
   have hα₂_gt78 : (7 / 8 : ℝ) * α < α₂ := seven_eighths_lt_of_one_sub_pow21 hα_pos hα₂_lo
   have hα₃_gt78 : (7 / 8 : ℝ) * α < α₃ := seven_eighths_lt_of_one_sub_pow21 hα_pos hα₃_lo
   have hshift := lemma_2_2_shift_holder hodd hreg₂ hreg₃ hreg₄ hα_pos hα_le1 hρ₃_hi hρ₄_hi hHB
@@ -1840,13 +1851,13 @@ lemma repaired_shift_pt {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ₂ α
   set a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x
   set b₂ : Vec n M → ℝ := indSet B₂
   set f₂ : Vec n M → ℝ := fun x => a₂ x - b₂ x
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
   obtain ⟨hf₂_supp, hf₂_zero, hf₂_bdd⟩ :=
-    balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos
+    balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos rfl
   have hbb_ge : (31 / 32 : ℝ) ≤ corrB B₂ b₂ b₂ z := by
     have h1 := corrB_ind_ge hreg₂ hη0 hη_le hz
-    linarith
+    linarith only [h1, h200dη, hα_le1]
   have hbb_le1 : corrB B₂ b₂ b₂ z ≤ 1 := by
     dsimp only [corrB, corrG, b₂]
     rw [one_div_mul_eq_div, div_le_one hB₂_pos]
@@ -1863,7 +1874,7 @@ lemma repaired_shift_pt {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ₂ α
     hf₂_supp hf₂_zero hf₂_bdd
   have hdiv_lt : α₂⁻¹ * ((1 / 32 : ℝ) * α) < 1 / 28 := by
     rw [← div_eq_inv_mul, div_lt_iff₀ hα₂_pos]
-    linarith
+    linarith only [hα₂_gt78, hα_pos]
   have hcross1 : |corrB B₂ f₂ b₂ z| < 1 / 28 :=
     lt_of_le_of_lt (hcross.left.trans (mul_le_mul_of_nonneg_left h200dη (by positivity))) hdiv_lt
   have hcross2 : |corrB B₂ b₂ f₂ z| < 1 / 28 :=
@@ -1879,7 +1890,8 @@ lemma repaired_shift_pt {n M : ℕ} [NeZero M] {Γ : Finset (Vec n M)} {ρ₂ α
     rw [ha (y + z), ha y]; ring
   have hc1 := abs_lt.mp hcross1
   have hc2 := abs_lt.mp hcross2
-  constructor <;> linarith
+  constructor <;>
+    linarith only [hbb_ge, hbb_le1, haa_nn, hexp, hc1.left, hc1.right, hc2.left, hc2.right]
 
 /-- Binomial moment unbalancing: lifts `𝔼[(f₂ ∘_{B₂} f₂)^{p₁}] > (1 / 2)^{p₁}` via the
 positive shift `0 < 9 / 8 + (f₂ ∘ f₂) ≤ (a₂ ∘ a₂) + 1 / 4` and spectral moment nonnegativity
@@ -2017,18 +2029,18 @@ lemma lemma_2_3_repaired_unbalancing {n M : ℕ} [NeZero M] (hodd : Odd M)
   have hη_le : η ≤ 1 / (100 * D) := by
     dsimp only [η]
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith
+    nlinarith only [hα_le1, hD_pos]
   have h200dη : 200 * d * η ≤ (1 / 32 : ℝ) * α :=
     mul_200_card_div_le hd_le_D hD_pos (by positivity)
   have hdiff_mem : ∀ r ∈ R, ∀ r' ∈ R, r - r' ∈ bohr Γ (η * ρ₂) := fun r hr r' hr' => by
     have hpull : ∀ u ∈ R, u ∈ bohr Γ (2 * ρ₃) := fun u hu =>
-      bohr_mono Γ (by linarith) (bohr_image_halfG_subset hodd Γ ρ_R hu)
+      bohr_mono Γ (by linarith only [hρR_le]) (bohr_image_halfG_subset hodd Γ ρ_R hu)
     refine bohr_mono Γ ?_ (sub_mem_bohr (hpull r hr) (hpull r' hr'))
     have h4 : η * ρ₂ = 4 * (((2 : ℝ) ^ (-7 : ℤ) * α / (200 * D)) * ρ₂) := by
       dsimp only [η]
       norm_num
       ring
-    linarith [hρ₃_hi]
+    linarith only [hρ₃_hi, h4]
   have hshift_pt : ∀ r ∈ R, ∀ r' ∈ R,
       0 < (9 / 8 : ℝ) + corrB B₂ f₂ f₂ (r - r') ∧
       (9 / 8 : ℝ) + corrB B₂ f₂ f₂ (r - r') ≤ corrB B₂ a₂ a₂ (r - r') + 1 / 4 := fun r hr r' hr' =>
@@ -2075,7 +2087,7 @@ lemma sifting_weight_expectation {n M : ℕ} [NeZero M]
   have hB₂_pos : (0 : ℝ) < (B₂.card : ℝ) := Nat.cast_pos.mpr hB₂.card_pos
   have hα₂_pos : 0 < α₂ := div_pos (Nat.cast_pos.mpr hA₂.card_pos) hB₂_pos
   have hY_card : (Yset.card : ℝ) = (B₂p.card : ℝ) ^ p :=
-    (piFinset_const_card_and_nonempty p hB₂p (P := Yset)).left
+    (piFinset_const_card_and_nonempty p hB₂p (P := Yset) rfl).left
   have hpair_eq : ∀ r ∈ R, ∀ r' ∈ R,
       (∑ y ∈ Yset, if r ∈ S_of y ∧ r' ∈ S_of y then (1 : ℝ) else 0) =
         ((B₂.card : ℝ) * α₂ ^ 2) ^ p * (corrB B₂ a₂ a₂ (r - r')) ^ p := by
@@ -2208,8 +2220,8 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
   set a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x
   set p₃ : ℕ := max p₂ 256
   set Mheavy : Finset (Vec n M) := univ.filter fun z => (33 / 32 : ℝ) < corrB B₂ a₂ a₂ z
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
-  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R)
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
+  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R) rfl
   have hα₂_pos : 0 < α₂ := div_pos (Nat.cast_pos.mpr hA₂_ne.card_pos) hB₂_pos
   -- Step 1: Power-mean monotonicity from `p₂` to `p₃ = max p₂ 256`.
   have hLp3 : ((17 / 16 : ℝ) ^ p₃) <
@@ -2224,23 +2236,26 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
   -- Step 2: Capture region `B₂⁺ = bohr Γ (ρ₂ + 2 * ρ₃)` with `|B₂⁺| ≤ (129 / 128) * |B₂|`.
   set B₂p := bohr Γ (ρ₂ + 2 * ρ₃)
   obtain ⟨hB₂p_ne, hB₂p_pos⟩ :=
-    bohr_nonempty_and_card_pos Γ (ρ := ρ₂ + 2 * ρ₃) (by linarith [hreg₂.left, hρR_pos, hρR_le])
-      (B := B₂p)
+    bohr_nonempty_and_card_pos Γ (ρ := ρ₂ + 2 * ρ₃) (by linarith only [hreg₂.left, hρR_pos, hρR_le])
+      (B := B₂p) rfl
   have hB₂p_le : (B₂p.card : ℝ) ≤ (129 / 128 : ℝ) * (B₂.card : ℝ) := by
-    have hle := (regularBohr_card_add_sub_le hreg₂ (δ := 2 * ρ₃) (by linarith)
-      (c := (1 / 64 : ℝ) * α) (by positivity) (by linarith) (by
-        have : (2 : ℝ) ^ (-7 : ℤ) = 1 / 128 := by norm_num
-        linarith [hρ₃_hi, show (1 / 64 : ℝ) * α / (200 * max (1 : ℝ) (Γ.card : ℝ)) * ρ₂ =
-          2 * ((2 : ℝ) ^ (-7 : ℤ) * α / (200 * max (1 : ℝ) (Γ.card : ℝ)) * ρ₂) by
-            rw [this]; ring])).left
-    nlinarith
+    have hle := (regularBohr_card_add_sub_le hreg₂ (δ := 2 * ρ₃)
+      (by linarith only [hρR_pos, hρR_le])
+      (c := (1 / 64 : ℝ) * α) (by positivity) (by linarith only [hα_le1]) (by
+        have h7 : (2 : ℝ) ^ (-7 : ℤ) = 1 / 128 := by norm_num
+        have heq : (1 / 64 : ℝ) * α / (200 * max (1 : ℝ) (Γ.card : ℝ)) * ρ₂ =
+            2 * ((2 : ℝ) ^ (-7 : ℤ) * α / (200 * max (1 : ℝ) (Γ.card : ℝ)) * ρ₂) := by
+          rw [h7]
+          ring
+        linarith only [hρ₃_hi, heq])).left
+    nlinarith only [hle, hB₂_pos, hα_le1]
   have hcapture : ∀ r ∈ R, ∀ u : Vec n M, u + r ∈ A₂ → u ∈ B₂p := fun r hr u hur => by
     have hr2 : r ∈ bohr Γ (2 * ρ₃) :=
-      bohr_mono Γ (by linarith) (bohr_image_halfG_subset hodd Γ ρ_R hr)
+      bohr_mono Γ (by linarith only [hρR_le]) (bohr_image_halfG_subset hodd Γ ρ_R hr)
     simpa only [add_sub_cancel_right] using sub_mem_bohr (hA₂_sub hur) hr2
   -- Step 3: Dependent random choice over `Yset = (B₂⁺)^{p₃}`.
   let Yset : Finset (Fin p₃ → Vec n M) := Fintype.piFinset fun _ : Fin p₃ => B₂p
-  obtain ⟨_, hY_ne⟩ := piFinset_const_card_and_nonempty p₃ hB₂p_ne (P := Yset)
+  obtain ⟨_, hY_ne⟩ := piFinset_const_card_and_nonempty p₃ hB₂p_ne (P := Yset) rfl
   have hY_pos : (0 : ℝ) < (Yset.card : ℝ) := Nat.cast_pos.mpr hY_ne.card_pos
   let S_of : (Fin p₃ → Vec n M) → Finset (Vec n M) :=
     fun y => R.filter fun r => ∀ j : Fin p₃, y j + r ∈ A₂
@@ -2291,7 +2306,8 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
       dsimp only [X]
       simp_rw [sum_sub_distrib, sum_const, nsmul_eq_mul, ← mul_sum]
       field_simp [hY_ne0]]
-    linarith [mul_lt_mul_of_pos_left (sifting_ratio_gap (le_max_right p₂ 256)) hcw_pos]
+    linarith only [hE1, hE2,
+      mul_lt_mul_of_pos_left (sifting_ratio_gap (le_max_right p₂ 256)) hcw_pos]
   obtain ⟨y₀, _, hXy₀⟩ := exists_lt_of_sum_lt (s := Yset) (f := fun _ => (0 : ℝ)) (g := X) (by
     rw [sum_const_zero]
     have := mul_pos hY_pos hEX_pos
@@ -2302,13 +2318,13 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
   have hS_sq_gt : (1 / 4 : ℝ) * cw < ((S.card : ℝ) / (R.card : ℝ)) ^ 2 := by
     dsimp only [X] at hXy₀
     rw [div_pow]
-    linarith [show 0 ≤ 128 * ((1 / ((R.card : ℝ) ^ 2)) *
+    linarith only [hXy₀, show 0 ≤ 128 * ((1 / ((R.card : ℝ) ^ 2)) *
         ∑ s ∈ S, ∑ s' ∈ S, (1 - indSet Mheavy (s - s'))) by positivity]
   have hσ_lb_sq : ((1 / 2 : ℝ) * (α₂ / 2) ^ p₃) ^ 2 ≤ (1 / 4 : ℝ) * cw := by
     rw [mul_pow, ← pow_mul, mul_comm p₃ 2, pow_mul, show (1 / 2 : ℝ) ^ 2 = 1 / 4 by norm_num]
     refine mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) ?_ p₃) (by norm_num)
     have hdiv : (128 / 129 : ℝ) ≤ (B₂.card : ℝ) / (B₂p.card : ℝ) :=
-      (div_le_div_iff₀ (by norm_num : (0 : ℝ) < 129) hB₂p_pos).mpr (by linarith)
+      (div_le_div_iff₀ (by norm_num : (0 : ℝ) < 129) hB₂p_pos).mpr (by linarith only [hB₂p_le])
     rw [show (α₂ / 2) ^ 2 = (1 / 4 : ℝ) * α₂ ^ 2 by ring]
     exact mul_le_mul_of_nonneg_right ((by norm_num : (1 / 4 : ℝ) ≤ 128 / 129).trans hdiv)
       (sq_nonneg α₂)
@@ -2322,13 +2338,13 @@ lemma lemma_2_4_sifting {n M : ℕ} [NeZero M] (hodd : Odd M)
         ∑ s ∈ S, ∑ s' ∈ S, (1 - indSet Mheavy (s - s'))) <
         ((S.card : ℝ) ^ 2) / ((R.card : ℝ) ^ 2) := by
       dsimp only [X] at hXy₀
-      linarith
+      linarith only [hXy₀, hcw_pos]
     rw [show ∑ s ∈ S, ∑ s' ∈ S, (1 - indSet Mheavy (s - s')) =
         (S.card : ℝ) ^ 2 - ∑ s ∈ S, ∑ s' ∈ S, indSet Mheavy (s - s') by sum_ring,
       one_div_mul_eq_div, ← mul_div_assoc, div_lt_div_iff_of_pos_right (sq_pos_of_pos hR_pos)]
       at hbad_lt
     rw [one_div_mul_eq_div, lt_div_iff₀ (sq_pos_of_pos hS_pos)]
-    linarith
+    linarith only [hbad_lt]
   exact ⟨S, filter_subset _ R, hS_ne, hσ_gt.le, hheavy_gt⟩
 
 /-! ### Section 6: Lemma 2.5 — Sub-Gaussian Khintchine & Local Croot–Sisask Almost-Periodicity -/
@@ -2395,7 +2411,7 @@ lemma khintchine_symmetrization_avg {n M : ℕ}
     fun s u => (1 / (K : ℝ)) * ∑ j : Fin K, indSet Mheavy (u - s j)
   have hS_pos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hS.card_pos
   have hK_pos : (0 : ℝ) < (K : ℝ) := Nat.cast_pos.mpr (by omega)
-  obtain ⟨hpiS_card, hpiS_ne⟩ := piFinset_const_card_and_nonempty K hS (P := piS)
+  obtain ⟨hpiS_card, hpiS_ne⟩ := piFinset_const_card_and_nonempty K hS (P := piS) rfl
   -- Coordinate marginal expectation over `S^K` equals `ψ x`.
   have hmarg : ∀ j : Fin K,
       (1 / ((S.card : ℝ) ^ K)) * ∑ s' ∈ piS, indSet Mheavy (x - s' j) = ψ x := fun j => by
@@ -2455,7 +2471,7 @@ lemma khintchine_symmetrization_avg {n M : ℕ}
     have hsum_sq : ∑ j : Fin K, diffTerm s s' j ^ 2 ≤ (K : ℝ) := by
       calc ∑ j : Fin K, diffTerm s s' j ^ 2 ≤ ∑ _j : Fin K, (1 : ℝ) := sum_le_sum fun j _ => by
             dsimp only [diffTerm]
-            nlinarith [indSet_nonneg Mheavy (x - s j), indSet_le_one Mheavy (x - s j),
+            nlinarith only [indSet_nonneg Mheavy (x - s j), indSet_le_one Mheavy (x - s j),
               indSet_nonneg Mheavy (x - s' j), indSet_le_one Mheavy (x - s' j)]
         _ = (K : ℝ) := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
     have h2q_ge : (2 : ℝ) ≤ (2 * q : ℕ) := by exact_mod_cast (by omega : 2 ≤ 2 * q)
@@ -2470,7 +2486,7 @@ lemma khintchine_symmetrization_avg {n M : ℕ}
         Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
       refine pow_le_pow_left₀ (mul_nonneg (by linarith) (sum_nonneg fun _ _ => sq_nonneg _)) ?_ q
       have hq1 : ((2 * q : ℕ) : ℝ) - 1 ≤ 6 * (q : ℝ) := by cast_linarith
-      nlinarith [sum_nonneg (s := (univ : Finset (Fin K))) fun j _ => sq_nonneg (diffTerm s s' j)]
+      exact mul_le_mul hq1 hsum_sq (sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
     calc
       (1 / (K : ℝ)) ^ (2 * q) * _ ≤ (1 / (K : ℝ)) ^ (2 * q) * (6 * (q : ℝ) * (K : ℝ)) ^ q :=
         mul_le_mul_of_nonneg_left (hkh.trans hrhs_le) (by positivity)
@@ -2518,7 +2534,7 @@ lemma croot_sisask_double_count {n M K : ℕ}
       (Gset.card : ℝ) / (Rpp.card : ℝ) ^ K ≤ (T₀.card : ℝ) / (R'.card : ℝ) := by
   dsimp only
   set piRpp := Fintype.piFinset (fun _ : Fin K => Rpp)
-  obtain ⟨hpiRpp_card, hpiRpp_ne⟩ := piFinset_const_card_and_nonempty K hRpp_ne (P := piRpp)
+  obtain ⟨hpiRpp_card, hpiRpp_ne⟩ := piFinset_const_card_and_nonempty K hRpp_ne (P := piRpp) rfl
   have hR'_pos : (0 : ℝ) < (R'.card : ℝ) := Nat.cast_pos.mpr hR'_ne.card_pos
   have hRpp_pos : (0 : ℝ) < (Rpp.card : ℝ) := Nat.cast_pos.mpr hRpp_ne.card_pos
   let T_of : (Fin K → Vec n M) → Finset (Vec n M) :=
@@ -2601,10 +2617,10 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
   set ψ : Vec n M → ℝ := fun u => (1 / (S.card : ℝ)) * ∑ s ∈ S, indSet Mheavy (u - s)
   set g_s : (Fin K → Vec n M) → Vec n M → ℝ :=
     fun s u => (1 / (K : ℝ)) * ∑ j : Fin K, indSet Mheavy (u - s j)
-  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R)
-  obtain ⟨hR'_ne, hR'_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR'_pos.le (B := R')
+  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R) rfl
+  obtain ⟨hR'_ne, hR'_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR'_pos.le (B := R') rfl
   obtain ⟨hRpp_ne, hRpp_pos⟩ := bohr_nonempty_and_card_pos Γ_R (ρ := ρ_R + 2 * (k₂ : ℝ) * ρ_R')
-    (by positivity) (B := Rpp)
+    (by positivity) (B := Rpp) rfl
   have hS_pos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hS_ne.card_pos
   have hσ_pos : 0 < σ := div_pos hS_pos hR_pos
   have hσ_le1 : σ ≤ 1 := subset_density_le_one hS_sub hR_ne
@@ -2636,7 +2652,7 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
       (mul_le_mul_of_nonneg_right hhalf (by positivity))
   -- Step 2: Average `khintchine_symmetrization_avg` over `x ∈ Rpp` and apply Markov.
   set piS := Fintype.piFinset (fun _ : Fin K => S)
-  obtain ⟨hpiS_card, hpiS_ne⟩ := piFinset_const_card_and_nonempty K hS_ne (P := piS)
+  obtain ⟨hpiS_card, hpiS_ne⟩ := piFinset_const_card_and_nonempty K hS_ne (P := piS) rfl
   let err : (Fin K → Vec n M) → ℝ :=
     fun s => (1 / (Rpp.card : ℝ)) * ∑ x ∈ Rpp, (g_s s x - ψ x) ^ r_cs
   have havg_err : (1 / (piS.card : ℝ)) * ∑ s ∈ piS, err s ≤ (1 / 2 : ℝ) * (δ / 2) ^ r_cs := by
@@ -2666,7 +2682,9 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
       hpiS_card]
   -- Step 3: Double counting `(Gset ×ˢ R') → (Rpp)^K`.
   have hadd_mem : ∀ r ∈ R, ∀ t ∈ R', r + t ∈ Rpp := fun r hr t ht =>
-    bohr_mono Γ_R (by nlinarith [show (1 : ℝ) ≤ 2 * (k₂ : ℝ) by cast_linarith [hk₂]])
+    bohr_mono Γ_R (by
+      have hk1 : (1 : ℝ) ≤ 2 * (k₂ : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * k₂)
+      linarith only [le_mul_of_one_le_left hρR'_pos.le hk1])
       (add_mem_bohr hr ht)
   have hG_sub : Gset ⊆ Fintype.piFinset (fun _ : Fin K => R) := fun s hs =>
     Fintype.mem_piFinset.mpr fun j => hS_sub (Fintype.mem_piFinset.mp ((filter_subset _ piS) hs) j)
@@ -2676,7 +2694,7 @@ lemma local_croot_sisask_good_set {n M : ℕ} [NeZero M]
     have h3 : σ / 2 ≤ (S.card : ℝ) / (Rpp.card : ℝ) := by
       dsimp only [σ]
       rw [div_div, div_le_div_iff₀ (by positivity) hRpp_pos]
-      nlinarith
+      nlinarith only [hRpp_card, hS_pos]
     calc
       (1 / 2 : ℝ) * (σ / 2) ^ K
         ≤ (1 / 2 : ℝ) * ((S.card : ℝ) / (Rpp.card : ℝ)) ^ K :=
@@ -2725,9 +2743,9 @@ lemma croot_sisask_telescope_norm {n M : ℕ} [NeZero M]
   set ψ : Vec n M → ℝ := fun u => (1 / (S.card : ℝ)) * ∑ s ∈ S, indSet Mheavy (u - s)
   set g_s : (Fin K → Vec n M) → Vec n M → ℝ :=
     fun s u => (1 / (K : ℝ)) * ∑ j : Fin K, indSet Mheavy (u - s j)
-  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R)
+  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R) rfl
   obtain ⟨_, hRpp_pos⟩ := bohr_nonempty_and_card_pos Γ_R (ρ := ρ_R + 2 * (k₂ : ℝ) * ρ_R')
-    (by positivity) (B := Rpp)
+    (by positivity) (B := Rpp) rfl
   have hσ_pos : 0 < σ := div_pos (Nat.cast_pos.mpr hS_ne.card_pos) hR_pos
   have hr_ge2 : 2 ≤ r_cs :=
     (rpow_one_div_le_sqrt_two hσ_pos (subset_density_le_one hS_sub hR_ne)).left
@@ -2750,7 +2768,9 @@ lemma croot_sisask_telescope_norm {n M : ℕ} [NeZero M]
         rw [hW_succ m (by omega)]
         refine bohr_mono Γ_R (by cast_linarith)
           (add_mem_bohr (ih (by omega)) (sub_mem_bohr (hT₀_sub (ht _)) (hT₀_sub (ht' _))))
-    exact bohr_mono Γ_R (by nlinarith [show (m : ℝ) ≤ (k₂ : ℝ) by exact_mod_cast hm])
+    exact bohr_mono Γ_R (by
+      have hm' : (m : ℝ) ≤ (k₂ : ℝ) := by exact_mod_cast hm
+      nlinarith only [hρR'_pos, hm'])
       (add_mem_bohr hx hW_bohr)
   let lpNormR : (Vec n M → ℝ) → ℝ := fun f =>
     ((1 / (R.card : ℝ)) * ∑ x ∈ R, |f x| ^ (r_cs : ℝ)) ^ (1 / (r_cs : ℝ))
@@ -2802,18 +2822,20 @@ lemma croot_sisask_telescope_norm {n M : ℕ} [NeZero M]
           have hge : g_s (fun j => uStar j - t ⟨m, hm_lt⟩) (x + Wseq m) =
               g_s (fun j => uStar j - t' ⟨m, hm_lt⟩) (x + Wseq (m + 1)) := by
             rw [hW_succ m hm_lt]
+            dsimp only [g_s]
             refine congrArg _ (sum_congr rfl fun j _ => congrArg (indSet Mheavy) ?_)
             ext i
             simp only [Pi.add_apply, Pi.sub_apply]
             ring
           dsimp only [f1, f2]
-          linarith
+          linarith only [hge]
       have hstep_norm : lpNormR (fun x => ψ (x + Wseq (m + 1)) - ψ (x + Wseq m)) ≤
           ((Rpp.card : ℝ) / (R.card : ℝ)) ^ (1 / (r_cs : ℝ)) * δ := by
         rw [hstep_eq]
         have htri := lpNormR_add_le f1 f2
         rw [lpNormR_neg] at htri
-        linarith [hbound_err (t' ⟨m, hm_lt⟩) (ht' _) (Wseq (m + 1)) (hW_mem (m + 1) hm),
+        linarith only [htri,
+          hbound_err (t' ⟨m, hm_lt⟩) (ht' _) (Wseq (m + 1)) (hW_mem (m + 1) hm),
           hbound_err (t ⟨m, hm_lt⟩) (ht _) (Wseq m) (hW_mem m (by omega))]
       have htri := lpNormR_add_le (fun x => ψ (x + Wseq (m + 1)) - ψ (x + Wseq m))
         (fun x => ψ (x + Wseq m) - ψ x)
@@ -2826,8 +2848,13 @@ lemma croot_sisask_telescope_norm {n M : ℕ} [NeZero M]
     rw [← Fin.sum_univ_eq_sum_range]
     exact sum_congr rfl fun i _ => by simp only [i.isLt, dite_true, Fin.eta]
   have hpow_le : ((Rpp.card : ℝ) / (R.card : ℝ)) ^ (1 / (r_cs : ℝ)) ≤ 5 / 4 := by
-    have hlog54 : 0 < Real.log (5 / 4) := Real.log_pos (by norm_num)
-    real_log [hRpp_card, hr_gt1, hlog54]
+    have hdiv : (Rpp.card : ℝ) / (R.card : ℝ) ≤ 5 / 4 := (div_le_iff₀ hR_pos).mpr hRpp_card
+    calc
+      ((Rpp.card : ℝ) / (R.card : ℝ)) ^ (1 / (r_cs : ℝ))
+        ≤ (5 / 4 : ℝ) ^ (1 / (r_cs : ℝ)) := Real.rpow_le_rpow (by positivity) hdiv (by positivity)
+      _ ≤ (5 / 4 : ℝ) ^ (1 : ℝ) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) ((div_le_one hr_pos).mpr hr_gt1.le)
+      _ = 5 / 4 := Real.rpow_one _
   have hkδ : (k₂ : ℝ) * ((5 / 4 : ℝ) * δ) = 5 / 2048 := by
     dsimp only [δ]
     field_simp [hk₂_pos.ne']
@@ -2870,7 +2897,7 @@ lemma croot_sisask_ap_step {n M : ℕ} [NeZero M]
   set r_cs := 2 * Nat.ceil (Real.logb 2 (2 / σ))
   set ψ : Vec n M → ℝ := fun u => (1 / (S.card : ℝ)) * ∑ s ∈ S, indSet Mheavy (u - s)
   set w := (∑ i : Fin k₂, t i) - ∑ i : Fin k₂, t' i
-  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R)
+  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hρR_pos.le (B := R) rfl
   have hS_pos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hS_ne.card_pos
   have hσ_pos : 0 < σ := div_pos hS_pos hR_pos
   have hσ_le1 : σ ≤ 1 := subset_density_le_one hS_sub hR_ne
@@ -2932,7 +2959,7 @@ lemma croot_sisask_ap_step {n M : ℕ} [NeZero M]
     have h0 := hpsi_avg_eq 0
     simp only [add_zero] at h0
     rw [← hpsi_avg_eq w, ← h0, ← mul_sub, ← sum_sub_distrib]
-  linarith [(abs_lt.mp hdiff_S).left]
+  linarith only [hheavy, hdiff_eq, (abs_lt.mp hdiff_S).left]
 
 open scoped Classical in
 /-- Lemma 2.5: Sub-Gaussian Khintchine & `k₂`-fold local Croot–Sisask almost-periodicity. -/
@@ -2982,7 +3009,7 @@ lemma lemma_2_5_croot_sisask {n M : ℕ} [NeZero M]
   obtain ⟨_, _, T₀, uStar, hT₀_sub, hT₀_ne, hT₀_dens, hT₀_good⟩ :=
     local_croot_sisask_good_set (Mheavy := Mheavy) hregR.left hregR'.left hS_sub hS_ne hk₂ hRpp_card
   set piT := Fintype.piFinset (fun _ : Fin k₂ => T₀)
-  obtain ⟨hpiT_card, hpiT_ne⟩ := piFinset_const_card_and_nonempty k₂ hT₀_ne (P := piT)
+  obtain ⟨hpiT_card, hpiT_ne⟩ := piFinset_const_card_and_nonempty k₂ hT₀_ne (P := piT) rfl
   have hT₀_pos : (0 : ℝ) < (T₀.card : ℝ) := Nat.cast_pos.mpr hT₀_ne.card_pos
   have hS_pos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hS_ne.card_pos
   let F : Vec n M × Vec n M → ℝ := fun p =>
@@ -3182,32 +3209,35 @@ lemma lemma_2_6_step1_large_spectrum {n M : ℕ} [NeZero M]
   set f₂ : Vec n M → ℝ := fun x => a₂ x - b₂ x
   set Δ : Finset (Vec n M) := univ.filter fun γ => (1 / 2 : ℝ) ≤ ‖fourier (indProb T₀) γ‖
   have hB₂_pos : (0 : ℝ) < (B₂.card : ℝ) := Nat.cast_pos.mpr hB₂.card_pos
-  have hA₂_pos : (0 : ℝ) < (A₂.card : ℝ) := Nat.cast_pos.mpr hA₂_ne.card_pos
-  have hα₂_pos : 0 < α₂ := div_pos hA₂_pos hB₂_pos
+  have hα₂_pos : 0 < α₂ := div_pos (Nat.cast_pos.mpr hA₂_ne.card_pos) hB₂_pos
   have hM_pos : (0 : ℝ) < (M : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (NeZero.pos M)) n
+  have hdrop (S : Finset (Vec n M)) (g : Vec n M → ℝ) :
+      ∑ γ ∈ S, ‖fourier g γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) ≤
+        ∑ γ ∈ S, ‖fourier g γ‖ ^ 2 :=
+    sum_le_sum fun γ _ => mul_le_of_le_one_right (sq_nonneg _)
+      (pow_le_one₀ (norm_nonneg _) (norm_fourier_indProb_le_one hT₀ γ))
   -- Step 1a: Plancherel upper bound on `corrB B₂ a₂ a₂`.
   have hplanch : 1 + (1 / 128 : ℝ) <
       (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) *
         ∑ γ : Vec n M, ‖fourier a₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) := by
     have hmul := mul_le_mul_of_nonneg_left (plancherel_kfold_corr a₂ hT₀ k₂ z₀)
       (by positivity : (0 : ℝ) ≤ 1 / (B₂.card : ℝ))
-    refine hcorr.trans_le ((show _ = _ by dsimp only [corrB]; sum_ring).symm.trans_le
+    refine hcorr.trans_le ((show _ = _ by
+        dsimp only [corrB]
+        sum_ring).symm.trans_le
       (hmul.trans_eq (by sum_ring)))
   -- Step 1b: Split `a₂ = b₂ + f₂` with `‖u + v‖² ≤ (1 + 1 / 256) ‖u‖² + 257 ‖v‖²`.
   have hb₂_mass :
       (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) *
           ∑ γ : Vec n M, ‖fourier b₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) ≤ 1 := by
-    have h1 : ∑ γ : Vec n M, ‖fourier b₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) ≤
-        ∑ γ : Vec n M, ‖fourier b₂ γ‖ ^ 2 := sum_le_sum fun γ _ =>
-      mul_le_of_le_one_right (sq_nonneg _)
-        (pow_le_one₀ (norm_nonneg _) (norm_fourier_indProb_le_one hT₀ γ))
     have hpar : (1 / ((M : ℝ) ^ n)) * ∑ γ : Vec n M, ‖fourier b₂ γ‖ ^ 2 = (B₂.card : ℝ) := by
       rw [← parseval b₂, sum_congr rfl fun x _ => show b₂ x ^ 2 = indSet B₂ x by
-        dsimp only [b₂, indSet]; split_ifs <;> norm_num, sum_indSet]
+        dsimp only [b₂, indSet]
+        split_ifs <;> norm_num, sum_indSet]
     calc
       (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) * _
         ≤ (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) * ∑ γ : Vec n M, ‖fourier b₂ γ‖ ^ 2 :=
-          mul_le_mul_of_nonneg_left h1 (by positivity)
+          mul_le_mul_of_nonneg_left (hdrop univ b₂) (by positivity)
       _ = (1 / (B₂.card : ℝ)) * (B₂.card : ℝ) := by rw [← hpar, ← mul_assoc, one_div_mul_one_div]
       _ = 1 := one_div_mul_cancel hB₂_pos.ne'
   have hf₂_full : (2 : ℝ) ^ (-17 : ℤ) <
@@ -3226,21 +3256,28 @@ lemma lemma_2_6_step1_large_spectrum {n M : ℕ} [NeZero M]
       have hsq := pow_le_pow_left₀ (norm_nonneg _) (hadd ▸ norm_add_le _ _) 2
       have hnorm : ‖fourier a₂ γ‖ ^ 2 ≤
           (1 + 1 / 256 : ℝ) * ‖fourier b₂ γ‖ ^ 2 + 257 * ‖fourier f₂ γ‖ ^ 2 := by
-        nlinarith [sq_nonneg (‖fourier b₂ γ‖ / 16 - 16 * ‖fourier f₂ γ‖)]
+        nlinarith only [hsq, sq_nonneg (‖fourier b₂ γ‖ / 16 - 16 * ‖fourier f₂ γ‖)]
       exact (mul_le_mul_of_nonneg_right hnorm (pow_nonneg (norm_nonneg _) _)).trans_eq (by ring)
     have hmul_c := mul_le_mul_of_nonneg_left hcs_split
       (by positivity : (0 : ℝ) ≤ 1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n)))
-    linarith [show (2 : ℝ) ^ (-17 : ℤ) < (1 / 256 : ℝ) / 257 by norm_num]
+    linarith only [hplanch, hb₂_mass, hmul_c,
+      show (2 : ℝ) ^ (-17 : ℤ) < (1 / 256 : ℝ) / 257 by norm_num]
   -- Step 1c: Parseval on `f₂` gives `(1 / (|B₂| |G|)) ∑ |f̃₂|² ≤ α₂⁻¹`.
   have hf₂_parseval :
       (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) * ∑ γ : Vec n M, ‖fourier f₂ γ‖ ^ 2 ≤ α₂⁻¹ := by
     rw [← one_div_mul_one_div, mul_assoc, ← parseval f₂,
       sum_sq_balanced_ind hA₂_sub hB₂ (α₂ := α₂) hα₂_pos rfl,
       ← mul_assoc, one_div_mul_cancel hB₂_pos.ne', one_mul]
-    linarith
+    exact sub_le_self _ zero_le_one
   -- Step 1d: Outside `Δ`, `‖μ̃_{T₀}(γ)‖ ^ (2 * k₂) ≤ 2^{-18} α₂`, contributing `≤ 2^{-18}`.
   have h2k2_le : (1 / 2 : ℝ) ^ (2 * k₂) ≤ (2 : ℝ) ^ (-18 : ℤ) * α₂ := by
-    real_log [Real.logb, hk₂_lb]
+    have hpow : 1 / α₂ ≤ (2 : ℝ) ^ (((2 * k₂ : ℕ) : ℝ) + ((-18 : ℤ) : ℝ)) :=
+      (Real.logb_le_iff_le_rpow one_lt_two (one_div_pos.mpr hα₂_pos)).mp (by
+        rw [Nat.cast_mul, Nat.cast_ofNat, Int.cast_neg, Int.cast_ofNat]
+        linarith only [hk₂_lb])
+    rw [Real.rpow_add two_pos, Real.rpow_natCast, Real.rpow_intCast, div_le_iff₀ hα₂_pos] at hpow
+    rw [one_div_pow, div_le_iff₀ (by positivity)]
+    rwa [mul_assoc, mul_comm ((2 : ℝ) ^ (2 * k₂))] at hpow
   have hout :
       (1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n))) *
           ∑ γ ∈ Δᶜ, ‖fourier f₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) ≤
@@ -3249,10 +3286,8 @@ lemma lemma_2_6_step1_large_spectrum {n M : ℕ} [NeZero M]
         ((2 : ℝ) ^ (-18 : ℤ) * α₂) * ∑ γ : Vec n M, ‖fourier f₂ γ‖ ^ 2 := by
       rw [mul_sum]
       refine (sum_le_sum fun γ hγ => ?_).trans (sum_le_univ_sum_of_nonneg fun _ => by positivity)
-      have hlt : ‖fourier (indProb T₀) γ‖ ≤ 1 / 2 := by
-        have hnot := mem_compl.mp hγ
-        simp only [Δ, mem_filter, mem_univ, true_and, not_le] at hnot
-        exact hnot.le
+      have hlt : ‖fourier (indProb T₀) γ‖ ≤ 1 / 2 :=
+        (not_le.mp (by simpa only [Δ, mem_compl, mem_filter, mem_univ, true_and] using hγ)).le
       rw [mul_comm]
       exact mul_le_mul_of_nonneg_right
         ((pow_le_pow_left₀ (norm_nonneg _) hlt (2 * k₂)).trans h2k2_le) (sq_nonneg _)
@@ -3265,17 +3300,12 @@ lemma lemma_2_6_step1_large_spectrum {n M : ℕ} [NeZero M]
           mul_le_mul_of_nonneg_left hf₂_parseval (by positivity)
       _ = (2 : ℝ) ^ (-18 : ℤ) := by rw [mul_assoc, mul_inv_cancel₀ hα₂_pos.ne', mul_one]
   -- Combine `Δ` and `Δᶜ`.
-  have hin :
-      ∑ γ ∈ Δ, ‖fourier f₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂) ≤
-        ∑ γ ∈ Δ, ‖fourier f₂ γ‖ ^ 2 :=
-    sum_le_sum fun γ _ => mul_le_of_le_one_right (sq_nonneg _)
-      (pow_le_one₀ (norm_nonneg _) (norm_fourier_indProb_le_one hT₀ γ))
-  have hin_c := mul_le_mul_of_nonneg_left hin
+  have hin_c := mul_le_mul_of_nonneg_left (hdrop Δ f₂)
     (by positivity : (0 : ℝ) ≤ 1 / ((B₂.card : ℝ) * ((M : ℝ) ^ n)))
   rw [← Finset.sum_add_sum_compl Δ
       (fun γ => ‖fourier f₂ γ‖ ^ 2 * ‖fourier (indProb T₀) γ‖ ^ (2 * k₂)), mul_add] at hf₂_full
-  have h1718 : (2 : ℝ) ^ (-17 : ℤ) - (2 : ℝ) ^ (-18 : ℤ) = (2 : ℝ) ^ (-18 : ℤ) := by norm_num
-  linarith
+  linarith only [hf₂_full, hout, hin_c,
+    show (2 : ℝ) ^ (-17 : ℤ) - (2 : ℝ) ^ (-18 : ℤ) = (2 : ℝ) ^ (-18 : ℤ) by norm_num]
 
 /-- `θ`-dissociation of `Λ` relative to the smoothed weight `W`: every nonzero `{-1, 0, 1}`-linear
 combination `ξ` of `Λ` satisfies `‖W̃(ξ)‖ ≤ θ`. -/
@@ -3433,9 +3463,9 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
       simpa only [norm_mul, hω_norm γ hγ, norm_char, mul_one] using
         Complex.abs_re_le_norm (ω γ * char γ x)
     rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 4)]
-    linarith
+    linarith only [hre]
   have h1u_pos : ∀ γ ∈ Λ, ∀ x : Vec n M, 0 < 1 + u γ x := fun γ hγ x => by
-    linarith [(abs_le.mp (hu_bdd γ hγ x)).left]
+    linarith only [(abs_le.mp (hu_bdd γ hγ x)).left]
   have hP_pos : ∀ x : Vec n M, 0 < P x := fun x => prod_pos fun γ hγ => h1u_pos γ hγ x
   -- Lower bound `𝔼_{x ∈ T₀}[u γ x] = (1 / 4) * ‖μ̃_{T₀}(γ)‖ ≥ 1 / 8`.
   have hu_avg : ∀ γ ∈ Λ, (1 / 8 : ℝ) ≤ (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, u γ x := fun γ hγ => by
@@ -3454,7 +3484,7 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
     have heq : (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, u γ x = (1 / 4 : ℝ) * ‖fourier (indProb T₀) γ‖ := by
       dsimp only [u]
       rw [← mul_sum, mul_left_comm, hre]
-    linarith [hΛ_large γ hγ]
+    linarith only [heq, hΛ_large γ hγ]
   -- Lower bound `q / 16 ≤ 𝔼_{x ∈ T₀}[log P x]` via `Real.neg_sub_sq_le_log_one_sub`.
   have hlog_lb : (q : ℝ) / 16 ≤ (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, Real.log (P x) := by
     have hpt : ∀ x ∈ T₀, ∑ γ ∈ Λ, (u γ x - (u γ x) ^ 2) ≤ Real.log (P x) := fun x _ => by
@@ -3462,7 +3492,7 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
       refine sum_le_sum fun γ hγ => ?_
       simpa only [neg_neg, neg_sq, sub_neg_eq_add] using
         Real.neg_sub_sq_le_log_one_sub (y := -(u γ x))
-          (by linarith [(abs_le.mp (hu_bdd γ hγ x)).left])
+          (by linarith only [(abs_le.mp (hu_bdd γ hγ x)).left])
     calc
       (q : ℝ) / 16 = ∑ _γ ∈ Λ, (1 / 16 : ℝ) := by
           rw [sum_const, nsmul_eq_mul]
@@ -3476,11 +3506,11 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
                   ≤ (1 / (T₀.card : ℝ)) * ∑ _x ∈ T₀, (1 / 16 : ℝ) :=
                     mul_le_mul_of_nonneg_left (sum_le_sum fun x _ => by
                       have hb := abs_le.mp (hu_bdd γ hγ x)
-                      nlinarith [hb.left, hb.right]) (by positivity)
+                      nlinarith only [hb.left, hb.right]) (by positivity)
                 _ = 1 / 16 := by
                     rw [sum_const, nsmul_eq_mul, ← mul_assoc, one_div_mul_cancel hT₀_pos.ne',
                       one_mul]
-            linarith [hu_avg γ hγ]
+            linarith only [hu_avg γ hγ, hsq]
       _ = (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, ∑ γ ∈ Λ, (u γ x - (u γ x) ^ 2) := by sum_ring
       _ ≤ (1 / (T₀.card : ℝ)) * ∑ x ∈ T₀, Real.log (P x) :=
           mul_le_mul_of_nonneg_left (sum_le_sum hpt) (by positivity)
@@ -3513,7 +3543,7 @@ lemma lemma_2_6_step2_riesz_bound {n M : ℕ} [NeZero M]
         (p := P) (fun _ _ => by positivity)
         (by rw [sum_const, nsmul_eq_mul, mul_one_div_cancel hT₀_pos.ne']) (fun x _ => hP_pos x)
   exact Nat.le_floor (by
-    linarith [hlog_lb.trans_lt (hlog_avg.trans_lt (Real.log_lt_log hEP_pos hEP_lt))])
+    linarith only [hlog_lb.trans_lt (hlog_avg.trans_lt (Real.log_lt_log hEP_pos hEP_lt))])
 
 /-- Helper for Lemma 2.6 Step 2b: shift estimate `‖1 - χ_ξ(x)‖ * ‖μ̃_{B₁}(ξ)‖ ≤ 1 / 32` for
 `x ∈ bohr Γ_R ρ_new` with `ρ_new ≤ ρ_B1 / (32 * 200 * max 1 |Γ_R|)`. -/
@@ -3527,7 +3557,7 @@ lemma norm_one_sub_char_mul_fourier_bohr_le {n M : ℕ} [NeZero M]
   set d : ℝ := (Γ_R.card : ℝ)
   set D : ℝ := max (1 : ℝ) d
   obtain ⟨hD_ge1, hd_le_D, hD_pos⟩ := max_one_card_bounds Γ_R
-  obtain ⟨hB₁_ne, hB₁_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregB1.left.le
+  obtain ⟨hB₁_ne, hB₁_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregB1.left.le rfl
   set η_x : ℝ := ρ_new / ρ_B1
   have hη_nn : 0 ≤ η_x := div_nonneg hρ_new_pos.le hregB1.left.le
   have hη_hi : η_x ≤ 1 / (32 * 200 * D) := by
@@ -3607,8 +3637,8 @@ lemma norm_one_sub_char_lt_quarter_of_max_diss {n M : ℕ} [NeZero M]
     norm_num
   · by_cases hγΛ : γ ∈ Λ
     · have hρ64 : ρ_new ≤ 1 / 64 := hρ_new_Λ.trans ((div_le_div_iff₀ (by positivity)
-        (by norm_num : (0 : ℝ) < 64)).mpr (by linarith [le_max_left (1 : ℝ) (Λ.card : ℝ)]))
-      nlinarith [hchar_lam γ hγΛ]
+        (by norm_num : (0 : ℝ) < 64)).mpr (by linarith only [le_max_left (1 : ℝ) (Λ.card : ℝ)]))
+      nlinarith only [hchar_lam γ hγΛ, hρ64, hpi7, hρ_new_pos]
     · have hnot_diss := hΛ_max γ hγ hγΛ
       unfold IsThetaDissociated at hnot_diss
       push Not at hnot_diss
@@ -3640,7 +3670,7 @@ lemma norm_one_sub_char_lt_quarter_of_max_diss {n M : ℕ} [NeZero M]
       have hξ_lt : ‖1 - char ξ x‖ < 5 / 128 := by
         have h1 := norm_one_sub_char_mul_fourier_bohr_le hregB1 hρ_new_pos hρ_new_B1 ξ
           (bohr_antitone subset_union_left ρ_new hx)
-        nlinarith [norm_nonneg (1 - char ξ x)]
+        nlinarith only [h1, hB1_gt, norm_nonneg (1 - char ξ x)]
       have hεγ_pm : ε γ = 1 ∨ ε γ = -1 := by
         rcases hε_vals γ (mem_insert_self γ Λ) with h | h | h
         · exact Or.inr h
@@ -3671,7 +3701,7 @@ lemma norm_one_sub_char_lt_quarter_of_max_diss {n M : ℕ} [NeZero M]
             _ ≤ 1 * (1 / 64) := mul_le_mul_of_nonneg_right
                 ((div_le_one (by positivity)).mpr (le_max_right _ _)) (by norm_num)
             _ = 1 / 64 := one_mul _
-        nlinarith [Real.pi_pos]
+        nlinarith only [h1, hpi7, Real.pi_pos]
       calc
         ‖1 - char γ x‖
           = ‖1 - char (ε γ • ξ + ∑ lam ∈ Λ, (-(ε γ * ε lam)) • lam) x‖ := by rw [← hγ_decomp]
@@ -3724,7 +3754,7 @@ lemma lemma_2_6_step2_maximal_chang {n M : ℕ} [NeZero M]
   have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos _)
   set Rp := bohr Γ_R (ρ_R' + (2 * q : ℕ) * ρ_B1)
   obtain ⟨hRp_ne, hRp_pos⟩ := bohr_nonempty_and_card_pos Γ_R
-    (add_nonneg hregR'.left.le (mul_nonneg (Nat.cast_nonneg _) hregB1.left.le))
+    (add_nonneg hregR'.left.le (mul_nonneg (Nat.cast_nonneg _) hregB1.left.le)) rfl
   have hRp_lt : (Rp.card : ℝ) < (5 / 4 : ℝ) * (R'.card : ℝ) := by
     refine regularBohr_card_add_lt_five_fourth hregR' hregB1.left (c := ((2 * q : ℕ) : ℝ))
       (by positivity) ?_
@@ -3764,15 +3794,15 @@ lemma lemma_2_6_step2_maximal_chang {n M : ℕ} [NeZero M]
       (lt_min (div_pos zero_lt_one (by positivity)) hρ_cap_pos)
   have hρ_cand_le14 : ρ_cand ≤ 1 / 4 := (min_le_right _ _).trans ((min_le_left _ _).trans
     ((div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℝ) < 4)).mpr
-      (by linarith [le_max_left (1 : ℝ) (Λ.card : ℝ)])))
+      (by linarith only [le_max_left (1 : ℝ) (Λ.card : ℝ)])))
   obtain ⟨ρ_new, ⟨hρ_lo, hρ_hi⟩, hreg_new⟩ :=
     exists_isRegularBohr (Γ_R ∪ Λ) hρ_cand_pos hρ_cand_le14
-  refine ⟨Λ, ρ_new, hΛ_sub, hΛ_card_le, hreg_new, show (1 / 2 : ℝ) * ρ_cand ≤ ρ_new by linarith,
-    hρ_hi, ?_⟩
+  refine ⟨Λ, ρ_new, hΛ_sub, hΛ_card_le, hreg_new, show (1 / 2 : ℝ) * ρ_cand ≤ ρ_new by
+    linarith only [hρ_lo], hρ_hi, ?_⟩
   -- Average `‖1 - char γ x‖ < 1 / 4` over `x ∈ B_new` to get `‖μ̃_{B_new}(γ)‖ > 3 / 4`.
   set B_new := bohr (Γ_R ∪ Λ) ρ_new
   obtain ⟨hB_new_ne, hB_new_pos⟩ := bohr_nonempty_and_card_pos (Γ_R ∪ Λ) hreg_new.left.le
-    (B := B_new)
+    (B := B_new) rfl
   have hnot_diss : ∀ γ ∈ Δ, γ ∉ Λ → ¬IsThetaDissociated W θ (insert γ Λ) := by
     intro γ hγ hγΛ hdiss
     have hins_mem : insert γ Λ ∈ candSets :=
@@ -3809,7 +3839,7 @@ lemma lemma_2_6_step2_maximal_chang {n M : ℕ} [NeZero M]
   have htri : (1 : ℝ) - ‖fourier (indProb B_new) γ‖ ≤ ‖(1 : ℂ) - fourier (indProb B_new) γ‖ := by
     have h := norm_sub_norm_le (1 : ℂ) (fourier (indProb B_new) γ)
     rwa [norm_one] at h
-  linarith
+  linarith only [htri, h1_sub]
 
 /-- Shell control for `F = f₂ *_G μ_{B_new}` on `B₂m = bohr Γ (ρ₂ - 2 ρ_new)` and
 `B₂p = bohr Γ (ρ₂ + 2 ρ_new)`: pointwise identity on `B₂m`, vanishing outside `B₂p`, and `L²`/`L¹`
@@ -3844,23 +3874,23 @@ lemma bohr_shell_conv_errors {n M : ℕ} [NeZero M] (hodd : Odd M)
   set f₂ : Vec n M → ℝ := fun x => a₂ x - indSet B₂ x
   set F : Vec n M → ℝ := convG f₂ (indProb B_new)
   set Dfn : Vec n M → ℝ := convG a₂ (indProb B_new)
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
   obtain ⟨hB_new_ne, _⟩ := bohr_nonempty_and_card_pos (Γ.image halfG ∪ Λ) hreg_new.left.le
-    (B := B_new)
+    (B := B_new) rfl
   have hα₂_le1 : α₂ ≤ 1 := subset_density_le_one hA₂_sub hB₂_ne
   obtain ⟨hf₂_supp, hf₂_zero, hf₂_bdd⟩ :=
-    balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos
+    balanced_ind_props hA₂_sub hB₂_ne (α₂ := α₂) hα₂_pos rfl
   have hB_new_pull : B_new ⊆ bohr Γ (2 * ρ_new) := fun u hu =>
     bohr_image_halfG_subset hodd Γ ρ_new
       (mem_bohr.mpr fun γ hγ => (mem_bohr.mp hu) γ (mem_union_left Λ hγ))
   set B₂m := bohr Γ (ρ₂ - 2 * ρ_new)
   set B₂p := bohr Γ (ρ₂ + 2 * ρ_new)
   set shell := B₂p \ B₂m
-  have hB₂m_sub : B₂m ⊆ B₂p := bohr_mono Γ (by linarith [hreg_new.left])
+  have hB₂m_sub : B₂m ⊆ B₂p := bohr_mono Γ (by linarith only [hreg_new.left])
   have hshell_card : (shell.card : ℝ) ≤ (2 : ℝ) ^ (-22 : ℤ) * α₂ ^ 2 * (B₂.card : ℝ) := by
-    refine (regularBohr_card_add_sub_le hreg₂ (δ := 2 * ρ_new) (by linarith [hreg_new.left])
+    refine (regularBohr_card_add_sub_le hreg₂ (δ := 2 * ρ_new) (by linarith only [hreg_new.left])
       (c := (2 : ℝ) ^ (-22 : ℤ) * α₂ ^ 2) (by positivity)
-      (by nlinarith [show (2 : ℝ) ^ (-22 : ℤ) ≤ 1 by norm_num, sq_nonneg α₂]) ?_).right
+      (by nlinarith only [hα₂_pos, hα₂_le1, show (2 : ℝ) ^ (-22 : ℤ) ≤ 1 by norm_num]) ?_).right
     exact (mul_le_mul_of_nonneg_left hρ_new_shell (by norm_num)).trans_eq (by
       rw [show (2 : ℝ) ^ (-22 : ℤ) = 2 * (2 : ℝ) ^ (-23 : ℤ) by norm_num]
       ring)
@@ -3887,7 +3917,7 @@ lemma bohr_shell_conv_errors {n M : ℕ} [NeZero M] (hodd : Odd M)
     have h1 : ∀ y : Vec n M, indProb B_new y * indSet B₂ (x - y) = indProb B_new y := fun y => by
       by_cases hy : y ∈ B_new
       · have hxy : x - y ∈ B₂ :=
-          bohr_mono Γ (by linarith) (sub_mem_bohr hx (hB_new_pull hy))
+          bohr_mono Γ (by linarith only []) (sub_mem_bohr hx (hB_new_pull hy))
         simp only [indSet, hxy, ite_true, mul_one]
       · simp only [indProb, hy, ite_false, zero_mul]
     rw [sum_congr rfl fun y _ => h1 y, sum_indProb hB_new_ne]
@@ -3923,16 +3953,16 @@ lemma bohr_shell_conv_errors {n M : ℕ} [NeZero M] (hodd : Odd M)
         rw [← sum_union disjoint_sdiff_self_right, union_sdiff_of_subset hB₂m_sub,
           sum_subset (subset_univ B₂p) fun x _ hx => hF_out x hx, sum_convG, hf₂_zero, zero_mul]
       rw [← sum_congr rfl fun x hx => hF_on_B2m x hx]
-      linarith
+      linarith only [htot]
     have habs : |(1 / (B₂.card : ℝ)) * ∑ x ∈ shell, F x| ≤ (2 : ℝ) ^ (-22 : ℤ) := by
       rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 1 / (B₂.card : ℝ))]
       refine (mul_le_mul_of_nonneg_left (abs_sum_le_sum_abs _ _) (by positivity)).trans
         ((hshell_avg (by positivity) fun x _ => hF_bdd x).trans ?_)
       rw [show (2 : ℝ) ^ (-22 : ℤ) * α₂ ^ 2 * α₂⁻¹ = (2 : ℝ) ^ (-22 : ℤ) * α₂ by
         field_simp [hα₂_pos.ne']]
-      nlinarith [show (0 : ℝ) ≤ (2 : ℝ) ^ (-22 : ℤ) by positivity]
+      exact mul_le_of_le_one_right (by positivity) hα₂_le1
     rw [hsum_eq, mul_neg]
-    linarith [(abs_le.mp habs).right]
+    linarith only [(abs_le.mp habs).right]
   exact ⟨hF_on_B2m, hF_out, hL2_shell, hL1_B2m⟩
 
 /-- Lemma 2.6 Step 3: Parseval + shell error bounds yield a translate `x_*` with
@@ -3963,9 +3993,9 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
   set α₂ := (A₂.card : ℝ) / (B₂.card : ℝ)
   set a₂ : Vec n M → ℝ := fun x => α₂⁻¹ * indSet A₂ x
   set f₂ : Vec n M → ℝ := fun x => a₂ x - indSet B₂ x
-  obtain ⟨_, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
+  obtain ⟨_, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
   obtain ⟨hB_new_ne, _⟩ :=
-    bohr_nonempty_and_card_pos (Γ.image halfG ∪ Λ) hreg_new.left.le (B := B_new)
+    bohr_nonempty_and_card_pos (Γ.image halfG ∪ Λ) hreg_new.left.le (B := B_new) rfl
   have hα₂_pos : 0 < α₂ := lt_trans (mul_pos (by norm_num) hα_pos) hα₂_lo
   -- Step 3a: Parseval gives `(1 / |B₂|) ∑ (f₂ *_G μ_{B_new})² > 2^{-19}`.
   set F : Vec n M → ℝ := convG f₂ (indProb B_new)
@@ -3978,7 +4008,7 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
         ∑ γ : Vec n M, ‖fourier f₂ γ‖ ^ 2 * ‖fourier (indProb B_new) γ‖ ^ 2 :=
       (sum_le_sum fun γ hγ => mul_le_mul_of_nonneg_left (by
         have hsq := pow_le_pow_left₀ (by norm_num) (hΔ_flat γ hγ).le 2
-        linarith [show (3 / 4 : ℝ) ^ 2 = 9 / 16 by norm_num]) (sq_nonneg _)).trans
+        linarith only [hsq, show (3 / 4 : ℝ) ^ 2 = 9 / 16 by norm_num]) (sq_nonneg _)).trans
         (sum_le_univ_sum_of_nonneg fun _ => by positivity)
     have hmul := (show (2 : ℝ) ^ (-19 : ℤ) < (9 / 16 : ℝ) * (2 : ℝ) ^ (-18 : ℤ) by norm_num).trans
       (mul_lt_mul_of_pos_left hΔ_mass (by norm_num : (0 : ℝ) < 9 / 16))
@@ -3991,7 +4021,7 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
   set Dfn : Vec n M → ℝ := convG a₂ (indProb B_new)
   set B₂m := bohr Γ (ρ₂ - 2 * ρ_new)
   set B₂p := bohr Γ (ρ₂ + 2 * ρ_new)
-  have hB₂m_sub : B₂m ⊆ B₂p := bohr_mono Γ (by linarith [hreg_new.left])
+  have hB₂m_sub : B₂m ⊆ B₂p := bohr_mono Γ (by linarith only [hreg_new.left])
   obtain ⟨hF_on_B2m, hF_out, hL2_shell, hL1_B2m⟩ :=
     bohr_shell_conv_errors hodd hreg₂ hreg_new hA₂_sub hα₂_pos hρ_new_shell
   have hDfn_nn : ∀ x, 0 ≤ Dfn x := fun x =>
@@ -4007,7 +4037,7 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
         union_sdiff_of_subset hB₂m_sub]
       exact congrArg (· + _)
         (sum_congr rfl fun x hx => congrArg (· ^ 2) (hF_on_B2m x hx)), mul_add] at hL2_gt
-    linarith
+    linarith only [hL2_gt, hL2_shell]
   have hD_avg_le1 : (1 / (B₂.card : ℝ)) * ∑ x ∈ B₂m, Dfn x ≤ 1 := by
     have h2 : ∑ x : Vec n M, Dfn x = (B₂.card : ℝ) := by
       dsimp only [Dfn, a₂]
@@ -4025,12 +4055,13 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
             (2 : ℝ) ^ (-20 : ℤ) * ((1 / (B₂.card : ℝ)) * ∑ x ∈ B₂m, Dfn x) by sum_ring]
       have hDmul := mul_le_mul_of_nonneg_left hD_avg_le1
         (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (-20 : ℤ))
-      linarith [show (2 : ℝ) ^ (-20 : ℤ) < (2 : ℝ) ^ (-19 : ℤ) - 2 * (2 : ℝ) ^ (-22 : ℤ) by
-        norm_num]
+      linarith only [hL2_B2m, hL1_B2m, hDmul,
+        show (2 : ℝ) ^ (-20 : ℤ) < (2 : ℝ) ^ (-19 : ℤ) - 2 * (2 : ℝ) ^ (-22 : ℤ) by norm_num]
     exact pos_of_mul_pos_right hgt0 (by positivity)
   obtain ⟨xStar, _, hxStar_gt⟩ := exists_lt_of_sum_lt (s := B₂m) (f := fun _ => (0 : ℝ))
     (g := fun x => Dfn x * (Dfn x - (1 + (2 : ℝ) ^ (-20 : ℤ)))) (by rwa [sum_const_zero])
-  have hDx_gt : 1 + (2 : ℝ) ^ (-20 : ℤ) < Dfn xStar := by nlinarith [hDfn_nn xStar]
+  have hDx_gt : 1 + (2 : ℝ) ^ (-20 : ℤ) < Dfn xStar := by
+    nlinarith only [hxStar_gt, hDfn_nn xStar]
   -- Identify `Dfn xStar = α₂⁻¹ * |A₂ ∩ (xStar + B_new)| / |B_new|` using `B_new = -B_new`.
   have hDx_eq : Dfn xStar =
       α₂⁻¹ * (((A₂ ∩ B_new.image (· + xStar)).card : ℝ) / (B_new.card : ℝ)) := by
@@ -4056,7 +4087,7 @@ lemma lemma_2_6_step3_density_increment {n M : ℕ} [NeZero M] (hodd : Odd M)
   have hmul := mul_lt_mul_of_pos_left (hDx_eq ▸ hDx_gt) hα₂_pos
   rw [← mul_assoc, mul_inv_cancel₀ hα₂_pos.ne', one_mul] at hmul
   norm_num at hmul hα₂_lo ⊢
-  linarith
+  linarith only [hmul, hα₂_lo, hα_pos]
 
 /-! ### Section 8: Theorem 2.7 — Constant Chain, Density-Increment Iteration, & Master Threshold -/
 
@@ -4092,19 +4123,21 @@ lemma constant_chain_params {L₀ L α₂ α₃ σ τ : ℝ}
     Real.logb_nonneg (by norm_num) (by rw [one_le_div hα₂_pos]; exact hα₂_le1)
   have hk₂_ge9 : 9 ≤ k₂ := by
     have h9 : (9 : ℝ) ≤ (k₂ : ℝ) :=
-      le_trans (by linarith) (Nat.le_ceil (9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂)))
+      le_trans (by linarith only [hlog_inv_α₂_nn])
+        (Nat.le_ceil (9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂)))
     exact_mod_cast h9
   have hk₂_lt : (k₂ : ℝ) < 11 * L := by
     have h12 : Real.logb 2 (1 / α₂) ≤ Real.logb 2 (2 / α₂) :=
       Real.logb_le_logb_of_le (by norm_num) (by positivity)
         (div_le_div_of_nonneg_right (by norm_num) hα₂_pos.le)
-    have hc := Nat.ceil_lt_add_one (by linarith : (0 : ℝ) ≤ 9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂))
+    have hc := Nat.ceil_lt_add_one (by linarith only [hlog_inv_α₂_nn] :
+      (0 : ℝ) ≤ 9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂))
     change (k₂ : ℝ) < 9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂) + 1 at hc
-    linarith
-  refine ⟨hk₂_ge9, by linarith, ?_⟩
+    linarith only [h12, hc, hlog_α₂, hL_lo]
+  refine ⟨hk₂_ge9, by linarith only [hk₂_lt, hL_lo], ?_⟩
   -- Bound `p₁ < 6 * L`, `p₃ ≤ 256 * L`.
   have hlog_α₃_nn : 0 ≤ Real.logb 2 (2 / α₃) :=
-    Real.logb_nonneg (by norm_num) ((one_le_div hα₃_pos).mpr (by linarith))
+    Real.logb_nonneg (by norm_num) ((one_le_div hα₃_pos).mpr (by linarith only [hα₃_le1]))
   have hp₁_lt : (p₁ : ℝ) < 6 * L := by
     have hc := Nat.ceil_lt_add_one hlog_α₃_nn
     dsimp only [p₁]
@@ -4117,14 +4150,17 @@ lemma constant_chain_params {L₀ L α₂ α₃ σ τ : ℝ}
   -- Bound `logb 2 (2 / σ) < 2 ^ 10 * L ^ 2`.
   have hlog_σ_lt : Real.logb 2 (2 / σ) < (2 : ℝ) ^ 10 * L ^ 2 := by
     have h1 := logb_div_le_of_pow_lb (by norm_num : (0 : ℝ) < 2) hσ_pos hα₂_pos hσ_lb
-    rw [show Real.logb 2 (2 * 2) = 2 by real_log [Real.logb]] at h1
+    rw [show Real.logb 2 (2 * 2) = 2 by
+      rw [show (2 : ℝ) * 2 = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_two_pow,
+        Nat.cast_ofNat]] at h1
     have hprod : (p₃ : ℝ) * Real.logb 2 (2 / α₂) ≤ (256 * L) * (2 * L) :=
       mul_le_mul hp₃_le hlog_α₂.le
-        (Real.logb_nonneg (by norm_num) ((one_le_div hα₂_pos).mpr (by linarith))) (by positivity)
+        (Real.logb_nonneg (by norm_num) ((one_le_div hα₂_pos).mpr (by linarith only [hα₂_le1])))
+        (by positivity)
     have hLsq : 1 ≤ L ^ 2 := one_le_pow₀ hL_lo
-    nlinarith
+    linarith only [h1, hprod, hLsq]
   have hlog_σ_nn : 0 ≤ Real.logb 2 (2 / σ) :=
-    Real.logb_nonneg (by norm_num) ((one_le_div hσ_pos).mpr (by linarith))
+    Real.logb_nonneg (by norm_num) ((one_le_div hσ_pos).mpr (by linarith only [hσ_le1]))
   have hrcs_lt : (r_cs : ℝ) < (2 : ℝ) ^ 12 * L ^ 2 := by
     have hc := Nat.ceil_lt_add_one hlog_σ_nn
     have hLsq : 1 ≤ L ^ 2 := one_le_pow₀ hL_lo
@@ -4147,34 +4183,41 @@ lemma constant_chain_params {L₀ L α₂ α₃ σ τ : ℝ}
     have hlt1 : 24 * 512 ^ 2 * ((k₂ : ℝ) ^ 2 * (r_cs : ℝ)) <
         (24 * 512 ^ 2 * 121 * 2 ^ 12 : ℝ) * L ^ 4 :=
       (mul_lt_mul_of_pos_left hprod (by norm_num)).trans_eq (by ring)
-    nlinarith
+    linarith only [hc, hlt1, hL4, show (24 * 512 ^ 2 * 121 * 2 ^ 12 : ℝ) + 1 ≤ (2 : ℝ) ^ 43 by
+      norm_num]
   -- Bound `logb 2 (4 / τ) < 2 ^ 54 * L ^ 6` and `q < 2 ^ 58 * L₀ ^ 6`.
   have hlog_τ_lt : Real.logb 2 (4 / τ) < (2 : ℝ) ^ 54 * L ^ 6 := by
     have h1 := logb_div_le_of_pow_lb (by norm_num : (0 : ℝ) < 4) hτ_pos hσ_pos hτ_lb
-    rw [show Real.logb 2 (2 * 4) = 3 by real_log [Real.logb]] at h1
+    rw [show Real.logb 2 (2 * 4) = 3 by
+      rw [show (2 : ℝ) * 4 = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_two_pow,
+        Nat.cast_ofNat]] at h1
     have hprod : (K : ℝ) * Real.logb 2 (2 / σ) ≤ ((2 : ℝ) ^ 43 * L ^ 4) * ((2 : ℝ) ^ 10 * L ^ 2) :=
       mul_le_mul hK_lt.le hlog_σ_lt.le hlog_σ_nn (by positivity)
     have hpow53 : ((2 : ℝ) ^ 43 * L ^ 4) * ((2 : ℝ) ^ 10 * L ^ 2) = (2 : ℝ) ^ 53 * L ^ 6 := by
       ring
     have hL6 : 1 ≤ L ^ 6 := one_le_pow₀ hL_lo
-    nlinarith
+    linarith only [h1, hprod, hpow53, hL6]
   have hRmax_le : (Rmax : ℝ) ≤ 12 * Real.logb 2 (4 / τ) := by
     have hfl : (Rmax : ℝ) ≤ 16 * Real.log (5 / (2 * τ)) :=
       Nat.floor_le (mul_nonneg (by norm_num)
-        (Real.log_nonneg ((one_le_div (by positivity)).mpr (by linarith))))
+        (Real.log_nonneg ((one_le_div (by positivity)).mpr (by linarith only [hτ_le1]))))
     have h54 : Real.log (5 / (2 * τ)) ≤ Real.log (4 / τ) :=
-      Real.log_le_log (by positivity) ((div_le_div_iff₀ (by positivity) hτ_pos).mpr (by linarith))
+      Real.log_le_log (by positivity)
+        ((div_le_div_iff₀ (by positivity) hτ_pos).mpr (by linarith only [hτ_pos]))
     have hlog2 : Real.log (4 / τ) ≤ (3 / 4 : ℝ) * Real.logb 2 (4 / τ) := by
       have hlog2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
       rw [Real.logb, ← mul_div_assoc, le_div_iff₀ hlog2_pos]
-      have hnn : 0 ≤ Real.log (4 / τ) := Real.log_nonneg ((one_le_div hτ_pos).mpr (by linarith))
-      nlinarith [Real.log_two_lt_d9]
-    linarith
-  have hL6_le : L ^ 6 ≤ L₀ ^ 6 := pow_le_pow_left₀ (by linarith) hL_hi 6
+      have hnn : 0 ≤ Real.log (4 / τ) :=
+        Real.log_nonneg ((one_le_div hτ_pos).mpr (by linarith only [hτ_le1]))
+      nlinarith only [hnn, Real.log_two_lt_d9]
+    linarith only [hfl, h54, hlog2]
+  have hL6_le : L ^ 6 ≤ L₀ ^ 6 := pow_le_pow_left₀ (by linarith only [hL_lo]) hL_hi 6
   have hL₀6 : 1 ≤ L₀ ^ 6 := one_le_pow₀ hL₀
   have h58 : (12 : ℝ) * (2 : ℝ) ^ 54 + 1 < (2 : ℝ) ^ 58 := by norm_num
   dsimp only [q]
-  cast_nlinarith [hRmax_le, hlog_τ_lt, hL6_le, hL₀6, h58]
+  push_cast
+  have hmul58 := mul_lt_mul_of_pos_right h58 (lt_of_lt_of_le zero_lt_one hL₀6)
+  linarith only [hRmax_le, hlog_τ_lt, hL6_le, hL₀6, hmul58]
 
 /-- Helper for `density_increment_step`: bounds `logb 2 (1 / ρ_new)` across all three `min`
 branches of Lemma 2.6 Step 2. -/
@@ -4198,87 +4241,89 @@ lemma logb_new_radius_le {L₀ L α₂ D ρ ρ₂ ρ₃ ρ₄ ρ_R ρ_R' ρ_B1 �
         (((2 : ℝ) ^ (-23 : ℤ) * α₂ ^ 2 / (200 * D)) * ρ₂)) ≤ ρ_new) :
     Real.logb 2 (1 / ρ_new) ≤ 2 + ((t + 1 : ℕ) : ℝ) * (2 : ℝ) ^ 10 * L₀ := by
   have hlog_split := @logb_one_div_eq_add_div
-  have hlogL0 : Real.logb 2 L₀ < L₀ := logb_two_lt_self (by linarith)
+  have hL0_pos : 0 < L₀ := lt_of_lt_of_le zero_lt_one hL₀
+  have hlogL0 : Real.logb 2 L₀ < L₀ := logb_two_lt_self hL0_pos
   have hlog_half_scale {r₁ r₂ u : ℝ} {e j : ℕ} (hr₁ : 0 < r₁) (hr₂ : 0 < r₂) (hu : 0 < u)
       (hlo : (1 / (u * 200 * D)) * r₁ / 2 ≤ r₂) (hu_lt : 2 * u < (2 : ℝ) ^ e * L₀ ^ j) :
       Real.logb 2 (r₁ / r₂) < (e : ℝ) + 8 + ((j : ℝ) + 88) * L₀ := by
     have hrat : r₁ / r₂ < (2 : ℝ) ^ e * L₀ ^ j * 200 * D :=
       (div_le_two_mul_of_half_div_le hr₂ (by positivity) hlo).trans_lt (by
         have hmul := mul_lt_mul_of_pos_right hu_lt (by positivity : (0 : ℝ) < 200 * D)
-        linarith [show 2 * (u * 200 * D) = (2 * u) * (200 * D) by ring,
+        linarith only [hmul, show 2 * (u * 200 * D) = (2 * u) * (200 * D) by ring,
           show (2 : ℝ) ^ e * L₀ ^ j * (200 * D) = (2 : ℝ) ^ e * L₀ ^ j * 200 * D by ring])
     have hj : (j : ℝ) * Real.logb 2 L₀ ≤ (j : ℝ) * L₀ :=
       mul_le_mul_of_nonneg_left hlogL0.le (Nat.cast_nonneg j)
-    have h1 := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) (div_pos hr₁ hr₂) hrat
-    have h2 : Real.logb 2 ((2 : ℝ) ^ e * L₀ ^ j * 200 * D) =
-        (e : ℝ) + (j : ℝ) * Real.logb 2 L₀ + Real.logb 2 200 + Real.logb 2 D := by
-      real_log [Real.logb]
-    linarith
+    have h1 := Real.logb_lt_logb one_lt_two (div_pos hr₁ hr₂) hrat
+    rw [Real.logb_mul (by positivity) hD_pos.ne', Real.logb_mul (by positivity) (by norm_num),
+      Real.logb_mul (by positivity) (pow_pos hL0_pos j).ne', Real.logb_two_pow, Real.logb_pow] at h1
+    linarith only [h1, hj, hlog200, hlog_D]
   have hlog_ρR' : Real.logb 2 (ρ_R / ρ_R') < 17 + 89 * L₀ := by
     have h := hlog_half_scale (e := 9) (j := 1) hρR_pos hρR'_pos (by positivity : 0 < 16 * (k₂ : ℝ))
       hρR'_lo (by
         have hk_lt2 : (k₂ : ℝ) < (2 : ℝ) ^ 4 * L₀ :=
           hk₂_lt.trans_le (mul_le_mul_of_nonneg_left hL_le (by norm_num))
-        linarith [show (2 : ℝ) ^ 9 * L₀ ^ 1 = 32 * ((2 : ℝ) ^ 4 * L₀) by ring])
-    norm_num at h; linarith
+        linarith only [hk_lt2, show (2 : ℝ) ^ 9 * L₀ ^ 1 = 32 * ((2 : ℝ) ^ 4 * L₀) by ring])
+    norm_num at h
+    linarith only [h]
   have hlog_ρB1 : Real.logb 2 (ρ_R' / ρ_B1) < 70 + 94 * L₀ := by
-    have h := hlog_half_scale (e := 62) (j := 6) hρR'_pos hρB1_pos (by positivity : 0 < 8 * (q : ℝ))
-      hρB1_lo (by linarith [show (2 : ℝ) ^ 62 * L₀ ^ 6 = 16 * ((2 : ℝ) ^ 58 * L₀ ^ 6) by ring])
-    norm_num at h; linarith
+    have h := hlog_half_scale (e := 62) (j := 6) hρR'_pos hρB1_pos
+      (by positivity : 0 < 8 * (q : ℝ)) hρB1_lo
+      (by linarith only [hq_lt, show (2 : ℝ) ^ 62 * L₀ ^ 6 = 16 * ((2 : ℝ) ^ 58 * L₀ ^ 6) by ring])
+    norm_num at h
+    linarith only [h]
   set ρ_cap : ℝ := ((2 : ℝ) ^ (-23 : ℤ) * α₂ ^ 2 / (200 * D)) * ρ₂
   rw [mul_min_of_nonneg _ _ (by norm_num), mul_min_of_nonneg _ _ (by norm_num),
     min_le_iff, min_le_iff] at hρnew_lo
   rcases hρnew_lo with hbr1 | hbr2 | hbr3
   · have hlog_br1 : Real.logb 2 (ρ_B1 / ρ_new) < 14 + 88 * L₀ := by
-      have hrat : ρ_B1 / ρ_new ≤ 64 * 200 * D :=
+      have hrat : ρ_B1 / ρ_new ≤ (200 * D) * (2 : ℝ) ^ 6 :=
         (div_le_two_mul_of_half_div_le hρnew_pos (by positivity : (0 : ℝ) < 32 * 200 * D)
-          (by linarith [show (1 / (32 * 200 * D)) * ρ_B1 / 2 =
+          (by linarith only [hbr1, show (1 / (32 * 200 * D)) * ρ_B1 / 2 =
             (1 / 2 : ℝ) * (ρ_B1 / (32 * 200 * D)) by ring])).trans_eq (by ring)
-      have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-        (div_pos hρB1_pos hρnew_pos) hrat
-      have h2 : Real.logb 2 (64 * 200 * D) = 6 + Real.logb 2 200 + Real.logb 2 D := by
-        real_log [Real.logb]
-      rw [h2] at h1
+      have h1 := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (div_pos hρB1_pos hρnew_pos) hrat
+      rw [Real.logb_mul (by norm_num) hD_pos.ne'] at h1
       linarith only [h1, hlog200, hlog_D]
     have hlog_tot : Real.logb 2 (ρ / ρ_new) < (2 : ℝ) ^ 10 * L₀ := by
-      real_log [Real.logb, hρ₄_le_ρR, hlog_ρ2, hlog_ρ3, hlog_ρ4, hlog_ρR', hlog_ρB1, hlog_br1]
+      have hρ4R : Real.logb 2 (ρ₄ / ρ_R) ≤ 0 := by
+        rw [← Real.logb_one (b := 2)]
+        exact Real.logb_le_logb_of_le one_lt_two (div_pos hρ₄_pos hρR_pos)
+          ((div_le_one hρR_pos).mpr hρ₄_le_ρR)
+      rw [logb_div_eq_add hρ_pos hρ₂_pos hρnew_pos, logb_div_eq_add hρ₂_pos hρ₃_pos hρnew_pos,
+        logb_div_eq_add hρ₃_pos hρ₄_pos hρnew_pos, logb_div_eq_add hρ₄_pos hρR_pos hρnew_pos,
+        logb_div_eq_add hρR_pos hρR'_pos hρnew_pos, logb_div_eq_add hρR'_pos hρB1_pos hρnew_pos]
+      linarith only [hL₀, hρ4R, hlog_ρ2, hlog_ρ3, hlog_ρ4, hlog_ρR', hlog_ρB1, hlog_br1]
     rw [hlog_split hρ_pos hρnew_pos]
     cast_linarith [hρ_lb, hlog_tot]
   · have hmax_le : max (1 : ℝ) (Λ_card : ℝ) ≤ (2 : ℝ) ^ 58 * L₀ ^ 6 :=
-      max_le (by linarith [one_le_pow₀ (n := 6) hL₀, show (1 : ℝ) ≤ (2 : ℝ) ^ 58 by norm_num])
-        (by linarith)
-    have hinv : 1 / ρ_new ≤ (2 : ℝ) ^ 65 * L₀ ^ 6 := by
+      max_le (by linarith only [one_le_pow₀ (n := 6) hL₀, show (1 : ℝ) ≤ (2 : ℝ) ^ 58 by norm_num])
+        (by linarith only [hΛ_le, hq_lt])
+    have hinv : 1 / ρ_new ≤ L₀ ^ 6 * (2 : ℝ) ^ 65 := by
       have hrat := div_le_two_mul_of_half_div_le (a := 1) hρnew_pos
         (by positivity : (0 : ℝ) < 64 * max (1 : ℝ) (Λ_card : ℝ))
-        (by linarith [show (1 / (64 * max (1 : ℝ) (Λ_card : ℝ))) * 1 / 2 =
+        (by linarith only [hbr2, show (1 / (64 * max (1 : ℝ) (Λ_card : ℝ))) * 1 / 2 =
           (1 / 2 : ℝ) * (1 / (64 * max (1 : ℝ) (Λ_card : ℝ))) by ring])
-      linarith
-    have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-      (one_div_pos.mpr hρnew_pos) hinv
-    have h2 : Real.logb 2 ((2 : ℝ) ^ 65 * L₀ ^ 6) = 65 + 6 * Real.logb 2 L₀ := by
-      real_log [Real.logb]
+      linarith only [hrat, hmax_le]
+    have h1 := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (one_div_pos.mpr hρnew_pos) hinv
+    rw [Real.logb_pow] at h1
     have ht_nn : (0 : ℝ) ≤ (t : ℝ) * (2 : ℝ) ^ 10 * L₀ := by positivity
-    have ht1 : ((t + 1 : ℕ) : ℝ) * (2 : ℝ) ^ 10 * L₀ =
-        (t : ℝ) * (2 : ℝ) ^ 10 * L₀ + (2 : ℝ) ^ 10 * L₀ := by push_cast; ring
-    rw [h2] at h1
-    linarith only [h1, hlogL0, ht_nn, hL₀, ht1]
+    cast_linarith [h1, hlogL0, ht_nn, hL₀]
   · have hlog_br3 : Real.logb 2 (ρ₂ / ρ_new) < 34 + 92 * L₀ := by
-      have hrat : ρ₂ / ρ_new ≤ (2 : ℝ) ^ 24 * 200 * D * (1 / α₂) ^ 2 := by
+      have hrat : ρ₂ / ρ_new ≤ (200 * D * (1 / α₂) ^ 2) * (2 : ℝ) ^ 24 := by
         rw [div_le_iff₀ hρnew_pos]
-        have h1 : ρ₂ = ((2 : ℝ) ^ 24 * 200 * D * (1 / α₂) ^ 2) * ((1 / 2 : ℝ) * ρ_cap) := by
-          dsimp only [ρ_cap]; field_simp [hD_pos.ne', hα₂_pos.ne']
-        rw [h1]; exact mul_le_mul_of_nonneg_left hbr3 (by positivity)
+        have h1 : ρ₂ = ((200 * D * (1 / α₂) ^ 2) * (2 : ℝ) ^ 24) * ((1 / 2 : ℝ) * ρ_cap) := by
+          dsimp only [ρ_cap]
+          field_simp [hD_pos.ne', hα₂_pos.ne']
+        rw [h1]
+        exact mul_le_mul_of_nonneg_left hbr3 (by positivity)
       have h12 : (1 / α₂) ^ 2 ≤ (2 / α₂) ^ 2 :=
         pow_le_pow_left₀ (by positivity) (div_le_div_of_nonneg_right (by norm_num) hα₂_pos.le) 2
-      have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-        (div_pos hρ₂_pos hρnew_pos) (hrat.trans (mul_le_mul_of_nonneg_left h12 (by positivity)))
-      have h2 : Real.logb 2 ((2 : ℝ) ^ 24 * 200 * D * (2 / α₂) ^ 2) =
-          24 + Real.logb 2 200 + Real.logb 2 D + 2 * Real.logb 2 (2 / α₂) := by
-        real_log [Real.logb]
-      linarith
-    rw [hlog_split hρ_pos hρnew_pos,
-      show Real.logb 2 (ρ / ρ_new) = Real.logb 2 (ρ / ρ₂) + Real.logb 2 (ρ₂ / ρ_new) by
-        real_log [Real.logb]]
+      have h1 := Real.logb_le_logb_add_of_le_mul_pow one_lt_two (div_pos hρ₂_pos hρnew_pos)
+        (hrat.trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h12 (by positivity))
+          (by positivity)))
+      rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by norm_num) hD_pos.ne',
+        Real.logb_pow] at h1
+      linarith only [h1, hlog200, hlog_D, hlog_α₂, hL_le]
+    rw [hlog_split hρ_pos hρnew_pos, logb_div_eq_add hρ_pos hρ₂_pos hρnew_pos]
     cast_linarith [hρ_lb, hlog_ρ2, hlog_br3, hL₀]
 
 /-- Helper for `density_increment_step`: executes the main Lemmas 2.3–2.6 pipeline on an
@@ -4332,8 +4377,8 @@ lemma density_increment_main_pipeline {n M : ℕ} [NeZero M] (hodd : Odd M)
   set A₃ := A' ∩ B₃
   set α₂ := (A₂.card : ℝ) / (B₂.card : ℝ)
   set α₃ := (A₃.card : ℝ) / (B₃.card : ℝ)
-  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂)
-  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le
+  obtain ⟨hB₂_ne, hB₂_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₂.left.le (B := B₂) rfl
+  obtain ⟨hB₃_ne, hB₃_pos⟩ := bohr_nonempty_and_card_pos Γ hreg₃.left.le rfl
   have hα₂_gt78 : (7 / 8 : ℝ) * α < α₂ := seven_eighths_lt_of_one_sub_pow21 hα_pos hα₂_lo
   have hα₃_gt78 : (7 / 8 : ℝ) * α < α₃ := seven_eighths_lt_of_one_sub_pow21 hα_pos hα₃_lo
   have hα₂_pos : 0 < α₂ := lt_trans (by positivity) hα₂_gt78
@@ -4354,14 +4399,14 @@ lemma density_increment_main_pipeline {n M : ℕ} [NeZero M] (hodd : Odd M)
     hα_pos hα_le1 hρ₃_hi inter_subset_right hA₂_ne (by omega : 1 ≤ 8 * p₁) hLp2
   set R := bohr Γ_R ρ_R
   set σ := (S.card : ℝ) / (R.card : ℝ)
-  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregR.left.le (B := R)
+  obtain ⟨hR_ne, hR_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregR.left.le (B := R) rfl
   have hσ_pos : 0 < σ := div_pos (Nat.cast_pos.mpr hS_ne.card_pos) hR_pos
   have hσ_le1 : σ ≤ 1 := subset_density_le_one hS_sub hR_ne
   set k₂ := Nat.ceil (9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂))
   have hk₂_ge9 : 9 ≤ k₂ := by
     have hnn := Real.logb_nonneg (b := 2) (by norm_num) ((one_le_div hα₂_pos).mpr hα₂_le1)
-    exact_mod_cast (show (9 : ℝ) ≤ 9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂) by linarith).trans
-      (Nat.le_ceil _)
+    exact_mod_cast (show (9 : ℝ) ≤ 9 + (1 / 2 : ℝ) * Real.logb 2 (1 / α₂) by
+      linarith only [hnn]).trans (Nat.le_ceil _)
   have hk₂_pos : (0 : ℝ) < (k₂ : ℝ) := Nat.cast_pos.mpr (by omega)
   obtain ⟨ρ_R', ⟨hρR'_lo, hρR'_hi⟩, hregR'⟩ :=
     exists_regularBohr_div_mul_200 Γ_R hregR (c := 16 * (k₂ : ℝ)) (by cast_linarith [hk₂_ge9])
@@ -4369,17 +4414,17 @@ lemma density_increment_main_pipeline {n M : ℕ} [NeZero M] (hodd : Odd M)
     (corrB_scaled_indSet_nonneg hα₂_pos.le) hS_sub hS_ne hk₂_ge9 hρR'_hi hheavy
   set R' := bohr Γ_R ρ_R'
   set τ := (T₀.card : ℝ) / (R'.card : ℝ)
-  obtain ⟨hR'_ne, hR'_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregR'.left.le (B := R')
+  obtain ⟨hR'_ne, hR'_pos⟩ := bohr_nonempty_and_card_pos Γ_R hregR'.left.le (B := R') rfl
   have hτ_pos : 0 < τ := div_pos (Nat.cast_pos.mpr hT₀_ne.card_pos) hR'_pos
   have hτ_le1 : τ ≤ 1 := subset_density_le_one hT₀_sub hR'_ne
   have hlog_α_lt {α' : ℝ} (hα'_pos : 0 < α') (hgt : (7 / 8 : ℝ) * α < α') :
       Real.logb 2 (2 / α') < 2 * L := by
     have hlt : 2 / α' < 2 * (2 / α) := by
       rw [div_lt_iff₀ hα'_pos, show 2 * (2 / α) * α' = (4 * α') / α by ring, lt_div_iff₀ hα_pos]
-      linarith
+      linarith only [hgt, hα_pos]
     have h1 := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) (by positivity) hlt
     rw [Real.logb_mul (by norm_num) (by positivity), Real.logb_self_eq_one (by norm_num)] at h1
-    linarith [hL_ge1]
+    linarith only [h1, hL_ge1]
   have hlog_α₂ := hlog_α_lt hα₂_pos hα₂_gt78
   have hlog_α₃ := hlog_α_lt hα₃_pos hα₃_gt78
   obtain ⟨_, hk₂_lt, hq_lt⟩ := constant_chain_params hL₀ hL_ge1 hL_le hα₂_pos hα₂_le1
@@ -4429,14 +4474,14 @@ lemma exists_regularBohr_pow2_alpha {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M
   dsimp only
   set D : ℝ := max (1 : ℝ) (Γ.card : ℝ)
   set η : ℝ := (2 : ℝ) ^ (-(k : ℤ)) * α ^ m / (200 * D)
-  obtain ⟨hD_ge1, _, hD_pos⟩ := max_one_card_bounds Γ (D := D)
+  obtain ⟨hD_ge1, _, hD_pos⟩ := max_one_card_bounds Γ
   have hη_pos : 0 < η := by dsimp only [η]; positivity
   have hη_le1 : η ≤ 1 := by
     dsimp only [η]; rw [div_le_one (by positivity)]
     have h2k : (2 : ℝ) ^ (-(k : ℤ)) ≤ 1 := by
       rw [zpow_neg, zpow_natCast]; exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
     have hαm : α ^ m ≤ 1 := pow_le_one₀ hα_pos.le hα_le1
-    nlinarith [mul_le_mul h2k hαm (pow_nonneg hα_pos.le m) zero_le_one]
+    linarith only [mul_le_mul h2k hαm (pow_nonneg hα_pos.le m) zero_le_one, hD_ge1]
   obtain ⟨ρ', ⟨hρ'_lo, hρ'_hi⟩, hreg'⟩ := exists_isRegularBohr Γ
     (mul_pos hη_pos hreg.left) ((mul_le_of_le_one_left hreg.left.le hη_le1).trans hreg.right.left)
   refine ⟨ρ', ⟨hρ'_lo, hρ'_hi⟩, hreg', ?_⟩
@@ -4447,7 +4492,8 @@ lemma exists_regularBohr_pow2_alpha {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M
         ← zpow_add₀ (by norm_num)]
       norm_num
     have h1 : ρ = ((2 : ℝ) ^ (k + 1 - m) * 200 * D * (2 / α) ^ m) * (η * ρ / 2) := by
-      dsimp only [η]; rw [div_pow]
+      dsimp only [η, D]
+      rw [div_pow]
       have hαm : α ^ m ≠ 0 := pow_ne_zero m hα_pos.ne'
       calc
         ρ = ((2 : ℝ) ^ (k + 1 - m) * (2 : ℝ) ^ m * (2 : ℝ) ^ (-(k : ℤ)) / 2) * ρ := by
@@ -4458,10 +4504,11 @@ lemma exists_regularBohr_pow2_alpha {n M : ℕ} [NeZero M] (Γ : Finset (Vec n M
   have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (div_pos hreg.left hreg'.left) hrat
   have h2 : Real.logb 2 ((2 : ℝ) ^ (k + 1 - m) * 200 * D * (2 / α) ^ m) =
       ((k + 1 - m : ℕ) : ℝ) + Real.logb 2 200 + Real.logb 2 D + (m : ℝ) * Real.logb 2 (2 / α) := by
-    real_log [Real.logb]
+    rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity) hD_pos.ne',
+      Real.logb_mul (by positivity) (by norm_num), Real.logb_two_pow, Real.logb_pow]
   have hL_mul : (m : ℝ) * Real.logb 2 (2 / α) ≤ (m : ℝ) * L₀ :=
     mul_le_mul_of_nonneg_left hL_le (Nat.cast_nonneg m)
-  linarith
+  linarith only [h1, h2, hlog200, hlog_D, hL_mul]
 
 /-- One density-increment step in the Kelley–Meka / Bloom–Sisask iteration (combining Lemmas
 2.1–2.6 and the explicit constant chain). -/
@@ -4486,32 +4533,36 @@ lemma density_increment_step {n M : ℕ} [NeZero M] (hodd : Odd M)
   set B₀ := bohr Γ ρ
   set α := ((A ∩ B₀).card : ℝ) / (B₀.card : ℝ)
   set D : ℝ := max (1 : ℝ) (Γ.card : ℝ)
-  obtain ⟨hB₀_ne, _⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le
+  obtain ⟨hB₀_ne, _⟩ := bohr_nonempty_and_card_pos Γ hreg.left.le rfl
   have hα_le1 : α ≤ 1 := subset_density_le_one inter_subset_right hB₀_ne
-  obtain ⟨hD_ge1, _, hD_pos⟩ := max_one_card_bounds Γ (D := D)
+  obtain ⟨hD_ge1, _, hD_pos⟩ := max_one_card_bounds Γ
   have hL_ge1 : 1 ≤ Real.logb 2 (2 / α) := by
     rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
     exact Real.logb_le_logb_of_le (by norm_num) (by norm_num)
-      ((le_div_iff₀ hα_pos).mpr (by linarith))
+      ((le_div_iff₀ hα_pos).mpr (by linarith only [hα_le1]))
   -- Bound `logb 2 D < 88 * L₀`.
   have hD_le : D ≤ (2 : ℝ) ^ 81 * L₀ ^ 7 := max_le
-    (by linarith [one_le_pow₀ (n := 7) hL₀, show (1 : ℝ) ≤ (2 : ℝ) ^ 81 by norm_num])
+    (by linarith only [one_le_pow₀ (n := 7) hL₀, show (1 : ℝ) ≤ (2 : ℝ) ^ 81 by norm_num])
     (hΓ_card.trans ((mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_right ht.le (by positivity)) (by positivity)).trans_eq (by ring)))
   have hlog_D : Real.logb 2 D < 88 * L₀ := by
     have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) hD_pos hD_le
     have h2 : Real.logb 2 ((2 : ℝ) ^ 81 * L₀ ^ 7) = 81 + 7 * Real.logb 2 L₀ := by
-      real_log [Real.logb]
-    linarith [logb_two_lt_self (by linarith : 0 < L₀)]
+      rw [Real.logb_mul (by positivity) (pow_pos (lt_of_lt_of_le zero_lt_one hL₀) 7).ne',
+        Real.logb_two_pow, Real.logb_pow]
+      norm_num
+    linarith only [h1, h2, hL₀, logb_two_lt_self (lt_of_lt_of_le zero_lt_one hL₀)]
   have hlog200 : Real.logb 2 200 < 8 := by
     have h1 : Real.logb 2 200 < Real.logb 2 ((2 : ℝ) ^ (8 : ℕ)) :=
       Real.logb_lt_logb (by norm_num) (by norm_num) (by norm_num)
-    rwa [show Real.logb 2 ((2 : ℝ) ^ (8 : ℕ)) = 8 by real_log [Real.logb]] at h1
+    rwa [Real.logb_two_pow, Nat.cast_ofNat] at h1
   -- Pick regular scale `ρ₂`.
   obtain ⟨ρ₂, ⟨_, hρ₂_hi⟩, hreg₂, hlog_ρ2_raw⟩ :=
     exists_regularBohr_pow2_alpha Γ hreg hα_pos hα_le1 hL_le hlog_D hlog200 (k := 25) (m := 1)
       (by omega)
-  have hlog_ρ2 : Real.logb 2 (ρ / ρ₂) < 34 + 89 * L₀ := by norm_num at hlog_ρ2_raw; linarith
+  have hlog_ρ2 : Real.logb 2 (ρ / ρ₂) < 34 + 89 * L₀ := by
+    norm_num at hlog_ρ2_raw
+    linarith only [hlog_ρ2_raw]
   -- Check small-set guard **(HB)**: if `α ^ 2 * |B₂| < 32`, return termination (Left).
   by_cases hHB : 32 ≤ α ^ 2 * ((bohr Γ ρ₂).card : ℝ)
   · right
@@ -4521,11 +4572,15 @@ lemma density_increment_step {n M : ℕ} [NeZero M] (hodd : Odd M)
     obtain ⟨ρ₄, ⟨_, hρ₄_hi⟩, hreg₄, hlog_ρ4_raw⟩ :=
       exists_regularBohr_pow2_alpha Γ hreg₃ hα_pos hα_le1 hL_le hlog_D hlog200 (k := 7) (m := 2)
         (by omega)
-    have hlog_ρ3 : Real.logb 2 (ρ₂ / ρ₃) < 16 + 89 * L₀ := by norm_num at hlog_ρ3_raw; linarith
-    have hlog_ρ4 : Real.logb 2 (ρ₃ / ρ₄) < 16 + 90 * L₀ := by norm_num at hlog_ρ4_raw; linarith
+    have hlog_ρ3 : Real.logb 2 (ρ₂ / ρ₃) < 16 + 89 * L₀ := by
+      norm_num at hlog_ρ3_raw
+      linarith only [hlog_ρ3_raw]
+    have hlog_ρ4 : Real.logb 2 (ρ₃ / ρ₄) < 16 + 90 * L₀ := by
+      norm_num at hlog_ρ4_raw
+      linarith only [hlog_ρ4_raw]
     have hρ₄_le_ρ₃ : ρ₄ ≤ ρ₃ := hρ₄_hi.trans (mul_le_of_le_one_left hreg₃.left.le
       ((scaled_sq_div_200_le_inv_100 (by norm_num) hα_pos.le hα_le1 hD_pos).trans
-        ((div_le_one (by positivity)).mpr (by linarith))))
+        ((div_le_one (by positivity)).mpr (by linarith only [hD_ge1]))))
     have hΓ_succ : (Γ.card : ℝ) ≤ ((t + 1 : ℕ) : ℝ) * (2 : ℝ) ^ 58 * L₀ ^ 6 := by
       have hnn : (0 : ℝ) ≤ (2 : ℝ) ^ 58 * L₀ ^ 6 := by positivity
       cast_linarith [hΓ_card, hnn]
@@ -4566,8 +4621,10 @@ lemma density_increment_step {n M : ℕ} [NeZero M] (hodd : Odd M)
     rw [logb_one_div_eq_add_div hreg.left hreg₂.left]
     have h1 : (t : ℝ) * (2 : ℝ) ^ 10 * L₀ ≤ (2 : ℝ) ^ 33 * L₀ ^ 2 :=
       (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right ht.le (by positivity))
-        (by linarith)).trans_eq (by ring)
-    nlinarith
+        (by linarith only [hL₀])).trans_eq (by ring)
+    have hL2 : (1 : ℝ) ≤ L₀ ^ 2 := one_le_pow₀ hL₀
+    have hL12 : L₀ ≤ L₀ ^ 2 := le_self_pow₀ hL₀ (by decide)
+    linarith only [hρ_lb, hlog_ρ2, h1, hL2, hL12]
 
 /-- Dirichlet termination bound: when a Bohr set `bohr Γ ρ₂` of controlled rank and log-radius
 violates `(HB)` (`α₀ ^ 2 * |bohr Γ ρ₂| < 32`), Dirichlet's volume lower bound forces
@@ -4590,27 +4647,32 @@ lemma logb_card_lt_of_small_bohr {n M : ℕ} [NeZero M]
   have hlog_B2 : Real.logb 2 ((bohr Γ ρ₂).card : ℝ) < 3 + 2 * L₀ := by
     have h1 := Real.logb_lt_logb (by norm_num : (1 : ℝ) < 2) hB₂_pos hB₂_lt
     have h2 : Real.logb 2 (8 * (2 / α₀) ^ 2) = 3 + 2 * L₀ := by
-      rw [hL₀_eq]; real_log [Real.logb]
-    linarith
+      rw [hL₀_eq, Real.logb_mul (by norm_num) (by positivity),
+        show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.logb_two_pow, Real.logb_pow]
+      norm_num
+    linarith only [h1, h2]
   have hlog_dir : Real.logb 2 ((M : ℝ) ^ n) ≤
       Real.logb 2 ((bohr Γ ρ₂).card : ℝ) + (Γ.card : ℝ) * (1 + Real.logb 2 (1 / ρ₂)) := by
     have hdir := card_bohr_ge_dirichlet Γ hρ₂_pos hρ₂_le
-    real_log [Real.logb, hdir]
+    have h1 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity) hdir
+    rw [Real.logb_mul hM_pos.ne' (by positivity), Real.logb_pow (b := 2) (x := ρ₂ / 2),
+      Real.logb_div hρ₂_pos.ne' (by norm_num), Real.logb_self_eq_one (by norm_num)] at h1
+    rw [show Real.logb 2 (1 / ρ₂) = -Real.logb 2 ρ₂ by rw [one_div, Real.logb_inv]]
+    linarith only [h1]
   have h1ρ₂_nn : 0 ≤ 1 + Real.logb 2 (1 / ρ₂) := by
-    have hge1 : (1 : ℝ) ≤ 1 / ρ₂ := (one_le_div hρ₂_pos).mpr (by linarith)
-    linarith [Real.logb_nonneg (b := 2) (by norm_num) hge1]
+    have hge1 : (1 : ℝ) ≤ 1 / ρ₂ := (one_le_div hρ₂_pos).mpr (by linarith only [hρ₂_le])
+    linarith only [Real.logb_nonneg (b := 2) (by norm_num) hge1]
   have hprod : (Γ.card : ℝ) * (1 + Real.logb 2 (1 / ρ₂)) ≤
       ((2 : ℝ) ^ 81 * L₀ ^ 7) * (1 + (2 : ℝ) ^ 35 * L₀ ^ 2) :=
-    mul_le_mul hΓ_lt.le (by linarith) h1ρ₂_nn (by positivity)
-  have hL9 : L₀ ≤ L₀ ^ 9 := by
-    nlinarith [one_le_pow₀ (n := 8) hL₀, show L₀ ^ 9 = L₀ * L₀ ^ 8 by ring]
-  have hL7 : L₀ ^ 7 ≤ L₀ ^ 9 := by
-    nlinarith [one_le_pow₀ (n := 2) hL₀, show L₀ ^ 9 = L₀ ^ 7 * L₀ ^ 2 by ring]
+    mul_le_mul hΓ_lt.le (by linarith only [hlog_ρ₂]) h1ρ₂_nn (by positivity)
+  have hL9 : L₀ ≤ L₀ ^ 9 := le_self_pow₀ hL₀ (by decide)
+  have hL7 : L₀ ^ 7 ≤ L₀ ^ 9 := pow_le_pow_right₀ hL₀ (by decide)
   have h1_L9 : 1 ≤ L₀ ^ 9 := one_le_pow₀ hL₀
   have hexp : ((2 : ℝ) ^ 81 * L₀ ^ 7) * (1 + (2 : ℝ) ^ 35 * L₀ ^ 2) =
       (2 : ℝ) ^ 81 * L₀ ^ 7 + (2 : ℝ) ^ 116 * L₀ ^ 9 := by ring
   have hnum : (3 : ℝ) + 2 + (2 : ℝ) ^ 81 + (2 : ℝ) ^ 116 < (2 : ℝ) ^ 117 := by norm_num
-  nlinarith
+  have hnum_L9 := mul_lt_mul_of_pos_right hnum (lt_of_lt_of_le zero_lt_one h1_L9)
+  linarith only [hlog_dir, hlog_B2, hprod, hL9, hL7, h1_L9, hexp, hnum_L9]
 
 /-- Master iteration theorem (internal): proves Theorem 2.7(1) over `Fin n → ZMod M`. -/
 lemma master_kelleyMeka_threshold {n M : ℕ} (hodd : Odd M)
@@ -4663,7 +4725,10 @@ lemma master_kelleyMeka_threshold {n M : ℕ} (hodd : Odd M)
     have ht22 : (t : ℝ) * (2 : ℝ) ^ (-22 : ℤ) < L₀ :=
       (mul_le_mul_of_nonneg_left hlog_step (Nat.cast_nonneg t)).trans_lt (hlog_pow.trans_lt hlog_lt)
     have h22 : (2 : ℝ) ^ 22 * (2 : ℝ) ^ (-22 : ℤ) = 1 := by norm_num
-    nlinarith [mul_lt_mul_of_pos_left ht22 (by positivity : (0 : ℝ) < (2 : ℝ) ^ 22)]
+    have hmul22 := mul_lt_mul_of_pos_left ht22 (by positivity : (0 : ℝ) < (2 : ℝ) ^ 22)
+    have hcancel : (2 : ℝ) ^ 22 * ((t : ℝ) * (2 : ℝ) ^ (-22 : ℤ)) = (t : ℝ) := by
+      rw [← mul_assoc, mul_comm ((2 : ℝ) ^ 22), mul_assoc, h22, mul_one]
+    linarith only [hmul22, hcancel]
   -- Induction on remaining steps `k` from `0` to `Tmax`.
   have hind : ∀ k ≤ Tmax, ValidState (Tmax - k) →
       Real.logb 2 ((M : ℝ) ^ n) < (2 : ℝ) ^ 117 * L₀ ^ 9 := by
@@ -4709,7 +4774,8 @@ lemma master_kelleyMeka_threshold {n M : ℕ} (hodd : Odd M)
         le_rfl]
     · simp only [card_empty, Nat.cast_zero, zero_mul, le_rfl]
     · simp only [Nat.cast_zero, zero_mul, add_zero]
-      rw [show Real.logb 2 (1 / (1 / 4 : ℝ)) = 2 by real_log [Real.logb]]
+      rw [show (1 : ℝ) / (1 / 4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) by norm_num, Real.logb_two_pow,
+        Nat.cast_ofNat]
   exact hind Tmax le_rfl hbase
 
 end KelleyMekaInternal
@@ -4739,7 +4805,7 @@ theorem card_le_kelleyMeka_of_threeAPFree_pi {n M : ℕ} (hodd : Odd M)
     (hfree : ThreeAPFree (A : Set (Fin n → ZMod M))) :
     (A.card : ℝ) ≤ 2 * (M : ℝ) ^ n *
       (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 ((M : ℝ) ^ n)) ^ ((1 : ℝ) / 9))) := by
-  have hM_ne : M ≠ 0 := by obtain ⟨k, rfl⟩ := hodd; omega
+  have hM_ne : M ≠ 0 := hodd.pos.ne'
   have : NeZero M := ⟨hM_ne⟩
   by_cases hdeg : n = 0 ∨ M = 1
   · have hMn : M ^ n = 1 := by rcases hdeg with rfl | rfl <;> simp
@@ -4752,34 +4818,40 @@ theorem card_le_kelleyMeka_of_threeAPFree_pi {n M : ℕ} (hodd : Odd M)
     exact_mod_cast hcard_le.trans (by omega : 1 ≤ 2)
   · push Not at hdeg
     have hn : 1 ≤ n := by omega
-    have hM : 3 ≤ M := by obtain ⟨k, rfl⟩ := hodd; omega
+    have hM : 3 ≤ M := by
+      obtain ⟨k, rfl⟩ := hodd
+      omega
     rcases A.eq_empty_or_nonempty with rfl | hA
-    · simp only [card_empty, Nat.cast_zero]; positivity
+    · rw [card_empty, Nat.cast_zero]
+      positivity
     have hM_pos : (0 : ℝ) < (M : ℝ) ^ n := pow_pos (Nat.cast_pos.mpr (by omega)) n
     have hA_pos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
     have hthresh := logb_card_lt_kelleyMeka_of_threeAPFree hodd hA hfree
     set G : ℝ := (M : ℝ) ^ n
     set L : ℝ := Real.logb 2 (2 * G / (A.card : ℝ))
-    have hA_le_G : (A.card : ℝ) ≤ G := by
-      have h1 : A.card ≤ Fintype.card (Fin n → ZMod M) := card_le_univ A
-      rw [TorusBohr.card_vec] at h1
-      dsimp only [G]
-      exact_mod_cast h1
+    have hA_le_G : (A.card : ℝ) ≤ (M : ℝ) ^ n := by
+      exact_mod_cast (card_le_univ A).trans_eq (TorusBohr.card_vec n M)
     have hL_pos : 0 < L := by
       dsimp only [L]
-      have hge2 : (2 : ℝ) ≤ 2 * G / (A.card : ℝ) := by rw [le_div_iff₀ hA_pos]; linarith
+      have hge2 : (2 : ℝ) ≤ 2 * G / (A.card : ℝ) :=
+        (le_div_iff₀ hA_pos).mpr (by linarith only [hA_le_G])
       exact lt_of_lt_of_le zero_lt_one (by
         rw [← Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
         exact Real.logb_le_logb_of_le (by norm_num) (by norm_num) hge2)
-    have hlogG_pos : 0 < Real.logb 2 G := by
-      dsimp only [G]
-      have h3 : (3 : ℝ) ≤ (M : ℝ) ^ n := by
-        have h1 : 3 ≤ M ^ n := le_trans hM (Nat.le_self_pow (by omega) M)
-        exact_mod_cast h1
-      exact Real.logb_pos (by norm_num) (by linarith)
+    have hlogG_pos : 0 < Real.logb 2 G :=
+      Real.logb_pos one_lt_two (lt_of_lt_of_le (by norm_num : (1 : ℝ) < 3)
+        (show (3 : ℝ) ≤ (M : ℝ) ^ n by
+          exact_mod_cast le_trans hM (Nat.le_self_pow (by omega) M)))
     -- Invert `log₂ G < 2 ^ 117 * L ^ 9` into the explicit cardinality bound.
     have hL_gt : (2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 G) ^ ((1 : ℝ) / 9) < L := by
-      real_log [hthresh]
+      refine lt_of_pow_lt_pow_left₀ 9 hL_pos.le ?_
+      rw [mul_pow, ← Real.rpow_natCast ((Real.logb 2 G) ^ ((1 : ℝ) / 9)),
+        ← Real.rpow_mul hlogG_pos.le, show ((1 : ℝ) / 9) * (9 : ℕ) = 1 by norm_num,
+        Real.rpow_one]
+      have h117 : ((2 : ℝ) ^ (-13 : ℤ)) ^ 9 * (2 : ℝ) ^ 117 = 1 := by norm_num
+      have hmul :=
+        mul_lt_mul_of_pos_left hthresh (by positivity : (0 : ℝ) < ((2 : ℝ) ^ (-13 : ℤ)) ^ 9)
+      rwa [← mul_assoc, h117, one_mul] at hmul
     have h2L : (2 : ℝ) ^ (-L) ≤
         (2 : ℝ) ^ (-((2 : ℝ) ^ (-13 : ℤ) * (Real.logb 2 G) ^ ((1 : ℝ) / 9))) :=
       Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hL_gt.le)

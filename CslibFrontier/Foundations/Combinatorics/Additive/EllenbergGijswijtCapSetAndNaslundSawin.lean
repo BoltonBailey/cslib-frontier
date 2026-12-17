@@ -7,12 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Sunflower
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Combinatorics.Additive.AP.Three.Defs
 
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Ring.Pow
@@ -1241,11 +1239,14 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
   set pQ : ℚ := (p : ℚ)
   have hpQ_ne : pQ ≠ 0 := by positivity
   have h2p_pos : 0 < 2 * pQ := by positivity
+  have hp9Q : (9 : ℚ) ≤ pQ := by
+    dsimp only [pQ]
+    exact_mod_cast hp9
   have hr_eq : r = 1 - 1 / (2 * pQ) := by dsimp only [r]; field_simp [hpQ_ne]; ring
-  have hr0 : 0 ≤ r := div_nonneg (by cast_linarith [hp9]) h2p_pos.le
+  have hr0 : 0 ≤ r := div_nonneg (by linarith only [hp9Q]) h2p_pos.le
   have hneg2 : (-2 : ℚ) ≤ -(1 / (2 * pQ)) := by
-    have : 1 / (2 * pQ) ≤ 1 := (div_le_iff₀ h2p_pos).mpr (by cast_linarith [hp9])
-    linarith
+    have : 1 / (2 * pQ) ≤ 1 := (div_le_iff₀ h2p_pos).mpr (by linarith only [hp9Q])
+    linarith only [this]
   let m : ℕ := (p - 1) / 2
   have hpm : p = 2 * m + 1 := by omega
   let b : ℕ := m / 2
@@ -1253,21 +1254,34 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
   have hbc_sum : b + c = m := by omega
   have hbc_prod : m ^ 2 ≤ 4 * (b * c) + 1 := by
     rcases (by omega : m = 2 * b ∨ m = 2 * b + 1) with hm | hm
-    · rw [hm, show c = b by omega]; nlinarith
-    · rw [hm, show c = b + 1 by omega]; nlinarith
+    · rw [hm, show c = b by omega]
+      ring_nf
+      omega
+    · rw [hm, show c = b + 1 by omega]
+      ring_nf
+      omega
   have hbern : ∀ k : ℕ, 1 - (k : ℚ) / (2 * pQ) ≤ r ^ k := fun k => by
     simpa only [mul_neg, mul_one_div, ← sub_eq_add_neg, ← hr_eq] using one_add_mul_le_pow hneg2 k
   have hrm : (49 / 64 : ℚ) * (1 + 1 / (4 * pQ)) ≤ r ^ m := by
     have hrc_nn : 0 ≤ 1 - (c : ℚ) / (2 * pQ) := by
       rw [sub_nonneg, div_le_iff₀ h2p_pos, one_mul]
-      cast_linarith [show c ≤ 2 * p by omega]
+      dsimp only [pQ]
+      exact_mod_cast (show c ≤ 2 * p by omega)
     have hm_mul : (1 - (b : ℚ) / (2 * pQ)) * (1 - (c : ℚ) / (2 * pQ)) ≤ r ^ m := by
       rw [← hbc_sum, pow_add]
       exact mul_le_mul (hbern b) (hbern c) hrc_nn (pow_nonneg hr0 b)
     refine le_trans ?_ hm_mul
-    have hbcQ : ((m : ℚ) ^ 2 - 1) ≤ 4 * ((b : ℚ) * (c : ℚ)) := by cast_linarith [hbc_prod]
-    have hc_eq : (c : ℚ) = (m : ℚ) - (b : ℚ) := by cast_linarith [hbc_sum]
-    have hpQ_m : pQ = 2 * (m : ℚ) + 1 := by cast_linarith [hpm]
+    have hbcQ : ((m : ℚ) ^ 2 - 1) ≤ 4 * ((b : ℚ) * (c : ℚ)) := by
+      have h : ((m ^ 2 : ℕ) : ℚ) ≤ ((4 * (b * c) + 1 : ℕ) : ℚ) := by exact_mod_cast hbc_prod
+      rw [Nat.cast_pow, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one] at h
+      exact sub_le_iff_le_add.mpr h
+    have hc_eq : (c : ℚ) = (m : ℚ) - (b : ℚ) := by
+      have h : ((b + c : ℕ) : ℚ) = (m : ℚ) := by exact_mod_cast hbc_sum
+      rw [Nat.cast_add] at h
+      exact eq_sub_of_add_eq' h
+    have hpQ_m : pQ = 2 * (m : ℚ) + 1 := by
+      dsimp only [pQ]
+      exact_mod_cast hpm
     rw [← sub_nonneg]
     refine nonneg_of_mul_nonneg_right ?_ (by positivity : (0 : ℚ) < 256 * pQ ^ 2)
     have hid : 256 * pQ ^ 2 *
@@ -1278,13 +1292,13 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
       rw [hc_eq, hpQ_m]
       ring
     rw [hid]
-    cast_linarith [hp9, hbcQ]
+    linarith only [hp9Q, hbcQ]
   have hrp1 : (49 / 64 : ℚ) ^ 2 * (1 + 1 / (2 * pQ)) ≤ r ^ (p - 1) := by
     rw [show p - 1 = 2 * m by omega, pow_mul']
     refine le_trans ?_ (pow_le_pow_left₀ (by positivity) hrm 2)
     have hdiff : ((49 / 64 : ℚ) * (1 + 1 / (4 * pQ))) ^ 2 -
         (49 / 64 : ℚ) ^ 2 * (1 + 1 / (2 * pQ)) = (49 / 64 : ℚ) ^ 2 * (1 / (4 * pQ)) ^ 2 := by ring
-    linarith [sq_nonneg (1 / (4 * pQ))]
+    exact sub_nonneg.mp (hdiff ▸ by positivity)
   have hr3p1 : (49 / 64 : ℚ) ^ 6 * (1 + 3 / (2 * pQ)) ≤ r ^ (3 * (p - 1)) := by
     rw [mul_comm 3 (p - 1), pow_mul]
     refine le_trans ?_ (pow_le_pow_left₀ (by positivity) hrp1 3)
@@ -1293,10 +1307,11 @@ private theorem cramer_ratio_pow_bounds {p : ℕ} (hp9 : 9 ≤ p) (hodd : p % 2 
         (49 / 64 : ℚ) ^ 6 * (3 * u ^ 2 + u ^ 3) := by ring
     have hrem : 0 ≤ (49 / 64 : ℚ) ^ 6 * (3 * u ^ 2 + u ^ 3) := by positivity
     rw [show 3 / (2 * pQ) = 3 * u by dsimp only [u]; ring]
-    linarith
+    exact sub_nonneg.mp (hdiff ▸ hrem)
   have hr3_nn : 0 ≤ 1 - 3 / (2 * pQ) := by
-    rw [sub_nonneg, div_le_iff₀ h2p_pos]
-    cast_linarith [hp9]
+    rw [sub_nonneg, div_le_iff₀ h2p_pos, one_mul]
+    dsimp only [pQ]
+    exact_mod_cast (show 3 ≤ 2 * p by omega)
   refine ⟨hr0, hrp1, ?_⟩
   rw [show 3 * p = 3 * (p - 1) + 3 by omega, pow_add]
   have hmul := mul_le_mul hr3p1 (by simpa only [Nat.cast_ofNat] using hbern 3) hr3_nn
@@ -1323,17 +1338,22 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
     ring
   have hp_1mr3_nn : 0 ≤ pQ * (1 - r ^ 3) := by
     rw [hp_1mr3]
-    exact div_nonneg (by cast_nlinarith [hp9]) (by positivity)
+    have hp9Q : (9 : ℚ) ≤ pQ := by
+      dsimp only [pQ]
+      exact_mod_cast hp9
+    exact div_nonneg (by nlinarith only [hp9Q]) (by positivity)
   have hmain_rat : 25 * (1 - r ^ (3 * p)) ≤ 23 * pQ * (1 - r ^ 3) * r ^ (p - 1) := by
     have hrhs : 23 * ((12 * pQ ^ 2 - 6 * pQ + 1) / (8 * pQ ^ 2)) *
         ((49 / 64 : ℚ) ^ 2 * (1 + 1 / (2 * pQ))) ≤ 23 * pQ * (1 - r ^ 3) * r ^ (p - 1) := by
       calc _ = 23 * (pQ * (1 - r ^ 3)) * ((49 / 64 : ℚ) ^ 2 * (1 + 1 / (2 * pQ))) := by rw [hp_1mr3]
         _ ≤ 23 * (pQ * (1 - r ^ 3)) * r ^ (p - 1) := mul_le_mul_of_nonneg_left hrp1 (by positivity)
         _ = 23 * pQ * (1 - r ^ 3) * r ^ (p - 1) := by ring
-    refine (by linarith : 25 * (1 - r ^ (3 * p)) ≤
-      25 * (1 - (49 / 64 : ℚ) ^ 6 * (1 - 9 / (4 * pQ ^ 2)))).trans (le_trans ?_ hrhs)
+    refine (mul_le_mul_of_nonneg_left (sub_le_sub_left hr3p 1) (by positivity)).trans
+      (le_trans ?_ hrhs)
     obtain ⟨t, hpt⟩ : ∃ t : ℕ, p = 9 + t := ⟨p - 9, by omega⟩
-    have hpQ_t : pQ = 9 + (t : ℚ) := by cast_linarith [hpt]
+    have hpQ_t : pQ = 9 + (t : ℚ) := by
+      dsimp only [pQ]
+      exact_mod_cast hpt
     rw [← sub_nonneg]
     refine nonneg_of_mul_nonneg_right ?_ (by positivity : (0 : ℚ) < 274877906944 * pQ ^ 3)
     have hcubic : (274877906944 : ℚ) * pQ ^ 3 *
@@ -1350,17 +1370,18 @@ private theorem capSetCramerNum_ratio_le {p : ℕ} (hp3 : 3 ≤ p) (hodd : p % 2
   have h1mr3_pos : 0 < 1 - r ^ 3 := by
     have hr_lt1 : r < 1 := by
       rw [show r = 1 - 1 / (2 * pQ) by dsimp only [r]; field_simp [hpQ_ne]]
-      linarith [(by positivity : 0 < 1 / (2 * pQ))]
-    linarith [pow_lt_one₀ hr0 hr_lt1 (by decide : 3 ≠ 0)]
+      exact sub_lt_self 1 (by positivity)
+    exact sub_pos.mpr (pow_lt_one₀ hr0 hr_lt1 (by decide : 3 ≠ 0))
   have hsum_le : 25 * (∑ j ∈ range p, (r ^ 3) ^ j) ≤ 23 * pQ * r ^ (p - 1) := by
     refine le_of_mul_le_mul_left ?_ h1mr3_pos
     have hgeom : (1 - r ^ 3) * (∑ j ∈ range p, (r ^ 3) ^ j) = 1 - r ^ (3 * p) := by
       have hg := mul_geom_sum (r ^ 3) p
       rw [← pow_mul] at hg
-      linarith
+      rw [← neg_sub (r ^ 3), neg_mul, hg, neg_sub]
     calc (1 - r ^ 3) * (25 * ∑ j ∈ range p, (r ^ 3) ^ j)
         = 25 * (1 - r ^ (3 * p)) := by rw [← hgeom]; ring
-      _ ≤ (1 - r ^ 3) * (23 * pQ * r ^ (p - 1)) := by linarith
+      _ ≤ 23 * pQ * (1 - r ^ 3) * r ^ (p - 1) := hmain_rat
+      _ = (1 - r ^ 3) * (23 * pQ * r ^ (p - 1)) := by ring
   have h2p1_cast : ((2 * p - 1 : ℕ) : ℚ) = 2 * pQ - 1 := by
     dsimp only [pQ]
     rw [Nat.cast_sub (by omega), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
