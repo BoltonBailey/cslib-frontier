@@ -242,11 +242,13 @@ private lemma root_stack_lt_pow {B : Basis} {r : ℕ} (p : Program B r) (w T_roo
       clear hpowA
       have h1 : Nat.log2 (A + 1) + 64 < 2 ^ (Nat.log2 (A + 1) + 7) := by
         have h2 := Nat.lt_two_pow_self (n := Nat.log2 (A + 1))
+        have h3 : 1 ≤ 2 ^ Nat.log2 (A + 1) := Nat.one_le_two_pow
         have h4 : 2 ^ (Nat.log2 (A + 1) + 7) = 2 ^ (Nat.log2 (A + 1)) * 128 := by
-          rw [pow_add]; norm_num
-        nlinarith [Nat.one_le_pow (Nat.log2 (A + 1)) 2 (by decide)]
+          rw [pow_add]
+          rfl
+        omega
       exact (Nat.mul_lt_mul_left (by decide)).mpr h1
-    calc 4096 * (Nat.log2 (A + 1) + 64) = 2 ^ 12 * (Nat.log2 (A + 1) + 64) := by norm_num
+    calc 4096 * (Nat.log2 (A + 1) + 64) = 2 ^ 12 * (Nat.log2 (A + 1) + 64) := rfl
       _ < 2 ^ 12 * 2 ^ (Nat.log2 (A + 1) + 7) := hpow2
       _ = 2 ^ (Nat.log2 (A + 1) + 19) := by
         rw [← pow_add]
@@ -257,7 +259,7 @@ private lemma root_stack_lt_pow {B : Basis} {r : ℕ} (p : Program B r) (w T_roo
     rw [hsum]
     have h1 : pLogConst p - 14 = Nat.log2 (A + 1) + 50 := by
       unfold pLogConst
-      rfl
+      exact Nat.add_sub_assoc (by decide : 14 ≤ 64) _
     rw [h1]
     have hle1 : A < 2 ^ (Nat.log2 (A + 1) + 49) :=
       hpowA.trans (Nat.pow_lt_pow_right (by decide) (by omega))
@@ -308,8 +310,8 @@ private lemma length_encNat_code_le {R w i code T_root : ℕ} (hR : R ≤ T_root
       _ = 2 ^ (i * (unitU w T_root + 1)) := by rw [← pow_mul, Nat.mul_comm _ i]
       _ < 2 ^ ((i + 1) * (unitU w T_root + 1)) := by
         refine Nat.pow_lt_pow_right (by decide) ?_
-        have : 1 ≤ unitU w T_root + 1 := by omega
-        nlinarith
+        rw [Nat.add_mul, Nat.one_mul]
+        exact Nat.lt_add_of_pos_right (Nat.succ_pos _)
   exact length_encNat_le_of_lt_two_pow hpow
 
 private lemma frame_scalar_lengths_le {B : Basis} {r w T_root : ℕ} {p : Program B r}
@@ -609,7 +611,7 @@ private lemma nonC1_frame_len_le {B : Basis} {r w T_root : ℕ} {p : Program B r
     (encHPVFrame f).length + 1 ≤ frameBaseConst p * unitU w T_root := by
   have h := length_encHPVFrame_le hw hf
   rw [ite_eq_right hnc1] at h
-  omega
+  exact h.trans_eq (Nat.add_zero _)
 
 private lemma C1_frame_len_le {B : Basis} {r w T_root : ℕ} {p : Program B r} (hw : 0 < w)
     {f : HPVFrame} (hf : FrameBounded p w T_root (hpvBudgetMax T_root) (nRootCap p w T_root) f) :
@@ -2211,9 +2213,16 @@ private lemma stepSlope_nonC1_cost {B : Basis} {r w T_root budget Bchild d : ℕ
     exact Nat.mul_le_mul_right _ (by omega)
   have h2 := Nat.mul_le_mul_left (stepSlope p w T_root) hB
   rw [Nat.mul_add] at h2
-  have h3 := Nat.mul_le_mul_left (stepSlope p w T_root) hd
-  rw [Nat.mul_one] at h3
-  nlinarith
+  have hs1 : 1 ≤ stepSlope p w T_root := by
+    have hu : 1 ≤ unitU w T_root := Nat.le_add_left 1 _
+    exact (Nat.le_add_left 1 _).trans
+      ((Nat.le_mul_of_pos_right _ hu).trans (Nat.mul_le_mul_right _ (Nat.le_add_left _ _)))
+  have hd_sub : stepSlope p w T_root * d =
+      stepSlope p w T_root + stepSlope p w T_root * (d - 1) := by
+    conv_lhs => rw [show d = 1 + (d - 1) by omega]
+    rw [Nat.mul_add, Nat.mul_one]
+  have hd_ge : d - 1 ≤ stepSlope p w T_root * (d - 1) := Nat.le_mul_of_pos_left _ hs1
+  omega
 
 private lemma stepMidSplit_adv_calls {B : Basis} {r : ℕ} {p : Program B r} {w : ℕ}
     {x : List Bool} {T_root : ℕ}
@@ -4886,7 +4895,7 @@ private lemma evalHPV_cap_sum_le {B : Basis} {r k : ℕ} (p : Program B r) (hk :
   calc _ ≤ nRootCap p w T + 8 * nRootCap p w T +
           16 * ((frameBaseConst p + 270) * (B₀ * u)) +
           8 * (64 * (r + (encNat (programPCBound p)).length + 10) * (B₀ * u)) +
-          64 * (B₀ * u) := by linarith [hsmall, hW, hR]
+          64 * (B₀ * u) := by omega
     _ = (25 * frameBaseConst p + 6688 +
           512 * (r + (encNat (programPCBound p)).length + 10)) * (B₀ * u) := by
         rw [hN]
@@ -5017,12 +5026,19 @@ private lemma hpvInit_inSpace {evalTM : List Bool × ℕ → HPVRet} {k : ℕ} (
         omega
       simpa only [encBits_apply, logWidth] using hlog2.trans (Nat.le_mul_of_pos_left _ hk)
     have h1 : 1 ≤ logWidth k x.length + 1 := Nat.le_add_left _ _
-    have hB : hpvBudgetMax 1 * (logWidth k x.length + Nat.log2 3 + 1) ≤
+    have hB : hpvBudgetMax 1 * (logWidth k x.length + (1 + 2).log2 + 1) ≤
         hpvBudgetMax 1 * (logWidth k x.length + 1) * 3 := by
-      have : Nat.log2 3 ≤ 2 := by decide
-      nlinarith
+      have h3 : (1 + 2).log2 = 1 := rfl
+      calc hpvBudgetMax 1 * (logWidth k x.length + (1 + 2).log2 + 1)
+          ≤ hpvBudgetMax 1 * ((logWidth k x.length + 1) * 3) :=
+            Nat.mul_le_mul_left _ (by omega)
+        _ = hpvBudgetMax 1 * (logWidth k x.length + 1) * 3 := (Nat.mul_assoc _ _ _).symm
     dsimp only
-    nlinarith
+    have hmul : (hpvBudgetMax 1 * 4 + 4) * (logWidth k x.length + 1 + 1) =
+        hpvBudgetMax 1 * (logWidth k x.length + 1) * 4 + 4 * (logWidth k x.length + 1) +
+          (hpvBudgetMax 1 * 4 + 4) := by
+      rw [Nat.mul_succ, Nat.add_mul, Nat.mul_right_comm]
+    omega
   exact budget_prod (budget_const 1) hev
 
 private lemma evalTM_of_executes {B : Basis} {r k v m : ℕ} {p : Program B r}
@@ -5309,8 +5325,7 @@ private lemma hpvLoop_inSpace {B : Basis} {α : Type} {enc : α ↪ List Bool}
       (Nat.log2_le_self _).trans (ht (enc a).length)
     have hlogw : logWidth k (enc a).length ≤ k * t (enc a).length + k := by
       have hlog : Nat.log 2 (enc a).length ≤ t (enc a).length := Nat.log2_eq_log_two ▸ hlog_n
-      unfold logWidth
-      nlinarith
+      exact (Nat.mul_le_mul_left k (Nat.add_le_add_right hlog 1)).trans_eq (Nat.mul_succ k _)
     have hmul_s : (k + (3 * K_mul + c_ev * K_mul + 2 * c_ev + 8) + 2) * t (enc a).length =
         k * t (enc a).length + (3 * K_mul + c_ev * K_mul + 2 * c_ev + 8) * t (enc a).length +
           2 * t (enc a).length := by ring
@@ -5363,6 +5378,7 @@ theorem RAMTIME_subset_DSPACE {B : Basis} (hB : LinearSpaceBasis B) {α : Type}
   obtain ⟨time, C, hf_ts, _⟩ := hf_space
   refine mem_DSPACE_iff.mpr ⟨C * S_tot, C * S_tot + C, time,
     decidableInTimeAndSpace_iff.mpr ⟨f, hf_ts.mono (fun _ => le_rfl) fun a => ?_, hf_iff⟩⟩
-  nlinarith
+  dsimp only
+  rw [Nat.mul_add, Nat.mul_add, Nat.mul_one, Nat.mul_assoc, Nat.add_assoc]
 
 end Cslib.WordRAM.HPV

@@ -39,7 +39,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Inter
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -170,15 +169,14 @@ private theorem mem_SigmaFourTIME_of_honest_time_le {α : Type} {enc : α ↪ Li
     let r₁ := w.drop L
     let r₂ := r₁.drop L
     ⟨undelimit (w.take L), r₁.take L, undelimit (r₂.take L), r₂.drop L⟩
-  have hwit : ComputableInOWithOutput (fun x : α × List Bool => unpack x.2) (encProd enc encBits)
-      encSigmaFourWitness (fun x => (encProd enc encBits x).length)
-      (fun x => (encProd enc encBits x).length) :=
-    (((hw.bitsTake' hL).undelimit'.prod
-        ((hr₁.bitsTake' hL).prod (((hr₂.bitsTake' hL).undelimit').prod (hr₂.bitsDrop' hL)))).mono
-      (T' := fun x => (encProd enc encBits x).length)
-      (S' := fun x => (encProd enc encBits x).length) 8
-      (fun _ => by omega) (fun _ => by omega)).of_enc_eq
-      (g := fun x => unpack x.2) (encC := encSigmaFourWitness) fun _ => rfl
+  have hwitRaw := (((hw.bitsTake' hL).undelimit'.prod
+      ((hr₁.bitsTake' hL).prod (((hr₂.bitsTake' hL).undelimit').prod (hr₂.bitsDrop' hL)))).mono
+    (T' := fun x => (encProd enc encBits x).length)
+    (S' := fun x => (encProd enc encBits x).length) 8
+    (fun _ => by omega) (fun _ => by omega))
+  have hwit := hwitRaw.of_enc_eq (g := fun x => unpack x.2) (encC := encSigmaFourWitness)
+    fun _ => by
+      simp only [encSigmaFourWitness_apply, encSigmaFourWitnessFields, unpack, Function.comp_apply]
   have hparse :
     ComputableInOWithOutput (fun x : α × List Bool => (x.1, unpack x.2)) (encProd enc encBits)
       (encProd enc encSigmaFourWitness) (fun x => (encProd enc encBits x).length)
@@ -198,15 +196,17 @@ private theorem mem_SigmaFourTIME_of_honest_time_le {α : Type} {enc : α ↪ Li
   · simp only [show List.replicate 4 L = [L, L, L, L] from rfl,
       alternation_true_cons, alternation_false_cons, alternation_nil, List.append_nil]
     obtain ⟨u₁, hu₁_len, hu₁_ok⟩ := hcomplete a haA
+    have hLexp : (2 * K + 3) * t (enc a).length =
+        2 * (K * t (enc a).length) + 3 * t (enc a).length := by ring
     have hdel₁ : (delimit u₁).length ≤ L := by
       rw [length_delimit]
-      nlinarith
+      omega
     obtain ⟨hb₁_len, hb₁_unf⟩ := framePad_spec u₁ hdel₁
     refine ⟨_, hb₁_len, fun b₂ hb₂_len => ?_⟩
     obtain ⟨u₃, hu₃_len, hu₃_ok, hu₃_time⟩ := hu₁_ok b₂
     have hdel₃ : (delimit u₃).length ≤ L := by
       rw [length_delimit]
-      nlinarith
+      omega
     obtain ⟨hb₃_len, hb₃_unf⟩ := framePad_spec u₃ hdel₃
     refine ⟨_, hb₃_len, fun b₄ hb₄_len => ?_⟩
     set b₁ := delimit u₁ ++ List.replicate (L - (delimit u₁).length) false
@@ -360,15 +360,15 @@ private lemma shift_base_spec {b xlen off : ℕ} {J₀ : ℤ}
   · have hnp : (b : ℤ) * (J₀ - 1) ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (by omega) (by omega)
     have hb0 : base = 0 := Int.toNat_of_nonpos hnp
     have hJ' : J' = J₀ := min_eq_left hJ
-    have hmul : (b : ℤ) * J₀ ≤ b := by nlinarith
+    have hmul : (b : ℤ) * J₀ ≤ b := mul_le_of_le_one_right (Int.natCast_nonneg b) hJ
     refine ⟨by rw [hJ', hb0]; simp, by omega, hJ' ▸ hlo, ?_, fun h => by omega⟩
     rw [hJ', hb0]
     omega
   · have hnn : 0 ≤ (b : ℤ) * (J₀ - 1) := mul_nonneg (by omega) (by omega)
     have hb_eq : (base : ℤ) = (b : ℤ) * (J₀ - 1) := Int.toNat_of_nonneg hnn
     have hJ' : J' = 1 := min_eq_right (by omega)
-    have hmul : (b : ℤ) * (J₀ - 1) ≤ (b : ℤ) * J₀ + off := by nlinarith
     have hsub : (b : ℤ) * (J₀ - 1) = (b : ℤ) * J₀ - b := by ring
+    have hmul : (b : ℤ) * (J₀ - 1) ≤ (b : ℤ) * J₀ + off := by omega
     refine ⟨by rw [hJ', hb_eq]; ring, by omega, by rw [hJ']; omega, ?_, fun _ => hJ'⟩
     rw [hJ']
     omega
@@ -402,8 +402,9 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
   have hcoordW_hi : (b : ℤ) * J_shift none + cIn.offsets none ≤ x_win.length :=
     hwin_len.symm ▸ hJs_none ▸ hcoordW_hi'
   have hcoordW_le : (b : ℤ) * J_shift none + cIn.offsets none ≤ 2 * b - 1 := by
-    have : J_shift none ≤ 1 := hJs_none ▸ min_le_right _ _
-    nlinarith
+    have hmul : (b : ℤ) * J_shift none ≤ b :=
+      mul_le_of_le_one_right (Int.natCast_nonneg b) (hJs_none ▸ min_le_right _ _)
+    omega
   set lW := localStartData b x_win J_shift cIn wIn
   set lO := localStartData b x J cIn wIn
   have hlW_pos : lW.inputPos = ((b : ℤ) * J_shift none + cIn.offsets none + 1).toNat := by
@@ -430,9 +431,10 @@ private theorem localIntervalStepData_shift_iff {k : ℕ} {State : Type}
     cases head with
     | none =>
       simp only [LocalCfg.headCoord]
-      have : (rO.inputPos : ℤ) = (rW.inputPos : ℤ) + (base : ℤ) := by exact_mod_cast hpos.symm
-      rw [this]
-      constructor <;> intro h <;> linarith [hbase_add]
+      have hpos_z : (rO.inputPos : ℤ) = (rW.inputPos : ℤ) + (base : ℤ) := by
+        exact_mod_cast hpos.symm
+      rw [hpos_z, mul_add, mul_add]
+      constructor <;> intro h <;> omega
     | some h =>
       simp only [LocalCfg.headCoord, hwp', J_shift,
         Function.update_of_ne (Option.some_ne_none h)]
@@ -516,7 +518,13 @@ private lemma length_encEpochView_le {k : ℕ} {State : Type} [Finite State]
     have h := length_encPi_le (encList (encOption encBool)) v.win (bound := 15 * b) hwin_entry
     simpa only [Fintype.card_fin, show 2 * (15 * b) + 1 = 30 * b + 1 by ring] using h
   simp only [encEpochView_apply, encEpochViewFields, length_encProd]
-  nlinarith
+  have hcard : 4 * Nat.card (Option State) ≤ 4 * Nat.card (Option State) * (b + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos b)
+  have hexp1 : 2 * ((k + 1) * (2 * b + 1)) = 4 * (k * b) + 4 * b + 2 * k + 2 := by ring
+  have hexp2 : k * (30 * b + 1) = 30 * (k * b) + k := by ring
+  have hexp3 : (4 * Nat.card (Option State) + 40 * (k + 1) + 20) * (b + 1) =
+      4 * Nat.card (Option State) * (b + 1) + 40 * (k * b) + 40 * k + 60 * b + 60 := by ring
+  omega
 
 /-- Extract block slot `d : Fin 3` (`b` cells) from a `3 * b`-cell window list. -/
 private def extractSlot (b : ℕ) (cells : List (Option Bool)) (d : Fin 3) : List (Option Bool) :=
@@ -535,8 +543,8 @@ private lemma extractSlot_windowCells {b : ℕ} (hb : 0 < b) (w : Fin 3 → ZMod
   refine List.ext_getElem ?_ fun r h₁ h₂ => ?_
   · unfold extractSlot windowCells
     rw [hlenR, List.length_take, List.length_drop, List.length_map, List.length_range]
-    have hd : d.val ≤ 2 := Nat.lt_succ_iff.mp d.isLt
-    have hmul : d.val * b + b ≤ 3 * b := by nlinarith
+    have hmul : d.val * b + b ≤ 3 * b :=
+      (Nat.succ_mul d.val b).symm.trans_le (Nat.mul_le_mul_right b d.isLt)
     exact Nat.min_eq_left (by omega)
   · have hr_lt : r < b := hlenR ▸ h₂
     have hdiv : (d.val * b + r) / b = d.val := by
@@ -712,7 +720,7 @@ private lemma streamFold_linear_inO {ι σ ω : Type}
     by
     have hmem := le_listMax (f := List.length) (List.getElem_mem hj)
     simp only [encBits_apply]
-    nlinarith only [hC, hmem]
+    exact (hmem.trans (by omega)).trans (Nat.le_mul_of_pos_left _ hC)
   let M := C * (K + 4) + 1
   have hMd : 1 ≤ M ^ d := Nat.one_le_pow _ _ (by dsimp only [M]; omega)
   have hpow (p : ι) : (lMax (init p, elems p) + 1) ^ d ≤ M ^ d * (B p) ^ d := by
@@ -720,11 +728,14 @@ private lemma streamFold_linear_inO {ι σ ω : Type}
     have harg : (elems p).length.size + (encS (init p)).length +
         listMax List.length (elems p) + 4 ≤ (K + 4) * B p := by
       have hi := hinit_len p
-      nlinarith only [hBp, hi]
+      rw [Nat.add_mul]
+      omega
     have hL : lMax (init p, elems p) + 1 ≤ M * B p := by
       have hm := Nat.mul_le_mul_left C harg
+      rw [← Nat.mul_assoc] at hm
       dsimp only [lMax, M]
-      nlinarith only [hBp, hm]
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
     exact (Nat.pow_le_pow_left hL d).trans_eq (mul_pow M (B p) d)
   refine ⟨d, ((hfold.comp hinit).of_enc_eq fun p => congrArg encOut (hg p)).mono (M ^ d + 1)
     (fun p => ?_) (fun p => ?_)⟩
@@ -778,7 +789,8 @@ private lemma findPosByVal_inO :
         (ComputableInOWithOutput.const (encMid := encOption encNat) none)).prod
       (ComputableInOWithOutput.snd encNat (encList encBits))).mono 8
       (fun _ => by omega) (fun _ => by omega)
-  exact streamFold_linear_inO (C := 8) (K := 4)
+  exact streamFold_linear_inO (encIn := encProd encNat (encList encBits))
+    (encS := encFindIdxState) (encOut := encOption encNat) (C := 8) (K := 4)
     (g := fun p : ℕ × List (List Bool) => findPosByVal p.1 p.2)
     (init := fun p : ℕ × List (List Bool) => ⟨0, p.1, none⟩)
     (elems := fun p : ℕ × List (List Bool) => p.2)
@@ -1055,7 +1067,9 @@ private lemma scanPosAt_inO (k : ℕ) :
   let cInitLen : ℕ := 2 * (encPi encIntBin (fun _ : Option (Fin k) => (0 : ℤ))).length +
     2 * (encPi encIntBin (fun _ : Option (Fin k) => (0 : ℤ))).length +
     (encFinite (MoveVec k) (MoveVec.zero k)).length + 16
-  exact streamFold_linear_inO (C := 16 * (k + 1) + 2 * Nat.card (MoveVec k) + 16)
+  exact streamFold_linear_inO (encIn := encProd encNat (encList encBits))
+    (encS := encScanPosState k) (encOut := encScanPosState k)
+    (C := 16 * (k + 1) + 2 * Nat.card (MoveVec k) + 16)
     (K := cInitLen + 4) (g := fun p : ℕ × List (List Bool) => scanPosAt k p.1 p.2)
     (init := fun p : ℕ × List (List Bool) => ⟨0, p.1, fun _ => 0, fun _ => 0, MoveVec.zero k⟩)
     (elems := fun p : ℕ × List (List Bool) => p.2) (finish := id)
@@ -1066,7 +1080,10 @@ private lemma scanPosAt_inO (k : ℕ) :
           4 * p.1.size + cInitLen := by
         enc_len [cInitLen, encScanPosState_apply, encScanPosStateFields, encNat_apply,
           Nat.zero_bits, Nat.size_eq_bits_len]
-      nlinarith only [hst]
+      have h1 : cInitLen ≤ cInitLen * (p.2.length.size + p.1.size + listMax List.length p.2 + 1) :=
+        Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+      rw [Nat.add_mul]
+      omega
 
 /-! #### Work-tape provider scan (`scanPrevAt`) via `ComputableInOWithOutput.streamFold_pair_final`
 -/
@@ -1430,7 +1447,8 @@ private lemma scanPrevAt_inO (k : ℕ) :
       (fun _ => by omega) (fun _ => by omega)
   let cInitLen : ℕ := 2 * (encPi encIntBin (fun _ : Fin k => (0 : ℤ))).length +
     (encPi encPrevEntry (fun _ : Fin k × Fin 3 => none)).length + 16
-  refine streamFold_linear_inO (C := 64 * (k + 1) + 32) (K := cInitLen + 4)
+  refine streamFold_linear_inO (encIn := encScanPrevQuery k) (encS := encScanPrevState k)
+    (encOut := encPi encPrevEntry) (C := 64 * (k + 1) + 32) (K := cInitLen + 4)
     (init := fun p => ⟨0, p.target, p.base, fun _ => 0, fun _ => none⟩)
     (elems := ScanPrevQuery.stream) (finish := ScanPrevState.prev)
     (B := fun p => p.stream.length.size + p.target.size + (encPi encIntBin p.base).length +
@@ -1442,7 +1460,11 @@ private lemma scanPrevAt_inO (k : ℕ) :
       4 * p.target.size + 4 * (encPi encIntBin p.base).length + cInitLen := by
     enc_len [cInitLen, encScanPrevState_apply, encScanPrevStateFields, encNat_apply,
       Nat.zero_bits, Nat.size_eq_bits_len]
-  nlinarith only [hst]
+  have h1 : cInitLen ≤ cInitLen * (p.stream.length.size + p.target.size +
+      (encPi encIntBin p.base).length + listMax List.length p.stream + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  rw [Nat.add_mul]
+  omega
 
 /-! #### Linear-time table lookup (`lookupRaw`) in `(J_idx, J_views)` or `(A_idx, A_views)` -/
 
@@ -2463,14 +2485,15 @@ private lemma ppstScanPrev_inO (k Cv : ℕ) :
   have hJuWork :=
     ((ppstScanPos_budget k Cv).comp_linear (encScanPosState_savedPos_inO k)).comp_linear
       (ComputableInOWithOutput.pi_gather encIntBin (fun h : Fin k => some h))
-  refine (((ppstIdxA_u_budget k Cv).prod
+  have hQuery := ((ppstIdxA_u_budget k Cv).prod
       (hJuWork.prod (.of_linearU encPPSTUnpacked_σFrames_inO))).of_enc_eq
       (encC := encScanPrevQuery k)
       (g := fun U => ⟨ofBits (fetchAt U.AIdx U.idxA),
         fun h => (scanPosAt k (ofBits (fetchAt U.AIdx U.idxA)) U.σFrames).savedPos (some h),
         U.σFrames⟩) fun _ => by
         simp only [encScanPrevQuery_apply, encScanPrevQueryFields]
-        rfl).comp hPrv
+        rfl
+  refine hQuery.comp hPrv
     (Cg := 1 * B ^ dPrv + 2 * (8 * (k + 1) + 8)) (dSg := dPrv) (dLg := 0) fun U ⟨hU, hiA⟩ => ?_
   obtain ⟨_, hu_lt, hsp_abs⟩ := hU.idxA_setup hiA
   set q := U.σFrames.length
@@ -2494,13 +2517,25 @@ private lemma ppstScanPrev_inO (k Cv : ℕ) :
     have hraw : (encScanPrevQuery k ⟨u, fun h => sp.savedPos (some h), U.σFrames⟩).length ≤
         8 * (encPPSTUnpacked U).length + 8 + 8 * ((k + 1) * (q.size + 1)) := by
       enc_len [encScanPrevQuery_apply, encScanPrevQueryFields]
-    nlinarith only [hraw, hQS_le_N]
+    have hmul := Nat.mul_le_mul_left (8 * (k + 1)) (Nat.add_le_add_right hQS_le_N 1)
+    have hexp : 8 * (k + 1) * ((encPPSTUnpacked U).length + 1) =
+        8 * (k + 1) * (encPPSTUnpacked U).length + 8 * (k + 1) := Nat.mul_succ _ _
+    have hexp2 : (8 * (k + 1) + 8) * (encPPSTUnpacked U).length + (8 * (k + 1) + 8) =
+        8 * (k + 1) * (encPPSTUnpacked U).length + 8 * (encPPSTUnpacked U).length +
+          8 * (k + 1) + 8 := by ring
+    have hexp3 : 8 * ((k + 1) * (q.size + 1)) = 8 * (k + 1) * (q.size + 1) :=
+      (Nat.mul_assoc _ _ _).symm
+    omega
   have ha : q.size + u.size + (encPi encIntBin (fun h => sp.savedPos (some h))).length +
       listMax List.length U.σFrames + 1 ≤ B * (q.size + 1) := by
     have husz := Nat.size_le_size hu_lt.le
     have hσm : listMax List.length U.σFrames ≤ Cmv := hU.2.2.2.2.1.trans (Nat.le_add_right _ _)
-    dsimp only [B]
-    nlinarith only [hJuWork_len, husz, hσm]
+    have hcmv : Cmv ≤ Cmv * (q.size + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have hexp : B * (q.size + 1) =
+        Cmv * (q.size + 1) + 3 * ((k + 1) * (q.size + 1)) + 2 * (q.size + 1) := by
+      dsimp only [B]
+      ring
+    omega
   exact ppst_scan_step_le hlen (by rw [one_mul]) ha
 
 private lemma scanPrevAt_lt_length {k : ℕ} (σFrames : List (List Bool)) {u : ℕ}
@@ -2820,10 +2855,17 @@ private lemma ppstStep4_inO {k : ℕ} {State : Type} [Finite State] [DecidableEq
       have hvJ_len : (fetchAt q.1.JViews q.1.idxJ).length ≤ Cv * (q.1.b + 1) :=
         fetchAt_length_le hq.1.1.2.2.2.2.2.1
       set S := q.1.b + q.1.σFrames.length.size + 1
-      have h1 : q.2.length + 1 ≤ (Cv + 1) * S := by dsimp only [S]; nlinarith only [hvA_len]
-      have h2 : q.2.length + (fetchAt q.1.JViews q.1.idxJ).length + 1 ≤ 2 * (Cv + 1) * S := by
+      have hCvS : Cv * (q.1.b + 1) ≤ Cv * S := Nat.mul_le_mul_left Cv (by
         dsimp only [S]
-        nlinarith only [hvA_len, hvJ_len]
+        omega)
+      have h1 : q.2.length + 1 ≤ (Cv + 1) * S := by
+        rw [Nat.add_mul, Nat.one_mul]
+        dsimp only [S] at hCvS ⊢
+        omega
+      have h2 : q.2.length + (fetchAt q.1.JViews q.1.idxJ).length + 1 ≤ 2 * (Cv + 1) * S := by
+        have : 2 * (Cv + 1) * S = 2 * (Cv * S) + 2 * S := by ring
+        dsimp only [S] at hCvS this ⊢
+        omega
       exact ((Nat.mul_le_mul h1 h2).trans_eq (by ring)).trans
         (Nat.mul_le_mul_left _ (Nat.le_add_left _ _))
   have hbody :=
@@ -2907,7 +2949,10 @@ private lemma ppstCore_inO {k : ℕ} {State : Type} [Finite State] [DecidableEq 
       have hlen := (lookupInTable_entry_bounds hq.2 (encPPSTUnpacked_JViews_length_le q.1)
         hq.1.1.1.2.2.2.2.2.1).1
       dsimp only [encBits_apply]
-      nlinarith only [hlen]
+      have hCvS : Cv * (q.1.b + 1) ≤ Cv * (q.1.b + q.1.σFrames.length.size + 1) :=
+        Nat.mul_le_mul_left Cv (by omega)
+      rw [Nat.add_mul, Nat.one_mul]
+      omega
   have hbody :=
     (hAcc.not'.ite (.of_linear (ComputableInOWithOutput.const false) fun q h => hpair_len q h.1)
     ((ppstChallenge_inO M Cv).comp_fst (fun _ h => h.1.1.1.1) fun q h => hpair_len q h.1)).of_enc_eq
@@ -2936,8 +2981,13 @@ private lemma signType_eq_of_block_eq {b : ℕ} {J : ℤ} {s₁ s₂ : SignType}
     (h₁ : o₁ < b) (h₂ : o₂ < b)
     (heq : (b : ℤ) * (J + (s₁ : ℤ)) + (o₁ : ℤ) = (b : ℤ) * (J + (s₂ : ℤ)) + (o₂ : ℤ)) :
     s₂ = s₁ ∧ o₁ = o₂ := by
-  have hdiff : (s₁ : ℤ) = (s₂ : ℤ) := by nlinarith
-  have hs : s₂ = s₁ := by cases s₁ <;> cases s₂ <;> simp_all
+  rw [mul_add, mul_add] at heq
+  have hs : s₂ = s₁ := by
+    cases s₁ <;> cases s₂ <;>
+      simp only [show ((SignType.zero : SignType) : ℤ) = 0 from rfl,
+        show ((SignType.neg : SignType) : ℤ) = -1 from rfl,
+        show ((SignType.pos : SignType) : ℤ) = 1 from rfl, mul_zero, mul_one, mul_neg] at heq <;>
+      first | rfl | omega
   refine ⟨hs, ?_⟩
   subst hs
   omega
@@ -3045,7 +3095,8 @@ private lemma inputHead_shift_bounds {k b : ℕ} {State : Type} [NeZero b]
       exact Nat.zero_le _
     · have hmul : (b : ℤ) * (cfg.blockIndex b none - 1) ≤
           (b : ℤ) * cfg.blockIndex b none + (controlData (cfg.blockControl b)).offsets none := by
-        nlinarith
+        rw [mul_sub, mul_one]
+        omega
       omega
   simp only [extractXWin, Nat.min_eq_left (by omega :
     ((b : ℤ) * (cfg.blockIndex b none - 1)).toNat ≤ x.length + 1)]
@@ -3520,9 +3571,8 @@ private theorem exists_logStar_div_size_pow (D : ℕ) :
   have hsz_gt : 2 * C + 2 < T.size := Nat.lt_size.mpr hTpow
   have hCT := hC T
   rw [encNat_apply, Nat.size_eq_bits_len] at hCT
-  have hCpos : 0 < C := by
-    have h1 : 1 ≤ C * (T + 1) := (Nat.one_le_pow _ _ (Nat.succ_pos _)).trans hCT
-    nlinarith only [h1]
+  have hCpos : 0 < C :=
+    Nat.pos_of_mul_pos_right ((Nat.one_le_pow _ _ (Nat.succ_pos _)).trans hCT)
   have hmul_le : T.size * (T.size + 1) ^ D ≤ T := by
     have h1 : (2 * C) * (T.size * (T.size + 1) ^ D) ≤ (T.size + 1) ^ (D + 2) := by
       calc (2 * C) * (T.size * (T.size + 1) ^ D)
@@ -3530,9 +3580,8 @@ private theorem exists_logStar_div_size_pow (D : ℕ) :
         _ ≤ ((T.size + 1) * (T.size + 1)) * (T.size + 1) ^ D :=
             Nat.mul_le_mul_right _ (Nat.mul_le_mul (by omega) (by omega))
         _ = (T.size + 1) ^ (D + 2) := by rw [pow_add, pow_two]; ring
-    have h2 : C * (T + 1) ≤ (2 * C) * T := by
-      have := Nat.mul_le_mul_left C (by omega : T + 1 ≤ 2 * T)
-      linarith
+    have h2 : C * (T + 1) ≤ (2 * C) * T :=
+      (Nat.mul_le_mul_left C (by omega : T + 1 ≤ 2 * T)).trans_eq (by ring)
     exact Nat.le_of_mul_le_mul_left (h1.trans (hCT.trans h2)) (by omega)
   have hsz_le_div : T.size ≤ T / (T.size + 1) ^ D :=
     (Nat.le_div_iff_mul_le (Nat.pow_pos (Nat.succ_pos _))).mpr hmul_le
@@ -3564,9 +3613,10 @@ private lemma choose_ppst_params_loc_bound {dScan dLoc C_sz_loc T q : ℕ}
           ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans hC_sz_loc)
       _ = 2 ^ (dLoc + 1) * C_sz_loc * (T + 1) := by ring
   have hdm := Nat.div_add_mod T (Nat.logStar T + 1)
-  have hml := Nat.mod_lt T (Nat.succ_pos (Nat.logStar T))
+  have hml := Nat.mod_lt T (Nat.add_pos_right (Nat.logStar T) Nat.one_pos)
   have hT1 : T + 1 ≤ 2 * ((T / (Nat.logStar T + 1) + 1) * (Nat.logStar T + 1)) := by
-    nlinarith only [hdm, hml]
+    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm (T / _)]
+    omega
   have hdiv2 : (2 ^ (dLoc + 1) * C_sz_loc * (T + 1)) / (Nat.logStar T + 1) ≤
       2 ^ (dLoc + 2) * C_sz_loc * (T / (Nat.logStar T + 1) + 1) :=
     Nat.div_le_of_le_mul <|
@@ -3603,10 +3653,10 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
         (pow_succ' (T.size + 1) (dScan + 2)).symm).trans_eq' (by ring)
     have h2 : (T.size + 1) ^ (dScan + 3) ≤ (2 * C_sz_b) * T :=
       ((Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)).trans hsz_b).trans
-        (by nlinarith only [hT_ge16])
-    have hCpos : 0 < 2 * C_sz_b := by
-      have hpos : 1 ≤ C_sz_b * (T + 1) := (Nat.one_le_pow _ _ (Nat.succ_pos _)).trans hsz_b
-      nlinarith only [hpos]
+        ((Nat.mul_le_mul_left C_sz_b (by omega : T + 1 ≤ 2 * T)).trans_eq (by ring))
+    have hCpos : 0 < 2 * C_sz_b :=
+      Nat.mul_pos (by decide)
+        (Nat.pos_of_mul_pos_right ((Nat.one_le_pow _ _ (Nat.succ_pos _)).trans hsz_b))
     exact Nat.le_of_mul_le_mul_left (h1.trans h2) hCpos
   have hb_le_T : b ≤ T := (Nat.le_mul_of_pos_left b (by omega : 0 < N₀_seg + 4)).trans hNb_le_T
   have hTb_ge : N₀_seg + 4 ≤ T / b := (Nat.le_div_iff_mul_le hb_pos).mpr hNb_le_T
@@ -3621,8 +3671,9 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
     omega
   have hqb_le_2T : q * b ≤ 2 * T := by
     have h1 := Nat.mul_le_mul_right b hq_le_Tb1
+    rw [Nat.add_mul, Nat.one_mul] at h1
     have h2 := Nat.div_mul_le_self T b
-    nlinarith only [h1, h2, hb_le_T]
+    omega
   have hq_le_T : q ≤ T := by
     have h1 : T + b - 1 ≤ b * T + (b - 1) := by
       have := Nat.le_mul_of_pos_left T hb_pos
@@ -3634,7 +3685,11 @@ private lemma choose_ppst_params_arith {dScan dLoc N₀_seg N₀_ls C_sz_loc C_s
     have := (Nat.logStar_mono (Nat.lt_size_self T).le).trans (logStar_two_pow_le T.size)
     have := Nat.logStar_le_self T.size
     omega
-  have hls_le_sq : Nat.logStar T + 1 ≤ (T.size + 1) ^ 2 := by nlinarith only [hls_le_sz1, hTsz_gt]
+  have hls_le_sq : Nat.logStar T + 1 ≤ (T.size + 1) ^ 2 := by
+    rw [sq]
+    have h2 : 2 * (T.size + 1) ≤ (T.size + 1) * (T.size + 1) :=
+      Nat.mul_le_mul_right _ (by omega)
+    omega
   have hTb_div_ls : (T / b) * (T.size + 1) ^ dScan ≤ T / (Nat.logStar T + 1) :=
     (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr <|
       (((Nat.mul_le_mul_left _ hls_le_sq).trans_eq (Nat.mul_assoc _ _ _)).trans_eq
@@ -3730,10 +3785,11 @@ private lemma choose_ppst_params {k : ℕ} {State : Type}
           _ ≤ 4 * c * (2 * T) := Nat.mul_le_mul_left _ hqb_le_2T
           _ = 8 * c * T := by ring
       have hdm := Nat.div_add_mod T (Nat.logStar T + 1)
-      have hml := Nat.mod_lt T (Nat.succ_pos (Nat.logStar T))
+      have hml := Nat.mod_lt T (Nat.add_pos_right (Nat.logStar T) Nat.one_pos)
       have hTle : T ≤ (Nat.logStar T + 1) * Q := by
         dsimp only [Q]
-        nlinarith only [hdm, hml]
+        rw [Nat.mul_succ]
+        omega
       exact ((Nat.le_div_iff_mul_le (Nat.succ_pos _)).mpr h1).trans
         (Nat.div_le_of_le_mul ((Nat.mul_le_mul_left (8 * c) hTle).trans_eq
           (by rw [Nat.succ_eq_add_one]; ring)))
@@ -3742,13 +3798,16 @@ private lemma choose_ppst_params {k : ℕ} {State : Type}
         (hc1 : 8 * c1 ≤ m * (k + 2)) (hc2 : 2 * c2 ≤ m * (k + 2)) :
         x * (b + q.size + 1) ≤ (2 * m) * (k + 2) * C_loc_fac * Q + C_small := by
       have h1 := Nat.mul_le_mul hx (by omega : b + q.size + 1 ≤ 2 * b)
+      rw [Nat.add_mul] at h1
       have h2 := hq_div_b c1
       have hA : 8 * c1 * Q ≤ m * (k + 2) * C_loc_fac * Q :=
         Nat.mul_le_mul_right Q (hc1.trans (Nat.le_mul_of_pos_right _ hCf_pos))
       have hB : c2 * (2 * b) ≤ m * (k + 2) * C_loc_fac * Q :=
         ((Nat.mul_le_mul_left (2 * c2) hb_le_Tls).trans
           (Nat.mul_le_mul_right _ hc2)).trans_eq' (by ring) |>.trans_eq (by ring)
-      nlinarith only [h1, h2, hA, hB]
+      have h2m : (2 * m) * (k + 2) * C_loc_fac * Q =
+          m * (k + 2) * C_loc_fac * Q + m * (k + 2) * C_loc_fac * Q := by ring
+      omega
     change (b + q.size + 1) ^ dLoc ≤ C_loc_fac * Q at hloc_b
     refine ⟨b, q, hb_pos, hq_pos, hT_le_qb, by omega, by omega, by omega, J, hlast,
       hseg_bound _ (8 * (2 * k + 1 + 1)) 2 128 hJ_card (by omega) (by omega),
@@ -3768,8 +3827,11 @@ private lemma ppst_table_len_bound {m k Cv Cmv C_loc_fac C_small b qSize card Q 
     have ha : card * (2 * qSize + 1) ≤ 2 * (card * (b + qSize + 1)) :=
       (Nat.mul_le_mul_left _ (by omega : 2 * qSize + 1 ≤ 2 * (b + qSize + 1))).trans_eq (by ring)
     have hb : card * (2 * (Cv * (b + 1)) + 1) ≤ (2 * Cv + 2) * (card * (b + qSize + 1)) :=
-      (Nat.mul_le_mul_left _ (by nlinarith only :
-        2 * (Cv * (b + 1)) + 1 ≤ (2 * Cv + 2) * (b + qSize + 1))).trans_eq (by ring)
+      (Nat.mul_le_mul_left _ (by
+        have hcb : 2 * (Cv * (b + 1)) ≤ 2 * Cv * (b + qSize + 1) :=
+          (Nat.mul_assoc 2 Cv (b + 1)).symm.trans_le (Nat.mul_le_mul_left (2 * Cv) (by omega))
+        rw [Nat.add_mul]
+        omega : 2 * (Cv * (b + 1)) + 1 ≤ (2 * Cv + 2) * (b + qSize + 1))).trans_eq (by ring)
     have hexp : 2 * (2 * (card * (b + qSize + 1))) + (2 * Cv + 2) * (card * (b + qSize + 1)) =
         (2 * Cv + 6) * (card * (b + qSize + 1)) := by ring
     omega
@@ -3793,7 +3855,13 @@ private lemma ppst_wit_len_le_K {Ccore C_loc_fac C_small cM' C_wit K n t_div T_d
     (hT_div_le : T_div ≤ cM' * t_div + 2 * cM')
     (hcore : len ≤ C_wit * (T_div + 1)) :
     len ≤ K * (n + t_div) + K := by
-  have h1 : T_div + 1 ≤ (3 * cM' + 4) * (n + t_div + 1) := by nlinarith only [hT_div_le]
+  have h1 : T_div + 1 ≤ (3 * cM' + 4) * (n + t_div + 1) := by
+    have hmul : cM' * t_div + 2 * cM' + 1 ≤ (3 * cM' + 4) * (t_div + 1) := by
+      have hexp : (3 * cM' + 4) * (t_div + 1) =
+          3 * (cM' * t_div) + 3 * cM' + 4 * t_div + 4 := by ring
+      omega
+    exact (Nat.add_le_add_right hT_div_le 1).trans
+      (hmul.trans (Nat.mul_le_mul_left _ (by omega)))
   have hCK : C_wit * (3 * cM' + 4) ≤ K := by
     rw [hK]
     exact (Nat.mul_le_mul_right _ ((by omega :
@@ -3891,14 +3959,23 @@ private lemma ppst_runtime_bound {Ccore C_loc_fac C_small cM' C_wit K : ℕ}
   set M := (3 * cM' + 4) * Z
   set B := (64 * C_wit + 64 * C_loc_fac + 64 * C_small + 256) * M
   have hZM : Z ≤ M := Nat.le_mul_of_pos_left Z (by omega)
-  have hQM : T_div + 1 ≤ M := by dsimp only [M, Z]; nlinarith only [hT_div_le]
+  have hQM : T_div + 1 ≤ M := by
+    have h1 : T_div + 1 ≤ (3 * cM' + 4) * (t_div + 1) := by
+      have hexp : (3 * cM' + 4) * (t_div + 1) =
+          3 * (cM' * t_div) + 3 * cM' + 4 * t_div + 4 := by ring
+      omega
+    exact h1.trans (Nat.mul_le_mul_left _ (by
+      dsimp only [Z]
+      omega))
   have h1M : 1 ≤ M := (by dsimp only [Z]; omega : 1 ≤ Z).trans hZM
   have hall : n + lenU1 + lenU3 + lenW2 + lenW4 + 1 ≤ (2 * C_wit + 1) * M := by
     have h13 : lenU1 + lenU3 ≤ 2 * C_wit * M := by
       have hmul := Nat.mul_le_mul_left (2 * C_wit) hQM
-      nlinarith only [hu1, hu3, hmul]
+      have hexp : 2 * C_wit * (T_div + 1) = C_wit * (T_div + 1) + C_wit * (T_div + 1) := by ring
+      omega
+    rw [Nat.add_mul, Nat.one_mul]
     dsimp only [Z] at hZM
-    nlinarith only [h13, hZM]
+    omega
   have hlenU_M : lenU ≤ (64 * C_wit + 32) * M :=
     (hlenU.trans (Nat.mul_le_mul_left 32 hall)).trans_eq (by ring)
   have hlenIn_B : lenIn ≤ B :=
@@ -3906,9 +3983,17 @@ private lemma ppst_runtime_bound {Ccore C_loc_fac C_small cM' C_wit K : ℕ}
       (by ring : 4 * ((2 * C_wit + 1) * M) = (8 * C_wit + 4) * M)).trans
       (Nat.mul_le_mul_right M (by omega))
   have hsum_B : lenU + scan + loc ≤ B := by
-    have hsc : scan ≤ (8 + C_small) * M := by nlinarith only [hscan, hQM, h1M]
-    have hlc : loc ≤ (C_loc_fac + C_small) * M := by nlinarith only [hloc, hQM, h1M]
-    exact (by nlinarith only [hlenU_M, hsc, hlc] :
+    have hCs : C_small ≤ C_small * M := Nat.le_mul_of_pos_right _ h1M
+    have hsc : scan ≤ (8 + C_small) * M := by
+      rw [Nat.add_mul]
+      omega
+    have hlc : loc ≤ (C_loc_fac + C_small) * M := by
+      have hm := Nat.mul_le_mul_left C_loc_fac hQM
+      rw [Nat.add_mul]
+      omega
+    have hexp : (64 * C_wit + C_loc_fac + 2 * C_small + 40) * M =
+        (64 * C_wit + 32) * M + (8 + C_small) * M + (C_loc_fac + C_small) * M := by ring
+    exact (by omega :
       lenU + scan + loc ≤ (64 * C_wit + C_loc_fac + 2 * C_small + 40) * M).trans
         (Nat.mul_le_mul_right M (by omega))
   have hcore_B : tcore ≤ Ccore * B := hcore.trans (Nat.mul_le_mul_left Ccore hsum_B)
@@ -3919,7 +4004,8 @@ private lemma ppst_runtime_bound {Ccore C_loc_fac C_small cM' C_wit K : ℕ}
       ring
     exact ((Nat.mul_le_mul_right B (by omega : Ccore + 1 ≤ Ccore + 16)).trans_eq h2).trans
       (Nat.mul_le_mul_right Z (by omega))
-  nlinarith only [hlenIn_B, hcore_B, htot]
+  rw [Nat.add_mul, Nat.one_mul] at htot
+  omega
 
 private lemma scan_encSchedule_eq {k q : ℕ} (σ : Schedule k q) (u : Fin q) :
     let σFrames := (List.ofFn σ).map (encFinite (MoveVec k))
@@ -4267,10 +4353,13 @@ private theorem ppstVerifier_complete {k : ℕ} {State : Type} [Finite State] [D
     have h1 := Nat.div_le_div_left (a := T)
       (Nat.add_le_add_right (Nat.logStar_mono htn_le) 1) (Nat.succ_pos _)
     have hdm := Nat.div_add_mod (t n) (Nat.logStar (t n) + 1)
-    have hml := Nat.mod_lt (t n) (Nat.succ_pos (Nat.logStar (t n)))
+    have hml := Nat.mod_lt (t n) (Nat.add_pos_right (Nat.logStar (t n)) Nat.one_pos)
     have h2 : T ≤ (cM' * (t n / (Nat.logStar (t n) + 1)) + 2 * cM') * (Nat.logStar (t n) + 1) := by
       dsimp only [T]
-      nlinarith only [hdm, hml]
+      have ht_le : t n + 1 ≤ (t n / (Nat.logStar (t n) + 1) + 2) * (Nat.logStar (t n) + 1) := by
+        rw [Nat.add_mul, Nat.mul_comm (t n / _)]
+        omega
+      exact (Nat.mul_le_mul_left cM' ht_le).trans_eq (by ring)
     exact h1.trans (Nat.div_le_of_le_mul (by rw [mul_comm]; exact h2))
   have hidx_enc_len (S : Finset (Fin q)) :
       (encList encNat (S.toList.map Fin.val)).length ≤ #S * (2 * q.size + 1) := by
