@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
@@ -21,6 +22,8 @@ witnesses or nonuniform advice through deterministic reductions.
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded_length_prod`: map two
   polynomially bounded input families through a polynomial-time function.
+* `Turing.MultiTapeTM.ComputableInPolyTime.polynomiallyBounded_length_unary`: a sequence
+  computable in polynomial time from `1ⁿ` has polynomially bounded encoded length.
 -/
 
 public section
@@ -41,5 +44,12 @@ theorem polynomiallyBounded_length_prod {α β : Type u} {γ : Type*} {encA : α
     PolynomiallyBounded fun n => (encC (g (a n, b n))).length := by
   have hin : PolyBounded id fun n => (encProd encA encB (a n, b n)).length := by growth_poly
   exact (hg.polyBounded_length.comp hin).polynomiallyBounded
+
+/-- A sequence computable in polynomial time from `1ⁿ` has polynomially bounded encoded length. -/
+theorem polynomiallyBounded_length_unary {α : Type*} {enc : α ↪ List Bool}
+    {f : ℕ → α} (h : ComputableInPolyTime f encUnary enc) :
+    PolynomiallyBounded fun n => (enc (f n)).length :=
+  PolyBounded.polynomiallyBounded
+    (by simpa [encUnary_apply] using h.polyBounded_length : PolyBounded (fun n : ℕ => n) _)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

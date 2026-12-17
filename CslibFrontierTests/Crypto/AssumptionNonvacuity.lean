@@ -23,10 +23,13 @@ import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSAUnitInversion
 import CslibFrontier.Crypto.Computational.StrongRSA
 import CslibFrontier.Crypto.Computational.WeakPRF
+import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 
 /-!
@@ -68,6 +71,10 @@ pseudorandom generators, hard-core predicates and zero-knowledge assumptions are
 * **Strong RSA.** For a fixed modulus `N` and a fixed unit base `g`, `StrongRSA` fails for
   `fun _ => PMF.pure ⟨N, g⟩`: Euler's theorem gives the order multiple `φ(N)`, and the adversary
   of `not_strongRSA_of_orderMultiple` wins with probability `1`.
+* **Oblivious-KEM Base-OT assumptions.** A family whose honest public key is `[true]` while its
+  oblivious public key is `[false]` fails `ObliviousKEMFamily.ObliviousPkInd` with advantage `1`,
+  and well-formed `(n + 1)`-bit families whose encapsulated key equals either the oblivious seed
+  or the ciphertext fail `ObliviousKEMFamily.ObliviousEncapsInd` with advantage `1 / 2`.
 -/
 
 namespace CslibFrontierTests.Crypto.AssumptionNonvacuity
@@ -760,5 +767,163 @@ hiding implies computational hiding. -/
 theorem not_statisticalHiding_plaintextCommitment :
     ¬ plaintextCommitment.StatisticalHiding (fun _ => PMF.pure ()) :=
   fun h => not_computationalHiding_plaintextCommitment h.computationalHiding
+
+section ObliviousKEMNonvacuity
+
+open Cslib.Crypto.Protocols.OT
+
+/-- An `ObliviousKEMFamily` whose real public keys are `[true]` while oblivious public keys are
+`[false]`, with exact decapsulation (`failProb = 0`). -/
+noncomputable def constPkObliviousKEM : ObliviousKEMFamily where
+  seedLen n := n + 1
+  msgLen n := n + 1
+  keyGen _ := pure ([true], [])
+  encaps n _ := do
+    let k ← BitString.sampleList (n + 1)
+    return (k, k)
+  decaps _ _ ct := some ct
+  obliviousPk _ _ := [false]
+  failProb _ := 0
+  decapsCorrect n := by
+    simp only [ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff,
+      Set.disjoint_left, Set.mem_ofPred_eq, not_not]
+    intro p hp
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
+    obtain ⟨_, _, rfl⟩ := hp
+    rfl
+
+/-- **`ObliviousKEMFamily.ObliviousPkInd` fails for `constPkObliviousKEM`**: reading the first
+public-key bit achieves advantage `1` at every security parameter. -/
+theorem not_obliviousPkInd_constPk : ¬ constPkObliviousKEM.ObliviousPkInd := by
+  intro hpk
+  let D : ℕ → List Bool → ProbComp Bool := fun _ pk => pure (pk.getD 0 false)
+  have hD : IsPPT encBool D := by
+    dsimp only [D]
+    realize_ppt
+  refine not_negligible_const one_ne_zero (negligible_of_le (hpk D hD) fun n => ?_)
+  have hAdv : Game.advantage (constPkObliviousKEM.obliviousPkRealGame D n)
+      (constPkObliviousKEM.obliviousPkRandGame D n) = 1 := by
+    simp [ObliviousKEMFamily.obliviousPkRealGame, ObliviousKEMFamily.obliviousPkRandGame,
+      constPkObliviousKEM, D, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const,
+      Game.succProbability]
+  exact hAdv.ge
+
+private theorem eval_sampleList_succ_eq_bit (n : ℕ) (b : Bool) :
+    ProbComp.eval (BitString.sampleList (n + 1) >>= fun u => pure (b == u.getD 0 false)) =
+      PMF.uniformOfFintype Bool := by
+  have hmap :
+      ProbComp.eval (BitString.sampleList (n + 1) >>= fun u => pure (b == u.getD 0 false)) =
+        (PMF.uniformOfFintype Bool).map (fun bit => b == bit) := by
+    simp [BitString.sampleList, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
+  rw [hmap]
+  ext x
+  cases b <;> cases x <;> simp [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply]
+
+private theorem advantage_pure_true_uniformBool_ne_zero :
+    Game.advantage (PMF.pure true) (PMF.uniformOfFintype Bool) ≠ 0 := by
+  have h1 : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  have h2 : Game.succProbability (PMF.uniformOfFintype Bool) = 2⁻¹ := by
+    simp [Game.succProbability, PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
+  rw [Game.advantage, h1, h2]
+  norm_num
+
+/-- A well-formed `(n + 1)`-bit `ObliviousKEMFamily` whose honest keys and oblivious keys have
+identical uniform distributions (`obliviousPk n s = s`) and whose encapsulation outputs an empty
+ciphertext `[]` alongside the `msgLen n`-bit key `pk` (`failProb = 0`), leaking the key via the
+oblivious sampling seed `s`. -/
+noncomputable def seedLeakingObliviousKEM : ObliviousKEMFamily where
+  seedLen n := n + 1
+  msgLen n := n + 1
+  keyGen n := do
+    let s ← BitString.sampleList (n + 1)
+    return (s, s)
+  encaps _ pk := pure ([], pk)
+  decaps _ sk _ := some sk
+  obliviousPk _ s := s
+  failProb _ := 0
+  decapsCorrect n := by
+    simp only [ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff,
+      Set.disjoint_left, Set.mem_ofPred_eq, not_not]
+    intro p hp
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
+    obtain ⟨_, _, rfl⟩ := hp
+    rfl
+
+/-- **`ObliviousKEMFamily.ObliviousEncapsInd` fails for `seedLeakingObliviousKEM`**: every
+encapsulated key has exact length `msgLen n = n + 1` and `ct = []`, yet comparing bit `0` of
+`c.seed` and `c.key` achieves advantage `1 / 2` at every security parameter. -/
+theorem not_obliviousEncapsInd_seedLeaking : ¬ seedLeakingObliviousKEM.ObliviousEncapsInd := by
+  intro henc
+  let A : ℕ → ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) → ProbComp Bool :=
+    fun _ c => pure (c.seed.getD 0 false == c.key.getD 0 false)
+  have hA : IsPPTOn encWordObliviousEncapsInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]
+    realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (henc A hA) fun n => ?_)
+  have hReal : seedLeakingObliviousKEM.obliviousEncapsRealGame A n = PMF.pure true := by
+    simp [ObliviousKEMFamily.obliviousEncapsRealGame, seedLeakingObliviousKEM, A, pmf_norm,
+      PMF.map, Function.comp_def, PMF.bind_const]
+  have hRand :
+      seedLeakingObliviousKEM.obliviousEncapsRandGame A n = PMF.uniformOfFintype Bool := by
+    have hstep : seedLeakingObliviousKEM.obliviousEncapsRandGame A n =
+        (BitString.sampleList (n + 1)).eval.bind fun s =>
+          ProbComp.eval (BitString.sampleList (n + 1) >>= fun u =>
+            pure (s.getD 0 false == u.getD 0 false)) := by
+      simp [ObliviousKEMFamily.obliviousEncapsRandGame, seedLeakingObliviousKEM, A, pmf_norm]
+    rw [hstep]
+    simp_rw [eval_sampleList_succ_eq_bit]
+    exact PMF.bind_const _ _
+  rw [hReal, hRand]
+
+/-- A well-formed `(n + 1)`-bit `ObliviousKEMFamily` whose encapsulation outputs `(k, k)` for a
+fresh uniform `msgLen n`-bit key `k` (`failProb = 0`), leaking the key via the ciphertext `ct`. -/
+noncomputable def ctLeakingObliviousKEM : ObliviousKEMFamily where
+  seedLen n := n + 1
+  msgLen n := n + 1
+  keyGen _ := pure ([], [])
+  encaps n _ := do
+    let k ← BitString.sampleList (n + 1)
+    return (k, k)
+  decaps _ _ ct := some ct
+  obliviousPk _ _ := []
+  failProb _ := 0
+  decapsCorrect n := by
+    simp only [ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff,
+      Set.disjoint_left, Set.mem_ofPred_eq, not_not]
+    intro p hp
+    simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hp
+    obtain ⟨_, _, rfl⟩ := hp
+    rfl
+
+/-- **`ObliviousKEMFamily.ObliviousEncapsInd` fails for `ctLeakingObliviousKEM`**: every
+encapsulated key has exact length `msgLen n = n + 1`, yet comparing bit `0` of `c.ct` and `c.key`
+achieves advantage `1 / 2` at every security parameter. -/
+theorem not_obliviousEncapsInd_ctLeaking : ¬ ctLeakingObliviousKEM.ObliviousEncapsInd := by
+  intro henc
+  let A : ℕ → ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool) → ProbComp Bool :=
+    fun _ c => pure (c.ct.getD 0 false == c.key.getD 0 false)
+  have hA : IsPPTOn encWordObliviousEncapsInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]
+    realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (henc A hA) fun n => ?_)
+  have hReal : ctLeakingObliviousKEM.obliviousEncapsRealGame A n = PMF.pure true := by
+    simp [ObliviousKEMFamily.obliviousEncapsRealGame, ctLeakingObliviousKEM, A, pmf_norm,
+      PMF.map, Function.comp_def, PMF.bind_const]
+  have hRand :
+      ctLeakingObliviousKEM.obliviousEncapsRandGame A n = PMF.uniformOfFintype Bool := by
+    have hstep : ctLeakingObliviousKEM.obliviousEncapsRandGame A n =
+        (BitString.sampleList (n + 1)).eval.bind fun k =>
+          ProbComp.eval (BitString.sampleList (n + 1) >>= fun u =>
+            pure (k.getD 0 false == u.getD 0 false)) := by
+      simp [ObliviousKEMFamily.obliviousEncapsRandGame, ctLeakingObliviousKEM, A, pmf_norm,
+        PMF.bind_const]
+    rw [hstep]
+    simp_rw [eval_sampleList_succ_eq_bit]
+    exact PMF.bind_const _ _
+  rw [hReal, hRand]
+
+end ObliviousKEMNonvacuity
 
 end CslibFrontierTests.Crypto.AssumptionNonvacuity

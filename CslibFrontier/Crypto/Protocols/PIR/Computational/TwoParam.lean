@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 
 /-!
 # Two-Parameter Single-Server cPIR
@@ -204,16 +205,11 @@ theorem IsChosenIndexPrivate.isCompPrivate {P : SingleServerCPIRTwoParam β}
     (h : P.IsChosenIndexPrivate) : P.IsCompPrivate :=
   fun N hN => (h N hN).isCompPrivate
 
-private theorem polynomiallyBounded_of_unary_polyTime {N : ℕ → ℕ}
-    (hN : ComputableInPolyTime N encUnary encUnary) : PolynomiallyBounded N :=
-  PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using hN.polyBounded_length :
-    PolyBounded (fun κ : ℕ => κ) N)
-
 /-- Nonuniform privacy implies uniform query privacy, across polynomial-time schedules: every
 unary polynomial-time schedule is polynomially bounded. -/
 theorem IsNonuniformPrivate.isCompPrivate {P : SingleServerCPIRTwoParam β}
     (h : P.IsNonuniformPrivate) : P.IsCompPrivate :=
-  fun N hN => (h N (polynomiallyBounded_of_unary_polyTime hN)).isCompPrivate
+  fun N hN => (h N hN.polynomiallyBounded).isCompPrivate
 
 /-- Whole-database download as a two-parameter protocol: an empty query, the database as the
 answer, and the requested bit read off it. -/

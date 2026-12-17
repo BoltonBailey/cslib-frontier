@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Nonuniform
 public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -98,20 +99,13 @@ index-leaking families. -/
         | some _, some a₁ => ProbComp.eval (P.serverQuery n a₁)
         | _, _ => PMF.pure [])
 
-/-- A sequence computable in polynomial time from `1ⁿ` has polynomially bounded encodings. -/
-private theorem polynomiallyBounded_length_of_polyTime {α : Type} {enc : α ↪ List Bool}
-    {f : ℕ → α} (h : ComputableInPolyTime f encUnary enc) :
-    PolynomiallyBounded (fun n => (enc (f n)).length) :=
-  PolyBounded.polynomiallyBounded (by simpa [encUnary_apply] using h.polyBounded_length :
-    PolyBounded (fun n : ℕ => n) _)
-
 /-- Nonuniform privacy implies uniform privacy along polynomial-time index sequences: such
 sequences have polynomially bounded encodings, and a uniform distinguisher ignores empty advice. -/
 theorem IsNonuniformPrivate.isCompPrivate {P : SingleServerCPIRFamily ι β}
     {encIdx : ∀ n, ι n ↪ List Bool} (h : P.IsNonuniformPrivate encIdx) :
     P.IsCompPrivate encIdx := fun i₀ i₁ h₀ h₁ =>
-  (h i₀ i₁ (polynomiallyBounded_length_of_polyTime h₀)
-    (polynomiallyBounded_length_of_polyTime h₁)).computationallyIndistinguishable
+  (h i₀ i₁ h₀.polynomiallyBounded_length_unary
+    h₁.polynomiallyBounded_length_unary).computationallyIndistinguishable
 
 /-! ### Nonuniform IND-CPA implies nonuniform privacy -/
 
