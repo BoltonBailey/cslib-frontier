@@ -9837,6 +9837,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SquarefreeMoments
 public import CslibFrontier.Foundations.BooleanAnalysis.MargulisRusso
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.DyadicCost
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.StateCount
+public import CslibFrontier.Languages.Electrical.RegulatorHeadroom
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.ScanLoopInv
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Forms
