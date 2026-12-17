@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiscreteLog.Extract -- shake: keep
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Languages.Probabilistic.Forking -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.IID.Event
@@ -569,13 +570,7 @@ private theorem lookup_lsagInsertFreshTable (entries table : List (List Bool × 
     cases hlu : table.lookup k with
     | some _ => exact ih table
     | none =>
-      have heq : (fun y => (((k, v) :: table).lookup y)) =
-          Function.update (fun y => table.lookup y) k (some v) := by
-        funext y
-        by_cases hy : y = k
-        · subst hy; simp
-        · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
-      simpa only [heq] using ih ((k, v) :: table)
+      simpa only [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate] using ih ((k, v) :: table)
 
 /-! #### Ideal signing statistical closeness (`lsagSignWord` vs `lsagSignIdeal`) -/
 
@@ -603,10 +598,7 @@ private theorem lsagHashStep_toFunc (m : ℕ) (x : List Bool)
     refine congrArg (PMF.map · (PMF.uniformOfFintype (BitString m))) (funext fun c => ?_)
     simp only [Function.comp_apply, Prod.map, id_eq]
     congr 1
-    funext y
-    by_cases hy : y = x
-    · subst hy; simp
-    · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
+    exact Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate x (List.ofFn c) table
 
 /-- Replacing `lsagSignSampleCoins n d k` by exact uniform `(u, sVec)` modulo `F.order d` incurs
 statistical distance at most `(k + 1) / 2 ^ n`. -/
@@ -2155,13 +2147,7 @@ private theorem isBoundedCache_lsagHashStep {m b : ℕ} {x : List Bool}
     rw [hlu, PMF.mem_support_map_iff] at hmem
     rcases hmem with ⟨c, _, hcEq⟩
     cases hcEq
-    have heq : (fun y => (((x, List.ofFn c) :: table).lookup y)) =
-        Function.update (fun y => table.lookup y) x (some (List.ofFn c)) := by
-      funext y
-      by_cases hy : y = x
-      · subst hy; simp
-      · simp [List.lookup_cons, beq_false_of_ne hy, Function.update_of_ne hy]
-    rw [heq]
+    rw [Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]
     exact isBoundedCache_update hc x (List.ofFn c)
 
 private theorem isQueryBounded_iterate {α Query : Type} {spec : Query → Type} {k : ℕ}

@@ -31,6 +31,8 @@ decoded state. This construction is used by the coin-tossing and receiver-output
   network computation over a finite-reply port to `IsOraclePPTOn`.
 * `Cslib.Crypto.Protocols.UC.wordStep_pure_of_narrow_isPPT`: strict-PPT certificate for a pure
   finite-state word step that reads its query through a finite polynomial-time tag.
+* `Cslib.Crypto.Protocols.UC.IdealFunctionality.wordStep_isPPTOn`: strict-PPT certificate for a
+  deterministic `IdealFunctionality.wordStep` computable in polynomial time under total decoders.
 -/
 
 public section
@@ -155,5 +157,25 @@ theorem wordStep_pure_of_narrow_isPPT {Q R S QT : Type}
   rw [map_pure, ProbComp.eval_pure]
   conv_rhs => rw [heq]
   rfl
+
+/-- Lifting a deterministic transition `stepFn` computable in polynomial time under `port` and
+`decSt` yields a uniform strict-PPT `IdealFunctionality.wordStep`. -/
+theorem IdealFunctionality.wordStep_isPPTOn {Q R S : Type} {port : WordPort Q R}
+    {encSt : S ↪ List Bool} (decSt : Decoder encSt)
+    (stepFn : Q × S → R × S) (step : Q → StateT S ProbComp R)
+    (hEq : ∀ q s, (step q).run s = pure (stepFn (q, s)))
+    (hPoly : ComputableInPolyTime stepFn (encProd port.query encSt) (encProd port.reply encSt)) :
+    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
+      (IdealFunctionality.wordStep port (WordCodec.ofDecoder decSt) step) := by
+  have hW : ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        (fun r : R × S => (port.reply r.1, encSt r.2))
+          (stepFn (port.queryDecoder.decode p.1, decSt.decode p.2)))
+      (encProd encBits encBits) (encProd encBits encBits) :=
+    (hPoly.comp ((port.queryDecoder.computableInPolyTime.comp (.fst encBits encBits)).prod
+      (decSt.computableInPolyTime.comp (.snd encBits encBits)))).of_enc_eq fun _ => rfl
+  exact hW.isPPTOn.congr fun _ => by
+    dsimp only [IdealFunctionality.wordStep]
+    rw [hEq, map_pure]
 
 end Cslib.Crypto.Protocols.UC

@@ -45,6 +45,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Port
 public import CslibFrontier.Foundations.Analysis.Brouwer
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Weight
 public import CslibFrontier.Computability.Complexity.Problems.SPACETM
+public import CslibFrontier.Foundations.Data.List.LookupUpdate
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 public import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
@@ -6303,6 +6304,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWDesign
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 public import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 public import CslibFrontier.Computability.Kolmogorov.Partrec
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 public import CslibFrontier.Computability.LogSpaceDerandomization.SamplerPrefix
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
@@ -8381,6 +8383,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Trac
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankelWitnessTail
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.DirectedTalagrand
 public import CslibFrontier.Computability.PCP.BinaryAffineReedSolomon
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Foundations.Data.List.Append
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.BinomialRandomGraph

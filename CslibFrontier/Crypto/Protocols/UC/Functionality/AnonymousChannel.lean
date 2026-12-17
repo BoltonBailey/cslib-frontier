@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -870,15 +871,6 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
         (encProd encBits encBits) (encAnonPartyCall n) := by
       realize_ppt
     exact (hstepIn.comp hpack).of_enc_eq fun _ => rfl
-  have hwordBack : ComputableInPolyTime
-      (fun p : List Bool × List Bool =>
-        let r := fanonOnBackdoor (anonBackPort.queryDecoder.decode p.1)
-          ((anonStateDecoder n).decode p.2)
-        (anonBackPort.reply r.1, encAnonState n r.2))
-      (encProd encBits encBits) (encProd encBits encBits) :=
-    ((computable_fanonOnBackdoor n).comp ((anonBackPort.queryDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.fst _ _)).prod ((anonStateDecoder n).computableInPolyTime.comp
-        (ComputableInPolyTime.snd _ _)))).of_enc_eq fun _ => rfl
   refine ⟨{
     stateCodec := anonStateCodec n
     init := (by realize_ppt : ComputableInPolyTime
@@ -889,9 +881,9 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
     onInput := hwordIn.isPPTOn.congr fun _ => by
       simp only [IdealFunctionality.wordStep, fanon, StateT.run, ProbComp.eval_map,
         ProbComp.eval_pure, PMF.pure_map]; rfl
-    onBackdoor := hwordBack.isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, fanon, StateT.run, ProbComp.eval_map,
-        ProbComp.eval_pure, PMF.pure_map]; rfl
+    onBackdoor := IdealFunctionality.wordStep_isPPTOn (anonStateDecoder n)
+      (fun p : AnonBackQ × AnonState n => fanonOnBackdoor p.1 p.2)
+      (fanon n reqDom repDom).onBackdoor (fun _ _ => rfl) (computable_fanonOnBackdoor n)
     normalize := (anonStateDecoder n).computableInPolyTime.encoding_comp
     growth := fun req => 4 * req.length + 4 * n + 20
     growth_poly := PolyBounded.of_forall_le (4 * n + 24) 1 fun w => by
