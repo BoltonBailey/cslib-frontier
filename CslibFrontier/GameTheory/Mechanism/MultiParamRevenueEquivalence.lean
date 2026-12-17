@@ -867,7 +867,7 @@ theorem interimPayment_sub_eq_of_isTruthful {D₁ D₂ : BayesianMechanism ι T 
       SingleParameter.IsTruthfulOn X
         (fun s => D.interimPayment (fun _ => id) i (γ s) - A₀ s) (Icc 0 1) := by
     intro D hpr hv ho hU hP hT r hr s hs
-    have hbic := (D.toBayesianGame.isBayesNash_iff (fun _ => id)).1 hT i (γ r) (γ s)
+    have hbic := (D.toBayesianGame.interimOptimal_iff (fun _ => id)).1 hT i (γ r) (γ s)
     simp only [id_eq] at hbic
     have hU_rs : Integrable
         (fun t => D.toBayesianGame.utility i (γ r)
@@ -909,10 +909,10 @@ theorem interimPayment_eq_of_implementsInBayesNash
     (hout : ∀ t : ∀ i, T i, M₁.outcome (fun j => s₁ j (t j)) = M₂.outcome (fun j => s₂ j (t j)))
     (hintU₁ : M₁.toBayesianGame.HasIntegrableUtility s₁)
     (hintP₁ : M₁.HasIntegrableInterimPayment s₁)
-    (hs₁ : M₁.toBayesianGame.IsBayesNash s₁)
+    (hs₁ : M₁.toBayesianGame.InterimOptimal s₁)
     (hintU₂ : M₂.toBayesianGame.HasIntegrableUtility s₂)
     (hintP₂ : M₂.HasIntegrableInterimPayment s₂)
-    (hs₂ : M₂.toBayesianGame.IsBayesNash s₂)
+    (hs₂ : M₂.toBayesianGame.InterimOptimal s₂)
     {i : ι} (hconv : Convex ℝ (Set.range (M₁.valuation i)))
     {t₀ : T i} (hmatch : M₁.interimPayment s₁ i (s₁ i t₀) = M₂.interimPayment s₂ i (s₂ i t₀))
     (t : T i) :
@@ -951,10 +951,10 @@ theorem integral_payment_eq_of_implementsInBayesNash
     (hout : ∀ t : ∀ i, T i, M₁.outcome (fun j => s₁ j (t j)) = M₂.outcome (fun j => s₂ j (t j)))
     (hintU₁ : M₁.toBayesianGame.HasIntegrableUtility s₁)
     (hintP₁ : M₁.HasIntegrableInterimPayment s₁)
-    (hs₁ : M₁.toBayesianGame.IsBayesNash s₁)
+    (hs₁ : M₁.toBayesianGame.InterimOptimal s₁)
     (hintU₂ : M₂.toBayesianGame.HasIntegrableUtility s₂)
     (hintP₂ : M₂.HasIntegrableInterimPayment s₂)
-    (hs₂ : M₂.toBayesianGame.IsBayesNash s₂)
+    (hs₂ : M₂.toBayesianGame.InterimOptimal s₂)
     {i : ι} (hconv : Convex ℝ (Set.range (M₁.valuation i)))
     {t₀ : T i} (hmatch : M₁.interimPayment s₁ i (s₁ i t₀) = M₂.interimPayment s₂ i (s₂ i t₀))
     (hp₁ : Integrable (fun t => M₁.payment (fun j => s₁ j (t j)) i) (Measure.pi M₁.prior))
@@ -980,10 +980,10 @@ theorem integral_sum_payment_eq_of_implementsInBayesNash
     (hout : ∀ t : ∀ i, T i, M₁.outcome (fun j => s₁ j (t j)) = M₂.outcome (fun j => s₂ j (t j)))
     (hintU₁ : M₁.toBayesianGame.HasIntegrableUtility s₁)
     (hintP₁ : M₁.HasIntegrableInterimPayment s₁)
-    (hs₁ : M₁.toBayesianGame.IsBayesNash s₁)
+    (hs₁ : M₁.toBayesianGame.InterimOptimal s₁)
     (hintU₂ : M₂.toBayesianGame.HasIntegrableUtility s₂)
     (hintP₂ : M₂.HasIntegrableInterimPayment s₂)
-    (hs₂ : M₂.toBayesianGame.IsBayesNash s₂)
+    (hs₂ : M₂.toBayesianGame.InterimOptimal s₂)
     (hconv : ∀ i, Convex ℝ (Set.range (M₁.valuation i)))
     (hmatch : ∀ i, ∃ t₀ : T i, M₁.interimPayment s₁ i (s₁ i t₀) = M₂.interimPayment s₂ i (s₂ i t₀))
     (hp₁ : ∀ i, Integrable (fun t => M₁.payment (fun j => s₁ j (t j)) i) (Measure.pi M₁.prior))
@@ -1017,7 +1017,7 @@ private theorem publicProjectVCGBayesian_isTruthful {C : ℝ} {prior : ∀ i, Me
     (hintU : (publicProjectVCGBayesian C prior θ f).toBayesianGame.HasIntegrableUtility
       (fun _ => id)) :
     (publicProjectVCGBayesian C prior θ f).IsTruthful := by
-  apply BayesianGame.isBayesNash_of_isExPostNash
+  apply BayesianGame.interimOptimal_of_isExPostNash
   · intro i t ti'
     have hopt := heff t (f (Function.update t i ti'))
     have hsum : ∑ j ∈ Finset.univ.erase i, θ j (Function.update t i ti' j) =
@@ -1075,7 +1075,7 @@ theorem publicProject_interimPayment_le_vcg {C : ℝ} {θ : ∀ i, T i → ℝ}
           (if M.outcome (fun j => s j (t j)) then C else 0))
     (hintU : M.toBayesianGame.HasIntegrableUtility s)
     (hintP : M.HasIntegrableInterimPayment s)
-    (hs : M.toBayesianGame.IsBayesNash s)
+    (hs : M.toBayesianGame.InterimOptimal s)
     (hintU_vcg : (publicProjectVCGBayesian C M.prior θ
       (fun t => M.outcome fun j => s j (t j))).toBayesianGame.HasIntegrableUtility (fun _ => id))
     (hintP_vcg : (publicProjectVCGBayesian C M.prior θ
@@ -1141,7 +1141,7 @@ theorem publicProject_expected_revenue_le_vcg {C : ℝ} {θ : ∀ i, T i → ℝ
           (if M.outcome (fun j => s j (t j)) then C else 0))
     (hintU : M.toBayesianGame.HasIntegrableUtility s)
     (hintP : M.HasIntegrableInterimPayment s)
-    (hs : M.toBayesianGame.IsBayesNash s)
+    (hs : M.toBayesianGame.InterimOptimal s)
     (hintU_vcg : (publicProjectVCGBayesian C M.prior θ
       (fun t => M.outcome fun j => s j (t j))).toBayesianGame.HasIntegrableUtility (fun _ => id))
     (hintP_vcg : (publicProjectVCGBayesian C M.prior θ

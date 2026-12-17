@@ -37,15 +37,18 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   `z ≥ 0`, inside or outside the range of its strategy.
 * **Integrability.** The interim rules are Bochner integrals, which are `0` when the integrand is
   not integrable. The characterization below is purely about the interim rules and needs no
-  integrability; the revenue formulas assume integrable payments and measurable, bounded
+  integrability; `IsBayesNash` certifies all deviations. Revenue formulas assume integrable
+  payments and measurable, bounded
   allocations, as in `CslibFrontier.GameTheory.Mechanism.Revenue`.
 
 ## Main definitions
 
 * `SingleParameter.Mechanism.interimAllocation`, `SingleParameter.Mechanism.interimPayment`: the
   interim rules `x̃ᵢ(z)`, `p̃ᵢ(z)` at bid `z`.
-* `SingleParameter.Mechanism.IsBayesNash M μ h β`: `β` is a Bayes–Nash equilibrium
-  ([Hartline2021], Definition 2.3.2).
+* `SingleParameter.Mechanism.InterimOptimal` compares the raw interim rules.
+* `SingleParameter.Mechanism.IsBayesNash` requires probability priors on the stated supports
+  and integrable allocations and payments at every legal deviation ([Hartline2021],
+  Definition 2.3.2).
 
 ## Main results
 
@@ -54,30 +57,33 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   if and only if `X` is monotone and `P(v) = P(0) + v X(v) − ∫₀ᵛ X` (monotonicity is
   `SingleParameter.IsTruthfulOn.monotoneOn`). This specializes the general interval
   characterization in `CslibFrontier.GameTheory.Mechanism.Myerson` to `[0, h]`.
-* `SingleParameter.Mechanism.IsBayesNash.monotoneOn`,
-  `SingleParameter.Mechanism.IsBayesNash.interimPayment_eq`: **characterization of Bayes–Nash
-  equilibrium** ([Hartline2021], Theorem 2.5.1, "only if"): each interim allocation rule
+* `SingleParameter.Mechanism.InterimOptimal.monotoneOn`,
+  `SingleParameter.Mechanism.InterimOptimal.interimPayment_eq`: **interim optimality**
+  ([Hartline2021], Theorem 2.5.1, "only if"): each interim allocation rule
   `xᵢ` is monotone on `[0, hᵢ]` and `pᵢ(v) = pᵢ(0) + v xᵢ(v) − ∫₀ᵛ xᵢ`.
-* `SingleParameter.Mechanism.isBayesNash_iff`: the converse (Theorem 2.5.1, "if"). Hartline assumes
+* `SingleParameter.Mechanism.interimOptimal_iff`: the converse (Theorem 2.5.1, "if"). Hartline
+  assumes
   the strategies are onto the bid space; we assume instead that every legal bid is weakly
   dominated, for each type, by the bid of some type in the support. Onto strategies satisfy this
   with equality, and it also covers strategies that are not onto, such as the first-price
   equilibrium (compare [Hartline2021], Example 2.8.1 (v)(b)).
-* `SingleParameter.Mechanism.IsDSIC.isBayesNash_id`: in every DSIC mechanism, under any product
+* `SingleParameter.Mechanism.IsDSIC.interimOptimal_id`: in every DSIC mechanism, under any product
   prior supported on `[0, ∞)` for which the interim allocation and payment integrands are
-  integrable, truthful bidding `fun _ v => v` is a Bayes–Nash equilibrium.
-* `SingleParameter.Mechanism.IsBayesNash.integral_payment_eq_integral_interimAllocation`,
-  `SingleParameter.Mechanism.IsBayesNash.integral_sum_payment_eq`: in a Bayes–Nash equilibrium
+  integrable, truthful bidding satisfies the interim inequalities.
+* `SingleParameter.Mechanism.IsDSIC.isBayesNash_id`: with probability priors supported on
+  `[0, hᵢ]` and integrability for every legal deviation, truthfulness is a Bayes–Nash equilibrium.
+* `SingleParameter.Mechanism.InterimOptimal.integral_payment_eq_integral_interimAllocation`,
+  `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq`: under interim optimality
   bidder `i`'s expected payment is `pᵢ(0) + E[φᵢ(vᵢ) xᵢ(vᵢ)]` for its interim allocation rule `xᵢ`,
   and the expected revenue is `∑ᵢ pᵢ(0) + E[∑ᵢ φᵢ(vᵢ) xᵢ(β(v))]`, where `φᵢ` is the virtual
   valuation ([Myerson1981]; the Bayes–Nash form of [Roughgarden2013CS364A], Lecture 5, eq. (6)).
-* `SingleParameter.Mechanism.IsBayesNash.integral_sum_payment_eq_of_interimAllocation_ae_eq`:
+* `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq_of_interimAllocation_ae_eq`:
   **revenue equivalence** ([Hartline2021], Corollary 2.7.1): two Bayes–Nash equilibria, of possibly
   different mechanisms, with almost everywhere equal interim allocation rules and equal payments
   of the zero types have the same expected revenue.
-  `SingleParameter.Mechanism.IsBayesNash.integral_sum_payment_eq_of_allocation_ae_eq` is the ex
+  `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq_of_allocation_ae_eq` is the ex
   post form, assuming almost surely equal ex post allocations.
-* `SingleParameter.Mechanism.IsBayesNash.interimPayment_eq_of_interimAllocation_eq`: the interim
+* `SingleParameter.Mechanism.InterimOptimal.interimPayment_eq_of_interimAllocation_eq`: the interim
   form, bidder by bidder (§2.7: "each agent has the same expected payment").
 
 The first-price auction, whose uniform equilibrium is a client of this API, is in
@@ -154,18 +160,10 @@ payment of `i` when it bids `z` and every other bidder `j` bids `β j (v j)` wit
     (i : ι) (z : ℝ) : ℝ :=
   ∫ v, M.payment (Function.update (fun j => β j (v j)) i z) i ∂Measure.pi μ
 
-/-- The strategy profile `β` is a **Bayes–Nash equilibrium** of `M` for the independent prior
-`μ` with supports `[0, h i]` ([Hartline2021], Definition 2.3.2, for independent
-single-dimensional games and stated through the interim rules of §2.4). For every bidder `i` and
-every type `v ∈ [0, h i]`: the prescribed bid `β i v` is legal (nonnegative), and no legal bid
-`z ≥ 0` gives `v` a higher interim utility `v x̃ᵢ(z) − p̃ᵢ(z)`. Deviations to bids outside the range
-of `β i` are allowed.
-
-The definition does not itself tie `h i` to `μ i`: `h i` is meant to be the support bound of `μ i`,
-and the `μ i` are meant to be probability measures, as the revenue results assume
-(`HasValueDensity`). Otherwise the condition can be vacuous: if `h i < 0` it constrains no type of
-`i`, and if `μ j = 0` for some `j` all interim rules are `0`. -/
-@[expose] def IsBayesNash (M : Mechanism ι) (μ : ι → Measure ℝ) (h : ι → ℝ) (β : ι → ℝ → ℝ) :
+/-- The interim inequalities alone. At every type in the announced interval the prescribed bid
+is legal and dominates every nonnegative bid. Without integrability a nonintegrable deviation
+can have integral zero. Use `IsBayesNash` for the probabilistic interpretation. -/
+@[expose] def InterimOptimal (M : Mechanism ι) (μ : ι → Measure ℝ) (h : ι → ℝ) (β : ι → ℝ → ℝ) :
     Prop :=
   ∀ i, ∀ v ∈ Icc 0 (h i), 0 ≤ β i v ∧ ∀ z, 0 ≤ z →
     v * M.interimAllocation μ β i z - M.interimPayment μ β i z ≤
@@ -173,38 +171,56 @@ and the `μ i` are meant to be probability measures, as the revenue results assu
 
 variable {M : Mechanism ι} {μ : ι → Measure ℝ} {h : ι → ℝ} {β : ι → ℝ → ℝ}
 
-theorem IsBayesNash.nonneg (hM : M.IsBayesNash μ h β) {i : ι} {v : ℝ} (hv : v ∈ Icc 0 (h i)) :
+/-- Bayes–Nash equilibrium with well-defined interim expectations, including off-path bids.
+Checking integrability only on the equilibrium path would allow a deviation paying the
+reciprocal of a uniform opponent's value to be evaluated as zero. -/
+structure IsBayesNash (M : Mechanism ι) (μ : ι → Measure ℝ) (h : ι → ℝ)
+    (β : ι → ℝ → ℝ) : Prop where
+  /-- Each bidder has a probability law. -/
+  probability : ∀ i, IsProbabilityMeasure (μ i)
+  /-- Each law is concentrated on the announced interval. -/
+  supported : ∀ i, ∀ᵐ v ∂μ i, v ∈ Icc 0 (h i)
+  /-- The winning probability exists for every admissible bid. -/
+  allocation : ∀ i z, 0 ≤ z → Integrable
+    (fun v => M.allocation (Function.update (fun j => β j (v j)) i z) i) (Measure.pi μ)
+  /-- The interim transfer has finite absolute expectation for every admissible bid. -/
+  payment : ∀ i z, 0 ≤ z → Integrable
+    (fun v => M.payment (Function.update (fun j => β j (v j)) i z) i) (Measure.pi μ)
+  /-- The prescribed legal bid maximizes expected utility. -/
+  optimal : M.InterimOptimal μ h β
+
+theorem InterimOptimal.nonneg (hM : M.InterimOptimal μ h β) {i : ι} {v : ℝ} (hv : v ∈ Icc 0 (h i)) :
     0 ≤ β i v :=
   (hM i v hv).1
 
 /-- In a Bayes–Nash equilibrium the interim rules indexed by values, `xᵢ = x̃ᵢ ∘ βᵢ` and
 `pᵢ = p̃ᵢ ∘ βᵢ`, are incentive compatible on the support. -/
-theorem IsBayesNash.isTruthfulOn (hM : M.IsBayesNash μ h β) (i : ι) :
+theorem InterimOptimal.isTruthfulOn (hM : M.InterimOptimal μ h β) (i : ι) :
     IsTruthfulOn (fun v => M.interimAllocation μ β i (β i v))
       (fun v => M.interimPayment μ β i (β i v)) (Icc 0 (h i)) :=
   fun v hv _ hw => (hM i v hv).2 _ (hM.nonneg hw)
 
 /-- **Bayes–Nash equilibrium, monotonicity** ([Hartline2021], Theorem 2.5.1 (i)): each interim
 allocation rule `xᵢ(v) = x̃ᵢ(βᵢ(v))` is nondecreasing on `[0, hᵢ]`. -/
-theorem IsBayesNash.monotoneOn (hM : M.IsBayesNash μ h β) (i : ι) :
+theorem InterimOptimal.monotoneOn (hM : M.InterimOptimal μ h β) (i : ι) :
     MonotoneOn (fun v => M.interimAllocation μ β i (β i v)) (Icc 0 (h i)) :=
   (hM.isTruthfulOn i).monotoneOn
 
 /-- **Bayes–Nash equilibrium, payment identity** ([Hartline2021], Theorem 2.5.1 (ii)):
 `pᵢ(v) = pᵢ(0) + v xᵢ(v) − ∫₀ᵛ xᵢ(z) dz` for every type `v ∈ [0, hᵢ]`. -/
-theorem IsBayesNash.interimPayment_eq (hM : M.IsBayesNash μ h β) {i : ι} {v : ℝ}
+theorem InterimOptimal.interimPayment_eq (hM : M.InterimOptimal μ h β) {i : ι} {v : ℝ}
     (hv : v ∈ Icc 0 (h i)) :
     M.interimPayment μ β i (β i v) = M.interimPayment μ β i (β i 0) +
       (v * M.interimAllocation μ β i (β i v) -
         ∫ z in (0 : ℝ)..v, M.interimAllocation μ β i (β i z)) :=
   (hM.isTruthfulOn i).payment_eq hv
 
-/-- A strategy profile is a Bayes–Nash equilibrium iff it prescribes legal bids, the interim rules
+/-- The interim inequalities hold iff it prescribes legal bids, the interim rules
 indexed by values are incentive compatible on the support, and every legal bid is weakly dominated,
 for each type, by the bid of some type in the support. The last condition replaces Hartline's
 assumption that strategies are onto ([Hartline2021], Proposition 2.4.1). -/
-theorem isBayesNash_iff_isTruthfulOn :
-    M.IsBayesNash μ h β ↔ ∀ i,
+theorem interimOptimal_iff_isTruthfulOn :
+    M.InterimOptimal μ h β ↔ ∀ i,
       (∀ v ∈ Icc 0 (h i), 0 ≤ β i v) ∧
       IsTruthfulOn (fun v => M.interimAllocation μ β i (β i v))
         (fun v => M.interimPayment μ β i (β i v)) (Icc 0 (h i)) ∧
@@ -216,13 +232,13 @@ theorem isBayesNash_iff_isTruthfulOn :
   obtain ⟨w, hw, hle⟩ := (H i).2.2 v hv z hz
   exact hle.trans ((H i).2.1 v hv w hw)
 
-/-- **Characterization of Bayes–Nash equilibrium** ([Hartline2021], Theorem 2.5.1, both
-directions): a strategy profile prescribing legal bids is a Bayes–Nash equilibrium iff each
+/-- **Characterization of the interim inequalities** ([Hartline2021], Theorem 2.5.1, both
+directions): a strategy profile prescribing legal bids satisfies `InterimOptimal` iff each
 interim allocation rule is monotone on the support, the payment identity holds, and every legal bid
 is weakly dominated by the bid of some type in the support. Hartline's converse assumes onto
 strategies, which satisfy the domination condition with equality. -/
-theorem isBayesNash_iff :
-    M.IsBayesNash μ h β ↔ ∀ i,
+theorem interimOptimal_iff :
+    M.InterimOptimal μ h β ↔ ∀ i,
       (∀ v ∈ Icc 0 (h i), 0 ≤ β i v) ∧
       MonotoneOn (fun v => M.interimAllocation μ β i (β i v)) (Icc 0 (h i)) ∧
       (∀ v ∈ Icc 0 (h i), M.interimPayment μ β i (β i v) = M.interimPayment μ β i (β i 0) +
@@ -231,7 +247,7 @@ theorem isBayesNash_iff :
       ∀ v ∈ Icc 0 (h i), ∀ z, 0 ≤ z → ∃ w ∈ Icc 0 (h i),
         v * M.interimAllocation μ β i z - M.interimPayment μ β i z ≤
           v * M.interimAllocation μ β i (β i w) - M.interimPayment μ β i (β i w) := by
-  rw [isBayesNash_iff_isTruthfulOn]
+  rw [interimOptimal_iff_isTruthfulOn]
   refine forall_congr' fun i => and_congr_right fun _ => ?_
   refine ⟨fun ⟨hT, hD⟩ => ⟨hT.monotoneOn, fun _ hv => hT.payment_eq hv, hD⟩,
     fun ⟨hX, hP, hD⟩ => ⟨isTruthfulOn_of_payment_eq hX hP, hD⟩⟩
@@ -240,17 +256,18 @@ theorem isBayesNash_iff :
 
 variable [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal}
 
-/-- **Truthful bidding is a Bayes–Nash equilibrium of every DSIC mechanism**: under any product of
+/-- **Interim optimality of truthful bidding under DSIC**: under any product of
 probability measures supported on `[0, ∞)` for which the interim allocation and payment integrands
-are integrable, bidding truthfully (`fun _ v => v`) is a Bayes–Nash equilibrium on any `[0, h i]`.
+are integrable, bidding truthfully (`fun _ v => v`) satisfies the interim inequalities on any `[0,
+h i]`.
 Pointwise dominant-strategy incentive compatibility integrates directly over the other bidders'
 valuations. -/
-theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 ≤ v)
+theorem IsDSIC.interimOptimal_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 ≤ v)
     (hx : ∀ i z, 0 ≤ z →
       Integrable (fun w => M.allocation (Function.update w i z) i) (Measure.pi μ))
     (hp : ∀ i z, 0 ≤ z →
       Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
-    M.IsBayesNash μ h (fun _ v => v) := by
+    M.InterimOptimal μ h (fun _ v => v) := by
   have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
     ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
   intro i v hv
@@ -262,6 +279,17 @@ theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 
   exact integral_mono_ae (((hx i z hz).const_mul v).sub (hp i z hz))
     (((hx i v hv.1).const_mul v).sub (hp i v hv.1))
     (hae.mono fun w hw => hM.utility_update_le i hw hv.1 hz)
+
+/-- Truthful play in a DSIC mechanism gives a full equilibrium when each value law is
+supported on the corresponding interval and all legal bid integrands are integrable. -/
+theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, v ∈ Icc 0 (h i))
+    (hx : ∀ i z, 0 ≤ z →
+      Integrable (fun w => M.allocation (Function.update w i z) i) (Measure.pi μ))
+    (hp : ∀ i z, 0 ≤ z →
+      Integrable (fun w => M.payment (Function.update w i z) i) (Measure.pi μ)) :
+    M.IsBayesNash μ h (fun _ v => v) :=
+  ⟨fun _ => inferInstance, hμ, hx, hp,
+    hM.interimOptimal_id (fun i => (hμ i).mono fun _ hv => hv.1) hx hp⟩
 
 /-- Bidder `i`'s expected payment is the expectation of its interim payment `pᵢ(vᵢ)` over its own
 valuation (Fubini over coordinate `i`). -/
@@ -279,7 +307,7 @@ private theorem integrable_interimPayment (M : Mechanism ι) (β : ι → ℝ �
     ((measurePreserving_update μ i).integrable_comp_of_integrable hp).integral_prod_right
 
 private theorem integrable_virtualValue_mul_comp (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hM : M.IsBayesNash μ h β) (i : ι)
+    (hM : M.InterimOptimal μ h β) (i : ι)
     (hx : Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) {B : ℝ}
     (hB : ∀ b, 0 ≤ b → |M.allocation b i| ≤ B) :
     Integrable (fun v => virtualValue (μ i) (f i) (v i) * M.allocation (fun j => β j (v j)) i)
@@ -296,8 +324,8 @@ private theorem integrable_virtualValue_mul_comp (hμ : ∀ i, HasValueDensity (
 the payment `pᵢ(0)` of its zero type plus `E[φᵢ(vᵢ) xᵢ(vᵢ)]`, where `xᵢ(v) = x̃ᵢ(βᵢ(v))` is its
 interim allocation rule. This is the payment identity integrated against the prior, followed by the
 one-dimensional revenue identity `HasValueDensity.integral_payment_eq_integral_virtualValue_mul`. -/
-theorem IsBayesNash.integral_payment_eq_integral_interimAllocation
-    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (hM : M.IsBayesNash μ h β) (i : ι)
+theorem InterimOptimal.integral_payment_eq_integral_interimAllocation
+    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (hM : M.InterimOptimal μ h β) (i : ι)
     (hp : Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)) {B : ℝ}
     (hB : ∀ b, 0 ≤ b → |M.allocation b i| ≤ B) :
     ∫ v, M.payment (fun j => β j (v j)) i ∂Measure.pi μ =
@@ -338,8 +366,8 @@ theorem IsBayesNash.integral_payment_eq_integral_interimAllocation
 /-- **Expected payment in a Bayes–Nash equilibrium.** Bidder `i`'s expected payment is the payment
 `pᵢ(0)` of its zero type plus its expected virtual surplus `E[φᵢ(vᵢ) xᵢ(β(v))]` under the ex post
 allocation. -/
-theorem IsBayesNash.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hM : M.IsBayesNash μ h β) (i : ι)
+theorem InterimOptimal.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+    (hM : M.InterimOptimal μ h β) (i : ι)
     (hp : Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ))
     (hx : Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) {B : ℝ}
     (hB : ∀ b, 0 ≤ b → |M.allocation b i| ≤ B) :
@@ -356,8 +384,8 @@ theorem IsBayesNash.integral_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f 
 [Roughgarden2013CS364A], Lecture 5, eq. (6), for DSIC mechanisms): the expected revenue is the total
 payment `∑ᵢ pᵢ(0)` of the zero types plus the expected virtual welfare `E[∑ᵢ φᵢ(vᵢ) xᵢ(β(v))]` of
 the equilibrium allocation. -/
-theorem IsBayesNash.integral_sum_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hM : M.IsBayesNash μ h β)
+theorem InterimOptimal.integral_sum_payment_eq (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+    (hM : M.InterimOptimal μ h β)
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ))
     (hx : ∀ i, Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i) {B : ℝ}
     (hB : ∀ b, 0 ≤ b → ∀ i, |M.allocation b i| ≤ B) :
@@ -375,10 +403,10 @@ equilibria, possibly of different mechanisms, whose ex post allocations agree al
 whose zero types make the same interim payments, have the same expected revenue. Hartline states
 it for zero types paying zero. Almost sure equality of the ex post allocations is stronger than
 Hartline's "same BNE allocation", which is about interim allocation rules; that reading is
-`IsBayesNash.integral_sum_payment_eq_of_interimAllocation_ae_eq`. -/
-theorem IsBayesNash.integral_sum_payment_eq_of_allocation_ae_eq {M' : Mechanism ι}
+`InterimOptimal.integral_sum_payment_eq_of_interimAllocation_ae_eq`. -/
+theorem InterimOptimal.integral_sum_payment_eq_of_allocation_ae_eq {M' : Mechanism ι}
     {β' : ι → ℝ → ℝ} (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hM : M.IsBayesNash μ h β) (hM' : M'.IsBayesNash μ h β')
+    (hM : M.InterimOptimal μ h β) (hM' : M'.InterimOptimal μ h β')
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ))
     (hp' : ∀ i, Integrable (fun v => M'.payment (fun j => β' j (v j)) i) (Measure.pi μ))
     (hx : ∀ i, Measurable fun v : ι → ℝ => M.allocation (fun j => β j (v j)) i)
@@ -399,11 +427,12 @@ theorem IsBayesNash.integral_sum_payment_eq_of_allocation_ae_eq {M' : Mechanism 
 of different mechanisms, whose interim allocation rules `xᵢ(v) = x̃ᵢ(βᵢ(v))` agree for almost every
 type of every bidder and whose zero types make the same interim payments have the same expected
 revenue. Hartline states it for zero types paying zero. Unlike the ex post form
-`IsBayesNash.integral_sum_payment_eq_of_allocation_ae_eq`, it needs no measurability of the ex post
+`InterimOptimal.integral_sum_payment_eq_of_allocation_ae_eq`, it needs no measurability of the ex
+post
 allocations. -/
-theorem IsBayesNash.integral_sum_payment_eq_of_interimAllocation_ae_eq {M' : Mechanism ι}
+theorem InterimOptimal.integral_sum_payment_eq_of_interimAllocation_ae_eq {M' : Mechanism ι}
     {β' : ι → ℝ → ℝ} (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    (hM : M.IsBayesNash μ h β) (hM' : M'.IsBayesNash μ h β')
+    (hM : M.InterimOptimal μ h β) (hM' : M'.InterimOptimal μ h β')
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ))
     (hp' : ∀ i, Integrable (fun v => M'.payment (fun j => β' j (v j)) i) (Measure.pi μ))
     {B B' : ℝ} (hB : ∀ b, 0 ≤ b → ∀ i, |M.allocation b i| ≤ B)
@@ -424,8 +453,8 @@ omit [∀ i, IsProbabilityMeasure (μ i)] in
 /-- **Interim revenue equivalence** ([Hartline2021], §2.7): in two Bayes–Nash equilibria with the
 same interim allocation rule for bidder `i` and the same payment for its zero type, every type of
 `i` makes the same interim payment. -/
-theorem IsBayesNash.interimPayment_eq_of_interimAllocation_eq {M' : Mechanism ι}
-    {β' : ι → ℝ → ℝ} (hM : M.IsBayesNash μ h β) (hM' : M'.IsBayesNash μ h β') {i : ι}
+theorem InterimOptimal.interimPayment_eq_of_interimAllocation_eq {M' : Mechanism ι}
+    {β' : ι → ℝ → ℝ} (hM : M.InterimOptimal μ h β) (hM' : M'.InterimOptimal μ h β') {i : ι}
     (hxx : ∀ v ∈ Icc 0 (h i),
       M.interimAllocation μ β i (β i v) = M'.interimAllocation μ β' i (β' i v))
     (h0 : M.interimPayment μ β i (β i 0) = M'.interimPayment μ β' i (β' i 0)) {v : ℝ}

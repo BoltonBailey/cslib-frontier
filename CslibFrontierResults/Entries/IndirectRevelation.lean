@@ -192,4 +192,4 @@ register_result "revelation-principle-bayesian" where
     expectation of interim payments via revelation_integral_payment_eq). All-types interim-payment \
     slice integrability is given separately in exists_truthful_hasIntegrableInterimPayment; \
     derived from the general measure-theoretic integral-preservation steps revelation_isTruthful, \
-    revelation_interimPayment_eq, and IndirectMechanism.revelation_isBICOn."
+    revelation_interimPayment_eq, and IndirectMechanism.revelation_interimTruthfulOn."

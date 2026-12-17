@@ -35,7 +35,8 @@ Non-vacuous boundary and witness checks exercising:
    pairs `(y, z) = (1, 2)` and `(1, 3)` in `mul_add_one_sq_le_quadraticSmooth`, and the 4-player
    `115 / 12` quadratic tightness witness.
 4. Complete-information pure Nash equilibrium of the 2-bidder asymmetric first-price auction and
-   continuous `Uniform[0, 1]` Bayes–Nash equilibrium (`FirstPrice.isBayesNash_uniformBid`) checked
+   continuous `Uniform[0, 1]` Bayes–Nash equilibrium (`FirstPrice.interimOptimal_uniformBid`)
+  checked
    against the `1 - exp (-1)` smooth mechanism welfare bounds.
 5. Complete-information 2-bidder second-price no-overbidding `1 / 2` bound contrasted with the
    overbidding `0`-welfare witness `Vickrey.exists_overbidding_isPureNash_welfare_zero`.
@@ -262,7 +263,8 @@ private instance : IsProbabilityMeasure unif01 :=
   ⟨by rw [Measure.restrict_apply_univ, Real.volume_Icc, sub_zero, ENNReal.ofReal_one]⟩
 
 /-- Continuous 2-bidder `Uniform[0, 1]` instantiation of
-`FirstPrice.integral_welfare_ge_one_sub_exp_neg_one` on `FirstPrice.isBayesNash_uniformBid` against
+`FirstPrice.integral_welfare_ge_one_sub_exp_neg_one` on `FirstPrice.interimOptimal_uniformBid`
+against
 the welfare-maximizing allocation rule `Vickrey.allocation`. -/
 theorem firstPrice_uniformBid_bayesian_welfare_witness :
     (1 - Real.exp (-1)) *
@@ -278,10 +280,10 @@ theorem firstPrice_uniformBid_bayesian_welfare_witness :
     rw [Filter.eventually_all]
     intro i
     exact (measurePreserving_eval ν i).quasiMeasurePreserving.ae (hsupp i)
-  have hbn : SingleParameter.FirstPrice.mechanism.IsBayesNash ν (fun _ => 1)
+  have hbn : SingleParameter.FirstPrice.mechanism.InterimOptimal ν (fun _ => 1)
       (fun _ => SingleParameter.FirstPrice.uniformBid 2) := by
     simpa only [Fintype.card_fin] using
-      (SingleParameter.FirstPrice.isBayesNash_uniformBid (ι := Fin 2))
+      (SingleParameter.FirstPrice.interimOptimal_uniformBid (ι := Fin 2))
   have halloc_bdd : ∀ (f : (Fin 2 → ℝ) → Fin 2 → ℝ), Measurable f → ∀ i,
       Integrable (fun w => SingleParameter.Vickrey.allocation (f w) i) (Measure.pi ν) := by
     intro f hf i

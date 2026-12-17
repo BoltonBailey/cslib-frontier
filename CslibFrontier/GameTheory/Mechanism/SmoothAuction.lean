@@ -45,9 +45,9 @@ transfers immediate:
    coarse correlated, correlated, or pure Nash equilibrium of `M.toCostGame v` (over nonnegative
    bids `ℝ≥0`) achieves expected welfare at least `λ / max 1 μ * socialWelfare v x`, with **no**
    no-overbidding assumption.
-2. **Incomplete-information Bayes–Nash equilibria** (`integral_welfare_ge_of_isBayesNash`): for
+2. **Incomplete-information Bayes–Nash equilibria** (`integral_welfare_ge_of_interimOptimal`): for
    arbitrary independent valuation priors `Measure.pi ν` on `∏ i, [0, h i]`, every Bayes–Nash
-   equilibrium (`Mechanism.IsBayesNash`) achieves expected social welfare at least
+   equilibrium (`Mechanism.InterimOptimal`) achieves expected social welfare at least
    `λ / max 1 μ * E_{v ∼ ν}[socialWelfare v (x v)]`.
 
 We instantiate this framework on the two canonical single-item auctions:
@@ -65,7 +65,8 @@ We instantiate this framework on the two canonical single-item auctions:
   Christodoulou–Kovács–Schapira [ChristodoulouKovacsSchapira2008] **`1 / 2` price of anarchy under
   no-overbidding** for coarse correlated and Bayes–Nash equilibria
   (`Vickrey.welfare_ge_half_of_noOverbidding`,
-  `Vickrey.integral_welfare_ge_half_of_isBayesNash_noOverbidding`), paired with a checked two-bidder
+  `Vickrey.integral_welfare_ge_half_of_interimOptimal_noOverbidding`), paired with a checked
+  two-bidder
   overbidding pure Nash witness (`Vickrey.exists_overbidding_isPureNash_welfare_zero`) showing why
   the no-overbidding hypothesis is indispensable in second-price auctions.
 
@@ -86,7 +87,7 @@ We instantiate this framework on the two canonical single-item auctions:
   `Cslib.GameTheory.SingleParameter.Mechanism.IsSmoothMechanism.welfare_ge_of_isCorrelated`,
   `Cslib.GameTheory.SingleParameter.Mechanism.IsSmoothMechanism.welfare_ge_of_isPureNash`:
   `λ / max 1 μ` welfare guarantee across complete-information equilibria.
-* `Cslib.GameTheory.SingleParameter.Mechanism.IsSmoothMechanism.integral_welfare_ge_of_isBayesNash`:
+* `SingleParameter.Mechanism.IsSmoothMechanism.integral_welfare_ge_of_interimOptimal`:
   `λ / max 1 μ` welfare guarantee for independent-prior Bayes–Nash equilibria.
 * `Cslib.GameTheory.SingleParameter.FirstPrice.isSmoothMechanism_half`,
   `Cslib.GameTheory.SingleParameter.FirstPrice.isSmoothMechanism_grid`,
@@ -96,7 +97,7 @@ We instantiate this framework on the two canonical single-item auctions:
   unconditional `1 - 1 / e` price of anarchy of the first-price auction.
 * `Cslib.GameTheory.SingleParameter.Vickrey.utility_truthful_ge`,
   `Cslib.GameTheory.SingleParameter.Vickrey.welfare_ge_half_of_noOverbidding`,
-  `Cslib.GameTheory.SingleParameter.Vickrey.integral_welfare_ge_half_of_isBayesNash_noOverbidding`,
+  `Vickrey.integral_welfare_ge_half_of_interimOptimal_noOverbidding`,
   `Cslib.GameTheory.SingleParameter.Vickrey.exists_overbidding_isPureNash_welfare_zero`:
   `1 / 2` price of anarchy of the second-price auction under no-overbidding and zero-welfare
   overbidding pure Nash witness.
@@ -362,15 +363,16 @@ private theorem integral_welfare_eq_add_payment (M : Mechanism ι) {ν : ι → 
 /-- **Bayesian price of anarchy for smooth mechanisms** ([SyrgkanisTardos2013]): if `M` is
 `(λ, μ)`-smooth, satisfies `HasZeroBidFloor`, and collects nonnegative total payments on
 nonnegative bids, then for any independent probability measures `ν i` supported on `[0, h i]` and
-any Bayes–Nash equilibrium `β` (`M.IsBayesNash ν h β`), every integrable benchmark allocation rule
+any Bayes–Nash equilibrium `β` (`M.InterimOptimal ν h β`), every integrable benchmark allocation
+rule
 `x : (ι → ℝ) → ι → ℝ` with `x v ∈ X` on `∏ i, [0, h i]` achieves expected equilibrium welfare at
 least `λ / max 1 μ * ∫ v, socialWelfare v (x v) ∂Measure.pi ν`. -/
-theorem IsSmoothMechanism.integral_welfare_ge_of_isBayesNash {X : Set (ι → ℝ)} {lam μ : ℝ}
+theorem IsSmoothMechanism.integral_welfare_ge_of_interimOptimal {X : Set (ι → ℝ)} {lam μ : ℝ}
     (hM : M.IsSmoothMechanism X lam μ) (h0 : M.HasZeroBidFloor)
     (hpay : ∀ b : ι → ℝ, 0 ≤ b → 0 ≤ ∑ i, M.payment b i)
     {ν : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (ν i)] {h : ι → ℝ}
     (hsupp : ∀ i, ∀ᵐ t ∂ν i, t ∈ Set.Icc 0 (h i))
-    {β : ι → ℝ → ℝ} (hβ : M.IsBayesNash ν h β)
+    {β : ι → ℝ → ℝ} (hβ : M.InterimOptimal ν h β)
     (halloc_dev : ∀ i (z : ℝ), 0 ≤ z →
       Integrable (fun w => M.allocation (update (fun j => β j (w j)) i z) i) (Measure.pi ν))
     (hpay_dev : ∀ i (z : ℝ), 0 ≤ z →
@@ -744,7 +746,7 @@ any Bayes–Nash equilibrium `β` of `FirstPrice.mechanism`, expected equilibriu
 theorem integral_welfare_ge_one_sub_exp_neg_one
     {ν : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (ν i)] {h : ι → ℝ}
     (hsupp : ∀ i, ∀ᵐ t ∂ν i, t ∈ Set.Icc 0 (h i))
-    {β : ι → ℝ → ℝ} (hβ : FirstPrice.mechanism.IsBayesNash ν h β)
+    {β : ι → ℝ → ℝ} (hβ : FirstPrice.mechanism.InterimOptimal ν h β)
     (halloc_dev : ∀ i (z : ℝ), 0 ≤ z →
       Integrable (fun w => FirstPrice.mechanism.allocation (update (fun j => β j (w j)) i z) i)
         (Measure.pi ν))
@@ -767,7 +769,7 @@ theorem integral_welfare_ge_one_sub_exp_neg_one
     integral_nonneg_of_ae <| (ae_mem_Icc_pi hsupp).mono fun v hv =>
       socialWelfare_nonneg_of_singleItemFeasible (fun i => (hv i).1) (hx_mem v hv)
   refine le_of_forall_exp_neg_inv_mul_le (mul_nonneg (by linarith) hint_nonneg) fun K hK => ?_
-  have hgrid := (isSmoothMechanism_grid (ι := ι) hK).integral_welfare_ge_of_isBayesNash
+  have hgrid := (isSmoothMechanism_grid (ι := ι) hK).integral_welfare_ge_of_interimOptimal
     hasZeroBidFloor (fun _ hb => sum_payment_nonneg hb) hsupp hβ halloc_dev hpay_dev
     hutil_eq hpay_eq hx_mem hx_int
   rwa [max_self, div_one, mul_assoc] at hgrid
@@ -871,10 +873,10 @@ theorem welfare_ge_half_of_noOverbidding {v : ι → ℝ} (hv : 0 ≤ v) {x : ι
 ([ChristodoulouKovacsSchapira2008]): for independent valuation priors `ν i` on `[0, h i]` and any
 Bayes–Nash equilibrium `β` satisfying `β i t ≤ t` on `[0, h i]`, expected equilibrium welfare is at
 least `1 / 2` of any integrable `singleItemFeasible` benchmark. -/
-theorem integral_welfare_ge_half_of_isBayesNash_noOverbidding
+theorem integral_welfare_ge_half_of_interimOptimal_noOverbidding
     {ν : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (ν i)] {h : ι → ℝ}
     (hsupp : ∀ i, ∀ᵐ t ∂ν i, t ∈ Set.Icc 0 (h i))
-    {β : ι → ℝ → ℝ} (hβ : Vickrey.mechanism.IsBayesNash ν h β)
+    {β : ι → ℝ → ℝ} (hβ : Vickrey.mechanism.InterimOptimal ν h β)
     (hnob : ∀ i, ∀ t ∈ Set.Icc 0 (h i), β i t ≤ t)
     (halloc_dev : ∀ i (z : ℝ), 0 ≤ z →
       Integrable (fun w => Vickrey.mechanism.allocation (update (fun j => β j (w j)) i z) i)

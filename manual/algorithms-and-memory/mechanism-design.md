@@ -168,11 +168,11 @@ supported on `[0, h i]`, and bidder `i` bids `β i v` on valuation `v`. The inte
 of bid `z`, an integral over `Measure.pi μ` in which coordinate `i` is overwritten by `z`.
 Hartline's interim rules indexed by values are their compositions with `β i`.
 
-- `M.IsBayesNash μ h β` requires, for every bidder and *every* type `v ∈ [0, h i]` (not almost
-  every), a legal bid `0 ≤ β i v` that no legal bid `z ≥ 0` beats in interim utility. Bids
-  outside the range of `β i` count as deviations. The definition does not link `h` to `μ`: `h i`
-  is meant to be the support bound and `μ i` a probability measure, which the revenue results
-  assume; otherwise it can hold vacuously (`h i < 0`, or some `μ j = 0`).
+- `M.IsBayesNash μ h β` requires probability priors supported on the stated intervals and
+  integrable allocations and payments at every legal bid. Its `optimal` field gives
+  `M.InterimOptimal μ h β`, the best-response inequalities for every bidder and every type in
+  the interval. The algebraic characterization uses these inequalities alone. Checking only
+  realized payments would miss a nonintegrable deviation outside the strategy image.
 - `IsTruthfulOn X P s` (in `SingleParameter`) is one-dimensional incentive compatibility of a
   curve pair; `IsTruthfulOn.monotoneOn` is the swap argument, and DSIC along one bidder's own bid
   is `IsTruthfulOn` on `[0, ∞)` (`Mechanism.IsDSIC.isTruthfulOn`), which Myerson's Lemma uses. On
@@ -180,37 +180,38 @@ Hartline's interim rules indexed by values are their compositions with `β i`.
   (`IsTruthfulOn.payment_eq`, `isTruthfulOn_of_payment_eq`). The proof reuses Myerson's DSIC
   lemmas through a private one-bidder mechanism on the bid projected to `[0, h]`
   (`Set.projIcc`), so nothing is re-derived.
-- `IsBayesNash.monotoneOn` and `IsBayesNash.interimPayment_eq` are Theorem 2.5.1. The converse,
-  `isBayesNash_iff`, replaces Hartline's assumption of onto strategies by the condition that every
+- `InterimOptimal.monotoneOn` and `InterimOptimal.interimPayment_eq` are Theorem 2.5.1. The converse,
+  `interimOptimal_iff`, replaces Hartline's assumption of onto strategies by the condition that every
   legal bid is weakly dominated by the bid of some type in the support. Onto strategies meet it
   with equality, and it is the check (v)(b) of Hartline's §2.8 that the first-price equilibrium
   needs.
-- `IsBayesNash.integral_sum_payment_eq` is the Bayes–Nash revenue formula: the zero types' interim
+- `InterimOptimal.integral_sum_payment_eq` is the Bayes–Nash revenue formula: the zero types' interim
   payments plus the expected virtual welfare of the equilibrium allocation. It needs probability
   measures with `HasValueDensity`, integrable payments and measurable, bounded allocations.
-  `IsBayesNash.integral_payment_eq_integral_interimAllocation` is the per-bidder interim form
+  `InterimOptimal.integral_payment_eq_integral_interimAllocation` is the per-bidder interim form
   `pᵢ(0) + E[φᵢ(vᵢ) xᵢ(vᵢ)]`, which needs no measurability of the ex post allocation.
 - Revenue equivalence (Corollary 2.7.1, with equal rather than zero payments of the zero types):
-  `IsBayesNash.integral_sum_payment_eq_of_interimAllocation_ae_eq` assumes interim allocation
+  `InterimOptimal.integral_sum_payment_eq_of_interimAllocation_ae_eq` assumes interim allocation
   rules equal for almost every type, Hartline's "same BNE allocation";
-  `IsBayesNash.integral_sum_payment_eq_of_allocation_ae_eq` assumes the stronger almost sure
-  equality of ex post allocations; `IsBayesNash.interimPayment_eq_of_interimAllocation_eq` is the
+  `InterimOptimal.integral_sum_payment_eq_of_allocation_ae_eq` assumes the stronger almost sure
+  equality of ex post allocations; `InterimOptimal.interimPayment_eq_of_interimAllocation_eq` is the
   type-by-type form.
 
 `CslibFrontier.GameTheory.Mechanism.FirstPrice` defines the first-price auction
 (`FirstPrice.mechanism`, Vickrey's winner, who pays its bid) and the strategy
-`uniformBid n v = (n - 1) v / n`. `isBayesNash_uniformBid` proves that for `n` bidders with values
-uniform on `[0, 1]` this is a Bayes–Nash equilibrium. Its expected revenue is `(n - 1) / (n + 1)`
+`uniformBid n v = (n - 1) v / n`. `interimOptimal_uniformBid` proves that for `n` bidders with values
+uniform on `[0, 1]` this satisfies the interim optimality inequalities. Full Bayes–Nash equilibrium
+also requires integrability for all legal deviations. Expected revenue is `(n - 1) / (n + 1)`
 (`integral_sum_payment_uniformBid`), equal to the second-price auction's
 (`integral_sum_payment_uniformBid_eq_vickrey`, Corollary 2.7.2 for the uniform distribution;
-`integral_sum_payment_vickrey`). `not_isBayesNash_id` shows that truthful bidding is not an
+`integral_sum_payment_vickrey`). `not_interimOptimal_id` shows that truthful bidding is not an
 equilibrium with two or more bidders. Hartline proves the two-bidder case (§2.3, Example 2.8.1); the
 `n`-bidder formula is the standard generalization, derived here by the same method rather than
 quoted.
 
 To verify a candidate equilibrium of another auction, compute the interim allocation
 `interimAllocation μ β i z` for every bid `z ≥ 0`, as `interimAllocation_uniformBid` does. Then
-apply `isBayesNash_iff`: monotonicity and the payment identity are one-variable facts, and for
+apply `interimOptimal_iff`: monotonicity and the payment identity are one-variable facts, and for
 domination exhibit, for each bid outside the range, a type whose bid does at least as well.
 
 ## Social choice: Arrow's impossibility theorem

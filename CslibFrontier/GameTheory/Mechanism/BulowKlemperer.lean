@@ -49,7 +49,8 @@ The proof follows the standard virtual-welfare argument:
   theorem** comparing Myerson's `n`-bidder reserve auction to the `(n + 1)`-bidder Vickrey auction.
 * `SingleParameter.Vickrey.integral_sum_payment_le_vickrey_succ`: **Bulow–Klemperer theorem** for
   arbitrary DSIC, individually rational `n`-bidder single-item mechanisms.
-* `SingleParameter.Vickrey.integral_sum_payment_le_vickrey_succ_of_isBayesNash`: **Bulow–Klemperer
+* `SingleParameter.Vickrey.integral_sum_payment_le_vickrey_succ_of_interimOptimal`:
+  **Bulow–Klemperer
   theorem** for arbitrary Bayes–Nash equilibria of `n`-bidder single-item mechanisms with
   nonpositive zero-type interim payments.
 
@@ -243,11 +244,11 @@ pure-strategy Bayes–Nash equilibrium `β : Fin n → ℝ → ℝ` of an `n`-bi
 (which may randomize its allocation in `singleItemSimplex`) with nonpositive zero-type interim
 payments, measurable composed allocations, and jointly integrable payments under `Measure.pi` has
 expected revenue at most that of the `(n + 1)`-bidder Vickrey auction with no reserve price. -/
-theorem integral_sum_payment_le_vickrey_succ_of_isBayesNash
+theorem integral_sum_payment_le_vickrey_succ_of_interimOptimal
     {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal} {h : ℝ}
     (hμ : HasValueDensity μ f h) (hreg : IsRegular μ f h) {n : ℕ}
     {M : Mechanism (Fin n)} {β : Fin n → ℝ → ℝ}
-    (hBN : M.IsBayesNash (fun _ => μ) (fun _ => h) β)
+    (hBN : M.InterimOptimal (fun _ => μ) (fun _ => h) β)
     (h0 : ∀ i, M.interimPayment (fun _ => μ) β i (β i 0) ≤ 0)
     (hMX : ∀ b, 0 ≤ b → M.allocation b ∈ singleItemSimplex)
     (hp : ∀ i, Integrable (fun v => M.payment (fun j => β j (v j)) i)

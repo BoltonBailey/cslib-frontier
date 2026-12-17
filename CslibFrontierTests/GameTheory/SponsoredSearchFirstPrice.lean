@@ -284,10 +284,10 @@ truthful bidding is NOT a BNE, and expected GFP revenue equals VCG/Myerson expec
 example :
     (∀ p : ℝ, interimCtrPoly μHalf 3 p = p) ∧
     (∀ v ∈ Icc (0 : ℝ) 1, gfpEquilibriumBid μHalf (volume.restrict (Icc 0 1)) 3 v = v / 2) ∧
-    (gfpMechanism (ι := Fin 3) μHalf).IsBayesNash
+    (gfpMechanism (ι := Fin 3) μHalf).InterimOptimal
       (fun _ => volume.restrict (Icc 0 1)) (fun _ => 1)
       (fun _ => gfpEquilibriumBid μHalf (volume.restrict (Icc 0 1)) 3) ∧
-    ¬ (gfpMechanism (ι := Fin 3) μHalf).IsBayesNash
+    ¬ (gfpMechanism (ι := Fin 3) μHalf).InterimOptimal
       (fun _ => volume.restrict (Icc 0 1)) (fun _ => 1) (fun _ v => v) ∧
     (∫ v, ∑ i : Fin 3, (gfpMechanism μHalf).payment
         (fun j => gfpEquilibriumBid μHalf (volume.restrict (Icc (0 : ℝ) 1)) 3 (v j)) i
@@ -316,9 +316,9 @@ example :
       ring
   have hμ0 : 0 < slotCtr μHalf 0 := by simp [slotCtr, μHalf]
   exact ⟨hpoly, hbid,
-    isBayesNash_gfpEquilibriumBid μHalf_strictAnti.antitone (fun i => (μHalf_pos i).le) hμ0
+    interimOptimal_gfpEquilibriumBid μHalf_strictAnti.antitone (fun i => (μHalf_pos i).le) hμ0
       (Or.inl (by decide)) (by decide) hasValueDensity_uniform,
-    not_isBayesNash_gfp_id (fun i => (μHalf_pos i).le) hμ0 (by decide) hasValueDensity_uniform,
+    not_interimOptimal_gfp_id (fun i => (μHalf_pos i).le) hμ0 (by decide) hasValueDensity_uniform,
     integral_sum_payment_gfpEquilibriumBid_eq_myerson (ι := Fin 3) μHalf_strictAnti.antitone
       (fun i => (μHalf_pos i).le) hμ0 (Or.inl (by decide)) (by decide) hasValueDensity_uniform⟩
 

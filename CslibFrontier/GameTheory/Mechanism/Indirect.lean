@@ -44,14 +44,15 @@ choose actions `xᵢ ∈ Xᵢ`:
   `exists_truthful_of_implementsInDominantStrategies`, `exists_truthful_of_implementsInExPostNash`)
   with identical equilibrium payments, and likewise yields a DSIC direct mechanism on restricted
   type or valuation domains (`IndirectMechanism.revelation_isDSICOn_of_isExPostNash`).
-* **Bayesian games, Bayesian truthfulness (`IsBICOn`), and the Bayesian Revelation Principle**
-  (`BayesianGame`, `BayesianMechanism`, `Mechanism.IsBICOn`, [Nisan2007], Definitions 9.40–9.43 and
+* **Bayesian games, interim truthfulness and the Bayesian Revelation Principle**
+  (`BayesianGame`, `BayesianMechanism`, `Mechanism.InterimTruthfulOn`, `Mechanism.IsBICOn`,
+  [Nisan2007], Definitions 9.40–9.43 and
   Proposition 9.44; [Harsanyi1967]; [Myerson1981]): adding independent prior measures
   `prior : ∀ i, Measure (T i)` (with discrete `PMF` specialization `BayesianGame.ofPMF`) defines
-  interim utility via `Measure.pi` and Bayes–Nash equilibrium (`BayesianGame.IsBayesNash`,
-  `BayesianGame.IsBayesNashOn`, with integrability `BayesianGame.HasIntegrableUtilityOn`), bridged
-  to `SingleParameter.Mechanism.IsBayesNash`
-  (`SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`). Under independent probability
+  interim utility via `Measure.pi` and Bayes–Nash equilibrium (`BayesianGame.IsBayesNashOn`),
+  with the raw comparisons `BayesianGame.InterimOptimalOn` bridged
+  to `SingleParameter.Mechanism.InterimOptimal`
+  (`SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`). Under independent probability
   priors `[∀ i, IsProbabilityMeasure (M.prior i)]` and integrable interim utilities
   (`BayesianMechanism.ImplementsInBayesNash`), composing `(M, s)` yields a truthful direct
   `BayesianMechanism` (`M.revelation s`) with probability priors, integrable truthful interim
@@ -62,7 +63,7 @@ choose actions `xᵢ ∈ Xᵢ`:
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment` for all-types interim-payment
   slice integrability), derived from the general measure-theoretic integral-preservation steps
   (`BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
-  and `IndirectMechanism.revelation_isBICOn`).
+  and `IndirectMechanism.revelation_interimTruthfulOn`).
 
 ## Main definitions
 
@@ -77,15 +78,17 @@ choose actions `xᵢ ∈ Xᵢ`:
   Proposition 9.25).
 * `BayesianGame`, `BayesianGame.ofPMF`, `BayesianGame.interimUtility`,
   `BayesianGame.HasIntegrableUtilityOn`, `BayesianGame.HasIntegrableUtility`,
-  `BayesianGame.IsBayesNashOn`, `BayesianGame.IsBayesNash`: multi-parameter Bayesian games
-  ([Nisan2007], Definitions 9.40–9.41).
+  `BayesianGame.InterimOptimalOn`, `BayesianGame.InterimOptimal`: interim comparisons.
+* `BayesianGame.IsBayesNashOn`: equilibrium with supported probability priors and integrable
+  deviations ([Nisan2007], Definitions 9.40–9.41).
 * `SingleParameter.Mechanism.toBayesianGame`: single-parameter mechanisms as Bayesian games.
 * `BayesianMechanism`, `BayesianMechanism.toBayesianGame`,
   `BayesianMechanism.HasIntegrableInterimPayment`, `BayesianMechanism.ImplementsInBayesNash`,
   `BayesianMechanism.revelation`, `BayesianMechanism.IsTruthful`,
   `BayesianMechanism.interimPayment`: Bayesian mechanisms ([Nisan2007], Definitions 9.42–9.43).
 * `Mechanism.interimUtility`, `Mechanism.HasIntegrableUtilityOn`, `Mechanism.HasIntegrableUtility`,
-  `Mechanism.IsBICOn`, `Mechanism.IsBIC`: Bayesian incentive compatibility on valuation domains
+  `Mechanism.InterimTruthfulOn`, `Mechanism.InterimTruthful`: interim reporting inequalities.
+* `Mechanism.IsBICOn`: Bayesian incentive compatibility on valuation domains
   `V : ι → Set (Ω → ℝ)`.
 
 ## Main results
@@ -101,16 +104,17 @@ choose actions `xᵢ ∈ Xᵢ`:
   `IndirectMechanism.exists_truthful_of_implementsInExPostNash`,
   `IndirectMechanism.revelation_isDSICOn_of_isExPostNash`: **Corollary 9.26 (Ex-Post-Nash
   Revelation Principle)** of [Nisan2007].
-* `BayesianGame.isBayesNash_of_isExPostNash`: ex-post Nash equilibria are Bayes–Nash under
-  integrability ([Nisan2007], §9.6.1).
-* `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`: bridge between
-  `SingleParameter.Mechanism.IsBayesNash` and `BayesianGame.IsBayesNashOn`.
+* `BayesianGame.interimOptimal_of_isExPostNash`: under integrability, ex-post Nash implies the
+  interim inequalities without requiring probability priors ([Nisan2007], §9.6.1).
+* `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`: bridge between
+  `SingleParameter.Mechanism.InterimOptimal` and `BayesianGame.InterimOptimalOn`.
 * `BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
   `BayesianMechanism.revelation_hasIntegrableUtility`,
   `BayesianMechanism.revelation_hasIntegrableInterimPayment_iff`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`,
-  `IndirectMechanism.revelation_isBICOn`: general measure-theoretic integral- and
-  integrability-preservation steps for direct simulation.
+  `IndirectMechanism.revelation_interimTruthfulOn`: direct simulation preserves integrability
+  and the interim reporting inequalities.
+* `IndirectMechanism.revelation_isBICOn`: direct simulation transfers `IsBayesNashOn` to `IsBICOn`.
 * `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `BayesianMechanism.integral_payment_eq_integral_interimPayment`,
   `BayesianMechanism.revelation_integral_payment_eq`,
@@ -381,9 +385,9 @@ end IndirectMechanism
 
 /-- A game with independent private values and **Bayesian incomplete information** ([Nisan2007],
 Definition 9.40; [Harsanyi1967]): extends `IncompleteInfoGame ι T X` with an independent prior
-measure `prior i` on each player's type space `T i`. Each `prior i` is intended to carry
-`IsProbabilityMeasure` (as in `SingleParameter.Mechanism.IsBayesNash`); if `prior j = 0` for some
-`j`, then `Measure.pi prior = 0` and all interim utilities vanish identically. -/
+measure `prior i` on each player's type space `T i`. The equilibrium predicate `IsBayesNashOn`
+requires probability measures. The raw `InterimOptimal` comparison allows arbitrary priors.
+If any prior is zero, the product measure and all interim utilities vanish. -/
 structure BayesianGame (ι : Type*) (T X : ι → Type*) [∀ i, MeasurableSpace (T i)]
     extends IncompleteInfoGame ι T X where
   /-- Player `i`'s prior type distribution `Dᵢ`. -/
@@ -432,7 +436,7 @@ theorem interimUtility_def (B : BayesianGame ι T X) (s : ∀ i, T i → X i) (i
 player `i`, type `ti ∈ S i`, and action `xi : X i`, the payoff integrand in
 `B.interimUtility s i ti xi` is Bochner-integrable against `Measure.pi B.prior`. Together with
 `[∀ i, IsProbabilityMeasure (B.prior i)]`, this ensures every `B.interimUtility s i ti xi`
-compared by `IsBayesNashOn` is a genuine probability expectation rather than a zero-measure or
+compared by `InterimOptimalOn` is a genuine probability expectation rather than a zero-measure or
 `0`-fallback Bochner integral. -/
 @[expose] def HasIntegrableUtilityOn (B : BayesianGame ι T X) (S : ∀ i, Set (T i))
     (s : ∀ i, T i → X i) : Prop :=
@@ -451,37 +455,45 @@ theorem hasIntegrableUtility_iff (B : BayesianGame ι T X) (s : ∀ i, T i → X
           (Measure.pi B.prior) :=
   ⟨fun h i ti xi => h i ti trivial xi, fun h i ti _ xi => h i ti xi⟩
 
-/-- Strategy profile `s` is a **Bayes–Nash equilibrium on type supports `S`** if for every player
-`i`, every type `ti ∈ S i`, and every deviation `xi' : X i`, playing `s i ti` maximizes interim
-expected utility. Each `B.prior i` is intended to carry `IsProbabilityMeasure`: if `B.prior j = 0`
-for some `j`, then `Measure.pi B.prior = 0` and every interim utility is `0`. -/
-@[expose] def IsBayesNashOn (B : BayesianGame ι T X) (S : ∀ i, Set (T i))
+/-- Comparison of interim utility integrals on the specified types. For probability
+expectations use `IsBayesNashOn`, which also checks the priors and all deviation integrands. -/
+@[expose] def InterimOptimalOn (B : BayesianGame ι T X) (S : ∀ i, Set (T i))
     (s : ∀ i, T i → X i) : Prop :=
   ∀ (i : ι) (ti : T i), ti ∈ S i → ∀ (xi' : X i),
     B.interimUtility s i ti xi' ≤ B.interimUtility s i ti (s i ti)
 
-/-- Strategy profile `s` is a **Bayes–Nash equilibrium** ([Nisan2007], Definition 9.41): for every
-player `i`, type `ti : T i`, and action `xi' : X i`, `s i ti` maximizes `B.interimUtility s i ti`.
-Each `B.prior i` is intended to carry `IsProbabilityMeasure`: without it, `B.prior j = 0` makes
-`Measure.pi B.prior = 0` and the condition holds vacuously. -/
-abbrev IsBayesNash (B : BayesianGame ι T X) (s : ∀ i, T i → X i) : Prop :=
-  B.IsBayesNashOn (fun _ => Set.univ) s
+/-- The interim comparisons at all types. -/
+abbrev InterimOptimal (B : BayesianGame ι T X) (s : ∀ i, T i → X i) : Prop :=
+  B.InterimOptimalOn (fun _ => Set.univ) s
 
-theorem isBayesNash_iff (B : BayesianGame ι T X) (s : ∀ i, T i → X i) :
-    B.IsBayesNash s ↔
+/-- Bayes–Nash equilibrium on type domains under independent probability priors.
+All actions are tested, including actions outside the strategy image. -/
+structure IsBayesNashOn (B : BayesianGame ι T X) (S : ∀ i, Set (T i))
+    (s : ∀ i, T i → X i) : Prop where
+  /-- Normalized type distributions. -/
+  probability : ∀ i, IsProbabilityMeasure (B.prior i)
+  /-- Each type domain contains almost every draw. -/
+  supported : ∀ i, ∀ᵐ t ∂B.prior i, t ∈ S i
+  /-- All deviations have genuine interim expectations. -/
+  integrable : B.HasIntegrableUtilityOn S s
+  /-- The prescribed play maximizes those expectations. -/
+  optimal : B.InterimOptimalOn S s
+
+theorem interimOptimal_iff (B : BayesianGame ι T X) (s : ∀ i, T i → X i) :
+    B.InterimOptimal s ↔
       ∀ (i : ι) (ti : T i) (xi' : X i),
         B.interimUtility s i ti xi' ≤ B.interimUtility s i ti (s i ti) :=
   ⟨fun h i ti xi' => h i ti trivial xi', fun h i ti _ xi' => h i ti xi'⟩
 
-/-- Every ex-post Nash equilibrium is a Bayes–Nash equilibrium whenever interim utilities are
-integrable ([Nisan2007], §9.6.1, p. 234). -/
-theorem isBayesNash_of_isExPostNash {B : BayesianGame ι T X} {s : ∀ i, T i → X i}
+/-- Ex-post Nash implies interim optimality whenever interim utilities are integrable
+([Nisan2007], §9.6.1, p. 234). -/
+theorem interimOptimal_of_isExPostNash {B : BayesianGame ι T X} {s : ∀ i, T i → X i}
     (hs : B.toIncompleteInfoGame.IsExPostNash s)
     (hint : ∀ i ti xi, Integrable
       (fun t => B.utility i ti (Function.update (fun j => s j (t j)) i xi))
       (Measure.pi B.prior)) :
-    B.IsBayesNash s := by
-  rw [isBayesNash_iff]
+    B.InterimOptimal s := by
+  rw [interimOptimal_iff]
   intro i ti xi'
   refine integral_mono (hint i ti xi') (hint i ti (s i ti)) fun t => ?_
   let t' : ∀ j, T j := Function.update t i ti
@@ -498,7 +510,7 @@ end Equilibrium
 
 end BayesianGame
 
-/-! ### Bridge to `SingleParameter.Mechanism.IsBayesNash` -/
+/-! ### Bridge to `SingleParameter.Mechanism.InterimOptimal` -/
 
 namespace SingleParameter.Mechanism
 
@@ -518,11 +530,11 @@ def toBayesianGame (M : Mechanism ι) (μ : ι → Measure ℝ) :
 @[simp] theorem toBayesianGame_prior (M : Mechanism ι) (μ : ι → Measure ℝ) :
     (M.toBayesianGame μ).prior = μ := by rfl
 
-/-- **Bridge between `SingleParameter.Mechanism.IsBayesNash` and `BayesianGame.IsBayesNashOn`**:
+/-- Bridge between `SingleParameter.Mechanism.InterimOptimal` and `BayesianGame.InterimOptimalOn`.
 when allocations and payments at nonnegative bids under `β` are integrable against `Measure.pi μ`
-for probability measures `μ j` supported on `Icc 0 (h j)`, `M.IsBayesNash μ h β` is equivalent to
-legal bidding on `Icc 0 (h i)` together with `(M.toBayesianGame μ).IsBayesNashOn`. -/
-theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
+for probability measures `μ j` supported on `Icc 0 (h j)`, `M.InterimOptimal μ h β` is equivalent to
+legal bidding on `Icc 0 (h i)` together with `(M.toBayesianGame μ).InterimOptimalOn`. -/
+theorem interimOptimal_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
     (M : Mechanism ι) (μ : ι → Measure ℝ) [∀ i, IsProbabilityMeasure (μ i)]
     (h : ι → ℝ) (β : ι → ℝ → ℝ)
     (hsupp : ∀ j, ∀ᵐ t ∂μ j, t ∈ Icc 0 (h j))
@@ -532,9 +544,9 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
     (hintP : ∀ i (z : ℝ), 0 ≤ z → Integrable
       (fun v => M.payment (Function.update (fun j => max 0 (β j (v j))) i z) i)
       (Measure.pi μ)) :
-    M.IsBayesNash μ h β ↔
+    M.InterimOptimal μ h β ↔
       (∀ i, ∀ v ∈ Icc 0 (h i), 0 ≤ β i v) ∧
-      (M.toBayesianGame μ).IsBayesNashOn (fun i => Icc 0 (h i))
+      (M.toBayesianGame μ).InterimOptimalOn (fun i => Icc 0 (h i))
         (fun i v => ⟨max 0 (β i v), Set.mem_Ici.2 (le_max_left 0 (β i v))⟩) := by
   let s : ∀ i, ℝ → Set.Ici (0 : ℝ) :=
     fun i v => ⟨max 0 (β i v), Set.mem_Ici.2 (le_max_left 0 (β i v))⟩
@@ -583,7 +595,7 @@ theorem isBayesNash_iff_toBayesianGame [Fintype ι] [DecidableEq ι]
 
 end SingleParameter.Mechanism
 
-/-! ### Bayesian mechanisms, `IsBICOn`, and the Bayesian Revelation Principle (§9.6.1) -/
+/-! ### Bayesian mechanisms, `InterimTruthfulOn`, and the Bayesian Revelation Principle (§9.6.1) -/
 
 /-- A **Bayesian mechanism** ([Nisan2007], Definition 9.42): players have type spaces `T i` with
 independent priors `prior i`, action spaces `X i`, valuations `valuation i : T i → Ω → ℝ`, an
@@ -672,13 +684,14 @@ probability expectations. -/
 @[expose] def ImplementsInBayesNash (M : BayesianMechanism ι T X Ω) (f : (∀ i, T i) → Ω) : Prop :=
   ∃ s : ∀ i, T i → X i,
     M.toBayesianGame.HasIntegrableUtility s ∧
-    M.toBayesianGame.IsBayesNash s ∧
+    M.toBayesianGame.InterimOptimal s ∧
     ∀ t, M.outcome (fun j => s j (t j)) = f t
 
-/-- A direct `BayesianMechanism` (`X = T`) is **truthful in the Bayesian sense** if the truthful
-strategies `fun _ => id` form a Bayes–Nash equilibrium ([Nisan2007], Definition 9.43). -/
+/-- Truthful play in a direct mechanism satisfies the raw interim comparisons associated with
+[Nisan2007], Definition 9.43. This predicate assumes neither `IsProbabilityMeasure` on the
+priors nor `HasIntegrableUtility` for deviations. -/
 @[expose] def IsTruthful (D : BayesianMechanism ι T T Ω) : Prop :=
-  D.toBayesianGame.IsBayesNash fun _ => id
+  D.toBayesianGame.InterimOptimal fun _ => id
 
 /-- When player `i`'s utility integrand at `(ti, xi)` and payment integrand at `xi` are both
 integrable against `Measure.pi M.prior`, the valuation integrand is also integrable and interim
@@ -779,16 +792,16 @@ theorem revelation_integral_payment_eq {M : BayesianMechanism ι T X Ω}
 
 /-- General measure-theoretic integral-preservation step for [Nisan2007], Proposition 9.44: for
 arbitrary prior measures (without assuming probability normalization or integrability), if `s`
-satisfies `IsBayesNash` in `M`, then `M.revelation s` satisfies `IsTruthful`. For the
+satisfies `InterimOptimal` in `M`, then `M.revelation s` satisfies `IsTruthful`. For the
 source-facing probability-prior formulation with integrable utility and payment expectations, see
 `exists_truthful_of_implementsInBayesNash`. -/
 theorem revelation_isTruthful {M : BayesianMechanism ι T X Ω} {s : ∀ i, T i → X i}
-    (hs : M.toBayesianGame.IsBayesNash s) :
+    (hs : M.toBayesianGame.InterimOptimal s) :
     (M.revelation s).IsTruthful := by
-  rw [IsTruthful, BayesianGame.isBayesNash_iff]
+  rw [IsTruthful, BayesianGame.interimOptimal_iff]
   intro i ti ti'
   rw [revelation_interimUtility_eq, revelation_interimUtility_eq]
-  exact (M.toBayesianGame.isBayesNash_iff s).1 hs i ti (s i ti')
+  exact (M.toBayesianGame.interimOptimal_iff s).1 hs i ti (s i ti')
 
 /-- **Proposition 9.44 (Bayesian Revelation Principle)** ([Nisan2007], §9.6.1, p. 234): under
 independent probability priors `[∀ i, IsProbabilityMeasure (M.prior i)]`, if an indirect Bayesian
@@ -804,7 +817,7 @@ theorem exists_truthful_of_implementsInBayesNash {M : BayesianMechanism ι T X �
     (h : M.ImplementsInBayesNash f) :
     ∃ s : ∀ i, T i → X i,
       M.toBayesianGame.HasIntegrableUtility s ∧
-      M.toBayesianGame.IsBayesNash s ∧
+      M.toBayesianGame.InterimOptimal s ∧
       (∀ t, M.outcome (fun j => s j (t j)) = f t) ∧
       ∃ D : BayesianMechanism ι T T Ω,
         (∀ i, IsProbabilityMeasure (D.prior i)) ∧
@@ -830,7 +843,7 @@ theorem exists_truthful_hasIntegrableInterimPayment {M : BayesianMechanism ι T 
     [∀ i, IsProbabilityMeasure (M.prior i)] {s : ∀ i, T i → X i} {f : (∀ i, T i) → Ω}
     (hintU : M.toBayesianGame.HasIntegrableUtility s)
     (hintP : M.HasIntegrableInterimPayment s)
-    (hs : M.toBayesianGame.IsBayesNash s)
+    (hs : M.toBayesianGame.InterimOptimal s)
     (hf : ∀ t, M.outcome (fun j => s j (t j)) = f t) :
     ∃ D : BayesianMechanism ι T T Ω,
       (∀ i, IsProbabilityMeasure (D.prior i)) ∧
@@ -849,7 +862,7 @@ end Implementation
 
 end BayesianMechanism
 
-/-! ### Bayesian incentive compatibility (`IsBICOn`) directly on `Mechanism ι Ω` -/
+/-! ### Interim truthfulness and Bayesian incentive compatibility on `Mechanism ι Ω` -/
 
 namespace Mechanism
 
@@ -879,19 +892,30 @@ abbrev HasIntegrableUtility [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
     (μ : ι → Measure (Ω → ℝ)) : Prop :=
   M.HasIntegrableUtilityOn μ fun _ => Set.univ
 
-/-- **Bayesian incentive compatibility on valuation domains `V`** (`IsBICOn`, [Nisan2007],
-Definition 9.43): for every agent `i` and valuations `v, w ∈ V i`, reporting `v` maximizes interim
-expected utility against independent priors `μ`. Each `μ i` is intended to carry
-`IsProbabilityMeasure` with `HasIntegrableUtilityOn μ V`. -/
-@[expose] def IsBICOn [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
+/-- Direct interim inequalities for reports in `V`, without analytic assumptions.
+Use `IsBICOn` for Bayesian incentive compatibility. -/
+@[expose] def InterimTruthfulOn [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
     (μ : ι → Measure (Ω → ℝ)) (V : ι → Set (Ω → ℝ)) : Prop :=
   ∀ (i : ι) (v w : Ω → ℝ), v ∈ V i → w ∈ V i →
     M.interimUtility μ i v w ≤ M.interimUtility μ i v v
 
-/-- Unrestricted Bayesian incentive compatibility (`V i = Set.univ`). -/
-abbrev IsBIC [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
+/-- Unrestricted interim truthfulness inequalities (`V i = Set.univ`). -/
+abbrev InterimTruthful [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
     (μ : ι → Measure (Ω → ℝ)) : Prop :=
-  M.IsBICOn μ fun _ => Set.univ
+  M.InterimTruthfulOn μ fun _ => Set.univ
+
+/-- Bayesian incentive compatibility under probability priors supported on the announced
+valuation domains, with integrable utilities for every allowed report. -/
+structure IsBICOn [MeasurableSpace (Ω → ℝ)] (M : Mechanism ι Ω)
+    (μ : ι → Measure (Ω → ℝ)) (V : ι → Set (Ω → ℝ)) : Prop where
+  /-- Normalized valuation laws. -/
+  probability : ∀ i, IsProbabilityMeasure (μ i)
+  /-- Almost every valuation is in the announced domain. -/
+  supported : ∀ i, ∀ᵐ v ∂μ i, v ∈ V i
+  /-- Every comparison uses integrable payoffs. -/
+  integrable : M.HasIntegrableUtilityOn μ V
+  /-- Truthful reporting maximizes expected utility. -/
+  truthful : M.InterimTruthfulOn μ V
 
 end Mechanism
 
@@ -912,20 +936,31 @@ theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
     using h
 
 /-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
-`s : ∀ i, (Ω → ℝ) → X i` satisfies `IsBayesNashOn V` under priors `μ`, then the simulated direct
-mechanism `M.revelation s : Mechanism ι Ω` satisfies `IsBICOn μ V`. Pair with
+`s : ∀ i, (Ω → ℝ) → X i` satisfies `InterimOptimalOn V` under priors `μ`, then the simulated direct
+mechanism `M.revelation s : Mechanism ι Ω` satisfies `InterimTruthfulOn μ V`. Pair with
 `[∀ i, IsProbabilityMeasure (μ i)]` and `revelation_hasIntegrableUtilityOn` for genuine
 probability expectations. -/
+theorem revelation_interimTruthfulOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [DecidableEq ι]
+    [MeasurableSpace (Ω → ℝ)] (M : IndirectMechanism ι X Ω) (μ : ι → Measure (Ω → ℝ))
+    (V : ι → Set (Ω → ℝ)) {s : ∀ i, (Ω → ℝ) → X i}
+    (hs : ({ toIncompleteInfoGame := M.toIncompleteInfoGame (fun _ (v : Ω → ℝ) => v)
+             prior := μ } : BayesianGame ι (fun _ => Ω → ℝ) X).InterimOptimalOn V s) :
+    Mechanism.InterimTruthfulOn (M.revelation s) μ V := by
+  intro i v w hv hw
+  have h := hs i v hv (s i w)
+  simpa only [Mechanism.interimUtility, Mechanism.utility, revelation,
+    BayesianGame.interimUtility, toIncompleteInfoGame, Function.apply_update] using h
+
+/-- Direct simulation transfers the probability and integrability conditions along with
+interim optimality, even when the allowed reports form a proper subset of valuations. -/
 theorem revelation_isBICOn {ι Ω : Type*} {X : ι → Type*} [Fintype ι] [DecidableEq ι]
     [MeasurableSpace (Ω → ℝ)] (M : IndirectMechanism ι X Ω) (μ : ι → Measure (Ω → ℝ))
     (V : ι → Set (Ω → ℝ)) {s : ∀ i, (Ω → ℝ) → X i}
     (hs : ({ toIncompleteInfoGame := M.toIncompleteInfoGame (fun _ (v : Ω → ℝ) => v)
              prior := μ } : BayesianGame ι (fun _ => Ω → ℝ) X).IsBayesNashOn V s) :
-    Mechanism.IsBICOn (M.revelation s) μ V := by
-  intro i v w hv hw
-  have h := hs i v hv (s i w)
-  simpa only [Mechanism.interimUtility, Mechanism.utility, revelation,
-    BayesianGame.interimUtility, toIncompleteInfoGame, Function.apply_update] using h
+    Mechanism.IsBICOn (M.revelation s) μ V :=
+  ⟨hs.probability, hs.supported, M.revelation_hasIntegrableUtilityOn μ V hs.integrable,
+    M.revelation_interimTruthfulOn μ V hs.optimal⟩
 
 end IndirectMechanism
 

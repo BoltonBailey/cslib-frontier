@@ -313,8 +313,8 @@ theorem multiparam_revenue_equivalence_witness :
   have hintP₂ : M₂.HasIntegrableInterimPayment s₂ := fun _ _ => by
     change Integrable _ (Measure.pi prior); rw [hpi]; exact integrable_dirac eNorm_lt_top
   have hne01 : (1 : Fin 2) ≠ 0 := by decide
-  have hs₁ : M₁.toBayesianGame.IsBayesNash s₁ := by
-    refine BayesianGame.isBayesNash_of_isExPostNash ?_ (fun i ti xi => hintU₁ i ti trivial xi)
+  have hs₁ : M₁.toBayesianGame.InterimOptimal s₁ := by
+    refine BayesianGame.interimOptimal_of_isExPostNash ?_ (fun i ti xi => hintU₁ i ti trivial xi)
     intro i t xi'
     simp only [BayesianMechanism.toBayesianGame_utility, M₁, s₁, id_eq, val, sub_neg_eq_add]
     match i with
@@ -326,8 +326,8 @@ theorem multiparam_revenue_equivalence_witness :
       have h10 : (1 : Fin 2) - 1 = 0 := by decide
       rw [h10]
       simpa only [Function.update_of_ne hne01.symm, add_comm] using h
-  have hs₂ : M₂.toBayesianGame.IsBayesNash s₂ := by
-    refine BayesianGame.isBayesNash_of_isExPostNash ?_ (fun i ti xi => hintU₂ i ti trivial xi)
+  have hs₂ : M₂.toBayesianGame.InterimOptimal s₂ := by
+    refine BayesianGame.interimOptimal_of_isExPostNash ?_ (fun i ti xi => hintU₂ i ti trivial xi)
     intro i t xi'
     simp only [BayesianMechanism.toBayesianGame_utility, M₂, val, sub_neg_eq_add]
     have hupd_smul : (fun j => (1 / 2 : ℝ) • Function.update (fun k => s₂ k (t k)) i xi' j) =

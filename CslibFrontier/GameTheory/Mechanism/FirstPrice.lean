@@ -30,14 +30,14 @@ in `SingleParameter.Vickrey.allocation`; the winner pays its own bid and losers 
 auction, the first-price auction is not DSIC, and bidders shade their bids below their values.
 
 For `n` bidders with independent valuations uniform on `[0, 1]`, bidding `β(v) = (n − 1) v / n`
-is a Bayes–Nash equilibrium (`FirstPrice.isBayesNash_uniformBid`), with expected revenue
+satisfies `FirstPrice.interimOptimal_uniformBid`, with expected revenue
 `(n − 1) / (n + 1)` (`FirstPrice.integral_sum_payment_uniformBid`), the same as the second-price
 auction's. For two bidders this is [Hartline2021], §2.3 and Example 2.8.1, where each bidder bids
 half its value, and the revenue comparison `1/3 = 1/3` of §2.7. The `n`-bidder statement is the
 standard generalization of that example. We derive it with Hartline's method of revenue
 equivalence (§2.8) and do not quote it from a source.
 
-The proof of the equilibrium goes through the characterization `Mechanism.isBayesNash_iff` of
+The proof of the equilibrium goes through the characterization `Mechanism.interimOptimal_iff` of
 `CslibFrontier.GameTheory.Mechanism.Bayesian`. Under `β` (for `n ≥ 2`) a bid `z` wins with
 probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
 (`FirstPrice.interimAllocation_uniformBid`), so the interim allocation of the type `v` is
@@ -57,21 +57,21 @@ probability `min(z / c, 1)^(n − 1)` where `c = (n − 1) / n`
 * `SingleParameter.FirstPrice.equilibriumBid_eq_cond_highestOtherBid`: on `(0, h]`, the
   equilibrium bid equals the conditional expectation of the highest other valuation given that
   it is at most `v` ([Hartline2021], §2.8).
-* `SingleParameter.FirstPrice.isBayesNash_equilibriumBid`: for `n` i.i.d. bidders with a common
-  distribution `μ` having density `f` positive on `(0, h)`, all bidding `equilibriumBid μ n` is
-  a Bayes–Nash equilibrium ([Hartline2021], §2.8).
+* `SingleParameter.FirstPrice.interimOptimal_equilibriumBid`: for `n` i.i.d. bidders with a common
+  distribution `μ` having density `f` positive on `(0, h)`, bidding `equilibriumBid μ n` satisfies
+  the interim inequalities ([Hartline2021], §2.8). Deviation integrability is separate.
 * `SingleParameter.FirstPrice.integral_sum_payment_equilibriumBid_eq_vickrey`: **revenue
   equivalence of the first- and second-price auctions** for general i.i.d. priors with densities
   ([Hartline2021], Corollary 2.7.2).
-* `SingleParameter.FirstPrice.eq_equilibriumBid_of_isBayesNash`: **uniqueness of the symmetric
-  first-price equilibrium** ([Hartline2021], §2.9): with `n ≥ 2` i.i.d. bidders, any symmetric
-  Bayes–Nash equilibrium that is strictly increasing on `[0, h]` agrees with `equilibriumBid μ n`
-  on all of `[0, h]` (no continuity or zero-boundary hypothesis is needed).
+* `SingleParameter.FirstPrice.eq_equilibriumBid_of_interimOptimal`: with `n ≥ 2` i.i.d. bidders,
+  any strictly increasing symmetric strategy satisfying the interim inequalities on `[0, h]`
+  agrees there with `equilibriumBid μ n` ([Hartline2021], §2.9). No continuity or zero-boundary
+  hypothesis is needed.
 * `SingleParameter.FirstPrice.equilibriumBid_uniform`: for `n ≥ 1` bidders on `[0, 1]` under the
   uniform distribution, `equilibriumBid` specializes to `uniformBid n`.
-* `SingleParameter.FirstPrice.isBayesNash_uniformBid`: for `n` bidders with values uniform on
-  `[0, 1]`, all bidding `uniformBid n` is a Bayes–Nash equilibrium.
-* `SingleParameter.FirstPrice.not_isBayesNash_id`: with at least two bidders, truthful bidding is
+* `SingleParameter.FirstPrice.interimOptimal_uniformBid`: for `n` bidders with values uniform on
+  `[0, 1]`, bidding `uniformBid n` satisfies the interim optimality inequalities.
+* `SingleParameter.FirstPrice.not_interimOptimal_id`: with at least two bidders, truthful bidding is
   not a Bayes–Nash equilibrium of the first-price auction.
 * `SingleParameter.FirstPrice.integral_sum_payment_uniformBid`: its expected revenue is
   `(n − 1) / (n + 1)`.
@@ -246,13 +246,13 @@ theorem interimAllocation_uniformBid_of_le (i : ι) {z : ℝ}
   · rw [interimAllocation_uniformBid h2 i ((coeff_nonneg hn).trans hz),
       min_eq_right ((one_le_div (coeff_pos h2)).2 hz), one_pow]
 
-/-- **The first-price equilibrium for uniform values** ([Hartline2021], §2.3 and Example 2.8.1 for
+/-- **Interim optimality for uniform values** ([Hartline2021], §2.3 and Example 2.8.1 for
 two bidders). With `n` bidders whose values are independent and uniform on `[0, 1]`, every bidder
-bidding `(n − 1) v / n` is a Bayes–Nash equilibrium of the first-price auction. -/
-theorem isBayesNash_uniformBid :
-    mechanism.IsBayesNash (fun _ : ι => volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 1)
+bidding `(n − 1) v / n` satisfies the interim inequalities of the first-price auction. -/
+theorem interimOptimal_uniformBid :
+    mechanism.InterimOptimal (fun _ : ι => volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 1)
       (fun _ => uniformBid (Fintype.card ι)) := by
-  rw [Mechanism.isBayesNash_iff]
+  rw [Mechanism.interimOptimal_iff]
   intro i
   have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
   have hX := fun v (hv : v ∈ Icc (0 : ℝ) 1) => interimAllocation_uniformBid_uniformBid i hv
@@ -284,8 +284,8 @@ theorem isBayesNash_uniformBid :
 bidding is not a Bayes–Nash equilibrium of the first-price auction: by bidding `1/2` instead of
 its value, which leaves it nothing, the type `1` wins with probability `2^(1 − n)` and gains
 utility `(1 − 1/2) · 2^(1 − n) = 2^(−n) > 0`. -/
-theorem not_isBayesNash_id (hn : 1 < Fintype.card ι) :
-    ¬ mechanism.IsBayesNash (fun _ : ι => volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 1)
+theorem not_interimOptimal_id (hn : 1 < Fintype.card ι) :
+    ¬ mechanism.InterimOptimal (fun _ : ι => volume.restrict (Icc (0 : ℝ) 1)) (fun _ => 1)
       (fun _ v => v) := by
   intro hM
   obtain ⟨i⟩ : Nonempty ι := Fintype.card_pos_iff.1 (by omega)
@@ -350,7 +350,7 @@ theorem integral_sum_payment_uniformBid [Nonempty ι] :
 in the equilibrium `uniformBid n` and the second-price auction with truthful bids have the same
 expected revenue. The proof is the method of revenue equivalence: both equilibria allocate to the
 highest-valued bidder and the zero type pays nothing in both, so both revenues equal the expected
-virtual welfare of the highest-value allocation (`Mechanism.IsBayesNash.integral_sum_payment_eq`
+virtual welfare of the highest-value allocation (`Mechanism.InterimOptimal.integral_sum_payment_eq`
 and `Mechanism.IsDSIC.integral_sum_payment_eq`). -/
 theorem integral_sum_payment_uniformBid_eq_vickrey :
     ∫ v, ∑ i, mechanism.payment (fun j => uniformBid (Fintype.card ι) (v j)) i
@@ -364,7 +364,7 @@ theorem integral_sum_payment_uniformBid_eq_vickrey :
       (fun j => uniformBid (Fintype.card ι) (v j)) i := fun i =>
     (measurable_allocation i).comp
       (measurable_pi_iff.2 fun j => (measurable_uniformBid _).comp (measurable_pi_apply j))
-  rw [isBayesNash_uniformBid.integral_sum_payment_eq (fun _ => hasValueDensity_uniform)
+  rw [interimOptimal_uniformBid.integral_sum_payment_eq (fun _ => hasValueDensity_uniform)
       integrable_payment_uniformBid hm hB,
     Vickrey.mechanism_isDSIC.integral_sum_payment_eq Vickrey.mechanism_isNormalized
       (fun _ => hasValueDensity_uniform) (fun i => measurable_allocation i) hB]
@@ -733,12 +733,12 @@ theorem equilibriumBid_eq_cond_highestOtherBid {μ : Measure ℝ} [IsProbability
   rw [hnum, sub_div, mul_div_cancel_right₀ _ hGpos.ne']
   rfl
 
-/-- **Symmetric Bayes–Nash equilibrium sufficiency for highest-bidder auctions**: if `M` allocates
+/-- **Interim optimality for highest-bidder auctions**: if `M` allocates
 via `Vickrey.allocation` and `β` is a continuous strategy on `[0, h]` with `β 0 = 0`, nonnegative
 on `[0, h]`, strictly increasing when `n ≥ 2`, satisfying the payment identity and never rewarding
-overbidding above `β h` (or above `0` when `n = 1`), then `β` is a symmetric Bayes–Nash
-equilibrium. -/
-theorem isBayesNash_of_vickrey_allocation {M : Mechanism ι}
+overbidding above `β h` (or above `0` when `n = 1`), then `β` satisfies `InterimOptimal`.
+A Bayes–Nash conclusion also needs integrability for every legal bid. -/
+theorem interimOptimal_of_vickrey_allocation {M : Mechanism ι}
     (halloc : M.allocation = Vickrey.allocation) {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {β : ℝ → ℝ}
     (hβ0 : β 0 = 0) (hnonneg : ∀ v ∈ Icc 0 h, 0 ≤ β v)
@@ -755,9 +755,9 @@ theorem isBayesNash_of_vickrey_allocation {M : Mechanism ι}
     (hpay_ge : 1 < Fintype.card ι → ∀ i, ∀ z, β h ≤ z →
       M.interimPayment (fun _ : ι => μ) (fun _ => β) i (β h) ≤
         M.interimPayment (fun _ : ι => μ) (fun _ => β) i z) :
-    M.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β) := by
+    M.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β) := by
   have hh := hμ.h_pos.le
-  rw [Mechanism.isBayesNash_iff]
+  rw [Mechanism.interimOptimal_iff]
   intro i
   have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
   rcases eq_or_lt_of_le (Nat.succ_le_of_lt hn) with h1 | h2
@@ -811,11 +811,11 @@ theorem isBayesNash_of_vickrey_allocation {M : Mechanism ι}
 if `M` uses `Vickrey.allocation` and `β` is a strictly increasing symmetric Bayes–Nash equilibrium
 on `[0, h]`, then bidder `i`'s interim payment at `β v` is determined by `pᵢ(β 0)` and the CDF
 `F(z) = μ((-∞, z])`. -/
-theorem interimPayment_eq_of_isBayesNash_strictMonoOn {M : Mechanism ι}
+theorem interimPayment_eq_of_interimOptimal_strictMonoOn {M : Mechanism ι}
     (halloc : M.allocation = Vickrey.allocation) {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {β : ℝ → ℝ}
     (hβ : StrictMonoOn β (Icc 0 h))
-    (hBNE : M.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β))
+    (hBNE : M.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     (i : ι) {v : ℝ} (hv : v ∈ Icc 0 h) :
     M.interimPayment (fun _ : ι => μ) (fun _ => β) i (β v) =
       M.interimPayment (fun _ : ι => μ) (fun _ => β) i (β 0) +
@@ -831,14 +831,14 @@ theorem interimPayment_eq_of_isBayesNash_strictMonoOn {M : Mechanism ι}
     hX z ⟨(uIcc_of_le hv.1 ▸ hz).1, (uIcc_of_le hv.1 ▸ hz).2.trans hv.2⟩] at hP
   exact hP
 
-/-- **General i.i.d. first-price Bayes–Nash equilibrium** ([Hartline2021], §2.8): for `n` i.i.d.
+/-- **General i.i.d. first-price interim optimality** ([Hartline2021], §2.8): for `n` i.i.d.
 bidders whose common valuation distribution `μ` has a density `f` positive on `(0, h)`, every
-bidder bidding `equilibriumBid μ n` is a Bayes–Nash equilibrium of `FirstPrice.mechanism`. -/
-theorem isBayesNash_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
+bidder bidding `equilibriumBid μ n` satisfies the interim inequalities of `FirstPrice.mechanism`. -/
+theorem interimOptimal_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] {f : ℝ → NNReal}
     {h : ℝ} (hμ : HasValueDensity μ f h) :
-    mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h)
+    mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h)
       (fun _ => equilibriumBid μ (Fintype.card ι)) := by
-  refine isBayesNash_of_vickrey_allocation mechanism_allocation hμ (equilibriumBid_zero μ _)
+  refine interimOptimal_of_vickrey_allocation mechanism_allocation hμ (equilibriumBid_zero μ _)
     (fun v hv => (equilibriumBid_bounds hμ _ hv).1)
     (fun hn => strictMonoOn_equilibriumBid hμ hn) (continuousOn_equilibriumBid hμ _)
     (fun i v hv => ?_) (fun h1 i z hz => ?_) (fun h2 i z hz => ?_)
@@ -876,10 +876,10 @@ theorem isBayesNash_equilibriumBid {μ : Measure ℝ} [IsProbabilityMeasure μ] 
 i.i.d. bidders drawn from `μ` (with a density positive on `(0, h)`), any symmetric Bayes–Nash
 equilibrium `β` that is strictly increasing on `[0, h]` agrees with `equilibriumBid μ n` on all of
 `[0, h]`. Neither continuity of `β` nor the boundary condition `β 0 = 0` needs to be assumed. -/
-theorem eq_equilibriumBid_of_isBayesNash {μ : Measure ℝ} [IsProbabilityMeasure μ]
+theorem eq_equilibriumBid_of_interimOptimal {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) (hn : 1 < Fintype.card ι)
     {β : ℝ → ℝ} (hβ : StrictMonoOn β (Icc 0 h))
-    (hBNE : mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β))
+    (hBNE : mechanism.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     {v : ℝ} (hv : v ∈ Icc 0 h) :
     β v = equilibriumBid μ (Fintype.card ι) v := by
   have hh := hμ.h_pos
@@ -892,7 +892,7 @@ theorem eq_equilibriumBid_of_isBayesNash {μ : Measure ℝ} [IsProbabilityMeasur
       zero_pow (Nat.sub_ne_zero_of_lt hn), mul_zero]
   have hpos : ∀ w ∈ Ioc 0 h, β w = equilibriumBid μ (Fintype.card ι) w := by
     intro w hw
-    have hP := interimPayment_eq_of_isBayesNash_strictMonoOn mechanism_allocation hμ hβ hBNE i
+    have hP := interimPayment_eq_of_interimOptimal_strictMonoOn mechanism_allocation hμ hβ hBNE i
       ⟨hw.1.le, hw.2⟩
     rw [interimPayment_eq, hP0, zero_add] at hP
     simp only [Mechanism.interimAllocation, mechanism_allocation] at hP
@@ -962,7 +962,7 @@ theorem vickrey_isBayesNash_id {μ : Measure ℝ} [IsProbabilityMeasure μ] {f :
     Vickrey.mechanism.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ v => v) := by
   have hh := hμ.h_pos.le
   refine Vickrey.mechanism_isDSIC.isBayesNash_id
-    (fun _ => hμ.ae_mem.mono fun _ hv => hv.1) (fun i z _ => ?_) (fun i z _ => ?_)
+    (fun _ => hμ.ae_mem) (fun i z _ => ?_) (fun i z _ => ?_)
   · have hupd : Measurable fun w : ι → ℝ => Function.update w i z :=
       (measurable_update' (a := i)).comp (measurable_id.prodMk measurable_const)
     refine Integrable.of_bound ((measurable_allocation i).comp hupd).aestronglyMeasurable 1
@@ -990,10 +990,10 @@ if `M` uses `Vickrey.allocation` and `β` is a symmetric Bayes–Nash equilibriu
 `μ` with density `f` on `[0, h]` that is strictly increasing on `[0, h]` (when `n ≥ 2`), with
 integrable payments and zero interim payment for type `0`, then `M` under `β` earns the same
 expected revenue as the truthful Vickrey auction. -/
-theorem integral_sum_payment_eq_vickrey_of_isBayesNash {M : Mechanism ι}
+theorem integral_sum_payment_eq_vickrey_of_interimOptimal {M : Mechanism ι}
     (halloc : M.allocation = Vickrey.allocation) {μ : Measure ℝ} [IsProbabilityMeasure μ]
     {f : ℝ → NNReal} {h : ℝ} (hμ : HasValueDensity μ f h) {β : ℝ → ℝ}
-    (hBNE : M.IsBayesNash (fun _ : ι => μ) (fun _ => h) (fun _ => β))
+    (hBNE : M.InterimOptimal (fun _ : ι => μ) (fun _ => h) (fun _ => β))
     (hstrict : 1 < Fintype.card ι → StrictMonoOn β (Icc 0 h))
     (hp : ∀ i, Integrable (fun v : ι → ℝ => M.payment (fun j => β (v j)) i)
       (Measure.pi fun _ : ι => μ))
@@ -1005,7 +1005,7 @@ theorem integral_sum_payment_eq_vickrey_of_isBayesNash {M : Mechanism ι}
   have hBM : ∀ b : ι → ℝ, 0 ≤ b → ∀ i, |M.allocation b i| ≤ 1 := fun b hb i => by
     rw [halloc]; exact hB b hb i
   refine hBNE.integral_sum_payment_eq_of_interimAllocation_ae_eq
-    (fun _ => hμ) (vickrey_isBayesNash_id hμ) hp (integrable_payment_vickrey hμ) hBM hB
+    (fun _ => hμ) (vickrey_isBayesNash_id hμ).optimal hp (integrable_payment_vickrey hμ) hBM hB
     (fun i => ?_) (fun i => ?_)
   · filter_upwards [hμ.ae_mem] with v hv
     have hn : 0 < Fintype.card ι := Fintype.card_pos_iff.2 ⟨i⟩
@@ -1035,8 +1035,8 @@ theorem integral_sum_payment_equilibriumBid_eq_vickrey {μ : Measure ℝ} [IsPro
     ∫ v, ∑ i, mechanism.payment (fun j => equilibriumBid μ (Fintype.card ι) (v j)) i
         ∂Measure.pi (fun _ : ι => μ) =
       ∫ v, ∑ i, Vickrey.mechanism.payment v i ∂Measure.pi (fun _ : ι => μ) :=
-  integral_sum_payment_eq_vickrey_of_isBayesNash mechanism_allocation hμ
-    (isBayesNash_equilibriumBid hμ) (fun hn => strictMonoOn_equilibriumBid hμ hn)
+  integral_sum_payment_eq_vickrey_of_interimOptimal mechanism_allocation hμ
+    (interimOptimal_equilibriumBid hμ) (fun hn => strictMonoOn_equilibriumBid hμ hn)
     (integrable_payment_equilibriumBid hμ) fun i => by
       rw [interimPayment_eq, equilibriumBid_zero, zero_mul]
 

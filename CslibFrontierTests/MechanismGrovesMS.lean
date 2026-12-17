@@ -280,9 +280,9 @@ example :
         ∂Measure.pi (fun _ : Fin 2 => unif) ≤
       ∫ v, ∑ i : Fin 3, (Vickrey.mechanism (ι := Fin 3)).payment v i
         ∂Measure.pi (fun _ : Fin 3 => unif) := by
-  have hBN : FirstPrice.mechanism.IsBayesNash (fun _ : Fin 2 => unif) (fun _ => 1)
+  have hBN : FirstPrice.mechanism.InterimOptimal (fun _ : Fin 2 => unif) (fun _ => 1)
       (fun _ => FirstPrice.uniformBid 2) := by
-    simpa only [Fintype.card_fin] using FirstPrice.isBayesNash_uniformBid (ι := Fin 2)
+    simpa only [Fintype.card_fin] using FirstPrice.interimOptimal_uniformBid (ι := Fin 2)
   have h0 : ∀ i : Fin 2, FirstPrice.mechanism.interimPayment (fun _ : Fin 2 => unif)
       (fun _ => FirstPrice.uniformBid 2) i (FirstPrice.uniformBid 2 0) ≤ 0 := fun i => by
     rw [FirstPrice.interimPayment_eq, FirstPrice.uniformBid, mul_zero, zero_mul]
@@ -295,7 +295,7 @@ example :
     (Vickrey.measurable_allocation i).comp
       (measurable_pi_iff.2 fun j =>
         (FirstPrice.measurable_uniformBid 2).comp (measurable_pi_apply j))
-  exact Vickrey.integral_sum_payment_le_vickrey_succ_of_isBayesNash hasValueDensity_uniform
+  exact Vickrey.integral_sum_payment_le_vickrey_succ_of_interimOptimal hasValueDensity_uniform
     isRegular_uniform hBN h0
     (fun b _ => Vickrey.singleItemFeasible_subset_singleItemSimplex
       (Vickrey.allocation_mem_singleItemFeasible b)) hp hx

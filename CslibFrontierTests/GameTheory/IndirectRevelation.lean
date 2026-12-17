@@ -42,7 +42,7 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment`,
   `BayesianMechanism.revelation_integral_payment_eq`,
   `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
-  `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
+  `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
   `IndirectMechanism.revelation_isBICOn`);
 * `CslibFrontier.GameTheory.Mechanism.MultiUnit` (2-unit, 3-bidder `(k + 1)`-st price vs
@@ -608,8 +608,8 @@ instance (i : Unit) : MeasureTheory.IsProbabilityMeasure (invertedPostedPrice.pr
 example :
     let s : Unit → Bool → Bool := fun _ b => !b
     let f : (Unit → Bool) → Bool := fun t => t ()
-    invertedPostedPrice.toBayesianGame.IsBayesNash s ∧
-      ¬ invertedPostedPrice.toBayesianGame.IsBayesNash (fun _ => id) ∧
+    invertedPostedPrice.toBayesianGame.InterimOptimal s ∧
+      ¬ invertedPostedPrice.toBayesianGame.InterimOptimal (fun _ => id) ∧
       invertedPostedPrice.ImplementsInBayesNash f ∧
       (∃ D : BayesianMechanism Unit (fun _ => Bool) (fun _ => Bool) Bool,
         (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
@@ -646,14 +646,14 @@ example :
       BayesianMechanism.interimPayment_def]
     simp only [invertedPostedPrice, Function.update_self, MeasureTheory.integral_const,
       MeasureTheory.probReal_univ, one_smul]
-  have hBN : invertedPostedPrice.toBayesianGame.IsBayesNash s := by
-    rw [BayesianGame.isBayesNash_iff]
+  have hBN : invertedPostedPrice.toBayesianGame.InterimOptimal s := by
+    rw [BayesianGame.interimOptimal_iff]
     intro i ti xi'
     cases i
     rw [hutil, hutil]
     cases ti <;> cases xi' <;> simp only [s] <;> norm_num
-  have hNotId : ¬ invertedPostedPrice.toBayesianGame.IsBayesNash (fun _ => id) := by
-    rw [BayesianGame.isBayesNash_iff]
+  have hNotId : ¬ invertedPostedPrice.toBayesianGame.InterimOptimal (fun _ => id) := by
+    rw [BayesianGame.interimOptimal_iff]
     intro h
     have := h () true false
     rw [hutil, hutil] at this
@@ -704,17 +704,18 @@ theorem integrable_of_ae_mem_finite {α : Type*} [MeasurableSpace α] [Measurabl
 /-- **2-player Bayesian client check** exercising `BayesianGame.ofPMF`,
 `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
 `BayesianMechanism.revelation_integral_payment_eq`,
-`SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame`,
+`SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`,
 `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
-`IndirectMechanism.revelation_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0, 2]`:
+`IndirectMechanism.revelation_isBICOn` with independent uniform priors on `{1, 2} ⊆ [0,
+2]`:
 1. `BayesianGame.ofPMF` and `BayesianMechanism.exists_truthful_of_implementsInBayesNash` turn
    `doubledSignalAuction` into a 2-player Bayesian implementation of highest-value allocation via
    `fun _ v => 2 * v`, yielding a truthful direct `BayesianMechanism` with probability priors and
    integrable interim utilities and payments.
-2. `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame` transfers 2-player Vickrey DSIC
-   (with integrability only required on `0 ≤ z`) to `Vickrey.mechanism.IsBayesNash μ (fun _ => 2)
-   (fun _ v => v)` and `(Vickrey.mechanism.toBayesianGame μ).IsBayesNashOn`, while refuting
-   `IsBayesNash` for constant zero bidding `fun _ _ => 0` via the 2-player interim utility.
+2. `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame` transfers 2-player Vickrey DSIC
+   (with integrability only required on `0 ≤ z`) to `Vickrey.mechanism.InterimOptimal μ (fun _ => 2)
+   (fun _ v => v)` and `(Vickrey.mechanism.toBayesianGame μ).InterimOptimalOn`, while refuting
+   `InterimOptimal` for constant zero bidding `fun _ _ => 0` via the 2-player interim utility.
 3. `IndirectMechanism.revelation_hasIntegrableUtilityOn` and
    `IndirectMechanism.revelation_isBICOn` produce a Bayesian incentive-compatible direct
    `Mechanism (Fin 2) (Fin 2)` with integrable interim utilities under probability priors `μVal` on
@@ -737,11 +738,11 @@ example :
         fun c => twoBidderSingleItemVal i (if c then 2 else 1)
     let μVal : Fin 2 → MeasureTheory.Measure (Fin 2 → ℝ) := fun i => (dVal i).toMeasure
     let sVal : Fin 2 → (Fin 2 → ℝ) → ℝ := fun i v => 2 * v i
-    B.IsBayesNash (fun _ v => 2 * v) ∧
+    B.InterimOptimal (fun _ v => 2 * v) ∧
       M2.ImplementsInBayesNash f2 ∧
       (∃ s : Fin 2 → ℝ → ℝ,
         M2.toBayesianGame.HasIntegrableUtility s ∧
-        M2.toBayesianGame.IsBayesNash s ∧
+        M2.toBayesianGame.InterimOptimal s ∧
         (∀ t, M2.outcome (fun j => s j (t j)) = f2 t) ∧
         ∃ D : BayesianMechanism (Fin 2) (fun _ => ℝ) (fun _ => ℝ) (Fin 2),
           (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
@@ -768,10 +769,10 @@ example :
       ∫ t, (M2.revelation (fun _ v => 2 * v)).payment t 1
           ∂MeasureTheory.Measure.pi (M2.revelation (fun _ v => 2 * v)).prior =
         ∫ ti, M2.interimPayment (fun _ v => 2 * v) 1 (2 * ti) ∂M2.prior 1 ∧
-      Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ v => v) ∧
-      (Vickrey.mechanism.toBayesianGame μ).IsBayesNashOn (fun _ => Set.Icc 0 2)
+      Vickrey.mechanism.InterimOptimal μ (fun _ => 2) (fun _ v => v) ∧
+      (Vickrey.mechanism.toBayesianGame μ).InterimOptimalOn (fun _ => Set.Icc 0 2)
         (fun _ v => ⟨max 0 v, Set.mem_Ici.2 (le_max_left 0 v)⟩) ∧
-      ¬ Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ _ => 0) ∧
+      ¬ Vickrey.mechanism.InterimOptimal μ (fun _ => 2) (fun _ _ => 0) ∧
       (∀ i, MeasureTheory.IsProbabilityMeasure (μVal i)) ∧
       Mechanism.HasIntegrableUtilityOn (doubledSignalAuction.revelation sVal) μVal V ∧
       Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V ∧
@@ -810,15 +811,15 @@ example :
     integrable_of_ae_mem_finite hpi_fin hpi_ae
   -- 1. `BayesianGame.ofPMF` and `BayesianMechanism.exists_truthful_of_implementsInBayesNash` on
   -- 2-player `doubledSignalAuction`.
-  have hB_eq : B.IsBayesNash (fun _ v => 2 * v) := by
-    refine BayesianGame.isBayesNash_of_isExPostNash ?_ (fun i ti xi => ?_)
+  have hB_eq : B.InterimOptimal (fun _ v => 2 * v) := by
+    refine BayesianGame.interimOptimal_of_isExPostNash ?_ (fun i ti xi => ?_)
     · rw [BayesianGame.ofPMF_toIncompleteInfoGame]
       exact doubledSignalAuction_equilibrium.isExPostNash
     · have hpr : B.prior = μ := funext fun j => BayesianGame.ofPMF_prior G d j
       rw [hpr]
       exact hint_pi _
-  have hM2_BN : M2.toBayesianGame.IsBayesNash (fun _ v => 2 * v) := by
-    refine BayesianGame.isBayesNash_of_isExPostNash ?_ (fun i ti xi => ?_)
+  have hM2_BN : M2.toBayesianGame.InterimOptimal (fun _ v => 2 * v) := by
+    refine BayesianGame.interimOptimal_of_isExPostNash ?_ (fun i ti xi => ?_)
     · intro i t xi'
       simp only [BayesianMechanism.toBayesianGame_utility]
       simpa only [M2, IndirectMechanism.toIncompleteInfoGame_utility] using
@@ -837,12 +838,12 @@ example :
       simp only [h, h2, ↓reduceIte]
   have hM2_impl : M2.ImplementsInBayesNash f2 :=
     ⟨fun _ v => 2 * v, hM2_intU, hM2_BN, hM2_out⟩
-  -- 2. `SingleParameter.Mechanism.isBayesNash_iff_toBayesianGame` on 2-player `Vickrey.mechanism`.
+  -- 2. Transfer the interim inequalities for two-player Vickrey.
   have hsupp : ∀ j : Fin 2, ∀ᵐ t ∂μ j, t ∈ Set.Icc (0 : ℝ) 2 := fun j => by
     filter_upwards [hμ_ae j] with t ht
     rcases ht with rfl | rfl <;> constructor <;> norm_num
   have hVickrey_BN_on :
-      (Vickrey.mechanism.toBayesianGame μ).IsBayesNashOn (fun _ => Set.Icc 0 2)
+      (Vickrey.mechanism.toBayesianGame μ).InterimOptimalOn (fun _ => Set.Icc 0 2)
         (fun _ v => ⟨max 0 v, Set.mem_Ici.2 (le_max_left 0 v)⟩) := by
     intro i v hv z
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def,
@@ -872,13 +873,13 @@ example :
     rcases eq_or_ne j i with rfl | hj
     · simpa only [Function.update_self, Pi.zero_apply] using Set.mem_Ici.1 z.property
     · simpa only [Function.update_of_ne hj, Pi.zero_apply] using hnonneg_t j
-  have hVickrey_BN : Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ v => v) :=
-    (Vickrey.mechanism.isBayesNash_iff_toBayesianGame μ (fun _ => 2) (fun _ v => v) hsupp
+  have hVickrey_BN : Vickrey.mechanism.InterimOptimal μ (fun _ => 2) (fun _ v => v) :=
+    (Vickrey.mechanism.interimOptimal_iff_toBayesianGame μ (fun _ => 2) (fun _ v => v) hsupp
       (fun _ _ _ => hint_pi _) (fun _ _ _ => hint_pi _)).2
       ⟨fun _ _ hv => hv.1, hVickrey_BN_on⟩
   -- Non-vacuity: constant zero bidding is NOT Bayes–Nash in 2-player Vickrey (bidder 1 with value
   -- 2 loses tie-breaks at bid 0 for utility 0, whereas bidding 1 wins against 0 at price 0 for 2).
-  have hNotZero : ¬ Vickrey.mechanism.IsBayesNash μ (fun _ => 2) (fun _ _ => 0) := by
+  have hNotZero : ¬ Vickrey.mechanism.InterimOptimal μ (fun _ => 2) (fun _ _ => 0) := by
     intro h0
     have hdev := (h0 1 2 ⟨by norm_num, le_rfl⟩).2 1 (by norm_num)
     have hupd0 : Function.update (fun _ : Fin 2 => (0 : ℝ)) 1 0 = fun _ => 0 :=
@@ -944,7 +945,8 @@ example :
       MeasureTheory.Integrable f (MeasureTheory.Measure.pi μVal) :=
     integrable_of_ae_mem_finite hpiVal_fin hpiVal_ae
   have hBIC : Mechanism.IsBICOn (doubledSignalAuction.revelation sVal) μVal V := by
-    refine doubledSignalAuction.revelation_isBICOn μVal V ?_
+    refine doubledSignalAuction.revelation_isBICOn μVal V
+      ⟨hVal_prob, hVal_ae, fun _ _ _ _ => hint_piVal _, ?_⟩
     intro i v hv xi'
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def]
     refine MeasureTheory.integral_mono (hint_piVal _) (hint_piVal _) fun b => ?_
@@ -1018,8 +1020,8 @@ example (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν]
       exact MeasureTheory.integrable_const _
     · simp only [hpayoff, ↓reduceIte]
       exact MeasureTheory.integrable_zero _ _ _
-  have hBN : M.toBayesianGame.IsBayesNash (fun _ => id) := by
-    rw [BayesianGame.isBayesNash_iff]
+  have hBN : M.toBayesianGame.InterimOptimal (fun _ => id) := by
+    rw [BayesianGame.interimOptimal_iff]
     intro b ti xi'
     rw [BayesianGame.interimUtility_def, BayesianGame.interimUtility_def]
     cases b
