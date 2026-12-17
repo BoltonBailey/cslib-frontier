@@ -11299,6 +11299,7 @@ public import CslibFrontier.Computability.Languages.GrammarSystems.MatrixBound
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner.ReducedKWise
 public import CslibFrontier.Probability.Split
 public import CslibFrontier.Computability.WordRAM.Signed.Input
+public import CslibFrontier.Crypto.Protocols.Plonk.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurStable
 public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PointDeclarations

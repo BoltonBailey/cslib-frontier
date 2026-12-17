@@ -171,7 +171,7 @@ structure PlonkKZGProof (F G₀ : Type*) where
 variable {P : PairingGroupFamily} {desc : P.G₀.Desc} {tSrs : ℕ}
 
 /-- Preprocess circuit `(C, k, ω)` into KZG commitments `PlonkKZGVK`. -/
-noncomputable def plonkKZGPreprocess {n : ℕ} (srs : KZGSRS P desc tSrs)
+@[expose] noncomputable def plonkKZGPreprocess {n : ℕ} (srs : KZGSRS P desc tSrs)
     (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
     (ω : ZMod (P.G₀.order desc)) : PlonkKZGVK (P.G₀.Carrier desc) where
   comQL := kzgCommit srs (subgroupInterp n ω C.qL)
@@ -182,7 +182,7 @@ noncomputable def plonkKZGPreprocess {n : ℕ} (srs : KZGSRS P desc tSrs)
   comSσ r := kzgCommit srs (permSigPoly k ω C.σ r)
 
 /-- The 13 polynomials opened at `ζ` in the KZG-compiled PLONK proof. -/
-noncomputable def plonkKZGPolys {F : Type*} [Field F] {n : ℕ}
+@[expose] noncomputable def plonkKZGPolys {F : Type*} [Field F] {n : ℕ}
     (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F) (a b c Z tPoly : F[X]) : Fin 13 → F[X]
   | 0 => a
   | 1 => b
