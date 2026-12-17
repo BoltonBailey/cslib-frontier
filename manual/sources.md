@@ -3579,7 +3579,7 @@ Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 Harold Davenport.
 *Multiplicative Number Theory*. 3rd edition, revised by Hugh L. Montgomery, Graduate Texts in Mathematics 74, Springer, 2000, ISBN 978-0-387-95097-6 (bibliography key `Davenport2000`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
-Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, and in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`).
+Cited in [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean) and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Dirichlet character orthogonality, primitive Gauss sums, and the multiplicative large sieve, in [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background for discrete Fourier and conductor-reduction character-sum bounds (tracked under `#17957`), and in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and its submodules [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity, divisor moments, and bilinear exponential sums over `Λ` and `μ` (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
 
 <a id="davidsonfazhernandezsullivanwood2023"></a>
 ## davidsonfazhernandezsullivanwood2023
@@ -5642,6 +5642,14 @@ David Heath.
 "Efficient Arithmetic in Garbled Circuits."
 *Advances in Cryptology – EUROCRYPT 2024*, Lecture Notes in Computer Science 14655, 3–31, 2024. https://doi.org/10.1007/978-3-031-58740-5_1 . Full version: Cryptology ePrint Archive, Paper 2024/139, https://eprint.iacr.org/2024/139 . Locators follow the ePrint full version: §2.1 Definition 1 (circular correlation robustness), §3.2 Definitions 4 and 6 (switch systems and legality), §3.3 Construction 1 and Figure 2 (switch-system garbling and evaluation), §4 (pp. 13–14) and §4.1 `bin-to-hot` (p. 14, single-ciphertext binary-to-one-hot conversion, halving the material of Heath–Kolesnikov CCS 2021), and Appendix A, Theorem 4 and Figure 4 (obliviousness and its hybrids).
 
+<a id="heathbrown1982"></a>
+## heathbrown1982
+
+D. R. Heath-Brown.
+"Prime numbers in short intervals and a generalized Vaughan identity."
+*Canadian Journal of Mathematics* 34(6), 1365–1377, 1982 (bibliography key `HeathBrown1982`). https://doi.org/10.4153/CJM-1982-095-9 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean) as background for Heath-Brown's generalized polynomial-truncation identity (`heathBrown_moebius_eq`, `heathBrown_vonMangoldt_eq`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
+
 <a id="heilmannlieb1972"></a>
 ## heilmannlieb1972
 
@@ -6274,6 +6282,7 @@ Colloquium Publications 53, American Mathematical Society, 2004, ISBN 0-8218-363
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
 Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve, denominator lower bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and twin-prime sieve bounds (`#17942`).
+Also cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean) and its submodules [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity, divisor moments, and bilinear Type I/II exponential-sum estimates (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -8634,7 +8643,7 @@ Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/Larg
 Hugh L. Montgomery and Robert C. Vaughan.
 *Multiplicative Number Theory I: Classical Theory*, Cambridge Studies in Advanced Mathematics 97, Cambridge University Press, Cambridge, 2007 (ISBN 978-0-521-84903-6; bibliography key `MontgomeryVaughan2007`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
-Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`).
+Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`), and in [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean) as background for divisor summation and arithmetic moment bounds (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
 Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ sieve, harmonic/logarithmic denominator bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and lower-member twin-prime reciprocal summability (`#17942`).
 
 <a id="moore05"></a>
@@ -12207,6 +12216,24 @@ Hal R. Varian.
 "Equity, Envy, and Efficiency."
 *Journal of Economic Theory* 9(1), 63–91, 1974 (library key `Varian1974`). https://doi.org/10.1016/0022-0531(74)90075-1 . Bibliographic metadata only; the journal PDF was not directly inspected, so no internal theorem, lemma or page locators are claimed.
 Cited in [Welfare.lean](../CslibFrontier/GameTheory/Market/Welfare.lean) for Fisher-market equal-budget envy-freeness (`FisherMarket.IsEquilibrium.utility_le_of_budget_le`, `LinearFisherMarket.IsEquilibrium.envyFree_of_budget_eq`), budget-weighted envy-freeness (`LinearFisherMarket.IsEquilibrium.budget_mul_utility_le`), and proportional-share guarantees (`FisherMarket.IsEquilibrium.utility_budgetShare_supply_le`, `LinearFisherMarket.IsEquilibrium.proportional_share`), steps toward [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+
+<a id="vaughan1977"></a>
+## vaughan1977
+
+R. C. Vaughan.
+"Sommes trigonométriques sur les nombres premiers."
+*Comptes Rendus Hebdomadaires des Séances de l'Académie des Sciences.
+Série A* 285(16), 981–983, 1977 (bibliography key `Vaughan1977`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean), [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity for `Λ` and Type I/II exponential-sum bounds (`vaughan_vonMangoldt_eq`, `norm_sum_vonMangoldt_fourierChar_le`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
+
+<a id="vaughan1997"></a>
+## vaughan1997
+
+R. C. Vaughan.
+*The Hardy–Littlewood Method*, 2nd edition, Cambridge Tracts in Mathematics 125, Cambridge University Press, 1997 (bibliography key `Vaughan1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem numbers are attributed here.
+Cited in [VaughanIdentity.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity.lean), [Convolution.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Convolution.lean), [Bilinear.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/Bilinear.lean), and [ExponentialSums.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/ExponentialSums.lean) as background for Vaughan's identity and circle-method minor-arc exponential-sum bounds over primes (`vaughan_vonMangoldt_eq`, `norm_sum_vonMangoldt_fourierChar_le`), foundational steps tracked in [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963).
 
 <a id="vavasisye1996"></a>
 ## vavasisye1996
