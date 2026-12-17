@@ -30,12 +30,17 @@ forwards the operand wires. Reading a row back gives the instruction at its prog
 whenever the operands fit in `w` bits. The circuit hardwires the program, so this lookup takes
 the place of the instruction-fetch memory accesses in the paper's encoding of a trace.
 
+Numbers travel on these circuits little-endian, as `word` writes them. The same convention
+reads a register file of `r` registers back from its `r * w` wires, one block of `w` wires per
+register (`regWords`).
+
 ## Main definitions
 
 * `fields`: the record of a program slot.
 * `maxOperand`: the largest operand of a program.
 * `decode`: recover a program slot from its record.
 * `pcBits`, `word`: the width of the program-counter bus and a number on a fixed-width bus.
+* `regWords`: the register words read from a flattened register file, one `w`-wire block each.
 * `decoded`, `instructionBit`: a decoded row and the bits of a packed table row.
 * `instructionDecoder`, `compactLookup`, `fetch`: the decoder of one row, the shared table
   lookup and the complete fetch circuit.
@@ -162,6 +167,22 @@ address immediately after the program. -/
 /-- A number that fits the bus width is read back from its bus. -/
 theorem val_equivFin_word {w v : ℕ} (h : Fits w v) : (BitString.equivFin w (word w v) : ℕ) = v := by
   simp [word, Fin.ofNat, Nat.mod_eq_of_lt h]
+
+/-- Read the little-endian word of a register from a flattened Boolean register file. -/
+@[expose] def regWords {r w : ℕ} (x : BitString (r * w)) (i : Fin r) : ℕ :=
+  BitString.equivFin w (BitString.block x i)
+
+/-- Every register word read from a register file fits the register width. -/
+theorem fits_regWords {r w : ℕ} (x : BitString (r * w)) (i : Fin r) : Fits w (regWords x i) :=
+  (BitString.equivFin w (BitString.block x i)).isLt
+
+/-- Writing each register with `word` and reading the register file back keeps the low `w` bits
+of each value. -/
+@[simp] theorem regWords_blocksEquiv_symm_word {r w : ℕ} (v : Fin r → ℕ) :
+    regWords (BitString.blocksEquiv.symm fun i => word w (v i)) = fun i => v i % 2 ^ w := by
+  funext i
+  simp only [regWords, BitString.block_blocksEquiv_symm, word, Equiv.apply_symm_apply,
+    Fin.val_ofNat]
 
 private def arguments (w : ℕ) (f : Uniform.Record) : BitString (w + (w + w)) :=
   Fin.append (word w f.first) (Fin.append (word w f.second) (word w f.third))
