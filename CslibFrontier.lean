@@ -12074,6 +12074,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.DataStructure.Dictionary.KickTree.RoundSeed
 public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.GraySylvesterProg
+public import CslibFrontier.Probability.MarkovChain.GraphObstruction
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
