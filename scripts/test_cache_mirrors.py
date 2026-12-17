@@ -794,9 +794,12 @@ class OtherBranchTests(MirrorFixture):
         self.git("branch", "-q", "-D", "bump/next")
         return older, newer
 
-    def from_branch(self, *suffixes, branch="bump/next", expect=0, **changes):
+    def from_branch(self, *suffixes, branch="bump/next", require_pin_change=None,
+                    expect=0, **changes):
         args = [sys.executable, "-B", str(REPO / "scripts/cache/restore.py"), "--missing",
                 "--checkout", str(self.root), "--from-branch", branch]
+        if require_pin_change is not None:
+            args.append(f"--require-pin-change={require_pin_change}")
         for suffix in suffixes:
             args += ["--origin", self.base + suffix]
         # The configured origins must never be asked for another branch's outputs.
@@ -806,6 +809,80 @@ class OtherBranchTests(MirrorFixture):
                                 timeout=30)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
         return result
+
+    def test_require_pin_change_skips_unchanged_and_restores_changed_pins(self):
+        _, head = self.branches(branch_mathlib="b" * 40, main_mathlib="a" * 40)
+        old_base = self.git("rev-parse", "HEAD")
+        bumped = self.commit_pins("b" * 40, "bump pins", 1_700_004_000)
+        (self.root / "extra.txt").write_text("touch\n")
+        self.git("add", "extra.txt")
+        self.git("commit", "-qm", "non-pin change", timestamp=1_700_005_000)
+        self.revision_mappings = {head: self.MAPPING}
+
+        # Unchanged pins relative to `bumped`: skip without contacting the bump origin.
+        unchanged = self.from_branch("/by-rev", require_pin_change=bumped)
+        self.assertIn("pins unchanged relative to", unchanged.stdout)
+        self.assertEqual(self.requests, [])
+
+        # Confirmed pin change relative to `old_base`: restore from the bump origin.
+        changed = self.from_branch("/by-rev", require_pin_change=old_base)
+        self.assertIn(f"Remote cache: {head} (candidate 1/2)", changed.stdout)
+        self.assertEqual([p.name for p in self.artifacts.iterdir()], ["0000000000000001.art"])
+        self.assertTrue(self.requests)
+
+    def test_require_pin_change_fails_closed_on_missing_base_and_diff_error(self):
+        _, head = self.branches(branch_mathlib="b" * 40, main_mathlib="a" * 40)
+        old_base = self.git("rev-parse", "HEAD")
+        self.commit_pins("b" * 40, "bump pins", 1_700_004_000)
+        self.revision_mappings = {head: self.MAPPING}
+
+        # Missing, malformed, or unfetchable base commits must fail closed without restoring.
+        for bad_base, expected in (
+            ("", "invalid or missing base commit"),
+            ("not-a-sha", "invalid or missing base commit"),
+            ("--all", "invalid or missing base commit"),
+            ("0" * 40, "could not fetch base commit"),
+        ):
+            with self.subTest(bad_base=bad_base):
+                result = self.from_branch("/by-rev", require_pin_change=bad_base)
+                self.assertIn(expected, result.stdout)
+                self.assertIn("pin change could not be verified", result.stdout)
+                self.assertEqual(self.requests, [])
+
+        # A `git diff` error (exit status other than 0 or 1) must also fail closed end-to-end.
+        shim_dir = self.root.parent / (self.root.name + "-git-shim")
+        shim_dir.mkdir()
+        self.addCleanup(shutil.rmtree, shim_dir, True)
+        real_git = shutil.which("git")
+        shim = shim_dir / "git"
+        shim.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "diff" ]; then exit 128; fi\n'
+            f'exec "{real_git}" "$@"\n'
+        )
+        shim.chmod(0o755)
+        diff_err = self.from_branch(
+            "/by-rev",
+            require_pin_change=old_base,
+            PATH=f"{shim_dir}{os.pathsep}{self.env['PATH']}",
+        )
+        self.assertIn("git diff against", diff_err.stdout)
+        self.assertIn("exited 128", diff_err.stdout)
+        self.assertIn("pin change could not be verified", diff_err.stdout)
+        self.assertEqual(self.requests, [])
+
+        # Non-0/non-1 diff exits (e.g., timeout 124 or git error 2) return False directly too,
+        # while UnsafeShutdown propagates so `main()` still returns exit 125.
+        for code in (2, 124, 128):
+            with self.subTest(diff_code=code):
+                with patch.object(restore, "run", side_effect=[
+                    subprocess.CompletedProcess(["git"], 0, "", ""),
+                    subprocess.CompletedProcess(["git"], code, "", ""),
+                ]):
+                    self.assertFalse(restore.pins_changed_from(self.root, old_base, self.env))
+        with patch.object(restore, "run", side_effect=bounded.UnsafeShutdown("alive")):
+            with self.assertRaises(bounded.UnsafeShutdown):
+                restore.pins_changed_from(self.root, old_base, self.env)
 
     def test_restores_the_branch_head_from_the_named_origin_only(self):
         _, head = self.branches()
@@ -1217,14 +1294,29 @@ class PublicationPermissionTests(unittest.TestCase):
                          "BUMP_CACHE_WIF_PROVIDER", "bump-publication"):
             self.assertNotIn(variable, jobs["publish-gcs-cache"])
             self.assertNotIn(variable, jobs["publish-mit-cache"])
-        # `main` reads the bump bucket in one switchable step, and only without a snapshot.
+        # `main`, same-repo pin-changing main PRs, and pin-changing merge groups read the bump
+        # bucket in one switchable step when normal caches miss; non-push runs fail closed unless
+        # `restore.py --require-pin-change` verifies a pin diff.
         lean_job = jobs["lean-checks"]
         step = lean_job.split("- name: Restore build outputs published by bump/next\n", 1)[1]
         step = step.split("\n      - name:", 1)[0]
         for condition in ("github.event_name == 'push' && github.ref == 'refs/heads/main'",
-                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "github.event_name == 'pull_request' && github.base_ref == 'main'",
+                          "github.event.pull_request.head.repo.full_name == github.repository",
+                          "github.event_name == 'merge_group'",
+                          "steps.packages-cache.outputs.cache-hit != 'true'",
                           "steps.lake-cache.outputs.cache-matched-key == ''",
+                          "steps.lake-cache-fallback.outputs.cache-matched-key == ''",
                           "steps.main-handoff.outputs.restored != 'true'",
+                          "steps.pr-handoff.outputs.restored != 'true'",
+                          "steps.ancestor-handoff.outputs.restored != 'true'",
+                          "steps.lake-volume.outputs.hit != 'true'",
+                          "vars.BUMP_CACHE_BUCKET != ''",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
+                          "vars.DISABLE_BUMP_CACHE_ON_MAIN != '1'",
+                          "vars.DISABLE_CACHE_RESTORE != 'true'",
+                          "vars.DISABLE_CACHE_RESTORE != '1'",
+                          'args+=(--require-pin-change="$BASE")',
                           "continue-on-error: true", "--from-branch bump/next",
                           'echo "exit-status=$status" >> "$GITHUB_OUTPUT"'):
             self.assertIn(condition, step)

@@ -50,6 +50,7 @@ NO_COMPATIBLE_ANCESTOR = 3
 TRANSIENT_LOOKUP = 75
 # The files that fix the toolchain and every dependency revision.
 PIN_FILES = ("lean-toolchain", "lake-manifest.json")
+COMMIT_SHA = re.compile(r"\A[0-9a-f]{40}\Z")
 _BRANCH_SEGMENT = (
     r"(?![A-Za-z0-9_.-]*\.lock(?:/|\Z))"
     r"[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9_-]))*"
@@ -272,6 +273,47 @@ def same_pins(root, revisions):
     return kept
 
 
+def pins_changed_from(root, base, env):
+    """Whether `HEAD` differs from `base` in `PIN_FILES`, failing closed when unverifiable.
+
+    Mirrors `cold_cache_gate.py:changes_pins`: only `git diff --quiet` exit status 1 counts as a
+    verified pin change. Missing/invalid base commits, failed fetches, unchanged pins (exit 0),
+    and diff errors (any exit status other than 0 or 1, including timeouts) print a diagnostic
+    and return False so non-push runs never fall through to the bump bucket.
+    """
+    if not isinstance(base, str) or not COMMIT_SHA.fullmatch(base):
+        print(f"note: skipping optional cache restoration: invalid or missing base commit "
+              f"{base!r}; pin change could not be verified", flush=True)
+        return False
+    present = run(["git", "cat-file", "-e", f"{base}^{{commit}}"], timeout=10,
+                  cwd=root, env=env, capture_output=True)
+    if present.returncode != 0:
+        fetched = run(["git", "fetch", "--quiet", "--no-tags", "--depth=1", "origin", base],
+                      timeout=60, cwd=root, env=env)
+        if fetched.returncode != 0:
+            print(f"note: skipping optional cache restoration: could not fetch base commit "
+                  f"{base} (git fetch exited {fetched.returncode}); pin change could not be "
+                  "verified", flush=True)
+            return False
+        present = run(["git", "cat-file", "-e", f"{base}^{{commit}}"], timeout=10,
+                      cwd=root, env=env, capture_output=True)
+        if present.returncode != 0:
+            print(f"note: skipping optional cache restoration: base commit {base} is unavailable; "
+                  "pin change could not be verified", flush=True)
+            return False
+    diff = run(["git", "diff", "--quiet", base, "HEAD", "--", *PIN_FILES], timeout=60,
+               cwd=root, env=env, capture_output=True)
+    if diff.returncode == 1:
+        return True
+    if diff.returncode == 0:
+        print(f"note: pins unchanged relative to {base}; skipping optional cache restoration",
+              flush=True)
+        return False
+    print(f"note: skipping optional cache restoration: git diff against {base} exited "
+          f"{diff.returncode}; pin change could not be verified", flush=True)
+    return False
+
+
 def branch_ref(branch):
     if not isinstance(branch, str) or not BRANCH_NAME.fullmatch(branch):
         raise ValueError(f"invalid branch name: {branch!r}")
@@ -424,7 +466,7 @@ def one_origin(root, origin, work, missing, branch=None):
     return subprocess.run(args, cwd=root, env=env).returncode
 
 
-def restore(root, env, missing=False, explicit=None, branch=None):
+def restore(root, env, missing=False, explicit=None, branch=None, require_pin_change=None):
     if disabled(env):
         print("DISABLE_CACHE_RESTORE is set; skipping optional cache restoration.", flush=True)
         return False
@@ -432,6 +474,8 @@ def restore(root, env, missing=False, explicit=None, branch=None):
     timeout = seconds(env, "COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT", 180)
     if not urls:
         print("COMPLEXITYLIB_CACHE_URL is empty; skipping the cslib-frontier cache.", flush=True)
+        return False
+    if require_pin_change is not None and not pins_changed_from(root, require_pin_change, env):
         return False
     # Reserve a minute of Lean CI's ten-minute restore step for cleanup and process startup.
     retry_deadline = time.monotonic() + 540
@@ -515,6 +559,9 @@ def main():
     parser.add_argument("--from-branch", metavar="NAME",
                         help="ask for the newest commits of origin/NAME that have this checkout's "
                              "pins, instead of ancestors of HEAD; needs --origin")
+    parser.add_argument("--require-pin-change", metavar="BASE",
+                        help="skip restoration unless HEAD differs from BASE in lean-toolchain or "
+                             "lake-manifest.json (fails closed if BASE or git diff is unavailable)")
     parser.add_argument("--one", help=argparse.SUPPRESS)
     parser.add_argument("--work", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -529,7 +576,8 @@ def main():
         parser.error("--from-branch needs --origin")
     try:
         with interruptible():
-            restored = restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
+            restored = restore(args.checkout, os.environ, args.missing, args.origin,
+                               args.from_branch, args.require_pin_change)
             if (not restored and args.missing and not args.from_branch
                     and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
                     and os.environ.get("GITHUB_OUTPUT")):

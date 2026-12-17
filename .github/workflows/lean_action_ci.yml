@@ -578,43 +578,72 @@ jobs:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
         run: python3 -B scripts/cache_handoff.py restore --pr-publication
-      # The first build of `main` on new pins has no snapshot, and the commit that landed the bump
-      # is a new revision, so none of its ancestors has outputs on those pins anywhere. CI on
-      # `bump/next` built nearly the same sources on the same pins and published them to the bump
-      # bucket, so this step asks that bucket for the newest commits of `bump/next` whose
-      # toolchain and lockfile are exactly this checkout's, and downloads the outputs `.lake`
-      # lacks. Lake reuses one only for a module whose input hash matches; everything else is
-      # compiled below. It runs only when no build snapshot matched these pins and no handoff was
-      # installed, so at most the first builds after a bump read the bucket. A miss, a closed
-      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
-      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
-      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
-      # the step records its exit status and the next step fails the job on 125, so that no
-      # build starts beside a cache writer that may still be running. Any other failure of this
-      # optional step, such as its own timeout, still lets the job continue.
+      # A pin-bump pull request targeting `main`, its merge-queue build, and the first build of
+      # `main` on new pins have no snapshot or handoff on those pins, and none of their ancestors
+      # has outputs on those pins at the main origins. CI on `bump/next` built nearly the same
+      # sources on the same pins and published them to the bump bucket, so this step asks that
+      # bucket for the newest commits of `bump/next` whose toolchain and lockfile are exactly this
+      # checkout's, and downloads the outputs `.lake` lacks. Lake reuses one only for a module
+      # whose input hash matches; everything else is compiled below. On `main` pushes it runs only
+      # when no build snapshot matched these pins and no handoff was installed; on same-repo
+      # `pull_request` targeting `main` and `merge_group` it runs only when `.lake/packages`,
+      # build snapshots, and handoffs all missed AND `scripts/cache/restore.py --require-pin-change`
+      # confirms `lean-toolchain` or `lake-manifest.json` changed relative to the base commit
+      # (failing closed when the base or `git diff` is unavailable), so non-bump PRs and merge
+      # groups never touch the bump bucket. Fork PRs are excluded explicitly by `head.repo.full_name`
+      # (and receive no repository variables). A miss, a closed bucket (403), a malformed mapping or
+      # a timeout whose processes were confirmed stopped costs time and nothing else: the script
+      # exits 0 for all of them. It exits 125 only when it could not confirm that its downloader
+      # stopped; as for the ancestor handoff above, the step records its exit status and the next
+      # step fails the job on 125, so that no build starts beside a cache writer that may still be
+      # running. Any other failure of this optional step, such as its own timeout, still lets the
+      # job continue.
       # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
-      # lookup without a commit. That stops later builds from asking the bump bucket and
-      # nothing more: outputs that an earlier successful build of `main` reused from it are by
-      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
-      # and MIT origins, and later builds can still load them from there. Removing those takes
-      # the recovery procedure in tools/cache-origin/SECURITY.md.
+      # lookup without a commit (on `main`, merge groups, and bump PRs into `main`). That stops
+      # later builds from asking the bump bucket and nothing more: outputs that an earlier
+      # successful build of `main` reused from it are by then in `main`'s `.lake/build` snapshot
+      # and in what that build published to the main GCS and MIT origins, and later builds can
+      # still load them from there. Removing those takes the recovery procedure in
+      # tools/cache-origin/SECURITY.md.
       - name: Restore build outputs published by bump/next
         id: bump-cache
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.main-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.pr-handoff.outputs.restored != 'true') ||
+           (github.event_name == 'merge_group' &&
+            steps.packages-cache.outputs.cache-hit != 'true' &&
+            steps.lake-volume.outputs.hit != 'true' &&
+            steps.lake-cache.outputs.cache-matched-key == '' &&
+            steps.lake-cache-fallback.outputs.cache-matched-key == '' &&
+            steps.ancestor-handoff.outputs.restored != 'true')) &&
           vars.BUMP_CACHE_BUCKET != '' &&
           vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true' && vars.DISABLE_BUMP_CACHE_ON_MAIN != '1' &&
-          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
-          steps.lake-cache.outputs.cache-matched-key == '' &&
-          steps.main-handoff.outputs.restored != 'true'
+          vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
         continue-on-error: true
         timeout-minutes: 13
         env:
           BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
           COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
+          args=(--missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next)
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            BASE=
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              BASE=$(git cat-file -p HEAD 2>/dev/null | sed -n 's/^parent //p' | head -n 1 || true)
+            fi
+            BASE=${BASE:-$RECORDED_BASE}
+            args+=(--require-pin-change="$BASE")
+          fi
           status=0
-          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          python3 -B scripts/cache/restore.py "${args[@]}" || status=$?
           echo "exit-status=$status" >> "$GITHUB_OUTPUT"
           exit "$status"
       - name: Stop after an unconfirmed bump-cache shutdown

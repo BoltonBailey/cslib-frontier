@@ -42,8 +42,9 @@ changing only the HTTP password is insufficient.
 
 The **bump bucket** is a third origin and a second publisher, and belongs to the same incident
 ([`scripts/cache/README.md`](../../scripts/cache/README.md#the-bumpnext-bucket)). Manual Lean CI
-runs on `bump/next` publish to it under the `bump-cache-writer` identity, and the first builds
-of `main` on new pins read it. An output that such a build reused is then saved in `main`'s
+runs on `bump/next` publish to it under the `bump-cache-writer` identity, and pin-changing
+same-repo PRs into `main`, their merge-group builds, and the first builds of `main` on new pins
+read it. An output that a `main` build reused is then saved in `main`'s
 `.lake/build` snapshot, handed to later merge groups and published to **both MIT and the main
 GCS bucket** as an output of `main`. So a compromise of anything that feeds the bump bucket is
 a compromise of the main origins from the first `main` run that read it: the `bump/next` branch
@@ -65,7 +66,8 @@ deleting suspect objects; do not copy the suspect outputs into a replacement cac
    set `CACHE_SERVER_PUBLISH_ENABLED=false`, remove `LAKE_CACHE_BUCKET`, and set
    `DISABLE_BUILD_HANDOFF=1` and `DISABLE_CACHE_RESTORE=true`. For the bump bucket, disable
    the `bump/next` workflow (`bump-next.yml`), cancel every run on `bump/next` and every
-   `main` run that may have read the bucket, set `DISABLE_BUMP_CACHE_ON_MAIN=1` and remove
+   `main`, merge-group, or bump-PR run that may have read the bucket, set
+   `DISABLE_BUMP_CACHE_ON_MAIN=1` and remove
    `BUMP_CACHE_BUCKET`. `DISABLE_CACHE_RESTORE` prevents restoration
    and shared-cache saving in updated workflows and causes the local restoration helpers and
    handoff tool to skip their work. Older workflow revisions do not implement this switch;

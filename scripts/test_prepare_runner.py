@@ -24,6 +24,54 @@ hardening = importlib.util.module_from_spec(_HARDENING_SPEC)
 sys.modules[_HARDENING_SPEC.name] = hardening
 _HARDENING_SPEC.loader.exec_module(hardening)
 RUNS_ON_LINE_RE = re.compile(r"^(?:runs-on|'runs-on'|\"runs-on\")\s*:")
+_GHA_CONTEXT_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+_GHA_STRING_RE = re.compile(r"^'(?:[^']|'')*'$")
+
+
+def eval_gha_runs_on_expr(expr: str, ctx: dict[str, object]) -> object:
+    """Evaluate a flat `${{ ... }}` `runs-on` expression with GHA case-insensitive `==`."""
+    stripped = expr.strip()
+    if not (stripped.startswith("${{") and stripped.endswith("}}")):
+        raise ValueError(f"expected GitHub Actions expression, got {expr!r}")
+    body = stripped[3:-2].strip()
+    if any(ch in body for ch in "()!<>"):
+        raise ValueError(f"unsupported expression syntax in {expr!r}")
+
+    def eval_atom(token: str) -> object:
+        token = token.strip()
+        if _GHA_STRING_RE.match(token):
+            return token[1:-1].replace("''", "'")
+        if _GHA_CONTEXT_PATH_RE.match(token):
+            cur: object = ctx
+            for part in token.split("."):
+                if not isinstance(cur, dict) or part not in cur:
+                    return ""
+                cur = cur[part]
+            return cur
+        raise ValueError(f"unsupported expression atom {token!r}")
+
+    def eval_factor(factor: str) -> object:
+        parts = factor.split("==")
+        if len(parts) == 1:
+            return eval_atom(parts[0])
+        if len(parts) == 2:
+            left, right = eval_atom(parts[0]), eval_atom(parts[1])
+            if isinstance(left, str) and isinstance(right, str):
+                return left.lower() == right.lower()
+            return left == right
+        raise ValueError(f"chained equality in {factor!r}")
+
+    result: object = False
+    for or_branch in body.split("||"):
+        branch_val: object = True
+        for and_factor in or_branch.split("&&"):
+            branch_val = eval_factor(and_factor)
+            if not branch_val:
+                break
+        result = branch_val
+        if result:
+            return result
+    return result
 
 
 def parse_job_runners_stdlib(text: str) -> dict[str, str]:
@@ -255,6 +303,83 @@ class PrepareRunnerTests(unittest.TestCase):
                     with self.subTest(workflow=path.name, job=job_name, runner=runner):
                         self.assertIn(runner, {"ubuntu-latest", "ubuntu-24.04"})
         self.assertNotIn("pull_request", docs_selected)
+        # Pull requests must stay off BUMP_BUILD_RUNNER because GitHub Actions compares strings
+        # case-insensitively and no server-side runner restriction enforces exact `bump/next`
+        # branch identity on `pull_request` jobs.
+        self.assertEqual(lean_selected.count("vars.BUMP_BUILD_RUNNER"), 1)
+        self.assertNotIn("head.ref", lean_selected)
+        self.assertNotIn("head_ref", lean_selected)
+        self.assertNotIn("startsWith(", lean_selected)
+
+    def test_lean_checks_runner_selector_keeps_all_prs_off_bump_runner(self):
+        workflow_text = (ROOT / ".github/workflows/lean_action_ci.yml").read_text(encoding="utf-8")
+        lean_runs_on = parse_job_runners_stdlib(workflow_text)["lean-checks"]
+        repo = "cslib-community/cslib-frontier"
+        base_vars = {
+            "MAIN_BUILD_RUNNER": "main-runner",
+            "MERGE_GROUP_RUNNER": "mg-runner",
+            "PR_BUILD_RUNNER": "pr-runner",
+            "BUMP_BUILD_RUNNER": "bump-runner",
+        }
+
+        def pr_ctx(head_ref: str, *, head_repo: str = repo, vars_map: dict[str, str]):
+            return {
+                "github": {
+                    "event_name": "pull_request",
+                    "ref": "refs/pull/17849/merge",
+                    "base_ref": "main",
+                    "head_ref": head_ref,
+                    "repository": repo,
+                    "event": {"pull_request": {
+                        "head": {"ref": head_ref, "repo": {"full_name": head_repo}},
+                    }},
+                },
+                "vars": vars_map,
+            }
+
+        # Every pull_request — including `bump/next` and case-mismatched spellings such as
+        # `BUMP/next`, `Bump/Next`, and `bump/NEXT` — must stay on PR_BUILD_RUNNER / ubuntu-24.04.
+        no_pr_vars = {**base_vars, "PR_BUILD_RUNNER": ""}
+        for head_ref in ("bump/next", "BUMP/next", "Bump/Next", "bump/NEXT", "bump/other", "feat"):
+            with self.subTest(head_ref=head_ref, pr_runner="set"):
+                self.assertEqual(
+                    eval_gha_runs_on_expr(lean_runs_on, pr_ctx(head_ref, vars_map=base_vars)),
+                    "pr-runner",
+                )
+            with self.subTest(head_ref=head_ref, pr_runner="unset"):
+                self.assertEqual(
+                    eval_gha_runs_on_expr(lean_runs_on, pr_ctx(head_ref, vars_map=no_pr_vars)),
+                    "ubuntu-24.04",
+                )
+            with self.subTest(head_ref=head_ref, pr_runner="fork"):
+                ctx = pr_ctx(head_ref, head_repo="someone/cslib-frontier", vars_map={})
+                self.assertEqual(eval_gha_runs_on_expr(lean_runs_on, ctx), "ubuntu-24.04")
+
+        # Non-PR events keep their existing runner routing.
+        non_pr_cases = (
+            ("push", "refs/heads/main", "main-runner"),
+            ("push", "refs/heads/other", "ubuntu-24.04"),
+            ("merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "mg-runner"),
+            ("workflow_dispatch", "refs/heads/bump/next", "bump-runner"),
+            ("workflow_dispatch", "refs/heads/main", "ubuntu-24.04"),
+        )
+        for event_name, ref, expected in non_pr_cases:
+            with self.subTest(event_name=event_name, ref=ref):
+                ctx = {"github": {"event_name": event_name, "ref": ref}, "vars": base_vars}
+                self.assertEqual(eval_gha_runs_on_expr(lean_runs_on, ctx), expected)
+
+        # Demonstrate why a workflow-side `head.ref == 'bump/next'` PR check is unsafe under
+        # GitHub Actions' case-insensitive string equality: case-mismatched refs match it.
+        unsafe_pr_selector = (
+            "${{ github.event_name == 'pull_request' && github.base_ref == 'main' && "
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "github.event.pull_request.head.ref == 'bump/next' && vars.BUMP_BUILD_RUNNER || "
+            "'ubuntu-24.04' }}"
+        )
+        for mismatched_ref in ("BUMP/next", "Bump/Next", "bump/NEXT"):
+            with self.subTest(mismatched_ref=mismatched_ref):
+                ctx = pr_ctx(mismatched_ref, vars_map=base_vars)
+                self.assertEqual(eval_gha_runs_on_expr(unsafe_pr_selector, ctx), "bump-runner")
 
     def test_runner_parser_fails_closed_on_comments_block_scalars_and_anomalies(self):
         commented_and_block = "\n".join([

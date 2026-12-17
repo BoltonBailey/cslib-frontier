@@ -534,8 +534,11 @@ write access.
   passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
   queue, and its author repairs and requeues it after the landing. That cost to the displaced
   entries is the accepted price of the landing.
-- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
-  in review, and release it as soon as the landing succeeds or is abandoned.
+- **Keep it short.** For an ordinary landing, freeze when the head is approved and ready to
+  land; for a pin bump, freeze right before the final catch-up merge (once repairs and review
+  feedback are settled) so `main` does not move underneath the final build and sign-off
+  ([Landing a pin bump](build-and-files.md#landing-a-pin-bump)). Release the freeze as soon as
+  the landing succeeds or is abandoned.
 
 ### Restacks
 
