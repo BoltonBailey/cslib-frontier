@@ -4672,6 +4672,15 @@ William Fulton.
 London Mathematical Society Student Texts, vol. 35, Cambridge University Press, 1997 (bibliography key `Fulton1997`). https://doi.org/10.1017/CBO9780511626241 . Bibliographic metadata verified via search records on 2026-12-16 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
 Cited at topic level in [WeylDimension.lean](../CslibFrontier/Foundations/Combinatorics/SymmetricFunctions/WeylDimension.lean).
 
+<a id="fulton1998"></a>
+## fulton1998
+
+William Fulton.
+*Intersection Theory* (2nd ed.).
+*Ergebnisse der Mathematik und ihrer Grenzgebiete*, 3.
+Folge, vol. 2, Springer, 1998 (bibliography key `Fulton1998`). https://doi.org/10.1007/978-1-4612-1700-8 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
+
 <a id="furstenberg1967"></a>
 ## furstenberg1967
 
@@ -5766,6 +5775,15 @@ Page 343 finishes the correctness proof, gives the minimum-trace-cost variant, a
 Juho Hirvonen and Jukka Suomela.
 *Distributed Algorithms 2020*, online textbook, Aalto University, https://jukkasuomela.fi/da2020/da2020.pdf . Checked on 2026-11-22 UTC against the PDF edition dated 9 November 2025 (141 pages, SHA-256 `8ce6b0498c5586d51381fb1c99479e5fc3e695757853278156c1e63b5a016fdf`): Chapter 3 (§3.2–§3.3, printed pp. 39–45, port-numbering `PN` model), Chapter 4 (§4.5, Lemma 4.1, printed p. 69 / PDF p. 79: one-round greedy local-maximum color reduction reducing `c > Δ + 1` colors to `c - 1` colors on graphs of maximum degree `Δ`), and Chapter 7 (§7.1–§7.3, printed pp. 115–121 / PDF pp. 125–131, Definition of covering maps on port-numbered networks with `C_6 -> C_3` and `K_{3,3} -> K_3` examples on printed pp. 115–117, Theorem 7.1 on printed pp. 118–119 proving deterministic `PN` state invariance along covering maps, and cycle/coloring impossibility examples in §7.3 on printed pp. 119–121).
 Cited for [LocalGraph/Basic.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Basic.lean) (`PortNumbering`, `GraphCovering`, `PortCovering`, `PortProtocol.state_eq_of_portCovering`) and [LocalGraph/Coloring.lean](../CslibFrontier/Computability/Distributed/LocalGraph/Coloring.lean) (`greedyStep`, `greedyColorReduction_run`, steps toward [#7505](https://github.com/cslib-community/cslib-frontier/issues/7505)).
+
+<a id="hirzebruch1966"></a>
+## hirzebruch1966
+
+Friedrich Hirzebruch.
+*Topological Methods in Algebraic Geometry* (3rd ed.).
+Grundlehren der mathematischen Wissenschaften, vol. 131, Springer, 1966; ISBN `978-3-540-58663-0` and DOI https://doi.org/10.1007/978-3-642-62018-8 identify the 1995 Springer *Classics in Mathematics* reprint of the 1978 corrected 3rd edition (bibliography key `Hirzebruch1966`).
+Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
 
 <a id="hk21"></a>
 ## hk21
@@ -7940,6 +7958,14 @@ I. G. Macdonald.
 "Polynomials associated with finite cell-complexes."
 *Journal of the London Mathematical Society* (2) 4(1), 181–192, 1971 (bibliography key `Macdonald1971`). https://doi.org/10.1112/jlms/s2-4.1.181 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [OrderedFieldTverbergAndZonotopeEhrhart.lean](../CslibFrontier/Foundations/Combinatorics/Convexity/OrderedFieldTverbergAndZonotopeEhrhart.lean).
+
+<a id="macdonald1995"></a>
+## macdonald1995
+
+I. G. Macdonald.
+*Symmetric Functions and Hall Polynomials* (2nd ed.).
+Oxford Mathematical Monographs, Oxford University Press, 1995 (bibliography key `Macdonald1995`). https://doi.org/10.1093/oso/9780198534891.001.0001 . Bibliographic metadata verified via search records on 2026-12-17 UTC; the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited at topic level in [ChernSegreClasses.lean](../CslibFrontier/Foundations/AlgebraicGeometry/ChernSegreClasses.lean) (downstream registration tracked in [#17922](https://github.com/cslib-community/cslib-frontier/issues/17922)).
 
 <a id="mahler1962"></a>
 ## mahler1962
