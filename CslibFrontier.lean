@@ -6513,6 +6513,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonho
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Subtree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
 public import CslibFrontier.Languages.CombinatoryLogic.KleeneSecondModel
+public import CslibFrontier.Computability.Languages.Code.DependenceHierarchy
 public import CslibFrontier.Probability.MarkovChain.Metropolis
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.AdjH
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian.Basic
