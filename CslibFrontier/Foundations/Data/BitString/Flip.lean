@@ -8,9 +8,10 @@ module
 -- upstream: candidate (addition to `Cslib/Foundations/Data/BitString.lean`)
 
 public import Cslib.Foundations.Data.BitString
-public import Mathlib.Algebra.BigOperators.Expect
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Data.Fintype.Pi
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Flipping bits
@@ -55,8 +56,8 @@ each isolated true input, and parity has only isolated inputs.
   exactly when flipping it keeps the value.
 * `Cslib.BitString.update_not_injective`: flipping distinct coordinates gives distinct
   neighbors.
-* `Cslib.BitString.sum_update_not`, `Cslib.BitString.expect_update_not`: flipping one coordinate
-  permutes the cube, so it preserves sums and averages over the cube.
+* `Cslib.BitString.sum_update_not`: flipping one coordinate permutes the cube, so it preserves
+  sums over the cube (for cube averages, see `CslibFrontier.Foundations.Data.BitString.FlipExpect`).
 * `Cslib.BitString.sum_update_false_add_update_true`: summing the values at bit `i` equal to
   `false` and to `true` counts every vector twice.
 
@@ -269,12 +270,6 @@ variable [Fintype ι]
 theorem sum_update_not {M : Type*} [AddCommMonoid M] (i : ι) (F : (ι → Bool) → M) :
     ∑ x, F (Function.update x i (!x i)) = ∑ x, F x :=
   Fintype.sum_equiv (flipOn_involutive {i}).toPerm _ _ fun x => by
-    rw [Function.Involutive.coe_toPerm, flipOn_singleton]
-
-/-- Flipping coordinate `i` permutes the cube, so it preserves averages over the cube. -/
-theorem expect_update_not {M : Type*} [AddCommMonoid M] [Module ℚ≥0 M] (i : ι)
-    (F : (ι → Bool) → M) : 𝔼 x, F (Function.update x i (!x i)) = 𝔼 x, F x :=
-  Fintype.expect_equiv (flipOn_involutive {i}).toPerm _ _ fun x => by
     rw [Function.Involutive.coe_toPerm, flipOn_singleton]
 
 /-- **Pairing the vectors across coordinate `i`**: summing over the cube the values of `φ` at bit

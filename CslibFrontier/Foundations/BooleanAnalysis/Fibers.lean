@@ -12,7 +12,7 @@ public import Mathlib.Algebra.Order.BigOperators.Expect
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogSum
-import CslibFrontier.Foundations.Data.BitString.Flip
+import CslibFrontier.Foundations.Data.BitString.FlipExpect
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Tactic.FieldSimp

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+import Mathlib.Data.Finset.Prod
 
 /-!
 # Superquadratic sensitivity separation: recursive blocks

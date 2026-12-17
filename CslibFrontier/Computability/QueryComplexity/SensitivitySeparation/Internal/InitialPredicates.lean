@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveProfiles
+public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.HammingBase
 

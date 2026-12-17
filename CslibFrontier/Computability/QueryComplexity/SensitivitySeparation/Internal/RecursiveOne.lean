@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveDefinitions
+public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveFlips
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
 import CslibFrontier.Foundations.Data.Finset.CardCover

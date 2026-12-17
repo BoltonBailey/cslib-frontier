@@ -13,13 +13,14 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
+import CslibFrontier.Foundations.Data.BitString.FlipExpect
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Foundations.Data.Finset.ExpectResample
 
 /-!
 # The one-sided undirected Talagrand sensitivity inequality

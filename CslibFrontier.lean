@@ -5378,6 +5378,7 @@ public import CslibFrontier.Probability.Azuma
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Analysis
 public import CslibFrontier.DataStructure.Memory.Region
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Template.Bounded
+public import CslibFrontier.Foundations.Data.BitString.FlipExpect
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.StreamStep
 public import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 public import CslibFrontier.Languages.Probabilistic.Selection

@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Superquadratic sensitivity separation: composition
