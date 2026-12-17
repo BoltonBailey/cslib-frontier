@@ -107,6 +107,14 @@ theorem exteriorValue_le {P : PricedSpace K X} {C : Matrix (Fin k) (Fin n) K}
     exteriorValue P C y θ ≤ β :=
   iSup_le fun h => iSup_le fun hh => iSup_le fun p => iSup_le fun ⟨x, hx⟩ => bound h hh p x hx
 
+/-- Each nonzero exterior sector contributes a score at most the exterior value. -/
+theorem le_exteriorValue (P : PricedSpace K X) (C : Matrix (Fin k) (Fin n) K)
+    (y : Fin n → X) (θ : Fin n → ℝ) {h : ℕ} (hh : 1 ≤ h) {p : Fin n → ℕ}
+    (hx : ∃ x, (exteriorSector C h p).entry x ≠ 0) :
+    (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal) ≤
+      exteriorValue P C y θ :=
+  le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le p <| le_iSup_of_le hx le_rfl
+
 /-- The *parity sign tensor* `Σ`: a leg of the words of `h` letters at each of `d` sites, with
 the entry `σ(π) = (-1) ^ #(parity inversions of π)`. -/
 @[expose] def paritySign (K : Type) [Field K] (d h : ℕ) : PartyTensor K (Fin d) where
