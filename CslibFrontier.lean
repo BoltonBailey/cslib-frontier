@@ -7487,6 +7487,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv
 public import CslibFrontier.DataStructure.AVLTree.WordRAM
 public import CslibFrontier.Algorithms.WordRAM.Auction.ScanFill
 public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FieldPriceClass
 public import CslibFrontier.Languages.Electrical.NetlistText
 public import CslibFrontier.Computability.Complexity.Problems.ThreePartition
 public import CslibFrontier.Algorithms.Lean.KCenter.Basic
