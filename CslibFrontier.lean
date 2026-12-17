@@ -9612,6 +9612,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Hastad.AverageCase
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCompression
 public import CslibFrontier.Foundations.FieldTheory.Finite.Extension
 public import CslibFrontier.Algorithms.Reachability.InductiveCounting.Completeness
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Relay
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ENPNotACC0
 public import CslibFrontier.Computability.Complexity.Problems.RegularXor
