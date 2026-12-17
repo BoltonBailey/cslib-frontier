@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Replacement.Basic
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Incidences of open graph replacements

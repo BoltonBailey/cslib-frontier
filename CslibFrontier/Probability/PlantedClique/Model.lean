@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Combinatorics.SimpleGraph.Basic
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.LinearAlgebra.Matrix.Defs
 
 /-!
 # The planted-clique experiment

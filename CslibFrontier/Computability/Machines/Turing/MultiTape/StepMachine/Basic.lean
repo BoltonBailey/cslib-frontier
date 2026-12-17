@@ -8,13 +8,14 @@ module
 -- upstream: vendored crei:crei/tidy-universal @9cce4cc7 (unsubmitted)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
-public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Nat.Log
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Step machines

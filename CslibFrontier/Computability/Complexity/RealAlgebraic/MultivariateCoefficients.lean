@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.GridEnumeration
 public import CslibFrontier.Foundations.Data.MvPolynomial.FiniteFieldCoefficients
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Range
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Uniform multivariate coefficient extraction at one counting level

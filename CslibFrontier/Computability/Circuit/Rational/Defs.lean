@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Formula.NodeCount
-public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+public import Mathlib.Data.Fin.VecNotation
+public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Nat.Digits.Defs
 import Mathlib.Tactic.FinCases
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Rational hitting lists: the model

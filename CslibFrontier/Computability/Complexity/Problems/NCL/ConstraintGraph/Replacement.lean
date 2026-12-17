@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.AndOr
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
 public import Mathlib.Data.Fintype.Sigma
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Replacing vertices in an arbitrary constraint graph

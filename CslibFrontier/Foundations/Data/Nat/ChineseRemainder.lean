@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.ModEq
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Two-modulus Chinese Remainder recombination

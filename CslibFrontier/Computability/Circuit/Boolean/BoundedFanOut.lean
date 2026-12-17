@@ -12,6 +12,7 @@ public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Basic.Finite.Sum
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Bounded fan-out by chains of copy gates

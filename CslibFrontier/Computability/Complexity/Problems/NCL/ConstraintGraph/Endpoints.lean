@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.WellFormed
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.LoopFree
 import CslibFrontier.Foundations.Data.List.Finset
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Constraint graphs from explicit weighted endpoints

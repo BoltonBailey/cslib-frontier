@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import Mathlib.Data.Fintype.Sigma
 import Mathlib.Algebra.Order.Group.Multiset
 import Mathlib.Data.List.Nodup
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Subdividing constraint-graph edges

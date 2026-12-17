@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowStability
+import Mathlib.Tactic.Positivity
 
 /-!
 # Transporting the actual detector payment to score row moments

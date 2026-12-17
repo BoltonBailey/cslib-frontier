@@ -8,13 +8,14 @@ module
 
 public import CslibFrontier.Init
 
-public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Finset.Card
 public import Mathlib.Algebra.Group.Action.Defs
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Order.Ring.Defs
-public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Few indices are far above the average

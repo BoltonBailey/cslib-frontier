@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Order.Ring.Abs
 
 /-!
 # Negacyclic Monomials `X^e mod (X^d + 1)`

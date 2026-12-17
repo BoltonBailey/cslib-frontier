@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import Mathlib.Data.Nat.Log
+public import Mathlib.Algebra.Algebra.Defs
+public import Mathlib.Algebra.Module.LinearMap.Defs
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Counting binary guesses for projected Laurent coefficients

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Endpoints
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Clause
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Simulation
+public import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.List.Nodup
-import Mathlib.Data.Fintype.Prod
 
 /-!
 # Weighted networks implementing nonempty compatible selections

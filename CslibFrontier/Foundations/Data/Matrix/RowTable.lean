@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.LinearAlgebra.Matrix.Defs
 import Mathlib.Data.List.GetD
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # Polymorphic row-major runtime matrices (`Cslib.RowTable`)

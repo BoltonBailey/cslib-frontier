@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Abel
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Garbled binary-to-one-hot conversion

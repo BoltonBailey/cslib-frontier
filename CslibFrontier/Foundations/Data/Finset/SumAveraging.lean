@@ -8,8 +8,10 @@ module
 -- upstream: candidate (Mathlib, Mathlib.Algebra.Order.BigOperators.Ring.Finset)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Finset.Card
 public import Mathlib.Algebra.Ring.Defs
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Strict constant bounds and averaging for finite sums

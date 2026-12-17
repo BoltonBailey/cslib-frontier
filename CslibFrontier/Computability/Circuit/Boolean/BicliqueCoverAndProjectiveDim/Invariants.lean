@@ -13,6 +13,7 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Submodule.Defs
+public import Mathlib.Algebra.Module.Submodule.Lattice
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Constructions

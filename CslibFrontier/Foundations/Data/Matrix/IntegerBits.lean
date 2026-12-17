@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Group.PosPart
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Data.Matrix.Mul
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # Binary digits of integer matrices

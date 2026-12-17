@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.FieldTheory.Finite.Basic
-public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Data.ZMod.Defs
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Enumerating a prime field by natural representatives

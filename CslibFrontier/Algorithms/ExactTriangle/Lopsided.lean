@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Matrix.IntegerBits
 public import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # Finite lopsided triangle queries as matrix products

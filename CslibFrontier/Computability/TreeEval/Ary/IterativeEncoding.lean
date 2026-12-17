@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.IterativeBounds
 public import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
+public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Tactic.EncLen
 
 /-!

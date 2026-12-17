@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.Int.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # Polynomial-time construction of auxiliary exchange matrices and replacement rows

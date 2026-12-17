@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Module.Defs
+public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Algebra.Ring.BooleanRing
-public import Mathlib.Data.ZMod.Basic
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # One-hot vectors and truth-table products

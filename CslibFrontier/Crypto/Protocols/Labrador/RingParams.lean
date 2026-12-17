@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Negacyclic.Map
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 
 /-!

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval.Defs
 public import CslibFrontier.Computability.Circuit.Rational.Eval
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Exact matrix evaluation and consequences of hitting lists

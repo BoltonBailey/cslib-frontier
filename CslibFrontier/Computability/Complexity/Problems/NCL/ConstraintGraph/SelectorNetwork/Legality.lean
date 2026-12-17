@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 import CslibFrontier.Foundations.Data.List.Blocks
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Legality of weighted selector networks

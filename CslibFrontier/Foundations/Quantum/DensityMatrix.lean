@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Quantum.Bell
 public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.Analysis.Matrix.Order
+public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 public import Mathlib.LinearAlgebra.UnitaryGroup
+import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Density matrices and the partial trace

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 public import CslibFrontier.Computability.WordRAM.Structured
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Guarded parallel comparison for fusion trees

@@ -8,9 +8,10 @@ module
 -- upstream: candidate (Mathlib, Mathlib/FieldTheory/Finite/Basic.lean)
 
 public import CslibFrontier.Init
-public import Mathlib.FieldTheory.Finite.Basic
+public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 public import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Products in prime fields by averaging generators

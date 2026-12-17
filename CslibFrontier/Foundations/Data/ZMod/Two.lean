@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 import Mathlib.Tactic.FinCases
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Case analysis for `ZMod 2`

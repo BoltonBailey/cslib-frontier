@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Bits
 public import Batteries.Data.Nat.Basic
-public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.Foundations.Data.Nat.Radix
 import Mathlib.Tactic.Linarith
 

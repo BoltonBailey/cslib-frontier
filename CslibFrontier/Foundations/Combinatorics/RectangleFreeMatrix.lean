@@ -12,14 +12,16 @@ public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Defs
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Powerset
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Prod
+public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Fintype.Prod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # Rectangle-free Boolean matrices and the `2`-rectangle lift

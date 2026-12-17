@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGrap
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Prim
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Incidence
 import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Enumeration
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Open diagrams on shared graph edges

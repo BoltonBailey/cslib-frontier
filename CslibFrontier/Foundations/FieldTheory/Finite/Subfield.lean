@@ -14,7 +14,7 @@ public import Mathlib.Algebra.Group.Equiv.Defs
 public import Mathlib.Algebra.Group.Pi.Basic
 public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Algebra.Field.Subfield.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.Algebra.Algebra.ZMod

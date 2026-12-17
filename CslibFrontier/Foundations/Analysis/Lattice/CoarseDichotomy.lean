@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.Lattice.NormalizedDet
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+public import Mathlib.Analysis.Matrix.Order
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace

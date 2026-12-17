@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Algebra.Order.Group.Int
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Words

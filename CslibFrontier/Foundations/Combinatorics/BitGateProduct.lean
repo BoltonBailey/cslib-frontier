@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.BitGate
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Products of single-target bit gates

@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, Mathlib/LinearAlgebra/Matrix/Toeplitz.lean)
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Data.Matrix.Mul
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
 

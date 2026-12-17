@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
-public import Mathlib.Data.Matrix.Basic
+public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.List.Lookup

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.MvPolynomial.Polynomial
-public import Mathlib.FieldTheory.Finite.Basic
+public import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import CslibFrontier.Tactic.NatDegree
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Sums of low-degree polynomials over the units of a finite field

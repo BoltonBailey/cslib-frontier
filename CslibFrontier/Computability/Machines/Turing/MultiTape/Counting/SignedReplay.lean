@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.Sign.Defs
-public import Mathlib.Data.Fintype.BigOperators
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Signed counts for deterministic and private-bit steps

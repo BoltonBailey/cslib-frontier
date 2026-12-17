@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Foundations.Quantum.DetectabilityLemma
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme
+public import Mathlib.Analysis.CStarAlgebra.Matrix
 import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap

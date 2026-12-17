@@ -8,7 +8,12 @@ module
 -- upstream: candidate (Mathlib.FieldTheory.Finite.Basic)
 
 public import CslibFrontier.Init
-public import Mathlib.FieldTheory.Finite.Basic
+public import Mathlib.Algebra.Field.Defs
+public import Mathlib.Data.Finsupp.Defs
+public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Nat.Prime.Defs
+public import Mathlib.Data.ZMod.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Finite fields, groups with zero, and torus Laurent extraction

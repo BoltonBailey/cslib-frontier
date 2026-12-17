@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Combinatorics.Hall.Basic
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Single-target bit gates and the looping step

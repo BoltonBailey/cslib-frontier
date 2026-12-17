@@ -15,6 +15,7 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Collision-free shifts for fusion-tree multiplication

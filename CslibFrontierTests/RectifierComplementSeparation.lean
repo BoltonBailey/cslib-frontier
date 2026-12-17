@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Rectifier.ComplementSeparation
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Prime.Basic
+import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Client tests for rectifier (`OR`) circuits, Brown's matrix, and Sergeev's complement separation

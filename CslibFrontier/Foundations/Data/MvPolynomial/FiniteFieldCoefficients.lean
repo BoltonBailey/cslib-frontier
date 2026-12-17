@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Degree.Support
 public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Coefficients from finite-field evaluations

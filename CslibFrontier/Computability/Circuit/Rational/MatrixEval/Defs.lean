@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.Defs
+public import Mathlib.LinearAlgebra.Matrix.Adjugate
 
 /-!
 # Executable matrix evaluation and finite tests

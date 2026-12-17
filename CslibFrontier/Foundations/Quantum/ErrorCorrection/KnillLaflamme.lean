@@ -13,6 +13,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Analysis.CStarAlgebra.Matrix
 
 /-!
 # Knill-Laflamme quantum error-correction characterization

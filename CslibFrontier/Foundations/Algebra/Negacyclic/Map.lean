@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Negacyclic
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Algebra.Ring.Prod
+public import Mathlib.Data.ZMod.Defs
 
 /-!
 # Coefficient ring maps for negacyclic rings
