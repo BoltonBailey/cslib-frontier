@@ -6855,6 +6855,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Equality
 public import CslibFrontier.Computability.Communication.GapHamming.Corruption
 public import CslibFrontier.Computability.PCP.ThreeSAT
 public import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
+public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.FlipAttachment
 public import CslibFrontier.Languages.Probabilistic.Retry
@@ -10565,6 +10566,7 @@ public import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
 public import CslibFrontier.Foundations.Combinatorics.Expander.SlotGraph
 public import CslibFrontier.Foundations.MeasureTheory.Constructions.SimpleGraph
 public import CslibFrontier.MachineLearning.PACLearning.NoFreeLunch
+public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
