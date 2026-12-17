@@ -10537,6 +10537,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Readb
 public import CslibFrontier.Computability.Communication.Lifting.DangerousProbability
 public import CslibFrontier.Computability.Distributed.SharedMemory.Hierarchy.TestAndSet
 public import CslibFrontier.Computability.Complexity.Classes.QMA.StrongAmplification
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWords
 public import CslibFrontier.Probability.PMF.TailQuantile
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Compression
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ModularMatrixDeterminant
