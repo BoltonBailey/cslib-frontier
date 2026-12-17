@@ -61,6 +61,17 @@ zeta function, equivalently through the asymptotic form of the sublevel volume. 
 polynomial loss of this problem the definitions agree by the theory of [Watanabe2009], which
 rests on resolution of singularities; that agreement is not proved in this library.
 
+## Reported results
+
+As of 2026-12-16, an external Lean package [Xu2026], which this library does not import, proves
+the negation of its own formulation of the instance at `(p, H)` for every odd `p ≥ 5` and every
+`H ≥ p ^ 3`: it gives an exact fit inside the ball in which every neuron is active and not of
+single-frequency form, with coefficient `p ^ 3 / 2`, and proves the lower bound `p ^ 3 / 2` at every
+exact fit. Its definitions agree with this module's up to the coordinates, the norm of the balls in
+the coefficient, and the range of the frequency (`isSingleFrequency_iff_exists_le`); that
+comparison has been made on paper, not in Lean. The instances with `2 p - 1 ≤ H < p ^ 3`, the first
+case `p = 5`, `H = 9` included, are not affected. See #8727.
+
 ## Main definitions
 
 * `Cslib.MachineLearning.ModularAddition.fourierRadius`: the radius `R_p`.
@@ -102,6 +113,7 @@ library it serves as a check that the definitions behave as intended there.
 * [*Does geometric simplicity force a legible mechanism? Singular geometry of modular
   addition*, agenda MAIS-A6, Section 4][MAISA6]
 * [S. Watanabe, *Algebraic Geometry and Statistical Learning Theory*][Watanabe2009]
+* [M. Xu, *Noncancelling mixed-frequency minimizers for modular addition*][Xu2026]
 -/
 
 public section
@@ -188,7 +200,8 @@ that range the proposition has no source meaning: for `p = 1` it is trivially tr
 even `p` the parameter `fourierFit p` is not an exact fit, so the radius is not that of a
 Fourier fit. As of 2026-11-24 the source lists the problem as open; a numerical counterexample
 at `p = 5`, `H = 9` has been reported on the problem's repository and is not certified
-(issue 21); this library neither proves nor refutes the statement. -/
+(issue 21). For `H ≥ p ^ 3` and odd `p ≥ 5`, an external Lean proof of the negation is reported;
+see the module docstring. This library neither proves nor refutes the statement. -/
 @[expose] def FourierStructureProblem (p H : ℕ) [NeZero p] : Prop :=
   FourierStructureForced p H (fourierRadius p)
 
