@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerPins
 
 /-!
 # A canonical order and layout of circuit consumers
@@ -18,6 +19,14 @@ regions of the native pair sweep then use consecutive addresses from a base addr
 packed pair output follows them. Neither the order nor the layout depends on circuit
 evaluations or witnesses.
 
+We also give each vertex of the circuit's checker graph a local check. The vertices are numbered
+as `circuitOwner` and `consumerLayout` number them: the `n` inputs, the `c.size` gates and the `o`
+designated outputs, then one fan-out junction per consumer in `orderedConsumers`. Each vertex has
+three ports, and `circuitKind` chooses its truth-table check from `Kind`: an input copies its
+first port to its third, a gate tests its De Morgan operation with operands on the first two
+ports and the result on the third, a designated output equates its first two ports, and a
+junction equates all three.
+
 ## Main definitions
 
 * `gateConsumers`: the argument slots of one gate, in operand order.
@@ -25,6 +34,7 @@ evaluations or witnesses.
 * `consumerOrder`: the position of each consumer in `orderedConsumers`.
 * `consumerLayout`: consecutive source, table and raw pair regions from a base address.
 * `packedPairBase`: the packed pair output immediately after the raw pair region.
+* `circuitKind`: the local check at each vertex of the circuit's checker graph.
 
 ## Main results
 
@@ -108,5 +118,15 @@ theorem length_orderedConsumers_le : (orderedConsumers c).length ≤ 2 * c.size 
 @[expose] def packedPairBase (base : ℕ) : ℕ :=
   let L := consumerLayout c base
   L.pairBase + 4 * L.count
+
+/-- The local check at each vertex of the circuit's checker graph. Vertices are numbered as in
+`consumerLayout`: the inputs, gates and designated outputs, then one fan-out junction per
+consumer in `orderedConsumers`. -/
+@[expose] def circuitKind (i : Fin (n + c.size + o + (orderedConsumers c).length)) :
+    Jobs.CheckerPins.Kind :=
+  if hi : i.val < n then .copyOutput
+  else if hg : i.val < n + c.size then
+    .gate (c.program.lines ⟨i.val - n, by omega⟩).op
+  else if i.val < n + c.size + o then .copyBoundary else .junction
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
