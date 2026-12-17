@@ -7,21 +7,24 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.ControlTime
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Order
 
 /-!
-# Concrete two-way security between Diffie–Hellman key exchange and CDH
+# Concrete finite-control security for anonymous key exchange
 
-This module lifts the equivalence of Diffie–Hellman anonymous key exchange and Computational
-Diffie–Hellman ([BonehShoup2023], Section 10.4.2, p. 408) in
-`CslibFrontier/Crypto/Computational/KeyExchange/KeyGuessing.lean` to concrete finite-control
-`Cslib.Probability.PolyControlBudget` (`tapes`, `states`, `coeff`, `degree`) `Game.SuccWithin`
-transfers over `Cslib.Probability.ComputesInControlTimeOn`:
+This module lifts anonymous key-exchange security (`KeyExchange.AnonKESecure`,
+`CslibFrontier/Crypto/Computational/KeyExchange/KeyGuessing.lean`; [BonehShoup2023], Section 10.1
+and Section 10.4.2, pp. 400, 407–408) to concrete finite-control `Game.SuccWithin` bounds and
+asymptotic recovery in two settings:
 
-1. **Concrete polynomial finite-control resource predicates (`WithinCDHPolyTime`,
+1. **General `ControlProfile` key guessing (`KeyExchange.WithinKeyGuessControl`):** specializes
+   `ControlTime.WithinControlProfile` to arbitrary `KeyExchange.KeyGuesser` adversaries and
+   recovers asymptotic `KeyExchange.AnonKESecure` (`KeyExchange.anonKESecure_of_controlWithin`) from
+   an inhabited PPT guesser class and negligible concrete `Game.SuccWithin` error surfaces.
+2. **Concrete polynomial `PolyControlBudget` reductions for Diffie–Hellman (`WithinCDHPolyTime`,
    `WithinDHKeyGuessPolyTime`):** A target adversary is realized by one uniform halting fair-coin
    machine with at most `tapes` work tapes and `Nat.card State ≤ states` control states, halting
    within `coeff * (|input| + 1) ^ degree` steps across all encoded inputs at security parameter
@@ -30,16 +33,14 @@ transfers over `Cslib.Probability.ComputesInControlTimeOn`:
    eliminates unconstrained input-length cutoffs. Because `F.encCDHInput` and
    `encProd encUnary F.encDHTranscript` coincide on the underlying words, `F.dhToCDHAdversary` and
    `F.cdhToDHKeyGuesser` transfer `WithinCDHPolyTime` and `WithinDHKeyGuessPolyTime` with exact
-   zero `PolyControlBudget` overhead.
-2. **Two-way concrete `Game.SuccWithin` reductions:** Explicit `2 / 2 ^ n` fair-coin
-   exponent-sampling loss reductions between `(F.dhKeyExchangeProb setup).anonKEGame` and
-   `F.cdhGame setup`.
-3. **Asymptotic recovery:** Uniform `(tapes, states, coeff, degree)` schedule recovery recovers
-   `F.CDH setup` from `F.WithinCDHPolyTime` and `KeyExchange.AnonKESecure` (for an arbitrary
-   protocol `KeyExchange F.DHTranscript F.DHKey`) from `F.WithinDHKeyGuessPolyTime`.
+   zero `PolyControlBudget` overhead, giving `2 / 2 ^ n` two-way concrete `Game.SuccWithin`
+   reductions between `(F.dhKeyExchangeProb setup).anonKEGame` and `F.cdhGame setup`, and
+   asymptotic recovery (`F.CDH setup` and `KeyExchange.AnonKESecure`).
 
 ## Main definitions
 
+* `Cslib.Crypto.KeyExchange.WithinKeyGuessControl`: finite-control `ControlProfile` admissibility
+  for arbitrary `KeyExchange.KeyGuesser`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinCDHPolyTime`,
   `Cslib.Crypto.PrimeOrderGroupFamily.WithinDHKeyGuessPolyTime`: concrete `PolyControlBudget`
   halting step-profile and finite-control admissibility predicates for `F.CDHAdversary` and
@@ -47,6 +48,9 @@ transfers over `Cslib.Probability.ComputesInControlTimeOn`:
 
 ## Main results
 
+* `Cslib.Crypto.KeyExchange.anonKESecure_of_controlWithin`: asymptotic `KeyExchange.AnonKESecure`
+  recovery from `WithinKeyGuessControl` `Game.SuccWithin` bounds and an inhabited PPT guesser
+  class.
 * `Cslib.Crypto.PrimeOrderGroupFamily.withinCDHPolyTime_dhToCDHAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.withinDHKeyGuessPolyTime_cdhToDHKeyGuesser`: exact
   zero-overhead finite-control budget transfers in both directions.
@@ -64,6 +68,35 @@ transfers over `Cslib.Probability.ComputesInControlTimeOn`:
 -/
 
 public section
+
+namespace Cslib.Crypto.KeyExchange
+
+open Probability Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
+
+/-- A `KeyGuesser` runs within finite-control profile `B` (`B.tapes`, `B.states`, `B.profile`)
+on `encProd encUnary encT (n, t)`. -/
+@[expose] def WithinKeyGuessControl {T : Type} {K : T → Type} (encT : T ↪ List Bool)
+    (encK : (t : T) → K t ↪ List Bool) (n : ℕ) (B : ControlProfile)
+    (adversary : KeyGuesser T K) : Prop :=
+  WithinControlProfile (encProd encUnary encT) encBits n B fun input =>
+    encK input.2 <$> adversary input.1 input.2
+
+/-- Recover asymptotic `KeyExchange.AnonKESecure` from an inhabited PPT key-guesser class and
+finite-control `WithinKeyGuessControl` `Game.SuccWithin` bounds whose error surface is negligible
+for every polynomially bounded step profile. -/
+theorem anonKESecure_of_controlWithin {T : Type} {K : T → Type} [∀ t, DecidableEq (K t)]
+    {protocol : KeyExchange T K} {encT : T ↪ List Bool} {encK : (t : T) → K t ↪ List Bool}
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hex : ∃ adversary : KeyGuesser T K, adversary.IsPPT encT encK)
+    (hconc : Game.SuccWithin protocol.anonKEGame (WithinKeyGuessControl encT encK) ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    protocol.AnonKESecure encT encK := by
+  refine ⟨hex, fun adversary hadv => ?_⟩
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadv
+  exact negligible_of_le (hneg B hB) fun n => hconc n B adversary (hw n)
+
+end Cslib.Crypto.KeyExchange
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
