@@ -582,7 +582,8 @@ private theorem stepHC_sub_deliver_corruptVerifier {cap : ℕ → ℕ} {κ : ℕ
       rw [idealStep_inr]
       simp only [hComSim0, h0, h1, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample, simSubCorruptVerifier, hsid,
-        hcsT, hnd, hna, hrc, Bool.not_false, ↓reduceDIte, hneQ, ProbComp.eval_bind,
+        hcsT, hnd, hna, hrc, Bool.not_false, ↓reduceDIte,
+        (gf2ConsistentBitString_eq_true_iff _ _).mpr hneQ, ProbComp.eval_bind,
         ProbComp.eval_sampleFinset, PMF.map_bind, PMF.map_comp, Function.comp_def]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun qMain _ => ?_
       cases hsr : sS.setupResp with

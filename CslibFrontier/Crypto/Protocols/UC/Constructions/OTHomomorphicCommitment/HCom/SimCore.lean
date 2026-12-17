@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.LinearSolve
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Protocol
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
@@ -570,9 +571,9 @@ private theorem simSetupTagsLoop_isQueryBounded {c κ : ℕ} (es : List (List Bo
       return (Function.update res.1 j bit, res.2)
     | none =>
       let eqs0 := (res.2 j).map fun e => (e.vec, e.tagBit)
-      let h0 := (linSol c ((a, false) :: eqs0)).Nonempty
-      let h1 := (linSol c ((a, true) :: eqs0)).Nonempty
-      let bit ← if h0 ∧ h1 then unifBool else pure (if h0 then false else true)
+      let h0 := gf2ConsistentBitString c ((a, false) :: eqs0)
+      let h1 := gf2ConsistentBitString c ((a, true) :: eqs0)
+      let bit ← if h0 && h1 then unifBool else pure (if h0 then false else true)
       return (Function.update res.1 j bit,
         Function.update res.2 j ({ vec := a, idealVal := v, tagBit := bit } :: res.2 j))
 
@@ -628,8 +629,9 @@ private theorem simOpenTagLoop_isQueryBounded {c κ : ℕ} (ids : List ℕ) (v :
           let dVec : BitString c := fun i => (s.sentD i.val).getD false
           let qEqs : List (BitString c × Bool) := (s.openEqs j).map fun e =>
             (e.vec, e.tagBit ^^ (δ && ((e.vec ⬝ᵥ dVec) ^^ e.idealVal)))
-          let qMain ← if hne : (linSol c qEqs).Nonempty then
-            ProbComp.sampleFinset (linSol c qEqs) hne else pure 0
+          let qMain ← if hne : gf2ConsistentBitString c qEqs = true then
+            ProbComp.sampleFinset (linSol c qEqs)
+              ((gf2ConsistentBitString_eq_true_iff c qEqs).mp hne) else pure 0
           let qMask ← match s.setupResp with
             | some (es, resp) =>
               pure fun t : Fin κ =>
@@ -848,7 +850,7 @@ private theorem simSubCorruptVerifier_isQueryBounded {c κ : ℕ} (sid : ℕ)
         cases (s.sub sid).ot.receiverChoice with
         | none => exact .pure _ _
         | some _ =>
-          refine qb_dif (fun hne => (ProbComp.sampleFinset_isQueryBounded _ hne).bind (m := 1)
+          refine qb_dif (fun _ => (ProbComp.sampleFinset_isQueryBounded _ _).bind (m := 1)
             fun _ => ?_) (fun _ => (OracleComp.IsCostBounded.pure _ 1).bind (m := 1) fun _ => ?_)
           all_goals cases s.setupResp with
             | some _ => exact .pure _ 1

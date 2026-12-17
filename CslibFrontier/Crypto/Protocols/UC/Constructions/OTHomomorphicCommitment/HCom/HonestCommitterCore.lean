@@ -200,7 +200,7 @@ private theorem eval_simOpenTagLoop_prefix {c κ : ℕ} (ids : List ℕ) (v : Bo
         · have hlt'' : ¬ (j.val < k + 1) := by omega
           simp [hlt', hlt'']
     | none =>
-      simp only [simOpenBitLaw, hdel, heq_j]
+      simp only [simOpenBitLaw, hdel, heq_j, gf2ConsistentBitString_eq_true_iff, Bool.and_eq_true]
       by_cases hboth :
           (linSol c ((linVec c ids, false) ::
             (openEqs ⟨k, hk⟩).map fun e => (e.vec, e.tagBit))).Nonempty ∧
