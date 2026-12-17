@@ -7,27 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWilliams
-public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Data.Rat.Defs
-public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Algebra.Order.Ring.Basic
-import Mathlib.Algebra.Order.Ring.Defs
 import Mathlib.Algebra.Polynomial.AlgebraMap
-import Mathlib.Algebra.Polynomial.Basic
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Finset.Sigma
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Pless Moment Identities and the All-Alphabet Delsarte LP Bound

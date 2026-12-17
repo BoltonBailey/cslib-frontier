@@ -7,25 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.ZMod.Basic
-public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.LinearMap
-import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.FinCases
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Data.Nat.Totient
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.LinearAlgebra.Dimension.Localization
 
 /-!
 # Extended Ternary Golay `[12, 6, 6]_3` Code, `G_{11}`, and Witt `S(5, 6, 12)`

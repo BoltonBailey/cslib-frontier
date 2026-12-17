@@ -8,11 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
-public import Mathlib.Algebra.Order.Ring.Rat
+public import Mathlib.Algebra.Module.Submodule.Defs
+public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Module.Submodule.Basic
 
 /-!
 # Shared Internal Helpers for Parameterized-Curve Proximity Gaps
@@ -35,7 +37,7 @@ public section
 namespace Cslib.Code
 
 open scoped BigOperators
-open Finset Polynomial
+open Finset
 
 theorem line_sum_fin2 {F ι : Type*} [Field F] (u₀ u₁ : ι → F) (z : F) :
     (∑ j : Fin 2, z ^ (j : ℕ) • ![u₀, u₁] j) = u₀ + z • u₁ := by

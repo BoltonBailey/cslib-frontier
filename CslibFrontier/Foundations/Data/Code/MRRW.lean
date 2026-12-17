@@ -9,23 +9,11 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.Krawtchouk
 public import CslibFrontier.Foundations.Data.Code.Linear
-public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
-public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
-public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.Code.Plotkin.Asymptotic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.IntermediateValue
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The McEliece–Rodemich–Rumsey–Welch linear programming bound
@@ -180,7 +168,8 @@ theorem one_le_krawtchoukSmallestRoot {n k : ℕ} (hk1 : 1 ≤ k) (h2k : 2 * k �
     fun j hj1 hjk => by
       simp only [krawtchoukFamily_poly]
       rw [krawtchouk_eval_one (by omega)]
-      have hsub : 0 ≤ (n : ℝ) - 2 * (j : ℝ) := by cast_linarith
+      have hsub : 0 ≤ (n : ℝ) - 2 * (j : ℝ) :=
+        sub_nonneg.mpr (by exact_mod_cast (by omega : 2 * j ≤ n))
       positivity
   simpa only [krawtchoukFamily_poly, krawtchoukSmallestRoot] using hres
 
@@ -224,7 +213,8 @@ theorem krawtchouk_rayleigh_bound {n t : ℕ} (ht1 : 1 ≤ t) (htn : t ≤ n) (v
     have hrad : ((j.val : ℝ) + 1) / 2 * (((n : ℝ) - ((j.val : ℝ) + 1) + 1) / 2) =
         (((j.val : ℝ) + 1) * ((n : ℝ) - (j.val : ℝ))) / 4 := by ring
     rw [hrad, Real.sqrt_div
-        (mul_nonneg (by positivity) (by cast_linarith [show j.val ≤ n by omega])),
+        (mul_nonneg (by positivity)
+          (sub_nonneg.mpr (Nat.cast_le.mpr (by omega : j.val ≤ n)))),
       show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
     ring
   rw [hu_sq, hb_sum, hcross] at hray
@@ -306,7 +296,17 @@ theorem krawtchoukSmallestRoot_le_window {n t m : ℕ} (hm1 : 1 ≤ m) (hmt : m 
           have : ((j.val + 1 : ℕ) : ℝ) ≤ ((t - 1 : ℕ) : ℝ) := Nat.cast_le.mpr (by omega)
           rw [Nat.cast_add, Nat.cast_one, Nat.cast_sub ht1, Nat.cast_one] at this
           exact this
-        cast_nlinarith
+        have hdiff : ((j.val : ℝ) + 1) * ((n : ℝ) - (j.val : ℝ)) -
+            ((t : ℝ) - (m : ℝ) + 1) * ((n : ℝ) - (t : ℝ) + (m : ℝ)) =
+            ((j.val : ℝ) - ((t : ℝ) - (m : ℝ))) *
+              ((n : ℝ) - (t : ℝ) + (m : ℝ) - (j.val : ℝ) - 1) := by
+          ring
+        have hfac1 : 0 ≤ (j.val : ℝ) - ((t : ℝ) - (m : ℝ)) := sub_nonneg.mpr hja
+        have h2tR : 2 * (t : ℝ) ≤ (n : ℝ) := by exact_mod_cast h2t
+        have hmR : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
+        have hfac2 : 0 ≤ (n : ℝ) - (t : ℝ) + (m : ℝ) - (j.val : ℝ) - 1 := by
+          linarith only [h2tR, hmR, hjb]
+        exact sub_nonneg.mp (hdiff.symm ▸ mul_nonneg hfac1 hfac2)
       · refine mul_nonneg (mul_nonneg (Real.sqrt_nonneg _) ?_) ?_
         · dsimp only [v]; split_ifs <;> norm_num
         · dsimp only [v]; split_ifs <;> norm_num
@@ -520,13 +520,16 @@ theorem mrrw1_card_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
   have hf0_eq := mrrw1_testPoly_krawtchoukCoeff_zero htn a
   have hf0_pos : 0 < krawtchoukCoeff n f 0 := by
     rw [hf0_eq]
-    exact mul_pos (mul_pos (div_pos (by positivity) hct_pos) (by linarith)) (hK_pos t le_rfl)
+    exact mul_pos (mul_pos (div_pos (by positivity) hct_pos) (by linarith only [hKt1_neg]))
+      (hK_pos t le_rfl)
   have hf_neg : ∀ j ∈ Finset.Icc d n, f.eval (j : ℝ) ≤ 0 := by
     intro j hj
     have hdj : (d : ℝ) ≤ (j : ℝ) := Nat.cast_le.mpr (Finset.mem_Icc.mp hj).1
     simp only [f, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_X]
+    have hsub : a - (j : ℝ) ≤ 0 := sub_nonpos.mpr (ha_le_d.trans hdj)
     have hsq : 0 ≤ Q.eval (j : ℝ) * Q.eval (j : ℝ) := mul_self_nonneg _
-    nlinarith
+    rw [mul_assoc (2 * (a - (j : ℝ)))]
+    exact mul_nonpos_of_nonpos_of_nonneg (mul_nonpos_of_nonneg_of_nonpos zero_le_two hsub) hsq
   have hlp := delsarte_lp_bound hd hf0_pos hf_coeff_nn hf_neg
   have hf_zero : f.eval 0 = (2 * ((t : ℝ) + 1) * (n.choose (t + 1) : ℝ) / a) *
       krawtchoukCoeff n f 0 := by
@@ -538,21 +541,41 @@ theorem mrrw1_card_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
         sub_zero, krawtchouk_eval_zero] at h0
       have hbal_eq : (n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a -
           (n.choose t : ℝ) * (krawtchouk n (t + 1)).eval a =
-          2 * ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a) := by linarith
+          2 * ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a) := by
+        linarith only [ha_zero]
       dsimp only [Q]
-      linarith [show (((t : ℝ) + 1) / (n.choose t : ℝ)) *
-          ((krawtchouk n t).eval a * (n.choose (t + 1) : ℝ) -
-            (krawtchouk n (t + 1)).eval a * (n.choose t : ℝ)) =
-          2 * (((t : ℝ) + 1) / (n.choose t : ℝ)) *
-            ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a) by
-        linear_combination (((t : ℝ) + 1) / (n.choose t : ℝ)) * hbal_eq]
+      rw [h0]
+      linear_combination (((t : ℝ) + 1) / (n.choose t : ℝ)) * hbal_eq
+    have h2a_ne : (2 : ℝ) * a ≠ 0 := mul_ne_zero two_ne_zero ha_pos.ne'
     have hf0_val : f.eval 0 = (2 * a * Q.eval 0) ^ 2 / (2 * a) := by
       simp only [f, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_C, Polynomial.eval_X,
         sub_zero]
-      field_simp [ha_pos.ne']
+      rw [eq_div_iff h2a_ne]
+      ring
     rw [hf0_val, h2aQ0, hf0_eq]
-    field_simp [ha_pos.ne', hct_pos.ne']
-    linear_combination (n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a * ha_zero
+    rw [div_eq_iff h2a_ne]
+    have hct_ne : (n.choose t : ℝ) ≠ 0 := hct_pos.ne'
+    calc (2 * (((t : ℝ) + 1) / (n.choose t : ℝ)) *
+            ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a)) ^ 2
+        = 4 * (((t : ℝ) + 1) / (n.choose t : ℝ)) *
+            ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a) *
+            (((t : ℝ) + 1) * ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a /
+              (n.choose t : ℝ))) := by
+          ring
+      _ = 4 * (((t : ℝ) + 1) / (n.choose t : ℝ)) *
+            ((n.choose (t + 1) : ℝ) * (krawtchouk n t).eval a) *
+            (((t : ℝ) + 1) * (-(krawtchouk n (t + 1)).eval a)) := by
+          congr 2
+          rw [div_eq_iff hct_ne]
+          linarith only [ha_zero]
+      _ = 2 * ((t : ℝ) + 1) * (n.choose (t + 1) : ℝ) / a *
+            (((t : ℝ) + 1) / (n.choose t : ℝ) * -(krawtchouk n (t + 1)).eval a *
+              (krawtchouk n t).eval a) * (2 * a) := by
+          rw [mul_right_comm _ _ (2 * a), div_mul_eq_mul_div,
+            show 2 * ((t : ℝ) + 1) * (n.choose (t + 1) : ℝ) * (2 * a) =
+              (4 * ((t : ℝ) + 1) * (n.choose (t + 1) : ℝ)) * a by ring,
+            mul_div_cancel_right₀ _ ha_pos.ne']
+          ring
   rw [hf_zero, mul_div_cancel_right₀ _ hf0_pos.ne'] at hlp
   exact hlp.trans (div_le_self (by positivity) ha_ge_one)
 
@@ -599,9 +622,20 @@ theorem mrrw1_rate_le {ι : Type*} [Fintype ι] {C : Finset (ι → Bool)} {d t 
       _ ≤ (n : ℝ) * Real.exp ((n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ))) :=
           mul_le_mul_of_nonneg_left hchoose_le hn_pos.le
   have hC_pos : (0 : ℝ) < (C.card : ℝ) := Nat.cast_pos.mpr hC.card_pos
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
   simp only [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, Fintype.card_bool, Nat.cast_ofNat]
   change Real.logb 2 (C.card : ℝ) / (n : ℝ) ≤ _
-  real_log [Real.logb, hcomb]
+  have hlog_le : Real.log (C.card : ℝ) ≤
+      Real.log (n : ℝ) + (n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) := by
+    calc Real.log (C.card : ℝ)
+        ≤ Real.log ((n : ℝ) * Real.exp ((n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)))) :=
+          Real.log_le_log hC_pos hcomb
+      _ = Real.log (n : ℝ) + (n : ℝ) * Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) := by
+          rw [Real.log_mul hn_pos.ne' (Real.exp_pos _).ne', Real.log_exp]
+  rw [Real.logb, Real.logb, div_div, div_div, div_le_iff₀ (mul_pos hlog2 hn_pos), add_mul,
+    div_mul_eq_mul_div, mul_comm (Real.log 2), ← mul_assoc, mul_div_cancel_right₀ _ hlog2.ne',
+    div_mul_cancel₀ _ (mul_pos hn_pos hlog2).ne']
+  linarith only [hlog_le]
 
 end FiniteMRRW1
 
@@ -623,22 +657,31 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     ∃ N₀ : ℝ, ∀ n : ℕ, N₀ ≤ (n : ℝ) →
       let t := ⌊τ' * (n : ℝ)⌋₊
       1 ≤ t ∧ 2 * (t + 1) ≤ n ∧ krawtchoukSmallestRoot n t ≤ (⌈δ * (n : ℝ)⌉₊ : ℝ) := by
+  have h1δ_pos : 0 < 1 - δ := by linarith only [hδ_lt]
+  have hδprod_nn : 0 ≤ δ * (1 - δ) := mul_nonneg hδ_pos.le h1δ_pos.le
+  have hδprod_lt : δ * (1 - δ) < (1 / 2) ^ 2 := by
+    have hsq : (1 / 2 : ℝ) ^ 2 - δ * (1 - δ) = (1 / 2 - δ) ^ 2 := by ring
+    exact sub_pos.mp (hsq.symm ▸ sq_pos_of_pos (sub_pos.mpr hδ_lt))
   have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 :=
-    (Real.sqrt_lt_sqrt (by nlinarith) (by nlinarith)).trans_eq (Real.sqrt_sq (by norm_num))
-  have hτ'_pos : 0 < τ' := by linarith
+    (Real.sqrt_lt_sqrt hδprod_nn hδprod_lt).trans_eq (Real.sqrt_sq (by norm_num))
+  have hτ'_pos : 0 < τ' := by linarith only [hτ_lt_τ', hsqrt_lt]
   have hsqrt_τ'_gt : 1 / 2 - δ < Real.sqrt (τ' * (1 - τ')) := by
-    have hsq : Real.sqrt (δ * (1 - δ)) ^ 2 = δ * (1 - δ) := Real.sq_sqrt (by nlinarith)
-    rw [← Real.sqrt_sq (by linarith : (0 : ℝ) ≤ 1 / 2 - δ)]
-    exact Real.sqrt_lt_sqrt (sq_nonneg _) (by nlinarith)
+    have hsq : Real.sqrt (δ * (1 - δ)) ^ 2 = δ * (1 - δ) := Real.sq_sqrt hδprod_nn
+    rw [← Real.sqrt_sq (by linarith only [hδ_lt] : (0 : ℝ) ≤ 1 / 2 - δ)]
+    have hlt1 : 1 / 2 - τ' < Real.sqrt (δ * (1 - δ)) := by linarith only [hτ_lt_τ']
+    have hsq_lt : (1 / 2 - τ') ^ 2 < δ * (1 - δ) :=
+      hsq ▸ sq_lt_sq' (by linarith only [hτ'_lt, Real.sqrt_nonneg (δ * (1 - δ))]) hlt1
+    have hid : τ' * (1 - τ') - (1 / 2 - δ) ^ 2 = δ * (1 - δ) - (1 / 2 - τ') ^ 2 := by ring
+    exact Real.sqrt_lt_sqrt (sq_nonneg _) (sub_pos.mp (hid.symm ▸ sub_pos.mpr hsq_lt))
   have hm_lim : Tendsto (fun m : ℕ => (1 - 1 / (m : ℝ)) * Real.sqrt (τ' * (1 - τ'))) atTop
       (nhds (Real.sqrt (τ' * (1 - τ')))) := by
-    simpa using (tendsto_const_nhds (x := (1 : ℝ)).sub
+    simpa only [sub_zero, one_mul] using (tendsto_const_nhds (x := (1 : ℝ)).sub
       tendsto_one_div_atTop_nhds_zero_nat).mul_const (Real.sqrt (τ' * (1 - τ')))
   obtain ⟨m, hm1, hm_gt⟩ :=
     ((Filter.eventually_ge_atTop 1).and (hm_lim.eventually (lt_mem_nhds hsqrt_τ'_gt))).exists
   let g (n : ℕ) : ℝ := τ' - ((m : ℝ) + 1) / (n : ℝ)
   have hg_lim : Tendsto g atTop (nhds τ') := by
-    simpa [g] using tendsto_const_nhds (x := τ').sub
+    simpa only [g, sub_zero] using tendsto_const_nhds (x := τ').sub
       ((tendsto_const_nhds (x := (m : ℝ) + 1)).div_atTop tendsto_natCast_atTop_atTop)
   have hf_lim : Tendsto (fun n : ℕ => (1 - 1 / (m : ℝ)) * Real.sqrt (g n * (1 - τ'))) atTop
       (nhds ((1 - 1 / (m : ℝ)) * Real.sqrt (τ' * (1 - τ')))) :=
@@ -648,6 +691,10 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
       1 ≤ t ∧ 2 * (t + 1) ≤ n ∧ krawtchoukSmallestRoot n t ≤ (⌈δ * (n : ℝ)⌉₊ : ℝ) by
     obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp this
     exact ⟨(N : ℝ), fun n hn => hN n (by exact_mod_cast hn)⟩
+  have h1τ'_pos : 0 < 1 - τ' := by linarith only [hτ'_lt]
+  have hhalf_τ'_pos : 0 < 1 / 2 - τ' := sub_pos.mpr hτ'_lt
+  have h1m_nn : 0 ≤ 1 - 1 / (m : ℝ) :=
+    sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hm1)).mpr (by exact_mod_cast hm1))
   filter_upwards [Filter.eventually_ge_atTop 2,
     hg_lim.eventually (lt_mem_nhds hτ'_pos),
     hf_lim.eventually (lt_mem_nhds hm_gt),
@@ -656,33 +703,41 @@ private theorem krawtchoukSmallestRoot_le_ceil_of_large {δ τ' : ℝ}
     with n hn2 hg_pos hf_gt hbig2 hbig4
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   set t : ℕ := ⌊τ' * (n : ℝ)⌋₊
-  have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) := Nat.floor_le (by positivity)
+  have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) := Nat.floor_le (mul_nonneg hτ'_pos.le hn_pos.le)
   have ht_gt : τ' * (n : ℝ) - 1 < (t : ℝ) := Nat.sub_one_lt_floor _
   have hmt : m ≤ t := by
-    have := (div_le_iff₀ hτ'_pos).mp hbig4
-    exact_mod_cast (by linarith : (m : ℝ) ≤ (t : ℝ))
+    have h4 := (div_le_iff₀ hτ'_pos).mp hbig4
+    exact_mod_cast (by linarith only [ht_gt, h4] : (m : ℝ) ≤ (t : ℝ))
   have h2t1 : 2 * (t + 1) ≤ n := by
-    have := (div_le_iff₀ (by linarith : 0 < 1 / 2 - τ')).mp hbig2
-    exact_mod_cast (by linarith : 2 * ((t : ℝ) + 1) ≤ (n : ℝ))
+    have h2 := (div_le_iff₀ hhalf_τ'_pos).mp hbig2
+    exact_mod_cast (by linarith only [ht_le, h2] : 2 * ((t : ℝ) + 1) ≤ (n : ℝ))
   refine ⟨hm1.trans hmt, h2t1, ?_⟩
   have hwin := krawtchoukSmallestRoot_le_window (n := n) hm1 hmt (by omega)
   have hlo : g n * (n : ℝ) ≤ ((t - m + 1 : ℕ) : ℝ) := by
     rw [Nat.cast_add, Nat.cast_sub hmt, Nat.cast_one]
     dsimp only [g]
     rw [sub_mul, div_mul_cancel₀ _ hn_pos.ne']
-    linarith
+    linarith only [ht_gt]
   have hhi : (1 - τ') * (n : ℝ) ≤ ((n - t + m : ℕ) : ℝ) := by
     rw [Nat.cast_add, Nat.cast_sub (by omega : t ≤ n)]
-    linarith
+    have hm_nn : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
+    linarith only [ht_le, hm_nn]
   have hsqrt_ge : Real.sqrt (g n * (1 - τ')) * (n : ℝ) ≤
       Real.sqrt (((t - m + 1 : ℕ) : ℝ) * ((n - t + m : ℕ) : ℝ)) := by
     refine Real.le_sqrt_of_sq_le ?_
-    rw [mul_pow, Real.sq_sqrt (by nlinarith)]
-    have hmul := mul_le_mul hlo hhi (by nlinarith) (by positivity)
-    linarith
-  have h1m_nn : 0 ≤ 1 - 1 / (m : ℝ) :=
-    sub_nonneg.mpr ((div_le_one (Nat.cast_pos.mpr hm1)).mpr (by exact_mod_cast hm1))
-  exact (by nlinarith : krawtchoukSmallestRoot n t ≤ δ * (n : ℝ)).trans (Nat.le_ceil _)
+    rw [mul_pow, Real.sq_sqrt (mul_nonneg hg_pos.le h1τ'_pos.le)]
+    have hmul := mul_le_mul hlo hhi (mul_nonneg h1τ'_pos.le hn_pos.le) (Nat.cast_nonneg _)
+    calc g n * (1 - τ') * (n : ℝ) ^ 2 = (g n * (n : ℝ)) * ((1 - τ') * (n : ℝ)) := by ring
+      _ ≤ _ := hmul
+  have hstep1 : (1 / 2 - δ) * (n : ℝ) ≤
+      (1 - 1 / (m : ℝ)) * Real.sqrt (((t - m + 1 : ℕ) : ℝ) * ((n - t + m : ℕ) : ℝ)) := by
+    have h1 := mul_le_mul_of_nonneg_right hf_gt.le hn_pos.le
+    have h2 := mul_le_mul_of_nonneg_left hsqrt_ge h1m_nn
+    rw [mul_assoc] at h1
+    exact h1.trans h2
+  have hle_δn : krawtchoukSmallestRoot n t ≤ δ * (n : ℝ) := by
+    linarith only [hwin, hstep1]
+  exact hle_δn.trans (Nat.le_ceil _)
 
 private theorem eventually_rate_le_of_half {σ : Type*} {ιs : σ → Type*} [∀ s, Fintype (ιs s)]
     {l : Filter σ} {C : ∀ s, Finset (ιs s → Bool)}
@@ -741,31 +796,38 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
     rw [hmhalf, zero_add]
     exact eventually_rate_le_of_half hC hn hε
   set τ : ℝ := 1 / 2 - Real.sqrt (δ * (1 - δ))
+  have h1δ_pos : 0 < 1 - δ := by linarith only [hδ_lt]
   have hsqrt_pos : 0 < Real.sqrt (δ * (1 - δ)) :=
-    Real.sqrt_pos.mpr (mul_pos hδ_pos (by linarith))
-  have hτ_lt : τ < 1 / 2 := by dsimp only [τ]; linarith
+    Real.sqrt_pos.mpr (mul_pos hδ_pos h1δ_pos)
+  have hτ_lt : τ < 1 / 2 := by
+    dsimp only [τ]
+    linarith only [hsqrt_pos]
   obtain ⟨η₀, hη₀_pos, hη₀⟩ :=
     Metric.tendsto_nhds_nhds.mp (Real.binEntropy_continuous.tendsto τ)
-      (ε / 2 * Real.log 2) (by positivity)
+      (ε / 2 * Real.log 2) (mul_pos (half_pos hε) hlog2)
   set τ' : ℝ := min (τ + η₀ / 2) ((τ + 1 / 2) / 2)
-  have hτ_lt_τ' : τ < τ' := lt_min (by linarith) (by linarith)
-  have hτ'_lt : τ' < 1 / 2 := lt_of_le_of_lt (min_le_right _ _) (by linarith)
-  have hτ'_near : τ' - τ ≤ η₀ / 2 := by linarith [min_le_left (τ + η₀ / 2) ((τ + 1 / 2) / 2)]
+  have hτ_lt_τ' : τ < τ' := lt_min (by linarith only [hη₀_pos]) (by linarith only [hτ_lt])
+  have hτ'_lt : τ' < 1 / 2 := lt_of_le_of_lt (min_le_right _ _) (by linarith only [hτ_lt])
+  have hτ'_near : τ' - τ ≤ η₀ / 2 := by
+    linarith only [min_le_left (τ + η₀ / 2) ((τ + 1 / 2) / 2)]
+  have hτ'_pos : 0 < τ' := by
+    have hδprod_lt : δ * (1 - δ) < (1 / 2) ^ 2 := by
+      have hsq : (1 / 2 : ℝ) ^ 2 - δ * (1 - δ) = (1 / 2 - δ) ^ 2 := by ring
+      exact sub_pos.mp (hsq.symm ▸ sq_pos_of_pos (sub_pos.mpr hδ_lt))
+    have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 :=
+      (Real.sqrt_lt_sqrt (mul_nonneg hδ_pos.le h1δ_pos.le) hδprod_lt).trans_eq
+        (Real.sqrt_sq (by norm_num))
+    dsimp only [τ] at hτ_lt_τ'
+    linarith only [hτ_lt_τ', hsqrt_lt]
   obtain ⟨N₀, hN₀⟩ := krawtchoukSmallestRoot_le_ceil_of_large hδ_pos hδ_lt hτ_lt_τ' hτ'_lt
   filter_upwards [hn.eventually_ge_atTop 2, hnR.eventually_ge_atTop (max N₀ (2 / (η₀ / 2))),
     hnR.eventually (Real.eventually_log_le_mul_rpow one_pos
-      (by positivity : 0 < ε / 2 * Real.log 2))] with s hs2 hsbig hslog
+      (mul_pos (half_pos hε) hlog2))] with s hs2 hsbig hslog
   rw [Real.rpow_one] at hslog
   set n : ℕ := Fintype.card (ιs s)
   have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr (by omega)
   obtain ⟨ht1, h2t1, hr_le_d⟩ := hN₀ n ((le_max_left _ _).trans hsbig)
   set t : ℕ := ⌊τ' * (n : ℝ)⌋₊
-  have hτ'_pos : 0 < τ' := by
-    have hsqrt_lt : Real.sqrt (δ * (1 - δ)) < 1 / 2 := by
-      rw [← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)]
-      exact Real.sqrt_lt_sqrt (mul_nonneg hδ_pos.le (by linarith)) (by nlinarith)
-    dsimp only [τ] at hτ_lt_τ'
-    linarith
   have ht_le : (t : ℝ) ≤ τ' * (n : ℝ) := Nat.floor_le (mul_nonneg hτ'_pos.le hn_pos.le)
   have ht_gt : τ' * (n : ℝ) - 1 < (t : ℝ) := Nat.sub_one_lt_floor _
   have hd_min : (⌈δ * (n : ℝ)⌉₊ : ℕ∞) ≤ minDist (C s : Set (ιs s → Bool)) :=
@@ -773,24 +835,28 @@ theorem eventually_rate_le_mrrw1 {σ : Type*} {ιs : σ → Type*} [∀ s, Finty
   have hfin := mrrw1_rate_le hd_min ht1 h2t1 hr_le_d
   have hdist_τ : dist (((t : ℝ) + 1) / (n : ℝ)) τ < η₀ := by
     rw [Real.dist_eq, abs_lt]
-    have hinv_n : 2 / (n : ℝ) ≤ η₀ / 2 := (div_le_iff₀ hn_pos).mpr (by
-      linarith [(div_le_iff₀ (half_pos hη₀_pos)).mp ((le_max_right _ _).trans hsbig)])
-    have hlo : τ' ≤ ((t : ℝ) + 1) / (n : ℝ) := (le_div_iff₀ hn_pos).mpr (by linarith)
+    have hinv_n : 2 / (n : ℝ) ≤ η₀ / 2 := (div_le_iff₀ hn_pos).mpr <| by
+      have h2 := (div_le_iff₀ (half_pos hη₀_pos)).mp ((le_max_right _ _).trans hsbig)
+      linarith only [h2]
+    have hlo : τ' ≤ ((t : ℝ) + 1) / (n : ℝ) :=
+      (le_div_iff₀ hn_pos).mpr (by linarith only [ht_gt])
     have hhi : ((t : ℝ) + 1) / (n : ℝ) ≤ τ' + 1 / (n : ℝ) := by
-      rw [div_le_iff₀ hn_pos, add_mul, one_div_mul_cancel hn_pos.ne']; linarith
-    have h1n_pos : (0 : ℝ) < 1 / (n : ℝ) := by positivity
+      rw [div_le_iff₀ hn_pos, add_mul, one_div_mul_cancel hn_pos.ne']
+      linarith only [ht_le]
+    have h1n_pos : (0 : ℝ) < 1 / (n : ℝ) := one_div_pos.mpr hn_pos
     have h2n_eq : 2 / (n : ℝ) = 2 * (1 / (n : ℝ)) := by ring
-    constructor <;> linarith
+    constructor
+    · linarith only [hlo, hτ_lt_τ', hη₀_pos]
+    · linarith only [hhi, hτ'_near, hinv_n, h1n_pos, h2n_eq]
   have hent_le : Real.binEntropy (((t : ℝ) + 1) / (n : ℝ)) / Real.log 2 ≤
       mrrw1Rate δ + ε / 2 := by
-    have hclose := (abs_lt.mp (Real.dist_eq _ _ ▸ hη₀ hdist_τ))
-    rw [mrrw1Rate, div_le_iff₀ hlog2]
-    have hadd : (Real.binEntropy τ / Real.log 2 + ε / 2) * Real.log 2 =
-        Real.binEntropy τ + ε / 2 * Real.log 2 := by field_simp [hlog2.ne']
-    linarith
+    have hclose := abs_lt.mp (Real.dist_eq _ _ ▸ hη₀ hdist_τ)
+    rw [mrrw1Rate, div_le_iff₀ hlog2, add_mul, div_mul_cancel₀ _ hlog2.ne']
+    linarith only [hclose.2]
   have htail_le : Real.logb 2 (n : ℝ) / (n : ℝ) ≤ ε / 2 := by
-    rw [div_le_iff₀ hn_pos, Real.logb, div_le_iff₀ hlog2]; linarith
-  linarith
+    rw [div_le_iff₀ hn_pos, Real.logb, div_le_iff₀ hlog2]
+    linarith only [hslog]
+  linarith only [hfin, hent_le, htail_le]
 
 end AsymptoticMRRW1
 

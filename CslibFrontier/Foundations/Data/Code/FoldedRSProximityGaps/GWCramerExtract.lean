@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Symbolic
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Linarith

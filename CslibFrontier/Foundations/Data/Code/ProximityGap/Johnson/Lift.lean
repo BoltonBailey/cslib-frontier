@@ -7,19 +7,12 @@ Authors: Mayank Rathee
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Recurrence
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.CharP.Algebra
-import Mathlib.Algebra.CharP.Frobenius
-import Mathlib.Algebra.CharP.Reduced
-import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.RingTheory.Polynomial.Content
 import Mathlib.RingTheory.Polynomial.GaussLemma
-import Mathlib.RingTheory.Polynomial.Resultant.Basic
 import Mathlib.RingTheory.Polynomial.SeparableDegree
 
 /-!

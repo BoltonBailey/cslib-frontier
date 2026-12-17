@@ -7,9 +7,7 @@ Authors: Mayank Rathee
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Finset.CardFilter

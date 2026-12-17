@@ -8,22 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
-public import Mathlib.Algebra.Polynomial.Degree.TrailingDegree
-public import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-public import Mathlib.RingTheory.Coprime.Basic
+public import Mathlib.RingTheory.Polynomial.Basic
 
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Eval.SMul
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.DivisionRing
-import Mathlib.LinearAlgebra.Dimension.RankNullity
+import Mathlib.Data.Nat.Totient
+import Mathlib.LinearAlgebra.Dimension.Localization
 import Mathlib.LinearAlgebra.Matrix.Basis
-import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.RingTheory.Polynomial.DegreeLT
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
+import Mathlib.RingTheory.LocalRing.Basic
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Double-Echelon Polynomial Bases and Wronskian Determinant Helpers

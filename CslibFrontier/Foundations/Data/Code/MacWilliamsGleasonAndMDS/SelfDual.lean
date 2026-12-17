@@ -7,27 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWilliams
-public import Mathlib.Algebra.Group.Even
-public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.AlgebraMap
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Defs
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Algebra.Ring.GeomSum
-import Mathlib.Data.Nat.Prime.Defs
-import Mathlib.RingTheory.Polynomial.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Self-Dual Codes, Polynomial Homogenization, and Length/Weight Divisibility

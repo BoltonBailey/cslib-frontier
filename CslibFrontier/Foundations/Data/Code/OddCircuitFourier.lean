@@ -8,14 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.OddCircuit
-public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.DerivHyp
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Counting odd circuits with Fourier analysis

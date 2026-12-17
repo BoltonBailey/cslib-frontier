@@ -7,12 +7,12 @@ Authors: Mayank Rathee
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
-public import Mathlib.Algebra.Order.Ring.Rat
+public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
+public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Params
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.Positivity
 
 /-!
 # Internal Helpers for Johnson-Bound Curve and Affine Proximity Gaps

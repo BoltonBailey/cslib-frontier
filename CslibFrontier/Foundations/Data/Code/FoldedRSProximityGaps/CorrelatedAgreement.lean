@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Attach

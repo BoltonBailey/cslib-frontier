@@ -7,26 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.GuruswamiSudanHasseJet
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.Algebra.Polynomial.Degree.Defs
-public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Basic.Real.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
-public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-public import Mathlib.RingTheory.Polynomial.Basic
 
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.RingTheory.Polynomial.DegreeLT
-import Mathlib.Tactic.Linarith
 
 /-!
 # Definitions and Canonical Bridges for Folded Reed–Solomon Proximity Gaps

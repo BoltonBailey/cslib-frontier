@@ -7,13 +7,16 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.BallVolume
-public import CslibFrontier.Foundations.Data.Code.ParityCheck
+public import CslibFrontier.Init
+public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
+public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Code.BallVolume
+import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.LinearAlgebra.Dimension.Free
 
 /-!
 # Binary linear codes at rate `1 - H(δ)`

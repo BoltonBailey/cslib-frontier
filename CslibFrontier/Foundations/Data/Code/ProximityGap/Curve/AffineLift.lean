@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Algebra.Field.Defs
+public import Mathlib.Algebra.Module.Pi
+public import Mathlib.Algebra.Module.Submodule.Defs
+public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.Internal
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
@@ -36,7 +40,7 @@ public section
 namespace Cslib.Code
 
 open scoped BigOperators
-open Finset Polynomial
+open Finset
 
 /-- Private helper: any proper `F`-submodule of `Fin ℓ → F` has cardinality at most
 `|F| ^ (ℓ - 1)`. -/

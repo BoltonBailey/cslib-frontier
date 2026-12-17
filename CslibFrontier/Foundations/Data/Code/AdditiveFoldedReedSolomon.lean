@@ -8,49 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Algebra.Polynomial.Basic
-public import Mathlib.Algebra.Polynomial.Degree.Defs
-public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Eval.SMul
-public import Mathlib.Data.Fin.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Fintype.Fin
-public import Mathlib.Data.Nat.Prime.Defs
-public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
-public import Mathlib.LinearAlgebra.Pi
 public import Mathlib.RingTheory.Polynomial.Basic
 
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.CharP.Lemmas
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Degree.Support
-import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Algebra.Polynomial.HasseDeriv
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Algebra.Polynomial.Taylor
-import Mathlib.Data.Finset.BooleanAlgebra
-import Mathlib.Data.Finset.Lattice.Fold
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.Nat.Factorial.Basic
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.LinearAlgebra.Matrix.Block
@@ -937,23 +906,27 @@ private theorem zmod_consecutive_windows_injective {p n m : ℕ} (hnm : m * n �
   dsimp only at hq
   simp only [mul_one, ← Nat.cast_add] at hq
   have hlt1 : m * q₁.1.val + q₁.2.val < p := by
-    have : m * (q₁.1.val + 1) ≤ m * n := Nat.mul_le_mul_left m q₁.1.isLt
-    nlinarith [q₁.2.isLt]
+    have h1 : m * (q₁.1.val + 1) ≤ m * n := Nat.mul_le_mul_left m q₁.1.isLt
+    rw [Nat.mul_add, mul_one] at h1
+    omega
   have hlt2 : m * q₂.1.val + q₂.2.val < p := by
-    have : m * (q₂.1.val + 1) ≤ m * n := Nat.mul_le_mul_left m q₂.1.isLt
-    nlinarith [q₂.2.isLt]
+    have h2 : m * (q₂.1.val + 1) ≤ m * n := Nat.mul_le_mul_left m q₂.1.isLt
+    rw [Nat.mul_add, mul_one] at h2
+    omega
   have heq : m * q₁.1.val + q₁.2.val = m * q₂.1.val + q₂.2.val := by
     have hval := congrArg ZMod.val hq
     rwa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] at hval
   have hfst : q₁.1.val = q₂.1.val := by
     rcases lt_trichotomy q₁.1.val q₂.1.val with hlt | h | hgt
     · exfalso
-      have : m * (q₁.1.val + 1) ≤ m * q₂.1.val := Nat.mul_le_mul_left m hlt
-      nlinarith [q₁.2.isLt]
+      have h1 : m * (q₁.1.val + 1) ≤ m * q₂.1.val := Nat.mul_le_mul_left m hlt
+      rw [Nat.mul_add, mul_one] at h1
+      omega
     · exact h
     · exfalso
-      have : m * (q₂.1.val + 1) ≤ m * q₁.1.val := Nat.mul_le_mul_left m hgt
-      nlinarith [q₂.2.isLt]
+      have h2 : m * (q₂.1.val + 1) ≤ m * q₁.1.val := Nat.mul_le_mul_left m hgt
+      rw [Nat.mul_add, mul_one] at h2
+      omega
   have hsnd : q₁.2.val = q₂.2.val := by
     rw [hfst] at heq
     omega
@@ -970,13 +943,7 @@ theorem isListDecodableNat_additiveFoldedRS_zmod_capacity {p n a k e : ℕ} [Fac
       (additiveFoldedRS (fun i : Fin n => ((a ^ 2 * i.val : ℕ) : ZMod p)) (1 : ZMod p) (a ^ 2) k :
         Set (Fin n → Fin (a ^ 2) → ZMod p))
       e (p ^ (a - 1)) := by
-  have ha2 : 2 ≤ a := by
-    by_contra hlt
-    have ha1 : a = 1 := by omega
-    subst ha1
-    simp only [one_pow, one_mul, tsub_self, zero_mul, Nat.le_zero] at he
-    omega
-  have hsm : a ≤ a ^ 2 := by nlinarith
+  have hsm : a ≤ a ^ 2 := Nat.le_self_pow two_ne_zero a
   have hen : e ≤ n := by
     have h1 : a ^ 3 * e < a ^ 3 * n := by
       have h2 : a ^ 3 * e + a * k ≤ (a - 1) * a ^ 2 * n := by
@@ -986,7 +953,7 @@ theorem isListDecodableNat_additiveFoldedRS_zmod_capacity {p n a k e : ℕ} [Fac
         zify [ha]
         ring
       have h4 : 0 < a * k := Nat.mul_pos ha hk
-      nlinarith
+      omega
     exact le_of_lt (Nat.lt_of_mul_lt_mul_left h1)
   have ht : (a ^ 2 - a + 1) * Fintype.card (Fin n) + a * (k - 1) <
       (a + 1) * (a ^ 2 - a + 1) * (Fintype.card (Fin n) - e) := by
@@ -1005,17 +972,26 @@ theorem isListDecodableNat_additiveFoldedRS_zmod_capacity {p n a k e : ℕ} [Fac
         (a : ℤ) ^ 2 * ((a : ℤ) ^ 2 - (a : ℤ) + 1) * (n : ℤ) +
         (a : ℤ) * (k : ℤ) + (a : ℤ) ^ 4 := by
       ring
-    have hc_pos : (0 : ℤ) < (a : ℤ) ^ 2 - (a : ℤ) + 1 := by nlinarith
-    have ha3_pos : (0 : ℤ) < (a : ℤ) ^ 3 := by positivity
+    have haZ : (1 : ℤ) ≤ (a : ℤ) := by exact_mod_cast ha
+    have hkZ : (1 : ℤ) ≤ (k : ℤ) := by exact_mod_cast hk
+    have ha2_ge : (a : ℤ) ≤ (a : ℤ) ^ 2 := by exact_mod_cast hsm
+    have hc_pos : (0 : ℤ) < (a : ℤ) ^ 2 - (a : ℤ) + 1 := by linarith only [ha2_ge]
+    have ha3_pos : (0 : ℤ) < (a : ℤ) ^ 3 := pow_pos (by linarith only [haZ]) 3
     have hterm1 : 0 ≤ ((a : ℤ) + 1) * ((a : ℤ) ^ 2 - (a : ℤ) + 1) *
         (((a : ℤ) - 1) * (a : ℤ) ^ 2 * (n : ℤ) -
-          (a : ℤ) * ((a : ℤ) ^ 2 * (e : ℤ) + (k : ℤ))) := by
-      have : 0 ≤ ((a : ℤ) - 1) * (a : ℤ) ^ 2 * (n : ℤ) -
-          (a : ℤ) * ((a : ℤ) ^ 2 * (e : ℤ) + (k : ℤ)) := sub_nonneg.mpr hhe
-      nlinarith
-    have hterm2 : 0 ≤ (a : ℤ) ^ 2 * ((a : ℤ) ^ 2 - (a : ℤ) + 1) * (n : ℤ) := by nlinarith
-    have hterm3 : 0 < (a : ℤ) * (k : ℤ) + (a : ℤ) ^ 4 := by nlinarith
-    nlinarith
+          (a : ℤ) * ((a : ℤ) ^ 2 * (e : ℤ) + (k : ℤ))) :=
+      mul_nonneg (mul_nonneg (by linarith only [haZ]) hc_pos.le) (sub_nonneg.mpr hhe)
+    have hterm2 : 0 ≤ (a : ℤ) ^ 2 * ((a : ℤ) ^ 2 - (a : ℤ) + 1) * (n : ℤ) :=
+      mul_nonneg (mul_nonneg (sq_nonneg _) hc_pos.le) (Nat.cast_nonneg n)
+    have hterm3 : 0 < (a : ℤ) * (k : ℤ) + (a : ℤ) ^ 4 :=
+      add_pos (mul_pos (by linarith only [haZ]) (by linarith only [hkZ]))
+        (pow_pos (by linarith only [haZ]) 4)
+    have hprod_pos : 0 < (a : ℤ) ^ 3 *
+        (((a : ℤ) + 1) * ((a : ℤ) ^ 2 - (a : ℤ) + 1) * ((n : ℤ) - (e : ℤ)) -
+          (((a : ℤ) ^ 2 - (a : ℤ) + 1) * (n : ℤ) + (a : ℤ) * ((k : ℤ) - 1))) := by
+      rw [hident]
+      linarith only [hterm1, hterm2, hterm3]
+    exact sub_pos.mp (pos_of_mul_pos_right hprod_pos ha3_pos.le)
   have hmain := isListDecodableNat_additiveFoldedRS
     (F := ZMod p) (ι := Fin n)
     (α := fun i : Fin n => ((a ^ 2 * i.val : ℕ) : ZMod p))

@@ -8,23 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
-public import CslibFrontier.Init
-public import Mathlib.Algebra.Module.Submodule.Basic
-public import Mathlib.Data.Set.Card
-public import Mathlib.InformationTheory.Hamming
-public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
+public import Mathlib.Algebra.Torsor.Basic
+public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
+public import Mathlib.RingTheory.Finiteness.Defs
 
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Set.Card
-import Mathlib.Data.Fintype.Pi
-import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # List-size bounds for a linear code inside a low-dimensional affine subspace

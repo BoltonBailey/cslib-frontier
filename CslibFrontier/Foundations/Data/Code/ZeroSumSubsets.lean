@@ -9,14 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Defs
-public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Expected number of zero-sum subsets of independent random vectors over `𝔽₂`

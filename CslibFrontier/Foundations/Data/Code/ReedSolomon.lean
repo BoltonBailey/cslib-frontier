@@ -8,17 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
-public import Mathlib.Algebra.Polynomial.Eval.SMul
 public import Mathlib.Algebra.Polynomial.OfFn
-public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Lagrange
-public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Reed–Solomon codes

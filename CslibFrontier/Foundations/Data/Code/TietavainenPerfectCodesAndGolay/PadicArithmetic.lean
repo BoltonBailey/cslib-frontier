@@ -7,26 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Algebra.Polynomial.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Data.Nat.Prime.Defs
 
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Elementary `p`-adic Valuation and Prime-Power Lloyd Length Lower Bounds

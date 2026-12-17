@@ -7,10 +7,9 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
+public import CslibFrontier.Foundations.Data.Code.Basic
+public import Mathlib.Algebra.Module.Submodule.Defs
+public import Mathlib.Basic.Real.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith

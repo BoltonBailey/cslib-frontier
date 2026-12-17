@@ -7,26 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
-public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Algebra.Polynomial.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.LloydRoots
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Polynomial.Derivative
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -467,10 +457,16 @@ private lemma binary_pair_sum_d2 (k : ℕ) :
     cases k with
     | zero => simp
     | succ r =>
-      have h1 : 1 ≤ (r + 1) ^ 2 := by nlinarith
-      have h2 : 1 ≤ (r + 2) ^ 2 := by nlinarith
+      have h1 : 1 ≤ (r + 1) ^ 2 := Nat.one_le_pow 2 (r + 1) (Nat.succ_pos r)
+      have h2 : 1 ≤ (r + 2) ^ 2 := Nat.one_le_pow 2 (r + 2) (Nat.succ_pos (r + 1))
       zify [h1, h2] at h6 ⊢
-      nlinarith
+      calc ((r : ℤ) + 1) ^ 2 * (((r : ℤ) + 1) ^ 2 - 1) +
+              12 * ∑ x ∈ range (r + 1), ((x : ℤ) + 1) ^ 2
+          = ((r : ℤ) + 1) ^ 2 * (((r : ℤ) + 1) ^ 2 - 1) +
+              2 * (6 * ∑ x ∈ range (r + 1), ((x : ℤ) + 1) ^ 2) := by ring
+        _ = ((r : ℤ) + 1) ^ 2 * (((r : ℤ) + 1) ^ 2 - 1) +
+              2 * (((r : ℤ) + 1) * ((r : ℤ) + 1 + 1) * (2 * ((r : ℤ) + 1) + 1)) := by rw [h6]
+        _ = ((r : ℤ) + 1 + 1) ^ 2 * (((r : ℤ) + 1 + 1) ^ 2 - 1) := by ring
 
 private lemma binary_pair_sum_gap3_lb (k : ℕ) (hk : 1 ≤ k) :
     12 * ∑ i : Fin k, ∑ j ∈ univ.filter (fun j : Fin k => i.val < j.val),
@@ -518,7 +514,8 @@ private lemma binary_pair_sum_gap3_lb (k : ℕ) (hk : 1 ≤ k) :
         have hpow : r + 1 ≤ (r + 1) ^ 3 := Nat.le_self_pow (by decide) _
         omega
       zify [hler] at hih ⊢
-      linarith
+      rw [eq_sub_of_add_eq hih]
+      ring
 
 private lemma binary_roots_var_pair_sum {m e : ℕ} (he : 2 ≤ e) (hm : 2 * e + 1 ≤ m)
     {x : Fin e → ℕ} (hx_mono : StrictMono x)
@@ -610,7 +607,7 @@ private lemma binary_roots_var_pair_sum {m e : ℕ} (he : 2 ≤ e) (hm : 2 * e +
           ((x j : ℚ) - (x i : ℚ)) ^ 2 :=
       Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j hj => hsq i j hj
     rw [hsum_eq]
-    linarith [hlagrange, hpair_symm]
+    linarith only [hlagrange, hpair_symm]
   have hcast_R : ((e ^ 2 * (e - 1) * (3 * (m + 1) - 2 * e + 1) : ℕ) : ℚ) =
       12 * (e : ℚ) * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 := by
     have h1 : 1 ≤ e := by omega
@@ -619,7 +616,12 @@ private lemma binary_roots_var_pair_sum {m e : ℕ} (he : 2 ≤ e) (hm : 2 * e +
     have hv4 : 48 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2 =
         (e : ℚ) * ((e : ℚ) - 1) * (12 * ((m : ℚ) + 1 - (e : ℚ)) + 4 * ((e : ℚ) + 1)) := by
       cast_linarith [hvar]
-    nlinarith [hv4]
+    symm
+    calc 12 * (e : ℚ) * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2
+        = (e : ℚ) / 4 * (48 * ∑ i : Fin e, ((x i : ℚ) - μ) ^ 2) := by ring
+      _ = (e : ℚ) / 4 * ((e : ℚ) * ((e : ℚ) - 1) *
+            (12 * ((m : ℚ) + 1 - (e : ℚ)) + 4 * ((e : ℚ) + 1))) := by rw [hv4]
+      _ = (e : ℚ) ^ 2 * ((e : ℚ) - 1) * (3 * ((m : ℚ) + 1) - 2 * (e : ℚ) + 1) := by ring
   exact_mod_cast (hcast_L.trans hcast_R.symm)
 
 end DifferenceAndPairSums
@@ -902,9 +904,16 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
         ((show x ⟨k.val + 1, by omega⟩ - 1 = a + 3 by omega) ▸ hKe_root ⟨k.val + 1, by omega⟩)
       have ham : 4 * (m - (a + 1)) * (a + 2) ≤ (m + 1) ^ 2 := by
         zify [show a + 1 ≤ m by omega]
-        nlinarith [sq_nonneg ((m : ℤ) - ((a : ℤ) + 1) - ((a : ℤ) + 2))]
-      zify [show 2 * e ≤ m by omega] at hq3 ham ⊢
-      nlinarith
+        have hsq := sq_nonneg ((m : ℤ) - ((a : ℤ) + 1) - ((a : ℤ) + 2))
+        have hid : ((m : ℤ) + 1) ^ 2 - 4 * ((m : ℤ) - ((a : ℤ) + 1)) * ((a : ℤ) + 2) =
+            ((m : ℤ) - ((a : ℤ) + 1) - ((a : ℤ) + 2)) ^ 2 := by
+          ring
+        linarith only [hsq, hid]
+      have hsq_le : (2 * (m - 2 * e)) ^ 2 ≤ (m + 1) ^ 2 := by
+        rw [mul_pow, show (2 : ℕ) ^ 2 = 4 by decide, ← hq3, ← mul_assoc]
+        exact ham
+      have hlin := (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp hsq_le
+      omega
     have hdiff_ge4 : ∀ i j : Fin e, i.val < j.val → 4 * (j.val - i.val) ≤ x j - x i := by
       intro i j hij
       have htel := sum_consec_diffs_eq hx_mono hij
@@ -924,12 +933,21 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
       rw [Finset.mul_sum]
       refine Finset.sum_le_sum fun j hj => ?_
       have hsq := Nat.pow_le_pow_left (hdiff_ge4 i j (Finset.mem_filter.mp hj).right) 2
-      linarith [show (4 * (j.val - i.val)) ^ 2 = 16 * (j.val - i.val) ^ 2 by ring]
+      have hmul : (4 * (j.val - i.val)) ^ 2 = 16 * (j.val - i.val) ^ 2 := by ring
+      exact hmul ▸ hsq
     rw [he_var_nat] at hlb_sum
-    have h2 : 1 ≤ e ^ 2 := by nlinarith
-    zify [show 1 ≤ e by omega, h2, show 2 * e ≤ 3 * (m + 1) by omega] at hlb_sum
-    have he_pos : (0 : ℤ) < (e : ℤ) ^ 2 * ((e : ℤ) - 1) := by nlinarith
-    nlinarith
+    have h2 : 1 ≤ e ^ 2 := Nat.one_le_pow 2 e (by omega)
+    zify [show 1 ≤ e by omega, h2, show 2 * e ≤ 3 * (m + 1) by omega] at hlb_sum he
+    have he_pos : (0 : ℤ) < (e : ℤ) ^ 2 * ((e : ℤ) - 1) :=
+      mul_pos (pow_pos (by linarith only [he]) 2) (by linarith only [he])
+    have hfac : (e : ℤ) ^ 2 * ((e : ℤ) - 1) * (16 * ((e : ℤ) + 1)) ≤
+        (e : ℤ) ^ 2 * ((e : ℤ) - 1) * (3 * ((m : ℤ) + 1) - 2 * (e : ℤ) + 1) := by
+      have hid : 16 * ((e : ℤ) ^ 2 * ((e : ℤ) ^ 2 - 1)) =
+          (e : ℤ) ^ 2 * ((e : ℤ) - 1) * (16 * ((e : ℤ) + 1)) := by
+        ring
+      rwa [hid] at hlb_sum
+    have hle := le_of_mul_le_mul_left hfac he_pos
+    omega
   · -- Regime `n ≤ 4e + 2`: at most `2` gaps equal `3`, violating the pair-sum variance identity.
     exfalso
     let B3 : Finset (Fin (e - 1)) :=
@@ -986,9 +1004,26 @@ lemma binary_roots_gaps_and_n_ge {n e : ℕ} (he : 4 ≤ e) (hn : 2 * e + 2 ≤ 
         e ^ 2 * (e - 1) * (10 * e + 7) := Nat.mul_le_mul_left _ (by omega)
     have hcontra : (e - 1) * (16 * e ^ 3 + 60) ≤
         e ^ 2 * (e - 1) * (10 * e + 7) + (e - 1) * (16 * e ^ 2 + 8 * e) := by omega
-    zify [show 1 ≤ e by omega] at he hcontra
-    nlinarith [sq_nonneg ((e : ℤ) - 4),
-      mul_nonneg (show (0 : ℤ) ≤ (e : ℤ) - 4 by omega) (sq_nonneg ((e : ℤ) - 4))]
+    have hdiv : 16 * e ^ 3 + 60 ≤ e ^ 2 * (10 * e + 7) + (16 * e ^ 2 + 8 * e) := by
+      have hfac : (e - 1) * (16 * e ^ 3 + 60) ≤
+          (e - 1) * (e ^ 2 * (10 * e + 7) + (16 * e ^ 2 + 8 * e)) := by
+        calc (e - 1) * (16 * e ^ 3 + 60)
+            ≤ e ^ 2 * (e - 1) * (10 * e + 7) + (e - 1) * (16 * e ^ 2 + 8 * e) := hcontra
+          _ = (e - 1) * (e ^ 2 * (10 * e + 7) + (16 * e ^ 2 + 8 * e)) := by ring
+      exact Nat.le_of_mul_le_mul_left hfac (by omega)
+    zify at he hdiv
+    set d : ℤ := (e : ℤ) - 4
+    have hd : 0 ≤ d := by
+      dsimp only [d]
+      linarith only [he]
+    have hpoly : (16 * (e : ℤ) ^ 3 + 60) -
+        ((e : ℤ) ^ 2 * (10 * (e : ℤ) + 7) + (16 * (e : ℤ) ^ 2 + 8 * (e : ℤ))) =
+        6 * d ^ 3 + 49 * d ^ 2 + 96 * d + 44 := by
+      dsimp only [d]
+      ring
+    have hd2 : 0 ≤ d ^ 2 := sq_nonneg d
+    have hd3 : 0 ≤ d ^ 3 := pow_nonneg hd 3
+    linarith only [hdiv, hpoly, hd, hd2, hd3]
 
 /-- Centered bound on the largest binary Lloyd root:
 `(x_{e-1} - (n + 1)/2)^2 < (e - 1)(n + 1 - e)`. -/
@@ -1046,11 +1081,15 @@ lemma binary_root_centered_bound {n e : ℕ} (he : 2 ≤ e) (hn : 2 * e + 1 ≤ 
       have hih := ih (by omega)
       have hcoef : (k + 1 : ℚ) * ((m : ℚ) - (k : ℚ)) ≤ s ^ 2 := by
         have hnat : (k + 1) * (m - k) ≤ (e - 1) * (m + 2 - e) := by
-          have hk_le : k + 1 ≤ e - 1 := by omega
           zify [show k ≤ m by omega, show 1 ≤ e by omega, show e ≤ m + 2 by omega]
-          have h1 : (k : ℤ) + 1 ≤ (e : ℤ) - 1 := by omega
-          have h2 : (e : ℤ) - 1 ≤ (m : ℤ) + 1 - ((k : ℤ) + 1) := by omega
-          nlinarith
+          have h1 : 0 ≤ ((e : ℤ) - 1) - ((k : ℤ) + 1) := by omega
+          have h2 : 0 ≤ (m : ℤ) + 1 - ((e : ℤ) - 1) - ((k : ℤ) + 1) := by omega
+          have hid : ((e : ℤ) - 1) * ((m : ℤ) + 2 - (e : ℤ)) -
+              ((k : ℤ) + 1) * ((m : ℤ) - (k : ℤ)) =
+              (((e : ℤ) - 1) - ((k : ℤ) + 1)) *
+                ((m : ℤ) + 1 - ((e : ℤ) - 1) - ((k : ℤ) + 1)) := by
+            ring
+          exact sub_nonneg.mp (hid.symm ▸ mul_nonneg h1 h2)
         have hq_nat : ((k + 1 : ℚ)) * ((m : ℚ) - (k : ℚ)) ≤
             ((e - 1 : ℕ) : ℚ) * ((m + 2 - e : ℕ) : ℚ) := by
           have hq' : (((k + 1) * (m - k) : ℕ) : ℚ) ≤ (((e - 1) * (m + 2 - e) : ℕ) : ℚ) := by
@@ -1061,11 +1100,15 @@ lemma binary_root_centered_bound {n e : ℕ} (he : 2 ≤ e) (hn : 2 * e + 1 ≤ 
       have hpk_pos : 0 < p k := hih.left
       have hstep : (s / 2) * p (k + 1) < p (k + 2) := by
         rw [hprec k]
-        have h1 : ((k + 1 : ℚ) * ((m : ℚ) - (k : ℚ)) / 4) * p k ≤ (s ^ 2 / 4) * p k := by
-          nlinarith
-        have h2 : (s ^ 2 / 4) * p k < (s / 2) * p (k + 1) := by nlinarith [hih.right.right]
-        linarith
-      exact ⟨hih.right.left, by nlinarith [hih.right.left], hstep⟩
+        have h1 : ((k + 1 : ℚ) * ((m : ℚ) - (k : ℚ)) / 4) * p k ≤ (s ^ 2 / 4) * p k :=
+          mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right hcoef (by norm_num)) hpk_pos.le
+        have h2 : (s ^ 2 / 4) * p k < (s / 2) * p (k + 1) := by
+          have hmul := mul_lt_mul_of_pos_left hih.right.right (half_pos hs_pos)
+          have hsq : (s / 2) * ((s / 2) * p k) = (s ^ 2 / 4) * p k := by ring
+          rwa [hsq] at hmul
+        linarith only [h1, h2]
+      exact ⟨hih.right.left,
+        lt_trans (mul_pos (half_pos hs_pos) hih.right.left) hstep, hstep⟩
   have hpe_pos : 0 < p e := by
     have h := (hind (e - 1) le_rfl).right.left
     rwa [Nat.sub_add_cancel (by omega)] at h

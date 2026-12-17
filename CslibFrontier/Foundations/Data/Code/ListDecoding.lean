@@ -8,14 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Init
-public import Cslib.Foundations.Data.BitString
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Finset.Density
-public import Mathlib.InformationTheory.Hamming
-public import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Set.Card
+public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Data.List.GetD

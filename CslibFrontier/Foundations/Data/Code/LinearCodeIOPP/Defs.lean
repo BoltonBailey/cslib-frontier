@@ -7,20 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.Interleaved
-public import CslibFrontier.Foundations.Data.Code.Linear
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-public import Mathlib.Algebra.Field.Defs
-public import Mathlib.Algebra.Module.LinearMap.Defs
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Fin.Basic
-public import Mathlib.Data.Fintype.Basic
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Core definitions for linear-code proximity gaps and foldable-code IOPPs

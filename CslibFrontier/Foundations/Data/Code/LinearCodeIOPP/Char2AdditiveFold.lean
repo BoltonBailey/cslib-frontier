@@ -8,40 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-public import Mathlib.Algebra.Algebra.ZMod
-public import Mathlib.Algebra.CharP.Defs
-public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.FieldTheory.Finite.GaloisField
-public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Polynomial.Coeff
-import Mathlib.Algebra.Polynomial.Degree.Defs
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.ENat.Basic
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Sets
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.Dimension.Free
-import Mathlib.LinearAlgebra.FiniteDimensional.Basic
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.RingTheory.Finiteness.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Characteristic-2 Additive-Subspace Reed–Solomon Folding Chains

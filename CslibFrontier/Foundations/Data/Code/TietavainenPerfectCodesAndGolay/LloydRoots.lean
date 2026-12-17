@@ -7,31 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.PadicArithmetic
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Field.Rat
-public import Mathlib.Algebra.Polynomial.Basic
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Data.Nat.Prime.Defs
 
 import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Algebra.Polynomial.Degree.Defs
-import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Data.Nat.Factorial.BigOperators
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity.Finset
 
 /-!
 # Monic Krawtchouk Recurrence, Vieta Variance, and Extreme-Root Ratios
