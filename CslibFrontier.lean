@@ -9246,6 +9246,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Foundations.Combinatorics.ValiantSeriesParallel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ConfigBound
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Replacement
 public import CslibFrontier.Computability.LogSpaceDerandomization.EstimatorSchedule
 public import CslibFrontier.Foundations.Data.MvPolynomial.Units
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
@@ -11207,6 +11208,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CeqP.Robustness
 public import CslibFrontier.Foundations.Combinatorics.LovaszSteinCover
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Counting
 public import CslibFrontier.Crypto.Computational.PCG.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Exchange
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.Sample
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmAppendTail
 public import CslibFrontier.Crypto.Computational.ElGamal

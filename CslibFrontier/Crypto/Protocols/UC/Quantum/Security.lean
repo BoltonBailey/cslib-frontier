@@ -148,7 +148,8 @@ classical ones for classical participants (`qExec_ofMachine`, `qAdvantage_classi
 notion restricted to classical participants is `EmulatesWithin`
 (`emulatesWithin_iff_qAdvantage_toQ`); no implication between `QEmulatesWithin` itself and
 `EmulatesWithin` is proved. It is reflexive and transitive (`QEmulatesWithin.refl`,
-`QEmulatesWithin.trans`). Quantum composition is not established here. -/
+`QEmulatesWithin.trans`). For call-bounded replacement of one child in a local execution,
+see `CslibFrontier/Crypto/Protocols/UC/Quantum/Composition/Replacement.lean`. -/
 -- The `Finite` instances are guards: they restrict the notion to callable ports.
 @[expose, nolint unusedArguments]
 def QEmulatesWithin [∀ κ x, Finite (LP κ x)] [∀ κ q, Finite (LN₁ κ q)]
