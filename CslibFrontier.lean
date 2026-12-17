@@ -477,6 +477,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.PPoly
 public import CslibFrontier.Computability.Circuit.SlpCostPow
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond.ArboralSatisfaction
 public import CslibFrontier.Foundations.Algebra.Polynomial.PolishchukSpielman
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.Invariants
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierEntropy
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Core
@@ -8308,6 +8309,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 public import CslibFrontier.Logics.SecondOrder.Horn
 public import CslibFrontier.Foundations.Probability.MetricMedianOfMeans
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Ports
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
 public import CslibFrontier.Algorithms.WordRAM.OptimalBST
@@ -9535,6 +9537,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable
 public import CslibFrontier.Languages.Electrical.NoiseBudget
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralSample
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
 public import CslibFrontier.Foundations.Data.BitString.Combination.RankSum
 public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant.Box

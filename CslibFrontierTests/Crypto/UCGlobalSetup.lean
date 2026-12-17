@@ -8,7 +8,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
@@ -22,6 +25,7 @@ import CslibFrontier.Tactic.UniformRelabel
 # Tests for UC with Global Setup (EUC / GUC)
 
 Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
+- Empty-port advantage and a counter shared by the environment, adversary and party.
 - Shared live `G` state across outer hybrid protocol and subroutine (`xorWithCoin` composed with
   `coinReaderProto` returns `true` with probability `1`, whereas composing `xorWithCoin` with
   `indepCoinFunc.toGlobalProtocol` returns `true` with probability `1/2`, separating the two and
@@ -295,6 +299,78 @@ example :
         ProbOracleComp.query (Sum.inr ())) := by
   simp only [rename, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
     ProbOracleComp.simulate_query, onRight]
+
+namespace SharedCounter
+
+open GlobalPort
+
+private abbrev Tick := netSpec Unit ℕ
+private abbrev reserved : Set Unit := Set.univ
+private abbrev owner : Unit → Option (Fin 1) := fun _ => none
+private abbrev view := outside reserved owner ∅
+
+private def counter : GlobalSetup (Stamped Unit Tick) := fun _ => {
+  State := ℕ × List (Caller Unit)
+  init := pure (0, [])
+  handle := fun q s => pure (s.1, s.1 + 1, q.1 :: s.2) }
+
+private def protocol : GlobalProtocol 1 Unit ℕ Unit Unit (Inside reserved Tick) := fun _ _ => {
+  State := ℕ
+  init := pure 0
+  handle
+    | .inl _ => fun p => do
+      let t ← ProbOracleComp.query (spec := Inside reserved Tick) (⟨(), trivial⟩, ())
+      pure (some t, p + 1)
+    | .inr _ => pure () }
+
+private def caller : ScopedAdv reserved owner Unit ℕ (RoutedNetQ 1 Unit Unit)
+    (RoutedNetR ℕ Unit) Tick := fun _ C => {
+  State := ℕ
+  init := pure 0
+  handle _ a := do
+    let t ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR ℕ Unit) ⊕ₒ
+      Inside (access reserved owner C) Tick) (.inr (⟨.adversary, trivial⟩, ()))
+    pure (t, a + 1) }
+
+private abbrev Port := execSpec 1 Unit ℕ Unit ℕ ⊕ₒ Inside view Tick
+
+private def schedule : GlobalEnvironment 1 Unit ℕ Unit ℕ (Inside view Tick) := fun _ _ => do
+  let x ← ProbOracleComp.query (spec := Port) (.inr (⟨.environment, trivial⟩, ()))
+  let y ← ProbOracleComp.query (spec := Port) (.inl (.inr ()))
+  let z ← ProbOracleComp.query (spec := Port) (.inl (.inl (0, ())))
+  let w ← ProbOracleComp.query (spec := Port) (.inr (⟨.environment, trivial⟩, ()))
+  return decide (x = 0 ∧ y = 1 ∧ z = some 2 ∧ w = 3)
+
+private abbrev system (k : ℕ) :=
+  gExecMachine counter (bindTarget (inside reserved) protocol) (routeAccess caller) k ∅
+
+-- Direct setup access preserves arbitrary intermediate states, even after a prior call.
+example (k a p v : ℕ) (log : List (Caller Unit)) :
+    (((system k).handle (.inr (.environment, ()))).run ((a, p), v, log)) =
+      pure (v, (a, p), v + 1, .environment :: log) := by
+  unfold system
+  erw [gExecMachine_handle_setup]
+  rfl
+
+-- All four accesses use the same counter. Its reverse log retains the caller at each step.
+example (k a p : ℕ) (z : List Bool) :
+    (system k).runFrom (bindEnv (B := Stamped Unit Tick) (install view) schedule k z)
+      ((a, p), 0, []) =
+      pure (true, (a + 1, p + 1), 4, [.environment, .component (), .adversary, .environment]) := by
+  rfl
+
+example (A : ExecAdversary 1 Unit Bool Unit Unit Bool Bool) (C : Finset (Fin 1))
+    (Z : Environment 1 Unit Bool Bool Bool) (k : ℕ) (z : List Bool) :
+    gAdvantage Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
+      (Ambient.adversary A) (Ambient.adversary A) C (Ambient.environment Z) k z =
+      advantage localCoinProto indepCoinFunc.toProtocol A A C Z k z := by
+  rw [gAdvantage, Ambient.globalExec_empty, Ambient.globalExec_empty]
+  rfl
+
+example (a : ℕ) : Ambient.simBound Empty 0 a = a ∧ Ambient.simBound Unit 0 a = a * 2 + 1 := by
+  simp [Ambient.simBound]
+
+end SharedCounter
 
 section Positions
 
