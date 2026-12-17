@@ -6229,6 +6229,7 @@ Henryk Iwaniec and Emmanuel Kowalski.
 Colloquium Publications 53, American Mathematical Society, 2004, ISBN 0-8218-3633-1 (bibliography key `IwaniecKowalski2004`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [HilbertInequality.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/HilbertInequality.lean), [Additive.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Additive.lean), [Multiplicative.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Multiplicative.lean), [Arithmetic.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve/Arithmetic.lean), and [LargeSieve.lean](../CslibFrontier/Foundations/NumberTheory/LargeSieve.lean) for Hilbert's inequalities, the additive, multiplicative, and arithmetic large sieve inequalities, and the prime-level large-sieve inequality `|S| * (1 + |P| / 2) ≤ N + Q ^ 2`.
+Also cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
 
 <a id="jainklaucksantha2010"></a>
 ## jainklaucksantha2010
@@ -8582,6 +8583,7 @@ Hugh L. Montgomery and Robert C. Vaughan.
 *Multiplicative Number Theory I: Classical Theory*, Cambridge Studies in Advanced Mathematics 97, Cambridge University Press, Cambridge, 2007 (ISBN 978-0-521-84903-6; bibliography key `MontgomeryVaughan2007`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
 Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`).
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve (`#17942`).
 
 <a id="moore05"></a>
 ## moore05
@@ -10913,6 +10915,15 @@ Gal Sela, Maurice Herlihy, and Erez Petrank.
 "Brief Announcement: Linearizability: A Typo."
 *Proceedings of the 2021 ACM Symposium on Principles of Distributed Computing (PODC)*, 2021 (bibliography key `SelaHerlihyPetrank2021`). https://doi.org/10.1145/3465084.3467944 ; full version "Linearizability: A Typo", https://arxiv.org/abs/2105.06737v2 . Inspected the arXiv v2 PDF https://arxiv.org/pdf/2105.06737v2 (13 pages, numbered pp. 1-13, dated 29 July 2021; SHA-256 `1a8b2fadcf89f16b89d0b544864ad10082d1330a56a08d816f5bd37e26b83893`) on 2026-11-22 UTC: Sections 2.1-2.2 (p. 3, Definitions 2.1-2.2 recalling the original printed linearizability definition of [herlihywing1990](#herlihywing1990), where `<_H` applies only to operations completed in `H`); Sections 3.1-3.3 (pp. 4-6, Figures 1-3 showing that original printed L2 allows pending invocations to linearize before earlier completed operations and fails both locality and the nonblocking property); Section 4 (p. 6, Definition 4.1 "Amended Linearizability", strengthening L2 to `<_{complete(H')} <= <_S`, equivalently `<_{H'} <= <_S` on operations completed in `H'`); Section 5.2 (pp. 7-9, Theorem 5.1 proving locality for Definition 4.1); Section 5.3 (p. 9, Theorem 5.2 proving the nonblocking property for pending invocations of total operations under Definition 4.1); and Section 6 (pp. 9-10, Definition 6.1 and Figure 5 showing why extending `<_H` to unlinearized pending invocations would be too strong).
 Cited by [ConcurrentObjects/Linearizability.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/Linearizability.lean): `History.prec H e_0 e_1` sees invocations pending in `H`, and `IsLinearizable` enforces it on all operations completed in the extension `H'` (`History.IsCompletedOp H'`), which is equivalent to `<_{H'} <= <_S` by `History.prec_append_resp_iff` and matches Definition 4.1, with `isLinearizable_iff_forall_obj` and `exists_linearizable_append_resp_of_total` corresponding to Theorems 5.1 and 5.2.
+
+<a id="selberg1947"></a>
+## selberg1947
+
+Atle Selberg.
+"On an elementary method in the theory of primes."
+*Forhandlinger utgitt av Kongelige Norske Videnskabers Selskab*, Trondhjem, vol. 19, no. 18, pp. 64–67, 1947 (bibliography key `Selberg1947`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are attributed here.
+Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ upper-bound sieve step infrastructure (`#17942`).
 
 <a id="sergeev2013additivemultiplicative"></a>
 ## sergeev2013additivemultiplicative
