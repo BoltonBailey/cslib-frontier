@@ -2,6 +2,7 @@
 """Check documentation pins, module/search coverage and the guide's links (Python 3.11+)."""
 
 import argparse
+import base64
 from contextlib import closing
 import gzip
 import html
@@ -72,7 +73,8 @@ LOCAL_DECLARATION_PREFIXES = (
 API_DOCS_URL = "https://www.cslib.io/cslib-frontier/"
 API_DOCS_PATH = urlsplit(API_DOCS_URL).path  # "/cslib-frontier/"
 MATHLIB_DOCS_URL = "https://leanprover-community.github.io/mathlib4_docs/"
-PUBLISHED_INDEX_URL = f"{MATHLIB_DOCS_URL}declarations/declaration-data.bmp"
+DECLARATION_INDEX = "declarations/declaration-data.bmp"
+PUBLISHED_INDEX_URL = MATHLIB_DOCS_URL + DECLARATION_INDEX
 EXTERNAL_TARGETS_FILE = "external-doc-targets.json"
 KERNEL_RECURSOR_ANCHORS = frozenset({
     ("Init/Prelude.html", "Eq.rec"),
@@ -115,7 +117,7 @@ ES6_POLYFILL_SCRIPT_RE = re.compile(
     r'<script defer="true" src="https://cdnjs\.cloudflare\.com/polyfill/v3/polyfill\.min\.js\?features=es6"></script>'
 )
 MATHJAX_SCRIPT_RE = re.compile(
-    r'<script defer="true" src="[^"]*mathjax-config\.js"></script>'
+    r'<script defer="true" src="(?:[^"]*/)?mathjax-config\.js"></script>'
     r'|<script defer="true" src="https://cdn\.jsdelivr\.net/npm/mathjax@3/es5/tex-mml-chtml\.js"></script>'
 )
 SITE_ROOT_SCRIPT_RE = re.compile(r'const SITE_ROOT="((?:\.\./)+)\./";')
@@ -182,6 +184,10 @@ COMPACT_CSS_BLOCK = (
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
 )
+DECLARATION_NAV = '<nav class="internal_nav">'
+DECLARATION_NAME_LINK = r'<a class=bw href=(?:"#[^"]+"|#[^\s>]+)>(?:[^<]|<x-n>[^<]*</x-n>)*</a>'
+DECLARATION_NAV_ITEM_RE = re.compile(r'<div class=nl>(' + DECLARATION_NAME_LINK + r')</div>')
+DECLARATION_HEADING_RE = re.compile(r'<span class=dn> (' + DECLARATION_NAME_LINK + r') </span>')
 COMPACT_JS_MARKER = "// cslib-frontier:compact-docgen links"
 COMPACT_JS_BLOCK = (
     f"\n{COMPACT_JS_MARKER}\n"
@@ -195,11 +201,34 @@ COMPACT_JS_BLOCK = (
     '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
     f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
     "  }\n"
+    '  const nav = document.querySelector(".internal_nav[data-decl-nav]");\n'
+    "  if (nav) {\n"
+    '    for (const link of document.querySelectorAll("main .dn > a.bw")) {\n'
+    '      const item = document.createElement("div");\n'
+    '      item.className = "nl";\n'
+    "      item.append(link.cloneNode(true));\n"
+    "      nav.append(item);\n"
+    "    }\n"
+    "  }\n"
     "})();\n"
+)
+API_CONTENT_LOADER = Path(__file__).resolve().parents[1] / "docbuild/api-content.js"
+PACKED_API_MAIN_START = (
+    '<div id="docgen-packed-main"><p role="status">Viewing these declarations requires JavaScript.</p>'
+    '<script type="application/octet-stream">'
+)
+PACKED_API_MAIN_END = "</script></div>"
+API_CONTENT_SCRIPT = "api-content.js"
+# doc-gen4 marks a declaration that uses `sorry` with a second class.
+FIRST_API_DECL_RE = re.compile(r'<div class="decl(?: sorried)?" id=')
+PACKED_API_SCRIPT_RE = re.compile(
+    r'(<script\b[^>]*?\ssrc="(?:[^"]*/)?)'
+    r'(jump-src|instances|mathjax-config)\.js(?:\?compact-v2)?(")',
 )
 JUMP_SRC_SCRIPT_RE = re.compile(
     r'<script\b(?=[^>]*\btype=(?:"module"|module)(?=[\s/>]))'
-    r'(?=[^>]*\bsrc=(?:"[^"]*jump-src\.js"|[^\s"\'`<>=]*jump-src\.js)(?=[\s/>]))[^>]*>',
+    r'(?=[^>]*\bsrc=(?:"(?:[^"]*/)?jump-src\.js(?:\?compact-v2)?"'
+    r'|(?:[^\s"\'`<>=]*/)?jump-src\.js(?:\?compact-v2)?)(?=[\s/>]))[^>]*>',
     re.IGNORECASE,
 )
 GH_LINK_OPEN_RE = re.compile(
@@ -603,7 +632,7 @@ def is_local_doc_module_relpath(norm):
 def page_anchors(page_path, cache=None):
     if cache is not None and page_path in cache:
         return cache[page_path]
-    anchors = _scan_html_page(page_path.read_text()).anchors
+    anchors = _scan_html_page(read_api_page(page_path)).anchors
     if cache is not None:
         cache[page_path] = anchors
     return anchors
@@ -1060,8 +1089,9 @@ def ensure_compact_js(docs):
     if not js_path.is_file():
         return False
     js = js_path.read_text()
-    if COMPACT_JS_MARKER not in js:
-        js_path.write_text(js.rstrip("\n") + COMPACT_JS_BLOCK)
+    if not js.endswith(COMPACT_JS_BLOCK):
+        upstream = js.partition(COMPACT_JS_MARKER)[0].rstrip("\n")
+        js_path.write_text(upstream + COMPACT_JS_BLOCK)
     return True
 
 
@@ -1157,9 +1187,36 @@ def compact_docgen_spans(text):
     return "".join(out)
 
 
+def deduplicate_declaration_nav(text):
+    """Reuse the declaration heading links when they exactly match the sidebar entries."""
+    before, nav_open, rest = text.partition(DECLARATION_NAV)
+    if not nav_open:
+        return text
+    nav_body, nav_close, after = rest.partition("</nav>")
+    _, main_open, main_and_after = after.partition("<main>")
+    if not nav_close or not main_open:
+        return text
+    main = main_and_after.partition("</main>")[0]
+    entries = list(DECLARATION_NAV_ITEM_RE.finditer(nav_body))
+    headings = DECLARATION_HEADING_RE.findall(main)
+    if not entries or len(headings) != main.count("<span class=dn>"):
+        return text
+    if headings != [entry[1] for entry in entries]:
+        return text
+    # Leave the imports and any custom sidebar content in their original positions.
+    start = entries[0].start()
+    if "".join(entry[0] for entry in entries) != nav_body[start:]:
+        return text
+    return before + '<nav class="internal_nav" data-decl-nav>' + nav_body[:start] + nav_close + after
+
+
 def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=False,
                         instances_for=None):
-    """Apply lossless, link-preserving HTML compaction to a generated doc-gen4 page."""
+    """Apply link-preserving HTML compaction to a generated doc-gen4 page."""
+    # A packed page was compacted before packing. Its declarations, and the math in them, are not
+    # visible in its markup, so compacting it again could drop scripts they need.
+    if PACKED_API_MAIN_START in text:
+        return text
     updated = text
     if instances_for is not None and "instances-for-list-" in updated:
         updated = EMPTY_INSTANCES_FOR_RE.sub(
@@ -1237,13 +1294,30 @@ def compact_docgen_page(rel_page, text, *, alias_classes=False, hydrate_links=Fa
     updated = TAG_OR_SKIP_RE.sub(rewrite_tag, updated)
     if alias_classes:
         updated = compact_docgen_spans(updated)
+    if can_hydrate:
+        before_hydrating = updated
+        updated = deduplicate_declaration_nav(updated)
+        if updated != before_hydrating:
+            # Pages with browser-rendered markup need the corresponding script after a deploy.
+            updated = JUMP_SRC_SCRIPT_RE.sub(
+                lambda m: re.sub(r"jump-src\.js(?:\?compact-v2)?", "jump-src.js?compact-v2",
+                                 m[0], count=1),
+                updated,
+            )
     return updated
+
+
+def require_unpacked_api_docs(docs):
+    """Trimming and compaction work on generated pages, before `pack_api_pages` packs them."""
+    require(not (docs / API_CONTENT_SCRIPT).is_file(),
+            "The API documentation is already packed. Regenerate it before trimming or compacting.")
 
 
 def compact_docgen_site(docs, instances_for=None):
     """Compact generated local doc-gen4 HTML pages in place; return (before, after, pages)."""
     if not docs.is_dir():
         return (0, 0, 0)
+    require_unpacked_api_docs(docs)
     alias_classes = ensure_compact_css(docs)
     hydrate_links = ensure_compact_js(docs)
     bytes_before = 0
@@ -1283,9 +1357,10 @@ def compact_docgen_site(docs, instances_for=None):
 
 def trim_output():
     docs = ROOT / "docbuild/.lake/build/doc"
-    index_path = docs / "declarations/declaration-data.bmp"
-    require(index_path.is_file(), "Missing documentation output: declarations/declaration-data.bmp")
-    index = json.loads(index_path.read_text())
+    require_unpacked_api_docs(docs)
+    index_path = docs / DECLARATION_INDEX
+    require(index_path.is_file(), f"Missing documentation output: {DECLARATION_INDEX}")
+    index = read_declaration_index(index_path)
     modules = index["modules"]
     kept_modules = {
         module for module in modules
@@ -1426,7 +1501,7 @@ def check_internal_links(docs):
     for page in pages:
         rel_page = page.relative_to(docs).as_posix()
         page_resolved = page.resolve()
-        scanned = _scan_html_page(page.read_text())
+        scanned = _scan_html_page(read_api_page(page))
         anchor_cache[page_resolved] = scanned.anchors
         base_dir = _resolve_base_dir(rel_page, scanned.base_href)
 
@@ -1513,13 +1588,126 @@ def check_intermediate_modules(build, expected):
             check_module_inventory(names, expected, "documentation database")
 
 
+def pack_api_main(text):
+    """Keep the module introduction and shell visible and gzip the declaration markup."""
+    before, main_open, body = text.partition("<main>")
+    main, main_close, after = body.partition("</main>")
+    first_decl = FIRST_API_DECL_RE.search(main)
+    if not (main_open and main_close and first_decl):
+        return text
+    if not any(match[2] == "jump-src" for match in PACKED_API_SCRIPT_RE.finditer(before)):
+        return text
+    intro, declarations = main[:first_decl.start()], main[first_decl.start():]
+    # Inserting parsed markup must not change the execution of scripts authored in a docstring.
+    if re.search(r"<script\b", declarations, re.IGNORECASE):
+        return text
+    payload = base64.b64encode(gzip.compress(declarations.encode("utf-8"), compresslevel=6, mtime=0))
+    head = PACKED_API_SCRIPT_RE.sub(r"\1packed-\2.js\3", before)
+    packed = (head + main_open + intro + PACKED_API_MAIN_START + payload.decode("ascii")
+              + PACKED_API_MAIN_END + main_close + after)
+    return packed if len(packed.encode("utf-8")) < len(text.encode("utf-8")) else text
+
+
+def read_api_page(path):
+    """Read the HTML the browser sees, including declaration anchors in a packed page."""
+    text = path.read_text(encoding="utf-8")
+    before, marker, payload = text.partition(PACKED_API_MAIN_START)
+    if not marker:
+        return text
+    encoded, marker, after = payload.partition(PACKED_API_MAIN_END)
+    require(marker, f"Missing end of packed declarations in {path}")
+    return before + gzip.decompress(base64.b64decode(encoded, validate=True)).decode("utf-8") + after
+
+
+def pack_api_pages(docs):
+    """Pack generated local module pages and provide the scripts that need their rendered DOM."""
+    jump_src = (docs / "jump-src.js").read_text(encoding="utf-8")
+    trigger = 'document.addEventListener("DOMContentLoaded", '
+    require(jump_src.count(trigger) == 1, "The pinned doc-gen4 source-jump handler changed.")
+    # The import finishes once the declarations are present. The microtask lets the existing
+    # doc-gen4 compaction code restore source hrefs before the source-jump handler reads them.
+    wait_for_content = 'import "./api-content.js";\n'
+    assets = {
+        API_CONTENT_SCRIPT: API_CONTENT_LOADER.read_text(encoding="utf-8"),
+        "packed-jump-src.js": wait_for_content + jump_src.replace(trigger, "queueMicrotask(", 1),
+        "packed-instances.js": wait_for_content + (docs / "instances.js").read_text(encoding="utf-8"),
+    }
+    mathjax_config = docs / "mathjax-config.js"
+    if mathjax_config.is_file():
+        assets["packed-mathjax-config.js"] = mathjax_config.read_text(encoding="utf-8") + """
+MathJax.startup = {
+  ...MathJax.startup,
+  pageReady: async () => {
+    await import("./api-content.js");
+    return MathJax.startup.defaultPageReady();
+  },
+};
+"""
+    for name, script in assets.items():
+        (docs / name).write_text(script, encoding="utf-8")
+    saved = count = 0
+    for root in LOCAL_DOC_ROOTS:
+        for page in [docs / f"{root}.html", *(docs / root).rglob("*.html")]:
+            if not page.is_file():
+                continue
+            original = page.read_text(encoding="utf-8")
+            packed = pack_api_main(original)
+            if packed != original:
+                page.write_text(packed, encoding="utf-8")
+                saved += len(original.encode("utf-8")) - len(packed.encode("utf-8"))
+                count += 1
+    print(f"Packed declarations on {count:,} API pages: saved {saved:,} bytes.")
+
+
+def read_declaration_index(path):
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=source) as expanded:
+                return json.load(expanded)
+        return json.load(source)
+
+
+def pack_declaration_index(docs):
+    """Pack the validated index for publishing and adapt the pinned doc-gen4 browser loader."""
+    path = docs / DECLARATION_INDEX
+    loader_path = docs / "declaration-data.js"
+    loader = loader_path.read_text()
+    original = "const data = await dataListRes.json();"
+    replacement = """if (!dataListRes.ok) {
+        throw new Error(`Could not load the declaration index: ${dataListRes.status}`);
+      }
+      const payload = await dataListRes.blob();
+      const magic = new Uint8Array(await payload.slice(0, 2).arrayBuffer());
+      // An HTTP server may already have decoded the gzip response.
+      const body = magic[0] === 0x1f && magic[1] === 0x8b
+        ? payload.stream().pipeThrough(new DecompressionStream("gzip"))
+        : payload.stream();
+      const data = await new Response(body).json();"""
+    require(loader.count(original) == 1 or replacement in loader,
+            "The pinned doc-gen4 declaration index loader changed.")
+    if original in loader:
+        loader_path.write_text(loader.replace(original, replacement))
+    with path.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            return
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp_dir:
+            packed = Path(temp_dir) / path.name
+            with packed.open("wb") as target, gzip.GzipFile(
+                fileobj=target, filename="", mode="wb", compresslevel=6, mtime=0,
+            ) as compressed:
+                shutil.copyfileobj(source, compressed)
+            saved = path.stat().st_size - packed.stat().st_size
+            packed.replace(path)
+            print(f"Compressed declaration index: saved {saved:,} bytes.")
+
+
 def check_output():
     docs = ROOT / "docbuild/.lake/build/doc"
     for name in ("index.html", "search.html", "search.js", "declaration-data.js",
                  "references.html", "references.bib", "find/index.html"):
         require((docs / name).is_file(), f"Missing documentation output: {name}")
-    # doc-gen4 uses a .bmp extension for its JSON search index.
-    index = json.loads((docs / "declarations/declaration-data.bmp").read_text())
+    # doc-gen4 uses a .bmp extension for its search index.
+    index = read_declaration_index(docs / DECLARATION_INDEX)
     expected_modules = expected_local_modules()
     sources = [ROOT / (module.replace(".", "/") + ".lean") for module in sorted(expected_modules)]
     # Reused doc-gen4 caches can retain removed modules. Dependency docs are allowed.
@@ -1545,7 +1733,7 @@ def check_output():
         link = urlsplit(index["declarations"][name]["docLink"])
         page = docs / unquote(link.path)
         anchor = html.escape(unquote(link.fragment), quote=True)
-        require(f'id="{anchor}"' in page.read_text(), f"Missing theorem anchor: {name}")
+        require(f'id="{anchor}"' in read_api_page(page), f"Missing theorem anchor: {name}")
     check_internal_links(docs)
     print(f"Documentation covers {len(sources)} modules and representative theorem search entries.")
 
@@ -1873,6 +2061,10 @@ def main():
                         help="externalize dependency pages, compact HTML and trim declaration data before checking")
     parser.add_argument("--trim-only", action="store_true",
                         help="externalize dependency pages, compact HTML and trim declaration data without checking")
+    parser.add_argument("--pack-api-pages", action="store_true",
+                        help="pack API declaration HTML before checking the assembled site")
+    parser.add_argument("--pack-search-index", action="store_true",
+                        help="gzip the validated index for publishing after checking the assembled site")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
     parser.add_argument("--pr-chatter", action="store_true",
@@ -1892,6 +2084,9 @@ def main():
         parser.error("--ref requires --base")
     if args.allow_toolchain_lag and not args.config_only:
         parser.error("--allow-toolchain-lag requires --config-only")
+    if args.trim_only and (args.pack_api_pages or args.pack_search_index):
+        parser.error("--pack-api-pages and --pack-search-index pack the checked site; "
+                     "they cannot be combined with --trim-only")
     try:
         if args.pr_chatter:
             report_pr_chatter(
@@ -1923,9 +2118,13 @@ def main():
         else:
             if args.trim:
                 trim_output()
+            if args.pack_api_pages:
+                pack_api_pages(ROOT / "docbuild/.lake/build/doc")
             check_output()
             if args.guide:
                 check_guide_links()
+            if args.pack_search_index:
+                pack_declaration_index(ROOT / "docbuild/.lake/build/doc")
     except (
         OSError,
         ValueError,

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+import gzip
 import html
 import json
 import re
@@ -1829,7 +1830,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="fail unless every full-name reference is a local theorem in the index "
                              "(for the real doc-gen4 index; synthetic test indexes omit them)")
     args = parser.parse_args(argv)
-    index = json.loads(args.index.read_text(encoding="utf-8"))
+    with args.index.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=source) as expanded:
+                index = json.load(expanded)
+        else:
+            index = json.load(source)
     if args.strict_references:
         # The same lookup the renderer uses: a local theorem with a doc-gen4 link.
         usable = load_theorems(index)

@@ -13,12 +13,14 @@ import subprocess
 
 _WEB_ONLY_PATHS = frozenset({
     "docbuild/404.html",
+    "docbuild/api-content.js",
     "scripts/check_docs.py",
     "scripts/test_check_docs.py",
     "scripts/site_shell.py",
     "scripts/test_site_shell.py",
     "scripts/check_site_browser.py",
     "scripts/test_check_site_browser.py",
+    "scripts/test_packed_api_browser.py",
 })
 _WEB_TOOL_PATH_RE = re.compile(
     r"tools/(?:class_inclusions|maps|playground|stats|viz)"

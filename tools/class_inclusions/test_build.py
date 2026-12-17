@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import gzip
 import json
 import pathlib
 import re
@@ -346,7 +347,7 @@ class IndexTests(unittest.TestCase):
             t = pathlib.Path(tmp)
             idx_path = t / "declaration-data.bmp"
             out_dir = t / "out"
-            idx_path.write_text(json.dumps(_base_extra_index()), encoding="utf-8")
+            idx_path.write_bytes(gzip.compress(json.dumps(_base_extra_index()).encode("utf-8")))
             rc = ci.main(["--index", str(idx_path), "--output", str(out_dir)])
             self.assertEqual(rc, 0)
             self.assertTrue((out_dir / "index.html").is_file())

@@ -286,9 +286,10 @@ jobs:
           python3 -B -m unittest scripts/test_site_shell.py
           python3 -B scripts/site_shell.py --docs docbuild/.lake/build/doc --sha "$DOCS_COMMIT_SHA"
       # Verify module/search coverage, every internal link across the assembled site, and every
-      # link from the guide into the API docs and sibling sub-sites.
-      - name: Check generated documentation and the guide's links into it
-        run: python3 scripts/check_docs.py --guide
+      # link from the guide into the API docs and sibling sub-sites. Pack the search index only
+      # after the site generators have used the plain JSON.
+      - name: Pack API documentation and check the assembled site
+        run: python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index
       # One entry per compatible toolchain/pins/image, not per commit or PR. A failed optional
       # restore/save never replaces the normal Guide and generated-link checks above.
       - name: Save Guide dependency builds

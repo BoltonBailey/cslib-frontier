@@ -107,6 +107,26 @@ class CheckOutputTests(unittest.TestCase):
                 db.execute("INSERT INTO modules (name) VALUES (?)", (name,))
         self.check()
 
+    def test_pack_declaration_index_round_trip(self):
+        path = self.docs / check_docs.DECLARATION_INDEX
+        source = json.dumps(self.index)
+        self.write(path, source)
+        loader = self.docs / "declaration-data.js"
+        with self.assertRaisesRegex(ValueError, "loader changed"):
+            check_docs.pack_declaration_index(self.docs)
+        self.assertEqual(path.read_text(), source)
+        self.write(loader, "const data = await dataListRes.json();")
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_declaration_index(self.docs)
+            check_docs.check_output()
+        packed, script = path.read_bytes(), loader.read_text()
+        self.assertTrue(packed.startswith(b"\x1f\x8b"))
+        self.assertLess(len(packed), len(source))
+        self.assertEqual(check_docs.read_declaration_index(path), self.index)
+        self.assertIn('new DecompressionStream("gzip")', script)
+        check_docs.pack_declaration_index(self.docs)
+        self.assertEqual((path.read_bytes(), loader.read_text()), (packed, script))
+
     def test_obsolete_intermediate_data_only(self):
         for name in reversed(self.obsolete_modules):
             self.write(self.module_data(name), "{}")
@@ -1415,6 +1435,113 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         trim_fn.assert_called_once_with()
         out_fn.assert_not_called()
 
+    def test_packed_api_page_preserves_the_introduction_and_declaration_targets(self):
+        page = self.docs / "CslibFrontier/A/Mod.html"
+        scripts = (
+            '<script type="module" src="../../jump-src.js?compact-v2"></script>'
+            '<script type="module" src="../../instances.js"></script>'
+            '<script defer src="../../mathjax-config.js"></script>'
+        )
+        intro = '<div class="mod_doc" id="intro">Introduction</div>'
+        declaration = '<div class="decl" id="My.thm"><a href="#intro">Intro</a> ∀ n : ℕ</div>'
+        body = intro + declaration + '<p>Hypotheses and formal statements.</p>' * 30
+        source = f"<html><head>{scripts}</head><body><main>{body}</main></body></html>"
+        self.write(page, source)
+        self.write(self.docs / "jump-src.js", 'document.addEventListener("DOMContentLoaded", () => {});')
+        self.write(self.docs / "instances.js", "// doc-gen4 instance rendering")
+        self.write(self.docs / "mathjax-config.js", "MathJax = {};")
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_api_pages(self.docs)
+        packed = page.read_text()
+        self.assertIn(intro, packed)
+        self.assertIn('src="../../packed-jump-src.js"', packed)
+        self.assertIn('src="../../packed-instances.js"', packed)
+        self.assertIn('src="../../packed-mathjax-config.js"', packed)
+        self.assertNotIn(declaration, packed)
+        self.assertLess(len(packed), len(source))
+        self.assertIn(f"<main>{body}</main>", check_docs.read_api_page(page))
+        self.assertEqual(check_docs.page_anchors(page), {"intro", "My.thm"})
+        self.assertIn('queueMicrotask(', (self.docs / "packed-jump-src.js").read_text())
+        self.assertTrue((self.docs / "api-content.js").is_file())
+        self.assertEqual(check_docs.pack_api_main(packed), packed)
+        with redirect_stdout(io.StringIO()):
+            check_docs.check_internal_links(self.docs)
+
+        scripted = source.replace(declaration, declaration + "<script>custom();</script>")
+        self.assertEqual(check_docs.pack_api_main(scripted), scripted)
+
+        sorried = source.replace('class="decl"', 'class="decl sorried"')
+        packed_sorried = check_docs.pack_api_main(sorried)
+        self.assertIn(intro, packed_sorried)
+        self.assertNotIn('id="My.thm"', packed_sorried)
+
+    def test_packed_api_pages_are_not_trimmed_or_compacted_again(self):
+        page = self.docs / "CslibFrontier/A/Mod.html"
+        mathjax = (
+            '<script defer="true" src="../../mathjax-config.js"></script>'
+            '<script defer="true" '
+            'src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>'
+        )
+        scripts = '<script type="module" src="../../jump-src.js"></script>' + mathjax
+        # The only math on the page is inside a declaration, which packing hides.
+        body = ('<div class="mod_doc">Introduction</div>'
+                + '<div class="decl" id="My.thm"><p>$x + 1 = 2$</p></div>'
+                + '<p>Hypotheses and formal statements.</p>' * 30)
+        self.write(page, f"<html><head>{scripts}</head><body><main>{body}</main></body></html>")
+        self.write(self.docs / "jump-src.js", 'document.addEventListener("DOMContentLoaded", () => {});')
+        self.write(self.docs / "instances.js", "")
+        self.write(self.docs / "mathjax-config.js", "MathJax = {};")
+        with redirect_stdout(io.StringIO()):
+            check_docs.pack_api_pages(self.docs)
+        packed = page.read_text()
+        self.assertIn('src="../../packed-mathjax-config.js"', packed)
+        self.assertIn("tex-mml-chtml.js", packed)
+        self.assertNotIn("$x + 1", packed)
+
+        self.assertEqual(check_docs.compact_docgen_page(
+            "CslibFrontier/A/Mod.html", packed, alias_classes=True, hydrate_links=True,
+        ), packed)
+        self.assertIsNone(check_docs.JUMP_SRC_SCRIPT_RE.search(packed))
+        self.assertIsNone(check_docs.MATHJAX_SCRIPT_RE.search(
+            '<script defer="true" src="../../packed-mathjax-config.js"></script>'))
+        message = "The API documentation is already packed. Regenerate it before trimming or compacting."
+        for rerun in (check_docs.trim_output, lambda: check_docs.compact_docgen_site(self.docs)):
+            with self.subTest(rerun=rerun), self.assertRaises(ValueError) as error:
+                rerun()
+            self.assertEqual(str(error.exception), message)
+        self.assertEqual(page.read_text(), packed)
+
+    def test_compact_docgen_page_reuses_heading_links_in_sidebar(self):
+        link = '<a class="break_within" href="#My.thm"><span class="name">My.thm</span></a>'
+        entry = '<div class="nav_link">' + link + '</div>'
+        nav = '<nav class="internal_nav"><p>Imports</p>' + entry + '</nav>'
+        declaration = '<div class="decl" id="My.thm"><span class="decl_name"> ' + link + ' </span></div>'
+        text = (
+            '<html><head><script type="module" src="../../jump-src.js"></script></head>'
+            f'<body>{nav}<main>{declaration}</main></body></html>'
+        )
+        page = "CslibFrontier/A/Mod.html"
+        packed = check_docs.compact_docgen_page(page, text, alias_classes=True, hydrate_links=True)
+        self.assertIn('<nav class="internal_nav" data-decl-nav><p>Imports</p></nav>', packed)
+        self.assertIn('src="../../jump-src.js?compact-v2"', packed)
+        self.assertIn('<span class=dn> <a class=bw href=#My.thm><x-n>My.thm</x-n></a>', packed)
+        self.assertEqual(packed.count("href=#My.thm"), 1)
+        self.assertEqual(check_docs._scan_html_page(packed).anchors, {"My.thm"})
+        self.assertEqual(check_docs.compact_docgen_page(
+            page, packed, alias_classes=True, hydrate_links=True,
+        ), packed)
+
+        for original in (text.replace(entry, entry.replace("My.thm", "Other")),
+                         text.replace(entry, entry + '<p>Extra sidebar content</p>'),
+                         text.replace("jump-src.js", "another-script.js")):
+            with self.subTest(original=original):
+                compact = check_docs.compact_docgen_page(
+                    page, original, alias_classes=True, hydrate_links=True,
+                )
+                self.assertIn('<div class=nl>', compact)
+                self.assertNotIn('data-decl-nav', compact)
+
     def test_compact_docgen_site_hydrates_external_mathlib_and_gh_links(self):
         self.write(self.docs / "style.css", ":root { --header-height: 3em; }\n")
         # Real doc-gen4 static/jump-src.js ends in `})` with no trailing semicolon.
@@ -1498,7 +1625,7 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertIn("\n;(() => {", js_once)
         check_docs.check_internal_links(self.docs)
 
-        # Missing external target encoded via data-m is still caught by check_internal_links.
+        # Missing external targets encoded via data-m are still caught by the link checker.
         self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
         with self.assertRaisesRegex(ValueError, "Missing"):
             check_docs.check_internal_links(self.docs)
