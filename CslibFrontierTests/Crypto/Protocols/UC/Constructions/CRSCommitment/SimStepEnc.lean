@@ -7,21 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify the layout of private `enc_structure` encoding `encSimTag`
--- (`SimTag`) in `Crypto.Protocols.UC.Constructions.CRSCommitment.SimStep`.
-import all CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.SimStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.SimStep
 
 /-!
 # Encoding Layout Tests for `CRSCommitment.SimStep`
 
-Checked `rfl` equality verifying that the private `enc_structure` definition `encSimTag` (`SimTag`)
+Checked `rfl` equality verifying that the `enc_structure` definition `encSimTag` (`SimTag`)
 in `CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.SimStep` agrees bit-for-bit with
 the former nested `encProd` tag encoding.
 -/
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Turing.MultiTapeTM
+open Turing.MultiTapeTM CRSCommitmentInternal
 
 example (t : SimTag) :
     encSimTag t =

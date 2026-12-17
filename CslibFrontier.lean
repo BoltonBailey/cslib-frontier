@@ -16627,6 +16627,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeProgram
 public import CslibFrontier.DataStructure.Dictionary.CuckooHashing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationBounds
+public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.SearchProblem
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedExtraction
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
@@ -18217,6 +18218,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Logics.BooleanClone.Affine
 public import CslibFrontier.Foundations.Data.Code.Duality
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 public import CslibFrontier.Probability.Fooling
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal.Safety
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Correctness

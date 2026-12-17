@@ -50,33 +50,9 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM CRSCommitmentInternal
 
 /-! ### Size of a sanitized state -/
-
-private theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
-    (st : CRSSimState) :
-    (encSilentOption encCRSSimCommit (sanitizeSimState B q st).simCommit).length ≤
-      6 * B + (encNat q).length + 4 := by
-  cases hc : st.simCommit with
-  | none => simp [sanitizeSimState, hc]
-  | some sc =>
-    have h₁ := length_clampWord_le B sc.msg.c₁
-    have h₂ := length_clampWord_le B sc.msg.c₂
-    have hr := length_encNat_mono (Nat.mod_lt sc.rand hq).le
-    simp only [sanitizeSimState, hc, Option.map_some, encSilentOption_some, List.length_cons,
-      encCRSSimCommit_apply, encCRSSimCommitFields, length_encProd, length_encCRSCommitMsg]
-    omega
-
-private theorem length_encCRSSimRec_sanitize_le (B q : ℕ) (st : CRSSimState) :
-    (encCRSSimRec (sanitizeSimState B q st).recState).length ≤ 3 * B + 3 := by
-  rcases hr : st.recState with _ | (_ | c) | _ <;> simp only [sanitizeSimState, hr]
-  · simp only [length_encCRSSimRec]; omega
-  · simp only [length_encCRSSimRec]; omega
-  · split_ifs with h
-    · simp only [length_encCRSSimRec, length_encCRSCommitMsg]; omega
-    · simp only [length_encCRSSimRec]; omega
-  · simp only [length_encCRSSimRec]; omega
 
 /-- The encoding of a sanitized simulator state has length at most
 `26 * B + 6 * (encNat q).length + 24`, for the clamp bound `B` and every positive modulus `q`. -/
@@ -91,8 +67,12 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
   have h₂ : (sanitizeSimState B q st).wu.length ≤ B := length_clampWord_le B st.wu
   have h₃ : (sanitizeSimState B q st).wv.length ≤ B := length_clampWord_le B st.wv
   have h₄ : (sanitizeSimState B q st).wDelta.length ≤ B := length_clampWord_le B st.wDelta
-  have hsc := length_encOption_simCommit_sanitize_le hq B st
-  have hrec := length_encCRSSimRec_sanitize_le B q st
+  have hsc :
+      (encSilentOption encCRSSimCommit (sanitizeSimState B q st).simCommit).length ≤
+        6 * B + (encNat q).length + 4 :=
+    length_encOption_simCommit_sanitize_le hq B st.simCommit
+  have hrec : (encCRSSimRec (sanitizeSimState B q st).recState).length ≤ 3 * B + 3 :=
+    length_encCRSSimRec_sanitize_le B st.recState
   have hex : (encSilentOption encBool (sanitizeSimState B q st).extracted).length ≤ 2 := by
     change (encSilentOption encBool st.extracted).length ≤ 2
     cases st.extracted <;> simp
@@ -100,25 +80,6 @@ private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q)
   omega
 
 /-! ### Replies and states of one activation -/
-
-
-private theorem simCommit_sanitize_fits {B q : ℕ} (hq : 0 < q) {s : CRSSimState}
-    {sc : CRSSimCommit} (h : (sanitizeSimState B q s).simCommit = some sc) :
-    (sc.msg.c₁.length ≤ B ∧ sc.msg.c₂.length ≤ B) ∧ sc.rand < q := by
-  cases hs : s.simCommit with
-  | none => simp [sanitizeSimState, hs] at h
-  | some sc₀ =>
-    simp only [sanitizeSimState, hs, Option.map_some, Option.some.injEq] at h
-    subst h
-    exact ⟨⟨length_clampWord_le _ _, length_clampWord_le _ _⟩, Nat.mod_lt _ hq⟩
-
-private theorem length_encNat_openRand_le {q : ℕ} (hq : 0 < q) (b : Bool) {r : ℕ} (hr : r < q)
-    (s : ℕ) : (encNat (if b then (r + q - s) % q else r)).length ≤ (encNat q).length := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact length_encNat_mono hr.le
-  · simp only [↓reduceIte]
-    exact length_encNat_mono (Nat.mod_lt _ hq).le
 
 /-- The postcondition of one activation of the simulator at the description `desc`: the reply fits
 the size predicate of the real network port, and the new state is sanitized. -/
@@ -143,8 +104,8 @@ private theorem crsCommitSimWith_handle_post (F : PrimeOrderGroupFamily) (desc :
               F.length_smul_encode_le_elemLenBound desc _ _⟩, _, rfl⟩
       | exact allOut_pure ⟨(simCommit_sanitize_fits hq (by assumption)).1, _, rfl⟩
       | exact allOut_pure
-          ⟨length_encNat_openRand_le hq _ (simCommit_sanitize_fits hq (by assumption)).2 _, _, rfl⟩
-      | exact allOut_pure ⟨length_encNat_openRand_le hq _ (Nat.mod_lt _ hq) _, _, rfl⟩
+          ⟨length_encNat_openRand_le _ (simCommit_sanitize_fits hq (by assumption)).2 _, _, rfl⟩
+      | exact allOut_pure ⟨length_encNat_openRand_le _ (Nat.mod_lt _ hq) _, _, rfl⟩
       | refine allOut_bind fun _ => ?_
       | split
 

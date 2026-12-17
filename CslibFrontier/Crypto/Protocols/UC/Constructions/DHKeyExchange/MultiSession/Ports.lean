@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
+public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -18,15 +19,12 @@ import CslibFrontier.Tactic.RealizePPT
 This module provides certified `WordPort` interfaces and `enc_structure` binary wire records for
 the multi-session Diffie–Hellman protocol (`dhMultiReal`), ideal functionality (`fkeGroupMulti`),
 and joint simulator (`dhMultiSim`) defined in
-`CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs`.
+`CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs`, reusing the
+generic sub-session wrappers (`subSessionInputPort`, `subSessionBackdoorPort`) from
+`CslibFrontier.Crypto.Protocols.UC.SubSessionPorts`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encSubSessionInput`,
-  `Cslib.Crypto.Protocols.UC.encSubSessionBackdoor`,
-  `Cslib.Crypto.Protocols.UC.subSessionInputPort`,
-  `Cslib.Crypto.Protocols.UC.subSessionBackdoorPort`: `enc_structure` codecs and `WordPort`
-  wrappers for multi-session party and backdoor requests.
 * `Cslib.Crypto.Protocols.UC.keGroupMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiBackdoorPort`,
@@ -58,61 +56,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM
 
-/-! ### Reusable `enc_structure` encodings for multi-session wire records -/
-
-/-- Binary encoding of `SubSessionInput SID SubIn` in field order `(ssid, input)` via
-`encProd encSID encIn`. -/
-enc_structure encSubSessionInput (SID : Type) (SubIn : Type)
-    (encSID : SID ↪ List Bool) (encIn : SubIn ↪ List Bool) : SubSessionInput SID SubIn where
-  ssid : encSID, input : encIn
-
-/-- Binary encoding of `SubSessionBackdoor SID BackQ` in field order `(ssid, query)` via
-`encProd encSID encBackQ`. -/
-enc_structure encSubSessionBackdoor (SID : Type) (BackQ : Type)
-    (encSID : SID ↪ List Bool) (encBackQ : BackQ ↪ List Bool) :
-    SubSessionBackdoor SID BackQ where
-  ssid : encSID, query : encBackQ
-
-/-- Decoder for `SubSessionInput SID SubIn`. -/
-def subSessionInputDecoder {SID SubIn : Type} {encSID : SID ↪ List Bool}
-    {encIn : SubIn ↪ List Bool} (sidDecoder : Decoder encSID) (inDecoder : Decoder encIn) :
-    Decoder (encSubSessionInput SID SubIn encSID encIn) :=
-  (Decoder.pair sidDecoder inDecoder).map
-    (fun p => { ssid := p.1, input := p.2 })
-    (fun req => (req.ssid, req.input))
-    (fun _ => rfl) (fun _ => rfl)
-
-/-- Decoder for `SubSessionBackdoor SID BackQ`. -/
-def subSessionBackdoorDecoder {SID BackQ : Type} {encSID : SID ↪ List Bool}
-    {encBackQ : BackQ ↪ List Bool} (sidDecoder : Decoder encSID)
-    (backDecoder : Decoder encBackQ) :
-    Decoder (encSubSessionBackdoor SID BackQ encSID encBackQ) :=
-  (Decoder.pair sidDecoder backDecoder).map
-    (fun p => { ssid := p.1, query := p.2 })
-    (fun req => (req.ssid, req.query))
-    (fun _ => rfl) (fun _ => rfl)
-
-/-- Port wrapper for `SubSessionInput SID SubIn`. -/
-@[expose]
-def subSessionInputPort {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort SubIn Out) :
-    WordPort (SubSessionInput SID SubIn) Out where
-  query := encSubSessionInput SID SubIn encSID port.query
-  queryDecoder := subSessionInputDecoder sidDecoder port.queryDecoder
-  reply := port.reply
-  replyDecoder := port.replyDecoder
-
-/-- Wrap a single-session backdoor port `port : WordPort BackQ BackR` with session identifiers
-`SID` using `encSubSessionBackdoor`. -/
-@[expose]
-def subSessionBackdoorPort {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    WordPort (SubSessionBackdoor SID BackQ) BackR where
-  query := encSubSessionBackdoor SID BackQ encSID port.query
-  queryDecoder := subSessionBackdoorDecoder sidDecoder port.queryDecoder
-  reply := port.reply
-  replyDecoder := port.replyDecoder
-
 /-! ### Multi-session certified `WordPort`s -/
 
 /-- Certified per-session input `WordPort` for multi-session DHKE (`SubSessionInput SID
@@ -142,15 +85,6 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     WordPort (SubSessionBackdoor SID DuplexBackdoor) (Option (List Bool)) :=
   subSessionBackdoorPort sidDecoder duplexBackdoorPort
-
-@[simp] theorem subSessionBackdoorPort_query {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    (subSessionBackdoorPort sidDecoder port).query =
-      encSubSessionBackdoor SID BackQ encSID port.query := rfl
-
-@[simp] theorem subSessionBackdoorPort_reply {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    (subSessionBackdoorPort sidDecoder port).reply = port.reply := rfl
 
 @[simp] theorem duplexMultiPartyPort_query {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :

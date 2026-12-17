@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
@@ -1065,5 +1066,31 @@ example :
       PMF.pure (.ack, some { sl with recState := .opened },
         some (cs.stepBackdoor .deliverOpen).2) := by
   simp [JointStateCRSInternal.jucIdealSlotNet, order_d23]
+
+-- Word-port and codec checks for `UCJointStateCRS.Ports`.
+example :
+    let sl : JucCRSSimSlot :=
+      { simCommit := some { msg := { c₁ := [true, false], c₂ := [true] }, rand := 2049 }
+        recState := .committed (some { c₁ := [false, true], c₂ := [] })
+        extracted := some true }
+    jucCRSSimSlotDecoder.decode (encJucCRSSimSlot sl) = sl := rfl
+
+example :
+    let q : Fin 2 × SubSessionInput (Fin 2) CommitmentInput := (1, ⟨⟨1, by decide⟩, .commit true⟩)
+    let r : JucIdealNetR := .inr (some (.opened false))
+    (fcomMultiPartyPort 2).queryDecoder.decode ((fcomMultiPartyPort 2).query q) = q ∧
+      (fcomMultiIdealNetPort 2).replyDecoder.decode ((fcomMultiIdealNetPort 2).reply r) = r ∧
+      (fcomMultiPartyPort 2).queryDecoder.decode
+        [true, true, true, true, true, true, false, true, true, false, true, false] =
+        (1, ⟨⟨1, by decide⟩, .openCom⟩) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+example :
+    let rq : JucCRSRoutedQ 2 :=
+      .inr (.inl ⟨⟨1, by decide⟩, .deliverOpen { bit := true, rand := 2049 }⟩)
+    let rr : JucCRSRoutedR := .inr (.inl (.openMsg (some { bit := false, rand := 2049 })))
+    (jucCRSRealNetPort 2).queryDecoder.decode ((jucCRSRealNetPort 2).query rq) = rq ∧
+      (jucCRSRealNetPort 2).replyDecoder.decode ((jucCRSRealNetPort 2).reply rr) = rr :=
+  ⟨rfl, rfl⟩
 
 end CslibFrontierTests.Crypto.UCJointStateCRS
