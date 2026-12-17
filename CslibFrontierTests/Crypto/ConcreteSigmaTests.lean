@@ -895,11 +895,11 @@ private def parityCHVZKStepWithin {τ : Type} (encτ : τ ↪ List Bool) (_ : �
     (r : (ℕ → ℕ) × (ℕ → ℕ))
     (A : CHVZKAdversary Unit (fun _ => Bool × Bool) (fun _ => Bool)
       (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) τ) : Prop :=
-  ComputesInTimeOn (encProd encUnary parityEnc.index) (encProd (encProd encBits encBits) encτ)
+  ComputesInTimeOn (encProd encUnary parityEnc.index)
+    (encProd (encSilentOption (encProd encBits encBits)) encτ)
     (fun p => r.1 (encProd encUnary parityEnc.index p).length)
-    (fun ⟨n, i⟩ =>
-      (fun out => ((parityEncW i out.1.1, parityEnc.statement i out.1.2), out.2)) <$>
-        (A n i).choose ()) ∧
+    (fun ⟨n, i⟩ => (Prod.map (Option.map (Prod.map (parityEncW i) (parityEnc.statement i))) id) <$>
+      (A n i).choose ()) ∧
   ComputesInTimeOn (encCHVZKGuessInput parityEnc encτ) encBool
     (fun g => r.2 (encCHVZKGuessInput parityEnc encτ g).length)
     (fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response))
@@ -1173,9 +1173,9 @@ private def parityCHVZKTimeWithin (n t : ℕ)
     (A : CHVZKAdversary Unit (fun _ => Bool × Bool) (fun _ => Bool)
       (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit) : Prop :=
   (∃ Tc, (∀ p : ℕ × Unit, p.1 = n → Tc p ≤ t) ∧
-    ComputesInTimeOn (encProd encUnary parityEnc.index) (encProd (encProd encBits encBits) encUnit)
-      Tc (fun ⟨n', i⟩ =>
-        (fun out => ((parityEncW i out.1.1, parityEnc.statement i out.1.2), out.2)) <$>
+    ComputesInTimeOn (encProd encUnary parityEnc.index)
+      (encProd (encSilentOption (encProd encBits encBits)) encUnit) Tc (fun ⟨n', i⟩ =>
+        (Prod.map (Option.map (Prod.map (parityEncW i) (parityEnc.statement i))) id) <$>
           (A n' i).choose ())) ∧
   (∃ Tg, (∀ g : CHVZKGuessInput Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit,
       (encCHVZKGuessInput parityEnc encUnit g).length ≤ 2 * n + 13 → Tg g ≤ t) ∧

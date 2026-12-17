@@ -32,6 +32,9 @@ Attack Game 20.4 and Definition 20.6, p. 840) on concrete instances and two-side
   `PrimeOrderGroupFamily.computationalSpecialHVZK_schnorr` with exact zero acceptance error
   (`δ = fun _ => 0`), exercising both `accepts_schnorrSimulator` and Attack Game 20.4
   indistinguishability.
+* **Adversaries that always choose a pair.** `ComputationalSpecialHVZK` lets an adversary abstain.
+  It still bounds every uniform strict PPT adversary that chooses a pair at every index, as in the
+  book (`negligible_pairChvzkExperiment`).
 * **`SpecialHVZK` does not imply `ComputationalSpecialHVZK` (under discrete log).** The protocol
   `sendWitnessFamily F` is perfectly `SpecialHVZK` at every index (`specialHVZK_sendWitness`), yet
   under `F.DiscreteLog setup` it fails computational special HVZK for *every* word simulator
@@ -53,11 +56,12 @@ Attack Game 20.4 and Definition 20.6, p. 840) on concrete instances and two-side
   (`not_specialHVZK_prgWitnessSigma`, `not_efficientSpecialHVZK_prgWitnessSigma`,
   `not_statistical_hvzk_prgWitnessSigma`, `exists_computationalSpecialHVZK_and_not_specialHVZK`).
 * **Word-level adversaries.** The word-level Attack Game 20.4 of `main` before the typed games is
-  `chvzkExperiment` at word types with the encoded relation `wordRelation`; the generic bound gives
-  its statistical producer statement for every word program within `δ` of the encoded perfect
-  simulator, as `SimulatorRealizedBy.exists_word` extracts from a typed simulator
-  (`advantage_wordChvzkExperiment_le`, `negligible_wordChvzkGame`). A guessing stage written for
-  the earlier word layout is PPT on `encCHVZKGuessInput`, which adds only the index.
+  `chvzkExperiment` at word types with the encoded relation `wordRelation`, against adversaries
+  that do not abstain; the generic bound gives its statistical producer statement for every word
+  program within `δ` of the encoded perfect simulator, as `SimulatorRealizedBy.exists_word`
+  extracts from a typed simulator (`advantage_wordChvzkExperiment_le`, `negligible_wordChvzkGame`).
+  A guessing stage written for the earlier word layout is PPT on `encCHVZKGuessInput`, which adds
+  only the index.
 -/
 
 namespace CslibFrontierTests.ComputationalSpecialHVZK
@@ -120,6 +124,61 @@ example (setup : ℕ → PMF schnorrGroups.Desc) :
       (fun n => (setup n).map (n, ·)) schnorrGroups.schnorrSimulator (fun _ => 0) :=
   schnorrGroups.computationalSpecialHVZK_schnorr setup
 
+/-! ### Adversaries that always choose a pair -/
+
+section AlwaysChoose
+
+variable {I : Type} {X Y T C Z : I → Type} [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)] {σ : Type}
+
+open Classical in
+/-- Attack Game 20.4 at one index as the book states it, against an adversary that cannot abstain.
+-/
+noncomputable def pairChvzkExperiment {X' Y' T' C' Z' : Type} (R : X' → Y' → Prop)
+    (conv : X' → Y' → PMF (T' × C' × Z'))
+    (A : TwoStage Unit (X' × Y') (T' × C' × Z') Bool σ) : Game := do
+  let ((x, y), state) ← A.choose ()
+  if R x y then
+    let conversation ← conv x y
+    A.guess state conversation
+  else
+    return false
+
+/-- **Abstention does not weaken the definition**: `ComputationalSpecialHVZK` bounds every uniform
+strict PPT adversary family that chooses a pair at every index. -/
+theorem negligible_pairChvzkExperiment {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
+    {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z} {encW : ∀ i, X i ↪ List Bool}
+    {setup : ℕ → PMF I} {sim : Simulator I Y T C Z} {δ : I → ℝ≥0∞}
+    (h : ComputationalSpecialHVZK P R enc encW setup sim δ) {encσ : σ ↪ List Bool}
+    (A : ℕ → (i : I) → TwoStage Unit (X i × Y i) (T i × C i × Z i) Bool σ)
+    (hchoose : IsPPTOn (encProd encUnary enc.index) (encProd (encProd encBits encBits) encσ)
+      fun (⟨n, i⟩ : ℕ × I) =>
+        (Prod.map (Prod.map (encW i) (enc.statement i)) id) <$> (A n i).choose ())
+    (hguess : IsPPTOn (encCHVZKGuessInput enc encσ) encBool
+      fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response)) :
+    Negligible fun n => Game.advantage
+      ((setup n).bind fun i => pairChvzkExperiment (R i) (P i).conversation (A n i))
+      ((setup n).bind fun i =>
+        pairChvzkExperiment (R i) (fun _ y => simulatedConversation sim i y) (A n i)) := by
+  let B : CHVZKAdversary I X Y T C Z σ := fun n i =>
+    { choose := fun _ => (fun out => (some out.1, out.2)) <$> (A n i).choose ()
+      guess := (A n i).guess }
+  have hB : CHVZKAdversary.IsPPT enc encW encσ B :=
+    { choose := by
+        have hsome : ComputableInPolyTime
+            (fun out : (List Bool × List Bool) × σ => (some out.1, out.2))
+            (encProd (encProd encBits encBits) encσ)
+            (encProd (encSilentOption (encProd encBits encBits)) encσ) := by fun_prop
+        refine (hchoose.map hsome).congr fun ⟨n, i⟩ => congrArg ProbComp.eval ?_
+        simp only [B, Functor.map_map]
+        rfl
+      guess := hguess }
+  refine (h.indistinguishable encσ B hB).congr fun n => ?_
+  simp only [chvzkRealGame, chvzkSimGame, chvzkExperiment, pairChvzkExperiment, B,
+    ProbComp.liftM_eq_eval, ProbComp.eval_map, PMF.monad_bind_eq_bind, PMF.bind_map,
+    Function.comp_def]
+
+end AlwaysChoose
+
 /-! ### Word simulators -/
 
 section WordSimulator
@@ -131,14 +190,17 @@ open Classical in
 as for a word simulator whose output does not decode: the experiment outputs `false` on failure. -/
 noncomputable def optionChvzkExperiment {X' Y' T' C' Z' : Type} (R : X' → Y' → Prop)
     (conv : X' → Y' → PMF (Option (T' × C' × Z')))
-    (A : TwoStage Unit (X' × Y') (T' × C' × Z') Bool σ) : Game := do
-  let ((x, y), state) ← A.choose ()
-  if R x y then
-    match ← conv x y with
-    | some conversation => A.guess state conversation
-    | none => return false
-  else
-    return false
+    (A : TwoStage Unit (Option (X' × Y')) (T' × C' × Z') Bool σ) : Game := do
+  let (pair, state) ← A.choose ()
+  match pair with
+  | some (x, y) =>
+    if R x y then
+      match ← conv x y with
+      | some conversation => A.guess state conversation
+      | none => return false
+    else
+      return false
+  | none => return false
 
 /-- Decode a word simulator's commitment and response words at index `i` and challenge `c`. -/
 noncomputable def decodeWords (enc : Encoding I Y T C Z) (i : I) (c : C i)
@@ -210,6 +272,8 @@ theorem exists_wordComputationalSpecialHVZK
         wordChvzkSimGame R enc setup program A n = chvzkSimGame R setup sim A n := by
       simp only [wordChvzkSimGame, chvzkSimGame, optionChvzkExperiment, chvzkExperiment, hconv,
         PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+      refine congrArg _ (funext fun i => congrArg _ (funext fun ⟨pair, state⟩ => ?_))
+      cases pair <;> rfl
     simpa only [hgame] using h.indistinguishable encσ A hA
 
 omit [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)] in
@@ -239,7 +303,7 @@ noncomputable def sendWitnessAdversary (F : PrimeOrderGroupFamily) :
     { choose := fun _ => do
         let s ← F.sampleExp n i.2
         let α : ZMod (F.order i.2) := s
-        return ((α, α • F.generator i.2), F.encScalar i.2 α)
+        return (some (α, α • F.generator i.2), F.encScalar i.2 α)
       guess := fun state conversation => pure (F.encScalar i.2 conversation.1 == state) }
 
 theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
@@ -252,9 +316,9 @@ theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
     have hp2 : ComputableInPolyTime (fun p : ℕ × ℕ × F.Desc => p.2) encIn encIdx := by fun_prop
     have hd : ComputableInPolyTime (fun (⟨_, _, d⟩ : ℕ × ℕ × F.Desc) => d) encIn F.encDesc :=
       (ComputableInPolyTime.snd encUnary F.encDesc).comp hp2
-    have hword : IsPPTOn encIn (encProd (encProd encBits encBits) encBits)
+    have hword : IsPPTOn encIn (encProd (encSilentOption (encProd encBits encBits)) encBits)
         fun (⟨n, _, d⟩ : ℕ × ℕ × F.Desc) => F.sampleExp n d >>= fun s =>
-          pure (((s % F.order d).bits, F.smul (d, s, F.encode d (F.generator d))),
+          pure (some ((s % F.order d).bits, F.smul (d, s, F.encode d (F.generator d))),
             (s % F.order d).bits) := by
       refine (F.isPPTOn_sampleExp hn hd).bind_with ?_
       let encMid := encProd encIn encNat
@@ -274,7 +338,9 @@ theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
       have hxw := hbits.comp hmod
       have hg := F.computableInPolyTime_generator.comp hd'
       have hyw := F.computableInPolyTime_smul.comp (hd'.prod (hs.prod hg))
-      exact ((hxw.prod hyw).prod hxw).isPPTOn
+      have hsome : ComputableInPolyTime some (encProd encBits encBits)
+          (encSilentOption (encProd encBits encBits)) := by fun_prop
+      exact ((hsome.comp (hxw.prod hyw)).prod hxw).isPPTOn
     refine hword.congr fun ⟨n, m, d⟩ => congrArg ProbComp.eval ?_
     have hx (s : ℕ) : F.encScalar d (s : ZMod (F.order d)) = (s % F.order d).bits := by
       simp only [PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
@@ -283,7 +349,8 @@ theorem isPPT_sendWitnessAdversary (F : PrimeOrderGroupFamily) :
         ((s : ZMod (F.order d)) • F.generator d) = F.smul (d, s, F.encode d (F.generator d)) := by
       simp only [sendWitnessEncoding, PrimeOrderGroupFamily.encodeEmbedding,
         Function.Embedding.coeFn_mk, F.smul_encode]
-    simp only [sendWitnessAdversary, map_bind, map_pure, hx, hy]
+    simp only [sendWitnessAdversary, map_bind, map_pure, Prod.map_apply, Option.map_some, id_eq,
+      hx, hy]
   guess := by
     have hg : ComputableInPolyTime (fun g : CHVZKGuessInput (ℕ × F.Desc)
         (fun i => ZMod (F.order i.2)) (fun _ => Bool) (fun i => ZMod (F.order i.2)) (List Bool) =>
@@ -348,7 +415,7 @@ theorem not_wordComputationalSpecialHVZK_sendWitness (hDL : F.DiscreteLog setup)
     let simTest (d : F.Desc) (α : ZMod (F.order d)) : Game :=
       optionChvzkExperiment (dlRel F (n, d))
         (fun _ y => decodedSimConversation (sendWitnessEncoding F) program (n, d) y)
-        { choose := fun _ => pure ((α, α • F.generator d), F.encScalar d α)
+        { choose := fun _ => pure (some (α, α • F.generator d), F.encScalar d α)
           guess := (A n (n, d)).guess }
     have hsim_eq : simGame n = (setup n).bind fun d =>
         (ProbComp.eval (F.sampleExp n d)).bind fun s => simTest d s := by
@@ -505,59 +572,65 @@ theorem computationalSpecialHVZK_prgWitnessSigma
   indistinguishable {σ} encσ adversary hadv := by
     have hlen := hPRG.polyTime_length
     -- The PRG distinguisher runs the adversary with the challenge word as the commitment when the
-    -- adversary's witness bit is `false`, and with a fresh uniform commitment when it is `true`.
+    -- adversary's witness bit is `false`, with a fresh uniform commitment when it is `true`, and
+    -- outputs `false` when the adversary abstains.
     let D : Distinguisher := fun n word => do
-      let ((x, _), state) ← (adversary n n).choose ()
-      let t ← if x then BitString.sampleList (length n) else pure word
-      let c ← ProbComp.uniform Bool
-      (adversary n n).guess state (t, c, ())
+      let (pair, state) ← (adversary n n).choose ()
+      pair.elim (pure false) fun (x, _) => do
+        let t ← if x then BitString.sampleList (length n) else pure word
+        let c ← ProbComp.uniform Bool
+        (adversary n n).guess state (t, c, ())
     have hD : Probability.IsPPT encBool D := by
       let encD := encProd encUnary encBits
-      let encW := encProd (encProd encBits encBits) encσ
-      let encT := encProd encD encW
+      let encW := encProd (encSilentOption (encProd encBits encBits)) encσ
+      let encP := encProd encD encW
+      let encT := encProd encP (encProd encBits encBits)
       have hn : ComputableInPolyTime (fun p : ℕ × List Bool => p.1) encD encUnary := by fun_prop
       have hchoose : IsPPTOn encD encW fun p =>
-          (fun out => ((encBool out.1.1, encUnit out.1.2), out.2)) <$>
+          (Prod.map (Option.map (Prod.map encBool encUnit)) id) <$>
             (adversary p.1 p.1).choose () :=
         (hadv.choose.preprocess (hn.prod hn) :)
       have hlen' : ComputableInPolyTime
-          (fun q : (ℕ × List Bool) × (List Bool × List Bool) × σ => length q.1.1) encT encUnary :=
+          (fun q : ((ℕ × List Bool) × Option (List Bool × List Bool) × σ) × List Bool × List Bool =>
+            length q.1.1.1) encT encUnary :=
         hlen.comp (by fun_prop)
+      let GuessIn : Type :=
+        ((((ℕ × List Bool) × Option (List Bool × List Bool) × σ) × List Bool × List Bool) ×
+          List Bool) × Bool
       -- The guessing stage on the run's data: the security parameter, the saved state, the
       -- commitment word and the challenge bit.
       have hguess : IsPPTOn (encProd (encProd encT encBits) encBool) encBool
-          (fun q : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
-            (adversary q.1.1.1.1 q.1.1.1.1).guess q.1.1.2.2 (q.1.2, q.2, ())) := by
-        refine (hadv.guess.preprocess (prepare :=
-          fun q : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
-            ⟨q.1.1.1.1, q.1.1.2.2, q.1.1.1.1, q.1.2, q.2, ()⟩) ?_ :)
+          (fun q : GuessIn =>
+            (adversary q.1.1.1.1.1 q.1.1.1.1.1).guess q.1.1.1.2.2 (q.1.2, q.2, ())) := by
+        refine (hadv.guess.preprocess (prepare := fun q : GuessIn =>
+          ⟨q.1.1.1.1.1, q.1.1.1.2.2, q.1.1.1.1.1, q.1.2, q.2, ()⟩) ?_ :)
         exact encCHVZKGuessInput_mk_polyTime _ _ (by fun_prop) (by fun_prop) (by fun_prop)
           (by simpa only [prgWitnessEncoding] using (by fun_prop : ComputableInPolyTime
-            (fun q : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
-              encBits q.1.2) _ encBits))
+            (fun q : GuessIn => encBits q.1.2) _ encBits))
           (by simpa only [prgWitnessEncoding] using (by fun_prop : ComputableInPolyTime
-            (fun q : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
-              encBool q.2) _ encBits))
+            (fun q : GuessIn => encBool q.2) _ encBits))
           (by simpa only [prgWitnessEncoding] using (ComputableInPolyTime.const (encUnit ()) :
-            ComputableInPolyTime
-              (fun _ : (((ℕ × List Bool) × (List Bool × List Bool) × σ) × List Bool) × Bool =>
-                encUnit ()) _ encBits))
+            ComputableInPolyTime (fun _ : GuessIn => encUnit ()) _ encBits))
       -- `D` on encoded choices: branch on the witness word.
       have hrun : IsPPTOn encD encBool fun p =>
-          ((fun out => ((encBool out.1.1, encUnit out.1.2), out.2)) <$>
+          ((Prod.map (Option.map (Prod.map encBool encUnit)) id) <$>
             (adversary p.1 p.1).choose ()) >>= fun out =>
-          (if out.1.1 == encBool true then BitString.sampleList (length p.1) else pure p.2) >>=
-            fun t => ProbComp.uniform Bool >>= fun c =>
-              (adversary p.1 p.1).guess out.2 (t, c, ()) := by
+          out.1.elim (pure false) fun xy =>
+            (if xy.1 == encBool true then BitString.sampleList (length p.1) else pure p.2) >>=
+              fun t => ProbComp.uniform Bool >>= fun c =>
+                (adversary p.1 p.1).guess out.2 (t, c, ()) := by
         refine hchoose.bind_with ?_
+        refine IsPPTOn.optionElim (encA := encProd encBits encBits) (by fun_prop) (by ppt) ?_
         refine IsPPTOn.bind_with (left := encBits) ?_ ?_
         · exact IsPPTOn.cond (by fun_prop) (by ppt) (by fun_prop)
         refine IsPPTOn.bind_with (left := encBool) (by ppt) ?_
         exact hguess
       refine hrun.congr fun ⟨n, word⟩ => congrArg ProbComp.eval ?_
       simp only [D, bind_map_left]
-      refine bind_congr fun ⟨⟨x, u⟩, state⟩ => ?_
-      cases x <;> rfl
+      refine bind_congr fun ⟨pair, state⟩ => ?_
+      rcases pair with - | ⟨x, u⟩
+      · rfl
+      · cases x <;> rfl
     have hgame (n : ℕ) :
         Game.advantage
           (chvzkRealGame (prgWitnessSigma generator length) (fun _ _ _ => True) PMF.pure
@@ -572,12 +645,14 @@ theorem computationalSpecialHVZK_prgWitnessSigma
         simp only [chvzkRealGame, chvzkExperiment, ProbComp.liftM_eq_eval,
           distinguishingGame_eq_bind, D, PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind]
         rw [PMF.bind_comm (generatorEnsemble generator n)]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨x, ⟨⟩⟩, state⟩ _ => ?_
-        cases x
-        · simp only [↓reduceIte, SigmaProtocol.conversation, prgWitnessSigma, Bool.false_eq_true,
-            ProbComp.eval_pure, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.monad_bind_eq_bind,
-            PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-        · simp only [↓reduceIte, SigmaProtocol.conversation, prgWitnessSigma,
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨pair, state⟩ _ => ?_
+        rcases pair with - | ⟨_ | _, ⟨⟩⟩
+        · simp only [Option.elim_none, ProbComp.eval_pure, PMF.monad_pure_eq_pure, PMF.bind_const]
+        · simp only [Option.elim_some, ↓reduceIte, SigmaProtocol.conversation, prgWitnessSigma,
+            Bool.false_eq_true, ProbComp.eval_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
+            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind,
+            PMF.pure_bind, Function.comp_def]
+        · simp only [Option.elim_some, ↓reduceIte, SigmaProtocol.conversation, prgWitnessSigma,
             ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_uniform,
             PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind,
             PMF.pure_bind, PMF.bind_const, Function.comp_def]
@@ -593,12 +668,13 @@ theorem computationalSpecialHVZK_prgWitnessSigma
         simp only [chvzkSimGame, chvzkExperiment, hconv, ProbComp.liftM_eq_eval,
           distinguishingGame_eq_bind, D, PMF.monad_bind_eq_bind, PMF.pure_bind, ProbComp.eval_bind]
         rw [PMF.bind_comm (BitString.uniformList (length n))]
-        refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨x, ⟨⟩⟩, state⟩ _ => ?_
-        cases x
-        · simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_pure, ProbComp.eval_bind,
-            ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
+        refine PMF.bind_congr_on_support _ _ _ fun ⟨pair, state⟩ _ => ?_
+        rcases pair with - | ⟨_ | _, ⟨⟩⟩
+        · simp only [Option.elim_none, ProbComp.eval_pure, PMF.monad_pure_eq_pure, PMF.bind_const]
+        · simp only [Option.elim_some, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_pure,
+            ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
           rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
-        · simp only [↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList,
+        · simp only [Option.elim_some, ↓reduceIte, ProbComp.eval_bind, BitString.eval_sampleList,
             ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
           rw [PMF.bind_comm (PMF.uniformOfFintype Bool)]
       rw [hreal_eq, hsim_eq]
@@ -764,7 +840,8 @@ by `ε` against every word-level adversary, by the generic `advantage_chvzkExper
 theorem advantage_wordChvzkExperiment_le (hS : ∀ i, (P i).SpecialHVZK (R i) (simulate i))
     (h : WordSimulatorRealizedBy enc simulate program δ)
     (i : I) {ε : ℝ≥0} (hδ : δ i ≤ ε) {σ : Type}
-    (A : TwoStage Unit (List Bool × List Bool) (List Bool × List Bool × List Bool) Bool σ) :
+    (A : TwoStage Unit (Option (List Bool × List Bool)) (List Bool × List Bool × List Bool)
+      Bool σ) :
     Game.advantage
         (chvzkExperiment (wordRelation R enc encW i) (wordRealConversation P R enc encW i) A)
         (chvzkExperiment (wordRelation R enc encW i)
@@ -793,7 +870,7 @@ theorem negligible_wordChvzkGame (hS : ∀ i, (P i).SpecialHVZK (R i) (simulate 
     {setup : ℕ → PMF I}
     (hnegl : ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n, ∀ i ∈ (setup n).support, δ i ≤ ε n) {σ : Type}
     (A : ℕ → I →
-      TwoStage Unit (List Bool × List Bool) (List Bool × List Bool × List Bool) Bool σ) :
+      TwoStage Unit (Option (List Bool × List Bool)) (List Bool × List Bool × List Bool) Bool σ) :
     Negligible fun n => Game.advantage
       ((setup n).bind fun i =>
         chvzkExperiment (wordRelation R enc encW i) (wordRealConversation P R enc encW i) (A n i))

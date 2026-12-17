@@ -44,7 +44,8 @@ candidate.
 * **Special honest-verifier zero knowledge.** The protocol whose commitment is the witness has no
   simulator for a statement with two witnesses: the simulator would have to reproduce both honest
   transcripts, which differ. It likewise fails `ComputationalSpecialHVZK` unconditionally for every
-  typed simulator and every acceptance-error function `δ`.
+  typed simulator and every acceptance-error function `δ`, also in a family with an index, never
+  drawn by `setup`, that has no witness: adversaries abstain there.
 * **Decision LWE.** With no secret coordinates and zero noise, a real sample is the zero residue,
   while a uniform residue modulo `2` is zero half of the time. Testing whether the first bit is
   `false` has advantage `1 / 2`. The classical implication gives the same counterexample
@@ -116,34 +117,66 @@ theorem not_specialHVZK_revealWitness (simulate : Unit → Bool → PMF (Bool ×
 /-- The witness-revealing protocol is complete, so zero knowledge is what fails. -/
 example : revealWitness.Complete (fun _ _ => True) := fun _ _ _ _ _ _ => rfl
 
-/-- Word encodings for the single-index `revealWitness` family. -/
+/-- The witness types of `revealWitnessFamily`: `Bool` at the index `false`, and no witness at the
+index `true`. -/
+abbrev RevealedWitness : Bool → Type
+  | false => Bool
+  | true => Empty
+
+/-- The protocol `revealWitness` at the index `false`, in a family that also has an index without
+witnesses. -/
+noncomputable def revealWitnessFamily :
+    (i : Bool) → SigmaProtocol (RevealedWitness i) Unit Bool Bool Unit
+  | false => revealWitness
+  | true =>
+    { State := Unit
+      commit := fun x _ => x.elim
+      respond := fun _ _ _ _ => ()
+      verify := fun _ _ _ _ => true }
+
+/-- The witness encodings of `revealWitnessFamily`. -/
+def encRevealedWitness : (i : Bool) → RevealedWitness i ↪ List Bool
+  | false => encBool
+  | true => Function.Embedding.ofIsEmpty
+
+/-- Word encodings for `revealWitnessFamily`. -/
 def revealWitnessEncoding :
-    SigmaProtocol.Encoding Unit (fun _ => Unit) (fun _ => Bool) (fun _ => Bool)
+    SigmaProtocol.Encoding Bool (fun _ => Unit) (fun _ => Bool) (fun _ => Bool)
       (fun _ => Unit) where
-  index := encUnit
+  index := encBool
   statement _ := encUnit
   commitment _ := encBool
   challenge _ := encBool
   response _ := encUnit
 
-/-- Attack Game 20.4 adversary that submits `(b, ())` and echoes the commitment bit. -/
+/-- The choice of `chooseWitness`: the pair `(b, ())` at the index `false`, and abstention at the
+index `true`, which has no witness. -/
+def witnessChoice (b : Bool) : (i : Bool) → Option (RevealedWitness i × Unit)
+  | false => some (b, ())
+  | true => none
+
+/-- Attack Game 20.4 adversary that submits `witnessChoice b` and echoes the commitment bit. -/
 def chooseWitness (b : Bool) :
-    SigmaProtocol.CHVZKAdversary Unit (fun _ => Bool) (fun _ => Unit)
+    SigmaProtocol.CHVZKAdversary Bool RevealedWitness (fun _ => Unit)
       (fun _ => Bool) (fun _ => Bool) (fun _ => Unit) Unit :=
-  fun _ _ =>
-    { choose := fun _ => pure ((b, ()), ())
+  fun _ i =>
+    { choose := fun _ => pure (witnessChoice b i, ())
       guess := fun _ conv => pure conv.1 }
 
 theorem isPPT_chooseWitness (b : Bool) :
-    SigmaProtocol.CHVZKAdversary.IsPPT revealWitnessEncoding (fun _ => encBool) encUnit
+    SigmaProtocol.CHVZKAdversary.IsPPT revealWitnessEncoding encRevealedWitness encUnit
       (chooseWitness b) where
   choose := by
-    refine (ComputableInPolyTime.const ((encBool b, encUnit ()), ())).isPPTOn.congr
-      fun ⟨_, _⟩ => congrArg ProbComp.eval ?_
-    simp [chooseWitness, revealWitnessEncoding]
+    have hchoice : ComputableInPolyTime
+        (fun p : ℕ × Bool => (if p.2 then none else some (encBool b, encUnit ()), ()))
+        (encProd encUnary encBool)
+        (encProd (encSilentOption (encProd encBits encBits)) encUnit) := by fun_prop
+    refine hchoice.isPPTOn.congr fun ⟨_, i⟩ => congrArg ProbComp.eval ?_
+    cases i <;>
+      simp [chooseWitness, witnessChoice, revealWitnessEncoding, encRevealedWitness]
   guess := by
     have hg : ComputableInPolyTime
-        (fun g : SigmaProtocol.CHVZKGuessInput Unit (fun _ => Bool) (fun _ => Bool)
+        (fun g : SigmaProtocol.CHVZKGuessInput Bool (fun _ => Bool) (fun _ => Bool)
           (fun _ => Unit) Unit => g)
         (SigmaProtocol.encCHVZKGuessInput revealWitnessEncoding encUnit)
         (SigmaProtocol.encCHVZKGuessInput revealWitnessEncoding encUnit) :=
@@ -157,40 +190,43 @@ theorem isPPT_chooseWitness (b : Bool) :
 /-- **Revealing the witness fails `ComputationalSpecialHVZK` unconditionally** for every typed
 simulator `sim` and every acceptance-error function `δ` (without using `accepts`): the uniform
 strict PPT adversaries `chooseWitness true` and `chooseWitness false` yield `PMF.pure true` and
-`PMF.pure false` in `chvzkRealGame` while inducing the exact same `chvzkSimGame`. -/
+`PMF.pure false` in `chvzkRealGame` while inducing the exact same `chvzkSimGame`. The family has an
+index without witnesses, `true`, which `setup` never draws. An adversary that had to choose a pair
+at every index would not exist, and the definition would hold vacuously. -/
 theorem not_computationalSpecialHVZK_revealWitness
-    (sim : SigmaProtocol.Simulator Unit (fun _ => Unit) (fun _ => Bool) (fun _ => Bool)
+    (sim : SigmaProtocol.Simulator Bool (fun _ => Unit) (fun _ => Bool) (fun _ => Bool)
       (fun _ => Unit))
-    (δ : Unit → ℝ≥0∞) :
-    ¬ SigmaProtocol.ComputationalSpecialHVZK (fun _ => revealWitness) (fun _ _ _ => True)
-      revealWitnessEncoding (fun _ => encBool) (fun _ => PMF.pure ()) sim δ := by
+    (δ : Bool → ℝ≥0∞) :
+    ¬ SigmaProtocol.ComputationalSpecialHVZK revealWitnessFamily (fun _ _ _ => True)
+      revealWitnessEncoding encRevealedWitness (fun _ => PMF.pure false) sim δ := by
   intro h
   have hreal (b : Bool) (n : ℕ) :
-      SigmaProtocol.chvzkRealGame (fun _ => revealWitness) (fun _ _ _ => True)
-        (fun _ => PMF.pure ()) (chooseWitness b) n = PMF.pure b := by
+      SigmaProtocol.chvzkRealGame revealWitnessFamily (fun _ _ _ => True)
+        (fun _ => PMF.pure false) (chooseWitness b) n = PMF.pure b := by
     simp [SigmaProtocol.chvzkRealGame, SigmaProtocol.chvzkExperiment, SigmaProtocol.conversation,
-      revealWitness, chooseWitness]
+      revealWitnessFamily, revealWitness, chooseWitness, witnessChoice]
   have hsim (n : ℕ) :
-      SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure ()) sim
+      SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure false) sim
         (chooseWitness false) n =
-      SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure ()) sim
+      SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure false) sim
         (chooseWitness true) n := by
-    simp [SigmaProtocol.chvzkSimGame, SigmaProtocol.chvzkExperiment, chooseWitness]
+    simp [SigmaProtocol.chvzkSimGame, SigmaProtocol.chvzkExperiment, chooseWitness,
+      witnessChoice]
   have hneg := (h.indistinguishable encUnit (chooseWitness true) (isPPT_chooseWitness true)).add
     (h.indistinguishable encUnit (chooseWitness false) (isPPT_chooseWitness false))
   have hone (n : ℕ) : (1 : ℝ≥0) ≤
       Game.advantage
-        (SigmaProtocol.chvzkRealGame (fun _ => revealWitness) (fun _ _ _ => True)
-          (fun _ => PMF.pure ()) (chooseWitness true) n)
-        (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure ()) sim
+        (SigmaProtocol.chvzkRealGame revealWitnessFamily (fun _ _ _ => True)
+          (fun _ => PMF.pure false) (chooseWitness true) n)
+        (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure false) sim
           (chooseWitness true) n) +
       Game.advantage
-        (SigmaProtocol.chvzkRealGame (fun _ => revealWitness) (fun _ _ _ => True)
-          (fun _ => PMF.pure ()) (chooseWitness false) n)
-        (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure ()) sim
+        (SigmaProtocol.chvzkRealGame revealWitnessFamily (fun _ _ _ => True)
+          (fun _ => PMF.pure false) (chooseWitness false) n)
+        (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure false) sim
           (chooseWitness false) n) := by
     have htri := Game.advantage_triangle (PMF.pure true)
-      (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure ()) sim
+      (SigmaProtocol.chvzkSimGame (fun _ _ _ => True) (fun _ => PMF.pure false) sim
         (chooseWitness true) n)
       (PMF.pure false)
     have hpure : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by

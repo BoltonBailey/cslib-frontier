@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.TwoStage
@@ -24,9 +25,12 @@ Attack Game 20.4 and Definition 20.6, p. 840) for an indexed family of Sigma pro
 parameter distribution `setup : ℕ → PMF I` ([BonehShoup2023], Section 2.3.4).
 
 Attack Game 20.4 is first stated at one index. `chvzkExperiment R conv A` runs a two-stage
-adversary `A : TwoStage Unit (X × Y) (T × C × Z) Bool σ`: it chooses a witness-statement pair
-`(x, y)` and a saved state; if `R x y` fails the experiment outputs `false`, and otherwise it
-samples a conversation from `conv x y` and outputs `A`'s guess on it.
+adversary `A : TwoStage Unit (Option (X × Y)) (T × C × Z) Bool σ`: it chooses a witness-statement
+pair `some (x, y)`, or abstains with `none`, and saves a state. If it abstains or `R x y` fails,
+the experiment outputs `false`; otherwise it samples a conversation from `conv x y` and outputs
+`A`'s guess on it. Abstaining gives advantage `0`. It is needed because an adversary family is
+defined at every index, also where `X i` or `Y i` is empty: without it, one such index, even one
+that `setup` never draws, would leave no adversaries and make the definition hold vacuously.
 
 * **Experiment 0** uses the honest conversation `(P i).conversation x y`.
 * **Experiment 1** uses `simulatedConversation sim i y`: sample a uniform challenge `c` and run the
@@ -35,10 +39,9 @@ samples a conversation from `conv x y` and outputs `A`'s guess on it.
 The games `chvzkRealGame` and `chvzkSimGame` draw `i ← setup n` and run the experiment at `i` with
 the adversary `A n i` of a family `A : CHVZKAdversary I X Y T C Z σ`. Adversaries receive and
 return typed values; their efficiency is stated on encodings by `CHVZKAdversary.IsPPT`. The choice
-stage writes `((encW i x, enc.statement i y), state)`, the layout of the word-level adversaries
-when `σ := List Bool`. The guessing stage reads the record `CHVZKGuessInput`, encoded by
-`encCHVZKGuessInput` as the unary security parameter, the state, the index and the encoded
-commitment, challenge and response.
+stage writes the silent option of the pair `(encW i x, enc.statement i y)` followed by the state.
+The guessing stage reads the record `CHVZKGuessInput`, encoded by `encCHVZKGuessInput` as the unary
+security parameter, the state, the index and the encoded commitment, challenge and response.
 
 `ComputationalSpecialHVZK P R enc encW setup sim δ` bundles, for a typed simulator family
 `sim : Simulator I Y T C Z`:
@@ -130,28 +133,34 @@ variable {X Y T C Z σ : Type}
 
 open Classical in
 /-- Attack Game 20.4 ([BonehShoup2023], Section 20.4.2, p. 840) at one index, with conversation
-law `conv`. The adversary chooses a witness-statement pair `(x, y)` and a state. If `R x y` holds,
-the challenger samples a conversation from `conv x y` and the experiment outputs the adversary's
-guess on it; it outputs `false` when `R x y` fails. -/
+law `conv`. The adversary chooses a witness-statement pair `some (x, y)`, or abstains with `none`,
+and saves a state. If `R x y` holds, the challenger samples a conversation from `conv x y` and the
+experiment outputs the adversary's guess on it; it outputs `false` when `R x y` fails or the
+adversary abstains. -/
 noncomputable def chvzkExperiment (R : X → Y → Prop) (conv : X → Y → PMF (T × C × Z))
-    (A : TwoStage Unit (X × Y) (T × C × Z) Bool σ) : Game := do
-  let ((x, y), state) ← A.choose ()
-  if R x y then
-    let conversation ← conv x y
-    A.guess state conversation
-  else
-    return false
+    (A : TwoStage Unit (Option (X × Y)) (T × C × Z) Bool σ) : Game := do
+  let (pair, state) ← A.choose ()
+  match pair with
+  | some (x, y) =>
+    if R x y then
+      let conversation ← conv x y
+      A.guess state conversation
+    else
+      return false
+  | none => return false
 
 /-- Conversation laws that are `ε`-close on every valid pair give Attack Game 20.4 advantage at
 most `ε` against every adversary, including computationally unbounded ones. -/
 theorem advantage_chvzkExperiment_le {R : X → Y → Prop}
     {conv₀ conv₁ : X → Y → PMF (T × C × Z)} {ε : ℝ≥0}
     (h : ∀ x y, R x y → CloseTo (conv₀ x y) (conv₁ x y) ε)
-    (A : TwoStage Unit (X × Y) (T × C × Z) Bool σ) :
+    (A : TwoStage Unit (Option (X × Y)) (T × C × Z) Bool σ) :
     Game.advantage (chvzkExperiment R conv₀ A) (chvzkExperiment R conv₁ A) ≤ ε := by
   classical
   simp only [chvzkExperiment, PMF.monad_bind_eq_bind]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun ⟨⟨x, y⟩, state⟩ => ?_
+  refine Game.advantage_bind_le_nnreal _ _ _ fun ⟨pair, state⟩ => ?_
+  rcases pair with - | ⟨x, y⟩
+  · simp only [Game.advantage_self, zero_le]
   by_cases hxy : R x y
   · simp only [hxy, ↓reduceIte]
     exact Game.advantage_bind_le_of_closeTo (h x y hxy) _
@@ -165,11 +174,12 @@ variable {I : Type} {X Y T C Z : I → Type} {σ : Type}
 
 variable (I X Y T C Z σ) in
 /-- A family of Attack Game 20.4 adversaries: at security parameter `n` and index `i`, a two-stage
-adversary that chooses a pair in `X i × Y i` with a state of type `σ`, then guesses from the state
-and a conversation in `T i × C i × Z i`. `CHVZKAdversary.IsPPT` states its efficiency on
-encodings. -/
+adversary that chooses a pair in `X i × Y i`, or abstains with `none`, with a state of type `σ`,
+then guesses from the state and a conversation in `T i × C i × Z i`. Abstaining keeps the type
+inhabited (for inhabited `σ`) when `X i` or `Y i` is empty at some index. `CHVZKAdversary.IsPPT`
+states its efficiency on encodings. -/
 abbrev CHVZKAdversary : Type :=
-  ℕ → (i : I) → TwoStage Unit (X i × Y i) (T i × C i × Z i) Bool σ
+  ℕ → (i : I) → TwoStage Unit (Option (X i × Y i)) (T i × C i × Z i) Bool σ
 
 variable (I T C Z σ) in
 /-- The input of the guessing stage: the security parameter, the saved state, the index and a
@@ -200,15 +210,15 @@ enc_structure encCHVZKGuessInput (enc : Encoding I Y T C Z) (encσ : σ ↪ List
 
 /-- A family of Attack Game 20.4 adversaries is uniform strict PPT: one machine runs each stage at
 every security parameter and index. The choice stage reads the unary security parameter and the
-encoded index and writes the encoded witness, statement and state; the guessing stage reads
-`encCHVZKGuessInput` and writes the guess. Each clock charges the complete encoded input,
-including the saved state. -/
+encoded index and writes the encoded witness and statement under `encSilentOption` (the empty word
+when it abstains), framed, and then the state; the guessing stage reads `encCHVZKGuessInput` and
+writes the guess. Each clock charges the complete encoded input, including the saved state. -/
 structure CHVZKAdversary.IsPPT (enc : Encoding I Y T C Z) (encW : ∀ i, X i ↪ List Bool)
     (encσ : σ ↪ List Bool) (A : CHVZKAdversary I X Y T C Z σ) : Prop where
   /-- The choice stage is uniform strict PPT on the security parameter and the index. -/
-  choose : IsPPTOn (encProd encUnary enc.index) (encProd (encProd encBits encBits) encσ)
-    fun (⟨n, i⟩ : ℕ × I) =>
-      (fun out => ((encW i out.1.1, enc.statement i out.1.2), out.2)) <$> (A n i).choose ()
+  choose : IsPPTOn (encProd encUnary enc.index)
+      (encProd (encSilentOption (encProd encBits encBits)) encσ) fun (⟨n, i⟩ : ℕ × I) =>
+    (Prod.map (Option.map (Prod.map (encW i) (enc.statement i))) id) <$> (A n i).choose ()
   /-- The guessing stage is uniform strict PPT on the encoded guessing-stage input. -/
   guess : IsPPTOn (encCHVZKGuessInput enc encσ) encBool
     fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response)
@@ -249,7 +259,13 @@ simulator `sim` and acceptance error `δ`: `sim` is uniform strict PPT, outputs 
 conversation on every `(i, y, c)` with probability at least `1 - δ i` (exact Definition 20.6
 acceptance when `δ = fun _ => 0`), and for every state type and state encoding, every uniform
 strict PPT `CHVZKAdversary` has negligible distinguishing advantage between `chvzkRealGame` and
-`chvzkSimGame`. -/
+`chvzkSimGame`.
+
+The adversary of Attack Game 20.4 always chooses a valid pair. Here it may also abstain or choose an
+invalid pair, and then both games output `false`. Abstaining admits more adversaries and excludes
+none, and it keeps the definition from being vacuous when `X i` or `Y i` is empty at some index. As
+elsewhere for `IsPPTOn`, the machine of an adversary is correct at every index `i : I`, also outside
+the support of `setup`, so it has to recognize the indices where it can only abstain. -/
 structure ComputationalSpecialHVZK
     (P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i))
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
@@ -309,7 +325,7 @@ adversaries). -/
 theorem SimulatorRealizedBy.advantage_chvzkExperiment_le
     (hS : ∀ i, (P i).SpecialHVZK (R i) (simulate i))
     (h : SimulatorRealizedBy simulate sim δ) (i : I) {ε : ℝ≥0} (hδ : δ i ≤ ε)
-    (A : TwoStage Unit (X i × Y i) (T i × C i × Z i) Bool σ) :
+    (A : TwoStage Unit (Option (X i × Y i)) (T i × C i × Z i) Bool σ) :
     Game.advantage (chvzkExperiment (R i) (P i).conversation A)
       (chvzkExperiment (R i) (fun _ y => simulatedConversation sim i y) A) ≤ ε :=
   SigmaProtocol.advantage_chvzkExperiment_le

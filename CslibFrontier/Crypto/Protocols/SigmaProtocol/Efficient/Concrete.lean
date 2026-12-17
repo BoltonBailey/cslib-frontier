@@ -635,7 +635,7 @@ word predicate `predWord` on `(i, enc.commitment i t, enc.challenge i c, enc.res
     (x₀ : ∀ i, X i) (y₀ : ∀ i, Y i) :
     CHVZKAdversary I X Y T C Z Unit :=
   fun _ i =>
-    { choose := fun _ => pure ((x₀ i, y₀ i), ())
+    { choose := fun _ => pure (some (x₀ i, y₀ i), ())
       guess := fun _ ⟨t, c, z⟩ =>
         pure (predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z)) }
 
@@ -651,7 +651,7 @@ theorem isPPT_conversationPredAdversary {enc : Encoding I Y T C Z} {encW : ∀ i
     CHVZKAdversary.IsPPT enc encW encUnit
       (conversationPredAdversary enc predWord x₀ y₀) where
   choose := by
-    simp only [conversationPredAdversary, map_pure]
+    simp only [conversationPredAdversary, map_pure, Prod.map_apply, Option.map_some, id_eq]
     realize_ppt
   guess := by realize_ppt [conversationPredAdversary]
 
