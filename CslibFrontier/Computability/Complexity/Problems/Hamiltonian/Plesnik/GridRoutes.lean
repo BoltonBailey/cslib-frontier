@@ -313,68 +313,6 @@ private theorem placedPatches_stubs_contact (F : Formula n)
       rw [incidenceS.resolve_right (fun eq => by omega)]
       exact s.start
 
-private theorem PlacedPatch.Arc.last_append_tail {tile : PlacedPatch V} {u v : ℕ}
-    (arc : tile.Arc u v) (approach : Route) :
-    (approach ++ arc.route.tail).getLast? = arc.route.getLast? := by
-  obtain ⟨i, edge, _⟩ := arc.listedSupport
-  have distinct := Graph.OrthogonalDrawing.sourceStart_ne_finish tile.planar i.isLt
-  rw [Graph.OrthogonalDrawing.sourceStart, Graph.OrthogonalDrawing.sourceFinish,
-    List.getD_eq_getElem _ _ i.isLt, edge] at distinct
-  have ne : arc.route.getLast? ≠ arc.route.head? := fun eq =>
-    distinct (Option.some.inj (arc.finish.symm.trans (eq.trans arc.start)))
-  rcases shape : arc.route with _ | ⟨a, _ | ⟨b, tail⟩⟩
-  · simp [shape] at ne
-  · simp [shape] at ne
-  · change (approach ++ b :: tail).getLast? = (a :: b :: tail).getLast?
-    rw [List.getLast?_append_of_ne_nil approach (by simp : b :: tail ≠ [])]
-    rfl
-
-private theorem columnExit_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)}
-    (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) {u v : ℕ}
-    (r : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    {arm tail : Route}
-    (trace : support (((columnPatch F j i).exitArc port).route ++ tail) =
-      support arm ∪ support ((columnPatch F j i).exitArc port).route)
-    (away : Disjoint (support arm) (support r.route))
-    {p : ℝ × ℝ} (hp : p ∈ support (((columnPatch F j i).exitArc port).route ++ tail))
-    (hq : p ∈ support r.route) :
-    ∃ q : Point, p = realPoint q ∧
-      (((columnPatch F j i).exitArc port).route ++ tail).head? = some q ∧
-        (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  rw [trace] at hp
-  have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
-  obtain ⟨q, point, start, ends⟩ := placedPatches_stub_contact_internal F
-    (columnPatch_mem F j i) mem ((columnPatch F j i).exitArc port)
-    true (patchTerminal_lt port true) r stub hq
-  have nonempty := List.ne_nil_of_mem (List.mem_of_head? start)
-  exact ⟨q, point, (List.head?_append_of_ne_nil _ nonempty).trans start, ends⟩
-
-private theorem columnEntry_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)}
-    (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) {u v : ℕ}
-    (r : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    {arm approach : Route}
-    (trace : support (approach ++ ((columnPatch F j i).entryArc port).route.tail) =
-      support arm ∪ support ((columnPatch F j i).entryArc port).route)
-    (away : Disjoint (support arm) (support r.route))
-    {p : ℝ × ℝ} (hp : p ∈ support (approach ++ ((columnPatch F j i).entryArc port).route.tail))
-    (hq : p ∈ support r.route) :
-    ∃ q : Point, p = realPoint q ∧
-      (approach ++ ((columnPatch F j i).entryArc port).route.tail).getLast? = some q ∧
-        (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  rw [trace] at hp
-  have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
-  obtain ⟨q, point, finish, ends⟩ := placedPatches_stub_contact_internal F
-    (columnPatch_mem F j i) mem ((columnPatch F j i).entryArc port)
-    false (patchTerminal_lt port false) r stub hq
-  have last := ((columnPatch F j i).entryArc port).last_append_tail approach
-  exact ⟨q, point, last.trans finish, ends⟩
-
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
     (regular : IsOrthogonal arm ∧ IsSimple arm)
@@ -2357,6 +2295,118 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   · rw [(relayToStations_endpoints F).2]
     exact gridVertexPositions_rail F ⟨0, by omega⟩ false
 
+private theorem columnPatch_port_injective (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) :
+    Function.Injective (columnPatch F j i).instruction.port := by
+  let op := (columnPatch F j i).instruction
+  have mem : op ∈ routedProgram F := by
+    rw [← placedPatches_instructions]
+    exact List.mem_map_of_mem (columnPatch_mem F j i)
+  have nodup := routedProgram_ports_nodup F mem
+  intro u v eq
+  exact Fin.ext ((List.Nodup.getElem_inj_iff nodup).mp eq)
+
+private theorem columnPatch_port_lane (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
+    let piece := (column F j)[i.val]
+    ∃ lane : Fin piece.before.length, ∃ east : Bool,
+      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
+  let piece := (column F j)[i.val]
+  let tag := (columnPatch F j i).instruction.port port
+  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
+    List.getElem_mem port.isLt
+  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
+  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+  rcases hit with hit | hit
+  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
+    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
+  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
+      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
+    have inAfter := afterMem piece ho
+    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
+    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
+    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
+
+/-- The clause-to-column path at a tagged port, in either direction, is a joined wall arm. -/
+theorem ColumnArmJoin.exists_clause (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (c : Fin F.length) (literal : Fin 3)
+    (port : Fin (columnPatch F j i).instruction.portCount)
+    (tag : (columnPatch F j i).instruction.port port = (.literal c literal, false))
+    (exit : Bool) :
+    let tile := columnPatch F j i
+    let arm := clauseArm c.val literal exit
+    ∃ a : ColumnArmJoin F,
+      (if exit then (tile.exitArc port).route ++ arm.reverse.tail
+        else arm ++ (tile.entryArc port).route.tail) = a.route := by
+  obtain ⟨lane, east, atLane⟩ := columnPatch_port_lane F j i port
+  have slot := atLane.symm.trans tag
+  cases east
+  case true =>
+    have relay := columnLaneTag_relay F j j true (by simp) i lane
+    rw [relay] at slot
+    cases slot
+  case false =>
+    let occurrence := ((column F j)[i.val].before)[lane.val]
+    have branch : prior F j occurrence = .literal c literal := congrArg Prod.fst slot
+    have first : j.val = 0 := by
+      by_contra nonzero
+      rw [prior, dite_eq_right nonzero] at branch
+      cases branch
+    rw [prior, dite_eq_left first] at branch
+    have sameOccurrence : occurrence = (c, literal) :=
+      Prod.ext (Base.Branch.literal.inj branch).1 (Base.Branch.literal.inj branch).2
+    have atRow := (column_ports_at F j i lane).1
+    change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
+      ((column F j)[i.val].before)[lane.val]? at atRow
+    rw [first, List.getElem?_eq_getElem lane.isLt] at atRow
+    have atOccurrence := atRow.trans (congrArg some sameOccurrence)
+    have rowLt : columnLane F j i.val + lane.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane
+    have literalLt : 3 * c.val + literal.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      have := c.isLt
+      have := literal.isLt
+      omega
+    have atLiteral := orderAt_initial_lane F c literal
+    rw [List.getElem?_eq_getElem rowLt] at atOccurrence
+    rw [List.getElem?_eq_getElem literalLt] at atLiteral
+    have align := (List.Nodup.getElem_inj_iff (orderAt_nodup F 0)).mp
+      (Option.some.inj (atOccurrence.trans atLiteral.symm))
+    obtain ⟨port', atPort, wall⟩ := columnPatch_clause_port F j first i lane c literal align exit
+    have same := columnPatch_port_injective F j i (atPort.trans tag.symm)
+    subst port'
+    let a : ColumnArmJoin F := ⟨j, i, port, exit, .clause c literal exit, wall⟩
+    refine ⟨a, ?_⟩
+    rw [a.route_eq]
+    dsimp only [a]
+    rw [ColumnArm.route_clause, List.reverse_reverse]
+
+/-- The relay-to-column path at a tagged port, in either direction, is a joined wall arm. -/
+theorem ColumnArmJoin.exists_relay (F : Formula n) (j k : Fin (columns F)) (east : Bool)
+    (adjacent : j.val = k.val + (if east then 0 else 1))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (port : Fin (columnPatch F j i).instruction.portCount)
+    (tag : (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east)
+    (exit : Bool) :
+    let tile := columnPatch F j i
+    let arm := relayArm k.val (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != exit) !east
+    ∃ a : ColumnArmJoin F,
+      (if exit then (tile.exitArc port).route ++ arm.tail
+        else arm.reverse ++ (tile.entryArc port).route.tail) = a.route := by
+  obtain ⟨port', atPort, wall⟩ := columnPatch_relay_port F j k east exit adjacent i lane
+  have same := columnPatch_port_injective F j i
+    (atPort.trans ((columnLaneTag_relay F j k east adjacent i lane).symm.trans tag.symm))
+  subst port'
+  let a : ColumnArmJoin F :=
+    ⟨j, i, port, exit, .relay k (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != exit)
+      !east, wall⟩
+  refine ⟨a, ?_⟩
+  rw [a.route_eq]
+  dsimp only [a]
+  rw [ColumnArm.route_relay]
+
 /-- The layout routes leaving a numbered relay, indexed by its entry or exit vertex. -/
 inductive RelaySourceRoute (F : Formula n) (station : Fin (relayNames F).length) :
     Bool → Route → Prop
@@ -2365,7 +2415,8 @@ inductive RelaySourceRoute (F : Formula n) (station : Fin (relayNames F).length)
       (adjacent : j.val = k.val + (if east then 0 else 1))
       (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
       (port : Fin (columnPatch F j i).instruction.portCount)
-      (tag : (columnPatch F j i).instruction.port port = (.relay station, east))
+      (tag : (columnPatch F j i).instruction.port port = (.relay station, east) ∧
+        (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east)
       (trace : let stub := ((columnPatch F j i).entryArc port).route
         let arm := relayArm k.val (columnLane F j i.val + lane.val) (k.val % 2 == 0) !east
         support (arm.reverse ++ stub.tail) = support arm ∪ support stub) :
@@ -2415,8 +2466,9 @@ private theorem relayEntry_draws_slot (F : Formula n) (k : Fin (columns F))
     simp only [align] at target
     refine ⟨_, orthogonal, simple, by simpa [align] using start.symm,
       by simpa [align, target] using finish.symm,
-      .columnArm j k east adjacent i lane port ?_ trace⟩
-    simpa only [align] using tag
+      .columnArm j k east adjacent i lane port ⟨?_, ?_⟩ trace⟩
+    · simpa only [align] using tag
+    · exact tag.trans (columnLaneTag_relay F j k east adjacent i lane).symm
   · cases east
     · have notNext : ¬k.val + 1 < columns F := adjoining
       have last : k.val + 1 = columns F := by
@@ -2773,39 +2825,6 @@ theorem signedVariableSource_draws_arc (F : Formula n) (v : Fin (n + 1))
       exact ⟨_, (hostReturn_valid F).1, (hostReturn_valid F).2,
         start.symm, finish.symm, .returnArc last negative⟩
 
-private theorem columnExit_lane (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
-    let piece := (column F j)[i.val]
-    ∃ lane : Fin piece.before.length, ∃ east : Bool,
-      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
-  let piece := (column F j)[i.val]
-  let tag := (columnPatch F j i).instruction.port port
-  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
-    List.getElem_mem port.isLt
-  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
-  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
-  rcases hit with hit | hit
-  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
-    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
-  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
-      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
-    have inAfter := afterMem piece ho
-    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
-    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
-    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
-
-private theorem columnExit_port_injective (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) :
-    Function.Injective (columnPatch F j i).instruction.port := by
-  let op := (columnPatch F j i).instruction
-  have mem : op ∈ routedProgram F := by
-    rw [← placedPatches_instructions]
-    exact List.mem_map_of_mem (columnPatch_mem F j i)
-  have nodup := routedProgram_ports_nodup F mem
-  intro u v eq
-  exact Fin.ext ((List.Nodup.getElem_inj_iff nodup).mp eq)
-
 /-- A column tile's outgoing routes, indexed by the numbered internal source offset. -/
 inductive ColumnTileSourceRoute (F : Formula n) (j : Fin (columns F))
     (i : Fin (column F j).length) :
@@ -2894,89 +2913,34 @@ private theorem relayArm_disjoint_internal {F : Formula n}
       relayArm_columnArc_contact F gap lane upper east k l arc ha hr
     exact terminal_not_incident_internal pin _ u v incident
 
-/-- A clause-to-column route meets a wholly internal tile arc only at the
-arrival vertex of the route entering the column, which is also an endpoint of the arc. -/
-theorem columnClauseEntry_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
-    {u v : ℕ}
+/-- A joined wall arm and a wholly internal arc can meet only at the join's
+internal endpoint, which must also be an endpoint of the arc. -/
+theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
     (r : tile.Arc (patchTerminalCount tile.instruction + u)
       (patchTerminalCount tile.instruction + v))
-    (trace : let stub := ((columnPatch F j i).entryArc port).route
-      let arm := clauseArm c.val literal false
-      support (arm ++ stub.tail) = support arm ∪ support stub)
-    {p : ℝ × ℝ}
-    (hp : p ∈ support (clauseArm c.val literal false ++
-      ((columnPatch F j i).entryArc port).route.tail)) (hq : p ∈ support r.route) :
-    let entry := clauseArm c.val literal false ++ ((columnPatch F j i).entryArc port).route.tail
-    ∃ q : Point, p = realPoint q ∧ entry.getLast? = some q ∧
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support r.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if a.exit then a.route.head? else a.route.getLast?) = some q ∧
       (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  exact columnEntry_contact_internal F mem port r trace
-    (clauseArm_disjoint_internal mem r c literal false) hp hq
-
-/-- A relay-to-column route meets a wholly internal tile arc only at the
-arrival vertex of the route entering the column, which is also an endpoint of the arc. -/
-theorem columnRelayEntry_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) (gap : Fin (columns F))
-    (lane : ℕ) (east : Bool) {u v : ℕ}
-    (r : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    (trace : let stub := ((columnPatch F j i).entryArc port).route
-      let arm := relayArm gap.val lane (gap.val % 2 == 0) east
-      support (arm.reverse ++ stub.tail) = support arm ∪ support stub)
-    {p : ℝ × ℝ}
-    (hp : p ∈ support ((relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
-      ((columnPatch F j i).entryArc port).route.tail)) (hq : p ∈ support r.route) :
-    let entry := (relayArm gap.val lane (gap.val % 2 == 0) east).reverse ++
-      ((columnPatch F j i).entryArc port).route.tail
-    ∃ q : Point, p = realPoint q ∧ entry.getLast? = some q ∧
-      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  exact columnEntry_contact_internal F mem port r trace
-    (relayArm_disjoint_internal mem r gap lane (gap.val % 2 == 0) east) hp hq
-
-/-- A column-to-clause route meets a wholly internal tile arc only at a
-common endpoint, which is the source of the route leaving the column. -/
-theorem columnClauseExit_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) (c : Fin F.length) (literal : Fin 3)
-    {u v : ℕ}
-    (r : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    (trace : let stub := ((columnPatch F j i).exitArc port).route
-      let arm := clauseArm c.val literal true
-      support (stub ++ arm.reverse.tail) = support arm ∪ support stub)
-    {p : ℝ × ℝ}
-    (hp : p ∈ support (((columnPatch F j i).exitArc port).route ++
-      (clauseArm c.val literal true).reverse.tail)) (hq : p ∈ support r.route) :
-    let exitRoute := ((columnPatch F j i).exitArc port).route ++
-      (clauseArm c.val literal true).reverse.tail
-    ∃ q : Point, p = realPoint q ∧ exitRoute.head? = some q ∧
-      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  exact columnExit_contact_internal F mem port r trace
-    (clauseArm_disjoint_internal mem r c literal true) hp hq
-
-/-- A column-to-relay route meets a wholly internal tile arc only at a
-common endpoint, which is the source of the route leaving the column. -/
-theorem columnRelayExit_contact_internal (F : Formula n) {j : Fin (columns F)}
-    {i : Fin (column F j).length} {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
-    (port : Fin (columnPatch F j i).instruction.portCount) (gap : Fin (columns F))
-    (lane : ℕ) (east : Bool) {u v : ℕ}
-    (r : tile.Arc (patchTerminalCount tile.instruction + u)
-      (patchTerminalCount tile.instruction + v))
-    (trace : let stub := ((columnPatch F j i).exitArc port).route
-      let arm := relayArm gap.val lane ((gap.val % 2 == 0) != true) east
-      support (stub ++ arm.tail) = support arm ∪ support stub)
-    {p : ℝ × ℝ}
-    (hp : p ∈ support (((columnPatch F j i).exitArc port).route ++
-      (relayArm gap.val lane ((gap.val % 2 == 0) != true) east).tail))
-    (hq : p ∈ support r.route) :
-    let exitRoute := ((columnPatch F j i).exitArc port).route ++
-      (relayArm gap.val lane ((gap.val % 2 == 0) != true) east).tail
-    ∃ q : Point, p = realPoint q ∧ exitRoute.head? = some q ∧
-      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
-  exact columnExit_contact_internal F mem port r trace
-    (relayArm_disjoint_internal mem r gap lane ((gap.val % 2 == 0) != true) east) hp hq
+  have away : Disjoint (support a.arm.route) (support r.route) := by
+    cases h : a.arm with
+    | clause c literal upper =>
+      rw [ColumnArm.route_clause, support_reverse]
+      exact clauseArm_disjoint_internal mem r c literal upper
+    | relay gap lane upper east =>
+      rw [ColumnArm.route_relay]
+      exact relayArm_disjoint_internal mem r gap lane upper east
+  obtain ⟨trace, endpoint, _⟩ := a.route_spec
+  rw [trace] at hp
+  have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
+  have wall : (if a.exit then (if a.exit then a.wallLabel else a.internalLabel)
+      else (if a.exit then a.internalLabel else a.wallLabel)) <
+      patchTerminalCount a.tile.instruction := by
+    cases a.exit <;> exact patchTerminal_lt a.port _
+  obtain ⟨q, point, internal, ends⟩ := placedPatches_stub_contact_internal F
+    (columnPatch_mem F a.col a.piece) mem a.stub a.exit wall r stub hq
+  exact ⟨q, point, endpoint.trans internal, ends⟩
 
 private theorem columnTileSource_contact_of_relayConnector {F : Formula n}
     {j : Fin (columns F)} {i : Fin (column F j).length}
@@ -3124,7 +3088,7 @@ private theorem columnTileExit_relay (F : Formula n) (j k : Fin (columns F)) (ea
       route.getLast? = (gridVertexPositions F)[24 * F.length + 2 * (relayId F k o).val + 1]? := by
   obtain ⟨p, slot, orthogonal, simple, trace, _, _, _, finish, _, _⟩ :=
     relayArm_draws_arc F j k east true adjacent i lane
-  have portEq := columnExit_port_injective F j i
+  have portEq := columnPatch_port_injective F j i
     (slot.trans ((tag.trans (columnLaneTag_relay F j k east adjacent i lane))).symm)
   subst p
   refine ⟨orthogonal, simple, trace, ?_, finish.symm⟩
@@ -3151,7 +3115,7 @@ private theorem columnTileExit_draws_arc (F : Formula n) (j : Fin (columns F))
       route.getLast? = (gridVertexPositions F)[y]? ∧
       ColumnTileSourceRoute F j i (tile.instruction.exitOffset port) route := by
   let tile := columnPatch F j i
-  obtain ⟨lane, east, tag⟩ := columnExit_lane F j i port
+  obtain ⟨lane, east, tag⟩ := columnPatch_port_lane F j i port
   by_cases cap : east = false ∧ j.val = 0
   · obtain ⟨rfl, first⟩ := cap
     let row := columnLane F j i.val + lane.val
@@ -3162,7 +3126,7 @@ private theorem columnTileExit_draws_arc (F : Formula n) (j : Fin (columns F))
     have slot := tag.trans (columnLaneTag_clause F j first i lane c literal align)
     obtain ⟨p, matchTag, orthogonal, simple, trace, _, _, _, finish, _⟩ :=
       clauseArm_draws_arc F j first i lane c literal align true
-    have portEq := columnExit_port_injective F j i (matchTag.trans slot.symm)
+    have portEq := columnPatch_port_injective F j i (matchTag.trans slot.symm)
     subst p
     have once : ((routedProgram F).flatMap Patch.ports).count (tile.instruction.port port) ≤ 1 := by
       rw [slot]
