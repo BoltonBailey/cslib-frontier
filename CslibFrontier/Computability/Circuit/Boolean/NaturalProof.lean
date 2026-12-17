@@ -64,7 +64,9 @@ in `P/poly` (`truthTableLanguage_setOf_lt_complexity_notMem_PPoly`) [KabanetsCai
 
 * `Cslib.Circuits.Boolean.truthTableTest`: the test deciding a property from truth tables.
 * `Cslib.Circuits.Boolean.NaturalProof.IsLarge`, `Cslib.Circuits.Boolean.NaturalProof.IsNatural`,
-  `Cslib.Circuits.Boolean.NaturalProof.IsUseful`: large, natural and useful properties.
+  `Cslib.Circuits.Boolean.NaturalProof.IsDirectNatural`,
+  `Cslib.Circuits.Boolean.NaturalProof.IsUseful`: large, natural, directly natural, and useful
+  properties.
 
 ## Main results
 
@@ -186,6 +188,16 @@ circuits of size polynomial in the length `2 ^ n` of the truth table, that is of
 def IsNatural (Γ : Set (Language Bool)) (C : ∀ n, Set (BooleanFunction n)) : Prop :=
   ∃ D : ∀ n, Set (BooleanFunction n), (∀ n, D n ⊆ C n) ∧ IsLarge D ∧ truthTableLanguage D ∈ Γ
 
+/-- **Direct (exact) naturality**: `C` itself—rather than merely some subset `D ⊆ C`—is both
+large (`IsLarge C`) and `Γ`-constructive (`truthTableLanguage C ∈ Γ`).
+
+Whereas `IsNatural Γ C` (`∃ D ⊆ C, …`) is the stronger hypothesis in negative barrier theorems
+(`not_isUseful_PPoly_of_isNatural`), positive existence theorems for properties accepting a target
+language `A` should use `IsDirectNatural Γ C` so that `A.slice n` belongs to the constructive
+property itself rather than being adjoined outside `D`. -/
+def IsDirectNatural (Γ : Set (Language Bool)) (C : ∀ n, Set (BooleanFunction n)) : Prop :=
+  IsLarge C ∧ truthTableLanguage C ∈ Γ
+
 /-- **Usefulness** [RazborovRudich1997]: `C` is useful against a class `Λ` of languages when the
 slices of every language in `Λ` eventually lie outside `C`. Against `P/poly`, this says that for
 every polynomial bound, eventually every function in `C n` needs more gates
@@ -203,6 +215,15 @@ theorem IsNatural.mono (hC : IsNatural Γ C) (hΓ : Γ ⊆ Γ') (h : ∀ n, C n 
     IsNatural Γ' C' :=
   let ⟨D, hDC, hlarge, hΓD⟩ := hC
   ⟨D, fun n => (hDC n).trans (h n), hlarge, hΓ hΓD⟩
+
+/-- Every directly `Γ`-natural property is `Γ`-natural (witnessed by itself). -/
+theorem IsDirectNatural.isNatural (hC : IsDirectNatural Γ C) : IsNatural Γ C :=
+  ⟨C, fun _ => le_rfl, hC.1, hC.2⟩
+
+/-- Enlarging the constructivity class preserves direct naturality. -/
+theorem IsDirectNatural.mono_class (hC : IsDirectNatural Γ C) (hΓ : Γ ⊆ Γ') :
+    IsDirectNatural Γ' C :=
+  ⟨hC.1, hΓ hC.2⟩
 
 /-- A smaller class, or a smaller property, keeps a property useful. -/
 theorem IsUseful.anti (hC : IsUseful Λ C) (hΛ : Λ' ⊆ Λ) (h : ∀ n, C' n ⊆ C n) :
