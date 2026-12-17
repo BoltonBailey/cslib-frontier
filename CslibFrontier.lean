@@ -1106,6 +1106,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 public import CslibFrontier.Computability.Circuit.Boolean.ConstDepth
 public import CslibFrontier.Computability.BranchingProgram.Regular
 public import CslibFrontier.Logics.SecondOrder.TreeMSO.Basic
+public import CslibFrontier.Computability.WordRAM.Trace.ChunkWitnesses
 public import CslibFrontier.Algorithms.Lean.Parsing.CYK
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCandidates
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.Observables
