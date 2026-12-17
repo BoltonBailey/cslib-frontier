@@ -258,10 +258,9 @@ theorem succProbability_watersWordScheme_le_of_controlWithin
   obtain ⟨Bcoll, hBcoll, hwColl⟩ := exists_withinControlProfile_of_isPPTOn hCollPPT
   refine ⟨Q, Bcdh, Bcoll, hQ, hBcdh, hBcoll, fun n => ?_⟩
   have hle := HashAndSign.succProbability_eufCmaGame_le
-    (watersSignatureScheme P hSym description hDesc) H hH hlenEq
-    (fun m keys hkeys msg _ sig hsig =>
-      length_watersSign_le P description hlen m keys hkeys msg sig hsig)
-    adversary n
+    (watersSignatureScheme P hSym description hDesc) H hH hlenEq adversary n
+    fun keys hkeys msg _ sig hsig =>
+      length_watersSign_le P description hlen n keys hkeys msg sig hsig
   exact hle.trans (add_le_add (hsig n) (hCR n Bcoll _ (hwColl n)))
 
 /-! ### Explicit `0`-query and collision attacks and sharpness refutations -/
@@ -427,9 +426,9 @@ theorem not_watersWordScheme_succWithin_of_collision (P : DecodablePairingGroupF
   unfold watersWordScheme
   rw [HashAndSign.succProbability_eufCmaGame_fixedCollisionForger
     (watersSignatureScheme P hSym description hDesc) H hH hlenEq
-    (fun k keys hkeys msg _ sig hsig =>
-      length_watersSign_le P description hlen k keys hkeys msg sig hsig)
-    hne hcoll n]
+    (fun keys hkeys msg _ sig hsig =>
+      length_watersSign_le P description hlen n keys hkeys msg sig hsig)
+    hne fun s _ => hcoll s]
   exact hε
 
 end Cslib.Crypto.Waters

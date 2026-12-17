@@ -142,8 +142,8 @@ example (n : ℕ) :
           (HashAndSign.collisionFinder echoSignatureScheme (merkleDamgard xorCompress)
             computableInPolyTime_mdXor length_mdXor idCollisionForger) n)) :=
   HashAndSign.succProbability_eufCmaGame_le echoSignatureScheme (merkleDamgard xorCompress)
-    computableInPolyTime_mdXor length_mdXor sig_length_le_echoSignatureScheme
-    idCollisionForger n
+    computableInPolyTime_mdXor length_mdXor idCollisionForger n
+    (sig_length_le_echoSignatureScheme n)
 
 /-- Trivial length-preserving hash family that ignores the message and returns the key `s`. -/
 def constHash (s _ : List Bool) : List Bool := s
@@ -163,8 +163,8 @@ example (n : ℕ) :
             computableInPolyTime_constHash length_constHash).eufCmaGame
           idCollisionForger n)) = 1 :=
   HashAndSign.succProbability_eufCmaGame_fixedCollisionForger echoSignatureScheme constHash
-    computableInPolyTime_constHash length_constHash sig_length_le_echoSignatureScheme
-    (List.cons_ne_nil true []) (fun _ => rfl) n
+    computableInPolyTime_constHash length_constHash (sig_length_le_echoSignatureScheme n)
+    (List.cons_ne_nil true []) fun _ _ => rfl
 
 /-- Instantiating Construction 13.3 with `constHash` is never `EUFCMA`-secure for any base
 `SignatureScheme` `S`. -/

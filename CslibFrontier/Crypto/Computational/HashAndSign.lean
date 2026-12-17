@@ -426,11 +426,10 @@ theorem succProbability_eufCmaGame_le
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ s msg, (H s msg).length = s.length)
-    {bound : ℕ → ℕ}
-    (hbound : ∀ n : ℕ, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+    {bound : ℕ → ℕ} (adversary : Forger) (n : ℕ)
+    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       ∀ msg : List Bool, msg.length = n →
-        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
-    (adversary : Forger) (n : ℕ) :
+        ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n) :
     Game.succProbability (ProbComp.eval ((scheme S H hH hlen).eufCmaGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (S.eufCmaGame (baseForger H bound adversary) n)) +
         Game.succProbability
@@ -454,7 +453,7 @@ theorem succProbability_eufCmaGame_le
     refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
     refine PMF.bind_congr_on_support _ _ _ fun s hs => ?_
     have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
-    rw [eval_run_hashSigningHandler S H hH hlen hlen_s (hbound n keys hkeys), PMF.bind_map]
+    rw [eval_run_hashSigningHandler S H hH hlen hlen_s (hbound keys hkeys), PMF.bind_map]
     rfl
   have hcol : ProbComp.eval (collisionGame H (fun _ _ => true)
         (collisionFinder S H hH hlen adversary) n) =
@@ -497,18 +496,20 @@ theorem succProbability_eufCmaGame_le
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 
-/-- If `m₀ ≠ m₁` collide under every hash key (`∀ s, H s m₀ = H s m₁`) and `bound n` upper-bounds
-the length of valid `S`-signatures, `WordSignatureScheme.fixedPairForger bound m₀ m₁` wins
-`(scheme S H hH hlen).eufCmaGame` with probability `1` at every security parameter `n`. -/
+/-- At parameter `n`, if `m₀ ≠ m₁` collide under every `n`-bit hash key `s`
+(`∀ s, s.length = n → H s m₀ = H s m₁`) and `bound n` upper-bounds the length of valid
+`S`-signatures on `n`-bit digests, `WordSignatureScheme.fixedPairForger bound m₀ m₁` wins
+`(scheme S H hH hlen).eufCmaGame` at `n` with probability `1`. -/
 theorem succProbability_eufCmaGame_fixedCollisionForger
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ s msg, (H s msg).length = s.length)
-    {bound : ℕ → ℕ}
-    (hbound : ∀ n : ℕ, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+    {n : ℕ} {bound : ℕ → ℕ}
+    (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       ∀ msg : List Bool, msg.length = n →
         ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
-    {m₀ m₁ : List Bool} (hne : m₁ ≠ m₀) (hcoll : ∀ s, H s m₀ = H s m₁) (n : ℕ) :
+    {m₀ m₁ : List Bool} (hne : m₁ ≠ m₀)
+    (hcoll : ∀ s : List Bool, s.length = n → H s m₀ = H s m₁) :
     Game.succProbability
       (ProbComp.eval
         ((scheme S H hH hlen).eufCmaGame (WordSignatureScheme.fixedPairForger bound m₀ m₁) n)) =
@@ -528,11 +529,12 @@ theorem succProbability_eufCmaGame_fixedCollisionForger
     have hlen_s : s.length = n := BitString.length_of_mem_support_uniformList hs
     have hlen_d : (H s m₀).length = n := by rw [hlen, hlen_s]
     refine (PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_).trans (PMF.bind_const _ _)
-    rw [List.take_of_length_le (hbound n keys hkeys (H s m₀) hlen_d sig hsig)]
+    rw [List.take_of_length_le (hbound keys hkeys (H s m₀) hlen_d sig hsig)]
     have hver : S.verify keys.1 (H s m₁) sig = true :=
-      hcoll s ▸ S.verify_sign n keys hkeys (H s m₀) hlen_d sig hsig
-    simp [hne, hver]
-  simp [Game.succProbability, heval]
+      hcoll s hlen_s ▸ S.verify_sign n keys hkeys (H s m₀) hlen_d sig hsig
+    simp only [hver, List.contains_eq_mem, List.mem_cons, hne, List.not_mem_nil, or_self,
+      decide_false, Bool.not_false, Bool.and_self]
+  simp only [heval, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Key-independent collisions break Construction 13.3** ([KatzLindell2020]; locator not
 verified): if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`, then
@@ -548,7 +550,8 @@ theorem not_eufCMA_scheme_of_collision
   exact not_negligible_const one_ne_zero
     ((heuf.negligible _
         (WordSignatureScheme.isOraclePPT_fixedPairForger hboundPoly m₀ m₁)).congr fun n =>
-      succProbability_eufCmaGame_fixedCollisionForger S H hH hlen hbound_le hne hcoll n)
+      succProbability_eufCmaGame_fixedCollisionForger S H hH hlen (hbound_le n) hne fun s _ =>
+        hcoll s)
 
 end HashAndSign
 
@@ -575,7 +578,7 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     (isOraclePPT_baseForger H hH hboundPoly hadversary)
   have hcol := hcr.negligible (collisionFinder S H hH hlen adversary)
     (isPPT_collisionFinder S H hH hlen hadversary)
-  negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
+  negligible using fun n => succProbability_eufCmaGame_le S H hH hlen adversary n (hbound_le n)
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
 p. 468; locator not verified). -/
