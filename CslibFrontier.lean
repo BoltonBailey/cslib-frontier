@@ -3249,6 +3249,7 @@ public import CslibFrontier.Probability.OptimalStopping.Secretary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMHPV.Primitives
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security.Reduction
+public import CslibFrontier.Computability.Circuit.Boolean.EqualityCode
 public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Combinators
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.NeimanSolomon.Spec

@@ -32,7 +32,8 @@ from `CslibFrontier.Computability.Circuit.Encoding.Combinators` to De Morgan for
   `computableInPolyTime_code_and_toCircuit`, `computableInPolyTime_code_or_toCircuit`,
   `computableInPolyTime_code_ite_toCircuit`: typed polynomial-time code rules for De Morgan
   formulas.
-* `Cslib.Circuits.Boolean.andList_toCircuit_eq` identifies the balanced conjunction. The rule
+* `Cslib.Circuits.Boolean.and_toCircuit_eq` and `Cslib.Circuits.Boolean.andList_toCircuit_eq`
+  identify the binary and balanced conjunctions. The rule
   `computableInPolyTime_code_andList_toCircuit` emits its code from a list of codes.
 -/
 
@@ -123,7 +124,8 @@ theorem computableInPolyTime_code_ite_toCircuit {α : Type} {enc : α ↪ List B
     ComputableInPolyTime (fun a => (if p a then t a else e a).toCircuit.code) enc encCode :=
   Formula.computableInPolyTime_code_ite_toCircuit (σ := signature) (encOp := encOp) hp ht he
 
-private theorem and_toCircuit_eq {n : ℕ} (f g : Formula signature n) :
+/-- A compiled conjunction is one AND gate composed after its two operands run side by side. -/
+theorem and_toCircuit_eq {n : ℕ} (f g : Formula signature n) :
     (f.and g).toCircuit =
       (Circuit.oneGate (σ := signature) .and id).comp (f.toCircuit.append g.toCircuit) := by
   apply Circuit.code_injective
