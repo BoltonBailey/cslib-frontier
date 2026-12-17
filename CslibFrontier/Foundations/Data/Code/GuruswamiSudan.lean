@@ -500,18 +500,34 @@ theorem card_guruswamiSudan_mul_le : #(guruswamiSudan α w m k D) * (k - 1) ≤ 
     (GuruswamiSudan.weightedDegreeLE_weightedInterpolant
       α w (fun _ => m) (k - 1) D).natDegree_mul_le
 
+/-- **Completeness and soundness of Guruswami–Sudan list decoding from an interpolant.** With
+distinct points `α`, `k ≥ 2`, and any multiplicity-`m` interpolant `Q₀`, the decoder lists
+exactly the polynomials of degree less than `k` with `D < m * #{i | P.eval (α i) = w i}`. -/
+theorem mem_guruswamiSudan_iff_of_exists (hα : Function.Injective α) (hk : 2 ≤ k)
+    (hex : ∃ Q₀, GuruswamiSudan.IsInterpolant α w m (k - 1) D Q₀) :
+    P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} := by
+  refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
+  obtain ⟨Q₀, hQ₀⟩ := hex
+  obtain ⟨h0, hwd, hvan⟩ := Sudan.minDegPoly_spec (GuruswamiSudan.shiftEntry α w fun _ => m)
+    (GuruswamiSudan.shiftCoeff α w fun _ => m)
+    (GuruswamiSudan.shiftCoeff_bivariateOf α w fun _ => m) (by omega)
+    ⟨Q₀, hQ₀.ne_zero, hQ₀.weightedDegree_le, fun row =>
+      hQ₀.vanishes row.1 _ _ (GuruswamiSudan.mem_multPairs.1 row.2.property)⟩
+  have hQ : GuruswamiSudan.IsInterpolant α w m (k - 1) D
+      (GuruswamiSudan.interpolant α w m (k - 1) D) :=
+    ⟨h0, hwd, fun i r s hrs => hvan ⟨i, ⟨(r, s), GuruswamiSudan.mem_multPairs.2 hrs⟩⟩⟩
+  have hPdeg : P.natDegree ≤ k - 1 := by
+    have := hP.1
+    nat_degree
+  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
+
 /-- **Completeness and soundness of Guruswami–Sudan list decoding.** With distinct points `α`,
 `k ≥ 2`, and `|ι| * (m * (m + 1) / 2) < #(Sudan.monomials (k - 1) D)`, the decoder lists exactly
 the polynomials of degree less than `k` with `D < m * #{i | P.eval (α i) = w i}`. -/
 theorem mem_guruswamiSudan_iff (hα : Function.Injective α) (hk : 2 ≤ k)
     (hn : Fintype.card ι * (m * (m + 1) / 2) < #(Sudan.monomials (k - 1) D)) :
-    P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} := by
-  refine ⟨degree_lt_and_lt_mul_card_of_mem_guruswamiSudan, fun hP => ?_⟩
-  have hQ := GuruswamiSudan.isInterpolant_interpolant α w (by omega) hn
-  have hPdeg : P.natDegree ≤ k - 1 := by
-    have := hP.1
-    nat_degree
-  exact mem_filter.2 ⟨Multiset.mem_toFinset.2 (hQ.mem_roots hα hPdeg hP.2), hP⟩
+    P ∈ guruswamiSudan α w m k D ↔ P.degree < k ∧ D < m * #{i | P.eval (α i) = w i} :=
+  mem_guruswamiSudan_iff_of_exists hα hk (GuruswamiSudan.exists_isInterpolant α w hn)
 
 /-- **Algebraic correctness of the Guruswami–Sudan list-decoding specification** (algebraic step of
 [GuruswamiSudan1999], [GuruswamiRudraSudan2019, Lemmas 12.2.10–11 (pp. 256–257)]; executable root

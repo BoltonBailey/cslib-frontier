@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Foundations.Data.Code.RothRuckenstein
+import CslibFrontier.Foundations.Data.Code.Sudan.Compute
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.Tactic.ComputeDegree
@@ -227,5 +227,183 @@ example :
     (P := (0 : (GaloisField 2 8)[X])) (by simp) hagree
   refine ⟨GaloisField 2 8, inferInstance, inferInstance, inferInstance, eBits, enumF, g, ?_⟩
   simpa using hres
+
+section SudanComputeTests
+
+open Cslib.Code Finset Polynomial Polynomial.CoeffList
+
+example :
+    ∃ enumF : List (ZMod 5),
+      enumF.Nodup ∧ (∀ a : ZMod 5, a ∈ enumF) ∧
+        ([1, 1] : List (ZMod 5)) ∈
+          RothRuckenstein.rrRootsCompute enumF ([[1, 1], [4]] : List (List (ZMod 5))) 2 := by
+  let enumF : List (ZMod 5) := [0, 1, 2, 3, 4]
+  have hnodup : enumF.Nodup := by decide
+  have hfull : ∀ a : ZMod 5, a ∈ enumF := by decide
+  let Q : List (List (ZMod 5)) := [[1, 1], [4]]
+  have hQne : toBivPoly Q ≠ 0 := by
+    intro h0
+    have hc := congrArg (fun P : (ZMod 5)[X][Y] => (P.coeff 1).coeff 0) h0
+    simp only [Q, toBivPoly, List.map_cons, List.map_nil, ofCoeffList_cons, ofCoeffList_nil,
+      mul_zero, add_zero, Polynomial.coeff_add, Polynomial.coeff_C_succ, zero_add,
+      Polynomial.coeff_X_mul, Polynomial.coeff_C_zero, Polynomial.coeff_zero] at hc
+    exact (by decide : (4 : ZMod 5) ≠ 0) hc
+  have hroot : (toBivPoly Q).eval (RothRuckenstein.polyOfCoeffs ([1, 1] : List (ZMod 5))) = 0 := by
+    simp only [Q, toBivPoly, List.map_cons, List.map_nil, ofCoeffList_cons, ofCoeffList_nil,
+      RothRuckenstein.polyOfCoeffs_cons, RothRuckenstein.polyOfCoeffs_nil, mul_zero, add_zero,
+      Polynomial.eval_add, Polynomial.eval_C, Polynomial.eval_mul, Polynomial.eval_X, map_one]
+    have h4 : (4 : ZMod 5) + 1 = 0 := by decide
+    calc
+      (1 : (ZMod 5)[X]) + X * 1 + (1 + X * 1) * C 4 = (1 + X) * C ((4 : ZMod 5) + 1) := by
+        rw [map_add, map_one]
+        ring
+      _ = 0 := by rw [h4, map_zero, mul_zero]
+  refine ⟨enumF, hnodup, hfull, ?_⟩
+  rw [RothRuckenstein.rrRootsCompute_eq_rrRoots, RothRuckenstein.mem_rrRoots_iff hfull hQne]
+  exact ⟨rfl, hroot⟩
+
+example :
+    let α : Fin 5 → ZMod 5 := fun i => (i.val : ZMod 5)
+    let w : Fin 5 → ZMod 5 := fun i => if i.val < 3 then (i.val : ZMod 5) + 1 else 0
+    let Q := toBivPoly (Sudan.interpolantCompute α w 1 2)
+    Sudan.IsInterpolant α w 1 2 Q ∧
+      Sudan.WeightedDegreeLE 1 2 Q ∧
+      (∀ i, Q.evalEval (α i) (w i) = 0) ∧
+      ∀ Q₀, Sudan.IsInterpolant α w 1 2 Q₀ → Q.natDegree ≤ Q₀.natDegree := by
+  intro α w Q
+  have hcard : 5 < #(Sudan.monomials 1 2) := by decide
+  refine ⟨Sudan.isInterpolant_toBivPoly_interpolantCompute α w (by decide) hcard,
+    Sudan.weightedDegreeLE_toBivPoly_interpolantCompute α w 1 2,
+    Sudan.evalEval_toBivPoly_interpolantCompute α w 1 2,
+    fun Q₀ hQ₀ => Sudan.natDegree_toBivPoly_interpolantCompute_le α w (by decide) hQ₀⟩
+
+example :
+    let enumF : List (ZMod 5) := [0, 1, 2, 3, 4]
+    let α : Fin 5 → ZMod 5 := fun i => (i.val : ZMod 5)
+    let c : Fin 5 → ZMod 5 := fun i => 1 + α i
+    let w : Fin 5 → ZMod 5 := fun i => if i.val < 3 then c i else c i + 1
+    let L := sudanDecodeCoeffs enumF α w 2 2
+    ([1, 1] : List (ZMod 5)) ∈ L ∧
+      (∀ cs ∈ L, CoeffList.IsTrimmed cs ∧ cs.length ≤ 2 ∧ (ofCoeffList cs).degree < 2 ∧
+        2 < #{i : Fin 5 | (ofCoeffList cs).eval (α i) = w i}) ∧
+      L.length * (2 - 1) ≤ 2 ∧
+      (L.map ofCoeffList).toFinset = Cslib.Code.sudan α w 2 2 ∧
+      c ∈ sudanDecodeEval enumF α w 2 2 := by
+  intro enumF α c w L
+  have hnodup : enumF.Nodup := by decide
+  have hfull : ∀ a : ZMod 5, a ∈ enumF := by decide
+  have hα : Function.Injective α := by decide
+  have hlt : 2 * (2 - 1) * 5 < (2 + 1) * (2 + 2) := by decide
+  have htrim : CoeffList.IsTrimmed ([1, 1] : List (ZMod 5)) :=
+    CoeffList.isTrimmed_append_singleton [1] (by decide)
+  have hev (i : Fin 5) : (ofCoeffList ([1, 1] : List (ZMod 5))).eval (α i) = 1 + α i := by
+    simp [ofCoeffList_cons, ofCoeffList_nil]
+  have hagree : 2 < #{i : Fin 5 | (ofCoeffList ([1, 1] : List (ZMod 5))).eval (α i) = w i} := by
+    simp_rw [hev]
+    decide
+  have hc_rs : c ∈ Cslib.Code.reedSolomon α 2 := by
+    have hc_eq : c = fun i => (C (1 : ZMod 5) + X).eval (α i) := funext fun i => by simp [c]
+    rw [hc_eq]
+    refine eval_mem_reedSolomon α (p := C (1 : ZMod 5) + X) ?_
+    compute_degree!
+  have hc_agree : 2 < #{i : Fin 5 | c i = w i} := by decide
+  have hmem : ([1, 1] : List (ZMod 5)) ∈ L :=
+    (mem_sudanDecodeCoeffs_iff_of_lt hfull hα (by decide) hlt [1, 1]).mpr
+      ⟨htrim, by decide, hagree⟩
+  exact ⟨hmem, fun _ hcs => sudanDecodeCoeffs_spec hcs,
+    length_sudanDecodeCoeffs_mul_le hnodup α w 2 2,
+    toFinset_map_sudanDecodeCoeffs_eq_sudan hfull hα (by decide),
+    mem_sudanDecodeEval_of_mem_reedSolomon hfull hα (by decide) hlt hc_rs hc_agree⟩
+
+example :
+    letI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    let α : Fin 7 → ZMod 7 := fun i => (i.val : ZMod 7)
+    let w : Fin 7 → ZMod 7 := fun i => if i.val < 3 then (i.val : ZMod 7) + 1 else 0
+    let Q := toBivPoly (GuruswamiSudan.interpolantCompute α w 4 1 11)
+    GuruswamiSudan.IsInterpolant α w 4 1 11 Q ∧
+      Sudan.WeightedDegreeLE 1 11 Q ∧
+      (∀ i, Polynomial.Bivariate.VanishesToOrder 4 (α i) (w i) Q) ∧
+      ∀ Q₀, GuruswamiSudan.IsInterpolant α w 4 1 11 Q₀ → Q.natDegree ≤ Q₀.natDegree := by
+  intro α w Q
+  let : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hcard : 7 * (4 * (4 + 1) / 2) < #(Sudan.monomials 1 11) := by decide
+  refine ⟨GuruswamiSudan.isInterpolant_toBivPoly_interpolantCompute α w (by decide) hcard,
+    GuruswamiSudan.weightedDegreeLE_toBivPoly_interpolantCompute α w 4 1 11,
+    GuruswamiSudan.vanishes_toBivPoly_interpolantCompute α w 4 1 11,
+    fun Q₀ hQ₀ => GuruswamiSudan.natDegree_toBivPoly_interpolantCompute_le α w (by decide) hQ₀⟩
+
+example :
+    letI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    let enumF : List (ZMod 7) := [0, 1, 2, 3, 4, 5, 6]
+    let α : Fin 7 → ZMod 7 := fun i => (i.val : ZMod 7)
+    let c : Fin 7 → ZMod 7 := fun i => 1 + α i
+    let w : Fin 7 → ZMod 7 := fun i => if i.val < 3 then c i else c i + 1
+    let L := guruswamiSudanDecodeCoeffs enumF α w 4 2 11
+    ([1, 1] : List (ZMod 7)) ∈ L ∧
+      (∀ cs ∈ L, CoeffList.IsTrimmed cs ∧ cs.length ≤ 2 ∧ (ofCoeffList cs).degree < 2 ∧
+        11 < 4 * #{i : Fin 7 | (ofCoeffList cs).eval (α i) = w i}) ∧
+      L.length * (2 - 1) ≤ 11 ∧
+      (L.map ofCoeffList).toFinset = Cslib.Code.guruswamiSudan α w 4 2 11 ∧
+      c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 ∧
+      ([1, 1] : List (ZMod 7)) ∈ L ∧
+      c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 := by
+  intro enumF α c w L
+  let : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hnodup : enumF.Nodup := by decide
+  have hfull : ∀ a : ZMod 7, a ∈ enumF := by decide
+  have hα : Function.Injective α := by decide
+  have he : 7 * (2 - 1) < (7 - 4) ^ 2 := by decide
+  have hlt : 7 * (2 - 1) * 4 * (4 + 1) < (11 + 1) * (11 + 2) := by decide
+  have htrim : CoeffList.IsTrimmed ([1, 1] : List (ZMod 7)) :=
+    CoeffList.isTrimmed_append_singleton [1] (by decide)
+  have hev (i : Fin 7) : (ofCoeffList ([1, 1] : List (ZMod 7))).eval (α i) = 1 + α i := by
+    simp [ofCoeffList_cons, ofCoeffList_nil]
+  have hdist : hammingDist (fun i => (ofCoeffList ([1, 1] : List (ZMod 7))).eval (α i)) w ≤ 4 := by
+    simp_rw [hev]
+    decide
+  have hagree_p :
+      11 < 4 * #{i : Fin 7 | (ofCoeffList ([1, 1] : List (ZMod 7))).eval (α i) = w i} := by
+    simp_rw [hev]
+    decide
+  have hc_rs : c ∈ Cslib.Code.reedSolomon α 2 := by
+    have hc_eq : c = fun i => (C (1 : ZMod 7) + X).eval (α i) := funext fun i => by simp [c]
+    rw [hc_eq]
+    refine eval_mem_reedSolomon α (p := C (1 : ZMod 7) + X) ?_
+    compute_degree!
+  have hagree : 11 < 4 * #{i : Fin 7 | c i = w i} := by decide
+  have hcdist : hammingDist c w ≤ 4 := by decide
+  have hmem1 := (mem_guruswamiSudanDecodeCoeffs_johnson_iff hfull hα (by decide) he [1, 1]).mpr
+    ⟨htrim, by decide, hdist⟩
+  have hmem2 := (mem_guruswamiSudanDecodeCoeffs_iff_of_lt hfull hα (by decide) hlt [1, 1]).mpr
+    ⟨htrim, by decide, hagree_p⟩
+  have hc1 : c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 :=
+    mem_guruswamiSudanDecodeEval_johnson_of_mem_reedSolomon hfull hα (by decide) he hc_rs hcdist
+  have hc2 : c ∈ guruswamiSudanDecodeEval enumF α w 4 2 11 :=
+    mem_guruswamiSudanDecodeEval_of_mem_reedSolomon hfull hα (by decide) hlt hc_rs hagree
+  exact ⟨hmem1, fun _ hcs => guruswamiSudanDecodeCoeffs_spec hcs,
+    length_guruswamiSudanDecodeCoeffs_mul_le hnodup α w 4 2 11,
+    toFinset_map_guruswamiSudanDecodeCoeffs_eq_guruswamiSudan (w := w) hfull hα (by decide),
+    hc1, hmem2, hc2⟩
+
+example :
+    let enumF : List (ZMod 5) := [0, 1, 2, 3, 4]
+    let α : Fin 5 → ZMod 5 := fun i => (i.val : ZMod 5)
+    let w : Fin 5 → ZMod 5 := fun _ => 0
+    (∀ cs ∈ sudanDecodeCoeffs enumF α w 0 2, cs = [] ∧ 2 < #{i : Fin 5 | w i = 0}) ∧
+      guruswamiSudanDecodeCoeffs enumF α w 0 2 0 = [] := by
+  intro enumF α w
+  have hnodup : enumF.Nodup := by decide
+  constructor
+  · intro cs hcs
+    have hs := sudanDecodeCoeffs_spec hcs
+    have hnil : cs = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hs.2.1)
+    subst hnil
+    simp only [ofCoeffList_nil, Polynomial.eval_zero] at hs
+    refine ⟨rfl, ?_⟩
+    simpa [eq_comm] using hs.2.2.2
+  · have hlen := length_guruswamiSudanDecodeCoeffs_mul_le hnodup α w 0 2 0
+    exact List.eq_nil_of_length_eq_zero (by simpa using hlen)
+
+end SudanComputeTests
 
 end CslibFrontierTests.Foundations.Data.Code.RothRuckenstein
