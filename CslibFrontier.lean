@@ -8598,6 +8598,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Foundations.Analysis.ENNRealFraction
 public import CslibFrontier.MachineLearning.Replicable.MoserTardos
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWENonuniform
+public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Concrete
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyPublicPorts
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing.Coefficients
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.ToCsr

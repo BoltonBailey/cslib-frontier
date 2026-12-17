@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Tree
 public import CslibFrontier.Init
 
 import CslibFrontier.Probability.PMF.Subsingleton
+import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -32,9 +33,10 @@ for both capacity-`Z` Path ORAM (`pathORAMStep`, `oramRun (some Z)`) and infinit
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.oramStep`, `pathORAMStep`, `oramRun`: deterministic step
   and multi-step execution parameterized by fresh leaf choices.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.initInfState`: initial infinite-bucket tree placement.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.PosMapTraceResult`, `posMapTrace`: pure position-map leaf
-  trace, exported together with `oramRun_correct`, `oramRun_posMap_eq_posMapTrace`, and
-  `posMapTrace_pmf_eq` for the downstream infinite-bucket MGF analysis.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.PosMapTraceResult`, `posMapTrace`,
+  `AdaptiveAddrSchedule`, `AdaptiveAddrSchedule.tail`, `adaptivePosMapTrace`: pure non-adaptive
+  and adaptive position-map leaf traces, exported together with `oramRun_correct`,
+  `oramRun_posMap_eq_posMapTrace`, `posMapTrace_pmf_eq`, and `adaptivePosMapTrace_pmf_eq`.
 
 ## Main results
 
@@ -42,10 +44,17 @@ for both capacity-`Z` Path ORAM (`pathORAMStep`, `oramRun (some Z)`) and infinit
   returns the current logical value and preserves `PathORAMInvariant`.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_correct`: multi-step functional correctness
   against sequential memory evaluation `evalMem`.
-* `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_accessPattern_oblivious`: under a uniform
-  initial position map and independent uniform fresh leaves, the `q`-step physical leaf-index
-  access sequence is distributed as `uniformOfFintype (Fin q → Fin (2 ^ L))`, independent of
-  `ops` (`arXiv:1202.5150v3` §3.6, p. 8).
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAMInvariant_stash_length_ge`: structural capacity
+  lower bound `N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1)` under `PathORAMInvariant`.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.adaptivePosMapTrace_pmf_eq`: original generalization of
+  `posMapTrace_pmf_eq` showing that under a uniform initial position map and independent uniform
+  fresh leaves, the joint law of `(accesses, finalPosMap)` produced by the pure position-map trace
+  `adaptivePosMapTrace` is independent uniform across any deterministic adaptive address schedule
+  `AdaptiveAddrSchedule`.
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.pathORAM_accessPattern_oblivious`: under a uniform initial
+  position map and independent uniform fresh leaves, non-adaptive `q`-step physical leaf-index
+  access sequences of `pathORAMRunDist` are distributed as `uniformOfFintype (Fin q → Fin (2 ^ L))`
+  (`arXiv:1202.5150v3` §3.6, p. 8).
 
 ## Scope
 
@@ -76,7 +85,8 @@ public section
 namespace Cslib.Crypto.Protocols.ORAM.PathORAM
 
 open scoped BigOperators
-open Cslib.Probability.PMF (uniformOfFintype eq_of_subsingleton)
+open Cslib.Probability.PMF
+  (uniformOfFintype eq_of_subsingleton uniformOfFintype_fin_succ)
 
 /-! ### Protocol Records and Operations -/
 
@@ -256,6 +266,40 @@ structure ORAMInvariant {L N : ℕ} {Val : Type*}
     let rest := posMapTrace (fun i => addrs i.succ)
       (Function.update pm (addrs 0) (fresh 0)) (fun i => fresh i.succ)
     ⟨Fin.cons (pm (addrs 0)) rest.accesses, rest.finalPosMap⟩
+
+/-- Deterministic adaptive `q`-step logical-address schedule: step `k` chooses the next block
+address in `Fin N` as an arbitrary function of the `k` previously accessed leaves
+`Fin k.val → Fin (2 ^ L)`. -/
+abbrev AdaptiveAddrSchedule (L N q : ℕ) :=
+  (k : Fin q) → (Fin k.val → Fin (2 ^ L)) → Fin N
+
+/-- Residual `q`-step adaptive address schedule obtained after observing the first leaf `p₀`. -/
+@[expose] def AdaptiveAddrSchedule.tail {L N q : ℕ}
+    (sched : AdaptiveAddrSchedule L N (q + 1)) (p₀ : Fin (2 ^ L)) :
+    AdaptiveAddrSchedule L N q :=
+  fun j ps => sched j.succ (Fin.cons p₀ ps)
+
+/-- Deterministic adaptive position-map trace recording accessed leaves and final position map when
+each step's logical address depends arbitrarily on prior leaf accesses. -/
+@[expose] def adaptivePosMapTrace {L N : ℕ} :
+    ∀ {q : ℕ}, AdaptiveAddrSchedule L N q → (Fin N → Fin (2 ^ L)) → (Fin q → Fin (2 ^ L)) →
+      PosMapTraceResult L N q
+  | 0, _, pm, _ => ⟨Fin.elim0, pm⟩
+  | _ + 1, sched, pm, fresh =>
+    let a₀ := sched 0 Fin.elim0
+    let p₀ := pm a₀
+    let rest := adaptivePosMapTrace (sched.tail p₀) (Function.update pm a₀ (fresh 0))
+      (fun i => fresh i.succ)
+    ⟨Fin.cons p₀ rest.accesses, rest.finalPosMap⟩
+
+private lemma posMapTrace_eq_adaptivePosMapTrace {L N : ℕ} :
+    ∀ {q : ℕ} (addrs : Fin q → Fin N) (pm : Fin N → Fin (2 ^ L)) (fresh : Fin q → Fin (2 ^ L)),
+      posMapTrace addrs pm fresh = adaptivePosMapTrace (fun k _ => addrs k) pm fresh
+  | 0, _, _, _ => rfl
+  | _ + 1, addrs, pm, fresh => by
+    simp only [posMapTrace, adaptivePosMapTrace]
+    rw [posMapTrace_eq_adaptivePosMapTrace (fun i => addrs i.succ)]
+    rfl
 
 /-! ### List and Count Helpers -/
 
@@ -800,6 +844,25 @@ theorem pathORAM_correct {L N Z q : ℕ} {Val : Type*} [Inhabited Val]
   let ⟨houts, hinvF, _⟩ := oramRun_correct hinv ops fresh
   ⟨houts, hinvF⟩
 
+/-- **Structural capacity invariant**: under `PathORAMInvariant Z mem st`, all `N` logical blocks
+are partitioned between `st.stash` and the `2 ^ (L + 1) - 1` capacity-`Z` tree buckets, forcing
+`N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1)`. -/
+theorem pathORAMInvariant_stash_length_ge {L N Z : ℕ} {Val : Type*} {mem : Fin N → Val}
+    {st : PathORAMState L N Val} (hinv : PathORAMInvariant Z mem st) :
+    N ≤ st.stash.length + Z * (2 ^ (L + 1) - 1) := by
+  have hsum_eq : st.stash.length + ∑ v : PathNode L, (st.tree v).length = N := by
+    rw [length_eq_sum_countP]
+    simp_rw [length_eq_sum_countP]
+    rw [Finset.sum_comm, ← Finset.sum_add_distrib]
+    simp_rw [hinv.count_eq_one]
+    simp
+  have htree_le : ∑ v : PathNode L, (st.tree v).length ≤ Z * (2 ^ (L + 1) - 1) := by
+    calc ∑ v : PathNode L, (st.tree v).length
+        ≤ ∑ _ : PathNode L, Z := Finset.sum_le_sum fun v _ => hinv.bucket_le Z rfl v
+      _ = Fintype.card (PathNode L) * Z := by simp
+      _ = Z * (2 ^ (L + 1) - 1) := by rw [card_pathNode, mul_comm]
+  omega
+
 /-- `initInfState pm₀ mem₀` satisfies the infinite-bucket invariant `ORAMInvariant none mem₀`. -/
 theorem initInfState_invariant {L N : ℕ} {Val : Type*}
     (pm₀ : Fin N → Fin (2 ^ L)) (mem₀ : Fin N → Val) :
@@ -870,6 +933,71 @@ private def stepPosMapEquiv (L N : ℕ) (a : Fin N) :
   left_inv p := Prod.ext (funext fun x => by by_cases hx : x = a <;> simp [hx]) (by simp)
   right_inv q := Prod.ext (by simp) (funext fun x => by by_cases hx : x = a <;> simp [hx])
 
+/-- Under a uniform initial position map and independent uniform fresh leaves, the joint law of
+`adaptivePosMapTrace sched pm₀ fresh` is independent uniform leaf accesses paired with a uniform
+final position map, generalizing non-adaptive `posMapTrace` to arbitrary deterministic adaptive
+address schedules. -/
+theorem adaptivePosMapTrace_pmf_eq {L N q : ℕ} (sched : AdaptiveAddrSchedule L N q) :
+    (do
+      let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))
+      let fresh ← uniformOfFintype (Fin q → Fin (2 ^ L))
+      pure (adaptivePosMapTrace sched pm₀ fresh)) =
+    (do
+      let ps ← uniformOfFintype (Fin q → Fin (2 ^ L))
+      let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
+      pure (PosMapTraceResult.mk ps pm)) := by
+  induction q with
+  | zero =>
+    have h0 : uniformOfFintype (Fin 0 → Fin (2 ^ L)) = PMF.pure Fin.elim0 :=
+      eq_of_subsingleton _ _
+    simp only [adaptivePosMapTrace, h0, PMF.pure_bind, Bind.bind, Pure.pure]
+  | succ q ih =>
+    calc (do
+            let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))
+            let fresh ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
+            pure (adaptivePosMapTrace sched pm₀ fresh))
+        = (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
+            (uniformOfFintype (Fin (2 ^ L))).bind fun f₀ =>
+              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
+                let a₀ := sched 0 Fin.elim0
+                let r := adaptivePosMapTrace (sched.tail (pm₀ a₀))
+                  (Function.update pm₀ a₀ f₀) vr
+                PosMapTraceResult.mk (Fin.cons (pm₀ a₀) r.accesses) r.finalPosMap := by
+          congr 1
+          funext pm₀
+          change (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind _ = _
+          rw [uniformOfFintype_fin_succ, PMF.bind_bind]
+          simp_rw [PMF.bind_map]
+          simp only [Function.comp_def, Fin.cons_zero, Fin.cons_succ, adaptivePosMapTrace]
+          rfl
+      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p₀ =>
+            (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₁ =>
+              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
+                let r := adaptivePosMapTrace (sched.tail p₀) pm₁ vr
+                PosMapTraceResult.mk (Fin.cons p₀ r.accesses) r.finalPosMap := by
+          relabel_uniform (stepPosMapEquiv L N (sched 0 Fin.elim0))
+      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p₀ =>
+            (uniformOfFintype (Fin q → Fin (2 ^ L))).bind fun ps =>
+              (uniformOfFintype (Fin N → Fin (2 ^ L))).map fun pm =>
+                PosMapTraceResult.mk (Fin.cons p₀ ps) pm := by
+          congr 1
+          funext p₀
+          have ih' := congrArg
+            (PMF.map fun r : PosMapTraceResult L N q =>
+              PosMapTraceResult.mk (Fin.cons p₀ r.accesses) r.finalPosMap)
+            (ih (sched.tail p₀))
+          simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using ih'
+      _ = (do
+            let ps ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
+            let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
+            pure (PosMapTraceResult.mk ps pm)) := by
+          symm
+          change (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind _ = _
+          rw [uniformOfFintype_fin_succ, PMF.bind_bind]
+          simp_rw [PMF.bind_map]
+          simp only [Function.comp_def]
+          rfl
+
 /-- Under a uniform initial position map and uniform fresh leaves, the joint law of the `q`-step
 access trace and final position map is independent and uniform. -/
 theorem posMapTrace_pmf_eq {L N q : ℕ} (addrs : Fin q → Fin N) :
@@ -881,59 +1009,8 @@ theorem posMapTrace_pmf_eq {L N q : ℕ} (addrs : Fin q → Fin N) :
       let ps ← uniformOfFintype (Fin q → Fin (2 ^ L))
       let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
       pure (PosMapTraceResult.mk ps pm)) := by
-  induction q with
-  | zero =>
-    have h0 : uniformOfFintype (Fin 0 → Fin (2 ^ L)) = PMF.pure Fin.elim0 :=
-      eq_of_subsingleton _ _
-    simp only [posMapTrace, h0, PMF.pure_bind, Bind.bind, Pure.pure]
-  | succ q ih =>
-    have hsplit : ∀ {β : Type} (g : (Fin (q + 1) → Fin (2 ^ L)) → PMF β),
-        (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind g =
-          (uniformOfFintype (Fin (2 ^ L))).bind fun v0 =>
-            (uniformOfFintype (Fin q → Fin (2 ^ L))).bind fun vr =>
-              g (Fin.cons v0 vr) := fun g => by
-      relabel_uniform (Fin.consEquiv (fun _ : Fin (q + 1) => Fin (2 ^ L))).symm
-      exact congrArg g
-        ((Fin.consEquiv (fun _ : Fin (q + 1) => Fin (2 ^ L))).apply_symm_apply _).symm
-    calc (do
-            let pm₀ ← uniformOfFintype (Fin N → Fin (2 ^ L))
-            let fresh ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
-            pure (posMapTrace addrs pm₀ fresh))
-        = (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₀ =>
-            (uniformOfFintype (Fin (2 ^ L))).bind fun f0 =>
-              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
-                let r := posMapTrace (fun i => addrs i.succ)
-                  (Function.update pm₀ (addrs 0) f0) vr
-                PosMapTraceResult.mk (Fin.cons (pm₀ (addrs 0)) r.accesses) r.finalPosMap := by
-          congr 1
-          funext pm₀
-          change (uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))).bind _ = _
-          rw [hsplit]
-          simp only [PMF.map, Function.comp_def, Fin.cons_zero, Fin.cons_succ, posMapTrace]
-          rfl
-      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p0 =>
-            (uniformOfFintype (Fin N → Fin (2 ^ L))).bind fun pm₁ =>
-              (uniformOfFintype (Fin q → Fin (2 ^ L))).map fun vr =>
-                let r := posMapTrace (fun i => addrs i.succ) pm₁ vr
-                PosMapTraceResult.mk (Fin.cons p0 r.accesses) r.finalPosMap := by
-          relabel_uniform (stepPosMapEquiv L N (addrs 0))
-      _ = (uniformOfFintype (Fin (2 ^ L))).bind fun p0 =>
-            (uniformOfFintype (Fin q → Fin (2 ^ L))).bind fun ps =>
-              (uniformOfFintype (Fin N → Fin (2 ^ L))).map fun pm =>
-                PosMapTraceResult.mk (Fin.cons p0 ps) pm := by
-          congr 1
-          funext p0
-          have ih' := congrArg
-            (PMF.map fun r : PosMapTraceResult L N q =>
-              PosMapTraceResult.mk (Fin.cons p0 r.accesses) r.finalPosMap)
-            (ih (fun i => addrs i.succ))
-          simpa [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using ih'
-      _ = (do
-            let ps ← uniformOfFintype (Fin (q + 1) → Fin (2 ^ L))
-            let pm ← uniformOfFintype (Fin N → Fin (2 ^ L))
-            pure (PosMapTraceResult.mk ps pm)) := by
-          symm
-          exact hsplit _
+  simp only [posMapTrace_eq_adaptivePosMapTrace]
+  exact adaptivePosMapTrace_pmf_eq (fun k _ => addrs k)
 
 /-- **Access-pattern leaf-index uniformity** (`arXiv:1202.5150v3` §3.6, p. 8): starting from a
 uniform initial `posMap` and drawing independent uniform fresh leaves at each step, the `q`-step

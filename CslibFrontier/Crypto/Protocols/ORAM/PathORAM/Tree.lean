@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Fin
 
+import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Ring.GeomSum
+
 /-!
 # Binary Tree Model for Path ORAM
 
@@ -33,6 +36,11 @@ subtrees (`RootSubtree L`).
   root node, shared by `RootSubtree` and bottom-up overflow inductions.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.PathNode.ind`: bottom-up induction principle on
   `PathNode L` (leaves `v.level.val = L`, internal nodes `v.level.val < L`).
+
+## Main results
+
+* `Cslib.Crypto.Protocols.ORAM.PathORAM.card_pathNode`: exact node count `2 ^ (L + 1) - 1` of
+  `PathNode L`.
 
 ## References
 
@@ -453,5 +461,13 @@ theorem RootSubtree.mem_of_isAncestor {L : ℕ} (T : RootSubtree L) {u v : PathN
 /-- Every rooted subtree contains the root node. -/
 theorem RootSubtree.root_mem {L : ℕ} (T : RootSubtree L) : rootNode L ∈ T.nodes :=
   T.subtreeClosed.mem_root T.nonempty
+
+/-- Exact node count of the depth-`L` full binary tree: `2 ^ (L + 1) - 1`. -/
+theorem card_pathNode (L : ℕ) : Fintype.card (PathNode L) = 2 ^ (L + 1) - 1 := by
+  let e : PathNode L ≃ Σ ℓ : Fin (L + 1), Fin (2 ^ ℓ.val) :=
+    ⟨fun v => ⟨v.level, v.index⟩, fun x => ⟨x.1, x.2⟩, fun _ => rfl, fun _ => rfl⟩
+  rw [Fintype.card_congr e, Fintype.card_sigma]
+  simp only [Fintype.card_fin, Fin.sum_univ_eq_sum_range]
+  simpa [Nat.div_one] using Nat.geomSum_eq (by decide : 2 ≤ 2) (L + 1)
 
 end Cslib.Crypto.Protocols.ORAM.PathORAM
