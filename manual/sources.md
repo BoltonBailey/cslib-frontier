@@ -647,6 +647,15 @@ An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib
 §6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated as `Nat.Partition.AndrewsConjecture` and proved as `Nat.Partition.andrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean); the paper gives no proof, and the library's proof is original.
 [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) proves eq. (3.6) from the definition of basis partitions in [nolansavagewilf1998](#nolansavagewilf1998) as `Nat.Partition.hasSum_basisPartitions`.
 
+<a id="andrewsaskeyroy1999"></a>
+## andrewsaskeyroy1999
+
+George E. Andrews, Richard Askey, and Ranjan Roy.
+*Special Functions.*
+Encyclopedia of Mathematics and its Applications 71, Cambridge University Press, 1999 (bibliography key `AndrewsAskeyRoy1999`, ISBN 978-0-521-62321-6).
+For [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean), only bibliographic metadata (`references.bib`) was inspected locally and no internal theorem or page locators are claimed yet (tracked in #17961).
+Cited in [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean) for the classical algebraic theory of Gegenbauer (ultraspherical) polynomials (`gegenbauer`, derivative and differential identities, Christoffel–Darboux formulas, and Jacobi matrices).
+
 <a id="andrewswigderson2024"></a>
 ## andrewswigderson2024
 
@@ -11571,6 +11580,14 @@ Tibor Szabó and Emo Welzl.
 "Unique Sink Orientations of Cubes."
 *Proceedings of the 42nd IEEE Symposium on Foundations of Computer Science (FOCS 2001)*, 547–555, 2001 (bibliography key `SzaboWelzl2001`). https://doi.org/10.1109/SFCS.2001.959931 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique sink orientations of the `n`-cube (the module proves the reflected-Gray complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
+
+<a id="szego1975"></a>
+## szego1975
+
+Gábor Szegő.
+*Orthogonal Polynomials.* 4th edition, American Mathematical Society Colloquium Publications 23, American Mathematical Society, 1975 (bibliography key `Szego1975`, ISBN 978-0-8218-1023-1).
+For [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean), only bibliographic metadata (`references.bib`) was inspected locally and no internal theorem or page locators are claimed yet (tracked in #17961).
+Cited in [Gegenbauer.lean](../CslibFrontier/Foundations/Data/Polynomial/Gegenbauer.lean) as background on ultraspherical polynomials, Christoffel–Darboux identities, and Jacobi matrices, and separately in [MarkovKreinHermiteSandwich.lean](../CslibFrontier/Foundations/Probability/Gaussian/MarkovKreinHermiteSandwich.lean) (`§3.3`, `§3.41`).
 
 <a id="szekely1997"></a>
 ## szekely1997

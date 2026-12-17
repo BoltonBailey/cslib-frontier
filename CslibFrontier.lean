@@ -11351,6 +11351,7 @@ public import CslibFrontier.Computability.Pebbling.Words
 public import CslibFrontier.Foundations.Computability.ComputablePred
 public import CslibFrontier.Computability.Circuit.Erase
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ThreePathRestriction
+public import CslibFrontier.Foundations.Data.Polynomial.Gegenbauer
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.LowDegree.Chains
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
@@ -17082,6 +17083,7 @@ public import CslibFrontier.MachineLearning.Kernel.Representer
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.RelativeMean
 public import CslibFrontier.Foundations.GroupTheory.SL2F4Gowers
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DisjMod2RankSeparation
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Tridiagonal
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
 public import CslibFrontier.Crypto.Computational.MerkleHellman
 public import CslibFrontier.Crypto.Computational.Paillier.Malleability
