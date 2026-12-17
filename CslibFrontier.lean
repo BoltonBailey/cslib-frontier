@@ -2951,6 +2951,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck
 public import CslibFrontier.Algorithms.WordRAM.PPZ.Round
 public import CslibFrontier.Algorithms.ThreeSum.ThreeSets
 public import CslibFrontier.Computability.Complexity.Classes.QPH
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Concrete
 public import CslibFrontier.DataStructure.HashFamily.Memory
 public import CslibFrontier.Computability.Complexity.Problems.RationalIntegerProgramming
 public import CslibFrontier.Computability.Circuit.SlpStep
@@ -10267,6 +10268,7 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Computability.Complexity.ProofSystem.Razborov
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sigma
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepCounter
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Factor
 public import CslibFrontier.MachineLearning.PACLearning.EpsilonNet
 public import CslibFrontier.Logics.FirstOrder.Ordered.TransitiveClosure
 public import CslibFrontier.MachineLearning.LossMinimization.Squared
@@ -12475,6 +12477,7 @@ public import CslibFrontier.Computability.Distributed.DijkstraScholten.Correctne
 public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Parallel
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierSelfImprovement
+public import CslibFrontier.Computability.Probabilistic.ControlTime.PolyBudget
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.Configurations
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.CDFInvariance

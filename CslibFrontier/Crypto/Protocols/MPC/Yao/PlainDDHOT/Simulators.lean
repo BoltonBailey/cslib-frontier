@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Encoding
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Security
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
@@ -960,5 +961,173 @@ theorem isPPT_kdfDDHProbSim_evaluator {Fn Λ : Type} {Gs : Scheme Fn}
   simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
 
 end Evaluator
+
+namespace Simulators.Internal
+
+open Turing.MultiTapeTM
+
+variable {Fn : Type} {Gs : Scheme Fn}
+
+/-- Closed default simulator family for `Yao.protocol` equal to `garblerSim` at `{0}`. -/
+@[expose] noncomputable def garblerT₁ (c : ℕ → Params Gs) (n : ℕ) (I : Finset (Fin 2)) :
+    CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I :=
+  if h : I = {0} then h ▸ garblerSim Gs n (c n)
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, x₀ => garblerView (c n) x₀ [] []
+    | 1, x₁ => evaluatorView (c n) x₁ ⟨[], [], []⟩ fun _ => []
+
+/-- Closed default simulator family for `maskedOT` equal to `maskedOTSenderSim` at `{0}`. -/
+@[expose] noncomputable def garblerSm (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J :=
+  if h : J = {0} then h ▸ maskedOTSenderSim (F.kdfPadsProb n d)
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, m => maskedOTSenderView m (F.generator d, F.generator d)
+    | 1, σ => maskedOTReceiverView σ (F.generator d) ([], [])
+
+/-- Closed default simulator family for `ddhOTProbProtocol` equal to `F.ddhOTSenderSimProb` at
+`{0}`. -/
+@[expose] noncomputable def garblerS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+  if h : J = {0} then h ▸ F.ddhOTSenderSimProb n d
+  else fun xI _ => pure fun i =>
+    match i.val, xI i with
+    | 0, m => ddhOTSenderViewWith m ⟨[], [], [], [], []⟩ (F.generator d, F.generator d)
+    | 1, σ => ddhOTReceiverViewWith σ [] (F.generator d)
+      ((F.generator d, F.generator d), (F.generator d, F.generator d))
+
+/-- Closed default simulator family for `Yao.protocol` equal to `evaluatorSim` at `{1}`. -/
+@[expose] noncomputable def evaluatorT₁ {Λ : Type} (c : ℕ → Params Gs) (Φ : SideInfo Fn Λ)
+    (S : ℕ → PrvSimulator Λ) (n : ℕ) (I : Finset (Fin 2)) :
+    CoalitionSimulator (schedule (c n)) (Input (c n)) Coins (fun _ => List Bool) I :=
+  if h : I = {1} then h ▸ evaluatorSim Gs Φ S n (c n)
+  else garblerT₁ c n I
+
+/-- Closed default simulator family for `maskedOT` equal to `maskedOTReceiverSim` at `{1}`. -/
+@[expose] noncomputable def evaluatorSm (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J :=
+  if h : J = {1} then
+    h ▸ maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d) (BitString.sampleList (msgLen n))
+  else garblerSm F n d J
+
+/-- Closed default simulator family for `ddhOTProbProtocol` equal to `F.ddhOTReceiverSimProb` at
+`{1}`. -/
+@[expose] noncomputable def evaluatorS₂ (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+  if h : J = {1} then h ▸ F.ddhOTReceiverSimProb n d
+  else garblerS₂ F n d J
+
+/-- Environment-independent second-stage preparation for `Yao.kdfDDHProbEnvToPrvSim`. -/
+noncomputable def kdfDDHProbEnvToPrvSimGuessPrep (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (p : ℕ × KDFDDHProbPrvSimState F × Option PrvView) :
+    ProbComp (ℕ × F.Desc × List Bool × List Bool × List Bool) :=
+  let (n, st, optV) := p
+  let V := optV.getD ⟨[], [], []⟩
+  let x₁ := BitString.ofList (c n).evaluatorLen st.evaluatorInput
+  do
+    let suff ← (evaluatorTransferItems (Gs.inLen (c n).fn) (c n).garblerLen
+      (List.ofFn x₁) V).mapM (evaluatorTransferWords F H msgLen n st.desc)
+    return (n, st.desc, st.envState, encPi encBits (fun _ : ({1} : Finset (Fin 2)) =>
+      encPlainViewWords (evaluatorPlainViewWords (Gs.inLen (c n).fn) (c n).garblerLen
+        (List.ofFn x₁) V suff)), encPi encBits fun _ : Fin 2 => st.output)
+
+/-- Uniform strict-PPT certificate for `kdfDDHProbEnvToPrvSimGuessPrep`. -/
+theorem isPPTOn_kdfDDHProbEnvToPrvSimGuessPrep {encFn : Fn ↪ List Bool}
+    {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    {c : ℕ → Params Gs} (hc : ComputableInPolyTime c encUnary (encParams encFn))
+    (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
+    IsPPTOn (encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView)))
+      (encGuessInputFields (kdfDDHProbEncoding Gs F H c))
+      (kdfDDHProbEnvToPrvSimGuessPrep F H msgLen c) := by
+  let eIn := encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
+  let p₀ := ComputableInPolyTime.fst encUnary
+    (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
+  let pSt := (ComputableInPolyTime.fst (encKDFDDHProbPrvSimState F)
+    (encSilentOption encPrvView)).comp (ComputableInPolyTime.snd encUnary _)
+  have hV : ComputableInPolyTime (fun p : ℕ × KDFDDHProbPrvSimState F × Option PrvView =>
+      p.2.2.getD ⟨[], [], []⟩) eIn encPrvView := by
+    have henc := @encPrvView_mk_polyTime
+    polytime
+  let hk := (encParams_evaluatorLen_polyTime hc hinLen).comp p₀
+  let hx₁ := ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend
+    (encKDFDDHProbPrvSimState_evaluatorInput_polyTime F pSt)
+    ((ComputableInPolyTime.bitsReplicate false).comp hk)) hk
+  let hitems := evaluatorTransferItems_polyTime (hinLen.comp (encParams_fn_polyTime (hc.comp p₀)))
+    (encParams_garblerLen_polyTime (hc.comp p₀)) hx₁ hV
+  let hstep := (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
+    (((p₀.comp (.fst eIn (encProd encBool encBits))).prod
+      (encKDFDDHProbPrvSimState_desc_polyTime F (pSt.comp (.fst _ _)))).prod (.snd _ _))
+  let pFst := ComputableInPolyTime.fst eIn (encList encTransferWords)
+  let pSt' := pSt.comp pFst
+  let hword := evaluatorSimWord_polyTime (hinLen.comp (encParams_fn_polyTime
+    (hc.comp (p₀.comp pFst)))) (encParams_garblerLen_polyTime (hc.comp (p₀.comp pFst)))
+    (hx₁.comp pFst) (hV.comp pFst) (.snd _ _)
+  let hret := (p₀.comp pFst).prod ((encKDFDDHProbPrvSimState_desc_polyTime F pSt').prod
+    ((encKDFDDHProbPrvSimState_envState_polyTime F pSt').prod (hword.prod
+      ((ComputableInPolyTime.pi fun _ : Fin 2 =>
+        encKDFDDHProbPrvSimState_output_polyTime F pSt').encoding_comp))))
+  exact ((hstep.mapMWith (program := fun p => evaluatorTransferWords F H msgLen p.1 p.2.1.desc)
+    hitems).bind_pair hret.isPPTOn).congr fun ⟨n, st, optV⟩ => by
+    simp only [kdfDDHProbEnvToPrvSimGuessPrep, pmf_norm]
+    rw [BitString.ofFn_ofList_eq_take]
+
+/-- Distributional factorization of `(kdfDDHProbEnvToPrvSim ...).guess` through
+`kdfDDHProbEnvToPrvSimGuessPrep` whenever `Z.guess` agrees with `W`. -/
+theorem eval_kdfDDHProbEnvToPrvSim_guess_factor (F : PrimeOrderGroupFamily)
+    (setup : ℕ → ProbComp F.Desc) (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ)
+    (c : ℕ → Params Gs) (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (OTOut (List Bool)) J) (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+      CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (Z : Environment (kdfDDHProbFamily Gs F H c) {1})
+    (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool)
+    (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
+      Z.guess x.secParam x.desc x.state (x.views, x.outputs) = W (x.secParam, x.desc, x.state,
+        (kdfDDHProbEncoding Gs F H c).view.encCoalition x.secParam x.desc {1} x.views,
+        (kdfDDHProbEncoding Gs F H c).output.encAll x.secParam x.desc x.outputs))
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+      (BitString.sampleList (msgLen n)))
+    (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+    (n : ℕ) (st : KDFDDHProbPrvSimState F) (optV : Option PrvView) :
+    ProbComp.eval ((kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n).guess st optV) =
+      ProbComp.eval (kdfDDHProbEnvToPrvSimGuessPrep F H msgLen c (n, (st, optV)) >>= W) := by
+  let V := optV.getD ⟨[], [], []⟩
+  let x₁ := BitString.ofList (c n).evaluatorLen st.evaluatorInput
+  have hexp := eval_expandSimSteps_kdfDDHProb_singleton F H c Sm S₂ n st.desc 1
+    (fun j => Fin.cases (motive := fun i => Input (c n) i) (fun _ => false) (fun _ => x₁) j.val)
+    (singletonView (viewOfPrvView (c n) x₁ V)) (fun t => evaluatorTransferWords F H msgLen n st.desc
+      (x₁ t, (BitString.listRows (Gs.inLen (c n).fn)
+        (V.input.length / Gs.inLen (c n).fn) V.input).getD ((c n).garblerLen + t) []))
+    (fun _ => eval_transferWords_maskedOT_evaluator F H msgLen n st.desc (Sm n st.desc)
+      (S₂ n st.desc) (hSm n st.desc) (hS₂ n st.desc)
+      ((subCoalition_refl _).trans (subCoalition_refl {1})) _ _)
+  rw [mapM_finRange_evaluatorTransferItems (c n) x₁ V
+    (evaluatorTransferWords F H msgLen n st.desc)] at hexp
+  have hbind := congrArg (PMF.bind · fun vw => ProbComp.eval (W (n, st.desc, st.envState, vw,
+    encPi encBits fun _ : Fin 2 => st.output))) hexp.symm
+  rw [show (inputEncoding Gs).rep n (c n) 1 (Fin.cases (motive := fun i => Input (c n) i)
+    (fun _ => false) (fun _ => x₁) 1) = List.ofFn x₁ from rfl] at hbind
+  simp only [kdfDDHProbEnvToPrvSim, kdfDDHProbEnvToPrvSimGuessPrep, composeDistinguisher, pmf_norm,
+    show (1 : Fin 2) ≠ 0 by decide, dite_false, dite_true, List.singleton_append, List.append_nil,
+    evaluatorPlainViewWords] at hbind ⊢
+  refine (congrArg (PMF.bind _) (funext fun _ => congrArg ProbComp.eval ?_)).trans hbind.symm
+  rw [hWeq ⟨n, st.desc, st.envState, _, fun _ => st.output⟩]
+  rfl
+
+end Simulators.Internal
 
 end Cslib.Crypto.Protocols.MPC.Yao

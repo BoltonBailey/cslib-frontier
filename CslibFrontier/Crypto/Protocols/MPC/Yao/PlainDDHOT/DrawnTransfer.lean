@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -521,61 +521,10 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
   guess := by
     let E := kdfDDHProbEncoding Gs F H c
     obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply E)
-    let eIn := encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
-    let p₀ := ComputableInPolyTime.fst encUnary
-      (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
-    let pSt := (ComputableInPolyTime.fst (encKDFDDHProbPrvSimState F)
-      (encSilentOption encPrvView)).comp (ComputableInPolyTime.snd encUnary _)
-    have hV : ComputableInPolyTime (fun p : ℕ × KDFDDHProbPrvSimState F × Option PrvView =>
-        p.2.2.getD ⟨[], [], []⟩) eIn encPrvView := by
-      have := @encPrvView_mk_polyTime
-      polytime
-    let hk := (encParams_evaluatorLen_polyTime hc hinLen).comp p₀
-    let hx₁pt := ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend
-      (encKDFDDHProbPrvSimState_evaluatorInput_polyTime F pSt)
-      ((ComputableInPolyTime.bitsReplicate false).comp hk)) hk
-    let hitems := evaluatorTransferItems_polyTime (hinLen.comp (encParams_fn_polyTime (hc.comp p₀)))
-      (encParams_garblerLen_polyTime (hc.comp p₀)) hx₁pt hV
-    let hstep := (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
-      (((p₀.comp (.fst eIn (encProd encBool encBits))).prod
-        (encKDFDDHProbPrvSimState_desc_polyTime F (pSt.comp (.fst _ _)))).prod (.snd _ _))
-    let pFst := ComputableInPolyTime.fst eIn (encList encTransferWords)
-    let pSt' := pSt.comp pFst
-    let hword := evaluatorSimWord_polyTime (hinLen.comp (encParams_fn_polyTime
-      (hc.comp (p₀.comp pFst)))) (encParams_garblerLen_polyTime (hc.comp (p₀.comp pFst)))
-      (hx₁pt.comp pFst) (hV.comp pFst) (.snd _ _)
-    refine ((hstep.mapMWith (program := fun p => evaluatorTransferWords F H msgLen p.1 p.2.1.desc)
-        hitems).bind_pair (hW.preprocess ((p₀.comp pFst).prod
-        ((encKDFDDHProbPrvSimState_desc_polyTime F pSt').prod
-          ((encKDFDDHProbPrvSimState_envState_polyTime F pSt').prod (hword.prod
-            (encConstFin2_polyTime (encKDFDDHProbPrvSimState_output_polyTime F pSt')))))))).congr
-      fun ⟨n, st, optV⟩ => ?_
-    let V := optV.getD ⟨[], [], []⟩
-    let x₁ := BitString.ofList (c n).evaluatorLen st.evaluatorInput
-    have hx₁ := BitString.ofFn_ofList_eq_take (c n).evaluatorLen st.evaluatorInput
-    have hexp := eval_expandSimSteps_kdfDDHProb_singleton F H c Sm S₂ n st.desc 1
-      (fun j => Fin.cases (motive := fun i => Input (c n) i) (fun _ => false) (fun _ => x₁) j.val)
-      (singletonView (viewOfPrvView (c n) x₁ V))
-      (fun t => evaluatorTransferWords F H msgLen n st.desc
-        (x₁ t, (BitString.listRows (Gs.inLen (c n).fn)
-          (V.input.length / Gs.inLen (c n).fn) V.input).getD ((c n).garblerLen + t) []))
-      (fun _ => eval_transferWords_maskedOT_evaluator F H msgLen n st.desc (Sm n st.desc)
-        (S₂ n st.desc) (hSm n st.desc) (hS₂ n st.desc)
-        ((subCoalition_refl _).trans (subCoalition_refl {1})) _ _)
-    rw [mapM_finRange_evaluatorTransferItems (c n) x₁ V
-      (evaluatorTransferWords F H msgLen n st.desc), hx₁] at hexp
-    have hbind := congrArg (PMF.bind · fun vw =>
-      ProbComp.eval (W (n, st.desc, st.envState, vw, encPi encBits fun _ : Fin 2 => st.output)))
-      hexp.symm
-    rw [show (inputEncoding Gs).rep n (c n) 1
-      (Fin.cases (motive := fun i => Input (c n) i) (fun _ => false) (fun _ => x₁) 1) =
-      List.ofFn x₁ from rfl, hx₁] at hbind
-    simp only [kdfDDHProbEnvToPrvSim, composeDistinguisher, pmf_norm,
-      show (1 : Fin 2) ≠ 0 by decide, dite_false, dite_true, List.singleton_append,
-      List.append_nil, evaluatorPlainViewWords] at hbind ⊢
-    refine hbind.trans (congrArg (PMF.bind _) (funext fun _ => ?_))
-    rw [hWeq ⟨n, st.desc, st.envState, _, fun _ => st.output⟩]
-    rfl
+    exact ((Simulators.Internal.isPPTOn_kdfDDHProbEnvToPrvSimGuessPrep hc hinLen hH
+      hmsgLen).bind_pair (hW.preprocess (.snd _ _))).congr fun ⟨n, st, optV⟩ =>
+      (Simulators.Internal.eval_kdfDDHProbEnvToPrvSim_guess_factor F setup H msgLen c Sm S₂ Z W
+        hWeq hSm hS₂ n st optV).symm
 
 /-! #### Word-level model of `kdfDDHDrawnTransferEnv` -/
 
@@ -1078,7 +1027,7 @@ private theorem drawnPlainGuessInput_polyTime {γ : Type} {enc : γ ↪ List Boo
     (hout : ComputableInPolyTime out enc encBits) :
     ComputableInPolyTime (fun a => drawnPlainGuessInput F (n a) (d a) (envState a) (x₁ a) (msgFn a)
       (msgLabels a) (msgDecInfo a) (coinsWords a) (recvWords a) (out a))
-      enc (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))) := by
+      enc (encGuessInputFields F.ddhOTEncoding) := by
   have := @encMessage_mk_polyTime
   have := @encPlainViewWords_mk_polyTime
   have hvw : ComputableInPolyTime
@@ -1183,8 +1132,7 @@ private theorem drawnTransferFinish_polyTime {γ : Type} {enc : γ ↪ List Bool
     (hlabels : ComputableInPolyTime msgLabels enc (encList encBits))
     (hpref : ComputableInPolyTime pref enc (encList (encProd encTransferWords encBits))) :
     ComputableInPolyTime (fun a => drawnTransferFinish Gs F (n a) (d a) (envState a) (x₁ a) (g a)
-      (msgLabels a) (pref a)) enc
-      (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits)))) := by
+      (msgLabels a) (pref a)) enc (encGuessInputFields F.ddhOTEncoding) := by
   refine drawnPlainGuessInput_polyTime hn hd henv hx₁ (Scheme.encGarbled_fn_polyTime hg) hlabels
     (Scheme.encGarbled_decInfo_polyTime hg) (by realize_ppt) (by realize_ppt) ?_
   exact ComputableInPolyTime.optionGetDWithInput (hdecode.comp
@@ -1235,89 +1183,80 @@ private theorem isPPTOn_sampleCappedIndex :
     IsPPTOn (encProd encUnary encUnary) encUnary (fun p : ℕ × ℕ => sampleCappedIndex p.1 p.2) :=
   (isPPTOn_sampleBinaryNat.preprocess (by polytime)).map_with (by polytime)
 
-/-- Two-stage `F.MaskedOTDDHProbRoundEnv` realization of `Yao.kdfDDHDrawnTransferEnv`,
-parameterized by the factored guessing program `W` of `Z.guess`. -/
-private noncomputable def kdfDDHDrawnTransferRoundEnv (F : PrimeOrderGroupFamily)
-    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
-    (Z : Environment (kdfDDHProbFamily Gs F H c) {1}) (L : ℕ → ℕ)
-    (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool) :
-    F.MaskedOTDDHProbRoundEnv where
-  choose n d := do
-    let idx ← sampleCappedIndex (c n).evaluatorLen (L n)
-    let (inp, envState) : (Fin 2 → List Bool) × List Bool ←
-      (fun ch => ((fun i : Fin 2 =>
-        (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
-        ch.state)) <$> Z.choose n d
-    let gCoins ← BitString.sampleList (Gs.coins n (c n).fn)
-    let g := Gs.gb n (c n).fn gCoins
-    let (msgLabels, offers) :=
-      drawnTransferOffers g (Gs.inLen (c n).fn) (c n).garblerLen (c n).evaluatorLen (inp 0) (inp 1)
-    let pref ← (offers.take idx).mapM (realTransferWords F H n d)
-    if idx < (c n).evaluatorLen then
-      return Sum.inr (drawnTransferPause envState (inp 1) g msgLabels offers pref idx)
-    else
-      Sum.inl <$> W (drawnTransferFinish Gs F n d envState (inp 1) g msgLabels pref)
-  guess n d stWord r := do
-    let st := kdfDDHTransferStateDecoder.decode stWord
-    let suff ← st.laterItems.mapM (evaluatorTransferWords F H msgLen n d)
-    let w := drawnChallengeTransferWords
-      (F.maskedOTDDHProbReceiverViewWords encBits d (r.1 ⟨1, Finset.mem_singleton_self 1⟩))
-    let midOut : List Bool := r.2 1
-    let allCoins := st.earlierCoins ++ w.1 :: suff.map Prod.fst
-    let allReceived := st.earlierReceived ++ w.2 ++ (suff.map Prod.snd).flatten
-    let allOutputs := st.earlierOutputs ++ midOut :: st.laterItems.map Prod.snd
-    let y := (Gs.decode st.msgDecInfo (Gs.evalGarbled st.msgFn
-      (st.msgLabels ++ allOutputs).flatten)).getD []
-    W (drawnPlainGuessInput F n d st.envState st.evaluatorInput st.msgFn st.msgLabels st.msgDecInfo
-      allCoins allReceived y)
+namespace DrawnTransfer.Internal
 
-/-- The choosing stage of `kdfDDHDrawnTransferRoundEnv` is uniform strict PPT on `(1ⁿ, d)`. -/
-private theorem isPPT_kdfDDHDrawnTransferRoundEnv_choose {encFn : Fn ↪ List Bool}
-    {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
-    {c : ℕ → Params Gs} {Z : Environment (kdfDDHProbFamily Gs F H c) {1}} {L : ℕ → ℕ}
-    {W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool}
-    (hc : ComputableInPolyTime c encUnary (encParams encFn))
+/-- Environment-independent choosing-stage prefix for `kdfDDHDrawnTransferEnv`: returns
+`.inl fin` when `idx ≥ (c n).evaluatorLen` and `.inr ch` when a transfer round is paused. -/
+noncomputable def drawnTransferChallengeStep (Gs : Scheme Fn)
+    (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
+    (L : ℕ → ℕ) (n : ℕ) (d : F.Desc) (inp : Fin 2 → List Bool) (envState : List Bool) :
+    ProbComp ((ℕ × F.Desc × List Bool × List Bool × List Bool) ⊕ MaskedOTChallengeChoice) := do
+  let idx ← sampleCappedIndex (c n).evaluatorLen (L n)
+  let gCoins ← BitString.sampleList (Gs.coins n (c n).fn)
+  let g := Gs.gb n (c n).fn gCoins
+  let (msgLabels, offers) :=
+    drawnTransferOffers g (Gs.inLen (c n).fn) (c n).garblerLen (c n).evaluatorLen (inp 0) (inp 1)
+  let pref ← (offers.take idx).mapM (realTransferWords F H n d)
+  if idx < (c n).evaluatorLen then
+    return Sum.inr (drawnTransferPause envState (inp 1) g msgLabels offers pref idx)
+  else
+    return Sum.inl (drawnTransferFinish Gs F n d envState (inp 1) g msgLabels pref)
+
+/-- Any paused challenge produced by `drawnTransferChallengeStep` corrupts only `{1}`. -/
+theorem mem_support_drawnTransferChallengeStep_inr {Gs : Scheme Fn} {F : PrimeOrderGroupFamily}
+    {H : F.Desc × List Bool → List Bool} {c : ℕ → Params Gs} {L : ℕ → ℕ} {n : ℕ} {d : F.Desc}
+    {inp : Fin 2 → List Bool} {envState : List Bool} {ch : MaskedOTChallengeChoice}
+    (hmem : Sum.inr ch ∈
+      (ProbComp.eval (drawnTransferChallengeStep Gs F H c L n d inp envState)).support) :
+    ch.corruptSender = false ∧ ch.corruptReceiver = true := by
+  simp only [drawnTransferChallengeStep, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+  rcases hmem with ⟨idx, _, gCoins, _, pref, _, hres⟩
+  by_cases hlt : idx < (c n).evaluatorLen
+  · simp only [hlt, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+    obtain rfl := Sum.inr.inj hres.symm
+    exact ⟨rfl, rfl⟩
+  · simp only [hlt, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff, reduceCtorEq] at hres
+
+/-- Uniform strict-PPT certificate for `drawnTransferChallengeStep`. -/
+theorem isPPTOn_drawnTransferChallengeStep {encFn : Fn ↪ List Bool}
+    {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {c : ℕ → Params Gs}
+    {L : ℕ → ℕ} (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
     (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
       (encProd encUnary encFn) encUnary)
     (hgb : ComputableInPolyTime (fun (k, f, coins) => Gs.gb k f coins)
-      (encProd encUnary (encProd encFn encBits)) Scheme.encGarbled)
+      (encPlainYaoGarbleInput encFn) Scheme.encGarbled)
     (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
       (encProd encBits encBits) encBits)
     (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
       (encProd encBits encBits) (encSilentOption encBits))
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
-    (hL : ComputableInPolyTime L encUnary encUnary)
-    (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c))
-    (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
-      encBool W) :
-    IsPPTOn (encProd encUnary F.encDesc) (encSum encBool encMaskedOTChallengeChoice)
-      (fun p => (kdfDDHDrawnTransferRoundEnv F H msgLen c Z L W).choose p.1 p.2) := by
-  have hchoose {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {d : γ → F.Desc}
-      (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :=
-    isPPTOn_kdfDDHProb_choose hZ hn hd
-  clear hZ
+    (hL : ComputableInPolyTime L encUnary encUnary) :
+    IsPPTOn
+      (encProd (encProd encUnary F.encDesc) (encProd (encPi (Index := Fin 2) encBits) encBits))
+      (encSum (encGuessInputFields (kdfDDHProbEncoding Gs F H c)) encMaskedOTChallengeChoice)
+      (fun p => drawnTransferChallengeStep Gs F H c L p.1.1 p.1.2 p.2.1 p.2.2) := by
+  let encIn :=
+    encProd (encProd encUnary F.encDesc) (encProd (encPi (Index := Fin 2) encBits) encBits)
   have hk {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
       (hn : ComputableInPolyTime n enc encUnary) :=
     encParams_evaluatorLen_polyTime (hc.comp hn) hinLen
   have hdraw {γ : Type} {enc : γ ↪ List Bool} {k width : γ → ℕ}
-      (hk' : ComputableInPolyTime k enc encUnary) (hw : ComputableInPolyTime width enc encUnary) :=
+      (hk' : ComputableInPolyTime k enc encUnary)
+      (hw : ComputableInPolyTime width enc encUnary) :=
     isPPTOn_sampleCappedIndex.preprocess (hk'.prod hw)
-  have hpre : IsPPTOn (encProd encUnary F.encDesc) (encDrawnTransferPre F) (fun (n, d) => do
-      let idx ← sampleCappedIndex (c n).evaluatorLen (L n)
-      let (inp, envState) : (Fin 2 → List Bool) × List Bool ←
-        (fun ch => ((fun i : Fin 2 =>
-          (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
-          ch.state)) <$> Z.choose n d
-      let gCoins ← BitString.sampleList (Gs.coins n (c n).fn)
-      let g := Gs.gb n (c n).fn gCoins
-      return ⟨n, d, idx, envState, inp 1, g,
-        drawnTransferOffers g (Gs.inLen (c n).fn) (c n).garblerLen (c n).evaluatorLen
-          (inp 0) (inp 1)⟩) := by
+  have hpre : IsPPTOn encIn (encDrawnTransferPre F) (fun p => do
+      let idx ← sampleCappedIndex (c p.1.1).evaluatorLen (L p.1.1)
+      let gCoins ← BitString.sampleList (Gs.coins p.1.1 (c p.1.1).fn)
+      let g := Gs.gb p.1.1 (c p.1.1).fn gCoins
+      return ⟨p.1.1, p.1.2, idx, p.2.2, p.2.1 1, g,
+        drawnTransferOffers g (Gs.inLen (c p.1.1).fn) (c p.1.1).garblerLen
+          (c p.1.1).evaluatorLen (p.2.1 0) (p.2.1 1)⟩) := by
     have hmo {γ : Type} {enc : γ ↪ List Bool} {g : γ → Scheme.Garbled} {n : γ → ℕ}
         {x₀ x₁ : γ → List Bool} (hg : ComputableInPolyTime g enc Scheme.encGarbled)
         (hn : ComputableInPolyTime n enc encUnary)
-        (hx₀ : ComputableInPolyTime x₀ enc encBits) (hx₁ : ComputableInPolyTime x₁ enc encBits) :=
+        (hx₀ : ComputableInPolyTime x₀ enc encBits)
+        (hx₁ : ComputableInPolyTime x₁ enc encBits) :=
       drawnTransferOffers_polyTime hg (hinLen.comp (encParams_fn_polyTime (hc.comp hn)))
         (encParams_garblerLen_polyTime (hc.comp hn)) (hk hn) hx₀ hx₁
     have := @encDrawnTransferPre_mk_polyTime
@@ -1338,75 +1277,88 @@ private theorem isPPT_kdfDDHDrawnTransferRoundEnv_choose {encFn : Fn ↪ List Bo
   let hcond := ComputableInPolyTime.binary_lt'
     (ComputableInPolyTime.unary_to_binary.comp (encDrawnTransferPre_idx_polyTime F pS))
     (ComputableInPolyTime.unary_to_binary.comp (hk (encDrawnTransferPre_secParam_polyTime F pS)))
-  let hpaused := (ComputableInPolyTime.sumInr encBool encMaskedOTChallengeChoice).comp
+  let encT := encGuessInputFields (kdfDDHProbEncoding Gs F H c)
+  let hpaused := (ComputableInPolyTime.sumInr encT encMaskedOTChallengeChoice).comp
     (drawnTransferPause_polyTime (encDrawnTransferPre_envState_polyTime F pS)
       (encDrawnTransferPre_evaluatorInput_polyTime F pS) (encDrawnTransferPre_garbled_polyTime F pS)
       ((ComputableInPolyTime.fst _ _).comp hmo) ((ComputableInPolyTime.snd _ _).comp hmo) pP
       (encDrawnTransferPre_idx_polyTime F pS))
-  let hfinished := (hW.preprocess (drawnTransferFinish_polyTime hevalGarbled hdecode
-      (encDrawnTransferPre_secParam_polyTime F pS) (encDrawnTransferPre_desc_polyTime F pS)
-      (encDrawnTransferPre_envState_polyTime F pS)
-      (encDrawnTransferPre_evaluatorInput_polyTime F pS)
-      (encDrawnTransferPre_garbled_polyTime F pS) ((ComputableInPolyTime.fst _ _).comp hmo) pP)).map
-    (ComputableInPolyTime.sumInl encBool encMaskedOTChallengeChoice)
-  refine (hpre.bind (hpref.bind_pair (IsPPTOn.ite hcond hpaused.isPPTOn hfinished))).congr
-    fun (_, _) => by simp only [kdfDDHDrawnTransferRoundEnv, pmf_norm]
+  let hfin := (ComputableInPolyTime.sumInl encT encMaskedOTChallengeChoice).comp
+    (drawnTransferFinish_polyTime hevalGarbled hdecode (encDrawnTransferPre_secParam_polyTime F pS)
+      (encDrawnTransferPre_desc_polyTime F pS) (encDrawnTransferPre_envState_polyTime F pS)
+      (encDrawnTransferPre_evaluatorInput_polyTime F pS) (encDrawnTransferPre_garbled_polyTime F pS)
+      ((ComputableInPolyTime.fst _ _).comp hmo) pP)
+  refine (hpre.bind (hpref.bind_pair
+    (IsPPTOn.ite hcond hpaused.isPPTOn hfin.isPPTOn))).congr fun p => by
+    simp only [drawnTransferChallengeStep, pmf_norm]
 
-open scoped Cslib.Crypto.PrimeOrderGroupFamily in
-/-- The guessing stage of `kdfDDHDrawnTransferRoundEnv` is uniform strict PPT. -/
-private theorem isPPT_kdfDDHDrawnTransferRoundEnv_guess {F : PrimeOrderGroupFamily}
-    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ} {c : ℕ → Params Gs}
-    {Z : Environment (kdfDDHProbFamily Gs F H c) {1}} {L : ℕ → ℕ}
-    {W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool}
+/-- Post-challenge suffix simulator finishing a paused `drawnTransferChallengeStep` into `W`'s
+5-tuple input. -/
+noncomputable def finishPausedDrawnTransfer (Gs : Scheme Fn) (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
+    (stWord : List Bool) (rvw : MaskedOTDDHProbReceiverViewWords) (midOut : List Bool) :
+    ProbComp (ℕ × F.Desc × List Bool × List Bool × List Bool) := do
+  let st := kdfDDHTransferStateDecoder.decode stWord
+  let suff ← st.laterItems.mapM (evaluatorTransferWords F H msgLen n d)
+  let w := drawnChallengeTransferWords rvw
+  let allCoins := st.earlierCoins ++ w.1 :: suff.map Prod.fst
+  let allReceived := st.earlierReceived ++ w.2 ++ (suff.map Prod.snd).flatten
+  let allOutputs := st.earlierOutputs ++ midOut :: st.laterItems.map Prod.snd
+  let out := (Gs.decode st.msgDecInfo (Gs.evalGarbled st.msgFn
+    (st.msgLabels ++ allOutputs).flatten)).getD []
+  return drawnPlainGuessInput F n d st.envState st.evaluatorInput st.msgFn st.msgLabels
+    st.msgDecInfo allCoins allReceived out
+
+/-- Uniform strict-PPT certificate for `finishPausedDrawnTransfer`. -/
+theorem isPPTOn_finishPausedDrawnTransfer {γ : Type} {enc : γ ↪ List Bool}
+    {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    {n : γ → ℕ} {d : γ → F.Desc} {stWord : γ → List Bool}
+    {rvw : γ → MaskedOTDDHProbReceiverViewWords} {midOut : γ → List Bool}
     (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
       (encProd encBits encBits) encBits)
     (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
       (encProd encBits encBits) (encSilentOption encBits))
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
-    (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
-      encBool W) :
-    IsPPTOn (F.encMaskedOTDDHProbGuessInput encBits) encBool
-      (fun y => (kdfDDHDrawnTransferRoundEnv F H msgLen c Z L W).guess y.secParam y.desc y.state
-        (singletonView y.view,
-          Fin.cases (motive := fun i => OTOut (List Bool) i) () (fun _ => y.output))) := by
-  have hdecSt := kdfDDHTransferStateDecoder.computableInPolyTime
-  let encG := F.encMaskedOTDDHProbGuessInput encBits
-  have pY := (ComputableInPolyTime.fst encG encKDFDDHTransferState).comp
-    (ComputableInPolyTime.fst (encProd encG encKDFDDHTransferState) (encProd encBool encBits))
+    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc)
+    (hst : ComputableInPolyTime stWord enc encBits)
+    (hrvw : ComputableInPolyTime rvw enc encMaskedOTDDHProbReceiverViewWords)
+    (hmid : ComputableInPolyTime midOut enc encBits) : IsPPTOn enc
+      (encGuessInputFields F.ddhOTEncoding)
+      (fun a => finishPausedDrawnTransfer Gs F H msgLen (n a) (d a) (stWord a) (rvw a)
+        (midOut a)) := by
+  have hdecSt := kdfDDHTransferStateDecoder.computableInPolyTime.comp hst
   have hsim := (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
-    (((PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_secParam_polyTime F encBits pY).prod
-      (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_desc_polyTime F encBits pY)).prod
-        (.snd _ _))
-  have := @PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_secParam_polyTime
-  have := @PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_desc_polyTime
-  have := @PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_state_polyTime
-  have := @PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_output_polyTime
+    (((hn.comp (.fst _ _)).prod (hd.comp (.fst _ _))).prod (.snd _ _))
   have := @drawnChallengeTransferWords_polyTime
   have := @drawnPlainGuessInput_polyTime
-  have hbase {γ : Type} {enc : γ ↪ List Bool}
-      {f : γ → F.MaskedOTDDHProbGuessInput (List Bool)}
-      (hf : ComputableInPolyTime f enc (F.encMaskedOTDDHProbGuessInput encBits)) :
-      ComputableInPolyTime
-        (fun a => F.maskedOTDDHProbReceiverViewWords encBits (f a).desc (f a).view)
-        enc encMaskedOTDDHProbReceiverViewWords :=
-    (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_view_polyTime F encBits hf).of_enc_eq
-      fun _ => rfl
-  change IsPPTOn encG encBool fun y => do
-    let st := kdfDDHTransferStateDecoder.decode y.state
-    let suff ← st.laterItems.mapM (evaluatorTransferWords F H msgLen y.secParam y.desc)
-    let w := drawnChallengeTransferWords (F.maskedOTDDHProbReceiverViewWords encBits y.desc y.view)
-    let allCoins := st.earlierCoins ++ w.1 :: suff.map Prod.fst
-    let allReceived := st.earlierReceived ++ w.2 ++ (suff.map Prod.snd).flatten
-    let allOutputs := st.earlierOutputs ++ y.output :: st.laterItems.map Prod.snd
-    let out := (Gs.decode st.msgDecInfo (Gs.evalGarbled st.msgFn
-      (st.msgLabels ++ allOutputs).flatten)).getD []
-    W (drawnPlainGuessInput F y.secParam y.desc st.envState st.evaluatorInput st.msgFn st.msgLabels
-      st.msgDecInfo allCoins allReceived out)
-  realize_ppt
+  realize_ppt [finishPausedDrawnTransfer]
 
-/-- `kdfDDHDrawnTransferRoundEnv` is uniform strict PPT (`MaskedOTDDHProbRoundEnv.IsPPT`). -/
-private theorem isPPT_kdfDDHDrawnTransferRoundEnv {encFn : Fn ↪ List Bool}
+/-- Factored `F.MaskedOTDDHProbRoundEnv` over `drawnTransferChallengeStep` and
+`finishPausedDrawnTransfer`. -/
+@[expose] noncomputable def drawnTransferStepRoundEnv (F : PrimeOrderGroupFamily)
+    (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
+    (Z : Environment (kdfDDHProbFamily Gs F H c) {1}) (L : ℕ → ℕ)
+    (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool) :
+    F.MaskedOTDDHProbRoundEnv where
+  choose n d := do
+    let c₁ ← (fun ch => ((fun i : Fin 2 =>
+      (kdfDDHProbEncoding Gs F H c).input.rep n d i (ch.inputs i) : Fin 2 → List Bool),
+      ch.state)) <$> Z.choose n d
+    let step ← drawnTransferChallengeStep Gs F H c L n d c₁.1 c₁.2
+    match step with
+    | .inl fin => Sum.inl <$> W fin
+    | .inr ch => return Sum.inr ch
+  guess n d stWord r :=
+    finishPausedDrawnTransfer Gs F H msgLen n d stWord
+      (F.maskedOTDDHProbReceiverViewWords encBits d (r.1 ⟨1, Finset.mem_singleton_self 1⟩))
+      (r.2 1) >>= W
+
+end DrawnTransfer.Internal
+
+open scoped Cslib.Crypto.PrimeOrderGroupFamily in
+/-- `drawnTransferStepRoundEnv` is uniform strict PPT (`MaskedOTDDHProbRoundEnv.IsPPT`). -/
+private theorem isPPT_drawnTransferStepRoundEnv {encFn : Fn ↪ List Bool}
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
     {c : ℕ → Params Gs} {Z : Environment (kdfDDHProbFamily Gs F H c) {1}} {L : ℕ → ℕ}
     {W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool}
@@ -1415,7 +1367,7 @@ private theorem isPPT_kdfDDHDrawnTransferRoundEnv {encFn : Fn ↪ List Bool}
     (hcoins : ComputableInPolyTime (fun (k, f) => Gs.coins k f)
       (encProd encUnary encFn) encUnary)
     (hgb : ComputableInPolyTime (fun (k, f, coins) => Gs.gb k f coins)
-      (encProd encUnary (encProd encFn encBits)) Scheme.encGarbled)
+      (encPlainYaoGarbleInput encFn) Scheme.encGarbled)
     (hevalGarbled : ComputableInPolyTime (fun (F, X) => Gs.evalGarbled F X)
       (encProd encBits encBits) encBits)
     (hdecode : ComputableInPolyTime (fun (d, Y) => Gs.decode d Y)
@@ -1424,14 +1376,46 @@ private theorem isPPT_kdfDDHDrawnTransferRoundEnv {encFn : Fn ↪ List Bool}
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     (hL : ComputableInPolyTime L encUnary encUnary)
     (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c))
-    (hW : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits (encProd encBits encBits))))
-      encBool W) :
-    (kdfDDHDrawnTransferRoundEnv F H msgLen c Z L W).IsPPT :=
-  ⟨isPPT_kdfDDHDrawnTransferRoundEnv_choose hc hinLen hcoins hgb hevalGarbled hdecode hH hL hZ hW,
-   isPPT_kdfDDHDrawnTransferRoundEnv_guess hevalGarbled hdecode hH hmsgLen hW⟩
+    (hW : IsPPTOn (encGuessInputFields (kdfDDHProbEncoding Gs F H c)) encBool W) :
+    (DrawnTransfer.Internal.drawnTransferStepRoundEnv F H msgLen c Z L W).IsPPT := by
+  refine ⟨?_, ?_⟩
+  · let encIn := encProd encUnary F.encDesc
+    let encMid := encProd encIn
+      (encProd (encPi (Index := Fin 2) encBits) encBits)
+    have h₁ := isPPTOn_kdfDDHProb_choose hZ
+      (ComputableInPolyTime.fst encUnary F.encDesc)
+      (ComputableInPolyTime.snd encUnary F.encDesc)
+    have h₂ := (DrawnTransfer.Internal.isPPTOn_drawnTransferChallengeStep hc hinLen hcoins hgb
+      hevalGarbled hdecode hH hL).preprocess (.id' (encIn := encMid))
+    have hL' : IsPPTOn (encProd encIn (encGuessInputFields (kdfDDHProbEncoding Gs F H c)))
+        (encSum encBool encMaskedOTChallengeChoice) (fun q => Sum.inl <$> W q.2) :=
+      (hW.preprocess (.snd _ _)).map (ComputableInPolyTime.sumInl _ _)
+    have hR' : IsPPTOn (encProd encIn encMaskedOTChallengeChoice)
+        (encSum encBool encMaskedOTChallengeChoice) (fun q => pure (Sum.inr q.2)) :=
+      ((ComputableInPolyTime.sumInr _ _).comp (.snd _ _)).isPPTOn
+    exact ((h₁.bind_pair h₂).bind_pair (IsPPTOn.sumElimSnd hL' hR')).congr fun (_, _) => by
+      simp only [DrawnTransfer.Internal.drawnTransferStepRoundEnv, pmf_norm]
+      refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun step => ?_))
+      cases step <;> rfl
+  · let encG := F.encMaskedOTDDHProbGuessInput encBits
+    have hrvw : ComputableInPolyTime
+        (fun y : F.MaskedOTDDHProbGuessInput (List Bool) =>
+          F.maskedOTDDHProbReceiverViewWords encBits y.desc y.view)
+        encG encMaskedOTDDHProbReceiverViewWords :=
+      (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_view_polyTime F encBits .id').of_enc_eq
+        fun _ => rfl
+    have hfin := DrawnTransfer.Internal.isPPTOn_finishPausedDrawnTransfer (Gs := Gs)
+      hevalGarbled hdecode hH hmsgLen
+      (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_secParam_polyTime F encBits .id')
+      (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_desc_polyTime F encBits .id')
+      (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_state_polyTime F encBits .id')
+      hrvw (PrimeOrderGroupFamily.encMaskedOTDDHProbGuessInput_output_polyTime F encBits .id')
+    exact (hfin.bind_pair (hW.preprocess (.snd _ _))).congr fun y => by
+      simp only [DrawnTransfer.Internal.drawnTransferStepRoundEnv, pmf_norm]
+      rfl
 
 /-- Semantic equivalence of `Yao.kdfDDHDrawnTransferEnv` and
-`(kdfDDHDrawnTransferRoundEnv ...).toRoundEnv` under `Sum.map id RoundChallenge.eval`. -/
+`(drawnTransferStepRoundEnv ...).toRoundEnv` under `Sum.map id RoundChallenge.eval`. -/
 private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
     (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
@@ -1452,15 +1436,18 @@ private theorem eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv (F : PrimeOrderGroupFa
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) (n : ℕ) (d : F.Desc) :
     (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).map
         (Sum.map id RoundChallenge.eval) =
-      (ProbComp.eval ((kdfDDHDrawnTransferRoundEnv F H msgLen c Z L W).toRoundEnv n d)).map
+      (ProbComp.eval
+        ((DrawnTransfer.Internal.drawnTransferStepRoundEnv F H msgLen c Z L W).toRoundEnv n d)).map
         (Sum.map id RoundChallenge.eval) := by
   simp only [kdfDDHDrawnTransferEnv, kdfDDHTransferEnv, composeSeqBatchOTRoundEnvProg,
-    composeRoundEnvProg, kdfDDHDrawnTransferRoundEnv, sampleCappedIndex, drawnTransferFinish,
+    composeRoundEnvProg, DrawnTransfer.Internal.drawnTransferStepRoundEnv,
+    DrawnTransfer.Internal.drawnTransferChallengeStep,
+    DrawnTransfer.Internal.finishPausedDrawnTransfer,
+    sampleCappedIndex, drawnTransferFinish,
     PrimeOrderGroupFamily.MaskedOTDDHProbRoundEnv.toRoundEnv, pmf_norm]
   rw [eval_pi_two_pure_snd _ (BitString.sampleList (Gs.coins n (c n).fn)) (fun _ => ())]
   simp only [protocol, seqBatchOT, roundEnvProg, Sum.elim_inr, ProbComp.eval_pi_pure, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun j => congrArg (PMF.bind _) (funext fun ch =>
-    congrArg (PMF.bind _) (funext fun gCoins => ?_)))
+  pmf_swap with ch j gCoins
   let msg := garblerMessage Gs n (c n) (ch.inputs 0) gCoins
   let o := garblerOffer Gs n (c n) gCoins
   let st := fun s => transferQuery Gs n (c n) s
@@ -1652,7 +1639,7 @@ private theorem eval_roundEnvToDDHDistinguisher_padTransferEnv_congr
 
 /-- **Uniform strict-PPT certificate for the KDF distinguisher of `Yao.kdfDDHDrawnTransferEnv`:**
 reuses `F.isPPT_padHidingEnv` (`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`) via
-`kdfDDHDrawnTransferRoundEnv`. -/
+`DrawnTransfer.Internal.drawnTransferStepRoundEnv`. -/
 theorem isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ List Bool}
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
     {c : ℕ → Params Gs}
@@ -1684,7 +1671,7 @@ theorem isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ 
       (F.padHidingEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ :=
     hZ.guess.exists_bool_factor (encGuessInput_apply (kdfDDHProbEncoding Gs F H c))
-  have hR := isPPT_kdfDDHDrawnTransferRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen
+  have hR := isPPT_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen
     hL hZ hW
   have hS₂_ppt : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
       (fun n d => S₂ n d {1}) := by
@@ -1699,7 +1686,7 @@ theorem isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ 
 
 /-- **Uniform strict-PPT certificate for the DDH distinguisher of `Yao.kdfDDHDrawnTransferEnv`:**
 reuses `F.isPPT_padTransferEnv` (`CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`) via
-`kdfDDHDrawnTransferRoundEnv`. -/
+`DrawnTransfer.Internal.drawnTransferStepRoundEnv`. -/
 theorem isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ List Bool}
     {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
     {c : ℕ → Params Gs}
@@ -1731,7 +1718,7 @@ theorem isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ 
       (F.padTransferEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))).IsPPT := by
   obtain ⟨W, hW, hWeq⟩ :=
     hZ.guess.exists_bool_factor (encGuessInput_apply (kdfDDHProbEncoding Gs F H c))
-  have hR := isPPT_kdfDDHDrawnTransferRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen
+  have hR := isPPT_drawnTransferStepRoundEnv hc hinLen hcoins hgb hevalGarbled hdecode hH hmsgLen
     hL hZ hW
   have hsamp := F.isPPTOn_kdfPadsProb (ComputableInPolyTime.fst encUnary F.encDesc)
     (ComputableInPolyTime.snd encUnary F.encDesc)
@@ -1739,6 +1726,59 @@ theorem isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv {encFn : Fn ↪ 
   exact (eval_roundEnvToDDHDistinguisher_padTransferEnv_congr F H F.kdfPadsProb S₂ x
     (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L W hWeq hSm hS₂
       x.secParam x.groupParameters)).symm
+
+namespace DrawnTransfer.Internal
+
+section
+
+variable {F : PrimeOrderGroupFamily} {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+  {c : ℕ → Params Gs} {Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+    (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+    (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J}
+  {S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
+    CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J}
+  {Z : Environment (kdfDDHProbFamily Gs F H c) {1}} {L : ℕ → ℕ}
+  {W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool}
+  (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
+    Z.guess x.secParam x.desc x.state (x.views, x.outputs) = W (x.secParam, x.desc, x.state,
+      (kdfDDHProbEncoding Gs F H c).view.encCoalition x.secParam x.desc {1} x.views,
+      (kdfDDHProbEncoding Gs F H c).output.encAll x.secParam x.desc x.outputs))
+  (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
+    (BitString.sampleList (msgLen n)))
+  (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
+
+include hWeq hSm hS₂
+
+/-- Replace `Yao.kdfDDHDrawnTransferEnv` inside `F.roundEnvToKDFDistinguisher (F.padHidingEnv ...)`
+with `(drawnTransferStepRoundEnv ... W).toRoundEnv`. -/
+theorem eval_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv_eq_step (k : F.KDFInput) :
+    ProbComp.eval (F.roundEnvToKDFDistinguisher H
+      (F.padHidingEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
+      k.secParam k.groupParameters k.leftPublic k.rightPublic k.key) =
+      ProbComp.eval (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂
+        ((drawnTransferStepRoundEnv F H msgLen c Z L W).toRoundEnv))
+        k.secParam k.groupParameters k.leftPublic k.rightPublic k.key) :=
+  eval_roundEnvToKDFDistinguisher_padHidingEnv_congr F H F.kdfPadsProb S₂ k
+    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L W hWeq hSm hS₂
+      k.secParam k.groupParameters)
+
+/-- Replace `Yao.kdfDDHDrawnTransferEnv` inside `F.roundEnvToDDHDistinguisher
+(F.padTransferEnv ...)` with `(drawnTransferStepRoundEnv ... W).toRoundEnv`. -/
+theorem eval_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv_eq_step (x : F.DDHInput) :
+    ProbComp.eval (F.roundEnvToDDHDistinguisher
+      (F.padTransferEnv H F.kdfPadsProb S₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L))
+      x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared) =
+      ProbComp.eval (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb S₂
+        ((drawnTransferStepRoundEnv F H msgLen c Z L W).toRoundEnv))
+        x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared) :=
+  eval_roundEnvToDDHDistinguisher_padTransferEnv_congr F H F.kdfPadsProb S₂ x
+    (eval_kdfDDHDrawnTransferEnv_eq_toRoundEnv F H msgLen c Sm S₂ Z L W hWeq hSm hS₂
+      x.secParam x.groupParameters)
+
+end
+
+end DrawnTransfer.Internal
 
 end PPT
 

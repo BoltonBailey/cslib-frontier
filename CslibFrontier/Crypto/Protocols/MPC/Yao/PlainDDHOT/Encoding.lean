@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
 
@@ -64,10 +65,17 @@ variable {Fn : Type}
 
 /-! ### The encoding of the plain-model family -/
 
-/-- The encoding of the garbler's message: the garbled function, the tokens of the garbler's bits
-and the decoding information in turn, all but the last framed. -/
-enc_structure encMessage : Message where
-  fn : encBits, labels : (encList encBits), decInfo : encBits
+/-- Encoding of garbling inputs `(k, f, coins)` passed to `Scheme.gb`: the security parameter `k`
+in unary (`encUnary`), the circuit/function description `f` (`encFn`), and the garbling coin bit
+string `coins` (`encBits`), with the first two fields framed by `encProd`. -/
+abbrev encPlainYaoGarbleInput {Fn : Type} (encFn : Fn ↪ List Bool) :
+    (ℕ × Fn × List Bool) ↪ List Bool :=
+  encProd encUnary (encProd encFn encBits)
+
+/-- The encoding and total decoder of the garbler's message: the garbled function, the tokens of
+the garbler's bits and the decoding information in turn, all but the last framed. -/
+dec_structure encMessage messageDecoder : Message where
+  fn : Decoder.bits, labels : (Decoder.list Decoder.bits), decInfo : Decoder.bits
 
 /-- The word encodings of the messages of `k` sequential transfers, each run by a protocol with
 the schedule `sc`: those of `sc` for each transfer, in order. -/
