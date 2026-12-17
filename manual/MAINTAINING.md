@@ -24,7 +24,9 @@ groups.
   `scripts/check_bib_sources.py`) and the [results inventory](../results/README.md). A change to a
   fact one of them records updates it in the same PR.
 - Procedure pages are updated only when a procedure or role changes: the
-  [workflows](workflows/index.md), [README.md](README.md), [BUILD.md](BUILD.md),
+  [workflows](workflows/index.md), [canonical-spines.md](canonical-spines.md) (a non-exhaustive
+  starting-point index whose linked Lean files and docstrings remain authoritative if they move
+  ahead), [README.md](README.md), [BUILD.md](BUILD.md),
   [COMMANDS.md](COMMANDS.md), this page and the [Agent Operator's Manual](AGENT_OPERATORS.md).
 - The reference chapters are frozen: the [reference index](index.md), the
   [model map](model-map.md) and the other pages of the five chapter directories. PRs do not

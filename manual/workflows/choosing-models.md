@@ -1,6 +1,6 @@
 # Choose a model and state its contract
 
-Start with the claim you need: a function runs in polynomial time, a transducer uses logarithmic workspace, a circuit has bounded depth, or a stateful client makes few operations. These conclusions use different currencies. Select the predicate before implementing the algorithm. The [complete model map](../model-map.md) and [resource conventions](../machines-and-classes/native-and-resources.md) supply the reference details. [cslib-frontier][complexitylib]
+Start with the claim you need: a function runs in polynomial time, a transducer uses logarithmic workspace, a circuit has bounded depth, or a stateful client makes few operations. These conclusions use different currencies. Select the predicate before implementing the algorithm. Use the [canonical spines index](../canonical-spines.md) as a starting point for each domain's canonical definition, starter test, and registered `simp` / `scoped grind` set (checking the linked Lean source and docstrings as authoritative); the frozen [complete model map](../model-map.md) and [resource conventions](../machines-and-classes/native-and-resources.md) supply additional reference details. [cslib-frontier][complexitylib]
 
 ## Choose an entry point
 

@@ -5,7 +5,7 @@ This manual assumes basic Lean familiarity. Its workflows use the current checko
 ## Reading route
 
 1. [Get oriented and build](getting-started.md): imports, namespaces, the checkout’s toolchain and the first validation loop.
-2. [Choose a model and state a contract](choosing-models.md): encodings, resource measures, uniformity and the bridge needed to move between models.
+2. [Choose a model and state a contract](choosing-models.md): encodings, resource measures, uniformity and the bridge needed to move between models. Pair with the [canonical spines index](../canonical-spines.md) as a starting point for canonical definitions, starter tests, and registered `simp` / `scoped grind` sets (with the linked Lean source and docstrings authoritative).
 3. [Prove deterministic resource bounds](deterministic-workflows.md): plain polynomial-time proofs, composition, loops and an NP-completeness client.
 4. [Work with randomized and oracle programs](probabilistic-workflows.md): free syntax, semantics, native efficiency and oracle costs.
 5. [Audit a UC security claim](uc-tcb-audit.md): the UC Trusted Computing Base, deviation ledger from Canetti (2020), merged construction map and deployment checklist.

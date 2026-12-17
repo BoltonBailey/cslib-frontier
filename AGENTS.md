@@ -46,9 +46,9 @@ shortening rules over exceptions.
 
 Full text: [policy/statements.md](policy/statements.md). Cited results require exact source
 version/locator and Lean mapping (quantifiers, hypotheses, models, encodings, resources); verify
-locators/quotes at the source. Label original math original. Search existing notions before
-defining public ones; explain parallels. Test subtle boundaries and supply holding/failing instances
-on request.
+locators/quotes at the source. Label original math original. Search existing notions
+([spines](manual/canonical-spines.md)) before defining public ones; explain parallels. Test subtle
+boundaries and supply holding/failing instances on request.
 
 ### Faithful headlines
 
