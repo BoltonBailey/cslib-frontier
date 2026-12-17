@@ -98,10 +98,12 @@ variable {V : Type} [DecidableEq V]
 
 /-! ### The minimum width of a consistent term -/
 
-/-- The minimum width of a consistent term of `φ`, capped at the number of variables: the
-number of `k < CNF.numVars φ` below the width of every consistent term. -/
+/-- The minimum distinct-variable width (`Term.varWidth`) of a consistent term of `φ`, capped at
+the number of variables: the number of `k < CNF.numVars φ` below `t.varWidth` for every consistent
+term `t ∈ φ`. -/
 def minWidth (φ : DNF V) : ℕ :=
-  (List.range (CNF.numVars φ)).countP fun k => φ.all fun t => !t.consistent || decide (k < t.width)
+  (List.range (CNF.numVars φ)).countP fun k =>
+    φ.all fun t => !t.consistent || decide (k < t.varWidth)
 
 private theorem countP_range_le_of_lt (p : ℕ → Bool) {w : ℕ} (hp : ∀ k, p k = true → k < w) :
     ∀ n, (List.range n).countP p ≤ w
@@ -118,24 +120,24 @@ private theorem countP_range_le_of_lt (p : ℕ → Bool) {w : ℕ} (hp : ∀ k, 
 theorem minWidth_le_numVars (φ : DNF V) : minWidth φ ≤ CNF.numVars φ :=
   List.countP_le_length.trans_eq List.length_range
 
-/-- The minimum width is at most the width of every consistent term. -/
+/-- The minimum width is at most `t.varWidth` for every consistent term. -/
 theorem minWidth_le_width {φ : DNF V} {t : Term V} (ht : t ∈ φ) (hc : t.consistent = true) :
-    minWidth φ ≤ t.width :=
+    minWidth φ ≤ t.varWidth :=
   countP_range_le_of_lt _ (fun _ hk => by simpa [hc] using (List.all_eq_true.1 hk) t ht) _
 
 /-- Below the number of variables, the minimum width is attained by a consistent term. -/
 theorem exists_width_le_minWidth {φ : DNF V} (h : minWidth φ < CNF.numVars φ) :
-    ∃ t ∈ φ, t.consistent = true ∧ t.width ≤ minWidth φ := by
+    ∃ t ∈ φ, t.consistent = true ∧ t.varWidth ≤ minWidth φ := by
   by_contra hne
   push Not at hne
   have hall : ∀ k ∈ List.range (minWidth φ + 1),
-      (φ.all fun t => !t.consistent || decide (k < t.width)) = true := fun k hk =>
+      (φ.all fun t => !t.consistent || decide (k < t.varWidth)) = true := fun k hk =>
     List.all_eq_true.2 fun t ht => by
       cases hc : t.consistent
       · rfl
       · simp [(List.mem_range.1 hk).trans_le (hne t ht hc)]
   have hle := (List.range_sublist.2 (Nat.succ_le_of_lt h)).countP_le
-    (p := fun k => φ.all fun t => !t.consistent || decide (k < t.width))
+    (p := fun k => φ.all fun t => !t.consistent || decide (k < t.varWidth))
   rw [List.countP_eq_length.2 hall, List.length_range] at hle
   exact absurd hle (by unfold minWidth; omega)
 
@@ -146,14 +148,14 @@ theorem two_pow_sub_minWidth_le_modelCount {φ : DNF V} (hpos : 0 < DNF.modelCou
   by_cases h : minWidth φ < CNF.numVars φ
   · obtain ⟨t, ht, hc, hw⟩ := exists_width_le_minWidth h
     exact (Nat.pow_le_pow_right (by norm_num) (by omega)).trans
-      (two_pow_sub_width_le_modelCount ht hc)
+      (two_pow_sub_varWidth_le_modelCount ht hc)
   · rwa [Nat.sub_eq_zero_of_le (not_lt.1 h), pow_zero]
 
 /-! ### One trial -/
 
 /-- The number of extra fair coins that term `i` spends so that it is chosen with probability
 proportional to `2 ^ (CNF.numVars φ - width)`. -/
-def padding (φ : DNF V) (i : ℕ) : ℕ := (φ.getD i []).width - minWidth φ
+def padding (φ : DNF V) (i : ℕ) : ℕ := (φ.getD i []).varWidth - minWidth φ
 
 /-- The assignment read from the word `w` on the distinct variables of `φ`, with the literals
 of term `i` forced. -/
@@ -212,7 +214,7 @@ private theorem card_filter_not_any_take_and_drop (a n : ℕ) (f : List Bool →
 theorem card_filter_firstHit (φ : DNF V) {i : ℕ} (hi : i < φ.length) :
     (Finset.univ.filter fun x : Fin (CNF.numVars φ) → Bool =>
         firstHit φ i (List.ofFn x) = true).card =
-      2 ^ (φ.getD i []).width * firstCount φ i := by
+      2 ^ (φ.getD i []).varWidth * firstCount φ i := by
   have h := card_filter_force (CNF.nodup_distinctVars φ)
     (DNF.mem_distinctVars_of_mem (by simp [List.getD_eq_getElem?_getD, hi] : φ.getD i [] ∈ φ))
     (fun σ => DNF.eval σ (φ.take i) = false)
@@ -238,10 +240,10 @@ theorem eval_trial_true_toReal (φ : DNF V) :
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hy
     have hmem : φ.getD i [] ∈ φ := by simp [List.getD_eq_getElem?_getD, hi]
     have hL := minWidth_le_width hmem (Term.consistent_of_eval hy.1)
-    have hw := Term.width_le_length (CNF.nodup_distinctVars φ) (DNF.mem_distinctVars_of_mem hmem)
+    have hw := Term.varWidth_le_length (CNF.nodup_distinctVars φ) (DNF.mem_distinctVars_of_mem hmem)
     rw [CNF.length_distinctVars] at hw
     have hpad : padding φ i + CNF.numVars φ =
-        (φ.getD i []).width + (CNF.numVars φ - minWidth φ) := by dsimp only [padding]; omega
+        (φ.getD i []).varWidth + (CNF.numVars φ - minWidth φ) := by dsimp only [padding]; omega
     rw [hpad, pow_add]
     push_cast; field_simp
   simp only [trial, ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map,

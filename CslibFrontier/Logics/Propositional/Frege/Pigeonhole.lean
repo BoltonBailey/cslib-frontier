@@ -43,7 +43,8 @@ resolution line count
   Clause.toFormula`, using a hole-first inductive invariant, balanced binary trees of ripple-carry
   adders (`Cslib.Logic.PL.Frege.countBits`, whose valuation semantics is
   `Cslib.Logic.PL.Frege.lsbValue_map_countBits`), and quantitative Kalmár truth-table instantiation
-  (`Cslib.Logic.PL.Frege.derivableInSizeAndWidth_of_valid`) in place of Buss's carry-save addition.
+  (`Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_of_valid`) in place of Buss's carry-save
+  addition.
 * **Size measures and lower-bound route**: [Buss, §2, pp. 917–918][Buss1987] counts printed
   formula symbols including the digits of variable indices, whereas Lean's `Frege.proofSize` counts
   each atom as one AST node (`Proposition.size`). Variable coordinates add at most a logarithmic
@@ -62,17 +63,17 @@ Choosing tree height `D` with `n + 1 ≤ 2 ^ D ≤ 2 * (n + 1)`, the balanced ad
 polynomial formula size. From the Frege hypotheses
 `(CNF.pigeonhole (n + 1) n).map Clause.toFormula`:
 
-1. **Initialization**: every `qf n i 0` is `⊥`, so `derivableInSizeAndWidth_count_const` and
-   `derivableInSizeAndWidth_le_init` derive the count invariant `A_0 ≤ 0 + [⊥]`.
+1. **Initialization**: every `qf n i 0` is `⊥`, so `derivableInLinesAndFormulaSize_count_const` and
+   `derivableInLinesAndFormulaSize_le_init` derive the count invariant `A_0 ≤ 0 + [⊥]`.
 2. **Hole-by-hole induction**: to pass from phase `ℓ` to phase `ℓ + 1`, step through the hybrid
    vectors in which pigeons `i < t` already use `qf n i (ℓ + 1)`. Consecutive hybrids differ at a
-   single leaf `t`, so `derivableInSizeAndWidth_count_inc_single_bit`, the hole axioms
-   `¬(p_{t, ℓ} ∧ (p_{0, ℓ} ∨ ⋯ ∨ p_{t - 1, ℓ}))`, and `derivableInSizeAndWidth_le_step` advance the
-   invariant `A_{ℓ, t} ≤ ℓ + [p_{0, ℓ} ∨ ⋯ ∨ p_{t - 1, ℓ}]`, and `derivableInSizeAndWidth_le_weaken`
-   closes each phase, yielding `A_n ≤ n + [⊥]`.
+   single leaf `t`, so `derivableInLinesAndFormulaSize_count_inc_single_bit`, the hole axioms
+   `¬(p_{t, ℓ} ∧ (p_{0, ℓ} ∨ ⋯ ∨ p_{t - 1, ℓ}))`, and `derivableInLinesAndFormulaSize_le_step`
+   advance the invariant `A_{ℓ, t} ≤ ℓ + [p_{0, ℓ} ∨ ⋯ ∨ p_{t - 1, ℓ}]`, and
+   `derivableInLinesAndFormulaSize_le_weaken` closes each phase, yielding `A_n ≤ n + [⊥]`.
 3. **Pigeon axioms**: each pigeon clause `(CNF.pigeonClause n i).toFormula` yields `qf n i n` in
-   `O(n²)` Frege lines, so `derivableInSizeAndWidth_count_const` derives `A_n = n + 1`.
-4. **Contradiction and size bound**: `derivableInSizeAndWidth_le_contra` derives `⊥` from
+   `O(n²)` Frege lines, so `derivableInLinesAndFormulaSize_count_const` derives `A_n = n + 1`.
+4. **Contradiction and size bound**: `derivableInLinesAndFormulaSize_le_contra` derives `⊥` from
    `A_n ≤ n + [⊥]` and `A_n = n + 1`. Multiplying the line and width budgets bounds the total AST
    size `Frege.proofSize L` by `2 ^ 92 * (n + 2) ^ 20`.
 
@@ -241,9 +242,9 @@ private theorem countP_range'_lt (m : ℕ) :
 private theorem imps_elim_width {V : Type*} {Γ : List (Formula V)} {ψ : Formula V}
     {n₁ w₁ : ℕ} :
     ∀ (Δ : List (Formula V)) {n₀ w₀ : ℕ},
-      DerivableInSizeAndWidth Γ (imps Δ ψ) n₀ w₀ →
-      (∀ δ ∈ Δ, DerivableInSizeAndWidth Γ δ n₁ w₁) →
-      DerivableInSizeAndWidth Γ ψ (n₀ + Δ.length * (n₁ + 1)) (max w₀ w₁)
+      DerivableInLinesAndFormulaSize Γ (imps Δ ψ) n₀ w₀ →
+      (∀ δ ∈ Δ, DerivableInLinesAndFormulaSize Γ δ n₁ w₁) →
+      DerivableInLinesAndFormulaSize Γ ψ (n₀ + Δ.length * (n₁ + 1)) (max w₀ w₁)
   | [], _, _, h, _ => h.mono (by omega) (le_max_left _ _)
   | a :: Δ, n₀, w₀, h, hΔ => by
     have ha := hΔ a List.mem_cons_self
@@ -256,7 +257,7 @@ private theorem imps_elim_width {V : Type*} {Γ : List (Formula V)} {ψ : Formul
 /-- `p_{i, j} → qf n i m` for every `j < m`, in `7 * m + 1` lines of width `12 * m + 20`. -/
 private theorem pv_imp_qf {n : ℕ} {Γ : List (Formula (Fin (n + 1) × Fin n))} (i j : ℕ) :
     ∀ m : ℕ, j < m →
-      DerivableInSizeAndWidth Γ (imp (pv n i j) (qf n i m)) (7 * m + 1) (12 * m + 20)
+      DerivableInLinesAndFormulaSize Γ (imp (pv n i j) (qf n i m)) (7 * m + 1) (12 * m + 20)
   | 0, h => absurd h (Nat.not_lt_zero _)
   | m + 1, h => by
     have hp := pv_size n i j
@@ -264,11 +265,11 @@ private theorem pv_imp_qf {n : ℕ} {Γ : List (Formula (Fin (n + 1) × Fin n))}
     have hpm := pv_size n i m
     rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp h) with hlt | rfl
     · have ih := pv_imp_qf (n := n) (Γ := Γ) i j m hlt
-      have hL := DerivableInSizeAndWidth.ax (Γ := Γ) (IsAxiom.orIntroL (qf n i m) (pv n i m))
+      have hL := DerivableInLinesAndFormulaSize.ax (Γ := Γ) (IsAxiom.orIntroL (qf n i m) (pv n i m))
       refine (ih.trans hL).mono (by omega) ?_
       simp only [Proposition.size]
       omega
-    · have hR := DerivableInSizeAndWidth.ax (Γ := Γ) (IsAxiom.orIntroR (qf n i j) (pv n i j))
+    · have hR := DerivableInLinesAndFormulaSize.ax (Γ := Γ) (IsAxiom.orIntroR (qf n i j) (pv n i j))
       refine hR.mono (by omega) ?_
       simp only [Proposition.size]
       omega
@@ -276,7 +277,8 @@ private theorem pv_imp_qf {n : ℕ} {Γ : List (Formula (Fin (n + 1) × Fin n))}
 /-- **Pigeon clause in Frege**: `qf n i n` (`p_{i, 0} ∨ ⋯ ∨ p_{i, n - 1}`) is derivable from
 `phpΓ n` in `140 * n ^ 2 + 160 * n + 22` lines of width `400 * n + 800`. -/
 private theorem php_row {n : ℕ} (i : ℕ) (hi : i < n + 1) :
-    DerivableInSizeAndWidth (phpΓ n) (qf n i n) (140 * n ^ 2 + 160 * n + 22) (400 * n + 800) := by
+    DerivableInLinesAndFormulaSize (phpΓ n) (qf n i n) (140 * n ^ 2 + 160 * n + 22)
+      (400 * n + 800) := by
   set Γ' := phpΓ n ++ [Proposition.neg (qf n i n)]
   have hcl_mem : (pigeonClause n ⟨i, hi⟩).toFormula ∈ Γ' :=
     List.mem_append_left _ (List.mem_map_of_mem (mem_pigeonhole.2 (.inl ⟨⟨i, hi⟩, rfl⟩)))
@@ -293,20 +295,21 @@ private theorem php_row {n : ℕ} (i : ℕ) (hi : i < n + 1) :
   have hΔ_sz : proofSize Δ ≤ 3 * n := by
     circuit_bound [proofSize, Δ, List.map_map, Function.comp_apply, Proposition.size,
       List.length_finRange]
-  have hcl : DerivableInSizeAndWidth Γ' (imps Δ ⊥) 1 (4 * n + 1) := by
-    have h0 := DerivableInSizeAndWidth.hyp (Γ := Γ') hcl_mem
+  have hcl : DerivableInLinesAndFormulaSize Γ' (imps Δ ⊥) 1 (4 * n + 1) := by
+    have h0 := DerivableInLinesAndFormulaSize.hyp (Γ := Γ') hcl_mem
     rw [htoF] at h0
     refine h0.mono le_rfl ?_
     rw [Formula.size_imps]
     simp only [Proposition.size]
     omega
-  have hnegQ : DerivableInSizeAndWidth Γ' (Proposition.neg (qf n i n)) 1 (2 * n + 3) := by
-    have h0 := DerivableInSizeAndWidth.hyp (Γ := Γ') (List.mem_append_right _ List.mem_cons_self)
+  have hnegQ : DerivableInLinesAndFormulaSize Γ' (Proposition.neg (qf n i n)) 1 (2 * n + 3) := by
+    have h0 :=
+      DerivableInLinesAndFormulaSize.hyp (Γ := Γ') (List.mem_append_right _ List.mem_cons_self)
     refine h0.mono le_rfl ?_
     have hq := qf_size n i n
     simp only [Proposition.size]
     omega
-  have hΔ : ∀ δ ∈ Δ, DerivableInSizeAndWidth Γ' δ (7 * n + 7) (12 * n + 30) := by
+  have hΔ : ∀ δ ∈ Δ, DerivableInLinesAndFormulaSize Γ' δ (7 * n + 7) (12 * n + 30) := by
     intro δ hδ
     obtain ⟨j, _, rfl⟩ := List.mem_map.mp hδ
     have hpq := pv_imp_qf (Γ := Γ') (n := n) i j.val n j.isLt
@@ -317,9 +320,10 @@ private theorem php_row {n : ℕ} (i : ℕ) (hi : i < n + 1) :
     omega
   have hbot := imps_elim_width Δ hcl hΔ
   rw [hΔ_len] at hbot
-  have hded := DerivableInSizeAndWidth.deduction (Γ := phpΓ n) (Δ := [Proposition.neg (qf n i n)])
-    hbot
-  have hdne := DerivableInSizeAndWidth.ax (Γ := phpΓ n) (IsAxiom.dne (qf n i n))
+  have hded :=
+    DerivableInLinesAndFormulaSize.deduction (Γ := phpΓ n) (Δ := [Proposition.neg (qf n i n)])
+      hbot
+  have hdne := DerivableInLinesAndFormulaSize.ax (Γ := phpΓ n) (IsAxiom.dne (qf n i n))
   have hq := qf_size n i n
   refine (hdne.mp hded).mono ?_ ?_
   · simp only [List.length_singleton]
@@ -332,7 +336,7 @@ private theorem php_row {n : ℕ} (i : ℕ) (hi : i < n + 1) :
 /-- **Hole clause as implication**: `p_{t', ℓ} → ¬p_{t, ℓ}` for `t' < t` is a hypothesis in
 `phpΓ n`. -/
 private theorem php_inj_pair {n : ℕ} (t' t ℓ : ℕ) (h : t' < t) (ht : t < n + 1) (hℓ : ℓ < n) :
-    DerivableInSizeAndWidth (phpΓ n) (imp (pv n t' ℓ) (Proposition.neg (pv n t ℓ))) 1 5 := by
+    DerivableInLinesAndFormulaSize (phpΓ n) (imp (pv n t' ℓ) (Proposition.neg (pv n t ℓ))) 1 5 := by
   have hcl_mem : (holeClause ⟨t', by omega⟩ ⟨t, ht⟩ ⟨ℓ, hℓ⟩).toFormula ∈ phpΓ n :=
     List.mem_map_of_mem (mem_pigeonhole.2 (.inr ⟨⟨t', by omega⟩, ⟨t, ht⟩, ⟨ℓ, hℓ⟩, h, rfl⟩))
   have hne : (((⟨t', by omega⟩, ⟨ℓ, hℓ⟩), false) : Literal (Fin (n + 1) × Fin n)) ≠
@@ -347,7 +351,7 @@ private theorem php_inj_pair {n : ℕ} (t' t ℓ : ℕ) (h : t' < t) (ht : t < n
       imp (pv n t' ℓ) (Proposition.neg (pv n t ℓ)) := by
     rw [Clause.toFormula, hnodup.dedup, holeClause, pv_eq (by omega) hℓ, pv_eq ht hℓ]
     rfl
-  have h0 := DerivableInSizeAndWidth.hyp (Γ := phpΓ n) hcl_mem
+  have h0 := DerivableInLinesAndFormulaSize.hyp (Γ := phpΓ n) hcl_mem
   rw [htoF] at h0
   refine h0.mono le_rfl ?_
   have hp₁ := pv_size n t' ℓ
@@ -358,17 +362,17 @@ private theorem php_inj_pair {n : ℕ} (t' t ℓ : ℕ) (h : t' < t) (ht : t < n
 /-- **Hole clauses against a prefix**: `Pf n ℓ t' → ¬p_{t, ℓ}` for `t' ≤ t`. -/
 private theorem php_inj_prefix {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n) :
     ∀ t' : ℕ, t' ≤ t →
-      DerivableInSizeAndWidth (phpΓ n) (imp (Pf n ℓ t') (Proposition.neg (pv n t ℓ)))
+      DerivableInLinesAndFormulaSize (phpΓ n) (imp (Pf n ℓ t') (Proposition.neg (pv n t ℓ)))
         (4 * t' + 8) (12 * n + 40)
   | 0, _ => by
-    refine (DerivableInSizeAndWidth.exFalso (Proposition.neg (pv n t ℓ))).mono (by omega) ?_
+    refine (DerivableInLinesAndFormulaSize.exFalso (Proposition.neg (pv n t ℓ))).mono (by omega) ?_
     have hp := pv_size n t ℓ
     simp only [Proposition.size]
     omega
   | t' + 1, h => by
     have ih := php_inj_prefix t ℓ ht hℓ t' (by omega)
     have hpair := php_inj_pair t' t ℓ (by omega) ht hℓ
-    have hor := DerivableInSizeAndWidth.ax (Γ := phpΓ n)
+    have hor := DerivableInLinesAndFormulaSize.ax (Γ := phpΓ n)
       (IsAxiom.orElim (Pf n ℓ t') (pv n t' ℓ) (Proposition.neg (pv n t ℓ)))
     refine ((hor.mp ih).mp hpair).mono (by omega) ?_
     have hP := Pf_size n ℓ t'
@@ -380,28 +384,29 @@ private theorem php_inj_prefix {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : 
 /-- **Hole clauses, packaged**: `¬(p_{t, ℓ} ∧ Pf n ℓ t)` in `80 * t + 320` lines of width
 `400 * n + 1100`. -/
 private theorem php_inj {n : ℕ} (t ℓ : ℕ) (ht : t < n + 1) (hℓ : ℓ < n) :
-    DerivableInSizeAndWidth (phpΓ n) (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t)))
+    DerivableInLinesAndFormulaSize (phpΓ n) (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t)))
       (80 * t + 320) (400 * n + 1100) := by
   set A : Formula (Fin (n + 1) × Fin n) := .and (pv n t ℓ) (Pf n ℓ t)
   set Γ' := phpΓ n ++ [A]
   have hA_sz : A.size = 2 * t + 3 := by
     simp only [A, Proposition.size, pv_size, Pf_size]; omega
-  have hA : DerivableInSizeAndWidth Γ' A 1 (2 * t + 3) := by
-    have h0 := DerivableInSizeAndWidth.hyp (Γ := Γ') (List.mem_append_right _ List.mem_cons_self)
+  have hA : DerivableInLinesAndFormulaSize Γ' A 1 (2 * t + 3) := by
+    have h0 :=
+      DerivableInLinesAndFormulaSize.hyp (Γ := Γ') (List.mem_append_right _ List.mem_cons_self)
     exact h0.mono le_rfl (by omega)
-  have hL : DerivableInSizeAndWidth Γ' (pv n t ℓ) 3 (2 * t + 5) := by
-    have hax := DerivableInSizeAndWidth.ax (Γ := Γ') (IsAxiom.andElimL (pv n t ℓ) (Pf n ℓ t))
+  have hL : DerivableInLinesAndFormulaSize Γ' (pv n t ℓ) 3 (2 * t + 5) := by
+    have hax := DerivableInLinesAndFormulaSize.ax (Γ := Γ') (IsAxiom.andElimL (pv n t ℓ) (Pf n ℓ t))
     refine (hax.mp hA).mono (by omega) ?_
     simp only [Proposition.size, pv_size, Pf_size]; omega
-  have hR : DerivableInSizeAndWidth Γ' (Pf n ℓ t) 3 (4 * t + 5) := by
-    have hax := DerivableInSizeAndWidth.ax (Γ := Γ') (IsAxiom.andElimR (pv n t ℓ) (Pf n ℓ t))
+  have hR : DerivableInLinesAndFormulaSize Γ' (Pf n ℓ t) 3 (4 * t + 5) := by
+    have hax := DerivableInLinesAndFormulaSize.ax (Γ := Γ') (IsAxiom.andElimR (pv n t ℓ) (Pf n ℓ t))
     refine (hax.mp hA).mono (by omega) ?_
     simp only [Proposition.size, pv_size, Pf_size]; omega
   have hpre := (php_inj_prefix t ℓ ht hℓ t le_rfl).mono_hyp (Γ' := Γ')
     (fun _ h => List.mem_append_left _ h)
-  have hbot : DerivableInSizeAndWidth Γ' ⊥ (4 * t + 16) (12 * n + 40) :=
+  have hbot : DerivableInLinesAndFormulaSize Γ' ⊥ (4 * t + 16) (12 * n + 40) :=
     ((hpre.mp hR).mp hL).mono (by omega) (by omega)
-  have hded := DerivableInSizeAndWidth.deduction (Γ := phpΓ n) (Δ := [A]) hbot
+  have hded := DerivableInLinesAndFormulaSize.deduction (Γ := phpΓ n) (Δ := [A]) hbot
   refine hded.mono ?_ ?_
   · simp only [List.length_singleton]; omega
   · simp only [List.length_singleton, proofSize_cons, proofSize_nil, hA_sz]
@@ -425,31 +430,33 @@ private def phpLines (n D : ℕ) : ℕ :=
 /-- **One invariant step**: advance `Kinv n D ℓ t` to `Kinv n D ℓ (t + 1)` using the single-bit
 increment lemma along one root-to-leaf path and the hole axioms for hole `ℓ`. -/
 private theorem php_step {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) (ℓ t : ℕ) (hℓ : ℓ < n) (ht : t < n + 1)
-    {k : ℕ} (h : DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ t) k (phpW n D)) :
-    DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ (t + 1)) (k + stepLines n D) (phpW n D) := by
+    {k : ℕ} (h : DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ t) k (phpW n D)) :
+    DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ (t + 1)) (k + stepLines n D)
+      (phpW n D) := by
   have hE := le_phpE n D
   have hW := le_phpW n D
   have hPsz := Pf_size n ℓ t
   have hqsz := qf_size n t ℓ
   have hpsz := pv_size n t ℓ
-  have hSP : DerivableInSizeAndWidth (phpΓ n)
+  have hSP : DerivableInLinesAndFormulaSize (phpΓ n)
       (Formula.relNat (qf n t ℓ) (qf n t (ℓ + 1)) (Cv n D ℓ t) (Cv n D ℓ (t + 1)))
       ((D + 1) * (bacLines D + 1)) (phpW n D) := by
-    have h₀ := derivableInSizeAndWidth_count_inc_single_bit (Γ := phpΓ n) (H := D) (E := phpE n D)
+    have h₀ := derivableInLinesAndFormulaSize_count_inc_single_bit (Γ := phpΓ n) (H := D)
+      (E := phpE n D)
       (hyb n ℓ t) (hyb n ℓ (t + 1)) t (hyb_sizeOK (by omega) t D)
       (hyb_sizeOK (by omega) (t + 1) D) D 0 le_rfl (Nat.zero_le t) (by omega)
       fun i _ _ hne => hyb_succ_agree n ℓ t i hne
     rw [hyb_at ℓ ht, hyb_succ_at ℓ ht] at h₀
     exact h₀
-  have hInj : DerivableInSizeAndWidth (phpΓ n)
+  have hInj : DerivableInLinesAndFormulaSize (phpΓ n)
       (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t))) (80 * n + 320) (phpW n D) :=
     (php_inj t ℓ ht hℓ).mono (by omega) (by omega)
-  have hStep : DerivableInSizeAndWidth (phpΓ n)
+  have hStep : DerivableInLinesAndFormulaSize (phpΓ n)
       (imp (Proposition.neg (.and (pv n t ℓ) (Pf n ℓ t)))
         (imp (Formula.relNat (qf n t ℓ) (qf n t (ℓ + 1)) (Cv n D ℓ t) (Cv n D ℓ (t + 1)))
           (imp (Kinv n D ℓ t) (Kinv n D ℓ (t + 1)))))
       (bacLines D) (phpW n D) :=
-    derivableInSizeAndWidth_le_step (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := ℓ)
+    derivableInLinesAndFormulaSize_le_step (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := ℓ)
       (Pf n ℓ t) (pv n t ℓ) (qf n t ℓ) (Cv n D ℓ t) (Cv n D ℓ (t + 1))
       (Cv_length n D ℓ t) (Cv_length n D ℓ (t + 1)) le_rfl
       (by simp only [Proposition.size]; omega)
@@ -461,9 +468,9 @@ private theorem php_step {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) (ℓ t : ℕ) (hℓ 
 
 /-- **One phase**: iterate the invariant step over all pigeons `t = 0, …, n`. -/
 private theorem php_phase {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) (ℓ : ℕ) (hℓ : ℓ < n) {k : ℕ}
-    (h : DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ 0) k (phpW n D)) :
+    (h : DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ 0) k (phpW n D)) :
     ∀ t : ℕ, t ≤ n + 1 →
-      DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ t) (k + t * stepLines n D) (phpW n D)
+      DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ t) (k + t * stepLines n D) (phpW n D)
   | 0, _ => h.mono (by omega) le_rfl
   | t + 1, ht => by
     have ih := php_phase hD ℓ hℓ h t (by omega)
@@ -472,46 +479,48 @@ private theorem php_phase {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) (ℓ : ℕ) (hℓ :
 
 /-- **Phase change**: transition from the end of phase `ℓ` to the start of phase `ℓ + 1`. -/
 private theorem php_next_phase {n D : ℕ} (ℓ : ℕ) (hℓ : ℓ < n) {k : ℕ}
-    (h : DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ (n + 1)) k (phpW n D)) :
-    DerivableInSizeAndWidth (phpΓ n) (Kinv n D (ℓ + 1) 0) (k + bacLines D + 1) (phpW n D) := by
+    (h : DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ (n + 1)) k (phpW n D)) :
+    DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D (ℓ + 1) 0) (k + bacLines D + 1)
+      (phpW n D) := by
   have hE := le_phpE n D
   have hPsz := Pf_size n ℓ (n + 1)
-  have hwk : DerivableInSizeAndWidth (phpΓ n)
+  have hwk : DerivableInLinesAndFormulaSize (phpΓ n)
       (imp (Kinv n D ℓ (n + 1)) (Formula.leAddNat (ℓ + 1) ⊥ (Cv n D ℓ (n + 1))))
       (bacLines D) (phpW n D) :=
-    derivableInSizeAndWidth_le_weaken (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := ℓ)
+    derivableInLinesAndFormulaSize_le_weaken (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := ℓ)
       (Pf n ℓ (n + 1)) (Cv n D ℓ (n + 1)) (Cv_length n D ℓ (n + 1)).le
       (by omega) (Cv_size (by omega) (n + 1) D)
-  change DerivableInSizeAndWidth (phpΓ n)
+  change DerivableInLinesAndFormulaSize (phpΓ n)
     (Formula.leAddNat (ℓ + 1) ⊥ (Cv n D (ℓ + 1) 0)) _ _
   rw [← Cv_full]
   exact (hwk.mp h).mono (by omega) (max_le le_rfl le_rfl)
 
 /-- **Initial invariant**: all leaves of `hyb n 0 0` are `⊥`, so its count is `0`. -/
 private theorem php_init (n D : ℕ) :
-    DerivableInSizeAndWidth (phpΓ n) (Kinv n D 0 0) (initLines D) (phpW n D) := by
+    DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D 0 0) (initLines D) (phpW n D) := by
   have hE := le_phpE n D
   have hW := le_phpW n D
   unfold phpW at hW
-  have h₀ := derivableInSizeAndWidth_count_const (Γ := phpΓ n) (H := D) (E := phpE n D) (nL := 8)
+  have h₀ := derivableInLinesAndFormulaSize_count_const (Γ := phpΓ n) (H := D) (E := phpE n D)
+    (nL := 8)
     (hyb n 0 0) (fun _ => false) (hyb_sizeOK (Nat.zero_le n) 0 D) D 0 le_rfl
     fun i _ _ => ⟨fun hg => (by cases hg), fun _ => by
       rw [hyb_zero_zero]
-      exact (DerivableInSizeAndWidth.exFalso ⊥).mono le_rfl
+      exact (DerivableInLinesAndFormulaSize.exFalso ⊥).mono le_rfl
         (by simp only [Proposition.size]; omega)⟩
   have hzero : (List.range' 0 (2 ^ D)).countP (fun _ => false) = 0 :=
     List.countP_eq_zero.mpr (by simp)
   rw [hzero] at h₀
-  have hin : DerivableInSizeAndWidth (phpΓ n)
+  have hin : DerivableInLinesAndFormulaSize (phpΓ n)
       (imp (Formula.eqNat (Cv n D 0 0) 0) (Kinv n D 0 0)) (bacLines D) (phpW n D) :=
-    derivableInSizeAndWidth_le_init (Γ := phpΓ n) (H := D) (E := phpE n D) (Cv n D 0 0)
+    derivableInLinesAndFormulaSize_le_init (Γ := phpΓ n) (H := D) (E := phpE n D) (Cv n D 0 0)
       (Cv_length n D 0 0).le (by omega) (Cv_size (Nat.zero_le n) 0 D)
   exact (hin.mp h₀).mono (by unfold initLines; omega) (max_le le_rfl le_rfl)
 
 /-- **All phases**: derive `Kinv n D ℓ 0` for every `ℓ ≤ n`. -/
 private theorem php_phases {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
     ∀ ℓ : ℕ, ℓ ≤ n →
-      DerivableInSizeAndWidth (phpΓ n) (Kinv n D ℓ 0)
+      DerivableInLinesAndFormulaSize (phpΓ n) (Kinv n D ℓ 0)
         (initLines D + ℓ * phaseLines n D) (phpW n D)
   | 0, _ => (php_init n D).mono (by omega) le_rfl
   | ℓ + 1, hℓ => by
@@ -523,18 +532,18 @@ private theorem php_phases {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
 
 /-- **Final count from pigeon axioms**: `Formula.eqNat (Cv n D n 0) (n + 1)`. -/
 private theorem php_row_sum {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
-    DerivableInSizeAndWidth (phpΓ n) (Formula.eqNat (Cv n D n 0) (n + 1))
+    DerivableInLinesAndFormulaSize (phpΓ n) (Formula.eqNat (Cv n D n 0) (n + 1))
       ((2 ^ (D + 1) - 1) * ((140 * n ^ 2 + 160 * n + 22) + bacLines D + 2)) (phpW n D) := by
   have hW := le_phpW n D
   unfold phpW at hW
-  have h₀ := derivableInSizeAndWidth_count_const (Γ := phpΓ n) (H := D) (E := phpE n D)
+  have h₀ := derivableInLinesAndFormulaSize_count_const (Γ := phpΓ n) (H := D) (E := phpE n D)
     (nL := 140 * n ^ 2 + 160 * n + 22) (hyb n n 0) (fun i => decide (i < n + 1))
     (hyb_sizeOK le_rfl 0 D) D 0 le_rfl
     fun i _ _ => ⟨fun hg => by
       rw [hyb_zero_lt n (of_decide_eq_true hg)]
       exact (php_row i (of_decide_eq_true hg)).mono le_rfl (by omega), fun hg => by
       rw [hyb_ge n 0 (of_decide_eq_false hg)]
-      exact (DerivableInSizeAndWidth.exFalso ⊥).mono (by omega)
+      exact (DerivableInLinesAndFormulaSize.exFalso ⊥).mono (by omega)
         (by simp only [Proposition.size]; omega)⟩
   rw [countP_range'_lt, Nat.min_eq_left hD] at h₀
   exact h₀
@@ -542,14 +551,14 @@ private theorem php_row_sum {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
 /-- **Budgeted Buss refutation**: `⊥` is derivable from `phpΓ n` in `phpLines n D` lines of width
 `phpW n D` for any `D` with `n + 1 ≤ 2 ^ D`. -/
 private theorem php_refute {n D : ℕ} (hD : n + 1 ≤ 2 ^ D) :
-    DerivableInSizeAndWidth (phpΓ n) ⊥ (phpLines n D) (phpW n D) := by
+    DerivableInLinesAndFormulaSize (phpΓ n) ⊥ (phpLines n D) (phpW n D) := by
   have hE := le_phpE n D
   have hK := php_phases hD n le_rfl
   have hT := php_row_sum hD
-  have hC : DerivableInSizeAndWidth (phpΓ n)
+  have hC : DerivableInLinesAndFormulaSize (phpΓ n)
       (imp (Kinv n D n 0) (imp (Formula.eqNat (Cv n D n 0) (n + 1)) ⊥))
       (bacLines D) (phpW n D) :=
-    derivableInSizeAndWidth_le_contra (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := n)
+    derivableInLinesAndFormulaSize_le_contra (Γ := phpΓ n) (H := D) (E := phpE n D) (ℓ := n)
       (Cv n D n 0) (Cv_length n D n 0).le (by omega) (Cv_size le_rfl 0 D)
   exact ((hC.mp hK).mp hT).mono (by unfold phpLines; omega)
     (max_le (max_le le_rfl le_rfl) le_rfl)

@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.RealLog
 /-!
 # Approximating small formulas by narrow ones
 
-A term of a formula in disjunctive normal form on `k` distinct variables (`Term.width`) fixes
+A term of a formula in disjunctive normal form on `k` distinct variables (`Term.varWidth`) fixes
 those `k` bits, so it is satisfied on at most `2 ^ (n - k)` of the `2 ^ n` inputs
 (`Logic.PL.Term.card_filter_eval_le`). Hence deleting from a DNF of size `s` the terms on more
 than `log₂ (s / ε)` variables changes the computed function on at most an `ε` fraction of the
@@ -27,7 +27,7 @@ Closeness is the relative Hamming distance, as in the rest of the Boolean-analys
 
 The formulas here are lists of literals, which may repeat a literal or contain a literal and its
 negation; the book excludes the latter [O'Donnell, Definition 4.1][ODonnell2014]. The probability
-bound uses the number of distinct variables of a term, `Term.width`. The narrow formula keeps
+bound uses the number of distinct variables of a term, `Term.varWidth`. The narrow formula keeps
 each surviving term without repeated literals (`Term.length_dedup_of_consistent`) and drops the
 contradictory ones, which are never satisfied. So, as the theorems state, every term of the
 narrow DNF has no repeated literal (`List.Nodup`) and is consistent (`Term.consistent`), and
@@ -80,7 +80,8 @@ theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
       (hammingDist (fun x : ι → Bool => φ.eval x) fun x => ψ.eval x : ℝ) /
         2 ^ Fintype.card ι ≤ ε := by
   set L := Real.logb 2 (φ.length / ε)
-  set ψ : DNF ι := (φ.filter fun t => decide ((t.width : ℝ) ≤ L) && t.consistent).map List.dedup
+  set ψ : DNF ι :=
+    (φ.filter fun t => decide ((t.varWidth : ℝ) ≤ L) && t.consistent).map List.dedup
   refine ⟨ψ, (List.length_map _).trans_le (List.length_filter_le _ _), fun t ht => ?_, ?_⟩
   · obtain ⟨s, hs, rfl⟩ := List.mem_map.1 ht
     simp only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq] at hs
@@ -89,7 +90,7 @@ theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
       Term.consistent_iff_exists_eval.2 ⟨σ, by rwa [Term.eval_dedup]⟩, ?_⟩
     rw [Term.length_dedup_of_consistent hs.2.2]
     exact hs.2.1
-  set B := (φ.filter fun t => decide ¬((t.width : ℝ) ≤ L)).toFinset
+  set B := (φ.filter fun t => decide ¬((t.varWidth : ℝ) ≤ L)).toFinset
   -- Where the two formulas disagree, some deleted term is satisfied.
   have hsub : ({x : ι → Bool | φ.eval x ≠ ψ.eval x} : Finset (ι → Bool)) ⊆
       B.biUnion fun t => {x | t.eval x = true} := by
@@ -103,7 +104,7 @@ theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
     rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
     constructor
     · rintro ⟨t, ht, htx⟩
-      have hL : (t.width : ℝ) ≤ L := by_contra fun hL => hB t ht hL htx
+      have hL : (t.varWidth : ℝ) ≤ L := by_contra fun hL => hB t ht hL htx
       refine ⟨t.dedup, List.mem_map.2 ⟨t, ?_, rfl⟩, by rwa [Term.eval_dedup]⟩
       simp only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨ht, hL, Term.consistent_of_eval htx⟩
@@ -115,11 +116,11 @@ theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
       (#{x : ι → Bool | t.eval x = true} : ℝ) ≤ ε / φ.length * 2 ^ Fintype.card ι := by
     simp only [B, List.mem_toFinset, List.mem_filter, decide_eq_true_eq, not_le] at ht
     have hs : (0 : ℝ) < φ.length := mod_cast List.length_pos_of_mem ht.1
-    have hlt : Real.log (φ.length / ε) / Real.log 2 < t.width := by
+    have hlt : Real.log (φ.length / ε) / Real.log 2 < t.varWidth := by
       simpa only [L, Real.logb] using ht.2
-    have hcard : (#{x : ι → Bool | t.eval x = true} : ℝ) ≤ 2 ^ (Fintype.card ι - t.width) := by
+    have hcard : (#{x : ι → Bool | t.eval x = true} : ℝ) ≤ 2 ^ (Fintype.card ι - t.varWidth) := by
       exact_mod_cast Term.card_filter_eval_le t
-    have hsub : ((Fintype.card ι - t.width : ℕ) : ℝ) + t.width = Fintype.card ι := by
+    have hsub : ((Fintype.card ι - t.varWidth : ℕ) : ℝ) + t.varWidth = Fintype.card ι := by
       exact_mod_cast Nat.sub_add_cancel (card_le_univ _)
     exact hcard.trans (by real_log [hlt])
   have hB : (#B : ℝ) ≤ φ.length := by

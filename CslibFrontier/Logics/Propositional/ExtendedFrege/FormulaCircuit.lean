@@ -186,11 +186,11 @@ private def binLine {N g : ℕ} (isOr : Bool) (u v : Wire N g) : Line Boolean.si
   | true => ⟨.or, ![u, v]⟩
   | false => ⟨.and, ![u, v]⟩
 
-private theorem derivesIn_circuitExt_gate {V : Type*} {N g gq : ℕ}
+private theorem derivableInSymbolSize_circuitExt_gate {V : Type*} {N g gq : ℕ}
     {p : Program Boolean.signature N g} {line : Line Boolean.signature N g}
     {q : Program Boolean.signature N gq} (w : Wire N gq → V) {hle : g + 1 ≤ gq}
     (hex : ProgramExtends (p.gate line) q hle) :
-    Frege.DerivesIn ([] : List (Formula V))
+    Frege.DerivableInSymbolSize ([] : List (Formula V))
       (imp (andList (circuitExtLines w q))
         (Formula.iff (var (w (Wire.castLE hle (.gate (Fin.last g)))))
           (gateFormula ((w ∘ Wire.castLE hle) ∘ Wire.castSucc) line)))
@@ -199,7 +199,7 @@ private theorem derivesIn_circuitExt_gate {V : Type*} {N g gq : ℕ}
       (gateFormula ((w ∘ Wire.castLE hle) ∘ Wire.castSucc) line) ∈ circuitExtLines w q :=
     hex.mem_circuitExtLines w (by rw [circuitExtLines_gate]; exact List.mem_cons_self)
   simpa only [length_circuitExtLines] using
-    Frege.derivesIn_listConnective_mem false [] (circuitExtLines w q) hmem
+    Frege.derivableInSymbolSize_listConnective_mem false [] (circuitExtLines w q) hmem
 
 private theorem exists_frege_circuitExt_iff_bin_step (isOr : Bool) :
     ∃ C : ℕ, ∀ {V : Type*} {N g gq : ℕ}
@@ -212,15 +212,15 @@ private theorem exists_frege_circuitExt_iff_bin_step (isOr : Bool) :
       let rA := compileFormulaStep p A
       let rB := compileFormulaStep rA.program B
       have hle' : rB.size + 1 ≤ gq := by cases isOr <;> exact hle
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE (rB.le_size.trans (Nat.le_of_succ_le hle')) rA.out)))
             (A.subst (var ∘ fun i => w (.input i))))) sA →
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE (Nat.le_of_succ_le hle') rB.out)))
             (B.subst (var ∘ fun i => w (.input i))))) sB →
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff
             (var (w (Wire.castLE hle (compileFormulaStep p
@@ -256,20 +256,20 @@ private theorem exists_frege_circuitExt_iff_bin_step (isOr : Bool) :
   have hex' : ProgramExtends (rB.program.gate
       (binLine isOr (Wire.castLE rB.le_size rA.out) rB.out)) q hle' := by
     cases isOr <;> exact hex
-  have hG : Frege.DerivesIn []
+  have hG : Frege.DerivableInSymbolSize []
       (imp H (Formula.iff rAtom (if isOr then .or (var aV) (var bV) else .and (var aV) (var bV))))
       (25 * (gq + 1) * (H.size + 1)) := by
-    have h := derivesIn_circuitExt_gate w hex'
+    have h := derivableInSymbolSize_circuitExt_gate w hex'
     cases isOr <;> simpa only [binLine, gateFormula_or, gateFormula_and, Function.comp_apply,
       Matrix.cons_val_zero, Matrix.cons_val_one, Wire.castLE_castSucc, Wire.castLE_trans,
       Bool.false_eq_true, ↓reduceIte] using h
   let env : Fin 6 → Formula V :=
     ![H, var aV, A.subst (var ∘ fun i => w (.input i)),
       var bV, B.subst (var ∘ fun i => w (.input i)), rAtom]
-  have hprems : List.Forall₂ (fun q s => Frege.DerivesIn [] (Proposition.subst env q) s)
+  have hprems : List.Forall₂ (fun q s => Frege.DerivableInSymbolSize [] (Proposition.subst env q) s)
       prems [sA, sB, 25 * (gq + 1) * (H.size + 1)] := by
     cases isOr <;> exact .cons hA (.cons hB (.cons hG .nil))
-  have hcomb := (Frege.DerivesIn.of_taut [] prems concl
+  have hcomb := (Frege.DerivableInSymbolSize.of_taut [] prems concl
     (Frege.allBool_eq_true_iff.1 (by cases isOr <;> decide)) env (M := Mbig)
     (fun i => by fin_cases i <;> dsimp [env, rAtom, Proposition.size, Mbig] <;> omega)
     (by simp) hprems).mono (t := sA + sB + (25 + Cbin) * K) (by
@@ -290,16 +290,16 @@ private theorem exists_frege_circuitExt_iff_imp_step :
       ∀ {sA sB : ℕ},
       let rA := compileFormulaStep p A
       let rB := compileFormulaStep rA.program B
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE
               (rB.le_size.trans (Nat.le_of_succ_le (Nat.le_of_succ_le hle))) rA.out)))
             (A.subst (var ∘ fun i => w (.input i))))) sA →
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE (Nat.le_of_succ_le (Nat.le_of_succ_le hle)) rB.out)))
             (B.subst (var ∘ fun i => w (.input i))))) sB →
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE hle (compileFormulaStep p (.imp A B)).out)))
             ((Proposition.imp A B).subst (var ∘ fun i => w (.input i)))))
@@ -322,17 +322,19 @@ private theorem exists_frege_circuitExt_iff_imp_step :
   let bV := w (Wire.castLE (Nat.le_of_succ_le (Nat.le_of_succ_le hle)) rB.out)
   let naV := w (Wire.castLE (Nat.le_of_succ_le hle) (.gate (Fin.last rB.size)))
   let rAtom : Formula V := var (w (Wire.castLE hle (.gate (Fin.last (rB.size + 1)))))
-  have hG1 : Frege.DerivesIn [] (imp H (Formula.iff (var naV) (Proposition.neg (var aV))))
+  have hG1 : Frege.DerivableInSymbolSize []
+      (imp H (Formula.iff (var naV) (Proposition.neg (var aV))))
       (25 * (gq + 1) * (H.size + 1)) := by
     simpa only [gateFormula_not, Function.comp_apply, Matrix.cons_val_zero,
-      Wire.castLE_castSucc, Wire.castLE_trans] using derivesIn_circuitExt_gate w hex1_q
-  have hG2 : Frege.DerivesIn [] (imp H (Formula.iff rAtom (.or (var naV) (var bV))))
+      Wire.castLE_castSucc, Wire.castLE_trans] using derivableInSymbolSize_circuitExt_gate w hex1_q
+  have hG2 : Frege.DerivableInSymbolSize [] (imp H (Formula.iff rAtom (.or (var naV) (var bV))))
       (25 * (gq + 1) * (H.size + 1)) := by
-    have h := derivesIn_circuitExt_gate w hex
+    have h := derivableInSymbolSize_circuitExt_gate w hex
     simp only [gateFormula_or, Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one] at h
     rwa [Wire.castLE_castSucc (a := rB.size + 1) hle, Wire.castLE_castSucc (a := rB.size + 1) hle,
       Wire.castLE_castSucc (a := rB.size)] at h
-  refine (Frege.DerivesIn.of_taut [] prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut [] prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![H, var aV, A.subst (var ∘ fun i => w (.input i)),
       var bV, B.subst (var ∘ fun i => w (.input i)), var naV, rAtom] (M := H.size + M)
     (fun i => by
@@ -358,7 +360,7 @@ private theorem exists_frege_circuitExt_iff_compileFormulaStep :
       (hle : (compileFormulaStep p ψ).size ≤ gq),
       ProgramExtends (compileFormulaStep p ψ).program q hle →
       ψ.size ≤ M →
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w q))
           (Formula.iff (var (w (Wire.castLE hle (compileFormulaStep p ψ).out)))
             (ψ.subst (var ∘ fun i => w (.input i)))))
@@ -378,7 +380,8 @@ private theorem exists_frege_circuitExt_iff_compileFormulaStep :
   induction ψ generalizing g with
   | atom i =>
     intro q w M hle _ hM
-    refine (Frege.derivesIn_tautSubst (Γ := []) ψat (Frege.allBool_eq_true_iff.1 (by decide))
+    refine (Frege.derivableInSymbolSize_tautSubst (Γ := []) ψat
+      (Frege.allBool_eq_true_iff.1 (by decide))
       ![andList (circuitExtLines w q), var (w (.input i))]
       (M := (andList (circuitExtLines w q)).size + M) (fun k => by
         fin_cases k <;> dsimp [Proposition.size] <;>
@@ -387,7 +390,7 @@ private theorem exists_frege_circuitExt_iff_compileFormulaStep :
     exact Nat.mul_le_mul_right _ (by dsimp only [C0]; nlinarith)
   | falsum =>
     intro q w M hle hex _
-    have h := derivesIn_circuitExt_gate w hex
+    have h := derivableInSymbolSize_circuitExt_gate w hex
     rw [gateFormula_const_false] at h
     refine h.mono ?_
     simp only [Proposition.size, mul_one]
@@ -422,7 +425,7 @@ private theorem exists_frege_circuitExt_iff_compileFormulaStep :
 theorem exists_frege_circuitExt_imp_compileFormula :
     ∃ C : ℕ, ∀ {V : Type*} {N : ℕ} (ψ : Formula (Fin N))
       (w : Wire N (compileFormula ψ).size → V),
-      Frege.DerivesIn ([] : List (Formula V))
+      Frege.DerivableInSymbolSize ([] : List (Formula V))
         (imp (andList (circuitExtLines w (compileFormula ψ).program))
           (imp (var (w ((compileFormula ψ).outputs 0)))
             (ψ.subst (var ∘ fun i => w (.input i)))))
@@ -442,7 +445,8 @@ theorem exists_frege_circuitExt_imp_compileFormula :
   have hH_sz : H.size ≤ 24 * ψ.size + 3 :=
     (size_andList_circuitExtLines_le w r.program).trans (by change 12 * r.size + 3 ≤ _; omega)
   have hψ'_sz := Frege.size_subst_var_eq (fun i => w (.input i)) ψ
-  refine (Frege.DerivesIn.of_taut [] prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut [] prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![H, var (w r.out), ψ.subst (var ∘ fun i => w (.input i))] (M := 25 * (ψ.size + 1))
     (fun i => by fin_cases i <;> dsimp [Proposition.size] <;> omega)
     (by simp) (.cons h1 .nil)).mono ?_

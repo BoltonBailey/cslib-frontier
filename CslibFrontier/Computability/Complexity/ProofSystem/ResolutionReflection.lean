@@ -397,15 +397,15 @@ private theorem derivableInSize_rfnFormula_constFalse :
   let outF : Formula (RFNVar n m L) := var (rfnWire (V.outputs 0))
   have hHF_eq : HF = .and (Formula.iff outF ⊥) ⊤ := by
     simp [HF, V, Circuit.oneGate, circuitExtLines_gate, circuitExtLines_empty, andList, outF]
-  have hExt : Frege.DerivesIn ([] : List (Formula (RFNVar n m L)))
+  have hExt : Frege.DerivableInSymbolSize ([] : List (Formula (RFNVar n m L)))
       (imp HF (Formula.iff outF ⊥)) (imp HF (Formula.iff outF ⊥)).size := by
-    rw [hHF_eq]; exact Frege.DerivesIn.dAx (.andElimL _ _)
+    rw [hHF_eq]; exact Frege.DerivableInSymbolSize.dAx (.andElimL _ _)
   have hHF_sz : HF.size ≤ 15 := size_andList_circuitExtLines_le _ _
   have hCS_sz : (cnfSatFormula n m L).size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
-  have hf : Frege.DerivesIn ([] : List (Formula (RFNVar n m L)))
+  have hf : Frege.DerivableInSymbolSize ([] : List (Formula (RFNVar n m L)))
       (imp (imp HF (Formula.iff outF ⊥)) (imp HF (imp outF (imp (cnfSatFormula n m L) ⊥))))
       (Ccf * (30 * N ^ 2 + 1)) :=
-    Frege.derivesIn_tautSubst (Γ := []) ψcf (Frege.allBool_eq_true_iff.1 (by decide))
+    Frege.derivableInSymbolSize_tautSubst (Γ := []) ψcf (Frege.allBool_eq_true_iff.1 (by decide))
       ![HF, outF, cnfSatFormula n m L] (M := 30 * N ^ 2) (fun i => by
         fin_cases i
         · exact hHF_sz.trans (by omega)
@@ -452,7 +452,7 @@ private theorem derivableInSize_rfnFormula_constTrue_zero :
       rw [hCS_eq]; simp [Proposition.size]
     omega
   have hH_sz : H.size ≤ 15 := size_andList_circuitExtLines_le _ _
-  obtain ⟨Lt, hLt, hmt, hszt⟩ := Frege.derivesIn_tautSubst (Γ := []) ψct
+  obtain ⟨Lt, hLt, hmt, hszt⟩ := Frege.derivableInSymbolSize_tautSubst (Γ := []) ψct
     (Frege.allBool_eq_true_iff.1 (by decide)) ![H, outA, tailCS] (M := 30 * N ^ 2) (fun i => by
       fin_cases i
       · exact hH_sz.trans (by omega)
@@ -591,7 +591,7 @@ private theorem derivableInSize_rfnFormula_resMain :
     (size_andList_circuitExtLines_le w V.program).trans (by omega)
   have hCS_sz : CS_m.size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
   let Mcomp := 1500 * N ^ 5
-  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := Frege.derivesIn_tautSubst (Γ := []) ψcomp
+  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := Frege.derivableInSymbolSize_tautSubst (Γ := []) ψcomp
     (Frege.allBool_eq_true_iff.1 (by decide)) ![H, outA, PV_m, CS_m] (M := Mcomp) (fun i => by
       fin_cases i
       · exact hH_sz

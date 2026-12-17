@@ -6,7 +6,7 @@ Authors: Josh Liebow-Feeser
 
 import CslibFrontier.Logics.Propositional.Frege.Completeness
 
-/-! Concrete clients for `Frege.proofSize`, `DerivableInSizeAndWidth`, Kalmár completeness,
+/-! Concrete clients for `Frege.proofSize`, `DerivableInLinesAndFormulaSize`, Kalmár completeness,
 implicational completeness, and biconditional replacement. -/
 
 namespace CslibFrontierTests.ProofComplexity.FregeCompleteness
@@ -38,8 +38,8 @@ example {V : Type*} (φ ψ : Formula V) :
   let σ : Fin 2 → Formula V
     | 0 => φ
     | 1 => ψ
-  have hd := derivableInSizeAndWidth_of_valid (Γ := []) (List.finRange 2) (List.nodup_finRange 2)
-    σ T (fun a _ => List.mem_finRange a) fun v => by
+  have hd := derivableInLinesAndFormulaSize_of_valid (Γ := []) (List.finRange 2)
+    (List.nodup_finRange 2) σ T (fun a _ => List.mem_finRange a) fun v => by
       simp only [T, Formula.eval_iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
         Proposition.eval_or_bool, Proposition.eval_bot_bool, Proposition.eval_atom_bool]
       rcases Bool.eq_false_or_eq_true (v 0) with h0 | h0 <;>
@@ -65,8 +65,8 @@ example {V : Type*} (φ ψ : Formula V) :
 
 /-- Structural biconditional replacement lifts atom equivalences through arbitrary templates. -/
 example {V : Type*} (Γ : List (Formula V)) (a b a' b' : Formula V)
-    (ha : DerivableInSizeAndWidth Γ (Formula.iff a a') 10 20)
-    (hb : DerivableInSizeAndWidth Γ (Formula.iff b b') 10 20) :
+    (ha : DerivableInLinesAndFormulaSize Γ (Formula.iff a a') 10 20)
+    (hb : DerivableInLinesAndFormulaSize Γ (Formula.iff b b') 10 20) :
     ∃ L, IsProof Γ L ∧ Formula.iff (.or (.and a b) a) (.or (.and a' b') a') ∈ L := by
   let T : Formula (Fin 2) := .or (.and (var 0) (var 1)) (var 0)
   let σ : Fin 2 → Formula V
@@ -75,12 +75,47 @@ example {V : Type*} (Γ : List (Formula V)) (a b a' b' : Formula V)
   let σ' : Fin 2 → Formula V
     | ⟨0, _⟩ => a'
     | ⟨1, _⟩ => b'
-  have hd := derivableInSizeAndWidth_iff_subst (Γ := Γ) (σ := σ) (σ' := σ') (n₀ := 10) (w₀ := 20)
-    T fun i _ => by
+  have hd := derivableInLinesAndFormulaSize_iff_subst (Γ := Γ) (σ := σ) (σ' := σ') (n₀ := 10)
+    (w₀ := 20) T fun i _ => by
       match i with
       | ⟨0, _⟩ => exact ha
       | ⟨1, _⟩ => exact hb
   obtain ⟨L, hL, hmem, _, _⟩ := hd
   exact ⟨L, hL, hmem⟩
+
+/-- A right-associated conjunction chain of `k + 1` copies of `var 0` has symbol size
+`2 * k + 1`. -/
+private def bigChain : ℕ → Formula ℕ
+  | 0 => var 0
+  | k + 1 => .and (var 0) (bigChain k)
+
+private theorem size_bigChain (k : ℕ) : (bigChain k).size = 2 * k + 1 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [bigChain, Proposition.size, ih]; omega
+
+/-- **Line-count vs. total-symbol-size separation for Frege**: for every `k`, the K-axiom instance
+`bigChain k → (var 0 → bigChain k)` is derivable in `1` line (`Frege.DerivableInLines`) yet has no
+Frege proof of total symbol size (`Frege.DerivableInSymbolSize`) at most `4 * k + 4`. -/
+theorem frege_derivableInLines_separates_derivableInSymbolSize (k : ℕ) :
+    let φ := imp (bigChain k) (imp (var 0) (bigChain k))
+    DerivableInLines ([] : List (Formula ℕ)) φ 1 ∧
+      ¬ DerivableInSymbolSize ([] : List (Formula ℕ)) φ (4 * k + 4) := by
+  intro φ
+  refine ⟨DerivableInLines.ax (.k (bigChain k) (var 0)), ?_⟩
+  rintro ⟨M, -, hmem, hsz⟩
+  have hle : φ.size ≤ proofSize M := List.le_sum_of_mem (List.mem_map_of_mem hmem)
+  have hφ : φ.size = 4 * k + 5 := by
+    simp only [φ, Proposition.size, size_bigChain]
+    omega
+  omega
+
+/-- Concrete separation witness (`k = 50`): a 1-line Frege derivation whose total symbol size must
+exceed `204`. -/
+example :
+    let φ := imp (bigChain 50) (imp (var 0) (bigChain 50))
+    DerivableInLines ([] : List (Formula ℕ)) φ 1 ∧
+      ¬ DerivableInSymbolSize ([] : List (Formula ℕ)) φ 204 :=
+  frege_derivableInLines_separates_derivableInSymbolSize 50
 
 end CslibFrontierTests.ProofComplexity.FregeCompleteness

@@ -36,17 +36,18 @@ quantitative Kalmár truth-table completeness.
    laws `Formula.eval_eqNat`, `Formula.eval_relNat`, `Formula.eval_leAddNat`). Any Boolean
    predicate on `O(H)` count bits is expressed as a binary decision tree of size `2 ^ O(H) * E`,
    still polynomial in `2 ^ H`.
-3. **Quantitative Frege counting lemmas**. Applying `derivableInSizeAndWidth_of_valid` to template
-   identities over `≤ 3 * H + 5` template variables yields polynomial-size Frege proofs of:
+3. **Quantitative Frege counting lemmas**. Applying `derivableInLinesAndFormulaSize_of_valid` to
+   template identities over `≤ 3 * H + 5` template variables yields polynomial-size Frege proofs
+   of:
    - the single-bit increment identity along a root-to-leaf path
-     (`Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_inc_single_bit`);
+     (`Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_count_inc_single_bit`);
    - exact evaluation of a counting tree on decided leaves
-     (`Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_const`);
+     (`Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_count_const`);
    - invariant initialization, single-step propagation, phase weakening, and final contradiction
-     (`Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_init`,
-     `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_step`,
-     `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_weaken`,
-     `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_contra`).
+     (`Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_init`,
+     `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_step`,
+     `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_weaken`,
+     `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_contra`).
 
 ## Main definitions
 
@@ -65,13 +66,14 @@ quantitative Kalmár truth-table completeness.
   bound for the counting tree and its ripple-carry adder.
 * `Cslib.Logic.PL.Frege.Formula.eval_eqNat`, `Cslib.Logic.PL.Frege.Formula.eval_relNat`,
   `Cslib.Logic.PL.Frege.Formula.eval_leAddNat`: evaluation laws for the decision-tree predicates.
-* `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_inc_single_bit`: single-bit increment lemma.
-* `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_count_const`: exact count evaluation on decided
-  leaves.
-* `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_init`,
-  `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_step`,
-  `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_weaken`,
-  `Cslib.Logic.PL.Frege.derivableInSizeAndWidth_le_contra`: invariant reasoning for Buss's
+* `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_count_inc_single_bit`: single-bit increment
+  lemma.
+* `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_count_const`: exact count evaluation on
+  decided leaves.
+* `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_init`,
+  `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_step`,
+  `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_weaken`,
+  `Cslib.Logic.PL.Frege.derivableInLinesAndFormulaSize_le_contra`: invariant reasoning for Buss's
   pigeonhole counting proof.
 
 ## References
@@ -639,8 +641,8 @@ private theorem bac {H E : ℕ} (atoms : List (Formula V)) (T : Formula ℕ) {φ
     (hE : ∀ x ∈ atoms, x.size ≤ E)
     (hT : T.size ≤ 4 * tmplSize H + 12)
     (hφs : φ.size ≤ 4 * ttSize H E + 12) :
-    DerivableInSizeAndWidth Γ φ (bacLines H) (countWidth H E) := by
-  have hd := derivableInSizeAndWidth_of_valid (Γ := Γ) (List.range atoms.length)
+    DerivableInLinesAndFormulaSize Γ φ (bacLines H) (countWidth H E) := by
+  have hd := derivableInLinesAndFormulaSize_of_valid (Γ := Γ) (List.range atoms.length)
     List.nodup_range (atomσ atoms) T (fun a ha => List.mem_range.2 (hA a ha)) hvalid
   rw [hφ, map_atomσ_range, List.length_range] at hd
   have hpow : 2 ^ atoms.length ≤ 2 ^ (3 * H + 5) := Nat.pow_le_pow_right (by decide) hlen
@@ -649,7 +651,8 @@ private theorem bac {H E : ℕ} (atoms : List (Formula V)) (T : Formula ℕ) {φ
   · circuit_bound [countWidth]
 
 private theorem frege_rel_leaf {H E : ℕ} (y y' : Formula V) (hy : y.size ≤ E) (hy' : y'.size ≤ E) :
-    DerivableInSizeAndWidth Γ (Formula.relNat y y' [y] [y']) (bacLines H) (countWidth H E) := by
+    DerivableInLinesAndFormulaSize Γ (Formula.relNat y y' [y] [y']) (bacLines H)
+      (countWidth H E) := by
   have h90 := le_tmpl H
   have hpow : 2 ^ 4 ≤ 2 ^ (2 * H + 4) := Nat.pow_le_pow_right (by decide) (by omega)
   have hv0 : ∀ a ∈ (var (0 : ℕ)).atoms, a < ([y, y'] : List (Formula V)).length := fun a ha => by
@@ -709,7 +712,7 @@ private theorem frege_rel_add {H E v : ℕ} (right : Bool) (y y' : Formula V)
     (hEB : ∀ x ∈ B, x.size ≤ E) (hEB' : ∀ x ∈ B', x.size ≤ E)
     (hEP : ∀ x ∈ addSide right A B, x.size ≤ E)
     (hEP' : ∀ x ∈ addSide right A B', x.size ≤ E) :
-    DerivableInSizeAndWidth Γ
+    DerivableInLinesAndFormulaSize Γ
       (imp (Formula.relNat y y' B B')
         (Formula.relNat y y' (addSide right A B) (addSide right A B')))
       (bacLines H) (countWidth H E) := by
@@ -783,7 +786,7 @@ private theorem frege_eq_add {H E v : ℕ} (L R : List (Formula V)) (u u' : ℕ)
     (hL : L.length = v) (hR : R.length = v) (hv : v ≤ H)
     (hEL : ∀ x ∈ L, x.size ≤ E) (hER : ∀ x ∈ R, x.size ≤ E)
     (hEP : ∀ x ∈ addBits L R, x.size ≤ E) :
-    DerivableInSizeAndWidth Γ
+    DerivableInLinesAndFormulaSize Γ
       (imp (Formula.eqNat L u) (imp (Formula.eqNat R u') (Formula.eqNat (addBits L R) (u + u'))))
       (bacLines H) (countWidth H E) := by
   have eL : (varsFrom 0 v).map (Proposition.subst (atomσ (L ++ R))) = L :=
@@ -832,8 +835,8 @@ private theorem frege_eq_add {H E v : ℕ} (L R : List (Formula V)) (u u' : ℕ)
     · exact hER x h
 
 private theorem frege_eq_leaf {H E : ℕ} (y : Formula V) (hy : y.size ≤ E) :
-    DerivableInSizeAndWidth Γ (imp y (Formula.eqNat [y] 1)) (bacLines H) (countWidth H E) ∧
-    DerivableInSizeAndWidth Γ (imp (Proposition.neg y) (Formula.eqNat [y] 0))
+    DerivableInLinesAndFormulaSize Γ (imp y (Formula.eqNat [y] 1)) (bacLines H) (countWidth H E) ∧
+    DerivableInLinesAndFormulaSize Γ (imp (Proposition.neg y) (Formula.eqNat [y] 0))
       (bacLines H) (countWidth H E) := by
   have h90 := le_tmpl H
   have hp : 2 ^ 1 ≤ 2 ^ (2 * H + 4) := Nat.pow_le_pow_right (by decide) (by omega)
@@ -876,12 +879,12 @@ private theorem count_inc_step {H E : ℕ} {leaf leaf' : ℕ → Formula V} {t h
     (hS : CountSizeOK leaf H E) (hS' : CountSizeOK leaf' H E)
     (hunch : countBits leaf h (if right then off else off + 2 ^ h) =
       countBits leaf' h (if right then off else off + 2 ^ h))
-    (ih : DerivableInSizeAndWidth Γ
+    (ih : DerivableInLinesAndFormulaSize Γ
       (Formula.relNat (leaf t) (leaf' t)
         (countBits leaf h (if right then off + 2 ^ h else off))
         (countBits leaf' h (if right then off + 2 ^ h else off)))
       ((h + 1) * (bacLines H + 1)) (countWidth H E)) :
-    DerivableInSizeAndWidth Γ
+    DerivableInLinesAndFormulaSize Γ
       (Formula.relNat (leaf t) (leaf' t)
         (countBits leaf (h + 1) off) (countBits leaf' (h + 1) off))
       ((h + 1 + 1) * (bacLines H + 1)) (countWidth H E) := by
@@ -911,11 +914,11 @@ toward the propositional counting proof of [Buss][Buss1987]): if two leaf vector
 in `[off, off + 2 ^ h)` except at position `t`, then Frege derives
 `lsbValue (countBits leaf' h off) + [leaf t] = lsbValue (countBits leaf h off) + [leaf' t]` in
 `(h + 1) * (bacLines H + 1)` lines of width `countWidth H E`. -/
-theorem derivableInSizeAndWidth_count_inc_single_bit {H E : ℕ} (leaf leaf' : ℕ → Formula V)
+theorem derivableInLinesAndFormulaSize_count_inc_single_bit {H E : ℕ} (leaf leaf' : ℕ → Formula V)
     (t : ℕ) (hS : CountSizeOK leaf H E) (hS' : CountSizeOK leaf' H E) :
     ∀ (h off : ℕ), h ≤ H → off ≤ t → t < off + 2 ^ h →
       (∀ i, off ≤ i → i < off + 2 ^ h → i ≠ t → leaf i = leaf' i) →
-      DerivableInSizeAndWidth Γ
+      DerivableInLinesAndFormulaSize Γ
         (Formula.relNat (leaf t) (leaf' t) (countBits leaf h off) (countBits leaf' h off))
         ((h + 1) * (bacLines H + 1)) (countWidth H E)
   | 0, off, _, h1, h2, _ => by
@@ -928,11 +931,11 @@ theorem derivableInSizeAndWidth_count_inc_single_bit {H E : ℕ} (leaf leaf' : �
     rcases Nat.lt_or_ge t (off + 2 ^ h) with hlt | hge
     · exact count_inc_step false hH hS hS'
         (countBits_congr _ _ h (off + 2 ^ h) fun i a b => hag i (by omega) (by omega) (by omega))
-        (derivableInSizeAndWidth_count_inc_single_bit leaf leaf' t hS hS' h off (by omega)
+        (derivableInLinesAndFormulaSize_count_inc_single_bit leaf leaf' t hS hS' h off (by omega)
           h1 hlt fun i a b c => hag i a (by omega) c)
     · exact count_inc_step true hH hS hS'
         (countBits_congr _ _ h off fun i a b => hag i a (by omega) (by omega))
-        (derivableInSizeAndWidth_count_inc_single_bit leaf leaf' t hS hS' h (off + 2 ^ h)
+        (derivableInLinesAndFormulaSize_count_inc_single_bit leaf leaf' t hS hS' h (off + 2 ^ h)
           (by omega) hge (by omega) fun i a b c => hag i (by omega) (by omega) c)
 
 /-- **Exact evaluation of a counting tree on decided leaves**: if every leaf in `[off, off + 2 ^ h)`
@@ -940,13 +943,14 @@ is provable (when `g i = true`) or refutable (when `g i = false`) within `nL` li
 `countWidth H E`, then Frege derives
 `Formula.eqNat (countBits leaf h off) ((List.range' off (2 ^ h)).countP g)` in
 `(2 ^ (h + 1) - 1) * (nL + bacLines H + 2)` lines of width `countWidth H E`. -/
-theorem derivableInSizeAndWidth_count_const {H E nL : ℕ} (leaf : ℕ → Formula V) (g : ℕ → Bool)
-    (hS : CountSizeOK leaf H E) :
+theorem derivableInLinesAndFormulaSize_count_const {H E nL : ℕ} (leaf : ℕ → Formula V)
+    (g : ℕ → Bool) (hS : CountSizeOK leaf H E) :
     ∀ (h off : ℕ), h ≤ H →
       (∀ i, off ≤ i → i < off + 2 ^ h →
-        (g i = true → DerivableInSizeAndWidth Γ (leaf i) nL (countWidth H E)) ∧
-        (g i = false → DerivableInSizeAndWidth Γ (Proposition.neg (leaf i)) nL (countWidth H E))) →
-      DerivableInSizeAndWidth Γ
+        (g i = true → DerivableInLinesAndFormulaSize Γ (leaf i) nL (countWidth H E)) ∧
+        (g i = false →
+          DerivableInLinesAndFormulaSize Γ (Proposition.neg (leaf i)) nL (countWidth H E))) →
+      DerivableInLinesAndFormulaSize Γ
         (Formula.eqNat (countBits leaf h off) ((List.range' off (2 ^ h)).countP g))
         ((2 ^ (h + 1) - 1) * (nL + bacLines H + 2)) (countWidth H E)
   | 0, off, _, hleaf => by
@@ -955,7 +959,7 @@ theorem derivableInSizeAndWidth_count_const {H E nL : ℕ} (leaf : ℕ → Formu
       cases g off <;> rfl
     have hl := hleaf off (Nat.le_refl _) (by simp only [pow_zero]; omega)
     have hb := frege_eq_leaf (Γ := Γ) (H := H) (leaf off) (hS.leaf off)
-    change DerivableInSizeAndWidth Γ
+    change DerivableInLinesAndFormulaSize Γ
       (Formula.eqNat [leaf off] ((List.range' off (2 ^ 0)).countP g)) _ _
     rw [hc]
     cases hg : g off with
@@ -966,9 +970,9 @@ theorem derivableInSizeAndWidth_count_const {H E nL : ℕ} (leaf : ℕ → Formu
   | h + 1, off, hH, hleaf => by
     have hp : 2 ^ (h + 1) = 2 ^ h + 2 ^ h := by rw [pow_succ]; omega
     have hlen (o : ℕ) : (countBits leaf h o).length = h + 1 := countBits_length leaf h o
-    have ihL := derivableInSizeAndWidth_count_const leaf g hS h off (by omega)
+    have ihL := derivableInLinesAndFormulaSize_count_const leaf g hS h off (by omega)
       fun i a b => hleaf i a (by omega)
-    have ihR := derivableInSizeAndWidth_count_const leaf g hS h (off + 2 ^ h) (by omega)
+    have ihR := derivableInLinesAndFormulaSize_count_const leaf g hS h (off + 2 ^ h) (by omega)
       fun i a b => hleaf i (by omega) (by omega)
     have hnode := frege_eq_add (Γ := Γ) (H := H)
       (countBits leaf h off) (countBits leaf h (off + 2 ^ h))
@@ -986,11 +990,11 @@ theorem derivableInSizeAndWidth_count_const {H E nL : ℕ} (leaf : ℕ → Formu
 
 /-- **Invariant step**: if `¬(p ∧ P)`, `lsbValue C' + [y] = lsbValue C + [y ∨ p]`, and
 `lsbValue C ≤ ℓ + [P]`, then `lsbValue C' ≤ ℓ + [P ∨ p]`. -/
-theorem derivableInSizeAndWidth_le_step {H E v ℓ : ℕ} (P p y : Formula V)
+theorem derivableInLinesAndFormulaSize_le_step {H E v ℓ : ℕ} (P p y : Formula V)
     (C C' : List (Formula V)) (hC : C.length = v) (hC' : C'.length = v) (hv : v ≤ H + 1)
     (hy' : (Proposition.or y p).size ≤ E) (hP' : (Proposition.or P p).size ≤ E)
     (hEC : ∀ x ∈ C, x.size ≤ E) (hEC' : ∀ x ∈ C', x.size ≤ E) :
-    DerivableInSizeAndWidth Γ
+    DerivableInLinesAndFormulaSize Γ
       (imp (Proposition.neg (.and p P))
         (imp (Formula.relNat y (.or y p) C C')
           (imp (Formula.leAddNat ℓ P C) (Formula.leAddNat ℓ (.or P p) C'))))
@@ -1069,9 +1073,9 @@ theorem derivableInSizeAndWidth_le_step {H E v ℓ : ℕ} (P p y : Formula V)
     · exact hEC' x hx
 
 /-- **Invariant initialization**: `lsbValue C = 0 → lsbValue C ≤ 0 + [⊥]`. -/
-theorem derivableInSizeAndWidth_le_init {H E : ℕ} (C : List (Formula V))
+theorem derivableInLinesAndFormulaSize_le_init {H E : ℕ} (C : List (Formula V))
     (hC : C.length ≤ H + 1) (hE1 : 1 ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
-    DerivableInSizeAndWidth Γ (imp (Formula.eqNat C 0) (Formula.leAddNat 0 ⊥ C))
+    DerivableInLinesAndFormulaSize Γ (imp (Formula.eqNat C 0) (Formula.leAddNat 0 ⊥ C))
       (bacLines H) (countWidth H E) := by
   have eC : (varsFrom 0 C.length).map (Proposition.subst (atomσ C)) = C :=
     varsFrom_subst_eq (pre := []) (post := []) (by simp) rfl rfl
@@ -1098,9 +1102,9 @@ theorem derivableInSizeAndWidth_le_init {H E : ℕ} (C : List (Formula V))
     (by circuit_bound [Proposition.size, ttSize])
 
 /-- **Invariant weakening between phases**: `lsbValue C ≤ ℓ + [P] → lsbValue C ≤ (ℓ + 1) + [⊥]`. -/
-theorem derivableInSizeAndWidth_le_weaken {H E ℓ : ℕ} (P : Formula V) (C : List (Formula V))
+theorem derivableInLinesAndFormulaSize_le_weaken {H E ℓ : ℕ} (P : Formula V) (C : List (Formula V))
     (hC : C.length ≤ H + 1) (hP : P.size ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
-    DerivableInSizeAndWidth Γ (imp (Formula.leAddNat ℓ P C) (Formula.leAddNat (ℓ + 1) ⊥ C))
+    DerivableInLinesAndFormulaSize Γ (imp (Formula.leAddNat ℓ P C) (Formula.leAddNat (ℓ + 1) ⊥ C))
       (bacLines H) (countWidth H E) := by
   have hE1 : 1 ≤ E := (Formula.one_le_size P).trans hP
   have eC : (varsFrom 1 C.length).map (Proposition.subst (atomσ (P :: C))) = C :=
@@ -1131,9 +1135,10 @@ theorem derivableInSizeAndWidth_le_weaken {H E ℓ : ℕ} (P : Formula V) (C : L
     (by circuit_bound [Proposition.size, ttSize])
 
 /-- **Final counting contradiction**: `lsbValue C ≤ ℓ + [⊥]` and `lsbValue C = ℓ + 1` imply `⊥`. -/
-theorem derivableInSizeAndWidth_le_contra {H E ℓ : ℕ} (C : List (Formula V))
+theorem derivableInLinesAndFormulaSize_le_contra {H E ℓ : ℕ} (C : List (Formula V))
     (hC : C.length ≤ H + 1) (hE1 : 1 ≤ E) (hEC : ∀ x ∈ C, x.size ≤ E) :
-    DerivableInSizeAndWidth Γ (imp (Formula.leAddNat ℓ ⊥ C) (imp (Formula.eqNat C (ℓ + 1)) ⊥))
+    DerivableInLinesAndFormulaSize Γ
+      (imp (Formula.leAddNat ℓ ⊥ C) (imp (Formula.eqNat C (ℓ + 1)) ⊥))
       (bacLines H) (countWidth H E) := by
   have eC : (varsFrom 0 C.length).map (Proposition.subst (atomσ C)) = C :=
     varsFrom_subst_eq (pre := []) (post := []) (by simp) rfl rfl

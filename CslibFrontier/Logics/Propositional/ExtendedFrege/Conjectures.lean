@@ -16,7 +16,8 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 # Superpolynomial refutation size conjectures for Frege and Extended Frege
 
 Using the canonical Extended Frege derivation system (`Cslib.Logic.PL.EF.IsProof`) and total
-symbol-size measure (`Cslib.Logic.PL.Frege.proofSize`, `Cslib.Logic.PL.EF.RefutableInSize`), this
+symbol-size measures (`Cslib.Logic.PL.Frege.proofSize`,
+`Cslib.Logic.PL.Frege.RefutableInSymbolSize`, `Cslib.Logic.PL.EF.RefutableInSize`), this
 module states the central open proof-complexity conjectures that Frege and Extended Frege are not
 polynomially bounded on unsatisfiable CNF formulas
 (`Cslib.Logic.PL.Frege.SuperpolynomialSymbolLowerBound`,
@@ -59,11 +60,10 @@ open Cslib.Complexity
 
 /-- **Frege is polynomially bounded in symbol size** on `UNSAT` [CookReckhow1979]: for some
 polynomial `p`, every unsatisfiable CNF `φ` has a Frege refutation of `φ.map Clause.toFormula`
-with `Frege.proofSize` at most `p(|encCNF φ|)`. -/
+within total symbol size (`Frege.proofSize`) `p(|encCNF φ|)`. -/
 @[expose] def Frege.SymbolPolynomiallyBounded : Prop :=
   ∃ p : Polynomial ℕ, ∀ φ ∈ UNSAT,
-    ∃ L, Frege.IsProof (φ.map Clause.toFormula) L ∧
-      (⊥ : Frege.Formula ℕ) ∈ L ∧ Frege.proofSize L ≤ p.eval (encCNF φ).length
+    Frege.RefutableInSymbolSize (φ.map Clause.toFormula) (p.eval (encCNF φ).length)
 
 /-- **Superpolynomial Frege symbol-size lower bound**, as a hypothesis [CookReckhow1979],
 [Krajicek2019, Section 1]. -/

@@ -83,11 +83,11 @@ example : ¬ ∃ L,
 /-! ### One resolution step on wide clauses -/
 
 /-- Resolving `x₀ ∨ x₁ ∨ ⋯ ∨ x₉` with `¬x₀ ∨ x₁₀` costs at most `stepBound 10` Frege lines. -/
-example : DerivableInSize [Clause.toFormula ((0 : ℕ) :: (List.range' 1 9) |>.map (·, true)),
+example : DerivableInLines [Clause.toFormula ((0 : ℕ) :: (List.range' 1 9) |>.map (·, true)),
     Clause.toFormula [(0, false), (10, true)]]
     (Clause.toFormula (Clause.resolvent ((0 : ℕ) :: (List.range' 1 9) |>.map (·, true))
       [(0, false), (10, true)] 0)) (stepBound 10) := by
-  refine (derivableInSize_toFormula_resolvent _ _ 0).mono (stepBound_mono ?_)
+  refine (derivableInLines_toFormula_resolvent _ _ 0).mono (stepBound_mono ?_)
   decide
 
 end CslibFrontierTests.ProofComplexity.Frege

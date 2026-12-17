@@ -721,7 +721,7 @@ a line-based DAG derivation (`LineProof`) from `{f ∈ I | f.totalDegree ≤ d}`
 @[expose] def RefutableInDegree (I E : Set (MvPolynomial σ R)) (d : ℕ) : Prop :=
   ∃ ls, IsProof I E d ls ∧ (-1 : MvPolynomial σ R) ∈ ls
 
-/-- Refutability of `(I, E)` in dynamic Positivstellensatz of degree `d` and size at most `s`. -/
+/-- Refutability of `(I, E)` in dynamic Positivstellensatz of degree `d` in at most `s` lines. -/
 @[expose] def RefutableInDegreeAndSize (I E : Set (MvPolynomial σ R)) (d s : ℕ) : Prop :=
   ∃ ls, IsProof I E d ls ∧ (-1 : MvPolynomial σ R) ∈ ls ∧ ls.length ≤ s
 

@@ -20,8 +20,9 @@ import Mathlib.Tactic.Ring
 
 This module builds a propositional Frege binary-arithmetic toolkit in the Cook–Reckhow Hilbert
 calculus `Cslib.Logic.PL.Frege` [Cook and Reckhow][CookReckhow1979] on top of the sized-proof
-tautology compilation infrastructure (`DerivesIn`, `GrowsSize`, `derivesIn_tautSubst`,
-`GrowsSize.addTaut`) in `CslibFrontier.Logics.Propositional.Frege.Completeness`, following the
+tautology compilation infrastructure (`DerivableInSymbolSize`, `GrowsSize`,
+`derivableInSymbolSize_tautSubst`, `GrowsSize.addTaut`) in
+`CslibFrontier.Logics.Propositional.Frege.Completeness`, following the
 carry-save addition framework of [Buss][Buss1987] and supporting downstream Frege arithmetic and
 proof-simulation developments such as polynomial-size Frege simulation of Cutting Planes
 [Goerdt][Goerdt1991]. (Unlike `CslibFrontier.Logics.Propositional.Frege.Counting`, which uses
@@ -1461,8 +1462,8 @@ private theorem grows_closed_taut {Γ L : List (Formula V)} (hL : Frege.IsProof 
     (heval : ∀ σ : Fin 0 → Bool, φ.eval σ = true) (hsz : φ.size ≤ S)
     (hsubst : Proposition.subst Fin.elim0 φ = ψ) :
     ∃ L', GrowsSize Γ L L' (tautBound 0 S) ∧ ψ ∈ L' := by
-  obtain ⟨L', g', h'⟩ := GrowsSize.of_derivesIn hL
-    (derivesIn_tautSubst φ heval (V := V) Fin.elim0 (M := 0) (fun i => i.elim0))
+  obtain ⟨L', g', h'⟩ := GrowsSize.of_derivableInSymbolSize hL
+    (derivableInSymbolSize_tautSubst φ heval (V := V) Fin.elim0 (M := 0) (fun i => i.elim0))
   have hmono : tautBound 0 φ.size ≤ tautBound 0 S := by
     unfold tautBound
     exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)

@@ -525,9 +525,9 @@ private theorem frege_res_orList_elim_pow3 {V : Type*} {Γ xs : List (Formula V)
     {C_br n k₁ k₂ : ℕ} (hlen : xs.length = n)
     (h10 : 10 * ((orList xs).size + T.size + 3) ≤ k₁ * (n + 1) ^ 2)
     (h20 : 20 * (T.size + 3) ≤ k₂ * (n + 1) ^ 3)
-    (hbr : ∀ x ∈ xs, Frege.DerivesIn Γ (imp x T) (C_br * (n + 1) ^ 2)) :
-    Frege.DerivesIn Γ (imp (orList xs) T) ((C_br + k₁ + k₂) * (n + 1) ^ 3) := by
-  refine (Frege.derivesIn_orList_elim_of_forall xs (C_br * (n + 1) ^ 2) hbr).mono ?_
+    (hbr : ∀ x ∈ xs, Frege.DerivableInSymbolSize Γ (imp x T) (C_br * (n + 1) ^ 2)) :
+    Frege.DerivableInSymbolSize Γ (imp (orList xs) T) ((C_br + k₁ + k₂) * (n + 1) ^ 3) := by
+  refine (Frege.derivableInSymbolSize_orList_elim_of_forall xs (C_br * (n + 1) ^ 2) hbr).mono ?_
   rw [hlen]
   have hmul : n * (C_br * (n + 1) ^ 2 + 10 * ((orList xs).size + T.size + 3)) ≤
       (C_br + k₁) * (n + 1) ^ 3 := by
@@ -541,9 +541,9 @@ private theorem frege_res_orList_elim_pow3 {V : Type*} {Γ xs : List (Formula V)
 private theorem frege_orList_elim_pow7 {V : Type*} {Γ xs : List (Formula V)} {T : Formula V}
     {C_b N : ℕ} (hN1 : 1 ≤ N) (hlen : xs.length ≤ N ^ 3)
     (hsz : (orList xs).size ≤ 40 * N ^ 4) (hT : T.size ≤ 5)
-    (hbr : ∀ x ∈ xs, Frege.DerivesIn Γ (imp x T) (C_b * N ^ 3)) :
-    Frege.DerivesIn Γ (imp (orList xs) T) ((C_b + 800) * N ^ 7) := by
-  refine (Frege.derivesIn_orList_elim_of_forall xs (C_b * N ^ 3) hbr).mono ?_
+    (hbr : ∀ x ∈ xs, Frege.DerivableInSymbolSize Γ (imp x T) (C_b * N ^ 3)) :
+    Frege.DerivableInSymbolSize Γ (imp (orList xs) T) ((C_b + 800) * N ^ 7) := by
+  refine (Frege.derivableInSymbolSize_orList_elim_of_forall xs (C_b * N ^ 3) hbr).mono ?_
   have hN34 : N ^ 3 ≤ N ^ 4 := Nat.pow_le_pow_right hN1 (by omega)
   have h1N4 : 1 ≤ N ^ 4 := Nat.one_le_pow _ _ hN1
   have h1N7 : 1 ≤ N ^ 7 := Nat.one_le_pow _ _ hN1
@@ -563,14 +563,14 @@ private theorem frege_orList_elim_pow7 {V : Type*} {Γ xs : List (Formula V)} {T
 private theorem exists_frege_resClauseSat_intro :
     ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s)))
       (p q : Fin n → ResRFNVar n m s) (i : Fin n),
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (Proposition.or (Proposition.and (var (p i)) (var (.val i)))
           (Proposition.and (var (q i)) (Proposition.neg (var (.val i)))))
           (resClauseSatOf p q))
         (C * (n + 1) ^ 2) := by
   refine ⟨14 * 25, fun {n m s} Γ p q i => ?_⟩
   have hszC := size_resClauseSatOf_le p q
-  have h := Frege.derivesIn_listConnective_mem true Γ
+  have h := Frege.derivableInSymbolSize_listConnective_mem true Γ
     ((List.finRange n).map fun i =>
       .or (.and (var (p i)) (var (.val i))) (.and (var (q i)) (Proposition.neg (var (.val i)))))
     (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
@@ -581,8 +581,8 @@ private theorem exists_frege_resClauseSat_intro :
 private theorem frege_res_orList_elim_flip_pow3 :
     ∃ C : ℕ, ∀ {V : Type*} {Γ xs : List (Formula V)} {H R : Formula V} {C_br n : ℕ},
       xs.length = n → (orList xs).size ≤ 12 * n + 1 → H.size ≤ 10 * n + 3 → R.size ≤ 12 * n + 1 →
-      (∀ x ∈ xs, Frege.DerivesIn Γ (imp x (imp H R)) (C_br * (n + 1) ^ 2)) →
-      Frege.DerivesIn Γ (imp H (imp (orList xs) R)) ((C_br + C) * (n + 1) ^ 3) := by
+      (∀ x ∈ xs, Frege.DerivableInSymbolSize Γ (imp x (imp H R)) (C_br * (n + 1) ^ 2)) →
+      Frege.DerivableInSymbolSize Γ (imp H (imp (orList xs) R)) ((C_br + C) * (n + 1) ^ 3) := by
   let ψfl : Formula (Fin 3) :=
     imp (imp (var 0) (imp (var 1) (var 2))) (imp (var 1) (imp (var 0) (var 2)))
   let Cfl := Frege.tautBound 3 ψfl.size
@@ -592,9 +592,9 @@ private theorem frege_res_orList_elim_flip_pow3 :
   have hor := frege_res_orList_elim_pow3 (xs := xs) (n := n) (k₁ := 400) (k₂ := 500)
     hlen (by nlinarith) (by omega) hbr
   let Mf := 12 * n + 10
-  have hfl : Frege.DerivesIn Γ
+  have hfl : Frege.DerivableInSymbolSize Γ
       (imp (imp (orList xs) (imp H R)) (imp H (imp (orList xs) R))) (Cfl * (Mf + 1)) :=
-    Frege.derivesIn_tautSubst (Γ := Γ) ψfl (Frege.allBool_eq_true_iff.1 (by decide))
+    Frege.derivableInSymbolSize_tautSubst (Γ := Γ) ψfl (Frege.allBool_eq_true_iff.1 (by decide))
       ![orList xs, H, R] (M := Mf) (fun k => by fin_cases k <;> dsimp [Mf] <;> omega)
   refine (hfl.dMp hor).mono ?_
   have hFl1 : Cfl * (Mf + 1) ≤ 15 * Cfl * (n + 1) ^ 3 :=
@@ -607,7 +607,7 @@ private theorem frege_res_orList_elim_flip_pow3 :
 private theorem exists_frege_resSameClause_transfer :
     ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s)))
       (pA qA pC qC : Fin n → ResRFNVar n m s),
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (resSameClause pA qA pC qC) (imp (resClauseSatOf pA qA) (resClauseSatOf pC qC)))
         (C * (n + 1) ^ 3) := by
   obtain ⟨Coi, hCoi⟩ := exists_frege_resClauseSat_intro
@@ -635,17 +635,18 @@ private theorem exists_frege_resSameClause_transfer :
     (Proposition.and (var (qA i)) (Proposition.neg (var (.val i))))
   let itemC_i := Proposition.or (Proposition.and (var (pC i)) (var (.val i)))
     (Proposition.and (var (qC i)) (Proposition.neg (var (.val i))))
-  have h1 : Frege.DerivesIn Γ (imp H cond_i) (25 * (n + 1) * (H.size + 1)) := by
+  have h1 : Frege.DerivableInSymbolSize Γ (imp H cond_i) (25 * (n + 1) * (H.size + 1)) := by
     simpa only [H, resSameClause, List.length_map, List.length_finRange] using
-      Frege.derivesIn_listConnective_mem false Γ
+      Frege.derivableInSymbolSize_listConnective_mem false Γ
         ((List.finRange n).map fun i =>
           Proposition.and (imp (var (pA i)) (var (pC i))) (imp (var (qA i)) (var (qC i))))
         (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
-  have h3 : Frege.DerivesIn Γ (imp cond_i (imp itemA_i itemC_i)) (Cs1 * (1 + 1)) :=
-    Frege.derivesIn_tautSubst (Γ := Γ) ψs1 (Frege.allBool_eq_true_iff.1 (by decide))
+  have h3 : Frege.DerivableInSymbolSize Γ (imp cond_i (imp itemA_i itemC_i)) (Cs1 * (1 + 1)) :=
+    Frege.derivableInSymbolSize_tautSubst (Γ := Γ) ψs1 (Frege.allBool_eq_true_iff.1 (by decide))
       ![var (pA i), var (qA i), var (pC i), var (qC i), var (.val i)] (M := 1)
       (fun k => by fin_cases k <;> exact le_rfl)
-  refine (Frege.DerivesIn.of_taut [] prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut [] prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![H, cond_i, itemA_i, itemC_i, satC] (M := 12 * n + 15)
     (fun k => by fin_cases k <;> dsimp [cond_i, itemA_i, itemC_i, Proposition.size] <;> omega)
     (by simp) (.cons h1 (.cons h3 (.cons (hCoi Γ pC qC i) .nil)))).mono ?_
@@ -663,7 +664,7 @@ private theorem exists_frege_resSameClause_transfer :
 private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
     ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s)))
       (pA qA pB qB pC qC : Fin n → ResRFNVar n m s) (v : Fin n),
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (resClauseSatOf (match pol with | true => pB | false => pA)
               (match pol with | true => qB | false => qA))
           (imp (match pol with | true => var (.val v) | false => Proposition.neg (var (.val v)))
@@ -721,7 +722,7 @@ private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
         (.and (var (qS i)) (Proposition.neg (var (.val i))))
       let itemC := Proposition.or (.and (var (pC i)) (var (.val i)))
         (.and (var (qC i)) (Proposition.neg (var (.val i))))
-      have h1raw := Frege.derivesIn_listConnective_mem false Γ
+      have h1raw := Frege.derivableInSymbolSize_listConnective_mem false Γ
         ((List.finRange n).map fun k =>
           if k = v then .and (imp (var (qA k)) (var (qC k))) (imp (var (pB k)) (var (pC k)))
           else .and (.and (imp (var (pA k)) (var (pC k))) (imp (var (qA k)) (var (qC k))))
@@ -729,16 +730,19 @@ private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
         (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
       simp only [List.length_map, List.length_finRange] at h1raw
       have hcombine : ∀ {c₁ c₂ : Formula (ResRFNVar n m s)}, c₁.size ≤ 10 → c₂.size ≤ 10 →
-          Frege.DerivesIn Γ (imp H (.and c₁ c₂)) (25 * (n + 1) * (H.size + 1)) →
-          Frege.DerivesIn Γ (imp (if pol then c₂ else c₁)
+          Frege.DerivableInSymbolSize Γ (imp H (.and c₁ c₂)) (25 * (n + 1) * (H.size + 1)) →
+          Frege.DerivableInSymbolSize Γ (imp (if pol then c₂ else c₁)
             (imp pivLit (imp itemS itemC))) (Cstep * 4) →
-          Frege.DerivesIn Γ (imp itemS (imp pivLit (imp H satC))) (C_br * (n + 1) ^ 2) :=
+          Frege.DerivableInSymbolSize Γ (imp itemS (imp pivLit (imp H satC)))
+            (C_br * (n + 1) ^ 2) :=
         fun {c₁ c₂} hc₁ hc₂ h1 h3 => by
           let env : Fin 7 → Formula (ResRFNVar n m s) := ![H, c₁, c₂, pivLit, itemS, itemC, satC]
-          have hprems : List.Forall₂ (fun p s => Frege.DerivesIn Γ (Proposition.subst env p) s)
+          have hprems : List.Forall₂
+              (fun p s => Frege.DerivableInSymbolSize Γ (Proposition.subst env p) s)
               premsComb [25 * (n + 1) * (H.size + 1), Cstep * 4, Coi * (n + 1) ^ 2] := by
             cases pol <;> exact .cons h1 (.cons h3 (.cons (hCoi Γ pC qC i) .nil))
-          refine (Frege.DerivesIn.of_taut [] premsComb conclComb hψcomb env (M := 18 * n + 20)
+          refine (Frege.DerivableInSymbolSize.of_taut [] premsComb conclComb hψcomb env
+            (M := 18 * n + 20)
             (fun k => by fin_cases k <;> dsimp [env, itemS, itemC, Proposition.size] <;> omega)
             (by simp) hprems).mono ?_
           rw [List.sum_cons, List.sum_cons, List.sum_cons, List.sum_nil, add_zero, List.nil_append]
@@ -753,7 +757,7 @@ private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
       · subst hiv
         simp only [↓reduceIte] at h1raw
         refine hcombine (by simp [Proposition.size]) (by simp [Proposition.size]) h1raw ?_
-        have h := (Frege.derivesIn_tautSubst (Γ := Γ) ψpiv
+        have h := (Frege.derivableInSymbolSize_tautSubst (Γ := Γ) ψpiv
           (Frege.allBool_eq_true_iff.1 (by cases pol <;> decide))
           ![var (pS i), var (qS i), var (pC i), var (qC i), var (.val i)] (M := 1)
           (fun k => by fin_cases k <;> exact le_rfl)).mono
@@ -761,7 +765,7 @@ private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
         cases pol <;> exact h
       · simp only [hiv, ↓reduceIte] at h1raw
         refine hcombine (by simp [Proposition.size]) (by simp [Proposition.size]) h1raw ?_
-        have h := (Frege.derivesIn_tautSubst (Γ := Γ) ψnp
+        have h := (Frege.derivableInSymbolSize_tautSubst (Γ := Γ) ψnp
           (Frege.allBool_eq_true_iff.1 (by decide))
           ![var (pS i), var (qS i), var (pC i), var (qC i), var (.val i), pivLit] (M := 3)
           (fun k => by fin_cases k <;> dsimp [Proposition.size] <;> omega)).mono
@@ -772,7 +776,7 @@ private theorem exists_frege_resIsResolventOf_pol (pol : Bool) :
 private theorem exists_frege_resIsResolventOf_transfer :
     ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s)))
       (pA qA pB qB pC qC : Fin n → ResRFNVar n m s) (v : Fin n),
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (resIsResolventOf pA qA pB qB pC qC v)
           (imp (resClauseSatOf pA qA) (imp (resClauseSatOf pB qB) (resClauseSatOf pC qC))))
         (C * (n + 1) ^ 3) := by
@@ -793,7 +797,8 @@ private theorem exists_frege_resIsResolventOf_transfer :
   have hAsz : satA.size ≤ 12 * n + 1 := size_resClauseSatOf_le pA qA
   have hBsz : satB.size ≤ 12 * n + 1 := size_resClauseSatOf_le pB qB
   have hCsz : satC.size ≤ 12 * n + 1 := size_resClauseSatOf_le pC qC
-  refine (Frege.DerivesIn.of_taut [] prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut [] prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![var (.val v), H, satA, satB, satC] (M := 18 * n + 10)
     (fun k => by fin_cases k <;> dsimp [Proposition.size] <;> omega)
     (by simp)
@@ -807,7 +812,7 @@ private theorem exists_frege_resIsResolventOf_transfer :
 
 private theorem exists_frege_resEmptyLine_contra :
     ∃ C : ℕ, ∀ {n m s : ℕ} (Γ : List (Formula (ResRFNVar n m s))) (t : Fin s),
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (resEmptyLineFormula t) (imp (resClauseSatOf (.posLine t) (.negLine t)) ⊥))
         (C * (n + 1) ^ 3) := by
   let ψe1 : Formula (Fin 3) :=
@@ -831,17 +836,18 @@ private theorem exists_frege_resEmptyLine_contra :
   let item_i : Formula (ResRFNVar n m s) :=
     .or (.and (var (.posLine t i)) (var (.val i)))
       (.and (var (.negLine t i)) (Proposition.neg (var (.val i))))
-  have h1 : Frege.DerivesIn Γ (imp E cond_i) (25 * (n + 1) * (E.size + 1)) := by
+  have h1 : Frege.DerivableInSymbolSize Γ (imp E cond_i) (25 * (n + 1) * (E.size + 1)) := by
     simpa only [E, resEmptyLineFormula, List.length_map, List.length_finRange] using
-      Frege.derivesIn_listConnective_mem false Γ
+      Frege.derivableInSymbolSize_listConnective_mem false Γ
         ((List.finRange n).map fun i =>
           .and (Proposition.neg (var (.posLine t i))) (Proposition.neg (var (.negLine t i))))
         (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
-  have h2 : Frege.DerivesIn Γ (imp cond_i (imp item_i ⊥)) (Ce1 * (1 + 1)) :=
-    Frege.derivesIn_tautSubst (Γ := Γ) ψe1 (Frege.allBool_eq_true_iff.1 (by decide))
+  have h2 : Frege.DerivableInSymbolSize Γ (imp cond_i (imp item_i ⊥)) (Ce1 * (1 + 1)) :=
+    Frege.derivableInSymbolSize_tautSubst (Γ := Γ) ψe1 (Frege.allBool_eq_true_iff.1 (by decide))
       ![var (.posLine t i), var (.negLine t i), var (.val i)] (M := 1)
       (fun k => by fin_cases k <;> exact le_rfl)
-  refine (Frege.DerivesIn.of_taut [] prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut [] prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![E, cond_i, item_i] (M := 12 * n + 15)
     (fun k => by fin_cases k <;> dsimp [cond_i, item_i, Proposition.size] <;> omega)
     (by simp) (.cons h1 (.cons h2 .nil))).mono ?_
@@ -940,7 +946,7 @@ private theorem exists_frege_resStep_left :
     ∃ C : ℕ, ∀ {n m s : ℕ} (hs : 0 < s) (t : Fin s)
       (Γ : List (Formula (ResRFNVar n m s))),
       (∀ χ ∈ resExtBase n m s hs, χ ∈ Γ) →
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (orList ((List.finRange m).map fun j =>
           resSameClause (n := n) (m := m) (s := s)
             (.posInit j) (.negInit j) (.posLine t) (.negLine t)))
@@ -970,10 +976,10 @@ private theorem exists_frege_resStep_left :
     (.negLine t)
   let satJ := resClauseSatOf (n := n) (m := m) (s := s) (.posInit j) (.negInit j)
   let satT := resClauseSatOf (n := n) (m := m) (s := s) (.posLine t) (.negLine t)
-  have h1 : Frege.DerivesIn Γ (imp (resCnfSatFormula n m s) satJ)
+  have h1 : Frege.DerivableInSymbolSize Γ (imp (resCnfSatFormula n m s) satJ)
       (25 * (m + 1) * ((resCnfSatFormula n m s).size + 1)) := by
     simpa only [resCnfSatFormula, List.length_map, List.length_finRange] using
-      Frege.derivesIn_listConnective_mem false Γ
+      Frege.derivableInSymbolSize_listConnective_mem false Γ
         ((List.finRange m).map fun j =>
           resClauseSatOf (n := n) (m := m) (s := s) (.posInit j) (.negInit j))
         (List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩)
@@ -989,7 +995,8 @@ private theorem exists_frege_resStep_left :
     have hmn : (m + 1) * (n + 1) ≤ N ^ 2 := by
       rw [sq]; exact Nat.mul_le_mul (by dsimp only [N]; omega) (by dsimp only [N]; omega)
     dsimp only [Mi]; nlinarith
-  refine (Frege.DerivesIn.of_taut hyps prems concl (Frege.allBool_eq_true_iff.1 (by decide))
+  refine (Frege.DerivableInSymbolSize.of_taut hyps prems concl
+    (Frege.allBool_eq_true_iff.1 (by decide))
     ![var .extSat, resCnfSatFormula n m s, satJ, H, satT, var (.extLine t), var .extValid]
     (M := Mi) (fun k => by fin_cases k <;> dsimp [Proposition.size, Mi] <;> omega)
     (by
@@ -1020,7 +1027,7 @@ private theorem exists_frege_resStep_right_branch :
       (∀ χ ∈ resExtBase n m s hs, χ ∈ Γ) →
       (∀ u : Fin k,
         imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨u.val, u.isLt.trans hk⟩))) ∈ Γ) →
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (resIsResolventOf (n := n) (m := m) (s := s)
               (.posLine ⟨a.val, a.isLt.trans hk⟩) (.negLine ⟨a.val, a.isLt.trans hk⟩)
               (.posLine ⟨b.val, b.isLt.trans hk⟩) (.negLine ⟨b.val, b.isLt.trans hk⟩)
@@ -1058,7 +1065,7 @@ private theorem exists_frege_resStep_right_branch :
       Formula.eval_iff, Proposition.eval_imp_bool, Proposition.eval_atom_bool, Bool.or_eq_true,
       Bool.not_eq_true']
     grind
-  refine (Frege.DerivesIn.of_taut hyps prems concl hψ
+  refine (Frege.DerivableInSymbolSize.of_taut hyps prems concl hψ
     ![H, satA, satB, satT, var (.extLine t), var .extValid, var .extSat,
       var (.extLine a'), var (.extLine b')] (M := Mr)
     (fun j => by fin_cases j <;> dsimp [Proposition.size, Mr, N] <;> omega)
@@ -1089,7 +1096,7 @@ private theorem exists_frege_resStep_right :
       (∀ χ ∈ resExtBase n m s hs, χ ∈ Γ) →
       (∀ a : Fin k,
         imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨a.val, a.isLt.trans hk⟩))) ∈ Γ) →
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (orList ((List.finRange k).flatMap fun a =>
           (List.finRange k).flatMap fun b =>
             (List.finRange n).map fun v =>
@@ -1127,7 +1134,7 @@ private theorem exists_frege_resStep_ind :
       (∀ χ ∈ resExtBase n m s hs, χ ∈ Γ) →
       (∀ a : Fin k,
         imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨a.val, a.isLt.trans hk⟩))) ∈ Γ) →
-      Frege.DerivesIn Γ
+      Frege.DerivableInSymbolSize Γ
         (imp (var .extValid) (imp (var .extSat) (var (.extLine ⟨k, hk⟩))))
         (C * (n + m + s + 1) ^ 7) := by
   obtain ⟨Cleft, hCleft⟩ := exists_frege_resStep_left
@@ -1156,11 +1163,11 @@ private theorem exists_frege_resStep_ind :
           (.posLine t) (.negLine t) v)
   have hExtValid_mem : Formula.iff (var .extValid) (resProofValidFormula n m s hs) ∈ Γ :=
     hExtΓ _ (by simp [resExtBase, resExtPairs])
-  have hAelim : Frege.DerivesIn Γ (imp (andList stepItems) (.or leftF rightF))
+  have hAelim : Frege.DerivableInSymbolSize Γ (imp (andList stepItems) (.or leftF rightF))
       (25 * (s + 1) * ((andList stepItems).size + 1)) := by
     simpa only [stepItems, leftF, rightF, resStepValidFormula, List.length_map,
       List.length_finRange] using
-      Frege.derivesIn_listConnective_mem false Γ stepItems
+      Frege.derivableInSymbolSize_listConnective_mem false Γ stepItems
         (List.mem_map.2 ⟨t, List.mem_finRange t, rfl⟩)
   let Mv := 60 * N ^ 5
   have hPV := size_resProofValidFormula_le n m s hs
@@ -1178,13 +1185,13 @@ private theorem exists_frege_resStep_ind :
       Formula.eval_iff, Proposition.eval_imp_bool, Proposition.eval_and_bool,
       Proposition.eval_or_bool, Proposition.eval_atom_bool, Bool.or_eq_true, Bool.not_eq_true']
     grind
-  have hL : Frege.DerivesIn Γ
+  have hL : Frege.DerivableInSymbolSize Γ
       (imp leftF (imp (var .extValid) (imp (var .extSat) (var (.extLine t))))) (Cleft * N ^ 7) :=
     hCleft hs t Γ hExtΓ
-  have hR : Frege.DerivesIn Γ
+  have hR : Frege.DerivableInSymbolSize Γ
       (imp rightF (imp (var .extValid) (imp (var .extSat) (var (.extLine t))))) (Cright * N ^ 7) :=
     hCright hs k hk Γ hExtΓ hPrev
-  refine (Frege.DerivesIn.of_taut hyps prems concl hψ
+  refine (Frege.DerivableInSymbolSize.of_taut hyps prems concl hψ
     ![var .extValid, andList stepItems,
       resEmptyLineFormula (n := n) (m := m) (s := s) ⟨s - 1, Nat.sub_lt hs Nat.one_pos⟩,
       leftF, rightF, var .extSat, var (.extLine t)] (M := Mv)
@@ -1307,7 +1314,8 @@ theorem derivableInSize_rfnResolution :
   let env : Fin 7 → Formula (ResRFNVar n m s) :=
     ![var .extValid, var .extSat, var (.extLine last), satLast, stepAnd, empLast,
       resCnfSatFormula n m s]
-  obtain ⟨Lfin, hLfin, hmFin, hszFin⟩ := Frege.DerivesIn.of_taut (Γ := Γ) hyps prems concl hψrfn
+  obtain ⟨Lfin, hLfin, hmFin, hszFin⟩ :=
+    Frege.DerivableInSymbolSize.of_taut (Γ := Γ) hyps prems concl hψrfn
     env (M := Mbig) (fun k => by fin_cases k <;> dsimp [env, Proposition.size, Mbig] <;> omega)
     (by
       intro h hh

@@ -252,7 +252,8 @@ theorem exists_isProof_sum {ι : Type*} {F : List (MvPolynomial V R)}
           degree_le_iff.mpr (List.forall_mem_append.mpr
             ⟨degree_le_iff.mp hd, degree_le_iff.mp hd'⟩)⟩
 
-/-- `F` has a Polynomial Calculus refutation of size at most `s`. -/
+/-- `F` has a Polynomial Calculus refutation of total monomial size (`PC.size`, summing
+`p.support.card` across all lines) at most `s`. -/
 @[expose] def RefutableInSize (F : List (MvPolynomial V R)) (s : ℕ) : Prop :=
   ∃ ls, IsProof F ls ∧ 1 ∈ ls ∧ size ls ≤ s
 

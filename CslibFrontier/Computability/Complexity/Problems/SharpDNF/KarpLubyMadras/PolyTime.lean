@@ -123,12 +123,12 @@ theorem computableInPolyTime_firstHit : ComputableInPolyTime
 
 /-! ### Widths and padding -/
 
-/-- The width of a term, in unary. -/
+/-- The distinct-variable width of a term, in unary. -/
 @[local fun_prop]
-theorem computableInPolyTime_width :
-    ComputableInPolyTime (Term.width (V := ℕ)) encTerm encUnary := by
-  have h : (Term.width (V := ℕ)) = fun t => CNF.numVars [t] :=
-    funext fun t => by simp [Term.width, CNF.numVars, CNF.vars]
+theorem computableInPolyTime_varWidth :
+    ComputableInPolyTime (Term.varWidth (V := ℕ)) encTerm encUnary := by
+  have h : (Term.varWidth (V := ℕ)) = fun t => CNF.numVars [t] :=
+    funext fun t => by simp [Term.varWidth, CNF.numVars, CNF.vars]
   rw [h]
   have := CNF.computableInPolyTime_numVars encNat
   fun_prop
@@ -140,7 +140,7 @@ theorem computableInPolyTime_consistent :
   realize_ppt [Term.consistent]
 
 private def belowWidths (φ : DNF ℕ) (k : ℕ) : Bool :=
-  φ.all fun t => !t.consistent || decide (k < t.width)
+  φ.all fun t => !t.consistent || decide (k < t.varWidth)
 
 @[local fun_prop]
 private theorem computableInPolyTime_belowWidths : ComputableInPolyTime

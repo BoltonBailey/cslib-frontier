@@ -537,10 +537,10 @@ theorem isGapSandwiched_dnf_of_width_le (φ : DNF (Fin n)) (hM : φ.length ≤ M
 `1 / 2 ^ c.length`. -/
 private theorem expect_bitVal_term_eval_le (c : Term (Fin n)) (hnd : (c.map Prod.fst).Nodup) :
     𝔼 x : BitString n, bitVal ℝ (Term.eval x c) ≤ 1 / (2 : ℝ) ^ c.length := by
-  have hwidth : c.width = c.length := by
-    rw [Term.width, List.toFinset_card_of_nodup hnd, List.length_map]
+  have hwidth : c.varWidth = c.length := by
+    rw [Term.varWidth, List.toFinset_card_of_nodup hnd, List.length_map]
   have hlen_le : c.length ≤ n := by
-    rw [← hwidth, Term.width]
+    rw [← hwidth, Term.varWidth]
     exact (card_le_univ _).trans_eq (Fintype.card_fin n)
   have hexp : 𝔼 x : BitString n, bitVal ℝ (Term.eval x c) =
       (#{x : BitString n | Term.eval x c = true} : ℝ) / (2 : ℝ) ^ n := by

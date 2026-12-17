@@ -607,9 +607,9 @@ private theorem derives_taut4 {V : Type*} {Γ : List (Formula V)} (ψ : Formula 
     (hbd : ψ.size ≤ 210) (A B C D : Formula V) {M : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
     {target : Formula V} (ht : Proposition.subst ![A, B, C, D] ψ = target := by rfl) :
-    DerivesIn Γ target (countTautC * (M + 1)) := by
+    DerivableInSymbolSize Γ target (countTautC * (M + 1)) := by
   subst ht
-  refine (tpl_valid ψ hbd hψ A B C D hA hB hC hD).derivesIn.mono ?_
+  refine (tpl_valid ψ hbd hψ A B C D hA hB hC hD).derivableInSymbolSize.mono ?_
   rw [show 35000000 * (700000 * (M + 1)) = 24500000000000 * (M + 1) by ring]
   exact Nat.mul_le_mul_right (M + 1) (by decide : 24500000000000 ≤ countTautC)
 
@@ -619,10 +619,10 @@ private theorem derives_taut4_mp1 {V : Type*} {Γ : List (Formula V)}
     (hbd : (imp ψ₁ ψ₂).size ≤ 210)
     (A B C D : Formula V) {M s₁ : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
-    {P Q : Formula V} (h1 : DerivesIn Γ P s₁)
+    {P Q : Formula V} (h1 : DerivableInSymbolSize Γ P s₁)
     (hP : Proposition.subst ![A, B, C, D] ψ₁ = P := by rfl)
     (hQ : Proposition.subst ![A, B, C, D] ψ₂ = Q := by rfl) :
-    DerivesIn Γ Q (Q.size + countTautC * (M + 1) + s₁) :=
+    DerivableInSymbolSize Γ Q (Q.size + countTautC * (M + 1) + s₁) :=
   (derives_taut4 (imp ψ₁ ψ₂) hψ hbd A B C D hA hB hC hD
     (by simp only [Proposition.subst, hP, hQ]; rfl)).dMp h1
 
@@ -632,16 +632,16 @@ private theorem derives_taut4_mp2 {V : Type*} {Γ : List (Formula V)}
     (hbd : (imp ψ₁ (imp ψ₂ ψ₃)).size ≤ 210)
     (A B C D : Formula V) {M s₁ s₂ : ℕ}
     (hA : A.size ≤ M) (hB : B.size ≤ M) (hC : C.size ≤ M) (hD : D.size ≤ M)
-    {P Q R : Formula V} (h1 : DerivesIn Γ P s₁) (h2 : DerivesIn Γ Q s₂)
+    {P Q R : Formula V} (h1 : DerivableInSymbolSize Γ P s₁) (h2 : DerivableInSymbolSize Γ Q s₂)
     (hP : Proposition.subst ![A, B, C, D] ψ₁ = P := by rfl)
     (hQ : Proposition.subst ![A, B, C, D] ψ₂ = Q := by rfl)
     (hR : Proposition.subst ![A, B, C, D] ψ₃ = R := by rfl) :
-    DerivesIn Γ R (R.size + (Q.size + R.size + 1 + countTautC * (M + 1) + s₁) + s₂) :=
+    DerivableInSymbolSize Γ R (R.size + (Q.size + R.size + 1 + countTautC * (M + 1) + s₁) + s₂) :=
   ((derives_taut4 (imp ψ₁ (imp ψ₂ ψ₃)) hψ hbd A B C D hA hB hC hD
     (by simp only [Proposition.subst, hP, hQ, hR]; rfl)).dMp h1).dMp h2
 
 private theorem derives_imp_neg_bot {V : Type*} {Γ : List (Formula V)} (e : V) :
-    DerivesIn Γ (imp (var e) (Proposition.neg ⊥)) (countTautC * 2) :=
+    DerivableInSymbolSize Γ (imp (var e) (Proposition.neg ⊥)) (countTautC * 2) :=
   derives_taut4 (imp v0 (Proposition.neg ⊥)) (by decide) (by decide) (var e) ⊥ ⊥ ⊥
     (M := 1) le_rfl le_rfl le_rfl le_rfl
 
@@ -767,7 +767,7 @@ private theorem atMostOneClause_mem_countTwo {n : ℕ} {u v₁ v₂ : Fin (2 * n
 private theorem derives_edge_imp_not_edge {n : ℕ} {u : Fin (2 * n + 1)}
     {e₁ e₂ : CountEdge (2 * n + 1)} (h1 : vertexMask u e₁ = true) (h2 : vertexMask u e₂ = true)
     (hne : e₁ ≠ e₂) :
-    DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (imp (var e₁) (Proposition.neg (var e₂))) (2 * countTautC + 20) := by
   set Γ := (CNF.countTwo (2 * n + 1)).map Clause.toFormula
   obtain ⟨hv1, he1⟩ := otherEndpoint_spec h1
@@ -780,18 +780,18 @@ private theorem derives_edge_imp_not_edge {n : ℕ} {u : Fin (2 * n + 1)}
   · have hmem : imp (var e₁) (imp (var e₂) ⊥) ∈ Γ := by
       rw [← he1, ← he2]
       exact atMostOneClause_mem_countTwo hlt hv1 hv2 (he1.symm ▸ he2.symm ▸ hne)
-    exact (DerivesIn.dHyp hmem).mono (by simp [Proposition.size, countTautC])
+    exact (DerivableInSymbolSize.dHyp hmem).mono (by simp [Proposition.size, countTautC])
   · have hmem : imp (var e₂) (imp (var e₁) ⊥) ∈ Γ := by
       rw [← he1, ← he2]
       exact atMostOneClause_mem_countTwo hgt hv2 hv1 (he1.symm ▸ he2.symm ▸ hne.symm)
     exact (derives_taut4_mp1 (imp v0 (imp v1 ⊥)) (imp v1 (imp v0 ⊥))
       (by decide) (by decide) (var e₂) (var e₁) ⊥ ⊥ (M := 1) le_rfl le_rfl le_rfl le_rfl
-      (DerivesIn.dHyp hmem)).mono (by simp [Proposition.size]; omega)
+      (DerivableInSymbolSize.dHyp hmem)).mono (by simp [Proposition.size]; omega)
 
 private theorem derives_edge_imp_not_maskedOr {n : ℕ} (u : Fin (2 * n + 1))
     {e₁ : CountEdge (2 * n + 1)} (he₁ : vertexMask u e₁ = true) :
     ∀ (R : List (CountEdge (2 * n + 1))), e₁ ∉ R →
-      DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+      DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
         (imp (var e₁) (Proposition.neg (maskedOr (vertexMask u) R)))
         (10 * countTautC * treeNodes R.length * (R.length + 1)) := by
   set Γ := (CNF.countTwo (2 * n + 1)).map Clause.toFormula
@@ -835,12 +835,12 @@ private theorem derives_edge_imp_not_maskedOr {n : ℕ} (u : Fin (2 * n + 1))
 private theorem derives_maskedOr_imp_not_maskedOr {n : ℕ} (u : Fin (2 * n + 1))
     (R : List (CountEdge (2 * n + 1))) :
     ∀ (L : List (CountEdge (2 * n + 1))), (∀ e ∈ L, e ∉ R) →
-      DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+      DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
         (imp (maskedOr (vertexMask u) L) (Proposition.neg (maskedOr (vertexMask u) R)))
         (20 * countTautC * treeNodes L.length * (L.length + R.length + 1) ^ 2) := by
   set Γ := (CNF.countTwo (2 * n + 1)).map Clause.toFormula
   have hbot : ∀ k : ℕ, 1 ≤ treeNodes k →
-      DerivesIn Γ (imp ⊥ (Proposition.neg (maskedOr (vertexMask u) R)))
+      DerivableInSymbolSize Γ (imp ⊥ (Proposition.neg (maskedOr (vertexMask u) R)))
         (20 * countTautC * treeNodes k * (k + R.length + 1) ^ 2) := fun k hbk => by
     refine (derives_taut4 (Γ := Γ) (imp ⊥ (Proposition.neg v0)) (by decide) (by decide)
       (maskedOr (vertexMask u) R) ⊥ ⊥ ⊥ (M := 2 * R.length + 1) (size_maskedOr_le _ R)
@@ -903,12 +903,12 @@ private theorem derives_maskedOr_imp_not_maskedOr {n : ℕ} (u : Fin (2 * n + 1)
 
 private theorem derives_maskedOr_iff_maskedXor {n : ℕ} (u : Fin (2 * n + 1)) :
     ∀ (es : List (CountEdge (2 * n + 1))), es.Nodup →
-      DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+      DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
         (Formula.iff (maskedOr (vertexMask u) es) (maskedXor (vertexMask u) es))
         (100 * countTautC * treeNodes es.length * (es.length + 1) ^ 3) := by
   set Γ := (CNF.countTwo (2 * n + 1)).map Clause.toFormula
   have hrefl : ∀ (φ : Formula (CountEdge (2 * n + 1))), φ.size ≤ 1 →
-      DerivesIn Γ (Formula.iff φ φ) (countTautC * 2) := fun φ hφ =>
+      DerivableInSymbolSize Γ (Formula.iff φ φ) (countTautC * 2) := fun φ hφ =>
     derives_taut4 (Γ := Γ) (Formula.iff v0 v0) (by decide) (by decide)
       φ ⊥ ⊥ ⊥ (M := 1) hφ le_rfl le_rfl le_rfl
   refine balancedSplit_rec
@@ -962,13 +962,14 @@ private theorem derives_maskedOr_iff_maskedXor {n : ℕ} (u : Fin (2 * n + 1)) :
 private theorem derives_edge_imp_maskedOr {E : Type*} {Γ : List (Formula E)} (p : E → Bool)
     {e : E} (hp : p e = true) :
     ∀ (es : List E), e ∈ es →
-      DerivesIn Γ (imp (var e) (maskedOr p es)) (10 * countTautC * (es.length + 1) ^ 2) := by
+      DerivableInSymbolSize Γ (imp (var e) (maskedOr p es))
+        (10 * countTautC * (es.length + 1) ^ 2) := by
   refine balancedSplit_rec
     (fun hmem => by cases hmem)
     (fun e' hmem => by
       simp only [List.mem_singleton] at hmem; subst hmem
       rw [maskedOr_singleton, hp]; simp only [↓reduceIte]
-      have ht : DerivesIn Γ (imp (var e) (var e)) (countTautC * (1 + 1)) :=
+      have ht : DerivableInSymbolSize Γ (imp (var e) (var e)) (countTautC * (1 + 1)) :=
         derives_taut4 (Γ := Γ) (imp v0 v0) (by decide) (by decide)
           (var e) ⊥ ⊥ ⊥ (M := 1) le_rfl le_rfl le_rfl le_rfl
       exact ht.mono (by simp [countTautC]))
@@ -981,10 +982,10 @@ private theorem derives_edge_imp_maskedOr {E : Type*} {Γ : List (Formula E)} (p
   have hsL : (maskedOr p L).size ≤ M := size_maskedOr_le_of_le p (by omega)
   have hsR : (maskedOr p R).size ≤ M := size_maskedOr_le_of_le p (by omega)
   have hfinish : ∀ {side : List E} (hslt : side.length < l.length)
-      (h : DerivesIn Γ (imp (var e) (.or (maskedOr p L) (maskedOr p R)))
+      (h : DerivableInSymbolSize Γ (imp (var e) (.or (maskedOr p L) (maskedOr p R)))
         ((imp (var e) (.or (maskedOr p L) (maskedOr p R))).size +
           countTautC * (M + 1) + 10 * countTautC * (side.length + 1) ^ 2)),
-      DerivesIn Γ (imp (var e) (.or (maskedOr p L) (maskedOr p R)))
+      DerivableInSymbolSize Γ (imp (var e) (.or (maskedOr p L) (maskedOr p R)))
         (10 * countTautC * (l.length + 1) ^ 2) := fun {side} hslt h => by
     refine h.mono ?_
     have hc : 100 ≤ countTautC := hundred_le_countTautC
@@ -1045,11 +1046,11 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
     (ms : List (Literal (CountEdge (2 * n + 1)))) :
     (∀ l ∈ ms, l.2 = true ∧ vertexMask u l.1 = true) →
     ms.length ≤ es.length →
-    DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (imp (Proposition.neg (maskedOr (vertexMask u) es)) (imps (ms.map Literal.negFormula) ⊥))
       (10 * countTautC * (es.length + 1) +
         (es.length - ms.length) * (25 * countTautC * (es.length + 1) ^ 2)) →
-    DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (imp (Proposition.neg (maskedOr (vertexMask u) es)) ⊥)
       (10 * countTautC * (es.length + 1) +
         es.length * (25 * countTautC * (es.length + 1) ^ 2)) := by
@@ -1063,7 +1064,7 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
     obtain ⟨hl2, hlmask⟩ := hms l List.mem_cons_self
     have hnegF : Literal.negFormula l = Proposition.neg (var l.1) := by
       simp [Literal.negFormula, hl2]
-    have hng_ne : DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    have hng_ne : DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
         (imp (Proposition.neg (maskedOr (vertexMask u) es)) (Proposition.neg (var l.1))) _ :=
       derives_taut4_mp1 (imp v0 v1) (imp (Proposition.neg v1) (Proposition.neg v0))
         (by decide) (by decide) (var l.1) (maskedOr (vertexMask u) es) ⊥ ⊥ (M := 2 * es.length + 1)
@@ -1075,7 +1076,7 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
       (size_imps_negFormula_le tl).trans (by simp only [List.length_cons] at hlen; omega)
     set M := 4 * es.length + 5
     simp only [List.map_cons, imps_cons, hnegF] at hder
-    have hnext : DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    have hnext : DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
         (imp (Proposition.neg (maskedOr (vertexMask u) es)) Rest) _ :=
       derives_taut4_mp2 (imp v0 (imp v1 v2)) (imp v0 v1) (imp v0 v2)
         (by decide) (by decide)
@@ -1098,7 +1099,7 @@ private theorem derives_strip_atLeastOneClause {n : ℕ} (u : Fin (2 * n + 1))
 
 private theorem derives_neg_maskedOr_imp_bot {n : ℕ} (u : Fin (2 * n + 1)) :
     let es := (Finset.univ : Finset (CountEdge (2 * n + 1))).toList
-    DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (imp (Proposition.neg (maskedOr (vertexMask u) es)) ⊥)
       (10 * countTautC * (es.length + 1) +
         es.length * (25 * countTautC * (es.length + 1) ^ 2)) := by
@@ -1114,11 +1115,12 @@ private theorem derives_neg_maskedOr_imp_bot {n : ℕ} (u : Fin (2 * n + 1)) :
     List.mem_map.mpr ⟨CNF.atLeastOneClause u, CNF.mem_countTwo.mpr (Or.inl ⟨u, rfl⟩), rfl⟩
   have hcl_sz := size_imps_negFormula_le ls
   set M := 4 * es.length + 5
-  have hlift : DerivesIn Γ (imp (Proposition.neg G) (imps (ls.map Literal.negFormula) ⊥)) _ :=
+  have hlift : DerivableInSymbolSize Γ
+      (imp (Proposition.neg G) (imps (ls.map Literal.negFormula) ⊥)) _ :=
     derives_taut4_mp1 v0 (imp v1 v0) (by decide) (by decide)
       (imps (ls.map Literal.negFormula) ⊥) (Proposition.neg G) ⊥ ⊥ (M := M)
       (by dsimp only [M]; omega) (by simp only [Formula.size_neg, M]; omega)
-      (by simp [M]) (by simp [M]) (DerivesIn.dHyp hcl_mem)
+      (by simp [M]) (by simp [M]) (DerivableInSymbolSize.dHyp hcl_mem)
   refine derives_strip_atLeastOneClause u es (fun _ => Finset.mem_toList.mpr (Finset.mem_univ _))
     ls hls_spec hls_len (hlift.mono ?_)
   have hc : 100 ≤ countTautC := hundred_le_countTautC
@@ -1129,7 +1131,7 @@ private theorem derives_neg_maskedOr_imp_bot {n : ℕ} (u : Fin (2 * n + 1)) :
 
 private theorem derives_vertex_maskedXor_true {n : ℕ} (u : Fin (2 * n + 1)) :
     let es := (Finset.univ : Finset (CountEdge (2 * n + 1))).toList
-    DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+    DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (Formula.iff (maskedXor (vertexMask u) es) (boolConst true))
       (1000 * countTautC * (es.length + 1) ^ 4) := by
   intro es
@@ -1138,7 +1140,7 @@ private theorem derives_vertex_maskedXor_true {n : ℕ} (u : Fin (2 * n + 1)) :
   set X := maskedXor (vertexMask u) es
   have hG_sz : G.size ≤ 2 * es.length + 1 := size_maskedOr_le _ es
   have hX_sz : X.size ≤ 10 * (es.length + 1) ^ 3 := size_maskedXor_le _ es
-  have hG_der : DerivesIn Γ G _ :=
+  have hG_der : DerivableInSymbolSize Γ G _ :=
     derives_taut4_mp1 (imp (Proposition.neg v0) ⊥) v0 (by decide) (by decide)
       G ⊥ ⊥ ⊥ (M := 2 * es.length + 1) hG_sz (by simp) (by simp) (by simp)
       (derives_neg_maskedOr_imp_bot u)
@@ -1235,26 +1237,27 @@ private theorem treeNodes_mul_cubic_le (m a b c d : ℕ) (h : 2 * a * (b + c) �
 
 private theorem derives_maskedXor_false_bot {E : Type*} {Γ : List (Formula E)} (es : List E)
     (hnd : es.Nodup) :
-    DerivesIn Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
+    DerivableInSymbolSize Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
       (600000000000000 * (es.length + 1) ^ 4) :=
-  (maskedXor_false_iff_bot (Γ := Γ) es hnd).derivesIn.mono
+  (maskedXor_false_iff_bot (Γ := Γ) es hnd).derivableInSymbolSize.mono
     (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_maskedXor_xor_comb {E : Type*} {Γ : List (Formula E)}
     (p₁ p₂ : E → Bool) (es : List E) :
-    DerivesIn Γ
+    DerivableInSymbolSize Γ
       (Formula.iff (xor (maskedXor p₁ es) (maskedXor p₂ es))
         (maskedXor (fun e => p₁ e ^^ p₂ e) es))
       (40000000000000000 * (es.length + 1) ^ 4) :=
-  (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es).derivesIn.mono
+  (maskedXor_xor_iff (Γ := Γ) p₁ p₂ es).derivableInSymbolSize.mono
     (treeNodes_mul_cubic_le _ _ _ _ _ (by decide))
 
 private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formula E)}
     (es : List E) (hnd : es.Nodup) (items : List ((E → Bool) × Bool)) (B : ℕ)
-    (hitems : ∀ pc ∈ items, DerivesIn Γ (Formula.iff (maskedXor pc.1 es) (boolConst pc.2)) B)
+    (hitems : ∀ pc ∈ items,
+      DerivableInSymbolSize Γ (Formula.iff (maskedXor pc.1 es) (boolConst pc.2)) B)
     (hmask : ∀ e, items.foldl (fun acc pc => acc ^^ pc.1 e) false = false)
     (hcharge : items.foldl (fun acc pc => acc ^^ pc.2) false = true) :
-    DerivesIn Γ ⊥ (10 ^ 17 * (items.length + 1) * (B + (es.length + 1) ^ 4)) := by
+    DerivableInSymbolSize Γ ⊥ (10 ^ 17 * (items.length + 1) * (B + (es.length + 1) ^ 4)) := by
   set m := es.length
   have hm3 : 1 ≤ (m + 1) ^ 3 := Nat.one_le_pow 3 (m + 1) (Nat.succ_pos m)
   have hm34 : (m + 1) ^ 3 ≤ (m + 1) ^ 4 :=
@@ -1262,7 +1265,7 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
   have hfold : ∀ vs : List ((E → Bool) × Bool), (∀ pc ∈ vs, pc ∈ items) →
       let p : E → Bool := fun e => vs.foldl (fun acc pc => acc ^^ pc.1 e) false
       let c : Bool := vs.foldl (fun acc pc => acc ^^ pc.2) false
-      DerivesIn Γ (Formula.iff (maskedXor p es) (boolConst c))
+      DerivableInSymbolSize Γ (Formula.iff (maskedXor p es) (boolConst c))
         (600000000000000 * (m + 1) ^ 4 +
           vs.length * (B + 50000000000000000 * (m + 1) ^ 4)) := by
     intro vs hvs
@@ -1278,7 +1281,7 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
       let p_next : E → Bool := fun e => (vs ++ [pc]).foldl (fun acc q => acc ^^ q.1 e) false
       have hmask_eq : (fun e => p_vs e ^^ pc.1 e) = p_next := funext fun e => by
         simp [p_vs, p_next]
-      have hcomb : DerivesIn Γ
+      have hcomb : DerivableInSymbolSize Γ
           (Formula.iff (xor (maskedXor p_vs es) (maskedXor pc.1 es)) (maskedXor p_next es))
           (40000000000000000 * (m + 1) ^ 4) :=
         hmask_eq ▸ derives_maskedXor_xor_comb (Γ := Γ) p_vs pc.1 es
@@ -1286,7 +1289,7 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
       have hB : (maskedXor pc.1 es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le pc.1 es
       have hD : (maskedXor p_next es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le p_next es
       have hsc := (tpl_stepConst (Γ := Γ) c_vs pc.2 (maskedXor p_vs es) (maskedXor pc.1 es)
-          (maskedXor p_next es) hA hB hD).derivesIn
+          (maskedXor p_next es) hA hB hD).derivableInSymbolSize
       have hstep := ((hsc.dMp ih').dMp hpc).dMp hcomb
       have hch_eq : (c_vs ^^ pc.2) = (vs ++ [pc]).foldl (fun acc q => acc ^^ q.2) false := by
         simp [c_vs]
@@ -1301,11 +1304,11 @@ private theorem derives_bot_of_maskedXor_handshake {E : Type*} {Γ : List (Formu
   have hmask' : (fun e => items.foldl (fun acc pc => acc ^^ pc.1 e) false) = fun _ => false :=
     funext hmask
   rw [hmask', hcharge] at htop
-  have hfalse : DerivesIn Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
+  have hfalse : DerivableInSymbolSize Γ (Formula.iff (maskedXor (fun _ => false) es) ⊥)
       (600000000000000 * (m + 1) ^ 4) :=
     derives_maskedXor_false_bot (Γ := Γ) es hnd
   have hFsz : (maskedXor (fun _ => false) es).size ≤ 10 * (m + 1) ^ 3 := size_maskedXor_le _ es
-  have hcontra := (tpl_contra (Γ := Γ) (maskedXor (fun _ => false) es) hFsz).derivesIn
+  have hcontra := (tpl_contra (Γ := Γ) (maskedXor (fun _ => false) es) hFsz).derivableInSymbolSize
   refine ((hcontra.dMp htop).dMp hfalse).mono ?_
   have hitemB : items.length * B ≤ (items.length + 1) * B :=
     Nat.mul_le_mul_right B (Nat.le_succ _)
@@ -1343,7 +1346,8 @@ theorem exists_isProof_symbolSize_countTwo (n : ℕ) :
       ⊥ ∈ L ∧ proofSize L ≤ countTwoFregeSizeBound n := by
   set es := (Finset.univ : Finset (CountEdge (2 * n + 1))).toList
   set items := (List.finRange (2 * n + 1)).map fun u => (vertexMask u, true)
-  have hitems : ∀ pc ∈ items, DerivesIn ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
+  have hitems : ∀ pc ∈ items,
+      DerivableInSymbolSize ((CNF.countTwo (2 * n + 1)).map Clause.toFormula)
       (Formula.iff (maskedXor pc.1 es) (boolConst pc.2))
       (1000 * countTautC * (es.length + 1) ^ 4) := by
     intro pc hpc

@@ -30,14 +30,14 @@ The satisfying assignments of a single term `t` form a subcube. A term is consis
 the satisfiable ones (`Term.consistent_iff_exists_eval`). Overriding an assignment `σ` by the
 literals of `t` (`Term.force t σ`) gives an assignment satisfying `t` whenever `t` is consistent
 (`Term.eval_force`). Reading the variables of a nodup list `vs` from a word of `|vs|` bits
-(`wordAssignment`), forcing the literals of `t` is `2 ^ t.width`-to-one onto the satisfying
-assignments of `t`, where `t.width` is the number of distinct variables of `t`
-(`card_filter_force`). In particular a consistent term has `2 ^ (|vs| - t.width)` satisfying
+(`wordAssignment`), forcing the literals of `t` is `2 ^ t.varWidth`-to-one onto the satisfying
+assignments of `t`, where `t.varWidth` is the number of distinct variables of `t`
+(`card_filter_force`). In particular a consistent term has `2 ^ (|vs| - t.varWidth)` satisfying
 assignments of the variables `vs` (`card_filter_eval_eq_two_pow`,
-`two_pow_sub_width_le_modelCount`), and any term has at most `2 ^ (|V| - t.width)` satisfying
+`two_pow_sub_varWidth_le_modelCount`), and any term has at most `2 ^ (|V| - t.varWidth)` satisfying
 assignments of a finite type of variables `V` (`Term.card_filter_eval_le`). Removing repeated
 literals keeps the value of a term (`Term.eval_dedup`) and leaves a consistent term with exactly
-`t.width` literals (`Term.length_dedup_of_consistent`). The negation of a term is a tautological
+`t.varWidth` literals (`Term.length_dedup_of_consistent`). The negation of a term is a tautological
 clause (`CNF.isTautClause`) exactly when the term is inconsistent (`Term.isTautClause_negate`).
 
 Counting the satisfying assignments of `φ` by the first term that they satisfy partitions them
@@ -47,7 +47,7 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
 
 ## Main definitions
 
-* `Cslib.Logic.PL.Term.consistent`, `Cslib.Logic.PL.Term.force`, `Cslib.Logic.PL.Term.width`:
+* `Cslib.Logic.PL.Term.consistent`, `Cslib.Logic.PL.Term.force`, `Cslib.Logic.PL.Term.varWidth`:
   consistency, forcing the literals of a term, and its number of distinct variables.
 * `Cslib.Logic.PL.DNF.clean`: drops inconsistent terms and deduplicates literals in each term.
 * `Cslib.Logic.PL.DNF.modelCount`: the number of satisfying assignments.
@@ -58,7 +58,7 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
 * `Cslib.Logic.PL.Term.eval_force`, `Cslib.Logic.PL.Term.force_eq_of_eval`,
   `Cslib.Logic.PL.Term.consistent_iff_exists_eval`: forcing and consistency.
 * `Cslib.Logic.PL.Term.eval_dedup`, `Cslib.Logic.PL.Term.length_dedup_of_consistent`: removing
-  repeated literals keeps the value, and leaves a consistent term with `t.width` literals.
+  repeated literals keeps the value, and leaves a consistent term with `t.varWidth` literals.
 * `Cslib.Logic.PL.Term.isTautClause_negate`: the negation of a term is a tautological clause
   exactly when the term is inconsistent.
 * `Cslib.Logic.PL.DNF.length_clean_le`, `Cslib.Logic.PL.DNF.eval_clean`,
@@ -67,9 +67,9 @@ estimator [Karp, Luby and Madras][KarpLubyMadras1989], [Mitzenmacher and Upfal, 
 * `Cslib.Logic.PL.DNF.eval_congr`: a formula only depends on its variables.
 * `Cslib.Logic.PL.DNF.modelCount_eq_card_filter`: the count over words of `CNF.numVars φ` bits.
 * `Cslib.Logic.PL.DNF.card_filter_eval_eq_sum`: the partition by the first satisfied term.
-* `Cslib.Logic.PL.card_filter_force`: forcing a term is `2 ^ t.width`-to-one.
-* `Cslib.Logic.PL.two_pow_sub_width_le_modelCount`: a consistent term of `φ` contributes
-  `2 ^ (CNF.numVars φ - t.width)` satisfying assignments.
+* `Cslib.Logic.PL.card_filter_force`: forcing a term is `2 ^ t.varWidth`-to-one.
+* `Cslib.Logic.PL.two_pow_sub_varWidth_le_modelCount`: a consistent term of `φ` contributes
+  `2 ^ (CNF.numVars φ - t.varWidth)` satisfying assignments.
 * `Cslib.Logic.PL.Term.card_filter_eval_le`: a term on `k` variables is satisfied by at most
   `2 ^ (|V| - k)` assignments of a finite type of variables.
 
@@ -98,8 +98,9 @@ exactly when it occurs positively. -/
 def Term.force (t : Term V) (σ : V → Bool) (v : V) : Bool :=
   if t.any (fun l => l.1 == v) then t.any (fun l => l.1 == v && l.2) else σ v
 
-/-- The number of distinct variables of a term. -/
-def Term.width (t : Term V) : ℕ := (t.map Prod.fst).toFinset.card
+/-- The distinct-variable width of a term: its number of distinct variables (as opposed to the
+distinct-literal width `Clause.width` / `DNF.termWidth`). -/
+def Term.varWidth (t : Term V) : ℕ := (t.map Prod.fst).toFinset.card
 
 /-- Forcing a term does not change variables outside it. -/
 theorem Term.force_of_forall_ne {t : Term V} {σ : V → Bool} {v : V} (hv : ∀ l ∈ t, l.1 ≠ v) :
@@ -168,13 +169,13 @@ theorem Term.consistent_iff_exists_eval {t : Term V} :
 /-- A consistent term without repeated literals has one literal per variable: its length is the
 width. The clause dual is `CNF.nodup_map_fst_dedup_of_not_isTautClause`. -/
 theorem Term.length_dedup_of_consistent {t : Term V} (hc : t.consistent = true) :
-    t.dedup.length = t.width := by
+    t.dedup.length = t.varWidth := by
   obtain ⟨σ, hσ⟩ := Term.consistent_iff_exists_eval.1 hc
   have hlit := (Term.eval_eq_true_iff σ t).1 hσ
   have hnodup : (t.dedup.map Prod.fst).Nodup :=
     (List.nodup_dedup t).map_on fun l hl l' hl' hvar => Prod.ext hvar <| by
       rw [← hlit l (List.mem_dedup.1 hl), ← hlit l' (List.mem_dedup.1 hl'), hvar]
-  rw [Term.width, ← List.length_map Prod.fst, ← List.toFinset_card_of_nodup hnodup]
+  rw [Term.varWidth, ← List.length_map Prod.fst, ← List.toFinset_card_of_nodup hnodup]
   congr 1
   ext v
   simp only [List.mem_toFinset, List.mem_map, List.mem_dedup]
@@ -365,15 +366,15 @@ private theorem card_filter_override {ι : Type*} [Fintype ι] [DecidableEq ι] 
       h.1 i.val i.property
   · exact fun h => absurd (Finset.mem_univ _) h
 
-/-- **Forcing a term is `2 ^ t.width`-to-one.** Reading the variables of a nodup list `vs` from
+/-- **Forcing a term is `2 ^ t.varWidth`-to-one.** Reading the variables of a nodup list `vs` from
 words of `|vs|` bits, the words on which forcing `t` gives an assignment satisfying `t` and `Q`
-are `2 ^ t.width` times as many as the words whose assignment satisfies `t` and `Q`. -/
+are `2 ^ t.varWidth` times as many as the words whose assignment satisfies `t` and `Q`. -/
 theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
     (ht : ∀ l ∈ t, l.1 ∈ vs) (Q : (V → Bool) → Prop) [DecidablePred Q] :
     (Finset.univ.filter fun x : Fin vs.length → Bool =>
         t.eval (t.force (wordAssignment vs (List.ofFn x))) = true ∧
           Q (t.force (wordAssignment vs (List.ofFn x)))).card =
-      2 ^ t.width * (Finset.univ.filter fun y : Fin vs.length → Bool =>
+      2 ^ t.varWidth * (Finset.univ.filter fun y : Fin vs.length → Bool =>
         t.eval (wordAssignment vs (List.ofFn y)) = true ∧
           Q (wordAssignment vs (List.ofFn y))).card := by
   classical
@@ -397,8 +398,8 @@ theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
   simp only [hglue]
   rw [card_filter_override J c (fun z => t.eval (indexAssignment vs z) = true ∧
     Q (indexAssignment vs z))]
-  have hJ : J.card = t.width := by
-    rw [Term.width]
+  have hJ : J.card = t.varWidth := by
+    rw [Term.varWidth]
     refine Finset.card_bij (fun i _ => vs[i.val]) (fun i hi => ?_) (fun i _ j _ h => ?_)
       (fun v hv => ?_)
     · simp only [J, Finset.mem_filter, Finset.mem_univ, true_and, List.any_eq_true,
@@ -424,35 +425,35 @@ theorem card_filter_force {vs : List V} (hnd : vs.Nodup) {t : Term V}
   simp only [Term.force, hiJ, ite_true, indexAssignment, hidx, i.isLt, dite_true] at hf
   exact hf.symm
 
-/-- A term on the variables of a nodup list `vs` has at most `|vs|` variables. -/
-theorem Term.width_le_length {vs : List V} (hnd : vs.Nodup) {t : Term V}
-    (ht : ∀ l ∈ t, l.1 ∈ vs) : t.width ≤ vs.length := by
-  rw [Term.width, ← List.toFinset_card_of_nodup hnd]
+/-- A term on the variables of a nodup list `vs` has at most `|vs|` distinct variables. -/
+theorem Term.varWidth_le_length {vs : List V} (hnd : vs.Nodup) {t : Term V}
+    (ht : ∀ l ∈ t, l.1 ∈ vs) : t.varWidth ≤ vs.length := by
+  rw [Term.varWidth, ← List.toFinset_card_of_nodup hnd]
   refine Finset.card_le_card fun v hv => ?_
   obtain ⟨l, hl, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hv)
   exact List.mem_toFinset.2 (ht l hl)
 
 /-- A consistent term on the variables of a nodup list `vs` is satisfied by
-`2 ^ (|vs| - t.width)` assignments of these variables. -/
+`2 ^ (|vs| - t.varWidth)` assignments of these variables. -/
 theorem card_filter_eval_eq_two_pow {vs : List V} (hnd : vs.Nodup) {t : Term V}
     (ht : ∀ l ∈ t, l.1 ∈ vs) (hc : t.consistent = true) :
     (Finset.univ.filter fun y : Fin vs.length → Bool =>
-      t.eval (wordAssignment vs (List.ofFn y)) = true).card = 2 ^ (vs.length - t.width) := by
+      t.eval (wordAssignment vs (List.ofFn y)) = true).card = 2 ^ (vs.length - t.varWidth) := by
   have h := card_filter_force hnd ht (fun _ => True)
   simp only [Term.eval_force hc, and_true, Finset.filter_true, Finset.card_univ,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at h
-  have hw := Term.width_le_length hnd ht
-  have hpow : 2 ^ vs.length = 2 ^ t.width * 2 ^ (vs.length - t.width) := by
+  have hw := Term.varWidth_le_length hnd ht
+  have hpow : 2 ^ vs.length = 2 ^ t.varWidth * 2 ^ (vs.length - t.varWidth) := by
     rw [← pow_add, Nat.add_sub_cancel' hw]
   rw [hpow] at h
   exact (Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos _) h).symm
 
 /-- **A term is satisfied on a small subcube**: over a finite type of variables `V`, a term on
-`k = t.width` distinct variables is satisfied by at most `2 ^ (|V| - k)` of the `2 ^ |V|`
+`k = t.varWidth` distinct variables is satisfied by at most `2 ^ (|V| - k)` of the `2 ^ |V|`
 assignments, that is, with probability at most `2 ^ (-k)`. -/
 theorem Term.card_filter_eval_le [Fintype V] (t : Term V) :
     (Finset.univ.filter fun σ : V → Bool => t.eval σ = true).card ≤
-      2 ^ (Fintype.card V - t.width) :=
+      2 ^ (Fintype.card V - t.varWidth) :=
   BitString.card_le_of_forall_agree (F := (t.map Prod.fst).toFinset) fun σ hσ τ hτ v hv => by
     obtain ⟨l, hl, rfl⟩ := List.mem_map.1 (List.mem_toFinset.1 hv)
     rw [(Term.eval_eq_true_iff σ t).1 (Finset.mem_filter.1 hσ).2 l hl,
@@ -464,9 +465,9 @@ theorem DNF.mem_distinctVars_of_mem {φ : DNF V} {t : Term V} (ht : t ∈ φ) :
   CNF.mem_distinctVars.2 (CNF.mem_vars.2 ⟨t, ht, l.2, hl⟩)
 
 /-- **A consistent term of `φ` contributes a subcube**: `φ` has at least
-`2 ^ (CNF.numVars φ - t.width)` satisfying assignments. -/
-theorem two_pow_sub_width_le_modelCount {φ : DNF V} {t : Term V} (ht : t ∈ φ)
-    (hc : t.consistent = true) : 2 ^ (CNF.numVars φ - t.width) ≤ DNF.modelCount φ := by
+`2 ^ (CNF.numVars φ - t.varWidth)` satisfying assignments. -/
+theorem two_pow_sub_varWidth_le_modelCount {φ : DNF V} {t : Term V} (ht : t ∈ φ)
+    (hc : t.consistent = true) : 2 ^ (CNF.numVars φ - t.varWidth) ≤ DNF.modelCount φ := by
   have hcount := card_filter_eval_eq_two_pow (CNF.nodup_distinctVars φ)
     (DNF.mem_distinctVars_of_mem ht) hc
   rw [DNF.modelCount_eq_card_filter, ← CNF.length_distinctVars φ, ← hcount]

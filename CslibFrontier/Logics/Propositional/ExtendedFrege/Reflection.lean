@@ -219,7 +219,7 @@ theorem exists_frege_andList_subst_circuitExtLines :
     rw [hσ u ⟨χ, hχ, hv⟩]
     exact size_boolConst_le _
   have hmem_proof : ∀ ψ ∈ (circuitExtLines w p).map (Proposition.subst σ),
-      DerivesIn Γ ψ (202 * 33 * (80 * 33 + 200)) := by
+      DerivableInSymbolSize Γ ψ (202 * 33 * (80 * 33 + 200)) := by
     intro ψ hψ
     obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hψ
     have hvars_nil : (χ.subst σ).atoms = [] := by
@@ -249,10 +249,10 @@ theorem exists_frege_andList_subst_circuitExtLines :
       have h1 := Frege.size_subst_le (hσ3 χ hχ)
       rw [show max 1 3 = 3 from rfl] at h1
       omega
-    have hev := DerivesIn.eval_closed (Γ := Γ) hvars_nil
+    have hev := DerivableInSymbolSize.eval_closed (Γ := Γ) hvars_nil
     rw [heval_true, Formula.signed_true] at hev
     exact hev.mono (by nlinarith)
-  refine (Frege.derivesIn_andList_of_forall _ _ hmem_proof).mono ?_
+  refine (Frege.derivableInSymbolSize_andList_of_forall _ _ hmem_proof).mono ?_
   have hlen : ((circuitExtLines w p).map (Proposition.subst σ)).length = g := by
     rw [List.length_map, length_circuitExtLines]
   have hss : proofSize ((circuitExtLines w p).map (Proposition.subst σ)) ≤ 33 * g := by
@@ -747,12 +747,13 @@ private abbrev rfnClauseConst : ℕ := 10 * rfnLitConst + 600
 /-- From `¬((clauseSatFormula j).subst σ)`, derive `l.negFormula` in `O((n + 1) ^ 2)` `Frege`
 symbols for any literal `l ∈ c` when `c` has variables `< n` and `σ` substitutes the exact matrix
 bits of `c`. -/
-private theorem derivesIn_not_clauseSat_imp_negFormula {n m L : ℕ} (j : Fin m) (c : Clause ℕ)
+private theorem derivableInSymbolSize_not_clauseSat_imp_negFormula {n m L : ℕ} (j : Fin m)
+    (c : Clause ℕ)
     (Γ : List (Formula ℕ)) (σ : RFNVar n m L → Formula ℕ) (hvars : ∀ l ∈ c, l.1 < n)
     (hpos : ∀ i : Fin n, σ (.pos j i) = boolConst (decide ((i.val, true) ∈ c)))
     (hneg : ∀ i : Fin n, σ (.neg j i) = boolConst (decide ((i.val, false) ∈ c)))
     (hval : ∀ i : Fin n, σ (.val i) = var i.val) {l : Literal ℕ} (hl : l ∈ c) :
-    DerivesIn Γ (imp (Proposition.neg ((clauseSatFormula j).subst σ)) l.negFormula)
+    DerivableInSymbolSize Γ (imp (Proposition.neg ((clauseSatFormula j).subst σ)) l.negFormula)
       (rfnLitConst * (n + 1) ^ 2) := by
   rcases l with ⟨v, b⟩
   let S := (clauseSatFormula j).subst σ
@@ -770,7 +771,8 @@ private theorem derivesIn_not_clauseSat_imp_negFormula {n m L : ℕ} (j : Fin m)
     size_subst_clauseSat_le j σ (fun i => hpos i ▸ size_boolConst_le _)
       (fun i => hneg i ▸ size_boolConst_le _) (fun i => hval i ▸ by simp [Proposition.size])
   let i : Fin n := ⟨v, hvars (v, b) hl⟩
-  have h1 := derivesIn_not_orList_imp_not_mem Γ items (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
+  have h1 := derivableInSymbolSize_not_orList_imp_not_mem Γ items
+    (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
   rw [← hSeq] at h1
   have hb1 := size_boolConst_le (V := ℕ) (decide ((i.val, true) ∈ c))
   have hb2 := size_boolConst_le (V := ℕ) (decide ((i.val, false) ∈ c))
@@ -782,9 +784,9 @@ private theorem derivesIn_not_clauseSat_imp_negFormula {n m L : ℕ} (j : Fin m)
     ![var v, .and (boolConst (decide ((i.val, false) ∈ c))) (Proposition.neg (var v))]
   else
     ![.and (boolConst (decide ((i.val, true) ∈ c))) (var v), var v]
-  have h2 : DerivesIn Γ (imp (Proposition.neg (mkItem i)) (Literal.negFormula (v, b)))
+  have h2 : DerivableInSymbolSize Γ (imp (Proposition.neg (mkItem i)) (Literal.negFormula (v, b)))
       (tautBound 2 13 * 10) := by
-    have hsub := derivesIn_tautSubst (Γ := Γ) T
+    have hsub := derivableInSymbolSize_tautSubst (Γ := Γ) T
       (by cases b <;> exact allBool_eq_true_iff.1 (by decide)) args (M := 9) (fun k => by
         cases b <;> fin_cases k <;> simp [args, Proposition.neg, Bot.bot, Proposition.size] <;>
           omega)
@@ -802,13 +804,13 @@ private theorem derivesIn_not_clauseSat_imp_negFormula {n m L : ℕ} (j : Fin m)
 
 /-- From hypothesis `c.toFormula`, derive `(clauseSatFormula j).subst σ` in `O((n + 1) ^ 3)`
 `Frege` symbols when `c` has variables `< n` and `σ` substitutes the exact matrix bits of `c`. -/
-private theorem derivesIn_clauseSat_of_clause {n m L : ℕ} (j : Fin m) (c : Clause ℕ)
+private theorem derivableInSymbolSize_clauseSat_of_clause {n m L : ℕ} (j : Fin m) (c : Clause ℕ)
     (Γ : List (Formula ℕ)) (σ : RFNVar n m L → Formula ℕ)
     (hcΓ : c.toFormula ∈ Γ) (hvars : ∀ l ∈ c, l.1 < n)
     (hpos : ∀ i : Fin n, σ (.pos j i) = boolConst (decide ((i.val, true) ∈ c)))
     (hneg : ∀ i : Fin n, σ (.neg j i) = boolConst (decide ((i.val, false) ∈ c)))
     (hval : ∀ i : Fin n, σ (.val i) = var i.val) :
-    DerivesIn Γ ((clauseSatFormula j).subst σ) (rfnClauseConst * (n + 1) ^ 3) := by
+    DerivableInSymbolSize Γ ((clauseSatFormula j).subst σ) (rfnClauseConst * (n + 1) ^ 3) := by
   let S := (clauseSatFormula j).subst σ
   have hSsize : S.size ≤ 20 * n + 1 :=
     size_subst_clauseSat_le j σ (fun i => hpos i ▸ size_boolConst_le _)
@@ -831,16 +833,16 @@ private theorem derivesIn_clauseSat_of_clause {n m L : ℕ} (j : Fin m) (c : Cla
         cases bl <;> simp [Literal.negFormula, Proposition.neg, Bot.bot, Proposition.size]
       simp only [List.map_cons, imps_cons, Proposition.size, List.length_cons] at ih2 ⊢; omega
   have hpeel : ∀ (Δ : List (Literal ℕ)), (∀ l ∈ Δ, l ∈ c) → ∀ {s : ℕ},
-      DerivesIn Γ (imp (Proposition.neg S) (imps (Δ.map Literal.negFormula) ⊥)) s →
-      DerivesIn Γ (imp (Proposition.neg S) ⊥)
+      DerivableInSymbolSize Γ (imp (Proposition.neg S) (imps (Δ.map Literal.negFormula) ⊥)) s →
+      DerivableInSymbolSize Γ (imp (Proposition.neg S) ⊥)
         (s + Δ.length * (rfnLitConst * (n + 1) ^ 2 + 200 * (n + 1) + 40 * (Δ.length + 1))) := by
     intro Δ; induction Δ with
     | nil => exact fun _ _ hP => hP.mono (by simp)
     | cons a Δ ih =>
       intro hsub s hP
-      have hPa := derivesIn_not_clauseSat_imp_negFormula j c Γ σ hvars hpos hneg hval
+      have hPa := derivableInSymbolSize_not_clauseSat_imp_negFormula j c Γ σ hvars hpos hneg hval
         (hsub a List.mem_cons_self)
-      have hP' := (DerivesIn.dAx (.s (Proposition.neg S) a.negFormula
+      have hP' := (DerivableInSymbolSize.dAx (.s (Proposition.neg S) a.negFormula
         (imps (Δ.map Literal.negFormula) ⊥))).dMp2 hP hPa
       refine (ih (fun l hl => hsub l (List.mem_cons_of_mem _ hl)) hP').mono ?_
       have hrest := himps_sz Δ
@@ -853,8 +855,8 @@ private theorem derivesIn_clauseSat_of_clause {n m L : ℕ} (j : Fin m) (c : Cla
       simp only [Proposition.size, List.length_cons, Nat.add_mul, one_mul] at hmono ⊢
       omega
   have hQ := hpeel c.dedup (fun l hl => List.mem_dedup.1 hl)
-    ((DerivesIn.dAx (Γ := Γ) (.k c.toFormula (Proposition.neg S))).dMp (.dHyp hcΓ))
-  refine ((DerivesIn.dAx (.dne S)).dMp hQ).mono ?_
+    ((DerivableInSymbolSize.dAx (Γ := Γ) (.k c.toFormula (Proposition.neg S))).dMp (.dHyp hcΓ))
+  refine ((DerivableInSymbolSize.dAx (.dne S)).dMp hQ).mono ?_
   have hcsz : c.toFormula.size ≤ 4 * c.dedup.length + 1 := himps_sz c.dedup
   have hpeel_le : c.dedup.length *
       (rfnLitConst * (n + 1) ^ 2 + 200 * (n + 1) + 40 * (c.dedup.length + 1)) ≤
@@ -868,30 +870,30 @@ private theorem derivesIn_clauseSat_of_clause {n m L : ℕ} (j : Fin m) (c : Cla
 variables `< n` and a substitution `τ` mapping matrix bits to the exact Boolean constants of `φ`
 and `val i` to `var i`, `Frege` derives `(cnfSatFormula n m L).subst τ` from
 `φ.map Clause.toFormula` in `O((m + 1) ^ 2 * (n + 1) ^ 3)` symbols. -/
-private theorem derivesIn_subst_cnfSatFormula {n m L : ℕ} (φ : CNF ℕ)
+private theorem derivableInSymbolSize_subst_cnfSatFormula {n m L : ℕ} (φ : CNF ℕ)
     (τ : RFNVar n m L → Formula ℕ) (hlen : φ.length = m) (hvars : ∀ v ∈ φ.vars, v < n)
     (hpos : ∀ (j : Fin m) (i : Fin n),
       τ (.pos j i) = boolConst (decide ((i.val, true) ∈ φ.getD j.val [])))
     (hneg : ∀ (j : Fin m) (i : Fin n),
       τ (.neg j i) = boolConst (decide ((i.val, false) ∈ φ.getD j.val [])))
     (hval : ∀ i : Fin n, τ (.val i) = var i.val) :
-    DerivesIn (φ.map Clause.toFormula) ((cnfSatFormula n m L).subst τ)
+    DerivableInSymbolSize (φ.map Clause.toFormula) ((cnfSatFormula n m L).subst τ)
       ((rfnClauseConst + 350) * (m + 1) ^ 2 * (n + 1) ^ 3) := by
   let fs := (List.finRange m).map fun j => (clauseSatFormula j).subst τ
-  have hclause : ∀ ψ ∈ fs, DerivesIn (φ.map Clause.toFormula) ψ
+  have hclause : ∀ ψ ∈ fs, DerivableInSymbolSize (φ.map Clause.toFormula) ψ
       (rfnClauseConst * (n + 1) ^ 3) := by
     intro ψ hψ
     obtain ⟨j, -, rfl⟩ := List.mem_map.1 hψ
     let c := φ[j.val]'(hlen ▸ j.isLt)
     have hgetD : φ.getD j.val [] = c := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hlen ▸ j.isLt)]; rfl
-    exact derivesIn_clauseSat_of_clause j c (φ.map Clause.toFormula) τ
+    exact derivableInSymbolSize_clauseSat_of_clause j c (φ.map Clause.toFormula) τ
       (List.mem_map.2 ⟨c, List.getElem_mem _, rfl⟩)
       (fun l hl => hvars l.1 (CNF.mem_vars.2 ⟨c, List.getElem_mem _, l.2, hl⟩))
       (fun i => hgetD ▸ hpos j i) (fun i => hgetD ▸ hneg j i) hval
   have hCeq : andList fs = (cnfSatFormula n m L).subst τ := by
     simp only [cnfSatFormula, subst_andList, fs, List.map_map, Function.comp_def]
-  refine (hCeq ▸ derivesIn_andList_of_forall fs _ hclause).mono ?_
+  refine (hCeq ▸ derivableInSymbolSize_andList_of_forall fs _ hclause).mono ?_
   have hfs_sz : proofSize fs ≤ m * (20 * n + 1) := by
     refine (Frege.proofSize_le_mul (w := 20 * n + 1) fun ψ hψ => ?_).trans (by simp [fs])
     obtain ⟨j, -, rfl⟩ := List.mem_map.1 hψ
@@ -1075,7 +1077,8 @@ theorem refutableInSize_of_derivableInSize_rfnFormula :
       simp only [A_f, subst_andList, List.map_map]
       exact congrArg andList (List.map_congr_left fun χ _ => Frege.subst_subst _ _ χ)
     exact hAeq ▸ List.mem_map_of_mem hmLA_r
-  obtain ⟨LB, hLB, hmLB, hszLB⟩ := (DerivableInSizeAndWidth.id (Γ := Γ) (⊥ : Formula ℕ)).derivesIn
+  obtain ⟨LB, hLB, hmLB, hszLB⟩ :=
+    (DerivableInLinesAndFormulaSize.id (Γ := Γ) (⊥ : Formula ℕ)).derivableInSymbolSize
   have hτ_pos (j : Fin m) (i : Fin n) :
       τ (.pos j i) = boolConst (decide ((i.val, true) ∈ φ.getD j.val [])) := by
     have hm := mem_atoms_rfnFormula_cnf (V := V) (mem_atoms_cnfSatFormula_pos j i).1
@@ -1087,7 +1090,8 @@ theorem refutableInSize_of_derivableInSize_rfnFormula :
   have hτ_val (i : Fin n) : τ (.val i) = var i.val := by
     by_cases hm : RFNVar.val i ∈ (rfnFormula V).atoms <;>
       (simp only [τ, σ, rfnTraceSubst, hm, ↓reduceDIte]; rfl)
-  obtain ⟨LC, hLC, hmLC, hszLC⟩ := derivesIn_subst_cnfSatFormula φ τ hlen hvars hτ_pos hτ_neg hτ_val
+  obtain ⟨LC, hLC, hmLC, hszLC⟩ :=
+    derivableInSymbolSize_subst_cnfSatFormula φ τ hlen hvars hτ_pos hτ_neg hτ_val
   obtain ⟨M', hM', -, hM'_sz, hM'_mem⟩ := EF.IsProof.cut_frege (Γ := Γ) (Δ := [])
     (by rw [List.append_nil]
         exact (((hLA_r.subst (var ∘ RFNVar.toNat)).mono (List.nil_subset Γ)).append hLB).append hLC)
@@ -1205,7 +1209,7 @@ theorem derivableInSize_conFormula_of_rfnFormula :
   let A := andList (circuitExtLines (rfnWire (n := n) (m := 0) (L := L) (g := V.size)) V.program)
   let B := var (rfnWire (n := n) (m := 0) (L := L) (g := V.size) (V.outputs 0))
   have hAsz : A.size ≤ 12 * V.size + 3 := size_andList_circuitExtLines_le _ _
-  obtain ⟨M, hM, hmM, hszM⟩ := Frege.derivesIn_tautSubst (Γ := [])
+  obtain ⟨M, hM, hmM, hszM⟩ := Frege.derivableInSymbolSize_tautSubst (Γ := [])
     (imp (imp (var 0) (imp (var 1) (imp ⊤ ⊥))) (imp (var 0) (imp (var 1) ⊥)))
     (allBool_eq_true_iff.1 (by decide)) ![A, B] (M := 12 * V.size + 3) (fun i => by
       fin_cases i

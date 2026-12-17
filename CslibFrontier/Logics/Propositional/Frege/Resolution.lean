@@ -19,7 +19,7 @@ A clause `C` becomes the formula `¬ℓ₁ → ⋯ → ¬ℓₖ → ⊥` over th
 itself. It holds exactly when the clause does (`Cslib.Logic.PL.Clause.eval_toFormula`). Every
 resolution proof translates line by line into a Frege proof (`Cslib.Logic.PL.CNF.IsProof.frege`),
 a standard fact in the framework of [Cook and Reckhow][CookReckhow1979]. One resolution step
-(`Cslib.Logic.PL.Frege.derivableInSize_toFormula_resolvent`) goes as follows, for premises `C₁`
+(`Cslib.Logic.PL.Frege.derivableInLines_toFormula_resolvent`) goes as follows, for premises `C₁`
 and `C₂`, the resolvent `R` on `v` and the negations `Δ` of the literals of `R`:
 
 1. from `C₁`, `Δ` and `¬v`, detach the antecedents of the formula of `C₁` to derive `⊥`;
@@ -47,7 +47,7 @@ As a consequence, Frege refutes exactly the unsatisfiable CNFs
 
 ## Main results
 
-* `Cslib.Logic.PL.Frege.derivableInSize_toFormula_resolvent`: one resolution step.
+* `Cslib.Logic.PL.Frege.derivableInLines_toFormula_resolvent`: one resolution step.
 * `Cslib.Logic.PL.CNF.IsProof.frege`, `Cslib.Logic.PL.CNF.RefutableInSize.frege`: Frege
   simulates resolution.
 * `Cslib.Logic.PL.CNF.exists_frege_refutation_iff_not_satisfiable`: Frege refutes exactly the
@@ -176,8 +176,8 @@ private theorem grows_bot_of_clause {Γ L : List (Formula V)} (hL : IsProof Γ L
 /-- **One resolution step in Frege**: from the formulas of `c₁` and `c₂`, the formula of their
 resolvent on `v` has a proof of at most `stepBound (max (width c₁) (width c₂))` lines. The pivot
 need not occur in the premises. -/
-theorem derivableInSize_toFormula_resolvent (c₁ c₂ : Clause V) (v : V) :
-    DerivableInSize [c₁.toFormula, c₂.toFormula] (c₁.resolvent c₂ v).toFormula
+theorem derivableInLines_toFormula_resolvent (c₁ c₂ : Clause V) (v : V) :
+    DerivableInLines [c₁.toFormula, c₂.toFormula] (c₁.resolvent c₂ v).toFormula
       (stepBound (max c₁.width c₂.width)) := by
   set Γ₀ : List (Formula V) := [c₁.toFormula, c₂.toFormula]
   set Δ : List (Formula V) := ((c₁.resolvent c₂ v).dedup).map Literal.negFormula
@@ -237,7 +237,7 @@ theorem CNF.IsProof.frege {φ : CNF V} {ls : List (Clause V)} (h : φ.IsProof ls
       Nat.mul_pos (Nat.mul_pos (by decide) (Nat.succ_pos _)) (Nat.succ_pos _)⟩)
     fun r hr _ hp => by
       obtain ⟨c₁, c₂, v, -, -, rfl⟩ := hr
-      obtain ⟨M, hM, hR, hMlen⟩ := derivableInSize_toFormula_resolvent c₁ c₂ v
+      obtain ⟨M, hM, hR, hMlen⟩ := derivableInLines_toFormula_resolvent c₁ c₂ v
       have hs : stepBound (max c₁.width c₂.width) ≤ stepBound w :=
         stepBound_mono (max_le (hw _ (hp c₁ (by simp))) (hw _ (hp c₂ (by simp))))
       exact ⟨M, (Frege.isProof_iff_lineProof.1 hM).mono_hyp Set.subset_union_right,

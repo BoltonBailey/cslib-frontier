@@ -109,12 +109,13 @@ inductive IsProof (Γ : List (Formula V)) (φ : Formula V) : List (Formula V) �
       IsProof Γ φ L → v ∉ ψ.atoms → (∀ γ ∈ Γ, v ∉ γ.atoms) → v ∉ φ.atoms →
         (∀ χ ∈ L, v ∉ χ.atoms) → IsProof Γ φ (Formula.iff (var v) ψ :: L)
 
-/-- `φ` has an Extended Frege proof from `Γ` of total symbol size (`Frege.proofSize`) at most
-`s`. -/
+/-- `φ` has an Extended Frege proof from `Γ` of total symbol size (sum of `Proposition.size` over
+all lines, `Frege.proofSize`) at most `s`. -/
 @[expose] def DerivableInSize (Γ : List (Formula V)) (φ : Formula V) (s : ℕ) : Prop :=
   ∃ L, IsProof Γ φ L ∧ φ ∈ L ∧ proofSize L ≤ s
 
-/-- `Γ` has an Extended Frege refutation (a proof of `⊥`) of total symbol size at most `s`. -/
+/-- `Γ` has an Extended Frege refutation (a proof of `⊥`) of total symbol size (sum of
+`Proposition.size` over all lines, `Frege.proofSize`) at most `s`. -/
 abbrev RefutableInSize (Γ : List (Formula V)) (s : ℕ) : Prop :=
   DerivableInSize Γ ⊥ s
 

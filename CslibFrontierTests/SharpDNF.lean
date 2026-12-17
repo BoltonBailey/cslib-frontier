@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Polynomial
 import CslibFrontier.Computability.Complexity.Problems.SharpCycle
 import CslibFrontier.Computability.Complexity.Problems.SharpDNF
 import CslibFrontier.Computability.Complexity.Problems.SharpThreeSAT
+import CslibFrontier.Logics.Propositional.Resolution.ResK
 import CslibFrontier.Probability.PMF.ToReal
 
 /-!
@@ -45,12 +46,20 @@ example :
   decide +kernel
 
 example :
-    Term.width ([(0, true), (0, true)] : Term ℕ) = 1 ∧
+    Term.varWidth ([(0, true), (0, true)] : Term ℕ) = 1 ∧
     Term.consistent ([(0, true), (1, false)] : Term ℕ) = true ∧
     Term.consistent ([(0, true), (0, false)] : Term ℕ) = false ∧
     minWidth orTwo = 1 ∧
     minWidth contra = 2 ∧
     minWidth unsat = 1 := by
+  decide +kernel
+
+/-- Distinct-variable width (`Term.varWidth`) vs. distinct-literal width (`Clause.width` and
+`DNF.termWidth`) on a contradictory literal pair `[pos 0, neg 0]`. -/
+theorem term_varWidth_separates_literal_width :
+    Term.varWidth ([(0, true), (0, false)] : Term ℕ) = 1 ∧
+    Clause.width ([(0, true), (0, false)] : Clause ℕ) = 2 ∧
+    DNF.termWidth ([[(0, true), (0, false)]] : DNF ℕ) = 2 := by
   decide +kernel
 
 -- Exact trial probabilities for `orTwo` (`3/8`), `contra` (`1/4`), and `unsat` (`0`).

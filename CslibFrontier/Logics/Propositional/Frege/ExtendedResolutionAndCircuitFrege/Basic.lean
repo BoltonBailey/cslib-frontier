@@ -101,7 +101,8 @@ inductive ValidExtSeq : List (ExtDef V) → Prop where
       (hprev : ∀ e ∈ ds, e.idx ≠ d.idx ∧ e.lhs.1 ≠ .inr d.idx ∧ e.rhs.1 ≠ .inr d.idx) :
       ValidExtSeq (d :: ds)
 
-/-- `φ : CNF V` has an Extended Resolution refutation of size `ds.length + ls.length ≤ s`. -/
+/-- `φ : CNF V` has an Extended Resolution refutation with total extension-definition and
+resolution-line count `ds.length + ls.length ≤ s`. -/
 @[expose] def RefutableInSize [DecidableEq V] (φ : CNF V) (s : ℕ) : Prop :=
   ∃ (ds : List (ExtDef V)) (ls : List (Clause (V ⊕ ℕ))),
     ValidExtSeq ds ∧

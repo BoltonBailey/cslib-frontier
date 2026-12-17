@@ -207,7 +207,7 @@ theorem totalInfluence_signVal_le_two_mul_of_forall_true (f : (ι → Bool) → 
 whose terms each mention at most `w` distinct variables has total influence at most `2 * w`
 [Boppana1997], [ODonnell2014, Proposition 4.7]. -/
 theorem totalInfluence_dnf_le_two_mul (φ : Logic.PL.DNF ι) {w : ℕ}
-    (hw : ∀ t ∈ φ, t.width ≤ w) :
+    (hw : ∀ t ∈ φ, t.varWidth ≤ w) :
     totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
   refine totalInfluence_signVal_le_two_mul_of_forall_true (fun x => φ.eval x) fun x hx => ?_
   obtain ⟨t, htφ, htx⟩ := (Logic.PL.DNF.eval_eq_true_iff x φ).1 hx
@@ -229,7 +229,7 @@ theorem totalInfluence_dnf_le_two_mul (φ : Logic.PL.DNF ι) {w : ℕ}
 each mention at most `w` distinct variables has total influence at most `2 * w` [Boppana1997],
 [ODonnell2014, Proposition 4.7]. -/
 theorem totalInfluence_cnf_le_two_mul (φ : Logic.PL.CNF ι) {w : ℕ}
-    (hw : ∀ c ∈ φ, Logic.PL.Term.width c ≤ w) :
+    (hw : ∀ c ∈ φ, Logic.PL.Term.varWidth c ≤ w) :
     totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
   have hneg : (fun x : ι → Bool => signVal (φ.eval x)) =
       fun x => signVal (!(φ.negate.eval x)) :=
@@ -237,7 +237,7 @@ theorem totalInfluence_cnf_le_two_mul (φ : Logic.PL.CNF ι) {w : ℕ}
   rw [hneg, totalInfluence_signVal_not]
   refine totalInfluence_dnf_le_two_mul φ.negate fun t ht => ?_
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 ht
-  simpa only [Logic.PL.Term.width, Logic.PL.Clause.map_fst_negate] using hw c hc
+  simpa only [Logic.PL.Term.varWidth, Logic.PL.Clause.map_fst_negate] using hw c hc
 
 end GeneralCube
 

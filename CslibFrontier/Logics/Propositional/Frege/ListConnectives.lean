@@ -18,8 +18,8 @@ import Mathlib.Tactic.Linarith
 
 Provides shared right-associated `andList` (`[] ↦ ⊤`) and `orList` (`[] ↦ ⊥`) connectives on
 `Cslib.Logic.PL.Frege.Formula V`, their evaluation, atom-occurrence, substitution, and sharp
-symbol-size lemmas, and `Frege.DerivesIn` combinators for `andList` introduction, `orList`
-injection / `andList` elimination, and negated-disjunction projection.
+symbol-size lemmas, and `Frege.DerivableInSymbolSize` combinators for `andList` introduction,
+`orList` injection / `andList` elimination, and negated-disjunction projection.
 
 ## Main definitions
 
@@ -38,10 +38,11 @@ injection / `andList` elimination, and negated-disjunction projection.
   `Cslib.Logic.PL.Frege.size_le_andList`, `Cslib.Logic.PL.Frege.size_le_orList`,
   `Cslib.Logic.PL.Frege.size_andList_le`, `Cslib.Logic.PL.Frege.size_orList_le`: exact formula
   sizes and lower/upper bounds.
-* `Cslib.Logic.PL.Frege.derivesIn_andList_of_forall`,
-  `Cslib.Logic.PL.Frege.derivesIn_listConnective_mem`,
-  `Cslib.Logic.PL.Frege.derivesIn_orList_elim_of_forall`,
-  `Cslib.Logic.PL.Frege.derivesIn_not_orList_imp_not_mem`: `DerivesIn` combinators.
+* `Cslib.Logic.PL.Frege.derivableInSymbolSize_andList_of_forall`,
+  `Cslib.Logic.PL.Frege.derivableInSymbolSize_listConnective_mem`,
+  `Cslib.Logic.PL.Frege.derivableInSymbolSize_orList_elim_of_forall`,
+  `Cslib.Logic.PL.Frege.derivableInSymbolSize_not_orList_imp_not_mem`: `DerivableInSymbolSize`
+  combinators.
 -/
 
 public section
@@ -162,25 +163,26 @@ theorem size_andList_le {V : Type*} {M : ℕ} {xs : List (Formula V)}
   rw [Nat.mul_add, mul_one]
   omega
 
-/-! ### `DerivesIn` list-connective combinators -/
+/-! ### `DerivableInSymbolSize` list-connective combinators -/
 
 /-- Derive `⊥ → T` (ex falso quodlibet) in `Frege` of symbol size `≤ 20 * (T.size + 3)`. -/
-private theorem derivesIn_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
-    DerivesIn Γ (imp ⊥ T) (20 * (T.size + 3)) :=
-  ((DerivesIn.dAx (.k ⊥ (Proposition.neg T))).trans (DerivesIn.dAx (.dne T))).mono
+private theorem derivableInSymbolSize_efq {V : Type*} (Γ : List (Formula V)) (T : Formula V) :
+    DerivableInSymbolSize Γ (imp ⊥ T) (20 * (T.size + 3)) :=
+  ((DerivableInSymbolSize.dAx (.k ⊥ (Proposition.neg T))).trans
+    (DerivableInSymbolSize.dAx (.dne T))).mono
     (by simp only [Proposition.size]; omega)
 
 /-- Disjunction elimination over `orList xs` in `Frege` with explicit symbol-size bound. -/
-theorem derivesIn_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)} {T : Formula V}
-    (xs : List (Formula V)) (M : ℕ)
-    (h : ∀ x ∈ xs, DerivesIn Γ (imp x T) M) :
-    DerivesIn Γ (imp (orList xs) T)
+theorem derivableInSymbolSize_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)}
+    {T : Formula V} (xs : List (Formula V)) (M : ℕ)
+    (h : ∀ x ∈ xs, DerivableInSymbolSize Γ (imp x T) M) :
+    DerivableInSymbolSize Γ (imp (orList xs) T)
       (xs.length * (M + 10 * ((orList xs).size + T.size + 3)) + 20 * (T.size + 3)) := by
   induction xs with
   | nil =>
-    exact (derivesIn_efq Γ T).mono (by simp)
+    exact (derivableInSymbolSize_efq Γ T).mono (by simp)
   | cons x ys ih =>
-    have hstep := (DerivesIn.dAx (Γ := Γ) (.orElim x (orList ys) T)).dMp2
+    have hstep := (DerivableInSymbolSize.dAx (Γ := Γ) (.orElim x (orList ys) T)).dMp2
       (h x List.mem_cons_self) (ih fun y hy => h y (List.mem_cons_of_mem _ hy))
     refine hstep.mono ?_
     have hmono : ys.length * (M + 10 * ((orList ys).size + T.size + 3)) ≤
@@ -192,15 +194,16 @@ theorem derivesIn_orList_elim_of_forall {V : Type*} {Γ : List (Formula V)} {T :
 /-- Given `Frege` proofs of every `φ ∈ fs` of symbol size at most `M`, derive `andList fs` by
 folding `Frege.IsAxiom.andIntro` in at most
 `fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 85` symbols. -/
-theorem derivesIn_andList_of_forall {V : Type*} {Γ : List (Formula V)}
-    (fs : List (Formula V)) (M : ℕ) (hfs : ∀ φ ∈ fs, DerivesIn Γ φ M) :
-    DerivesIn Γ (andList fs) (fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 85) := by
+theorem derivableInSymbolSize_andList_of_forall {V : Type*} {Γ : List (Formula V)}
+    (fs : List (Formula V)) (M : ℕ) (hfs : ∀ φ ∈ fs, DerivableInSymbolSize Γ φ M) :
+    DerivableInSymbolSize Γ (andList fs)
+      (fs.length * (M + 10 * (proofSize fs + fs.length + 3)) + 85) := by
   induction fs with
   | nil =>
-    exact (DerivableInSizeAndWidth.id (⊥ : Formula V)).derivesIn.mono
+    exact (DerivableInLinesAndFormulaSize.id (⊥ : Formula V)).derivableInSymbolSize.mono
       (by simp [Proposition.size])
   | cons φ fs ih =>
-    have h := (DerivesIn.dAx (Γ := Γ) (.andIntro φ (andList fs))).dMp2
+    have h := (DerivableInSymbolSize.dAx (Γ := Γ) (.andIntro φ (andList fs))).dMp2
       (hfs φ List.mem_cons_self) (ih fun ψ hψ => hfs ψ (List.mem_cons_of_mem _ hψ))
     refine h.mono ?_
     have hsz_tl := size_andList fs
@@ -214,11 +217,11 @@ theorem derivesIn_andList_of_forall {V : Type*} {Γ : List (Formula V)}
 /-- Polarity-generic list-connective projection/injection in `Frege`: derives `andList xs → a`
 (`isOr = false`) or `a → orList xs` (`isOr = true`) for any `a ∈ xs` in at most
 `25 * (xs.length + 1) * ((fold xs).size + 1)` symbols. -/
-theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Formula V))
+theorem derivableInSymbolSize_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Formula V))
     {a : Formula V} (ha : a ∈ xs) :
     let fold : List (Formula V) → Formula V := match isOr with | true => orList | false => andList
     let goal : Formula V := match isOr with | true => imp a (fold xs) | false => imp (fold xs) a
-    DerivesIn Γ goal (25 * (xs.length + 1) * ((fold xs).size + 1)) := by
+    DerivableInSymbolSize Γ goal (25 * (xs.length + 1) * ((fold xs).size + 1)) := by
   induction xs with
   | nil => cases ha
   | cons φ xs ih =>
@@ -226,8 +229,8 @@ theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Fo
     · cases isOr
       all_goals
         first
-          | refine (DerivesIn.dAx (.andElimL a (andList xs))).mono ?_
-          | refine (DerivesIn.dAx (.orIntroL a (orList xs))).mono ?_
+          | refine (DerivableInSymbolSize.dAx (.andElimL a (andList xs))).mono ?_
+          | refine (DerivableInSymbolSize.dAx (.orIntroL a (orList xs))).mono ?_
         dsimp only [andList, orList]
         simp only [List.length_cons, Proposition.size]
         nlinarith
@@ -240,7 +243,7 @@ theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Fo
       · dsimp only at ih ⊢
         have htl : (andList xs).size ≤ (andList (φ :: xs)).size := by
           simp only [andList, Proposition.size]; omega
-        exact ((DerivesIn.dAx (.andElimR φ (andList xs))).trans (ih ha')).mono
+        exact ((DerivableInSymbolSize.dAx (.andElimR φ (andList xs))).trans (ih ha')).mono
           (hstep htl (by
             have : (andList (φ :: xs)).size = φ.size + (andList xs).size + 1 := rfl
             have := size_le_andList ha'
@@ -248,7 +251,7 @@ theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Fo
       · dsimp only at ih ⊢
         have htl : (orList xs).size ≤ (orList (φ :: xs)).size := by
           simp only [orList, Proposition.size]; omega
-        exact ((ih ha').trans (DerivesIn.dAx (.orIntroR φ (orList xs)))).mono
+        exact ((ih ha').trans (DerivableInSymbolSize.dAx (.orIntroR φ (orList xs)))).mono
           (hstep htl (by
             have : (orList (φ :: xs)).size = φ.size + (orList xs).size + 1 := rfl
             have := size_le_orList ha'
@@ -256,17 +259,18 @@ theorem derivesIn_listConnective_mem (isOr : Bool) {V : Type*} (Γ xs : List (Fo
 
 /-- From `¬(orList fs)`, derive `¬a` for any `a ∈ fs` in
 `(tautBound 2 11 + 30) * (fs.length + 1) * ((orList fs).size + 1)` `Frege` symbols, via
-`derivesIn_listConnective_mem true` and `derivesIn_tautSubst`. -/
-theorem derivesIn_not_orList_imp_not_mem {V : Type*} (Γ fs : List (Formula V))
+`derivableInSymbolSize_listConnective_mem true` and `derivableInSymbolSize_tautSubst`. -/
+theorem derivableInSymbolSize_not_orList_imp_not_mem {V : Type*} (Γ fs : List (Formula V))
     {a : Formula V} (ha : a ∈ fs) :
-    DerivesIn Γ (imp (Proposition.neg (orList fs)) (Proposition.neg a))
+    DerivableInSymbolSize Γ (imp (Proposition.neg (orList fs)) (Proposition.neg a))
       ((tautBound 2 11 + 30) * (fs.length + 1) * ((orList fs).size + 1)) := by
-  have h₁ : DerivesIn Γ (imp a (orList fs)) (25 * (fs.length + 1) * ((orList fs).size + 1)) :=
-    derivesIn_listConnective_mem true Γ fs ha
-  have hcp : DerivesIn Γ (imp (imp a (orList fs))
+  have h₁ : DerivableInSymbolSize Γ (imp a (orList fs))
+      (25 * (fs.length + 1) * ((orList fs).size + 1)) :=
+    derivableInSymbolSize_listConnective_mem true Γ fs ha
+  have hcp : DerivableInSymbolSize Γ (imp (imp a (orList fs))
       (imp (Proposition.neg (orList fs)) (Proposition.neg a)))
       (tautBound 2 11 * ((orList fs).size + 1)) :=
-    derivesIn_tautSubst (Γ := Γ)
+    derivableInSymbolSize_tautSubst (Γ := Γ)
       (imp (imp (var 0) (var 1)) (imp (Proposition.neg (var 1)) (Proposition.neg (var 0))))
       (allBool_eq_true_iff.1 (by decide)) ![a, orList fs] (M := (orList fs).size)
       (fun i => by

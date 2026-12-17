@@ -304,7 +304,7 @@ theorem isRegular_of_decreasing (P : ResolutionDAG φ) (ρ : V → ℕ)
 
 end ResolutionDAG
 
-/-- `φ` has a **regular Resolution refutation** of size at most `s`. -/
+/-- `φ` has a **regular Resolution refutation** with at most `s` DAG nodes (`P.size ≤ s`). -/
 @[expose] def RegularRefutableInSize (φ : CNF V) (s : ℕ) : Prop :=
   ∃ P : ResolutionDAG φ, P.IsRegular ∧ P.size ≤ s
 

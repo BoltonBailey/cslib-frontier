@@ -29,7 +29,7 @@ import Mathlib.Tactic.Ring
 **`k`-DNF Resolution** (`Res(k)`, [Krajicek2001], [EstebanGalesiMessner2004],
 [SegerlindBussImpagliazzo2004]) extends propositional resolution (`Res(1)`) by allowing lines to be
 disjunctions of terms with at most `k` distinct literals (`DNF.termWidth F ≤ k`, matching
-`Clause.width` on clauses rather than `Term.width` in `DNF/ModelCount`, which counts distinct
+`Clause.width` on clauses rather than `Term.varWidth` in `DNF/ModelCount`, which counts distinct
 variables). It has five inference rules: CNF axioms (`axiom_`), excluded-middle tautology axioms
 `v ∨ ¬v` (`taut`), subterm/DNF weakening (`weaken`, subsuming DNF weakening, `∧`-elimination, and
 reordering/deduplication), conjunction introduction (`andIntro`), and cut on a term against the

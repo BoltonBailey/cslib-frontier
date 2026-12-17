@@ -343,8 +343,9 @@ theorem card_isolatedInputs_mul_two_rpow_le {k : ℕ} (hk1 : 1 ≤ k) (hk : ∀ 
 
 /-! ### Weights of solutions -/
 
-/-- The minimum number of distinct variables in a clause of `φ` critical for the direction `i` at
-`x`, or `⊤` if no clause of `φ` is critical for `i` at `x`. -/
+/-- The minimum distinct-variable width (number of distinct variables, as opposed to
+distinct-literal `Clause.width`) of a clause of `φ` critical for the direction `i` at `x`, or `⊤`
+if no clause of `φ` is critical for `i` at `x`. -/
 noncomputable def critWidth (φ : CNF (Fin N)) (x : BitString N) (i : Fin N) : ℕ∞ :=
   ⨅ c : {c : Clause (Fin N) // c ∈ φ ∧ Critical x c i}, ((c.val.map Prod.fst).toFinset.card : ℕ∞)
 

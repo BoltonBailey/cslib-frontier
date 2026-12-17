@@ -28,7 +28,9 @@ are proved in `CslibFrontier.Logics.Propositional.Frege.Completeness`
 (`Cslib.Logic.PL.Frege.exists_isProof_iff_forall_eval`). As in
 `CslibFrontier.Logics.Propositional.Resolution.Proof`, proofs are listed from their last line to
 their
-first, and the size of a proof is its number of lines.
+first, and line-count derivability (`Cslib.Logic.PL.Frege.DerivableInLines`) counts proof lines
+(whereas total symbol size `Frege.proofSize` is tracked by
+`Cslib.Logic.PL.Frege.DerivableInSymbolSize` in `Frege.Completeness`).
 
 Formulas are cslib's propositions `Cslib.Logic.PL.Proposition` over the atoms `V`, with cslib's
 `⊥` (the constructor `Proposition.falsum`) as falsity and cslib's `Proposition.neg φ = φ → ⊥` as
@@ -52,7 +54,7 @@ with explicit line counts:
 * `Cslib.Logic.PL.Frege.Formula`.
 * `Cslib.Logic.PL.Frege.IsAxiom`, `Cslib.Logic.PL.Frege.rules`,
   `Cslib.Logic.PL.Frege.IsProof`: the Frege system.
-* `Cslib.Logic.PL.Frege.DerivableInSize`: derivability in a bounded number of lines.
+* `Cslib.Logic.PL.Frege.DerivableInLines`: derivability in a bounded number of proof lines.
 
 ## Main results
 
@@ -213,8 +215,9 @@ theorem IsProof.mono {Γ Γ' L : List (Formula V)} (h : IsProof Γ L) (hΓ : Γ 
     IsProof Γ' L :=
   isProof_iff_lineProof.2 ((isProof_iff_lineProof.1 h).mono_hyp fun _ hx => hΓ hx)
 
-/-- `φ` is derivable from `Γ` in at most `n` lines. -/
-@[expose] def DerivableInSize (Γ : List (Formula V)) (φ : Formula V) (n : ℕ) : Prop :=
+/-- `φ` is derivable from `Γ` in at most `n` proof lines (counting lines, not total symbol size;
+see `Cslib.Logic.PL.Frege.DerivableInSymbolSize` for total symbol size). -/
+@[expose] def DerivableInLines (Γ : List (Formula V)) (φ : Formula V) (n : ℕ) : Prop :=
   ∃ L, IsProof Γ L ∧ φ ∈ L ∧ L.length ≤ n
 
 /-- Two proofs from the same hypotheses can be stacked. -/
@@ -222,50 +225,50 @@ theorem IsProof.append {Γ L M : List (Formula V)} (hL : IsProof Γ L) (hM : IsP
     IsProof Γ (M ++ L) :=
   isProof_iff_lineProof.2 ((isProof_iff_lineProof.1 hM).append (isProof_iff_lineProof.1 hL))
 
-namespace DerivableInSize
+namespace DerivableInLines
 
 variable {Γ : List (Formula V)}
 
 /-- Derivability in `n` lines implies derivability in `m ≥ n` lines. -/
-theorem mono {n m : ℕ} {φ : Formula V} (h : DerivableInSize Γ φ n) (hnm : n ≤ m) :
-    DerivableInSize Γ φ m :=
+theorem mono {n m : ℕ} {φ : Formula V} (h : DerivableInLines Γ φ n) (hnm : n ≤ m) :
+    DerivableInLines Γ φ m :=
   let ⟨L, hL, hφ, hlen⟩ := h
   ⟨L, hL, hφ, hlen.trans hnm⟩
 
 /-- An axiom instance in one line. -/
-theorem ax {φ : Formula V} (h : IsAxiom φ) : DerivableInSize Γ φ 1 :=
+theorem ax {φ : Formula V} (h : IsAxiom φ) : DerivableInLines Γ φ 1 :=
   ⟨[φ], IsProof.nil.ax h, List.mem_cons_self, le_rfl⟩
 
 /-- A hypothesis in one line. -/
-theorem hyp {φ : Formula V} (h : φ ∈ Γ) : DerivableInSize Γ φ 1 :=
+theorem hyp {φ : Formula V} (h : φ ∈ Γ) : DerivableInLines Γ φ 1 :=
   ⟨[φ], IsProof.nil.hyp h, List.mem_cons_self, le_rfl⟩
 
 /-- Modus ponens, stacking the two derivations. -/
-theorem mp {m n : ℕ} {φ ψ : Formula V} (h₁ : DerivableInSize Γ (imp φ ψ) m)
-    (h₂ : DerivableInSize Γ φ n) : DerivableInSize Γ ψ (m + n + 1) :=
+theorem mp {m n : ℕ} {φ ψ : Formula V} (h₁ : DerivableInLines Γ (imp φ ψ) m)
+    (h₂ : DerivableInLines Γ φ n) : DerivableInLines Γ ψ (m + n + 1) :=
   let ⟨L₁, hL₁, hφψ, _⟩ := h₁
   let ⟨L₂, hL₂, hφ, _⟩ := h₂
   ⟨ψ :: (L₂ ++ L₁), (hL₁.append hL₂).mp (List.mem_append_left _ hφ)
     (List.mem_append_right _ hφψ), List.mem_cons_self, by simp; omega⟩
 
 /-- `φ → φ` in five lines. -/
-theorem id (φ : Formula V) : DerivableInSize Γ (imp φ φ) 5 :=
+theorem id (φ : Formula V) : DerivableInLines Γ (imp φ φ) 5 :=
   (((ax (IsAxiom.s φ (imp φ φ) φ)).mp (ax (IsAxiom.k φ (imp φ φ)))).mp
     (ax (IsAxiom.k φ φ))).mono (by omega)
 
 /-- Weakening under an antecedent `a`. -/
-theorem lift {n : ℕ} {φ : Formula V} (a : Formula V) (h : DerivableInSize Γ φ n) :
-    DerivableInSize Γ (imp a φ) (n + 2) :=
+theorem lift {n : ℕ} {φ : Formula V} (a : Formula V) (h : DerivableInLines Γ φ n) :
+    DerivableInLines Γ (imp a φ) (n + 2) :=
   ((ax (IsAxiom.k φ a)).mp h).mono (by omega)
 
 /-- Hypothetical syllogism. -/
-theorem trans {m n : ℕ} {P Q R : Formula V} (h₁ : DerivableInSize Γ (imp P Q) m)
-    (h₂ : DerivableInSize Γ (imp Q R) n) : DerivableInSize Γ (imp P R) (m + n + 5) :=
+theorem trans {m n : ℕ} {P Q R : Formula V} (h₁ : DerivableInLines Γ (imp P Q) m)
+    (h₂ : DerivableInLines Γ (imp Q R) n) : DerivableInLines Γ (imp P R) (m + n + 5) :=
   (((ax (IsAxiom.s P Q R)).mp (h₂.lift P)).mp h₁).mono (by omega)
 
 /-- `a → (b₁ → ⋯ → bₖ → a)`. -/
 theorem imp_imps_self (a : Formula V) (Δ : List (Formula V)) :
-    DerivableInSize Γ (imp a (imps Δ a)) (5 + 6 * Δ.length) := by
+    DerivableInLines Γ (imp a (imps Δ a)) (5 + 6 * Δ.length) := by
   induction Δ with
   | nil => exact id a
   | cons b Δ ih =>
@@ -274,7 +277,7 @@ theorem imp_imps_self (a : Formula V) (Δ : List (Formula V)) :
 
 /-- `b₁ → ⋯ → bₖ → a` for `a` among the `bᵢ`. -/
 theorem imps_mem {a : Formula V} {Δ : List (Formula V)} (h : a ∈ Δ) :
-    DerivableInSize Γ (imps Δ a) (5 + 8 * Δ.length) := by
+    DerivableInLines Γ (imps Δ a) (5 + 8 * Δ.length) := by
   induction Δ with
   | nil => simp at h
   | cons b Δ ih =>
@@ -284,7 +287,7 @@ theorem imps_mem {a : Formula V} {Δ : List (Formula V)} (h : a ∈ Δ) :
 
 /-- Distribution of `b₁ → ⋯ → bₖ →` over implication. -/
 theorem imps_dist (Δ : List (Formula V)) (φ ψ : Formula V) :
-    DerivableInSize Γ (imp (imps Δ (imp φ ψ)) (imp (imps Δ φ) (imps Δ ψ)))
+    DerivableInLines Γ (imp (imps Δ (imp φ ψ)) (imp (imps Δ φ) (imps Δ ψ)))
       (5 + 10 * Δ.length) := by
   induction Δ with
   | nil => exact id _
@@ -292,11 +295,11 @@ theorem imps_dist (Δ : List (Formula V)) (φ ψ : Formula V) :
     exact (((ax (.s a (imps Δ (imp φ ψ)) (imp (imps Δ φ) (imps Δ ψ)))).mp (ih.lift a)).trans
       (ax (.s a (imps Δ φ) (imps Δ ψ)))).mono (by simp; omega)
 
-end DerivableInSize
+end DerivableInLines
 
 /-- Appending a derivation from the same hypotheses. -/
-theorem Grows.of_derivableInSize {Γ L : List (Formula V)} (hL : IsProof Γ L) {n : ℕ}
-    {φ : Formula V} (h : DerivableInSize Γ φ n) : ∃ L', Grows Γ L L' n ∧ φ ∈ L' :=
+theorem Grows.of_derivableInLines {Γ L : List (Formula V)} (hL : IsProof Γ L) {n : ℕ}
+    {φ : Formula V} (h : DerivableInLines Γ φ n) : ∃ L', Grows Γ L L' n ∧ φ ∈ L' :=
   let ⟨M, hM, hφ, hlen⟩ := h
   ⟨M ++ L, LineProof.Grows.of_append (isProof_iff_lineProof.1 (hL.append hM)) hlen,
     List.mem_append_left _ hφ⟩
@@ -325,16 +328,16 @@ theorem IsProof.deduction {Γ Δ M : List (Formula V)} (hM : IsProof (Γ ++ Δ) 
       · have g₂ := grows_hyp (isProof_iff_lineProof.2 h') hφ
         obtain ⟨L₃, g₃, h₃⟩ := Grows.imps_of_mem g₂.proof List.mem_cons_self Δ
         exact ⟨L₃, (g₂.trans g₃).mono (by omega), h₃⟩
-      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInSize (isProof_iff_lineProof.2 h')
-          (DerivableInSize.imps_mem (Γ := Γ) hφ)
+      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
+          (DerivableInLines.imps_mem (Γ := Γ) hφ)
         exact ⟨L₂, g₂.mono (by omega), h₂⟩)
     fun h' r hr _ hp => by
       rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
       · have g₂ := grows_ax (isProof_iff_lineProof.2 h') hax
         obtain ⟨L₃, g₃, h₃⟩ := Grows.imps_of_mem g₂.proof List.mem_cons_self Δ
         exact ⟨L₃, (g₂.trans g₃).mono (by omega), h₃⟩
-      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInSize (isProof_iff_lineProof.2 h')
-          (DerivableInSize.imps_dist (Γ := Γ) Δ φ ψ)
+      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
+          (DerivableInLines.imps_dist (Γ := Γ) Δ φ ψ)
         have g₃ := grows_mp g₂.proof (g₂.subset (hp (imp φ ψ) (by simp)).2) h₂
         have g₄ := grows_mp g₃.proof
           (List.mem_cons_of_mem _ (g₂.subset (hp φ (by simp)).2)) List.mem_cons_self

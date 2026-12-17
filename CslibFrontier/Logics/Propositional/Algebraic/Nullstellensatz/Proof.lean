@@ -313,7 +313,8 @@ theorem exists_degree_le_mul_size {F : List (MvPolynomial V R)}
 
 end IsProof
 
-/-- `F` has a Nullstellensatz refutation of size at most `s`. -/
+/-- `F` has a Nullstellensatz refutation of bilinear monomial-pair size (`NS.size`, summing
+`(F.get i).support.card * (P i).support.card`) at most `s`. -/
 @[expose] def RefutableInSize (F : List (MvPolynomial V R)) (s : ℕ) : Prop :=
   ∃ P, IsProof F P 1 ∧ size F P ≤ s
 
