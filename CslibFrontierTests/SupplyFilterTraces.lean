@@ -13,7 +13,6 @@ module
 -- `halfAdder_stateValid` from `DualRail`.
 import all CslibFrontierTests.L1GainCertificate
 import all CslibFrontierTests.DualRail
-import CslibFrontier.Languages.Digital.DualRailCurrent
 import CslibFrontier.Languages.Digital.DualRailDeclared
 import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
 import CslibFrontier.Probability.Distinguishing
@@ -380,5 +379,18 @@ private example {C : ℕ → ℝ} (hC : ∀ w, 9 / 10 ^ 16 ≤ C w ∧ C w ≤ 1
   · simp only [adderDecl, DualRailNetlist.toDeclared,
       show DualRail.halfAdder.pairs.length = 6 from rfl]
     norm_num
+
+/-- With a residual charge whose per-cycle difference is at most `X ≥ 0` on every cycle `k < K`
+(for example nets outside the rail pairs), the half adder's supply currents differ by at most
+`(∑ |C t - C f| · 1 V + X) · 2 / 10 ns`. -/
+private example (C : ℕ → ℝ) (K : ℕ) {res₀ res₁ : ℕ → ℝ} {X : ℝ} (hX : 0 ≤ X)
+    (hres : ∀ k < K, |res₀ k - res₁ k| ≤ X) (r r' : DualRail.halfAdder.ValidRun) (t : ℝ) :
+    |((adderDecl C K).current r t + pulseTrain res₀ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t) -
+        ((adderDecl C K).current r' t +
+          pulseTrain res₁ (trianglePulse (1 / 10 ^ 8)) (1 / 10 ^ 8) K t)| ≤
+      ((DualRail.halfAdder.pairs.map fun q => |C q.t - C q.f|).sum + X) * (2 / (1 / 10 ^ 8)) := by
+  have h := (adderDecl C K).abs_current_add_sub_le_sum hX hres r r' t
+  rw [adderDecl, DualRailNetlist.sum_abs_toDeclared_C] at h
+  simpa only [adderDecl, DualRailNetlist.toDeclared, mul_one] using h
 
 end CslibFrontierTests.SupplyFilterTraces
