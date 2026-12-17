@@ -293,6 +293,17 @@ noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
   positive _ := by norm_num
   individual _ := ⟨(), 1, by norm_num, by simp⟩
 
+/-- At the interior point `x = 1` no row is tight, and the tangent dimension is nonzero. -/
+example : unitBlocking.system.active (0, 1) = ∅ ∧ (0, 1) ∉ unitBlocking.thin 0 := by
+  have hact : unitBlocking.system.active (0, 1) = ∅ := by
+    ext i
+    simp [unitBlocking, Hirsch.Blocking.system, InequalitySystem.active]
+  refine ⟨hact, fun hthin => ?_⟩
+  have hadm := unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
+  have htight := unitBlocking.exists_tight (fun s hs => by simp [hs]) hadm
+  rw [hact] at htight
+  exact Set.not_nonempty_empty htight
+
 /-- At `(0, 0)`, the single row of `unitBlocking` is active, so `(0, 0)` is `0`-thin, admissible
 for `Set.univ`, and has a tight row; the capped system is compact and admits strict witnesses. -/
 example :
@@ -311,7 +322,8 @@ example :
     intro v hv
     ext u
     exact (InequalitySystem.mem_directions _).mp hv () hact
-  have hthin : (0, 0) ∈ unitBlocking.thin 0 := ⟨hmem, by simp [hdirs]⟩
+  have hthin : (0, 0) ∈ unitBlocking.thin 0 :=
+    ⟨hmem, inferInstance, by simp [hdirs]⟩
   have hadm : (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 :=
     unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
   have htight : (unitBlocking.system.active (0, 0)).Nonempty :=

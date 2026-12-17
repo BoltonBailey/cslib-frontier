@@ -105,10 +105,11 @@ theorem active_slice (pt : Timed Coord) :
   ext row
   simp [slice, system, InequalitySystem.active, sub_eq_iff_eq_add, add_comm]
 
-/-- Spacetime points of `block.system.body` whose time-slice tangent space has dimension at most
+/-- Spacetime points whose time-slice tangent space is finite-dimensional with dimension at most
 `limit`. -/
 def thin (limit : ℕ) : Set (Timed Coord) :=
   {pt ∈ block.system.body |
+    FiniteDimensional ℝ ((block.slice pt.1).directions (block.system.active pt)) ∧
     finrank ℝ ((block.slice pt.1).directions (block.system.active pt)) ≤ limit}
 
 /-- A point lies in `block.thin limit` iff its spatial part lies in a face of its time slice of
@@ -118,16 +119,17 @@ theorem thin_iff [Finite Row] [Finite Coord] (limit : ℕ) (pt : Timed Coord) :
       pt.2 ∈ face ∧ affineDim face ≤ limit := by
   let sys := block.slice pt.1
   change pt ∈ block.system.body ∧
+    FiniteDimensional ℝ (sys.directions (block.system.active pt)) ∧
     finrank ℝ (sys.directions (block.system.active pt)) ≤ limit ↔ _
   rw [← mem_slice, ← active_slice]
   constructor
-  · rintro ⟨hp, hd⟩
+  · rintro ⟨hp, _, hd⟩
     refine ⟨sys.locus (sys.active pt.2), sys.isPolytopeFace_locus _, ⟨hp, Subset.rfl⟩, ?_⟩
     rw [affineDim, InequalitySystem.vectorSpan_active hp]
     exact hd
   · rintro ⟨face, hf, hp, hd⟩
     have hm := hf.1.subset hp
-    refine ⟨hm, ?_⟩
+    refine ⟨hm, inferInstance, ?_⟩
     rw [← InequalitySystem.vectorSpan_active hm]
     exact (Submodule.finrank_mono
       (vectorSpan_mono ℝ (InequalitySystem.locus_minimal hf.1 hp))).trans hd
@@ -242,7 +244,7 @@ theorem thin_of_capped {margin roof : ℝ} {moves : ℕ} {rows : Set (Row ⊕ Op
   have hk := (LinearMap.finrank_le_finrank_of_injective hi).trans hd
   have hr : finrank ℝ sumDir.range ≤ 1 := by simpa using sumDir.range.finrank_le
   have he := sumDir.finrank_range_add_finrank_ker
-  refine ⟨(block.mem_capped.mp hp.1).1, ?_⟩
+  refine ⟨(block.mem_capped.mp hp.1).1, inferInstance, ?_⟩
   change finrank ℝ dirs ≤ moves + 1
   omega
 

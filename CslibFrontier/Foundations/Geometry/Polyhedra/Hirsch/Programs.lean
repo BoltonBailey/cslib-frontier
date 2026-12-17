@@ -310,7 +310,7 @@ theorem join_admissible {limit : ℕ} {pt : Timed (Coords seq)}
     apply Subtype.ext
     have hh := congrArg (fun v : big => project seq idx v.val) he
     simpa [project_embed] using hh
-  exact (LinearMap.finrank_le_finrank_of_injective hi).trans hd
+  exact ⟨inferInstance, (LinearMap.finrank_le_finrank_of_injective hi).trans hd.2⟩
 
 end Package
 end Cslib.Polyhedra.Hirsch
