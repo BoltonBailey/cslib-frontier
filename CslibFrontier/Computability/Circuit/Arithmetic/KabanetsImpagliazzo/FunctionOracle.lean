@@ -12,9 +12,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
 public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ModPIT
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 
 /-!
@@ -22,18 +24,18 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 
 Intermediate steps, a step of [KabanetsImpagliazzo2004] and [AroraBarak07] Lemma 16.25, and not
 the cited results themselves: this module transfers the bit-graph oracle verification bounds for the
-0/1 permanent (`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification` and
-`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`) across
+0/1 permanent (`CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification`,
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division`, and
+`CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted`) across
 `Cslib.Complexity.PWithFunctionOracle_intPermanentOracle_eq` to the word-returning function-oracle
 class `Cslib.Complexity.PWithFunctionOracle`.
 
-The bounds remain inside the restricted encoded-bit-size division-free integer and rational
-division-valid circuit models (`HasPolyBitSizeIntCircuits` and `HasPolyBitSizeRatDivCircuits`;
-unrestricted `VP ℤ` from `IntPIT`/`PIT` alone, `ModPIT` bridging, `AlgP/poly`, and unrestricted
-`VPDiv ℚ` stay open under #16470 and #891). Updating the pre-existing sibling notes in
-`KabanetsImpagliazzo`, `KabanetsImpagliazzo.Division`, `KabanetsImpagliazzo.Unrestricted`, and
-the results registry/catalogue regarding word-returning `PWithFunctionOracle` is deferred to a
-follow-up under #16470.
+The bounds cover the restricted encoded-bit-size division-free integer and rational
+division-valid circuit models under `IntPIT` (`HasPolyBitSizeIntCircuits` and
+`HasPolyBitSizeRatDivCircuits`) as well as division-free integer circuits with unrestricted
+integer constants under large-prime `ModPIT` (`permFamily ℤ ∈ VP ℤ`). Unrestricted `VP ℤ` from
+`IntPIT`/`PIT` alone, unrestricted delimited `bitGraph` `IntPermanent`, `AlgP/poly`, and
+unrestricted `VPDiv ℚ` stay open under #16470 and #891.
 
 ## Main results
 
@@ -42,6 +44,9 @@ follow-up under #16470.
   `PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc`.
 * `Cslib.Circuits.Arithmetic.PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ratDiv`:
   under `IntPIT ∈ NP` and polynomial encoded-bit-size rational permanent circuits with division,
+  `PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc`.
+* `Cslib.Circuits.Arithmetic.PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT`:
+  under large-prime `ModPIT ∈ NP` and `permFamily ℤ ∈ VP ℤ`,
   `PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc`.
 
 ## References
@@ -77,5 +82,18 @@ theorem PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ratDiv
     PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc :=
   (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
     (PWithOracle_bitGraph_zeroOnePermanent_subset_of_ratDiv hPIT hperm enc)
+
+/-- Restricted-model intermediate step, a step of [KabanetsImpagliazzo2004] and [AroraBarak07]
+Lemma 16.25, and not the cited result itself (#16470 and #891 remain open): if large-prime
+`ModPIT ∈ NP encModPIT` (not `IntPIT`) and `permFamily ℤ ∈ VP ℤ` (division-free `ℤ`-circuits with
+unrestricted integer constants), then
+`PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc` for every instance encoding (and
+the same holds for `zeroOnePermanentOracle` via `PWithFunctionOracle_zeroOnePermanentOracle_eq`). -/
+theorem PWithFunctionOracle_intPermanentOracle_subset_NP_inter_coNP_of_ModPIT
+    (hPIT : ModPIT ∈ NP encModPIT) (hperm : permFamily ℤ ∈ VP ℤ) {α : Type}
+    (enc : α ↪ List Bool) :
+    PWithFunctionOracle intPermanentOracle enc ⊆ NP enc ∩ coNP enc :=
+  (PWithFunctionOracle_intPermanentOracle_eq enc).subset.trans
+    (PWithOracle_bitGraph_zeroOnePermanent_subset_of_ModPIT hPIT hperm enc)
 
 end Cslib.Circuits.Arithmetic
