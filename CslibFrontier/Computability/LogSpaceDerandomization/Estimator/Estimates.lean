@@ -231,6 +231,50 @@ open Classical in
 
 end Lines
 
+/-! ### Exponents and signs of the lines -/
+
+/-- The exponent of the scale of a line. -/
+@[expose] def lineExponent (n : ℕ) (τ : RowTask P HP) : LineIx (Fin (HP.m + 1)) → ℕ
+  | .direct k => k
+  | .product k => k
+  | .copy k _ _ => k
+  | .neg => τ.stage
+  | .exact k => k
+  | .tail => n
+
+/-- The sign of a line. -/
+@[expose] def lineSign {S : Type} : LineIx S → ℝ
+  | .neg => -1
+  | _ => 1
+
+/-- The exponent of the table of a line. -/
+theorem lineOf_k {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
+    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).k = lineExponent n τ ix := by
+  cases ix with
+  | product k =>
+    simp only [lineOf]
+    rcases τ.leftKind with _ | κ <;> rfl
+  | _ => rfl
+
+/-- The sign of a line. -/
+theorem lineOf_sign {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
+    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).sign = lineSign ix := by
+  cases ix with
+  | product k =>
+    simp only [lineOf]
+    rcases τ.leftKind with _ | κ <;> rfl
+  | _ => rfl
+
+omit [Fact P.Prime] in
+/-- Lines of exact entries occur at the first stage only. -/
+theorem stage_eq_zero_of_exact {n pad k : ℕ} {τ : RowTask P HP}
+    (h : .exact k ∈ lineSet n pad τ) : τ.stage = 0 := by
+  obtain ⟨F, l, κ, b⟩ := τ
+  by_contra hl
+  obtain ⟨l, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl
+  cases κ <;> simp only [lineSet, mem_insert, mem_union] at h <;>
+    first | (split_ifs at h <;> simp at h) | simp at h
+
 /-! ### Estimates -/
 
 section Estimate

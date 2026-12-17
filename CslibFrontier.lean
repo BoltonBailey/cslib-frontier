@@ -4450,6 +4450,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
 public import CslibFrontier.Algorithms.WordRAM.LinearSieve
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorTerms
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Unambiguous
 public import CslibFrontier.Probability.PairwiseIndependentHash.SliceFourthMoment
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Conjunctive
@@ -7201,6 +7202,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 public import CslibFrontier.Logics.Propositional.ExtendedFrege.ResolutionReflection
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Descriptors
 public import CslibFrontier.Crypto.Protocols.UC.PushExecution
 public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQrom
 public import CslibFrontier.MachineLearning.OnlineLearning.ConvexOnlineToBatch
