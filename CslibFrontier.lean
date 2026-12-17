@@ -4883,6 +4883,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.Commuting
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Padded
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Simulators
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzLowerBound
+public import CslibFrontier.Crypto.Protocols.HDWallet.Concrete
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Conditioning
 public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGrid
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.PolyTime
