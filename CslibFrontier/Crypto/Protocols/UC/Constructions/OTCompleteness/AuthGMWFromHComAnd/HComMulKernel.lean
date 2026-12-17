@@ -18,8 +18,9 @@ import CslibFrontier.Tactic.UpdateSimp
 # Universal State Reconstruction and Step Drivers for `hComMulProtocol`
 
 This module defines the corruption-set-parametric real-state reconstruction `mkRealState` (backed
-by `MulEff`, `splitHCom`, and `splitOT`), concise `simEval` and `realOuterEval` reduction lemmas,
-exact kernel step drivers, and the universal intertwining theorems for:
+by `MulEff`, `splitHCom`, and `splitOT`) and its congruence lemma `mkRealState_congr`, concise
+`simEval` and `realOuterEval` reduction lemmas, exact kernel step drivers, and the universal
+intertwining theorems for:
 
 * initialization (`mkKernel_init`),
 * subroutine `0` (`fHComAnd`: `closeEval_sim_sub0`, `mkKernel_step_sub0`),
@@ -150,6 +151,70 @@ theorem MulEff.vList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < mulO
     (c κ : ℕ) (C : Finset (Fin 2)) (eff : HComMulSimState → HComMulState → Ω → MulEff)
     (s : HComMulSimState × HComMulState) : PMF HComMulRealState :=
   (PMF.uniformOfFintype Ω).map fun ω => mkRealState c κ C s.1 s.2 (eff s.1 s.2 ω)
+
+/-- Fieldwise congruence of `mkRealState` on active honest-party, auxiliary, and OT entries. -/
+theorem mkRealState_congr {c κ : ℕ} {C : Finset (Fin 2)}
+    {sS : HComMulSimState} {sF : HComMulState} {e₁ e₂ : MulEff}
+    (hr0 : (0 : Fin 2) ∉ C → ∀ m, (sS.hyb.p0.rBit m).isSome = true → e₁.r m = e₂.r m)
+    (hmR0 : (0 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p0.otData m j).isSome = true →
+      t < 2 * mulCheckReps κ → e₁.mR m j t = e₂.mR m j t)
+    (hmU0 : (0 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p0.otData m j).isSome = true →
+      t < mulOTLen κ → e₁.mU m j t = e₂.mU m j t)
+    (hc1 : (1 : Fin 2) ∉ C → ∀ m j, (sS.hyb.p1.choice m j).isSome = true →
+      e₁.c m j = e₂.c m j)
+    (hv1 : (1 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p1.recvV m j).isSome = true →
+      t < mulOTLen κ → e₁.rV m j t = e₂.rV m j t)
+    (haux : ∀ i, i ∉ C → ∀ id, c ≤ id → ((sS.hcom.hcom.bank i).bits id).isSome = true →
+      e₁.aux c κ i id = e₂.aux c κ i id)
+    (hot0 : (0 : Fin 2) ∉ C → ∀ sid, (sS.ot sid).ot.senderMsgs.isSome = true →
+      e₁.r sid.mId = e₂.r sid.mId ∧
+        (∀ t < 2 * mulCheckReps κ, e₁.mR sid.mId sid.rep t = e₂.mR sid.mId sid.rep t) ∧
+        (∀ t < mulOTLen κ, e₁.mU sid.mId sid.rep t = e₂.mU sid.mId sid.rep t))
+    (hot1 : (1 : Fin 2) ∉ C → ∀ sid, (sS.ot sid).ot.receiverChoice.isSome = true →
+      e₁.c sid.mId sid.rep = e₂.c sid.mId sid.rep) :
+    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ := by
+  dsimp only [mkRealState]
+  refine Prod.ext (congrArg₂ HComMulHybridState.mk ?_ ?_)
+    (Prod.ext (splitHCom_congr_aux haux) (funext fun ⟨sp, m, j⟩ => ?_))
+  · by_cases h0 : (0 : Fin 2) ∈ C
+    · simp [h0]
+    · simp only [h0, ↓reduceIte, mkP0, MulP0State.mk.injEq, true_and, and_true]
+      refine ⟨funext fun m => ?_, funext fun m => funext fun j => ?_⟩
+      · cases hx : sS.hyb.p0.rBit m <;>
+          first | rfl | exact congrArg some (hr0 h0 m (by simp [hx]))
+      · cases hx : sS.hyb.p0.otData m j with
+        | none => rfl
+        | some _ =>
+          exact congrArg some (Prod.ext
+            (congrArg List.ofFn (funext fun t => hmR0 h0 m j t.val (by simp [hx]) t.isLt))
+            (congrArg List.ofFn (funext fun t => hmU0 h0 m j t.val (by simp [hx]) t.isLt)))
+  · by_cases h1 : (1 : Fin 2) ∈ C
+    · simp [h1]
+    · simp only [h1, ↓reduceIte, mkP1, MulP1State.mk.injEq, true_and, and_true]
+      refine ⟨funext fun m => funext fun j => ?_, funext fun m => funext fun j => ?_⟩
+      · cases hx : sS.hyb.p1.choice m j <;>
+          first | rfl | exact congrArg some (hc1 h1 m j (by simp [hx]))
+      · cases hx : sS.hyb.p1.recvV m j <;>
+          first | rfl | exact congrArg some (congrArg List.ofFn
+            (funext fun t => hv1 h1 m j t.val (by simp [hx]) t.isLt))
+  · simp only [splitOT, FixedLenOTState.mk.injEq, OTState.mk.injEq, true_and, and_true]
+    refine ⟨?_, ?_⟩
+    · by_cases h0 : (0 : Fin 2) ∈ C
+      · simp [h0]
+      · simp only [h0, ↓reduceIte]
+        cases hx : (sS.ot ⟨sp, m, j⟩).ot.senderMsgs
+        · rfl
+        · obtain ⟨hr, hmR, hmU⟩ := hot0 h0 ⟨sp, m, j⟩ (by simp [hx])
+          have hrL : e₁.rList κ m j = e₂.rList κ m j :=
+            congrArg List.ofFn (funext fun t => hmR t.val t.isLt)
+          have huL : e₁.uList κ m j = e₂.uList κ m j :=
+            congrArg List.ofFn (funext fun t => hmU t.val t.isLt)
+          simp [MulEff.m1List, hr, hrL, huL]
+    · by_cases h1 : (1 : Fin 2) ∈ C
+      · simp [h1]
+      · simp only [h1, ↓reduceIte]
+        cases hx : (sS.ot ⟨sp, m, j⟩).ot.receiverChoice <;>
+          first | rfl | exact congrArg some (hot1 h1 ⟨sp, m, j⟩ (by simp [hx]))
 
 private theorem mkRealState_init (c κ : ℕ) (C : Finset (Fin 2)) (e : MulEff) :
     mkRealState c κ C (HComMulSimState.init c κ) (HComMulState.init c C) e =

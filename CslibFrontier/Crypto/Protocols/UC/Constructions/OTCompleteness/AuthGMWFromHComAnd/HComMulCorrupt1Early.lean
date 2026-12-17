@@ -106,39 +106,10 @@ theorem c1_mkReal_congr {c κ : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∈ 
       e₁.mR m j t = e₂.mR m j t)
     (hmU : ∀ m j t, (sS.hyb.p0.otData m j).isSome = true → t < mulOTLen κ →
       e₁.mU m j t = e₂.mU m j t) :
-    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ := by
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [mkRealState, h0, h1, ↓reduceIte]
-    refine Prod.ext rfl
-      (Prod.ext (splitHCom_congr_aux fun i hi _ _ _ => ?_) (funext fun sid => ?_))
-    · fin_cases i
-      · exact (hi h0).elim
-      · exact (hi h1).elim
-    · simp [splitOT, h0, h1]
-  · have hrl : ∀ m j, (sS.hyb.p0.otData m j).isSome = true → e₁.rList κ m j = e₂.rList κ m j :=
-      fun m j h => by
-        dsimp only [MulEff.rList]
-        congr 1
-        funext t
-        exact hmR m j t.val h t.isLt
-    have hul : ∀ m j, (sS.hyb.p0.otData m j).isSome = true → e₁.uList κ m j = e₂.uList κ m j :=
-      fun m j h => by
-        dsimp only [MulEff.uList]
-        congr 1
-        funext t
-        exact hmU m j t.val h t.isLt
-    dsimp only [mkRealState]
-    simp only [h0, h1, ↓reduceIte]
-    refine Prod.ext (congrArg (fun p => HComMulHybridState.mk p sS.hyb.p1) ?_) (Prod.ext ?_ ?_)
-    · dsimp only [mkP0]
-      congr 1
-      · funext m
-        cases hx : sS.hyb.p0.rBit m <;> simp [hr m, hx]
-      · funext m j
-        cases hx : sS.hyb.p0.otData m j with
-        | none => rfl
-        | some _ => simp [hrl m j (by simp [hx]), hul m j (by simp [hx])]
-    · refine splitHCom_congr_aux fun i hi id hge hs => ?_
+    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ :=
+  mkRealState_congr (fun _ => hr) (fun _ => hmR) (fun _ => hmU)
+    (fun h => absurd h1 h) (fun h => absurd h1 h)
+    (fun i hi id hge hs => by
       have hi0 : i = 0 := by
         fin_cases i
         · rfl
@@ -151,16 +122,11 @@ theorem c1_mkReal_congr {c κ : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∈ 
       · simp only [MulEff.aux, decodeAuxBit0_slotMaskR c κ m hj ht]
         exact hmR m j t hod ht
       · simp only [MulEff.aux, decodeAuxBit0_slotMaskU c κ m hj ht]
-        exact hmU m j t hod ht
-    · funext sid
-      dsimp only [splitOT]
-      simp only [h0, h1, ↓reduceIte]
-      cases hx : (sS.ot sid).ot.senderMsgs with
-      | none => rfl
-      | some _ =>
-        have hod := (hot.sendImp sid (by simp [hx])).2.2.2
-        simp only [Option.map_some, MulEff.m1List, hul _ _ hod, hrl _ _ hod,
-          hr _ (hodR _ _ hod)]
+        exact hmU m j t hod ht)
+    (fun _ sid hsm =>
+      let hod := (hot.sendImp sid hsm).2.2.2
+      ⟨hr _ (hodR _ _ hod), fun t ht => hmR _ _ t hod ht, fun t ht => hmU _ _ t hod ht⟩)
+    (fun h => absurd h1 h)
 
 theorem c1_mkReal_abort0 {c κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C)

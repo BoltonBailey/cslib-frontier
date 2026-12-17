@@ -158,47 +158,24 @@ private theorem c0_mkReal_congr {c κ : ℕ} {C : Finset (Fin 2)}
     (hc : ∀ m j, (sS.hyb.p1.choice m j).isSome = true → e₁.c m j = e₂.c m j)
     (hv : ∀ m j t, (sS.hyb.p1.recvV m j).isSome = true → t < mulOTLen κ →
       e₁.rV m j t = e₂.rV m j t) :
-    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ := by
-  dsimp only [mkRealState]
-  refine Prod.ext (congrArg₂ HComMulHybridState.mk ?_ ?_) (Prod.ext ?_ ?_)
-  · by_cases h0 : (0 : Fin 2) ∈ C
-    · simp [h0]
-    · simp only [h0, ↓reduceIte, mkP0, MulEff.rList, MulEff.uList, hr, hmR, hmU]
-  · by_cases h1 : (1 : Fin 2) ∈ C
-    · simp [h1]
-    · simp only [h1, ↓reduceIte, mkP1]
-      congr 1
-      · funext m j
-        cases hx : sS.hyb.p1.choice m j <;> simp [hc m j, hx]
-      · funext m j
-        cases hx : sS.hyb.p1.recvV m j with
-        | none => rfl
-        | some _ =>
-          simp only [Option.map_some, Option.some.injEq, MulEff.vList]
-          congr 1
-          funext t
-          exact hv m j t.val (by simp [hx]) t.isLt
-  · refine splitHCom_congr_aux fun i _ id hge hs => ?_
-    fin_cases i
-    · dsimp only [MulEff.aux, decodeAuxBit0]
-      rw [hr, hmR, hmU]
-    · rcases hsupp id hge hs with ⟨m, _, j, hj, hrv, rfl | ⟨t, ht, rfl⟩⟩
-      · simp only [MulEff.aux, decodeAuxBit1_slotChoiceC c κ m hj]
-        exact hc m j (hrvCh m j hrv)
-      · simp only [MulEff.aux, decodeAuxBit1_slotRecvV c κ m hj ht]
-        exact hv m j t hrv ht
-  · funext sid
-    dsimp only [splitOT]
-    congr 2
-    · by_cases h0 : (0 : Fin 2) ∈ C
-      · simp [h0]
-      · simp only [h0, ↓reduceIte, MulEff.m1List, MulEff.uList, MulEff.rList, hr, hmR, hmU]
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · simp [h1]
-      · simp only [h1, ↓reduceIte]
-        cases hx : (sS.ot sid).ot.receiverChoice with
-        | none => rfl
-        | some _ => simp [hc sid.mId sid.rep (hot.recvImp sid (by simp [hx]))]
+    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ :=
+  mkRealState_congr (fun _ m _ => congrFun hr m)
+    (fun _ m j t _ _ => congrFun (congrFun (congrFun hmR m) j) t)
+    (fun _ m j t _ _ => congrFun (congrFun (congrFun hmU m) j) t)
+    (fun _ => hc) (fun _ => hv)
+    (fun i _ id hge hs => by
+      fin_cases i
+      · dsimp only [MulEff.aux, decodeAuxBit0]
+        rw [hr, hmR, hmU]
+      · rcases hsupp id hge hs with ⟨m, _, j, hj, hrv, rfl | ⟨t, ht, rfl⟩⟩
+        · simp only [MulEff.aux, decodeAuxBit1_slotChoiceC c κ m hj]
+          exact hc m j (hrvCh m j hrv)
+        · simp only [MulEff.aux, decodeAuxBit1_slotRecvV c κ m hj ht]
+          exact hv m j t hrv ht)
+    (fun _ sid _ => ⟨congrFun hr sid.mId,
+      fun t _ => congrFun (congrFun (congrFun hmR sid.mId) sid.rep) t,
+      fun t _ => congrFun (congrFun (congrFun hmU sid.mId) sid.rep) t⟩)
+    (fun _ sid hrc => hc sid.mId sid.rep (hot.recvImp sid hrc))
 
 /-- Helper for `mkRealState` after updating `p1.aborted mId := true` and `sF.markAbort mId 1`. -/
 theorem c0_mkReal_abort1 {c κ : ℕ} {C : Finset (Fin 2)}
