@@ -2685,6 +2685,7 @@ public import CslibFrontier.GameTheory.RationalCrypto.NonCooperativeComputation
 public import CslibFrontier.Probability.IID.FirstSome
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.ForkPass
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.IncidenceBranching
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.WState
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Gusfield
 public import CslibFrontier.Algorithms.PlantedClique.EigenvectorApproximation
 public import CslibFrontier.Computability.Communication.NOF.GeneralizedInnerProduct
