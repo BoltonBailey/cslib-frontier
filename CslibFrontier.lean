@@ -16930,6 +16930,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.ProducerQueries
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.OutputToTape
 public import CslibFrontier.Computability.DecisionTree.MonotoneBound
+public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 public import CslibFrontier.Foundations.RelationAlgebra.Game
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Winnow2
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Locality
