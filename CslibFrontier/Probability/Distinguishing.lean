@@ -41,7 +41,9 @@ most `d c²` and the bound reads `√(N d c² / (4 σ²))`
 Gaussian noise of variance `w` adds to the variance: the law of a sample is then the convolution
 `gaussianReal (s_b j k) v ∗ gaussianReal 0 w = gaussianReal (s_b j k) (v + w)`
 (`ProbabilityTheory.gaussianReal_conv_gaussianReal`), so after that rewrite the bounds here hold
-with `σ² + w` in place of `σ²`.
+with `σ² + w` in place of `σ²`. Independent noise of any other law, Gaussian or not, cannot raise
+the advantage, so the bounds here hold with `σ²` alone
+(`CslibFrontier.Probability.Distinguishing.IndependentNoise`).
 
 The signals may vary from trace to trace (for instance with a known per-trace input), but they are
 fixed in advance: the tests here are non-adaptive, deterministic tests on the whole record.
