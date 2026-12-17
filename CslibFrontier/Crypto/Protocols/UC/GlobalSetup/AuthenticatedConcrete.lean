@@ -156,7 +156,7 @@ private def authAbsorbTest {owner : I → Option (Fin n)}
     (A : ScopedAdv D owner AQ AR (RoutedNetQ n X U) (RoutedNetR Y V) B)
     (test : AuthTest n X Y AQ AR B D owner) :
     AuthTest n X Y (RoutedNetQ n X U) (RoutedNetR Y V) B D owner :=
-  let f := Prod.map (Set.inclusion (access_subset_outside D owner test.corrupted)) (id : Q → Q)
+  let f := accessOutsideMap (Q := Q) D owner test.corrupted
   let A_out : GlobalAdversary n AQ AR (RoutedNetQ n X U) (RoutedNetR Y V)
       (Inside (outside D owner test.corrupted) B) :=
     bindAdv (B := Inside (outside D owner test.corrupted) B) f (fun k _ => A k test.corrupted)
@@ -196,7 +196,7 @@ theorem authCompSim_indistinguishableWithin {owner : I → Option (Fin n)}
         (authWithinCalls owner) (fun κ qZ => ε κ (ucAbsorbBound qZ (qA κ))) := by
   refine ⟨fun κ C => gCompSim_isBounded_at (S_D := fun k _ => S_D k C) (A := fun k _ => A k C)
       (fun _ => hSD κ C) (fun _ => hA κ C) C, fun κ qZ test hZ => ?_⟩
-  let f := Prod.map (Set.inclusion (access_subset_outside D owner test.corrupted)) (id : Q → Q)
+  let f := accessOutsideMap (Q := Q) D owner test.corrupted
   have hA_out : (bindAdv (B := Inside (outside D owner test.corrupted) B) f
       (fun k _ => A k test.corrupted) κ test.corrupted).IsBounded (qA κ) :=
     bindAdv_isBounded (B := Inside (outside D owner test.corrupted) B) f (hA κ test.corrupted)
@@ -204,11 +204,11 @@ theorem authCompSim_indistinguishableWithin {owner : I → Option (Fin n)}
     gAbsorbAdversary_isBounded_at test.corrupted hA_out hZ
   have ht := hReal κ (ucAbsorbBound qZ (qA κ)) (authAbsorbTest A test) hZabs
   dsimp only [authDummyGame, authGame, gGame] at ht ⊢
-  erw [← gAbsorbAdversary_bind, bindAdv_comp] at ht
   change gAdvantage G _ _ (routeAccess.atSet A test.corrupted)
     (routeAccess.atSet (fun k c => gCompSim (fun k' _ => S_D k' c) (fun k' _ => A k' c) k c)
       test.corrupted) test.corrupted _ κ test.aux ≤ _
-  rw [routeAccess_atSet_gCompSim S_D A test.corrupted, gAdvantage_gCompSim]
+  rw [routeAccess_atSet_gCompSim S_D A test.corrupted, gAdvantage_gCompSim,
+    gAbsorbAdversary_install]
   exact ht
 
 /-- Concrete single-session shared-setup EUC composition for dummy-adversary realizations under

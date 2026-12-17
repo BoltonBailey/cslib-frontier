@@ -448,6 +448,26 @@ example (κ : ℕ) (z : List Bool) :
         (((), ()), []) = pure (true, (((), ()), [Caller.component (some 0)])) := by
   rfl
 
+-- The environment calls first, then asks the adversary to act for each party.
+-- Only party zero is corrupt. The newest entry must retain its delegated origin.
+example (κ : ℕ) (z : List Bool) :
+    let P := outside roles id {0}
+    let Z : GlobalEnvironment 2 Unit Bool (Fin 2) Bool (Inside P Calls) := fun k w => do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 Unit Bool (Fin 2) Bool ⊕ₒ Inside P Calls)
+        (.inr (⟨.environment, trivial⟩, ()))
+      bindEnv (B := Inside P Calls) (Prod.mk ⟨.environment, trivial⟩) askBoth k w
+    (gExecMachine traceSetup (bindTarget (inside roles) idle)
+      (gDummyAdversary 2 networkQ networkR _) κ {0}).runFrom
+        (bindEnv (B := Stamped Pos Calls) (install P)
+          (gAbsorbAdversary {0} (bindAdv (n := 2) (B := Inside P Calls)
+            (accessOutsideMap roles id {0}) (fun k _ => useParty k {0})) Z) κ z)
+        ((PUnit.unit, ()), []) =
+      pure (true, ((PUnit.unit, ()), [Caller.component (some 0), .environment])) := by
+  intro P Z
+  unfold P
+  rw [← gAbsorbAdversary_install useParty {0}]
+  rfl
+
 -- In gCompSim only network calls pass through the inner simulator.
 private def dropNetwork : GlobalAdversary 2 networkQ networkR networkQ networkR
     (Stamped Pos Calls) := fun _ _ => {

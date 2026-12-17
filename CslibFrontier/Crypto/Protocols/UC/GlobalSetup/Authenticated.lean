@@ -52,6 +52,7 @@ requests it forwards on behalf of others.
 
 ## Main results
 
+* `gAbsorbAdversary_install` preserves the caller when moving an adversary into the environment.
 * `AuthEmulatesDummyWithin.emulates` absorbs the adversary without broadening its access.
 * `AuthEmulatesWithin.compose` replaces a child under a disjoint reservation.
 * `AuthEmulatesWithin.compose_children` obtains this separation from sibling session paths.
@@ -307,6 +308,27 @@ theorem access_subset_outside (D : Set I) (owner : I → Option (Fin n))
   · trivial
   · exact fun _ => h.2
 
+/-- Include an authorized adversary request in the environment's view without changing
+its origin or payload. -/
+@[expose] def accessOutsideMap (D : Set I) (owner : I → Option (Fin n)) (C : Finset (Fin n)) :
+    ↥(access D owner C) × Q → ↥(outside D owner C) × Q :=
+  Prod.map (Set.inclusion (access_subset_outside D owner C)) id
+
+/-- Installing caller identities commutes with absorbing the adversary into the environment.
+The environment has a larger set of permissions. The inclusion changes only the permission
+proof, even when the adversary calls on behalf of a corrupted party. -/
+theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B) (C : Finset (Fin n))
+    (Z : GlobalEnvironment n X Y AQ AR (Inside (outside D owner C) B)) :
+    gAbsorbAdversary C (routeAccess.atSet A C)
+        (bindEnv (B := Stamped I B) (install (outside D owner C)) Z) =
+      bindEnv (B := Stamped I B) (install (outside D owner C))
+        (gAbsorbAdversary C
+          (bindAdv (B := Inside (outside D owner C) B)
+            (accessOutsideMap D owner C)
+            (fun k _ => A k C)) Z) := by
+  erw [← gAbsorbAdversary_bind, bindAdv_comp]
+  rfl
+
 /-- `routeAccess` commutes with assembling `gCompSim` at a fixed corruption set `C`. -/
 theorem routeAccess_atSet_gCompSim
     (S : ScopedAdv D owner X Y U V B)
@@ -329,14 +351,12 @@ theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
       gCompSim_polyBounded (frozen_bound hS C) (frozen_bound hA C) κ C,
     simPolyBound_gCompSim pD pA, ?_⟩
   intro C Z pZ hZ κ z
-  let f := Prod.map (Set.inclusion (access_subset_outside D owner C)) (id : Q → Q)
+  let f := accessOutsideMap (Q := Q) D owner C
   have ha := bindAdv_polyBounded (B := Inside (outside D owner C) B) f (frozen_bound hA C)
-  have ht := hadv C _ _ (gAbsorbAdversary_polyBounded C ha hZ) κ z
-  erw [← gAbsorbAdversary_bind, bindAdv_comp] at ht
   change gAdvantage G _ _ (routeAccess.atSet A C) (routeAccess.atSet (fun k c =>
     gCompSim (fun k' _ => S k' c) (fun k' _ => A k' c) k c) C) C _ κ z ≤ _
-  rw [routeAccess_atSet_gCompSim S A C, gAdvantage_gCompSim]
-  exact ht
+  rw [routeAccess_atSet_gCompSim S A C, gAdvantage_gCompSim, gAbsorbAdversary_install]
+  exact hadv C _ _ (gAbsorbAdversary_polyBounded C ha hZ) κ z
 
 /-- Install each component's view before `gCompose`. Security of the replacement additionally
 requires disjointness, so that the outer component has no access to the child's positions. -/
