@@ -8,23 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.Restrict
-import Mathlib.Data.List.Count
 
 /-!
 # Anchored selector restrictions of a CNF
 
-This family distinguishes partial selector assignments after restriction, even if the residual
-clauses and literals are permuted and the variables are injectively relabelled. Negative literal
-multiplicities identify the anchors, and the two polarities at each anchor determine its
-selector's state.
+This family distinguishes partial selector assignments after restriction, even if the flattened
+signed literal occurrences are arbitrarily permuted (forgetting clause boundaries) and the
+variables are injectively relabelled. Negative literal multiplicities identify the anchors, and
+the two polarities at each anchor determine its selector's state.
 
 The construction and counting argument are adapted from Ilakkuvaselvi Manoharan's
 [verified selector family](https://github.com/ilakkmanoharan/LemmaPilot-evidence/blob/a4b6be7d065ab797dac7c3460eab0f260081fbc7/research/pnp-resolution-replay/SatRenamingCache.lean#L484).
 
 ## Main results
 
-* `Cslib.Logic.PL.CNF.SelectorResidual.eq_of_renames`: two states with renaming-equivalent
-  residuals are equal.
+* `Cslib.Logic.PL.CNF.SelectorResidual.eq_of_occurrenceRenames`: two states whose residuals match
+  under an injective variable relabeling and arbitrary permutation of flattened signed literal
+  occurrences are equal.
+* `Cslib.Logic.PL.CNF.SelectorResidual.eq_of_renames`: specialization to clause- and
+  literal-level `Renames`.
 -/
 
 public section
@@ -277,6 +279,12 @@ private theorem notAnchorSmall {n : Nat} (s : State n) (v : Vertex n)
   | anchor i => exact (notAnchor i rfl).elim
   | marker _ | tag _ _ | hub | conflictA | conflictB => exact noBlock (by simp)
 
+/-- An injective variable relabeling followed by an arbitrary permutation of flattened signed
+literal occurrences, forgetting clause boundaries while retaining multiplicities. -/
+@[expose] def OccurrenceRenames {V : Type*} (f g : CNF V) : Prop :=
+  ∃ r : V → V, Function.Injective r ∧
+    (f.flatten.map fun l : Literal V => (r l.1, l.2)).Perm g.flatten
+
 /-- An injective variable relabeling, followed by permutation of clauses and by a
 permutation of literals within every clause. Both permutations retain multiplicities. -/
 @[expose] def Renames {V : Type*} (f g : CNF V) : Prop :=
@@ -295,13 +303,20 @@ private theorem flatten_relabel {V : Type*} (f : CNF V) (r : V → V) :
   rw [CNF.relabel, List.map_flatten]
   exact congrArg List.flatten (List.map_congr_left fun c _ => clause c)
 
-/-- A renaming preserves the multiplicity of every literal at its relabeled variable. -/
-theorem Renames.exists_count_eq {V : Type*} [DecidableEq V] {f g : CNF V}
-    (h : Renames f g) : ∃ r : V → V, Function.Injective r ∧
-      ∀ (v : V) (sign : Bool), f.flatten.count (v, sign) = g.flatten.count (r v, sign) := by
+/-- A clause- and literal-level renaming induces a flattened occurrence renaming. -/
+theorem Renames.occurrenceRenames {V : Type*} {f g : CNF V}
+    (h : Renames f g) : OccurrenceRenames f g := by
   obtain ⟨r, inj, ordered, outer, inner⟩ := h
-  have perm := outer.flatten.trans (flatten_perm_of_forall₂ inner)
-  rw [flatten_relabel] at perm
+  refine ⟨r, inj, ?_⟩
+  rw [← flatten_relabel]
+  exact outer.flatten.trans (flatten_perm_of_forall₂ inner)
+
+/-- A flattened occurrence renaming preserves the multiplicity of every literal at its
+relabeled variable. -/
+theorem OccurrenceRenames.exists_count_eq {V : Type*} [DecidableEq V] {f g : CNF V}
+    (h : OccurrenceRenames f g) : ∃ r : V → V, Function.Injective r ∧
+      ∀ (v : V) (sign : Bool), f.flatten.count (v, sign) = g.flatten.count (r v, sign) := by
+  obtain ⟨r, inj, perm⟩ := h
   have litInj : Function.Injective (fun l : Literal V => (r l.1, l.2)) := by
     intro a b eq
     change (r a.1, a.2) = (r b.1, b.2) at eq
@@ -310,10 +325,16 @@ theorem Renames.exists_count_eq {V : Type*} [DecidableEq V] {f g : CNF V}
   have count := perm.count_eq (r v, sign)
   rwa [List.count_map_of_injective _ _ litInj (v, sign)] at count
 
-/-- Matching residuals under an injective relabeling and reordering forces the selector
-assignments to agree. -/
-theorem eq_of_renames {n : Nat} {s t : State n}
-    (iso : Renames (residual s) (residual t)) : s = t := by
+/-- A renaming preserves the multiplicity of every literal at its relabeled variable. -/
+theorem Renames.exists_count_eq {V : Type*} [DecidableEq V] {f g : CNF V}
+    (h : Renames f g) : ∃ r : V → V, Function.Injective r ∧
+      ∀ (v : V) (sign : Bool), f.flatten.count (v, sign) = g.flatten.count (r v, sign) :=
+  h.occurrenceRenames.exists_count_eq
+
+/-- Matching residuals under an injective variable relabeling and arbitrary permutation of
+flattened signed literal occurrences forces the selector assignments to agree. -/
+theorem eq_of_occurrenceRenames {n : Nat} {s t : State n}
+    (iso : OccurrenceRenames (residual s) (residual t)) : s = t := by
   obtain ⟨r, _, counts⟩ := iso.exists_count_eq
   have preserved (v : Vertex n) (sign : Bool) :
       degree (residual s) (v, sign) = degree (residual t) (r v, sign) := by
@@ -347,6 +368,12 @@ theorem eq_of_renames {n : Nat} {s t : State n}
   rcases left : s i with _ | (_ | _) <;> rcases right : t i with _ | (_ | _) <;>
     simp_all [extraNeg, extraPos]
 
+/-- Matching residuals under an injective relabeling and reordering forces the selector
+assignments to agree. -/
+theorem eq_of_renames {n : Nat} {s t : State n}
+    (iso : Renames (residual s) (residual t)) : s = t :=
+  eq_of_occurrenceRenames iso.occurrenceRenames
+
 /-- The two-selector residual with both selectors false cannot be relabeled to the
 residual with the second selector true. -/
 example : ¬ Renames (residual (fun _ : Fin 2 => some false))
@@ -354,5 +381,17 @@ example : ¬ Renames (residual (fun _ : Fin 2 => some false))
   intro h
   have second := congrFun (eq_of_renames h) (1 : Fin 2)
   simp at second
+
+/-- `OccurrenceRenames` is strictly weaker than `Renames`: splitting a two-literal clause into
+two unit clauses preserves flattened literal occurrences without matching clauses. -/
+example :
+    OccurrenceRenames ([[(0, true), (1, true)]] : CNF Nat) [[(0, true)], [(1, true)]] ∧
+      ¬ Renames ([[(0, true), (1, true)]] : CNF Nat) [[(0, true)], [(1, true)]] := by
+  refine ⟨⟨id, Function.injective_id, by simp⟩, ?_⟩
+  rintro ⟨_, _, ordered, outer, inner⟩
+  have h₁ := outer.length_eq
+  have h₂ := inner.length_eq
+  simp [CNF.relabel] at h₁ h₂
+  omega
 
 end Cslib.Logic.PL.CNF.SelectorResidual

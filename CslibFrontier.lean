@@ -4268,6 +4268,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Parity
 public import CslibFrontier.Algorithms.Lean.Matroid.Greedy
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF.Concrete
 public import CslibFrontier.Computability.Complexity.FineGrained.Diameter
+public import CslibFrontier.Logics.Propositional.CNF.SelectorCache
 public import CslibFrontier.Probability.MarkovChain.RotationMap
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Amplification
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain
