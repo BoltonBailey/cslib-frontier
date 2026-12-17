@@ -60,7 +60,8 @@ theorem tableCap_le_lineCap : tableCap HP ≤ lineCap HP := by
 theorem lineCap_nonneg : 0 ≤ lineCap HP :=
   (zero_le_one.trans one_le_tableCap).trans tableCap_le_lineCap
 
-private theorem max_le_tableCap : max (entryCap HP) 16 ≤ tableCap HP := by
+/-- The cap of the bins is at most the cap of the tables. -/
+theorem max_le_tableCap : max (entryCap HP) 16 ≤ tableCap HP := by
   refine le_trans ?_ (le_max_left _ _)
   have h : (16 : ℝ) ≤ max (entryCap HP) 16 := le_max_right _ _
   nlinarith [sq_nonneg (2 * (1 + max (entryCap HP) 16)), sq_nonneg (max (entryCap HP) 16)]
@@ -192,6 +193,19 @@ private theorem line_mem_of_shaped
   | exact k => exact hexact k
   | tail => exact htail
 
+omit hg in
+open Classical in
+/-- The exact tables are bounded and vanish off their masks. -/
+private theorem exactTable_mem (k : ℕ) (σ : Environment P 3) (x y : ZMod P) :
+    exactTable B τ k σ x y ∈ Set.Icc 0 (lineCap HP) ∧
+      (¬τ.frame.Y (copyBase P HP) (max τ.frame.a k) σ y → exactTable B τ k σ x y = 0) := by
+  refine ⟨?_, fun hy => ite_eq_right hy⟩
+  unfold exactTable
+  split_ifs
+  · obtain ⟨h1, h2⟩ := binFn_mem HP k one_mem (B.stage P τ.stage x y / rate k)
+    exact ⟨h1, h2.trans (max_le_tableCap.trans tableCap_le_lineCap)⟩
+  · exact ⟨le_rfl, lineCap_nonneg⟩
+
 open Classical in
 /-- **The true tables of the lines** are bounded and vanish off their masks. -/
 theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)))
@@ -205,16 +219,7 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
     (fun ix => (lineOf B n E τ ix).truth) (fun ix => (lineOf B n E τ ix).k) ix σ x y
     (fun _ => ⟨rfl, rfl⟩) (fun k hκ => by simp [lineOf, hκ])
     (fun k κ hκ => by simp [lineOf, hκ]) (fun _ _ _ => ⟨rfl, rfl⟩) ⟨rfl, rfl⟩ ?_ ?_
-  · intro k
-    refine ⟨?_, fun hy => by
-      change exactTable B τ k σ x y = 0
-      exact ite_eq_right hy⟩
-    change exactTable B τ k σ x y ∈ _
-    unfold exactTable
-    split_ifs
-    · obtain ⟨h1, h2⟩ := binFn_mem HP k one_mem (B.stage P τ.stage x y / rate k)
-      exact ⟨h1, h2.trans (max_le_tableCap.trans tableCap_le_lineCap)⟩
-    · exact ⟨le_rfl, lineCap_nonneg⟩
+  · exact fun k => exactTable_mem k σ x y
   · have hcap : entryCap HP ≤ lineCap HP :=
       (le_max_left _ _).trans (max_le_tableCap.trans tableCap_le_lineCap)
     have h := tailLine_mem τ.frame (copyBase P HP) n (T := tailMatrix B n τ) (C := entryCap HP)
@@ -224,6 +229,7 @@ theorem line_truth_mem (E : ℕ → Estimates P HP) (ix : LineIx (Fin (HP.m + 1)
     rw [ite_eq_right]
     rwa [show max τ.frame.a (lineOf B n E τ .tail).k = n from max_eq_right hg.a_le] at hy
 
+omit hg in
 /-- **The estimates of the lines** are bounded and vanish off their masks. -/
 theorem line_est_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped)
     (ix : LineIx (Fin (HP.m + 1))) (σ : Environment P 3) (x y : ZMod P) :
@@ -247,7 +253,7 @@ theorem line_est_mem {E : ℕ → Estimates P HP} {m : ℕ} (hE : (E m).Shaped)
         (lineOf B n E τ (.exact k)).truth σ x y := by
       simp only [lineOf, h0, ↓reduceIte]
     rw [hest]
-    exact line_truth_mem hg E (.exact k) σ x y
+    exact exactTable_mem k σ x y
 
 omit hg in
 /-- The lines are zero at budget zero. -/

@@ -166,7 +166,7 @@ theorem exists_taskTable_error {e g η₀ T R₀ L ζ scale η : ℝ} (hs : 0 < 
     (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepTrue B τ) (prepEst E τ) er e'
     (card_offset_le E _ _) (fun ix _ => line_sign E ix)
     (fun ix _ σ x y => line_truth_mem hg E ix σ x y)
-    (fun ix _ m σ x y => line_est_mem hg (hyp.shaped m) ix σ x y)
+    (fun ix _ m σ x y => line_est_mem (hyp.shaped m) ix σ x y)
     (fun ix _ σ x y => line_est_zero hyp.row_zero ix σ x y)
     (sum_account hg E (by rw [hpad]; exact hd))
     (fun ix hix x y => abs_account_le hg (by rw [hpad]; exact hd) E hix x y)

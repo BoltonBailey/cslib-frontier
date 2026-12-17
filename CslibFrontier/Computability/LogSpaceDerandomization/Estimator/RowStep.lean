@@ -145,15 +145,45 @@ variable (F : RowFrame P J) (D : ZMod P) (l K : ℕ) (η ζ : ℝ) {I : Type} (S
 /-- The number of slack groups. -/
 @[expose] def groups (M : ℕ) : ℕ := Nat.log 2 M + 1
 
+/-- The first slack is more than half of the budget. -/
+theorem groups_slack (M : ℕ) : M < 2 * dyadicSlack (groups M) 0 := by
+  have h := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) M
+  simpa [dyadicSlack, groups, pow_succ, mul_comm] using h
+
+/-- The powers `2 ^ (3 * dyadicSlack m i)` of the groups after `j` sum to at most the power of
+the group `j`. -/
+theorem sum_slack_le {m : ℕ} (j : ℕ) : ∑ i ∈ Ico (j + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i) ≤
+    2 ^ (3 * dyadicSlack m j) := by
+  induction hn : m - j generalizing j with
+  | zero =>
+    rw [Ico_eq_empty (by omega), sum_empty]
+    positivity
+  | succ n ih =>
+    rcases Nat.lt_or_ge (j + 1) m with hj | hj
+    · rw [sum_eq_sum_Ico_succ_bot hj, dyadicSlack_succ hj]
+      have h := ih (j + 1) (by omega)
+      have hd := dyadicSlack_pos m (j + 1)
+      set d := dyadicSlack m (j + 1)
+      calc (2 : ℝ) ^ (3 * d) + ∑ i ∈ Ico (j + 1 + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i)
+          ≤ 2 ^ (3 * d) + 2 ^ (3 * d) := by linarith
+        _ = 2 ^ (3 * d + 1) := by rw [pow_succ]; ring
+        _ ≤ 2 ^ (3 * (2 * d)) := pow_le_pow_right₀ (by norm_num) (by omega)
+    · rw [Ico_eq_empty (by omega), sum_empty]
+      positivity
+
+/-- The increment of a group. -/
+@[expose] noncomputable def rowIncrement (M : ℕ) (σ : Environment P J) (x : ZMod P) :
+    ℕ → ZMod P → Fin 2 → ℝ :=
+  prefixIncrement (fun j => scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
+    (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m) ζ A
+    (dyadicSlack (groups M) j)) σ x
+
 open Classical in
 /-- The compressed row of a source. -/
 @[expose] noncomputable def rowState (M : ℕ) (σ : Environment P J) (x : ZMod P) :
     State (ZMod P) :=
   iterate {z | F.Y D F.a σ z} (compatibleCapacity K (groups M)) (fun _ => K)
-    (dyadicFloor η (groups M))
-    (prefixIncrement (fun j => scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
-      (fun i => lineOffset F.a (ℓ i).k) (fun i m => (ℓ i).table F.a m) ζ A
-      (dyadicSlack (groups M) j)) σ x) ⟨0, fun _ _ => 0⟩ (groups M)
+    (dyadicFloor η (groups M)) (rowIncrement F D l ζ S ℓ A M σ x) ⟨0, fun _ _ => 0⟩ (groups M)
 
 open Classical in
 /-- The table of a row function, evaluated on the compressed rows. -/

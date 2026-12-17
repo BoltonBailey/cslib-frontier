@@ -259,7 +259,8 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (E
   | _, true => fun x _ q => polynomialPrepCutoff4 HP.θ x * HP.ρ q
   | _, false => entryOutput HP τ.entryFn p.ζ
 
-/-- Whether a table is supported on the usage mask. -/
+/-- Whether a table is supported on the usage mask. These are also the tasks with a preparation:
+every task but a score or a preparation itself. -/
 @[expose] def RowTask.masked (τ : RowTask P HP) : Bool :=
   match τ.kind, τ.prep with
   | .score _, _ => false

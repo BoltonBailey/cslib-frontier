@@ -55,6 +55,43 @@ theorem parent_val (x : ZMod P) : (HierarchyBase.parent HP x).val = x.val / (HP.
   unfold HierarchyBase.parent
   exact ZMod.val_natCast_of_lt ((Nat.div_le_self _ _).trans_lt (ZMod.val_lt x))
 
+/-- The child of `y` with the symbol `j` is `z` iff `z` has the symbol `j` and the parent `y`. -/
+theorem child_eq_some {j : Fin (HP.m + 1)} {y z : ZMod P} :
+    HierarchyBase.child HP j y = some z ↔
+      (if HierarchyBase.symbol HP z = j then some (HierarchyBase.parent HP z) else none) =
+        some y := by
+  have hm : 0 < HP.m + 1 := Nat.succ_pos _
+  have hz : z = ((HierarchyBase.parent HP z).val * (HP.m + 1) + (HierarchyBase.symbol HP z).val :
+      ℕ) := by
+    rw [parent_val]
+    simp only [HierarchyBase.symbol]
+    rw [mul_comm, Nat.div_add_mod, ZMod.natCast_zmod_val]
+  unfold HierarchyBase.child
+  constructor
+  · intro h
+    split_ifs at h with hlt
+    obtain rfl := Option.some.inj h
+    have hval : (((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P)).val =
+        y.val * (HP.m + 1) + j.val := ZMod.val_natCast_of_lt hlt
+    have hs : HierarchyBase.symbol HP ((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P) = j := by
+      refine Fin.ext ?_
+      simp only [HierarchyBase.symbol, hval]
+      rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
+    rw [ite_eq_left hs, Option.some.injEq]
+    refine ZMod.val_injective P ?_
+    rw [parent_val, hval, mul_comm, Nat.mul_add_div hm, Nat.div_eq_of_lt j.isLt, add_zero]
+  · intro h
+    split_ifs at h with hs
+    obtain rfl := Option.some.inj h
+    subst hs
+    have hlt : (HierarchyBase.parent HP z).val * (HP.m + 1) + (HierarchyBase.symbol HP z).val <
+        P := by
+      rw [parent_val]
+      simp only [HierarchyBase.symbol]
+      rw [mul_comm, Nat.div_add_mod]
+      exact ZMod.val_lt z
+    rw [ite_eq_left hlt, ← hz]
+
 /-- The parent of a vertex that is not in the next stage is not in the stage. -/
 theorem size_le_parent {x : ZMod P} (hx : B.size (l + 1) ≤ x.val) :
     B.size l ≤ (HierarchyBase.parent HP x).val := by

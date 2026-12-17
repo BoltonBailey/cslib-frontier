@@ -68,19 +68,6 @@ variable {V D : Type*} [Fintype V] [DecidableEq V] [Fintype D] [Nonempty D] {G :
 
 /-! ### The mean ergodic step -/
 
-omit [Fintype V] [DecidableEq V] in
-/-- A function of absolute value at most `c` stays so under the walk operator. -/
-theorem abs_walk_le {f : V → ℝ} {c : ℝ} (hf : ∀ x, |f x| ≤ c) (x : V) : |G.walk f x| ≤ c := by
-  rw [walk_apply]
-  refine (abs_expect_le _ _).trans (expect_le univ_nonempty fun i _ => hf _)
-
-omit [Fintype V] [DecidableEq V] in
-theorem abs_walk_pow_le {f : V → ℝ} {c : ℝ} (hf : ∀ x, |f x| ≤ c) (j : ℕ) (x : V) :
-    |(G.walk ^ j) f x| ≤ c := by
-  induction j generalizing x with
-  | zero => exact hf x
-  | succ j ih => rw [pow_succ', mul_apply_eq_comp]; exact abs_walk_le ih x
-
 omit [DecidableEq V] in
 /-- **Uniform Cesàro convergence.** On a connected regular multigraph, for a function `f` of total
 `0` the sums `∑_{j < N} Pʲ f` are eventually at most `ε N` in absolute value at every vertex. -/
@@ -221,7 +208,7 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
         cast_linarith
       · have := (abs_sum_le_sum_abs _ _).trans
           (sum_le_card_nsmul (range (s + 1)) (fun j => |(G.walk ^ j) f w|) 1 fun j _ =>
-            abs_walk_pow_le hf1 j w)
+            G.abs_walk_pow_le hf1 j w)
         simp only [card_range, nsmul_eq_mul, mul_one, Nat.cast_add, Nat.cast_one] at this
         cast_linarith [Nat.lt_of_not_le h]
     rw [expect_visitSum, hshift]

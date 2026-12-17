@@ -62,34 +62,41 @@ theorem one_le_tableCap : 1 ≤ tableCap HP :=
   le_max_of_le_right (le_max_of_le_right (by norm_num))
 
 omit [Fact P.Prime] in
-/-- The entry functions of the kinds are row functions. -/
+/-- The entry functions of the kinds are row functions, with a cap `T` bounded uniformly. -/
 theorem exists_taskFn_rowFunction (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP) :
-    ∃ e T R₀ L : ℝ, RowFunction (taskFn p τ) e HP.η₂ HP.η T R₀ L ∧ R₀ ^ 4 ≤ tableCap HP := by
+    ∃ e T R₀ L : ℝ, RowFunction (taskFn p τ) e HP.η₂ HP.η T R₀ L ∧ R₀ ^ 4 ≤ tableCap HP ∧
+      T ≤ max HP.toHierarchyParams.atomCap (max (entryCap HP) 16) := by
   obtain ⟨L₁, hL₁⟩ := exists_prep_rowFunction HP
   obtain ⟨L₂, hL₂⟩ := exists_score_rowFunction HP
   obtain ⟨L₃, hL₃⟩ := exists_rowFunction HP hζ
   obtain ⟨L₄, hL₄, hL₅⟩ := exists_bin_rowFunction HP hζ τ.stage
   have hcap2 : (2 : ℝ) ^ 4 ≤ tableCap HP :=
     le_max_of_le_right (le_max_of_le_right (by norm_num))
+  have hatom : HP.toHierarchyParams.atomCap ≤
+      max HP.toHierarchyParams.atomCap (max (entryCap HP) 16) := le_max_left _ _
+  have hbin : max (entryCap HP) 16 ≤ max HP.toHierarchyParams.atomCap (max (entryCap HP) 16) :=
+    le_max_right _ _
+  have hθ : HP.θ ≤ max HP.toHierarchyParams.atomCap (max (entryCap HP) 16) :=
+    HP.θ_lt_θ₂.le.trans ((le_max_right _ _).trans (HP.toHierarchyParams.atomCap_gt.le.trans hatom))
   obtain ⟨F, l, κ, b⟩ := τ
   cases κ with
   | bin =>
     cases b with
-    | true => exact ⟨_, _, _, _, hL₁, hcap2⟩
-    | false => exact ⟨_, _, _, _, hL₅ F.a, le_max_left _ _⟩
+    | true => exact ⟨_, _, _, _, hL₁, hcap2, hθ⟩
+    | false => exact ⟨_, _, _, _, hL₅ F.a, le_max_left _ _, hbin⟩
   | copyBin j =>
     cases b with
-    | true => exact ⟨_, _, _, _, hL₁, hcap2⟩
-    | false => exact ⟨_, _, _, _, hL₄ l F.a j (Nat.le_add_left _ _), le_max_left _ _⟩
+    | true => exact ⟨_, _, _, _, hL₁, hcap2, hθ⟩
+    | false => exact ⟨_, _, _, _, hL₄ l F.a j (Nat.le_add_left _ _), le_max_left _ _, hbin⟩
   | pilotCorr i =>
     cases b with
-    | true => exact ⟨_, _, _, _, hL₁, hcap2⟩
-    | false => exact ⟨_, _, _, _, hL₃, le_max_of_le_right (le_max_left _ _)⟩
+    | true => exact ⟨_, _, _, _, hL₁, hcap2, hθ⟩
+    | false => exact ⟨_, _, _, _, hL₃, le_max_of_le_right (le_max_left _ _), hatom⟩
   | corr i =>
     cases b with
-    | true => exact ⟨_, _, _, _, hL₁, hcap2⟩
-    | false => exact ⟨_, _, _, _, hL₃, le_max_of_le_right (le_max_left _ _)⟩
-  | score i => exact ⟨_, _, _, _, hL₂, hcap2⟩
+    | true => exact ⟨_, _, _, _, hL₁, hcap2, hθ⟩
+    | false => exact ⟨_, _, _, _, hL₃, le_max_of_le_right (le_max_left _ _), hatom⟩
+  | score i => exact ⟨_, _, _, _, hL₂, hcap2, hθ⟩
 
 omit [Fact P.Prime] in
 /-- A nonzero value of a narrow task has a full auxiliary score. -/
@@ -239,7 +246,7 @@ open Classical in
 private theorem maskedRow_mem (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : RowTask P HP)
     (st : State (ZMod P)) (σ : Environment P 3) (y : ZMod P) :
     τ.maskedRow (taskFn p τ) st σ y ∈ Set.Icc 0 (tableCap HP) := by
-  obtain ⟨e, T, R₀, L, hH, hR⟩ := exists_taskFn_rowFunction p hζ τ
+  obtain ⟨e, T, R₀, L, hH, hR, -⟩ := exists_taskFn_rowFunction p hζ τ
   unfold RowTask.maskedRow
   split_ifs
   · exact ⟨le_rfl, zero_le_one.trans one_le_tableCap⟩
