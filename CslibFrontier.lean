@@ -9246,6 +9246,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Batch
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Invariant
 public import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Simulator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
 public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianProjection
 public import CslibFrontier.GameTheory.LoadBalancing.PureNash
