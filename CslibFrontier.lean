@@ -9429,6 +9429,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.Reachability
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Routed
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Expected
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt1Mid
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Parameters
 public import CslibFrontier.Crypto.Protocols.ThresholdPRF.Security
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsAllocWrite
@@ -10534,6 +10535,7 @@ public import CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp
 public import CslibFrontier.Algorithms.LinearAlgebra.MinimumOrderCertificate
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Exec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt1Chal2
 public import CslibFrontier.Computability.Complexity.Problems.Knapsack.Unary
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.QueryHit
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
