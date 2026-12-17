@@ -160,10 +160,7 @@ theorem HasPorts.exists_common {ι κ : Type*} {X : ι → Type*} {Y : κ → Ty
   let := NeZero.of_pos hm
   obtain ⟨G, hG⟩ := hD m hm
   obtain ⟨H, hH⟩ := hE m hm
-  refine ⟨G.union H, fun i f => ?_, fun j f => ?_⟩
-  · exact ((G.hasPoincareBound_union H hc).1 (hG i) f).trans
-      (mul_le_mul_of_nonneg_right (le_max_left a b) (expect_nonneg fun _ _ => sq_nonneg _))
-  · exact ((G.hasPoincareBound_union H hd).2 (hH j) f).trans
-      (mul_le_mul_of_nonneg_right (le_max_right a b) (expect_nonneg fun _ _ => sq_nonneg _))
+  exact ⟨G.union H, fun i => ((G.hasPoincareBound_union H hc).1 (hG i)).mono (le_max_left a b),
+    fun j => ((G.hasPoincareBound_union H hd).2 (hH j)).mono (le_max_right a b)⟩
 
 end Cslib.RotationMap

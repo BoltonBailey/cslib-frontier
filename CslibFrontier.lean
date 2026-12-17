@@ -4327,6 +4327,7 @@ public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMind
 public import CslibFrontier.Logics.FirstOrder.Ordered.Addition
 public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.Concrete
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
+public import CslibFrontier.Probability.LampChart.PowerPorts
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshRigidity
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Ports

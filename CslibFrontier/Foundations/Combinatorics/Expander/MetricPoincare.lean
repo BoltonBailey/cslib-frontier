@@ -68,6 +68,12 @@ namespace RotationMap
   ∀ f : V → X, (𝔼 i, 𝔼 j, dist (f i) (f j) ^ 2) ≤
     b * 𝔼 p : V × D, dist (f p.1) (f (G.rot p).1) ^ 2
 
+/-- A Poincaré bound persists when its constant is raised. -/
+theorem HasPoincareBound.mono {V D : Type*} [Fintype V] [Fintype D] {G : RotationMap V D}
+    {X : Type*} [PseudoMetricSpace X] {b b' : ℝ} (h : G.HasPoincareBound X b) (hb : b ≤ b') :
+    G.HasPoincareBound X b' := fun f =>
+  (h f).trans (mul_le_mul_of_nonneg_right hb (expect_nonneg fun _ _ => sq_nonneg _))
+
 private lemma sq_sub_le_abs_sq_sub {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
     (a - b) ^ 2 ≤ |a ^ 2 - b ^ 2| := by
   rw [sq_sub_sq, abs_mul, abs_of_nonneg (add_nonneg ha hb), ← sq_abs, sq]

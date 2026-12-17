@@ -131,9 +131,14 @@ omit [Nonempty A] [Nonempty Dg] in
 /-- Each normalized arc multiplicity is nonnegative. -/
 theorem energyW_nonneg (a b : A) : 0 ≤ energyW G a b := by unfold energyW; positivity
 
+omit [Nonempty A] [Nonempty Dg] in
 /-- **The weighted sum is the mean over arcs.** -/
 theorem sum_energyW_mul (F : A → A → ℝ) :
     ∑ a, ∑ b, energyW G a b * F a b = 𝔼 a, 𝔼 d, F a (G.neighbor a d) := by
+  rcases isEmpty_or_nonempty A with _ | _
+  · simp
+  rcases isEmpty_or_nonempty Dg with _ | _
+  · simp [energyW]
   have hn : (0 : ℝ) < Fintype.card A := by exact_mod_cast Fintype.card_pos
   have hd : (0 : ℝ) < Fintype.card Dg := by exact_mod_cast Fintype.card_pos
   rw [Finset.expect_eq_sum_div_card, Finset.card_univ, Finset.sum_div]
@@ -210,15 +215,14 @@ namespace Cslib.RotationOrbit
 variable {p : ℕ} [NeZero p] {A : Type} [Fintype A] [DecidableEq A] [Nonempty A]
   {Dg : Type} [Fintype Dg] [Nonempty Dg] (G : RotationMap A Dg) {Y : Type*} [MetricSpace Y]
 
-omit [NeZero p] [Nonempty A] in
+omit [NeZero p] [Nonempty A] [Nonempty Dg] in
 /-- The `G`-energy of a profile at a background is its mean squared arc length. -/
 private theorem profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) (x : Fin p → A) :
     CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) =
       𝔼 a, 𝔼 d, dist (f (Function.update x i a)) (f (Function.update x i (G.neighbor a d))) ^ 2 :=
-  let _ : Nonempty A := ⟨x i⟩
   sum_energyW_mul G _
 
-omit [NeZero p] in
+omit [NeZero p] [Nonempty Dg] in
 /-- **The mean `G`-energy of the profiles of a coordinate is its coordinate energy.** -/
 private theorem expect_profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) :
     𝔼 x, CAT0.GridLaw.profEnergy (energyW G) (CAT0.GridLaw.prof f i x) = coordEnergy G f i := by
@@ -228,7 +232,7 @@ private theorem expect_profEnergy_prof (f : (Fin p → A) → Y) (i : Fin p) :
     (f (Function.update z i (G.neighbor (z i) d))) ^ 2) i]
   simp only [Function.update_self, Function.update_idem]
 
-omit [NeZero p] in
+omit [NeZero p] [Nonempty Dg] in
 /-- The mean profile energy of a single placement is the mean coordinate energy. -/
 theorem profE_energy_single {M : CAT0.HadamardClass} {Y : Type} [MetricSpace Y]
     (hY : M.Mem Y) (f : (Fin p → A) → Y) :
