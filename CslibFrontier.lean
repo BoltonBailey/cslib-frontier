@@ -7671,6 +7671,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBo
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Basic
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkLoop
+public import CslibFrontier.DataStructure.Dictionary.CuckooHashing.StashZero
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Sampled
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedLabel
@@ -11500,6 +11501,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomSh
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteStepRealize
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.DirectSum
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
+public import CslibFrontier.Crypto.Protocols.CircuitPSI.Hybrid
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Outer
 public import CslibFrontier.Computability.TreeEval.Ary.IncrementalAddEval

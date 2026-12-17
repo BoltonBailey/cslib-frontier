@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.UniformRelabel
@@ -37,6 +38,8 @@ and two distinct coordinates `r₀ ≠ r₁` agree with probability `(Fintype.ca
   `Cslib.Probability.prob_not_injective_uniform_le`).
 * `Cslib.Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_pos`: strict positivity of
   the collision event whenever `2 ≤ |ι|`.
+* `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le`: union bound for a
+  uniform random function hitting a per-coordinate target list.
 -/
 
 public section
@@ -130,5 +133,28 @@ theorem toOuterMeasure_not_injective_uniformOfFintype_pos (ι α : Type*) [Finty
   refine hpos.trans_le ?_
   rw [← PMF.toOuterMeasure_apply_singleton]
   exact (PMF.uniformOfFintype _).toOuterMeasure.mono (Set.singleton_subset_iff.mpr hmem)
+
+/-- Union bound for a uniformly random function `f : ι → α` hitting a per-coordinate target list
+`targets i`: the probability that `∃ i, f i ∈ targets i` is at most
+`(∑ i : ι, (targets i).length) / |α|`. -/
+theorem toOuterMeasure_uniformOfFintype_pi_exists_mem_le {ι α : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] (targets : ι → List α) :
+    (PMF.uniformOfFintype (ι → α)).toOuterMeasure {f | ∃ i : ι, f i ∈ targets i} ≤
+      (∑ i : ι, ((targets i).length : ℝ≥0∞)) / Fintype.card α := by
+  classical
+  let μ := PMF.uniformOfFintype (ι → α)
+  let B : ι → Set (ι → α) := fun i => {f | f i ∈ targets i}
+  have hsub : {f : ι → α | ∃ i : ι, f i ∈ targets i} ⊆ ⋃ i ∈ Finset.univ, B i :=
+    fun _ ⟨i, hi⟩ => Set.mem_biUnion (Finset.mem_univ i) hi
+  refine (μ.toOuterMeasure.mono hsub).trans
+    ((MeasureTheory.measure_biUnion_finset_le (μ := μ.toOuterMeasure) Finset.univ B).trans ?_)
+  have hterm : ∀ i : ι,
+      μ.toOuterMeasure (B i) ≤ ((targets i).length : ℝ≥0∞) / Fintype.card α := fun i => by
+    rw [show B i = (fun f : ι → α => f i) ⁻¹' {a | a ∈ targets i} from rfl,
+      ← PMF.toOuterMeasure_map_apply, PMF.uniformOfFintype_pi_map_eval]
+    simpa only [one_div, ← div_eq_mul_inv] using
+      toOuterMeasure_uniformOfFintype_mem_list_le (targets i)
+  rw [div_eq_mul_inv, Finset.sum_mul]
+  exact Finset.sum_le_sum fun i _ => by rw [← div_eq_mul_inv]; exact hterm i
 
 end Cslib.Probability.PMF

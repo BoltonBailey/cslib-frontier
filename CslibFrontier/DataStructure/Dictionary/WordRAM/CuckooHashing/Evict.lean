@@ -841,20 +841,6 @@ private theorem probeCheckOccupiedCode_execWithin {w base c_exp n_max U : ℕ}
     wram_exec * [hks_eq, hku, Fin.val_inj, Nat.add_sub_cancel] <;>
     exact ⟨by regs_frame, by wram_simp [hku], by wram_simp [hku], by mem_frame⟩
 
-/-- Every entry in `tbl` comes from `ks` at its recorded index `e.idx`. -/
-@[expose]
-def TableIdxValid {U m : ℕ} (ks : List (Fin U)) (tbl : PureTable U m) : Prop :=
-  ∀ e : SlotEntry U, EntryIn tbl e → e.idx < ks.length ∧ ks[e.idx]? = some e.key
-
-theorem pureReplay_tableIdxValid {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
-    {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
-    (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) :
-    TableIdxValid ks tbl := by
-  obtain ⟨_, hent⟩ := pureReplay_spec hnodup hrep
-  intro e he
-  rw [hent, List.mem_zipIdx_iff_getElem?] at he
-  exact ⟨(List.getElem?_eq_some_iff.mp he).1, he⟩
-
 private theorem probeTableSlotCode_execWithin (second : Bool) {w base c_exp n_max U : ℕ}
     {θ : Seed c_exp n_max U (tableBits n_max)} {ks : List (Fin U)}
     {tbl : PureTable U (2 ^ tableBits n_max)} {u : Fin U} {x : Data 19}
@@ -1117,7 +1103,7 @@ private theorem slotUpdate_valid {U m : ℕ} {ks : List (Fin U)}
   · rw [Function.update_of_ne hbb₀] at hb
     exact horig b hb
 
-private theorem TableIdxValid.putSide (second : Bool) {U m : ℕ}
+private theorem tableIdxValid_putSide (second : Bool) {U m : ℕ}
     {h₁ h₂ : Fin U → Fin m} {ks : List (Fin U)} {tbl : PureTable U m} {e : SlotEntry U}
     (htiv : TableIdxValid ks tbl) (he : e.idx < ks.length ∧ ks[e.idx]? = some e.key) :
     TableIdxValid ks (cond second (putT2 h₂ tbl e).1 (putT1 h₁ tbl e).1) := by
@@ -1250,7 +1236,7 @@ private theorem putTableSlotCode_execWithin (second : Bool) {w base c_exp n_max 
   have hres_fst : res.1 = cond second (putT2 (evalHash2 θ) tbl e).1
       (putT1 (evalHash1 θ) tbl e).1 := by cases second <;> rfl
   have hres_snd : res.2 = slotFn b₀ := by cases second <;> rfl
-  have htiv_res : TableIdxValid ks res.1 := hres_fst ▸ htiv.putSide second he
+  have htiv_res : TableIdxValid ks res.1 := hres_fst ▸ tableIdxValid_putSide second htiv he
   unfold putTableSlotCode putTableSlotSteps putSlotSwapCode putDisplacedBranchCode
     storeHeaderConstCode storeHeaderCode loadHeaderCode
   wram_exec *

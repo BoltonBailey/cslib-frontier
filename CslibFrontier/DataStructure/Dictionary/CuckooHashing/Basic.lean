@@ -498,6 +498,20 @@ theorem pureReplay_spec {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ
     (fun u _ => not_hasKey_empty u) hrep
   exact ⟨hwp, fun d => by simp [hent d]⟩
 
+/-- Every entry in `tbl` comes from `ks` at its recorded index `e.idx`. -/
+@[expose]
+def TableIdxValid {U m : ℕ} (ks : List (Fin U)) (tbl : PureTable U m) : Prop :=
+  ∀ e : SlotEntry U, EntryIn tbl e → e.idx < ks.length ∧ ks[e.idx]? = some e.key
+
+theorem pureReplay_tableIdxValid {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
+    {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
+    (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) :
+    TableIdxValid ks tbl := by
+  obtain ⟨_, hent⟩ := pureReplay_spec hnodup hrep
+  intro e he
+  rw [hent, List.mem_zipIdx_iff_getElem?] at he
+  exact ⟨(List.getElem?_eq_some_iff.mp he).1, he⟩
+
 theorem pureReplay_hasKey_iff {U m : ℕ} {h₁ h₂ : Fin U → Fin m} {maxLoop : ℕ}
     {ks : List (Fin U)} {tbl : PureTable U m} (hnodup : ks.Nodup)
     (hrep : pureReplay h₁ h₂ maxLoop ks = some tbl) (u : Fin U) :
