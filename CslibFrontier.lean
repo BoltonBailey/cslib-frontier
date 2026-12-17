@@ -7298,6 +7298,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.SparseNegationFusion
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Bot
 public import CslibFrontier.Computability.Circuit.Rational.Eval
 public import CslibFrontier.Foundations.BooleanAnalysis.LongCode
+public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
 public import CslibFrontier.Computability.QueryComplexity.ApproximateDegree.DualComposition
 public import CslibFrontier.Foundations.Data.Code.FlipDecoding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.QueryTransfer

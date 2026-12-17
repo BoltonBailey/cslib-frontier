@@ -8,10 +8,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
+import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
@@ -369,6 +370,18 @@ example (A : ExecAdversary 1 Unit Bool Unit Unit Bool Bool) (C : Finset (Fin 1))
 
 example (a : ℕ) : Ambient.simBound Empty 0 a = a ∧ Ambient.simBound Unit 0 a = a * 2 + 1 := by
   simp [Ambient.simBound]
+
+-- The port preserves both the independent coin's zero-error realization and the
+-- impossibility of simulating two network calls with a one-call budget at κ = 0.
+example : GEmulatesWithin Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
+    Polynomial.X (fun _ _ _ => 0) :=
+  (Ambient.gEmulatesWithin_empty_iff _ _ _ _).mpr localCoinProto_realizesWithin_indepCoinFunc
+
+example : ¬ GEmulatesWithin Ambient.emptySetup (netThreshProto 1) (netThreshProto 2)
+    Polynomial.X (fun _ _ _ => 0) := by
+  intro h
+  exact not_emulatesWithin_netThreshProto (B_src := 1) (B_tgt := 2) (g := Polynomial.X)
+    (ε := fun _ _ _ => 0) 0 (by simp) (by simp) ((Ambient.gEmulatesWithin_empty_iff _ _ _ _).mp h)
 
 end SharedCounter
 
