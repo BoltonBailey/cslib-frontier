@@ -87,7 +87,7 @@ If the circuit-size threshold `s₂` and inverse-error parameter `k` are subexpo
 polynomial-size formulas for `SuccinctMCSP` yield approximate-MCSP separating formulas of leaf
 size at most `2 ^ (n + n / d)` for every positive integer `d` and all sufficiently large `n`. -/
 theorem eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     (hmem : SuccinctMCSP ∈ FormulaPolyOn SuccinctMCSP.enc) (d : ℕ) (hd : 0 < d) :
     ∀ᶠ n in atTop, ∃ F : Formula signature (2 ^ n),
@@ -106,7 +106,7 @@ theorem eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
     Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) c)
   filter_upwards [hsubexp.eventually_le_two_pow_div d hd] with n hn
   obtain ⟨F, hF, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn hs hk hmono hc n
+    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn (k := k) hs hmono hc n
   refine ⟨F, hF.trans ?_, hyes, hno⟩
   calc
     (2 ^ n + 1) * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c)
@@ -125,7 +125,7 @@ For subexponential circuit-size and inverse-error parameters, a formula lower bo
 `2 ^ (n + n / d)` at arbitrarily large lengths, for some positive `d`, implies that
 `SuccinctMCSP` has no polynomial-size De Morgan formulas under its existing encoding. -/
 theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_subexp_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     {d : ℕ} (hd : 0 < d)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -138,7 +138,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_subexp_hard
   intro hmem
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
-      hs hk hs₂_subexp hk_subexp hmem d hd)
+      hs hs₂_subexp hk_subexp hmem d hd)
   obtain ⟨n, hn, hhardn⟩ := hhard N
   obtain ⟨F, hF, hyes, hno⟩ := hN n hn
   exact (hhardn F hyes hno).not_ge hF
@@ -148,7 +148,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_subexp_hard
 The subexponential-parameter approximate-MCSP lower bound rules out containment of NP in
 polynomial-size De Morgan formulas, with `SuccinctMCSP` supplying the NP witness. -/
 theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_subexp_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     {d : ℕ} (hd : 0 < d)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -159,7 +159,7 @@ theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_subexp_hard
       2 ^ (n + n / d) < F.leafSize) :
     ¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc) :=
   fun hsub => not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_subexp_hard
-    hs hk hs₂_subexp hk_subexp hd hhard (hsub SuccinctMCSP.mem_NP)
+    hs hs₂_subexp hk_subexp hd hhard (hsub SuccinctMCSP.mem_NP)
 
 /-- **Real-exponent forward form of Oliveira–Santhanam Theorem 17(iii)**
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15].
@@ -167,7 +167,7 @@ Under subexponential circuit-size and inverse-error parameters, polynomial-size 
 `SuccinctMCSP` give approximate-MCSP separators of leaf size at most `N ^ (1 + ε)` eventually,
 for every real `ε > 0`, where `N = 2 ^ n`. -/
 theorem eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyOn
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     (hmem : SuccinctMCSP ∈ FormulaPolyOn SuccinctMCSP.enc) {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n in atTop, ∃ F : Formula signature (2 ^ n),
@@ -178,7 +178,7 @@ theorem eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyO
         F.eval interpretation T = false) := by
   obtain ⟨d, hd⟩ := exists_nat_one_div_lt hε
   filter_upwards [eventually_exists_formula_separating_approxMCSP_of_mem_FormulaPolyOn
-    hs hk hs₂_subexp hk_subexp hmem (d + 1) (Nat.succ_pos d)] with n hn
+    hs hs₂_subexp hk_subexp hmem (d + 1) (Nat.succ_pos d)] with n hn
   obtain ⟨F, hF, hyes, hno⟩ := hn
   have hdiv : ((n / (d + 1) : ℕ) : ℝ) ≤ (n : ℝ) * ε := by
     refine Nat.cast_div_le.trans ?_
@@ -204,7 +204,7 @@ For subexponential circuit-size and inverse-error parameters, approximate-MCSP f
 bounds exceeding `N ^ (1 + ε)` at arbitrarily large lengths, with a fixed real `ε > 0`, imply
 that `SuccinctMCSP` has no polynomial-size De Morgan formulas. -/
 theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_rpow_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -217,7 +217,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_rpow_hard
   intro hmem
   obtain ⟨N, hN⟩ := eventually_atTop.mp
     (eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyOn
-      hs hk hs₂_subexp hk_subexp hmem hε)
+      hs hs₂_subexp hk_subexp hmem hε)
   obtain ⟨n, hn, hhardn⟩ := hhard N
   obtain ⟨F, hF, hyes, hno⟩ := hN n hn
   exact (hhardn F hyes hno).not_ge hF
@@ -226,7 +226,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_rpow_hard
 `NP ⊄ Formula[poly]`**, with real `ε > 0`
 [OliveiraSanthanam2018, Section 3.1, Theorem 17(iii), p. 15]. -/
 theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_rpow_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_subexp : SubexponentiallyBounded s₂) (hk_subexp : SubexponentiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -237,6 +237,6 @@ theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_rpow_hard
       ((2 ^ n : ℕ) : ℝ) ^ (1 + ε) < (F.leafSize : ℝ)) :
     ¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc) :=
   fun hsub => not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_rpow_hard
-    hs hk hs₂_subexp hk_subexp hε hhard (hsub SuccinctMCSP.mem_NP)
+    hs hs₂_subexp hk_subexp hε hhard (hsub SuccinctMCSP.mem_NP)
 
 end Cslib.Circuits.Boolean

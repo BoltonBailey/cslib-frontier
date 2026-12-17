@@ -87,12 +87,12 @@ theorem eval_query_succinctWord_eq_true_iff (n : ℕ) (S : Finset (BitString n))
 open Classical in
 /-- **The Oliveira–Santhanam construction is local, at one input length**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Appendix A.2, Proposition 63, \[OS18\] bullet,
-p. 52]. If `1 ≤ k n` and `s₁ n ≤ s₂ n`, some oracle formula on `2 ^ n` inputs with at most
+p. 52]. If `s₁ n ≤ s₂ n`, some oracle formula on `2 ^ n` inputs with at most
 `2 ^ n` oracle gates, each of fan-in at most `approxMCSPQueryEncLength n (s₂ n) (k n)`, at most
 one oracle gate on any path, and at most `2 ^ n` times that fan-in leaves, accepts
 `GapMCSP.yesSet s₁` and rejects `ApproxMCSP.noSet s₂ k` under `succinctMCSPOracle`. -/
 theorem exists_oracleFormula_separating_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n : ℕ}
-    (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n) :
+    (hs : s₁ n ≤ s₂ n) :
     ∃ E : OracleFormula (2 ^ n),
       E.leafSize ≤ 2 ^ n * approxMCSPQueryEncLength n (s₂ n) (k n) ∧
       E.queryCount ≤ 2 ^ n ∧
@@ -102,7 +102,7 @@ theorem exists_oracleFormula_separating_approxMCSP {s₁ s₂ k : ℕ → ℕ} {
         E.eval (oracleInterpretation succinctMCSPOracle) T = true) ∧
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         E.eval (oracleInterpretation succinctMCSPOracle) T = false) := by
-  obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) hk hs
+  obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) (k := k) hs
     (card_computableFunctions_le_two_pow n (s₂ n))
   set ℓ := approxMCSPQueryEncLength n (s₂ n) (k n)
   let w (j : Fin (2 ^ n)) : List (Formula signature (2 ^ n)) :=
@@ -139,7 +139,7 @@ theorem exists_oracleFormula_separating_approxMCSP {s₁ s₂ k : ℕ → ℕ} {
 p. 52]. With `n = Nat.log 2 m` at input length `m`, approximate MCSP is in
 `[m, ℓ, 1]–Formula[m · ℓ]` for the fan-in `ℓ = approxMCSPQueryEncLength n (s₂ n) (k n)`.
 Input lengths that are not powers of two have no yes- or no-instances. -/
-theorem localFormulaClass_approxMCSP {s₁ s₂ k : ℕ → ℕ} (hk : ∀ n, 1 ≤ k n)
+theorem localFormulaClass_approxMCSP {s₁ s₂ k : ℕ → ℕ}
     (hs : ∀ n, s₁ n ≤ s₂ n) :
     LocalFormulaClass (fun m => m)
       (fun m => approxMCSPQueryEncLength (Nat.log 2 m) (s₂ (Nat.log 2 m)) (k (Nat.log 2 m)))
@@ -150,7 +150,7 @@ theorem localFormulaClass_approxMCSP {s₁ s₂ k : ℕ → ℕ} (hk : ∀ n, 1 
     (fun _ ⟨n, h, _⟩ => ⟨n, h⟩) (fun _ ⟨n, h, _⟩ => ⟨n, h⟩)
     (fun _ _ => ⟨OracleFormula.tt, by simp [formulaModel]⟩) fun n => ?_
   obtain ⟨E, hS, hq, hℓ, ha, hyes, hno⟩ :=
-    exists_oracleFormula_separating_approxMCSP (s₁ := s₁) (hk n) (hs n)
+    exists_oracleFormula_separating_approxMCSP (s₁ := s₁) (k := k) (hs n)
   simp only [Nat.log_pow Nat.one_lt_two]
   exact ⟨E, hS, hq, hℓ, ha, hyes, hno⟩
 
@@ -191,10 +191,10 @@ def noSetReal (s : ℕ → ℕ) (δ : ℕ → ℝ) : Language Bool :=
 theorem noSetReal_le_noSet {s : ℕ → ℕ} {δ : ℕ → ℝ} (hδ : ∀ n, 0 < δ n) :
     noSetReal s δ ≤ noSet s fun n => ⌈1 / δ n⌉₊ := by
   rintro w ⟨n, h, hf⟩
-  refine ⟨n, h, fun g hg => ?_⟩
+  have hk1 : 1 ≤ ⌈1 / δ n⌉₊ := Nat.ceil_pos.mpr (by have := hδ n; positivity)
+  refine ⟨n, h, hk1, fun g hg => ?_⟩
   have hlt := hf g hg
   generalize (Finset.univ.filter fun x => g x = _).card = a at hlt ⊢
-  have hk1 : 1 ≤ ⌈1 / δ n⌉₊ := Nat.ceil_pos.mpr (by have := hδ n; positivity)
   have hkδ : 1 ≤ (⌈1 / δ n⌉₊ : ℝ) * δ n := (div_le_iff₀ (hδ n)).mp (Nat.le_ceil _)
   have hreal : (⌈1 / δ n⌉₊ : ℝ) * a ≤ ((⌈1 / δ n⌉₊ : ℝ) - 1) * 2 ^ n :=
     (mul_le_mul_of_nonneg_left hlt.le (Nat.cast_nonneg _)).trans <| by
@@ -221,7 +221,7 @@ theorem localFormulaClass_approxMCSP_real {s : ℕ → ℕ} {δ : ℕ → ℝ} (
         approxMCSPQueryEncLength (Nat.log 2 m) (s (Nat.log 2 m)) ⌈1 / δ (Nat.log 2 m)⌉₊)
       (GapMCSP.yesSet s) (ApproxMCSP.noSetReal s δ) :=
   (localFormulaClass_approxMCSP (s₁ := s) (s₂ := s) (k := fun n => ⌈1 / δ n⌉₊)
-    (fun n => Nat.ceil_pos.mpr (by have := hδ n; positivity)) fun _ => le_rfl).anti le_rfl
+    fun _ => le_rfl).anti le_rfl
     (ApproxMCSP.noSetReal_le_noSet hδ)
 
 /-- **Proposition 63, \[OS18\] bullet, with explicit polynomials**

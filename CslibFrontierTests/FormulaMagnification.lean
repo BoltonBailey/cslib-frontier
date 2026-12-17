@@ -71,13 +71,19 @@ private theorem card_computableFunctions_one_zero_le :
     Set.mem_singleton_iff.mpr (eq_proj_of_mem_computableFunctions_zero hg)
   exact (Set.ncard_le_ncard hsub (Set.finite_singleton _)).trans (by simp)
 
+-- Clearing the denominator at zero would make even an exact match a no-instance.
+example {s : ℕ → ℕ} {n : ℕ} (T : BitString (2 ^ n)) :
+    List.ofFn T ∉ ApproxMCSP.noSet s (fun _ => 0) := by
+  rw [ApproxMCSP.ofFn_mem_noSet_iff]
+  simp
+
 -- Concrete check of `ApproxMCSP.noSet`: the 1-input constant `true` truth table `![true, true]`
 -- belongs to `ApproxMCSP.noSet (fun _ => 0) (fun _ => 2)` because the sole 0-gate function
 -- `x ↦ x 0` agrees with `true` on only 1 of the 2 inputs (`2 * 1 ≤ (2 - 1) * 2 ^ 1`).
 private theorem const_true_mem_approxMCSP_noSet :
     List.ofFn (![true, true] : BitString (2 ^ 1)) ∈
       ApproxMCSP.noSet (fun _ => 0) (fun _ => 2) := by
-  refine (ApproxMCSP.ofFn_mem_noSet_iff (n := 1)).mpr ?_
+  refine (ApproxMCSP.ofFn_mem_noSet_iff (n := 1)).mpr ⟨by decide, ?_⟩
   intro g hg
   rw [eq_proj_of_mem_computableFunctions_zero hg]
   decide
@@ -99,7 +105,7 @@ example :
   obtain ⟨F, hleaf, hyes, hno⟩ :=
     exists_formula_separating_approxMCSP_of_succinctMCSP
       (s₁ := fun _ => 0) (s₂ := fun _ => 0) (k := fun _ => 2) (n := 1) (M := 1) (L := L)
-      (by decide) (by decide) card_computableFunctions_one_zero_le
+      (by decide) card_computableFunctions_one_zero_le
       (fun m hm => Finset.le_sup (f := fun m =>
         formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
           (SuccinctMCSP.ofFunctionEncLength 1 m 0)))
@@ -219,8 +225,7 @@ example : LocalFormulaClass (fun m => m)
     (fun m => approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 2) (fun _ => 1)
     (fun m => m * approxMCSPQueryEncLength (Nat.log 2 m) (Nat.log 2 m) 2)
     (GapMCSP.yesSet id) (ApproxMCSP.noSet id fun _ => 2) :=
-  localFormulaClass_approxMCSP (s₁ := id) (s₂ := id) (k := fun _ => 2) (fun _ => by decide)
-    fun _ => le_rfl
+  localFormulaClass_approxMCSP (s₁ := id) (s₂ := id) (k := fun _ => 2) fun _ => le_rfl
 
 /-- The real-error form at `δ = 1 / 4` and `s = id`: fan-in `98 * (4 * (n + 1)) ^ 3`, where
 `n = log₂ m`. -/
@@ -295,7 +300,7 @@ example (hmem : SuccinctMCSP ∈ FormulaPolyOn SuccinctMCSP.enc) :
         List.ofFn T ∈ ApproxMCSP.noSet (fun n => 2 ^ Nat.sqrt n)
           (fun n => 2 ^ Nat.sqrt n) → F.eval interpretation T = false) :=
   eventually_exists_formula_separating_approxMCSP_rpow_of_mem_FormulaPolyOn
-    (fun _ => le_rfl) (fun _ => Nat.one_le_two_pow) sqrtRate_subexp sqrtRate_subexp
+    (fun _ => le_rfl) sqrtRate_subexp sqrtRate_subexp
     hmem (by norm_num)
 
 end CslibFrontierTests.FormulaMagnificationSubexponential
@@ -495,7 +500,7 @@ example :
   refine ⟨δ, hδ, fun L hag hsize => ?_⟩
   have h := eventually_exists_formula_separating_approxMCSP_of_isBigO
     (s₁ := fun _ => 1) (s₂ := fun n => n ^ 2 + 1) (k := fun n => n + 2)
-    (fun _ => by omega) (fun _ => by omega) hδ.le hquery hag hsize
+    (fun _ => by omega) hδ.le hquery hag hsize
     (ε := 1 / 2) (by norm_num)
   filter_upwards [h] with n ⟨F, hF, hyes, hno⟩
   refine ⟨F, ?_, hyes _ ?_, hno⟩

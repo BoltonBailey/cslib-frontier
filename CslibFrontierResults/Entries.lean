@@ -4798,7 +4798,8 @@ register_result "formula-magnification" where
     Cslib.Circuits.Boolean.not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
   ]
   scope := "Conditional. De Morgan formulas measured by leaf size; approximate (1, 1 - 1/k)-MCSP \
-    with s₁ <= s₂, integer k >= 1 and a non-strict agreement bound in the no-set. The \
+    with s₁ <= s₂ and a no-set requiring k >= 1 together with a non-strict agreement bound \
+    (so the no-set is empty when k = 0). The \
     hypothesis is that for every c some 2^n-bit slice has no separating formula of leaf size \
     (2^n + 1) c (n + 1)^c (polynomially bounded s₂ and k), or the query-length analogue for \
     general parameters. The conclusion is that NP for the succinct MCSP encoding is not \

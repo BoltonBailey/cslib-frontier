@@ -119,17 +119,22 @@ yes-instance fraction is at most `1/2`, modulo the formula encoding of three-val
 1. **Circuit-Size Thresholds (`s` vs. `s₁ ≤ s₂`)**: ECCC Lemma 16 and Theorem 17 use a single
    circuit-size threshold `s(n)` for both `Π^yes_N` and `Π^no_N`. Here we allow distinct yes/no
    thresholds `s₁ n ≤ s₂ n` (`s₁ = s₂ = s` recovers the source setting).
-2. **Error Parameter (`δ(n) ∈ [0, 1/2)` vs. `1 / k n` with `1 ≤ k n`)**: ECCC Lemma 16 takes a
+2. **Error Parameter (`δ(n) ∈ [0, 1/2)` vs. `1 / k n`)**: ECCC Lemma 16 takes a
    real-valued function `δ : ℕ → [0, 1/2)`. In the end-to-end theorems we parameterize the error
-   by an integer function `k : ℕ → ℕ` with `1 ≤ k n` corresponding to `δ(n) = 1 / k n` (and also
-   provide the real-parameter Stage 2 amplification `exists_seed_tuple_of_one_sided_error_real` and
-   `exists_formula_separating_gapMCSP_of_succinctMCSP_real` using `⌈1 / δ⌉₊`).
+   by an integer function `k : ℕ → ℕ` corresponding to `δ(n) = 1 / k n`.
+   Positivity is part of
+   `ApproxMCSP.noSet`, so its slice is empty when `k n = 0`; theorem-level positivity assumptions
+   are only needed by the standalone sampling bound. We also provide the real-parameter Stage 2
+   amplification `exists_seed_tuple_of_one_sided_error_real` and
+   `exists_formula_separating_gapMCSP_of_succinctMCSP_real` using `⌈1 / δ⌉₊`.
 3. **Strict vs. Non-Strict No-Instances**: In ECCC Definition 41 (Appendix A, p. 34), "`(1 - δ(n))`-
    approximates" means agreement on at least `(1 - δ(n)) ⋅ 2^n` inputs, so `Π^no_N` requires every
    circuit of size `≤ s(n)` to agree with `fn(y)` on strictly fewer than `(1 - δ(n)) ⋅ 2^n` inputs.
-   Here `ApproxMCSP.noSet s₂ k` requires `k n * card(Agree) ≤ (k n - 1) * 2 ^ n` (non-strict `≤`),
-   which contains the strict no-set, making the separation and contrapositive magnification
-   theorems at least as strong.
+   Here `ApproxMCSP.noSet s₂ k` requires `1 ≤ k n` and
+   `k n * card(Agree) ≤ (k n - 1) * 2 ^ n` (non-strict `≤`). Thus the slice is empty at
+   `k n = 0`;
+   for positive `k n` it contains the strict no-set, making the separation and contrapositive
+   magnification theorems at least as strong.
 4. **Target Representation (`Succinct-Π[s, t]` vs. `Finset` Samples in `SuccinctMCSP`)**: The proof
    of ECCC Lemma 16 (p. 14) reduces `Π[s, δ]` to `Succinct-Π[s, t]`, an explicit Succinct-MCSP
    encoding of `t(n) = 3 s(n) log s(n) / δ(n)` input-output samples (with possible repetition).
@@ -775,20 +780,20 @@ open MCSP Circuits.Boolean
 
 /-- The no-instances of approximate `(1, 1 - 1 / k)-MCSP[s]`
 [OliveiraSanthanam2018, Appendix A, Definition 41, p. 34]: the truth tables of `n`-input Boolean
-functions `f` such that every function `g` of circuit complexity at most `s n` agrees with `f` on at
+functions `f` with `1 ≤ k n` such that every `g` of circuit complexity at most `s n` agrees on at
 most a `(1 - 1 / k n)`-fraction of inputs
 (`k n * (Finset.univ.filter fun x => g x = f x).card ≤ (k n - 1) * 2 ^ n`). -/
 def noSet (s k : ℕ → ℕ) : Language Bool :=
   truthTableLanguage fun n =>
-    {f | ∀ g ∈ computableFunctions n (s n),
+    {f | 1 ≤ k n ∧ ∀ g ∈ computableFunctions n (s n),
       k n * (Finset.univ.filter fun x => g x = f x).card ≤ (k n - 1) * 2 ^ n}
 
-/-- A `2 ^ n`-bit truth table `T` belongs to `ApproxMCSP.noSet s k` if and only if every
-`g ∈ computableFunctions n (s n)` agrees with `(MCSP.truthTable n).symm T` on at most a
+/-- A `2 ^ n`-bit truth table `T` belongs to `ApproxMCSP.noSet s k` iff `1 ≤ k n` and
+every `g ∈ computableFunctions n (s n)` agrees with `(MCSP.truthTable n).symm T` on at most a
 `(1 - 1 / k n)`-fraction of inputs. -/
 @[simp] theorem ofFn_mem_noSet_iff {s k : ℕ → ℕ} {n : ℕ} {T : BitString (2 ^ n)} :
     List.ofFn T ∈ noSet s k ↔
-      ∀ g ∈ computableFunctions n (s n),
+      1 ≤ k n ∧ ∀ g ∈ computableFunctions n (s n),
         k n * (Finset.univ.filter fun x => g x = (truthTable n).symm T x).card ≤
           (k n - 1) * 2 ^ n :=
   ofFn_mem_truthTableLanguage
@@ -808,23 +813,15 @@ private theorem lt_complexity_of_forall_agree_le {n s k : ℕ} (hk : 1 ≤ k) {f
   have hle' : k ≤ k - 1 := Nat.le_of_mul_le_mul_right hcard (by positivity)
   omega
 
-/-- When `1 ≤ k n`, every approximate `(1, 1 - 1 / k)-MCSP[s]` no-instance on `2 ^ n` bits is also a
-worst-case `GapMCSP.noSet s` no-instance. -/
-theorem ofFn_mem_gapMCSP_noSet_of_mem_noSet {s k : ℕ → ℕ} {n : ℕ} (hk : 1 ≤ k n)
-    {T : BitString (2 ^ n)} (hT : List.ofFn T ∈ noSet s k) :
-    List.ofFn T ∈ GapMCSP.noSet s :=
-  GapMCSP.ofFn_mem_noSet_iff.mpr (lt_complexity_of_forall_agree_le hk (ofFn_mem_noSet_iff.mp hT))
+/-- Every approximate no-instance is a worst-case no-instance at the same size bound. -/
+theorem noSet_le_gapMCSP_noSet {s k : ℕ → ℕ} : noSet s k ≤ GapMCSP.noSet s :=
+  fun _ ⟨n, hn, hk, hf⟩ => ⟨n, hn, lt_complexity_of_forall_agree_le hk hf⟩
 
-/-- When `1 ≤ k n` for all `n`, `ApproxMCSP.noSet s k` is contained in `GapMCSP.noSet s`. -/
-theorem noSet_le_gapMCSP_noSet {s k : ℕ → ℕ} (hk : ∀ n, 1 ≤ k n) :
-    noSet s k ≤ GapMCSP.noSet s :=
-  fun _ ⟨n, hn, hf⟩ => ⟨n, hn, lt_complexity_of_forall_agree_le (hk n) hf⟩
-
-/-- When `s₁ n ≤ s₂ n` and `1 ≤ k n` for all `n`, no truth table is both a `GapMCSP.yesSet s₁`
+/-- When `s₁ n ≤ s₂ n` for all `n`, no truth table is both a `GapMCSP.yesSet s₁`
 yes-instance and an `ApproxMCSP.noSet s₂ k` no-instance. -/
-theorem disjoint_yesSet_noSet {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n) :
+theorem disjoint_yesSet_noSet {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) :
     Disjoint (GapMCSP.yesSet s₁) (noSet s₂ k) :=
-  (GapMCSP.disjoint_yesSet_noSet hs).mono_right (noSet_le_gapMCSP_noSet hk)
+  (GapMCSP.disjoint_yesSet_noSet hs).mono_right noSet_le_gapMCSP_noSet
 
 end ApproxMCSP
 
@@ -832,22 +829,22 @@ end ApproxMCSP
 [OliveiraSanthanam2018, Appendix A, Definition 41, p. 34]): the approximate MCSP promise problem
 whose yes-instances are truth tables of `n`-input Boolean functions with circuit complexity at most
 `s₁ n` and whose no-instances are truth tables of functions that disagree with every function of
-circuit complexity at most `s₂ n` on at least a `1 / k n`-fraction of inputs, when `s₁ n ≤ s₂ n`
-and `1 ≤ k n` for all `n`. -/
-def ApproxMCSP (s₁ s₂ k : ℕ → ℕ) (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n) :
+circuit complexity at most `s₂ n` on at least a `1 / k n`-fraction of inputs when `1 ≤ k n`.
+At lengths where `k n = 0`, the no-set is empty and the yes-set is unchanged. -/
+def ApproxMCSP (s₁ s₂ k : ℕ → ℕ) (hs : ∀ n, s₁ n ≤ s₂ n) :
     Complexity.PromiseProblem (List Bool) where
   yes := GapMCSP.yesSet s₁
   no := ApproxMCSP.noSet s₂ k
-  disjoint := ApproxMCSP.disjoint_yesSet_noSet hs hk
+  disjoint := ApproxMCSP.disjoint_yesSet_noSet hs
 
 namespace ApproxMCSP
 
 variable {s₁ s₂ k : ℕ → ℕ}
-variable (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+variable (hs : ∀ n, s₁ n ≤ s₂ n)
 
-@[simp] theorem yes_eq : (ApproxMCSP s₁ s₂ k hs hk).yes = GapMCSP.yesSet s₁ := rfl
+@[simp] theorem yes_eq : (ApproxMCSP s₁ s₂ k hs).yes = GapMCSP.yesSet s₁ := rfl
 
-@[simp] theorem no_eq : (ApproxMCSP s₁ s₂ k hs hk).no = noSet s₂ k := rfl
+@[simp] theorem no_eq : (ApproxMCSP s₁ s₂ k hs).no = noSet s₂ k := rfl
 
 end ApproxMCSP
 
@@ -937,13 +934,13 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
 
 open Classical in
 /-- **Seed selection for the Oliveira–Santhanam reduction**
-[OliveiraSanthanam2018, Section 3.1, proof of Lemma 16, p. 14]. If `1 ≤ k n`, `s₁ n ≤ s₂ n` and
+[OliveiraSanthanam2018, Section 3.1, proof of Lemma 16, p. 14]. If `s₁ n ≤ s₂ n` and
 `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, there are `2 ^ n` tuples of `k n * (M + 2)` inputs
 such that the sampled `SuccinctMCSP` queries at threshold `s₂ n` all accept every truth table in
-`GapMCSP.yesSet s₁`, and some query rejects every truth table in `ApproxMCSP.noSet s₂ k`. For
+`GapMCSP.yesSet s₁`, and for each table in `ApproxMCSP.noSet s₂ k` some query rejects it. For
 `1 ≤ n` a coordinate projection is not a no-instance, so the union bound runs over fewer than
 `2 ^ (2 ^ n)` no-instances and `2 ^ n` tuples suffice; for `n = 0` there is only one tuple. -/
-theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 ≤ k n)
+theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ}
     (hs : s₁ n ≤ s₂ n) (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M) :
     ∃ ωs : Fin (2 ^ n) → Fin (k n * (M + 2)) → BitString n,
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ → ∀ j,
@@ -959,7 +956,8 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 
       ((MCSP.truthTable n).symm T) (Finset.univ.image ω) (s₂ n) ∉ SuccinctMCSP
   have hgood : ∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
       Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card := fun T hT =>
-    card_le_two_mul_filter_notMem_succinctMCSP hk hcard (ApproxMCSP.ofFn_mem_noSet_iff.mp hT)
+    let h := ApproxMCSP.ofFn_mem_noSet_iff.mp hT
+    card_le_two_mul_filter_notMem_succinctMCSP h.1 hcard h.2
   have hyes : ∀ (ωs : Fin (2 ^ n) → Fin q → BitString n) (T : BitString (2 ^ n)),
       List.ofFn T ∈ GapMCSP.yesSet s₁ → ∀ j,
         SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T)
@@ -979,7 +977,8 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ} (hk : 1 
   · -- A coordinate projection is not a no-instance, so there are fewer than `2 ^ (2 ^ n)`.
     have hproj : List.ofFn (MCSP.truthTable n fun x : BitString n => x ⟨0, hn⟩) ∉
         ApproxMCSP.noSet s₂ k := fun h => by
-      have h' := GapMCSP.ofFn_mem_noSet_iff.mp (ApproxMCSP.ofFn_mem_gapMCSP_noSet_of_mem_noSet hk h)
+      obtain ⟨hpos, hagree⟩ := ApproxMCSP.ofFn_mem_noSet_iff.mp h
+      have h' := ApproxMCSP.lt_complexity_of_forall_agree_le hpos hagree
       rw [Equiv.symm_apply_apply, complexity_single_proj] at h'
       exact Nat.not_lt_zero _ h'
     let noFinset : Finset (BitString (2 ^ n)) :=
@@ -1010,7 +1009,7 @@ most `(2 ^ n + 1) * B` separating `GapMCSP.yesSet s₁` from `ApproxMCSP.noSet s
 truth tables. -/
 theorem exists_formula_separating_approxMCSP_of_agrees
     {L : Language Bool} (hag : ∀ x, x ∈ SuccinctMCSP ↔ SuccinctMCSP.enc x ∈ L)
-    {s₁ s₂ k : ℕ → ℕ} {n M B : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
+    {s₁ s₂ k : ℕ → ℕ} {n M B : ℕ} (hs : s₁ n ≤ s₂ n)
     (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hB : ∀ m ≤ k n * (M + 2),
       formulaSize (L.slice (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) ≤ B) :
@@ -1021,7 +1020,7 @@ theorem exists_formula_separating_approxMCSP_of_agrees
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   classical
-  obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) hk hs hcard
+  obtain ⟨ωs, hyes, hno⟩ := exists_seeds_approxMCSP (s₁ := s₁) (k := k) hs hcard
   let qs : List (Finset (BitString n) × ℕ) :=
     List.ofFn fun j => (Finset.univ.image (ωs j), s₂ n)
   obtain ⟨F, hFeval, hFleaf⟩ := exists_formula_all_ofFunction_SuccinctMCSP_of_agrees hag n qs
@@ -1043,13 +1042,13 @@ theorem exists_formula_separating_approxMCSP_of_agrees
 
 /-- **End-to-end Oliveira–Santhanam formula construction for approximate `(1, 1 - 1 / k)-MCSP`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
-Suppose `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every
+Suppose `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every
 `(ofFunctionEncLength n m (s₂ n))`-bit slice of `SuccinctMCSP.enc '' SuccinctMCSP` with
 `m ≤ k n * (M + 2)` has De Morgan formula size at most `L`. Then there exists a De Morgan formula
 `F` on `2 ^ n` variables of leaf size at most `(2 ^ n + 1) * L` that separates
 `GapMCSP.yesSet s₁` from `ApproxMCSP.noSet s₂ k` on `2 ^ n`-bit truth tables. -/
 theorem exists_formula_separating_approxMCSP_of_succinctMCSP
-    {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
+    {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hs : s₁ n ≤ s₂ n)
     (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hL : ∀ m ≤ k n * (M + 2),
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
@@ -1060,18 +1059,18 @@ theorem exists_formula_separating_approxMCSP_of_succinctMCSP
         F.eval interpretation T = true) ∧
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) :=
-  exists_formula_separating_approxMCSP_of_agrees
-    (fun _ => SuccinctMCSP.enc.injective.mem_set_image.symm) hk hs hcard hL
+  exists_formula_separating_approxMCSP_of_agrees (k := k)
+    (fun _ => SuccinctMCSP.enc.injective.mem_set_image.symm) hs hcard hL
 
 /-- **Contrapositive end-to-end formula hardness magnification for approximate `(1, 1 - 1 / k)-MCSP`
 [OliveiraSanthanam2018, Section 3.1, Lemma 16, p. 14].**
-If `1 ≤ k n`, `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every De Morgan
+If `s₁ n ≤ s₂ n`, `(computableFunctions n (s₂ n)).ncard ≤ 2 ^ M`, and every De Morgan
 formula separating `GapMCSP.yesSet s₁` and `ApproxMCSP.noSet s₂ k` on `2 ^ n`-bit truth tables has
 leaf size strictly greater than `(2 ^ n + 1) * L`, then there exists `m ≤ k n * (M + 2)` such
 that the `(ofFunctionEncLength n m (s₂ n))`-bit slice of `SuccinctMCSP.enc '' SuccinctMCSP` has
 De Morgan formula size strictly greater than `L`. -/
 theorem exists_lt_formulaSize_succinctMCSP_of_approxMCSP
-    {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hk : 1 ≤ k n) (hs : s₁ n ≤ s₂ n)
+    {s₁ s₂ k : ℕ → ℕ} {n M L : ℕ} (hs : s₁ n ≤ s₂ n)
     (hcard : (computableFunctions n (s₂ n)).ncard ≤ 2 ^ M)
     (hged : ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
@@ -1084,7 +1083,7 @@ theorem exists_lt_formulaSize_succinctMCSP_of_approxMCSP
         (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) := by
   by_contra! hle
   obtain ⟨F, hFleaf, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_succinctMCSP hk hs hcard hle
+    exists_formula_separating_approxMCSP_of_succinctMCSP (k := k) hs hcard hle
   exact (hged F hyes hno).not_ge hFleaf
 
 /-- **Instantiated Oliveira–Santhanam formula construction for `ApproxMCSP`
@@ -1094,19 +1093,19 @@ slice has encoded length
 `SuccinctMCSP.ofFunctionEncLength n m (s₂ n) = 4 * n + 3 + m * (8 * n + 10) + s₂ n` with
 `m ≤ k n * (computableFunctionsLogBound n (s₂ n) + 2)`, i.e. `O(k n ⋅ n ⋅ s₂ n ⋅ log(n + s₂ n))`
 bits, matching the slice length `m(n) = Θ((n ⋅ s(n) ⋅ log s(n)) / δ(n))` of Lemma 16 for
-`δ(n) = 1 / k n`. -/
+`k n ≥ 1` and `δ(n) = 1 / k n`. -/
 theorem exists_formula_separating_approxMCSP_of_succinctMCSP_inst
-    {s₁ s₂ k : ℕ → ℕ} {n L : ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} {n L : ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hL : ∀ m ≤ k n * (computableFunctionsLogBound n (s₂ n) + 2),
       formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) ≤ L) :
     ∃ F : Formula signature (2 ^ n),
       F.leafSize ≤ (2 ^ n + 1) * L ∧
-      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs hk).yes →
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs).yes →
         F.eval interpretation T = true) ∧
-      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs hk).no →
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs).no →
         F.eval interpretation T = false) :=
-  exists_formula_separating_approxMCSP_of_succinctMCSP (hk n) (hs n)
+  exists_formula_separating_approxMCSP_of_succinctMCSP (k := k) (hs n)
     (card_computableFunctions_le_two_pow n (s₂ n)) hL
 
 /-- **Instantiated contrapositive formula hardness magnification for `ApproxMCSP`
@@ -1115,19 +1114,20 @@ theorem exists_formula_separating_approxMCSP_of_succinctMCSP_inst
 slice of `SuccinctMCSP.enc '' SuccinctMCSP` has encoded length
 `SuccinctMCSP.ofFunctionEncLength n m (s₂ n) = 4 * n + 3 + m * (8 * n + 10) + s₂ n` with
 `m ≤ k n * (computableFunctionsLogBound n (s₂ n) + 2)`, i.e. `O(k n ⋅ n ⋅ s₂ n ⋅ log(n + s₂ n))`
-bits, matching `m(n) = Θ((n ⋅ s(n) ⋅ log s(n)) / δ(n))` in Lemma 16 for `δ(n) = 1 / k n`. -/
+bits, matching `m(n) = Θ((n ⋅ s(n) ⋅ log s(n)) / δ(n))` in Lemma 16 for `k n ≥ 1` and
+`δ(n) = 1 / k n`. -/
 theorem exists_lt_formulaSize_succinctMCSP_of_approxMCSP_inst
-    {s₁ s₂ k : ℕ → ℕ} {n L : ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} {n L : ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hged : ∀ F : Formula signature (2 ^ n),
-      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs hk).yes →
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs).yes →
         F.eval interpretation T = true) →
-      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs hk).no →
+      (∀ T : BitString (2 ^ n), List.ofFn T ∈ (ApproxMCSP s₁ s₂ k hs).no →
         F.eval interpretation T = false) →
       (2 ^ n + 1) * L < F.leafSize) :
     ∃ m ≤ k n * (computableFunctionsLogBound n (s₂ n) + 2),
       L < formulaSize (Language.slice (SuccinctMCSP.enc '' SuccinctMCSP)
         (SuccinctMCSP.ofFunctionEncLength n m (s₂ n))) :=
-  exists_lt_formulaSize_succinctMCSP_of_approxMCSP (hk n) (hs n)
+  exists_lt_formulaSize_succinctMCSP_of_approxMCSP (k := k) (hs n)
     (card_computableFunctions_le_two_pow n (s₂ n)) hged
 
 /-! ### Packaging Lemma 16 with `SuccinctMCSP ∈ NP` (Theorem 1 and Theorem 17) -/
@@ -1150,7 +1150,7 @@ theorem ofFunctionEncLength_le_approxMCSPQueryEncLength {n m s k : ℕ}
 `ApproxMCSP` has De Morgan formulas of leaf size `(2 ^ n + 1) * r(m(n))`**
 ([OliveiraSanthanam2018, Section 3.1, Lemma 16 and Theorem 17, pp. 14–15]). -/
 theorem exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn
-    {s₁ s₂ k r : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k r : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hr : Monotone r) (hmem : SuccinctMCSP ∈ FormulaSIZEOn SuccinctMCSP.enc r) (n : ℕ) :
     ∃ F : Formula signature (2 ^ n),
       F.leafSize ≤ (2 ^ n + 1) * r (approxMCSPQueryEncLength n (s₂ n) (k n)) ∧
@@ -1159,19 +1159,19 @@ theorem exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ ApproxMCSP.noSet s₂ k →
         F.eval interpretation T = false) := by
   obtain ⟨L, hL, hag⟩ := hmem
-  refine exists_formula_separating_approxMCSP_of_agrees hag (hk n) (hs n)
+  refine exists_formula_separating_approxMCSP_of_agrees (k := k) hag (hs n)
     (card_computableFunctions_le_two_pow n (s₂ n)) fun m hm => ?_
   exact (hL _).trans (hr (ofFunctionEncLength_le_approxMCSPQueryEncLength hm))
 
 /-- **Contrapositive of Oliveira–Santhanam Lemma 16 (general parameters, for `SuccinctMCSP`)**
 [OliveiraSanthanam2018, Section 3.1, Lemma 16 and Theorem 17 (i)/(iii), pp. 14–15].
-If `s₁ n ≤ s₂ n` and `1 ≤ k n` for all `n`, and for every polynomial degree `c : ℕ` there exists an
+If `s₁ n ≤ s₂ n` for all `n`, and for every polynomial degree `c : ℕ` there exists an
 input length `n` at which every De Morgan formula separating `GapMCSP.yesSet s₁` and
 `ApproxMCSP.noSet s₂ k` on `2 ^ n`-bit truth tables has leaf size strictly greater than
 `(2 ^ n + 1) * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c)`, then
 `SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc`. -/
 theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hhard : ∀ c : ℕ, ∃ n : ℕ, ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
         F.eval interpretation T = true) →
@@ -1185,7 +1185,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard
   have hmono : Monotone (fun m => c * (m + 1) ^ c) := fun m₁ m₂ hm =>
     Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) c)
   obtain ⟨F, hFleaf, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn hs hk hmono hc n
+    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn (k := k) hs hmono hc n
   exact (hn F hyes hno).not_ge hFleaf
 
 /-- **Contrapositive of Oliveira–Santhanam Lemma 16 (`NP ⊄ Formula[poly]`, general parameters
@@ -1195,7 +1195,7 @@ Under the hypothesis of `not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard`,
 with `SuccinctMCSP.mem_NP` yields
 `¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc)`. -/
 theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hhard : ∀ c : ℕ, ∃ n : ℕ, ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
         F.eval interpretation T = true) →
@@ -1204,7 +1204,7 @@ theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_hard
       (2 ^ n + 1) * (c * (approxMCSPQueryEncLength n (s₂ n) (k n) + 1) ^ c) < F.leafSize) :
     ¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc) :=
   fun hsub =>
-    not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard hs hk hhard
+    not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_hard (k := k) hs hhard
       (hsub SuccinctMCSP.mem_NP)
 
 /-- When `s` is polynomially bounded, `fun n => computableFunctionsLogBound n (s n)` is polynomially
@@ -1240,7 +1240,7 @@ polynomial degree `c : ℕ` such that for every `n`, `ApproxMCSP s₁ s₂ k` on
 separated by a De Morgan formula of leaf size at most `(2 ^ n + 1) * (c * (n + 1) ^ c)`
 (`N · (log N)^{O(1)}` where `N = 2 ^ n`). -/
 theorem exists_poly_formula_separating_approxMCSP_of_mem_FormulaPolyOn
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     (hmem : SuccinctMCSP ∈ FormulaPolyOn SuccinctMCSP.enc) :
     ∃ c : ℕ, ∀ n : ℕ, ∃ F : Formula signature (2 ^ n),
@@ -1264,7 +1264,7 @@ theorem exists_poly_formula_separating_approxMCSP_of_mem_FormulaPolyOn
   have hmono : Monotone (fun m => c₀ * (m + 1) ^ c₀) := fun m₁ m₂ hm =>
     Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) c₀)
   obtain ⟨F, hFleaf, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn hs hk hmono ⟨L, hc₀, hag⟩ n
+    exists_formula_separating_approxMCSP_of_mem_FormulaSIZEOn (k := k) hs hmono ⟨L, hc₀, hag⟩ n
   refine ⟨F, hFleaf.trans (Nat.mul_le_mul_left (2 ^ n + 1) ?_), hyes, hno⟩
   exact (hcd n).trans (Nat.mul_le_mul (le_max_left c₁ d₁)
     (Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_right c₁ d₁)))
@@ -1276,7 +1276,7 @@ If `s₂` and `k` are polynomially bounded in `n` (such as `s(n) = n ^ d` and `�
 leaf size `(2 ^ n + 1) * (c * (n + 1) ^ c)` (`Formula[N · (log N)^{O(1)}]`), then
 `SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc`. -/
 theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_poly_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     (hhard : ∀ c : ℕ, ∃ n : ℕ, ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
@@ -1287,7 +1287,7 @@ theorem not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_poly_hard
     SuccinctMCSP ∉ FormulaPolyOn SuccinctMCSP.enc := by
   intro hmem
   obtain ⟨c, hc⟩ :=
-    exists_poly_formula_separating_approxMCSP_of_mem_FormulaPolyOn hs hk hs₂_poly hk_poly hmem
+    exists_poly_formula_separating_approxMCSP_of_mem_FormulaPolyOn hs hs₂_poly hk_poly hmem
   obtain ⟨n, hn⟩ := hhard c
   obtain ⟨F, hFleaf, hyes, hno⟩ := hc n
   exact (hn F hyes hno).not_ge hFleaf
@@ -1299,7 +1299,7 @@ If `s₂` and `k` are polynomially bounded in `n` and `ApproxMCSP[s₁, s₂, k]
 tables is not separated by De Morgan formulas of leaf size `(2 ^ n + 1) * (c * (n + 1) ^ c)`, then
 `¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc)`. -/
 theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_poly_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m) (hk : ∀ m, 1 ≤ k m)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ m, s₁ m ≤ s₂ m)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     (hhard : ∀ c : ℕ, ∃ n : ℕ, ∀ F : Formula signature (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈ GapMCSP.yesSet s₁ →
@@ -1309,7 +1309,7 @@ theorem not_NP_subset_FormulaPolyOn_of_approxMCSP_poly_hard
       (2 ^ n + 1) * (c * (n + 1) ^ c) < F.leafSize) :
     ¬ (Complexity.NP SuccinctMCSP.enc ⊆ FormulaPolyOn SuccinctMCSP.enc) :=
   fun hsub =>
-    not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_poly_hard hs hk hs₂_poly hk_poly hhard
+    not_succinctMCSP_mem_FormulaPolyOn_of_approxMCSP_poly_hard hs hs₂_poly hk_poly hhard
       (hsub SuccinctMCSP.mem_NP)
 
 /-! ### Zero-Error Average-Case Formula Magnification (Lemma 26, Theorem 5, and Theorem 27) -/

@@ -69,7 +69,7 @@ eventually, for every real `ε > 0`, where `N = 2 ^ n`.
 This is the forward implication used in the full version ECCC TR18-139
 [OliveiraSanthanam2018, Theorem 17(ii), printed p. 15]. -/
 theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     {δ : ℝ} (hδ : 0 ≤ δ)
     (hquery : (fun n => (approxMCSPQueryEncLength n (s₂ n) (k n) : ℝ) ^ δ)
       =o[atTop] (fun n => (n : ℝ)))
@@ -95,7 +95,7 @@ theorem eventually_exists_formula_separating_approxMCSP_of_isBigO
   let q := approxMCSPQueryEncLength n (s₂ n) (k n)
   let B := ⌈C * (2 : ℝ) ^ ((q : ℝ) ^ δ)⌉₊
   obtain ⟨F, hF, hyes, hno⟩ :=
-    exists_formula_separating_approxMCSP_of_agrees hag (hk n) (hs n)
+    exists_formula_separating_approxMCSP_of_agrees (k := k) hag (hs n)
       (card_computableFunctions_le_two_pow n (s₂ n)) (B := B) fun m hm => by
         have hlen : n ≤ SuccinctMCSP.ofFunctionEncLength n m (s₂ n) := by
           grind [SuccinctMCSP.ofFunctionEncLength]
@@ -125,7 +125,7 @@ With polynomially bounded circuit-size and inverse-error parameters, approximate
 hardness above `N ^ (1 + ε)` at arbitrarily large lengths gives a positive `δ` such that no
 agreeing language has formula size `O(2 ^ (m ^ δ))`. -/
 theorem exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -142,7 +142,8 @@ theorem exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
     (polynomiallyBounded_approxMCSPQueryEncLength hs₂_poly hk_poly).exists_pos_rpow_isLittleO
   refine ⟨δ, hδ, fun L hag hsize => ?_⟩
   obtain ⟨N, hN⟩ := eventually_atTop.mp
-    (eventually_exists_formula_separating_approxMCSP_of_isBigO hs hk hδ.le hquery hag hsize hε)
+    (eventually_exists_formula_separating_approxMCSP_of_isBigO
+      (k := k) hs hδ.le hquery hag hsize hε)
   obtain ⟨n, hn, hhardn⟩ := hhard N
   obtain ⟨F, hF, hyes, hno⟩ := hN n hn
   exact (hhardn F hyes hno).not_ge hF
@@ -153,7 +154,7 @@ from the full version ECCC TR18-139
 An `N ^ (1 + ε)` approximate-MCSP formula lower bound with polynomial parameters implies that
 some binary language in NP has no `O(2 ^ (m ^ δ))` formula-size bound for a positive `δ`. -/
 theorem exists_NP_not_isBigO_formulaSize_of_approxMCSP_poly_hard
-    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n) (hk : ∀ n, 1 ≤ k n)
+    {s₁ s₂ k : ℕ → ℕ} (hs : ∀ n, s₁ n ≤ s₂ n)
     (hs₂_poly : PolynomiallyBounded s₂) (hk_poly : PolynomiallyBounded k)
     {ε : ℝ} (hε : 0 < ε)
     (hhard : ∀ N : ℕ, ∃ n ≥ N, ∀ F : Formula signature (2 ^ n),
@@ -166,7 +167,7 @@ theorem exists_NP_not_isBigO_formulaSize_of_approxMCSP_poly_hard
       ∃ δ : ℝ, 0 < δ ∧ ¬ ((fun m => (formulaSize (L.slice m) : ℝ))
         =O[atTop] (fun m => (2 : ℝ) ^ ((m : ℝ) ^ δ))) := by
   obtain ⟨δ, hδ, hhardδ⟩ := exists_pos_not_isBigO_formulaSize_of_approxMCSP_hard
-    hs hk hs₂_poly hk_poly hε hhard
+    hs hs₂_poly hk_poly hε hhard
   obtain ⟨L, hL, hag⟩ := SuccinctMCSP.exists_language_mem_NP
   exact ⟨L, hL, δ, hδ, hhardδ L hag⟩
 
