@@ -12471,6 +12471,7 @@ public import CslibFrontier.Computability.Complexity.Classes.US
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.HalfspaceDiscrepancy
 public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
+public import CslibFrontier.Crypto.Protocols.FNPPSI.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DiskContacts
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic

@@ -22,6 +22,7 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -77,6 +78,10 @@ advantage identity `advantage_fnpWordClientGame_eq`.
 * `Cslib.Crypto.Protocols.FNPPSI.INDCPAOn.fnpWordClientPrivate`,
   `Cslib.Crypto.Protocols.FNPPSI.DCR.fnpWordClientPrivate`: asymptotic semi-honest client-message
   IND-CPA security under Paillier IND-CPA and under `DCR`.
+* `Cslib.Crypto.Protocols.FNPPSI.exists_fnpWordHybridAdversary_choose_decomp`,
+  `Cslib.Crypto.Protocols.FNPPSI.exists_fnpWordHybridAdversary_guess_decomp`: polynomial-time and
+  strict-PPT distributional stage decompositions for `fnpWordHybridAdversary` (used for
+  finite-control lifting).
 
 ## Scope and limitations
 
@@ -668,5 +673,99 @@ theorem DCR.fnpWordClientPrivate {nX : ℕ → ℕ} {gen : ℕ → ProbComp Bala
     INDCPAOn (fnpValidClientSets nX) (encList encNat) (Paillier.keyGen gen)
       (fnpWordClientMsg nX) :=
   INDCPAOn.fnpWordClientPrivate hnX (Paillier.DCR.indcpaOn_paillier hsize hDCR)
+
+/-- Polynomial-time distributional stage decomposition for `(fnpWordHybridAdversary nX adv).choose`
+(used for finite-control lifting): samples the hybrid index `slot` up front via
+`ProbComp.sampleDyadicIndex (nX n + 1)` and post-processes `adv.choose n pk` deterministically in
+polynomial time. -/
+theorem exists_fnpWordHybridAdversary_choose_decomp {nX : ℕ → ℕ}
+    (hnX : ComputableInPolyTime nX encUnary encUnary) :
+    ∃ post : ((ℕ × List Bool) × ℕ) × ChoiceOut (List ℕ) → ChoiceOut ℕ,
+      ComputableInPolyTime post
+        (encProd (encProd (encProd encUnary encBits) encUnary)
+          (encChoiceOut (encList encNat)))
+        (encChoiceOut encNat) ∧
+      ∀ (adv : AdversaryOf (List ℕ)) (n : ℕ) (pk : List Bool),
+        ProbComp.eval ((fnpWordHybridAdversary nX adv).choose n pk) =
+          ProbComp.eval (do
+            let slot ← ProbComp.sampleDyadicIndex (nX n + 1)
+            let choice ← adv.choose n pk
+            return post (((n, pk), slot), choice)) := by
+  let post : ((ℕ × List Bool) × ℕ) × ChoiceOut (List ℕ) → ChoiceOut ℕ :=
+    fun ⟨⟨⟨n, pk⟩, slot⟩, choice⟩ =>
+      if fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ && decide (slot < nX n + 1) then
+        let a₀ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₀
+        let a₁ := fnpRootCoeffs (ofBits pk) (nX n) choice.msg₁
+        { msg₀ := a₀.getD slot 0
+          msg₁ := a₁.getD slot 0
+          state := encFNPHybridState
+            { active := true, pk := pk, slot := slot, a₀ := a₀, a₁ := a₁,
+              stateA := choice.state } }
+      else
+        { msg₀ := 0, msg₁ := 0, state := rejectFNPHybridState }
+  refine ⟨post, by realize_ppt [post, fnpValidClientSets, rejectFNPHybridState],
+    fun adv n pk => ?_⟩
+  simp only [fnpWordHybridAdversary, ProbComp.eval_bind, ProbComp.eval_pure]
+  pmf_swap
+  rename_i choice
+  by_cases hv : fnpValidClientSets nX n pk choice.msg₀ choice.msg₁ = true
+  · simp only [hv, ↓reduceIte, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun slot => ?_)
+    by_cases hs : slot < nX n + 1
+    · simp only [post, hv, hs, decide_true, Bool.and_true, ↓reduceIte, ProbComp.eval_pure]
+    · simp only [post, hv, hs, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+        ProbComp.eval_pure]
+  · simp only [hv, Bool.false_eq_true, ↓reduceIte, post, Bool.false_and, ProbComp.eval_pure,
+      PMF.bind_const]
+
+/-- Strict-PPT / polynomial-time distributional stage decomposition for
+`(fnpWordHybridAdversary nX adv).guess` (used for finite-control lifting): draws the prefix/suffix
+Paillier ciphertexts in `samp`, assembles the inner ciphertext list in `prep`, and masks inactive
+hybrid states to `false` in `post`. -/
+theorem exists_fnpWordHybridAdversary_guess_decomp :
+    ∃ (samp : ℕ × List Bool × List Bool → ProbComp (List (List Bool) × List (List Bool)))
+      (prep : (ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool)) →
+        ℕ × List Bool × List Bool)
+      (post : ((ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool))) ×
+        Bool → Bool),
+      IsPPTOn Encryption.encGuessInput (encProd (encList encBits) (encList encBits)) samp ∧
+      ComputableInPolyTime prep
+        (encProd Encryption.encGuessInput (encProd (encList encBits) (encList encBits)))
+        Encryption.encGuessInput ∧
+      ComputableInPolyTime post
+        (encProd (encProd Encryption.encGuessInput
+          (encProd (encList encBits) (encList encBits))) encBool) encBool ∧
+      ∀ (nX : ℕ → ℕ) (adv : AdversaryOf (List ℕ)) (n : ℕ)
+        (state ct : List Bool),
+        ProbComp.eval ((fnpWordHybridAdversary nX adv).guess n state ct) =
+          ProbComp.eval (do
+            let pair ← samp (n, state, ct)
+            let ⟨n', st', ct'⟩ := prep ((n, state, ct), pair)
+            let b ← adv.guess n' st' ct'
+            return post (((n, state, ct), pair), b)) := by
+  let samp : ℕ × List Bool × List Bool → ProbComp (List (List Bool) × List (List Bool)) :=
+    fun ⟨n, state, _⟩ =>
+      let decoded := fnpHybridStateDecoder.decode state
+      if decoded.active then do
+        let front ← List.mapM (Paillier.encrypt n decoded.pk) (decoded.a₁.take decoded.slot)
+        let back ← List.mapM (Paillier.encrypt n decoded.pk) (decoded.a₀.drop (decoded.slot + 1))
+        return (front, back)
+      else
+        return ([], [])
+  let prep : (ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool)) →
+      ℕ × List Bool × List Bool :=
+    fun ⟨⟨n, state, ct⟩, ⟨front, back⟩⟩ =>
+      let decoded := fnpHybridStateDecoder.decode state
+      (n, decoded.stateA, encList encBits (front ++ ct :: back))
+  let post : ((ℕ × List Bool × List Bool) × (List (List Bool) × List (List Bool))) ×
+      Bool → Bool :=
+    fun ⟨⟨⟨_, state, _⟩, _⟩, b⟩ => (fnpHybridStateDecoder.decode state).active && b
+  refine ⟨samp, prep, post, by realize_ppt [samp], by realize_ppt [prep, encGuessInput],
+    by realize_ppt [post], fun nX adv n state ct => ?_⟩
+  dsimp only [fnpWordHybridAdversary, samp, prep, post]
+  by_cases ha : (fnpHybridStateDecoder.decode state).active = true
+  · simp [ha, ProbComp.eval_bind]
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
 
 end Cslib.Crypto.Protocols.FNPPSI
