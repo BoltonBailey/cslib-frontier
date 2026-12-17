@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Interactive.GKR.CoreProver
 import CslibFrontier.Computability.Interactive.GKR.DSPACE
+import CslibFrontier.Computability.Circuit.Encoding.Combinators
+import CslibFrontier.Computability.Interactive.GKR.Boolean
 import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Interactive.GKR.WiringSpace
@@ -1676,4 +1678,197 @@ example :
     simp [zero_pow (Nat.two_pow_pos _).ne']
 
 end DoublyEfficientLogSpaceWitnesses
+
+section BooleanUniformWitnesses
+
+open Cslib.Circuits
+open Cslib.Circuits.Boolean
+open Cslib.Complexity
+open Cslib.Interactive.GKR
+open Cslib.Probability
+open Turing.MultiTapeTM
+
+private def andFirstTwoCircuit : (n : ℕ) → Circuit Boolean.signature n 1
+  | 0 | 1 => Circuit.oneGate (.const false) Fin.elim0
+  | m + 2 => Circuit.oneGate .and fun j =>
+      ⟨j.val, Nat.lt_of_lt_of_le (show j.val < 2 from j.isLt) (Nat.le_add_left 2 m)⟩
+
+private def andFirstTwoLang : Language Bool :=
+  { w | w[0]?.getD false = true ∧ w[1]?.getD false = true }
+
+private theorem mem_andFirstTwoLang_iff (w : List Bool) :
+    w ∈ andFirstTwoLang ↔ w[0]?.getD false = true ∧ w[1]?.getD false = true :=
+  Iff.rfl
+
+private theorem andFirstTwo_isLogspaceUniform :
+    Circuit.IsLogspaceUniform Boolean.encOp andFirstTwoCircuit := by
+  have h := ComputableInLogSpace.id (encIn := encUnary)
+  have hle1 := ComputableInLogSpace.unaryLeConst 1 h
+  have rows :
+      ComputableInLogSpace
+        (fun n : ℕ =>
+          if n ≤ 1 then [(Boolean.Op.const false, [])] else [(Boolean.Op.and, [0, 1])])
+        encUnary (encList (Circuit.encGate Boolean.encOp)) :=
+    ComputableInLogSpace.ite_decide hle1
+      (ComputableInLogSpace.const (encIn := encUnary)
+        (encMid := encList (Circuit.encGate Boolean.encOp)) [(Boolean.Op.const false, [])])
+      (ComputableInLogSpace.const (encIn := encUnary)
+        (encMid := encList (Circuit.encGate Boolean.encOp)) [(Boolean.Op.and, [0, 1])])
+  have outputs :=
+    ComputableInLogSpace.listSingleton.comp' (ComputableInLogSpace.unaryToBinary h)
+  apply (h.pair (rows.pair outputs)).congr
+  intro n
+  rcases n with _ | _ | m <;>
+    simp [Boolean.encCircuit_apply, andFirstTwoCircuit, Circuit.code_oneGate, List.ofFn_succ]
+
+private theorem andFirstTwoCircuit_computes (n : ℕ) :
+    (andFirstTwoCircuit n).Computes Boolean.interpretation
+      (single (andFirstTwoLang.slice n)) := by
+  intro x
+  funext j
+  fin_cases j
+  rcases n with _ | _ | m <;>
+    simp [andFirstTwoCircuit, Circuit.eval_oneGate, Boolean.interpretation, single,
+      Language.slice, mem_andFirstTwoLang_iff, List.ofFn_succ, Bool.decide_and]
+
+private theorem eval_andFirstTwo_iff (w : List Bool) :
+    (andFirstTwoCircuit w.length).eval Boolean.interpretation (fun i => w[i.val]) 0 = true ↔
+      w ∈ andFirstTwoLang := by
+  rcases w with _ | ⟨a, _ | ⟨b, t⟩⟩ <;>
+    simp [andFirstTwoCircuit, Circuit.eval_oneGate, Boolean.interpretation, mem_andFirstTwoLang_iff]
+
+private theorem eval_andFirstTwo_false {w : List Bool} (hw : w ∉ andFirstTwoLang) :
+    (andFirstTwoCircuit w.length).eval Boolean.interpretation (fun i => w[i.val]) 0 = false :=
+  Bool.eq_false_iff.mpr fun h => hw ((eval_andFirstTwo_iff w).mp h)
+
+private theorem andFirstTwoLang_mem_LogspaceUniformDepthClass :
+    andFirstTwoLang ∈
+      Boolean.LogspaceUniformDepthClass Boolean.interpretation Boolean.encOp (fun _ => 1) := by
+  refine ⟨andFirstTwoCircuit, andFirstTwo_isLogspaceUniform, 1, fun n =>
+    ⟨andFirstTwoCircuit_computes n, ?_⟩⟩
+  rcases n with _ | _ | m <;> simp [andFirstTwoCircuit, Circuit.depth_oneGate]
+
+private theorem andFirstTwoLang_mem_LogspaceUniformNCAll :
+    andFirstTwoLang ∈ Boolean.LogspaceUniformNCAll := by
+  obtain ⟨C, hU, c, hC⟩ := andFirstTwoLang_mem_LogspaceUniformDepthClass
+  exact Boolean.mem_LogspaceUniformNCAll.mpr ⟨0, C, hU, c, fun n => by simpa using hC n⟩
+
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_prov P_tot S : ℕ → ℕ),
+      Cslib.PolynomiallyBounded S ∧
+      (∀ n, n + 1 + (andFirstTwoCircuit n).size ≤ S n) ∧
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + 2) * Q (S w.length).log2) ∧
+      Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
+      Cslib.PolynomiallyBounded P_tot ∧
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot (S w.length)) ∧
+      (∀ suffix : List Bool,
+        acceptProb (V (true :: true :: suffix))
+          (Prover.ofHistoryFun (reply (true :: true :: suffix))) = 1) ∧
+      (∀ P : Prover Unit,
+        acceptProb (V []) P ≤ 1 / 3 ∧
+        acceptProb (V [true]) P ≤ 1 / 3 ∧
+        acceptProb (V [true, false]) P ≤ 1 / 3 ∧
+        acceptProb (V [false, true]) P ≤ 1 / 3) := by
+  have hD_pt : ComputableInPolyTime (fun _ : ℕ => (1 : ℕ)) encNat encNat := by polytime
+  have hD_sp : ComputableInSpaceWithOutput (fun _ : ℕ => (1 : ℕ)) encNat encNat
+      fun n => (encNat n).length :=
+    ComputableInSpaceWithOutput.const 1
+  obtain ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, S, hS, hS_ge, hV, hQ, hvTime, hPp, hPpm,
+      hPt, hpC, hpT, htot, hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_isLogspaceUniform andFirstTwoCircuit andFirstTwo_isLogspaceUniform
+      (fun _ => 1) (fun n => by rcases n with _ | _ | m <;> simp [andFirstTwoCircuit,
+        Circuit.depth_oneGate]) hD_pt hD_sp
+  refine ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, S, hS, hS_ge, hV, hQ, hvTime, hPp, hPpm, hPt,
+    hpC, hpT, htot,
+    fun suffix => hcomp (true :: true :: suffix)
+      ((eval_andFirstTwo_iff _).mpr (by simp [mem_andFirstTwoLang_iff])),
+    fun P => ⟨hsound [] (eval_andFirstTwo_false (by simp [mem_andFirstTwoLang_iff])) P,
+      hsound [true] (eval_andFirstTwo_false (by simp [mem_andFirstTwoLang_iff])) P,
+      hsound [true, false] (eval_andFirstTwo_false (by simp [mem_andFirstTwoLang_iff])) P,
+      hsound [false, true] (eval_andFirstTwo_false (by simp [mem_andFirstTwoLang_iff])) P⟩⟩
+
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_prov P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + 2) * Q w.length.log2) ∧
+      Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
+      Cslib.PolynomiallyBounded P_tot ∧
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot w.length) ∧
+      acceptProb (V [true, true]) (Prover.ofHistoryFun (reply [true, true])) = 1 ∧
+      ∀ P : Prover Unit, acceptProb (V [false]) P ≤ 1 / 3 := by
+  have hD_pt : ComputableInPolyTime (fun _ : ℕ => (1 : ℕ)) encNat encNat := by polytime
+  have hD_sp : ComputableInSpaceWithOutput (fun _ : ℕ => (1 : ℕ)) encNat encNat
+      fun n => (encNat n).length :=
+    ComputableInSpaceWithOutput.const 1
+  obtain ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPp, hPpm, hPt, hpC, hpT,
+      htot, hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_mem_LogspaceUniformDepthClass (fun _ => 1)
+      andFirstTwoLang_mem_LogspaceUniformDepthClass hD_pt hD_sp
+  exact ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPp, hPpm, hPt, hpC, hpT, htot,
+    hcomp [true, true] (by simp [mem_andFirstTwoLang_iff]),
+    fun P => hsound [false] (by simp [mem_andFirstTwoLang_iff]) P⟩
+
+example :
+    ∃ (V : List Bool → FunctionOracleComp Unit Bool)
+      (reply : List Bool → Interaction.History → List Bool → List Bool)
+      (vTime : List Bool → ℕ) (Q : ℕ → ℕ)
+      (pTime : List Bool × (Interaction.History × List Bool) → ℕ)
+      (P_prov P_tot : ℕ → ℕ),
+      ComputesOracleInTimeOn encBits encBool vTime V ∧
+      Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + 1) * Q w.length.log2) ∧
+      Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
+      Cslib.PolynomiallyBounded P_tot ∧
+      ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
+        (Interaction.encReplyInput encBits) encBits pTime pTime ∧
+      (∀ x, pTime x ≤ P_prov (x.1.length + (Interaction.encReplyInput encBits x).length)) ∧
+      (∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ vTime w ∧
+        (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
+          P_tot w.length) ∧
+      (∀ suffix : List Bool,
+        acceptProb (V (true :: true :: suffix))
+          (Prover.ofHistoryFun (reply (true :: true :: suffix))) = 1) ∧
+      (∀ P : Prover Unit,
+        acceptProb (V []) P ≤ 1 / 3 ∧
+        acceptProb (V [true]) P ≤ 1 / 3 ∧
+        acceptProb (V [true, false]) P ≤ 1 / 3) := by
+  obtain ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPp, hPpm, hPt, hpC, hpT,
+      htot, hcomp, hsound⟩ :=
+    exists_doublyEfficientGKR_of_mem_LogspaceUniformNCAll andFirstTwoLang_mem_LogspaceUniformNCAll
+  refine ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPp, hPpm, hPt, hpC, hpT,
+    htot,
+    fun suffix => hcomp (true :: true :: suffix) (by simp [mem_andFirstTwoLang_iff]),
+    fun P => ⟨hsound [] (by simp [mem_andFirstTwoLang_iff]) P,
+      hsound [true] (by simp [mem_andFirstTwoLang_iff]) P,
+      hsound [true, false] (by simp [mem_andFirstTwoLang_iff]) P⟩⟩
+
+end BooleanUniformWitnesses
+
 end CslibFrontierTests.GKR
