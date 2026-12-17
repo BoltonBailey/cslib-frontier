@@ -17213,6 +17213,7 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
 public import CslibFrontier.Languages.Electrical.NetlistLines
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedBounds
 public import CslibFrontier.Probability.KLocality.ArityReduction
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkEdgeAssignments
 public import CslibFrontier.Computability.Circuit.Boolean.QuasiPPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Graph
