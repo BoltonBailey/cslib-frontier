@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 import CslibFrontier.Computability.Complexity.Problems.SAT.Space
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
+import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Counting
 import CslibFrontier.Logics.Propositional.CNF.ExactlyOne
 import CslibFrontier.Logics.Propositional.CNF.Gadgets
@@ -587,15 +588,7 @@ private theorem three_mul_X_mem_restrictDegree :
   have hsmul : (3 * X 0 : MvPolynomial (Fin 1) (ZMod 4)) = (3 : ZMod 4) • X 0 := by
     rw [Algebra.smul_def, map_ofNat]
   rw [hsmul]
-  refine Submodule.smul_mem _ (3 : ZMod 4) ?_
-  rw [mem_restrictDegree]
-  intro s hs j
-  have hs' : s = Finsupp.single 0 1 := by
-    by_contra hne
-    apply mem_support_iff.1 hs
-    rw [coeff_X, ite_eq_right fun h => hne h.symm]
-  subst hs'
-  by_cases hj : j = 0 <;> simp [hj]
+  exact Submodule.smul_mem _ (3 : ZMod 4) (X_mem_restrictDegree le_rfl 0)
 
 /-- Over the non-reduced ring `ZMod 4`, multilinear representatives remain unique modulo
 `boolIdeal`: `X 0 ^ 3 + 2 * X 0 ^ 2` reduces uniquely to `3 * X 0` in `restrictDegree`. -/

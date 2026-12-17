@@ -718,10 +718,10 @@ private theorem avgGroupIntertwiner_entry {η₁ η₂ : Type*} [Fintype G]
   dsimp only [avgGroupIntertwiner, LinearMap.intertwiningMap_of_isIntertwiningMap]
   simp only [LinearMap.sum_apply, LinearMap.comp_apply, LinearMap.smulRight_apply,
     Module.Basis.coord_apply, map_sum, map_smul]
-  rw [← Finsupp.applyAddHom_apply, map_sum]
+  rw [← FunLike.evalAddMonoidHom_apply, map_sum]
   refine Finset.sum_congr rfl fun g _ => ?_
   change (e₂.repr ((σ₂ g⁻¹) (e₂ j₂)) i₂ • e₁.repr ((σ₁ g) (e₁ j₁))) i₁ = _
-  rw [Finsupp.smul_apply, smul_eq_mul, LinearMap.toMatrix_apply, LinearMap.toMatrix_apply,
+  rw [smul_apply, smul_eq_mul, LinearMap.toMatrix_apply, LinearMap.toMatrix_apply,
     mul_comm]
 
 end RepBasics
@@ -865,6 +865,7 @@ theorem schur_matrix_coeff_and_first_orthogonality {V₁ V₂ ι₁ ι₂ : Type
         dsimp only [f]
         rw [LinearMap.trace_smulRight, Module.Basis.coord_apply, Module.Basis.repr_self,
           Finsupp.single_apply]
+        exact if_congr eq_comm rfl rfl
       rw [hf_tr] at h1
       rw [← h1]
       split_ifs <;> ring
@@ -873,12 +874,12 @@ theorem schur_matrix_coeff_and_first_orthogonality {V₁ V₂ ι₁ ι₂ : Type
         if i₁ = j₂ then c else 0 := by
       rw [← avgGroupIntertwiner_entry ρ₁ ρ₁ b₁ b₁ i₁ j₁ i₂ j₂]
       change b₁.repr (T.toLinearMap (b₁ j₂)) i₁ = _
-      rw [hc, LinearMap.smul_apply, LinearMap.id_apply, map_smul, Finsupp.coe_smul, Pi.smul_apply,
+      rw [hc, LinearMap.smul_apply, LinearMap.id_apply, map_smul, FunLike.coe_smul, Pi.smul_apply,
         Module.Basis.repr_self, Finsupp.single_apply, smul_eq_mul]
       by_cases h : i₁ = j₂
       · subst h
         simp
-      · simp [h, Ne.symm h]
+      · simp [h]
     rw [hmat]
     by_cases h12 : i₁ = j₂
     · simp only [h12, ↓reduceIte, and_true, htr]

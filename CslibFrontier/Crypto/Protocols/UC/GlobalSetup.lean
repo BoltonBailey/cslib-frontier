@@ -1403,7 +1403,8 @@ theorem localCoinProto_realizes_indepCoinFunc : Realizes localCoinProto indepCoi
     (spec := execSpec 1 Unit Bool AdvQ AdvR ⊕ₒ netSpec Unit Bool) (Sum.inr ())
   return decide (pOut = some gBit)
 
-private theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
+/-- The coin distinguisher makes two calls, one to the party and one to the setup. -/
+theorem coinDistinguisherEnv_polyBounded {AdvQ AdvR : Type} :
     (coinDistinguisherEnv : GlobalEnvironment 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)).PolyBounded
       2 := fun _ _ => by
   rw [Polynomial.eval_ofNat]

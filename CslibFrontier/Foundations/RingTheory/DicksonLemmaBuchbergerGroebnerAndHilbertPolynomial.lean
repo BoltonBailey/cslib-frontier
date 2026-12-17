@@ -273,8 +273,8 @@ private instance {n : ℕ} : IsOrderedAddMonoid (GrevLex n) where
       rcases hlt with hdeg | ⟨hdeg, i, hafter, hi⟩
       · exact Or.inl (Nat.add_lt_add_right hdeg _)
       · refine Or.inr ⟨congrArg (· + (ofGrevLex c).degree) hdeg, i, fun j hj => ?_, ?_⟩
-        · simp only [Finsupp.coe_add, Pi.add_apply, hafter j hj]
-        · simp only [Finsupp.coe_add, Pi.add_apply]
+        · simp only [FunLike.coe_add, Pi.add_apply, hafter j hj]
+        · simp only [FunLike.coe_add, Pi.add_apply]
           exact Nat.add_lt_add_right hi _
 
 private lemma toGrevLex_monotone {n : ℕ} : Monotone (toGrevLex (n := n)) := by
@@ -339,7 +339,7 @@ theorem degLex_separates_grevlex_fin3 :
     rw [Finsupp.Lex.lt_iff]
     refine ⟨0, fun j hj => False.elim (Nat.not_lt_zero j.val hj), ?_⟩
     change α 0 < β 0
-    simp only [α, β, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same,
+    simp only [α, β, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same,
       Finsupp.single_eq_of_ne (by decide : (0 : Fin 3) ≠ 1),
       Finsupp.single_eq_of_ne (by decide : (0 : Fin 3) ≠ 2)]
     omega
@@ -347,7 +347,7 @@ theorem degLex_separates_grevlex_fin3 :
     change α (Fin.last 2) < β (Fin.last 2)
     have hlast : Fin.last 2 = (2 : Fin 3) := rfl
     rw [hlast]
-    simp only [α, β, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same,
+    simp only [α, β, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same,
       Finsupp.single_eq_of_ne (by decide : (2 : Fin 3) ≠ 0),
       Finsupp.single_eq_of_ne (by decide : (2 : Fin 3) ≠ 1)]
     omega
@@ -916,7 +916,7 @@ theorem buchberger_sPoly_criterion_iff {n : ℕ} {K : Type u} [Field K]
       rw [MvPolynomial.coeff_sum] at hf_coeff
       obtain ⟨g, hgG, hg_coeff⟩ := Finset.exists_ne_zero_of_sum_ne_zero hf_coeff
       have hne : h g * g ≠ 0 := fun h0 => hg_coeff (by
-        rw [h0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply])
+        rw [h0, AddMonoidAlgebra.coeff_zero, zero_apply])
       have hlm_ge : ord.degree f ≼[ord] ord.degree (h g * g) :=
         ord.le_degree (MvPolynomial.mem_support_iff.mpr hg_coeff)
       have hlm_eq : ord.degree (h g * g) = ord.degree f :=
@@ -1193,7 +1193,7 @@ theorem existsUnique_reducedGroebnerBasis {n : ℕ} {K : Type u} [Field K]
       dsimp only [mkElem] at hβ
       have hcoeff := MvPolynomial.mem_support_iff.mp hβ
       rw [AddMonoidAlgebra.coeff_sub_apply, MvPolynomial.coeff_monomial,
-        ite_eq_right (Ne.symm hβα), zero_sub, neg_ne_zero] at hcoeff
+        ite_eq_right hβα, zero_sub, neg_ne_zero] at hcoeff
       exact hrem β (MvPolynomial.mem_support_iff.mpr hcoeff)
   refine ⟨B.image mkElem,
     ⟨isGroebnerBasis_of_image_gen ord hBgen mkElem fun α hαB =>
@@ -1257,7 +1257,7 @@ theorem existsUnique_reducedGroebnerBasis {n : ℕ} {K : Type u} [Field K]
         have hgγ : γ ∈ g.support := by
           dsimp only [r'] at hγc
           rw [AddMonoidAlgebra.coeff_sub_apply, MvPolynomial.coeff_monomial,
-            ite_eq_right (Ne.symm hγα), zero_sub, neg_ne_zero] at hγc
+            ite_eq_right hγα, zero_sub, neg_ne_zero] at hγc
           exact MvPolynomial.mem_support_iff.mpr hγc
         obtain ⟨f, hfI, hf0, rfl⟩ := hγM
         obtain ⟨h, hhR, hle⟩ := hRgb.right.right f hfI hf0
@@ -1592,9 +1592,8 @@ private lemma stdMonoms_linearIndependent {n : ℕ} {K : Type u} [Field K]
     rw [MvPolynomial.coeff_sum]
     refine Finset.sum_congr rfl fun β _ => ?_
     rw [AddMonoidAlgebra.coeff_smul_apply, MvPolynomial.coeff_monomial, smul_eq_mul]
-    split_ifs
-    · rw [mul_one]
-    · rw [mul_zero]
+    simp only [mul_ite, mul_one, mul_zero]
+    exact if_congr eq_comm rfl rfl
   have hr0 : r = 0 := by
     by_contra hne
     have hlm_mem : ord.degree r ∈ leadMonoideal ord I := ⟨r, hrI, hne, rfl⟩
@@ -1612,7 +1611,7 @@ private lemma stdMonoms_linearIndependent {n : ℕ} {K : Type u} [Field K]
       simp only [show ¬ β.val = α.val from fun heq => hβα (Subtype.ext heq), ↓reduceIte]
     · intro hnot
       exact False.elim (hnot hαs)
-  rw [hr0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hα_coeff
+  rw [hr0, AddMonoidAlgebra.coeff_zero, zero_apply] at hα_coeff
   exact hα_coeff.symm
 
 private lemma mk_eq_sum_support_monomial {n : ℕ} {K : Type u} [Field K]
@@ -1800,7 +1799,7 @@ private lemma finsupp_sub_single_add_single {n : ℕ} (i₀ : Fin n) {γ : Fin n
     (hpos : 1 ≤ γ i₀) :
     (γ - Finsupp.single i₀ 1) + Finsupp.single i₀ 1 = γ := by
   ext j
-  simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
+  simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
   by_cases hj : j = i₀
   · subst hj
     rw [Finsupp.single_eq_same]
@@ -1859,7 +1858,7 @@ private lemma stars_and_bars_ncard : ∀ (n d : ℕ),
       · rintro ⟨γ, hγ, rfl⟩
         refine ⟨by dsimp only [bump]; rw [map_add, Finsupp.degree_single, hγ], ?_⟩
         dsimp only [bump]
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+        simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
         omega
     have hcard : Set.ncard {α : Fin (n + 2) →₀ ℕ | α.degree = d + 1} = S₀.ncard + S₁.ncard :=
       ncard_split_coord_zero_pos (fun α => α.degree = d + 1) i₀ (Finsupp.finite_of_degree_eq _)
@@ -2026,7 +2025,7 @@ private lemma hilbertMonoFunc_exists_poly : ∀ (n : ℕ) (M : Set (Fin n →₀
                 refine ⟨⟨by dsimp only [bump]; rw [map_add, Finsupp.degree_single, hdeg'], hnotM₁⟩,
                   ?_⟩
                 dsimp only [bump]
-                simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+                simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
                 omega
             unfold hilbertMonoFunc
             have hfinS : {γ : Fin (n + 1) →₀ ℕ | γ.degree = d' + 1 ∧ γ ∉ A.val}.Finite :=
@@ -2323,8 +2322,8 @@ private lemma mk4_add_single_eq {x y z w : ℕ} {i j : Fin 4}
     (h : ∀ t : Fin 4, (if i = t then 1 else 0) + (if j = t then 1 else 0) = mk4 x y z w t) :
     Finsupp.single i 1 + Finsupp.single j 1 = mk4 x y z w := by
   ext t
-  simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply]
-  exact h t
+  simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply]
+  simpa only [eq_comm (a := t)] using h t
 
 /-- Exact Hilbert function and polynomial of the projective twisted cubic ideal
 `⟨X Z - Y², Y W - Z², X W - Y Z⟩` in `MvPolynomial (Fin 4) K`: for every field `K` and every
@@ -2477,10 +2476,10 @@ theorem finrank_homogQuotPiece_twistedCubic (K : Type u) [Field K] (d : ℕ) :
       repeat rw [MvPolynomial.monomial_mul_monomial, one_mul]
       exact congrArg₂ (· - ·)
         (monomial_one_eq_of_eq fun i => by
-          simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, c1, mk4_apply]
+          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply, c1, mk4_apply]
           fin_cases i <;> decide)
         (monomial_one_eq_of_eq fun i => by
-          simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, c2, mk4_apply]
+          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply, c2, mk4_apply]
           fin_cases i <;> decide)
     have hlt_c : c1 ≺[ord] c2 :=
       grevlex_lt_of_last_lt (by rw [mk4_degree, mk4_degree]) (by decide)
@@ -2516,7 +2515,7 @@ theorem finrank_homogQuotPiece_twistedCubic (K : Type u) [Field K] (d : ℕ) :
         have hlm_prod : ord.degree (-(Y * W) * g₁) = c1 := by
           rw [ord.degree_mul (left_ne_zero_of_mul hne) hsp1.left, hlm_yw, hsp1.right.left]
           exact Finsupp.ext fun i => by
-            simp only [Finsupp.coe_add, Pi.add_apply, a2, b1, c1, mk4_apply]
+            simp only [FunLike.coe_add, Pi.add_apply, a2, b1, c1, mk4_apply]
             fin_cases i <;> decide
         rw [hsp_c.right.left, hlm_prod]
         exact le_of_lt hlt_c
@@ -2529,7 +2528,7 @@ theorem finrank_homogQuotPiece_twistedCubic (K : Type u) [Field K] (d : ℕ) :
         have hlm_prod : ord.degree (X * Z * g₂) = c2 := by
           rw [ord.degree_mul (left_ne_zero_of_mul hne) hsp2.left, hlm_xz, hsp2.right.left]
           exact Finsupp.ext fun i => by
-            simp only [Finsupp.coe_add, Pi.add_apply, a1, b2, c2, mk4_apply]
+            simp only [FunLike.coe_add, Pi.add_apply, a1, b2, c2, mk4_apply]
             fin_cases i <;> decide
         rw [hsp_c.right.left, hlm_prod]
       · rw [zero_mul] at hne

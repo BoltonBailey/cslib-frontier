@@ -31,7 +31,7 @@ namespace CslibFrontierTests.Foundations.Data.Matrix.Permanent
 
 /-- Exact stratum `n = 0` counts the `2` derangements of `Fin 3`. -/
 example :
-    (∑ _σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportᶜ.card = 0), (1 : ℤ)) =
+    (∑ _σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportFinsetᶜ.card = 0), (1 : ℤ)) =
       2 := by
   rw [sum_perm_fixed_eq_inclusion_exclusion]
   simp_rw [fixedSubsetSum_eq_sum_choose]
@@ -47,9 +47,9 @@ private def asymB : Matrix (Fin 3) (Fin 3) ℤ :=
 (derangements only) on `asymB`. -/
 example :
     fixedSubsetSum (fun σ ↦ ∏ i : Fin 3, asymB (σ i) i) 1 = 23 ∧
-    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportᶜ.card < 3 - 1),
+    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportFinsetᶜ.card < 3 - 1),
       ∏ i : Fin 3, asymB (σ i) i) = 50 ∧
-    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportᶜ.card < 3 - 2),
+    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin 3) ↦ σ.supportFinsetᶜ.card < 3 - 2),
       ∏ i : Fin 3, asymB (σ i) i) = 30 := by
   refine ⟨?_, ?_, ?_⟩
   · rw [fixedSubsetSum_prod_eq_sum_permanent]

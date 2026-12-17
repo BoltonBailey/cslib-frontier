@@ -41,7 +41,7 @@ private theorem coeffMatrix_mulVec_eq_zero_iff {K : Type*} [Field K]
   · intro h
     ext d
     simp only [coeff_sum, coeff_C_mul, coeff_map, Int.coe_castRingHom,
-      AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      AddMonoidAlgebra.coeff_zero, zero_apply]
     by_cases hd : d ∈ s
     · simpa [mulVec, dotProduct, mul_comm] using congrFun h ⟨d, hd⟩
     · apply sum_eq_zero

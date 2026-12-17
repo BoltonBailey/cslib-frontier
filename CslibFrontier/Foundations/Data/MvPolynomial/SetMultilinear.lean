@@ -115,8 +115,8 @@ theorem blockMonomial_apply [DecidableEq σ] (blk : σ → Fin d) (S : Finset (F
     (x : BlockChoice blk S) (v : σ) :
     blockMonomial blk S x v = if h : blk v ∈ S then if (x ⟨blk v, h⟩ : σ) = v then 1 else 0
       else 0 := by
-  rw [blockMonomial, Finsupp.finsetSum_apply]
-  simp only [Finsupp.single_apply]
+  rw [blockMonomial, sum_apply]
+  simp_rw [Finsupp.single_apply, @eq_comm _ v]
   have key (i : S) (hiv : (x i : σ) = v) : (i : Fin d) = blk v :=
     (x i).property.symm.trans (congrArg blk hiv)
   by_cases h : blk v ∈ S
@@ -231,7 +231,7 @@ theorem mul (hf : IsSetMultilinear blk S f) (hg : IsSetMultilinear blk T g)
   obtain ⟨y, rfl⟩ := hg m₂ hm₂
   refine ⟨fun i => if h : (i : Fin d) ∈ S then x ⟨i, h⟩ else
     y ⟨i, (Finset.mem_union.mp i.property).resolve_left h⟩, Finsupp.ext fun v => ?_⟩
-  rw [Finsupp.add_apply, blockMonomial_apply, blockMonomial_apply, blockMonomial_apply]
+  rw [add_apply, blockMonomial_apply, blockMonomial_apply, blockMonomial_apply]
   by_cases hS : blk v ∈ S
   · simp [hS, Finset.disjoint_left.mp hST hS]
   · by_cases hT : blk v ∈ T <;> simp [hS, hT]
@@ -318,11 +318,11 @@ theorem coeff_mul_blockMonomial {blk : σ → Fin d} {A B S T : Finset (Fin d)}
     blockMonomial blk (A ∩ U) (BlockChoice.restrict Finset.inter_subset_left r) +
       blockMonomial blk (B ∩ U) (BlockChoice.restrict Finset.inter_subset_left c)
   have hpart (U : Finset (Fin d)) (v : σ) : part U v = if blk v ∈ U then m v else 0 := by
-    simp only [part, m, Finsupp.add_apply, blockMonomial_inter_apply]
+    simp only [part, m, add_apply, blockMonomial_inter_apply]
     split_ifs <;> simp
   -- `m` lives on the blocks of `S ∪ T`, so it is the sum of its two parts.
   have hm : part S + part T = m := Finsupp.ext fun v => by
-    rw [Finsupp.add_apply, hpart, hpart]
+    rw [add_apply, hpart, hpart]
     split_ifs with hS hT hT
     · exact absurd hT (Finset.disjoint_left.mp hST hS)
     · exact add_zero _
@@ -336,7 +336,7 @@ theorem coeff_mul_blockMonomial {blk : σ → Fin d} {A B S T : Finset (Fin d)}
   by_contra h
   have h₁ : p₁ ∈ f.support := mem_support_iff.mpr (left_ne_zero_of_mul h)
   have h₂ : p₂ ∈ g.support := mem_support_iff.mpr (right_ne_zero_of_mul h)
-  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hpart, ← hp, Finsupp.add_apply]
+  refine hne (Prod.ext ?_ ?_) <;> ext v <;> simp only [hpart, ← hp, add_apply]
   · split_ifs with hS
     · simp [hg.apply_eq_zero h₂ (Finset.disjoint_left.mp hST hS)]
     · exact hf.apply_eq_zero h₁ hS

@@ -57,7 +57,7 @@ private theorem monomial_divided_differences (x : Fin n → A) (e : Fin n →₀
   · subst e
     refine ⟨fun _ => 0, ?_, ?_, ?_, ?_⟩ <;> simp
   · obtain ⟨i, hi⟩ := Finsupp.ne_iff.mp he0
-    have hi : e i ≠ 0 := by simpa only [Finsupp.zero_apply] using hi
+    have hi : e i ≠ 0 := by simpa only [zero_apply] using hi
     let e' := e - Finsupp.single i 1
     have hres : e' + Finsupp.single i 1 = e :=
       Finsupp.sub_add_single_one_cancel hi

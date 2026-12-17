@@ -116,7 +116,7 @@ private theorem coeff_prod_linear_pow_sub_one (p : ℕ) [ExpChar K p] (M : Matri
     simpa [map_prod, map_sum, Matrix.mulVec, dotProduct] using hm
   have hc := hcoeff _ (Ideal.Quotient.eq.mp hfg) (Finsupp.indicator univ fun _ _ => p - 1)
     (by simp [hp])
-  rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero, coeff_C_mul, coeff_prod_X_pow,
+  rw [AddMonoidAlgebra.coeff_sub, sub_apply, sub_eq_zero, coeff_C_mul, coeff_prod_X_pow,
     ite_eq_left rfl, mul_one] at hc
   exact hc
 
@@ -175,7 +175,7 @@ private theorem coeff_mul_prod_pow_sub_one_of_linear (p : ℕ) [ExpChar K p]
   have hc := (hf.mul (LeadingCongr.prod_pow h (p - 1) univ)).sub_mem
   have he := (mem_pow_idealOfVars_iff' _ _).mp hc (Finsupp.indicator univ fun _ _ => p - 1)
     (by simp [Finsupp.degree_eq_sum])
-  rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero, coeff_C_mul,
+  rw [AddMonoidAlgebra.coeff_sub, sub_apply, sub_eq_zero, coeff_C_mul,
     coeff_prod_linear_pow_sub_one] at he
   exact he
 
@@ -188,7 +188,7 @@ private theorem shift_sub_linear_mem (x : ι → K) (g : MvPolynomial ι K) (hx 
   refine (mem_pow_idealOfVars_iff' 2 _).mpr fun e he => ?_
   obtain h | h : e.degree = 0 ∨ e.degree = 1 := by omega
   · obtain rfl := (Finsupp.degree_eq_zero_iff e).mp h
-    simp [coeff_zero_shift, hx, coeff_X]
+    simp [coeff_zero_shift, hx, coeff_X, eq_comm]
   · obtain ⟨i, rfl⟩ := (Finsupp.range_single_one (σ := ι)).symm.subset h
     simp [← first_derivative_translation_coeff, coeff_X, Finsupp.single_left_inj]
 

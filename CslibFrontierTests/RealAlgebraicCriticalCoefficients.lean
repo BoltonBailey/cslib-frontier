@@ -158,7 +158,7 @@ example : (sparseRootLabelResidue 101 1 1 0 0 1 (fun j => if j = 1 then 1 else 0
         ((Polynomial.X : Polynomial ℤ).map (Int.castRingHom (ZMod 101))).coeff j := by
     by_cases hj : j = 1
     · simp [Polynomial.coeff_X, hj]
-    · simp [Polynomial.coeff_X, hj, Ne.symm hj]
+    · simp [Polynomial.coeff_X, hj]
   have h := sparseRootLabelResidue_cast (p := 101) (D := 1) (N := 1)
     Polynomial.X 1 0 0 1 (fun j => if j = 1 then 1 else 0) (fun _ => 1) L
     (by simp) (by decide) hc (by simp) (by intro i; simp [htests i])

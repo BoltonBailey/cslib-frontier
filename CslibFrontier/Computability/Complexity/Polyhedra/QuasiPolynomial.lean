@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.ZMod.Defs
+public import Mathlib.GroupTheory.QuotientGroup.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
@@ -23,7 +24,6 @@ import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Algebra.Polynomial.Eval.SMul
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.ZMod.Basic
-import Mathlib.GroupTheory.QuotientGroup.Basic
 
 /-!
 # Piecewise Quasi-Polynomials, Faulhaber Summation, and Polynomial-Time Evaluation

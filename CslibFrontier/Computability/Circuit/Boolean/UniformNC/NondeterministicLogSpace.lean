@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Nat.Size
+import Mathlib.Tactic.FinCases
 
 /-!
 # Borodin's converse simulation `NL ⊆ NC²` and logspace-uniform `NC ⊆ P`

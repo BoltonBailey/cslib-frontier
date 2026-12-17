@@ -483,7 +483,7 @@ private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c
     Negligible f := by
   negligible eventually (show ∀ᶠ n in Filter.atTop, f n ≤ (3 / 4 : ℝ≥0) ^ n by
     filter_upwards [Filter.eventually_ge_atTop N] with n hn
-    refine (hf n).trans (pow_le_pow_left' ?_ n)
+    refine (hf n).trans (pow_le_pow_left ?_ n)
     have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
     have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
       rw [one_div]

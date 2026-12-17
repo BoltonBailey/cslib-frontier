@@ -196,14 +196,10 @@ def nonHomog : MvPolynomial (Fin 2) ℚ :=
 /-- `1 + X 0` is not homogeneous of any degree `d`. -/
 theorem not_isHomogeneous_nonHomog (d : ℕ) : ¬ nonHomog.IsHomogeneous d := by
   intro hd
-  have hne : (0 : Fin 2 →₀ ℕ) ≠ Finsupp.single 0 1 := by
-    intro h
-    have := congrArg (fun f : Fin 2 →₀ ℕ ↦ f 0) h
-    simp at this
   have h0 : nonHomog.coeff 0 = 1 := by
-    simp [nonHomog, coeff_X]
+    simp [nonHomog, coeff_X, (Finsupp.single_ne_zero.mpr one_ne_zero).symm]
   have h1 : nonHomog.coeff (Finsupp.single 0 1) = 1 := by
-    simp [nonHomog, coeff_one, coeff_X, hne]
+    simp [nonHomog, coeff_one, coeff_X]
   have hd0 : (0 : Fin 2 →₀ ℕ).degree = d := by
     have hmem : (0 : Fin 2 →₀ ℕ) ∈ nonHomog.support :=
       mem_support_iff.mpr (by rw [h0]; exact one_ne_zero)

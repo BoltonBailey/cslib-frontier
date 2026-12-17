@@ -124,11 +124,11 @@ theorem monomialsLE_append {L₁ L₂ : List (Fin n)} (hd : L₁.Disjoint L₂) 
     obtain ⟨h1, h1'⟩ := mem_monomialsLE.1 hm₁
     obtain ⟨h2, h2'⟩ := mem_monomialsLE.1 hm₂
     refine mem_monomialsLE.2 ⟨fun i => ?_, fun i hi => ?_⟩
-    · rw [Finsupp.add_apply]
+    · rw [add_apply]
       by_cases hi : i ∈ L₁
       · simpa only [h2' i (hd hi), add_zero] using h1 i
       · simpa only [h1' i hi, zero_add] using h2 i
-    · rw [Finsupp.add_apply, h1' i fun h => hi (List.mem_append_left _ h),
+    · rw [add_apply, h1' i fun h => hi (List.mem_append_left _ h),
         h2' i fun h => hi (List.mem_append_right _ h)]
 
 /-- The product of the coefficient matrices of the layers of the list `L` at the exponents of
@@ -146,9 +146,9 @@ theorem segmentCoeff_append_add (M : Fin n → Matrix (Fin w) (Fin w) F[X]) {L�
   rw [segmentCoeff, List.map_append, List.prod_append, segmentCoeff, segmentCoeff]
   congr 2
   · refine List.map_congr_left fun i hi => ?_
-    rw [Finsupp.add_apply, (mem_monomialsLE.1 hm₂).2 i fun h => hd hi h, add_zero]
+    rw [add_apply, (mem_monomialsLE.1 hm₂).2 i fun h => hd hi h, add_zero]
   · refine List.map_congr_left fun i hi => ?_
-    rw [Finsupp.add_apply, (mem_monomialsLE.1 hm₁).2 i fun h => hd h hi, zero_add]
+    rw [add_apply, (mem_monomialsLE.1 hm₁).2 i fun h => hd h hi, zero_add]
 
 /-- The weight of a monomial of individual degree at most `δ`, for weights at most `N`. -/
 theorem weight_le_of_mem_monomialsLE {L : List (Fin n)} {δ N : ℕ} {c : Fin n → ℕ}

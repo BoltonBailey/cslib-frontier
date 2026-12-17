@@ -55,6 +55,8 @@ namespace Cslib.Communication
 open Finset Cslib.Probability
 open scoped BigOperators
 
+-- Keep the finite supremum in colorPred executable.
+attribute [-instance] Fin.completeLinearOrder in
 /-- **Colored Predecessor** on `m`-bit integers (`Fin (2 ^ m)`) with a table `S` of `n` colored
 elements `(key, color)`: returns `true` iff among all entries of `S` with `key ≤ x`, the maximum
 key occurs with color `true`. (Returns `false` when no key is `≤ x`.) -/

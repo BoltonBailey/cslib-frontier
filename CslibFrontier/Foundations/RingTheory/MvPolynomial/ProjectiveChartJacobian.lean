@@ -301,6 +301,7 @@ private theorem coeff_normal_power [DecidableEq ι] (x : σ → A) (g : ι → M
       simp only [U, Finsupp.prod, map_prod, map_pow, Polynomial.constantCoeff_apply, hu,
         prod_X_pow_eq_monomial]
     rw [hu0, C_mul_monomial, mul_one, coeff_monomial]
+    exact if_congr eq_comm rfl rfl
   · rw [ite_eq_right (not_le.mpr hlt),
       ite_eq_right fun h => hlt.ne (congrArg Finsupp.degree h.symm)]
     simp
@@ -331,7 +332,7 @@ theorem linearIndependent_mul_normal_powers [Fintype ι] [DecidableEq ι] {e : �
         coeff_normal_power x g φ u hφ hf hu _ _ (hmin q (mem_filter.mpr ⟨hq, hq0⟩))]
       rw [ite_sub_ite, sub_zero]
   have he := congrArg F hc
-  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply] at he
+  simp only [F, map_sum, AddMonoidAlgebra.coeff_sum, sum_apply] at he
   rw [← sub_eq_zero, ← sum_sub_distrib] at he
   rw [sum_congr rfl hterm, ← sum_filter] at he
   have hs : ∑ b ∈ (t.filter (·.2 = z.2)).image Prod.fst,

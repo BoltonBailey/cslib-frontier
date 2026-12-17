@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.AlgebraicGeometry.EllipticCurve.Affine.Point
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import Mathlib.Algebra.GroupWithZero.Units.Equiv
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!

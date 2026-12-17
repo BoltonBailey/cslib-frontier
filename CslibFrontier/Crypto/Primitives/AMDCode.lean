@@ -330,7 +330,7 @@ theorem weakQuadraticAMD_isWeakAMD (F : Type*) [CommRing F] [IsDomain F] [Fintyp
     have hdeg : p.natDegree ≤ 1 := by
       refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun m hm => ?_
       have hm0 : m ≠ 0 := by omega
-      have hm1 : 1 ≠ m := by omega
+      have hm1 : m ≠ 1 := hm.ne'
       simp only [p, Polynomial.coeff_add, Polynomial.coeff_C_mul, Polynomial.coeff_X,
         Polynomial.coeff_C, ite_eq_right (fun h => absurd h hm1),
         ite_eq_right (fun h => absurd h hm0), mul_zero, add_zero]

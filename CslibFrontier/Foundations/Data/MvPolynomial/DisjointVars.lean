@@ -23,9 +23,8 @@ polynomials in disjoint sets of variables is multilinear.
 
 * `MvPolynomial.mul_mem_restrictDegree_of_disjoint_vars`: if `p` and `q` have degree at most `n`
   in each variable and no variable in common, so does `p * q`.
-* `MvPolynomial.X_mem_restrictDegree`, `MvPolynomial.C_mem_restrictDegree`,
-  `MvPolynomial.vars_X_subset`: variables and constants. Unlike Mathlib's `MvPolynomial.vars_X`,
-  these hold without `[Nontrivial R]`.
+* `MvPolynomial.X_mem_restrictDegree` and `MvPolynomial.C_mem_restrictDegree` give degree bounds
+  for variables and constants over any commutative semiring.
 -/
 
 public section
@@ -43,7 +42,7 @@ theorem mul_mem_restrictDegree_of_disjoint_vars {p q : MvPolynomial σ R} {n : �
   rw [mem_restrictDegree] at hp hq ⊢
   intro s hs i
   obtain ⟨a, ha, b, hb, rfl⟩ := Finset.mem_add.mp (support_mul p q hs)
-  rw [Finsupp.add_apply]
+  rw [add_apply]
   by_cases hai : a i = 0
   · rw [hai, zero_add]
     exact hq b hb i
@@ -72,13 +71,5 @@ theorem C_mem_restrictDegree (n : ℕ) (r : R) : (C r : MvPolynomial σ R) ∈ r
   rw [C_apply] at hs
   rw [Finset.mem_singleton.mp (support_monomial_subset hs)]
   exact Nat.zero_le _
-
-/-- A variable involves at most itself. -/
-theorem vars_X_subset (i : σ) : (X i : MvPolynomial σ R).vars ⊆ {i} := by
-  classical
-  intro j hj
-  obtain ⟨d, hd, hjd⟩ := (mem_vars_iff_mem_support j).mp hj
-  rw [Finset.mem_singleton.mp (support_monomial_subset hd)] at hjd
-  exact Finset.mem_singleton.mpr (Finset.mem_singleton.mp (Finsupp.support_single_subset hjd))
 
 end MvPolynomial

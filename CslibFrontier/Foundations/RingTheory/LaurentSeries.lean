@@ -69,7 +69,7 @@ noncomputable def ofLaurentPolynomial {R : Type*} [Semiring R] :
   | single n r =>
     rw [ofLaurentPolynomial, AddMonoidAlgebra.liftNCRingHom_single, AddMonoidAlgebra.coeff_single]
     simp [HahnSeries.C_apply, HahnSeries.single_mul_single, HahnSeries.coeff_single,
-      Finsupp.single_apply, eq_comm]
+      Finsupp.single_apply]
 
 /-- Every formal Laurent series agrees with some Laurent polynomial on all exponents strictly
 below any integer cutoff `n : ℤ`. -/
@@ -79,7 +79,7 @@ theorem exists_laurentPolynomial_agree_lt {R : Type*} [Semiring R]
   refine ⟨∑ k ∈ Finset.Ico c.order n, AddMonoidAlgebra.single k (c.coeff k), fun i hi => ?_⟩
   rw [map_sum, HahnSeries.coeff_sum]
   simp only [coeff_ofLaurentPolynomial, AddMonoidAlgebra.coeff_single, Finsupp.single_apply,
-    Finset.sum_ite_eq', Finset.mem_Ico]
+    Finset.sum_ite_eq, Finset.mem_Ico]
   split_ifs with h
   · rfl
   · exact (HahnSeries.coeff_eq_zero_of_lt_order (by omega)).symm

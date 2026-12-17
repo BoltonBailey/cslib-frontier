@@ -391,9 +391,9 @@ private theorem closeTo_sampleNonresidueModPrime {p : ℕ} [Fact p.Prime] (hp : 
         (3 * (n + 1)) ≤ ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
     calc
       _ ≤ ((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ (3 * (n + 1)) :=
-          pow_le_pow_left' (rejectProb_qnrRejectionSpec_le hp) _
+          pow_le_pow_left (rejectProb_qnrRejectionSpec_le hp) _
       _ = (((3 / 4 : ℝ≥0) : ℝ≥0∞) ^ 3) ^ (n + 1) := pow_mul _ 3 (n + 1)
-      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hcube (n + 1)
+      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left hcube (n + 1)
       _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
   rw [sampleNonresidueModPrime, ProbComp.eval_sampleBlockCapped]
   exact ((natPredRejectionSpec (encNat p).length (isNonresidueModPrime p)).closeTo_runCapped

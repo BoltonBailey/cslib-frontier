@@ -147,7 +147,7 @@ theorem totalDegree_parityPoly [Nontrivial R] (S : Finset σ) (b : Bool) :
   have hne : (0 : σ →₀ ℕ) ≠ ∑ i ∈ S, single i 1 :=
     fun h => hS.card_pos.ne (by simpa [← h] using hdeg)
   rw [parityPoly, MvPolynomial.prod_X_eq_monomial _ (fun x => x), AddMonoidAlgebra.coeff_sub_apply,
-    coeff_monomial, coeff_C, ite_eq_right hne]
+    coeff_monomial, coeff_C, ite_eq_right hne.symm]
   simp
 
 end Encoding

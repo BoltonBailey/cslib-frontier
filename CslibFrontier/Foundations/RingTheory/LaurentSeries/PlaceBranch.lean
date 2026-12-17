@@ -65,6 +65,7 @@ private theorem mem_functionField_of_adjoin_eq_top [Algebra k K]
     · simpa [hc] using hm (MvPolynomial.C b)
     · simpa [hx] using hm (MvPolynomial.X j)
   have ha : a ∈ IntermediateField.adjoin k (Set.range z) := hgen ▸ trivial
+  rw [← IntermediateField.adjoin_toSubfield] at hsubset
   exact hsubset ha
 
 variable {A : Type*} [CommRing A] [IsDomain A] [IsDiscreteValuationRing A]

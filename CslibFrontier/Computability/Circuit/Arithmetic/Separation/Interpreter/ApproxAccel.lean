@@ -112,8 +112,8 @@ theorem orderGE_sum_coeff_sub {N d n : ℕ} {f : MvPolynomial (Fin N × Option B
   obtain ⟨φ, hφ⟩ : ∃ φ, φ = algebraMap E E[T;T⁻¹] := ⟨_, rfl⟩
   have hdiff : ∀ e, OrderGE 1 ((p - MvPolynomial.map φ f).coeff e) := by
     intro e i hi
-    rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, MvPolynomial.coeff_map,
-      AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, hp e i (by omega),
+    rw [AddMonoidAlgebra.coeff_sub, sub_apply, MvPolynomial.coeff_map,
+      AddMonoidAlgebra.coeff_sub, sub_apply, hp e i (by omega),
       hφ, coeff_algebraMap, Algebra.algebraMap_self_apply]
     exact sub_self _
   have hu : (codeB E[T;T⁻¹] N w) = φ ∘ codeB E N w := by

@@ -568,7 +568,6 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
       simp only [Mℤ, RingHom.mapMatrix_apply, map_apply, Matrix.sum_apply, kroneckerMap_apply,
         DR, AR, Int.coe_castRingHom, Int.cast_sum, Int.cast_mul, Int.cast_natCast]
     rw [hm, ← RingHom.map_det, Int.coe_castRingHom]
-    dsimp only
     exact_mod_cast Int.one_le_abs hdet_ne
   have hdetR : (∑ i : Fin m, DR i ⊗ₖ AR i).det ≠ 0 :=
     fun h0 => by rw [h0, abs_zero] at hdet_ge_one; linarith only [hdet_ge_one]

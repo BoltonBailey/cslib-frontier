@@ -528,7 +528,7 @@ theorem closeTo_retrySome_conditioned (attempt : ProbComp (Option α))
     (fuel : ℕ) {q : ℝ≥0∞} (hfail : ProbComp.eval attempt none ≤ q) :
     CloseTo (ProbComp.eval (retrySome attempt fuel)) (conditionedSome attempt hgood)
       (q ^ fuel) := by
-  refine (CloseTo.of_one_sub_mul_le fun o => ?_).mono (pow_le_pow_left' hfail fuel)
+  refine (CloseTo.of_one_sub_mul_le fun o => ?_).mono (pow_le_pow_left hfail fuel)
   cases o with
   | none =>
     have h0 : conditionedSome attempt hgood none = 0 := by
@@ -591,9 +591,9 @@ theorem closeTo_retrySome_retrySome (attempt : ProbComp (Option α))
     simpa only [PMF.toOuterMeasure_apply_singleton, eval_retrySome_none, p] using h
   rcases le_total fuel₁ fuel₂ with h | h
   · rw [min_eq_left h]
-    exact (hle h).mono (pow_le_pow_left' hfail fuel₁)
+    exact (hle h).mono (pow_le_pow_left hfail fuel₁)
   · rw [min_eq_right h]
-    exact ((hle h).symm).mono (pow_le_pow_left' hfail fuel₂)
+    exact ((hle h).symm).mono (pow_le_pow_left hfail fuel₂)
 
 end RetrySome
 

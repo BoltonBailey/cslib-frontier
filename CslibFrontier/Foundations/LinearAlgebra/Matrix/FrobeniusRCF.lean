@@ -698,7 +698,7 @@ theorem existsUnique_rcfList (F : Type u) [Field F] {n : ℕ} (A : Matrix (Fin n
   let s' : Fin n → Polynomial F := fun i => s ⟨i.val, Nat.lt_min.mpr ⟨i.isLt, i.isLt⟩⟩
   have hprod_assoc := associated_prod_snf_det hP hQ hPAQ
   have hs_ne : ∀ i : Fin n, s' i ≠ 0 := fun i hi =>
-    (Matrix.charpoly_monic A).ne_zero ((associated_zero_iff_eq_zero _).mp
+    (Matrix.charpoly_monic A).ne_zero (associated_zero_iff.mp
       ((Finset.prod_eq_zero (Finset.mem_univ i) hi ▸ hprod_assoc).symm))
   let u : Fin n → (Polynomial F)ˣ := fun i => (Polynomial.isUnit_C.mpr
     (inv_ne_zero (Polynomial.leadingCoeff_ne_zero.mpr (hs_ne i))).isUnit).unit

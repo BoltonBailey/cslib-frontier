@@ -158,7 +158,7 @@ private theorem coeff_polynomial [NeZero W] (hW : ∀ k ≤ d, A.width k ≤ W) 
   · rw [List.take_succ_eq_append_getElem (by simpa using hk), FreeMonoid.ofList_append,
       FreeMonoid.ofList_singleton, coeff_mul_mul_of_isHomogeneous _ _ _
         (by simpa [hk.le] using A.isHomogeneous_pre k i), coeff_ι]
-    simp [hk, Finsupp.single_apply, FreeMonoid.of_injective.eq_iff]
+    simp [hk, Finsupp.single_apply, FreeMonoid.of_injective.eq_iff, eq_comm]
 
 end NoncommABP
 

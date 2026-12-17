@@ -169,7 +169,7 @@ private theorem isAlgebraicSeries_of_mem_finset_span_pows {N : ℕ}
     · simpa only [Polynomial.coeff_monomial_apply, ↓reduceIte] using hcoeff
     · intro i _ hne
       have hne_val : i.val ≠ i0.val := fun heq => hne (Fin.ext heq)
-      simp only [Polynomial.coeff_monomial_apply, hne_val, ↓reduceIte]
+      rw [Polynomial.coeff_monomial_apply, ite_eq_right hne_val.symm]
     · intro hmem'
       exact False.elim (hmem' (Finset.mem_univ i0))
   refine ⟨P, hP_ne, ?_⟩

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepMachine
 import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.FinCases
 
 /-! # A universal transition on work words and the physical input cursor -/
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Computability.Complexity.Problems.ExactMatching
+import Mathlib.Tactic.FinCases
 
 /-!
 # Client and non-vacuity tests for `ExactMatching`

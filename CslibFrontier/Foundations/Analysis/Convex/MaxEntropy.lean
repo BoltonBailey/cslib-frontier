@@ -79,7 +79,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
       (Set.mem_Ici.mpr (τ₀.weights_nonneg s)) (by linarith : 0 ≤ 1 - t) ht_pos.le (by ring)
     have hnn : 0 ≤ t * Real.negMulLog (τ₀.weights s) :=
       mul_nonneg ht_pos.le (Real.negMulLog_nonneg (τ₀.weights_nonneg s) (τ₀.weights_apply_le_one s))
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hconc ⊢
     linarith
   have hlog_lt : Real.log (t * τ₀.weights s₀) < -(HStar + 1) / τ₀.weights s₀ := by
@@ -94,7 +94,7 @@ theorem pos_of_isMaxOn_shannonEntropy {X : Type*} [Fintype X]
   rw [← add_sum_erase univ _ (mem_univ s₀)] at hle_max
   have hs₀_val : Real.negMulLog (τt.weights s₀) =
       -(t * (τ₀.weights s₀ * Real.log (t * τ₀.weights s₀))) := by
-    simp only [τt, weights_convexCombPair, Finsupp.coe_add, Finsupp.coe_smul,
+    simp only [τt, weights_convexCombPair, FunLike.coe_add, FunLike.coe_smul,
       Pi.add_apply, Pi.smul_apply, smul_eq_mul, h0, mul_zero, zero_add, Real.negMulLog]
     ring
   linarith

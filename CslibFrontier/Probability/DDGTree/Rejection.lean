@@ -406,7 +406,7 @@ private theorem runTrials_none_le_of_one_half_le {spec : BlockRejectionSpec α}
     (hacc : (1 / 2 : ℝ≥0∞) ≤ spec.acceptProb) (t : ℕ) :
     spec.runTrials t none ≤ (1 / 2 : ℝ≥0∞) ^ t := by
   rw [spec.runTrials_none]
-  refine pow_le_pow_left' ?_ t
+  refine pow_le_pow_left ?_ t
   calc
     spec.rejectProb = 1 - spec.acceptProb :=
       (ENNReal.sub_sub_cancel ENNReal.one_ne_top spec.rejectProb_le_one).symm

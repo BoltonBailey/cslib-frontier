@@ -289,7 +289,7 @@ theorem measure_pi_lt_error_learner_le (κ : SampleCompressionScheme C k)
     Finset.card_image_le.trans (by simpa using Nat.lt_succ_iff.1 ι.1.isLt)
   refine (measure_mono_ae hsub).trans (measure_iUnion_indexLists_le μ B fun ι => ?_)
   refine (measure_pi_lt_error_and_forall_notMem_apply_eq_le D (J ι) (g := g ι) ?_ ?_ ε).trans
-    (pow_le_pow_right_of_le_one' tsub_le_self (Nat.sub_le_sub_left (hJ ι) m))
+    (pow_le_pow_right_of_le_one tsub_le_self (Nat.sub_le_sub_left (hJ ι) m))
   · exact fun S S' hSS' => congrArg (fun L => κ.reconstruct (List.ofFn L))
       (funext fun t => hSS' _ (Finset.mem_image_of_mem _ (Finset.mem_univ t)))
   · exact (hκ ι.1).preimage (f := fun q : (LabeledSample α β m × α) × β =>

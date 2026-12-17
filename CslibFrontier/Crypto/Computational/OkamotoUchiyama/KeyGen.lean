@@ -506,8 +506,8 @@ theorem closeTo_sampleValidBase (d : ModulusDesc) (n : ℕ) :
   calc (validBaseSpec d.p d.q).rejectProb ^ (5 * (n + 1))
       ≤ ((23 / 27 : ℝ≥0∞) ^ 5) ^ (n + 1) := by
         rw [← pow_mul]
-        exact pow_le_pow_left' (validBaseSpec_rejectProb_le d) _
-    _ ≤ (1 / 2 : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' h5 _
+        exact pow_le_pow_left (validBaseSpec_rejectProb_le d) _
+    _ ≤ (1 / 2 : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left h5 _
     _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
         simp [one_div, ENNReal.inv_pow, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero)]
 

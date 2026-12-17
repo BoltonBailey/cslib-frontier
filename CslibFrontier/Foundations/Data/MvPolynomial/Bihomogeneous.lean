@@ -140,7 +140,7 @@ noncomputable def bidegreeEquiv [Fintype σ] [DecidableEq σ] (a b : ℕ) :
     have hg0 : ∀ i, s i → g.val i = 0 := fun i hi => Classical.byContradiction fun h =>
       (Finset.mem_filter.1 (hg.2 (Finsupp.mem_support_iff.2 h))).2 hi
     rw [weight_bidegWeight]
-    simp only [Finsupp.add_apply, Finset.sum_add_distrib]
+    simp only [add_apply, Finset.sum_add_distrib]
     rw [hf.1, hg.1, Finset.sum_eq_zero fun i hi => hg0 i (Finset.mem_filter.1 hi).2,
       Finset.sum_eq_zero fun i hi => hf0 i (Finset.mem_filter.1 hi).2, add_zero, zero_add]⟩
   left_inv d := Subtype.ext (Finsupp.filter_add_filter_not d.val s)

@@ -23,8 +23,10 @@ distinguishability theory:
 1. **Generalized fixed-point inclusion–exclusion**: for any weight `f : Equiv.Perm α → R`
    on the symmetric group of a finite type `α` of cardinality `N`, letting
    `fixedSubsetSum f s = ∑_{#I = s} ∑_{∀ i ∈ I, σ i = i} f σ`, one expresses both the exact
-   fixed-point stratum `∑_{#σ.supportᶜ = n} f σ` and the tail sum `∑_{#σ.supportᶜ < N - K} f σ`
-   as explicit alternating binomial combinations of `fixedSubsetSum f s` (where `σ.supportᶜ` is
+   fixed-point stratum `∑_{#σ.supportFinsetᶜ = n} f σ`
+   and the tail sum `∑_{#σ.supportFinsetᶜ < N - K} f σ`
+   as explicit alternating binomial combinations of `fixedSubsetSum f s`
+   (where `σ.supportFinsetᶜ` is
    the set of fixed points of `σ`). When `f σ = ∏ i, B (σ i) i`, each `fixedSubsetSum` evaluates
    to a sum of principal-submatrix permanents weighted by complementary diagonal entries.
 2. **Off-diagonal attenuation of permanents**: scaling every off-diagonal entry of `A` by `ξ`
@@ -43,9 +45,10 @@ distinguishability theory:
 ## Main results
 
 * `Matrix.sum_perm_fixed_eq_inclusion_exclusion`: exact fixed-point stratum
-  formula `∑_{#σ.supportᶜ = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
+  formula `∑_{#σ.supportFinsetᶜ = n} f σ = ∑_{s = n}^N (-1)^{s - n} C(s, n) fixedSubsetSum f s`.
 * `Matrix.sum_perm_fixed_lt_eq_fixedSubsetSum`: truncated tail-sum identity
-  `∑_{#σ.supportᶜ < N - K} f σ = f_0 - ∑_{s = N - K}^N (-1)^{s - (N - K)} C(s - 1, N - K - 1) f_s`.
+  `∑_{#σ.supportFinsetᶜ < N - K} f σ = f_0
+    - ∑_{s = N - K}^N (-1)^{s - (N - K)} C(s - 1, N - K - 1) f_s`.
 * `Matrix.fixedSubsetSum_prod_eq_sum_permanent` and
   `Matrix.sum_perm_fixed_lt_prod_eq_permanent_sub`: principal-submatrix permanent
   expansion of `fixedSubsetSum` and of fixed-point-truncated permanents.
@@ -168,24 +171,24 @@ theorem fixedSubsetSum_zero [AddCommMonoid R] (f : Equiv.Perm α → R) :
     fixedSubsetSum f 0 = ∑ σ : Equiv.Perm α, f σ := by
   simp [fixedSubsetSum]
 
-/-- Double-counting formula `fixedSubsetSum f s = ∑ σ, C(#σ.supportᶜ, s) * f σ`. -/
+/-- Double-counting formula `fixedSubsetSum f s = ∑ σ, C(#σ.supportFinsetᶜ, s) * f σ`. -/
 theorem fixedSubsetSum_eq_sum_choose [CommSemiring R] (f : Equiv.Perm α → R) (s : ℕ) :
     fixedSubsetSum f s =
-      ∑ σ : Equiv.Perm α, (σ.supportᶜ.card.choose s : R) * f σ := by
+      ∑ σ : Equiv.Perm α, (σ.supportFinsetᶜ.card.choose s : R) * f σ := by
   simp_rw [fixedSubsetSum, Finset.sum_filter]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
   rw [← Finset.sum_filter]
   have hset : ((Finset.univ.powersetCard s).filter fun I : Finset α ↦ ∀ i ∈ I, σ i = i) =
-      σ.supportᶜ.powersetCard s := by
+      σ.supportFinsetᶜ.powersetCard s := by
     ext I
-    simp [Finset.mem_powersetCard, Finset.subset_iff, Equiv.Perm.mem_support, and_comm]
+    simp [Finset.mem_powersetCard, Finset.subset_iff, Equiv.Perm.mem_supportFinset_iff, and_comm]
   rw [hset, Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul]
 
 /-- Generalized fixed-point inclusion–exclusion for the exact fixed-point stratum
-`#σ.supportᶜ = n`. -/
+`#σ.supportFinsetᶜ = n`. -/
 theorem sum_perm_fixed_eq_inclusion_exclusion [CommRing R] (f : Equiv.Perm α → R) (n : ℕ) :
-    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportᶜ.card = n), f σ) =
+    (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦ σ.supportFinsetᶜ.card = n), f σ) =
       ∑ s ∈ Finset.Icc n (Fintype.card α),
         (-1 : R) ^ (s - n) * (s.choose n : R) * fixedSubsetSum f s := by
   simp_rw [fixedSubsetSum_eq_sum_choose, Finset.mul_sum]
@@ -200,7 +203,7 @@ theorem sum_perm_fixed_eq_inclusion_exclusion [CommRing R] (f : Equiv.Perm α �
 theorem sum_perm_fixed_lt_eq_fixedSubsetSum [CommRing R] (f : Equiv.Perm α → R) {K : ℕ}
     (hK : K < Fintype.card α) :
     (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦
-        σ.supportᶜ.card < Fintype.card α - K), f σ) =
+        σ.supportFinsetᶜ.card < Fintype.card α - K), f σ) =
       fixedSubsetSum f 0 -
         ∑ s ∈ Finset.Icc (Fintype.card α - K) (Fintype.card α),
           (-1 : R) ^ (s - (Fintype.card α - K)) *
@@ -211,7 +214,7 @@ theorem sum_perm_fixed_lt_eq_fixedSubsetSum [CommRing R] (f : Equiv.Perm α → 
   refine Finset.sum_congr rfl fun σ _ ↦ ?_
   simp_rw [← mul_assoc, ← Finset.sum_mul]
   have hm : Fintype.card α - K - 1 + 1 = Fintype.card α - K := by omega
-  have htail := sum_Icc_tail_choose (R := R) (Finset.card_le_univ σ.supportᶜ)
+  have htail := sum_Icc_tail_choose (R := R) (Finset.card_le_univ σ.supportFinsetᶜ)
     (Fintype.card α - K - 1)
   rw [hm] at htail
   rw [htail]
@@ -253,11 +256,11 @@ theorem fixedSubsetSum_prod_eq_sum_permanent [CommSemiring R] (B : Matrix α α 
         rw [Equiv.Perm.ofSubtype_apply_of_not_mem τ (by simp [hi])]
 
 /-- Closed-form principal-permanent expansion of a fixed-point-truncated matrix permanent
-`∑_{#σ.supportᶜ < card α - K} ∏ i, B (σ i) i`. -/
+`∑_{#σ.supportFinsetᶜ < card α - K} ∏ i, B (σ i) i`. -/
 theorem sum_perm_fixed_lt_prod_eq_permanent_sub [CommRing R] (B : Matrix α α R) {K : ℕ}
     (hK : K < Fintype.card α) :
     (∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm α ↦
-        σ.supportᶜ.card < Fintype.card α - K), ∏ i : α, B (σ i) i) =
+        σ.supportFinsetᶜ.card < Fintype.card α - K), ∏ i : α, B (σ i) i) =
       B.permanent -
         ∑ s ∈ Finset.Icc (Fintype.card α - K) (Fintype.card α),
           (-1 : R) ^ (s - (Fintype.card α - K)) *
@@ -311,7 +314,7 @@ theorem attenuateOffDiag_one [Monoid R] (A : Matrix α α R) :
 `(attenuateOffDiag ξ A).permanent = ∑ σ, ξ ^ #σ.support * ∏ i, A (σ i) i`. -/
 theorem permanent_attenuateOffDiag [Fintype α] [CommSemiring R] (ξ : R) (A : Matrix α α R) :
     (attenuateOffDiag ξ A).permanent =
-      ∑ σ : Equiv.Perm α, ξ ^ σ.support.card * ∏ i : α, A (σ i) i := by
+      ∑ σ : Equiv.Perm α, ξ ^ σ.supportFinset.card * ∏ i : α, A (σ i) i := by
   classical
   rw [Matrix.permanent]
   refine Fintype.sum_congr _ _ fun σ ↦ ?_

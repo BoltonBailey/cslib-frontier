@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Models
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.NarrowClauses
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.WideClauses
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

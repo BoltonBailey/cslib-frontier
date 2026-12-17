@@ -25,6 +25,7 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Group.Pi.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.ZMod.Basic

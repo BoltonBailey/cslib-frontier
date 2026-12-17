@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cur
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ForwardWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Reading from the input at the input head

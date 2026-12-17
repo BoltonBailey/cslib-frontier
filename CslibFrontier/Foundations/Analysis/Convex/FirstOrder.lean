@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Gradient.Basic
-public import Mathlib.Analysis.Convex.Strong
+public import Mathlib.Analysis.Convex.Strong.InnerProductSpace
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.InnerProductSpace.Calculus
 import Mathlib.Tactic.NormNum

@@ -358,7 +358,7 @@ private lemma prod_sub_X_eq_sum_powerset (R : Type*) [CommRing R] {V : Type u} [
         rw [mul_smul_comm, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, mul_one]
         refine congrArg (fun m => (-1 : R) ^ H.card • MvPolynomial.monomial m (1 : R)) ?_
         ext v
-        simp only [Finsupp.add_apply, Finsupp.single_apply]
+        simp only [add_apply, Finsupp.single_apply, eq_comm (a := v)]
         change (if e₀.fst = v then 1 else 0) +
             (((S \ H).filter fun e => e.fst = v).card + (H.filter fun e => e.snd = v).card) =
           ((insert e₀ S \ H).filter fun e => e.fst = v).card + (H.filter fun e => e.snd = v).card
@@ -370,7 +370,7 @@ private lemma prod_sub_X_eq_sum_powerset (R : Type*) [CommRing R] {V : Type u} [
           MvPolynomial.X, MvPolynomial.monomial_mul_monomial, mul_one]
         refine congrArg (fun m => -((-1 : R) ^ H.card • MvPolynomial.monomial m (1 : R))) ?_
         ext v
-        simp only [Finsupp.add_apply, Finsupp.single_apply]
+        simp only [add_apply, Finsupp.single_apply, eq_comm (a := v)]
         change (if e₀.snd = v then 1 else 0) +
             (((S \ H).filter fun e => e.fst = v).card + (H.filter fun e => e.snd = v).card) =
           ((insert e₀ S \ insert e₀ H).filter fun e => e.fst = v).card +
@@ -392,7 +392,7 @@ private lemma coeff_arcOutdeg_monomial_eq (R : Type*) [CommRing R] {V : Type u} 
             (H.filter fun e => e.snd = v).card) (1 : R)).coeff
       (Finsupp.equivFunOnFinite.symm D.arcOutdeg) =
     if H ∈ eulerianSubdigraphs D then (-1 : R) ^ H.card else 0 := by
-  rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, MvPolynomial.coeff_monomial, smul_eq_mul,
+  rw [AddMonoidAlgebra.coeff_smul, smul_apply, MvPolynomial.coeff_monomial, smul_eq_mul,
     mul_ite, mul_one, mul_zero]
   have hiff :
       (Finsupp.equivFunOnFinite.symm fun v =>
@@ -410,8 +410,8 @@ private lemma coeff_arcOutdeg_monomial_eq (R : Type*) [CommRing R] {V : Type u} 
         D.card_arcFinset_filter_fst v]
     omega
   by_cases heul : H ∈ eulerianSubdigraphs D
-  · rw [ite_eq_left (hiff.2 heul), ite_eq_left heul]
-  · rw [ite_eq_right (mt hiff.1 heul), ite_eq_right heul]
+  · rw [ite_eq_left (hiff.2 heul).symm, ite_eq_left heul]
+  · rw [ite_eq_right (Ne.symm (mt hiff.1 heul)), ite_eq_right heul]
 
 private lemma sum_neg_one_pow_card_eq_sub (R : Type*) [CommRing R] {α : Type*}
     (s : Finset (Finset α)) :

@@ -980,8 +980,8 @@ private theorem polyOfList_bfMonomialsUpTo_wd_and_deg {w d D j : ℕ} (hw0 : w �
         have h1 : (bfMonomialsUpTo d D j)[i.val].1 + d * (bfMonomialsUpTo d D j)[i.val].2 ≤ D :=
           hmem.1.2.2
         rwa [ha, hb] at h1
-      · simp only [ha, ↓reduceIte] at hi; exact absurd rfl hi
-    · simp only [hb, ↓reduceIte, coeff_zero] at hi; exact absurd rfl hi
+      · simp only [Ne.symm ha, ↓reduceIte] at hi; exact absurd rfl hi
+    · simp only [Ne.symm hb, ↓reduceIte, coeff_zero] at hi; exact absurd rfl hi
   · refine natDegree_le_iff_coeff_eq_zero.2 fun b hb => ?_
     ext a
     rw [polyOfList, finsetSum_coeff, finsetSum_coeff, coeff_zero]
@@ -992,7 +992,7 @@ private theorem polyOfList_bfMonomialsUpTo_wd_and_deg {w d D j : ℕ} (hw0 : w �
       rw [Sudan.monomialsUpTo, Finset.mem_filter] at hmem
       have hle : (bfMonomialsUpTo d D j)[i.val].2 ≤ j := hmem.2
       omega
-    · simp only [hbi, ↓reduceIte, coeff_zero]
+    · simp only [Ne.symm hbi, ↓reduceIte, coeff_zero]
 
 private theorem polyOfList_bfTryDeg_vanish {w d D j : ℕ} (hw : 2 ≤ w)
     (wVals : List (List Bool)) (t : BinaryField w) :
@@ -1135,8 +1135,8 @@ private theorem polyOfList_ne_zero_of_not_all_bfIsZero {w d D j : ℕ} (hw0 : w 
         · exfalso
           exact hine (Fin.ext ((List.Nodup.getElem_inj_iff (nodup_bfMonomialsUpTo d D j)).1
             (Prod.ext ha hb)))
-        · simp only [ha, ↓reduceIte]
-      · simp only [hb, ↓reduceIte, coeff_zero]
+        · simp only [Ne.symm ha, ↓reduceIte]
+      · simp only [Ne.symm hb, ↓reduceIte, coeff_zero]
     · intro hnot; exact absurd (Finset.mem_univ _) hnot
   simp [hall] at hnz
 

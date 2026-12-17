@@ -66,7 +66,7 @@ theorem exists_mem_support_of_mem_support_aeval_update_X_C {j : σ} {c : R}
   obtain ⟨m, hm, h⟩ := mem_biUnion.1 (support_sum h)
   rw [aeval_update_X_C_monomial, mem_support_iff, coeff_monomial] at h
   split_ifs at h with he
-  · exact ⟨m, hm, he, fun h0 => h (by rw [h0, mul_zero])⟩
+  · exact ⟨m, hm, he.symm, fun h0 => h (by rw [h0, mul_zero])⟩
   · exact absurd rfl h
 
 /-- The coefficient of `m'` after the substitution `X j ↦ 1` is the sum of the coefficients of the
@@ -77,7 +77,7 @@ theorem coeff_aeval_update_X_one {Q : MvPolynomial σ R} {S : Finset (σ →₀ 
       ∑ m ∈ S with m.erase j = m', Q.coeff m := by
   conv_lhs => rw [Q.as_sum]
   rw [map_sum, coeff_sum, sum_filter]
-  simp_rw [aeval_update_X_one_monomial, coeff_monomial]
+  simp_rw [aeval_update_X_one_monomial, coeff_monomial, @eq_comm _ m']
   exact sum_subset hS fun m _ hm => by rw [notMem_support_iff.1 hm, ite_self]
 
 /-- The combinatorial form of `two_pow_card_le_card_support`, for a set `S` of monomials with

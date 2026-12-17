@@ -400,9 +400,7 @@ private theorem eval_forcedEval_complementAxiom_eq_zero [Nontrivial R] {p : ℕ}
       intro h
       have h1 := congrArg (fun f => f (v, true)) h
       simp at h1
-    have hne_0 (b' : Bool) : (0 : Literal V →₀ ℕ) ≠ Finsupp.single (v, b') 1 :=
-      (Finsupp.single_ne_zero.2 Nat.one_ne_zero).symm
-    cases b <;> simp [MvPolynomial.coeff_X, MvPolynomial.coeff_one, hne_tf, hne_tf.symm, hne_0]
+    cases b <;> simp [MvPolynomial.coeff_X, MvPolynomial.coeff_one, hne_tf, hne_tf.symm]
   have hlit_eval :
       forcedEval (R := R) S σ d (v, true) + forcedEval (R := R) S σ d (v, false) = 1 := by
     by_cases hv : v ∈ d

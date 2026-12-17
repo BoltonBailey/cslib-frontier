@@ -649,12 +649,12 @@ private theorem involution_neg_eigenspace_finrank_ne_one
           simp [b, eU]
         rw [hb_eq, Sum.elim_inr, neg_smul, one_smul]
         exact hj
-    rw [hbj, map_smul, Finsupp.smul_apply, Module.Basis.repr_self, Finsupp.single_apply,
+    rw [hbj, map_smul, smul_apply, Module.Basis.repr_self, Finsupp.single_apply,
       smul_eq_mul]
     by_cases hij : j = i
     · subst hij
       simp
-    · simp [hij, Ne.symm hij]
+    · simp [Ne.symm hij]
   have hdet_pow : (LinearMap.toMatrix b b A).det = (-1 : K) ^ Module.finrank K Em := by
     rw [hmat_diag, Matrix.det_diagonal, Fintype.prod_sum_type]
     simp
@@ -819,14 +819,15 @@ theorem closure_three_3cycles_eq_top_A5 :
   -- Express every 3-cycle of `A₅` in terms of `r2`, `r3`, `r4` via conjugation
   have htc_mem : ∀ g : alternatingGroup (Fin 5), g.val.IsThreeCycle → g ∈ K0 := by
     intro g hg
-    have hcard_pos : 0 < #g.val.support := by
-      rw [hg.card_support]
+    have hcard_pos : 0 < #g.val.supportFinset := by
+      rw [hg.card_supportFinset]
       omega
     obtain ⟨a, ha_mem⟩ := Finset.card_pos.mp hcard_pos
     let b := g.val a
     let c := g.val b
-    have hsupp : g.val.support = {a, b, c} := hg.support_eq_iff_mem_support.mpr ha_mem
-    have hnodup : [a, b, c].Nodup := hg.nodup_iff_mem_support.mpr ha_mem
+    have hsupp : g.val.supportFinset = {a, b, c} :=
+      hg.supportFinset_eq_iff_mem_supportFinset.mpr ha_mem
+    have hnodup : [a, b, c].Nodup := hg.nodup_iff_mem_supportFinset.mpr ha_mem
     have hab : a ≠ b := by
       simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnodup
       exact hnodup.left.left
@@ -853,10 +854,11 @@ theorem closure_three_3cycles_eq_top_A5 :
         · by_cases hxc : x = c
           · subst hxc
             rw [hgc, threeCycleAlt_apply_c hab hbc]
-          · have hxnot : x ∉ g.val.support := by
+          · have hxnot : x ∉ g.val.supportFinset := by
               rw [hsupp]
               simp [hxa, hxb, hxc]
-            rw [Equiv.Perm.notMem_support.mp hxnot, threeCycleAlt_apply_other hab hbc hxa hxb hxc]
+            rw [Equiv.Perm.notMem_supportFinset_iff.mp hxnot,
+              threeCycleAlt_apply_other hab hbc hxa hxb hxc]
     rw [hg_eq]
     have hr : ∀ (x : Fin 5) (_ : x ≠ 0) (hx1 : x ≠ 1),
         threeCycleAlt 0 1 x (by decide) hx1.symm ∈ K0 := by

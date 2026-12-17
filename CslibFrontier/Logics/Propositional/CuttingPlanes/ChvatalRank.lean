@@ -267,7 +267,7 @@ private theorem unitCornerIneq_in_round_one (n : ℕ) (a : Fin n → Bool) :
   have hdiv_eq : (cornerIneq a).div 2 = unitCornerIneq n n a := by
     refine Ineq.div_eq_of ?_ ?_ ?_
     · ext i
-      simp only [coeff_cornerIneq, Finsupp.smul_apply, coeff_unitCornerIneq, i.isLt, ↓reduceIte,
+      simp only [coeff_cornerIneq, smul_apply, coeff_unitCornerIneq, i.isLt, ↓reduceIte,
         smul_eq_mul]
       cases a i <;> decide
     · simp only [bound_unitCornerIneq, bound_cornerIneq, Fin.is_lt, ↓reduceIte]
@@ -287,7 +287,7 @@ private theorem unitCornerIneq_elim_round {n k r : ℕ} {Γ : Set (Ineq (Fin n))
   have hcoeff_sum : (unitCornerIneq n (k + 1) a₀ + unitCornerIneq n (k + 1) a₁).coeff =
       (2 : ℤ) • (unitCornerIneq n k a).coeff := by
     ext i
-    simp only [Ineq.coeff_add, Finsupp.add_apply, Finsupp.smul_apply, smul_eq_mul,
+    simp only [Ineq.coeff_add, add_apply, smul_apply, smul_eq_mul,
       coeff_unitCornerIneq, a₀, a₁]
     by_cases hlt : i.val < k
     · have hne : i ≠ ⟨k, hk⟩ := ne_of_apply_ne Fin.val (by dsimp only; omega)
@@ -302,7 +302,7 @@ private theorem unitCornerIneq_elim_round {n k r : ℕ} {Γ : Set (Ineq (Fin n))
   have hdvd : ∀ i : Fin n,
       (2 : ℤ) ∣ (unitCornerIneq n (k + 1) a₀ + unitCornerIneq n (k + 1) a₁).coeff i := by
     intro i
-    rw [hcoeff_sum, Finsupp.smul_apply, smul_eq_mul]
+    rw [hcoeff_sum, smul_apply, smul_eq_mul]
     exact dvd_mul_right 2 _
   have hbound_sum : (unitCornerIneq n (k + 1) a₀ + unitCornerIneq n (k + 1) a₁).bound =
       1 - 2 * ∑ i : Fin n, if i.val < k then (a i).toInt else 0 := by
@@ -353,8 +353,8 @@ private theorem halfCubeCornerSys_cg_rank_le_n (n : ℕ) :
     have heq : unitCornerIneq (m + 1) 1 (fun _ => false) +
         unitCornerIneq (m + 1) 1 (fun _ => true) = Ineq.contra := by
       ext i
-      · simp only [Ineq.coeff_add, Finsupp.add_apply, coeff_unitCornerIneq, Ineq.coeff_contra,
-          Finsupp.coe_zero, Pi.zero_apply]
+      · simp only [Ineq.coeff_add, add_apply, coeff_unitCornerIneq, Ineq.coeff_contra,
+          FunLike.coe_zero, Pi.zero_apply]
         by_cases hi : i.val < 1 <;> simp [hi]
       · simp only [Ineq.bound_add, bound_unitCornerIneq, Bool.toInt_false, Bool.toInt_true,
           ite_self, Finset.sum_const_zero, sub_zero, Ineq.bound_contra]
@@ -456,7 +456,7 @@ private theorem satHalf_nsmul {n : ℕ} (c : ℕ) {I : Ineq (Fin n)} {h : Fin n 
       (c : ℤ) * ∑ i : Fin n, I.coeff i * ((h i : ℕ) : ℤ) := by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
-    simp only [Ineq.coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul, mul_assoc]
+    simp only [Ineq.coeff_nsmul, smul_apply, nsmul_eq_mul, mul_assoc]
   rw [hsum, Ineq.bound_nsmul, nsmul_eq_mul]
   nlinarith
 
@@ -464,7 +464,7 @@ private theorem satHalf_add {n : ℕ} {I J : Ineq (Fin n)} {h : Fin n → Fin 3}
     (h1 : satHalf I h) (h2 : satHalf J h) :
     satHalf (I + J) h := by
   unfold satHalf evalTwo at h1 h2 ⊢
-  simp only [Ineq.bound_add, Ineq.coeff_add, Finsupp.add_apply, add_mul, Finset.sum_add_distrib]
+  simp only [Ineq.bound_add, Ineq.coeff_add, add_apply, add_mul, Finset.sum_add_distrib]
   omega
 
 /-- Single-step half-integral survival across Chvátal–Gomory rounded division `I₀.div c`. -/
@@ -632,7 +632,7 @@ public theorem exists_ineq_semantic_not_inCGRound_zero (k : ℕ) :
       fin_cases i <;> simp [I₀, I₁, Ineq.coeff_leOne]
     have hdvd : ∀ v : Fin 2, ((M + 1 : ℕ) : ℤ) ∣ (I₀ + M • Ineq.leOne 1).coeff v := by
       intro v
-      rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+      rw [hcoeff, smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
     have hdiv_eq : (I₀ + M • Ineq.leOne 1).div (M + 1) = I₁ := by
       refine Ineq.div_eq_of hcoeff ?_ ?_ <;>

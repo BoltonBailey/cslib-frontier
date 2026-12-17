@@ -302,7 +302,7 @@ private theorem linearCode_mvPoly_subset_bad_le {F ι : Type*} [Field F] [Fintyp
   have hP_ne : P ≠ 0 := fun h0 => by
     have hc := congrArg (MvPolynomial.coeffAddMonoidHom e₀) h0
     rw [map_zero, map_sum, Finset.sum_eq_single e₀
-      (fun e _ hne => by simp [MvPolynomial.coeff_monomial, ite_eq_right hne])
+      (fun e _ hne => by simp [MvPolynomial.coeff_monomial, hne.symm])
       (fun h => absurd he₀E h)] at hc
     simp only [MvPolynomial.coeffAddMonoidHom_apply, MvPolynomial.coeff_monomial, ↓reduceIte] at hc
     exact hφne hc

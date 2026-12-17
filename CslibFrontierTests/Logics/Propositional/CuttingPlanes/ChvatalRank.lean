@@ -35,12 +35,12 @@ example :
   constructor
   · intro h
     rw [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_two] at h
-    simp only [forbidIneq, Fin.sum_univ_two, Finsupp.add_apply, Finsupp.single_apply] at h
+    simp only [forbidIneq, Fin.sum_univ_two, add_apply, Finsupp.single_apply] at h
     have hcard : (univ.filter fun v : Fin 2 => v = 0).card = 1 := by decide
     simp only [decide_eq_true_eq, hcard] at h
     simp at h
   · rw [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_two]
-    simp only [forbidIneq, Fin.sum_univ_two, Finsupp.add_apply, Finsupp.single_apply]
+    simp only [forbidIneq, Fin.sum_univ_two, add_apply, Finsupp.single_apply]
     have hcard : (univ.filter fun v : Fin 2 => v = 0).card = 1 := by decide
     simp only [decide_eq_true_eq, hcard]
     simp
@@ -55,7 +55,7 @@ example :
     have h1 := hσ E₁ (by simp)
     have h2 := hσ E₂ (by simp)
     rw [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_two] at h1 h2
-    simp only [E₁, E₂, Finsupp.add_apply, Finsupp.single_apply] at h1 h2
+    simp only [E₁, E₂, add_apply, Finsupp.single_apply] at h1 h2
     cases h0 : σ 0 <;> cases h1' : σ 1 <;> simp [h0, h1'] at h1 h2
   simpa only [Fintype.card_fin] using InCGRound.contra_of_unsat hunsat
 
@@ -76,7 +76,7 @@ example :
     intro σ hσ
     have hE := hσ E rfl
     rw [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_three] at hE
-    simp only [E, Finsupp.add_apply, Finsupp.single_apply] at hE
+    simp only [E, add_apply, Finsupp.single_apply] at hE
     rw [Clause.eval_eq_true_iff]
     cases h0 : σ 0
     · cases h1 : σ 1 <;> simp [h0, h1] at hE

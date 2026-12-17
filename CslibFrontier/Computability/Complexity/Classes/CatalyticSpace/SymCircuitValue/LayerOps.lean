@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Verify
 import CslibFrontier.Foundations.Data.List.Lookup
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Atomic catalytic layer operations (`applyLeaves`, `bumpTbl`, `addChildSums`, `accumLookup`)

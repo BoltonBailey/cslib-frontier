@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.GenericRAM.Simulation.Turing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Clocked multi-step execution and whole-run native transport for generic RAMs

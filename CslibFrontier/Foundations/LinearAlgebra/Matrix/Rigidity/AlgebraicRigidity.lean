@@ -268,15 +268,14 @@ private theorem prime_ne_sq_mul_prod_primes {m : ℕ} {q : Fin m → ℕ} {p : �
   have hval := congrArg (fun n : ℕ => n.factorization p) hnat
   rw [Nat.factorization_mul hp.ne_zero (pow_ne_zero 2 a.den_pos.ne'),
     Nat.factorization_mul (pow_ne_zero 2 hnum_ne) hprod_ne,
-    Finsupp.coe_add, Finsupp.coe_add, Pi.add_apply, Pi.add_apply,
+    FunLike.coe_add, FunLike.coe_add, Pi.add_apply, Pi.add_apply,
     hp.factorization_self, Nat.factorization_pow, Nat.factorization_pow,
-    Finsupp.coe_smul, Finsupp.coe_smul, Pi.smul_apply, Pi.smul_apply, smul_eq_mul, smul_eq_mul]
+    FunLike.coe_smul, FunLike.coe_smul, Pi.smul_apply, Pi.smul_apply, smul_eq_mul, smul_eq_mul]
     at hval
   have hprod_val : (∏ i ∈ T₀, q i).factorization p = 0 := by
     rw [Nat.factorization_prod (fun i _ => (hq i).ne_zero)]
-    change (Finsupp.applyAddHom p) (∑ i ∈ T₀, (q i).factorization) = 0
-    rw [map_sum]
-    exact Finset.sum_eq_zero fun i _ => by simp [(hq i).factorization, hqp i]
+    rw [sum_apply]
+    exact Finset.sum_eq_zero fun i _ => by simp [(hq i).factorization, (hqp i).symm]
   rw [hprod_val, add_zero] at hval
   omega
 
@@ -318,16 +317,14 @@ private theorem sqrt_prime_not_mem_span {m : ℕ} {q : Fin m → ℕ} {p : ℕ}
         conv_lhs => rw [← b.sum_repr x]
         simp only [map_sum, map_smul, σ, Module.Basis.constr_basis, smul_smul, mul_comm, a]
       rw [h1', map_sum]
-      change (Finsupp.applyAddHom T)
-        (∑ U, b.repr (((if k ∈ U then (-1 : ℚ) else 1) * a U) • b U)) = _
-      rw [map_sum]
-      simp only [Finsupp.applyAddHom_apply, map_smul, Module.Basis.repr_self, Finsupp.smul_apply,
-        Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
+      rw [sum_apply]
+      simp only [map_smul, Module.Basis.repr_self, smul_apply,
+        Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
         Finset.mem_univ, ↓reduceIte]
     have hsign_eq {s : ℚ} (hs : σ k x = s • x) (hs2 : s = 1 ∨ s = -1) :
         ∀ T, a T ≠ 0 → (k ∈ T ↔ s = -1) := fun T hT => by
       have hc : (if k ∈ T then (-1 : ℚ) else 1) * a T = s * a T := by
-        rw [← hcoeff T, hs, map_smul, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul]
+        rw [← hcoeff T, hs, map_smul, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul]
       have heq := mul_right_cancel₀ hT hc
       rcases hs2 with rfl | rfl <;> by_cases hk : k ∈ T
       · simp only [hk, ↓reduceIte] at heq
@@ -589,16 +586,16 @@ private theorem support_prod_bihomEntryPoly {n r : ℕ} (T : Finset (Fin n × Fi
       rw [hmon, MvPolynomial.support_monomial] at hk
       simp only [one_ne_zero, ↓reduceIte, Finset.mem_singleton] at hk
       subst hk
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, reduceCtorEq, ↓reduceIte,
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply, reduceCtorEq, ↓reduceIte,
         add_zero, zero_add]
       constructor
       · rw [Finset.sum_eq_single (e.1, k) (fun p _ hp => ite_eq_right fun h =>
-          hp (Sum.inl.inj h).symm) (by simp)]
+          hp (Sum.inl.inj h)) (by simp)]
         simp
       · rw [Finset.sum_eq_single (k, e.2) (fun q _ hq => ite_eq_right fun h =>
-          hq (Sum.inr.inj h).symm) (by simp)]
+          hq (Sum.inr.inj h)) (by simp)]
         simp
-    simp only [Finsupp.coe_add, Pi.add_apply, Finset.sum_add_distrib,
+    simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib,
       Finset.card_insert_of_notMem he]
     omega
 

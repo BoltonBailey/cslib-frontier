@@ -76,11 +76,11 @@ private theorem mem_support_cubes (j : Fin 2) (s : Fin 2 →₀ ℕ) :
   have hne : Finsupp.single j 3 ≠ 0 := by simp
   by_cases h1 : Finsupp.single j 3 = s
   · subst h1
-    simp [cubes, coeff_monomial, MvPolynomial.coeff_one, hne.symm]
+    simp [cubes, coeff_monomial, MvPolynomial.coeff_one, hne]
   · by_cases h0 : (0 : Fin 2 →₀ ℕ) = s
     · subst h0
-      simp [cubes, coeff_monomial, hne]
-    · simpa [cubes, coeff_monomial, MvPolynomial.coeff_one, h1, Ne.symm h1, Ne.symm h0] using h0
+      simp [cubes, coeff_monomial, hne.symm]
+    · simp [cubes, coeff_monomial, MvPolynomial.coeff_one, Ne.symm h1, Ne.symm h0]
 
 private theorem support_cubes (j : Fin 2) : (cubes j).support = {Finsupp.single j 3, 0} := by
   ext s

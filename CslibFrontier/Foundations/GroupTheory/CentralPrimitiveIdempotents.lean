@@ -119,8 +119,8 @@ theorem coeff_sum_single {k G : Type*} [Semiring k] [Fintype G]
     (f : G → k) (x : G) :
     (∑ g : G, MonoidAlgebra.single g (f g)).coeff x = f x := by
   classical
-  simp only [MonoidAlgebra.coeff_sum, MonoidAlgebra.coeff_single, Finsupp.finsetSum_apply,
-    Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp only [MonoidAlgebra.coeff_sum, MonoidAlgebra.coeff_single, sum_apply,
+    Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
 
 theorem centralIdempotent_coeff {k G V : Type*} [Field k] [Group G] [Fintype G]
     [AddCommGroup V] [Module k V]
@@ -435,7 +435,7 @@ theorem centralIdempotent_mul_eq_zero_of_finrank {k G V W : Type*} [Field k] [Gr
   ext g
   rw [coeff_mul_centralIdempotent,
     asAlgebraHom_centralIdempotent_eq_zero_of_finrank ρ σ h_end h_hom hdim,
-    LinearMap.comp_zero, map_zero, mul_zero, MonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    LinearMap.comp_zero, map_zero, mul_zero, MonoidAlgebra.coeff_zero, zero_apply]
 
 /-- Over an algebraically closed field with `|G| invertible`, `centralIdempotent ρ` is idempotent
 in `MonoidAlgebra k G`. -/
@@ -471,7 +471,7 @@ theorem centralIdempotent_ne_zero {k G V : Type*} [Field k] [Group G] [Fintype G
     centralIdempotent ρ ≠ 0 := by
   intro h0
   have h1 := congrArg (fun x : MonoidAlgebra k G => x.coeff 1) h0
-  rw [centralIdempotent_coeff_one, MonoidAlgebra.coeff_zero, Finsupp.zero_apply] at h1
+  rw [centralIdempotent_coeff_one, MonoidAlgebra.coeff_zero, zero_apply] at h1
   have hpow : (Module.finrank k V : k) ^ 2 ≠ 0 := pow_ne_zero 2 hdim
   have hinv : (Fintype.card G : k)⁻¹ ≠ 0 := inv_ne_zero hcard
   exact mul_ne_zero hpow hinv h1
@@ -496,7 +496,7 @@ theorem centralIdempotent_primitive_of_finrank {k G V : Type*} [Field k] [Group 
     rw [← hx]
     ext g
     rw [coeff_mul_centralIdempotent, hmap, LinearMap.comp_zero, map_zero, mul_zero,
-      MonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      MonoidAlgebra.coeff_zero, zero_apply]
   have hae : a * centralIdempotent ρ = a := by
     rw [hsum, mul_add, ha2, hab, add_zero]
   have hbe : b * centralIdempotent ρ = b := by
@@ -574,7 +574,7 @@ theorem sum_char_inv_mul_char_eq_zero_of_finrank {k G V W : Type*} [Field k] [Gr
     (Fintype.card G : k)⁻¹ * ∑ x : G, ρ.character x⁻¹ * σ.character (z⁻¹ * x) = 0 := by
   have hmul := congrArg (fun a : MonoidAlgebra k G => a.coeff z)
     (centralIdempotent_mul_eq_zero_of_finrank ρ σ h_end h_hom hdimW)
-  rw [coeff_mul_eq_sum, MonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hmul
+  rw [coeff_mul_eq_sum, MonoidAlgebra.coeff_zero, zero_apply] at hmul
   simp only [centralIdempotent_coeff] at hmul
   have hfactor :
       ∑ x : G,
@@ -739,12 +739,12 @@ theorem sum_centralIdempotent_eq_one {k G ι : Type*} [Field k] [CharZero k] [Gr
   have hy_coeff_one : y.coeff 1 = 0 := by
     have hcard_ne : (Fintype.card G : k) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     have hs_coeff_one : s.coeff 1 = 1 := by
-      simp only [s, MonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply,
+      simp only [s, MonoidAlgebra.coeff_sum, sum_apply,
         centralIdempotent_coeff_one, ← Finset.sum_mul]
       have hcast : ∑ i : ι, (Module.finrank k (V i) : k) ^ 2 = (Fintype.card G : k) := by
         exact_mod_cast h_sum_sq
       rw [hcast, mul_inv_cancel₀ hcard_ne]
-    simp only [y, MonoidAlgebra.coeff_sub, Finsupp.sub_apply, MonoidAlgebra.coeff_one_one,
+    simp only [y, MonoidAlgebra.coeff_sub, sub_apply, MonoidAlgebra.coeff_one_one,
       hs_coeff_one, sub_self]
   have hP_tr : LinearMap.trace k (MonoidAlgebra k G) P = 0 := by
     rw [trace_mul_left_monoidAlgebra, hy_coeff_one, mul_zero]

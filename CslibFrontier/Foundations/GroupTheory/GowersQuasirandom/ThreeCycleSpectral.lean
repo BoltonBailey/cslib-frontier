@@ -127,9 +127,9 @@ theorem threeCycleAlt_ne_one {n : ℕ} {a b c : Fin n} (hab : a ≠ b) (hac : a 
   exact hab.symm h
 
 theorem threeCycleAlt_support {n : ℕ} {a b c : Fin n} (hab : a ≠ b) (hac : a ≠ c)
-    (hbc : b ≠ c) : (threeCycleAlt a b c hab hbc).val.support = {a, b, c} := by
+    (hbc : b ≠ c) : (threeCycleAlt a b c hab hbc).val.supportFinset = {a, b, c} := by
   ext x
-  simp only [Equiv.Perm.mem_support, Finset.mem_insert, Finset.mem_singleton]
+  simp only [Equiv.Perm.mem_supportFinset_iff, Finset.mem_insert, Finset.mem_singleton]
   constructor
   · intro hne
     by_contra hnot

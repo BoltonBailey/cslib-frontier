@@ -292,34 +292,37 @@ variable {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
 /-- If two permutations `g, h` have supports intersecting in the single point `{x}`, then their
 commutator `g * h * g⁻¹ * h⁻¹` is the 3-cycle `swap x (h x) * swap x (g x)`. -/
 private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
-    {g h : Equiv.Perm Ω} {x : Ω} (hinter : g.support ∩ h.support = {x}) :
+    {g h : Equiv.Perm Ω} {x : Ω} (hinter : g.supportFinset ∩ h.supportFinset = {x}) :
     g * h * g⁻¹ * h⁻¹ = Equiv.swap x (h x) * Equiv.swap x (g x) ∧
       (g * h * g⁻¹ * h⁻¹).IsThreeCycle := by
-  have hx_mem : x ∈ g.support ∩ h.support := hinter ▸ Finset.mem_singleton_self x
-  rw [Finset.mem_inter, mem_support, mem_support] at hx_mem
+  have hx_mem : x ∈ g.supportFinset ∩ h.supportFinset := hinter ▸ Finset.mem_singleton_self x
+  rw [Finset.mem_inter, mem_supportFinset_iff, mem_supportFinset_iff] at hx_mem
   have hgx_ne : g x ≠ x := hx_mem.1
   have hhx_ne : h x ≠ x := hx_mem.2
-  have hgx_supp : g x ∈ g.support := mem_support.mpr fun heq => hgx_ne (g.injective heq)
-  have hhx_supp : h x ∈ h.support := mem_support.mpr fun heq => hhx_ne (h.injective heq)
+  have hgx_supp : g x ∈ g.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq => hgx_ne (g.injective heq)
+  have hhx_supp : h x ∈ h.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq => hhx_ne (h.injective heq)
   have hgh_ne : g x ≠ h x := fun heq =>
     hgx_ne (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hgx_supp, heq ▸ hhx_supp⟩))
-  have not_g {y : Ω} (hyh : y ∈ h.support) (hyx : y ≠ x) : y ∉ g.support := fun hyg =>
+  have not_g {y : Ω} (hyh : y ∈ h.supportFinset) (hyx : y ≠ x) : y ∉ g.supportFinset := fun hyg =>
     hyx (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hyg, hyh⟩))
-  have not_h {y : Ω} (hyg : y ∈ g.support) (hyx : y ≠ x) : y ∉ h.support := fun hyh =>
+  have not_h {y : Ω} (hyg : y ∈ g.supportFinset) (hyx : y ≠ x) : y ∉ h.supportFinset := fun hyh =>
     hyx (Finset.mem_singleton.mp (hinter ▸ Finset.mem_inter.mpr ⟨hyg, hyh⟩))
-  have hfix {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.support) : p y = y := notMem_support.mp hy
-  have hfix_inv {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.support) : p⁻¹ y = y :=
-    notMem_support.mp ((support_inv p).symm ▸ hy)
-  have inv_supp {p : Equiv.Perm Ω} {y : Ω} (hy : y ∈ p.support) : p⁻¹ y ∈ p.support :=
-    mem_support.mpr fun heq =>
-      (mem_support.mp hy) (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
+  have hfix {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.supportFinset) : p y = y :=
+    notMem_supportFinset_iff.mp hy
+  have hfix_inv {p : Equiv.Perm Ω} {y : Ω} (hy : y ∉ p.supportFinset) : p⁻¹ y = y :=
+    notMem_supportFinset_iff.mp ((supportFinset_inv p).symm ▸ hy)
+  have inv_supp {p : Equiv.Perm Ω} {y : Ω} (hy : y ∈ p.supportFinset) : p⁻¹ y ∈ p.supportFinset :=
+    mem_supportFinset_iff.mpr fun heq =>
+      (mem_supportFinset_iff.mp hy) (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
   have inv_ne {p : Equiv.Perm Ω} {y : Ω} (hy : y ≠ p x) : p⁻¹ y ≠ x := fun heq =>
     hy (by simpa [Equiv.Perm.inv_def] using congrArg p heq)
   have hcomm : g * h * g⁻¹ * h⁻¹ = Equiv.swap x (h x) * Equiv.swap x (g x) := by
     ext y
     simp only [Equiv.Perm.coe_mul, Function.comp_apply]
     by_cases hyx : y = x
-    · rw [hyx, hfix_inv (not_g (inv_supp (mem_support.mpr hhx_ne)) (inv_ne hhx_ne.symm)),
+    · rw [hyx, hfix_inv (not_g (inv_supp (mem_supportFinset_iff.mpr hhx_ne)) (inv_ne hhx_ne.symm)),
         Equiv.Perm.inv_def, h.apply_symm_apply, Equiv.swap_apply_left,
         Equiv.swap_apply_of_ne_of_ne hgx_ne hgh_ne]
     · by_cases hygx : y = g x
@@ -327,15 +330,15 @@ private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
           hfix (not_g hhx_supp hhx_ne), Equiv.swap_apply_right, Equiv.swap_apply_left]
       · by_cases hyhx : y = h x
         · rw [hyhx, show h⁻¹ (h x) = x by rw [Equiv.Perm.inv_def, h.symm_apply_apply],
-            hfix (not_h (inv_supp (mem_support.mpr hgx_ne)) (inv_ne hgx_ne.symm)),
+            hfix (not_h (inv_supp (mem_supportFinset_iff.mpr hgx_ne)) (inv_ne hgx_ne.symm)),
             Equiv.Perm.inv_def, g.apply_symm_apply,
             Equiv.swap_apply_of_ne_of_ne hhx_ne hgh_ne.symm, Equiv.swap_apply_right]
         · rw [Equiv.swap_apply_of_ne_of_ne hyx hygx, Equiv.swap_apply_of_ne_of_ne hyx hyhx]
-          by_cases hyh : y ∈ h.support
+          by_cases hyh : y ∈ h.supportFinset
           · rw [hfix_inv (not_g (inv_supp hyh) (inv_ne hyhx)), Equiv.Perm.inv_def,
               h.apply_symm_apply, hfix (not_g hyh hyx)]
           · rw [hfix_inv hyh]
-            by_cases hyg : y ∈ g.support
+            by_cases hyg : y ∈ g.supportFinset
             · rw [hfix (not_h (inv_supp hyg) (inv_ne hygx)), Equiv.Perm.inv_def, g.apply_symm_apply]
             · rw [hfix_inv hyg, hfix hyh, hfix hyg]
   exact ⟨hcomm, hcomm ▸ isThreeCycle_swap_mul_swap_same hhx_ne.symm hgx_ne.symm hgh_ne.symm⟩
@@ -344,7 +347,7 @@ private theorem commutator_eq_threeCycle_of_support_inter_eq_singleton
 whose support is contained in `S`. -/
 private theorem exists_ne_one_mem_support_subset_of_index_lt {G : Subgroup (Equiv.Perm Ω)}
     {S : Finset Ω} (hidx : G.index < S.card.factorial) :
-    ∃ g ∈ G, g ≠ 1 ∧ g.support ⊆ S := by
+    ∃ g ∈ G, g ≠ 1 ∧ g.supportFinset ⊆ S := by
   classical
   let f : Equiv.Perm {x : Ω // x ∈ S} → Equiv.Perm Ω ⧸ G :=
     fun σ => (Equiv.Perm.ofSubtype σ : Equiv.Perm Ω)
@@ -363,7 +366,7 @@ private theorem exists_ne_one_mem_support_subset_of_index_lt {G : Subgroup (Equi
     have h1 : σ₁⁻¹ * σ₂ = 1 := Equiv.Perm.ofSubtype_injective (by simpa [g] using hg1)
     exact inv_mul_eq_one.mp h1
   · intro y hy
-    rw [mem_support] at hy
+    rw [mem_supportFinset_iff] at hy
     by_contra hyS
     exact hy (Equiv.Perm.ofSubtype_apply_of_not_mem _ hyS)
 
@@ -379,12 +382,12 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
   set m := Fintype.card Ω
   set k := (m + 1) / 2
   let Free : Finset (Finset Ω) :=
-    Finset.univ.filter fun Δ => ∀ g ∈ G, g ≠ 1 → ¬ g.support ⊆ Δ
+    Finset.univ.filter fun Δ => ∀ g ∈ G, g ≠ 1 → ¬ g.supportFinset ⊆ Δ
   have hFree_ne : Free.Nonempty := by
     refine ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun g _ hne hsub => ?_⟩⟩
-    exact hne (Equiv.Perm.support_eq_empty_iff.mp (Finset.subset_empty.mp hsub))
+    exact hne (Equiv.Perm.supportFinset_eq_empty_iff.mp (Finset.subset_empty.mp hsub))
   obtain ⟨Δ, hΔ_mem, hΔ_max⟩ := Finset.exists_max_image Free Finset.card hFree_ne
-  have hΔ_free : ∀ g ∈ G, g ≠ 1 → ¬ g.support ⊆ Δ := (Finset.mem_filter.mp hΔ_mem).2
+  have hΔ_free : ∀ g ∈ G, g ≠ 1 → ¬ g.supportFinset ⊆ Δ := (Finset.mem_filter.mp hΔ_mem).2
   have hΔ_lt : Δ.card < k := by
     by_contra hge
     push Not at hge
@@ -397,8 +400,8 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
     omega
   have hΓ_idx : G.index < Γ.card.factorial := lt_of_lt_of_le hlt (Nat.factorial_le hΓ_ge)
   obtain ⟨h, hhG, hhne, hhsub⟩ := exists_ne_one_mem_support_subset_of_index_lt hΓ_idx
-  have hh_nonempty : h.support.Nonempty :=
-    Finset.ne_empty_iff_nonempty.mp (mt Equiv.Perm.support_eq_empty_iff.mp hhne)
+  have hh_nonempty : h.supportFinset.Nonempty :=
+    Finset.ne_empty_iff_nonempty.mp (mt Equiv.Perm.supportFinset_eq_empty_iff.mp hhne)
   obtain ⟨x, hx_h⟩ := hh_nonempty
   have hx_notΔ : x ∉ Δ := (Finset.mem_sdiff.mp (hhsub hx_h)).2
   have hnotFree : insert x Δ ∉ Free := by
@@ -406,16 +409,16 @@ private theorem bochert_index_bound (G : Subgroup (Equiv.Perm Ω))
     have hle := hΔ_max (insert x Δ) hmem
     rw [Finset.card_insert_of_notMem hx_notΔ] at hle
     omega
-  have hex_g : ∃ g ∈ G, g ≠ 1 ∧ g.support ⊆ insert x Δ := by
+  have hex_g : ∃ g ∈ G, g ≠ 1 ∧ g.supportFinset ⊆ insert x Δ := by
     simpa [Free] using hnotFree
   obtain ⟨g, hgG, hgne, hgsub⟩ := hex_g
-  have hx_g : x ∈ g.support := by
+  have hx_g : x ∈ g.supportFinset := by
     by_contra hnotx
     apply hΔ_free g hgG hgne
     intro y hy
     have := Finset.mem_insert.mp (hgsub hy)
     exact this.resolve_left fun hyx => hnotx (hyx ▸ hy)
-  have hinter : g.support ∩ h.support = {x} := by
+  have hinter : g.supportFinset ∩ h.supportFinset = {x} := by
     ext y
     simp only [Finset.mem_inter, Finset.mem_singleton]
     constructor

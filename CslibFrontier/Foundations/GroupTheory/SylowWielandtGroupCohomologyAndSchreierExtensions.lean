@@ -224,7 +224,7 @@ private lemma maxPrimePowExp_eq_of_dvd_not_dvd {p n a : ℕ} (hp : p.Prime) (hn 
 theorem maxPrimePowExp_eq_factorization {p n : ℕ} (hp : p.Prime) :
     maxPrimePowExp p n = n.factorization p := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · rw [maxPrimePowExp_zero, Nat.factorization_zero, Finsupp.zero_apply]
+  · rw [maxPrimePowExp_zero, Nat.factorization_zero, zero_apply]
   · exact maxPrimePowExp_eq_of_dvd_not_dvd hp hn (Nat.ordProj_dvd n p)
       (Nat.pow_succ_factorization_not_dvd hn.ne' hp)
 

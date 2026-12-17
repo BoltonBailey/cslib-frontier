@@ -1785,7 +1785,7 @@ private theorem eq_X_pow_sub_X_of_monic_deg_p_roots {p : ℕ} [hp : Fact p.Prime
     have hcoeffX : (Polynomial.X : Polynomial (ZMod p)).coeff p = 0 := by
       rw [Polynomial.coeff_X]
       have hne1 : (1 : ℕ) ≠ p := hp.out.ne_one.symm
-      simp [hne1]
+      simp [hne1.symm]
     have hlead2 : ((Polynomial.X : Polynomial (ZMod p)) ^ p - Polynomial.X).coeff p = 1 := by
       rw [Polynomial.coeff_sub, Polynomial.coeff_X_pow_self, hcoeffX, sub_zero]
     have hdeg1 : f.natDegree ≤ p := hf_deg.le

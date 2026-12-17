@@ -211,7 +211,7 @@ theorem sum_norm_regularIsometry_mul_sub_eq (ψ : EuclideanSpace ℂ ι) :
     simp only [Matrix.norm_toLp_mulVec_sq_eq]
   sum_ring [hrow, div_eq_mul_inv]
 
-open scoped MatrixOrder in
+open scoped MatrixOrder ComplexOrder in
 /-- **Compression of the regular representation**, a step toward the Gowers–Hatami theorem
 (the first paragraph of the proof of [de la Salle, §1.5, Lemma 1.6][delaSalle2025]): for unitaries
 `f(x)`, the exact representation `g` (`regularRep`) and the isometry `V` (`regularIsometry`)
@@ -231,7 +231,7 @@ theorem expect_norm_sub_compress_sq_le (φ : AlgState (Matrix ι ι ℂ))
   exact φ.norm_expect_mul_sq_le _ fun x _ => by
     rw [star_eq_conjTranspose, conjTranspose_conjTranspose, mul_eq_one_comm.mp (hf x)]
 
-open scoped MatrixOrder in
+open scoped MatrixOrder ComplexOrder in
 /-- The compression bound in a vector state, with sums: for a unit vector `ψ`,
 `E_y ‖f(y) - Vᴴ g(y) V‖²_ψ ≤ E_{x,y} ‖f(x) f(y) - f(xy)‖²_ψ`. -/
 theorem sum_vector_norm_sub_compress_le (hf : ∀ x, (f x)ᴴ * f x = 1) (ψ : EuclideanSpace ℂ ι)

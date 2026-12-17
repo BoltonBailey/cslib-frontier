@@ -76,9 +76,9 @@ private theorem linear_comp_mem_lowDegree {m t w : ℕ}
     rw [binaryField_coord_eq_repr]
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     conv_lhs => rw [hfy]
-    rw [map_sum, map_sum, Finset.sum_apply']
+    rw [map_sum, map_sum, sum_apply]
     refine Finset.sum_congr rfl fun j _ ↦ ?_
-    rw [map_smul, map_smul, Finsupp.smul_apply, smul_eq_mul, binaryField_coord_eq_repr, mul_comm]
+    rw [map_smul, map_smul, smul_apply, smul_eq_mul, binaryField_coord_eq_repr, mul_comm]
   have hfun : (fun y ↦ bitEquiv.symm (equivBits ht (T (f y)) i)) =
       ∑ j : Fin t, b.repr (T (b j)) i • (fun y ↦ bitEquiv.symm (equivBits ht (f y) j)) := by
     funext y
@@ -108,11 +108,11 @@ private theorem mul_field_mem_lowDegree {m t w₁ w₂ : ℕ} {ht : t ≠ 0}
     have hfy : f y = ∑ j : Fin t, b.repr (f y) j • b j := (b.sum_repr (f y)).symm
     have hgy : g y = ∑ l : Fin t, b.repr (g y) l • b l := (b.sum_repr (g y)).symm
     conv_lhs => rw [hfy, hgy]
-    rw [Finset.sum_mul, map_sum, Finset.sum_apply']
+    rw [Finset.sum_mul, map_sum, sum_apply]
     refine Finset.sum_congr rfl fun j _ ↦ ?_
-    rw [Finset.mul_sum, map_sum, Finset.sum_apply']
+    rw [Finset.mul_sum, map_sum, sum_apply]
     refine Finset.sum_congr rfl fun l _ ↦ ?_
-    rw [smul_mul_smul_comm, map_smul, Finsupp.smul_apply, smul_eq_mul,
+    rw [smul_mul_smul_comm, map_smul, smul_apply, smul_eq_mul,
       binaryField_coord_eq_repr, binaryField_coord_eq_repr, mul_comm]
   have hfun : (fun y ↦ bitEquiv.symm (equivBits ht (f y * g y) i)) =
       ∑ j : Fin t, ∑ l : Fin t,

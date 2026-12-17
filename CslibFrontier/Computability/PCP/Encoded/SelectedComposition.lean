@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester.Enumerati
 public import CslibFrontier.Computability.PCP.Encoded.GenericComposition.Enumeration
 public import CslibFrontier.Computability.PCP.Encoded.SelectedAssignmentTester
 public import CslibFrontier.Computability.PCP.SelectedComposition
+import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Executable composition with the selected assignment tester

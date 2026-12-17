@@ -217,8 +217,8 @@ private theorem component_weight_growth {B : Type*} [CommRing B] [Algebra k B]
       simpa [sectionIdeal, Ideal.minimalPrimes_eq_subsingleton_self] using hφ
     have hinj := (RingHom.injective_iff_ker_eq_bot φ.toRingHom).mpr hker
     have hd := lift_trdeg_le_of_injective φ hinj
-    obtain ⟨s, hs⟩ := hw e (Cardinal.nat_le_lift_iff.mp
-      ((Cardinal.nat_le_lift_iff.mpr he).trans hd))
+    obtain ⟨s, hs⟩ := hw e (Cardinal.natCast_le_lift_iff.mp
+      ((Cardinal.natCast_le_lift_iff.mpr he).trans hd))
     exact ⟨s, fun N => (hs N).trans (finrank_evalFiltration_comp_le φ x _)⟩
   | cons L ls ih =>
     have ht (P) (hP : P ∈ ls) := hls P (List.mem_cons_of_mem _ hP)

@@ -249,8 +249,8 @@ theorem critterWeight_pos : 0 < critterWeight E m := by positivity
 theorem expoPow_sub_single (x : Fin n → ℝ) {e : Fin n →₀ ℕ} {l : Fin n} (hl : e l ≠ 0) :
     expoPow x e = x l * expoPow x (e - Finsupp.single l 1) := by
   conv_lhs => rw [← tsub_add_cancel_of_le (Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hl))]
-  simp only [expoPow, Finsupp.add_apply, pow_add, prod_mul_distrib, Finsupp.single_apply, pow_ite,
-    pow_one, pow_zero, prod_ite_eq, mem_univ, ite_true]
+  simp only [expoPow, add_apply, pow_add, prod_mul_distrib, Finsupp.single_apply, pow_ite,
+    pow_one, pow_zero, prod_ite_eq', mem_univ, ite_true]
   ring
 
 private theorem sum_sub_single_lt {e : Fin n →₀ ℕ} {l : Fin n} (hl : e l ≠ 0) :

@@ -172,13 +172,13 @@ one of ε^0. -/
 theorem coeff_wrap_zero {W n : ℕ} {P : E[T;T⁻¹]} (h : Span n P) (hn : n < 2 ^ W) :
     (wrap A W P).coeff 0 = P.coeff 0 := by
   classical
-  rw [wrap_apply, AddMonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply]
+  rw [wrap_apply, AddMonoidAlgebra.coeff_sum, sum_apply]
   simp only [AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
   rw [Finset.sum_eq_single 0]
   · simp
   · intro i hi hi0
     refine ite_eq_right fun h0 => hi0 ?_
-    rw [ZMod.intCast_zmod_eq_zero_iff_dvd] at h0
+    rw [eq_comm, ZMod.intCast_zmod_eq_zero_iff_dvd] at h0
     refine Int.eq_zero_of_dvd_of_natAbs_lt_natAbs h0 ?_
     rw [Int.natAbs_natCast]
     exact lt_of_le_of_lt (h i (Finsupp.mem_support_iff.1 hi)) hn

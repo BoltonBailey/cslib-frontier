@@ -185,7 +185,7 @@ theorem weakImplies_of_le {D C : PBConstr} (hcf : ∀ v, cf D.terms v ≤ cf C.t
   have h0 : VeriPB.posMass (VeriPB.subLinear (toLinear D.terms) (toLinear C.terms)) = 0 :=
     List.sum_eq_zero (List.forall_mem_map.2 fun e he => by
       have hs := sing_apply_of_mem hnd he
-      rw [sing_subLinear, Finsupp.coe_sub, Pi.sub_apply, sing, sing, ← cf_eq_lin,
+      rw [sing_subLinear, FunLike.coe_sub, Pi.sub_apply, sing, sing, ← cf_eq_lin,
         ← cf_eq_lin] at hs
       have := hcf e.1
       omega)
@@ -380,14 +380,14 @@ private theorem zpart {z : ℕ} :
     by_cases ht : termVar t = z
     · have hp := h t List.mem_cons_self ht
       simp only [List.filter_cons, ht, beq_self_eq_true, ↓reduceIte, negSum_cons, hp,
-        Bool.false_eq_true, cf_cons, Finsupp.add_apply, Finsupp.single_eq_same, ih₂]
+        Bool.false_eq_true, cf_cons, add_apply, Finsupp.single_eq_same, ih₂]
       refine ⟨?_, by rw [Finsupp.single_add]⟩
       push_cast [ih₁]
       simp [termCoeff, hp]
       ring
     · have hz : (Finsupp.single (termVar t) (termCoeff t)) z = 0 :=
         Finsupp.single_eq_of_ne (Ne.symm ht)
-      simp only [List.filter_cons, beq_iff_eq, ht, ↓reduceIte, cf_cons, Finsupp.add_apply, hz,
+      simp only [List.filter_cons, beq_iff_eq, ht, ↓reduceIte, cf_cons, add_apply, hz,
         zero_add]
       exact ⟨ih₁, ih₂⟩
 
@@ -455,7 +455,7 @@ private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
     have hpos := pos_of_mem_normalize ht
     have hcoef := cf_apply_of_nodup (nodup_termVar_normalize X) ht
     rw [cf_normalize, hXcf, htz] at hcoef
-    simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hcoef
+    simp only [add_apply, Finsupp.single_eq_same, hγz, zero_add] at hcoef
     cases hp : termPos t
     · rfl
     · simp only [termCoeff, hp, ↓reduceIte] at hcoef
@@ -465,7 +465,7 @@ private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
   have hfs := negSum_filter_add (fun t => termVar t != z) X.normalize.terms
   rw [VeriPB.filter_not_bne] at hfc hfs
   rw [cf_normalize, hXcf] at hzc hfc hzs
-  simp only [Finsupp.add_apply, Finsupp.single_eq_same, hγz, zero_add] at hzc hzs
+  simp only [add_apply, Finsupp.single_eq_same, hγz, zero_add] at hzc hzs
   rw [substC_one hneg]
   have hGcf : cf (X.normalize.terms.filter (termVar · != z)) = γ := by
     rw [hzc] at hfc
@@ -483,7 +483,7 @@ private theorem weakImplies_reify {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
       omega
     omega
   refine weakImplies_of_le (fun v => ?_) ?_
-  · rw [hMcf, hGcf, Finsupp.sub_apply, Finsupp.single_apply]
+  · rw [hMcf, hGcf, sub_apply, Finsupp.single_apply]
     split_ifs <;> omega
   · change bnd _ ≤ bnd Y.negate
     omega

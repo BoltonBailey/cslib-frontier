@@ -182,7 +182,7 @@ private theorem isBorderROABPInOrder_poleHighDeg (K : Type*) [Field K] :
       _ = 1 + X 0 * X 1 + HahnSeries.single (1 : ℤ) (1 : K) • (X 0 * X 1 ^ 4) := by
           rw [h1, h2, map_one, one_mul, smul_eq_C_mul, add_assoc]
   intro d i hi
-  rw [hprod, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, AddMonoidAlgebra.coeff_smul_apply,
+  rw [hprod, AddMonoidAlgebra.coeff_add, add_apply, AddMonoidAlgebra.coeff_smul_apply,
       smul_eq_mul,
     HahnSeries.coeff_add,
     show ((HahnSeries.single (1 : ℤ) (1 : K) *
@@ -190,6 +190,7 @@ private theorem isBorderROABPInOrder_poleHighDeg (K : Type*) [Field K] :
       have hsupp : (X 0 * X 1 ^ 4 : MvPolynomial (Fin 2) K⸨X⸩).coeff d =
           if Finsupp.single 0 1 + 4 • Finsupp.single 1 1 = d then 1 else 0 := by
         rw [X, X, monomial_pow, monomial_mul_monomial, one_pow, one_mul, coeff_monomial]
+        exact if_congr eq_comm rfl rfl
       rw [hsupp]
       split_ifs
       · simp only [mul_one, HahnSeries.coeff_single, ite_eq_right_iff]
@@ -398,7 +399,7 @@ example {Q : MvPolynomial (Fin 2) ℚ⸨X⸩}
       have := congrArg (fun f : Fin 2 →₀ ℕ => f 0) h
       simp [e02, e11] at this
     rw [matrixMinorTestPoly, Matrix.submatrix_id_id, Matrix.det_fin_two]
-    simp [M, evalTest, hm11, coeff_monomial, h11_20, h11_02]
+    simp [M, evalTest, hm11, coeff_monomial, h11_20.symm, h11_02.symm]
   rw [hval] at hdet0
   norm_num at hdet0
 

@@ -19,7 +19,7 @@ at most two arguments is one gate. This module records the synthesis rules used 
 algebraic computations over a carrier `U`: an operation with one or two available arguments costs
 one gate (`Synthesis.full_unary`, `Synthesis.full_binary_mem`), a sum of `N` available
 functions over an additive commutative monoid costs `N + 1` gates, one of them for the constant
-zero (`Synthesis.full_sum`), and a sum of `N` products of available functions over a semiring costs
+zero (`Synthesis.full_finset_sum`), and a sum of `N` products over a semiring costs
 `2 * N + 1` gates (`Synthesis.full_dot`). A *chain* `v 0 = c`, `v (i + 1) = op i (v i) (g i x)`
 of length `len`, fed by available functions `g i`, costs `len + 1` gates for all of its values
 (`Synthesis.full_chain`); chains compute prefix tests such as the first nonzero entry of a vector.
@@ -34,7 +34,7 @@ field elements, including tests and selections, charged one gate.
 
 * `Cslib.Circuits.Synthesis.full_unary`: one gate for an operation on one available function.
 * `Cslib.Circuits.Synthesis.full_binary_mem`: one gate for an operation on two available functions.
-* `Cslib.Circuits.Synthesis.full_sum`: `N + 1` gates for a sum of `N` available functions.
+* `Cslib.Circuits.Synthesis.full_finset_sum`: `N + 1` gates for a sum of `N` available functions.
 * `Cslib.Circuits.Synthesis.full_dot`: `2 * N + 1` gates for a sum of `N` products.
 * `Cslib.Circuits.Synthesis.full_chain`: `len + 1` gates for all values of a chain.
 
@@ -64,7 +64,7 @@ theorem full_binary_mem (op : U → U → U) (hf : f ∈ s) (hg : g ∈ s) :
 
 /-- A sum of available functions, indexed by a finset `S`, costs `#S + 1` gates of the full
 binary basis: one addition for each summand and a constant zero to start from. -/
-theorem full_sum [AddCommMonoid U] {ι : Type*} (S : Finset ι) (f : ι → (Fin n → U) → U)
+theorem full_finset_sum [AddCommMonoid U] {ι : Type*} (S : Finset ι) (f : ι → (Fin n → U) → U)
     (hf : ∀ i ∈ S, f i ∈ s) :
     Synthesis (fullInterpretation (k := 2)) s {fun x => ∑ i ∈ S, f i x} (#S + 1) := by
   have : Std.Commutative (α := U) (· + ·) := ⟨add_comm⟩
@@ -85,7 +85,7 @@ theorem full_dot [NonUnitalNonAssocSemiring U] {ι : Type*} (S : Finset ι)
   have hprod := biUnion (I := fullInterpretation (k := 2)) (s := s) S
     (fun i => {fun x => f i x * g i x}) (fun _ => 1)
     (fun i hi => full_binary_mem (· * ·) (hf i hi) (hg i hi))
-  have hsum := full_sum (s := s ∪ ⋃ i ∈ S, {fun x => f i x * g i x}) S
+  have hsum := full_finset_sum (s := s ∪ ⋃ i ∈ S, {fun x => f i x * g i x}) S
     (fun i x => f i x * g i x) (fun i hi => Set.mem_union_right _ (Set.mem_biUnion hi rfl))
   refine (hprod.trans hsum).mono Set.Subset.rfl Set.Subset.rfl ?_
   simp only [sum_const, smul_eq_mul, mul_one]

@@ -422,7 +422,7 @@ private theorem qsHomogPoly_add {n : ℕ} (d : ℕ) (F₁ F₂ : MvPolynomial (F
   rw [h1, h2, h3, ← Finset.sum_add_distrib]
   refine Finset.sum_congr rfl fun m _ => ?_
   dsimp only [term]
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, map_add]
+  rw [AddMonoidAlgebra.coeff_add, add_apply, map_add]
   ring
 
 private theorem qsHomogPoly_neg {n : ℕ} (d : ℕ) (F : MvPolynomial (Fin n) R)
@@ -430,7 +430,7 @@ private theorem qsHomogPoly_neg {n : ℕ} (d : ℕ) (F : MvPolynomial (Fin n) R)
     qsHomogPoly d (-F) w v = -qsHomogPoly d F w v := by
   rw [qsHomogPoly, qsHomogPoly, MvPolynomial.support_neg (p := F), ← Finset.sum_neg_distrib]
   refine Finset.sum_congr rfl fun m _ => ?_
-  rw [AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply, map_neg]
+  rw [AddMonoidAlgebra.coeff_neg, neg_apply, map_neg]
   ring
 
 private theorem qsHomogPoly_sub {n : ℕ} (d : ℕ) (F₁ F₂ : MvPolynomial (Fin n) R)
@@ -466,7 +466,7 @@ private theorem prod_pow_finsupp_pair {n : ℕ} {M : Type} [CommMonoid M] (g : F
   calc (∏ j : Fin n, g j ^ ((Finsupp.single a 1 + Finsupp.single b 1 : Fin n →₀ ℕ) j))
       = (∏ j : Fin n, g j ^ (Finsupp.single a 1 : Fin n →₀ ℕ) j *
           g j ^ (Finsupp.single b 1 : Fin n →₀ ℕ) j) :=
-        Finset.prod_congr rfl fun j _ => by simp only [Finsupp.add_apply, pow_add]
+        Finset.prod_congr rfl fun j _ => by simp only [add_apply, pow_add]
     _ = (∏ j : Fin n, g j ^ (Finsupp.single a 1 : Fin n →₀ ℕ) j) *
         (∏ j : Fin n, g j ^ (Finsupp.single b 1 : Fin n →₀ ℕ) j) := Finset.prod_mul_distrib
     _ = g a * g b := by

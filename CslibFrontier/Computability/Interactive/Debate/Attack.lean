@@ -122,7 +122,7 @@ private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
   have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
     rw [div_le_one (by positivity)]
     cast_linarith
-  refine (pow_le_pow_left' (tsub_le_tsub_left hδ 1) m).trans ?_
+  refine (pow_le_pow_left (tsub_le_tsub_left hδ 1) m).trans ?_
   ennreal_to_real
   calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m ≤ Real.exp (-1) := by
         refine Real.one_sub_pow_le_exp hδ1 ?_

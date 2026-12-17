@@ -823,7 +823,7 @@ theorem advantage_otToRabin_corruptReceiver_eq_half (n : ℕ) :
   rw [show (rabinQuery false 0 : Bool) = false from rfl,
     show (rabinQuery true 0 : Bool) = true from rfl]
   have h2 : (2 : ℝ≥0∞).toNNReal = 2 := rfl
-  exact Subtype.ext (by simp [nnDist, NNReal.dist_eq, h2])
+  exact NNReal.eq (by simp [nnDist, NNReal.dist_eq, h2]; rfl)
 
 private def otToRabinNoCoinsQuery :
     Fin 1 → (s : Fin 2) → rabinOTSpec.Query () s × RabinOTCoins s → OTIn (Option Bool) s :=
@@ -913,7 +913,7 @@ theorem not_indistinguishableWithin_otToRabinNoCoins {Resource : Type*}
     simp only [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
       Fintype.card_bool, Nat.cast_ofNat, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
     have h2 : (2 : ℝ≥0∞).toNNReal = 2 := rfl
-    exact Subtype.ext (by norm_num [nnDist, NNReal.dist_eq, h2])
+    exact NNReal.eq (by norm_num [nnDist, NNReal.dist_eq, h2]; rfl)
   exact not_le_of_gt hε (hadv ▸ hS ∅ x n₀ r₀ D hadm)
 
 end Cslib.Crypto.Protocols.MPC

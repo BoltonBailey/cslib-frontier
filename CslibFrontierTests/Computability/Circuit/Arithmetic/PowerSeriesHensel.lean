@@ -140,14 +140,14 @@ example :
   intro f Q x₀
   have hQ : Approximates Q f := by
     intro d i hi
-    simp only [Q, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_map,
+    simp only [Q, AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_map,
       HahnSeries.coeff_add, HahnSeries.C_apply, HahnSeries.coeff_single, MvPolynomial.coeff_C_mul,
       MvPolynomial.coeff_X]
     by_cases hd : Finsupp.single (0 : Fin 2) 1 = d
     · simp only [hd, ite_true, mul_one, HahnSeries.coeff_single,
         show ¬ (i = 1) by omega, ite_false, add_zero]
       split_ifs <;> rfl
-    · simp only [hd, ite_false, mul_zero, HahnSeries.coeff_zero, add_zero]
+    · simp only [Ne.symm hd, ite_false, mul_zero, HahnSeries.coeff_zero, add_zero]
       split_ifs <;> rfl
   have hzero : MvPolynomial.eval x₀ f = 0 := by
     simp only [f, x₀, map_add, map_sub, map_pow, map_one, MvPolynomial.eval_X,
@@ -176,13 +176,13 @@ example :
   intro f Q x₀
   have hQ : Approximates Q f := by
     intro d i hi
-    simp only [Q, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_map,
+    simp only [Q, AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_map,
       HahnSeries.coeff_add, HahnSeries.C_apply, HahnSeries.coeff_single, MvPolynomial.coeff_C]
     by_cases hd : 0 = d
     · simp only [hd, ite_true, HahnSeries.coeff_single, show ¬ (i = 1) by omega, ite_false,
         add_zero]
       split_ifs <;> rfl
-    · simp only [hd, ite_false, HahnSeries.coeff_zero, add_zero]
+    · simp only [Ne.symm hd, ite_false, HahnSeries.coeff_zero, add_zero]
       split_ifs <;> rfl
   have hzero : MvPolynomial.eval x₀ f = 0 := by
     simp only [f, x₀, map_mul, MvPolynomial.eval_X, Matrix.cons_val_zero, Matrix.cons_val_one,

@@ -367,7 +367,7 @@ theorem exists_charTwo_rootDFTMatrix_seven_counterexample :
         rw [hP_coeff3]
         exact one_ne_zero))
     have hn3 : n ≠ 3 := by omega
-    have hn1 : 1 ≠ n := by omega
+    have hn1 : n ≠ 1 := by lia
     have hn0 : n ≠ 0 := by omega
     simp [P, Polynomial.coeff_X_pow, Polynomial.coeff_X, Polynomial.coeff_one, hn3, hn1, hn0]
   have hP_monic : P.Monic := by rw [Polynomial.Monic, Polynomial.leadingCoeff, hP_deg, hP_coeff3]

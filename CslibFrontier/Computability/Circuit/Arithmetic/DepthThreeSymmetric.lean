@@ -502,9 +502,9 @@ private theorem indicatorMonom_injective {n : ℕ} :
     Function.Injective (indicatorMonom (n := n)) := by
   intro T₁ T₂ heq
   ext i
-  have h := congrArg (fun f : Fin n →₀ ℕ => (Finsupp.applyAddHom i) f) heq
-  simp only [indicatorMonom, map_sum, Finsupp.applyAddHom_apply, Finsupp.single_apply,
-    Finset.sum_boole, Nat.cast_id, Finset.filter_eq'] at h
+  have h := DFunLike.congr_fun heq i
+  simp only [indicatorMonom, sum_apply, Finsupp.single_apply,
+    Finset.sum_boole, Nat.cast_id, Finset.filter_eq] at h
   by_cases h1 : i ∈ T₁ <;> by_cases h2 : i ∈ T₂ <;> simp_all
 
 private def indexSum {n : ℕ} (T : Finset (Fin n)) : ℕ :=
@@ -558,14 +558,14 @@ private theorem polytabloid_coeff_of_indexSum_le {K : Type*} [Field K] {n k : �
   rw [hexpand, coeff_sum, Finset.sum_eq_single ∅]
   · have himg : Finset.univ.image (choice ∅) = S := by simpa [choice] using hS
     rw [himg, Finset.card_empty, pow_zero, one_smul, coeff_monomial]
-    exact if_congr (indicatorMonom_injective.eq_iff.trans eq_comm) rfl rfl
+    exact if_congr indicatorMonom_injective.eq_iff rfl rfl
   · intro t _ ht
     rw [AddMonoidAlgebra.coeff_smul_apply, coeff_monomial]
     have hne : indicatorMonom (Finset.univ.image (choice t)) ≠ indicatorMonom T := fun h => by
       have hlt' := hwt_lt t ht
       rw [indicatorMonom_injective h] at hlt'
       omega
-    simp [hne]
+    simp [hne.symm]
   · intro hmem; exact absurd (Finset.empty_mem_powerset _) hmem
 
 /-- **All-characteristic partial-derivative lower bound for `esymm`:** for every field `K` (of

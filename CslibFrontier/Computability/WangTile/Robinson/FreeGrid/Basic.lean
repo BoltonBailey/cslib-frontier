@@ -360,7 +360,7 @@ private theorem offset_bounds (depth index : ℕ) (hi : index ≤ depth) :
   have hp : 0 < 4 ^ depth := pow_pos (by decide) _
   by_cases hz : index = 0
   · simp only [offset, ite_eq_left hz]; omega
-  · have hpow : 4 ^ index ≤ 4 ^ depth := pow_le_pow_right' (by decide) hi
+  · have hpow : 4 ^ index ≤ 4 ^ depth := pow_le_pow_right (by decide) hi
     have hstep : 4 ^ index = 4 ^ (index - 1) * 4 := by
       simpa only [Nat.sub_add_cancel (Nat.pos_of_ne_zero hz)] using pow_succ 4 (index - 1)
     have hsmall : 0 < 4 ^ (index - 1) := pow_pos (by decide) _

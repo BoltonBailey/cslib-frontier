@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.GenericRAM.Native
 public import CslibFrontier.Computability.GenericRAM.SparseMemory.FromList
 public import CslibFrontier.Computability.WordRAM.UniformRecord
+import Mathlib.Tactic.FinCases
 
 /-!
 # One step of an exact word-RAM program given as data

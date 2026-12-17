@@ -246,7 +246,7 @@ example :
     refine ⟨0, fun j hj => False.elim (Nat.not_lt_zero j.val hj), ?_⟩
     change (0 : Fin 2 →₀ ℕ) 0 <
       (Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 1 : Fin 2 →₀ ℕ) 0
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_add, Pi.add_apply,
+    simp only [FunLike.coe_zero, Pi.zero_apply, FunLike.coe_add, Pi.add_apply,
       Finsupp.single_eq_same, Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)]
     omega
   have hdeg_g1 :
@@ -265,7 +265,7 @@ example :
     have hd : MonomialOrder.lex.degree (X * Y - 1) = 0 := by rw [h0, MonomialOrder.degree_zero]
     rw [hdeg_g1] at hd
     have h0' := congrArg (fun f : Fin 2 →₀ ℕ => f 0) hd
-    simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.coe_zero, Pi.zero_apply,
+    simp only [FunLike.coe_add, Pi.add_apply, FunLike.coe_zero, Pi.zero_apply,
       Finsupp.single_eq_same, Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0'
     omega
   have hg2_ne : X - Y ≠ 0 := by
@@ -273,7 +273,7 @@ example :
     have hd : MonomialOrder.lex.degree (X - Y) = 0 := by rw [h0, MonomialOrder.degree_zero]
     rw [hdeg_g2] at hd
     have h0' := congrArg (fun f : Fin 2 →₀ ℕ => f 0) hd
-    simp only [Finsupp.single_eq_same, Finsupp.coe_zero, Pi.zero_apply] at h0'
+    simp only [Finsupp.single_eq_same, FunLike.coe_zero, Pi.zero_apply] at h0'
     omega
   have hG₀ : ∀ g ∈ G₀, g ≠ 0 := by
     intro g hg
@@ -298,10 +298,10 @@ example :
       · have hj0 : j = 0 := Fin.ext (by change j.val = 0; have : j.val < 1 := hj; omega)
         subst hj0
         change (0 : Fin 2 →₀ ℕ) 0 = Finsupp.single (1 : Fin 2) 2 0
-        simp only [Finsupp.coe_zero, Pi.zero_apply,
+        simp only [FunLike.coe_zero, Pi.zero_apply,
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)]
       · change (0 : Fin 2 →₀ ℕ) 1 < Finsupp.single (1 : Fin 2) 2 1
-        simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.single_eq_same]
+        simp only [FunLike.coe_zero, Pi.zero_apply, Finsupp.single_eq_same]
         omega
     have hdeg_f : MonomialOrder.lex.degree (Y ^ 2 - 1) = Finsupp.single 1 2 := by
       rw [MonomialOrder.degree_sub_of_lt hltY2, hdegY2]
@@ -310,14 +310,14 @@ example :
       have hd : MonomialOrder.lex.degree (Y ^ 2 - 1) = 0 := by rw [h0, MonomialOrder.degree_zero]
       rw [hdeg_f] at hd
       have h1' := congrArg (fun f : Fin 2 →₀ ℕ => f 1) hd
-      simp only [Finsupp.single_eq_same, Finsupp.coe_zero, Pi.zero_apply] at h1'
+      simp only [Finsupp.single_eq_same, FunLike.coe_zero, Pi.zero_apply] at h1'
       omega
     obtain ⟨g, hgG, hle⟩ := hgb.right.right (Y ^ 2 - 1) hf_mem hf_ne
     rw [hdeg_f] at hle
     have h0 := hle 0
     rcases Finset.mem_insert.mp hgG with rfl | hg'
     · rw [hdeg_g1] at h0
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same,
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same,
         Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0
       omega
     · rw [Finset.mem_singleton.mp hg', hdeg_g2] at h0
@@ -414,7 +414,7 @@ example :
         MvPolynomial.monomial_mul_monomial, MvPolynomial.monomial_mul_monomial, one_mul]
       have hsum : β - α + α = α - β + β := by
         ext i
-        simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
+        simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply]
         omega
       rw [hsum, sub_self]
     refine (buchberger_sPoly_criterion_iff ord hG0).mpr fun g₁ hg₁ g₂ hg₂ => ?_

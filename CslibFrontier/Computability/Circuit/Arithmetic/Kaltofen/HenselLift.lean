@@ -434,7 +434,7 @@ theorem hensel_factor_lift_eq {F : Type*} [Field F] {A : Type*} [CommRing A] [Al
   refine truncBivar_eq_of_coeff_eq fun j hj i hi ↦ ?_
   rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hjd | rfl
   · simp only [Polynomial.coeff_add, coeff_truncBivar, hjd, ↓reduceIte, coeff_truncPoly, hi,
-      Polynomial.coeff_monomial, Finsupp.single_apply, show d ≠ j by omega, add_zero,
+      Polynomial.coeff_monomial, Finsupp.single_apply, show j ≠ d by lia, add_zero,
       hδ_eq_δt j i hi, δ_true, Polynomial.coeff_sub]
     ring
   · simp [hG_mon]

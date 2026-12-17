@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.EncodeReads
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Branch
 import Mathlib.Data.Fin.Tuple.Embedding
+import Mathlib.Tactic.FinCases
 
 /-!
 # The counting prefix of a transcript-controller round

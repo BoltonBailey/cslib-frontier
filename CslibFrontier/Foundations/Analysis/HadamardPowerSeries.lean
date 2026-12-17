@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
+import Mathlib.Analysis.Calculus.FDeriv.Pow
 import Mathlib.Analysis.Complex.Hadamard
 import Mathlib.Analysis.Complex.LocallyUniformLimit
 import Mathlib.Analysis.Normed.Group.FunctionSeries

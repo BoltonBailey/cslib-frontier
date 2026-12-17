@@ -326,7 +326,7 @@ private theorem flat_success_lower (depth capacity attempts : ℕ) (hattempts : 
   have hpow : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ (1 / 8 : ℝ≥0) := by
     calc
       _ ≤ (1 / 2 : ℝ≥0) ^ attempts := by gcongr
-      _ ≤ (1 / 2 : ℝ≥0) ^ 3 := pow_le_pow_right_of_le_one' (by norm_num) hattempts
+      _ ≤ (1 / 2 : ℝ≥0) ^ 3 := pow_le_pow_right_of_le_one (by norm_num) hattempts
       _ = 1 / 8 := by norm_num
   have hle : intervalFailure (2 * (depth * capacity) + 1) ^ attempts ≤ 1 :=
     hpow.trans (by exact_mod_cast (show (1 / 8 : ℝ) ≤ 1 by norm_num))

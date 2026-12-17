@@ -837,7 +837,7 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
   -- Every profile below is `prof w`, with agent `j` reporting period `per j` and value `w j`,
   -- possibly updated at one agent `i`. Agents arrived by `t` agree when `w` does on them.
   let prof (w : Fin (2 * m + 1) → NNReal) : Fin (2 * m + 1) → AgentType (Fin (m + 1)) :=
-    fun j => pointType (per j) (w j) (w j).property
+    fun j => pointType (per j) (w j) (w j).val_nonneg
   have hcaus : ∀ t w w' i τ, (∀ x, per x ≤ t → w x = w' x) →
       (M.policy.alloc (Function.update (prof w) i τ) i = some t ↔
         M.policy.alloc (Function.update (prof w') i τ) i = some t) := by
@@ -855,7 +855,7 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
     intro i hi
     set tk := per i
     have hi0 : i ≠ 0 := by rintro rfl; simp at hi
-    have hθi : θStar i = pointType tk vlow vlow.property := by
+    have hθi : θStar i = pointType tk vlow vlow.val_nonneg := by
       simp only [θStar, prof, wStar, hi, ↓reduceIte]; rfl
     -- Updated at `i`, `prof wBase` has the anchor with value `1` and every other agent value `0`.
     have hanchor : ∀ τ, Function.update (prof wBase) i τ 0 = pointType 0 1 zero_le_one :=
@@ -915,7 +915,7 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
           · -- At period `r + 1`, if agent `i` wins, the high-value blocker `br` loses.
             obtain rfl : t = tr := Fin.ext ht
             have hθ : Function.update (prof w') i I =
-                Function.update θr br (pointType tr B B.property) := by
+                Function.update θr br (pointType tr B B.val_nonneg) := by
               rw [hθr, Function.update_comm hbri.symm]
               congr 1
               funext x
@@ -988,7 +988,7 @@ theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
     have hSv : ∀ j ∈ S, (θStar j).value = vlow := fun j hj => by
       simp [θStar, prof, wStar, (Finset.mem_filter.1 hj).2]
     rw [Finset.sum_congr rfl hSv, Finset.sum_const, nsmul_eq_mul] at h
-    exact (mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) vlow.property).trans h
+    exact (mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) vlow.val_nonneg).trans h
   have hstrict : c' < (m : ℝ) * vlow := (div_lt_iff₀ (half_pos hz0)).1 hm
   linarith [hcomp θStar, mul_le_mul_of_nonneg_left hwStar hc'_pos.le]
 

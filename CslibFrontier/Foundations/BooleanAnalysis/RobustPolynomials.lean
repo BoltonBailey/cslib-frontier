@@ -744,13 +744,13 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
     · rw [Finset.sum_eq_single (fun j : Fin L => a j)]
       · have heq : ∑ j : Fin L, Finsupp.single j (a j) = a :=
           Finsupp.ext fun j => by
-            simp only [Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ,
+            simp only [sum_apply, Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_univ,
               ↓reduceIte]
         simp [heq]
       · intro f _ hne
         have hne' : ∑ j : Fin L, Finsupp.single j (f j) ≠ a := fun heq => hne <| funext fun j => by
-          simpa [Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun heq j
-        simp [hne']
+          simpa [sum_apply, Finsupp.single_apply] using DFunLike.congr_fun heq j
+        simp [hne'.symm]
       · intro hnot
         exact absurd (Fintype.mem_piFinset.mpr fun j => mem_range.mpr (ha_in j)) hnot
     · push Not at ha_in
@@ -764,9 +764,9 @@ private theorem abs_coeff_tensorChebyshev_le {L d : ℕ} {b : Fin L → Fin (d +
       have hf0 : f j₀ < (b j₀).val + 1 := mem_range.mp (Fintype.mem_piFinset.mp hf j₀)
       have hne' : ∑ j : Fin L, Finsupp.single j (f j) ≠ a := fun heq => by
         have hj : f j₀ = a j₀ := by
-          simpa [Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun heq j₀
+          simpa [sum_apply, Finsupp.single_apply] using DFunLike.congr_fun heq j₀
         omega
-      simp [hne']
+      simp [hne'.symm]
   rw [hcoeff_eq, Finset.abs_prod]
   calc ∏ j : Fin L, |(Polynomial.Chebyshev.T ℝ (b j).val).coeff (a j)|
       ≤ ∏ j : Fin L, (3 : ℝ) ^ (b j).val :=
@@ -1248,13 +1248,13 @@ private theorem totalDegree_coeff_prod_scale_le {n L : ℕ}
     simp only [prod_empty, card_empty, zero_mul, zero_add]
     by_cases ha : a = 0
     · subst ha; simp
-    · simp [MvPolynomial.coeff_one, Ne.symm ha]
+    · simp [MvPolynomial.coeff_one, ha]
   | @insert i₀ S hi₀ ih =>
     intro a
     rw [prod_insert hi₀, card_insert_of_notMem hi₀]
     set Q : MvPolynomial (Fin L) (MvPolynomial (Fin n) ℝ) :=
       ∏ i ∈ S, (MvPolynomial.C (Δ₀ i) + ∑ j : Fin L, MvPolynomial.X j * MvPolynomial.C (Δ j i))
-    rw [add_mul, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, sum_mul, MvPolynomial.coeff_sum]
+    rw [add_mul, AddMonoidAlgebra.coeff_add, add_apply, sum_mul, MvPolynomial.coeff_sum]
     refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
     · rw [MvPolynomial.coeff_C_mul]
       refine (MvPolynomial.totalDegree_mul _ _).trans ?_
@@ -1433,7 +1433,7 @@ private theorem totalDegree_scaleGen_and_trunc {n d L K : ℕ} (p : BitString n 
         289 * ∑ j : Fin L, (a j).val * 2 ^ (j.val + 1) := by
       rw [Finsupp.sum_fintype _ _ (fun _ => by simp), mul_sum]
       exact sum_congr rfl fun j _ => by
-        simp only [toExp, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+        simp only [toExp, sum_apply, Finsupp.single_apply, Finset.sum_ite_eq,
           Finset.mem_univ, ↓reduceIte]
         ring
     have haK := (mem_filter.mp ha).2.2
@@ -1468,7 +1468,7 @@ private theorem abs_sum_drop_scalePoly_le {d k : ℕ}
         (2 : ℝ) ^ (2 * ∑ j : Fin L, (a j).val * 2 ^ (j.val + 1)) := by
       have hpt (j : Fin L) : R j ^ (toExp a j) = (2 : ℝ) ^ (2 * ((a j).val * 2 ^ (j.val + 1))) := by
         dsimp only [toExp, R]
-        simp only [Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ,
+        simp only [sum_apply, Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_univ,
           ↓reduceIte, ← pow_mul]
         congr 1
         ring
@@ -1606,7 +1606,7 @@ private theorem eval_one_eq_keep_add_drop {L d K : ℕ} (Fy : MvPolynomial (Fin 
   intro toExp AllDeg Keep Drop
   have hinj : Set.InjOn toExp AllDeg := fun a _ b _ h =>
     funext fun j => Fin.ext (by
-      simpa [toExp, Finset.sum_apply', Finsupp.single_apply] using DFunLike.congr_fun h j)
+      simpa [toExp, sum_apply, Finsupp.single_apply] using DFunLike.congr_fun h j)
   have hsub : Fy.support ⊆ AllDeg.image toExp := fun s hs => by
     have hsd' : ∑ j : Fin L, s j ≤ d := by
       have h := (MvPolynomial.le_totalDegree hs).trans hFy_deg
@@ -1616,7 +1616,7 @@ private theorem eval_one_eq_keep_add_drop {L d K : ℕ} (Fy : MvPolynomial (Fin 
         (mem_univ j)).trans hsd')
     refine mem_image.mpr ⟨fun j => ⟨s j, hsj j⟩, mem_filter.mpr ⟨mem_univ _, hsd'⟩,
       Finsupp.ext fun j => by
-        simp only [toExp, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+        simp only [toExp, sum_apply, Finsupp.single_apply, Finset.sum_ite_eq,
           Finset.mem_univ, ↓reduceIte]⟩
   have htotal : MvPolynomial.eval (fun _ : Fin L => (1 : ℝ)) Fy =
       ∑ a ∈ AllDeg, Fy.coeff (toExp a) := by

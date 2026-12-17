@@ -914,7 +914,7 @@ theorem lyubashevskySignBounded_apply_none_le {n m k q γ β η : ℕ} {M : Type
     lyubashevskySignBounded n m k q γ β h K S y msg none ≤
       (4 * m * β / (2 * γ + 1 : ℝ≥0∞)) ^ K := by
   rw [lyubashevskySignBounded_apply_none]
-  exact pow_le_pow_left' (lyubashevskySignAttempt_none_le hβ hη hS y h msg) K
+  exact pow_le_pow_left (lyubashevskySignAttempt_none_le hβ hη hS y h msg) K
 
 end Failure
 

@@ -181,7 +181,7 @@ private theorem pow_sub_factorization_dvd_of_pow_dvd_mul {m n d : ℕ} (hn : n �
   rcases eq_or_ne d 0 with rfl | hd
   · exact dvd_zero _
   · have hle := (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two (mul_ne_zero hn hd)).mp hdvd
-    rw [Nat.factorization_mul hn hd, Finsupp.add_apply] at hle
+    rw [Nat.factorization_mul hn hd, add_apply] at hle
     exact (Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two hd).mpr (by omega)
 
 /-- Shared congruence-cardinality helper in `ZMod (2 ^ s)`: if some `x₀ : ZMod (2 ^ s)` satisfies

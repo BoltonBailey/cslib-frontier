@@ -948,7 +948,7 @@ theorem coordOneToPrimZeroProg_spec {P : TreeSchedule} {seeds : P.SeedAssignment
   rcases hp0 : (seeds.primZeroToOneEquiv.trans seeds.primOneToCoordOneEquiv).symm c₁
     with ⟨u0, xL0, xR0⟩
   have hp0_inv :
-      seeds.primZeroToOneEquiv.invFun (seeds.primOneToCoordOneEquiv.symm c₁) = (u0, xL0, xR0) :=
+      seeds.primZeroToOneEquiv.invFun (seeds.primOneToCoordOneEquiv.invFun c₁) = (u0, xL0, xR0) :=
     hp0
   have hxR0_fit : Fits w xR0.val := by simpa only [hp0_inv] using hxR₀_fit
   have hfwd : seeds.primOneToCoordOneEquiv (seeds.primZeroToOneEquiv (u0, (xL0, xR0))) = c₁ :=

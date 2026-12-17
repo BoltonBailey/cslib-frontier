@@ -477,9 +477,9 @@ private lemma exists_destabilizer_preimage {n r : ℕ} (S : Submodule (ZMod 2) (
     ∃ p : PauliVec n, ∀ j : Fin r, pauliSymp p (b j).val = if j = i then 1 else 0 := by
   let φ : Module.Dual (ZMod 2) S :=
     { toFun := fun x => b.repr x i
-      map_add' := fun x₁ x₂ => by rw [map_add, Finsupp.add_apply]
+      map_add' := fun x₁ x₂ => by rw [map_add, add_apply]
       map_smul' := fun c x => by
-        rw [map_smul, Finsupp.smul_apply, RingHom.id_apply, smul_eq_mul] }
+        rw [map_smul, smul_apply, RingHom.id_apply, smul_eq_mul] }
   have hsurj : Function.Surjective (S.subtype.dualMap.comp (pauliSympToDual n)) :=
     (LinearMap.dualMap_surjective_iff.mpr S.injective_subtype).comp (pauliSympToDual_bijective n).2
   obtain ⟨p, hp⟩ := hsurj φ
@@ -487,6 +487,7 @@ private lemma exists_destabilizer_preimage {n r : ℕ} (S : Submodule (ZMod 2) (
   have hj := congrArg (fun f => f (b j)) hp
   change pauliSymp p (b j).val = b.repr (b j) i at hj
   rw [hj, Module.Basis.repr_self, Finsupp.single_apply]
+  exact if_congr eq_comm rfl rfl
 
 private lemma exists_destabilizers_of_basis {n r : ℕ} (S : Submodule (ZMod 2) (PauliVec n))
     (hiso : ∀ p ∈ S, ∀ q ∈ S, pauliSymp p q = 0) (b : Module.Basis (Fin r) (ZMod 2) S) :

@@ -162,7 +162,7 @@ theorem succWithin_grandProdVerifyGame {F : ℕ → Type} {Resource : Type*}
         {u : Fin (k n) → F n | ∀ i, u i ∈ {γ : F n |
           (a.map (fun y => γ + y)).prod = (b.map (fun y => γ + y)).prod}} from rfl,
       Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_fin]
-    refine pow_le_pow_left' ((toOuterMeasure_grandProd_eval_eq_le hne).trans ?_) _
+    refine pow_le_pow_left ((toOuterMeasure_grandProd_eval_eq_le hne).trans ?_) _
     gcongr
   ennreal_to_nnreal using hle
 
@@ -267,7 +267,7 @@ theorem succWithin_logUpVerifyGame {Resource : Type*} (q k : ℕ → ℕ) [∀ n
           (∀ y ∈ f, β + y ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
             logUpWitnessEval f β = logUpTableEval t m β}} from rfl,
       Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_fin]
-    refine pow_le_pow_left' ((toOuterMeasure_logUp_eval_eq_le ht hf hm hinv).trans ?_) _
+    refine pow_le_pow_left ((toOuterMeasure_logUp_eval_eq_le ht hf hm hinv).trans ?_) _
     gcongr
   ennreal_to_nnreal using hle
 

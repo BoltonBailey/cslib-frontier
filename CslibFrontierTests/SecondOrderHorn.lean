@@ -15,6 +15,7 @@ public import Mathlib.ModelTheory.Graph
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Tactic.FirstOrder
+import Mathlib.Tactic.FinCases
 
 /-! # SO∃-Horn definability, guard elimination, full-tuple pullback, and Grädel's theorem
 

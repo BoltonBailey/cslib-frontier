@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Analysis.Calculus.CauchyInterpolation
 import CslibFrontier.Foundations.Analysis.Complex.HolomorphicIntegral
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingUpper
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Analysis.Analytic.IsolatedZeros
 import Mathlib.Analysis.Calculus.Deriv.Star
 import Mathlib.Analysis.Complex.RemovableSingularity
 import Mathlib.Analysis.Complex.SqrtDeriv

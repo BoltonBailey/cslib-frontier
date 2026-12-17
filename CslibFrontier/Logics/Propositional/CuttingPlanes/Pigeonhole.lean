@@ -151,7 +151,7 @@ theorem derivableInSize_holeSum {P : Finset (Fin m)} (hP : P.Nonempty) (j : Fin 
       .hyp (mem_toIneqs_pigeonhole (ne_of_mem_of_not_mem hi ha) j)
     have hd := ((ih.smul #P hP.card_pos).add_sum P hhole).add (DerivableInSize.leOne (a, j))
     have hdiv := hd.div (#P + 1) (Nat.succ_pos _) fun v => by
-      rw [coeff_holeSum_step ha j, Finsupp.smul_apply, smul_eq_mul]
+      rw [coeff_holeSum_step ha j, smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
     rw [div_holeSum_step ha j] at hdiv
     exact hdiv.mono (le_of_eq (by rw [card_cons]; ring))

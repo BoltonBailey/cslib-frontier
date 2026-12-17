@@ -445,7 +445,7 @@ theorem existsUnique_of_pairwiseConsistent (t : ℕ) {H : Finset Party} {α : Pa
   have hQa_deg : Qa.natDegree < S.card := by nat_degree
   have hQa_coeff : Q.coeff a b = Qa.coeff a.val := by
     simp only [Qa, _root_.Polynomial.finsetSum_coeff, _root_.Polynomial.coeff_monomial_apply,
-      Fin.val_inj, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+      Fin.val_inj, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
   rw [hQa_coeff, _root_.Lagrange.coeff_eq_sum_coeff_basis_smul_eval hαS hQa_deg a.val]
   refine Finset.sum_congr rfl fun k hk => ?_
   have hev : Qa.eval (α k) = (f k).coeff b.val := by

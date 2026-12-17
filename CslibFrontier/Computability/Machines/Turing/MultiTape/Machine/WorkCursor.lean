@@ -11,6 +11,8 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Sequential
 
+import Mathlib.Algebra.BigOperators.Fin
+
 /-!
 # Explicit work-tape cursor tables
 

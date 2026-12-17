@@ -1892,9 +1892,9 @@ private theorem homogeneousComponent_one_eq_sum_pderiv {K : Type*} [CommRing K] 
   have hterm (j : Fin n) : (C ((pderiv j g).coeff 0) * X j).coeff d =
       if Finsupp.single j 1 = d then g.coeff d else 0 := by
     rw [X, C_mul_monomial, mul_one, coeff_monomial, coeff_pderiv]
-    split_ifs with h
-    · subst h; simp
-    · rfl
+    by_cases hj : Finsupp.single j 1 = d
+    · subst d; simp
+    · simp [hj, Ne.symm hj]
   simp_rw [hterm]
   by_cases hd : d.degree = 1
   · simp only [hd, ↓reduceIte]
@@ -2122,7 +2122,7 @@ private theorem smoothFiber_linearIndependent {K : Type*} [Field K] {n D : ℕ}
     · intro y hy hne_yx
       have hne_exp : toFinsupp y.2 ≠ toFinsupp x₀.2 := fun he =>
         hne_yx (Prod.ext (Finset.mem_filter.mp hy).2 (Finsupp.equivFunOnFinite.symm.injective he))
-      simp [MvPolynomial.coeff_monomial, hne_exp]
+      simp [MvPolynomial.coeff_monomial, hne_exp.symm]
     · intro hmem; simp [hx₀s] at hmem
   let degs : Finset ℕ := Finset.univ.biUnion fun a : Fin D => (Q a).support.image Finsupp.degree
   have hdegs_ne : degs.Nonempty := by
@@ -2309,7 +2309,7 @@ private theorem powerMap_linearIndependent {K : Type*} [CommRing K] (n d : ℕ) 
   · simpa using hx0
   · intro y _ hyx
     have hne : expFun y ≠ expFun x := fun h => hyx (hexp_inj h)
-    simp [hne]
+    simp [hne.symm]
   · intro hmem
     exact absurd hx hmem
 
@@ -2899,7 +2899,7 @@ private theorem artinMonom_linearIndependent_symmSubfield (K : Type*) [CommRing 
     have hne' : σ₁ i ≠ σ₂ i := fun h0 => hne (congrArg Fin.val h0)
     rw [MvPolynomial.coeff_X_same, MvPolynomial.coeff_X] at hc
     split_ifs at hc with h0
-    · exact absurd ((Finsupp.single_left_inj (one_ne_zero : (1 : ℕ) ≠ 0)).mp h0.symm) hne'
+    · exact absurd ((Finsupp.single_left_inj (one_ne_zero : (1 : ℕ) ≠ 0)).mp h0) hne'
     · exact one_ne_zero hc⟩
   let S : Subfield F := FixedPoints.subfield G F
   have hfin_S : Module.finrank S F = Nat.factorial n := by
@@ -3011,7 +3011,7 @@ private theorem artinBasis_linearIndependent {K : Type*} [CommRing K] [IsDomain 
   · intro y hy hyne
     have hne_exp : toFinsupp y.2 ≠ toFinsupp x₀.2 := fun h =>
       hyne (Prod.ext (Finset.mem_filter.mp hy).2 (Finsupp.equivFunOnFinite.symm.injective h))
-    simp [MvPolynomial.coeff_monomial, hne_exp]
+    simp [MvPolynomial.coeff_monomial, hne_exp.symm]
   · intro hmem; simp [hx₀] at hmem
 
 private theorem Circuit.factorial_le_two_pow_nonscalarMulCost_of_esymm_mem {K : Type*}

@@ -211,7 +211,7 @@ private theorem totalDegree_step_eq_two [Nontrivial R] {n : ℕ} {a b : Fin (n +
       simp [m, hne.symm] at this
     rw [mul_sub, mul_one, show (X a - X a * X b : MvPolynomial (Fin (n + 1)) R).coeff m =
         (X a).coeff m - (X a * X b).coeff m from rfl]
-    rw [X, coeff_monomial, ite_eq_right hne_single, zero_sub]
+    rw [X, coeff_monomial, ite_eq_right hne_single.symm, zero_sub]
     rw [show (monomial (Finsupp.single a 1) (1 : R) * X b) = monomial m 1 by
       simp [m, X, monomial_mul_monomial]]
     simp
@@ -641,12 +641,12 @@ private theorem monomSet_add_single {n : ℕ} (v : Fin (n + 1)) (μ : Fin (n + 1
     monomSet (Finsupp.single v 1 + μ) = insert v.val (monomSet μ) := by
   ext k
   simp only [monomSet, Finset.mem_insert, Finset.mem_image, Finsupp.mem_support_iff,
-    Finsupp.add_apply, Finsupp.single_apply]
+    add_apply, Finsupp.single_apply]
   constructor
   · rintro ⟨i, hi, rfl⟩
     by_cases hvi : v = i
     · exact Or.inl (by subst hvi; rfl)
-    · exact Or.inr ⟨i, by simpa [hvi] using hi, rfl⟩
+    · exact Or.inr ⟨i, by simpa [Ne.symm hvi] using hi, rfl⟩
   · rintro (rfl | ⟨i, hi, rfl⟩)
     · exact ⟨v, by simp, rfl⟩
     · refine ⟨i, ?_, rfl⟩
@@ -702,7 +702,7 @@ private theorem designEval_boolAxiom_mul (n d : ℕ) (v : Fin (n + 1))
     simp [X, monomial_mul_monomial]
   have hsupp : (Finsupp.single v 2 + μ).support = (Finsupp.single v 1 + μ).support := by
     ext i
-    simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply]
+    simp only [Finsupp.mem_support_iff, add_apply, Finsupp.single_apply]
     by_cases hiv : v = i <;> simp [hiv]
   rw [h2, h1, designEval_monomial, designEval_monomial]
   have hset : monomSet (Finsupp.single v 2 + μ) = monomSet (Finsupp.single v 1 + μ) := by

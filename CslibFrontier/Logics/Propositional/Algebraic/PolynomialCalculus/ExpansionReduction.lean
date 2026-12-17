@@ -406,11 +406,13 @@ private theorem restrictOn_mem_ideal (hcomp : C.IsCompatible) {J J' : Finset L} 
     rcases hg with hg | hg
     · rcases hbg g hg with h | h
       · simp [h]
-      · rw [SetLike.mem_coe, Ideal.mem_comap, h]
+      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+        rw [h]
         exact Ideal.subset_span (Or.inl hg)
     · obtain ⟨u, hu, hg⟩ := Set.mem_iUnion₂.1 hg
       rcases hJ u hu with ⟨hu', hv⟩ | h
-      · rw [SetLike.mem_coe, Ideal.mem_comap, restrictOn_axiom hcomp hg hv]
+      · change restrictOn 𝕜 (C.vars v) b g ∈ C.ideal J'
+        rw [restrictOn_axiom hcomp hg hv]
         exact axiom_mem_ideal hu' hg
       · simp [h g hg]
   exact this hf
@@ -556,7 +558,7 @@ private theorem eq_of_repr_monomial_ne_zero {S T : Finset V}
   classical
   rw [← monomialBasis_apply, Module.Basis.repr_self, Finsupp.single_apply] at h
   by_contra hTS
-  exact h (ite_eq_right (Ne.symm hTS))
+  exact h (ite_eq_right hTS)
 
 omit [DecidableEq V] [DecidableEq L] in
 private theorem touched_subset_of_repr_monomial {S T : Finset V}

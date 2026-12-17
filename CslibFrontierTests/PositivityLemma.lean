@@ -175,7 +175,7 @@ is not determined by
 #guard_msgs in
 attribute [local positivity_lemma] shifted_inst_undetermined
 
-private theorem nnreal_nonneg (x : NNReal) : 0 ≤ x := x.property
+private theorem nnreal_nonneg (x : NNReal) : 0 ≤ x := x.val_nonneg
 
 /--
 error: `@[positivity_lemma]`: nnreal_nonneg states the sign of a variable, which `positivity` would have to try on every expression

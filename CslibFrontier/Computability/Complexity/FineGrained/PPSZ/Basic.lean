@@ -257,7 +257,7 @@ theorem ppz_round_apply_le {φ : CNF (Fin n)} {w : ℕ} (hw : 1 ≤ w) {σ : Fin
   rw [← PPZ.restrict_prefixSet_self σ π]
   rw [PPZ.runWith_apply_restrict (O := PPZ.forced φ) (fun _ hτ _ _ h => PPZ.forced_eq hσ hτ h) π,
     PPZ.runWith_apply_restrict (O := implied φ w) (fun _ hτ _ _ h => implied_eq hσ hτ h) π]
-  exact pow_le_pow_right_of_le_one' (ENNReal.inv_le_one.mpr one_le_two)
+  exact pow_le_pow_right_of_le_one (ENNReal.inv_le_one.mpr one_le_two)
     (unforcedCount_le_ppz hw σ π n)
 
 /-- **The PPZ bound for PPSZ** [Paturi, Pudlák, Zane][PPZ1997]: for `w ≥ 1`, if `σ` is the only

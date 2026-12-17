@@ -200,7 +200,7 @@ private theorem anchoredSteering_checkedBob_effect (y : Fin 2 → Option Bool) :
   simp only [hinner, Fintype.sum_bool]
   cases (y 1).isSome <;> simp
 
-open scoped Kronecker MatrixOrder
+open scoped Kronecker MatrixOrder ComplexOrder
 
 private theorem anchoredSteering_vector (p : PMF (Fin 2 → Option Bool))
     (y : Fin 2 → Option Bool) :

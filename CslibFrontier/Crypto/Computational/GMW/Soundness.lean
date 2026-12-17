@@ -496,7 +496,7 @@ theorem acceptProb_gmwVerifier_le {α : Type} {generator : List Bool → List Bo
         rw [one_div, ← ENNReal.inv_pow, one_div]
         exact ENNReal.inv_le_inv.mpr
           ((by norm_num : (8 : ℝ≥0∞) ≤ 2 ^ 3).trans
-            (pow_le_pow_right' (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by omega)))
+            (pow_le_pow_right (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by omega)))
     _ ≤ 1 / 3 := by
         rw [← two_mul,
           ENNReal.le_div_iff_mul_le (Or.inl three_ne_zero) (Or.inl ENNReal.ofNat_ne_top),

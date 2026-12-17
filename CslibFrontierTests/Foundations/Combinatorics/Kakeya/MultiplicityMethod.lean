@@ -93,8 +93,8 @@ example :
         MvPolynomial.monomial (Finsupp.single 0 1 + Finsupp.single 1 1) 1 by
       rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, mul_one],
       mvHasseDeriv_monomial, Finsupp.support_single (hb := by decide), Finset.prod_singleton,
-      Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.single_apply,
-      ite_eq_right (by decide : (1 : Fin 2) ≠ 0), add_zero, Nat.choose_self,
+      add_apply, Finsupp.single_eq_same, Finsupp.single_apply,
+      ite_eq_right (by decide : (0 : Fin 2) ≠ 1), add_zero, Nat.choose_self,
       Nat.cast_one, mul_one, add_tsub_cancel_left]
     rfl
 
@@ -138,17 +138,17 @@ private theorem threeLinePoly_totalDegree : threeLinePoly.totalDegree = 3 := by
         decide)
   · have hmem : Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 ∈ threeLinePoly.support := by
       rw [MvPolynomial.mem_support_iff, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub,
-        Finsupp.sub_apply, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial,
+        sub_apply, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial,
         ite_eq_left rfl]
       have hne : Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 2 ≠
           Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 := by
         intro h
         have h0 := congrArg (fun f : Fin 2 →₀ ℕ => f 0) h
-        rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.single_eq_same,
+        rw [add_apply, add_apply, Finsupp.single_eq_same, Finsupp.single_eq_same,
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1),
           Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1)] at h0
         omega
-      rw [ite_eq_right hne, sub_zero]
+      rw [ite_eq_right hne.symm, sub_zero]
       decide
     have hle := MvPolynomial.le_totalDegree hmem
     rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
@@ -166,7 +166,7 @@ private theorem threeLinePoly_vanishingMult_origin :
     simp only [MvPolynomial.shift, map_zero, add_zero]
     have h := MvPolynomial.aeval_X_eq_map (R := ZMod 3) (A := ZMod 3) threeLinePoly
     simpa only [Algebra.algebraMap_self, MvPolynomial.map_id] using h
-  rw [hsh, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+  rw [hsh, threeLinePoly_eq_sub, AddMonoidAlgebra.coeff_sub, sub_apply,
     MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial]
   have hne1 : Finsupp.single (0 : Fin 2) 2 + Finsupp.single 1 1 ≠ α := by
     intro h
@@ -178,7 +178,7 @@ private theorem threeLinePoly_vanishingMult_origin :
     rw [← h, Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
       Finsupp.sum_single_index rfl, Finsupp.sum_single_index rfl] at hα
     omega
-  rw [ite_eq_right hne1, ite_eq_right hne2, sub_self]
+  rw [ite_eq_right hne1.symm, ite_eq_right hne2.symm, sub_self]
 
 /-- Exact tightness of `sum_vanishingMult_piFinset_le`:
 `∑ a ∈ (ZMod 3)^2, vanishingMult threeLinePoly a = 9 = 3 * 3 ^ (2 - 1)`. -/
@@ -198,7 +198,7 @@ example :
     have hα0 : α = 0 := by
       ext i
       by_contra hne
-      have hi_pos : 0 < α i := Nat.pos_of_ne_zero (by simpa only [Finsupp.zero_apply] using hne)
+      have hi_pos : 0 < α i := Nat.pos_of_ne_zero (by simpa only [zero_apply] using hne)
       have hle := Finset.single_le_sum (f := fun j => α j) (fun _ _ => Nat.zero_le _)
         (Finsupp.mem_support_iff.mpr (by omega))
       change α i ≤ α.sum (fun _ k => k) at hle

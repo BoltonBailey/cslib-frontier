@@ -248,7 +248,7 @@ theorem blockMon_union {d t : ℕ} {S T : Finset (Fin d)} (hST : Disjoint S T)
       blockMon S (fun b => α ⟨b.val, mem_union_left T b.property⟩) +
       blockMon T (fun b => α ⟨b.val, mem_union_right S b.property⟩) := by
   ext p
-  rw [Finsupp.add_apply, blockMon, blockMon, blockMon,
+  rw [add_apply, blockMon, blockMon, blockMon,
     MvPolynomial.blockMonomial_apply, MvPolynomial.blockMonomial_apply,
     MvPolynomial.blockMonomial_apply]
   by_cases hS : p.1 ∈ S

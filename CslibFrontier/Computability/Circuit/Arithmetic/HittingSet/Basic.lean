@@ -137,7 +137,7 @@ omit [CharZero F] in
 theorem coeff_coeffDerivFun (g : MvPolynomial σ F[X]) (m : σ →₀ ℕ) :
     (coeffDerivFun g).coeff m = Polynomial.derivative (g.coeff m) := by
   classical
-  simp only [coeffDerivFun, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, sum_ite_eq']
+  simp only [coeffDerivFun, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, sum_ite_eq]
   split_ifs with h
   · rfl
   · rw [MvPolynomial.notMem_support_iff.1 h, map_zero]
@@ -234,10 +234,10 @@ theorem logDeriv_pderiv (i : Fin n) (g : MvPolynomial (Fin n) F[X]) :
   rw [MvPolynomial.coeff_pderiv, add_right_comm m (Finsupp.single j 1) (Finsupp.single i 1)]
   by_cases hij : j = i
   · subst hij
-    simp only [Finsupp.add_apply, Finsupp.single_eq_same]
+    simp only [add_apply, Finsupp.single_eq_same]
     push_cast
     ring
-  · simp only [Finsupp.add_apply, Finsupp.single_eq_of_ne hij,
+  · simp only [add_apply, Finsupp.single_eq_of_ne hij,
       Finsupp.single_eq_of_ne (Ne.symm hij), add_zero]
     ring
 
@@ -402,8 +402,8 @@ private theorem eq_zero_of_aeval_logSeries (d : ℕ) (g : MvPolynomial (Fin n) F
     have hgα : g = MvPolynomial.C α := MvPolynomial.ext _ _ fun m => by
       rw [MvPolynomial.coeff_C]
       split_ifs with h
-      · rw [← h]
-      · exact hd m (Nat.pos_of_ne_zero fun h0 => h ((Finsupp.degree_eq_zero_iff m).1 h0).symm)
+      · rw [h]
+      · exact hd m (Nat.pos_of_ne_zero fun h0 => h ((Finsupp.degree_eq_zero_iff m).1 h0))
     rw [hgα, MvPolynomial.aeval_C] at hg
     exact hα (by simpa [PowerSeries.algebraMap_apply'] using hg)
   -- `d ≥ 1`: compare the coefficients at a monomial `m` of degree `d - 1` below `m₀`.

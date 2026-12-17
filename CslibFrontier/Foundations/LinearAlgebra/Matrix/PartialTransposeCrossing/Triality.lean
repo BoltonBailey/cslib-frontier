@@ -641,9 +641,9 @@ theorem hasTransposeSplit_iff_exists_residual_finrank_le :
         apply Subtype.ext
         conv_lhs => rw [hMdecomp]
         simp only [Submodule.coe_sum, Submodule.coe_smul, map_sum, map_smul]
-      have heval := congrArg (Finsupp.lapply (R := K) ⟨β.val, hβ⟩)
+      have heval := congrArg (FunLike.evalLinearMap K (_ →₀ K) ⟨β.val, hβ⟩)
         (congrArg b.repr hlin)
-      simpa only [Finsupp.lapply_apply, map_sum, map_smul, smul_eq_mul, Q, Matrix.of_apply,
+      simpa only [FunLike.evalLinearMap_apply, map_sum, map_smul, smul_eq_mul, Q, Matrix.of_apply,
         hβ, ↓reduceDIte] using heval.symm
     -- Reassemble `L M` from the padded basis expansion.
     have hsum : ∑ β : Fin RB, ((Q β)ᵀ * M).trace • P β = L M := by

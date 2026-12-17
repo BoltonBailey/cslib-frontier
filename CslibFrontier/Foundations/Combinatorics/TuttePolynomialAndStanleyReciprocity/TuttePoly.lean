@@ -478,7 +478,7 @@ theorem coeff_tuttePoly_nonneg [Fintype V] [DecidableEq V] [Fintype E]
         split_ifs
         · exact ih hcard' (deleteEdge G e) _
         · exact le_rfl
-      · rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+      · rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, AddMonoidAlgebra.coeff_add, add_apply]
         exact add_nonneg (ih hcard' (deleteEdge G e) m) (ih hcard' (contractEdge G e) m)
 
 /-- Nonzero monomials of `tuttePoly G` have `X`-degree `≤ edgeRank G univ` and `Y`-degree
@@ -538,7 +538,7 @@ theorem degree_bounds_of_coeff_tuttePoly_ne_zero
         have hn_del := edgeNullity_deleteEdge_univ_of_edgeConn G (by_contra hbr)
         have hr_con := edgeRank_contractEdge_univ G hloop
         have hn_con := edgeNullity_contractEdge_univ G hloop
-        rw [tuttePoly_of_isOrdinary G hord, AddMonoidAlgebra.coeff_add, Finsupp.add_apply] at hm
+        rw [tuttePoly_of_isOrdinary G hord, AddMonoidAlgebra.coeff_add, add_apply] at hm
         by_cases h1 : (tuttePoly (deleteEdge G e)).coeff m ≠ 0
         · obtain ⟨hr, hn⟩ := ih hcard' (deleteEdge G e) h1
           omega
@@ -610,7 +610,7 @@ private theorem tutteRecipeEval_extend_bounds {R : Type*} [CommRing R]
     have h0 : (tuttePoly G).coeff (Finsupp.single 0 i + Finsupp.single 1 j) = 0 := by
       by_contra hne
       have hdeg := (degree_bounds_of_coeff_tuttePoly_ne_zero G hne).left
-      simp only [Finsupp.add_apply, Finsupp.single_eq_same] at hdeg
+      simp only [add_apply, Finsupp.single_eq_same] at hdeg
       omega
     rw [h0, Int.cast_zero, zero_mul, zero_mul, zero_mul, zero_mul]
   · intro i hi
@@ -624,7 +624,7 @@ private theorem tutteRecipeEval_extend_bounds {R : Type*} [CommRing R]
       have h0 : (tuttePoly G).coeff (Finsupp.single 0 i + Finsupp.single 1 j) = 0 := by
         by_contra hne
         have hdeg := (degree_bounds_of_coeff_tuttePoly_ne_zero G hne).right
-        simp only [Finsupp.add_apply, Finsupp.single_eq_same] at hdeg
+        simp only [add_apply, Finsupp.single_eq_same] at hdeg
         omega
       rw [h0, Int.cast_zero, zero_mul, zero_mul, zero_mul, zero_mul]
     · intro j hj
@@ -702,7 +702,7 @@ theorem eq_tutteRecipeEval {R : Type*} [CommRing R] (α β x₀ y₀ : R)
         rw [hcon_exp.left, hcon_exp.right, pow_zero, pow_one, one_mul] at hcon_eq
         rw [hOrd G e hord, ih hcard' (deleteEdge G e), ih hcard' (contractEdge G e),
           ← hdel_eq, ← hcon_eq, tutteRecipeEval, tuttePoly_of_isOrdinary G hord]
-        sum_ring [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, Int.cast_add]
+        sum_ring [AddMonoidAlgebra.coeff_add, add_apply, Int.cast_add]
 
 /-! ### Forest Predicates and Evaluation Atlas -/
 

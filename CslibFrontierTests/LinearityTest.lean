@@ -23,7 +23,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.LinearityTest
 
 open Matrix Cslib Cslib.Quantum Finset
-open scoped MatrixOrder BigOperators
+open scoped MatrixOrder ComplexOrder BigOperators
 
 /-- **Concrete instance.** The phase flips `Z^a`, as single-query and as pair observables, pass the
 tests with no error in every state, so the bound gives exact average linearity. -/

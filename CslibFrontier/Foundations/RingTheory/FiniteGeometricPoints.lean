@@ -60,7 +60,8 @@ theorem Ring.krullDimLE_zero_of_finite_maximalSpectrum (R : Type*) [CommRing R]
 /-- A maximal ideal with finite-type residue field is the kernel of a geometric point. -/
 theorem Ideal.exists_algHom_ker_eq_of_isMaximal {k K R : Type*} [Field k] [Field K]
     [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] (J : Ideal R)
-    [J.IsMaximal] [Algebra.FiniteType k (R ⧸ J)] : ∃ f : R →ₐ[k] K, RingHom.ker f = J := by
+    [J.IsMaximal] [Algebra.FiniteType k (R ⧸ J)] :
+    ∃ f : R →ₐ[k] K, RingHom.ker f.toRingHom = J := by
   let := Ideal.Quotient.field J
   have := finite_of_finite_type_of_isJacobsonRing k (R ⧸ J)
   exact ⟨(IsAlgClosed.lift : (R ⧸ J) →ₐ[k] K).comp (Quotient.mkₐ k _),
@@ -83,7 +84,7 @@ theorem Module.finite_of_finite_geometric_points (k K R : Type*) [Field k] [Fiel
 theorem Ideal.finite_geometric_fiber {k K R : Type*} [CommSemiring k] [CommRing K]
     [IsDomain K] [Algebra k K] [CommRing R] [Algebra k R] (J : Ideal R)
     [Module.Finite k (R ⧸ J)] :
-    {x : R →ₐ[k] K | J ≤ RingHom.ker x}.Finite := by
+    {x : R →ₐ[k] K | J ≤ RingHom.ker x.toRingHom}.Finite := by
   let i := IsScalarTower.toAlgHom k K (FractionRing K)
   have : Finite ((R ⧸ J) →ₐ[k] K) :=
     Finite.of_injective (fun f => i.comp f) fun _ _ h =>
@@ -96,7 +97,7 @@ theorem Ideal.finite_geometric_fiber {k K R : Type*} [CommSemiring k] [CommRing 
 theorem Ideal.nonempty_geometric_fiber {k K R : Type*} [Field k] [Field K]
     [Algebra k K] [IsAlgClosed K] [CommRing R] [Algebra k R] (J : Ideal R)
     [Algebra.FiniteType k (R ⧸ J)] (hp : J ≠ ⊤) :
-    {x : R →ₐ[k] K | J ≤ RingHom.ker x}.Nonempty := by
+    {x : R →ₐ[k] K | J ≤ RingHom.ker x.toRingHom}.Nonempty := by
   have : Nontrivial (R ⧸ J) := Quotient.nontrivial_iff.mpr hp
   obtain ⟨M, hM⟩ := Ideal.exists_maximal (R ⧸ J)
   obtain ⟨f, -⟩ := M.exists_algHom_ker_eq_of_isMaximal (k := k) (K := K)

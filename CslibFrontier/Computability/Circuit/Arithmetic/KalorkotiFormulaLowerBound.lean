@@ -408,7 +408,7 @@ private theorem coeff_diagComplMon_weightedMatrixPoly (n : ℕ) [NeZero n]
     (χ : Equiv.Perm (Fin n) →* K) (T : Finset (Fin n)) :
     (aeval (splitAssign (cyclicDiag n 0) (specOffDiagEnv K n)) (weightedMatrixPoly K n χ)).coeff
         (diagComplMon n T) =
-      ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.support = T),
+      ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.supportFinset = T),
         algebraMap K _ (χ σ) * ∏ r ∈ T, specOffDiagEnv K n (finProdFinEquiv (r, σ r)) := by
   classical
   set V₀ := cyclicDiag n 0
@@ -424,38 +424,39 @@ private theorem coeff_diagComplMon_weightedMatrixPoly (n : ℕ) [NeZero n]
   have hterm (σ : Equiv.Perm (Fin n)) :
       (aeval (splitAssign V₀ env) (C (χ σ) * ∏ r : Fin n, X (finProdFinEquiv (r, σ r)))).coeff
           (diagComplMon n T) =
-        if σ.support = T then
+        if σ.supportFinset = T then
           algebraMap K E (χ σ) * ∏ r ∈ T, env (finProdFinEquiv (r, σ r))
         else 0 := by
-    rw [map_mul, aeval_C, map_prod, ← Finset.prod_mul_prod_compl σ.support]
-    have hoff : ∏ r ∈ σ.support,
+    rw [map_mul, aeval_C, map_prod, ← Finset.prod_mul_prod_compl σ.supportFinset]
+    have hoff : ∏ r ∈ σ.supportFinset,
         aeval (splitAssign V₀ env) (X (finProdFinEquiv (r, σ r)) : MvPolynomial (Fin (n * n)) K) =
-        C (∏ r ∈ σ.support, env (finProdFinEquiv (r, σ r))) := by
+        C (∏ r ∈ σ.supportFinset, env (finProdFinEquiv (r, σ r))) := by
       rw [map_prod]
       refine Finset.prod_congr rfl fun r hr => ?_
       have hnot : finProdFinEquiv (r, σ r) ∉ V₀ := by
-        simpa [V₀, mem_cyclicDiag_iff] using Equiv.Perm.mem_support.mp hr
+        simpa [V₀, mem_cyclicDiag_iff] using Equiv.Perm.mem_supportFinset_iff.mp hr
       simp only [aeval_X, splitAssign, hnot, ↓reduceDIte]
-    have hdiag : ∏ r ∈ σ.supportᶜ,
+    have hdiag : ∏ r ∈ σ.supportFinsetᶜ,
         aeval (splitAssign V₀ env) (X (finProdFinEquiv (r, σ r)) : MvPolynomial (Fin (n * n)) K) =
-        monomial (diagComplMon n σ.support) (1 : E) := by
-      calc ∏ r ∈ σ.supportᶜ, aeval (splitAssign V₀ env)
+        monomial (diagComplMon n σ.supportFinset) (1 : E) := by
+      calc ∏ r ∈ σ.supportFinsetᶜ, aeval (splitAssign V₀ env)
               (X (finProdFinEquiv (r, σ r)) : MvPolynomial (Fin (n * n)) K)
-          = ∏ r ∈ σ.supportᶜ, (X (diagEntry n r) : MvPolynomial {j : Fin (n * n) // j ∈ V₀} E) := by
+          = ∏ r ∈ σ.supportFinsetᶜ,
+              (X (diagEntry n r) : MvPolynomial {j : Fin (n * n) // j ∈ V₀} E) := by
               refine Finset.prod_congr rfl fun r hr => ?_
-              have hfix : σ r = r := Equiv.Perm.notMem_support.mp (Finset.mem_compl.mp hr)
+              have hfix : σ r = r := Equiv.Perm.notMem_supportFinset_iff.mp (Finset.mem_compl.mp hr)
               have hmem : finProdFinEquiv (r, r) ∈ V₀ := (diagEntry n r).property
               simp only [aeval_X, hfix, splitAssign, hmem, ↓reduceDIte]
               rfl
-        _ = ∏ y ∈ σ.supportᶜ.image (diagEntry n),
+        _ = ∏ y ∈ σ.supportFinsetᶜ.image (diagEntry n),
               (X y : MvPolynomial {j : Fin (n * n) // j ∈ V₀} E) ^ 1 := by
               rw [Finset.prod_image fun _ _ _ _ h => diagEntry_injective n h]
               simp only [pow_one]
-        _ = monomial (diagComplMon n σ.support) (1 : E) := MvPolynomial.prod_X_pow _ _
+        _ = monomial (diagComplMon n σ.supportFinset) (1 : E) := MvPolynomial.prod_X_pow _ _
     rw [hoff, hdiag,
       IsScalarTower.algebraMap_apply K E (MvPolynomial {j : Fin (n * n) // j ∈ V₀} E),
       MvPolynomial.algebraMap_eq, ← mul_assoc, ← map_mul, C_mul_monomial, mul_one, coeff_monomial]
-    simp only [hdeg_eq]
+    simp only [hdeg_eq, eq_comm (a := T)]
     split_ifs with h
     · rw [h]
     · rfl
@@ -465,15 +466,18 @@ private theorem coeff_diagComplMon_weightedMatrixPoly (n : ℕ) [NeZero n]
 
 /-- The unique permutation with support `{a, b}` (`a ≠ b`) is `Equiv.swap a b`. -/
 private theorem filter_perm_pair {n : ℕ} {a b : Fin n} (hab : a ≠ b) :
-    Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.support = {a, b}) = {Equiv.swap a b} := by
+    Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.supportFinset = {a, b}) =
+      {Equiv.swap a b} := by
   ext σ
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-  refine ⟨fun h => ?_, fun h => h ▸ Equiv.Perm.support_swap hab⟩
-  refine Equiv.Perm.support_congr (by simp [h, Equiv.Perm.support_swap hab]) fun r hr => ?_
+  refine ⟨fun h => ?_, fun h => h ▸ Equiv.Perm.supportFinset_swap hab⟩
+  refine Equiv.Perm.supportFinset_congr (by simp [h, Equiv.Perm.supportFinset_swap hab])
+    fun r hr => ?_
   have hmem : σ r ∈ ({a, b} : Finset (Fin n)) :=
-    h ▸ Equiv.Perm.apply_mem_support.mpr (by rwa [h, ← Equiv.Perm.support_swap hab])
-  have hne : σ r ≠ r := Equiv.Perm.mem_support.mp (by rwa [h, ← Equiv.Perm.support_swap hab])
-  simp only [Equiv.Perm.support_swap hab, Finset.mem_insert, Finset.mem_singleton] at hr hmem
+    h ▸ Equiv.Perm.apply_mem_supportFinset.mpr (by rwa [h, ← Equiv.Perm.supportFinset_swap hab])
+  have hne : σ r ≠ r :=
+    Equiv.Perm.mem_supportFinset_iff.mp (by rwa [h, ← Equiv.Perm.supportFinset_swap hab])
+  simp only [Equiv.Perm.supportFinset_swap hab, Finset.mem_insert, Finset.mem_singleton] at hr hmem
   rcases hr with rfl | rfl
   · rw [Equiv.swap_apply_left, hmem.resolve_left hne]
   · rw [Equiv.swap_apply_right, hmem.resolve_right hne]
@@ -482,18 +486,18 @@ private theorem filter_perm_pair {n : ℕ} {a b : Fin n} (hab : a ≠ b) :
 `(a c b)`. -/
 private theorem filter_perm_triple {n : ℕ} {a b c : Fin n}
     (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.support = {a, b, c}) =
+    Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.supportFinset = {a, b, c}) =
       {Equiv.swap a b * Equiv.swap b c, Equiv.swap a c * Equiv.swap c b} := by
   have hsupp : ∀ {x y z : Fin n}, x ≠ y → x ≠ z → y ≠ z →
-      (Equiv.swap x y * Equiv.swap y z).support = {x, y, z} :=
-    fun hxy hxz hyz => Equiv.Perm.support_swap_mul_swap (by simp [hxy, hxz, hyz])
+      (Equiv.swap x y * Equiv.swap y z).supportFinset = {x, y, z} :=
+    fun hxy hxz hyz => Equiv.Perm.supportFinset_swap_mul_swap (by simp [hxy, hxz, hyz])
   have heq_cyc : ∀ {x y z : Fin n} (σ : Equiv.Perm (Fin n)), x ≠ y → x ≠ z → y ≠ z →
-      σ.support = {x, y, z} → σ x = y → σ = Equiv.swap x y * Equiv.swap y z := by
+      σ.supportFinset = {x, y, z} → σ x = y → σ = Equiv.swap x y * Equiv.swap y z := by
     intro x y z σ hxy hxz hyz hsup hσx
     have hmem : ∀ r ∈ ({x, y, z} : Finset (Fin n)),
         σ r ∈ ({x, y, z} : Finset (Fin n)) ∧ σ r ≠ r :=
-      fun r hr => ⟨hsup ▸ Equiv.Perm.apply_mem_support.mpr (hsup ▸ hr),
-        Equiv.Perm.mem_support.mp (hsup ▸ hr)⟩
+      fun r hr => ⟨hsup ▸ Equiv.Perm.apply_mem_supportFinset.mpr (hsup ▸ hr),
+        Equiv.Perm.mem_supportFinset_iff.mp (hsup ▸ hr)⟩
     have hσz : σ z = x := by
       have ⟨hz, hzn⟩ := hmem z (by simp)
       simp only [Finset.mem_insert, Finset.mem_singleton] at hz
@@ -505,7 +509,7 @@ private theorem filter_perm_triple {n : ℕ} {a b c : Fin n}
       have ⟨hy, hyn⟩ := hmem y (by simp)
       simp only [Finset.mem_insert, Finset.mem_singleton] at hy
       exact (hy.resolve_left fun h => hyz (σ.injective (h.trans hσz.symm))).resolve_left hyn
-    refine Equiv.Perm.support_congr (by rw [hsup, hsupp hxy hxz hyz]) fun r hr => ?_
+    refine Equiv.Perm.supportFinset_congr (by rw [hsup, hsupp hxy hxz hyz]) fun r hr => ?_
     simp only [hsupp hxy hxz hyz, Finset.mem_insert, Finset.mem_singleton] at hr
     rcases hr with rfl | rfl | rfl
     · simp [hσx, Equiv.swap_apply_of_ne_of_ne hxy hxz]
@@ -519,9 +523,9 @@ private theorem filter_perm_triple {n : ℕ} {a b c : Fin n}
   constructor
   · intro hsup
     have ha : σ a ∈ ({a, b, c} : Finset (Fin n)) :=
-      hsup ▸ Equiv.Perm.apply_mem_support.mpr (hsup ▸ by simp)
+      hsup ▸ Equiv.Perm.apply_mem_supportFinset.mpr (hsup ▸ by simp)
     simp only [Finset.mem_insert, Finset.mem_singleton] at ha
-    rcases ha.resolve_left (Equiv.Perm.mem_support.mp (hsup ▸ by simp)) with h | h
+    rcases ha.resolve_left (Equiv.Perm.mem_supportFinset_iff.mp (hsup ▸ by simp)) with h | h
     · exact Or.inl (heq_cyc σ hab hac hbc hsup h)
     · exact Or.inr (heq_cyc σ hac hab hbc.symm (hsup.trans hset.symm) h)
   · rintro (rfl | rfl)
@@ -544,7 +548,7 @@ private theorem leafSizeIn_cyclicDiag_pos {n : ℕ} [NeZero n] (χ : Equiv.Perm 
   have hmon_ne : diagComplMon n ∅ ≠ 0 := fun hzero => by
     have hval := congrArg (fun f => f (diagEntry n 0)) hzero
     simp [diagComplMon, Finsupp.indicator_apply] at hval
-  simp only [hmon_ne.symm, ↓reduceIte, Equiv.Perm.support_eq_empty_iff, Finset.filter_eq',
+  simp only [hmon_ne, ↓reduceIte, Equiv.Perm.supportFinset_eq_empty_iff, Finset.filter_eq',
     Finset.mem_univ, Finset.sum_singleton, Finset.prod_empty, mul_one, map_one] at hcoeff
   exact zero_ne_one hcoeff
 
@@ -565,7 +569,7 @@ private theorem kalorkoti_mainDiag_ge {n : ℕ} [NeZero n]
     kalorkoti_exists_generators (E := E) V₀ env (leafSizeIn_cyclicDiag_pos χ hF)
   set F₀ : IntermediateField K E := IntermediateField.adjoin K (G : Set E)
   have hcoeff_mem (T : Finset (Fin n)) :
-      ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.support = T),
+      ∑ σ ∈ Finset.univ.filter (fun σ : Equiv.Perm (Fin n) => σ.supportFinset = T),
         algebraMap K E (χ σ) * ∏ r ∈ T, env (finProdFinEquiv (r, σ r)) ∈ F₀ := by
     rw [← coeff_diagComplMon_weightedMatrixPoly (K := K) n χ T, ← hF]
     exact hGmem (diagComplMon n T)

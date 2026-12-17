@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Defs
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Literal-index bijection and `DFS` / `CSR` transport lemmas

@@ -136,11 +136,11 @@ theorem secondPartialResidue_cast {p n : ℕ} [Fact p.Prime]
     translatedCoefficientResidue_cast F (Finsupp.single j 1 + Finsupp.single i 1)
       (secondPartialAddress n i.val j.val) z value hF (by
         intro k
-        simp only [Finsupp.add_apply, Finsupp.single_apply]
+        simp only [add_apply, Finsupp.single_apply]
         split_ifs <;> omega) (by
         intro k
         rw [secondPartialAddress_get _ _ k.isLt]
-        simp only [Finsupp.add_apply, Finsupp.single_apply, Fin.val_inj, eq_comm]) hv,
+        simp only [add_apply, Finsupp.single_apply, Fin.val_inj, eq_comm]) hv,
     second_derivative_translation_coeff]
   congr 1
   by_cases hij : i = j <;> simp [Fin.val_inj, hij]

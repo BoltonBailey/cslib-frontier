@@ -383,7 +383,7 @@ private theorem exists_freq_le_poly_of_not_negligible_inv_two_pow {f : ℕ → �
       _ ≤ ((Nat.ceil (δ⁻¹ : ℝ≥0) + 1 : ℕ) : ℝ≥0) := by exact_mod_cast Nat.le_add_right _ 1
   push_cast at hc
   exact_mod_cast hpow.trans
-    (mul_le_mul' hc (pow_le_pow_left' (le_add_of_nonneg_right zero_le_one) k))
+    (mul_le_mul' hc (pow_le_pow_left (le_add_of_nonneg_right zero_le_one) k))
 
 /-- If `((2 : ℝ≥0) ^ E.blockLen n)⁻¹` on nonzero blocks is not negligible, `E.prpRealGame` and
 `prfIdealGame` are not indistinguishable for PPT adversaries: some PPT adversary distinguishes them,

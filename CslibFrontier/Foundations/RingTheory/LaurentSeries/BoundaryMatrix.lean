@@ -73,11 +73,11 @@ variable [ExpChar k p] [PerfectRing k p] (u : ℕ)
   toFun a := transition B u H a μ G
   map_add' a b := by
     ext i j
-    simp only [transition, Matrix.add_apply, coeff_row, add_mul, map_add, Finsupp.add_apply]
+    simp only [transition, Matrix.add_apply, coeff_row, add_mul, map_add, add_apply]
   map_smul' c a := by
     ext i j
     simp only [transition, Matrix.smul_apply, coeff_row, smul_mul_assoc, map_smul,
-      Finsupp.smul_apply]
+      smul_apply]
     rfl
 
 omit [Fintype β] in

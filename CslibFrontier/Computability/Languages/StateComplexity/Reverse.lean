@@ -380,7 +380,7 @@ private theorem mem_closure_generators (π : Perm (Fin n)) :
     π ∈ Submonoid.closure ({finRotate n, swap (zero hn) (finRotate n (zero hn))} :
       Set (Perm (Fin n))) := by
   rw [← Subgroup.closure_toSubmonoid_of_finite, Perm.closure_cycle_adjacent_swap
-    (isCycle_finRotate_of_le hn) (support_finRotate_of_le hn)]
+    (isCycle_finRotate_of_le hn) (supportFinset_finRotate_of_le hn)]
   trivial
 
 /-- Two distinct states can be moved to `n - 1` and `0` by a permutation. -/

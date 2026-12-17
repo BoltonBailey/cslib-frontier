@@ -177,8 +177,10 @@ private theorem sum_single_apply_eq_card {α β : Type*} [Fintype α] [Decidable
     (f : α → β) (j : β) :
     (∑ i : α, Finsupp.single (f i) (1 : ℕ)) j =
       (Finset.univ.filter fun i : α => f i = j).card := by
-  rw [Finset.sum_apply', Finset.card_filter]
-  exact Finset.sum_congr rfl fun i _ => by simp only [Finsupp.single_apply]
+  rw [sum_apply, Finset.card_filter]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Finsupp.single_apply]
+  exact if_congr eq_comm rfl rfl
 
 private theorem sum_single_eq_allOnes_iff_bijective {n : ℕ} (f : Fin n → Fin n) :
     (∑ k : Fin n, Finsupp.single (f k) 1 = Finsupp.equivFunOnFinite.symm fun _ : Fin n => 1) ↔
@@ -246,7 +248,8 @@ theorem mixedDiscriminant_eq_sum_perm {R : Type*} [CommRing R] {n : ℕ}
       ∑ σ : Equiv.Perm (Fin n), (Matrix.of fun i k : Fin n => Q (σ k) i k).det := by
   unfold mixedDiscriminant
   rw [detLinearForm_eq_sum_monomial, MvPolynomial.coeff_sum]
-  simp_rw [MvPolynomial.coeff_monomial, sum_single_eq_allOnes_iff_bijective]
+  simp_rw [MvPolynomial.coeff_monomial,
+    fun f => eq_comm.trans (sum_single_eq_allOnes_iff_bijective f)]
   rw [← Finset.sum_filter]
   refine Finset.sum_bij (fun f hf => Equiv.ofBijective f (Finset.mem_filter.mp hf).right)
     (fun _ _ => Finset.mem_univ _) ?_ ?_ ?_
@@ -526,7 +529,7 @@ theorem detLinearForm_degreeOf_le_rank {R : Type*} [CommRing R] [IsDomain R] {m 
   split_ifs at hf with hfd
   · set S : Finset (Fin n) := Finset.univ.filter fun k : Fin n => f k = i
     have hdi : d i = S.card := by
-      have := congrArg (fun g : Fin m →₀ ℕ => g i) hfd.symm
+      have := congrArg (fun g : Fin m →₀ ℕ => g i) hfd
       rwa [sum_single_apply_eq_card] at this
     let v : S → Submodule.span R (Set.range (Q i).col) :=
       fun k => ⟨(Q i).col k.val, Submodule.subset_span ⟨k.val, rfl⟩⟩
@@ -688,7 +691,7 @@ theorem mixedDiscriminant_pos_iff_exists_linearIndependent {n : ℕ}
     rw [MvPolynomial.coeff_monomial] at hp
     split_ifs at hp with hpd
     · have hbij : Function.Bijective (fun k : Fin n => (p k).fst) :=
-        (sum_single_eq_allOnes_iff_bijective _).mp hpd
+        (sum_single_eq_allOnes_iff_bijective _).mp hpd.symm
       set σ : Equiv.Perm (Fin n) := Equiv.ofBijective (fun k : Fin n => (p k).fst) hbij
       have hσ_fst : ∀ j : Fin n, (p (σ.symm j)).fst = j := fun j =>
         Equiv.ofBijective_apply_symm_apply _ hbij j
@@ -742,7 +745,7 @@ theorem mixedDiscriminant_pos_iff_exists_linearIndependent {n : ℕ}
         (sum_single_eq_allOnes_iff_bijective id).mpr Function.bijective_id
       rw [MvPolynomial.coeff_monomial]
       dsimp only
-      rw [ite_eq_left hall]
+      rw [ite_eq_left hall.symm]
       exact sq_pos_of_ne_zero (right_ne_zero_of_mul ha_ne)
     exact pos_of_mul_pos_right hsum_pos hfac_pos.le
 
@@ -1522,7 +1525,7 @@ private theorem mixedDiscriminant_update_eq_two_mul_coeff {n : ℕ}
         fun ⟨hm, hk⟩ => Finsupp.ext fun j => by
           by_cases h0 : j = j₀ <;> by_cases h1 : j = j₁ <;> simp [s, all1, hm, hk, d, h0, h1]⟩
       rw [hm1, pow_zero, one_mul, show φ j₀ = X j₀ + X j₁ by simp [φ], add_pow, sum_mul, coeff_sum]
-      simp_rw [hmon, coeff_monomial, hiff]
+      simp_rw [hmon, coeff_monomial, fun k => eq_comm.trans (hiff k)]
       by_cases hmd : m = d
       · simp [hmd, show d j₀ = 2 by simp [d]]
       · simp [hmd]

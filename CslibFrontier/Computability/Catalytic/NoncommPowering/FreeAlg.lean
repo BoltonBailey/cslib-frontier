@@ -88,7 +88,7 @@ lemma coeff_algebraMap_one (c : K) :
 
 lemma coeff_finset_sum {ι : Type*} (s : Finset ι) (f : ι → FreeAlg K m) (w : Word m) :
     (∑ i ∈ s, f i).coeff w = ∑ i ∈ s, (f i).coeff w := by
-  rw [MonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply]
+  rw [MonoidAlgebra.coeff_sum, sum_apply]
 
 lemma coeff_genTau_of_some (i r : Fin (m + 1)) :
     (genTau K i).coeff (FreeMonoid.of (some r)) = if i = r then 1 else 0 := by
@@ -99,7 +99,7 @@ lemma coeff_genTau_of_some (i r : Fin (m + 1)) :
     simp
   · have hne : (FreeMonoid.of (some i) : Word m) ≠ FreeMonoid.of (some r) :=
       fun h => hir (Option.some.inj (FreeMonoid.of_injective h))
-    simp [hir, hne]
+    simp [hir, hne.symm]
 
 lemma coeff_genTau_of_none (i : Fin (m + 1)) :
     (genTau K i).coeff (FreeMonoid.of none) = 0 := by
@@ -107,7 +107,7 @@ lemma coeff_genTau_of_none (i : Fin (m + 1)) :
   rw [genTau, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
   have hne : (FreeMonoid.of (some i) : Word m) ≠ FreeMonoid.of none :=
     fun h => by cases FreeMonoid.of_injective h
-  simp [hne]
+  simp [hne.symm]
 
 lemma coeff_genX_of_none : (genX K m).coeff (FreeMonoid.of none) = 1 := by
   classical
@@ -119,7 +119,7 @@ lemma coeff_genX_of_some (r : Fin (m + 1)) :
   rw [genX, MonoidAlgebra.of_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
   have hne : (FreeMonoid.of none : Word m) ≠ FreeMonoid.of (some r) :=
     fun h => by cases FreeMonoid.of_injective h
-  simp [hne]
+  simp [hne.symm]
 
 /-! ### 2. Augmentation Ideal Powers `InAugPow` and Congruence `ModAugEq` -/
 

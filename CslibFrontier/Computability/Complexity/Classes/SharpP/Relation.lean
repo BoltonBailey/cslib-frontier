@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
+public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 

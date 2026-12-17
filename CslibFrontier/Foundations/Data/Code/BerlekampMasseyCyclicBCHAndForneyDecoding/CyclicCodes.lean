@@ -123,7 +123,7 @@ theorem wordToPolyF_coeff {n : ℕ} (c : Fin n → F) (k : ℕ) :
     rw [← Fin.sum_univ_eq_sum_range]
     exact Finset.sum_congr rfl fun i _ => by rw [dite_eq_left i.isLt]
   rw [heq, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
   split_ifs <;> rfl
 
 private theorem wordToPolyF_add {n : ℕ} (a b : Fin n → F) :
@@ -573,7 +573,7 @@ private theorem monicReciprocalPoly_eq_C_mul_reverse (h : Polynomial F) :
   congr 1
   ext j
   rw [Polynomial.finsetSum_coeff, Polynomial.coeff_reverse]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq', Finset.mem_range]
+  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
   by_cases hj : j ≤ h.natDegree
   · rw [ite_eq_left (Nat.lt_succ_of_le hj), Polynomial.revAt_le hj]
   · have hgt : h.natDegree < j := Nat.lt_of_not_ge hj

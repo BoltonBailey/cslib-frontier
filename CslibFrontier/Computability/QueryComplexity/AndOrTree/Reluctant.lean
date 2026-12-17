@@ -1037,9 +1037,9 @@ private theorem finset_sum_finsupp_apply {α β : Type*} (S : Finset α) (f : α
     (∑ a ∈ S, f a) b = ∑ a ∈ S, f a b := by
   classical
   induction S using Finset.induction_on with
-  | empty => simp only [sum_empty, Finsupp.coe_zero, Pi.zero_apply]
+  | empty => simp only [sum_empty, FunLike.coe_zero, Pi.zero_apply]
   | insert a S ha ih =>
-    rw [sum_insert ha, Finsupp.add_apply, sum_insert ha, ih]
+    rw [sum_insert ha, add_apply, sum_insert ha, ih]
 
 private theorem sum_simRandWeights {d : ℕ}
     (μ : RandomizedDecisionTree (Fin (d + 1) → Bool) Bool)

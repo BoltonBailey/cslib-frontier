@@ -16,6 +16,7 @@ import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg.Cost
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Tactic.FinCases
 
 /-!
 # Bit-Packed Item Buffer and In-Place Cycle Permutation

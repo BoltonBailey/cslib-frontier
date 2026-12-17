@@ -225,7 +225,7 @@ lemma mapProgInt_isPassive (K : Type*) [CommRing K] {m : ℕ} {P : RegProg ℤ m
         refine Finset.sum_congr rfl fun v _ => ?_
         rw [MonoidAlgebra.of_apply, MonoidAlgebra.smul_single, zsmul_one]
       have hcw : (mapShearPolyInt K poly).coeff w = 0 := by
-        rw [hmap_eq, MonoidAlgebra.coeff_sum, Finsupp.finsetSum_apply]
+        rw [hmap_eq, MonoidAlgebra.coeff_sum, sum_apply]
         refine Finset.sum_eq_zero fun v hv => ?_
         rw [MonoidAlgebra.coeff_single, Finsupp.single_apply]
         split_ifs with hvw

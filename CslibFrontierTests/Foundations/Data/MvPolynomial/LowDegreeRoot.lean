@@ -220,8 +220,8 @@ example (S : Finset (Fin 2)) :
     rw [Finsupp.mapDomain_add, Finsupp.mapDomain_single, Finsupp.mapDomain_single]
     simp [blk]
   have h1 : (∑ i ∈ S, Finsupp.single i 1 : Fin 2 →₀ ℕ) 0 ≤ 1 := by
-    rw [Finsupp.finsetSum_apply]
-    simp only [Finsupp.single_apply, Finset.sum_ite_eq']
+    rw [sum_apply]
+    simp only [Finsupp.single_apply, Finset.sum_ite_eq]
     split_ifs <;> omega
   omega
 

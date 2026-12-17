@@ -1713,7 +1713,7 @@ theorem fourteen_le_length_of_ti_and4_readCount_eq_two {G : Type*} [Group G]
 
 /-- Helper: concrete `cycleType` for a single cycle written as `l.formPerm`. -/
 private theorem cycleType_of_formPerm {w : ℕ} {σ : Perm (Fin w)} (l : List (Fin w)) {k : ℕ}
-    (heq : σ = l.formPerm) (hl : l.Nodup) (hn : 2 ≤ l.length) (hcard : σ.support.card = k) :
+    (heq : σ = l.formPerm) (hl : l.Nodup) (hn : 2 ≤ l.length) (hcard : σ.supportFinset.card = k) :
     σ.cycleType = {k} := by
   rw [Equiv.Perm.cycleType_eq [σ] (by simp)
     (by

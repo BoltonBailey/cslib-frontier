@@ -173,7 +173,7 @@ theorem evalMonomial_charVal_lt_of_ne [DecidableEq Var] {m m' : TropMonomial Var
 theorem finsetMonomial_apply [DecidableEq Var] (S : Finset Var) (x : Var) :
     finsetMonomial S x = if x ∈ S then 1 else 0 := by
   classical
-  rw [finsetMonomial, Finset.sum_apply']
+  rw [finsetMonomial, sum_apply]
   split_ifs with hx
   · rw [Finset.sum_eq_single x]
     · simp
@@ -600,7 +600,7 @@ theorem monomialFinsetSup_mul_subset [DecidableEq Var] (S₁ S₂ : Finset (Trop
   intro x hx
   rcases Finset.mem_biUnion.mp hx with ⟨m, hm, hxm⟩
   rcases mem_monomialFinsetMul.mp hm with ⟨m₁, hm₁, m₂, hm₂, rfl⟩
-  simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxm
+  simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply] at hxm
   rw [Finset.mem_union]
   by_cases h1 : m₁ x = 0
   · right
@@ -922,7 +922,7 @@ theorem TropCircuit.balanced_rect_decomp [DecidableEq Var] {Γ : TropCircuit Var
           have hab_mem : a + b ∈ Γ.belowMask dead Γ.output :=
             hsplit ▸ Finset.mem_union_left _ (mem_monomialFinsetMul.mpr ⟨a, ha, b, hb, rfl⟩)
           have hmult_ab := hmult_d (a + b) hab_mem x
-          simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply] at hxa hxb hmult_ab
+          simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply] at hxa hxb hmult_ab
           omega
         dsimp only [μ] at hu₀_gt ⊢
         finset_card

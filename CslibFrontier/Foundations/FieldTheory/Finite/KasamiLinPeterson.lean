@@ -182,7 +182,7 @@ private theorem slicePoly_coeff {F : Type u} [Field F] {m : ℕ}
   · simp [MvPolynomial.coeff_monomial]
   · intro μ' hμ' hne
     rw [MvPolynomial.coeff_monomial, ite_eq_right]
-    exact fun heq => hne (htail_inj ((mem_filter.mp hμ').2.trans hj.symm) heq)
+    exact fun heq => hne (htail_inj ((mem_filter.mp hμ').2.trans hj.symm) heq.symm)
   · exact fun hnot => absurd (mem_filter.mpr ⟨hμ, hj⟩) hnot
 
 private theorem slicePoly_mem_support {F : Type u} [Field F] {m j : ℕ}
@@ -192,7 +192,7 @@ private theorem slicePoly_mem_support {F : Type u} [Field F] {m j : ℕ}
   obtain ⟨μ, hμ_f, hμ_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hμ'
   rw [MvPolynomial.coeff_monomial] at hμ_ne
   split_ifs at hμ_ne with heq
-  · exact ⟨μ, (mem_filter.mp hμ_f).1, (mem_filter.mp hμ_f).2, heq⟩
+  · exact ⟨μ, (mem_filter.mp hμ_f).1, (mem_filter.mp hμ_f).2, heq.symm⟩
   · exact absurd rfl hμ_ne
 
 private theorem slicePoly_totalDegree_le {F : Type u} [Field F] {m k d' : ℕ}

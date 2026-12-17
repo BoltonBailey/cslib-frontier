@@ -233,7 +233,7 @@ theorem intervalFailure_le_half {bound : ℕ} (hbound : 0 < bound) :
 theorem eval_sampleUniformInterval_none_le {bound : ℕ} (hbound : 0 < bound) (attempts : ℕ) :
     ProbComp.eval (sampleUniformInterval bound attempts) none ≤ (1 / 2 : ℝ≥0∞) ^ attempts := by
   rw [eval_sampleUniformInterval_none]
-  exact pow_le_pow_left' (by simpa using ENNReal.coe_le_coe.mpr (intervalFailure_le_half hbound))
+  exact pow_le_pow_left (by simpa using ENNReal.coe_le_coe.mpr (intervalFailure_le_half hbound))
     attempts
 
 /-- A real-valued form of the complete success law, with no conditioning away of failure. -/

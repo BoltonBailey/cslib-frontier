@@ -118,21 +118,9 @@ example :
     intro i m hm
     fin_cases i
     simp only [P, Matrix.cons_val_fin_one, mem_support_iff] at hm
-    have hm_eq : m = Finsupp.single 0 (m 0) := by
-      refine Finsupp.ext fun r => ?_
-      fin_cases r
-      simp
-    rcases (show m 0 = 0 ∨ m 0 = 1 ∨ m 0 = 2 ∨ (m 0 ≠ 0 ∧ m 0 ≠ 1 ∧ m 0 ≠ 2) by omega) with
-      h0 | h1 | h2 | ⟨h0, h1, h2⟩
-    · rw [hm_eq, h0]; simp [S]
-    · rw [hm_eq, h1]; simp [S]
-    · rw [hm_eq, h2]; simp [S]
-    · exfalso
-      apply hm
-      have ne0 : m ≠ 0 := fun h => h0 (by simp [h])
-      have ne1 : m ≠ Finsupp.single 0 1 := fun h => h1 (by simp [h])
-      have ne2 : m ≠ Finsupp.single 0 2 := fun h => h2 (by simp [h])
-      simp [coeff_X_pow, coeff_C_mul, coeff_X, coeff_C, ne0.symm, ne1.symm, ne2.symm]
+    by_contra h
+    simp only [S, mem_insert, mem_singleton, not_or] at h
+    exact hm (by simp [coeff_X_pow, coeff_C_mul, coeff_X, coeff_C, h.1, h.2.1, h.2.2])
   have hScard : S.card ≤ 3 :=
     (card_insert_le _ _).trans (Nat.succ_le_succ ((card_insert_le _ _).trans (by simp)))
   rcases ncard_nondegPosZeros_mvPolyCircuit_le le_rfl P S hsupp hScard with ⟨hZp_fin, hZp_le⟩

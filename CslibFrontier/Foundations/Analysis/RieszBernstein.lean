@@ -1191,6 +1191,7 @@ lemma JointlyF2Independent.linearIndependent_real {d n : ℕ} {B : Fin d → Fin
         := by
       simp [b, Module.Basis.span_apply]
     rw [hbs, b.coord_apply, b.repr_self, Finsupp.single_apply]
+    exact if_congr eq_comm rfl rfl
   have h_ortho_real :
       ∀ s : Fin d, ∑ j : Fin n, blockIndicatorReal (B s) j * (u j : ℝ) = if s = r then 1 else 0
           := by

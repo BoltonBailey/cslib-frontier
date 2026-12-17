@@ -8,6 +8,7 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.PartialLabelScores
 public import Mathlib.Data.FinEnum
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 

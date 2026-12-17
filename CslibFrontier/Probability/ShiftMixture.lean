@@ -527,7 +527,7 @@ theorem mul_sq_integral_gaussianMixture_linear_sub_le
       _ ≤ p * ∑ k, w k ^ 2 := by
           rw [← Finset.mul_sum]
           exact mul_le_mul_of_nonneg_left hinj (nonneg_of_forall_measureReal_le π hπ)
-  have hv0 : (0 : ℝ) ≤ v := v.property
+  have hv0 : (0 : ℝ) ≤ v := v.val_nonneg
   calc (v : ℝ) * (Δ * ∑ τ, π.real {τ} * w (pos τ)) ^ 2
       = Δ ^ 2 * (v * (∑ τ, π.real {τ} * w (pos τ)) ^ 2) := by ring
     _ ≤ Δ ^ 2 * (v * (p * ∑ k, w k ^ 2)) := by gcongr; exact hJ.trans hp

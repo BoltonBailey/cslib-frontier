@@ -216,7 +216,7 @@ theorem naorBindingParallel_succWithin {Resource : Type*}
       Within (fun n _ => ((2 ^ (2 * n) : ℝ≥0) / 2 ^ length n) ^ rep n) :=
   fun n _ A _ =>
     (succProbability_naorBindingParallelExperiment_le generator length n (rep n) (A n)).trans
-      (pow_le_pow_left' (naorBindingError_le_div hlen n) _)
+      (pow_le_pow_left (naorBindingError_le_div hlen n) _)
 
 /-- When `3 * n ≤ length n`, joint `rep n`-parallel Naor binding succeeds with probability at most
 `(1 / 2 : ℝ≥0) ^ (n * rep n)`. -/
@@ -237,7 +237,7 @@ theorem naorBindingParallel_threeMul_succWithin {Resource : Type*}
       ≤ (naorBindingError generator length n) ^ rep n :=
         succProbability_naorBindingParallelExperiment_le generator length n (rep n) (A n)
     _ ≤ ((1 / 2 : ℝ≥0) ^ n) ^ rep n :=
-        pow_le_pow_left' (naorBindingError_le_of_three_mul hlen n (hstretch n)) _
+        pow_le_pow_left (naorBindingError_le_of_three_mul hlen n (hstretch n)) _
     _ = (1 / 2 : ℝ≥0) ^ (n * rep n) := by rw [← pow_mul]
 
 end NaorBindingConcrete

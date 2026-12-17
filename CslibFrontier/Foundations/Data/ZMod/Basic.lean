@@ -27,7 +27,6 @@ import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.NumberTheory.Basic
 import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 /-!
@@ -275,7 +274,7 @@ theorem coeff_liftMvPoly (R : Type*) [CommSemiring R] {σ : Type*} {m : ℕ}
     (p : MvPolynomial σ (ZMod m)) (d : σ →₀ ℕ) :
     (liftMvPoly R p).coeff d = ((p.coeff d).val : R) := by
   classical
-  simp only [liftMvPoly, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq']
+  simp only [liftMvPoly, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq]
   split_ifs with hd
   · rfl
   · rw [MvPolynomial.notMem_support_iff.mp hd, ZMod.val_zero, Nat.cast_zero]

@@ -193,7 +193,7 @@ theorem eq_zero_of_scale_X_pow_vanishing {σ F : Type*} [DecidableEq σ] [Field 
   have hH0c : ∀ m, H0.coeff m = (Ht.coeff m).coeff ν := fun m => by
     rw [hH0def, coeff_sum]
     simp only [coeff_monomial]
-    rw [sum_ite_eq' Ht.support m]
+    rw [sum_ite_eq Ht.support m]
     split_ifs with hm
     · rfl
     · rw [notMem_support_iff.1 hm, Polynomial.coeff_zero]
@@ -275,7 +275,7 @@ theorem exists_mem_support_shift_card_lt_of_isConcentrating {σ F R : Type*} [Fi
   obtain ⟨N, α, hα⟩ := μ.exists_fin_sum_single_one_eq
   have hαY : ∀ i, α i ∉ (Y : Set σ) := fun i hi => by
     have h : μ (α i) = 0 := Finsupp.filter_apply_neg _ _ (not_not.2 (mem_coe.1 hi))
-    rw [← hα, Finset.sum_apply', Finset.sum_eq_zero_iff] at h
+    rw [← hα, sum_apply, Finset.sum_eq_zero_iff] at h
     simpa using h i (mem_univ i)
   -- the derivative along `α` with the variables outside `Y` set to zero, and its monomials
   set S : MvPolynomial σ R :=
@@ -292,7 +292,7 @@ theorem exists_mem_support_shift_card_lt_of_isConcentrating {σ F R : Type*} [Fi
     ⟨fun j hj => by_contra fun hjY =>
       Finsupp.mem_support_iff.1 hj (Finsupp.filter_apply_neg _ _ hjY), by
       rw [hμ, Finsupp.filter_add_filter_not]
-      exact mem_support_iff.1 hm₀⟩ (by rw [h0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply])
+      exact mem_support_iff.1 hm₀⟩ (by rw [h0, AddMonoidAlgebra.coeff_zero, zero_apply])
   have hfull : ∀ m ∈ S.support, ∀ j ∈ Y, m j ≠ 0 := fun m hm j hj hmj => by
     obtain ⟨hmY, hmG⟩ := (hcoeff m).1 (mem_support_iff.1 hm)
     have h1 := hmin _ (mem_support_iff.2 hmG)
@@ -305,7 +305,7 @@ theorem exists_mem_support_shift_card_lt_of_isConcentrating {σ F R : Type*} [Fi
     have h4 := card_pos.2 ⟨j, hj⟩
     omega
   have hSdeg : ∀ j, S.degreeOf j ≤ δ := fun j => degreeOf_le_iff.2 fun m hm =>
-    (le_of_le_of_eq (Nat.le_add_right _ _) (Finsupp.add_apply m μ j).symm).trans
+    (le_of_le_of_eq (Nat.le_add_right _ _) (add_apply m μ j).symm).trans
       ((monomial_le_degreeOf j (mem_support_iff.2 ((hcoeff m).1 (mem_support_iff.1 hm)).2)).trans
         ((degreeOf_shift_le γ f j).trans (hdeg j)))
   -- the same operator applied to the decomposition of `f` across `Y`

@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for canonical Markov–Fischer negation-limited circuit compilation

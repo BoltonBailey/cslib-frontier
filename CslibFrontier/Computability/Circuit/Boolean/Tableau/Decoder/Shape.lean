@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Succinct
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
+import Mathlib.Tactic.FinCases
 
 /-!
 # The clauses of the succinct tableau as symbolic shapes

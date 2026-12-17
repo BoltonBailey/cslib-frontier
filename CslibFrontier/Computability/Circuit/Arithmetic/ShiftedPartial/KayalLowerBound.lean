@@ -130,7 +130,7 @@ section NWDesignPoly
 
 private theorem sum_single_one_apply {σ : Type*} [DecidableEq σ] (A : Finset σ) (x : σ) :
     (∑ i ∈ A, Finsupp.single i (1 : ℕ)) x = if x ∈ A then 1 else 0 := by
-  simp [Finsupp.finsetSum_apply, Finsupp.single_apply]
+  simp [sum_apply, Finsupp.single_apply]
 
 /-- When every block `S u` (`u ∈ U`) has cardinality `d`, `nwDesignPoly S U c` is homogeneous
 of degree `d`. -/
@@ -185,16 +185,16 @@ private theorem mvHasseDeriv_indicator_prod_X {R : Type*} [CommSemiring R] {σ :
       refine Finset.prod_eq_one fun i hi => ?_
       have hiA : i ∈ A := by
         by_contra hni
-        exact Finsupp.mem_support_iff.mp hi (by simp [sum_single_one_apply, hni])
-      simp [sum_single_one_apply, hiA, hAB hiA]
+        exact Finsupp.mem_support_iff.mp hi (by simp [-sum_apply, sum_single_one_apply, hni])
+      simp [-sum_apply, sum_single_one_apply, hiA, hAB hiA]
     rw [hsub, hcoeff, Nat.cast_one, one_mul, MvPolynomial.prod_X_eq_monomial _ (fun x => x)]
   · simp only [hAB, ↓reduceIte]
     obtain ⟨a, haA, haB⟩ := Finset.not_subset.mp hAB
     have ha_supp : a ∈ (∑ i ∈ A, Finsupp.single i 1).support := by
-      simp [Finsupp.mem_support_iff, sum_single_one_apply, haA]
+      simp [-sum_apply, Finsupp.mem_support_iff, sum_single_one_apply, haA]
     have hcoeff0 : (∏ i ∈ (∑ i ∈ A, Finsupp.single i 1).support,
         ((∑ j ∈ B, Finsupp.single j 1) i).choose ((∑ j ∈ A, Finsupp.single j 1) i)) = 0 :=
-      Finset.prod_eq_zero ha_supp (by simp [sum_single_one_apply, haA, haB])
+      Finset.prod_eq_zero ha_supp (by simp [-sum_apply, sum_single_one_apply, haA, haB])
     rw [hcoeff0, Nat.cast_zero, zero_mul, MvPolynomial.monomial_zero]
 
 /-- **Block-isolation identity** (characteristic-free version of

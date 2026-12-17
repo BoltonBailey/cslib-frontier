@@ -1287,8 +1287,8 @@ private theorem sign_involution_eq_neg_one_pow {V : Type*} [Fintype V] [Decidabl
         exact hv₀_ne.symm
       let σ' : Equiv.Perm V := Equiv.swap v₀ u₀ * σ
       have hstep : ∀ v, v ≠ v₀ → v ≠ u₀ → σ' v = σ v := fun v h1 h2 =>
-        Equiv.swap_apply_of_ne_of_ne (fun heq => h2 (by rw [← hinv v, heq]))
-          (fun heq => h1 (by rw [← hinv v, heq, hinv v₀]))
+        Equiv.swap_apply_of_ne_of_ne
+          (fun heq => h2 (σ.injective (heq.trans (hinv v₀).symm))) (σ.injective.ne h1)
       have hinv' : ∀ v, σ' (σ' v) = v := fun v => by
         by_cases h1 : v = v₀
         · subst h1

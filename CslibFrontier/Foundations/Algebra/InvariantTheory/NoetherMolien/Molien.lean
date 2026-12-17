@@ -298,7 +298,7 @@ private theorem monomBasis_left_inv (K : Type*) [Field K] (n d : ℕ)
       refine ite_eq_right fun heq => hne (Subtype.ext ?_)
       have h1 := congrArg Finsupp.equivFunOnFinite heq
       rw [Finsupp.equivFunOnFinite.apply_symm_apply] at h1
-      exact h1
+      exact h1.symm
     · intro hnot
       exact absurd (Finset.mem_univ α₀) hnot
   · have h0 : p.val.coeff m = 0 := by
@@ -312,7 +312,7 @@ private theorem monomBasis_left_inv (K : Type*) [Field K] (n d : ℕ)
     refine Finset.sum_eq_zero fun α _ => ?_
     refine ite_eq_right fun heq => hsum ?_
     have h1 : ∀ i : Fin n, m i = α.val i := fun i => by
-      rw [← heq, Finsupp.coe_equivFunOnFinite_symm]
+      rw [heq, Finsupp.coe_equivFunOnFinite_symm]
     simp_rw [h1]
     exact (mem_monomIdx_iff α.val).mp α.property
 
@@ -326,7 +326,8 @@ private theorem monomBasis_right_inv (K : Type*) [Field K] (n d : ℕ) (c : Mono
   rw [Finset.sum_eq_single α]
   · rw [ite_eq_left rfl]
   · intro β _ hne
-    exact ite_eq_right fun heq => hne (Subtype.ext (Finsupp.equivFunOnFinite.symm.injective heq))
+    exact ite_eq_right fun heq =>
+        hne (Subtype.ext (Finsupp.equivFunOnFinite.symm.injective heq.symm))
   · intro hnot
     exact absurd (Finset.mem_univ α) hnot
 
@@ -851,7 +852,7 @@ private theorem trace_homogAct_of_upperTriangular {n : ℕ}
     have hc := congrArg (fun p : MvPolynomial (Fin n) L => p.coeff βf) heq
     rw [MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial, ite_eq_left rfl] at hc
     by_contra hne
-    rw [ite_eq_right hne] at hc
+    rw [ite_eq_right (Ne.symm hne)] at hc
     exact zero_ne_one hc
   -- Only the diagonal choice `f = v` reproduces the monomial `βf`, by coordinate-sum monotonicity.
   have hterm : ∀ f ∈ Fintype.piFinset (fun r : Fin d =>
@@ -878,11 +879,11 @@ private theorem trace_homogAct_of_upperTriangular {n : ℕ}
                 (∑ r : Fin d, Finsupp.single (g r) (1 : ℕ)) i * i.val =
                   ∑ r : Fin d, Finsupp.single (g r) (1 : ℕ) i * i.val := by
               intro i
-              rw [Finset.sum_apply', Finset.sum_mul]
+              rw [sum_apply, Finset.sum_mul]
             simp_rw [h1]
             rw [Finset.sum_comm]
             refine Finset.sum_congr rfl fun r _ => ?_
-            simp only [Finsupp.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq,
+            simp only [Finsupp.single_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
               Finset.mem_univ, ↓reduceIte]
           rw [hwt f, hwt v]
           change ∑ i : Fin n, μf i * i.val =
@@ -896,8 +897,8 @@ private theorem trace_homogAct_of_upperTriangular {n : ℕ}
         subst hfv
         exact hμv
     by_cases hfv : f = v
-    · rw [ite_eq_left (hiff.mpr hfv), ite_eq_left hfv, hfv]
-    · rw [ite_eq_right (fun h => hfv (hiff.mp h)), ite_eq_right hfv]
+    · rw [ite_eq_left (hiff.mpr hfv).symm, ite_eq_left hfv, hfv]
+    · rw [ite_eq_right (fun h => hfv (hiff.mp h.symm)), ite_eq_right hfv]
   rw [Finset.sum_congr rfl hterm, Finset.sum_ite_eq', ite_eq_left hv_mem]
   -- Group `∏ r, U (v r) (v r)` by index `i : Fin n` to recover `∏ i, U i i ^ β.val i`.
   have hfib : ∏ r : Fin d, U (v r) (v r) =
@@ -911,8 +912,8 @@ private theorem trace_homogAct_of_upperTriangular {n : ℕ}
   rw [Finset.prod_const]
   congr 1
   have hi := congrArg (fun f : Fin n →₀ ℕ => f i) hμv
-  rw [Finset.sum_apply'] at hi
-  simp only [Finsupp.single_apply, Finset.sum_boole, Nat.cast_id] at hi
+  rw [sum_apply] at hi
+  simp only [Finsupp.single_apply, Finset.sum_boole, Nat.cast_id, eq_comm (a := i)] at hi
   rw [← Finsupp.coe_equivFunOnFinite_symm (f := β.val)]
   exact hi
 

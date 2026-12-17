@@ -1952,7 +1952,6 @@ theorem schur_primePow_truncExp_irreducible {p : ℕ} (hp : p.Prime) (m : ℕ) :
     have hj0 : (j.factorial : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero j)
     have hq : ((n.factorial / j.factorial : ℕ) : ℚ) * (j.factorial : ℚ) = (n.factorial : ℚ) := by
       exact_mod_cast Nat.div_mul_cancel (Nat.factorial_dvd_factorial hjn)
-    dsimp only
     rw [Int.cast_natCast, (eq_div_iff hj0).mpr hq]
     field_simp [hn0, hj0]
   have hu : IsUnit (Polynomial.C ((n.factorial : ℚ)⁻¹)) :=

@@ -216,7 +216,7 @@ theorem IsLinearInAxioms.rename_inl_mul {m : ℕ} (p : MvPolynomial V R)
   have hinr (i : Fin m) :
       Finsupp.mapDomain (Sum.inl : V → V ⊕ Fin m) b (Sum.inr i) = 0 :=
     Finsupp.mapDomain_of_notMem_range b (Sum.inr i) fun ⟨_, h⟩ => nomatch h
-  simpa [Finsupp.add_apply, hinr] using hQ e₂ he₂
+  simpa [add_apply, hinr] using hQ e₂ he₂
 
 /-- Linearity in the axiom placeholders is closed under scalar multiplication `C a * Q`. -/
 theorem IsLinearInAxioms.C_mul {m : ℕ} (a : R) {Q : MvPolynomial (V ⊕ Fin m) R}

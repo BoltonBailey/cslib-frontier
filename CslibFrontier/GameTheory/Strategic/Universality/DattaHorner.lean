@@ -160,7 +160,7 @@ theorem horner_of_le (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) {k : ℕ
 private theorem add_single_le {d e : Fin n →₀ ℕ} {k : Fin n} (he : e ≤ d) (hk : e k < d k) :
     e + Finsupp.single k 1 ≤ d := fun i => by
   rcases eq_or_ne k i with rfl | hi
-  · simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+  · simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
     omega
   · simpa [Finsupp.single_apply, hi] using he i
 
@@ -182,11 +182,11 @@ theorem horner_eq (F : MvPolynomial (Fin n) ℝ) (x : Fin n → ℝ) (l : Fin n)
           fun i hi => (h2 i hi).trans (hs i hi).symm⟩
       · rintro ⟨h1, h2⟩
         have hl := h1 l
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hl
+        simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hl
         exact ⟨⟨fun i => le_trans (by simp) (h1 i), fun i hi => (h2 i hi).trans (hs i hi)⟩,
           by omega⟩
     · have h1 := (mem_filter.1 hf).2.1 l
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at h1
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at h1
       have hfe : (f - e) l ≠ 0 := by
         simp only [Finsupp.coe_tsub, Pi.sub_apply]
         omega
@@ -612,7 +612,7 @@ theorem eval_nodeVal_of_chainEq {q : Coord F → ℝ} {j : Fin m}
       subst this
       refine ihs _ ?_ hmem
       change degreeGap (e + Finsupp.single k 1) < degreeGap e
-      simp only [degreeGap, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+      simp only [degreeGap, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
       omega
     · exact iht i (show n - i.val < n - k.val by omega) _ hmem
   · refine eval_term fun i hi => ?_

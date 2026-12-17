@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweepInit
 public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
+import Mathlib.Tactic.FinCases
 
 /-!
 # The generated graph pairs form a matching in packed processor slots

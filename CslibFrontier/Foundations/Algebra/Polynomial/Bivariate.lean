@@ -134,7 +134,7 @@ theorem coeff_hasseDerivX (i : ℕ) (Q : R[X][Y]) (b : ℕ) :
     (hasseDerivX i Q).coeff b = hasseDeriv i (Q.coeff b) := by
   classical
   rw [hasseDerivX, coeff_sum, sum_def]
-  simp only [coeff_monomial, Finsupp.single_apply, Finset.sum_ite_eq', mem_support_iff]
+  simp only [coeff_monomial, Finsupp.single_apply, Finset.sum_ite_eq, mem_support_iff]
   split_ifs with h <;> simp_all
 
 /-- `hasseDerivX i` on `0` is `0`. -/
@@ -484,7 +484,7 @@ theorem weightedDegree_X_sub_C {R : Type*} [CommRing R] [Nontrivial R] {d : ℕ}
   refine le_antisymm (weightedDegree_le_iff.2 fun a b hab => ?_) ?_
   · rw [coeff_sub, coeff_X, coeff_C] at hab
     rcases b with _ | _ | b
-    · simp only [one_ne_zero, ↓reduceIte, zero_sub, coeff_neg, neg_ne_zero] at hab
+    · simp only [zero_ne_one, ↓reduceIte, zero_sub, coeff_neg, neg_ne_zero] at hab
       simpa using (le_natDegree_of_ne_zero hab).trans hP
     · rcases a with _ | a <;> simp [coeff_one] at hab ⊢
     · simp at hab

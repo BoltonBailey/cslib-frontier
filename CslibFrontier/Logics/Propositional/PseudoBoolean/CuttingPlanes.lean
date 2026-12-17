@@ -1106,7 +1106,7 @@ private theorem bound_le_of_isProof {w v : ℕ} (hv : v < w) {ls : List (Ineq �
     rcases List.mem_cons.1 hI' with rfl | hI'
     · have := ih' _ hI
       have := ih' _ hJ
-      simp only [bound_add, lhs_add, coeff_add, Finsupp.add_apply]
+      simp only [bound_add, lhs_add, coeff_add, add_apply]
       linarith
     · exact ih' I' hI'
   | smul _ c hc hI ih =>
@@ -1114,7 +1114,7 @@ private theorem bound_le_of_isProof {w v : ℕ} (hv : v < w) {ls : List (Ineq �
     have ih' := ih (fun hm => hnot (List.mem_cons_of_mem _ hm))
     rcases List.mem_cons.1 hI' with rfl | hI'
     · have := ih' _ hI
-      simp only [bound_nsmul, lhs_nsmul, coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul,
+      simp only [bound_nsmul, lhs_nsmul, coeff_nsmul, smul_apply, nsmul_eq_mul,
         ← mul_add]
       exact mul_le_mul_of_nonneg_left this (Int.natCast_nonneg c)
     · exact ih' I' hI'

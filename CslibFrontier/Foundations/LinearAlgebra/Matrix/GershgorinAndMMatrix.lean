@@ -12,6 +12,7 @@ public import Mathlib.Algebra.QuadraticAlgebra.Basic
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
 import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SchurComplement
+import Mathlib.Algebra.Order.Field.Basic
 
 /-!
 # Quadratic Complexification Norm, Levy–Desplanques, Gershgorin, and Fiedler–Pták `M`-Matrices

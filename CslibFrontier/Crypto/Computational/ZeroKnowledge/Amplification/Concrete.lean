@@ -329,7 +329,7 @@ theorem not_soundness_replicate_succWithin_of_reset_attack
         Within ε :=
   not_soundnessGame_succWithin_of_le P (by
     rw [acceptProb_replicate_all_eq_pow_of_reset P hreset (k n)]
-    simpa only [ENNReal.coe_pow] using pow_le_pow_left' hacc (k n)) hw hlt
+    simpa only [ENNReal.coe_pow] using pow_le_pow_left hacc (k n)) hw hlt
 
 namespace GMW
 
@@ -486,7 +486,7 @@ theorem acceptProb_gmwSeqVerifier_gmwFixedChallengeCheatProver_ge {α : Type}
   rw [gmwSeqVerifier, acceptProb_replicate_all_eq_pow_of_reset P
     (fun st' hmem => run_gmwVerifier_gmwFixedChallengeCheatProver_reset generator length f n a
       true st' hmem) (k n)]
-  exact pow_le_pow_left' (acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n a hgen hwidth)
+  exact pow_le_pow_left (acceptProb_gmwVerifier_gmwFixedChallengeCheatProver_ge f n a hgen hwidth)
     (k n)
 
 /-- Unamplified `1 / 8` soundness sharpness for the 3-copy masked-3SAT `gmwVerifier`: over any

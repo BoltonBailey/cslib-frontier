@@ -129,7 +129,7 @@ theorem harmonic_le_log_add_one (n : ℕ) :
             Finset.sum_le_sum fun i hi => inv_anti₀ (by positivity)
               (by exact_mod_cast Nat.add_le_add_right (Finset.mem_Ico.mp hi).1 1)
         _ = ((n - half : ℕ) : ℚ) / ((half : ℚ) + 1) := by simp [div_eq_mul_inv]
-        _ ≤ 1 := (div_le_one (by positivity)).2 (by exact_mod_cast (by omega : n - half ≤ half + 1))
+        _ ≤ 1 := (div_le_one₀ (by positivity)).2 (by exact_mod_cast (by lia : n - half ≤ half + 1))
     rw [hsplit, hlog]
     cast_linarith [harmonic_le_log_add_one half]
 termination_by n

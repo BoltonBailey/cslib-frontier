@@ -715,7 +715,7 @@ theorem hasFormalSum_fixedPoint_charZero {F : Type*} [Field F] [CharZero F]
     simp only [Matrix.cons_val_zero, Matrix.cons_val_one, mul_one] at hd
     rcases eq_or_ne (d 1) 0 with hd1 | hd1
     · have hd0 : d = 0 := Finsupp.ext (Fin.forall_fin_two.mpr
-        ⟨(by omega : d 0 = 0).trans Finsupp.zero_apply.symm, hd1.trans Finsupp.zero_apply.symm⟩)
+        ⟨by change d 0 = 0; lia, hd1⟩)
       rw [hd0, MvPowerSeries.coeff_zero_eq_constantCoeff_apply, hG0]
     · have hdeq : d = Finsupp.single 1 1 := Finsupp.ext (Fin.forall_fin_two.mpr
         ⟨(by omega : d 0 = 0).trans (by simp), (by omega : d 1 = 1).trans (by simp)⟩)

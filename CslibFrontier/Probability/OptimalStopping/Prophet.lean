@@ -253,7 +253,7 @@ private theorem prophet_step (μ : PMF ℝ≥0) {t : ℝ≥0} {a : ℝ≥0 → B
         t * ((∑' x, μ x * (if a x then 0 else 1)) * R) := by
   have hq : ∑' x, μ x * (if a x then (0 : ℝ≥0∞) else 1) ≤ 1 :=
     Cslib.Probability.PMF.tsum_mul_le_of_forall_le μ fun x => by split_ifs <;> simp
-  have hqR : (∑' x, μ x * (if a x then (0 : ℝ≥0∞) else 1)) * R ≤ 1 := mul_le_one' hq hR
+  have hqR : (∑' x, μ x * (if a x then (0 : ℝ≥0∞) else 1)) * R ≤ 1 := mul_le_one hq hR
   have hpt (x : ℝ≥0) : (t : ℝ≥0∞) + ((x - t : ℝ≥0) : ℝ≥0∞) + (if a x then 0 else 1) * (R * S) ≤
       (if a x then (x : ℝ≥0∞) else A) + (if a x then 0 else 1) * (t * R) := by
     by_cases hx : a x = true

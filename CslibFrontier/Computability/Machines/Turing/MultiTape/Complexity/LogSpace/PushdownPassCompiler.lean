@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.FinCases
 
 /-!
 # Shared multi-pass `passTM` compiler for pushdown query machines

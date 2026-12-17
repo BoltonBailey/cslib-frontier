@@ -57,12 +57,12 @@ private lemma fin2_ext {α β : Fin 2 →₀ ℕ} (h0 : α 0 = β 0) (h1 : α 1 
 
 private lemma single0_add_single1_apply_zero (a b : ℕ) :
     (Finsupp.single (0 : Fin 2) a + Finsupp.single (1 : Fin 2) b : Fin 2 →₀ ℕ) 0 = a := by
-  rw [Finsupp.add_apply, Finsupp.single_eq_same,
+  rw [add_apply, Finsupp.single_eq_same,
     Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero]
 
 private lemma single0_add_single1_apply_one (a b : ℕ) :
     (Finsupp.single (0 : Fin 2) a + Finsupp.single (1 : Fin 2) b : Fin 2 →₀ ℕ) 1 = b := by
-  rw [Finsupp.add_apply, Finsupp.single_eq_same,
+  rw [add_apply, Finsupp.single_eq_same,
     Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), zero_add]
 
 /-- Coefficient formula for the bivariate homogenization `bivHomog d a`. -/
@@ -80,11 +80,6 @@ theorem coeff_bivHomog (d : ℕ) (a : ℕ → ℝ) (α : Fin 2 →₀ ℕ) :
       rw [MvPolynomial.X_pow_eq_monomial, MvPolynomial.X_pow_eq_monomial, mul_assoc,
         MvPolynomial.monomial_mul_monomial, one_mul, MvPolynomial.C_mul_monomial, mul_one]
     rw [hmon, MvPolynomial.coeff_monomial]
-    by_cases h : α = Finsupp.single 0 (d - k) + Finsupp.single 1 k
-    · subst h
-      simp only [↓reduceIte]
-    · have h' : ¬ Finsupp.single (0 : Fin 2) (d - k) + Finsupp.single 1 k = α := Ne.symm h
-      simp only [h, h', ↓reduceIte]
   rw [Finset.sum_congr rfl hterm]
   by_cases hdeg : α 0 + α 1 = d
   · simp only [hdeg, ↓reduceIte]
@@ -200,11 +195,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
         rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
         have e0 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (0 : Fin 2) (1 : ℕ)) 0 =
             d - k + 1 := by
-          simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ0]
+          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ0]
           omega
         have e1 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 =
             k - 1 := by
-          simp only [Finsupp.coe_add, Pi.add_apply,
+          simp only [FunLike.coe_add, Pi.add_apply,
             Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero, hγ1]
         have hsum : d - k + 1 + (k - 1) = d := by omega
         rw [e0, e1, hsum]
@@ -214,12 +209,12 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
         rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
         have e0 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 =
             d - k := by
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_same,
+          rw [add_apply, add_apply, Finsupp.single_eq_same,
             Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hγ0]
           omega
         have e1 : (γ + Finsupp.single (0 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 =
             k := by
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_same,
+          rw [add_apply, add_apply, Finsupp.single_eq_same,
             Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero, hγ1]
           omega
         rw [e0, e1, Nat.sub_add_cancel hkd.le]
@@ -229,11 +224,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
         rw [hessian_iterPDeriv_zero_entry, coeff_bivHomog, Fin.prod_univ_two]
         have e0 : (γ + Finsupp.single (1 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 =
             d - k - 1 := by
-          simp only [Finsupp.coe_add, Pi.add_apply,
+          simp only [FunLike.coe_add, Pi.add_apply,
             Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hγ0]
         have e1 : (γ + Finsupp.single (1 : Fin 2) (1 : ℕ) + Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 =
             k + 1 := by
-          simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ1]
+          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same, hγ1]
           omega
         have hsum : d - k - 1 + (k + 1) = d := by omega
         rw [e0, e1, hsum]
@@ -345,12 +340,12 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
             rw [MvPolynomial.mem_support_iff, coeff_bivHomog] at hnext
             have hn0 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
                 Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 = d - (i + (m + 1)) := by
-              rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+              rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
                 Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero, hα0]
               omega
             have hn1 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
                 Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = i + (m + 1) := by
-              rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+              rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
                 Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), Nat.sub_zero, hα1]
               omega
             change (if (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
@@ -379,11 +374,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
           rw [MvPolynomial.mem_support_iff, coeff_bivHomog]
           have hn0 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
               Finsupp.single (1 : Fin 2) (1 : ℕ)) 0 = α 0 - 1 := by
-            rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
               Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), add_zero]
           have hn1 : (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
               Finsupp.single (1 : Fin 2) (1 : ℕ)) 1 = α 1 + 1 := by
-            rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
               Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), Nat.sub_zero]
           have hsum : α 0 - 1 + (α 1 + 1) = d := by omega
           change (if (α - Finsupp.single (0 : Fin 2) (1 : ℕ) +
@@ -404,11 +399,11 @@ theorem isLorentzian_bivHomog_iff {d : ℕ} {a : ℕ → ℝ} :
           rw [MvPolynomial.mem_support_iff, coeff_bivHomog]
           have hn0 : (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
               Finsupp.single (0 : Fin 2) (1 : ℕ)) 0 = α 0 + 1 := by
-            rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
               Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1), Nat.sub_zero]
           have hn1 : (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
               Finsupp.single (0 : Fin 2) (1 : ℕ)) 1 = α 1 - 1 := by
-            rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
+            rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same,
               Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), add_zero]
           have hsum : α 0 + 1 + (α 1 - 1) = d := by omega
           change (if (α - Finsupp.single (1 : Fin 2) (1 : ℕ) +
@@ -467,10 +462,10 @@ private lemma bivHomog_mul_poly {d₁ d₂ : ℕ} {p q : Polynomial ℝ}
       have hysum : y.1 + y.2 = α 1 := Finset.mem_antidiagonal.mp hyA
       refine Finset.mem_filter.mpr ⟨Finset.mem_antidiagonal.mpr ?_, ?_, ?_⟩
       · refine fin2_ext ?_ ?_
-        · rw [Finsupp.add_apply]
+        · rw [add_apply]
           simp only [f, single0_add_single1_apply_zero]
           omega
-        · rw [Finsupp.add_apply]
+        · rw [add_apply]
           simp only [f, single0_add_single1_apply_one]
           omega
       · simp only [f, single0_add_single1_apply_zero, single0_add_single1_apply_one]
@@ -525,7 +520,7 @@ theorem newton_ultraLogConcave_of_splits {d : ℕ} {p : Polynomial ℝ}
       have hb0 : bivHomog d (0 : Polynomial ℝ).coeff = 0 := by
         ext α
         rw [coeff_bivHomog]
-        simp only [ite_self, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+        simp only [ite_self, AddMonoidAlgebra.coeff_zero, zero_apply]
       rw [hb0]
       exact IsLorentzian.zero d
     · -- Nonzero polynomial: every real root is nonpositive, so each linear factor is Lorentzian.

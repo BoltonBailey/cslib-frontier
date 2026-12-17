@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
 public import Mathlib.Algebra.Order.Floor.Div
 import Mathlib.Data.List.SplitLengths
+import Mathlib.Tactic.FinCases
 
 /-!
 # A signed universal processor for packed trivalent predicates

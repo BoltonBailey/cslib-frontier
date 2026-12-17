@@ -747,7 +747,7 @@ private theorem artinSchreierPoly_natDegree {K : Type u} [Field K] {p : ℕ} (hp
   have h1 : 1 ≠ p := by omega
   have h0 : p ≠ 0 := by omega
   compute_degree!
-  · simp [h1, h0]
+  · simp [Ne.symm h1, h0]
   · omega
 
 private theorem artinSchreierPoly_monic {K : Type u} [Field K] {p : ℕ} (hp : 2 ≤ p) (a : K) :

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.App
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryCursorRead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputHead
+import Mathlib.Tactic.FinCases
 
 /-!
 # Capturing a bounded sample at the live universal input head

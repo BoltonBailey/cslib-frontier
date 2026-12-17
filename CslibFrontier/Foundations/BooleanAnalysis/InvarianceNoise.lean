@@ -213,7 +213,7 @@ theorem abs_expect_comp_noiseOp_sub_integral_comp_multilinearEval_le_of_lipschit
       15 * K * ε ^ (δ / 3) := by
   have hb (k : ℕ) := abs_expect_comp_noiseOp_sub_integral_comp_multilinearEval_le_add_pow μ hμ k
     hvar hε0 hδ0 (by linarith) hε hψ
-  have hK : (0 : ℝ) ≤ K := K.property
+  have hK : (0 : ℝ) ≤ K := K.val_nonneg
   rcases hε0.eq_or_lt with rfl | hε0
   · rcases hδ0.eq_or_lt with rfl | hδ0
     · refine (hb 0).trans ?_

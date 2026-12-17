@@ -1371,7 +1371,7 @@ private example :
         simp
       omega
     have hmem : Finsupp.single (0 : Fin 5) 2 ∈ P.support := by
-      rw [mem_support_iff, hP, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hrest, zero_add,
+      rw [mem_support_iff, hP, AddMonoidAlgebra.coeff_add, add_apply, hrest, zero_add,
         coeff_X_pow]
       simp only [Fin.isValue, ↓reduceIte, ne_eq]
       decide

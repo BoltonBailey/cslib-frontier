@@ -544,12 +544,12 @@ theorem commute_fourierMat_of_isConjInvariant {G : Type*} [Group G] [Fintype G] 
     (f : G → K) (g : G) :
     (groupAlgebraOfFun K G f).coeff g = f g := by
   classical
-  simp only [groupAlgebraOfFun, MonoidAlgebra.coeff_sum, Finsupp.coe_finsetSum,
+  simp only [groupAlgebraOfFun, MonoidAlgebra.coeff_sum, FunLike.coe_sum,
     Finset.sum_apply, MonoidAlgebra.coeff_single, Finsupp.single_apply]
   rw [Finset.sum_eq_single g]
   · simp only [↓reduceIte]
   · intro x _ hx
-    exact ite_eq_right fun h => absurd h hx
+    exact ite_eq_right fun h => absurd h.symm hx
   · intro h; exact absurd (mem_univ _) h
 
 /-- `groupAlgebraOfFun` maps `Pi.single 1 1` to `1` in `K[G]`. -/
@@ -575,13 +575,13 @@ theorem groupAlgebraOfFun_groupConv {K G : Type*} [Semiring K] [Group G] [Fintyp
   rw [coeff_groupAlgebraOfFun]
   simp only [groupAlgebraOfFun, groupConv]
   simp_rw [Finset.sum_mul, Finset.mul_sum, MonoidAlgebra.single_mul_single]
-  simp only [MonoidAlgebra.coeff_sum, Finsupp.coe_finsetSum, Finset.sum_apply,
+  simp only [MonoidAlgebra.coeff_sum, FunLike.coe_sum, Finset.sum_apply,
     MonoidAlgebra.coeff_single, Finsupp.single_apply]
   refine Finset.sum_congr rfl fun y _ => ?_
   rw [Finset.sum_eq_single (y⁻¹ * x)]
   · simp only [mul_inv_cancel_left, ↓reduceIte]
   · intro z _ hz
-    exact ite_eq_right fun (heq : y * z = x) => absurd (eq_inv_mul_of_mul_eq heq) hz
+    exact ite_eq_right fun heq => absurd (eq_inv_mul_of_mul_eq heq.symm) hz
   · intro hmem; exact absurd (mem_univ _) hmem
 
 /-- `fourierMat ρ f` is the image of `groupAlgebraOfFun K G f` under `MonoidAlgebra.lift`. -/

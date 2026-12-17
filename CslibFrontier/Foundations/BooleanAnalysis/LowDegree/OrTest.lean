@@ -86,7 +86,7 @@ theorem orTest_emod_two_ne_zero_iff (b : Module.Basis κ (ZMod 2) F) (e : ι →
   have hcoord : ∀ j, ((∑ w ∈ A, ((b.repr (e w) j).val : ℤ) * bitVal ℤ (y w) : ℤ) : ZMod 2) =
       b.repr P j := by
     intro j
-    rw [map_sum, Finsupp.finsetSum_apply, Finset.sum_filter, Int.cast_sum]
+    rw [map_sum, sum_apply, Finset.sum_filter, Int.cast_sum]
     refine Finset.sum_congr rfl fun w _ => ?_
     cases y w <;> simp [bitVal]
   have hcast : ((orTest b e A y : ℤ) : ZMod 2) = 1 - ∏ j, (1 - b.repr P j) := by

@@ -316,7 +316,9 @@ private theorem poincare_stein_coord_eq {ι : Type*} [Fintype ι]
           (Real.sin θ • ContinuousLinearMap.id ℝ (EuclideanSpace ℝ ι)) w :=
         (hasFDerivAt_id (𝕜 := ℝ) w).const_smul (Real.sin θ)
       have h2 := h1.const_sub (Real.cos θ • z)
-      rwa [← neg_smul] at h2
+      refine h2.congr_fderiv ?_
+      ext u
+      simp [neg_smul]
     refine ((hf (Real.cos θ • z - Real.sin θ • w)).comp w ha).congr_fderiv ?_
     ext u
     simp only [ContinuousLinearMap.comp_apply, FunLike.coe_smul, Pi.smul_apply,

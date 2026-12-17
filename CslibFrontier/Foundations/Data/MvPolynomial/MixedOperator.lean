@@ -130,7 +130,7 @@ theorem mixedOp_prod_X_monomial_of_pos {ι : Type*} (T : Finset ι) (c : ι → 
   | empty => simp
   | insert t T ht ih =>
     have h0 : (∑ t' ∈ T, Finsupp.single (c t') 1 : σ →₀ ℕ) (c t) = 0 := by
-      rw [Finsupp.finsetSum_apply]
+      rw [sum_apply]
       exact Finset.sum_eq_zero fun t' ht' => Finsupp.single_eq_of_ne' fun h => ht
         (hinj (Finset.mem_insert_self _ _) (Finset.mem_insert_of_mem ht') h.symm ▸ ht')
     rw [Finset.prod_insert ht, map_mul, mul_apply_eq_comp,

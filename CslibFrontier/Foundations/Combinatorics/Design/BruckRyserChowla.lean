@@ -769,7 +769,7 @@ theorem bruck_ryser_projective_plane {P : Type*} {B : Type*} [Fintype P] [Fintyp
     have hmul := hev p hp hp4
     rw [Nat.primeFactorsList_count_eq,
       Nat.factorization_mul (pow_ne_zero 2 (Int.natAbs_ne_zero.mpr hy_ne)) (by omega),
-      Finsupp.add_apply, Nat.factorization_pow, Finsupp.smul_apply, smul_eq_mul] at hmul
+      add_apply, Nat.factorization_pow, smul_apply, smul_eq_mul] at hmul
     rw [Nat.primeFactorsList_count_eq]
     exact (Nat.even_add.mp hmul).mp (even_two_mul _)
   exact ⟨a, b, hab.symm⟩

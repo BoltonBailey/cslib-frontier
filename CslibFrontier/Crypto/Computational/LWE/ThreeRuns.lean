@@ -174,7 +174,7 @@ theorem prob_pickBestSIVP_ge {L : Submodule ℤ E} {γ p : ℝ}
       exact ENNReal.ofReal_le_ofReal (by linarith)
     have hpow : (1 - 𝒪.toOuterMeasure Good) ^ j ≤ ENNReal.ofReal ((1 - p) ^ j) := by
       rw [ENNReal.ofReal_pow (by linarith)]
-      exact pow_le_pow_left' hfail j
+      exact pow_le_pow_left hfail j
     rw [ENNReal.ofReal_sub 1 (pow_nonneg (by linarith) j), ENNReal.ofReal_one]
     exact tsub_le_tsub_left hpow 1
   have hfinal := h1.trans hmono

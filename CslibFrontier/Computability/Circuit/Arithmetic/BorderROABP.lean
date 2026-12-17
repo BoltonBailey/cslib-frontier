@@ -95,7 +95,7 @@ private theorem sum_single_apply_eq {n m : ℕ} (g : Fin m → Fin n) (hg : Func
     (e : Fin m → ℕ) (r : Fin m) :
     (∑ s : Fin m, Finsupp.single (g s) (e s)) (g r) = e r := by
   classical
-  simp only [Finsupp.coe_finsetSum, Finset.sum_apply]
+  simp only [FunLike.coe_sum, Finset.sum_apply]
   rw [Finset.sum_eq_single r]
   · simp
   · intro s _ hne
@@ -107,7 +107,7 @@ private theorem sum_single_apply_notMem {n m : ℕ} (g : Fin m → Fin n) (e : F
     {i : Fin n} (hi : ∀ s : Fin m, g s ≠ i) :
     (∑ s : Fin m, Finsupp.single (g s) (e s)) i = 0 := by
   classical
-  simp only [Finsupp.coe_finsetSum, Finset.sum_apply]
+  simp only [FunLike.coe_sum, Finset.sum_apply]
   exact Finset.sum_eq_zero fun s _ => Finsupp.single_eq_of_ne (hi s).symm
 
 private noncomputable def tupleMonom {n δ : ℕ} (l : List (Fin n))
@@ -750,7 +750,7 @@ private theorem coeff_mul_of_mem_supported {K : Type u} [Field K] {n : ℕ}
         have heq1 : b.1 = μ₁ := Finsupp.ext fun i => by
           by_cases hi : i ∈ S
           · have hsum := congrArg (fun φ : Fin n →₀ ℕ => φ i) hb1
-            simp only [Finsupp.coe_add, Pi.add_apply] at hsum
+            simp only [FunLike.coe_add, Pi.add_apply] at hsum
             rw [hsup_g b.2 hg0 i hi, hμ₂ i hi, add_zero, add_zero] at hsum
             exact hsum
           · rw [hsup_f b.1 hf0 i hi, hμ₁ i hi]
@@ -758,7 +758,7 @@ private theorem coeff_mul_of_mem_supported {K : Type u} [Field K] {n : ℕ}
           by_cases hi : i ∈ S
           · rw [hsup_g b.2 hg0 i hi, hμ₂ i hi]
           · have hsum := congrArg (fun φ : Fin n →₀ ℕ => φ i) hb1
-            simp only [Finsupp.coe_add, Pi.add_apply] at hsum
+            simp only [FunLike.coe_add, Pi.add_apply] at hsum
             rw [hsup_f b.1 hf0 i hi, hμ₁ i hi, zero_add, zero_add] at hsum
             exact hsum
         exact Prod.ext heq1 heq2
@@ -770,7 +770,7 @@ private theorem finsupp_sum_single_apply_of_injective {n k : ℕ} {c : Fin k →
     (hc : Function.Injective c) (S : Finset (Fin k)) (r₀ : Fin k) :
     (∑ r ∈ S, Finsupp.single (c r) (1 : ℕ)) (c r₀) = if r₀ ∈ S then 1 else 0 := by
   classical
-  simp only [Finsupp.coe_finsetSum, Finset.sum_apply]
+  simp only [FunLike.coe_sum, Finset.sum_apply]
   by_cases hr₀ : r₀ ∈ S
   · rw [ite_eq_left hr₀, Finset.sum_eq_single r₀]
     · simp
@@ -785,7 +785,7 @@ private theorem finsupp_sum_single_apply_eq_zero {n k : ℕ} (c : Fin k → Fin 
     (S : Finset (Fin k)) {i : Fin n} (hi : ∀ r ∈ S, c r ≠ i) :
     (∑ r ∈ S, Finsupp.single (c r) (1 : ℕ)) i = 0 := by
   classical
-  simp only [Finsupp.coe_finsetSum, Finset.sum_apply]
+  simp only [FunLike.coe_sum, Finset.sum_apply]
   exact Finset.sum_eq_zero fun r hr => Finsupp.single_eq_of_ne (hi r hr).symm
 
 private theorem aeval_roabpProd_mem_supported {K : Type u} [Field K] {N n w : ℕ}
@@ -845,7 +845,7 @@ private theorem coeff_prod_one_add_mul_eq_ite {K : Type u} [Field K] {n k : ℕ}
     refine ⟨fun heq => ⟨?_, ?_⟩, fun ⟨h1, h2⟩ => by dsimp only [μL, μR]; rw [← h1, ← h2]⟩
     · ext r₀
       have hcongr := congrArg (fun φ : Fin n →₀ ℕ => φ (a r₀)) heq
-      simp only [Finsupp.coe_add, Pi.add_apply,
+      simp only [FunLike.coe_add, Pi.add_apply,
         finsupp_sum_single_apply_of_injective ha_inj S r₀,
         finsupp_sum_single_apply_eq_zero b S fun r _ => (hab_ne r₀ r).symm,
         hμR_sup v _ (ha_SL r₀), add_zero, μL,
@@ -853,7 +853,7 @@ private theorem coeff_prod_one_add_mul_eq_ite {K : Type u} [Field K] {n k : ℕ}
       by_cases hS : r₀ ∈ S <;> by_cases hu : r₀ ∈ trueSet u <;> simp [hS, hu] at hcongr ⊢
     · ext r₀
       have hcongr := congrArg (fun φ : Fin n →₀ ℕ => φ (b r₀)) heq
-      simp only [Finsupp.coe_add, Pi.add_apply,
+      simp only [FunLike.coe_add, Pi.add_apply,
         finsupp_sum_single_apply_eq_zero a S fun r _ => hab_ne r r₀,
         finsupp_sum_single_apply_of_injective hb_inj S r₀,
         hμL_sup u _ (hb_not_SL r₀), zero_add, μR,
@@ -862,7 +862,7 @@ private theorem coeff_prod_one_add_mul_eq_ite {K : Type u} [Field K] {n k : ℕ}
   simp_rw [hprod, MvPolynomial.coeff_monomial]
   simp_rw [show (∑ r ∈ Finset.univ.filter fun r => u r = true, Finsupp.single (a r) 1) +
       (∑ r ∈ Finset.univ.filter fun r => v r = true, Finsupp.single (b r) 1) =
-      μL u + μR v from rfl, hsupp_eq]
+      μL u + μR v from rfl, fun S => eq_comm.trans (hsupp_eq S)]
   by_cases huv : u = v
   · subst huv
     rw [ite_eq_left rfl, Finset.sum_eq_single (trueSet u)]

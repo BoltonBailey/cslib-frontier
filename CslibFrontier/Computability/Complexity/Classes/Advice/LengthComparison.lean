@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import Mathlib.Data.Fintype.Card
+import Mathlib.Tactic.FinCases
 
 /-!
 # Comparing arbitrary exact advice lengths

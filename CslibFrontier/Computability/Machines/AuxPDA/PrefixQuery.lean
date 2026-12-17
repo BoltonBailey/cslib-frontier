@@ -25,6 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTa
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Log
+import Mathlib.Tactic.FinCases
 
 /-!
 # Deterministic queries on stored registers and read-only input

@@ -95,16 +95,17 @@ private theorem mapDomain_apply_eq_filter_sum (blk : σ → Fin d) (m : σ →�
 private theorem sum_single_one_apply (S : Finset (Fin d)) (i : Fin d) :
     (∑ j ∈ S, Finsupp.single j 1 : Fin d →₀ ℕ) i = if i ∈ S then 1 else 0 := by
   classical
-  rw [Finsupp.finsetSum_apply]
+  rw [sum_apply]
   simp only [Finsupp.single_apply]
-  exact sum_ite_eq' S i fun _ => 1
+  exact sum_ite_eq S i fun _ => 1
 
 /-- A set of blocks is determined by its indicator vector. -/
 private theorem sum_single_one_injective {S T : Finset (Fin d)}
     (h : (∑ j ∈ S, Finsupp.single j 1 : Fin d →₀ ℕ) = ∑ j ∈ T, Finsupp.single j 1) : S = T := by
   ext i
   have h' := DFunLike.congr_fun h i
-  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [sum_single_one_apply, hS, hT] at h' ⊢
+  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;>
+    simp [-sum_apply, sum_single_one_apply, hS, hT] at h' ⊢
 
 /-- A family of `ℕ`-valued finitely supported functions whose total weights are the indicator of `S`
 consists of a unit vector on each block in `S` and `0` outside `S`. -/
@@ -142,7 +143,7 @@ theorem mem_range_blockMonomial_iff {blk : σ → Fin d} {S : Finset (Fin d)} {m
     refine ⟨fun i => ⟨x i, hblk i⟩, Finsupp.ext fun v => ?_⟩
     rw [blockMonomial_apply]
     by_cases hS : blk v ∈ S <;>
-      simpa [hS, Finsupp.filter_apply, Finsupp.single_apply] using
+      simpa [hS, Finsupp.filter_apply, Finsupp.single_apply, eq_comm] using
         (DFunLike.congr_fun (hx (blk v)) v).symm
 
 /-- The weight that sends each variable to the unit vector of its block computes the block
@@ -211,10 +212,11 @@ private theorem sum_eq_sum_single_one_iff {S : Finset (Fin d)} (u : ι → Fin d
       (g := fun i => Finsupp.equivFunOnFinite.symm fun j => u j i) fun i => by
         rw [Finsupp.sum_fintype _ _ fun _ => rfl]
         change ∑ j, u j i = _
-        rw [← Finsupp.finsetSum_apply, h, sum_single_one_apply]
+        rw [← sum_apply, h, sum_single_one_apply]
     have hu (j : ι) (i : Fin d) :
         u j i = if hS : i ∈ S then if f ⟨i, hS⟩ = j then 1 else 0 else 0 := by
-      by_cases hS : i ∈ S <;> simpa [hS, Finsupp.single_apply] using DFunLike.congr_fun (hf i) j
+      by_cases hS : i ∈ S <;>
+        simpa [hS, Finsupp.single_apply, eq_comm] using DFunLike.congr_fun (hf i) j
     have hsupp {j : ι} {i : Fin d} : i ∈ (u j).support ↔ ∃ hS : i ∈ S, f ⟨i, hS⟩ = j := by
       by_cases hS : i ∈ S <;> simp [Finsupp.mem_support_iff, hu, hS]
     refine ⟨fun j => (u j).support, mem_blockSplits.2 ⟨fun j k hjk => ?_, ?_⟩, fun j => ?_⟩
@@ -225,7 +227,7 @@ private theorem sum_eq_sum_single_one_iff {S : Finset (Fin d)} (u : ι → Fin d
       simp only [mem_biUnion, mem_univ, true_and, hsupp]
       exact ⟨fun ⟨_, hS, _⟩ => hS, fun hS => ⟨f ⟨i, hS⟩, hS, rfl⟩⟩
     · ext i
-      by_cases hS : i ∈ S <;> simp [sum_single_one_apply, hsupp, hu, hS]
+      by_cases hS : i ∈ S <;> simp [-sum_apply, sum_single_one_apply, hsupp, hu, hS]
   · rintro ⟨T, hT, hu⟩
     obtain ⟨hdisj, rfl⟩ := mem_blockSplits.1 hT
     rw [sum_biUnion fun j _ k _ hjk => hdisj hjk]

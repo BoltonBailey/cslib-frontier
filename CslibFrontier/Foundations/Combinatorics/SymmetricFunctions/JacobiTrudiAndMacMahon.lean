@@ -107,7 +107,7 @@ private theorem multiset_map_X_prod_eq_monomial (R : Type u) [CommRing R] {n : �
     rw [Multiset.count_cons]
     by_cases hia : i = a
     · subst hia; simp [Nat.add_comm]
-    · rw [Finsupp.single_apply, ite_eq_right (Ne.symm hia), ite_eq_right hia, zero_add, add_zero]
+    · simp [hia]
 
 private theorem completeHomogSym_eq_hsymm (R : Type u) [CommRing R] (n d : ℕ) :
     completeHomogSym R n d = MvPolynomial.hsymm (Fin n) R d := by
@@ -165,14 +165,14 @@ private theorem coeff_completeHomogSym (R : Type u) [CommRing R] (n d : ℕ) (μ
     · intro f _ hne
       have : Finsupp.equivFunOnFinite.symm f ≠ μ := fun h => hne (by
         funext i; exact congrArg (fun g : Fin n →₀ ℕ => g i) h)
-      simp [this]
+      simp [Ne.symm this]
     · intro h; exact absurd hmem h
   · simp only [hsum, ↓reduceIte]
     refine Finset.sum_eq_zero fun f hf => ?_
     have hfsum : ∑ i : Fin n, f i = d := (Finset.mem_filter.mp hf).right
     have hne : Finsupp.equivFunOnFinite.symm f ≠ μ := fun h => hsum (by
       rw [← h]; exact hfsum)
-    simp [hne]
+    simp [Ne.symm hne]
 
 private theorem coeff_sum_powersetCard_mul_completeHomogSym (R : Type u) [CommRing R] {n : ℕ}
     (U : Finset (Fin n)) (r k : ℕ) (μ : Fin n →₀ ℕ) :
@@ -2228,7 +2228,7 @@ theorem schurPoly_eq_det_esymm (R : Type u) [CommRing R] (n m : ℕ)
         if a ∈ colSet' T j then 1 else 0) =
         Finsupp.equivFunOnFinite.symm (finSSYTCount T.val) := by
       ext a
-      rw [Finset.sum_apply']
+      rw [sum_apply]
       change ∑ j : Fin m, (if a ∈ colSet' T j then 1 else 0) =
         (Finset.univ.filter fun cell : YoungBox lam => T.val cell = a).card
       rw [Finset.sum_boole]
@@ -2346,7 +2346,7 @@ private theorem sum_alt_elemSymOmit_mul_completeHomogSym (R : Type u) [CommRing 
             omega
           have hsp := Finset.add_sum_erase Finset.univ (fun k => μ k) (Finset.mem_univ i)
           omega
-        · simp only [Finsupp.single_apply, Ne.symm hij, ↓reduceIte]
+        · simp only [Finsupp.single_apply, hij, ↓reduceIte]
           by_contra hne
           have hmem : i ∈ S_other := Finset.mem_filter.mpr
             ⟨Finset.mem_erase.mpr ⟨hij, Finset.mem_univ i⟩, Nat.pos_of_ne_zero (Ne.symm hne)⟩
@@ -2362,13 +2362,13 @@ private theorem sum_alt_elemSymOmit_mul_completeHomogSym (R : Type u) [CommRing 
           rw [← heq]
           simp [Ne.symm hne]
         omega
-      simp [hs0, hμ_ne]
+      simp [hs0, hμ_ne.symm]
   · have hμ_ne : Finsupp.single j M ≠ μ := by
       intro heq
       apply hsum
       rw [← heq]
       simp
-    simp [hsum, hμ_ne]
+    simp [hsum, hμ_ne.symm]
 
 /-- **Cauchy's Bialternant Identity** over every `[CommRing R]` on `YoungDiagram`. -/
 theorem det_alternant_eq_schurPoly_mul_det_vandermonde (R : Type u) [CommRing R] {n : ℕ}
@@ -2439,7 +2439,7 @@ theorem det_alternant_eq_schurPoly_mul_det_vandermonde (R : Type u) [CommRing R]
       · rintro rfl; simp
     by_cases h : 0 = μ
     · simp [h, hiff.mpr h]
-    · simp [h, mt hiff.mp h]
+    · simp [Ne.symm h, mt hiff.mp h]
   have hU_eq : Matrix.det U = Matrix.det (A (fun _ => 0)) := by
     calc Matrix.det U = 1 * Matrix.det U := (one_mul _).symm
       _ = Matrix.det (H (fun _ => 0)) * Matrix.det U := by rw [hH0_det]

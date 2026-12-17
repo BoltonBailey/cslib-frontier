@@ -915,7 +915,7 @@ end
 section
 open Cslib.PCP Cslib.PCP.LowIndividualDegree Cslib.Quantum Matrix Finset
 open CslibFrontierTests.QubitMeasurementFixture
-open scoped BigOperators Real MatrixOrder Matrix.Norms.L2Operator
+open scoped BigOperators Real MatrixOrder ComplexOrder Matrix.Norms.L2Operator
 
 namespace CslibFrontierTests.LowIndividualDegreeSliceBoundedness
 

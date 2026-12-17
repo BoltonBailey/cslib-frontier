@@ -279,7 +279,7 @@ theorem three_quarters_pow_four_mul_le_inv_two_pow (κ : ℕ) :
     rw [show (3 / 4 : ℝ≥0∞) = ((3 / 4 : ℝ≥0) : ℝ≥0∞) by norm_num,
       ← ENNReal.coe_pow, show (2⁻¹ : ℝ≥0∞) = ((2⁻¹ : ℝ≥0) : ℝ≥0∞) by norm_num]
     exact ENNReal.coe_le_coe.mpr (NNReal.coe_le_coe.mp (by norm_num))
-  exact pow_le_pow_left' hbase κ
+  exact pow_le_pow_left hbase κ
 
 /-- **Strict-PPT certificate for `sampleGLBits`:** for polynomial-time unary `(k, fuel)`,
 `sampleGLBits (k a) (fuel a)` is uniformly `IsPPTOn`. -/

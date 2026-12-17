@@ -63,7 +63,7 @@ theorem exists_ne_zero_forall_eval_eq_zero (H : Finset (σ → F)) (T : Finset (
     rw [hι, coeff_sum, Fintype.sum_eq_single m]
     · simp
     · intro m' hm'
-      rw [coeff_monomial, ite_eq_right fun h => hm' (Subtype.ext h)]
+      rw [coeff_monomial, ite_eq_right fun h => hm' (Subtype.ext h.symm)]
   obtain ⟨c, hc0, hc⟩ := LinearMap.exists_ne_zero_map_eq_zero_of_card_lt (E ∘ₗ ι)
     (by rwa [Fintype.card_coe, Fintype.card_coe])
   refine ⟨ι c, fun h0 => hc0 (funext fun m => ?_), fun d hd => ?_, fun a ha => ?_⟩
@@ -72,7 +72,8 @@ theorem exists_ne_zero_forall_eval_eq_zero (H : Finset (σ → F)) (T : Finset (
     refine mem_support_iff.1 hd ?_
     rw [hι, coeff_sum]
     exact sum_eq_zero fun m _ => by
-      rw [coeff_monomial, ite_eq_right fun h : (m : σ →₀ ℕ) = d => hdT (h ▸ m.property)]
+      rw [coeff_monomial, ite_eq_right]
+      exact fun h => hdT (h.symm ▸ m.property)
   · have := congrFun hc ⟨a, ha⟩
     simpa [E, aeval_eq_eval] using this
 

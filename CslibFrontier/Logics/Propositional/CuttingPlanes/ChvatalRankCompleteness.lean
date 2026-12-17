@@ -109,8 +109,8 @@ open scoped BigOperators
 private theorem sum_coeff_pair {V : Type*} [Fintype V] (a b : V) :
     (∑ x : V, (Ineq.contra + (Ineq.leOne a + Ineq.leOne b)).coeff x) = -2 := by
   classical
-  simp only [Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_leOne, zero_add, Finsupp.add_apply,
-    Finset.sum_add_distrib, Finsupp.single_apply, Finset.sum_ite_eq, mem_univ, ↓reduceIte]
+  simp only [Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_leOne, zero_add, add_apply,
+    Finset.sum_add_distrib, Finsupp.single_apply, Finset.sum_ite_eq', mem_univ, ↓reduceIte]
   norm_num
 
 private theorem InCGRound.trans {V : Type*} {Γ Δ : Set (Ineq V)} {r₁ r₂ : ℕ} {I : Ineq V}
@@ -154,12 +154,12 @@ private theorem inCGRound_zero_mul_bound_le_sum {V : Type*} [Fintype V] {Γ : Se
     | nonneg v =>
       intro _
       simp only [Ineq.bound_nonneg, mul_zero, Ineq.coeff_nonneg, Finsupp.single_apply,
-        Finset.sum_ite_eq, mem_univ, ↓reduceIte]
+        Finset.sum_ite_eq', mem_univ, ↓reduceIte]
       omega
     | leOne v =>
       intro _
       simp only [Ineq.bound_leOne, mul_neg, mul_one, Ineq.coeff_leOne, Finsupp.single_apply,
-        Finset.sum_ite_eq, mem_univ, ↓reduceIte]
+        Finset.sum_ite_eq', mem_univ, ↓reduceIte]
       omega
     | zero => intro _; simp
     | lift _ => intro hr; cases hr
@@ -169,14 +169,14 @@ private theorem inCGRound_zero_mul_bound_le_sum {V : Type*} [Fintype V] {Γ : Se
     | smul c _ ih =>
       intro hr
       have h1 := ih hr
-      simp only [Ineq.bound_nsmul, Ineq.coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul,
+      simp only [Ineq.bound_nsmul, Ineq.coeff_nsmul, smul_apply, nsmul_eq_mul,
         ← Finset.mul_sum]
       nlinarith
     | add _ _ ih1 ih2 =>
       intro hr
       have h1 := ih1 hr
       have h2 := ih2 hr
-      simp only [Ineq.bound_add, Ineq.coeff_add, Finsupp.add_apply, Finset.sum_add_distrib]
+      simp only [Ineq.bound_add, Ineq.coeff_add, add_apply, Finset.sum_add_distrib]
       linarith
     | div _ _ _ _ => intro hr; cases hr
   exact haux hI rfl
@@ -252,13 +252,13 @@ private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set 
   have hcoeff : J.coeff = (M : ℤ) • (forbidIneq univ a).coeff := by
     ext v
     have hsum_L : (∑ u : V, k u • L u).coeff v = (k v : ℤ) * s v := by
-      simp only [Ineq.coeff_sum, Ineq.coeff_nsmul, hLcoeff, Finset.sum_apply',
-        Finsupp.smul_apply, Finsupp.single_apply, nsmul_eq_mul, mul_ite, mul_zero,
-        Finset.sum_ite_eq', mem_univ, ↓reduceIte]
+      simp only [Ineq.coeff_sum, Ineq.coeff_nsmul, hLcoeff, sum_apply,
+        smul_apply, Finsupp.single_apply, nsmul_eq_mul, mul_ite, mul_zero,
+        Finset.sum_ite_eq, mem_univ, ↓reduceIte]
     have hsum_F : (forbidIneq univ a).coeff v = s v := by
-      simp only [forbidIneq, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+      simp only [forbidIneq, sum_apply, Finsupp.single_apply, Finset.sum_ite_eq,
         mem_univ, ↓reduceIte, s]
-    rw [Ineq.coeff_add, Finsupp.add_apply, hsum_L, Finsupp.smul_apply, smul_eq_mul, hsum_F, hk v]
+    rw [Ineq.coeff_add, add_apply, hsum_L, smul_apply, smul_eq_mul, hsum_F, hk v]
     cases h : a v <;> simp only [s, h, Bool.false_eq_true, ↓reduceIte] <;> ring
   have hLlhs : ∀ v : V, (L v).lhs a = (L v).bound := fun v => by
     cases h : a v <;> simp [L, h]
@@ -271,7 +271,7 @@ private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set 
   have hdiv : J.div M = forbidIneq univ a :=
     Ineq.div_eq_of hcoeff (by linarith) (by linarith)
   have hdvd : ∀ v : V, (M : ℤ) ∣ J.coeff v := fun v => by
-    rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+    rw [hcoeff, smul_apply, smul_eq_mul]
     exact dvd_mul_right _ _
   exact hdiv ▸ hJ0.div M hMpos hdvd
 
@@ -306,7 +306,7 @@ private theorem inCGRound_forbidIneq_of_insert {V : Type*} [DecidableEq V] {Γ :
   have hdvd : ∀ v : V, ((2 : ℕ) : ℤ) ∣
       (forbidIneq (insert u S) (Function.update a u false) +
         forbidIneq (insert u S) (Function.update a u true)).coeff v := fun v => by
-    rw [hsum, hcoeff, Finsupp.smul_apply, smul_eq_mul]
+    rw [hsum, hcoeff, smul_apply, smul_eq_mul]
     exact dvd_mul_right _ _
   have hdiv : (forbidIneq (insert u S) (Function.update a u false) +
       forbidIneq (insert u S) (Function.update a u true)).div 2 = forbidIneq S a := by
@@ -538,7 +538,7 @@ private theorem subCliqueIneq_univ (n : ℕ) :
 
 private theorem coeff_subCliqueIneq {n : ℕ} (S : Finset (Fin n)) (v : Fin n) :
     (subCliqueIneq S).coeff v = if v ∈ S then (-1 : ℤ) else 0 := by
-  simp only [subCliqueIneq, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq']
+  simp only [subCliqueIneq, sum_apply, Finsupp.single_apply, Finset.sum_ite_eq]
 
 private theorem inCGRound_subCliqueIneq {n : ℕ} :
     ∀ r : ℕ, ∀ S : Finset (Fin n), 1 ≤ S.card → S.card ≤ 2 ^ r + 1 →
@@ -581,8 +581,8 @@ private theorem inCGRound_subCliqueIneq {n : ℕ} :
       have hcpos : 0 < c := Nat.choose_pos (by omega)
       have hcoeff : (∑ T ∈ P, subCliqueIneq T).coeff = (c : ℤ) • (subCliqueIneq S).coeff := by
         ext v
-        simp only [Ineq.coeff_sum, Finset.sum_apply', coeff_subCliqueIneq,
-          Finsupp.smul_apply, smul_eq_mul]
+        simp only [Ineq.coeff_sum, sum_apply, coeff_subCliqueIneq,
+          smul_apply, smul_eq_mul]
         by_cases hv : v ∈ S
         · simp only [hv, ↓reduceIte, mul_neg, mul_one]
           have hfilt : (∑ T ∈ P, if v ∈ T then (-1 : ℤ) else 0) =
@@ -618,7 +618,7 @@ private theorem inCGRound_subCliqueIneq {n : ℕ} :
           change -(m.choose k : ℤ) ≤ (c : ℤ) * (-1)
           omega
       have hdvd : ∀ v : Fin n, (c : ℤ) ∣ (∑ T ∈ P, subCliqueIneq T).coeff v := fun v => by
-        rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+        rw [hcoeff, smul_apply, smul_eq_mul]
         exact dvd_mul_right _ _
       exact hdiv ▸ hsum_round.div c hcpos hdvd
 
@@ -661,10 +661,10 @@ private theorem inCGRound_edgeCliqueSys_invariant {n r : ℕ} {I : Ineq (Fin n)}
     simp
   | nonneg v =>
     simp only [Ineq.bound_nonneg, mul_zero, Ineq.coeff_nonneg, Finsupp.single_apply,
-      Finset.sum_ite_eq, mem_univ, ↓reduceIte]
+      Finset.sum_ite_eq', mem_univ, ↓reduceIte]
     omega
   | leOne v =>
-    simp only [Ineq.bound_leOne, Ineq.coeff_leOne, Finsupp.single_apply, Finset.sum_ite_eq,
+    simp only [Ineq.bound_leOne, Ineq.coeff_leOne, Finsupp.single_apply, Finset.sum_ite_eq',
       mem_univ, ↓reduceIte]
     omega
   | zero => simp
@@ -681,11 +681,11 @@ private theorem inCGRound_edgeCliqueSys_invariant {n r : ℕ} {I : Ineq (Fin n)}
   | @weaken r₀ _ b hb _ ih =>
     exact (mul_le_mul_of_nonneg_left hb (by positivity)).trans ih
   | smul c _ ih =>
-    simp only [Ineq.bound_nsmul, Ineq.coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul,
+    simp only [Ineq.bound_nsmul, Ineq.coeff_nsmul, smul_apply, nsmul_eq_mul,
       ← Finset.mul_sum]
     nlinarith
   | add _ _ ih1 ih2 =>
-    simp only [Ineq.bound_add, Ineq.coeff_add, Finsupp.add_apply, Finset.sum_add_distrib]
+    simp only [Ineq.bound_add, Ineq.coeff_add, add_apply, Finset.sum_add_distrib]
     linarith
   | @div r₀ I₀ c hc hdvd h₀ ih =>
     set b' : ℤ := (I₀.div c).bound
@@ -808,7 +808,7 @@ theorem inCGRound_pigeonhole_pincer {m n : ℕ} (hnm : n < m) :
     exact hcontra ▸ hsum.weaken 1 hbound
   · intro hn2 h0
     have hinv := inCGRound_zero_mul_bound_le_sum (D := (n : ℤ)) (by omega) ?_ h0
-    · simp only [Ineq.bound_contra, mul_one, Ineq.coeff_contra, Finsupp.coe_zero, Pi.zero_apply,
+    · simp only [Ineq.bound_contra, mul_one, Ineq.coeff_contra, FunLike.coe_zero, Pi.zero_apply,
         sum_const_zero] at hinv
       omega
     · rintro E ⟨c, hc, rfl⟩
@@ -817,7 +817,7 @@ theorem inCGRound_pigeonhole_pincer {m n : ℕ} (hnm : n < m) :
         have hsum : (∑ x : Fin m × Fin n,
             (Ineq.contra + ∑ j : Fin n, Ineq.nonneg (i, j)).coeff x) = (n : ℤ) := by
           simp only [Ineq.coeff_add, Ineq.coeff_contra, zero_add, Ineq.coeff_sum, Ineq.coeff_nonneg,
-            Finset.sum_apply', Finsupp.single_apply]
+            sum_apply, Finsupp.single_apply]
           rw [Finset.sum_comm]
           simp
         rw [hsum]
@@ -891,7 +891,7 @@ private theorem relabel_cliqueIneq_starEdge {k : ℕ} (u : Fin (2 * k + 1)) :
   refine Ineq.ext ?_ rfl
   ext e
   simp only [Ineq.coeff_relabel, cliqueIneq, degIneq, Finsupp.mapDomain_finsetSum,
-    Finsupp.mapDomain_single, Finset.sum_apply', coeff_incidentSum_apply]
+    Finsupp.mapDomain_single, sum_apply, coeff_incidentSum_apply]
   by_cases h : e.fst = u ∨ e.snd = u
   · obtain ⟨i₀, hi₀⟩ := (mem_range_starEdge_iff u e).2 h
     simp only [h, ↓reduceIte]
@@ -937,7 +937,7 @@ private theorem card_countEdge_odd (k : ℕ) :
 private theorem sum_degIneq_coeff (k : ℕ) :
     (∑ u : Fin (2 * k + 1), degIneq u).coeff = (2 : ℤ) • (blossomIneq k).coeff := by
   ext e
-  simp only [Ineq.coeff_sum, degIneq, blossomIneq, Finset.sum_apply', Finsupp.smul_apply,
+  simp only [Ineq.coeff_sum, degIneq, blossomIneq, sum_apply, smul_apply,
     smul_eq_mul, coeff_incidentSum_apply, sum_incident_edge_int]
   have hblossom : (∑ e' : CountEdge (2 * k + 1), Finsupp.single e' (-1 : ℤ) e) = -1 := by
     simp [Finsupp.single_apply]
@@ -951,7 +951,7 @@ private theorem sum_degIneq_div_two (k : ℕ) :
 
 private theorem two_dvd_sum_degIneq_coeff (k : ℕ) (e : CountEdge (2 * k + 1)) :
     ((2 : ℕ) : ℤ) ∣ (∑ u : Fin (2 * k + 1), degIneq u).coeff e := by
-  rw [sum_degIneq_coeff k, Finsupp.smul_apply, smul_eq_mul]
+  rw [sum_degIneq_coeff k, smul_apply, smul_eq_mul]
   exact dvd_mul_right _ _
 
 /-- **Edmonds (1965) / Chvátal (1973) Exact Rank-`1` Odd-Clique Blossom Theorem** (`k ≥ 1`). -/
@@ -967,7 +967,7 @@ theorem edmonds_blossom_cgRank_exact_one {k : ℕ} (hk : 1 ≤ k) :
     have hinv := inCGRound_zero_mul_bound_le_sum (D := (2 * k : ℤ)) (by omega) ?_ h0
     · have hsum : (∑ e : CountEdge (2 * k + 1), (blossomIneq k).coeff e) =
           -((k * (2 * k + 1) : ℕ) : ℤ) := by
-        simp only [blossomIneq, Finset.sum_apply', Finsupp.single_apply, Finset.sum_ite_eq',
+        simp only [blossomIneq, sum_apply, Finsupp.single_apply, Finset.sum_ite_eq,
           mem_univ, ↓reduceIte, sum_const, card_univ, card_countEdge_odd, nsmul_eq_mul, mul_neg,
           mul_one]
       have hb : (blossomIneq k).bound = -(k : ℤ) := rfl
@@ -976,7 +976,7 @@ theorem edmonds_blossom_cgRank_exact_one {k : ℕ} (hk : 1 ≤ k) :
       nlinarith
     · rintro _ ⟨u, rfl⟩
       have hsum : (∑ e : CountEdge (2 * k + 1), (degIneq u).coeff e) = -(2 * k : ℤ) := by
-        simp only [degIneq, Finset.sum_apply', coeff_incidentSum_apply]
+        simp only [degIneq, sum_apply, coeff_incidentSum_apply]
         have hneg : (∑ e : CountEdge (2 * k + 1), if e.fst = u ∨ e.snd = u then (-1 : ℤ) else 0) =
             -(∑ e : CountEdge (2 * k + 1), if e.fst = u ∨ e.snd = u then (1 : ℤ) else 0) := by
           sum_ring [apply_ite Neg.neg, neg_zero]
@@ -1002,21 +1002,19 @@ private theorem derivableInSize_subCliqueIneq {n : ℕ} {P : Finset (Fin n)} (hP
         ((#P + 1 : ℕ) : ℤ) • (subCliqueIneq (cons a P ha)).coeff := by
       ext v
       simp only [Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_sum, Ineq.coeff_contra,
-        Ineq.coeff_leOne, Finsupp.add_apply, Finsupp.smul_apply, Finsupp.coe_zero, Pi.zero_apply,
-        Finset.sum_apply', coeff_subCliqueIneq, Finsupp.single_apply, nsmul_eq_mul,
-        smul_eq_mul, Finset.sum_add_distrib, Finset.sum_ite_eq', mem_cons]
+        Ineq.coeff_leOne, add_apply, smul_apply, FunLike.coe_zero, Pi.zero_apply,
+        sum_apply, coeff_subCliqueIneq, Finsupp.single_apply, nsmul_eq_mul,
+        smul_eq_mul, Finset.sum_add_distrib, Finset.sum_ite_eq, mem_cons]
       by_cases hva : v = a
       · subst hva
         simp only [ha, ↓reduceIte, mul_zero, zero_add, sum_const, nsmul_eq_mul, true_or]
         push_cast
         ring
       · by_cases hvP : v ∈ P
-        · have hav : a ≠ v := fun h => hva h.symm
-          simp only [hvP, hav, ↓reduceIte, sum_const_zero, add_zero, or_true]
+        · simp only [hvP, hva, ↓reduceIte, sum_const_zero, add_zero, or_true]
           push_cast
           ring
-        · have hav : a ≠ v := fun h => hva h.symm
-          simp [hva, hvP, hav]
+        · simp [hva, hvP]
     have hbound : (#P • subCliqueIneq P +
         ∑ i ∈ P, (Ineq.contra + (Ineq.leOne i + Ineq.leOne a)) + Ineq.leOne a).bound =
         -(2 * (#P : ℤ) + 1) := by
@@ -1026,7 +1024,7 @@ private theorem derivableInSize_subCliqueIneq {n : ℕ} {P : Finset (Fin n)} (hP
         (#P • subCliqueIneq P +
           ∑ i ∈ P, (Ineq.contra + (Ineq.leOne i + Ineq.leOne a)) + Ineq.leOne a).coeff v :=
       fun v => by
-        rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+        rw [hcoeff, smul_apply, smul_eq_mul]
         exact dvd_mul_right _ _
     have hdiv_eq : (#P • subCliqueIneq P +
         ∑ i ∈ P, (Ineq.contra + (Ineq.leOne i + Ineq.leOne a)) + Ineq.leOne a).div (#P + 1) =
@@ -1112,8 +1110,8 @@ private theorem two_smul_blossom_add_sum_atLeastOne (k : ℕ) :
   refine Ineq.ext ?_ ?_
   · ext e
     simp only [Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_sum, toIneq_atLeastOneClause,
-      blossomIneq, Ineq.coeff_contra, Finsupp.add_apply, Finsupp.smul_apply,
-      Finset.sum_apply', nsmul_eq_mul, Finsupp.coe_zero, Pi.zero_apply,
+      blossomIneq, Ineq.coeff_contra, add_apply, smul_apply,
+      sum_apply, nsmul_eq_mul, FunLike.coe_zero, Pi.zero_apply,
       coeff_incidentSum_apply, sum_incident_edge_int]
     have hblossom : (∑ e' : CountEdge (2 * k + 1), Finsupp.single e' (-1 : ℤ) e) = -1 := by
       simp [Finsupp.single_apply]
@@ -1186,14 +1184,14 @@ theorem refutableInSize_and_cgRank_countTwo (k : ℕ) :
       exact two_smul_blossom_add_sum_atLeastOne k ▸ (hblossom.smul 2).add hatLeast
     · intro h0
       have hinv := inCGRound_zero_mul_bound_le_sum (D := (2 * k : ℤ)) (by omega) ?_ h0
-      · simp only [Ineq.bound_contra, mul_one, Ineq.coeff_contra, Finsupp.coe_zero, Pi.zero_apply,
+      · simp only [Ineq.bound_contra, mul_one, Ineq.coeff_contra, FunLike.coe_zero, Pi.zero_apply,
           sum_const_zero] at hinv
         omega
       · rintro E ⟨c, hc, rfl⟩
         rcases CNF.mem_countTwo.1 hc with ⟨u, rfl⟩ | ⟨u, v, w, hvw, huv, huw, rfl⟩
         · rw [toIneq_atLeastOneClause u]
           change (2 * k : ℤ) * 1 ≤ _
-          simp only [Finset.sum_apply', coeff_incidentSum_apply, sum_incident_eq_two_mul_k, mul_one,
+          simp only [sum_apply, coeff_incidentSum_apply, sum_incident_eq_two_mul_k, mul_one,
             le_refl]
         · rw [toIneq_atMostOneClause hvw.ne huv huw, sum_coeff_pair]
           simp only [Ineq.bound_add, Ineq.bound_contra, Ineq.bound_leOne]

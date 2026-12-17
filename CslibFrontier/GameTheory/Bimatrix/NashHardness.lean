@@ -27,6 +27,7 @@ import Mathlib.Data.List.GetD
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Data.Fintype.Lattice
 
 /-!
 # NP-hardness of Nash equilibrium decision problems

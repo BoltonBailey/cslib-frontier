@@ -422,7 +422,7 @@ private theorem eq_zero_or_eq_one_of_card_eq_two {K : Type u} [Field K] [Fintype
 
 private theorem two_eq_zero_of_card_eq_two {K : Type u} [Field K] [Fintype K]
     (hq : Fintype.card K = 2) : (2 : K) = 0 := by
-  simpa [hq] using FiniteField.cast_card_eq_zero K
+  simpa [hq] using Nat.cast_card_eq_zero K
 
 private def modThreePair {K : Type u} [CommRing K] (w : ℕ) : K × K :=
   if w % 3 = 0 then (1, 0) else if w % 3 = 1 then (0, 1) else (1, 1)

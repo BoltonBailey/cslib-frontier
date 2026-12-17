@@ -353,7 +353,7 @@ theorem isQuasirandomGroup_iff_forall_nontrivial_rep {d : ℕ} {G : Type u} [Gro
       apply hu₀_sub_ne
       apply bU.repr.injective
       ext i
-      rw [map_zero, Finsupp.coe_zero, Pi.zero_apply]
+      rw [map_zero, FunLike.coe_zero, Pi.zero_apply]
       exact hall i
     obtain ⟨i₀, hφ_ne⟩ := hcoord_ex
     let Φ := matrixCoeffMap ρ hU_inv (bU.coord i₀)

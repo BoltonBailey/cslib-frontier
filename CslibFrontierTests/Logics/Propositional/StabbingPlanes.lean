@@ -223,7 +223,7 @@ example :
           · ext v
             simp only [Fin.getElem_fin, one_smul, List.length_nil, Finset.univ_eq_empty,
               Finset.sum_empty, add_zero, Finsupp.sum_zero_index, Ineq.coeff_sum,
-              Finsupp.coe_finsetSum, Finset.sum_apply, Finsupp.coe_zero, Pi.zero_apply]
+              FunLike.coe_sum, Finset.sum_apply, FunLike.coe_zero, Pi.zero_apply]
             change ∑ x : Fin 2, _ = (0 : ℤ)
             rw [Fin.sum_univ_two]
             rcases v with i | (⟨⟩ | ⟨⟩)

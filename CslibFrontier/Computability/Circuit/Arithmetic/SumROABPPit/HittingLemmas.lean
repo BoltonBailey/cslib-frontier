@@ -172,7 +172,7 @@ private theorem fin2_single_add_inj {a b c d : ℕ} :
   · intro h
     have h0 := congrArg (fun f : Fin 2 →₀ ℕ => f 0) h
     have h1 := congrArg (fun f : Fin 2 →₀ ℕ => f 1) h
-    simp only [Finsupp.add_apply, Finsupp.single_eq_same,
+    simp only [add_apply, Finsupp.single_eq_same,
       Finsupp.single_eq_of_ne (by decide : (0 : Fin 2) ≠ 1),
       Finsupp.single_eq_of_ne (by decide : (1 : Fin 2) ≠ 0), zero_add, add_zero] at h0 h1
     exact ⟨h0, h1⟩
@@ -204,14 +204,16 @@ theorem algebraicIndependent_pair_of_linearIndependent {E : Type*} [Field E]
       have hadd : (X 1 ^ r * Polynomial.aeval (X 0) (q₁ + q₂) : MvPolynomial (Fin 2) E) =
           X 1 ^ r * Polynomial.aeval (X 0) q₁ + X 1 ^ r * Polynomial.aeval (X 0) q₂ := by
         rw [map_add, mul_add]
-      rw [hadd, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, ih₁, ih₂, Polynomial.coeff_add]
+      rw [hadd, AddMonoidAlgebra.coeff_add, add_apply, ih₁, ih₂, Polynomial.coeff_add]
       split_ifs <;> simp
     | monomial j c =>
       rw [Polynomial.aeval_monomial, algebraMap_eq, C_mul_X_pow_eq_monomial,
         X_pow_eq_monomial, monomial_mul_monomial, one_mul, add_comm (Finsupp.single (1 : Fin 2) r),
         coeff_monomial, Polynomial.coeff_monomial]
       simp only [fin2_single_add_inj]
-      by_cases hrm : r = m <;> by_cases hjk : j = k <;> simp [hrm, hjk]
+      by_cases hrm : m = r
+      · subst hrm; simp [Finsupp.single_apply]
+      · simp [hrm, Ne.symm hrm]
   have hH'_zero : H' = 0 := by
     ext d
     change H'.coeff d = 0
@@ -593,7 +595,7 @@ private theorem zTotalDegree_mul_le {E : Type*} [CommSemiring E] {K : ℕ}
   classical
   refine Finset.sup_le fun m hm => ?_
   obtain ⟨m₁, hm₁, m₂, hm₂, rfl⟩ := Finset.mem_add.1 (MvPolynomial.support_mul p q hm)
-  simp only [Finsupp.add_apply, Finset.sum_add_distrib]
+  simp only [add_apply, Finset.sum_add_distrib]
   exact Nat.add_le_add
     (Finset.le_sup (f := fun s : Fin K ⊕ Fin K →₀ ℕ => ∑ j : Fin K, s (Sum.inr j)) hm₁)
     (Finset.le_sup (f := fun s : Fin K ⊕ Fin K →₀ ℕ => ∑ j : Fin K, s (Sum.inr j)) hm₂)
@@ -605,7 +607,7 @@ private theorem zTotalDegree_C {E : Type*} [CommSemiring E] {K : ℕ} (r : E) :
   have h0 : m = 0 := by
     rw [mem_support_iff, coeff_C] at hm
     by_contra hne
-    exact hm (ite_eq_right (Ne.symm hne))
+    exact hm (ite_eq_right hne)
   subst h0
   simp
 

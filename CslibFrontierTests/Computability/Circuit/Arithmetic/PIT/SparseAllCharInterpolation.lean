@@ -69,7 +69,7 @@ example :
       simp [m₁₂, m₂₁] at h'
     have hc : f₂.coeff m₂₁ = 1 := by
       rw [hmon, ← lcoeff_apply, map_add, lcoeff_apply, lcoeff_apply, coeff_monomial,
-        coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne, add_zero]
+        coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne.symm, add_zero]
     rw [h0, ← lcoeff_apply, map_zero] at hc
     exact one_ne_zero hc.symm
   have hsub : f₂.support ⊆ {m₂₁, m₁₂} := by
@@ -281,10 +281,10 @@ example :
     simp [m₁₅, m₅₁] at h0
   have hc₅₁ : g₅.coeff m₅₁ = 2 := by
     rw [hmon, ← lcoeff_apply, map_add, lcoeff_apply, lcoeff_apply, coeff_monomial,
-      coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne, add_zero]
+      coeff_monomial, ite_eq_left rfl, ite_eq_right hm_ne.symm, add_zero]
   have hc₁₅ : g₅.coeff m₁₅ = 3 := by
     rw [hmon, ← lcoeff_apply, map_add, lcoeff_apply, lcoeff_apply, coeff_monomial,
-      coeff_monomial, ite_eq_right hm_ne.symm, ite_eq_left rfl, zero_add]
+      coeff_monomial, ite_eq_right hm_ne, ite_eq_left rfl, zero_add]
   have hne0 : g₅ ≠ 0 := fun h0 => by
     rw [h0, ← lcoeff_apply, map_zero] at hc₅₁
     have hval := congrArg ZMod.val hc₅₁

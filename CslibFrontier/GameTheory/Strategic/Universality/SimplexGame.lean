@@ -121,7 +121,7 @@ theorem mul {f g : MvPolynomial (Σ p, T p) ℝ} (hf : IsBlockAffine f) (hg : Is
   classical
   intro m hm p
   obtain ⟨a, ha, b, hb, rfl⟩ := Finset.mem_add.1 (support_mul f g hm)
-  simp only [Finsupp.add_apply, sum_add_distrib]
+  simp only [add_apply, sum_add_distrib]
   by_cases hap : ∀ x : T p, a ⟨p, x⟩ = 0
   · simpa only [hap, sum_const_zero, zero_add] using hg b hb p
   · obtain ⟨x, hx⟩ := not_forall.1 hap

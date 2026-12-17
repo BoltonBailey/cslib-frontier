@@ -788,7 +788,7 @@ private theorem kilianSingleRun_bound_of_threshold
             {ρ | decide (ρ ∈ good) = true}) ^ n :=
             ProbComp.toOuterMeasure_replicate_forall _ _ n
       _ ≤ ((good.length : ℝ≥0∞) / 2 ^ r) ^ n := by
-            refine pow_le_pow_left' ?_ n
+            refine pow_le_pow_left ?_ n
             have hgoodSet : {ρ | decide (ρ ∈ good) = true} = (good.toFinset : Set (List Bool)) := by
               ext
               simp
@@ -912,7 +912,7 @@ private theorem kilianCollectRuns_cover_failure_le
       _ = ((ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
             {y | !(acc y && decide (ρ₀ ∈ y.challenges)) = true}) ^ T n :=
           ProbComp.toOuterMeasure_replicate_forall _ _ (T n)
-      _ ≤ (ENNReal.ofReal (1 - θ)) ^ T n := pow_le_pow_left' hfailOne (T n)
+      _ ≤ (ENNReal.ofReal (1 - θ)) ^ T n := pow_le_pow_left hfailOne (T n)
       _ = ENNReal.ofReal ((1 - θ) ^ T n) :=
           (ENNReal.ofReal_pow (sub_nonneg.mpr hθ1) (T n)).symm
   calc collected.toOuterMeasure
@@ -977,7 +977,7 @@ theorem succProbability_kilianAcceptGame_le_extracted
         rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
         exact_mod_cast hcase
       exact ((kilianSingleRun_bound_of_threshold H V P n s.1 s.2 hθ0).trans
-        (add_le_add (pow_le_pow_left' hfrac n) le_rfl)).trans
+        (add_le_add (pow_le_pow_left hfrac n) le_rfl)).trans
         (le_self_add.trans (le_self_add.trans le_self_add))
     · let collected := ProbComp.eval (kilianCollectRuns V P T n s.2)
       let Ecov : Set (List KilianChallengeRun) :=

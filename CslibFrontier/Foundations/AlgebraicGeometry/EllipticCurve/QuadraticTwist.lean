@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCount
 public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
+import Mathlib.Algebra.GroupWithZero.Units.Equiv
 
 /-!
 # Quadratic twists of Weierstrass curves and their point counts

@@ -97,7 +97,7 @@ theorem mem_PCPPoly_of_inverse_gap {A : Set α} {V : α → FunctionOracleComp U
     exact ⟨π, by rw [acceptProb_sequentialRepeat_ofProof, hπ, one_pow]⟩
   · intro a ha π
     rw [acceptProb_sequentialRepeat_ofProof, one_div]
-    exact (pow_le_pow_left' (hs a ha π) _).trans (ENNReal.one_sub_inv_pow_le_inv_two (hpos a).ne')
+    exact (pow_le_pow_left (hs a ha π) _).trans (ENNReal.one_sub_inv_pow_le_inv_two (hpos a).ne')
 
 /-- **`PCPPoly` is closed under polynomial-time reductions.** -/
 theorem PolyTimeReducible.mem_PCPPoly {β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}

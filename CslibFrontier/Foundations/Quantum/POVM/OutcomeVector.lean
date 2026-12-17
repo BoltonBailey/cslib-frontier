@@ -29,7 +29,7 @@ public section
 namespace Cslib.Quantum.POVM
 
 open Matrix
-open scoped MatrixOrder Kronecker
+open scoped MatrixOrder ComplexOrder Kronecker
 
 variable {A B ι κ : Type*} [Fintype A] [Fintype ι] [DecidableEq ι]
 

@@ -103,17 +103,6 @@ theorem signedLowOrderHard_of_controlWithin {setup : ℕ → PMF ℕ}
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hadv
   exact negligible_of_le (hneg B hB) fun n => hLO n B adversary (hw n)
 
-private theorem coe_toNNReal_pmf {α : Type*} (μ : PMF α) (x : α) :
-    ((((μ x).toReal).toNNReal : ℝ≥0) : ℝ≥0∞) = μ x :=
-  calc
-    ((((μ x).toReal).toNNReal : ℝ≥0) : ℝ≥0∞)
-        = (NNReal.mk (μ x).toReal ENNReal.toReal_nonneg : ℝ≥0∞) :=
-          congrArg ((↑) : ℝ≥0 → ℝ≥0∞)
-            (Subtype.ext (Real.coe_toNNReal _ ENNReal.toReal_nonneg))
-    _ = ENNReal.ofReal (μ x).toReal :=
-          (ENNReal.ofReal_eq_coe_nnreal ENNReal.toReal_nonneg).symm
-    _ = μ x := ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)
-
 /-- Lower bound on `signedLowOrderGame` win probability for any explicit witness `(u, e)` at
 modulus `N` under a general modulus distribution `setup`. -/
 theorem succProbability_signedLowOrderGame_constWitness_ge (setup : ℕ → PMF ℕ)
@@ -121,7 +110,8 @@ theorem succProbability_signedLowOrderGame_constWitness_ge (setup : ℕ → PMF 
     ((setup n N).toReal).toNNReal ≤
       Game.succProbability (signedLowOrderGame setup (fun _ _ => pure (u, e)) n) := by
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
-  rw [coe_toNNReal_pmf]
+  change ENNReal.ofReal (setup n N).toReal ≤ _
+  rw [ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
   simp only [signedLowOrderGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
     ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply]
   simpa [hw] using
@@ -418,7 +408,9 @@ theorem succProbability_pietrzakFSGame_zeroQueryMod15_ge (setup : ℕ → PMF �
   have hk : rounds n = k + 1 := by omega
   have hstep15 := wordFSVerify_zeroQueryMod15_ge (challengeBits n) k hw
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
-  rw [ENNReal.coe_mul, coe_toNNReal_pmf]
+  rw [ENNReal.coe_mul]
+  change _ * ENNReal.ofReal (setup n 15).toReal ≤ _
+  rw [ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
   simp only [pietrzakFSGame, pietrzakZeroQueryMod15Forger, ProbOracleComp.runWith_pure,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, PMF.bind_apply]
   let f : ℕ → ℝ≥0∞ := fun N => setup n N *

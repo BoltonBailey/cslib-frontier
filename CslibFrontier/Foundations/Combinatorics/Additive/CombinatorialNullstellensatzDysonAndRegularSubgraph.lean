@@ -362,11 +362,11 @@ theorem schauz_lason_grid_coeff {K : Type u} [Field K] [DecidableEq K] {n : ℕ}
         Finset.prod_div_distrib]
     rw [hfactor, MvPolynomial.coeff_monomial]
     by_cases hmd : m = d
-    · rw [ite_eq_left hmd]
+    · rw [ite_eq_left hmd.symm]
       symm
       refine Finset.prod_eq_one fun i _ => ?_
       rw [hmd, sum_pow_div_prod_erase (S i) (hcard i) le_rfl, ite_eq_left rfl]
-    · rw [ite_eq_right hmd]
+    · rw [ite_eq_right (Ne.symm hmd)]
       have hlt : ∃ i : Fin n, m i < d i := by
         by_contra hall
         push Not at hall
@@ -638,7 +638,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
         have hi : (∑ j : Fin n, Finsupp.single (τ j) 1) i = 1 := by
           rw [heq]
           rfl
-        rw [Finset.sum_apply'] at hi
+        rw [sum_apply] at hi
         by_contra hnone
         push Not at hnone
         have h0 : ∑ j : Fin n, (Finsupp.single (τ j) 1) i = 0 :=
@@ -647,7 +647,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
       exact ⟨Finite.injective_iff_surjective.mpr hsurj, hsurj⟩
     · intro hbij
       ext i
-      rw [Finset.sum_apply']
+      rw [sum_apply]
       obtain ⟨j₀, hj₀⟩ := hbij.right i
       rw [Finset.sum_eq_single j₀
         (fun j _ hj => Finsupp.single_eq_of_ne fun heq =>
@@ -657,7 +657,7 @@ private theorem coeff_prod_linear_eq_ite_bijective {R : Type u} [CommRing R] {n 
   by_cases hbij : Function.Bijective τ
   · simp only [hbij, hiff.mpr hbij, ↓reduceIte, mul_one]
   · have hne : (∑ j : Fin n, Finsupp.single (τ j) 1) ≠ d := fun h => hbij (hiff.mp h)
-    simp only [hbij, hne, ↓reduceIte, mul_zero]
+    simp only [hbij, hne.symm, ↓reduceIte, mul_zero]
 
 /-- Any expanded term of `∏_j (∑_i A_{j,i} X_i - b_j)` choosing the constant `-b_{j₀}` in at least
 one factor has total degree strictly less than `n`, hence zero `[∏ X_i]` coefficient. -/
@@ -1018,7 +1018,7 @@ private theorem dysonTargetExp_eq_update_add {n : ℕ} (a : Fin n → ℕ)
   let ak : Fin n → ℕ := Function.update a k (a k - 1)
   have hsum_ak : ∑ i : Fin n, ak i = (∑ i : Fin n, a i) - 1 := sum_update_pred a hk1
   ext j
-  rw [Finsupp.add_apply, Finset.sum_apply']
+  rw [add_apply, sum_apply]
   change (∑ i : Fin n, a i) - a j =
     ((∑ i : Fin n, ak i) - ak j) + ∑ i ∈ Finset.univ.erase k, (Finsupp.single i 1) j
   rw [hsum_ak]
@@ -1316,7 +1316,7 @@ private theorem coeff_prod_sub_prod_eq_zero {R : Type u} [CommRing R] {ι : Type
   induction s using Finset.induction_on with
   | empty =>
     intro m _
-    simp only [Finset.prod_empty, sub_self, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    simp only [Finset.prod_empty, sub_self, AddMonoidAlgebra.coeff_zero, zero_apply]
   | @insert a t hat ih =>
     intro m hm
     rw [Finset.prod_insert hat, Finset.prod_insert hat]
@@ -1324,7 +1324,7 @@ private theorem coeff_prod_sub_prod_eq_zero {R : Type u} [CommRing R] {ι : Type
     have hsplit : p a * (∏ x ∈ t, p x) - q a * (∏ x ∈ t, q x) =
         (p a - q a) * (∏ x ∈ t, p x) + q a * (∏ x ∈ t, p x - ∏ x ∈ t, q x) := by ring
     rw [hsplit]
-    simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    simp only [AddMonoidAlgebra.coeff_add, add_apply]
     have hPt : (∏ x ∈ t, p x).totalDegree ≤ ∑ x ∈ t, d x :=
       (MvPolynomial.totalDegree_finsetProd t p).trans
         (Finset.sum_le_sum fun x hx => hp x (Finset.mem_insert_of_mem hx))
@@ -1440,7 +1440,7 @@ theorem dyson_grid_nonvanishing {R : Type u} [CommRing R] [IsDomain R] {n : ℕ}
   have hsum_d : (dysonTargetExp a).degree = (n - 1) * ∑ i : Fin n, a i := degree_dysonTargetExp a
   have hcoeff_eq : P.coeff (dysonTargetExp a) = (dysonPoly R a).coeff (dysonTargetExp a) := by
     have h0 := houter_diff (dysonTargetExp a) (le_of_eq hsum_d.symm)
-    simp only [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero] at h0
+    simp only [AddMonoidAlgebra.coeff_sub, sub_apply, sub_eq_zero] at h0
     exact h0
   have hcoeff : P.coeff (dysonTargetExp a) ≠ 0 := by
     rw [hcoeff_eq, (dyson_constant_term_commRing R a).right.left]
@@ -1499,7 +1499,7 @@ private theorem normFormMatrix_det_eval_eq_zero_iff {F : Type u} {L : Type*} [Fi
     ext u v
     simp only [normFormMatrix, Matrix.map_apply, Matrix.of_apply, map_sum, map_mul,
       MvPolynomial.eval_C, MvPolynomial.eval_X, LinearMap.toMatrix_apply, LinearMap.mulLeft_apply,
-      Finset.sum_mul, smul_mul_assoc, map_smul, Finset.sum_apply', Finsupp.smul_apply, smul_eq_mul]
+      Finset.sum_mul, smul_mul_assoc, map_smul, sum_apply, smul_apply, smul_eq_mul]
     exact Finset.sum_congr rfl fun i _ => mul_comm _ _
   have hdet : MvPolynomial.eval x (normFormMatrix b).det =
       (LinearMap.toMatrix b b (LinearMap.mulLeft F (∑ i : Fin n, x i • b i))).det := by
@@ -1513,8 +1513,8 @@ private theorem normFormMatrix_det_eval_eq_zero_iff {F : Type u} {L : Type*} [Fi
       apply hxne
       ext i
       have hrepr := congrArg (fun z : L => b.repr z i) hy0
-      simp only [map_sum, map_smul, map_zero, Finset.sum_apply', Finsupp.smul_apply,
-        smul_eq_mul, Module.Basis.repr_self, Finsupp.zero_apply] at hrepr
+      simp only [map_sum, map_smul, map_zero, sum_apply, smul_apply,
+        smul_eq_mul, Module.Basis.repr_self, zero_apply] at hrepr
       rw [Finset.sum_eq_single i (fun j _ hj => by
         rw [Finsupp.single_eq_of_ne (Ne.symm hj), mul_zero])
         (fun h => absurd (Finset.mem_univ i) h), Finsupp.single_eq_same, mul_one] at hrepr

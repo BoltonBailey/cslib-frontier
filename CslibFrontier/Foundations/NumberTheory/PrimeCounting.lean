@@ -118,7 +118,7 @@ theorem lcmUpto_add_dvd {m n : ℕ} (h : n ≤ m) :
     intro p hp
     rw [Nat.factorization_lcmUpto (m + n) hp,
       Nat.factorization_mul (Nat.lcmUpto_ne_zero m) hpos.ne',
-      Finsupp.coe_add, Pi.add_apply, Nat.factorization_lcmUpto m hp]
+      FunLike.coe_add, Pi.add_apply, Nat.factorization_lcmUpto m hp]
     set L := p.log (m + n)
     by_cases hL : L ≤ p.log m
     · omega

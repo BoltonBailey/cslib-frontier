@@ -75,7 +75,7 @@ private lemma prodPoly_ne_zero : prodPoly ≠ 0 := by
     unfold prodPoly
     rw [coeff_bivHomog]
     simp
-  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hc
+  simp only [AddMonoidAlgebra.coeff_zero, zero_apply] at hc
   linarith
 
 /-- Witness for `isLorentzian_iff_isStronglyLogConcave` and `concaveOn_log_and_hessian` on a

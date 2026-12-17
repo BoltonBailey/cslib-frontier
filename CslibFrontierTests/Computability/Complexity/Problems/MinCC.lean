@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Complexity.Problems.MinCC.EdgeGadget
 import CslibFrontier.Computability.Complexity.Problems.MinCC.NP
 import CslibFrontier.Computability.Complexity.Problems.MinCC.Reduction
 import CslibFrontier.Init
+import Mathlib.Tactic.FinCases
 
 /-!
 # MinCC Edge Gadget, NP Membership, and Reduction Concrete Tests

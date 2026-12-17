@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer.Copy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
+import Mathlib.Tactic.FinCases
 
 /-!
 # Local input registers for the universal transition lookup

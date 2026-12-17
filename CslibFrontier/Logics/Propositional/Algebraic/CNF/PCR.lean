@@ -156,7 +156,7 @@ theorem card_support_complementAxiom_le (v : V) :
   by_contra hnot
   simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hnot
   exact mem_support_iff.1 hm (by
-    simp [complementAxiom, coeff_X, coeff_one, Ne.symm hnot.1, Ne.symm hnot.2.1, Ne.symm hnot.2.2])
+    simp [complementAxiom, coeff_X, coeff_one, hnot.1, hnot.2.1, hnot.2.2])
 
 /-- A complementarity equation has degree at most one. -/
 theorem totalDegree_complementAxiom_le (v : V) :

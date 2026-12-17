@@ -667,7 +667,7 @@ private theorem exists_distinct_max_basis {a : ℕ} {Jx : Finset (Fin a)} :
         (LinearEquiv.ofInjective (U.subtype.comp (LinearMap.ker ev).subtype)
           (U.injective_subtype.comp (LinearMap.ker ev).injective_subtype))
       have hrange : LinearMap.range (U.subtype.comp (LinearMap.ker ev).subtype) = U' := by
-        ext v; simp [U', LinearMap.mem_range, Submodule.mem_map]
+        ext v; simp [U', Submodule.mem_map]
       rw [hrange] at h1
       exact h1.symm.trans hker_dim
     obtain ⟨w', piv', hw'U', hpiv'_inj, hw'_one, hw'_zero⟩ := ih U' hU'_dim

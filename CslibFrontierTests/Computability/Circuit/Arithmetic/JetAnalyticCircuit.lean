@@ -237,14 +237,14 @@ theorem ratCircuit_evalJet_deg1_and_mono :
           (by rw [totalDegree_X])))
     have hhigh : truncateTotalDegree 1 (X 0 * X 1 : MvPolynomial (Fin 2) ℚ) = 0 := by
       ext m
-      rw [coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      rw [coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, zero_apply]
       split_ifs with hm
       · rw [show (X 0 * X 1 : MvPolynomial (Fin 2) ℚ) =
             monomial (Finsupp.single 0 1 + Finsupp.single 1 1) 1 by simp [X], coeff_monomial]
         refine ite_eq_right fun h => ?_
         have hdeg : (Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 1).degree = 2 := by
           rw [map_add, Finsupp.degree_single, Finsupp.degree_single]
-        rw [h] at hdeg
+        rw [← h] at hdeg
         omega
       · rfl
     rw [hlow, hhigh, add_zero]
@@ -367,14 +367,14 @@ theorem ofSPCircuit_sample_witness :
     rw [hadd]
     have hhigh : truncateTotalDegree 1 (X 0 * X 1 : MvPolynomial (Fin 2) ℚ) = 0 := by
       ext m
-      rw [coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      rw [coeff_truncateTotalDegree, AddMonoidAlgebra.coeff_zero, zero_apply]
       split_ifs with hm
       · rw [show (X 0 * X 1 : MvPolynomial (Fin 2) ℚ) =
             monomial (Finsupp.single 0 1 + Finsupp.single 1 1) 1 by simp [X], coeff_monomial]
         refine ite_eq_right fun h => ?_
         have hdeg : (Finsupp.single (0 : Fin 2) 1 + Finsupp.single 1 1).degree = 2 := by
           rw [map_add, Finsupp.degree_single, Finsupp.degree_single]
-        rw [h] at hdeg
+        rw [← h] at hdeg
         omega
       · rfl
     rw [hhigh, zero_add]
@@ -701,7 +701,7 @@ example :
   refine ⟨h, by simpa [c] using hsz, ?_, ?_, ?_, ?_⟩
   · change h.polynomial (finProdFinEquiv (0, 0)) = 1
     rw [hh' 0 0, hc0]
-    simp [homogeneousComponent_zero, coeff_X]
+    simp [homogeneousComponent_zero, coeff_X, (Finsupp.single_ne_zero.mpr one_ne_zero).symm]
   · change h.polynomial (finProdFinEquiv (0, 1)) = X 0
     rw [hh' 0 1, hc0, Fin.val_one, map_add, homogeneousComponent_of_mem (isHomogeneous_X ℚ 0),
       homogeneousComponent_eq_zero 1 1 (by simp)]

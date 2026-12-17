@@ -368,7 +368,7 @@ theorem multilinearMomentMap_mul_X_sq_sub_X (mom : Finset σ → R) (q : MvPolyn
       map_sub, multilinearMomentMap_monomial, multilinearMomentMap_monomial]
     have hsupp : (α + Finsupp.single v 2).support = (α + Finsupp.single v 1).support := by
       ext u
-      simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply, ne_eq]
+      simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply, ne_eq]
       by_cases huv : u = v
       · subst huv
         simp
@@ -1733,7 +1733,7 @@ private theorem phpDmrMap_junta_mul_hole_nonneg [LinearOrder R] [IsStrictOrdered
       simp [hne_pair.symm] at this
     rw [AddMonoidAlgebra.coeff_sub_apply, AddMonoidAlgebra.coeff_sub_apply,
       MvPolynomial.coeff_one, MvPolynomial.coeff_X, MvPolynomial.coeff_X]
-    simp [h0.symm, hne_single]
+    simp [h0, hne_single.symm]
   have hPn : #P ≤ n := by
     have hP_card : #P ≤ #P₀ + 2 :=
       (card_insert_le _ _).trans (Nat.add_le_add_right (card_insert_le _ _) 1)

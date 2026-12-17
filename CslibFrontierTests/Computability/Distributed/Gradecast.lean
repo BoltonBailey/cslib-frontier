@@ -427,7 +427,7 @@ example (ocAdv : ℕ → (Fin 4 → BAState) → OCAdversary (Fin 4) (ZMod 5) 1 
     rw [ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num))]
     norm_num
   have hsq : (3 / 4 : ENNReal) ^ 2 ≤ 3 / 4 := by
-    simpa [pow_one] using pow_le_pow_right_of_le_one' h34.le (by decide : 1 ≤ 2)
+    simpa [pow_one] using pow_le_pow_right_of_le_one h34.le (by decide : 1 ≤ 2)
   exact lt_of_le_of_lt hsq h34
 
 -- Concrete `n = 4, t = 1` witness exercising `ocCoinStrat_apply`, `baRun_zero`, `baRun_succ`, and

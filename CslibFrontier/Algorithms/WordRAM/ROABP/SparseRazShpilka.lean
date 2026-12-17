@@ -198,7 +198,7 @@ theorem toRatMvPolynomial_eq_zero_iff_forall_prime_le (inst : IntSparseROABP)
       by_contra h
       push Not at h
       exact hne (MvPolynomial.ext _ _ fun m => by
-        simpa [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] using h m)
+        simpa [AddMonoidAlgebra.coeff_zero, zero_apply] using h m)
     obtain ⟨m, hm⟩ := hex
     set a := (inst.toIntMvPolynomial.coeff m).natAbs
     have ha_pos : 0 < a := Int.natAbs_pos.mpr hm

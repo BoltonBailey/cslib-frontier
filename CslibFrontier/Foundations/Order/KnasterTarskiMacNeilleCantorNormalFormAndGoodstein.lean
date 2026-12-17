@@ -16,6 +16,7 @@ import Batteries.Linter.Simp
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Group.Nat.Defs
 import Mathlib.Data.Set.Lattice.Indexed
+import Mathlib.Order.Iterate
 
 /-!
 # Banach–CBS, MacNeille Completion, Cantor Normal Form, and Goodstein Termination

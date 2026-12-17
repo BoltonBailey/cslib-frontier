@@ -147,7 +147,7 @@ private noncomputable def basisVecEquiv {F E : Type*} [Field F] [Field E] [Algeb
       (∑ u : Fin m, v (finProdFinEquiv (u, (finProdFinEquiv.symm p).2)) • ω u) = v p
     rw [map_sum]
     simp only [LinearMap.map_smul, Module.Basis.coord_apply, ω.repr_self, Finsupp.single_apply,
-      smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+      smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
       Prod.mk.eta, Equiv.apply_symm_apply]
   right_inv v := funext fun i => by
     simp only [Equiv.symm_apply_apply]

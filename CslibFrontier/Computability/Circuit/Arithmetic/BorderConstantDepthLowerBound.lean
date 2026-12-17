@@ -310,7 +310,7 @@ theorem IsSemSetMultilinear.isSetMultilinear_univ_of_approximates_imm
     have himm0 : imm K n d = 0 := by
       ext m
       have hm := happrox0 m 0 le_rfl
-      simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, HahnSeries.coeff_zero,
+      simp only [AddMonoidAlgebra.coeff_zero, zero_apply, HahnSeries.coeff_zero,
         ↓reduceIte] at hm
       exact hm.symm
     have hev : eval (fun (_, a, b) => if a = b then (1 : K) else 0) (imm K n d) = 1 := by

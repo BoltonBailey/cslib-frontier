@@ -71,7 +71,7 @@ private theorem l2_opNorm_exp_le (W : Matrix ι ι ℂ) :
     ‖NormedSpace.exp W‖ ≤ Real.exp ‖W‖ := by
   have hpow (n : ℕ) : ‖W ^ n‖ ≤ ‖W‖ ^ n := by
     rcases n.eq_zero_or_pos with rfl | hn
-    · simpa using IsStarProjection.norm_le (1 : Matrix ι ι ℂ) (.one _)
+    · simpa using (IsStarProjection.one (R := Matrix ι ι ℂ)).norm_le
     · exact norm_pow_le' W hn
   have hsumm := NormedSpace.norm_expSeries_summable' (𝕂 := ℂ) W
   rw [NormedSpace.exp_eq_tsum ℂ, Real.exp_eq_exp_ℝ, NormedSpace.exp_eq_tsum ℝ]
@@ -141,7 +141,7 @@ private theorem l2_opNorm_exp_mul_exp_sub_exp_add_le {Am Bm : Matrix ι ι ℂ} 
     have hZ : NormedSpace.exp (Am + Bm) = 1 + (Am + Bm) + RZ := by simp [RZ]
     rw [hX, hY, hZ]
     noncomm_ring
-  have h1_le : ‖(1 : Matrix ι ι ℂ)‖ ≤ 1 := IsStarProjection.norm_le (1 : Matrix ι ι ℂ) (.one _)
+  have h1_le : ‖(1 : Matrix ι ι ℂ)‖ ≤ 1 := (IsStarProjection.one (R := Matrix ι ι ℂ)).norm_le
   have h1Am : ‖(1 : Matrix ι ι ℂ) + Am‖ ≤ 2 * M :=
     (norm_add_le _ _).trans
       ((add_le_add (h1_le.trans hM) (hAm.trans hMm)).trans_eq (two_mul M).symm)

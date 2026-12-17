@@ -58,7 +58,7 @@ theorem exists_marked_fiber_slice_of_ideal {h : ℕ} (z : Fin h → R) (o : O �
   have hnp := Ideal.nonempty_geometric_fiber (k := k) (K := K) H hH
   let pts := {g : R →ₐ[k] K | (∀ i, g (o i) = algebraMap k K (c i)) ∧
     ∀ i, g (∑ j, w i j • z j) = 0}
-  have hpts : f '' {g | H ≤ RingHom.ker g} = pts := by
+  have hpts : f '' {g | H ≤ RingHom.ker g.toRingHom} = pts := by
     ext g
     constructor
     · rintro ⟨b, hb, rfl⟩
@@ -72,8 +72,8 @@ theorem exists_marked_fiber_slice_of_ideal {h : ℕ} (z : Fin h → R) (o : O �
       · intro i
         exact hb (Ideal.subset_span (Set.mem_range_self i))
     · rintro ⟨ho, hz⟩
-      have hJ : J ≤ RingHom.ker g := by
-        apply hJI.trans ((RingHom.ker_isPrime g).radical_le_iff.mpr ?_)
+      have hJ : J ≤ RingHom.ker g.toRingHom := by
+        apply hJI.trans ((RingHom.ker_isPrime g.toRingHom).radical_le_iff.mpr ?_)
         apply Ideal.span_le.mpr
         rintro _ ⟨i, rfl⟩
         change g (o i - algebraMap k R (c i)) = 0

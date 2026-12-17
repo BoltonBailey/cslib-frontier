@@ -166,7 +166,7 @@ theorem totalDegree_coeff_relativeCriticalLower_le (hell : 1 ≤ ell)
     ((criticalLower ell (fun _ => 0) (X none) (relativeSource F) i).coeff s).totalDegree ≤
       F.totalDegree + 1 := by
   rw [criticalLower, zero_pow (by omega : ell ≠ 0), C_0, zero_sub, AddMonoidAlgebra.coeff_neg,
-    Finsupp.neg_apply, coeff_C_mul, coeff_pderiv, ← Nat.cast_succ, ← C_eq_natCast]
+    neg_apply, coeff_C_mul, coeff_pderiv, ← Nat.cast_succ, ← C_eq_natCast]
   total_degree [totalDegree_coeff_relativeSource_le]
 
 /-- Each coefficient of the zero-centered relative deformed objective has parameter degree
@@ -181,7 +181,7 @@ theorem totalDegree_coeff_relativeDeformedPolynomial_le (ell : ℕ)
       potentialPolynomial ell (fun _ : Fin n => (0 : MvPolynomial (Option κ) ℤ)) =
         (potentialPolynomial ell (fun _ : Fin n => (0 : ℤ))).map C := by
     simpa only [map_zero] using (potentialPolynomial_map C ell (fun _ : Fin n => (0 : ℤ))).symm
-  simp only [deformedPolynomial, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+  simp only [deformedPolynomial, AddMonoidAlgebra.coeff_add, add_apply,
     hpotential, coeff_map, coeff_C_mul, ← C_eq_natCast]
   total_degree [totalDegree_coeff_relativeSource_le]
 

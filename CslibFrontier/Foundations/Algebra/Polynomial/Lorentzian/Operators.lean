@@ -136,58 +136,56 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
         (μ + Finsupp.single c (1 : ℕ)) - Finsupp.single a (1 : ℕ) + Finsupp.single b (1 : ℕ) := by
       intro μ a b c hμa
       ext m
-      simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+      simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
         Finsupp.single_apply]
       by_cases hma : m = a
       · subst hma
         simp only [↓reduceIte]
         omega
-      · have ham : ¬ a = m := Ne.symm hma
-        simp only [ham, ↓reduceIte, Nat.sub_zero]
+      · simp only [hma, ↓reduceIte, Nat.sub_zero]
         omega
     by_cases hik₂ : i = k₂
     · rcases hik₂ with rfl
       by_cases hlt : β i + 1 < α' i
       · have hi' : β' i < α' i := by
-          simp only [β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+          simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
           omega
         obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' i hi'
         have hji : j ≠ i := fun h => by
           subst h
           omega
         have hj : α j < β j := by
-          simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-            Ne.symm hji, ↓reduceIte, add_zero] at hj'
+          simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+            hji, ↓reduceIte, add_zero] at hj'
           omega
         refine ⟨j, hj, (hmem _).mpr ⟨k₁, ?_⟩⟩
         rw [hadd_comm_sub α i j k₁ (by omega)]
         exact hstep
       · have hαi_eq : α i = β i + 1 := by
-          simp only [α', Finsupp.coe_add, Pi.add_apply] at hlt
+          simp only [α', FunLike.coe_add, Pi.add_apply] at hlt
           omega
         have hk₁i : k₁ ≠ i := by
           intro h
           subst h
-          simp only [α', Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hlt
+          simp only [α', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hlt
           omega
         by_cases hk₁_lt : α k₁ < β k₁
         · refine ⟨k₁, hk₁_lt, (hmem _).mpr ⟨i, ?_⟩⟩
           have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single k₁ (1 : ℕ) +
               Finsupp.single i (1 : ℕ) = α' := by
             ext m
-            simp only [α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+            simp only [α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
               Finsupp.single_apply]
             by_cases hmi : m = i
             · rcases hmi with rfl
               simp only [↓reduceIte]
               omega
-            · have him : ¬ i = m := Ne.symm hmi
-              simp only [him, ↓reduceIte, Nat.sub_zero, add_zero]
+            · simp only [hmi, ↓reduceIte, Nat.sub_zero, add_zero]
           rw [hrew]
           exact hα'
         · have hk₁' : β' k₁ < α' k₁ := by
-            simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-              ↓reduceIte, Ne.symm hk₁i, add_zero]
+            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+              ↓reduceIte, hk₁i, add_zero]
             omega
           obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' k₁ hk₁'
           have hjk₁ : j ≠ k₁ := fun h => by
@@ -196,28 +194,28 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
           have hji : j ≠ i := by
             intro h
             subst h
-            simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-              ↓reduceIte, hk₁i, add_zero] at hj'
+            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+              ↓reduceIte, Ne.symm hk₁i, add_zero] at hj'
             omega
           have hj : α j < β j := by
-            simp only [α', β', Finsupp.add_apply, Finsupp.single_apply, Ne.symm hjk₁, Ne.symm hji,
+            simp only [α', β', add_apply, Finsupp.single_apply, hjk₁, hji,
               ↓reduceIte, add_zero] at hj'
             omega
           refine ⟨j, hj, (hmem _).mpr ⟨i, ?_⟩⟩
           convert hstep using 1
           ext m
-          simp only [α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+          simp only [α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
             Finsupp.single_apply]
           split_ifs <;> subst_vars <;> omega
     · have hi' : β' i < α' i := by
-        simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-          Ne.symm hik₂, ↓reduceIte, add_zero]
+        simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+          hik₂, ↓reduceIte, add_zero]
         omega
       obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport α' hα' β' hβ' i hi'
       by_cases hjk₂ : j ≠ k₂
       · have hj : α j < β j := by
-          simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-            Ne.symm hjk₂, ↓reduceIte, add_zero] at hj'
+          simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+            hjk₂, ↓reduceIte, add_zero] at hj'
           omega
         refine ⟨j, hj, (hmem _).mpr ⟨k₁, ?_⟩⟩
         rw [hadd_comm_sub α i j k₁ (by omega)]
@@ -229,42 +227,41 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
           rw [hadd_comm_sub α i j k₁ (by omega)]
           exact hstep
         · have hαk₂_eq : α j = β j := by
-            simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
+            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
             omega
           have hk₁k₂ : k₁ ≠ j := by
             intro h
             subst h
-            simp only [α', β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
+            simp only [α', β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj'
             omega
           set γ := α' - Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)
           by_cases hk₁i : k₁ = i
           · rcases hk₁i with rfl
             have hγ_eq : γ = α + Finsupp.single j (1 : ℕ) := by
               ext m
-              simp only [γ, α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+              simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
                 Finsupp.single_apply]
               by_cases hmi : m = k₁
               · rcases hmi with rfl
                 simp only [↓reduceIte]
                 omega
-              · have him : ¬ k₁ = m := Ne.symm hmi
-                simp only [him, ↓reduceIte, add_zero, Nat.sub_zero]
+              · simp only [hmi, ↓reduceIte, add_zero, Nat.sub_zero]
             have hiγ : β' k₁ < γ k₁ := by
               rw [hγ_eq]
-              simp only [β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-                Ne.symm hik₂, ↓reduceIte, add_zero]
+              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+                hik₂, ↓reduceIte, add_zero]
               omega
             obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hiγ
             have hj₂k₂ : j₂ ≠ j := by
               intro h
               subst h
               rw [hγ_eq] at hj₂'
-              simp only [β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj₂'
+              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same] at hj₂'
               omega
             have hj₂ : α j₂ < β j₂ := by
               rw [hγ_eq] at hj₂'
-              simp only [β', Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply,
-                Ne.symm hj₂k₂, ↓reduceIte, add_zero] at hj₂'
+              simp only [β', FunLike.coe_add, Pi.add_apply, Finsupp.single_apply,
+                hj₂k₂, ↓reduceIte, add_zero] at hj₂'
               exact hj₂'
             refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
             rw [hadd_comm_sub α k₁ j₂ j (by omega), ← hγ_eq]
@@ -275,32 +272,28 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
                   Finsupp.single j (1 : ℕ) = γ := by
                 rw [hadd_comm_sub α i k₁ j (by omega)]
                 ext m
-                simp only [γ, α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+                simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
                   Finsupp.single_apply]
                 by_cases hmi : m = i
                 · rcases hmi with rfl
-                  have hji : ¬ j = m := Ne.symm hik₂
-                  simp only [↓reduceIte, hk₁i, hji]
-                · have him : ¬ i = m := Ne.symm hmi
-                  simp only [him, ↓reduceIte, Nat.sub_zero]
+                  simp only [↓reduceIte, Ne.symm hk₁i, hik₂]
+                · simp only [hmi, ↓reduceIte, Nat.sub_zero]
                   omega
               rw [hrew]
               exact hstep
             · have hk₁γ : β' k₁ < γ k₁ := by
-                have hjk₁ : ¬ j = k₁ := Ne.symm hk₁k₂
-                have hik₁ : ¬ i = k₁ := Ne.symm hk₁i
-                simp only [γ, α', β', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply,
+                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
                   Pi.sub_apply, Finsupp.single_apply]
-                simp only [↓reduceIte, hjk₁, hik₁, Nat.sub_zero, add_zero]
+                simp only [↓reduceIte, hk₁k₂, hk₁i, Nat.sub_zero, add_zero]
                 omega
               obtain ⟨j₂, hj₂', hstep2⟩ := hP.mConvexSupport γ hstep β' hβ' k₁ hk₁γ
               have hj₂k₂ : j₂ ≠ j := by
                 intro h
                 subst h
                 have hij : ¬ i = j₂ := hik₂
-                simp only [γ, α', β', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply,
+                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
                   Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [↓reduceIte, hk₁k₂, hij, Nat.sub_zero, add_zero] at hj₂'
+                simp only [↓reduceIte, Ne.symm hk₁k₂, Ne.symm hij, Nat.sub_zero, add_zero] at hj₂'
                 omega
               have hj₂k₁ : j₂ ≠ k₁ := fun h => by
                 subst h
@@ -309,24 +302,21 @@ private lemma dirDeriv_isLorentzian_of_posOrthant
                 intro h
                 subst h
                 have hji : ¬ j = j₂ := Ne.symm hik₂
-                simp only [γ, α', β', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply,
+                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
                   Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [↓reduceIte, hk₁i, hji, add_zero] at hj₂'
+                simp only [↓reduceIte, Ne.symm hk₁i, Ne.symm hji, add_zero] at hj₂'
                 omega
               have hj₂ : α j₂ < β j₂ := by
-                have hk₁j₂ : ¬ k₁ = j₂ := Ne.symm hj₂k₁
-                have hjj₂ : ¬ j = j₂ := Ne.symm hj₂k₂
-                have hij₂ : ¬ i = j₂ := Ne.symm hj₂i
-                simp only [γ, α', β', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply,
+                simp only [γ, α', β', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply,
                   Pi.sub_apply, Finsupp.single_apply] at hj₂'
-                simp only [hk₁j₂, hjj₂, hij₂, ↓reduceIte, Nat.sub_zero, add_zero] at hj₂'
+                simp only [hj₂k₁, hj₂k₂, hj₂i, ↓reduceIte, Nat.sub_zero, add_zero] at hj₂'
                 exact hj₂'
               refine ⟨j₂, hj₂, (hmem _).mpr ⟨j, ?_⟩⟩
               have hrew : α - Finsupp.single i (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) +
                   Finsupp.single j (1 : ℕ) =
                   γ - Finsupp.single k₁ (1 : ℕ) + Finsupp.single j₂ (1 : ℕ) := by
                 ext m
-                simp only [γ, α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+                simp only [γ, α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
                   Finsupp.single_apply]
                 split_ifs <;> subst_vars <;> omega
               rw [hrew]
@@ -514,7 +504,7 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
         ext α
         have hsum0 : ∑ j : τ, α j = 0 := Finset.sum_eq_zero fun j _ => (hτ.false j).elim
         rw [isHomogeneous_coeff_eq_zero (isHomogeneous_linearSubst A hP.isHomogeneous) (by omega)]
-        simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+        simp only [AddMonoidAlgebra.coeff_zero, zero_apply]
       rw [h0]
       exact IsLorentzian.zero (d + 1)
   · rw [not_isEmpty_iff] at hτ
@@ -529,10 +519,10 @@ private lemma linearSubst_isLorentzian_of_pos [Fintype σ] [Fintype τ]
           iterPDeriv γ (linearSubst A P) = linearSubst A Q := by
       refine finsupp_induction_single_one ?_ ?_
       · refine ⟨P, fun _ => by
-          simpa only [Finsupp.coe_zero, Pi.zero_apply, Finset.sum_const_zero, Nat.sub_zero]
+          simpa only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero, Nat.sub_zero]
             using hP,
           fun h => by
-            simp only [Finsupp.coe_zero, Pi.zero_apply, Finset.sum_const_zero] at h
+            simp only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero] at h
             omega,
           by rw [iterPDeriv_zero]⟩
       · intro γ j ih
@@ -721,10 +711,10 @@ theorem IsLorentzian.mul [Fintype σ]
         ?_ ?_ α
       · have hL : (0 : σ ⊕ σ →₀ ℕ).comapDomain Sum.inl Sum.inl_injective.injOn = 0 := by
           ext i
-          simp only [Finsupp.comapDomain_apply, Finsupp.coe_zero, Pi.zero_apply]
+          simp only [Finsupp.comapDomain_apply, FunLike.coe_zero, Pi.zero_apply]
         have hR : (0 : σ ⊕ σ →₀ ℕ).comapDomain Sum.inr Sum.inr_injective.injOn = 0 := by
           ext i
-          simp only [Finsupp.comapDomain_apply, Finsupp.coe_zero, Pi.zero_apply]
+          simp only [Finsupp.comapDomain_apply, FunLike.coe_zero, Pi.zero_apply]
         rw [hL, hR, iterPDeriv_zero, iterPDeriv_zero, iterPDeriv_zero]
       · intro β s ih
         rw [iterPDeriv_add_single, ih]
@@ -734,7 +724,7 @@ theorem IsLorentzian.mul [Fintype σ]
               Sum.inl_injective.injOn =
               β.comapDomain Sum.inl Sum.inl_injective.injOn + Finsupp.single i (1 : ℕ) := by
             ext j
-            simp only [Finsupp.comapDomain_apply, Finsupp.coe_add, Pi.add_apply,
+            simp only [Finsupp.comapDomain_apply, FunLike.coe_add, Pi.add_apply,
               Finsupp.single_apply, Sum.inl.injEq]
           have hcR : (β + Finsupp.single (Sum.inl i) (1 : ℕ)).comapDomain Sum.inr
               Sum.inr_injective.injOn =
@@ -754,7 +744,7 @@ theorem IsLorentzian.mul [Fintype σ]
               Sum.inr_injective.injOn =
               β.comapDomain Sum.inr Sum.inr_injective.injOn + Finsupp.single i (1 : ℕ) := by
             ext j
-            simp only [Finsupp.comapDomain_apply, Finsupp.coe_add, Pi.add_apply,
+            simp only [Finsupp.comapDomain_apply, FunLike.coe_add, Pi.add_apply,
               Finsupp.single_apply, Sum.inr.injEq]
           rw [hcL, hcR, iterPDeriv_add_single, MvPolynomial.pderiv_mul,
             MvPolynomial.pderiv_rename_of_ne (fun _ => Sum.inl_ne_inr),

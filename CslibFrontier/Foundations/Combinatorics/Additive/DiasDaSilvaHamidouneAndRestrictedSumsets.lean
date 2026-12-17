@@ -265,7 +265,7 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     · simp
     · exact coeff_eq_zero_of_totalDegree_lt_sum hlt
   have hP_coeff : P.coeff t ≠ 0 := by
-    rw [hP_split, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hrem_coeff, add_zero]
+    rw [hP_split, AddMonoidAlgebra.coeff_add, add_apply, hrem_coeff, add_zero]
     exact hcoeff
   have ht_deg : t.degree = ∑ i : Fin k, ((A i).card - 1) := by
     change t.sum (fun _ e => e) = _
@@ -423,7 +423,7 @@ private theorem factorial_mul_coeff_weighted_sum_pow_mul_vandermonde_general
   rw [vandermondeMvPoly_eq_sum_perm, Finset.mul_sum, MvPolynomial.coeff_sum, Finset.mul_sum,
     ← Matrix.det_transpose, Matrix.det_apply, Finset.mul_sum]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  rw [mul_smul_comm, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, zsmul_eq_mul,
+  rw [mul_smul_comm, AddMonoidAlgebra.coeff_smul, smul_apply, zsmul_eq_mul,
     Units.smul_def, zsmul_eq_mul]
   have hswap : (∏ i : Fin k, ((d i).factorial : R)) *
       ((Equiv.Perm.sign σ : R) *
@@ -699,14 +699,14 @@ private theorem coeff_id_vandermondeMvPoly (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).coeff (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val) = 1 := by
   rw [vandermondeMvPoly_eq_sum_perm, MvPolynomial.coeff_sum]
   rw [Finset.sum_eq_single (1 : Equiv.Perm (Fin k))]
-  · rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, map_one, Units.val_one, one_zsmul,
+  · rw [AddMonoidAlgebra.coeff_smul, smul_apply, map_one, Units.val_one, one_zsmul,
       MvPolynomial.coeff_prod_X_pow]
     have heq : Finsupp.equivFunOnFinite.symm (fun i : Fin k => i.val) =
         Finsupp.indicator Finset.univ (fun i _ => ((1 : Equiv.Perm (Fin k)) i).val) := by
       ext i; simp
     exact ite_eq_left heq
   · intro σ _ hne
-    rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, MvPolynomial.coeff_prod_X_pow]
+    rw [AddMonoidAlgebra.coeff_smul, smul_apply, MvPolynomial.coeff_prod_X_pow]
     have hneq : Finsupp.equivFunOnFinite.symm (fun i : Fin k => i.val) ≠
         Finsupp.indicator Finset.univ (fun i _ => (σ i).val) := by
       intro heq
@@ -1463,7 +1463,7 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
       MvPolynomial.X (1 : Fin 2) - MvPolynomial.X (0 : Fin 2) := by
     have h1 : Finset.Ioi (1 : Fin 2) = ∅ := by decide
     simp [vandermondeMvPoly, Fin.prod_univ_two, h1]
-  rw [hvand2, mul_sub, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply]
+  rw [hvand2, mul_sub, AddMonoidAlgebra.coeff_sub, sub_apply]
   have hL : (∑ i : Fin 2, MvPolynomial.C (![α, β] i) * MvPolynomial.X i) =
       MvPolynomial.C α * MvPolynomial.X (0 : Fin 2) +
         MvPolynomial.C β * MvPolynomial.X (1 : Fin 2) := by
@@ -1614,7 +1614,7 @@ theorem dyson_vandermonde_sq_coeff (k : ℕ) :
             if Finsupp.equivFunOnFinite.symm (fun _ : Fin k => k - 1) =
                 Finsupp.indicator Finset.univ (fun i _ => (σ i).val + (τ i).val) then 1 else 0 := by
       intro τ
-      rw [smul_mul_smul_comm, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, zsmul_eq_mul]
+      rw [smul_mul_smul_comm, AddMonoidAlgebra.coeff_smul, smul_apply, zsmul_eq_mul]
       have hprod :
           (∏ i : Fin k, (MvPolynomial.X i : MvPolynomial (Fin k) ℤ) ^ (σ i).val) *
             (∏ i : Fin k, (MvPolynomial.X i : MvPolynomial (Fin k) ℤ) ^ (τ i).val) =
@@ -1727,7 +1727,7 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
       rw [hcm] at hmap
       simpa using hmap
     have hP_coeff : P.coeff t ≠ 0 := by
-      rw [hP_split, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hrem_coeff, add_zero,
+      rw [hP_split, AddMonoidAlgebra.coeff_add, add_apply, hrem_coeff, add_zero,
         hP₁_sq_coeff]
       exact mul_ne_zero (pow_ne_zero _ (by norm_num)) hk
     have hP_deg_le : P.totalDegree ≤ t.degree := by

@@ -85,7 +85,7 @@ private theorem full_sum_of_unit {ι : Type*} (S : Finset ι) (g : ι → (Fin N
     (hg : ∀ i ∈ S, Synthesis (fullInterpretation (k := 2)) s {g i} 1) :
     Synthesis (fullInterpretation (k := 2)) s {fun x => ∑ i ∈ S, g i x} (2 * #S + 1) := by
   refine ((biUnion (I := fullInterpretation (k := 2)) (s := s) S (fun i => {g i}) (fun _ => 1)
-    hg).trans (full_sum (s := s ∪ ⋃ i ∈ S, {g i}) S g fun i hi =>
+    hg).trans (full_finset_sum (s := s ∪ ⋃ i ∈ S, {g i}) S g fun i hi =>
       Set.mem_union_right _ (Set.mem_biUnion hi rfl))).mono Set.Subset.rfl Set.Subset.rfl ?_
   simp only [sum_const, smul_eq_mul, mul_one]
   omega

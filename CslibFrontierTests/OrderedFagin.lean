@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Fagin.Ordered
 import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 import CslibFrontier.Foundations.Relation.Transport
 import Mathlib.ModelTheory.Graph
+import Mathlib.Tactic.FinCases
 
 /-! # Ordered Fagin ESO verifier and reachability (`NL`-completeness) tests -/
 

@@ -281,9 +281,9 @@ theorem closeTo_sampleJacobiSign (d : ModulusDesc) (m : Bool) (n : ℕ) :
       ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by
     calc
       _ ≤ ((7 / 8 : ℝ≥0) : ℝ≥0∞) ^ (6 * (n + 1)) :=
-          pow_le_pow_left' (rejectProb_jacobiRejectionSpec_le d m) _
+          pow_le_pow_left (rejectProb_jacobiRejectionSpec_le d m) _
       _ = (((7 / 8 : ℝ≥0) : ℝ≥0∞) ^ 6) ^ (n + 1) := pow_mul _ 6 (n + 1)
-      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left' hsix (n + 1)
+      _ ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞) ^ (n + 1) := pow_le_pow_left hsix (n + 1)
       _ = ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) := by rw [← ENNReal.coe_pow, one_div_pow]
   rw [sampleJacobiSign, ProbComp.eval_sampleBlockCapped]
   exact ((natPredRejectionSpec (encNat (d.p * d.q)).length

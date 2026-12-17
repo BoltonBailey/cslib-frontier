@@ -139,7 +139,7 @@ private theorem steeringBob_effect (y b : Bool) :
     POVM.basis_effect]
   cases y <;> cases b <;> simp [funext_iff]
 
-open scoped Kronecker MatrixOrder
+open scoped Kronecker MatrixOrder ComplexOrder
 
 private theorem restrict_effect (M : POVM (Fin 1 → Bool) Bool) (b : Bool) :
     (@POVM.map _ _ _ _ _ _ _

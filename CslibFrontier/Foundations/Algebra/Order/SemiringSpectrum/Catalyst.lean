@@ -207,8 +207,8 @@ theorem exists_catalyst_of_stateSet_eq_empty [IsOrderedAddMonoid S] (T : S) (k :
   -- The cleared combination of the rows cancels every coordinate and has negative constant.
   have hcoef : ∑ a : rows, c a • a.val.coef T k = 0 := by
     ext v
-    simp only [Finsupp.coe_finsetSum, Finset.sum_apply, Finsupp.smul_apply, nsmul_eq_mul,
-      Finsupp.coe_zero, Pi.zero_apply]
+    simp only [FunLike.coe_sum, Finset.sum_apply, smul_apply, nsmul_eq_mul,
+      FunLike.coe_zero, Pi.zero_apply]
     by_cases hv : v ∈ U
     · have h := congrFun hyA ⟨v, hv⟩
       simp only [vecMul, dotProduct, A, Pi.zero_apply] at h

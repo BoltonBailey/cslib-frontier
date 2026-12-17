@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 public import Mathlib.Tactic.FunProp
 
+import Mathlib.Algebra.BigOperators.Fin
+
 /-!
 # Parameterized resource bounds for finite tuples
 

@@ -786,7 +786,7 @@ theorem ocCoinLaw_false_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
         {ω | ocAcceptedProfile α F adv ω = L₀ ∧
           ∀ j ∈ Finset.univ \ F, ocCommittedSum α F adv ω j ≠ 0} ≤ _
       rw [ocProfile_all_ne_zero_prob h3t α hα₀ hF adv L₀ hHsub]
-      exact mul_le_mul_of_nonneg_left (pow_le_pow_right_of_le_one' tsub_le_self hHcard) zero_le
+      exact mul_le_mul_of_nonneg_left (pow_le_pow_right_of_le_one tsub_le_self hHcard) zero_le
     · have hemp : ({ω | ocAcceptedProfile α F adv ω = L₀} ∩
           {ω | ∀ j ∈ Finset.univ \ F, ocCommittedSum α F adv ω j ≠ 0}) = ∅ :=
         Set.eq_empty_iff_forall_notMem.mpr fun ω h => hreach ⟨ω, h.1⟩
@@ -837,7 +837,7 @@ theorem ocCoinLaw_true_ge [Fintype K] {t : ℕ} (h3t : 3 * t < Fintype.card P)
           (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ Fintype.card P
         ≤ μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀} *
           (1 - (Fintype.card K : ℝ≥0∞)⁻¹) ^ S.card :=
-          mul_le_mul_of_nonneg_left (pow_le_pow_right_of_le_one' tsub_le_self hScard) zero_le
+          mul_le_mul_of_nonneg_left (pow_le_pow_right_of_le_one tsub_le_self hScard) zero_le
       _ = μ.toOuterMeasure {ω | ocAcceptedProfile α F adv ω = L₀ ∧
             ∀ j ∈ S, ocCommittedSum α F adv ω j ≠ 0} :=
           (ocProfile_all_ne_zero_prob h3t α hα₀ hF adv L₀ (Subset.refl S)).symm

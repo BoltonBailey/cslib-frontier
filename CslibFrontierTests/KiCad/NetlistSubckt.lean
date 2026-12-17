@@ -59,10 +59,12 @@ open Cslib.Electrical Cslib.Electrical.Text
 
 /-! ### Two RC stages exported by KiCad -/
 
+set_option linter.style.includeStr false in
 /-- The SPICE export of `rc2.kicad_sch` by KiCad 10.0.8, the file `rc2.cir` (the two blanks at
 the end of its `V1` line are KiCad's). -/
 def rc2Text : String := include_str "../Data/KiCad/rc2/rc2.cir"
 
+set_option linter.style.includeStr false in
 /-- The model file `rcstage.lib`, under the name the export includes it by. -/
 def rc2Files : List (List Char × String) :=
   [("/srv/rc2/rcstage.lib".toList, include_str "../Data/KiCad/rc2/rcstage.lib")]
@@ -133,11 +135,13 @@ example : (match parseHier [] rc2Text with
 
 /-! ### A KiCad export with hierarchical sheets -/
 
+set_option linter.style.includeStr false in
 /-- The SPICE export by KiCad 10.0.8, the file `tiny.spice`, with its `.include` path rewritten
 by hand from KiCad's absolute path to `"opamp.lib"`; the rest is KiCad's output (including the
 blank at the end of its `V1` line). -/
 def tinyText : String := include_str "../Data/KiCad/tiny/tiny.spice"
 
+set_option linter.style.includeStr false in
 /-- The model file `opamp.lib`, under the name the export includes it by. -/
 def tinyFiles : List (List Char × String) :=
   [("opamp.lib".toList, include_str "../Data/KiCad/tiny/opamp.lib")]

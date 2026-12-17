@@ -1328,7 +1328,7 @@ theorem diffWronskian_artinSchreier_eq_zero (p : ℕ) [Fact p.Prime] :
         Polynomial.coeff_zero] at hp
       have hp0 : p ≠ 0 := by omega
       have hp1 : p ≠ 1 := by omega
-      simp only [hp0, ↓reduceIte, mul_zero, zero_add, hp1.symm, sub_zero, mul_one] at hp
+      simp only [hp0, ↓reduceIte, mul_zero, zero_add, hp1, sub_zero, mul_one] at hp
       exact hp
     intro b
     fin_cases b

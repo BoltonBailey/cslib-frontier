@@ -230,7 +230,7 @@ private theorem loop_exec (xs : List (Param m s n)) (q : State)
       fun j hj => (hframe j hj).trans (next_frame q a hj)⟩
     intro i
     rw [hhist, next_histogram]
-    rw [inputHistogram_cons a xs, Finsupp.add_apply, Nat.add_assoc]
+    rw [inputHistogram_cons a xs, add_apply, Nat.add_assoc]
 
 /-- Tally the leaves of validated raw records in twelve ticks per row plus two. The caller can
 supply prior counts. The source rows and every cell outside the counter bank are preserved. -/

@@ -166,8 +166,8 @@ private theorem support_card_compPmOnePoly_le {n k : ℕ} (u2 : Rˣ)
       refine Finset.sum_eq_zero fun U _ => ?_
       have hne : pairExpo (paritySupport T U) ≠ α :=
         fun h => hnot (mem_image.2 ⟨U, mem_univ _, h⟩)
-      rw [pairMonomial, MvPolynomial.coeff_monomial, ite_eq_right hne, mul_zero]
-    rw [compPmOnePoly, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+      rw [pairMonomial, MvPolynomial.coeff_monomial, ite_eq_right hne.symm, mul_zero]
+    rw [compPmOnePoly, AddMonoidAlgebra.coeff_add, add_apply,
       MvPolynomial.coeff_C_of_ne_zero hα_ne0, zero_add, MvPolynomial.coeff_C_mul,
       MvPolynomial.coeff_sum]
     simp only [MvPolynomial.coeff_C_mul, hsum0, mul_zero]

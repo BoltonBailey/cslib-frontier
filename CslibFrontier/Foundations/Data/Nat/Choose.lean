@@ -339,7 +339,7 @@ theorem factorization_centralBinom_two (n : ℕ) :
   rw [factorization_mul (mul_ne_zero (centralBinom_ne_zero n) (factorial_ne_zero n))
       (factorial_ne_zero n),
     factorization_mul (centralBinom_ne_zero n) (factorial_ne_zero n)] at h
-  simp only [Finsupp.add_apply, factorization_factorial_mul prime_two] at h
+  simp only [add_apply, factorization_factorial_mul prime_two] at h
   have hLegendre : n.factorial.factorization 2 = n - (Nat.digits 2 n).sum := by
     simpa using sub_one_mul_factorization_factorial (n := n) prime_two
   have hDigits := digit_sum_le 2 n

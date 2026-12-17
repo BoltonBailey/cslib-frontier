@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Stockmeyer
 import CslibFrontier.Foundations.ModelTheory.Basic
 import CslibFrontier.Tactic.FirstOrder.Simp
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for Stockmeyer's theorem (`SO = PH`)

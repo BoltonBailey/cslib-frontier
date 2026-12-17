@@ -686,7 +686,7 @@ private theorem betaInvariant_duality_of_two_le :
           one_ne_zero] at hL hR
         rw [hL, hR, coeff_zero_tuttePoly_eq_zero]
       · rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, AddMonoidAlgebra.coeff_add,
-          Finsupp.add_apply, Finsupp.add_apply]
+          add_apply, add_apply]
         by_cases hn2 : 2 ≤ n
         · rw [ih hn2 hcard' (deleteEdge G e), ih hn2 hcard' (contractEdge G e)]
         · -- Base case `|E| = 2` with an ordinary edge: the graph is a digon (`T = X + Y`).

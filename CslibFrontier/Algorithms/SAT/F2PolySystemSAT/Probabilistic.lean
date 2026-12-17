@@ -1380,7 +1380,7 @@ theorem LptwyInternal.lptwyAmplifiedPMF_two_mul_ge_of_satisfiable (k : ℕ)
     exact LptwyInternal.ennreal_div_le_div_of_mul_le (by decide) (by decide) (by decide)
   have hpow : (5 / 8 : ℝ≥0∞) ^ (2 * k) ≤ (2⁻¹ : ℝ≥0∞) ^ k := by
     rw [pow_mul]
-    exact pow_le_pow_left' hsq k
+    exact pow_le_pow_left hsq k
   exact (tsub_le_tsub_left hpow 1).trans
     (lptwyAmplifiedPMF_true_ge_of_satisfiable (2 * k) hdeg hsat)
 

@@ -298,14 +298,14 @@ example :
       Polynomial.aeval_monomial, algebraMap_eq, Nat.cast_one, map_one, one_mul, pow_one] at hcoeff
     change ((X (0 : Fin 1) ^ 2 + X (0 : Fin 1) : MvPolynomial (Fin 1) (ZMod 2)).coeff
       (Finsupp.single (0 : Fin 1) 2)) = (0 : ZMod 2) at hcoeff
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_X_pow,
+    rw [AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_X_pow,
       MvPolynomial.coeff_X] at hcoeff
     have hne : Finsupp.single (0 : Fin 1) 1 ≠ Finsupp.single (0 : Fin 1) 2 := by
       intro h
       have h0' := congrArg (fun g : Fin 1 →₀ ℕ => g 0) h
       simp only [Finsupp.single_eq_same] at h0'
       exact absurd h0' (by decide)
-    simp only [hne, ↓reduceIte, add_zero] at hcoeff
+    simp only [hne.symm, ↓reduceIte, add_zero] at hcoeff
     exact absurd hcoeff (by decide)
   · rw [ModSparseROABP.forall_evalBool_eq_zero_iff_boolReduce_toMvPolynomial_eq_zero
       vanishBoolMod2 (by decide) vanishBoolMod2_wf]
@@ -494,8 +494,8 @@ example (W e₁ e₂ : ℕ) (hW : 2 ≤ W) :
       f.coeff (Finsupp.single (0 : Fin 1) e₁)) h0
     have hne_fs : Finsupp.single (0 : Fin 1) e₂ ≠ Finsupp.single (0 : Fin 1) e₁ := fun heq =>
       hne (by simpa using congrArg (fun g : Fin 1 →₀ ℕ => g 0) heq.symm)
-    simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, AddMonoidAlgebra.coeff_zero,
-      MvPolynomial.coeff_X_pow, ↓reduceIte, hne_fs, add_zero] at hcoeff
+    simp only [AddMonoidAlgebra.coeff_add, add_apply, AddMonoidAlgebra.coeff_zero,
+      MvPolynomial.coeff_X_pow, ↓reduceIte, hne_fs.symm, add_zero] at hcoeff
     change (1 : ZMod 2) = 0 at hcoeff
     exact absurd hcoeff (by decide)
   · intro he

@@ -662,7 +662,7 @@ private theorem support_finset_sum_subset {ι E : Type*} [DecidableEq E] (s : Fi
     (∑ i ∈ s, f i).support ⊆ s.biUnion fun i => (f i).support := by
   intro x hx
   by_contra hnot
-  rw [Finsupp.mem_support_iff, Finset.sum_apply'] at hx
+  rw [Finsupp.mem_support_iff, sum_apply] at hx
   refine hx (Finset.sum_eq_zero fun i hi => ?_)
   by_contra hne
   exact hnot (Finset.mem_biUnion.mpr ⟨i, hi, Finsupp.mem_support_iff.mpr hne⟩)
@@ -906,13 +906,13 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
       LinEq.ofConst (1 : ZMod 2) := by
   classical
   ext e
-  · simp only [LinEq.ofConst, Finsupp.zero_apply]
-    rw [Finset.sum_apply']
+  · simp only [LinEq.ofConst, zero_apply]
+    rw [sum_apply]
     have hswap : ∑ v : V, (∑ e' ∈ Multigraph.incidence ends v, Finsupp.single e' (1 : ZMod 2)) e =
         ∑ v ∈ Finset.univ.filter (fun v => e ∈ Multigraph.incidence ends v), (1 : ZMod 2) := by
       rw [Finset.sum_filter]
       refine Finset.sum_congr rfl fun v _ => ?_
-      rw [Finset.sum_apply']
+      rw [sum_apply]
       by_cases he : e ∈ Multigraph.incidence ends v
       · rw [ite_eq_left he, Finset.sum_eq_single e]
         · simp
@@ -1844,18 +1844,18 @@ theorem refutableInBitSize_bvp (n : ℕ) :
       have hadd : partIneq k + (2 ^ k) • Ineq.nonneg i₀ = partIneq (k + 1) := by
         ext i
         · simp only [partIneq, Ineq.coeff_add, Ineq.coeff_nsmul, Ineq.coeff_nonneg,
-            Finsupp.add_apply, Finsupp.smul_apply, nsmul_eq_mul,
+            add_apply, smul_apply, nsmul_eq_mul,
             Finsupp.equivFunOnFinite_symm_apply_apply, Finsupp.single_apply]
           by_cases hik : i.val < k
           · have hne : i₀ ≠ i := fun h => by subst h; simp [i₀] at hik
-            simp [hik, hne, show i.val < k + 1 by omega]
+            simp [hik, hne.symm, show i.val < k + 1 by omega]
           · by_cases heq : i = i₀
             · subst heq; simp [i₀]
             · have hne : i₀ ≠ i := fun h => heq h.symm
               have hnot : ¬ i.val < k + 1 := by
                 have : i.val ≠ k := fun h => heq (Fin.ext h)
                 omega
-              simp [hik, hne, hnot]
+              simp [hik, hne.symm, hnot]
         · simp [partIneq]
       rw [hadd] at h3
       refine ⟨_, h3, List.mem_cons_self, by simp only [List.length_cons]; omega, ?_⟩

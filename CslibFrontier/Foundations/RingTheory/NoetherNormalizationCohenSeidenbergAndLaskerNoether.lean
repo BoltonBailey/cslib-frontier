@@ -631,7 +631,7 @@ private theorem monomial_eq_X_mul_sub {R : Type u} [CommRing R] {σ : Type*}
       MvPolynomial.monomial (α - Finsupp.single i 1) a
   rw [MvPolynomial.monomial_mul_monomial, one_mul]
   refine congrArg (fun β => MvPolynomial.monomial β a) (Finsupp.ext fun j => ?_)
-  simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
+  simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
   split_ifs with h
   · subst h; omega
   · simp

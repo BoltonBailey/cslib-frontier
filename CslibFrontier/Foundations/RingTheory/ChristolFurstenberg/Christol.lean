@@ -605,7 +605,7 @@ private theorem isAlgebraicSeries_of_isOreAlgebraicSeries
     · intro i _ hne
       have hpow_ne : q ^ i.val ≠ q ^ i0.val := fun heq =>
         hne (Fin.ext (Nat.pow_right_injective hq heq))
-      simp only [Polynomial.coeff_monomial_apply, hpow_ne, ↓reduceIte]
+      rw [Polynomial.coeff_monomial_apply, ite_eq_right hpow_ne.symm]
     · intro hmem
       exact False.elim (hmem (Finset.mem_univ i0))
   refine ⟨P, hP_ne, ?_⟩

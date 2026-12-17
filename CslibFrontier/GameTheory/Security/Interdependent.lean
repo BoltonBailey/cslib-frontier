@@ -849,7 +849,7 @@ theorem isCoarseCorrelatedEquilibrium_symmetricIDSSpec_taxed_unique
     simp only [Convexity.StdSimplex.weights_single, Finsupp.single_eq_same]
     simpa only [sum_singleton] using (sum_subset (fun x hx => mem_singleton.mpr (hsupp x hx))
       fun x _ hx => Finsupp.notMem_support_iff.mp hx).symm.trans σ.total
-  · simp only [Convexity.StdSimplex.weights_single, Finsupp.single_apply, Ne.symm hs, ↓reduceIte]
+  · simp only [Convexity.StdSimplex.weights_single, Finsupp.single_apply, hs, ↓reduceIte]
     exact not_ne_iff.mp fun hne0 => hs (hsupp s (Finsupp.mem_support_iff.mpr hne0))
 
 /-- **Mixed Nash vs. public-signal correlated equilibrium in 2-agent Kunreuther–Heal IDS**

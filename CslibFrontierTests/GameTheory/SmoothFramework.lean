@@ -75,7 +75,7 @@ noncomputable def antiCoordSignal : Convexity.StdSimplex ℝ (Fin 2 → Bool) wh
   weights := Finsupp.single (fun i => decide (i = 1)) (1 / 2) +
     Finsupp.single (fun i => decide (i = 0)) (1 / 2)
   nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.add_apply, Finsupp.single_apply]
+    simp only [FunLike.coe_zero, Pi.zero_apply, add_apply, Finsupp.single_apply]
     split_ifs <;> norm_num
   total := by
     rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),

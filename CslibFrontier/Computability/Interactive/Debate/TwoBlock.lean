@@ -338,7 +338,7 @@ private theorem twoBlockBound_end (h : 2 * m + 2 < bits.length) :
 
 private theorem twoBlockBound_le_one (hs : s ≤ 1) (ha : 2 * a ≤ 1) :
     twoBlockBound m s a δ bits ≤ 1 := by
-  have h2 : s * (2 * a) ≤ 1 := mul_le_one' hs ha
+  have h2 : s * (2 * a) ≤ 1 := mul_le_one hs ha
   have h1 (x : ℝ≥0∞) : s * (a + a * (1 - x)) ≤ 1 := by
     refine le_trans ?_ h2
     gcongr

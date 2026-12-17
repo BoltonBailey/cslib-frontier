@@ -363,7 +363,7 @@ private theorem adj_pair_eval_sv2_ne_zero {E : Type*} [Field E] {n d : ℕ}
         rw [coeff_mul] at hd
         obtain ⟨⟨c₁, c₂⟩, hc, hc_ne⟩ := Finset.exists_ne_zero_of_sum_ne_zero hd
         have hcs := congrArg (fun f : Fin n →₀ ℕ => f v) (Finset.mem_antidiagonal.mp hc)
-        simp only [Finsupp.add_apply] at hcs
+        simp only [add_apply] at hcs
         rcases (by omega : c₁ v ≠ 0 ∨ c₂ v ≠ 0) with hcv1 | hcv2
         · have := paddedLayer_coeff_zero_outside P t₁ (left_ne_zero_of_mul hc_ne) hcv1
           omega

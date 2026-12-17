@@ -289,7 +289,7 @@ deterministically, and yields a non-strict bound attained at `n = 9`
 theorem eval_millerRabinTest_le_quarter_pow_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : ℕ) :
     ProbComp.eval (millerRabinTest n t) true ≤ (4 ^ t)⁻¹ := by
   rw [eval_millerRabinTest_true, ENNReal.inv_pow]
-  exact pow_le_pow_left' (eval_millerRabinRound_le_quarter_of_not_prime hn) t
+  exact pow_le_pow_left (eval_millerRabinRound_le_quarter_of_not_prime hn) t
 
 /-- **A composite passes `t` rounds with probability at most `2⁻ᵗ`** ([KatzLindell2020],
 Theorem 9.33, locator not verified), derived directly from
@@ -306,7 +306,7 @@ theorem eval_millerRabinTest_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) (t : �
 theorem eval_millerRabinTest_ge_two_div_pow {n : ℕ} (hodd : Odd n) (h3 : 3 ≤ n) (t : ℕ) :
     ((2 : ℝ≥0∞) / n) ^ t ≤ ProbComp.eval (millerRabinTest n t) true := by
   rw [eval_millerRabinTest_true]
-  exact pow_le_pow_left' (eval_millerRabinRound_ge_two_div hodd h3) t
+  exact pow_le_pow_left (eval_millerRabinRound_ge_two_div hodd h3) t
 
 /-! ### Efficiency -/
 

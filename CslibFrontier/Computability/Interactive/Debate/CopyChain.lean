@@ -216,7 +216,7 @@ private theorem two_fifths_lt_one_sub_pow {δ : ℝ≥0∞} {δ₀ : ℝ} {n n�
     (h1 : δ₀ ≤ 1) (hδ : ENNReal.ofReal δ₀ ≤ δ) (hn : n₀ ≤ n) (hpow : (1 - δ₀) ^ n₀ < 3 / 5) :
     2 / 5 < 1 - (1 - δ) ^ n := by
   have hq : (1 - δ) ^ n ≤ ENNReal.ofReal ((1 - δ₀) ^ n₀) := by
-    calc (1 - δ) ^ n ≤ (1 - ENNReal.ofReal δ₀) ^ n := pow_le_pow_left' (tsub_le_tsub_left hδ 1) n
+    calc (1 - δ) ^ n ≤ (1 - ENNReal.ofReal δ₀) ^ n := pow_le_pow_left (tsub_le_tsub_left hδ 1) n
       _ = ENNReal.ofReal ((1 - δ₀) ^ n) := by
         rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub _ h0, ENNReal.ofReal_pow (by linarith)]
       _ ≤ ENNReal.ofReal ((1 - δ₀) ^ n₀) :=

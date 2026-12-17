@@ -153,10 +153,10 @@ public theorem totalDegree_subsetSumPoly {c : ι → F} {i₀ : ι} (hi : c i₀
     rw [mem_support_iff, subsetSumPoly, show (C m - ∑ i, C (c i) * X i).coeff (Finsupp.single i₀ 1)
       = (C m).coeff (Finsupp.single i₀ 1) - (∑ i, C (c i) * X i).coeff (Finsupp.single i₀ 1)
       from rfl, coeff_C, coeff_sum]
-    rw [ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero).symm, Finset.sum_eq_single i₀]
+    rw [ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero), Finset.sum_eq_single i₀]
     · simp [coeff_C_mul, coeff_X, hi]
     · intro j _ hji
-      simp [coeff_C_mul, coeff_X, Finsupp.single_eq_single_iff, hji]
+      simp [coeff_C_mul, coeff_X, Finsupp.single_eq_single_iff, Ne.symm hji]
     · intro h; exact absurd (Finset.mem_univ i₀) h
   simpa using le_totalDegree hmem
 

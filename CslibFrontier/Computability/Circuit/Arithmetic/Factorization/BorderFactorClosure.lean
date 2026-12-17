@@ -322,7 +322,7 @@ private theorem border_approx_hensel_root {F E : Type*} [Field F] [CharZero F]
     have hsum_target : MvPolynomial.C α + ∑ r ∈ Icc 1 d, bivarLastCoeff r r (H_poly r) =
         MvPowerSeries.truncTotal (d + 1) (mvHenselRoot P_h α) := by
       ext u
-      rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C, MvPolynomial.coeff_sum,
+      rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_C, MvPolynomial.coeff_sum,
         sum_congr rfl fun r _ => hH_extract r u, Finset.sum_ite_eq,
         MvPowerSeries.coeff_truncTotal_eq_ite]
       rcases eq_or_ne u 0 with rfl | hu0
@@ -330,7 +330,7 @@ private theorem border_approx_hensel_root {F E : Type*} [Field F] [CharZero F]
         exact (sub_eq_zero.mp (by simpa [ψ] using hψ0)).symm
       · have hdeg_pos : 1 ≤ u.degree :=
           Nat.pos_of_ne_zero (mt (Finsupp.degree_eq_zero_iff u).mp hu0)
-        by_cases hud : u.degree ≤ d <;> simp [Ne.symm hu0, mem_Icc, hdeg_pos, hud,
+        by_cases hud : u.degree ≤ d <;> simp [mem_Icc, hdeg_pos, hud,
           ψ, MvPowerSeries.coeff_C, hu0]
     rw [← hsum_target]
     exact (approximates_C_scalar α).add (Approximates.sum (Icc 1 d) fun r _ =>
@@ -496,7 +496,7 @@ private theorem aw_prod_truncTotal_mvHenselRoot {F L : Type u} [Field F] [CharZe
     ext u
     rw [MvPolynomial.coeff_sum, MvPolynomial.coeff_map, Finset.sum_range_succ,
       show g_fn d_u = 0 by simp [g_fn, g_P], map_zero, zero_mul, AddMonoidAlgebra.coeff_zero,
-      Finsupp.zero_apply, add_zero, ← Fin.sum_univ_eq_sum_range]
+      zero_apply, add_zero, ← Fin.sum_univ_eq_sum_range]
     change _ = lift_i (P_E.coeff u)
     conv_rhs => rw [← B.sum_repr (P_E.coeff u), map_sum]
     refine sum_congr rfl fun j _ => ?_

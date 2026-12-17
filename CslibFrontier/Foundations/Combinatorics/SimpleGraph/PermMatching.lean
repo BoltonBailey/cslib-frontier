@@ -64,7 +64,7 @@ theorem exists_isPerfectMatching_of_perm (σ : Perm V) (hadj : ∀ v, G.Adj v (�
     have h1 : (σ ^ k (σ y)) (q y).out = (σ ^ (k y + 1)) (q y).out := by
       rw [← hrepσ, hk, add_comm, _root_.zpow_add, zpow_one, Perm.mul_apply, hrepσ, hk]
     rw [zpow_eq_zpow_on_iff σ (hfix _)] at h1
-    have h2 : (2 : ℤ) ∣ (#(σ.cycleOf (q y).out).support : ℤ) :=
+    have h2 : (2 : ℤ) ∣ (#(σ.cycleOf (q y).out).supportFinset : ℤ) :=
       mod_cast even_iff_two_dvd.1 (heven _)
     have h3 : k (σ y) % 2 = (k y + 1) % 2 := by
       rw [← Int.emod_emod_of_dvd _ h2, h1, Int.emod_emod_of_dvd _ h2]

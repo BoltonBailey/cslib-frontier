@@ -153,7 +153,7 @@ example {s : ℕ} (P : LabelledBP (NoncommAffineForm ℚ (Fin 2)) s)
     rw [map_mul, FreeMonoid.lift_eval_of]
   have hr (o : List (Fin 2)) : r.series o =
       if o = [] ∨ o = [0, 0] ∨ o = [1, 1] then 1 else 0 := by
-    have hw (u : FreeMonoid (Fin 2)) : u = FreeMonoid.ofList o ↔ o = u.toList :=
+    have hw (u : FreeMonoid (Fin 2)) : FreeMonoid.ofList o = u ↔ o = u.toList :=
       ⟨fun e => by subst e; rfl, fun e => by subst e; rfl⟩
     classical
     rw [h]

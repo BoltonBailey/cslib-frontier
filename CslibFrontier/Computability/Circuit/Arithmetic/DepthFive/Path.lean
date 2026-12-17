@@ -64,14 +64,14 @@ noncomputable def part (T : Finset (Fin n)) : Fin n × Fin n × Fin n →₀ ℕ
 
 theorem part_apply (T : Finset (Fin n)) (x : Fin n × Fin n × Fin n) :
     P.part T x = if x.1 ∈ T ∧ P.edge x.1 = x then 1 else 0 := by
-  rw [part, Finsupp.finsetSum_apply]
+  rw [part, sum_apply]
   simp only [Finsupp.single_apply]
   split_ifs with h
   · rw [Finset.sum_eq_single_of_mem x.1 h.1 fun t _ ht => ite_eq_right fun h' => ht ?_,
-      ite_eq_left h.2]
-    rw [← h', edge_fst]
+      ite_eq_left h.2.symm]
+    rw [h', edge_fst]
   · refine Finset.sum_eq_zero fun t ht => ite_eq_right fun h' => h ?_
-    rw [← h', edge_fst]
+    rw [h', edge_fst]
     exact ⟨ht, rfl⟩
 
 theorem monomial_part {R : Type*} [CommSemiring R] (T : Finset (Fin n)) :

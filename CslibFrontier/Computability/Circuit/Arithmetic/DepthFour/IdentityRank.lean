@@ -203,7 +203,7 @@ private theorem exists_linear_pivot_hom {K : Type*} [Field K] {n : Nat}
       MvPolynomial.mem_support_iff.mp hu (by simp [h, R, c, MvPolynomial.C_mul_X_eq_monomial])
     have huL : u ∈ L.support := MvPolynomial.mem_support_iff.mpr fun h0 =>
       MvPolynomial.mem_support_iff.mp hu
-        (by simp [R, h0, MvPolynomial.C_mul_X_eq_monomial, Ne.symm hu_ne])
+        (by simp [R, h0, MvPolynomial.C_mul_X_eq_monomial, hu_ne])
     have hdu : u.degree = 1 := le_antisymm (hdeg ▸ MvPolynomial.le_totalDegree huL)
       ((Nat.one_le_iff_ne_zero.mpr (Finsupp.mem_support_iff.mp hua)).trans (Finsupp.le_degree a u))
     obtain ⟨b, rfl⟩ : ∃ b : Fin n, Finsupp.single b 1 = u :=
@@ -241,6 +241,7 @@ theorem coeff_pair_X_mul_X {K : Type*} [CommSemiring K] {n : Nat}
       then 1 else 0 := by
   rw [MvPolynomial.X, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, one_mul,
     MvPolynomial.coeff_monomial]
+  exact if_congr eq_comm rfl rfl
 
 /-- Pairwise distinct singletons sum equality criterion. -/
 theorem single_add_single_eq_iff {n : Nat} (u v i j : Fin n) :
@@ -981,7 +982,7 @@ theorem totalDegree_X_sub_X {K : Type*} [Field K] {n : Nat} {i j : Fin n} (hij :
     ((X i - X j : MvPolynomial (Fin n) K)).totalDegree = 1 := by
   have hne : (X i - X j : MvPolynomial (Fin n) K) ≠ 0 := fun h0 => by
     have hc := congrArg (·.coeff (Finsupp.single i 1)) h0
-    simp [MvPolynomial.coeff_X, Finsupp.single_eq_single_iff, hij.symm] at hc
+    simp [MvPolynomial.coeff_X, Finsupp.single_eq_single_iff, hij] at hc
   exact ((MvPolynomial.isHomogeneous_X K i).sub (MvPolynomial.isHomogeneous_X K j)).totalDegree hne
 
 /-- `IsQuadraticFactor (X i)`. -/
@@ -1086,7 +1087,7 @@ private theorem coeff_pair_cycleQuadPoly (K : Type*) [Field K] (k : Nat) (i r : 
     · rintro (⟨h, _⟩ | ⟨h, _⟩) <;> simp [Fin.ext_iff] at h ⊢ <;> omega
     · rintro rfl; exact Or.inl ⟨rfl, rfl⟩
   simp only [cycleQuadPoly, cyclePairVar, cyclePairMono, AddMonoidAlgebra.coeff_add,
-    Finsupp.add_apply, MvPolynomial.coeff_C_mul, coeff_pair_X_mul_X]
+    add_apply, MvPolynomial.coeff_C_mul, coeff_pair_X_mul_X]
   rw [if_congr (hinj i r) rfl rfl, if_congr (hinj (finRotate k i) r) rfl rfl]
   ring
 
@@ -1126,7 +1127,7 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
         simpa [← finCycle_eq_finRotate_iterate] using hreach (x - i0).val)
     obtain ⟨i, hiS, hnextNotS⟩ := hex_edge
     have hc := congrArg (·.coeff (cyclePairMono k (finRotate k i))) hsum
-    simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, MvPolynomial.coeff_sum,
+    simp only [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum,
       cycleQuadId, QuadProductTerm.evalTerm, List.prod_singleton, map_one, one_mul,
       coeff_pair_cycleQuadPoly, Finset.sum_sub_distrib, (finRotate k).injective.eq_iff,
       Finset.sum_ite_eq', hiS, hnextNotS, ↓reduceIte, zero_sub, neg_eq_zero] at hc
@@ -1140,7 +1141,7 @@ theorem cycle_quadratic_rank_k_sub_one (K : Type*) [Field K] (k : Nat) (hk : 3 �
       Nat.strong_induction_on t fun t ih ht => by
         let r : Fin k := ⟨t, by omega⟩
         have hc := congrArg (·.coeff (cyclePairMono k r)) hg
-        rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, MvPolynomial.coeff_sum,
+        rw [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum,
           Finset.sum_eq_single (⟨t, ht⟩ : Fin (k - 1))] at hc
         · rw [AddMonoidAlgebra.coeff_smul_apply, smul_eq_mul, coeff_pair_cycleQuadPoly] at hc
           have hne := finRotate_ne_self hk r

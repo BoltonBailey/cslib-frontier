@@ -21,6 +21,7 @@ import CslibFrontier.Tactic.FirstOrder
 import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import Mathlib.Tactic.FinCases
 
 /-!
 # Random-access alternating logarithmic time (`BoundedAltLogTime = LH`)

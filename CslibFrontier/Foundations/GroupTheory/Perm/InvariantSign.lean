@@ -155,29 +155,30 @@ theorem SameCycle.mem_of_invariant [Finite α] {σ : Perm α} {B : Finset α}
 
 /-- The cycle of a point that `σ` moves is invariant, and `σ` on it is the cycle of the point. -/
 theorem restrictTo_cycleOf (σ : Perm α) (u : α) :
-    ∃ hO : ∀ a, σ a ∈ (σ.cycleOf u).support ↔ a ∈ (σ.cycleOf u).support,
+    ∃ hO : ∀ a, σ a ∈ (σ.cycleOf u).supportFinset ↔ a ∈ (σ.cycleOf u).supportFinset,
       restrictTo σ _ hO = σ.cycleOf u := by
-  have hO (a : α) : σ a ∈ (σ.cycleOf u).support ↔ a ∈ (σ.cycleOf u).support := by
-    simp only [mem_support_cycleOf_iff, sameCycle_apply_right]
+  have hO (a : α) : σ a ∈ (σ.cycleOf u).supportFinset ↔ a ∈ (σ.cycleOf u).supportFinset := by
+    simp only [mem_supportFinset_cycleOf_iff, sameCycle_apply_right]
   refine ⟨hO, ?_⟩
   ext a
-  by_cases ha : a ∈ (σ.cycleOf u).support
-  · rw [restrictTo_apply_of_mem _ _ ha, (mem_support_cycleOf_iff.mp ha).1.cycleOf_apply]
+  by_cases ha : a ∈ (σ.cycleOf u).supportFinset
+  · rw [restrictTo_apply_of_mem _ _ ha, (mem_supportFinset_cycleOf_iff.mp ha).1.cycleOf_apply]
   · rw [restrictTo_apply_of_notMem _ _ ha]
-    exact (notMem_support.mp ha).symm
+    exact (notMem_supportFinset_iff.mp ha).symm
 
 /-- Adding the cycle of a moved point to a disjoint invariant set negates the weight. -/
 theorem invariantWeight_union_cycleOf (σ : Perm α) {u : α} (hu : σ u ≠ u) {B : Finset α}
-    (hB : ∀ a, σ a ∈ B ↔ a ∈ B) (hdisj : _root_.Disjoint B (σ.cycleOf u).support) :
-    invariantWeight σ (B ∪ (σ.cycleOf u).support) = -invariantWeight σ B := by
+    (hB : ∀ a, σ a ∈ B ↔ a ∈ B) (hdisj : _root_.Disjoint B (σ.cycleOf u).supportFinset) :
+    invariantWeight σ (B ∪ (σ.cycleOf u).supportFinset) = -invariantWeight σ B := by
   obtain ⟨hO, hres⟩ := restrictTo_cycleOf σ u
-  have hBO : ∀ a, σ a ∈ B ∪ (σ.cycleOf u).support ↔ a ∈ B ∪ (σ.cycleOf u).support := fun a => by
+  have hBO : ∀ a, σ a ∈ B ∪ (σ.cycleOf u).supportFinset ↔
+      a ∈ B ∪ (σ.cycleOf u).supportFinset := fun a => by
     simp [hB, hO]
   rw [invariantWeight, dite_eq_left hBO, invariantWeight, dite_eq_left hB,
     card_union_of_disjoint hdisj, restrictTo_union σ hB hO hdisj, hres, map_mul,
     (isCycle_cycleOf σ hu).sign, pow_add]
   push_cast
-  have h2 : ((-1 : ℤ) ^ (σ.cycleOf u).support.card) ^ 2 = 1 := by
+  have h2 : ((-1 : ℤ) ^ (σ.cycleOf u).supportFinset.card) ^ 2 = 1 := by
     rw [← pow_mul, mul_comm, pow_mul, neg_one_sq, one_pow]
   linear_combination (-(sign (restrictTo σ B hB) : ℤ) * (-1) ^ B.card) * h2
 
@@ -206,9 +207,10 @@ theorem sum_invariantWeight (σ : Perm α) (hσ : ∀ a, σ a ≠ a) (r : α) :
       exact hcyc ⟨_root_.Set.bijOn_univ.mpr σ.bijective, fun x _ y _ =>
         (h x).symm.trans (h y)⟩
     obtain ⟨hO, -⟩ := restrictTo_cycleOf σ u
-    set O := (σ.cycleOf u).support
-    have huO : u ∈ O := mem_support_cycleOf_iff.mpr ⟨SameCycle.refl _ _, mem_support.mpr (hσ u)⟩
-    have hrO : r ∉ O := fun h => hu (mem_support_cycleOf_iff.mp h).1.symm
+    set O := (σ.cycleOf u).supportFinset
+    have huO : u ∈ O :=
+      mem_supportFinset_cycleOf_iff.mpr ⟨SameCycle.refl _ _, mem_supportFinset_iff.mpr (hσ u)⟩
+    have hrO : r ∉ O := fun h => hu (mem_supportFinset_cycleOf_iff.mp h).1.symm
     have hinv_iff (B : Finset α) :
         (∀ a, σ a ∈ symmDiff B O ↔ a ∈ symmDiff B O) ↔ ∀ a, σ a ∈ B ↔ a ∈ B := by
       constructor
@@ -225,7 +227,8 @@ theorem sum_invariantWeight (σ : Perm α) (hσ : ∀ a, σ a ≠ a) (r : α) :
         left
         intro b hb
         exact SameCycle.mem_of_invariant hB
-          ((mem_support_cycleOf_iff.mp haO).1.symm.trans (mem_support_cycleOf_iff.mp hb).1) haB
+          ((mem_supportFinset_cycleOf_iff.mp haO).1.symm.trans
+            (mem_supportFinset_cycleOf_iff.mp hb).1) haB
       · push Not at h
         exact .inr (disjoint_left.mpr fun a ha haO => h a haO ha)
     refine sum_involution (fun B _ => symmDiff B O) (fun B hB => ?_) (fun B _ _ => ?_)
@@ -372,17 +375,17 @@ theorem sameCycle_reverseCycle_iff {σ : Perm α} {x y z : α} :
 
 /-- Reversing a cycle preserves the support. -/
 theorem mem_support_reverseCycle {σ : Perm α} {x y : α} :
-    y ∈ (reverseCycle σ x).support ↔ y ∈ σ.support := by
-  rw [mem_support, mem_support, reverseCycle_apply]
+    y ∈ (reverseCycle σ x).supportFinset ↔ y ∈ σ.supportFinset := by
+  rw [mem_supportFinset_iff, mem_supportFinset_iff, reverseCycle_apply]
   split_ifs
   · rw [Ne, Perm.inv_eq_iff_eq, eq_comm]
   · rfl
 
 /-- Reversing a cycle preserves every cycle as a set. -/
 theorem support_cycleOf_reverseCycle (σ : Perm α) (x y : α) :
-    ((reverseCycle σ x).cycleOf y).support = (σ.cycleOf y).support := by
+    ((reverseCycle σ x).cycleOf y).supportFinset = (σ.cycleOf y).supportFinset := by
   ext z
-  rw [mem_support_cycleOf_iff, mem_support_cycleOf_iff, sameCycle_reverseCycle_iff,
+  rw [mem_supportFinset_cycleOf_iff, mem_supportFinset_cycleOf_iff, sameCycle_reverseCycle_iff,
     mem_support_reverseCycle]
 
 /-- Reversing the same cycle twice gives back the permutation. -/
@@ -397,13 +400,13 @@ theorem reverseCycle_reverseCycle (σ : Perm α) (x : α) :
 
 /-- A point on a cycle of odd length is moved: fixed points have empty `cycleOf` support. -/
 theorem apply_ne_of_odd_card_support_cycleOf {σ : Perm α} {x : α}
-    (hx : Odd #(σ.cycleOf x).support) : σ x ≠ x := by
+    (hx : Odd #(σ.cycleOf x).supportFinset) : σ x ≠ x := by
   intro h
-  rw [(cycleOf_eq_one_iff σ).2 h, support_one, card_empty] at hx
+  rw [(cycleOf_eq_one_iff σ).2 h, supportFinset_one, card_empty] at hx
   exact Nat.not_odd_zero hx
 
 /-- Reversing a cycle of odd length changes the permutation. -/
-theorem reverseCycle_ne {σ : Perm α} {x : α} (hx : Odd #(σ.cycleOf x).support) :
+theorem reverseCycle_ne {σ : Perm α} {x : α} (hx : Odd #(σ.cycleOf x).supportFinset) :
     reverseCycle σ x ≠ σ := by
   intro h
   have hσx := apply_ne_of_odd_card_support_cycleOf hx
@@ -411,7 +414,7 @@ theorem reverseCycle_ne {σ : Perm α} {x : α} (hx : Odd #(σ.cycleOf x).suppor
     simpa only [reverseCycle_apply, ite_eq_left (SameCycle.refl _ _)] using congrArg (· x) h
   have h2 : (σ ^ (2 : ℤ)) x = (σ ^ (0 : ℤ)) x := by
     rw [zpow_ofNat, pow_two, Perm.mul_apply, ← h1, apply_inv_apply, zpow_zero, one_apply]
-  have hL := two_le_card_support_cycleOf_iff.2 hσx
+  have hL := two_le_card_supportFinset_cycleOf_iff.2 hσx
   obtain ⟨k, hk⟩ := hx
   rw [zpow_eq_zpow_on_iff σ hσx, Int.zero_emod, Int.emod_eq_of_lt (by norm_num) (by omega)] at h2
   omega
@@ -419,14 +422,14 @@ theorem reverseCycle_ne {σ : Perm α} {x : α} (hx : Odd #(σ.cycleOf x).suppor
 /-- All cycle lengths of `σ` are even exactly when the cycle of every point has a support of even
 size (fixed points have empty `cycleOf` support). -/
 theorem forall_even_cycleType_iff {σ : Perm α} :
-    (∀ n ∈ σ.cycleType, Even n) ↔ ∀ x, Even #(σ.cycleOf x).support := by
+    (∀ n ∈ σ.cycleType, Even n) ↔ ∀ x, Even #(σ.cycleOf x).supportFinset := by
   refine ⟨fun h x => ?_, fun h n hn => ?_⟩
   · by_cases hx : σ x = x
     · simp [(cycleOf_eq_one_iff σ).2 hx]
     · exact h _ (cycleType_def σ ▸ Multiset.mem_map_of_mem _
-        (cycleOf_mem_cycleFactorsFinset_iff.2 (mem_support.2 hx)))
+        (cycleOf_mem_cycleFactorsFinset_iff.2 (mem_supportFinset_iff.2 hx)))
   · obtain ⟨c, hc, rfl⟩ := Multiset.mem_map.1 (cycleType_def σ ▸ hn)
-    obtain ⟨a, ha⟩ := (mem_cycleFactorsFinset_iff.1 hc).1.nonempty_support
+    obtain ⟨a, ha⟩ := (mem_cycleFactorsFinset_iff.1 hc).1.nonempty_supportFinset
     simpa only [Function.comp_apply, cycle_is_cycleOf ha hc] using h a
 
 end ReverseCycle

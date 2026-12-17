@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Digital.Cone
 public import CslibFrontier.Languages.Digital.DualRailLeakage
 public import Mathlib.Topology.Algebra.Ring.Real
 import Mathlib.Tactic.Positivity
+import Mathlib.Topology.Algebra.Group.ContinuousDiv
 
 /-!
 # The data-dependent supply current of a WDDL netlist

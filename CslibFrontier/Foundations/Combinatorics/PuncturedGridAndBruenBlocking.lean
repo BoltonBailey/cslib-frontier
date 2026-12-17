@@ -130,7 +130,7 @@ private theorem vanishesToOrder_one_of_eval_eq_zero {σ R : Type*} [CommSemiring
   intro α hα
   have hα0 : α = 0 := by
     ext i
-    simp only [Finsupp.zero_apply]
+    simp only [zero_apply]
     have hi : α i ≤ α.sum (fun _ k => k) := by
       by_cases hmem : i ∈ α.support
       · exact Finset.single_le_sum (f := fun j => α j) (fun _ _ => Nat.zero_le _) hmem
@@ -441,7 +441,7 @@ private theorem vanishesToOrder_of_mul_ne_zero {σ R : Type*} [CommRing R] [IsDo
           by_contra h0'
           have hfst0 : x.fst = 0 := by
             ext i
-            simp only [Finsupp.zero_apply]
+            simp only [zero_apply]
             have hi : x.fst i ≤ x.fst.sum (fun _ c => c) := by
               by_cases hmem : i ∈ x.fst.support
               · exact Finset.single_le_sum (f := fun j => x.fst j)
@@ -668,16 +668,16 @@ private theorem mvHasseDeriv_rename_castSucc {m : ℕ} {R : Type*} [CommSemiring
           exact absurd h1.symm hδ
         exact ⟨haux _, haux _⟩
       have h1 := (hnotin γ hγlast).left
-      have h2 := (hnotin (γ + α) (by rw [Finsupp.add_apply, hlast, add_zero]; exact hγlast)).right
+      have h2 := (hnotin (γ + α) (by rw [add_apply, hlast, add_zero]; exact hγlast)).right
       rw [h1, h2, mul_zero]
   · rw [ite_eq_right hlast]
     ext γ
-    rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, zero_apply]
     have hcoeff0 : (MvPolynomial.rename Fin.castSucc h).coeff (γ + α) = 0 := by
       rw [MvPolynomial.coeff_rename_eq_zero]
       intro δ' hEq
       have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f (Fin.last m)) hEq
-      rw [mapDomain_castSucc_last, Finsupp.add_apply] at h1
+      rw [mapDomain_castSucc_last, add_apply] at h1
       omega
     rw [hcoeff0, mul_zero]
 
@@ -688,7 +688,7 @@ private theorem mvHasseDeriv_aeval_X_last {m : ℕ} {R : Type*} [CommSemiring R]
         (Polynomial.aeval (MvPolynomial.X (Fin.last m) : MvPolynomial (Fin (m + 1)) R) q) = 0 := by
   intro ⟨j, hj⟩
   ext γ
-  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, zero_apply]
   have hcoeff0 :
       (Polynomial.aeval (MvPolynomial.X (Fin.last m) : MvPolynomial (Fin (m + 1)) R) q).coeff
         (γ + α) = 0 := by
@@ -698,7 +698,7 @@ private theorem mvHasseDeriv_aeval_X_last {m : ℕ} {R : Type*} [CommSemiring R]
       mul_one, MvPolynomial.coeff_monomial]
     refine ite_eq_right fun heq => ?_
     have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f j.castSucc) heq
-    rw [Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), Finsupp.add_apply] at h1
+    rw [Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_apply] at h1
     omega
   rw [hcoeff0, mul_zero]
 
@@ -824,8 +824,8 @@ private theorem vanishesToOrder_snoc_iff {m : ℕ} {R : Type*} [CommSemiring R]
     have hα_eq : α = Finsupp.mapDomain Fin.castSucc α' + Finsupp.single (Fin.last m) k := by
       ext i
       refine Fin.lastCases ?_ (fun j => ?_) i
-      · rw [Finsupp.add_apply, mapDomain_castSucc_last, Finsupp.single_eq_same, zero_add]
-      · rw [Finsupp.add_apply, mapDomain_castSucc_apply,
+      · rw [add_apply, mapDomain_castSucc_last, Finsupp.single_eq_same, zero_add]
+      · rw [add_apply, mapDomain_castSucc_apply,
           Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_zero, Finsupp.comapDomain_apply]
     have hsum : α.sum (fun _ c => c) = α'.sum (fun _ c => c) + k := by
       conv_lhs => rw [hα_eq]
@@ -864,6 +864,7 @@ private theorem coeff_prod_X_last_sub_top {m : ℕ} {K : Type*} [Field K] (Z : F
           if Finsupp.single (Fin.last m) k = γ then p.coeff k else 0 := fun k _ => by
       rw [MvPolynomial.smul_eq_C_mul, MvPolynomial.X_pow_eq_monomial, MvPolynomial.C_mul_monomial,
         mul_one, MvPolynomial.coeff_monomial]
+      exact if_congr eq_comm rfl rfl
     rw [Finset.sum_congr rfl hterm]
     by_cases hγ : γ = Finsupp.single (Fin.last m) (γ (Fin.last m))
     · rw [ite_eq_left hγ]
@@ -1081,10 +1082,10 @@ private theorem divByMonic_prod_X_last_sub {m : ℕ} {K : Type*} [Field K] [Deci
     · have hgp1 : gp = 1 := by simp [hgp_eq]
       have hRem0 : Rem = 0 := by
         simp only [Rem, Remp, hgp1, Polynomial.modByMonic_one, map_zero]
-      rw [hRem0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+      rw [hRem0, AddMonoidAlgebra.coeff_zero, zero_apply]
   obtain ⟨hg_top, hg_coeff⟩ := coeff_prod_X_last_sub_top (m := m) Z
   have hP_coeff : P.coeff target = Q.coeff δ := by
-    rw [hdiv, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hRem_coeff, add_zero,
+    rw [hdiv, AddMonoidAlgebra.coeff_add, add_apply, hRem_coeff, add_zero,
       MvPolynomial.coeff_mul]
     rw [Finset.sum_eq_single (Finsupp.single (Fin.last m) Z.card, δ)]
     · rw [hg_top, one_mul]
@@ -1100,7 +1101,7 @@ private theorem divByMonic_prod_X_last_sub {m : ℕ} {K : Type*} [Field K] [Deci
           have hx2_deg : x.snd.sum (fun _ k => k) ≤ δ.sum (fun _ k => k) := hδ_max x.snd hx2_mem
           have hcast_eq : ∀ j : Fin m, x.snd j.castSucc = δ j.castSucc := fun j => by
             have h1 := congrArg (fun f : Fin (m + 1) →₀ ℕ => f j.castSucc) hx
-            simp only [target, Finsupp.add_apply, hcast0 j, zero_add,
+            simp only [target, add_apply, hcast0 j, zero_add,
               Finsupp.single_eq_of_ne (Fin.castSucc_ne_last j), add_zero] at h1
             exact h1
           have hlast_eq : x.fst (Fin.last m) + x.snd (Fin.last m) = δ (Fin.last m) + Z.card := by
@@ -2079,7 +2080,7 @@ private theorem not_vanishesToOrder_mul_exact {σ R : Type*} [CommRing R] [IsDom
     intro h0
     have hc := congrArg (fun f : MvPolynomial σ R => f.coeff α) h0
     rw [MvPolynomial.coeff_homogeneousComponent, AddMonoidAlgebra.coeff_zero,
-      Finsupp.zero_apply] at hc
+      zero_apply] at hc
     change (if α.sum (fun _ c => c) = k then (MvPolynomial.shift a F).coeff α else 0) = 0 at hc
     rw [ite_eq_left hdeg, coeff_shift_eq_eval_mvHasseDeriv] at hc
     exact hne hc

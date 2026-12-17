@@ -424,7 +424,7 @@ theorem sum_liouville_divisors {n : ℕ} (hn : n ≠ 0) :
     constructor
     · rintro ⟨r, rfl⟩ p hp
       have hr0 : r ≠ 0 := fun h0 => hn (by simp [h0])
-      rw [Nat.factorization_mul hr0 hr0, Finsupp.add_apply]
+      rw [Nat.factorization_mul hr0 hr0, add_apply]
       exact ⟨r.factorization p, rfl⟩
     · intro hev
       refine ⟨∏ p ∈ n.primeFactors, p ^ (n.factorization p / 2), ?_⟩

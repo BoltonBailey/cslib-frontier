@@ -449,7 +449,7 @@ private theorem natDegree_predScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n :
     rw [hexp, ← Polynomial.lcoeff_apply, map_sum, coeff_sum] at hcd
     rw [Finset.sum_eq_single m (fun m' _ hm'ne ↦ by
       rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
-      split_ifs <;> simp [coeff_monomial, hm'ne])
+      split_ifs <;> simp [coeff_monomial, hm'ne.symm])
       (fun hnot ↦ absurd hm_supp hnot)] at hcd
     simp only [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow, ↓reduceIte,
       coeff_monomial] at hcd
@@ -467,8 +467,8 @@ private theorem natDegree_predScaleHom_eq_zero_iff {F : Type*} [CommRing F] {n :
 
 private theorem sum_single_graph_apply {n : ℕ} (f : Fin n → Fin n) (i j : Fin n) :
     (∑ a : Fin n, Finsupp.single (a, f a) (1 : ℕ)) (i, j) = if f i = j then 1 else 0 := by
-  rw [Finsupp.finsetSum_apply, Finset.sum_eq_single i]
-  · simp [Finsupp.single_apply]
+  rw [sum_apply, Finset.sum_eq_single i]
+  · simp [Finsupp.single_apply, eq_comm]
   · intro a _ hai; simp [hai]
   · intro h; exact absurd (Finset.mem_univ i) h
 
@@ -493,7 +493,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
         simp only [sum_single_graph_apply, ↓reduceIte] at hi
         by_contra h
         simp [Ne.symm h] at hi
-      simp [coeff_monomial, hm_ne]
+      simp [coeff_monomial, hm_ne.symm]
     · intro h; exact absurd (Finset.mem_univ σ) h
   have hpred_P (pred : Fin n × Fin n → Prop) [DecidablePred pred]
       (huniq : ∀ σ : Equiv.Perm (Fin n), ∃ i₀ : Fin n, ∀ i, pred (i, σ i) ↔ i = i₀) :
@@ -562,7 +562,7 @@ theorem irreducible_immanant {F : Type*} [Field F] {n : ℕ} (hn : 1 ≤ n)
     rw [← hAB, mem_support_iff, hcoeff_perm σ]; exact hχ σ
   obtain ⟨mA, hmA, mB, hmB, hadd⟩ := Finset.mem_add.mp (support_mul A B hmσ_supp)
   have hsum_entry : mA (i₁, j₂) + mB (i₁, j₂) = 1 := by
-    simpa [mσ, σ, sum_single_graph_apply] using
+    simpa only [add_apply, mσ, sum_single_graph_apply, σ, Equiv.swap_apply_left, ↓reduceIte] using
       congrArg (fun m : Fin n × Fin n →₀ ℕ ↦ m (i₁, j₂)) hadd
   rcases (by omega : mA (i₁, j₂) ≠ 0 ∨ mB (i₁, j₂) ≠ 0) with hApos | hBpos
   · exact hpred_disj (fun p ↦ p.2 = j₂) B A hBne hAne (mul_comm B A ▸ hAB.symm) (hcol_P j₂)

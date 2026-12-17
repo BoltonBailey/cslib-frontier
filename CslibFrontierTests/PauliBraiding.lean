@@ -66,7 +66,7 @@ end OddPairs
 section Compression
 
 open Matrix Cslib Cslib.Quantum Cslib.Quantum.PauliGroup Cslib.BitString
-open scoped Kronecker MatrixOrder BigOperators
+open scoped Kronecker MatrixOrder ComplexOrder BigOperators
 
 -- Exact recovery on two-qubit Pauli strings (zero defect).
 example : ∃ (J : Type) (_ : Fintype J) (_ : DecidableEq J)

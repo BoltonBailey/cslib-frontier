@@ -98,7 +98,7 @@ private theorem exists_sum_of_mem_support_prod {ι : Type*} (s : Finset ι)
     have hm0 : m = 0 := by
       rw [mem_support_iff, coeff_one] at hm
       by_contra h
-      exact hm (ite_eq_right (Ne.symm h))
+      exact hm (ite_eq_right h)
     exact ⟨fun _ => 0, fun _ h => absurd h (Finset.notMem_empty _), hm0.symm⟩
   | insert a s ha ih =>
     rw [Finset.prod_insert ha] at hm

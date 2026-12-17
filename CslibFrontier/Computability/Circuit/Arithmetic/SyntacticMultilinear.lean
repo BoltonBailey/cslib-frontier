@@ -158,7 +158,7 @@ theorem Program.trace_eq_multilinearExtension {K : Type*} [CommRing K]
   classical
   have hmem := p.trace_mem_restrictDegree hp φ X (fun i => {i})
     (fun i j hij => Finset.disjoint_singleton.mpr hij)
-    (fun i => vars_X_subset i) (fun i => X_mem_restrictDegree le_rfl i) w
+    (fun _ => vars_X_subset) (fun i => X_mem_restrictDegree le_rfl i) w
   rw [BitString.eq_multilinearExtension_of_mem_restrictDegree hmem]
   congr 1
   funext x

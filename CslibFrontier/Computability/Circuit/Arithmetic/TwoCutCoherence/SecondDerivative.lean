@@ -347,7 +347,7 @@ theorem twoCutComplexity_le_completeness_bound {σ F : Type*} [Field F] [CharZer
     have hbQ_orth : ∀ i j, dirDerivSq (u j) (bQ i).val.val = if i = j then 1 else 0 := by
       intro i j
       have hev : bDual j (bQ i) = if j = i then 1 else 0 := by
-        simp [bQ, Finsupp.single_apply]
+        simp [bQ, Finsupp.single_apply, eq_comm]
       simp only [bDual, b₀, Module.Basis.unitsSMul_apply, Module.Basis.mk_apply, Units.smul_mk0,
         LinearMap.smul_apply, Function.comp_apply, quadEvalDual_apply, smul_eq_mul] at hev
       simp [dirDerivSq_quadratic_eq_two_mul_eval (bQ i).val.property, hev, apply_ite C, eq_comm]

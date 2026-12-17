@@ -345,8 +345,8 @@ private theorem modular_lagrange_for_phi {k d : ℕ} (hd : 0 < d)
       simp only [H_q, eval_sub, eval_finsetSum, eval_mul, eval_C, eval_pow, eval_X, hL_eval,
         ite_mul, zero_mul, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, sub_self]
   have hHq_high_zero : ∀ m : ℕ, k < m → H_q.coeff m = 0 := fun m hm => by
-    dsimp [H_q]
-    rw [finsetSum_coeff, coeff_C_mul, coeff_X_pow,
+    unfold H_q
+    rw [coeff_sub, finsetSum_coeff, coeff_C_mul, coeff_X_pow,
       ite_eq_right_iff.mpr fun h => (by omega : m ≠ q) h |>.elim, mul_zero, sub_zero]
     refine Finset.sum_eq_zero fun u _ => ?_
     rw [mul_comm, coeff_C_mul, coeff_C_mul,

@@ -666,8 +666,8 @@ private theorem norm_uniform_multilinear_le {F : Type*} [Field F] [Fintype F]
     rw [Finsupp.mapDomain_equiv_apply, show σ.symm i = σ i from rfl]
     rcases Fin.eq_zero_or_eq_succ (σ i) with h0 | ⟨j, hj⟩
     · obtain rfl : i = i₀ := by simpa [σ] using congrArg σ h0
-      simp [h0, hi₀, Finset.sum_apply', Finsupp.single_apply]
-    · simp [hj, show j ∈ S' ↔ i ∈ S by simp [S', ← hj, σ], Finset.sum_apply', Finsupp.single_apply]
+      simp [h0, hi₀, sum_apply, Finsupp.single_apply]
+    · simp [hj, show j ∈ S' ↔ i ∈ S by simp [S', ← hj, σ], sum_apply, Finsupp.single_apply]
   have hQ_nz : (Fintype.card F - 1) ^ k * Fintype.card F ^ (m - k) ≤
       #(univ.filter fun v : Fin m → F => MvPolynomial.eval v Q ≠ 0) := by
     simpa only [Fintype.piFinset_univ, prod_const, card_univ, Fintype.card_fin, hS'_card] using
@@ -751,22 +751,22 @@ private theorem exists_multilinear_annihilator {F : Type*} [Field F] {n d : ℕ}
     push Not at hall
     apply MvPolynomial.mem_support_iff.mp ht
     simp only [P, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial]
-    exact sum_eq_zero fun S _ => ite_eq_right fun heq => hall S heq.symm
+    exact sum_eq_zero fun S _ => ite_eq_right fun heq => hall S heq
   refine ⟨P, S₀.val, S₀.property, fun t ht i => ?_, fun t ht => ?_, ?_, fun x hx => ?_⟩
   · obtain ⟨S, rfl⟩ := hP_supp t ht
-    simp only [Finset.sum_apply', Finsupp.single_apply, sum_ite_eq']
+    simp only [sum_apply, Finsupp.single_apply, sum_ite_eq]
     split_ifs <;> omega
   · obtain ⟨S, rfl⟩ := hP_supp t ht
     rw [Finsupp.sum_of_support_subset _ (subset_univ _) _ (fun _ _ => rfl)]
-    simp [Finset.sum_apply', Finsupp.single_apply, sum_ite_eq', S.property]
+    simp [sum_apply, Finsupp.single_apply, sum_ite_eq, S.property]
   · have hmon_inj : Function.Injective (fun S : Dom => ∑ i ∈ S.val, Finsupp.single i (1 : ℕ)) :=
       fun S₁ S₂ heq => Subtype.ext (Finset.ext fun i => by
         have hi := congrArg (fun f : Fin n →₀ ℕ => f i) heq
-        simp only [Finset.sum_apply', Finsupp.single_apply, sum_ite_eq'] at hi
+        simp only [sum_apply, Finsupp.single_apply, sum_ite_eq] at hi
         by_cases h1 : i ∈ S₁.val <;> by_cases h2 : i ∈ S₂.val <;> simp [h1, h2] at hi ⊢)
     rw [show P.coeff (∑ i ∈ S₀.val, Finsupp.single i 1) = c S₀ by
       simp only [P, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial]
-      rw [sum_eq_single S₀ (fun S _ hne => ite_eq_right fun h => hne (hmon_inj h))
+      rw [sum_eq_single S₀ (fun S _ hne => ite_eq_right fun h => hne (hmon_inj h.symm))
         (fun h => absurd (mem_univ S₀) h)]
       simp]
     exact hS₀_ne
@@ -774,7 +774,7 @@ private theorem exists_multilinear_annihilator {F : Type*} [Field F] {n d : ℕ}
       simp only [P, map_sum, MvPolynomial.eval_monomial]
       refine sum_congr rfl fun S _ => congrArg _ ?_
       rw [Finsupp.prod_of_support_subset _ (subset_univ _) _ (fun _ _ => pow_zero _)]
-      simp [Finset.sum_apply', Finsupp.single_apply, sum_ite_eq']
+      simp [sum_apply, Finsupp.single_apply, sum_ite_eq]
     rw [heval]
     exact congrFun (LinearMap.mem_ker.mp hc_ker) ⟨x, hx⟩
 

@@ -1419,7 +1419,7 @@ theorem truncTotal_prod_eq_truncateTotalDegree {ι R : Type*} [CommRing R] {n : 
   by_cases hu : u.degree ≤ d
   · rw [ite_eq_left hu, ← sub_eq_zero]
     have h0 := (MvPolynomial.mem_pow_idealOfVars_iff' ..).mp hmem u (Nat.lt_succ_of_le hu)
-    rwa [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at h0
+    rwa [AddMonoidAlgebra.coeff_sub, sub_apply] at h0
   · rw [ite_eq_right hu, MvPowerSeries.coeff_truncTotal_eq_ite, ite_eq_right (by omega)]
 
 /-- Vieta constant-term identity for multivariate Hensel roots of a preprocessed polynomial:

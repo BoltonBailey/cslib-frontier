@@ -235,7 +235,7 @@ private theorem continuous_integral_sub (u : C(G, ℝ)) :
       ∫ y, p.2 y ∂(p.1 : Measure G) :=
     continuous_prod_of_continuous_lipschitzWith' _ 1
       (fun P => lipschitz_integral (m := (P : Measure G)))
-      ProbabilityMeasure.continuous_integral_continuousMap
+      ProbabilityMeasure.continuous_integral_of_compactSpace
   let T : C(G × G, ℝ) := ⟨fun p => u (p.1 - p.2), by fun_prop⟩
   exact hpair.comp (continuous_id.prodMap T.curry.continuous)
 

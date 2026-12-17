@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/Convex/Strong.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Convex.Strong
+public import Mathlib.Analysis.Convex.Strong.InnerProductSpace
 public import Mathlib.Order.Filter.Extr
 public import Mathlib.Analysis.InnerProductSpace.Basic
 

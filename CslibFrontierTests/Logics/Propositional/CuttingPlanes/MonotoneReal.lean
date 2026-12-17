@@ -527,7 +527,7 @@ example :
   · rw [Ineq.l1Norm_eq_sum, hsup, Finset.sum_pair (by decide)]; simp [I]
   · rw [Ineq.maxWeight, hmc]; decide
   · rw [Ineq.bitLength, Finsupp.sum, hsup, Finset.sum_pair (by decide)]
-    simp only [I, Finsupp.add_apply, Finsupp.single_apply]
+    simp only [I, add_apply, Finsupp.single_apply]
     norm_num [show Nat.log 2 7 = 2 by decide, show Nat.log 2 3 = 1 by decide,
       show Nat.log 2 5 = 2 by decide]
 

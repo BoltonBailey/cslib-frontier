@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for `CslibFrontier.Computability.BranchingProgram.BorodinCookSorting`

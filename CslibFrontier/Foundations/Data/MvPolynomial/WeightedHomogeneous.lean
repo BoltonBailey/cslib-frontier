@@ -48,7 +48,7 @@ theorem coeff_aeval_monomial (w : σ → τ →₀ ℕ) (b : σ → R) (G : MvPo
       weightedHomogeneousComponent_of_mem (isWeightedHomogeneous_monomial w d a rfl)]
     by_cases hn : Finsupp.weight w d = n
     · simp [hn, eval_monomial]
-    · simp [hn, Ne.symm hn]
+    · simp [Ne.symm hn]
   | add p q hp hq =>
     rw [map_add, map_add, map_add, ← hp, ← hq]
     rfl

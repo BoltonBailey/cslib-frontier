@@ -189,7 +189,7 @@ private theorem eq_sum_C_mul_X_of_isHomogeneous_one {K : Type u} [CommSemiring K
         have := congrArg (fun f => f j) h
         simp only [Finsupp.single_eq_same, Finsupp.single_eq_of_ne hji] at this
         omega
-      simp only [hne, ↓reduceIte, mul_zero]
+      simp only [Ne.symm hne, ↓reduceIte, mul_zero]
     · intro hnot
       exact (hnot (Finset.mem_univ i)).elim
   · rw [hp.coeff_eq_zero hd]

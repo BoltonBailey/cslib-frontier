@@ -405,7 +405,7 @@ lemma finsupp_eq_zero_of_sum_eq_zero [Fintype σ] {α : σ →₀ ℕ}
   ext i
   have hle : α i ≤ ∑ j : σ, α j :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-  simp only [Finsupp.coe_zero, Pi.zero_apply]
+  simp only [FunLike.coe_zero, Pi.zero_apply]
   omega
 
 /-- A positive coordinate `α i > 0` gives `Finsupp.single i 1 ≤ α`. -/
@@ -562,7 +562,7 @@ private lemma coeff_pderiv_iterate (i : σ) (k : ℕ)
     rw [hadd, mul_assoc]
     congr 1
     have h1 : (β + Finsupp.single i (1 : ℕ)) i = β i + 1 := by
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
     rw [h1]
     have hdvd : (β i + 1).factorial ∣ (β i + 1 + k).factorial :=
       Nat.factorial_dvd_factorial (Nat.le_add_right _ _)
@@ -589,7 +589,7 @@ private lemma foldr_pderiv_coeff [DecidableEq σ] (α : σ →₀ ℕ)
     have hβ_other : ∀ i ∈ tl.toFinset, (β + Finsupp.single a (α a)) i = β i := by
       intro i hi
       have hne : i ≠ a := fun h => ha_not (h ▸ hi)
-      rw [Finsupp.add_apply, Finsupp.single_eq_of_ne hne, add_zero]
+      rw [add_apply, Finsupp.single_eq_of_ne hne, add_zero]
     rw [List.toFinset_cons, Finset.sum_insert ha_not, Finset.prod_insert ha_not,
       add_assoc, add_comm (Finsupp.single a (α a)), ← add_assoc, mul_assoc]
     congr 1
@@ -645,10 +645,10 @@ theorem iterPDeriv_add_single (α : σ →₀ ℕ) (i : σ) (P : MvPolynomial σ
           ((β + Finsupp.single i (1 : ℕ)) j).factorial : ℕ) : ℝ) := by
     refine Finset.prod_congr rfl fun j hj => ?_
     have hne : j ≠ i := Finset.ne_of_mem_erase hj
-    rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_of_ne hne, add_zero, add_zero]
+    rw [add_apply, add_apply, Finsupp.single_eq_of_ne hne, add_zero, add_zero]
   rw [hrest, mul_comm _ ((β i : ℝ) + 1), ← mul_assoc]
   congr 1
-  simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+  simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
   have hd1 : (β i + 1).factorial ∣ (β i + 1 + α i).factorial :=
     Nat.factorial_dvd_factorial (Nat.le_add_right _ _)
   have hidx : β i + 1 + α i = β i + α i + 1 := by omega
@@ -682,7 +682,7 @@ theorem iterPDeriv_pderiv (α : σ →₀ ℕ) (i : σ) (P : MvPolynomial σ ℝ
     iterPDeriv α (0 : MvPolynomial σ ℝ) = 0 := by
   ext β
   rw [coeff_iterPDeriv]
-  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, zero_mul]
+  simp only [AddMonoidAlgebra.coeff_zero, zero_apply, zero_mul]
 
 /-- An iterated partial derivative of order `≤ d` of a degree-`d` homogeneous polynomial is
 homogeneous of degree `d - ∑ i, α i`. -/
@@ -694,7 +694,7 @@ theorem isHomogeneous_iterPDeriv {d : ℕ} {P : MvPolynomial σ ℝ} (hP : P.IsH
   have hne : P.coeff (β + α) ≠ 0 := fun h => hβ (by rw [h, zero_mul])
   have hdeg := hP hne
   rw [finsupp_weight_one_eq_sum] at hdeg ⊢
-  simp only [Finsupp.coe_add, Pi.add_apply, Finset.sum_add_distrib] at hdeg
+  simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib] at hdeg
   omega
 
 /-- Any iterated partial derivative of order strictly exceeding the homogeneity degree vanishes. -/
@@ -703,10 +703,10 @@ lemma iterPDeriv_eq_zero_of_lt {d : ℕ} {P : MvPolynomial σ ℝ} (hP : P.IsHom
   ext β
   rw [coeff_iterPDeriv]
   have hne : (∑ i : σ, (β + α) i) ≠ d := by
-    simp only [Finsupp.coe_add, Pi.add_apply, Finset.sum_add_distrib]
+    simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib]
     omega
   rw [isHomogeneous_coeff_eq_zero hP hne, zero_mul]
-  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  simp only [AddMonoidAlgebra.coeff_zero, zero_apply]
 
 /-- Iterated partial derivatives preserve coefficient nonnegativity. -/
 lemma isNonnegCoeff_iterPDeriv {P : MvPolynomial σ ℝ} (hP : ∀ α, 0 ≤ P.coeff α)
@@ -725,7 +725,7 @@ lemma hessian_iterPDeriv_zero_entry (γ : σ →₀ ℕ) (P : MvPolynomial σ �
     simp only [MvPolynomial.hessian, MvPolynomial.eval_zero, MvPolynomial.constantCoeff_eq]
     rw [iterPDeriv_add_single, iterPDeriv_add_single, MvPolynomial.pderiv_comm]
   rw [h1, coeff_iterPDeriv]
-  simp only [zero_add, Finsupp.coe_zero, Pi.zero_apply, Nat.factorial_zero, Nat.div_one]
+  simp only [zero_add, FunLike.coe_zero, Pi.zero_apply, Nat.factorial_zero, Nat.div_one]
 
 end IterPDeriv
 
@@ -814,7 +814,7 @@ lemma pderiv_eq_zero_of_isHomogeneous_zero [Finite σ]
     rw [finsupp_sum_add_single]
     omega
   rw [isHomogeneous_coeff_eq_zero hP hne, zero_mul]
-  simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  simp only [AddMonoidAlgebra.coeff_zero, zero_apply]
 
 end Calculus
 
@@ -853,7 +853,7 @@ private lemma isMConvexSupport_of_isAllPosCoeff
 theorem IsLorentzian.zero (d : ℕ) :
     IsLorentzian d (0 : MvPolynomial σ ℝ) := by
   refine ⟨MvPolynomial.isHomogeneous_zero _ _ _,
-    fun _ => by simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, le_refl],
+    fun _ => by simp only [AddMonoidAlgebra.coeff_zero, zero_apply, le_refl],
     fun α hα => by simp only [MvPolynomial.support_zero, Finset.notMem_empty] at hα, fun α _ => ?_⟩
   rw [iterPDeriv_zero_poly, hessian_zero]
   exact hasAtMostOnePosEig_zero
@@ -909,25 +909,24 @@ theorem IsLorentzian.pderiv
     have hα' := (mem_support_pderiv_iff i α).mp hα
     have hβ' := (mem_support_pderiv_iff i β).mp hβ
     have hk' : (β + Finsupp.single i (1 : ℕ)) k < (α + Finsupp.single i (1 : ℕ)) k := by
-      simp only [Finsupp.coe_add, Pi.add_apply]
+      simp only [FunLike.coe_add, Pi.add_apply]
       omega
     obtain ⟨j, hj', hstep⟩ := hP.mConvexSupport _ hα' _ hβ' k hk'
     have hj : α j < β j := by
-      simp only [Finsupp.coe_add, Pi.add_apply] at hj'
+      simp only [FunLike.coe_add, Pi.add_apply] at hj'
       omega
     refine ⟨j, hj, (mem_support_pderiv_iff i _).mpr ?_⟩
     have hrew : (α - Finsupp.single k (1 : ℕ) + Finsupp.single j (1 : ℕ)) +
         Finsupp.single i (1 : ℕ) =
         (α + Finsupp.single i (1 : ℕ)) - Finsupp.single k (1 : ℕ) + Finsupp.single j (1 : ℕ) := by
       ext m
-      simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+      simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
         Finsupp.single_apply]
       by_cases hmk : m = k
       · subst hmk
         simp only [↓reduceIte]
         omega
-      · have hkm : ¬ k = m := Ne.symm hmk
-        simp only [hkm, ↓reduceIte, Nat.sub_zero]
+      · simp only [hmk, ↓reduceIte, Nat.sub_zero]
         omega
     rw [hrew]
     exact hstep

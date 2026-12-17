@@ -414,11 +414,12 @@ theorem sameCycle_iff_bounded {α : Type*} [Fintype α]
   classical
   refine ⟨fun h => ?_, fun ⟨k, _, he⟩ =>
     ⟨(k : ℤ), by simpa only [zpow_natCast, Equiv.Perm.iterate_eq_pow] using he⟩⟩
-  by_cases hd : d ∈ f.support
-  · obtain ⟨k, hk, he⟩ := h.exists_pow_eq_of_mem_support hd
+  by_cases hd : d ∈ f.supportFinset
+  · obtain ⟨k, hk, he⟩ := h.exists_pow_eq_of_mem_supportFinset hd
     exact ⟨k, hk.trans_le (Finset.card_le_univ _), by
       simpa only [Equiv.Perm.iterate_eq_pow] using he⟩
-  · exact ⟨0, Fintype.card_pos_iff.mpr ⟨d⟩, h.eq_of_left (Equiv.Perm.notMem_support.mp hd)⟩
+  · exact ⟨0, Fintype.card_pos_iff.mpr ⟨d⟩,
+      h.eq_of_left (Equiv.Perm.notMem_supportFinset_iff.mp hd)⟩
 
 /-- The five possible first-return paths through two removed points. In each case the
 retained endpoint is exactly the twice-`removeNone` successor; the two three-step cases

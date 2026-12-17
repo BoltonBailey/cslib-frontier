@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.BitonicTrace
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.Tableau.BitonicTrace`

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Tactic.NatLog
+import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Tree-like fusion, Karchmer–Wigderson duality, and grill collapse barriers

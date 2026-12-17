@@ -687,7 +687,7 @@ namespace Series
       | nil => exact absurd hu BoolSemiring.zero_ne_one
       | cons _ _ => exact hu
     rw [Language.kstar_eq_iSup_pow]
-    exact Set.mem_iUnion.2 ⟨n, pow_le_pow_left' hle n hpow⟩
+    exact Set.mem_iUnion.2 ⟨n, pow_le_pow_left hle n hpow⟩
   · intro hw
     obtain ⟨L, rfl, hL⟩ := Language.mem_kstar.1 hw
     clear hw

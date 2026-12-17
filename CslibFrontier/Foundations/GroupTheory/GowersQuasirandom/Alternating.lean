@@ -73,7 +73,7 @@ private structure ThreeCycleRankTwo (ρ : alternatingGroup (Fin n) →* (V →�
     Module.finrank K (LinearMap.range (ρ (threeCycleAlt a b d hab hbd) - LinearMap.id)) = 2
   /-- Every `g ∈ Aₙ` disjoint from `{a, b, d}` fixes `range (ρ (a b d) - id)` pointwise. -/
   disjoint_fix :
-    ∀ (g : alternatingGroup (Fin n)), Disjoint g.val.support {a, b, d} →
+    ∀ (g : alternatingGroup (Fin n)), Disjoint g.val.supportFinset {a, b, d} →
       ∀ v ∈ LinearMap.range (ρ (threeCycleAlt a b d hab hbd) - LinearMap.id), ρ g v = v
 
 /-- Restricting `ρ ∘ emb` to an invariant submodule `W ≤ V`. -/
@@ -111,7 +111,7 @@ private theorem iSup_range_threeCycle_le_ker
   rw [LinearMap.mem_ker]
   change ρ c v - v = 0
   rw [sub_eq_zero]
-  have hdisj : Disjoint c.val.support
+  have hdisj : Disjoint c.val.supportFinset
       ({⟨0, by omega⟩, ⟨1, by omega⟩, ⟨k, hkn⟩} : Finset (Fin n)) := by
     rw [threeCycleAlt_support (mt Fin.mk.inj hpq) (mt Fin.mk.inj hpr) (mt Fin.mk.inj hqr),
       Finset.disjoint_left]
@@ -219,12 +219,12 @@ private theorem threeCycleRankTwo_of_finrank_le {K' : Type} [Field K'] [IsAlgClo
   have hembT_comm : ∀ x : alternatingGroup (Fin (n - 3)), embT x * c = c * embT x := by
     intro x
     apply Subtype.ext
-    have hsupp_x : (embT x).val.support ⊆ T :=
+    have hsupp_x : (embT x).val.supportFinset ⊆ T :=
       (alternatingGroup.mem_range_ofSubtype_iff T (embT x)).mp ⟨Equiv.altCongrHom eT x, rfl⟩
-    have hdisj : Disjoint (embT x).val.support c.val.support := by
+    have hdisj : Disjoint (embT x).val.supportFinset c.val.supportFinset := by
       rw [threeCycleAlt_support hab had hbd]
       exact Finset.disjoint_of_subset_left hsupp_x disjoint_sdiff_self_left
-    exact (Equiv.Perm.disjoint_iff_disjoint_support.mpr hdisj).commute.eq
+    exact (Equiv.Perm.disjoint_iff_disjoint_supportFinset.mpr hdisj).commute.eq
   have hpres_T : ∀ (μ : K') (x : alternatingGroup (Fin (n - 3))) (v : V'),
       v ∈ LinearMap.ker (ρ c - μ • LinearMap.id) →
       ρ (embT x) v ∈ LinearMap.ker (ρ c - μ • LinearMap.id) := by
@@ -302,7 +302,7 @@ private theorem threeCycleRankTwo_of_finrank_le {K' : Type} [Field K'] [IsAlgClo
     have hdim_range := hdecomp.finrank_range_sub_id
     omega
   refine ⟨hdim_range_eq2, fun g hdisj v hv => ?_⟩
-  have hg_sub : g.val.support ⊆ T := fun x hx =>
+  have hg_sub : g.val.supportFinset ⊆ T := fun x hx =>
     Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, Finset.disjoint_left.mp hdisj hx⟩
   obtain ⟨y, hy⟩ := (alternatingGroup.mem_range_ofSubtype_iff T g).mpr hg_sub
   have hg_eq : embT ((Equiv.altCongrHom eT).symm y) = g := by

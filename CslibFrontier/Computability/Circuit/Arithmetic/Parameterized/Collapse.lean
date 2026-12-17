@@ -253,7 +253,6 @@ private theorem finSuccCoeff_C {m : ℕ} (r : ℕ) (a : K) :
 private theorem finSuccCoeff_X_zero {m : ℕ} (r : ℕ) :
     finSuccCoeff (K := K) (m := m) r (X 0) = if r = 1 then 1 else 0 := by
   simp only [finSuccCoeff, finSuccEquiv_X_zero, Polynomial.coeff_X]
-  split_ifs <;> simp_all
 
 private theorem finSuccCoeff_X_succ {m : ℕ} (r : ℕ) (i : Fin m) :
     finSuccCoeff (K := K) (m := m) r (X i.succ) = if r = 0 then X i else 0 := by

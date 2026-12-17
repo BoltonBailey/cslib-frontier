@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.Int.Table
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Dense truncated bivariate jet array operations and algebraic laws

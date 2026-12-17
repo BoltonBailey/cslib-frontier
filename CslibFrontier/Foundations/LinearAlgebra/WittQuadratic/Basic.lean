@@ -607,18 +607,18 @@ theorem householderRefl_det {A : Matrix (Fin n) (Fin n) K} (hA : A.IsSymm)
     | inl u =>
       cases u
       rw [hb_inl, householderRefl_mulVec_self hA hv, map_neg, ← hb_inl, b.repr_self,
-        Finsupp.coe_neg, Pi.neg_apply, Finsupp.single_apply]
+        FunLike.coe_neg, Pi.neg_apply, Finsupp.single_apply]
       by_cases ht : t = Sum.inl ()
       · subst ht
         simp [Matrix.diagonal]
-      · simp [ht, Ne.symm ht, Matrix.diagonal]
+      · simp [ht, Matrix.diagonal]
     | inr i =>
       rw [householderRefl_mulVec_of_orth hA (LinearMap.mem_ker.mp (hb_inr i)), b.repr_self,
         Finsupp.single_apply]
       by_cases ht : t = Sum.inr i
       · subst ht
         simp [Matrix.diagonal]
-      · simp [ht, Ne.symm ht, Matrix.diagonal]
+      · simp [ht, Matrix.diagonal]
   rw [← Matrix.det_mulVecLin, ← LinearMap.det_toMatrix b, hmat, Matrix.det_diagonal]
   simp
 

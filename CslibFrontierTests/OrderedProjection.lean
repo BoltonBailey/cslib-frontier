@@ -14,6 +14,7 @@ import CslibFrontier.Logics.FirstOrder.Ordered.Projection
 import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric.Tuple
 import CslibFrontier.Tactic.FirstOrder
 import Mathlib.ModelTheory.Graph
+import Mathlib.Tactic.FinCases
 
 /-! # Ordered domain-interpretation reductions, projections, and projection composition tests -/
 

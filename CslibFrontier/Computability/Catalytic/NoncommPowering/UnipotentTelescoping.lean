@@ -191,8 +191,8 @@ theorem thm_34_1_linear_cancel {C k : ℕ} (hk : 2 ≤ k)
       (genTau K 0 + (genX K m) ^ k)).coeff (FreeMonoid.of none) = 0 :=
     hMod0 (FreeMonoid.of none) (by simp [wordLen_of]; omega)
   rw [hexp] at hdiff0
-  simp only [MonoidAlgebra.coeff_sub, MonoidAlgebra.coeff_add, Finsupp.sub_apply,
-    Finsupp.add_apply, MonoidAlgebra.coeff_smul_apply, smul_eq_mul] at hdiff0
+  simp only [MonoidAlgebra.coeff_sub, MonoidAlgebra.coeff_add, sub_apply,
+    add_apply, MonoidAlgebra.coeff_smul_apply, smul_eq_mul] at hdiff0
   rw [coeff_genTau_of_none, hrem2 (FreeMonoid.of none) (by simp [wordLen_of]),
     pow_genX_inAugPow k (FreeMonoid.of none) (by simp [wordLen_of]; omega),
     coeff_genX_of_none, mul_one, zero_add, add_zero, add_zero, sub_zero] at hdiff0

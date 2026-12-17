@@ -410,7 +410,6 @@ theorem evalBoundedIncidenceBranch_eq_rootCount {N₀_branch n' : ℕ}
       Polynomial.eval_mul, Polynomial.eval_C]
     rw [show (0 : ℚ) = Int.castRingHom ℚ 0 from rfl, Polynomial.eval_map_apply, Int.coe_castRingHom]
     nth_rw 1 [← Int.mul_ediv_cancel' hdvdΩ]
-    dsimp only
     rw [Int.cast_mul, mul_comm (Ω : ℚ), mul_assoc,
       mul_inv_cancel₀ (Int.cast_ne_zero.mpr hΩ_ne), mul_one]
   have hrc_le := HeavyBranchFold.rootCount_le_two_pow n' eqs'

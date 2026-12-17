@@ -173,7 +173,7 @@ theorem talagrandConvexDist_sq_le_sum_disagree_sq [∀ i, Finite (α i)]
         (hcs.trans (by nlinarith)))
     exact (ENNReal.ofReal_toReal hm_ne_top).symm.trans_le (ENNReal.ofReal_le_ofReal hreal)
   calc talagrandConvexDist x A ^ 2
-      ≤ ENNReal.ofReal (Real.sqrt S) ^ 2 := pow_le_pow_left' hsqrt 2
+      ≤ ENNReal.ofReal (Real.sqrt S) ^ 2 := pow_le_pow_left hsqrt 2
     _ = ENNReal.ofReal (Real.sqrt S ^ 2) := (ENNReal.ofReal_pow (Real.sqrt_nonneg S) 2).symm
     _ = ENNReal.ofReal S := by rw [Real.sq_sqrt hS_nn]
     _ = ∑ i : ι, ν.toOuterMeasure {y | x i ≠ y i} ^ 2 := hS_eq
@@ -316,7 +316,7 @@ theorem exists_pmf_sum_disagree_sq_eq_talagrandConvexDist_sq [∀ i, Finite (α 
   calc ENNReal.ofReal (∑ i, v i ^ 2)
       = ENNReal.ofReal (r ^ 2) := by rw [Real.sq_sqrt hsum_nn]
     _ = ENNReal.ofReal r ^ 2 := ENNReal.ofReal_pow hrpos.le 2
-    _ ≤ talagrandConvexDist x A ^ 2 := pow_le_pow_left' hr_le 2
+    _ ≤ talagrandConvexDist x A ^ 2 := pow_le_pow_left hr_le 2
 
 end ConvexDistance
 

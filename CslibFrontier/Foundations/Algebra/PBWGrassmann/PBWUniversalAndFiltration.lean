@@ -431,6 +431,7 @@ def universalEnvelopingPBWBasis [DecidableEq R] (e : L ≃ₗ[R] (Fin d → R)) 
   ext u
   rw [universalEnvelopingPBWBasis, pbwBasisOfAlgEquiv_repr_apply,
     universalEnvelopingEquivPBW_pbwMonomial, pbwCoeff_pbwMonomialElem, Finsupp.single_apply]
+  exact if_congr eq_comm rfl rfl
 
 /-- Linear independence of the PBW ordered monomials in Mathlib's `UniversalEnvelopingAlgebra R L`
 over every commutative ring `R`. -/

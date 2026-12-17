@@ -92,12 +92,12 @@ private lemma diagMonic_decomp
         set β : Fin n →₀ ℕ := α - Finsupp.single j D
         have hβα : β + Finsupp.single j D = α := by
           ext i
-          simp only [β, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+          simp only [β, add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
           by_cases hij : j = i
           · subst hij
             simp only [ite_true]
             omega
-          · simp [hij]
+          · simp [Ne.symm hij]
         have hsum_add : (β.sum fun _ k => k) + D = α.sum fun _ k => k := by
           have h1 : (β + Finsupp.single j D).sum (fun _ k => k) =
               (β.sum fun _ k => k) + (Finsupp.single j D).sum (fun _ k => k) :=

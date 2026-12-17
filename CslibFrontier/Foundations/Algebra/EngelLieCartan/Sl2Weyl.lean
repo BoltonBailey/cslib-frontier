@@ -444,14 +444,14 @@ private lemma sl2_weyl_complete_reducibility {V : Type v} [AddCommGroup V] [Modu
     rcases f.property with ⟨c, hc⟩
     have hce : evalScal f = c := by
       change b.repr (f.val (b i₀).val) i₀ = c
-      rw [hc (b i₀), map_smul, Finsupp.smul_apply, b.repr_self, Finsupp.single_eq_same,
+      rw [hc (b i₀), map_smul, smul_apply, b.repr_self, Finsupp.single_eq_same,
         smul_eq_mul, mul_one]
     rw [hce, hc w]
   have heval_ker : LinearMap.ker evalScal = U₀ := by
     ext f
     refine ⟨fun h w => by rw [heval_spec f w, h, zero_smul], fun hf => ?_⟩
     change b.repr (f.val (b i₀).val) i₀ = 0
-    rw [hf (b i₀), map_zero, Finsupp.zero_apply]
+    rw [hf (b i₀), map_zero, zero_apply]
   obtain ⟨W_lin, hW_lin⟩ := Submodule.exists_isCompl W
   let π₀ : V →ₗ[K] W := W.projectionOnto W_lin hW_lin
   have hπ₀_mem : π₀ ∈ U₁ := ⟨1, fun w => by simp [π₀]⟩

@@ -259,7 +259,7 @@ private theorem expToFinsupp_varExp {M v : ℕ} (hv : v < M) :
   · have hEq : (⟨v, hv⟩ : Fin M) = w := Fin.ext hw.symm
     simp [hw, hEq]
   · have hNe : (⟨v, hv⟩ : Fin M) ≠ w := fun h => hw (congrArg Fin.val h).symm
-    simp [hw, hNe]
+    simp [hw, hNe.symm]
 
 private noncomputable def rawPolyToMv (M : ℕ) (p : RawPoly) : MvPolynomial (Fin M) ℤ :=
   (p.map fun t => MvPolynomial.monomial (expToFinsupp M t.exp) t.coeff.val).sum
@@ -314,13 +314,13 @@ private theorem coeff_rawPolyToMv (M : ℕ) (p : RawPoly) (m : List ℕ) :
   induction p with
   | nil => simp [rawPolyToMv_nil, rawPolyCoeff, ZPair.val]
   | cons t p ih =>
-    rw [rawPolyToMv_cons, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+    rw [rawPolyToMv_cons, AddMonoidAlgebra.coeff_add, add_apply,
       MvPolynomial.coeff_monomial, rawPolyCoeff, List.foldr_cons, ← rawPolyCoeff]
     by_cases h : expToFinsupp M t.exp = expToFinsupp M m
     · have hn : normExp M t.exp = normExp M m := (expToFinsupp_eq_iff M _ _).mp h
       simp only [h, hn, ↓reduceIte, ZPair.val_add, ih]
     · have hn : normExp M t.exp ≠ normExp M m := mt (expToFinsupp_eq_iff M _ _).mpr h
-      simp only [h, hn, ↓reduceIte, zero_add, ih]
+      simp only [Ne.symm h, hn, ↓reduceIte, zero_add, ih]
 
 private theorem rawPolyCoeff_eq_zero_of_notMem (M : ℕ) (p : RawPoly) (m : List ℕ)
     (h : ∀ t ∈ p, normExp M t.exp ≠ normExp M m) :

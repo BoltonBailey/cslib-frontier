@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCurs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.LocalLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.UnclockedSpace
+import Mathlib.Tactic.FinCases
 
 /-!
 # Universal input cursor, local lookup, and space-bounded interpreter tests

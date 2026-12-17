@@ -258,7 +258,7 @@ private theorem razMatrix_eq_mul_inter_mul [CommSemiring K] [DecidableEq σ]
       simp only [Matrix.mul_apply, Matrix.transpose_apply,
         restrictInd_apply_eq_zero hyU hytrue, mul_zero, Finset.sum_const_zero, razMatrix_apply]
       refine coeff_eq_zero_of_notMem_vars hf hyU (v := y.val) ?_
-      rw [Finsupp.add_apply, subsetMonomial_apply, subsetMonomial_apply, dite_eq_left y.property]
+      rw [add_apply, subsetMonomial_apply, subsetMonomial_apply, dite_eq_left y.property]
       have hy_eq : (⟨y.val, y.property⟩ : B) = y := Subtype.ext rfl
       rw [hy_eq, hytrue]
       simp
@@ -268,7 +268,7 @@ private theorem razMatrix_eq_mul_inter_mul [CommSemiring K] [DecidableEq σ]
     simp only [Matrix.mul_apply, restrictInd_apply_eq_zero hxU hxtrue,
       zero_mul, Finset.sum_const_zero, razMatrix_apply]
     refine coeff_eq_zero_of_notMem_vars hf hxU (v := x.val) ?_
-    rw [Finsupp.add_apply, subsetMonomial_apply, dite_eq_left x.property]
+    rw [add_apply, subsetMonomial_apply, dite_eq_left x.property]
     have hx_eq : (⟨x.val, x.property⟩ : A) = x := Subtype.ext rfl
     rw [hx_eq, hxtrue]
     simp
@@ -292,7 +292,7 @@ private theorem subsetMonomial_eq_inter_add_inter [DecidableEq σ] {A S T : Fins
       subsetMonomial (A ∩ S) (fun x => r ⟨x.val, (Finset.mem_inter.mp x.property).1⟩) +
       subsetMonomial (A ∩ T) (fun x => r ⟨x.val, (Finset.mem_inter.mp x.property).1⟩) := by
   ext v
-  simp only [Finsupp.add_apply, subsetMonomial_apply, Finset.mem_inter]
+  simp only [add_apply, subsetMonomial_apply, Finset.mem_inter]
   by_cases hvS : v ∈ S
   · have hvT : v ∉ T := Finset.disjoint_left.mp hST hvS
     by_cases hvA : v ∈ A <;> simp [hvS, hvT, hvA]
@@ -317,7 +317,7 @@ private theorem coeff_mul_of_disjoint_vars [CommSemiring K]
     have h1eq : m₁ = mS := by
       ext v
       have hv := congrArg (fun d : σ →₀ ℕ => d v) hsum
-      simp only [Finsupp.add_apply] at hv
+      simp only [add_apply] at hv
       by_cases hvS : v ∈ S
       · have hvT : v ∉ T := Finset.disjoint_left.mp hST hvS
         have h20 := MvPolynomial.mem_support_notMem_vars_zero hm₂ fun h => hvT (hg h)
@@ -330,11 +330,11 @@ private theorem coeff_mul_of_disjoint_vars [CommSemiring K]
   rw [Finset.sum_comm]
   have hsum :
       (∑ m₁ ∈ f.support, ∑ m₂ ∈ g.support,
-        if m₁ + m₂ = mS + mT then f.coeff m₁ * g.coeff m₂ else 0) =
+        if mS + mT = m₁ + m₂ then f.coeff m₁ * g.coeff m₂ else 0) =
       ∑ m₁ ∈ f.support, ∑ m₂ ∈ g.support,
         if m₁ = mS ∧ m₂ = mT then f.coeff m₁ * g.coeff m₂ else 0 :=
     Finset.sum_congr rfl fun m₁ hm₁ => Finset.sum_congr rfl fun m₂ hm₂ => by
-      simp [huniq m₁ hm₁ m₂ hm₂]
+      simp [eq_comm (a := mS + mT), huniq m₁ hm₁ m₂ hm₂]
   rw [hsum]
   by_cases hm1 : mS ∈ f.support
   · rw [Finset.sum_eq_single mS _ fun h => absurd hm1 h]
@@ -565,7 +565,7 @@ private theorem subsetMonomial_imageEquiv_add_apply {α β : Type*} [Fintype α]
   have hrw : ∀ h : g₁ a ∈ Finset.univ.image g₁,
       Equiv.arrowCongr (imageEquiv hg₁) (Equiv.refl Bool) u₁ ⟨g₁ a, h⟩ = u₁ a :=
     fun h => congrArg u₁ (imageEquiv_symm_val hg₁ a h)
-  simp only [Finsupp.add_apply, subsetMonomial_apply, h1, h2, ↓reduceDIte, hrw, add_zero]
+  simp only [add_apply, subsetMonomial_apply, h1, h2, ↓reduceDIte, hrw, add_zero]
 
 private theorem single_add_subsetMonomial_insert_apply {α β : Type*} [Fintype α] [DecidableEq α]
     [DecidableEq β] {g₁ g₂ : α → β} (hg₁ : Function.Injective g₁) (hg₂ : Function.Injective g₂)
@@ -586,15 +586,15 @@ private theorem single_add_subsetMonomial_insert_apply {α β : Type*} [Fintype 
   have hne₂ : g₂ t₀ ≠ g₁ t := fun h =>
     Finset.disjoint_left.mp hdisj (Finset.mem_image_of_mem _ (Finset.mem_univ t))
       (h ▸ Finset.mem_image_of_mem _ (Finset.mem_univ t₀))
-  rw [Finsupp.add_apply, Finsupp.add_apply,
+  rw [add_apply, add_apply,
     subsetMonomial_imageEquiv_add_apply hg₁ hg₂ hdisj,
     subsetMonomial_imageEquiv_add_apply hg₁ hg₂ hdisj]
-  simp only [Finsupp.single_apply, hne₂, ↓reduceIte, add_zero]
+  simp only [Finsupp.single_apply, hne₂.symm, ↓reduceIte, add_zero]
   by_cases h : t₀ = t
   · subst h
     simp [ht₀]
   · have he : g₁ t₀ ≠ g₁ t := fun h' => h (hg₁ h')
-    simp [he, Ne.symm h]
+    simp [he.symm, Ne.symm h]
 
 private theorem fun_eq_of_subsetMonomial_add_eq {α β : Type*} [Fintype α] [DecidableEq β]
     {g₁ g₂ : α → β} (hg₁ : Function.Injective g₁) (hg₂ : Function.Injective g₂)
@@ -643,7 +643,7 @@ private theorem prod_paired_monomial {K : Type*} [CommSemiring K] {m : ℕ} (sgn
     have h0 : subsetMonomial A (rowEq fun _ => false) +
         subsetMonomial B (colEq fun _ => false) = 0 := by
       ext v
-      simp only [Finsupp.add_apply, Finsupp.zero_apply, subsetMonomial_apply]
+      simp only [add_apply, zero_apply, subsetMonomial_apply]
       by_cases hvA : v ∈ A <;> by_cases hvB : v ∈ B <;>
         simp [hvA, hvB, rowEq, colEq, Equiv.arrowCongr_apply]
     simp [h0]
@@ -729,14 +729,14 @@ private theorem razMatrix_pairedProdPoly_submatrix {K : Type*} [CommSemiring K] 
     · simp
     · intro w _ hwne
       rw [ite_eq_right]
-      exact fun h => hwne ((hinj_mon w).mp h).1
+      exact fun h => hwne ((hinj_mon w).mp h.symm).1
     · intro hnot
       exact absurd (Finset.mem_univ u₁) hnot
   · rw [ite_eq_right h12, Finset.sum_eq_zero]
     intro w _
     rw [ite_eq_right]
     intro h
-    obtain ⟨rfl, hw2⟩ := (hinj_mon w).mp h
+    obtain ⟨rfl, hw2⟩ := (hinj_mon w).mp h.symm
     exact h12 hw2
 
 /-- Over every field `K`, if `sgn ≠ 0` (in particular `sgn = 1` or `sgn = -1`), then

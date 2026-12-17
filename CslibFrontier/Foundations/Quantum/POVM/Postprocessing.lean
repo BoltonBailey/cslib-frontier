@@ -33,7 +33,7 @@ public section
 namespace Cslib.Quantum.POVM
 
 open Matrix Finset
-open scoped Kronecker MatrixOrder
+open scoped Kronecker MatrixOrder ComplexOrder
 
 variable {A B C D ι κ : Type*} [Fintype A] [Fintype B] [Fintype C] [Fintype D]
   [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]

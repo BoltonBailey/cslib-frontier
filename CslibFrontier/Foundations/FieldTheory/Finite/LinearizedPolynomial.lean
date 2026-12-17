@@ -262,7 +262,7 @@ private theorem comp_eq_X_pow_card_sub_X [Fintype F] {P Q : F[X]}
       rw [isMonicOfDegree_iff]
       refine ⟨(natDegree_X_pow_sub_X (R := F) hq1).le, ?_⟩
       have h1 : (1 : ℕ) ≠ Fintype.card F := hq1.ne
-      simp [coeff_X, h1]
+      simp [coeff_X, h1.symm]
     rw [← sub_eq_zero]
     refine eq_zero_of_natDegree_lt_card_of_eval_eq_zero _ (f := id) Function.injective_id
       (fun x => by simp [eval_comp, hker x, FiniteField.pow_card])

@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for `CostedIR` Uniform Realization Contracts and `Memory.Prog` Bridge

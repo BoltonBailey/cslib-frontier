@@ -99,7 +99,7 @@ theorem pderiv_mem_supported (hp : p ∈ supported R s) (i : σ) : pderiv i p �
   rw [mem_support_iff, coeff_pderiv] at hd
   refine ⟨d + Finsupp.single i 1, mem_support_iff.2 (left_ne_zero_of_mul hd), ?_⟩
   rw [Finsupp.mem_support_iff] at hjd ⊢
-  rw [Finsupp.add_apply]
+  rw [add_apply]
   omega
 
 /-- A polynomial supported away from a variable has zero derivative in that variable. -/
@@ -160,19 +160,19 @@ theorem coeff_aeval_ite_mem_X_zero (s : Set σ) [DecidablePred (· ∈ s)] (p : 
       by_cases hdm : d = m
       · subst hdm
         rw [ite_eq_left hd]
-      · simp only [hdm, ↓reduceIte, ite_self]
+      · simp only [Ne.symm hdm, ↓reduceIte, ite_self]
     · have hd' := hd
       push Not at hd'
       obtain ⟨i, hi, his⟩ := hd'
       rw [Finset.prod_eq_zero hi (by
         simp only [his, ↓reduceIte]
         exact zero_pow (Finsupp.mem_support_iff.1 hi)), mul_zero, AddMonoidAlgebra.coeff_zero,
-        Finsupp.zero_apply, coeff_monomial]
+        zero_apply, coeff_monomial]
       split_ifs with hm hdm
       exacts [absurd (hdm ▸ hm) hd, rfl, rfl]
   | add p q hp hq =>
-    rw [map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp, hq,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, AddMonoidAlgebra.coeff_add, add_apply, hp, hq,
+      AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
 
 end Supported

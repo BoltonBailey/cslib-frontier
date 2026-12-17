@@ -654,10 +654,10 @@ private theorem finrank_bipartiteTensorSubspace {α β : Type*} [Finite α] [Fin
       invFun := toSub
       map_add' := fun M₁ M₂ => funext fun i => Subtype.ext <| funext fun b => by
         change b₁.repr (colOf M₁ b + colOf M₂ b) i = _
-        rw [map_add, Finsupp.add_apply]; rfl
+        rw [map_add, add_apply]; rfl
       map_smul' := fun r M => funext fun i => Subtype.ext <| funext fun b => by
         change b₁.repr (r • colOf M b) i = _
-        rw [map_smul, Finsupp.smul_apply]; rfl
+        rw [map_smul, smul_apply]; rfl
       left_inv := fun M => Subtype.ext <| funext fun ⟨a, b⟩ => by
         have h := congrFun (congrArg Subtype.val (b₁.sum_repr (colOf M b))) a
         simpa only [toSub, colOf, Submodule.coe_sum, Submodule.coe_smul_of_tower, Finset.sum_apply,

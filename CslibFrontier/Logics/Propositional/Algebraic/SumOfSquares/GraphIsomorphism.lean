@@ -1547,7 +1547,7 @@ private theorem wlScaledMap_mul_X [Fintype V] {R : Type*} [CommRing R] (G : Simp
     mul_one]
   have hsupp : (α + Finsupp.single e 1).support = insert e α.support := by
     ext x
-    simp only [Finsupp.mem_support_iff, Finsupp.coe_add, Pi.add_apply, Finset.mem_insert, ne_eq]
+    simp only [Finsupp.mem_support_iff, FunLike.coe_add, Pi.add_apply, Finset.mem_insert, ne_eq]
     by_cases hxe : x = e
     · subst hxe; simp
     · simp [hxe]
@@ -1561,14 +1561,14 @@ private theorem coeff_sum_X_single {ι σ R : Type*} [CommRing R] (S : Finset ι
   rw [coeff_sum]
   simp only [MvPolynomial.coeff_X]
   have hterm : ∀ i : ι,
-      (if Finsupp.single (f i) 1 = Finsupp.single e 1 then (1 : R) else 0) =
+      (if Finsupp.single e 1 = Finsupp.single (f i) 1 then (1 : R) else 0) =
         if f i = e then 1 else 0 := fun i => by
     by_cases h : f i = e
     · simp [h]
     · have hne : Finsupp.single (f i) 1 ≠ Finsupp.single e 1 := fun heq => by
         have := congrArg (fun g : σ →₀ ℕ => g (f i)) heq
         simp [h] at this
-      simp [h, hne]
+      simp [h, hne.symm]
   simp_rw [hterm]
   split_ifs with hex
   · obtain ⟨i₀, hi₀, rfl⟩ := hex
@@ -1598,7 +1598,7 @@ private theorem wlScaledMap_mul_sum_X_sub_one_eq_zero [Fintype V] {ι R : Type*}
             coeff_sum_X_single _ f hf]
         have hne0 : (0 : V × W →₀ ℕ) ≠ Finsupp.single (f i₀) 1 :=
           (Finsupp.single_ne_zero.2 Nat.one_ne_zero).symm
-        simp [hne0]
+        simp [hne0.symm]
       simpa using MvPolynomial.le_totalDegree hmem
     have hg0 : ((∑ i : ι, (X (f i) : MvPolynomial (V × W) R)) - 1) ≠ 0 := by
       intro h0'; rw [h0', totalDegree_zero] at h1deg; omega

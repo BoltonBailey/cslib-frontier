@@ -91,11 +91,11 @@ private lemma coeff_strictPerturb (ε : ℝ) (Q : MvPolynomial σ ℝ) (α : σ 
   rw [MvPolynomial.coeff_sum]
   simp_rw [MvPolynomial.coeff_monomial]
   by_cases hα : α ∈ Q.support
-  · simp only [Finset.sum_ite_eq', hα, ↓reduceIte]
+  · simp only [Finset.sum_ite_eq, hα, ↓reduceIte]
   · rw [MvPolynomial.notMem_support_iff.mp hα, mul_zero]
     exact Finset.sum_eq_zero fun β hβ => by
       have hne : ¬ β = α := fun h => hα (h ▸ hβ)
-      simp only [hne, ↓reduceIte]
+      simp only [Ne.symm hne, ↓reduceIte]
 
 /-- Equivalent iterated-derivative characterization of `IsStrictlyLorentzian`. -/
 private lemma isStrictlyLorentzian_iff_iterPDeriv {d : ℕ} {R : MvPolynomial σ ℝ} :
@@ -131,7 +131,7 @@ private lemma isStrictlyLorentzian_iff_iterPDeriv {d : ℕ} {R : MvPolynomial σ
         · rintro ⟨hpos, hstrict⟩
           refine ⟨hpos, fun u v hu huv => ?_⟩
           have h0 := hstrict 0 (by
-            simp only [Finsupp.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
+            simp only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
           rw [iterPDeriv_zero] at h0
           exact h0 u v hu huv
       | succ d =>
@@ -211,9 +211,9 @@ private lemma strictPerturb_isStrictlyLorentzian
             ∏ k ∈ Finset.univ.erase i, wFac ε (γ k) := by
           refine Finset.prod_congr rfl fun k hk => ?_
           have hne : k ≠ i := Finset.ne_of_mem_erase hk
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_of_ne hne, add_zero, add_zero]
+          rw [add_apply, add_apply, Finsupp.single_eq_of_ne hne, add_zero, add_zero]
         have hi_eq : (γ + Finsupp.single i (1 : ℕ) + Finsupp.single i (1 : ℕ)) i = γ i + 1 + 1 := by
-          simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+          simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
         rw [hrest, hi_eq, wFac_succ, wFac_succ]
         push_cast
         ring
@@ -230,13 +230,13 @@ private lemma strictPerturb_isStrictlyLorentzian
           refine Finset.prod_congr rfl fun k hk => ?_
           have hkj : k ≠ j := Finset.ne_of_mem_erase hk
           have hki : k ≠ i := Finset.ne_of_mem_erase (Finset.mem_of_mem_erase hk)
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_of_ne hki,
+          rw [add_apply, add_apply, Finsupp.single_eq_of_ne hki,
             Finsupp.single_eq_of_ne hkj, add_zero, add_zero]
         have hi_eq : (γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) i = γ i + 1 := by
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_same,
+          rw [add_apply, add_apply, Finsupp.single_eq_same,
             Finsupp.single_eq_of_ne hij, add_zero]
         have hj_eq : (γ + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ)) j = γ j + 1 := by
-          rw [Finsupp.add_apply, Finsupp.add_apply, Finsupp.single_eq_of_ne (Ne.symm hij),
+          rw [add_apply, add_apply, Finsupp.single_eq_of_ne (Ne.symm hij),
             Finsupp.single_eq_same, add_zero]
         rw [hrest, hi_eq, hj_eq, wFac_succ, wFac_succ]
         ring
@@ -299,7 +299,7 @@ private lemma isAllPosCoeff_mul {d₁ d₂ : ℕ}
     induction m with
     | zero =>
       intro γ _
-      exact ⟨0, γ, zero_add γ, by simp only [Finsupp.coe_zero, Pi.zero_apply,
+      exact ⟨0, γ, zero_add γ, by simp only [FunLike.coe_zero, Pi.zero_apply,
         Finset.sum_const_zero]⟩
     | succ m ih =>
       intro γ hγ
@@ -375,7 +375,7 @@ private lemma linearSubst_pos_isAllPosCoeff
           have := congrArg (fun f : σ →₀ ℕ => f j) heq
           rw [Finsupp.single_eq_same, Finsupp.single_eq_of_ne h] at this
           omega
-        simp only [h, hne_s, ↓reduceIte, mul_zero]
+        simp only [h, Ne.symm hne_s, ↓reduceIte, mul_zero]
     simp_rw [hterm]
     simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     exact hA i j₀
@@ -487,7 +487,7 @@ theorem isLorentzian_iff_inStrictLorentzianClosure {d : ℕ} {P : MvPolynomial �
           rw [finsupp_eq_zero_of_sum_eq_zero hα, MvPolynomial.coeff_C]
           simp only [↓reduceIte]
           positivity
-        · simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, MvPolynomial.coeff_C]
+        · simp only [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_C]
           split_ifs
           · exact tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)
           · exact tendsto_const_nhds
@@ -523,7 +523,7 @@ theorem isLorentzian_iff_inStrictLorentzianClosure {d : ℕ} {P : MvPolynomial �
                       have := congrArg (fun f : σ →₀ ℕ => f j) heq
                       rw [Finsupp.single_eq_same, Finsupp.single_eq_of_ne h] at this
                       omega
-                  simp only [h, hne_s, ↓reduceIte]
+                  simp only [h, Ne.symm hne_s, ↓reduceIte]
               simp_rw [hterm]
               simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, zero_lt_one]
             simpa only [mul_one] using isAllPosCoeff_pow h1 (d + 1)
@@ -563,7 +563,7 @@ theorem isLorentzian_iff_inStrictLorentzianClosure {d : ℕ} {P : MvPolynomial �
             have hstrict := hRhess γ hγ u v hu' huv
             have hck2 : 0 < (1 / ((k : ℝ) + 1)) ^ 2 := sq_pos_of_pos hck
             nlinarith
-          · simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, MvPolynomial.coeff_C_mul]
+          · simp only [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_C_mul]
             simpa only [zero_mul] using
               (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).mul_const (R.coeff α)
     · -- Nonzero polynomial: apply `strictPerturb ε_k` to `linearSubst (1 + ε_k J) P`.

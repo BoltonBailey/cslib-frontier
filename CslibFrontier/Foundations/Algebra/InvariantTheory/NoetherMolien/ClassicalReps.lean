@@ -171,7 +171,7 @@ private theorem monomSubmodule_left_inv {K : Type v} [Field K] {n : ℕ}
       refine ite_eq_right fun heq => hne (Subtype.ext ?_)
       have h1 := congrArg Finsupp.equivFunOnFinite heq
       rw [Finsupp.equivFunOnFinite.apply_symm_apply] at h1
-      exact h1
+      exact h1.symm
     · intro hnot
       exact absurd (Finset.mem_univ α₀) hnot
   · have h0 : f.val.coeff m = 0 := by
@@ -181,7 +181,7 @@ private theorem monomSubmodule_left_inv {K : Type v} [Field K] {n : ℕ}
     refine Finset.sum_eq_zero fun α _ => ?_
     refine ite_eq_right fun heq => hmem ?_
     have h1 : (m : Fin n → ℕ) = α.val := funext fun i => by
-      rw [← heq, Finsupp.coe_equivFunOnFinite_symm]
+      rw [heq, Finsupp.coe_equivFunOnFinite_symm]
     exact h1 ▸ α.property
 
 private theorem monomSubmodule_right_inv {K : Type v} [Field K] {n : ℕ}
@@ -195,7 +195,8 @@ private theorem monomSubmodule_right_inv {K : Type v} [Field K] {n : ℕ}
   rw [Finset.sum_eq_single α]
   · rw [ite_eq_left rfl]
   · intro β _ hne
-    exact ite_eq_right fun heq => hne (Subtype.ext (Finsupp.equivFunOnFinite.symm.injective heq))
+    exact ite_eq_right fun heq =>
+        hne (Subtype.ext (Finsupp.equivFunOnFinite.symm.injective heq.symm))
   · intro hnot
     exact absurd (Finset.mem_univ α) hnot
 
@@ -921,7 +922,7 @@ private theorem coeff_polyAct_cyclicDiagRep {m n : ℕ} [NeZero m] {ζ : K} (hζ
   conv_lhs => rw [f.as_sum]
   rw [map_sum, MvPolynomial.coeff_sum]
   simp_rw [polyAct_cyclicDiagRep_monomial, MvPolynomial.coeff_monomial]
-  rw [Finset.sum_ite_eq']
+  rw [Finset.sum_ite_eq]
   split_ifs with hmem
   · rfl
   · rw [MvPolynomial.notMem_support_iff.mp hmem, zero_mul]

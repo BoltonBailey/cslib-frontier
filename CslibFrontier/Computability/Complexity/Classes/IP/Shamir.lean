@@ -216,7 +216,7 @@ theorem IP_eq_setOf_isInteractiveProof_one :
 private theorem one_div_three_pow_le_two_pow_inv (n : ℕ) :
     (1 / 3 : ENNReal) ^ n ≤ (2 ^ n : ENNReal)⁻¹ := by
   rw [ENNReal.inv_pow]
-  refine pow_le_pow_left' ?_ n
+  refine pow_le_pow_left ?_ n
   rw [one_div, ENNReal.inv_le_inv]
   norm_num
 
@@ -224,7 +224,7 @@ private theorem two_pow_inv_le_one_div_three {n : ℕ} (hn : 2 ≤ n) :
     (2 ^ n : ENNReal)⁻¹ ≤ 1 / 3 := by
   rw [one_div, ENNReal.inv_le_inv]
   calc (3 : ENNReal) ≤ 2 ^ 2 := by norm_num
-    _ ≤ 2 ^ n := pow_le_pow_right' (by norm_num) hn
+    _ ≤ 2 ^ n := pow_le_pow_right (by norm_num) hn
 
 private theorem two_div_three_le_one_sub_two_pow_inv {n : ℕ} (hn : 2 ≤ n) :
     (2 / 3 : ENNReal) ≤ 1 - (2 ^ n : ENNReal)⁻¹ := by

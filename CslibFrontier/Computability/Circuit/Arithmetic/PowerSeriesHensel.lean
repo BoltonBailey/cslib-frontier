@@ -125,7 +125,7 @@ theorem Approximates.exists_powerSeries_eq {Q : MvPolynomial σ K⸨X⸩} {f : M
     ∑ d ∈ Q.support, MvPolynomial.monomial d (powerSeriesOfLaurent (Q.coeff d))
   have hQps_coeff : ∀ d, Qps.coeff d = powerSeriesOfLaurent (Q.coeff d) := by
     intro d
-    simp only [Qps, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq']
+    simp only [Qps, MvPolynomial.coeff_sum, MvPolynomial.coeff_monomial, Finset.sum_ite_eq]
     by_cases hd : d ∈ Q.support
     · simp only [hd, ite_true]
     · simp only [hd, ite_false, MvPolynomial.notMem_support_iff.mp hd, powerSeriesOfLaurent_zero]

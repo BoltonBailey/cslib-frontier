@@ -28,7 +28,6 @@ open Cslib.Circuits.Arithmetic.Separation.Interpreter LaurentPolynomial
 /-- The coefficients of a monomial. -/
 theorem coeff_T' (n i : ℤ) : (T n : ℤ[T;T⁻¹]).coeff i = if i = n then 1 else 0 := by
   rw [T, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
-  exact if_congr eq_comm rfl rfl
 
 /-- The span of a monomial `T n` is `|n|`. -/
 theorem span_T (n : ℤ) : Span n.natAbs (T n : ℤ[T;T⁻¹]) := fun i hi => by
@@ -91,7 +90,7 @@ theorem coeff_pε (e : Fin 1 × Option Bool →₀ ℕ) (i : ℤ) (hi : i ≤ 0)
     (pε.coeff e).coeff i = if i = 0 then (1 : MvPolynomial (Fin 1 × Option Bool) ℤ).coeff e
       else 0 := by
   have h2 : Finsupp.single ((0 : Fin 1), (none : Option Bool)) 2 ≠ 0 := by simp
-  rw [pε, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, MvPolynomial.coeff_C_mul,
+  rw [pε, AddMonoidAlgebra.coeff_add, add_apply, MvPolynomial.coeff_C_mul,
     MvPolynomial.coeff_X_pow, MvPolynomial.coeff_one, MvPolynomial.coeff_one]
   have h1 : (T 1 : ℤ[T;T⁻¹]).coeff i = 0 := by rw [coeff_T']; simp; omega
   have h0 : (1 : ℤ[T;T⁻¹]).coeff i = if i = 0 then 1 else 0 := by rw [← T_zero, coeff_T']

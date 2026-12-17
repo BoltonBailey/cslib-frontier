@@ -2289,12 +2289,12 @@ private theorem coeff_monomSymmPoly (R : Type u) [CommRing R] (m : ℕ)
     simp only [hd, ↓reduceIte]
     rw [Finset.sum_eq_single d]
     · simp only [MvPolynomial.coeff_monomial, ↓reduceIte]
-    · intro e _ hne; simp only [MvPolynomial.coeff_monomial, hne, ↓reduceIte]
+    · intro e _ hne; simp only [MvPolynomial.coeff_monomial, Ne.symm hne, ↓reduceIte]
     · intro hnot; exact absurd hdmem hnot
   · simp only [hd, ↓reduceIte]
     refine Finset.sum_eq_zero fun e he => ?_
     have hne : e ≠ d := fun hEq => hd (hEq ▸ (mem_monomOrbit_iff lam e).mp he)
-    simp only [MvPolynomial.coeff_monomial, hne, ↓reduceIte]
+    simp only [MvPolynomial.coeff_monomial, Ne.symm hne, ↓reduceIte]
 
 private theorem isSymmetric_monomSymmPoly (R : Type u) [CommRing R] (m : ℕ)
     (lam : BoundedYoungDiagram m) :
@@ -2328,11 +2328,11 @@ private theorem symm_eq_sum_monomSymmPoly {R : Type u} [CommRing R] {m : ℕ}
     exact h1.symm
   by_cases hmem : lam₀ ∈ f.support.image finsuppToBoundedDiagram
   · rw [Finset.sum_eq_single lam₀]
-    · rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, coeff_monomSymmPoly]
+    · rw [AddMonoidAlgebra.coeff_smul, smul_apply, coeff_monomSymmPoly]
       simp only [lam₀, ↓reduceIte, smul_eq_mul, mul_one]
       exact hcoeff_eq.symm
     · intro lam _ hne
-      rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, coeff_monomSymmPoly]
+      rw [AddMonoidAlgebra.coeff_smul, smul_apply, coeff_monomSymmPoly]
       simp only [lam₀, Ne.symm hne, ↓reduceIte, smul_zero]
     · intro hnot; exact absurd hmem hnot
   · have hzero : f.coeff d = 0 := by
@@ -2342,7 +2342,7 @@ private theorem symm_eq_sum_monomSymmPoly {R : Type u} [CommRing R] {m : ℕ}
     rw [hzero]; symm
     refine Finset.sum_eq_zero fun lam hlam => ?_
     have hne : lam₀ ≠ lam := fun hEq => hmem (hEq ▸ hlam)
-    rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, coeff_monomSymmPoly]
+    rw [AddMonoidAlgebra.coeff_smul, smul_apply, coeff_monomSymmPoly]
     simp only [lam₀, hne, ↓reduceIte, smul_zero]
 
 private theorem coeff_schurPoly_eq_kostka (R : Type u) [CommRing R] (m : ℕ)
@@ -2363,8 +2363,8 @@ private theorem coeff_schurPoly_eq_kostka (R : Type u) [CommRing R] (m : ℕ)
       ⟨fun h a => congrArg (fun d : Fin m →₀ ℕ => d a) h, fun h => Finsupp.ext h⟩
     split_ifs with h1 h2 h2
     · exact Nat.cast_one.symm
-    · exact absurd (hiff.mp h1) h2
-    · exact absurd (hiff.mpr h2) h1
+    · exact absurd (hiff.mp h1.symm) h2
+    · exact absurd (hiff.mpr h2).symm h1
     · exact Nat.cast_zero.symm
   rw [h1]
   congr 1
@@ -2502,7 +2502,7 @@ private theorem schurPoly_support_image_subset (R : Type u) [CommRing R] (m : �
     exact Finset.sum_eq_zero fun T _ => hno T
   rw [MvPolynomial.coeff_monomial] at hTnz
   split_ifs at hTnz with hEq
-  · rw [← hEq]
+  · rw [hEq]
     change ∑ i : Fin m, finSSYTCount T.val i = lam.val.card
     rw [YoungDiagram.card, ← Fintype.card_coe, ← Finset.card_univ]
     exact (Finset.card_eq_sum_card_fiberwise (f := T.val) fun _ _ => Finset.mem_univ _).symm
@@ -2571,16 +2571,16 @@ private theorem schur_linearIndependent (R : Type u) [CommRing R] (m : ℕ) :
     simpa only [map_sum, map_smul, map_zero, Subalgebra.coe_val] using h1
   have hcoeff :=
     congrArg (fun p : MvPolynomial (Fin m) R => p.coeff (boundedDiagramToFinsupp u)) hval_zero
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, MvPolynomial.coeff_sum] at hcoeff
+  rw [AddMonoidAlgebra.coeff_zero, zero_apply, MvPolynomial.coeff_sum] at hcoeff
   have hsingle :
       (∑ x ∈ s, (c x • schurPoly R m x.val).coeff (boundedDiagramToFinsupp u)) = c u := by
     rw [Finset.sum_eq_single u]
-    · rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, coeff_schurPoly_eq_kostka,
+    · rw [AddMonoidAlgebra.coeff_smul, smul_apply, coeff_schurPoly_eq_kostka,
         kostkaNum_self, Nat.cast_one, smul_eq_mul, mul_one]
     · intro v hv hvu
       by_cases hcv : c v = 0
-      · rw [hcv, zero_smul, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
-      · rw [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, coeff_schurPoly_eq_kostka]
+      · rw [hcv, zero_smul, AddMonoidAlgebra.coeff_zero, zero_apply]
+      · rw [AddMonoidAlgebra.coeff_smul, smul_apply, coeff_schurPoly_eq_kostka]
         have hkn0 : kostkaNum v.val u.val = 0 := by
           by_contra hkn
           have hdom := dominatedBy_of_kostkaNum_ne_zero hkn

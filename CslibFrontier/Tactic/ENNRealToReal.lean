@@ -104,7 +104,7 @@ elab_rules : tactic
       else `(tactic| first
         | assumption
         | solve_by_elim (maxDepth := 4)
-            [PMF.coe_le_one, tsub_le_self, pow_le_one', ENNReal.ofReal_le_one.mpr]
+            [PMF.coe_le_one, tsub_le_self, pow_le_one, ENNReal.ofReal_le_one.mpr]
         | positivity | (norm_num [ENNReal.ofReal_le_one]; done) | norm_cast)
     -- `simp` runs a discharger without error recovery around it: a tactic that reports its own
     -- failure (it logs the error and admits the goal, as `done` does) would have the side

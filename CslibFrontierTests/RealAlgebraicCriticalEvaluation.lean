@@ -799,7 +799,7 @@ example : ∀ᶠ v : ℝ in Filter.atTop, v < v ^ 2 := by
     by_cases h1 : j = 1
     · subst j
       simp [P]
-    · simp [P, Polynomial.coeff_X, Polynomial.coeff_C, h0, Ne.symm h1]
+    · simp [P, Polynomial.coeff_X, Polynomial.coeff_C, h0, h1]
   refine Polynomial.eventually_lt_of_eval₂_pow_eq_zero P hP hdegree Filter.tendsto_id
     (Filter.tendsto_pow_atTop (by decide : (2 : ℕ) ≠ 0)) ?_
   exact Filter.Eventually.of_forall fun v => by simp [P]

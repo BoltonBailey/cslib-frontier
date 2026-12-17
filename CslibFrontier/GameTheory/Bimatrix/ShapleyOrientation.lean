@@ -557,6 +557,7 @@ theorem halfEdgeIndex_pivot_left_eq_neg {m n : ℕ}
     ext i
     apply congrArg (fun z => e₁ (ord₁q.symm z))
     apply Subtype.ext
+    change (pivotBasisEquiv e₁' hlp hl'q herase i : κ) = (e_piv (e₁.symm i) : κ)
     rw [coe_pivotBasisEquiv_apply, coe_pivotBasisEquiv_apply]
     change (if i = e₁ (ord₁p.symm ⟨l, hlp⟩) then l' else (ord₁p (e₁.symm i) : κ)) =
       if e₁.symm i = ord₁p.symm ⟨l, hlp⟩ then l' else (ord₁p (e₁.symm i) : κ)

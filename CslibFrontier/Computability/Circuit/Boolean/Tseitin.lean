@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.OpValue
 public import CslibFrontier.Logics.Propositional.CNF
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.FinCases
 
 /-!
 # The Tseitin formula of a De Morgan circuit

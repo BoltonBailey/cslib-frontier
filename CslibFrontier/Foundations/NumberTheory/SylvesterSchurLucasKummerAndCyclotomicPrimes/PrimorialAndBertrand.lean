@@ -82,7 +82,7 @@ private theorem hansonH_denom_factorization {n p : ℕ} (hp : p.Prime) :
   rw [Nat.factorization_mul (mul_ne_zero (Nat.factorial_ne_zero _) (Nat.factorial_ne_zero _))
       (Nat.factorial_ne_zero _),
     Nat.factorization_mul (Nat.factorial_ne_zero _) (Nat.factorial_ne_zero _)]
-  simp only [Finsupp.add_apply]
+  simp only [add_apply]
   rw [Nat.factorization_factorial hp (hlog_le 2), Nat.factorization_factorial hp (hlog_le 3),
     Nat.factorization_factorial hp (hlog_le 6), ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
 
@@ -121,7 +121,7 @@ private theorem prime_dvd_hansonH {n p : ℕ} (hp : p.Prime) (h1 : n / 6 < p) (h
       ((n / 2).factorial * (n / 3).factorial * (n / 6).factorial).factorization p =
       n.factorial.factorization p := by
     have := congrArg (fun x : ℕ => x.factorization p) (hansonH_mul_denom n)
-    rwa [Nat.factorization_mul hH_ne (hansonH_denom_ne_zero n), Finsupp.add_apply] at this
+    rwa [Nat.factorization_mul hH_ne (hansonH_denom_ne_zero n), add_apply] at this
   have hb : Nat.log p n < n + 1 := Nat.lt_succ_of_le (Nat.log_le_self p n)
   have hlt : ((n / 2).factorial * (n / 3).factorial * (n / 6).factorial).factorization p <
       n.factorial.factorization p := by

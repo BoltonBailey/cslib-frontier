@@ -20,7 +20,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PauliFamily
 
 open Matrix Cslib Cslib.Quantum Cslib.BitString Finset
-open scoped Kronecker MatrixOrder BigOperators
+open scoped Kronecker MatrixOrder ComplexOrder BigOperators
 
 /-- A Hermitian involution, tensored with the identity on either side, is unitary. -/
 theorem mem_unitary_kronecker {n m : Type} [Fintype n] [DecidableEq n] [Fintype m]

@@ -287,7 +287,7 @@ theorem div_eq_of {I J : Ineq V} {c : ℕ} (hcoeff : I.coeff = (c : ℤ) • J.c
     omega
   have hc' : (0 : ℤ) < c := by exact_mod_cast hc
   ext v
-  · rw [coeff_div, hcoeff, Finsupp.smul_apply, smul_eq_mul, Int.mul_ediv_cancel_left _ hc'.ne']
+  · rw [coeff_div, hcoeff, smul_apply, smul_eq_mul, Int.mul_ediv_cancel_left _ hc'.ne']
   · refine le_antisymm ((bound_div_le_iff hc).2 hhi) ?_
     rw [bound_div, le_neg, Int.ediv_le_iff_le_mul hc']
     linarith
@@ -350,14 +350,14 @@ theorem coeff_relabel_eq_smul_div (f : V → W) {I : Ineq V} {c : ℕ}
 inequality. -/
 theorem dvd_coeff_relabel (f : V → W) {I : Ineq V} {c : ℕ} (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v)
     (w : W) : (c : ℤ) ∣ (I.relabel f).coeff w := by
-  rw [coeff_relabel_eq_smul_div f hdvd, Finsupp.smul_apply, smul_eq_mul]
+  rw [coeff_relabel_eq_smul_div f hdvd, smul_apply, smul_eq_mul]
   exact dvd_mul_right _ _
 
 /-- When `c` divides every coefficient of `I`, division by `c` commutes with renaming. -/
 theorem relabel_div_of_dvd (f : V → W) {I : Ineq V} {c : ℕ} (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) :
     (I.div c).relabel f = (I.relabel f).div c := by
   ext w
-  · rw [coeff_div, coeff_relabel_eq_smul_div f hdvd, Finsupp.smul_apply, smul_eq_mul]
+  · rw [coeff_div, coeff_relabel_eq_smul_div f hdvd, smul_apply, smul_eq_mul]
     rcases Nat.eq_zero_or_pos c with rfl | hc
     · have h0 : (I.div 0).coeff = 0 := by ext v; simp
       simp [coeff_relabel, h0]

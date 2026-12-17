@@ -364,7 +364,8 @@ theorem subsetLowPart_eq_sum_lagrange_scale {n r : ℕ} (nodes : Fin (r + 1) ↪
     rw [coeff_sum]
     simp_rw [hmon, coeff_monomial]
     by_cases hs : s ∈ p.support
-    · rw [sum_eq_single s (fun _ _ h => ite_eq_right h) (fun h => absurd hs h), ite_eq_left rfl]
+    · rw [sum_eq_single s (fun _ _ h => ite_eq_right h.symm) (fun h => absurd hs h),
+        ite_eq_left rfl]
     · rw [notMem_support_iff.1 hs, mul_zero, sum_eq_zero]
       intro t ht
       refine ite_eq_right ?_

@@ -379,7 +379,7 @@ private theorem vars_evalSub_subset {K : Type*} [CommSemiring K] {m N : ℕ}
           exact Finsupp.mem_support_iff.mp hvd (by simp [Ne.symm hne])
         subst hvk
         simp [activeScope, Formula.varSupport]
-      · rw [ite_eq_right hdeq] at hd
+      · rw [ite_eq_right (Ne.symm hdeq)] at hd
         exact absurd rfl hd
     · rw [evalInactive_apply_inactive c fun k hk => hex ⟨k, hk⟩, MvPolynomial.vars_C]
       exact Finset.empty_subset _

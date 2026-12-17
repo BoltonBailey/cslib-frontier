@@ -785,8 +785,8 @@ private theorem totalDegree_clause_exclude [Nontrivial R] {B : Finset E} (hB : 1
   obtain ⟨i₀, hi₀⟩ := card_pos.1 hB
   have hne : (((Clause.exclude B a).toIneq.toPoly : MvPolynomial E R)).coeff
       (Finsupp.single i₀ 1) ≠ 0 := by
-    have h0 : (0 : E →₀ ℕ) ≠ Finsupp.single i₀ 1 :=
-      (Finsupp.single_ne_zero.2 Nat.one_ne_zero).symm
+    have h0 : Finsupp.single i₀ 1 ≠ (0 : E →₀ ℕ) :=
+      Finsupp.single_ne_zero.2 Nat.one_ne_zero
     have hcoeff_single : ∀ i ∈ B,
         ((if a i then (1 - X i : MvPolynomial E R) else X i).coeff (Finsupp.single i₀ 1)) =
           if i = i₀ then (if a i₀ then (-1 : R) else 1) else 0 := by
@@ -801,10 +801,10 @@ private theorem totalDegree_clause_exclude [Nontrivial R] {B : Finset E} (hB : 1
       · have hs : Finsupp.single i 1 ≠ Finsupp.single i₀ 1 :=
           fun h => hii ((Finsupp.single_left_inj Nat.one_ne_zero).1 h)
         cases a i
-        · simp [hii]
+        · simp [hii, Ne.symm hii]
         · simp only [↓reduceIte]
           rw [AddMonoidAlgebra.coeff_sub_apply, ← C_1, coeff_C, MvPolynomial.coeff_X]
-          simp [h0, hs, hii]
+          simp [h0, hs.symm, hii]
     rw [clause_exclude_toPoly, AddMonoidAlgebra.coeff_sub_apply, coeff_sum]
     have h1 : (1 : MvPolynomial E R).coeff (Finsupp.single i₀ 1) = 0 := by
       rw [← C_1, coeff_C]

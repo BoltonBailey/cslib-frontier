@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, finite iteration bounds for `Mathlib/Order/FixedPoints.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Set.BooleanAlgebra
 public import Mathlib.Order.FixedPoints
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Set.Card

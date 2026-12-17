@@ -71,8 +71,9 @@ private theorem sum_single_eq_ones (f : I → γ) :
     (∑ i, Finsupp.single (f i) 1 = ones γ) ↔ Function.Bijective f := by
   classical
   rw [Function.bijective_iff_existsUnique, Finsupp.ext_iff]
-  simp only [Finsupp.finsetSum_apply, Finsupp.single_apply, ← Finset.card_filter, ones_apply,
-    Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem, mem_filter, mem_univ, true_and]
+  simp only [sum_apply, Finsupp.single_apply, ← Finset.card_filter, ones_apply,
+    Finset.card_eq_one, Finset.eq_singleton_iff_unique_mem, mem_filter, mem_univ, true_and,
+    eq_comm (b := f _)]
   rfl
 
 variable {N J κ : Type*} [Fintype N] [Fintype J] [Fintype κ] [DecidableEq N]
@@ -94,7 +95,7 @@ private theorem coeff_ones_prod (w : N → κ → R) (g : N → κ → J → γ)
     rw [monomial_sum_one]
     rfl
   rw [this, coeff_monomial]
-  simp only [sum_single_eq_ones (fun p : N × J => g p.1 (f p.1) p.2)]
+  simp only [eq_comm.trans (sum_single_eq_ones (fun p : N × J => g p.1 (f p.1) p.2))]
   split_ifs <;> simp
 
 open scoped Classical in

@@ -368,7 +368,9 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
         pw.coeff u = ∑ t ∈ p.support,
           if proj t = u then p.coeff t * ∏ j : {j : σ // j ∉ S'}, w j ^ t j.val else 0 := by
       conv_lhs => rw [show pw = aeval φ p from rfl, p.as_sum, map_sum, coeff_sum]
-      exact sum_congr rfl fun t _ => by rw [aeval_substOutside_monomial, coeff_monomial]
+      exact sum_congr rfl fun t _ => by
+        rw [aeval_substOutside_monomial, coeff_monomial]
+        exact if_congr eq_comm rfl rfl
     have hpw_deg (j : {j : σ // j ∈ S'}) : pw.degreeOf j ≤ d j.val := by
       rw [degreeOf_le_iff]
       intro u hu
@@ -385,13 +387,13 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
       · simp only [↓reduceIte, mul_eq_zero] at hcz
         have hprod1 : (∏ j : {j : σ // j ∉ S'}, w j ^ t₀ j.val) = 1 :=
           prod_eq_one fun j _ => by
-            simp [t₀, j.property, Finset.sum_apply', Finsupp.single_apply]
+            simp [t₀, j.property, sum_apply, Finsupp.single_apply]
         exact hcoeff (hcz.resolve_right (by rw [hprod1]; exact one_ne_zero))
       · intro t ht hne
         refine ite_eq_right fun hproj => hne ?_
         have hin (j : σ) (hj : j ∈ S') : t j = d j := by
           have := congrArg (fun f : {j : σ // j ∈ S'} →₀ ℕ => f ⟨j, hj⟩) hproj
-          simpa [proj, t₀, hj, Finset.sum_apply', Finsupp.single_apply] using this
+          simpa [proj, t₀, hj, sum_apply, Finsupp.single_apply] using this
         have hsum_le : ∑ j ∈ univ \ S', t j + ∑ j ∈ S', d j ≤ ∑ j ∈ S', d j := by
           have h1 : t.sum (fun _ e => e) ≤ ∑ j ∈ S', d j :=
             (Finset.le_sup (f := fun t : σ →₀ ℕ => t.sum fun _ e => e) ht).trans htot
@@ -401,9 +403,9 @@ theorem card_filter_eval_ne_zero_piFinset_of_top_monomial {R σ : Type*} [CommRi
         have hout : ∑ j ∈ univ \ S', t j = 0 := by omega
         ext j
         by_cases hj : j ∈ S'
-        · simp [t₀, hj, hin j hj, Finset.sum_apply', Finsupp.single_apply]
+        · simp [t₀, hj, hin j hj, sum_apply, Finsupp.single_apply]
         · have hj0 : t j = 0 := (sum_eq_zero_iff.1 hout) j (mem_sdiff.2 ⟨mem_univ j, hj⟩)
-          simp [t₀, hj, hj0, Finset.sum_apply', Finsupp.single_apply]
+          simp [t₀, hj, hj0, sum_apply, Finsupp.single_apply]
       · intro hnot; exact absurd (mem_support_iff.2 hcoeff) hnot
     have hcard := card_filter_eval_ne_zero_piFinset_fintype_ge A hpw_ne hpw_deg
     simpa only [Finset.prod_coe_sort S' (fun j => #A - d j), hev] using hcard

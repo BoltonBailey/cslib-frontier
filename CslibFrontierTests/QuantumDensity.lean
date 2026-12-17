@@ -16,7 +16,7 @@ instances and edge cases. -/
 namespace CslibFrontierTests.QuantumDensity
 
 open Cslib.Quantum Cslib.Crypto.Protocols.Quantum.OneTimePad Matrix Finset
-open scoped Kronecker MatrixOrder
+open scoped Kronecker MatrixOrder ComplexOrder
 
 /-! ### Density matrices -/
 

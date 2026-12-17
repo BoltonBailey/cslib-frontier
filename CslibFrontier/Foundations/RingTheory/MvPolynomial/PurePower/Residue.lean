@@ -120,7 +120,7 @@ theorem term_eq_zero_of_degree_lt {ell : ℕ} (hell : 1 ≤ ell)
     (B : ℕ) : MvPolynomial (Fin n) S →ₗ[S] S where
   toFun v := ∑ j ∈ indices n B, term ell r v j
   map_add' v w := by
-    simp only [term, add_mul, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+    simp only [term, add_mul, AddMonoidAlgebra.coeff_add, add_apply,
       Finset.sum_add_distrib]
   map_smul' c v := by
     simp only [term, smul_mul_assoc, AddMonoidAlgebra.coeff_smul_apply, RingHom.id_apply,
@@ -452,13 +452,13 @@ private theorem box_add_complement_iff (a b : NormalIndex n ell) :
       a = b := by
   refine ⟨fun h => funext fun i => Fin.ext ?_, ?_⟩
   · have hh := congrArg (fun e : Fin n →₀ ℕ => e i) h
-    simp only [Finsupp.add_apply, boxExponent_apply, complementExponent,
+    simp only [add_apply, boxExponent_apply, complementExponent,
       Finsupp.coe_equivFunOnFinite_symm] at hh
     have := (b i).isLt
     omega
   · rintro rfl
     ext i
-    simp only [Finsupp.add_apply, boxExponent_apply, complementExponent,
+    simp only [add_apply, boxExponent_apply, complementExponent,
       Finsupp.coe_equivFunOnFinite_symm]
     have := (a i).isLt
     omega
@@ -478,8 +478,8 @@ private theorem residue_normal_pair (hell : 1 ≤ ell)
     (monomial (boxExponent a) (1 : S)) (monomial (complementExponent b) 1)
   have hcomp := complement_degree b
   rw [residue_low_degree hell r hr _ (by omega)]
-  simp only [MvPolynomial.monomial_mul_monomial, one_mul, MvPolynomial.coeff_monomial,
-    box_add_complement_iff]
+  rw [MvPolynomial.monomial_mul_monomial, one_mul, MvPolynomial.coeff_monomial,
+    if_congr (eq_comm.trans (box_add_complement_iff a b)) rfl rfl]
 
 /-- No nonzero relation can have a coefficient of maximal monomial degree. -/
 theorem normalClass_linearIndependent (hell : 1 ≤ ell)

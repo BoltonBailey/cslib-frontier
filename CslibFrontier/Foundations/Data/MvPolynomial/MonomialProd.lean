@@ -61,7 +61,7 @@ theorem prod_X_eq_monomial_count {R : Type u} [CommSemiring R] {ι σ : Type*}
   apply congrArg (fun d => monomial d (1 : R))
   ext a
   change (∑ j ∈ s, Finsupp.single (g j) 1) a = (s.filter fun j => g j = a).card
-  simp only [Finset.sum_apply', Finsupp.single_apply, Finset.sum_boole, Nat.cast_id]
+  simp only [sum_apply, Finsupp.single_apply, Finset.sum_boole, Nat.cast_id, eq_comm]
 
 /-- Over a finite variable type `σ`, `∏ i ∈ S, X i` is the squarefree monomial whose exponent is
 the indicator function of `S`. -/

@@ -180,7 +180,7 @@ private theorem two_pow_dvd_multinomial_two_pow {ι : Type*}
     Nat.factorization_prod_apply (fun S _ => Nat.factorial_ne_zero (k S))
   have hval := congrArg (fun a : ℕ => a.factorization 2) hspec
   rw [Nat.factorization_mul hprod_ne hmul_ne] at hval
-  simp only [Finsupp.coe_add, Pi.add_apply, hprod_fac] at hval
+  simp only [FunLike.coe_add, Pi.add_apply, hprod_fac] at hval
   have hleg : ∀ m : ℕ, (Nat.factorial m).factorization 2 + (Nat.digits 2 m).sum = m := fun m => by
     have hL := Nat.sub_one_mul_factorization_factorial (n := m) Nat.prime_two
     have hd := Nat.digit_sum_le 2 m

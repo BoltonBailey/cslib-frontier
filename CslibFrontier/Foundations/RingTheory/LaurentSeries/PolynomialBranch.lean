@@ -88,7 +88,7 @@ theorem evaluate_polynomialAmbient (P : MvPolynomial (Option ι) k) :
         zpow_zero, Units.val_one, one_mul, Option.some.injEq, values, Option.elim_some]
       rw [Finset.prod_eq_single j]
       · simp
-      · intro i _ hi; simp [Ne.symm hi]
+      · intro i _ hi; simp [hi]
       · simp
   induction P using MvPolynomial.induction_on with
   | C b =>

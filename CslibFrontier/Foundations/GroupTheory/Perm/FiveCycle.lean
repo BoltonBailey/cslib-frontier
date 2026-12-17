@@ -95,7 +95,7 @@ end IsFiveCycle
 theorem isFiveCycle_formPerm {l : List α} (hl : l.Nodup) (hlen : l.length = 5) :
     IsFiveCycle l.formPerm := by
   rw [IsFiveCycle, (List.isCycle_formPerm hl (by omega)).cycleType,
-    List.support_formPerm_of_nodup l hl fun x h => by simp [h] at hlen,
+    List.supportFinset_formPerm_of_nodup l hl fun x h => by simp [h] at hlen,
     List.toFinset_card_of_nodup hl, hlen]
 
 /-- Every five-cycle of `Fin 5` is the commutator of two five-cycles [Barrington1989]. -/

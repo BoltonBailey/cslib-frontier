@@ -41,8 +41,8 @@ theorem eq_C_of_pderiv_eq_zero [CommRing R] [IsDomain R] [CharZero R] {p : MvPol
   refine MvPolynomial.ext _ _ fun m => ?_
   rw [coeff_C]
   split_ifs with hm
-  · rw [← hm, constantCoeff_eq]
-  · obtain ⟨i, hi⟩ := Finsupp.support_nonempty_iff.mpr (Ne.symm hm)
+  · rw [hm, constantCoeff_eq]
+  · obtain ⟨i, hi⟩ := Finsupp.support_nonempty_iff.mpr hm
     replace hi : m i ≠ 0 := Finsupp.mem_support_iff.mp hi
     have hsplit : m - Finsupp.single i 1 + Finsupp.single i 1 = m := by
       ext j

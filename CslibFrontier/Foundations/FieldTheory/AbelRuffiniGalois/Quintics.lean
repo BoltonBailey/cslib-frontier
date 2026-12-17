@@ -375,24 +375,24 @@ private theorem isSwap_cube_of_cycleType_two_three {α : Type*} [Fintype α] [De
     rw [Finset.noncommProd_insert_of_notMem _ _ _ _ (Finset.notMem_singleton.mpr hne12),
       Finset.noncommProd_singleton] at h
     exact h
-  have hct12 : ({c₁.support.card, c₂.support.card} : Multiset ℕ) = {2, 3} := by
+  have hct12 : ({c₁.supportFinset.card, c₂.supportFinset.card} : Multiset ℕ) = {2, 3} := by
     rw [← hct, ← hprod12, hdisj12.cycleType_mul, hc1_cyc.cycleType, hc2_cyc.cycleType]
     rfl
-  have hcases : (c₁.support.card = 2 ∧ c₂.support.card = 3) ∨
-      (c₁.support.card = 3 ∧ c₂.support.card = 2) := by
-    have h2mem : (2 : ℕ) ∈ ({c₁.support.card, c₂.support.card} : Multiset ℕ) := by
+  have hcases : (c₁.supportFinset.card = 2 ∧ c₂.supportFinset.card = 3) ∨
+      (c₁.supportFinset.card = 3 ∧ c₂.supportFinset.card = 2) := by
+    have h2mem : (2 : ℕ) ∈ ({c₁.supportFinset.card, c₂.supportFinset.card} : Multiset ℕ) := by
       rw [hct12]
       exact Multiset.mem_cons_self 2 {3}
     have hsum := congrArg Multiset.sum hct12
-    change c₁.support.card + c₂.support.card = 2 + 3 at hsum
-    change (2 : ℕ) ∈ c₁.support.card ::ₘ ({c₂.support.card} : Multiset ℕ) at h2mem
+    change c₁.supportFinset.card + c₂.supportFinset.card = 2 + 3 at hsum
+    change (2 : ℕ) ∈ c₁.supportFinset.card ::ₘ ({c₂.supportFinset.card} : Multiset ℕ) at h2mem
     rw [Multiset.mem_cons, Multiset.mem_singleton] at h2mem
     rcases h2mem with h | h
     · exact Or.inl ⟨h.symm, by omega⟩
     · exact Or.inr ⟨by omega, h.symm⟩
   rw [← hprod12, hdisj12.commute.mul_pow]
   have hcube_swap : ∀ a b : Equiv.Perm α,
-      a.IsCycle → b.IsCycle → a.support.card = 2 → b.support.card = 3 →
+      a.IsCycle → b.IsCycle → a.supportFinset.card = 2 → b.supportFinset.card = 3 →
       (a ^ 3 * b ^ 3).IsSwap := by
     intro a b ha hb ha2 hb3
     have hb_3 : b ^ 3 = 1 := by rw [← hb3, ← hb.orderOf, pow_orderOf_eq_one]
@@ -503,7 +503,7 @@ theorem abel_ruffini_quinticPoly_unsolvable : QuinticGaloisUnsolvability := by
   have hπ5_cyc : π₅.IsCycle := Equiv.Perm.card_cycleType_eq_one.mp <| by
     rw [hπ5_ct']
     rfl
-  have hπ5_supp : π₅.support = Finset.univ := by
+  have hπ5_supp : π₅.supportFinset = Finset.univ := by
     apply Finset.eq_univ_of_card
     rw [← Equiv.Perm.sum_cycleType, hπ5_ct', Fintype.card_fin, hdeg5]
     rfl

@@ -62,12 +62,13 @@ theorem totalDegree_sumEqOnePoly_eq_one [Nontrivial R] {s : Finset ι} {v : ι �
     have h0ne : (0 : V →₀ ℕ) ≠ Finsupp.single (v j₀) 1 := fun h0 => by
       have := congrArg (fun d : V →₀ ℕ => d (v j₀)) h0
       simp at this
-    rw [ite_eq_right h0ne, zero_sub]
+    rw [ite_eq_right h0ne.symm, zero_sub]
     congr 1
     rw [Finset.sum_eq_single j₀]
     · exact ite_eq_left rfl
     · intro j hj hne
-      exact ite_eq_right fun heq => hne (hv hj hj₀ (Finsupp.single_left_injective one_ne_zero heq))
+      exact ite_eq_right fun heq =>
+        hne (hv hj hj₀ (Finsupp.single_left_injective one_ne_zero heq.symm))
     · intro hnot
       exact absurd hj₀ hnot
   have hmem : Finsupp.single (v j₀) 1 ∈ (sumEqOnePoly (R := R) s v).support := by

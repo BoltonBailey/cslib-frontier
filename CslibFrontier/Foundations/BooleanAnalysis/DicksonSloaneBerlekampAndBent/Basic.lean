@@ -144,9 +144,9 @@ theorem zmod2Sign_sum {ι : Type*} (s : Finset ι) (g : ι → ZMod 2) :
 theorem even_of_sq_eq_two_pow {m n : ℕ} (h : m ^ 2 = 2 ^ n) : Even n := by
   have hf := congrArg (fun k : ℕ => k.factorization 2) h
   have hfac : (2 ^ n).factorization 2 = n := by
-    rw [Nat.factorization_pow, Finsupp.smul_apply, smul_eq_mul,
+    rw [Nat.factorization_pow, smul_apply, smul_eq_mul,
       Nat.Prime.factorization_self Nat.prime_two, mul_one]
-  rw [Nat.factorization_pow, Finsupp.smul_apply, smul_eq_mul, hfac] at hf
+  rw [Nat.factorization_pow, smul_apply, smul_eq_mul, hfac] at hf
   exact ⟨m.factorization 2, by omega⟩
 
 theorem boolWalshSum_eq_sum_sign {n : ℕ} (f : (Fin n → ZMod 2) → ZMod 2)

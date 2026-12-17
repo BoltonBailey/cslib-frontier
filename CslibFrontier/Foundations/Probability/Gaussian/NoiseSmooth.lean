@@ -67,7 +67,7 @@ private theorem gaussianReal_map_noisy (a : ℝ) {ρ : ℝ} (hρ : |ρ| < 1) :
   rw [show (fun t => a + √(1 - ρ ^ 2) * t) = (fun s => a + s) ∘ fun t => √(1 - ρ ^ 2) * t
       from rfl, ← Measure.map_map (measurable_const_add a) (measurable_const_mul _),
     gaussianReal_map_const_mul, gaussianReal_map_const_add]
-  exact congrArg₂ _ (by ring) (Subtype.ext (by simp [Real.sq_sqrt hv, Real.coe_toNNReal _ hv]))
+  exact congrArg₂ _ (by ring) (NNReal.eq (by simp [Real.sq_sqrt hv, Real.coe_toNNReal _ hv]))
 
 /-- The law of the noisy point `ρ z + √(1 - ρ²) g` has density
 `∏ i, φ_{ρ zᵢ, 1 - ρ²} (yᵢ) / φ_{0,1} (yᵢ)` with respect to `γⁿ`. -/

@@ -40,7 +40,7 @@ theorem sum_add_le_of_subadditive [AddCommMonoid S] [PartialOrder S] [IsOrderedA
   rw [hs (p + q) s (fun _ h => support_add h), hs p s subset_union_left,
     hs q s subset_union_right, ← sum_add_distrib]
   exact sum_le_sum fun i _ => by
-    simpa only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply] using hadd (p.coeff i) (q.coeff i)
+    simpa only [AddMonoidAlgebra.coeff_add, add_apply] using hadd (p.coeff i) (q.coeff i)
 
 /-- The weighted coefficient sum of a subadditive, submultiplicative weight is
 submultiplicative. -/

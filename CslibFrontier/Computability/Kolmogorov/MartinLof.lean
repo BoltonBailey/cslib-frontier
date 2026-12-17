@@ -743,7 +743,7 @@ private theorem compressTest_measure_le (m : ℕ) :
         funext q
         rw [coinFlips_prefixCylinderList, ENNReal.inv_pow]
     _ ≤ ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ (q.val.length + m) :=
-        tsum_le_tsum fun q => pow_le_pow_right_of_le_one' (by norm_num) (hout_len q)
+        tsum_le_tsum fun q => pow_le_pow_right_of_le_one (by norm_num) (hout_len q)
     _ = (2 : ℝ≥0∞)⁻¹ ^ m * ∑' q : H, (2 : ℝ≥0∞)⁻¹ ^ q.val.length := by
         simp_rw [pow_add, mul_comm _ ((2 : ℝ≥0∞)⁻¹ ^ m), ENNReal.tsum_mul_left]
     _ ≤ (2 : ℝ≥0∞)⁻¹ ^ m * 1 := by gcongr

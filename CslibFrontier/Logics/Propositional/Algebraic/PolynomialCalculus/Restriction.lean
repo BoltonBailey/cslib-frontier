@@ -378,7 +378,7 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
     have hdeg : (Finsupp.single x 1 + n).degree = n.degree + 1 := by
       rw [map_add, Finsupp.degree_single, Nat.add_comm]
     have hsub : n.support ⊆ (Finsupp.single x 1 + n).support := fun i hi => by
-      simp only [Finsupp.mem_support_iff, Finsupp.add_apply] at hi ⊢
+      simp only [Finsupp.mem_support_iff, add_apply] at hi ⊢
       omega
     specialize ih (fun i hi => hbool i (hsub hi)) (by omega)
     have hX : monomial (Finsupp.single x 1 + n) (1 : R) = X x * monomial n 1 := by
@@ -391,7 +391,7 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
     by_cases hx : n x = 0
     · have : cap (Finsupp.single x 1 + n) = Finsupp.single x 1 + cap n := by
         ext i
-        simp only [hcap, Finsupp.mapRange_apply, Finsupp.add_apply, Finsupp.single_apply]
+        simp only [hcap, Finsupp.mapRange_apply, add_apply, Finsupp.single_apply]
         split_ifs with h
         · subst h; omega
         · omega
@@ -399,7 +399,7 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
       exact hstep
     · have : cap (Finsupp.single x 1 + n) = cap n := by
         ext i
-        simp only [hcap, Finsupp.mapRange_apply, Finsupp.add_apply, Finsupp.single_apply]
+        simp only [hcap, Finsupp.mapRange_apply, add_apply, Finsupp.single_apply]
         split_ifs with h
         · subst h; omega
         · omega
@@ -461,7 +461,7 @@ private theorem monomial_mem_of_divisibleByInput {m : σ →₀ ℕ} (h : Divisi
     rw [hu, monomial_sum_one]
     rfl
   have hle : u ≤ m := fun y => by
-    simp only [hu, Finsupp.finsetSum_apply, Finsupp.single_apply, sum_ite_eq']
+    simp only [hu, sum_apply, Finsupp.single_apply, sum_ite_eq]
     split_ifs with hy
     · exact Nat.one_le_iff_ne_zero.2 (Finsupp.mem_support_iff.1 (ht hy))
     · exact Nat.zero_le _
@@ -501,12 +501,12 @@ private theorem reduce_X_mul (v : σ) (p : MvPolynomial σ R) :
     have hsupp : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).support =
         (Finsupp.single v 1 + m).support := by
       ext i
-      simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.mapRange_apply]
+      simp only [Finsupp.mem_support_iff, add_apply, Finsupp.mapRange_apply]
       omega
     have hcap : (Finsupp.single v 1 + m.mapRange (min · 1) (Nat.zero_min 1)).mapRange (min · 1)
         (Nat.zero_min 1) = (Finsupp.single v 1 + m).mapRange (min · 1) (Nat.zero_min 1) := by
       ext i
-      simp only [Finsupp.mapRange_apply, Finsupp.add_apply]
+      simp only [Finsupp.mapRange_apply, add_apply]
       omega
     have hX : ∀ n : σ →₀ ℕ, X v * monomial n a = monomial (Finsupp.single v 1 + n) a := fun n => by
       rw [X, monomial_mul_monomial, one_mul]
@@ -596,7 +596,7 @@ theorem IsProof.exists_degree_le_of_card_support_lt_or_prod_mem {ls : List (MvPo
           ((mem_vars_iff_mem_support x).2 ⟨Finsupp.single v 1 + n, ?_, ?_⟩)
         · rw [support_X_mul]
           exact mem_map_of_mem _ hn
-        · simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.mapRange_apply] at hx ⊢
+        · simp only [Finsupp.mem_support_iff, add_apply, Finsupp.mapRange_apply] at hx ⊢
           omega
       rw [← reduce_X_mul]
       simpa using sub_mem hmem (sub_reduce_mem hbl (hdeg.trans (le_max_left b d)))

@@ -107,14 +107,14 @@ theorem coeff_sum_range_monomial {R : Type u} [Semiring R] (N : ℕ) (a : ℕ �
     rw [Finset.sum_eq_single n]
     · simp only [Polynomial.coeff_monomial_apply, ↓reduceIte]
     · intro m _ hm
-      simp only [Polynomial.coeff_monomial_apply, hm, ↓reduceIte]
+      simp only [Polynomial.coeff_monomial_apply, Ne.symm hm, ↓reduceIte]
     · intro hmem
       exact False.elim (hmem (Finset.mem_range.mpr hn))
   · simp only [hn, ↓reduceIte]
     refine Finset.sum_eq_zero fun m hm => ?_
     have hlt : m < N := Finset.mem_range.mp hm
     have hne : m ≠ n := by omega
-    simp only [Polynomial.coeff_monomial_apply, hne, ↓reduceIte]
+    simp only [Polynomial.coeff_monomial_apply, Ne.symm hne, ↓reduceIte]
 
 section CommRingSeries
 
@@ -411,10 +411,6 @@ theorem polyToSeries_spec : PolyToSeriesSpec R where
     ext n
     change (Polynomial.X : Polynomial R).coeff n = if n = 1 then 1 else 0
     rw [Polynomial.coeff_X]
-    by_cases hn : n = 1
-    · simp only [hn, ↓reduceIte]
-    · have hn' : 1 ≠ n := Ne.symm hn
-      simp only [hn, hn', ↓reduceIte]
   injective p q hpq := by
     ext n
     exact congrArg (fun s => s.coeff n) hpq
@@ -529,13 +525,13 @@ private theorem coeff_pow_prime {F : Type u} [Field F] (p : ℕ) [Fact p.Prime] 
       simp only [Polynomial.coeff_monomial_apply, hmul, ↓reduceIte]
     · intro m _ hm
       have hne : m * p ≠ n := fun heq => hm (by rw [← heq, Nat.mul_div_cancel m hp_pos])
-      simp only [Polynomial.coeff_monomial_apply, hne, ↓reduceIte]
+      simp only [Polynomial.coeff_monomial_apply, Ne.symm hne, ↓reduceIte]
     · intro hmem
       exact False.elim (hmem (Finset.mem_range.mpr (Nat.lt_succ_of_le (Nat.div_le_self n p))))
   · simp only [hdvd, ↓reduceIte]
     refine Finset.sum_eq_zero fun m _ => ?_
     have hne : m * p ≠ n := fun heq => hdvd ⟨m, by rw [← heq, mul_comm]⟩
-    simp only [Polynomial.coeff_monomial_apply, hne, ↓reduceIte]
+    simp only [Polynomial.coeff_monomial_apply, Ne.symm hne, ↓reduceIte]
 
 private theorem coeff_pow_prime_pow {F : Type u} [Field F] (p : ℕ) [Fact p.Prime] [CharP F p]
     (f : FormalSeries F) (t n : ℕ) :

@@ -355,7 +355,7 @@ private theorem card_filter_pow_dvd_mul_halfShift_row (s : ℕ) (c : ZMod (2 ^ s
       · simp [ha]
       · rw [Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two (mul_ne_zero ha hc),
           Nat.Prime.pow_dvd_iff_le_factorization Nat.prime_two ha,
-          Nat.factorization_mul ha hc, Finsupp.add_apply]
+          Nat.factorization_mul ha hc, add_apply]
         omega
     have hsum_eq :
         1 + ∑ t : Fin s, (if 2 ^ (t.val + 2) ∣ c.val then 2 ^ t.val else 0) = 2 ^ (w - 1) := by

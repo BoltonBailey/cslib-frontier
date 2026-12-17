@@ -124,13 +124,13 @@ private theorem measurePreserving_rot2D (θ : ℝ) :
     simp only [star_trivial, dotProduct, Fin.sum_univ_two, Matrix.cons_val_zero,
       Matrix.cons_val_one]
     nlinarith [Real.cos_sq_add_sin_sq θ]
-  have hu_norm : ‖u‖₊ ^ 2 = 1 := Subtype.ext (by simpa using hu_sq)
+  have hu_norm : ‖u‖₊ ^ 2 = 1 := NNReal.eq (by simpa using hu_sq)
   have hv_sq : ‖v‖ ^ 2 = 1 := by
     rw [← real_inner_self_eq_norm_sq (x := v), EuclideanSpace.inner_toLp_toLp]
     simp only [star_trivial, dotProduct, Fin.sum_univ_two, Matrix.cons_val_zero,
       Matrix.cons_val_one]
     nlinarith [Real.sin_sq_add_cos_sq θ]
-  have hv_norm : ‖v‖₊ ^ 2 = 1 := Subtype.ext (by simpa using hv_sq)
+  have hv_norm : ‖v‖₊ ^ 2 = 1 := NNReal.eq (by simpa using hv_sq)
   -- Compose the measure-preserving equivalences `ℝ × ℝ → (Fin 2 → ℝ) → ℓ₂² → ℝ × ℝ`.
   have mp1 : MeasurePreserving (MeasurableEquiv.piFinTwo (fun _ : Fin 2 => ℝ)).symm
       ((gaussianReal 0 1).prod (gaussianReal 0 1))

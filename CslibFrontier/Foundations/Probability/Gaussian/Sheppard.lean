@@ -161,7 +161,7 @@ theorem gaussianReal_prod_setOf_abs_le_mul_abs {k : ℝ} (hk : 0 ≤ k) :
 private theorem gaussianReal_map_sqrt_mul (s : ℝ≥0) :
     (gaussianReal 0 1).map (fun x => √(s : ℝ) * x) = gaussianReal 0 s := by
   rw [gaussianReal_map_const_mul, mul_zero]
-  exact congrArg (gaussianReal 0) (Subtype.ext (by simp))
+  exact congrArg (gaussianReal 0) (NNReal.eq (by simp))
 
 /-- **The planar angle law for any variances.** For independent centered Gaussians `X` and `Y`
 of variances `s ≠ 0` and `r`, the event `|X| ≤ k |Y|` has probability

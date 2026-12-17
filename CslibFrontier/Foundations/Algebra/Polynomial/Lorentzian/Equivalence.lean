@@ -76,8 +76,8 @@ private lemma finsupp_sum_filter_exchange (s : Finset σ)
       ∑ k ∈ s, γ k := by
     refine finset_sum_dec_at ha hγa ?_ ?_
     · have hba : ¬ b = a := fun h => hb (h ▸ ha)
-      simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
-        Finsupp.single_apply, ↓reduceIte, hba, add_zero]
+      simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+        Finsupp.single_apply, ↓reduceIte, Ne.symm hba, add_zero]
     · intro k hk hka
       have hbk : ¬ b = k := fun h => hb (h ▸ hk)
       have hak : ¬ a = k := Ne.symm hka
@@ -272,42 +272,37 @@ private lemma isMConvexSupport_of_deg_two_lorentzian
   by_cases hka : k = a
   · refine ⟨b, ?_, ?_⟩
     · rw [hα_eq, hβ_eq, hka] at hi ⊢
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply] at hi ⊢
-      by_cases hib : i = b <;> by_cases hab : a = b <;> simp_all
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply] at hi ⊢
+      by_cases hib : i = b <;> by_cases hab : a = b <;> simp_all <;> grind
     · rw [hrem_eq, hka, ← hβ_eq]
       exact hβ
   · by_cases hkb : k = b
     · refine ⟨a, ?_, ?_⟩
       · rw [hα_eq, hβ_eq, hkb] at hi ⊢
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply] at hi ⊢
+        simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_apply] at hi ⊢
         by_cases hia : i = a <;> by_cases hab : a = b <;> simp_all
+        grind
       · rw [hrem_eq, hkb, add_comm, ← hβ_eq]
         exact hβ
     · have hia : i ≠ a := by
         intro heq
         subst heq
         rw [hα_eq, hβ_eq] at hi
-        have hka' : ¬ k = i := hka
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, ↓reduceIte, hka'] at hi
+        simp only [add_apply, Finsupp.single_apply, ↓reduceIte, Ne.symm hka] at hi
         omega
       have hib : i ≠ b := by
         intro heq
         subst heq
         rw [hα_eq, hβ_eq] at hi
-        have hkb' : ¬ k = i := hkb
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, ↓reduceIte, hkb'] at hi
+        simp only [add_apply, Finsupp.single_apply, ↓reduceIte, Ne.symm hkb] at hi
         omega
       have hlt_a : α a < β a := by
         rw [hα_eq, hβ_eq]
-        have hia' : ¬ i = a := hia
-        have hka' : ¬ k = a := hka
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, hia', hka', ↓reduceIte]
+        simp only [add_apply, Finsupp.single_apply, hia.symm, Ne.symm hka, ↓reduceIte]
         omega
       have hlt_b : α b < β b := by
         rw [hα_eq, hβ_eq]
-        have hib' : ¬ i = b := hib
-        have hkb' : ¬ k = b := hkb
-        simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply, hib', hkb', ↓reduceIte]
+        simp only [add_apply, Finsupp.single_apply, hib.symm, Ne.symm hkb, ↓reduceIte]
         omega
       by_cases hHka : 0 < H k a
       · refine ⟨a, hlt_a, ?_⟩
@@ -819,7 +814,7 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               Finsupp.single j (1 : ℕ)) + Finsupp.single k (1 : ℕ) =
               γ - Finsupp.single r (1 : ℕ) + Finsupp.single j (1 : ℕ) := by
             ext m
-            simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+            simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
               Finsupp.single_apply]
             by_cases hmk : m = k
             · rcases hmk with rfl
@@ -827,11 +822,9 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               · rcases hmr with rfl
                 simp only [↓reduceIte]
                 omega
-              · have hrm : ¬ r = m := Ne.symm hmr
-                simp only [↓reduceIte, hrm]
+              · simp only [↓reduceIte, hmr]
                 omega
-            · have hkm : ¬ k = m := Ne.symm hmk
-              simp only [hkm, ↓reduceIte, Nat.sub_zero, add_zero]
+            · simp only [hmk, ↓reduceIte, Nat.sub_zero, add_zero]
           rwa [hrew] at hstep'
         intro α hα β hβ i hi
         by_cases hsh : ∃ k : σ, 0 < α k ∧ 0 < β k
@@ -863,7 +856,7 @@ private lemma isStronglyLogConcave_imp_isLorentzian
             intro μ r a hsupp hαa hmem' hpos
             refine Finset.mem_filter.mpr ⟨hmem', ⟨?_, ?_, ?_⟩⟩
             · refine ⟨a, hαa, ?_⟩
-              simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+              simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
                 Finsupp.single_eq_same]
               omega
             · obtain ⟨b', hb', hμ'b'⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos.ne'
@@ -873,7 +866,7 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               · subst hka
                 exact Or.inl hαa
               · have hak : ¬ a = k := Ne.symm hka
-                rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_of_ne (Ne.symm hak),
+                rw [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_of_ne (Ne.symm hak),
                   add_zero] at hk
                 exact hsupp k (by omega)
           -- Step 1: minimize `wB` over `Mix` to reach `wB γ₀ = 1`.
@@ -947,18 +940,16 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               have h1 : excess γ' + 1 = excess γ := by
                 refine finset_sum_dec_at (a := a₁) ha₁ (by omega) ?_ ?_
                 · have ha₂₁ : ¬ a₂ = a₁ := Ne.symm ha₁₂
-                  simp only [γ', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                    ↓reduceIte, ha₂₁, add_zero]
+                  simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
+                    ↓reduceIte, Ne.symm ha₂₁, add_zero]
                   omega
                 · intro k _ hka₁
-                  have ha₁k : ¬ a₁ = k := Ne.symm hka₁
                   by_cases h2 : k = a₂
                   · rcases h2 with rfl
-                    simp only [γ', Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                      ha₁k, ↓reduceIte, Nat.sub_zero]
+                    simp only [γ', add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
+                      hka₁, ↓reduceIte, Nat.sub_zero]
                     omega
-                  · have ha₂k : ¬ a₂ = k := Ne.symm h2
-                    simp [γ', ha₁k, ha₂k]
+                  · simp [γ', hka₁, h2]
               omega
             have hle := hγmin γ' hγ'Mix1
             omega
@@ -1031,13 +1022,13 @@ private lemma isStronglyLogConcave_imp_isLorentzian
             ∑ k ∈ Finset.univ.filter (fun k => 0 < α k), (α k - γ k) ≠ 0)
           have hγ_eq : γ = α - Finsupp.single a₀ (1 : ℕ) + Finsupp.single b₀ (1 : ℕ) := by
             ext k
-            simp only [Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+            simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
               Finsupp.single_apply]
             by_cases hαk : 0 < α k
             · have hb₀k : ¬ b₀ = k := fun h => by
                 rw [← h] at hαk
                 omega
-              simp only [hb₀k, ↓reduceIte, add_zero]
+              simp only [Ne.symm hb₀k, ↓reduceIte, add_zero]
               have hkF : k ∈ Finset.univ.filter (fun m => 0 < α m) :=
                 Finset.mem_filter.mpr ⟨Finset.mem_univ k, hαk⟩
               by_cases hka₀ : k = a₀
@@ -1061,25 +1052,20 @@ private lemma isStronglyLogConcave_imp_isLorentzian
                   rw [Finset.sum_pair ha₀k] at hs
                   exact hs
                 have hle2 := hγ_le_α k hαk
-                simp only [ha₀k, ↓reduceIte, Nat.sub_zero]
+                simp only [Ne.symm ha₀k, ↓reduceIte, Nat.sub_zero]
                 omega
             · have hαk0 : α k = 0 := by omega
               have ha₀k : ¬ a₀ = k := fun h => by
                 have := (Finset.mem_filter.mp ha₀).2
                 rw [h] at this
                 omega
-              simp only [hαk0, ha₀k, ↓reduceIte, Nat.sub_zero, zero_add]
+              simp only [hαk0, Ne.symm ha₀k, ↓reduceIte, Nat.sub_zero, zero_add]
               by_cases hβk : 0 < β k
               · rw [hγ_on_B k hβk]
-                by_cases h : k = b₀
-                · rcases h with rfl
-                  simp only [↓reduceIte]
-                · have h' : ¬ b₀ = k := Ne.symm h
-                  simp only [h, h', ↓reduceIte]
               · have hb₀k : ¬ b₀ = k := fun h => by
                   rw [← h] at hβk
                   exact hβk hβb₀
-                simp only [hb₀k, ↓reduceIte]
+                simp only [Ne.symm hb₀k, ↓reduceIte]
                 by_contra hne
                 rcases hγ_mix.subset_union k (Nat.pos_of_ne_zero hne) with h1 | h2 <;> omega
           by_cases ha₀i : a₀ = i
@@ -1114,8 +1100,8 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               have hb₁i : ¬ b₁ = i := fun h => by
                 rw [h] at hβb₁
                 omega
-              simp only [δ, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                ↓reduceIte, hb₁i, add_zero]
+              simp only [δ, add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
+                ↓reduceIte, Ne.symm hb₁i, add_zero]
               omega
             obtain ⟨j, hj, hfinal⟩ := hshared α hα δ hδ a₂
               (Finset.mem_filter.mp ha₂).2 (Nat.pos_of_ne_zero hδa₂) i hδi
@@ -1123,10 +1109,8 @@ private lemma isStronglyLogConcave_imp_isLorentzian
               by_contra hneither
               push Not at hneither
               have hδj_le : δ j ≤ α j := by
-                have hb₁j : ¬ b₁ = j := Ne.symm hneither.2
-                have hb₀j : ¬ b₀ = j := Ne.symm hneither.1
-                simp only [δ, hγ_eq, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
-                  hb₁j, hb₀j, ↓reduceIte, add_zero]
+                simp only [δ, hγ_eq, add_apply, Finsupp.tsub_apply, Finsupp.single_apply,
+                  hneither.2, hneither.1, ↓reduceIte, add_zero]
                 omega
               omega
             refine ⟨j, ?_, hfinal⟩

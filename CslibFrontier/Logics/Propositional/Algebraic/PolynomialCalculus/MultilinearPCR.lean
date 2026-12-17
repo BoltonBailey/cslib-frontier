@@ -774,7 +774,7 @@ theorem one_eq_mono : (1 : MLPoly V K) = mono 1 1 := rfl
     coeff (mono m c) m' = open Classical in if m = m' then c else 0 := by
   classical
   change Finsupp.single m c m' = _
-  simp [Finsupp.single_apply]
+  simp [Finsupp.single_apply, eq_comm]
 
 @[simp] theorem coeff_one (m : MLMono V) :
     coeff (1 : MLPoly V K) m = open Classical in if (1 : MLMono V) = m then 1 else 0 :=
@@ -1041,7 +1041,7 @@ theorem exists_mem_support_of_mem_toMLPoly {p : MvPolynomial (Literal V) K} {m' 
     congr 1
     conv_lhs => rw [MvPolynomial.as_sum p, map_sum]
   have hne : (toMLPoly p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
-  rw [hsum, Finset.sum_apply'] at hne
+  rw [hsum, sum_apply] at hne
   obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   rw [toMLPoly_monomial] at hmn
   cases hopt : mlMonoOfFinsupp m with
@@ -1197,7 +1197,7 @@ theorem degree_mapVarsHom {W : Type*} (f : V → W) (hf : Function.Injective f)
     · rintro ⟨m, hm, rfl⟩
       exact Finsupp.mem_support_iff.mpr <| by
         change (p.toFinsupp.mapDomain (MLMono.mapVars f hf)) (MLMono.mapVars f hf m) ≠ 0
-        rw [Finsupp.mapDomain, Finsupp.sum, Finset.sum_apply']
+        rw [Finsupp.mapDomain, Finsupp.sum, sum_apply]
         have heq : ∑ a ∈ p.toFinsupp.support,
             (Finsupp.single (MLMono.mapVars f hf a) (p.toFinsupp a)) (MLMono.mapVars f hf m) =
             (Finsupp.single (MLMono.mapVars f hf m) (p.toFinsupp m)) (MLMono.mapVars f hf m) :=
@@ -1611,7 +1611,7 @@ theorem exists_preimage_restrict (l : Literal V) (val : Bool) (p : MLPoly V K)
   have hne : (restrict l val p).toFinsupp m' ≠ 0 := Finsupp.mem_support_iff.mp hm'
   change (p.toFinsupp.sum fun m c => match restrictMono l val m with
     | some m' => Finsupp.single m' c | none => 0) m' ≠ 0 at hne
-  rw [Finsupp.sum, Finset.sum_apply'] at hne
+  rw [Finsupp.sum, sum_apply] at hne
   obtain ⟨m, hm, hmn⟩ := Finset.exists_ne_zero_of_sum_ne_zero hne
   cases hr : restrictMono l val m with
   | none => simp [hr] at hmn

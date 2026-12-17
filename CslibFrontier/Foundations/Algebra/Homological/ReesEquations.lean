@@ -75,7 +75,7 @@ private theorem eval_linearPart [Fintype σ] (v : σ → A) (p : MvPolynomial σ
   classical
   rw [Fintype.linearCombination_apply]
   induction p using MvPolynomial.induction_on with
-  | C r => simp [linearPart, param, MvPolynomial.coeff_C, eq_comm (a := (0 : σ →₀ ℕ))]
+  | C r => simp [linearPart, param, MvPolynomial.coeff_C]
   | add p q hp hq =>
     simp only [map_add, Pi.add_apply, add_smul, Finset.sum_add_distrib, coeff_add] at *
     rw [hp, hq]

@@ -805,13 +805,13 @@ private theorem indVec_apply {E : Type*} [DecidableEq E] (A : Finset E) (e : E) 
   induction A using Finset.induction with
   | empty => simp [indVec]
   | insert a s ha ih =>
-    rw [indVec, Finset.sum_insert ha, Finsupp.add_apply, Finsupp.single_apply]
-    change (if a = e then (1 : ℤ) else 0) + indVec s e = _
+    rw [indVec, Finset.sum_insert ha, add_apply, Finsupp.single_apply]
+    change (if e = a then (1 : ℤ) else 0) + indVec s e = _
     rw [ih]
     by_cases h : a = e
     · subst h; simp [ha]
     · have h' : e ≠ a := Ne.symm h
-      simp [h, h']
+      simp [h']
 
 private theorem maxCoeff_indVec_le_one {E : Type*} (A : Finset E) (b : ℤ) :
     (Ineq.mk (indVec A) b).maxCoeff ≤ 1 := by

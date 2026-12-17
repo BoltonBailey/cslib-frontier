@@ -231,7 +231,7 @@ theorem stoppingTime_mean_le_of_adaptedCount_le {Ω : Type*} [m : MeasurableSpac
 /-- First time `n : ℕ` at which `adaptedCount A n ω ≥ r`. -/
 @[expose]
 noncomputable def countHittingTime {Ω : Type*} (A : ℕ → Set Ω) (r : ℕ) : Ω → WithTop ℕ :=
-  hittingAfter (adaptedCount A) (Set.Ici r) 0
+  fun ω ↦ Function.hittingAfter (adaptedCount A · ω) (Set.Ici r) 0
 
 theorem isStoppingTime_countHittingTime {Ω : Type*} [m : MeasurableSpace Ω]
     (ℱ : Filtration ℕ m) {A : ℕ → Set Ω} (hA : ∀ t, MeasurableSet[ℱ (t + 1)] (A t))
@@ -241,7 +241,8 @@ theorem isStoppingTime_countHittingTime {Ω : Type*} [m : MeasurableSpace Ω]
 
 theorem countHittingTime_le_iff {Ω : Type*} (A : ℕ → Set Ω) (r n : ℕ) (ω : Ω) :
     countHittingTime A r ω ≤ (n : WithTop ℕ) ↔ r ≤ adaptedCount A n ω := by
-  rw [countHittingTime, show (n : WithTop ℕ) = WithTop.some n from by simp, hittingAfter_le_iff]
+  rw [countHittingTime, show (n : WithTop ℕ) = WithTop.some n from by simp,
+    Function.hittingAfter_le_iff]
   refine ⟨fun ⟨j, hj, hjr⟩ => hjr.trans (adaptedCount_mono A ω hj.2), fun hr =>
     ⟨n, ⟨Nat.zero_le n, le_rfl⟩, hr⟩⟩
 

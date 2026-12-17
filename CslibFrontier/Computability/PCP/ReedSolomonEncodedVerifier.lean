@@ -1040,10 +1040,10 @@ theorem reedSolomonEncoded_rejectionFactor_le (rank : ℕ) :
       (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _))
   calc
     (880 : ℝ≥0∞) ^ depth ≤ ((2 : ℝ≥0∞) ^ 10) ^ depth :=
-      pow_le_pow_left' (by norm_num) _
+      pow_le_pow_left (by norm_num) _
     _ = ((2 : ℝ≥0∞) ^ depth) ^ 10 := by rw [← pow_mul, ← pow_mul, Nat.mul_comm 10]
     _ ≤ (2 * ((rank + 1 : ℕ) : ℝ≥0∞)) ^ 10 :=
-      pow_le_pow_left' (by exact_mod_cast hpow) _
+      pow_le_pow_left (by exact_mod_cast hpow) _
 
 /-- With a uniform tape of the verifier's coin budget, rejection in the shifted check bounds
 the relative symbol distance of the multiplied word to the native one-eighth code. The input

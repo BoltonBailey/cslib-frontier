@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CodeSize
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Mathlib.Tactic.FinCases
 
 /-!
 # Clearing a block of memory on the exact basis

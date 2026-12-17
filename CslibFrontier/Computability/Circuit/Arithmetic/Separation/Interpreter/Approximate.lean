@@ -523,15 +523,15 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
           exact ⟨fun h => Nat.eq_zero_of_dvd_of_lt h
               (hL q List.mem_cons_self ▸ BitString.lsbValue_lt q.digits),
               fun h => h ▸ dvd_zero _⟩
-        simp only [List.map_cons, List.sum_cons, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+        simp only [List.map_cons, List.sum_cons, AddMonoidAlgebra.coeff_add, add_apply,
           ih fun x hx => hL x (List.mem_cons_of_mem _ hx)]
         congr 1
         rw [mark, AddMonoidAlgebra.coe_algebraMap, Function.comp_apply,
             AddMonoidAlgebra.single_mul_single, zero_add,
           AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
         by_cases h : lsbValue q.digits = 0
-        · rw [ite_eq_left (h0.2 h), ite_eq_left h, one_mul, mul_comm]
-        · rw [ite_eq_right (mt h0.1 h), ite_eq_right h, zero_mul, mul_zero]
+        · rw [ite_eq_left (h0.2 h).symm, ite_eq_left h, one_mul, mul_comm]
+        · rw [ite_eq_right (Ne.symm (mt h0.1 h)), ite_eq_right h, zero_mul, mul_zero]
     rw [← hL _ length_xL, hsum, hR]
     have hspan : Span (K₂.nds * 2 ^ J * (2 ^ B * M))
         (Cslib.Circuits.Arithmetic.Separation.Interpreter.val K.lk l) := by
@@ -546,7 +546,7 @@ theorem prop_approx_acc_exact {H v t t' : ℕ} {K : KT E[T;T⁻¹]} {B : ℕ} {D
     rw [coeff_wrap_zero hspan hW]
     have := hv 0 zero_lt_one
     simp only
-        [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero, coeff_algebraMap, ite_true]
+        [AddMonoidAlgebra.coeff_sub, sub_apply, sub_eq_zero, coeff_algebraMap, ite_true]
             at this
     exact this
   · have h1 := size_xF J m W K₂ []

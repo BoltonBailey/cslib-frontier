@@ -122,7 +122,7 @@ protected theorem pow (hP : PolynomiallyBoundedNNReal P) (d : ℕ) :
     PolynomiallyBoundedNNReal (fun n => P n ^ d) :=
   let ⟨p, hp, hPle⟩ := hP
   ⟨fun n => p n ^ d, hp.pow d,
-    fun n => (pow_le_pow_left' (hPle n) d).trans_eq (Nat.cast_pow _ _).symm⟩
+    fun n => (pow_le_pow_left (hPle n) d).trans_eq (Nat.cast_pow _ _).symm⟩
 
 /-- Dividing by a nonnegative constant preserves a polynomial bound in `ℝ≥0`. -/
 @[fun_prop]

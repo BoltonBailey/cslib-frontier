@@ -1323,13 +1323,13 @@ private theorem pbwToFinsupp_apply [DecidableEq R] (L : FreeLieStruct R d) (a : 
 private theorem pbwToFinsupp_add [DecidableEq R] (L : FreeLieStruct R d) (a b : PBWEnvAlg L) :
     pbwToFinsupp L (a + b) = pbwToFinsupp L a + pbwToFinsupp L b := by
   ext w
-  rw [Finsupp.add_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_add]
+  rw [add_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_add]
 
 private theorem pbwToFinsupp_smul [DecidableEq R] (L : FreeLieStruct R d) (c : R)
     (a : PBWEnvAlg L) :
     pbwToFinsupp L (c • a) = c • pbwToFinsupp L a := by
   ext w
-  rw [Finsupp.smul_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_smul]
+  rw [smul_apply, pbwToFinsupp_apply, pbwToFinsupp_apply, map_smul]
 
 private theorem pbwOfFinsupp_toFinsupp [DecidableEq R] (L : FreeLieStruct R d) (a : PBWEnvAlg L) :
     pbwOfFinsupp L (pbwToFinsupp L a) = a := by
@@ -1412,6 +1412,7 @@ def pbwBasis [DecidableEq R] (L : FreeLieStruct R d) :
   ext u
   rw [← pbwBasis_repr_apply, Module.Basis.repr_self, Finsupp.single_apply,
     pbwCoeff_pbwMonomialElem]
+  exact if_congr eq_comm rfl rfl
 
 /-- Linear independence of the PBW ordered monomials for any finite-rank free `R`-Lie algebra
 over an arbitrary commutative ring `R` (no `[DecidableEq R]`). -/

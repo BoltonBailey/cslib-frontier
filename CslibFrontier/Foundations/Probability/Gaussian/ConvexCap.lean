@@ -86,7 +86,7 @@ theorem stdGaussian_map_inner_pi {E : Type*} [NormedAddCommGroup E] [InnerProduc
     exact h.symm.trans (hu_orth hij)
   rw [hind.map_fun_eq_pi_map fun _ => by fun_prop]
   congr with i
-  have hn : ‖u i‖₊ = 1 := Subtype.ext (hu_norm i)
+  have hn : ‖u i‖₊ = 1 := NNReal.eq (hu_norm i)
   rw [stdGaussian_map_inner, hn, one_pow]
 
 /-! ### Closedness and measurability of the planar origin-in-triangle event -/

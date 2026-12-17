@@ -269,7 +269,7 @@ lemma inv_inAugPow_one_of_hom {G : FreeAut K m}
   set c : K := (G.inv (genTau K j)).coeff 1
   set Q : FreeAlg K m := G.inv (genTau K j) - algebraMap K (FreeAlg K m) c
   have hQ1 : InAugPow 1 Q := by
-    rw [inAugPow_one_iff_coeff_one, MonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+    rw [inAugPow_one_iff_coeff_one, MonoidAlgebra.coeff_sub, sub_apply,
       coeff_algebraMap_one, sub_self]
   have hGQ : InAugPow 1 (G.hom Q) :=
     algHom_preserves_inAugPow (by simpa [G.hom_X] using inAugPow_genX) hHom hQ1
@@ -278,7 +278,7 @@ lemma inv_inAugPow_one_of_hom {G : FreeAut K m}
     rw [this, map_add, AlgHom.commutes]
   rw [G.hom_inv_apply] at happ
   have h1 := congrArg (fun P => P.coeff 1) happ
-  rw [inAugPow_genTau j 1 (by simp), MonoidAlgebra.coeff_add, Finsupp.add_apply,
+  rw [inAugPow_genTau j 1 (by simp), MonoidAlgebra.coeff_add, add_apply,
     coeff_algebraMap_one, hGQ 1 (by simp), add_zero] at h1
   exact h1.symm
 

@@ -840,7 +840,7 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
     let bL : Basis (Fin q) K L := pbL.basis.reindex (finCongr hpbL_dim)
     have hbL : ∀ i : Fin q, bL i = y ^ i.val := fun i => by rw [Basis.reindex_apply, hpbL_coe]; rfl
     have hLHS : bL.repr βL ⟨1, by omega⟩ = 1 := by
-      rw [hβL_eq, map_sum, Finsupp.finsetSum_apply, Finset.sum_eq_single 0]
+      rw [hβL_eq, map_sum, sum_apply, Finset.sum_eq_single 0]
       · rw [zero_mul, pow_zero, pow_one, ← (hbL ⟨1, by omega⟩).trans (pow_one y),
           Basis.repr_self, Finsupp.single_eq_same]
       · intro s hs hs0
@@ -848,15 +848,15 @@ private theorem shoupBeta_minpoly_natDegree {K L : Type*} [Field K] [Field L]
             (ζ ^ (2 ^ (s * q) / q)) • bL ⟨2 ^ (s * q) % q, Nat.mod_lt _ (by omega)⟩ := by
           nth_rw 1 [← Nat.div_add_mod (2 ^ (s * q)) q]
           rw [pow_add, pow_mul, hy_pow, ← map_pow, ← Algebra.smul_def, hbL]
-        rw [hy_s, map_smul, Finsupp.smul_apply, Basis.repr_self, Finsupp.single_apply,
+        rw [hy_s, map_smul, smul_apply, Basis.repr_self, Finsupp.single_apply,
           ite_eq_right fun hfin => hm_min s (Nat.pos_of_ne_zero hs0) (Finset.mem_range.mp hs)
-            (two_pow_mod_pow_eq hq s ▸ congrArg Fin.val hfin), smul_zero]
+            (two_pow_mod_pow_eq hq s ▸ congrArg Fin.val hfin.symm), smul_zero]
       · exact fun hm0 => absurd (Finset.mem_range.mpr (by omega : 0 < m)) hm0
     have hRHS : bL.repr (algebraMap (ZMod 2) L a) ⟨1, by omega⟩ = 0 := by
       have ha : algebraMap (ZMod 2) L a = algebraMap (ZMod 2) K a • bL ⟨0, by omega⟩ := by
         rw [Algebra.smul_def, hbL, pow_zero, mul_one, IsScalarTower.algebraMap_apply (ZMod 2) K L]
-      rw [ha, map_smul, Finsupp.smul_apply, Basis.repr_self, Finsupp.single_apply,
-        ite_eq_right fun h => absurd (congrArg Fin.val h) Nat.zero_ne_one, smul_zero]
+      rw [ha, map_smul, smul_apply, Basis.repr_self, Finsupp.single_apply,
+        ite_eq_right fun h => absurd (congrArg Fin.val h.symm) Nat.zero_ne_one, smul_zero]
     exact one_ne_zero (hLHS.symm.trans (heq ▸ hRHS))
   have hβ_int := IsIntegral.of_finite (ZMod 2) βL
   refine ⟨hβ_notin, ?_⟩

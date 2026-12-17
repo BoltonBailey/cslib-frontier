@@ -337,15 +337,15 @@ private noncomputable def bilinMatrixEquiv [FiniteDimensional K V] :
       { toFun := fun u =>
           { toFun := fun v => ∑ i, ∑ j, b.repr u i * A i j * b.repr v j
             map_add' := fun v₁ v₂ => by
-              simp only [map_add, Finsupp.add_apply, mul_add, Finset.sum_add_distrib]
+              simp only [map_add, add_apply, mul_add, Finset.sum_add_distrib]
             map_smul' := fun c v => by
-              sum_ring [map_smul, Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
+              sum_ring [map_smul, smul_apply, smul_eq_mul, RingHom.id_apply] }
         map_add' := fun u₁ u₂ => LinearMap.ext fun v => by
           simp only [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.add_apply, map_add,
-            Finsupp.add_apply, add_mul, Finset.sum_add_distrib]
+            add_apply, add_mul, Finset.sum_add_distrib]
         map_smul' := fun c u => LinearMap.ext fun v => by
           sum_ring [LinearMap.coe_mk, AddHom.coe_mk, LinearMap.smul_apply, map_smul,
-            Finsupp.smul_apply, smul_eq_mul, RingHom.id_apply] }
+            smul_apply, smul_eq_mul, RingHom.id_apply] }
     map_add' := fun _ _ => rfl
     map_smul' := fun _ _ => rfl
     left_inv := fun B => by
@@ -358,11 +358,11 @@ private noncomputable def bilinMatrixEquiv [FiniteDimensional K V] :
       · rw [Finset.sum_eq_single j]
         · simp
         · intro j' _ hj'
-          simp [Ne.symm hj']
+          simp [hj']
         · intro hnot
           exact absurd (Finset.mem_univ j) hnot
       · intro i' _ hi'
-        refine Finset.sum_eq_zero fun j' _ => by simp [Ne.symm hi']
+        refine Finset.sum_eq_zero fun j' _ => by simp [hi']
       · intro hnot
         exact absurd (Finset.mem_univ i) hnot
     right_inv := fun A => by
@@ -372,11 +372,11 @@ private noncomputable def bilinMatrixEquiv [FiniteDimensional K V] :
       · rw [Finset.sum_eq_single j]
         · simp
         · intro j' _ hj'
-          simp [Ne.symm hj']
+          simp [hj']
         · intro hnot
           exact absurd (Finset.mem_univ j) hnot
       · intro i' _ hi'
-        refine Finset.sum_eq_zero fun j' _ => by simp [Ne.symm hi']
+        refine Finset.sum_eq_zero fun j' _ => by simp [hi']
       · intro hnot
         exact absurd (Finset.mem_univ i) hnot }
 

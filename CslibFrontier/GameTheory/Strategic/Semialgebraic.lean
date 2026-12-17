@@ -106,11 +106,11 @@ omit [Fintype ι] [∀ i, DecidableEq (S i)] in
 private theorem blockSum_sum_single (T : Finset ι) (s : ∀ i, S i) (j : ι) :
     ∑ b, (∑ i ∈ T, Finsupp.single (⟨i, s i⟩ : Σ i, S i) 1) ⟨j, b⟩ = if j ∈ T then 1 else 0 := by
   classical
-  simp only [Finsupp.finsetSum_apply, Finsupp.single_apply, Sigma.mk.inj_iff]
+  simp only [sum_apply, Finsupp.single_apply, Sigma.mk.inj_iff]
   rw [sum_comm, sum_congr rfl fun i _ => ?_, sum_ite_eq']
   rcases eq_or_ne i j with rfl | hij
   · simp
-  · simp [hij]
+  · simp [hij, hij.symm]
 
 omit [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)] [∀ i, DecidableEq (S i)] in
 private theorem support_C_mul_prod_X {T : Finset ι} {s : ∀ i, S i} {c : ℝ}

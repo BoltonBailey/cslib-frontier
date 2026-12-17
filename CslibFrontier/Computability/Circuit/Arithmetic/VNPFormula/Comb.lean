@@ -96,7 +96,7 @@ private theorem homogeneousComponent_one_eq_sum {N : ℕ} (p : MvPolynomial (Fin
         intro h
         have := congrArg (fun f : Fin N →₀ ℕ => f j) h
         simp [hm_eq, Finsupp.single_eq_of_ne hne] at this
-      simp [hne_s]
+      simp [hne_s.symm]
     · intro h; exact absurd (mem_univ j₀) h
   · rw [ite_eq_right_iff.2 fun h => absurd h hm]
     symm
@@ -106,7 +106,7 @@ private theorem homogeneousComponent_one_eq_sum {N : ℕ} (p : MvPolynomial (Fin
       apply hm
       rw [← h]
       simp [Finsupp.degree_single]
-    simp [hne]
+    simp [hne.symm]
 
 /-- Polynomial evaluated at wire `w` of an arithmetic program `p`. -/
 private noncomputable def progWirePoly {N s : ℕ} (p : Program (arithSignature K) N s)

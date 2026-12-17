@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.MyhillNerode
 
+import Cslib.Computability.Languages.RegularLanguage
+
 /-!
 # Minimal DFAs and Nerode classes
 

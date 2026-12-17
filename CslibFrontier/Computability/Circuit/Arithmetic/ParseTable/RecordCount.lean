@@ -133,7 +133,7 @@ theorem checkedRecords_weight {A P : Type*} [Fintype A] [Fintype P]
     ∑ j, ν j = Fintype.card P * (2 * n - 1) := by
   classical
   rw [← (mem_filter.mp w.property).2.2]
-  simp only [Finset.sum_apply']
+  simp only [sum_apply]
   rw [sum_comm]
   calc
     _ = ∑ _ : P, (2 * n - 1) := by

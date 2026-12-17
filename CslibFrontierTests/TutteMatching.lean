@@ -71,7 +71,7 @@ theorem top_four_isPerfectMatching : ∃ M : (⊤ : SimpleGraph (Fin 4)).Subgrap
     M.IsPerfectMatching := by
   refine SimpleGraph.exists_isPerfectMatching_of_perm (finRotate 4) (fun v => ?_) ?_
   · rw [SimpleGraph.top_adj, ne_comm]
-    exact Equiv.Perm.mem_support.1 (by simp [support_finRotate])
+    exact Equiv.Perm.mem_supportFinset_iff.1 (by simp [supportFinset_finRotate])
   · rw [cycleType_finRotate (n := 2)]
     simp only [Multiset.mem_singleton, forall_eq]
     decide

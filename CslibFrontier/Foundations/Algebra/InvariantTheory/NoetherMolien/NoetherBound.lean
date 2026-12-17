@@ -167,7 +167,7 @@ private theorem exists_finsupp_single_add_of_sum_eq_succ {k : ℕ} (α : Fin n �
   let α' : Fin n →₀ ℕ := α - Finsupp.single i₀ 1
   have hadd : Finsupp.single i₀ 1 + α' = α := by
     ext i
-    simp only [α', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+    simp only [α', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
       Finsupp.single_apply]
     split_ifs with h
     · subst h
@@ -176,9 +176,9 @@ private theorem exists_finsupp_single_add_of_sum_eq_succ {k : ℕ} (α : Fin n �
   have hsum' : ∑ i : Fin n, α' i = k := by
     have hsum_add : ∑ i : Fin n, (Finsupp.single i₀ (1 : ℕ) + α') i =
         (∑ i : Fin n, Finsupp.single i₀ (1 : ℕ) i) + ∑ i : Fin n, α' i := by
-      simp only [Finsupp.coe_add, Pi.add_apply, Finset.sum_add_distrib]
+      simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib]
     have hs : ∑ i : Fin n, Finsupp.single i₀ (1 : ℕ) i = 1 := by
-      simp only [Finsupp.single_apply, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+      simp only [Finsupp.single_apply, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
     rw [hadd, hα, hs] at hsum_add
     omega
   exact ⟨i₀, α', hadd, hsum'⟩
@@ -193,7 +193,7 @@ theorem exists_fin_prod_X_eq_monomial {k : ℕ} (α : Fin n →₀ ℕ) (hα : �
   | zero =>
     have h0 : α = 0 := by
       ext i
-      simp only [Finsupp.coe_zero, Pi.zero_apply]
+      simp only [FunLike.coe_zero, Pi.zero_apply]
       have hle : α i ≤ ∑ j : Fin n, α j :=
         Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
       omega

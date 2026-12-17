@@ -218,7 +218,7 @@ private theorem merkleRealGame_merkleKeyPrefixEve_prob {N q t : ℕ} [NeZero q] 
   let m := min t N
   let qMiss : ℝ≥0∞ := (1 - (Fintype.card Digest : ℝ≥0∞)⁻¹) ^ m
   let pHit : ℝ≥0∞ := 1 - qMiss
-  have hqMiss_le : qMiss ≤ 1 := pow_le_one' tsub_le_self m
+  have hqMiss_le : qMiss ≤ 1 := pow_le_one tsub_le_self m
   have hreal_sum :
       merkleRealGame N q hle Digest (merkleKeyPrefixEve N q t Digest) true =
         pHit + qMiss * (((m : ℕ) : ℝ≥0∞) / (N : ℝ≥0∞)) := by

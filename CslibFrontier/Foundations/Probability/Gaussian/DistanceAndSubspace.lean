@@ -516,7 +516,7 @@ private theorem iid_sup_span_ne_top_le {α E : Type*} [AddCommGroup E] [Module �
           rw [tsum_add, ← PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
             Cslib.Probability.PMF.toOuterMeasure_iid_forall]
       _ ≤ c ^ m + (d : ℝ≥0∞) * c ^ m :=
-          add_le_add (pow_le_pow_left' (hsub V hV) m) le_rfl
+          add_le_add (pow_le_pow_left (hsub V hV) m) le_rfl
       _ = ((d + 1 : ℕ) : ℝ≥0∞) * c ^ m := by
           push_cast
           ring

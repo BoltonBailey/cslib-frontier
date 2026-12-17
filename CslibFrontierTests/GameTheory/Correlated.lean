@@ -122,7 +122,7 @@ def rps : CostGame (Fin 2) (fun _ => Fin 3) where
 noncomputable def rpsNoTie : Convexity.StdSimplex ℝ (Fin 2 → Fin 3) where
   weights := Finsupp.equivFunOnFinite.symm fun s => if s 0 = s 1 then 0 else 1 / 6
   nonneg s := by
-    simp only [Finsupp.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
+    simp only [FunLike.coe_zero, Pi.zero_apply, Finsupp.coe_equivFunOnFinite_symm]
     split_ifs <;> norm_num
   total := by
     rw [Finsupp.sum_fintype _ _ fun _ => rfl, ← (piFinTwoEquiv fun _ => Fin 3).symm.sum_comp]

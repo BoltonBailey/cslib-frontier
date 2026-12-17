@@ -103,7 +103,7 @@ theorem mul {f g : MvPolynomial σ ℝ} (hf : IsMultilinear f) (hg : IsMultiline
   classical
   intro m hm v
   obtain ⟨a, ha, b, hb, rfl⟩ := Finset.mem_add.1 (support_mul f g hm)
-  rw [Finsupp.add_apply]
+  rw [add_apply]
   by_cases hav : a v = 0
   · simpa [hav] using hg b hb v
   · have hbv : b v = 0 := by_contra fun hbv => Finset.disjoint_left.1 hfg

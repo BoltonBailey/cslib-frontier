@@ -1067,10 +1067,10 @@ theorem StepSim.tail_of_q_le_half (S : StepSim w₁ w₂ p₁ p₂) (hq : S.q �
   calc (2 : ℝ≥0∞) ^ T * (2 * S.q / (1 + S.q)) ^ (2 * T + k + 1)
       ≤ 2 ^ T * (2 / 3 : ℝ≥0∞) ^ (2 * T + (k + 1)) := by
         rw [← add_assoc]
-        exact mul_le_mul_right (pow_le_pow_left' hbase _) _
+        exact mul_le_mul_right (pow_le_pow_left hbase _) _
     _ = (2 * (2 / 3 : ℝ≥0∞) ^ 2) ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := by
         rw [pow_add, pow_mul, mul_pow, mul_assoc]
-    _ ≤ 1 ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := mul_le_mul_left (pow_le_pow_left' h89 T) _
+    _ ≤ 1 ^ T * (2 / 3 : ℝ≥0∞) ^ (k + 1) := mul_le_mul_left (pow_le_pow_left h89 T) _
     _ = (2 / 3 : ℝ≥0∞) ^ (k + 1) := by rw [one_pow, one_mul]
 
 /-- Closed-form exponential tail bound at horizon `S.c * (2 * T + k) + S.cHalt` with
@@ -1110,7 +1110,7 @@ theorem StepSim.tail_two_mul (S : StepSim w₁ w₂ p₁ p₂) (T k : ℕ)
       refine (S.tail_mgf T (T + k) h1 hlt hrel hpk hok hE).trans (add_le_add le_rfl ?_)
       rw [div_eq_mul_inv, ENNReal.inv_pow, inv_inv, show T + k + 1 = T + (k + 1) by omega,
         pow_add, ← mul_assoc, ← mul_pow]
-      exact (mul_le_mul_left (pow_le_pow_left' h4q T) _).trans_eq (by rw [one_pow, one_mul])
+      exact (mul_le_mul_left (pow_le_pow_left h4q T) _).trans_eq (by rw [one_pow, one_mul])
     · exact (toOuterMeasure_le_one _ _).trans
         ((one_le_pow₀ (le_of_not_ge hqh)).trans le_add_self)
 

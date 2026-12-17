@@ -373,7 +373,7 @@ private lemma exists_dual_functionals_of_linearIndependent {W : Type*}
   refine ⟨fun j => (b.coord j).comp π, fun i j => ?_⟩
   have hπi : π i.val = b i := by
     simpa [b, Module.Basis.span_apply] using LinearMap.congr_fun hπ (b i)
-  simp [hπi, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_apply]
+  simp [hπi, Module.Basis.coord_apply, Module.Basis.repr_self, Finsupp.single_apply, eq_comm]
 
 /-- Any finite subset `C` of an `𝔽₂`-vector space contains a linearly independent subset `B₀ ⊆ C`
 whose cardinality equals `finrank (ZMod 2) (span (ZMod 2) C)`. -/

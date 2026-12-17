@@ -336,7 +336,7 @@ example :
     ¬ fracEq.HasClearedWeight (fun _ => True) 0 := by
   have hholds1 : fracEq.Holds ![true, true] := by
     rw [ResLin.LinEq.Holds, ResLin.LinEq.eval_eq_sum, Fin.sum_univ_two]
-    simp only [fracEq, Finsupp.add_apply, Finsupp.single_apply, Matrix.cons_val_zero,
+    simp only [fracEq, add_apply, Finsupp.single_apply, Matrix.cons_val_zero,
       Matrix.cons_val_one, ite_true, mul_one]
     norm_num
   have hholds0 : ¬ fracEq.Holds ![false, false] := by
@@ -503,8 +503,8 @@ private theorem cleared_rat_refutation_line :
           Finsupp.mapDomain_add, Finsupp.mapDomain_single]
     · simp only [ringEqA, ringEqB, ringEqPriv, LinearEquation.relabel,
         LinearEquation.coeff_add, LinearEquation.coeff_smul,
-        Finsupp.mapDomain_add, Finsupp.mapDomain_single, Finsupp.add_apply,
-        Finsupp.smul_apply, Finsupp.single_apply, smul_eq_mul, Sum.map_inl,
+        Finsupp.mapDomain_add, Finsupp.mapDomain_single, add_apply,
+        smul_apply, Finsupp.single_apply, smul_eq_mul, Sum.map_inl,
         Sum.map_inr, id_eq, reduceCtorEq, ↓reduceIte]
       norm_num
 

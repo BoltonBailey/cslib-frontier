@@ -142,7 +142,7 @@ theorem add_nsmul_div {c : ℕ} (hc : 0 < c) (I J : Ineq V) (m : ℕ) :
   have hc' : (c : ℤ) ≠ 0 := by exact_mod_cast hc.ne'
   ext w
   · have h1 : I.coeff w + c * m * J.coeff w = I.coeff w + m * J.coeff w * c := by ring
-    simp [coeff_div, nsmul_eq_mul, h1, Int.add_mul_ediv_right _ _ hc']
+    simp [coeff_div, h1, Int.add_mul_ediv_right _ _ hc']
   · have h2 : -(I.bound + c * m * J.bound) = -I.bound + -(m * J.bound) * c := by ring
     simp only [bound_div, bound_add, bound_nsmul, nsmul_eq_mul, Nat.cast_mul, h2,
       Int.add_mul_ediv_right _ _ hc']
@@ -179,9 +179,9 @@ private theorem bound_offLit (v : V) : (offLit τ v).bound = -(τ v).toInt := by
 
 theorem coeff_guard (w : V) :
     (guard S τ).coeff w = if w ∈ S then (if τ w then -1 else 1) else 0 := by
-  simp only [guard, coeff_sum, Finsupp.finsetSum_apply, coeff_offLit,
+  simp only [guard, coeff_sum, sum_apply, coeff_offLit,
     Finsupp.single_apply]
-  rw [Finset.sum_ite_eq']
+  rw [Finset.sum_ite_eq]
 
 omit [DecidableEq V] in
 theorem bound_guard : (guard S τ).bound = -∑ v ∈ S, (τ v).toInt := by
@@ -198,13 +198,13 @@ theorem coeff_restrict (I : Ineq V) (w : V) :
 
 theorem restrict_add (I J : Ineq V) : (I + J).restrict S τ = I.restrict S τ + J.restrict S τ := by
   ext w
-  · simp only [coeff_restrict, coeff_add, Finsupp.add_apply]; split_ifs <;> simp
-  · simp only [restrict, bound_add, coeff_add, Finsupp.add_apply, add_mul, sum_add_distrib]; ring
+  · simp only [coeff_restrict, coeff_add, add_apply]; split_ifs <;> simp
+  · simp only [restrict, bound_add, coeff_add, add_apply, add_mul, sum_add_distrib]; ring
 
 theorem restrict_nsmul (c : ℕ) (I : Ineq V) : (c • I).restrict S τ = c • I.restrict S τ := by
   ext w
-  · simp only [coeff_restrict, coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul]; split_ifs <;> simp
-  · simp only [restrict, bound_nsmul, coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul, mul_sub,
+  · simp only [coeff_restrict, coeff_nsmul, smul_apply, nsmul_eq_mul]; split_ifs <;> simp
+  · simp only [restrict, bound_nsmul, coeff_nsmul, smul_apply, nsmul_eq_mul, mul_sub,
       mul_sum, mul_assoc]
 
 theorem restrict_restrict (I : Ineq V) : (I.restrict S τ).restrict S τ = I.restrict S τ := by
@@ -222,7 +222,7 @@ theorem restrict_div {I : Ineq V} {c : ℕ} (hc : 0 < c) (hdvd : ∀ v, (c : ℤ
     rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun v _ => by rw [← mul_assoc, hmul]
   refine (div_eq_of ?_ ?_ ?_).symm
   · ext w
-    simp only [coeff_restrict, coeff_div, Finsupp.smul_apply, smul_eq_mul]
+    simp only [coeff_restrict, coeff_div, smul_apply, smul_eq_mul]
     split_ifs <;> simp [hmul]
   · have h1 := (bound_div_le_iff (I := I) hc (y := (I.div c).bound - 1)).not.1 (by omega)
     simp only [bound_restrict, coeff_div, hsum]
@@ -261,9 +261,9 @@ private theorem add_sum_offLit (I : Ineq V) (K : ℕ) (hK : ∀ v ∈ S, offCoef
     I + ∑ v ∈ S, ((K : ℤ) - offCoeff τ I v).toNat • offLit τ v =
       I.restrict S τ + K • guard S τ := by
   ext w
-  · simp only [coeff_add, Finsupp.add_apply, coeff_sum, Finsupp.finsetSum_apply, coeff_nsmul,
-      Finsupp.smul_apply, coeff_offLit, Finsupp.single_apply, coeff_restrict, coeff_guard,
-      nsmul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq']
+  · simp only [coeff_add, add_apply, coeff_sum, sum_apply, coeff_nsmul,
+      smul_apply, coeff_offLit, Finsupp.single_apply, coeff_restrict, coeff_guard,
+      nsmul_eq_mul, mul_ite, mul_zero, Finset.sum_ite_eq]
     by_cases hw : w ∈ S
     · have := hK w hw
       simp only [hw, ↓reduceIte, offCoeff] at this ⊢
@@ -329,8 +329,8 @@ theorem holds_restrict_iff {σ : V → Bool} (h : ∀ v ∈ S, σ v = τ v) (I :
   have hsplit : I = I.restrict S τ +
       ∑ v ∈ S, (⟨Finsupp.single v (I.coeff v), I.coeff v * (τ v).toInt⟩ : Ineq V) := by
     ext w
-    · simp only [coeff_add, Finsupp.add_apply, coeff_sum, Finsupp.finsetSum_apply,
-        Finsupp.single_apply, coeff_restrict, Finset.sum_ite_eq']
+    · simp only [coeff_add, add_apply, coeff_sum, sum_apply,
+        Finsupp.single_apply, coeff_restrict, Finset.sum_ite_eq]
       split_ifs <;> simp
     · simp [bound_restrict]
   have hsum : ∑ v ∈ S, I.coeff v * (σ v).toInt = ∑ v ∈ S, I.coeff v * (τ v).toInt :=
@@ -493,7 +493,7 @@ theorem IsProof.lift {ls : List (Ineq V)} (h : IsProof (Ineq.restrict S τ '' Γ
       exacts [dvd_zero _, hdvd v]
     have hdvd' : ∀ v, (c : ℤ) ∣ (I.restrict S τ + (c * (K + 1)) • guard S τ).coeff v := by
       intro v
-      simp only [coeff_add, Finsupp.add_apply, coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul]
+      simp only [coeff_add, add_apply, coeff_nsmul, smul_apply, nsmul_eq_mul]
       push_cast
       exact dvd_add (hdvdr v) (Dvd.dvd.mul_right (Dvd.dvd.mul_right (dvd_refl _) _) _)
     refine ⟨_ :: (ext ++ ls'), hp'.div c hc hdvd' hmem, ?_, List.forall_mem_cons.2 ⟨⟨K + 1, ?_, ?_⟩,

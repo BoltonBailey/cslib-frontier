@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
 
 import Cslib.Foundations.Relation.Confluence
+import Cslib.Foundations.Relation.Termination
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Conversion
 import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation

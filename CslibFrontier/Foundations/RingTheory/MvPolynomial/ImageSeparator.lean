@@ -176,7 +176,7 @@ private theorem descend_separator {L σ ι : Type*} [Field L] [Algebra K L]
     have h := congrArg (fun p : MvPolynomial σ L => g (p.coeff m)) hr
     simpa only [map_sum, coeff_sum, aeval_monomial, algebraMap_eq, coeff_C_mul, Finsupp.prod,
       ← map_pow, ← map_prod, coeff_map, hmul,
-      AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, map_zero] using h
+      AddMonoidAlgebra.coeff_zero, zero_apply, map_zero] using h
   · rw [Q.as_sum] at hg
     simpa only [map_sum, eval_monomial, Function.comp_apply, Finsupp.prod,
       ← map_pow, ← map_prod, hmul] using hg

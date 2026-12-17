@@ -422,7 +422,7 @@ private theorem exists_pseudoExpectation_of_riesz
     { carrier := {w : W | (w : MvPolynomial σ ℝ) ∈ cone I E d}
       zero_mem' := zero_mem_cone
       add_mem' := fun hx hy => add_mem_cone hx hy
-      smul_mem' := fun c _ hx => smul_mem_cone c.property hx }
+      smul_mem' := fun c _ hx => smul_mem_cone c.val_nonneg hx }
   have hdense : ∀ y : W, ∃ x : f.domain, (x : W) + y ∈ s := fun y => by
     obtain ⟨M, hM⟩ := hunit (-y) (W.neg_mem y.property)
     refine ⟨⟨M • ⟨1, hC_sub 1 one_mem_cone⟩, f.domain.smul_mem M hu⟩, ?_⟩

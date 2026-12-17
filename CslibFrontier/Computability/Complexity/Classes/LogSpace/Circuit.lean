@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.FinCases
 
 /-!
 # Circuits for nondeterministic logarithmic space

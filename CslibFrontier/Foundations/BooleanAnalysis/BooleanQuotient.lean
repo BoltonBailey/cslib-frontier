@@ -26,7 +26,7 @@ a multilinear polynomial in `MvPolynomial.restrictDegree ι R 1`, and a multilin
 vanishing at every `0`/`1` point vanishes identically (even over an arbitrary commutative ring and
 an arbitrary index type `ι`, by subset-size induction on its monomials). Consequently:
 
-* `Cslib.BitString.ker_evalCubeHom`: `RingHom.ker (evalCubeHom ι R) = boolIdeal ι R`.
+* `Cslib.BitString.ker_evalCubeHom`: `RingHom.ker (evalCubeHom ι R).toRingHom = boolIdeal ι R`.
 * `Cslib.BitString.boolIdeal_isRadical`: `boolIdeal ι R` is radical whenever `R` is reduced.
 * `Cslib.BitString.existsUnique_mem_restrictDegree_sub_mem_boolIdeal`: every polynomial has a
   unique multilinear representative modulo `boolIdeal ι R`.
@@ -104,12 +104,13 @@ variable {ι R}
     rw [map_mul, Pi.mul_apply, hp, map_mul, eval_X, evalCubeHom, aeval_X, bitPoint]
 
 /-- Every generator `X i ^ 2 - X i` vanishes on the Boolean cube. -/
-theorem boolIdeal_le_ker_evalCubeHom : boolIdeal ι R ≤ RingHom.ker (evalCubeHom ι R) := by
+theorem boolIdeal_le_ker_evalCubeHom : boolIdeal ι R ≤ RingHom.ker (evalCubeHom ι R).toRingHom := by
   refine Ideal.span_le.mpr ?_
   rintro _ ⟨i, rfl⟩
   rw [SetLike.mem_coe, RingHom.mem_ker]
   funext x
-  simp only [Pi.zero_apply, map_sub, map_pow, evalCubeHom_apply, eval_X, bitPoint,
+  change evalCubeHom ι R (X i ^ 2 - X i) x = 0
+  simp only [evalCubeHom_apply, map_sub, map_pow, eval_X, bitPoint,
     bitVal_pow _ two_ne_zero, sub_self]
 
 /-- Reducing a multilinear polynomial multiplied by `X i` by capping the exponent of `i` at `1`. -/
@@ -128,8 +129,8 @@ private theorem reduceVar_mem_restrictDegree (i : ι) {q : MvPolynomial ι R}
   intro t ht j
   split_ifs at ht with hsi <;> obtain rfl := Finset.mem_singleton.1 (support_monomial_subset ht)
   · rcases eq_or_ne j i with rfl | hj
-    · simp only [Finsupp.add_apply, hsi, Finsupp.single_eq_same, zero_add, le_refl]
-    · simpa only [Finsupp.add_apply, Finsupp.single_eq_of_ne hj, add_zero] using hsle j
+    · simp only [add_apply, hsi, Finsupp.single_eq_same, zero_add, le_refl]
+    · simpa only [add_apply, Finsupp.single_eq_of_ne hj, add_zero] using hsle j
   · exact hsle j
 
 private theorem mul_X_sub_reduceVar_mem_boolIdeal (i : ι)
@@ -178,9 +179,9 @@ theorem exists_mem_restrictDegree_sub_mem_boolIdeal (p : MvPolynomial ι R) :
     have hs0 : s = 0 := by
       by_contra hne
       apply mem_support_iff.1 hs
-      rw [coeff_C, ite_eq_right fun h => hne h.symm]
+      rw [coeff_C, ite_eq_right hne]
     subst hs0
-    simp only [Finsupp.zero_apply, zero_le]
+    simp only [zero_apply, zero_le]
   | add p₁ p₂ hp₁ hp₂ =>
     obtain ⟨q₁, hq₁, hsub₁⟩ := hp₁
     obtain ⟨q₂, hq₂, hsub₂⟩ := hp₂
@@ -274,14 +275,15 @@ theorem eq_of_mem_restrictDegree_of_forall_eval_bitPoint {p q : MvPolynomial ι 
       rw [map_sub, heval x, sub_self]
 
 /-- The kernel of evaluation on `{0, 1} ^ ι` is `boolIdeal ι R`. -/
-theorem ker_evalCubeHom : RingHom.ker (evalCubeHom ι R) = boolIdeal ι R := by
+theorem ker_evalCubeHom : RingHom.ker (evalCubeHom ι R).toRingHom = boolIdeal ι R := by
   refine le_antisymm ?_ boolIdeal_le_ker_evalCubeHom
   intro p hp
   obtain ⟨q, hq, hsub⟩ := exists_mem_restrictDegree_sub_mem_boolIdeal p
-  have hqker : q ∈ RingHom.ker (evalCubeHom ι R) :=
+  have hqker : q ∈ RingHom.ker (evalCubeHom ι R).toRingHom :=
     sub_sub_cancel p q ▸ Ideal.sub_mem _ hp (boolIdeal_le_ker_evalCubeHom hsub)
   obtain rfl : q = 0 := eq_zero_of_mem_restrictDegree_of_forall_eval_bitPoint hq fun x => by
-    simpa only [evalCubeHom_apply, Pi.zero_apply] using congrFun (RingHom.mem_ker.1 hqker) x
+    rw [← evalCubeHom_apply]
+    exact congrFun (RingHom.mem_ker.1 hqker) x
   simpa only [sub_zero] using hsub
 
 /-- A polynomial belongs to `boolIdeal ι R` if and only if it vanishes at every point of
@@ -289,7 +291,8 @@ theorem ker_evalCubeHom : RingHom.ker (evalCubeHom ι R) = boolIdeal ι R := by
 theorem mem_boolIdeal_iff_forall_eval_bitPoint {p : MvPolynomial ι R} :
     p ∈ boolIdeal ι R ↔ ∀ x : ι → Bool, eval (bitPoint x) p = 0 := by
   rw [← ker_evalCubeHom, RingHom.mem_ker, funext_iff]
-  simp only [evalCubeHom_apply, Pi.zero_apply]
+  simp only [← evalCubeHom_apply]
+  rfl
 
 /-- Every polynomial has a unique multilinear representative modulo `boolIdeal ι R`. -/
 theorem existsUnique_mem_restrictDegree_sub_mem_boolIdeal (p : MvPolynomial ι R) :

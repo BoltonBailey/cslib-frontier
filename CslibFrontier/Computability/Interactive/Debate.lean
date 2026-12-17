@@ -888,7 +888,7 @@ private theorem reject_ge (law : List Bool → PMF Bool) (P : Params) [NeZero P.
             abortLaw P (law history.bits) x.1 false * ((1 - vc) * (1 - qc) ^ n *
               mix (bitLawLeft x.1 coinB) fun bit => rejectValue law b n (bit :: history.bits)) := by
           refine sound_round ha (rejectValue_le_one law b _ _)
-            (mul_le_of_le_one_right' (pow_le_one' tsub_le_self n)) ?_
+            (mul_le_of_le_one_right' (pow_le_one tsub_le_self n)) ?_
           rcases le_total |(x.1.val : ℝ) / P.grid - (law history.bits true).toReal| s
             with hs | hs
           · exact Or.inl ⟨one_sub_le_of_add_eq_one ha (h1 _ _ hs), hM (hs.trans hsb)⟩

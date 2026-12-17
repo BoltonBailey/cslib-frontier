@@ -38,9 +38,9 @@ private theorem blockMonomial_pick {n : ℕ} (b : Fin 2) (k : Fin n) :
   · obtain ⟨v₁, v₂⟩ := v
     simp only at hv
     subst hv
-    simp [pick]
+    simp [pick, eq_comm]
   · simp only [Finset.mem_singleton, hv, dite_false]
-    exact (ite_eq_right fun h => hv (by rw [← h])).symm
+    exact (ite_eq_right fun h => hv (by rw [h])).symm
 
 private theorem card_block (n : ℕ) (b : Fin 2) :
     Fintype.card {x : Fin 2 × Fin n // x.1 = b} = n :=
@@ -60,9 +60,9 @@ private theorem coeff_innerProduct {K : Type*} [CommSemiring K] {n : ℕ} (i j :
   classical
   simp only [innerProduct, coeff_sum, X, monomial_mul_monomial, one_mul, coeff_monomial]
   rw [Finset.sum_eq_single i]
-  · simp [Finsupp.single_left_inj]
+  · simp [Finsupp.single_left_inj, eq_comm]
   · intro k _ hk
-    simp [Finsupp.single_add_single_eq_single_add_single, hk]
+    simp [Finsupp.single_add_single_eq_single_add_single, Ne.symm hk]
   · simp
 
 /-- The relative-rank matrix of the inner product contains the identity matrix. -/

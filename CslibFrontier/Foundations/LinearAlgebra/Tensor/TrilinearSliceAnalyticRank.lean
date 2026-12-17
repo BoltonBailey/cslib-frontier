@@ -257,7 +257,7 @@ theorem card_mul_finrank_quotient_le_of_pencil_rank_le {F V W : Type*} [Field F]
     have h2 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker P (LinearMap.ker A)
     have hmapP : (LinearMap.ker A).map P = LinearMap.range Btilde := by
       ext z
-      simp [P, Btilde, Submodule.mem_map, LinearMap.mem_range]
+      simp [P, Btilde, Submodule.mem_map]
     have hrnP := LinearMap.finrank_range_add_finrank_ker P
     have hrnA := LinearMap.finrank_range_add_finrank_ker A
     rw [hmapP, inf_comm] at h2

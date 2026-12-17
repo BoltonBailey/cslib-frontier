@@ -2504,7 +2504,7 @@ private theorem modSupport_add_subset {K : Type u} [Field K] {n m : ℕ}
     (f g : Fin m → MvPolynomial (Fin n) K) :
     modSupport (f + g) ⊆ modSupport f ∪ modSupport g := by
   intro p hp
-  rw [mem_modSupport, Pi.add_apply, AddMonoidAlgebra.coeff_add, Finsupp.add_apply] at hp
+  rw [mem_modSupport, Pi.add_apply, AddMonoidAlgebra.coeff_add, add_apply] at hp
   rw [Finset.mem_union, mem_modSupport, mem_modSupport]
   by_contra h
   push Not at h
@@ -2514,7 +2514,7 @@ private theorem modSupport_sub_subset {K : Type u} [Field K] {n m : ℕ}
     (f g : Fin m → MvPolynomial (Fin n) K) :
     modSupport (f - g) ⊆ modSupport f ∪ modSupport g := by
   intro p hp
-  rw [mem_modSupport, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at hp
+  rw [mem_modSupport, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, sub_apply] at hp
   rw [Finset.mem_union, mem_modSupport, mem_modSupport]
   by_contra h
   push Not at h
@@ -2534,7 +2534,7 @@ private theorem modSupport_single_monomial_subset {K : Type u} [Field K] {n m : 
     rw [hs, MvPolynomial.coeff_monomial] at hp
     by_cases hγ : γ = p.exp
     · exact ModMono.ext hγ.symm rfl
-    · simp only [hγ, ↓reduceIte] at hp
+    · simp only [Ne.symm hγ, ↓reduceIte] at hp
       exact absurd rfl hp
   · have hs : (Pi.single a (MvPolynomial.monomial γ c) : Fin m → MvPolynomial (Fin n) K)
         p.idx = 0 := Pi.single_eq_of_ne ha _
@@ -2629,7 +2629,7 @@ private theorem modLM_sub_lt_of_eq {K : Type u} [Field K] {n m : ℕ}
   have hne : modLM ord hsub ≠ modLM ord hf := by
     intro heq
     have hnz := (mem_modSupport (f - g) (modLM ord hsub)).mp hmem
-    rw [heq, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply] at hnz
+    rw [heq, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, sub_apply] at hnz
     have hcf : (f (modLM ord hf).idx).coeff (modLM ord hf).exp = modLC ord hf := rfl
     have hcg : (g (modLM ord hf).idx).coeff (modLM ord hf).exp = modLC ord hg :=
       hlm ▸ rfl
@@ -2971,7 +2971,7 @@ private noncomputable def schreyerGroebnerBasis {K : Type u} [Field K] {n m : �
       rw [hδa_add] at hlt
       exact lt_irrefl _ hlt
     have hσ_coeff : (σ a).coeff δa = 1 := by
-      simp only [σ, ma, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+      simp only [σ, ma, Pi.sub_apply, AddMonoidAlgebra.coeff_sub, sub_apply,
         Pi.single_eq_same, Pi.single_eq_of_ne (ne_of_lt hab), MvPolynomial.coeff_monomial,
         ↓reduceIte, sub_zero, hqa0]
     have hmem_lead : (⟨δa, a⟩ : ModMono n G.s) ∈ modSupport σ := by
@@ -3066,7 +3066,7 @@ private noncomputable def schreyerGroebnerBasis {K : Type u} [Field K] {n m : �
       have hexp_eq : β + (lt_g b).exp = γ + (lt_g a).exp := congrArg ModMono.exp heq_key
       have h1 : (lt_g a).exp j ≤ γ j + (lt_g a).exp j := Nat.le_add_left _ _
       have h2 : (lt_g b).exp j ≤ γ j + (lt_g a).exp j := by
-        rw [← Finsupp.add_apply, ← hexp_eq, Finsupp.add_apply]
+        rw [← add_apply, ← hexp_eq, add_apply]
         exact Nat.le_add_left _ _
       have hsup : ((lt_g a).exp ⊔ (lt_g b).exp) j ≤ γ j + (lt_g a).exp j := max_le h1 h2
       exact Nat.sub_le_of_le_add hsup
@@ -3167,7 +3167,7 @@ private theorem prune_zero_exp_kernel {K : Type u} [Field K] {n m : ℕ}
               unfold modLC
               rw [htg_lm']
             rw [← hlc, htg_lc, G.monic a, mul_one]
-          rw [AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply, h1, sub_self]
+          rw [AddMonoidAlgebra.coeff_sub, sub_apply, h1, sub_self]
         have hv'_lt : ∀ q ∈ modSupport v', q.idx ∈ I → ord.lin.lt q p := fun q hq hqI => by
           refine lt_of_le_of_ne ?_ (fun h => hp_not (h ▸ hq))
           rcases Finset.mem_union.mp (modSupport_sub_subset v (t • G.g a) hq) with h1 | h2
@@ -3757,9 +3757,9 @@ private theorem mvPoly_X_isWeaklyRegular (K : Type u) [Field K] (n : ℕ) :
         refine congrArg (fun e => MvPolynomial.monomial e (p.coeff d)) (Finsupp.ext fun t => ?_)
         by_cases htj : j = t
         · subst htj
-          simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]
+          simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]
           omega
-        · simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply, htj, ↓reduceIte,
+        · simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Ne.symm htj, ↓reduceIte,
             Nat.sub_zero, zero_add]
       rw [hsplit]
       exact I.mul_mem_right _ (Ideal.subset_span ⟨j, hj, rfl⟩)

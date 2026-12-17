@@ -122,9 +122,7 @@ theorem mem_language_root (E : ExtensionOracle {[true]} 1) (ν : FieldNaming)
   refine (encExtensionQuery.injective.mem_set_image).trans ?_
   change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c [_])).coeff i).val.testBit 0 = true ↔ _
   rw [value_singleton, modByMonicHom_root c hc, coeff_X]
-  split_ifs with h
-  · simp [← h, ZMod.val_one]
-  · simp [Ne.symm h]
+  split_ifs with h <;> simp [h, ZMod.val_one]
 
 /-- Under either modulus, and every naming, the multilinear extension of the oracle containing the
 word `1` answers the query for coefficient `1` of the value at the root positively, and the one for

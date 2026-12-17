@@ -74,7 +74,7 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
     intro k γ hγ hk h0
     have hcoeff := congrArg (fun Q : MvPolynomial σ ℝ => Q.coeff (γ - Finsupp.single k (1 : ℕ))) h0
     rw [MvPolynomial.coeff_pderiv] at hcoeff
-    simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hcoeff
+    simp only [AddMonoidAlgebra.coeff_zero, zero_apply] at hcoeff
     rw [tsub_add_cancel_of_le (finsupp_single_le_of_pos hk)] at hcoeff
     have hpos : ((γ - Finsupp.single k (1 : ℕ)) k : ℝ) + 1 ≠ 0 := by positivity
     exact (MvPolynomial.mem_support_iff.mp hγ) ((mul_eq_zero.mp hcoeff).resolve_right hpos)
@@ -87,24 +87,20 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
     let γ' : σ →₀ ℕ := γ - Finsupp.single i (1 : ℕ) - Finsupp.single j (1 : ℕ)
     have hcoeff := congrArg (fun Q : MvPolynomial σ ℝ => Q.coeff γ') (hcut i hi j hj)
     rw [MvPolynomial.coeff_pderiv, MvPolynomial.coeff_pderiv] at hcoeff
-    simp only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hcoeff
+    simp only [AddMonoidAlgebra.coeff_zero, zero_apply] at hcoeff
     have hrew : γ' + Finsupp.single i (1 : ℕ) + Finsupp.single j (1 : ℕ) = γ := by
       ext m
-      simp only [γ', Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+      simp only [γ', FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
         Finsupp.single_apply]
       by_cases hmi : m = i
       · subst hmi
-        have hji : ¬ j = m := Ne.symm hne
-        simp only [↓reduceIte, hji]
+        simp only [↓reduceIte, hne]
         omega
       · by_cases hmj : m = j
         · subst hmj
-          have him : ¬ i = m := Ne.symm hmi
-          simp only [him, ↓reduceIte]
+          simp only [hmi, ↓reduceIte]
           omega
-        · have him : ¬ i = m := Ne.symm hmi
-          have hjm : ¬ j = m := Ne.symm hmj
-          simp only [him, hjm, ↓reduceIte, Nat.sub_zero, add_zero]
+        · simp only [hmi, hmj, ↓reduceIte, Nat.sub_zero, add_zero]
     rw [hrew] at hcoeff
     have hp1 : ((γ' i : ℝ) + 1) ≠ 0 := by positivity
     have hp2 : (((γ' + Finsupp.single i (1 : ℕ)) j : ℝ) + 1) ≠ 0 := by positivity
@@ -129,10 +125,10 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
   have hα : α ∈ P.support := (mem_support_pderiv_iff i₀ α').mp hα'
   have hβ : β ∈ P.support := (mem_support_pderiv_iff j₀ β').mp hβ'
   have hαi₀ : 0 < α i₀ := by
-    simp only [α, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+    simp only [α, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
     omega
   have hβj₀ : 0 < β j₀ := by
-    simp only [β, Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+    simp only [β, FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
     omega
   have hβi₀ : β i₀ = 0 := (hno_cross β hβ i₀ hi₀ j₀ hj₀).resolve_right (by omega)
   -- Apply M-convex exchange from `α` toward `β` at `i₀`, producing a cross-cut monomial `γ`.
@@ -144,7 +140,7 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
     absurd (hno_cross β hβ j hjA j₀ hj₀) (by omega)⟩
   set γ := α - Finsupp.single i₀ (1 : ℕ) + Finsupp.single j (1 : ℕ)
   have hγj : 0 < γ j := by
-    simp only [γ, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+    simp only [γ, FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
       Finsupp.single_eq_same]
     omega
   have hα_out : ∀ k, k ∉ A → α k = 0 := by
@@ -162,14 +158,13 @@ private lemma mconvex_graph_connected [Fintype σ] [DecidableEq σ]
   have hγ_sumA : ∑ k ∈ A, γ k = d + 2 := by
     have hterm : ∀ k ∈ A, γ k + (if k = i₀ then 1 else 0) = α k := fun k hk => by
       have hjk : ¬ j = k := fun h => (Finset.mem_sdiff.mp hjB).2 (h ▸ hk)
-      simp only [γ, Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply, hjk, ↓reduceIte,
-        add_zero]
+      simp only [γ, add_apply, Finsupp.tsub_apply, Finsupp.single_apply, Ne.symm hjk,
+        ↓reduceIte, add_zero]
       by_cases hki : k = i₀
       · subst hki
         simp only [↓reduceIte]
         omega
-      · have hi0k : ¬ i₀ = k := Ne.symm hki
-        simp only [hki, hi0k, ↓reduceIte, Nat.sub_zero, add_zero]
+      · simp only [hki, ↓reduceIte, Nat.sub_zero, add_zero]
     have hsubA : ∑ k ∈ A, γ k + 1 = ∑ k ∈ A, α k := by
       calc ∑ k ∈ A, γ k + 1
           = ∑ k ∈ A, γ k + ∑ k ∈ A, (if k = i₀ then 1 else 0) := by
@@ -436,7 +431,7 @@ private lemma isLorentzian_hessian_posOrthant
         intro w _
         rw [hessian_eq_zero_eval_of_deg_two hP.isHomogeneous w]
         simpa only [iterPDeriv_zero] using hP.hessian_hasAtMostOnePosEig 0 (by
-          simp only [Finsupp.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
+          simp only [FunLike.coe_zero, Pi.zero_apply, Finset.sum_const_zero, zero_add])
       | succ d =>
         intro w hw
         by_cases hP0 : P = 0

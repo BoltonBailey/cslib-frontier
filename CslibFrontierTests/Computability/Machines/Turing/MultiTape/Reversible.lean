@@ -7,6 +7,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible
+import Mathlib.Tactic.FinCases
 
 /-!
 # Client tests and boundary witnesses for `Reversible`

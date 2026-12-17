@@ -115,7 +115,7 @@ def σ₀ : ℕ → Bool := fun v => v == 1
 theorem restrict_I₀ : I₀.restrict {0} τ₀ = ⟨Finsupp.single 1 (-10), 5⟩ := by
   ext w
   · rw [coeff_restrict]
-    by_cases h : w = 0 <;> simp [I₀, h, Finsupp.single_apply, eq_comm]
+    by_cases h : w = 0 <;> simp [I₀, h, Finsupp.single_apply]
   · simp [I₀, τ₀]
 
 theorem guard_τ₀ : guard {0} τ₀ = ⟨Finsupp.single 0 (-1), -1⟩ := by

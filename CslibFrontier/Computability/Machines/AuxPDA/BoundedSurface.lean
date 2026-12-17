@@ -16,6 +16,7 @@ import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Fin.Prod
+import Mathlib.Tactic.FinCases
 
 /-!
 # Bounded-space surface enumeration and decidable surface transitions

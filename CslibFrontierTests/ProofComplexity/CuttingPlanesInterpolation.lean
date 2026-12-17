@@ -77,8 +77,8 @@ private theorem coeff_l₄ : l₄.coeff = Finsupp.single (.inl 0) (-1) := by
 /-- The last line is `0 ≥ 1`. -/
 private theorem contra_eq : l₁ + l₂ + l₄ = Ineq.contra := by
   ext w
-  · simp only [Ineq.coeff_add, coeff_l₁, coeff_l₂, coeff_l₄, Finsupp.coe_add, Pi.add_apply,
-      Ineq.coeff_contra, Finsupp.coe_zero, Pi.zero_apply]
+  · simp only [Ineq.coeff_add, coeff_l₁, coeff_l₂, coeff_l₄, FunLike.coe_add, Pi.add_apply,
+      Ineq.coeff_contra, FunLike.coe_zero, Pi.zero_apply]
     rcases w with i | (_ | e)
     · rw [Subsingleton.elim i 0]
       simp
@@ -105,7 +105,7 @@ private theorem contra_mem_ls : Ineq.contra ∈ ls := by
 private theorem abs_coeff_le (I : Ineq W) (hI : I ∈ ls) (w : W) : |I.coeff w| ≤ (1 : ℕ) := by
   simp only [ls, List.mem_cons, List.not_mem_nil, or_false] at hI
   rcases hI with rfl | rfl | rfl | rfl | rfl <;>
-    simp only [Ineq.coeff_add, coeff_l₁, coeff_l₂, coeff_l₄, Finsupp.coe_add, Pi.add_apply,
+    simp only [Ineq.coeff_add, coeff_l₁, coeff_l₂, coeff_l₄, FunLike.coe_add, Pi.add_apply,
       Finsupp.single_apply] <;>
     rcases w with i | (_ | e) <;>
     first | exact e.elim | (rw [Subsingleton.elim i 0]; simp) | simp
@@ -217,8 +217,8 @@ private theorem coeff_m₄ : m₄.coeff = Finsupp.single (.inl 0) 1 := by
 /-- The last line is `0 ≥ 1`. -/
 private theorem contra_eq_N : m₁ + m₂ + m₄ = Ineq.contra := by
   ext w
-  · simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, Finsupp.coe_add, Pi.add_apply,
-      Ineq.coeff_contra, Finsupp.coe_zero, Pi.zero_apply]
+  · simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, FunLike.coe_add, Pi.add_apply,
+      Ineq.coeff_contra, FunLike.coe_zero, Pi.zero_apply]
     rcases w with i | (e | _)
     · rw [Subsingleton.elim i 0]
       simp
@@ -246,7 +246,7 @@ private theorem abs_coeff_le_N (I : Ineq NW) (hI : I ∈ lsN) (w : NW) :
     |I.coeff w| ≤ (1 : ℕ) := by
   simp only [lsN, List.mem_cons, List.not_mem_nil, or_false] at hI
   rcases hI with rfl | rfl | rfl | rfl | rfl <;>
-    simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, Finsupp.coe_add, Pi.add_apply,
+    simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, FunLike.coe_add, Pi.add_apply,
       Finsupp.single_apply] <;>
     rcases w with i | (e | _) <;>
     first | exact e.elim | (rw [Subsingleton.elim i 0]; simp) | simp

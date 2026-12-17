@@ -61,10 +61,10 @@ private theorem finsupp_filter_add_of_support_disjoint {ι : Type*} [DecidableEq
     Finsupp.notMem_support_iff.mp fun h => Finset.disjoint_left.mp hb h hv
   constructor
   · ext v
-    simp only [Finsupp.filter_apply, Finsupp.add_apply]
+    simp only [Finsupp.filter_apply, add_apply]
     by_cases hv : v ∈ S <;> simp [hv, ha0, hb0]
   · ext v
-    simp only [Finsupp.filter_apply, Finsupp.add_apply]
+    simp only [Finsupp.filter_apply, add_apply]
     by_cases hv : v ∈ S <;> simp [hv, ha0, hb0]
 
 theorem coeff_extractSubsetCoeff {K : Type*} [Field K] {n : ℕ}
@@ -85,21 +85,21 @@ theorem coeff_extractSubsetCoeff {K : Type*} [Field K] {n : ℕ}
       · intro d hd hne
         rw [coeff_monomial]
         split_ifs with hout
-        · exact absurd (hd_unique d hd hout) hne
+        · exact absurd (hd_unique d hd hout.symm) hne
         · rfl
       · exact fun hnot => absurd (Finset.mem_filter.mpr ⟨hmem, hsplit_in⟩) hnot
     · rw [not_not.mp (mem_support_iff.not.mp hmem)]
       refine Finset.sum_eq_zero fun d hd => ?_
       rw [coeff_monomial]
       split_ifs with hout
-      · exact absurd (hd_unique d hd hout ▸ (Finset.mem_filter.mp hd).left) hmem
+      · exact absurd (hd_unique d hd hout.symm ▸ (Finset.mem_filter.mp hd).left) hmem
       · rfl
   · rw [ite_eq_right hdisj]
     refine Finset.sum_eq_zero fun d _ => ?_
     rw [coeff_monomial]
     split_ifs with hout
     · refine absurd (Finset.disjoint_left.mpr fun v hv hvS => ?_) hdisj
-      rw [← hout, Finsupp.mem_support_iff, Finsupp.filter_apply,
+      rw [hout, Finsupp.mem_support_iff, Finsupp.filter_apply,
         ite_eq_right (not_not.mpr hvS)] at hv
       exact hv rfl
     · rfl
@@ -113,10 +113,10 @@ theorem extractSubsetCoeff_add {K : Type*} [Field K] {n : ℕ}
     (S : Finset (Fin n)) {α : Fin n →₀ ℕ} (hα : α.support ⊆ S) (f g : MvPolynomial (Fin n) K) :
     extractSubsetCoeff S α (f + g) = extractSubsetCoeff S α f + extractSubsetCoeff S α g := by
   refine MvPolynomial.ext _ _ fun η => ?_
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_extractSubsetCoeff S hα,
+  rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_extractSubsetCoeff S hα,
     coeff_extractSubsetCoeff S hα, coeff_extractSubsetCoeff S hα]
   split_ifs
-  · rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+  · rw [AddMonoidAlgebra.coeff_add, add_apply]
   · simp
 
 theorem extractSubsetCoeff_smul {K : Type*} [Field K] {n : ℕ}
@@ -124,7 +124,7 @@ theorem extractSubsetCoeff_smul {K : Type*} [Field K] {n : ℕ}
     (f : MvPolynomial (Fin n) K) :
     extractSubsetCoeff S α (r • f) = r • extractSubsetCoeff S α f := by
   refine MvPolynomial.ext _ _ fun η => ?_
-  simp only [AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, smul_eq_mul,
+  simp only [AddMonoidAlgebra.coeff_smul, smul_apply, smul_eq_mul,
     coeff_extractSubsetCoeff S hα]
   split_ifs <;> simp
 
@@ -165,7 +165,7 @@ theorem extractSubsetCoeff_mul_disjoint {K : Type*} [Field K] {n : ℕ}
     (hq : ∀ d, q.coeff d ≠ 0 → Disjoint d.support P) :
     extractSubsetCoeff P β (p * q) = p.coeff β • q := by
   refine MvPolynomial.ext _ _ fun η => ?_
-  rw [coeff_extractSubsetCoeff P hβ, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply, smul_eq_mul]
+  rw [coeff_extractSubsetCoeff P hβ, AddMonoidAlgebra.coeff_smul, smul_apply, smul_eq_mul]
   by_cases hη : Disjoint η.support P
   · rw [ite_eq_left hη, coeff_mul_of_disjoint_pred (· ∈ P)
       (fun d hd v hv => hp d hd (Finsupp.mem_support_iff.mpr hv))
@@ -277,7 +277,7 @@ theorem isStronglyConcentrated_sharedAlternating {K : Type*} [Field K] {n w M : 
       · have hz : (fun j : Fin M => matCoeff (sharedAltProd (C₀ j) []) m) = 0 := funext fun j =>
           Matrix.ext fun i k => by
             simp only [sharedAltProd, matCoeff, Matrix.map_apply, Matrix.zero_apply, coeff_C,
-              ite_eq_right (Ne.symm hm), Pi.zero_apply]
+              ite_eq_right hm, Pi.zero_apply]
         change (fun j : Fin M => matCoeff (sharedAltProd (C₀ j) []) m) ∈ _
         rw [hz]
         exact Submodule.zero_mem _
@@ -493,7 +493,7 @@ private theorem extractSubsetCoeff_intervalProd_singleton {K : Type*} [Field K] 
     simp only [Matrix.map_apply]
     induction P.layer t r q using Polynomial.induction_on' with
     | add p₁ p₂ h1 h2 =>
-      rw [map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, Polynomial.coeff_add, h1, h2]
+      rw [map_add, AddMonoidAlgebra.coeff_add, add_apply, Polynomial.coeff_add, h1, h2]
     | monomial k c =>
       rw [Polynomial.aeval_monomial, algebraMap_eq, Polynomial.coeff_monomial,
         show C c * (X (P.order t) : MvPolynomial (Fin n) K) ^ k =
@@ -502,9 +502,9 @@ private theorem extractSubsetCoeff_intervalProd_singleton {K : Type*} [Field K] 
       by_cases hk : k = e
       · subst hk
         simp
-      · rw [ite_eq_right (fun h => hk (by simpa using congrArg (fun g => g (P.order t)) h)),
+      · rw [ite_eq_right (fun h => hk (by simpa using congrArg (fun g => g (P.order t)) h.symm)),
           Finsupp.single_eq_of_ne (Ne.symm hk)]
-  · rw [ite_eq_right (Ne.symm hη0)]
+  · rw [ite_eq_right hη0]
     split_ifs with hdisj
     · obtain ⟨v, hv⟩ := Finsupp.support_nonempty_iff.mpr hη0
       by_contra hc
@@ -568,7 +568,7 @@ theorem intervalProd_extractSubset_as_sharedAltProd {K : Type*} [Field K] {n d w
         Matrix.one_mul, Matrix.mul_one]
       have hα0 : (α j).filter (fun v => start ≤ (P.order.symm v).val ∧
           (P.order.symm v).val < b) = 0 := Finsupp.ext fun v => by
-        simp only [Finsupp.filter_apply, Finsupp.coe_zero, Pi.zero_apply]
+        simp only [Finsupp.filter_apply, FunLike.coe_zero, Pi.zero_apply]
         split_ifs with hv
         · exact by_contra fun h => List.not_mem_nil (hnone (P.order.symm v) hv.left hv.right
             ((Equiv.apply_symm_apply P.order v).symm ▸ hα j (Finsupp.mem_support_iff.mpr h)))
@@ -618,7 +618,7 @@ theorem intervalProd_extractSubset_as_sharedAltProd {K : Type*} [Field K] {n d w
             omega)]
         have hαs_v1 : αs.filter (· ∈ V₁) = 0 := Finsupp.ext fun v => by
           simp only [αs, V₁, Finsupp.filter_apply, Finset.mem_filter, Finset.mem_univ, true_and,
-            Finsupp.coe_zero, Pi.zero_apply]
+            FunLike.coe_zero, Pi.zero_apply]
           split_ifs with hv1 hv2
           · exact by_contra fun h => hnoS_left (P.order.symm v) hv2.left hv1
               ((Equiv.apply_symm_apply P.order v).symm ▸ hα j (Finsupp.mem_support_iff.mpr h))
@@ -632,7 +632,7 @@ theorem intervalProd_extractSubset_as_sharedAltProd {K : Type*} [Field K] {n d w
           · subst hvt
             rw [Equiv.symm_apply_apply]
             simp [hst, htb]
-          · rw [ite_eq_right hvt]
+          · rw [ite_eq_right (Ne.symm hvt)]
             by_cases h1 : (P.order.symm v).val = t.val
             · exact absurd (by rw [← Equiv.apply_symm_apply P.order v, Fin.ext h1]) hvt
             · simp [h1]

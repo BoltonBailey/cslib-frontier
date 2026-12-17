@@ -201,9 +201,9 @@ private theorem nisanMatrix_charPoly_apply {k m : ℕ} (χ : Perm (Fin (k + m)) 
       ∑ σ : Perm (Fin (k + m)), if Fin.append a b = pairWord σ then (χ σ : K) else 0 := by
   rw [nisanMatrix_apply, coeff_charPoly, FreeMonoid.ofFn_mul_ofFn]
   refine Finset.sum_congr rfl fun σ _ => ?_
-  have h : (FreeMonoid.ofFn (pairWord σ) = FreeMonoid.ofFn (Fin.append a b)) ↔
+  have h : (FreeMonoid.ofFn (Fin.append a b) = FreeMonoid.ofFn (pairWord σ)) ↔
       Fin.append a b = pairWord σ := by
-    rw [FreeMonoid.ofFn_inj, eq_comm]
+    rw [FreeMonoid.ofFn_inj]
   simp only [Finsupp.single_apply, h]
   split_ifs <;> simp
 

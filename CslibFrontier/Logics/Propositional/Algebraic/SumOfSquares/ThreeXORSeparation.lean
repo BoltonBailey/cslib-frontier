@@ -740,22 +740,21 @@ private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Fins
           (Finsupp.single v₀ 1) ≠ 0 := by
       rw [Clause.toPoly_toIneq, AddMonoidAlgebra.coeff_sub_apply, coeff_one]
       have h0 : Finsupp.single v₀ 1 ≠ (0 : Fin n →₀ ℕ) := Finsupp.single_ne_zero.2 one_ne_zero
-      rw [ite_eq_right h0.symm, sub_zero, coeff_sum]
+      rw [ite_eq_right h0, sub_zero, coeff_sum]
       have hmem_fin : (v₀, !y v₀) ∈ (Clause.exclude (H e) y).toFinset :=
         List.mem_toFinset.2 (Clause.mem_exclude.2 ⟨hv₀, rfl⟩)
       rw [Finset.sum_eq_single (v₀, !y v₀)]
       · cases hy : y v₀ <;> simp only [Bool.not_false, Bool.not_true, Bool.cond_true,
           Bool.cond_false, coeff_X, AddMonoidAlgebra.coeff_sub_apply, coeff_one,
-              ite_eq_right h0.symm, ↓reduceIte,
-          zero_sub, ne_eq, one_ne_zero, neg_eq_zero, not_false_eq_true]
+          ite_eq_right h0, ↓reduceIte, zero_sub, ne_eq, one_ne_zero, neg_eq_zero,
+          not_false_eq_true]
       · intro l hl hne
         have hl' := Clause.mem_exclude.1 (List.mem_toFinset.1 hl)
         have hvne : l.1 ≠ v₀ := fun hv => hne (Prod.ext hv (hl'.2.trans (by rw [hv])))
         have hsing : Finsupp.single l.1 1 ≠ Finsupp.single v₀ 1 := fun hs =>
           hvne ((Finsupp.single_left_inj one_ne_zero).1 hs)
         cases l.2 <;> simp only [Bool.cond_false, Bool.cond_true, AddMonoidAlgebra.coeff_sub_apply,
-            coeff_one, coeff_X,
-          ite_eq_right h0.symm, ite_eq_right hsing, sub_zero]
+          coeff_one, coeff_X, ite_eq_right h0, ite_eq_right hsing.symm, sub_zero]
       · intro hnot; exact absurd hmem_fin hnot
     have hdeg := le_totalDegree (mem_support_iff.2 hcoeff)
     simpa only [Finsupp.sum_single_index] using hdeg

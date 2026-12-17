@@ -407,7 +407,7 @@ private theorem hermiteBasis_repr_slope {f : (ι → ℝ) → ℝ}
       slope (fun s : ℝ => s ^ (∑ i, α i)) ρ σ * hermiteCoeff f α := by
   rw [slope_def_module, eq_toLp_gaussianNoiseOp hf hu hσ, eq_toLp_gaussianNoiseOp hf hu hρ,
     map_smul, map_sub]
-  simp only [lp.coeFn_sub, lp.coeFn_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
+  simp only [FunLike.coe_sub, FunLike.coe_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
     hermiteBasis_repr, hermiteCoeff_gaussianNoiseOp hσ hf, hermiteCoeff_gaussianNoiseOp hρ hf,
     slope_def_field]
   ring
@@ -500,7 +500,7 @@ private theorem hasDerivWithinAt_Icc_of_summable {f : (ι → ℝ) → ℝ}
   rw [← Real.sqrt_sq (norm_nonneg _), norm_sq_eq_tsum_hermiteBasis_repr_sq]
   congr 1
   refine tsum_congr fun α => ?_
-  rw [map_sub, lp.coeFn_sub, Pi.sub_apply, hermiteBasis_repr_tsum_smul hc,
+  rw [map_sub, FunLike.coe_sub, Pi.sub_apply, hermiteBasis_repr_tsum_smul hc,
     hermiteBasis_repr_slope hf hu ((abs_le.2 hσ.1).trans hr1) (hρ.trans hr1)]
 
 /-- **The derivative of the Gaussian noise operators on `[-1, 1]`**
@@ -685,7 +685,7 @@ theorem hasDerivAt_gaussianNoiseOp_eq_inv_smul_ornsteinUhlenbeck {f : (ι → �
     HasDerivAt u (ρ⁻¹ • ornsteinUhlenbeck (gaussianNoiseOp ρ f)) ρ := by
   convert hasDerivAt_gaussianNoiseOp hf hu hρ using 1
   refine (hermiteBasis ι).repr.injective (lp.ext (funext fun α => ?_))
-  rw [map_smul, lp.coeFn_smul, Pi.smul_apply,
+  rw [map_smul, FunLike.coe_smul, Pi.smul_apply,
     hermiteBasis_repr_ornsteinUhlenbeck (memOrnsteinUhlenbeckDomain_gaussianNoiseOp hf hρ),
     hermiteBasis_repr_tsum_smul (memℓp_mul_pow_mul_hermiteCoeff hf hρ),
     hermiteCoeff_gaussianNoiseOp hρ.le hf, smul_eq_mul, inv_mul_mul_pow_mul hρ0]

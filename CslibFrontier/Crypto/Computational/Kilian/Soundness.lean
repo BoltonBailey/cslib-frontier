@@ -423,7 +423,7 @@ theorem toOuterMeasure_kilianChallenges_accepts_le (m : ℕ) {x : α} {π : List
     (ProbComp.eval (kilianChallenges V m x)).toOuterMeasure
       {ρs | ∀ ρ ∈ ρs, V.accepts x π ρ = true} ≤ (1 / 2) ^ m := by
   rw [kilianChallenges, ProbComp.toOuterMeasure_replicate_forall]
-  exact pow_le_pow_left' (toOuterMeasure_sampleList_accepts_le V hsound) m
+  exact pow_le_pow_left (toOuterMeasure_sampleList_accepts_le V hsound) m
 
 /-- **Exact soundness of Kilian's protocol.** For a PCP verifier whose soundness error on
 statements outside `L` is at most one half per repetition, and a cheating prover `P` all of whose

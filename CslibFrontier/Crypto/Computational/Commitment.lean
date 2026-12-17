@@ -677,7 +677,7 @@ private theorem two_pow_div_two_pow_le {a b k : ℕ} (h : a + k ≤ b) :
   have htop : (2 : ℝ≥0∞) ^ a ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
   rw [hpow, div_eq_mul_inv, ENNReal.mul_inv (Or.inl hne) (Or.inl htop),
     ← mul_assoc, ENNReal.mul_inv_cancel hne htop, one_mul, one_div, ← ENNReal.inv_pow]
-  exact ENNReal.inv_le_inv.mpr (pow_le_pow_right' (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by lia))
+  exact ENNReal.inv_le_inv.mpr (pow_le_pow_right (by norm_num : (1 : ℝ≥0∞) ≤ 2) (by lia))
 
 /-- When `3 * n ≤ length n`, the binding failure probability is at most `(1 / 2) ^ n`. -/
 theorem naorBindingProb_le_of_three_mul {generator : List Bool → List Bool} {length : ℕ → ℕ}

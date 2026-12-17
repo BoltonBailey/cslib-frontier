@@ -49,10 +49,10 @@ variable {α : Type*} [Fintype α] [DecidableEq α] {R : Type*} [CommRing R]
 
 /-- The points of `α` on cycles of `σ` of odd length. -/
 private def oddPoints (σ : Perm α) : Finset α :=
-  univ.filter fun x => Odd #(σ.cycleOf x).support
+  univ.filter fun x => Odd #(σ.cycleOf x).supportFinset
 
 private theorem mem_oddPoints {σ : Perm α} {x : α} :
-    x ∈ oddPoints σ ↔ Odd #(σ.cycleOf x).support := by
+    x ∈ oddPoints σ ↔ Odd #(σ.cycleOf x).supportFinset := by
   simp [oddPoints]
 
 private theorem oddPoints_reverseCycle (σ : Perm α) (x : α) :
@@ -63,11 +63,11 @@ private theorem oddPoints_reverseCycle (σ : Perm α) (x : α) :
 /-- Reversing an odd cycle negates the product of a skew-symmetric matrix along a
 permutation. -/
 private theorem prod_reverseCycle {A : Matrix α α R} (hA : Aᵀ = -A) {σ : Perm α} {x : α}
-    (hx : Odd #(σ.cycleOf x).support) :
+    (hx : Odd #(σ.cycleOf x).supportFinset) :
     ∏ i, A (reverseCycle σ x i) i = -∏ i, A (σ i) i := by
   have hσx := apply_ne_of_odd_card_support_cycleOf hx
-  set S := (σ.cycleOf x).support
-  have hmem (y) : y ∈ S ↔ σ.SameCycle x y := mem_support_cycleOf_iff' hσx
+  set S := (σ.cycleOf x).supportFinset
+  have hmem (y) : y ∈ S ↔ σ.SameCycle x y := mem_supportFinset_cycleOf_iff' hσx
   have hc : ∏ i ∈ Sᶜ, A (reverseCycle σ x i) i = ∏ i ∈ Sᶜ, A (σ i) i :=
     prod_congr rfl fun i hi => by
       rw [reverseCycle_apply, ite_eq_right ((hmem i).not.1 (mem_compl.1 hi))]
@@ -131,7 +131,8 @@ theorem det_eq_zero_of_transpose_eq_neg_of_odd {A : Matrix α α R} (hA : Aᵀ =
     by_contra! hall
     have heven : 2 ∣ σ.cycleType.sum :=
       Multiset.dvd_sum fun n hn => even_iff_two_dvd.1 ((mem_filter.1 hσ).2 n hn)
-    rw [sum_cycleType, eq_univ_of_forall fun x => mem_support.2 (hall x), card_univ] at heven
+    rw [sum_cycleType, eq_univ_of_forall fun x => mem_supportFinset_iff.2 (hall x),
+      card_univ] at heven
     exact Nat.not_even_iff_odd.2 hα (even_iff_two_dvd.2 heven)
   rw [prod_eq_zero (mem_univ x) (by rw [hx, hdiag]), smul_zero]
 

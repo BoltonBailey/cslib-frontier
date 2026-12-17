@@ -64,7 +64,7 @@ theorem map_C (p : MvPolynomial ι R) : HasParameterDegree (p.map Polynomial.C) 
 theorem add (hp : HasParameterDegree p h) (hq : HasParameterDegree q k) :
     HasParameterDegree (p + q) (max h k) := by
   intro m
-  simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+  simp only [AddMonoidAlgebra.coeff_add, add_apply]
   exact (Polynomial.natDegree_add_le _ _).trans (max_le_max (hp m) (hq m))
 
 /-- A finite sum preserves any common bound on its terms. -/
@@ -119,7 +119,7 @@ theorem pderiv (hp : HasParameterDegree p h) (i : ι) :
 theorem neg {R : Type*} [CommRing R] {p : MvPolynomial ι (Polynomial R)}
     (hp : HasParameterDegree p h) : HasParameterDegree (-p) h := by
   intro m
-  simpa only [AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply, Polynomial.natDegree_neg] using hp m
+  simpa only [AddMonoidAlgebra.coeff_neg, neg_apply, Polynomial.natDegree_neg] using hp m
 
 /-- The difference of two polynomials has parameter degree at most the larger bound. -/
 theorem sub {R : Type*} [CommRing R] {p q : MvPolynomial ι (Polynomial R)}

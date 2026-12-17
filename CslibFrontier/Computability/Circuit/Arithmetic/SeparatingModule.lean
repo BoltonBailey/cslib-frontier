@@ -346,7 +346,7 @@ theorem testLinearAct_one (T : MvPolynomial (σ →₀ ℕ) K) :
     rw [Finset.sum_eq_single e]
     · simp [linearSubst_one]
     · intro b _ hbe
-      rw [linearSubst_one, coeff_monomial, ite_eq_right hbe, map_zero, zero_mul]
+      rw [linearSubst_one, coeff_monomial, ite_eq_right (Ne.symm hbe), map_zero, zero_mul]
     · intro he
       exact absurd (mem_homogeneousExponents.2 rfl) he
   exact AlgHom.congr_fun hcomp T
@@ -709,7 +709,7 @@ private theorem coeff_quadratic_triple {R : Type*} [CommRing R] (a b c : R) :
     (monomial exp20 a + monomial exp11 b + monomial exp02 c).coeff exp20 = a ∧
     (monomial exp20 a + monomial exp11 b + monomial exp02 c).coeff exp11 = b ∧
     (monomial exp20 a + monomial exp11 b + monomial exp02 c).coeff exp02 = c := by
-  simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_monomial,
+  simp only [AddMonoidAlgebra.coeff_add, add_apply, coeff_monomial,
     exp20_ne_exp11, exp20_ne_exp02, exp11_ne_exp02, exp20_ne_exp11.symm, exp20_ne_exp02.symm,
     exp11_ne_exp02.symm, ite_true, ite_false, add_zero, zero_add, and_self]
 
@@ -784,7 +784,7 @@ private theorem evalTestAlg_discTestPoly_sq {R : Type*} [CommRing R] [Algebra K 
   have hL_eq :
       L = C (L.coeff (Finsupp.single 0 1)) * X 0 + C (L.coeff (Finsupp.single 1 1)) * X 1 := by
     ext d
-    simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C_mul, coeff_X, mul_ite,
+    simp only [AddMonoidAlgebra.coeff_add, add_apply, coeff_C_mul, coeff_X, mul_ite,
       mul_one, mul_zero]
     by_cases hd : d.sum (fun _ k => k) = 1
     · have hsum : d 0 + d 1 = 1 := by
@@ -804,14 +804,14 @@ private theorem evalTestAlg_discTestPoly_sq {R : Type*} [CommRing R] [Algebra K 
           ext i
           fin_cases i <;> simp <;> omega
       rcases hcases with rfl | rfl
-      · simp [h01.symm]
       · simp [h01]
+      · simp [h01.symm]
     · have h0 : L.coeff d = 0 := by
         by_contra hne
         exact hd (hL.degree_eq_sum_deg_support (mem_support_iff.2 hne)).symm
       have hn0 : Finsupp.single (0 : Fin 2) 1 ≠ d := fun h => hd (by simp [← h])
       have hn1 : Finsupp.single (1 : Fin 2) 1 ≠ d := fun h => hd (by simp [← h])
-      rw [h0, ite_eq_right hn0, ite_eq_right hn1, add_zero]
+      rw [h0, ite_eq_right hn0.symm, ite_eq_right hn1.symm, add_zero]
   set u := L.coeff (Finsupp.single 0 1)
   set v := L.coeff (Finsupp.single 1 1)
   have hsq : L ^ 2 =
@@ -827,8 +827,8 @@ private theorem evalTest_discTestPoly_X_mul_X :
     evalTest (discTestPoly K) (X 0 * X 1 : MvPolynomial (Fin 2) K) = 1 := by
   have hdisc : discTestPoly K = X exp11 ^ 2 - C 4 * X exp20 * X exp02 := rfl
   rw [← monomial_exp11, evalTest, hdisc]
-  simp only [map_sub, map_pow, map_mul, eval_C, eval_X, coeff_monomial, exp11_ne_exp02,
-    exp20_ne_exp11.symm, ite_true, ite_false, mul_zero, sub_zero, one_pow]
+  simp only [map_sub, map_pow, map_mul, eval_C, eval_X, coeff_monomial, exp11_ne_exp02.symm,
+    exp20_ne_exp11, ite_true, ite_false, mul_zero, sub_zero, one_pow]
 
 /-- **Concrete separating `GL_2(K)`-module witness** ([Grochow2015]): over every nontrivial
 commutative ring `K`, `K ∙ discTestPoly K` separates `{X 0 * X 1}` from the border closure of

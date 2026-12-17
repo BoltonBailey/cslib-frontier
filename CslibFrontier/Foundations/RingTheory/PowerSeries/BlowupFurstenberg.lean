@@ -124,8 +124,8 @@ private theorem coeff_evalBivar {E : Type*} [Field E] {n : ℕ}
         ext i
         simpa [u] using DFunLike.congr_fun h1 i.castSucc.castSucc
       · exfalso
-        exact h2 ⟨by simpa using DFunLike.congr_fun h1 (Fin.last n).castSucc,
-          by simpa using DFunLike.congr_fun h1 (Fin.last (n + 1))⟩
+        exact h2 ⟨by simpa using DFunLike.congr_fun h1.symm (Fin.last n).castSucc,
+          by simpa using DFunLike.congr_fun h1.symm (Fin.last (n + 1))⟩
       · rw [MvPolynomial.coeff_monomial, ite_eq_right]
         rintro rfl
         apply h1

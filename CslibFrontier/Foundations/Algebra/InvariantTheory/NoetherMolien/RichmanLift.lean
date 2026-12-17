@@ -677,7 +677,7 @@ private theorem richmanLift_monomial_coeff {m : ℕ} (c a' : Fin m → ℕ) (ha'
         · have h1 := (hall ⟨j.val - m, by omega⟩).right
           simp only [μk, richmanMonom, Finsupp.coe_equivFunOnFinite_symm, hlt, ↓reduceDIte]
           exact h1
-    rw [if_congr hiff rfl rfl]
+    rw [if_congr (eq_comm.trans hiff) rfl rfl]
   -- At most one multi-index `k₀ r = a' r - β (richmanX r)` matches `richmanMonom c a'`.
   rw [Finset.sum_congr rfl hterm]
   by_cases hcond : ∀ r : Fin m, β (richmanX r) + β (richmanY r) = c r ∧ β (richmanX r) ≤ a' r

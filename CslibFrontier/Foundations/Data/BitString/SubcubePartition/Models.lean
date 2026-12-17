@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Nat.BinaryRuns
 public import Mathlib.Algebra.Order.Field.Rat
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
 import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Basic
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

@@ -56,14 +56,14 @@ theorem not_posSemidef_polyKernel_neg_offset_even : ¬ (polyKernel (E := ℝ) (-
   have hne : (0 : ℝ) ≠ 1 := zero_ne_one
   have hsupp : v.support = {(0 : ℝ), (1 : ℝ)} := by
     ext x
-    simp only [v, Finsupp.mem_support_iff, Finsupp.coe_sub, Pi.sub_apply,
+    simp only [v, Finsupp.mem_support_iff, FunLike.coe_sub, Pi.sub_apply,
       Finsupp.single_apply, Finset.mem_insert, Finset.mem_singleton]
     by_cases h0 : x = 0
     · subst h0; simp [hne]
     · by_cases h1 : x = 1
       · subst h1; simp [hne.symm]
-      · simp [Ne.symm h0, Ne.symm h1, h0, h1]
-  simp only [Finsupp.sum, hsupp, Finset.sum_pair hne, v, Finsupp.coe_sub, Pi.sub_apply,
+      · simp [h0, h1]
+  simp only [Finsupp.sum, hsupp, Finset.sum_pair hne, v, FunLike.coe_sub, Pi.sub_apply,
     Finsupp.single_apply, ite_true, ite_false, hne, hne.symm, sub_zero, zero_sub,
     star_trivial, polyKernel_apply, RCLike.inner_apply, conj_trivial] at hv
   norm_num at hv
@@ -80,14 +80,14 @@ theorem not_posSemidef_expKernel_neg : ¬ (expKernel (E := ℝ) (-1)).PosSemidef
         2 * Real.exp (-1) - 2 * Real.exp 1 := by
     have hsupp : v.support = {(1 : ℝ), (-1 : ℝ)} := by
       ext x
-      simp only [v, Finsupp.mem_support_iff, Finsupp.coe_sub, Pi.sub_apply,
+      simp only [v, Finsupp.mem_support_iff, FunLike.coe_sub, Pi.sub_apply,
         Finsupp.single_apply, Finset.mem_insert, Finset.mem_singleton]
       by_cases h1 : x = 1
-      · subst h1; simp [hne.symm]
+      · subst h1; simp [hne]
       · by_cases h2 : x = -1
-        · subst h2; simp [hne]
-        · simp [Ne.symm h1, Ne.symm h2, h1, h2]
-    simp only [Finsupp.sum, hsupp, Finset.sum_pair hne, v, Finsupp.coe_sub, Pi.sub_apply,
+        · subst h2; simp [hne.symm]
+        · simp [h1, h2]
+    simp only [Finsupp.sum, hsupp, Finset.sum_pair hne, v, FunLike.coe_sub, Pi.sub_apply,
       Finsupp.single_apply, ite_true, ite_false, hne, hne.symm, sub_zero, zero_sub,
       star_trivial, expKernel_apply, RCLike.inner_apply, conj_trivial]
     ring_nf

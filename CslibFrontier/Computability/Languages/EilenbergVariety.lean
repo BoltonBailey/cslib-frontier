@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.SyntacticSemigroup
+public import Mathlib.Order.DiscreteOrder
 
 /-!
 # Eilenberg's variety correspondence for finite semigroups
@@ -84,11 +85,7 @@ instance instSemigroup {S : Type u} [Semigroup S] : Semigroup (DiscreteOrder S) 
   mul x y := ⟨x.val * y.val⟩
   mul_assoc x y z := congrArg DiscreteOrder.mk (mul_assoc x.val y.val z.val)
 
-instance instPartialOrder {α : Type u} : PartialOrder (DiscreteOrder α) where
-  le x y := x = y
-  le_refl _ := rfl
-  le_trans _ _ _ := Eq.trans
-  le_antisymm _ _ h _ := h
+instance instPartialOrder {α : Type u} : PartialOrder (DiscreteOrder α) := ⊥
 
 instance instMulLeftMono {S : Type u} [Semigroup S] : MulLeftMono (DiscreteOrder S) where
   elim _ _ _ h := congrArg _ h
@@ -116,9 +113,6 @@ theorem toMulHom_apply {S : Type u} [Semigroup S] (x : DiscreteOrder S) :
 @[simp]
 theorem ofMulHom_apply {S : Type u} [Semigroup S] (s : S) :
     ofMulHom s = ⟨s⟩ := by rfl
-
-@[simp]
-theorem le_iff {α : Type u} {x y : DiscreteOrder α} : x ≤ y ↔ x = y := by exact Iff.rfl
 
 theorem toMulHom_surjective {S : Type u} [Semigroup S] : Function.Surjective (@toMulHom S _) :=
   fun s => ⟨⟨s⟩, rfl⟩

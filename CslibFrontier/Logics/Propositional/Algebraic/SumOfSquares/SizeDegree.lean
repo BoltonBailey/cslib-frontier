@@ -19,7 +19,6 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
-import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.MultilinearRestriction
@@ -441,7 +440,7 @@ private lemma cone_neg_one_add_mul_of_restrict_true
     have hproj_supp (p : MvPolynomial V R) : (projS p).vars ⊆ S := (vars_aeval _ p).trans <|
       Finset.biUnion_subset.2 fun u _ => by
         split_ifs with hu
-        · exact (vars_X_subset u).trans (by simp [hu])
+        · exact vars_X_subset.trans (by simp [hu])
         · simp [vars_0]
     have hproj_eqTerms : projS (ref.eqTerms.map fun p => p.1 * p.2).sum ∈ cone I E (d + 2) := by
       rw [map_list_sum, List.map_map]

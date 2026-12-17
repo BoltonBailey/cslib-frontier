@@ -454,10 +454,11 @@ theorem rowLinearProd_degree_le_card_col_support {n : ℕ} (A : Matrix (Fin n) (
   · have hprod_ne : ∀ i : Fin n, A i (f i) ≠ 0 := fun i hi =>
       hf (Finset.prod_eq_zero (Finset.mem_univ i) hi)
     have hdj : d j = (Finset.univ.filter fun i : Fin n => f i = j).card := by
-      have h := congrArg (fun g : Fin n →₀ ℕ => g j) hfd.symm
-      rw [Finset.sum_apply'] at h
+      have h := congrArg (fun g : Fin n →₀ ℕ => g j) hfd
+      rw [sum_apply] at h
       rw [Finset.card_filter]
-      exact h.trans (Finset.sum_congr rfl fun i _ => by simp only [Finsupp.single_apply])
+      exact h.trans (Finset.sum_congr rfl fun i _ => by
+        rw [Finsupp.single_apply]; exact if_congr eq_comm rfl rfl)
     rw [hdj]
     refine Finset.card_le_card fun i hi => ?_
     exact Finset.mem_filter.2 ⟨Finset.mem_univ i, (Finset.mem_filter.1 hi).2 ▸ hprod_ne i⟩

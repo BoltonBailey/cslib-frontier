@@ -128,7 +128,7 @@ theorem CuttingPlanes.derivableInSize_toIneq_resolvent {c₁ c₂ : Clause V} {v
     (fun l _ => DerivableInSize.literal l)
   rw [toIneq_add_toIneq_add_symmDiff hv₁ hv₂] at hd
   have hdiv := hd.div 2 Nat.two_pos fun v => by
-    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, Finsupp.smul_apply]
+    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, smul_apply]
     exact ⟨_, rfl⟩
   rw [div_two_contra_add_two_nsmul, ← toFinset_resolvent, ← Clause.toIneq] at hdiv
   refine hdiv.mono ?_

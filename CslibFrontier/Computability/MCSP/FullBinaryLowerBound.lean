@@ -142,7 +142,7 @@ theorem le_nonlinearCost_add_one_add_of_sparse
   have hval := (Nat.prime_two.pow_dvd_iff_le_factorization
     (mul_ne_zero hpos.ne' (pow_ne_zero (k + 1) (by decide)))).mp hdvd
   rw [Nat.factorization_mul hpos.ne' (pow_ne_zero (k + 1) (by decide)),
-    Finsupp.add_apply, Nat.factorization_pow_self Nat.prime_two] at hval
+    add_apply, Nat.factorization_pow_self Nat.prime_two] at hval
   have hle_B : card.factorization 2 ≤ B := by
     have hord : 2 ^ (card.factorization 2) ≤ 2 ^ B :=
       (Nat.le_of_dvd hpos (Nat.ordProj_dvd card 2)).trans hSparse

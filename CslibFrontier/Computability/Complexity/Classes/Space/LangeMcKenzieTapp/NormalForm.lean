@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Boundary-Safe Halting Normal Form for Lange–McKenzie–Tapp

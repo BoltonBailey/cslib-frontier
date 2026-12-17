@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.FinCases
 
 /-!
 # Linear-space code certificates for modular Boolean arithmetic and matrix combinators

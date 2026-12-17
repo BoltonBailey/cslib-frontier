@@ -906,7 +906,7 @@ theorem PCPPoly_subset_MIP₂ : PCPPoly enc ⊆ MIP₂ enc := by
             have hT : T₀ a = c * ((enc a).length + 1) ^ d := rfl
             omega)) (hs a ha) P)
     refine (acceptProb_sequentialRepeat_independent_le hround _ P).trans ?_
-    refine le_trans (pow_le_pow_right_of_le_one' ?_ (hpow' a)) (Oracularize.pow_round_le _)
+    refine le_trans (pow_le_pow_right_of_le_one ?_ (hpow' a)) (Oracularize.pow_round_le _)
     exact ENNReal.ofReal_le_one.mpr (by
       have : (0 : ℝ) ≤ 1 / (4 * (((2 ^ m a - 1 : ℕ) : ℝ) + 1)) := by positivity
       linarith)

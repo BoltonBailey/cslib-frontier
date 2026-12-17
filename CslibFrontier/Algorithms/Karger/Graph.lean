@@ -444,7 +444,7 @@ theorem pow_log_two_add_two_le_inv_two_mul {p : ℝ≥0∞} (hp : p ≤ 1 / 2) {
         (pow_succ' 2 _).symm
   calc p ^ (Nat.log 2 n + 2) * ((2 * n : ℕ) : ℝ≥0∞)
       ≤ ((1 : ℝ≥0∞) / 2) ^ (Nat.log 2 n + 2) * (2 : ℝ≥0∞) ^ (Nat.log 2 n + 2) :=
-        mul_le_mul' (pow_le_pow_left' hp _) hle
+        mul_le_mul' (pow_le_pow_left hp _) hle
     _ = 1 := by
         rw [← mul_pow, one_div, ENNReal.inv_mul_cancel two_ne_zero ENNReal.ofNat_ne_top, one_pow]
 

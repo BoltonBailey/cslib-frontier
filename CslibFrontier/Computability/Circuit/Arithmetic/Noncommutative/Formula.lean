@@ -149,7 +149,7 @@ private theorem coeff_ofList_ι (i : Fin n) :
   funext o
   simp only [coeff_ι, Series.letter]
   rw [Finsupp.single_apply]
-  exact if_congr ⟨fun h => (congrArg FreeMonoid.toList h).symm, fun h => by rw [h]; rfl⟩ rfl rfl
+  exact if_congr ⟨fun h => (congrArg FreeMonoid.toList h), fun h => by rw [h]; rfl⟩ rfl rfl
 
 /-- The coefficient series of a scalar is the scalar times the unit series. -/
 private theorem coeff_ofList_algebraMap (c : K) :
@@ -159,7 +159,7 @@ private theorem coeff_ofList_algebraMap (c : K) :
   funext o
   simp only [coeff_algebraMap, Pi.smul_apply, Series.one, smul_eq_mul]
   rw [Finsupp.single_apply, mul_ite, mul_one, mul_zero]
-  exact if_congr ⟨fun h => (congrArg FreeMonoid.toList h).symm, fun h => by rw [h]; rfl⟩ rfl rfl
+  exact if_congr ⟨fun h => (congrArg FreeMonoid.toList h), fun h => by rw [h]; rfl⟩ rfl rfl
 
 /-- The coefficient series of a product is the Cauchy product of the coefficient series. -/
 private theorem coeff_ofList_mul (a b : FreeAlgebra K (Fin n)) :

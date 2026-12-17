@@ -512,7 +512,7 @@ theorem exists_compatibleSign {n : ℕ} {S : Submodule (ZMod 2) (PauliVec n)}
   have hprod := pauliListProd_mul (mask p) (mask q) (List.finRange k)
     (fun i _ j _ => hgcomm i j) (fun i _ => hermPauliOp_mul_self (g i))
   have hmask : (fun i => xor (mask p i) (mask q i)) = mask (p + q) := funext fun i => by
-    simp only [mask, map_add, Finsupp.add_apply]
+    simp only [mask, map_add, add_apply]
     rcases ZMod.eq_zero_or_one (b.repr p i) with hp | hp <;>
       rcases ZMod.eq_zero_or_one (b.repr q i) with hq | hq <;> rw [hp, hq] <;> decide
   rw [hmask, hs p, hs q, hs (p + q), Matrix.smul_mul, Matrix.mul_smul, hermPauliOp_mul,

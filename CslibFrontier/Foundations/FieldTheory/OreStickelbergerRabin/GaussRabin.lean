@@ -330,7 +330,7 @@ theorem mul_card_monicIrredOfDeg_eq_sum_moebius [DecidableEq F] {n : ℕ} (hn : 
     have hqm_gt : 1 < q ^ m := lt_of_lt_of_le (by omega : 1 < q) (Nat.le_self_pow (by omega) q)
     have hlhs_deg : ((Polynomial.X : Polynomial F) ^ (q ^ m) - Polynomial.X).natDegree = q ^ m := by
       compute_degree!
-      · simp [hqm_gt.ne]
+      · simp [show q ≠ 1 by lia, show m ≠ 0 by lia]
       · omega
     have hrhs_deg : (∏ d ∈ m.divisors, ∏ f ∈ monicIrredOfDeg F d, f).natDegree =
         ∑ d ∈ m.divisors, d * (monicIrredOfDeg F d).card := by

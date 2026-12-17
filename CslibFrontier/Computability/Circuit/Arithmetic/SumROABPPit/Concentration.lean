@@ -449,7 +449,7 @@ private theorem isStronglyConcentrated_unipotent_prod {K : Type*} [Field K] {n D
         · exact hm ▸ Submodule.subset_span ⟨0, by simp, rfl⟩
         · have hz : matCoeff (M₀.map C * taggedProd ([] :
               List (Fin n × Matrix (Fin w) (Fin w) K[X]))) m = 0 :=
-            Matrix.ext fun i j => by simp [taggedProd, matCoeff, coeff_C, Ne.symm hm]
+            Matrix.ext fun i j => by simp [taggedProd, matCoeff, coeff_C, hm]
           exact hz.symm ▸ Submodule.zero_mem _
       · rw [Finset.card_empty, zero_add]
         exact Module.finrank_pos_iff_exists_ne_zero.2
@@ -858,7 +858,7 @@ theorem coeff_mul_of_disjoint_pred {R σ : Type*} [CommSemiring R]
         have he1 : e₁ = m.filter P := by
           ext v
           have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
-          simp only [Finsupp.add_apply, Finsupp.filter_apply] at hsv ⊢
+          simp only [add_apply, Finsupp.filter_apply] at hsv ⊢
           split_ifs with hv
           · have : e₂ v = 0 := by_contra fun h => hq e₂ h2 v h hv
             omega
@@ -866,7 +866,7 @@ theorem coeff_mul_of_disjoint_pred {R σ : Type*} [CommSemiring R]
         have he2 : e₂ = m.filter fun v => ¬ P v := by
           ext v
           have hsv := congrArg (fun f : σ →₀ ℕ => f v) hsum
-          simp only [Finsupp.add_apply, Finsupp.filter_apply] at hsv ⊢
+          simp only [add_apply, Finsupp.filter_apply] at hsv ⊢
           by_cases hv : P v
           · rw [ite_eq_right (not_not.mpr hv)]
             exact by_contra fun h => hq e₂ h2 v h hv

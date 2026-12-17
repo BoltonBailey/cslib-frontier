@@ -189,7 +189,7 @@ theorem kummer_choose_padicVal_eq_carries {p : ℕ} (hp : p.Prime) (m n : ℕ) :
     rw [Nat.factorization_mul (mul_ne_zero hpos (Nat.factorial_ne_zero m))
         (Nat.factorial_ne_zero n),
       Nat.factorization_mul hpos (Nat.factorial_ne_zero m)] at hfac
-    simp only [Finsupp.add_apply] at hfac
+    simp only [add_apply] at hfac
     have hL1 := Nat.sub_one_mul_factorization_factorial (n := m + n) hp
     have hL2 := Nat.sub_one_mul_factorization_factorial (n := m) hp
     have hL3 := Nat.sub_one_mul_factorization_factorial (n := n) hp
@@ -237,8 +237,8 @@ theorem kummer_multinomial_padicVal {ι : Type u} {p : ℕ} (hp : p.Prime)
     Finset.prod_ne_zero_iff.mpr fun i _ => Nat.factorial_ne_zero (a i)
   have hspec := Nat.multinomial_spec s a
   have hfac := congrArg (fun x : ℕ => x.factorization p) hspec
-  rw [Nat.factorization_mul hprod_ne hpos, Finsupp.add_apply,
-    Nat.factorization_prod (fun i _ => Nat.factorial_ne_zero (a i)), Finset.sum_apply'] at hfac
+  rw [Nat.factorization_mul hprod_ne hpos, add_apply,
+    Nat.factorization_prod (fun i _ => Nat.factorial_ne_zero (a i)), sum_apply] at hfac
   have hmul : (∑ i ∈ s, (p - 1) * (a i).factorial.factorization p) +
       (p - 1) * (Nat.multinomial s a).factorization p =
       (p - 1) * (∑ i ∈ s, a i).factorial.factorization p := by
@@ -474,7 +474,7 @@ private theorem div_pow_padicValNat_mul {a b : ℕ} (ha : a ≠ 0) (hb : b ≠ 0
       (a / p ^ padicValNat p a) * (b / p ^ padicValNat p b) := by
   have hv : padicValNat p (a * b) = padicValNat p a + padicValNat p b := by
     rw [padicValNat_eq_factorization hp, padicValNat_eq_factorization hp,
-      padicValNat_eq_factorization hp, Nat.factorization_mul ha hb, Finsupp.add_apply]
+      padicValNat_eq_factorization hp, Nat.factorization_mul ha hb, add_apply]
   refine Nat.eq_of_mul_eq_mul_right (pow_pos hp.pos (padicValNat p (a * b))) ?_
   rw [Nat.div_mul_cancel (Nat.padicValNat_def.symm ▸ pow_multiplicity_dvd p _), hv, pow_add]
   calc
@@ -626,7 +626,7 @@ theorem stickelberger_and_anton_unit_modEq :
     rw [he, padicValNat_eq_factorization hp, padicValNat_eq_factorization hp,
       padicValNat_eq_factorization hp, padicValNat_eq_factorization hp, ← hprod,
       Nat.factorization_mul (mul_ne_zero hpos (Nat.factorial_ne_zero m)) (Nat.factorial_ne_zero n),
-      Nat.factorization_mul hpos (Nat.factorial_ne_zero m), Finsupp.add_apply, Finsupp.add_apply]
+      Nat.factorization_mul hpos (Nat.factorial_ne_zero m), add_apply, add_apply]
   have hu_mul : ((m + n).choose m / p ^ e) * pFreeFactorial p m * pFreeFactorial p n =
       pFreeFactorial p (m + n) := by
     unfold pFreeFactorial

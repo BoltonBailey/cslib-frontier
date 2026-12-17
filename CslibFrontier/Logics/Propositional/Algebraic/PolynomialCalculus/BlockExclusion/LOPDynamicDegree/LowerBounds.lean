@@ -245,12 +245,12 @@ private theorem coeff_toBoolPoly_var_zero {V R : Type*} [CommRing R]
       cases hb' : l'.2
       · have h1 : 1 - l'.truthPoly R = X l'.1 := by simp [Literal.truthPoly, hb']
         rw [h1, coeff_X]
-        simp [h1']
+        simp [h1'.symm]
       · have h1 : 1 - l'.truthPoly R = 1 - X l'.1 := by simp [Literal.truthPoly, hb']
-        rw [h1, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply]
+        rw [h1, AddMonoidAlgebra.coeff_sub, sub_apply]
         change (1 : MvPolynomial V R).coeff α - (X l'.1 : MvPolynomial V R).coeff α = 0
         rw [coeff_one, coeff_X]
-        simp [h0, h1']
+        simp [h0.symm, h1'.symm]
     simp [hα0, hβ0]
 
 private theorem coeff_toBoolPoly_top {V R : Type*} [CommRing R] [DecidableEq V]
@@ -282,7 +282,7 @@ private theorem coeff_toBoolPoly_top {V R : Type*} [CommRing R] [DecidableEq V]
       exact hu
     · refine ⟨-u, ?_⟩
       have h1 : 1 - l.truthPoly R = 1 - X l.1 := by simp [Literal.truthPoly, hb]
-      rw [h1, sub_mul, one_mul, AddMonoidAlgebra.coeff_sub, Finsupp.sub_apply]
+      rw [h1, sub_mul, one_mul, AddMonoidAlgebra.coeff_sub, sub_apply]
       change (Clause.toBoolPoly R c).coeff (Finsupp.single l.1 1 + μ) -
         (X l.1 * Clause.toBoolPoly R c).coeff (Finsupp.single l.1 1 + μ) = ↑(-u)
       rw [hcoeff_zero, zero_sub, mul_comm, coeff_mul_X',

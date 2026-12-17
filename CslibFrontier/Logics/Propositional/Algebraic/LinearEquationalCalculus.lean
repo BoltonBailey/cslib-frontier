@@ -663,7 +663,7 @@ theorem CuttingPlanes.exists_separates_of_isProof_cliqueColoring_right {n k r M 
     intro c hc' i
     have hcoeff : c.toIneq.coeff (.inl i) = ∑ l ∈ c.toFinset, l.toIneq.coeff (.inl i) := by
       simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, zero_add, Ineq.coeff_sum]
-      exact map_sum (Finsupp.applyAddHom (.inl i)) (fun l : Literal _ => l.toIneq.coeff) c.toFinset
+      rw [sum_apply]
     have hterm : ∀ l ∈ c.toFinset,
         l.toIneq.coeff (.inl i) = if l = (.inl i, false) then -1 else 0 := by
       intro l hl

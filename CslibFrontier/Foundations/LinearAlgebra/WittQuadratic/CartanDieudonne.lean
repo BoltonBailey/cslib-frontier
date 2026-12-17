@@ -97,7 +97,7 @@ private theorem det_one_add_sq_zero {n : ℕ} {N : Matrix (Fin n) (Fin n) K} (hN
         by_cases h : i' = i
         · subst h
           simp
-        · simp [h, Ne.symm h]
+        · simp [h]
       | inr j' => simp
     | inr j =>
       have hNj_W : N.mulVec (b (Sum.inr j)) ∈ W := hN_into_W (b (Sum.inr j))
@@ -114,11 +114,11 @@ private theorem det_one_add_sq_zero {n : ℕ} {N : Matrix (Fin n) (Fin n) K} (hN
       cases t with
       | inl i' => simp
       | inr j' =>
-        rw [Finsupp.add_apply, hNj_inr j', add_zero, Finsupp.single_apply]
+        rw [add_apply, hNj_inr j', add_zero, Finsupp.single_apply]
         by_cases h : j' = j
         · subst h
           simp
-        · simp [h, Ne.symm h]
+        · simp [h]
   rw [← Matrix.det_mulVecLin, ← LinearMap.det_toMatrix b, hblock, Matrix.det_fromBlocks_zero₂₁,
     Matrix.det_one, Matrix.det_one, mul_one]
 

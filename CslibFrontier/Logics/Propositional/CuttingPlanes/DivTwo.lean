@@ -520,10 +520,7 @@ private theorem extends_zeroCoeff_div {M : ℕ} {S : Finset V} (h : IsProof Γ l
 private theorem coeff_eq_sum_single (J : Ineq V) :
     J.coeff = ∑ v ∈ J.coeff.support, Finsupp.single v (J.coeff v) := by
   ext w
-  have hsum := map_sum (Finsupp.applyAddHom w)
-    (fun v => Finsupp.single v (J.coeff v)) J.coeff.support
-  simp only [Finsupp.applyAddHom_apply] at hsum
-  rw [hsum]
+  rw [sum_apply]
   by_cases hw : w ∈ J.coeff.support
   · rw [Finset.sum_eq_single w]
     · simp
@@ -548,9 +545,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
   classical
   have hsum_apply (t : Finset V) (x : V) :
       (∑ v ∈ t, Finsupp.single v (J.coeff v)) x = if x ∈ t then J.coeff x else 0 := by
-    have hsum := map_sum (Finsupp.applyAddHom x) (fun v => Finsupp.single v (J.coeff v)) t
-    simp only [Finsupp.applyAddHom_apply] at hsum
-    rw [hsum]
+    rw [sum_apply]
     simp [Finsupp.single_apply]
   have hsingle (v : V) (hv : v ∈ u) (ls₀ : List (Ineq V)) (h₀ : IsProof Γ ls₀) :
       ∃ (K : Ineq V) (ls₁ : List (Ineq V)),
@@ -572,7 +567,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
           by rw [coeff_nonneg]; exact Finsupp.support_single_subset.trans (by simp [huS hv]),
           by simp, by simp, ?_⟩
         ext w
-        simp only [coeff_nonneg, Finsupp.coe_smul, Pi.smul_apply, nsmul_eq_mul,
+        simp only [coeff_nonneg, FunLike.coe_smul, Pi.smul_apply, nsmul_eq_mul,
           Finsupp.single_apply]
         split_ifs with hvw
         · omega
@@ -581,7 +576,7 @@ private theorem extends_base_of_subset {M : ℕ} {S : Finset V} (h : IsProof Γ 
           by rw [coeff_leOne]; exact Finsupp.support_single_subset.trans (by simp [huS hv]),
           by simp, by simp, ?_⟩
         ext w
-        simp only [coeff_leOne, Finsupp.coe_smul, Pi.smul_apply, nsmul_eq_mul,
+        simp only [coeff_leOne, FunLike.coe_smul, Pi.smul_apply, nsmul_eq_mul,
           Finsupp.single_apply]
         split_ifs with hvw
         · omega
@@ -713,7 +708,7 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
       have hS_coeff : S_ineq.coeff = ((2 ^ k : ℕ) : ℤ) • J.coeff := by
         ext v
         have hIc := congrArg (fun f : V →₀ ℤ => f v) (smul_coeff_div hdvd).symm
-        simp only [S_ineq, coeff_add, coeff_nsmul, Finsupp.add_apply, Finsupp.coe_smul,
+        simp only [S_ineq, coeff_add, coeff_nsmul, add_apply, FunLike.coe_smul,
           Pi.smul_apply, nsmul_eq_mul, smul_eq_mul] at hIc ⊢
         rw [hIc, hHc, ← hrc_z]
         ring
@@ -723,13 +718,13 @@ private theorem extends_halve_loop {M : ℕ} {S : Finset V}
           (Finset.union_subset hSI ((support_nsmul_subset r H).trans hSH))
       obtain ⟨ls₂, hext₂, hH'⟩ := extends_divPowTwo hS_step.lineProof List.mem_cons_self k
         (fun v => by
-          rw [hS_coeff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul]
+          rw [hS_coeff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul]
           exact dvd_mul_right _ _)
         hS_weight hS_sup
       set H' := S_ineq.div (2 ^ k)
       have hH'c : H'.coeff = J.coeff := by
         ext v
-        rw [coeff_div, hS_coeff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul,
+        rw [coeff_div, hS_coeff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul,
           Int.mul_ediv_cancel_left _ (by positivity)]
       have hIb_le : I.bound ≤ (c : ℤ) * J.bound := (bound_div_le_iff hc_pos).1 le_rfl
       have hIb_gt : (c : ℤ) * (J.bound - 1) < I.bound := by
@@ -877,7 +872,7 @@ private theorem extends_div_of_dvd {n W : ℕ} (h : IsProof Γ ls) (hI : I ∈ l
       have hJ_sup : J.coeff.support = I.coeff.support := by
         ext v
         have hsm := congrArg (fun f : V →₀ ℤ => f v) (smul_coeff_div hdvd)
-        simp only [Finsupp.mem_support_iff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul] at hsm ⊢
+        simp only [Finsupp.mem_support_iff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul] at hsm ⊢
         rw [← hsm, mul_ne_zero_iff]
         exact ⟨fun h => ⟨by omega, h⟩, fun h => h.2⟩
       have hJ_W : J.maxWeight ≤ W := (I.maxWeight_div_le hc).trans hW
@@ -1269,7 +1264,7 @@ private theorem extends_resolvent [DecidableEq V] {ls : List (Ineq V)} {c₁ c�
     ((support_add_subset _ _).trans (Finset.union_subset hSc₁ hSc₂)) hpart
   rw [heq] at hmem₂
   have hdvd2 : ∀ w, (2 : ℤ) ∣ (contra + 2 • ∑ l ∈ A ∪ B, l.toIneq).coeff w := fun w => by
-    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, Finsupp.coe_smul, Pi.smul_apply,
+    simp only [coeff_add, coeff_contra, coeff_nsmul, zero_add, FunLike.coe_smul, Pi.smul_apply,
       nsmul_eq_mul]
     exact dvd_mul_right _ _
   have hsum_M : (contra + 2 • ∑ l ∈ A ∪ B, l.toIneq).maxWeight ≤ M := by

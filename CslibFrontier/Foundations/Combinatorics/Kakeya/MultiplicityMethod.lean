@@ -125,15 +125,15 @@ theorem coeff_shift_eq_eval_mvHasseDeriv (a : σ → R) (P : MvPolynomial σ R) 
 
 @[simp]
 theorem mvHasseDeriv_zero (α : σ →₀ ℕ) : mvHasseDeriv α (0 : MvPolynomial σ R) = 0 := by
-  simp only [mvHasseDeriv, map_zero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  simp only [mvHasseDeriv, map_zero, AddMonoidAlgebra.coeff_zero, zero_apply]
 
 theorem mvHasseDeriv_add (α : σ →₀ ℕ) (P Q : MvPolynomial σ R) :
     mvHasseDeriv α (P + Q) = mvHasseDeriv α P + mvHasseDeriv α Q := by
-  simp only [mvHasseDeriv, map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+  simp only [mvHasseDeriv, map_add, AddMonoidAlgebra.coeff_add, add_apply]
 
 theorem mvHasseDeriv_smul (α : σ →₀ ℕ) (r : R) (P : MvPolynomial σ R) :
     mvHasseDeriv α (r • P) = r • mvHasseDeriv α P := by
-  simp only [mvHasseDeriv, map_smul, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply]
+  simp only [mvHasseDeriv, map_smul, AddMonoidAlgebra.coeff_smul, smul_apply]
 
 @[simp]
 theorem mvHasseDeriv_zero_order (P : MvPolynomial σ R) :
@@ -181,9 +181,9 @@ private theorem mvHasseDeriv_X_pow [DecidableEq σ] (i : σ) (k : ℕ) (γ : σ 
         MvPolynomial.C_mul_monomial, mul_one]
     rw [h1, MvPolynomial.coeff_monomial]
     by_cases hγ : Finsupp.single i j = γ
-    · rw [ite_eq_left hγ, ite_eq_left hγ.symm, MvPolynomial.X_pow_eq_monomial,
+    · rw [ite_eq_left hγ.symm, ite_eq_left hγ.symm, MvPolynomial.X_pow_eq_monomial,
         ← MvPolynomial.C_eq_natCast, mul_comm, MvPolynomial.C_mul_monomial, mul_one]
-    · rw [ite_eq_right hγ, ite_eq_right (Ne.symm hγ)]
+    · simp only [Ne.symm hγ, ↓reduceIte]
   rw [Finset.sum_congr rfl hterm]
   by_cases hγ : γ = Finsupp.single i (γ i)
   · rw [ite_eq_left hγ]
@@ -229,7 +229,7 @@ private theorem mvHasseDeriv_monomial_zero (α : σ →₀ ℕ) (r : R) :
     have hzero : ∏ j ∈ α.support, Nat.choose ((0 : σ →₀ ℕ) j) (α j) = 0 :=
       Finset.prod_eq_zero (Finsupp.mem_support_iff.mpr hi)
         (Nat.choose_eq_zero_of_lt (Nat.pos_of_ne_zero hi))
-    rw [ite_eq_right hα, hzero, Nat.cast_zero, zero_mul, MvPolynomial.monomial_zero]
+    rw [ite_eq_right (Ne.symm hα), hzero, Nat.cast_zero, zero_mul, MvPolynomial.monomial_zero]
 
 private theorem prod_choose_single_add {i : σ} {k : ℕ} {β α : σ →₀ ℕ}
     (hi : i ∉ β.support) :
@@ -251,13 +251,13 @@ private theorem prod_choose_single_add {i : σ} {k : ℕ} {β α : σ →₀ ℕ
       Nat.choose (β j) (α₂ j) = Nat.choose ((Finsupp.single i k + β) j) (α j) := by
     intro j hj
     rw [hsupp, Finset.mem_erase] at hj
-    simp only [Finsupp.add_apply, Finsupp.single_eq_of_ne hj.left, zero_add, α₂,
+    simp only [add_apply, Finsupp.single_eq_of_ne hj.left, zero_add, α₂,
       Finsupp.tsub_apply, tsub_zero]
   rw [Finset.prod_congr rfl hbody, hsupp]
   by_cases hiα : i ∈ α.support
   · have hbi : β i = 0 := Finsupp.notMem_support_iff.mp hi
     have hi_val : (Finsupp.single i k + β) i = k := by
-      simp only [Finsupp.add_apply, Finsupp.single_eq_same, hbi, add_zero]
+      simp only [add_apply, Finsupp.single_eq_same, hbi, add_zero]
     have hch : Nat.choose k (α i) = Nat.choose ((Finsupp.single i k + β) i) (α i) := by
       rw [hi_val]
     rw [hch]
@@ -280,7 +280,7 @@ private theorem mvHasseDeriv_antidiagonal_single [DecidableEq σ] {i : σ} {k : 
   set α₂ : σ →₀ ℕ := α - α₁
   have hα_split : α₁ + α₂ = α := by
     ext j
-    simp only [Finsupp.add_apply, Finsupp.tsub_apply, α₁, α₂]
+    simp only [add_apply, Finsupp.tsub_apply, α₁, α₂]
     by_cases hj : i = j
     · rw [← hj, Finsupp.single_eq_same]
       omega
@@ -297,7 +297,7 @@ private theorem mvHasseDeriv_antidiagonal_single [DecidableEq σ] {i : σ} {k : 
       apply hne
       have hfst_i : x.fst i = α i := by
         have h := congrArg (fun f : σ →₀ ℕ => f i) hx
-        simpa only [Finsupp.add_apply, hx2i, add_zero] using h
+        simpa only [add_apply, hx2i, add_zero] using h
       have hfst_eq : x.fst = α₁ := by rw [hxf, hfst_i]
       exact Prod.ext hfst_eq (add_left_cancel (by rwa [hfst_eq, ← hα_split] at hx))
     · have hzero : ∏ j ∈ x.snd.support, Nat.choose (β j) (x.snd j) = 0 :=
@@ -327,7 +327,7 @@ theorem mvHasseDeriv_monomial (α β : σ →₀ ℕ) (r : R) :
     have hexp : Finsupp.single i (k - α i) + (β - (α - Finsupp.single i (α i))) =
         Finsupp.single i k + β - α := by
       ext j
-      simp only [Finsupp.add_apply, Finsupp.tsub_apply]
+      simp only [add_apply, Finsupp.tsub_apply]
       by_cases hj : i = j
       · rw [← hj]
         simp only [Finsupp.single_eq_same, Finsupp.notMem_support_iff.mp hi, zero_tsub, add_zero]
@@ -348,23 +348,23 @@ theorem coeff_mvHasseDeriv (α γ : σ →₀ ℕ) (P : MvPolynomial σ R) :
         · intro h
           rw [← h]
           ext i
-          simp only [Finsupp.add_apply, Finsupp.tsub_apply]
+          simp only [add_apply, Finsupp.tsub_apply]
           exact (Nat.sub_add_cancel (hαβ i)).symm
         · intro h
           rw [h]
           ext i
-          simp only [Finsupp.tsub_apply, Finsupp.add_apply, Nat.add_sub_cancel]
+          simp only [Finsupp.tsub_apply, add_apply, Nat.add_sub_cancel]
       by_cases h : β = γ + α
-      · rw [ite_eq_left (hiff.mpr h), ite_eq_left h, h]
-        simp only [Finsupp.add_apply]
-      · rw [ite_eq_right (mt hiff.mp h), ite_eq_right h, mul_zero]
+      · rw [ite_eq_left (hiff.mpr h).symm, ite_eq_left h.symm, h]
+        simp only [add_apply]
+      · rw [ite_eq_right (Ne.symm (mt hiff.mp h)), ite_eq_right (Ne.symm h), mul_zero]
     · have hne : β ≠ γ + α := fun h =>
         hαβ fun i => by
-          rw [h, Finsupp.add_apply]
+          rw [h, add_apply]
           exact Nat.le_add_left _ _
-      rw [ite_eq_right hne, mul_zero]
+      rw [ite_eq_right hne.symm, mul_zero]
       by_cases hsub : β - α = γ
-      · rw [ite_eq_left hsub]
+      · rw [ite_eq_left hsub.symm]
         have hex : ∃ i, β i < α i := by
           by_contra hall
           push Not at hall
@@ -374,10 +374,10 @@ theorem coeff_mvHasseDeriv (α γ : σ →₀ ℕ) (P : MvPolynomial σ R) :
           Finset.prod_eq_zero (Finsupp.mem_support_iff.mpr (by omega))
             (Nat.choose_eq_zero_of_lt hi)
         rw [hzero, Nat.cast_zero, zero_mul]
-      · rw [ite_eq_right hsub]
+      · rw [ite_eq_right (Ne.symm hsub)]
   | add p q hp hq =>
-    rw [mvHasseDeriv_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp, hq, mul_add]
+    rw [mvHasseDeriv_add, AddMonoidAlgebra.coeff_add, add_apply,
+      AddMonoidAlgebra.coeff_add, add_apply, hp, hq, mul_add]
 
 /-- Degree bound for `mvHasseDeriv`: differentiating by `α` drops total degree by at least
 `α.sum (fun _ k => k)`. -/
@@ -397,7 +397,7 @@ theorem totalDegree_mvHasseDeriv_le (α : σ →₀ ℕ) (P : MvPolynomial σ R)
 theorem mvHasseDeriv_eq_zero_of_totalDegree_lt {α : σ →₀ ℕ} {P : MvPolynomial σ R}
     (h : P.totalDegree < α.sum (fun _ k => k)) : mvHasseDeriv α P = 0 := by
   ext γ
-  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+  rw [coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_zero, zero_apply]
   have hnot : γ + α ∉ P.support := by
     intro hmem
     have hle := MvPolynomial.le_totalDegree hmem
@@ -411,18 +411,18 @@ theorem mvHasseDeriv_mvHasseDeriv (β α : σ →₀ ℕ) (P : MvPolynomial σ R
       ((∏ i ∈ (α + β).support, Nat.choose (α i + β i) (α i) : ℕ) : R) •
         mvHasseDeriv (α + β) P := by
   ext γ
-  rw [coeff_mvHasseDeriv, coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply,
+  rw [coeff_mvHasseDeriv, coeff_mvHasseDeriv, AddMonoidAlgebra.coeff_smul, smul_apply,
     smul_eq_mul, coeff_mvHasseDeriv, ← mul_assoc, ← mul_assoc, add_assoc, add_comm β α]
   congr 1
   rw [← Nat.cast_mul, ← Nat.cast_mul]
   congr 1
   have hsub_β : β.support ⊆ (α + β).support := fun i hi => by
     rw [Finsupp.mem_support_iff] at hi ⊢
-    rw [Finsupp.add_apply]
+    rw [add_apply]
     omega
   have hsub_α : α.support ⊆ (α + β).support := fun i hi => by
     rw [Finsupp.mem_support_iff] at hi ⊢
-    rw [Finsupp.add_apply]
+    rw [add_apply]
     omega
   have hprod_β : ∏ i ∈ β.support, Nat.choose (γ i + β i) (β i) =
       ∏ i ∈ (α + β).support, Nat.choose (γ i + β i) (β i) :=
@@ -434,7 +434,7 @@ theorem mvHasseDeriv_mvHasseDeriv (β α : σ →₀ ℕ) (P : MvPolynomial σ R
       rw [Finsupp.notMem_support_iff.mp hi, Nat.choose_zero_right]
   rw [hprod_β, hprod_α, ← Finset.prod_mul_distrib, ← Finset.prod_mul_distrib]
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [Finsupp.add_apply, mul_comm (Nat.choose (γ i + β i) (β i))]
+  rw [add_apply, mul_comm (Nat.choose (γ i + β i) (β i))]
   have hcm := Nat.choose_mul (n := γ i + (α i + β i)) (k := α i + β i) (s := α i) (by omega)
   have hsub1 : γ i + (α i + β i) - α i = γ i + β i := by omega
   have hsub2 : α i + β i - α i = β i := by omega
@@ -452,7 +452,7 @@ theorem shift_mvHasseDeriv (a : σ → R) (α : σ →₀ ℕ) (P : MvPolynomial
   congr 2
   have hsub : α.support ⊆ (α + γ).support := fun i hi => by
     rw [Finsupp.mem_support_iff] at hi ⊢
-    rw [Finsupp.add_apply]
+    rw [add_apply]
     omega
   have hcomm : ∏ i ∈ α.support, Nat.choose (γ i + α i) (α i) =
       ∏ i ∈ α.support, Nat.choose (α i + γ i) (α i) :=
@@ -487,12 +487,12 @@ theorem mvHasseDeriv_homogeneous_eq_C {D : ℕ} {P : MvPolynomial σ R}
   rw [coeff_mvHasseDeriv, MvPolynomial.coeff_C]
   by_cases hγ : 0 = γ
   · subst hγ
-    simp only [Finsupp.zero_apply, zero_add, Nat.choose_self, Finset.prod_const_one, Nat.cast_one,
+    simp only [zero_apply, zero_add, Nat.choose_self, Finset.prod_const_one, Nat.cast_one,
       one_mul, ite_true]
-  · rw [ite_eq_right hγ]
+  · rw [ite_eq_right (Ne.symm hγ)]
     have hγ_pos : 0 < γ.sum (fun _ k => k) := by
       obtain ⟨i, hi⟩ := Finsupp.ne_iff.mp (Ne.symm hγ)
-      have hi_pos : 0 < γ i := Nat.pos_of_ne_zero (by simpa only [Finsupp.zero_apply] using hi)
+      have hi_pos : 0 < γ i := Nat.pos_of_ne_zero (by simpa only [zero_apply] using hi)
       have hle := Finset.single_le_sum (f := fun j => γ j) (fun _ _ => Nat.zero_le _)
         (Finsupp.mem_support_iff.mpr (by omega))
       change γ i ≤ γ.sum (fun _ k => k) at hle
@@ -713,10 +713,10 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
       refine congrArg (fun e => MvPolynomial.monomial e r) ?_
       ext i
       refine Fin.lastCases ?_ (fun k => ?_) i
-      · rw [Finsupp.add_apply, Finsupp.single_eq_same,
+      · rw [add_apply, Finsupp.single_eq_same,
           Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
             (by rw [Fin.range_castSucc]; simp), zero_add]
-      · rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
+      · rw [add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
           Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
         rfl
     have hiff : β = δ'.mapDomain Fin.castSucc + Finsupp.single (Fin.last n) j ↔
@@ -725,20 +725,20 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
       · intro h
         rw [h]
         refine ⟨?_, ?_⟩
-        · rw [Finsupp.add_apply, Finsupp.single_eq_same,
+        · rw [add_apply, Finsupp.single_eq_same,
             Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
               (by rw [Fin.range_castSucc]; simp), zero_add]
         · ext k
           change (δ'.mapDomain Fin.castSucc + Finsupp.single (Fin.last n) j) k.castSucc = δ' k
-          rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
+          rw [add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
             Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
       · rintro ⟨hj, hinit⟩
         ext i
         refine Fin.lastCases ?_ (fun k => ?_) i
-        · rw [Finsupp.add_apply, Finsupp.single_eq_same,
+        · rw [add_apply, Finsupp.single_eq_same,
             Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
               (by rw [Fin.range_castSucc]; simp), zero_add, hj]
-        · rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
+        · rw [add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
             Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n), ← hinit]
           rfl
     rw [MvPolynomial.coeff_monomial]
@@ -748,13 +748,13 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
     by_cases hj : j = β (Fin.last n)
     · rw [ite_eq_left hj, MvPolynomial.coeff_monomial]
       by_cases hinit : β' = δ'
-      · rw [ite_eq_left hinit, ite_eq_left (hiff.mpr ⟨hj, hinit⟩)]
-      · rw [ite_eq_right hinit, ite_eq_right (fun h => hinit (hiff.mp h).right)]
-    · rw [ite_eq_right hj, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
-        ite_eq_right (fun h => hj (hiff.mp h).left)]
+      · rw [ite_eq_left hinit.symm, ite_eq_left (hiff.mpr ⟨hj, hinit⟩).symm]
+      · rw [ite_eq_right (Ne.symm hinit), ite_eq_right (fun h => hinit (hiff.mp h.symm).right)]
+    · rw [ite_eq_right hj, AddMonoidAlgebra.coeff_zero, zero_apply,
+        ite_eq_right (fun h => hj (hiff.mp h.symm).left)]
   | add p q hp hq =>
-    rw [map_add, Polynomial.coeff_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp, hq]
+    rw [map_add, Polynomial.coeff_add, AddMonoidAlgebra.coeff_add, add_apply,
+      AddMonoidAlgebra.coeff_add, add_apply, hp, hq]
 
 private theorem lastVariableEquiv_mvHasseDeriv_castSucc {R : Type*} [CommSemiring R] {n : ℕ}
     (α' : Fin n →₀ ℕ) (P : MvPolynomial (Fin (n + 1)) R) (j : ℕ) :
@@ -769,7 +769,7 @@ private theorem lastVariableEquiv_mvHasseDeriv_castSucc {R : Type*} [CommSemirin
   rw [show (α'.mapDomain Fin.castSucc).support = α'.support.map Fin.castSuccEmb from
       Finsupp.support_mapDomain_embedding Fin.castSuccEmb α', Finset.prod_map]
   refine Finset.prod_congr rfl fun i _ => ?_
-  simp only [Fin.castSuccEmb_apply, Finsupp.add_apply,
+  simp only [Fin.castSuccEmb_apply, add_apply,
     Finsupp.single_eq_of_ne (Fin.castSucc_ne_last i), add_zero,
     Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
 
@@ -831,10 +831,10 @@ private theorem aeval_X_fin1_coeff {R : Type*} [CommSemiring R]
       ⟨fun h => by rw [h, Finsupp.single_eq_same],
        fun h => Finsupp.ext fun i => by rw [Fin.eq_zero i, Finsupp.single_eq_same, h]⟩
     by_cases hk : k = β 0
-    · rw [ite_eq_left hk, ite_eq_left (hiff.mpr hk)]
-    · rw [ite_eq_right hk, ite_eq_right (mt hiff.mp hk)]
+    · rw [ite_eq_left hk, ite_eq_left (hiff.mpr hk).symm]
+    · rw [ite_eq_right hk, ite_eq_right (Ne.symm (mt hiff.mp hk))]
   | add q₁ q₂ h₁ h₂ =>
-    rw [map_add, Polynomial.coeff_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, h₁, h₂]
+    rw [map_add, Polynomial.coeff_add, AddMonoidAlgebra.coeff_add, add_apply, h₁, h₂]
 
 private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDomain R]
     {P : MvPolynomial (Fin 1) R} (hP : P ≠ 0) (S : Finset R) :
@@ -849,7 +849,7 @@ private theorem sum_vanishingMult_piFinset_one_le {R : Type*} [CommRing R] [IsDo
       Finsupp.ext fun i => by rw [Fin.eq_zero i, Finsupp.single_eq_same]
     rw [hβ, ← aeval_X_fin1_coeff P (β 0)]
     change p.coeff (β 0) = (0 : MvPolynomial (Fin 1) R).coeff (Finsupp.single 0 (β 0))
-    rw [hp0, Polynomial.coeff_zero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
+    rw [hp0, Polynomial.coeff_zero, AddMonoidAlgebra.coeff_zero, zero_apply]
   have hdeg : p.natDegree ≤ P.totalDegree := by
     simpa only [Nat.mul_one] using
       MvPolynomial.natDegree_aeval_le_mul (fun _ : Fin 1 => Polynomial.natDegree_X_le) P
@@ -1162,9 +1162,9 @@ theorem exists_ne_zero_forall_vanishesToOrder {F : Type*} [Field F] {n d m : ℕ
       simp only [buildPoly, LinearMap.coe_mk, AddHom.coe_mk, MvPolynomial.coeff_sum]
       rw [Finset.sum_eq_single β
         (fun γ _ hne => by
-          rw [MvPolynomial.coeff_monomial, ite_eq_right (fun h => hne (Subtype.ext h))])
+          rw [MvPolynomial.coeff_monomial, ite_eq_right (fun h => hne (Subtype.ext h.symm))])
         (fun hnot => absurd (Finset.mem_univ β) hnot), MvPolynomial.coeff_monomial, ite_eq_left rfl]
-    rw [← hcoeff, h0, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, Pi.zero_apply]
+    rw [← hcoeff, h0, AddMonoidAlgebra.coeff_zero, zero_apply, Pi.zero_apply]
   · refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le_iff.mpr fun β _ => ?_)
     exact (MvPolynomial.totalDegree_monomial_le β.val (c β)).trans (mem_expsLe.mp β.property)
 

@@ -178,7 +178,7 @@ theorem coeff_networkPolynomial (x : Pair k → Bool → BitString ℓ) :
     · rintro ⟨rfl, h⟩
       exact funext fun e => funext fun d => by cases d <;> simp only [h e]
   simp only [networkPolynomial, coeff_sum, prod_X_eq_monomial_blockMonomial_ofProd,
-    coeff_monomial, key, ite_and]
+    coeff_monomial, fun s => eq_comm.trans (key s), ite_and]
   rw [sum_ite_eq' univ (fun e => x e false), ite_eq_left (mem_univ _)]
 
 end Cslib.Circuits.Arithmetic.Separation.Flat

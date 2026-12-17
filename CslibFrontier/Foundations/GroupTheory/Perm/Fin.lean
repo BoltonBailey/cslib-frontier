@@ -61,7 +61,7 @@ theorem sameCycle_finRotate {n : ℕ} (a b : Fin n) : (finRotate n).SameCycle a 
   · have : Subsingleton (Fin n) := ⟨fun x y => Fin.ext (by omega)⟩
     rw [Subsingleton.elim a b]
   · exact (isCycle_finRotate_of_le hn).sameCycle
-      (mem_support.1 (by simp [support_finRotate_of_le hn]))
-      (mem_support.1 (by simp [support_finRotate_of_le hn]))
+      (mem_supportFinset_iff.1 (by simp [supportFinset_finRotate_of_le hn]))
+      (mem_supportFinset_iff.1 (by simp [supportFinset_finRotate_of_le hn]))
 
 end Equiv.Perm

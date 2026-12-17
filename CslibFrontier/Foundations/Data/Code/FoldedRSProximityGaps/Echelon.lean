@@ -477,11 +477,10 @@ private theorem basis_coeff_eq_zero_of_sum_coe_eq_zero {F V : Type*} [Field F]
     simpa only [map_smul, Submodule.subtype_apply] using h
   intro j
   have hrep := congrArg (fun x : K => B.repr x j) hK
-  rw [map_zero, Finsupp.zero_apply, map_sum] at hrep
-  change (Finsupp.applyAddHom j) (∑ j' : Fin m, B.repr (g j' • B j')) = 0 at hrep
-  rw [map_sum] at hrep
-  simpa only [Finsupp.applyAddHom_apply, map_smul, B.repr_self, Finsupp.smul_apply,
-    Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
+  rw [map_zero, zero_apply, map_sum] at hrep
+  rw [sum_apply] at hrep
+  simpa only [map_smul, B.repr_self, smul_apply,
+    Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
     Finset.mem_univ, ↓reduceIte] using hrep
 
 /-- Extend a basis of a submodule `K ≤ V` to a basis of `V`. -/

@@ -468,9 +468,9 @@ private theorem perm_cycleType_of_partition_cycles {n r : ℕ} (π : Equiv.Perm 
               rw [pow_succ', Equiv.Perm.coe_mul, Function.comp_apply]
               exact hinv i _ iht
           simp [c, hmem]
-      have hsupp : (c i).support = B i := by
+      have hsupp : (c i).supportFinset = B i := by
         ext k
-        rw [Equiv.Perm.mem_support]
+        rw [Equiv.Perm.mem_supportFinset_iff]
         constructor
         · intro hne
           by_contra hnot
@@ -498,9 +498,9 @@ private theorem perm_cycleType_of_partition_cycles {n r : ℕ} (π : Equiv.Perm 
           omega
       have hisCyc : (c i).IsCycle := by
         refine ⟨k₀, ?_, fun y hy => ?_⟩
-        · rw [← Equiv.Perm.mem_support, hsupp]
+        · rw [← Equiv.Perm.mem_supportFinset_iff, hsupp]
           exact hk₀
-        · rw [← Equiv.Perm.mem_support, hsupp] at hy
+        · rw [← Equiv.Perm.mem_supportFinset_iff, hsupp] at hy
           obtain ⟨j, _, rfl⟩ := hreach y hy
           exact ⟨(j : ℤ), by rw [zpow_natCast, hc_pow j k₀ hk₀]⟩
       rw [hisCyc.cycleType, hsupp]

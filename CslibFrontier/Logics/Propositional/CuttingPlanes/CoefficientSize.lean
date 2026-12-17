@@ -281,7 +281,7 @@ theorem l1Norm_nsmul (c : ℕ) (I : Ineq V) : (c • I).l1Norm = c * I.l1Norm :=
   · simp [l1Norm]
   · have hsup : (c • I).coeff.support = I.coeff.support := by
       ext v
-      simp only [coeff_nsmul, Finsupp.mem_support_iff, Finsupp.coe_smul, Pi.smul_apply,
+      simp only [coeff_nsmul, Finsupp.mem_support_iff, FunLike.coe_smul, Pi.smul_apply,
         nsmul_eq_mul, ne_eq, mul_eq_zero, Nat.cast_eq_zero, hc.ne', false_or]
     rw [l1Norm_eq_sum, hsup, l1Norm_eq_sum, Finset.mul_sum]
     refine Finset.sum_congr rfl fun v _ => ?_
@@ -357,7 +357,7 @@ theorem support_add_subset [DecidableEq V] (I J : Ineq V) :
 theorem support_nsmul_subset (c : ℕ) (I : Ineq V) :
     (c • I).coeff.support ⊆ I.coeff.support := by
   intro v hv
-  simp only [Finsupp.mem_support_iff, coeff_nsmul, Finsupp.coe_smul, Pi.smul_apply,
+  simp only [Finsupp.mem_support_iff, coeff_nsmul, FunLike.coe_smul, Pi.smul_apply,
     nsmul_eq_mul, ne_eq] at hv ⊢
   intro h0
   rw [h0, mul_zero] at hv
@@ -411,7 +411,7 @@ private theorem finsupp_sum_apply {ι α : Type*} (s : Finset ι) (f : ι → (�
   induction s using Finset.induction_on with
   | empty => simp
   | @insert x s hx ih =>
-    rw [Finset.sum_insert hx, Finset.sum_insert hx, Finsupp.add_apply, ih]
+    rw [Finset.sum_insert hx, Finset.sum_insert hx, add_apply, ih]
 
 /-- Every coefficient of a translated clause `c.toIneq` lies in `{-1, 0, 1}`. -/
 theorem Clause.maxCoeff_toIneq_le [DecidableEq V] (c : Clause V) : c.toIneq.maxCoeff ≤ 1 := by
@@ -761,8 +761,8 @@ private theorem derivableInSizeAndWeight_holeSum {m n : ℕ} {P : Finset (Fin m)
         simp only [holeSum, bound_add, bound_nsmul, bound_sum, bound_contra, bound_leOne,
           nsmul_eq_mul, Finset.sum_const]; omega⟩
       simp only [holeSum, coeff_add, coeff_nsmul, coeff_sum, coeff_contra, coeff_leOne,
-        Finset.sum_add_distrib, Finset.sum_const, smul_zero, zero_add, Finsupp.add_apply,
-        Finsupp.smul_apply, finsupp_sum_apply, nsmul_eq_mul, sum_single_fst_apply]
+        Finset.sum_add_distrib, Finset.sum_const, smul_zero, zero_add, add_apply,
+        smul_apply, finsupp_sum_apply, nsmul_eq_mul, sum_single_fst_apply]
       simp only [Finsupp.single_apply, Prod.mk.injEq]
       by_cases hj : j = j'
       · subst hj
@@ -770,14 +770,14 @@ private theorem derivableInSizeAndWeight_holeSum {m n : ℕ} {P : Finset (Fin m)
         · subst hka
           have hat : a ∉ t := fun h => ha (ht h)
           simp only [ha, hat, and_true, ↓reduceIte]; omega
-        · by_cases hkP : k ∈ P <;> by_cases hkt : k ∈ t <;> simp [hka, hkP, hkt] <;> omega
-      · simp [hj]
+        · by_cases hkP : k ∈ P <;> by_cases hkt : k ∈ t <;> simp [Ne.symm hka, hkP, hkt] <;> omega
+      · simp [hj, Ne.symm hj]
     let L := P.card • holeSum P j + ∑ i ∈ P, (contra + (leOne (i, j) + leOne (a, j))) +
       leOne (a, j)
     have hcoeff : L.coeff = ((P.card + 1 : ℕ) : ℤ) • (holeSum (cons a P ha) j).coeff :=
       coeff_holeSum_step ha j
     have hfinal_w : L.maxWeight ≤ W := Ineq.maxWeight_le_iff.2 ⟨fun v => by
-      rw [hcoeff, Finsupp.smul_apply, smul_eq_mul, Int.natAbs_mul, Int.natAbs_natCast]
+      rw [hcoeff, smul_apply, smul_eq_mul, Int.natAbs_mul, Int.natAbs_natCast]
       have := Nat.mul_le_mul_left (P.card + 1)
         (((holeSum (cons a P ha) j).natAbs_coeff_le_maxWeight v).trans
           (maxWeight_holeSum (cons a P ha) j))
@@ -787,7 +787,7 @@ private theorem derivableInSizeAndWeight_holeSum {m n : ℕ} {P : Finset (Fin m)
     have hdiv := (((add_sum_weight P hsmul hhole hpart).add
         ((DerivableInSizeAndWeight.leOne _).mono le_rfl (by omega))).mono le_rfl
         (max_le (max_le le_rfl le_rfl) hfinal_w)).div (P.card + 1) (Nat.succ_pos _) fun v => by
-      rw [hcoeff, Finsupp.smul_apply, smul_eq_mul]
+      rw [hcoeff, smul_apply, smul_eq_mul]
       exact dvd_mul_right _ _
     rw [div_holeSum_step ha j] at hdiv
     exact hdiv.mono (by simp only [Finset.card_cons]; nlinarith) (by rw [Finset.card_cons])
@@ -828,7 +828,7 @@ theorem refutableInSizeAndWeight_pigeonhole {m n : ℕ} (h : n < m) :
         ∑ j ∈ t, holeSum (univ : Finset (Fin m)) j).maxWeight ≤ W := fun t _ =>
     Ineq.maxWeight_le_iff.2 ⟨fun ⟨k, j'⟩ => by
       simp only [holeSum, coeff_add, coeff_sum, coeff_contra, zero_add, coeff_nonneg,
-        Finsupp.add_apply, finsupp_sum_apply, hsum_snd, sum_single_fst_apply,
+        add_apply, finsupp_sum_apply, hsum_snd, sum_single_fst_apply,
         Finset.mem_univ, true_and, Finset.sum_ite_eq', ↓reduceIte]
       split_ifs <;> omega, by
       simp only [holeSum, bound_add, bound_sum, bound_contra, bound_nonneg,

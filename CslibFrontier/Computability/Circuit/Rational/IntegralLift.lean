@@ -71,10 +71,10 @@ private lemma rho_root_pow (e k : ℕ) (i j : Fin (degree e)) :
   have hneg : (-1 : R e) ^ ((k + j.val) / degree e) =
       algebraMap ℚ (R e) ((-1 : ℚ) ^ ((k + j.val) / degree e)) := by simp
   rw [rho, Algebra.leftMulMatrix_eq_repr_mul, basis_apply, ← pow_add, root_pow_reduce, hneg,
-    ← Algebra.smul_def, map_smul, Basis.repr_self, Finsupp.smul_apply, Finsupp.single_apply]
+    ← Algebra.smul_def, map_smul, Basis.repr_self, smul_apply, Finsupp.single_apply]
   simp only [smul_eq_mul, mul_ite, mul_one, mul_zero]
   congr 1
-  exact propext Fin.ext_iff
+  exact propext (Fin.ext_iff.trans eq_comm)
 
 private lemma rho_character (e : ℕ) (a : ZMod (dimension e)) (i j : Fin (degree e)) :
     rho e (character e a) i j =

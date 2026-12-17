@@ -1742,7 +1742,7 @@ private theorem gaussianReal_eq_map_affine (μ : ℝ) {v : NNReal} :
     gaussianReal_map_add_const μ]
   simp only [mul_zero, zero_add, mul_one]
   congr 1
-  exact Subtype.ext (Real.sq_sqrt (NNReal.coe_nonneg v))
+  exact NNReal.eq (Real.sq_sqrt (NNReal.coe_nonneg v))
 
 private theorem integral_comp_affine_gaussianReal (μ : ℝ) {v : NNReal} (hv : v ≠ 0) (p : ℝ[X]) :
     ∫ x, (p.comp (C (Real.sqrt (v : ℝ))⁻¹ * (X - C μ))).eval x ∂gaussianReal μ v =

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial
 import CslibFrontier.Foundations.Data.Nat.Log
+import Mathlib.Tactic.FinCases
 
 /-!
 # Surface configurations and realizable pairs for auxiliary pushdown automata

@@ -1138,13 +1138,13 @@ theorem schurPoly_eq_zero_iff (R : Type u) [CommRing R] [Nontrivial R] (n : ℕ)
           apply Subtype.ext
           funext c
           have hwt : ∀ a : Fin n, finSSYTCount T.val a = lam.rowLen a.val := fun a =>
-            congrArg (fun d : Fin n →₀ ℕ => d a) hEq
+            congrArg (fun d : Fin n →₀ ℕ => d a) hEq.symm
           exact Fin.ext ((finSSYT_eq_canonical_of_weight
             ((mem_finSSYTFinset_iff _).mp T.prop) hwt c).trans (hT₀_val c).symm)
         · rfl
       · intro hnot
         exact absurd (Finset.mem_univ T₀) hnot
-    rw [hzero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at hcoeff
+    rw [hzero, AddMonoidAlgebra.coeff_zero, zero_apply] at hcoeff
     exact zero_ne_one hcoeff
   · intro hlt
     rw [schurPoly_eq_sum_finSSYT]

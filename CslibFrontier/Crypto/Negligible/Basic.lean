@@ -92,7 +92,7 @@ theorem Negligible.comp_of_polynomial_bound {ε : ℕ → ℝ≥0} {index bound 
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hlimit
     (Eventually.of_forall (fun _ => zero_le)) ?_
   filter_upwards [hle] with n hn
-  exact mul_le_mul' (pow_le_pow_left' (by exact_mod_cast hn) degree) le_rfl
+  exact mul_le_mul' (pow_le_pow_left (by exact_mod_cast hn) degree) le_rfl
 
 open Filter in
 /-- Dividing the security parameter by a fixed positive natural preserves negligible decay. -/

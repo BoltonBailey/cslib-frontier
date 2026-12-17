@@ -856,9 +856,9 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
       have hcard : ∀ j : Fin n, (∑ i : Fin n, Finsupp.single (f i) 1) j =
           (Finset.univ.filter fun i : Fin n => f i = j).card := by
         intro j
-        rw [Finset.sum_apply', Finset.card_filter]
+        rw [sum_apply, Finset.card_filter]
         refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [Finsupp.single_apply]
+        simp only [Finsupp.single_apply, eq_comm (a := j)]
       simp_rw [hcard]
       rw [← Finset.prod_fiberwise Finset.univ f
         (fun i => (MvPolynomial.X (f i) : MvPolynomial (Fin n) ℝ))]
@@ -878,21 +878,21 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
       have hsurj : Function.Surjective f := by
         intro j
         have hj := h j
-        rw [Finset.sum_apply', Finsupp.coe_equivFunOnFinite_symm] at hj
+        rw [sum_apply, Finsupp.coe_equivFunOnFinite_symm] at hj
         have hcard : (Finset.univ.filter fun i : Fin n => f i = j).card = 1 := by
           rw [Finset.card_filter]
-          simpa only [Finsupp.single_apply] using hj
+          simpa only [Finsupp.single_apply, eq_comm (a := j)] using hj
         obtain ⟨i, hi⟩ := Finset.card_pos.1 (hcard.symm ▸ Nat.zero_lt_one)
         exact ⟨i, (Finset.mem_filter.1 hi).2⟩
       exact Finite.injective_iff_bijective.1 (Finite.surjective_iff_bijective.1 hsurj).1
     · intro h j
-      rw [Finset.sum_apply', Finsupp.coe_equivFunOnFinite_symm]
+      rw [sum_apply, Finsupp.coe_equivFunOnFinite_symm]
       obtain ⟨i₀, hi₀⟩ := h.2 j
       rw [Finset.sum_eq_single i₀]
       · simp [hi₀]
       · intro i _ hne
         have : f i ≠ j := fun hfi => hne (h.1 (hfi.trans hi₀.symm))
-        simp [this]
+        simp [this.symm]
       · intro hnot; exact absurd (Finset.mem_univ i₀) hnot
   rw [← Finset.sum_filter, ← permanent_transpose, permanent]
   refine Finset.sum_nbij'
@@ -901,10 +901,10 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
   · intro _ _; exact Finset.mem_univ _
   · intro σ _
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact (hbij_iff σ).2 σ.bijective
+    exact ((hbij_iff σ).2 σ.bijective).symm
   · intro f hf
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hf
-    have hbf := (hbij_iff f).1 hf
+    have hbf := (hbij_iff f).1 hf.symm
     rw [dite_eq_left hbf]
     rfl
   · intro σ _
@@ -913,7 +913,7 @@ theorem rowLinearProd_coeff_ones {n : ℕ} (A : Matrix (Fin n) (Fin n) ℝ) :
     rfl
   · intro f hf
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hf
-    have hbf := (hbij_iff f).1 hf
+    have hbf := (hbij_iff f).1 hf.symm
     rw [dite_eq_left hbf]
     rfl
 

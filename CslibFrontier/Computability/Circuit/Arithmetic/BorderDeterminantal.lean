@@ -384,12 +384,7 @@ private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
     have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
-      simp only [u', coeff_sum, coeff_monomial]
-      split_ifs with hd
-      · rw [Finset.sum_eq_single_of_mem d hd
-          (fun b _ hbd => ite_eq_right fun h => absurd h hbd)]
-        simp
-      · exact Finset.sum_eq_zero fun b hb => ite_eq_right fun (hbd : b = d) => hd (hbd ▸ hb)
+      simp only [u', coeff_sum, coeff_monomial, Finset.sum_ite_eq]
     rw [hcoeff]
     split_ifs with hd
     · rw [coeff_truncate _ hi, sub_self]
@@ -611,6 +606,7 @@ private theorem coeff_homog_eq_coeff_dehomog {R : Type*} [CommRing R] {m : ℕ}
       refine Finset.sum_congr rfl fun e _ => ?_
       rw [aeval_monomial, algebraMap_eq, aeval_dehomog_monomial, C_mul_monomial, mul_one,
         coeff_monomial]
+      exact if_congr eq_comm rfl rfl
     rw [haeval]
     have huniq : ∀ e ∈ q.support,
         e.comapDomain some (Option.some_injective σ).injOn =
@@ -803,8 +799,8 @@ theorem lmrBoundaryMatrix_pole :
     have := Finsupp.ext_iff.1 h 4
     simp at this
   rw [h01, coeff_C_mul]
-  simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C_mul, coeff_X,
-    ↓reduceIte, hne, mul_zero, add_zero, mul_one, HahnSeries.coeff_single]
+  simp only [AddMonoidAlgebra.coeff_add, add_apply, coeff_C_mul, coeff_X,
+    ↓reduceIte, hne.symm, mul_zero, add_zero, mul_one, HahnSeries.coeff_single]
 
 /-- **Exact LMR boundary determinant identity** [LandsbergManivelRessayre2013]:
 `det B(X) = P_Λ + X² · det S`, so all `X⁻¹` poles cancel identically over every commutative
@@ -860,7 +856,7 @@ theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :
     ⟨lmrBoundaryMatrix K, totalDegree_lmrBoundaryMatrix_le, ?_⟩
   rw [det_lmrBoundaryMatrix]
   intro d i hi
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C_mul, HahnSeries.coeff_add,
+  rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_C_mul, HahnSeries.coeff_add,
     approximates_map_C (lmrBoundaryPoly K) d i hi]
   have h2 : (HahnSeries.single (2 : ℤ) (1 : K) *
       (MvPolynomial.map (HahnSeries.C : K →+* K⸨X⸩) (lmrSymMatrix K).det).coeff d).coeff i = 0 := by
@@ -901,7 +897,7 @@ private theorem coeff_lmrBoundaryPoly_witness :
     fun h => by have := Finsupp.ext_iff.1 h 2; simp [d] at this
   rw [lmrBoundaryPoly, hsq_mul 2 3, hsq_mul 1 6, hsq_mul 0 8,
     h2_mul 1 2 4, h2_mul 0 2 5, h2_mul 0 1 7]
-  simp [d, hne1, hne2, hne3, hne4, hne5]
+  simp [d, hne1.symm, hne2.symm, hne3.symm, hne4.symm, hne5.symm]
 
 /-- Over any nontrivial commutative ring, `lmrBoundaryPoly K` has exact total degree `3`. -/
 theorem totalDegree_lmrBoundaryPoly [Nontrivial K] :
@@ -913,7 +909,7 @@ theorem totalDegree_lmrBoundaryPoly [Nontrivial K] :
   have hsum : d.sum (fun _ e => e) = 3 := by
     have hd_eq : d.support = {2, 3} := by
       ext k
-      simp only [Finsupp.mem_support_iff, d, Finsupp.add_apply, Finsupp.single_apply,
+      simp only [Finsupp.mem_support_iff, d, add_apply, Finsupp.single_apply,
         Finset.mem_insert, Finset.mem_singleton]
       fin_cases k <;> decide
     rw [Finsupp.sum, hd_eq, Finset.sum_pair (by decide)]

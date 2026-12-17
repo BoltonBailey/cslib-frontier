@@ -350,7 +350,7 @@ public theorem isGreatest_pointCount_of_prime (α : Type*) [Fintype α]
       by_contra hne
       rw [hu, hp.pow_dvd_iff_le_factorization (Nat.factorial_ne_zero _), Nat.factorial_succ,
         Nat.factorization_mul (Nat.succ_ne_zero _) (Nat.factorial_ne_zero _),
-        Finsupp.add_apply, Nat.factorization_eq_zero_of_not_dvd hne, zero_add] at hm
+        add_apply, Nat.factorization_eq_zero_of_not_dvd hne, zero_add] at hm
       omega
     obtain ⟨s, hs⟩ := hd
     rw [hu, Nat.succ_eq_add_one, hs] at hle
@@ -461,7 +461,7 @@ public theorem isGreatest_pointCount_pow_sub_pow {h : ℕ} (hh : 0 < h) (e : ℕ
     Nat.dvd_sub (dvd_pow_self _ (by omega : h + e ≠ 0)) (dvd_pow_self _ hh.ne')
   have hv : (B + 1).factorial.factorization 2 = B - e := by
     rw [Nat.factorial_succ, Nat.factorization_mul (Nat.succ_ne_zero _) (Nat.factorial_ne_zero _),
-      Finsupp.add_apply, Nat.factorization_eq_zero_of_not_dvd (by omega : ¬ 2 ∣ B + 1), zero_add]
+      add_apply, Nat.factorization_eq_zero_of_not_dvd (by omega : ¬ 2 ∣ B + 1), zero_add]
     simpa [hsum] using Nat.sub_one_mul_factorization_factorial (n := B) Nat.prime_two
   have hmin : sInf {s : ℕ | 2 ^ (B - e + 1) ∣ s.factorial} = B + 2 := by
     refine (Nat.sInf_upward_closed_eq_succ_iff

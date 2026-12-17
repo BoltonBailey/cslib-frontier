@@ -309,7 +309,7 @@ theorem toRatMvPolynomial_eq_zero_iff_toIntMvPolynomial (inst : IntSparseROABP) 
         simpa [IntSparseROABP.toRatMvPolynomial] using h2
       simpa [Int.coe_castRingHom] using h1.symm.trans h3
     exact Int.cast_injective (by
-      simpa only [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, Int.cast_zero] using hm)
+      simpa only [AddMonoidAlgebra.coeff_zero, zero_apply, Int.cast_zero] using hm)
   · intro h
     simp [IntSparseROABP.toRatMvPolynomial, h]
 

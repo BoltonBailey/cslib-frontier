@@ -390,11 +390,11 @@ theorem bivarHasseDerivY_mul {R : Type*} [CommSemiring R] (k : ℕ)
           refine ⟨hx.2.1, ?_⟩
           have h0 := congrArg (fun f : Fin 2 →₀ ℕ ↦ f 0) hx.1
           have h1 := congrArg (fun f : Fin 2 →₀ ℕ ↦ f 1) hx.1
-          simp only [Finsupp.add_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte,
+          simp only [add_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte,
             add_zero] at h0 h1
           ext s; fin_cases s
           · simpa [bivarIdx] using h0
-          · simp only [Finsupp.add_apply]; dsimp only [bivarIdx]; simp; omega
+          · simp only [add_apply]; dsimp only [bivarIdx]; simp; omega
         · rintro ⟨⟨i, j⟩, ⟨p, q⟩⟩ hy
           simp only [S, mem_sigma, mem_filter, HasAntidiagonal.mem_antidiagonal] at hy ⊢
           refine ⟨?_, hy.1, by simp, by simp⟩
@@ -493,7 +493,7 @@ private theorem bivarDiag_X_one_mul_inv_one_sub {R : Type*} [CommRing R] (ψ : R
       refine Finset.sum_eq_zero fun pq hpq ↦ ?_
       have h0 := congrArg (fun f : Fin 2 →₀ ℕ ↦ f 0) (HasAntidiagonal.mem_antidiagonal.mp hpq)
       have h1 := congrArg (fun f : Fin 2 →₀ ℕ ↦ f 1) (HasAntidiagonal.mem_antidiagonal.mp hpq)
-      simp only [Finsupp.add_apply, bivarIdx_apply_zero, bivarIdx_apply_one] at h0 h1
+      simp only [add_apply, bivarIdx_apply_zero, bivarIdx_apply_one] at h0 h1
       rw [eq_bivarIdx pq.1, eq_bivarIdx pq.2]
       by_cases h2 : pq.2 0 = pq.2 1 + 1
       · rw [ih (pq.1 0) (pq.1 1) (by omega), zero_mul]

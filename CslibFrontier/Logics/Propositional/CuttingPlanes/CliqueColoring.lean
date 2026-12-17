@@ -112,7 +112,7 @@ private theorem CNF.coeff_toIneq_clique (n k : ℕ)
       (∀ l ∈ c, ∀ e b, l ≠ (.inl e, b)) → ∀ e, c.toIneq.coeff (.inl e) = 0 := by
     intro c hc e
     simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
-      Finsupp.finsetSum_apply]
+      sum_apply]
     refine Finset.sum_eq_zero fun ⟨v, b⟩ hl => ?_
     rcases v with e' | w
     · exact absurd rfl (hc _ (List.mem_toFinset.1 hl) e' b)
@@ -127,10 +127,9 @@ private theorem CNF.coeff_toIneq_clique (n k : ℕ)
     rcases hl with rfl | rfl <;> simp
   · refine Or.inr ⟨edgeEquiv n (edge hij), fun e => ?_⟩
     simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
-      Finsupp.finsetSum_apply]
+      sum_apply]
     rw [Finset.sum_eq_single (.inl (edgeEquiv n (edge hij)), true)]
-    · simp only [Literal.toIneq_true, Ineq.coeff_nonneg, Finsupp.single_apply, Sum.inl.injEq,
-        eq_comm]
+    · simp only [Literal.toIneq_true, Ineq.coeff_nonneg, Finsupp.single_apply, Sum.inl.injEq]
     · intro l hl hne
       have hlm := List.mem_toFinset.1 hl
       simp only [CNF.cliqueEdgeClause, List.mem_cons, List.not_mem_nil, or_false] at hlm
@@ -178,7 +177,7 @@ inequality of the clause. -/
 private theorem Clause.coeff_toIneq_ne_zero [DecidableEq V] {c : Clause V} {v : V} {b : Bool}
     (hb : (v, b) ∈ c) (h : (v, !b) ∉ c) : c.toIneq.coeff v ≠ 0 := by
   simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
-    Finsupp.finsetSum_apply]
+    sum_apply]
   rw [Finset.sum_eq_single (v, b)]
   · cases b <;> simp [Literal.toIneq]
   · rintro ⟨w, b'⟩ hl hne

@@ -417,7 +417,7 @@ theorem lyubashevskySigningParams_failure_le (security : ℕ)
       (1 / 2 : ℝ≥0∞) ^ (security + 1) +
         (security + 1) ^ 2 * (8 * (security + 1) ^ 2 + 1) / 2 ^ security := by
   refine (lyubashevskySignBoundedNative_none_le hash (lyubashevskySigningParams security)
-    S (A, 0) msg (security + 1)).trans ((add_le_add (pow_le_pow_left'
+    S (A, 0) msg (security + 1)).trans ((add_le_add (pow_le_pow_left
       (lyubashevskySigningParams_attempt_none_le security hS (A, 0) hash msg) _)
       le_rfl).trans_eq (congrArg (_ + ·) ?_))
   dsimp only [lyubashevskySigningParams]

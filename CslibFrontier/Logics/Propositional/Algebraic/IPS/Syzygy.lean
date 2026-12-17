@@ -241,18 +241,18 @@ theorem linearLift_linearCoeff {m : ℕ} {P : MvPolynomial (V ⊕ Fin m) R} (hP 
     ext u
     cases u with
     | inl v =>
-      simp only [Finsupp.add_apply, Finsupp.mapDomain_apply_of_injective Sum.inl_injective, dx,
+      simp only [add_apply, Finsupp.mapDomain_apply_of_injective Sum.inl_injective, dx,
         Finsupp.comapDomain_apply, Finsupp.single_apply, reduceCtorEq, ↓reduceIte, add_zero]
     | inr j =>
       have hmap0 : dx.mapDomain Sum.inl (Sum.inr j) = 0 := by
         rw [Finsupp.mapDomain_of_notMem_range]
         rintro ⟨v, hv⟩
         cases hv
-      rw [Finsupp.add_apply, hmap0, zero_add, Finsupp.single_apply]
+      rw [add_apply, hmap0, zero_add, Finsupp.single_apply]
       split_ifs with hji
       · cases hji
         exact hi₀
-      · exact hother j (fun h => hji (congrArg Sum.inr h.symm))
+      · exact hother j (fun h => hji (congrArg Sum.inr h))
   have hmon : monomial d (P.coeff d) =
       rename Sum.inl (monomial dx (P.coeff d)) * X (Sum.inr i₀) := by
     rw [rename_monomial, X, MvPolynomial.monomial_mul_monomial, mul_one, ← hd_eq]

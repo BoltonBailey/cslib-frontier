@@ -392,10 +392,8 @@ private noncomputable def subsetMonom {q k : ℕ} (s : Set.powersetCard (Fin q) 
 private theorem subsetMonom_apply {q k : ℕ} (s : Set.powersetCard (Fin q) k) (j : Fin q) :
     subsetMonom s j = if j ∈ s.val then 1 else 0 := by
   classical
-  change (Finsupp.applyAddHom (M := ℕ) j)
-    (∑ a : Fin k, Finsupp.single ((ofFinEmbEquiv.symm s) a) 1) = _
-  rw [map_sum]
-  simp only [Finsupp.applyAddHom_apply]
+  unfold subsetMonom
+  rw [sum_apply]
   let emb := ofFinEmbEquiv.symm s
   by_cases hj : j ∈ s.val
   · have hmem : j ∈ Set.range emb := (mem_range_ofFinEmbEquiv_symm_iff_mem s j).mpr hj
@@ -405,7 +403,7 @@ private theorem subsetMonom_apply {q k : ℕ} (s : Set.powersetCard (Fin q) k) (
       Finset.sum_eq_single a₀ (fun a _ ha => by
         simp only [Finsupp.single_apply, ite_eq_right_iff]
         intro h
-        exact absurd (emb.injective (h.trans ha₀.symm)) ha)
+        exact absurd (emb.injective (h.symm.trans ha₀.symm)) ha)
         (fun h => absurd (Finset.mem_univ a₀) h)]
     simp [emb, ha₀]
   · have hite : (if j ∈ s.val then (1 : ℕ) else 0) = 0 := by simp [hj]
@@ -413,7 +411,7 @@ private theorem subsetMonom_apply {q k : ℕ} (s : Set.powersetCard (Fin q) k) (
     refine Finset.sum_eq_zero fun a _ => ?_
     simp only [Finsupp.single_apply, ite_eq_right_iff]
     intro h
-    exact absurd ((mem_range_ofFinEmbEquiv_symm_iff_mem s j).mp ⟨a, h⟩) hj
+    exact absurd ((mem_range_ofFinEmbEquiv_symm_iff_mem s j).mp ⟨a, h.symm⟩) hj
 
 private theorem subsetMonom_degree {q k : ℕ} (s : Set.powersetCard (Fin q) k) :
     (subsetMonom s).degree = k := by
@@ -643,7 +641,7 @@ private theorem exists_hankel_unit_weights (K : Type u) [Field K] [Fintype K]
       hankelLeadMonom q s =
           ∑ k ∈ Finset.Icc 1 (q - 1),
             (if hk : k ≤ q then subsetMonom (prefixSubset hk) else 0) s :=
-        map_sum (Finsupp.applyAddHom (M := ℕ) s) _ _
+        by rw [hankelLeadMonom, sum_apply]
       _ ≤ ∑ _k ∈ Finset.Icc 1 (q - 1), 1 := Finset.sum_le_sum fun k hk => by
           have hk2 := (Finset.mem_Icc.mp hk).2
           have hk_le : k ≤ q := by omega
@@ -679,7 +677,7 @@ private theorem sum_pow_card_sub_one (K : Type u) [Field K] [Fintype K] :
     _ = (Fintype.card K - 1 : K) := by
         rw [Finset.sum_const, hsub, nsmul_eq_mul, mul_one, Nat.cast_sub (by omega), Nat.cast_one]
     _ = -1 := by
-        rw [FiniteField.cast_card_eq_zero, zero_sub]
+        rw [Nat.cast_card_eq_zero, zero_sub]
 
 private theorem sum_pow_eq_neg_one_iff_eq {K : Type u} [Field K] [Fintype K]
     {i m : ℕ} (hi : i ≤ Fintype.card K - 1) (hm : m < Fintype.card K - 1) :

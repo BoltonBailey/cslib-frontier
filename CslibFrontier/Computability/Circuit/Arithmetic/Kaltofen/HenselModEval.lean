@@ -470,14 +470,14 @@ private theorem bivarHomLiftVars_inSLP {F : Type*} [CommRing F] [IsDomain F] [In
   obtain ⟨L₁, hL₁, hp₁, hl₁, h1⟩ := hL₀.extend_const (1 : F)
   have h1' : (1 : R) ∈ L₁ := by simpa using h1
   have hY_mem : BivarInSLP M (D + D) L₁ (Polynomial.X : Polynomial RT) := fun j _ i _ ↦ by
-    by_cases hj1 : 1 = j <;> by_cases hi0 : i = 0 <;>
+    by_cases hj1 : j = 1 <;> by_cases hi0 : i = 0 <;>
       simp [hj1, hi0, Polynomial.coeff_X, Polynomial.coeff_one, hp₁.subset h0', h1']
   obtain ⟨QY, Ymod, L₂, hL₂, hp₂, hl₂, _, hYmod_mem, hQY_tr, hYmod_tr, hY_div⟩ :=
     barrettDivRem_inSLP (D := D) (K := D) hL₁ hB_deg
       (hB.mono_list (hp₀.trans hp₁)) (hW.mono_list (hp₀.trans hp₁)) hY_mem hW_inv
   have hY_mod : BivarModEq M B (Polynomial.X : Polynomial RT) Ymod :=
     bivarModEq_of_barrettDivRem hB_deg hQY_tr hYmod_tr
-      (fun j hj ↦ by simp [Polynomial.coeff_X, show 1 ≠ j by omega]) hY_div
+      (fun j hj ↦ by simp [Polynomial.coeff_X, show j ≠ 1 by lia]) hY_div
   let varTarget : ℕ → Polynomial RT := fun r ↦
     if hr : r < m then bivarHomLift α β (MvPolynomial.X (⟨r, hr⟩ : Fin m).succ) else 0
   obtain ⟨L₃, Vsucc, hL₃, hp₃, hl₃, hVsucc⟩ := extend_bivar_family (M := M) (D := D)

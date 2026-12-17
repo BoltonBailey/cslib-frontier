@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.DualRail
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.FinCases
 
 /-!
 # Fischer's negation-limited circuit compilation and Hamming-weight band compilation

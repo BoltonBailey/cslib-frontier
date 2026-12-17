@@ -841,7 +841,7 @@ private theorem prime_pow_dvd_choose_iff {p b k t : ℕ} (hp : p.Prime) (hb : 1 
     have hC : t.choose (p ^ m) ≠ 0 := (Nat.choose_pos hmt).ne'
     have hv := congrArg (fun n => n.factorization p) key
     rw [Nat.factorization_mul ht.ne' (Nat.choose_pos (by omega)).ne',
-      Nat.factorization_mul hC hm0.ne', Finsupp.add_apply, Finsupp.add_apply, h0,
+      Nat.factorization_mul hC hm0.ne', add_apply, add_apply, h0,
       Nat.factorization_pow_self hp] at hv
     have hb' := (hp.pow_dvd_iff_le_factorization hC).1 (h _ hm0 ((Nat.pow_le_pow_right hp.pos
       (min_le_right _ _)).trans (Nat.pow_log_le_self p (by omega))))
@@ -866,9 +866,9 @@ private theorem period_dvd_iff {k M t : ℕ} (hM : 0 < M) (hk : 1 ≤ k) :
       if p ∣ M then M.factorization p + Nat.log p k else 0 := by
     intro p hp
     rw [period, Nat.factorization_mul hM.ne' hg,
-      Nat.factorization_gcd (Nat.lcmUpto_ne_zero k) (pow_ne_zero _ hM.ne'), Finsupp.add_apply,
+      Nat.factorization_gcd (Nat.lcmUpto_ne_zero k) (pow_ne_zero _ hM.ne'), add_apply,
       Finsupp.inf_apply, Nat.factorization_lcmUpto k hp, Nat.factorization_pow,
-      Finsupp.smul_apply, smul_eq_mul]
+      smul_apply, smul_eq_mul]
     split_ifs with hpM
     · have h1 : 1 ≤ M.factorization p := (hp.dvd_iff_one_le_factorization hM.ne').1 hpM
       have h2 : Nat.log p k < k := Nat.log_lt_self p (by omega)

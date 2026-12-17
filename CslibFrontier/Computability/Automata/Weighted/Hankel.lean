@@ -110,7 +110,7 @@ theorem cRank_hankel_le [StrongRankCondition F] (r : Rep F Ω Q) :
     refine ⟨r.tail v, funext fun u => ?_⟩
     change (r.lam ᵥ* (u.map r.mu).prod) ⬝ᵥ r.tail v = r.series (u ++ v)
     rw [series, tail_append, dotProduct_mulVec]
-  refine (Submodule.rank_mono h).trans (Cardinal.lift_le_nat_iff.mp ?_)
+  refine (Submodule.rank_mono h).trans (Cardinal.lift_le_natCast_iff.mp ?_)
   exact (lift_rank_range_le φ).trans_eq (by rw [rank_fun', Cardinal.lift_natCast])
 
 /-- **Fliess's lower bound in `ℕ∞`**: the Hankel rank of `r.series` is at most the state count

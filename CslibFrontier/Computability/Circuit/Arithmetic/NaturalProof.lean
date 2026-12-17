@@ -197,7 +197,7 @@ noncomputable def ofCoeffVec (c : MonomialIndex n d → K) : MvPolynomial (Fin n
   rw [Finset.sum_eq_single α]
   · simp
   · intro β _ hβα
-    rw [ite_eq_right fun h => hβα (Subtype.ext h)]
+    rw [ite_eq_right fun h => hβα (Subtype.ext h.symm)]
   · intro hnot
     exact absurd (Finset.mem_univ α) hnot
 
@@ -211,14 +211,14 @@ theorem ofCoeffVec_coeffVec {f : MvPolynomial (Fin n) K} (hf : f.totalDegree ≤
   · rw [Finset.sum_eq_single (⟨β, hβ⟩ : MonomialIndex n d)]
     · simp
     · intro α _ hα
-      rw [ite_eq_right fun h => hα (Subtype.ext h)]
+      rw [ite_eq_right fun h => hα (Subtype.ext h.symm)]
     · intro hnot
       exact absurd (Finset.mem_univ _) hnot
   · have hzero : f.coeff β = 0 :=
       coeff_eq_zero_of_totalDegree_lt (hf.trans_lt (lt_of_not_ge hβ))
     rw [hzero]
     refine Finset.sum_eq_zero fun α _ => ?_
-    rw [ite_eq_right fun (h : α.val = β) => hβ (h ▸ α.property)]
+    rw [ite_eq_right fun (h : β = α.val) => hβ (h.symm ▸ α.property)]
 
 /-- Every polynomial constructed via `ofCoeffVec` has total degree at most `d`. -/
 theorem totalDegree_ofCoeffVec_le (c : MonomialIndex n d → K) :
@@ -433,7 +433,7 @@ theorem not_hasVPSuccinctHittingSets_of_finite {K : Type u} [Field K] [Finite K]
         MvPolynomial.monomial (Finsupp.single α₀ q) 1 := by
       rw [MvPolynomial.X_pow_eq_monomial]
     simp only [D₀, AddMonoidAlgebra.coeff_sub_apply, hpow, MvPolynomial.coeff_monomial, ↓reduceIte,
-      MvPolynomial.coeff_X, hne, sub_zero] at hcoeff
+      MvPolynomial.coeff_X, hne.symm, sub_zero] at hcoeff
     exact one_ne_zero hcoeff
   have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by total_degree
   have hD₀_cw : ComputedWithin D₀ (2 * q + 5) := by
@@ -489,8 +489,8 @@ private theorem coeff_toLaurent_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]
       if 0 ≤ i then q.coeff i else 0 := by
   induction q using LaurentPolynomial.induction_on' with
   | add a b ha hb =>
-    rw [map_add, map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, ha, hb,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, map_add, AddMonoidAlgebra.coeff_add, add_apply, ha, hb,
+      AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
   | C_mul_T m r =>
     classical
@@ -502,7 +502,7 @@ private theorem coeff_toLaurent_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]
       by_cases hi : 0 ≤ i
       · rw [ite_eq_left hi]
       · rw [ite_eq_right hi, ite_eq_right (by omega)]
-    · rw [ite_eq_right hm, map_zero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
+    · rw [ite_eq_right hm, map_zero, AddMonoidAlgebra.coeff_zero, zero_apply,
         ← LaurentPolynomial.single_eq_C_mul_T, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
       by_cases hi : 0 ≤ i
       · rw [ite_eq_left hi, ite_eq_right (by omega)]
@@ -525,7 +525,7 @@ private theorem eval_zero_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) :
   rw [← Polynomial.coeff_zero_eq_eval_zero]
   induction q using LaurentPolynomial.induction_on' with
   | add a b ha hb =>
-    rw [map_add, Polynomial.coeff_add, ha, hb, AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, Polynomial.coeff_add, ha, hb, AddMonoidAlgebra.coeff_add, add_apply]
   | C_mul_T m r =>
     classical
     rw [LaurentPolynomial.trunc_C_mul_T, ← LaurentPolynomial.single_eq_C_mul_T,
@@ -536,7 +536,7 @@ private theorem eval_zero_trunc {K : Type u} [CommRing K] (q : K[T;T⁻¹]) :
       · subst h0
         simp
       · have hne : m.toNat ≠ 0 := by omega
-        simp [h0, hne]
+        simp [Ne.symm h0, hne]
     · rw [ite_eq_right hm, Polynomial.coeff_zero, ite_eq_right (by omega)]
 
 /-- Evaluating a univariate polynomial obtained via `MvPolynomial.aeval p D` at `t` evaluates `D`
@@ -688,7 +688,7 @@ private theorem computedWithin_monomial {K : Type u} [CommSemiring K] {σ : Type
         ext j
         by_cases hj : j = i
         · subst hj
-          simp only [β', Finsupp.add_apply, Finsupp.single_eq_same, Finsupp.tsub_apply]
+          simp only [β', add_apply, Finsupp.single_eq_same, Finsupp.tsub_apply]
           omega
         · simp [β', Ne.symm hj]
       have hsum : β'.sum (fun _ e => e) = k := by
@@ -821,13 +821,13 @@ theorem not_vanishes_on_sparse_of_totalDegree_lt_card
     rw [hDS_eq, coeff_sum, Finset.sum_eq_single m]
     · simp
     · intro k _ hkm
-      rw [coeff_monomial, ite_eq_right hkm]
+      rw [coeff_monomial, ite_eq_right (Ne.symm hkm)]
     · intro hnot
       exact absurd (Finset.mem_filter.2 ⟨hm, Finset.Subset.rfl⟩) hnot
   have hDS0 : DS ≠ 0 := fun h => by
     have h0 : DS.coeff m = (0 : MvPolynomial (MonomialIndex n d) K).coeff m :=
       congrArg (fun p => p.coeff m) h
-    rw [hDS_coeff_m, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply] at h0
+    rw [hDS_coeff_m, AddMonoidAlgebra.coeff_zero, zero_apply] at h0
     exact mem_support_iff.1 hm h0
   have hDS_deg : DS.totalDegree ≤ D.totalDegree := by total_degree
   obtain ⟨x, -, hx⟩ :=

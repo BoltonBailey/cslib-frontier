@@ -427,7 +427,7 @@ theorem isFormallyReal_iff_isSemireal (K : Type u) [Field K] :
               calc (1 : K) = (a * a⁻¹) * (a * a⁻¹) := by rw [mul_inv_cancel₀ ha0, mul_one]
                 _ = a * a * (a⁻¹ * a⁻¹) := by ring
         _ = 0 := by rw [ha, zero_mul]
-    exact IsSemireal.one_add_ne_zero (hs.mul (IsSumSq.mul_self a⁻¹)) hmul
+    exact IsSumSq.one_add_ne_zero (hs.mul (IsSumSq.mul_self a⁻¹)) hmul
 
 private theorem isOrdering_of_isPreordering_of_isSpanning {K : Type u} [Field K]
     {P : Subsemiring K} (hP : P.IsPreordering) (hS : P.IsSpanning) : P.IsOrdering := by

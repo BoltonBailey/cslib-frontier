@@ -1331,23 +1331,8 @@ private theorem coeff_sep_quad (w c₀ c₁ c₂ : R) :
     simp only [map_mul, map_pow, map_ofNat]
     ring
   rw [hexp]
-  simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C_mul, coeff_C, coeff_monomial]
-  refine ⟨?_, ?_, ?_⟩
-  · simp [fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM11 1),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM11 1),
-      fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ sepM11 1),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM11 1),
-      fin2_finsupp_ne 1 (by simp : sepM01 1 ≠ sepM11 1)]
-  · simp [fin2_finsupp_ne 0 (by simp : (0 : Fin 2 →₀ ℕ) 0 ≠ sepM01 0),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM01 1),
-      fin2_finsupp_ne 0 (by simp : sepM1 0 ≠ sepM01 0),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM01 1),
-      fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ sepM01 1)]
-  · simp [fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM1 1),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM1 1),
-      fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM1 1),
-      fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ sepM1 0),
-      fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ sepM1 1)]
+  simp only [AddMonoidAlgebra.coeff_add, add_apply, coeff_C_mul, coeff_C, coeff_monomial]
+  simp [Finsupp.ext_iff, Fin.forall_fin_two, sepM11, sepM01, sepM1]
 
 private structure SepSummandProps (p : MvPolynomial (Fin 2) R) : Prop where
   c11_nn : 0 ≤ p.coeff sepM11
@@ -1361,12 +1346,12 @@ private theorem eq_C_add_sum_C_mul_X_of_totalDegree_le_one {σ R : Type*} [Finty
     p = C (p.coeff 0) + ∑ i : σ, C (p.coeff (Finsupp.single i 1)) * X i := by
   classical
   ext m
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_C, coeff_sum]
+  rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_C, coeff_sum]
   simp only [coeff_C_mul, coeff_X, mul_ite, mul_one, mul_zero]
   by_cases hm0 : m = 0
   · subst hm0
-    simp
-  · rw [ite_eq_right (Ne.symm hm0), zero_add]
+    simp [(Finsupp.single_ne_zero.2 one_ne_zero).symm]
+  · rw [ite_eq_right hm0, zero_add]
     by_cases hsum : m.sum (fun _ e => e) ≤ 1
     · obtain ⟨i, hi⟩ := Finsupp.support_nonempty_iff.2 hm0
       have hmi : m i = 1 := by
@@ -1396,12 +1381,12 @@ private theorem eq_C_add_sum_C_mul_X_of_totalDegree_le_one {σ R : Type*} [Finty
       rw [Finset.sum_eq_single i]
       · simp
       · intro j _ hji
-        exact ite_eq_right fun h => hji (Finsupp.single_left_injective one_ne_zero h)
+        exact ite_eq_right fun h => hji (Finsupp.single_left_injective one_ne_zero h.symm)
       · intro h; exact absurd (Finset.mem_univ i) h
     · rw [coeff_eq_zero_of_totalDegree_lt (hp.trans_lt (Nat.lt_of_not_le hsum))]
       symm
       refine Finset.sum_eq_zero fun i _ => ite_eq_right fun h => hsum ?_
-      rw [← h, Finsupp.sum_single_index (by simp)]
+      rw [h, Finsupp.sum_single_index (by simp)]
 
 private theorem sepSummandProps_empty [IsStrictOrderedRing R]
     {t : SOS.Psatz.Summand (Fin 2) R} (hw : 0 ≤ t.weight) (hdeg : t.degree ≤ 2)
@@ -1443,44 +1428,44 @@ private theorem sepSummandProps_singleton [IsStrictOrderedRing R]
   · refine ⟨?_, fun _ => ?_, fun _ => ?_, fun _ _ _ => by simp [sepF₁]⟩ <;>
       (dsimp only [sepF₁]; rw [mul_add, h0sq, hX0])
     · simp [coeff_C_mul, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM11 1),
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM11 1)]
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1),
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ (Finsupp.single (0 : Fin 2) 1) 1)]
     · simp [coeff_C_mul, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM01 1),
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM01 1)]
+        fin2_finsupp_ne 1 (by simp : sepM01 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1),
+        fin2_finsupp_ne 1 (by simp : sepM01 1 ≠ (Finsupp.single (0 : Fin 2) 1) 1)]
     · simp [coeff_C_mul, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM1 1),
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 1) 1 ≠ sepM1 1)]
+        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1),
+        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (Finsupp.single (0 : Fin 2) 1) 1)]
   · refine ⟨?_, fun _ => ?_, fun _ => ?_, fun _ _ _ => by simp [sepF₂]⟩ <;>
       simp [sepF₂, h0sq, coeff_C_mul, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM11 1),
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM01 1),
-        fin2_finsupp_ne 1 (by simp : (Finsupp.single (0 : Fin 2) 2) 1 ≠ sepM1 1)]
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1),
+        fin2_finsupp_ne 1 (by simp : sepM01 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1),
+        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (Finsupp.single (0 : Fin 2) 2) 1)]
   · refine ⟨?_, fun _ => ?_, fun _ => ?_, fun _ _ h1z => ?_⟩
     · simp [sepF₃, hX1, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ sepM11 1),
-        fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM11 1)]
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ sepM1 1),
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ (0 : Fin 2 →₀ ℕ) 1)]
     · simp [sepF₃, hX1, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 0 (by simp : sepM1 0 ≠ sepM01 0),
-        fin2_finsupp_ne 0 (by simp : (0 : Fin 2 →₀ ℕ) 0 ≠ sepM01 0)]
+        fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ sepM1 0),
+        fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ (0 : Fin 2 →₀ ℕ) 0)]
     · simpa [sepF₃, hX1, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM1 1)] using hc
+        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (0 : Fin 2 →₀ ℕ) 1)] using hc
     · have hcz : c = 0 := by
         simpa [sepF₃, hX1, coeff_C_mul, coeff_one, coeff_monomial,
-          fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM1 1)] using h1z
+          fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (0 : Fin 2 →₀ ℕ) 1)] using h1z
       simp [sepF₃, hcz]
   · refine ⟨?_, fun _ => ?_, fun _ => ?_, fun _ h01z _ => ?_⟩
     · simp [sepF₄, h01, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 1 (by simp : sepM01 1 ≠ sepM11 1),
-        fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM11 1)]
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ sepM01 1),
+        fin2_finsupp_ne 1 (by simp : sepM11 1 ≠ (0 : Fin 2 →₀ ℕ) 1)]
     · simpa [sepF₄, h01, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 0 (by simp : (0 : Fin 2 →₀ ℕ) 0 ≠ sepM01 0)] using hc
+        fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ (0 : Fin 2 →₀ ℕ) 0)] using hc
     · simp [sepF₄, h01, coeff_C_mul, coeff_one, coeff_monomial,
-        fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ sepM1 0),
-        fin2_finsupp_ne 1 (by simp : (0 : Fin 2 →₀ ℕ) 1 ≠ sepM1 1)]
+        fin2_finsupp_ne 0 (by simp : sepM1 0 ≠ sepM01 0),
+        fin2_finsupp_ne 1 (by simp : sepM1 1 ≠ (0 : Fin 2 →₀ ℕ) 1)]
     · have hcz : c = 0 := by
         simpa [sepF₄, h01, coeff_C_mul, coeff_one, coeff_monomial,
-          fin2_finsupp_ne 0 (by simp : (0 : Fin 2 →₀ ℕ) 0 ≠ sepM01 0)] using h01z
+          fin2_finsupp_ne 0 (by simp : sepM01 0 ≠ (0 : Fin 2 →₀ ℕ) 0)] using h01z
       simp [sepF₄, hcz]
 
 omit [LinearOrder R] in
@@ -1491,8 +1476,8 @@ private theorem list_sum_coeff_neg_one {ls : List (MvPolynomial (Fin 2) R)} (hsu
     induction xs with
     | nil => simp
     | cons p ps ih => simp [ih]
-  rw [hlist, hsum, AddMonoidAlgebra.coeff_neg, Finsupp.neg_apply, coeff_one,
-    ite_eq_right (fun h => hm h.symm), neg_zero]
+  rw [hlist, hsum, AddMonoidAlgebra.coeff_neg, neg_apply, coeff_one,
+    ite_eq_right hm, neg_zero]
 
 private theorem sepI_all_coeff_zero_of_nonneg [IsStrictOrderedRing R]
     {rs : List (SOS.Psatz.Summand (Fin 2) R)}
@@ -1630,7 +1615,7 @@ private theorem choose_support_eq_of_eq_single {m : V →₀ ℕ} {a : V}
   have hval := congrArg (fun f => f (Classical.choose (Finsupp.support_nonempty_iff.2 hm))) heq
   rw [hval] at hspec
   by_contra hne
-  rw [Finsupp.single_apply, ite_eq_right (fun h => hne h.symm)] at hspec
+  rw [Finsupp.single_apply, ite_eq_right hne] at hspec
   exact hspec rfl
 
 private theorem monoVal_single_one (y : V → R) (Y : V → V → R) (a : V) :
@@ -1695,7 +1680,7 @@ private noncomputable def evalDegTwo (y : V → R) (Y : V → V → R) :
         rw [Finsupp.notMem_support_iff.1 hm, zero_mul]
     rw [hpq, hp, hq, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun m _ => by
-      rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, add_mul]
+      rw [AddMonoidAlgebra.coeff_add, add_apply, add_mul]
   map_smul' r p := by
     classical
     have hsp : (r • p).support ⊆ p.support := Finsupp.support_smul

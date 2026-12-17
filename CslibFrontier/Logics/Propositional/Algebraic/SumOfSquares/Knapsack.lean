@@ -313,10 +313,10 @@ private lemma knapsackLinearMap_monomial_mul_subsetSumPoly_one [LinearOrder F]
     rw [X, monomial_mul_monomial, mul_one, knapsackLinearMap_monomial]
     have hs : (m + Finsupp.single i 1).support = insert i m.support := by
       ext j
-      simp only [Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply, mem_insert]
+      simp only [Finsupp.mem_support_iff, add_apply, Finsupp.single_apply, mem_insert]
       by_cases hji : j = i
       · subst hji; simp
-      · simp [hji, Ne.symm hji]
+      · simp [hji]
     rw [hs]
   simp_rw [hX]
   rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (· ∈ m.support)]
@@ -411,7 +411,7 @@ private lemma knapsackLinearMap_mul_eq_bilin [Fintype ι] [DecidableEq ι] (r : 
     knapsackLinearMap r (p * q) = knapsackBilin r (mlCoeff p) (mlCoeff q) := by
   have hsupp (m₁ m₂ : ι →₀ ℕ) : (m₁ + m₂).support = m₁.support ∪ m₂.support := by
     ext i
-    simp only [Finsupp.mem_support_iff, Finsupp.add_apply, mem_union]
+    simp only [Finsupp.mem_support_iff, add_apply, mem_union]
     omega
   calc
     knapsackLinearMap r (p * q)

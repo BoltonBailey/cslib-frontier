@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinea
 public import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Nullstellensatz
 
@@ -237,9 +236,7 @@ private theorem Formula.arithPoly_vars_subset_varSupport {F : Type*} [CommSemiri
     (Φ : Formula (arithSignature F) n) :
     Φ.arithPoly.vars ⊆ Φ.varSupport := by
   induction Φ with
-  | input i =>
-    intro j hj
-    exact Finset.mem_singleton.mpr (Finset.mem_singleton.mp (MvPolynomial.vars_X_subset i hj))
+  | input i => exact MvPolynomial.vars_X_subset
   | gate op args ih =>
     cases op with
     | const c =>
@@ -929,7 +926,7 @@ private theorem exists_pderiv_ne_zero_of_not_const {F : Type*} [CommSemiring F]
       rw [MvPolynomial.coeff_pderiv]
       have heq : m - Finsupp.single j 1 + Finsupp.single j 1 = m := by
         ext k
-        simp only [Finsupp.coe_add, Finsupp.tsub_apply, Pi.add_apply, Finsupp.single_apply]
+        simp only [FunLike.coe_add, Finsupp.tsub_apply, Pi.add_apply, Finsupp.single_apply]
         split_ifs with hk
         · subst hk; omega
         · omega
@@ -939,7 +936,7 @@ private theorem exists_pderiv_ne_zero_of_not_const {F : Type*} [CommSemiring F]
       rw [heq, hval]
       simp
     have h0 := congrArg (fun q => q.coeff (m - Finsupp.single j 1)) (hall j)
-    rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, hc, mul_one] at h0
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply, hc, mul_one] at h0
     exact MvPolynomial.mem_support_iff.mp hm h0
   exact hnc (p.coeff 0) (MvPolynomial.vars_eq_empty_iff_eq_C.mp hvars)
 
@@ -1202,8 +1199,8 @@ private theorem coeff_bind₁_update_zero {F : Type*} [CommSemiring F] {n : ℕ}
   classical
   induction p using MvPolynomial.induction_on' with
   | add p₁ p₂ hp₁ hp₂ =>
-    rw [map_add, AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hp₁, hp₂,
-      AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [map_add, AddMonoidAlgebra.coeff_add, add_apply, hp₁, hp₂,
+      AddMonoidAlgebra.coeff_add, add_apply]
     split_ifs <;> simp
   | monomial d a =>
     rw [MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq]
@@ -1229,7 +1226,7 @@ private theorem coeff_bind₁_update_zero {F : Type*} [CommSemiring F] {n : ℕ}
         rw [Finsupp.prod]
         refine Finset.prod_eq_zero hjmem ?_
         rw [Function.update_self, zero_pow hdj]
-      rw [hprod0, mul_zero, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply,
+      rw [hprod0, mul_zero, AddMonoidAlgebra.coeff_zero, zero_apply,
         MvPolynomial.coeff_monomial]
       split_ifs with hm0 hdm
       · exfalso; subst hdm; exact hdj hm0
@@ -1253,7 +1250,7 @@ private theorem eq_bind₁_update_zero_add_X_mul_pderiv {F : Type*} [CommSemirin
     rw [MvPolynomial.coeff_pderiv]
     have hnot : m + Finsupp.single j 1 ∉ p.support := by
       apply MvPolynomial.notMem_support_of_degreeOf_lt j
-      simp only [Finsupp.coe_add, Pi.add_apply, Finsupp.single_eq_same]
+      simp only [FunLike.coe_add, Pi.add_apply, Finsupp.single_eq_same]
       omega
     rw [MvPolynomial.notMem_support_iff.mp hnot, zero_mul]
   have hj2 : j ∉ (pderiv j p).vars := by
@@ -1262,7 +1259,7 @@ private theorem eq_bind₁_update_zero_add_X_mul_pderiv {F : Type*} [CommSemirin
     exact MvPolynomial.mem_support_iff.mp hms (hpd_zero m (Finsupp.mem_support_iff.mp hmj))
   refine ⟨?_, hj1, hj2⟩
   ext m
-  rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_bind₁_update_zero,
+  rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_bind₁_update_zero,
     mul_comm (X j), MvPolynomial.coeff_mul_X']
   by_cases hm0 : m j = 0
   · rw [ite_eq_left hm0, ite_eq_right (fun h => Finsupp.mem_support_iff.mp h hm0), add_zero]
@@ -1272,7 +1269,7 @@ private theorem eq_bind₁_update_zero_add_X_mul_pderiv {F : Type*} [CommSemirin
       rw [ite_eq_left hjmem, MvPolynomial.coeff_pderiv]
       have hsub : m - Finsupp.single j 1 + Finsupp.single j 1 = m := by
         ext k
-        simp only [Finsupp.coe_add, Finsupp.tsub_apply, Pi.add_apply, Finsupp.single_apply]
+        simp only [FunLike.coe_add, Finsupp.tsub_apply, Pi.add_apply, Finsupp.single_apply]
         split_ifs with hk
         · subst hk; omega
         · omega
@@ -1775,9 +1772,7 @@ private theorem degreeOf_aeval_X_of_ne {F τ : Type*} [CommSemiring F]
       rcases Finset.mem_union.mp (MvPolynomial.vars_mul _ _ hm) with ha | hb
       · rw [MvPolynomial.vars_C] at ha; simp at ha
       · have hsub := MvPolynomial.vars_pow _ _ hb
-        have hsub' := MvPolynomial.vars_X_subset v hsub
-        rw [Finset.mem_singleton] at hsub'
-        exact hvw hsub'.symm
+        exact hvw (Finset.mem_singleton.mp (MvPolynomial.vars_X_subset hsub)).symm
   by_contra hne0
   exact hnot (MvPolynomial.mem_vars_iff_degreeOf_ne_zero.mpr hne0)
 
@@ -2060,7 +2055,7 @@ private theorem mOne_ne_mTwo {i j k : Fin 3} (hjk : j ≠ k) : mOne i ≠ mTwo j
   intro heq
   have h1 := congrFun (congrArg DFunLike.coe heq) j
   have h2 := congrFun (congrArg DFunLike.coe heq) k
-  simp only [mOne, mTwo, Finsupp.coe_add, Pi.add_apply, Finsupp.single_apply] at h1 h2
+  simp only [mOne, mTwo, FunLike.coe_add, Pi.add_apply, Finsupp.single_apply] at h1 h2
   split_ifs at h1 h2 <;> omega
 
 private theorem mOne_ne_mThree (i : Fin 3) : mOne i ≠ mThree := by
@@ -2148,7 +2143,7 @@ private theorem coeff_mul_eq_of_vars_subset {F : Type*} [CommSemiring F] {n : �
             have hbk : b k = 0 := by
               by_contra hn; exact hk2 (hb (Finsupp.mem_support_iff.mpr hn))
             have hk_eq := congrFun (congrArg DFunLike.coe huv) k
-            simp only [Finsupp.coe_add, Pi.add_apply] at hk_eq
+            simp only [FunLike.coe_add, Pi.add_apply] at hk_eq
             omega
           · have huk : u k = 0 := by
               by_contra hn; exact hk1 (hus (Finsupp.mem_support_iff.mpr hn))
@@ -2159,7 +2154,7 @@ private theorem coeff_mul_eq_of_vars_subset {F : Type*} [CommSemiring F] {n : �
         have hvb : v = b := by
           ext k
           have hk_eq := congrFun (congrArg DFunLike.coe huv) k
-          simp only [Finsupp.coe_add, Pi.add_apply] at hk_eq
+          simp only [FunLike.coe_add, Pi.add_apply] at hk_eq
           omega
         subst hvb
         exact hne rfl
@@ -2270,7 +2265,7 @@ private theorem coeff_mOne_ne_zero_of_vars_subset_pair {F : Type*} [CommRing F] 
     exfalso
     rw [Formula.arithPoly_input, MvPolynomial.X, MvPolynomial.coeff_monomial] at hne
     split_ifs at hne with heq
-    · exact mOne_ne_mTwo hij heq
+    · exact mOne_ne_mTwo hij heq.symm
     · exact hne rfl
   | gate op args ih =>
     cases op with
@@ -2279,7 +2274,7 @@ private theorem coeff_mOne_ne_zero_of_vars_subset_pair {F : Type*} [CommRing F] 
       exfalso
       rw [Formula.arithPoly_const, MvPolynomial.C_apply, MvPolynomial.coeff_monomial] at hne
       split_ifs at hne with heq
-      · exact mTwo_ne_zero i j heq.symm
+      · exact mTwo_ne_zero i j heq
       · exact hne rfl
     | add =>
       intro i j hij hsub hne
@@ -2295,7 +2290,7 @@ private theorem coeff_mOne_ne_zero_of_vars_subset_pair {F : Type*} [CommRing F] 
             Ψ₁.arithPoly.coeff (mOne i) ≠ 0 ∧ Ψ₁.arithPoly.coeff (mOne j) ≠ 0) :
           (Ψ₀.arithPoly + Ψ₁.arithPoly).coeff (mOne i) ≠ 0 ∧
             (Ψ₀.arithPoly + Ψ₁.arithPoly).coeff (mOne j) ≠ 0 := by
-        simp only [AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+        simp only [AddMonoidAlgebra.coeff_add, add_apply,
           coeff_eq_zero_of_varSupport_eq_empty hem (mTwo_ne_zero i j),
           coeff_eq_zero_of_varSupport_eq_empty hem (mOne_ne_zero i),
           coeff_eq_zero_of_varSupport_eq_empty hem (mOne_ne_zero j), zero_add] at hsum ⊢
@@ -2312,7 +2307,7 @@ private theorem coeff_mOne_ne_zero_of_vars_subset_pair {F : Type*} [CommRing F] 
             have hne0 := Finset.ne_empty_iff_nonempty.mp h0
             have hne1 := Finset.ne_empty_iff_nonempty.mp h1
             finset_card
-          rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+          rw [AddMonoidAlgebra.coeff_add, add_apply,
             coeff_mTwo_eq_zero_of_card_varSupport_eq_one hij hc01.1,
             coeff_mTwo_eq_zero_of_card_varSupport_eq_one hij hc01.2, add_zero] at hne
           exact hne rfl
@@ -2391,7 +2386,7 @@ private theorem fin3Dichotomy_add_empty {F : Type*} [CommRing F]
     Fin3Dichotomy (Ψ₀.arithPoly + Ψ₁.arithPoly) := by
   have hadd {m : Fin 3 →₀ ℕ} (hm : m ≠ 0) :
       (Ψ₀.arithPoly + Ψ₁.arithPoly).coeff m = Ψ₁.arithPoly.coeff m := by
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply,
+    rw [AddMonoidAlgebra.coeff_add, add_apply,
       coeff_eq_zero_of_varSupport_eq_empty hem hm, zero_add]
   have hgood {x : Fin 3} (hx : GoodAt Ψ₁.arithPoly x) : GoodAt (Ψ₀.arithPoly + Ψ₁.arithPoly) x := by
     refine ⟨by rw [hadd (mOne_ne_zero x)]; exact hx.1, fun y z hyx hzx hyz => ?_⟩
@@ -2433,7 +2428,7 @@ private theorem fin3Dichotomy_add_nonempty {F : Type*} [CommRing F]
     have hne0 := Finset.ne_empty_iff_nonempty.mp h0
     finset_card
   have hm3 : (Φ₀.arithPoly + Φ₁.arithPoly).coeff mThree = 0 := by
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, hmiss hlt0, hmiss hlt1, add_zero]
+    rw [AddMonoidAlgebra.coeff_add, add_apply, hmiss hlt0, hmiss hlt1, add_zero]
   refine ⟨hm3, ?_⟩
   have hone : Φ₀.varSupport.card = 1 ∨ Φ₁.varSupport.card = 1 := by
     have hne0 := Finset.ne_empty_iff_nonempty.mp h0
@@ -2451,7 +2446,7 @@ private theorem fin3Dichotomy_add_nonempty {F : Type*} [CommRing F]
       · exact ⟨0, by decide⟩
       · exact ⟨0, by decide⟩
     refine fin3_or_mTwo_eq_zero_of_eq_zero huk.symm ?_
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply]
+    rw [AddMonoidAlgebra.coeff_add, add_apply]
     have z0 : Ψ₀.arithPoly.coeff (mTwo k u) = 0 :=
       coeff_eq_zero_of_mem_support_notMem_vars
         (fun hm => Finset.disjoint_right.mp hd (by rw [hk]; exact Finset.mem_singleton_self _)
@@ -2567,7 +2562,7 @@ private theorem fin3Dichotomy_mul_two_one {F : Type*} [CommRing F] [IsDomain F]
       Ψ₁.arithPoly.coeff (mTwo i j) * Ψ₂.arithPoly.coeff (mOne k) := by
     have hm3_split : mThree = mTwo i j + mOne k := by
       ext t
-      rw [mThree_apply t, Finsupp.add_apply]
+      rw [mThree_apply t, add_apply]
       rcases fin3_mem_triple_of_pairwise_ne i j k hij hik hjk t with rfl | rfl | rfl <;>
         simp [mTwo, mOne, hij, hij.symm, hik, hik.symm, hjk, hjk.symm]
     rw [hm3_split]
@@ -2627,17 +2622,17 @@ private theorem zeroJustified_fin3_dichotomy {F : Type*} [CommRing F] [IsDomain 
     rw [Formula.arithPoly_input, MvPolynomial.X]
     refine ⟨?_, Or.inl ?_⟩
     · rw [MvPolynomial.coeff_monomial,
-        ite_eq_right (show Finsupp.single k 1 ≠ mThree from mOne_ne_mThree k)]
+        ite_eq_right (show Finsupp.single k 1 ≠ mThree from mOne_ne_mThree k).symm]
     · rw [MvPolynomial.coeff_monomial,
-        ite_eq_right (show Finsupp.single k 1 ≠ mTwo 0 1 from mOne_ne_mTwo (by decide))]
+        ite_eq_right (show Finsupp.single k 1 ≠ mTwo 0 1 from mOne_ne_mTwo (by decide)).symm]
   | gate op args ih =>
     cases op with
     | const a =>
       left
       rw [Formula.arithPoly_const, MvPolynomial.C_apply]
       refine ⟨?_, Or.inl ?_⟩
-      · rw [MvPolynomial.coeff_monomial, ite_eq_right mThree_ne_zero.symm]
-      · rw [MvPolynomial.coeff_monomial, ite_eq_right (mTwo_ne_zero 0 1).symm]
+      · rw [MvPolynomial.coeff_monomial, ite_eq_right mThree_ne_zero]
+      · rw [MvPolynomial.coeff_monomial, ite_eq_right (mTwo_ne_zero 0 1)]
     | add =>
       rw [Formula.gate_add_eq_gate₂, Formula.isReadOnce_add_iff] at hRO
       rcases hRO with ⟨hdisj, hRO0, hRO1⟩
@@ -2709,20 +2704,20 @@ theorem monomial_three_not_sum_two_zeroJustified {F : Type*} [CommRing F] [IsDom
   intro heq
   have hm3_sum : Φ₁.arithPoly.coeff mThree + Φ₂.arithPoly.coeff mThree = 1 := by
     have h := congrArg (fun p : MvPolynomial (Fin 3) F => p.coeff mThree) heq
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_X_mul_X_mul_X,
+    rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_X_mul_X_mul_X,
       MvPolynomial.coeff_monomial, ite_eq_left rfl] at h
     exact h
   have hm2_sum (u v : Fin 3) (_huv : u ≠ v) :
       Φ₁.arithPoly.coeff (mTwo u v) + Φ₂.arithPoly.coeff (mTwo u v) = 0 := by
     have h := congrArg (fun p : MvPolynomial (Fin 3) F => p.coeff (mTwo u v)) heq
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_X_mul_X_mul_X,
-      MvPolynomial.coeff_monomial, ite_eq_right (mTwo_ne_mThree u v).symm] at h
+    rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_X_mul_X_mul_X,
+      MvPolynomial.coeff_monomial, ite_eq_right (mTwo_ne_mThree u v)] at h
     exact h
   have hm1_sum (x : Fin 3) :
       Φ₁.arithPoly.coeff (mOne x) + Φ₂.arithPoly.coeff (mOne x) = 0 := by
     have h := congrArg (fun p : MvPolynomial (Fin 3) F => p.coeff (mOne x)) heq
-    rw [AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_X_mul_X_mul_X,
-      MvPolynomial.coeff_monomial, ite_eq_right (mOne_ne_mThree x).symm] at h
+    rw [AddMonoidAlgebra.coeff_add, add_apply, coeff_X_mul_X_mul_X,
+      MvPolynomial.coeff_monomial, ite_eq_right (mOne_ne_mThree x)] at h
     exact h
   have hcontra {P Q : MvPolynomial (Fin 3) F}
       (hm2 : P.coeff (mTwo 0 1) = 0 ∨ P.coeff (mTwo 0 2) = 0 ∨ P.coeff (mTwo 1 2) = 0)

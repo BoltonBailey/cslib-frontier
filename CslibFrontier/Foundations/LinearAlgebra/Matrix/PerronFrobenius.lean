@@ -433,7 +433,7 @@ private theorem poly_eval_nonneg_of_forall_gt {R : Type u} [Field R] [LinearOrde
   have htpos : 0 < t := lt_min zero_lt_one (div_pos (by linarith) (by linarith))
   have htB : t * B ≤ (-q.eval 0) / 2 := by
     have hmul := mul_le_mul_of_nonneg_right (min_le_right 1 ((-q.eval 0) / (2 * (B + 1)))) hBnn
-    have h1 : B / (B + 1) ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
+    have h1 : B / (B + 1) ≤ 1 := (div_le_one₀ (by linarith)).mpr (by linarith)
     have h2 : (-q.eval 0) / (2 * (B + 1)) * B = ((-q.eval 0) / 2) * (B / (B + 1)) := by
       rw [div_mul_eq_mul_div, div_mul_div_comm]
     have hB_le : (-q.eval 0) / (2 * (B + 1)) * B ≤ (-q.eval 0) / 2 := by
@@ -1167,7 +1167,7 @@ private theorem irreducible_spectral_dominance_and_gap {R : Type u} [Field R] [L
   have hu_le1 : ∀ j : Fin n, QuadraticAlgebra.norm (u j) ≤ 1 := fun j => by
     have hinv : QuadraticAlgebra.norm (y i₀)⁻¹ = (QuadraticAlgebra.norm (y i₀))⁻¹ :=
       eq_inv_of_mul_eq_one_right (by rw [← map_mul, mul_inv_cancel₀ hyi₀_ne, map_one])
-    rw [show u j = y j * (y i₀)⁻¹ from rfl, map_mul, hinv, ← div_eq_mul_inv, div_le_one hnorm_pos]
+    rw [show u j = y j * (y i₀)⁻¹ from rfl, map_mul, hinv, ← div_eq_mul_inv, div_le_one₀ hnorm_pos]
     exact hi₀max j
   have hmu_eq : mu = ∑ j : Fin n, algebraMap R (QuadraticAlgebra R (-1) 0) (P i₀ j) * u j := by
     rw [Matrix.sub_mulVec, Matrix.smul_mulVec, Matrix.one_mulVec] at hPy

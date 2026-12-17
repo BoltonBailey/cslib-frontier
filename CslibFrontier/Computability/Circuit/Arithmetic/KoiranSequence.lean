@@ -241,12 +241,12 @@ private theorem coeff_coeff_optionEquivLast {k : ℕ} (h : MvPolynomial (Fin (k 
     have h0 : (d.mapDomain Option.some) none = 0 :=
       Finsupp.mapDomain_of_notMem_range d none
         (by rintro ⟨y, hy⟩; exact Option.some_ne_none y hy)
-    rw [hm_eq, Finsupp.add_apply, h0, zero_add, Finsupp.single_eq_same]
+    rw [hm_eq, add_apply, h0, zero_add, Finsupp.single_eq_same]
   have hm_some : m.some = d := by
     ext y
     have h1 : (d.mapDomain Option.some) (some y) = d y :=
       Finsupp.mapDomain_apply_of_injective (Option.some_injective (Fin k)) d y
-    rw [Finsupp.some_apply, hm_eq, Finsupp.add_apply, h1,
+    rw [Finsupp.some_apply, hm_eq, add_apply, h1,
       Finsupp.single_eq_of_ne (Option.some_ne_none y), add_zero]
   have hopt := MvPolynomial.optionEquivLeft_coeff_some_coeff_none ℤ (Fin k) m
     (MvPolynomial.rename finSuccEquivLast h)

@@ -347,7 +347,7 @@ private lemma eq_zero_of_normalDownset_vanish {F : Type*} [Field F] (ord : Admis
     Submodule.disjoint_def.1 (isCompl_standardSpan (o := ord) (vanishingIdeal F S)).disjoint
       g hstd hgI
   intro U
-  rw [← hrepr U, hg0, map_zero, Finsupp.zero_apply]
+  rw [← hrepr U, hg0, map_zero, zero_apply]
 
 private noncomputable def evalNormalLinearMap (ord : AdmissibleOrder ι) (F : Type*) [Field F]
     (S : Finset (ι → Bool)) :

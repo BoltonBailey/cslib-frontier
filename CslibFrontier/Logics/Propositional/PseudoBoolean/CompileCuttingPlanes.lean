@@ -215,7 +215,7 @@ theorem Represents.isContradiction {c : PBConstr} (h : c.Represents contra) :
   have hcf : cf c.terms = 0 := by simpa only [toIneq_eq, coeff_contra] using h.1.1
   have hz : ∀ t ∈ c.terms, t.1 = 0 := fun t ht => by
     have := cf_apply_of_nodup h.2 ht
-    rw [hcf, Finsupp.zero_apply] at this
+    rw [hcf, zero_apply] at this
     unfold termCoeff at this
     split at this <;> omega
   obtain ⟨-, hns, hcs⟩ := cf_eq_zero_of_forall hz

@@ -89,7 +89,7 @@ example : ∃ s, DerivableInSize
   refine exists_derivableInSize_of_forall_holds fun σ hσ => ?_
   have h₁ := hσ _ (Set.mem_insert _ _)
   have h₂ := hσ _ (Set.mem_insert_of_mem _ rfl)
-  simp only [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_two, Finsupp.add_apply,
+  simp only [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_two, add_apply,
     Finsupp.single_apply] at h₁ h₂ ⊢
   revert h₁ h₂
   cases σ 0 <;> cases σ 1 <;> decide
@@ -104,7 +104,7 @@ example : ∃ s, DerivableInSize
   have h₁ := hσ _ (Set.mem_insert _ _)
   have h₂ := hσ _ (Set.mem_insert_of_mem _ (Set.mem_insert _ _))
   have h₃ := hσ _ (Set.mem_insert_of_mem _ (Set.mem_insert_of_mem _ rfl))
-  simp only [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_three, Finsupp.add_apply,
+  simp only [Ineq.Holds, Ineq.lhs_eq_sum, Fin.sum_univ_three, add_apply,
     Finsupp.single_apply] at h₁ h₂ h₃ ⊢
   revert h₁ h₂ h₃
   cases σ 0 <;> cases σ 1 <;> cases σ 2 <;> decide

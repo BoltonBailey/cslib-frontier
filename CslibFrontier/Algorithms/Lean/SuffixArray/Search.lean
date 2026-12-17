@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Basic
-import CslibFrontier.Foundations.Data.List.Lex
+import Cslib.Computability.Automata.NA.SafraConstruction.DeepLeft
 
 /-!
 # Pattern search in a suffix array

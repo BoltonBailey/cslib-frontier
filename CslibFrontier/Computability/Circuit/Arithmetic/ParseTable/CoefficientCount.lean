@@ -164,7 +164,9 @@ theorem coeff_coeff_table_eq_card (d : ℕ) (g : Fin (s + 1))
   rw [Finset.card_filter, Nat.cast_sum]
   apply sum_congr rfl
   intro t _
-  by_cases h : (derivations m s n d g).inputs t = μ <;> simp [coeff_monomial, h]
+  by_cases h : (derivations m s n d g).inputs t = μ
+  · simp [coeff_monomial, h, eq_comm]
+  · simp [coeff_monomial, h, Ne.symm h]
 
 open Classical in
 /-- The coefficient identity used in the proof of [OpenAI2026HamiltonianPermanent, Lemma 16.2].
@@ -185,7 +187,9 @@ theorem coeff_contraction_eq_card {A P : Type*} [Fintype A] [Fintype P]
   have hcoord (μ : Fin m →₀ ℕ) : coord m s n μ =
       ∑ t : D.Choice, if D.inputs t = μ then monomial (D.params t) 1 else 0 := by
     rw [coord, ← expansion_derivations, Derivations.expansion, coeff_sum]
-    simp only [coeff_monomial, D]
+    refine sum_congr rfl fun t _ => ?_
+    rw [coeff_monomial]
+    exact if_congr eq_comm rfl rfl
   change _ = ((univ.filter (fun w : A × (P → D.Choice) =>
     (∀ p, D.inputs (w.2 p) = query w.1 p) ∧ ∑ p, D.params (w.2 p) = ν)).card : ℤ)
   rw [Finset.card_filter, Nat.cast_sum, Fintype.sum_prod_type, coeff_sum]
@@ -193,6 +197,8 @@ theorem coeff_contraction_eq_card {A P : Type*} [Fintype A] [Fintype P]
   simp_rw [hcoord, Fintype.prod_sum, coeff_sum]
   refine sum_congr rfl fun w _ => ?_
   rw [Fintype.prod_ite_zero, ← monomial_sum_one]
-  by_cases h : ∀ p, D.inputs (w p) = query a p <;> simp [h, coeff_monomial]
+  by_cases h : ∀ p, D.inputs (w p) = query a p
+  · simp [h, coeff_monomial, eq_comm]
+  · simp [h]
 
 end Cslib.Circuits.Arithmetic.ParseTable

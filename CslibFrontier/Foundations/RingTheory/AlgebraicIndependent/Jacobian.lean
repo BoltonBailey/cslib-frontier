@@ -101,16 +101,16 @@ theorem pderiv_ne_zero_of_coeff_ne_zero {σ R : Type*} [CommSemiring R] [NoZeroD
   let s : σ →₀ ℕ := d - Finsupp.single i 1
   have hs_add : s + Finsupp.single i 1 = d := by
     ext j
-    simp only [s, Finsupp.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
+    simp only [s, FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply,
       Finsupp.single_apply]
     by_cases hij : i = j
     · subst hij; simp only [↓reduceIte]; omega
-    · simp only [hij, ↓reduceIte, tsub_zero, add_zero]
+    · simp only [Ne.symm hij, ↓reduceIte, tsub_zero, add_zero]
   have hsi : s i + 1 = d i := by
     have := congrArg (fun f : σ →₀ ℕ => f i) hs_add
-    simpa only [Finsupp.add_apply, Finsupp.single_eq_same] using this
+    simpa only [add_apply, Finsupp.single_eq_same] using this
   have hcoeff := congrArg (fun p : MvPolynomial σ R => p.coeff s) h0
-  rw [AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply, coeff_pderiv, hs_add] at hcoeff
+  rw [AddMonoidAlgebra.coeff_zero, zero_apply, coeff_pderiv, hs_add] at hcoeff
   have hcast' : ((s i : R) + 1) ≠ 0 := by
     rw [← Nat.cast_one, ← Nat.cast_add, hsi]
     exact hcast_ne

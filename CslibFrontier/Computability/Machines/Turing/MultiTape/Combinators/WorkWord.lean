@@ -14,6 +14,7 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+public import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.FinCases
 
 /-!

@@ -455,7 +455,7 @@ residue class of `f : K⟦X⟧` to `PowerSeries.constantCoeff f`. -/
     (IsLocalRing.ResidueField.map (powerSeriesToValuationSubring K).symm.toRingHom
       (IsLocalRing.residue (powerSeriesValuationSubring K) (powerSeriesToValuationSubring K f))) = _
   rw [IsLocalRing.ResidueField.map_residue]
-  simp only [RingEquiv.toRingHom_eq_coe, RingEquiv.coe_toRingHom, RingEquiv.symm_apply_apply]
+  rw [RingEquiv.coe_toRingHom, RingEquiv.symm_apply_apply]
   rfl
 
 end PowerSeriesValuation

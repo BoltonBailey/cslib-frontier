@@ -548,7 +548,7 @@ theorem constraintDegBound_mul_le {F : Type*} [CommSemiring F] {M : ℕ}
   have h₁ : μ₁ ∈ p.support := MvPolynomial.mem_support_iff.mpr (left_ne_zero_of_mul hne)
   have h₂ : μ₂ ∈ q.support := MvPolynomial.mem_support_iff.mpr (right_ne_zero_of_mul hne)
   rw [← Finset.mem_antidiagonal.mp hanti]
-  simp only [Finsupp.coe_add, Pi.add_apply, Finset.sum_add_distrib, mul_add]
+  simp only [FunLike.coe_add, Pi.add_apply, Finset.sum_add_distrib, mul_add]
   have hle₁ : μ₁ none + k * ∑ u : Fin M, μ₁ (some u) ≤ constraintDegBound p k :=
     Finset.le_sup (f := fun ν : Option (Fin M) →₀ ℕ => ν none + k * ∑ u : Fin M, ν (some u)) h₁
   have hle₂ : μ₂ none + k * ∑ u : Fin M, μ₂ (some u) ≤ constraintDegBound q k :=

@@ -308,7 +308,10 @@ theorem hermiteCoeff_coeFn (v : Lp ℝ 2 (Measure.pi fun _ : ι => gaussianReal 
 /-- A square-summable family `c` is the family of Hermite coordinates of `∑ α, c α h_α`. -/
 theorem hermiteBasis_repr_tsum_smul {c : (ι → ℕ) → ℝ} (hc : Memℓp c 2) (α : ι → ℕ) :
     (hermiteBasis ι).repr (∑' β, c β • hermiteBasis ι β) α = c α := by
-  rw [((hermiteBasis ι).hasSum_repr_symm ⟨c, hc⟩).tsum_eq, LinearIsometryEquiv.apply_symm_apply]
+  have hs : (∑' β, c β • hermiteBasis ι β) = (hermiteBasis ι).repr.symm ⟨c, hc⟩ :=
+    ((hermiteBasis ι).hasSum_repr_symm ⟨c, hc⟩).tsum_eq
+  rw [hs, LinearIsometryEquiv.apply_symm_apply]
+  rfl
 
 /-- **The Hermite expansion** [O'Donnell, Definition 11.34 and Proposition 11.36][ODonnell2014]:
 every `f ∈ L²(γⁿ)` is the sum `f = ∑ α, f̂(α) h_α`, converging unconditionally in `L²(γⁿ)`. The

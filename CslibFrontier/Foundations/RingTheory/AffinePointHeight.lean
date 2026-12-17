@@ -59,10 +59,11 @@ private theorem MvPolynomial.height_of_isMaximal {n : ℕ} (m : Ideal (MvPolynom
   | zero =>
     let e := (MvPolynomial.isEmptyAlgEquiv k (Fin 0)).toRingEquiv
     have h := e.height_map m
-    simpa only [Ideal.eq_bot_of_prime (m.map e), Ideal.height_bot, Nat.cast_zero] using h.symm
+    simpa only [Ideal.eq_bot_of_prime (m.map (e : _ →+* k)), Ideal.height_bot,
+      Nat.cast_zero] using h.symm
   | succ n ih =>
     let e := (MvPolynomial.finSuccEquiv k n).toRingEquiv
-    let P := m.map e
+    let P := m.map (e : _ →+* Polynomial (MvPolynomial (Fin n) k))
     have : P.IsMaximal := Ideal.map_isMaximal_of_equiv e
     let p := P.under (MvPolynomial (Fin n) k)
     have : p.IsMaximal := Polynomial.isMaximal_comap_C_of_isJacobsonRing P

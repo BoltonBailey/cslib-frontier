@@ -1181,7 +1181,7 @@ theorem exists_lewis_weights_general (v : X → ι → ℝ) {p : ℝ} (hp : 0 < 
       exact congrArg Subtype.val ((map_eq_zero_iff _ b.repr.injective).mp h1)
     · intro h0; funext i
       have h1 : (⟨v x, Submodule.subset_span ⟨x, rfl⟩⟩ : S) = 0 := Subtype.ext h0
-      simp only [v', h1, map_zero, Finsupp.coe_zero, Pi.zero_apply]
+      simp only [v', h1, map_zero, FunLike.coe_zero, Pi.zero_apply]
   have hv'_span : ∀ u' : Fin r → ℝ, (∀ x, v' x ⬝ᵥ u' = 0) → u' = 0 := fun u' hu' => by
     let φ : S →ₗ[ℝ] ℝ :=
       { toFun := fun s => (b.repr s : Fin r → ℝ) ⬝ᵥ u'

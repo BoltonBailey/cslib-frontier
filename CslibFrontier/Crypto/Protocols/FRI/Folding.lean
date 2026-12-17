@@ -229,7 +229,7 @@ theorem coeff_polyComp {a : ℕ} (ha : 0 < a) (p : F[X]) (r : Fin a) (t : ℕ) :
     (polyComp a p r).coeff t = p.coeff (a * t + r.val) := by
   classical
   simp only [polyComp, finsetSum_coeff, coeff_monomial, Finsupp.single_apply,
-    Finset.sum_ite_eq', Finset.mem_range]
+    Finset.sum_ite_eq, Finset.mem_range]
   split_ifs with ht
   · rfl
   · exact (coeff_eq_zero_of_natDegree_lt

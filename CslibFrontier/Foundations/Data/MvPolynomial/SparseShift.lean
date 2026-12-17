@@ -80,7 +80,7 @@ private theorem exists_iteratedPDeriv_monomial {k : ℕ} (α : Fin k → σ) (μ
     refine Or.inr fun a => ?_
     have he : Finsupp.single (α 0) 1 + (ν - Finsupp.single (α 0) 1) = ν :=
       Finsupp.ext fun j => by
-        rw [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
+        rw [add_apply, Finsupp.tsub_apply, Finsupp.single_apply]
         split_ifs with hj
         · subst hj; omega
         · omega

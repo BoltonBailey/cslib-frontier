@@ -634,7 +634,7 @@ private theorem exists_pow_char_eq_of_pderiv_eq_zero {F : Type*} [Field F] [IsAl
         ext k
         by_cases hk : k = i
         · subst hk
-          simp only [Finsupp.add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]
+          simp only [add_apply, Finsupp.tsub_apply, Finsupp.single_eq_same]
           omega
         · simp [Finsupp.single_eq_of_ne hk]
       rw [coeff_pderiv, hadd] at h0
@@ -702,9 +702,9 @@ private theorem totalDegree_lt_of_pow_char_eq {F : Type*} [Field F] {s p : ℕ}
           apply hdm
           ext k
           have hk := DFunLike.congr_fun heq k
-          simp only [Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul] at hk
+          simp only [FunLike.coe_smul, Pi.smul_apply, smul_eq_mul] at hk
           exact Nat.eq_of_mul_eq_mul_left hp.pos hk
-        simp [hne, hdm]
+        simp [hne.symm, hdm]
     rw [sum_congr rfl hsingle, sum_ite_eq' Q.support m, ite_eq_left_iff.mpr fun h => (h hm).elim]
     exact pow_ne_zero _ (mem_support_iff.mp hm)
   have hmul : p * Q.totalDegree ≤ P.totalDegree := by
@@ -717,11 +717,11 @@ private theorem totalDegree_lt_of_pow_char_eq {F : Type*} [Field F] {s p : ℕ}
       rw [Finsupp.sum, Finsupp.sum, Finset.mul_sum]
       have hsupp_eq : (p • m).support = m.support := by
         ext k
-        simp only [Finsupp.mem_support_iff, Finsupp.coe_smul, Pi.smul_apply, smul_eq_mul,
+        simp only [Finsupp.mem_support_iff, FunLike.coe_smul, Pi.smul_apply, smul_eq_mul,
           mul_ne_zero_iff, hp.ne_zero, ne_eq, not_false_eq_true, true_and]
       rw [hsupp_eq]
       refine sum_congr rfl fun k _ => ?_
-      simp [Finsupp.coe_smul]
+      simp
     exact hsum_smul ▸ hle
   have h2 : 2 ≤ p := hp.two_le
   nlinarith

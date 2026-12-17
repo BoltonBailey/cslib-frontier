@@ -18,7 +18,7 @@ import Mathlib.Algebra.Ring.Idempotent
 namespace CslibFrontierTests.QubitMeasurementFixture
 
 open Cslib.Quantum Matrix
-open scoped MatrixOrder Matrix.Norms.L2Operator
+open scoped MatrixOrder ComplexOrder Matrix.Norms.L2Operator
 
 abbrev Mat := Matrix (Fin 2) (Fin 2) ℂ
 def diagonalProjection : Mat := !![1, 0; 0, 0]

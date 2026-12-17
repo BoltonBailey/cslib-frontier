@@ -107,12 +107,12 @@ private theorem bilinearMat_rankOne (u v : Fin 2 → ℚ) :
   · rw [Finset.sum_eq_single j]
     · simp
     · intro b _ hbj
-      rw [ite_eq_right fun h => hbj (bilinearExp_inj h).2]
+      rw [ite_eq_right fun h => hbj (bilinearExp_inj h.symm).2]
     · intro hnot
       exact absurd (Finset.mem_univ j) hnot
   · intro a _ hai
     refine Finset.sum_eq_zero fun b _ => ?_
-    rw [ite_eq_right fun h => hai (bilinearExp_inj h).1]
+    rw [ite_eq_right fun h => hai (bilinearExp_inj h.symm).1]
   · intro hnot
     exact absurd (Finset.mem_univ i) hnot
 
@@ -124,14 +124,14 @@ private theorem bilinearMat_target :
       X, MvPolynomial.monomial_mul_monomial, one_mul]
   ext i j
   simp only [bilinearMat, LinearMap.coe_mk, AddHom.coe_mk, Matrix.of_apply, h,
-    AddMonoidAlgebra.coeff_add, Finsupp.add_apply, coeff_monomial]
+    AddMonoidAlgebra.coeff_add, add_apply, coeff_monomial]
   fin_cases i <;> fin_cases j
-  · simp [bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (0, 0))]
-  · simp [bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (0, 1)),
-      bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (0, 1))]
-  · simp [bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (1, 0)),
-      bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (1, 0))]
-  · simp [bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (1, 1))]
+  · simp [(bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (0, 0))).symm]
+  · simp [(bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (0, 1))).symm,
+      (bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (0, 1))).symm]
+  · simp [(bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (1, 0))).symm,
+      (bilinearExp_ne (by decide : ((1 : Fin 2), (1 : Fin 2)) ≠ (1, 0))).symm]
+  · simp [(bilinearExp_ne (by decide : ((0 : Fin 2), (0 : Fin 2)) ≠ (1, 1))).symm]
 
 private theorem totalDegree_target_le :
     (X 0 * X 1 + X 2 * X 3 : MvPolynomial (Fin 4) ℚ).totalDegree ≤ 2 := by
@@ -379,16 +379,16 @@ private theorem eq_affine_of_totalDegree_le_one {D : MvPolynomial (MonomialIndex
         · simp [ha, idx10_ne_idx1x]
         · simp [hb]
     rcases hcase with rfl | rfl | rfl
-    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s10.symm, h0s1x.symm]
-    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s10, hs10_ne_s1x.symm]
-    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s1x, hs10_ne_s1x]
+    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s10, h0s1x]
+    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s10.symm, hs10_ne_s1x]
+    · simp [AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X, h0s1x.symm, hs10_ne_s1x.symm]
   · have hzero : D.coeff m = 0 :=
       coeff_eq_zero_of_totalDegree_lt (hDdeg.trans_lt (lt_of_not_ge hm))
     have hm0 : m ≠ 0 := fun h => hm (by simp [h])
     have hm1 : m ≠ Finsupp.single idx10 1 := fun h => hm (by simp [h])
     have hm2 : m ≠ Finsupp.single idx1x 1 := fun h => hm (by simp [h])
     simp [hzero, AddMonoidAlgebra.coeff_add, coeff_C, coeff_C_mul, coeff_X,
-      hm0.symm, hm1.symm, hm2.symm]
+      hm0, hm1, hm2]
 
 /-- The `3`-point set `{coeffVec 0, coeffVec 1, coeffVec (X 0)}` is a
 `{f | ComputedWithin f 1}`-succinct hitting set for all degree-`≤ 1` distinguishers in
@@ -430,10 +430,10 @@ example :
           (Finsupp.single_ne_zero.2 one_ne_zero).symm
         constructor
         · simp [p1, coeffVec, idx10]
-        · simp only [p1, coeffVec, idx1x, map_one, coeff_one, ite_eq_right h0ne]
+        · simp only [p1, coeffVec, idx1x, map_one, coeff_one, ite_eq_right h0ne.symm]
       have hpx_val : px idx10 = 0 ∧ px idx1x = 1 := by
         have h0ne : (Finsupp.single (0 : Fin 1) 1) ≠ 0 := by simp
-        simp [px, coeffVec, idx10, idx1x, coeff_X, h0ne]
+        simp [px, coeffVec, idx10, idx1x, coeff_X, h0ne.symm]
       rw [hD_sum] at h0 h1 hx
       simp only [map_add, map_mul, eval_C, eval_X, hp0_val.1, hp0_val.2, hp1_val.1, hp1_val.2,
         hpx_val.1, hpx_val.2, mul_zero, mul_one, add_zero] at h0 h1 hx

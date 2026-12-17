@@ -249,7 +249,7 @@ theorem ham7_cyclic_dual_and_idempotents :
     apply le_antisymm
     · refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun k hk => ?_
       simp only [ham7GenPoly, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,
-        Polynomial.coeff_one, ite_eq_right (by omega : k ≠ 3), ite_eq_right (by omega : 1 ≠ k),
+        Polynomial.coeff_one, ite_eq_right (by omega : k ≠ 3), ite_eq_right (by omega : k ≠ 1),
         ite_eq_right (by omega : k ≠ 0), add_zero]
     · refine Polynomial.le_natDegree_of_ne_zero ?_
       simp only [ham7GenPoly, Polynomial.coeff_add, Polynomial.coeff_X_pow, Polynomial.coeff_X,

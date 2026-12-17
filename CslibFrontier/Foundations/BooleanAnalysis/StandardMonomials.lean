@@ -148,9 +148,10 @@ private theorem repr_sum_smul_monomial [DecidableEq V] (c : Finset V → 𝕜) (
     (U : Finset V) :
     (monomialBasis 𝕜 V).repr (∑ T, c T • monomial 𝕜 (f T)) U =
       ∑ T, if f T = U then c T else 0 := by
-  simp only [← monomialBasis_apply, map_sum, map_smul, Basis.repr_self, Finset.sum_apply',
-    Finsupp.smul_apply, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one,
+  simp only [← monomialBasis_apply, map_sum, map_smul, Basis.repr_self, sum_apply,
+    smul_apply, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one,
     mul_zero]
+  exact Finset.sum_congr rfl fun _ _ => if_congr eq_comm rfl rfl
 
 /-- A function lies in the span of a set of monomials exactly when its non-zero coefficients sit
 on that set. -/
@@ -413,7 +414,7 @@ private theorem monomial_mem_sup (I : Ideal ((V → Bool) → 𝕜)) (S : Finset
   · simp [hT]
   have hrepr : (monomialBasis 𝕜 V).repr h T =
       (monomialBasis 𝕜 V).repr g T - c * if S = T then 1 else 0 := by
-    simp [h_def, ← monomialBasis_apply, Finsupp.single_apply]
+    simp [h_def, ← monomialBasis_apply, Finsupp.single_apply, eq_comm]
   have hTS : T ≠ S := by
     rintro rfl
     exact hT (by simp [hrepr, ← hc_def])

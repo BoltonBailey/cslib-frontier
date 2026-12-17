@@ -49,7 +49,7 @@ unrestricted arithmetic circuits. All computation premises are formal polynomial
   the paper's border-rank and singularity bounds.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Waring
 
@@ -123,7 +123,7 @@ private theorem rank_feature_prod_X (d k : ℕ) :
     · subst c
       simp [(exponent_add_compl_eq_univ_iff r r).mpr rfl]
     · have he := mt (exponent_add_compl_eq_univ_iff r c).mp h
-      simp [Ne.symm he, h]
+      simp [he, h]
   change (Matrix.toLin' _).rank = _
   rw [hmatrix, ← Matrix.natCast_rank_eq_rank_toLin',
     Matrix.rank_smul_of_mem_nonZeroDivisors _ (mem_nonZeroDivisors_of_ne_zero

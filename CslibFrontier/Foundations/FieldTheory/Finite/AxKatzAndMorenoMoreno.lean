@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.Nat.Digits.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.GroupWithZero.Units.Equiv
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.FieldTheory.Finite.ExponentReduction
@@ -1036,12 +1037,12 @@ private theorem exists_unramified_lift_ring (K : Type u) [Field K] [Finite K]
       have hm_repr : B.basis.repr (m : R) i0 = (m : ℤ) := by
         have hm_smul : (m : R) = (m : ℤ) • B.basis i0 := by
           rw [← h1_eq, zsmul_eq_mul, Int.cast_natCast, mul_one]
-        rw [hm_smul, map_smul, Finsupp.smul_apply, B.basis.repr_self, smul_eq_mul,
+        rw [hm_smul, map_smul, smul_apply, B.basis.repr_self, smul_eq_mul,
           Finsupp.single_apply, ite_eq_left rfl, mul_one]
       have hrhs_repr : B.basis.repr ((p : R) ^ k * y) i0 = (p : ℤ) ^ k * B.basis.repr y i0 := by
         have hsmul : (p : R) ^ k * y = ((p : ℤ) ^ k) • y := by
           rw [zsmul_eq_mul, Int.cast_pow, Int.cast_natCast]
-        rw [hsmul, map_smul, Finsupp.smul_apply, smul_eq_mul]
+        rw [hsmul, map_smul, smul_apply, smul_eq_mul]
       rw [hy, hrhs_repr] at hm_repr
       have hdvd_z : ((p ^ k : ℕ) : ℤ) ∣ (m : ℤ) :=
         ⟨B.basis.repr y i0, by push_cast; exact hm_repr.symm⟩
@@ -2576,7 +2577,7 @@ private theorem pWeightDegree_C_eq_zero {σ R : Type*} [CommSemiring R] (p : ℕ
   rw [MvPolynomial.mem_support_iff, MvPolynomial.coeff_C] at hm
   by_cases hm0 : 0 = m
   · subst hm0; simp [frobeniusPWeight]
-  · rw [ite_eq_right hm0] at hm; exact absurd rfl hm
+  · rw [ite_eq_right (Ne.symm hm0)] at hm; exact absurd rfl hm
 
 private theorem pWeightDegree_pow_le {σ R : Type*} [CommSemiring R] {p : ℕ} (hp : p.Prime)
     (P : MvPolynomial σ R) :
@@ -2888,7 +2889,7 @@ theorem exists_frobenius_morenoMoreno_beats_katz (F : Type u) [Field F] [Fintype
         refine ite_eq_right fun h_eq => hv ?_
         have hval := Finsupp.ext_iff.mp h_eq v
         dsimp only [m₀] at hval
-        rw [Finsupp.single_eq_same, Finsupp.single_apply, ite_eq_right (Ne.symm hv)] at hval
+        rw [Finsupp.single_eq_same, Finsupp.single_apply, ite_eq_right hv] at hval
         omega
       · intro hnot; exact absurd (mem_univ v₀) hnot
     rw [hcoeff]

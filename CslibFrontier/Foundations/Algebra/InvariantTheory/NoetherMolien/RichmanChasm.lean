@@ -216,7 +216,7 @@ private theorem richmanInvariant_coeff_topMonom {m : ℕ} (hm : 1 ≤ m) :
         · intro heq
           subst heq
           rfl
-      rw [if_congr hiff rfl rfl]
+      rw [if_congr (eq_comm.trans hiff) rfl rfl]
       by_cases hk : k = kstar
       · rw [ite_eq_left hk, ite_eq_left hk, hk]
         have h0 : (⟨0, by omega⟩ : Fin m) ∈ (Finset.univ : Finset (Fin m)) := Finset.mem_univ _
@@ -251,7 +251,7 @@ private theorem exists_support_decomp_of_mem_adjoin {R : Type*} [CommSemiring R]
     have hM0 : M = 0 := by
       by_contra hne
       have h0 : (MvPolynomial.C r : MvPolynomial σ R).coeff M = 0 := by
-        rw [MvPolynomial.coeff_C, ite_eq_right (Ne.symm hne)]
+        rw [MvPolynomial.coeff_C, ite_eq_right hne]
       exact MvPolynomial.mem_support_iff.mp hM h0
     exact ⟨0, Fin.elim0, Fin.elim0, fun q => Fin.elim0 q, by simp [hM0]⟩
   · intro f₁ f₂ _ _ ih₁ ih₂ M hM
@@ -333,19 +333,19 @@ theorem richman_modular_noether_chasm {m : ℕ} (hm : 3 ≤ m) :
   have hsum_x : ∑ q : Fin s, ∑ r : Fin m, α q (richmanX r) = p - 1 := by
     rw [Finset.sum_comm, ← hMstar_x]
     refine Finset.sum_congr rfl fun r _ => ?_
-    rw [hMstar_eq, Finset.sum_apply']
+    rw [hMstar_eq, sum_apply]
   have hsum_y : ∑ q : Fin s, ∑ r : Fin m, α q (richmanY r) = (m - 1) * (p - 1) := by
     rw [Finset.sum_comm, ← hMstar_y]
     refine Finset.sum_congr rfl fun r _ => ?_
-    rw [hMstar_eq, Finset.sum_apply']
+    rw [hMstar_eq, sum_apply]
   have hc_lt : ∀ q : Fin s, ∀ r : Fin m, α q (richmanX r) + α q (richmanY r) < p := by
     intro q r
     have h1 : α q (richmanX r) ≤ Mstar (richmanX r) := by
-      rw [hMstar_eq, Finset.sum_apply']
+      rw [hMstar_eq, sum_apply]
       exact Finset.single_le_sum (f := fun q' => α q' (richmanX r))
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ q)
     have h2 : α q (richmanY r) ≤ Mstar (richmanY r) := by
-      rw [hMstar_eq, Finset.sum_apply']
+      rw [hMstar_eq, sum_apply]
       exact Finset.single_le_sum (f := fun q' => α q' (richmanY r))
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ q)
     have hpair : Mstar (richmanX r) + Mstar (richmanY r) = p - 1 := by
@@ -381,7 +381,7 @@ theorem richman_modular_noether_chasm {m : ℕ} (hm : 3 ≤ m) :
           (hα_prop q).right.left (hc_lt q) (by omega)
         omega
       ext j
-      simp only [Finsupp.coe_zero, Pi.zero_apply]
+      simp only [FunLike.coe_zero, Pi.zero_apply]
       by_cases hlt : j.val < m
       · have hj : j = richmanX ⟨j.val, hlt⟩ := Fin.ext rfl
         rw [hj]
@@ -672,7 +672,7 @@ theorem richman_charTwo_two_not_adjoin_lt_two :
       have hα0 : α = 0 := by
         by_contra hne
         have h0 : (MvPolynomial.C r : MvPolynomial (Fin (2 * 2)) (ZMod 2)).coeff α = 0 := by
-          rw [MvPolynomial.coeff_C, ite_eq_right (Ne.symm hne)]
+          rw [MvPolynomial.coeff_C, ite_eq_right hne]
         exact MvPolynomial.mem_support_iff.mp hα h0
       subst hα0
       exact ⟨rfl, rfl⟩
@@ -695,7 +695,7 @@ theorem richman_charTwo_two_not_adjoin_lt_two :
       simp [α₀] at h0
     have hc : w.coeff α₀ = 1 := by
       simp [w, α₀, MvPolynomial.X, MvPolynomial.monomial_mul_monomial, MvPolynomial.coeff_monomial,
-        hne]
+        Ne.symm hne]
     rw [hc]
     exact one_ne_zero
   have h3 := (hnoy w hw_mem α₀ hα₀_supp).right

@@ -71,7 +71,7 @@ theorem thm_1_1_1_base_case_k1 :
       exact hSend.1 0
     have hc1 := congrArg
       (fun Q : FreeAlg K m => Q.coeff (FreeMonoid.ofList (List.replicate 1 none))) hClean.1
-    rw [isPureTau_coeff_replicate_none hPure0 le_rfl, MonoidAlgebra.coeff_add, Finsupp.add_apply,
+    rw [isPureTau_coeff_replicate_none hPure0 le_rfl, MonoidAlgebra.coeff_add, add_apply,
       isPureTau_coeff_replicate_none (isPureTau_genTau 0) le_rfl,
       coeff_pow_genX_replicate 1, zero_add] at hc1
     exact zero_ne_one hc1
@@ -195,7 +195,7 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
     have hc := h0 (FreeMonoid.ofList (List.replicate k none)) (by unfold wordLen; simp)
     have hdiff : (FreeAut.id : FreeAut K m).hom (genTau K 0) - (genTau K 0 + (genX K m) ^ k) =
         -(genX K m) ^ k := by simp
-    rw [hdiff, MonoidAlgebra.coeff_neg, Finsupp.neg_apply,
+    rw [hdiff, MonoidAlgebra.coeff_neg, neg_apply,
       coeff_pow_genX_replicate, neg_eq_zero] at hc
     exact one_ne_zero hc
   · by_cases hC1 : C = 1
@@ -203,7 +203,7 @@ private lemma no_clean_pow_modAug_from_calls [Nontrivial K] {C k : ℕ}
       rw [Finset.sum_eq_zero (fun e _ => Fin.elim0 (Fin.cast (by omega : C - 1 = 0) e)),
         add_zero] at hsp
       have hc := hsp (FreeMonoid.ofList (List.replicate k none)) (by unfold wordLen; simp)
-      rw [MonoidAlgebra.coeff_sub, Finsupp.sub_apply,
+      rw [MonoidAlgebra.coeff_sub, sub_apply,
         isPureTau_coeff_replicate_none hh0P (by omega), coeff_pow_genX_replicate,
         zero_sub, neg_eq_zero] at hc
       exact one_ne_zero hc

@@ -119,11 +119,11 @@ theorem linearIndependent_mul_X_pow_of_notMem {k : ℕ}
         have h1 := congrArg (fun f => f.coeff μ') hc
         rw [Fintype.sum_prod_type] at h1
         simpa only [MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_zero,
-          Finsupp.zero_apply] using h1
+          zero_apply] using h1
       have hsum_eq : (∑ u : Fin k, ∑ m : Fin exps.length,
           (c (u, m) • (p u * (X j : MvPolynomial (Fin n) F) ^ exps[m.val])).coeff μ') =
           g.coeff μ := by
-        simp only [g, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul, Finsupp.smul_apply,
+        simp only [g, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul, smul_apply,
           smul_eq_mul]
         refine Finset.sum_congr rfl fun u _ => ?_
         have hterm (m : Fin exps.length) :

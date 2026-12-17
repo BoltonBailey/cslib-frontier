@@ -39,7 +39,7 @@ correlation by Naimark dilation gives the finite form of [Vidick, Corollary 3.3]
 public section
 
 open Cslib.Quantum Matrix Finset
-open scoped MatrixOrder Kronecker
+open scoped MatrixOrder Kronecker ComplexOrder
 
 namespace Cslib.PCP.QuantumStrategy
 

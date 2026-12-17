@@ -102,7 +102,7 @@ theorem full_weightedSum {ι : Type*} [Fintype ι] (c : ι → F) (f : ι → (F
   classical
   have hmul := biUnion (I := fullInterpretation (k := 2)) (s := s) univ
     (fun i => {fun x => c i * f i x}) (fun _ => 1) (fun i _ => full_unary (fun a => c i * a) (hf i))
-  have hsum := full_sum (s := s ∪ ⋃ i ∈ (univ : Finset ι), {fun x => c i * f i x}) univ
+  have hsum := full_finset_sum (s := s ∪ ⋃ i ∈ (univ : Finset ι), {fun x => c i * f i x}) univ
     (fun i x => c i * f i x) (fun i hi => Set.mem_union_right _ (Set.mem_biUnion hi rfl))
   refine (hmul.trans hsum).mono Set.Subset.rfl Set.Subset.rfl ?_
   simp only [sum_const, card_univ, smul_eq_mul, mul_one]

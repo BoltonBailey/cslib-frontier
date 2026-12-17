@@ -72,7 +72,7 @@ private lemma inAugPow_two_sub_linPart {P : FreeAlg K m}
     (hPure : IsPureTau P) (hP1 : InAugPow 1 P) :
     InAugPow 2 (P - ∑ i : Fin (m + 1), (P.coeff (FreeMonoid.of (some i))) • genTau K i) := by
   intro w hw
-  rw [MonoidAlgebra.coeff_sub, Finsupp.sub_apply, coeff_finset_sum]
+  rw [MonoidAlgebra.coeff_sub, sub_apply, coeff_finset_sum]
   cases w using FreeMonoid.mulCasesOn with
   | one =>
     have hsum : ∑ i : Fin (m + 1),
@@ -114,7 +114,7 @@ private lemma coeff_of_some_apply_pureTau_augOne {Φ : FreeAlg K m →ₐ[K] Fre
   have h0 : (Φ (P - L)).coeff (FreeMonoid.of (some i)) = 0 :=
     algHom_preserves_inAugPow hX hAug (inAugPow_two_sub_linPart hPure hP1)
       (FreeMonoid.of (some i)) (by simp [wordLen_of])
-  rw [map_sub, MonoidAlgebra.coeff_sub, Finsupp.sub_apply, sub_eq_zero] at h0
+  rw [map_sub, MonoidAlgebra.coeff_sub, sub_apply, sub_eq_zero] at h0
   rw [h0]
   simp only [L, map_sum, map_smul, coeff_finset_sum, MonoidAlgebra.coeff_smul_apply, smul_eq_mul]
 
@@ -194,7 +194,7 @@ private lemma exists_augOne_pureTau_conj {S : FreeAut K m} (hS : IsPureTauAut S)
       dsimp only [FreeAut.comp, transAut]
       rw [AlgHom.comp_apply, mkEndo_genTau, Pi.neg_apply, map_add, AlgHom.commutes, map_neg]
       abel
-    rw [hGj, MonoidAlgebra.coeff_sub, Finsupp.sub_apply, coeff_algebraMap_one, hc_def, sub_self]
+    rw [hGj, MonoidAlgebra.coeff_sub, sub_apply, coeff_algebraMap_one, hc_def, sub_self]
   have hS_eq : S = G'.comp (transAut c) := by
     apply FreeAut.ext
     refine freeAlg_algHom_ext (by simp) fun j => ?_

@@ -369,7 +369,7 @@ private theorem eval_false_of_not_holds_clauseSliceSum_one {V : Type*} [Decidabl
 private theorem natAbs_coeff_toIneq_le_one {V : Type*} [DecidableEq V] (c : Clause V) (v : V) :
     (c.toIneq.coeff v).natAbs ≤ 1 := by
   have hc : c.toIneq.coeff v = ∑ l ∈ c.toFinset, l.toIneq.coeff v := by
-    simp [Clause.toIneq, Ineq.coeff_sum, Finsupp.coe_finsetSum, Finset.sum_apply]
+    simp [Clause.toIneq, Ineq.coeff_sum]
   have hsum : ∑ l ∈ c.toFinset, l.toIneq.coeff v =
       ∑ l ∈ ({(v, true), (v, false)} : Finset (Literal V)),
         if l ∈ c.toFinset then l.toIneq.coeff v else 0 := by
@@ -393,7 +393,7 @@ private theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF
     (clauseSliceSum cert lo len).maxCoeff ≤ φ.length * M := by
   rw [Ineq.maxCoeff_le_iff]
   intro v
-  rw [clauseSliceSum, Ineq.coeff_sum, Finsupp.coe_finsetSum, Finset.sum_apply]
+  rw [clauseSliceSum, Ineq.coeff_sum, FunLike.coe_sum, Finset.sum_apply]
   suffices h : |∑ i ∈ clauseSlice φ.length lo len,
       (cert.clauseMul i • φ[i].toIneq).coeff v| ≤ ((φ.length * M : ℕ) : ℤ) by
     exact Int.ofNat_le.1 (by simpa only [Int.natCast_natAbs] using h)
@@ -402,7 +402,7 @@ private theorem maxCoeff_clauseSliceSum_le {V : Type*} [DecidableEq V] {φ : CNF
         Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ _i ∈ clauseSlice φ.length lo len, (M : ℤ) := by
         refine Finset.sum_le_sum fun i _ => ?_
-        rw [Ineq.coeff_nsmul, Finsupp.smul_apply, nsmul_eq_mul, abs_mul,
+        rw [Ineq.coeff_nsmul, smul_apply, nsmul_eq_mul, abs_mul,
           abs_of_nonneg (Int.natCast_nonneg _)]
         have hc : |φ[i].toIneq.coeff v| ≤ 1 := by
           simpa [Int.natCast_natAbs] using Int.ofNat_le.2 (natAbs_coeff_toIneq_le_one φ[i] v)

@@ -108,8 +108,9 @@ theorem weight_colorWeight_apply (c : σ → Fin r) (d : σ →₀ ℕ) (j : Fin
     Finsupp.weight (colorWeight c) d j = ∑ v ∈ d.support, if c v = j then d v else 0 := by
   rw [Finsupp.weight_apply, Finsupp.coe_sum, Finsupp.sum, Finset.sum_apply]
   refine Finset.sum_congr rfl fun v _ => ?_
-  rw [Finsupp.smul_apply, colorWeight, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one,
+  rw [smul_apply, colorWeight, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one,
     mul_zero]
+  exact if_congr eq_comm rfl rfl
 
 variable (r) in
 /-- The colour degree `(1, …, 1)`. -/
@@ -193,11 +194,11 @@ theorem coeff_sum_smul_aeval_C_mul_X [CommRing F] (ε : Fin r →₀ ℕ)
             ((Finset.sum_eq_sum_iff_of_le fun i _ => hle i).1 hD i (Finset.mem_univ i)).symm)
         rw [Finset.prod_eq_zero (Finset.mem_univ i)
           (by rw [sum_neg_one_pow_mul_choose_mul_pow hi.le]; simp [hi.ne])]
-        simp [he]
+        simp [Ne.symm he]
     · have he : e ≠ ε := by
         rintro rfl
         exact hD rfl
-      simp [hD, he]
+      simp [hD, he.symm]
   | add p q hp hq =>
     simp only [map_add, smul_add, Finset.sum_add_distrib, Polynomial.coeff_add, hp, hq]
     rw [← mul_add]
@@ -307,7 +308,7 @@ private theorem colorComponent_mul (c : σ → Fin r) (ε : Fin r →₀ ℕ) (I
     weight_colorWeight_eq_zero fun v hv e => hx2 v hv (e ▸ hj)
   refine if_congr ?_ rfl rfl
   rw [← Finset.mem_antidiagonal.1 hx, map_add]
-  simp only [Finsupp.ext_iff, Finsupp.add_apply, Finsupp.filter_apply]
+  simp only [Finsupp.ext_iff, add_apply, Finsupp.filter_apply]
   refine ⟨fun h => ⟨fun j => ?_, fun j => ?_⟩, fun h j => ?_⟩
   · have hj := h j
     by_cases hjI : j ∈ I
@@ -526,10 +527,10 @@ theorem colorPart_ne_zero [CommSemiring F] (c : σ → Fin r) {G : MvPolynomial 
       Finset.eq_univ_of_card _ (by rw [Finset.card_image_of_injOn hc, hcard, Fintype.card_fin])
     obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 (himg ▸ Finset.mem_univ j)
     have hv1 : m v = 1 := le_antisymm (hmul v) (Finsupp.mem_support_iff.1 hv).bot_lt
-    rw [Finsupp.weight_apply, Finsupp.sum, Finsupp.finsetSum_apply,
+    rw [Finsupp.weight_apply, Finsupp.sum, sum_apply,
       Finset.sum_eq_single_of_mem v hv fun u hu huv => ?_]
     · simp [colorWeight, colorOnes, hv1]
-    · simpa [colorWeight, Finsupp.single_apply] using fun h => absurd (hc hu hv h) huv
+    · simpa [colorWeight, Finsupp.single_apply] using fun h => absurd (hc hv hu h) huv.symm
   intro h
   exact mem_support_iff.1 hm
     (by simpa [colorPart, coeff_weightedHomogeneousComponent, hw] using congrArg (·.coeff m) h)
@@ -640,7 +641,7 @@ variable {σ F : Type*} [CommSemiring F] {r : ℕ}
 private theorem sum_weight_colorWeight (c : σ → Fin r) (d : σ →₀ ℕ) :
     ∑ j, Finsupp.weight (colorWeight c) d j = d.sum fun _ e => e := by
   classical
-  simp only [Finsupp.weight_apply, Finsupp.sum, Finsupp.finsetSum_apply, Finsupp.smul_apply,
+  simp only [Finsupp.weight_apply, Finsupp.sum, sum_apply, smul_apply,
     colorWeight, Finsupp.single_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
   rw [Finset.sum_comm]
   simp
@@ -722,7 +723,7 @@ theorem exists_mem_colorHittingSet_eval_ne_zero (c : Fin n → Fin r) {ε : Fin 
       Subtype.ext <| by rw [← hcv, ← hcv, show v _ = v _ from h]
     set μ : Fin n →₀ ℕ := ∑ j, Finsupp.single (α j) 1 with hμ
     have hμd : μ ≤ d := fun u => by
-      rw [hμ, Finsupp.finsetSum_apply]
+      rw [hμ, sum_apply]
       by_cases hu : ∃ j, α j = u
       · obtain ⟨j, rfl⟩ := hu
         rw [Finset.sum_eq_single j (fun i _ hi => Finsupp.single_eq_of_ne (hinj.ne hi.symm))
@@ -733,7 +734,7 @@ theorem exists_mem_colorHittingSet_eval_ne_zero (c : Fin n → Fin r) {ε : Fin 
     -- The indicator `κ` of the colours that occur is the colour degree of `∏ i, X (v i)`.
     set κ : Fin r →₀ ℕ := ∑ i ∈ ε.support, Finsupp.single i 1 with hκ
     have hκε : ∀ i, κ i = if ε i = 0 then 0 else 1 := fun i => by
-      simp [hκ, Finsupp.finsetSum_apply, Finsupp.single_apply]
+      simp [hκ, sum_apply, Finsupp.single_apply]
     have hones : ∑ j, colorWeight c (α j) = κ := by
       simp only [colorWeight, hα, hcv]
       exact (Equiv.sum_comp ε.support.equivFin.symm fun i => Finsupp.single (i : Fin r) 1).trans
@@ -977,7 +978,7 @@ theorem blockPower_X (v : Fin n × Fin d) :
 private theorem weight_blockWeight_apply {m : Fin n × Fin d →₀ ℕ} (h1 : ∀ v, m v ≤ 1)
     (hinj : Set.InjOn Prod.fst (m.support : Set (Fin n × Fin d))) {v : Fin n × Fin d}
     (hv : v ∈ m.support) : Finsupp.weight blockWeight m v.1 = v.2.val + 1 := by
-  rw [Finsupp.weight_apply, Finsupp.sum, Finsupp.finsetSum_apply, sum_eq_single_of_mem v hv]
+  rw [Finsupp.weight_apply, Finsupp.sum, sum_apply, sum_eq_single_of_mem v hv]
   · simp [le_antisymm (h1 v) (Finsupp.mem_support_iff.1 hv).bot_lt, blockWeight]
   · exact fun u hu huv => by simp [blockWeight, show u.1 ≠ v.1 from fun h => huv (hinj hu hv h)]
 
@@ -985,7 +986,7 @@ private theorem weight_blockWeight_apply {m : Fin n × Fin d →₀ ℕ} (h1 : �
 block. -/
 private theorem exists_mem_support_of_weight_blockWeight_ne_zero {m : Fin n × Fin d →₀ ℕ}
     {j : Fin n} (h : Finsupp.weight blockWeight m j ≠ 0) : ∃ v ∈ m.support, v.1 = j := by
-  rw [Finsupp.weight_apply, Finsupp.sum, Finsupp.finsetSum_apply] at h
+  rw [Finsupp.weight_apply, Finsupp.sum, sum_apply] at h
   obtain ⟨v, hv, hvj⟩ := exists_ne_zero_of_sum_ne_zero h
   exact ⟨v, hv, by_contra fun hne => hvj (by simp [blockWeight, hne])⟩
 
@@ -1038,7 +1039,7 @@ theorem blockPower_ne_zero (hf : IsSetPartitioned Prod.fst f) (hf0 : f ≠ 0) :
     rw [coeff_weightedHomogeneousComponent, coeff_monomial]
     rcases eq_or_ne m m' with rfl | hmm
     · simp
-    · simp only [hmm, ↓reduceIte, ite_eq_right_iff]
+    · simp only [hmm.symm, ↓reduceIte, ite_eq_right_iff]
       exact fun hw => by_contra fun hm' =>
         hmm (weight_blockWeight_injOn (hf m hm) (hf m' (mem_support_iff.2 hm')) hw.symm)
   simpa [blockPower, MvPolynomial.coeff_aeval_monomial, hcomp, eval_monomial] using hc

@@ -40,7 +40,7 @@ namespace Turing
 /-- `wordTape []` is blank everywhere. -/
 theorem wordTape_nil {Symbol : Type*} : wordTape ([] : List Symbol) = fun _ => none := by
   funext z
-  simp only [wordTape, List.length_nil, Nat.cast_zero]
+  simp only [wordTape, List.length_nil]
   rw [ite_eq_right_iff]
   intro h
   omega
@@ -74,7 +74,7 @@ theorem wordTape_eq_inputAt {Symbol : Type*} (w : List Symbol) (p : ℕ) :
     wordTape w (p : ℤ) = inputAt w p := by
   by_cases hp0 : p = 0
   · subst hp0
-    simp only [Nat.cast_zero, wordTape_zero, inputAt_zero]
+    simp only [Int.natCast_zero, wordTape_zero, inputAt_zero]
   · by_cases hple : p ≤ w.length
     · rw [wordTape_of_pos w (by omega) hple, inputAt, ite_eq_right hp0,
         List.getElem?_eq_getElem (by omega : p - 1 < w.length)]
@@ -94,7 +94,8 @@ theorem wordTape_update_append {Symbol : Type*} (w : List Symbol) (b : Symbol) :
       List.getElem_append_right le_rfl]
     simp only [Nat.sub_self, List.getElem_singleton]
   · rw [Function.update_of_ne hz]
-    simp only [wordTape, List.length_append, List.length_singleton, Nat.cast_add, Nat.cast_one]
+    simp only [wordTape, List.length_append, List.length_singleton, Int.natCast_add,
+      Int.natCast_one]
     by_cases h1 : 1 ≤ z ∧ z ≤ (w.length : ℤ)
     · have h2 : 1 ≤ z ∧ z ≤ (w.length : ℤ) + 1 := ⟨h1.1, by omega⟩
       have hidx : (z - 1).toNat < w.length := by omega
@@ -105,7 +106,7 @@ theorem wordTape_update_append {Symbol : Type*} (w : List Symbol) (b : Symbol) :
 /-- Natural-index variant of `wordTape_update_append` for head position `(w.length + 1 : ℕ)`. -/
 theorem wordTape_update_append_nat {Symbol : Type*} (w : List Symbol) (b : Symbol) :
     Function.update (wordTape w) ((w.length + 1 : ℕ) : ℤ) (some b) = wordTape (w ++ [b]) := by
-  rw [Nat.cast_add, Nat.cast_one, add_comm]
+  rw [Int.natCast_add, Int.natCast_one, Int.add_comm]
   exact wordTape_update_append w b
 
 /-- Erasing cell `k + 1` of `wordTape (w.take (k + 1))` yields `wordTape (w.take k)`. -/

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Card
+public import Mathlib.Data.Set.BooleanAlgebra
 public import Mathlib.Order.FixedPoints
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Order.FiniteFixedPoint

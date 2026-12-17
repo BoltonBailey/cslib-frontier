@@ -853,7 +853,7 @@ private theorem supp_subset_of_mem_support_imgBit [Fintype E] [DecidableEq E]
     have hz0 : ((1 : AddMonoidAlgebra L (E → ZMod 3))).coeff β = 0 := by
       rw [AddMonoidAlgebra.one_def, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
       split_ifs with h
-      · have h0 : β e' = 0 := by rw [← h]; rfl
+      · have h0 : β e' = 0 := by rw [h]; rfl
         exact absurd h0 he'.2
       · rfl
     have hz1 : (zVar (L := L) e).coeff β = 0 := by
@@ -861,14 +861,14 @@ private theorem supp_subset_of_mem_support_imgBit [Fintype E] [DecidableEq E]
       split_ifs with h
       · have := congrFun h e'
         rw [Pi.single_eq_of_ne hne] at this
-        exact absurd this.symm he'.2
+        exact absurd this he'.2
       · rfl
     have hz2 : (zVar (L := L) e ^ 2).coeff β = 0 := by
       rw [zVar_pow, AddMonoidAlgebra.coeff_single, Finsupp.single_apply]
       split_ifs with h
       · have := congrFun h e'
         rw [Pi.single_eq_of_ne hne] at this
-        exact absurd this.symm he'.2
+        exact absurd this he'.2
       · rfl
     split_ifs <;> simp [imgBit0, imgBit1, hz0, hz1, hz2]
   exact (Finsupp.mem_support_iff.1 hβ) h0

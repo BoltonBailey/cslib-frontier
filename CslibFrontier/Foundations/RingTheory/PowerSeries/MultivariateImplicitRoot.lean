@@ -106,7 +106,7 @@ private theorem homogeneousComponent_zero {σ R : Type*} [CommSemiring R]
   · exfalso
     apply hd2
     ext i
-    simp only [Finsupp.coe_zero, Pi.zero_apply]
+    simp only [FunLike.coe_zero, Pi.zero_apply]
     by_contra hi
     have hle : d i ≤ d.degree :=
       Finset.single_le_sum (f := fun j ↦ d j) (fun _ _ ↦ Nat.zero_le _)
@@ -575,13 +575,12 @@ private theorem coeff_lastVariableEquiv_eq_mvCoeffLast {R : Type*} [CommSemiring
     rcases eq_or_ne b 0 with rfl | hb0
     · simp only [↓reduceIte, _root_.MvPolynomial.coeff_C]
       refine if_congr ?_ rfl rfl
-      rw [eq_comm (a := (0 : Fin n →₀ ℕ)), eq_comm (a := (0 : Fin (n + 1) →₀ ℕ))]
       exact (snocIdx_zero_eq_zero_iff d).symm
-    · rw [ite_eq_right hb0, AddMonoidAlgebra.coeff_zero, Finsupp.coe_zero, Pi.zero_apply,
+    · rw [ite_eq_right hb0, AddMonoidAlgebra.coeff_zero, FunLike.coe_zero, Pi.zero_apply,
         eq_comm, ite_eq_right]
       intro h
-      have h0b : 0 = b := by simpa using congrArg (fun f : Fin (n + 1) →₀ ℕ => f (Fin.last n)) h
-      exact hb0 h0b.symm
+      have h0b : b = 0 := by simpa using congrArg (fun f : Fin (n + 1) →₀ ℕ => f (Fin.last n)) h
+      exact hb0 h0b
   | add p q hp hq =>
     ext d
     have h1 := congrArg (MvPowerSeries.coeff d) (hp b)
@@ -594,7 +593,7 @@ private theorem coeff_lastVariableEquiv_eq_mvCoeffLast {R : Type*} [CommSemiring
         ext d
         rw [MvPolynomial.coeff_coe, coeff_mvCoeffLast, MvPolynomial.coeff_coe,
           map_mul, lastVariableEquiv_X_last, Polynomial.coeff_mul_X_zero,
-          AddMonoidAlgebra.coeff_zero, Finsupp.coe_zero, Pi.zero_apply,
+          AddMonoidAlgebra.coeff_zero, FunLike.coe_zero, Pi.zero_apply,
           _root_.MvPolynomial.coeff_mul_X']
         simp
       | succ b =>

@@ -105,6 +105,20 @@ queries and private random samples** (contrast `ProbOracleComp.IsQueryBounded`).
     GlobalTest n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) GSpec → ℕ → Game :=
   gGame G π (gDummyAdversary n _ _ GSpec)
 
+-- Convert the game bound before specializing the setup, so the kernel need not reduce
+-- a concrete interactive execution to compare its advantage with the game adapter.
+private theorem gAdvantage_le_of_game {G : GlobalSetup GSpec}
+    {π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec}
+    {φ : GlobalProtocol n In Out NetQ₂ NetR₂ GSpec}
+    {A : GlobalExecAdversary n In Out NetQ₁ NetR₁ AdvQ AdvR GSpec}
+    {S : GlobalExecAdversary n In Out NetQ₂ NetR₂ AdvQ AdvR GSpec}
+    {ε : ℕ → ℕ → ℝ≥0}
+    (h : Game.IndistinguishableWithin (gGame G π A) (gGame G φ S) gWithinCalls ε)
+    {κ q : ℕ} {C : Finset (Fin n)} {Z : GlobalEnvironment n In Out AdvQ AdvR GSpec}
+    {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) q) :
+    gAdvantage G π φ A S C Z κ z ≤ ε κ q :=
+  h κ q ⟨C, Z, z⟩ hZ
+
 /-- Explicit black-box simulator call overhead `qA * (qD + 2) + (qD + 1)` matching
 `gCompSim_polyBounded`. -/
 @[expose] def gCompSimBound (qD qA : ℕ) : ℕ :=
@@ -231,7 +245,7 @@ theorem gEmulatesDummyWithin_of_game {G : GlobalSetup GSpec}
     (hS : S_D.PolyBounded pD)
     (hInd : Game.IndistinguishableWithin (gDummyGame G π) (gGame G φ S_D) gWithinCalls ε) :
     GEmulatesDummyWithin G π φ pD (fun pZ κ => ε κ (pZ.eval κ)) :=
-  ⟨S_D, hS, fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+  ⟨S_D, hS, fun _ _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩
 
 /-- Lifting a concrete `Game.IndistinguishableWithin` dummy-adversary witness with polynomial
 simulator budget and negligible error along polynomial schedules to asymptotic `GEmulatesDummy`. -/
@@ -246,7 +260,7 @@ theorem gEmulatesDummy_of_game {G : GlobalSetup GSpec}
     (hε : ∀ pZ : Polynomial ℕ, Negligible (fun κ => ε κ (pZ.eval κ))) :
     GEmulatesDummy G π φ :=
   ⟨S_D, pD, hS, fun pZ => ⟨fun κ => ε κ (pZ.eval κ), hε pZ,
-    fun C Z hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩⟩
+    fun _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩⟩
 
 /-- Every polynomial `GEmulatesWithin` witness yields concrete `Game.IndistinguishableWithin`
 simulation for every concrete adversary `A` of budget `qA : ℕ → ℕ`. -/
@@ -291,7 +305,7 @@ theorem gEmulatesWithin_of_game {G : GlobalSetup GSpec}
   intro AdvQ AdvR A pA hA
   obtain ⟨S, hS, hInd⟩ := h AdvQ AdvR A (fun κ => pA.eval κ) hA
   refine ⟨S, g.comp (Polynomial.X + pA), fun κ C => ?_, fun κ => ?_,
-    fun C Z pZ hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩
+    fun _ _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩
   · simpa only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X] using hS κ C
   · simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]
 
@@ -314,20 +328,9 @@ theorem gEmulates_of_game {G : GlobalSetup GSpec}
   obtain ⟨pS, hpS⟩ := hpoly pA
   exact ⟨S, pS, fun κ C => (hS κ C).mono (hpS κ),
     fun pZ => ⟨fun κ => ε (fun κ' => pA.eval κ') κ (pZ.eval κ), hε pA pZ,
-      fun C Z hZ κ z => hInd κ (pZ.eval κ) ⟨C, Z, z⟩ (by exact hZ κ z)⟩⟩
+      fun _ _ hZ κ z => gAdvantage_le_of_game hInd (hZ κ z)⟩⟩
 
 /-! ### Concrete `1 / 2` global-vs-local non-programmability separation -/
-
-private def coinDistinguisherTest {AdvQ AdvR : Type} :
-    GlobalTest 1 Unit Bool AdvQ AdvR (netSpec Unit Bool) :=
-  ⟨∅, coinDistinguisherEnv, []⟩
-
-private theorem coinDistinguisherTest_withinCalls {AdvQ AdvR : Type} (κ : ℕ) :
-    gWithinCalls κ 2 (coinDistinguisherTest :
-      GlobalTest 1 Unit Bool AdvQ AdvR (netSpec Unit Bool)) :=
-  ((OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query _)).mono (by omega)
 
 /-- **Concrete global-setup non-programmability lower bound (`1 / 2`):** against shared `coinSetup`,
 no simulator `S` (even computationally and call-unbounded) can make
@@ -342,14 +345,11 @@ theorem not_gIndistinguishableWithin_coinSetup
       (gDummyGame coinSetup coinReaderProto)
       (gGame coinSetup indepCoinFunc.toGlobalProtocol S) gWithinCalls ε := by
   intro hInd
-  have hle := hInd κ 2 coinDistinguisherTest (coinDistinguisherTest_withinCalls κ)
-  have hEq : Game.advantage
-      (gDummyGame coinSetup coinReaderProto coinDistinguisherTest κ)
-      (gGame coinSetup indepCoinFunc.toGlobalProtocol S coinDistinguisherTest κ) =
-      gAdvantage coinSetup coinReaderProto indepCoinFunc.toGlobalProtocol
-        (gDummyAdversary 1 _ _ _) S ∅ coinDistinguisherEnv κ [] := rfl
-  rw [hEq, gAdvantage_coinSetup_eq_half] at hle
-  exact not_lt_of_ge hle hε
+  exact hε.not_ge <| (gAdvantage_coinSetup_eq_half S κ []).symm.trans_le
+    (gAdvantage_le_of_game hInd (by
+      simpa only [Polynomial.eval_ofNat] using
+        (coinDistinguisherEnv_polyBounded (AdvQ := RoutedNetQ 1 Unit Unit)
+          (AdvR := RoutedNetR Bool Unit) κ [])))
 
 /-- Tight factor-`1` call-budget lift for `GlobalExec` against any global setup `G` whose
 `(G κ).run` preserves `OracleComp.IsQueryBounded`. -/

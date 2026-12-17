@@ -75,7 +75,7 @@ theorem oddSupport_add [DecidableEq σ] (m n : σ →₀ ℕ) :
   classical
   ext j
   rw [mem_oddSupport, single_apply, mem_singleton]
-  split_ifs with h <;> simp [h, eq_comm]
+  split_ifs with h <;> simp [h]
 
 /-- The exponent vector of `xᵢ ^ 2` has empty odd support. -/
 @[simp] theorem oddSupport_single_two (i : σ) : oddSupport (single i 2) = ∅ := by
@@ -96,7 +96,7 @@ theorem oddSupport_add [DecidableEq σ] (m n : σ →₀ ℕ) :
     rw [mem_symmDiff, mem_oddSupport, single_apply, mem_insert]
     rcases eq_or_ne j i with rfl | hj
     · simp [hi]
-    · simp [hj, Ne.symm hj]
+    · simp [hj]
 
 /-- The odd support of `m` has at most `degree m` elements. -/
 theorem card_oddSupport_le_degree (m : σ →₀ ℕ) : #(oddSupport m) ≤ m.degree := by

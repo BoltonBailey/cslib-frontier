@@ -77,10 +77,10 @@ private theorem coeff_linear_mul (a₁ b₁ a₂ b₂ : Polynomial ℚ) (u : Fin
     ((C a₁ + C b₁ * X) * (C a₂ + C b₂ * X)).coeff u =
       if u.val = 0 then a₁ * a₂ else a₁ * b₂ + b₁ * a₂ := by
   fin_cases u
-  · simp only [↓reduceIte, Nat.one_ne_zero, mul_add, add_mul, mul_assoc, X_mul_C, coeff_add,
+  · simp only [↓reduceIte, Nat.zero_ne_one, mul_add, add_mul, mul_assoc, X_mul_C, coeff_add,
       coeff_C_mul, coeff_X_mul_zero, coeff_X, coeff_C]; ring
   · change ((C a₁ + C b₁ * X) * (C a₂ + C b₂ * X)).coeff (0 + 1) = a₁ * b₂ + b₁ * a₂
-    simp only [↓reduceIte, Nat.one_ne_zero, mul_add, add_mul, mul_assoc, X_mul_C, coeff_add,
+    simp only [↓reduceIte, Nat.zero_ne_one, mul_add, add_mul, mul_assoc, X_mul_C, coeff_add,
       coeff_C_mul, coeff_X_mul, coeff_C_succ, zero_add, coeff_X]; ring
 private theorem coeff_sum_testRoundPoly (u : Fin 2) :
     (∑ idx ∈ Finset.range 2, (if idx = 0 then (3 : ℤ) else -3) •

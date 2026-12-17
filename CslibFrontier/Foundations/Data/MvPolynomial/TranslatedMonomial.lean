@@ -57,7 +57,7 @@ theorem coeff_prod_X_add_C_pow [DecidableEq ι] (s : Finset ι) (a : ι → K) (
     (∏ i ∈ s, (X i + C (a i)) ^ n i).coeff d =
       if d.support ⊆ s then ∏ i ∈ s, a i ^ (n i - d i) * (n i).choose (d i) else 0 := by
   induction s using Finset.induction_on generalizing d with
-  | empty => simp [coeff_one, eq_comm (a := (0 : ι →₀ ℕ))]
+  | empty => simp [coeff_one]
   | insert i s hi ih =>
     have hterm (k : ℕ) : X i ^ k * C (a i) ^ (n i - k) * ((n i).choose k : MvPolynomial ι K) =
         monomial (Finsupp.single i k) (a i ^ (n i - k) * (n i).choose k) := by
