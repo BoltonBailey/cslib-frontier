@@ -957,6 +957,11 @@ def outer : ColumnArm F → Point
   | .clause c literal upper => (-1, laneHeight (3 * c.val + literal.val) upper)
   | .relay gap lane upper _ => relayPoint gap.val lane upper
 
+/-- A relay arm's outer endpoint is its relay vertex, on either side of the gap. -/
+theorem outer_relay (gap : Fin (columns F)) (lane : ℕ) (upper east : Bool) :
+    (ColumnArm.relay gap lane upper east).outer = relayPoint gap.val lane upper := by
+  rw [outer]
+
 /-- The two-point route directed away from the tile wall. -/
 def route (a : ColumnArm F) : Route := [a.wall, a.outer]
 
@@ -1027,6 +1032,38 @@ theorem wall_injective : Function.Injective (wall (F := F)) := by
       obtain ⟨rfl, rfl⟩ := laneHeight_inj height
       obtain ⟨rfl, rfl⟩ := column
       rfl
+
+/-- An arm attached west of the last relay line stays west of that line, with
+equality possible only at its outer endpoint. -/
+theorem support_west (a : ColumnArm F)
+    (wallWest : (realPoint a.wall).1 < 282 * (F.length : ℝ) + 46)
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) :
+    p.1 ≤ 282 * (F.length : ℝ) + 46 ∧
+      (p.1 = 282 * (F.length : ℝ) + 46 → p = realPoint a.outer) := by
+  have outerWest : (realPoint a.outer).1 ≤ 282 * (F.length : ℝ) + 46 := by
+    cases a with
+    | clause =>
+      simp only [outer, realPoint, Int.cast_neg, Int.cast_one]
+      linarith only [Nat.cast_nonneg (α := ℝ) F.length]
+    | relay j lane upper east =>
+      have bound := j.isLt.trans_le (columns_eq F).le
+      have jle : j.val ≤ 6 * F.length := by omega
+      simp only [outer, realPoint, relayPoint, Int.cast_add, Int.cast_mul, Int.cast_ofNat,
+        Int.cast_natCast]
+      cast_linarith only [jle]
+  have height : (realPoint a.wall).2 = (realPoint a.outer).2 := by cases a <;> rfl
+  change p ∈ support [a.wall, a.outer] at hp
+  have outerPt : realPoint a.outer = ((realPoint a.outer).1, (realPoint a.wall).2) :=
+    Prod.ext rfl height.symm
+  rw [support_pair, Orthogonal.segment, outerPt] at hp
+  obtain ⟨hy, hx⟩ := mem_horizontal.mp hp
+  rw [Set.mem_uIcc] at hx
+  refine ⟨hx.elim (fun h => h.2.trans outerWest) (fun h => h.2.trans wallWest.le), ?_⟩
+  intro atLine
+  refine Prod.ext ?_ (hy.trans height)
+  rcases hx with hx | hx
+  · linarith only [hx.2, atLine, outerWest]
+  · exact (wallWest.not_ge (atLine ▸ hx.2)).elim
 
 /-- Arms with different wall endpoints can meet only at a common outer endpoint. -/
 theorem contact_of_wall_ne (a b : ColumnArm F) (different : a.wall ≠ b.wall)
