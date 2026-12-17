@@ -11,14 +11,11 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.Data.Rat.Defs
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
-import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Ordered minors, Cauchy–Binet, Desnanot–Jacobi, and total positivity closure
@@ -59,12 +56,10 @@ totally positive and totally nonnegative matrices over linearly ordered rings an
   `orderedMinor_eq_det_of_strictMono`, `orderedMinor_congr`, `orderedMinor_univ`,
   `orderedMinor_eq_one_of_eq_empty`, `orderedMinor_transpose`, and `single_le_orderedMinor_mul`
   so every determinantal computation reduces to standard `Matrix.det` submatrix identities.
-* `desnanot_jacobi_det` proves the field case by bordering via `Bareiss.lean`'s
-  `Matrix.det_mul_det_fromBlocks_fin2`, then transfers to every `CommRing` by evaluating the
-  generic matrix over `MvPolynomial (Fin (k + 2) × Fin (k + 2)) ℤ`.
-* `IsTotallyPositive.checkerboard_inv` computes the sign of the block-shuffle permutation
-  `shufflePerm S` by direct inversion counting (`Equiv.Perm.sign_eq_prod_prod_Ioi`) and combines it
-  with Jacobi's complementary minor identity.
+* `desnanot_jacobi_det` specializes `Cslib.ForMathlib.Matrix.desnanot_jacobi_succAbove` from
+  `JacobiMinors.lean` to the boundary rows and columns `0` and `Fin.last (k + 1)`.
+* `IsTotallyPositive.checkerboard_inv` reduces the inverse checkerboard minor identity directly to
+  `Cslib.ForMathlib.Matrix.det_submatrix_orderEmbOfFin_inv_fin` in `JacobiMinors.lean`.
 * `assert_not_exists Real` guards the strictly ordered-field scope.
 
 ## References
@@ -97,15 +92,6 @@ variable {R : Type*} [CommRing R]
     (hIJ : I.card = J.card) : R :=
   (M.submatrix (I.orderEmbOfFin rfl) (J.orderEmbOfFin hIJ.symm)).det
 
-private theorem orderEmbOfFin_cast {α : Type*} [LinearOrder α] (s : Finset α) {k l : ℕ}
-    (hk : s.card = k) (hl : s.card = l) (a : Fin l) :
-    s.orderEmbOfFin hk (finCongr (hl.symm.trans hk) a) = s.orderEmbOfFin hl a := by
-  have h : (fun x : Fin l => s.orderEmbOfFin hk (finCongr (hl.symm.trans hk) x)) =
-      s.orderEmbOfFin hl :=
-    Finset.orderEmbOfFin_unique hl (fun x => Finset.orderEmbOfFin_mem s hk _)
-      (fun _ _ hxy => (s.orderEmbOfFin hk).strictMono (Fin.cast_strictMono (hl.symm.trans hk) hxy))
-  exact congrFun h a
-
 /-- An ordered minor equals the determinant of the submatrix indexed by any strictly monotone
 enumerations of `I` and `J`. -/
 theorem orderedMinor_eq_det_of_strictMono {m n k : ℕ}
@@ -124,10 +110,10 @@ theorem orderedMinor_eq_det_of_strictMono {m n k : ℕ}
   ext a b
   have h1 : I.orderEmbOfFin rfl (e.symm a) = f a := by
     rw [hf]
-    exact orderEmbOfFin_cast I rfl hIk a
+    exact Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
   have h2 : J.orderEmbOfFin hIJ.symm (e.symm b) = g b := by
     rw [hg]
-    exact orderEmbOfFin_cast J hIJ.symm hJk b
+    exact Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
   simp only [Matrix.submatrix_apply, h1, h2]
 
 /-- Ordered minors depend only on the row and column finsets, not on the equality proof. -/
@@ -166,9 +152,9 @@ theorem orderedMinor_transpose {m n : ℕ}
   apply congrArg Matrix.det
   ext a b
   have h1 : J.orderEmbOfFin hIJ.symm (e.symm a) = J.orderEmbOfFin rfl a :=
-    orderEmbOfFin_cast J hIJ.symm rfl a
+    Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
   have h2 : I.orderEmbOfFin rfl (e.symm b) = I.orderEmbOfFin hIJ.symm.symm b :=
-    orderEmbOfFin_cast I rfl hIJ.symm.symm b
+    Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
   simp only [Matrix.submatrix_apply, Matrix.transpose_apply, h1, h2]
 
 /-- **All-`CommRing` Cauchy–Binet formula for ordered minors:** holds unconditionally for all
@@ -213,9 +199,9 @@ theorem orderedMinor_mul {m p n : ℕ}
     apply congrArg Matrix.det
     ext a b
     have h1 : S.val.orderEmbOfFin rfl (fCast.symm a) = S.val.orderEmbOfFin hcard a :=
-      orderEmbOfFin_cast S.val rfl hcard a
+      Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
     have h2 : J.orderEmbOfFin (hcard.trans hIJ).symm (fCast.symm b) = eJ b :=
-      orderEmbOfFin_cast J (hcard.trans hIJ).symm hIJ.symm b
+      Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
     simp only [Matrix.submatrix_apply, id_eq, h1, h2]
   rw [hA, hB]
 
@@ -246,109 +232,6 @@ end OrderedMinors
 
 section DesnanotJacobi
 
-private theorem desnanot_jacobi_det_of_field {K : Type*} [Field K] {k : ℕ}
-    (A : Matrix (Fin (k + 2)) (Fin (k + 2)) K)
-    (hinner : (A.submatrix (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc)).det ≠ 0) :
-    A.det * (A.submatrix (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc)).det =
-      (A.submatrix Fin.succ Fin.succ).det * (A.submatrix Fin.castSucc Fin.castSucc).det -
-        (A.submatrix Fin.succ Fin.castSucc).det * (A.submatrix Fin.castSucc Fin.succ).det := by
-  -- Reorder indices so the interior `k × k` block precedes the border indices `0` and `last`.
-  let dropBoth : Fin k → Fin (k + 2) := Fin.succ ∘ Fin.castSucc
-  let e : Fin k ⊕ Fin 2 ≃ Fin (k + 2) :=
-    { toFun := Sum.elim dropBoth fun r => if r = 0 then 0 else Fin.last (k + 1)
-      invFun := fun i =>
-        if h0 : i = 0 then Sum.inr 0
-        else if hlast : i = Fin.last (k + 1) then Sum.inr 1
-        else Sum.inl ⟨i.val - 1, by
-          have h1 : i.val ≠ 0 := fun hv => h0 (Fin.ext hv)
-          have h2 : i.val ≠ k + 1 := fun hv => hlast (Fin.ext hv)
-          omega⟩
-      left_inv := fun x => by
-        rcases x with i | r
-        · simp [dropBoth]
-        · fin_cases r <;> simp
-      right_inv := fun i => by
-        by_cases h0 : i = 0
-        · simp [h0]
-        · by_cases hlast : i = Fin.last (k + 1)
-          · simp [hlast]
-          · simp only [h0, ↓reduceDIte, hlast, Sum.elim_inl, dropBoth, Function.comp_apply]
-            ext
-            have h1 : i.val ≠ 0 := fun hv => h0 (Fin.ext hv)
-            simp only [Fin.val_succ, Fin.val_castSucc]
-            omega }
-  let e₀ : Fin k ⊕ Unit ≃ Fin (k + 1) :=
-    { toFun := Sum.elim Fin.succ (fun _ => 0)
-      invFun := fun i => Fin.cases (Sum.inr ()) Sum.inl i
-      left_inv := fun x => by rcases x with i | ⟨⟩ <;> simp
-      right_inv := fun i => by refine Fin.cases ?_ ?_ i <;> simp }
-  let e₁ : Fin k ⊕ Unit ≃ Fin (k + 1) :=
-    { toFun := Sum.elim Fin.castSucc (fun _ => Fin.last k)
-      invFun := fun i => Fin.lastCases (Sum.inr ()) Sum.inl i
-      left_inv := fun x => by rcases x with i | ⟨⟩ <;> simp
-      right_inv := fun i => by refine Fin.lastCases ?_ ?_ i <;> simp }
-  set M := A.submatrix dropBoth dropBoth
-  set b₀ : Fin k → K := fun i => A (dropBoth i) 0
-  set b₁ : Fin k → K := fun i => A (dropBoth i) (Fin.last (k + 1))
-  set c₀ : Fin k → K := fun j => A 0 (dropBoth j)
-  set c₁ : Fin k → K := fun j => A (Fin.last (k + 1)) (dropBoth j)
-  -- Identify the bordered submatrices with the four `(k + 1) × (k + 1)` corner submatrices.
-  have hAe : A.submatrix e e =
-      Matrix.fromBlocks M
-        (Matrix.of fun i (j : Fin 2) => if j = 0 then b₀ i else b₁ i)
-        (Matrix.of fun (i : Fin 2) j => if i = 0 then c₀ j else c₁ j)
-        ![![A 0 0, A 0 (Fin.last (k + 1))],
-          ![A (Fin.last (k + 1)) 0, A (Fin.last (k + 1)) (Fin.last (k + 1))]] := by
-    ext x y
-    rcases x with i | r <;> rcases y with j | s
-    · rfl
-    · fin_cases s <;> rfl
-    · fin_cases r <;> rfl
-    · fin_cases r <;> fin_cases s <;> rfl
-  have hb00 : Matrix.border M b₀ c₀ (A 0 0) =
-      (A.submatrix Fin.castSucc Fin.castSucc).submatrix e₀ e₀ := by
-    ext x y
-    rcases x with i | ⟨⟩ <;> rcases y with j | ⟨⟩ <;>
-      simp [Matrix.border, M, b₀, c₀, e₀, dropBoth, Fin.castSucc_succ]
-  have hb11 : Matrix.border M b₁ c₁ (A (Fin.last (k + 1)) (Fin.last (k + 1))) =
-      (A.submatrix Fin.succ Fin.succ).submatrix e₁ e₁ := by
-    ext x y
-    rcases x with i | ⟨⟩ <;> rcases y with j | ⟨⟩ <;>
-      simp [Matrix.border, M, b₁, c₁, e₁, dropBoth, Fin.succ_last]
-  have hb10 : Matrix.border M b₀ c₁ (A (Fin.last (k + 1)) 0) =
-      (A.submatrix Fin.succ Fin.castSucc).submatrix e₁ e₀ := by
-    ext x y
-    rcases x with i | ⟨⟩ <;> rcases y with j | ⟨⟩ <;>
-      simp [Matrix.border, M, b₀, c₁, e₀, e₁, dropBoth, Fin.castSucc_succ, Fin.succ_last]
-  have hb01 : Matrix.border M b₁ c₀ (A 0 (Fin.last (k + 1))) =
-      (A.submatrix Fin.castSucc Fin.succ).submatrix e₀ e₁ := by
-    ext x y
-    rcases x with i | ⟨⟩ <;> rcases y with j | ⟨⟩ <;>
-      simp [Matrix.border, M, b₁, c₀, e₀, e₁, dropBoth, Fin.castSucc_succ, Fin.succ_last]
-  -- Apply the Bareiss `2 × 2` bordering identity and cancel the squared permutation sign.
-  have hmain := Matrix.det_mul_det_fromBlocks_fin2 hinner b₀ b₁ c₀ c₁
-    (A 0 0) (A 0 (Fin.last (k + 1)))
-    (A (Fin.last (k + 1)) 0) (A (Fin.last (k + 1)) (Fin.last (k + 1)))
-  rw [← hAe, Matrix.det_submatrix_equiv_self e A, hb00, hb11, hb10, hb01,
-    Matrix.det_submatrix_equiv_self e₀, Matrix.det_submatrix_equiv_self e₁] at hmain
-  let σ : Equiv.Perm (Fin (k + 1)) := e₀.symm.trans e₁
-  have hdet_equiv : ∀ (B : Matrix (Fin (k + 1)) (Fin (k + 1)) K)
-      (p q : Fin k ⊕ Unit ≃ Fin (k + 1)),
-      (B.submatrix p q).det = (Equiv.Perm.sign (q.symm.trans p) : K) * B.det := fun B p q => by
-    have hcomp : B.submatrix p q = (B.submatrix (q.symm.trans p) id).submatrix q q := by
-      ext x y
-      simp
-    rw [hcomp, Matrix.det_submatrix_equiv_self q, Matrix.det_permute]
-  have hσ_eq : e₀.symm.trans e₁ = σ := rfl
-  have hσ_symm : e₁.symm.trans e₀ = σ.symm := rfl
-  rw [hdet_equiv _ e₁ e₀, hdet_equiv _ e₀ e₁, hσ_eq, hσ_symm, Equiv.Perm.sign_symm] at hmain
-  rw [mul_comm A.det M.det, hmain]
-  rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h
-  · simp only [h, Units.val_one, Int.cast_one]
-    ring
-  · simp only [h, Units.val_neg, Units.val_one, Int.cast_neg, Int.cast_one]
-    ring
-
 /-- **Desnanot–Jacobi / Sylvester determinantal identity** over every commutative ring `R` and
 every size `k + 2 ≥ 2`. -/
 theorem desnanot_jacobi_det {R : Type*} [CommRing R] {k : ℕ}
@@ -356,53 +239,10 @@ theorem desnanot_jacobi_det {R : Type*} [CommRing R] {k : ℕ}
     A.det * (A.submatrix (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc)).det =
       (A.submatrix Fin.succ Fin.succ).det * (A.submatrix Fin.castSucc Fin.castSucc).det -
         (A.submatrix Fin.succ Fin.castSucc).det * (A.submatrix Fin.castSucc Fin.succ).det := by
-  let dropBoth : Fin k → Fin (k + 2) := Fin.succ ∘ Fin.castSucc
-  let P := MvPolynomial (Fin (k + 2) × Fin (k + 2)) ℤ
-  let U : Matrix (Fin (k + 2)) (Fin (k + 2)) P := Matrix.of fun i j => MvPolynomial.X (i, j)
-  let ι : P →+* FractionRing P := algebraMap P (FractionRing P)
-  -- Check that the interior minor of the generic polynomial matrix is nonzero by evaluating at `1`.
-  have hinnerP : (U.submatrix dropBoth dropBoth).det ≠ 0 := by
-    intro h0
-    let ev : P →+* ℤ := MvPolynomial.eval (fun p => if p.fst = p.snd then (1 : ℤ) else 0)
-    have h1 := congrArg ev h0
-    rw [map_zero, RingHom.map_det ev (U.submatrix dropBoth dropBoth)] at h1
-    have hId : ev.mapMatrix (U.submatrix dropBoth dropBoth) = (1 : Matrix (Fin k) (Fin k) ℤ) := by
-      ext i j
-      change MvPolynomial.eval (fun p : Fin (k + 2) × Fin (k + 2) =>
-          if p.fst = p.snd then (1 : ℤ) else 0) (MvPolynomial.X (dropBoth i, dropBoth j)) =
-        (1 : Matrix (Fin k) (Fin k) ℤ) i j
-      rw [MvPolynomial.eval_X]
-      simp [Matrix.one_apply, dropBoth]
-    rw [hId, Matrix.det_one] at h1
-    exact one_ne_zero h1
-  have hinnerF : ((U.map ι).submatrix dropBoth dropBoth).det ≠ 0 := by
-    have hmap : (U.map ι).submatrix dropBoth dropBoth =
-        ι.mapMatrix (U.submatrix dropBoth dropBoth) := rfl
-    rw [hmap, ← RingHom.map_det]
-    intro h0
-    exact hinnerP (IsFractionRing.injective P (FractionRing P) (by rwa [map_zero]))
-  -- Prove the identity in `FractionRing P`, pull back to `P`, and specialize to `A`.
-  have hF := desnanot_jacobi_det_of_field (U.map ι) hinnerF
-  have hP : U.det * (U.submatrix dropBoth dropBoth).det =
-      (U.submatrix Fin.succ Fin.succ).det * (U.submatrix Fin.castSucc Fin.castSucc).det -
-        (U.submatrix Fin.succ Fin.castSucc).det * (U.submatrix Fin.castSucc Fin.succ).det := by
-    apply IsFractionRing.injective P (FractionRing P)
-    simp only [map_mul, map_sub, RingHom.map_det]
-    exact hF
-  let φ : P →+* R := MvPolynomial.eval₂Hom (Int.castRingHom R) (fun p => A p.fst p.snd)
-  have hUA : φ.mapMatrix U = A := by
-    ext i j
-    change MvPolynomial.eval₂Hom (Int.castRingHom R) (fun p : Fin (k + 2) × Fin (k + 2) =>
-      A p.fst p.snd) (MvPolynomial.X (i, j)) = A i j
-    exact MvPolynomial.eval₂Hom_X' _ _ (i, j)
-  have hR := congrArg φ hP
-  simp only [map_mul, map_sub, RingHom.map_det] at hR
-  have hsubmap : ∀ {n : ℕ} (f g : Fin n → Fin (k + 2)),
-      φ.mapMatrix (U.submatrix f g) = A.submatrix f g := by
-    intro n f g
-    rw [← hUA]
-    rfl
-  simpa only [hUA, hsubmap] using hR
+  have h := Cslib.ForMathlib.Matrix.desnanot_jacobi_succAbove A
+    (i₀ := 0) (i₁ := Fin.last (k + 1)) (j₀ := 0) (j₁ := Fin.last (k + 1))
+    Fin.last_pos Fin.last_pos
+  simpa [Fin.succAbove_zero, Fin.succAbove_last, Function.comp_def, Fin.castSucc_succ] using h
 
 end DesnanotJacobi
 
@@ -473,10 +313,10 @@ theorem IsTotallyPositive.rev_submatrix {m n : ℕ} {M : Matrix (Fin m) (Fin n) 
     have h1 := rev_comp_orderEmbOfFin I rfl (Fin.rev (e.symm a))
     have h2 := rev_comp_orderEmbOfFin J hIJ.symm (Fin.rev (e.symm b))
     have h1c : I'.orderEmbOfFin hI'card (e.symm a) = I'.orderEmbOfFin rfl a :=
-      orderEmbOfFin_cast I' hI'card rfl a
+      Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
     have h2c : J'.orderEmbOfFin (hJ'card.trans hIJ.symm) (e.symm b) =
         J'.orderEmbOfFin hI'J'.symm b :=
-      orderEmbOfFin_cast J' (hJ'card.trans hIJ.symm) hI'J'.symm b
+      Finset.orderEmbOfFin_eq_orderEmbOfFin_iff.mpr rfl
     simp only [Matrix.submatrix_apply, Fin.revPerm_apply]
     rw [h1, h2, Fin.rev_rev, Fin.rev_rev, h1c, h2c]
   rw [hminor]
@@ -576,167 +416,9 @@ theorem exists_isTotallyPositive_mul_not_of_lt :
 
 end TotalPositivity
 
-/-! ### 4. Block-shuffle signs and checkerboard inverse preservation -/
+/-! ### 4. Checkerboard inverse preservation -/
 
 section CheckerboardInverse
-
-private theorem card_add_card_compl_fin {n : ℕ} (S : Finset (Fin n)) :
-    S.card + Sᶜ.card = n := by
-  rw [Finset.card_add_card_compl, Fintype.card_fin]
-
-private def shuffleEquiv {n : ℕ} (S : Finset (Fin n)) : Fin S.card ⊕ Fin Sᶜ.card ≃ Fin n :=
-  { toFun := Sum.elim (S.orderEmbOfFin rfl) (Sᶜ.orderEmbOfFin rfl)
-    invFun := fun i =>
-      if h : i ∈ S then Sum.inl ((S.orderIsoOfFin rfl).symm ⟨i, h⟩)
-      else Sum.inr ((Sᶜ.orderIsoOfFin rfl).symm ⟨i, Finset.mem_compl.mpr h⟩)
-    left_inv := fun x => by
-      rcases x with a | b
-      · have hmem : S.orderEmbOfFin rfl a ∈ S := Finset.orderEmbOfFin_mem S rfl a
-        simp only [Sum.elim_inl, hmem, ↓reduceDIte]
-        congr 1
-        exact (S.orderIsoOfFin rfl).symm_apply_apply a
-      · have hmem : Sᶜ.orderEmbOfFin rfl b ∈ Sᶜ := Finset.orderEmbOfFin_mem Sᶜ rfl b
-        have hnmem : Sᶜ.orderEmbOfFin rfl b ∉ S := Finset.mem_compl.mp hmem
-        simp only [Sum.elim_inr, hnmem, ↓reduceDIte]
-        congr 1
-        exact (Sᶜ.orderIsoOfFin rfl).symm_apply_apply b
-    right_inv := fun i => by
-      by_cases h : i ∈ S
-      · simp only [h, ↓reduceDIte, Sum.elim_inl]
-        exact congrArg Subtype.val ((S.orderIsoOfFin rfl).apply_symm_apply ⟨i, h⟩)
-      · simp only [h, ↓reduceDIte, Sum.elim_inr]
-        exact congrArg Subtype.val
-          ((Sᶜ.orderIsoOfFin rfl).apply_symm_apply ⟨i, Finset.mem_compl.mpr h⟩) }
-
-private theorem shuffleEquiv_inl {n : ℕ} (S : Finset (Fin n)) (a : Fin S.card) :
-    shuffleEquiv S (Sum.inl a) = S.orderEmbOfFin rfl a :=
-  rfl
-
-private theorem shuffleEquiv_inr {n : ℕ} (S : Finset (Fin n)) (b : Fin Sᶜ.card) :
-    shuffleEquiv S (Sum.inr b) = Sᶜ.orderEmbOfFin rfl b :=
-  rfl
-
-private def shufflePerm {n : ℕ} (S : Finset (Fin n)) : Equiv.Perm (Fin n) :=
-  ((finCongr (card_add_card_compl_fin S).symm).trans finSumFinEquiv.symm).trans (shuffleEquiv S)
-
-private theorem sign_shufflePerm {n : ℕ} (S : Finset (Fin n)) :
-    Equiv.Perm.sign (shufflePerm S) =
-      (-1 : ℤˣ) ^ ((∑ i ∈ S, i.val) + ∑ a : Fin S.card, a.val) := by
-  let eS := S.orderEmbOfFin rfl
-  let eSc := Sᶜ.orderEmbOfFin rfl
-  let c : Fin (S.card + Sᶜ.card) ≃ Fin n := finCongr (card_add_card_compl_fin S)
-  have hcast (a : Fin S.card) : shufflePerm S (c (Fin.castAdd Sᶜ.card a)) = eS a := by
-    simp [shufflePerm, c, eS, shuffleEquiv_inl]
-  have hnat (b : Fin Sᶜ.card) : shufflePerm S (c (Fin.natAdd S.card b)) = eSc b := by
-    simp [shufflePerm, c, eSc, shuffleEquiv_inr]
-  -- Count inversions via `sign_eq_prod_prod_Ioi`: only `(S, Sᶜ)` cross-pairs can invert.
-  rw [Equiv.Perm.sign_eq_prod_prod_Ioi, ← Equiv.prod_comp c, Fin.prod_univ_add]
-  have hright : ∏ b : Fin Sᶜ.card, ∏ j ∈ Finset.Ioi (c (Fin.natAdd S.card b)),
-      (if shufflePerm S (c (Fin.natAdd S.card b)) < shufflePerm S j then (1 : ℤˣ) else -1) = 1 :=
-    Finset.prod_eq_one fun b _ => Finset.prod_eq_one fun j hj => by
-      have hcard := card_add_card_compl_fin S
-      have hlt : S.card + b.val < j.val := by simpa [c, Fin.lt_def] using Finset.mem_Ioi.mp hj
-      have hj_eq : j = c (Fin.natAdd S.card ⟨j.val - S.card, by have := j.isLt; omega⟩) := by
-        ext
-        fin_index [c, finCongr_apply]
-      rw [hj_eq, hnat, hnat, ite_eq_left (eSc.strictMono (Fin.mk_lt_mk.mpr (by omega)))]
-  rw [hright, mul_one]
-  -- Each `a : Fin S.card` has `(eS a).val - a.val` elements of `Sᶜ` strictly below `eS a`.
-  have hcard_lt (T : Finset (Fin n)) (u : Fin n) :
-      (Finset.univ.filter fun i : Fin T.card => T.orderEmbOfFin rfl i < u).card =
-        ((Finset.Iio u).filter (· ∈ T)).card := by
-    have hmap : (Finset.univ.filter fun i : Fin T.card => T.orderEmbOfFin rfl i < u).map
-        (T.orderEmbOfFin rfl).toEmbedding = (Finset.Iio u).filter (· ∈ T) := by
-      ext x
-      simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_Iio,
-        RelEmbedding.coe_toEmbedding]
-      refine ⟨fun ⟨i, hi, hx⟩ => hx ▸ ⟨hi, Finset.orderEmbOfFin_mem T rfl i⟩, ?_⟩
-      rintro ⟨hxlt, hxT⟩
-      obtain ⟨i, rfl⟩ : x ∈ Set.range (T.orderEmbOfFin rfl) := by
-        rw [Finset.range_orderEmbOfFin]
-        exact hxT
-      exact ⟨i, hxlt, rfl⟩
-    rw [← hmap, Finset.card_map]
-  have hrow (a : Fin S.card) :
-      (∏ j ∈ Finset.Ioi (c (Fin.castAdd Sᶜ.card a)),
-        if shufflePerm S (c (Fin.castAdd Sᶜ.card a)) < shufflePerm S j then (1 : ℤˣ) else -1) =
-        (-1 : ℤˣ) ^ ((eS a).val + a.val) := by
-    set x := c (Fin.castAdd Sᶜ.card a)
-    have hIoi : Finset.Ioi x = Finset.univ.filter (x < ·) := by
-      ext j
-      simp
-    rw [hIoi, Finset.prod_filter, ← Equiv.prod_comp c, Fin.prod_univ_add]
-    have hAA : ∏ a' : Fin S.card,
-        (if x < c (Fin.castAdd Sᶜ.card a') then
-          if shufflePerm S x < shufflePerm S (c (Fin.castAdd Sᶜ.card a'))
-            then (1 : ℤˣ) else -1 else 1) = 1 :=
-      Finset.prod_eq_one fun a' _ => by
-        by_cases hlt : x < c (Fin.castAdd Sᶜ.card a')
-        · have ha : a < a' := hlt
-          simp [hlt, x, hcast, eS.strictMono ha]
-        · simp [hlt]
-    have hite (b : Fin Sᶜ.card) :
-        (if x < c (Fin.natAdd S.card b) then
-          if shufflePerm S x < shufflePerm S (c (Fin.natAdd S.card b))
-            then (1 : ℤˣ) else -1 else 1) = if eSc b < eS a then (-1 : ℤˣ) else 1 := by
-      have hlt : x < c (Fin.natAdd S.card b) := by
-        fin_index [x, c, finCongr_apply]
-      have hne : eS a ≠ eSc b := fun h =>
-        (Finset.mem_compl.mp (Finset.orderEmbOfFin_mem Sᶜ rfl b))
-          (h ▸ Finset.orderEmbOfFin_mem S rfl a)
-      simp only [hlt, ↓reduceIte, x, hcast, hnat]
-      rcases hne.lt_or_gt with h | h <;> simp [h, not_lt_of_gt h]
-    have hS_lt : ((Finset.Iio (eS a)).filter (· ∈ S)).card = a.val := by
-      rw [← hcard_lt S (eS a), ← Fin.card_Iio a]
-      congr 1
-      ext a'
-      simp [eS]
-    have hSc_lt : (Finset.univ.filter fun b : Fin Sᶜ.card => eSc b < eS a).card =
-        ((Finset.Iio (eS a)).filter (· ∉ S)).card := by
-      simpa [eSc, Finset.mem_compl] using hcard_lt Sᶜ (eS a)
-    have hpart := (Finset.Iio (eS a)).card_filter_add_card_filter_not (· ∈ S)
-    rw [Fin.card_Iio, hS_lt, ← hSc_lt] at hpart
-    have hpar : (Finset.univ.filter fun b : Fin Sᶜ.card => eSc b < eS a).card + 2 * a.val =
-        (eS a).val + a.val := by omega
-    rw [hAA, one_mul]
-    simp only [hite, Finset.prod_ite, Finset.prod_const]
-    rw [← hpar, pow_add, pow_mul]
-    simp
-  simp_rw [hrow, Finset.prod_pow_eq_pow_sum, Finset.sum_add_distrib]
-  have hsumS : ∑ a : Fin S.card, (eS a).val = ∑ i ∈ S, i.val := by
-    rw [← Finset.sum_coe_sort S fun i => i.val, ← Equiv.sum_comp (S.orderIsoOfFin rfl).toEquiv]
-    rfl
-  rw [hsumS]
-
-/-- Block Jacobi identity: if `B * C = 1` in block form, then `(toBlocks₁₁ B).det * C.det =
-(toBlocks₂₂ C).det`. -/
-private theorem det_toBlocks₁₁_mul_det_eq_det_toBlocks₂₂ {R : Type*} [CommRing R]
-    {m n : Type*} [Fintype m] [Fintype n] [DecidableEq m] [DecidableEq n]
-    {B C : Matrix (m ⊕ n) (m ⊕ n) R} (hBC : B * C = 1) :
-    (Matrix.toBlocks₁₁ B).det * C.det = (Matrix.toBlocks₂₂ C).det := by
-  let B₁₁ := Matrix.toBlocks₁₁ B
-  let B₁₂ := Matrix.toBlocks₁₂ B
-  let C₁₁ := Matrix.toBlocks₁₁ C
-  let C₁₂ := Matrix.toBlocks₁₂ C
-  let C₂₁ := Matrix.toBlocks₂₁ C
-  let C₂₂ := Matrix.toBlocks₂₂ C
-  have hXmul : Matrix.fromBlocks B₁₁ B₁₂ 0 1 * C = Matrix.fromBlocks 1 0 C₂₁ C₂₂ := by
-    have hCeq : C = Matrix.fromBlocks C₁₁ C₁₂ C₂₁ C₂₂ := (Matrix.fromBlocks_toBlocks C).symm
-    have hBeq : B = Matrix.fromBlocks B₁₁ B₁₂ (Matrix.toBlocks₂₁ B) (Matrix.toBlocks₂₂ B) :=
-      (Matrix.fromBlocks_toBlocks B).symm
-    have hmul1 : Matrix.fromBlocks (B₁₁ * C₁₁ + B₁₂ * C₂₁) (B₁₁ * C₁₂ + B₁₂ * C₂₂)
-        (Matrix.toBlocks₂₁ B * C₁₁ + Matrix.toBlocks₂₂ B * C₂₁)
-        (Matrix.toBlocks₂₁ B * C₁₂ + Matrix.toBlocks₂₂ B * C₂₂) =
-        Matrix.fromBlocks (1 : Matrix m m R) 0 0 1 := by
-      rw [← Matrix.fromBlocks_multiply, ← hBeq, ← hCeq, hBC, Matrix.fromBlocks_one]
-    rcases Matrix.fromBlocks_inj.mp hmul1 with ⟨h11, h12, _, _⟩
-    conv_lhs => rw [hCeq]
-    rw [Matrix.fromBlocks_multiply, h11, h12]
-    simp
-  have h := congrArg Matrix.det hXmul
-  rw [Matrix.det_mul, Matrix.det_fromBlocks_zero₂₁, Matrix.det_one, mul_one,
-    Matrix.det_fromBlocks_zero₁₂, Matrix.det_one, one_mul] at h
-  exact h
 
 private theorem det_checkerboard_inv_minor {K : Type*} [Field K] {n : ℕ}
     (A : Matrix (Fin n) (Fin n) K) (hdet : A.det ≠ 0)
@@ -746,101 +428,39 @@ private theorem det_checkerboard_inv_minor {K : Type*} [Field K] {n : ℕ}
           Matrix.diagonal (fun i : Fin n => (-1 : K) ^ i.val)) I J hIJ * A.det =
       orderedMinor A Jᶜ Iᶜ (by rw [Finset.card_compl, Finset.card_compl, hIJ]) := by
   set Jmat : Matrix (Fin n) (Fin n) K := Matrix.diagonal fun i => (-1 : K) ^ i.val
-  have hcompCard : Iᶜ.card = Jᶜ.card := by rw [Finset.card_compl, Finset.card_compl, hIJ]
-  let eI : Fin I.card ⊕ Fin Iᶜ.card ≃ Fin n := shuffleEquiv I
-  let eJ : Fin I.card ⊕ Fin Iᶜ.card ≃ Fin n :=
-    (Equiv.sumCongr (finCongr hIJ) (finCongr hcompCard)).trans (shuffleEquiv J)
-  let B : Matrix (Fin I.card ⊕ Fin Iᶜ.card) (Fin I.card ⊕ Fin Iᶜ.card) K := A⁻¹.submatrix eI eJ
-  let C : Matrix (Fin I.card ⊕ Fin Iᶜ.card) (Fin I.card ⊕ Fin Iᶜ.card) K := A.submatrix eJ eI
-  have hBC : B * C = 1 := by
-    have h1 : A⁻¹ * A = 1 := Matrix.nonsing_inv_mul A (isUnit_iff_ne_zero.mpr hdet)
-    have hsub : B * C = (A⁻¹ * A).submatrix eI eI :=
-      (Matrix.submatrix_mul A⁻¹ A eI eJ eI eJ.bijective).symm
-    rw [hsub, h1]
-    exact Matrix.submatrix_one_equiv eI
-  -- Apply Jacobi's complementary minor identity to the block-shuffled matrices `B` and `C`.
-  have hjac : (Matrix.toBlocks₁₁ B).det * C.det = (Matrix.toBlocks₂₂ C).det :=
-    det_toBlocks₁₁_mul_det_eq_det_toBlocks₂₂ hBC
-  have hB11 : (Matrix.toBlocks₁₁ B).det = orderedMinor A⁻¹ I J hIJ := by
-    unfold orderedMinor
-    apply congrArg Matrix.det
-    ext a b
-    have hb : J.orderEmbOfFin rfl (finCongr hIJ b) = J.orderEmbOfFin hIJ.symm b :=
-      orderEmbOfFin_cast J rfl hIJ.symm b
-    change A⁻¹ (shuffleEquiv I (Sum.inl a))
-      (shuffleEquiv J (Sum.inl (finCongr hIJ b))) = _
-    rw [shuffleEquiv_inl, shuffleEquiv_inl, hb]
-    rfl
-  have hC22 : (Matrix.toBlocks₂₂ C).det = orderedMinor A Jᶜ Iᶜ hcompCard.symm := by
-    unfold orderedMinor
-    let ec := finCongr hcompCard
-    rw [← Matrix.det_submatrix_equiv_self ec.symm]
-    apply congrArg Matrix.det
-    ext a b
-    have h2 : Iᶜ.orderEmbOfFin rfl (ec.symm b) = Iᶜ.orderEmbOfFin hcompCard b :=
-      orderEmbOfFin_cast Iᶜ rfl hcompCard b
-    change A (shuffleEquiv J (Sum.inr (ec (ec.symm a))))
-      (shuffleEquiv I (Sum.inr (ec.symm b))) = _
-    rw [shuffleEquiv_inr, shuffleEquiv_inr, ec.apply_symm_apply, h2]
-    rfl
-  -- Compute `C.det` via the ratio of the two block-shuffle permutations.
-  have hCdet : C.det =
-      ((-1 : K) ^ ((∑ i ∈ I, i.val) + ∑ j ∈ J, j.val)) * A.det := by
-    let σ : Equiv.Perm (Fin n) := (shufflePerm J) * (shufflePerm I)⁻¹
-    have hcomp : C = (A.submatrix σ id).submatrix eI eI := by
-      ext x y
-      have hkey : σ (eI x) = eJ x := by
-        dsimp only [σ, eI, shufflePerm]
-        simp only [Equiv.Perm.mul_apply, Equiv.Perm.inv_def, Equiv.trans_apply,
-          Equiv.symm_trans_apply, Equiv.symm_apply_apply]
-        rcases x with a | b
-        · simp only [eJ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inl]
-          exact congrArg (shuffleEquiv J) (finSumFinEquiv.injective (Fin.ext (by simp)))
-        · simp only [eJ, Equiv.trans_apply, Equiv.sumCongr_apply, Sum.map_inr]
-          exact congrArg (shuffleEquiv J) (finSumFinEquiv.injective (Fin.ext (by simp [hIJ])))
-      simp [C, hkey]
-    rw [hcomp, Matrix.det_submatrix_equiv_self eI, Matrix.det_permute, map_mul, map_inv,
-      Int.units_inv_eq_self, sign_shufflePerm J, sign_shufflePerm I]
-    have hsumA : ∑ a : Fin J.card, a.val = ∑ a : Fin I.card, a.val := by
-      rw [← Equiv.sum_comp (finCongr hIJ)]
-      rfl
-    have hpow :
-        ((-1 : ℤˣ) ^ ((∑ j ∈ J, j.val) + ∑ a : Fin J.card, a.val) *
-          (-1 : ℤˣ) ^ ((∑ i ∈ I, i.val) + ∑ a : Fin I.card, a.val) : ℤˣ) =
-        (-1 : ℤˣ) ^ ((∑ i ∈ I, i.val) + ∑ j ∈ J, j.val) := by
-      rw [hsumA, ← pow_add]
-      have hexp :
-          ((∑ j ∈ J, j.val) + ∑ a : Fin I.card, a.val) +
-            ((∑ i ∈ I, i.val) + ∑ a : Fin I.card, a.val) =
-          ((∑ i ∈ I, i.val) + ∑ j ∈ J, j.val) + 2 * ∑ a : Fin I.card, a.val := by omega
-      rw [hexp, pow_add, pow_mul]
-      simp
-    rw [hpow]
-    simp [Units.val_pow_eq_pow_val]
-  -- Pull out the checkerboard diagonal signs from `orderedMinor (Jmat * A⁻¹ * Jmat) I J`.
-  have hJminor : orderedMinor (Jmat * A⁻¹ * Jmat) I J hIJ =
-      ((-1 : K) ^ ((∑ i ∈ I, i.val) + ∑ j ∈ J, j.val)) * orderedMinor A⁻¹ I J hIJ := by
-    unfold orderedMinor
-    have hsub :
-        (Jmat * A⁻¹ * Jmat).submatrix (I.orderEmbOfFin rfl) (J.orderEmbOfFin hIJ.symm) =
+  have hsub :
+      (Jmat * A⁻¹ * Jmat).submatrix (I.orderEmbOfFin rfl) (J.orderEmbOfFin hIJ.symm) =
         Matrix.diagonal (fun a => (-1 : K) ^ (I.orderEmbOfFin rfl a).val) *
           A⁻¹.submatrix (I.orderEmbOfFin rfl) (J.orderEmbOfFin hIJ.symm) *
           Matrix.diagonal (fun b => (-1 : K) ^ (J.orderEmbOfFin hIJ.symm b).val) := by
-      ext a b
-      simp [Jmat, Matrix.diagonal_mul, Matrix.mul_diagonal]
-    rw [hsub, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal]
-    have hprod : ∀ (S : Finset (Fin n)) (hS : S.card = I.card),
-        ∏ a : Fin I.card, (-1 : K) ^ (S.orderEmbOfFin hS a).val =
-          (-1 : K) ^ (∑ i ∈ S, i.val) := fun S hS => by
-      rw [← Finset.prod_pow_eq_pow_sum]
-      calc
-        ∏ a : Fin I.card, (-1 : K) ^ (S.orderEmbOfFin hS a).val =
-            ∏ x : S, (-1 : K) ^ x.val.val :=
-          Fintype.prod_equiv (S.orderIsoOfFin hS).toEquiv _ _ (fun _ => rfl)
-        _ = ∏ i ∈ S, (-1 : K) ^ i.val := Finset.prod_coe_sort S (fun i : Fin n => (-1 : K) ^ i.val)
-    rw [hprod I rfl, hprod J hIJ.symm, pow_add]
-    ring
-  rw [hJminor, mul_right_comm, ← hCdet, ← hB11, mul_comm, hjac, hC22]
+    ext a b
+    simp [Jmat, Matrix.diagonal_mul, Matrix.mul_diagonal]
+  have hprod : ∀ (S : Finset (Fin n)) (hS : S.card = I.card),
+      ∏ a : Fin I.card, (-1 : K) ^ (S.orderEmbOfFin hS a).val =
+        (-1 : K) ^ (∑ i ∈ S, i.val) := fun S hS => by
+    rw [← Finset.prod_pow_eq_pow_sum]
+    calc
+      ∏ a : Fin I.card, (-1 : K) ^ (S.orderEmbOfFin hS a).val =
+          ∏ x : S, (-1 : K) ^ x.val.val :=
+        Fintype.prod_equiv (S.orderIsoOfFin hS).toEquiv _ _ (fun _ => rfl)
+      _ = ∏ i ∈ S, (-1 : K) ^ i.val := Finset.prod_coe_sort S (fun i : Fin n => (-1 : K) ^ i.val)
+  have hjac := Cslib.ForMathlib.Matrix.det_submatrix_orderEmbOfFin_inv_fin hdet I J hIJ
+  unfold orderedMinor
+  rw [hsub, Matrix.det_mul, Matrix.det_mul, Matrix.det_diagonal, Matrix.det_diagonal,
+    hprod I rfl, hprod J hIJ.symm, hjac]
+  have hs : (-1 : K) ^ (∑ i ∈ I, i.val) * (-1 : K) ^ (∑ j ∈ J, j.val) *
+      (-1 : K) ^ (∑ i ∈ I, i.val + ∑ j ∈ J, j.val) = 1 := by
+    rw [← pow_add, ← pow_add, ← two_mul, pow_mul]
+    simp
+  calc
+    (-1 : K) ^ (∑ i ∈ I, i.val) *
+          ((-1 : K) ^ (∑ i ∈ I, i.val + ∑ j ∈ J, j.val) * A.det⁻¹ *
+            (A.submatrix (Jᶜ.orderEmbOfFin rfl) _).det) *
+          (-1 : K) ^ (∑ j ∈ J, j.val) * A.det =
+        ((-1 : K) ^ (∑ i ∈ I, i.val) * (-1 : K) ^ (∑ j ∈ J, j.val) *
+          (-1 : K) ^ (∑ i ∈ I, i.val + ∑ j ∈ J, j.val)) *
+          (A.det⁻¹ * A.det) * (A.submatrix (Jᶜ.orderEmbOfFin rfl) _).det := by ac_rfl
+    _ = _ := by rw [hs, inv_mul_cancel₀ hdet, one_mul, one_mul]
 
 /-- Every square totally positive matrix over an ordered field is nonsingular and its
 checkerboard-signed inverse `J * A⁻¹ * J` is totally positive. -/

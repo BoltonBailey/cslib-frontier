@@ -12489,6 +12489,7 @@ public import CslibFrontier.Crypto.Protocols.NIZK.CRS
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 public import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.StochasticDomination.SequentialSupport

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Basic
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
@@ -48,8 +49,10 @@ for weak total nonnegativity.
 * Contiguous finsets are represented canonically via `blockFinset a k` so both Fekete's
   dispersion induction and Gasca–Peña's corner-shift induction work directly with shifted block
   submatrices (`orderedMinor_blockFinset`).
-* Fekete's three-term determinantal identity (`fekete_three_term_det`) is obtained by bordering a
-  `(k + 2) × (k + 1)` matrix with a standard basis column and applying `desnanot_jacobi_det`.
+* `blockMinor_pos_of_initialContiguous` applies rectangular
+  `Cslib.ForMathlib.Matrix.dodgson_condensation` from `JacobiMinors.lean`, and
+  `fekete_three_term_det` borders a `(k + 2) × (k + 1)` matrix with a standard basis column and
+  applies `desnanot_jacobi_det`.
 * Row-gap elimination (`orderedMinor_pos_of_contiguous_col`) inducts first on minor order and
   then on the dispersion `max' + 1 - min' - card`, after which column gaps are eliminated by
   applying the same lemma to the transposed row-restricted submatrix.
@@ -473,67 +476,42 @@ private theorem blockMinor_pos_of_initialContiguous {m n : ℕ} (A : Matrix (Fin
             (isContiguousFinset_blockFinset _ _) (isContiguousFinset_blockFinset _ _) ?_
           right
           exact (isInitialFinset_blockFinset_iff 0 (k' + 1) hb (by omega)).mpr rfl
-        · -- Shift both block starts back by `1` and apply Desnanot–Jacobi to the `(k' + 2)` block.
+        · -- Shift both block starts back by `1` and apply rectangular Dodgson condensation.
           obtain ⟨a', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hapos)
           obtain ⟨b', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hbpos)
           have ha_big : a' + (k' + 2) ≤ m := by omega
           have hb_big : b' + (k' + 2) ≤ n := by omega
-          let M : Matrix (Fin (k' + 2)) (Fin (k' + 2)) K :=
-            A.submatrix (fun r : Fin (k' + 2) => ⟨a' + r.val, by omega⟩)
-              (fun c : Fin (k' + 2) => ⟨b' + c.val, by omega⟩)
-          have hdj := desnanot_jacobi_det M
-          have hMdet : M.det =
-              orderedMinor A (blockFinset a' (k' + 2)) (blockFinset b' (k' + 2))
-                (by rw [card_blockFinset _ _ ha_big, card_blockFinset _ _ hb_big]) :=
-            (orderedMinor_blockFinset A a' b' (k' + 2) ha_big hb_big).symm
-          have hblock_det : ∀ {p q r : ℕ} (hp : p + r ≤ m) (hq : q + r ≤ n)
-              (f g : Fin r → Fin (k' + 2))
-              (_ : ∀ i : Fin r, a' + (f i).val = p + i.val)
-              (_ : ∀ j : Fin r, b' + (g j).val = q + j.val),
-              (M.submatrix f g).det =
-                orderedMinor A (blockFinset p r) (blockFinset q r)
-                  (by rw [card_blockFinset _ _ hp, card_blockFinset _ _ hq]) := by
-            intro p q r hp hq f g hf hg
-            rw [orderedMinor_blockFinset A p q r hp hq]
-            apply congrArg Matrix.det
-            ext i j
-            simp only [M, Matrix.submatrix_apply]
-            congr 1
-            · exact Fin.ext (hf i)
-            · exact Fin.ext (hg j)
-          have hFF := hblock_det ha hb Fin.succ Fin.succ (fun _ => by fin_index)
-            (fun _ => by fin_index)
-          have hLL := hblock_det (by omega : a' + (k' + 1) ≤ m) (by omega : b' + (k' + 1) ≤ n)
-            Fin.castSucc Fin.castSucc (fun _ => rfl) (fun _ => rfl)
-          have hFL := hblock_det ha (by omega : b' + (k' + 1) ≤ n) Fin.succ Fin.castSucc
-            (fun _ => by fin_index) (fun _ => rfl)
-          have hLF := hblock_det (by omega : a' + (k' + 1) ≤ m) hb Fin.castSucc Fin.succ
-            (fun _ => rfl) (fun _ => by fin_index)
+          have hdj := Cslib.ForMathlib.Matrix.dodgson_condensation ha_big hb_big A
+          rw [← orderedMinor_blockFinset A a' b' (k' + 2) ha_big hb_big,
+            ← orderedMinor_blockFinset A a' b' (k' + 1) (by omega) (by omega),
+            ← orderedMinor_blockFinset A (a' + 1) (b' + 1) (k' + 1) ha hb,
+            ← orderedMinor_blockFinset A a' (b' + 1) (k' + 1) (by omega) hb,
+            ← orderedMinor_blockFinset A (a' + 1) b' (k' + 1) ha (by omega)] at hdj
           have hinner_pos :
-              0 < (M.submatrix (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc)).det := by
+              0 < (A.submatrix (fun r : Fin k' => (⟨a' + 1 + r.val, by omega⟩ : Fin m))
+                (fun c : Fin k' => (⟨b' + 1 + c.val, by omega⟩ : Fin n))).det := by
             cases k' with
             | zero =>
               rw [Matrix.det_isEmpty]
               exact zero_lt_one
             | succ k'' =>
-              rw [hblock_det (by omega : a' + 1 + (k'' + 1) ≤ m)
-                (by omega : b' + 1 + (k'' + 1) ≤ n)
-                (Fin.succ ∘ Fin.castSucc) (Fin.succ ∘ Fin.castSucc)
-                (fun _ => by fin_index [Function.comp]) (fun _ => by fin_index [Function.comp])]
+              rw [← orderedMinor_blockFinset A (a' + 1) (b' + 1) (k'' + 1) (by omega) (by omega)]
               exact ihk (by omega) (by omega) hs (by omega)
-          have hM_pos : 0 < M.det :=
-            hMdet ▸ ihs (a' + b') (by omega) a' b' (k' + 2) ha_big hb_big rfl (by omega)
-          have hLL_pos : 0 < (M.submatrix Fin.castSucc Fin.castSucc).det :=
-            hLL ▸ ihs (a' + b') (by omega) a' b' (k' + 1) (by omega) (by omega) rfl (by omega)
-          have hFL_pos : 0 < (M.submatrix Fin.succ Fin.castSucc).det :=
-            hFL ▸ ihs ((a' + 1) + b') (by omega) (a' + 1) b' (k' + 1) ha (by omega) rfl (by omega)
-          have hLF_pos : 0 < (M.submatrix Fin.castSucc Fin.succ).det :=
-            hLF ▸ ihs (a' + (b' + 1)) (by omega) a' (b' + 1) (k' + 1) (by omega) hb rfl (by omega)
-          have hprod : 0 < (M.submatrix Fin.succ Fin.succ).det *
-              (M.submatrix Fin.castSucc Fin.castSucc).det := by
-            rw [eq_add_of_sub_eq hdj.symm]
-            exact add_pos (mul_pos hM_pos hinner_pos) (mul_pos hFL_pos hLF_pos)
-          rw [← hFF]
+          have hM_pos := ihs (a' + b') (by omega) a' b' (k' + 2) ha_big hb_big rfl (by omega)
+          have hLL_pos := ihs (a' + b') (by omega) a' b' (k' + 1) (by omega) (by omega) rfl
+            (by omega)
+          have hFL_pos := ihs ((a' + 1) + b') (by omega) (a' + 1) b' (k' + 1) ha (by omega) rfl
+            (by omega)
+          have hLF_pos := ihs (a' + (b' + 1)) (by omega) a' (b' + 1) (k' + 1) (by omega) hb rfl
+            (by omega)
+          have hprod : 0 < orderedMinor A (blockFinset (a' + 1) (k' + 1))
+                (blockFinset (b' + 1) (k' + 1))
+                (by rw [card_blockFinset _ _ ha, card_blockFinset _ _ hb]) *
+              orderedMinor A (blockFinset a' (k' + 1)) (blockFinset b' (k' + 1))
+                (by rw [card_blockFinset _ _ (by omega : a' + (k' + 1) ≤ m),
+                  card_blockFinset _ _ (by omega : b' + (k' + 1) ≤ n)]) := by
+            rw [mul_comm, eq_add_of_sub_eq hdj.symm]
+            exact add_pos (mul_pos hM_pos hinner_pos) (mul_pos hLF_pos hFL_pos)
           exact pos_of_mul_pos_left hprod (le_of_lt hLL_pos)
 
 /-- Every nonempty non-contiguous finset in `Fin m` omits an element strictly between its
