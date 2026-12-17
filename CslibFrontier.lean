@@ -1953,6 +1953,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree.Itera
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.CircuitLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.PermutationWires
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalEnergy
 public import CslibFrontier.Crypto.Game.AttackResources
 public import CslibFrontier.Computability.Communication.SignRankIntersection.SphericalMeasure
 public import CslibFrontier.Computability.Complexity.Problems.Coloring

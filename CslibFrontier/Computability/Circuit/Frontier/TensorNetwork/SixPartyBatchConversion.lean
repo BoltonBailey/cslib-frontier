@@ -20,7 +20,8 @@ This is the absorption step in “The energy estimate for one shrinking step” 
 
 ## Main definitions
 
-* `retainedCost` and `cheaperLayout` compute a common layout by rational comparison.
+* `retainedCost` and `cheaperLayout` compute a common layout by rational comparison;
+  `cheaperLayout_comp_equiv` shows that relabeling the motifs does not change it.
 
 ## Main results
 
@@ -45,6 +46,13 @@ private theorem cast_retainedCost {J : Type*} [Fintype J] (first : Bool) (w : J 
 /-- The single absorption layout minimizing the retained energy of the listed motifs. -/
 def cheaperLayout {J : Type*} [Fintype J] (w : J → Supply → ℕ) : Bool :=
   decide (retainedCost true w ≤ retainedCost false w)
+
+/-- The common layout does not depend on how the motifs are labeled. -/
+theorem cheaperLayout_comp_equiv {J J' : Type*} [Fintype J] [Fintype J'] (f : J' ≃ J)
+    (w : J → Supply → ℕ) : cheaperLayout (w ∘ f) = cheaperLayout w := by
+  have h (first : Bool) : retainedCost first (w ∘ f) = retainedCost first w :=
+    Fintype.sum_equiv f _ _ fun _ => rfl
+  simp only [cheaperLayout, h]
 
 theorem cheaperLayout_le_half {J : Type*} [Fintype J] (w : J → Supply → ℕ) :
     2 * retainedEnergy (cheaperLayout w) w ≤ ∑ j, supplyEnergy (w j) := by
