@@ -43,7 +43,8 @@ frames as `k` consecutive words at an address `addr`. This module provides:
 * `Cslib.WordRAM.Block.realizes_writeWords`, `Cslib.WordRAM.modifies_writeWords`,
   `Cslib.WordRAM.writeWords_of_not_owns`: exact block readback and disjoint write frame for
   `writeWords`.
-* `Cslib.WordRAM.putBits`, `Cslib.WordRAM.putBits_apply`, `Cslib.WordRAM.putBits_snoc`:
+* `Cslib.WordRAM.putBits`, `Cslib.WordRAM.putBits_apply`, `Cslib.WordRAM.putBits_snoc`,
+  `Cslib.WordRAM.putBits_cons`, `Cslib.WordRAM.putBits_append`, `Cslib.WordRAM.putBits_comm`:
   consecutive writes of encoded bit lists through `writeWords`.
 * `Cslib.WordRAM.RecordSpec.HoldsAt.unique`, `Cslib.WordRAM.RecordSpec.holdsAt_write_iff`:
   uniqueness of decoded records and read-after-write characterization.
@@ -147,24 +148,37 @@ theorem putBits_apply (addr : ℕ) (bits : List Bool) (mem : ℕ → ℕ) (a : �
   · rw [List.getElem?_eq_none (Nat.le_of_not_gt hi)]
     exact writeWords_of_not_owns (by simp only [Block.Owns]; omega)
 
+/-- Writing no bits leaves memory unchanged. -/
+@[simp] theorem putBits_nil (a : ℕ) (m : ℕ → ℕ) : putBits a [] m = m := rfl
+
+/-- Writing a bit list is writing its head at the start address and its tail just after. -/
+theorem putBits_cons (a : ℕ) (b : Bool) (bs : List Bool) (m : ℕ → ℕ) :
+    putBits a (b :: bs) m = putBits (a + 1) bs (Function.update m a b.toNat) :=
+  (writeWords_cons m a _).symm
+
+/-- Writing a concatenation is writing the second list just after the first. -/
+theorem putBits_append (a : ℕ) (u v : List Bool) (m : ℕ → ℕ) :
+    putBits a (u ++ v) m = putBits (a + u.length) v (putBits a u m) := by
+  induction u generalizing a m with
+  | nil => rfl
+  | cons b u ih =>
+    rw [List.cons_append, putBits_cons, putBits_cons, ih, List.length_cons, Nat.add_right_comm,
+      Nat.add_assoc]
+
+/-- Writes to disjoint address ranges commute. -/
+theorem putBits_comm (a b : ℕ) (u v : List Bool) (m : ℕ → ℕ) (h : a + u.length ≤ b) :
+    putBits a u (putBits b v m) = putBits b v (putBits a u m) := by
+  funext i
+  by_cases hi : i < b
+  · simp [putBits_apply, hi]
+  · have ha : ¬ i < a := by omega
+    have hlen : u.length ≤ i - a := by omega
+    simp [putBits_apply, hi, ha, List.getElem?_eq_none hlen]
+
 /-- Appending a bit to the write is equivalent to writing it first at the next address. -/
 theorem putBits_snoc (a : ℕ) (bs : List Bool) (b : Bool) (m : ℕ → ℕ) :
     putBits a (bs ++ [b]) m = putBits a bs (Function.update m (a + bs.length) b.toNat) := by
-  funext i
-  by_cases hi : i < a
-  · have hne : i ≠ a + bs.length := by omega
-    simp [putBits_apply, hi, Function.update_of_ne hne]
-  · by_cases h : i - a < bs.length
-    · have ht : bs[i - a]? = some bs[i - a] := List.getElem?_eq_getElem h
-      simp [putBits_apply, hi, List.getElem?_append_left h, ht]
-    · have hlen : bs.length ≤ i - a := by omega
-      simp only [putBits_apply, hi, ite_false, List.getElem?_append_right hlen,
-        List.getElem?_eq_none hlen, Option.map_none, Option.getD_none]
-      by_cases he : i = a + bs.length
-      · simp [he]
-      · have hpos : 1 ≤ i - a - bs.length := by omega
-        have hn : ([b] : List Bool).length ≤ i - a - bs.length := hpos
-        simp [List.getElem?_eq_none hn, Function.update_of_ne he]
+  rw [putBits_append, ← putBits_comm a _ bs [b] m le_rfl, putBits_cons, putBits_nil]
 
 /-! ## Typed fixed-width record specifications -/
 
