@@ -13400,6 +13400,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrTest
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Correctness
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Classification
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseGenerator
 public import CslibFrontier.Computability.MCSP.PartialHardness.Seeded
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Register
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.FiniteWireTables
@@ -15279,6 +15280,7 @@ public import CslibFrontier.Languages.Electrical.CapacitanceRange
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Sparse
 public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 public import CslibFrontier.Computability.Communication.GapHamming.LowerBound
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.Sparse
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeDevice

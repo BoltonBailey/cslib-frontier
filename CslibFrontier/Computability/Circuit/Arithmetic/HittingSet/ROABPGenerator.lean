@@ -17,8 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
@@ -59,10 +57,9 @@ in an unknown variable order, over any field of characteristic zero
 ## Main definitions
 
 * `Cslib.Circuits.Arithmetic.encROABPParams`: documented unary parameter-triple encoding
-  (reusing `Cslib.Circuits.Arithmetic.encNatPointList` from
-  `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`).
+  (reusing `Cslib.Circuits.Arithmetic.encNatPointList` and `Cslib.Circuits.Arithmetic.pointToVec`
+  from `CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/Encoding.lean`).
 * `Cslib.Circuits.Arithmetic.genROABPHittingSet`: computable hitting-set list generator.
-* `Cslib.Circuits.Arithmetic.pointToVec`: casts a generated `List ℕ` point into `Fin n → F`.
 
 ## Main results
 
@@ -134,12 +131,6 @@ def genROABPHittingSet (n w δ : ℕ) : List (List ℕ) :=
   (levelListsList p L).flatMap fun a =>
     (List.range T).map fun τ =>
       genROABPPoint n p B a τ
-
-/-- Cast a generated `List ℕ` point to a vector `Fin n → F` over any semiring `F` (zero-padding
-out-of-range coordinates). -/
-@[expose]
-def pointToVec (F : Type*) [Semiring F] (n : ℕ) (pt : List ℕ) : Fin n → F :=
-  fun i => (pt.getD i.val 0 : F)
 
 /-! ### Correctness and exact bridge to `roabpHittingSet` -/
 

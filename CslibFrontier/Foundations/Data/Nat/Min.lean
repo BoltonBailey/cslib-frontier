@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 
 /-!
-# Saturating natural-number addition
+# Saturating natural-number arithmetic
 
-Capping an accumulator before adding a nonnegative increment does not change the final capped
-sum. This permits bounded counters to compute sums without storing uncapped intermediate values.
+Capping an accumulator before adding a nonnegative increment or multiplying by a natural number
+does not change the final capped sum or product. This permits bounded counters to compute sums
+and products without storing uncapped intermediate values.
 -/
 
 public section
@@ -25,3 +26,16 @@ theorem min_min_add (n a b : ℕ) : min n (min n a + b) = min n (a + b) := by
   omega
 
 end Nat
+
+namespace Cslib.ForMathlib.Nat
+
+/-- Capping a multiplicand at the final cap does not change a saturated natural-number product. -/
+theorem min_min_mul (n a b : ℕ) : min n (min n a * b) = min n (a * b) := by
+  rcases Nat.eq_zero_or_pos b with rfl | hb
+  · simp
+  · rcases le_total n a with ha | ha
+    · rw [min_eq_left ha, min_eq_left (Nat.le_mul_of_pos_right n hb),
+        min_eq_left (ha.trans (Nat.le_mul_of_pos_right a hb))]
+    · rw [min_eq_right ha]
+
+end Cslib.ForMathlib.Nat

@@ -8,7 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation
+import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SparseGenerator
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.Sparse
+import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation -- shake: keep
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -428,5 +430,139 @@ example :
   have hbound : sparseInterpNodeBound 1 1 1 = 66 := by decide
   exact ⟨⟨f₁, f₂, hne, hf₁s, hf₂s, heval1⟩, hprony, heval, pronyLocator_hankel_eq_zero ωQ fQ 0,
     blackBoxSparseInterpolate_zmod_largePrime_eq_self (p := 67) (by omega) hf67_deg hf67_sp⟩
+
+/-! ### 5. Computable sparse hitting-set generator, `PromiseP`, and `P` sparse PIT over `ℚ` -/
+
+/-- Computable `genSparsePitHittingSet` reproduces `sparsePitQuerySet` over `ℚ`, runs in
+polynomial time on unary `(n, d, s)`, satisfies its `poly(n, d, s)` size and `n = 0` bounds,
+and hits a nonzero `3`-sparse rational polynomial. -/
+example :
+    let fQ : MvPolynomial (Fin 3) ℚ :=
+      C (3 / 2 : ℚ) * X 0 ^ 2 * X 2 + C (-5 / 7 : ℚ) * X 1 * X 2 ^ 2 + C 4
+    ((genSparsePitHittingSet 1 1 2).map (pointToVec ℚ 1)).toFinset =
+      sparsePitQuerySet 1 1 2 (Nat.cast : ℕ → ℚ) ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun p : ℕ × ℕ × ℕ => genSparsePitHittingSet p.1 p.2.1 p.2.2)
+      encSparseParams encNatPointList ∧
+    (genSparsePitHittingSet 2 2 2).length ≤
+      ksPrimeUpperBound 2 2 2 * (2 * ksPrimeUpperBound 2 2 2 + 1) ∧
+    (∀ pt ∈ genSparsePitHittingSet 0 3 2, pt = []) ∧
+    (∃ pt ∈ genSparsePitHittingSet 3 3 3, pt.length = 3 ∧
+      MvPolynomial.eval (pointToVec ℚ 3 pt) fQ ≠ 0) := by
+  intro fQ
+  set mA : Fin 3 →₀ ℕ := Finsupp.single 0 2 + Finsupp.single 2 1
+  set mB : Fin 3 →₀ ℕ := Finsupp.single 1 1 + Finsupp.single 2 2
+  have hmon : fQ = (monomial mA (3 / 2 : ℚ) + monomial mB (-5 / 7 : ℚ)) + monomial 0 (4 : ℚ) := by
+    have hX2 (i : Fin 3) : (X i : MvPolynomial (Fin 3) ℚ) ^ 2 =
+        monomial (Finsupp.single i 2) 1 := by
+      change (monomial (Finsupp.single i 1) (1 : ℚ)) ^ 2 = _
+      rw [monomial_pow, one_pow, Finsupp.smul_single', mul_one]
+    dsimp only [fQ, mA, mB]
+    rw [hX2 0, hX2 2]
+    change (C (3 / 2 : ℚ) * monomial (Finsupp.single 0 2) 1 * monomial (Finsupp.single 2 1) 1 +
+      C (-5 / 7 : ℚ) * monomial (Finsupp.single 1 1) 1 * monomial (Finsupp.single 2 2) 1) +
+      monomial 0 (4 : ℚ) = _
+    rw [C_mul_monomial, C_mul_monomial, monomial_mul_monomial, monomial_mul_monomial]
+    simp only [mul_one]
+  have hsub : fQ.support ⊆ ({mA, mB, 0} : Finset (Fin 3 →₀ ℕ)) := by
+    rw [hmon]
+    refine support_add.trans
+      (Finset.union_subset (support_add.trans (Finset.union_subset ?_ ?_)) ?_)
+    · exact support_monomial_subset.trans (Finset.singleton_subset_iff.mpr (by simp))
+    · exact support_monomial_subset.trans (Finset.singleton_subset_iff.mpr (by simp))
+    · exact support_monomial_subset.trans (Finset.singleton_subset_iff.mpr (by simp))
+  have hsp : fQ.support.card ≤ 3 :=
+    (Finset.card_le_card hsub).trans
+      ((Finset.card_insert_le mA {mB, 0}).trans
+        (Nat.add_le_add_right ((Finset.card_insert_le mB {0}).trans (by simp)) 1))
+  have hdeg : fQ.totalDegree ≤ 3 := by
+    refine Finset.sup_le fun s hs => ?_
+    rcases Finset.mem_insert.mp (hsub hs) with rfl | hrest
+    · rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
+        Finsupp.sum_single_index rfl, Finsupp.sum_single_index rfl]
+    · rcases Finset.mem_insert.mp hrest with rfl | h0
+      · rw [Finsupp.sum_add_index' (fun _ => rfl) (fun _ _ _ => rfl),
+          Finsupp.sum_single_index rfl, Finsupp.sum_single_index rfl]
+      · rw [Finset.mem_singleton.mp h0]
+        simp
+  have hne : fQ ≠ 0 := by
+    intro h0
+    have hev := congrArg (MvPolynomial.eval (fun _ : Fin 3 => (0 : ℚ))) h0
+    norm_num [fQ] at hev
+  exact ⟨toFinset_map_genSparsePitHittingSet ℚ 1 1 2,
+    computableInPolyTime_genSparsePitHittingSet,
+    length_genSparsePitHittingSet_le 2 2 2,
+    fun _ hpt => List.length_eq_zero_iff.mp (length_eq_of_mem_genSparsePitHittingSet hpt),
+    exists_mem_genSparsePitHittingSet_eval_ne_zero hdeg hsp hne⟩
+
+/-- Two-sided witnesses for `SparseFormulaPITPromise`, `SparseFixedFormulaPITPromise`,
+`SparseBoundedProductDepthCircuitPITPromise`, and unpromised `MonomialBoundedFormulaPIT` in
+`Complexity.P`. -/
+example :
+    let F₀ : SPFormula ℚ 2 :=
+      SPFormula.add ![1, -1, 1]
+        ![SPFormula.mul ![SPFormula.add ![1, 1] ![.input 0, .input 1],
+            SPFormula.add ![1, -1] ![.input 0, .input 1]],
+          SPFormula.mul ![.input 0, .input 0],
+          SPFormula.mul ![.input 1, .input 1]]
+    let F₁ : SPFormula ℚ 2 :=
+      SPFormula.add ![1, -1]
+        ![SPFormula.mul ![.input 0, .input 0], SPFormula.mul ![.input 1, .input 1]]
+    F₁.polynomial.support.card ≤ F₁.monomialBound ∧
+    (∃ f, Turing.MultiTapeTM.ComputableInPolyTime f
+        (Turing.MultiTapeTM.encProd encRatSPFormula Turing.MultiTapeTM.encUnary)
+        Turing.MultiTapeTM.encBool ∧
+      f (⟨2, F₀⟩, 2) = true ∧ f (⟨2, F₁⟩, 2) = false) ∧
+    (∃ g, Turing.MultiTapeTM.ComputableInPolyTime g encRatSPFormula
+        Turing.MultiTapeTM.encBool ∧
+      g ⟨2, F₀⟩ = true ∧ g ⟨2, F₁⟩ = false) ∧
+    (∃ h, Turing.MultiTapeTM.ComputableInPolyTime h
+        (Turing.MultiTapeTM.encProd encRatSPCircuit Turing.MultiTapeTM.encUnary)
+        Turing.MultiTapeTM.encBool ∧
+      h (⟨2, F₀.toCircuit⟩, 2) = true ∧ h (⟨2, F₁.toCircuit⟩, 2) = false) ∧
+    (∃ d, Turing.MultiTapeTM.ComputableInPolyTime d encRatSPFormula Turing.MultiTapeTM.encBool ∧
+      d ⟨2, F₀⟩ = true ∧ d ⟨2, F₁⟩ = false ∧
+      (⟨2, F₀⟩ : Σ n, SPFormula ℚ n) ∈ MonomialBoundedFormulaPIT 2 ∧
+      (⟨2, F₁⟩ : Σ n, SPFormula ℚ n) ∉ MonomialBoundedFormulaPIT 2) := by
+  intro F₀ F₁
+  have hF0_poly : F₀.polynomial = 0 := by
+    simp [F₀, SPFormula.add, SPFormula.mul, Fin.sum_univ_three, Fin.sum_univ_two, Fin.prod_univ_two]
+    ring
+  have hF1_ne : F₁.polynomial ≠ 0 := by
+    intro h0
+    have hev := congrArg (MvPolynomial.eval ![1, 0]) h0
+    simp [F₁, SPFormula.add, SPFormula.mul, Fin.sum_univ_two, Fin.prod_univ_two] at hev
+  have hF1_sp : F₁.polynomial.support.card ≤ 2 := by
+    refine F₁.card_support_polynomial_le_monomialBound.trans ?_
+    simp [F₁, SPFormula.mul, SPFormula.monomialBound, Fin.sum_univ_two, Fin.prod_univ_two]
+  have hF0_pd : F₀.productDepth ≤ 1 := by
+    simp [F₀, SPFormula.mul, SPFormula.productDepth, Cslib.Circuits.Formula.depthWith,
+      SigmaPiOp.mulCost, Fin.forall_fin_succ]
+  have hF1_pd : F₁.productDepth ≤ 1 := by
+    simp [F₁, SPFormula.mul, SPFormula.productDepth, Cslib.Circuits.Formula.depthWith,
+      SigmaPiOp.mulCost]
+  have hF0_mb : F₀.monomialBound ≤ F₀.nodeCount ^ 2 := by
+    simp [F₀, SPFormula.add, SPFormula.mul, SPFormula.monomialBound,
+      Cslib.Circuits.Formula.nodeCount, Fin.sum_univ_three, Fin.sum_univ_two, Fin.prod_univ_two]
+  obtain ⟨f, hf, hf_yes, hf_no⟩ :=
+    Cslib.Complexity.mem_PromiseP_iff.mp sparseFormulaPITPromise_mem_PromiseP
+  obtain ⟨g, hg, hg_yes, hg_no⟩ :=
+    Cslib.Complexity.mem_PromiseP_iff.mp (sparseFixedFormulaPITPromise_mem_PromiseP 2)
+  obtain ⟨h, hh, hh_yes, hh_no⟩ :=
+    Cslib.Complexity.mem_PromiseP_iff.mp (sparseBoundedProductDepthCircuitPITPromise_mem_PromiseP 1)
+  obtain ⟨d, hd, hd_iff⟩ :=
+    Cslib.Complexity.mem_P.mp (monomialBoundedFormulaPIT_mem_P 2)
+  have hF0_mem : (⟨2, F₀⟩ : Σ n, SPFormula ℚ n) ∈ MonomialBoundedFormulaPIT 2 := ⟨hF0_mb, hF0_poly⟩
+  have hF1_nmem : (⟨2, F₁⟩ : Σ n, SPFormula ℚ n) ∉ MonomialBoundedFormulaPIT 2 :=
+    fun hmem => hF1_ne hmem.2
+  refine ⟨F₁.card_support_polynomial_le_monomialBound,
+    ⟨f, hf, hf_yes _ hF0_poly, hf_no _ ⟨hF1_sp, hF1_ne⟩⟩,
+    ⟨g, hg, hg_yes _ hF0_poly, hg_no _ ⟨hF1_sp, hF1_ne⟩⟩,
+    ⟨h, hh, hh_yes _ ⟨(SPCircuit.productDepth_toCircuit_le F₀).trans hF0_pd,
+      by simp [hF0_poly]⟩,
+      hh_no _ ⟨(SPCircuit.productDepth_toCircuit_le F₁).trans hF1_pd,
+        by simp [hF1_sp], by simp [hF1_ne]⟩⟩,
+    ⟨d, hd, (hd_iff _).mp hF0_mem,
+      Bool.eq_false_iff.mpr (mt (hd_iff _).mpr hF1_nmem), hF0_mem, hF1_nmem⟩⟩
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.PIT.SparseAllCharInterpolation

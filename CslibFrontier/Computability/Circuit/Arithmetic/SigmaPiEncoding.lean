@@ -108,7 +108,9 @@ namespace Cslib.Circuits.Arithmetic
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem sum3ElimWithInput {γ α β δ ε : Type}
+/-- Dispatch a three-way sum decomposition into `ComputableInPolyTime` branches with input
+context. -/
+theorem sum3ElimWithInput {γ α β δ ε : Type}
     {eg : γ ↪ List Bool} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {ed : δ ↪ List Bool} {ee : ε ↪ List Bool}
     {value : γ → α ⊕ (β ⊕ δ)} {fA : γ × α → ε} {fB : γ × β → ε} {fD : γ × δ → ε}
@@ -242,7 +244,8 @@ private def parseRPNStep {K : Type*} (n : ℕ) (st : Option (List (SPFormula K n
       some (.gate op (fun j => children[j.val]'(hlen ▸ j.isLt)) :: s.drop op.arity)
     else none
 
-private theorem foldl_flatMap_push {ι α β : Type*} (step : List β → α → List β)
+/-- Evaluating `foldl step` over a `flatMap` pushes each mapped sub-result in reverse onto `s`. -/
+theorem foldl_flatMap_push {ι α β : Type*} (step : List β → α → List β)
     (l : ι → List α) (v : ι → β) (hl : ∀ j s, (l j).foldl step s = v j :: s)
     (xs : List ι) (s : List β) :
     (xs.flatMap l).foldl step s = (xs.map v).reverse ++ s := by
@@ -324,8 +327,9 @@ theorem nodeCount_le_length_encRatSPFormula (F : Σ n, SPFormula ℚ n) :
 
 /-! ### Polynomial-time metadata and evaluation for `SPFormula` -/
 
-@[local fun_prop]
-private theorem computableInPolyTime_spFormula_arity_rpn :
+/-- Computing `(F.1, SPFormula.toRPN F.2)` from `encRatSPFormula F` runs in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_spFormula_arity_rpn :
     ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => (F.1, SPFormula.toRPN F.2))
       encRatSPFormula (encProd encUnary (encList encRatSPToken)) := by
   unfold encRatSPFormula
@@ -712,8 +716,9 @@ theorem computableInPolyTime_evalSPFormula :
 
 /-! ### Polynomial-time metadata and bounded-depth evaluation for `SPCircuit` -/
 
-@[local fun_prop]
-private theorem computableInPolyTime_spCircuit_arity {α : Type} {enc : α ↪ List Bool}
+/-- Projecting the arity `C.1` of a polynomial-time encoded `SPCircuit` runs in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_spCircuit_arity {α : Type} {enc : α ↪ List Bool}
     {C : α → Σ n, SPCircuit ℚ n} (hC : ComputableInPolyTime C enc encRatSPCircuit) :
     ComputableInPolyTime (fun a => (C a).1) enc encUnary :=
   (Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)

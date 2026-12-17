@@ -141,22 +141,13 @@ private def scan (n : ℕ) : ℕ → ℕ → List Bool → ℕ
   | a, _, [] => a
   | a, p, b :: bs => scan n (min n (a + p * b.toNat)) (min n (2 * p)) bs
 
-private theorem min_mul_cap (n a b : ℕ) : min n (min n a * b) = min n (a * b) := by
-  cases b with
-  | zero => simp
-  | succ b =>
-    by_cases h : a ≤ n
-    · rw [Nat.min_eq_right h]
-    · rw [Nat.min_eq_left (Nat.le_of_not_ge h), Nat.min_eq_left (by nlinarith),
-        Nat.min_eq_left (by nlinarith)]
-
 private theorem scan_eq (n a p : ℕ) (bs : List Bool) (ha : a ≤ n) :
     scan n a p bs = min n (a + p * bs.foldr Nat.bit 0) := by
   induction bs generalizing a p with
   | nil => simp [scan, Nat.min_eq_right ha]
   | cons b bs ih =>
     rw [scan, ih _ _ (Nat.min_le_left _ _), Nat.min_min_add, Nat.add_comm (a + p * b.toNat),
-      ← Nat.min_min_add, min_mul_cap, Nat.min_min_add, Nat.add_comm]
+      ← Nat.min_min_add, Cslib.ForMathlib.Nat.min_min_mul, Nat.min_min_add, Nat.add_comm]
     congr 1
     cases b <;> simp [Nat.bit] <;> ring
 
