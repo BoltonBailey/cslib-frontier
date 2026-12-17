@@ -8000,6 +8000,7 @@ public import CslibFrontier.Logics.FirstOrder.Spectrum
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Erase
+public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.SpectralConvexity
 public import CslibFrontier.Probability.Divergence.Product
 public import CslibFrontier.Crypto.Computational.BulletproofRange.Concrete
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ChildEntries
