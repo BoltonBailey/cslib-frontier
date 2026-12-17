@@ -57,8 +57,9 @@ marshalling (`UniformIfaceRealization`, stated in terms of `Cslib.WordRAM.Functi
 - `UniformSampRealization`, `UniformSampRealization.empty`, `UniformSampRealization.rename`:
   width-uniform probabilistic Word-RAM realization of `SampInterp`.
 - `SampSig.unifFin`, `SampInterp.unifFin`, `UniformSampRealization.unifFin`, `SampSig.unifBool`,
-  `SampInterp.unifBool`, `UniformSampRealization.unifBool`, `SampSig.sum`, `SampInterp.sum`,
-  `UniformSampRealization.sum`: 1-instruction uniform coin samplers and signature sums.
+  `SampInterp.unifBool`, `UniformSampRealization.unifBool`, `UniformSampRealization.sum`:
+  1-instruction uniform coin samplers and signature-sum realizations (over `SampSig.sum` /
+  `SampInterp.sum` from `CslibFrontier/Computability/CostedIR/Comp.lean`).
 - `UniformIfaceRealization`, `UniformIfaceRealization.FunctionOracle`,
   `UniformIfaceRealization.rename`, `UniformIfaceRealization.advanceReplyCode`: width-uniform
   Word-RAM realization of `IfaceInterp` (`smp`, `enc`, `dec`) and its 2-instruction reply glue.
@@ -68,8 +69,8 @@ marshalling (`UniformIfaceRealization`, stated in terms of `Cslib.WordRAM.Functi
 - `ValRep.decode?_eq_some_iff`: exact characterization of `ValRep.decode?`.
 - `UniformSampRealization.exec_support`: every supported halting path produces a valid `ValRep`
   whose value lies in `(SI.samp s a).support`.
-- `SampInterp.unifFin_sizeHonest`, `SampInterp.unifBool_sizeHonest`,
-  `SampInterp.sum_sizeHonest`: size-honesty with `sWidthDelta = 0` for primitive coin samplers.
+- `SampInterp.unifFin_sizeHonest`, `SampInterp.unifBool_sizeHonest`: size-honesty with
+  `sWidthDelta = 0` for primitive coin samplers.
 - `UniformSampRealization.ofRealizesRand`: lifts any finite family of
   `WordRAM.Realization.RealizesRand Bs` certificates (for any `Bs` simulating `.standard`) into
   `UniformSampRealization` with the canonical `(0, 1, 2, 3)` register header.
@@ -331,31 +332,6 @@ theorem SampInterp.unifBool_sizeHonest {B : Type} (S : SortInterp B) :
     obtain h0 | h1 : k.val = 0 ∨ k.val = 1 := by omega
     · exact ValRep.decode?_eq_some_iff.2 (by simp [ValRep, Data.set, finTwoEquiv, Fin.ext_iff, h0])
     · exact ValRep.decode?_eq_some_iff.2 (by simp [ValRep, Data.set, finTwoEquiv, Fin.ext_iff, h1])
-
-/-- Disjoint union of two sampler signatures over `B`. -/
-@[expose] def SampSig.sum {B : Type} (X₁ X₂ : SampSig B) : SampSig B where
-  Samp := X₁.Samp ⊕ X₂.Samp
-  sDom := Sum.elim X₁.sDom X₂.sDom
-  sTy := Sum.elim X₁.sTy X₂.sTy
-  sCost := Sum.elim X₁.sCost X₂.sCost
-  sWidthDelta := Sum.elim X₁.sWidthDelta X₂.sWidthDelta
-  sWidthDelta_le_sCost
-    | .inl s => X₁.sWidthDelta_le_sCost s
-    | .inr s => X₂.sWidthDelta_le_sCost s
-
-/-- Disjoint union of two sampler interpretations. -/
-@[expose] def SampInterp.sum {B : Type} {S : SortInterp B} {X₁ X₂ : SampSig B}
-    (SI₁ : SampInterp S X₁) (SI₂ : SampInterp S X₂) : SampInterp S (X₁.sum X₂) where
-  samp
-    | .inl s, a => SI₁.samp s a
-    | .inr s, a => SI₂.samp s a
-
-/-- Size-honesty of a disjoint-union sampler interpretation. -/
-theorem SampInterp.sum_sizeHonest {B : Type} {S : SortInterp B} {X₁ X₂ : SampSig B}
-    {SI₁ : SampInterp S X₁} {SI₂ : SampInterp S X₂}
-    (h₁ : SI₁.SizeHonest) (h₂ : SI₂.SizeHonest) : (SI₁.sum SI₂).SizeHonest
-  | .inl s, x, W, hx, y, hy => h₁ s x W hx y hy
-  | .inr s, x, W, hx, y, hy => h₂ s x W hx y hy
 
 /-- Combine two `UniformSampRealization`s sharing a register calling convention onto their disjoint
 union `X₁.sum X₂`. All built-in constructors (`empty`, `unifFin`, `unifBool`, `ofRealizesRand`) use

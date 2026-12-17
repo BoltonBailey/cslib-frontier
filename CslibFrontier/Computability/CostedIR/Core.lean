@@ -54,7 +54,7 @@ model.
 ## Main definitions
 
 - `Ty`, `Var`, `OpSig`: types, de Bruijn variables, and atomic operation signatures.
-- `Expr`, `Expr.v0`, `Expr.v1`: pure expressions and de Bruijn variable shorthands.
+- `Expr`, `Expr.v0`, `Expr.v1`, `Expr.v2`: pure expressions and de Bruijn variable shorthands.
 - `MapKeyOrd`, `MapKeyOrd.nat`: bundled key comparators and the built-in comparator on `.nat`.
 - `mapGetOverhead`, `mapSetOverhead`, `Expr.IsStatic`, `Expr.cost`, `Expr.staticWidth`: static
   cost and width annotations, loop-free fragment predicate, and map overhead formulas.
@@ -242,6 +242,10 @@ variable {B : Type} {O : OpSig B}
 
 /-- De Bruijn variable `1`. -/
 @[expose] def Expr.v1 {Γ t a} : Expr O (a :: t :: Γ) t := .var (.succ .zero)
+
+/-- De Bruijn variable `2`. -/
+@[expose] def Expr.v2 {Γ t a b} : Expr O (a :: b :: t :: Γ) t :=
+  .var (.succ (.succ .zero))
 
 /-- Reusable bundle of equality and strict-order expressions on the key type `k` of a map type
 `.map cap k v`. -/

@@ -33,15 +33,17 @@ by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodie
 
 ## Main definitions
 
-- `SampSig`, `SampSig.empty`: syntactic signatures of coin-only samplers and the empty signature.
+- `SampSig`, `SampSig.empty`, `SampSig.sum`: syntactic signatures of coin-only samplers, the empty
+  signature, and disjoint sums.
 - `IfaceSig`, `IfaceSig.coinOnly`: syntactic signatures of external oracle interfaces and the
   coin-only interface.
 - `Comp`: monadic programs over `(O : OpSig B)` and `(I : IfaceSig B)`.
 - `Comp.cost`, `Comp.queries`: static cost and weighted query annotations.
 - `Comp.IsStatic`, `Comp.HasStaticBodies`: static-cost conditions for bounding the dynamic
   cost annotation and the result width.
-- `SampInterp`, `IfaceInterp`, `IfaceInterp.coinOnly`: semantic interpretations of samplers and
-  oracle interfaces into `Cslib.ProbComp` and `Cslib.OracleComp`.
+- `SampInterp`, `SampInterp.sum`, `IfaceInterp`, `IfaceInterp.ofCoinForwarder`,
+  `IfaceInterp.coinOnly`: semantic interpretations of samplers and oracle interfaces into
+  `Cslib.ProbComp` and `Cslib.OracleComp`.
 - `consumeFirstML`, `Comp.eval`: early-stopping monadic mark-first scan and program evaluation.
 - `Comp.pureEval?`, `Comp.costAt`, `Comp.queriesAt`: effect-free prefix evaluation and
   input-specialized cost and query annotations.
@@ -53,10 +55,13 @@ by `W + c.costAt OI ρ` under size-honest interpretations when `c.HasStaticBodie
 - `Comp.costAt_le_cost`: input-specialized program cost never exceeds `Comp.cost` on
   `Comp.IsStatic` programs.
 - `Comp.queriesAt_le_queries`: input-specialized query weight never exceeds `Comp.queries`.
+- `Comp.queries_zero_of_zero`: zero oracle and sampler weights yield `Comp.queries = 0`.
 - `Comp.pureEval?_sound`: whenever `Comp.pureEval?` returns `some x`, `Comp.eval` equals `pure x`.
 - `Comp.isCostBounded_eval`: semantic query-budget soundness via `Cslib.OracleComp.IsCostBounded`.
 - `Comp.exists_eval_eq_pure_coinOnly_empty`: programs over `IfaceSig.coinOnly (SampSig.empty B)`
   are deterministic (`∃ v, c.eval OI II ρ = pure v`), even when they contain bounded loops.
+- `SampInterp.sum_sizeHonest`: disjoint unions of size-honest sampler interpretations are
+  size-honest.
 - `Comp.fits_eval_at`: every possible result of `Comp.eval` fits at `W + c.costAt OI ρ` for
   `Comp.HasStaticBodies` under size-honest interpretations.
 - `mem_support_consumeFirstML`: support characterization for `consumeFirstML`.
@@ -94,6 +99,17 @@ structure SampSig (B : Type) where
   sDom := Empty.elim
   sTy := Empty.elim
   sCost := Empty.elim
+
+/-- Disjoint union of two sampler signatures over `B`. -/
+@[expose] def SampSig.sum {B : Type} (X₁ X₂ : SampSig B) : SampSig B where
+  Samp := X₁.Samp ⊕ X₂.Samp
+  sDom := Sum.elim X₁.sDom X₂.sDom
+  sTy := Sum.elim X₁.sTy X₂.sTy
+  sCost := Sum.elim X₁.sCost X₂.sCost
+  sWidthDelta := Sum.elim X₁.sWidthDelta X₂.sWidthDelta
+  sWidthDelta_le_sCost
+    | .inl s => X₁.sWidthDelta_le_sCost s
+    | .inr s => X₂.sWidthDelta_le_sCost s
 
 /-- Purely syntactic signature of an external oracle interface over `B`. -/
 structure IfaceSig (B : Type) where
@@ -232,6 +248,13 @@ structure SampInterp {B : Type} (S : SortInterp B) (X : SampSig B) where
   /-- Probabilistic `ProbComp` sampler for each sampler tag. -/
   samp : (s : X.Samp) → (X.sDom s).denote S → ProbComp ((X.sTy s).denote S)
 
+/-- Disjoint union of two sampler interpretations. -/
+@[expose] def SampInterp.sum {B : Type} {S : SortInterp B} {X₁ X₂ : SampSig B}
+    (SI₁ : SampInterp S X₁) (SI₂ : SampInterp S X₂) : SampInterp S (X₁.sum X₂) where
+  samp
+    | .inl s, a => SI₁.samp s a
+    | .inr s, a => SI₂.samp s a
+
 /-- Semantic interpretation of `I : IfaceSig B` into target `OracleComp T`. -/
 structure IfaceInterp {B : Type} (S : SortInterp B) (I : IfaceSig B)
     {ι : Type} (T : OracleSpec ι) where
@@ -244,13 +267,21 @@ structure IfaceInterp {B : Type} (S : SortInterp B) (I : IfaceSig B)
   /-- Semantic interpretation of internal coin-only samplers `I.smp`. -/
   smp : SampInterp S I.smp
 
-/-- Coin-only target interpretation on `unifSpec` (`ProbComp`). -/
-@[expose] def IfaceInterp.coinOnly {B : Type} {S : SortInterp B} {X : SampSig B}
-    (SI : SampInterp S X) : IfaceInterp S (IfaceSig.coinOnly X) unifSpec where
-  fwdU n := ProbComp.unifFin n
+/-- Lifts a coin-only sampler interpretation `SI` into any target `OracleSpec T` via a uniform
+coin forwarder `fwdU`. -/
+@[expose, reducible] def IfaceInterp.ofCoinForwarder {B : Type} {S : SortInterp B} {X : SampSig B}
+    {ι : Type} {T : OracleSpec ι}
+    (fwdU : (n : ℕ) → OracleComp T (Fin (n + 1))) (SI : SampInterp S X) :
+    IfaceInterp S (IfaceSig.coinOnly X) T where
+  fwdU := fwdU
   enc g := g.elim
   dec g := g.elim
   smp := SI
+
+/-- Coin-only target interpretation on `unifSpec` (`ProbComp`). -/
+@[expose] def IfaceInterp.coinOnly {B : Type} {S : SortInterp B} {X : SampSig B}
+    (SI : SampInterp S X) : IfaceInterp S (IfaceSig.coinOnly X) unifSpec :=
+  IfaceInterp.ofCoinForwarder ProbComp.unifFin SI
 
 /-- Monadic scan that applies `mark` to the first element satisfying `p`. It returns whether an
 element matched, together with the list in which only that first match is marked, and it runs no
@@ -416,7 +447,7 @@ its continuation when `Comp.pureEval?` returns the value of its first part and u
 /-! ## 5. Annotation Bounds and Semantic Soundness -/
 
 /-- Every static-cost program (`Comp.IsStatic`) has static bodies (`Comp.HasStaticBodies`). -/
-private theorem Comp.IsStatic.hasStaticBodies {B : Type} {O : OpSig B} {I : IfaceSig B}
+theorem Comp.IsStatic.hasStaticBodies {B : Type} {O : OpSig B} {I : IfaceSig B}
     {Γ : List (Ty B)} {t : Ty B} {c : Comp O I Γ t} (h : c.IsStatic) :
     c.HasStaticBodies := by
   induction c with
@@ -592,7 +623,8 @@ theorem Comp.isCostBounded_eval {B : Type} {S : SortInterp B} {O : OpSig B} {I :
       (fun acc a => (ih (.cons a (.cons acc ρ))).mono (f.queriesAt_le_queries OI w ws _)) _ _).mono
       (Nat.mul_le_mul_right _ (List.length_take_le K _))
 
-private theorem Comp.queries_zero_of_zero {B : Type} {O : OpSig B} {I : IfaceSig B}
+/-- When every oracle-tag weight and every sampler weight is `0`, `Comp.queries` is `0`. -/
+theorem Comp.queries_zero_of_zero {B : Type} {O : OpSig B} {I : IfaceSig B}
     (w : I.Tag → ℕ) (ws : I.smp.Samp → ℕ) (hw : ∀ g, w g = 0) (hws : ∀ s, ws s = 0)
     {Γ : List (Ty B)} {t : Ty B} (c : Comp O I Γ t) : c.queries w ws = 0 := by
   induction c with
@@ -632,6 +664,13 @@ theorem Comp.exists_eval_eq_pure_coinOnly_empty {B : Type} {S : SortInterp B} {O
     (SI : SampInterp S X) : Prop :=
   ∀ s x W, (X.sDom s).Fits S W x →
     ∀ y ∈ (SI.samp s x).support, (X.sTy s).Fits S (W + X.sWidthDelta s) y
+
+/-- Size-honesty of a disjoint-union sampler interpretation. -/
+theorem SampInterp.sum_sizeHonest {B : Type} {S : SortInterp B} {X₁ X₂ : SampSig B}
+    {SI₁ : SampInterp S X₁} {SI₂ : SampInterp S X₂}
+    (h₁ : SI₁.SizeHonest) (h₂ : SI₂.SizeHonest) : (SI₁.sum SI₂).SizeHonest
+  | .inl s, x, W, hx, y, hy => h₁ s x W hx y hy
+  | .inr s, x, W, hx, y, hy => h₂ s x W hx y hy
 
 /-- Size-honesty obligation on `II : IfaceInterp S I T`: its internal samplers are size-honest and
 every decoded oracle response grows `Ty.Fits` by at most its declared width-delta annotation
