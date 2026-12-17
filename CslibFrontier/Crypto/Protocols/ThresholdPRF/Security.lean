@@ -21,8 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
+import CslibFrontier.Crypto.Negligible.DyadicAbsorption
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -1290,29 +1290,10 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
       ThresholdPRFWordAdversary.IsOraclePPT := by
   intro A hA
   obtain ⟨C, deg, hQ⟩ := exists_query_poly_bound F hparties hcorrupt hA
-  obtain ⟨K, hK⟩ :=
-    (show PolynomiallyBounded (fun L : ℕ => (L + 1) ^ deg) by fun_prop).exists_le_mul_two_pow
+  obtain ⟨K, hK⟩ := exists_mul_pow_div_two_pow_add_le deg
   have hD := hDDH _ (isPPT_thresholdPRFToDDHWord F hparties hcorrupt hA)
   have hinv := hDDH.negligible_expected_inv_order
   let ε (n : ℕ) : ℝ≥0 := ((2 * C * K * (n + 1) ^ deg : ℕ) : ℝ≥0) / 2 ^ n
-  have hε_bound (n : ℕ) (d : F.Desc) :
-      (2 * ((C * (n + (F.encDesc d).length + 1) ^ deg : ℕ) : ℝ≥0)) /
-        2 ^ (n + (F.encDesc d).length) ≤ ε n := by
-    set L := (F.encDesc d).length
-    have hnum : 2 * (C * (n + L + 1) ^ deg) * 2 ^ n ≤
-        2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by
-      have hprod : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (L + 1) ^ deg := by
-        rw [← Nat.mul_pow]
-        exact Nat.pow_le_pow_left (by nlinarith) deg
-      have hL := hK L
-      calc 2 * (C * (n + L + 1) ^ deg) * 2 ^ n
-          ≤ 2 * (C * ((n + 1) ^ deg * (K * 2 ^ L))) * 2 ^ n := by
-            have hstep : (n + L + 1) ^ deg ≤ (n + 1) ^ deg * (K * 2 ^ L) :=
-              hprod.trans (by gcongr)
-            gcongr
-        _ = 2 * C * K * (n + 1) ^ deg * (2 ^ n * 2 ^ L) := by ring
-    rw [pow_add, div_le_iff₀ (by positivity), div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-    exact_mod_cast hnum
   have hε_neg : Negligible ε := by
     simpa only [ε, div_eq_mul_inv, one_div, one_mul] using
       negligible_one_div_two_pow.polynomiallyBounded_mul
@@ -1320,7 +1301,9 @@ theorem DDH.indistinguishable_thresholdPRFWord {setup : ℕ → PMF F.Desc} (hDD
   negligible using fun n =>
     advantage_thresholdPRFWordRealGame_idealGame_le F setup parties threshold corrupt A n
       (fun d => C * (n + (F.encDesc d).length + 1) ^ deg) (ε n) (hvalid n)
-      (fun d _ => hQ n d) (fun d _ => hε_bound n d)
+      (fun d _ => hQ n d) fun d _ => by
+        simpa only [ε, Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using
+          hK (2 * C) n (F.encDesc d).length
 
 end SecurityProof
 

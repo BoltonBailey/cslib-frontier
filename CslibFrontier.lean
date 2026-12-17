@@ -10833,6 +10833,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.AmpGeneratorDeM
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime
 public import CslibFrontier.Probability.StochasticBlockModel.Concentration
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.NonExplicitPRG
+public import CslibFrontier.Crypto.Negligible.DyadicAbsorption
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.LowerBounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.BaseCaseBSearch
 public import CslibFrontier.Foundations.Analysis.Calculus.FDeriv.Partial
