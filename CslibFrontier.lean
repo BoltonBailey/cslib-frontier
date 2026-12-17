@@ -1198,6 +1198,7 @@ public import CslibFrontier.Foundations.Quantum.StabilizerNullity
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.GentleMeasurement
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.SymmetricNC1
+public import CslibFrontier.Computability.CostedIR.Reductions.HeteroMap
 public import CslibFrontier.Computability.Reduction.ManyOne
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingGrid
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.SmallCases
@@ -6472,6 +6473,7 @@ public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount
 public import CslibFrontier.Probability.PMF.KWiseIndependentCoords
 public import CslibFrontier.Computability.Circuit.Rational.PaddedRank
+public import CslibFrontier.Computability.CostedIR.Reductions.KeyOrd
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Scan.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingCounts
@@ -12886,6 +12888,7 @@ public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Multi
+public import CslibFrontier.Computability.CostedIR.Reductions.HeteroSum
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.WordTarget
 public import CslibFrontier.Computability.Probabilistic.Oracle.CachedSampler
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Basic
