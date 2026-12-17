@@ -42,17 +42,17 @@ example :
 
 /-- Concrete Resolution-to-Stabbing-Planes compilation on `[x₀] ∧ [¬x₀]`. -/
 example :
-    let φ : CNF (Fin 1) := [[(0, true)], [(0, false)]]
+    let φ : CNF ℕ := [[(0, true)], [(0, false)]]
     ∃ T : Tree φ [], T.size ≤ 55 ∧ T.depth ≤ 27 := by
   intro φ
   have h1 : CNF.IsProof φ [[(0, true)]] := CNF.IsProof.nil.mem (by simp [φ])
   have h2 : CNF.IsProof φ [[(0, false)], [(0, true)]] := h1.mem (by simp [φ])
   have h3 : CNF.IsProof φ ([] :: [[(0, false)], [(0, true)]]) := by
-    have hr := h2.resolvent (c₁ := [(0, true)]) (c₂ := [(0, false)]) (v := (0 : Fin 1))
+    have hr := h2.resolvent (c₁ := [(0, true)]) (c₂ := [(0, false)]) (v := (0 : ℕ))
       (by simp) (by simp) (by simp) (by simp)
     simpa [Clause.resolvent] using hr
   obtain ⟨T, hsz, hdp⟩ := of_resolution (s := 3) ⟨_, h3, by simp, by decide⟩
-  rw [Fintype.card_fin] at hsz hdp
+  rw [show φ.vars.toFinset.card = 1 by dsimp [φ]; decide] at hsz hdp
   exact ⟨T, hsz, hdp⟩
 
 /-- Concrete unit-coefficient Stabbing Planes refutation of a 2-vertex, 1-edge odd-charge Tseitin

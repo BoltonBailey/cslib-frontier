@@ -14,13 +14,15 @@ public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCirc
 public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.ERToEF
 
 /-!
-# Zero-`Real` Tseitin Extended Resolution, Circuit Frege, and Three-Way `EF ↔ CF ↔ ER` Equivalence
+# Zero-`Real` Tseitin Extended Resolution, Circuit Frege, and Polynomial-Size Simulation Cycle
 
 Strictly zero-`Real`, zero-`Complex`, zero-`noncomputable` (`assert_not_exists Real`,
 `assert_not_exists Complex`) formalization of Tseitin's Extended Resolution (`ER`) [Tseitin1983]
 and extension-free DAG Circuit Frege (`CF`) [Krajicek1995, Jerabek2004], establishing soundness,
-completeness, and the complete width-independent quantitative simulation cycle
-`EF ≤_p CF ≤_p ER ≤_p EF` (`80 (s + 1)²`, `100 (s + 1)²`, `10^7 (s + 1)^4`) [CookReckhow1979].
+completeness, and a width-independent cycle of polynomial bounds on refutation size
+`EF → CF → ER → EF` (`80 (s + 1)²`, `100 (s + 1)²`, `10^7 (s + 1)^4`) [CookReckhow1979].
+These are existence statements in the respective symbol, gate and line measures. They leave
+the running time of a translator on encoded proofs unspecified.
 
 ## Submodules
 

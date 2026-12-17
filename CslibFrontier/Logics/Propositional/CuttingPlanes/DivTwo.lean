@@ -23,7 +23,7 @@ import Mathlib.Tactic.Ring
 [Buss and Clote][BussClote1996] showed that restricting cutting planes so that rounded division is
 allowed **only by `2`** (and positive scalar multiplication is eliminated in favor of addition)
 yields a proof system `CP₂` (`Cslib.Logic.PL.CuttingPlanesDiv2`) that polynomially simulates full
-cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total binary bit-size (`O(B⁵)` lines and
+cutting planes (`Cslib.Logic.PL.CuttingPlanes`) in total coefficient bit cost (`O(B⁵)` lines and
 bit-size; in line count alone, simulating a line of support `≤ n` and weight `≤ W` takes at most
 `divStepBound n W` lines (`2 * n * (Nat.log 2 (W + 1) + 2)` plus
 `(Nat.log 2 ((n + 1) * W + 1) + 1) * (3 * Nat.log 2 (W + 1) + 7) + 6`), so unrestricted
@@ -46,8 +46,8 @@ doubly-exponential weights can blow up line count exponentially).
      and dividing by `2` `k` times produces `H'` with `0 ≤ (I.div c).bound - H'.bound ≤ d / 2`,
      reaching `I.div c` in `≤ Nat.log 2 d₀ + 1` rounds while keeping every intermediate weight
      at most `2 * (n + 1) * W² + W + 1` and support within `I.coeff.support`.
-3. **Full bit-size equivalence (`CP ≡_p CP₂`):** replaying every line of a cutting planes proof of
-   total bit-size `B` yields a `CP₂` proof of bit-size `O(B⁵)` (and conversely every `CP₂` proof
+3. **Polynomial equivalence in coefficient costs:** replaying a cutting planes proof of
+   coefficient cost `B` yields a `CP₂` proof of cost `O(B⁵)` (and conversely every `CP₂` proof
    is already a `CP` proof with identical lines and bit-size).
 4. **Direct bit-size simulation of resolution and `PHP^m_n` separation:** Cook–Coullard–Turán's
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
@@ -72,8 +72,8 @@ doubly-exponential weights can blow up line count exponentially).
 * `Cslib.Logic.PL.CuttingPlanesDiv2.IsProof.toCuttingPlanes`: every `CP₂` proof is a `CP` proof.
 * `Cslib.Logic.PL.CuttingPlanes.IsProof.toDivTwo`: **Buss–Clote simulation** of arbitrary `CP`
   proofs by `CP₂` with explicit line, weight, and support bounds.
-* `Cslib.Logic.PL.CuttingPlanes.RefutableInBitSize.toDivTwo`: polynomial bit-size simulation
-  `CP ≤_p CP₂` (`bitSize ≤ 3840 * (B + 1) ^ 5`).
+* `Cslib.Logic.PL.CuttingPlanes.RefutableInBitSize.toDivTwo`: polynomial coefficient cost bound
+  from CP to CP₂ (`bitSize ≤ 3840 * (B + 1) ^ 5`).
 * `Cslib.Logic.PL.CuttingPlanesDiv2.exists_refutableInSize_iff_not_exists_holds`,
   `Cslib.Logic.PL.CuttingPlanesDiv2.exists_refutableInSize_iff_not_satisfiable`: soundness and
   completeness of `CP₂`.
@@ -138,11 +138,11 @@ abbrev IsProof (Γ : Set (Ineq V)) : List (Ineq V) → Prop :=
 @[expose] def RefutableInSizeAndWeight (Γ : Set (Ineq V)) (s M : ℕ) : Prop :=
   DerivableInSizeAndWeight Γ contra s M
 
-/-- `I` has a `CP₂` derivation from `Γ` of total binary bit-size at most `B`. -/
+/-- `I` has a `CP₂` derivation from `Γ` of total coefficient bit cost at most `B`. -/
 @[expose] def DerivableInBitSize (Γ : Set (Ineq V)) (I : Ineq V) (B : ℕ) : Prop :=
   ∃ ls, IsProof Γ ls ∧ I ∈ ls ∧ CuttingPlanes.bitSize ls ≤ B
 
-/-- `Γ` has a `CP₂` refutation of total binary bit-size at most `B`. -/
+/-- `Γ` has a `CP₂` refutation of total coefficient bit cost at most `B`. -/
 @[expose] def RefutableInBitSize (Γ : Set (Ineq V)) (B : ℕ) : Prop :=
   DerivableInBitSize Γ contra B
 
@@ -1036,9 +1036,9 @@ theorem RefutableInSizeAndWeight.toDivTwo [Fintype V] {s W : ℕ}
   refine ⟨ls', hp', hmem' _ hcontra, ?_, hW'.trans hM_mono⟩
   exact hlen'.trans (Nat.mul_le_mul hlen hK_mono)
 
-/-- **Buss–Clote polynomial bit-size simulation (`CP ≤_p CP₂`)** [Buss and Clote][BussClote1996]:
-every cutting planes derivation of total binary bit-size at most `B` translates to a `CP₂`
-derivation of the same line with total binary bit-size at most `3840 * (B + 1) ^ 5`. -/
+/-- **Buss–Clote polynomial coefficient cost bound** [Buss and Clote][BussClote1996]:
+every cutting planes derivation of total coefficient bit cost at most `B` translates to a `CP₂`
+derivation of the same line with total coefficient bit cost at most `3840 * (B + 1) ^ 5`. -/
 theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSize Γ I B) :
     CuttingPlanesDiv2.DerivableInBitSize Γ I (3840 * (B + 1) ^ 5) := by
   obtain ⟨ls, hp, hI, hB⟩ := h
@@ -1084,7 +1084,7 @@ theorem DerivableInBitSize.toDivTwo {I : Ineq V} {B : ℕ} (h : DerivableInBitSi
     exact h4.trans ((Nat.mul_le_mul_left _ h6).trans h7.le)
   exact ⟨ls', hp', hmem' I hI, hbs⟩
 
-/-- **Buss–Clote polynomial bit-size refutation simulation (`CP ≤_p CP₂`).** -/
+/-- **Buss–Clote polynomial coefficient cost for refutations.** -/
 theorem RefutableInBitSize.toDivTwo {B : ℕ} (h : RefutableInBitSize Γ B) :
     CuttingPlanesDiv2.RefutableInBitSize Γ (3840 * (B + 1) ^ 5) :=
   DerivableInBitSize.toDivTwo h
@@ -1116,7 +1116,7 @@ theorem exists_refutableInSize_iff_not_satisfiable [DecidableEq V] {φ : CNF V} 
 
 /-- **Polynomial bit-size `CP₂` refutation of `PHP^m_n`** [Buss and Clote][BussClote1996]:
 for `m > n`, even cutting planes restricted to division by `2` only refute `PHP^m_n` in
-polynomial binary bit-size. -/
+polynomial coefficient bit cost. -/
 theorem refutableInBitSize_pigeonhole {m n : ℕ} (h : n < m) :
     RefutableInBitSize (CNF.pigeonhole m n).toIneqs
       (3840 * ((n + 1) * (m + 1) ^ 2 *
@@ -1346,7 +1346,7 @@ theorem RefutableInSize.cuttingPlanesDiv2_weight {φ : CNF V} {s : ℕ}
     omega
 
 /-- **Bit-size simulation of resolution refutations by `CP₂`:** a resolution refutation of `s`
-lines of a CNF on `N` variables translates to a `CP₂` refutation of total binary bit-size at most
+lines of a CNF on `N` variables translates to a `CP₂` refutation of coefficient cost at most
 `(8 N + 1) * s * ((4 N + 1) * (Nat.log 2 (8 N + 2) + 2))`. -/
 theorem RefutableInSize.cuttingPlanesDiv2_bitSize {φ : CNF V} {s : ℕ}
     (h : φ.RefutableInSize s) :

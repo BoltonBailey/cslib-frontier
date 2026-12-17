@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.Nat.PolynomialBound
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Logics.Propositional.CNF
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CoefficientSize
@@ -17,7 +19,10 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Combinatorics.Expander.MultigraphExistence
+import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
@@ -39,11 +44,11 @@ Exponential DAG `Res(lin_ℚ)` Bit-Size Lower Bounds on Binary Subset-Sum (`CP �
 
 This module formalizes the canonical propositional proof system **Resolution over linear equations**
 `Res(lin_R)` over an arbitrary commutative ring `R` (introduced by
-[Raz and Tzameret][RazTzameret2008], with the general-ring definition and Cook–Reckhow bit-size
-measure of [Part and Tzameret][PartTzameret2020]; cf. the semantic-weakening `𝔽₂` variant
+[Raz and Tzameret][RazTzameret2008], with the general-ring definition
+of [Part and Tzameret][PartTzameret2020]; cf. the semantic-weakening `𝔽₂` variant
 `Res(⊕)` of [Itsykson and Sokolov][ItsyksonSokolov2020]), together with a library-original
 binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` (dependent on
-coefficient bit-lengths, rather than the stronger clause-count theorem of
+coefficient bit-lengths, rather than the clause-count theorem of
 [Part and Tzameret][PartTzameret2020]):
 
 1. **Canonical `Res(lin_R)` and `Res(⊕)` (`Cslib.Logic.PL.ResLin`):**
@@ -57,24 +62,26 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
      scalar contraction (`scaleContract`).
    - Proves soundness over every `[CommRing R]` (`IsProof.holds`, `RefutableInSize.not_satisfiable`)
      and linear-line simulation of canonical Resolution (`ResLin.toResLin_of_resolution`).
-2. **Polynomial Cook–Reckhow bit-size `Res(⊕)` (`R = ZMod 2`) refutations of Tseitin formulas
+2. **Polynomial symbol-count `Res(⊕)` (`R = ZMod 2`) refutations of bounded-degree Tseitin formulas
    and separations from Resolution and `AC⁰`-Frege:**
-   - `proofXorBitSize` measures the Cook–Reckhow total symbol/bit-size of a `Res(⊕)` proof,
-     summing `1 + ∑ e ∈ C, (1 + e.coeff.support.card)` across all lines `C` (matching
-     [PartTzameret2020], ITCS 2020 §3 p. 19:14, where `Res(lin_R)` size sums variable occurrences
-     and coefficient sizes across all clauses).
+   - `proofXorSymbols` measures the total symbol count of a `Res(⊕)` proof,
+     summing `1 + ∑ e ∈ C, (1 + e.coeff.support.card)` across all lines `C`. Compare
+     [PartTzameret2020], ITCS 2020 §3 pp. 19:13–14, which counts variable occurrences and
+     coefficient sizes. Our sparse count charges one symbol per line and one per equation
+     in addition to the support sizes.
    - Every odd-charge multigraph `ends : E → Sym2 V` with max incidence degree `Δ` admits a
-     `Res(⊕)` refutation of `CNF.tseitinFormula ends χ` of Cook–Reckhow bit-size at most
+     `Res(⊕)` refutation of `CNF.tseitinFormula ends χ` of symbol count at most
      `(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`
-     (`ResLin.refutableInBitSize_resXor_tseitin`).
+     (`ResLin.refutableInSymbols_resXor_tseitin`).
      Related work not formalized here: `ResLin.IsProof` uses syntactic weakening (`C ⊆ D`) rather
      than the semantic weakening of [ItsyksonSokolov2020] (so upper bounds hold *a fortiori* in
      that system); [PartTzameret2020] Proposition 6 also states implicational completeness (only
      soundness is formalized here); and [PartTzameret2020] Theorem 16 proves the strictly stronger
      tree-like mod-`p` Tseitin upper bound for general primes `p` (whereas here we formalize
-     DAG-like `p = 2`, matching [RazTzameret2008] Theorem 19 at `p = 2`).
+     DAG-like `p = 2`). [RazTzameret2008] Theorem 19 is an analogy involving integer
+     `R⁰(lin)` and one-hot labels on directed edges.
    - Instantiating on `grid3TseitinCNF n` (`3-CNF`, max degree `≤ 3`) and constant-degree expanders
-     (`RotationMap.expander`) yields superpolynomial separations of Cook–Reckhow bit-size
+     (`RotationMap.expander`) yields superpolynomial separations of symbol-count
      `Res(⊕)` over both canonical Resolution
      (`ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`) and bounded-depth
      Hilbert `AC⁰`-Frege
@@ -82,17 +89,17 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
 3. **Library-original exponential DAG-like `Res(lin_ℚ)` binary-coefficient bit-size lower bound on
    `BVP_0(n): 1 + ∑_{i=0}^{n-1} 2^i x_i = 0` and `CP ≰ Res(lin_ℚ)`:**
    - Proves a library-original exponential DAG-like `Res(lin_ℚ)` lower bound on `BVP_0(n)` in
-     standard Cook–Reckhow binary proof size (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
+     total coefficient cost (`2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2`, so
      `proofBitSize ls = Ω(2^(n/2))`) via an elementary mod-`p` Cramer-pivot / Hadamard bit-length
      argument (using weights `2^0, …, 2^{n-1}`). This does **not** formalize [PartTzameret2020]
-     (ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23), which proves the strictly
-     stronger clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of coefficient
+     (ITCS 2020 Theorem 21 p. 19:22; arXiv:1806.09383 Theorem 23 p. 23), which proves a
+     clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of coefficient
      magnitudes on `1 + 2 x_1 + … + 2^n x_n = 0` via Lemma 19 (`|I(g)| · |K(g)| ≤ 3^n`) and
-     fat-clause translation (Theorem 18); that clause-count lower bound remains open.
+     fat-clause translation (Theorem 18). The clause-count bound is outside this formalization.
    - Rule mapping: `ResLin.IsProof` has syntactic weakening (`C ⊆ D`) and `Finset` set contraction,
      plus the sound rules `tautZero` (`0 = 0`) and non-zero-divisor `scaleContract`, while
-     `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` over every coefficient of every
-     equation in every line.
+     `proofBitSize` sums `Nat.log 2 |num| + Nat.log 2 den + 2` for each constant and nonzero
+     variable coefficient, plus one per line.
    - For every prime `2 ≤ p ≤ 2^n`, the binary expansion `α_p i := (p - 1).testBit i.val`
      satisfies `1 + ∑ 2^i α_p(i) = p ≡ 0 (mod p)`. Clearing denominators (`clearVec`) and applying
      Cramer `2 × 2` integer minors (`Δ • v = c₁ • u₁ + c₂ • u₂`), every rule of `ResLin.IsProof`
@@ -102,27 +109,32 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
      (`CslibFrontier/Foundations/NumberTheory/PrimeDensity.lean`) proves
      `2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` for all `n ≥ 2`
      (`ResLin.two_pow_le_bitSize_sq_bvp`).
-   - **Scope note:** This is a standard Cook–Reckhow **bit-size** (`proofBitSize`) exponential
+   - **Scope note:** This is a **coefficient cost** (`proofBitSize`) exponential
      lower bound for full contraction-enabled DAG-like `Res(lin_ℚ)`; it does not claim a unit-cost
      line-count bound when a single line may carry a `2 ^ n`-bit integer at unit cost `1`.
-   - Paired with Cutting Planes' `O(n)`-line, `O(n ^ 3)`-bit refutation of `bvpIneqs n`
+   - Paired with the `O(n)`-line Cutting Planes refutation of coefficient cost `O(n ^ 3)`
      (`ResLin.refutableInBitSize_bvp`), this proves that `Res(lin_ℚ)` does not polynomially
-     simulate Cutting Planes in Cook–Reckhow bit-size (`CP ≰ Res(lin_ℚ)`,
+     simulate Cutting Planes in coefficient cost (`CP ≰ Res(lin_ℚ)`,
      `ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`).
+
+For finite variable types the dense encoding `encLinClause` accounts for every variable
+position and frames both equations and coefficients. `length_encList_encLinClause_xor_le`
+bounds its storage from a symbol count, and `proofBitSize_le_length_encList_encLinClause`
+shows that the rational coefficient cost lower bound applies to the full signed encoding.
 
 ## Main definitions
 
 * `Cslib.Logic.PL.ResLin.LinEq`, `Cslib.Logic.PL.ResLin.LinClause`,
   `Cslib.Logic.PL.ResLin.boolAxiom`: linear equations and `Finset`-contracted linear clauses.
 * `Cslib.Logic.PL.ResLin.IsProof`, `Cslib.Logic.PL.ResLin.RefutableInSize`,
-  `Cslib.Logic.PL.ResLin.proofXorBitSize`, `Cslib.Logic.PL.ResLin.ResXorRefutableInBitSize`:
-  canonical full contraction-enabled DAG-like `Res(lin_R)` and Cook–Reckhow bit-size `Res(⊕)`
+  `Cslib.Logic.PL.ResLin.proofXorSymbols`, `Cslib.Logic.PL.ResLin.ResXorRefutableInSymbols`:
+  canonical full contraction-enabled DAG-like `Res(lin_R)` and symbol-count `Res(⊕)`
   (`R = ZMod 2`).
 * `Cslib.Logic.PL.ResLin.bvpEq`, `Cslib.Logic.PL.ResLin.bvpClauses`,
   `Cslib.Logic.PL.ResLin.bvpIneqs`: binary Subset-Sum (`1 + ∑_{i=0}^{n-1} 2^i x_i = 0`).
-* `Cslib.Logic.PL.ResLin.ratBitLen`, `Cslib.Logic.PL.ResLin.linEqBitSize`,
-  `Cslib.Logic.PL.ResLin.linClauseBitSize`, `Cslib.Logic.PL.ResLin.proofBitSize`: standard
-  Cook–Reckhow bit-size measures for `Res(lin_ℚ)` proofs.
+* `Cslib.Logic.PL.ResLin.ratMagnitudeBits`, `Cslib.Logic.PL.ResLin.linEqBitSize`,
+  `Cslib.Logic.PL.ResLin.linClauseBitSize`, `Cslib.Logic.PL.ResLin.proofBitSize`: unsigned
+  coefficient costs for `Res(lin_ℚ)` proofs.
 
 ## Main results
 
@@ -132,21 +144,21 @@ coefficient bit-lengths, rather than the stronger clause-count theorem of
   `Cslib.Logic.PL.ResLin.semanticRules`, the sound rules with at most two premises.
 * `Cslib.Logic.PL.ResLin.toResLin_of_resolution`: linear-line simulation of Resolution in
   `Res(lin_R)`.
-* `Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_tseitin`,
-  `Cslib.Logic.PL.ResLin.refutableInBitSize_resXor_grid3Tseitin`: polynomial Cook–Reckhow
-  bit-size `Res(⊕)` refutations of odd-charge Tseitin formulas (including 3-CNF
+* `Cslib.Logic.PL.ResLin.refutableInSymbols_resXor_tseitin`,
+  `Cslib.Logic.PL.ResLin.refutableInSymbols_resXor_grid3Tseitin`: polynomial symbol-count
+  `Res(⊕)` refutations of odd-charge Tseitin formulas (including 3-CNF
   `grid3TseitinCNF n`).
 * `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_resolution_simulates_resXor`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf`:
   unconditional superpolynomial separations `Resolution ⊊ Res(⊕)` and `AC⁰-Frege ⊉ Res(⊕)`
   (the latter on 3-CNFs).
-* `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential Cook–Reckhow
-  binary-coefficient bit-size lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
-  `n ≥ 2` (does not formalize the stronger clause-count theorem [PartTzameret2020] Theorem 21).
+* `Cslib.Logic.PL.ResLin.two_pow_le_bitSize_sq_bvp`: library-original exponential
+  coefficient cost lower bound for DAG-like `Res(lin_ℚ)` refuting `BVP_0(n)` for all
+  `n ≥ 2` (does not formalize the clause-count theorem [PartTzameret2020] Theorem 21).
 * `Cslib.Logic.PL.ResLin.refutableInBitSize_bvp`,
   `Cslib.Logic.PL.ResLin.not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp`:
-  `O(n ^ 3)`-bit Cutting Planes refutation of `BVP_0(n)` and unconditional non-simulation
-  `CP ≰ Res(lin_ℚ)` (`Res(lin_ℚ)` does not polynomially simulate `CuttingPlanes` in bit-size).
+  Cutting Planes refutation of `BVP_0(n)` with coefficient cost `O(n ^ 3)` and unconditional
+  non-simulation `CP ≰ Res(lin_ℚ)` in coefficient cost.
 
 ## References
 
@@ -322,7 +334,7 @@ theorem holds_clauseToLinClause_iff {V R : Type*} [DecidableEq V] [Ring R] [Deci
   {C | ∃ c ∈ φ, C = clauseToLinClause c}
 
 /-- **Canonical full contraction-enabled DAG-like `Res(lin_R)` proof system**
-([RazTzameret2008] Def. 3.1; [PartTzameret2020] ITCS 2020 §3 Def. 5; cf. the semantic-weakening
+([RazTzameret2008] Def. 3.1; [PartTzameret2020] ITCS 2020 §3 pp. 19:13–14; cf. semantic-weakening
 `𝔽₂` variant of [ItsyksonSokolov2020]): listed from last line to first.
 Exact set contraction is built into `Finset` union, alongside scalar contraction (`scaleContract`),
 arbitrary `R`-linear combination (`linComb`), nonzero-constant simplification (`simplify`),
@@ -363,44 +375,103 @@ inductive IsProof {V R : Type*} [DecidableEq V] [CommRing R] [DecidableEq R]
     (Γ : Set (LinClause V R)) (s : ℕ) : Prop :=
   ∃ ls : List (LinClause V R), IsProof Γ ls ∧ (∅ : LinClause V R) ∈ ls ∧ ls.length ≤ s
 
-/-- Cook–Reckhow symbol/bit-size of a `ZMod 2` linear equation `e : LinEq V (ZMod 2)`:
-`1` bit for the constant term plus `1` bit for each nonzero variable coefficient
-([PartTzameret2020], ITCS 2020 §3 p. 19:14). -/
-@[expose] noncomputable def linEqXorBitSize {V : Type*} (e : LinEq V (ZMod 2)) : ℕ :=
+/-- Symbol count of a `ZMod 2` linear equation `e : LinEq V (ZMod 2)`:
+`1` symbol for the constant term plus `1` symbol for each nonzero variable coefficient
+(our sparse convention, cf. [PartTzameret2020], ITCS 2020 §3 before Definition 5). -/
+@[expose] noncomputable def linEqXorSymbols {V : Type*} (e : LinEq V (ZMod 2)) : ℕ :=
   1 + e.coeff.support.card
 
-/-- Cook–Reckhow symbol/bit-size of a `ZMod 2` linear clause `C : LinClause V (ZMod 2)`
+/-- Symbol count of a `ZMod 2` linear clause `C : LinClause V (ZMod 2)`
 (charging `1` for the line delimiter so every line contributes `≥ 1`). -/
-@[expose] noncomputable def linClauseXorBitSize {V : Type*} (C : LinClause V (ZMod 2)) : ℕ :=
-  1 + ∑ e ∈ C, linEqXorBitSize e
+@[expose] noncomputable def linClauseXorSymbols {V : Type*} (C : LinClause V (ZMod 2)) : ℕ :=
+  1 + ∑ e ∈ C, linEqXorSymbols e
 
-/-- Total Cook–Reckhow symbol/bit-size of a `Res(⊕)` proof `ls`. -/
-@[expose] noncomputable def proofXorBitSize {V : Type*} (ls : List (LinClause V (ZMod 2))) : ℕ :=
-  (ls.map linClauseXorBitSize).sum
+/-- Total symbol count of a `Res(⊕)` proof `ls`. -/
+@[expose] noncomputable def proofXorSymbols {V : Type*} (ls : List (LinClause V (ZMod 2))) : ℕ :=
+  (ls.map linClauseXorSymbols).sum
 
-theorem length_le_proofXorBitSize {V : Type*} (ls : List (LinClause V (ZMod 2))) :
-    ls.length ≤ proofXorBitSize ls := by
+theorem length_le_proofXorSymbols {V : Type*} (ls : List (LinClause V (ZMod 2))) :
+    ls.length ≤ proofXorSymbols ls := by
   induction ls with
-  | nil => simp [proofXorBitSize]
+  | nil => simp [proofXorSymbols]
   | cons C ls ih =>
-    simp only [proofXorBitSize, List.map_cons, List.sum_cons, List.length_cons,
-      linClauseXorBitSize] at *
+    simp only [proofXorSymbols, List.map_cons, List.sum_cons, List.length_cons,
+      linClauseXorSymbols] at *
     omega
 
-/-- `Res(⊕)` refutability in Cook–Reckhow symbol/bit-size at most `s`: canonical specialization of
-`Res(lin_R)` to `R = ZMod 2` (matching [PartTzameret2020] ITCS 2020 §3 Def. 5 p. 19:14; using
-syntactic weakening `C ⊆ D` rather than the semantic weakening of [ItsyksonSokolov2020], so upper
-bounds hold *a fortiori* in the semantic-weakening system). Strictly stronger than line-count
-refutability `RefutableInSize` (`length_le_proofXorBitSize`). -/
-@[expose] def ResXorRefutableInBitSize {V : Type*} [DecidableEq V] (φ : CNF V) (s : ℕ) : Prop :=
+/-- `Res(⊕)` refutability in symbol count at most `s`: canonical specialization of
+`Res(lin_R)` to `R = ZMod 2` with the line and equation charges of `proofXorSymbols`
+(cf. [PartTzameret2020] ITCS 2020 §3 before Definition 5). We use syntactic weakening
+`C ⊆ D`. Upper bounds hold *a fortiori* with the semantic weakening of [ItsyksonSokolov2020].
+Implies line-count
+refutability `RefutableInSize` (`length_le_proofXorSymbols`). -/
+@[expose] def ResXorRefutableInSymbols {V : Type*} [DecidableEq V] (φ : CNF V) (s : ℕ) : Prop :=
   ∃ ls : List (LinClause V (ZMod 2)),
-    IsProof (cnfToLinClauses φ) ls ∧ (∅ : LinClause V (ZMod 2)) ∈ ls ∧ proofXorBitSize ls ≤ s
+    IsProof (cnfToLinClauses φ) ls ∧ (∅ : LinClause V (ZMod 2)) ∈ ls ∧ proofXorSymbols ls ≤ s
 
-theorem ResXorRefutableInBitSize.toRefutableInSize {V : Type*} [DecidableEq V] {φ : CNF V} {s : ℕ}
-    (h : ResXorRefutableInBitSize φ s) :
+theorem ResXorRefutableInSymbols.toRefutableInSize {V : Type*} [DecidableEq V] {φ : CNF V} {s : ℕ}
+    (h : ResXorRefutableInSymbols φ s) :
     RefutableInSize (R := ZMod 2) (cnfToLinClauses φ) s :=
   let ⟨ls, hls, hbot, hsz⟩ := h
-  ⟨ls, hls, hbot, (length_le_proofXorBitSize ls).trans hsz⟩
+  ⟨ls, hls, hbot, (length_le_proofXorSymbols ls).trans hsz⟩
+
+section DenseEncoding
+
+open Turing.MultiTapeTM
+
+variable {V R : Type} [Fintype V] [Zero R]
+
+/-- Framed constant followed by all framed coefficients in the fixed order of
+`Finset.univ.toList`, including zero coefficients to preserve the variable positions. -/
+@[expose] noncomputable def encLinEq (enc : R ↪ List Bool) : LinEq V R ↪ List Bool where
+  toFun e := encList enc (e.const :: (univ : Finset V).toList.map e.coeff)
+  inj' := by
+    intro e f h
+    obtain ⟨hc, hs⟩ := List.cons.inj ((encList enc).injective h)
+    exact LinEq.ext (Finsupp.ext fun i => List.map_inj_left.mp hs i (by simp)) hc
+
+/-- Encode a clause as its canonical list of framed dense equations. -/
+@[expose] noncomputable def encLinClause (enc : R ↪ List Bool) :
+    LinClause V R ↪ List Bool where
+  toFun C := encList (encLinEq enc) C.toList
+  inj' := by
+    intro C D h
+    have hlist : C.toList = D.toList := (encList (encLinEq enc)).injective h
+    exact Finset.ext fun e => by rw [← Finset.mem_toList, ← Finset.mem_toList, hlist]
+
+/-- Each symbol budget for an XOR proof gives a bit budget when variable positions are
+stored densely. Each field, equation and clause pays its own framing overhead. -/
+theorem length_encList_encLinClause_xor_le (ls : List (LinClause V (ZMod 2))) :
+    (encList (encLinClause (encFinite (ZMod 2))) ls).length ≤
+      proofXorSymbols ls * (2 * (2 * ((Fintype.card V + 1) * 3) + 1) + 1) := by
+  have heq (e : LinEq V (ZMod 2)) :
+      (encLinEq (encFinite (ZMod 2)) e).length ≤ (Fintype.card V + 1) * 3 := by
+    have hbit (z : ZMod 2) : (encFinite (ZMod 2) z).length ≤ 1 := by
+      have := length_encFinite_lt z
+      rw [Nat.card_eq_fintype_card, ZMod.card] at this
+      omega
+    let l := e.const :: (univ : Finset V).toList.map e.coeff
+    change (encList (encFinite (ZMod 2)) l).length ≤ _
+    simpa [l] using length_encList_le (encFinite (ZMod 2)) l (b := 1) (fun z _ => hbit z)
+  induction ls with
+  | nil => simp [proofXorSymbols]
+  | cons C ls ih =>
+    have hc : (encLinClause (encFinite (ZMod 2)) C).length ≤
+        C.card * (2 * ((Fintype.card V + 1) * 3) + 1) := by
+      change (encList (encLinEq (encFinite (ZMod 2))) C.toList).length ≤ _
+      rw [← Finset.length_toList]
+      exact length_encList_le _ _ (b := (Fintype.card V + 1) * 3) fun e _ => heq e
+    have hcount : C.card ≤ ∑ e ∈ C, linEqXorSymbols e := by
+      calc C.card = ∑ _e ∈ C, 1 := by simp
+           _ ≤ ∑ e ∈ C, linEqXorSymbols e :=
+             Finset.sum_le_sum fun e _ => by simp [linEqXorSymbols]
+    have hc' := hc.trans (Nat.mul_le_mul_right _ hcount)
+    rw [encList_cons, List.length_append, length_delimit]
+    change _ ≤ (linClauseXorSymbols C + proofXorSymbols ls) * _
+    rw [Nat.add_mul, linClauseXorSymbols, Nat.add_mul, Nat.one_mul]
+    nlinarith
+
+end DenseEncoding
 
 /-- The rules of semantic `Res(lin_R)`: every inference on linear clauses from at most two
 premises that is sound on Boolean assignments. -/
@@ -645,17 +716,17 @@ private theorem isProof_linComb_absorb {E : Type*} [DecidableEq E]
     simp
   rwa [hu] at h
 
-private theorem linEqXorBitSize_zero {E : Type*} :
-    linEqXorBitSize (0 : LinEq E (ZMod 2)) = 1 := by
-  simp [linEqXorBitSize]
+private theorem linEqXorSymbols_zero {E : Type*} :
+    linEqXorSymbols (0 : LinEq E (ZMod 2)) = 1 := by
+  simp [linEqXorSymbols]
 
-private theorem linEqXorBitSize_ofConst {E : Type*} (c : ZMod 2) :
-    linEqXorBitSize (LinEq.ofConst c : LinEq E (ZMod 2)) = 1 := by
-  simp [linEqXorBitSize, LinEq.ofConst]
+private theorem linEqXorSymbols_ofConst {E : Type*} (c : ZMod 2) :
+    linEqXorSymbols (LinEq.ofConst c : LinEq E (ZMod 2)) = 1 := by
+  simp [linEqXorSymbols, LinEq.ofConst]
 
-private theorem linEqXorBitSize_lit {E : Type*} (e : E) (b : Bool) :
-    linEqXorBitSize (LinEq.lit e b : LinEq E (ZMod 2)) = 2 := by
-  cases b <;> simp [linEqXorBitSize, LinEq.lit]
+private theorem linEqXorSymbols_lit {E : Type*} (e : E) (b : Bool) :
+    linEqXorSymbols (LinEq.lit e b : LinEq E (ZMod 2)) = 2 := by
+  cases b <;> simp [linEqXorSymbols, LinEq.lit]
 
 private theorem support_finset_sum_subset {ι E : Type*} [DecidableEq E] (s : Finset ι)
     (f : ι → E →₀ ZMod 2) :
@@ -675,63 +746,63 @@ private theorem support_sum_single_subset {E : Type*} (S : Finset E) :
   have : x = e := Finset.mem_singleton.mp (Finsupp.support_single_subset hxe)
   exact this ▸ he
 
-private theorem linEqXorBitSize_parityLinEq_le {E : Type*}
+private theorem linEqXorSymbols_parityLinEq_le {E : Type*}
     (S : Finset E) (b : Bool) :
-    linEqXorBitSize (parityLinEq S b) ≤ 1 + S.card := by
-  unfold linEqXorBitSize parityLinEq
+    linEqXorSymbols (parityLinEq S b) ≤ 1 + S.card := by
+  unfold linEqXorSymbols parityLinEq
   exact Nat.add_le_add_left (Finset.card_le_card (support_sum_single_subset S)) 1
 
-private theorem linClauseXorBitSize_insert_le {E : Type*} [DecidableEq E]
+private theorem linClauseXorSymbols_insert_le {E : Type*} [DecidableEq E]
     (e : LinEq E (ZMod 2)) (C : LinClause E (ZMod 2)) :
-    linClauseXorBitSize (insert e C) ≤ linEqXorBitSize e + linClauseXorBitSize C := by
-  unfold linClauseXorBitSize
+    linClauseXorSymbols (insert e C) ≤ linEqXorSymbols e + linClauseXorSymbols C := by
+  unfold linClauseXorSymbols
   by_cases h : e ∈ C
   · rw [Finset.insert_eq_of_mem h]; omega
   · rw [Finset.sum_insert h]; omega
 
-private theorem linClauseXorBitSize_boolAxiom_le {E : Type*} [DecidableEq E] (a : E) :
-    linClauseXorBitSize (boolAxiom a : LinClause E (ZMod 2)) ≤ 5 := by
+private theorem linClauseXorSymbols_boolAxiom_le {E : Type*} [DecidableEq E] (a : E) :
+    linClauseXorSymbols (boolAxiom a : LinClause E (ZMod 2)) ≤ 5 := by
   unfold boolAxiom
-  have h1 := linClauseXorBitSize_insert_le (LinEq.lit a false) {LinEq.lit a true}
-  have h2 : linClauseXorBitSize ({LinEq.lit a true} : LinClause E (ZMod 2)) = 3 := by
-    simp [linClauseXorBitSize, linEqXorBitSize_lit]
-  rw [linEqXorBitSize_lit, h2] at h1
+  have h1 := linClauseXorSymbols_insert_le (LinEq.lit a false) {LinEq.lit a true}
+  have h2 : linClauseXorSymbols ({LinEq.lit a true} : LinClause E (ZMod 2)) = 3 := by
+    simp [linClauseXorSymbols, linEqXorSymbols_lit]
+  rw [linEqXorSymbols_lit, h2] at h1
   omega
 
-private theorem linClauseXorBitSize_le_of_le_two {E : Type*}
-    {K : LinClause E (ZMod 2)} (hK : ∀ e ∈ K, linEqXorBitSize e ≤ 2) :
-    linClauseXorBitSize K ≤ 1 + 2 * K.card := by
-  unfold linClauseXorBitSize
-  have hsum : ∑ e ∈ K, linEqXorBitSize e ≤ ∑ _e ∈ K, 2 := Finset.sum_le_sum hK
+private theorem linClauseXorSymbols_le_of_le_two {E : Type*}
+    {K : LinClause E (ZMod 2)} (hK : ∀ e ∈ K, linEqXorSymbols e ≤ 2) :
+    linClauseXorSymbols K ≤ 1 + 2 * K.card := by
+  unfold linClauseXorSymbols
+  have hsum : ∑ e ∈ K, linEqXorSymbols e ≤ ∑ _e ∈ K, 2 := Finset.sum_le_sum hK
   simp only [Finset.sum_const, smul_eq_mul] at hsum
   omega
 
-private theorem proofXorBitSize_le_length_mul {E : Type*}
+private theorem proofXorSymbols_le_length_mul {E : Type*}
     {ls : List (LinClause E (ZMod 2))} {B : ℕ}
-    (hB : ∀ C ∈ ls, linClauseXorBitSize C ≤ B) :
-    proofXorBitSize ls ≤ ls.length * B := by
+    (hB : ∀ C ∈ ls, linClauseXorSymbols C ≤ B) :
+    proofXorSymbols ls ≤ ls.length * B := by
   induction ls with
-  | nil => simp [proofXorBitSize]
+  | nil => simp [proofXorSymbols]
   | cons C ls ih =>
     have h1 := hB C List.mem_cons_self
     have h2 := ih fun D hD => hB D (List.mem_cons_of_mem _ hD)
-    simp only [proofXorBitSize, List.map_cons, List.sum_cons, List.length_cons,
+    simp only [proofXorSymbols, List.map_cons, List.sum_cons, List.length_cons,
       Nat.succ_mul] at h2 ⊢
     omega
 
 private theorem resXor_parityOnEq_step {E : Type*} [DecidableEq E]
     {Γ : Set (LinClause E (ZMod 2))} {a : E} {S : Finset E} (ha : a ∉ S)
     (b : Bool) (K : LinClause E (ZMod 2)) {ls₀ ls₁ : List (LinClause E (ZMod 2))}
-    (hKsz : ∀ e ∈ K, linEqXorBitSize e ≤ 2)
+    (hKsz : ∀ e ∈ K, linEqXorSymbols e ≤ 2)
     (hls₀ : IsProof Γ ls₀) (hls₁ : IsProof Γ ls₁)
     (hm₀ : insert (parityLinEq S b) (insert (LinEq.lit a true) K) ∈ ls₀)
     (hm₁ : insert (parityLinEq S (!b)) (insert (LinEq.lit a false) K) ∈ ls₁)
-    (hsz₀ : ∀ C ∈ ls₀, linClauseXorBitSize C ≤ 2 * (S.card + K.card + 1) + 5)
-    (hsz₁ : ∀ C ∈ ls₁, linClauseXorBitSize C ≤ 2 * (S.card + K.card + 1) + 5) :
+    (hsz₀ : ∀ C ∈ ls₀, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5)
+    (hsz₁ : ∀ C ∈ ls₁, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5) :
     ∃ ls : List (LinClause E (ZMod 2)),
       IsProof Γ ls ∧ insert (parityLinEq (insert a S) b) K ∈ ls ∧
       ls.length = ls₀.length + ls₁.length + 5 ∧
-      ∀ C ∈ ls, linClauseXorBitSize C ≤ 2 * ((insert a S).card + K.card) + 5 := by
+      ∀ C ∈ ls, linClauseXorSymbols C ≤ 2 * ((insert a S).card + K.card) + 5 := by
   let K₀ := insert (LinEq.lit a true) K
   let K₁ := insert (LinEq.lit a false) K
   let lsBase := boolAxiom a :: (ls₀ ++ ls₁)
@@ -785,44 +856,44 @@ private theorem resXor_parityOnEq_step {E : Type*} [DecidableEq E]
   refine ⟨_, hStep2.simplify zmod2_one_ne_zero List.mem_cons_self, List.mem_cons_self, ?_, ?_⟩
   · simp only [lsBase, List.length_cons, List.length_append]
   · intro C hC
-    have hP_sz : linEqXorBitSize P ≤ 1 + (insert a S).card :=
-      linEqXorBitSize_parityLinEq_le (insert a S) b
-    have hK_sz : linClauseXorBitSize K ≤ 1 + 2 * K.card := linClauseXorBitSize_le_of_le_two hKsz
+    have hP_sz : linEqXorSymbols P ≤ 1 + (insert a S).card :=
+      linEqXorSymbols_parityLinEq_le (insert a S) b
+    have hK_sz : linClauseXorSymbols K ≤ 1 + 2 * K.card := linClauseXorSymbols_le_of_le_two hKsz
     have hcard_ins : (insert a S).card = S.card + 1 := Finset.card_insert_of_notMem ha
-    have hPK_sz : linClauseXorBitSize (insert P K) ≤ 2 + (insert a S).card + 2 * K.card := by
-      have := linClauseXorBitSize_insert_le P K; omega
+    have hPK_sz : linClauseXorSymbols (insert P K) ≤ 2 + (insert a S).card + 2 * K.card := by
+      have := linClauseXorSymbols_insert_le P K; omega
     simp only [lsBase, List.mem_cons, List.mem_append] at hC
     rcases hC with rfl | rfl | rfl | rfl | rfl | h0 | h1
     · omega
-    · have := linClauseXorBitSize_insert_le (LinEq.ofConst (1 : ZMod 2)) (insert P K)
-      rw [linEqXorBitSize_ofConst] at this; omega
-    · have h1 := linClauseXorBitSize_insert_le P K₁
-      have h2 := linClauseXorBitSize_insert_le (LinEq.lit a false) K
-      rw [linEqXorBitSize_lit] at h2; dsimp only [K₁] at h1 ⊢; omega
-    · have h1 := linClauseXorBitSize_insert_le P K₀
-      have h2 := linClauseXorBitSize_insert_le (LinEq.lit a true) K
-      rw [linEqXorBitSize_lit] at h2; dsimp only [K₀] at h1 ⊢; omega
-    · exact (linClauseXorBitSize_boolAxiom_le a).trans (by omega)
+    · have := linClauseXorSymbols_insert_le (LinEq.ofConst (1 : ZMod 2)) (insert P K)
+      rw [linEqXorSymbols_ofConst] at this; omega
+    · have h1 := linClauseXorSymbols_insert_le P K₁
+      have h2 := linClauseXorSymbols_insert_le (LinEq.lit a false) K
+      rw [linEqXorSymbols_lit] at h2; dsimp only [K₁] at h1 ⊢; omega
+    · have h1 := linClauseXorSymbols_insert_le P K₀
+      have h2 := linClauseXorSymbols_insert_le (LinEq.lit a true) K
+      rw [linEqXorSymbols_lit] at h2; dsimp only [K₀] at h1 ⊢; omega
+    · exact (linClauseXorSymbols_boolAxiom_le a).trans (by omega)
     · exact (hsz₀ C h0).trans (by rw [hcard_ins]; omega)
     · exact (hsz₁ C h1).trans (by rw [hcard_ins]; omega)
 
 /-- From any context `K` (of width-2 literal equations) and a `Res(⊕)` derivation where every wrong
 assignment `τ` on `S` yields `K ∪ (Clause.exclude S τ).toLinClause ∈ Γ`, derive
 `insert (parityLinEq S b) K` in at most `7 * 2 ^ S.card - 5` lines, with every clause having
-Cook–Reckhow bit-size at most `2 * (S.card + K.card) + 5`. -/
+symbol count at most `2 * (S.card + K.card) + 5`. -/
 private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
     (Γ : Set (LinClause E (ZMod 2))) (S : Finset E) :
     ∀ (b : Bool) (K : LinClause E (ZMod 2)),
-      (∀ e ∈ K, linEqXorBitSize e ≤ 2) →
+      (∀ e ∈ K, linEqXorSymbols e ≤ 2) →
       (∀ A ⊆ S, parityOn S (fun i => decide (i ∈ A)) ≠ b →
         K ∪ clauseToLinClause (Clause.exclude S fun i => decide (i ∈ A)) ∈ Γ) →
       ∃ ls : List (LinClause E (ZMod 2)),
         IsProof Γ ls ∧ insert (parityLinEq S b) K ∈ ls ∧ ls.length ≤ 7 * 2 ^ S.card - 5 ∧
-        ∀ C ∈ ls, linClauseXorBitSize C ≤ 2 * (S.card + K.card) + 5 := by
+        ∀ C ∈ ls, linClauseXorSymbols C ≤ 2 * (S.card + K.card) + 5 := by
   induction S using Finset.induction_on with
   | empty =>
     intro b K hKsz hK
-    have hKb := linClauseXorBitSize_le_of_le_two hKsz
+    have hKb := linClauseXorSymbols_le_of_le_two hKsz
     cases b
     · have hz : parityLinEq (∅ : Finset E) false = 0 := by ext <;> simp [parityLinEq]
       refine ⟨[insert (0 : LinEq E (ZMod 2)) K, {(0 : LinEq E (ZMod 2))}],
@@ -832,9 +903,9 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
       intro C hC
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hC
       rcases hC with rfl | rfl
-      · have h1 := linClauseXorBitSize_insert_le (0 : LinEq E (ZMod 2)) K
-        rw [linEqXorBitSize_zero] at h1; simp only [Finset.card_empty, zero_add]; omega
-      · simp [linClauseXorBitSize, linEqXorBitSize_zero]
+      · have h1 := linClauseXorSymbols_insert_le (0 : LinEq E (ZMod 2)) K
+        rw [linEqXorSymbols_zero] at h1; simp only [Finset.card_empty, zero_add]; omega
+      · simp [linClauseXorSymbols, linEqXorSymbols_zero]
     · have hmem : K ∈ Γ := by
         have h1 := hK ∅ (Finset.empty_subset _) (by simp [parityOn])
         simpa [clauseToLinClause, Clause.exclude] using h1
@@ -844,8 +915,8 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
       intro C hC
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hC
       rcases hC with rfl | rfl
-      · have h1 := linClauseXorBitSize_insert_le (parityLinEq (∅ : Finset E) true) K
-        have h2 := linEqXorBitSize_parityLinEq_le (∅ : Finset E) true
+      · have h1 := linClauseXorSymbols_insert_le (parityLinEq (∅ : Finset E) true) K
+        have h2 := linEqXorSymbols_parityLinEq_le (∅ : Finset E) true
         simp only [Finset.card_empty, zero_add] at h2 ⊢; omega
       · simp only [Finset.card_empty, zero_add]; omega
   | @insert a S ha ih =>
@@ -879,17 +950,17 @@ private theorem resXor_derive_parityOnEq {E : Type*} [DecidableEq E]
       rw [← heq, hcongr] at hmem
       simpa using hmem
     have hKsz_ins : ∀ pol : Bool, ∀ e ∈ insert (LinEq.lit a pol : LinEq E (ZMod 2)) K,
-        linEqXorBitSize e ≤ 2 := fun pol e he => by
+        linEqXorSymbols e ≤ 2 := fun pol e he => by
       rcases Finset.mem_insert.mp he with rfl | heK
-      · rw [linEqXorBitSize_lit]
+      · rw [linEqXorSymbols_lit]
       · exact hKsz e heK
     obtain ⟨ls₀, hls₀, hm₀, hlen₀, hsz₀⟩ :=
       ih b (insert (LinEq.lit a true) K) (hKsz_ins true) hK₀
     obtain ⟨ls₁, hls₁, hm₁, hlen₁, hsz₁⟩ :=
       ih (!b) (insert (LinEq.lit a false) K) (hKsz_ins false) hK₁
-    have hsz₀' : ∀ C ∈ ls₀, linClauseXorBitSize C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
+    have hsz₀' : ∀ C ∈ ls₀, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
       (hsz₀ C hC).trans (by have := Finset.card_insert_le (LinEq.lit a true) K; omega)
-    have hsz₁' : ∀ C ∈ ls₁, linClauseXorBitSize C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
+    have hsz₁' : ∀ C ∈ ls₁, linClauseXorSymbols C ≤ 2 * (S.card + K.card + 1) + 5 := fun C hC =>
       (hsz₁ C hC).trans (by have := Finset.card_insert_le (LinEq.lit a false) K; omega)
     obtain ⟨ls, hls, hm, hlen, hsz⟩ :=
       resXor_parityOnEq_step ha b K hKsz hls₀ hls₁ hm₀ hm₁ hsz₀' hsz₁'
@@ -944,23 +1015,23 @@ private theorem sum_incidence_eq_ofConst_one {V E : Type*} [Fintype V] [Decidabl
         cases χ v <;> cases parityOn T χ <;> decide
     rw [hpar_zmod, hodd]; rfl
 
-/-- **Polynomial Cook–Reckhow bit-size `Res(⊕)` refutation of any odd-charge Tseitin formula**
-([RazTzameret2008] Theorem 19 at `p = 2`; cf. [PartTzameret2020] Theorem 16 for the stronger
+/-- **Symbol bound for odd-charge Tseitin in `Res(⊕)`, polynomial for fixed degree**
+(cf. [PartTzameret2020] Theorem 16 for the stronger
 tree-like mod-`p` upper bound and [ItsyksonSokolov2020] for semantic-weakening `Res(⊕)`): for any
 multigraph `ends : E → Sym2 V` with max incidence degree at most `Δ` and odd total charge `χ`,
-`Res(⊕)` refutes `CNF.tseitinFormula ends χ` in total Cook–Reckhow bit-size (`proofXorBitSize`) at
+`Res(⊕)` refutes `CNF.tseitinFormula ends χ` in total symbol count (`proofXorSymbols`) at
 most `(|V| * (7 * 2 ^ Δ + 2) + 2) * ((|V| + 2) * Δ + 5)`. -/
-theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
+theorem refutableInSymbols_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] (ends : E → Sym2 V) (χ : V → Bool) {Δ : ℕ}
     (hdeg : ∀ v : V, (Multigraph.incidence ends v).card ≤ Δ)
     (hodd : parityOn (Finset.univ : Finset V) χ = true) :
-    ResXorRefutableInBitSize (CNF.tseitinFormula ends χ)
+    ResXorRefutableInSymbols (CNF.tseitinFormula ends χ)
       ((Fintype.card V * (7 * 2 ^ Δ + 2) + 2) * ((Fintype.card V + 2) * Δ + 5)) := by
   let Γ : Set (LinClause E (ZMod 2)) := cnfToLinClauses (CNF.tseitinFormula ends χ)
   let B : ℕ := (Fintype.card V + 2) * Δ + 5
   have hVert : ∀ v : V, ∃ ls : List (LinClause E (ZMod 2)),
       IsProof Γ ls ∧ {parityLinEq (Multigraph.incidence ends v) (χ v)} ∈ ls ∧
-      ls.length ≤ 7 * 2 ^ Δ ∧ ∀ C ∈ ls, linClauseXorBitSize C ≤ B := by
+      ls.length ≤ 7 * 2 ^ Δ ∧ ∀ C ∈ ls, linClauseXorSymbols C ≤ B := by
     intro v
     obtain ⟨ls, hls, hm, hlen, hsz⟩ := resXor_derive_parityOnEq Γ (Multigraph.incidence ends v)
       (χ v) ∅ (fun _ h => nomatch h) fun A hA hpar => by
@@ -980,8 +1051,8 @@ theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
   let sumEq (S : Finset V) : LinEq E (ZMod 2) :=
     ⟨∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e 1,
       ∑ v ∈ S, if χ v then (1 : ZMod 2) else 0⟩
-  have hSumEqSz : ∀ S : Finset V, linEqXorBitSize (sumEq S) ≤ 1 + Fintype.card V * Δ := fun S => by
-    unfold linEqXorBitSize sumEq
+  have hSumEqSz : ∀ S : Finset V, linEqXorSymbols (sumEq S) ≤ 1 + Fintype.card V * Δ := fun S => by
+    unfold linEqXorSymbols sumEq
     have hsub :
         (∑ v ∈ S, ∑ e ∈ Multigraph.incidence ends v, Finsupp.single e (1 : ZMod 2)).support ⊆
           S.biUnion (Multigraph.incidence ends) := by
@@ -997,7 +1068,7 @@ theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
     exact Nat.add_le_add_left ((Finset.card_le_card hsub).trans hcard) 1
   have hFold : ∀ S : Finset V, ∃ ls : List (LinClause E (ZMod 2)),
       IsProof Γ ls ∧ {sumEq S} ∈ ls ∧ ls.length ≤ S.card * (7 * 2 ^ Δ + 2) + 1 ∧
-      ∀ C ∈ ls, linClauseXorBitSize C ≤ B := by
+      ∀ C ∈ ls, linClauseXorSymbols C ≤ B := by
     intro S
     induction S using Finset.induction_on with
     | empty =>
@@ -1006,7 +1077,7 @@ theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
         rw [this]; exact List.mem_cons_self
       · intro C hC
         simp only [List.mem_singleton] at hC; subst hC
-        simp only [linClauseXorBitSize, Finset.sum_singleton, linEqXorBitSize_zero, B]; omega
+        simp only [linClauseXorSymbols, Finset.sum_singleton, linEqXorSymbols_zero, B]; omega
     | @insert v S hv ih =>
       obtain ⟨lsS, hlsS, hmS, hlenS, hszS⟩ := ih
       obtain ⟨lsV, hlsV, hmV, hlenV, hszV⟩ := hVert v
@@ -1023,7 +1094,7 @@ theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
       · intro C hC
         simp only [List.mem_cons, List.mem_append] at hC
         rcases hC with rfl | hS | hV
-        · simp only [linClauseXorBitSize, Finset.sum_insert (Finset.notMem_empty _),
+        · simp only [linClauseXorSymbols, Finset.sum_insert (Finset.notMem_empty _),
             Finset.sum_empty, add_zero, B]
           have := hSumEqSz (insert v S); nlinarith
         · exact hszS C hS
@@ -1034,23 +1105,23 @@ theorem refutableInBitSize_resXor_tseitin {V E : Type*} [Fintype V] [DecidableEq
   rw [hFinalEq] at hmAll
   have hRef := hlsAll.simplify zmod2_one_ne_zero (C := ∅) (by simpa using hmAll)
   refine ⟨∅ :: lsAll, hRef, List.mem_cons_self, ?_⟩
-  have hszRef : ∀ C ∈ (∅ : LinClause E (ZMod 2)) :: lsAll, linClauseXorBitSize C ≤ B := by
+  have hszRef : ∀ C ∈ (∅ : LinClause E (ZMod 2)) :: lsAll, linClauseXorSymbols C ≤ B := by
     intro C hC
     rcases List.mem_cons.mp hC with rfl | hC'
-    · simp only [linClauseXorBitSize, Finset.sum_empty, add_zero, B]; omega
+    · simp only [linClauseXorSymbols, Finset.sum_empty, add_zero, B]; omega
     · exact hszAll C hC'
   have hlenRef : ((∅ : LinClause E (ZMod 2)) :: lsAll).length ≤
       Fintype.card V * (7 * 2 ^ Δ + 2) + 2 := by
     simp only [List.length_cons, Finset.card_univ] at hlenAll ⊢; omega
-  exact (proofXorBitSize_le_length_mul hszRef).trans (Nat.mul_le_mul_right B hlenRef)
+  exact (proofXorSymbols_le_length_mul hszRef).trans (Nat.mul_le_mul_right B hlenRef)
 
-/-- **Polynomial Cook–Reckhow bit-size `Res(⊕)` refutation of the 3-CNF subdivided grid Tseitin
-family `grid3TseitinCNF n`** (in Cook–Reckhow `proofXorBitSize`, vs. stretched-exponential
+/-- **Polynomial symbol-count `Res(⊕)` refutation of the 3-CNF subdivided grid Tseitin
+family `grid3TseitinCNF n`** (in `proofXorSymbols`, vs. stretched-exponential
 `AC⁰`-Frege lower bound in `BoundedDepthTseitin.lean`). -/
-theorem refutableInBitSize_resXor_grid3Tseitin (n : ℕ) :
-    ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF n)
+theorem refutableInSymbols_resXor_grid3Tseitin (n : ℕ) :
+    ResXorRefutableInSymbols (Tseitin.grid3TseitinCNF n)
       ((2 * (2 * n + 1) ^ 2 * 58 + 2) * ((2 * (2 * n + 1) ^ 2 + 2) * 3 + 5)) := by
-  have h := refutableInBitSize_resXor_tseitin
+  have h := refutableInSymbols_resXor_tseitin
     (Tseitin.grid3Ends (2 * n + 1)) (Tseitin.grid3Charge n) (Δ := 3)
     (fun v => Tseitin.card_incidence_grid3Ends_le (2 * n + 1) v)
     (Tseitin.parityOn_grid3Charge n)
@@ -1064,13 +1135,13 @@ theorem refutableInBitSize_resXor_grid3Tseitin (n : ℕ) :
 
 /-- **Unconditional superpolynomial separation `AC⁰-Frege ⊉ Res(⊕)` on a 3-CNF Tseitin family**,
 from the stretched-exponential `Frege.exists_two_pow_le_symbolSize_of_grid3Tseitin_refutation`
-([RazTzameret2008] Theorem 19 at `p = 2`; [BenSasson2002]): for every fixed alternation depth `d`,
-no `PolynomiallyBounded` function simulates Cook–Reckhow bit-size `Res(⊕)`
-(`ResXorRefutableInBitSize`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
+([BenSasson2002]): for every fixed alternation depth `d`,
+no `PolynomiallyBounded` function simulates symbol-count `Res(⊕)`
+(`ResXorRefutableInSymbols`) in depth-`d` Hilbert `Frege` (`Frege.proofSize`) on the 3-CNF family
 `Tseitin.grid3TseitinCNF n`. -/
 theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧ ∀ n s,
-      ResXorRefutableInBitSize (Tseitin.grid3TseitinCNF n) s →
+      ResXorRefutableInSymbols (Tseitin.grid3TseitinCNF n) s →
       ∃ L' : List (Frege.Formula (Tseitin.Grid3Edge (2 * n + 1))),
         Frege.IsProof ((Tseitin.grid3TseitinCNF n).map Clause.toFormula) L' ∧
         (⊥ : Frege.Formula _) ∈ L' ∧ (∀ φ ∈ L', φ.altDepth ≤ d) ∧ Frege.proofSize L' ≤ f s := by
@@ -1092,7 +1163,7 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
     calc n_lb ≤ 512 * s := h1
       _ = (512 * s) ^ 1 := (pow_one _).symm
       _ ≤ (512 * s) ^ m := Nat.pow_le_pow_right (by omega) hm_pos
-  obtain ⟨L', hL', hbot', hdep', hsz'⟩ := hsim N _ (refutableInBitSize_resXor_grid3Tseitin N)
+  obtain ⟨L', hL', hbot', hdep', hsz'⟩ := hsim N _ (refutableInSymbols_resXor_grid3Tseitin N)
   have h1 := hn_lb N hN_lb L' hL' hbot' hdep'
   have hrpow : (N : ℝ) ^ (1 / (2 * 4 ^ (d + K₀) : ℝ)) = ((512 * s : ℕ) : ℝ) := by
     have hm_cast : (m : ℝ) = (2 * 4 ^ (d + K₀) : ℝ) := by push_cast [m]; rfl
@@ -1106,15 +1177,15 @@ theorem not_exists_polynomiallyBounded_bdFrege_simulates_resXor_3cnf (d : ℕ) :
 
 /-- **Superpolynomial separation `Resolution ⊊ Res(⊕)`**, from the `exp (n / (960 * 36000 ^ 2))`
 Resolution lower bound on `n`-vertex expanders (`Tseitin.exp_div_le_of_refutableInSize`)
-([RazTzameret2008] Prop. 1 & Theorem 19 at `p = 2`; [Urquhart1987]; [BenSassonWigderson2001]):
-`Res(⊕)` linearly simulates Resolution (`toResLin_of_resolution`) and refutes bounded-degree
-expander Tseitin formulas in quadratic Cook–Reckhow bit-size (`refutableInBitSize_resXor_tseitin`),
+([Urquhart1987]; [BenSassonWigderson2001]):
+`Res(⊕)` uses ≤ 2 lines per Resolution line (`toResLin_of_resolution`) and refutes bounded-degree
+expander Tseitin formulas in quadratic symbol count (`refutableInSymbols_resXor_tseitin`),
 whereas canonical Resolution requires exponential line count—no `PolynomiallyBounded` function
-simulates Cook–Reckhow bit-size `Res(⊕)` (`ResXorRefutableInBitSize`) in Resolution. -/
+simulates symbol-count `Res(⊕)` (`ResXorRefutableInSymbols`) in Resolution. -/
 theorem not_exists_polynomiallyBounded_resolution_simulates_resXor :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧
       ∀ (n m : ℕ) (ends : Fin m → Sym2 (Fin n)) (χ : Fin n → Bool) (s : ℕ),
-        ResXorRefutableInBitSize (CNF.tseitinFormula ends χ) s →
+        ResXorRefutableInSymbols (CNF.tseitinFormula ends χ) s →
         (CNF.tseitinFormula ends χ).RefutableInSize (f s) := by
   rintro ⟨f, hf, hsim⟩
   let C₀ : ℕ := 960 * 36000 ^ 2
@@ -1132,7 +1203,7 @@ theorem not_exists_polynomiallyBounded_resolution_simulates_resXor :
   let χ : Fin n → Bool := fun v => decide (v = 0)
   have hodd : parityOn (Finset.univ : Finset (Fin n)) χ = true := by
     simp [χ, parityOn, Finset.filter_eq']
-  have hrx := refutableInBitSize_resXor_tseitin ends χ (Δ := 120) hdeg hodd
+  have hrx := refutableInSymbols_resXor_tseitin ends χ (Δ := 120) hdeg hodd
   rw [Fintype.card_fin] at hrx
   have hres := hsim n m ends χ _ hrx
   have hlb : Real.exp ((n : ℝ) / C₀) ≤
@@ -1166,34 +1237,34 @@ section SubsetSumModP
 @[expose] noncomputable def bvpClauses (n : ℕ) : Set (LinClause (Fin n) ℚ) :=
   {{bvpEq n}}
 
-/-- Standard binary bit-length of a rational number `q : ℚ`, satisfying
-`q.num.natAbs * q.den < 2 ^ ratBitLen q` and `1 ≤ ratBitLen q`. -/
-@[expose] def ratBitLen (q : ℚ) : ℕ :=
+/-- Binary digit cost of the unsigned numerator and denominator of `q : ℚ`, satisfying
+`q.num.natAbs * q.den < 2 ^ ratMagnitudeBits q` and `1 ≤ ratMagnitudeBits q`. -/
+@[expose] def ratMagnitudeBits (q : ℚ) : ℕ :=
   Nat.log 2 q.num.natAbs + Nat.log 2 q.den + 2
 
-theorem num_mul_den_lt_two_pow_ratBitLen (q : ℚ) :
-    q.num.natAbs * q.den < 2 ^ ratBitLen q := by
-  unfold ratBitLen
+theorem num_mul_den_lt_two_pow_ratMagnitudeBits (q : ℚ) :
+    q.num.natAbs * q.den < 2 ^ ratMagnitudeBits q := by
+  unfold ratMagnitudeBits
   nat_log
 
-theorem den_lt_two_pow_ratBitLen (q : ℚ) : q.den < 2 ^ ratBitLen q := by
-  unfold ratBitLen
+theorem den_lt_two_pow_ratMagnitudeBits (q : ℚ) : q.den < 2 ^ ratMagnitudeBits q := by
+  unfold ratMagnitudeBits
   nat_log
 
-theorem num_lt_two_pow_ratBitLen (q : ℚ) : q.num.natAbs < 2 ^ ratBitLen q := by
-  unfold ratBitLen
+theorem num_lt_two_pow_ratMagnitudeBits (q : ℚ) : q.num.natAbs < 2 ^ ratMagnitudeBits q := by
+  unfold ratMagnitudeBits
   nat_log
 
-/-- Cook–Reckhow bit-size of a rational linear equation `e : LinEq (Fin n) ℚ`. -/
+/-- Coefficient magnitude cost of a rational linear equation `e : LinEq (Fin n) ℚ`. -/
 @[expose] noncomputable def linEqBitSize {n : ℕ} (e : LinEq (Fin n) ℚ) : ℕ :=
-  ratBitLen e.const + ∑ i ∈ e.coeff.support, ratBitLen (e.coeff i)
+  ratMagnitudeBits e.const + ∑ i ∈ e.coeff.support, ratMagnitudeBits (e.coeff i)
 
-/-- Cook–Reckhow bit-size of a linear clause `C : LinClause (Fin n) ℚ` (charging `1` for the line
-delimiters so every line contributes `≥ 1`). -/
+/-- Coefficient magnitude cost of a rational linear clause (charging `1` for the line
+delimiter so every line contributes `≥ 1`). -/
 @[expose] noncomputable def linClauseBitSize {n : ℕ} (C : LinClause (Fin n) ℚ) : ℕ :=
   1 + ∑ e ∈ C, linEqBitSize e
 
-/-- Total Cook–Reckhow bit-size of an unannotated `Res(lin_ℚ)` proof `ls`. -/
+/-- Total coefficient cost of an unannotated `Res(lin_ℚ)` proof `ls`. -/
 @[expose] noncomputable def proofBitSize {n : ℕ} (ls : List (LinClause (Fin n) ℚ)) : ℕ :=
   (ls.map linClauseBitSize).sum
 
@@ -1203,6 +1274,34 @@ theorem length_le_proofBitSize {n : ℕ} (ls : List (LinClause (Fin n) ℚ)) :
   | nil => simp [proofBitSize]
   | cons C ls ih =>
     simp only [proofBitSize, List.map_cons, List.sum_cons, List.length_cons, linClauseBitSize] at *
+    omega
+
+open Turing.MultiTapeTM in
+/-- The arithmetic digit cost is a lower bound for actual proof length in the dense,
+signed, self-delimiting rational representation. -/
+theorem proofBitSize_le_length_encList_encLinClause {n : ℕ} (ls : List (LinClause (Fin n) ℚ)) :
+    proofBitSize ls ≤ (encList (encLinClause encRat) ls).length := by
+  have hrat (q : ℚ) : ratMagnitudeBits q ≤ (encRat q).length := by
+    simp only [ratMagnitudeBits, length_encRat, ← Nat.log2_eq_log_two, Nat.log2_eq_size_sub_one]
+    omega
+  have heq (e : LinEq (Fin n) ℚ) : linEqBitSize e ≤ (encLinEq encRat e).length := by
+    let l := e.const :: (univ : Finset (Fin n)).toList.map e.coeff
+    refine le_trans ?_ (sum_length_le_length_encList encRat l)
+    simp only [l, List.map_cons, List.sum_cons, List.map_map, Finset.sum_map_toList,
+      Function.comp_apply, linEqBitSize]
+    refine Nat.add_le_add (hrat _) (le_trans (Finset.sum_le_sum
+      (s := e.coeff.support) (fun i _ => hrat (e.coeff i))) ?_)
+    exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => Nat.zero_le _
+  induction ls with
+  | nil => simp [proofBitSize]
+  | cons C ls ih =>
+    have hc := sum_length_le_length_encList (encLinEq encRat) C.toList
+    rw [Finset.sum_map_toList] at hc
+    have hsum := (Finset.sum_le_sum (s := C) fun e _ => heq e).trans hc
+    change (∑ e ∈ C, linEqBitSize e) ≤ (encLinClause encRat C).length at hsum
+    rw [encList_cons, List.length_append, length_delimit]
+    change linClauseBitSize C + proofBitSize ls ≤ _
+    unfold linClauseBitSize
     omega
 
 private theorem proofBitSize_cons {n : ℕ} (C : LinClause (Fin n) ℚ)
@@ -1276,39 +1375,41 @@ private theorem clearVec_natAbs_lt {n : ℕ} (e : LinEq (Fin n) ℚ) (k : Option
   | none =>
     simp only [clearVec, Int.natAbs_mul, Int.natAbs_natCast, linEqBitSize]
     rw [pow_add]
-    have h1 : e.const.num.natAbs < 2 ^ ratBitLen e.const := num_lt_two_pow_ratBitLen e.const
+    have h1 : e.const.num.natAbs < 2 ^ ratMagnitudeBits e.const :=
+      num_lt_two_pow_ratMagnitudeBits e.const
     have h2 : ∏ i ∈ e.coeff.support, (e.coeff i).den ≤
-        2 ^ (∑ i ∈ e.coeff.support, ratBitLen (e.coeff i)) := by
+        2 ^ (∑ i ∈ e.coeff.support, ratMagnitudeBits (e.coeff i)) := by
       rw [← Finset.prod_pow_eq_pow_sum]
-      exact Finset.prod_le_prod fun i _ => (den_lt_two_pow_ratBitLen _).le
+      exact Finset.prod_le_prod fun i _ => (den_lt_two_pow_ratMagnitudeBits _).le
     exact Nat.mul_lt_mul_of_lt_of_le' h1 h2 (Finset.prod_pos fun i _ => (e.coeff i).pos)
   | some i =>
     simp only [clearVec]
     by_cases hi : i ∈ e.coeff.support
     · simp only [hi, ↓reduceIte, Int.natAbs_mul, Int.natAbs_natCast]
-      have h1 : (e.coeff i).num.natAbs < 2 ^ ratBitLen (e.coeff i) :=
-        num_lt_two_pow_ratBitLen (e.coeff i)
-      have h2 : e.const.den ≤ 2 ^ ratBitLen e.const := (den_lt_two_pow_ratBitLen e.const).le
+      have h1 : (e.coeff i).num.natAbs < 2 ^ ratMagnitudeBits (e.coeff i) :=
+        num_lt_two_pow_ratMagnitudeBits (e.coeff i)
+      have h2 : e.const.den ≤ 2 ^ ratMagnitudeBits e.const :=
+        (den_lt_two_pow_ratMagnitudeBits e.const).le
       have h3 : ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den ≤
-          2 ^ (∑ j ∈ e.coeff.support.erase i, ratBitLen (e.coeff j)) := by
+          2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j)) := by
         rw [← Finset.prod_pow_eq_pow_sum]
-        exact Finset.prod_le_prod fun j _ => (den_lt_two_pow_ratBitLen _).le
-      have hsum : ratBitLen (e.coeff i) +
-          ∑ j ∈ e.coeff.support.erase i, ratBitLen (e.coeff j) =
-          ∑ j ∈ e.coeff.support, ratBitLen (e.coeff j) :=
-        Finset.add_sum_erase e.coeff.support (fun j => ratBitLen (e.coeff j)) hi
+        exact Finset.prod_le_prod fun j _ => (den_lt_two_pow_ratMagnitudeBits _).le
+      have hsum : ratMagnitudeBits (e.coeff i) +
+          ∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j) =
+          ∑ j ∈ e.coeff.support, ratMagnitudeBits (e.coeff j) :=
+        Finset.add_sum_erase e.coeff.support (fun j => ratMagnitudeBits (e.coeff j)) hi
       have hmul : (e.coeff i).num.natAbs *
             (e.const.den * ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den) <
-          2 ^ ratBitLen (e.coeff i) * (2 ^ ratBitLen e.const *
-            2 ^ (∑ j ∈ e.coeff.support.erase i, ratBitLen (e.coeff j))) :=
+          2 ^ ratMagnitudeBits (e.coeff i) * (2 ^ ratMagnitudeBits e.const *
+            2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) :=
         Nat.mul_lt_mul_of_lt_of_le' h1 (Nat.mul_le_mul h2 h3)
           (Nat.mul_pos e.const.pos (Finset.prod_pos fun j _ => (e.coeff j).pos))
       calc (e.coeff i).num.natAbs *
             (e.const.den * ∏ j ∈ e.coeff.support.erase i, (e.coeff j).den)
-          < 2 ^ ratBitLen (e.coeff i) * (2 ^ ratBitLen e.const *
-              2 ^ (∑ j ∈ e.coeff.support.erase i, ratBitLen (e.coeff j))) := hmul
-        _ = 2 ^ (ratBitLen e.const + (ratBitLen (e.coeff i) +
-              ∑ j ∈ e.coeff.support.erase i, ratBitLen (e.coeff j))) := by
+          < 2 ^ ratMagnitudeBits (e.coeff i) * (2 ^ ratMagnitudeBits e.const *
+              2 ^ (∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) := hmul
+        _ = 2 ^ (ratMagnitudeBits e.const + (ratMagnitudeBits (e.coeff i) +
+              ∑ j ∈ e.coeff.support.erase i, ratMagnitudeBits (e.coeff j))) := by
             rw [← pow_add, ← pow_add]; congr 1; ring
         _ = 2 ^ linEqBitSize e := by rw [hsum, linEqBitSize]
     · simp only [hi, ↓reduceIte, Int.natAbs_zero]
@@ -1532,7 +1633,7 @@ private theorem exists_scale_pivot {n : ℕ} {e : LinEq (Fin n) ℚ} {γ : ℚ} 
       have huk : (clearVec e k : ℚ) = 0 := by rw [clearVec_cast_eq, hrat0, mul_zero]
       exact_mod_cast huk
     refine ⟨1, Nat.zero_lt_one, ?_, fun p _ _ σ _ => by simp [evalIntModP, hu0]⟩
-    have hpos : 1 ≤ linEqBitSize (γ • e) := by unfold linEqBitSize ratBitLen; omega
+    have hpos : 1 ≤ linEqBitSize (γ • e) := by unfold linEqBitSize ratMagnitudeBits; omega
     exact Nat.one_lt_pow (by omega) (by omega)
 
 private theorem evalIntModP_clearVec_lit {n p : ℕ} (v : Fin n) (σ : Fin n → Bool) :
@@ -1693,13 +1794,13 @@ private theorem exists_badProd_unannotated {n : ℕ} {ls : List (LinClause (Fin 
     intro hS
     have hS₀ : proofBitSize ls₀ ≤ S := proofBitSize_tail_le hS
     obtain ⟨B, hBpos, hBlt, hB⟩ := ih hS₀
-    have hc_le : ratBitLen c ≤ S := by
+    have hc_le : ratMagnitudeBits c ≤ S := by
       have he := (linEqBitSize_le_proofBitSize hmem (Finset.mem_insert_self _ C)).trans hS₀
-      have hrc : ratBitLen c ≤ linEqBitSize (LinEq.ofConst c : LinEq (Fin n) ℚ) := by
+      have hrc : ratMagnitudeBits c ≤ linEqBitSize (LinEq.ofConst c : LinEq (Fin n) ℚ) := by
         simp [linEqBitSize, LinEq.ofConst]
       omega
     refine badProd_cons_mul hBpos hBlt hB (Int.natAbs_pos.mpr (Rat.num_ne_zero.mpr hc))
-      ((num_lt_two_pow_ratBitLen c).trans_le (Nat.pow_le_pow_right (by omega) (by omega)))
+      ((num_lt_two_pow_ratMagnitudeBits c).trans_le (Nat.pow_le_pow_right (by omega) (by omega)))
       fun p _ hple hndB hndc => ?_
     obtain ⟨a, ha, hha⟩ := hB p hple hndB _ hmem
     rcases Finset.mem_insert.mp ha with rfl | hC
@@ -1764,14 +1865,14 @@ private theorem two_pow_sub_one_le_six_mul_of_forall_prime_dvd {n B E : ℕ} (hn
   exact Nat.le_of_mul_le_mul_left h5 (by omega)
 
 /-- **Exponential DAG-Like `Res(lin_ℚ)` Binary-Coefficient Bit-Size Lower Bound for `BVP_0(n)`**
-(library-original bit-size lower bound; does **not** formalize the stronger clause-count theorem
+(library-original bit-size lower bound; does **not** formalize the clause-count theorem
 [PartTzameret2020] ITCS 2020 Theorem 21 p. 19:22 / arXiv:1806.09383 Theorem 23 p. 23): for
 **every `n ≥ 2`** and every canonical `Res(lin_ℚ)` refutation `ls` of
 `1 + ∑_{i=0}^{n-1} 2^i x_i = 0` (`ResLin.IsProof`, with `Finset` contraction, syntactic weakening,
 `tautZero`, `scaleContract`, and `simplify`),
 `2 ^ (n - 1) ≤ 24 * (proofBitSize ls) ^ 2` (so `proofBitSize ls = Ω(2 ^ (n / 2))`). Proved via an
 elementary mod-`p` Cramer-pivot / Hadamard bit-length argument; [PartTzameret2020] Theorem 21
-proves the strictly stronger clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of
+proves a clause-count lower bound `2 ^ ((1 - 0.5 log₂ 3) n)` independent of
 coefficient magnitudes via `|I(g)| · |K(g)| ≤ 3^n` and fat-clause translation, which remains open
 here. -/
 theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause (Fin n) ℚ)}
@@ -1795,6 +1896,15 @@ theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause
     nlinarith
   omega
 
+open Turing.MultiTapeTM in
+/-- The exponential bound for the full list of signed, densely encoded rational clauses,
+including all coefficient, equation and line boundaries. -/
+theorem two_pow_le_encodedLength_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause (Fin n) ℚ)}
+    (hls : IsProof (bvpClauses n) ls) (hbot : (∅ : LinClause (Fin n) ℚ) ∈ ls) :
+    2 ^ (n - 1) ≤ 24 * (encList (encLinClause encRat) ls).length ^ 2 :=
+  (two_pow_le_bitSize_sq_bvp hn hls hbot).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (proofBitSize_le_length_encList_encLinClause ls) 2))
+
 /-- The negative half `-∑_{i < n} 2^i x_i ≥ 1` of the Cutting Planes encoding of `BVP_0(n)`. -/
 @[expose] noncomputable def bvpNegIneq (n : ℕ) : Ineq (Fin n) :=
   ⟨Finsupp.equivFunOnFinite.symm fun i : Fin n => -((2 : ℤ) ^ i.val), 1⟩
@@ -1807,10 +1917,10 @@ theorem two_pow_le_bitSize_sq_bvp {n : ℕ} (hn : 2 ≤ n) {ls : List (LinClause
 @[expose] noncomputable def bvpIneqs (n : ℕ) : Set (Ineq (Fin n)) :=
   {bvpNegIneq n, bvpPosIneq n}
 
-/-- **Explicit `O(n)`-line, `O(n ^ 3)`-bit Cutting Planes refutation of `BVP_0(n)`:**
+/-- **Explicit Cutting Planes refutation of `BVP_0(n)` with cubic coefficient cost:**
 encoding `1 + ∑_{i < n} 2^i x_i = 0` as the two inequalities `∑ 2^i x_i ≥ -1` and
 `-∑ 2^i x_i ≥ 1` (`bvpIneqs n`), adding `2^i * (x_i ≥ 0)` for `i = 0, …, n - 1` cancels every
-variable and yields `0 ≥ 1` (`Ineq.contra`) in `3 * n + 1` lines and `O(n ^ 3)` total bit-size. -/
+variable and yields `0 ≥ 1` (`Ineq.contra`) in `3 * n + 1` lines at cost `O(n ^ 3)`. -/
 theorem refutableInBitSize_bvp (n : ℕ) :
     CuttingPlanes.RefutableInBitSize (bvpIneqs n) ((3 * n + 1) * ((n + 1) * (n + 2))) := by
   let partIneq (k : ℕ) : Ineq (Fin n) :=
@@ -1893,12 +2003,12 @@ theorem refutableInBitSize_bvp (n : ℕ) :
   rw [Fintype.card_fin, Nat.log_pow (by omega : 1 < 2)] at hbs
   exact hbs.trans (Nat.mul_le_mul_right _ hlen)
 
-/-- **Unconditional Cook–Reckhow Bit-Size Non-Simulation `CP ≰ Res(lin_ℚ)` on `BVP_0(n)`:**
-Cutting Planes refutes `BVP_0(n)` in `O(n ^ 3)` bit-size (`refutableInBitSize_bvp`), while every
-DAG-like `Res(lin_ℚ)` refutation requires `Ω(2 ^ (n / 2))` Cook–Reckhow bit-size
+/-- **Unconditional Coefficient-Cost Non-Simulation `CP ≰ Res(lin_ℚ)` on `BVP_0(n)`:**
+Cutting Planes refutes `BVP_0(n)` at coefficient cost `O(n ^ 3)` (`refutableInBitSize_bvp`). Every
+DAG-like `Res(lin_ℚ)` refutation requires `Ω(2 ^ (n / 2))` coefficient cost
 (`two_pow_le_bitSize_sq_bvp`, a library-original binary-coefficient bit-size bound rather than the
-stronger clause-count theorem of [PartTzameret2020] Theorem 21)—no `PolynomiallyBounded` function
-simulates Cutting Planes bit-size in `Res(lin_ℚ)` bit-size. -/
+separate clause-count theorem of [PartTzameret2020] Theorem 21)—no `PolynomiallyBounded` function
+bounds the rational proof cost in terms of the Cutting Planes coefficient cost. -/
 theorem not_exists_polynomiallyBounded_simulates_cuttingPlanes_bvp :
     ¬ ∃ f : ℕ → ℕ, PolynomiallyBounded f ∧
       ∀ n ≥ 2, ∀ B, CuttingPlanes.RefutableInBitSize (bvpIneqs n) B →

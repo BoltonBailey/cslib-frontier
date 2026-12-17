@@ -68,14 +68,15 @@ trees into real and deterministic communication protocols.
   `Cslib.Logic.PL.StabbingPlanes.FarkasCert.falsifies_of_holds`,
   `Cslib.Logic.PL.StabbingPlanes.Tree.exists_falsified_clause`,
   `Cslib.Logic.PL.StabbingPlanes.Tree.not_satisfiable`: soundness and falsified-clause extraction.
-* `Cslib.Logic.PL.StabbingPlanes.of_cuttingPlanes`: linear right-comb simulation
-  `CuttingPlanes ≤_p Tree-SP` (`T.size ≤ 2 * ls.length + 1`, `T.depth ≤ ls.length`, preserving
+* `Cslib.Logic.PL.StabbingPlanes.of_cuttingPlanes`: linear node bound from Cutting Planes
+  for right-comb trees (`T.size ≤ 2 * ls.length + 1`, `T.depth ≤ ls.length`, preserving
   `maxCoeff`) [BeameEtAl2018StabbingPlanes].
-* `Cslib.Logic.PL.StabbingPlanes.of_resolution`: polynomial simulation of Resolution via
+* `Cslib.Logic.PL.StabbingPlanes.of_resolution`: node bound from Resolution via
   `CNF.RefutableInSize.cuttingPlanes` and `of_cuttingPlanes`.
 * `Cslib.Logic.PL.StabbingPlanes.exists_tseitin_quasipoly`: unit-coefficient (`maxCoeff ≤ 1`)
-  quasi-polynomial `SP` refutations of `CNF.tseitinFormula` on arbitrary finite multigraphs with
-  odd total charge [BeameEtAl2018StabbingPlanes].
+  `SP` refutations of `CNF.tseitinFormula` for odd total charge [BeameEtAl2018StabbingPlanes].
+  The node bound is quasi-polynomial in the vertex count for bounded non-loop degree and
+  polynomially many edges.
 * `Cslib.Logic.PL.StabbingPlanes.exists_tseitinExpander_sp_quasipoly_vs_pc_and_res`: explicit
   separation on `Tseitin.exists_expander_tseitinFormula` between unit-coefficient quasi-polynomial
   `SP` and linear `PC` degree (over every field of characteristic `≠ 2`), linear Resolution width,
@@ -651,7 +652,7 @@ private def Derives.sum {V ι : Type*} [DecidableEq V] {ctx : List (Ineq V)}
     (congrArg Ineq.coeff (listSum_toList_eq_sum s f))
     (congrArg Ineq.bound (listSum_toList_eq_sum s f)).ge
 
-/-! ### Part 4: Linear simulation `CuttingPlanes ≤_p Tree-SP` (`BeameEtAl2018StabbingPlanes`) -/
+/-! ### Part 4: Linear node bound from Cutting Planes (`BeameEtAl2018StabbingPlanes`) -/
 
 private theorem tree_of_isProof_step {V : Type*} [DecidableEq V] {φ : CNF V}
     {ls ctx : List (Ineq V)} (I : Ineq V) (hcont : Tree φ ((I :: ls) ++ ctx))
@@ -756,11 +757,13 @@ private theorem tree_of_isProof {V : Type*} [DecidableEq V] {φ : CNF V} {ls : L
       ((dA.add (d0.nsmul c)).toFarkasCertNone hcoeff_zero hbound_ge)
       (by rw [Derives.maxClauseMul_toFarkasCertNone]; exact Nat.zero_le 1) ih
 
-/-- **Linear simulation of Cutting Planes by Stabbing Planes** (`CuttingPlanes ≤_p Tree-SP`)
+/-- **Linear node bound from Cutting Planes to Stabbing Planes**
 [BeameEtAl2018StabbingPlanes]: every `s`-line Cutting Planes refutation `ls` of `φ.toIneqs`
 compiles to a right-comb Stabbing Planes tree of size at most `2 * ls.length + 1` and depth at
 most `ls.length`, using only `{0, 1}` leaf clause multipliers (`T.maxLeafMul ≤ 1`) and without
-increasing maximum internal coefficient magnitude. -/
+increasing maximum internal coefficient magnitude. The four bounds leave thresholds and path
+and box multipliers uncharged. They do not bound the encoding length of a tree or the running
+time of a proof translator. -/
 theorem of_cuttingPlanes {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Ineq V)}
     (hproof : CuttingPlanes.IsProof φ.toIneqs ls) (hcontra : Ineq.contra ∈ ls) :
     ∃ T : Tree φ [],
@@ -780,22 +783,18 @@ theorem of_cuttingPlanes {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (In
   · have h0 : hcont.maxLeafMul = 0 := dContra.maxClauseMul_toFarkasCertNone rfl le_rfl
     omega
 
-/-- **Polynomial simulation of Resolution by Stabbing Planes**: every `s`-line Resolution
-refutation of a CNF `φ` on `N` variables compiles to a Stabbing Planes tree of size at most
-`2 * (8 * Fintype.card V + 1) * s + 1`. -/
-theorem of_resolution {V : Type*} [Fintype V] [DecidableEq V] {φ : CNF V} {s : ℕ}
+/-- The node and depth bounds from Resolution depend only on the number of distinct
+variables occurring in the formula, even for an infinite ambient type of variable names. -/
+theorem of_resolution {V : Type*} [DecidableEq V] {φ : CNF V} {s : ℕ}
     (hres : φ.RefutableInSize s) :
     ∃ T : Tree φ [],
-      T.size ≤ 2 * ((8 * Fintype.card V + 1) * s) + 1 ∧
-      T.depth ≤ (8 * Fintype.card V + 1) * s := by
+      T.size ≤ 2 * ((8 * #φ.vars.toFinset + 1) * s) + 1 ∧
+      T.depth ≤ (8 * #φ.vars.toFinset + 1) * s := by
   obtain ⟨ls, hproof, hcontra, hlen⟩ := hres.cuttingPlanes
   obtain ⟨T, hsz, hdp, -, -⟩ := of_cuttingPlanes hproof hcontra
-  have hcard : #φ.vars.toFinset ≤ Fintype.card V := Finset.card_le_univ _
-  have hlen' : ls.length ≤ (8 * Fintype.card V + 1) * s :=
-    hlen.trans (Nat.mul_le_mul_right s (by omega))
-  exact ⟨T, hsz.trans (by omega), hdp.trans hlen'⟩
+  exact ⟨T, hsz.trans (by omega), hdp.trans hlen⟩
 
-/-! ### Part 5: Unit-coefficient quasi-polynomial `Tseitin` refutations -/
+/-! ### Part 5: Unit-coefficient `Tseitin` refutations -/
 
 private def indVec {E : Type*} (A : Finset E) : E →₀ ℤ :=
   ∑ e ∈ A, Finsupp.single e (1 : ℤ)
@@ -1373,13 +1372,14 @@ private theorem tseitin_rec {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E
           _ = 2 * (C + 1) * Nat.clog 2 M + Δ := by ring
           _ = 2 * Nat.clog 2 k * Nat.clog 2 M + Δ := by rw [hC_succ]
 
-/-- **Unit-coefficient quasi-polynomial Stabbing Planes refutations of Tseitin formulas**
+/-- **Unit-coefficient Stabbing Planes refutations of Tseitin formulas**
 [BeameEtAl2018StabbingPlanes]: for every nonempty finite multigraph `ends : E → Sym2 V` of maximum
 non-loop degree `Δ` and every odd-charge function `χ : V → Bool` (`parityOn univ χ = true`),
 `CNF.tseitinFormula ends χ` admits a Stabbing Planes refutation with all internal hyperplane
 coefficients in `{-1, 0, 1}` (`T.maxCoeff ≤ 1`), depth
 `≤ 2 * Nat.clog 2 |V| * Nat.clog 2 (|E| + 1) + Δ`, and size
-`≤ (|E| + 1) ^ (2 * Nat.clog 2 |V|) * 2 ^ (Δ + 1)`. -/
+`≤ (|E| + 1) ^ (2 * Nat.clog 2 |V|) * 2 ^ (Δ + 1)`. For bounded `Δ` and polynomially many edges
+in `|V|`, this gives quasi-polynomially many nodes and depth `O(log² |V|)`. -/
 theorem exists_tseitin_quasipoly {V E : Type*} [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] [Nonempty V] (ends : E → Sym2 V) {χ : V → Bool}
     (hodd : parityOn univ χ = true) {Δ : ℕ}

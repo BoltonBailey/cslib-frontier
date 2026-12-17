@@ -8,10 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Separation
+public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -28,7 +32,13 @@ magnitude and binary encoding length of the integer coefficients and right-hand-
 
 This module introduces canonical magnitude and bit-length measures on integer linear inequalities
 and cutting planes proofs, proves their basic algebraic properties, and upgrades the polynomial
-`PHP^m_n` refutation and superpolynomial separation from resolution to the full bit-size measure.
+`PHP^m_n` refutation and superpolynomial separation from resolution to the coefficient bit measure.
+
+The coefficient cost omits variable identifiers and field boundaries. Distinct one-variable
+inequalities can all cost four units. For finite variable types, `CuttingPlanes.encIneq` uses
+positions in a fixed table to distinguish the variables. The framed length bound
+`CuttingPlanes.length_encList_encIneq_le` converts any coefficient budget, including the
+pigeonhole and division-by-two bounds, to a polynomial in that budget and the variable count.
 
 ## Main definitions
 
@@ -36,11 +46,11 @@ and cutting planes proofs, proves their basic algebraic properties, and upgrades
 * `Cslib.Logic.PL.Ineq.maxCoeff`: the `ℓ∞` coefficient magnitude `maxᵥ |aᵥ|`.
 * `Cslib.Logic.PL.Ineq.maxWeight`: the maximum magnitude `max (maxCoeff I) |b|` across all
   coefficients and the bound.
-* `Cslib.Logic.PL.Ineq.bitLength`: total binary encoding length
+* `Cslib.Logic.PL.Ineq.coefficientBits`: signed coefficient cost
   `(Nat.log 2 |b| + 2) + ∑_{aᵥ ≠ 0} (Nat.log 2 |aᵥ| + 2)` of an inequality.
 * `Cslib.Logic.PL.CuttingPlanes.maxWeight`, `Cslib.Logic.PL.CuttingPlanes.maxSupport`,
   `Cslib.Logic.PL.CuttingPlanes.bitSize`: proof-level maximum weight, maximum support size, and
-  total binary bit-size.
+  total coefficient bit cost.
 * `Cslib.Logic.PL.CuttingPlanes.DerivableInSizeAndWeight`,
   `Cslib.Logic.PL.CuttingPlanes.RefutableInSizeAndWeight`,
   `Cslib.Logic.PL.CuttingPlanes.DerivableInBitSize`,
@@ -56,9 +66,9 @@ and cutting planes proofs, proves their basic algebraic properties, and upgrades
 * `Cslib.Logic.PL.CuttingPlanes.refutableInSizeAndWeight_pigeonhole`,
   `Cslib.Logic.PL.CuttingPlanes.refutableInBitSize_pigeonhole`: `PHP^m_n` (`m > n`) has cutting
   planes refutations with at most `(n + 1) * (m + 1)²` lines, weights at most `2 * m`, and
-  polynomial total bit-size.
+  polynomial coefficient bit cost.
 * `Cslib.Logic.PL.CuttingPlanes.not_exists_polynomiallyBounded_refutableInBitSize_pigeonhole`:
-  resolution does not polynomially simulate cutting planes even under the full bit-size measure.
+  resolution does not polynomially simulate cutting planes even under the coefficient bit measure.
 
 ## References
 
@@ -93,9 +103,9 @@ variable {V W : Type*}
 /-- The maximum magnitude `max (maxCoeff I) |b|` of all coefficients and the bound of `I`. -/
 @[expose] def maxWeight (I : Ineq V) : ℕ := max I.maxCoeff I.bound.natAbs
 
-/-- Total binary encoding length of `I`: `Nat.log 2 |n| + 2` bits (sign bit plus binary digits)
-for the bound and for each nonzero coefficient. -/
-@[expose] def bitLength (I : Ineq V) : ℕ :=
+/-- Signed coefficient cost of `I`: `Nat.log 2 |n| + 2` bits (sign bit plus binary digits)
+for the bound and for each nonzero coefficient. Excludes identifiers and framing. -/
+@[expose] def coefficientBits (I : Ineq V) : ℕ :=
   (Nat.log 2 I.bound.natAbs + 2) + I.coeff.sum fun _ a => Nat.log 2 a.natAbs + 2
 
 theorem natAbs_coeff_le_maxCoeff (I : Ineq V) (v : V) : (I.coeff v).natAbs ≤ I.maxCoeff := by
@@ -152,14 +162,15 @@ theorem l1Norm_le_card_support_mul_maxWeight (I : Ineq V) :
   I.l1Norm_le_card_support_mul_maxCoeff.trans
     (Nat.mul_le_mul_left _ I.maxCoeff_le_maxWeight)
 
-theorem two_le_bitLength (I : Ineq V) : 2 ≤ I.bitLength := by
-  unfold bitLength; omega
+theorem two_le_coefficientBits (I : Ineq V) : 2 ≤ I.coefficientBits := by
+  unfold coefficientBits; omega
 
-theorem one_le_bitLength (I : Ineq V) : 1 ≤ I.bitLength :=
-  le_trans (by decide) I.two_le_bitLength
+theorem one_le_coefficientBits (I : Ineq V) : 1 ≤ I.coefficientBits :=
+  le_trans (by decide) I.two_le_coefficientBits
 
-theorem card_support_le_bitLength (I : Ineq V) : I.coeff.support.card ≤ I.bitLength := by
-  unfold bitLength
+theorem card_support_le_coefficientBits (I : Ineq V) :
+    I.coeff.support.card ≤ I.coefficientBits := by
+  unfold coefficientBits
   have hsum : I.coeff.support.card ≤ I.coeff.sum fun _ a => Nat.log 2 a.natAbs + 2 := by
     rw [Finsupp.sum]
     calc I.coeff.support.card
@@ -168,9 +179,9 @@ theorem card_support_le_bitLength (I : Ineq V) : I.coeff.support.card ≤ I.bitL
         Finset.sum_le_sum fun _ _ => by omega
   omega
 
-theorem log_maxWeight_add_two_le_bitLength (I : Ineq V) :
-    Nat.log 2 I.maxWeight + 2 ≤ I.bitLength := by
-  unfold bitLength maxWeight
+theorem log_maxWeight_add_two_le_coefficientBits (I : Ineq V) :
+    Nat.log 2 I.maxWeight + 2 ≤ I.coefficientBits := by
+  unfold coefficientBits maxWeight
   rcases max_choice I.maxCoeff I.bound.natAbs with h | h
   · rw [h]
     by_cases hemp : I.coeff.support = ∅
@@ -191,9 +202,9 @@ theorem log_maxWeight_add_two_le_bitLength (I : Ineq V) :
       omega
   · rw [h]; omega
 
-theorem bitLength_le (I : Ineq V) :
-    I.bitLength ≤ (I.coeff.support.card + 1) * (Nat.log 2 I.maxWeight + 2) := by
-  unfold bitLength
+theorem coefficientBits_le (I : Ineq V) :
+    I.coefficientBits ≤ (I.coeff.support.card + 1) * (Nat.log 2 I.maxWeight + 2) := by
+  unfold coefficientBits
   have hbd : Nat.log 2 I.bound.natAbs + 2 ≤ Nat.log 2 I.maxWeight + 2 :=
     Nat.add_le_add_right (Nat.log_mono_right I.natAbs_bound_le_maxWeight) 2
   have hsum : (I.coeff.sum fun _ a => Nat.log 2 a.natAbs + 2) ≤
@@ -216,8 +227,8 @@ theorem bitLength_le (I : Ineq V) :
 @[simp] theorem l1Norm_contra : (contra : Ineq V).l1Norm = 0 := by simp [l1Norm]
 @[simp] theorem maxCoeff_contra : (contra : Ineq V).maxCoeff = 0 := by simp [maxCoeff]
 @[simp] theorem maxWeight_contra : (contra : Ineq V).maxWeight = 1 := by simp [maxWeight]
-@[simp] theorem bitLength_contra : (contra : Ineq V).bitLength = 2 := by
-  simp [bitLength, contra]
+@[simp] theorem coefficientBits_contra : (contra : Ineq V).coefficientBits = 2 := by
+  simp [coefficientBits, contra]
 
 @[simp] theorem l1Norm_nonneg (v : V) : (nonneg v).l1Norm = 1 := by
   simp [l1Norm, nonneg]
@@ -228,8 +239,8 @@ theorem bitLength_le (I : Ineq V) :
 @[simp] theorem maxWeight_nonneg (v : V) : (nonneg v).maxWeight = 1 := by
   simp [maxWeight]
 
-@[simp] theorem bitLength_nonneg (v : V) : (nonneg v).bitLength = 4 := by
-  simp [bitLength, nonneg, Finsupp.sum]
+@[simp] theorem coefficientBits_nonneg (v : V) : (nonneg v).coefficientBits = 4 := by
+  simp [coefficientBits, nonneg, Finsupp.sum]
 
 @[simp] theorem l1Norm_leOne (v : V) : (leOne v).l1Norm = 1 := by
   simp [l1Norm, leOne, Finsupp.sum]
@@ -240,8 +251,8 @@ theorem bitLength_le (I : Ineq V) :
 @[simp] theorem maxWeight_leOne (v : V) : (leOne v).maxWeight = 1 := by
   simp [maxWeight]
 
-@[simp] theorem bitLength_leOne (v : V) : (leOne v).bitLength = 4 := by
-  simp [bitLength, leOne, Finsupp.sum]
+@[simp] theorem coefficientBits_leOne (v : V) : (leOne v).coefficientBits = 4 := by
+  simp [coefficientBits, leOne, Finsupp.sum]
 
 theorem l1Norm_add_le (I J : Ineq V) : (I + J).l1Norm ≤ I.l1Norm + J.l1Norm := by
   classical
@@ -380,9 +391,9 @@ theorem maxWeight_relabel_of_injective {f : V → W} (hf : f.Injective) (I : Ine
       exact (I.relabel f).natAbs_coeff_le_maxCoeff (f v)
   simp [maxWeight, hmc]
 
-theorem bitLength_relabel_of_injective {f : V → W} (hf : f.Injective) (I : Ineq V) :
-    (I.relabel f).bitLength = I.bitLength := by
-  unfold bitLength
+theorem coefficientBits_relabel_of_injective {f : V → W} (hf : f.Injective) (I : Ineq V) :
+    (I.relabel f).coefficientBits = I.coefficientBits := by
+  unfold coefficientBits
   rw [bound_relabel, coeff_relabel, Finsupp.sum_mapDomain_index_inj hf]
 
 end Ineq
@@ -402,7 +413,7 @@ variable {V : Type*}
 @[simp] theorem Literal.l1Norm_toIneq (l : Literal V) : l.toIneq.l1Norm = 1 := by
   obtain ⟨v, b⟩ := l; cases b <;> simp [Literal.toIneq]
 
-@[simp] theorem Literal.bitLength_toIneq (l : Literal V) : l.toIneq.bitLength = 4 := by
+@[simp] theorem Literal.coefficientBits_toIneq (l : Literal V) : l.toIneq.coefficientBits = 4 := by
   obtain ⟨v, b⟩ := l; cases b <;> simp [Literal.toIneq]
 
 private theorem finsupp_sum_apply {ι α : Type*} (s : Finset ι) (f : ι → (α →₀ ℤ)) (a : α) :
@@ -471,9 +482,9 @@ namespace CuttingPlanes
 @[expose] def maxSupport (ls : List (Ineq V)) : ℕ :=
   (ls.map fun I => I.coeff.support.card).foldr max 0
 
-/-- Total binary bit-size `∑_{I ∈ ls} I.bitLength` of a proof. -/
+/-- Total coefficient bit cost `∑_{I ∈ ls} I.coefficientBits` of a proof. -/
 @[expose] def bitSize (ls : List (Ineq V)) : ℕ :=
-  (ls.map Ineq.bitLength).sum
+  (ls.map Ineq.coefficientBits).sum
 
 /-- `I` has a cutting planes derivation from `Γ` of at most `s` lines and maximum weight at most
 `W`. -/
@@ -484,11 +495,11 @@ namespace CuttingPlanes
 @[expose] def RefutableInSizeAndWeight (Γ : Set (Ineq V)) (s W : ℕ) : Prop :=
   DerivableInSizeAndWeight Γ contra s W
 
-/-- `I` has a cutting planes derivation from `Γ` of total bit-size at most `B`. -/
+/-- `I` has a cutting planes derivation from `Γ` of total coefficient bit cost at most `B`. -/
 @[expose] def DerivableInBitSize (Γ : Set (Ineq V)) (I : Ineq V) (B : ℕ) : Prop :=
   ∃ ls, IsProof Γ ls ∧ I ∈ ls ∧ bitSize ls ≤ B
 
-/-- `Γ` has a cutting planes refutation of total bit-size at most `B`. -/
+/-- `Γ` has a cutting planes refutation of total coefficient bit cost at most `B`. -/
 @[expose] def RefutableInBitSize (Γ : Set (Ineq V)) (B : ℕ) : Prop :=
   DerivableInBitSize Γ contra B
 
@@ -533,7 +544,7 @@ theorem maxSupport_le_of_sublist (h : ls.Sublist ls') : maxSupport ls ≤ maxSup
 
 @[simp] theorem bitSize_nil : bitSize ([] : List (Ineq V)) = 0 := rfl
 @[simp] theorem bitSize_cons (I : Ineq V) (ls : List (Ineq V)) :
-    bitSize (I :: ls) = I.bitLength + bitSize ls := rfl
+    bitSize (I :: ls) = I.coefficientBits + bitSize ls := rfl
 @[simp] theorem bitSize_append (ls₁ ls₂ : List (Ineq V)) :
     bitSize (ls₁ ++ ls₂) = bitSize ls₁ + bitSize ls₂ := by
   simp [bitSize]
@@ -548,11 +559,11 @@ theorem length_le_bitSize (ls : List (Ineq V)) : ls.length ≤ bitSize ls := by
   induction ls with
   | nil => simp
   | cons I ls ih =>
-    have h1 := I.one_le_bitLength
+    have h1 := I.one_le_coefficientBits
     simp only [List.length_cons, bitSize_cons]
     omega
 
-theorem bitLength_le_bitSize_of_mem (hI : I ∈ ls) : I.bitLength ≤ bitSize ls := by
+theorem coefficientBits_le_bitSize_of_mem (hI : I ∈ ls) : I.coefficientBits ≤ bitSize ls := by
   induction ls with
   | nil => cases hI
   | cons J ls ih =>
@@ -562,7 +573,7 @@ theorem bitLength_le_bitSize_of_mem (hI : I ∈ ls) : I.bitLength ≤ bitSize ls
 
 theorem maxSupport_le_bitSize (ls : List (Ineq V)) : maxSupport ls ≤ bitSize ls :=
   maxSupport_le_iff.2 fun I hI =>
-    I.card_support_le_bitLength.trans (bitLength_le_bitSize_of_mem hI)
+    I.card_support_le_coefficientBits.trans (coefficientBits_le_bitSize_of_mem hI)
 
 theorem log_maxWeight_le_bitSize (ls : List (Ineq V)) :
     Nat.log 2 (maxWeight ls) ≤ bitSize ls := by
@@ -572,7 +583,7 @@ theorem log_maxWeight_le_bitSize (ls : List (Ineq V)) :
     rw [maxWeight_cons, bitSize_cons]
     rcases max_choice I.maxWeight (maxWeight ls) with h | h
     · rw [h]
-      have := I.log_maxWeight_add_two_le_bitLength
+      have := I.log_maxWeight_add_two_le_coefficientBits
       omega
     · rw [h]; omega
 
@@ -582,9 +593,9 @@ theorem bitSize_le (ls : List (Ineq V)) :
   | nil => simp
   | cons I ls ih =>
     rw [bitSize_cons, List.length_cons, Nat.succ_mul]
-    have hhead : I.bitLength ≤
+    have hhead : I.coefficientBits ≤
         (maxSupport (I :: ls) + 1) * (Nat.log 2 (maxWeight (I :: ls)) + 2) := by
-      refine I.bitLength_le.trans (Nat.mul_le_mul ?_ ?_)
+      refine I.coefficientBits_le.trans (Nat.mul_le_mul ?_ ?_)
       · exact Nat.add_le_add_right (le_max_left _ _) 1
       · exact Nat.add_le_add_right (Nat.log_mono_right (le_max_left _ _)) 2
     have htail : bitSize ls ≤
@@ -845,7 +856,7 @@ theorem refutableInSizeAndWeight_pigeonhole {m n : ℕ} (h : n < m) :
   nlinarith [Nat.mul_le_mul_left m h.le]
 
 /-- **Bit-size polynomial cutting planes refutation of `PHP^m_n`**: for `m > n`, `PHP^m_n` has a
-cutting planes refutation of total binary bit-size at most
+cutting planes refutation of total coefficient bit cost at most
 `(n + 1) * (m + 1)² * ((m * n + 1) * (Nat.log 2 (2 * m + 1) + 2))`. -/
 theorem refutableInBitSize_pigeonhole {m n : ℕ} (h : n < m) :
     RefutableInBitSize (pigeonhole m n).toIneqs
@@ -859,7 +870,7 @@ theorem refutableInBitSize_pigeonhole_succ (n : ℕ) :
       ((n + 1) * (n + 2) ^ 2 * (((n + 1) * n + 1) * (Nat.log 2 (2 * (n + 1) + 1) + 2))) :=
   refutableInBitSize_pigeonhole n.lt_succ_self
 
-/-- **Superpolynomial separation of cutting planes from resolution under full bit-size**
+/-- **Superpolynomial separation of cutting planes from resolution under coefficient bit cost**
 [Cook, Coullard and Turán][CookCoullardTuran1987] [Haken][Haken1985]: no polynomially bounded `f`
 turns every cutting planes refutation of `PHP^{n+1}_n` of bit-size at most `B` into a resolution
 refutation of at most `f B` lines. The explicit bounds behind it are `2 ^ (n / 24)` resolution lines
@@ -879,6 +890,47 @@ theorem not_exists_polynomiallyBounded_refutableInBitSize_pigeonhole :
     (hsim (24 * k) _ (refutableInBitSize_pigeonhole_succ (24 * k)))
   rw [show 24 * k / 24 = k by omega] at hlb
   exact absurd hk (not_lt.2 hlb)
+
+section DenseEncoding
+
+open Turing.MultiTapeTM
+
+variable {ι : Type} [Fintype ι]
+
+/-- Encode an inequality as a framed table of signed binary integers. The fixed enumeration
+of `Option ι` assigns a position to the bound (`none`) and to each coefficient (`some i`),
+including zero coefficients. -/
+@[expose] def encIneq : Ineq ι ↪ List Bool where
+  toFun I := encPi encIntBin (fun i : Option ι => i.elim I.bound I.coeff)
+  inj' := by
+    intro I J h
+    have heq := (encPi (Index := Option ι) encIntBin).injective h
+    exact Ineq.ext (Finsupp.ext fun i => congrFun heq (some i)) (congrFun heq none)
+
+/-- A coefficient budget controls the length of the full framed list when the variable
+alphabet is finite. This encodes all inequality lines, with no extra proof annotations. -/
+theorem length_encList_encIneq_le {lines : List (Ineq ι)} {budget : ℕ}
+    (h : bitSize lines ≤ budget) :
+    (encList encIneq lines).length ≤
+      budget * (2 * (Fintype.card (Option ι) * (2 * budget + 1)) + 1) := by
+  refine le_trans (length_encList_le encIneq lines
+    (b := Fintype.card (Option ι) * (2 * budget + 1)) ?_)
+    (Nat.mul_le_mul_right _ ((length_le_bitSize lines).trans h))
+  intro I hI
+  have hlog := I.log_maxWeight_add_two_le_coefficientBits.trans
+    ((coefficientBits_le_bitSize_of_mem hI).trans h)
+  refine length_encPi_le (bound := budget) encIntBin (fun i : Option ι => i.elim I.bound I.coeff) ?_
+  intro i
+  have hcoeff : (i.elim I.bound I.coeff).natAbs ≤ I.maxWeight := by
+    cases i with
+    | none => exact I.natAbs_bound_le_maxWeight
+    | some j => exact I.natAbs_coeff_le_maxWeight j
+  rw [length_encIntBin]
+  have hsize := Nat.size_le.mpr
+    (hcoeff.trans_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two I.maxWeight))
+  omega
+
+end DenseEncoding
 
 end CuttingPlanes
 
