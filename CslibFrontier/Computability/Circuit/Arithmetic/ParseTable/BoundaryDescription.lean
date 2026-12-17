@@ -26,6 +26,8 @@ range checks. It does not require a minimal-length code for the whole index.
 ## Main results
 
 * `indexWordEquiv` identifies legal word tuples with the actual boundary indices.
+* `indexWords_rows_eq_iff` shows that two memory rows holding encoded indices agree exactly
+  when the indices do.
 * `indexBitsEquiv` identifies legal guesses with the same indices at any sufficient width.
 * `indexBitsEquiv_apply` reads back one numeric coordinate without unfolding either map.
 
@@ -100,6 +102,17 @@ def indexWordEquiv : Index ι β H ≃ {v : Fin (h + 2) → ℕ // ValidIndexWor
     · refine Fin.cases ?_ (fun i => ?_) j
       · simp [indexWords]
       · simp [indexWords]
+
+/-- Two memory rows that store the word encodings of two boundary indices agree word by word
+exactly when the indices are equal. -/
+theorem indexWords_rows_eq_iff {I J : Index ι β H} {mem : ℕ → ℕ} {left right : ℕ}
+    (hI : ∀ j : Fin (h + 2), mem (left + j) = indexWords e basisIndex I j)
+    (hJ : ∀ j : Fin (h + 2), mem (right + j) = indexWords e basisIndex J j) :
+    (∀ j < h + 2, mem (left + j) = mem (right + j)) ↔ I = J := by
+  refine ⟨fun he => (indexWordEquiv e basisIndex).injective <| Subtype.ext <| funext fun j =>
+    (hI j).symm.trans ((he j j.isLt).trans (hJ j)), ?_⟩
+  rintro rfl j hj
+  exact (hI ⟨j, hj⟩).trans (hJ ⟨j, hj⟩).symm
 
 /-- Each of the `h + 2` occupied words fits in the common RAM width. -/
 theorem indexWords_fits (I : Index ι β H) (w : ℕ) (hH : 2 * H < 2 ^ w) (hb : b ≤ 2 ^ w) :

@@ -20,8 +20,10 @@ at every position. It only reads memory, so its counter input can be used by sub
 
 ## Main definitions
 
-* `initial` loads the two interval starts and length. The comparison loop `code`
-  uses twelve instructions (`code_size`) and writes a Boolean `verdict`.
+* `initial` loads the two interval starts and length; these registers and the memory fit in
+  `w` bits when the starts, the length, the constant one and every memory word do
+  (`initial_bounded`). The comparison loop `code` uses twelve instructions (`code_size`) and
+  writes a Boolean `verdict`.
 
 ## Main results
 
@@ -61,6 +63,15 @@ theorem code_size : code.size = 12 := by
 /-- The comparison starts at the two vector bases, with an accepting empty prefix. -/
 @[expose] def initial (base advice length : ℕ) (mem : ℕ → ℕ) : Data 8 :=
   ⟨![base, advice, length, 1, 1, 0, 0, 0], mem⟩
+
+/-- The starting registers hold the two bases, the length and the constants one and zero, so
+the starting data is bounded when those values and every memory word fit in `w` bits. -/
+theorem initial_bounded {w base advice length : ℕ} {mem : ℕ → ℕ} (hbase : Fits w base)
+    (hadvice : Fits w advice) (hlength : Fits w length) (hone : Fits w 1)
+    (hmem : ∀ a, Fits w (mem a)) : (initial base advice length mem).Bounded w := by
+  refine ⟨fun i => ?_, hmem⟩
+  fin_cases i <;>
+    first | exact hbase | exact hadvice | exact hlength | exact hone | exact fits_zero w
 
 private structure State where
   counter : ℕ
