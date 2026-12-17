@@ -5,6 +5,7 @@ Authors: Karn Seth
 -/
 
 import CslibFrontier.Crypto.Computational.HashAndSign
+import CslibFrontier.Crypto.Computational.HashAndSign.Concrete
 
 /-!
 # Tests for the Collision-Resistant Hash-and-Sign Paradigm
@@ -173,5 +174,34 @@ theorem not_eufCMA_constHash (S : SignatureScheme) :
   HashAndSign.not_eufCMA_scheme_of_collision S constHash
     computableInPolyTime_constHash length_constHash (m₀ := []) (m₁ := [true])
     (List.cons_ne_nil true []) (fun _ => rfl)
+
+-- Query-budget preservation for `HashAndSign.baseForger` on `idCollisionForger`:
+example (n : ℕ) :
+    Game.WithinAllQueries n 1
+      (HashAndSign.baseForger (merkleDamgard xorCompress) id idCollisionForger) :=
+  HashAndSign.withinAllQueries_baseForger (merkleDamgard xorCompress) id
+    fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] n pk
+
+-- `1`-query concrete `< 1` refutation under `constHash` (`n = 3`, `ε = 1 / 2 < 1`):
+example :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval
+        ((HashAndSign.scheme echoSignatureScheme constHash
+          computableInPolyTime_constHash length_constHash).eufCmaGame A m))
+      Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  HashAndSign.not_succWithin_eufCmaGame_of_collision echoSignatureScheme constHash
+    computableInPolyTime_constHash length_constHash 3
+    (sig_length_le_echoSignatureScheme 3) 1 (List.cons_ne_nil true []) (fun _ _ => rfl)
+    (fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [] [true] 3 pk)
+    (by norm_num)
+
+-- Unconditional `n = 0` refutation (`ε = 1 / 2 < 1`) for `mdEchoWordScheme`:
+example :
+    ¬ Game.SuccWithin (fun A m => ProbComp.eval (mdEchoWordScheme.eufCmaGame A m))
+      Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  HashAndSign.not_succWithin_eufCmaGame_zero echoSignatureScheme (merkleDamgard xorCompress)
+    computableInPolyTime_mdXor length_mdXor (sig_length_le_echoSignatureScheme 0) 1
+    (fun pk => WordSignatureScheme.isQueryBounded_fixedPairForger id [false] [true] 0 pk)
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.HashAndSign
