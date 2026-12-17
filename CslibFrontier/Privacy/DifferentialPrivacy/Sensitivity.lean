@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Sensitivity of queries
@@ -39,11 +40,14 @@ definitions quantify over ordered pairs.
 
 * `Cslib.Privacy.Sensitivity.mono`, `Cslib.Privacy.PointwiseSensitivity.mono`: a sensitivity bound
   may be raised.
+* `Cslib.Privacy.Sensitivity.sup'`: the pointwise maximum of a nonempty finite family of queries
+  has sensitivity at most the maximum of their sensitivities.
 * `Cslib.Privacy.pointwiseSensitivity_iff`: pointwise sensitivity is sensitivity of every section.
 
 ## References
 
 * [DworkRoth2014]
+* [Vadhan2016]
 -/
 
 public section
@@ -71,6 +75,22 @@ variable {Adj : D → D → Prop} {Δ Δ' : ℝ}
 theorem Sensitivity.mono {q : D → ℝ} (h : Sensitivity Adj q Δ) (hΔ : Δ ≤ Δ') :
     Sensitivity Adj q Δ' :=
   fun _ _ hxy => (h hxy).trans hΔ
+
+/-- **Pointwise maximum of queries** ([Vadhan2016, §1.5, p. 8]): if each query `q i` in a
+nonempty finite set `s` has sensitivity at most `Δ i`, then `x ↦ max_{i ∈ s} q i x` has
+sensitivity at most `max_{i ∈ s} Δ i`. -/
+theorem Sensitivity.sup' {ι : Type*} {s : Finset ι} (hs : s.Nonempty)
+    {q : ι → D → ℝ} {Δ : ι → ℝ} (hq : ∀ i ∈ s, Sensitivity Adj (q i) (Δ i)) :
+    Sensitivity Adj (fun x => s.sup' hs (fun i => q i x)) (s.sup' hs Δ) := by
+  intro x y hxy
+  rw [abs_sub_le_iff]
+  refine ⟨sub_le_iff_le_add.mpr (Finset.sup'_le hs _ fun i hi => ?_),
+    sub_le_iff_le_add.mpr (Finset.sup'_le hs _ fun i hi => ?_)⟩
+  · have hqxy : q i x ≤ Δ i + q i y := sub_le_iff_le_add.mp ((le_abs_self _).trans (hq i hi hxy))
+    exact hqxy.trans (add_le_add (Finset.le_sup' Δ hi) (Finset.le_sup' (fun j => q j y) hi))
+  · have hqyx : q i y ≤ Δ i + q i x :=
+      sub_le_iff_le_add.mp ((le_abs_self _).trans (abs_sub_comm (q i y) (q i x) ▸ hq i hi hxy))
+    exact hqyx.trans (add_le_add (Finset.le_sup' Δ hi) (Finset.le_sup' (fun j => q j x) hi))
 
 /-- A pointwise sensitivity bound may be raised. -/
 theorem PointwiseSensitivity.mono {u : D → R → ℝ} (h : PointwiseSensitivity Adj u Δ)

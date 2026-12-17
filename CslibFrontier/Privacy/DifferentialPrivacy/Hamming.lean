@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
+public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import CslibFrontier.Probability.Product
 public import Mathlib.InformationTheory.Hamming
 
@@ -30,6 +31,12 @@ bound in the footnote to that theorem. The proof walks along a chain of adjacent
 `DifferentiallyPrivate.pi`: if every respondent applies an `(ε, 0)`-private local randomizer to
 their own row independently, the joint mechanism is `(ε, 0)`-private for Hamming adjacency.
 
+`sensitivity_sInf_hammingDist` and `sensitivity_average_unit` (together with the bounded-range
+variant `sensitivity_average_of_abs_sub_le`) give the Hamming-adjacency sensitivity examples of
+[Vadhan2016, §1.5, p. 8]: distance to a nonempty set `H` has sensitivity at most `1`, and the
+empirical average of a `[0, 1]`-valued row predicate over a nonempty dataset of size `n` has
+sensitivity at most `1 / n`.
+
 ## Main definitions
 
 * `Cslib.Privacy.HammingAdjacent`: datasets differing in at most one row.
@@ -40,11 +47,15 @@ their own row independently, the joint mechanism is `(ε, 0)`-private for Hammin
   `Cslib.Privacy.DifferentiallyPrivate.hammingDist_le_of_pure`,
   `Cslib.Privacy.DifferentiallyPrivate.hammingDist_le'`: group privacy.
 * `Cslib.Privacy.DifferentiallyPrivate.pi`: products of local randomizers.
+* `Cslib.Privacy.sensitivity_sInf_hammingDist`: distance to a nonempty set has sensitivity `≤ 1`.
+* `Cslib.Privacy.sensitivity_average_of_abs_sub_le`, `Cslib.Privacy.sensitivity_average_unit`:
+  empirical averages have sensitivity `≤ B / n` (and `≤ 1 / n` for `[0, 1]`-valued functions).
 
 ## References
 
 * [DworkRoth2014]
 * [GhoshRoughgardenSundararajan2012]
+* [Vadhan2016]
 -/
 
 open scoped ENNReal
@@ -121,6 +132,74 @@ theorem exists_hammingDist_le_and_hammingAdjacent [Fintype ι] [DecidableEq X] {
   omega
 
 end Hamming
+
+section Sensitivity
+
+variable {ι : Type*} {X : Type*}
+
+/-- **Distance to a nonempty set** ([Vadhan2016, §1.5, p. 8]): for a nonempty set
+`H : Set (ι → X)`, `x ↦ inf_{z ∈ H} hammingDist x z` has sensitivity at most `1` under
+`HammingAdjacent`. -/
+theorem sensitivity_sInf_hammingDist [Fintype ι] [DecidableEq X] {H : Set (ι → X)}
+    (hH : H.Nonempty) :
+    Sensitivity HammingAdjacent
+      (fun x => ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ)) 1 := by
+  have hstep : ∀ ⦃x y : ι → X⦄, HammingAdjacent x y →
+      ((sInf ((fun z => hammingDist x z) '' H) : ℕ) : ℝ) -
+        ((sInf ((fun z => hammingDist y z) '' H) : ℕ) : ℝ) ≤ 1 := by
+    intro x y hxy
+    obtain ⟨z, hzH, hz⟩ := Nat.sInf_mem (hH.image (fun z => hammingDist y z))
+    dsimp only at hz
+    have hnat : sInf ((fun w => hammingDist x w) '' H) ≤
+        1 + sInf ((fun w => hammingDist y w) '' H) := by
+      calc sInf ((fun w => hammingDist x w) '' H)
+          ≤ hammingDist x z := Nat.sInf_le ⟨z, hzH, rfl⟩
+        _ ≤ hammingDist x y + hammingDist y z := hammingDist_triangle x y z
+        _ ≤ 1 + sInf ((fun w => hammingDist y w) '' H) := by
+          rw [← hz]
+          exact Nat.add_le_add_right (hammingAdjacent_iff_hammingDist_le_one.mp hxy) _
+    have hR : ((sInf ((fun w => hammingDist x w) '' H) : ℕ) : ℝ) ≤
+        1 + ((sInf ((fun w => hammingDist y w) '' H) : ℕ) : ℝ) := by exact_mod_cast hnat
+    linarith
+  intro x y hxy
+  exact abs_sub_le_iff.mpr ⟨hstep hxy, hstep hxy.symm⟩
+
+/-- **Statistical / linear query sensitivity** ([Vadhan2016, §1.5, p. 8]): if `f : X → ℝ` has
+pointwise oscillation at most `B` (`|f a - f b| ≤ B`), then the empirical average over a nonempty
+finite dataset of size `n` has sensitivity at most `B / n` under `HammingAdjacent`. -/
+theorem sensitivity_average_of_abs_sub_le [Fintype ι] [Nonempty ι] {f : X → ℝ} {B : ℝ}
+    (hf : ∀ a b, |f a - f b| ≤ B) :
+    Sensitivity HammingAdjacent (fun x : ι → X => (Fintype.card ι : ℝ)⁻¹ * ∑ i, f (x i))
+      (B / Fintype.card ι) := by
+  intro x y hxy
+  have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+  by_cases hxeqy : x = y
+  · subst hxeqy
+    simp only [sub_self, abs_zero]
+    have hB : 0 ≤ B := (abs_nonneg (f (x (Classical.arbitrary ι)) -
+      f (x (Classical.arbitrary ι)))).trans (hf _ _)
+    exact div_nonneg hB hcard_pos.le
+  obtain ⟨i, hi⟩ := Function.ne_iff.mp hxeqy
+  have hsum : ∑ j, f (x j) - ∑ j, f (y j) = f (x i) - f (y i) := by
+    rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
+    · intro j _ hj
+      rw [hxy.eq_of_ne hi hj, sub_self]
+    · simp
+  rw [← mul_sub, hsum, abs_mul, abs_inv, abs_of_pos hcard_pos, inv_mul_eq_div]
+  exact div_le_div_of_nonneg_right (hf (x i) (y i)) hcard_pos.le
+
+/-- **Unit-range statistical query** ([Vadhan2016, §1.5, p. 8]): for `f : X → ℝ` taking values in
+`[0, 1]`, the empirical average over a nonempty finite dataset of size `n` has sensitivity at most
+`1 / n` under `HammingAdjacent`. -/
+theorem sensitivity_average_unit [Fintype ι] [Nonempty ι] {f : X → ℝ}
+    (hf0 : ∀ a, 0 ≤ f a) (hf1 : ∀ a, f a ≤ 1) :
+    Sensitivity HammingAdjacent (fun x : ι → X => (Fintype.card ι : ℝ)⁻¹ * ∑ i, f (x i))
+      (1 / Fintype.card ι) :=
+  sensitivity_average_of_abs_sub_le fun a b => by
+    rw [abs_sub_le_iff]
+    constructor <;> linarith [hf0 a, hf1 a, hf0 b, hf1 b]
+
+end Sensitivity
 
 namespace DifferentiallyPrivate
 
