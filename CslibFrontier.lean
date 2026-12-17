@@ -2718,6 +2718,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditTok
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.DivStep
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.Game
 public import CslibFrontier.Logics.Propositional.TseitinCNF
+public import CslibFrontier.Foundations.Analysis.OscillatoryIntegral
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Bivariate
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLCertificate
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.LowerBounds

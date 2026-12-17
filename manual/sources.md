@@ -7400,6 +7400,15 @@ Leslie Lamport, Robert Shostak and Marshall Pease.
 "The Byzantine Generals Problem."
 *ACM Transactions on Programming Languages and Systems* 4(3), 382–401, July 1982. https://doi.org/10.1145/357172.357176 ; author-hosted copy of the typeset article: https://lamport.azurewebsites.net/pubs/byz.pdf . Checked against that copy on 2026-11-08 UTC by worker w169-omt: §1, pp. 383–384 (conditions 1′ and 2 on the values `v(i)`, the interactive consistency conditions IC1 and IC2, and the reduction in which each general sends its value by a solution to the commander problem); §3, pp. 387–388 (the oral-message assumptions A1–A3, the default order RETREAT, the definition of `OM(m)` and of `majority`, and the remark that values are prefixed by the sequence of relaying lieutenants); p. 390 (Lemma 1: `OM(m)` satisfies IC2 with more than `2k + m` generals and at most `k` traitors; Theorem 1: `OM(m)` satisfies IC1 and IC2 with more than `3m` generals and at most `m` traitors); §7, pp. 400–401 (message paths of length up to `m + 1`, and up to `(n − 1)(n − 2)⋯(n − m − 1)` messages).
 
+<a id="landau1928"></a>
+## landau1928
+
+Edmund Landau.
+"Über eine trigonometrische Summe."
+*Nachrichten von der Gesellschaft der Wissenschaften zu Göttingen, Mathematisch-Physikalische Klasse*, pp. 21–24, 1928 (bibliography key `Landau1928`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal theorem or page locators are asserted.
+Cited by [OscillatoryIntegral.lean](../CslibFrontier/Foundations/Analysis/OscillatoryIntegral.lean) as background for the discrete first-order exponential sum steps (tracked in `#17959`, where primary-source verification and registration are deferred).
+
 <a id="lang1983"></a>
 ## lang1983
 
@@ -11423,6 +11432,14 @@ Andrew M. Steane.
 Series A: Mathematical, Physical and Engineering Sciences* 452(1954), 2551–2577, 1996 (bibliography key `Steane1996`). https://doi.org/10.1098/rspa.1996.0136 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
+<a id="stein1993"></a>
+## stein1993
+
+Elias M. Stein.
+*Harmonic Analysis: Real-Variable Methods, Orthogonality, and Oscillatory Integrals*, Princeton Mathematical Series 43, Princeton University Press, Princeton, NJ, 1993 (ISBN 978-0-691-03216-0; bibliography key `Stein1993`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, proposition, or page locators are asserted.
+Cited by [OscillatoryIntegral.lean](../CslibFrontier/Foundations/Analysis/OscillatoryIntegral.lean) for background on van der Corput oscillatory integral estimates and integration-by-parts amplitude bounds.
+
 <a id="stickneywatson1978"></a>
 ## stickneywatson1978
 
@@ -11791,6 +11808,14 @@ Kl.*, No. 7, 1–22, 1906 (bibliography key `Thue1906`).
 Bibliographic metadata comes from standard combinatorics-on-words references; the 1906 original text was not locally inspected, so no internal Satz or page locator is asserted here.
 Cited by [SquareFree.lean](../CslibFrontier/Foundations/Combinatorics/Words/SquareFree.lean) and [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean) for the existence of arbitrarily long ternary square-free words (`exists_isSquareFree_length`).
 
+<a id="titchmarsh1986"></a>
+## titchmarsh1986
+
+E. C. Titchmarsh (revised by D. R. Heath-Brown).
+*The Theory of the Riemann Zeta-Function*, second edition, Oxford University Press, Oxford, 1986 (ISBN 978-0-19-853369-6; bibliography key `Titchmarsh1986`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, lemma, or page locators are asserted.
+Cited by [OscillatoryIntegral.lean](../CslibFrontier/Foundations/Analysis/OscillatoryIntegral.lean) for background on van der Corput oscillatory integral bounds and Kusmin–Landau exponential sum estimates.
+
 <a id="toda1991"></a>
 ## toda1991
 
@@ -12047,6 +12072,14 @@ Aron van Baarsen and Sihang Pu.
 *Advances in Cryptology -- ASIACRYPT 2025, Part V*, LNCS, 327–360, Springer, 2025 (bibliography key `vanBaarsenPu2025`; https://doi.org/10.1007/978-981-95-5116-3_11 ; full version IACR Cryptology ePrint Archive, Paper 2025/911, https://eprint.iacr.org/2025/911).
 Bibliographic metadata checked against the Crossref record of the DOI and the open ePrint abstract page (revised 2025-10-15) on 2026-12-12 UTC; the full PDF was not read, so internal theorem, figure or page locators are not claimed.
 Motivated the original analysis of a cell-tagged VOLE-OPRF fuzzy matching construction in [FuzzyVOLEPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Basic.lean) (`L_∞` correctness conditioned on full-rank first- and second-layer encodings `hP`, `hQ`, and exact semi-honest sender privacy in the ideal-VOLE hybrid), [FuzzyVOLEPSI/Soundness.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/Soundness.lean) (out-of-ball uniformity and false-positive bounds), and the step toward receiver privacy in [FuzzyVOLEPSI/QueryView.lean](../CslibFrontier/Crypto/Protocols/FuzzyVOLEPSI/QueryView.lean) (the sender's decoded table is close to uniform; not receiver privacy), which are not statements of the paper's theorems.
+
+<a id="vandercorput1921"></a>
+## vandercorput1921
+
+J. G. van der Corput.
+"Zahlentheoretische Abschätzungen."
+*Mathematische Annalen* 84(1–2), pp. 53–79, 1921 (bibliography key `vanderCorput1921`). https://doi.org/10.1007/BF01458693 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal theorem or page locators are asserted.
+Cited by [OscillatoryIntegral.lean](../CslibFrontier/Foundations/Analysis/OscillatoryIntegral.lean) as background for the first- and second-derivative oscillatory integral steps (tracked in `#17959`, where primary-source verification and registration are deferred).
 
 <a id="vanderzanden2015"></a>
 ## vanderzanden2015
