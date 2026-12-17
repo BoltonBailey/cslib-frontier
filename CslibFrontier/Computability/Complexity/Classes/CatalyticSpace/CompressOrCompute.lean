@@ -18,7 +18,7 @@ import Mathlib.Tactic.Ring
 # KMPS Compress-or-Compute Engine and Catalytic Class Collapses
 
 Formalizes the Koucký–Mertz–Pyne–Sami (*Collapsing Catalytic Classes*, arXiv:2504.08444v1,
-§1.3, Theorems 1–2) compress-or-compute simulation natively on `Cslib.Complexity.CatalyticStep`:
+§1.3, Theorems 1–2) compress-or-compute simulation natively on `Cslib.Complexity`:
 
 - Small-tree 1-clean-carry-bit streaming threshold evaluator (`modes 33..39`).
 - Brute-force fallback search and cleanup (`modes 40..52`).
@@ -26,12 +26,11 @@ Formalizes the Koucký–Mertz–Pyne–Sami (*Collapsing Catalytic Classes*, ar
 
 ## Main results
 
-- `Cslib.Complexity.CatalyticStep.CL_eq_CPrL`: `CL = CPrL` (KMPS Theorem 2).
-- `Cslib.Complexity.CatalyticStep.CL_eq_CNL`: `CL = CNL` (KMPS Theorem 1).
-- `Cslib.Complexity.CatalyticStep.CL_eq_coCNL`: `CL = coCNL` (corollary of KMPS Theorem 1 and
-  `coCL = CL`).
-- `Cslib.Complexity.CatalyticStep.CNL_eq_coCNL`: `CNL = coCNL` (catalytic Immerman–Szelepcsényi).
-- `Cslib.Complexity.CatalyticStep.CL_eq_CBPL`: `CL = CBPL`.
+- `Cslib.Complexity.CL_eq_CPrL`: `CL = CPrL` (KMPS Theorem 2).
+- `Cslib.Complexity.CL_eq_CNL`: `CL = CNL` (KMPS Theorem 1).
+- `Cslib.Complexity.CL_eq_coCNL`: `CL = coCNL` (corollary of KMPS Theorem 1 and `coCL = CL`).
+- `Cslib.Complexity.CNL_eq_coCNL`: `CNL = coCNL` (catalytic Immerman–Szelepcsényi).
+- `Cslib.Complexity.CL_eq_CBPL`: `CL = CBPL`.
 
 ## References
 
@@ -2581,6 +2580,13 @@ private theorem reaches_compress_and_unwind {α : Type} {k : ℕ} {State : Type}
         exact ⟨in7, tc8, br5, q5, tr7, bs8, sr5, pw5, rp5, hin7, htc8,
           ((hreach42.trans hreachPush).trans hreachRec).trans hreachPop, hBPop⟩
 
+end Cslib.Complexity.CatalyticStep
+
+namespace Cslib.Complexity
+
+open CatalyticStep Cslib.Catalytic
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
+
 /-! ### Headline catalytic class collapses (KMPS Theorems 1–2) -/
 
 /-- Internal `CPrL ⊆ CL` direction of KMPS Theorem 2 [KouckyMertzPyneSami2025]. -/
@@ -2665,4 +2671,4 @@ theorem CNL_eq_coCNL {α : Type} {enc : α ↪ List Bool} : CNL enc = coCNL enc 
 theorem CL_eq_CBPL {α : Type} {enc : α ↪ List Bool} : CL enc = CBPL enc :=
   Set.Subset.antisymm CL_subset_CBPL (CBPL_subset_CPrL.trans CPrL_subset_CL)
 
-end Cslib.Complexity.CatalyticStep
+end Cslib.Complexity

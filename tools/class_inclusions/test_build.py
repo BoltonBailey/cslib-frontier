@@ -204,8 +204,8 @@ class LiteratureTests(unittest.TestCase):
         for full in ci.full_name_references():
             self.assertIn(full, names, f"{full} is not a theorem declared in CslibFrontier/")
         # A real short name under a wrong namespace must not pass.
-        self.assertIn("Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", names)
-        self.assertNotIn("Cslib.Complexity.CL_subset_NP_inter_coNP", names)
+        self.assertIn("Cslib.Logic.FO.Ordered.Definable.dtcDefinable", names)
+        self.assertNotIn("Cslib.Complexity.Definable.dtcDefinable", names)
 
     def test_lean_theorem_full_names_tracks_namespaces_and_sections(self) -> None:
         src = """namespace Cslib.A
@@ -363,7 +363,7 @@ class IndexTests(unittest.TestCase):
             self.assertIn("cls=P%5E%23P", psharp["url"])
 
     def test_cli_strict_references_rejects_missing_or_unusable_full_names(self) -> None:
-        name = "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP"
+        name = "Cslib.Logic.FO.Ordered.Definable.dtcDefinable"
         complete = _base_extra_index()
         for ref in ci.full_name_references():
             complete["declarations"][ref] = theorem("Complexity/Refs", ref)

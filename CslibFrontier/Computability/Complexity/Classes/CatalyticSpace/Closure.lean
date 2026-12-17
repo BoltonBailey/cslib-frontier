@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -24,10 +24,9 @@ import Mathlib.Algebra.Polynomial.Eval.Degree
 /-!
 # Logspace-reduction closure of `CL`
 
-This module proves that deterministic catalytic logarithmic space
-(`Cslib.Complexity.CatalyticStep.CL`) is closed under logspace many-one reductions
-(`Cslib.Complexity.LogSpaceReducible.mem_CL`) via a two-phase on-the-fly simulation on
-`CatalyticStepMachine`:
+This module proves that deterministic catalytic logarithmic space (`Cslib.Complexity.CL`) is closed
+under logspace many-one reductions (`Cslib.Complexity.LogSpaceReducible.mem_CL`) via a two-phase
+on-the-fly simulation on `CatalyticStepMachine`:
 
 1. **Phase 0**: simulates the logspace transducer `f` via `Universal.stepWith` while measuring the
    output length `|encB (f a)|` without storing it, then sets `cY := pB.eval |encB (f a)|`.
@@ -37,7 +36,7 @@ This module proves that deterministic catalytic logarithmic space
 
 ## Main results
 
-* `Cslib.Complexity.LogSpaceReducible.mem_CL`: logspace-reduction closure of `CatalyticStep.CL`.
+* `Cslib.Complexity.LogSpaceReducible.mem_CL`: logspace-reduction closure of `CL`.
 
 ## References
 
@@ -1975,12 +1974,12 @@ private theorem reduceSim_phase0_desc {kF : ℕ} {StateF : Type} [Fintype StateF
     simp [simulate, stepOut_iterate_eq]
   simpa [h2, dF, xF] using h1
 
-/-- **`Cslib.Complexity.CatalyticStep.CL` is closed under logspace many-one reductions.** -/
+/-- **`Cslib.Complexity.CL` is closed under logspace many-one reductions.** -/
 theorem LogSpaceReducible.mem_CL {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hAB : LogSpaceReducible encA encB A B) (hB : B ∈ CL encB) :
     A ∈ CL encA := by
   obtain ⟨f, hf, hiff⟩ := hAB
-  obtain ⟨dB_sp, pB, kB, StateB, hFinB, tmB, hdecB⟩ := hB
+  obtain ⟨dB_sp, pB, _haddr, kB, StateB, hFinB, tmB, hdecB⟩ := hB
   obtain ⟨tF, cF, _, kF, StateF, hFinF, tmF, htmF⟩ := hf.exists_polyBounded_time
   obtain ⟨cF_len, dF_len, hcF_len⟩ := hf.polyBounded_length.exists_le
   let hFinF' := Fintype.ofFinite StateF

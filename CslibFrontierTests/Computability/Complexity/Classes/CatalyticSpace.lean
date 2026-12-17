@@ -9,8 +9,6 @@ module
 
 import CslibFrontier.Computability.Catalytic.TransparentProgram
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
-import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 import CslibFrontier.Computability.Complexity.Problems.STCON
 
 /-!
@@ -155,7 +153,6 @@ end CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.MatrixPow
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.NL
 
 open Cslib.Complexity
-open Cslib.Complexity.CatalyticStep
 open Turing.MultiTapeTM
 
 /-- Directed 3-vertex path `0 → 1 → 2` accepts `(0, 2)` while rejecting the reverse query `(2, 0)`
@@ -186,7 +183,6 @@ end CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.NL
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 
 open Cslib.Complexity
-open Cslib.Complexity.CatalyticStep
 
 example : StepDir.ofBits StepDir.left.bit0 StepDir.left.bit1 = .left := rfl
 example : StepDir.ofBits StepDir.stay.bit0 StepDir.stay.bit1 = .stay := rfl
@@ -239,15 +235,8 @@ example : catalyticTape [true, false] 0 = some true := rfl
 example : catalyticTape [true, false] 1 = some false := rfl
 example : catalyticTape [true, false] 2 = none := rfl
 
-example : IsBinaryCatalytic 2 (catalyticTape [true, false]) 0 := by
-  refine ⟨by decide, by decide, fun z => ?_⟩
-  split_ifs with h
-  · have : z = 0 ∨ z = 1 := by omega
-    rcases this with rfl | rfl <;> simp [catalyticTape]
-  · by_cases h0 : 0 ≤ z
-    · simp only [catalyticTape, h0, ↓reduceIte]
-      exact List.getElem?_eq_none (by simp; omega)
-    · simp [catalyticTape, h0]
+example : IsBinaryCatalytic 2 (catalyticTape [true, false]) 0 :=
+  isBinaryCatalytic_catalyticTape [true, false]
 
 example : ¬ IsBinaryCatalytic 2 (catalyticTape [true, false]) 3 := by
   rintro ⟨_, hle, _⟩

@@ -10,43 +10,28 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.BPP
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
-public import Mathlib.Algebra.Polynomial.Eval.Defs
-import CslibFrontier.Computability.BranchingProgram.Space
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Native catalytic space (`CSPACE`, `CL`) and `L ⊆ CL ⊆ ZPP`
+# Catalytic logspace upper bounds (`CL ⊆ ZPP` and corollaries)
 
-Formalizes deterministic catalytic Turing machines directly on `Turing.MultiTapeTM (k + 1) Bool
-State` [BuhrmanCleveKouckyLoffSpeelman2014]:
-
-- Tapes `0, …, k - 1` (`Fin.castSucc`) are **clean** work tapes initialized to blank (`none`), with
-  head positions confined to `[-s, s]` (`CleanInWindow`).
-- Tape `k` (`Fin.last k`) is an **in-place strictly binary catalytic tape** preloaded with an
-  arbitrary initial string `τ : List Bool` of length `c` (`catalyticTape τ`, `catalyticInit`).
-  During the entire run, cells `0, …, c - 1` stay strictly binary (`some false` or `some true`,
-  never `none`), cells outside `[0, c)` remain `none`, and the catalytic head stays in `[-1, c]`
-  (`IsBinaryCatalytic`).
-- On every input `a` and every initial catalytic string `τ` of length `c a`, the machine must halt
-  with output `[decide (a ∈ A)]` and **restore tape `k` identically to `catalyticTape τ`**
-  (`DecidesCatalytically`).
+Proves `Cslib.Complexity.CL ⊆ Cslib.Complexity.ZPP` and its downstream complexity inclusions
+directly on the canonical deterministic catalytic Turing machine model defined in
+`CslibFrontier.Computability.Complexity.Classes.CatalyticSpace`
+[BuhrmanCleveKouckyLoffSpeelman2014].
 
 Keeping the `c` catalytic cells strictly binary (`2^c` states rather than `3^c`) is essential for
 Buhrman–Cleve–Koucký–Loff–Speelman's trajectory-disjointness bound: because the machine is
@@ -57,31 +42,16 @@ inequality at least half of all `τ ∈ {0, 1}^c` halt within `< 2 · C_clean` s
 catalytic machine on `encProd enc encBits (a, τ) = delimit (enc a) ++ τ` via an explicit
 `(k + 1)`-tape `preloadSimTM` and `Turing.MultiTapeTM.Universal.runBool` proves **`CL ⊆ ZPP`**.
 
-## Main definitions
-
-* `Cslib.Complexity.CatalyticStep.catalyticTape`,
-  `Cslib.Complexity.CatalyticStep.catalyticInit`: initial binary catalytic tape
-  and preloaded `MultiTapeTM` configuration.
-* `Cslib.Complexity.CatalyticStep.CleanInWindow`,
-  `Cslib.Complexity.CatalyticStep.IsBinaryCatalytic`: clean workspace and
-  in-place strictly binary catalytic invariants.
-* `Cslib.Complexity.CatalyticStep.DecidesCatalytically`: catalytic decidability on `MultiTapeTM`.
-* `Cslib.Complexity.CatalyticStep.CSPACE`: catalytic space class `CSPACE(s, c)`.
-* `Cslib.Complexity.CatalyticStep.CL`: catalytic logarithmic space `CSPACE(O(log n), poly(n))`.
-
 ## Main results
 
-* `Cslib.Complexity.CatalyticStep.L_subset_CL`: **`L ⊆ CL`**.
-* `Cslib.Complexity.CatalyticStep.compl_mem_CL`,
-  `Cslib.Complexity.CatalyticStep.compl_mem_CL_iff`: **`coCL = CL`**.
-* `Cslib.Complexity.CatalyticStep.CL_subset_ZPP`: **`CL ⊆ ZPP`**
+* `Cslib.Complexity.CL_subset_ZPP`: **`CL ⊆ ZPP`**
   [BuhrmanCleveKouckyLoffSpeelman2014].
-* `Cslib.Complexity.CatalyticStep.CL_subset_RP`,
-  `Cslib.Complexity.CatalyticStep.CL_subset_coRP`,
-  `Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP`,
-  `Cslib.Complexity.CatalyticStep.CL_subset_BPP`,
-  `Cslib.Complexity.CatalyticStep.CL_subset_PPolyOn`,
-  `Cslib.Complexity.CatalyticStep.CL_subset_PSPACE`: immediate inclusions
+* `Cslib.Complexity.CL_subset_RP`,
+  `Cslib.Complexity.CL_subset_coRP`,
+  `Cslib.Complexity.CL_subset_NP_inter_coNP`,
+  `Cslib.Complexity.CL_subset_BPP`,
+  `Cslib.Complexity.CL_subset_PPolyOn`,
+  `Cslib.Complexity.CL_subset_PSPACE`: immediate inclusions
   through `ZPP`.
 
 ## References
@@ -98,228 +68,6 @@ open Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
 open Finset
-
-/-! ### Catalytic tape and class definitions -/
-
-/-- A `ℤ`-indexed tape storing `τ : List Bool` on cells `0, …, τ.length - 1` and `none` outside. -/
-@[expose] def catalyticTape (τ : List Bool) : ℤ → Option Bool :=
-  fun z => if 0 ≤ z then τ[z.toNat]? else none
-
-@[simp] theorem catalyticTape_nil : catalyticTape [] = fun _ => none := by
-  funext z
-  simp [catalyticTape]
-
-theorem catalyticTape_injective {τ₁ τ₂ : List Bool} (hlen : τ₁.length = τ₂.length)
-    (h : catalyticTape τ₁ = catalyticTape τ₂) : τ₁ = τ₂ := by
-  refine List.ext_getElem hlen fun i h1 h2 => ?_
-  have hz := congrFun h (i : ℤ)
-  simp only [catalyticTape, Int.natCast_nonneg, ↓reduceIte, Int.toNat_natCast,
-    List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2, Option.some.injEq] at hz
-  exact hz
-
-/-- Initial configuration of a `(k + 1)`-tape machine with `k` blank clean work tapes and tape
-`Fin.last k` preloaded with the binary catalytic word `τ`. -/
-@[expose] def catalyticInit {k : ℕ} {State : Type*} (tm : MultiTapeTM (k + 1) Bool State)
-    (input τ : List Bool) : Cfg (k + 1) Bool State input where
-  state := some tm.q₀
-  inputPos := 1
-  workTapes i := if i = Fin.last k then catalyticTape τ else fun _ => none
-  workTapePos _ := 0
-  output := []
-
-/-- All `k` clean work-tape heads (`Fin.castSucc`) lie inside the symmetric window `[-s, s]`. -/
-@[expose] def CleanInWindow {k : ℕ} {State : Type*} {input : List Bool} (s : ℕ)
-    (cfg : Cfg (k + 1) Bool State input) : Prop :=
-  ∀ i : Fin k, (cfg.workTapePos i.castSucc).natAbs ≤ s
-
-/-- In-place strictly binary catalytic invariant on `c` cells: head in `[-1, c]`, cells in `[0, c)`
-strictly binary (`some false` or `some true`), and cells outside `[0, c)` blank (`none`). -/
-@[expose] def IsBinaryCatalytic (c : ℕ) (tape : ℤ → Option Bool) (pos : ℤ) : Prop :=
-  -1 ≤ pos ∧ pos ≤ c ∧ ∀ z : ℤ, if 0 ≤ z ∧ z < c then (tape z).isSome else tape z = none
-
-/-- `tm` catalytically decides `A` (under `enc`) in clean space `s` and catalytic space `c`: for
-every input `a` and every binary string `τ` of length `c a`, clean heads stay within `[-s a, s a]`,
-the catalytic tape stays strictly binary on `[0, c a)` with head in `[-1, c a]`, and `tm` halts
-with output `[decide (a ∈ A)]` while restoring tape `Fin.last k` identically to
-`catalyticTape τ`. -/
-@[expose] def DecidesCatalytically {α : Type} {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM (k + 1) Bool State) (enc : α ↪ List Bool) (A : Set α)
-    (s c : α → ℕ) : Prop :=
-  ∀ (a : α) (τ : List Bool), τ.length = c a →
-    (∀ t, CleanInWindow (s a) (tm.step^[t] (catalyticInit tm (enc a) τ))) ∧
-    (∀ t, IsBinaryCatalytic (c a)
-      ((tm.step^[t] (catalyticInit tm (enc a) τ)).workTapes (Fin.last k))
-      ((tm.step^[t] (catalyticInit tm (enc a) τ)).workTapePos (Fin.last k))) ∧
-    ∃ T, (tm.step^[T] (catalyticInit tm (enc a) τ)).Halted ∧
-      (tm.step^[T] (catalyticInit tm (enc a) τ)).workTapes (Fin.last k) = catalyticTape τ ∧
-      (tm.step^[T] (catalyticInit tm (enc a) τ)).output =
-        [open scoped Classical in decide (a ∈ A)]
-
-/-- Problems decidable in deterministic catalytic space: clean space `s(|enc a|)` and strictly
-binary in-place catalytic space `c(|enc a|)` [BuhrmanCleveKouckyLoffSpeelman2014]. -/
-@[expose] def CSPACE {α : Type} (enc : α ↪ List Bool) (s c : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM (k + 1) Bool State),
-    DecidesCatalytically tm enc A (fun a => s (enc a).length) (fun a => c (enc a).length)}
-
-/-- **`CL`**: deterministic catalytic logarithmic space, `CSPACE(O(log n), poly(n))`
-[BuhrmanCleveKouckyLoffSpeelman2014]. -/
-@[expose] def CL {α : Type} (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (d : ℕ) (p : Polynomial ℕ),
-    A ∈ CSPACE enc (fun n => d * (Nat.log2 n + 1)) (fun n => p.eval n)}
-
-/-- Clean space bounds in `CSPACE` are monotone. -/
-theorem CSPACE_mono_space {α : Type} {enc : α ↪ List Bool} {s s' c : ℕ → ℕ}
-    (hs : ∀ n, s n ≤ s' n) : CSPACE enc s c ⊆ CSPACE enc s' c := by
-  rintro A ⟨k, State, hFin, tm, hdec⟩
-  refine ⟨k, State, hFin, tm, fun a τ hlen => ?_⟩
-  obtain ⟨hclean, hcat, hhalt⟩ := hdec a τ hlen
-  exact ⟨fun t i => (hclean t i).trans (hs _), hcat, hhalt⟩
-
-/-! ### `L ⊆ CL` and complement closure `coCL = CL` -/
-
-/-- Append an untouched dummy catalytic tape `Fin.last k` to a `k`-tape machine. -/
-private noncomputable def withDummyCatalytic {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) : MultiTapeTM (k + 1) Bool State :=
-  MultiTapeTM.ofTr tm.q₀ fun q inp work =>
-    let act := tm.tr q inp (fun i => work i.castSucc)
-    { inputTape := act.inputTape
-      workTapes := Fin.lastCases (none, 0) act.workTapes
-      output := act.output
-      state := act.state }
-
-/-- Lockstep bisimulation induction along `MultiTapeTM.step^[t]`. -/
-private theorem step_iterate_rel {k₁ k₂ : ℕ} {State : Type*} {w : List Bool}
-    (tm₁ : MultiTapeTM k₁ Bool State) (tm₂ : MultiTapeTM k₂ Bool State)
-    (R : Cfg k₁ Bool State w → Cfg k₂ Bool State w → Prop)
-    (hstate : ∀ c₁ c₂, R c₁ c₂ → c₂.state = c₁.state)
-    (hstep : ∀ c₁ c₂ q, R c₁ c₂ → c₁.state = some q → c₂.state = some q →
-      R ((tm₁.tr q c₁.inputSymbol c₁.workTapeSymbols).apply c₁)
-        ((tm₂.tr q c₂.inputSymbol c₂.workTapeSymbols).apply c₂))
-    {c₁ : Cfg k₁ Bool State w} {c₂ : Cfg k₂ Bool State w} (h0 : R c₁ c₂) (t : ℕ) :
-    R (tm₁.step^[t] c₁) (tm₂.step^[t] c₂) := by
-  induction t with
-  | zero => exact h0
-  | succ t ih =>
-    simp only [Function.iterate_succ_apply']
-    cases hq : (tm₁.step^[t] c₁).state with
-    | none =>
-      rw [step_of_halt hq, step_of_halt ((hstate _ _ ih).trans hq)]
-      exact ih
-    | some q =>
-      have hq2 := (hstate _ _ ih).trans hq
-      rw [step_of_state hq, step_of_state hq2]
-      exact hstep _ _ q ih hq hq2
-
-private structure DummyRel {k : ℕ} {State : Type*} {w : List Bool}
-    (c : Cfg k Bool State w) (c' : Cfg (k + 1) Bool State w) : Prop where
-  state : c'.state = c.state
-  inputPos : c'.inputPos = c.inputPos
-  workTapes : ∀ i : Fin k, c'.workTapes i.castSucc = c.workTapes i
-  catTape : c'.workTapes (Fin.last k) = fun _ => none
-  workTapePos : ∀ i : Fin k, c'.workTapePos i.castSucc = c.workTapePos i
-  catPos : c'.workTapePos (Fin.last k) = 0
-  output : c'.output = c.output
-
-private theorem step_withDummyCatalytic {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) (w : List Bool) (t : ℕ) :
-    DummyRel (tm.step^[t] (tm.initCfg w))
-      ((withDummyCatalytic tm).step^[t] (catalyticInit (withDummyCatalytic tm) w [])) := by
-  refine step_iterate_rel tm (withDummyCatalytic tm) DummyRel (fun _ _ h => h.state)
-    (fun c c' q h _ _ => ?_)
-    ⟨rfl, rfl, fun i => by simp [catalyticInit, MultiTapeNTM.initCfg],
-      by simp [catalyticInit], fun _ => rfl, rfl, rfl⟩ t
-  have hinSym : c'.inputSymbol = c.inputSymbol := by simp only [Cfg.inputSymbol, h.inputPos]
-  have hworkSym : (fun i : Fin k => c'.workTapeSymbols i.castSucc) = c.workTapeSymbols :=
-    funext fun i => by simp only [Cfg.workTapeSymbols, h.workTapes i, h.workTapePos i]
-  dsimp only [withDummyCatalytic]
-  rw [tr_ofTr, hinSym, hworkSym]
-  exact ⟨rfl, by simp [Action.apply, h.inputPos],
-    fun i => by simp [Action.apply, Fin.lastCases_castSucc, h.workTapes i, h.workTapePos i],
-    by simp [Action.apply, Fin.lastCases_last, h.catTape],
-    fun i => by simp [Action.apply, Fin.lastCases_castSucc, h.workTapePos i],
-    by simp [Action.apply, Fin.lastCases_last, h.catPos],
-    by simp [Action.apply, h.output]⟩
-
-/-- **`L ⊆ CL`**: every deterministic logspace language is decided catalytically with `0`
-catalytic bits. -/
-theorem L_subset_CL {α : Type} {enc : α ↪ List Bool} : L enc ⊆ CL enc := by
-  classical
-  rintro A ⟨f, ⟨t, d, k, State, hFin, tm, htm⟩, hA⟩
-  refine ⟨d, 0, k, State, hFin, withDummyCatalytic tm, fun a τ hτ => ?_⟩
-  have hnil : τ = [] := List.length_eq_zero_iff.mp (by simpa using hτ)
-  subst hnil
-  obtain ⟨⟨uHalt, hhalt_u, hout_u⟩, _, hspace⟩ := htm a
-  refine ⟨fun u i => ?_, fun u => ?_, uHalt, ?_, ?_, ?_⟩
-  · rw [(step_withDummyCatalytic tm (enc a) u).workTapePos i]
-    exact (tm.fitsIn_runFrom hspace u).pos_le i
-  · have hstep := step_withDummyCatalytic tm (enc a) u
-    rw [hstep.catTape, hstep.catPos]
-    refine ⟨by omega, by simp, fun z => ?_⟩
-    simp only [Polynomial.eval_zero, Nat.cast_zero,
-      show ¬(0 ≤ z ∧ z < (0 : ℤ)) by omega, ↓reduceIte]
-  · change ((withDummyCatalytic tm).step^[uHalt] _).state = none
-    rw [(step_withDummyCatalytic tm (enc a) uHalt).state]
-    exact hhalt_u
-  · rw [(step_withDummyCatalytic tm (enc a) uHalt).catTape, catalyticTape_nil]
-  · rw [(step_withDummyCatalytic tm (enc a) uHalt).output]
-    change (tm.runFrom (tm.initCfg (enc a)) uHalt).output = _
-    rw [hout_u]
-    change [f a] = [decide (a ∈ A)]
-    congr 1
-    rw [Bool.eq_iff_iff, decide_eq_true_iff]
-    exact (hA a).symm
-
-/-- Negate every emitted output bit without touching any tape or control state. -/
-private noncomputable def negateOutputTM {k : ℕ} {State : Type*}
-    (tm : MultiTapeTM k Bool State) : MultiTapeTM k Bool State :=
-  MultiTapeTM.ofTr tm.q₀ fun q inp work =>
-    let act := tm.tr q inp work
-    { act with output := act.output.map (!·) }
-
-private theorem step_negateOutputTM {k : ℕ} {State : Type*} {w : List Bool}
-    (tm : MultiTapeTM k Bool State) (cfg : Cfg k Bool State w) (t : ℕ) :
-    (negateOutputTM tm).step^[t] { cfg with output := cfg.output.map (!·) } =
-      { tm.step^[t] cfg with output := (tm.step^[t] cfg).output.map (!·) } := by
-  refine step_iterate_rel tm (negateOutputTM tm)
-    (fun c c' => c' = { c with output := c.output.map (!·) })
-    (fun _ _ h => by subst h; rfl) (fun c _ q h _ _ => ?_) rfl t
-  subst h
-  have hinSym : ({ c with output := c.output.map (!·) }).inputSymbol = c.inputSymbol := rfl
-  have hworkSym :
-      ({ c with output := c.output.map (!·) }).workTapeSymbols = c.workTapeSymbols := rfl
-  dsimp only [negateOutputTM]
-  rw [tr_ofTr, hinSym, hworkSym]
-  refine Cfg.ext rfl rfl rfl rfl ?_
-  dsimp only [Action.apply]
-  rw [List.map_append]
-  cases (tm.tr q c.inputSymbol c.workTapeSymbols).output <;> rfl
-
-/-- **`coCL = CL`**: `CSPACE` is closed under complement. -/
-theorem compl_mem_CSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ} {A : Set α}
-    (hA : A ∈ CSPACE enc s c) : Aᶜ ∈ CSPACE enc s c := by
-  classical
-  obtain ⟨k, State, hFin, tm, hdec⟩ := hA
-  refine ⟨k, State, hFin, negateOutputTM tm, fun a τ hτ => ?_⟩
-  obtain ⟨hclean, hcat, T, hhalt, hrest, hout⟩ := hdec a τ hτ
-  have hstep (t : ℕ) : (negateOutputTM tm).step^[t] (catalyticInit (negateOutputTM tm) (enc a) τ) =
-      { tm.step^[t] (catalyticInit tm (enc a) τ) with
-        output := (tm.step^[t] (catalyticInit tm (enc a) τ)).output.map (!·) } :=
-    step_negateOutputTM tm (catalyticInit tm (enc a) τ) t
-  refine ⟨fun t i => by rw [hstep]; exact hclean t i,
-    fun t => by rw [hstep]; exact hcat t, T,
-    by change ((negateOutputTM tm).step^[T] _).state = none; rw [hstep]; exact hhalt,
-    by rw [hstep]; exact hrest,
-    by rw [hstep]; dsimp only; rw [hout]; simp [Set.mem_compl_iff]⟩
-
-/-- **`coCL = CL`**: catalytic logarithmic space is closed under complement. -/
-theorem compl_mem_CL {α : Type} {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ CL enc) :
-    Aᶜ ∈ CL enc := by
-  obtain ⟨d, p, h⟩ := hA
-  exact ⟨d, p, compl_mem_CSPACE h⟩
-
-theorem compl_mem_CL_iff {α : Type} {enc : α ↪ List Bool} {A : Set α} :
-    Aᶜ ∈ CL enc ↔ A ∈ CL enc :=
-  ⟨fun h => compl_compl A ▸ compl_mem_CL h, compl_mem_CL⟩
 
 /-! ### Trajectory-disjointness and Markov runtime bound -/
 
@@ -358,16 +106,20 @@ private theorem step_iterate_core_eq {k : ℕ} {State : Type*} {w : List Bool}
     (tm.step^[d] c₁).inputPos = (tm.step^[d] c₂).inputPos ∧
     (tm.step^[d] c₁).workTapes = (tm.step^[d] c₂).workTapes ∧
     (tm.step^[d] c₁).workTapePos = (tm.step^[d] c₂).workTapePos := by
-  refine step_iterate_rel tm tm
-    (fun a b => a.state = b.state ∧ a.inputPos = b.inputPos ∧
-      a.workTapes = b.workTapes ∧ a.workTapePos = b.workTapePos)
-    (fun _ _ h => h.1.symm) (fun a b q ⟨_, hi', ht', hp'⟩ _ _ => ?_) ⟨hs, hi, ht, hp⟩ d
-  have hin : a.inputSymbol = b.inputSymbol := by simp only [Cfg.inputSymbol, hi']
-  have hw : a.workTapeSymbols = b.workTapeSymbols :=
-    funext fun i => by simp only [Cfg.workTapeSymbols, ht', hp']
-  rw [hin, hw]
-  exact ⟨rfl, by simp [Action.apply, hi'], by simp [Action.apply, ht', hp'],
-    by simp [Action.apply, hp']⟩
+  let c₀ : Cfg k Bool State w := { c₁ with output := [] }
+  have h1 : c₁ = c₀.prependOutput c₁.output := Cfg.ext rfl rfl rfl rfl (by simp [c₀])
+  have h2 : c₂ = c₀.prependOutput c₂.output :=
+    Cfg.ext hs.symm hi.symm ht.symm hp.symm (by simp [c₀])
+  have hr1 : tm.step^[d] c₁ = (tm.step^[d] c₀).prependOutput c₁.output := by
+    have h := runFrom_map (tm.toMultiTapeNTM.prependOutputHom c₁.output) c₀ d
+    change tm.step^[d] (c₀.prependOutput c₁.output) = (tm.step^[d] c₀).prependOutput c₁.output at h
+    rwa [← h1] at h
+  have hr2 : tm.step^[d] c₂ = (tm.step^[d] c₀).prependOutput c₂.output := by
+    have h := runFrom_map (tm.toMultiTapeNTM.prependOutputHom c₂.output) c₀ d
+    change tm.step^[d] (c₀.prependOutput c₂.output) = (tm.step^[d] c₀).prependOutput c₂.output at h
+    rwa [← h2] at h
+  rw [hr1, hr2]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem step_iterate_eq_of_halted {k : ℕ} {State : Type*} {w : List Bool}
     (tm : MultiTapeTM k Bool State) {cfg : Cfg k Bool State w} {t₁ t₂ : ℕ}
@@ -513,7 +265,7 @@ private theorem catalytic_markov_fast_count {k : ℕ} {State : Type} [Fintype St
       rw [← Function.iterate_add_apply, ← Function.iterate_add_apply, he1, he2] at hwt_end
       exact hwt_end
     have hτ_eq : τ₁ = τ₂ :=
-      List.ofFn_injective (catalyticTape_injective (by simp) hcat_eq)
+      List.ofFn_injective (catalyticTape_injective hcat_eq)
     subst hτ_eq
     have ht_eq : t₁.val = t₂.val := by have := t₁.isLt; have := t₂.isLt; omega
     exact Sigma.ext rfl (heq_of_eq (Fin.ext ht_eq))
@@ -1247,6 +999,13 @@ private theorem natPoly_eval_mono (P : Polynomial ℕ) {a b : ℕ} (h : a ≤ b)
   rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
   exact Finset.sum_le_sum fun _ _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h _)
 
+end Cslib.Complexity.CatalyticStep
+
+namespace Cslib.Complexity
+
+open CatalyticStep _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
+open Finset
+
 /-! ### Main theorem: `CL ⊆ ZPP` and corollaries -/
 
 /-- **`CL ⊆ ZPP`** (Buhrman–Cleve–Koucký–Loff–Speelman, STOC 2014): every language
@@ -1254,7 +1013,7 @@ decidable in catalytic logarithmic space is decidable in zero-error probabilisti
 [BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem CL_subset_ZPP {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ ZPP enc := by
   classical
-  rintro A ⟨d, p, k, State, hFin, tm, hdec⟩
+  rintro A ⟨d, p, _haddr, k, State, hFin, tm, hdec⟩
   let _ : Fintype State := Fintype.ofFinite State
   obtain ⟨Q, hQ⟩ := exists_poly_bound_cleanCard k (Fintype.card State) d p
   let sim := preloadSimTM tm
@@ -1373,4 +1132,4 @@ theorem CL_subset_PPolyOn {α : Type} {enc : α ↪ List Bool} :
 theorem CL_subset_PSPACE {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ PSPACE enc :=
   fun _ hA => NP_subset_PSPACE (CL_subset_NP_inter_coNP hA).1
 
-end Cslib.Complexity.CatalyticStep
+end Cslib.Complexity

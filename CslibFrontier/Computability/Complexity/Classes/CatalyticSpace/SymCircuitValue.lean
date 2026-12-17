@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Catalytic.ThresholdLayer
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Encoding
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Driver
 
@@ -96,7 +96,6 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Complexity.CatalyticStep
 open SymCircuitValue SymCircuitValueInstance
 
 /-- **Main Slice 3B theorem**: for every logarithmic depth factor `c : ℕ`, the bounded-depth

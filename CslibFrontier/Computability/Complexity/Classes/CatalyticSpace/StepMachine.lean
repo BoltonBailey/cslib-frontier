@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
@@ -37,17 +37,18 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import Mathlib.Algebra.Polynomial.Eval.Degree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Clean-space catalytic step machines and catalytic counter programs
 
 This module provides two reusable abstractions compiling directly into native deterministic
-catalytic multi-tape Turing machines (`Cslib.Complexity.CatalyticStep.CSPACE` and
-`Cslib.Complexity.CatalyticStep.CL`). These are not the `Cslib.Complexity.CSPACE`/`CL` of
-`CatalyticSpace.lean`: unlike `Cslib.Complexity.CSPACE`, they impose no addressability bound
-`c ≤ 2 ^ s`, and the two models are not unified (#12546).
+catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Complexity.CL`,
+defined in `CslibFrontier.Computability.Complexity.Classes.CatalyticSpace` with the `c ≤ 2 ^ s`
+addressability bound).
 
 1. **`Cslib.Complexity.CatalyticStepMachine`**: an abstract two-way machine with clean state `σ`
    whose macro-step inspects `(state, inSym, catSym)` and either halts with a Boolean answer or
@@ -1279,14 +1280,9 @@ private theorem stepMachine_isBinaryCatalytic_all {σ : Type}
   intro t
   induction t with
   | zero =>
-    intro ht
-    refine ⟨(hpos 0 ht).1, (hpos 0 ht).2, fun z => ?_⟩
-    simp only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, catalyticTape]
-    split_ifs with h1 h2 h2
-    · rw [List.getElem?_eq_getElem (by omega)]; rfl
-    · omega
-    · rw [List.getElem?_eq_none (by omega)]
-    · rfl
+    intro _
+    simpa only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, ← hlen] using
+      isBinaryCatalytic_catalyticTape τ
   | succ t ih =>
     intro ht
     have hprev := ih (by omega)
@@ -1816,7 +1812,8 @@ theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {en
     rw [← hinit_eq, hFull.run_eq]; simp [loopCfg, w, catCfg, Cfg.withState, hout]
 
 /-- **Compiling a `CatalyticStepMachine` into `CSPACE`**: if `M.step` runs in space linear in
-`encStepInput`, reachable states have encodings of length `≤ L |enc a|`, catalytic head stays in
+`encStepInput`, the catalyst length satisfies `c n ≤ 2 ^ (D₀ * (L n + 1))` for some `D₀`,
+reachable states have encodings of length `≤ L |enc a|`, catalytic head stays in
 `[-1, c |enc a|]`, and `M` halts deciding `A` while restoring the catalytic tape identically, then
 `A ∈ CSPACE enc (fun n => D * (L n + 1)) c` for an explicit constant `D`. -/
 theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
@@ -1824,6 +1821,7 @@ theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
     (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
       fun x => (encStepInput encS x).length)
     (L c : ℕ → ℕ)
+    (haddr : ∃ D₀ : ℕ, ∀ n, c n ≤ 2 ^ (D₀ * (L n + 1)))
     (hrun : ∀ (a : α) (τ : List Bool), τ.length = c (enc a).length →
       ∃ T,
         (∀ t < T, ∃ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st ∧
@@ -1837,12 +1835,16 @@ theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
         ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
           some (open scoped Classical in decide (a ∈ A))) :
     ∃ D : ℕ, A ∈ CSPACE enc (fun n => D * (L n + 1)) c := by
+  obtain ⟨D₀, hD₀⟩ := haddr
   obtain ⟨D, _, _, _, K, State, hFin, tm, htm⟩ :=
     M.exists_decider_in_time_and_space (A := A) hstep L c
-  refine ⟨D, K, State, hFin, tm, fun a τ hlen => ?_⟩
+  refine ⟨max D D₀, fun n => (hD₀ n).trans (Nat.pow_le_pow_right (by omega)
+      (Nat.mul_le_mul_right _ (le_max_right D D₀))),
+    K, State, hFin, tm, fun a τ hlen => ?_⟩
   obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hlen
   obtain ⟨hclean, hcat, Ttm, _, hTtm⟩ := htm a τ hlen T hpre hpos hhalt hrest hout
-  exact ⟨hclean, hcat, Ttm, hTtm⟩
+  exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
+    hcat, Ttm, hTtm⟩
 
 /-- Logarithmic-space corollary: `CatalyticStepMachine` with `O(log n)` state length and
 polynomial catalytic tape length places `A ∈ CL enc`. -/
@@ -1864,8 +1866,20 @@ theorem CatalyticStepMachine.mem_CL {α σ : Type} {enc : α ↪ List Bool}
         ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
           some (open scoped Classical in decide (a ∈ A))) :
     A ∈ CL enc := by
-  obtain ⟨D, hA⟩ := M.mem_CSPACE hstep (fun n => cL * (Nat.log2 n + 1)) (fun n => p.eval n) hrun
-  refine ⟨D * (cL + 1), p, CSPACE_mono_space (fun n => ?_) hA⟩
+  obtain ⟨d₀, hd₀⟩ := (Cslib.PolynomiallyBounded.polynomial_eval p).exists_clog_le_mul_log
+  have haddr : ∃ D₀ : ℕ, ∀ n, p.eval n ≤ 2 ^ (D₀ * ((cL + 1) * (Nat.log2 n + 1) + 1)) :=
+    ⟨d₀, fun n => by
+      have hpow : p.eval n ≤ 2 ^ (d₀ * (Nat.log2 n + 1)) := by
+        rw [Nat.log2_eq_log_two]
+        exact (Nat.clog_le_iff_le_pow one_lt_two).1 (hd₀ n)
+      exact hpow.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left d₀ (by nlinarith)))⟩
+  obtain ⟨D, hA⟩ := M.mem_CSPACE hstep (fun n => (cL + 1) * (Nat.log2 n + 1))
+    (fun n => p.eval n) haddr fun a τ hτ => by
+      obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hτ
+      refine ⟨T, fun t ht => ?_, hpos, hhalt, hrest, hout⟩
+      obtain ⟨st, hst, hout_t, hlen⟩ := hpre t ht
+      exact ⟨st, hst, hout_t, hlen.trans (Nat.mul_le_mul_right _ (Nat.le_succ cL))⟩
+  refine ⟨D * (cL + 2), p, CSPACE_mono_space (fun n => ?_) hA⟩
   nlinarith
 
 /-! ### Catalytic counter programs with random access to input and catalytic tapes -/

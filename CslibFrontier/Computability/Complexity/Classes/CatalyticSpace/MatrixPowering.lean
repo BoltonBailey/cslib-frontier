@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 public import CslibFrontier.Foundations.Data.List.TwoBitTable
 public import CslibFrontier.Foundations.Data.List.UnaryCode
@@ -38,8 +38,8 @@ nonnegative integer matrices and exact power-of-two threshold testing:
   register (`Cslib.Catalytic.extractBit_zmod_add`), deciding the strict threshold `2 ^ thr < val`,
   and restoring the entire catalytic tape bit-for-bit identically to its arbitrary initial content
   `τ`.
-* **`Cslib.Complexity.CatalyticStep.MatPowThreshold_mem_CL`**:
-  **`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`**,
+* **`Cslib.Complexity.MatPowThreshold_mem_CL`**:
+  **`MatPowThreshold ∈ Cslib.Complexity.CL encMatPowThreshold`**,
   following Buhrman, Cleve, Koucký, Loff, and Speelman [BuhrmanCleveKouckyLoffSpeelman2014].
 
 ## Main definitions
@@ -53,8 +53,8 @@ nonnegative integer matrices and exact power-of-two threshold testing:
 
 * `Cslib.Complexity.matPowThresholdCatProgram_reaches`: catalytic execution with exact tape
   restoration and exact threshold verdict.
-* `Cslib.Complexity.CatalyticStep.MatPowThreshold_mem_CL`:
-  **`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`**.
+* `Cslib.Complexity.MatPowThreshold_mem_CL`:
+  **`MatPowThreshold ∈ Cslib.Complexity.CL encMatPowThreshold`**.
 
 ## References
 
@@ -65,8 +65,6 @@ nonnegative integer matrices and exact power-of-two threshold testing:
 public section
 
 namespace Cslib.Complexity
-
-open Cslib.Complexity.CatalyticStep
 
 open _root_.Turing _root_.Turing.CounterProgram _root_.Turing.CounterProgram.Expr
 open Cslib.Catalytic
@@ -2438,17 +2436,13 @@ theorem matPowThresholdCatProgram_reaches (I : MatPowThresholdInstance) (τ : Li
     · simp only [hmem, ↓reduceIte, decide_false]
       rfl
 
-namespace CatalyticStep
-
-/-- **Catalytic `ZMod (2 ^ m)` matrix powering threshold lies in `CatalyticStep.CL`**
-(`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`)
+/-- **Catalytic `ZMod (2 ^ m)` matrix powering threshold lies in `CL`**
+(`MatPowThreshold ∈ Cslib.Complexity.CL encMatPowThreshold`)
 [BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem MatPowThreshold_mem_CL : MatPowThreshold ∈ CL encMatPowThreshold :=
   matPowThresholdCatProgram.mem_CL 18 matPowThresholdCatPoly fun I τ hlen =>
     matPowThresholdCatProgram_reaches I τ (by
       rw [hlen, encMatPowThreshold_apply]
       exact (matPowThreshold_bounds I).2.2.2.2)
-
-end CatalyticStep
 
 end Cslib.Complexity

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CNL
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PL
@@ -16,13 +16,11 @@ import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PL
 /-!
 # Randomized catalytic space (`CBPSPACE`, `CBPL`)
 
-Formalizes bounded-error randomized catalytic space (`Cslib.Complexity.CatalyticStep.CBPSPACE`,
-`Cslib.Complexity.CatalyticStep.CBPL`) directly on native `(k + 1)`-tape fair-coin Turing machines
-`Turing.MultiTapePTM (k + 1) Bool State` in `CatalyticSpace.StepModel`'s `CleanInWindow` /
-`IsBinaryCatalytic` catalytic-step model (`namespace Cslib.Complexity.CatalyticStep`, matching
-`CatalyticStep.CSPACE` and `CatalyticStep.CL`; model unification with `CatalyticSpace.lean`'s
-`ValidRun`-based `Cslib.Complexity.{CSPACE, CL}` is tracked in #12546), following
-[KouckyMertzPyneSami2025] (arXiv:2504.08444v1, §2, Definitions 1–4):
+Formalizes bounded-error randomized catalytic space (`Cslib.Complexity.CBPSPACE`,
+`Cslib.Complexity.CBPL`) directly on native `(k + 1)`-tape fair-coin Turing machines
+`Turing.MultiTapePTM (k + 1) Bool State` in the canonical `CleanInWindow` / `IsBinaryCatalytic`
+catalytic-step model of `CatalyticSpace.lean`, following [KouckyMertzPyneSami2025]
+(arXiv:2504.08444v1, §2, Definitions 1–4):
 
 - On every input `a` and every binary initial catalytic tape `τ` of length `c |enc a|`, every coin
   replay stays inside `CleanInWindow (s |enc a|)` and `IsBinaryCatalytic (c |enc a|)`, every coin
@@ -30,14 +28,10 @@ Formalizes bounded-error randomized catalytic space (`Cslib.Complexity.Catalytic
   `Cslib.Complexity.BPL`), every halted branch restores tape `Fin.last k` identically to
   `catalyticTape τ`, and the fraction of accepting coin strings satisfies `≥ 2/3` vs `≤ 1/3`.
 - `CBPSPACE` enforces the addressability side condition `∀ n, c n ≤ 2 ^ s n` of
-  [KouckyMertzPyneSami2025] (arXiv:2504.08444v1, §2, Definition 1). Because `CatalyticStep.CSPACE`
-  currently omits `c ≤ 2^s` (tracked in #12546), `CSPACE_subset_CBPSPACE` takes
-  `∀ n, c n ≤ 2 ^ s n` explicitly, while `CL_subset_CBPL` raises the logarithmic clean-space
-  constant via `exists_addr_of_mem_CL`.
-- Establishes the foundational inclusions `CatalyticStep.CSPACE ⊆ CBPSPACE` (for addressable
-  `(s, c)`), `CatalyticStep.CL ⊆ CBPL`, and `BPL ⊆ CBPL` (by composing `BPL_subset_CL` with
-  `CL_subset_CBPL`). The reverse collapse `CBPL = CatalyticStep.CL` of [KouckyMertzPyneSami2025]
-  remains open (tracked in #2521).
+  [KouckyMertzPyneSami2025] (arXiv:2504.08444v1, §2, Definition 1), matching `CSPACE`.
+- Establishes the foundational inclusions `CSPACE ⊆ CBPSPACE`, `CL ⊆ CBPL`, and `BPL ⊆ CBPL` (by
+  composing `BPL_subset_CL` with `CL_subset_CBPL`). The reverse collapse `CL = CBPL` is proved in
+  `CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CompressOrCompute`.
 
 ## Main definitions
 
@@ -47,15 +41,14 @@ Formalizes bounded-error randomized catalytic space (`Cslib.Complexity.Catalytic
   runs.
 * `Cslib.Complexity.CatalyticStep.DecidesCatalyticallyBP`: native bounded two-sided-error
   randomized catalytic decidability.
-* `Cslib.Complexity.CatalyticStep.CBPSPACE`, `Cslib.Complexity.CatalyticStep.CBPL`: bounded-error
-  randomized catalytic space classes in `CatalyticStep`.
+* `Cslib.Complexity.CBPSPACE`, `Cslib.Complexity.CBPL`: bounded-error randomized catalytic space
+  classes.
 
 ## Main results
 
-* `Cslib.Complexity.CatalyticStep.CSPACE_subset_CBPSPACE`: **`CSPACE(s, c) ⊆ CBPSPACE(s, c)`**
-  whenever `∀ n, c n ≤ 2 ^ s n`.
-* `Cslib.Complexity.CatalyticStep.CL_subset_CBPL`,
-  `Cslib.Complexity.CatalyticStep.BPL_subset_CBPL`: **`CL ⊆ CBPL`** and **`BPL ⊆ CBPL`**.
+* `Cslib.Complexity.CSPACE_subset_CBPSPACE`: **`CSPACE(s, c) ⊆ CBPSPACE(s, c)`**.
+* `Cslib.Complexity.CL_subset_CBPL`,
+  `Cslib.Complexity.BPL_subset_CBPL`: **`CL ⊆ CBPL`** and **`BPL ⊆ CBPL`**.
 
 ## References
 
@@ -107,6 +100,12 @@ to `catalyticTape τ`. -/
       (a ∈ A → 2 * 2 ^ T ≤ 3 * catalyticAcceptCoins M (enc a) τ T) ∧
       (a ∉ A → 3 * catalyticAcceptCoins M (enc a) τ T ≤ 2 ^ T)
 
+end Cslib.Complexity.CatalyticStep
+
+namespace Cslib.Complexity
+
+open CatalyticStep _root_.Turing _root_.Turing.MultiTapeTM
+
 /-- Bounded two-sided-error randomized catalytic space `CBPSPACE(s, c)` with the `c ≤ 2^s`
 addressability bound ([KouckyMertzPyneSami2025], arXiv:2504.08444v1, §2, Definitions 1–3). -/
 @[expose] def CBPSPACE {α : Type} (enc : α ↪ List Bool) (s c : ℕ → ℕ) : Set (Set α) :=
@@ -131,13 +130,12 @@ private example {α : Type} {enc : α ↪ List Bool} :
 
 /-! ### Foundational inclusions (`CSPACE ⊆ CBPSPACE`, `CL ⊆ CBPL`, `BPL ⊆ CBPL`) -/
 
-/-- **`CatalyticStep.CSPACE ⊆ CBPSPACE`** for addressable `(s, c)` (`∀ n, c n ≤ 2 ^ s n`, required
-explicitly because `CatalyticStep.CSPACE` currently omits `c ≤ 2 ^ s`; tracked in #12546): every
-deterministic catalytic decider is a randomized catalytic decider that ignores its coins. -/
-theorem CSPACE_subset_CBPSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ}
-    (haddr : ∀ n, c n ≤ 2 ^ s n) : CSPACE enc s c ⊆ CBPSPACE enc s c := by
+/-- **`CSPACE ⊆ CBPSPACE`**: every deterministic catalytic decider is a randomized catalytic
+decider that ignores its coins. -/
+theorem CSPACE_subset_CBPSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ} :
+    CSPACE enc s c ⊆ CBPSPACE enc s c := by
   classical
-  rintro A ⟨k, State, hFin, tm, hdec⟩
+  rintro A ⟨haddr, k, State, hFin, tm, hdec⟩
   refine ⟨haddr, k, State, hFin, MultiTapePTM.ofDeterministic tm, fun a τ hlen => ?_⟩
   obtain ⟨hclean, hcat, T, hhalt, hrest, hout⟩ := hdec a τ hlen
   have hinit :
@@ -181,17 +179,14 @@ theorem CSPACE_subset_CBPSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ �
     rw [hacc]
     exact Nat.zero_le _
 
-/-- **`CatalyticStep.CL ⊆ CBPL`**: every deterministic catalytic logspace language
-(`Cslib.Complexity.CatalyticStep.CL`) is decided by a randomized catalytic logspace machine that
-ignores its coins. -/
-theorem CL_subset_CBPL {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ CBPL enc := by
-  intro A hA
-  obtain ⟨d, p, haddr, hmem⟩ := exists_addr_of_mem_CL hA
-  exact ⟨d, p, CSPACE_subset_CBPSPACE haddr hmem⟩
+/-- **`CL ⊆ CBPL`**: every deterministic catalytic logspace language is decided by a randomized
+catalytic logspace machine that ignores its coins. -/
+theorem CL_subset_CBPL {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ CBPL enc :=
+  fun _ ⟨d, p, h⟩ => ⟨d, p, CSPACE_subset_CBPSPACE h⟩
 
-/-- **`BPL ⊆ CatalyticStep.CBPL`**: every bounded-error randomized logspace language belongs to
-`CatalyticStep.CBPL` (via `BPL ⊆ CatalyticStep.CL ⊆ CatalyticStep.CBPL`). -/
+/-- **`BPL ⊆ CBPL`**: every bounded-error randomized logspace language belongs to `CBPL` (via
+`BPL ⊆ CL ⊆ CBPL`). -/
 theorem BPL_subset_CBPL {α : Type} {enc : α ↪ List Bool} : BPL enc ⊆ CBPL enc :=
   BPL_subset_CL.trans CL_subset_CBPL
 
-end Cslib.Complexity.CatalyticStep
+end Cslib.Complexity
