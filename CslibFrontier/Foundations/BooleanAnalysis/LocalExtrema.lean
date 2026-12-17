@@ -39,6 +39,8 @@ handles fixed points and ties, which occur on restrictions to larger alphabets.
 
 * `Cslib.LocalExtrema.sum_score_sq_le` bounds the second moment in terms of
   the number of directions and the degree.
+* `Cslib.LocalExtrema.card_le_of_crossings` bounds the number of directions that each
+  carry many points into the zero set of a low-degree function.
 * `Cslib.LocalExtrema.sum_card_pow_le` counts all qualifying pairs of points
   and functions, including overlaps between the sets of points.
 * `Cslib.LocalExtrema.card_le_of_cover` bounds the dimension when each point
@@ -313,6 +315,49 @@ private theorem dimension_le {a b : ℕ} (hr : r ≠ 0)
     _ ≤ _ := mul_le_mul_of_nonneg_left (pow_rmsBound_le hr k) (pow_nonneg (Nat.cast_nonneg a) _)
     _ = (4 ^ (2 ^ k - 1) * (a : ℝ) ^ (2 ^ k)) * (r : ℝ) ^ (2 ^ k) := by ring
   exact_mod_cast le_of_mul_le_mul_right hh (by positivity)
+
+private theorem crossing_le (a b : ℝ) :
+    (if a ≠ 0 ∧ b = 0 then (1 : ℝ) else 0) ≤
+      Real.sign a * Real.sign (Real.sign a - Real.sign b) := by
+  simp only [← Real.sign_eq_zero_iff (r := b), Ne, ← Real.sign_eq_zero_iff (r := a)]
+  rcases Real.sign_apply_eq a with h | h | h <;>
+    rcases Real.sign_apply_eq b with g | g | g <;>
+    rw [h, g] <;> norm_num [Real.sign]
+
+omit [Fintype J] in
+/-- If each direction carries at least a fraction `1 / m` of the space from the
+support of a degree-`k` function to its zero set, the number of directions
+is bounded independently of the size of the space. -/
+theorem card_le_of_crossings [Nonempty Ω] {m : ℕ}
+    (ht : ∀ i ∈ A, Function.Involutive (T i))
+    (hc : ∀ i ∈ A, ∀ j ∈ A, Function.Commute (T i) (T j))
+    (hf : f ∈ interactions T A k)
+    (h : ∀ i ∈ A, Fintype.card Ω ≤ m * #{x | f x ≠ 0 ∧ f (T i x) = 0}) :
+    A.card ≤ 4 ^ (2 ^ k - 1) * m ^ (2 ^ k) := by
+  by_cases hr : A.card = 0
+  · simp [hr]
+  have hB := rmsBound_nonneg A.card k
+  have hu := score_inner_le hB (sum_score_sq_le ht hc hf)
+  simp only [score, mul_sum] at hu
+  rw [sum_comm] at hu
+  have hl (i) (hi : i ∈ A) :
+      (Fintype.card Ω : ℝ) ≤ m *
+        ∑ x, Real.sign (f x) * Real.sign (f x - f (T i x)) := by
+    refine (Nat.cast_le (α := ℝ)).mpr (h i hi) |>.trans ?_
+    rw [Nat.cast_mul, natCast_card_filter]
+    refine mul_le_mul_of_nonneg_left (le_trans ?_
+      (correlation_le (ht i hi) f (fun x => Real.sign (f x)))) (Nat.cast_nonneg _)
+    exact sum_le_sum fun _ _ => crossing_le _ _
+  have hs := sum_le_sum hl
+  rw [sum_const, nsmul_eq_mul, ← mul_sum] at hs
+  have hb : (A.card : ℝ) ≤ m * rmsBound A.card k := by
+    apply le_of_mul_le_mul_right _ (show 0 < (Fintype.card Ω : ℝ) by positivity)
+    rw [mul_assoc, mul_comm (rmsBound _ _)]
+    exact hs.trans (mul_le_mul_of_nonneg_left hu (Nat.cast_nonneg _))
+  simpa using dimension_le (b := 1) (a := m) (k := k) hr
+    (by rw [Nat.cast_one, one_mul]
+        exact hb.trans (mul_le_mul_of_nonneg_left
+          (le_add_of_nonneg_left zero_le_one) (Nat.cast_nonneg _)))
 
 /-- Count all incidences between a function and the points where its score
 reaches the dimension. For fixed degree and number of systems, even the
