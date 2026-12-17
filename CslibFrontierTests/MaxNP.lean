@@ -26,6 +26,7 @@ open Cslib.Complexity Cslib.Logic FirstOrder Language Turing.MultiTapeTM
 /-- The only feasible solution is the empty list of relation tables, of value one. -/
 private def constantProblem {L : Language} (v : Vocabulary L) :
     MaxNPFormula.OptimizationProblem v where
+  solutionDecoder := PartialDecoder.ofDecoder (Decoder.list Decoder.bits)
   Feasible _ tables := tables = []
   exists_feasible _ := ⟨[], rfl⟩
   feasible_mem_P := mem_P.mpr ⟨fun p => p.2.isEmpty,
@@ -179,6 +180,7 @@ private theorem score_intersectUnary (a : {a : EncodedStructure // unaryVocab.We
 /-- Native NPO problem counting elements common to an input unary relation and a selected
 unary relation table. -/
 private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab where
+  solutionDecoder := PartialDecoder.ofDecoder (Decoder.list Decoder.bits)
   Feasible a tables := intersectUnaryFormula.solutionVocabulary.WellFormed ⟨a.val.card, tables⟩
   exists_feasible a := ⟨[List.replicate a.val.card false],
     (unarySol_wellFormed_iff a.val.card _).mpr ⟨rfl, by simp⟩⟩

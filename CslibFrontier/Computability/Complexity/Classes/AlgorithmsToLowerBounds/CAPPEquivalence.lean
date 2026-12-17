@@ -64,12 +64,15 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Exact Two-Way `NEXP ⊄ 𝒞 ↔ i.o.-NSUBEXP-sv CAPP_𝒞` Equivalences
+# `NEXP` lower bounds and infinitely-often nondeterministic additive CAPP
 
 This module proves the exact two-way derandomization-versus-circuit-lower-bound equivalences
 characterizing `NEXP` lower bounds across the canonical nonuniform circuit classes
 `P/poly`, `TC⁰`, `NCᵏ` (`k ≥ 1`), and `NC/poly = ⋃ k, NC k`
-([ImpagliazzoKabanetsWigderson2002]; [Williams2016]).
+following [ImpagliazzoKabanetsWigderson2002] and [Williams2016]. Here the algorithmic
+side uses nondeterministic additive approximation with advice. Successful branches can
+return distinct rationals. For a constant-false circuit both `0` and `-1 / 24` qualify.
+None of the four equivalences asserts single-valuedness.
 
 ## Architecture
 
@@ -117,7 +120,7 @@ characterizing `NEXP` lower bounds across the canonical nonuniform circuit class
   white-box `CAPP` verifiers.
 * `Cslib.Complexity.HasIOSubexpNondetCAPPAt`, `Cslib.Complexity.HasIOSubexpNondetCAPPForPPoly`,
   `Cslib.Complexity.HasIOSubexpNondetCAPPForTC0`, `Cslib.Complexity.HasIOSubexpNondetCAPPForNC`:
-  infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` predicates with
+  infinitely-often subexponential nondeterministic `±1/12`-`CAPP` predicates with
   `≤ Nat.nthRoot r m` bits of advice.
 
 ## Main results
@@ -176,15 +179,16 @@ enc_structure encNondetCAPPInput (σ : Signature) (encOp : σ.Op ↪ List Bool) 
   circuit : (Circuit.encCircuit encOp 1),
   witness : encBits
 
-/-- **Infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` with sublinear
+/-- **Infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with sublinear
 advice** ([ImpagliazzoKabanetsWigderson2002]; [Williams2016]): for a family of admitted
 single-output circuits `P_adm` over `(σ, I, encOp)`, for every root `r ≥ 1` there exist a
-deterministic verifier `V` computing `Option ℚ` in time `O(2 ^ Nat.nthRoot r m)` on valid inputs,
+deterministic verifier `V` computing `Option ℚ` with explicit time and space bounds,
 and advice `α : ℕ → List Bool` with `|α m| ≤ Nat.nthRoot r m`, such that at infinitely many input
 arities `m`, every admitted `m`-input circuit `c` has some witness `π` of length
 `≤ 2 ^ Nat.nthRoot r m` with `(V ⟨m, α m, ⟨m, c⟩, π⟩).isSome`, and every witness `π` of length
-`≤ 2 ^ Nat.nthRoot r m` runs within `C₀ * 2 ^ Nat.nthRoot r m + C₀` steps and (whenever returning
-`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. -/
+`≤ 2 ^ Nat.nthRoot r m` has time budget at most `C₀ * 2 ^ Nat.nthRoot r m + C₀` and (when returning
+`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. The estimates need only be
+accurate, so they may depend on the successful witness and need not lie in `[0, 1]`. -/
 @[expose] def HasIOSubexpNondetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →
@@ -2787,13 +2791,13 @@ private theorem hasIOSubexpNondetCAPP_PPoly_of_EXP_subset_PPoly_of_not_NEXP_subs
 
 end IKWNondetCAPP
 
-/-! ### 5. Headline Group B: Exact Two-Way `NEXP ⊄ 𝒞 ↔ i.o.-NSUBEXP-sv CAPP_𝒞` Equivalences -/
+/-! ### 5. `NEXP` lower bounds and infinitely-often nondeterministic additive CAPP -/
 
 section ExactEquivalences
 
 /-- **Exact two-way `NEXP ⊄ P/poly` equivalence** ([ImpagliazzoKabanetsWigderson2002];
 [Williams2016]): `NEXP` fails to have polynomial-size Boolean circuits if and only if `P/poly`
-admits infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` with
+admits infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with
 `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ↔
@@ -2810,7 +2814,7 @@ theorem not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP :
   · exact exists_mem_NEXP_notMem_PPoly_of_ioSubexpNondetCAPP
 
 /-- **Exact two-way `NEXP ⊄ TC⁰` equivalence** ([Williams2016]): `NEXP` fails to lie in `TC⁰` if
-and only if Muroga-normalized `TC⁰` circuits admit infinitely-often subexponential single-valued
+and only if Muroga-normalized `TC⁰` circuits admit infinitely-often subexponential
 nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ TC0) ↔
@@ -2827,7 +2831,7 @@ theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
   · exact exists_mem_NEXP_notMem_TC0_of_ioSubexpNondetCAPP
 
 /-- **Exact two-way `NEXP ⊄ NCᵏ` equivalence** (`k ≥ 1`, [Williams2016]): `NEXP` fails to lie in
-`NCᵏ` if and only if `NCᵏ` circuits admit infinitely-often subexponential single-valued
+`NCᵏ` if and only if `NCᵏ` circuits admit infinitely-often subexponential
 nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_NC_iff_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k) ↔

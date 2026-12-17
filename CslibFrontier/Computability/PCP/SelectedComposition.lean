@@ -66,8 +66,9 @@ theorem isComplete_selectedAssignmentTester :
 `1/140`. The decoder is identical to the conjunction tester's decoder. -/
 theorem sound_selectedAssignmentTester [Nonempty α] :
     (selectedAssignmentTester (α := α)).Sound ConstraintGraph.decodeLabel (1 / 140) := by
+  refine ⟨inferInstance, ?_⟩
   intro C π h
-  have hs := sound_assignmentTester C π h
+  have hs := (sound_assignmentTester (α := α)).2 C π h
   have hc := one_sub_acceptProb_le_five_mul_selected (C := C) π
   change (1 / 28 : ℝ) ≤ 1 - (hadamardTester C).acceptProb π at hs
   change (1 / 140 : ℝ) ≤ 1 - (selectedHadamardTester C).acceptProb π

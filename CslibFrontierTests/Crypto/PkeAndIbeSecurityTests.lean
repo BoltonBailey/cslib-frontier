@@ -1040,15 +1040,19 @@ private theorem zero_states_nonvacuity
       ¬ WithinCollisionControl encParam n b finder ∧
       ¬ Encryption.WithinStageControl encBool n B adv :=
   ⟨not_computesInControlTimeOn_zero_states,
-    fun h => by rw [WithinQRControl, WithinControlProfile, hb] at h
+    fun h => by rw [WithinQRControl, WithinControlProfile,
+                  WithinGlobalControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
-    fun h => by rw [Paillier.WithinDCRControl, WithinControlProfile, hb] at h
+    fun h => by rw [Paillier.WithinDCRControl, WithinControlProfile,
+                  WithinGlobalControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
-    fun h => by rw [PrimeOrderGroupFamily.WithinDDHControl, WithinControlProfile, hb] at h
+    fun h => by rw [PrimeOrderGroupFamily.WithinDDHControl, WithinControlProfile,
+                  WithinGlobalControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
-    fun h => by rw [WithinCollisionControl, WithinControlProfile, hb] at h
+    fun h => by rw [WithinCollisionControl, WithinControlProfile,
+                  WithinGlobalControlProfile, hb] at h
                 exact not_computesInControlTimeOn_zero_states h,
-    fun ⟨h, _⟩ => by rw [WithinControlProfile, hB] at h
+    fun ⟨h, _⟩ => by rw [WithinControlProfile, WithinGlobalControlProfile, hB] at h
                      exact not_computesInControlTimeOn_zero_states h⟩
 
 /-- Fixed modulus `d127` breaks finite-control `WithinQRControl` security at threshold `1 / 2` via
@@ -1314,7 +1318,7 @@ example : watersWordConcreteBound 1 1 4 0 1 9 (1 / 256) < 1 := by
 example (n : ℕ) (b : ControlProfile) (hb : b.states = 0)
     (D : primePairing.DBDHDistinguisher) :
     ¬ WithinDBDHControl primePairing n b D := fun h => by
-  rw [WithinDBDHControl, WithinControlProfile, hb] at h
+  rw [WithinDBDHControl, WithinControlProfile, WithinGlobalControlProfile, hb] at h
   exact not_computesInControlTimeOn_zero_states h
 
 example :

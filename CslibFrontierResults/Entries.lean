@@ -12542,7 +12542,7 @@ register_result "mpda-hole-bounded-not-scope-bounded" where
     https://github.com/cslib-community/cslib-frontier/pull/6714#issuecomment-7037725174."
 
 register_result "linear-reductions-preserve-ptas" where
-  title := "Linear reductions transfer approximation guarantees and PTAS"
+  title := "Linear reductions transfer approximation guarantees and uniform PTAS"
   topic := "approximation complexity"
   sources := [
     { paper := PapadimitriouYannakakis1991, theorem := "Proposition 2", locator := "§1, p. 427" }
@@ -12553,7 +12553,10 @@ register_result "linear-reductions-preserve-ptas" where
   ]
   scope := "Typed NP optimization problems with natural objectives and all feasible solutions \
     length-bounded. Positive natural factors bound optimum growth and absolute error. \
-    Target inverse accuracy is the requested inverse accuracy multiplied by both factors."
+    Target inverse accuracy is the requested inverse accuracy multiplied by both factors. \
+    Transfer assumes a single target machine taking unary inverse accuracy and produces a \
+    single source machine. A separate polynomial time, workspace and output length bound \
+    is allowed for each fixed accuracy. An arbitrary family of solvers does not suffice."
 
 -- https://github.com/cslib-community/cslib-frontier/pull/5817#pullrequestreview-5913387425
 register_result "odonnell-edge-isoperimetric-inequality" where

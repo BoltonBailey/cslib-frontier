@@ -58,7 +58,8 @@ open Cslib.PCP Cslib.PCP.Encoded Turing.MultiTapeTM
 `s`. Instances are executable constraint graphs whose edges carry constraint tables; their value
 is `1 - unsatVal`, the largest proportion of the edges satisfied by a labelling of the vertices
 (and `0` when `α` is empty, since no labelling exists). The yes-instances have value one, the
-no-instances value at most `s`. -/
+no-instances value at most `s`. The unrestricted interpretation allows endpoints beyond the
+stored count. `Graph.exists_wellFormed_extension` repairs the count preserving the graph. -/
 noncomputable def GapTwoCSP (α : Type) (s : ℝ) : PromiseProblem (Graph (α → α → Bool)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph id).unsatVal) (fun _ => 1) (fun _ => s)
 

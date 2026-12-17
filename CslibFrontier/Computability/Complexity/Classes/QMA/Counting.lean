@@ -146,7 +146,7 @@ private theorem exists_trace_gap_threshold {c s : ℕ → ℝ} {B D : ℕ → �
     (hBp : ComputableInPolyTime B encUnary encUnary)
     (hDp : ComputableInPolyTime D encUnary encUnary) (hB : ∀ n, 1 ≤ B n)
     (hsB : ∀ n, s n * D n ≤ B n) (hBc : ∀ n, (B n + 1 : ℝ) < c n * D n)
-    {Q : PromiseProblem α} (hQ : Q ∈ PromiseQMA c s enc) :
+    {Q : PromiseProblem α} (hQ : Q ∈ PromiseQMAAt c s enc) :
     ∃ g ∈ GapP enc, ∃ T : α → ℤ, ComputableInPolyTime T enc encIntBin ∧
       ∀ a, (a ∈ Q.yes → T a < g a) ∧ (a ∈ Q.no → 0 ≤ g a ∧ 2 * g a ≤ T a) := by
   obtain ⟨V, hV⟩ := hQ
@@ -231,7 +231,7 @@ theorem PromiseQMA_subset_promiseClass_PP_of_grid {c s : ℕ → ℝ} {σ D : �
     (hσp : ComputableInPolyTime σ encUnary encUnary)
     (hDp : ComputableInPolyTime D encUnary encUnary)
     (hsσ : ∀ n, s n * D n ≤ σ n) (hσc : ∀ n, (σ n + 1 : ℝ) ≤ c n * D n) :
-    PromiseQMA c s enc ⊆ promiseClass (PP enc) := by
+    PromiseQMAAt c s enc ⊆ promiseClass (PP enc) := by
   intro Q hQ
   obtain ⟨g, hg, T, hT, h⟩ := exists_trace_gap_threshold (B := fun n => 3 * σ n + 1)
     (D := fun n => 3 * D n) (by fun_prop) (by fun_prop) (fun _ => by omega)
@@ -257,7 +257,7 @@ theorem PromiseQMA_subset_promiseClass_PP_of_gap {c s : ℕ → ℝ} {q σ : ℕ
     (hσp : ComputableInPolyTime σ encUnary encUnary)
     (hgap : ∀ n, 1 ≤ (c n - s n) * q n)
     (hsσ : ∀ n, 2 * q n * s n ≤ σ n) (hσs : ∀ n, (σ n : ℝ) ≤ 2 * q n * s n + 1) :
-    PromiseQMA c s enc ⊆ promiseClass (PP enc) :=
+    PromiseQMAAt c s enc ⊆ promiseClass (PP enc) :=
   PromiseQMA_subset_promiseClass_PP_of_grid (D := fun n => 2 * q n) hσp (by fun_prop)
     (fun n => by have := hsσ n; push_cast; linarith)
     (fun n => by have := hgap n; have := hσs n; push_cast; linarith)
@@ -282,7 +282,7 @@ completeness `c` and soundness `s` is separated by a problem in `PP`. The trace 
 acceptance operator separates the two cases without error reduction (compare
 [Marriott, Watrous][MarriottWatrous2005], proof of Theorem 3.4). -/
 theorem PromiseQMA_subset_promiseClass_PP {c s : ℝ} (hcs : s < c) :
-    PromiseQMA (fun _ => c) (fun _ => s) enc ⊆ promiseClass (PP enc) := by
+    PromiseQMAAt (fun _ => c) (fun _ => s) enc ⊆ promiseClass (PP enc) := by
   rcases lt_or_ge 0 c with hc | hc
   · obtain ⟨B, D, hsB, hBc⟩ := exists_threshold (le_max_right s 0) (max_lt hcs hc)
     exact PromiseQMA_subset_promiseClass_PP_of_grid (σ := fun _ => B) (D := fun _ => D)
@@ -304,7 +304,7 @@ theorem QMA_subset_A0PP : QMA enc ⊆ A0PP enc := by
   intro A hA
   obtain ⟨g, hg, T, hT, h⟩ := exists_trace_gap_threshold (B := fun _ => 2) (D := fun _ => 6)
     (.const _) (.const _) (fun _ => by decide) (fun _ => by norm_num) (fun _ => by norm_num)
-    (show PromiseProblem.ofSet A ∈ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc from hA)
+    (show PromiseProblem.ofSet A ∈ PromiseQMA enc from hA)
   refine ⟨g + g, GapP.add_mem hg hg, fun a => 2 * T a + 1, by fun_prop, fun a => ?_⟩
   obtain ⟨hyes, hno⟩ := h a
   change (a ∈ A → 2 * T a + 1 < g a + g a) ∧

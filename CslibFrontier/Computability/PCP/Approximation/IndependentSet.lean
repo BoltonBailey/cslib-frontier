@@ -29,7 +29,9 @@ number `Graph.vertexCoverNum`, the extreme targets of the decision problems `Ind
 * `GapClique s`: is `cliqueNum G ≥ k`, or `cliqueNum G ≤ s * k`?
 * `GapVertexCover r`: is `vertexCoverNum G ≤ k`, or `vertexCoverNum G ≥ r * k`?
 
-The yes-instances of the first two are exactly `IndependentSet` and `Clique`.
+The no-case in each problem also requires strict separation of the two thresholds. In
+particular a zero target never gives a no-instance. The first two yes-sets are exactly
+`IndependentSet` and `Clique`. For `VertexCover` cap the budget at the vertex count.
 
 For Independent Set and Clique, the reduction of Feige, Goldwasser, Lovász, Safra and Szegedy
 [FeigeGoldwasserLovaszSafraSzegedy1996] ([Goldreich2007DraftR5], Exercise 9.18; [Arora and Barak,
@@ -177,19 +179,20 @@ end SAT
 
 /-- The gap problem of **maximum independent set** with soundness `s`: on an instance `x`,
 the yes-instances have an independent set of `x.m` declared vertices, and the no-instances have no
-independent set of more than `s * x.m` declared vertices. -/
+independent set of more than `s * x.m` declared vertices and require `s * x.m < x.m`. -/
 noncomputable def GapIndependentSet (s : ℝ) : PromiseProblem IndependentSetInstance :=
   PromiseProblem.gapMax (fun x => x.graph.indepNum) (fun x => x.m) (fun x => s * x.m)
 
 /-- The gap problem of **maximum clique** with soundness `s`: on an instance `x`, the
 yes-instances have a clique of `x.m` declared vertices, and the no-instances have no clique of more
-than `s * x.m` declared vertices. -/
+than `s * x.m` declared vertices and require `s * x.m < x.m`. -/
 noncomputable def GapClique (s : ℝ) : PromiseProblem CliqueInstance :=
   PromiseProblem.gapMax (fun x => x.graph.cliqueNum) (fun x => x.m) (fun x => s * x.m)
 
 /-- The gap problem of **minimum vertex cover** with ratio `r`: on an instance `x`, the
 yes-instances have a vertex cover of at most `x.k` declared vertices, and the no-instances have no
-vertex cover of fewer than `r * x.k` declared vertices. -/
+vertex cover of fewer than `r * x.k` declared vertices and require `x.k < r * x.k`. In
+particular a positive optimum at budget zero is outside the promise. -/
 noncomputable def GapVertexCover (r : ℝ) : PromiseProblem VertexCoverInstance :=
   PromiseProblem.gapMin (fun x => x.graph.vertexCoverNum) (fun x => x.k) (fun x => r * x.k)
 
@@ -218,6 +221,20 @@ theorem yes_GapClique : (GapClique s).yes = Clique := by
   ext ⟨G, k⟩
   simp only [GapClique, PromiseProblem.mem_yes_gapMax, Nat.cast_le, Graph.le_cliqueNum_iff,
     mem_Clique_iff]
+
+/-- The gap yes-case allows an oversized budget. Capping it at the number of declared
+vertices recovers the exact-cardinality decision problem. -/
+theorem mem_yes_GapVertexCover_iff {G : Graph} {k : ℕ} :
+    (⟨G, k⟩ : VertexCoverInstance) ∈ (GapVertexCover r).yes ↔
+      (⟨G, min k G.vertices.toFinset.card⟩ : VertexCoverInstance) ∈ VertexCover := by
+  simp only [GapVertexCover, PromiseProblem.mem_yes_gapMin, Nat.cast_le]
+  constructor
+  · intro hk
+    obtain ⟨hsize, S, hS, hcover, hcard⟩ :=
+      mem_VertexCover_iff_exists_card_le_mk.mp G.vertexCoverNum_mem_VertexCover
+    exact mem_VertexCover_iff_exists_card_le_mk.mpr
+      ⟨min_le_right _ _, S, hS, hcover, hcard.trans (le_min hk hsize)⟩
+  · exact fun h => (Graph.vertexCoverNum_le_of_mem_VertexCover h).trans (min_le_left _ _)
 
 /-! ### Reductions -/
 

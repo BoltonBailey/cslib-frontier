@@ -62,7 +62,7 @@ example : PromiseProblem.ofSet HeadOrEmpty ∈ promiseClass (PP encBits) :=
 
 -- Any constant gap suffices, e.g. completeness `0.51` and soundness `0.5`.
 example (Q : PromiseProblem (List Bool))
-    (hQ : Q ∈ PromiseQMA (fun _ => 51 / 100) (fun _ => 1 / 2) encBits) :
+    (hQ : Q ∈ PromiseQMAAt (fun _ => 51 / 100) (fun _ => 1 / 2) encBits) :
     Q ∈ promiseClass (PP encBits) :=
   PromiseQMA_subset_promiseClass_PP (by norm_num) hQ
 
@@ -76,7 +76,7 @@ theorem mul_one_sub_inv (n : ℕ) : ((n : ℝ) + 1) * (1 - 1 / ((n : ℝ) + 1)) 
   ring
 
 theorem mem_promiseClass_PP_of_gap (Q : PromiseProblem (List Bool))
-    (hQ : Q ∈ PromiseQMA (fun _ => 1) (fun n => 1 - 1 / ((n : ℝ) + 1)) encBits) :
+    (hQ : Q ∈ PromiseQMAAt (fun _ => 1) (fun n => 1 - 1 / ((n : ℝ) + 1)) encBits) :
     Q ∈ promiseClass (PP encBits) := by
   refine PromiseQMA_subset_promiseClass_PP_of_gap (q := fun n => n + 1) (σ := fun n => 2 * n)
     (by fun_prop) (by fun_prop) (fun n => ?_) (fun n => ?_) (fun n => ?_) hQ
@@ -87,7 +87,7 @@ theorem mem_promiseClass_PP_of_gap (Q : PromiseProblem (List Bool))
 
 -- The verifier `readWitness`, which places `HeadOrEmpty` in `QMA(1, 0)`, meets this gap.
 example : PromiseProblem.ofSet HeadOrEmpty ∈ promiseClass (PP encBits) :=
-  mem_promiseClass_PP_of_gap _ (PromiseQMA_mono (fun _ => le_rfl)
+  mem_promiseClass_PP_of_gap _ (PromiseQMAAt_mono (fun _ => le_rfl)
     (fun n => sub_nonneg.2 (div_le_one_of_le₀ (by linarith) (by positivity)))
     headOrEmpty_mem_PromiseQMA)
 

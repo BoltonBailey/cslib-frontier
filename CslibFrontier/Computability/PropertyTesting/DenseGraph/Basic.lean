@@ -155,8 +155,9 @@ structure IsOneSidedTester {n : ℕ} (T : Tester n) (P : SimpleGraph (Fin n) →
 /-- The family of graph properties `P n` (one for each number `n` of vertices) is one-sided
 testable with query bound `q`: for every proximity `ε > 0` and every `n` there is a one-sided
 tester for `P n` with proximity `ε` asking at most `q ε` queries, a bound independent of `n`.
-The properties `P n` need not be isomorphism-invariant; this harmlessly generalizes Goldreich's
-definition. -/
+This is nonuniform query complexity in both `n` and `ε`. No algorithm generating the testers
+is required. In particular an arbitrary property of the vertex count alone needs no queries.
+The properties `P n` need not be isomorphism-invariant. -/
 def OneSidedTestable (P : ∀ n, SimpleGraph (Fin n) → Prop) (q : ℝ → ℕ) : Prop :=
   ∀ ε, 0 < ε → ∀ n, ∃ T : Tester n, IsOneSidedTester T (P n) ε (q ε)
 
@@ -302,6 +303,19 @@ theorem acceptProb_nonneg {n : ℕ} (T : Tester n) (G : SimpleGraph (Fin n)) :
 theorem acceptProb_pure {n : ℕ} (b : Bool) (G : SimpleGraph (Fin n)) :
     acceptProb (pure b : Tester n) G = if b then 1 else 0 := by
   cases b <;> simp [acceptProb]
+
+/-- Nonuniformity permits every property of the vertex count alone, even for an undecidable
+set of counts. The tester can hardcode the answer for its size. -/
+theorem oneSidedTestable_of_size (U : Set ℕ) :
+    OneSidedTestable (fun n _ => n ∈ U) (fun _ => 0) := by
+  classical
+  intro ε hε n
+  refine ⟨pure (decide (n ∈ U)), .pure _ _, fun G hG => ?_, fun G hfar => ?_⟩
+  · simp [hG]
+  · have hn : n ∉ U := fun hn =>
+      not_isFar_of_property (P := fun _ => n ∈ U) (G := G) hn hε.le hfar
+    rw [acceptProb_pure, decide_eq_false hn, ite_eq_right (by decide)]
+    positivity
 
 /-- A one-sided tester never rejects a graph with the property. -/
 theorem IsOneSidedTester.evalWith_false_eq_zero {n : ℕ} {P : SimpleGraph (Fin n) → Prop}

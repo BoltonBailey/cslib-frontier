@@ -105,11 +105,41 @@ example :
   rw [show (1 + (1 - s₀) / 2 : ℝ) = 1 + 1 / (3 * 2 ^ 78) by norm_num] at h
   exact nonempty_of_polyTimeReducible h satFormula_mem_yes contradiction_mem_no
 
+-- A budget exceeding the vertex count is legal for the gap yes-case.
+example : (⟨⟨[], []⟩, 1⟩ : VertexCoverInstance) ∈ (GapVertexCover 2).yes ∧
+    (⟨⟨[], []⟩, 1⟩ : VertexCoverInstance) ∉ VertexCover := by
+  constructor
+  · rw [mem_yes_GapVertexCover_iff, mem_VertexCover_iff_mk]
+    exact ⟨∅, by simp, by simp, by simp⟩
+  · intro h
+    have := (mem_VertexCover_iff_exists_card_le_mk.mp h).1
+    simp at this
+
+-- A positive optimum at budget zero is neither yes nor no.
+example : (⟨⟨[0, 1], [(0, 1)]⟩, 0⟩ : VertexCoverInstance) ∉ (GapVertexCover 2).yes ∧
+    (⟨⟨[0, 1], [(0, 1)]⟩, 0⟩ : VertexCoverInstance) ∉ (GapVertexCover 2).no := by
+  constructor
+  · intro h
+    rw [mem_yes_GapVertexCover_iff, mem_VertexCover_iff_mk] at h
+    obtain ⟨S, _, hcover, hsize⟩ := h
+    have hzero : S = ∅ := Finset.card_eq_zero.mp (by simpa using hsize)
+    have := hcover 0 (by simp) 1 (by simp) (Graph.toSimpleGraph_adj.mpr (by simp))
+    simp [hzero] at this
+  · norm_num [GapVertexCover, PromiseProblem.mem_no_gapMin]
+
 /-! ### Generalized Geography -/
 
 /-- With one arc from the start, the first player moves and the second player is stuck. -/
 example : (⟨⟨[0, 1], [(0, 1)]⟩, 0⟩ : GeneralizedGeographyInstance) ∈ GeneralizedGeography := by
   rw [mem_GeneralizedGeography, Graph.geographyWins_iff]
+  refine ⟨1, by simp, by simp, by simp, ?_⟩
+  rw [Graph.geographyWins_iff]
+  simp
+
+-- Declaring an omitted start preserves a winning game.
+example : (⟨⟨[1], [(0, 1)]⟩, 0⟩ : GeneralizedGeographyInstance) ∈ GeneralizedGeography := by
+  rw [mem_GeneralizedGeography, Graph.geographyWins_cons_visited _ 0 (vis := [0]) (by simp),
+    Graph.geographyWins_iff]
   refine ⟨1, by simp, by simp, by simp, ?_⟩
   rw [Graph.geographyWins_iff]
   simp

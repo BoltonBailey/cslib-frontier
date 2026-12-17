@@ -169,6 +169,26 @@ def toGraph (g : Graph C) (eval : C → α → α → Bool) :
   dst i := (g.edges.get i).dst
   rel i a b := eval (g.edges.get i).constraint a b = true
 
+/-- Declaring enough vertices repairs every endpoint without changing the interpreted graph.
+Only the vertex count may grow. In particular every gap instance interpreted via `toGraph`
+admits a well-formed representative with the same edge occurrences and constraints. -/
+theorem exists_wellFormed_extension (g : Graph C) (eval : C → α → α → Bool) :
+    ∃ n, g.vertices ≤ n ∧ (Graph.mk n g.edges).WellFormed ∧
+      (Graph.mk n g.edges).toGraph eval = g.toGraph eval := by
+  have bound (es : List (Edge C)) :
+      ∃ n, g.vertices ≤ n ∧ ∀ e ∈ es, e.src < n ∧ e.dst < n := by
+    induction es with
+    | nil => exact ⟨g.vertices, le_rfl, by simp⟩
+    | cons e es ih =>
+      obtain ⟨n, hn, he⟩ := ih
+      refine ⟨max n (max e.src e.dst + 1), by omega, fun f hf => ?_⟩
+      rcases List.mem_cons.mp hf with rfl | hf
+      · omega
+      · have := he f hf
+        omega
+  obtain ⟨n, hn, he⟩ := bound g.edges
+  exact ⟨n, hn, he, rfl⟩
+
 /-- An occurrence enumeration and pointwise edge semantics identify the entire graph.
 No injectivity of the stored edge values is required, so loops and parallel edges are retained. -/
 theorem toGraph_eq_comap {V ι : Type*} (g : Graph C) (eval : C → α → α → Bool)

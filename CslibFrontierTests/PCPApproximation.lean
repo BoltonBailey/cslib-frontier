@@ -208,8 +208,17 @@ private def directTester (α : Type) : AssignmentTester α Unit Empty Unit (Fin 
 
 private theorem direct_sound (α : Type) :
     (directTester α).Sound (fun table => table ()) 1 := by
+  refine ⟨inferInstance, ?_⟩
   intro C π h
   simp [directTester, LocalTest.acceptProb, LocalTest.Passes, h]
+
+-- Deterministic testing uses one coin. An empty sample space cannot certify soundness
+-- even for a vacuous bound.
+example (T : AssignmentTester Bool Unit Empty Empty (Fin 2) Bool) :
+    ¬ T.Sound (fun table => table ()) 0 := by
+  intro h
+  obtain ⟨r⟩ := h.1
+  exact r.elim
 
 private def rejecting : ConstraintGraph Unit Unit Bool :=
   ⟨fun _ => (), fun _ => (), fun _ _ _ => False⟩
@@ -245,7 +254,8 @@ example : constraintAware.IsComplete ∧ constraintAware.Sound (fun table => tab
   constructor
   · intro C σ h r
     simp [constraintAware, AssignmentTester.honestProof, LocalTest.Passes, h]
-  · intro C π h
+  · refine ⟨inferInstance, ?_⟩
+    intro C π h
     simp [constraintAware, LocalTest.acceptProb, LocalTest.Passes, h]
 
 /-! ### Arithmetic amplifier non-vacuity -/

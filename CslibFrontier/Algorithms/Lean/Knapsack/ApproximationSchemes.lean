@@ -34,6 +34,7 @@ open scoped List
 
 /-- The 0–1 knapsack maximization problem, with a list of selected items as a solution. -/
 @[expose] def optimizationProblem : NPOptimizationProblem encInstance encItems where
+  solutionDecoder := PartialDecoder.ofDecoder (Decoder.list (Decoder.pair Decoder.nat Decoder.nat))
   Feasible x s := s <+ x.1 ∧ (s.map Prod.fst).sum ≤ x.2
   exists_feasible x := ⟨[], List.nil_sublist _, Nat.zero_le x.2⟩
   feasible_mem_P := by

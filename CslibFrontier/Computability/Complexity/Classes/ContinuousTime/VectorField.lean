@@ -446,8 +446,10 @@ theorem noParamMultiplier_of_two_distinct_params {d p : ℕ} {P : MvPolynomial (
 3. all monomial coefficients have uniformly bounded magnitude `≤ coeffBound`;
 4. every coordinate polynomial satisfies `NoParamMultiplier`.
 
-Combined with the uniform parameter, state, trajectory-speed, and spectral bounds on
-`ContinuousTimeSystem`, this rules out input-dependent fast clocks. -/
+The additional amplitude, speed and spectral bounds on `ContinuousTimeSystem` control
+absolute rates. They allow relative speedups. With `p = 1 / k` and `k` states satisfying
+`yᵢ' = 1 - yᵢ` from `1`, replacing `-p x + (1 - y₁)` by `-p x (∑ yᵢ) + (1 - y₁)` changes
+the decay rate of `x` from `1 / k` to `1` while both rates stay bounded. -/
 structure IsElementaryFamily {dim paramDim : ℕ → ℕ}
     (F : ∀ k, VectorFieldFormula (dim k) (paramDim k)) : Prop where
   /-- All syntactic constants across the family lie in one fixed finite set of rationals. -/
@@ -684,7 +686,10 @@ abbrev encBitQuery {α : Type} (encIn : α ↪ List Bool) : (ℕ × α) ↪ List
 /-- A function `f : α → β` is **bit-computable in a Boolean language class `𝒞`** (such as
 `LogspaceUniformAC 0`, `LogspaceUniformNC 1`, or `LogspaceUniformNCAll`) when its encoded output
 length is polynomially bounded in the encoded input length and both its output-bit and
-output-length languages belong to `𝒞`. -/
+output-length languages belong to `𝒞`. Both are exact languages on all words, rejecting
+malformed queries. In particular, when all outputs have nonempty encodings the length query
+at index zero recognizes the image of `encIn` on the suffix. Even a constant one-bit output
+therefore requires input-code recognition. -/
 structure BitComputableIn {α β : Type} (𝒞 : Set (Language Bool))
     (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (f : α → β) : Prop where
   /-- Encoded output length is bounded by a polynomial in the encoded input length. -/

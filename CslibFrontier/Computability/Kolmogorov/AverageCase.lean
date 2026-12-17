@@ -77,7 +77,10 @@ theorem mildlyHardOnAverageENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n
   have heq (v : ℕ) (x : List Bool) :
       ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
     rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
-  simp only [MildlyHardOnAverageENat, MildlyHardOnAverage, heq]
+  have hfinite : ∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → timeBounded t x ≠ ⊤ :=
+    .of_forall fun _ x _ => timeBounded_ne_top (ht x.length)
+  rw [MildlyHardOnAverageENat, and_iff_right hfinite]
+  simp only [MildlyHardOnAverage, heq]
 
 /-- Whenever `∀ n, n + 1 ≤ t n`, `MildlyHardOnAverageIOENat (timeBounded t)` is equivalent to
 `MildlyHardOnAverageIO (timeBoundedNat t)`. -/
@@ -86,7 +89,10 @@ theorem mildlyHardOnAverageIOENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n,
   have heq (v : ℕ) (x : List Bool) :
       ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
     rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
-  simp only [MildlyHardOnAverageIOENat, MildlyHardOnAverageIO, heq]
+  have hfinite : ∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → timeBounded t x ≠ ⊤ :=
+    .of_forall fun _ x _ => timeBounded_ne_top (ht x.length)
+  rw [MildlyHardOnAverageIOENat, and_iff_right hfinite]
+  simp only [MildlyHardOnAverageIO, heq]
 
 /-! ### Generator $K^t$ upper bound
 ([Liu and Pass, Proof of Theorem 5.2, Eq. (3), §5.2, pp. 11–12 of arXiv:2009.11514v1][LiuPass2020])

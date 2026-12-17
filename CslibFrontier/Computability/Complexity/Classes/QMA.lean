@@ -18,7 +18,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Verifier
 polynomial-time quantum verifier receives, besides the input, a quantum witness state
 [Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], Section 14.2, Definition 14.2;
 [Watrous][Watrous2008], Section V.1; [Marriott, Watrous][MarriottWatrous2005], Definition 3.1. A
-promise problem `Q` is in `PromiseQMA c s enc` when some polynomial-time uniform family of verifiers
+promise problem `Q` is in `PromiseQMAAt c s enc` when a polynomial-time uniform verifier family
 (`Cslib.Quantum.UniformVerifierFamily`) satisfies, with `n` the length of the encoded instance:
 
 * **completeness**: for every yes-instance some unit witness state is accepted with probability at
@@ -38,12 +38,13 @@ formalized here. The verifiers are uniform circuit families over the gate set of
 
 * `Cslib.Complexity.PromiseProblem.IsQMAVerifier`: a verifier family decides a promise problem with
   given completeness and soundness.
-* `Cslib.Complexity.PromiseQMA`: `QMA(c, s)` for promise problems.
+* `Cslib.Complexity.PromiseQMAAt`: verifier inequalities at specified real bounds.
+* `Cslib.Complexity.PromiseQMA`: the uniform promise class with fixed thresholds.
 * `Cslib.Complexity.QMA`: the class `QMA` of decision problems.
 
 ## Main results
 
-* `Cslib.Complexity.PromiseQMA_mono`: weakening completeness and soundness.
+* `Cslib.Complexity.PromiseQMAAt_mono`: weakening completeness and soundness.
 * `Cslib.Complexity.BQP_subset_QMA`: `BQP ⊆ QMA`.
 
 `NP ⊆ QMA` is `Cslib.Complexity.NP_subset_QMA`, `MA ⊆ QMA` is
@@ -77,17 +78,24 @@ def PromiseProblem.IsQMAVerifier (enc : α ↪ List Bool) (c s : ℕ → ℝ) (V
     (a ∈ Q.no → ∀ ψ : Qubits (V.witnessLength (enc a).length), ‖ψ‖ = 1 →
       V.acceptProb (enc a) ψ ≤ s (enc a).length)
 
-/-- **`QMA(c, s)`** for promise problems: the promise problems decided by a polynomial-time
-uniform family of quantum verifiers with completeness `c` and soundness `s`, with respect to the
-encoding `enc` of instances. -/
-def PromiseQMA (c s : ℕ → ℝ) (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
+/-- Verifier inequalities at arbitrary real bounds. Only the verifier must be uniform.
+The bounds can encode advice even with constant separation. A verifier accepting with
+probability `1 / 2` suffices for any set of lengths if one takes `(c,s) = (1/2,1/4)`
+on that set and `(3/4,1/2)` elsewhere. Use `PromiseQMA` for the canonical class.
+The counting results for variable bounds require a computable separating grid. -/
+def PromiseQMAAt (c s : ℕ → ℝ) (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {Q | ∃ V : UniformVerifierFamily, Q.IsQMAVerifier enc c s V}
+
+/-- The uniform promise class with completeness at least two thirds and soundness at most
+one third. -/
+noncomputable abbrev PromiseQMA (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
+  PromiseQMAAt (fun _ => 2 / 3) (fun _ => 1 / 3) enc
 
 /-- **`QMA`**: the decision problems decided by a polynomial-time uniform family of quantum
 verifiers with completeness `2 / 3` and soundness `1 / 3`, with respect to the encoding `enc` of
 instances. -/
 def QMA (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | PromiseProblem.ofSet A ∈ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc}
+  {A | PromiseProblem.ofSet A ∈ PromiseQMA enc}
 
 variable {enc : α ↪ List Bool} {A : Set α}
 
@@ -100,8 +108,8 @@ theorem mem_QMA : A ∈ QMA enc ↔ ∃ V : UniformVerifierFamily, ∀ a,
   Iff.rfl
 
 /-- Weakening the completeness and soundness bounds enlarges `QMA(c, s)`. -/
-theorem PromiseQMA_mono {c c' s s' : ℕ → ℝ} (hc : ∀ n, c' n ≤ c n) (hs : ∀ n, s n ≤ s' n) :
-    PromiseQMA c s enc ⊆ PromiseQMA c' s' enc := by
+theorem PromiseQMAAt_mono {c c' s s' : ℕ → ℝ} (hc : ∀ n, c' n ≤ c n) (hs : ∀ n, s n ≤ s' n) :
+    PromiseQMAAt c s enc ⊆ PromiseQMAAt c' s' enc := by
   rintro Q ⟨V, hV⟩
   refine ⟨V, fun a => ⟨fun ha => ?_, fun ha ψ hψ => ((hV a).2 ha ψ hψ).trans (hs _)⟩⟩
   obtain ⟨ψ, hψ, h⟩ := (hV a).1 ha

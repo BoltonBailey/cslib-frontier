@@ -135,8 +135,9 @@ theorem edgeExpansion_div_le_normalizedEdgeExpansion {V : Type*} [Fintype V] [De
     _ = #(R.toSimpleGraph.interedges S Sᶜ) * (d : ℝ) := mul_comm _ _
 
 /-- Validity predicate for a `d`-regular small-set expansion instance at volume parameter `δ`:
-`x.degree ≥ 1`, `x.graph.induced` is `x.degree`-regular, and `2 ≤ δ * |V|` so the target volume
-interval `[δ |V| / 2, δ |V|]` contains at least one nonempty vertex subset. -/
+`x.degree ≥ 1`, `x.graph.induced` is `x.degree`-regular, and `2 ≤ δ * |V|`. In the intended
+range `0 < δ ≤ 1 / 2`, the volume interval `[δ |V| / 2, δ |V|]` therefore contains the size
+of a nonempty subset. This predicate alone imposes no upper bound on `δ`. -/
 @[expose] def RegularGraphInstance.IsValidFor (x : RegularGraphInstance) (δ : ℚ) : Prop :=
   1 ≤ x.degree ∧
   x.graph.induced.IsRegularOfDegree x.degree ∧

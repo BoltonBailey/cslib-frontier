@@ -109,6 +109,25 @@ theorem geographyWins_congr {G : Graph} {vis vis' : List ℕ} (h : ∀ u, u ∈ 
         ⟨hc.1, hc.2.1, (not_congr (h w)).2 hc.2.2⟩
       exact ⟨hc', (ih w hc' (hcons w)).not.2 hl⟩
 
+/-- Declaring an already visited vertex never changes the winning player. In particular this
+normalizes games whose start was omitted from the vertex list. -/
+theorem geographyWins_cons_visited (G : Graph) (u : ℕ) {vis : List ℕ} (hu : u ∈ vis) (v : ℕ) :
+    G.GeographyWins vis v ↔ (Graph.mk (u :: G.vertices) G.edges).GeographyWins vis v := by
+  revert hu
+  fun_induction GeographyWins G vis v with
+  | case1 vis v ih =>
+    intro hu
+    rw [geographyWins_iff (G := Graph.mk (u :: G.vertices) G.edges)]
+    simp only [exists_prop, and_assoc]
+    constructor
+    · rintro ⟨w, he, hw, hv, hl⟩
+      exact ⟨w, he, List.mem_cons_of_mem _ hw, hv,
+        (ih w ⟨he, hw, hv⟩ (List.mem_cons_of_mem _ hu)).not.mp hl⟩
+    · rintro ⟨w, he, hw, hv, hl⟩
+      have hw' : w ∈ G.vertices := (List.mem_cons.mp hw).resolve_left fun h => hv (h.symm ▸ hu)
+      exact ⟨w, he, hw', hv,
+        (ih w ⟨he, hw', hv⟩ (List.mem_cons_of_mem _ hu)).not.mpr hl⟩
+
 end Graph
 
 /-- An instance `(graph, start)` of **Generalized Geography**. -/
@@ -130,7 +149,9 @@ attribute [fun_prop] encGeneralizedGeography_graph_polyTime
 
 /-- **Generalized Geography**, vertex version [Sipser, Section 8.3][Sipser2013]
 [LichtensteinSipser1980]: the graphs with a start vertex on which the first player wins, moving
-first with the token on the start vertex, when no vertex may be visited twice. -/
+first with the token on the start vertex, when no vertex may be visited twice. The start may
+be omitted from the declared list. It is visited initially, so adding it to the list gives the
+same game by `Graph.geographyWins_cons_visited`. -/
 @[expose]
 def GeneralizedGeography : Set GeneralizedGeographyInstance :=
   {x | x.graph.GeographyWins [x.start] x.start}

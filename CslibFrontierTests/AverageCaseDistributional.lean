@@ -11,10 +11,12 @@ import CslibFrontier.Computability.Complexity.Classes.AverageCase.MildHardness
 import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Nat.Prime.Basic
 
 /-!
 # Tests for distributional average-case complexity
@@ -44,6 +46,23 @@ open scoped ENNReal
 example : Ensemble.uniform.cdf [true, false] = (3 : ℕ) / (4 : ℕ) := by
   rw [Ensemble.cdf_uniform]
   rfl
+
+-- A single atom of mass 1/3 precludes an exact strict-PPT sampler, even if the
+-- cumulative probabilities are easy to compute.
+example (D : Ensemble) (h : D.dist 1 [false] = 1 / 3) : ¬ D.PSamp := by
+  rintro ⟨S, hS, hlaw⟩
+  obtain ⟨c, d, f, _, heval⟩ := hS.exists_seeded_evaluator
+  rw [← hlaw, heval, BitString.uniformList_map_apply] at h
+  have hne (k n : ℕ) : (k : ℝ≥0∞) / 2 ^ n ≠ 1 / 3 := by
+    intro heq
+    have hr := congrArg ENNReal.toReal heq
+    simp only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_pow,
+      ENNReal.toReal_ofNat, ENNReal.toReal_one] at hr
+    have he := (div_eq_div_iff (by positivity) (by norm_num)).mp hr
+    rw [one_mul, mul_comm] at he
+    have hd : 3 ∣ 2 ^ n := ⟨k, by exact_mod_cast he.symm⟩
+    exact (by decide : ¬ 3 ∣ 2) (Nat.prime_three.dvd_of_dvd_pow hd)
+  exact hne _ _ h
 
 /-- The numeric order on words of equal length is the lexicographic order. -/
 example : [false, true, true] < [true, false, false] :=

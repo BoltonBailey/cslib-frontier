@@ -143,6 +143,7 @@ variable {α : Type*} [Fintype α] [DecidableEq α] [Nonempty α]
 least `1/28`. This is the soundness contract required by generic composition. -/
 theorem sound_assignmentTester :
     (assignmentTester (α := α)).Sound ConstraintGraph.decodeLabel (1 / 28) := by
+  refine ⟨inferInstance, ?_⟩
   intro C π h
   by_contra! hρ
   change 1 - (hadamardTester C).acceptProb π < 1 / 28 at hρ
@@ -232,7 +233,7 @@ violates the edge `e`, the tester of `e` rejects `π` with probability at least 
 theorem one_div_le_one_sub_acceptProb_of_not_satisfies
     {π : ComposePos V E α → Bool} {e : E} (he : ¬ G.Satisfies (decodeLabelling π) e) :
     1 / 28 ≤ 1 - (hadamardTester (G.rel e)).acceptProb (π ∘ G.testerPos e) :=
-  sound_assignmentTester (G.rel e) (π ∘ G.testerPos e) he
+  (sound_assignmentTester (α := α)).2 (G.rel e) (π ∘ G.testerPos e) he
 
 /-- **Soundness of composition**, for a labelling: every labelling `A` of the composed graph
 violates a proportion of the edges at least `1/476` times the proportion of the edges of `G`

@@ -126,8 +126,9 @@ def FPT (enc : α ↪ List Bool) (κ : α → ℕ) : Set (Set α) :=
 
 /-- **Slicewise polynomial time.** `A ∈ XP enc κ` when a single machine decides `A` within time
 `f (κ a) * (|enc a| + 1) ^ g (κ a)` up to a constant factor, for some functions `f` and `g`
-[DowneyFellows1999] [FlumGrohe2006]: in particular each slice `{a | κ a = k}` is decidable in
-polynomial time, with a degree depending on `k`. The functions `f` and `g` are arbitrary, where
+[DowneyFellows1999] [FlumGrohe2006]. Under the promise `κ a = k` the machine decides `A` in
+polynomial time with degree depending on `k`. The promise itself can be undecidable for an
+arbitrary parameter. The functions `f` and `g` are arbitrary, where
 [FlumGrohe2006] and [CyganEtAl2015] require them to be computable. -/
 def XP (enc : α ↪ List Bool) (κ : α → ℕ) : Set (Set α) :=
   {A | ∃ f g : ℕ → ℕ,

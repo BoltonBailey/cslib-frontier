@@ -587,7 +587,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- **`QMA ⊆ QIP` for promise problems**: a `QMA` verifier with completeness `2 / 3` and soundness
 `1 / 3` is a one-message quantum interactive proof with the same bounds. -/
 theorem PromiseQMA_subset_PromiseQIP :
-    PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc ⊆ PromiseQIP enc := by
+    PromiseQMA enc ⊆ PromiseQIP enc := by
   rintro Q ⟨V, hV⟩
   refine ⟨.ofVerifierFamily V, fun a ha => ?_, fun a ha _ strategy =>
     UniformInteractiveVerifier.acceptProb_ofVerifierFamily_le V (enc a) ((hV a).2 ha) strategy⟩

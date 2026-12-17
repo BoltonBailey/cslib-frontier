@@ -94,9 +94,10 @@ def IsComplete : Prop :=
     ∀ r, (T.test C).Passes (T.honestProof C σ) r
 
 /-- A constraint violated by the decoded input tables is rejected with probability at least `δ`.
-The decoder need not be computable; it is used only in the soundness argument. -/
+A coin must exist to define the distribution. Deterministic testers use `Unit`. The decoder
+is used only in the soundness argument and need not be computable. -/
 def Sound [Fintype R] (decode : (I → Γ) → α) (δ : ℝ) : Prop :=
-  ∀ (C : α → α → Prop) (π : (Fin 2 × I) ⊕ P → Γ),
+  Nonempty R ∧ ∀ (C : α → α → Prop) (π : (Fin 2 × I) ⊕ P → Γ),
     ¬ C (decode fun i => π (.inl (0, i))) (decode fun i => π (.inl (1, i))) →
       δ ≤ 1 - (T.test C).acceptProb π
 
@@ -195,7 +196,7 @@ theorem mul_unsatFrac_decodeLabelling_le [Fintype E]
   rw [LocalTest.acceptProb_map]
   split_ifs with he
   · simpa only [mul_one] using
-      hsound (G.rel e) (LocalTest.proofOf A ∘ testerPos G e)
+      hsound.2 (G.rel e) (LocalTest.proofOf A ∘ testerPos G e)
         (ConstraintGraph.mem_unsatEdges.1 he)
   · simpa only [mul_zero] using sub_nonneg.2 (LocalTest.acceptProb_le_one _ _)
 

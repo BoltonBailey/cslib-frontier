@@ -32,8 +32,8 @@ A verifier is a program `α → FunctionOracleComp Unit Bool`: it draws private 
 receiving the reply word. Every call is one round, and later messages may depend on earlier
 replies and coins. Its efficiency is `Cslib.Probability.IsOraclePPTOn`: one finite fair-coin machine
 with one polynomial clock realizes the verifier against every stateful oracle. The clock charges
-writing messages and reading reply bits but not the prover's computation, so the verifier exchanges
-polynomially many messages of polynomial length (`Cslib.Complexity.exists_queryBounds_of_mem_IP`)
+writing messages and reading reply bits but not the prover's computation, so the verifier sends
+polynomially many requests of polynomial length (`Cslib.Complexity.exists_queryBounds_of_mem_IP`)
 and reads only a polynomial part of each reply.
 
 A `Cslib.Complexity.Prover` is any stateful strategy answering messages: a type of private states,
@@ -202,8 +202,8 @@ theorem mem_IP_of {A : Set α} {verifier : α → FunctionOracleComp Unit Bool} 
     (hc : 2 / 3 ≤ c) (hs : s ≤ 1 / 3) : A ∈ IP enc :=
   ⟨verifier, hV, h.mono hc hs⟩
 
-/-- An `IP` verifier exchanges polynomially many messages of polynomial length: one polynomial in
-the instance length bounds the number of messages and the length of each, against every prover. -/
+/-- An `IP` verifier sends polynomially many requests of polynomial length. A common polynomial
+bounds their count and individual lengths against every prover. Prover replies may be arbitrary. -/
 theorem exists_queryBounds_of_mem_IP {A : Set α} (h : A ∈ IP enc) :
     ∃ verifier : α → FunctionOracleComp Unit Bool, IsOraclePPTOn enc encBool verifier ∧
       IsInteractiveProof verifier A (2 / 3) (1 / 3) ∧ ∃ c d : ℕ, ∀ a,

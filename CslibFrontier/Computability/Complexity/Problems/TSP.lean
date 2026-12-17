@@ -109,9 +109,10 @@ from each city of `p` to the next one, the last city returning to the first. A t
 
 end TSP
 
-/-- The traveling salesman problem: the instances `x : TSPInstance` such that some closed tour
-visiting each city `0, …, x.dist.length - 1` exactly once has length at most `x.bound`
-[Papadimitriou, Section 9.3][Papadimitriou94]. -/
+/-- The traveling salesman problem with zero padding. An instance `x : TSPInstance` belongs
+when some closed tour visiting each city `0, …, x.dist.length - 1` exactly once has length
+at most `x.bound` [Papadimitriou, Section 9.3][Papadimitriou94]. The extension to ragged
+matrices charges zero for missing entries. An absent entry permits a free trip. -/
 @[expose] def TSP : Set TSPInstance :=
   {x | ∃ p : List ℕ, p.Perm (List.range x.dist.length) ∧ TSP.tourLength x.dist p ≤ x.bound}
 

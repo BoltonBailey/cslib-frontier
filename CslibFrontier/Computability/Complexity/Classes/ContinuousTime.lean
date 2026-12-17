@@ -32,14 +32,13 @@ A `ContinuousTimeSystem encIn encOut D` solves a function `f : α → β` (or de
    polynomially many binary-encoded rational input parameters `params a : Fin (paramDim k) → ℚ`.
    The vector field `field k` satisfies `IsElementaryFamily` and obeys the uniformity discipline
    `D`.
-2. **Uniform amplitude and rate bounds (preventing fast clocks).** Together with
+2. **Uniform amplitude and rate bounds.** Together with
    `IsElementaryFamily`, a system satisfies uniform bounds on parameter magnitude
    (`exists_paramBound`), trajectory state amplitude (`exists_stateBound`), trajectory speed
    (`exists_speedBound`), and Jacobian spectral radius at every attractor (`exists_spectralBound`).
-   These close the auxiliary-state clock (`z = 2^{L^c}`), zero-trajectory perturbation
-   (`u₀ * G + y`), state-sum polynomial clock (`(∑ z_j) * G`), and nonlinear parameter-speedup
-   (`(u₀ + x²)(u₁ - x)`) bypasses while preserving global positive scalar time rescaling
-   `F ↦ c • F` (`normalizedHaltingTime_rescale_invariant`).
+   These exclude unbounded absolute speeds, state magnitudes and attractor spectral radii.
+   A family with a vanishing rate can still accelerate up to a constant rate. Global positive
+   scalar rescaling preserves normalized time (`normalizedHaltingTime_rescale_invariant`).
 3. **NC initialization.** The rational initial state `init a : Fin (dim k) → ℚ` is bit-computable
    in `D.initClass` (`LogspaceUniformNCAll` for the source's `NC` condition).
 4. **ODE flow, full-dimensional attracting basin, and quantized uniform readout.** The trajectory
@@ -179,7 +178,10 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   `attractor a`. -/
   attracts : ∀ a, AttractsExponentiallyOn (evalField (field (shape a)) (params a))
     (region a) (attractor a)
-  /-- Precision radius `ε(a)` defining the halting neighborhood around `attractor a`. -/
+  /-- Certificate radius defining the halting neighborhood around `attractor a`. No uniform
+  procedure is required to produce it or signal entry. For example, for `x' = -x` from `1`,
+  the choice `exp (-T a)` with `T a ≥ 1` yields entry time `T a`, even for a noncomputable
+  profile. The cost belongs to the chosen certificate. -/
   precision : α → ℝ
   /-- Precision radius is strictly positive. -/
   precision_pos : ∀ a, 0 < precision a
@@ -214,7 +216,7 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   decode : List Bool → β
   /-- Uniformity of `decode` within `D.paramClass`, preventing non-computable readout collapse. -/
   decode_uniform : BitComputableIn D.paramClass encBits encOut decode
-  /-- Fixed reference instance setting the characteristic time unit `τ_ref`. -/
+  /-- Fixed reference instance setting the clock unit. This requires a nonempty input type. -/
   ref : α
 
 namespace ContinuousTimeSystem
@@ -475,12 +477,21 @@ variable {α β : Type}
 
 /-- Functions `f : α → β` computed by a `ContinuousTimeSystem` under uniformity discipline `D`
 whose worst-case normalized halting time at input bit-length `L` is `O(T L)`, i.e. bounded by
-`C₁ * T L + C₂` for constants `C₁, C₂ ≥ 0`. -/
+`C₁ * T L + C₂` for constants `C₁, C₂ ≥ 0`. With no input there is no reference instance,
+so this class and its decision specializations are empty. -/
 @[expose] def FCTIME (encIn : α ↪ List Bool) (encOut : β ↪ List Bool)
     (D : UniformityDiscipline) (T : ℕ → ℝ) : Set (α → β) :=
   {f | ∃ (S : ContinuousTimeSystem encIn encOut D) (C₁ C₂ : ℝ),
     0 ≤ C₁ ∧ 0 ≤ C₂ ∧ S.ComputesFun f ∧
     ∀ a : α, S.normalizedHaltingTime a ≤ C₁ * T (encIn a).length + C₂}
+
+/-- The clock reference witnesses nonemptiness of the domain even when the requested
+resource bound and correctness specification would be vacuous. -/
+theorem nonempty_of_mem_FCTIME {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
+    {D : UniformityDiscipline} {T : ℕ → ℝ} {f : α → β} (h : f ∈ FCTIME encIn encOut D T) :
+    Nonempty α := by
+  obtain ⟨S, _⟩ := h
+  exact ⟨S.ref⟩
 
 /-- Decision problems `A : Set α` decided by a `ContinuousTimeSystem` under discipline `D` in
 normalized time `O(T L)` (computing `Turing.MultiTapeTM.indicator A : α → Bool`). -/

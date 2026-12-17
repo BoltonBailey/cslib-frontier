@@ -327,7 +327,8 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- **`PromiseNP ⊆ QMA(1, 0)`**: the verifier of an NP relation, run on a witness state, accepts a
 basis state certificate with certainty, and when no certificate exists it accepts no witness
 state. -/
-theorem PromiseNP_subset_PromiseQMA : PromiseNP enc ⊆ PromiseQMA (fun _ => 1) (fun _ => 0) enc := by
+theorem PromiseNP_subset_PromiseQMA :
+    PromiseNP enc ⊆ PromiseQMAAt (fun _ => 1) (fun _ => 0) enc := by
   intro Q hQ
   obtain ⟨p, V, hV, hyes, hno⟩ := mem_PromiseNP_iff.mp hQ
   obtain ⟨F, hF⟩ := exists_uniformCircuitFamily hV
@@ -351,7 +352,7 @@ theorem PromiseNP_subset_PromiseQMA : PromiseNP enc ⊆ PromiseQMA (fun _ => 1) 
 
 /-- **`NP ⊆ QMA`** [Watrous][Watrous2008], Section V.2. -/
 theorem NP_subset_QMA : NP enc ⊆ QMA enc := fun A hA =>
-  PromiseQMA_mono (fun _ => by norm_num) (fun _ => by norm_num)
+  PromiseQMAAt_mono (fun _ => by norm_num) (fun _ => by norm_num)
     (PromiseNP_subset_PromiseQMA (ofSet_mem_PromiseNP.mpr hA))
 
 end Cslib.Complexity

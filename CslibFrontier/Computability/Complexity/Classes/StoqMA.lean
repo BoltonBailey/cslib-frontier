@@ -45,7 +45,7 @@ computational-basis measurement of qubit `0` in `|1⟩`).
   `UniformVerifierFamily` by prepending the Hadamard layer and appending `H_0, NOT_0`.
 * `Cslib.Quantum.UniformStoqVerifierFamily.acceptProb`: acceptance probability on an input word and
   witness state.
-* `Cslib.Complexity.PromiseProblem.IsStoqMAVerifier`, `Cslib.Complexity.PromiseStoqMAGap`,
+* `Cslib.Complexity.PromiseProblem.IsStoqMAVerifier`, `Cslib.Complexity.PromiseStoqMAAt`,
   `Cslib.Complexity.PromiseStoqMA`, `Cslib.Complexity.StoqMA`: gap-parametrized, canonical
   inverse-polynomial-gap `PromiseStoqMA` around `3 / 4`, and decision specialization `StoqMA`.
 
@@ -56,9 +56,9 @@ computational-basis measurement of qubit `0` in `|1⟩`).
 * `Cslib.Quantum.UniformStoqVerifierFamily.acceptProb_le_absState`: nonnegative-witness optimality.
 * `Cslib.Quantum.UniformStoqVerifierFamily.acceptProb_ge_half_of_nonneg`: stoquastic acceptance
   floor `1 / 2 ≤ V.acceptProb x ψ` on unit nonnegative real witnesses.
-* `Cslib.Complexity.PromiseStoqMAGap_subset_PromiseQMA`: `PromiseStoqMAGap c s ⊆ PromiseQMA c s`.
+* `Cslib.Complexity.PromiseStoqMAAt_subset_PromiseQMAAt`: `PromiseStoqMAAt c s ⊆ PromiseQMAAt c s`.
 * `Cslib.Complexity.PromiseStoqMA_subset_PromiseQMA`:
-  `PromiseStoqMA enc ⊆ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc` via 3-coin affine bias
+  `PromiseStoqMA enc ⊆ PromiseQMA enc` via 3-coin affine bias
   shift (`3 / 4 ± δ ↦ 1 / 2 ± δ / 2`) and Kitaev parallel majority-vote amplification.
 * `Cslib.Complexity.StoqMA_subset_QMA`: `StoqMA enc ⊆ QMA enc`.
 * `Cslib.Complexity.mem_PromiseStoqMA_of_merlinArthurVerifier`,
@@ -540,9 +540,9 @@ soundness `s`. -/
     (V : UniformStoqVerifierFamily) (Q : PromiseProblem α) : Prop :=
   Q.IsQMAVerifier enc c s V.toUniformVerifierFamily
 
-/-- **`PromiseStoqMA(c, s)`**: promise problems decided by a polynomial-time uniform family of
-stoquastic verifiers with completeness `c` and soundness `s` ([BravyiBessenTerhal2006]). -/
-@[expose] def PromiseStoqMAGap (c s : ℕ → ℝ) (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
+/-- Stoquastic verifier inequalities at arbitrary bounds. As with `PromiseQMAAt`, these
+bounds may contain noncomputable advice. `PromiseStoqMA` below uses effective bounds. -/
+@[expose] def PromiseStoqMAAt (c s : ℕ → ℝ) (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
   {Q | ∃ V : UniformStoqVerifierFamily, Q.IsStoqMAVerifier enc c s V}
 
 /-- **`PromiseStoqMA`**: canonical inverse-polynomial-gap stoquastic Merlin–Arthur class centered
@@ -558,11 +558,11 @@ soundness `3 / 4 - 1 / (4 (p(n) + 1))`. -/
 @[expose] def StoqMA (enc : α ↪ List Bool) : Set (Set α) :=
   {A | PromiseProblem.ofSet A ∈ PromiseStoqMA enc}
 
-/-! ### Inclusions `PromiseStoqMAGap ⊆ PromiseQMA` and `PromiseStoqMA ⊆ PromiseQMA(2/3, 1/3)` -/
+/-! ### Inclusions `PromiseStoqMAAt ⊆ PromiseQMAAt` and `PromiseStoqMA ⊆ PromiseQMA(2/3, 1/3)` -/
 
 /-- Every stoquastic verifier family is a valid `QMA` verifier family with the same thresholds. -/
-theorem PromiseStoqMAGap_subset_PromiseQMA {c s : ℕ → ℝ} {enc : α ↪ List Bool} :
-    PromiseStoqMAGap c s enc ⊆ PromiseQMA c s enc := by
+theorem PromiseStoqMAAt_subset_PromiseQMAAt {c s : ℕ → ℝ} {enc : α ↪ List Bool} :
+    PromiseStoqMAAt c s enc ⊆ PromiseQMAAt c s enc := by
   rintro Q ⟨V, hV⟩
   exact ⟨V.toUniformVerifierFamily, hV⟩
 
@@ -1086,9 +1086,9 @@ the unified tensor-power bound (`halfSub_tensorPower_le`) for both soundness and
 private theorem promiseQMA_amplify_halfGap {enc : α ↪ List Bool}
     {Q : PromiseProblem α} {q : ℕ → ℕ}
     (hq : ComputableInPolyTime q encUnary encUnary) (hq_ge : ∀ n, 2 ≤ q n)
-    (hQ : Q ∈ PromiseQMA (fun n => 1 / 2 + 1 / (q n : ℝ))
+    (hQ : Q ∈ PromiseQMAAt (fun n => 1 / 2 + 1 / (q n : ℝ))
       (fun n => 1 / 2 - 1 / (q n : ℝ)) enc) :
-    Q ∈ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc := by
+    Q ∈ PromiseQMA enc := by
   obtain ⟨V, hV⟩ := hQ
   have hr : ComputableInPolyTime (fun n => q n * q n) encUnary encUnary := by fun_prop
   have hparams (n : ℕ) :
@@ -1114,7 +1114,7 @@ end QMAShiftAndAmplify
 majority vote yields the canonical constant-gap `(2 / 3, 1 / 3)` `PromiseQMA` verifier
 ([BravyiBessenTerhal2006]). -/
 theorem PromiseStoqMA_subset_PromiseQMA {enc : α ↪ List Bool} :
-    PromiseStoqMA enc ⊆ PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc := by
+    PromiseStoqMA enc ⊆ PromiseQMA enc := by
   rintro Q ⟨V, p, hV⟩
   have hq : ComputableInPolyTime (fun n => 8 * (p.eval n + 1)) encUnary encUnary := by fun_prop
   have hdiv (n : ℕ) : (1 : ℝ) / ((8 * (p.eval n + 1) : ℕ) : ℝ) =

@@ -161,10 +161,13 @@ theorem k4_isBalancedCutExpander : IsBalancedCutExpander k4.toSimpleGraph 1 := b
   simp only [Fintype.card_fin, one_mul]
   exact_mod_cast this
 
-/-- Proposition 5.1 and Theorem 5.3 (packaged in `CubicEdgeColoring.ddnnf_negation_separation`),
-instantiated on `K₄`: a d-DNNF for `f_{K₄}` with at most `650` nodes, and at least
-`(48/47)^(4/126)` nodes for every DNNF computing its negation. -/
-example := k4.ddnnf_negation_separation k4_isBalancedCutExpander (by decide)
+/-- The lower bound of `CubicEdgeColoring.ddnnf_negation_separation` on `K₄` requires
+at least `(48/47)^(4/126)` nodes for every DNNF computing the negation of `f_{K₄}`. -/
+example {N : Type*} [Fintype N] (D : NNF (Fin 4) N) (hD : D.IsDecomposable)
+    (hf : ∀ x, D.toFun x = !k4.someButNotAllColors x) :
+    (48 / 47 : ℝ) ^ ((4 : ℝ) / 126) ≤ D.size := by
+  have h := (k4.ddnnf_negation_separation k4_isBalancedCutExpander (by decide)).2 D hD hf
+  simpa only [Fintype.card_fin, Nat.cast_ofNat, one_mul] using h
 
 /-- The d-DNNF of Proposition 5.1 for `K₄`. -/
 example (x : Fin 4 → Bool) : k4.dDNNF.toFun x = k4.someButNotAllColors x := k4.toFun_dDNNF x

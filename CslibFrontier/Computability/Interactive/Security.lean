@@ -95,7 +95,9 @@ def Verifier.Sound (W : World oP oV) (V : Verifier oV s StmtIn StmtOut)
 strategy, ending with an output witness, makes the verifier output a statement for which that
 witness is valid, the extractor `E` recovers a valid input witness from the statement, the
 transcript and the output witness, except with probability `ε`. The extractor is an arbitrary
-function; `Verifier.EfficientKnowledgeSound` adds the efficiency requirement. -/
+total function, even on rejected transcripts. Whenever the extractor domain is inhabited,
+`WitIn` must therefore be inhabited as well. An empty relation can use a dummy witness type
+such as `Unit`. `Verifier.EfficientKnowledgeSound` adds the efficiency requirement. -/
 def Verifier.KnowledgeSound (V : Verifier OracleSpec.empty s StmtIn StmtOut)
     (relIn : StmtIn → WitIn → Prop) (relOut : StmtOut → WitOut → Prop)
     (E : StmtIn → Transcript s → WitOut → WitIn) (ε : ℝ≥0∞) : Prop :=

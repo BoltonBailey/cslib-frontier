@@ -246,14 +246,19 @@ private theorem attracts_firstBit (w : List Bool) :
     ext i
     rw [Fin.fin_one_eq_zero i]
     simp [evalField_firstBitField, firstBitAttractor]
-  forwardInvariant x₀ hx₀ γ h0 hγ t ht := by
-    have heq := eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
-      hγ (isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀)
-      (by ext i; rw [Fin.fin_one_eq_zero i]; simp [h0, linearRelax]) ht
+  forwardInvariant x₀ hx₀ := by
+    have hzero : linearRelax (firstBitParams w) x₀ 0 = x₀ := by
+      ext i
+      rw [Fin.fin_one_eq_zero i]
+      simp [linearRelax]
+    have hsol := isIntegralCurveOn_linearRelax 1 (firstBitParams w) x₀
+    refine ⟨linearRelax (firstBitParams w) x₀, hzero, hsol, fun t ht => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (firstBitField 1) (firstBitParams w))
+        hη hsol (h0.trans hzero.symm)⟩
     rw [Metric.mem_closedBall, dist_eq_norm] at hx₀ ⊢
     rw [pi_norm_le_iff_of_nonneg zero_le_one]
     intro i
-    rw [Fin.fin_one_eq_zero i, heq]
+    rw [Fin.fin_one_eq_zero i]
     have hinit : |x₀ 0 - (firstBitParams w 0 : ℝ)| ≤ 1 := by
       simpa [firstBitAttractor] using (pi_norm_le_iff_of_nonneg zero_le_one).mp hx₀ 0
     have hexp : Real.exp (-t) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
@@ -900,10 +905,11 @@ theorem attractsExponentiallyOn_maxBasin {m : ℕ} (hm : 2 ≤ m) (c : Fin m →
         (fun h => absurd (Finset.mem_univ k) h)]
       simp
     by_cases hik : i = k <;> simp [hik, hsum]
-  forwardInvariant x₀ hx₀ γ h0 hγ s hs := by
-    have huniq := eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c) hγ
-      (isIntegralCurveOn_maxFlow hm c x₀ hx₀.2) (by rw [h0, maxFlow_zero])
-    rw [huniq hs]
+  forwardInvariant x₀ hx₀ := by
+    have hsol := isIntegralCurveOn_maxFlow hm c x₀ hx₀.2
+    refine ⟨maxFlow c x₀, maxFlow_zero c x₀, hsol, fun s hs => ?_, fun _ h0 hη =>
+      eqOn_Ici_of_contDiff (contDiff_evalField (maxVectorField m) c)
+        hη hsol (h0.trans (maxFlow_zero c x₀).symm)⟩
     refine ⟨div_pos (mul_pos hx₀.1 (Real.exp_pos _)) (hx₀.2 s hs), fun t ht => ?_⟩
     rw [maxFlowDenom_maxFlow c x₀ (hx₀.2 s hs).ne' t]
     exact div_pos (hx₀.2 (s + t) (add_nonneg hs ht)) (hx₀.2 s hs)

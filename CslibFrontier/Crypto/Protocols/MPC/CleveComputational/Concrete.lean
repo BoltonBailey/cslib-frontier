@@ -214,7 +214,7 @@ theorem pos_states {P : FaultyControlProfile} {F : FaultyParty} (h : WithinFault
   rcases h with ⟨hinit, hsend, hrecv, hout, _, _⟩
   refine ⟨?_, hsend.pos_states, hrecv.pos_states, hout.pos_states⟩
   by_contra hzero
-  dsimp only [WithinControlProfile] at hinit
+  dsimp only [WithinControlProfile, WithinGlobalControlProfile] at hinit
   have hzero' : P.init.states = 0 := by omega
   rw [hzero'] at hinit
   exact not_computesInControlTimeOn_zero_states hinit

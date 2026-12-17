@@ -26,6 +26,12 @@ section Approximation
 open Cslib.Complexity Cslib.Complexity.TSP Cslib.Algorithms.Lean.TSP Cslib.Algorithms.Lean.Kruskal
 open Turing.MultiTapeTM
 
+-- A ragged two-city matrix admits a free tour, while filling the missing entries may
+-- change the cost of the same tour.
+example : (⟨[[], []], 0⟩ : TSPInstance) ∈ Cslib.Complexity.TSP ∧
+    tourLength [[0, 1], [1, 0]] [0, 1] = 2 :=
+  ⟨⟨[0, 1], List.Perm.refl _, by decide +kernel⟩, by decide +kernel⟩
+
 private def line4 : List (List ℕ) := [[0, 1, 2, 3], [1, 0, 1, 2], [2, 1, 0, 1], [3, 2, 1, 0]]
 private def δLine (i j : Fin 4) : ℕ := dist line4 i j
 private def nonMetric : List (List ℕ) :=

@@ -155,7 +155,10 @@ ratio of two naturals, each computable in polynomial time from `x` and written i
 
 /-- **Polynomial-time samplable ensembles**
 [Bogdanov and Trevisan, Definition 1][BogdanovTrevisan2006]: a native strict-PPT program, given
-`n` in unary, samples exactly `D.dist n`. -/
+`n` in unary, samples exactly `D.dist n`. This requires dyadic probabilities since a bounded
+fair-coin tree pads to a common depth. `PComp` alone permits probability `1 / 3` on the first
+word and `2 / 3` on the last at each positive length (unit mass at length zero). Its CDF is
+`1 / 3` before the last word and `1` there. Such an ensemble fails `PSamp`. -/
 @[expose] def PSamp (D : Ensemble) : Prop :=
   ∃ S : ℕ → ProbComp (List Bool), Probability.IsPPTOn encUnary encBits S ∧
     ∀ n, ProbComp.eval (S n) = D.dist n

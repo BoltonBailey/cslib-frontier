@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
+import CslibFrontier.Computability.Circuit.Boolean.HardCore.Holenstein
 import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT.Approx
 import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
@@ -43,27 +44,49 @@ example : ∑ i, #(![({0, 1} : Finset ℕ), {1, 2}] i) ≤
     4 * 1 * #(univ.biUnion ![({0, 1} : Finset ℕ), {1, 2}]) :=
   sum_card_le_four_mul_card_biUnion _ one_pos (by decide)
 
-/-- Lemma 17.9 and Exercises 17.6 and 17.10(b) at `δ = 1 / 4`. -/
-example (n : ℕ) : True := by
-  obtain ⟨-, -, -⟩ :=
-    Cslib.Code.exists_linearMap_two_mul (δ := 1 / 4) (by norm_num) (by norm_num) n
-  obtain ⟨-, -, -⟩ :=
-    Cslib.Code.exists_linearMap_ceil_div (δ := 1 / 4) (by norm_num) (by norm_num) n
-  obtain ⟨-, -, -⟩ :=
-    Cslib.Code.exists_linearMap_ceil_mul_div (δ := 1 / 4) (by norm_num) (by norm_num) n
-  trivial
+private def quarterDistanceCode (n m : ℕ) : Prop :=
+  ∃ E : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2),
+    Function.Injective E ∧ ∀ x y, x ≠ y →
+      (1 / 4 : ℝ) * m ≤ hammingDist (E x) (E y)
 
-/-- Exercise 16.11 with `ε = 1 / 2`: every agreement fraction is at most `1`. -/
-example (n m : ℕ) (f : BooleanFunction n) :
-    dist (Cslib.Probability.PMF.iid
-        ((Cslib.Probability.PMF.uniformOfFintype (BitString n)).map f) m)
-      (Cslib.Probability.PMF.iid (Cslib.Probability.PMF.uniformOfFintype Bool) m) ≤ 1 / 2 * m := by
-  refine Cslib.Circuits.Boolean.dist_iid_map_uniformOfFintype_le (S := 1) le_rfl
-    (fun g _ => ?_) m
-  rw [div_le_iff₀ (by positivity)]
-  have : (#{x : BitString n | g x = f x} : ℝ) ≤ 2 ^ n := by
-    exact_mod_cast (card_le_univ _).trans_eq (by simp)
-  linarith
+open Real in
+/-- Lemma 17.9 and Exercises 17.6 and 17.10(b) at `δ = 1 / 4`. Require the exact three
+block lengths, injectivity and the relative distance guarantee. -/
+example (n : ℕ) :
+    quarterDistanceCode n ⌊2 * n / (1 - binEntropy (1 / 4) / log 2)⌋₊ ∧
+    quarterDistanceCode n ⌈n / (1 - binEntropy (1 / 4) / log 2)⌉₊ ∧
+    quarterDistanceCode n ⌈1.1 * n / (1 - binEntropy (1 / 4) / log 2)⌉₊ :=
+  ⟨Cslib.Code.exists_linearMap_two_mul (δ := 1 / 4) (by norm_num) (by norm_num) n,
+    Cslib.Code.exists_linearMap_ceil_div (δ := 1 / 4) (by norm_num) (by norm_num) n,
+    Cslib.Code.exists_linearMap_ceil_mul_div (δ := 1 / 4) (by norm_num) (by norm_num) n⟩
+
+section HardSamples
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Probability.PMF
+
+private def agreementBound (f : BooleanFunction 6) : Prop :=
+  ∀ g : BooleanFunction 6, complexity Boolean.interpretation (single g) ≤ 1 →
+    (#{x | g x = f x} : ℝ) / 2 ^ 6 ≤ 1 / 2 + 1 / 8
+
+/-- Exercise 16.11 on two independent samples. The witness takes parity on three quarters
+of its input space and is false elsewhere. Size-one circuits agree on at most five eighths. -/
+example : agreementBound (subcubeParityWitness 2 1 3) ∧
+    dist (iid ((uniformOfFintype (BitString 6)).map (subcubeParityWitness 2 1 3)) 2)
+      (iid (uniformOfFintype Bool) 2) ≤ 1 / 4 := by
+  have h : agreementBound (subcubeParityWitness 2 1 3) :=
+    fun _ hg => (card_eq_subcubeParityWitness_le 2 1 3 (by decide) hg).trans_eq (by norm_num)
+  refine ⟨h, ?_⟩
+  exact (dist_iid_map_uniformOfFintype_le (S := 1) (ε := 1 / 8)
+    (f := subcubeParityWitness 2 1 3) le_rfl h 2).trans_eq (by norm_num)
+
+/-- Constant outputs fail the very same prediction premise. -/
+example (b : Bool) : ¬ agreementBound (fun _ => b) := by
+  intro h
+  have hc := h (fun _ => b)
+    (Synthesis.of_forall_eq_const (s := inputs 6) (f := fun _ => b) b fun _ => rfl).complexity_le
+  norm_num [BitString.card] at hc
+
+end HardSamples
 
 /-- The shared incidence count on two overlapping sets inside `{0,1,2}`:
 `(2 + 2)² ≤ 3 · (2 + 1 + 1 + 2)`. -/

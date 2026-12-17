@@ -721,8 +721,8 @@ variable {α : Type} {enc : α ↪ List Bool}
 polynomial `q`, `QMA(2 / 3, 1 / 3) ⊆ QMA(1 - 2^{-q}, 2^{-q})`. The amplified verifier takes
 `12 q(n)` copies of the witness length. -/
 theorem PromiseQMA_subset_errorExponent (q : Polynomial ℕ) :
-    PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc ⊆
-      PromiseQMA (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc := by
+    PromiseQMA enc ⊆
+      PromiseQMAAt (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc := by
   rintro Q ⟨V, hV⟩
   have hr : ComputableInPolyTime (fun n => 6 * q.eval n) encUnary encUnary := by fun_prop
   refine ⟨V.amplify _ hr, fun a => ⟨fun ha => ?_, fun ha Ψ hΨ => ?_⟩⟩
@@ -738,21 +738,21 @@ theorem PromiseQMA_subset_errorExponent (q : Polynomial ℕ) :
 
 /-- Conversely, `QMA(1 - 2^{-q}, 2^{-q}) ⊆ QMA(2 / 3, 1 / 3)` when `q ≥ 2`. -/
 theorem PromiseQMA_errorExponent_subset (q : Polynomial ℕ) (hq : ∀ n, 2 ≤ q.eval n) :
-    PromiseQMA (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc ⊆
-      PromiseQMA (fun _ => 2 / 3) (fun _ => 1 / 3) enc := by
+    PromiseQMAAt (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc ⊆
+      PromiseQMA enc := by
   have h (n : ℕ) : ((2 : ℝ) ^ q.eval n)⁻¹ ≤ 1 / 3 := by
     have : (4 : ℝ) ≤ 2 ^ q.eval n :=
       (by norm_num : (4 : ℝ) = 2 ^ 2).trans_le (pow_le_pow_right₀ (by norm_num) (hq n))
     rw [inv_le_comm₀ (by positivity) (by norm_num)]
     linarith
-  exact PromiseQMA_mono (fun n => by linarith [h n]) h
+  exact PromiseQMAAt_mono (fun n => by linarith [h n]) h
 
 /-- **Error reduction for `QMA`**: a problem is in `QMA` exactly when, for every polynomial `q`, it
 has a polynomial-time uniform family of verifiers with completeness `1 - 2^{-q(n)}` and soundness
 `2^{-q(n)}`, where `n` is the length of the encoded instance. -/
 theorem mem_QMA_iff_forall_errorExponent {A : Set α} :
     A ∈ QMA enc ↔ ∀ q : Polynomial ℕ, PromiseProblem.ofSet A ∈
-      PromiseQMA (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc :=
+      PromiseQMAAt (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) enc :=
   ⟨fun h q => PromiseQMA_subset_errorExponent q h, fun h =>
     PromiseQMA_errorExponent_subset (Polynomial.C 2) (fun n => by simp) (h (Polynomial.C 2))⟩
 

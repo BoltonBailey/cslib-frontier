@@ -60,7 +60,7 @@ def HeadOrEmpty : Set (List Bool) := {x | x.headD true = true}
 /-- `readWitness` decides `HeadOrEmpty` with perfect completeness and soundness `0`: the empty word
 is a member only through its witness `|1⟩`. -/
 theorem headOrEmpty_mem_PromiseQMA :
-    PromiseProblem.ofSet HeadOrEmpty ∈ PromiseQMA (fun _ => 1) (fun _ => 0) encBits := by
+    PromiseProblem.ofSet HeadOrEmpty ∈ PromiseQMAAt (fun _ => 1) (fun _ => 0) encBits := by
   refine ⟨readWitness, fun x => ⟨fun hx => ⟨ket fun _ => true, norm_ket _, ?_⟩, fun hx ψ _ => ?_⟩⟩
   · rw [acceptProb_readWitness_ket]
     change x.headD true = true at hx
@@ -79,11 +79,11 @@ theorem headOrEmpty_mem_PromiseQMA :
       simp [encBits_apply, hx]
 
 theorem headOrEmpty_mem_QMA : HeadOrEmpty ∈ QMA encBits :=
-  PromiseQMA_mono (fun _ => by norm_num) (fun _ => by norm_num) headOrEmpty_mem_PromiseQMA
+  PromiseQMAAt_mono (fun _ => by norm_num) (fun _ => by norm_num) headOrEmpty_mem_PromiseQMA
 
 -- Error reduction: completeness `1 - 2^{-q(n)}` and soundness `2^{-q(n)}` for every polynomial `q`.
 example (q : Polynomial ℕ) : PromiseProblem.ofSet HeadOrEmpty ∈
-    PromiseQMA (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) encBits :=
+    PromiseQMAAt (fun n => 1 - ((2 : ℝ) ^ q.eval n)⁻¹) (fun n => ((2 : ℝ) ^ q.eval n)⁻¹) encBits :=
   mem_QMA_iff_forall_errorExponent.mp headOrEmpty_mem_QMA q
 
 /-! ### Containments -/
@@ -94,7 +94,7 @@ private theorem head_mem_NP : {w : List Bool | w.headD false = true} ∈ NP encB
 -- `NP ⊆ QMA`, with perfect completeness and soundness `0` for promise problems.
 example : {w : List Bool | w.headD false = true} ∈ QMA encBits := NP_subset_QMA head_mem_NP
 example : PromiseProblem.ofSet {w : List Bool | w.headD false = true} ∈
-    PromiseQMA (fun _ => 1) (fun _ => 0) encBits :=
+    PromiseQMAAt (fun _ => 1) (fun _ => 0) encBits :=
   PromiseNP_subset_PromiseQMA (ofSet_mem_PromiseNP.mpr head_mem_NP)
 
 -- `BQP ⊆ QMA`.

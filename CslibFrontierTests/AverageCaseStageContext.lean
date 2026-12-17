@@ -37,11 +37,10 @@ example : (∃ᶠ n in atTop, 10 ≤ n + 1) ∧ (∀ᶠ n in atTop, 1 ≤ n + 1)
     MonoQuant.imp_of_eventually (Quant := (Filter.Eventually · atTop))
       (.of_forall fun n _ => by omega) (eventually_ge_atTop 0)⟩
 
--- Positive nonvacuity of `MildlyHardOnAverageFor`: the constant-`⊤` function `List Bool → ℕ∞`
--- is mildly hard on average against all uniform strict PPT heuristics (success probability is 0).
-example : MildlyHardOnAverageENat (fun _ => (⊤ : ℕ∞)) ∧
-    MildlyHardOnAverageIOENat (fun _ => (⊤ : ℕ∞)) := by
-  have htop : MildlyHardOnAverageENat (fun _ => (⊤ : ℕ∞)) := by
+-- No natural-valued heuristic can meet a relation that demands infinity.
+example : MildlyHardOnAverageWith (fun _ _ v => decide ((v : ℕ∞) = ⊤)) ∧
+    MildlyHardOnAverageIOWith (fun _ _ v => decide ((v : ℕ∞) = ⊤)) := by
+  have htop : MildlyHardOnAverageWith (fun _ _ v => decide ((v : ℕ∞) = ⊤)) := by
     refine ⟨1, fun _ => by simp, fun H _ => .of_forall fun n => ?_⟩
     have hzero : ((do
         let x ← BitString.uniformList n
@@ -49,9 +48,18 @@ example : MildlyHardOnAverageENat (fun _ => (⊤ : ℕ∞)) ∧
       simp
     rw [hzero]
     norm_num
-  have hio : MildlyHardOnAverageIOENat (fun _ => (⊤ : ℕ∞)) :=
+  have hio : MildlyHardOnAverageIOWith (fun _ _ v => decide ((v : ℕ∞) = ⊤)) :=
     (MildlyHardOnAverageWith.mildlyHardOnAverageDetWith htop).mildlyHardOnAverageIOWith
   exact ⟨htop, hio⟩
+
+-- This failure to represent an output cannot witness computational hardness.
+example : ¬ MildlyHardOnAverageENat (fun _ => ⊤) ∧
+    ¬ MildlyHardOnAverageIOENat (fun _ => ⊤) := by
+  have h : ¬ (∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → (⊤ : ℕ∞) ≠ ⊤) := by
+    intro h
+    obtain ⟨n, hn⟩ := h.exists
+    exact hn (List.replicate n false) (by simp) rfl
+  exact ⟨fun h' => h h'.1, fun h' => h h'.1⟩
 
 -- Negative nonvacuity of `MildlyHardOnAverageFor`: any constant `ℕ` function is easy against
 -- deterministic polynomial-time heuristics, so even infinitely-often hardness fails.

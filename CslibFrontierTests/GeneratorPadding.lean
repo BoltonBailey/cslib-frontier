@@ -205,7 +205,8 @@ example :
     norm_num
   refine ⟨fun n b hb h => ?_, hctrl,
     ⟨b1, hb1, hw1, Game.IndistinguishableWithin.not_of_lt 0 b1 headFalseDist (hw1 0) ?_⟩⟩
-  · rw [WithinDistinguisherControl, WithinControlProfile, hb] at h
+  · rw [WithinDistinguisherControl, WithinControlProfile,
+      WithinGlobalControlProfile, hb] at h
     exact not_computesInControlTimeOn_zero_states h
   · rw [hadvHalf]; norm_num
 

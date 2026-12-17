@@ -127,17 +127,16 @@ private theorem shiftIn_degree : ComputableInDegree shiftIn encBits encBits 1 1 
   unfold shiftIn
   fun_prop (disch := first | apply le_refl | lia)
 
--- Zero-round quantitative certificate uses empty cumulative sum and zero generator workspace.
-example : ∃ (tCount sCount : ℕ → ℕ) (c : ℕ),
-    ComputableInTimeAndSpace (PRGStretch.stretch shiftIn (fun _ => 0)) encBits encBits
+-- Preserve the supplied counter costs. The cumulative sum and generator workspace vanish.
+example {tCount sCount : ℕ → ℕ}
+    (hcount : ComputableInTimeAndSpace (fun _ : ℕ => 0) encUnary encUnary tCount sCount) :
+    ∃ c : ℕ, ComputableInTimeAndSpace (PRGStretch.stretch shiftIn (fun _ => 0)) encBits encBits
       (fun seed => c * (tCount seed.length + seed.length + 1))
       (fun seed => c * (sCount seed.length + seed.length + 1)) := by
   obtain ⟨⟨tGen, sGen, _, _, hgen⟩, -⟩ := shiftIn_degree
-  obtain ⟨⟨tCount, sCount, _, _, hcount⟩, -⟩ :=
-    ComputableInDegree.const (encIn := encUnary) (encMid := encUnary) 0
   obtain ⟨c, h⟩ := PRGStretch.computableInTimeAndSpace_stretch length_shiftIn hgen hcount
     (Q := fun _ => 0) (fun _ i hi => absurd hi (Nat.not_lt_zero i))
-  exact ⟨tCount, sCount, c, h.mono (fun seed => by simp) (fun seed => by simp)⟩
+  exact ⟨c, h.mono (fun seed => by simp) (fun seed => by simp)⟩
 
 -- Degree tightness guards for linear and quadratic round counts.
 example : ComputableInDegree
@@ -182,12 +181,15 @@ open Cslib.Crypto.PRG Cslib.Complexity
 -- At seed length `60` the generator expands to `⌈2 ^ 6⌉ = 64` bits and fools every circuit
 -- with at most `64 ^ 3` gates.
 example : ∃ S : ℕ → ℕ, ∃ G : List Bool → List Bool, S 60 = 64 ∧
+    (∀ z : List Bool, z.length = 60 → (G z).length = 64) ∧
     ∀ adversary, IsCircuitTest (S 60 ^ 3) adversary →
       (PRG.wordFamily G S 60).advantage adversary < 1 / 10 := by
-  obtain ⟨S, G, hS, -, -, -, hG⟩ := exists_generator_advantage_lt
-  refine ⟨S, G, ?_, hG 60⟩
-  rw [hS 60 (by norm_num)]
-  norm_num
+  obtain ⟨S, G, hS, -, -, hlen, hG⟩ := exists_generator_advantage_lt
+  have h60 : S 60 = 64 := by
+    rw [hS 60 (by norm_num)]
+    norm_num
+  refine ⟨S, G, h60, fun z hz => ?_, hG 60⟩
+  rw [hlen, hz, h60]
 
 -- With the hint's `ε = 1 / 10` and the draft's rounding, no generator at all is pseudorandom at
 -- seed length one.

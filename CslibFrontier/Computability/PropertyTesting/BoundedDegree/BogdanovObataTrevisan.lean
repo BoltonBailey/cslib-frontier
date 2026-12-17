@@ -104,9 +104,11 @@ and primary-source locator verification / registration are tracked in `#13442`.
   bounded-degree adjacency-list model; for fixed `H`, each port query reveals at most `Δ` incident
   equations and is bounded identically by `incidence_gauge_indistinguishable`).
 * **Distance convention:** Soundness quantifies over formulas whose unsatisfiability fraction is
-  `≥ 1 / 10` (`3-LIN₂`) / `≥ 1 / 40` (`3-CNF`), which is strictly stronger than `≥ 1 / 10`
-  equation-edit / `≥ 1 / 40` clause-edit distance (making the impossibility theorem strictly
-  stronger once the explicit linear size guarantee `12 * n ≤ φ_far.length ≤ 16 * n` is attached).
+  `≥ 1 / 10` (`3-LIN₂`) / `≥ 1 / 40` (`3-CNF`). This equals the distance to satisfiability
+  when each replaced constraint costs one edit and the denominator is the constraint count.
+  Every constraint violated by a satisfying assignment of the repaired instance must change.
+  Conversely flip the right-hand side of each violated equation or a literal sign in each
+  violated clause under an optimal assignment. This preserves incidence and degree bounds.
 * **Weights note:** Both lower-bound theorems hold for arbitrary weights `w : S → K` separating
   completeness `2 ≤ 3 * ∑ ...` from soundness `3 * ∑ ... ≤ 1` (in particular any probability
   distribution over adaptive query programs).

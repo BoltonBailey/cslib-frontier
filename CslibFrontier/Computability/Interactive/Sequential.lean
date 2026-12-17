@@ -605,7 +605,8 @@ theorem Verifier.Sound.append {V₁ : Verifier OracleSpec.empty s₁ S₁ S₂}
 
 /-- **Straight-line extractors compose**, with the sum of the knowledge errors. The first
 verifier's knowledge soundness is applied to a prover that simulates the second phase with the
-public samplers. -/
+public samplers. Both supplied extractors are total even on rejection. The intermediate
+statement `y₀` makes the second extractor callable on that branch. -/
 theorem Verifier.KnowledgeSound.append {V₁ : Verifier OracleSpec.empty s₁ S₁ S₂}
     {V₂ : Verifier OracleSpec.empty s₂ S₂ S₃}
     {rel₁ : S₁ → W₁ → Prop} {rel₂ : S₂ → W₂ → Prop} {rel₃ : S₃ → W₃ → Prop} {ε₁ ε₂ : ℝ≥0∞}

@@ -65,7 +65,7 @@ ECCC TR20-052).
   `Cslib.Complexity.MildlyHardOnAverageToOneSidedApproxIO`:
   library infinitely-often (`∃ᶠ n in atTop`) deterministic companions.
 * `Cslib.Complexity.MildlyHardOnAverageENat`, `Cslib.Complexity.MildlyHardOnAverageIOENat`:
-  library `ℕ∞`-valued companions for `List Bool → ℕ∞`, against heuristics with outputs in `ℕ`.
+  library `ℕ∞`-valued companions for eventually finite targets, against natural-valued heuristics.
 
 ## Main results
 
@@ -505,16 +505,20 @@ def MildlyHardOnAverageToOneSidedApproxIO (g : ℕ → ℕ) (f : List Bool → �
 
 /-- **Library companion (`MildlyHardOnAverageENat`):** `ℕ∞`-valued companion to
 `MildlyHardOnAverage` for functions `f : List Bool → ℕ∞` such as `Kolmogorov.timeBounded t`.
-Heuristics output natural numbers, so no output is correct on an input with `f x = ⊤`: the
-predicate holds for every `f` that is `⊤` on all inputs of every sufficiently large length. -/
+Heuristics output natural numbers. Require eventual finiteness so that every target value
+is representable at all sufficiently large lengths. Use `MildlyHardOnAverageWith` for
+the unrestricted natural-output relation. -/
 def MildlyHardOnAverageENat (f : List Bool → ℕ∞) : Prop :=
+  (∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → f x ≠ ⊤) ∧
   MildlyHardOnAverageWith fun _ x v => decide ((v : ℕ∞) = f x)
 
 /-- **Library companion (`MildlyHardOnAverageIOENat`):** `ℕ∞`-valued companion to
 `MildlyHardOnAverageIO` for functions `f : List Bool → ℕ∞` such as `Kolmogorov.timeBounded t`.
-Heuristics output natural numbers, so no output is correct on an input with `f x = ⊤`: the
-predicate holds for every `f` that is `⊤` on all inputs of infinitely many lengths. -/
+Heuristics output natural numbers. Require eventual finiteness so that every target value
+is representable at all sufficiently large lengths. Use `MildlyHardOnAverageIOWith` for
+the unrestricted natural-output relation. -/
 def MildlyHardOnAverageIOENat (f : List Bool → ℕ∞) : Prop :=
+  (∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → f x ≠ ⊤) ∧
   MildlyHardOnAverageIOWith fun _ x v => decide ((v : ℕ∞) = f x)
 
 /-! ### Monotonicity, shifting, and specialization corollaries -/

@@ -29,7 +29,7 @@ Exercises the public APIs on concrete client-constructed witnesses:
    ground state) contrasted with the non-stoquastic frustrated triangle (`groundEnergy = -1`,
    2-fold degeneracy, and strict sign-problem gap `0 ≤ Re ⟪ψ, H ψ⟫` for nonnegative real states).
 3. Concrete `UniformStoqVerifierFamily` and `StoqMA` witnesses exercising `acceptProb_eq_sum_pairs`,
-   `acceptProb_le_absState`, `acceptProb_ge_half_of_nonneg`, `PromiseStoqMAGap_subset_PromiseQMA`,
+   `acceptProb_le_absState`, `acceptProb_ge_half_of_nonneg`, `PromiseStoqMAAt_subset_PromiseQMAAt`,
    `PromiseStoqMA_subset_PromiseQMA`, `MA_subset_StoqMA`, and `StoqMA_subset_QMA`.
 -/
 

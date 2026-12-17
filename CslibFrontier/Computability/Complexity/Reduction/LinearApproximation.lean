@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import Mathlib.Data.Nat.Dist
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Order.ConditionallyCompleteLattice.Finset
@@ -229,13 +230,31 @@ theorem isApproximate_recover (r : LReduction A B) {k : ℕ} {a : α₁} {b : β
 
 /-- A PTAS for the target induces a PTAS for the source. -/
 theorem ptas (r : LReduction A B) (h : B.PTAS) : A.PTAS := by
-  intro k hk
-  let j := r.optimumFactor * (k * r.errorFactor)
-  have hj : 0 < j := Nat.mul_pos r.optimumFactor_pos (Nat.mul_pos hk r.errorFactor_pos)
-  obtain ⟨solve, hsolve, hgood⟩ := h j hj
-  exact ⟨fun a => r.recover (a, solve (r.mapInstance a)), r.computableInPolyTime_recover.comp
-    (ComputableInPolyTime.id'.prod (hsolve.comp r.computableInPolyTime_mapInstance)),
-    fun a => r.isApproximate_recover (hgood (r.mapInstance a))⟩
+  obtain ⟨solve, T, hsolve, hpoly, hgood⟩ := h
+  let j (k : ℕ) := r.optimumFactor * (k * r.errorFactor)
+  have hj : ComputableInPolyTime j encUnary encUnary :=
+    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const r.optimumFactor)
+      (ComputableInPolyTime.unary_mul' ComputableInPolyTime.id'
+        (ComputableInPolyTime.const r.errorFactor))
+  have hmap := r.computableInPolyTime_mapInstance
+  have hi := (hj.comp (ComputableInPolyTime.fst encUnary encI₁)).prod
+    (hmap.comp (ComputableInPolyTime.snd encUnary encI₁))
+  obtain ⟨di, _, hi'⟩ := hi.exists_degree
+  obtain ⟨dr, _, hr⟩ := r.computableInPolyTime_recover.exists_degree
+  have hpair := (ComputableInOWithOutput.snd encUnary encI₁).prod (hsolve.comp hi'.inO)
+  refine ⟨_, _, hr.inO.comp hpair, fun k => ?_, fun k hk a => ?_⟩
+  · have hp : ComputableInPolyTime (fun a => (k, a)) encI₁ (encProd encUnary encI₁) :=
+      (ComputableInPolyTime.const k).prod ComputableInPolyTime.id'
+    have hlen := hp.polyBounded_length
+    have htime := hlen.add (((hlen.add (.const 1)).pow di).add
+      ((hpoly (j k)).comp (g := r.mapInstance) hmap.polyBounded_length))
+    obtain ⟨c, hc⟩ := hpair.length_le
+    have hsize : PolyBounded (fun a => (encI₁ a).length)
+        (fun a => (encProd encI₁ encS₂ (a, solve (j k, r.mapInstance a))).length) :=
+      ((PolyBounded.const c).mul (htime.add (.const 1))).mono (fun a => hc (k, a))
+    exact htime.add ((hsize.add (.const 1)).pow dr)
+  · exact r.isApproximate_recover (hgood (j k)
+      (Nat.mul_pos r.optimumFactor_pos (Nat.mul_pos hk r.errorFactor_pos)) (r.mapInstance a))
 
 end LReduction
 

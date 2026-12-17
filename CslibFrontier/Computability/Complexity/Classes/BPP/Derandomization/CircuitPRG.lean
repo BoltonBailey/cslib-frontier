@@ -119,8 +119,10 @@ has advantage at most `1 / k ^ c` is uniform over all circuits of each size. Thi
 against every nonuniform family of circuits of size `s`, quantified "for every family, for all
 large `k`": a family choosing a circuit of largest advantage at each length is one such family, so
 the two orders of quantifiers agree. It is not Definition 10.11's security against uniform
-probabilistic algorithms, for which this exchange of quantifiers is not available. No generator
-satisfying this record is known to exist unconditionally; the record is a hypothesis. -/
+probabilistic algorithms, for which this exchange of quantifiers is not available. The growing
+size bounds used for derandomization are an additional hypothesis. At `s k = 0`, for example,
+duplicating the first seed bit preserves every individual coordinate marginal for positive
+seed lengths. The empty seed can map to a fixed one-bit word since security is eventual. -/
 structure CircuitSecurePRG (G : List Bool → List Bool) (ℓ s : ℕ → ℕ) : Prop where
   /-- One deterministic polynomial-time machine evaluates the generator. -/
   polyTime : ComputableInPolyTime G encBits encBits

@@ -137,7 +137,8 @@ theorem card_filter_satisfies_le_mul_one_sub_unsatVal (g : Graph (β → γ))
 the table of a projection `β → γ`. The value of an instance is `1 - unsatVal`, the largest
 proportion of the edges that labellings of the left and the right vertices satisfy (and `0` when
 either label set is empty, since no labelling exists). The yes-instances have value at least `c`,
-the no-instances value at most `s`. -/
+the no-instances value at most `s`. Endpoints are natural-number labels even beyond the
+stored count. `Graph.exists_wellFormed_extension` repairs the count preserving the graph. -/
 noncomputable def GapLabelCover (β γ : Type) [DecidableEq γ] (c s : ℝ) :
     PromiseProblem (Graph (β → γ)) :=
   PromiseProblem.gapMax (fun g => 1 - (g.toGraph projectionEval).unsatVal) (fun _ => c)
@@ -165,7 +166,8 @@ instances are unique games: constraint graphs whose edges carry bijections `π :
 from `u` to `v` being satisfied when `π` maps the label of `u` to that of `v`. The value of an
 instance is `1 - unsatVal`, the largest proportion of the edges that a labelling satisfies (and
 `0` when `α` is empty, since no labelling exists). The yes-instances have value at least `c`, the
-no-instances value at most `s`. -/
+no-instances value at most `s`. The count does not restrict vertex names. Declaring all
+endpoints preserves every constraint by `Graph.exists_wellFormed_extension`. -/
 noncomputable def GapUniqueGames (α : Type) [DecidableEq α] (c s : ℝ) :
     PromiseProblem (Graph (α → α)) :=
   (PromiseProblem.gapMax (fun g => 1 - (g.toGraph permutationEval).unsatVal) (fun _ => c)

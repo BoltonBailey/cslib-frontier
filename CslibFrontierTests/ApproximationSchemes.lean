@@ -17,6 +17,7 @@ namespace CslibFrontierTests.ApproximationSchemes
 open Cslib.Complexity Turing.MultiTapeTM
 
 private def twoChoices (goal : OptimizationGoal) : NPOptimizationProblem encBool encBool where
+  solutionDecoder := PartialDecoder.ofDecoder Decoder.bool
   Feasible _ _ := True
   exists_feasible _ := ⟨false, trivial⟩
   feasible_mem_P := univ_mem_P
@@ -27,6 +28,13 @@ private def twoChoices (goal : OptimizationGoal) : NPOptimizationProblem encBool
   value ab := ab.2.toNat
   computableInPolyTime_value := ComputableInPolyTime.of_finite _
   goal := goal
+
+-- Feasibility on typed Booleans is universal, but a two-bit candidate is malformed.
+example : (twoChoices .maximize).solutionDecoder.decode [false, true] = none := by
+  rw [PartialDecoder.decode_eq_none_iff]
+  rintro ⟨b, hb⟩
+  rw [encBool_apply] at hb
+  cases hb
 
 example : (twoChoices .maximize).FPTAS := by
   refine ⟨fun _ => true, ComputableInPolyTime.const true, fun k _ a => ⟨trivial, ?_⟩⟩

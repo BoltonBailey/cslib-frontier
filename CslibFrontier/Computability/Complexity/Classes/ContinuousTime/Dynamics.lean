@@ -106,12 +106,16 @@ theorem eqOn_Ici_of_contDiff {d : ℕ} {F : (Fin d → ℝ) → (Fin d → ℝ)}
     (fun s hs => (hγ₁ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₁ hc₂
     (fun s hs => (hγ₂ s hs.1).mono (Set.Ici_subset_Ici.2 hs.1)) hmem₂ h0 ⟨ht, le_rfl⟩
 
-/-- A region `R ⊆ ℝ^d` is forward-invariant under `F` when every forward integral curve of `F`
-starting in `R` remains in `R` for all `t ≥ 0`. -/
+/-- Forward invariance with a complete flow. From every initial point in the region a solution
+exists for all nonnegative times and stays in the region. Any two such forward solutions agree
+on that half-line. Requiring existence excludes points whose only solution blows up in finite
+time. Values at negative times are immaterial. -/
 @[expose] def IsForwardInvariant {d : ℕ} (F : (Fin d → ℝ) → (Fin d → ℝ))
     (R : Set (Fin d → ℝ)) : Prop :=
-  ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →
-    ∀ t : ℝ, 0 ≤ t → γ t ∈ R
+  ∀ x₀ ∈ R, ∃ γ : ℝ → Fin d → ℝ, γ 0 = x₀ ∧ IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) ∧
+    (∀ t : ℝ, 0 ≤ t → γ t ∈ R) ∧
+    ∀ η : ℝ → Fin d → ℝ, η 0 = x₀ → IsIntegralCurveOn η (fun _ => F) (Set.Ici 0) →
+      Set.EqOn η γ (Set.Ici 0)
 
 /-- Exponential convergence of a trajectory `γ` to `xStar`: `‖γ t - xStar‖ ≤ C * exp (-α * t)`
 for all `t ≥ 0` with `C ≥ 0` and `α > 0`. -/
@@ -142,7 +146,7 @@ structure AttractsExponentiallyOn {d : ℕ} (F : (Fin d → ℝ) → (Fin d → 
   region_mem_nhds : R ∈ nhds xStar
   /-- The attractor is an equilibrium point of the vector field. -/
   fixedPoint : F xStar = 0
-  /-- Every forward integral curve starting in `R` remains in `R`. -/
+  /-- Every point in `R` has a unique global forward solution, which stays in `R`. -/
   forwardInvariant : IsForwardInvariant F R
   /-- Every forward integral curve starting in `R` converges exponentially to `xStar`. -/
   exponential : ∀ x₀ ∈ R, ∀ γ, γ 0 = x₀ → IsIntegralCurveOn γ (fun _ => F) (Set.Ici 0) →

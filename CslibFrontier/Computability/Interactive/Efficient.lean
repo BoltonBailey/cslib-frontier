@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Interactive.Security
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 
 /-!
 # Efficient extractors and simulators for interactive reductions
@@ -23,7 +24,12 @@ more than soundness, and HVZK says no more than honest-verifier witness indistin
 Efficiency is uniform over a family of reductions indexed by `i : I`, typically a unary security
 parameter together with a system parameter. Statements, witnesses and protocol shapes may depend
 on the index, so the algorithms are certified on words, through the encodings collected in an
-`Interactive.Encoding`.
+`Interactive.Encoding`. These claims are relative to the specified formats. In particular
+an embedding at index `i` may mask a bit with an undecidable predicate of `i`. An algorithm
+returning a fixed word can then represent a noncomputable family in the original format.
+Use the wire formats directly, or transport the certificate by uniform polynomial-time input
+and output conversions with `Verifier.EfficientKnowledgeSound.reencode` or
+`Reduction.EfficientHVZK.reencode`.
 
 * `Verifier.EfficientKnowledgeSound V relIn relOut enc encOut encIn E ε`: at every index `E i` is
   a straight-line extractor with error `ε i`, and one deterministic polynomial-time function of
@@ -71,7 +77,7 @@ open scoped ENNReal
 open Spec Probability Turing.MultiTapeTM
 
 /-- Word encodings for a family of reductions indexed by `I`, with rounds `s i` and input
-statements in `Stmt i` at the index `i`. -/
+statements in `Stmt i` at the index `i`. The embeddings certify injectivity only. -/
 structure Encoding (I : Type) (s : I → Spec) (Stmt : I → Type) where
   /-- The index, such as a unary security parameter with a system parameter. -/
   index : I ↪ List Bool
@@ -129,6 +135,61 @@ structure Reduction.EfficientHVZK
   /-- One uniform strict PPT program realizes the simulator family up to `δ`. -/
   realized : ∃ program, IsPPTOn (encProd enc.index encBits) encBits program ∧
     SimulatorRealizedBy enc Sim program δ
+
+/-- Transfer an extractor certificate to the protocol's wire and witness formats. The input
+conversion receives the index, statement, transcript and output witness. The output conversion
+may also see the public index. Both algorithms must be uniform over all indices. -/
+theorem Verifier.EfficientKnowledgeSound.reencode
+    {V : ∀ i, Verifier OracleSpec.empty (s i) (StmtIn i) (StmtOut i)}
+    {relIn : ∀ i, StmtIn i → WitIn i → Prop} {relOut : ∀ i, StmtOut i → WitOut i → Prop}
+    {enc wire : Encoding I s StmtIn} {encOut wireOut : ∀ i, WitOut i ↪ List Bool}
+    {encIn wireIn : ∀ i, WitIn i ↪ List Bool}
+    {E : ∀ i, StmtIn i → Transcript (s i) → WitOut i → WitIn i} {ε : I → ℝ≥0∞}
+    (h : Verifier.EfficientKnowledgeSound V relIn relOut enc encOut encIn E ε)
+    (prepare : I × List Bool × List Bool × List Bool → I × List Bool × List Bool × List Bool)
+    (finish : I × List Bool → List Bool)
+    (hp : ComputableInPolyTime prepare
+      (encProd wire.index (encProd encBits (encProd encBits encBits)))
+      (encProd enc.index (encProd encBits (encProd encBits encBits))))
+    (hf : ComputableInPolyTime finish (encProd wire.index encBits) encBits)
+    (hinput : ∀ i x τ w, prepare (i, wire.statement i x, wire.transcript i τ, wireOut i w) =
+      (i, enc.statement i x, enc.transcript i τ, encOut i w))
+    (houtput : ∀ i w, finish (i, encIn i w) = wireIn i w) :
+    Verifier.EfficientKnowledgeSound V relIn relOut wire wireOut wireIn E ε := by
+  obtain ⟨f, hpoly, hreal⟩ := h.polyTime
+  refine ⟨h.knowledgeSound, _, hf.comp ((ComputableInPolyTime.fst wire.index
+    (encProd encBits (encProd encBits encBits))).prod (hpoly.comp hp)), fun i x τ w => ?_⟩
+  change finish (i, f (prepare (i, wire.statement i x, wire.transcript i τ, wireOut i w))) = _
+  rw [hinput, hreal i x τ w, houtput]
+
+/-- Transfer a simulator certificate to the protocol's wire format. A single uniform algorithm
+converts public inputs and a second one converts sampled transcripts using the public index.
+Statistical distance contracts under the latter conversion, preserving both error bounds. -/
+theorem Reduction.EfficientHVZK.reencode
+    {R : ∀ i, Reduction OracleSpec.empty OracleSpec.empty (s i) (StmtIn i) (WitIn i) (StmtOut i)
+      (WitOut i)}
+    {rel : ∀ i, StmtIn i → WitIn i → Prop} {enc wire : Encoding I s StmtIn}
+    {Sim : ∀ i, StmtIn i → ProbComp (Transcript (s i))} {ε δ : I → ℝ≥0∞}
+    (h : Reduction.EfficientHVZK R rel enc Sim ε δ)
+    (prepare : I × List Bool → I × List Bool) (finish : I × List Bool → List Bool)
+    (hp : ComputableInPolyTime prepare (encProd wire.index encBits) (encProd enc.index encBits))
+    (hf : ComputableInPolyTime finish (encProd wire.index encBits) encBits)
+    (hinput : ∀ i x, prepare (i, wire.statement i x) = (i, enc.statement i x))
+    (houtput : ∀ i τ, finish (i, enc.transcript i τ) = wire.transcript i τ) :
+    Reduction.EfficientHVZK R rel wire Sim ε δ := by
+  obtain ⟨program, hppt, hreal⟩ := h.realized
+  have hconvert := hf.comp
+    (((ComputableInPolyTime.fst wire.index encBits).comp
+      (ComputableInPolyTime.fst (encProd wire.index encBits) encBits)).prod
+      (ComputableInPolyTime.snd (encProd wire.index encBits) encBits))
+  refine ⟨h.hvzk, _, (hppt.preprocess hp).map_with
+    (f := fun (p : I × List Bool) w => finish (p.1, w)) hconvert, fun i x => ?_⟩
+  have heq : (fun w => finish (i, w)) ∘ enc.transcript i = wire.transcript i :=
+    funext (houtput i)
+  have hclose := (hreal i x).map (fun w => finish (i, w))
+  rw [PMF.map_comp, heq] at hclose
+  rw [ProbComp.eval_map, hinput]
+  exact hclose
 
 /-- A program realizing an `ε`-HVZK simulator up to `δ` is `ε i + δ i`-close to the honest encoded
 transcript, for every statement and valid witness. -/

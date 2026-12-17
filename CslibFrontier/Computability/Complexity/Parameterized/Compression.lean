@@ -42,9 +42,10 @@ Compressions differ from kernelizations (`Cslib.Complexity.IsKernelization`) in 
   problem with another encoding gives one into the encoded problem
   (`Cslib.Complexity.IsCompression.hasPolyCompression`).
 
-As for `Cslib.Complexity.HasPolyKernel`, the size bound `h` is arbitrary, where the cited
-definition requires it to be computable; the definitions here are therefore weaker, and the lower
-bounds proved with them stronger.
+The bound `h` in the general definition may be noncomputable. For `HasPolyCompression` and
+`Cslib.Complexity.HasPolyKernel` this gives the same existence statement as requiring a
+computable bound. Any polynomially bounded witness can be replaced by a computable majorant
+`c * (n + 1) ^ d`, with the very same compression or kernel.
 
 A compression of `(Q, κ)` composes with a polynomial-time map into `Q` whose parameter is
 polynomially bounded in the length of its input

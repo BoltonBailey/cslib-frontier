@@ -399,7 +399,8 @@ theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : â
   have hcomb := ((hs1.bind_seqTime (tâ‚ := step1 B.1.profile)
     (fun _ _ h => Nat.mul_le_mul_left 2 (gluePoly_mono_right c d h)) hs2).bind_seqTime
       (weakQSDHStep1_mono c d B.2.profile) hs3).bind_seqTime (gluePoly_mono_right c d) hs4
-  dsimp only [WithinQSDHControl, WithinControlProfile, weakQSDHControlProfile]
+  dsimp only [WithinQSDHControl, WithinControlProfile, WithinGlobalControlProfile,
+    weakQSDHControlProfile]
   exact (hcomb.mono (by omega) (by omega) fun _ => le_rfl).congr
     (eval_qsdhAdversary_eq_straightLine P deg A)
 
