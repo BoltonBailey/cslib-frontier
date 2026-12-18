@@ -33,11 +33,12 @@ $$F_{\mathrm{sk}}(\mathrm{info}, x) =
   H_2(x, \mathrm{info}, (\mathrm{sk} + H_3(d, \mathrm{info}))^{-1} \bullet H_1(d, x))$$
 whenever the tweaked key scalar $t = \mathrm{sk} + H_3(d, \mathrm{info}) \in \mathbb{Z}_q$ is
 nonzero (aborting cleanly when $t = 0$), accompanied by a Fiat–Shamir Chaum–Pedersen DLEQ proof
-`π = (c, s)` for `(g, tweakedPK, b, a)` with `tweakedPK = pk + H₃(d, info) • g = t • g` and
-`t • b = a` (after Tyagi et al., EUROCRYPT 2022 / ePrint 2021/864 `3HashSDHI`, locator not
-verified; RFC 9497 mode `0x02`, locator not verified; Chaum–Pedersen DLEQ [ChaumPedersen1992],
-locator not verified, and [BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986],
-locator not verified).
+`π = (c, s)` in RFC 9497's subtraction sign convention (`s = w - c * t`, verifier recomputing
+`t₁ = s • g + c • tweakedPK` and `t₂ = s • b + c • a`) for `(g, tweakedPK, b, a)` with
+`tweakedPK = pk + H₃(d, info) • g = t • g` and `t • b = a` (after Tyagi et al., EUROCRYPT 2022 /
+ePrint 2021/864 `3HashSDHI`, locator not verified; RFC 9497 mode `0x02` and DLEQ sign convention,
+locator not verified; Chaum–Pedersen DLEQ [ChaumPedersen1992], locator not verified, and
+[BonehShoup2023], Section 19.5.2; Fiat–Shamir [FiatShamir1986], locator not verified).
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
@@ -77,20 +78,26 @@ locator not verified).
   `deliverToServer` consumes one per-`info` ticket (`usedLog`) only when `t = sk + H₃(d, info) ≠ 0`.
 * **Delayed write-once public-key publication (`publishPK` / `registerPK`):** `serverPK` starts at
   `none` for all corruption sets `C`. When `0 ∉ C`, `publishPK` publishes
-  `some (F.encode d (sk • g))` once; when `0 ∈ C`, `registerPK pk` commits a valid group element
-  `pk` once. This mirrors `fpoprf`'s write-once `registerKey` so a downstream honest-server
-  simulator can sample its own `sk` and publish `pk = sk • g` without inverting discrete logarithms
-  via `Classical.choose`.
+  `some (F.encode d (sk • g))` once; when `0 ∈ C`, `registerPK pk` commits a valid non-identity
+  group element `pk` (`F.isElem (d, pk) ∧ pk ≠ F.encode d 0`) once. Both `allowDeliverToServer`
+  and `allowDeliverToClient` require `serverPK.isSome`. This mirrors `fpoprf`'s write-once
+  `registerKey` so a downstream honest-server simulator can sample its own `sk` and publish
+  `pk = sk • g` without inverting discrete logarithms via `Classical.choose`.
 * **Chaum–Pedersen Sigma-protocol bridge:** `dleqRecompute_iff_chaumPedersen_accepts` bridges the
   word-level recomputation functions `dleqRecomputeT1`/`dleqRecomputeT2` directly to
-  `SigmaProtocol.chaumPedersen.Accepts`. `poprfHybridHandle` wraps the word-level recomputation
-  inside `UC.fro` rather than importing `chaumPedersenProbFamily` or `Protocols.DLEQVRF` directly
-  because `poprfHybrid` runs in the call-bounded UC programmable-RO hybrid model with exact uniform
-  `ZMod q` nonces, client blinding/unblinding, and metadata key tweaking `pk + H₃(d, info) • g`.
-* **Non-identity checks and zero-tweak abort:** `deliverToServer` enforces both
-  `F.isElem (d, a) = true` and `a ≠ F.encode d 0` (matching RFC 9497's non-identity check). Both
-  `deliverToServer` and `serverEval` abort cleanly when `sk + H₃(d, info) = 0`, and honest clients
-  reject responses whenever `tweakedPK = F.encode d 0` or DLEQ verification fails.
+  `SigmaProtocol.chaumPedersen` instantiated with the negating challenge embedding
+  `(Equiv.neg (ZMod (F.order d))).toEmbedding` (matching RFC 9497's subtraction sign convention
+  `s = w - c * t` used in `BatchedDLEQ`, `WordPPT`, and `UCVOPRF/Protocol`). `poprfHybridHandle`
+  wraps the word-level recomputation inside `UC.fro` rather than importing
+  `chaumPedersenProbFamily` or `Protocols.DLEQVRF` directly because `poprfHybrid` runs in the
+  call-bounded UC programmable-RO hybrid model with exact uniform `ZMod q` nonces, client
+  blinding/unblinding, and metadata key tweaking `pk + H₃(d, info) • g`.
+* **Non-identity checks, strict challenge check, and zero-tweak abort:** `deliverToServer`
+  enforces `serverPK.isSome`, `F.isElem (d, a) = true`, and `a ≠ F.encode d 0` (matching RFC
+  9497's non-identity check). Both `deliverToServer` and `serverEval` abort cleanly when
+  `sk + H₃(d, info) = 0`. Honest clients reject responses whenever `tweakedPK = F.encode d 0`,
+  the challenge oracle returns `none` (`cOpt == some (.scalar π.challenge)`, even for
+  `π.challenge = 0`), or DLEQ verification fails.
 * **Call-budget scope:** `poprfRO_polyBounded`, `poprfHybrid_polyBounded`, and
   `poprfReal_polyBounded` certify oracle/coin query counts in the call-bounded UC layer, not
   Turing-machine runtime.
@@ -105,8 +112,7 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain trac
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.POPRF.DLEQProof`, `Cslib.Crypto.Protocols.UC.POPRF.negMod`,
-  `Cslib.Crypto.Protocols.UC.POPRF.tweakPKWord`,
+* `Cslib.Crypto.Protocols.UC.POPRF.DLEQProof`, `Cslib.Crypto.Protocols.UC.POPRF.tweakPKWord`,
   `Cslib.Crypto.Protocols.UC.POPRF.dleqRecomputeT1`,
   `Cslib.Crypto.Protocols.UC.POPRF.dleqRecomputeT2`: word-level tweaked-key and Chaum–Pedersen
   DLEQ proof operations.
@@ -146,8 +152,10 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain trac
 * `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_zeroTweak_abort_server`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_zeroTweak_abort_serverEval`: zero-tweak abort
   safety when `sk + H₃(d, info) = 0`.
-* `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_invalid_proof`: invalid-DLEQ-proof
-  rejection on `deliverToClient`.
+* `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_invalid_proof`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_none_challenge`: invalid-DLEQ-proof
+  and missing/mismatched-challenge (`cOpt ≠ some (.scalar π.challenge)`) rejection on
+  `deliverToClient`.
 * `Cslib.Crypto.Protocols.UC.POPRF.poprfRO_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfReal_polyBounded`: constant-polynomial call budgets.
@@ -179,30 +187,13 @@ open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC Cslib.Crypto.
 /-! ### Tweaked keys and Chaum–Pedersen DLEQ word helpers -/
 
 /-- Compact Fiat–Shamir Chaum–Pedersen DLEQ proof `(c, s)` with canonical natural-number
-representatives in `{0, ..., q - 1}`. -/
+representatives in `{0, ..., q - 1}` (RFC 9497 subtraction convention `s = w - c * t`). -/
 structure DLEQProof : Type where
   /-- Fiat–Shamir challenge scalar `c`. -/
   challenge : ℕ
-  /-- Chaum–Pedersen response scalar `s`. -/
+  /-- Chaum–Pedersen response scalar `s = (w - c * t) mod q`. -/
   response : ℕ
   deriving DecidableEq, Repr
-
-/-- Canonical modular negation `(q - c % q) % q` representing `-c` in `ZMod q`. -/
-@[expose] def negMod (q c : ℕ) : ℕ :=
-  (q - c % q) % q
-
-/-- Casting `negMod q c` into `ZMod q` equals `-(c : ZMod q)`. -/
-theorem natCast_negMod {q : ℕ} [NeZero q] (c : ℕ) :
-    ((negMod q c : ℕ) : ZMod q) = -(c : ZMod q) := by
-  unfold negMod
-  have hq : 0 < q := NeZero.pos q
-  have hmod_lt : c % q < q := Nat.mod_lt c hq
-  rw [ZMod.natCast_mod]
-  by_cases h0 : c % q = 0
-  · rw [h0, Nat.sub_zero, ZMod.natCast_self]
-    have hcz : (c : ZMod q) = 0 := by rw [← ZMod.natCast_mod, h0, Nat.cast_zero]
-    simp [hcz]
-  · rw [Nat.cast_sub (le_of_lt hmod_lt), ZMod.natCast_self, zero_sub, ZMod.natCast_mod]
 
 /-- Word-level tweaked public key `pk + m • g`. -/
 @[expose] def tweakPKWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -217,57 +208,68 @@ theorem natCast_negMod {q : ℕ} [NeZero q] (c : ℕ) :
   dsimp only [tweakPKWord]
   rw [F.smul_encode, F.add_encode, add_smul]
 
-/-- Recompute the first Chaum–Pedersen commitment `s • g - c • tweakedPK` on encoded words. -/
+/-- Recompute the first Chaum–Pedersen commitment `s • g + c • tweakedPK` on encoded words
+(RFC 9497 subtraction sign convention). -/
 @[expose] def dleqRecomputeT1 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (tweakedPK : List Bool) (π : DLEQProof) : List Bool :=
   F.add (d, F.smul (d, π.response, F.encode d (F.generator d)),
-    F.smul (d, negMod (F.order d) π.challenge, tweakedPK))
+    F.smul (d, π.challenge, tweakedPK))
 
-/-- Recompute the second Chaum–Pedersen commitment `s • b - c • a` on encoded words. -/
+/-- Recompute the second Chaum–Pedersen commitment `s • b + c • a` on encoded words
+(RFC 9497 subtraction sign convention). -/
 @[expose] def dleqRecomputeT2 (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (b a : List Bool) (π : DLEQProof) : List Bool :=
-  F.add (d, F.smul (d, π.response, b),
-    F.smul (d, negMod (F.order d) π.challenge, a))
+  F.add (d, F.smul (d, π.response, b), F.smul (d, π.challenge, a))
 
-/-- `dleqRecomputeT1` decodes to `s • g - c • Y` on an encoded `Y : F.Carrier d`. -/
+/-- `dleqRecomputeT1` decodes to `s • g + c • Y` on an encoded `Y : F.Carrier d`. -/
 theorem dleqRecomputeT1_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (Y : F.Carrier d) (c s : ZMod (F.order d)) :
     dleqRecomputeT1 F d (F.encode d Y) ⟨c.val, s.val⟩ =
-      F.encode d (s • F.generator d - c • Y) := by
+      F.encode d (s • F.generator d + c • Y) := by
   dsimp only [dleqRecomputeT1]
-  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val,
-    natCast_negMod, ZMod.natCast_zmod_val, neg_smul, sub_eq_add_neg]
+  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
 
-/-- `dleqRecomputeT2` decodes to `s • B - c • A` on encoded `B, A : F.Carrier d`. -/
+/-- `dleqRecomputeT2` decodes to `s • B + c • A` on encoded `B, A : F.Carrier d`. -/
 theorem dleqRecomputeT2_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (B A : F.Carrier d) (c s : ZMod (F.order d)) :
     dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, s.val⟩ =
-      F.encode d (s • B - c • A) := by
+      F.encode d (s • B + c • A) := by
   dsimp only [dleqRecomputeT2]
-  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val,
-    natCast_negMod, ZMod.natCast_zmod_val, neg_smul, sub_eq_add_neg]
+  rw [F.smul_encode, F.smul_encode, F.add_encode, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
 
 /-- Bridge between word-level DLEQ commitment recomputation (`dleqRecomputeT1`, `dleqRecomputeT2`)
-and acceptance of the canonical Chaum–Pedersen Sigma protocol `SigmaProtocol.chaumPedersen`. -/
+in RFC 9497's subtraction sign convention and acceptance of the canonical Chaum–Pedersen Sigma
+protocol `SigmaProtocol.chaumPedersen` instantiated with challenge negation
+`(Equiv.neg (ZMod (F.order d))).toEmbedding`. -/
 theorem dleqRecompute_iff_chaumPedersen_accepts (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (B Y A T₁ T₂ : F.Carrier d) (c s : ZMod (F.order d)) :
     (dleqRecomputeT1 F d (F.encode d Y) ⟨c.val, s.val⟩ = F.encode d T₁ ∧
       dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, s.val⟩ = F.encode d T₂) ↔
-      (SigmaProtocol.chaumPedersen (Function.Embedding.refl _) (F.generator d)).Accepts
-        (B, Y, A) (T₁, T₂) c s := by
+      (SigmaProtocol.chaumPedersen (Equiv.neg (ZMod (F.order d))).toEmbedding
+        (F.generator d)).Accepts (B, Y, A) (T₁, T₂) c s := by
   rw [dleqRecomputeT1_encode, dleqRecomputeT2_encode, SigmaProtocol.chaumPedersen_accepts_iff]
-  simp only [Function.Embedding.refl_apply, (F.encode_injective d).eq_iff, sub_eq_iff_eq_add]
+  simp only [Equiv.toEmbedding_apply, Equiv.neg_apply, neg_smul, (F.encode_injective d).eq_iff]
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨eq_add_neg_iff_add_eq.mpr h1, eq_add_neg_iff_add_eq.mpr h2⟩
+  · rintro ⟨h1, h2⟩
+    exact ⟨eq_add_neg_iff_add_eq.mp h1, eq_add_neg_iff_add_eq.mp h2⟩
 
-/-- Honest Chaum–Pedersen commitment recomputation: when `t • g = Y`, `t • B = A`, and
-`s = w + c * t`, `dleqRecomputeT1` and `dleqRecomputeT2` recover `w • g` and `w • B`. -/
+/-- Honest Chaum–Pedersen commitment recomputation in RFC 9497's subtraction sign convention:
+when `t • g = Y`, `t • B = A`, and `s = w - c * t`, `dleqRecomputeT1` and `dleqRecomputeT2`
+recover `w • g` and `w • B`. -/
 theorem dleqRecompute_honest (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (t w c : ZMod (F.order d)) (B A : F.Carrier d) (hB : t • B = A) :
-    dleqRecomputeT1 F d (F.encode d (t • F.generator d)) ⟨c.val, (w + c * t).val⟩ =
+    dleqRecomputeT1 F d (F.encode d (t • F.generator d)) ⟨c.val, (w - c * t).val⟩ =
       F.encode d (w • F.generator d) ∧
-    dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, (w + c * t).val⟩ =
+    dleqRecomputeT2 F d (F.encode d B) (F.encode d A) ⟨c.val, (w - c * t).val⟩ =
       F.encode d (w • B) := by
-  rw [dleqRecompute_iff_chaumPedersen_accepts, SigmaProtocol.chaumPedersen_accepts_iff]
-  simp only [Function.Embedding.refl_apply, add_smul, mul_smul, hB, and_self]
+  rw [dleqRecomputeT1_encode, dleqRecomputeT2_encode]
+  have h1 : (w - c * t) • F.generator d + c • (t • F.generator d) = w • F.generator d := by
+    rw [smul_smul, ← add_smul, sub_add_cancel]
+  have h2 : (w - c * t) • B + c • A = w • B := by
+    rw [← hB, smul_smul, ← add_smul, sub_add_cancel]
+  exact ⟨congrArg (F.encode d) h1, congrArg (F.encode d) h2⟩
 
 /-! ### Local four-domain random oracle `poprfRO` -/
 
@@ -418,7 +420,8 @@ inductive POPRFNetQ : Type
   | readPK
   /-- Honest server (`0 ∉ C`) publishes its committed public key `sk • g` once (write-once). -/
   | publishPK
-  /-- Corrupted server (`0 ∈ C`) registers its committed public key once (requiring `F.isElem`). -/
+  /-- Corrupted server (`0 ∈ C`) registers its committed public key once (requiring
+  `F.isElem (d, pk) ∧ pk ≠ F.encode d 0`). -/
   | registerPK (pk : List Bool)
   /-- Read the honest client's pending `(info, a)`. -/
   | readBlinded
@@ -478,17 +481,18 @@ structure POPRFProtoState (F : DecodablePrimeOrderGroupFamily) : Type where
   ProbOracleComp.query (spec := partySpec 2 (POPRFROQuery F) POPRFROValue) (i, q)
 
 /-- Shared server-wire admission predicate for `deliverToServer info a`: requires server `0`
-honest, `usedLog.count info < allowedLog.count info`, valid non-identity group element `a`
-(`F.isElem (desc, a) ∧ a ≠ F.encode desc 0`), and (when client `1` is honest) no prior
-`serverResp` with `(info, a)` matching `blinded`. -/
+honest, committed `serverPK`, `usedLog.count info < allowedLog.count info`, valid non-identity
+group element `a` (`F.isElem (desc, a) ∧ a ≠ F.encode desc 0`), and (when client `1` is honest) no
+prior `serverResp` with `(info, a)` matching `blinded`. -/
 @[expose] def allowDeliverToServer (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (desc : F.Desc) (usedLog allowedLog : List (List Bool))
+    (desc : F.Desc) (serverPK : Option (List Bool)) (usedLog allowedLog : List (List Bool))
     (serverResp : Option POPRFServerResp) (blinded : Option POPRFBlindedReq)
     (info a : List Bool) : Bool :=
   let authOk : Bool :=
     if (1 : Fin 2) ∈ C then true
     else serverResp.isNone && (blinded == some { info := info, blindedMsg := a })
-  decide ((0 : Fin 2) ∉ C) && decide (usedLog.count info < allowedLog.count info) &&
+  decide ((0 : Fin 2) ∉ C) && serverPK.isSome &&
+    decide (usedLog.count info < allowedLog.count info) &&
     authOk && F.isElem (desc, a) && (a != F.encode desc 0)
 
 /-- Shared client-wire admission predicate for `deliverToClient b π`: requires client `1` honest,
@@ -557,7 +561,8 @@ RFC 9497 `DeserializeElement`), in-range proof scalars `π.challenge < q` and `�
         pure (.ack, { s with serverPK := some pk })
       else pure (.ack, s)
     | .registerPK pk =>
-      if decide ((0 : Fin 2) ∈ C) && s.serverPK.isNone && F.isElem (s.desc, pk) then
+      if decide ((0 : Fin 2) ∈ C) && s.serverPK.isNone &&
+          F.isElem (s.desc, pk) && (pk != F.encode s.desc 0) then
         pure (.ack, { s with serverPK := some pk })
       else pure (.ack, s)
     | .readBlinded =>
@@ -565,7 +570,7 @@ RFC 9497 `DeserializeElement`), in-range proof scalars `π.challenge < q` and `�
         { info := sess.info, blindedMsg := sess.blindedMsg }), s)
     | .readResponse => pure (.resp s.serverResp, s)
     | .deliverToServer info a =>
-      if allowDeliverToServer F C s.desc s.usedLog s.allowedLog s.serverResp
+      if allowDeliverToServer F C s.desc s.serverPK s.usedLog s.allowedLog s.serverResp
           (s.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
           info a then do
         let mOpt ← callPOPRFRO 0 (.hashInfo s.desc info)
@@ -580,7 +585,7 @@ RFC 9497 `DeserializeElement`), in-range proof scalars `π.challenge < q` and `�
           let t2 := F.smul (s.desc, w.val, b)
           let cOpt ← callPOPRFRO 0 (.hashChal s.desc tweakedPK b a t1 t2)
           let cMod : ZMod (F.order s.desc) := (extractPOPRFScalar cOpt : ZMod (F.order s.desc))
-          let sResp : ZMod (F.order s.desc) := w + cMod * t
+          let sResp : ZMod (F.order s.desc) := w - cMod * t
           let π : DLEQProof := { challenge := cMod.val, response := sResp.val }
           return (.ack, { s with
             serverResp := some { info := info, evalElem := b, proof := π }
@@ -599,7 +604,7 @@ RFC 9497 `DeserializeElement`), in-range proof scalars `π.challenge < q` and `�
               let t1 := dleqRecomputeT1 F s.desc tweakedPK π
               let t2 := dleqRecomputeT2 F s.desc b sess.blindedMsg π
               let cOpt ← callPOPRFRO 1 (.hashChal s.desc tweakedPK b sess.blindedMsg t1 t2)
-              if extractPOPRFScalar cOpt == π.challenge then
+              if cOpt == some (.scalar π.challenge) then
                 let yOpt ← callPOPRFRO 1 (.hashOut sess.input sess.info
                   (unblindWord F s.desc sess.blind b))
                 let resp' := if (0 : Fin 2) ∈ C then s.serverResp else none
@@ -763,7 +768,7 @@ theorem poprfHybridHandle_deliverToServer_honest (F : DecodablePrimeOrderGroupFa
     (Hchal : (d : F.Desc) → List Bool → List Bool → List Bool → List Bool → List Bool →
       ZMod (F.order d))
     (C : Finset (Fin 2)) (info : List Bool) (s : POPRFProtoState F) (aSc : ZMod (F.order s.desc))
-    (hallow : allowDeliverToServer F C s.desc s.usedLog s.allowedLog s.serverResp
+    (hallow : allowDeliverToServer F C s.desc s.serverPK s.usedLog s.allowedLog s.serverResp
       (s.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
       info (F.encode s.desc (aSc • F.generator s.desc)) = true)
     (ht : (s.key : ZMod (F.order s.desc)) + H₃ s.desc info ≠ 0) :
@@ -778,7 +783,7 @@ theorem poprfHybridHandle_deliverToServer_honest (F : DecodablePrimeOrderGroupFa
           (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
         let resp : POPRFServerResp :=
           { info := info, evalElem := F.encode s.desc B,
-            proof := { challenge := c.val, response := (w + c * t).val } }
+            proof := { challenge := c.val, response := (w - c * t).val } }
         PMF.pure
           ((.ack, { s with serverResp := some resp, usedLog := info :: s.usedLog }), ()) := by
   intro t A B
@@ -822,7 +827,7 @@ theorem poprfHybridHandle_deliverToClient_honest (F : DecodablePrimeOrderGroupFa
         (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
       s.serverResp = some {
         info := info, evalElem := F.encode s.desc B,
-        proof := { challenge := c.val, response := (w + c * t).val } }) :
+        proof := { challenge := c.val, response := (w - c * t).val } }) :
     let t : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc)) + H₃ s.desc info
     let A : F.Carrier s.desc :=
       ((r * H₁ s.desc x : (ZMod (F.order s.desc))ˣ) : ZMod (F.order s.desc)) • F.generator s.desc
@@ -834,7 +839,7 @@ theorem poprfHybridHandle_deliverToClient_honest (F : DecodablePrimeOrderGroupFa
       (F.encode s.desc (w • F.generator s.desc)) (F.encode s.desc (w • B))
     ProbOracleComp.runWith (fixedPOPRFRO F H₁ H₃ H₂ Hchal)
         (poprfHybridHandle F ∅ (.inr (.deliverToClient (F.encode s.desc B)
-          ⟨c.val, (w + c * t).val⟩)) s) () =
+          ⟨c.val, (w - c * t).val⟩)) s) () =
       PMF.pure ((.ack, { s with
         serverResp := none, clientPending := none,
         clientReady := some (H₂ x info
@@ -850,7 +855,7 @@ theorem poprfHybridHandle_deliverToClient_honest (F : DecodablePrimeOrderGroupFa
     encode_smul_ne_zero F s.desc ht
   have hrec := dleqRecompute_honest F s.desc t w c B A htB
   have hallow : allowDeliverToClient F ∅ s.desc s.serverPK s.serverResp info (F.encode s.desc B)
-      ⟨c.val, (w + c * t).val⟩ = true := by
+      ⟨c.val, (w - c * t).val⟩ = true := by
     simp only [allowDeliverToClient, hpk, hresp, F.isElem_encode, bne_iff_ne.mpr hb_nz, ZMod.val_lt,
       Finset.notMem_empty, not_false_eq_true, decide_true, Option.isSome_some, ↓reduceIte,
       beq_self_eq_true, Bool.and_self, A, B, c, t]
@@ -949,11 +954,11 @@ theorem poprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
   have hlt : s.usedLog.count info < (info :: s.allowedLog).count info :=
     List.count_cons_self (a := info) (l := s.allowedLog) ▸ Nat.lt_succ_of_le hu
   have hallowSrv :
-      allowDeliverToServer F ∅ s₂.desc s₂.usedLog s₂.allowedLog s₂.serverResp
+      allowDeliverToServer F ∅ s₂.desc s₂.serverPK s₂.usedLog s₂.allowedLog s₂.serverResp
         (s₂.clientPending.map fun sess => { info := sess.info, blindedMsg := sess.blindedMsg })
         info (F.encode s₂.desc A) = true := by
-    simp only [s₂, s₁, A, allowDeliverToServer, Option.map_some, hr, hlt, F.isElem_encode,
-      bne_iff_ne.mpr (encode_smul_ne_zero F s.desc (r * H₁ s.desc x).ne_zero),
+    simp only [s₂, s₁, A, allowDeliverToServer, Option.map_some, Option.isSome_some, hr, hlt,
+      F.isElem_encode, bne_iff_ne.mpr (encode_smul_ne_zero F s.desc (r * H₁ s.desc x).ne_zero),
       Finset.notMem_empty, not_false_eq_true, decide_true, Option.isNone_none,
       beq_self_eq_true, Bool.and_self, ↓reduceIte]
   rw [poprfHybridHandle_readBlinded]
@@ -972,7 +977,7 @@ theorem poprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
   let s₃ : POPRFProtoState F := { s₂ with
     serverResp := some {
       info := info, evalElem := F.encode s.desc B,
-      proof := { challenge := c.val, response := (w + c * t).val } },
+      proof := { challenge := c.val, response := (w - c * t).val } },
     usedLog := info :: s₂.usedLog }
   have hdc := poprfHybridHandle_deliverToClient_honest F H₁ H₃ H₂ Hchal info x s₃ r w ht rfl rfl rfl
   dsimp only [s₃, s₂, s₁, t, A, B, c] at hdc ⊢
@@ -1074,10 +1079,70 @@ theorem poprfHybridHandle_reject_invalid_proof (F : DecodablePrimeOrderGroupFami
       fixedPOPRFRO, PMF.pure_bind, extractPOPRFScalar]
     by_cases htw : (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val == F.encode s.desc 0) = true
     · simp only [htw, ↓reduceIte, ProbOracleComp.runWith_pure]
-    · simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query, fixedPOPRFRO, PMF.pure_bind, beq_false_of_ne hbad,
+    · have hne : (some (POPRFROValue.scalar (Hchal s.desc
+          (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val) b sess.blindedMsg
+          (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (H₃ s.desc sess.info).val) π)
+          (dleqRecomputeT2 F s.desc b sess.blindedMsg π)).val) : Option POPRFROValue) ≠
+          some (.scalar π.challenge) :=
+        fun h => hbad (POPRFROValue.scalar.inj (Option.some.inj h))
+      simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, fixedPOPRFRO, PMF.pure_bind, beq_false_of_ne hne,
         ProbOracleComp.runWith_pure]
   · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+
+/-- **Invalid/missing-challenge rejection (`cOpt ≠ some (.scalar π.challenge)`):** if every
+reply in the support of `ro` on `hashChal` differs from `some (.scalar π.challenge)` (for
+instance, an out-of-domain, stateful, or randomized foreign RO returning `none` or a wrong-variant
+reply), `deliverToClient` rejects cleanly and leaves the state unchanged — even when
+`π.challenge = 0` and regardless of whether `clientPending` or `serverPK` is populated. -/
+theorem poprfHybridHandle_reject_none_challenge (F : DecodablePrimeOrderGroupFamily)
+    {σ : Type*} (ro : (Fin 2 × POPRFROQuery F) → σ → PMF (Option POPRFROValue × σ))
+    (st : σ) (C : Finset (Fin 2)) (b : List Bool) (π : DLEQProof) (s : POPRFProtoState F)
+    (hnone : ∀ (st' : σ) (y b' a' t1 t2 : List Bool) (p : Option POPRFROValue × σ),
+      p ∈ (ro (1, .hashChal s.desc y b' a' t1 t2) st').support →
+        p.1 ≠ some (.scalar π.challenge)) :
+    (ProbOracleComp.runWith ro (poprfHybridHandle F C (.inr (.deliverToClient b π)) s) st).map
+        Prod.fst =
+      PMF.pure (.ack, s) := by
+  dsimp only [poprfHybridHandle]
+  cases s.clientPending with
+  | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
+  | some sess =>
+    dsimp only
+    by_cases hallow : allowDeliverToClient F C s.desc s.serverPK s.serverResp sess.info b π = true
+    · simp only [hallow, ↓reduceIte]
+      cases s.serverPK with
+      | none => simp only [ProbOracleComp.runWith_pure, PMF.pure_map]
+      | some pk =>
+        dsimp only
+        simp only [callPOPRFRO, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          PMF.map_bind]
+        refine (congrArg (PMF.bind _) (funext fun ⟨mOpt, st'⟩ => ?_)).trans (PMF.bind_const _ _)
+        by_cases htw :
+            (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt) == F.encode s.desc 0) = true
+        · simp only [htw, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
+        · simp only [htw, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
+            ProbOracleComp.runWith_query, PMF.map_bind]
+          trans (ro (1, .hashChal s.desc
+              (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) b sess.blindedMsg
+              (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) π)
+              (dleqRecomputeT2 F s.desc b sess.blindedMsg π)) st').bind
+            (fun _ => PMF.pure (.ack, s))
+          · ext z
+            simp only [PMF.bind_apply]
+            refine tsum_congr fun ⟨cOpt, st''⟩ => ?_
+            by_cases hmem :
+                (cOpt, st'') ∈ (ro (1, .hashChal s.desc
+                  (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) b sess.blindedMsg
+                  (dleqRecomputeT1 F s.desc (tweakPKWord F s.desc pk (extractPOPRFScalar mOpt)) π)
+                  (dleqRecomputeT2 F s.desc b sess.blindedMsg π)) st').support
+            · have hne := hnone st' _ _ _ _ _ _ hmem
+              simp only [beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte,
+                ProbOracleComp.runWith_pure, PMF.pure_map]
+            · simp only [PMF.mem_support_iff, not_not] at hmem
+              simp only [hmem, zero_mul]
+          · exact PMF.bind_const _ _
+    · simp only [hallow, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
 
 /-! ### Protocol call budgets -/
 

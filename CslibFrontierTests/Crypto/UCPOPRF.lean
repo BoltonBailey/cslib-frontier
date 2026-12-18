@@ -184,33 +184,51 @@ example :
 
 /-! ### 3. `3HashSDHI` protocol boundaries (`Protocol.lean`) on `d23` -/
 
--- Concrete Chaum–Pedersen Sigma-protocol bridge witness on `d23`: for `t = 5`, `B = 9 • g`,
--- `A = (5 * 9) • g = g`, `w = 2`, `c = 7`, `s = 2 + 7 * 5 = 4 (mod 11)`, word-level recomputation
--- agrees with `SigmaProtocol.chaumPedersen.Accepts`.
+-- Concrete Chaum–Pedersen Sigma-protocol bridge witness on `d23` in RFC 9497's subtraction sign
+-- convention: for `t = 5`, `B = 9 • g`, `A = (5 * 9) • g = g`, `w = 6`, `c = 7`,
+-- `s = w - c * t = 6 - 7 * 5 = 4 (mod 11)`, word-level recomputation `s • g + c • Y = 6 • g` and
+-- `s • B + c • A = 6 • B` agrees with `SigmaProtocol.chaumPedersen` under challenge negation
+-- `Equiv.neg`, while the opposite-sign response `w + c * t = 8 (mod 11)` does not recover `6 • g`.
 example :
     let g := schnorrDecodableGroups.generator d23
     let B := (9 : ZMod (schnorrDecodableGroups.order d23)) • g
     let Y := (5 : ZMod (schnorrDecodableGroups.order d23)) • g
     let A := (1 : ZMod (schnorrDecodableGroups.order d23)) • g
-    let T₁ := (2 : ZMod (schnorrDecodableGroups.order d23)) • g
-    let T₂ := (2 : ZMod (schnorrDecodableGroups.order d23)) • B
-    (SigmaProtocol.chaumPedersen (Function.Embedding.refl _) g).Accepts
+    let T₁ := (6 : ZMod (schnorrDecodableGroups.order d23)) • g
+    let T₂ := (6 : ZMod (schnorrDecodableGroups.order d23)) • B
+    (SigmaProtocol.chaumPedersen
+      (Equiv.neg (ZMod (schnorrDecodableGroups.order d23))).toEmbedding g).Accepts
       (B, Y, A) (T₁, T₂) (7 : ZMod (schnorrDecodableGroups.order d23))
-      (4 : ZMod (schnorrDecodableGroups.order d23)) := by
+      (4 : ZMod (schnorrDecodableGroups.order d23)) ∧
+    dleqRecomputeT1 schnorrDecodableGroups d23 (gElem 5) ⟨7, 8⟩ ≠ gElem 6 := by
   have hB : (5 : ZMod (schnorrDecodableGroups.order d23)) •
       ((9 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23) =
       (1 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := by
     rw [smul_smul]
     rfl
-  have hs : (2 : ZMod (schnorrDecodableGroups.order d23)) +
+  have hs : (6 : ZMod (schnorrDecodableGroups.order d23)) -
       (7 : ZMod (schnorrDecodableGroups.order d23)) *
         (5 : ZMod (schnorrDecodableGroups.order d23)) =
       (4 : ZMod (schnorrDecodableGroups.order d23)) := rfl
-  have hrec := dleqRecompute_honest schnorrDecodableGroups d23 5 2 7 _ _ hB
+  have hrec := dleqRecompute_honest schnorrDecodableGroups d23 5 6 7 _ _ hB
   rw [hs] at hrec
-  exact (dleqRecompute_iff_chaumPedersen_accepts schnorrDecodableGroups d23 _ _ _ _ _ 7 4).mp hrec
+  refine ⟨(dleqRecompute_iff_chaumPedersen_accepts schnorrDecodableGroups d23
+    _ _ _ _ _ 7 4).mp hrec, ?_⟩
+  have h8 : dleqRecomputeT1 schnorrDecodableGroups d23 (gElem 5) ⟨7, 8⟩ = gElem 10 := by
+    dsimp only [gElem]
+    rw [show (⟨7, 8⟩ : DLEQProof) =
+      ⟨(7 : ZMod (schnorrDecodableGroups.order d23)).val,
+        (8 : ZMod (schnorrDecodableGroups.order d23)).val⟩ from rfl,
+      dleqRecomputeT1_encode, smul_smul, ← add_smul]
+    rfl
+  rw [h8]
+  intro heq
+  have hsc := schnorrDecodableGroups.smul_generator_injective d23
+    (schnorrDecodableGroups.encode_injective d23 heq)
+  exact absurd hsc (by change (10 : ZMod 11) ≠ 6; decide)
 
--- Delayed write-once `publishPK` (`0 ∉ C`) vs. `registerPK` (`0 ∈ C`) boundaries on `d23`.
+-- Delayed write-once `publishPK` (`0 ∉ C`) vs. `registerPK` (`0 ∈ C`) boundaries on `d23`,
+-- including rejection of the identity element `encode 0` in `registerPK`.
 example :
     let s0 : POPRFProtoState schnorrDecodableGroups :=
       { desc := d23, key := 3, serverPK := none }
@@ -218,11 +236,25 @@ example :
       pure (.ack, { s0 with serverPK := some (gElem 3) }) ∧
     poprfHybridHandle schnorrDecodableGroups {0} (.inr .publishPK) s0 = pure (.ack, s0) ∧
     poprfHybridHandle schnorrDecodableGroups {0} (.inr (.registerPK (gElem 5))) s0 =
-      pure (.ack, { s0 with serverPK := some (gElem 5) }) := by
-  refine ⟨?_, ?_, ?_⟩
+      pure (.ack, { s0 with serverPK := some (gElem 5) }) ∧
+    poprfHybridHandle schnorrDecodableGroups {0}
+        (.inr (.registerPK (schnorrDecodableGroups.encode d23 0))) s0 =
+      pure (.ack, s0) := by
+  have h5nz : gElem 5 ≠ schnorrDecodableGroups.encode d23 0 := by
+    intro h
+    have h0 : (5 : ZMod (schnorrDecodableGroups.order d23)) •
+        schnorrDecodableGroups.generator d23 =
+        (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := by
+      rw [zero_smul]
+      exact schnorrDecodableGroups.encode_injective d23 h
+    exact absurd (schnorrDecodableGroups.smul_generator_injective d23 h0)
+      (by change (5 : ZMod 11) ≠ 0; decide)
+  simp only [gElem, Nat.cast_ofNat] at h5nz
+  refine ⟨?_, ?_, ?_, ?_⟩
   · exact poprfHybridHandle_publishPK schnorrDecodableGroups (Finset.notMem_empty 0) _ (Or.inl rfl)
   · simp [poprfHybridHandle]
-  · simp [poprfHybridHandle, gElem, schnorrDecodableGroups.isElem_encode]
+  · simp [poprfHybridHandle, schnorrDecodableGroups.isElem_encode, gElem, h5nz]
+  · simp [poprfHybridHandle]
 
 private def constH1 : (d : schnorrDecodableGroups.Desc) → List Bool →
     (ZMod (schnorrDecodableGroups.order d))ˣ := fun _ _ => 1
@@ -323,14 +355,38 @@ example :
   exact poprfHybridHandle_reject_invalid_proof schnorrDecodableGroups constH1 (constH3 2) constH2
     (constHChal 7) {0} (gElem 5) ⟨2, 4⟩ _ rfl rfl hne
 
--- Identity-element rejection boundaries on `allowDeliverToServer` (`a = encode 0`) and
--- `allowDeliverToClient` (`b = encode 0`).
+-- Missing-challenge rejection (`cOpt = none`): a foreign RO returning `none` on `hashChal`
+-- causes `deliverToClient` to reject cleanly even when `π.challenge = 0`.
 example :
-    allowDeliverToServer schnorrDecodableGroups {1} d23 [] [infoA] none none infoA
+    let sess : POPRFClientSession :=
+      { info := infoA, input := [true], blind := ⟨3, 4⟩, blindedMsg := gElem 3 }
+    let s0 : POPRFProtoState schnorrDecodableGroups :=
+      { desc := d23, key := 3, serverPK := some (gElem 3), clientPending := some sess }
+    let noneChalRO :
+        (Fin 2 × POPRFROQuery schnorrDecodableGroups) → Unit → PMF (Option POPRFROValue × Unit) :=
+      fun (_, q) _ => match q with
+        | .hashInfo _ _ => PMF.pure (some (.scalar 2), ())
+        | _ => PMF.pure (none, ())
+    (ProbOracleComp.runWith noneChalRO
+      (poprfHybridHandle schnorrDecodableGroups {0}
+        (.inr (.deliverToClient (gElem 5) ⟨0, 4⟩)) s0) ()).map Prod.fst =
+      PMF.pure (.ack, s0) := by
+  refine poprfHybridHandle_reject_none_challenge schnorrDecodableGroups _ () {0} (gElem 5)
+    ⟨0, 4⟩ _ fun _ _ _ _ _ _ p hp => ?_
+  simp only [PMF.support_pure, Set.mem_singleton_iff] at hp
+  simp [hp]
+
+-- Uncommitted-key (`serverPK = none`) and identity-element (`encode 0`) rejection boundaries on
+-- `allowDeliverToServer` and `allowDeliverToClient`.
+example :
+    allowDeliverToServer schnorrDecodableGroups {1} d23 none [] [infoA] none none infoA
+      (gElem 4) = false ∧
+    allowDeliverToServer schnorrDecodableGroups {1} d23 (some (gElem 3)) [] [infoA] none none infoA
       (schnorrDecodableGroups.encode d23 0) = false ∧
     allowDeliverToClient schnorrDecodableGroups {0} d23 (some (gElem 3)) none infoA
       (schnorrDecodableGroups.encode d23 0) ⟨0, 0⟩ = false := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · simp [allowDeliverToServer]
   · simp [allowDeliverToServer]
   · simp [allowDeliverToClient]
 
