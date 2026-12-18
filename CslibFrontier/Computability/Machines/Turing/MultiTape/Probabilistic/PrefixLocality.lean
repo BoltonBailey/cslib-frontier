@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
@@ -35,6 +36,8 @@ stateful external-oracle runs (`MultiTapePTM.runOracle`).
 * `Turing.MultiTapePTM.runClosed_take_of_le`, `Turing.MultiTapePTM.runClosed_take`,
   `Turing.MultiTapePTM.runClosed_append_take_of_le`, `Turing.MultiTapePTM.runClosed_append_take`:
   specializations to closed fair-coin runs.
+* `Turing.MultiTapePTM.runClosedCoins_take_of_le`,
+  `Turing.MultiTapePTM.runClosedCoins_append_take`: specializations to closed saved-coin replays.
 * `Turing.MultiTapePTM.runOracle_take_of_le`, `Turing.MultiTapePTM.runOracle_take`,
   `Turing.MultiTapePTM.runOracle_append_take_of_le`, `Turing.MultiTapePTM.runOracle_append_take`:
   specializations to oracle fair-coin runs.
@@ -173,6 +176,67 @@ theorem runClosed_append_take (machine : MultiTapePTM k Symbol State) (fuel : �
     (u v : List Symbol) :
     machine.runClosed fuel (u ++ v.take fuel) = machine.runClosed fuel (u ++ v) :=
   machine.runClosed_append_take_of_le le_rfl u v
+
+/-- A closed saved-coin replay depends only on the first `m` input symbols whenever
+`coins.length ≤ m`: starting at `inputPos = 1`, the input head reads only indices below
+`coins.length`. -/
+theorem runClosedCoins_take_of_le (machine : MultiTapePTM k Symbol State) (coins : List Bool)
+    {m : ℕ} (hm : coins.length ≤ m) (input : List Symbol) :
+    machine.runClosedCoins coins (input.take m) = machine.runClosedCoins coins input := by
+  let choose : (Bool → MultiTapeMachine.Action k Symbol State Empty) →
+      Cslib.OracleComp (fun _ : Unit => Bool) (MultiTapeMachine.Action k Symbol State Empty) :=
+    fun f => f <$> Cslib.OracleComp.query ()
+  let pop : Unit → StateT (List Bool) Id Bool := fun _ s =>
+    match s with
+    | b :: bs => (b, bs)
+    | [] => (false, [])
+  have hpop : ∀ {w : List Symbol} (cs : List Bool)
+      (cfg : MultiTapeMachine.Config k Symbol State Empty w),
+      ((Cslib.OracleComp.interpret pop
+        (MultiTapeMachine.runConfigFrom machine choose Empty.elim cs.length cfg)).run cs).1 =
+        machine.runClosedConfigFromCoins cs cfg := by
+    intro w cs
+    induction cs with
+    | nil => exact fun _ => rfl
+    | cons b cs ih =>
+      intro cfg
+      cases hs : cfg.tapes.state with
+      | none =>
+        have hstep : (machine.withCoin b).step cfg = cfg := by simp [MultiTapeMachine.step, hs]
+        have hih := ih cfg
+        simp only [MultiTapeMachine.runConfigFrom_halted _ _ _ _ _ hs,
+          Cslib.OracleComp.interpret_pure, StateT.run_pure] at hih ⊢
+        rw [runClosedConfigFromCoins, List.foldl_cons, hstep]
+        exact hih
+      | some q =>
+        rw [List.length_cons, MultiTapeMachine.runConfigFrom, hs]
+        simp only [Cslib.OracleComp.interpret_bind, choose, Cslib.OracleComp.interpret_map,
+          Cslib.OracleComp.interpret_query]
+        have hbind {α β : Type} (f : Bool → α) (g : α → StateT (List Bool) Id β) :
+            ((do let a ← f <$> pop (); g a).run (b :: cs)) = (g (f b)).run cs := rfl
+        rw [hbind, runClosedConfigFromCoins, List.foldl_cons, MultiTapeMachine.step, hs]
+        simp only [withCoin_tr]
+        cases machine.tr q cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols b with
+        | query o _ => exact o.elim
+        | step act sym mv => exact ih _
+  have hrun (w : List Symbol) :
+      ((Cslib.OracleComp.interpret pop
+        (MultiTapeMachine.run machine choose Empty.elim coins.length w)).run coins).1 =
+        machine.runClosedCoins coins w := by
+    simp only [MultiTapeMachine.run, MultiTapeMachine.runFrom, Cslib.OracleComp.interpret_map,
+      runClosedCoins]
+    exact congrArg (fun c => c.tapes.output) (hpop coins (machine.initialConfig w))
+  rw [← hrun, ← hrun, MultiTapeMachine.run_take_of_le machine choose Empty.elim hm input]
+
+/-- **Prefix locality for closed saved-coin replays.** Replaying `coins` on `u ++ v` depends only
+on `u ++ v.take coins.length`. -/
+theorem runClosedCoins_append_take (machine : MultiTapePTM k Symbol State) (coins : List Bool)
+    (u v : List Symbol) :
+    machine.runClosedCoins coins (u ++ v.take coins.length) =
+      machine.runClosedCoins coins (u ++ v) := by
+  have htake : (u ++ v).take (u.length + coins.length) = u ++ v.take coins.length := by
+    rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  rw [← htake, machine.runClosedCoins_take_of_le coins (by lia)]
 
 /-- A `fuel`-step oracle run depends only on the first `m` input symbols whenever `fuel ≤ m`. -/
 theorem runOracle_take_of_le (machine : MultiTapePTM k Symbol State Operation) {fuel m : ℕ}

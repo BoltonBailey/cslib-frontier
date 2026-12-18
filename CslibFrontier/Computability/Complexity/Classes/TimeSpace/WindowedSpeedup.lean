@@ -74,6 +74,9 @@ Balancing `m = ⌊√((T + 1) / (min S T + min (log n) (log T) + 2))⌋ + 1` and
 * `Cslib.Complexity.winBlockStep_inO`, `.winBlockStep_iterate_output`,
   `.winBlockStep_iterate_honest`: reusable runtime, soundness, and honest space/symbol bounds for
   iterated windowed block steps over an arbitrary input-window builder.
+* `Cslib.Complexity.exists_windowedSpeedup_verifier`, `Cslib.Complexity.windowed_split_balance`,
+  `Cslib.Complexity.windowed_split_bound_of_balanced`: per-instance windowed speedup verifier and
+  pure-`ℕ` block-balancing inequalities shared with advice-bounded time–space classes.
 
 ## Main results
 
@@ -873,6 +876,209 @@ theorem winBlockStep_iterate_honest {k : ℕ} {State : Type} [Fintype State] (eS
 
 variable {α : Type} {enc : α ↪ List Bool}
 
+/-- Pure arithmetic bounds for one honest windowed speedup instance of a machine running in time
+`c * (T + 1)` and space `c * (S + 1)` on an input of length `n` with block split `T ≤ m * B`. -/
+private lemma windowedSpeedup_arith {k c D n T S m B : ℕ} (hsplit : T ≤ m * B) :
+    let Kcfg := 40 * D ^ 2 + 200 * D + 100
+    let Ksim := (2 * D + 4) ^ 6
+    let Km := (k + 1) * (2 * c + 5)
+    let Kbig := 8 * Kcfg * Km + (Ksim + 8) * (2 * c + 5) ^ 2 + 2000
+    let T_a := c * (T + 1)
+    let S_a := min (c * (S + 1)) (k * T_a + k)
+    let B_a := c * (B + 1)
+    let W := min S T + min n.size T.size + 2
+    let V := (2 * c + 5) ^ 2 * ((B + 1) * (B.size + 1))
+    T_a ≤ B_a * (m + 1) ∧
+    S_a + min n.size T_a.size + 2 ≤ Km * W ∧
+    (B_a + 1) * (Nat.log 2 (B_a + 1) + 1) ≤ V ∧
+    8 * (Kcfg * Km * ((m + 1) * W)) + (Ksim + 8) * V ≤
+      Kbig * ((m + 1) * W + (B + 1) * (B.size + 1)) ∧
+    1600 * (n + 1) + 8 * (Kcfg * Km * ((m + 1) * W)) + (Ksim + 8) * V ≤
+      Kbig * (n + ((m + 1) * W + (B + 1) * (B.size + 1))) + Kbig := by
+  intro Kcfg Ksim Km Kbig T_a S_a B_a W V
+  have hsize_mul (u : ℕ) : (c * (u + 1) + 1).size + 1 ≤ (2 * c + 5) * (u.size + 1) :=
+    (Nat.add_le_add_right (Nat.size_le_size (by nlinarith :
+        c * (u + 1) + 1 ≤ (c + 1) * (u + 1) ^ 1 + (c + 1))) 1).trans
+      (by simpa only [show 2 * (c + 1) + 1 + 2 = 2 * c + 5 by omega] using
+        size_mul_pow_add_le (c + 1) 1 u)
+  have hKcert : 8 * (Kcfg * Km * ((m + 1) * W)) + (Ksim + 8) * V ≤
+      Kbig * ((m + 1) * W + (B + 1) * (B.size + 1)) := by
+    have h1 : 8 * (Kcfg * Km * ((m + 1) * W)) = (8 * Kcfg * Km) * ((m + 1) * W) := by ring
+    have h2 : (Ksim + 8) * V = ((Ksim + 8) * (2 * c + 5) ^ 2) * ((B + 1) * (B.size + 1)) := by
+      dsimp only [V]
+      ring
+    rw [h1, h2, Nat.mul_add Kbig]
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (Nat.mul_le_mul_right _ (by omega))
+  refine ⟨by dsimp only [T_a, B_a]; nlinarith, ?_, ?_, hKcert, ?_⟩
+  · have hKm1 : k * c + k + 1 ≤ Km := by dsimp only [Km]; nlinarith
+    have hKm2 : 2 * c + 5 ≤ Km := Nat.le_mul_of_pos_left _ (Nat.succ_pos k)
+    have hS1 : S_a + 1 ≤ Km * (min S T + 1) := by
+      dsimp only [S_a]
+      rw [← min_add_add_right, ← min_add_add_right, mul_min_of_nonneg _ _ (Nat.zero_le _)]
+      exact min_le_min (by nlinarith)
+        (by dsimp only [T_a]; nlinarith [Nat.mul_le_mul_right (T + 1) hKm1])
+    have hTsz : min n.size T_a.size + 1 ≤ Km * (min n.size T.size + 1) := by
+      rw [← min_add_add_right, ← min_add_add_right, mul_min_of_nonneg _ _ (Nat.zero_le _)]
+      exact min_le_min (Nat.le_mul_of_pos_left _ (by omega))
+        (((Nat.add_le_add_right (Nat.size_le_size (Nat.le_succ T_a)) 1).trans
+          (hsize_mul T)).trans (Nat.mul_le_mul_right _ hKm2))
+    dsimp only [W]
+    linarith
+  · exact (Nat.mul_le_mul (show B_a + 1 ≤ (2 * c + 5) * (B + 1) by dsimp only [B_a]; nlinarith)
+      ((Nat.add_le_add_right
+        (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero B_a) (Nat.lt_size_self _)).le 1).trans
+        (hsize_mul B))).trans_eq (by dsimp only [V]; ring)
+  · have h1600 : 1600 ≤ Kbig := by omega
+    linarith [Nat.mul_add Kbig n ((m + 1) * W + (B + 1) * (B.size + 1)),
+      Nat.mul_le_mul_right n h1600]
+
+/-- Completeness witness for honest windowed-speedup chains of a fixed machine `M`, yielding a
+single uniform constant `Kbig` across all instances `(y, T, S, m, B)`. -/
+private lemma windowedSpeedup_chain_complete {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State) (c : ℕ) :
+    let d := desc eS eBit M
+    let D := descLen d
+    let buildWin : WinIn × (ℕ × ℕ) → Tape := fun q => buildInWin q.1 q.2.1 q.2.2
+    let T_step (q : WinIn × (SCfg × List ℕ) × List Bool) :=
+      (encProd encWinIn (encProd eCfgOut encBits) q).length +
+        ((encProd encWinIn (encProd encNat encNat) (q.1, q.2.1.1.inputPos, ofBits q.2.2)).length +
+          q.1.len + ofBits q.2.2) +
+        (D + winBlockMaxVal d buildWin q + 2) ^ 6 *
+          ((ofBits q.2.2 + 1) * (Nat.log 2 (ofBits q.2.2 + 1) + 1)) +
+        (encProd encWinIn (encProd eCfgOut encBits) q).length
+    ∃ Kbig, ∀ {y : List Bool} {T S m B : ℕ},
+      M.ComputesInTimeAndSpace y [true] (c * (T + 1)) (c * (S + 1)) → T ≤ m * B →
+      let τ_a := (m + 1) * (min S T + min y.length.size T.size + 2) + (B + 1) * (B.size + 1)
+      ∃ bw m_a,
+        decide
+          ([1] = ((fun s => winBlockStep d buildWin (mkWinIn y, (s, bw)))^[m_a] (init d, [])).2) =
+          true ∧
+        (∀ i < m_a, T_step (mkWinIn y,
+          ((fun s => winBlockStep d buildWin (mkWinIn y, (s, bw)))^[i] (init d, []), bw)) ≤
+          Kbig * (y.length + τ_a) + Kbig) ∧
+        (encProd encWinIn eCfgOut
+          (mkWinIn y,
+            (fun s => winBlockStep d buildWin (mkWinIn y, (s, bw)))^[m_a] (init d, []))).length ≤
+          Kbig * (y.length + τ_a) + Kbig ∧
+        (encProd encBits (encList eCfgOut) (bw, (List.range m_a).map
+          fun i =>
+            (fun s => winBlockStep d buildWin (mkWinIn y, (s, bw)))^[i + 1] (init d, []))).length ≤
+          Kbig * τ_a + Kbig := by
+  intro d D buildWin T_step
+  refine ⟨8 * (40 * D ^ 2 + 200 * D + 100) * ((k + 1) * (2 * c + 5)) +
+    ((2 * D + 4) ^ 6 + 8) * (2 * c + 5) ^ 2 + 2000, fun {y T S m B} hM hsplit => ?_⟩
+  obtain ⟨hTB, hSa, hBprod, hKcert, hKlin⟩ := windowedSpeedup_arith (k := k) (c := c) (D := D)
+    (n := y.length) (T := T) (S := S) (m := m) (B := B) hsplit
+  set Kcfg := 40 * D ^ 2 + 200 * D + 100
+  set Ksim := (2 * D + 4) ^ 6
+  set Km := (k + 1) * (2 * c + 5)
+  set Kbig := 8 * Kcfg * Km + (Ksim + 8) * (2 * c + 5) ^ 2 + 2000
+  set S_a := min (c * (S + 1)) (k * (c * (T + 1)) + k) with hS_a
+  set B_a := c * (B + 1)
+  set W := min S T + min y.length.size T.size + 2
+  set X_m := (m + 1) * W
+  set V := (2 * c + 5) ^ 2 * ((B + 1) * (B.size + 1))
+  let f (s : SCfg × List ℕ) := winBlockStep d buildWin (mkWinIn y, (s, B_a.bits))
+  have hMa : M.ComputesInTimeAndSpace y [true] (c * (T + 1)) S_a :=
+    (min_cases (c * (S + 1)) (k * (c * (T + 1)) + k)).elim
+      (fun h => (hS_a.trans h.1).symm ▸ hM) (fun h => (hS_a.trans h.1).symm ▸ hM.space_linear)
+  have hob : ofBits B_a.bits = B_a := Nat.foldr_bit_bits B_a
+  have hhon (i : ℕ) := winBlockStep_iterate_honest eS M buildWin (mkWinIn y) hMa B_a.bits
+    (fun pos hpos => let ⟨hL, _, _, hbv, hinA⟩ := buildInWin_spec y hpos (ofBits B_a.bits)
+      ⟨hL, fun o ho => (hbv o ho).trans (Nat.le_add_left 2 _), hinA⟩) i
+  have hwin_le := length_encWinIn_mkWinIn y
+  have hB_bits : B_a.bits.length ≤ B_a + 1 :=
+    (Nat.size_eq_bits_len B_a ▸ Nat.size_le_self B_a).trans (Nat.le_succ B_a)
+  have hB_le_V : B_a + 1 ≤ V := (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hBprod
+  have hcfg (i : ℕ) : (eCfgOut (f^[i] (init d, []))).length ≤ Kcfg * Km * X_m :=
+    (hhon i).2.2.1.trans ((Nat.mul_le_mul_left Kcfg (hSa.trans (Nat.mul_le_mul_left _
+      (Nat.le_mul_of_pos_left _ (Nat.add_one_pos m))))).trans_eq (Nat.mul_assoc Kcfg Km X_m).symm)
+  refine ⟨B_a.bits, m + 1, ?_, fun i _ => ?_, ?_, ?_⟩
+  · rw [(hhon (m + 1)).2.1, hob, show ((stepOut d (y.map eBit))^[B_a * (m + 1)] (init d, [])).2 =
+        _ from congrArg Prod.fst (simulate_desc eS eBit M y _), (hMa.runFrom_of_le hTB).2]
+    rfl
+  · have hq_mul : (D + winBlockMaxVal d buildWin (mkWinIn y, f^[i] (init d, []), B_a.bits) + 2) ^
+        6 * ((B_a + 1) * (Nat.log 2 (B_a + 1) + 1)) ≤ Ksim * V :=
+      Nat.mul_le_mul (Nat.pow_le_pow_left
+        ((Nat.add_le_add_right (Nat.add_le_add_left (hhon i).2.2.2 D) 2).trans_eq
+          (show D + (D + 2) + 2 = 2 * D + 4 by omega)) 6) hBprod
+    have hcfg_i := hcfg i
+    have hpos_e : (encNat (f^[i] (init d, [])).1.inputPos).length ≤ y.length + 1 :=
+      (length_encNat_mono (hhon i).1).trans (length_encNat_le_self (y.length + 1))
+    have hB_e := length_encNat_le_self B_a
+    have hdist := Nat.add_mul Ksim 8 V
+    have hmk : (mkWinIn y).len = y.length + 1 := rfl
+    dsimp only [T_step]
+    rw [hob]
+    enc_len [f, buildWin] at hq_mul hcfg_i hpos_e ⊢
+  · have hcfg_m := hcfg (m + 1)
+    enc_len [f, buildWin] at hcfg_m ⊢
+  · have hl := length_encList_le eCfgOut ((List.range (m + 1)).map fun i => f^[i + 1] (init d, []))
+      (b := Kcfg * Km * W) fun x hx => by
+        obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
+        exact (hhon (i + 1)).2.2.1.trans ((Nat.mul_le_mul_left Kcfg hSa).trans_eq (by ring))
+    rw [List.length_map, List.length_range] at hl
+    have hl' : (m + 1) * (2 * (Kcfg * Km * W) + 1) ≤ 3 * (Kcfg * Km * X_m) :=
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_left
+        (show 0 < Kcfg * Km * W by positivity) _)).trans_eq (by ring)
+    have h2B : 2 * (B_a + 1) ≤ (Ksim + 8) * V := by nlinarith
+    have hKbig1 : 1 ≤ Kbig := by omega
+    enc_len [f, buildWin] at hl ⊢
+
+/-- **Per-instance windowed speedup verifier.** Given a deterministic `ComputableInOWithOutput`
+decider for `A` with per-instance time `T a`, space `S a`, block split `T a ≤ m a * B a`, and
+per-instance target `τ a` dominating `(m a + 1) * (min (S a) (T a) + min (enc a).length.size
+(T a).size + 2) + (B a + 1) * ((B a).size + 1)`, constructs a linear-time `Σ₂` verifier on
+`encCertTriple enc` whose certificate threshold is `O(τ a)`. -/
+theorem exists_windowedSpeedup_verifier {A : Set α} {T S m B τ : α → ℕ}
+    (hA : ComputableInOWithOutput (indicator A) enc encBool T S)
+    (hsplit : ∀ a, T a ≤ m a * B a)
+    (hτ : ∃ C, ∀ a, (m a + 1) * (min (S a) (T a) + min (enc a).length.size (T a).size + 2) +
+      (B a + 1) * ((B a).size + 1) ≤ C * τ a + C) :
+    ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
+      ComputableInOWithOutput V (encCertTriple enc) encBool
+        (fun x => (encCertTriple enc x).length)
+        (fun x => (encCertTriple enc x).length) ∧
+      ∀ a L, c * τ a + c ≤ L →
+        (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
+          ∀ v : List Bool, v.length = L → V (a, (u, v)) = true) := by
+  obtain ⟨C, hC⟩ := hτ
+  obtain ⟨c, ⟨k, State, hfin, M, hM⟩, -⟩ := hA
+  have : Fintype State := Fintype.ofFinite State
+  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
+  let d := desc eS eBit M
+  let buildWin (q : WinIn × (ℕ × ℕ)) := buildInWin q.1 q.2.1 q.2.2
+  let T_win (q : WinIn × (ℕ × ℕ)) :=
+    (encProd encWinIn (encProd encNat encNat) q).length + q.1.len + q.2.2
+  obtain ⟨Kbig, hK⟩ := windowedSpeedup_chain_complete eS M c
+  obtain ⟨V, cv, hV, hmem⟩ := exists_chain_verifier (enc := enc) (eS := eCfgOut)
+    (A := {a | indicator A a = true})
+    (t := fun a => (m a + 1) * (min (S a) (T a) + min (enc a).length.size (T a).size + 2) +
+      (B a + 1) * ((B a).size + 1)) (P := fun a => mkWinIn (enc a))
+    (s₀ := (init d, [])) (next := winBlockStep d buildWin)
+    (mkWinIn_inO.comp_linear (ComputableInOWithOutput.of_eq (encMid := encBits) fun _ => rfl))
+    ((winBlockStep_inO d buildWin T_win buildInWin_inO buildInWin_cells).prod
+      (ComputableInOWithOutput.const (encMid := encBool) true))
+    (computableInO_decide_one_eq_output encWinIn eCfg) (fun a bw m0 h => by
+      have hout := winBlockStep_iterate_output d buildWin (mkWinIn (enc a)) (enc a) bw
+        (fun pos hpos => let ⟨hL, _, _, _, hinA⟩ := buildInWin_spec (enc a) hpos (ofBits bw)
+          ⟨hL, hinA⟩) m0
+      have hsim : ((stepOut d ((enc a).map eBit))^[ofBits bw * m0] (init d, [])).2 =
+          (M.runFrom (M.initCfg (enc a)) (ofBits bw * m0)).output.map eBit := by
+        simpa only [simulate] using
+          congrArg Prod.fst (simulate_desc eS eBit M (enc a) (ofBits bw * m0))
+      dsimp only at h
+      rw [hout, hsim] at h
+      obtain ⟨b, hb, h1⟩ := List.map_eq_singleton_iff.mp (of_decide_eq_true h).symm
+      have hbg := (List.cons.inj
+        ((hb ▸ (hM a).output_runFrom_prefix (ofBits bw * m0)).eq_of_length rfl)).1
+      cases b <;> first | exact absurd h1 (by decide) | exact hbg.symm)
+    ⟨Kbig, fun a (ha : indicator A a = true) =>
+      hK (by simpa only [ha, encBool_apply] using hM a) (hsplit a)⟩
+  refine ⟨V, cv * C + cv, hV, fun a L hL => ?_⟩
+  simpa only [Set.mem_ofPred_eq, ← indicator_eq_iff.mp rfl] using
+    hmem a L (by nlinarith [Nat.mul_le_mul_left cv (hC a)])
+
 /-- **Windowed speedup with an arbitrary block split `(m, B)`.** If `t n ≤ m n * B n` and
 `(m n + 1) · (min (s n) (t n) + min (log n) (log (t n)) + 2) + (B n + 1) · (log (B n) + 1) =`
 `O(τ n)`, then `TISP enc t s ⊆ Σ₂TIME enc τ`. -/
@@ -881,149 +1087,97 @@ theorem TISP_subset_SigmaTwoTIME_of_split {t s m B τ : ℕ → ℕ}
     (hτ : ∃ C, ∀ n, (m n + 1) * (min (s n) (t n) + min n.size (t n).size + 2) +
       (B n + 1) * ((B n).size + 1) ≤ C * τ n + C) :
     TISP enc t s ⊆ SigmaTwoTIME enc τ := by
-  obtain ⟨_, hC⟩ := hτ
-  refine Set.Subset.trans ?_ (SigmaTwoTIME_mono_of_le_mul_add hC)
   intro A hA
-  obtain ⟨c, ⟨k, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp hA
-  have : Fintype State := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let d := desc eS eBit M
-  let D := descLen d
-  have hsim (a : α) (j : ℕ) : ((stepOut d ((enc a).map eBit))^[j] (init d, [])).2 =
-      (M.runFrom (M.initCfg (enc a)) j).output.map eBit := by
-    simpa only [simulate] using congrArg Prod.fst (simulate_desc eS eBit M (enc a) j)
-  rw [show A = {a | indicator A a = true} from Set.ext (indicator_eq_iff.mp rfl)]
-  let buildWin : WinIn × (ℕ × ℕ) → Tape := fun q => buildInWin q.1 q.2.1 q.2.2
-  let T_win : WinIn × (ℕ × ℕ) → ℕ := fun q =>
-    (encProd encWinIn (encProd encNat encNat) q).length + q.1.len + q.2.2
-  refine mem_SigmaTwoTIME_of_chain (eS := eCfgOut)
-    (t := fun n => (m n + 1) * (min (s n) (t n) + min n.size (t n).size + 2) +
-      (B n + 1) * ((B n).size + 1)) (P := fun a => mkWinIn (enc a))
-    (s₀ := (init d, [])) (next := winBlockStep d buildWin)
-    (mkWinIn_inO.comp_linear (ComputableInOWithOutput.of_eq (encMid := encBits) fun _ => rfl))
-    ((winBlockStep_inO d buildWin T_win buildInWin_inO buildInWin_cells).prod
-      (ComputableInOWithOutput.const (encMid := encBool) true))
-    (computableInO_decide_one_eq_output encWinIn eCfg) ?_ ?_
-  · -- Soundness
-    intro a bw m0 h
-    have hout := winBlockStep_iterate_output d buildWin (mkWinIn (enc a)) (enc a) bw
-      (fun pos hpos =>
-        let ⟨hL, _, _, _, hinA⟩ := buildInWin_spec (enc a) hpos (ofBits bw); ⟨hL, hinA⟩) m0
-    dsimp only at h
-    rw [hout, hsim] at h
-    obtain ⟨b, hb, h1⟩ := List.map_eq_singleton_iff.mp (of_decide_eq_true h).symm
-    have hbg : b = indicator A a :=
-      (List.cons.inj ((hb ▸ (hM a).output_runFrom_prefix (ofBits bw * m0)).eq_of_length rfl)).1
-    change indicator A a = true
-    rw [← hbg]
-    cases b <;> first | exact absurd h1 (by decide) | rfl
-  · -- Completeness
-    let Kcfg := 40 * D ^ 2 + 200 * D + 100
-    let Ksim := (2 * D + 4) ^ 6
-    let Km := (k + 1) * (2 * c + 5)
-    let KA := 8 * Kcfg * Km
-    let KB := (Ksim + 8) * (2 * c + 5) ^ 2
-    let Kbig := KA + KB + 2000
-    refine ⟨Kbig, fun a (ha : indicator A a = true) => ?_⟩
-    set n := (enc a).length
-    set T_a := c * (t n + 1)
-    set S_a := min (c * (s n + 1)) (k * T_a + k) with hS_a
-    set B_a := c * (B n + 1)
-    set m_a := m n + 1
-    set W_n := min (s n) (t n) + min n.size (t n).size + 2
-    set X_m := m_a * W_n
-    set X_B := (B n + 1) * ((B n).size + 1)
-    set V := (2 * c + 5) ^ 2 * X_B
-    let f : SCfg × List ℕ → SCfg × List ℕ :=
-      fun s => winBlockStep d buildWin (mkWinIn (enc a), (s, B_a.bits))
-    have hMa : M.ComputesInTimeAndSpace (enc a) [indicator A a] T_a S_a := by
-      rcases min_cases (c * (s n + 1)) (k * T_a + k) with ⟨he, -⟩ | ⟨he, -⟩ <;> rw [hS_a, he]
-      exacts [hM a, (hM a).space_linear]
-    have hTB : T_a ≤ B_a * m_a := by dsimp only [T_a, B_a, m_a]; nlinarith [hsplit n]
-    have hob : ofBits B_a.bits = B_a := Nat.foldr_bit_bits B_a
-    have hhon (i : ℕ) := winBlockStep_iterate_honest eS M buildWin (mkWinIn (enc a)) hMa B_a.bits
-      (fun pos hpos =>
-        let ⟨hL, _, _, hbv, hinA⟩ := buildInWin_spec (enc a) hpos (ofBits B_a.bits)
-        ⟨hL, fun o ho => (hbv o ho).trans (Nat.le_add_left 2 _), hinA⟩) i
-    have hwin_le := length_encWinIn_mkWinIn (enc a)
-    have hB_bits : B_a.bits.length ≤ B_a + 1 :=
-      (Nat.size_eq_bits_len B_a ▸ Nat.size_le_self B_a).trans (Nat.le_succ B_a)
-    have hsize_mul (u : ℕ) : (c * (u + 1) + 1).size + 1 ≤ (2 * c + 5) * (u.size + 1) :=
-      (Nat.add_le_add_right (Nat.size_le_size (by nlinarith :
-          c * (u + 1) + 1 ≤ (c + 1) * (u + 1) ^ 1 + (c + 1))) 1).trans
-        (by simpa only [show 2 * (c + 1) + 1 + 2 = 2 * c + 5 by omega] using
-          size_mul_pow_add_le (c + 1) 1 u)
-    have hSa : S_a + min n.size T_a.size + 2 ≤ Km * W_n := by
-      have hKm1 : k * c + k + 1 ≤ Km := by dsimp only [Km]; nlinarith
-      have hKm2 : 2 * c + 5 ≤ Km := Nat.le_mul_of_pos_left _ (Nat.succ_pos k)
-      have hS1 : S_a + 1 ≤ Km * (min (s n) (t n) + 1) := by
-        rw [hS_a, ← min_add_add_right, ← min_add_add_right, mul_min_of_nonneg _ _ (Nat.zero_le _)]
-        refine min_le_min (by nlinarith) ?_
-        dsimp only [T_a]; nlinarith [Nat.mul_le_mul_right (t n + 1) hKm1]
-      have hTsz : min n.size T_a.size + 1 ≤ Km * (min n.size (t n).size + 1) := by
-        rw [← min_add_add_right, ← min_add_add_right, mul_min_of_nonneg _ _ (Nat.zero_le _)]
-        exact min_le_min (Nat.le_mul_of_pos_left _ (by omega))
-          (((Nat.add_le_add_right (Nat.size_le_size (Nat.le_succ T_a)) 1).trans
-            (hsize_mul (t n))).trans (Nat.mul_le_mul_right _ hKm2))
-      dsimp only [W_n]; linarith
-    have hBprod : (B_a + 1) * (Nat.log 2 (B_a + 1) + 1) ≤ V :=
-      (Nat.mul_le_mul (show B_a + 1 ≤ (2 * c + 5) * (B n + 1) by dsimp only [B_a]; nlinarith only)
-        ((Nat.add_le_add_right
-          (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero B_a) (Nat.lt_size_self _)).le 1).trans
-          (hsize_mul (B n)))).trans_eq (by dsimp only [V, X_B]; ring)
-    have hB_le_V : B_a + 1 ≤ V := (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hBprod
-    have hcfg (i : ℕ) : (eCfgOut (f^[i] (init d, []))).length ≤ Kcfg * Km * X_m :=
-      (hhon i).2.2.1.trans ((Nat.mul_le_mul_left Kcfg
-        (hSa.trans (Nat.mul_le_mul_left _
-          (Nat.le_mul_of_pos_left _ (show 0 < m_a by omega))))).trans_eq
-        (by dsimp only [X_m]; ring))
-    have hKcert : 8 * (Kcfg * Km * X_m) + (Ksim + 8) * V ≤ Kbig * (X_m + X_B) := by
-      have h1 : 8 * (Kcfg * Km * X_m) = KA * X_m := by dsimp only [KA]; ring
-      have h2 : (Ksim + 8) * V = KB * X_B := by dsimp only [KB, V]; ring
-      rw [h1, h2]
-      dsimp only [Kbig]
-      nlinarith
-    have hKlin : 1600 * (n + 1) + 8 * (Kcfg * Km * X_m) + (Ksim + 8) * V ≤
-        Kbig * (n + (X_m + X_B)) + Kbig := by
-      rw [Nat.mul_add]
-      linarith [hKcert, Nat.mul_le_mul_right n (by dsimp only [Kbig]; omega : 1600 ≤ Kbig),
-        (by dsimp only [Kbig]; omega : 1600 ≤ Kbig)]
-    refine ⟨B_a.bits, m_a, ?_, fun i hi => ?_, ?_, ?_⟩
-    · -- Goal accepts at `m_a`
-      dsimp only
-      rw [(hhon m_a).2.1, hob, hsim, ((hM a).runFrom_of_le hTB).2, ha]
-      rfl
-    · -- Single block step cost
-      dsimp only
-      have hq_mul : (D + winBlockMaxVal d buildWin (mkWinIn (enc a), f^[i] (init d, []),
-            B_a.bits) + 2) ^ 6 * ((B_a + 1) * (Nat.log 2 (B_a + 1) + 1)) ≤ Ksim * V :=
-        Nat.mul_le_mul (Nat.pow_le_pow_left
-          (by have hM_le : winBlockMaxVal d buildWin (mkWinIn (enc a), f^[i] (init d, []),
-                B_a.bits) ≤ D + 2 := (hhon i).2.2.2; omega) 6) hBprod
-      have hcfg_i := hcfg i
-      have hpos_e : (encNat (f^[i] (init d, [])).1.inputPos).length ≤ n + 1 :=
-        (length_encNat_mono (hhon i).1).trans (length_encNat_le_self (n + 1))
-      have hB_e := length_encNat_le_self B_a
-      have hdist := Nat.add_mul Ksim 8 V
-      have hmk : (mkWinIn (enc a)).len = n + 1 := rfl
-      rw [show descLen d = D from rfl, hob]
-      enc_len [T_win, f] at hq_mul hcfg_i hpos_e ⊢
-    · -- Final goal test cost
-      have hcfg_m := hcfg m_a
-      enc_len [f] at hcfg_m ⊢
-    · -- Existential certificate length
-      have hl := length_encList_le eCfgOut ((List.range m_a).map fun i => f^[i + 1] (init d, []))
-        (b := Kcfg * Km * W_n) fun x hx => by
-          obtain ⟨i, -, rfl⟩ := List.mem_map.mp hx
-          exact (hhon (i + 1)).2.2.1.trans ((Nat.mul_le_mul_left Kcfg hSa).trans_eq (by ring))
-      rw [List.length_map, List.length_range] at hl
-      have hl' : m_a * (2 * (Kcfg * Km * W_n) + 1) ≤ 3 * (Kcfg * Km * X_m) := by
-        have h1 : 0 < Kcfg * Km * W_n := by dsimp only [Kcfg, Km, W_n]; positivity
-        have heq : m_a * (Kcfg * Km * W_n) = Kcfg * Km * X_m := by dsimp only [X_m]; ring
+  obtain ⟨C, hC⟩ := hτ
+  exact mem_SigmaTwoTIME_iff.mpr <|
+    exists_windowedSpeedup_verifier (mem_TISP_iff_computableInO.mp hA)
+      (fun a => hsplit (enc a).length) ⟨C, fun a => hC (enc a).length⟩
+
+/-- Pure-`ℕ` block-balancing inequality for windowed speedup: splitting `t` steps with
+per-checkpoint width `W` (`1 ≤ W ≤ 2 * (t + 1)`) into `m = ⌊√((t + 1) / W)⌋ + 1` blocks of
+`B = t / m + 1` steps satisfies `t ≤ m * B` and
+`(m + 1) * W + (B + 1) * (B.size + 1) ≤ 16 * ((√((t + 1) * W) + 1) * (t.size + 1))`. -/
+theorem windowed_split_balance {t W : ℕ} (hW_pos : 1 ≤ W) (hWt : W ≤ 2 * (t + 1)) :
+    let m := Nat.sqrt ((t + 1) / W) + 1
+    let B := t / m + 1
+    t ≤ m * B ∧
+    (m + 1) * W + (B + 1) * (B.size + 1) ≤
+      16 * ((Nat.sqrt ((t + 1) * W) + 1) * (t.size + 1)) := by
+  dsimp only
+  set m := Nat.sqrt ((t + 1) / W) + 1 with hm_def
+  set B := t / m + 1 with hB_def
+  set R := Nat.sqrt ((t + 1) * W)
+  refine ⟨?_, ?_⟩
+  · have := Nat.div_add_mod t m
+    have := Nat.mod_lt t (show 0 < m from Nat.succ_pos _)
+    rw [hB_def]
+    nlinarith
+  · have hm_sq : (Nat.sqrt ((t + 1) / W) * W) ^ 2 ≤ (t + 1) * W := by
+      have hsq : Nat.sqrt ((t + 1) / W) ^ 2 ≤ (t + 1) / W := by
+        simpa only [sq] using Nat.sqrt_le ((t + 1) / W)
+      calc (Nat.sqrt ((t + 1) / W) * W) ^ 2
+          = (Nat.sqrt ((t + 1) / W) ^ 2 * W) * W := by ring
+        _ ≤ ((t + 1) / W * W) * W := Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hsq)
+        _ ≤ (t + 1) * W := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
+    have hmW : Nat.sqrt ((t + 1) / W) * W ≤ R := Nat.le_sqrt.mpr (by simpa [sq] using hm_sq)
+    have hB_le_R : t / m ≤ R := by
+      refine Nat.le_sqrt.mpr ?_
+      have hm_lt : (t + 1) / W < m ^ 2 := by simpa [sq] using Nat.lt_succ_sqrt ((t + 1) / W)
+      have hq : t + 1 < m ^ 2 * W := by
+        have := Nat.div_add_mod (t + 1) W
+        have := Nat.mod_lt (t + 1) hW_pos
         nlinarith
-      have h2B : 2 * (B_a + 1) ≤ (Ksim + 8) * V := by nlinarith [hB_le_V]
-      have hKbig_1 : 1 ≤ Kbig := by dsimp only [Kbig]; omega
-      enc_len [f] at hl ⊢
+      have hsq : (t / m) ^ 2 * m ^ 2 ≤ (t + 1) ^ 2 := by
+        calc (t / m) ^ 2 * m ^ 2 = ((t / m) * m) ^ 2 := (mul_pow _ _ 2).symm
+          _ ≤ (t + 1) ^ 2 := Nat.pow_le_pow_left
+              ((Nat.div_mul_le_self t m).trans (Nat.le_succ t)) 2
+      have hlt : (t / m) ^ 2 * m ^ 2 < (t + 1) * (m ^ 2 * W) := by nlinarith [Nat.succ_pos t]
+      have hm2_pos : 0 < m ^ 2 := Nat.pow_pos (Nat.succ_pos _)
+      have : (t / m) ^ 2 < (t + 1) * W := by nlinarith
+      simpa [sq] using this.le
+    have hB_sz : B.size ≤ t.size + 1 := by
+      have hle : B ≤ t + 1 := by
+        have := Nat.div_le_self t m
+        omega
+      have h1 : (t + 1).size ≤ t.size + 1 := by
+        rw [Nat.size_le, pow_succ]
+        have := Nat.lt_size_self t
+        omega
+      exact (Nat.size_le_size hle).trans h1
+    have hB_prod : (B + 1) * (B.size + 1) ≤ 4 * ((R + 1) * (t.size + 1)) := by
+      have := Nat.mul_le_mul (show B + 1 ≤ 2 * (R + 1) by omega)
+        (show B.size + 1 ≤ 2 * (t.size + 1) by omega)
+      linarith
+    have hW_le : W ≤ 2 * (R + 1) := by
+      by_contra h
+      have := Nat.lt_succ_sqrt ((t + 1) * W)
+      nlinarith
+    have hR_le : R + 1 ≤ (R + 1) * (t.size + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    have hm_prod : (m + 1) * W ≤ R + 2 * W := by
+      rw [hm_def]
+      nlinarith
+    nlinarith
+
+/-- Combining `windowed_split_balance` with an extra additive overhead `a` and target bound
+`a + (√((t + 1) · W) + 1) · (t.size + 1) ≤ C · τ + C`, where
+`W = min s t + min m_in.size t.size + 2`, yields a valid block split `(m, B)` meeting the linear
+split inequality with constant `16 * C`. -/
+theorem windowed_split_bound_of_balanced {t s m_in a τ C : ℕ}
+    (hτ : a + (Nat.sqrt ((t + 1) * (min s t + min m_in.size t.size + 2)) + 1) *
+      (t.size + 1) ≤ C * τ + C) :
+    let W := min s t + min m_in.size t.size + 2
+    let m := Nat.sqrt ((t + 1) / W) + 1
+    let B := t / m + 1
+    t ≤ m * B ∧ a + (m + 1) * W + (B + 1) * (B.size + 1) ≤ (16 * C) * τ + (16 * C) := by
+  let W := min s t + min m_in.size t.size + 2
+  have hW : 1 ≤ W ∧ W ≤ 2 * (t + 1) := by
+    have hts : t.size ≤ t := Nat.size_le_self t
+    dsimp only [W]
+    omega
+  obtain ⟨h1, h2⟩ := windowed_split_balance hW.1 hW.2
+  refine ⟨h1, ?_⟩
+  dsimp only [W] at h2
+  nlinarith
 
 /-- **A windowed speedup step toward the textbook `TISP(t, s) ⊆ Σ₂TIME(√(t s))`** of
 [Kannan1984], [AroraBarak09, §5.4], and [FortnowLiptonVanMelkebeekViglas2005, Lemma 3.1], not that
@@ -1039,71 +1193,10 @@ theorem TISP_subset_SigmaTwoTIME_windowed {t s τ : ℕ → ℕ}
         ((t n).size + 1) ≤ C * τ n + C) :
     TISP enc t s ⊆ SigmaTwoTIME enc τ := by
   obtain ⟨C, hC⟩ := hτ
-  let W (n : ℕ) : ℕ := min (s n) (t n) + min n.size (t n).size + 2
-  let m (n : ℕ) : ℕ := Nat.sqrt ((t n + 1) / W n) + 1
-  let B (n : ℕ) : ℕ := t n / m n + 1
-  refine TISP_subset_SigmaTwoTIME_of_split (m := m) (B := B)
-    (fun n => by
-      have hm : 0 < m n := Nat.succ_pos _
-      have hdiv := Nat.div_add_mod (t n) (m n)
-      have hmod := Nat.mod_lt (t n) hm
-      dsimp only [B]; nlinarith)
-    ⟨16 * C + 16, fun n => ?_⟩
-  set R := Nat.sqrt ((t n + 1) * W n)
-  have hW_pos : 1 ≤ W n := by dsimp only [W]; omega
-  have hm_sq : (Nat.sqrt ((t n + 1) / W n) * W n) ^ 2 ≤ (t n + 1) * W n := by
-    have hsq : Nat.sqrt ((t n + 1) / W n) ^ 2 ≤ (t n + 1) / W n := by
-      simpa only [sq] using Nat.sqrt_le ((t n + 1) / W n)
-    calc (Nat.sqrt ((t n + 1) / W n) * W n) ^ 2
-        = (Nat.sqrt ((t n + 1) / W n) ^ 2 * W n) * W n := by ring
-      _ ≤ ((t n + 1) / W n * W n) * W n :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hsq)
-      _ ≤ (t n + 1) * W n := Nat.mul_le_mul_right _ (Nat.div_mul_le_self _ _)
-  have hmW : Nat.sqrt ((t n + 1) / W n) * W n ≤ R := Nat.le_sqrt.mpr (by simpa [sq] using hm_sq)
-  have hB_le_R : t n / m n ≤ R := by
-    by_cases htm : t n / m n = 0
-    · omega
-    · refine Nat.le_sqrt.mpr ?_
-      have hm_lt : (t n + 1) / W n < (m n) ^ 2 := by
-        simpa [sq] using Nat.lt_succ_sqrt ((t n + 1) / W n)
-      have hq : t n + 1 < (m n) ^ 2 * W n := by
-        have hdiv := Nat.div_add_mod (t n + 1) (W n)
-        have hmod := Nat.mod_lt (t n + 1) hW_pos
-        nlinarith
-      have hmul : (t n / m n) * m n ≤ t n := Nat.div_mul_le_self _ _
-      have hsq : (t n / m n) ^ 2 * (m n) ^ 2 ≤ (t n + 1) ^ 2 := by
-        calc (t n / m n) ^ 2 * (m n) ^ 2 = ((t n / m n) * m n) ^ 2 := (mul_pow _ _ 2).symm
-          _ ≤ (t n + 1) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-      have hlt : (t n / m n) ^ 2 * (m n) ^ 2 < (t n + 1) * ((m n) ^ 2 * W n) := by
-        nlinarith [Nat.succ_pos (t n)]
-      have hm2_pos : 0 < (m n) ^ 2 := Nat.pow_pos (Nat.succ_pos _)
-      have : (t n / m n) ^ 2 < (t n + 1) * W n := by nlinarith
-      simpa [sq] using this.le
-  have hB_sz : (B n).size ≤ (t n).size + 1 := by
-    have hle : B n ≤ t n + 1 := by
-      have : t n / m n ≤ t n := Nat.div_le_self _ _
-      dsimp only [B]; omega
-    have h1 : (t n + 1).size ≤ (t n).size + 1 := by
-      rw [Nat.size_le, pow_succ]
-      have := Nat.lt_size_self (t n); omega
-    exact (Nat.size_le_size hle).trans h1
-  have hB_prod : (B n + 1) * ((B n).size + 1) ≤ 4 * ((R + 1) * ((t n).size + 1)) := by
-    have h1 : B n + 1 ≤ 2 * (R + 1) := by dsimp only [B]; omega
-    have h2 : (B n).size + 1 ≤ 2 * ((t n).size + 1) := by omega
-    have := Nat.mul_le_mul h1 h2
-    linarith
-  have hW_le : W n ≤ 2 * (R + 1) := by
-    have hts : (t n).size ≤ t n := Nat.size_le_self (t n)
-    have hWt : W n ≤ 2 * (t n + 1) := by dsimp only [W]; omega
-    by_contra h
-    have := Nat.lt_succ_sqrt ((t n + 1) * W n)
-    nlinarith
-  have hR_le : R + 1 ≤ (R + 1) * ((t n).size + 1) :=
-    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hm_prod : (m n + 1) * W n ≤ R + 2 * W n := by dsimp only [m]; nlinarith
-  have hCn := hC n
-  dsimp only [W] at hm_prod hW_le ⊢
-  nlinarith
+  have hsplit (n : ℕ) := windowed_split_bound_of_balanced (a := 0) (m_in := n) (by
+    simpa only [zero_add] using hC n)
+  exact TISP_subset_SigmaTwoTIME_of_split (fun n => (hsplit n).1)
+    ⟨16 * C, fun n => by simpa only [zero_add] using (hsplit n).2⟩
 
 /-- Combine two power bounds `x ^ D ≤ C₀ * (y + 1) ^ E` and `(y + 1) ^ P ≤ C₁ * (z + 1) ^ Q`
 with `E * Q ≤ P * D` into a linear bound `x ≤ (C₀ + 1) * (C₁ + 1) * (z + 1)`. -/

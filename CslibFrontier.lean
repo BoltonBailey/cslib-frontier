@@ -8220,6 +8220,7 @@ public import CslibFrontier.Computability.Communication.Protocol.Balancing.Prune
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
 public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.DelimitedInput
 public import CslibFrontier.Languages.SQL.Simplify
 public import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Gate
@@ -10279,6 +10280,7 @@ public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Scheme
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveComposition
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Certificate
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Advice
 public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Probability.AntiConcentration.BallCubeSlicing
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
