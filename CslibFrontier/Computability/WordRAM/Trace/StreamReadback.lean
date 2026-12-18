@@ -29,8 +29,8 @@ block can be wired to one private processor.
 
 ## Main results
 
-* `isSome_replayMemory_streamReads_iff`: replaying a read pass succeeds exactly when memory holds
-  every claimed bit.
+* `Probe.isSome_replayMemory_reads_iff`: replaying reads at arbitrary addresses succeeds exactly
+  when memory holds every claimed value. Consecutive bit reads are a special case.
 * `writer_blocks`: fixed-width blocks of `writer` recover a correctly shaped reserved stream.
 
 ## References
@@ -42,6 +42,24 @@ block can be wired to one private processor.
 
 public section
 
+namespace Cslib.WordRAM.Probe
+
+/-- A sequence of reads succeeds exactly when all the claimed values agree with memory.
+The addresses can repeat and need not be sorted. -/
+theorem isSome_replayMemory_reads_iff {n : ℕ} (addr val : Fin n → ℕ) (mem : ℕ → ℕ) :
+    (replayMemory (List.ofFn fun i => read (addr i) (val i)) mem).isSome ↔
+      ∀ i, mem (addr i) = val i := by
+  induction n with
+  | zero => simp [replayMemory]
+  | succ n ih =>
+    rw [List.ofFn_succ, replayMemory, Fin.forall_fin_succ]
+    by_cases h : mem (addr 0) = val 0
+    · rw [ite_eq_left h, and_iff_right h]
+      exact ih (fun i => addr i.succ) (fun i => val i.succ)
+    · simp [h]
+
+end Cslib.WordRAM.Probe
+
 namespace Cslib.WordRAM.RegisterTrace.Jobs
 
 /-- One ordered pass of reads through consecutive cells of the separate stream address space,
@@ -49,30 +67,12 @@ claiming bit `xs i` at address `base + i`. -/
 @[expose] def streamReads (base : ℕ) {n : ℕ} (xs : BitString n) : List Probe :=
   List.ofFn fun i => .read (base + i) (xs i).toNat
 
-private theorem streamReads_succ (base : ℕ) {n : ℕ} (xs : BitString (n + 1)) :
-    streamReads base xs = .read base (xs 0).toNat :: streamReads (base + 1) (Fin.tail xs) := by
-  simp [streamReads, List.ofFn_succ, Fin.tail, Nat.add_left_comm, Nat.add_comm]
-
 /-- Replaying a final pass of read claims from memory `mem` succeeds exactly when `mem` holds
 every claimed bit. -/
 theorem isSome_replayMemory_streamReads_iff {n base : ℕ} (ys : BitString n) (mem : ℕ → ℕ) :
     (Probe.replayMemory (streamReads base ys) mem).isSome ↔
-      ∀ i : Fin n, mem (base + i) = (ys i).toNat := by
-  induction n generalizing base with
-  | zero => simp [streamReads, Probe.replayMemory]
-  | succ n ih =>
-    simp only [streamReads_succ, Probe.replayMemory]
-    by_cases hb : mem base = (ys 0).toNat
-    · simp only [ite_eq_left hb, ih]
-      constructor
-      · intro ht i
-        obtain rfl | ⟨j, rfl⟩ := Fin.eq_zero_or_eq_succ i
-        · simpa using hb
-        · simpa [Fin.tail, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using ht j
-      · intro hs j
-        simpa [Fin.tail, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm] using hs j.succ
-    · simp only [ite_eq_right hb, Option.isSome_none, Bool.false_eq_true, false_iff]
-      exact fun hs => hb (by simpa using hs 0)
+      ∀ i : Fin n, mem (base + i) = (ys i).toNat :=
+  Probe.isSome_replayMemory_reads_iff (fun i : Fin n => base + i) (fun i => (ys i).toNat) mem
 
 /-- The reserved job stream, flattened and cut or padded with `false` to the public length. -/
 @[expose] def writer (w n ticks : ℕ) (js : List (List Bool)) :
