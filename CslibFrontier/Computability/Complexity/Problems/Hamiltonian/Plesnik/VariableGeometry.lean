@@ -639,15 +639,17 @@ private theorem fanRail_support (F : Formula n) (a b : Fin (grouped F).length) (
   rw [fanRail, support_pair, Orthogonal.segment] at hp
   simpa [fanRailPoint, variableRailPoint, realPoint, mem_vertical, hheight'] using hp
 
-private theorem placedFanTile_east_contact (F : Formula n) (lane : Fin (grouped F).length)
+/-- A placed fan tile touches the variable rail only at its two designated ports. -/
+theorem placedFanTile_rail_contact (F : Formula n) (lane : Fin (grouped F).length)
     {r : Route} (hr : r ∈ (placedFanTile F lane).routes) {p : ℝ × ℝ}
-    (hp : p ∈ support r) (hx : p.1 = (fanRight F : ℝ) + 45) :
+    (hp : p ∈ support r) (hx : p.1 = ((variableRailPoint F 0 false).1 : ℝ)) :
     ∃ upper, p = realPoint (fanRailPoint F lane upper) := by
+  have hx' : p.1 = (fanRight F : ℝ) + 45 := by simpa [variableRailPoint] using hx
   simp only [placedFanTile, Graph.OrthogonalDrawing.translate] at hr
   obtain ⟨r₀, hr₀, rfl⟩ := List.mem_map.mp hr
   obtain ⟨q, hq, rfl⟩ := support_translate (fanTileOrigin F lane) r₀ ▸ hp
   have hqx : q.1 = 45 := by
-    simp only [Prod.fst_add, realPoint, fanTileOrigin] at hx
+    simp only [Prod.fst_add, realPoint, fanTileOrigin] at hx'
     linarith
   have hy := (fanSlab_support hr₀ hq).2
   have hv : q ∈ Orthogonal.segment (45, 0) (45, 19) := by
@@ -697,7 +699,7 @@ theorem fanRail_tile_contact (F : Formula n) (a b i : Fin (grouped F).length)
         omega
       · exact Or.inr hib
       · linarith [fanTile_separated F b i hbi]
-  obtain ⟨u, hu⟩ := placedFanTile_east_contact F i hr hq hx
+  obtain ⟨u, hu⟩ := placedFanTile_rail_contact F i hr hq (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F i u : ℝ) := congrArg Prod.snd hu
   rcases hi with rfl | rfl
   · apply Or.inl
@@ -803,7 +805,8 @@ theorem variableBridge_disjoint_tile (F : Formula n) (rank : ℕ)
   apply Set.disjoint_left.mpr
   intro p hp hq
   obtain ⟨hx, hlo, hhi⟩ := variableBridge_support F rank hp
-  obtain ⟨upper, heq⟩ := placedFanTile_east_contact F lane hr hq hx
+  obtain ⟨upper, heq⟩ := placedFanTile_rail_contact F lane hr hq
+    (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F lane upper : ℝ) := congrArg Prod.snd heq
   let k := bucketRank (target F (grouped F)[lane.val])
   have window := fanHeight_between_station_ends F lane upper
@@ -932,7 +935,7 @@ theorem stationFanConnector_tile_contact (F : Formula n)
       (if exit then (stationFanConnector F lane exit).headD (0, 0)
         else (stationFanConnector F lane exit).getLastD (0, 0)) := by
   obtain ⟨hx, hlo, hhi⟩ := stationFanConnector_support F lane exit hp
-  obtain ⟨v, heq⟩ := placedFanTile_east_contact F i hr hq hx
+  obtain ⟨v, heq⟩ := placedFanTile_rail_contact F i hr hq (by simpa [variableRailPoint] using hx)
   have hy : p.2 = (fanHeight F i v : ℝ) := congrArg Prod.snd heq
   have hwindow := fanHeight_between_station_ends F i v
   change (variableRailPoint F (laneRank F i) false).2 < (fanHeight F i v : ℤ) ∧
@@ -1198,8 +1201,7 @@ theorem emptyStationRoute_disjoint_fanTile (F : Formula n) (rank : ℕ)
     Disjoint (support (emptyStationRoute F rank)) (support r) := by
   refine Set.disjoint_left.mpr fun p hp hq => ?_
   obtain ⟨hx, hlo, hhi⟩ := emptyStationRoute_support F rank hp
-  have hx' : p.1 = (fanRight F : ℝ) + 45 := by simpa [variableRailPoint] using hx
-  obtain ⟨upper, heq⟩ := placedFanTile_east_contact F lane hr hq hx'
+  obtain ⟨upper, heq⟩ := placedFanTile_rail_contact F lane hr hq hx
   have hy : p.2 = (fanHeight F lane upper : ℝ) := congrArg Prod.snd heq
   let k := bucketRank (target F (grouped F)[lane.val])
   obtain ⟨hmin, hmax⟩ := fanHeight_between_station_ends F lane upper
@@ -1236,7 +1238,8 @@ theorem variableComplement_disjoint_fanTile (F : Formula n) (v : Fin (n + 1))
     le_antisymm (placedFanTile_band F lane hs hq).1.2
       (hxRail ▸ (variableComplement_bounds F v hr hp).1.1)
   obtain ⟨sign, exit, heq⟩ := variableComplement_rail_contact F v hr hp (hx.trans hxRail.symm)
-  obtain ⟨upper, hfan⟩ := placedFanTile_east_contact F lane hs hq hx
+  obtain ⟨upper, hfan⟩ := placedFanTile_rail_contact F lane hs hq
+    (by simpa [variableRailPoint] using hx)
   have hy := congrArg Prod.snd (hfan.symm.trans heq)
   change ((fanHeight F lane upper : ℤ) : ℝ) =
     ((variableRailPoint F (2 * v.val + sign.toNat) exit).2 : ℝ) at hy

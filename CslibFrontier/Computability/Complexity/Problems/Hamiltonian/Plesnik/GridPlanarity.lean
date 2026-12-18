@@ -30,7 +30,6 @@ Clause-cap arcs also have unique indices and the required contacts.
 ## Main definitions
 
 * `CheckedRoute`: route families whose contacts with all listed routes are certified here.
-* `GridInternalRoute`: a listed occurrence between two internal vertices of one tile.
 
 ## Main results
 
@@ -364,7 +363,7 @@ private theorem gridDrawing_tileArc_contact (F : Formula n)
 
 /-- The selected route of this occurrence is an arc between two internal vertices of
 one placed tile. The source label uses that tile's position in the patch program. -/
-@[expose] def GridInternalRoute (F : Formula n) (i : Fin (directedGraph F).edges.length) : Prop :=
+private def GridInternalRoute (F : Formula n) (i : Fin (directedGraph F).edges.length) : Prop :=
   ∃ (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F)),
     placedPatches F = before ++ tile :: after ∧
     ∃ (u v : Fin (Numbering.added tile.instruction))
@@ -951,6 +950,16 @@ private theorem gridDrawing_classify_source (F : Formula n)
       exact Or.inr (Or.inl (Or.inl ⟨before, after, _, plan, u, w, arc, source, route⟩))
     | station positive => exact Or.inr (Or.inr (.complement v positive true))
 
+private theorem GridInternalRoute.contact_variable {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i)
+    {r : Route} (connector : GridVariableConnector F r) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support ((gridDrawing F).routes.getD i.val [])) :
+    SharedRouteEndpoint r ((gridDrawing F).routes.getD i.val []) p := by
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := internal
+  have mem : tile ∈ placedPatches F := by simp [plan]
+  rw [trace] at hq ⊢
+  exact connector.contact_internal mem arc hp hq
+
 private theorem gridDrawing_contact_or_remaining (F : Formula n)
     {i j : Fin (directedGraph F).edges.length} (ne : i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support ((gridDrawing F).routes.getD i.val []))
@@ -958,13 +967,9 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
     let r := (gridDrawing F).routes.getD i.val []
     let s := (gridDrawing F).routes.getD j.val []
     (¬CheckedRoute F r → ¬CheckedRoute F s →
-      GridVariableConnector F r → (GridInternalRoute F j ∨ GridVariableConnector F s) →
-      SharedRouteEndpoint r s p) →
-    (¬CheckedRoute F s → ¬CheckedRoute F r →
-      GridVariableConnector F s → (GridInternalRoute F i ∨ GridVariableConnector F r) →
-      SharedRouteEndpoint s r p) →
+      GridVariableConnector F r → GridVariableConnector F s → SharedRouteEndpoint r s p) →
       SharedRouteEndpoint r s p := by
-  intro r s fromR fromS
+  intro r s variableContacts
   have ir := (gridDrawing_route F i.isLt).2.2.2.2
   have jr := (gridDrawing_route F j.isLt).2.2.2.2
   by_cases hr : CheckedRoute F r
@@ -987,26 +992,25 @@ private theorem gridDrawing_contact_or_remaining (F : Formula n)
           · exact (arm'.contact_relayConnector relay hq hp).symm
           · exact (ne (relay.index_eq rfl ((relay.eq_of_contact relay' hp hq).symm))).elim
         · rcases left with internal | arm | relay
-          · exact (fromS hs hr variable' (Or.inl internal)).symm
+          · exact (internal.contact_variable variable' hq hp).symm
           · exact (variable'.contact_join arm hq hp).symm
           · exact (variable'.contact_relay relay hq hp).symm
       · rcases (gridDrawing_classify_source F j jr rfl rfl).resolve_left hs
           with (internal' | arm' | relay') | variable'
-        · exact fromR hr hs connector (Or.inl internal')
+        · exact internal'.contact_variable connector hp hq
         · exact connector.contact_join arm' hp hq
         · exact connector.contact_relay relay' hp hq
-        · exact fromR hr hs connector (Or.inr variable')
+        · exact variableContacts hr hs connector variable'
 
-/-- A planar drawing follows from endpoint contacts between a variable connector
-and an internal tile arc or another variable connector. The premise excludes pairs
-involving a `CheckedRoute`. The proof establishes the required contacts for the
-other pairs of listed routes. -/
+/-- A planar drawing follows from endpoint contacts between distinct listed variable
+connectors. The premise excludes pairs involving a `CheckedRoute`. The proof establishes
+the required contacts for all other pairs of listed routes. -/
 theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     (routeContacts : ∀ (i j : Fin (directedGraph F).edges.length), i ≠ j →
       let r := (gridDrawing F).routes.getD i.val []
       let s := (gridDrawing F).routes.getD j.val []
       ¬CheckedRoute F r → ¬CheckedRoute F s →
-      GridVariableConnector F r → (GridInternalRoute F j ∨ GridVariableConnector F s) →
+      GridVariableConnector F r → GridVariableConnector F s →
       ∀ p ∈ support r, p ∈ support s → ∃ a : Point,
         p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
           (s.head? = some a ∨ s.getLast? = some a)) :
@@ -1032,10 +1036,8 @@ theorem gridDrawing_planar_of_routeContacts (F : Formula n)
     have atEnds : SharedRouteEndpoint r s p := by
       have indices : (⟨i, hi⟩ : Fin G.edges.length) ≠ ⟨j, hj⟩ := fun h => ne (congrArg Fin.val h)
       apply gridDrawing_contact_or_remaining F indices hp hq
-      · exact fun hr hs connector other =>
-          routeContacts ⟨i, hi⟩ ⟨j, hj⟩ indices hr hs connector other p hp hq
-      · exact fun hr hs connector other =>
-          routeContacts ⟨j, hj⟩ ⟨i, hi⟩ indices.symm hr hs connector other p hq hp
+      exact fun hr hs connector other =>
+        routeContacts ⟨i, hi⟩ ⟨j, hj⟩ indices hr hs connector other p hp hq
     obtain ⟨a, rfl, hr, hs⟩ := atEnds
     obtain ⟨u, hu, ends, atA⟩ := endpoint hi hr
     obtain ⟨v, hv, ends', atA'⟩ := endpoint hj hs
