@@ -170,11 +170,16 @@ theorem sliceAtWidth_apply {u n : ℕ} (width : Fin u → ℕ) (h : (∑ i, widt
   subst n
   exact sliceFields_apply width bits i j
 
+/-- Split one party's demand field across the copies, extending by zero or truncating to fit. -/
+def targetSlicesAt {u : ℕ} (old base : Demand → ℕ) (v : Party)
+    (x : BitString (targetWidth old v)) : Fin u → BitString (targetWidth base v) :=
+  sliceFields (fun _ => targetWidth base v) (BitString.zeroExtend x)
+
 /-- Read the demand fields across the copies, extending by zero or truncating to fit.
 The two auxiliary parties have zero-width fields. -/
 def targetSlices {u : ℕ} (old base : Demand → ℕ) (x : TargetFields old)
     (v : Party) : Fin u → BitString (targetWidth base v) :=
-  sliceFields (fun _ => targetWidth base v) (BitString.zeroExtend (x v))
+  targetSlicesAt old base v (x v)
 
 /-- With enough total capacity the slices recover every demand field. -/
 theorem targetSlices_injective {u : ℕ} {old base : Demand → ℕ}

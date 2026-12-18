@@ -2732,6 +2732,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankE
 public import CslibFrontier.Computability.Circuit.Boolean.UniformDepth
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.ShiftedHankel
 public import CslibFrontier.Computability.Complexity.Classes.Advice.LogSpace
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary
 public import CslibFrontier.Crypto.Primitives.Garbling.Games
 public import CslibFrontier.Computability.Communication.GapHamming.BinomialMass

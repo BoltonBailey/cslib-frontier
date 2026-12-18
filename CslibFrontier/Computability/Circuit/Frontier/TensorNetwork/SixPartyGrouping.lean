@@ -67,6 +67,15 @@ noncomputable def packedSequenceEquiv [Nonempty E] (width : Fin N → E → ℕ)
 
 end
 
+/-- Read the entry labels at one party directly from its packed supply fields.
+The labels can be evaluated with any scalar table after the selector checks. -/
+def packedLocalEntry (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
+    (payload : Supply → ℕ) (v : Party) (output : Fin u → BitString (targetWidth target v))
+    (z : SourceFields (fun e => u * s + payload e) v) :
+    Option (Fin u → EntryIndex width target) :=
+  localEntry width target v payload
+    (fun e => (SelectorField.equivBits u s (payload e.val)).symm (z e)) output
+
 variable {R : Type*} [CommSemiring R]
 
 /-- The physical local table acts on one complete bit string at each incident supply wire. -/
@@ -74,8 +83,7 @@ def packedLocalMap (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
     (payload : Supply → ℕ) (scalar : EntryIndex width target → R)
     (output : (v : Party) → Fin u → BitString (targetWidth target v)) (v : Party)
     (z : SourceFields (fun e => u * s + payload e) v) : R :=
-  evalEntry scalar (localEntry width target v payload
-    (fun e => (SelectorField.equivBits u s (payload e.val)).symm (z e)) (output v))
+  evalEntry scalar (packedLocalEntry (s := s) width target payload v (output v) z)
 
 open scoped Classical in
 /-- The exact contraction in one grouped outer term. Malformed selector assignments
