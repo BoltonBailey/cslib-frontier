@@ -14,6 +14,7 @@ module
 -- vendored: `computableInTimeAndSpace_compose` returns plain `ComputableInTimeAndSpace` (#862)
 -- vendored: `ComposePair`, `Ctl`, and `CSt` migrated from nested pairs to `structure`s reusing
 -- `Universal.SimState` with `enc_structure`, encoded words unchanged (#4385)
+-- vendored: `stepCount_inO` generalized over the state type and encoding and exported for reuse
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
@@ -454,41 +455,41 @@ public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 :
 /-- A step of a machine whose description and configuration are read off the state of the fold,
 with the symbol found by a countdown `(k, cur)` that is also read off the state. The bounds hold
 when the description, configuration and current symbol together fit in the state. -/
-private lemma stepCount_inO {sim : CSt → SimState} {k cur : CSt → ℕ}
-    (hsim : ComputableInOWithOutput sim eCSt eSimState (fun s => (eCSt s).length)
-      fun s => (eCSt s).length)
-    (hk : ComputableInOWithOutput k eCSt encNat (fun s => (eCSt s).length) fun s => (eCSt s).length)
-    (hcur : ComputableInOWithOutput cur eCSt encUnary (fun s => (eCSt s).length)
-      fun s => (eCSt s).length)
-    (hlen : ∀ s, 2 * (eSimState (sim s)).length + cur s + 1 ≤ (eCSt s).length) :
+public lemma stepCount_inO {σ : Type} {enc : σ ↪ List Bool} {sim : σ → SimState} {k cur : σ → ℕ}
+    (hsim : ComputableInOWithOutput sim enc eSimState (fun s => (enc s).length)
+      fun s => (enc s).length)
+    (hk : ComputableInOWithOutput k enc encNat (fun s => (enc s).length) fun s => (enc s).length)
+    (hcur : ComputableInOWithOutput cur enc encUnary (fun s => (enc s).length)
+      fun s => (enc s).length)
+    (hlen : ∀ s, 2 * (eSimState (sim s)).length + cur s + 1 ≤ (enc s).length) :
     ComputableInOWithOutput
       (fun s => stepWith (sim s).desc (sim s).cfg
         (if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)))
-      eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
-      fun s => (eCSt s).length + 1 := by
+      enc (encProd eCfg eSym) (fun s => ((enc s).length + 1) ^ 3)
+      fun s => (enc s).length + 1 := by
   have hsym := countSym_inO
     (eCfg_inputPos_inO.comp_linear (eSimState_cfg_inO.comp_linear hsim)) hk hcur
   -- bridge for #862: tidy client of the plain `stepWith_inO`
-  have hctx : ComputableInOWithOutput (fun s : CSt => (((sim s).desc, (sim s).cfg),
-      if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s))) eCSt eWCtx _ _ :=
+  have hctx : ComputableInOWithOutput (fun s : σ => (((sim s).desc, (sim s).cfg),
+      if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s))) enc eWCtx _ _ :=
     (hsim.prod hsym).of_enc_eq fun _ => rfl
   refine (stepWith_inO.comp hctx).mono 100 (fun s => ?_) fun s => ?_
   all_goals
     set sym := if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)
     have hw := wTime_le' (((sim s).desc, (sim s).cfg), sym)
-    have hctx : (eWCtx (((sim s).desc, (sim s).cfg), sym)).length ≤ (eCSt s).length + 1 := by
+    have hctx : (eWCtx (((sim s).desc, (sim s).cfg), sym)).length ≤ (enc s).length + 1 := by
       have hsym : (eSym sym).length ≤ cur s + 1 := by
         dsimp only [sym]
         split_ifs <;> simp
       have := hlen s
       enc_len [eSimState_apply] at hsym this ⊢
     have hcube : ((eWCtx (((sim s).desc, (sim s).cfg), sym)).length + 1) ^ 3 ≤
-        8 * ((eCSt s).length + 1) ^ 3 := by
+        8 * ((enc s).length + 1) ^ 3 := by
       have := Nat.pow_le_pow_left
         (show (eWCtx (((sim s).desc, (sim s).cfg), sym)).length + 1 ≤
-          2 * ((eCSt s).length + 1) by omega) 3
+          2 * ((enc s).length + 1) by omega) 3
       rwa [Nat.mul_pow] at this
-    linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((eCSt s).length + 1)]
+    linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((enc s).length + 1)]
 
 /-- A step of `g`, with the symbol found by the countdown. -/
 public lemma stepG_inO :
