@@ -16059,6 +16059,7 @@ public import CslibFrontier.Crypto.Primitives.SLHDSA.HashCalls
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SuccinctDecoder
 public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 public import CslibFrontier.Computability.Automata.Weighted.Rounding
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphDegree
 public import CslibFrontier.Computability.BSS.HopcroftIncidenceLowerBound.FixedLinesUpperBound
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 public import CslibFrontier.MachineLearning.InductiveInference.PatternsEffective
