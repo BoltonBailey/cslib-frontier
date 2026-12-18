@@ -39,7 +39,9 @@ cslib-community/cslib-frontier#10482 milestone 5 concerns transfer functions.
 
 ## Main definitions
 
-* `Cslib.Electrical.Netlist.pencil`, `Cslib.Electrical.Netlist.charPoly`.
+* `Cslib.Electrical.Netlist.pencil`, `Cslib.Electrical.Netlist.charPoly`,
+  `Cslib.Electrical.Netlist.pencilAt` (the pencil at `s`, with its rows `Netlist.pencilAt_apply`,
+  `Netlist.pencilAt_mulVec_castAdd` and `Netlist.pencilAt_mulVec_natAdd`).
 
 ## Main results
 
@@ -189,11 +191,12 @@ theorem rootMultiplicity_zero_mod_two (hc : c.isLC = true) (h0 : c.charPoly ≠ 
 
 /-! ### Natural frequencies on the imaginary axis -/
 
-/-- The pencil evaluated at `s`. -/
-private noncomputable abbrev pencilAt (c : Netlist) (s : ℂ) : Matrix (Fin c.size) (Fin c.size) ℂ :=
+/-- The pencil evaluated at `s`, the matrix `s E - F` over `ℂ`. -/
+noncomputable abbrev pencilAt (c : Netlist) (s : ℂ) : Matrix (Fin c.size) (Fin c.size) ℂ :=
   (aeval s : ℚ[X] →ₐ[ℚ] ℂ).toRingHom.mapMatrix c.pencil
 
-private theorem pencilAt_apply (s : ℂ) (r j : Fin c.size) :
+/-- The entries of the pencil at `s`: `s E - F`. -/
+theorem pencilAt_apply (s : ℂ) (r j : Fin c.size) :
     pencilAt c s r j = s * (c.eEntry r j : ℂ) - (c.fEntry r j : ℂ) := by
   simp only [pencilAt, RingHom.mapMatrix_apply, Matrix.map_apply, pencil, AlgHom.toRingHom_eq_coe,
     AlgHom.coe_toRingHom, map_sub, map_mul, aeval_C, aeval_X, eq_ratCast]
@@ -203,7 +206,7 @@ private theorem det_pencilAt (s : ℂ) : (pencilAt c s).det = aeval s c.charPoly
   ((aeval s : ℚ[X] →ₐ[ℚ] ℂ).toRingHom.map_det c.pencil).symm
 
 /-- The KCL rows of `(s E - F) z`. -/
-private theorem pencilAt_mulVec_castAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
+theorem pencilAt_mulVec_castAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
     (i : Fin c.branches.length → ℂ) (k : Fin c.nodes) :
     (pencilAt c s *ᵥ Fin.append φ i) (Fin.castAdd _ k) =
       ∑ b, ((c.branches.get b).incidence (k + 1) : ℂ) * i b := by
@@ -216,7 +219,7 @@ private theorem pencilAt_mulVec_castAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
     simp [eEntry, fEntry, this]
 
 /-- The branch rows of `(s E - F) z`. -/
-private theorem pencilAt_mulVec_natAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
+theorem pencilAt_mulVec_natAdd (s : ℂ) (φ : Fin c.nodes → ℂ)
     (i : Fin c.branches.length → ℂ) (b : Fin c.branches.length) :
     (pencilAt c s *ᵥ Fin.append φ i) (Fin.natAdd _ b) =
       s * (((c.branches.get b).elem.stamp.eV : ℂ) * c.branchVoltage φ b +

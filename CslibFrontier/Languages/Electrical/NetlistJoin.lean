@@ -110,7 +110,7 @@ theorem inputValue_inputSignal {m : ℕ} (u : ℝ → Fin m → ℝ) (t : ℝ) (
 
 /-- If the part's potentials are those of `Φ` at the images of its nodes, then so is the
 potential of every local node, including the ground and nodes out of range. -/
-theorem potential_eq {n : ℕ} {φ : Fin P.netlist.nodes → ℝ} {Φ : Fin n → ℝ}
+theorem potential_eq {α : Type*} [Zero α] {n : ℕ} {φ : Fin P.netlist.nodes → α} {Φ : Fin n → α}
     (h : ∀ k : Fin P.netlist.nodes, φ k = potential Φ (P.node ((k : ℕ) + 1))) (k : ℕ) :
     potential φ k = potential Φ (P.node k) := by
   by_cases hk : k ≠ 0 ∧ k - 1 < P.netlist.nodes
@@ -148,9 +148,11 @@ namespace Netlist
 variable (c : Netlist)
 
 /-- The current leaving node `k` through the branches of `c`, for branch currents `i`: for a
-part, the current that enters it at terminal `k` from the rest of the circuit. -/
-@[expose] def terminalCurrent (i : Fin c.branches.length → ℝ) (k : ℕ) : ℝ :=
-  ∑ b, ((c.branches.get b).incidence k : ℝ) * i b
+part, the current that enters it at terminal `k` from the rest of the circuit. The currents are
+real (DC and time-domain semantics) or complex phasors. -/
+@[expose] def terminalCurrent {K : Type*} [DivisionRing K] (i : Fin c.branches.length → K)
+    (k : ℕ) : K :=
+  ∑ b, ((c.branches.get b).incidence k : K) * i b
 
 /-- **Open Kirchhoff semantics** with terminals `T`: every branch obeys its element law, and
 Kirchhoff's current law holds at every non-ground node that is not a terminal. With `T = []` this
@@ -272,8 +274,9 @@ theorem incidence_rename (b : Branch) {g : ℕ} (hg : g ≠ 0) :
 /-- **The KCL sum of renamed branches.** At a non-ground global node `g`, the currents leaving `g`
 through the renamed branches of the part sum to the terminal currents of the part at the local
 nodes sent to `g`. -/
-theorem sum_incidence_rename (i : Fin P.netlist.branches.length → ℝ) {g : ℕ} (hg : g ≠ 0) :
-    ∑ l, (((P.netlist.branches.get l).rename P.node P.input).incidence g : ℝ) * i l =
+theorem sum_incidence_rename {K : Type*} [DivisionRing K] [CharZero K]
+    (i : Fin P.netlist.branches.length → K) {g : ℕ} (hg : g ≠ 0) :
+    ∑ l, (((P.netlist.branches.get l).rename P.node P.input).incidence g : K) * i l =
       ∑ k ∈ univ.filter (fun k : Fin P.netlist.nodes => P.node ((k : ℕ) + 1) = g),
         P.netlist.terminalCurrent i ((k : ℕ) + 1) := by
   simp only [P.incidence_rename _ hg, Rat.cast_sum, sum_mul, Netlist.terminalCurrent]

@@ -183,8 +183,8 @@ theorem isTrajectoryOn_iff_isJoinOn (h : D.check N = true)
 
 /-- **The restriction of currents is injective** for a checked decomposition: every branch of
 the netlist is a branch of some part. -/
-theorem restrictCur_injective (h : D.check N = true) :
-    Function.Injective (D.restrictCur (nb := N.netlist.branches.length)) := by
+theorem restrictCur_injective (h : D.check N = true) {α : Type*} [Zero α] :
+    Function.Injective (D.restrictCur (α := α) (nb := N.netlist.branches.length)) := by
   have hF := facts h
   intro I J hIJ
   funext t j
@@ -245,8 +245,8 @@ can use them. -/
 
 /-- **The current leaving a global node is the sum of the parts' terminal currents** at the
 local nodes sent there, for a checked decomposition and any global branch currents `I`. -/
-theorem terminalCurrent_eq_sum (h : D.check N = true) (I : ℝ → Fin N.netlist.branches.length → ℝ)
-    (t : ℝ) (g : Fin N.netlist.nodes) :
+theorem terminalCurrent_eq_sum (h : D.check N = true) {K : Type*} [DivisionRing K] [CharZero K]
+    (I : ℝ → Fin N.netlist.branches.length → K) (t : ℝ) (g : Fin N.netlist.nodes) :
     N.netlist.terminalCurrent (I t) ((g : ℕ) + 1) =
       ∑ p, ∑ k ∈ univ.filter (fun k : Fin (D.part p).netlist.nodes =>
           (D.part p).node ((k : ℕ) + 1) = (g : ℕ) + 1),
@@ -272,8 +272,8 @@ theorem forall_law_iff (h : D.check N = true) (I : ℝ → Fin N.netlist.branche
 
 /-- **Every family of part currents is a restriction** of global currents, for a checked
 decomposition: with `restrictCur_injective`, `restrictCur` is a bijection. -/
-theorem restrictCur_surjective (h : D.check N = true) :
-    Function.Surjective (D.restrictCur (nb := N.netlist.branches.length)) := by
+theorem restrictCur_surjective (h : D.check N = true) {α : Type*} [Zero α] :
+    Function.Surjective (D.restrictCur (α := α) (nb := N.netlist.branches.length)) := by
   have hF := facts h
   intro i
   refine ⟨fun t j => i (hF.equiv.symm j).1 t (hF.equiv.symm j).2, ?_⟩

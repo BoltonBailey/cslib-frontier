@@ -283,15 +283,18 @@ ports and the probes in this order. -/
 /-- The part at position `p`. -/
 @[expose] def part (D : Decomposition) (p : Fin D.parts.length) : Part := (D.parts.get p).toPart
 
-/-- The potentials of part `p`: the global potentials `Φ` at the images of its nodes. -/
-@[expose] noncomputable def restrictPot (D : Decomposition) {n : ℕ} (Φ : ℝ → Fin n → ℝ)
-    (p : Fin D.parts.length) (t : ℝ) (k : Fin (D.part p).netlist.nodes) : ℝ :=
+/-- The potentials of part `p`: the global potentials `Φ` at the images of its nodes. The
+potentials are real (DC and time-domain semantics) or complex phasors. -/
+@[expose] noncomputable def restrictPot (D : Decomposition) {α : Type*} [Zero α] {n : ℕ}
+    (Φ : ℝ → Fin n → α) (p : Fin D.parts.length) (t : ℝ) (k : Fin (D.part p).netlist.nodes) : α :=
   potential (Φ t) ((D.part p).node ((k : ℕ) + 1))
 
 /-- The branch currents of part `p`: the global currents `I` at the positions given by its branch
-map (`0` beyond the global branches, which a checked decomposition excludes). -/
-@[expose] noncomputable def restrictCur (D : Decomposition) {nb : ℕ} (I : ℝ → Fin nb → ℝ)
-    (p : Fin D.parts.length) (t : ℝ) (l : Fin (D.part p).netlist.branches.length) : ℝ :=
+map (`0` beyond the global branches, which a checked decomposition excludes). The currents are real
+or complex phasors. -/
+@[expose] noncomputable def restrictCur (D : Decomposition) {α : Type*} [Zero α] {nb : ℕ}
+    (I : ℝ → Fin nb → α) (p : Fin D.parts.length) (t : ℝ)
+    (l : Fin (D.part p).netlist.branches.length) : α :=
   if h : (D.parts.get p).branchMap.getD l 0 < nb then I t ⟨_, h⟩ else 0
 
 end Decomposition

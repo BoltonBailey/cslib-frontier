@@ -335,7 +335,8 @@ theorem Facts.equiv_apply (hF : Facts N D)
     hF.equiv x = hF.glob x := by rfl
 
 /-- Restriction of global branch currents reads `I` at `hF.glob ⟨p, l⟩`. -/
-theorem Facts.restrictCur_eq (hF : Facts N D) (I : ℝ → Fin N.netlist.branches.length → ℝ)
+theorem Facts.restrictCur_eq (hF : Facts N D) {α : Type*} [Zero α]
+    (I : ℝ → Fin N.netlist.branches.length → α)
     (p : Fin D.parts.length) (t : ℝ) (l : Fin (D.part p).netlist.branches.length) :
     D.restrictCur I p t l = I t (hF.glob ⟨p, l⟩) := by
   unfold restrictCur Facts.glob
@@ -345,9 +346,9 @@ theorem Facts.restrictCur_eq (hF : Facts N D) (I : ℝ → Fin N.netlist.branche
 
 /-- The KCL sum of the netlist at a non-ground node is the sum of the terminal currents of the
 parts at the local nodes sent there. -/
-theorem Facts.kcl_sum (hF : Facts N D) (I : ℝ → Fin N.netlist.branches.length → ℝ) (t : ℝ)
-    (g : Fin N.netlist.nodes) :
-    ∑ j, ((N.netlist.branches.get j).incidence ((g : ℕ) + 1) : ℝ) * I t j =
+theorem Facts.kcl_sum (hF : Facts N D) {K : Type*} [DivisionRing K] [CharZero K]
+    (I : ℝ → Fin N.netlist.branches.length → K) (t : ℝ) (g : Fin N.netlist.nodes) :
+    ∑ j, ((N.netlist.branches.get j).incidence ((g : ℕ) + 1) : K) * I t j =
       ∑ p, ∑ k ∈ univ.filter (fun k : Fin (D.part p).netlist.nodes =>
           (D.part p).node ((k : ℕ) + 1) = (g : ℕ) + 1),
         (D.part p).netlist.terminalCurrent (D.restrictCur I p t) ((k : ℕ) + 1) := by
@@ -356,7 +357,7 @@ theorem Facts.kcl_sum (hF : Facts N D) (I : ℝ → Fin N.netlist.branches.lengt
   rw [← Part.sum_incidence_rename _ _ (Nat.add_one_ne_zero _)]
   refine sum_congr rfl fun l _ => ?_
   rw [hF.restrictCur_eq]
-  change ((N.netlist.branches.get (hF.glob ⟨p, l⟩)).incidence _ : ℝ) * _ = _
+  change ((N.netlist.branches.get (hF.glob ⟨p, l⟩)).incidence _ : K) * _ = _
   rw [hF.get_glob]
   rfl
 

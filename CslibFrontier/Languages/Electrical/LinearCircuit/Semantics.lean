@@ -188,6 +188,11 @@ theorem potential_eq_sum {K : Type*} [AddCommMonoid K] {n : ℕ} (φ : Fin n →
   | none => 0
   | some k => if h : k < m then w ⟨k, h⟩ else 0
 
+/-- Every input port reads `0` from the zero input. -/
+@[simp] theorem inputValue_zero {α : Type*} [Zero α] {m : ℕ} (o : Option ℕ) :
+    inputValue (0 : Fin m → α) o = 0 := by
+  cases o <;> simp [inputValue]
+
 /-- `1` if branch `br` leaves node `k`, `-1` if it enters it, `0` otherwise (or for a self
 loop). -/
 @[expose] def Branch.incidence (br : Branch) (k : ℕ) : ℚ :=

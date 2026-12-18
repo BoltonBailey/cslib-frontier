@@ -25,6 +25,8 @@ certificate checkers share and the facts that carry them to the real matrices.
   rows and the real vector of a list of rationals.
 * `Cslib.LinearAlgebra.isZeroRows`: whether rows read as a matrix are zero.
 * `Cslib.LinearAlgebra.rowsMulVec`: the rows of a matrix-vector product, over any scalars.
+* `Cslib.LinearAlgebra.rowComb`: a combination of the rows of a matrix given by its entry
+  function, column by column.
 * `Cslib.LinearAlgebra.zLin`, `Cslib.LinearAlgebra.ratOfZ`, `Cslib.LinearAlgebra.ratRowsOfZ`,
   `Cslib.LinearAlgebra.realOfZ`, `Cslib.LinearAlgebra.realOfZRows`: integer vectors and rows,
   and the rationals they stand for over a shared denominator.
@@ -35,6 +37,7 @@ certificate checkers share and the facts that carry them to the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mul`: `rowsMul` computes the product of the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mulVec`: `rowsMulVec` computes the product of the real matrix
   with the real vector.
+* `Cslib.LinearAlgebra.rowComb_eq_sum`: `rowComb` is the sum `Σ_r w_r M_{r j}`.
 * `Cslib.LinearAlgebra.isZeroRows_iff`: `isZeroRows` accepts exactly the rows of the zero
   matrix.
 * `Cslib.LinearAlgebra.realOfRows_eq_zero`: an accepted `isZeroRows` gives the zero matrix.
@@ -75,6 +78,20 @@ theorem isZeroRows_iff {m n : ℕ} {rows : List (List ℚ)} :
   · ext i j
     simpa [ofLists_apply, ofList_apply] using h i i.is_lt j j.is_lt
   · simpa [ofLists_apply, ofList_apply] using congrFun (congrFun h ⟨i, hi⟩) ⟨j, hj⟩
+
+/-- Column `j` of the combination `Σ_{r < n} w_r M_{r j}` of the rows of `M` with the multipliers
+`w`. Unlike `rowsMul`, it reads the matrix through its entry function `M`, one column at a time,
+so that checks against a matrix given by entry formulas (such as the pencil `s E - F` of a
+netlist) neither build its rows nor transpose them. -/
+@[expose] def rowComb (n : ℕ) (M : ℕ → ℕ → ℚ) (w : List ℚ) (j : ℕ) : ℚ :=
+  ((List.range n).map fun r => w.getD r 0 * M r j).sum
+
+/-- `rowComb` is the sum `Σ_{r < n} w_r M_{r j}`. -/
+theorem rowComb_eq_sum (n : ℕ) (M : ℕ → ℕ → ℚ) (w : List ℚ) (j : ℕ) :
+    rowComb n M w j = ∑ r : Fin n, w.getD r 0 * M r j := by
+  rw [rowComb, Fin.sum_univ_eq_sum_range (fun r => w.getD r 0 * M r j), ← List.sum_toFinset]
+  · simp [List.toFinset_range]
+  · exact List.nodup_range
 
 /-- The rows of `A *ᵥ v` for `A` read as `m × n` and `v` read as a length-`n` vector. -/
 @[expose] def rowsMulVec {α : Type*} [Mul α] [Add α] [Zero α] (m n : ℕ) (A : List (List α))
