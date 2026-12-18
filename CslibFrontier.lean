@@ -7086,6 +7086,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSe
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Certificates
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork
 public import CslibFrontier.Computability.Distributed.Byzantine.ObliviousCommonCoin
+public import CslibFrontier.Foundations.Analysis.InnerProductSpace.ToeplitzHausdorff
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Counting
 public import CslibFrontier.MachineLearning.LossMinimization.RLM
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier

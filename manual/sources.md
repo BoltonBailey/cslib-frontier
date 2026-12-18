@@ -5659,6 +5659,15 @@ Johan Håstad and Avi Wigderson.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
 Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for composed universal-relation communication bounds.
 
+<a id="hausdorff1919"></a>
+## hausdorff1919
+
+Felix Hausdorff.
+"Der Wertvorrat einer Bilinearform."
+*Mathematische Zeitschrift* 3, 314–316, 1919 (bibliography key `Hausdorff1919`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0003 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PID=PPN266833020_0003|LOG_0030`, 4 PDF pages: GDZ cover plus pp. 314–316, SHA-256 `471b646aac1071e40ecebdb037f42e7736dbe826a0ddb331bf44cf3827e9d960`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: main convexity statement in the opening paragraph (p. 314, PDF p. 2) and conclusion (p. 316, PDF p. 4), Hermitian decomposition `C = A + i B` (p. 314), definition of the numerical range `W` as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to eq. (1) `∑ x_α x̄_α = 1` (pp. 314–315, PDF pp. 2–3), and path-connectedness proof of the slice `A(x, x̄) = u_0` after unitary diagonalization of `A` followed by rotation `e^{i φ} C` (pp. 315–316, PDF pp. 3–4).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for convexity of the numerical range (`Cslib.ForMathlib.InnerProductSpace.convex_numericalRange` and `Cslib.ForMathlib.Matrix.convex_numericalRange`, generalized to arbitrary seminormed inner product spaces over an `RCLike` scalar field `K` (in particular `ℂ` and `ℝ`) and arbitrary linear endomorphisms via the direct normalized-segment and intermediate-value proof rather than finite-dimensional diagonalization).
+
 <a id="healkunreuther07"></a>
 ## healkunreuther07
 
@@ -11978,6 +11987,15 @@ Seinosuke Toda.
 “PP Is as Hard as the Polynomial-Time Hierarchy.”
 *SIAM Journal on Computing* 20(5), 865–877 (1991).
 Publisher abstract inspected 2026-11-01: https://doi.org/10.1137/0220053.
+
+<a id="toeplitz1918"></a>
+## toeplitz1918
+
+Otto Toeplitz.
+"Das algebraische Analogon zu einem Satze von Fejér."
+*Mathematische Zeitschrift* 2, 187–197, 1918 (bibliography key `Toeplitz1918`). https://gdz.sub.uni-goettingen.de/id/PPN266833020_0002 (GDZ PURL `http://resolver.sub.uni-goettingen.de/purl?PPN266833020_0002`, `LOG_0016`, 12 PDF pages: GDZ cover plus pp. 187–197, SHA-256 `c8c975f664d76ba025df6f1c1135877cef699f292abbc02c0931670c96d07fd8`).
+Inspected visually against the GDZ PDF scan on 2026-12-18 UTC: §1 definition of the numerical range (*Wertvorrat*) as the values of `C(x, x̄) = ∑ c_{αβ} x_α x̄_β` subject to `∑ x_α x̄_α = 1` and Satz 4 (eigenvalue containment, p. 190, PDF p. 5); §3 Satz 7 (`2 × 2` bilinear form `x_1 y_2`, whose numerical range is the closed disk of radius `1 / 2` centered at `0` while both eigenvalues are `0`, p. 193, PDF p. 8); §4 Satz 8 (convexity of the outer boundary, pp. 194–195, PDF pp. 9–10); and §5 Satz 10 (binary case `n = 2`, solid ellipse with the eigenvalues as foci, p. 196, PDF p. 11).
+Cited in [ToeplitzHausdorff.lean](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ToeplitzHausdorff.lean) for the definition of the numerical range, the non-normal `2 × 2` nilpotent witness (`Satz 7`), and the finite-dimensional background to the Toeplitz–Hausdorff convexity theorem.
 
 <a id="tomiyama1983"></a>
 ## tomiyama1983
