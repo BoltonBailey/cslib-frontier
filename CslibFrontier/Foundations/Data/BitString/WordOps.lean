@@ -39,7 +39,8 @@ placed in a dedicated topic module to avoid expanding the public surface and imp
    `lo` (zero-padded past `n`), matching `BitVec.extractLsb'` (`equivBitVec_sliceBits`) and
    unsigned integer division/modulus (`val_equivFin_sliceBits`), with unconditional concatenation
    reconstruction (`append_sliceBits`), nested slicing (`sliceBits_sliceBits`), bitwise linearity,
-   and monotonicity.
+   and monotonicity. For an in-range slice, `ofFn_sliceBits_of_le` identifies the corresponding
+   list segment.
 5. **Coordinatewise order, Hamming weight algebra, and `𝔽₂` inner products:** proves the modular
    valuation law `wt(x ∧ y) + wt(x ∨ y) = wt(x) + wt(y)`, the XOR-weight identity
    `wt(x ⊕ y) + 2 wt(x ∧ y) = wt(x) + wt(y)` and its mod-2 parity, coordinatewise-to-numeric order
@@ -252,6 +253,11 @@ padding out-of-range coordinates (`lo + i ≥ n`) with `false`. -/
 @[simp] theorem sliceBits_apply_of_le {n lo len : ℕ} (x : BitString n) (i : Fin len)
     (h : n ≤ lo + i.val) : sliceBits x lo len i = false := by
   simp [sliceBits, Nat.not_lt.mpr h]
+
+/-- An in-range slice is the corresponding segment of the bit list, in order. -/
+theorem ofFn_sliceBits_of_le {n lo len : ℕ} (x : BitString n) (h : lo + len ≤ n) :
+    List.ofFn (sliceBits x lo len) = ((List.ofFn x).drop lo).take len := by
+  apply List.ext_getElem <;> grind [sliceBits]
 
 /-- Slicing from offset `0` is `zeroExtend`. -/
 @[simp] theorem sliceBits_zero {n len : ℕ} (x : BitString n) :
