@@ -93,15 +93,17 @@ private theorem ris_simulates (hk : k ≤ n)
   rw [reverseInfluenceSampling, evalWith_map, PMF.map]
   refine (Sampling.code_spec IC (k := k) hb
     (by simp [risCode, Sampling.rootPC_ne_trialPC]) (by simp [risCode]) hw).bind ?_
-  rintro ω ⟨pc, x⟩ time ⟨hpc, lo, up, b, e, ls, packed, space, fit, zero, hc0, hc1,
+  rintro ω ⟨pc, x⟩ time ⟨hpc, lo, up, b, e, ls, packed, space, fit, hc0, hc1,
     hn, hb', he, hk', cov⟩
   change pc = Sampling.code.length at hpc
   subst pc
-  obtain ⟨y, hy, scores, -, out⟩ := buildSeedSetCode_spec (x := x) hk packed fit
-    (fun a ha _ => zero a (by omega)) hc0 hc1 hn hb' he hk'
+  obtain ⟨y, hy, scores, -, out, -⟩ := buildSeedSetCode_spec (x := x) hk packed fit
+    hc0 hc1 hn hb' he hk'
   refine Simulates.block hg.append_left hy fun m hm => ?_
   refine .done ⟨by omega, ?_, e, ?_, ?_⟩
-  · rw [Nat.mul_add] at space
+  · have hn : n ≤ rrCost incoming univ := by simpa using card_le_rrCost incoming univ
+    rw [Nat.mul_add] at space
+    rw [Nat.add_mul, Nat.mul_assoc] at hm ⊢
     omega
   · rw [step_halt hh.head]
     exact congrArg Outcome.halt out

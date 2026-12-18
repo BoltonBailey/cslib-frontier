@@ -8,13 +8,13 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Network.InfluenceMaximization
-import CslibFrontier.GameTheory.Network.IMM
+import CslibFrontier.Algorithms.WordRAM.IMM
 import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling.FixedSample
 import CslibFrontier.GameTheory.Network.TriggeringModel.Cascade
 import CslibFrontier.GameTheory.Network.TriggeringModel.Instances
-import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
+import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -55,7 +55,7 @@ and `CslibFrontier.GameTheory.Network.ReverseInfluenceSampling`.
 7. **Triggering sets** checks dependent incoming edges and the role of self-loops.
 8. **Clocked RIS** checks the decoded output law and a nontrivial approximation on two vertices.
 9. **IMM** checks the stopping rule, prefix reuse, charges and the approximation guarantee
-   with dependent incoming edges.
+   on the word RAM with dependent incoming edges.
 -/
 
 public section
@@ -917,12 +917,26 @@ private noncomputable def forkModel : TriggeringModel forkGraph where
 
 -- Seed 0 reaches at least two vertices. Neither sink reaches another vertex, so
 -- a successful run with ε = 1/10 must choose one of the two nonsinks.
+-- With four vertices the program also completes exactly one probe.
 private example :
-    3 / 4 ≤ ((forkModel.imm [0, 1, 2, 3] 1 (1 / 10) 1).toOuterMeasure
-      {out | out.seeds = {0} ∨ out.seeds = {1}}).toReal := by
-  have h := forkModel.imm_approx_and_expected_work (xs := [0, 1, 2, 3])
-    (k := 1) (ε := 1 / 10) (ℓ := 1) (by decide) (by decide) (by decide) (by decide)
-    (by norm_num) (by norm_num) zero_le_one
+    let rows := fun v => (forkGraph.inNeighbors v).toList
+    let P := schedule 4 1 (1 / 10) 1
+    let w := (immWordLimit rows 1 P).size
+    ∀ T ≥ immClock rows 1 P,
+      let run := Bernoulli.eval (immBias forkModel rows) w immCode T
+        (State.init (immInput rows 1 P))
+      3 / 4 ≤ (run.toOuterMeasure (immEvent 4 fun S _ probes =>
+        probes = 1 ∧ (S = {0} ∨ S = {1}))).toReal := by
+  intro rows P w T hT run
+  have hw : Fits w (immWordBound rows 1 P) :=
+    lt_of_le_of_lt (immWordBound_le rows 1 P) (Nat.lt_size_self _)
+  have law := (immRun_spec forkModel (k := 1) (ε := 1 / 10) (ℓ := 1) (by decide)
+    (by decide) (by decide) (by norm_num) (by norm_num) zero_le_one w hw).2.2 T hT
+  unfold run
+  rw [law.1]
+  have h := forkModel.imm_approx_and_expected_work (xs := List.finRange 4)
+    (k := 1) (ε := 1 / 10) (ℓ := 1) (List.toFinset_finRange _) (by decide) (by decide)
+    (by decide) (by norm_num) (by norm_num) zero_le_one
   have spread (S : Finset (Fin 4)) : forkModel.influence S =
       ∑ H, (forkModel.liveGraphLaw H).toReal * (liveReachable H S).card := by
     rw [forkModel.influence_eq_card_mul_rr_hit, TriggeringModel.rrLaw,
@@ -947,11 +961,18 @@ private example :
   rw [← PMF.toOuterMeasure_apply_inter_support]
   refine PMF.toOuterMeasure_toReal_mono _ ?_
   rintro out ⟨hgood, hout⟩
+  refine ⟨?_, ?_⟩
+  · rw [forkModel.imm_eq_map_run, Fintype.card_fin, PMF.support_map] at hout
+    obtain ⟨ω, -, rfl⟩ := hout
+    rw [Schedule.run_eq]
+    have upper := P.stop_le (List.finRange 4) 1 ω
+    have one : rounds (Fintype.card (Fin 4)) = 1 := by decide
+    refine le_antisymm (upper.trans_eq one) (le_of_not_gt fun hlt => ?_)
+    exact (P.stop_pass (List.finRange 4) 1 ω (hlt.trans_eq one.symm)).1.not_ge
+      (Nat.lt_one_iff.mp hlt).le
   obtain ⟨v, hv⟩ := card_eq_one.mp (h.1 out hout).1
   by_cases hsrc : v = 0 ∨ v = 1
-  · rcases hsrc with rfl | rfl
-    · exact .inl hv
-    · exact .inr hv
+  · simpa [hv] using hsrc
   have hs : forkModel.influence {v} ≤ 1 := by
     rw [spread]
     refine PMF.sum_toReal_mul_le_of_support _ fun H hH => ?_

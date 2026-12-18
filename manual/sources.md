@@ -11822,9 +11822,7 @@ Each vertex draws a joint subset of its predecessors independently of the other 
 The resulting law agrees with that of $R$ in a presampled graph, so $\sigma_{\mathcal M}(S)=n\Pr[S\cap R\ne\varnothing]$.
 The independent cascade specialization uses the same edge trials as [RIS](#borgsbrautbarchayeslucier2016).
 
-[IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) proves a step toward Theorem 4 (p. 1545) under the triggering model.
-The expected machine running time remains open.
-[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903) tracks triggering-set sampling, threshold arithmetic and greedy selection on the Word-RAM.
+[IMM.lean](../CslibFrontier/GameTheory/Network/IMM.lean) bounds approximation error and abstract work for Theorem 4 (p. 1545) under the triggering model.
 The analysis on p. 1545 assumes that sampling a triggering set takes time linear in the vertex's in-degree.
 For $n\ge 2$, $1\le k\le n$, $0<\epsilon\le 1$ and $\ell\ge 0$, `TriggeringModel.imm_approx_and_expected_work` gives exactly $k$ seeds and probability at least $1-n^{-\ell}$ of attaining $(1-1/e-\epsilon)$ times the best influence among sets of size at most $k$.
 At $\ell=0$ the probability lower bound is zero.
@@ -11843,6 +11841,35 @@ Each selection contributes another $nk$ candidate slots.
 The factor $66050=2\cdot33024+2$ covers generation, selection and candidate slots.
 The per-draw identity `TriggeringModel.cost_rrDraw` accounts for padded predecessor rows.
 The aggregate charge omits input preparation, deduplication, indexing, threshold arithmetic and the implementation of the triggering distributions.
+
+[The word-RAM implementation](../CslibFrontier/Algorithms/WordRAM/IMM.lean) uses vertices $\mathrm{Fin}\ n$ in increasing order and arbitrary triggering distributions.
+Under the same parameter bounds, `immRun_spec` gives the joint law of seeds, sample count and probe count, the approximation guarantee, and expected time at most $256\cdot66050(n+m)(k+\ell)\ln(n)/\epsilon^2$, where $m$ is the sum of the in-degrees.
+The clock runs from the first load through the first halt and includes runs missing the approximation target.
+Each execution takes at most 256 times the corresponding abstract charge.
+The expected time sums the probability of being outside the halted states at each clock, so a positive probability of fault gives infinite expectation.
+The deterministic bound `immClock` suffices to observe the output law.
+The [indexed Bernoulli extension](../CslibFrontier/Computability/WordRAM/Randomized/Bernoulli.lean) charges one instruction for a uniform root draw and one for a fresh bit at an indexed exact real bias.
+Simulating these operations from fair bits is outside the bound.
+The code appends only missing samples, reinitializes header flags as it indexes the records and sums the winning residual degrees to count hits.
+
+As in §2.2 (p. 1541), the graph is preprocessed.
+The [search](../CslibFrontier/Algorithms/WordRAM/ReverseInfluenceSampling/Exploration.lean) indexes exact coin biases by $j+Bz$, where $j$ is the padded CSR slot, $B$ is the first visited-flag address and $z$ is the bit prefix for this row.
+Each bias is conditional on that prefix.
+The next bit $a$ updates the prefix to $2z+a$.
+Saving the combined index on the DFS stack retains the dependence between predecessors across a recursive call.
+For maximum padded in-degree $d$, the bias address space can reach $B2^d$, even though each visited vertex takes time linear in its padded in-degree.
+`immWordBound` accounts for these addresses and the intermediate products.
+The program retains row histories even for independent cascade, so linear maximum in-degree requires at least linearly many bits per word.
+By `immWordBound_le`, clients can take the bit length of `immWordLimit rows k P` as the word width without knowing which denominators the input uses.
+The [four-vertex example](../CslibFrontierTests/GameTheory/NetworkInfluence.lean) uses this width.
+
+The input also supplies four integer ratios representing the pilot scale, $2-\epsilon'$, the target times $1+\epsilon'$, and the target.
+For each coefficient $x$, [`Cslib.ForMathlib.Nat.exists_den_floor_mul`](../CslibFrontier/Foundations/Data/Nat/FloorMul.lean) supplies a common denominator for all relevant multiples.
+One sufficient choice is a denominator $q$ maximizing $\lfloor xq\rfloor/q$ over $1\le q\le n+N+1$, where $N$ is the tape capacity.
+For nonnegative $x$ this lower approximation preserves the floor of every product $xt$ with integer $0\le t\le n+N$, since $t$ itself is a candidate whenever $t>0$.
+The machine constructs the probe table and fallback size with integer operations, using $3t-\lfloor(2-\epsilon')t\rfloor$ for $\lceil(1+\epsilon')t\rceil$.
+Building the bias table, converting real parameters to this finite representation and decoding the output externally are outside the clock.
+The [result entry](../CslibFrontierResults/Entries/IMM.lean) records Theorem 4 under these input and instruction conventions ([issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903)).
 
 <a id="tao2010"></a>
 ## tao2010

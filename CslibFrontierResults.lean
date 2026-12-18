@@ -128,6 +128,7 @@ import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.EzraGarbuzFourAgents
 import CslibFrontierResults.Entries.SpernerSimplex
+import CslibFrontierResults.Entries.IMM
 import CslibFrontierResults.Entries.Crown
 import CslibFrontierResults.Entries.HadamardRigidity
 import CslibFrontierResults.Entries.ODonnellLargeCoefficient

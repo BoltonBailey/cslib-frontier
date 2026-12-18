@@ -14,7 +14,6 @@ public import CslibFrontier.GameTheory.Network.ReverseInfluenceSampling
 import CslibFrontier.Algorithms.WordRAM.DFS.Collect
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Building a reverse sample buffer on the word RAM
@@ -72,7 +71,8 @@ private def setup : Cslib.WordRAM.Code .standard 28 := ram[
 private def header : Cslib.WordRAM.Code .standard 28 := ram[
   *curB ← finCnt; curB ← curB + cOne ]
 
-private def record := header.seq collectCode
+/-- Append the length and discovery order of one RR set, clearing its visited bits. -/
+public def record := header.seq collectCode
 
 private def handoff : Cslib.WordRAM.Code .standard 28 := ram[ offB ← ordB ]
 
@@ -96,9 +96,9 @@ private structure Ready (rows : Fin n → List (Fin n)) (k B : ℕ) (x : Data 28
   base : x.regs ordB = buffer n (csrOffset rows n)
   lo : buffer n (csrOffset rows n) ≤ x.regs curB
   hi : x.regs curB ≤ buffer n (csrOffset rows n) + 2 * x.regs iReg
-  zero : ∀ a, x.regs curB ≤ a → x.mem a = 0
 
-private theorem slots (incoming : Fin n → List (Fin n)) :
+/-- The padded CSR has one slot per unit of full-graph inspection cost. -/
+public theorem csrOffset_rrRow (incoming : Fin n → List (Fin n)) :
     csrOffset (rrRow incoming) n = rrCost incoming Finset.univ := by
   rw [csrOffset_eq_outDegreeSum, Cslib.Algorithms.Lean.DFS.outDegreeSum, ← Fin.sum_univ_def, rrCost]
 
@@ -138,16 +138,51 @@ private theorem setup_spec (hn : 0 < n)
   unfold risWordBound at hw
   change ∃ y, ExecWithin w setup data y 19 ∧ _
   wram_exec * [setup, hk', hr, hn', hSlots]
-  refine ⟨⟨?_, csr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨?_, csr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · constructor <;> wram_simp [data, Data.init_regs, start, mSlot, H, Graph.m]
   · intro u
     simp only [Data.set_mem, Finset.notMem_empty, decide_false, Bool.toNat_false]
     exact empty _ (Nat.le_add_right _ _)
-  all_goals
-    wram_simp [data, Data.init_regs, buffer, start, mSlot, H, Graph.m]
-    try omega
-  intro a ha
-  exact empty a (by dsimp [start, mSlot, H, Graph.m]; omega)
+  all_goals wram_simp [data, Data.init_regs, buffer, start, mSlot, H, Graph.m]
+  all_goals omega
+
+/-- Collect a completed reverse search in the packed buffer. The earlier records and
+input words before the DFS workspace are untouched. -/
+public theorem record_exec {off edge a o : ℕ} {y : Data 28} (L : List (Fin n)) (hnd : L.Nodup)
+    (hd : DfsRegs off edge a (a + n) (a + n + n) y) (hcur : y.regs curB = o)
+    (hspace : a + n + n + 2 * n ≤ o) (hf : Fits w (o + 1 + L.length))
+    (hv : VisAt L.toFinset a y.mem) (hc : y.regs finCnt = L.length)
+    (ha : ∀ i (hi : i < L.length), y.mem (a + n + i) = L[i].val) :
+    ∃ z, ExecWithin w record y z (2 + (9 * L.length + 5)) ∧
+      VisAt (∅ : Finset (Fin n)) a z.mem ∧
+      (∀ i (hi : i < L.length), z.mem (o + 1 + i) = L[i].val) ∧
+      z.regs curB = o + 1 + L.length ∧ z.regs finCnt = 0 ∧ z.mem o = L.length ∧
+      (∀ j, j < a ∨ a + n + n + 2 * n ≤ j ∧ j < o → z.mem j = y.mem j) ∧
+      (∀ r : Fin 28, r ≠ curB ∧ r ≠ finCnt ∧ r.val < 23 → z.regs r = y.regs r) := by
+  have hL : L.length ≤ n := by simpa using hnd.length_le_card
+  let mid := (y.write (o) L.length).set curB (o + 1)
+  have hhead : ExecWithin w header y mid 2 := by
+    wram_exec * [header, mid, hcur, hc, hd.cone]
+  have hb : ∀ i, i < o → mid.mem i = y.mem i := by
+    intro i h
+    simp [mid, Data.write_mem, Function.update_of_ne h.ne]
+  have hflags : VisAt L.toFinset a mid.mem := fun u =>
+    (hb _ (by omega)).trans (hv u)
+  obtain ⟨z, hz, hzv, harr, hptr, hcnt, hmem, hregs⟩ := collectCode_spec L a (a + n)
+    (o + 1) le_rfl (by omega) hf (x := mid) hd.czero hd.cone hd.hvis
+    hd.hfin rfl hc (fun u hu => by simpa [hu] using hflags u)
+    (fun i h => (hb _ (by omega)).trans (ha i h))
+  have keep (r : Fin 28) (h : r ≠ curB ∧ r ≠ finCnt ∧ r.val < 23) :
+      z.regs r = y.regs r := by
+    obtain ⟨hne, hcnt, hr⟩ := h
+    rw [hregs r hne hcnt (by reg_ne) (by reg_ne) (by reg_ne)]
+    unfold mid
+    regs_lt
+  refine ⟨z, hhead.seq hz, hzv, harr, hptr, hcnt, ?_, ?_, keep⟩
+  · rw [hmem _ (by omega)]
+    simp [mid, Data.write_mem]
+  · intro j hj
+    rw [hmem _ (by omega), hb _ (by omega)]
 
 private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B x)
     {y : Data 28} (L : List (Fin n)) (hnd : L.Nodup)
@@ -168,35 +203,17 @@ private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B
   have hlo := hx.lo
   have hhi := hx.hi
   have hspace : a + n + n + 2 * n ≤ x.regs curB := hx.lo
-  have hL : L.length ≤ n := by
-    simpa using hnd.length_le_card
   have hd := dfsRegs_of_frame hx.dfs (fun r h => hr r (.inl h))
   have hcur := hr curB (.inl (by decide))
-  let mid := (y.write (x.regs curB) L.length).set curB (x.regs curB + 1)
-  have hhead : ExecWithin w header y mid 2 := by
-    wram_exec * [header, mid, hcur, hc, hd.cone]
-  have hb : ∀ i, i < x.regs curB → mid.mem i = y.mem i := by
-    intro i h
-    simp [mid, Data.write_mem, Function.update_of_ne h.ne]
-  have hflags : VisAt L.toFinset a mid.mem := fun u =>
-    (hb _ (by omega)).trans (hv u)
-  obtain ⟨z, hz, hzv, harr, hptr, hcnt, hmem, hregs⟩ := collectCode_spec L a (a + n)
-    (x.regs curB + 1) le_rfl (by omega) hf (x := mid) hd.czero hd.cone hd.hvis
-    hd.hfin rfl hc (fun u hu => by simpa [hu] using hflags u)
-    (fun i h => (hb _ (by omega)).trans (ha i h))
-  have keep (r : Fin 28) (h : r ≠ curB ∧ r ≠ finCnt ∧ r.val < 23) :
-      z.regs r = y.regs r := by
-    obtain ⟨hne, hcnt, hr⟩ := h
-    rw [hregs r hne hcnt (by reg_ne) (by reg_ne) (by reg_ne)]
-    unfold mid
-    regs_lt
+  obtain ⟨z, hz, hzv, harr, hptr, hcnt, hlen, hmem, keep⟩ :=
+    record_exec L hnd hd hcur hspace hf hv hc ha
   have pre (i : ℕ) (hi : i < 5 + n + 1 + csrOffset rows n) : z.mem i = x.mem i := by
     change i < a at hi
-    rw [hmem _ (by omega), hb _ (by omega), hm _ (.inl hi)]
+    rw [hmem _ (.inl hi), hm _ (.inl hi)]
   have low (r : Fin 28) (hr' : r.val < 18) (hne : r ≠ curB) : z.regs r = x.regs r :=
     (keep r ⟨hne, by reg_ne, by omega⟩).trans (hr r (.inl hr'))
-  refine ⟨z, hhead.seq hz, ?_, keep iReg (by decide), hptr, ?_, harr, ?_⟩
-  · refine ⟨?_, ?_, hzv, ?_, hcnt, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨z, hz, ?_, keep iReg (by decide), hptr, hlen, harr, ?_⟩
+  · refine ⟨?_, ?_, hzv, ?_, hcnt, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := hx.dfs
       constructor <;> exact (low _ (by decide) (by decide)).trans (by assumption)
     · exact hx.csr.of_eqOn (fun _ _ => pre _ (by omega)) (fun _ _ => pre _ (by omega))
@@ -212,16 +229,8 @@ private theorem record_spec {rows : Fin n → List (Fin n)} (hx : Ready rows k B
       omega
     · rw [hptr, keep iReg (by decide)]
       omega
-    · intro i hi
-      rw [hptr] at hi
-      rw [hmem _ (by omega)]
-      unfold mid
-      update_simp using (hm i (.inr (by omega))).trans (hx.zero i (by omega))
-  · rw [hmem _ (by omega)]
-    simp [mid, Data.write_mem]
   · intro i hi hj
-    have hlow : a + n + n + 2 * n ≤ i := hi
-    rw [hmem _ (by omega), hb _ hj, hm _ (.inr hi)]
+    rw [hmem _ (.inr ⟨hi, hj⟩), hm _ (.inr hi)]
 
 private def exitPC : ℕ := setup.size + 35 + record.size + 1
 
@@ -234,9 +243,9 @@ public def code : Program .standard 28 :=
   (.jump setup.size :: handoff.assemble exitPC))))
 
 /-- The unique indexed trial inside the sampling loop. -/
-public def trialPC : ℕ := setup.size + 2 + 26
+public def trialPC : ℕ := setup.size + 2 + 24
 
-/-- The uniform root draw precedes the edge trial by 26 instructions. -/
+/-- The uniform root draw precedes the edge trial by 24 instructions. -/
 public def rootPC : ℕ := setup.size + 2
 
 public theorem rootPC_ne_trialPC : rootPC ≠ trialPC := by
@@ -259,7 +268,7 @@ private structure Built (k B : ℕ)
   pc : out.pc = exitPC
   ready : Ready (rrRow incoming) k B out.data
   lower : B ≤ x.regs iReg + time
-  upper : time + 90 * x.regs iReg ≤ 90 * (B + rrCost incoming Finset.univ) + 2
+  upper : time + 88 * x.regs iReg ≤ 88 * (B + rrCost incoming Finset.univ) + 1
   used : out.data.regs iReg ≤ B + rrCost incoming Finset.univ
   frame : ∀ a, buffer n (csrOffset (rrRow incoming) n) ≤ a → a < x.regs curB →
     out.data.mem a = x.mem a
@@ -286,7 +295,7 @@ variable [Nonempty (Fin n)] (IC : IndependentCascadeModel G)
 private theorem loop_spec (hp : Loop p)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B))
     (hx : Ready (rrRow incoming) k B x)
-    (hxB : x.regs iReg ≤ B + rrCost incoming Finset.univ) (hN : B - x.regs iReg ≤ N) :
+    (hxB : x.regs iReg < B + rrCost incoming Finset.univ) (hN : B - x.regs iReg ≤ N) :
     Simulates (rrBias IC (rrRow incoming)) w p ⟨setup.size, x⟩
       (evalWith IC.rrHandler (rrBuild incoming N (B - x.regs iReg)))
       (Built k B incoming x) := by
@@ -298,7 +307,7 @@ private theorem loop_spec (hp : Loop p)
     case neg =>
       rw [ite_eq_right hB, Nat.sub_eq_zero_of_le (by omega), empty_build]
       apply Simulates.jump hp.exit
-      refine .done ⟨rfl, hx, by omega, by omega, hxB, fun _ _ _ => rfl,
+      refine .done ⟨rfl, hx, by omega, by omega, hxB.le, fun _ _ _ => rfl,
         [], .nil _, ?_⟩
       funext S
       simp [rrCoverage_eq_card_filter, rrPrefix]
@@ -307,7 +316,7 @@ private theorem loop_spec (hp : Loop p)
     simp only [hB, ↓reduceIte, rrBuild, hpos.ne', evalWith_bind, evalWith_pure]
     let mSlot := csrOffset (rrRow incoming) n
     let a := start n mSlot
-    have hSlots : mSlot = rrCost incoming Finset.univ := slots incoming
+    have hSlots : mSlot = rrCost incoming Finset.univ := csrOffset_rrRow incoming
     have hf : Fits w (a + n + n + 2 * n + x.regs iReg + rrCost incoming Finset.univ + 2) := by
       wram_omega
     refine (rrSearch_spec IC hp.draw
@@ -351,7 +360,7 @@ public theorem inputFits_risInput (hk : Fits w k)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B)) :
     InputFits w (risInput incoming k B) := by
   let H := Graph.mk n (rrRow incoming)
-  have hm : H.m = rrCost incoming Finset.univ := slots incoming
+  have hm : H.m = rrCost incoming Finset.univ := csrOffset_rrRow incoming
   unfold risWordBound at hw
   have hc := input_length (incoming := incoming) (k := k) (B := B)
   change (k :: B :: H.encodeCSR).length + 1 = start n H.m at hc
@@ -369,21 +378,21 @@ public theorem inputFits_risInput (hk : Fits w k)
 /-- From the ordinary initial state, execute exactly the stopped sampler. The packed
 records give the same coverage function on every candidate set as the indexed prefix.
 This counts repeated hits at distinct indices without specifying record order.
-The postcondition supplies the zeroed region and address bound needed for greedy selection. -/
+The postcondition supplies the address bound needed for greedy selection. -/
 public theorem code_spec (hp : p.program.Contains 0 code)
     (hr : rootPC ∉ p.tagged) (ht : trialPC ∈ p.tagged)
     (hw : Fits w (risWordBound n (rrCost incoming Finset.univ) B)) :
     Simulates (rrBias IC (rrRow incoming)) w p (State.init (risInput incoming k B))
       (evalWith IC.rrHandler (rrBuild incoming B B)) fun ω o time =>
-        o.pc = code.length ∧ B ≤ time ∧ time ≤ 90 * (B + rrCost incoming Finset.univ) + 22 ∧
+        o.pc = code.length ∧ B ≤ time ∧ time ≤ 88 * (B + rrCost incoming Finset.univ) + 21 ∧
         ∃ b e : ℕ, ∃ ls : List (List (Fin n)), Packed o.data.mem b e ls ∧
           e - b ≤ 2 * (B + rrCost incoming Finset.univ) ∧ Fits w (e + 2 * n + 3 * (e - b) + 1) ∧
-          (∀ a, e ≤ a → o.data.mem a = 0) ∧ o.data.regs cZero = 0 ∧ o.data.regs cOne = 1 ∧
+          o.data.regs cZero = 0 ∧ o.data.regs cOne = 1 ∧
           o.data.regs nVerts = n ∧ o.data.regs offB = b ∧ o.data.regs curB = e ∧
           o.data.regs compIdxReg = k ∧ rrCoverage (fun i => (ls.get i).toFinset) =
             rrCoverage (fun i : ↥(rrPrefix (rrCost incoming) B ω) => ω i) := by
   have hn : 0 < n := Fin.pos_iff_nonempty.mpr inferInstance
-  have hm := slots incoming
+  have hm := csrOffset_rrRow incoming
   obtain ⟨x, hx, ready, hi, hb⟩ := setup_spec (k := k) (incoming := incoming) hn (by rwa [hm])
   have hs := hp
   unfold code at hs
@@ -398,10 +407,12 @@ public theorem code_spec (hp : p.program.Contains 0 code)
     ⟨h₁.head, h₁.cons_tail.head, h₂.append_left, h₃.append_left, h₄.head, hr, ht⟩
   have done : code.length = exitPC + handoff.size := by
     simp only [code, List.length_append, List.length_cons, Code.length_assemble,
-      length_rrSearch, exitPC]
+      length_rrSearch, Bool.false_eq_true, ↓reduceIte, exitPC]
     omega
   refine Simulates.block hs.append_left hx fun m hm' => ?_
   rw [Nat.zero_add]
+  have hpos := (Finset.card_pos.mpr Finset.univ_nonempty).trans_le
+    (card_le_rrCost incoming Finset.univ)
   have h := loop_spec IC (N := B) loop hw ready (by omega) (by omega)
   rw [hi, Nat.sub_zero] at h
   rw [← PMF.bind_pure (evalWith IC.rrHandler (rrBuild incoming B B))]
@@ -421,7 +432,7 @@ public theorem code_spec (hp : p.program.Contains 0 code)
   rw [hi, Nat.sub_zero] at cov
   rw [hi] at hlo hup
   refine .done ⟨done.symm, by omega, by omega, b, y.regs curB, ls, packed, by omega,
-    hw.of_le ?_, hy.zero, hy.dfs.czero, hy.dfs.cone, hy.verts, ?_, rfl, hy.seeds, cov⟩
+    hw.of_le ?_, hy.dfs.czero, hy.dfs.cone, hy.verts, ?_, rfl, hy.seeds, cov⟩
   · wram_omega
   · simp [Data.set_regs]
 

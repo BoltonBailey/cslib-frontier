@@ -118,6 +118,11 @@ theorem selectSeedCode_spec {w : ℕ} (hS : S.card < n) (base : ℕ) (hfit : Fit
         exact (hu' (hs.symm ▸ Finset.mem_insert_self u' S)).elim
     · exact ⟨u, hu, hbest, hp, by simpa [submodularGreedyStep, hu, scanCandidates] using he.symm⟩
 
+/-- The scan uses only the candidate and address registers. -/
+theorem selectSeedCode_preserves (r : Fin 28) (h : r.val < 23) : selectSeedCode.Preserves r := by
+  revert r h
+  decide +kernel
+
 -- No sample remains. Skip selected vertex 0, and keep 1 over 2 on a tie.
 private example :
     let x : Data 28 := ⟨fun r => if r = nVerts then 3 else if r = cOne then 1 else 0,

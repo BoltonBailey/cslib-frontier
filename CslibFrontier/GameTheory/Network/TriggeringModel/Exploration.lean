@@ -44,20 +44,35 @@ open Cslib.Algorithms.Lean Cslib.OracleComp Cslib.Probability Finset
 
 variable {V : Type} (G : Digraph V)
 
-variable [DecidableEq V]
+variable [DecidableEq V] [Fintype V]
+
+open Classical in
+/-- Traverse live predecessors in the same order as the incoming slots. A padding
+slot cannot contribute a predecessor to a legal reply on an empty row. -/
+@[expose] noncomputable def liveRow (u : V) (r : Reply G u) :=
+  (rrRow (fun v => (G.inNeighbors v).toList) u).filter fun v => decide (v ∈ r.val)
+
+private theorem mem_liveRow (u v : V) (r : Reply G u) :
+    v ∈ liveRow G u r ↔ v ∈ r.val := by
+  classical
+  rw [liveRow, List.mem_filter, decide_eq_true_iff]
+  refine and_iff_right_of_imp fun hv => ?_
+  have hm : v ∈ (G.inNeighbors u).toList := Finset.mem_toList.mpr
+    (Digraph.mem_inNeighbors.mpr (r.property v hv))
+  rwa [rrRow, ite_eq_right (List.ne_nil_of_mem hm)]
 
 /-- Query the row only on the first visit, then traverse its live predecessors. -/
-private noncomputable def rrVisit : ℕ → V → DFS.State V → OracleComp (Reply G) (DFS.State V)
+@[expose] noncomputable def rrVisit : ℕ → V → DFS.State V → OracleComp (Reply G) (DFS.State V)
   | 0, _, s => pure s
   | depth + 1, u, s => do
     if u ∈ s.visited then return s
     let row ← query (spec := Reply G) u
-    let t ← row.val.toList.foldlM (fun t v => rrVisit depth v t) ⟨insert u s.visited, s.finished⟩
+    let t ← (liveRow G u row).foldlM (fun t v => rrVisit depth v t) ⟨insert u s.visited, s.finished⟩
     return ⟨t.visited, u :: t.finished⟩
 
 private theorem evalPure_rrVisit (rows : ∀ v, Reply G v) (depth : ℕ) (u : V) (s : DFS.State V) :
     evalPure rows (rrVisit G depth u s) =
-      DFS.visit (fun v => (rows v).val.toList) depth u s := by
+      DFS.visit (fun v => liveRow G v (rows v)) depth u s := by
   induction depth generalizing u s with
   | zero => rfl
   | succ depth ih =>
@@ -92,7 +107,7 @@ private theorem visit_budget (w : V) (depth : ℕ) (u : V) (s : DFS.State V)
       · subst w; simp [hu]
       · simp [h, Ne.symm h]
     rw [hcost]
-    exact .liftBind u _ _ fun r => row r.val.toList _ (subset_insert _ _)
+    exact .liftBind u _ _ fun r => row (liveRow G u r) _ (subset_insert _ _)
 
 private theorem visit_cost {σ : Type} (incoming : V → List V)
     (oracle : (v : V) → StateT σ PMF (Reply G v)) (depth : ℕ) (u : V) (s : DFS.State V)
@@ -133,10 +148,10 @@ private theorem visit_cost {σ : Type} (incoming : V → List V)
     simp only [List.map_cons, List.sum_cons, rrCost, sum_insert hu] at hr ⊢
     omega
 
-variable [Fintype V] [Nonempty V]
+variable [Nonempty V]
 
 /-- Sample a uniform root and open only the triggering rows reached by the search. -/
-noncomputable def rrDraw : ProbOracleComp (Reply G) (Finset V) := do
+@[expose] noncomputable def rrDraw : ProbOracleComp (Reply G) (Finset V) := do
   let u ← ProbOracleComp.sample (ProbComp.uniform V)
   let s ← liftRight (rrVisit G (Fintype.card V) u ⟨∅, []⟩)
   return s.visited
@@ -160,7 +175,7 @@ theorem cost_rrDraw {σ : Type} (incoming : V → List V)
 variable {G} (M : TriggeringModel G)
 
 /-- Private uniform choices and fresh independent triggering responses. -/
-noncomputable def rrHandler :
+@[expose] noncomputable def rrHandler :
     (q : ℕ ⊕ V) → PMF (probOracleSpec (Reply G) q) :=
   sumHandler ProbComp.unifOracle M.trigger
 
@@ -177,11 +192,11 @@ theorem evalWith_rrDraw : evalWith M.rrHandler (rrDraw G) = M.rrLaw := by
   simp only [rrLaw, liveGraphLaw, PMF.bind_map, Function.comp_def]
   pmf_swap with rows u
   apply congrArg PMF.pure
-  let adj (v : V) := (rows v).val.toList
+  let adj (v : V) := liveRow G v (rows v)
   change (DFS.dfs adj (Fintype.card V) [u]).visited = _
   have hadj : DFS.Edge adj = (graph rows).reverse.Adj := by
     funext v w
-    exact propext Finset.mem_toList
+    exact propext (mem_liveRow G v w (rows v))
   ext v
   rw [DFS.mem_dfs_visited_iff le_rfl, hadj, mem_liveReachableFrom]
   simp

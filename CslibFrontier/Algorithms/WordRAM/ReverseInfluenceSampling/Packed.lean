@@ -20,6 +20,7 @@ strictly increasing assignment of addresses to sample indices, including the fin
 ## Main results
 
 * `Packed.layout` gives the exact buffer length and the address of each record.
+* `Packed.append_of_eqOn` appends a suffix when the original records are unchanged.
 -/
 
 public section
@@ -65,5 +66,18 @@ theorem Packed.layout {mem : ℕ → ℕ} {b e : ℕ} {ls : List (List (Fin n))}
       refine Fin.cases ?_ (fun j => ?_) i
       · exact ⟨h0, hnd, hlen, hdata⟩
       · exact hrow j
+
+/-- Append records in a new memory state that agrees with the old state on the
+original buffer. An empty suffix transfers the buffer across unrelated writes. -/
+theorem Packed.append_of_eqOn {a b : ℕ → ℕ} {l e endPos : ℕ} {rows extra : List (List (Fin n))}
+    (h : Packed a l e rows) (hf : ∀ j, l ≤ j → j < e → b j = a j)
+    (suffix : Packed b e endPos extra) : Packed b l endPos (rows ++ extra) := by
+  induction h with
+  | nil => exact suffix
+  | @cons l e row rows nd len body tail ih =>
+    have := tail.layout.1
+    exact .cons nd ((hf l le_rfl (by omega)).trans len)
+      (fun j hj => (hf _ (by omega) (by omega)).trans (body j hj))
+      (ih (fun j hj => hf j (by omega)) suffix)
 
 end Cslib.Algorithms.WordRAM

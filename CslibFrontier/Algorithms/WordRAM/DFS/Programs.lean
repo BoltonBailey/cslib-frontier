@@ -184,6 +184,17 @@ theorem csrAt_init (G : Graph) :
       getElem?_csrOffset G.adj (fun _ => Fin.val) u k hk]
     rfl
 
+/-- The size words bound every offset and every vertex identifier in the CSR encoding. -/
+theorem le_of_mem_encodeCSR (G : Graph) {v : ℕ} (hv : v ∈ G.encodeCSR) :
+    v ≤ max G.n G.m := by
+  simp only [encodeCSR, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
+    List.mem_flatMap] at hv
+  rcases hv with rfl | rfl | ⟨a, ha, rfl⟩ | ⟨u, -, e, -, rfl⟩
+  · exact le_max_left ..
+  · exact le_max_right ..
+  · exact (csrOffset_mono G.adj (Nat.le_of_lt_succ ha)).trans (le_max_right ..)
+  · exact e.isLt.le.trans (le_max_left ..)
+
 /-- Every word of `G.encodeCSR`, and its length, fits any word width admitting
 `G.wordBound`. -/
 theorem inputFits_encodeCSR (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
@@ -192,13 +203,8 @@ theorem inputFits_encodeCSR (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
   refine ⟨?_, fun v hv => ?_⟩
   · rw [length_encodeCSR]
     fits
-  · simp only [encodeCSR, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
-      List.mem_flatMap] at hv
-    rcases hv with rfl | rfl | ⟨a, ha, rfl⟩ | ⟨u, -, e, -, rfl⟩
-    · fits
-    · fits
-    · have := csrOffset_mono G.adj (by omega : a ≤ G.n); unfold m at hfit; fits
-    · have := e.isLt; fits
+  · have := G.le_of_mem_encodeCSR hv
+    fits
 
 end Graph
 

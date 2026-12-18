@@ -34,7 +34,7 @@ variable {Q : Type*} {spec : OracleSpec Q} {V : Type*} [Fintype V] [DecidableEq 
 The capacity `N` bounds the number of calls to `draw`. The schedule's horizon
 suffices for nonempty vertex sets by `Schedule.length_le`.
 On a shorter tape, `Result.samples` counts only the draws that fit. -/
-noncomputable def Schedule.online : OracleComp spec (Result V) :=
+@[expose] noncomputable def Schedule.online : OracleComp spec (Result V) :=
   loop (rounds (Fintype.card V)) 0 0 (fun _ => ∅)
 where
   /-- Append the requested number of draws starting at the current cursor. -/

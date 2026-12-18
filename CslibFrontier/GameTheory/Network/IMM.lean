@@ -22,10 +22,9 @@ import Mathlib.Tactic.Positivity
 /-!
 # Influence maximization by martingales under the triggering model
 
-This module proves a step toward [TangShiXiao2015], Theorem 4, p. 1545. The expected
-machine running time remains open.
-[Issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903)
-tracks triggering-set sampling, threshold arithmetic and greedy selection on the Word-RAM.
+This module proves the approximation and abstract work bounds used for
+[TangShiXiao2015], Theorem 4, p. 1545. The companion module
+`CslibFrontier.Algorithms.WordRAM.IMM` counts machine instructions on preprocessed inputs.
 
 Algorithm 3 keeps the samples used to estimate the lower bound in Algorithm 2. The proof
 controls all eligible prefixes simultaneously, including the one chosen by the algorithm.
@@ -150,9 +149,8 @@ private theorem confidence {n : ℕ} (hn : 2 ≤ n) (hl : 0 ≤ ℓ) :
   exact exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right
     (log_le_log hn0 (by linarith)) hl))
 
-/-- A step toward [TangShiXiao2015], Theorem 4. The expected running time of a concrete
-machine implementation remains open. The Word-RAM target is tracked in
-[issue #17903](https://github.com/cslib-community/cslib-frontier/issues/17903).
+/-- Approximation and abstract work for the online sampler of [TangShiXiao2015],
+Theorem 4. The word-RAM implementation uses this estimate to bound its expected time.
 On any finite triggering model on `n ≥ 2` vertices with `1 ≤ k ≤ n`, `0 < ε ≤ 1`
 and `ℓ ≥ 0`, Algorithm 3 selects exactly `k` seeds. With probability at least
 `1 - n^(-ℓ)` they achieve a `1 - 1/e - ε` fraction of the best influence.

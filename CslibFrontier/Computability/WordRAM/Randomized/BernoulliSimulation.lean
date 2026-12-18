@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Bernoulli
+public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Probability.PMF.EventCalculus
 
 /-!
 # Simulating a law by a segment of the indexed Bernoulli word RAM
@@ -21,12 +23,15 @@ draw even when the two use different representations.
 
 ## Main definitions
 
+* `expectedTime` sums the probability of not having halted, including faulted runs.
 * `Simulates` couples a program segment with a distribution and a timed postcondition.
 
 ## Main results
 
 * `Simulates.bind` composes successive segments and adds their instruction counts.
 * `Simulates.running` and `Simulates.output` transfer the time bounds to clocked execution.
+* `Simulates.event_le` and `Simulates.event_eq` transfer event probabilities to clocked runs.
+* `Simulates.expectedTime_le` averages a pathwise clock bound over the simulated law.
 -/
 
 public section
@@ -72,6 +77,11 @@ private theorem step_deterministic {o : Outcome r} (h : WordRAM.step w p.program
   · rename_i hpc
     exact False.elim (hok (h.symm.trans (step_rand hpc)))
   · rw [hr, ProbOracleComp.sample_pure]
+
+/-- Expected instructions through the halt, as a sum of tail probabilities.
+A fault or a nonterminating path counts as infinite time. -/
+@[expose] noncomputable def expectedTime (bias : ℕ → I) (w : ℕ) (p : Code B r) (s : State r) :=
+  ∑' T : ℕ, (eval bias w p T s).toOuterMeasure (RandCfg.haltedSet r)ᶜ
 
 namespace Simulates
 
@@ -162,6 +172,13 @@ private theorem exists_end (h : Simulates bias w p s d P) : ∃ a t n, P a t n :
     obtain ⟨a, t, n, ha⟩ := ih b
     exact ⟨a, t, n + 1, ha⟩
 
+private theorem eval_of_halt {v T : ℕ} (halt : WordRAM.step w p.program s = .halt v)
+    (positive : 0 < T) : eval bias w p T s = PMF.pure (.halted v s.data) := by
+  obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero positive.ne'
+  have hfix : step w p (.halted v s.data) = pure (.halted v s.data) := rfl
+  rw [eval, OracleComp.iterate_succ_bind, step_deterministic halt (by simp),
+    RandCfg.ofOutcome, pure_bind, OracleComp.iterate_eq_pure _ _ _ hfix, OracleComp.evalWith_pure]
+
 /-- Read an answer from the halted scalar and memory. A running or faulted
 configuration has no decoded answer. -/
 @[expose] def readOutput (decode : ℕ → Data r → α) : RandCfg r → Option α
@@ -177,11 +194,7 @@ theorem output {T : ℕ} (h : Simulates bias w p s d P) (decode : ℕ → Data r
   induction h generalizing T with
   | @done s a P hp =>
     obtain ⟨hn, v, hv, rfl⟩ := hend a s 0 hp
-    obtain ⟨T, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn.ne'
-    have hfix : step w p (.halted v s.data) = pure (.halted v s.data) := rfl
-    rw [eval, OracleComp.iterate_succ_bind, step_deterministic hv (by simp),
-      RandCfg.ofOutcome, pure_bind, OracleComp.iterate_eq_pure _ _ _ hfix,
-      OracleComp.evalWith_pure, PMF.pure_map, PMF.pure_map]
+    rw [eval_of_halt hv hn, PMF.pure_map, PMF.pure_map]
     rfl
   | @instr _ _ d _ _ _ law rest ih =>
     obtain ⟨b, -⟩ := d.support_nonempty
@@ -192,6 +205,82 @@ theorem output {T : ℕ} (h : Simulates bias w p s d P) (decode : ℕ → Data r
     congr 1
     funext b
     exact ih b fun a t n ha => ⟨Nat.lt_of_succ_lt_succ (hend a t _ ha).1, (hend a t _ ha).2⟩
+
+/-- Every simulated event whose paths halt within the clock contributes its full
+probability to the corresponding machine event. Other paths may still be running. -/
+theorem event_le (h : Simulates bias w p s d P) (T : ℕ) (A : Set α) (E : Set (RandCfg r))
+    (hend : ∀ a t n, P a t n → a ∈ A → n < T ∧
+      ∃ v, WordRAM.step w p.program t = .halt v ∧ RandCfg.halted v t.data ∈ E) :
+    d.toOuterMeasure A ≤ (eval bias w p T s).toOuterMeasure E := by
+  classical
+  induction h generalizing T E with
+  | @done s a P hp =>
+    rw [PMF.toOuterMeasure_pure_apply]
+    split
+    · rename_i ha
+      obtain ⟨hn, v, hv, he⟩ := hend a s 0 hp ha
+      rw [eval_of_halt hv hn, PMF.toOuterMeasure_pure_apply, ite_eq_left he]
+    · exact bot_le
+  | @instr _ _ q _ f _ law _ ih =>
+    cases T with
+    | zero =>
+      rw [PMF.toOuterMeasure_bind_apply]
+      apply le_trans (b := 0) _ (bot_le)
+      refine le_of_eq (tsum_eq_zero_iff.mpr fun b => ?_)
+      have hz : (f b).toOuterMeasure A = 0 := by
+        simpa using ih b 0 ∅ fun a t n ha hA => (Nat.not_lt_zero _ (hend a t _ ha hA).1).elim
+      rw [hz, mul_zero]
+    | succ T =>
+      rw [eval_after law, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_bind_apply]
+      exact tsum_le_tsum fun b => mul_le_mul_right
+        (ih b T E fun a t n ha hA =>
+          ⟨Nat.lt_of_succ_lt_succ (hend a t _ ha hA).1, (hend a t _ ha hA).2⟩) _
+
+/-- A clock covering all supported answers gives exact event probabilities, even
+when the machine only reports a projection of the simulated output. -/
+theorem event_eq (h : Simulates bias w p s d P) (T : ℕ) (A : Set α) (E : Set (RandCfg r))
+    (hend : ∀ a t n, P a t n → a ∈ d.support → n < T ∧
+      ∃ v, WordRAM.step w p.program t = .halt v ∧ (a ∈ A ↔ RandCfg.halted v t.data ∈ E)) :
+    d.toOuterMeasure A = (eval bias w p T s).toOuterMeasure E := by
+  apply le_antisymm
+  · refine (d.toOuterMeasure_mono (Set.Subset.refl (A ∩ d.support))).trans
+      (h.event_le T _ _ ?_)
+    rintro a t n hp ⟨ha, hs⟩
+    obtain ⟨hn, v, hv, he⟩ := hend a t n hp hs
+    exact ⟨hn, v, hv, he.mp ha⟩
+  · have hc : d.toOuterMeasure Aᶜ ≤ (eval bias w p T s).toOuterMeasure Eᶜ := by
+      refine (d.toOuterMeasure_mono (Set.Subset.refl (Aᶜ ∩ d.support))).trans
+        (h.event_le T _ _ ?_)
+      rintro a t n hp ⟨ha, hs⟩
+      obtain ⟨hn, v, hv, he⟩ := hend a t n hp hs
+      exact ⟨hn, v, hv, mt he.mpr ha⟩
+    rw [← compl_compl E, ← compl_compl A, Probability.PMF.toOuterMeasure_compl _ Eᶜ,
+      Probability.PMF.toOuterMeasure_compl d Aᶜ]
+    exact tsub_le_tsub_left hc _
+
+/-- Average a bound on the number of instructions, including the last halt.
+The clock may depend on the abstract output, including any ghost counters. -/
+theorem expectedTime_le (h : Simulates bias w p s d P) (clock : α → ℕ)
+    (hend : ∀ a t n, P a t n → n < clock a ∧ ∃ v, WordRAM.step w p.program t = .halt v) :
+    expectedTime bias w p s ≤ ∑' a, d a * clock a := by
+  classical
+  have tail (T : ℕ) :
+      (eval bias w p T s).toOuterMeasure (RandCfg.haltedSet r)ᶜ ≤
+        d.toOuterMeasure {a | clock a ≤ T}ᶜ := by
+    rw [Probability.PMF.toOuterMeasure_compl, Probability.PMF.toOuterMeasure_compl]
+    apply tsub_le_tsub_left
+    refine h.event_le T _ _ ?_
+    intro a t n hp ha
+    obtain ⟨hn, v, hv⟩ := hend a t n hp
+    exact ⟨hn.trans_le ha, v, hv, v, t.data, rfl⟩
+  refine (tsum_le_tsum tail).trans ?_
+  simp only [PMF.toOuterMeasure_apply, Set.indicator_apply, Set.mem_compl_iff,
+    Set.mem_ofPred_eq, not_le]
+  rw [tsum_comm]
+  refine tsum_le_tsum fun a => ?_
+  rw [tsum_eq_sum (s := Finset.range (clock a)) (fun i hi => ite_eq_right
+    (mt Finset.mem_range.mpr hi))]
+  simp [Finset.sum_ite_of_true, Finset.mem_range, mul_comm]
 
 end Simulates
 

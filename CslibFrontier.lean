@@ -680,6 +680,7 @@ public import CslibFrontier.Crypto.Protocols.Labrador.RingChallenge
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Play
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSet
 public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
+public import CslibFrontier.Algorithms.WordRAM.IMM
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 public import CslibFrontier.Computability.WordRAM.Procedure.Frames
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
@@ -14233,6 +14234,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Probability.ReplicableDecisions.Basic
 public import CslibFrontier.Algorithms.WordRAM.ClauseCode
 public import CslibFrontier.Computability.Communication.KRWCommon
+public import CslibFrontier.Foundations.Data.Nat.FloorMul
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.Probability.HashIsolation

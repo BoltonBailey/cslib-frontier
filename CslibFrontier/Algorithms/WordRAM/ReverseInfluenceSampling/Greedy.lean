@@ -121,7 +121,7 @@ private def incident (I : Finset (Fin sampleCount)) (v : Fin n) := I.filter fun 
 private def Building (l : ℕ) (idx : Fin n → Finset (Fin sampleCount)) (mem : ℕ → ℕ) : Prop :=
   ∀ v, Chain d mem l (mem (d.hd + v.val)) (idx v) ∧ mem (d.e + v.val) = (idx v).card + 1
 
--- Scratch writes during indexing leave both the records and the initial zero flags intact.
+-- Vertex and incidence updates leave records and header flags intact.
 private def IndexFrame (a b : ℕ → ℕ) :=
   ∀ j, j < d.e ∨ d.flag + d.b ≤ j → b j = a j
 
@@ -234,7 +234,7 @@ private theorem addList_spec (i : Fin sampleCount) (q : ℕ) (l : List (Fin n))
 private def addRow : Code .standard 28 := ram[
   oldFinReg ← iReg + cOne; pReg ← *iReg; pReg ← oldFinReg + pReg;
   ⟪.loop (.lt oldFinReg pReg) addNode⟫;
-  iReg ← pReg ]
+  addr ← stkB + iReg; *addr ← cZero; iReg ← pReg ]
 
 private def prefixRows (sampleCount j : ℕ) : Finset (Fin sampleCount) :=
   univ.filter fun i => i.val < j
@@ -242,10 +242,11 @@ private def prefixRows (sampleCount j : ℕ) : Finset (Fin sampleCount) :=
 private theorem addRow_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d x)
     (hr : x.regs iReg = d.p i.val) (hin : Inputs d x.mem)
     (hidx : Building d (d.p i.val) (incident d (prefixRows sampleCount i.val)) x.mem) :
-    ∃ y, ExecWithin w addRow x y (15 * (d.row i).length + 6) ∧
+    ∃ y, ExecWithin w addRow x y (15 * (d.row i).length + 8) ∧
       y.regs iReg = d.p (i.val + 1) ∧
       Building d (d.p (i.val + 1)) (incident d (prefixRows sampleCount (i.val + 1))) y.mem ∧
-      IndexFrame d x.mem y.mem := by
+      y.mem (d.flag + d.p i.val) = 0 ∧
+      (∀ j, j < d.e ∨ d.flag + d.b ≤ j → j ≠ d.flag + d.p i.val → y.mem j = x.mem j) := by
   have hb := d.bounds i
   have hf := d.fit
   have ht := d.spaces
@@ -261,8 +262,13 @@ private theorem addRow_spec (i : Fin sampleCount) {x : Data 28} (hx : Bases d x)
     (by omega) hb.2 (d.nd i) (by simp [incident, prefixRows])
     (hx.frame fun r hr => by wram_simp) (by wram_simp) (by wram_simp [hr])
     (by wram_simp) (hin i).2 hinit) framed with v a ⟨hidx', hfr⟩
-  wram_exec * []
-  wram_simp [hnext, d.next, hidx', hfr]
+  wram_exec * [hx.flag, hx.zero, hr]
+  wram_simp [hnext, d.next]
+  refine ⟨fun u => ?_, fun j hj hne => by update_simp using hfr j hj⟩
+  have := u.isLt
+  obtain ⟨hc, hs⟩ := hidx' u
+  update_simp
+  exact ⟨hc.frame le_rfl (fun j hj hj' => by constructor <;> update_simp), hs⟩
 
 private def indexRows : Code .standard 28 := .loop (.lt iReg curB) addRow
 
@@ -270,34 +276,46 @@ private theorem indexRows_spec {x : Data 28} (hx : Bases d x)
     (hr : x.regs iReg = d.b) (hin : Inputs d x.mem)
     (hidx : Building d d.b (fun _ => ∅) x.mem) :
     ∃ y, ExecWithin w indexRows x y (15 * (d.e - d.b) + 2) ∧
-      Building d d.e (incident d univ) y.mem ∧ IndexFrame d x.mem y.mem := by
+      Building d d.e (incident d univ) y.mem ∧
+      (∀ j, j < d.e ∨ d.flag + d.e ≤ j → y.mem j = x.mem j) ∧
+      (∀ i : Fin sampleCount, y.mem (d.flag + d.p i.val) = 0) := by
   let I (j : ℕ) (y : Data 28) := j ≤ sampleCount ∧ y.regs iReg = d.p j ∧ Bases d y ∧
-    Building d (d.p j) (incident d (prefixRows sampleCount j)) y.mem ∧ IndexFrame d x.mem y.mem
+    Building d (d.p j) (incident d (prefixRows sampleCount j)) y.mem ∧
+    (∀ a, a < d.e ∨ d.flag + d.e ≤ a → y.mem a = x.mem a) ∧
+    (∀ i : Fin sampleCount, i.val < j → y.mem (d.flag + d.p i.val) = 0)
   have h0 : I 0 x := ⟨Nat.zero_le _, by rwa [d.start], hx,
-    by simpa [Building, d.start, incident, prefixRows] using hidx, fun _ _ => rfl⟩
+    by simpa [Building, d.start, incident, prefixRows] using hidx, fun _ _ => rfl, by simp⟩
   have hstep : ∀ j a, I j a → (Cond.lt iReg curB).Holds a →
       ∃ l y t, ExecWithin w addRow a y t ∧ I l y ∧
         t + 2 + 15 * (d.e - d.p l) ≤ 15 * (d.e - d.p j) := by
-    rintro j a ⟨hj, ha, hbase, hi, hfr⟩ hgo
+    rintro j a ⟨hj, ha, hbase, hi, hfr, hz⟩ hgo
     rw [Cond.holds_lt, ha, hbase.stop, ← d.stop] at hgo
     let i : Fin sampleCount := ⟨j, d.mono.lt_iff_lt.mp hgo⟩
-    obtain ⟨y, hy, hpos, hb, hf⟩ := addRow_spec d i hbase ha (hfr.inputs hin) hi
+    obtain ⟨y, hy, hpos, hb, hnew, hf⟩ :=
+      addRow_spec d i hbase ha (hin.of_eqOn fun a h => hfr a (.inl h)) hi
+    have h := d.bounds i
+    have hsp := d.spaces
     refine ⟨j + 1, y, _, hy, ⟨i.isLt, hpos,
       hbase.frame (fun r hr => hy.regs_eq (by revert r hr; decide +kernel)), hb,
-      fun addr haddr => (hf addr haddr).trans (hfr addr haddr)⟩, ?_⟩
-    have h := d.bounds i
+      fun a ha => (hf a (by omega) (by omega)).trans (hfr a ha), ?_⟩, ?_⟩
+    · intro l hl
+      rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hl) with lt | he
+      · have hlt : d.p l.val < d.p i.val := d.mono lt
+        have := d.bounds l
+        exact (hf _ (by omega) (by omega)).trans (hz l lt)
+      · exact (show l = i from Fin.ext he).symm ▸ hnew
     rw [show j + 1 = i.val + 1 from rfl, d.next]
     change d.b ≤ d.p j ∧ d.p j + 1 + (d.row i).length ≤ d.e at h
     dsimp [i] at *
     omega
-  obtain ⟨j, y, hy, ⟨hj, ha, hbase, hi, hf⟩, hstop⟩ :=
+  obtain ⟨j, y, hy, ⟨hj, ha, hbase, hi, hf, hz⟩, hstop⟩ :=
     ExecWithin.loop_potential_state I (fun j => 15 * (d.e - d.p j)) hstep h0
   rw [Cond.holds_lt, ha, hbase.stop, ← d.stop, d.mono.lt_iff_lt] at hstop
   have he : j = sampleCount := by omega
   subst j
   rw [d.start] at hy
   rw [d.stop, show prefixRows sampleCount sampleCount = univ by ext i; simp [prefixRows]] at hi
-  exact ⟨y, hy, hi, hf⟩
+  exact ⟨y, hy, hi, hf, fun i => hz i i.isLt⟩
 
 
 private def initialBody : Code .standard 28 := ram[
@@ -341,12 +359,15 @@ private def indexCode : Code .standard 28 := initial.seq indexRows
 private theorem indexCode_spec {x : Data 28} (hx : Bases d x) (hr : x.regs iReg = d.b)
     (hin : Inputs d x.mem) :
     ∃ y, ExecWithin w indexCode x y (7 * n + 15 * (d.e - d.b) + 5) ∧
-      Building d d.e (incident d univ) y.mem ∧ IndexFrame d x.mem y.mem := by
+      Building d d.e (incident d univ) y.mem ∧
+      (∀ j, j < d.e ∨ d.flag + d.e ≤ j → y.mem j = x.mem j) ∧
+      (∀ i : Fin sampleCount, y.mem (d.flag + d.p i.val) = 0) := by
   obtain ⟨a, ha, hinit, hf⟩ := initial_spec d hx
   have hbase := hx.frame (y := a) (fun r hr => ha.regs_eq (by revert r hr; decide +kernel))
-  obtain ⟨y, hy, hi, hg⟩ := indexRows_spec d hbase
+  obtain ⟨y, hy, hi, hg, hz⟩ := indexRows_spec d hbase
     ((ha.regs_eq (by decide : initial.Preserves iReg)).trans hr) (hf.inputs hin) hinit
-  exact ⟨y, (ha.seq hy).mono (by omega), hi, fun j hj => (hg j hj).trans (hf j hj)⟩
+  have := d.total
+  exact ⟨y, (ha.seq hy).mono (by omega), hi, fun j hj => (hg j hj).trans (hf j (by omega)), hz⟩
 
 
 -- Throughout an update F is the set of records which have not yet been deleted.
@@ -555,20 +576,30 @@ private structure Ready (S : Finset (Fin n)) (a : ℕ → ℕ) : Prop where
   flags : Flags d (active d S) a
 
 private def prepare : Code .standard 28 := ram[
+  jEndReg ← jEndReg - cOne; oldFinReg ← oldFinReg + jEndReg;
   addr ← compB + uReg; *addr ← cZero;
   addr ← visB + uReg; iReg ← *addr ]
 
 private theorem prepare_spec {x : Data 28} (hx : Bases d x)
-    (S : Finset (Fin n)) (h : Ready d S x.mem) (v : Fin n) (hv : x.regs uReg = v.val) :
-    ∃ y, ExecWithin w prepare x y 4 ∧ y.regs iReg = x.mem (d.hd + v.val) ∧
+    (S : Finset (Fin n)) (h : Ready d S x.mem) (v : Fin n) (hv : x.regs uReg = v.val)
+    (hbest : x.regs jEndReg = rrResidualDegree d.sample S v + 1)
+    (hcount : (x.regs oldFinReg : ℝ) = rrCoverage d.sample S) :
+    ∃ y, ExecWithin w prepare x y 6 ∧ y.regs iReg = x.mem (d.hd + v.val) ∧
+      (y.regs oldFinReg : ℝ) = rrCoverage d.sample (insert v S) ∧
       Scores d (insert v S) (active d S) y.mem ∧
       Flags d (active d S) y.mem ∧ Stable d x.mem y.mem := by
   have hsp := d.spaces
   have ht := d.total
   have hf := d.fit
   have hval := v.isLt
-  wram_exec * [prepare, hv, hx.sc, hx.hd, hx.zero]
-  wram_simp [Scores, Flags, Stable]
+  have hsum : ((x.regs oldFinReg + rrResidualDegree d.sample S v : ℕ) : ℝ) =
+      rrCoverage d.sample (insert v S) := by
+    rw [Nat.cast_add, hcount, ← marginalGain_rrCoverage, marginalGain, add_sub_cancel]
+  have hle : x.regs oldFinReg + rrResidualDegree d.sample S v ≤ sampleCount := by
+    rw [← Nat.cast_le (α := ℝ), hsum, rrCoverage_eq_card_filter, Nat.cast_le]
+    exact (card_le_univ _).trans (Fintype.card_fin _).le
+  wram_exec * [prepare, hv, hx.sc, hx.hd, hx.zero, hx.one, hbest, Nat.add_sub_cancel]
+  wram_simp [Scores, Flags, Stable, hsum]
   refine ⟨fun u => ?_, fun i => ?_, fun j hj => by update_simp⟩
   · by_cases he : u = v
     · subst u
@@ -602,30 +633,33 @@ private theorem credit_insert (S : Finset (Fin n)) (v : Fin n) (hv : v ∉ S) :
   omega
 
 private theorem choose_spec {x : Data 28} (hx : Bases d x)
-    (S : Finset (Fin n)) (hS : S.card < n) (h : Ready d S x.mem) :
+    (S : Finset (Fin n)) (hS : S.card < n) (h : Ready d S x.mem)
+    (hcount : (x.regs oldFinReg : ℝ) = rrCoverage d.sample S) :
     ∃ y t, ExecWithin w choose x y t ∧
-      t + credit d (greedyStep d S) ≤ 9 * n + 10 + credit d S ∧
+      t + credit d (greedyStep d S) ≤ 9 * n + 12 + credit d S ∧
+      (y.regs oldFinReg : ℝ) = rrCoverage d.sample (greedyStep d S) ∧
       Ready d (greedyStep d S) y.mem ∧ Stable d x.mem y.mem ∧
       (∀ r : Fin 28, r.val < 18 ∨ r = finCnt ∨ r = compIdxReg → y.regs r = x.regs r) := by
   have hsp := d.spaces
   have ht := d.total
   have hf := d.fit
-  obtain ⟨a, ha, hma, hra, v, hv, hav, -, hstep⟩ :=
+  obtain ⟨a, ha, hma, hra, v, hv, hav, hbest, hstep⟩ :=
     selectSeedCode_spec (w := w) d.sample S hS d.e (by fits) hx.zero hx.one hx.num hx.sc
       (fun u => by rw [h.scores, card_incident_active])
   have hba := hx.frame fun r hr => hra r (by omega)
-  obtain ⟨b, hb, hbq, hbs, hbf, hfr⟩ :=
-    prepare_spec d hba S (by rwa [hma]) v hav
+  obtain ⟨b, hb, hbq, hcount', hbs, hbf, hfr⟩ :=
+    prepare_spec d hba S (by rwa [hma]) v hav hbest (by rwa [hra oldFinReg (by decide)])
   have hbb := hba.frame (y := b) fun r hr => hb.regs_eq (by revert r hr; decide +kernel)
   rw [hma] at hfr hbq
   obtain ⟨y, hy, hys, hyf, hyfr⟩ := removeList_spec d _ _ hbb hbq
     (hfr.chain (h.lists v)) (hfr.inputs h.inputs) _ _ hbs hbf
   have hf' : Stable d x.mem y.mem := fun j hj => (hyfr j hj).trans (hfr j hj)
   rw [greedyStep, hstep]
-  refine ⟨y, _, ha.seq (hb.seq hy), ?_, ⟨hf'.inputs h.inputs, fun u => ?_, ?_, ?_⟩,
+  refine ⟨y, _, ha.seq (hb.seq hy), ?_, ?_, ⟨hf'.inputs h.inputs, fun u => ?_, ?_, ?_⟩,
     hf', fun r hr => ?_⟩
   · have := credit_insert d S v hv
     omega
+  · rwa [hy.regs_eq (by decide : removeList.Preserves oldFinReg)]
   · have := u.isLt
     rw [hf' _ (by omega)]
     exact hf'.chain (h.lists u)
@@ -649,29 +683,40 @@ private theorem credit_empty : credit d ∅ = 27 * (∑ i, (d.row i).length) := 
   omega
 
 private def roundBody : Code .standard 28 := choose.seq (ram[ finCnt ← finCnt + cOne ])
-private def rounds : Code .standard 28 := .loop (.lt finCnt compIdxReg) roundBody
+private def rounds : Code .standard 28 :=
+  (ram[ oldFinReg ← cZero ]).seq (.loop (.lt finCnt compIdxReg) roundBody)
 
 private theorem rounds_spec (k : ℕ) (hk : k ≤ n) {x : Data 28} (hx : Bases d x)
     (hkx : x.regs compIdxReg = k) (hc : x.regs finCnt = 0) (h : Ready d ∅ x.mem) :
     ∃ y, ExecWithin w rounds x y
-        ((9 * n + 13) * k + 27 * (∑ i, (d.row i).length) + 2) ∧
+        ((9 * n + 15) * k + 27 * (∑ i, (d.row i).length) + 3) ∧
       Ready d (submodularGreedy (rrCoverage d.sample) (List.finRange n) k) y.mem ∧
-      Stable d x.mem y.mem ∧ y.regs compB = d.e := by
+      Stable d x.mem y.mem ∧ y.regs compB = d.e ∧
+      (y.regs oldFinReg : ℝ) = rrCoverage d.sample
+        (submodularGreedy (rrCoverage d.sample) (List.finRange n) k) := by
   let S := submodularGreedy (rrCoverage d.sample) (List.finRange n)
   let I (j : ℕ) (a : Data 28) := j ≤ k ∧ a.regs finCnt = j ∧ a.regs compIdxReg = k ∧
-    Bases d a ∧ Ready d (S j) a.mem ∧ Stable d x.mem a.mem
-  let μ (j : ℕ) := (9 * n + 13) * (k - j) + credit d (S j)
-  have h0 : I 0 x := ⟨Nat.zero_le _, hc, hkx, hx, by simpa [S] using h, fun _ _ => rfl⟩
+    Bases d a ∧ Ready d (S j) a.mem ∧ Stable d x.mem a.mem ∧
+      (a.regs oldFinReg : ℝ) = rrCoverage d.sample (S j)
+  let μ (j : ℕ) := (9 * n + 15) * (k - j) + credit d (S j)
+  let z := x.set oldFinReg 0
+  have hz : ExecWithin (B := .standard) w (ram[ oldFinReg ← cZero ]) x z 1 := by
+    wram_exec * [z, hx.zero]
+  have h0 : I 0 z := by
+    refine ⟨Nat.zero_le _, by wram_simp [z, hc], by wram_simp [z, hkx],
+      hx.frame (fun r hr => by wram_simp [z]), by simpa [z, S] using h, fun _ _ => rfl, ?_⟩
+    simp [z, S, rrCoverage_eq_card_filter]
   have hstep : ∀ j a, I j a → (Cond.lt finCnt compIdxReg).Holds a →
       ∃ l y t, ExecWithin w roundBody a y t ∧ I l y ∧ t + 2 + μ l ≤ μ j := by
-    rintro j a ⟨hj, hc', hk', hb, hready, hf⟩ hgo
+    rintro j a ⟨hj, hc', hk', hb, hready, hf, hcount⟩ hgo
     rw [Cond.holds_lt, hc', hk'] at hgo
     have hcard : (S j).card < n := (card_submodularGreedy_le _ _ _).trans_lt (hgo.trans_le hk)
-    obtain ⟨b, t, hrun, htime, hr, hfr, hreg⟩ := choose_spec d hb (S j) hcard hready
+    obtain ⟨b, t, hrun, htime, hsum, hr, hfr, hreg⟩ :=
+      choose_spec d hb (S j) hcard hready hcount
     have hsucc : greedyStep d (S j) = S (j + 1) := by
       unfold S greedyStep
       rw [submodularGreedy_succ, List.eraseDups_eq_self.mpr (List.nodup_finRange n)]
-    rw [hsucc] at htime hr
+    rw [hsucc] at htime hr hsum
     let y := b.set finCnt (j + 1)
     have hinc : ExecWithin (B := .standard) w (ram[ finCnt ← finCnt + cOne ]) b y 1 := by
       have hsp := d.spaces
@@ -682,16 +727,19 @@ private theorem rounds_spec (k : ℕ) (hk : k ≤ n) {x : Data 28} (hx : Bases d
       ⟨hgo, by wram_simp [y], by wram_simp [y, hreg compIdxReg (by simp), hk'],
         hb.frame (fun r hr => by wram_simp [y, hreg r (.inl hr)]),
         by simpa only [y, Data.set_mem] using hr,
-        fun f h => by rw [show y.mem = b.mem by simp [y], hfr f h, hf f h]⟩, ?_⟩
+        fun f h => by rw [show y.mem = b.mem by simp [y], hfr f h, hf f h],
+        by wram_simp [y, hsum]⟩, ?_⟩
     unfold μ
     rw [show k - j = k - (j + 1) + 1 by omega, Nat.mul_add, Nat.mul_one]
     omega
-  obtain ⟨j, y, hy, ⟨hj, hc', hk', hbase, hr, hf⟩, hstop⟩ :=
+  obtain ⟨j, y, hy, ⟨hj, hc', hk', hbase, hr, hf, hsum⟩, hstop⟩ :=
     ExecWithin.loop_potential_state I μ hstep h0
   rw [Cond.holds_lt, hc', hk'] at hstop
   have he : j = k := by omega
-  rw [he] at hr
-  exact ⟨y, by simpa [μ, rounds, S, credit_empty] using hy, hr, hf, hbase.sc⟩
+  rw [he] at hr hsum
+  refine ⟨y, (hz.seq hy).mono ?_, hr, hf, hbase.sc, hsum⟩
+  simp [μ, S, credit_empty]
+  omega
 
 
 private def setup : Code .standard 28 := ram[
@@ -714,26 +762,25 @@ private theorem setup_spec (hhd : d.hd = d.e + n) (hlink : d.link = d.hd + n - d
     rfl, by wram_simp, by wram_simp⟩
 
 private theorem ready_of_building {a b : ℕ → ℕ} (hin : Inputs d a)
-    (hzero : ∀ i : Fin sampleCount, a (d.flag + d.p i.val) = 0)
-    (hb : Building d d.e (incident d univ) b) (hf : IndexFrame d a b) :
+    (hzero : ∀ i : Fin sampleCount, b (d.flag + d.p i.val) = 0)
+    (hb : Building d d.e (incident d univ) b) (hf : ∀ j, j < d.e ∨ d.flag + d.e ≤ j → b j = a j) :
     Ready d ∅ b := by
-  refine ⟨hf.inputs hin, fun u => (hb u).1, fun u => ?_, fun i => ?_⟩
+  refine ⟨hin.of_eqOn (fun j hj => hf j (.inl hj)), fun u => (hb u).1, fun u => ?_, fun i => ?_⟩
   · simpa [active] using (hb u).2
-  · have := d.bounds i
-    rw [hf _ (.inr (by omega)), hzero]
-    simp [active]
+  · simp [hzero, active]
 
 private theorem run_spec {x : Data 28} (hbase : Bases d x)
-    (hin : Inputs d x.mem) (hzero : ∀ i : Fin sampleCount, x.mem (d.flag + d.p i.val) = 0)
+    (hin : Inputs d x.mem)
     (hb : x.regs iReg = d.b) (hc : x.regs finCnt = 0)
     (k : ℕ) (hk : k ≤ n) (hkx : x.regs compIdxReg = k) :
     ∃ y, ExecWithin w (indexCode.seq rounds) x y
-        (7 * n + 42 * (d.e - d.b) + (9 * n + 13) * k + 7) ∧
+        (7 * n + 42 * (d.e - d.b) + (9 * n + 15) * k + 8) ∧
       (∀ u : Fin n, let S := submodularGreedy (rrCoverage d.sample) (List.finRange n) k
         y.mem (d.e + u.val) = if u ∈ S then 0 else rrResidualDegree d.sample S u + 1) ∧
       (∀ j, j < d.e ∨ d.flag + d.e ≤ j → y.mem j = x.mem j) ∧
-      y.regs compB = d.e := by
-  obtain ⟨a, ha, hi, hf⟩ := indexCode_spec d hbase hb hin
+      y.regs compB = d.e ∧ (y.regs oldFinReg : ℝ) = rrCoverage d.sample
+        (submodularGreedy (rrCoverage d.sample) (List.finRange n) k) := by
+  obtain ⟨a, ha, hi, hf, hzero⟩ := indexCode_spec d hbase hb hin
   have hba := hbase.frame (y := a) fun r hr => ha.regs_eq (by revert r hr; decide +kernel)
   obtain ⟨y, hy, hready, hfr, hsc⟩ := rounds_spec d k hk hba
     ((ha.regs_eq (by decide : indexCode.Preserves compIdxReg)).trans hkx)
@@ -751,26 +798,27 @@ end Seed
 open Seed
 
 /-- Greedy seed selection on a packed sample buffer. The score array follows the input.
-Register `compB` points to this array, whose zero entries are the selected vertices. -/
+Register `compB` points to this array, whose zero entries are the selected vertices.
+Register `oldFinReg` accumulates the winning residual degrees, counting hits without
+a second pass over the records. -/
 public def buildSeedSetCode : Code .standard 28 := setup.seq (indexCode.seq rounds)
 
 /-- Run `k` greedy rounds over the length-prefixed records at `[b,e)`. The score array
-and linked lists occupy the next `2*n + 3*(e-b)` words. Zeroing the final `e-b` words suffices.
-Only flags at record headers are read before being written. The code preserves the input
-and all memory outside its scratch area. Ties follow increasing vertex order. -/
+and linked lists occupy the next `2*n + 3*(e-b)` words. Indexing initializes each flag
+at its record header, so the workspace can be reused without clearing it. The code preserves
+all memory outside its scratch area. Ties follow increasing vertex order. -/
 public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n))}
     {x : Data 28} (hk : k ≤ n) (hbuf : Packed x.mem b e rows)
     (hfit : Fits w (e + 2 * n + 3 * (e - b) + 1))
-    (hzero : ∀ a, e + 2 * n + 2 * (e - b) ≤ a → a < e + 2 * n + 3 * (e - b) → x.mem a = 0)
     (hc0 : x.regs cZero = 0) (hc1 : x.regs cOne = 1) (hn : x.regs nVerts = n)
     (hb : x.regs offB = b) (he : x.regs curB = e) (hkx : x.regs compIdxReg = k) :
     let samples := fun i => (rows.get i).toFinset
     let S := submodularGreedy (rrCoverage samples) (List.finRange n) k
     ∃ y, ExecWithin w buildSeedSetCode x y
-        (7 * n + 42 * (e - b) + (9 * n + 13) * k + 16) ∧
+        (7 * n + 42 * (e - b) + (9 * n + 15) * k + 17) ∧
       (∀ u : Fin n, y.mem (e + u.val) = if u ∈ S then 0 else rrResidualDegree samples S u + 1) ∧
       (∀ j, j < e ∨ e + 2 * n + 3 * (e - b) ≤ j → y.mem j = x.mem j) ∧
-      y.regs compB = e := by
+      y.regs compB = e ∧ (y.regs oldFinReg : ℝ) = rrCoverage samples S := by
   obtain ⟨ht, p, hp, hstart, hstop, hrow⟩ := hbuf.layout
   let link := e + n + n - b
   let d : Layout n rows.length w :=
@@ -782,11 +830,7 @@ public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n
       fit := by wram_omega }
   obtain ⟨a, ha, hbase, hmem, hr, hc⟩ := setup_spec d rfl rfl rfl rfl hc0 hc1 hn hb he
   have hin : Inputs d a.mem := by rw [hmem]; exact fun i => (hrow i).2.2
-  have hz (i : Fin rows.length) : a.mem (d.flag + d.p i.val) = 0 := by
-    have h := d.bounds i
-    rw [hmem]
-    apply hzero <;> dsimp only [d, link] at h ⊢ <;> omega
-  obtain ⟨y, hy, hs, hf, hsc⟩ := run_spec d hbase hin hz hr hc k hk
+  obtain ⟨y, hy, hs, hf, hsc⟩ := run_spec d hbase hin hr hc k hk
     ((ha.regs_eq (by decide : setup.Preserves compIdxReg)).trans hkx)
   intro samples S
   refine ⟨y, (ha.seq hy).mono ?_, hs, fun j hj => ?_, hsc⟩
@@ -797,27 +841,30 @@ public theorem buildSeedSetCode_spec {n w b e k : ℕ} {rows : List (List (Fin n
     dsimp only [d, link]
     omega
 
+/-- The greedy pass leaves the sampler's control registers and the buffer bounds intact. -/
+public theorem buildSeedSetCode_preserves (r : Fin 28)
+    (h : r.val ≤ 8 ∨ 13 ≤ r.val ∧ r.val ≤ 16 ∨ r = compIdxReg) :
+    buildSeedSetCode.Preserves r := by
+  refine ⟨?_, ?_, ?_, ⟨⟨selectSeedCode_preserves r (by rcases h with h | h | rfl <;>
+    first | decide | omega), ?_⟩, ?_⟩⟩ <;> revert r h <;> decide +kernel
+
 -- The two copies of [2] make vertex 2 win first. Vertices 0 and 1 then tie.
--- Choosing 0 encounters [0, 1, 2] again. Vertex 1 keeps score 2 because only [1] remains.
+-- Choosing 0 encounters [0, 1, 2] again. Only [1] remains, so there are four hits.
+-- The scratch area starts with stale flags from an earlier pass.
 private example :
     let x : Data 28 :=
       ⟨fun r => if r = nVerts then 3 else if r = cOne then 1 else if r = curB then 12
         else if r = compIdxReg then 2 else 0,
-        fun i => [1, 0, 1, 1, 1, 2, 1, 2, 3, 0, 1, 2].getD i 0⟩
-    ∃ y, ExecWithin 6 buildSeedSetCode x y 621 ∧
-      y.mem 12 = 0 ∧ y.mem 13 = 2 ∧ y.mem 14 = 0 := by
+        fun i => [1, 0, 1, 1, 1, 2, 1, 2, 3, 0, 1, 2].getD i 1⟩
+    ∃ y, ExecWithin 6 buildSeedSetCode x y 626 ∧
+      y.mem 12 = 0 ∧ y.mem 13 = 2 ∧ y.mem 14 = 0 ∧ y.regs oldFinReg = 4 := by
   intro x
   let rows : List (List (Fin 3)) := [[0], [1], [2], [2], [0, 1, 2]]
   have hbuf : Packed x.mem 0 12 rows := by
     unfold rows
     repeat' first | apply Packed.cons | apply Packed.nil | rfl | decide
-  have hz (a : ℕ) (ha : 12 + 2 * 3 + 2 * (12 - 0) ≤ a)
-      (_ : a < 12 + 2 * 3 + 3 * (12 - 0)) : x.mem a = 0 := by
-    simp only [x, List.getD]
-    rw [List.getElem?_eq_none (by simp; omega)]
-    rfl
-  obtain ⟨y, hy, hs, -⟩ := buildSeedSetCode_spec (w := 6) (k := 2) (by decide)
-    hbuf (by decide) hz rfl rfl rfl rfl rfl rfl
+  obtain ⟨y, hy, hs, -, -, hits⟩ := buildSeedSetCode_spec (w := 6) (k := 2) (by decide)
+    hbuf (by decide) rfl rfl rfl rfl rfl rfl
   let samples := fun i => (rows.get i).toFinset
   have he : submodularGreedy (rrCoverage samples) (List.finRange 3) 2 = {0, 2} := by
     rw [show List.finRange 3 = [0, 1, 2] by decide]
@@ -831,7 +878,11 @@ private example :
   have h1 := hs 1
   have h2 := hs 2
   rw [he] at h0 h1 h2
-  exact ⟨h0.trans (by decide), h1.trans (by decide), h2.trans (by decide)⟩
+  refine ⟨h0.trans (by decide), h1.trans (by decide), h2.trans (by decide), ?_⟩
+  change (y.regs oldFinReg : ℝ) = rrCoverage samples
+    (submodularGreedy (rrCoverage samples) (List.finRange 3) 2) at hits
+  rw [he, rrCoverage_eq_card_filter] at hits
+  exact (Nat.cast_injective (R := ℝ) hits).trans (by decide)
 
 end Cslib.Algorithms.WordRAM
 
