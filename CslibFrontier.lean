@@ -8473,6 +8473,7 @@ public import CslibFrontier.Computability.PCP.Approximation.LabelCover.Smooth
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan
 public import CslibFrontier.Logics.Propositional.CSP.Boolean
 public import CslibFrontier.Probability.BernoulliComparison
+public import CslibFrontier.Crypto.Protocols.PAKE.CPace.Framing
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Flag
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.ReadHeader
@@ -15060,6 +15061,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EvenEdges
 public import CslibFrontier.Computability.Languages.LanguageHom
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPrime
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Group1
+public import CslibFrontier.Crypto.Protocols.PAKE.CPace.Spec
 public import CslibFrontier.Foundations.RepresentationTheory.FiniteGroupPeterWeyl
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Op
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage34
