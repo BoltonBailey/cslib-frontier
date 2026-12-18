@@ -14250,6 +14250,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.Probability.HashIsolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Connectivity
+public import CslibFrontier.Foundations.Analysis.Convex.BrunnMinkowski
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.RegisterReduce
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.TwoStage
 public import CslibFrontier.Probability.JohnsonLindenstrauss.Packing

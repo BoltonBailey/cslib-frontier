@@ -4826,6 +4826,16 @@ Hana Galperin and Avi Wigderson.
 *Information and Control* 56(3), 183–198, 1983 (bibliography key `GalperinWigderson1983`). https://doi.org/10.1016/S0019-9958(83)80004-7 . Bibliographic metadata only was checked; the full text was not inspected locally and no internal section or theorem numbers are attributed here.
 Cited as background on circuit-succinct representations in [SuccinctNFA/Basic.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Basic.lean) and [SuccinctNFA/Complexity.lean](../CslibFrontier/Computability/Automata/SuccinctNFA/Complexity.lean).
 
+<a id="gardner2002"></a>
+## gardner2002
+
+Richard J. Gardner.
+"The Brunn-Minkowski Inequality."
+*Bulletin (New Series) of the American Mathematical Society* 39(3), 355–405, 2002 (PII `S 0273-0979(02)00941-2`, electronically published April 8, 2002; bibliography key `Gardner2002`). https://doi.org/10.1090/S0273-0979-02-00941-2 . Published-version PDF (51 pp., pp. 355–405) retrieved from Western Washington University's open-access repository (landing page https://cedar.wwu.edu/math_facpubs/21 , direct PDF https://mabel.wwu.edu/do/29798/iiif/24751e30-215e-4cf6-9bbb-171e3b3e2df3/full/full/0/_gar606a.pdf , SHA-256 `b94be8bbb9d7ced0f13e84577d38a504e844340daaee3d5a40712b50108381fa`).
+Checked firsthand against the published PDF on 2026-12-18 UTC: Section 1, eq. (2) (p. 355, convex-body Brunn–Minkowski inequality); Section 4, Theorem 4.1, eqs. (10)–(12) (p. 362, general Brunn–Minkowski inequality for nonempty bounded Lebesgue-measurable `X, Y ⊆ ℝ^n` with measurable `(1 - λ) X + λ Y`, homogeneity form (11) for `s, t > 0` and coefficient-omitted additive form, normalization step with `λ = V_n(Y)^{1/n} / (V_n(X)^{1/n} + V_n(Y)^{1/n})`, and the remark removing boundedness); Section 7, Theorem 7.1, eqs. (20)–(22) (pp. 367–368, Prékopa–Leindler inequality and its deduction of the multiplicative inequality `V_n((1 - λ) X + λ Y) ≥ V_n(X)^{1 - λ} V_n(Y)^λ` via indicator functions, plus equivalence with (10) via (23)); and Section 10 (pp. 373–375, Sierpiński's example of a non-measurable Minkowski sum of measurable sets, the inner-measure version using `V_{*n}` on p. 374, and the essential-sum form (37) on p. 375).
+Cited by [BrunnMinkowski.lean](../CslibFrontier/Foundations/Analysis/Convex/BrunnMinkowski.lean) for `brunn_minkowski_mul` (eq. (22), extended to arbitrary additive Haar measures on finite-dimensional real normed spaces in `ℝ≥0∞`, dropping boundedness and nonemptiness and evaluating `a • S + b • T` via its outer measure through `toMeasurable` when not measurable), `brunn_minkowski` (additive form of Theorem 4.1 / eq. (11) with coefficients omitted, in `ℝ≥0∞` for nontrivial `E` and arbitrary additive Haar measures, evaluating `S + T` via outer measure when not measurable), `brunn_minkowski_compact`, and `brunn_minkowski_convex_comb_compact` (compact `.toReal` specializations of Theorem 4.1 in `Fin n → ℝ` for `1 ≤ n`, extending eq. (10) to all `t : ℝ` via `|c|` scaling and `r ≤ |r|`).
+Equality characterizations (pp. 363–364) and inner-measure/essential-sum variants (pp. 374–375) are not formalized.
+
 <a id="gargraztal2018"></a>
 ## gargraztal2018
 
