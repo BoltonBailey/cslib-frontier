@@ -14,8 +14,9 @@ import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 /-!
 # Classical UC as the empty setup
 
-Use the existing global execution with no setup requests. Only the adversary and environment
-need to inject their calls. A plain protocol already imports the empty interface.
+Use the existing global execution with no setup requests, and embed plain adversaries and
+environments into an arbitrary global-setup interface `B` without querying `B`. A plain protocol
+already imports the empty interface.
 -/
 
 public section
@@ -30,7 +31,7 @@ variable {n : ℕ} {In Out NQ NR AQ AR J Q α : Type} {I : J → Type} {B : Q �
   ProbOracleComp.query (spec := I ⊕ₒ B) (.inl j)
 
 /-- Re-exporting a setup is invisible to programs that never use the new port. -/
-private theorem share (P : Machine B I) (Z : ProbOracleComp I α) :
+theorem share (P : Machine B I) (Z : ProbOracleComp I α) :
     (shareRight P).link (ProbOracleComp.simulate (extra B) Z) = P.link Z := by
   refine Eq.trans ?_ (ProbOracleComp.simulate_query_self _)
   refine Machine.link_simulate_left (shareRight P) P id (extra B)
@@ -48,7 +49,7 @@ private theorem share (P : Machine B I) (Z : ProbOracleComp I α) :
   handle q s := ProbOracleComp.simulate (extra B) ((M.handle q).run s)
 
 /-- Lifting a local adversary past the party port commutes with adding an unused setup. -/
-private theorem lift (B : Q → Type) (A : Machine (netSpec NQ NR) (netSpec AQ AR))
+theorem lift (B : Q → Type) (A : Machine (netSpec NQ NR) (netSpec AQ AR))
     (Z : ProbOracleComp (execSpec n In Out AQ AR) α) :
     (gLiftAdversary (n := n) (In := In) (Out := Out) (extend B A)).link
       (ProbOracleComp.simulate (extra B) Z) =
@@ -78,21 +79,29 @@ private theorem lift (B : Q → Type) (A : Machine (netSpec NQ NR) (netSpec AQ A
 /-- No access for any caller. -/
 @[expose] def emptySetup : GlobalSetup OracleSpec.empty := fun _ => Machine.id OracleSpec.empty
 
-/-- The local adversary in the ambient execution. -/
-@[expose] def adversary (A : ExecAdversary n In Out NQ NR AQ AR) :
-    GlobalExecAdversary n In Out NQ NR AQ AR OracleSpec.empty :=
-  fun k C => extend OracleSpec.empty (A k C)
+/-- Embed a plain adversary into the `B`-global-setup model without querying `B`. -/
+@[expose] def adversary (B : Q → Type) (A : Adversary n AQ AR NQ NR) :
+    GlobalAdversary n AQ AR NQ NR B :=
+  fun k C => extend B (A k C)
 
-/-- The local environment in the ambient execution. -/
-@[expose] def environment (Z : Environment n In Out AQ AR) :
-    GlobalEnvironment n In Out AQ AR OracleSpec.empty :=
-  fun k z => ProbOracleComp.simulate (extra OracleSpec.empty) (Z k z)
+/-- Embed a plain environment into the `B`-global-setup model without querying `B`. -/
+@[expose] def environment (B : Q → Type) (Z : Environment n In Out AQ AR) :
+    GlobalEnvironment n In Out AQ AR B :=
+  fun k z => ProbOracleComp.simulate (extra B) (Z k z)
+
+/-- Embedding the plain dummy adversary into any global setup interface yields `gDummyAdversary`. -/
+@[simp] theorem adversary_dummyAdversary (B : Q → Type) :
+    adversary B (dummyAdversary n NQ NR) = gDummyAdversary n NQ NR B := by
+  funext κ C
+  dsimp only [adversary, extend, dummyAdversary, gDummyAdversary, Machine.id]
+  congr 1 with q s : 2
 
 /-- Equality of the probabilistic programs, before taking their output distributions. -/
 theorem globalExec_empty (π : Protocol n In Out NQ NR)
     (A : ExecAdversary n In Out NQ NR AQ AR) (C : Finset (Fin n))
     (Z : Environment n In Out AQ AR) (κ : ℕ) (z : List Bool) :
-    GlobalExec emptySetup π (adversary A) C (environment Z) κ z = exec π A C Z κ z := by
+    GlobalExec emptySetup π (adversary OracleSpec.empty A) C (environment OracleSpec.empty Z) κ z =
+      exec π A C Z κ z := by
   unfold GlobalExec emptySetup gExecMachine adversary environment exec execMachine Machine.run
   rw [Machine.link_comp, Machine.link_id, Machine.link_comp, lift, share, Machine.link_comp]
   rfl

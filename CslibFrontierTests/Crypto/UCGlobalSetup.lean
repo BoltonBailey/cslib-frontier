@@ -7,12 +7,13 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROExecution
 import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.AuthenticatedConcrete
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Forwarding
-import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Localize
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
@@ -44,6 +45,9 @@ Checked witnesses exercising `CslibFrontier.Crypto.Protocols.UC.GlobalSetup`:
   `coinReaderProto`, `xorWithCoin`, a stateful coin-probing `GlobalAdversary`, an auxiliary-input-
   reading `GlobalEnvironment`, `gAbsorbAdversary`, `gAbsorbHybrid`, `gDummyAdversary`, and
   `GlobalExec`, plus corruption-boundary evaluation checks.
+- Bidirectional (`.mpr` and `.mp`) empty-setup concrete/asymptotic equivalence witnesses
+  (`GlobalSetup.LocalSecurity`) and arbitrary-setup localization and strict-hierarchy witnesses
+  (`GlobalSetup.Localize`, including `coinSetup` and `gRO`).
 -/
 
 public section
@@ -362,7 +366,8 @@ example (k a p : ℕ) (z : List Bool) :
 example (A : ExecAdversary 1 Unit Bool Unit Unit Bool Bool) (C : Finset (Fin 1))
     (Z : Environment 1 Unit Bool Bool Bool) (k : ℕ) (z : List Bool) :
     gAdvantage Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
-      (Ambient.adversary A) (Ambient.adversary A) C (Ambient.environment Z) k z =
+      (Ambient.adversary OracleSpec.empty A) (Ambient.adversary OracleSpec.empty A) C
+      (Ambient.environment OracleSpec.empty Z) k z =
       advantage localCoinProto indepCoinFunc.toProtocol A A C Z k z := by
   rw [gAdvantage, Ambient.globalExec_empty, Ambient.globalExec_empty]
   rfl
@@ -383,6 +388,254 @@ example : ¬ GEmulatesWithin Ambient.emptySetup (netThreshProto 1) (netThreshPro
     (ε := fun _ _ _ => 0) 0 (by simp) (by simp) ((Ambient.gEmulatesWithin_empty_iff _ _ _ _).mp h)
 
 end SharedCounter
+
+section LocalizationAndEmptySetup
+
+private def constTrueProto : Protocol 1 Unit Bool Unit Unit := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle
+    | .inl _ => pure (some true)
+    | .inr _ => pure () }
+
+private def constFalseFunc : IdealFunctionality 1 Unit Bool Unit Unit where
+  State := Unit
+  init _ _ := pure ()
+  onInput _ _ := pure (some false)
+  onBackdoor _ := pure ()
+
+private def pollZeroEnv {AdvQ AdvR : Type} : Environment 1 Unit Bool AdvQ AdvR := fun _ _ => do
+  let out ← ProbOracleComp.query (spec := execSpec 1 Unit Bool AdvQ AdvR) (.inl (0, ()))
+  return decide (out = some true)
+
+private theorem pollZeroEnv_polyBounded {AdvQ AdvR : Type} :
+    (pollZeroEnv (AdvQ := AdvQ) (AdvR := AdvR)).PolyBounded 1 := fun _ _ => by
+  rw [Polynomial.eval_one]
+  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+
+private theorem advantage_constTrue_constFalse_eq_one {AdvQ AdvR : Type}
+    (A S : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR) (κ : ℕ) :
+    advantage constTrueProto constFalseFunc.toProtocol A S ∅ pollZeroEnv κ [] = 1 := by
+  have hT : (exec constTrueProto A ∅ pollZeroEnv κ []).eval = PMF.pure true := by
+    rw [exec, Machine.eval_run_eq_bind_closeEval]
+    have hstep : ∀ s, PMF.map Prod.fst
+        (Machine.closeEval ((execMachine constTrueProto A κ ∅).runFrom
+          (pollZeroEnv κ []) s)) = PMF.pure true := fun s => by
+      rw [pollZeroEnv, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query]
+      rcases s with ⟨sA, sP⟩
+      change PMF.map Prod.fst (Machine.closeEval (Prod.map (fun a => decide (a = some true)) id <$>
+        (Equiv.prodAssoc _ _ _ <$> (corruptRouter ∅ (constTrueProto κ ∅)).runFrom
+          ((StateT.lift (ProbOracleComp.query
+            (spec := protocolSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+            (.inl (0, ())))).run sA) sP))) = PMF.pure true
+      rw [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query]
+      simp only [corruptRouter, constTrueProto, Finset.notMem_empty, ↓reduceIte]
+      change PMF.map Prod.fst (Machine.closeEval (pure (true, (sA, sP)))) = PMF.pure true
+      rw [Machine.closeEval_pure, PMF.map, PMF.pure_bind]
+      rfl
+    simp only [hstep, PMF.bind_const]
+  have hF : (exec constFalseFunc.toProtocol S ∅ pollZeroEnv κ []).eval = PMF.pure false := by
+    rw [exec, Machine.eval_run_eq_bind_closeEval]
+    have hstep : ∀ s, PMF.map Prod.fst
+        (Machine.closeEval ((execMachine constFalseFunc.toProtocol S κ ∅).runFrom
+          (pollZeroEnv κ []) s)) = PMF.pure false := fun s => by
+      rw [pollZeroEnv, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query]
+      rcases s with ⟨sS, sP⟩
+      change PMF.map Prod.fst (Machine.closeEval (Prod.map (fun a => decide (a = some true)) id <$>
+        (Equiv.prodAssoc _ _ _ <$> (corruptRouter ∅ (constFalseFunc.toProtocol κ ∅)).runFrom
+          ((StateT.lift (ProbOracleComp.query
+            (spec := protocolSpec 1 Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))
+            (.inl (0, ())))).run sS) sP))) = PMF.pure false
+      rw [StateT.run_lift, bind_pure_comp, Machine.runFrom_map, Machine.runFrom_query]
+      simp only [corruptRouter, constFalseFunc, IdealFunctionality.toProtocol, Finset.notMem_empty,
+        ↓reduceIte, StateT.run_pure, ProbOracleComp.sample_pure]
+      change PMF.map Prod.fst (Machine.closeEval (pure (false, (sS, sP)))) = PMF.pure false
+      rw [Machine.closeEval_pure, PMF.map, PMF.pure_bind]
+      rfl
+    simp only [hstep, PMF.bind_const]
+  rw [advantage, hT, hF, Game.advantage_pure_true_left, Game.failProbability,
+    PMF.pure_apply_self, ENNReal.toNNReal_one]
+
+-- Empty-setup Layer 1 equivalences: positive (`.mpr`) witnesses on `localCoinProto`/`indepCoinFunc`
+-- and impossibility reflection (`.mp`) witnesses on `constTrueProto`/`constFalseFunc`.
+example :
+    GRealizesWithin Ambient.emptySetup localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) ∧
+      GRealizes Ambient.emptySetup localCoinProto indepCoinFunc ∧
+      GEmulates Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol ∧
+      GEmulatesDummy Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol ∧
+      GEmulatesDummyWithin Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
+        (Polynomial.X.comp (Polynomial.X + 1)) (fun _ _ => 0) := by
+  have hrealW : RealizesWithin localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) :=
+    localCoinProto_realizesWithin_indepCoinFunc
+  have hreal : Realizes localCoinProto indepCoinFunc := localCoinProto_realizes_indepCoinFunc
+  refine ⟨(Ambient.gRealizesWithin_empty_iff _ _ _ _).mpr hrealW,
+    (Ambient.gRealizes_empty_iff _ _).mpr hreal,
+    (Ambient.gEmulates_empty_iff _ _).mpr hreal,
+    (Ambient.gEmulatesDummy_empty_iff _ _).mpr ((emulates_iff_emulatesDummy _ _).mp hreal),
+    (Ambient.gEmulatesDummyWithin_empty_iff _ _ _ _).mpr hrealW.emulatesDummyWithin_comp⟩
+
+example (g pD : Polynomial ℕ) :
+    ¬ GRealizesWithin Ambient.emptySetup constTrueProto constFalseFunc g (fun _ _ _ => 0) ∧
+      ¬ GRealizes Ambient.emptySetup constTrueProto constFalseFunc ∧
+      ¬ GEmulates Ambient.emptySetup constTrueProto constFalseFunc.toProtocol ∧
+      ¬ GEmulatesDummy Ambient.emptySetup constTrueProto constFalseFunc.toProtocol ∧
+      ¬ GEmulatesDummyWithin Ambient.emptySetup constTrueProto constFalseFunc.toProtocol pD
+        (fun _ _ => 0) := by
+  have hnotReal : ¬ Realizes constTrueProto constFalseFunc := by
+    intro h
+    obtain ⟨S, _, _, hadv⟩ := h _ _ (dummyAdversary 1 _ _) 1 (dummyAdversary_polyBounded 1 _ _)
+    obtain ⟨ν, hν, hbound⟩ := hadv 1
+    obtain ⟨m, hm⟩ := (negligible_iff ν).mp hν 0 1 one_pos
+    have hlt := hm m le_rfl
+    simp only [pow_zero, one_mul] at hlt
+    have hle := hbound ∅ pollZeroEnv pollZeroEnv_polyBounded m []
+    rw [advantage_constTrue_constFalse_eq_one] at hle
+    exact not_lt_of_ge hle hlt
+  have hnotRealW : ¬ RealizesWithin constTrueProto constFalseFunc g (fun _ _ _ => 0) := by
+    intro h
+    obtain ⟨S, _, _, _, hadv⟩ := h _ _ (dummyAdversary 1 _ _) 1 (dummyAdversary_polyBounded 1 _ _)
+    have hle := hadv ∅ pollZeroEnv 1 pollZeroEnv_polyBounded 0 []
+    rw [advantage_constTrue_constFalse_eq_one] at hle
+    exact not_lt_of_ge hle one_pos
+  have hnotDummyW :
+      ¬ EmulatesDummyWithin constTrueProto constFalseFunc.toProtocol pD (fun _ _ => 0) := by
+    intro ⟨S, _, hadv⟩
+    have hle := hadv ∅ pollZeroEnv 1 pollZeroEnv_polyBounded 0 []
+    rw [advantage_constTrue_constFalse_eq_one] at hle
+    exact not_lt_of_ge hle one_pos
+  exact ⟨fun h => hnotRealW ((Ambient.gRealizesWithin_empty_iff _ _ _ _).mp h),
+    fun h => hnotReal ((Ambient.gRealizes_empty_iff _ _).mp h),
+    fun h => hnotReal ((Ambient.gEmulates_empty_iff _ _).mp h),
+    fun h => hnotReal ((emulates_iff_emulatesDummy _ _).mpr
+      ((Ambient.gEmulatesDummy_empty_iff _ _).mp h)),
+    fun h => hnotDummyW ((Ambient.gEmulatesDummyWithin_empty_iff _ _ _ _).mp h)⟩
+
+-- Non-empty setup embedding (`↔` call budgets and dummy-adversary preservation) and localization
+-- budget/execution/advantage/security bridges on `coinSetup`.
+example {AdvQ AdvR : Type}
+    (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR) (C : Finset (Fin 1))
+    (Z : Environment 1 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    Ambient.adversary (netSpec Unit Bool) (dummyAdversary 1 Unit Unit) =
+        gDummyAdversary 1 Unit Unit (netSpec Unit Bool) ∧
+      ((Ambient.adversary (netSpec Unit Bool) (dummyAdversary 1 Unit Unit)).PolyBounded 1 ↔
+        (dummyAdversary 1 Unit Unit).PolyBounded 1) ∧
+      ((Ambient.environment (netSpec Unit Bool)
+          (pollZeroEnv (AdvQ := AdvQ) (AdvR := AdvR))).PolyBounded 1 ↔
+        (pollZeroEnv (AdvQ := AdvQ) (AdvR := AdvR)).PolyBounded 1) ∧
+      (localizeSetup coinSetup coinReaderProto).PolyBounded (1 * (1 + 1) + 1) ∧
+      (localizeAdv coinSetup (gDummyAdversary 1 Unit Unit (netSpec Unit Bool))).PolyBounded
+        (1 * (1 + 1) + 1) ∧
+      GlobalExec coinSetup coinReaderProto (Ambient.adversary (netSpec Unit Bool) A) C
+          (Ambient.environment (netSpec Unit Bool) Z) κ z =
+        exec localCoinProto A C Z κ z ∧
+      (GlobalExec coinSetup (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
+          (Ambient.adversary (netSpec Unit Bool) A) C
+          (Ambient.environment (netSpec Unit Bool) Z) κ z).eval =
+        (exec indepCoinFunc.toProtocol
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z).eval ∧
+      (GlobalExec coinSetup indepCoinFunc.toGlobalProtocol (Ambient.adversary (netSpec Unit Bool) A)
+          C (Ambient.environment (netSpec Unit Bool) Z) κ z).eval =
+        (exec indepCoinFunc.toProtocol
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z).eval ∧
+      gAdvantage coinSetup coinReaderProto
+          (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
+          (Ambient.adversary (netSpec Unit Bool) A) (Ambient.adversary (netSpec Unit Bool) A) C
+          (Ambient.environment (netSpec Unit Bool) Z) κ z =
+        advantage localCoinProto indepCoinFunc.toProtocol A
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z := by
+  have hreader : coinReaderProto.PolyBounded 1 := fun _ _ => by
+    rw [Polynomial.eval_one]
+    refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
+    rcases q with ⟨_, _⟩ | _
+    · change OracleComp.IsQueryBounded
+        ((StateT.lift (some <$> ProbOracleComp.query (spec := netSpec Unit Bool) ())).run s) 1
+      rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    · exact OracleComp.IsCostBounded.pure _ 1
+  refine ⟨Ambient.adversary_dummyAdversary (netSpec Unit Bool),
+    Ambient.adversary_polyBounded (netSpec Unit Bool) _ 1,
+    Ambient.environment_polyBounded (netSpec Unit Bool) _ 1,
+    localizeSetup_polyBounded coinSetup_polyBounded hreader,
+    localizeAdv_polyBounded coinSetup_polyBounded (gDummyAdversary_polyBounded 1 _ _ _),
+    ?_,
+    eval_globalExec_toGlobalProtocol_extendEnv coinSetup indepCoinFunc.toProtocol _ C Z κ z,
+    eval_globalExec_ideal_extendEnv coinSetup indepCoinFunc _ C Z κ z,
+    ?_⟩
+  · rw [← localizeSetup_coinReaderProto_eq]
+    exact globalExec_extend coinSetup coinReaderProto A C Z κ z
+  · rw [← localizeSetup_coinReaderProto_eq]
+    exact gAdvantage_extend_toGlobalProtocol coinSetup coinReaderProto indepCoinFunc.toProtocol
+      A _ C Z κ z
+
+example :
+    EmulatesWithin (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol)
+        indepCoinFunc.toProtocol (Polynomial.X * (1 + 1) + 1) (fun _ _ _ => 0) ∧
+      Emulates (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol)
+        indepCoinFunc.toProtocol ∧
+      EmulatesDummyWithin (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol)
+        indepCoinFunc.toProtocol (1 * (1 + 1) + 1) (fun _ _ => 0) ∧
+      RealizesWithin (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol) indepCoinFunc
+        (Polynomial.X * (1 + 1) + 1) (fun _ _ _ => 0) ∧
+      Realizes (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol) indepCoinFunc ∧
+      ¬ GRealizes coinSetup coinReaderProto indepCoinFunc := by
+  have hgW : GEmulatesWithin coinSetup indepCoinFunc.toGlobalProtocol
+      (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
+      Polynomial.X (fun _ _ _ => 0) := by
+    rw [toGlobalProtocol_ideal]
+    exact GEmulatesWithin.refl coinSetup indepCoinFunc.toGlobalProtocol
+  have hg : GEmulates coinSetup indepCoinFunc.toGlobalProtocol
+      (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool)) := by
+    rw [toGlobalProtocol_ideal]
+    exact GEmulates.refl coinSetup indepCoinFunc.toGlobalProtocol
+  have hgD : GEmulatesDummyWithin coinSetup indepCoinFunc.toGlobalProtocol
+      (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
+      1 (fun _ _ => 0) := by
+    rw [toGlobalProtocol_ideal]
+    exact ⟨gDummyAdversary 1 _ _ _, gDummyAdversary_polyBounded 1 _ _ _,
+      fun _ _ _ _ _ _ => by simp⟩
+  exact ⟨hgW.localize_toGlobalProtocol coinSetup_polyBounded,
+    hg.localize_toGlobalProtocol coinSetup_polyBounded,
+    hgD.localize_toGlobalProtocol coinSetup_polyBounded,
+    GRealizesWithin.localize coinSetup_polyBounded
+      (GEmulatesWithin.refl coinSetup indepCoinFunc.toGlobalProtocol),
+    GRealizes.localize coinSetup_polyBounded
+      (GEmulates.refl coinSetup indepCoinFunc.toGlobalProtocol),
+    strict_hierarchy_coinSetup.2.2⟩
+
+private theorem gRO_polyBounded (outLen : ℕ → ℕ) : (gRO outLen).PolyBounded 1 := fun κ => by
+  rw [Polynomial.eval_one]
+  exact gRO_isBounded outLen κ
+
+private theorem localizeSetup_gROReaderProto_eq (outLen : ℕ → ℕ) :
+    localizeSetup (gRO outLen) gROReaderProto = localROProto outLen := by
+  funext κ C
+  refine congrArg (Machine.comp · (gRO outLen κ)) ?_
+  refine congrArg (Machine.mk Unit (pure ())) (funext fun q => funext fun s => ?_)
+  rcases q with ⟨_, _⟩ | _ <;> rfl
+
+-- Concrete strict-hierarchy witness on `gRO`: every `gRO outLen`-global realization localizes with
+-- overhead `g₀ * (1 + 1) + 1`, whereas `gROReaderProto` realizes `indepROFunc outLen` after
+-- localization yet fails `GRealizesWithin` with zero error whenever `1 ≤ outLen κ`.
+example (outLen : ℕ → ℕ) (κ : ℕ) (hlen : 1 ≤ outLen κ) (g : Polynomial ℕ) :
+    (∀ {m : ℕ} {X Y U V BQ BR : Type}
+      {π : GlobalProtocol m X Y U V (netSpec (List Bool) (List Bool))}
+      {F : IdealFunctionality m X Y BQ BR}
+      {g₀ : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0},
+      GRealizesWithin (gRO outLen) π F g₀ ε →
+        RealizesWithin (localizeSetup (gRO outLen) π) F (g₀ * (1 + 1) + 1) ε) ∧
+      RealizesWithin (localizeSetup (gRO outLen) gROReaderProto) (indepROFunc outLen)
+        Polynomial.X (fun _ _ _ => 0) ∧
+      ¬ GRealizesWithin (gRO outLen) gROReaderProto (indepROFunc outLen) g (fun _ _ _ => 0) := by
+  have hpos : (0 : ℝ≥0) < 1 - (2⁻¹ : ℝ≥0) ^ outLen κ := by
+    have hpow : (2⁻¹ : ℝ≥0) ^ outLen κ < 1 :=
+      pow_lt_one₀ (by positivity) (by norm_num) (by omega)
+    exact tsub_pos_of_lt hpow
+  refine ⟨fun h => h.localize (gRO_polyBounded outLen), ?_,
+    not_gRealizesWithin_gROReader_indepRO outLen g (fun _ _ _ => 0) κ hpos⟩
+  rw [localizeSetup_gROReaderProto_eq]
+  exact localROProto_realizesWithin_indepROFunc outLen
+
+end LocalizationAndEmptySetup
 
 section Positions
 
