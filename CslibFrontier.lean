@@ -10364,6 +10364,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.WeightedSubd
 public import CslibFrontier.Foundations.Data.Code.Krawtchouk
 public import CslibFrontier.Tactic.CircuitBound.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.TargetCap
+public import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.CountedController
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
 public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
@@ -14113,6 +14114,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Foundations.Probability.EfronStein
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.ZeroSumPads
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
+public import CslibFrontier.Languages.Electrical.NetlistScattering
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing
 public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
