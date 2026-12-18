@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.LinkSemantics
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
@@ -28,6 +30,8 @@ lent wires, reads up to the caller's reply bound and preserves the private state
 
 `QHybridProtocol.IsQPT.hybridWrap` needs a polynomial-time lending count for the new network
 port. It preserves the private register layout and the original state encoding.
+`QMachine.IsReplyBounded.hybridWrap` preserves a polynomial bound on reply lengths.
+The latter needs a bound on the original replies alone.
 -/
 
 public noncomputable section
@@ -48,7 +52,7 @@ as its import interface. -/
   QMachine.IsQPTFamily (LE := fun κ => Sum.elim (LP κ) (LN κ)) ρ (WordInterface.net subParty)
     (WordInterface.protocol party net) lendS (lendSum lendP lendN)
 
-namespace Hybrid
+section
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type} {O : ℕ → Type}
     {LS : ℕ → Fin n × SubIn → Type} {LP : ℕ → Fin n × In → Type} {LN : ℕ → NetQ → Type}
@@ -60,6 +64,8 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type} {O : ℕ → Typ
     {cardP : ℕ → Fin n × In → ℕ} {lendP : ∀ κ x, LP κ x ≃ Fin (cardP κ x)}
     {cardN : ℕ → NetQ → ℕ} {lendN : ∀ κ q, LN κ q ≃ Fin (cardN κ q)}
     {cardNQ : ℕ → NQ → ℕ}
+
+namespace Hybrid
 
 private theorem lower_liftSub {V α : Type} (subParty : WordPort (Fin n × SubIn) (Option SubOut))
     (nq : WordPort NQ NR) (lendS : ∀ κ x, LS κ x ≃ Fin (cardS κ x))
@@ -174,9 +180,7 @@ private theorem forward_eq (p : PPTParam n) (w s : List Bool) (hb : w.headD fals
 private abbrev Call (n : ℕ) := Input n (Unit ⊕ Unit)
 private abbrev enc (n : ℕ) := inputEnc n (Unit ⊕ Unit)
 
-variable (hcard : ComputableInPolyTime
-    (fun x : PPTParam n × List Bool => cardNQ x.1.secParam (nq.queryDecoder.decode x.2))
-    (encProd (encPPTParam n) encBits) encUnary)
+variable (hcard : HasLendCard n (.const (WordInterface.net nq)) cardNQ)
 
 private theorem original_ppt (ch : Unit ⊕ Unit)
     {word : Call n → List Bool} (hw : ComputableInPolyTime word (enc n) encBits) :
@@ -195,13 +199,11 @@ include hcard in
 private theorem forward_ppt :
     IsOraclePPTOn (enc n) (encProd encBits encBits)
       (fun x => forwarded cert nq (cardNQ := cardNQ) x.1 x.2.1.2.tail x.2.2) := by
-  have hregular : HasLendCard n (.const (WordInterface.net nq)) cardNQ :=
-    hcard.comp (g := fun x : PPTParam n × (Unit × List Bool) => (x.1, x.2.2)) (by realize_ppt)
   have htail : ComputableInPolyTime
       (fun x : Call n => (x.1, (x.2.1.1, x.2.1.2.tail), x.2.2)) (enc n) (enc n) := by
     unfold enc inputEnc encHandlerCall
     realize_ppt
-  have hreq := (passWord_ppt (Unit ⊕ Unit) (.const _) hregular ()).comp htail
+  have hreq := (passWord_ppt (Unit ⊕ Unit) (.const _) hcard ()).comp htail
   have hquery := IsOraclePPTOn.query_take
     (Sum.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit)) hreq cap_ppt
   have hpost : ComputableInPolyTime
@@ -244,29 +246,48 @@ include hcard cert in
 private theorem width :
     HasLendCard n (.const (WordInterface.protocol party (net.sum nq)))
       (fun κ => Sum.elim (cardP κ) (Sum.elim (cardN κ) (cardNQ κ))) := by
-  let X := PPTParam n × (Unit × List Bool)
-  let e := encProd (encPPTParam n) (encProd (encFinite Unit) encBits)
-  have hL := cert.lendCard
-  have hp : HasLendCard n (.const (WordInterface.net party)) cardP :=
-    hL.comp (g := fun x : X => (x.1, (Sum.inl () : Unit ⊕ Unit), x.2.2)) (by realize_ppt)
-  have hn : HasLendCard n (.const (WordInterface.net (net.sum nq)))
-      (fun κ => Sum.elim (cardN κ) (cardNQ κ)) := by
-    have h : ComputableInPolyTime
-        (fun x : X => if x.2.2.headD false then
-            cardNQ x.1.secParam (nq.queryDecoder.decode x.2.2.tail)
-          else cardN x.1.secParam (net.queryDecoder.decode x.2.2.tail))
-        e encUnary := by
-      refine ComputableInPolyTime.ite (by unfold e; realize_ppt)
-        (hcard.comp (g := fun x : X => (x.1, x.2.2.tail)) (by unfold e; realize_ppt))
-        (hL.comp (g := fun x : X => (x.1, (Sum.inr () : Unit ⊕ Unit), x.2.2.tail))
-          (by unfold e; realize_ppt))
-    unfold HasLendCard
-    convert! h using 1
-    apply funext
-    rintro ⟨p, ⟨⟩, _ | ⟨_ | _, w⟩⟩ <;> rfl
-  exact hp.sum hn
+  have hL : HasLendCard n
+      ((DepWordInterface.const (WordInterface.net party)).sum (.const (WordInterface.net net)))
+      (fun κ => Sum.elim (cardP κ) (cardN κ)) := cert.lendCard
+  exact hL.of_sum_left.sum (hL.of_sum_right.netSum hcard)
 
 end Hybrid
+
+open Hybrid in
+/-- The wrapped protocol's replies have polynomial length whenever the original replies do.
+Original network replies gain one tag bit. Forwarded replies are normalized after truncation
+to the caller's reply bound and then tagged. -/
+theorem QMachine.IsReplyBounded.hybridWrap (nq : WordPort NQ NR)
+    (lendNQ : ∀ k q, LNQ k q ≃ Fin (cardNQ k q))
+    (h : QMachine.IsReplyBounded ρ (WordInterface.net subParty)
+      (WordInterface.protocol party net) lendS) :
+    QMachine.IsReplyBounded (LI := fun k => Sum.elim (LS k) (LNQ k))
+      (LE := fun k => Sum.elim (LP k) (Sum.elim (LN k) (LNQ k)))
+      (fun k C => (ρ k C).hybridWrap (LNQ := LNQ k) (NQ := NQ) (NR := NR))
+      (WordInterface.protocol subParty nq) (WordInterface.protocol party (net.sum nq))
+      (lendSum lendS lendNQ) := by
+  obtain ⟨g, hg, hb⟩ := h
+  obtain ⟨f, hf, hu⟩ :=
+    (UniformNormalization.const (WordInterface.net nq)).exists_reply_take_bound n
+  refine ⟨fun p => g p + f p + 1, (hg.add hf).add (.const _), ?_⟩
+  intro p q pos s x hx
+  change (ρ p.secParam p.corrupted).State at s
+  rcases q with t | y | j
+  · erw [lower_liftSub subParty nq lendS lendNQ] at hx
+    exact (hb p (.inl t) pos s _ (ProbOracleComp.support_simulate_subset _ _ hx)).trans
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  · erw [hybridWrap_handle_inr_inl_run, qLowerWith_map,
+      lower_liftSub subParty nq lendS lendNQ, OracleComp.mem_supportWith_map_iff] at hx
+    obtain ⟨v, hv, rfl⟩ := hx
+    exact Nat.succ_le_succ ((hb p (.inr y) pos s v
+      (ProbOracleComp.support_simulate_subset _ _ hv)).trans (Nat.le_add_right _ _))
+  · erw [StateT.run_lift, bind_pure_comp, qLowerWith_map, qLowerWith_map,
+      qLowerWith_query_inr] at hx
+    simp only [OracleComp.mem_supportWith_map_iff] at hx
+    obtain ⟨_, ⟨_, ⟨_, ⟨w, _, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hx
+    exact Nat.succ_le_succ ((hu p j w).trans (Nat.le_add_left _ _))
+
+end
 
 open Hybrid
 
@@ -293,12 +314,14 @@ theorem QHybridProtocol.IsQPT.hybridWrap
       (WordInterface.protocol subParty nq) (WordInterface.protocol party (WordPort.sum net nq))
       (lendSum lendS lendNQ) (lendSum lendP (lendSum lendN lendNQ)) := by
   obtain ⟨cert⟩ := h
+  have hnew : HasLendCard n (.const (WordInterface.net nq)) cardNQ :=
+    hcardNQ.comp (g := fun x : PPTParam n × (Unit × List Bool) => (x.1, x.2.2)) (by realize_ppt)
   refine ⟨{ codec := cert.codec
             own := cert.own
             init := cert.init
-            handle := handle_ppt cert nq lendNQ hcardNQ
+            handle := handle_ppt cert nq lendNQ hnew
             normalize := cert.normalize
-            lendCard := width cert nq hcardNQ
+            lendCard := width cert nq hnew
             growth := fun p w => cert.growth p w + cert.growth p w.tail
             growth_poly := by growth_poly [cert.growth_poly, List.length_tail]
             preserve := ?_

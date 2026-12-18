@@ -28,7 +28,8 @@ number of lent wires in unary (`HasLendCard`).
 * `DepLift.cap_ppt` reads the unary reply bound of a handler call.
 * `DepLift.passWord_ppt` computes the forwarded word inside a tagged handler call.
 * `HasLendCard.sum` combines the lending counts for two interfaces.
-* `HasLendCard.of_sum_left` recovers the left port’s count from a sum certificate.
+* `HasLendCard.of_sum_left` and `HasLendCard.of_sum_right` recover either channel's count.
+* `HasLendCard.netSum` dispatches on the first bit of a single network channel.
 * `DepQPTCertificate.liftRight` extends a machine's strict QPT certificate with a uniformly
   normalizable pass-through port whose lending count is computable in polynomial time.
 -/
@@ -69,16 +70,44 @@ theorem HasLendCard.of_sum_left
   h.comp (g := fun x : PPTParam n × (iL.Channel × List Bool) =>
     (x.1, Sum.inl x.2.1, x.2.2)) (by realize_ppt)
 
-namespace DepLift
+/-- Restrict a sum interface's lending count to its right port. -/
+theorem HasLendCard.of_sum_right
+    (h : HasLendCard n (iL.sum iE) (fun κ => Sum.elim (cardL κ) (cardE κ))) :
+    HasLendCard n iE cardE :=
+  h.comp (g := fun x : PPTParam n × (iE.Channel × List Bool) =>
+    (x.1, Sum.inr x.2.1, x.2.2)) (by realize_ppt)
 
-variable (cert : DepQPTCertificate M iR iE lendR lendE)
-variable (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
+/-- Compute the lending count for two ports sharing one network channel.
+A leading bit selects the port. The empty word selects the left port with empty payload. -/
+theorem HasLendCard.netSum {α β γ δ : Type} {a : WordPort α β} {b : WordPort γ δ}
+    {ca : ℕ → α → ℕ} {cb : ℕ → γ → ℕ}
+    (ha : HasLendCard n (.const (WordInterface.net a)) ca)
+    (hb : HasLendCard n (.const (WordInterface.net b)) cb) :
+    HasLendCard n (.const (WordInterface.net (a.sum b)))
+      (fun k => Sum.elim (ca k) (cb k)) := by
+  let X := PPTParam n × (Unit × List Bool)
+  let enc := encProd (encPPTParam n) (encProd (encFinite Unit) encBits)
+  have prep : ComputableInPolyTime (fun x : X => (x.1, (), x.2.2.tail)) enc enc := by
+    unfold enc
+    realize_ppt
+  have branch : ComputableInPolyTime (fun x : X => x.2.2.headD false) enc encBool := by
+    unfold enc
+    realize_ppt
+  unfold HasLendCard
+  convert! ComputableInPolyTime.ite branch (hb.comp prep) (ha.comp prep) using 1
+  funext ⟨p, ⟨⟩, w⟩
+  rcases w with _ | ⟨_ | _, w⟩ <;> rfl
+
+namespace DepLift
 
 /-- Extract the unary reply bound from a handler call on any finite channel alphabet. -/
 theorem cap_ppt {Ch : Type} [Finite Ch] :
     ComputableInPolyTime (fun x : Input n Ch => x.1.replyBound) (inputEnc n Ch) encUnary := by
   unfold inputEnc encHandlerCall
   realize_ppt
+
+variable (cert : DepQPTCertificate M iR iE lendR lendE)
+variable (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
 
 /-- Construct the forwarded request and its ordered wire list in polynomial time.
 The enclosing handler may use any finite channel alphabet. -/
@@ -181,7 +210,7 @@ pass-through construction at every security parameter. -/
     · erw [QMachine.liftRight_handle_inr]
       refine queriesSatisfy_simulate_forward (handler := liftImports (LL κ) (L κ))
         (cert.elementary κ C e s) (fun _ => rfl) ?_
-      intro g e
+      intro _ _
       rw [liftImports]
       exact ProbOracleComp.QueriesSatisfy.query trivial
 
