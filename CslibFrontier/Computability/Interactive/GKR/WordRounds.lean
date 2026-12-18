@@ -178,6 +178,19 @@ theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List
       rfl
     rw [hzero, Nat.zero_mod]
 
+/-- Untruncated `decodeResidues` recovers exact canonical residues `< p` of length `D + 1`. -/
+theorem decodeResidues_encodeResidues_eq {p : ℕ} (D : ℕ) {cs : List ℕ}
+    (hlen : cs.length = D + 1) (hlt : ∀ c ∈ cs, c < p) :
+    decodeResidues p D (encodeResidues p cs) = cs := by
+  have hp : 0 < p := lt_of_le_of_lt (Nat.zero_le _) (hlt cs[0] (List.getElem_mem (by omega)))
+  have htake : (encodeResidues p cs).length ≤ polyLimit p D := by
+    rw [length_encodeResidues fun a ha => (hlt a ha).trans_le (le_max_left p 1), polyLimit, hlen]
+  have hdec := decodeResidues_encodeResidues hp D hlt hlen.le
+  rw [List.take_of_length_le htake] at hdec
+  rw [hdec]
+  refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
+
 /-- Decoding the truncated `encodeResidues p cs` preserves the polynomial over `ZMod p`. -/
 theorem ofNatCoeffList_decodeResidues_take_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ)
     {cs : List ℕ} (hcs_lt : ∀ c ∈ cs, c < p) (hcs_len : cs.length ≤ D + 1) :
@@ -572,6 +585,17 @@ theorem vecOfList_drop_natAdd {p k : ℕ} (xs : List ℕ) :
   simp [vecOfList, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt j.isLt,
     List.getElem?_drop, Nat.add_comm]
 
+/-- Splitting `vecOfList p (k + l) (xs ++ ys)` at `k` gives `Fin.append` of the two halves. -/
+theorem vecOfList_append {p k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys : List ℕ) :
+    vecOfList p (k + l) (xs ++ ys) = Fin.append (vecOfList p k xs) (vecOfList p l ys) := by
+  funext j
+  refine Fin.addCases (fun j => ?_) (fun j => ?_) j
+  · simp only [vecOfList, Fin.append_left, Fin.val_castAdd, List.getD_eq_getElem?_getD,
+      List.getElem?_append_left (show (j : ℕ) < xs.length by omega)]
+  · simp only [vecOfList, Fin.append_right, Fin.val_natAdd, List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (show xs.length ≤ k + (j : ℕ) by omega), hxs,
+      Nat.add_sub_cancel_left]
+
 private theorem sumcheck_round_outputOn {p n j : ℕ} [Fact p.Prime]
     (P : MvPolynomial (Fin n) (ZMod p)) (x : Sumcheck.Claim (ZMod p) j) (g : Polynomial (ZMod p))
     (z : ZMod p) :
@@ -732,7 +756,8 @@ theorem runWith_sumcheckStage_eq {p coinWidth n : ℕ} [Fact p.Prime] {Θ : Type
     ← runWith_sumcheck_iterate (P θ) sc₀ h0 k respond s, PMF.map_comp]
   congr 1
 
-private theorem coinBits_spec (p M : ℕ) : M * p ^ 2 ≤ 2 ^ coinBits p M := by
+/-- `coinBits p M` bits suffice so `M * p ^ 2 ≤ 2 ^ coinBits p M`. -/
+theorem coinBits_spec (p M : ℕ) : M * p ^ 2 ≤ 2 ^ coinBits p M := by
   have hp : p < 2 ^ (Nat.log 2 p + 1) := Nat.lt_pow_succ_log_self (by decide) p
   have hM : M + 1 < 2 ^ (Nat.log 2 (M + 1) + 1) := Nat.lt_pow_succ_log_self (by decide) (M + 1)
   have hp2 : p ^ 2 ≤ 2 ^ (2 * (Nat.log 2 p + 1)) := by

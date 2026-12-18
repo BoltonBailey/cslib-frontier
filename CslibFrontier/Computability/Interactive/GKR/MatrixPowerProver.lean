@@ -56,6 +56,9 @@ computation (#892); the bounded-space theorem itself is not claimed here.
 ## Main results
 
 * `Cslib.Interactive.GKR.MatrixPower.length_honestReply_le`: unconditional reply-length bound.
+* `Cslib.Interactive.GKR.MatrixPower.honestReply_sumcheck_spec`,
+  `Cslib.Interactive.GKR.MatrixPower.honestReply_line_spec`: exact polynomial specifications of
+  `honestReply` on active sumcheck and line-step requests.
 * `Cslib.Interactive.GKR.MatrixPower.acceptProb_wordVerifier_honestReply`: perfect completeness.
 * `Cslib.Interactive.GKR.MatrixPower.support_run_wordVerifier_honestProver_bounds`: transcript and
   message-length bounds on every interaction.
@@ -455,34 +458,80 @@ private theorem honestReply_active (F : Family I) (a : Instance I) {h : History}
   simp only [honestReply, honestReplyWithSize, hdiv, hmod, hpar, hnotle, zero_ne_one,
     decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
 
+/-- On an active sumcheck request (level `ℓ < F.steps a.index`, round `k < F.dim a.index`),
+`honestReply` encodes `3` canonical residues representing the honest sumcheck round polynomial. -/
+theorem honestReply_sumcheck_spec (F : Family I) (a : Instance I) {h : History} {ℓ k : ℕ}
+    (hℓ : ℓ < F.steps a.index) (hk : k < F.dim a.index)
+    (hlen : h.length = 2 * ((F.dim a.index + 1) * ℓ + k)) :
+    haveI : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+    ∃ cs : List ℕ, cs.length = 3 ∧ (∀ c ∈ cs, c < modulus F a.index) ∧
+      honestReply F a h [] = encodeResidues (modulus F a.index) cs ∧
+      Polynomial.ofNatCoeffList (modulus F a.index) cs =
+        Sumcheck.roundPoly
+          (summandAt (((F.matrix a.index).map (Nat.cast : ℕ → ZMod (modulus F a.index))) ^
+              2 ^ (F.steps a.index - 1 - ℓ))
+            (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+              (levelPoint (modulus F a.index) (F.dim a.index)
+                ((a.row ++ a.col).map Bool.toNat) (historyChallenges h) ℓ)))
+          (vecOfList (modulus F a.index) k
+            ((historyChallenges h).drop ((F.dim a.index + 1) * ℓ))) := by
+  have hp : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+  have hmax : max (modulus F a.index) 1 = modulus F a.index := max_eq_left hp.out.one_le
+  have hrep := honestReply_active F a hℓ hk.le hlen
+  simp only [hk, ↓reduceIte] at hrep
+  refine ⟨_, length_sumcheckProdCoeffs ..,
+    fun c hc => by simpa only [hmax] using mem_sumcheckProdCoeffs_lt _ _ _ _ _ _ _ hc, hrep, ?_⟩
+  have hzs : ((historyChallenges h).drop ((F.dim a.index + 1) * ℓ)).length = k := by
+    rw [List.length_drop, length_historyChallenges, hlen]
+    omega
+  rw [ofNatCoeffList_sumcheckProdCoeffs hk _ _ _ hzs, multilinearExtension_rowTableMod,
+    multilinearExtension_colTableMod, matOfList_matPowTwoPowMod, matOfList_baseMatrixMod,
+    vecOfList_take_castAdd, vecOfList_drop_natAdd]
+  rfl
+
+/-- On an active line-step request (level `ℓ < F.steps a.index`, after all `F.dim a.index` sumcheck
+rounds), `honestReply` encodes `2 * F.dim a.index + 1` canonical residues representing the honest
+line-restriction polynomial. -/
+theorem honestReply_line_spec (F : Family I) (a : Instance I) {h : History} {ℓ : ℕ}
+    (hℓ : ℓ < F.steps a.index)
+    (hlen : h.length = 2 * ((F.dim a.index + 1) * ℓ + F.dim a.index)) :
+    haveI : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+    let pt := levelPoint (modulus F a.index) (F.dim a.index)
+      ((a.row ++ a.col).map Bool.toNat) (historyChallenges h) ℓ
+    let zs := (historyChallenges h).drop ((F.dim a.index + 1) * ℓ)
+    ∃ cs : List ℕ, cs.length = F.dim a.index + F.dim a.index + 1 ∧
+      (∀ c ∈ cs, c < modulus F a.index) ∧
+      honestReply F a h [] = encodeResidues (modulus F a.index) cs ∧
+      Polynomial.ofNatCoeffList (modulus F a.index) cs =
+        restrictLine
+          (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+            (pt.take (F.dim a.index) ++ zs))
+          (vecOfList (modulus F a.index) (F.dim a.index + F.dim a.index)
+            (zs ++ (pt.drop (F.dim a.index)).take (F.dim a.index)))
+          (table (((F.matrix a.index).map (Nat.cast : ℕ → ZMod (modulus F a.index))) ^
+            2 ^ (F.steps a.index - 1 - ℓ))) := by
+  have hp : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
+  have hmax : max (modulus F a.index) 1 = modulus F a.index := max_eq_left hp.out.one_le
+  have hrep := honestReply_active F a hℓ le_rfl hlen
+  simp only [lt_self_iff_false, ↓reduceIte] at hrep
+  refine ⟨_, length_linePolyCoeffs ..,
+    fun c hc => by
+      simpa only [hmax] using mem_linePolyCoeffs_lt (modulus F a.index) _ _ _ _ hc,
+    hrep, ?_⟩
+  rw [← Nat.pow_add, ofNatCoeffList_linePolyCoeffs, ← table_matOfList,
+    matOfList_matPowTwoPowMod, matOfList_baseMatrixMod]
+
 /-- **Perfect completeness of the computable honest prover**: on every true entry claim,
 `honestProver F a` is accepted by `wordVerifier F a` with probability `1`. -/
 theorem acceptProb_wordVerifier_honestReply (F : Family I) (a : Instance I) (ha : a.Holds F) :
-    acceptProb (wordVerifier F a) (honestProver F a) = 1 := by
-  have hp : Fact (modulus F a.index).Prime := ⟨(modulus_spec F a.index).1⟩
-  have hmax : max (modulus F a.index) 1 = modulus F a.index := max_eq_left hp.out.one_le
-  refine acceptProb_wordVerifier_of_honestHistory F a ha (honestReply F a) ?_ ?_
-  · intro h ℓ k hℓ hk hlen _
-    have hrep := honestReply_active F a hℓ hk.le hlen
-    simp only [hk, ↓reduceIte] at hrep
-    refine ⟨_, (length_sumcheckProdCoeffs ..).le,
-      fun c hc => by simpa only [hmax] using mem_sumcheckProdCoeffs_lt _ _ _ _ _ _ _ hc, hrep, ?_⟩
-    have hzs : ((historyChallenges h).drop ((F.dim a.index + 1) * ℓ)).length = k := by
-      rw [List.length_drop, length_historyChallenges, hlen]
-      omega
-    rw [ofNatCoeffList_sumcheckProdCoeffs hk _ _ _ hzs, multilinearExtension_rowTableMod,
-      multilinearExtension_colTableMod, matOfList_matPowTwoPowMod, matOfList_baseMatrixMod,
-      vecOfList_take_castAdd, vecOfList_drop_natAdd]
-    rfl
-  · intro h ℓ hℓ hlen _
-    have hrep := honestReply_active F a hℓ le_rfl hlen
-    simp only [lt_self_iff_false, ↓reduceIte] at hrep
-    refine ⟨_, (length_linePolyCoeffs ..).le,
-      fun c hc => by
-        simpa only [hmax] using mem_linePolyCoeffs_lt (modulus F a.index) _ _ _ _ hc,
-      hrep, ?_⟩
-    rw [← Nat.pow_add, ofNatCoeffList_linePolyCoeffs, ← table_matOfList,
-      matOfList_matPowTwoPowMod, matOfList_baseMatrixMod]
+    acceptProb (wordVerifier F a) (honestProver F a) = 1 :=
+  acceptProb_wordVerifier_of_honestHistory F a ha (honestReply F a)
+    (fun _ _ _ hℓ hk hlen _ =>
+      let ⟨cs, hl, hlt, hr, hp⟩ := honestReply_sumcheck_spec F a hℓ hk hlen
+      ⟨cs, hl.le, hlt, hr, hp⟩)
+    (fun _ _ hℓ hlen _ =>
+      let ⟨cs, hl, hlt, hr, hp⟩ := honestReply_line_spec F a hℓ hlen
+      ⟨cs, hl.le, hlt, hr, hp⟩)
 
 /-- Every execution of `wordVerifier F a` against `honestProver F a` exchanges at most
 `2 * F.steps a.index * (F.dim a.index + 1)` messages, with every verifier message bounded by

@@ -72,6 +72,7 @@ interactive prover of `MatrixPower.protocol`.
 ## Main results
 
 * `Cslib.Interactive.GKR.MatrixPower.acceptProb_wordVerifier_le`,
+  `Cslib.Interactive.GKR.MatrixPower.Instance.pow_entry_eq_zero_of_not_holds`,
   `Cslib.Interactive.GKR.MatrixPower.acceptProb_wordVerifier_le_quarter`: soundness.
 * `Cslib.Interactive.GKR.MatrixPower.exists_acceptProb_wordVerifier_eq_one`,
   `Cslib.Interactive.GKR.MatrixPower.acceptProb_wordVerifier_of_honestHistory`: perfect
@@ -263,17 +264,6 @@ private noncomputable def protocolSamplers (p cw : ℕ) [Fact p.Prime] (m : ℕ)
 /-- The claim carried by a verifier state that has passed all checks. -/
 private def PointState.toClaim? (p m : ℕ) (st : PointState) : Option (LevelClaim (ZMod p) m) :=
   if st.ok then some (.ofPoint (vecOfList p (m + m) st.point) (st.value : ZMod p)) else none
-
-omit [Fact p.Prime] in
-private theorem vecOfList_append {k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys : List ℕ) :
-    vecOfList p (k + l) (xs ++ ys) = Fin.append (vecOfList p k xs) (vecOfList p l ys) := by
-  funext j
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) j
-  · simp only [vecOfList, Fin.append_left, Fin.val_castAdd, List.getD_eq_getElem?_getD,
-      List.getElem?_append_left (show (j : ℕ) < xs.length by omega)]
-  · simp only [vecOfList, Fin.append_right, Fin.val_natAdd, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (show xs.length ≤ k + (j : ℕ) by omega), hxs,
-      Nat.add_sub_cancel_left]
 
 private theorem runWith_lineExec_eq {m : ℕ} (N : Matrix (Fin m → Bool) (Fin m → Bool) (ZMod p))
     (cw : ℕ) (st : PointState) (hpt : st.point.length = m + m) (sc : WordState)
@@ -528,11 +518,12 @@ end Simulation
 /-! ### Soundness and completeness -/
 
 /-- The base matrix of the family index `ι` over `ZMod p`. -/
-private abbrev baseMod (F : Family I) (ι : I) (p : ℕ) :
+abbrev baseMod (F : Family I) (ι : I) (p : ℕ) :
     Matrix (Fin (F.dim ι) → Bool) (Fin (F.dim ι) → Bool) (ZMod p) :=
   (F.matrix ι).map (Nat.cast : ℕ → ZMod p)
 
-private theorem baseMod_pow_apply (F : Family I) (ι : I) (p k : ℕ)
+/-- Casting entries of `(F.matrix ι) ^ k` to `ZMod p` agrees with `baseMod F ι p ^ k`. -/
+theorem baseMod_pow_apply (F : Family I) (ι : I) (p k : ℕ)
     (u v : Fin (F.dim ι) → Bool) :
     (baseMod F ι p ^ k) u v = ((F.matrix ι ^ k) u v : ZMod p) := by
   have h : baseMod F ι p = (Nat.castRingHom (ZMod p)).mapMatrix (F.matrix ι) := rfl
@@ -548,7 +539,8 @@ theorem vecOfList_map_toNat {k : ℕ} (p : ℕ) {u : List Bool} (hu : u.length =
     Option.getD_some]
   cases u[(j : ℕ)] <;> simp [bitVal]
 
-private theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.length = k)
+/-- Decoding `(a.row ++ a.col).map Bool.toNat` gives the `bitPoint` of the appended endpoints. -/
+theorem vecOfList_startState (p : ℕ) (a : Instance I) {k : ℕ} (hrow : a.row.length = k)
     (hcol : a.col.length = k) :
     vecOfList p (k + k) ((a.row ++ a.col).map Bool.toNat) =
       bitPoint (R := ZMod p) (Fin.append (ofList k a.row) (ofList k a.col)) := by
@@ -679,6 +671,22 @@ private theorem sum_pow_apply_le_one {n : Type} [Fintype n] [DecidableEq n] {M :
         _ ≤ ∑ c, (M ^ k) a c * 1 := Finset.sum_le_sum fun c _ => Nat.mul_le_mul_left _ (hM c)
         _ ≤ 1 := by simpa only [mul_one] using sum_pow_apply_le_one hM k a
 
+/-- When every row of `F.matrix a.index` sums to at most `1`, a false claim `¬ a.Holds F` with
+valid `dim`-length endpoints has matrix power entry `0` at `(a.row, a.col)`. -/
+theorem Instance.pow_entry_eq_zero_of_not_holds {F : Family I} {a : Instance I}
+    (hrow : ∀ u, ∑ v, F.matrix a.index u v ≤ 1) (ha : ¬ a.Holds F)
+    (h1 : a.row.length = F.dim a.index) (h2 : a.col.length = F.dim a.index) :
+    (F.matrix a.index ^ 2 ^ F.steps a.index)
+      (ofList (F.dim a.index) a.row) (ofList (F.dim a.index) a.col) = 0 := by
+  have hle : (F.matrix a.index ^ 2 ^ F.steps a.index)
+      (ofList (F.dim a.index) a.row) (ofList (F.dim a.index) a.col) ≤ 1 :=
+    (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ _)).trans
+      (sum_pow_apply_le_one hrow _ _)
+  have hne : (F.matrix a.index ^ 2 ^ F.steps a.index)
+      (ofList (F.dim a.index) a.row) (ofList (F.dim a.index) a.col) ≠ 1 :=
+    fun h => ha ⟨h1, h2, h⟩
+  omega
+
 /-- **Soundness `1 / 4`** for families whose matrices have row sums at most `1` (for instance,
 deterministic transition matrices): every stateful word prover is accepted on a false entry claim
 with probability at most `1 / 4`. -/
@@ -689,13 +697,7 @@ theorem acceptProb_wordVerifier_le_quarter (F : Family I) (a : Instance I)
   obtain ⟨hprime, hgt⟩ := modulus_spec F a.index
   have : Fact (1 < modulus F a.index) := ⟨hprime.one_lt⟩
   refine (acceptProb_wordVerifier_le F a (fun h1 h2 => ?_) P).trans ?_
-  · have hle : (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) ≤ 1 :=
-      (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ _)).trans
-        (sum_pow_apply_le_one hrow _ _)
-    have hne : (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) ≠ 1 :=
-      fun h => ha ⟨h1, h2, h⟩
-    rw [show (F.matrix a.index ^ 2 ^ F.steps a.index) (ofList _ a.row) (ofList _ a.col) = 0 by
-      omega, Nat.cast_zero]
+  · rw [Instance.pow_entry_eq_zero_of_not_holds hrow ha h1 h2, Nat.cast_zero]
     exact zero_ne_one
   · refine ENNReal.div_le_of_le_mul ?_
     calc ((4 * F.dim a.index * F.steps a.index + 1 : ℕ) : ℝ≥0∞)
@@ -917,7 +919,7 @@ decoded as binary naturals. -/
 
 /-- Appending one request-and-challenge pair appends the decoded challenge to
 `historyChallenges` whenever the prior history has even length. -/
-private theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
+theorem historyChallenges_append_pair (h : History) (hh : Even h.length)
     (q₁ q₂ w₁ w₂ : List Bool) :
     historyChallenges (h ++ [(q₁, w₁), (q₂, w₂)]) =
       historyChallenges h ++ [Decoder.nat.decode q₂] := by
@@ -966,7 +968,7 @@ point `pt`. -/
   | ℓ + 1 => nextPoint p m (levelPoint p m pt cs ℓ) ((cs.drop ((m + 1) * ℓ)).take (m + 1))
 
 /-- Appending later challenges does not change `levelPoint` at earlier levels. -/
-private theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
+theorem levelPoint_append (p m : ℕ) (pt cs e : List ℕ) :
     ∀ ℓ, (m + 1) * ℓ ≤ cs.length → levelPoint p m pt (cs ++ e) ℓ = levelPoint p m pt cs ℓ
   | 0, _ => rfl
   | ℓ + 1, h => by
