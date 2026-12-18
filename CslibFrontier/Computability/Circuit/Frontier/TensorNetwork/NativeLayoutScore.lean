@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayoutScore
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
+public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -76,7 +76,7 @@ private theorem group_exec {w p : ℕ} (x : Data 10) (acc : Fin 10)
     simp [Data.set, Function.update_of_ne, jp, ja, jt, jc]
 
 private theorem row_score {mem : ℕ → ℕ} {p : ℕ} {width : Supply → ℕ}
-    (row : ∀ j : Fin 8, mem (p + j.val) = width (NativeAdmission.supplyOrder j)) (f : Bool) :
+    (row : ∀ j : Fin 8, mem (p + j.val) = width (supplyOrder j)) (f : Bool) :
     score mem (p + if f then 4 else 0) = layoutScore f width := by
   cases f <;> unfold score layoutScore
   · congr 1 <;> first | exact row 0 | exact row 1 | exact row 2 | exact row 3
@@ -110,7 +110,7 @@ def pair : Code .exact 10 := .seq clearScores (.seq (group left) (group right))
 
 /-- A single read-only pass returns the two retained scores, including for an all-zero row. -/
 theorem pair_exec {w p : ℕ} (width : Supply → ℕ) (x : Data 10) (atPtr : x.regs 0 = p)
-    (row : ∀ j : Fin 8, x.mem (p + j.val) = width (NativeAdmission.supplyOrder j))
+    (row : ∀ j : Fin 8, x.mem (p + j.val) = width (supplyOrder j))
     (space : Fits w (p + 8)) (big : Fits w 20) (fit : ∀ b, Fits w (layoutScore b width)) :
     ∃ y, ExecWithin w pair x y 51 ∧ y.mem = x.mem ∧
       y.regs 4 = layoutScore false width ∧ y.regs 5 = layoutScore true width := by
@@ -133,7 +133,7 @@ The word bound covers both totals, including every partial multiply and add. -/
 theorem exec {w n base W : ℕ} (width : Fin n → Supply → ℕ) (x : Data 10)
     (start : x.regs 0 = base) (size : x.regs 1 = n)
     (rows : ∀ (i : Fin n) (j : Fin 8), x.mem (base + 8 * i.val + j.val) =
-      width i (NativeAdmission.supplyOrder j))
+      width i (supplyOrder j))
     (bounded : ∀ i e, width i e ≤ W) (space : Fits w (base + 8 * n))
     (big : Fits w 20) (budget : Fits w (n * (41 * W ^ 2))) :
     ∃ y, ExecWithin w code x y (51 * n + 9) ∧ y.mem = x.mem ∧

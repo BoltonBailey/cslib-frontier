@@ -12,9 +12,11 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Ring.Defs
+public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.DeriveFintype
+import Mathlib.Tactic.FinCases
 
 /-!
 # Two absorptions of the six-party supply motif
@@ -34,8 +36,9 @@ choice of layout are separate from this identity.
 
 * `site` assigns each `Party` to a `Site` in one of two layouts. The endpoints
   `supplySrc` and `supplyTgt` determine the `Incident` wires and their `SourceFields`.
-* `firstGroup` partitions the `Supply` wires. The map `readFields` recovers local
-  inputs from `Shared` strings and the `Private` strings at the party's site.
+* `firstGroup` partitions the `Supply` wires, and `supplyOrder` lists them in a row of eight
+  columns with each group consecutive. The map `readFields` recovers local inputs from
+  `Shared` strings and the `Private` strings at the party's site.
 * `contract` sums over all assignments. The regrouped sum `absorb` first evaluates
   each site's private sum.
 
@@ -87,6 +90,28 @@ def supplyTgt : Supply → Party
 def firstGroup : Supply → Bool
   | .ac | .am | .cm | .dn => true
   | .bc | .bn | .cn | .dm => false
+
+/-- The row-major supply column order, with each of the two absorption groups consecutive. -/
+def supplyOrder : Fin 8 ≃ Supply where
+  toFun := ![.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm]
+  invFun
+    | .ac => 0
+    | .am => 1
+    | .cm => 2
+    | .dn => 3
+    | .bc => 4
+    | .bn => 5
+    | .cn => 6
+    | .dm => 7
+  left_inv x := by fin_cases x <;> rfl
+  right_inv x := by cases x <;> rfl
+
+/-- A sum over the supply wires, expanded in the column order `supplyOrder`. -/
+theorem sum_supply {M : Type*} [AddCommMonoid M] (f : Supply → M) :
+    (∑ e : Supply, f e) =
+      f .ac + (f .am + (f .cm + (f .dn + (f .bc + (f .bn + (f .cn + f .dm)))))) := by
+  rw [show (Finset.univ : Finset Supply) = {.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm} by decide]
+  simp [Finset.sum_insert]
 
 /-- Under layout `true`, the three fibers are `ACM`, `B`, and `DN`. Under layout `false`,
 they are `BCN`, `A`, and `DM`. -/

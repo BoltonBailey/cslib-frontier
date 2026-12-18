@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectorHeaderCheck
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SelectorAdmission
-import Mathlib.Tactic.FinCases
 
 /-!
 # A private native admission check for a six-party local map
@@ -22,7 +21,6 @@ selector scratch remains available for reading the actual source slices.
 ## Main definitions
 
 * `Layout` locates the input headers, width table and selector buffer.
-* `supplyOrder` identifies the eight columns in each table row.
 * `code` combines the three tests and stores the result in `verdict`.
 
 ## Main results
@@ -36,21 +34,6 @@ public section
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeAdmission
 
 open Cslib.WordRAM
-
-/-- The row-major supply column order, with each of the two absorption groups consecutive. -/
-@[expose] def supplyOrder : Fin 8 ≃ Supply where
-  toFun := ![.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm]
-  invFun
-    | .ac => 0
-    | .am => 1
-    | .cm => 2
-    | .dn => 3
-    | .bc => 4
-    | .bn => 5
-    | .cn => 6
-    | .dm => 7
-  left_inv x := by fin_cases x <;> rfl
-  right_inv x := by cases x <;> rfl
 
 /-- Physical input and selector addresses for the incident supply fields. -/
 abbrev Layout (v : Party) := SelectorAdmission.Layout (Incident v)

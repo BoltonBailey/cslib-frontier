@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartySelectors
+public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
 
@@ -72,19 +73,19 @@ private def digit {n w : ℕ} (fits : n ≤ w) (word : BitString n) : Fin (2 ^ w
 and the actual padded exterior field are read. -/
 def digits (S : Shape width target) (e : EntryIndex width target) : Fin 9 → Fin (2 ^ S.bits) :=
   fun j => Fin.addCases (m := 8) (n := 1) (motive := fun _ => Fin (2 ^ S.bits))
-    (fun i => if h : supplySrc (NativeAdmission.supplyOrder i) = e.party ∨
-        supplyTgt (NativeAdmission.supplyOrder i) = e.party then
-      digit (S.source_fits e.selector (NativeAdmission.supplyOrder i)) (e.source ⟨_, h⟩)
+    (fun i => if h : supplySrc (supplyOrder i) = e.party ∨
+        supplyTgt (supplyOrder i) = e.party then
+      digit (S.source_fits e.selector (supplyOrder i)) (e.source ⟨_, h⟩)
     else ⟨0, Nat.pow_pos (by decide)⟩)
     (fun _ => digit (S.target_fits e.party) e.output) j
 
 /-- An incident coordinate occupies the slot of its actual supply edge. -/
 theorem sourceDigit (S : Shape width target) (entry : EntryIndex width target)
     (e : Incident entry.party) :
-    (digits S entry (Fin.castAdd 1 (NativeAdmission.supplyOrder.symm e.val))).val =
+    (digits S entry (Fin.castAdd 1 (supplyOrder.symm e.val))).val =
       (BitString.equivFin (width entry.selector e.val) (entry.source e)).val := by
-  let other := NativeAdmission.supplyOrder (NativeAdmission.supplyOrder.symm e.val)
-  have heq : other = e.val := NativeAdmission.supplyOrder.apply_symm_apply e.val
+  let other := supplyOrder (supplyOrder.symm e.val)
+  have heq : other = e.val := supplyOrder.apply_symm_apply e.val
   have matched : supplySrc other = entry.party ∨ supplyTgt other = entry.party :=
     heq.symm ▸ e.property
   have transport (f : Supply) (hf : f = e.val)
@@ -94,7 +95,7 @@ theorem sourceDigit (S : Shape width target) (entry : EntryIndex width target)
     subst f
     rfl
   dsimp only [other] at matched
-  rw [show digits S entry (Fin.castAdd 1 (NativeAdmission.supplyOrder.symm e.val)) =
+  rw [show digits S entry (Fin.castAdd 1 (supplyOrder.symm e.val)) =
     digit (S.source_fits entry.selector other) (entry.source ⟨other, matched⟩) by
       simp only [digits, Fin.addCases_left, dite_eq_left matched]
       rfl]
@@ -102,8 +103,8 @@ theorem sourceDigit (S : Shape width target) (entry : EntryIndex width target)
 
 /-- A supply coordinate outside this party's incident fields is stored as zero. -/
 theorem unusedDigit (S : Shape width target) (entry : EntryIndex width target)
-    (j : Fin 8) (h : ¬(supplySrc (NativeAdmission.supplyOrder j) = entry.party ∨
-      supplyTgt (NativeAdmission.supplyOrder j) = entry.party)) :
+    (j : Fin 8) (h : ¬(supplySrc (supplyOrder j) = entry.party ∨
+      supplyTgt (supplyOrder j) = entry.party)) :
     (digits S entry (Fin.castAdd 1 j)).val = 0 := by
   simp only [digits, Fin.addCases_left, dite_eq_right h]
 
@@ -136,7 +137,7 @@ theorem key_injective (S : Shape width target) : (key S).Injective := by
   have hx : x = x' := by
     funext e
     have hVal :=
-      congrArg Fin.val (congrFun hd (Fin.castAdd 1 (NativeAdmission.supplyOrder.symm e.val)))
+      congrArg Fin.val (congrFun hd (Fin.castAdd 1 (supplyOrder.symm e.val)))
     rw [sourceDigit, sourceDigit] at hVal
     exact (BitString.equivFin _).injective (Fin.ext hVal)
   have hy : y = y' := by

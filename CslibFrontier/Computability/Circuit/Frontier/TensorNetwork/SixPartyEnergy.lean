@@ -45,15 +45,6 @@ def supplyMass : Supply → ℚ
   | .cm | .cn => 40 / 93
   | .dn | .dm => 16 / 31
 
-private theorem supply_univ : (Finset.univ : Finset Supply) =
-    {.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm} := by decide
-
-private theorem sum_supply {M : Type*} [AddCommMonoid M] (f : Supply → M) :
-    (∑ e : Supply, f e) =
-      f .ac + (f .am + (f .cm + (f .dn + (f .bc + (f .bn + (f .cn + f .dm)))))) := by
-  rw [supply_univ]
-  simp [Finset.sum_insert]
-
 /-- Each supply edge has positive mass. -/
 theorem supplyMass_pos (e : Supply) : 0 < supplyMass e := by
   cases e <;> norm_num [supplyMass]

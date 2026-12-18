@@ -41,9 +41,8 @@ theorem retainedCost_scale {J : Type*} [Fintype J] (first : Bool) (w : J → Sup
   rw [Nat.cast_sum, Finset.mul_sum]
   apply Finset.sum_congr rfl
   intro i _
-  rw [show (Finset.univ : Finset Supply) = {.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm} by decide]
-  cases first <;> norm_num [Finset.sum_insert, layoutScore, groupScore, firstGroup, supplyMass] <;>
-    ring
+  rw [sum_supply]
+  cases first <;> norm_num [layoutScore, groupScore, firstGroup, supplyMass] <;> ring
 
 /-- Integer comparison chooses the exact weighted layout with its prescribed tie break. -/
 theorem cheaperLayout_eq_score {J : Type*} [Fintype J] (w : J → Supply → ℕ) :
