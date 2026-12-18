@@ -15254,6 +15254,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prod
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Crossing
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedRing
 public import CslibFrontier.Algorithms.Lean.Submodular.ContinuousGreedy
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshTableAdmission
 public import CslibFrontier.Computability.Machines.Memory.URM
 public import CslibFrontier.Computability.PolyTime.JetArray.Basic
 public import CslibFrontier.Foundations.Data.Nat.Choose.Sum
