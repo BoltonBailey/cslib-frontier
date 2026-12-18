@@ -3783,6 +3783,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.Combinators
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Specialization
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivityFeketeAndLoewnerWhitney
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryLaneLevel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.AuxiliaryTape
 public import CslibFrontier.Crypto.Computational.HigherResiduosity.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Sum
