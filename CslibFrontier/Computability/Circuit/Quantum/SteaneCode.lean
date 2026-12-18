@@ -322,14 +322,12 @@ theorem hamming7Dec_of_dist_le_one {b : Bool} {u y : BitString 7} (hu : u ∈ ha
   cases b
   · rw [hamming7Dec, decide_eq_false_iff_not]
     rintro ⟨u', hu', hd'⟩
-    have hne : u ≠ u' := fun h => Finset.disjoint_left.mp hamming7Code_disjoint hu (h ▸ hu')
-    have hdist : 3 ≤ hammingDist u u' := by
-      exact_mod_cast Cslib.Code.le_minDist_iff.1
-        (Cslib.Code.three_le_minDist_hammingParityCheckCode 7)
-        u (mem_hamming7Code_iff.mp hu).1 u' (mem_hamming7Code_iff.mp hu').1 hne
-    have htri : hammingDist u u' ≤ 2 :=
-      (hammingDist_triangle u y u').trans (by rw [hammingDist_comm u y]; omega)
-    omega
+    have h : u' = u := Cslib.Code.eq_of_hammingDist_le_of_two_mul_lt_minDist (e := 1) (w := y)
+      ((by norm_num : (2 : ℕ∞) * 1 < 3).trans_le
+        (Cslib.Code.three_le_minDist_hammingParityCheckCode 7))
+      (mem_hamming7Code_iff.mp hu').1 (mem_hamming7Code_iff.mp hu).1
+      (by rwa [hammingDist_comm]) (by rwa [hammingDist_comm])
+    exact Finset.disjoint_left.mp hamming7Code_disjoint hu (h ▸ hu')
   · exact decide_eq_true ⟨u, hu, hd⟩
 
 /-! ### Section 3: Concatenated Steane code `[[7^k, 1, 3^k]]`, decoder, and good fault sets -/

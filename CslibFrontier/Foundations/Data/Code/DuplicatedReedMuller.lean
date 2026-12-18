@@ -450,15 +450,10 @@ private theorem hammingDist_drmEncode_add (μ : ℕ) (m : RMMessage) (error : DR
 recovers a message after adding any error word whose weight `e` satisfies `2 * e < 64 * μ`. -/
 theorem drmDecode_add_eq_of_two_mul_weight_lt {μ : ℕ} (m : RMMessage) (error : DRMWord μ)
     (herror : 2 * weight error < 64 * μ) :
-    drmDecode (drmEncode μ m + error) = m := by
-  set w := drmEncode μ m + error
-  by_contra hne
-  have hlower := sixtyFour_mul_le_hammingDist_drmEncode μ hne
-  have hnearest := drmDecode_isNearestDecoder μ w m
-  have herr : hammingDist (drmEncode μ m) w = weight error := hammingDist_drmEncode_add μ m error
-  have htriangle := hammingDist_triangle (drmEncode μ (drmDecode w)) w (drmEncode μ m)
-  rw [hammingDist_comm w] at htriangle
-  omega
+    drmDecode (drmEncode μ m + error) = m :=
+  (drmDecode_isNearestDecoder μ).eq_of_hammingDist_le
+    (fun _ ha => herror.trans_le (sixtyFour_mul_le_hammingDist_drmEncode μ ha.symm))
+    (hammingDist_drmEncode_add μ m error).le
 
 /-- For every positive multiplicity, decoding is a left inverse to duplicated encoding. -/
 theorem drmDecode_leftInverse {μ : ℕ} (hμ : 0 < μ) :

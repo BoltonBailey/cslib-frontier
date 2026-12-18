@@ -237,12 +237,13 @@ theorem exists_correlatedAgreement_of_three_mul_lt_minDist {F ι : Type*} [Field
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, B] at hi ⊢
       by_contra! h0
       exact hi (by rw [← sub_eq_zero, hdiff z i, h0.1, h0.2, mul_zero, add_zero])
-    have htri := hammingDist_triangle cz (u₀ + z • u₁) (v₀ + z • v₁)
-    rw [hammingDist_comm cz (u₀ + z • u₁)] at htri
     have hceq : cz = v₀ + z • v₁ := by
       by_contra hne
-      exact hmin.not_ge ((minDist_le_hammingDist hcz (C.add_mem hv₀ (C.smul_mem z hv₁)) hne).trans
-        (by exact_mod_cast (by omega : hammingDist cz (v₀ + z • v₁) ≤ 3 * e)))
+      have hsep := (natCast_lt_minDist_iff (r := 3 * e)).1 (mod_cast hmin) cz hcz _
+        (C.add_mem hv₀ (C.smul_mem z hv₁)) hne
+      exact (ForMathlib.lt_hammingDist_of_add_lt (s := e) (t := 2 * e) (by omega)
+        ((hammingDist_comm _ _).trans_le hdz)).not_ge
+        ((hammingDist_comm _ _).trans_le (hle_B.trans hB_le))
     rwa [← hceq]
   have hzero_ge (z : F) (hz : z ∈ S) :
       B.card - e ≤ (B.filter fun i => η₀ i + z * η₁ i = 0).card := by

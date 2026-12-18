@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Defs
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Superquadratic sensitivity separation: hamming base
@@ -89,18 +90,6 @@ private theorem ballPredicate_zero_flip [Fintype C] [DecidableEq I] (centers : C
   rw [hammingDist_flip_eq_add_one x (centers c) i heq] at hc
   omega
 
-/-- If distinct centers are at Hamming distance greater than `2 * (R + 1)`, then any two
-centers within distance `R + 1` of the same input coincide. -/
-private theorem near_center_unique (centers : C → I → Bool) (R : ℕ)
-    (hsep : ∀ a b, a ≠ b → 2 * (R + 1) < hammingDist (centers a) (centers b))
-    (x : I → Bool) {a b : C} (ha : hammingDist x (centers a) ≤ R + 1)
-    (hb : hammingDist x (centers b) ≤ R + 1) : a = b := by
-  by_contra h
-  have hs := hsep a b h
-  have ht := hammingDist_triangle (centers a) x (centers b)
-  rw [hammingDist_comm (centers a) x] at ht
-  omega
-
 /-- If distinct centers are at Hamming distance greater than `2 * (R + 1)`, then the
 radius-`R` ball predicate has sensitivity at most `R + 1` at every rejected input. -/
 theorem ballPredicate_sensitivityAt_zero_le [Fintype C]
@@ -122,7 +111,10 @@ theorem ballPredicate_sensitivityAt_zero_le [Fintype C]
       have hj' : ballPredicate centers R (BitString.flipOn {j} x) = true := by
         simpa [A, hx] using hj
       obtain ⟨c', hc', hjc⟩ := ballPredicate_zero_flip centers R x j hx hj'
-      have heq : c' = c := near_center_unique centers R hsep x (by omega) (by omega)
+      have heq : c' = c := by
+        by_contra hne
+        exact (ForMathlib.lt_hammingDist_of_add_lt (two_mul (R + 1) ▸ hsep c' c hne)
+          ((hammingDist_comm _ _).trans_le hc'.le)).not_ge ((hammingDist_comm _ _).trans_le hc.le)
       simpa [heq] using hjc
     exact (Finset.card_le_card hsub).trans_eq hc
   · rw [Finset.not_nonempty_iff_eq_empty.mp hA]

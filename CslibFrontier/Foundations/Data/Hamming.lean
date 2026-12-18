@@ -25,7 +25,9 @@ The coordinates where two functions agree and those where they differ make up al
 minus the density of the coordinates of agreement (`hammingDist_eq_card_mul_one_sub_dens`). The
 relative Hamming distance is the probability that the two functions differ at a uniformly random
 coordinate (`hammingDist_div_eq_expect`). A distance of at most `r + s` splits into one of at
-most `r` followed by one of at most `s` (`exists_hammingDist_le_and_hammingDist_le`).
+most `r` followed by one of at most `s` (`exists_hammingDist_le_and_hammingDist_le`). Conversely, a
+function within `s` of one of two functions more than `s + t` apart is more than `t` away from the
+other (`Cslib.ForMathlib.lt_hammingDist_of_add_lt`).
 
 Two functions are at Hamming distance one when they differ at exactly one coordinate
 (`hammingDist_eq_one_iff`); changing one coordinate of a function to a new value moves it to
@@ -117,6 +119,13 @@ theorem exists_hammingDist_le_and_hammingDist_le {x y : ∀ i, β i} {r s : ℕ}
     have hD : #D ≤ r + s := h
     rw [hammingDist, hfilter, card_sdiff_of_subset hAD, hA]
     omega
+
+/-- If two words are more than `s + t` apart, a word within distance `s` of the first is more than
+`t` away from the second. -/
+theorem Cslib.ForMathlib.lt_hammingDist_of_add_lt {x y w : ∀ i, β i} {s t : ℕ}
+    (h : s + t < hammingDist x y) (hxw : hammingDist x w ≤ s) : t < hammingDist y w := by
+  have := hammingDist_triangle_right x y w
+  omega
 
 /-! ### Hamming distance one -/
 

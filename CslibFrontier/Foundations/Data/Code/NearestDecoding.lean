@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Data.Fintype.Lattice
 
 /-!
@@ -31,6 +32,8 @@ from `CslibFrontier.Probability.BitString.BinarySymmetricChannel`.
 * `Cslib.BitString.exists_isNearestDecoder`: finite nonempty message sets admit a decoder.
 * `Cslib.BitString.IsNearestDecoder.leftInverse`: injective codewords decode correctly.
 * `Cslib.BitString.IsNearestDecoder.mem_nearestMessages`: the chosen message is a minimizer.
+* `Cslib.BitString.IsNearestDecoder.eq_of_hammingDist_le`: a nearest-codeword decoder corrects
+  up to `t` errors when the sent codeword is more than `2 t` from every other codeword.
 -/
 
 public section
@@ -54,6 +57,17 @@ theorem exists_isNearestDecoder [Finite M] [Nonempty M] (E : M → ι → Bool) 
 theorem IsNearestDecoder.leftInverse {E : M → ι → Bool} {D : (ι → Bool) → M}
     (hD : IsNearestDecoder E D) (hE : Function.Injective E) : Function.LeftInverse D E :=
   fun m => hE (hammingDist_eq_zero.mp (Nat.le_zero.mp ((hD (E m) m).trans_eq (hammingDist_self _))))
+
+/-- **Unique decoding by a nearest-codeword decoder.** If the codeword of `m` is more than `2 t`
+away from the codeword of every other message, a nearest-codeword decoder recovers `m` from every
+word within distance `t` of that codeword, however it breaks ties. -/
+theorem IsNearestDecoder.eq_of_hammingDist_le {E : M → ι → Bool} {D : (ι → Bool) → M}
+    (hD : IsNearestDecoder E D) {m : M} {t : ℕ}
+    (hsep : ∀ a, a ≠ m → 2 * t < hammingDist (E m) (E a)) {y : ι → Bool}
+    (hy : hammingDist (E m) y ≤ t) : D y = m := by
+  by_contra hne
+  exact (ForMathlib.lt_hammingDist_of_add_lt (two_mul t ▸ hsep _ hne) hy).not_ge
+    ((hD y m).trans hy)
 
 variable [Fintype M]
 
