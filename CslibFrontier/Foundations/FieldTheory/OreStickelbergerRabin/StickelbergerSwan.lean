@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Ring.Parity
 public import Mathlib.Algebra.Squarefree.Basic
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.FieldTheory.Finite.Extension
@@ -183,14 +184,8 @@ private theorem irred_frobenius_roots_in_algClosure {g : Polynomial F}
     (minpoly.eq_of_irreducible_of_monic hg_irr haeval hg_mon).symm
   -- Step 2: every Frobenius conjugate `β i` is a root of `g` and `α ^ (q ^ d) = α`.
   have hroot_all : ∀ i : Fin d, (g.map (algebraMap F K)).eval (β i) = 0 := fun i => by
-    have hpow := congrArg (fun x : K => x ^ (q ^ i.val)) hα
-    have hpos : 0 < q ^ i.val := Nat.pow_pos Fintype.card_pos
-    rw [Polynomial.eval_eq_sum_range, frobPow_sum F, zero_pow hpos.ne'] at hpow
-    rw [Polynomial.eval_eq_sum_range]
-    convert hpow using 1
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [Polynomial.coeff_map, mul_pow, ← map_pow, FiniteField.pow_card_pow, ← pow_mul,
-      mul_comm (q ^ i.val) k, pow_mul]
+    rw [Polynomial.eval_map]
+    exact eval₂_pow_card_pow_eq_zero _ (Polynomial.aeval_def α g ▸ haeval) i.val
   have hα_cyc : α ^ (q ^ d) = α := by
     have hdvd : g ∣ ((Polynomial.X : Polynomial F) ^ (q ^ d) - Polynomial.X) := by
       have h := hg_irr.natDegree_dvd_iff_dvd_X_pow_card_pow_sub_X.mp (dvd_refl d)

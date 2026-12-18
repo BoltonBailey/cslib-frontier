@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 public import Mathlib.Algebra.Field.ZMod
 
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.Tactic.Ring
 
 /-!
@@ -164,22 +165,6 @@ private theorem two_eq_zero_of_zmod2_hom {E : Type v} [Ring E] (ι : ZMod 2 →+
   calc (2 : E) = ι 2 := by rw [map_ofNat]
     _ = 0 := by rw [h2, map_zero]
 
-private theorem zmod2_eval₂_sq {E : Type v} [Field E] (ι : ZMod 2 →+* E) (x : E)
-    (p : Polynomial (ZMod 2)) :
-    Polynomial.eval₂ ι (x ^ 2) p = (Polynomial.eval₂ ι x p) ^ 2 := by
-  have h2E : (2 : E) = 0 := two_eq_zero_of_zmod2_hom ι
-  have hadd_sq : ∀ a b : E, (a + b) ^ 2 = a ^ 2 + b ^ 2 := fun a b => by
-    calc (a + b) ^ 2 = a ^ 2 + b ^ 2 + (2 : E) * (a * b) := by ring
-      _ = a ^ 2 + b ^ 2 := by rw [h2E, zero_mul, add_zero]
-  induction p using Polynomial.induction_on' with
-  | add p₁ p₂ ih₁ ih₂ =>
-      rw [Polynomial.eval₂_add, Polynomial.eval₂_add, hadd_sq, ih₁, ih₂]
-  | monomial k c =>
-      rw [Polynomial.eval₂_monomial, Polynomial.eval₂_monomial, mul_pow, ← pow_mul, mul_comm 2 k,
-        pow_mul]
-      have hc : ∀ u : ZMod 2, u ^ 2 = u := by decide
-      rw [← map_pow, hc c]
-
 private theorem exists_zmod2_root_of_dvd_X_pow_sub_one {p : Polynomial (ZMod 2)} {n : ℕ}
     (hdeg : 1 ≤ p.natDegree) (hdvd : p ∣ Polynomial.X ^ n - 1) :
     ∃ (E : Type) (_ : Field E) (ι : ZMod 2 →+* E) (α : E),
@@ -221,15 +206,8 @@ private theorem zmod2_eval₂_pow_of_frob {E : Type v} [Field E] (ι : ZMod 2 �
     {α : E} {n e b r : ℕ} {p : Polynomial (ZMod 2)}
     (hα : IsPrimitiveRootOfOrder α n) (hb : Polynomial.eval₂ ι (α ^ b) p = 0)
     (hmod : (b * 2 ^ r) % n = e % n) :
-    Polynomial.eval₂ ι (α ^ e) p = 0 := by
-  have hfrob : ∀ t : ℕ, Polynomial.eval₂ ι (α ^ (b * 2 ^ t)) p = 0 := by
-    intro t
-    induction t with
-    | zero => simpa only [pow_zero, mul_one] using hb
-    | succ t ih =>
-        rw [pow_succ, ← mul_assoc, pow_mul, zmod2_eval₂_sq, ih, zero_pow (by decide)]
-  rw [hα.pow_mod e, ← hmod, ← hα.pow_mod]
-  exact hfrob r
+    Polynomial.eval₂ ι (α ^ e) p = 0 :=
+  eval₂_pow_eq_zero_of_modEq ι hα.pow_eq_one hb (by rw [ZMod.card]; exact hmod)
 
 private theorem eval₂_X_pow_sub_one_eq_zero {E : Type v} [Field E] (ι : ZMod 2 →+* E)
     {α : E} {n : ℕ} (hα : α ^ n = 1) :

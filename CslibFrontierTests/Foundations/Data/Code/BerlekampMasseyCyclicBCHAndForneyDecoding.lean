@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -350,27 +351,10 @@ private theorem isPrimitiveRootOfOrder_of_pow_ne_one_dvd {E : Type*} [Monoid E] 
       (orderOf_dvd_iff_pow_eq_one.mp
         (Nat.dvd_gcd (orderOf_dvd_of_pow_eq_one hk) (orderOf_dvd_of_pow_eq_one hn)))⟩
 
-private theorem zmod2_eval₂_sq_test {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
-    (x : E) (p : Polynomial (ZMod 2)) :
-    Polynomial.eval₂ ι (x ^ 2) p = (Polynomial.eval₂ ι x p) ^ 2 := by
-  induction p using Polynomial.induction_on' with
-  | add p₁ p₂ ih₁ ih₂ =>
-      rw [Polynomial.eval₂_add, Polynomial.eval₂_add, ih₁, ih₂]
-      calc (Polynomial.eval₂ ι x p₁) ^ 2 + (Polynomial.eval₂ ι x p₂) ^ 2
-          = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 -
-              (2 : E) * (Polynomial.eval₂ ι x p₁ * Polynomial.eval₂ ι x p₂) := by ring
-        _ = (Polynomial.eval₂ ι x p₁ + Polynomial.eval₂ ι x p₂) ^ 2 := by
-              rw [two_eq_zero_of_zmod2_hom_test ι, zero_mul, sub_zero]
-  | monomial k c =>
-      rw [Polynomial.eval₂_monomial, Polynomial.eval₂_monomial, mul_pow, ← pow_mul, mul_comm 2 k,
-        pow_mul]
-      have hc : ∀ u : ZMod 2, u ^ 2 = u := by decide
-      rw [← map_pow, hc c]
-
 private theorem zmod2_eval₂_sq_eq_zero {E : Type} [CommRing E] (ι : ZMod 2 →+* E)
     {x : E} {p : Polynomial (ZMod 2)} (hx : Polynomial.eval₂ ι x p = 0) :
     Polynomial.eval₂ ι (x ^ 2) p = 0 := by
-  rw [zmod2_eval₂_sq_test ι, hx, zero_pow (by decide)]
+  simpa using Cslib.eval₂_pow_card_pow_eq_zero ι hx 1
 
 private theorem exists_bin_quot_root {p : Polynomial (ZMod 2)} {n : ℕ}
     (hcoeff : ∃ d : ℕ, 1 ≤ d ∧ p.coeff d ≠ 0) (hdvd : p ∣ Polynomial.X ^ n - 1) :

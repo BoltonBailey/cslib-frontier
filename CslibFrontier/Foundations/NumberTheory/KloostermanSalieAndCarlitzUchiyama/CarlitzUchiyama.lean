@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.TraceAndGaussSums
 
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzFrobenius
 import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.StepanovCoarse
 import CslibFrontier.Tactic.NatDegree
@@ -138,10 +139,8 @@ theorem norm_sum_addChar_eval_le {ψ : AddChar F ℂ} (hψ : ψ ≠ 1) (f : F[X]
   have : ExpChar K_alg p := expChar_algebraicClosure_galoisField p r
   let θ_P (z : K_alg) : K_alg := (f₀.map ι₀).eval z
   have hθ_frob : ∀ z : K_alg, θ_P (z ^ (p ^ r)) = (θ_P z) ^ (p ^ r) := fun z => by
-    have hf₀_frob := (galoisField_map_iterateFrobenius f₀).1
-    have h1 := Polynomial.eval_map_apply (p := f₀.map ι₀) (iterateFrobenius K_alg p r) z
-    rw [hf₀_frob, iterateFrobenius_def, iterateFrobenius_def] at h1
-    exact h1
+    simpa only [θ_P, Polynomial.eval_map, ← hcard_eq, hcard_F, pow_one] using
+      eval₂_pow_card_pow ι₀ f₀ z 1
   obtain ⟨Φ, S_seq, hΦ_one, hΦ_spec, _, hS_ext, hS_rec⟩ :=
     carlitz_frobenius_recurrence hr_pos true θ_P hθ_frob
   have hΦ_spec' : ∀ g : F₀[X], g.Monic →

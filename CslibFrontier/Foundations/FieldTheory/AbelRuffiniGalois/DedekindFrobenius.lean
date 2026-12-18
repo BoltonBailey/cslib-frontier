@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.KummerAndArtinSchreier
+import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
@@ -220,15 +221,6 @@ section FrobeniusOrbitHelpers
 
 variable {p : ℕ} [Fact p.Prime] {κ : Type*} [Field κ] [CharP κ p]
 
-private theorem eval_pow_char_eq_eval_pow {P : Polynomial κ} (hP : P.map (frobenius κ p) = P)
-    (x : κ) :
-    P.eval (x ^ p) = (P.eval x) ^ p := by
-  calc
-    P.eval (x ^ p) = (P.map (frobenius κ p)).eval (frobenius κ p x) := by rw [hP, frobenius_def]
-    _ = P.eval₂ (frobenius κ p) (frobenius κ p x) := Polynomial.eval_map _ _
-    _ = frobenius κ p (P.eval x) := (Polynomial.hom_eval₂ P (RingHom.id κ) (frobenius κ p) x).symm
-    _ = (P.eval x) ^ p := rfl
-
 private theorem exists_frob_cycle_on_block [Algebra (ZMod p) κ] {g : Polynomial (ZMod p)}
     (hg_mon : g.Monic) (hg_irr : Irreducible g) {n : ℕ} {α : Fin n → κ}
     {π : Equiv.Perm (Fin n)} (hfrob : ∀ k : Fin n, α (π k) = (α k) ^ p)
@@ -242,16 +234,8 @@ private theorem exists_frob_cycle_on_block [Algebra (ZMod p) κ] {g : Polynomial
     intro k hk
     rw [hB] at hk ⊢
     rw [hfrob k]
-    have hmap_frob : (g.map (algebraMap (ZMod p) κ)).map (frobenius κ p) =
-        g.map (algebraMap (ZMod p) κ) := by
-      rw [Polynomial.map_map]
-      congr 1
-      ext a
-      simp only [RingHom.comp_apply, frobenius_def, ← map_pow, ZMod.pow_card]
-    have hpow_g : Polynomial.aeval ((α k) ^ p) g = (Polynomial.aeval (α k) g) ^ p := by
-      simpa only [Polynomial.aeval_def, ← Polynomial.eval_map] using
-        eval_pow_char_eq_eval_pow hmap_frob (α k)
-    rw [hpow_g, hk, zero_pow hp.ne_zero]
+    rw [Polynomial.aeval_def] at hk ⊢
+    simpa only [ZMod.card, pow_one] using eval₂_pow_card_pow_eq_zero _ hk 1
   have hd_pos : 1 ≤ g.natDegree := by
     by_contra h0
     have hd0 : g.natDegree = 0 := by omega
@@ -749,11 +733,13 @@ private theorem exists_frobenius_lift_of_maximal_ideal {f : Polynomial ℤ}
       (Polynomial.hom_eval₂ QA (RingHom.id A) πA y).symm
     rw [hhom, hQZ_root_y, map_zero]
   have hQZ_root_θp : Polynomial.eval (θu.val ^ p) (QA.map πA) = 0 := by
-    have hmap_frob : (QA.map πA).map (frobenius κ p) = QA.map πA := by
-      rw [← hQZ_map, Polynomial.map_map, Polynomial.map_map, Polynomial.map_map]
+    have hfac : QA.map πA =
+        (QZ.map (Int.castRingHom (ZMod p))).map (ZMod.castHom dvd_rfl κ) := by
+      rw [← hQZ_map, Polynomial.map_map, Polynomial.map_map]
       congr 1
       exact RingHom.ext_int _ _
-    rw [eval_pow_char_eq_eval_pow hmap_frob θu.val, hQZ_root_θ, zero_pow hp.ne_zero]
+    rw [hfac, Polynomial.eval_map] at hQZ_root_θ ⊢
+    simpa only [ZMod.card, pow_one] using eval₂_pow_card_pow_eq_zero _ hQZ_root_θ 1
   have hQA_map : QA.map πA = ∏ σ : L ≃ₐ[ℚ] L, (Polynomial.X - Polynomial.C (πA (σA σ y))) := by
     simp only [QA, Polynomial.map_prod, Polynomial.map_sub, Polynomial.map_X, Polynomial.map_C]
   obtain ⟨σ, _, hσ_eq⟩ := exists_eq_of_eval_prod_X_sub_C_eq_zero (hQA_map ▸ hQZ_root_θp)

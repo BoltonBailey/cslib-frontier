@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+public import Mathlib.GroupTheory.OrderOfElement
 
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 import Mathlib.LinearAlgebra.Vandermonde
@@ -73,6 +74,14 @@ structure IsPrimitiveRootOfOrder {E : Type v} [Monoid E] (α : E) (n : ℕ) : Pr
   /-- No smaller positive power of `α` equals `1`. -/
   pow_ne_one : ∀ k : ℕ, 1 ≤ k → k < n → α ^ k ≠ 1
 
+/-- At positive orders, the coding-theory primitive-root condition specifies the
+multiplicative order. At order zero the condition is vacuous. -/
+theorem IsPrimitiveRootOfOrder.iff_orderOf_eq {E : Type v} [Monoid E] {α : E} {n : ℕ}
+    (hn : 0 < n) : IsPrimitiveRootOfOrder α n ↔ orderOf α = n := by
+  rw [orderOf_eq_iff hn]
+  exact ⟨fun h => ⟨h.pow_eq_one, fun k hk hk' => h.pow_ne_one k hk' hk⟩,
+    fun ⟨hp, h⟩ => ⟨hp, fun k hk hk' => h k hk' hk⟩⟩
+
 /-- Exponent reduction modulo `n` for a primitive `n`-th root of unity. -/
 theorem IsPrimitiveRootOfOrder.pow_mod {E : Type v} [Monoid E] {α : E} {n : ℕ}
     (hα : IsPrimitiveRootOfOrder α n) (a : ℕ) :
@@ -92,25 +101,9 @@ are congruent modulo `n`. -/
 theorem IsPrimitiveRootOfOrder.pow_eq_iff {E : Type v} [Monoid E] {α : E} {n : ℕ}
     (hn : 1 ≤ n) (hα : IsPrimitiveRootOfOrder α n) (a b : ℕ) :
     α ^ a = α ^ b ↔ a % n = b % n := by
-  rw [hα.pow_mod a, hα.pow_mod b]
-  refine ⟨fun heq => ?_, fun h => by rw [h]⟩
-  have hcontra : ∀ x y : ℕ, x < y → y < n → α ^ x = α ^ y → False := fun x y hxy hyn h => by
-    have hpow : α ^ (y - x) = 1 := by
-      calc α ^ (y - x)
-          = 1 * α ^ (y - x) := (one_mul _).symm
-        _ = α ^ n * α ^ (y - x) := by rw [hα.pow_eq_one]
-        _ = α ^ (n + (y - x)) := (pow_add α n (y - x)).symm
-        _ = α ^ (n - x + y) := congrArg (α ^ ·) (by omega)
-        _ = α ^ (n - x) * α ^ y := pow_add α (n - x) y
-        _ = α ^ (n - x) * α ^ x := by rw [← h]
-        _ = α ^ (n - x + x) := (pow_add α (n - x) x).symm
-        _ = α ^ n := congrArg (α ^ ·) (by omega)
-        _ = 1 := hα.pow_eq_one
-    exact hα.pow_ne_one (y - x) (by omega) (by omega) hpow
-  by_contra hxy
-  rcases lt_or_gt_of_ne hxy with hlt | hgt
-  · exact hcontra _ _ hlt (Nat.mod_lt b hn) heq
-  · exact hcontra _ _ hgt (Nat.mod_lt a hn) heq.symm
+  have he := (IsPrimitiveRootOfOrder.iff_orderOf_eq hn).mp hα
+  have hf : IsOfFinOrder α := orderOf_pos_iff.mp (by rwa [he])
+  rw [hf.pow_inj_mod, he]
 
 /-- Raising a primitive `n`-th root of unity to an exponent coprime to `n` yields a primitive
 `n`-th root of unity. -/
