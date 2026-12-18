@@ -60,6 +60,8 @@ through Lagrange's identity, are ours.
   `J (f) ≤ 1 / v - M / v²`.
 * `Cslib.Probability.fisherInformation_sum_gaussianPDFReal_lt`: a dither taking two distinct
   values with positive weight has `J (f) < 1 / v`.
+* `Cslib.Probability.le_ditherResidual`: a lower bound on `R x` from bounds `c mₜ ≤ φₜ(x) ≤ c uₜ`
+  on the Gaussian terms, the cell bound of a certificate.
 
 ## References
 
@@ -108,11 +110,10 @@ private theorem sum_sum_mul_sub_sq (a y : T → ℝ) :
     ← Finset.sum_mul]
   ring
 
-/-- The dithered density is positive when the weights are nonnegative and sum to `1`. -/
-private theorem sum_gaussianPDFReal_pos (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) (hv : v ≠ 0)
+/-- The dithered density is positive when the weights are nonnegative and not all `0`. -/
+theorem sum_gaussianPDFReal_pos (hw : ∀ t, 0 ≤ w t) (hw0 : ∑ t, w t ≠ 0) (hv : v ≠ 0)
     (x : ℝ) : 0 < ∑ t, w t * gaussianPDFReal (D t) v x := by
-  obtain ⟨t, -, ht⟩ := Finset.exists_ne_zero_of_sum_ne_zero (s := Finset.univ) (f := w)
-    (by rw [hw1]; exact one_ne_zero)
+  obtain ⟨t, -, ht⟩ := Finset.exists_ne_zero_of_sum_ne_zero (s := Finset.univ) (f := w) hw0
   exact Finset.sum_pos' (fun t _ => mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _))
     ⟨t, Finset.mem_univ t, mul_pos ((hw t).lt_of_ne' ht) (gaussianPDFReal_pos _ _ _ hv)⟩
 
@@ -157,13 +158,58 @@ private theorem ditherResidual_le (hw : ∀ t, 0 ≤ w t) (x : ℝ) :
   generalize (∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) = C at hC ⊢
   exact div_le_of_le_mul₀ hA hC (by nlinarith [sq_nonneg B])
 
+/-- **A pointwise lower bound on the MMSE density from bounds on the Gaussian terms.** If
+`c mₜ ≤ φₜ(x) ≤ c uₜ` with `c > 0` and `mₜ ≥ 0`, and the weights are nonnegative and not all `0`,
+then
+`c ((∑ w m) (∑ w m D²) - (∑ w m D)²) / ∑ w u ≤ R x`. A certificate evaluates the left side with
+`m` and `u` read from tables of the Gaussian at grid points. -/
+theorem le_ditherResidual (hw : ∀ t, 0 ≤ w t) (hw0 : ∑ t, w t ≠ 0) (hv : v ≠ 0) {x c : ℝ}
+    (hc : 0 < c) {m u : T → ℝ} (hm : ∀ t, 0 ≤ m t)
+    (hlo : ∀ t, c * m t ≤ gaussianPDFReal (D t) v x)
+    (hhi : ∀ t, gaussianPDFReal (D t) v x ≤ c * u t) :
+    c * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) - (∑ t, w t * m t * D t) ^ 2) /
+        ∑ t, w t * u t ≤ ditherResidual w D v x := by
+  have hF := sum_gaussianPDFReal_pos (D := D) hw hw0 hv x
+  have hFU : ∑ t, w t * gaussianPDFReal (D t) v x ≤ c * ∑ t, w t * u t := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun t _ => by nlinarith [hw t, hhi t]
+  have hU : 0 < ∑ t, w t * u t := pos_of_mul_pos_right (hF.trans_le hFU) hc.le
+  have hL := sum_sum_mul_sub_sq (fun t => w t * m t) D
+  have hN : c ^ 2 * (2 * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) -
+      (∑ t, w t * m t * D t) ^ 2)) ≤ ∑ s, ∑ t, w s * w t * (D s - D t) ^ 2 *
+        (gaussianPDFReal (D s) v x * gaussianPDFReal (D t) v x) := by
+    rw [← hL, Finset.mul_sum]
+    refine Finset.sum_le_sum fun s _ => ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun t _ => ?_
+    have h1 := mul_le_mul (hlo s) (hlo t) (mul_nonneg hc.le (hm t))
+      (gaussianPDFReal_nonneg _ _ _)
+    have h2 : 0 ≤ w s * w t * (D s - D t) ^ 2 := by
+      have := hw s; have := hw t; positivity
+    nlinarith
+  have hN0 : 0 ≤ ∑ s, ∑ t, w s * w t * (D s - D t) ^ 2 *
+      (gaussianPDFReal (D s) v x * gaussianPDFReal (D t) v x) :=
+    Finset.sum_nonneg fun s _ => Finset.sum_nonneg fun t _ => by
+      have := gaussianPDFReal_nonneg (D s) v x
+      have := gaussianPDFReal_nonneg (D t) v x
+      have := hw s; have := hw t
+      positivity
+  rw [ditherResidual_def]
+  calc c * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) - (∑ t, w t * m t * D t) ^ 2) /
+        ∑ t, w t * u t
+      = c ^ 2 * (2 * ((∑ t, w t * m t) * (∑ t, w t * m t * D t ^ 2) -
+          (∑ t, w t * m t * D t) ^ 2)) / (2 * (c * ∑ t, w t * u t)) := by
+        field_simp
+    _ ≤ _ := div_le_div₀ hN0 hN (by positivity) (by linarith)
+
 /-- **The pointwise identity:** `4 ((√f)′)² = (∑ t, w t (x - D t)² φₜ - R) / v²`. -/
 private theorem four_mul_deriv_sqrt_sq (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) (hv : v ≠ 0)
     (x : ℝ) :
     4 * deriv (fun y => √(∑ t, w t * gaussianPDFReal (D t) v y)) x ^ 2 =
       ((∑ t, w t * gaussianPDFReal (D t) v x * (x - D t) ^ 2) - ditherResidual w D v x) /
         (v : ℝ) ^ 2 := by
-  have hA : 0 < ∑ t, w t * gaussianPDFReal (D t) v x := sum_gaussianPDFReal_pos hw hw1 hv x
+  have hA : 0 < ∑ t, w t * gaussianPDFReal (D t) v x :=
+    sum_gaussianPDFReal_pos hw (hw1 ▸ one_ne_zero) hv x
   have hv' : (v : ℝ) ≠ 0 := by exact_mod_cast hv
   have hd : HasDerivAt (fun y => ∑ t, w t * gaussianPDFReal (D t) v y)
       (∑ t, w t * (-((x - D t) / v) * gaussianPDFReal (D t) v x)) x :=
@@ -245,7 +291,7 @@ theorem fisherInformation_sum_gaussianPDFReal_lt (hw : ∀ t, 0 ≤ w t) (hw1 : 
     fisherInformation (fun x => ∑ t, w t * gaussianPDFReal (D t) v x) < (v : ℝ)⁻¹ := by
   rw [fisherInformation_sum_gaussianPDFReal_eq hw hw1 hv]
   have hpos (x : ℝ) : 0 < ditherResidual w D v x := by
-    refine div_pos ?_ (mul_pos two_pos (sum_gaussianPDFReal_pos hw hw1 hv x))
+    refine div_pos ?_ (mul_pos two_pos (sum_gaussianPDFReal_pos hw (hw1 ▸ one_ne_zero) hv x))
     have hterm (a b : T) : 0 ≤ w a * w b * (D a - D b) ^ 2 *
         (gaussianPDFReal (D a) v x * gaussianPDFReal (D b) v x) := by
       have := gaussianPDFReal_nonneg (D a) v x

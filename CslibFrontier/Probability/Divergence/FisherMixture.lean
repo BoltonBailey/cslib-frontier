@@ -39,7 +39,11 @@ noise alone.
   (`Cslib.Probability.abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le`): with the
   dither drawn independently for each of `N` samples and means differing by at most `|a|` per
   sample, every measurable test has advantage at most `√(N a² / (4 v))`, the bound of
-  `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le` for Gaussian noise alone.
+  `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le` for Gaussian noise alone. It is the
+  case `J = 1 / v` of a bound `√(J ∑ᵢ (m₀ᵢ - m₁ᵢ)²) / 2` for any weights `w` whose dithered density
+  has Fisher information at most `J`
+  (`Cslib.Probability.abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le_of_le`),
+  which certified bounds below `1 / v` use.
 
 **Sources.** For `X` with a density, [Blachman1965], p. 269, states `J (X_f) ≤ 1 / f`, where
 `X_f` is `X` plus independent Gaussian noise of variance `f`; his Cauchy–Schwarz step (Eq. (9))
@@ -56,7 +60,8 @@ increase Fisher information, but it assumes densities that are positive everywhe
 * `Cslib.Probability.absolutelyContinuousOnInterval_sqrt_sum_gaussianPDFReal`,
   `Cslib.Probability.integrable_deriv_sqrt_sum_gaussianPDFReal_sq`,
   `Cslib.Probability.fisherInformation_sum_gaussianPDFReal_le`: the dithered Gaussian floor.
-* `Cslib.Probability.abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le`: the trace bound.
+* `Cslib.Probability.abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le_of_le`,
+  `Cslib.Probability.abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le`: the trace bound.
 
 ## References
 
@@ -155,21 +160,62 @@ theorem fisherInformation_sum_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 ≤ f 
 
 /-! ### The dithered Gaussian floor -/
 
+/-- The square root of a dithered density `∑ t, w t φ(· - D t)` with nonnegative weights is
+absolutely continuous on every interval. -/
+private theorem absolutelyContinuousOnInterval_sqrt_sum_mul_gaussianPDFReal (hw : ∀ t, 0 ≤ w t)
+    (D : T → ℝ) {v : ℝ≥0} (hv : v ≠ 0) (a b : ℝ) :
+    AbsolutelyContinuousOnInterval (fun x => √(∑ t, w t * gaussianPDFReal (D t) v x)) a b := by
+  refine ContDiffOn.absolutelyContinuousOnInterval (ContDiff.contDiffOn ?_)
+  by_cases h : ∃ t, 0 < w t
+  · obtain ⟨t, ht⟩ := h
+    refine ContDiff.sqrt (by fun_prop) fun x => (Finset.sum_pos'
+      (fun t _ => mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _))
+      ⟨t, Finset.mem_univ t, mul_pos ht (gaussianPDFReal_pos _ _ _ hv)⟩).ne'
+  · push Not at h
+    simpa [fun t => le_antisymm (h t) (hw t)] using contDiff_const
+
+/-- **The trace bound for a dithered floor of known Fisher information.** Let the dither take the
+offset `D t` with probability `w t`, and let the dithered density `f = ∑ t, w t φ(· - D t)` of a
+Gaussian floor of variance `v ≠ 0` have `J (f) ≤ J`. Then every measurable test on independent
+samples `xᵢ = mᵢ + D tᵢ + zᵢ` has advantage at most `√(J ∑ᵢ (m₀ᵢ - m₁ᵢ)²) / 2`. -/
+theorem abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le_of_le
+    {ι : Type*} [Fintype ι] (hw : ∀ t, 0 ≤ w t) (hw1 : ∑ t, w t = 1) {D : T → ℝ} {v : ℝ≥0}
+    (hv : v ≠ 0) {J : ℝ}
+    (hJ : fisherInformation (fun x => ∑ t, w t * gaussianPDFReal (D t) v x) ≤ J)
+    (m₀ m₁ : ι → ℝ) {A : Set (ι → ℝ)} (hA : MeasurableSet A) :
+    |(volume.withDensity fun x => ENNReal.ofReal
+          (∏ i, ∑ t, w t * gaussianPDFReal (D t) v (x i - m₀ i))).real A -
+        (volume.withDensity fun x => ENNReal.ofReal
+          (∏ i, ∑ t, w t * gaussianPDFReal (D t) v (x i - m₁ i))).real A| ≤
+      √(J * ∑ i, (m₀ i - m₁ i) ^ 2) / 2 := by
+  set g := fun x => ∑ t, w t * gaussianPDFReal (D t) v x
+  have hg0 : 0 ≤ g := fun x => Finset.sum_nonneg fun t _ =>
+    mul_nonneg (hw t) (gaussianPDFReal_nonneg _ _ _)
+  have hgi : Integrable g :=
+    integrable_finsetSum _ fun t _ => (integrable_gaussianPDFReal _ _).const_mul _
+  have hg1 : ∫ x, g x = 1 := by
+    simp only [g, integral_finsetSum _ fun t _ => (integrable_gaussianPDFReal _ v).const_mul _,
+      integral_const_mul, integral_gaussianPDFReal_eq_one _ hv, mul_one, hw1]
+  have hJi : Integrable fun x => deriv (fun y => √(g y)) x ^ 2 :=
+    integrable_deriv_sqrt_sum_sq hw (fun _ x => gaussianPDFReal_nonneg _ _ x)
+      (fun _ => (contDiff_gaussianPDFReal (n := 1) _ _).differentiable one_ne_zero)
+      fun _ => integrable_deriv_sqrt_gaussianPDFReal_sq _ hv
+  refine (abs_measureReal_withDensity_prod_sub_le (f := fun _ => g) (fun _ => hg0)
+    (fun _ => hgi) (fun _ => hg1)
+    (fun _ => absolutelyContinuousOnInterval_sqrt_sum_mul_gaussianPDFReal hw D hv)
+    (fun _ => hJi) m₀ m₁ hA).trans ?_
+  gcongr
+  rw [← Finset.mul_sum]
+  exact mul_le_mul_of_nonneg_right hJ (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+
 variable [MeasurableSpace T] (μ : Measure T) (D : T → ℝ) {v : ℝ≥0}
 
 /-- The square root of the dithered density `∑ t, μ {t} φ(· - D t)` is absolutely continuous on
 every interval. -/
 theorem absolutelyContinuousOnInterval_sqrt_sum_gaussianPDFReal (hv : v ≠ 0) (a b : ℝ) :
     AbsolutelyContinuousOnInterval (fun x => √(∑ t, μ.real {t} * gaussianPDFReal (D t) v x))
-      a b := by
-  refine ContDiffOn.absolutelyContinuousOnInterval (ContDiff.contDiffOn ?_)
-  by_cases h : ∃ t, 0 < μ.real {t}
-  · obtain ⟨t, ht⟩ := h
-    refine ContDiff.sqrt (by fun_prop) fun x => (Finset.sum_pos'
-      (fun t _ => mul_nonneg measureReal_nonneg (gaussianPDFReal_nonneg _ _ _))
-      ⟨t, Finset.mem_univ t, mul_pos ht (gaussianPDFReal_pos _ _ _ hv)⟩).ne'
-  · push Not at h
-    simpa [fun t => le_antisymm (h t) measureReal_nonneg] using contDiff_const
+      a b :=
+  absolutelyContinuousOnInterval_sqrt_sum_mul_gaussianPDFReal (fun _ => measureReal_nonneg) D hv a b
 
 /-- The square of the derivative of the square root of the dithered density is integrable. -/
 theorem integrable_deriv_sqrt_sum_gaussianPDFReal_sq (hv : v ≠ 0) :
@@ -205,30 +251,16 @@ theorem abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le [IsProbabili
         (volume.withDensity fun x => ENNReal.ofReal
           (∏ i, ∑ t, μ.real {t} * gaussianPDFReal (D t) v (x i - m₁ i))).real A| ≤
       √(N * a ^ 2 / (4 * v)) := by
-  set g := fun x => ∑ t, μ.real {t} * gaussianPDFReal (D t) v x
-  have hg0 : 0 ≤ g := fun x => Finset.sum_nonneg fun t _ =>
-    mul_nonneg measureReal_nonneg (gaussianPDFReal_nonneg _ _ _)
-  have hgi : Integrable g :=
-    integrable_finsetSum _ fun t _ => (integrable_gaussianPDFReal _ _).const_mul _
-  have hg1 : ∫ x, g x = 1 := by
-    simp [g, integral_finsetSum _ fun t _ => (integrable_gaussianPDFReal (D t) v).const_mul _,
-      integral_const_mul, integral_gaussianPDFReal_eq_one _ hv, sum_measureReal_singleton]
-  have h := abs_measureReal_withDensity_prod_sub_le (f := fun _ => g) (fun _ => hg0)
-    (fun _ => hgi) (fun _ => hg1)
-    (fun _ => absolutelyContinuousOnInterval_sqrt_sum_gaussianPDFReal μ D hv)
-    (fun _ => integrable_deriv_sqrt_sum_gaussianPDFReal_sq μ D hv) m₀ m₁ hA
-  refine h.trans ?_
+  refine (abs_measureReal_withDensity_prod_sum_gaussianPDFReal_sub_le_of_le
+    (fun _ => measureReal_nonneg) (by simp [sum_measureReal_singleton]) hv
+    (fisherInformation_sum_gaussianPDFReal_le μ D hv) m₀ m₁ hA).trans ?_
   have hv' : (0 : ℝ) < v := by positivity
-  have hJ := fisherInformation_sum_gaussianPDFReal_le μ D hv
-  have hterm (i : Fin N) : fisherInformation g * (m₀ i - m₁ i) ^ 2 ≤ a ^ 2 / v := by
-    rw [div_eq_inv_mul]
-    exact mul_le_mul hJ (hs i) (sq_nonneg _) (inv_nonneg.2 hv'.le)
-  calc √(∑ i, fisherInformation g * (m₀ i - m₁ i) ^ 2) / 2
-      ≤ √(N * (a ^ 2 / v)) / 2 := by
-        gcongr
-        simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hterm i
+  have hsum : ∑ i, (m₀ i - m₁ i) ^ 2 ≤ N * a ^ 2 := by
+    simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hs i
+  calc √((v : ℝ)⁻¹ * ∑ i, (m₀ i - m₁ i) ^ 2) / 2
+      ≤ √((v : ℝ)⁻¹ * (N * a ^ 2)) / 2 := by gcongr
     _ = √(N * a ^ 2 / (4 * v)) := by
-      rw [show (N : ℝ) * a ^ 2 / (4 * v) = N * (a ^ 2 / v) / 2 ^ 2 by ring,
+      rw [show (N : ℝ) * a ^ 2 / (4 * v) = (v : ℝ)⁻¹ * (N * a ^ 2) / 2 ^ 2 by field_simp; ring,
         Real.sqrt_div' _ (by positivity), Real.sqrt_sq (by norm_num)]
 
 end Cslib.Probability
