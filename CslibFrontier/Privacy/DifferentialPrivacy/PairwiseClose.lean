@@ -56,6 +56,9 @@ hypotheses: for Gaussian trace noise these are stated in the next layer.
   at most `1`, none above `m`, on a finite secret space.
 * `Cslib.Privacy.PairwiseClose.sum_inv_card_mul_measure_mem_le`: the guessing bound for a uniform
   secret.
+* `Cslib.Privacy.PairwiseClose.mixture`, `Cslib.Privacy.PairwiseClose.mixture_prodMk`: mixtures of
+  pairwise-close laws over a mixing law that does not depend on the secret are pairwise close,
+  also when the mixing variable is revealed.
 
 ## References
 
@@ -144,6 +147,35 @@ theorem sum_inv_card_mul_measure_mem_le [Fintype S] [Nonempty S]
     exact (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).le
   have := h.sum_mul_measure_mem_le h1 (fun _ => le_rfl) hg hq
   rwa [ENNReal.div_eq_inv_mul, ← mul_assoc]
+
+variable {C : Type*} [MeasurableSpace C] {ν : Measure C}
+
+/-- **Mixtures.** If the laws `K s c` are `(ε, δ)`-pairwise close across secrets for `ν`-almost
+every `c`, their mixtures `ν.bind (K s)` over a measure `ν` of total mass at most `1` that does
+not depend on the secret are `(ε, δ)`-pairwise close. The observer sees only the mixture, not
+`c`; `Cslib.Privacy.PairwiseClose.mixture_prodMk` also reveals `c`. -/
+theorem mixture (hν : ν Set.univ ≤ 1) {K : S → C → Measure Ω} (hK : ∀ s, AEMeasurable (K s) ν)
+    (h : ∀ᵐ c ∂ν, PairwiseClose (fun s => K s c) ε δ) :
+    PairwiseClose (fun s => ν.bind (K s)) ε δ := fun s s' A hA => by
+  rw [Measure.bind_apply hA (hK s), Measure.bind_apply hA (hK s')]
+  calc ∫⁻ c, K s c A ∂ν ≤ ∫⁻ c, ENNReal.ofReal (Real.exp ε) * K s' c A + δ ∂ν :=
+        lintegral_mono_ae (h.mono fun c hc => hc s s' A hA)
+    _ = ENNReal.ofReal (Real.exp ε) * ∫⁻ c, K s' c A ∂ν + δ * ν Set.univ := by
+        rw [lintegral_add_right _ measurable_const, lintegral_const,
+          lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
+    _ ≤ ENNReal.ofReal (Real.exp ε) * ∫⁻ c, K s' c A ∂ν + δ := by
+        gcongr
+        exact (mul_le_mul_right hν δ).trans_eq (mul_one δ)
+
+/-- **Mixtures with the mixing variable revealed.** If the laws `K s c` are `(ε, δ)`-pairwise
+close across secrets for `ν`-almost every `c`, the joint laws of `(c, o)`, with `c ~ ν` not
+depending on the secret and `o ~ K s c`, are `(ε, δ)`-pairwise close: a distinguisher may
+branch on `c`. Post-processing by `Prod.snd` recovers `Cslib.Privacy.PairwiseClose.mixture`. -/
+theorem mixture_prodMk (hν : ν Set.univ ≤ 1) {K : S → C → Measure Ω}
+    (hK : ∀ s, AEMeasurable (fun c => (K s c).map (Prod.mk c)) ν)
+    (h : ∀ᵐ c ∂ν, PairwiseClose (fun s => K s c) ε δ) :
+    PairwiseClose (fun s => ν.bind fun c => (K s c).map (Prod.mk c)) ε δ :=
+  mixture hν hK (h.mono fun _ hc => hc.map measurable_prodMk_left)
 
 end PairwiseClose
 
