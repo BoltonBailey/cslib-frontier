@@ -17886,6 +17886,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Source
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceRestriction
 public import CslibFrontier.MachineLearning.PACLearning.OneInclusionGraph
 public import CslibFrontier.GameTheory.Evolutionary.GraphESS
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryLaneSplit
 public import CslibFrontier.Computability.MCSP.FullBinaryLowerBound
 public import CslibFrontier.Crypto.Computational.Nonuniform.RandomToRandom
 public import CslibFrontier.Foundations.LinearAlgebra.Interpolation
