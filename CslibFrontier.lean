@@ -7861,6 +7861,7 @@ public import CslibFrontier.Probability.IID.CollisionCount
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.Histogram
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
 public import CslibFrontier.Computability.PolyTime.ParityFactorEval.Univariate
+public import CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalIteration
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
 public import CslibFrontier.Foundations.Analysis.Convex.TriangleSupportDensity
