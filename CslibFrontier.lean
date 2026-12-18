@@ -682,6 +682,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Pla
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSet
 public import CslibFrontier.Crypto.Computational.Encryption.NonceCTR
 public import CslibFrontier.Algorithms.WordRAM.IMM
+public import CslibFrontier.Languages.Electrical.ImmittanceReciprocal
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 public import CslibFrontier.Computability.WordRAM.Procedure.Frames
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Security
@@ -9040,6 +9041,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protocol
 public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
+public import CslibFrontier.Languages.Electrical.ImmittanceLadder
 public import CslibFrontier.Probability.ShiftMixtureHellinger
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Loop

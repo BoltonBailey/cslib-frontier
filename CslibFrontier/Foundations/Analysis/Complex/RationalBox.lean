@@ -186,10 +186,10 @@ private theorem mul_imHi (p q : ComplexBox) :
     (p * q).imHi = mulHi p.reLo p.reHi q.imLo q.imHi + mulHi p.imLo p.imHi q.reLo q.reHi := rfl
 
 /-- The point box `{0}` contains `0`. -/
-private theorem mem_zero : (0 : ComplexBox).Mem 0 := by simp [Mem]
+theorem mem_zero : (0 : ComplexBox).Mem 0 := by simp [Mem]
 
 /-- The point box `{1}` contains `1`. -/
-private theorem mem_one : (1 : ComplexBox).Mem 1 := by simp [Mem]
+theorem mem_one : (1 : ComplexBox).Mem 1 := by simp [Mem]
 
 /-- **The box sum is sound.** -/
 theorem Mem.add {p q : ComplexBox} {z w : ℂ} (hz : p.Mem z) (hw : q.Mem w) :
