@@ -90,6 +90,7 @@ import CslibFrontierResults.Entries.ContextPumping
 import CslibFrontierResults.Entries.BrentBalance
 import CslibFrontierResults.Entries.SergeevAdditiveMultiplicative
 import CslibFrontierResults.Entries.HopcroftPaulValiant
+import CslibFrontierResults.Entries.DigammaSeries
 import CslibFrontierResults.Entries.MCSPAC0LowerBound
 import CslibFrontierResults.Entries.RangeAvoidance
 import CslibFrontierResults.Entries.SubsetSumPC

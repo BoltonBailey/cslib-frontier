@@ -3929,6 +3929,14 @@ John D. Dixon and Brian Mortimer.
 Graduate Texts in Mathematics 163, Springer, New York, 1996 (bibliography key `DixonMortimer1996`). https://doi.org/10.1007/978-1-4612-0731-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SupportTheorem.lean](../CslibFrontier/Computability/Circuit/Boolean/SymmetricCircuit/SupportTheorem.lean) for Bochert's bound and small-index subgroup structure in symmetric groups.
 
+<a id="dlmf"></a>
+## dlmf
+
+National Institute of Standards and Technology (F. W. J. Olver, A. B. Olde Daalhuis, D. W. Lozier, B. I. Schneider, R. F. Boisvert, C. W. Clark, B. R. Miller, B. V. Saunders, H. S. Cohl and M. A. McClain, eds.).
+*NIST Digital Library of Mathematical Functions*. https://dlmf.nist.gov/ (bibliography key `DLMF`, recorded in `references.bib` at Release 1.2.8 of 2026-09-15 for Chapter 19).
+Checked firsthand on 2026-12-18 UTC against the public NIST pages (Version 1.2.9, release date 2026-12-15): https://dlmf.nist.gov/5.7 §5.7(ii) Eq. (5.7.6) states $\psi(z) = -\gamma - 1/z + \sum_{k=1}^{\infty} z/(k(k+z)) = -\gamma + \sum_{k=0}^{\infty} (1/(k+1) - 1/(k+z))$ for $z \neq 0, -1, -2, \dots$, and https://dlmf.nist.gov/5.11 §5.11(i) Eq. (5.11.2) states the asymptotic expansion $\psi(z) \sim \ln z - 1/(2z) - \sum_{k=1}^{\infty} B_{2k}/(2k z^{2k})$ as $z \to \infty$ in the sector $|\operatorname{ph} z| \leq \pi - \delta$.
+Cited in [DigammaSeries.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/Gamma/DigammaSeries.lean) (`hasSum_digamma` and `digamma_eq_tsum` formalize Eq. (5.7.6) verbatim; `exists_norm_digamma_le_log` and `exists_norm_digamma_div_two_le_log` prove the leading-order $O(\log(|\operatorname{Im} z| + 2))$ bound on vertical strips $0 < a \leq \operatorname{Re} z \leq b$ rather than the full Poincaré series of Eq. (5.11.2)), and also cited in [AGMIntegral.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/AGMIntegral.lean), [AGMAsymptotics.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/AGMAsymptotics.lean), [ArithmeticGeometricMean.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ArithmeticGeometricMean.lean), and [SharpFilterOrder.lean](../CslibFrontier/Foundations/Analysis/ExtremalLength/SharpFilterOrder.lean) for Chapter 19 (`§19.8` and `§19.12`, not re-checked in this pass).
+
 <a id="dodisrabin2007"></a>
 ## dodisrabin2007
 

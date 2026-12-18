@@ -1247,6 +1247,7 @@ public import CslibFrontier.Crypto.Protocols.ProxySignature
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 public import CslibFrontier.Logics.Propositional.ResS
 public import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Gamma.DigammaSeries
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SynodProtocolCohort
 public import CslibFrontier.Crypto.Computational.SchnorrGuessing
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRawMoment
