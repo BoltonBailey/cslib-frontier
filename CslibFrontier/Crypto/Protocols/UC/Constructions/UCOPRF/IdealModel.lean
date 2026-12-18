@@ -38,13 +38,15 @@ pull and programmable-RO model (not a result taken from the literature).
   `Cslib.Crypto.Protocols.UC.OPRF.stepH1OtherFn`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnSync`,
   `Cslib.Crypto.Protocols.UC.OPRF.idealFnSampleH2`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnROStep`,
   `Cslib.Crypto.Protocols.UC.OPRF.idealFnNetStep`, `Cslib.Crypto.Protocols.UC.OPRF.idealFnHandler`,
-  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit`.
+  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit`, `Cslib.Crypto.Protocols.UC.OPRF.decodeUnitDlog`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.OPRF.eval_exec_oprfIdeal_eq_idealFn`: universal function-table
-  presentation of the ideal execution for every `C : Finset (Fin 2)` (with scalar-decoding helper
-  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit_ofUnit`).
+  presentation of the ideal execution for every `C : Finset (Fin 2)` (with shared support and
+  scalar-decoding helpers `Cslib.Crypto.Protocols.UC.OPRF.stepH1Fn_support`,
+  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnit_ofUnit`, and
+  `Cslib.Crypto.Protocols.UC.OPRF.decodeUnitDlog_encode`).
 
 ## References
 
@@ -107,6 +109,23 @@ open Classical in
     (x : List Bool) (h1 : List Bool → Option (ZMod (F.order d))ˣ) :
     PMF ((ZMod (F.order d))ˣ × (List Bool → Option (ZMod (F.order d))ˣ)) :=
   RandomOracle.answer (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ) x h1
+
+/-- Any `(t, h1')` in the support of `stepH1Fn F d x h1` caches `t` at `x`. -/
+theorem stepH1Fn_support (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (x : List Bool) (h1 : List Bool → Option (ZMod (F.order d))ˣ)
+    {t : (ZMod (F.order d))ˣ} {h1' : List Bool → Option (ZMod (F.order d))ˣ}
+    (hm : (t, h1') ∈ (stepH1Fn F d x h1).support) :
+    h1' x = some t := by
+  classical
+  cases hx : h1 x with
+  | some t₀ =>
+    rw [stepH1Fn, RandomOracle.answer_of_some _ h1 x t₀ hx] at hm
+    supp_cases hm
+    exact hx
+  | none =>
+    rw [stepH1Fn, RandomOracle.answer_of_none _ h1 x hx] at hm
+    supp_cases hm
+    simp
 
 open Classical in
 /-- Evaluate one `H₁(d', x)` query (`d' ≠ d`) lazily. -/
@@ -273,6 +292,23 @@ theorem decodeUnit_ofUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   have hu : IsUnit ((UnitScalar.ofUnit r).fwd : ZMod (F.order d)) := hcast ▸ r.isUnit
   simp only [decodeUnit, hu, ↓reduceDIte]
   exact Units.val_injective hcast
+
+/-- Decode a word `w` into the unique unit scalar `t` with `w = F.encode d (t • F.generator d)`,
+if one exists. -/
+@[expose] noncomputable def decodeUnitDlog (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (w : List Bool) : Option (ZMod (F.order d))ˣ :=
+  (F.decode d w).bind
+    (open Classical in
+      Function.extend (fun t : (ZMod (F.order d))ˣ => t • F.generator d) some (fun _ => none))
+
+/-- `decodeUnitDlog` recovers `t` from the canonical encoding of `t • F.generator d`. -/
+theorem decodeUnitDlog_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (t : (ZMod (F.order d))ˣ) :
+    decodeUnitDlog F d (F.encode d (t • F.generator d)) = some t := by
+  classical
+  have hinj : Function.Injective (fun t : (ZMod (F.order d))ˣ => t • F.generator d) :=
+    fun _ _ h => Units.val_injective (F.smul_generator_injective d h)
+  simp [decodeUnitDlog, F.decode_encode, hinj.extend_apply]
 
 private theorem foprfNetHandler_inr (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))

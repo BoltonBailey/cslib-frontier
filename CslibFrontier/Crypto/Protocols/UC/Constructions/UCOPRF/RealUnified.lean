@@ -258,21 +258,14 @@ private noncomputable def realGhostHandler (F : DecodablePrimeOrderGroupFamily)
 private noncomputable def realH1Of (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ro : OPRFROQuery F → Option OPRFROValue) (x : List Bool) : Option (ZMod (F.order d))ˣ :=
   (ro (.hashGroup d x)).bind fun
-    | .groupElem w =>
-      (F.decode d w).bind
-        (open Classical in
-          Function.extend (fun t : (ZMod (F.order d))ˣ => t • F.generator d)
-            some (fun _ => none))
+    | .groupElem w => decodeUnitDlog F d w
     | .digest _ => none
 
 private theorem realH1Of_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ro : OPRFROQuery F → Option OPRFROValue) (x : List Bool) (t : (ZMod (F.order d))ˣ)
     (h : ro (.hashGroup d x) = some (.groupElem (F.encode d (t • F.generator d)))) :
     realH1Of F d ro x = some t := by
-  classical
-  have hinj : Function.Injective (fun t : (ZMod (F.order d))ˣ => t • F.generator d) :=
-    fun _ _ h => Units.val_injective (F.smul_generator_injective d h)
-  simp [realH1Of, h, F.decode_encode, hinj.extend_apply]
+  simp [realH1Of, h, decodeUnitDlog_encode]
 
 private theorem realH1Of_update_other (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ro : OPRFROQuery F → Option OPRFROValue) {q : OPRFROQuery F}
@@ -476,22 +469,6 @@ private theorem realToUnified_update_h1 (F : DecodablePrimeOrderGroupFamily) (C 
           simp [realToUnified, Function.update, hc, hx, hnoH2 _ (Or.inr ⟨hc.1, hc.2.1, hw'⟩)]
         · simp [realToUnified, hc]
     · cases tag <;> simp [realToUnified, Function.update, hxx]
-
-private theorem stepH1Fn_support (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (x : List Bool) (h1 : List Bool → Option (ZMod (F.order d))ˣ)
-    {t : (ZMod (F.order d))ˣ} {h1' : List Bool → Option (ZMod (F.order d))ˣ}
-    (hm : (t, h1') ∈ (stepH1Fn F d x h1).support) :
-    h1' x = some t := by
-  classical
-  cases hx : h1 x with
-  | some t₀ =>
-    rw [stepH1Fn, RandomOracle.answer_of_some _ h1 x t₀ hx] at hm
-    supp_cases hm
-    exact hx
-  | none =>
-    rw [stepH1Fn, RandomOracle.answer_of_none _ h1 x hx] at hm
-    supp_cases hm
-    simp
 
 private theorem stepH1Fn_realToUnified (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (g : RealGhost F)
