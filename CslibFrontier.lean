@@ -12443,6 +12443,7 @@ public import CslibFrontier.Crypto.Protocols.MasseyOmura
 public import CslibFrontier.Computability.LocallyDecodable.LinearTwoQueryGKST
 public import CslibFrontier.Computability.Complexity.Fagin.Tableau
 public import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
+public import CslibFrontier.Probability.LampChart.MinimalClass
 public import CslibFrontier.Computability.Complexity.Classes.NoninteractiveZeroKnowledge
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCounting
 public import CslibFrontier.Probability.MoserTardos

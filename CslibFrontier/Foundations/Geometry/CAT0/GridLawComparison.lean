@@ -66,6 +66,32 @@ private theorem profE_mul (L : GridLaw M ι A) (a : ℝ) (Φ : (A → A → ℝ)
 @[expose] def BadProf (w : A → A → ℝ) (C₀ κ R : ℝ) (d : A → A → ℝ) : Prop :=
   C₀ * profEnergy w d + κ ≤ profVar d ∧ ∀ a b, d a b ≤ R
 
+/-- Nonnegative weights give nonnegative energy on every real table. -/
+theorem profEnergy_nonneg {w : A → A → ℝ} (hw : ∀ a b, 0 ≤ w a b) (d : A → A → ℝ) :
+    0 ≤ profEnergy w d :=
+  sum_nonneg fun a _ => sum_nonneg fun b _ => mul_nonneg (hw a b) (sq_nonneg _)
+
+private theorem continuous_profVar : Continuous (profVar : (A → A → ℝ) → ℝ) := by
+  unfold profVar
+  simp only [Finset.expect_eq_sum_div_card]
+  fun_prop
+
+private theorem continuous_profEnergy (w : A → A → ℝ) : Continuous (profEnergy w) :=
+  continuous_finsetSum _ fun a _ => continuous_finsetSum _ fun b _ =>
+    continuous_const.mul (((continuous_apply b).comp (continuous_apply a)).pow 2)
+
+/-- The set of bounded profiles violating the comparison is closed. -/
+theorem isClosed_badProf (w : A → A → ℝ) (C₀ κ R : ℝ) :
+    IsClosed {d : A → A → ℝ | (∀ a b, 0 ≤ d a b) ∧ BadProf w C₀ κ R d} := by
+  simp only [BadProf, Set.ofPred_and, Set.ofPred_forall]
+  refine IsClosed.inter ?_ (IsClosed.inter ?_ ?_)
+  · exact isClosed_iInter fun a => isClosed_iInter fun b =>
+      isClosed_le continuous_const ((continuous_apply b).comp (continuous_apply a))
+  · exact isClosed_le ((continuous_const.mul (continuous_profEnergy w)).add continuous_const)
+      continuous_profVar
+  · exact isClosed_iInter fun a => isClosed_iInter fun b =>
+      isClosed_le ((continuous_apply b).comp (continuous_apply a)) continuous_const
+
 omit [Fintype ι] [DecidableEq ι] in
 /-- The pointwise comparison behind the lower bound for bad profiles. -/
 private theorem profVar_sub_le (w : A → A → ℝ) (hw : ∀ a b, 0 ≤ w a b) {C₀ κ R q : ℝ} (hC₀ : 0 ≤ C₀)
@@ -73,8 +99,7 @@ private theorem profVar_sub_le (w : A → A → ℝ) (hw : ∀ a b, 0 ≤ w a b)
     (hd : ∀ a b, 0 ≤ d a b) :
     profVar d - C₀ * profEnergy w d ≤
       κ + R ^ 2 * (if BadProf w C₀ κ R d then 1 else 0) + profMoment q d / R ^ (q - 2) := by
-  have hE : 0 ≤ profEnergy w d := Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ =>
-    mul_nonneg (hw a b) (sq_nonneg _)
+  have hE := profEnergy_nonneg hw d
   have hMo : 0 ≤ profMoment q d / R ^ (q - 2) := div_nonneg
     (Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ => Real.rpow_nonneg (hd a b) _)
     (Real.rpow_nonneg hR.le _)

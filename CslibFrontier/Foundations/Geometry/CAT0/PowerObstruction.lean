@@ -47,35 +47,6 @@ namespace Cslib.CAT0.GridLaw
 
 variable {M : HadamardClass} {A : Type*} [Fintype A] [Nonempty A]
 
-omit [Nonempty A] in
-private theorem continuous_profVar : Continuous (profVar : (A → A → ℝ) → ℝ) := by
-  have : (profVar : (A → A → ℝ) → ℝ) = fun d : A → A → ℝ =>
-      (∑ a, (∑ b, d a b ^ 2) / Fintype.card A) / Fintype.card A := by
-    funext d
-    simp only [profVar, Finset.expect_eq_sum_div_card, Finset.card_univ]
-  rw [this]
-  refine Continuous.div_const (continuous_finsetSum _ fun a _ => Continuous.div_const
-    (continuous_finsetSum _ fun b _ => ?_) _) _
-  exact ((continuous_apply b).comp (continuous_apply a)).pow 2
-
-omit [Nonempty A] in
-private theorem continuous_profEnergy (w : A → A → ℝ) : Continuous (profEnergy w) :=
-  continuous_finsetSum _ fun a _ => continuous_finsetSum _ fun b _ =>
-    continuous_const.mul (((continuous_apply b).comp (continuous_apply a)).pow 2)
-
-omit [Nonempty A] in
-/-- The set of bounded profiles violating the comparison is closed. -/
-private theorem isClosed_badProf (w : A → A → ℝ) (C₀ κ R : ℝ) :
-    IsClosed {d : A → A → ℝ | (∀ a b, 0 ≤ d a b) ∧ BadProf w C₀ κ R d} := by
-  simp only [BadProf, Set.ofPred_and, Set.ofPred_forall]
-  refine IsClosed.inter ?_ (IsClosed.inter ?_ ?_)
-  · exact isClosed_iInter fun a => isClosed_iInter fun b =>
-      isClosed_le continuous_const ((continuous_apply b).comp (continuous_apply a))
-  · exact isClosed_le ((continuous_const.mul (continuous_profEnergy w)).add continuous_const)
-      continuous_profVar
-  · exact isClosed_iInter fun a => isClosed_iInter fun b =>
-      isClosed_le ((continuous_apply b).comp (continuous_apply a)) continuous_const
-
 /-- The existing bad-profile estimate at unit radius and zero comparison cost
 bounds the second moment by one plus the higher moment. -/
 private theorem V_one_le_moment {ι : Type*} [Fintype ι] [DecidableEq ι]
