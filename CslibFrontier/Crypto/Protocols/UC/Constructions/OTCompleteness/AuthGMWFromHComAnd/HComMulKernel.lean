@@ -1056,8 +1056,8 @@ theorem splitOT_query_delivered {κ mId j : ℕ} {sp : MulSpec} {C : Finset (Fin
 
 /-! ### Common `HComMulState` abort, frame, and `Option`-update helpers
 
-Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `setBitsList_frame`,
-`update_option_map`, and `update2_option_map`. -/
+Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `commitOT1_bank0`,
+`commitOT1_bank1`, `setBitsList_frame`, `update_option_map`, and `update2_option_map`. -/
 
 /-- Pure `abortMul mId i` state update when `mId < sF.cap` and `!(sF.mulSlots mId).delivered i`. -/
 @[expose] def HComMulState.markAbort (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
@@ -1098,6 +1098,39 @@ theorem commitListPure_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool)
       · rw [hteq] at hlt ⊢
         cases hb : ((commitListPure i slotFn bs n h).hcom.bank i).bits (slotFn n) <;>
           simp [hlt, setBit_bank_self, hb]
+
+/-- Party-`1` `commitOT1` commitment batch leaves bank `0` unchanged. -/
+theorem commitOT1_bank0 (c κ mId j : ℕ) (hS : HComAndState) :
+    let zs := List.replicate (mulOTLen κ) false
+    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
+    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+    hc2.hcom.bank 0 = hS.hcom.bank 0 := by
+  intro zs hc1 hc2
+  exact ((commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1).2.2.1 0
+    (by decide)).trans
+      ((commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS).2.2.1 0 (by decide))
+
+/-- Party-`1` `commitOT1` commitment batch commits `slotChoiceC`/`slotRecvV` on bank `1` and frames
+all other slots. -/
+theorem commitOT1_bank1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
+    (hS : HComAndState) (hcap : (hS.hcom.bank 1).cap = c + c * mulSlotStride κ) :
+    let zs := List.replicate (mulOTLen κ) false
+    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
+    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+    ((hc2.hcom.bank 1).bits (slotChoiceC c κ mId j)).isSome = true ∧
+    (∀ t < mulOTLen κ, ((hc2.hcom.bank 1).bits (slotRecvV c κ mId j t)).isSome = true) ∧
+    (∀ k, k ≠ slotChoiceC c κ mId j → (∀ t < mulOTLen κ, k ≠ slotRecvV c κ mId j t) →
+      (hc2.hcom.bank 1).bits k = (hS.hcom.bank 1).bits k) := by
+  intro zs hc1 hc2
+  obtain ⟨h1Cap, _, _, h1Ne, h1Some⟩ :=
+    commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS
+  obtain ⟨_, _, _, h2Ne, h2Some⟩ :=
+    commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+  exact ⟨(congrArg Option.isSome
+      (h2Ne _ (fun t ht => slotChoiceC_ne_slotRecvV hj hj ht))).trans
+        (h1Some 0 Nat.one_pos ((slotChoiceC_lt hm hj).trans_eq hcap.symm)),
+    fun t ht => h2Some t ht ((slotRecvV_lt hm hj ht).trans_eq ((h1Cap 1).trans hcap).symm),
+    fun k hkC hkV => (h2Ne k hkV).trans (h1Ne k fun _ _ => hkC)⟩
 
 theorem setBitsList_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool) :
     ∀ (n : ℕ) (h : HComAndState),

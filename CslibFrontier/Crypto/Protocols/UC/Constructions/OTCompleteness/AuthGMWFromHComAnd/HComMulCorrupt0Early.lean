@@ -731,36 +731,6 @@ theorem c0_step_startOT1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mI
 
 /-! ### Honest party-`1` action 2: `commitOT1` -/
 
-private theorem c0_commitOT1_bank0 (c κ mId j : ℕ) (hS : HComAndState) :
-    let zs := List.replicate (mulOTLen κ) false
-    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
-    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
-    hc2.hcom.bank 0 = hS.hcom.bank 0 := by
-  intro zs hc1 hc2
-  exact ((commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1).2.2.1 0
-    (by decide)).trans
-      ((commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS).2.2.1 0 (by decide))
-
-private theorem c0_commitOT1_bank1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
-    (hS : HComAndState) (hcap : (hS.hcom.bank 1).cap = c + c * mulSlotStride κ) :
-    let zs := List.replicate (mulOTLen κ) false
-    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
-    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
-    ((hc2.hcom.bank 1).bits (slotChoiceC c κ mId j)).isSome = true ∧
-    (∀ t < mulOTLen κ, ((hc2.hcom.bank 1).bits (slotRecvV c κ mId j t)).isSome = true) ∧
-    (∀ k, k ≠ slotChoiceC c κ mId j → (∀ t < mulOTLen κ, k ≠ slotRecvV c κ mId j t) →
-      (hc2.hcom.bank 1).bits k = (hS.hcom.bank 1).bits k) := by
-  intro zs hc1 hc2
-  obtain ⟨h1Cap, _, _, h1Ne, h1Some⟩ :=
-    commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS
-  obtain ⟨_, _, _, h2Ne, h2Some⟩ :=
-    commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
-  exact ⟨(congrArg Option.isSome
-      (h2Ne _ (fun t ht => slotChoiceC_ne_slotRecvV hj hj ht))).trans
-        (h1Some 0 Nat.one_pos ((slotChoiceC_lt hm hj).trans_eq hcap.symm)),
-    fun t ht => h2Some t ht ((slotRecvV_lt hm hj ht).trans_eq ((h1Cap 1).trans hcap).symm),
-    fun k hkC hkV => (h2Ne k hkV).trans (h1Ne k fun _ _ => hkC)⟩
-
 private theorem c0_commitOT1_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     {sS : HComMulSimState} {sF : HComMulState} {sp : MulSpec}
     (hInv : C0Inv c κ C (sS, sF)) (hm : mId < c) (hj : j < mulCheckReps κ)
@@ -782,8 +752,8 @@ private theorem c0_commitOT1_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h1 : (
   set hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
   have hInv1 := hInv.hcom.commitS_honest h1 (slotChoiceC c κ mId j) false
   have hInv2 := SplitHComInv.commitListS_honest h1 (slotRecvV c κ mId j) zs (mulOTLen κ) hInv1
-  have h2b0 := c0_commitOT1_bank0 c κ mId j sS.hcom
-  obtain ⟨h2C, h2V, h2Same⟩ := c0_commitOT1_bank1 hm hj sS.hcom (hInv.hcom.capS 1)
+  have h2b0 := commitOT1_bank0 c κ mId j sS.hcom
+  obtain ⟨h2C, h2V, h2Same⟩ := commitOT1_bank1 hm hj sS.hcom (hInv.hcom.capS 1)
   have hs := hInv.sess mId
   have hallF := c0_not_allReady_of_recvV_none hs hj hrvN
   refine ⟨hInv.corruptEq, hInv2, ⟨hInv.ot.msgLen, hInv.ot.msgsLen, hInv.ot.recvImp⟩,
@@ -867,7 +837,7 @@ private theorem c0_commitOT1_deliver {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
     exact simEval_pure simOutTag _ _
   · set e := c0Eff (cap κ) κ sS sF ω
     set e' := c0Eff (cap κ) κ sS' sF ω
-    have h2b0 : hc2.hcom.bank 0 = sS.hcom.hcom.bank 0 := c0_commitOT1_bank0 (cap κ) κ mId j sS.hcom
+    have h2b0 : hc2.hcom.bank 0 = sS.hcom.hcom.bank 0 := commitOT1_bank0 (cap κ) κ mId j sS.hcom
     have hcEq : e'.c = e.c := funext fun m' => funext fun j' => by
       simp only [e, e', c0Eff, c0EffC, sS', c0HonestIdx, c0SessHonest,
         c0BranchOk, c0BaseOk, c0MaskOk, c0BitR, c0BitMaskR, c0BitMaskU, h2b0]
