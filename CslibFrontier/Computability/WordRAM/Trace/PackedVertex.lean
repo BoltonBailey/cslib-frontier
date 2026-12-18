@@ -231,6 +231,22 @@ theorem vertexBatches_length {α : Type*} (n : ℕ) (vs : List α) :
   simp only [vertexBatches, List.length_splitLengths, List.length_replicate]
 
 open scoped Nat in
+/-- At capacity `width / 24`, the final batch may be partial. Each occupied
+word provides at least one slot per 47 bits. -/
+theorem packed_allocation_le (vertices width : ℕ) (h : 24 ≤ width) :
+    (vertices ⌈/⌉ (width / 24)) * width ≤ 47 * (vertices + width) := by
+  let cap := width / 24
+  have hw : width ≤ 47 * cap := by dsimp [cap]; omega
+  calc
+    (vertices ⌈/⌉ cap) * width ≤ (vertices ⌈/⌉ cap) * (47 * cap) :=
+      Nat.mul_le_mul_left _ hw
+    _ = 47 * ((vertices ⌈/⌉ cap) * cap) := by ac_rfl
+    _ ≤ 47 * (vertices + width) := by
+      apply Nat.mul_le_mul_left
+      rw [Nat.ceilDiv_eq_add_pred_div]
+      exact (Nat.div_mul_le_self _ _).trans (by dsimp [cap]; omega)
+
+open scoped Nat in
 /-- Every vertex appears once in the batch partition when the capacity is positive. -/
 theorem vertexBatches_flatten {α : Type*} (n : ℕ) (hn : 24 ≤ n) (vs : List α) :
     (vertexBatches n vs).flatten = vs := by

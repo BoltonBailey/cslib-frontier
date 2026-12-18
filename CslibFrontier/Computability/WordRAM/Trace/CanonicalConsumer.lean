@@ -119,14 +119,32 @@ theorem length_orderedConsumers_le : (orderedConsumers c).length ≤ 2 * c.size 
   let L := consumerLayout c base
   L.pairBase + 4 * L.count
 
+/-- One check for each input, gate, output and ordered consumer junction. -/
+abbrev checkerVertexCount : ℕ := n + c.size + o + (orderedConsumers c).length
+
 /-- The local check at each vertex of the circuit's checker graph. Vertices are numbered as in
 `consumerLayout`: the inputs, gates and designated outputs, then one fan-out junction per
 consumer in `orderedConsumers`. -/
-@[expose] def circuitKind (i : Fin (n + c.size + o + (orderedConsumers c).length)) :
+@[expose] def circuitKind (i : Fin (checkerVertexCount c)) :
     Jobs.CheckerPins.Kind :=
   if hi : i.val < n then .copyOutput
   else if hg : i.val < n + c.size then
     .gate (c.program.lines ⟨i.val - n, by omega⟩).op
   else if i.val < n + c.size + o then .copyBoundary else .junction
+
+open scoped Nat
+
+/-- Words needed for the checker vertices at capacity `width / 24`. Below width 24
+the capacity is zero, so the formal quotient is zero and does not describe a packing. -/
+@[expose] def checkerWordCount (width : ℕ) : ℕ :=
+  checkerVertexCount c ⌈/⌉ (width / 24)
+
+/-- The packed checker region has linear bit volume, including the final partial word. -/
+theorem checkerWordCount_volume (width : ℕ) (h : 24 ≤ width) :
+    checkerWordCount c width * width ≤ 47 * (n + 3 * c.size + 2 * o + width) := by
+  apply (Jobs.packed_allocation_le (checkerVertexCount c) width h).trans
+  unfold checkerVertexCount
+  have := length_orderedConsumers_le c
+  omega
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
