@@ -1623,6 +1623,14 @@ Aaron Bernstein and Cliff Stein.
 *Proceedings of the Twenty-Seventh Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2016)*, pp. 692–711, SIAM, 2016 (bibliography key `BernsteinStein2016`). https://doi.org/10.1137/1.9781611974331.ch50 . Bibliographic metadata checked via Crossref on 2026-12-07 UTC; the paywalled SIAM proceedings PDF was not inspected firsthand, so no internal theorem or section locators are claimed.
 Cited as background in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) and [assadibernstein2019](#assadibernstein2019) for the EDCS matching-approximation framework.
 
+<a id="berry1941"></a>
+## berry1941
+
+Andrew C. Berry.
+"The Accuracy of the Gaussian Approximation to the Sum of Independent Variates."
+*Transactions of the American Mathematical Society* 49(1), 122–136, January 1941 (bibliography key `Berry1941`). https://doi.org/10.1090/S0002-9947-1941-0003498-3 . Checked firsthand on 2026-12-18 UTC against the published American Mathematical Society journal PDF (https://www.ams.org/journals/tran/1941-049-01/S0002-9947-1941-0003498-3/S0002-9947-1941-0003498-3.pdf , 15 pages, printed pp. 122–136, `967,860` bytes, SHA-256 `dbefed5bb53f5c8c72ca7a49f630219835980e22c42b849f479714565b3b2734`), and cross-checked against the unrestricted Internet Archive digitized scan of Vol. 49 (https://archive.org/details/sim_american-mathematical-society-transactions_january-june-1941_49 , full-volume PDF, 563 pages, SHA-256 `d89dfbd0b32a7019ae0ed80af4530b243b529ebdb035939974dc705ce5b8e407`, article at PDF pp. 126–140): Section 1 (pp. 122–123, eqs. (1), (3), (5)–(10)) defines the moment-ratio `λ(X_k) = μ_3(X_k) / μ_2(X_k)` (zero when `μ_2(X_k) = 0`), `Λ = max_k λ(X_k)`, `σ = (∑ σ_k^2)^(1/2)`, `ε = Λ / σ`, the standard normal cdf `G(x)`, and `M = sup_x |F(x) - G((x - α) / σ)|`; Theorem 1 (p. 124) states `M ≤ (1.88) ε`; Theorem 2 (p. 124) gives `C = sup M / ε ≥ 1 / (2π)^(1/2)`; eqs. (13)–(15) (p. 125) reduce to case `(R)` (`α_k = 0`, `σ = 1`, `ε < 1 / 1.88`); and Theorem 5 (p. 136) states `M ≤ (3.6) η^(1 / (m + 1))` for `m > 2` with `η = (1 / σ^m) ∑ μ_m(X_k)`.
+Cited in [BerryEsseen.lean](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) (which proves the summed Lyapunov-ratio bound with explicit non-optimal constant `30`; since `(∑ μ_3(X_k)) / σ^3 ≤ Λ / σ`, that bound implies the `Λ / σ` rate) and [RademacherBerryEsseen.lean](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean).
+
 <a id="bertsekas88"></a>
 ## bertsekas88
 
@@ -10674,6 +10682,15 @@ Empty and disconnected graphs are included.
 The implementation recomputes Boolean-list labels and the proof uses the four-point property from [Brandstädt–Dragan–Nicolai](#brandstadtdragannicolai97), rather than partition refinement.
 Original polynomial-time multi-tape certificates are proved in [ChordalColoring/PolyTime.lean](../CslibFrontier/Algorithms/Lean/ChordalColoring/PolyTime.lean); the source's linear-time bound is not claimed.
 
+<a id="ross2011"></a>
+## ross2011
+
+Nathan Ross.
+"Fundamentals of Stein's Method."
+*Probability Surveys* 8, 210–293, 2011 (bibliography key `Ross2011`). https://doi.org/10.1214/11-PS182 . Checked firsthand on 2026-12-18 UTC against the arXiv preprint PDF, https://arxiv.org/pdf/1109.1880v1 (86 pages, `745,400` bytes, SHA-256 `78cb3b0b439fea213c638d69d80b629123298b5e673683d2338d4b8da394115b`; journal bibliographic metadata verified via Crossref; all locators below follow `arXiv:1109.1880v1`): Section 1, Theorem 1.1 (p. 2) states the independent identically distributed Berry–Esseen bound `|P(W_n ≤ x) - Φ(x)| ≤ 1.88 E|X_1|^3 / √n` citing [berry1941](#berry1941); Section 2, Lemma 2.2 and Corollary 2.3 (pp. 6–7, eqs. (2.1)–(2.3)) give the Kolmogorov Stein equation `f_x'(w) - w f_x(w) = I[w ≤ x] - Φ(x)` and its explicit piecewise solution; Section 3.1, Theorem 3.2 and Lemma 3.3 (pp. 10–11, eqs. (3.2)–(3.4)) state the Wasserstein bound for sums of independent random variables and the leave-one-out expansion `E[W f(W)] = E[n^(-1/2) ∑_i X_i (f(W) - f(W_i))]`; Section 3.6, Theorem 3.24, Lemma 3.25, and Corollary 3.26 (p. 33, eq. (3.38)) give the Kolmogorov-metric formulation, `‖f_x‖ ≤ √(π / 2)`, `‖f_x'‖ ≤ 2`, and the increment bound `|(w + u) f_x(w + u) - (w + v) f_x(w + v)| ≤ (|w| + √(2π) / 4)(|u| + |v|)` (citing Chen–Goldstein–Shao, Lemma 2.3); and Section 3.6.2 (pp. 35–36, eqs. (3.44)–(3.47) and Lemma 3.29) treats bounded exchangeable pairs via the integral split and clipped-ramp concentration inequality.
+This survey does not prove the general unbounded non-identically-distributed third-moment Kolmogorov-metric Berry–Esseen theorem.
+Cited in [BerryEsseen.lean](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) for the Kolmogorov-metric Stein-equation, leave-one-out, increment-bound, and clipped-ramp proof techniques.
+
 <a id="roth1982"></a>
 ## roth1982
 
@@ -11647,6 +11664,17 @@ Andrew M. Steane.
 *Proceedings of the Royal Society of London.
 Series A: Mathematical, Physical and Engineering Sciences* 452(1954), 2551–2577, 1996 (bibliography key `Steane1996`). https://doi.org/10.1098/rspa.1996.0136 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
+
+<a id="stein1972"></a>
+## stein1972
+
+Charles Stein.
+"A Bound for the Error in the Normal Approximation to the Distribution of a Sum of Dependent Random Variables."
+*Proceedings of the Sixth Berkeley Symposium on Mathematical Statistics and Probability, Volume 2: Probability Theory*, pp. 583–602, University of California Press, 1972 (bibliography key `Stein1972`).
+Checked firsthand on 2026-12-18 UTC against the open-access UC Berkeley Library Digital Collections PDF, https://digitalassets.lib.berkeley.edu/math/ucb/text/math_s6_v2_article-34.pdf (20 pages, printed pp. 583–602, `848,215` bytes, SHA-256 `640ef7da23c80c0ae6b9a9f658809284e408e3762e9b75ab202b26c2a1e46e3e`): Section 2, Lemma 2.1 and its proof (printed pp. 585–586, PDF pp. 3–4) define `N h = (2π)^(-1/2) ∫ h(x) e^(-x^2 / 2) dx` (eq. (2.8)) and the Stein solution `f(w) = e^(w^2 / 2) ∫_{-∞}^w [h(x) - N h] e^(-x^2 / 2) dx` (eq. (2.9)) of `f'(w) - w f(w) = h(w) - N h` (eq. (2.12)), derive the auxiliary-field identity in eqs. (2.10)–(2.13) and (2.22) (p. 587), and note `|f(w)| ≤ 1`, `|w f(w)| ≤ 1` in eq. (2.23) (p. 587).
+In Section 2, eq. (2.63) and Lemma 2.5, eqs. (2.64)–(2.66) (printed pp. 594–595, PDF pp. 12–13), give the explicit piecewise solution `f(w)` for `h = χ^{(-∞, b]}` and prove `|f(w)| ≤ 1`, `|w f(w)| ≤ 1`, and `|f'(w)| ≤ 1` via the Mills's-ratio bounds in eqs. (2.67)–(2.68) (p. 594).
+Section 1 (p. 583) states the Berry–Esseen theorem for independent identically distributed random variables and cites Berry [1] and Esséen (1945) [2] (p. 602).
+Cited in [BerryEsseen.lean](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) and [RademacherBerryEsseen.lean](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) for the Stein-equation and leave-one-out proof method.
 
 <a id="stein1993"></a>
 ## stein1993
