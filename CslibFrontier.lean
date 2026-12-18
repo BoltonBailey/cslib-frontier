@@ -16813,6 +16813,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Driver
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster.Op
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Certificate
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.RectSignedButterfly.Program
 public import CslibFrontier.Crypto.Quantum.QROM.O2H
 public import CslibFrontier.Crypto.Computational.Benaloh.Security

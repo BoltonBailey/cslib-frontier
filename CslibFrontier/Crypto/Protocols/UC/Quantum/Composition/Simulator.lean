@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.DummyAdversary
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedCalls
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 
 /-!
@@ -34,6 +35,7 @@ measurement. These bounds leave computation time unrestricted.
 
 * `qDummyAdversary_polyBounded` bounds the dummy by one call.
 * `qCompSim_polyBounded` bounds attachment of an adversary to a simulator.
+* `ImportedBound.qHybridSimMachine` counts only imported calls, with bound `max m 1`.
 * `qHybridSim_polyBounded` allows one extra call for forwarding.
 * `qAbsorbAdversary_polyBounded` and `qAbsorbHybrid_polyBounded` bound the total
   environment cost of each absorption using `absorbPoly`.
@@ -94,6 +96,30 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
         (.inr ⟨.inr (.inl q), Function.Embedding.inr⟩))
     | .inr (.inr j) => fun s => (fun x => (Sum.inr (Sum.inr x.1), x.2)) <$>
         ProbOracleComp.simulate (liftChild LP LN Out NetR) ((S.handle j).run s)
+
+open OracleComp (IsCostBounded) in
+/-- An outer request makes one imported call. A child request uses the child's bound
+even if its computation makes private samples or device queries. -/
+theorem ImportedBound.qHybridSimMachine
+    {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
+      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
+    {m : ℕ} (h : ImportedBound S m) :
+    ImportedBound (qHybridSimMachine LP LN Out NetR S) (max m 1) := by
+  rintro (x | q | j) s
+  case inr.inr =>
+    erw [OracleComp.isCostBounded_map_iff]
+    refine (portCost_simulate (handler := liftChild LP LN Out NetR) (h j s) ?_ ?_).mono
+      (le_max_left _ _)
+    · intro op
+      rw [liftChild]
+      exact IsCostBounded.query _
+    · intro q e
+      rw [liftChild, OracleComp.isCostBounded_map_iff]
+      exact IsCostBounded.query _
+  all_goals
+    erw [StateT.run_lift, bind_pure_comp, OracleComp.isCostBounded_map_iff,
+      OracleComp.isCostBounded_map_iff]
+    exact (IsCostBounded.query _).mono (le_max_right _ _)
 
 /-- Relabeling the child network adds no call, even for an activation with private samples. -/
 private theorem liftChild_bound {V : Type} (LP : Fin n × In → Type) (LN : NetQ → Type)

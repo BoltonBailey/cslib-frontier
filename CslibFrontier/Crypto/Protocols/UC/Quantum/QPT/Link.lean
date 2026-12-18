@@ -25,6 +25,7 @@ polynomial bounds for sampling, activation and state growth.
 
 ## Main results
 
+* `queriesSatisfy_simulate_forward` preserves elementarity when routing port calls.
 * `queriesSatisfy_simulate_wireMap` transports elementarity along a wire embedding.
 * `queriesSatisfy_host_runFrom` and `queriesSatisfy_host_link` preserve elementarity from a
   given state and a sampled initial state, respectively.
@@ -46,6 +47,23 @@ section Elementary
 
 variable {O : Type} {ιI ιE : Type} {LI : ιI → Type} {I : ιI → Type} {LE : ιE → Type}
   {E : ιE → Type}
+
+/-- A handler that forwards device operations unchanged only has to establish the
+elementary gate restriction for its port handlers. The latter may also map the reply. -/
+theorem queriesSatisfy_simulate_forward {V α : Type}
+    {handler : (q : QOp V ⊕ (Σ i, LI i ↪ V)) →
+      ProbOracleComp (QPorts V LE E) (QPorts V LI I q)}
+    {program : ProbOracleComp (QPorts V LI I) α}
+    (h : OracleComp.QueriesSatisfy IsElementaryReq program)
+    (device : ∀ op, handler (.inl op) =
+      ProbOracleComp.query (spec := QPorts V LE E) (.inl op))
+    (port : ∀ i e, OracleComp.QueriesSatisfy IsElementaryReq (handler (.inr ⟨i, e⟩))) :
+    OracleComp.QueriesSatisfy IsElementaryReq (ProbOracleComp.simulate handler program) := by
+  refine ProbOracleComp.QueriesSatisfy.simulate (handler := handler) h ?_
+  rintro (op | ⟨i, e⟩) hq
+  · rw [device]
+    rcases op with ⟨_, _, _ | _⟩ <;> exact ProbOracleComp.QueriesSatisfy.query hq
+  · exact port i e
 
 /-- Renaming the wires of a program keeps its unitaries elementary. -/
 theorem queriesSatisfy_simulate_wireMap {V V' ι α : Type} {LL Q : ι → Type} (f : V ↪ V')

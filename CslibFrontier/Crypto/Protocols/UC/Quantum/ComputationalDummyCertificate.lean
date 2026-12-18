@@ -77,17 +77,14 @@ private theorem forward_handle (hnorm : i.UniformNormalization) (hcard : HasLend
     (by unfold enc inputEnc encHandlerCall; realize_ppt) ?_
   intro ch
   have hpass := passWord_ppt i.Channel hnorm hcard ch
-  have hcap : ComputableInPolyTime (fun x : Call => x.1.replyBound) enc encUnary := by
-    unfold enc inputEnc encHandlerCall
-    realize_ppt
   have hreply := hnorm.reply
   have hpost : ComputableInPolyTime
       (fun x : Call × List Bool => (i.replyNormalize x.1.1.secParam ch x.2, []))
       (encProd enc encBits) (encProd encBits encBits) := by
     unfold enc inputEnc encHandlerCall normInput at *
     realize_ppt
-  exact ((IsOraclePPTOn.query_take (.inr ch : DeviceOperation ⊕ i.Channel) hpass hcap).map_with
-    hpost).of_eq (fun x => (forward_word (lend := lend) x.1 ch x.2.1.2 x.2.2).symm)
+  have hq := IsOraclePPTOn.query_take (.inr ch : DeviceOperation ⊕ i.Channel) hpass cap_ppt
+  exact (hq.map_with hpost).of_eq (fun x => (forward_word (lend := lend) x.1 ch x.2.1.2 x.2.2).symm)
 
 private def forwardCertificate (hnorm : i.UniformNormalization) (hcard : HasLendCard n i card) :
     DepQPTCertificate (forward (n := n) L S) i i lend lend where

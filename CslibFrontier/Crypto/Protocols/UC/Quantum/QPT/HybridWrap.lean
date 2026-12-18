@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Certificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftCert
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Tactic.RealizePPT
@@ -177,11 +178,6 @@ variable (hcard : ComputableInPolyTime
     (fun x : PPTParam n × List Bool => cardNQ x.1.secParam (nq.queryDecoder.decode x.2))
     (encProd (encPPTParam n) encBits) encUnary)
 
-private theorem cap_ppt :
-    ComputableInPolyTime (fun x : Call n => x.1.replyBound) (enc n) encUnary := by
-  unfold enc inputEnc encHandlerCall
-  realize_ppt
-
 private theorem original_ppt (ch : Unit ⊕ Unit)
     {word : Call n → List Bool} (hw : ComputableInPolyTime word (enc n) encBits) :
     IsOraclePPTOn (enc n) (encProd encBits encBits)
@@ -270,18 +266,6 @@ private theorem width :
     rintro ⟨p, ⟨⟩, _ | ⟨_ | _, w⟩⟩ <;> rfl
   exact hp.sum hn
 
-private theorem elementary {κ : ℕ} {V α : Type}
-    {program : ProbOracleComp (QPorts V (LS κ) (partySpec n SubIn SubOut)) α}
-    (h : OracleComp.QueriesSatisfy IsElementaryReq program) :
-    OracleComp.QueriesSatisfy IsElementaryReq
-      (ProbOracleComp.simulate (liftSub (SubOut := SubOut) (NR := NR) (LNQ := LNQ κ)) program) := by
-  refine ProbOracleComp.QueriesSatisfy.simulate (handler := liftSub) h ?_
-  rintro (op | ⟨g, e⟩) hq
-  · rw [liftSub]
-    rcases op with ⟨_, _, _ | _⟩ <;> exact ProbOracleComp.QueriesSatisfy.query hq
-  · rw [liftSub]
-    exact ProbOracleComp.QueriesSatisfy.query trivial
-
 end Hybrid
 
 open Hybrid
@@ -339,12 +323,19 @@ theorem QHybridProtocol.IsQPT.hybridWrap
       obtain ⟨_, _, rfl⟩ := hresult
       exact Nat.le_add_right _ _
   · rintro κ C (x | q | q) s
-    · exact Hybrid.elementary (cert.elementary κ C (.inl x) s)
-    · erw [hybridWrap_handle_inr_inl_run, OracleComp.queriesSatisfy_map_iff]
-      exact Hybrid.elementary (cert.elementary κ C (.inr q) s)
-    · erw [StateT.run_lift, bind_pure_comp, OracleComp.queriesSatisfy_map_iff,
+    case inr.inr =>
+      erw [StateT.run_lift, bind_pure_comp, OracleComp.queriesSatisfy_map_iff,
         OracleComp.queriesSatisfy_map_iff]
       exact OracleComp.QueriesSatisfy.query trivial
+    case' inl => have hgate := cert.elementary κ C (.inl x) s
+    case' inr.inl =>
+      erw [hybridWrap_handle_inr_inl_run, OracleComp.queriesSatisfy_map_iff]
+      have hgate := cert.elementary κ C (.inr q) s
+    all_goals
+      refine queriesSatisfy_simulate_forward (handler := liftSub) hgate (fun _ => rfl) ?_
+      intro g e
+      rw [liftSub]
+      exact ProbOracleComp.QueriesSatisfy.query trivial
 
 end Cslib.Crypto.Protocols.UC.Quantum
 end

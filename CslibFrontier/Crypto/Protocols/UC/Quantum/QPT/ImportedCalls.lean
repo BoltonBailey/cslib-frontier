@@ -25,6 +25,7 @@ Private sampling and device operations do not invoke a subroutine.
 ## Main results
 
 * `ImportedBound.ofBounded` forgets the cost of device operations and coins.
+* `portCost_simulate` transfers a port budget through a cost-preserving or cheaper handler.
 * `portCost_simulate_wireMap` preserves arbitrary port costs when relabeling wires.
 * `ImportedBound.comp` multiplies the component allowances under composition.
 -/
@@ -55,19 +56,38 @@ theorem ImportedBound.ofBounded {M : QMachine O LI I LE E} {n : ℕ}
     (h : M.IsBounded n) : ImportedBound M n :=
   fun q s => (h.2 q s).of_le (by rintro (_ | _ | _) <;> simp [portCost])
 
+/-- A simulation preserves a port budget when device handlers have zero port cost
+and each port handler costs at most the original port's charge. -/
+theorem portCost_simulate {V V' α : Type} {cost : ιI → ℕ} {cost' : ιJ → ℕ}
+    {handler : (q : QOp V ⊕ (Σ i, LI i ↪ V)) →
+      ProbOracleComp (QPorts V' LJ J) (QPorts V LI I q)}
+    {p : ProbOracleComp (QPorts V LI I) α} {n : ℕ}
+    (h : IsCostBounded (portCost (WZ := V) cost) p n)
+    (device : ∀ op, IsCostBounded (portCost (WZ := V') cost') (handler (.inl op)) 0)
+    (port : ∀ i e, IsCostBounded (portCost (WZ := V') cost') (handler (.inr ⟨i, e⟩)) (cost i)) :
+    IsCostBounded (portCost (WZ := V') cost') (ProbOracleComp.simulate handler p) n := by
+  have splitCost {W ι : Type} {L : ι → Type} (c : ι → ℕ) :
+      portCost (WZ := W) (LE := L) c =
+        Sum.elim (fun _ => 0) (fun q => portCost c (.inr q)) := by
+    funext q
+    cases q <;> rfl
+  rw [splitCost] at h ⊢
+  refine ProbOracleComp.isCostBounded_simulate (handler := handler) ?_ h
+  rw [← splitCost]
+  rintro (op | ⟨i, e⟩)
+  · exact device op
+  · exact port i e
+
 /-- Relabeling the wires of a program preserves its port cost. -/
 theorem portCost_simulate_wireMap {V V' α : Type} (f : V ↪ V')
     {cost : ιI → ℕ} {p : ProbOracleComp (QPorts V LI I) α} {n : ℕ}
     (h : IsCostBounded (portCost (WZ := V) cost) p n) :
     IsCostBounded (portCost (WZ := V') cost)
       (ProbOracleComp.simulate (wireMap f) p) n := by
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine h.interpret fun q => ?_
-  rcases q with k | op | ⟨q, e⟩
-  · exact IsCostBounded.query (spec := probOracleSpec (QPorts V' LI I)) (.inl k)
-  · exact IsCostBounded.query (spec := probOracleSpec (QPorts V' LI I))
+  refine portCost_simulate (handler := wireMap f) h ?_ ?_
+  · exact fun op => IsCostBounded.query (spec := probOracleSpec (QPorts V' LI I))
       (.inr (.inl (op.map f)))
-  · exact IsCostBounded.query (spec := probOracleSpec (QPorts V' LI I))
+  · exact fun q e => IsCostBounded.query (spec := probOracleSpec (QPorts V' LI I))
       (.inr (.inr ⟨q, e.trans f⟩))
 
 /-- The imported-call bound for sequential composition is the product of the two bounds. -/
