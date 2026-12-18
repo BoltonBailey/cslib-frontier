@@ -335,7 +335,9 @@ end Functionality
 
 section Helpers
 
-private def opprfAnsFn {ID F CSeed Tag Payload : Type} [DecidableEq F] [Zero Payload]
+/-- Deterministic evaluation of ideal `F_OPPRF` outputs given programmed sender queries and
+independent uniform fallback answers `fresh`. -/
+@[expose] def opprfAnsFn {ID F CSeed Tag Payload : Type} [DecidableEq F] [Zero Payload]
     [Sub Payload] {p : CuckooParams} (S : CuckooScheme ID CSeed p)
     (deriveQueryKey : CSeed → Fin p.numHashes → ID → F) (seed : CSeed)
     (senderIn : List (ID × Payload)) (recvIn : List ID) (dummies : Fin p.numBins → F)
@@ -345,21 +347,27 @@ private def opprfAnsFn {ID F CSeed Tag Payload : Type} [DecidableEq F] [Zero Pay
     (fun kv => decide (kv.1 = opprfReceiverQueries S deriveQueryKey seed recvIn dummies b))).map
       Prod.snd).getD (fresh b)
 
-private def eqMuxOut1Fn {Tag Payload : Type} [DecidableEq Tag] [AddCommGroup Payload]
+/-- Deterministic receiver output share produced by `idealEqMuxDist` for fixed sender masks
+`(rTag, rPay)`, OPPRF answers `opprfAns`, and sender output share `out₀`. -/
+@[expose] def eqMuxOut1Fn {Tag Payload : Type} [DecidableEq Tag] [AddCommGroup Payload]
     (p : CuckooParams) (rTag : Fin p.numBins → Tag) (rPay : Fin p.numBins → Payload)
     (opprfAns : Fin p.numBins → Tag × Payload) (out₀ : Fin p.numBins → Bool × Payload) :
     Fin p.numBins → Bool × Payload := fun b =>
   let eq_b := decide ((opprfAns b).1 = rTag b)
   (Bool.xor (out₀ b).1 eq_b, (if eq_b then rPay b + (opprfAns b).2 else 0) - (out₀ b).2)
 
-private def idealOut1Fn {ID CSeed Payload : Type} [DecidableEq ID] [AddCommGroup Payload]
+/-- Deterministic ideal receiver output share produced by `circuitPSIFunctionality` for fixed
+shared seed `seed` and sender output share `out₀`. -/
+@[expose] def idealOut1Fn {ID CSeed Payload : Type} [DecidableEq ID] [AddCommGroup Payload]
     {p : CuckooParams} (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × Payload)) (recvIn : List ID)
     (out₀ : Fin p.numBins → Bool × Payload) : Fin p.numBins → Bool × Payload := fun b =>
   let tgt := idealBinTarget S seed senderIn recvIn b
   (Bool.xor (out₀ b).1 tgt.1, tgt.2 - (out₀ b).2)
 
-private theorem prob_tag_hit_le {Tag : Type} [Fintype Tag] [Nonempty Tag]
+/-- Union bound `p.numBins / |Tag|` for a fixed tag vector `f` colliding with uniform `rTag` in
+at least one bin. -/
+theorem prob_tag_hit_le {Tag : Type} [Fintype Tag] [Nonempty Tag]
     (p : CuckooParams) (f : Fin p.numBins → Tag) :
     (PMF.uniformOfFintype (Fin p.numBins → Tag)).toOuterMeasure
         {rTag | ∃ b : Fin p.numBins, f b = rTag b} ≤
@@ -372,7 +380,8 @@ private theorem prob_tag_hit_le {Tag : Type} [Fintype Tag] [Nonempty Tag]
   simp only [List.length_singleton, Nat.cast_one, Finset.sum_const, Finset.card_univ,
     Fintype.card_fin, nsmul_eq_mul, mul_one, le_refl]
 
-private theorem idealBinTarget_false_snd {ID CSeed Payload : Type} [DecidableEq ID] [Zero Payload]
+/-- Whenever `idealBinTarget` reports a non-match (`false`), its payload coordinate is `0`. -/
+theorem idealBinTarget_false_snd {ID CSeed Payload : Type} [DecidableEq ID] [Zero Payload]
     {p : CuckooParams} (S : CuckooScheme ID CSeed p) (seed : CSeed)
     (senderIn : List (ID × Payload)) (recvIn : List ID) (b : Fin p.numBins)
     (hf : (idealBinTarget S seed senderIn recvIn b).1 = false) :
@@ -390,7 +399,10 @@ private theorem idealBinTarget_false_snd {ID CSeed Payload : Type} [DecidableEq 
       | none => rfl
       | some _ => simp only [hc] at hf; cases hf
 
-private theorem opprfAns_eq_of_good {ID F CSeed Tag Payload : Type} [DecidableEq ID] [DecidableEq F]
+/-- Under a valid Cuckoo placement, injective query keys on `senderIn ∪ recvIn`, and empty-bin
+dummy disjointness, `opprfAnsFn` returns `(rTag b, payload - rPay b)` on matched bins and `fresh b`
+on unmatched bins. -/
+theorem opprfAns_eq_of_good {ID F CSeed Tag Payload : Type} [DecidableEq ID] [DecidableEq F]
     [Zero Payload] [Sub Payload] {p : CuckooParams} (S : CuckooScheme ID CSeed p)
     (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)
     (senderIn : List (ID × Payload)) (recvIn : List ID)
@@ -685,7 +697,10 @@ theorem circuitPSIHybrid_correct_closeTo {ID F CSeed Tag Payload : Type} [Decida
     simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
   simpa only [PMF.map_comp, Function.comp_def, hideal] using hc
 
-private theorem receiverJoint_good_closeTo {ID F CSeed Tag Payload : Type} [DecidableEq ID]
+/-- Pointwise receiver-view simulation step on fixed good `(seed, dummies)`: within
+`p.numBins / |Tag|`, the `(F_OPPRF, F_EQ)`-hybrid receiver view and joint outputs match uniform
+`opprfAns` paired with `idealOut1Fn`. -/
+theorem receiverJoint_good_closeTo {ID F CSeed Tag Payload : Type} [DecidableEq ID]
     [DecidableEq F] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
     [AddCommGroup Payload] [Fintype Payload] [Nonempty Payload] {p : CuckooParams}
     (S : CuckooScheme ID CSeed p) (deriveQueryKey : CSeed → Fin p.numHashes → ID → F)

@@ -138,6 +138,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat.BadSet
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
+public import CslibFrontier.Crypto.Protocols.CircuitPSI.VOLE
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleCheck
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation
