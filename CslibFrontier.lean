@@ -12428,6 +12428,7 @@ public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.State
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Menger
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul
 public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
+public import CslibFrontier.Computability.WordRAM.Trace.StreamTape
 public import CslibFrontier.Foundations.Data.Array.SetGrow
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 public import CslibFrontier.Foundations.Data.Code.Multilinearity
