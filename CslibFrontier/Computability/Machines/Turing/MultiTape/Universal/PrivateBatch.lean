@@ -14,7 +14,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Si
 
 The public machine sends a chunk of jobs to one processor. Its controller advances to the
 next job only on a positive halt, gives each job its own clock and preserves both occurrences
-of each private bit request. Its signed count is the product of individual acceptance counts.
+of each private bit request. Its signed count is `privateWeight`,
+the product of individual acceptance counts. For `2 ≤ n`, `count_private_machine` proves this
+for at most `n` jobs with a clock of `n ^ 20` simulated transitions per job.
 
 ## References
 
@@ -163,6 +165,22 @@ private theorem chunk_clock {n jobs : ℕ} (hn : 2 ≤ n) (hj : jobs ≤ n) :
     _ = n ^ 22 := by rw [← pow_succ, Nat.mul_comm, ← pow_succ]
     _ ≤ _ := Nat.pow_le_pow_right (by omega) (by decide)
 
+/-- The number of private completions for the jobs of one public branch. Each job
+occurrence chooses its own path of the native multitape transition system. -/
+def privateWeight (n : ℕ) (d : MultiTapeTM.Universal.Desc) (js : List (List Bool)) : ℤ :=
+  (js.map fun j => count (accepting (MultiTapeTM.Universal.Signed.move d
+    (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d)).prod
+
+/-- With no jobs there is exactly one private completion. -/
+theorem privateWeight_nil (n : ℕ) (d : MultiTapeTM.Universal.Desc) : privateWeight n d [] = 1 := by
+  simp [privateWeight]
+
+/-- A single job contributes its signed accepting count at the private clock. -/
+theorem privateWeight_singleton (n : ℕ) (d : MultiTapeTM.Universal.Desc) (j : List Bool) :
+    privateWeight n d [j] = count (accepting (MultiTapeTM.Universal.Signed.move d
+      (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d) := by
+  simp [privateWeight]
+
 /-- Run real private multitape transitions on each issued job string, with the private
 description fixed for the chunk. The resulting simulated-step count is exactly the product
 of the positive accepting path counts. -/
@@ -172,7 +190,7 @@ theorem count_private_machine (d : MultiTapeTM.Universal.Desc) (js : List (List 
       (j.map MultiTapeTM.Universal.eBit)
     let init := fun _ : List Bool => MultiTapeTM.Universal.Signed.initial d
     count (next move init (n ^ 20)) (n ^ 100) (start init (n ^ 20) js) =
-      (js.map fun j => count (accepting (move j)) (n ^ 20) (init j)).prod := by
+      privateWeight n d js := by
   exact count_start _ _ _ _ _ (chunk_clock hn hj)
 
 end Turing.SignedReplay.PrivateBatch

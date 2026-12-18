@@ -44,6 +44,8 @@ processors is the private completion count of the issued jobs.
   `cap` bits.
 * `headerWidth_le_iff`: the header fits `w` bits exactly when `√n < 2 ^ w`.
 * `maxRecord_half`: for `4096 ≤ n` the largest record fills at most half a chunk.
+* `chunkCount_eq_privateWeight`: a processor counts the private completions of the jobs
+  it parses, with count zero for invalid records.
 * `reserved_shape_of_cost`: jobs within the length cap and the public clock fill exactly the
   reserved processors, each with a chunk of `n / 8` bits.
 * `reserved_count_of_lengths`: the product of the processor counts over the reserved stream is
@@ -299,30 +301,38 @@ contribute zero. The simulation uses the prescribed per-job and per-chunk clocks
     let init := fun _ : List Bool => MultiTapeTM.Universal.Signed.initial d
     count (next move init (n ^ 20)) (n ^ 100) (start init (n ^ 20) js)
 
+/-- A processor counts the private completions of its parsed jobs. A successful parse
+bounds the number of jobs by `n / 8`, so even when `n < 2` the empty batch fits. -/
+theorem chunkCount_eq_privateWeight (n : ℕ) (d : MultiTapeTM.Universal.Desc) (bits : List Bool) :
+    chunkCount n d bits =
+      (readChunk (headerWidth n) n.sqrt (n / 8) bits).elim 0 (privateWeight n d) := by
+  unfold chunkCount
+  cases h : readChunk (headerWidth n) n.sqrt (n / 8) bits with
+  | none => rfl
+  | some js =>
+    have hj := (readChunk_bounds h).1
+    rcases Nat.lt_or_ge n 2 with hn | hn
+    · obtain rfl : js = [] := List.eq_nil_of_length_eq_zero (by omega)
+      exact count_start _ _ _ [] _ (by simp)
+    · exact count_private_machine d js n hn (by omega)
+
 /-- A processor on an all-zero chunk parses no jobs and counts one. -/
 theorem chunkCount_zero (n : ℕ) (d : MultiTapeTM.Universal.Desc) :
     chunkCount n d (List.replicate (n / 8) false) = 1 := by
-  rw [chunkCount, readChunk_zeros]
-  simpa using count_start _ _ (n ^ 20) ([] : List (List Bool)) (n ^ 100) (by simp)
+  rw [chunkCount_eq_privateWeight, readChunk_zeros, Option.elim_some, privateWeight_nil]
 
 private theorem stream_count (n : ℕ) (hn : 4096 ≤ n) (js : List (List Bool))
     (hj : ∀ j ∈ js, j.length ≤ n.sqrt) (d : MultiTapeTM.Universal.Desc) :
-    ((stream n js).map (chunkCount n d)).prod =
-      (js.map fun j => count (accepting (MultiTapeTM.Universal.Signed.move d
-        (j.map MultiTapeTM.Universal.eBit))) (n ^ 20)
-          (MultiTapeTM.Universal.Signed.initial d)).prod := by
-  let f := fun (j : List Bool) => count (accepting (MultiTapeTM.Universal.Signed.move d
-    (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d)
+    ((stream n js).map (chunkCount n d)).prod = privateWeight n d js := by
   have hc (b) (hb : b ∈ chunks n js) :
-      chunkCount n d (chunkBits (headerWidth n) (n / 8) b) = (b.map f).prod := by
-    have hlen := (jobs_le_records _ b).trans (chunk_fits n hn js hj hb)
-    rw [chunkCount, read_stream_chunks n hn js hj hb]
-    exact count_private_machine d b n (by omega) (by omega)
+      chunkCount n d (chunkBits (headerWidth n) (n / 8) b) = privateWeight n d b := by
+    rw [chunkCount_eq_privateWeight, read_stream_chunks n hn js hj hb, Option.elim_some]
   simp only [stream, List.map_map, Function.comp_def]
   have hjs : js = (chunks n js).flatten := by simp [chunks, flatten_group]
   rw [List.map_congr_left (fun b hb => hc b hb)]
   conv_rhs => rw [hjs]
-  simp [List.map_flatten, List.prod_flatten, Function.comp_def, f]
+  unfold privateWeight
+  simp [List.map_flatten, List.prod_flatten, Function.comp_def]
 
 /-- Number of private processors reserved from the public bounds alone. -/
 @[expose] def processorCount (w n ticks : ℕ) : ℕ :=
@@ -352,10 +362,7 @@ theorem reserved_shape_of_cost (w n ticks : ℕ) (hn : 4096 ≤ n) (hw : n.sqrt 
 serialization and zero-filling the remaining reserved processors. -/
 theorem reserved_count_of_lengths (w n ticks : ℕ) (hn : 4096 ≤ n) (js : List (List Bool))
     (hj : ∀ j ∈ js, j.length ≤ n.sqrt) (d : MultiTapeTM.Universal.Desc) :
-    ((reservedStream w n ticks js).map (chunkCount n d)).prod =
-      (js.map fun j => count (accepting (MultiTapeTM.Universal.Signed.move d
-        (j.map MultiTapeTM.Universal.eBit))) (n ^ 20)
-          (MultiTapeTM.Universal.Signed.initial d)).prod := by
+    ((reservedStream w n ticks js).map (chunkCount n d)).prod = privateWeight n d js := by
   simpa [reservedStream, chunkCount_zero n d] using
     stream_count n hn js hj d
 

@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Jobs
 
-open Turing.MultiTapeTM.Universal Turing.SignedReplay.PrivateBatch
+open Turing.MultiTapeTM.Universal
 open Turing.MultiTapeTM.Universal.Signed
 
 /-- Pair each parsed job, as a list of `eBit` symbols, with its private witness word,
@@ -53,15 +53,9 @@ theorem chunkCount_eq_sum_checkReplayJobs (d : Desc) (n : ℕ) (bits : List Bool
       (readChunk (headerWidth n) n.sqrt (n / 8) bits).elim 0 fun js =>
         ∑ words : Fin js.length → Fin (n ^ 20) → Bool,
           if checkReplayJobs d (attachReplayWords js words) then (1 : ℤ) else 0 := by
-  unfold chunkCount
-  cases h : readChunk (headerWidth n) n.sqrt (n / 8) bits with
+  rw [chunkCount_eq_privateWeight]
+  cases readChunk (headerWidth n) n.sqrt (n / 8) bits with
   | none => rfl
-  | some js =>
-    have hj := (readChunk_bounds h).1
-    refine Eq.trans ?_ (sum_checkReplayJobs d js (n ^ 20)).symm
-    rcases Nat.lt_or_ge n 2 with hn | hn
-    · obtain rfl : js = [] := List.eq_nil_of_length_eq_zero (by omega)
-      exact count_start _ _ _ [] _ (by simp)
-    · exact count_private_machine d js n hn (by omega)
+  | some js => exact (sum_checkReplayJobs d js (n ^ 20)).symm
 
 end Cslib.WordRAM.RegisterTrace.Jobs
