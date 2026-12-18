@@ -72,8 +72,10 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.tableFn_evalLayerTable`: `evalLayerTable` computes `LayeredCircuit.value`.
 * `Cslib.Interactive.GKR.ofNatCoeffList_sumcheckRoundCoeffs`: `sumcheckRoundCoeffs` computes the
   exact honest GKR sumcheck round polynomial.
-* `Cslib.Interactive.GKR.length_coreHistoryReply_le`: unconditional reply-length bound
-  `≤ (sizeBound + 3) * elemWidth p`.
+* `Cslib.Interactive.GKR.length_coreHistoryReply_le`,
+  `Cslib.Interactive.GKR.length_coreHistoryReply_le_of_width_le`: reply-length bounds
+  `≤ (sizeBound + 3) * elemWidth p` (unconditional) and `≤ (W + 3) * elemWidth p` (under a
+  per-layer width bound `∀ i < depth, width i ≤ W`).
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
@@ -1001,12 +1003,12 @@ private theorem coreStateOfHistory_remaining_le {I : Type} (C : I → LayeredCir
   exact hfold h coreInit (Nat.zero_le _)
 
 /-- Every reply produced by `coreHistoryReply` has bit length at most
-`((C inst.index).sizeBound + 3) * elemWidth inst.modulus`. -/
-theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
+`(W + 3) * elemWidth inst.modulus` whenever every layer `i < (C inst.index).depth` has width at
+most `W`. -/
+theorem length_coreHistoryReply_le_of_width_le {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (inst : Instance I) (h : Interaction.History)
-    (msg : List Bool) :
-    (coreHistoryReply C wiring inst h msg).length ≤
-      ((C inst.index).sizeBound + 3) * elemWidth inst.modulus := by
+    (msg : List Bool) {W : ℕ} (hW : ∀ i < (C inst.index).depth, (C inst.index).width i ≤ W) :
+    (coreHistoryReply C wiring inst h msg).length ≤ (W + 3) * elemWidth inst.modulus := by
   have hrem := coreStateOfHistory_remaining_le C inst h
   dsimp only [coreHistoryReply, coreReply]
   set s := coreStateOfHistory C inst h
@@ -1016,12 +1018,23 @@ theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
         mem_sumcheckRoundCoeffs_lt C wiring inst.index _ inst.modulus _ _ _ hc),
       length_sumcheckRoundCoeffs]
     exact Nat.mul_le_mul_right _ (by omega)
-  · have hi : s.remaining - 1 ≤ (C inst.index).depth := by omega
-    have hw : (C inst.index).width (s.remaining - 1) ≤ (C inst.index).sizeBound :=
-      (C inst.index).width_le_sizeBound hi
+  · have hi : s.remaining - 1 < (C inst.index).depth := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hskip
+      omega
+    have hw : (C inst.index).width (s.remaining - 1) ≤ W := hW (s.remaining - 1) hi
     rw [length_encodeResidues (fun _ hc => mem_linePolyCoeffs_lt inst.modulus _ _ _ _ hc),
       length_linePolyCoeffs]
     exact Nat.mul_le_mul_right _ (by omega)
+
+/-- Every reply produced by `coreHistoryReply` has bit length at most
+`((C inst.index).sizeBound + 3) * elemWidth inst.modulus`. -/
+theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) (h : Interaction.History)
+    (msg : List Bool) :
+    (coreHistoryReply C wiring inst h msg).length ≤
+      ((C inst.index).sizeBound + 3) * elemWidth inst.modulus :=
+  length_coreHistoryReply_le_of_width_le C wiring inst h msg fun _ hi =>
+    (C inst.index).width_le_sizeBound hi.le
 
 /-- On every execution of `verifierWithLineCheck` (with a deterministic line checker) against
 `coreHistoryProver`, the transcript has at most `1 + depth * (4 * sizeBound + 2)` rounds, every

@@ -18,9 +18,12 @@ import CslibFrontier.Computability.Interactive.GKR.WiringSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -51,19 +54,26 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
    `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` (instantiated via a `private`
    `DSPACE`/`WiringSpace` line prover with no remaining abstract line-checker; tracking #892
    ahead of composition with `BooleanLayering` for unpadded `Circuit.IsLogspaceUniform` and
-   `LogspaceUniformNCAll`) deliver verifier time
-   `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`, deterministic honest prover
-   per-round `ComputableInOWithOutput` time `P_prov (S w.length + |encReplyInput|)` and total
-   transcript time `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every
-   supported execution (up to the existential constant factor of `ComputableInOWithOutput`),
-   perfect completeness (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3`
-   against every unbounded randomized stateful `Complexity.Prover Unit` when `[1]` fails at every
-   prime in `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
+   `LogspaceUniformNCAll`) deliver for a single `PolynomiallyBounded Q`:
+   verifier time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
+   round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit`
+   (no factor linear in `w.length`; `w.length` enters through `(C w.length).depth` and
+   `(S w.length).log2`, and per-query length depends on `w.length` only via `(S w.length).log2`),
+   the same `((C w.length).depth + 1) * Q ((S w.length).log2)` round-count and total two-way
+   transcript communication bounds on every supported honest-prover execution (with every
+   verifier and prover message having bit-length at most `Q ((S w.length).log2)`),
+   deterministic honest prover per-round `ComputableInOWithOutput` time
+   `P_prov (S w.length + |encReplyInput|)` and total transcript time
+   `∑ k, pTime (w, out.2.take k, (out.2[k]).1) ≤ P_tot (S w.length)` on every supported execution
+   (up to the existential constant factor of `ComputableInOWithOutput`), perfect completeness
+   (`acceptProb = 1`) at `honestPrime C w.length`, and soundness `≤ 1 / 3` against every
+   unbounded randomized stateful `Complexity.Prover Unit` when `[1]` fails at every prime in
+   `[4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
    `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` assumes compact binary-index `depth`/`width`
    time and space hypotheses (`hd`, `hd_space`, `hw`, `hw_space`), layer padding `hpad`,
-   unary-index wiring (`encWiringQuery ℕ encUnary encNat`), and fixed target output `[1]`, and does
-   not certify verifier work-space, public-coin transcripts, or a `d · polylog S` round-count
-   bound.
+   unary-index wiring (`encWiringQuery ℕ encUnary encNat`), and fixed target output `[1]`, and still
+   does not certify verifier work-space or public-coin transcripts.
 
 ## Main definitions
 
@@ -84,15 +94,20 @@ for log-space-uniform families via `WiringSpace` (`lineSpaceBound`) and `DSPACE`
   unbounded stateful randomized `Complexity.Prover Unit`.
 * `Cslib.Interactive.GKR.exists_time_primeGKRVerifier`: verifier oracle-machine runtime bound
   `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`.
+* `Cslib.Interactive.GKR.queryBounds_primeGKRVerifier`:
+  `((C w.length).depth + 1) * poly((S w.length).log2)` round-count and
+  `poly((S w.length).log2)` verifier-query-length bounds against arbitrary stateful provers (no
+  factor linear in `w.length`).
 * `Cslib.Interactive.GKR.acceptProb_primeGKRVerifier_primeHistoryProver`: perfect completeness
   (`= 1`) of `primeHistoryProver`.
-* `Cslib.Interactive.GKR.length_primeHistoryReply_le`: history-independent polynomial reply-length
-  bound for `primeHistoryReply`.
+* `Cslib.Interactive.GKR.length_primeHistoryReply_le`: history-independent
+  `poly((S w.length).log2 + msg.length)` reply-length bound for `primeHistoryReply`.
 * `Cslib.Interactive.GKR.exists_computableInO_primeHistoryReply`: native
   `ComputableInOWithOutput` per-round time and space certificate for `primeHistoryReply`.
-* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: end-to-end doubly-efficient
-  GKR theorem combining verifier time, per-round and total deterministic prover time, perfect
-  completeness, and soundness over an abstract `DelegatedLineProver`.
+* `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedWiring`: intermediate
+  padded-`LayeredCircuit` step (tracking #892) combining verifier time, round-count, per-message
+  length, honest-prover total two-way communication, per-round and total deterministic prover time,
+  perfect completeness, and soundness over an abstract `DelegatedLineProver`.
 * `Cslib.Interactive.GKR.exists_doublyEfficientGKR_of_paddedLogSpaceWiring`: intermediate
   padded-`LayeredCircuit` step (tracking #892) instantiating doubly-efficient delegated GKR for
   compact log-space-uniform padded `LayeredCircuit` families via `WiringSpace` and `DSPACE`.
@@ -172,6 +187,24 @@ private theorem honestPrime_le_of_sizeBound (C : ℕ → LayeredCircuit) {n S : 
     honestPrime C n ≤ 40 * (S + 1) ^ 2 := by
   have := (honestPrime_spec C n).2.2.1
   have := layerCost_le_of_sizeBound (C n) hd hw
+  omega
+
+private theorem width_le_log2_of_pow_le {w S : ℕ} (h : 2 ^ w ≤ S) : w ≤ S.log2 := by
+  rw [Nat.log2_eq_log_two]
+  exact Nat.le_log_of_pow_le Nat.one_lt_two h
+
+private theorem length_encNat_le_of_le_forty_mul {p S : ℕ} (hp : p ≤ 40 * (S + 1) ^ 2) :
+    (encNat p).length ≤ 11 * S.log2 + 11 := by
+  have hlen := length_encNat_le_of_le_mul_pow hp
+  rw [show Nat.size 40 = 6 by decide] at hlen
+  omega
+
+private theorem elemWidth_le_mul_log2_add {s p : ℕ} (hp : p ≤ 40 * (s + 1) ^ 2) :
+    elemWidth p ≤ 11 * s.log2 + 12 := by
+  have hlog : Nat.log 2 p ≤ (encNat p).length := by
+    simpa only [encNat_apply, Nat.size_eq_bits_len, Nat.log2_eq_log_two] using Nat.log2_le_size p
+  have hlen := length_encNat_le_of_le_forty_mul hp
+  dsimp only [elemWidth]
   omega
 
 /-- Opening phase of the prime-selecting GKR verifier: reads a candidate binary prime `p` of
@@ -334,6 +367,154 @@ theorem exists_time_primeGKRVerifier (C : ℕ → LayeredCircuit)
     (isOraclePPTOn_primeOpenInst C hd hw hpad)
     (fun n _ oracle s z hz => (primeOpenInst_support C n oracle s z hz).1)
     S hn
+
+private theorem primeOpenInst_queryBounds (C : ℕ → LayeredCircuit) {S : ℕ → ℕ}
+    (hn : ∀ n, n ≤ S n) (n : ℕ) :
+    (primeOpenInst C n).IsQueryBounded 1 ∧
+      (primeOpenInst C n).QueriesSatisfy (fun req => req.2.length ≤ (S n).log2 + 1) ∧
+      ∀ inst ∈ OracleComp.support (primeOpenInst C n),
+        inst.index = n ∧ inst.modulus ≤ 8 * layerCost (C n) := by
+  refine ⟨ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => by
+      dsimp only
+      split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0,
+    OracleComp.QueriesSatisfy.bind ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+      (ProbOracleComp.QueriesSatisfy.query (length_encNat_le_log2 (hn n)))) fun _ => by
+      dsimp only
+      split_ifs <;> exact OracleComp.QueriesSatisfy.pure _, fun inst hmem => ?_⟩
+  dsimp only [primeOpenInst] at hmem
+  supp_cases hmem with ⟨raw, -, hmem⟩
+  rcases hmem with ⟨hcond, rfl⟩ | ⟨_, rfl⟩
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+    exact ⟨rfl, by dsimp only; omega⟩
+  · exact ⟨rfl, Nat.zero_le _⟩
+
+private theorem length_encLineEquation_le_of_sizeBound {C : ℕ → LayeredCircuit}
+    {q : LineEquation ℕ} {n S : ℕ}
+    (hn : n ≤ S) (hd : (C n).depth ≤ S) (hw : ∀ i ≤ (C n).depth, 2 ^ (C n).width i ≤ S)
+    (hidx : q.index = n) (hlay : q.layer < (C n).depth) (hmod : q.modulus ≤ 40 * (S + 1) ^ 2)
+    (hpt : q.point.length = (C n).width (q.layer + 1))
+    (hlf : q.left.length ≤ (C n).width q.layer)
+    (hrt : q.right.length ≤ (C n).width q.layer)
+    (hqv : ∀ v ∈ q.point, v < q.modulus) (hqlv : ∀ v ∈ q.left, v < q.modulus)
+    (hqrv : ∀ v ∈ q.right, v < q.modulus)
+    (hcl : q.claim < q.modulus) (hz : q.atZero < q.modulus) (ho : q.atOne < q.modulus) :
+    (encLineEquation ℕ encNat q).length ≤ 5000 * (S.log2 + 1) ^ 2 := by
+  set L := S.log2
+  set M := L * (22 * L + 23) + 11 * L + 11
+  have hm : (encNat q.modulus).length ≤ 11 * L + 11 :=
+    length_encNat_le_of_le_forty_mul hmod
+  have hsc {v : ℕ} (hv : v < q.modulus) : (encNat v).length ≤ M :=
+    ((length_encNat_mono hv.le).trans hm).trans (by dsimp only [M]; nlinarith)
+  have hi : (encNat q.index).length ≤ M :=
+    (length_encNat_le_log2 (hidx ▸ hn)).trans (by dsimp only [M]; nlinarith)
+  have hla : (encNat q.layer).length ≤ M :=
+    (length_encNat_le_log2 (hlay.le.trans hd)).trans (by dsimp only [M]; nlinarith)
+  have hvec {xs : List ℕ} (hxs : xs.length ≤ L) (hxm : ∀ v ∈ xs, v < q.modulus) :
+      (encNatList xs).length ≤ M := by
+    have hlen := length_encList_le_mul encNat hxs fun v hv =>
+      (length_encNat_mono (hxm v hv).le).trans hm
+    dsimp only [M] at *
+    nlinarith
+  have hp := hvec (hpt ▸ width_le_log2_of_pow_le (hw _ (by omega))) hqv
+  have hl := hvec (hlf.trans (width_le_log2_of_pow_le (hw _ hlay.le))) hqlv
+  have hr := hvec (hrt.trans (width_le_log2_of_pow_le (hw _ hlay.le))) hqrv
+  have hclm := hsc hcl
+  have hzm := hsc hz
+  have hom := hsc ho
+  have hbound : (encLineEquation ℕ encNat q).length ≤ 17 * M + 8 := by
+    enc_len [encLineEquation_apply, encLineEquationFields]
+  dsimp only [M] at hbound
+  nlinarith
+
+private theorem queryBounds_verifierWithLineCheck_of_sizeBound (C : ℕ → LayeredCircuit)
+    (check : LineEquation ℕ → FunctionOracleComp Unit Bool) {c d n S : ℕ}
+    (hq : ∀ q : LineEquation ℕ,
+      (check q).IsQueryBounded (c * ((encLineEquation ℕ encNat q).length + 1) ^ d) ∧
+        (check q).QueriesSatisfy fun r =>
+          r.2.length ≤ c * ((encLineEquation ℕ encNat q).length + 1) ^ d)
+    (inst : Instance ℕ) (hidx : inst.index = n) (hn : n ≤ S) (hd : (C n).depth ≤ S)
+    (hw : ∀ i ≤ (C n).depth, 2 ^ (C n).width i ≤ S)
+    (hmod : inst.modulus ≤ 40 * (S + 1) ^ 2) (Q₀ : ℕ)
+    (hQ₀ : c * (5000 * (S.log2 + 1) ^ 2 + 1) ^ d ≤ Q₀) :
+    (verifierWithLineCheck C check inst).IsQueryBounded
+      (1 + (C n).depth * (4 * S.log2 + 2 + Q₀)) ∧
+    (verifierWithLineCheck C check inst).QueriesSatisfy fun req =>
+      req.2.length ≤ max Q₀ ((S.log2 + 1) * (22 * S.log2 + 23)) := by
+  rcases inst with ⟨idx, mod, inp, clm⟩
+  dsimp only at hidx hmod ⊢
+  subst hidx
+  have hqb := queryBounds_verifierWithLineCheck C check ⟨idx, mod, inp, clm⟩ Q₀ Q₀
+    fun q hqidx hqlay hqmod hqpt hql hqr hqv hqlv hqrv hqcl hqz hqo =>
+      have hlen := length_encLineEquation_le_of_sizeBound hn hd hw hqidx hqlay (hqmod ▸ hmod)
+        hqpt hql hqr (hqmod ▸ hqv) (hqmod ▸ hqlv) (hqmod ▸ hqrv)
+        (hqmod ▸ hqcl) (hqmod ▸ hqz) (hqmod ▸ hqo)
+      have hle := hQ₀.trans' (Nat.mul_le_mul_left c
+        (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) d))
+      ⟨(hq q).1.mono hle, (hq q).2.mono fun _ hr => hr.trans hle⟩
+  have hsum := Finset.sum_le_card_nsmul (Finset.range (C idx).depth)
+    (fun i => 4 * (C idx).width i + 2 + Q₀) (4 * S.log2 + 2 + Q₀) fun i hi => by
+      have hwi := width_le_log2_of_pow_le (hw i (Finset.mem_range.mp hi).le)
+      omega
+  simp only [Finset.card_range, smul_eq_mul] at hsum
+  have hmod_len := length_encNat_le_of_le_forty_mul hmod
+  have hwd := width_le_log2_of_pow_le (hw (C idx).depth le_rfl)
+  refine ⟨hqb.1.mono (Nat.add_le_add_left hsum 1), hqb.2.mono fun _ h => ?_⟩
+  rcases le_max_iff.mp h with h | h
+  · exact h.trans (le_max_left _ _)
+  · have hmul := Nat.mul_le_mul (show max 1 ((C idx).width (C idx).depth) ≤ S.log2 + 1 by omega)
+      (show 2 * (encNat mod).length + 1 ≤ 22 * S.log2 + 23 by omega)
+    exact h.trans (hmul.trans (le_max_right _ _))
+
+/-- Round-count and verifier-query-length budgets for `primeGKRVerifier` against arbitrary
+stateful provers: the verifier makes at most `((C w.length).depth + 1) * Q ((S w.length).log2)`
+queries, each of bit-length at most `Q ((S w.length).log2)`, with no factor linear in `w.length`
+(`w.length` enters only through `(C w.length).depth` and `(S w.length).log2`). -/
+theorem queryBounds_primeGKRVerifier (C : ℕ → LayeredCircuit)
+    {check : LineEquation ℕ → FunctionOracleComp Unit Bool}
+    (hc : IsOraclePPTOn (encLineEquation ℕ encNat) encBool check)
+    (prefixInput : ℕ → List ℕ) (S : ℕ → ℕ)
+    (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n)
+    (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
+    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧ Monotone Q ∧
+      (∀ w : List Bool,
+        (primeGKRVerifier C check prefixInput w).IsQueryBounded
+          (((C w.length).depth + 1) * Q (S w.length).log2)) ∧
+      ∀ w : List Bool,
+        (primeGKRVerifier C check prefixInput w).QueriesSatisfy fun req =>
+          req.2.length ≤ Q (S w.length).log2 := by
+  obtain ⟨c, d, hq⟩ := hc.query_bounds
+  let Q₀ (L : ℕ) : ℕ := c * (5000 * (L + 1) ^ 2 + 1) ^ d
+  let Q (L : ℕ) : ℕ := 4 * L + 2 + Q₀ L + (L + 1) * (22 * L + 23) + L + 4
+  have hstep (w : List Bool) (inst : Instance ℕ)
+      (hi : inst ∈ OracleComp.support (primeOpenInst C w.length)) :=
+    have h := (primeOpenInst_queryBounds C hn w.length).2.2 inst hi
+    have hmod_b : inst.modulus ≤ 40 * (S w.length + 1) ^ 2 := by
+      linarith [layerCost_le_of_sizeBound (C w.length) (hdepth w.length) (hwidth w.length)]
+    queryBounds_verifierWithLineCheck_of_sizeBound C check hq
+      { inst with input := prefixInput inst.modulus ++ w.map Bool.toNat }
+      h.1 (hn w.length) (hdepth w.length) (hwidth w.length) hmod_b (Q₀ (S w.length).log2) le_rfl
+  have hpb : Cslib.PolynomiallyBounded Q := by
+    dsimp only [Q, Q₀]
+    fun_prop
+  have hmono : Monotone Q := fun _ _ h => by
+    dsimp only [Q, Q₀]
+    gcongr
+  refine ⟨Q, hpb, hmono, fun w => ?_, fun w => ?_⟩
+  · refine (OracleComp.IsCostBounded.bind_on_support (primeOpenInst_queryBounds C hn w.length).1
+      fun inst hi => (hstep w inst hi).1).mono ?_
+    have hq1 := Nat.mul_le_mul_left (C w.length).depth
+      (show 4 * (S w.length).log2 + 2 + Q₀ (S w.length).log2 ≤ Q (S w.length).log2 from
+        ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _))
+    rw [Nat.add_mul, Nat.one_mul]
+    dsimp only [Q] at hq1 ⊢
+    omega
+  · refine OracleComp.IsCostBounded.bind_on_support (m := 0)
+      ((primeOpenInst_queryBounds C hn w.length).2.1.mono fun _ h => by
+        dsimp only [Q]
+        omega)
+      fun inst hi => (hstep w inst hi).2.mono fun _ h => by
+        dsimp only [Q]
+        omega
 
 /-! ### Computable multiplexed honest prover and perfect completeness -/
 
@@ -844,45 +1025,41 @@ theorem exists_computableInO_primeHistoryReply (C : ℕ → LayeredCircuit)
   dsimp only [encIn, P] at hdn hdd ⊢
   split_ifs <;> omega
 
-/-- History-independent polynomial bit-length bound on every reply of `primeHistoryReply`. -/
+/-- History-independent `poly((S w.length).log2 + msg.length)` bit-length bound on every
+reply of `primeHistoryReply` (no factor linear in `w.length`). -/
 theorem length_primeHistoryReply_le (C : ℕ → LayeredCircuit)
     (wiring : WiringQuery ℕ → Bool) {S : ℕ → ℕ} (dl : DelegatedLineProver C S)
     (prefixInput : ℕ → List ℕ) (hdepth : ∀ n, (C n).depth ≤ S n)
     (hwidth : ∀ n i, i ≤ (C n).depth → 2 ^ (C n).width i ≤ S n) :
     ∃ R : ℕ → ℕ, Cslib.PolynomiallyBounded R ∧ Monotone R ∧
       ∀ w h msg, (primeHistoryReply C wiring dl prefixInput w h msg).length ≤
-        R (S w.length + msg.length) := by
+        R ((S w.length).log2 + msg.length) := by
   obtain ⟨cL, dL, hL⟩ := dl.limit_polyTime.polyBounded_length.exists_le
-  let R (m : ℕ) : ℕ := (m + 4) * (40 * (m + 1) ^ 2 + 1) + cL * (m + 1) ^ dL + 1
+  let R (m : ℕ) : ℕ := (m + 3) * (11 * m + 12) + cL * (m + 1) ^ dL + 1
   refine ⟨R, by dsimp only [R]; fun_prop, fun _ _ h => by dsimp only [R]; gcongr,
     fun w h msg => ?_⟩
-  set m := S w.length + msg.length
+  set m := (S w.length).log2 + msg.length
   have hp_le := honestPrime_le_of_sizeBound C (hdepth w.length) (hwidth w.length)
-  have hsb := LayeredCircuit.sizeBound_le (C w.length) (hdepth w.length) (hwidth w.length)
-  have hpq : honestPrime C w.length + 1 ≤ 40 * (m + 1) ^ 2 + 1 :=
-    Nat.add_le_add_right (hp_le.trans
-      (Nat.mul_le_mul_left 40 (Nat.pow_le_pow_left (by omega) 2))) 1
+  have hp_len : (encNat (honestPrime C w.length)).length ≤ 11 * m + 11 :=
+    (length_encNat_le_of_le_forty_mul hp_le).trans (by omega)
+  have hew : elemWidth (honestPrime C w.length) ≤ 11 * m + 12 :=
+    (elemWidth_le_mul_log2_add hp_le).trans (by omega)
   cases h with
   | nil =>
-    have h1 := length_encNat_le_self (honestPrime C w.length)
-    have h2 := Nat.le_mul_of_pos_left (40 * (m + 1) ^ 2 + 1) (show 0 < m + 4 by omega)
-    dsimp only [primeHistoryReply, R, m] at h2 hpq ⊢
+    have hprod : 11 * m + 11 ≤ (m + 3) * (11 * m + 12) := by nlinarith
+    dsimp only [primeHistoryReply, R]
     omega
   | cons _ rest =>
     dsimp only [primeHistoryReply, multiplexedHistoryReply]
     match hdec : LineEquation.decodeRequestWord Decoder.nat msg with
     | none =>
-      have hcore := length_coreHistoryReply_le C wiring
+      have hcore := length_coreHistoryReply_le_of_width_le C wiring
         ⟨w.length, honestPrime C w.length,
           prefixInput (honestPrime C w.length) ++ w.map Bool.toNat, [1]⟩
-        (filterCoreHistory rest) msg
-      have hew : elemWidth (honestPrime C w.length) ≤ honestPrime C w.length + 1 := by
-        have := Nat.log_le_self 2 (honestPrime C w.length)
-        unfold elemWidth
-        omega
-      have hprod := Nat.mul_le_mul
-        (show (C w.length).sizeBound + 3 ≤ m + 4 by omega) (hew.trans hpq)
-      dsimp only [R, m] at hcore hprod ⊢
+        (filterCoreHistory rest) msg fun i hi =>
+          width_le_log2_of_pow_le (hwidth w.length i hi.le)
+      have hprod := Nat.mul_le_mul (show (S w.length).log2 + 3 ≤ m + 3 by omega) hew
+      dsimp only [R] at hcore hprod ⊢
       omega
     | some (_, none) =>
       simp only [List.length_singleton, R]
@@ -952,7 +1129,7 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
     (hPprov : Cslib.PolynomiallyBounded P_prov) (hmPprov : Monotone P_prov)
     (hpTime : ∀ x, pTime x ≤ P_prov (S x.1.length + (Interaction.encReplyInput encBits x).length))
     (hR : Cslib.PolynomiallyBounded R) (hmR : Monotone R)
-    (hRle : ∀ w h msg, (reply w h msg).length ≤ R (S w.length + msg.length))
+    (hRle : ∀ w h msg, (reply w h msg).length ≤ R ((S w.length).log2 + msg.length))
     (hn : ∀ n, n ≤ S n) (hdepth : ∀ n, (C n).depth ≤ S n) :
     ∃ P_tot : ℕ → ℕ, Cslib.PolynomiallyBounded P_tot ∧
       ∀ (w : List Bool) (out : Bool × Interaction.History),
@@ -974,7 +1151,8 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
       (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log2_le_self s) 1) dQ))
   obtain ⟨hcnt, hmsg⟩ := hV.query_bounds w
   obtain ⟨hlen, hall⟩ := support_runWith_ofHistoryFun_bounds (reply w)
-    (fun h m hm => (hRle w h m).trans (hmR (Nat.add_le_add_left (hm.trans hv_le) s)))
+    (fun h m hm => (hRle w h m).trans
+      (hmR (Nat.add_le_add (Nat.log2_le_self s) (hm.trans hv_le))))
     (V w) hcnt hmsg [] (by simp) hout
   rw [List.length_nil, zero_add] at hlen
   refine ⟨hlen, ?_⟩
@@ -996,20 +1174,86 @@ private theorem totalTime_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S 
     _ = out.2.length * P_prov (s + EncMax s) := by simp
     _ ≤ Vt s * P_prov (s + EncMax s) := Nat.mul_le_mul_right _ (hlen.trans hv_le)
 
-/-! ### Headline doubly-efficient GKR theorem -/
+/-! ### Intermediate padded doubly-efficient GKR theorem (delegated line oracle) -/
 
-/-- **Doubly-efficient delegated GKR with internal AKS-verified prime selection**:
-for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index polynomial-time
-wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`, and
-`poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier` paired with
-`primeHistoryProver` achieves:
+private theorem roundComm_primeHistoryProver_le {C : ℕ → LayeredCircuit} {S : ℕ → ℕ}
+    {vTime : List Bool → ℕ} {Q_v Q_qb R : ℕ → ℕ}
+    {reply : List Bool → Interaction.History → List Bool → List Bool}
+    {V : List Bool → FunctionOracleComp Unit Bool}
+    (hQv : Cslib.PolynomiallyBounded Q_v)
+    (hvTime : ∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q_v (S w.length).log2)
+    (hQqb : Cslib.PolynomiallyBounded Q_qb)
+    (hqb : ∀ w, (V w).IsQueryBounded (((C w.length).depth + 1) * Q_qb (S w.length).log2))
+    (hms : ∀ w, (V w).QueriesSatisfy fun req => req.2.length ≤ Q_qb (S w.length).log2)
+    (hR : Cslib.PolynomiallyBounded R) (hmR : Monotone R)
+    (hRle : ∀ w h msg, (reply w h msg).length ≤ R ((S w.length).log2 + msg.length)) :
+    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧
+      (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
+      (∀ w, (V w).IsQueryBounded (((C w.length).depth + 1) * Q (S w.length).log2)) ∧
+      (∀ w, (V w).QueriesSatisfy fun req => req.2.length ≤ Q (S w.length).log2) ∧
+      ∀ (w : List Bool) (out : Bool × Interaction.History),
+        out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
+        out.2.length ≤ ((C w.length).depth + 1) * Q (S w.length).log2 ∧
+        (∀ e ∈ out.2,
+          e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
+        (out.2.map fun e => e.1.length + e.2.length).sum ≤
+          ((C w.length).depth + 1) * Q (S w.length).log2 := by
+  let Q (m : ℕ) : ℕ := (Q_qb m + 1) * (Q_qb m + R (m + Q_qb m) + 1) + Q_v m
+  have hQle (m : ℕ) : Q_qb m ≤ Q m ∧ R (m + Q_qb m) ≤ Q m ∧ Q_v m ≤ Q m := by
+    have hprod : Q_qb m + R (m + Q_qb m) + 1 ≤
+        (Q_qb m + 1) * (Q_qb m + R (m + Q_qb m) + 1) :=
+      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    dsimp only [Q]
+    omega
+  refine ⟨Q, by dsimp only [Q]; fun_prop, fun w => (hvTime w).trans
+      (Nat.mul_le_mul_left _ (hQle (S w.length).log2).2.2),
+    fun w => (hqb w).mono (Nat.mul_le_mul_left _ (hQle (S w.length).log2).1),
+    fun w => (hms w).mono fun _ h => h.trans (hQle (S w.length).log2).1,
+    fun w out hout => ?_⟩
+  set L := (S w.length).log2
+  obtain ⟨hlen, hall⟩ := support_runWith_ofHistoryFun_bounds (reply w)
+    (fun h m hm => (hRle w h m).trans (hmR (Nat.add_le_add_left hm L)))
+    (V w) (hqb w) (hms w) [] (by simp) hout
+  rw [List.length_nil, zero_add] at hlen
+  refine ⟨hlen.trans (Nat.mul_le_mul_left _ (hQle L).1), fun e he => ?_, ?_⟩
+  · exact ⟨(hall e he).1.trans (hQle L).1, (hall e he).2.trans (hQle L).2.1⟩
+  · have hsum : (out.2.map fun e => e.1.length + e.2.length).sum ≤
+        out.2.length * (Q_qb L + R (L + Q_qb L) + 1) := by
+      simpa only [List.length_map, smul_eq_mul] using
+        List.sum_le_length_nsmul (out.2.map fun e => e.1.length + e.2.length)
+          (Q_qb L + R (L + Q_qb L) + 1) fun x hx => by
+            obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
+            have he_len := hall e he
+            change e.1.length ≤ Q_qb L ∧ e.2.length ≤ R (L + Q_qb L) at he_len
+            omega
+    calc (out.2.map fun e => e.1.length + e.2.length).sum
+        ≤ out.2.length * (Q_qb L + R (L + Q_qb L) + 1) := hsum
+      _ ≤ (((C w.length).depth + 1) * Q_qb L) * (Q_qb L + R (L + Q_qb L) + 1) :=
+        Nat.mul_le_mul_right _ hlen
+      _ = ((C w.length).depth + 1) * (Q_qb L * (Q_qb L + R (L + Q_qb L) + 1)) := by ring
+      _ ≤ ((C w.length).depth + 1) * Q L := by
+        gcongr
+        exact (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans (Nat.le_add_right _ _)
+
+/-- **Intermediate padded doubly-efficient GKR step** (tracking #892 ahead of
+instantiation by a concrete log-space line prover and `BooleanLayering`):
+for any padded uniform `LayeredCircuit` family `C` with binary-layer / unary-index
+polynomial-time wiring, polynomial-time `p`-dependent input prefix `prefixInput`, size bound `S`,
+and caller-supplied `poly(S n, p)`-time delegated line-equation checker `dl`, `primeGKRVerifier`
+paired with `primeHistoryProver` achieves for a single `PolynomiallyBounded Q`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)`,
-2. deterministic honest prover per-round `ComputableInOWithOutput` time
+2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
+   linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
+3. deterministic honest prover per-round `ComputableInOWithOutput` time
    `pTime x ≤ P_prov (S |w| + |enc x|)`,
-3. total deterministic prover time across all rounds of every execution transcript bounded by
-   `P_tot (S |w|)` (with at most `vTime w` rounds),
-4. perfect completeness (`acceptProb = 1`), and
-5. soundness error `≤ 1 / 3` against every unbounded randomized stateful
+4. total deterministic prover time across all rounds of every execution transcript bounded by
+   `P_tot (S |w|)` (with at most `vTime w` rounds), together with honest-prover round count
+   `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message bit-length
+   `Q ((S w.length).log2)`, and total two-way transcript communication
+   `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
+5. perfect completeness (`acceptProb = 1`), and
+6. soundness error `≤ 1 / 3` against every unbounded randomized stateful
    `Complexity.Prover Unit`. -/
 theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
@@ -1034,6 +1278,8 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
       ComputesOracleInTimeOn encBits encBool vTime V ∧
       Cslib.PolynomiallyBounded Q ∧
       (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
+      (∀ w, (V w).IsQueryBounded (((C w.length).depth + 1) * Q (S w.length).log2)) ∧
+      (∀ w, (V w).QueriesSatisfy fun req => req.2.length ≤ Q (S w.length).log2) ∧
       Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
       Cslib.PolynomiallyBounded P_tot ∧
       ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
@@ -1042,6 +1288,11 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
       (∀ (w : List Bool) (out : Bool × Interaction.History),
         out ∈ ((primeHistoryProver C wiring dl prefixInput w).run (V w) []).support →
         out.2.length ≤ vTime w ∧
+        out.2.length ≤ ((C w.length).depth + 1) * Q (S w.length).log2 ∧
+        (∀ e ∈ out.2,
+          e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
+        (out.2.map fun e => e.1.length + e.2.length).sum ≤
+          ((C w.length).depth + 1) * Q (S w.length).log2 ∧
         (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
           P_tot (S w.length)) ∧
       (∀ w,
@@ -1058,19 +1309,27 @@ theorem exists_doublyEfficientGKR_of_paddedWiring (C : ℕ → LayeredCircuit)
   intro V reply
   have hcheck_ppt :=
     LineEquation.isOraclePPTOn_withMessages encNat dl.verifier_ppt dl.limit_polyTime
-  obtain ⟨vTime, Q, hV, hQ, hvTime⟩ :=
+  obtain ⟨vTime, Q_v, hV, hQv, hvTime_v⟩ :=
     exists_time_primeGKRVerifier C hd hw hpad hcheck_ppt hpref S hn
+  obtain ⟨Q_qb, hQqb, _, hqb, hms⟩ :=
+    queryBounds_primeGKRVerifier C hcheck_ppt prefixInput S hn hdepth hwidth
   obtain ⟨pTime, P_prov, hPprov, hmPprov, hPcomp, hpTime⟩ :=
     exists_computableInO_primeHistoryReply C hd hw hpad hlookup hpref S hdepth hwidth dl
   obtain ⟨R, hR, hmR, hRle⟩ := length_primeHistoryReply_le C wiring dl prefixInput hdepth hwidth
+  obtain ⟨Q, hQ, hvTime, hqbQ, hmsQ, hrc⟩ :=
+    roundComm_primeHistoryProver_le hQv hvTime_v hQqb hqb hms hR hmR hRle
   obtain ⟨P_tot, hPtot, htot⟩ :=
     totalTime_primeHistoryProver_le hV hQ hvTime hPprov hmPprov hpTime hR hmR hRle hn hdepth
-  refine ⟨vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hPprov, hmPprov, hPtot, hPcomp, hpTime,
-    htot, fun w hcorr => acceptProb_primeGKRVerifier_primeHistoryProver C wiring dl prefixInput w
-      hcorr fun g r hr a b c => hcorrect w.length g r hr a b c,
+  refine ⟨vTime, Q, pTime, P_prov, P_tot, hV, hQ, hvTime, hqbQ, hmsQ, hPprov, hmPprov, hPtot,
+    hPcomp, hpTime, fun w out hout => ?_, fun w hcorr =>
+      acceptProb_primeGKRVerifier_primeHistoryProver C wiring dl prefixInput w hcorr
+        fun g r hr a b c => hcorrect w.length g r hr a b c,
     fun w hfalse P => acceptProb_primeGKRVerifier_sound C _
       (fun q hq P' => LineEquation.withMessages_sound encNat dl.limit q _ (dl.sound q hq) P')
       prefixInput w hfalse P⟩
+  obtain ⟨hlen_t, htot_t⟩ := htot w out hout
+  obtain ⟨hlen_q, hmsg_q, hcomm_q⟩ := hrc w out hout
+  exact ⟨hlen_t, hlen_q, hmsg_q, hcomm_q, htot_t⟩
 
 /-! ### Log-space-uniform instantiation via `WiringSpace` and `DSPACE` -/
 
@@ -1244,14 +1503,20 @@ Assuming:
 produces uniform verifier `V` and deterministic prover `reply` for fixed target output `[1]`:
 1. verifier oracle-machine time `(w.length + (C w.length).depth + 1) * Q ((S w.length).log2)` for
    a single `PolynomiallyBounded Q`,
-2. honest prover per-round `ComputableInOWithOutput` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
-3. total honest prover transcript work on `pTime` (up to `ComputableInOWithOutput`'s existential
-   constant factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds,
-4. perfect completeness (`acceptProb = 1`) at canonical `honestPrime C w.length`, and
-5. soundness error `≤ 1 / 3` against every unbounded randomized stateful `Complexity.Prover Unit`
+2. round count `((C w.length).depth + 1) * Q ((S w.length).log2)` and per-query message
+   bit-length `Q ((S w.length).log2)` against every stateful `Complexity.Prover Unit` (no factor
+   linear in `w.length`; `w.length` enters via `(C w.length).depth` and `(S w.length).log2`),
+3. honest prover per-round `ComputableInOWithOutput` time `pTime x ≤ P_prov (S |w| + |enc x|)`,
+4. total honest prover transcript work on `pTime` (up to `ComputableInOWithOutput`'s existential
+   constant factor) bounded by `P_tot (S |w|)` across at most `vTime w` rounds, together with
+   honest-prover round count `((C w.length).depth + 1) * Q ((S w.length).log2)`, per-message
+   bit-length `Q ((S w.length).log2)`, and total two-way transcript communication
+   `((C w.length).depth + 1) * Q ((S w.length).log2)` (no factor linear in `w.length`),
+5. perfect completeness (`acceptProb = 1`) at canonical `honestPrime C w.length`, and
+6. soundness error `≤ 1 / 3` against every unbounded randomized stateful `Complexity.Prover Unit`
    when `[1]` fails at every prime `p ∈ [4 * layerCost (C w.length), 8 * layerCost (C w.length)]`.
 
-Does not certify verifier work-space, public-coin transcripts, or a `d · polylog S` round bound. -/
+Does not certify verifier work-space or public-coin transcripts. -/
 theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCircuit)
     (hd : ComputableInPolyTime (fun n => (C n).depth) encNat encNat)
     (hd_space : ComputableInSpaceWithOutput (fun n => (C n).depth) encNat encNat
@@ -1279,6 +1544,8 @@ theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCi
       ComputesOracleInTimeOn encBits encBool vTime V ∧
       Cslib.PolynomiallyBounded Q ∧
       (∀ w, vTime w ≤ (w.length + (C w.length).depth + 1) * Q (S w.length).log2) ∧
+      (∀ w, (V w).IsQueryBounded (((C w.length).depth + 1) * Q (S w.length).log2)) ∧
+      (∀ w, (V w).QueriesSatisfy fun req => req.2.length ≤ Q (S w.length).log2) ∧
       Cslib.PolynomiallyBounded P_prov ∧ Monotone P_prov ∧
       Cslib.PolynomiallyBounded P_tot ∧
       ComputableInOWithOutput (fun ⟨w, h, msg⟩ => reply w h msg)
@@ -1287,6 +1554,11 @@ theorem exists_doublyEfficientGKR_of_paddedLogSpaceWiring (C : ℕ → LayeredCi
       (∀ (w : List Bool) (out : Bool × Interaction.History),
         out ∈ ((Complexity.Prover.ofHistoryFun (reply w)).run (V w) []).support →
         out.2.length ≤ vTime w ∧
+        out.2.length ≤ ((C w.length).depth + 1) * Q (S w.length).log2 ∧
+        (∀ e ∈ out.2,
+          e.1.length ≤ Q (S w.length).log2 ∧ e.2.length ≤ Q (S w.length).log2) ∧
+        (out.2.map fun e => e.1.length + e.2.length).sum ≤
+          ((C w.length).depth + 1) * Q (S w.length).log2 ∧
         (∑ k : Fin out.2.length, pTime (w, out.2.take k.val, (out.2[k.val]).1)) ≤
           P_tot (S w.length)) ∧
       (∀ w,

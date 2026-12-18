@@ -52,11 +52,11 @@ not verified firsthand).
   verifier time and deterministic `poly(w.length)` prover work for every `lang ∈
   Boolean.LogspaceUniformNCAll`.
 * **Remaining gaps (`#892`):** the supplied `D` certificates avoid computing general Boolean DAG
-  depth in logarithmic space, verifier runtime is certified on
-  `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` without `d · polylog S` round-count or
-  two-way communication bounds, sublinear verifier work space and public-coin transcripts remain
-  open here (`DSPACE(s)` matrix-power protocols live in
-  `CslibFrontier/Computability/Interactive/GKR/DSPACE.lean`).
+  depth in logarithmic space; while `exists_doublyEfficientGKR_of_paddedLogSpaceWiring` now
+  certifies `(d + 1) · polylog S` round-count and honest-prover two-way communication bounds,
+  carrying them through the public Boolean wrapper remains part of `#16480` / `#892`, and sublinear
+  verifier work space and public-coin transcripts remain open here (`DSPACE(s)` matrix-power
+  protocols live in `CslibFrontier/Computability/Interactive/GKR/DSPACE.lean`).
 
 ## Main results
 
@@ -273,7 +273,7 @@ theorem exists_doublyEfficientGKR_of_isLogspaceUniform
     hw_sp.budget_unaryToNat.mono_le fun q => by
       rw [length_encNat_eq_size]
       omega
-  obtain ⟨V, reply, vTime, Q₀, pTime, P_prov, P_tot, hV, hQ₀, hvTime, hPp, hPpm, hPt, hpC,
+  obtain ⟨V, reply, vTime, Q₀, pTime, P_prov, P_tot, hV, hQ₀, hvTime, _, _, hPp, hPpm, hPt, hpC,
       hpT, htot, hcomp, hsound⟩ :=
     exists_doublyEfficientGKR_of_paddedLogSpaceWiring L hd_pt hd_sp' hw_pt hw_sp'
       (fun n j _ => (hLwidth n (j + 1)).trans (hLwidth n 1).symm)
@@ -289,7 +289,8 @@ theorem exists_doublyEfficientGKR_of_isLogspaceUniform
     exact (hvTime w).trans ((Nat.mul_le_mul_right _ hL).trans_eq (by dsimp only [Q]; ring))
   refine ⟨V, reply, vTime, Q, pTime, P_prov, P_tot, S, hS_poly,
     fun n => by have := hS₀n n; dsimp only [S]; omega,
-    hV, by dsimp only [Q]; fun_prop, hvTime', hPp, hPpm, hPt, hpC, hpT, htot,
+    hV, by dsimp only [Q]; fun_prop, hvTime', hPp, hPpm, hPt, hpC, hpT,
+    fun w out hout => ⟨(htot w out hout).1, (htot w out hout).2.2.2.2⟩,
     fun w hw => hcomp w ((correctOutputFor_booleanLayer_iff heval
       (honestPrime_spec L w.length).1 w).mpr hw),
     fun w hw => hsound w fun p hp _ _ hcorr => by
