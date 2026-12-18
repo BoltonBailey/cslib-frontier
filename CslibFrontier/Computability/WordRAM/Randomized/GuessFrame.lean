@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+public import CslibFrontier.Computability.WordRAM.ScratchInput
 import CslibFrontier.Probability.PMF.UniformPi
 
 /-!
@@ -17,9 +18,14 @@ import CslibFrontier.Probability.PMF.UniformPi
 A guess frame is a fixed template of pins that a randomized word-RAM program writes to
 consecutive memory cells. Each pin either writes a literal bit, copies the word at a given
 address, or writes one fair random bit. `memoryLaw` writes the pins one at a time, drawing a
-fresh fair bit at each random pin. The main result says that this is the same as drawing all
-`choiceCount` bits at once as a uniformly random word and then writing the template
+fresh fair bit at each random pin. `memoryLaw_eq_map_uniform` says that this is the same as
+drawing all `choiceCount` bits at once as a uniformly random word and then writing the template
 deterministically with `writePins`.
+
+A program that writes the pin count and then the pins lays out a frame the way
+`Cslib.WordRAM.Data.init` lays out an input: the word count followed by the words. When no pin
+reads a cell of that frame, every copied word comes from the memory before the write, so the
+words after the count are the list `wordsOfPins` computes from the random bits and that memory.
 
 ## Main definitions
 
@@ -28,11 +34,16 @@ deterministically with `writePins`.
 * `Cslib.WordRAM.GuessFrame.memoryLaw`: the distribution of the memory after the template is
   written from a start address, with one independent fair bit per random pin.
 * `Cslib.WordRAM.GuessFrame.writePins`: the memory after the template is written with given bits.
+* `Cslib.WordRAM.GuessFrame.wordsOfPins`: the words a template writes with given bits, reading
+  copied words from a fixed memory.
 
 ## Main results
 
 * `Cslib.WordRAM.GuessFrame.memoryLaw_eq_map_uniform`: `memoryLaw` is the image of the uniform
   distribution on words of `choiceCount` bits under `writePins`.
+* `Cslib.WordRAM.GuessFrame.memoryLaw_eq_map_installPrefix`: if no pin reads a cell of the frame,
+  writing the pin count and then the pins installs the frame `Data.init` of `wordsOfPins` over the
+  original memory, with a uniformly random word of `choiceCount` bits.
 -/
 
 @[expose] public section
@@ -103,6 +114,80 @@ theorem memoryLaw_eq_map_uniform (pins : List Pin) (mem : ℕ → ℕ) (base : �
       congr 1
       funext v
       simp [writePins, List.ofFn_succ]
+
+/-- `wordsOfPins pins bits mem` lists the words the pins write, copying each `read` pin from `mem`
+and taking each `choose` pin from the front of `bits` (`0` once `bits` runs out). -/
+def wordsOfPins : List Pin → List (Fin 2) → (ℕ → ℕ) → List ℕ
+  | [], _, _ => []
+  | .literal b :: pins, bits, mem => b.toNat :: wordsOfPins pins bits mem
+  | .read a :: pins, bits, mem => mem a :: wordsOfPins pins bits mem
+  | .choose :: pins, bits, mem => (bits.headD 0).val :: wordsOfPins pins bits.tail mem
+
+/-- A template writes one word per pin. -/
+@[simp] theorem length_wordsOfPins (pins : List Pin) (bits : List (Fin 2)) (mem : ℕ → ℕ) :
+    (wordsOfPins pins bits mem).length = pins.length := by
+  induction pins generalizing bits with
+  | nil => rfl
+  | cons pin pins ih => cases pin <;> simp [wordsOfPins, ih]
+
+/-- If no read address lies in the written cells and `mem` agrees with `orig` at every read
+address, writing the pins into `mem` installs over `mem` the words they resolve to in `orig`. -/
+private theorem writePins_eq_installPrefix (pins : List Pin) (bits : List (Fin 2))
+    (mem orig : ℕ → ℕ) (base : ℕ)
+    (h : ∀ a, Pin.read a ∈ pins → (a < base ∨ base + pins.length ≤ a) ∧ mem a = orig a) :
+    writePins pins bits mem base =
+      ScratchInput.installPrefix mem ((wordsOfPins pins bits orig).getD · 0) base pins.length := by
+  induction pins generalizing bits mem base with
+  | nil => exact (ScratchInput.installPrefix_zero _ _ _).symm
+  | cons pin pins ih =>
+    have step (v : ℕ) (bits' : List (Fin 2)) :
+        writePins pins bits' (Function.update mem base v) (base + 1) =
+          ScratchInput.installPrefix mem ((v :: wordsOfPins pins bits' orig).getD · 0)
+            base (pins.length + 1) := by
+      rw [ih bits' _ _ fun a ha => ?_, ← length_wordsOfPins pins bits' orig]
+      · exact ScratchInput.installPrefix_cons _ _ _ _
+      obtain ⟨hout, heq⟩ := h a (List.mem_cons_of_mem _ ha)
+      simp only [List.length_cons] at hout
+      exact ⟨by omega, (Function.update_of_ne (by omega) _ _).trans heq⟩
+    cases pin with
+    | literal b => exact step b.toNat bits
+    | read a =>
+      change writePins pins bits (Function.update mem base (mem a)) (base + 1) = _
+      rw [(h a List.mem_cons_self).2]
+      exact step (orig a) bits
+    | choose => exact step (bits.headD 0).val bits.tail
+
+/-- If no pin reads a cell from `base` to `base + pins.length`, then writing `pins.length` at
+`base` and the pins after it has the same law as drawing a uniformly random word of
+`choiceCount pins` bits and installing at `base` the input frame (`Data.init`) of the words that
+the pins resolve to over the original memory `mem`. The frame is the memory of a `Data r`, which
+does not depend on `r`. -/
+theorem memoryLaw_eq_map_installPrefix (r : ℕ) (pins : List Pin) (mem : ℕ → ℕ) (base : ℕ)
+    (hsep : ∀ a, Pin.read a ∈ pins → a < base ∨ base + pins.length < a) :
+    memoryLaw pins (Function.update mem base pins.length) (base + 1) =
+      (PMF.uniformOfFintype (Fin (choiceCount pins) → Fin 2)).map fun bits =>
+        ScratchInput.installPrefix mem
+          ((Data.init (wordsOfPins pins (List.ofFn bits) mem) : Data r).mem) base
+          (pins.length + 1) := by
+  rw [memoryLaw_eq_map_uniform]
+  congr 1
+  funext bits
+  rw [writePins_eq_installPrefix _ _ _ mem _ fun a ha => by
+      have := hsep a ha
+      exact ⟨by omega, Function.update_of_ne (by omega) _ _⟩,
+    ← length_wordsOfPins pins (List.ofFn bits) mem, ScratchInput.installPrefix_cons]
+  congr 1
+  funext i
+  cases i <;> rfl
+
+-- With one pin at base zero the frame occupies cells 0 and 1. Cell 2 still holds
+-- its original word, but a read of cell 0 sees the count just written there.
+private example :
+    let mem : ℕ → ℕ := fun a => a + 5
+    let counted := Function.update mem 0 1
+    writePins [.read 2] [] counted 1 1 = 7 ∧ wordsOfPins [.read 2] [] mem = [7] ∧
+    writePins [.read 0] [] counted 1 1 = 1 ∧ wordsOfPins [.read 0] [] mem = [5] := by
+  decide
 
 end Cslib.WordRAM.GuessFrame
 
