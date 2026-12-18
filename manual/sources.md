@@ -5524,6 +5524,15 @@ Robin Hanson.
 *The Journal of Prediction Markets* 1(1), 3–15, 2007 (bibliography key `Hanson2007`). https://doi.org/10.5750/jpm.v1i1.417 . Bibliographic metadata checked via DOI/catalogue records and cross-referenced in [pennocksami07](#pennocksami07), §26.4.1; the journal full text was not directly inspected, so internal theorem and page locators are marked `unverified` in the results registry.
 Cited at paper level in [LMSR.lean](../CslibFrontier/GameTheory/PredictionMarket/LMSR.lean) for Hanson's logarithmic market scoring rule cost-function formulation (`lmsrCost`, `lmsrPrice`) and `b * log |Ω|` worst-case loss bound.
 
+<a id="hardywright2008"></a>
+## hardywright2008
+
+Godfrey Harold Hardy and Edward Maitland Wright.
+*An Introduction to the Theory of Numbers*, 6th edition, Oxford University Press, Oxford, 2008 (bibliography key `HardyWright2008`).
+Bibliographic metadata only (`references.bib`).
+The full text was not inspected locally in this pass, so no internal theorem, section, or page locators are claimed.
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background (unregistered supporting steps toward `#18008`, not yet registered cited endpoints; including explicit constants `1, 2, 4, 5, exp (-9), 3`, coarse product corollary `mertens_third_bounds`, and `ℕ`-indexed asymptotic forms).
+
 <a id="harpeledindykmotwani12"></a>
 ## harpeledindykmotwani12
 
@@ -8387,6 +8396,17 @@ DOI: [10.1145/359460.359473](https://doi.org/10.1145/359460.359473).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no numbered result is claimed.
 Cited by [MerklePuzzles.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/MerklePuzzles.lean) and [Concrete.lean](../CslibFrontier/Crypto/Computational/KeyExchange/RandomOracle/Concrete.lean) (unregistered milestones toward `#13735`: random-oracle-model tag/key birthday-collision formulation — distinct from Merkle 1978's original symmetric-cipher puzzle construction — as an explicit `ROMKeyAgreement` protocol with honest agreement bound `≥ 1 / 2` for `N ≤ q ^ 2`, `≤ t / N` transcript-aware ROR security in `Game.IndistinguishableWithin`, dyadic asymptotic recovery, rate sharpness, and `q^2`-query break refutations; citation metadata only).
 
+<a id="mertens1874"></a>
+## mertens1874
+
+Franz Mertens.
+"Ein Beitrag zur analytischen Zahlentheorie."
+*Journal für die reine und angewandte Mathematik* 78, 46–62, 1874 (bibliography key `Mertens1874`).
+DOI: [10.1515/crll.1874.78.46](https://doi.org/10.1515/crll.1874.78.46).
+Bibliographic metadata only (`references.bib`).
+The 1874 journal text was not inspected locally in this pass, so no internal equation, section, or page locators are claimed.
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background for unregistered intermediate steps toward `#18008` (not yet the registered cited endpoints: `sum_vonMangoldt_mul_div_eq_log_factorial`, `abs_sum_vonMangoldt_div_sub_log_le`, `abs_sum_primesLE_log_div_sub_log_le`, `abs_sum_primesLE_inv_sub_log_log_sub_constant_le`, `tendsto_sum_primesLE_inv_sub_log_log`, `mertens_third_log`, coarse explicit product corollary `mertens_third_bounds`, and `tendsto_log_mul_prod_primesLE_one_sub_inv`).
+
 <a id="metcalfburton2011"></a>
 ## metcalfburton2011
 
@@ -8645,6 +8665,7 @@ Hugh L. Montgomery and Robert C. Vaughan.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass, so no internal chapter, section, or page locators are asserted.
 Cited by [PolyaVinogradov.lean](../CslibFrontier/Foundations/NumberTheory/PolyaVinogradov.lean) as supporting topic-level background on Dirichlet character-sum bounds (tracked under `#17957`), and in [DivisorMoments.lean](../CslibFrontier/Foundations/NumberTheory/VaughanIdentity/DivisorMoments.lean) as background for divisor summation and arithmetic moment bounds (steps toward [#17963](https://github.com/cslib-community/cslib-frontier/issues/17963)).
 Cited in [UpperBound.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/UpperBound.lean), [DenominatorBounds.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/DenominatorBounds.lean), [BrunTitchmarsh.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/BrunTitchmarsh.lean), and [TwinPrimes.lean](../CslibFrontier/Foundations/NumberTheory/SelbergSieve/TwinPrimes.lean) as background / foundational-step context (not registered endpoints) for Selberg's $\Lambda^2$ sieve, harmonic/logarithmic denominator bounds, explicit level-$y$ and existential-$X_0$ $(2+\varepsilon)$ prime-in-AP bounds, and lower-member twin-prime reciprocal summability (`#17942`).
+Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background on the analytic `ζ(s)` and Abel-summation treatment of Mertens' estimates and `meisselMertensConstant` (unregistered supporting steps toward `#18008`, not yet registered cited endpoints).
 
 <a id="moore05"></a>
 ## moore05

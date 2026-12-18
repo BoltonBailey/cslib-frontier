@@ -17888,6 +17888,7 @@ public import CslibFrontier.Computability.BranchingProgram.PolyLength
 public import CslibFrontier.MachineLearning.Rademacher.Generalization
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk
+public import CslibFrontier.Foundations.NumberTheory.Mertens
 public import CslibFrontier.Algorithms.LinearAlgebra.ParamGainCertificate
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.SOPLCollapse
 public import CslibFrontier.Foundations.Quantum.Algebra.FamApprox
