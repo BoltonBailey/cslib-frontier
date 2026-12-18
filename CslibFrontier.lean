@@ -917,6 +917,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaHorner
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Walk
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile.ListOps
+public import CslibFrontier.Foundations.Analysis.Lattice.TensorProductRankTwo
 public import CslibFrontier.Computability.Complexity.Classes.IP.PerfectSoundness
 public import CslibFrontier.Foundations.Analysis.RateExponent
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BipartiteGraph
@@ -6020,6 +6021,7 @@ public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liven
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
+public import CslibFrontier.Foundations.Analysis.Lattice.TensorProduct
 public import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.AllPairs
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Packing
