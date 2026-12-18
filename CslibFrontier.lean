@@ -11766,6 +11766,7 @@ public import CslibFrontier.Computability.WordRAM.ExactMemoryWindow.BoolCall
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Input
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendAcceptance
+public import CslibFrontier.Probability.NearStar
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.AssignSL
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockEmbedding
 public import CslibFrontier.Foundations.LinearAlgebra.TracePower
