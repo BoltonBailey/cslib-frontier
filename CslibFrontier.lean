@@ -933,6 +933,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.GeometricBorderRank
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Infinitary
 public import CslibFrontier.Computability.Pebbling.Descending
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSmooth
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadEnergy
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Defs
 public import CslibFrontier.Foundations.LinearAlgebra.AffineSolutionSampling
