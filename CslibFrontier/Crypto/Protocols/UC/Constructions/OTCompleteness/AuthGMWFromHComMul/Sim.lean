@@ -743,6 +743,79 @@ theorem AGMWMulPubEq.extractMulShare_isSome {s₁ s₂ : HComMulState} (h : AGMW
       simp_all [agmwExtractMulShare]
   · by_cases ha : (s₂.mulSlots mId).aborted i = true <;> simp [ha]
 
+/-- Adding a `proveAnd` entry leaves every party's commitment bank unchanged. -/
+theorem agmw_bank_simProveAnd (hm : HComMulState) (i k : Fin 2) (a b d : ℕ) :
+    agmwBank (agmwSimProveAnd i a b d hm) k = agmwBank hm k := by
+  dsimp only [agmwSimProveAnd]
+  split <;> rfl
+
+/-- Adding a `proveAnd` entry leaves all multiplication slots unchanged. -/
+theorem agmw_mul_simProveAnd (hm : HComMulState) (i : Fin 2) (a b d : ℕ) :
+    (agmwSimProveAnd i a b d hm).mulSlots = hm.mulSlots := by
+  dsimp only [agmwSimProveAnd]
+  split <;> rfl
+
+/-- Committing to an unused in-bounds bank slot updates `hm` via `HComMulState.setBankBit`. -/
+theorem agmw_stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
+    (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
+    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit]
+  simp only [agmwBank] at hlt hnone
+  simp [hlt, hnone]
+
+/-- Linearly opening committed bank slots updates `hm` via `agmwSetBankOpened`. -/
+theorem agmw_stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
+    (hall : (agmwBank hm i).allCommitted ids = true) :
+    (hm.stepInput i (.openLin ids)).2 =
+      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) := by
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepSender, agmwSetBankOpened]
+  simp only [agmwBank] at hall ⊢
+  simp [hall]
+
+/-- Requesting a fresh in-bounds multiplication slot updates `hm` via `HComMulState.setMul`. -/
+theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
+    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
+    (hnone : (hm.mulSlots mId).req i = none) :
+    (hm.stepInput i (.reqMul mId sp)).2 =
+      hm.setMul mId
+        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
+  dsimp only [HComMulState.stepInput]
+  simp [hmId, hsp, hnone]
+
+/-- Querying a commitment produces identical outputs across `AGMWMulPubEq`-equivalent states. -/
+theorem AGMWMulPubEq.queryCommit_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (id : ℕ) :
+    (s₁.stepInput i (.queryCommit id)).1 = (s₂.stepInput i (.queryCommit id)).1 := by
+  have hb := h.bank_eq (1 - i)
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepReceiver]
+  simp only [agmwBank] at hb
+  rw [h.cap_eq, hb.comDeliv_eq, hb.aborted_eq]
+  split_ifs <;> rfl
+
+/-- Querying an opening produces identical outputs across `AGMWMulPubEq`-equivalent states. -/
+theorem AGMWMulPubEq.queryOpen_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (ids : List ℕ) :
+    (s₁.stepInput i (.queryOpen ids)).1 = (s₂.stepInput i (.queryOpen ids)).1 := by
+  have hb := h.bank_eq (1 - i)
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
+    HCom2State.stepInput, HComState.stepReceiver]
+  simp only [agmwBank] at hb
+  rw [h.cap_eq, hb.openDeliv_eq, hb.opened_eq, hb.aborted_eq]
+  split_ifs <;> rfl
+
+/-- Querying an AND gate produces identical outputs across `AGMWMulPubEq`-equivalent states. -/
+theorem AGMWMulPubEq.queryAnd_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
+    (i : Fin 2) (idA idB idD : ℕ) :
+    (s₁.stepInput i (.queryAnd idA idB idD)).1 = (s₂.stepInput i (.queryAnd idA idB idD)).1 := by
+  have hb := h.bank_eq (1 - i)
+  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
+  simp only [agmwBank] at hb
+  rw [h.cap_eq, h.and_eq, hb.aborted_eq]
+  cases s₂.hcomAnd.andSlots (1 - i) idD <;> dsimp only <;> split_ifs <;> rfl
+
 /-! ### Both-corrupt exact simulation (`0 ∈ C ∧ 1 ∈ C`) -/
 
 private theorem agmw_mem_of_both {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)

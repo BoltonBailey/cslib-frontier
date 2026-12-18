@@ -56,42 +56,6 @@ private theorem agmw_upd_pt {β : Type} (f : Fin 2 → AGMWPartyState) (i : Fin 
     g (Function.update f i a k) = g (f k) := by
   by_cases hk : k = i <;> simp [hk, h]
 
-private theorem agmw_bank_simProveAnd (hm : HComMulState) (i k : Fin 2) (a b d : ℕ) :
-    agmwBank (agmwSimProveAnd i a b d hm) k = agmwBank hm k := by
-  dsimp only [agmwSimProveAnd]
-  split <;> rfl
-
-private theorem agmw_mul_simProveAnd (hm : HComMulState) (i : Fin 2) (a b d : ℕ) :
-    (agmwSimProveAnd i a b d hm).mulSlots = hm.mulSlots := by
-  dsimp only [agmwSimProveAnd]
-  split <;> rfl
-
-private theorem agmw_stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
-    (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
-    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit]
-  simp only [agmwBank] at hlt hnone
-  simp [hlt, hnone]
-
-private theorem agmw_stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
-    (hall : (agmwBank hm i).allCommitted ids = true) :
-    (hm.stepInput i (.openLin ids)).2 =
-      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, agmwSetBankOpened]
-  simp only [agmwBank] at hall ⊢
-  simp [hall]
-
-private theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
-    (hnone : (hm.mulSlots mId).req i = none) :
-    (hm.stepInput i (.reqMul mId sp)).2 =
-      hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
-  dsimp only [HComMulState.stepInput]
-  simp [hmId, hsp, hnone]
-
 private theorem agmw_extractMulShare_some {hm : HComMulState} {i : Fin 2} {mId : ℕ} {b : Bool}
     (h : agmwExtractMulShare (hm.stepInput i (.queryMul mId)).1 = some b) :
     mId < hm.cap ∧ (hm.mulSlots mId).delivered i = true ∧
@@ -154,16 +118,6 @@ private theorem mulPad_ne {w₁ w₂ : ℕ} {r₁ r₂ : Fin 2} (h : ¬(w₁ = w
   have := r₂.isLt
   dsimp only [agmwMulPad] at e
   exact h ⟨by omega, Fin.ext (by omega)⟩
-
-private theorem mulPubEq_queryOpen_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)
-    (i : Fin 2) (ids : List ℕ) :
-    (s₁.stepInput i (.queryOpen ids)).1 = (s₂.stepInput i (.queryOpen ids)).1 := by
-  have hb := h.bank_eq (1 - i)
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepReceiver]
-  simp only [agmwBank] at hb
-  rw [h.cap_eq, hb.openDeliv_eq, hb.opened_eq, hb.aborted_eq]
-  split_ifs <;> rfl
 
 private theorem slotOcc_congr_same {pt pt' : Fin 2 → AGMWPartyState} {hm hm' : HComMulState}
     (hb : ∀ k id, ((agmwBank hm k).bits id).isSome = slotOcc pt hm k id)
@@ -1379,26 +1333,17 @@ private theorem step_finalizeWire {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
       (mkHM c sS sF.inputVal f) w op = agmwCanFinalizePure c i (sS.party i) sS.hm w op :=
     fun f i => by
       have hp := mkHM_pubEq c sS sF.inputVal f
-      have hb := hp.bank_eq (1 - i)
-      simp only [agmwBank] at hb
       have hpeer : agmwCheckPeerPure i (mkHM c sS sF.inputVal f) w op =
           agmwCheckPeerPure i sS.hm w op := by
         dsimp only [agmwCheckPeerPure]
         rcases agmwAsAnd op with _ | ⟨w₁, w₂⟩
         · rcases agmwGateOpen (1 - i) w op with _ | ⟨ids, exp⟩
-          · refine congrArg (fun z => decide (z = _)) ?_
-            dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd,
-              HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver]
-            rw [hp.cap_eq, hb.comDeliv_eq, hb.aborted_eq]
-            split_ifs <;> rfl
           · dsimp only
-            rw [mulPubEq_queryOpen_eq hp]
-        · rw [mulPubEq_queryOpen_eq hp]
-          refine congrArg (fun z => decide (z = _) && _) ?_
-          dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput]
-          rw [hp.cap_eq, hp.and_eq, hb.aborted_eq]
-          cases sS.hm.hcomAnd.andSlots (1 - i) (agmwSlotLocAnd w) <;> dsimp only <;>
-            split_ifs <;> rfl
+            rw [hp.queryCommit_eq]
+          · dsimp only
+            rw [hp.queryOpen_eq]
+        · dsimp only
+          rw [hp.queryOpen_eq, hp.queryAnd_eq]
       dsimp only [agmwCanFinalizePure, agmwFinalizeGuard, mkParty]
       rw [hpeer]
       by_cases hsc : (sS.party i).shareCommitted w = true
@@ -1805,7 +1750,7 @@ private theorem step_finalizeOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         refine stepOK_net_det (by simp [hc, agmwSimNet, hrC, hg, hmS, hoS, agmwSimRun_pure])
           (fun ω => ?_) hI
         simp only [hc, agmwRealNetStep, ite_eq_right hrC, hgeq, hg, ↓reduceIte,
-          (congrArg agmwExtractOpened (mulPubEq_queryOpen_eq
+          (congrArg agmwExtractOpened (AGMWMulPubEq.queryOpen_eq
             (mkHM_pubEq c sS sF.inputVal (coinAt ω)) r (agmwLinOpen w r))).trans hoS, mkReal]
         cases agmwExtractMulShare _ <;> rfl
       | some d =>
@@ -1857,7 +1802,7 @@ private theorem step_finalizeOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
           rw [mkHM_extractMulShare_some f hlt hd (by simp [hshS]), bhMulShares_pad]
           simp [agmwPickShare, bhPad, hsent, hopd]
         have hoR : _ := (congrArg agmwExtractOpened
-          (mulPubEq_queryOpen_eq (mkHM_pubEq c sS sF.inputVal f) r (agmwLinOpen w r))).trans hoS
+          (AGMWMulPubEq.queryOpen_eq (mkHM_pubEq c sS sF.inputVal f) r (agmwLinOpen w r))).trans hoS
         have hrec : (bhShare c sS.party sF.inputVal f r w ^^
             (d ^^ (bhShare c sS.party sF.inputVal f (1 - r) w ^^ d))) = v := by
           have hx := inv_acc_xor hI f w v hv

@@ -325,23 +325,6 @@ private theorem step_N_sample {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : A
 
 /-! ### Bank/query helpers and `HonestReady` invariant -/
 
-private theorem agmw_stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
-    (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
-    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit]
-  simp only [agmwBank] at hlt hnone
-  simp [hlt, hnone]
-
-private theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hmId : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
-    (hnone : (hm.mulSlots mId).req i = none) :
-    (hm.stepInput i (.reqMul mId sp)).2 =
-      hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
-  dsimp only [HComMulState.stepInput]
-  simp [hmId, hsp, hnone]
-
 private def updBank (hm : HComMulState) (i : Fin 2) (f : HComState → HComState) : HComMulState :=
   { hm with hcomAnd := { hm.hcomAnd with
       hcom := { bank := Function.update hm.hcomAnd.hcom.bank i (f (agmwBank hm i)) } } }
