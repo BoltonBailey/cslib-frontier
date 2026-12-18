@@ -34,6 +34,23 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
+section
+
+variable {A Q : Type*} [Fintype A] [Fintype Q] {n : ℕ}
+
+/-- The checked preorder records for a family of signed processor inputs. -/
+noncomputable abbrev wiringRecords (s : ℕ) (word : A → Q → Fin n → Bool)
+    (ν : Param (n * 2) s n →₀ ℕ) :=
+  checkedRecords (fun a i => parseExponent (word a i)) ν
+
+/-- A wiring coefficient counts the checked records for its exponent. -/
+theorem coeff_wiringPolynomial (s : ℕ) (word : A → Q → Fin n → Bool)
+    (ν : Param (n * 2) s n →₀ ℕ) :
+    (wiringPolynomial s word).coeff ν = ((wiringRecords s word ν).card : ℤ) :=
+  coeff_contraction_eq_card_records _ _
+
+end
+
 namespace RecordWords
 
 variable {m s n : ℕ}
@@ -190,8 +207,7 @@ theorem coeff_eq_card_bit_records (w : ℕ) (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^
     (word : A → P → Fin n → Bool)
     (ν : Param (n * 2) s n →₀ ℕ) :
     (wiringPolynomial s word).coeff ν = (Nat.card {z // Accepts s w word ν z} : ℤ) := by
-  rw [wiringPolynomial, coeff_contraction_eq_card_records,
-    ← Nat.card_congr (wiringEquiv w hm hs word ν)]
+  rw [coeff_wiringPolynomial, ← Nat.card_congr (wiringEquiv w hm hs word ν)]
   simp
 
 end RecordWords

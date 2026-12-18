@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BoundaryColumn
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCount
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
 
 /-!
 # The boundary column for the signed parse-table processors
@@ -101,11 +100,6 @@ theorem eval_eq_sum_ambient {L : ℕ} (V : MvPolynomial σ ℤ) (hV : V.totalDeg
 
 variable {A Q : Type*} [Fintype A] [Fintype Q] {n : ℕ}
 
-/-- The checked preorder records for a family of signed processor inputs. -/
-noncomputable abbrev wiringRecords (s : ℕ) (word : A → Q → Fin n → Bool)
-    (ν : Param (n * 2) s n →₀ ℕ) :=
-  checkedRecords (fun a i => parseExponent (word a i)) ν
-
 /-- The local value of the complete sum of accepted parse-record coefficients, after the
 Cartesian exponent coding used in the boundary column. -/
 theorem boundary_sum_wiringRecords (s : ℕ) (word : A → Q → Fin n → Bool)
@@ -122,8 +116,7 @@ theorem boundary_sum_wiringRecords (s : ℕ) (word : A → Q → Fin n → Bool)
   have h := boundary_wiringPolynomial s word (eval₂Hom (Int.castRingHom κ⸨X⸩) e.coordinates)
     (fun a i => hx (word a i))
   rw [eval_eq_sum_ambient _ (totalDegree_wiringPolynomial_le s word) e] at h
-  simpa only [wiringPolynomial, coeff_contraction_eq_card_records, Int.cast_natCast,
-    wiringRecords] using h
+  simpa only [coeff_wiringPolynomial, Int.cast_natCast] using h
 
 open Turing.MultiTapeTM.Universal.Signed
 

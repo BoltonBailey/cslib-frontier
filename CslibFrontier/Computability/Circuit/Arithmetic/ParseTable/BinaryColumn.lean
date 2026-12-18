@@ -25,6 +25,7 @@ successful pair of guesses carries its own parse and matrix-entry witnesses.
 * `card_guessedColumnChoices` writes the cardinality of the guessed column as the
   distinguished-row indicator plus a sum of witness-count products over rows and valid
   exponent vectors.
+* `cast_card_binaryProcessorColumn` expresses the count in a ring using wiring coefficients.
 * `exists_signed_binary_column_disagreement_bounded` separates signed wirings while
   retaining the Frobenius power bound.
 
@@ -160,6 +161,60 @@ noncomputable abbrev BinaryProcessorColumn (e : Param (n * 2) s n ≃ Fin h)
   GuessedColumnChoices InDegree (indexBitsEquiv e basisIndex w hH hb)
     (exponentBitsEquiv (Fintype.card Q * (2 * n - 1)) w hL)
     (fun i m => ↥(wiringRecords s (word i) (codedExponent m))) E H₀ H
+
+section
+
+variable {R : Type*} [Ring R] [Fintype β] [DecidableEq β] {a H bits : ℕ}
+
+local notation "Par" => Param (n * 2) s n
+local notation "Idx" => Index Par β H
+local notation "degree" => Fintype.card Q * (2 * n - 1)
+
+/-- Cast the binary column count into any ring. Each term multiplies a wiring
+coefficient by the number of entry witnesses. The exponent vectors are indexed in
+the order of the binary input coordinates. -/
+theorem cast_card_binaryProcessorColumn
+    {A : Idx → Type*} [∀ i, Fintype (A i)]
+    (param : Par ≃ Fin h) (basisIndex : β ≃ Fin a)
+    (word : (i : Idx) → A i → Q → Fin n → Bool)
+    (hH : 2 * H < 2 ^ bits) (hb : a ≤ 2 ^ bits) (hL : degree < 2 ^ bits)
+    (entry : (Par → Fin (degree + 1)) → Idx → Idx → Type*)
+    (seed target : Idx)
+    [∀ m : {m : Par → Fin (degree + 1) // InDegree m}, ∀ x, Finite (entry m.val x target)] :
+    (Nat.card (BinaryProcessorColumn param basisIndex bits hH hb hL word
+      entry seed target) : R) =
+      (if target = seed then 1 else 0) +
+        ∑ pair : Idx × {m : Fin h → Fin (degree + 1) // InDegree m},
+          let m := fun j => pair.2.val (param j)
+          (((wiringPolynomial s (word pair.1)).coeff (codedExponent m) : ℤ) : R) *
+            (Nat.card (entry m pair.1 target) : R) := by
+  classical
+  let := Classical.decEq {raw : Fin (h + 2) → BitString bits // ValidIndexWords h a H
+    (fun j => (BitString.equivFin bits (raw j)).val)}
+  let rowCode := indexBitsEquiv param basisIndex bits hH hb
+  let expCode := exponentBitsEquiv (σ := Par) degree bits hL
+  let choices (i : Idx) (m : Par → Fin (degree + 1)) :=
+    ↥(wiringRecords s (word i) (codedExponent m))
+  let order : {m : Fin h → Fin (degree + 1) // InDegree m} ≃
+      {m : Par → Fin (degree + 1) // InDegree m} :=
+    (param.symm.arrowCongr (Equiv.refl _)).subtypeEquiv fun m => by
+      simp [InDegree, param.sum_comp (fun j => (m j).val)]
+  unfold BinaryProcessorColumn
+  change (↑(Nat.card (GuessedColumnChoices InDegree rowCode expCode choices entry seed target))
+    : R) = _
+  rw [card_guessedColumnChoices rowCode expCode, Nat.cast_add, Nat.cast_sum]
+  conv_rhs => rw [Fintype.sum_prod_type]
+  congr 1
+  · by_cases eq : target = seed <;> simp [eq]
+  · apply Finset.sum_congr rfl
+    intro i _
+    rw [Nat.cast_sum]
+    refine (Fintype.sum_equiv order _ _ fun m => ?_).symm
+    dsimp only [choices]
+    rw [Nat.cast_mul, coeff_wiringPolynomial, Int.cast_natCast, Nat.card_eq_finsetCard]
+    rfl
+
+end
 
 open scoped LaurentSeries
 open MvPolynomial Turing.MultiTapeTM.Universal.Signed
