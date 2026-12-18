@@ -9628,6 +9628,7 @@ public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.DenominatorBou
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
 public import CslibFrontier.Crypto.Game.MultiplicativeConcrete
+public import CslibFrontier.GameTheory.Debate.SAT.Protocol
 public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Packed
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CurveValuation
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.Defs
