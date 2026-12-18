@@ -3720,6 +3720,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.BinarySidon
 public import CslibFrontier.Crypto.Game.Eval
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryCollarGlue
 public import CslibFrontier.Foundations.Data.Finset.Tournament
+public import CslibFrontier.Computability.CostedIR.WordRAM.Contracts
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Iterates
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingAvoidance
 public import CslibFrontier.Crypto.Computational.GMW.Soundness

@@ -55,7 +55,8 @@ claims base-free key types (such as `.nat`, `.bool`, `.unit`) for the right summ
   `HeteroOpHom.bridgeLeft`, `HeteroOpHom.bridgeRight`, `HeteroSigHom.bridgeLeft`,
   `HeteroSigHom.bridgeRight`, `GameCodec.mapBase`: heterogeneous bridge sums, homomorphisms, and
   codec transport.
-- `Ty.unmapRight?`, `liftKeyOrdBridgeRight`: right-summand key-comparator lifting.
+- `Ty.unmapRight?`, `liftKeyOrdBridgeRight`, `liftKeyOrdBridgeRightRec`: right-summand
+  key-comparator lifting and its dependent eliminator.
 - `Expr.UsesOnlyRightOps`, `Comp.UsesOnlyRightOps`: right-summand operation isolation predicates.
 - `CostedRed.liftBridgeLeftCast`, `CostedRed.liftBridgeRight`, `CostedRed.precomposeSum`,
   `CostedRed.precomposeSumSizeOverhead`, `CostedRed.precomposeSumInitFinishOverhead`:
@@ -66,8 +67,8 @@ claims base-free key types (such as `.nat`, `.bool`, `.unit`) for the right summ
 - `OpsInterp.sumBridge_sizeHonest`, `SampInterp.sumHetero_sizeHonest`,
   `IfaceInterp.sumCoinOnly_sizeHonest`: size-honesty closure for bridge interpretations.
 - `Ty.mapBase_eq_of_unmapRight?_eq_some`, `liftKeyOrdBridgeRight_mapBase`,
-  `liftKeyOrdBridgeRight_eq_some_iff`, `LawfulMapOrd.liftBridgeRight`: right-summand
-  key-comparator lifting laws.
+  `liftKeyOrdBridgeRight_eq_some_iff`, `Expr.eval_mapBase_bridgeRight_binary`,
+  `LawfulMapOrd.liftBridgeRight`: right-summand key-comparator lifting and evaluation laws.
 - `Expr.UsesOnlyRightOps.eval_eq`, `Comp.UsesOnlyRightOps.eval_eq`: semantic invariance of
   right-only expressions and computations under changing outer/cast operation semantics.
 - `CostedRed.liftBridgeRight_run_eq`, `CostedRed.liftBridgeLeftCast_meetsContract`,
@@ -432,7 +433,82 @@ theorem liftKeyOrdBridgeRight_eq_some_iff {B₁ B₂ : Type} {O₁ : OpSig B₁}
   · rintro ⟨k₂, ko, rfl, hko, rfl⟩
     exact liftKeyOrdBridgeRight_mapBase keyOrd₂ hko
 
-private theorem sumBridge_eval_right {B₁ B₂ : Type} {S₁ : SortInterp B₁} {S₂ : SortInterp B₂}
+/-- Dependent eliminator for `liftKeyOrdBridgeRight keyOrd₂ k = some ord`, reducing any
+registered bridge comparator proof to the canonical lifted right-summand case
+`k = k₂.mapBase Sum.inr`, `keyOrd₂ k₂ = some ko`. -/
+def liftKeyOrdBridgeRightRec {B₁ B₂ : Type} {O₁ : OpSig B₁} {O₂ : OpSig B₂}
+    {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
+    {keyOrd₂ : (k : Ty B₂) → Option (MapKeyOrd O₂ k)}
+    {motive : (k : Ty (B₁ ⊕ B₂)) →
+      (ord : MapKeyOrd (OpSig.sumBridge O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) k) →
+      liftKeyOrdBridgeRight keyOrd₂ k = some ord → Sort*}
+    (f : ∀ (k₂ : Ty B₂) (ko : MapKeyOrd O₂ k₂) (hk : keyOrd₂ k₂ = some ko),
+      let hOp := HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
+      motive (k₂.mapBase Sum.inr) ⟨ko.eqE.mapBase hOp, ko.ltE.mapBase hOp⟩
+        (liftKeyOrdBridgeRight_mapBase keyOrd₂ hk))
+    (k : Ty (B₁ ⊕ B₂))
+    (ord : MapKeyOrd (OpSig.sumBridge O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) k)
+    (h : liftKeyOrdBridgeRight keyOrd₂ k = some ord) : motive k ord h :=
+  match hu : Ty.unmapRight? k with
+  | none => nomatch (by
+      unfold liftKeyOrdBridgeRight at h
+      split at h <;> simp_all : False)
+  | some k₂ =>
+      match hk : keyOrd₂ k₂ with
+      | none => nomatch (by
+          unfold liftKeyOrdBridgeRight at h
+          split at h
+          · simp_all
+          · rename_i k₂' hEq
+            rw [hu] at hEq
+            cases Option.some.inj hEq
+            simp [hk] at h : False)
+      | some ko =>
+          (Ty.mapBase_eq_of_unmapRight?_eq_some hu).rec
+            (motive := fun k' (_ : k₂.mapBase Sum.inr = k') =>
+              ∀ (ord' : MapKeyOrd _ k')
+                (h' : liftKeyOrdBridgeRight keyOrd₂ k' = some ord'),
+                motive k' ord' h')
+            (fun ord' h' =>
+              (Option.some.inj ((liftKeyOrdBridgeRight_mapBase keyOrd₂ hk).symm.trans h')).rec
+                (motive := fun ord'' _ =>
+                  ∀ (h'' : liftKeyOrdBridgeRight keyOrd₂ (k₂.mapBase Sum.inr) = some ord''),
+                    motive (k₂.mapBase Sum.inr) ord'' h'')
+                (fun _ => f k₂ ko hk) h')
+            ord h
+
+/-- Computation rule for `liftKeyOrdBridgeRightRec` on a canonical lifted right-summand key. -/
+theorem liftKeyOrdBridgeRightRec_mapBase {B₁ B₂ : Type} {O₁ : OpSig B₁} {O₂ : OpSig B₂}
+    {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ}
+    {keyOrd₂ : (k : Ty B₂) → Option (MapKeyOrd O₂ k)}
+    {motive : (k : Ty (B₁ ⊕ B₂)) →
+      (ord : MapKeyOrd (OpSig.sumBridge O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) k) →
+      liftKeyOrdBridgeRight keyOrd₂ k = some ord → Sort*}
+    (f : ∀ (k₂ : Ty B₂) (ko : MapKeyOrd O₂ k₂) (hk : keyOrd₂ k₂ = some ko),
+      let hOp := HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
+      motive (k₂.mapBase Sum.inr) ⟨ko.eqE.mapBase hOp, ko.ltE.mapBase hOp⟩
+        (liftKeyOrdBridgeRight_mapBase keyOrd₂ hk))
+    (k₂ : Ty B₂) (ko : MapKeyOrd O₂ k₂) (hk : keyOrd₂ k₂ = some ko) :
+    liftKeyOrdBridgeRightRec f (k₂.mapBase Sum.inr)
+      ⟨ko.eqE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut),
+       ko.ltE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut)⟩
+      (liftKeyOrdBridgeRight_mapBase keyOrd₂ hk) = f k₂ ko hk := by
+  unfold liftKeyOrdBridgeRightRec
+  split
+  · rename_i hu; rw [Ty.unmapRight?_mapBase] at hu; cases hu
+  · rename_i k₂' hu
+    rw [Ty.unmapRight?_mapBase] at hu
+    cases Option.some.inj hu
+    split
+    · rename_i hk'; rw [hk] at hk'; cases hk'
+    · rename_i ko' hk'
+      rw [hk] at hk'
+      cases Option.some.inj hk'
+      rfl
+
+/-- Evaluating a right-summand operation under `OpsInterp.sumBridge` agrees with `OI₂.eval`
+transported through `SortEmbed.inr`. -/
+theorem OpsInterp.sumBridge_eval_right {B₁ B₂ : Type} {S₁ : SortInterp B₁} {S₂ : SortInterp B₂}
     {O₁ : OpSig B₁} {O₂ : OpSig B₂} {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂}
     {cCastIn cCastOut : ℕ} (OI₁ : OpsInterp S₁ O₁) (OI₂ : OpsInterp S₂ O₂)
     (fIn : aIn₁.denote S₁ → rIn₂.denote S₂) (fOut : out₂.denote S₂ → aOut₁.denote S₁)
@@ -443,6 +519,29 @@ private theorem sumBridge_eval_right {B₁ B₂ : Type} {S₁ : SortInterp B₁}
   simp only [OpsInterp.sumBridge, SortEmbed.ofVal_toVal]
   rfl
 
+/-- Evaluating a binary Boolean expression lifted along `HeteroOpHom.bridgeRight` under
+`OpsInterp.sumBridge` agrees with evaluating it directly under `OI₂` via `SortEmbed.inr`. -/
+theorem Expr.eval_mapBase_bridgeRight_binary {B₁ B₂ : Type} {S₁ : SortInterp B₁}
+    {S₂ : SortInterp B₂} {O₁ : OpSig B₁} {O₂ : OpSig B₂} {aIn₁ aOut₁ : Ty B₁}
+    {rIn₂ out₂ : Ty B₂} {cCastIn cCastOut : ℕ} (OI₁ : OpsInterp S₁ O₁) (OI₂ : OpsInterp S₂ O₂)
+    (fIn : aIn₁.denote S₁ → rIn₂.denote S₂) (fOut : out₂.denote S₂ → aOut₁.denote S₁)
+    {k : Ty B₂} (e : Expr O₂ [k, k] .bool)
+    (x y : (k.mapBase Sum.inr).denote (S₁.sum S₂)) :
+    Expr.eval (OI₁.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₂ fIn fOut)
+      (Γ := [k.mapBase Sum.inr, k.mapBase Sum.inr]) (t := .bool)
+      (e.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut))
+      (.cons x (.cons y .nil)) =
+    e.eval OI₂ (.cons ((SortEmbed.inr S₁ S₂).ofVal k x)
+      (.cons ((SortEmbed.inr S₁ S₂).ofVal k y) .nil)) := by
+  have := Expr.mapBase_eval (SortEmbed.inr S₁ S₂)
+    (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) OI₂
+    (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
+    (OpsInterp.sumBridge_eval_right OI₁ OI₂ fIn fOut) e
+    (.cons ((SortEmbed.inr S₁ S₂).ofVal k x) (.cons ((SortEmbed.inr S₁ S₂).ofVal k y) .nil))
+  simp only [Ty.mapBase, List.map, SortEmbed.toEnv, SortEmbed.toVal,
+    SortEmbed.toVal_ofVal] at this
+  exact this
+
 /-- `LawfulMapOrd` lifts from `OI₂` to `OpsInterp.sumBridge`. -/
 theorem LawfulMapOrd.liftBridgeRight {B₁ B₂ : Type} {S₁ : SortInterp B₁} {S₂ : SortInterp B₂}
     {O₁ : OpSig B₁} {O₂ : OpSig B₂} {aIn₁ aOut₁ : Ty B₁} {rIn₂ out₂ : Ty B₂}
@@ -452,20 +551,9 @@ theorem LawfulMapOrd.liftBridgeRight {B₁ B₂ : Type} {S₁ : SortInterp B₁}
     LawfulMapOrd (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
       (eqE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut))
       (ltE.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut)) := by
-  let emb := SortEmbed.inr S₁ S₂
-  have hEv : ∀ (e : Expr O₂ [k, k] .bool) (x y : (k.mapBase Sum.inr).denote (S₁.sum S₂)),
-      Expr.eval (OI₁.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₂ fIn fOut)
-        (Γ := [k.mapBase Sum.inr, k.mapBase Sum.inr]) (t := .bool)
-        (e.mapBase (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut))
-        (.cons x (.cons y .nil)) =
-      e.eval OI₂ (.cons (emb.ofVal k x) (.cons (emb.ofVal k y) .nil)) := fun e x y => by
-    have := Expr.mapBase_eval emb
-      (HeteroOpHom.bridgeRight O₁ O₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut) OI₂
-      (OpsInterp.sumBridge (cCastIn := cCastIn) (cCastOut := cCastOut) OI₁ OI₂ fIn fOut)
-      (sumBridge_eval_right OI₁ OI₂ fIn fOut) e (.cons (emb.ofVal k x) (.cons (emb.ofVal k y) .nil))
-    simp only [Ty.mapBase, List.map, SortEmbed.toEnv, SortEmbed.toVal, emb,
-      SortEmbed.toVal_ofVal] at this
-    exact this
+  have hEv := fun (e : Expr O₂ [k, k] .bool) x y =>
+    Expr.eval_mapBase_bridgeRight_binary (cCastIn := cCastIn) (cCastOut := cCastOut)
+      OI₁ OI₂ fIn fOut e x y
   refine ⟨⟨fun x => by simpa only [hEv] using hOrd.eq_refl _,
       fun x y => by simpa only [hEv] using hOrd.eq_symm _ _,
       fun x y z hxy hyz => by
@@ -842,7 +930,7 @@ theorem CostedRed.liftBridgeRight_run_eq {B₁ B₂ : Type} {S₁ : SortInterp B
   let hR := HeteroSigHom.bridgeRight O₁ O₂ I₁ X₂ aIn₁ rIn₂ out₂ aOut₁ cCastIn cCastOut
   have hMapR : ∀ {Γ t} (c : Comp O₂ (IfaceSig.coinOnly X₂) Γ t) (ρ : Env S₂ Γ),
       (c.mapBase hR).eval OIB IIB (embR.toEnv ρ) = embR.toVal t <$> c.eval OI₂ II₂ ρ :=
-    Comp.mapBase_eval embR hR OI₂ OIB II₂ IIB (sumBridge_eval_right OI₁ OI₂ fIn fOut) rfl
+    Comp.mapBase_eval embR hR OI₂ OIB II₂ IIB (OpsInterp.sumBridge_eval_right OI₁ OI₂ fIn fOut) rfl
       (fun s x => congrArg (embR.toVal (X₂.sTy s) <$> SI₂.samp s ·) (embR.ofVal_toVal _ x))
       (fun g => g.elim)
   have hInterpRun : OracleComp.interpret II₁.fwdU
@@ -1131,7 +1219,8 @@ theorem CostedRed.liftBridgeRight_meetsContract {B₁ B₂ : Type} {S₁ : SortI
           cases hcls
           dsimp only [CostedRed.liftBridgeRight] at s ⊢
           have hca := Comp.mapBase_costAt (SortEmbed.inr S₁ S₂) hR (fun _ => rfl)
-            (fun _ => rfl) (fun g => g.elim) OI₂ OIB (sumBridge_eval_right OI₁ OI₂ fIn fOut)
+            (fun _ => rfl) (fun g => g.elim) OI₂ OIB
+            (OpsInterp.sumBridge_eval_right OI₁ OI₂ fIn fOut)
             R_in.handle (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons qVal' .nil))
           have hEnv : (SortEmbed.inr S₁ S₂).toEnv
               (.cons ((SortEmbed.inr S₁ S₂).ofVal _ s) (.cons qVal' .nil)) =
