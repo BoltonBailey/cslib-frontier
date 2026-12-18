@@ -3793,6 +3793,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.CountingEqui
 public import CslibFrontier.MachineLearning.PACLearning.Packing
 public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir
+public import CslibFrontier.Foundations.Analysis.Lattice.BostLowRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
@@ -12642,6 +12643,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.PolyTime.C
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.CDFInvariance
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Eager
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhileLayout
+public import CslibFrontier.Foundations.Analysis.Lattice.BostTwoThree
 public import CslibFrontier.Computability.PCP.TwoProverGame.CommutingValue
 public import CslibFrontier.DataStructure.SplayTree.WorkingSet
 public import CslibFrontier.Computability.Complexity.Problems.Tautology

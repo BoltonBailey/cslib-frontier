@@ -349,6 +349,7 @@ import CslibFrontierResults.Entries.Schutzenberger
 import CslibFrontierResults.Entries.Cooperative
 import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
+import CslibFrontierResults.Entries.BostLowRank
 import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.LinearDecisionTreeThreeSum
 import CslibFrontierResults.Entries.NCLBandwidth
