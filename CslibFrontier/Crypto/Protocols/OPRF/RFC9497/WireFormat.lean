@@ -31,22 +31,26 @@ library's byte-level hash functions (`SHA2.sha256`, `SHA2.sha512`, `Keccak.shake
    tags (`hashToGroupDST`, `hashToScalarDST`, `deriveKeyPairDST`, `seedDST`), proving joint
    `(tag, modeByte, suiteID)` collision-freedom (`dst_injective`).
 3. **Length-prefixed RFC 9497 hash transcripts:** `finalizeInput`, `poprfFinalizeInput`,
-   `seedInput`, `compositeInput`, and `challengeInput`, proving exact definedness characterizations
-   (`*_isSome_iff`), joint injectivity, and cross-transcript disjointness
-   (`finalizeInput_ne_poprfFinalizeInput`, `compositeInput_ne_challengeInput`).
+   `seedInput`, `compositeInput`, `challengeInput`, `framedInfo`, and `deriveKeyPairInput`,
+   proving exact definedness characterizations (`*_isSome_iff`), round-trip parsing and joint
+   injectivity, and cross-transcript disjointness (`finalizeInput_ne_poprfFinalizeInput`,
+   `compositeInput_ne_challengeInput`, `framedInfo_ne_compositeInput`,
+   `framedInfo_ne_challengeInput`).
 4. **Ciphersuite parameter records (`Ciphersuite`, `CiphersuiteParams`):** The five ciphersuites of
    RFC 9497 (`p256Sha256`, `p384Sha384`, `p521Sha512`, `ristretto255Sha512`, `decaf448Shake256`)
    recording `suiteID`, `Ne`, `Ns`, and `Nh`, with pairwise-distinct suite identifiers
-   (`ciphersuite_suiteID_injective`, `ciphersuite_suiteIDBytes_injective`) and cross-suite DST
-   disjointness (`ciphersuite_dst_injective`).
+   (`ciphersuite_suiteID_injective`, `ciphersuite_suiteIDBytes_injective`), cross-suite DST
+   disjointness (`ciphersuite_dst_injective`), and ciphersuite instantiations of POPRF
+   cross-transcript disjointness (`ciphersuite_framedInfo_ne_compositeInput`,
+   `ciphersuite_framedInfo_ne_challengeInput`).
 
 ## Scope
 
 This module formalizes executable byte-level wire serialization, definedness characterizations,
-and algebraic injectivity / domain-separation theorems. It does not transcribe the POPRF tweak
-input (`"Info" || I2OSP(|info|, 2) || info`) or the `DeriveKeyPair` hash input, and it makes no
-claim about group-level serialization (`SerializeElement` / `SerializeScalar`), hash-function
-collision resistance, or UC/computational security, which are tracked separately under `#17987`.
+and algebraic injectivity / domain-separation theorems across RFC 9497's framing, standalone
+DSTs, and hash transcripts. It makes no claim about group-level serialization
+(`SerializeElement` / `SerializeScalar`), hash-function collision resistance, or UC/computational
+security, which are tracked separately under `#17987`.
 
 ## Main definitions
 
@@ -66,7 +70,9 @@ collision resistance, or UC/computational security, which are tracked separately
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.poprfFinalizeInput`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.seedInput`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.compositeInput`,
-  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.challengeInput`: length-prefixed RFC 9497 byte
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.challengeInput`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.framedInfo`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.deriveKeyPairInput`: length-prefixed RFC 9497 byte
   transcripts.
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.Ciphersuite`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.CiphersuiteParams`: the five ciphersuites of RFC 9497
@@ -88,27 +94,39 @@ collision resistance, or UC/computational security, which are tracked separately
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.poprfFinalizeInput_isSome_iff`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.seedInput_isSome_iff`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.compositeInput_isSome_iff`,
-  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.challengeInput_isSome_iff`: exact definedness
-  characterizations of the five RFC 9497 byte transcripts.
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.challengeInput_isSome_iff`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.framedInfo_isSome_iff`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.deriveKeyPairInput_isSome_iff`: exact definedness
+  characterizations of the seven RFC 9497 byte transcripts.
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.finalizeInput_injective`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.poprfFinalizeInput_injective`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.finalizeInput_ne_poprfFinalizeInput`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.seedInput_injective`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.compositeInput_injective`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.challengeInput_injective`,
-  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.compositeInput_ne_challengeInput`: transcript
-  injectivity and cross-transcript disjointness.
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.parseLenPrefixed_framedInfo_drop`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.framedInfo_injective`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.parseLenPrefixed_deriveKeyPairInput_drop`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.deriveKeyPairInput_injective`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.compositeInput_ne_challengeInput`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.framedInfo_ne_compositeInput`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.framedInfo_ne_challengeInput`: transcript
+  round-trip parsing, injectivity, and cross-transcript disjointness.
 * `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_suiteID_injective`,
   `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_suiteIDBytes_injective`,
-  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_dst_injective`: ciphersuite identifier
-  distinctness and cross-suite DST disjointness.
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_dst_injective`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_framedInfo_ne_compositeInput`,
+  `Cslib.Crypto.Protocols.OPRF.RFC9497.Wire.ciphersuite_framedInfo_ne_challengeInput`:
+  ciphersuite identifier distinctness, cross-suite DST disjointness, and ciphersuite-level
+  cross-transcript separation.
 
 ## References
 
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2.
-* A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023 (locator not verified).
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
 -/
 
 public section
@@ -438,6 +456,18 @@ I2OSP(|a3|, 2) || a3 || "Challenge"` (locator not verified). -/
 @[expose] def challengeInput (bm a0 a1 a2 a3 : List Byte) : Option (List Byte) :=
   (frameFields [bm, a0, a1, a2, a3]).map (· ++ asciiBytes "Challenge")
 
+/-- RFC 9497 `POPRF` tweak `HashToScalar` input:
+`"Info" || I2OSP(|info|, 2) || info`, returning `none` when `65536 ≤ info.length`
+(locator not verified). -/
+@[expose] def framedInfo (info : List Byte) : Option (List Byte) :=
+  (lenPrefixed info).map (asciiBytes "Info" ++ ·)
+
+/-- RFC 9497 `DeriveKeyPair` `HashToScalar` input:
+`seed || I2OSP(|info|, 2) || info || I2OSP(counter, 1)`, returning `none` when
+`65536 ≤ info.length` (locator not verified). -/
+@[expose] def deriveKeyPairInput (seed info : List Byte) (counter : Byte) : Option (List Byte) :=
+  (lenPrefixed info).map fun pInfo => seed ++ pInfo ++ [counter]
+
 /-- `finalizeInput input unblinded` succeeds if and only if both inputs have length `< 65536`. -/
 @[simp, scoped grind =] theorem finalizeInput_isSome_iff {input unblinded : List Byte} :
     (finalizeInput input unblinded).isSome ↔ input.length < 65536 ∧ unblinded.length < 65536 := by
@@ -490,6 +520,17 @@ and `zi` all have length `< 65536`. -/
       bm.length < 65536 ∧ a0.length < 65536 ∧ a1.length < 65536 ∧
       a2.length < 65536 ∧ a3.length < 65536 := by
   simp [challengeInput]
+
+/-- `framedInfo info` succeeds if and only if `info.length < 65536`. -/
+@[simp, scoped grind =] theorem framedInfo_isSome_iff {info : List Byte} :
+    (framedInfo info).isSome ↔ info.length < 65536 := by
+  simp [framedInfo]
+
+/-- `deriveKeyPairInput seed info counter` succeeds if and only if `info.length < 65536`. -/
+@[simp, scoped grind =] theorem deriveKeyPairInput_isSome_iff {seed info : List Byte}
+    {counter : Byte} :
+    (deriveKeyPairInput seed info counter).isSome ↔ info.length < 65536 := by
+  simp [deriveKeyPairInput]
 
 /-- `finalizeInput` is jointly injective in `input` and `unblinded`. -/
 theorem finalizeInput_injective {i₁ u₁ i₂ u₂ t : List Byte}
@@ -573,6 +614,92 @@ theorem compositeInput_ne_challengeInput
   have hrev := congrArg List.reverse heq
   simp only [List.reverse_append, asciiBytes] at hrev
   simp at hrev
+
+/-- Round-trip deserialization for `framedInfo`: stripping the 4-byte `"Info"` prefix and calling
+`parseLenPrefixed` recovers `info` and any trailing bytes `rest`. -/
+theorem parseLenPrefixed_framedInfo_drop {info framed : List Byte}
+    (h : framedInfo info = some framed) (rest : List Byte) :
+    parseLenPrefixed ((framed ++ rest).drop 4) = some (info, rest) := by
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+  have hlen : (asciiBytes "Info").length = 4 := rfl
+  rw [List.append_assoc, ← hlen, List.drop_left]
+  exact parseLenPrefixed_append hp rest
+
+/-- `framedInfo` is injective on successful framings. -/
+theorem framedInfo_injective {info₁ info₂ t : List Byte}
+    (h₁ : framedInfo info₁ = some t) (h₂ : framedInfo info₂ = some t) :
+    info₁ = info₂ := by
+  have hp := (parseLenPrefixed_framedInfo_drop h₁ []).symm.trans
+    (parseLenPrefixed_framedInfo_drop h₂ [])
+  exact (Prod.mk.inj (Option.some.inj hp)).1
+
+/-- Round-trip deserialization for `deriveKeyPairInput`: stripping the fixed-length `seed` prefix
+and calling `parseLenPrefixed` recovers `(info, [counter])`. -/
+theorem parseLenPrefixed_deriveKeyPairInput_drop {seed info framed : List Byte} {counter : Byte}
+    (h : deriveKeyPairInput seed info counter = some framed) :
+    parseLenPrefixed (framed.drop seed.length) = some (info, [counter]) := by
+  obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+  rw [List.append_assoc, List.drop_left]
+  exact parseLenPrefixed_append hp [counter]
+
+/-- `deriveKeyPairInput` is jointly injective in `(seed, info, counter)` whenever both seeds have
+the same byte length (e.g., the fixed ciphersuite seed length `Ns`). -/
+theorem deriveKeyPairInput_injective {seed₁ info₁ seed₂ info₂ t : List Byte} {c₁ c₂ : Byte}
+    (hlen : seed₁.length = seed₂.length)
+    (h₁ : deriveKeyPairInput seed₁ info₁ c₁ = some t)
+    (h₂ : deriveKeyPairInput seed₂ info₂ c₂ = some t) :
+    seed₁ = seed₂ ∧ info₁ = info₂ ∧ c₁ = c₂ := by
+  obtain ⟨p₁, hp₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
+  obtain ⟨p₂, hp₂, heq⟩ := Option.map_eq_some_iff.mp h₂
+  simp only [List.append_assoc] at heq
+  obtain ⟨hseed, htail⟩ := List.append_inj heq hlen.symm
+  obtain ⟨hinfo, hc⟩ := lenPrefixed_append_inj hp₂ hp₁ htail
+  exact ⟨hseed.symm, hinfo.symm, (List.cons.inj hc).1.symm⟩
+
+/-- If a `framedInfo` transcript begins with `lenPrefixed x`, then `x.length` must equal
+`os2ip [0x49, 0x6e] = 0x496e` (`18798`), the 2-byte big-endian integer encoded by `"In"`. -/
+private theorem length_eq_of_framedInfo_eq_lenPrefixed_append {info x px rest t : List Byte}
+    (h₁ : framedInfo info = some t) (h₂ : lenPrefixed x = some px)
+    (heq : px ++ rest = t) : x.length = 0x496e := by
+  obtain ⟨pInfo, _, rfl⟩ := Option.map_eq_some_iff.mp h₁
+  obtain ⟨hdr, hhdr, rfl⟩ := Option.map_eq_some_iff.mp h₂
+  have hlen : hdr.length = 2 := i2osp_length hhdr
+  match hdr, hlen, hhdr with
+  | [b₀, b₁], _, hhdr =>
+    have hinfo : asciiBytes "Info" = [0x49, 0x6e, 0x66, 0x6f] := by decide
+    have htake := congrArg (List.take 2) heq
+    rw [hinfo] at htake
+    simp only [List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero] at htake
+    have hos := os2ip_i2osp hhdr
+    rw [htake] at hos
+    exact hos.symm.trans (by decide)
+
+/-- A `POPRF` `framedInfo` transcript can never collide with a `compositeInput` transcript under
+the shared `HashToScalar` oracle whenever `seed.length ≠ 0x496e` (`18798`, the 2-byte big-endian
+encoding of `"In"`). -/
+theorem framedInfo_ne_compositeInput {info seed mi zi t : List Byte} {idx : ℕ}
+    (hseed : seed.length ≠ 0x496e) (h₁ : framedInfo info = some t) :
+    compositeInput seed idx mi zi ≠ some t := by
+  intro h₂
+  simp only [compositeInput, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at h₂
+  obtain ⟨ps, hps, pi, _, pp, _, heq⟩ := h₂
+  simp only [List.append_assoc] at heq
+  exact hseed (length_eq_of_framedInfo_eq_lenPrefixed_append h₁ hps heq)
+
+/-- A `POPRF` `framedInfo` transcript can never collide with a `challengeInput` transcript under
+the shared `HashToScalar` oracle whenever `bm.length ≠ 0x496e` (`18798`, the 2-byte big-endian
+encoding of `"In"`). -/
+theorem framedInfo_ne_challengeInput {info bm a0 a1 a2 a3 t : List Byte}
+    (hbm : bm.length ≠ 0x496e) (h₁ : framedInfo info = some t) :
+    challengeInput bm a0 a1 a2 a3 ≠ some t := by
+  intro h₂
+  obtain ⟨bc, hbc, heq⟩ := Option.map_eq_some_iff.mp h₂
+  simp only [frameFields, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+    Option.some.injEq] at hbc
+  obtain ⟨pbm, hpbm, pRest, _, rfl⟩ := hbc
+  simp only [List.append_assoc] at heq
+  exact hbm (length_eq_of_framedInfo_eq_lenPrefixed_append h₁ hpbm heq)
 
 /-! ### The five ciphersuites of RFC 9497 -/
 
@@ -682,6 +809,24 @@ theorem ciphersuite_seedDST_fit_lenPrefixed (c : Ciphersuite) (m : Byte) :
     CiphersuiteParams.suiteIDBytes, asciiBytes, List.length_map]
   cases c <;> decide
 
+/-- For every ciphersuite of RFC 9497, a `POPRF` `framedInfo` transcript can never collide with a
+`compositeInput` transcript whose `seed` has the ciphersuite hash output length `c.params.Nh`
+(since `Nh ≤ 64 < 0x496e`). -/
+theorem ciphersuite_framedInfo_ne_compositeInput (c : Ciphersuite)
+    {info seed mi zi t : List Byte} {idx : ℕ}
+    (hseed : seed.length = c.params.Nh) (h₁ : framedInfo info = some t) :
+    compositeInput seed idx mi zi ≠ some t :=
+  framedInfo_ne_compositeInput (hseed ▸ by cases c <;> decide) h₁
+
+/-- For every ciphersuite of RFC 9497, a `POPRF` `framedInfo` transcript can never collide with a
+`challengeInput` transcript whose leading serialized element `bm` has the ciphersuite element
+length `c.params.Ne` (since `Ne ≤ 67 < 0x496e`). -/
+theorem ciphersuite_framedInfo_ne_challengeInput (c : Ciphersuite)
+    {info bm a0 a1 a2 a3 t : List Byte}
+    (hbm : bm.length = c.params.Ne) (h₁ : framedInfo info = some t) :
+    challengeInput bm a0 a1 a2 a3 ≠ some t :=
+  framedInfo_ne_challengeInput (hbm ▸ by cases c <;> decide) h₁
+
 /-! ### Concrete byte-layout evaluations -/
 
 private example : lenPrefixed [] = some [0x00, 0x00] := rfl
@@ -696,5 +841,12 @@ private example :
 private example :
     poprfFinalizeInput [0x01] [0x02] [0x03] =
       some ([0x00, 0x01, 0x01, 0x00, 0x01, 0x02, 0x00, 0x01, 0x03] ++ asciiBytes "Finalize") := rfl
+
+private example :
+    framedInfo [0x01, 0x02] = some (asciiBytes "Info" ++ [0x00, 0x02, 0x01, 0x02]) := rfl
+
+private example :
+    deriveKeyPairInput [0xaa, 0xbb] [0x01] 0x05 =
+      some [0xaa, 0xbb, 0x00, 0x01, 0x01, 0x05] := rfl
 
 end Cslib.Crypto.Protocols.OPRF.RFC9497.Wire
