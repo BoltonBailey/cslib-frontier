@@ -2113,6 +2113,7 @@ public import CslibFrontier.MachineLearning.Rademacher.Contraction
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Layout
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentPermutation
+public import CslibFrontier.Foundations.Probability.LaurentMassart
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPacking
 public import CslibFrontier.Crypto.Computational.Pairing.BDN

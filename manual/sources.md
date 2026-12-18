@@ -7631,6 +7631,17 @@ Klaus-Jörn Lange, Pierre McKenzie and Alain Tapp.
 *Journal of Computer and System Sciences* 60(2), 354–367, 2000 (bibliography key `LangeMcKenzieTapp2000`). https://doi.org/10.1006/jcss.1999.1672 . Bibliographic metadata from `references.bib`; the full journal PDF was not inspected on disk in this pass.
 Cited in [LangeMcKenzieTapp.lean](../CslibFrontier/Computability/Complexity/Classes/Space/LangeMcKenzieTapp.lean) for `RevSPACE(s) = DSPACE(s)`, `RevL = L`, and `RevPSPACE = PSPACE`.
 
+<a id="laurentmassart2000"></a>
+## laurentmassart2000
+
+Béatrice Laurent and Pascal Massart.
+"Adaptive estimation of a quadratic functional by model selection."
+*The Annals of Statistics* 28(5), 1302–1338, 2000 (bibliography key `LaurentMassart2000`).
+DOI: [10.1214/aos/1015957395](https://doi.org/10.1214/aos/1015957395).
+Checked firsthand on 2026-12-18 UTC against the published 37-page journal PDF (263,049 bytes, SHA-256 `5ada2eaf45a82e0deea73bcd5180a5dd3c8e1d125c5f65c4d4cce6458deea54a`): Section 4.1 (*An exponential inequality for chi-square distributions*), Lemma 1, displays (4.1)–(4.2), and Comments, displays (4.3)–(4.4) (printed p. 1325, PDF p. 24), together with the proof of Lemma 1 (printed pp. 1325–1326, PDF pp. 24–25: `ψ(u) = log 𝔼[exp(u(Y² - 1))] = -u - (1/2) log(1 - 2u)`, `ψ(u) ≤ u² / (1 - 2u)` for `0 < u < 1/2`, the weighted MGF bound `log 𝔼[e^{uZ}] ≤ |a|₂² u² / (1 - 2 |a|_∞ u)`, and `ψ(u) ≤ u²` for `-1/2 < u < 0`).
+Cited in [LaurentMassart.lean](../CslibFrontier/Foundations/Probability/LaurentMassart.lean) for the single-coordinate and weighted/unweighted chi-squared MGF and tail bounds (`Cslib.ForMathlib.Probability.mgf_sq_sub_one`, `mgf_sq_sub_one_le`, `mgf_neg_sq_sub_one`, `mgf_neg_sq_sub_one_le`, `mgf_sum_mul_sq_sub_one_le`, `mgf_neg_sum_mul_sq_sub_one_le`, `measureReal_sum_mul_sq_sub_one_ge_le`, `measureReal_sum_mul_sq_sub_one_ge_ciSup_le`, `measureReal_sum_mul_sq_sub_one_gt_le`, `measureReal_sum_mul_sq_sub_one_le_neg_le`, `measureReal_sum_mul_sq_sub_one_lt_neg_le`, `measureReal_sum_sq_sub_card_ge_le`, and `measureReal_sum_sq_sub_card_le_neg_le`); note that the non-strict Lean bounds carry explicit non-degeneracy guards (`a ≠ 0 ∨ 0 < M`, `∃ i, 0 < a i`, `a ≠ 0`, `[Nonempty ι]`) omitted from the source's statement of (4.1)–(4.2) and (4.4) (while the strict `<` companions hold unconditionally), the upper-tail bounds generalize to arbitrary real weights `a i ≤ M` with `0 ≤ M`, and the Chernoff inversion is proved directly rather than citing Birgé and Massart (1998).
+Registered as `laurent-massart-chi-squared-concentration` in [Entries/LaurentMassart.lean](../CslibFrontierResults/Entries/LaurentMassart.lean) with outside-authoring-fleet source check [PR #18121](https://github.com/cslib-community/cslib-frontier/pull/18121#pullrequestreview-6417233384).
+
 <a id="laurentschrijver2010"></a>
 ## laurentschrijver2010
 
