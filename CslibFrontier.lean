@@ -2376,6 +2376,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Out
 public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 public import CslibFrontier.Computability.Circuit.Boolean.AltFormula.SigmaThree
 public import CslibFrontier.Computability.GenericRAM.Signed.Fits
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAdviceResources
 public import CslibFrontier.Computability.Circuit.Fusion.Encoding
 public import CslibFrontier.Foundations.Data.BitString.Parity.Weight
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationInput
