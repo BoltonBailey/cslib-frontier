@@ -10236,6 +10236,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.DataStructure.RangeAggregate.LazyProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.ReadSymbol
+public import CslibFrontier.Languages.Electrical.TransducerGain
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoPRF
 public import CslibFrontier.Foundations.Combinatorics.VanDerWaerdenSchrijver
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
