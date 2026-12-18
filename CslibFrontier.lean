@@ -11374,6 +11374,7 @@ public import CslibFrontier.Foundations.Geometry.DiagonalRate
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Cyclic
 public import CslibFrontier.Computability.Kolmogorov.Uncomputability
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Threshold
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ColumnResources
 public import CslibFrontier.Crypto.Computational.GGM.Reduction
 public import CslibFrontier.Computability.Languages.Trace.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
