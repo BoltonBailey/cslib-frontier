@@ -2414,6 +2414,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.Compile
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceTime
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
 public import CslibFrontier.Computability.Communication.MultiPartition
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkFieldBounds
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.Codec
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
