@@ -35,7 +35,8 @@ class of `g` acts as `g` (`OnePoint.pgl_mk_smul`). The action is **sharply 3-tra
   joint stabilizer.
 
 In the language of `CslibFrontier.Foundations.GroupTheory.Calibration.Basic`, three distinct
-standards identify a Möbius instrument: this is the one-port VNA's three-standard calibration.
+standards identify a Möbius instrument: this is the three-standard calibration of a
+one-port reflectometer (`Cslib.Electrical.Reflectometer`).
 
 ## References
 
