@@ -54,6 +54,7 @@ import CslibFrontierResults.Entries.HadamardDeterminant
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
+import CslibFrontierResults.Entries.DedekindZetaEulerProduct
 import CslibFrontierResults.Entries.SemanticResXor
 import CslibFrontierResults.Entries.AbiteboulVianuUnordered
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity

@@ -780,6 +780,7 @@ public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzU
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.NormalBasis
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.WeightedIdealEulerProducts
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.EulerTour
 public import CslibFrontier.Computability.Circuit.Boolean.AC0ShortPointList.LowerBound.Parametric
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGSurgery
@@ -1941,6 +1942,7 @@ public import CslibFrontier.Tactic.RealLog
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Invariant
 public import CslibFrontier.Computability.BlumComplexity.Basic
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.IdealNormSeries
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Lines
 public import CslibFrontier.Crypto.Primitives.PRG.Deterministic
@@ -5572,6 +5574,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.WeightedAdvers
 public import CslibFrontier.Computability.Languages.LSystem.Growth
 public import CslibFrontier.Probability.Distinguishing.LinearSystem
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Concrete
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.PrimeIdealEulerProduct
 public import CslibFrontier.Tactic.CommuteLeft
 public import CslibFrontier.Foundations.RingTheory.DedekindDomainsUniqueIdealFactorizationAndClassGroup
 public import CslibFrontier.Crypto.Protocols.UC.HybridFunctionalityConcrete
@@ -12098,6 +12101,7 @@ public import CslibFrontier.Foundations.Order.TwoChains
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt0State
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Correct
+public import CslibFrontier.Foundations.NumberTheory.DedekindZeta.PrimeIdealFactorization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Verdict
 public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Grp

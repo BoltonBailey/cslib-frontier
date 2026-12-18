@@ -149,3 +149,20 @@ Finite-Sample Information Monotones: a Lean 4 formalization accompanying
 Copyright (c) 2026 Yuqing Kong
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Dedekind domain prime-ideal factorization equivalence, Dedekind zeta ideal-norm Dirichlet
+series, and prime-ideal Euler product encoding in
+CslibFrontier/Foundations/NumberTheory/DedekindZeta/
+({PrimeIdealFactorization,IdealNormSeries,PrimeIdealEulerProduct}.lean) adapt
+https://github.com/LeanPool/lean-pool, revision 68aa6ee63d20ad76bcc15f595adfc72949991f06,
+under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 The FLT Project; Copyright (c) 2026 Imperial College London.
+Authors: The FLT Project.
+
+The multiplicative weight encoding and weighted ideal Euler products in
+CslibFrontier/Foundations/NumberTheory/DedekindZeta/
+({PrimeIdealEulerProduct,WeightedIdealEulerProducts}.lean) adapt
+https://github.com/AxiomMath/DedekindZetaZeroFree, revision
+15f9d0d31f2336fbc38f8c111e8d3b46e337bfe4, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Axiom Math.
+Authors: Axiom Math.
