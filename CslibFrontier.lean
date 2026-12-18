@@ -9391,6 +9391,7 @@ public import CslibFrontier.Languages.SQL.Column
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Extraction
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.SimonCircuit
 public import CslibFrontier.Foundations.GroupTheory.IcosahedralRep
+public import CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSwapAuxCode
 public import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
 public import CslibFrontier.Foundations.Probability.Gaussian.SublatticeStein
