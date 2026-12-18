@@ -7,16 +7,20 @@ Authors: D-Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Crypto.Computational.DualLPN.PrimalToDual
 import CslibFrontier.Crypto.Computational.PCG.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.VOLE.PCG.SubfieldVOLE.Concrete
+import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Tests for regular dual LPN, subfield-VOLE PCG, and silent random OT
+# Tests for regular dual/primal LPN, subfield-VOLE PCG, and silent random OT
 
-1. Non-vacuity of `Cslib.Crypto.RegularCode.DualLPN`: the all-zero code is distinguishable from
-   uniform bit strings with advantage `1 / 2`.
+1. Non-vacuity of `Cslib.Crypto.RegularCode.DualLPN` and `Cslib.Crypto.PrimalRegularCode.PrimalLPN`:
+   the all-zero dual code and the weight-1 parity primal code are each distinguishable from uniform
+   bit strings with advantage `1 / 2`.
 2. Concrete efficiency check `zeroCode_isEfficient` and joint side-condition check
    `subfieldVOLE_secureAt_false_instantiation` for `subfieldVOLEPCG_secureAt_false`.
 3. Concrete finite-control checks (`ConcreteControlChecks`): closed `PCG.Concrete` positive and
@@ -92,6 +96,78 @@ theorem not_dualLPN_zeroCode : ¬ zeroCode.DualLPN := by
   intro h
   have hneg := h firstBitZero firstBitZero_isPPT
   simp only [distinguishingGame_zeroCode, distinguishingGame_uniform_firstBitZero] at hneg
+  refine not_negligible_const ?_ hneg
+  norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
+    ENNReal.toNNReal_ofNat]
+
+/-- A degenerate primal regular code with `1` block of depth `1`, error length `2`, secret
+dimension `0`, and surjective parity-check row `[1, 1]`. -/
+def parityPrimalCode : PrimalRegularCode where
+  blocks _ := 1
+  blockDepth _ := 1
+  length _ := 1
+  column _ _ _ := [true]
+  secretLen _ := 0
+  genCol _ _ := []
+  parityCheck_mul_gen _ := by
+    ext _ j
+    exact j.elim0
+  surjective_parityCheck _ y := by
+    refine ⟨fun idx => if idx.val = 0 then y 0 else 0, funext fun i => ?_⟩
+    fin_cases i
+    simp [RegularCode.parityCheckMatrix, Matrix.mulVec, dotProduct]
+
+/-- Accept when the parity of the first two bits is `true`. -/
+noncomputable def parityTwoDist : Distinguisher :=
+  fun _ w => pure (BitString.listDot [true, true] w)
+
+theorem parityTwoDist_isPPT : IsPPT encBool parityTwoDist := by
+  realize_ppt [parityTwoDist]
+
+theorem distinguishingGame_parityPrimalCode (n : ℕ) :
+    distinguishingGame (ProbComp.eval (parityPrimalCode.primalSample n)) (parityTwoDist n) =
+      PMF.pure true := by
+  have hgen : parityPrimalCode.genMulVecWord n [] = [false, false] := rfl
+  have hdot (x : BitString 1) :
+      BitString.listDot [true, true]
+        (BitString.listXor 2
+          [parityPrimalCode.genMulVecWord n [], regularErrorWord 1 [List.ofFn x]]) = true := by
+    have hx : List.ofFn x = [x 0] := by simp [List.ofFn_succ]
+    rw [hgen, hx]
+    cases x 0 <;> decide
+  simp only [distinguishingGame_eq_bind, PrimalRegularCode.primalSample,
+    show parityPrimalCode.secretLen n = 0 from rfl,
+    show parityPrimalCode.blocks n = 1 from rfl,
+    show parityPrimalCode.blockDepth n = 1 from rfl,
+    show parityPrimalCode.errorLen n = 2 from rfl,
+    OracleComp.replicate_succ, OracleComp.replicate_zero, map_pure, bind_pure_comp,
+    Functor.map_map, ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList_zero,
+    ProbComp.eval_map, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind, PMF.bind_map,
+    Function.comp_def, parityTwoDist]
+  rw [BitString.uniformList, PMF.bind_map]
+  simp only [Function.comp_def, hdot, PMF.bind_const]
+
+theorem distinguishingGame_uniform_parityTwoDist (n : ℕ) :
+    distinguishingGame (BitString.uniformList (parityPrimalCode.errorLen n)) (parityTwoDist n) =
+      PMF.uniformOfFintype Bool := by
+  have hfun : (BitString.listDot [true, true] ∘ List.ofFn : BitString 2 → Bool) =
+      fun u => ∑ i ∈ (Finset.univ : Finset (Fin 2)), u i := by
+    funext u
+    simp [List.ofFn_succ, Fin.sum_univ_two, Bool.mul_eq_and, Bool.zero_eq_false]
+  change distinguishingGame (BitString.uniformList 2) (parityTwoDist n) = _
+  simp only [distinguishingGame_eq_bind, BitString.uniformList, parityTwoDist,
+    PMF.monad_bind_eq_bind, PMF.bind_map, ProbComp.eval_pure]
+  change (PMF.uniformOfFintype (BitString 2)).bind
+      (PMF.pure ∘ (BitString.listDot [true, true] ∘ List.ofFn)) = _
+  rw [PMF.bind_pure_comp, hfun]
+  exact PMF.uniformOfFintype_map_sum (ι := Fin 2) (G := Bool) Finset.univ Finset.univ_nonempty
+
+/-- **Non-vacuity of `PrimalRegularCode.PrimalLPN`**: `parityPrimalCode` has distinguishing
+advantage `1 / 2` at every security parameter. -/
+theorem not_primalLPN_parity : ¬ parityPrimalCode.PrimalLPN := by
+  intro h
+  have hneg := h parityTwoDist parityTwoDist_isPPT
+  simp only [distinguishingGame_parityPrimalCode, distinguishingGame_uniform_parityTwoDist] at hneg
   refine not_negligible_const ?_ hneg
   norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
     ENNReal.toNNReal_ofNat]
