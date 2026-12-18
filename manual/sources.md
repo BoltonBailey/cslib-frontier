@@ -12271,6 +12271,16 @@ Erkam Uzun, Simon P. Chung, Vladimir Kolesnikov, Alexandra Boldyreva, and Wenke 
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or section locators are asserted here.
 Motivated the original additive-only BFV Hamming distance, masked label release, decrypted-view server privacy, and sharpness formalization in [FuzzyLabeledPSI/Basic.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI/Basic.lean) (`bfvHammingEval`, `bfvHammingEval_correct`, `flpsiServerLaw`, `flpsi_label_correct`, `flpsi_decryptedView_server_privacy`, `flpsi_unitMask_leaks`, `flpsi_zeroMask_releases_label`, `flpsi_composite_t_leaks`) and the LSH bit-sampling FNMR/FMR, execution-level decrypted-view server privacy, and single-coordinate query privacy formalization in [FuzzyLabeledPSI.lean](../CslibFrontier/Crypto/Protocols/FuzzyLabeledPSI.lean) (`flpsiFNMR`, `flpsi_fnmr_le`, `flpsi_fmr_candidate_le`, `flpsi_postVerify_fmr_zero`, `flpsiQueryLaw`, `flpsiExecLaw`, `flpsiExecLaw_label_correct`, `flpsiExecLaw_decryptedView_server_privacy`, `queryCoord_oneTime_indistinguishable_of_moduleLWEWith`).
 
+<a id="vaaler1985"></a>
+## vaaler1985
+
+Jeffrey D. Vaaler.
+"Some extremal functions in Fourier analysis."
+*Bulletin (New Series) of the American Mathematical Society* 12(2), 183–216, April 1985 (bibliography key `Vaaler1985`).
+DOI: [10.1090/S0273-0979-1985-15349-2](https://doi.org/10.1090/S0273-0979-1985-15349-2) (published PDF, 34 pp., SHA-256 `e606ccef342e72d7e48b59a7da7f8577f72fd351ce32989b23dd85e9e8cd4c1a`).
+Checked firsthand against the published PDF on 2026-12-18 UTC (printed journal pages 183–216, PDF pages 1–34): §1 eq. (1.16) (p. 186 / PDF p. 4, normalized functions), §2 Theorem 6 eq. (2.28) (p. 192 / PDF p. 10, `Ĵ(t)`), §4 notation `F̂_δ(t) = F̂(δ⁻¹ t)` (p. 199 / PDF p. 17), §6 eqs. (6.5)–(6.6) (p. 206 / PDF p. 24, periodic Fejér kernel `k_N` and normalized sawtooth `ψ`), §7 Theorem 18 eqs. (7.14) and (7.16) (pp. 210–211 / PDF pp. 28–29, noting the printed typo `(2N + 1)⁻¹` for `(2N + 2)⁻¹` in the equality display on p. 210), §7 Theorem 19 eqs. (7.24)–(7.27) (pp. 211–212 / PDF pp. 29–30, bounded-variation majorization), §8 eq. (8.1) and Theorem 20 eq. (8.3) (p. 213 / PDF p. 31, weighted Erdős–Turán discrepancy bound), and §8 Corollary 21 eq. (8.5) (p. 214 / PDF p. 32, exponential-sum lower bound for sequences avoiding `(-X⁻¹, X⁻¹)` modulo `1`, plus the simplified discrepancy bound above eq. (8.5)).
+Cited in [BeurlingSelbergVaaler.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BeurlingSelbergVaaler.lean) (unregistered supporting formalization, not yet independently registered in `CslibFrontierResults/`), which proves `vaalerJHat` (`[0, 1]` bounds), `periodicFejerKernel`, `sawtooth`, `abs_vaalerSawtoothPoly_sub_sawtooth_le` (eq. (7.14)), `le_intervalIntegral_of_sawtooth_le` and `sawtooth_majorant_eq_iff` (eq. (7.16) and uniqueness, omitting eqs. (7.13) and (7.15)), `intervalMajorant` and `intervalMinorant` for `0 ≤ β - α ≤ 1` (omitting the general bounded-variation case of Theorem 19), `abs_sum_interval_discrepancy_le` (Theorem 20), `erdos_turan_le` (p. 214), and `card_le_six_mul_sum_fourierChar_of_dist_ge` (Corollary 21).
+
 <a id="vadhan2006"></a>
 ## vadhan2006
 
