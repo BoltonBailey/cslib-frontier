@@ -7,40 +7,43 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.VNACalibration.OnePort
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.OnePort
 public import Mathlib.Analysis.Normed.Field.Basic
 import CslibFrontier.Foundations.GroupTheory.Calibration.Basic
 import Mathlib.Tactic.FieldSimp
 
 /-!
-# Sensitivity of VNA OSL Calibration to Standards' Definitions
+# Sensitivity of Reflectometer OSL Calibration to Standards' Definitions
 
-Proves the closed-form identity and Möbius invariance for one-port OSL calibration when the
-standards' true reflection coefficients `x` are misdefined as `c'` with errors `ε = c' - x`
+Proves the closed-form identity and Möbius invariance for one-port OSL calibration of a
+reflectometer (a vector network analyzer is the usual instance) when the standards' true
+reflection coefficients `x` are misdefined as `c'` with errors `ε = c' - x`
 (`correct_oslSolve_sub`, `correct_oslSolve_eq_smul`, `sub_correct_oslSolve`), together with
 closed-form norm bounds over an arbitrary normed field (`norm_oslErr_le`,
 `norm_sub_correct_oslSolve_le`).
 
 ## Main definitions
 
-* `Cslib.Electrical.VNA.nodeFactor`, `Cslib.Electrical.VNA.lagrangeFactor`: nodal and Lagrange
-  interpolation factors on three standards.
-* `Cslib.Electrical.VNA.oslErrNum`, `Cslib.Electrical.VNA.oslErrDen`: numerator and denominator
-  of the OSL definition-error identity.
+* `Cslib.Electrical.Reflectometer.nodeFactor`, `Cslib.Electrical.Reflectometer.lagrangeFactor`:
+  nodal and Lagrange interpolation factors on three standards.
+* `Cslib.Electrical.Reflectometer.oslErrNum`, `Cslib.Electrical.Reflectometer.oslErrDen`:
+  numerator and denominator of the OSL definition-error identity.
 
 ## Main results
 
-* `Cslib.Electrical.VNA.correct_oslSolve_sub`, `Cslib.Electrical.VNA.sub_correct_oslSolve`:
-  exact forward and a-posteriori closed-form OSL error identities, independent of the error box.
-* `Cslib.Electrical.VNA.correct_oslSolve_eq_smul`: projective Möbius invariance via
+* `Cslib.Electrical.Reflectometer.correct_oslSolve_sub`,
+  `Cslib.Electrical.Reflectometer.sub_correct_oslSolve`: exact forward and a-posteriori
+  closed-form OSL error identities, independent of the error box.
+* `Cslib.Electrical.Reflectometer.correct_oslSolve_eq_smul`: projective Möbius invariance via
   `Cslib.Calibration.inv_smul_smul_eq_smul`.
-* `Cslib.Electrical.VNA.norm_oslErr_le`, `Cslib.Electrical.VNA.norm_sub_correct_oslSolve_le`:
-  closed-form norm bounds over a normed field.
+* `Cslib.Electrical.Reflectometer.norm_oslErr_le`,
+  `Cslib.Electrical.Reflectometer.norm_sub_correct_oslSolve_le`: closed-form norm bounds over a
+  normed field.
 -/
 
 public section
 
-namespace Cslib.Electrical.VNA
+namespace Cslib.Electrical.Reflectometer
 
 open scoped MatrixGroups OnePoint
 
@@ -303,4 +306,4 @@ theorem norm_sub_correct_oslSolve_le {e : OnePortError 𝕜} {x c' : Fin 3 → �
 
 end Bound
 
-end Cslib.Electrical.VNA
+end Cslib.Electrical.Reflectometer

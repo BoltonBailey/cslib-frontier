@@ -41,7 +41,7 @@ identifies `g` from the readings `g • s`, and corrects a reading by `g⁻¹`.
 
 The Möbius instance (`PGL(2, K)` on `OnePoint K`, three standards) is
 `CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine`; it is used by the
-one-port VNA calibration. The affine instance (gain and offset, two standards) is
+one-port reflectometer calibration. The affine instance (gain and offset, two standards) is
 `CslibFrontier.Foundations.GroupTheory.Calibration.Affine`.
 
 ## Main definitions
@@ -58,7 +58,7 @@ one-port VNA calibration. The affine instance (gain and offset, two standards) i
 ## References
 
 The framework is original to this library, following issue #10574. It abstracts the one-port
-VNA results of `CslibFrontier.Languages.Electrical.VNACalibration`.
+reflectometer results of `CslibFrontier.Languages.Electrical.ReflectometerCalibration`.
 -/
 
 public section

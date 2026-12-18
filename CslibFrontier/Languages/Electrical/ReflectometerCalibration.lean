@@ -7,20 +7,22 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.VNACalibration.OnePort
-public import CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.OnePort
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Sensitivity
 import Mathlib.Tactic.FieldSimp
 
 /-!
-# VNA error correction at one frequency
+# Reflectometer error correction at one frequency
 
-A vector network analyzer measures a device through unknown error boxes. It solves for the boxes
-from measurements of known standards, then inverts them. At one frequency this is exact algebra
-over a field `K` (the complex numbers for the semantics, the Gaussian rationals for exact
-checks). This file re-exports the one-port error model and OSL calibration
-(`CslibFrontier.Languages.Electrical.VNACalibration.OnePort`) and OSL definition-sensitivity
-identities and norm bounds (`CslibFrontier.Languages.Electrical.VNACalibration.Sensitivity`),
-and establishes the two-port 12-term model and SOLT calibration.
+A reflectometer measures a device's scattering parameters through unknown error boxes; a vector
+network analyzer is the usual instance. It solves for the boxes from measurements of known
+standards, then inverts them. At one frequency this is exact algebra over a field `K` (the
+complex numbers for the semantics, the Gaussian rationals for exact checks). This file re-exports
+the one-port error model and OSL calibration
+(`CslibFrontier.Languages.Electrical.ReflectometerCalibration.OnePort`) and OSL
+definition-sensitivity identities and norm bounds
+(`CslibFrontier.Languages.Electrical.ReflectometerCalibration.Sensitivity`), and establishes the
+two-port 12-term model and SOLT calibration.
 
 ## Two ports: twelve terms, SOLT and the wave-matrix correction
 
@@ -46,11 +48,11 @@ LibreVNA's `correctMeasurement` (`calibration.cpp`, lines 378–398).
   receiver, and nothing else.
 
 The closed forms are computable, so on Gaussian-rational data the solves and corrections are
-checked exactly by the kernel; see `CslibFrontierTests.VNACalibration`.
+checked exactly by the kernel; see `CslibFrontierTests.ReflectometerCalibration`.
 
 ## Main definitions
 
-* `Cslib.Electrical.VNA.OnePortError`, `OnePortError.measure`, `OnePortError.correct`,
+* `Cslib.Electrical.Reflectometer.OnePortError`, `OnePortError.measure`, `OnePortError.correct`,
   `oslDenom`, `oslSolve`.
 * `OnePortError.toPGL`, `oslMatrix`, `oslMobius`.
 * `TwoPortError`, `TwoPortError.measure`, `TwoPortError.correct`, `solt`, `soltNoRx`.
@@ -78,14 +80,14 @@ follow a source. The sensitivity identity and bound are not taken from a source;
 proved here.
 
 LibreVNA (jankae, `github.com/jankae/LibreVNA`, commit `e21e2fe218b7cc61dca85f3897a945711118389d`,
-`Software/PC_Application/LibreVNA-GUI/Calibration/`) is cited only for the choices it makes, by
-file and line. None of its code is used. Agreement of its floating-point formulas with these
-closed forms is not claimed.
+`Software/PC_Application/LibreVNA-GUI/Calibration/`), an open-source vector network analyzer, is
+cited only for the choices it makes, by file and line. None of its code is used. Agreement of its
+floating-point formulas with these closed forms is not claimed.
 -/
 
 public section
 
-namespace Cslib.Electrical.VNA
+namespace Cslib.Electrical.Reflectometer
 
 open TwoPort
 
@@ -301,12 +303,12 @@ private theorem SOLTRegular.port (h : SOLTRegular E c St) (i : Fin 2) :
 
 private theorem SOLTRegular.thruInput (h : SOLTRegular E c St) (i : Fin 2) :
     thruInput c (fun i k => (E.port i).measure (c i k)) (E.measure St) i = E.loadedInput i St := by
-  rw [VNA.thruInput, h.port i, E.measure_diag]
+  rw [Reflectometer.thruInput, h.port i, E.measure_diag]
   exact OnePortError.correct_measure (h.regular.R_ne_zero i) (h.regular.source_loop i)
 
 private theorem SOLTRegular.soltL (h : SOLTRegular E c St) (i : Fin 2) :
     soltL c (fun i k => (E.port i).measure (c i k)) St (E.measure St) i = E.L i := by
-  rw [VNA.soltL, h.thruInput i, TwoPortError.loadedInput]
+  rw [Reflectometer.soltL, h.thruInput i, TwoPortError.loadedInput]
   have hl := h.regular.load_loop i
   refine deembed_terminate ?_ (by simpa [orient] using hl)
   obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 h.thru
@@ -319,7 +321,7 @@ private theorem SOLTRegular.soltT (h : SOLTRegular E c St) (i : Fin 2) :
     fin_cases i <;> simp [h01, h10]
   have hs := h.regular.source_loop i
   have hl := h.regular.load_loop i
-  rw [VNA.soltT, h.thruInput i, h.port i, E.measure_rev, TwoPortError.transmitted]
+  rw [Reflectometer.soltT, h.thruInput i, h.port i, E.measure_rev, TwoPortError.transmitted]
   field_simp
   ring
 
@@ -355,4 +357,4 @@ theorem correct_solt_measure (h : SOLTRegular E c St) {A : Matrix (Fin 2) (Fin 2
 
 end SOLT
 
-end Cslib.Electrical.VNA
+end Cslib.Electrical.Reflectometer

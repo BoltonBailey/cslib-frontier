@@ -7,14 +7,15 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Languages.Electrical.VNACalibration
+import CslibFrontier.Languages.Electrical.ReflectometerCalibration
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Tactic.Linarith
 
-/-! # Exact VNA calibration over the Gaussian rationals
+/-! # Exact reflectometer calibration over the Gaussian rationals
 
-Tests of `CslibFrontier.Languages.Electrical.VNACalibration` at one frequency, with every value
-an exact Gaussian rational (Mathlib's `QuadraticAlgebra` over the rationals with `i² = -1`).
+Tests of `CslibFrontier.Languages.Electrical.ReflectometerCalibration` at one frequency, with
+every value an exact Gaussian rational (Mathlib's `QuadraticAlgebra` over the rationals with
+`i² = -1`).
 
 ## The data
 
@@ -54,9 +55,9 @@ file takes about `7 s` on one thread.
 
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.VNACalibration
+namespace CslibFrontierTests.ReflectometerCalibration
 
-open Cslib.Electrical Cslib.Electrical.VNA
+open Cslib.Electrical Cslib.Electrical.Reflectometer
 
 /-- The Gaussian rationals, with `i² = -1`. -/
 abbrev QI := QuadraticAlgebra ℚ (-1) 0
@@ -221,4 +222,4 @@ theorem oslMobius_singular (i : Fin 3) :
     oslMobius singularDefs singularMeas • (singularMeas i : OnePoint ℚ) = singularDefs i :=
   oslMobius_smul_coe (by decide +kernel) (by decide +kernel) i
 
-end CslibFrontierTests.VNACalibration
+end CslibFrontierTests.ReflectometerCalibration

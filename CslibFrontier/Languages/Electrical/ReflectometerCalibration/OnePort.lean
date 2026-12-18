@@ -13,37 +13,43 @@ import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
 /-!
-# One-port VNA error box, OSL calibration, and Möbius representation
+# One-port reflectometer error box, OSL calibration, and Möbius representation
 
-Defines the three-term one-port VNA error box (`OnePortError`, `OnePortError.measure`,
-`OnePortError.correct`, `OnePortError.toPGL`) and the closed-form three-standard open-short-load
-(OSL) solve (`oslDenom`, `oslSolve`, `oslMatrix`, `oslMobius`), proving exact recovery
+Defines the three-term error box of a one-port reflectometer (a vector network analyzer port is
+the usual instance) (`OnePortError`, `OnePortError.measure`, `OnePortError.correct`,
+`OnePortError.toPGL`) and the closed-form three-standard open-short-load (OSL) solve
+(`oslDenom`, `oslSolve`, `oslMatrix`, `oslMobius`), proving exact recovery
 (`oslSolve_measure`), uniqueness (`oslSolve_eq_of_measure`), the Vandermonde factorization
 (`oslDenom_mul_prod`), and equivalence with `OnePoint` Möbius identifiability
 (`oslDenom_ne_zero_iff_fixingSubgroup`).
 
 ## Main definitions
 
-* `Cslib.Electrical.VNA.OnePortError`, `Cslib.Electrical.VNA.OnePortError.measure`,
-  `Cslib.Electrical.VNA.OnePortError.correct`, `Cslib.Electrical.VNA.OnePortError.toPGL`:
-  three-term one-port error box and its `PGL(2, K)` action.
-* `Cslib.Electrical.VNA.oslDenom`, `Cslib.Electrical.VNA.oslNumD`, `Cslib.Electrical.VNA.oslNumS`,
-  `Cslib.Electrical.VNA.oslNumδ`, `Cslib.Electrical.VNA.oslSolve`: Cramer's-rule OSL solve.
-* `Cslib.Electrical.VNA.oslMatrix`, `Cslib.Electrical.VNA.oslMobius`: Cramer matrix and projective
-  OSL solve.
+* `Cslib.Electrical.Reflectometer.OnePortError`,
+  `Cslib.Electrical.Reflectometer.OnePortError.measure`,
+  `Cslib.Electrical.Reflectometer.OnePortError.correct`,
+  `Cslib.Electrical.Reflectometer.OnePortError.toPGL`: three-term one-port error box and its
+  `PGL(2, K)` action.
+* `Cslib.Electrical.Reflectometer.oslDenom`, `Cslib.Electrical.Reflectometer.oslNumD`,
+  `Cslib.Electrical.Reflectometer.oslNumS`, `Cslib.Electrical.Reflectometer.oslNumδ`,
+  `Cslib.Electrical.Reflectometer.oslSolve`: Cramer's-rule OSL solve.
+* `Cslib.Electrical.Reflectometer.oslMatrix`, `Cslib.Electrical.Reflectometer.oslMobius`: Cramer
+  matrix and projective OSL solve.
 
 ## Main results
 
-* `Cslib.Electrical.VNA.OnePortError.correct_measure`,
-  `Cslib.Electrical.VNA.OnePortError.one_sub_S_mul_correct`,
-  `Cslib.Electrical.VNA.OnePortError.toPGL_smul_coe`,
-  `Cslib.Electrical.VNA.OnePortError.toPGL_inv_smul_coe`: exact one-port correction and Möbius
-  equivalences.
-* `Cslib.Electrical.VNA.oslDenom_mul_prod`, `Cslib.Electrical.VNA.oslDenom_ne_zero_iff`,
-  `Cslib.Electrical.VNA.oslSolve_measure`, `Cslib.Electrical.VNA.det_oslMatrix`,
-  `Cslib.Electrical.VNA.oslMobius_smul_coe`,
-  `Cslib.Electrical.VNA.oslDenom_ne_zero_iff_fixingSubgroup`: nonsingularity, exact recovery, and
-  projective correctness of OSL calibration.
+* `Cslib.Electrical.Reflectometer.OnePortError.correct_measure`,
+  `Cslib.Electrical.Reflectometer.OnePortError.one_sub_S_mul_correct`,
+  `Cslib.Electrical.Reflectometer.OnePortError.toPGL_smul_coe`,
+  `Cslib.Electrical.Reflectometer.OnePortError.toPGL_inv_smul_coe`: exact one-port correction
+  and Möbius equivalences.
+* `Cslib.Electrical.Reflectometer.oslDenom_mul_prod`,
+  `Cslib.Electrical.Reflectometer.oslDenom_ne_zero_iff`,
+  `Cslib.Electrical.Reflectometer.oslSolve_measure`,
+  `Cslib.Electrical.Reflectometer.det_oslMatrix`,
+  `Cslib.Electrical.Reflectometer.oslMobius_smul_coe`,
+  `Cslib.Electrical.Reflectometer.oslDenom_ne_zero_iff_fixingSubgroup`: nonsingularity, exact
+  recovery, and projective correctness of OSL calibration.
 
 ## References
 
@@ -53,7 +59,7 @@ Defines the three-term one-port VNA error box (`OnePortError`, `OnePortError.mea
 
 public section
 
-namespace Cslib.Electrical.VNA
+namespace Cslib.Electrical.Reflectometer
 
 open TwoPort
 
@@ -441,4 +447,4 @@ theorem oslDenom_ne_zero_iff_fixingSubgroup [DecidableEq K] (hK : ∃ a : K, a �
       fixingSubgroup PGL(2, K) (Set.range fun i => (c i : OnePoint K)) = ⊥ := by
   rw [oslDenom_ne_zero_iff hR hS hm, OnePoint.fixingSubgroup_range_eq_bot_iff hK, coe_injective_iff]
 
-end Cslib.Electrical.VNA
+end Cslib.Electrical.Reflectometer
