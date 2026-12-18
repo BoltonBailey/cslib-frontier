@@ -4532,6 +4532,7 @@ public import CslibFrontier.Computability.Communication.Discrepancy.GreaterThan.
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Layout
 public import CslibFrontier.Crypto.Computational.RLWE.BGV.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime
+public import CslibFrontier.Computability.WordRAM.Trace.ChunkParser
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.LowWeightChevalleyWarning

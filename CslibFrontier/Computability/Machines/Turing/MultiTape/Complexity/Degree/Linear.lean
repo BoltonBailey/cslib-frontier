@@ -18,6 +18,7 @@ public import Mathlib.Tactic.FunProp
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
@@ -32,12 +33,15 @@ import Mathlib.Data.List.GetD
 Compositional `@[fun_prop]` rules for `ComputableInDegree` usable directly by the `degree` tactic
 (`CslibFrontier/Tactic/Degree.lean`), covering Boolean connectives, propositional `ite`, binary
 addition, predecessor, comparisons, unary bit-length and constant multiplication, binary
-bit-slicing, power-of-two shifts, and bit indexing.
+bit-slicing, power-of-two shifts, and bit indexing, and whether every bit of a raw word passes a
+fixed test.
 
 ## Main results
 
 * `Turing.MultiTapeTM.ComputableInDegree.boolAnd_le`, `.boolOr_le`, `.ite_decide_le`: Boolean
   connectives and propositional branching.
+* `Turing.MultiTapeTM.ComputableInDegree.bitsAll_le`: whether every bit of a computed raw word
+  passes a fixed test.
 * `Turing.MultiTapeTM.ComputableInDegree.natAdd_le`, `.natPred_le`, `.natEq_le`, `.natLt_le`,
   `.natLe_le`: binary addition, predecessor, and comparisons.
 * `Turing.MultiTapeTM.ComputableInDegree.natSizeUnary_le`, `.unaryMulConst_le`: unary bit-length
@@ -87,6 +91,27 @@ theorem ite_decide_le {α β : Type*} {encIn : α ↪ List Bool} {encOut : β �
     (hd : max dc (max df dg) ≤ d) (he : max ef eg ≤ e) :
     ComputableInDegree (fun a => if p a then f a else g a) encIn encOut d e := by
   simpa only [decide_eq_true_eq] using ite_le hc hf hg hd he
+
+private theorem bitsAll_base (p : Bool → Bool) :
+    ComputableInDegree (fun word : List Bool => word.all p) encBits encBool 1 0 := by
+  have hfold (word : List Bool) (b : Bool) :
+      word.foldl (fun b u => b && p u) b = (b && word.all p) := by
+    induction word generalizing b with
+    | nil => simp
+    | cons u us ih => simp [ih, Bool.and_assoc]
+  exact ((ComputableInOWithOutput.foldl_bits_finite encBool (fun b u => b && p u)
+    true).computableInDegree (DegreeBounded.self : DegreeBounded List.length List.length 1)
+    (DegreeBounded.const (d := 0) 0) (by decide)).of_enc_eq fun word => by
+      rw [hfold, Bool.true_and]
+
+/-- Whether every bit of a computed raw word passes a fixed test `p`, at requested degrees. -/
+@[fun_prop]
+theorem bitsAll_le {α : Type*} {encIn : α ↪ List Bool} (p : Bool → Bool) {f : α → List Bool}
+    {df ef d e : ℕ} (hf : ComputableInDegree f encIn encBits df ef)
+    (hd : max df ef ≤ d) (he : 0 ≤ e) :
+    ComputableInDegree (fun a => (f a).all p) encIn encBool d e :=
+  ((bitsAll_base p).comp hf).mono (by simp only [Nat.mul_one]; exact hd)
+    (by simp only [Nat.mul_zero]; exact he)
 
 /-- Binary addition of computed natural numbers at requested degrees. -/
 @[fun_prop]
