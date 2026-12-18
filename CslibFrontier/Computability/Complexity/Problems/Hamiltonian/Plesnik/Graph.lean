@@ -201,6 +201,14 @@ theorem directedGraph_edges (F : Formula n) :
     (directedGraph F).edges = (arcs (numberedGraph F)).map fun ((u, _), v) => (u.val, v.val) := by
   simp only [directedGraph, listed]
 
+/-- Both endpoints of an emitted arc occur in the numbered vertex list. -/
+theorem directedGraph_endpoints_declared (F : Formula n) {e : ℕ × ℕ}
+    (he : e ∈ (directedGraph F).edges) :
+    e.1 ∈ (directedGraph F).vertices ∧ e.2 ∈ (directedGraph F).vertices := by
+  rw [directedGraph_edges] at he
+  obtain ⟨⟨⟨u, _⟩, v⟩, _, rfl⟩ := List.mem_map.mp he
+  exact ⟨mem_listed_vertex.mpr u.isLt, mem_listed_vertex.mpr v.isLt⟩
+
 /-- The routed graph has a directed Hamiltonian cycle exactly for satisfiable formulas. -/
 theorem directedGraph_mem_iff (F : Formula n) :
     directedGraph F ∈ DirHamCycle ↔ ∃ v, satisfies v F :=
