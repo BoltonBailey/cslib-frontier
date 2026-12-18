@@ -26,8 +26,8 @@ arc the later endpoint enforces the binary condition against its neighbor's fina
 ## Main results
 
 * `eq_labelScan_iff` and `eq_firstFree_iff` characterize the deterministic scan.
-* `exists_base_coloring` and `exists_separated_tags` give the coloring and offsets
-  in [OpenAI2026EuclideanSpectrum, `compressor-appendix.tex`, lines 29–37 and 58–72].
+* `greedyColor_proper` and `greedyOffsets_endpoints` show that the two scans give the coloring
+  and offsets in [OpenAI2026EuclideanSpectrum, `compressor-appendix.tex`, lines 29–37 and 56–72].
 -/
 
 @[expose] public section
@@ -257,12 +257,6 @@ theorem greedyColor_proper [Fintype D] (G : RotationMap (Fin m) D)
     have hj : G.neighbor w j = v := G.neighbor_neighbor_rot v i
     simpa only [hj] using (later w j (hj ▸ h)).symm
 
-/-- Every incidence sees a different color after one scan of the indexed base. -/
-theorem exists_base_coloring [Fintype D] (G : RotationMap (Fin m) D)
-    (loopless : ∀ v i, G.neighbor v i ≠ v) :
-    ∃ color : Fin m → Fin (Fintype.card D + 1),
-      ∀ v i, color v ≠ color (G.neighbor v i) := ⟨greedyColor G, greedyColor_proper G loopless⟩
-
 /-- On binary tags, the chosen offsets separate both possible packed endpoint tags
 from either possible opposite-end tag. Adding the original lane tag to every expression
 preserves these inequalities by cancellation. -/
@@ -288,18 +282,5 @@ theorem greedyOffsets_endpoints [LinearOrder T] [Fintype T] [Fintype D] [AddComm
         dsimp only [w]
         abel
       _ = _ := by rw [binary, add_zero]
-
-/-- Every loop-free binary tag instance of sufficient capacity admits separated offsets. -/
-theorem exists_separated_tags [Fintype T] [Fintype D] [AddCommGroup T]
-    (binary : ∀ x : T, x + x = 0) {l : ℕ} (G : RotationMap (Fin m) D)
-    (loopless : ∀ v i, G.neighbor v i ≠ v) (shift : Fin m × D → T)
-    (reverse : ∀ p, shift (G.rot p) = shift p) (localTag : Fin m → Fin l → T)
-    (cap : Fintype.card D * (l + l * l) < Fintype.card T) :
-    ∃ t : Fin m → T, (∀ v i a, t v + localTag v a ≠ shift (v, i)) ∧
-      ∀ v i a b, t v + localTag v a ≠
-        shift (v, i) + t (G.neighbor v i) + localTag (G.neighbor v i) b := by
-  let : LinearOrder T := LinearOrder.lift' _ (Fintype.equivFin T).injective
-  exact ⟨greedyOffsets G shift localTag cap,
-    greedyOffsets_endpoints binary G loopless shift reverse localTag cap⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking

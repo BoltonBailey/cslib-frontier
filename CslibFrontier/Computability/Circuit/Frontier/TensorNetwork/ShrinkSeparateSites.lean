@@ -134,27 +134,20 @@ def translatedGeometry {n d k : ℕ} {L : Type*} (base : Equiv.Perm (Fin n × Fi
     (rest : Fin n × Fin d → Equiv.Perm L) : Geometry (Fin n) (Fin k → ZMod 2) L d :=
   ⟨base, color, proper, mask, slots, fun a => Equiv.addRight (shift a), rest, offset⟩
 
-/-- Fix the tag dimension before choosing a base or any of its displacements. -/
-theorem exists_loopless_layouts_at {n d k : ℕ} (L : Type*) (base : Equiv.Perm (Fin n × Fin d))
-    (hk : 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k)
-    (loopless : ∀ a, (base a).1 ≠ a.1) :
-    ∃ (color : Fin n → Fin (2 * d + 1)) (proper : ∀ a, color (base a).1 ≠ color a.1),
-      ∀ shift : Fin n × Fin d → Fin k → ZMod 2, ∃ offset : Fin n → Fin k → ZMod 2,
-        ∀ mask slots (rest : Fin n × Fin d → Equiv.Perm L) first out,
-          let G := translatedGeometry base color proper shift offset mask slots rest
-          ∀ a : G.PhysicalSlot first out,
-            packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
-  obtain ⟨color, hc, offsets⟩ := exists_base_placement_at base hk loopless
-  have proper (a : Fin n × Fin d) : color (base a).1 ≠ color a.1 :=
-    (hc a.1 (.inl a.2)).symm
-  refine ⟨color, proper, fun shift => ?_⟩
-  obtain ⟨offset, hu, hb⟩ := offsets shift
-  refine ⟨offset, fun mask slots rest first out => ?_⟩
-  let G := translatedGeometry base color proper shift offset mask slots rest
-  apply G.slotEnd_ne_of_injective first
-  exact fun m => G.roleSite_injective shift (fun _ _ => rfl) hu hb
-    (fun j => funext fun i => by
-      change j i + j i = 0
-      rw [← two_mul, show (2 : ZMod 2) = 0 by decide, zero_mul]) first m
+/-- With the greedy colors and tag offsets of a loop-free base, the two ends of every physical
+slot have different packed bases, for every choice of masks, slots and lanes. -/
+theorem translatedGeometry_slotEnd_ne {n d k : ℕ} {L : Type*} (base : Equiv.Perm (Fin n × Fin d))
+    (loopless : ∀ a, (base a).1 ≠ a.1) (shift : Fin n × Fin d → Fin k → ZMod 2)
+    (hk : 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k) (mask : Fin n × Fin d → Fin (2 * d + 1) → Bool)
+    (slots : Fin n × Fin d → Equiv.Perm (Fin d)) (rest : Fin n × Fin d → Equiv.Perm L)
+    (first : Bool) (out : ℕ) :
+    let G := translatedGeometry base (baseColor base) (baseColor_proper base loopless) shift
+      (baseOffset base shift hk) mask slots rest
+    ∀ a : G.PhysicalSlot first out,
+      packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
+  intro G
+  obtain ⟨unary, binary⟩ := baseOffset_separates base loopless shift hk
+  exact G.slotEnd_ne_of_injective first fun m => G.roleSite_injective shift (fun _ _ => rfl)
+    unary binary (fun j => funext fun i => CharTwo.add_self_eq_zero (j i)) first m
 
 end Cslib.Circuits.Frontier.ShrinkPacking
