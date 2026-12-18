@@ -2174,6 +2174,7 @@ public import CslibFrontier.DataStructure.BTree.Rank
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend
 public import CslibFrontier.Foundations.Probability.Gaussian.DiscreteShift
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
+public import CslibFrontier.Algorithms.Quantum.AmplitudeEstimation
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceMCA
 public import CslibFrontier.Crypto.Protocols.MPC.CleveLowerBound
 public import CslibFrontier.Languages.Probabilistic.Rational
