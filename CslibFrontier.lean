@@ -9289,6 +9289,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Reduction
 public import CslibFrontier.Languages.Electrical.IntegratedNoise
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle.Simulation
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile.Algebra
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
 public import CslibFrontier.Foundations.Quantum.Algebra.SpectralCut
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
 public import CslibFrontier.Foundations.Combinatorics.ValiantSeriesParallel

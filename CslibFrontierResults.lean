@@ -150,6 +150,7 @@ import CslibFrontierResults.Entries.SubmodularOptimization
 import CslibFrontierResults.Entries.PolynomialCalculusFunctionalPigeonhole
 import CslibFrontierResults.Entries.TreePartition
 import CslibFrontierResults.Entries.BranchingProgramNechiporuk
+import CslibFrontierResults.Entries.CyclicDecoding
 import CslibFrontierResults.Entries.ParseTables
 import CslibFrontierResults.Entries.RazMcKenzie
 import CslibFrontierResults.Entries.DeterminantalUniversality

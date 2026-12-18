@@ -33,7 +33,9 @@ Strict `module` client tests verifying:
 * direct `decide +kernel` computable `bmForneyDecode` evaluations on `ZMod 7` (`2`-error, `e = 0`,
   and `t = 0`), `ZMod 2` (`CharP 2`), and `ℚ`, plus concrete `2`-error decoding witnesses for
   `bch_key_equation_unique_up_to_unit`, `sugiyamaKeySolve_eq_locator_evaluator`, and
-  `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`.
+  `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`;
+* a `2`-error instance of `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` for the length-`6` code of
+  multiples of the polynomial of `cwF7` over `ZMod 7`.
 -/
 
 assert_not_exists Real
@@ -728,5 +730,25 @@ theorem rat_two_error_decode_witness :
   have hcw : IsAlternantBCHWord locQ6 0 2 (0 : Fin 6 → ℚ) := fun j => by simp
   have hwt : cyclicWordWeight errQ6 ≤ 2 := by decide
   exact bmForneyDecode_eq_of_weight_le locQ6 hloc_ne hloc_inj 0 2 hcw hwt
+
+/-- `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` on the length-`6` code of multiples of the
+polynomial of `cwF7` over `ZMod 7`, which vanishes at `3 ^ 1, …, 3 ^ 4`: two errors are
+corrected. This is the non-vacuity instance and `module` client of that theorem, which has no
+library client yet. -/
+theorem zmod7_cyclic_two_error_decode_witness :
+    bmForneyDecode locF7 1 2 (cwF7 + errF7) = cwF7 := by
+  have hord : 6 ≤ orderOf (3 : ZMod 7) :=
+    ((orderOf_eq_iff (by decide)).mpr ⟨by decide, by decide⟩).ge
+  have hroots : ∀ j < 2 * 2, Polynomial.eval₂ (RingHom.id (ZMod 7)) ((3 : ZMod 7) ^ (1 + j))
+      (wordToPolyF cwF7) = 0 := by
+    intro j hj
+    simp only [wordToPolyF, Polynomial.eval₂_finsetSum, Polynomial.eval₂_monomial,
+      RingHom.id_apply]
+    rw [← zmod7_two_error_decode_witness.1 ⟨j, hj⟩]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    change _ = _ * ((3 : ZMod 7) ^ i.val) ^ (1 + j)
+    rw [← pow_mul, ← pow_mul, Nat.mul_comm]
+  exact bmForneyDecode_eq_of_mem_cyclicCodeOfGen (RingHom.id _) (Equiv.refl _) hord hroots
+    ((mem_cyclicCodeOfGen_iff _ _).mpr dvd_rfl) (by decide : cyclicWordWeight errF7 ≤ 2)
 
 end CslibFrontierTests.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding
