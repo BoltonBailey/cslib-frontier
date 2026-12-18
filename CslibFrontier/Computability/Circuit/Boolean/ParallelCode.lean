@@ -83,7 +83,7 @@ theorem parallelCode_code {n m p q : ℕ}
 
 /-- Relocate each side directly. The formulas also agree on out-of-range references
 because composition treats every such reference as a gate wire. -/
-private theorem parallelCode_eq_shift (n p : ℕ) (l r : Code) :
+theorem parallelCode_eq_shift (n p : ℕ) (l r : Code) :
     parallelCode n p l r =
       appendCode (n + p) (Circuit.shiftCode n p l) (Circuit.shiftCode 0 n r) := by
   have left : Circuit.compCodeWire (Op := Op) (n + p) ([], List.range n) =

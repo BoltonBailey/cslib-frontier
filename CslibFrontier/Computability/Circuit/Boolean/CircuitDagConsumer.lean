@@ -262,8 +262,10 @@ theorem argDesc_eq : ∀ fuel i, i < fuel → ∀ k,
     simp only [argDesc, hx, DagNode.eval, getElem?_argSlots_replicateCode, (hK c).1,
       (hK c).2.2, hc]
   | parallel n p a b =>
-    simp only [argDesc, hx, DagNode.eval, dagParallelCode_eq, argSlots_appendCode,
-      argSlots_map _ (dagRelabel _) fun _ _ => List.length_map _, List.length_map]
+    simp only [argDesc, hx, DagNode.eval, parallelCode_eq_shift, argSlots_appendCode,
+      shiftCode, List.length_map]
+    rw [argSlots_map _ _ (fun _ _ => List.length_map _),
+      argSlots_map _ _ (fun _ _ => List.length_map _)]
     exact dagSlotCat_of _ _ ((hK a).2.2.trans (length_argSlots _)) (hK a).1
       (ih a (by simp [DagNode.children])) (ih b (by simp [DagNode.children])) k
   | wire n m f => simp [argDesc, hx, DagNode.eval, argSlots]

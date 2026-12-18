@@ -91,32 +91,6 @@ theorem getElem?_dagPropagateGates (count processed g : ℕ) :
 @[expose] def dagRelabel (f : ℕ → ℕ) : Op × List ℕ → Op × List ℕ :=
   Prod.map _root_.id (List.map f)
 
-/-! ### Parallel composition -/
-
-/-- The renaming of the first part's wires in `parallelCode n p`. -/
-@[expose] def dagParLeft (n p w : ℕ) : ℕ :=
-  if w < n then w else n + p + (w - n)
-
-/-- The renaming of the second part's wires in `parallelCode n p`. -/
-@[expose] def dagParRight (n p w : ℕ) : ℕ :=
-  if w < p then n + w else n + p + (w - p)
-
-/-- The parallel code appends the two parts with their wires renamed. -/
-theorem dagParallelCode_eq (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
-    parallelCode n p a b = appendCode (n + p)
-      (a.1.map (dagRelabel (dagParLeft n p)), a.2.map (dagParLeft n p))
-      (b.1.map (dagRelabel (dagParRight n p)), b.2.map (dagParRight n p)) := by
-  have hl : compCodeWire (n + p) (([], List.range n) : List (Op × List ℕ) × List ℕ) =
-      dagParLeft n p := by
-    funext w
-    by_cases hw : w < n <;> simp [compCodeWire, dagParLeft, hw, List.getD_eq_getElem?_getD]
-  have hr : compCodeWire (n + p)
-      (([], (List.range p).map (n + ·)) : List (Op × List ℕ) × List ℕ) = dagParRight n p := by
-    funext w
-    by_cases hw : w < p <;> simp [compCodeWire, dagParRight, hw, List.getD_eq_getElem?_getD]
-  simp only [parallelCode, Circuit.compCode, List.nil_append, hl, hr]
-  rfl
-
 /-! ### Descent -/
 
 namespace Dag
@@ -143,8 +117,8 @@ variable {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCo
       else none
     | some (.parallel n p a b) =>
       dagAppendOut (n + p) (K.size a) (K.outputCount a)
-        (fun w => (D.outDesc K fuel a w).map (dagParLeft n p))
-        (fun w => (D.outDesc K fuel b w).map (dagParRight n p)) o
+        (fun w => (D.outDesc K fuel a w).map (shiftCodeWire n p))
+        (fun w => (D.outDesc K fuel b w).map (shiftCodeWire 0 n)) o
     | some (.wire _ m f) => if o < m then some (DagWireMap.wire f o) else none
     | some (.subst n m ρ) =>
       if o < m then some (dagSubstWire n (DagSubstMap.subst ρ o)) else none
@@ -175,8 +149,8 @@ variable {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCo
       else none
     | some (.parallel n p a b) =>
       dagAppendGate (n + p) (K.size a)
-        (fun g => (D.gateDesc K fuel a g).map (dagRelabel (dagParLeft n p)))
-        (fun g => (D.gateDesc K fuel b g).map (dagRelabel (dagParRight n p))) g
+        (fun g => (D.gateDesc K fuel a g).map (dagRelabel (shiftCodeWire n p)))
+        (fun g => (D.gateDesc K fuel b g).map (dagRelabel (shiftCodeWire 0 n))) g
     | some (.wire ..) => none
     | some (.subst ..) => ([(.const false, []), (.const true, [])] : List (Op × List ℕ))[g]?
     | some (.pi n k fam) => DagCodeFamily.gateAt fam n k g
@@ -265,8 +239,8 @@ theorem outDesc_eq : ∀ fuel i, i < fuel → ∀ o, D.outDesc K fuel i o = (D.c
   | parallel n p a b =>
     have ha := ih a (by simp [DagNode.children])
     have hb := ih b (by simp [DagNode.children])
-    simp only [outDesc, hx, DagNode.eval, dagParallelCode_eq, dagAppendOut, (hK a).1,
-      (hK a).2.1, ha, hb, getElem?_appendCode_snd, List.length_map, List.getElem?_map]
+    simp only [outDesc, hx, DagNode.eval, parallelCode_eq_shift, shiftCode, dagAppendOut,
+      (hK a).1, (hK a).2.1, ha, hb, getElem?_appendCode_snd, List.length_map, List.getElem?_map]
   | wire n m f => simp only [outDesc, hx, DagNode.eval, getElem?_map_range]
   | subst n m ρ => simp only [outDesc, hx, DagNode.eval, getElem?_map_range]
   | pi n k fam => simp only [outDesc, hx, DagNode.eval, DagCodeFamily.outAt_eq]
@@ -311,8 +285,9 @@ theorem gateDesc_eq : ∀ fuel i, i < fuel → ∀ g, D.gateDesc K fuel i g = (D
   | parallel n p a b =>
     have ha := ih a (by simp [DagNode.children])
     have hb := ih b (by simp [DagNode.children])
-    simp only [gateDesc, hx, DagNode.eval, dagParallelCode_eq, dagAppendGate, (hK a).1,
-      ha, hb, getElem?_appendCode_fst, List.length_map, List.getElem?_map]
+    simp only [gateDesc, hx, DagNode.eval, parallelCode_eq_shift, shiftCode, dagAppendGate,
+      (hK a).1, ha, hb, getElem?_appendCode_fst, List.length_map, List.getElem?_map]
+    rfl
   | wire n m f => simp [gateDesc, hx, DagNode.eval]
   | subst n m ρ => simp only [gateDesc, hx, DagNode.eval]
   | pi n k fam => simp only [gateDesc, hx, DagNode.eval, DagCodeFamily.gateAt_eq]
