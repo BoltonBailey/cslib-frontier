@@ -98,18 +98,6 @@ namespace Cslib.Electrical
 
 open Cslib.LinearAlgebra
 
-/-- A multiaffine function on a box with rational edges is at least `c` if it is at least `c` at
-every rational corner (`IsMultiaffine.le_of_forall_corner`). -/
-private theorem le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
-    {lo hi : Fin n → ℚ} {u : Fin n → ℝ} (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
-    (hc : ∀ v : Fin n → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
-    c ≤ P u :=
-  hP.le_of_forall_corner hu fun e => by
-    convert hc (fun i => if e i then hi i else lo i) (fun i => by split_ifs <;> simp) using 2
-    funext i
-    simp only [boxCorner]
-    split_ifs <;> rfl
-
 /-! ### Impedance regions and tables -/
 
 /-- **A region of the complex plane** known to contain an impedance: a rectangle
@@ -343,7 +331,8 @@ theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ 
   | box rlo rhi xlo xhi =>
     obtain ⟨hR, hX⟩ := hz
     simp only [List.all_eq_true, decide_eq_true_eq] at h
-    refine le_of_rat_corners (isMultiaffine_proj₄ g cr ci γ) (lo := ![rlo, xlo, a, c])
+    refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners
+      (isMultiaffine_proj₄ g cr ci γ) (lo := ![rlo, xlo, a, c])
       (hi := ![rhi, xhi, b, d]) (u := ![z.re, z.im, zc.re, zc.im])
       (fun i => by fin_cases i <;> simp [hR.1, hR.2, hX.1, hX.2, hre.1, hre.2, him.1, him.2])
       fun v hv => ?_
@@ -354,7 +343,8 @@ theorem norm_le_of_lsectionOk {Zr : ZRegion} {E : ImmittanceBounds} {g cr ci γ 
     simp only [List.all_eq_true, decide_eq_true_eq] at h
     set M : ℚ := onePlusBound g a b c d
     have hcorner : (H : ℝ) + γ * r * M ≤ γ * lsectionProj (g : ℝ) cr ci zr zi zc.re zc.im := by
-      refine le_of_rat_corners (isMultiaffine_proj₂ g cr ci γ zr zi) (lo := ![a, c])
+      refine Cslib.ForMathlib.IsMultiaffine.le_of_rat_corners
+        (isMultiaffine_proj₂ g cr ci γ zr zi) (lo := ![a, c])
         (hi := ![b, d]) (u := ![zc.re, zc.im])
         (fun i => by fin_cases i <;> simp [hre.1, hre.2, him.1, him.2]) fun v hv => ?_
       have := h _ (mem (hv 0)) _ (mem (hv 1))

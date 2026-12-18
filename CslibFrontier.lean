@@ -11586,6 +11586,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.DenseRowRecipe
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Multigraph
+public import CslibFrontier.Languages.Electrical.PostFilter
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatrixDiscrepancy
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Designs
