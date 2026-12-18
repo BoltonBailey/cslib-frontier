@@ -21,6 +21,8 @@ notions without changing the generator or introducing another definition of PRG 
 ## Main results
 
 * `Cslib.Crypto.PRG.Generator.advantage_eq_game`: identical advantage conventions.
+* `Cslib.Crypto.PRG.Generator.advantage_comp_equiv`: bijective post-processing preserves PRG
+  distinguishing advantage losslessly.
 * `Cslib.Crypto.PRG.Family.secure_iff_indistinguishable`: identical asymptotic security.
 
 ## References
@@ -42,6 +44,27 @@ theorem Generator.advantage_eq_game {Seed Output : Type*}
       (Game.advantage (G.realExperiment adversary) (idealExperiment adversary) : ℝ) := by
   rw [Game.coe_advantage]
   rfl
+
+/-- Composing a generator with a bijection `e : Raw ≃ Output` preserves PRG distinguishing
+advantage exactly, with zero security loss. -/
+theorem Generator.advantage_comp_equiv {Seed Raw Output : Type*}
+    [Fintype Seed] [Nonempty Seed] [Fintype Raw] [Nonempty Raw]
+    [Fintype Output] [Nonempty Output]
+    (G : Generator Seed Raw) (e : Raw ≃ Output) (adversary : Adversary Output) :
+    (Generator.mk (fun k => e (G k))).advantage adversary =
+      G.advantage (fun r => adversary (e r)) := by
+  have hreal :
+      (Generator.mk (fun k => e (G k))).realExperiment adversary =
+        G.realExperiment (fun r => adversary (e r)) := by
+    simp only [Generator.realExperiment, Generator.outputDist, Generator.coe_mk,
+      PMF.bind_map, Function.comp_def]
+  have hideal :
+      Generator.idealExperiment adversary =
+        Generator.idealExperiment (fun r => adversary (e r)) := by
+    simp only [Generator.idealExperiment]
+    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
+    rfl
+  simp only [Generator.advantage, hreal, hideal]
 
 namespace Family
 
