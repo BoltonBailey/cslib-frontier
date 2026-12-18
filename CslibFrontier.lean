@@ -5353,6 +5353,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 public import CslibFrontier.Foundations.Quantum.Algebra.RelabelAgreement
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WordRAMTISP.BlockStep
 public import CslibFrontier.DataStructure.ListUpdate.MoveToFront
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.PAKE
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatTest
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.TreeInv
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FiniteSigma
@@ -7481,6 +7482,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrink
 public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.Languages.Electrical.FosterReactance
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.APAKE
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.Basic
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic

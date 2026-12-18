@@ -12,7 +12,12 @@ public import Mathlib.Logic.Function.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
-# Function.update bridges for list lookup and containment
+# Function.update bridges and order-preserving in-place updates for association lists
+
+## Main definitions
+
+* `Cslib.ForMathlib.List.upsertAssoc`: order-preserving in-place association-list update (replaces
+  the first matching key in place or appends at the end if absent).
 
 ## Main results
 
@@ -20,6 +25,8 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `List.lookup` via `Function.update`.
 * `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending a list updates
   `List.contains` via `Function.update`.
+* `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
+* `Cslib.ForMathlib.List.map_upsertAssoc`: value projection commutes with `upsertAssoc`.
 -/
 
 public section
@@ -37,3 +44,43 @@ theorem Cslib.ForMathlib.List.contains_cons_eq_functionUpdate {α : Type*} [BEq 
     (fun x => (k :: l).contains x) = Function.update (fun x => l.contains x) k true := by
   funext x
   by_cases h : x = k <;> simp [Function.update, h]
+
+/-- Upsert `(k, v)` into an association list in place: replaces the first entry with key `k`,
+or appends `(k, v)` at the end when `k` is absent, preserving insertion order without growing
+duplicates on updates. -/
+@[expose] def Cslib.ForMathlib.List.upsertAssoc {α β : Type*} [DecidableEq α] (k : α) (v : β) :
+    List (α × β) → List (α × β)
+  | [] => [(k, v)]
+  | (k', v') :: rest => if k' = k then (k, v) :: rest else (k', v') :: upsertAssoc k v rest
+
+/-- Looking up `k'` in `upsertAssoc k v xs` returns `some v` when `k' = k` and `xs.lookup k'`
+otherwise. -/
+@[simp, scoped grind =] theorem Cslib.ForMathlib.List.lookup_upsertAssoc {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α] (k k' : α) (v : β) (xs : List (α × β)) :
+    (Cslib.ForMathlib.List.upsertAssoc k v xs).lookup k' =
+      if k' = k then some v else xs.lookup k' := by
+  induction xs with
+  | nil => simp [Cslib.ForMathlib.List.upsertAssoc, List.lookup_cons_eq_ite]
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    simp only [Cslib.ForMathlib.List.upsertAssoc]
+    by_cases ha : a = k
+    · subst ha
+      by_cases hka : k' = a <;> simp [hka, List.lookup_cons_eq_ite]
+    · simp only [ha, ↓reduceIte, List.lookup_cons_eq_ite, ih]
+      by_cases hka : k' = a
+      · subst hka
+        simp only [ha, ↓reduceIte]
+      · simp only [hka, ↓reduceIte]
+
+/-- Value projection commutes with `upsertAssoc`. -/
+@[simp] theorem Cslib.ForMathlib.List.map_upsertAssoc {α β γ : Type*} [DecidableEq α]
+    (f : β → γ) (k : α) (v : β) (xs : List (α × β)) :
+    (Cslib.ForMathlib.List.upsertAssoc k v xs).map (fun e => (e.1, f e.2)) =
+      Cslib.ForMathlib.List.upsertAssoc k (f v) (xs.map (fun e => (e.1, f e.2))) := by
+  induction xs with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    simp only [Cslib.ForMathlib.List.upsertAssoc, List.map_cons]
+    split_ifs <;> simp only [List.map_cons, ih]
