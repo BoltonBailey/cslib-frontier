@@ -33,7 +33,11 @@ shared across both layers:
 - **Computational word-port strict-PPT layer** (`Computational.EmulatesOn`, `Computational.Witness`):
   quantifies over uniform strict-PPT adversaries (`Adversary.IsPPT`), environments
   (`Environment.IsPPT`), and auxiliary-input samplers (enforced by `Computational.Close`), subject
-  to explicit endpoint `Profile` predicates.
+  to explicit endpoint `Profile` predicates. For unrestricted profiles, start with
+  [`Computational.Realizes`](../../CslibFrontier/Crypto/Protocols/UC/Realization.lean).
+  Its `honest` field certifies the protocol's efficiency. Its `simulate` field shows which
+  inputs the simulator may depend on. The theorem `Realizes.iff_emulatesOn` relates these
+  fields to `Protocol.IsPPT` and `EmulatesOn` with `Profile.all` on both sides.
 
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live

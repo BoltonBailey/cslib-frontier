@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.Realization
 
 /-!
 # Strict-PPT Simulator and Exact Computational UC Emulation for Coin Tossing
@@ -306,6 +307,23 @@ theorem coinToss_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
       coinTossProtocol fcoin.toProtocol :=
   (coinToss_concreteEmulates ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
     Cslib.Crypto.negligible_zero
+
+-- Read the sampled security guarantee for coin tossing directly from unrestricted emulation.
+private example {Q R : Type} (ctl : WordPort Q R)
+    (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
+    (hA : A.IsPPT coinTossRealNetPort ctl) :
+    ∃ S : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) Q R,
+      S.IsPPT coinTossIdealNetPort ctl ∧
+        ∀ (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R),
+          Z.IsPPT coinTossPartyPort ctl →
+            ∀ draw : Computational.Sampler, IsPPTOn encUnary encBits draw →
+              Negligible (fun κ => Game.advantage
+                (Computational.sampled (exec coinTossProtocol A C Z) draw κ)
+                (Computational.sampled (exec fcoin.toProtocol S C Z) draw κ)) := by
+  obtain ⟨S, hS, close⟩ := (Computational.EmulatesOn.all_iff coinTossPartyPort ctl
+    coinTossRealNetPort coinTossIdealNetPort coinTossProtocol fcoin.toProtocol).mp
+      (coinToss_emulatesOn ctl) A hA
+  exact ⟨S, hS, fun C Z hZ draw hdraw => close C Z hZ draw hdraw⟩
 
 end Cslib.Crypto.Protocols.UC
 
