@@ -10167,6 +10167,16 @@ Giovanni Pighizzini.
 The arXiv record says the paper was to appear in the *Journal of Automata, Languages and Combinatorics*; secondary indexes place it in volume 14 (2009), pp. 107–124.
 The journal version was not inspected.
 
+<a id="pinelis1994"></a>
+## pinelis1994
+
+Iosif Pinelis.
+"Optimum bounds for the distributions of martingales in Banach spaces."
+*The Annals of Probability* 22(4), 1679–1706, 1994 (bibliography key `Pinelis1994`). https://doi.org/10.1214/aop/1176988477 (28-page published journal scan, SHA-256 `37599d9c7dfe135319aac7f8af4d46e85241a80b2e43a8e34f4bddfb6e363ec9`; also cross-checked against author copy `arXiv:1208.2200v2`, https://arxiv.org/abs/1208.2200, 44-page PDF SHA-256 `7fa2aea5a6e5172629a3a75106b50fce4d3f7230130e1e113037c3e1ddf29245`).
+Checked against the published journal text on 2026-12-18 UTC: Section 2, p. 1680 (`(2.1)`, definition of `(2, D)`-smooth Banach space `‖x + y‖² + ‖x - y‖² ≤ 2‖x‖² + 2D²‖y‖²`, and `(2.2)`, second directional derivative sufficiency `(‖x‖²)''(v, v) ≤ 2D²‖v‖²`); Proposition 2.1, p. 1680, and proof equation `(2.3)`, p. 1681 (`L^p(T, A, ν)` is `(2, √(p - 1))`-smooth for any `p ≥ 2` via differentiating `‖x‖²` and Hölder's inequality, followed by the sharpness Remark on two disjoint positive-finite-measure sets `T₁, T₂` showing `L^p` is not `(2, D)`-smooth for `0 < D < √(p - 1)`); and Proposition 2.5, p. 1683 (one-step martingale increment expansion `E‖f_j‖² - E‖f_{j-1}‖² = ∫₀¹ g''(t)(1 - t) dt ≤ D²‖d_j‖₂²` via `g(t) = E‖f_{j-1} + t d_j‖²` and `g'(0) = 0`, yielding `‖f_n‖₂ ≤ D‖s_2‖₂ = D‖S_2‖₂`).
+The corresponding locations in `arXiv:1208.2200v2` (Section 2, pp. 3–4 and p. 7) agree up to minor wording edits; the 1999 correction (*The Annals of Probability* 27(4), p. 2119) addresses Theorems 3.3 and 8.6 and does not affect Section 2.
+Cited by [PinelisTwoSmooth.lean](../CslibFrontier/Foundations/Probability/PinelisTwoSmooth.lean) (`eLpNorm_add_sq_le_pinelis_of_integral_eq_zero`, `eLpNorm_const_add_sq_le_pinelis`, `eLpNorm_add_sq_le_pinelis_of_condExp_eq_zero`, `eLpNorm_add_sq_le_pinelis`, `eLpNorm_sum_sq_le_pinelis`), formalizing the `L^q` (`q ≥ 2`) `(2, √(q - 1))`-smoothness bound under first-order orthogonality (combining Proposition 2.1 and the one-step Proposition 2.5 argument) and its conditional-expectation and independence corollaries.
+
 <a id="pinsker1973"></a>
 ## pinsker1973
 
