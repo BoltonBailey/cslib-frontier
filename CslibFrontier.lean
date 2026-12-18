@@ -9835,6 +9835,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.Complexity.Classes.P.Finite
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Execution
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPhysicalSteps
 public import CslibFrontier.Foundations.Data.List.LastOccurrence
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Resources
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
