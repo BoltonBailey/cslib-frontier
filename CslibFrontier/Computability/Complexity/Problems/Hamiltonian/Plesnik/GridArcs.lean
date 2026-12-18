@@ -974,6 +974,54 @@ theorem directedGraph_count_arc_to_added (F : Formula n) {x y : ℕ}
       ((congrArg Prod.snd same).trans (congrArg Prod.snd port'))
   · exact directedGraph_count_added_arc F (Nat.le_of_not_gt old) mem
 
+/-- An outgoing arc from a base vertex occurs once when the other slot is patched. -/
+theorem directedGraph_count_base_arc_of_other_port (F : Formula n)
+    (u : Base.Vertex F.length (relayNames F).length n) (bit : Bool)
+    (patched : ∃ op ∈ routedProgram F, (u, !bit) ∈ (op.map Base.vertex).ports)
+    {y : ℕ}
+    (mem : ((Numbering.baseNumbering F.length (relayNames F).length n).encode u |>.val, y) ∈
+      (directedGraph F).edges) :
+    (directedGraph F).edges.countP
+      (· == ((Numbering.baseNumbering F.length (relayNames F).length n).encode u |>.val, y)) =
+      1 := by
+  let base := Base.base F.length (relayNames F).length n
+  let a := Numbering.baseNumbering F.length (relayNames F).length n
+  by_cases added : a.size ≤ y
+  · exact directedGraph_count_arc_to_added F added mem
+  have old : y < a.size := Nat.lt_of_not_ge added
+  let out := routedGraph F
+  let num := numbering F
+  let g := numberedGraph F
+  let src := num.encode (out.original u)
+  have label : src.val = (a.encode u).val :=
+    Numbering.program_old_val base Base.vertex a (routedProgram F) u
+  change ((a.encode u).val, y) ∈ (listed g).edges at mem
+  change (listed g).edges.countP (· == ((a.encode u).val, y)) = 1
+  rw [← label] at mem ⊢
+  obtain ⟨b, _, atDest⟩ := mem_listed_arc_from.mp mem
+  let target := g.dest src b
+  change target.val = y at atDest
+  rw [← atDest] at mem ⊢
+  refine count_listed_arc_eq_one g src target mem fun t t' _ _ toV toV' => ?_
+  have slot {s : Bool} (dest : g.dest src s = target) : s = bit := by
+    by_contra he
+    have other : s = !bit := by cases bit <;> cases s <;> simp_all
+    subst s
+    change num.encode (out.graph.dest (num.decode src) (!bit)) = target at dest
+    dsimp only [src] at dest
+    rw [num.left] at dest
+    rcases numbered_base_slot_cases F (u, !bit) with untouched | installed
+    · obtain ⟨op, inProgram, atPort⟩ := patched
+      exact untouched.1 op inProgram atPort
+    · obtain ⟨pre, op, _, i, _, _, _, position⟩ := installed
+      have value := congrArg Fin.val dest
+      change (num.encode (out.graph.dest (out.original u) (!bit))).val = target.val at value
+      change (num.encode (out.graph.dest (out.original u) (!bit))).val =
+        a.size + (pre.map Numbering.added).sum + (op.entryOffset i).val at position
+      change y < a.size at old
+      omega
+  exact (slot toV).trans (slot toV').symm
+
 /-- Each clause-cap arc occurs once in the emitted edge list. -/
 theorem directedGraph_count_clause_cap_arc (F : Formula n) (c : Fin F.length)
     {u v : Fin 24} (arc : v ∈ ThreeOr.capNext u) :
