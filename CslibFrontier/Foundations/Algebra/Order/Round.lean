@@ -32,6 +32,7 @@ sampled at rate `r`.
 * `Cslib.div_le_distMul_of_grid`: a nonzero distance of a point of the grid `r (N + ℤ / M)` is
   at least `r / M`.
 * `Cslib.distMul_mul_left`: scaling both arguments scales the distance by `|c|`.
+* `Cslib.distMul_neg`: the distance of `-x` is the distance of `x`.
 -/
 
 public section
@@ -117,5 +118,15 @@ theorem distMul_mul_left (c : α) : distMul (c * x) (c * r) = |c| * distMul x r 
   rcases eq_or_ne c 0 with rfl | hc
   · simp [distMul]
   · rw [distMul, distMul, mul_div_mul_left _ _ hc, mul_assoc, ← mul_sub, abs_mul]
+
+/-- The distance of `-x` to the multiples of `r` is the distance of `x`. -/
+theorem distMul_neg : distMul (-x) r = distMul x r := by
+  have key : ∀ y : α, distMul (-y) r ≤ distMul y r := fun y => by
+    refine (distMul_le_abs (-round (y / r))).trans_eq ?_
+    rw [distMul, ← abs_neg]
+    congr 1
+    push_cast
+    ring
+  exact le_antisymm (key x) (by simpa using key (-x))
 
 end Cslib
