@@ -1440,6 +1440,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Basic
 public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Basic
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.QueryComplexity
 public import CslibFrontier.Computability.Interactive.Bundle
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
 public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Syntax
 public import CslibFrontier.Logics.Propositional.Redundancy.SetBlocked
@@ -4088,6 +4089,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityInput
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.CorruptSender
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck.Core
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSim
 public import CslibFrontier.Foundations.BooleanAnalysis.Unate
 public import CslibFrontier.Foundations.Data.Finset.PowerSum
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Execution
@@ -17696,6 +17698,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.RelativeRank
 public import CslibFrontier.Crypto.Computational.Pairing.SOK.Concrete
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComKernel
 public import CslibFrontier.Crypto.Computational.Commitment.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cursor
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankPrefix
