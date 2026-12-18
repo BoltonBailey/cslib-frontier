@@ -16,6 +16,7 @@ import CslibFrontierResults.Entries.BasisPartitions
 import CslibFrontierResults.Entries.EilenbergVariety
 import CslibFrontierResults.Entries.SubclassNaturalProofBarrier
 import CslibFrontierResults.Entries.BorodinCookSorting
+import CslibFrontierResults.Entries.ExpPolyHadamard
 import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.CleveCoinFlip
 import CslibFrontierResults.Entries.DecisionTreeRevealment
