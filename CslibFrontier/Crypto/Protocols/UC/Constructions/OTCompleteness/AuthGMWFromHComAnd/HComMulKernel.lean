@@ -1140,6 +1140,16 @@ theorem update2_option_map {α β γ δ : Type*} [DecidableEq α] [DecidableEq �
   · subst hx; by_cases hy : y = b <;> simp [hy]
   · simp [hx]
 
+theorem isSome_update2 {α : Type*} (f : ℕ → ℕ → Option α) (m j m' j' : ℕ) (v : α)
+    (h : (f m' j').isSome = true) :
+    (Function.update f m (Function.update (f m) j (some v)) m' j').isSome = true := by
+  by_cases hmm : m' = m
+  · subst hmm
+    by_cases hjj : j' = j
+    · simp [hjj]
+    · simp [hjj, h]
+  · simp [Function.update_of_ne hmm, h]
+
 /-- Pure ideal state after `abortMul mId i` when `mId < sF.cap`. -/
 def HComMulState.abortMulF (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
   if !(sF.mulSlots mId).delivered i then sF.markAbort mId i else sF
@@ -1318,5 +1328,88 @@ theorem stepBackdoor_deliverMul_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {
   · have hupd : Function.update (sF.mulSlots mId).delivered i true = (sF.mulSlots mId).delivered :=
       Function.update_eq_self_iff.mpr hdel.symm
     simp [HComMulState.stepBackdoor, HComMulState.deliverF, HComMulState.setMul, hm, hdel, hupd]
+
+private theorem c1_linPair_allCommitted {b : HComState} {s1 s2 : ℕ} (e : Bool)
+    (h1 : (b.bits s1).isSome = true) (h2 : (b.bits s2).isSome = true) :
+    b.allCommitted (s1 :: (if e then [s2] else [])) = true := by
+  rw [allCommitted_eq_true_iff]
+  intro id hid
+  cases e <;> simp only [↓reduceIte, Bool.false_eq_true, List.mem_cons,
+    List.not_mem_nil, or_false] at hid
+  · exact hid ▸ h1
+  · rcases hid with rfl | rfl
+    · exact h1
+    · exact h2
+
+/-- Commute `openCheckPairPure` past `splitHCom` for `respondChal1` and `sendChal2`. -/
+theorem c1_openCheckPair_splitHCom {c κ mId j : ℕ} {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (hj : j < mulCheckReps κ)
+    (hS hF : HComAndState) (ef : MulEff)
+    (idx : ℕ → ℕ) (hidx : ∀ t < mulCheckReps κ, idx t < 2 * mulCheckReps κ)
+    (linY linA : ℕ → Bool → List ℕ) (es ys as : List Bool)
+    (hRS : ((hS.hcom.bank 0).bits (slotR c κ mId)).isSome = true)
+    (hmRS : ∀ t < 2 * mulCheckReps κ,
+      ((hS.hcom.bank 0).bits (slotMaskR c κ mId j t)).isSome = true)
+    (hmUS : ∀ t < mulOTLen κ,
+      ((hS.hcom.bank 0).bits (slotMaskU c κ mId j t)).isSome = true)
+    (hY : ∀ t e, linY t e = slotMaskR c κ mId j (idx t) :: (if e then [slotR c κ mId] else []))
+    (hA : ∀ t e, linA t e =
+      slotMaskU c κ mId j (idx t + 1) :: (if e then [slotMaskU c κ mId j 0] else []))
+    (hys : ∀ t < mulCheckReps κ,
+      ys.getD t false = (ef.mR mId j (idx t) ^^ (es.getD t false && ef.r mId)))
+    (has : ∀ t < mulCheckReps κ,
+      as.getD t false = (ef.mU mId j (idx t + 1) ^^ (es.getD t false && ef.mU mId j 0))) :
+    openCheckPairPure linY linA es (mulCheckReps κ)
+        (splitHCom c (c + c * mulSlotStride κ) C hS hF (ef.aux c κ)) =
+      splitHCom c (c + c * mulSlotStride κ) C
+        (setOpenedPairLoop linY linA es ys as (mulCheckReps κ) hS) hF (ef.aux c κ) := by
+  have hidxU : ∀ t < mulCheckReps κ, idx t + 1 < mulOTLen κ := fun t ht => by
+    have := hidx t ht
+    dsimp [mulOTLen]
+    omega
+  rw [openCheckPairPure_eq_setOpenedPairLoop (ys := ys) (as := as)
+    (fun t ht => by
+      rw [hY]
+      exact c1_linPair_allCommitted (es.getD t false)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht))]
+          rfl)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS]
+          rfl))
+    (fun t ht => by
+      rw [hA]
+      exact c1_linPair_allCommitted (es.getD t false)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht))]
+          rfl)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _)
+            (hmUS 0 (by simp [mulOTLen]))]
+          rfl))
+    (fun t ht => by
+      have hxor : ∀ bits, xorBits bits (linY t (es.getD t false)) =
+          ((bits (slotMaskR c κ mId j (idx t))).getD false ^^
+            (es.getD t false && (bits (slotR c κ mId)).getD false)) := fun bits => by
+        rw [hY]
+        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
+      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht)),
+        splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS, Option.getD_some, Option.getD_some,
+        hys t ht]
+      simp only [MulEff.aux, decodeAuxBit0_slotMaskR _ _ _ hj (hidx t ht), decodeAuxBit0_slotR])
+    (fun t ht => by
+      have hxor : ∀ bits, xorBits bits (linA t (es.getD t false)) =
+          ((bits (slotMaskU c κ mId j (idx t + 1))).getD false ^^
+            (es.getD t false && (bits (slotMaskU c κ mId j 0)).getD false)) := fun bits => by
+        rw [hA]
+        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
+      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht)),
+        splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS 0 (by simp [mulOTLen])),
+        Option.getD_some, Option.getD_some, has t ht]
+      simp only [MulEff.aux, decodeAuxBit0_slotMaskU _ _ _ hj (hidxU t ht),
+        decodeAuxBit0_slotMaskU _ _ _ hj (show 0 < mulOTLen κ by simp [mulOTLen])])]
+  exact splitHCom_setOpenedPairLoop_aux hF _ _ _ _ _ _ _ _
+    (fun t _ => by simp [hY, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskR _ _ _ _ _)])
+    (fun t _ => by simp [hA, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskU _ _ _ _ _)])
 
 end Cslib.Crypto.Protocols.UC

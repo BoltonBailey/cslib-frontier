@@ -111,16 +111,6 @@ private theorem c0_outer_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)
     ((closeEval_sim_outer cap κ C q sS sF hq).trans hsim)
     fun ω => (closeEval_real_outer cap κ C q _).trans (hreal ω)
 
-private theorem isSome_update2 {α : Type*} (f : ℕ → ℕ → Option α) (m j m' j' : ℕ) (v : α)
-    (h : (f m' j').isSome = true) :
-    (Function.update f m (Function.update (f m) j (some v)) m' j').isSome = true := by
-  by_cases hmm : m' = m
-  · subst hmm
-    by_cases hjj : j' = j
-    · simp [hjj]
-    · simp [hjj, h]
-  · simp [Function.update_of_ne hmm, h]
-
 theorem c0Step_uniformList_bad {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : HComMulExecQ}
     {s : HComMulSimState × HComMulState}
     {rFn : List Bool → HComMulExecSpec q}

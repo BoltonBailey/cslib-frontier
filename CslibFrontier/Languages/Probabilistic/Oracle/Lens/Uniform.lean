@@ -28,6 +28,7 @@ along a lawful `Cslib.StateLens`.
   `uniform_bind_set`.
 * `Cslib.StateLens.uniform_expose_uniformList`,
   `Cslib.StateLens.uniform_expose_xor_uniformList`,
+  `Cslib.StateLens.uniform_expose_xor_uniformList_pair`,
   `Cslib.StateLens.uniform_expose_row_except`: expose a `BitString.uniformList` draw via a
   per-row bijection, coordinatewise XOR masking, or all coordinates except a hidden index `jStar`.
 -/
@@ -107,6 +108,28 @@ theorem uniform_expose_xor_uniformList {Ω β : Type*} [Fintype Ω] [Nonempty Ω
     dsimp only
     cases a t <;> cases mask ω t <;> rfl
   simpa [L.get_set, hmask] using hpi
+
+/-- Expose two XOR-masked bit-vector coordinates simultaneously as independent outer
+`BitString.uniformList K` draws. -/
+theorem uniform_expose_xor_uniformList_pair {Ω β : Type*} [Fintype Ω] [Nonempty Ω] {K : ℕ}
+    (LR LU : StateLens Ω (Fin K → Bool)) (mR mU : Ω → Fin K → Bool)
+    (hmR : ∀ ω x, mR (LR.set ω x) = mR ω)
+    (hmU_U : ∀ ω x, mU (LU.set ω x) = mU ω)
+    (hmU_R : ∀ ω x, mU (LR.set ω x) = mU ω)
+    (hgetU_R : ∀ ω x, LU.get (LR.set ω x) = LU.get ω)
+    (k : List Bool → List Bool → Ω → PMF β)
+    (hkR : ∀ ys as ω x, k ys as (LR.set ω x) = k ys as ω)
+    (hkU : ∀ ys as ω x, k ys as (LU.set ω x) = k ys as ω) :
+    (PMF.uniformOfFintype Ω).bind (fun ω =>
+        k (List.ofFn fun t => LR.get ω t ^^ mR ω t)
+          (List.ofFn fun t => LU.get ω t ^^ mU ω t) ω) =
+      (uniformList K).bind fun ys => (uniformList K).bind fun as =>
+        (PMF.uniformOfFintype Ω).bind fun ω => k ys as ω := by
+  rw [LR.uniform_expose_xor_uniformList mR hmR
+    (fun ys ω => k ys (List.ofFn fun t => LU.get ω t ^^ mU ω t) ω)
+    (fun ys ω x => by simp only [hgetU_R, hmU_R, hkR])]
+  exact congrArg _ (funext fun ys =>
+    LU.uniform_expose_xor_uniformList mU hmU_U (k ys) (hkU ys))
 
 /-- Exposing a fresh uniform bit-vector `cs` for all coordinates `j ≠ jStar` while keeping
 coordinate `jStar` hidden in `L.get ω jStar` preserves `PMF.uniformOfFintype Ω`. -/
