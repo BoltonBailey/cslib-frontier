@@ -23,22 +23,19 @@ sets `C : Finset (Fin 2)` and certifies its constant-polynomial call budget `Pol
 ## Simulation strategy across static corruptions
 
 * **Honest server (`0 ∉ C`, i.e., `C = ∅` and `C = {1}`):**
-  - `fvoprf` samples `pk = sk • g` at initialization and exposes it via `status.committedKey`.
-  - When `C = ∅` (both honest), `deliverToServer a` only accepts `a = r_sim • g`, so `voprfSim`
-    computes `b = r_sim • pk` without using `sk` or `dlogWord` and simulates the Chaum–Pedersen
-    DLEQ proof `π = (c, s)` in zero knowledge by sampling uniform `(c, s) ← (ZMod q)²`, computing
-    `t₁ = s • g + c • pk` and `t₂ = s • a + c • b`, and programming
-    `H_chal(d, pk, a, b, t₁, t₂) := c` in the programmable random oracle (leaving existing entries
-    unchanged on a ZK collision).
-  - When `C = {1}` (corrupted client), `H₂(x, u)` checks `u == t_x • pk` without `sk` and forwards
-    `(1, .eval x)` to `fvoprf`; `deliverToServer a` computes `b = (dlogWord F d pk) • a` in this
-    call-bounded statistical port model (explicitly using `dlogWord` only here because `fvoprf`
-    samples `pk` internally without revealing `sk`) and still simulates the DLEQ proof in zero
-    knowledge by programming `H_chal`.
+  - `fvoprf` starts with `committedKey := none` and exposes write-once `registerKey`. On its first
+    activation (`voprfSimInitCore`), `voprfSim` samples its own nonzero secret key
+    `simKey ← (ZMod q)ˣ` (matching `voprfHybrid.init`) and registers `pk = simKey • g` via
+    `fvoprf.registerKey` upon network `publishPK`.
+  - On `deliverToServer a`, `voprfSim` computes `b = simKey • a` and runs the real Chaum–Pedersen
+    DLEQ prover with `simKey` against `hChalCache` — no discrete-log inversion (`dlogWord` /
+    `Classical.choose`) and no `H_chal` programming are needed.
+  - When `C = {1}` (corrupted client), `H₂(x, u)` checks `u == t_x • (simKey • g)` and forwards
+    `(1, .eval x)` to `fvoprf`.
 * **Corrupted server (`0 ∈ C`, i.e., `C = {0}` and `C = {0, 1}`):**
-  - `voprfSim` never programs `H_chal` and never uses `dlogWord`.
-  - Network `registerKey pk` (when `committedKey = none` and `F.isElem (d, pk) = true`) forwards
-    `VOPRFBackQ.registerKey pk` to `fvoprf`.
+  - `voprfSimInitCore` makes zero coin calls and `voprfSim` never programs `H_chal`.
+  - Network `registerPK pk` (when `committedKey = none`, `F.isElem (d, pk) = true`, and
+    `pk ≠ F.encode d 0`) forwards `VOPRFBackQ.registerKey pk` to `fvoprf`.
   - When `C = {0}` (honest client), `H₂(x, u)` for valid `u` unblinds via `H₁`'s trapdoor and
     queries `fvoprf.offlineEval (t_x⁻¹ • u) x`. On `deliverToClient (b, π)`, `voprfSim` verifies
     the DLEQ proof against `H_chal`; if verification passes and `r_sim⁻¹ • b = pk` (the unique
@@ -104,6 +101,9 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 structure VOPRFSimCore (F : DecodablePrimeOrderGroupFamily) : Type where
   /-- Public group description learned from `fvoprf.status`. -/
   desc : F.Desc
+  /-- Honest-server nonzero secret key exponent in `{1, …, F.order desc - 1}` sampled on first
+  activation when `0 ∉ C` (`0` when `0 ∈ C`). -/
+  simKey : ℕ := 0
   /-- Trapdoor cache for `H₁(desc, x)`. -/
   h1Trapdoor : List (List Bool × UnitScalar) := []
   /-- Local cache for `H₂(x, u)`. -/
@@ -144,10 +144,19 @@ abbrev VSimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
   | .inr (.status st) => return some st
   | _ => return none
 
-/-- Initialize `VOPRFSimCore` from `st.param` if not yet initialized (zero oracle/coin calls). -/
-@[expose] def voprfSimInitCore (F : DecodablePrimeOrderGroupFamily)
-    (st : VOPRFStatus F.Desc (List Bool)) (s : VOPRFSimState F) : VOPRFSimCore F :=
-  s.core.getD { desc := st.param }
+/-- Initialize `VOPRFSimCore` from `st.param` if not yet initialized, sampling a uniform nonzero
+honest-server key `simKey ← (ZMod (F.order st.param))ˣ` when `0 ∉ C` (and zero coin calls when
+`0 ∈ C` or already initialized). -/
+@[expose] noncomputable def voprfSimInitCore (F : DecodablePrimeOrderGroupFamily)
+    (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool)) (s : VOPRFSimState F) :
+    VSimProg F (VOPRFSimCore F) :=
+  match s.core with
+  | some c => pure c
+  | none =>
+    if (0 : Fin 2) ∈ C then pure { desc := st.param }
+    else do
+      let k ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order st.param))ˣ)
+      return { desc := st.param, simKey := (k : ZMod (F.order st.param)).val }
 
 /-- Synchronize `simBlinded` with `st.pending` for an honest client (`1 ∉ C`). -/
 @[expose] noncomputable def voprfSimSyncBlinded (F : DecodablePrimeOrderGroupFamily)
@@ -190,7 +199,7 @@ abbrev VSimProg (F : DecodablePrimeOrderGroupFamily) (α : Type) : Type :=
 
 /-- Simulate one `voprfRO` query inside `voprfSim`. -/
 noncomputable def voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool))
+    (κ : ℕ) (C : Finset (Fin 2)) (_st : VOPRFStatus F.Desc (List Bool))
     (q : VOPRFROQuery F) (c : VOPRFSimCore F) :
     VSimProg F (VOPRFROValue × VOPRFSimCore F) :=
   match q with
@@ -218,18 +227,16 @@ noncomputable def voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits
             return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
           | _ => voprfSimSampleH2 F outBits κ x u c₁
         else voprfSimSampleH2 F outBits κ x u c
-      else if (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C then
-        match st.committedKey with
-        | some pk => do
-          let (sc, c₁) ← voprfSimEnsureH1 F x c
-          if u == blindWord F c.desc sc pk then
-            match ← queryNet (NetQ := VOPRFIdealNetQ) (NetR := VOPRFIdealNetR F)
-                (.inl (1, .eval x)) with
-            | .inl (some (.value y)) =>
-              return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
-            | _ => voprfSimSampleH2 F outBits κ x u c₁
-          else voprfSimSampleH2 F outBits κ x u c₁
-        | none => voprfSimSampleH2 F outBits κ x u c
+      else if (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C then do
+        let (sc, c₁) ← voprfSimEnsureH1 F x c
+        let pk := F.encode c.desc ((c.simKey : ZMod (F.order c.desc)) • F.generator c.desc)
+        if u == blindWord F c.desc sc pk then
+          match ← queryNet (NetQ := VOPRFIdealNetQ) (NetR := VOPRFIdealNetR F)
+              (.inl (1, .eval x)) with
+          | .inl (some (.value y)) =>
+            return (.digest y, { c₁ with h2Cache := ((x, u), y) :: c₁.h2Cache })
+          | _ => voprfSimSampleH2 F outBits κ x u c₁
+        else voprfSimSampleH2 F outBits κ x u c₁
       else voprfSimSampleH2 F outBits κ x u c
   | .hashChal d tr =>
     if F.encDesc d == F.encDesc c.desc then do
@@ -244,17 +251,26 @@ noncomputable def voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits
         return (.chal ch.val, { c with roOther := (key, .chal ch.val) :: c.roOther })
 
 /-- Simulate one `voprfHybrid` network query against `fvoprf`.
-For honest server (`0 ∉ C`), `deliverToServer` simulates the Chaum–Pedersen DLEQ proof in zero
-knowledge by sampling uniform `(c, s)` and programming `hChalCache` when fresh (leaving existing
-entries unchanged on a collision). For corrupted server (`0 ∈ C`), `deliverToClient` verifies the
-DLEQ proof against `hChalCache` and forwards `fvoprf.deliver` when `r_sim⁻¹ • b = pk`. -/
+For honest server (`0 ∉ C`), `publishPK` registers `simKey • g` via `fvoprf.registerKey` and
+`deliverToServer` evaluates `b = simKey • a` with a real Chaum–Pedersen DLEQ proof against
+`hChalCache` (no discrete-log inversion and no `H_chal` programming). For corrupted server
+(`0 ∈ C`), `registerPK` registers a valid non-identity `pk` via `fvoprf.registerKey` and
+`deliverToClient` verifies the DLEQ proof against `hChalCache` and forwards `fvoprf.deliver` when
+`r_sim⁻¹ • b = pk`. -/
 @[expose] noncomputable def voprfSimHandleNet (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool)) (netQ : VOPRFNetQ)
     (c : VOPRFSimCore F) : VSimProg F (VOPRFNetR F.Desc × VOPRFSimCore F) :=
   match netQ with
   | .readParams => pure (.params c.desc st.committedKey, c)
-  | .registerKey pk =>
-    if (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (c.desc, pk) = true then do
+  | .publishPK =>
+    if (0 : Fin 2) ∉ C ∧ st.committedKey.isNone then do
+      let pk := F.encode c.desc ((c.simKey : ZMod (F.order c.desc)) • F.generator c.desc)
+      let _ ← queryNet (NetQ := VOPRFIdealNetQ) (NetR := VOPRFIdealNetR F) (.inr (.registerKey pk))
+      return (.ack, c)
+    else pure (.ack, c)
+  | .registerPK pk =>
+    if (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (c.desc, pk) = true ∧
+        pk ≠ F.encode c.desc 0 then do
       let _ ← queryNet (NetQ := VOPRFIdealNetQ) (NetR := VOPRFIdealNetR F) (.inr (.registerKey pk))
       return (.ack, c)
     else pure (.ack, c)
@@ -265,23 +281,15 @@ DLEQ proof against `hChalCache` and forwards `fvoprf.deliver` when `r_sim⁻¹ �
     | some pk =>
       if allowVDeliverToServer F C c.desc c.serverUsed st.allowed c.simResp
           (c.simBlinded.map Prod.snd) a then do
-        let b : List Bool :=
-          if (1 : Fin 2) ∉ C then
-            match c.simBlinded with
-            | some (sc, _) => blindWord F c.desc sc pk
-            | none => F.smul (c.desc, (dlogWord F c.desc pk).val, a)
-          else F.smul (c.desc, (dlogWord F c.desc pk).val, a)
-        let cz ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc)))
-        let sz ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc)))
-        let π : DLEQProof := { chal := cz.val, resp := sz.val }
-        let tr := dleqVerifyTranscript F c.desc pk a b π
-        let hChal' := match c.hChalCache.lookup tr with
-          | some _ => c.hChalCache
-          | none => (tr, cz.val) :: c.hChalCache
-        return (.ack, { c with
-          hChalCache := hChal'
-          simResp := some { evalElem := b, proof := π }
-          serverUsed := c.serverUsed + 1 })
+        let b := F.smul (c.desc, c.simKey, a)
+        let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc)))
+        let tr := dleqCommitTranscript F c.desc pk a b r
+        let (ch, c₁) ← voprfSimEnsureHChal F tr c
+        let sResp := dleqRespond F c.desc r (ch : ZMod (F.order c.desc))
+          (c.simKey : ZMod (F.order c.desc))
+        return (.ack, { c₁ with
+          simResp := some { evalElem := b, proof := { chal := ch, resp := sResp } }
+          serverUsed := c₁.serverUsed + 1 })
       else pure (.ack, c)
   | .deliverToClient resp => match st.committedKey, c.simBlinded with
     | some pk, some (sc, aSim) =>
@@ -309,7 +317,7 @@ noncomputable def voprfSimWithCore {α : Type} (F : DecodablePrimeOrderGroupFami
     (k : VOPRFStatus F.Desc (List Bool) → VOPRFSimCore F → VSimProg F (α × VOPRFSimCore F))
     (s : VOPRFSimState F) : VSimProg F (α × VOPRFSimState F) := do
   let some st ← voprfSimQueryStatus F | return (fallback, s)
-  let c₀ := voprfSimInitCore F st s
+  let c₀ ← voprfSimInitCore F C st s
   let c₁ ← voprfSimSyncBlinded F C st c₀
   let (r, c₂) ← k st c₁
   return (r, { s with core := some c₂ })
@@ -415,14 +423,15 @@ theorem voprfSimHandleRO_hashOut_corruptServer_notElem (F : DecodablePrimeOrderG
   simp only [voprfSimHandleRO, hlk, hC.1, hC.2, not_false_eq_true, and_self, ↓reduceIte, hu,
     Bool.false_eq_true]
 
-/-- `voprfSimHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) and committed key
-`pk` forwards an `eval` query for `x` when `u == blindWord F c.desc sc pk`. -/
+/-- `voprfSimHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) forwards an `eval`
+query for `x` when `u == blindWord F c.desc sc (simKey • g)`. -/
 theorem voprfSimHandleRO_hashOut_corruptClient (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C)
-    {st : VOPRFStatus F.Desc (List Bool)} {pk : List Bool} (hpk : st.committedKey = some pk)
-    {x u : List Bool} {c : VOPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none) :
+    (st : VOPRFStatus F.Desc (List Bool)) {x u : List Bool} {c : VOPRFSimCore F}
+    (hlk : c.h2Cache.lookup (x, u) = none) :
     voprfSimHandleRO F outBits κ C st (.hashOut x u) c = (do
       let (sc, c₁) ← voprfSimEnsureH1 F x c
+      let pk := F.encode c.desc ((c.simKey : ZMod (F.order c.desc)) • F.generator c.desc)
       if u == blindWord F c.desc sc pk then
         match ← queryNet (NetQ := VOPRFIdealNetQ) (NetR := VOPRFIdealNetR F)
             (.inl (1, .eval x)) with
@@ -431,18 +440,7 @@ theorem voprfSimHandleRO_hashOut_corruptClient (F : DecodablePrimeOrderGroupFami
         | _ => voprfSimSampleH2 F outBits κ x u c₁
       else voprfSimSampleH2 F outBits κ x u c₁) := by
   simp only [voprfSimHandleRO, hlk, hC.1, hC.2, not_true_eq_false, not_false_eq_true, and_self,
-    ↓reduceIte, hpk]; rfl
-
-/-- `voprfSimHandleRO` on `H₂(x, u)` under corrupted client (`0 ∉ C ∧ 1 ∈ C`) before any key is
-committed lazily samples a fresh `outBits κ`-bit digest. -/
-theorem voprfSimHandleRO_hashOut_corruptClient_none (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C)
-    {st : VOPRFStatus F.Desc (List Bool)} (hpk : st.committedKey = none)
-    {x u : List Bool} {c : VOPRFSimCore F} (hlk : c.h2Cache.lookup (x, u) = none) :
-    voprfSimHandleRO F outBits κ C st (.hashOut x u) c =
-      voprfSimSampleH2 F outBits κ x u c := by
-  simp only [voprfSimHandleRO, hlk, hC.1, hC.2, not_true_eq_false, not_false_eq_true, and_self,
-    ↓reduceIte, hpk]
+    ↓reduceIte]; rfl
 
 /-- `voprfSimHandleRO` on an uncached `H₂(x, u)` when `C = ∅` or `C = {0, 1}` lazily samples a
 fresh `outBits κ`-bit digest. -/
@@ -463,7 +461,7 @@ theorem voprfSimWithCore_eq {α : Type} (F : DecodablePrimeOrderGroupFamily)
     (s : VOPRFSimState F) :
     voprfSimWithCore F C fallback k s = (do
       let some st ← voprfSimQueryStatus F | return (fallback, s)
-      let c₀ := voprfSimInitCore F st s
+      let c₀ ← voprfSimInitCore F C st s
       let c₁ ← voprfSimSyncBlinded F C st c₀
       let (r, c₂) ← k st c₁
       return (r, { s with core := some c₂ })) := by
@@ -477,14 +475,13 @@ theorem runWith_voprfSimQueryStatus_fvoprf (F : DecodablePrimeOrderGroupFamily)
     ProbOracleComp.runWith
         (fun (q : VOPRFIdealNetQ) (s : VOPRFState F.Desc (List Bool)) =>
           Machine.closeEval
-            (((corruptRouter C ((fvoprf gen (voprfKeyGen F) outBits).toProtocol κ C)).handle
-              (.inr q)).run s))
+            (((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).handle (.inr q)).run s))
         (voprfSimQueryStatus F) f = PMF.pure (some f.toStatus, f) := by
   unfold voprfSimQueryStatus
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
   have hstat :
       Machine.closeEval
-        (((corruptRouter C ((fvoprf gen (voprfKeyGen F) outBits).toProtocol κ C)).handle
+        (((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).handle
           (.inr (.inr .status))).run f) = PMF.pure (.inr (.status f.toStatus), f) := by
     erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inr]
     simp only [fvoprf, fvoprfOnBackdoor, StateT.run, ProbComp.eval_pure, PMF.pure_map]; rfl
@@ -518,38 +515,51 @@ private theorem voprfSimSampleH2_isQueryBounded (F : DecodablePrimeOrderGroupFam
 private theorem voprfSimHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool))
     (q : VOPRFROQuery F) (c : VOPRFSimCore F) :
-    OracleComp.IsQueryBounded (voprfSimHandleRO F outBits κ C st q c) 3 := by
+    OracleComp.IsQueryBounded (voprfSimHandleRO F outBits κ C st q c)
+      (if ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) ∨ ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C) then 3
+        else 1) := by
+  set B := if ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) ∨ ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C) then 3
+    else 1
+  have h1B : 1 ≤ B := by
+    dsimp only [B]
+    split_ifs <;> omega
   cases q with
   | hashGroup d x =>
-    dsimp only [voprfSimHandleRO]; split_ifs
-    · exact (voprfSimEnsureH1_isQueryBounded F x c).bind_pure.mono (by omega)
+    dsimp only [voprfSimHandleRO]
+    split_ifs
+    · exact (voprfSimEnsureH1_isQueryBounded F x c).bind_pure.mono h1B
     · cases c.roOther.lookup (.hashGroup d x) with
-      | some _ => exact .pure _ 3
+      | some _ => exact .pure _ B
       | none =>
-        exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F d)).bind_pure.mono
-          (by omega)
+        exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F d)).bind_pure.mono h1B
   | hashOut x u =>
     dsimp only [voprfSimHandleRO]
     cases c.h2Cache.lookup (x, u) with
-    | some _ => exact .pure _ 3
+    | some _ => exact .pure _ B
     | none =>
-      dsimp only; split_ifs
-      · exact ((voprfSimEnsureH1_isQueryBounded F x c).bind fun (_, c₁) =>
-          (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun r => by
-            rcases r with _ | back
-            · exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
-            · cases back with
-              | status _ => exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
-              | evalResult val => cases val with
-                | none => exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
-                | some _ => exact .pure _ 1).mono (by omega)
-      · exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
-      · cases st.committedKey with
-        | none => exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
-        | some pk =>
+      dsimp only
+      by_cases h01 : (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C
+      · have hB : B = 3 := ite_eq_left (Or.inl h01)
+        rw [ite_eq_left h01, hB]
+        split_ifs
+        · exact ((voprfSimEnsureH1_isQueryBounded F x c).bind fun (_, c₁) =>
+            (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun r => by
+              rcases r with _ | back
+              · exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
+              · cases back with
+                | status _ => exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
+                | evalResult val => cases val with
+                  | none => exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁
+                  | some _ => exact .pure _ 1).mono (by omega)
+        · exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
+      · rw [ite_eq_right h01]
+        by_cases h10 : (0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C
+        · have hB : B = 3 := ite_eq_left (Or.inr h10)
+          rw [ite_eq_left h10, hB]
           refine ((voprfSimEnsureH1_isQueryBounded F x c).bind (m := 2) fun (_, c₁) => ?_).mono
             (by omega)
-          dsimp only; split_ifs
+          dsimp only
+          split_ifs
           · exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind (m := 1) fun r => by
               rcases r with opt | _
               · cases opt with
@@ -559,15 +569,17 @@ private theorem voprfSimHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFam
                   | value _ => exact .pure _ 1
               · exact voprfSimSampleH2_isQueryBounded F outBits κ x u c₁).mono (by omega)
           · exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c₁).mono (by omega)
-      · exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c).mono (by omega)
+        · rw [ite_eq_right h10]
+          exact (voprfSimSampleH2_isQueryBounded F outBits κ x u c).mono h1B
   | hashChal d tr =>
-    dsimp only [voprfSimHandleRO]; split_ifs
-    · exact (voprfSimEnsureHChal_isQueryBounded F tr c).bind_pure.mono (by omega)
+    dsimp only [voprfSimHandleRO]
+    split_ifs
+    · exact (voprfSimEnsureHChal_isQueryBounded F tr c).bind_pure.mono h1B
     · cases c.roOther.lookup (.hashChal d tr) with
-      | some _ => exact .pure _ 3
+      | some _ => exact .pure _ B
       | none =>
         exact (Machine.isQueryBounded_sample
-          (ProbComp.isQueryBounded_uniform (ZMod (F.order d)))).bind_pure.mono (by omega)
+          (ProbComp.isQueryBounded_uniform (ZMod (F.order d)))).bind_pure.mono h1B
 
 private theorem voprfSimHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool)) (netQ : VOPRFNetQ)
@@ -575,7 +587,7 @@ private theorem voprfSimHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFa
     OracleComp.IsQueryBounded (voprfSimHandleNet F C st netQ c) 2 := by
   cases netQ with
   | readParams | readBlinded | readResponse => exact .pure _ 2
-  | registerKey pk =>
+  | publishPK | registerPK _ =>
     dsimp only [voprfSimHandleNet]; split_ifs
     · exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_pure.mono (by omega)
     · exact .pure _ 2
@@ -589,9 +601,8 @@ private theorem voprfSimHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFa
           (c.simBlinded.map Prod.snd) a = true
       · simp only [ha, ↓reduceIte]
         exact ((Machine.isQueryBounded_sample
-            (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc)))).bind fun _ =>
-          (Machine.isQueryBounded_sample
-            (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc)))).bind_pure).mono (by omega)
+            (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc)))).bind fun r =>
+          (voprfSimEnsureHChal_isQueryBounded F _ c).bind_pure).mono (by omega)
       · simp only [ha]; exact .pure _ 2
   | deliverToClient resp =>
     dsimp only [voprfSimHandleNet]
@@ -615,44 +626,73 @@ private theorem voprfSimWithCore_isQueryBounded {α : Type} (F : DecodablePrimeO
     (C : Finset (Fin 2)) (fallback : α) {B : ℕ}
     {k : VOPRFStatus F.Desc (List Bool) → VOPRFSimCore F → VSimProg F (α × VOPRFSimCore F)}
     (hk : ∀ st c, OracleComp.IsQueryBounded (k st c) B) (s : VOPRFSimState F) :
-    OracleComp.IsQueryBounded (voprfSimWithCore F C fallback k s) (B + 2) := by
+    OracleComp.IsQueryBounded (voprfSimWithCore F C fallback k s)
+      (B + 1 + (if (0 : Fin 2) ∈ C then 0 else 1) + (if (1 : Fin 2) ∈ C then 0 else 1)) := by
   have hst : OracleComp.IsQueryBounded (voprfSimQueryStatus F) 1 := by
     unfold voprfSimQueryStatus
     exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind_zero_right fun r => by
       cases r with
       | inl _ => exact .pure _ 0
       | inr r => cases r <;> exact .pure _ 0
-  have hsync : ∀ st c, OracleComp.IsQueryBounded (voprfSimSyncBlinded F C st c) 1 := fun st c => by
-    unfold voprfSimSyncBlinded; split_ifs
-    · exact .pure _ 1
-    · cases c.simBlinded with
-      | some _ => exact .pure _ 1
-      | none =>
-        exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind_pure
-    · exact .pure _ 1
+  have hinit : ∀ st, OracleComp.IsQueryBounded (voprfSimInitCore F C st s)
+      (if (0 : Fin 2) ∈ C then 0 else 1) := fun st => by
+    unfold voprfSimInitCore
+    cases s.core with
+    | some _ => exact .pure _ _
+    | none =>
+      by_cases h0 : (0 : Fin 2) ∈ C
+      · simp only [h0, ↓reduceIte]
+        exact .pure _ 0
+      · simp only [h0, ↓reduceIte]
+        exact (Machine.isQueryBounded_sample
+          (ProbComp.isQueryBounded_uniform (ZMod (F.order st.param))ˣ)).bind_pure
+  have hsync : ∀ st c, OracleComp.IsQueryBounded (voprfSimSyncBlinded F C st c)
+      (if (1 : Fin 2) ∈ C then 0 else 1) := fun st c => by
+    unfold voprfSimSyncBlinded
+    by_cases h1 : (1 : Fin 2) ∈ C
+    · simp only [h1, ↓reduceIte]
+      exact .pure _ 0
+    · simp only [h1, ↓reduceIte]
+      split_ifs
+      · cases c.simBlinded with
+        | some _ => exact .pure _ 1
+        | none =>
+          exact (Machine.isQueryBounded_sample (sampleUnitElem_isQueryBounded F c.desc)).bind_pure
+      · exact .pure _ 1
   unfold voprfSimWithCore
-  refine (hst.bind (m := B + 1) fun opt => ?_).mono (by omega)
+  refine (hst.bind (m := B + (if (0 : Fin 2) ∈ C then 0 else 1) +
+      (if (1 : Fin 2) ∈ C then 0 else 1)) fun opt => ?_).mono (by omega)
   cases opt with
-  | none => exact .pure _ (B + 1)
+  | none => exact .pure _ _
   | some st =>
-    exact ((hsync st (voprfSimInitCore F st s)).bind fun c₁ => (hk st c₁).bind_pure).mono (by omega)
+    refine ((hinit st).bind (m := B + (if (1 : Fin 2) ∈ C then 0 else 1)) fun c₀ =>
+      ((hsync st c₀).bind fun c₁ => (hk st c₁).bind_pure).mono (by omega)).mono (by omega)
 
 /-- `voprfSim F outBits` has constant polynomial call budget `Polynomial.C 5`. -/
 theorem voprfSim_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
     (voprfSim F outBits).PolyBounded (Polynomial.C 5) := fun κ C => by
   rw [Polynomial.eval_C]
+  have hro5 :
+      (if ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) ∨ ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∈ C) then 3 else 1) +
+        1 + (if (0 : Fin 2) ∈ C then 0 else 1) + (if (1 : Fin 2) ∈ C then 0 else 1) ≤ 5 := by
+    by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h0, h1]
+  have hnet5 : 2 + 1 + (if (0 : Fin 2) ∈ C then 0 else 1) +
+      (if (1 : Fin 2) ∈ C then 0 else 1) ≤ 5 := by
+    by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;> simp [h0, h1]
   refine ⟨OracleComp.IsCostBounded.pure _ 5, fun q s => ?_⟩
   rcases q with _ | (netQ | (⟨i, roQ⟩ | roQ))
   · exact OracleComp.IsCostBounded.pure _ 5
   · exact (voprfSimWithCore_isQueryBounded F C _ (B := 2)
-      (fun st c => (voprfSimHandleNet_isQueryBounded F C st netQ c).bind_pure) s).mono (by omega)
+      (fun st c => (voprfSimHandleNet_isQueryBounded F C st netQ c).bind_pure) s).mono hnet5
   · by_cases hi : i ∈ C
     · simp only [voprfSim, StateT.run, voprfSimHandle, hi, ↓reduceIte]
-      exact voprfSimWithCore_isQueryBounded F C _ (B := 3)
-        (fun st c => (voprfSimHandleRO_isQueryBounded F outBits s.secParam C st roQ c).bind_pure) s
+      exact (voprfSimWithCore_isQueryBounded F C _
+        (fun st c => (voprfSimHandleRO_isQueryBounded F outBits s.secParam C st roQ c).bind_pure)
+        s).mono hro5
     · simp only [voprfSim, StateT.run, voprfSimHandle, hi, ↓reduceIte]
       exact .pure _ 5
-  · exact voprfSimWithCore_isQueryBounded F C _ (B := 3)
-      (fun st c => (voprfSimHandleRO_isQueryBounded F outBits s.secParam C st roQ c).bind_pure) s
+  · exact (voprfSimWithCore_isQueryBounded F C _
+      (fun st c => (voprfSimHandleRO_isQueryBounded F outBits s.secParam C st roQ c).bind_pure)
+      s).mono hro5
 
 end Cslib.Crypto.Protocols.UC.VOPRF

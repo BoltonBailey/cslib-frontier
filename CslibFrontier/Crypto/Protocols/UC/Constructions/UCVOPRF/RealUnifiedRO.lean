@@ -59,7 +59,7 @@ open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 open Classical in
 /-- Unflagged `isReal = true` random-oracle transition with `used` dropped. -/
 @[expose] noncomputable def voprfUnifiedNoUsedRO (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (roQ : VOPRFROQuery F) (s : VOPRFUnifiedState F d) :
     PMF (VOPRFROValue × VOPRFUnifiedState F d) :=
   match roQ with
@@ -91,7 +91,7 @@ open Classical in
             (.digest y, { s with h2 := Function.update s.h2 (x, u) (some y) })
       else if (0 : Fin 2) ∉ C then
         (stepH1Fn F d x s.h1).bind fun (t, h1') =>
-          if u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d) then
+          if u == F.encode d (((k : ZMod (F.order d)) * t) • F.generator d) then
             (stepTableFn outBits κ (none, x) s.table).map fun (y, tab') =>
               (.digest y, { s with
                 h1 := h1', table := tab', h2 := Function.update s.h2 (x, u) (some y) })
@@ -106,7 +106,7 @@ open Classical in
 /-- Unflagged `isReal = true` unified handler with `used` dropped and `deliverToServer`/
 `deliverToClient` simplified directly onto `stepVHChalFn`. -/
 @[expose] noncomputable def voprfUnifiedNoUsed (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) :
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) :
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) →
       StateT (VOPRFUnifiedState F d) PMF (VOPRFExecSpec F q)
   | .inr (.inr (.inl (.deliverToServer a))), s =>
@@ -115,13 +115,14 @@ open Classical in
     | some pk =>
       if allowVDeliverToServer F C d s.serverUsed s.allowed s.resp
           (s.pending.map fun p => F.encode d (p.2 • F.generator d)) a then
-        let b := F.smul (d, k.val, a)
+        let b := F.smul (d, (k : ZMod (F.order d)).val, a)
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
           (stepVHChalFn F d (dleqCommitTranscript F d pk a b r) s.hChal).map fun (cz, hc') =>
             (.inr (.inl .ack), { s with
               serverUsed := s.serverUsed + 1
               resp := some
-                { evalElem := b, proof := { chal := cz.val, resp := dleqRespond F d r cz k } }
+                { evalElem := b
+                  proof := { chal := cz.val, resp := dleqRespond F d r cz (k : ZMod (F.order d)) } }
               hChal := hc' })
       else PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl (.deliverToClient resp))), s =>
@@ -154,7 +155,7 @@ open Classical in
   | q, s => voprfUnifiedUnflagged F outBits κ C d k true q s
 
 private theorem voprfUnifiedROStep_true_drop_used (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (roQ : VOPRFROQuery F) (s : VOPRFUnifiedState F d) :
     ((voprfUnifiedROStep F outBits κ C d k true roQ s).map (Prod.map id Prod.fst)).map
         (Prod.map id fun s' : VOPRFUnifiedState F d => { s' with used := 0 }) =
@@ -180,7 +181,7 @@ private theorem voprfUnifiedROStep_true_drop_used (F : DecodablePrimeOrderGroupF
         · simp only [h0, false_and, not_false_eq_true, ↓reduceIte, PMF.map_bind, PMF.map_comp,
             Function.comp_def]
           congr 1; funext ⟨t, h1'⟩
-          by_cases hu : (u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) = true
+          by_cases hu : (u == F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) = true
           · by_cases hc : (1 : Fin 2) ∈ C ∧ s.used < s.allowed <;>
               simp [hu, hc, PMF.map_comp, Function.comp_def]
           · simp [hu, PMF.map_comp, Function.comp_def]
@@ -188,18 +189,17 @@ private theorem voprfUnifiedROStep_true_drop_used (F : DecodablePrimeOrderGroupF
 
 /-- On the `isReal = true` branch, dropping `used` and bad flags preserves output distributions. -/
 theorem voprfUnifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     {α : Type} (P : ProbOracleComp (VOPRFExecSpec F) α) :
     (ProbOracleComp.runWith (voprfUnifiedUnflagged F outBits κ C d k true) P
-        (voprfInitUnifiedState F C d k)).map Prod.fst =
+        (voprfInitUnifiedState F d)).map Prod.fst =
       (ProbOracleComp.runWith (voprfUnifiedNoUsed F outBits κ C d k) P
-        (voprfInitUnifiedState F C d k)).map Prod.fst := by
+        (voprfInitUnifiedState F d)).map Prod.fst := by
   let zeroUsed : VOPRFUnifiedState F d → VOPRFUnifiedState F d := fun s => { s with used := 0 }
-  have hinit : zeroUsed (voprfInitUnifiedState F C d k) = voprfInitUnifiedState F C d k := by
-    by_cases h0 : (0 : Fin 2) ∈ C <;> simp [zeroUsed, voprfInitUnifiedState, h0]
+  have hinit : zeroUsed (voprfInitUnifiedState F d) = voprfInitUnifiedState F d := rfl
   conv_rhs => rw [← hinit]
   refine ProbOracleComp.runWith_map_fst_of_represent _ _ zeroUsed (fun q s => ?_) P
-    (voprfInitUnifiedState F C d k)
+    (voprfInitUnifiedState F d)
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (netQ | (⟨i, roQ⟩ | roQ)))
   · by_cases hi : i ∈ C
     · simp [voprfUnifiedUnflagged, voprfUnifiedStep, voprfUnifiedNoUsed, hi, zeroUsed]
@@ -218,7 +218,7 @@ theorem voprfUnifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFamily
   · cases netQ with
     | readParams | readBlinded | readResponse =>
       simp [voprfUnifiedUnflagged, voprfUnifiedStep, voprfUnifiedNoUsed, zeroUsed]
-    | registerKey pk =>
+    | publishPK | registerPK _ =>
       simp only [voprfUnifiedUnflagged, voprfUnifiedStep, voprfUnifiedNoUsed, zeroUsed]
       split_ifs <;> simp
     | deliverToServer a =>
@@ -227,11 +227,7 @@ theorem voprfUnifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFamily
       | none => simp [hpk]
       | some pk =>
         split_ifs
-        · simp only [PMF.map_bind]
-          congr 1; funext r
-          cases hc : s.hChal (dleqCommitTranscript F d pk a (F.smul (d, k.val, a)) r) <;>
-            simp [stepVHChalFn, RandomOracle.answer_of_none, RandomOracle.answer_of_some, hc,
-              PMF.map_comp, Function.comp_def]
+        · simp [PMF.map_bind, PMF.map_comp, Function.comp_def]
         · simp [hpk]
     | deliverToClient resp =>
       simp only [voprfUnifiedUnflagged, voprfUnifiedStep, voprfUnifiedNoUsed, zeroUsed]
@@ -398,13 +394,14 @@ private theorem vRealHChalOf_update_other (F : DecodablePrimeOrderGroupFamily) (
 
 /-- Reachability invariant maintained by `vRealGhostHandler` for the real-to-unified coupling. -/
 structure VRealUInv (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d : F.Desc)
-    (k : ZMod (F.order d)) (g : VRealGhost F) : Prop where
+    (k : (ZMod (F.order d))ˣ) (g : VRealGhost F) : Prop where
   /-- The protocol group description equals `d`. -/
   desc_eq : g.st.1.desc = d
-  /-- When server `0` is honest, its stored secret key equals `k.val`. -/
-  key_eq : (0 : Fin 2) ∉ C → g.st.1.key = k.val
-  /-- When server `0` is honest, `pubKey` is committed to `k • g`. -/
-  pubKey_honest : (0 : Fin 2) ∉ C → g.st.1.pubKey = some (F.encode d (k • F.generator d))
+  /-- When server `0` is honest, its stored secret key equals `(k : ZMod (F.order d)).val`. -/
+  key_eq : (0 : Fin 2) ∉ C → g.st.1.key = (k : ZMod (F.order d)).val
+  /-- When server `0` is honest, any published `pubKey` equals `k • g`. -/
+  pubKey_honest : (0 : Fin 2) ∉ C → ∀ pk, g.st.1.pubKey = some pk →
+    pk = F.encode d ((k : ZMod (F.order d)) • F.generator d)
   /-- When server `0` is corrupted, any registered `pubKey` is a valid group element word. -/
   pubKey_corrupt : (0 : Fin 2) ∈ C → ∀ pk, g.st.1.pubKey = some pk → F.isElem (d, pk) = true
   /-- When server `0` is corrupted, `serverResp` remains `none`. -/
@@ -425,7 +422,7 @@ structure VRealUInv (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d
     ∃ y, v = .digest y ∧
       (g.directH2 (x, u) = some y ∨
         ((0 : Fin 2) ∉ C ∧ ∃ t : (ZMod (F.order d))ˣ, vRealH1Of F d g.st.2 x = some t ∧
-          u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
+          u = F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∨
         ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, u) = true ∧
           (vRealH1Of F d g.st.2 x).isSome = true))
   /-- Any pending honest-client session holds a unit blind `r` and consistent `blindedMsg`. -/
@@ -437,13 +434,13 @@ structure VRealUInv (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d
   honest_resp : ((0 : Fin 2) ∉ C ∧ (1 : Fin 2) ∉ C) → ∀ resp, g.st.1.serverResp = some resp →
     ∃ sess r t, g.st.1.clientPending = some sess ∧ sess.blind = .ofUnit r ∧
       vRealH1Of F d g.st.2 sess.input = some t ∧
-      resp.evalElem = F.encode d ((k * ((r * t : (ZMod (F.order d))ˣ) : ZMod (F.order d))) •
-        F.generator d)
+      resp.evalElem = F.encode d (((k : ZMod (F.order d)) *
+        ((r * t : (ZMod (F.order d))ˣ) : ZMod (F.order d))) • F.generator d)
 
 open Classical in
 /-- Projection from a real ghost state and pre-sampled `H₁` table into `VOPRFUnifiedState`. -/
 @[expose] noncomputable def vRealToUnified (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F)
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F)
     (h1' : List Bool → Option (ZMod (F.order d))ˣ) : VOPRFUnifiedState F d where
   committedKey := g.st.1.pubKey
   allowed := g.st.1.allowed
@@ -472,14 +469,14 @@ open Classical in
     | (none, x) =>
       if (0 : Fin 2) ∉ C then
         (h1' x).bind fun t =>
-          (g.st.2 (.hashOut x (F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)))).bind
+          (g.st.2 (.hashOut x (F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)))).bind
             fun | .digest y => some y | _ => none
       else none
 
 /-- Probabilistic coupling kernel mapping `VRealGhost` to `VOPRFUnifiedState` by pre-sampling
 `H₁` on `g.h2Xs`. -/
 @[expose] noncomputable def vRealUKernel (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F) : PMF (VOPRFUnifiedState F d) :=
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F) : PMF (VOPRFUnifiedState F d) :=
   (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).map (vRealToUnified F C d k g)
 
 /-! ### Unfoldings of `voprfRealFnHandler` on multi-step queries -/
@@ -532,8 +529,9 @@ theorem allowVDeliverToClient_parts {F : DecodablePrimeOrderGroupFamily}
     (h : allowVDeliverToClient F C d sr resp = true) :
     (1 : Fin 2) ∉ C ∧ ((0 : Fin 2) ∉ C → sr = some resp) ∧
       F.isElem (d, resp.evalElem) = true := by
-  simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.1, fun h0 => by simpa [h0, beq_iff_eq] using h.1.2, h.2⟩
+  simp only [allowVDeliverToClient, Bool.and_eq_true, decide_eq_true_eq, and_assoc] at h
+  rcases h with ⟨h1, hauth, helem, -⟩
+  exact ⟨h1, fun h0 => by simpa [h0, beq_iff_eq] using hauth, helem⟩
 
 /-- Unfolding of `voprfRealFnHandler` on an accepted `deliverToServer` network query. -/
 theorem voprfRealFnHandler_net_deliverServer (F : DecodablePrimeOrderGroupFamily)
@@ -629,7 +627,7 @@ theorem stepVROFn_hashChal_mem (F : DecodablePrimeOrderGroupFamily) (outBits : �
     exact ⟨cz, rfl, vRealHChalOf_chal F d _ tr cz (by simp)⟩
 
 private theorem vRealToUnified_update_h1 (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F) (hinv : VRealUInv F C d k g)
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     {h1' : List Bool → Option (ZMod (F.order d))ˣ}
     (hm : h1' ∈ (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).support)
     {x : List Bool} (hx : h1' x = none) (t : (ZMod (F.order d))ˣ)
@@ -675,7 +673,7 @@ private theorem vRealToUnified_update_h1 (F : DecodablePrimeOrderGroupFamily) (C
     · cases tag <;> simp [vRealToUnified, Function.update, hxx]
 
 private theorem stepH1Fn_vRealToUnified (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F)
     (hinv : VRealUInv F C d k g) {h1' : List Bool → Option (ZMod (F.order d))ˣ}
     (hm : h1' ∈ (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).support)
     (x : List Bool) {β : Type}
@@ -697,11 +695,11 @@ private theorem stepH1Fn_vRealToUnified (F : DecodablePrimeOrderGroupFamily)
 
 open Classical in
 private theorem vRealToUnified_table_update_hashOut_ne (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F)
     (h1' : List Bool → Option (ZMod (F.order d))ˣ) (x u : List Bool) (y : ℕ)
     (tag' : Option (List Bool)) (x' : List Bool)
     (hnone : (0 : Fin 2) ∉ C → tag' = none → ∀ t', h1' x' = some t' →
-      (VOPRFROQuery.hashOut x' (F.encode d ((k * (t' : ZMod (F.order d))) • F.generator d)) :
+      (VOPRFROQuery.hashOut x' (F.encode d (((k : ZMod (F.order d)) * t') • F.generator d)) :
         VOPRFROQuery F) ≠ .hashOut x u)
     (hsome : ∀ w, (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, w) = true →
       tag' = some w → ∀ t', h1' x' = some t' →
@@ -727,10 +725,10 @@ private theorem vRealToUnified_table_update_hashOut_ne (F : DecodablePrimeOrderG
     · simp [vRealToUnified, hc]
 
 private theorem vRealToUnified_update_ro_hashOut (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F)
     (h1' : List Bool → Option (ZMod (F.order d))ˣ) (x u : List Bool) (y : ℕ)
     (h1x : ∀ t, h1' x = some t →
-      ((0 : Fin 2) ∉ C → u ≠ F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∧
+      ((0 : Fin 2) ∉ C → u ≠ F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∧
       ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C → F.isElem (d, u) = false)) :
     vRealToUnified F C d k { g with st := (g.st.1, open Classical in
         Function.update g.st.2 (.hashOut x u) (some (.digest y))) } h1' =
@@ -749,11 +747,11 @@ private theorem vRealToUnified_update_ro_hashOut (F : DecodablePrimeOrderGroupFa
         simp [h1] at h2)
 
 private theorem vRealToUnified_update_ro_table (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (g : VRealGhost F)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (g : VRealGhost F)
     (h1' : List Bool → Option (ZMod (F.order d))ˣ) (x u : List Bool) (t : (ZMod (F.order d))ˣ)
     (ht : h1' x = some t) (y : ℕ) (tag : Option (List Bool))
     (htag : ((0 : Fin 2) ∉ C ∧ tag = none ∧
-        u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
+        u = F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∨
       ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, u) = true ∧
         tag = some (unblindWord F d (.ofUnit t) u)))
     (dec : DecidableEq (Option (List Bool) × List Bool)) :
@@ -793,7 +791,7 @@ private theorem vRealToUnified_update_ro_table (F : DecodablePrimeOrderGroupFami
 
 /-- Invariant preservation of `VRealUInv` across `stepVROFn (.hashGroup d' x)`. -/
 theorem vRealU_keep_ro_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : ZMod (F.order d)) (x : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : (ZMod (F.order d))ˣ) (x : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     {v : VOPRFROValue} {ro' : VOPRFROQuery F → Option VOPRFROValue}
     (hm : (v, ro') ∈ (stepVROFn F outBits κ (.hashGroup d' x) g.st.2).support) :
@@ -854,7 +852,7 @@ theorem vRealU_keep_ro_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits :
 
 /-- Invariant preservation of `VRealUInv` across `stepVROFn (.hashChal d' tr)`. -/
 theorem vRealU_keep_ro_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : ZMod (F.order d)) (tr : DLEQTranscript)
+    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : (ZMod (F.order d))ˣ) (tr : DLEQTranscript)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     {v : VOPRFROValue} {ro' : VOPRFROQuery F → Option VOPRFROValue}
     (hm : (v, ro') ∈ (stepVROFn F outBits κ (.hashChal d' tr) g.st.2).support) :
@@ -904,7 +902,7 @@ theorem vRealU_keep_ro_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : 
 
 open Classical in
 private theorem vRealU_keep_ro_hashOut_direct (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x u : List Bool)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x u : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) (y : ℕ) :
     VRealUInv F C d k (vRealGhostUpdate F C d (.hashOut x u) (.digest y)
       (g.st.1, Function.update g.st.2 (.hashOut x u) (some (.digest y))) g) := by
@@ -961,11 +959,11 @@ private theorem vRealU_keep_ro_hashOut_direct (F : DecodablePrimeOrderGroupFamil
 
 open Classical in
 private theorem vRealU_keep_ro_hashOut_none_internal (F : DecodablePrimeOrderGroupFamily)
-    (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x u : List Bool)
+    (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x u : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     (hro : g.st.2 (.hashOut x u) = none) (y : ℕ)
     (hInt : ((0 : Fin 2) ∉ C ∧ ∃ t : (ZMod (F.order d))ˣ, vRealH1Of F d g.st.2 x = some t ∧
-        u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
+        u = F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∨
       ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, u) = true ∧
         (vRealH1Of F d g.st.2 x).isSome = true)) :
     VRealUInv F C d k { g with st := (g.st.1,
@@ -1009,13 +1007,13 @@ private theorem vRealU_keep_ro_hashOut_none_internal (F : DecodablePrimeOrderGro
 
 /-- Invariant preservation of `VRealUInv` across `stepVROFn (.hashOut x u)`. -/
 theorem vRealU_keep_ro_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x u : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x u : List Bool)
     (isDirect : Bool) (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     {v : VOPRFROValue} {ro' : VOPRFROQuery F → Option VOPRFROValue}
     (hm : (v, ro') ∈ (stepVROFn F outBits κ (.hashOut x u) g.st.2).support)
     (hInt : isDirect = false →
       ((0 : Fin 2) ∉ C ∧ ∃ t : (ZMod (F.order d))ˣ, vRealH1Of F d g.st.2 x = some t ∧
-        u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
+        u = F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∨
       ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, u) = true ∧
         (vRealH1Of F d g.st.2 x).isSome = true)) :
     VRealUInv F C d k
@@ -1051,7 +1049,7 @@ theorem vRealU_keep_ro_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : �
 
 /-- Step commutation for internal `H_chal` queries against `vRealUKernel`. -/
 theorem vRealU_step_internal_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (tr : DLEQTranscript)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (tr : DLEQTranscript)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind (fun e =>
         (stepVHChalFn F d tr e.hChal).map fun (cz, hc') => (cz, { e with hChal := hc' })) =
@@ -1108,7 +1106,7 @@ theorem vRealU_step_internal_hashChal (F : DecodablePrimeOrderGroupFamily) (outB
     · funext ⟨tag, _⟩; cases tag <;> simp
 
 private theorem vRealU_step_ro_other (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (q₀ : VOPRFROQuery F)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (q₀ : VOPRFROQuery F)
     (g : VRealGhost F)
     (hstep : ∀ h1', voprfUnifiedNoUsedRO F outBits κ C d k q₀ (vRealToUnified F C d k g h1') =
       (stepVROOtherFn F outBits κ q₀ (vRealToUnified F C d k g h1').roOther).map
@@ -1158,7 +1156,7 @@ private theorem vRealU_step_ro_other (F : DecodablePrimeOrderGroupFamily) (outBi
 
 /-- Step commutation for direct `hashChal` random-oracle queries. -/
 theorem vRealU_step_ro_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : ZMod (F.order d)) (tr : DLEQTranscript)
+    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : (ZMod (F.order d))ˣ) (tr : DLEQTranscript)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind
         (fun e => voprfUnifiedNoUsedRO F outBits κ C d k (.hashChal d' tr) e) =
@@ -1192,7 +1190,7 @@ theorem vRealU_step_ro_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : 
       (fun _ _ => by funext ⟨tag, _⟩; cases tag <;> simp [vRealToUnified])
 
 private theorem vRealU_step_ro_hashGroup_eq (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind
         (fun e => voprfUnifiedNoUsedRO F outBits κ C d k (.hashGroup d x) e) =
@@ -1261,7 +1259,7 @@ private theorem vRealU_step_ro_hashGroup_eq (F : DecodablePrimeOrderGroupFamily)
 
 /-- Step commutation for direct `hashGroup` random-oracle queries. -/
 theorem vRealU_step_ro_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : ZMod (F.order d)) (x : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d d' : F.Desc) (k : (ZMod (F.order d))ˣ) (x : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind
         (fun e => voprfUnifiedNoUsedRO F outBits κ C d k (.hashGroup d' x) e) =
@@ -1289,7 +1287,7 @@ theorem vRealU_step_ro_hashGroup (F : DecodablePrimeOrderGroupFamily) (outBits :
 
 open Classical in
 private theorem vRealU_step_ro_hashOut_none_body (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (x u : List Bool) (g : VRealGhost F) (hro : g.st.2 (.hashOut x u) = none)
     (hneed : vNeedsH1 F C d u) (h1'' : List Bool → Option (ZMod (F.order d))ˣ)
     (t : (ZMod (F.order d))ˣ) (ht : h1'' x = some t) :
@@ -1298,7 +1296,7 @@ private theorem vRealU_step_ro_hashOut_none_body (F : DecodablePrimeOrderGroupFa
           (vRealToUnified F C d k g h1'').table).map fun (y, tab') =>
             (VOPRFROValue.digest y, { vRealToUnified F C d k g h1'' with
               table := tab', h2 := Function.update g.directH2 (x, u) (some y) })
-      else if u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d) then
+      else if u == F.encode d (((k : ZMod (F.order d)) * t) • F.generator d) then
         (stepTableFn outBits κ (none, x) (vRealToUnified F C d k g h1'').table).map
           fun (y, tab') => (VOPRFROValue.digest y, { vRealToUnified F C d k g h1'' with
             table := tab', h2 := Function.update g.directH2 (x, u) (some y) })
@@ -1323,7 +1321,7 @@ private theorem vRealU_step_ro_hashOut_none_body (F : DecodablePrimeOrderGroupFa
       h1'' x u t ht y (some (unblindWord F d (.ofUnit t) u)) (Or.inr ⟨h01.1, h01.2, hu, rfl⟩)
       inferInstance
   · have h0 : (0 : Fin 2) ∉ C := hneed.resolve_right fun h => h01 ⟨h.1, h.2.1⟩
-    by_cases hu : (u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) = true
+    by_cases hu : (u == F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) = true
     · have hu' := beq_iff_eq.mp hu
       have htn : (vRealToUnified F C d k g h1'').table (none, x) = none := by
         simp [vRealToUnified, h0, ht, ← hu', hro]
@@ -1343,7 +1341,7 @@ private theorem vRealU_step_ro_hashOut_none_body (F : DecodablePrimeOrderGroupFa
 
 open Classical in
 private theorem vRealU_step_ro_hashOut_none_need (F : DecodablePrimeOrderGroupFamily)
-    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (x u : List Bool) (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     (hd2 : g.directH2 (x, u) = none) (hro : g.st.2 (.hashOut x u) = none)
     (hneed : vNeedsH1 F C d u) :
@@ -1368,7 +1366,7 @@ private theorem vRealU_step_ro_hashOut_none_need (F : DecodablePrimeOrderGroupFa
     · have h01 : ¬ ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C) := fun h => h0 h.1
       simp only [voprfUnifiedNoUsedRO, hh2, h0, false_and, not_false_eq_true, ↓reduceIte]
       refine (stepH1Fn_vRealToUnified F C d k g hinv h1'_mem x fun t s =>
-        if u == F.encode d ((k * (t : ZMod (F.order d))) • F.generator d) then
+        if u == F.encode d (((k : ZMod (F.order d)) * t) • F.generator d) then
           (stepTableFn outBits κ (none, x) s.table).map fun (y, tab') =>
             (VOPRFROValue.digest y,
               { s with table := tab', h2 := Function.update g.directH2 (x, u) (some y) })
@@ -1396,7 +1394,7 @@ private theorem vRealU_step_ro_hashOut_none_need (F : DecodablePrimeOrderGroupFa
 
 open Classical in
 private theorem vRealU_step_ro_hashOut_none (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x u : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x u : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) (hd2 : g.directH2 (x, u) = none)
     (hro : g.st.2 (.hashOut x u) = none) :
     (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).bind
@@ -1444,7 +1442,7 @@ private theorem vRealU_step_ro_hashOut_none (F : DecodablePrimeOrderGroupFamily)
 
 /-- Step commutation for direct `hashOut` random-oracle queries. -/
 theorem vRealU_step_ro_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) (x u : List Bool)
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (x u : List Bool)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind
         (fun e => voprfUnifiedNoUsedRO F outBits κ C d k (.hashOut x u) e) =
@@ -1504,12 +1502,12 @@ theorem vRealU_step_ro_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : �
 
 /-- Step commutation for internal `H₂` queries against `stepTableFn` and `vRealUKernel`. -/
 theorem vRealU_step_internal_hashOut (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d))
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g)
     (x u : List Bool) (t : (ZMod (F.order d))ˣ) (ht0 : vRealH1Of F d g.st.2 x = some t)
     (tag : Option (List Bool))
     (htag : ((0 : Fin 2) ∉ C ∧ tag = none ∧
-        u = F.encode d ((k * (t : ZMod (F.order d))) • F.generator d)) ∨
+        u = F.encode d (((k : ZMod (F.order d)) * t) • F.generator d)) ∨
       ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ F.isElem (d, u) = true ∧
         tag = some (unblindWord F d (.ofUnit t) u))) :
     (vRealUKernel F C d k g).bind (fun e => (stepTableFn outBits κ (tag, x) e.table).map

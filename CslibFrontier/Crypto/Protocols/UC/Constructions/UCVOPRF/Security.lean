@@ -44,10 +44,13 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
      advantage is at most `(qChal : ℝ≥0) / (M κ : ℝ≥0)` whenever every group on
      `(gen κ).eval.support` has order at least `M κ > 0`, with **zero computational hardness
      assumptions** (information-theoretic in the programmable ROM).
-3. **Honest-server DLEQ zero-knowledge programming collision bound (`0 ∉ C`):**
-   `prob_zkCollision_le` bounds the single-proof collision probability of programming `H_chal` on
+3. **Standalone algebraic DLEQ commitment-collision bound:**
+   `prob_zkCollision_le` bounds the single-proof collision probability of
    `dleqCommitTranscript F d pk a b r` against any finite set `S : Finset DLEQTranscript` of
-   already-queried transcripts by `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`.
+   already-queried transcripts by `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`. (With write-once
+   `registerKey` in `fvoprf`, the honest-server simulator `voprfSim` samples its own secret key and
+   runs the real Chaum–Pedersen prover without programming `H_chal`, so `advantage_voprf_le_bad`
+   incurs zero ZK-programming collision loss.)
 
 ## Model and scope
 
@@ -57,9 +60,9 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   The corrupted-server verifiability + obliviousness bound (`0 ∈ C`) is genuinely
   information-theoretic in this programmable-RO model (bounded solely by `qChal / M κ`). For honest
   server (`C ∈ {∅, {1}}`), `advantage_voprf_le_bad` isolates the remaining honest-server bad event
-  (DLEQ ZK programming collision + DH `H₂` / one-more DH collisions); computational PPT DH
-  reductions for honest-server `2HashDH` remain tracked in `#17987` (Milestones 2 and 5) and
-  `#5293`.
+  (DH `H₂` / one-more DH queries; DLEQ proofs are simulated faithfully under the simulator's
+  registered honest key without `H_chal` programming); computational PPT DH reductions for
+  honest-server `2HashDH` remain tracked in `#17987` (Milestones 2 and 5) and `#5293`.
 
 ## Main definitions
 
@@ -123,11 +126,11 @@ UC test `test`. -/
       (VOPRFRealNetQ F) (VOPRFRealNetR F) AdvQ AdvR)
     (test : UCTest 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) AdvQ AdvR) (κ : ℕ) : Game :=
   (gen κ).eval.bind fun d =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
+    (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun k =>
       (ProbOracleComp.runWith
           (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ test.corrupted d k false))
           (absorbAdversary test.corrupted A test.env κ test.aux)
-          (voprfInitUnifiedState F test.corrupted d k, false)).map
+          (voprfInitUnifiedState F d, false)).map
         fun (_, (_, bad)) => bad
 
 /-- Concrete `FlagBad` game for the dummy adversary, running `test.env κ test.aux` directly. -/
@@ -153,12 +156,12 @@ theorem voprf_indistinguishableWithin_of_bad_succWithin (F : DecodablePrimeOrder
         Within κ r test) ε) :
     Game.IndistinguishableWithin
       (ucGame (voprfReal F gen outBits) A)
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+      (ucGame (fvoprf gen outBits).toProtocol
         (compSim (voprfSim F outBits) A))
       Within ε := by
   intro κ r test hw
   by_cases h01 : (0 : Fin 2) ∈ test.corrupted ∧ (1 : Fin 2) ∈ test.corrupted
-  · change advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+  · change advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol
         A (compSim (voprfSim F outBits) A) test.corrupted test.env κ test.aux ≤ ε κ r
     rw [advantage, Game.advantage,
       eval_exec_voprf_of_bothCorrupt F gen outBits A h01.1 h01.2, nnDist_self]
@@ -180,12 +183,12 @@ theorem voprf_dummy_indistinguishableWithin_of_badDummy (F : DecodablePrimeOrder
         Within κ r test) ε) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol (voprfSim F outBits))
+      (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))
       Within ε := by
   intro κ r test hw
   have hcomp := voprf_indistinguishableWithin_of_bad_succWithin F gen outBits
     (dummyAdversary 2 _ _) hbad κ r test hw
-  change advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+  change advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol
       (dummyAdversary 2 _ _) (compSim (voprfSim F outBits) (dummyAdversary 2 _ _))
       test.corrupted test.env κ test.aux ≤ ε κ r at hcomp
   rwa [advantage_compSim_dummy] at hcomp
@@ -200,13 +203,13 @@ theorem voprf_bothCorrupt_indistinguishableWithin (F : DecodablePrimeOrderGroupF
       UCTest 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) AdvQ AdvR → Prop) :
     Game.IndistinguishableWithin
       (ucGame (voprfReal F gen outBits) A)
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+      (ucGame (fvoprf gen outBits).toProtocol
         (compSim (voprfSim F outBits) A))
       (fun κ r test => (0 : Fin 2) ∈ test.corrupted ∧ (1 : Fin 2) ∈ test.corrupted ∧
         Within κ r test)
       (fun _ _ => 0) :=
   fun κ _ test hw => by
-    change advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol A
+    change advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol A
       (compSim (voprfSim F outBits) A) test.corrupted test.env κ test.aux ≤ 0
     rw [advantage, Game.advantage,
       eval_exec_voprf_of_bothCorrupt F gen outBits A hw.1 hw.2.1, nnDist_self]
@@ -220,14 +223,14 @@ theorem voprf_bothCorrupt_dummy_indistinguishableWithin (F : DecodablePrimeOrder
         (RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)) → Prop) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol (voprfSim F outBits))
+      (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))
       (fun κ r test => (0 : Fin 2) ∈ test.corrupted ∧ (1 : Fin 2) ∈ test.corrupted ∧
         Within κ r test)
       (fun _ _ => 0) :=
   fun κ r test hw => by
     have hcomp := voprf_bothCorrupt_indistinguishableWithin F gen outBits
       (dummyAdversary 2 _ _) Within κ r test hw
-    change advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+    change advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol
         (dummyAdversary 2 _ _) (compSim (voprfSim F outBits) (dummyAdversary 2 _ _))
         test.corrupted test.env κ test.aux ≤ 0 at hcomp
     rwa [advantage_compSim_dummy] at hcomp
@@ -256,7 +259,7 @@ theorem voprf_compSim_indistinguishableWithin_of_badDummy (F : DecodablePrimeOrd
     (∀ κ C, ((compSim (voprfSim F outBits) A) κ C).IsBounded (ucCompSimBound 5 (qA κ))) ∧
       Game.IndistinguishableWithin
         (ucGame (voprfReal F gen outBits) A)
-        (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol
+        (ucGame (fvoprf gen outBits).toProtocol
           (compSim (voprfSim F outBits) A))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => (hA κ C).comp (by
@@ -302,7 +305,7 @@ theorem compose_voprf_dummy_indistinguishableWithin_of_badDummy
           (voprfSim F outBits)) κ C).IsBounded 6) ∧
       Game.IndistinguishableWithin
         (ucDummyGame (UC.compose ρ (voprfReal F gen outBits)))
-        (ucGame (UC.compose ρ (fvoprf gen (voprfKeyGen F) outBits).toProtocol)
+        (ucGame (UC.compose ρ (fvoprf gen outBits).toProtocol)
           (hybridSim (voprfSim F outBits)))
         Within (fun κ r => ε κ (mapRes κ r)) := by
   refine ⟨fun κ C => hybridSim_isBounded_at
@@ -414,11 +417,10 @@ private def CorruptServerSafe (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   (∀ pk, s.committedKey = some pk → F.isElem (d, pk) = true) ∧
   (∀ tr cz, s.hChal tr = some cz → ¬ IsForgingChal F d tr cz)
 
-private theorem corruptServerSafe_init (F : DecodablePrimeOrderGroupFamily)
-    {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc) (k : ZMod (F.order d)) :
-    CorruptServerSafe F d (voprfInitUnifiedState F C d k) :=
-  ⟨fun _ h => by simp [voprfInitUnifiedState, h0] at h,
-   fun _ _ h => by simp [voprfInitUnifiedState, h0] at h⟩
+private theorem corruptServerSafe_init (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+    CorruptServerSafe F d (voprfInitUnifiedState F d) :=
+  ⟨fun _ h => by simp [voprfInitUnifiedState] at h,
+   fun _ _ h => by simp [voprfInitUnifiedState] at h⟩
 
 private theorem runWith_withBadFlag_false_eq_zero {ι : Type} {spec : ι → Type} {σ α : Type}
     (h : (q : ι) → σ → PMF (spec q × σ × Bool))
@@ -448,7 +450,7 @@ private theorem runWith_withBadFlag_false_eq_zero {ι : Type} {spec : ι → Typ
 
 private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
-    (d : F.Desc) (k : ZMod (F.order d)) {α : Type} (P : ProbOracleComp (VOPRFExecSpec F) α)
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) {α : Type} (P : ProbOracleComp (VOPRFExecSpec F) α)
     (s : VOPRFUnifiedState F d) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
         P (s, false)).map fun (_, (_, bad)) => bad) true = 0 := by
@@ -485,10 +487,12 @@ private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily
     | readParams | readBlinded | readResponse =>
       supp_cases hm [voprfUnifiedStep]
       rfl
-    | registerKey pk =>
-      by_cases hc : (0 : Fin 2) ∈ C ∧ st.committedKey.isNone ∧ F.isElem (d, pk) = true <;>
-        · supp_cases hm [voprfUnifiedStep, hc]
-          rfl
+    | publishPK =>
+      supp_cases hm [voprfUnifiedStep, h0]
+      rfl
+    | registerPK pk =>
+      supp_cases hm [voprfUnifiedStep]
+      all_goals rfl
     | deliverToServer a =>
       cases hpk : st.committedKey <;>
         · supp_cases hm [voprfUnifiedStep, hpk, allowVDeliverToServer, h0]
@@ -510,7 +514,7 @@ private theorem voprfBad_bothCorrupt_eq_zero (F : DecodablePrimeOrderGroupFamily
     exact hb ▸ hro roQ v st₁ b₁ hrm
 
 private theorem voprfBad_step_safe_le (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : ZMod (F.order d)) {α : Type}
+    (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) {α : Type}
     (q₀ : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (cont : VOPRFExecSpec F q₀ → ProbOracleComp (VOPRFExecSpec F) α)
     {m : ℕ} (s : VOPRFUnifiedState F d)
@@ -586,7 +590,7 @@ private theorem stepVHChalFlagged_corruptServer_le (F : DecodablePrimeOrderGroup
 
 private theorem voprfBad_corruptServer_step_ro_le (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
-    (d : F.Desc) (k : ZMod (F.order d)) (roQ : VOPRFROQuery F) {α : Type}
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) (roQ : VOPRFROQuery F) {α : Type}
     {q₀ : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)}
     {s : VOPRFUnifiedState F d}
     (wrap : VOPRFROValue → VOPRFExecSpec F q₀)
@@ -636,7 +640,7 @@ private theorem voprfBad_corruptServer_step_ro_le (F : DecodablePrimeOrderGroupF
 
 private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C)
-    (d : F.Desc) (k : ZMod (F.order d)) (resp : VOPRFServerResp) {α : Type}
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) (resp : VOPRFServerResp) {α : Type}
     (cont : VOPRFExecSpec F (.inr (.inr (.inl (.deliverToClient resp)))) →
       ProbOracleComp (VOPRFExecSpec F) α)
     {m : ℕ} (s : VOPRFUnifiedState F d) (hs : CorruptServerSafe F d s)
@@ -662,7 +666,9 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
       by_cases hallow : allowVDeliverToClient F C d s.resp resp = true
       · have hpkElem : F.isElem (d, pk) = true := hs.1 pk hpk
         have hbElem : F.isElem (d, resp.evalElem) = true := by
-          simp only [allowVDeliverToClient, Bool.and_eq_true] at hallow; exact hallow.2
+          simp only [allowVDeliverToClient, Bool.and_eq_true, and_assoc] at hallow
+          rcases hallow with ⟨-, -, hfb, -⟩
+          exact hfb
         rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
           voprfUnifiedStep]
         simp only [hpk, hp, hallow, h0, Bool.false_eq_true, ↓reduceIte, PMF.map_bind,
@@ -684,7 +690,7 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
         exact ⟨rfl, hs⟩
 
 private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc) (k : ZMod (F.order d))
+    (κ : ℕ) {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     {α : Type} {P : ProbOracleComp (VOPRFExecSpec F) α} {qChal : ℕ}
     (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F)) P qChal)
     (s : VOPRFUnifiedState F d) (hs : CorruptServerSafe F d s) :
@@ -739,11 +745,17 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
             supp_cases hm [voprfUnifiedStep]
             exact ⟨rfl, hs⟩
-          | registerKey pk =>
+          | publishPK =>
             refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
-            by_cases hc : (0 : Fin 2) ∈ C ∧ s.committedKey.isNone ∧ F.isElem (d, pk) = true
-            · supp_cases hm [voprfUnifiedStep, hc]
-              exact ⟨rfl, fun pk' hpk' => Option.some.inj hpk' ▸ hc.2.2, hs.2⟩
+            supp_cases hm [voprfUnifiedStep, h0]
+            exact ⟨rfl, hs⟩
+          | registerPK pk =>
+            refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hm => ?_) ih
+            by_cases hc : (0 : Fin 2) ∈ C ∧ s.committedKey.isNone ∧ F.isElem (d, pk) = true ∧
+                pk ≠ F.encode d 0
+            · obtain ⟨h0', hnone, helem, hne⟩ := hc
+              supp_cases hm [voprfUnifiedStep, h0', hnone, helem, hne, ne_eq, not_false_eq_true]
+              exact ⟨rfl, fun pk' hpk' => Option.some.inj hpk' ▸ helem, hs.2⟩
             · supp_cases hm [voprfUnifiedStep, hc]
               exact ⟨rfl, hs⟩
           | deliverToServer a =>
@@ -781,7 +793,7 @@ private theorem voprfBadGame_corruptServer_le (F : DecodablePrimeOrderGroupFamil
     refine Probability.PMF.bind_apply_le_on_support (gen κ).eval fun d hd => ?_
     refine Probability.PMF.bind_apply_le_on_support _ fun k _ => ?_
     refine (voprfBad_corruptServer_le F outBits κ h0 d k hcost _
-      (corruptServerSafe_init F h0 d k)).trans ?_
+      (corruptServerSafe_init F d)).trans ?_
     exact mul_le_mul_of_nonneg_left (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))) zero_le
   simpa [Game.succProbability] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hbound
 
@@ -819,7 +831,7 @@ theorem advantage_voprf_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d)
     (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
       (absorbAdversary C A Z κ z) qChal) :
-    advantage (voprfReal F gen outBits) (fvoprf gen (voprfKeyGen F) outBits).toProtocol A
+    advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol A
       (compSim (voprfSim F outBits) A) C Z κ z ≤ (qChal : ℝ≥0) / (M : ℝ≥0) :=
   (advantage_voprf_le_bad F gen outBits A C Z κ z).trans
     (voprfBadGame_corruptServer_le F gen outBits A ⟨C, Z, z⟩ κ h0 hM hgen hcost)
@@ -834,7 +846,7 @@ theorem voprf_corruptServer_indistinguishableWithin (F : DecodablePrimeOrderGrou
     {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
     Game.IndistinguishableWithin
       (ucGame (voprfReal F gen outBits) A)
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol (compSim (voprfSim F outBits) A))
+      (ucGame (fvoprf gen outBits).toProtocol (compSim (voprfSim F outBits) A))
       (fun κ qChal test => (0 : Fin 2) ∈ test.corrupted ∧
         OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
           (absorbAdversary test.corrupted A test.env κ test.aux) qChal)
@@ -848,7 +860,7 @@ theorem voprf_corruptServer_dummy_indistinguishableWithin (F : DecodablePrimeOrd
     {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol (voprfSim F outBits))
+      (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))
       (fun κ qChal test => (0 : Fin 2) ∈ test.corrupted ∧
         OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
           (test.env κ test.aux) qChal)
@@ -867,7 +879,7 @@ theorem voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin
     {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
-      (ucGame (fvoprf gen (voprfKeyGen F) outBits).toProtocol (voprfSim F outBits))
+      (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))
       (fun κ qZ test => (0 : Fin 2) ∈ test.corrupted ∧ ucWithinCalls κ qZ test)
       (fun κ qZ => (qZ : ℝ≥0) / (M κ : ℝ≥0)) := by
   refine (voprf_corruptServer_dummy_indistinguishableWithin F gen outBits hM hgen).of_within

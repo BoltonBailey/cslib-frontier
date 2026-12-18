@@ -32,10 +32,14 @@ of a published box. Key departures from textbook push-based UC boxes:
   identities beyond `0 : Fin 2` and `1 : Fin 2`, and at most one pending honest-client request at
   a time.
 * *Static corruption only.* Corruption bits (`0 ∈ C`, `1 ∈ C`) are captured at `init κ C`.
-* *Write-once public-key commitment (`committedKey`).* When server `0` is honest (`0 ∉ C`), `init`
-  draws both public parameters `p ← gen κ` and a committed public key `pk ← keyGen p`. When server
-  `0` is corrupted (`0 ∈ C`), `committedKey` starts as `none` and may be set **at most once** via
-  backdoor `registerKey pk`; subsequent `registerKey` calls are no-ops. Every honest-client
+* *Simulator-supplied write-once public-key commitment (`committedKey`).* For all corruption sets
+  `C`, `committedKey` starts at `none` and may be set **at most once** via backdoor
+  `registerKey pk`; subsequent `registerKey` calls are no-ops. Letting the backdoor register the
+  public key once rather than sampling an opaque public key inside `init` enables a PPT
+  honest-server simulator (`0 ∉ C`) to sample its own secret exponent `sk` and publish
+  `pk = sk • g` without inverting discrete logarithms (`Classical.choose`), while honest PRF
+  outputs remain isolated in the `(none, _)` table namespace (`fvoprf_honestTable_invariant`) so
+  the registered public-key bitstring cannot influence honest evaluations. Every honest-client
   delivery (`deliver`, which takes no key/tag argument) requires `committedKey = some pk` and
   evaluates under that single committed key, preventing a corrupted server from equivocating across
   clients or evaluations (`fvoprf_key_commitment_invariant`).
@@ -51,11 +55,9 @@ of a published box. Key departures from textbook push-based UC boxes:
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│  Ideal Functionality F_voprf  (Server P₀, Client P₁; gen, keyGen, outBits)   │
+│  Ideal Functionality F_voprf  (Server P₀, Client P₁; setup gen, outBits)     │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│  Init(κ, C):   p ← gen κ; allowed := 0; used := 0; T := ∅                    │
-│                if 0 ∉ C: pk ← keyGen p; committedKey := some pk              │
-│                else:     committedKey := none                                │
+│  Init(κ, C):   p ← gen κ; committedKey := none; allowed := 0; used := 0; T∅  │
 │                                                                              │
 │  Server P₀:                                                                  │
 │    params         ──▶  committedKey.map (params p)                           │
@@ -71,8 +73,8 @@ of a published box. Key departures from textbook push-based UC boxes:
 │                                                                              │
 │  Backdoor (Adversary / Simulator):                                           │
 │    status            ──▶  (param := p, committedKey, allowed, pending?)      │
-│    registerKey pk    ──▶  if 0 ∈ C ∧ committedKey = none:                    │
-│                             committedKey := some pk                          │
+│    registerKey pk    ──▶  if committedKey = none:                            │
+│                             committedKey := some pk  (write-once, all C)     │
 │    deliver           ──▶  if pending = some x ∧ committedKey = some pk:      │
 │                             if 0 ∈ C:                                        │
 │                               y ← T(some pk, x); ready := some ⟨x, y⟩        │
@@ -107,8 +109,8 @@ are tracked in `#17987` (Milestones 2 and 5) and `#5293`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFState.TicketInv`: `s.used ≤ s.allowed`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFState.HonestTableInv`: when `s.serverCorrupt = false`,
   every table entry lies in the honest namespace `(none, _)`.
-* `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFState.KeyCommitmentInv`: honest server commits a key from
-  initialization, and every delivered honest-client output agrees with the unique committed key's
+* `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFState.KeyCommitmentInv`: every delivered honest-client
+  output has a committed key `committedKey = some pk` and agrees with that unique committed key's
   PRF table.
 
 ## Main results
@@ -176,7 +178,7 @@ inductive VOPRFOutput (Param Key : Type) : Type
 structure VOPRFStatus (Param Key : Type) : Type where
   /-- Public parameters sampled at initialization. -/
   param : Param
-  /-- Committed server public key (`some pk` from init when `0 ∉ C`; write-once when `0 ∈ C`). -/
+  /-- Committed server public key (starts as `none`; write-once via `registerKey` for all `C`). -/
   committedKey : Option Key
   /-- Total number of oblivious evaluations authorized by the server. -/
   allowed : ℕ
@@ -189,8 +191,8 @@ evaluates under the single write-once `committedKey`. -/
 inductive VOPRFBackQ (Key : Type) : Type
   /-- Read `VOPRFStatus`. -/
   | status
-  /-- Corrupted server registers its single committed public key `pk` (write-once; no-op when
-  `0 ∉ C` or a key is already committed). -/
+  /-- Register the server's single committed public key `pk` (write-once for all `C`; no-op once a
+  key is already committed). -/
   | registerKey (pk : Key)
   /-- Deliver a pending honest-client request under the committed key (requires
   `committedKey = some pk`; also requires `used < allowed` when `0 ∉ C`). -/
@@ -257,15 +259,13 @@ structure VOPRFState (Param Key : Type) : Type where
 @[expose] def VOPRFState.HonestTableInv {Param Key : Type} (s : VOPRFState Param Key) : Prop :=
   s.serverCorrupt = false → ∀ tag x y, ((tag, x), y) ∈ s.table → tag = none
 
-/-- Key-commitment invariant of `fvoprf`:
-1. When `s.serverCorrupt = false`, a public key is committed (`s.committedKey.isSome = true`).
-2. Whenever an honest-client evaluation `d` is ready (`s.ready = some d`), a unique public key `pk`
-   is committed (`s.committedKey = some pk`) and `s.table.lookup` at `(keyTag, d.input)` equals
-   `some d.value` (with `keyTag = some pk` if `s.serverCorrupt`, else `none`), witnessing exact
-   agreement with `offlineEval pk d.input` / `serverEval d.input`. -/
+/-- Key-commitment invariant of `fvoprf`: whenever an honest-client evaluation `d` is ready
+(`s.ready = some d`), a unique public key `pk` is committed (`s.committedKey = some pk`) and
+`s.table.lookup` at `(keyTag, d.input)` equals `some d.value` (with `keyTag = some pk` if
+`s.serverCorrupt`, else `none`), witnessing exact agreement with `offlineEval pk d.input` /
+`serverEval d.input`. -/
 @[expose] def VOPRFState.KeyCommitmentInv {Param Key : Type} [DecidableEq Key]
     (s : VOPRFState Param Key) : Prop :=
-  (s.serverCorrupt = false → s.committedKey.isSome = true) ∧
   ∀ d : DeliveredEval, s.ready = some d →
     ∃ pk : Key, s.committedKey = some pk ∧
       s.table.lookup (if s.serverCorrupt then some pk else none, d.input) = some d.value
@@ -307,7 +307,7 @@ structure VOPRFState (Param Key : Type) : Type where
     | .poll => pure (s.ready.map fun d => .value d.value, s)
     | .serverEval _ | .allow => pure (none, s)
 
-/-- Backdoor transition of `fvoprf`. `registerKey` commits at most one key when `0 ∈ C`, and
+/-- Backdoor transition of `fvoprf`. `registerKey` commits at most one key for all `C`, and
 `deliver` evaluates only under that committed key. -/
 @[expose] def fvoprfOnBackdoor {Param Key : Type} [DecidableEq Key] (outBits : ℕ → ℕ)
     (q : VOPRFBackQ Key) (s : VOPRFState Param Key) :
@@ -315,7 +315,7 @@ structure VOPRFState (Param Key : Type) : Type where
   match q with
   | .status => pure (.status s.toStatus, s)
   | .registerKey pk =>
-    if s.serverCorrupt ∧ s.committedKey.isNone then
+    if s.committedKey.isNone then
       let s' := { s with committedKey := some pk }
       pure (.status s'.toStatus, s')
     else pure (.status s.toStatus, s)
@@ -338,26 +338,20 @@ structure VOPRFState (Param Key : Type) : Type where
       return (.evalResult (some y), s')
     else pure (.evalResult none, s)
 
-/-- Ideal two-party verifiable OPRF functionality `fvoprf` with parameter sampler `gen`, honest
-public-key sampler `keyGen`, and output bit length `outBits`. -/
+/-- Ideal two-party verifiable OPRF functionality `fvoprf` with parameter sampler `gen` and output
+bit length `outBits`. `committedKey` starts as `none` for all corruption sets `C` and is registered
+at most once via `VOPRFBackQ.registerKey`. -/
 @[expose] def fvoprf {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ) :
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) :
     IdealFunctionality 2 VOPRFInput (VOPRFOutput Param Key) (VOPRFBackQ Key)
       (VOPRFBackR Param Key) where
   State := VOPRFState Param Key
   init κ C := do
     let p ← gen κ
-    if (0 : Fin 2) ∈ C then
-      return {
-        secParam := κ, param := p, committedKey := none
-        serverCorrupt := true, clientCorrupt := decide ((1 : Fin 2) ∈ C)
-      }
-    else
-      let pk ← keyGen p
-      return {
-        secParam := κ, param := p, committedKey := some pk
-        serverCorrupt := false, clientCorrupt := decide ((1 : Fin 2) ∈ C)
-      }
+    return {
+      secParam := κ, param := p, committedKey := none
+      serverCorrupt := decide ((0 : Fin 2) ∈ C), clientCorrupt := decide ((1 : Fin 2) ∈ C)
+    }
   onInput i x s := fvoprfOnInput outBits i x s
   onBackdoor q s := fvoprfOnBackdoor outBits q s
 
@@ -369,18 +363,13 @@ private theorem evalTable_isQueryBounded {Param Key : Type} [DecidableEq Key] (o
   (evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
     key { secParam := s.secParam, cache := s.table }).bind_pure
 
-/-- `fvoprf gen keyGen outBits` has per-activation call bound `max (BGen + BKey) 1` when `gen κ`
-uses `≤ BGen` calls and `keyGen p` uses `≤ BKey` calls. -/
+/-- `fvoprf gen outBits` has per-activation call bound `max BGen 1` when `gen κ` uses `≤ BGen`
+calls. -/
 theorem fvoprf_isBounded {Param Key : Type} [DecidableEq Key]
-    {gen : ℕ → ProbComp Param} {keyGen : Param → ProbComp Key} {outBits : ℕ → ℕ}
-    {BGen BKey : ℕ} (κ : ℕ) (C : Finset (Fin 2))
-    (hgen : (gen κ).IsQueryBounded BGen) (hkey : ∀ p, (keyGen p).IsQueryBounded BKey) :
-    ((fvoprf gen keyGen outBits).toProtocol κ C).IsBounded (max (BGen + BKey) 1) := by
-  refine ⟨(hgen.bind (m := BKey) fun p => by
-      by_cases h0 : (0 : Fin 2) ∈ C
-      · simp only [h0, ↓reduceIte]; exact .pure _ BKey
-      · simp only [h0, ↓reduceIte]; exact (hkey p).bind_pure).mono (le_max_left _ 1),
-    fun q s => ?_⟩
+    {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {BGen : ℕ} (κ : ℕ) (C : Finset (Fin 2))
+    (hgen : (gen κ).IsQueryBounded BGen) :
+    ((fvoprf (Key := Key) gen outBits).toProtocol κ C).IsBounded (max BGen 1) := by
+  refine ⟨hgen.bind_pure.mono (le_max_left _ 1), fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q
   · refine (Machine.isQueryBounded_sample (program := fvoprfOnInput outBits i x s) ?_).mono
       (le_max_right _ 1)
@@ -414,17 +403,15 @@ theorem fvoprf_isBounded {Param Key : Type} [DecidableEq Key]
       · exact (evalTable_isQueryBounded ..).bind_pure
       · exact .pure _ 1
 
-/-- `fvoprf gen keyGen outBits` has polynomial call budget `pGen + Polynomial.C (BKey + 1)` when
-`gen` has budget `pGen` and `keyGen` has constant call bound `BKey`. -/
+/-- `fvoprf gen outBits` has polynomial call budget `pGen + Polynomial.C 1` when `gen` has budget
+`pGen`. -/
 theorem fvoprf_polyBounded {Param Key : Type} [DecidableEq Key]
-    {gen : ℕ → ProbComp Param} {keyGen : Param → ProbComp Key} {outBits : ℕ → ℕ}
-    {pGen : Polynomial ℕ} {BKey : ℕ}
-    (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ))
-    (hkey : ∀ p, (keyGen p).IsQueryBounded BKey) :
-    (fvoprf gen keyGen outBits).toProtocol.PolyBounded (pGen + Polynomial.C (BKey + 1)) :=
+    {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {pGen : Polynomial ℕ}
+    (hgen : ∀ κ, (gen κ).IsQueryBounded (pGen.eval κ)) :
+    (fvoprf (Key := Key) gen outBits).toProtocol.PolyBounded (pGen + Polynomial.C 1) :=
   fun κ C => by
     rw [Polynomial.eval_add, Polynomial.eval_C]
-    exact (fvoprf_isBounded κ C (hgen κ) hkey).mono (by omega)
+    exact (fvoprf_isBounded κ C (hgen κ)).mono (by omega)
 
 /-- Two consecutive evaluations of `evalTable` at the same `(tag, x)` return identical digests and
 sample at most once, derived from `evalRandomOracle_repeat`. -/
@@ -491,23 +478,16 @@ private theorem evalTable_lookup_spec {Param Key : Type} [DecidableEq Key] (outB
 
 /-! ### Execution invariants -/
 
-/-- Every initial state in `((fvoprf gen keyGen outBits).init κ C).eval.support` satisfies
-`TicketInv`, `HonestTableInv`, and `KeyCommitmentInv`. -/
+/-- Every initial state in `((fvoprf gen outBits).init κ C).eval.support` satisfies `TicketInv`,
+`HonestTableInv`, and `KeyCommitmentInv`. -/
 theorem fvoprf_init_inv {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) {s₀ : VOPRFState Param Key}
-    (h : s₀ ∈ ((fvoprf gen keyGen outBits).init κ C).eval.support) :
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    {s₀ : VOPRFState Param Key}
+    (h : s₀ ∈ ((fvoprf gen outBits).init κ C).eval.support) :
     s₀.TicketInv ∧ s₀.HonestTableInv ∧ s₀.KeyCommitmentInv := by
   dsimp only [fvoprf] at h
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [h0, ↓reduceIte] at h
-    supp_cases h with ⟨p, -, rfl⟩
-    exact ⟨Nat.le_refl 0, fun hf => Bool.noConfusion hf,
-      ⟨fun hf => Bool.noConfusion hf, fun _ hd => nomatch hd⟩⟩
-  · simp only [h0, ↓reduceIte] at h
-    supp_cases h with ⟨p, -, pk, -, rfl⟩
-    exact ⟨Nat.le_refl 0, (fun _ _ _ _ hm => by cases hm),
-      ⟨fun _ => rfl, fun _ hd => nomatch hd⟩⟩
+  supp_cases h with ⟨p, -, rfl⟩
+  exact ⟨Nat.le_refl 0, (fun _ _ _ _ hm => by cases hm), fun _ hd => nomatch hd⟩
 
 /-- Any predicate `P` on `VOPRFState Param Key` closed under ticket increments, pending/ready slot
 updates, and `evalTable` evaluation is preserved by `fvoprfOnInput`. -/
@@ -538,13 +518,12 @@ theorem fvoprfOnInput_inv {Param Key : Type} [DecidableEq Key] (outBits : ℕ �
       supp_cases h
       exact hs
 
-/-- Any predicate `P` on `VOPRFState Param Key` closed under corrupted-server key registration,
+/-- Any predicate `P` on `VOPRFState Param Key` closed under write-once key registration,
 honest/corrupted committed-key delivery, and `evalTable` evaluation is preserved by
 `fvoprfOnBackdoor`. -/
 theorem fvoprfOnBackdoor_inv {Param Key : Type} [DecidableEq Key] (outBits : ℕ → ℕ)
     (P : VOPRFState Param Key → Prop)
-    (hreg : ∀ s pk, P s → s.serverCorrupt = true → s.committedKey = none →
-      P { s with committedKey := some pk })
+    (hreg : ∀ s pk, P s → s.committedKey = none → P { s with committedKey := some pk })
     (hdelCorrupt : ∀ s inp pk y s', P s → s.serverCorrupt = true → s.committedKey = some pk →
       (y, s') ∈ (evalTable outBits (some pk, inp) { s with pending := none }).eval.support →
       P { s' with ready := some { input := inp, value := y } })
@@ -566,7 +545,7 @@ theorem fvoprfOnBackdoor_inv {Param Key : Type} [DecidableEq Key] (outBits : ℕ
     dsimp only [fvoprfOnBackdoor] at h
     split_ifs at h with hcond
     · supp_cases h
-      exact hreg s pk hs hcond.1 (Option.isNone_iff_eq_none.mp hcond.2)
+      exact hreg s pk hs (Option.isNone_iff_eq_none.mp hcond)
     · supp_cases h
       exact hs
   | deliver =>
@@ -601,15 +580,14 @@ theorem fvoprfOnBackdoor_inv {Param Key : Type} [DecidableEq Key] (outBits : ℕ
       exact hs
 
 private theorem fvoprf_runFrom_inv {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ)
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (P : VOPRFState Param Key → Prop)
     (hallow : ∀ s, P s → P { s with allowed := s.allowed + 1 })
     (huse : ∀ s, P s → s.used < s.allowed → P { s with used := s.used + 1 })
     (hpend : ∀ s inp, P s → P { s with pending := some inp, ready := none })
     (htab : ∀ s key y s', P s → (s.serverCorrupt = false → key.1 = none) →
       (y, s') ∈ (evalTable outBits key s).eval.support → P s')
-    (hreg : ∀ s pk, P s → s.serverCorrupt = true → s.committedKey = none →
-      P { s with committedKey := some pk })
+    (hreg : ∀ s pk, P s → s.committedKey = none → P { s with committedKey := some pk })
     (hdelCorrupt : ∀ s inp pk y s', P s → s.serverCorrupt = true → s.committedKey = some pk →
       (y, s') ∈ (evalTable outBits (some pk, inp) { s with pending := none }).eval.support →
       P { s' with ready := some { input := inp, value := y } })
@@ -628,11 +606,11 @@ private theorem fvoprf_runFrom_inv {Param Key : Type} [DecidableEq Key]
     (s₀ : VOPRFState Param Key) (hs₀ : P s₀) (a : α) (s' : VOPRFState Param Key)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fvoprf gen keyGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     P s' := by
   have hstep : ∀ q (s₁ : VOPRFState Param Key) (y : _ × VOPRFState Param Key),
       y ∈ (Machine.closeEval
-        ((((fvoprf gen keyGen outBits).toProtocol κ C).handle q).run s₁)).support →
+        ((((fvoprf gen outBits).toProtocol κ C).handle q).run s₁)).support →
       P s₁ → P y.2 := by
     rintro (⟨i, x⟩ | q) s₁ ⟨out, s₂⟩ hy hs₁
     · change (out, s₂) ∈ (Machine.closeEval
@@ -644,12 +622,12 @@ private theorem fvoprf_runFrom_inv {Param Key : Type} [DecidableEq Key]
       rw [Machine.closeEval_sample] at hy
       exact fvoprfOnBackdoor_inv outBits P hreg hdelCorrupt hdelHonest hoff q s₁ hs₁ hy
   exact corruptRouter_invariant_of_mem_support_runFrom C
-    ((fvoprf gen keyGen outBits).toProtocol κ C) (fun s₁ s₂ => P s₁ → P s₂)
+    ((fvoprf gen outBits).toProtocol κ C) (fun s₁ s₂ => P s₁ → P s₂)
     (fun _ h => h) (fun h12 h23 h1 => h23 (h12 h1)) hstep prog s₀ h hs₀
 
 /-- Ticket conservation holds across every reachable state of any execution against `fvoprf`. -/
 theorem fvoprf_ticket_conservation {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ)
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 VOPRFInput (VOPRFOutput Param Key)
@@ -658,12 +636,12 @@ theorem fvoprf_ticket_conservation {Param Key : Type} [DecidableEq Key]
     (s₀ : VOPRFState Param Key) (hs₀ : s₀.TicketInv) (a : α) (s' : VOPRFState Param Key)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fvoprf gen keyGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.TicketInv :=
-  fvoprf_runFrom_inv gen keyGen outBits κ C VOPRFState.TicketInv
+  fvoprf_runFrom_inv gen outBits κ C VOPRFState.TicketInv
     (fun _ h => Nat.le_succ_of_le h) (fun _ _ hlt => Nat.succ_le_of_lt hlt) (fun _ _ h => h)
     (fun _ _ _ _ ht _ hm => by rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
-    (fun _ _ h _ _ => h)
+    (fun _ _ h _ => h)
     (fun _ _ _ _ _ ht _ _ hm => by
       rcases evalTable_mem_support outBits _ _ hm with ⟨_, rfl⟩; exact ht)
     (fun _ _ _ _ _ _ _ _ hlt hm => by
@@ -676,7 +654,7 @@ theorem fvoprf_ticket_conservation {Param Key : Type} [DecidableEq Key]
 against `fvoprf`: execution preserves `serverCorrupt`, and when `s₀.serverCorrupt = false`, no
 entry `(some _, _)` ever enters `table`. -/
 theorem fvoprf_honestTable_invariant {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ)
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 VOPRFInput (VOPRFOutput Param Key)
@@ -685,7 +663,7 @@ theorem fvoprf_honestTable_invariant {Param Key : Type} [DecidableEq Key]
     (s₀ : VOPRFState Param Key) (hs₀ : s₀.HonestTableInv) (a : α) (s' : VOPRFState Param Key)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fvoprf gen keyGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.serverCorrupt = s₀.serverCorrupt ∧ s'.HonestTableInv := by
   have htabStep : ∀ (s : VOPRFState Param Key) key y s',
       (s.serverCorrupt = s₀.serverCorrupt ∧ s.HonestTableInv) →
@@ -701,10 +679,10 @@ theorem fvoprf_honestTable_invariant {Param Key : Type} [DecidableEq Key]
         rcases hEq with ⟨⟨rfl, rfl⟩, rfl⟩
         exact hk hsf
       · exact hh hsf tag x v hmem
-  exact fvoprf_runFrom_inv gen keyGen outBits κ C
+  exact fvoprf_runFrom_inv gen outBits κ C
     (fun s => s.serverCorrupt = s₀.serverCorrupt ∧ s.HonestTableInv)
     (fun _ h => h) (fun _ h _ => h) (fun _ _ h => h) htabStep
-    (fun _ _ h _ _ => h)
+    (fun _ _ h _ => h)
     (fun s inp pk y s' hp hsc _ hm =>
       htabStep { s with pending := none } (some pk, inp) y s' hp
         (fun hsf => by simp [hsc] at hsf) hm)
@@ -725,8 +703,8 @@ private theorem keyCommit_evalTable_step {Param Key : Type} [DecidableEq Key] (o
       (∀ k v, s₀.table.lookup k = some v → s'.table.lookup k = some v) := by
   have ⟨_, hmono⟩ := evalTable_lookup_spec outBits key s hm
   rcases evalTable_mem_support outBits key s hm with ⟨tab', rfl⟩
-  refine ⟨⟨hp.1.1, fun d hd => ?_⟩, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
-  obtain ⟨pk, hpk, hlu⟩ := hp.1.2 d hd
+  refine ⟨fun d hd => ?_, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
+  obtain ⟨pk, hpk, hlu⟩ := hp.1 d hd
   exact ⟨pk, hpk, hmono _ _ hlu⟩
 
 /-- **Key-commitment invariant of `fvoprf`:** across every reachable execution state `s'` starting
@@ -741,7 +719,7 @@ In particular, even when server `0` is corrupted (`0 ∈ C`), once `committedKey
 it can never change and every honest-client output agrees with `offlineEval pk` — equivocating
 across clients under different keys is impossible. -/
 theorem fvoprf_key_commitment_invariant {Param Key : Type} [DecidableEq Key]
-    (gen : ℕ → ProbComp Param) (keyGen : Param → ProbComp Key) (outBits : ℕ → ℕ)
+    (gen : ℕ → ProbComp Param) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) {α : Type}
     (prog : ProbOracleComp
       (execSpec 2 VOPRFInput (VOPRFOutput Param Key)
@@ -750,20 +728,20 @@ theorem fvoprf_key_commitment_invariant {Param Key : Type} [DecidableEq Key]
     (s₀ : VOPRFState Param Key) (hs₀ : s₀.KeyCommitmentInv) (a : α) (s' : VOPRFState Param Key)
     (h : (a, s') ∈
       (Machine.closeEval
-        ((corruptRouter C ((fvoprf gen keyGen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
+        ((corruptRouter C ((fvoprf gen outBits).toProtocol κ C)).runFrom prog s₀)).support) :
     s'.KeyCommitmentInv ∧
       (∀ pk, s₀.committedKey = some pk → s'.committedKey = some pk) ∧
       (∀ k v, s₀.table.lookup k = some v → s'.table.lookup k = some v) := by
-  refine fvoprf_runFrom_inv gen keyGen outBits κ C
+  refine fvoprf_runFrom_inv gen outBits κ C
     (fun s => s.KeyCommitmentInv ∧
       (∀ pk, s₀.committedKey = some pk → s.committedKey = some pk) ∧
       (∀ k v, s₀.table.lookup k = some v → s.table.lookup k = some v))
     (fun _ hp => hp) (fun _ hp _ => hp)
-    (fun _ _ hp => ⟨⟨hp.1.1, fun _ h => nomatch h⟩, hp.2.1, hp.2.2⟩)
+    (fun _ _ hp => ⟨fun _ h => (nomatch h), hp.2.1, hp.2.2⟩)
     (fun s key y s' hp _ hm => keyCommit_evalTable_step outBits s₀ s key y s' hp hm)
-    (fun s pk hp hsc hnone => by
-      refine ⟨⟨fun _ => rfl, fun d hd => ?_⟩, ?_, hp.2.2⟩
-      · obtain ⟨pk', hpk', _⟩ := hp.1.2 d hd
+    (fun s pk hp hnone => by
+      refine ⟨fun d hd => ?_, ?_, hp.2.2⟩
+      · obtain ⟨pk', hpk', _⟩ := hp.1 d hd
         rw [hnone] at hpk'
         cases hpk'
       · intro pk₀ h0
@@ -775,7 +753,7 @@ theorem fvoprf_key_commitment_invariant {Param Key : Type} [DecidableEq Key]
         evalTable_lookup_spec outBits (some pk, inp) { s with pending := none } hm
       rcases evalTable_mem_support outBits (some pk, inp) { s with pending := none } hm with
         ⟨tab', rfl⟩
-      refine ⟨⟨hp.1.1, fun d hd => ?_⟩, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
+      refine ⟨fun d hd => ?_, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
       cases hd
       exact ⟨pk, hpk, by simpa [hsc] using hlu⟩)
     (fun s inp pk y s' hp hsc hpk _ hm => by
@@ -783,7 +761,7 @@ theorem fvoprf_key_commitment_invariant {Param Key : Type} [DecidableEq Key]
         { s with pending := none, used := s.used + 1 } hm
       rcases evalTable_mem_support outBits (none, inp)
         { s with pending := none, used := s.used + 1 } hm with ⟨tab', rfl⟩
-      refine ⟨⟨hp.1.1, fun d hd => ?_⟩, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
+      refine ⟨fun d hd => ?_, hp.2.1, fun k v hv => hmono k v (hp.2.2 k v hv)⟩
       cases hd
       exact ⟨pk, hpk, by simpa [hsc] using hlu⟩)
     (fun s pk inp y s' hp _ hm => keyCommit_evalTable_step outBits s₀ s (some pk, inp) y s' hp hm)
@@ -802,7 +780,7 @@ theorem fvoprf_ready_agrees_with_eval {Param Key : Type} [DecidableEq Key] (outB
       (s.serverCorrupt = true →
         fvoprfOnBackdoor outBits (.offlineEval pk d.input) s =
           pure (.evalResult (some d.value), s)) := by
-  obtain ⟨pk, hpk, hlu⟩ := hinv.2 d hready
+  obtain ⟨pk, hpk, hlu⟩ := hinv d hready
   refine ⟨pk, hpk, fun hsf => ?_, fun hst => ?_⟩
   · simp only [hsf, Bool.false_eq_true, ↓reduceIte] at hlu
     simp only [fvoprfOnInput, ↓reduceIte, evalTable, evalRandomOracle, StateT.run]

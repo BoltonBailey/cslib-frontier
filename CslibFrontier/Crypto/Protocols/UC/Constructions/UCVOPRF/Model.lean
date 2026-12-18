@@ -66,13 +66,13 @@ abbrev VOPRFExecSpec (F : DecodablePrimeOrderGroupFamily) :
     (RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F))
 
-/-- Initial `VOPRFProtoState F` for fixed group description `d` and scalar `k`: when `0 ∈ C`,
-the key is uninitialized (`pubKey := none`, `key := 0`); when `0 ∉ C`, `key := k.val` and
-`pubKey := some (k • g)`. -/
+/-- Initial `VOPRFProtoState F` for fixed group description `d` and nonzero scalar `k`: `pubKey`
+starts at `none` for all corruption sets; when `0 ∈ C`, `key := 0`; when `0 ∉ C`, `key := k.val`.
+-/
 @[expose] def voprfInitProtoState (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (d : F.Desc) (k : ZMod (F.order d)) : VOPRFProtoState F :=
+    (d : F.Desc) (k : (ZMod (F.order d))ˣ) : VOPRFProtoState F :=
   if (0 : Fin 2) ∈ C then { desc := d, key := 0, pubKey := none }
-  else { desc := d, key := k.val, pubKey := some (F.encode d (k • F.generator d)) }
+  else { desc := d, key := (k : ZMod (F.order d)).val, pubKey := none }
 
 open Classical in
 /-- Single `voprfRO` query step on a total random-oracle table. -/
@@ -381,8 +381,8 @@ private theorem real_vhandle_step (F : DecodablePrimeOrderGroupFamily)
 
 /-- **Universal function-table real execution equation:** for every corruption set `C`, adversary
 `A`, environment `Z`, and `(κ, z)`, the real `voprfReal` execution equals sampling `d ← gen κ` and
-uniform `k : ZMod (F.order d)` and running `voprfRealFnHandler` from `voprfInitProtoState F C d k`.
--/
+uniform nonzero `k : (ZMod (F.order d))ˣ` and running `voprfRealFnHandler` from
+`voprfInitProtoState F C d k`. -/
 theorem eval_exec_voprfReal_eq_realFn (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
@@ -392,7 +392,7 @@ theorem eval_exec_voprfReal_eq_realFn (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (z : List Bool) :
     (exec (voprfReal F gen outBits) A C Z κ z).eval =
       (gen κ).eval.bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun k =>
+        (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun k =>
           (ProbOracleComp.runWith (voprfRealFnHandler F outBits κ C)
             (absorbAdversary C A Z κ z)
             (voprfInitProtoState F C d k, fun _ => none)).map Prod.fst := by
