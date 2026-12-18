@@ -29,6 +29,7 @@ imports this module, while value-level clients can import it directly.
 * `Cslib.Circuits.Synthesis.arith_add`: adding two available functions costs one gate.
 * `Cslib.Circuits.Synthesis.arith_mul`: multiplying two available functions costs one gate.
 * `Cslib.Circuits.Synthesis.arith_sum`: synthesize a finite sum from its summands and zero.
+* `Cslib.Circuits.Synthesis.arith_prod`: synthesize a finite product from its factors and one.
 * `Cslib.Circuits.Synthesis.arith_pow_two_pow`: repeated squaring computes `f ^ 2 ^ t` with `t`
   multiplications.
 -/
@@ -66,6 +67,16 @@ theorem Synthesis.arith_sum {ι : Type*} [AddCommMonoid R] [Mul R] (indices : Fi
   have := Synthesis.finset_fold (· + ·) 1 (fun f g => Synthesis.arith_add (Set.mem_insert f {g})
     (Set.mem_insert_of_mem f rfl)) indices (Synthesis.of_mem hzero) h
   simpa only [Finset.sum_eq_fold, Nat.add_zero] using this
+
+/-- A finite product costs its factors and one multiplication each when one is available. -/
+theorem Synthesis.arith_prod {ι : Type*} [Add R] [CommMonoid R] (indices : Finset ι)
+    (factor : ι → (Fin n → R) → R) (cost : ι → ℕ) (hone : (fun _ => 1) ∈ s)
+    (h : ∀ i ∈ indices, Synthesis (arithInterpretationWith K constant) s {factor i} (cost i)) :
+    Synthesis (arithInterpretationWith K constant) s {fun x => ∏ i ∈ indices, factor i x}
+      (∑ i ∈ indices, (cost i + 1)) := by
+  have := Synthesis.finset_fold (· * ·) 1 (fun f g => Synthesis.arith_mul (Set.mem_insert f {g})
+    (Set.mem_insert_of_mem f rfl)) indices (Synthesis.of_mem hone) h
+  simpa only [Finset.prod_eq_fold, Nat.add_zero] using this
 
 /-- Repeated squaring: the power `f ^ 2 ^ t` of an available function costs `t` gates, and no
 constants. -/

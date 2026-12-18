@@ -91,19 +91,6 @@ private theorem isPFamily_ryserFamily : (ryserFamily R).IsPFamily :=
 private noncomputable abbrev interp (n : ℕ) :=
   arithInterpretationWith R (C : R → MvPolynomial (Fin n) R)
 
-private theorem synthesis_prod {N : ℕ}
-    {s : Set ((Fin N → MvPolynomial (Fin N) R) → MvPolynomial (Fin N) R)}
-    {ι : Type*} (indices : Finset ι)
-    (factor : ι → (Fin N → MvPolynomial (Fin N) R) → MvPolynomial (Fin N) R)
-    (cost : ι → ℕ) (hone : (fun _ => 1) ∈ s)
-    (h : ∀ i ∈ indices, Synthesis (interp (R := R) N) s {factor i} (cost i)) :
-    Synthesis (interp (R := R) N) s {fun x => ∏ i ∈ indices, factor i x}
-      (∑ i ∈ indices, (cost i + 1)) := by
-  have := Synthesis.finset_fold (· * ·) 1
-    (fun f g => Synthesis.arith_mul (Set.mem_insert f {g}) (Set.mem_insert_of_mem f rfl))
-    indices (Synthesis.of_mem hone) h
-  simpa only [Finset.prod_eq_fold, Nat.add_zero] using this
-
 private noncomputable abbrev witness (n : ℕ)
     (x : Fin (n * n + n) → MvPolynomial (Fin (n * n + n)) R) :=
   (∏ j : Fin n, (C 2 * x (Fin.natAdd (n * n) j) + C (-1))) *
@@ -122,12 +109,14 @@ private theorem synthesis_ryserPoly (n : ℕ) :
   let s := inputs (n * n + n) ∪ constants
   have h1 : (fun _ => 1) ∈ s := by simp [s, constants]
   have hx (i : Fin (n * n + n)) : (fun x => x i) ∈ s := Or.inl ⟨i, rfl⟩
-  have hsigns := synthesis_prod univ _ (fun _ : Fin n => 2) h1 fun j _ =>
+  have hsigns :=
+    Synthesis.arith_prod (constant := C) univ _ (fun _ : Fin n => 2) h1 fun j _ =>
     (Synthesis.arith_mul (constant := C) (by simp [s, constants] : (fun _ => C (2 : R)) ∈ s)
       (hx (Fin.natAdd (n * n) j))).trans
       (Synthesis.arith_add (Set.mem_union_right _ rfl)
         (Set.mem_union_left _ (by simp [s, constants] : (fun _ => C (-1 : R)) ∈ s)))
-  have hrows := synthesis_prod univ _ (fun _ : Fin n => 2 * n) h1 fun i _ => by
+  have hrows :=
+    Synthesis.arith_prod (constant := C) univ _ (fun _ : Fin n => 2 * n) h1 fun i _ => by
     simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm] using
       Synthesis.arith_sum (constant := C) univ
         (fun j x => x (Fin.natAdd (n * n) j) * x (Fin.castAdd n (finProdFinEquiv (i, j))))
