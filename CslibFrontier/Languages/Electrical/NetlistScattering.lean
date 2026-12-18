@@ -11,7 +11,9 @@ public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Algorithms.LinearAlgebra.PencilCertificate
 public import CslibFrontier.Languages.Electrical.FosterReactance
 public import CslibFrontier.Languages.Electrical.LosslessModes
+public import CslibFrontier.Languages.Electrical.PortWiring.GroundReferenced
 public import CslibFrontier.Languages.Electrical.Scattering
+import CslibFrontier.Languages.Electrical.PortWiring.TwoPort
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 
@@ -42,14 +44,16 @@ invertibility hypotheses, and conversely:
   one-port impedance matrix: `Netlist.impedanceAt_iff_hasImpedanceAt`) has reflection coefficient
   `(z - z0) / (z + z0)` (for `z0 ≠ 0` and `z + z0 ≠ 0`).
 
-**Cascades, conditionally.** Two helpers take as a hypothesis that a netlist's phasor port
-behaviour is the cascade (`TwoPort.cascade`) of those of two netlists; under it, its scattering
-matrix is the Redheffer star product of theirs (`Netlist.HasScatteringAt.star_of_cascade`) and
-its `ABCD` matrix is the product (`Netlist.HasABCDAt.mul_of_cascade`). That wiring two netlists
-in cascade gives the cascade of their phasor port behaviours, the dynamic counterpart of the DC
-wiring theorem `Text.Decomposition.dcPortBehavior_eq_cascade`, is not proved here (tracked in
-cslib-community/cslib-frontier#9014). The last client below certifies the `ABCD` matrix of one
-wired cascade directly, at one frequency, and it is the product of the two stages' matrices.
+**Cascades.** If a netlist `N` is joined, by a checked decomposition, from two parts whose
+ports are referenced to the ground, the second port of the first wired to the first port of the
+second, then its scattering matrix is the Redheffer star product of the parts' scattering
+matrices (`Netlist.HasScatteringAt.star`) and its `ABCD` matrix is the product of theirs
+(`Netlist.HasABCDAt.mul`). The wiring step is the phasor cascade theorem
+`Text.Decomposition.phasorPortBehavior_iff_cascade` of
+`CslibFrontier.Languages.Electrical.PortWiring.TwoPort` (part of
+cslib-community/cslib-frontier#9014). In the last clients below, the `ABCD` matrix of the T pad
+followed by the LC section is the product of the stages' certified matrices, and a certificate
+for the wired netlist itself gives the same matrix.
 
 ## Certified port matrices at a Gaussian-rational frequency
 
@@ -81,6 +85,7 @@ the clients are computed outside Lean; only the checks are trusted.
 * `Netlist.hasImpedanceAt_of_pencilCert`, `Netlist.hasABCDAt_of_pencilCert`: certified port
   matrices over `ℚ(i)`.
 * `Netlist.impedanceAt_iff_hasImpedanceAt`, `Netlist.ImpedanceAt.hasScatteringAt`: one-ports.
+* `Netlist.HasScatteringAt.star`, `Netlist.HasABCDAt.mul`: cascades of netlists.
 
 ## References
 
@@ -161,32 +166,44 @@ theorem HasScatteringAt.hasABCDAt {S : Matrix (Fin 2) (Fin 2) ℂ}
     c.HasABCDAt ports s (TwoPort.toABCD z0 S) :=
   fun V I => (h V I).trans (TwoPort.satisfiesABCD_toABCD_iff hz0 hS V I).symm
 
-variable {A B : Netlist} {pa pb : Fin 2 → Port}
+variable {N : Text.ParsedNetlist} {D : Text.Decomposition} {p q : Fin D.parts.length}
+  {ports : Fin D.parts.length → Fin 2 → Port} {x₁ x₂ x₃ : ℕ}
 
-/-- A conditional helper: **assuming** `hc`, that the phasor port behaviour of `c` is the cascade
-of those of `A` and `B`, whose scattering matrices are `SA` and `SB`, the scattering matrix of `c`
-is the Redheffer star product `SA ⋆ SB`, when `z0 ≠ 0` and `1 - SA₂₂ SB₁₁ ≠ 0`. That wiring
-gives `hc` is not proved here (cslib-community/cslib-frontier#9014). -/
-theorem HasScatteringAt.star_of_cascade {SA SB : Matrix (Fin 2) (Fin 2) ℂ}
-    (hA : A.HasScatteringAt pa s z0 SA) (hB : B.HasScatteringAt pb s z0 SB)
-    (hc : ∀ V I, c.PhasorPortBehavior ports s V I ↔
-      TwoPort.cascade (A.PhasorPortBehavior pa s) (B.PhasorPortBehavior pb s) V I)
+/-- **The scattering matrix of a cascade of netlists is the star product.** Let `N` be joined by
+the checked decomposition `D` from the two parts `p` and `q`, whose ports are referenced to the
+ground, the second port of `p` (at node `x₂`) wired to the first port of `q`, with scattering
+matrices `SA` and `SB` at `s`. Then `N`, with ports at `x₁` and `x₃`, has the scattering matrix
+`SA ⋆ SB` (`TwoPort.star`), when `z0 ≠ 0` and `1 - SA₂₂ SB₁₁ ≠ 0`. -/
+theorem HasScatteringAt.star {SA SB : Matrix (Fin 2) (Fin 2) ℂ}
+    (hA : (D.part p).netlist.HasScatteringAt (ports p) s z0 SA)
+    (hB : (D.part q).netlist.HasScatteringAt (ports q) s z0 SB) (h : D.check N = true)
+    (hall : ∀ r, r = p ∨ r = q)
+    (hgr : ∀ r, Text.Decomposition.GroundReferenced (D.part r) (ports r))
+    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₃ : x₃ ≠ 0) (h₁₂ : x₁ ≠ x₂) (h₁₃ : x₁ ≠ x₃) (h₂₃ : x₂ ≠ x₃)
+    (hpA : (fun j => (ports p j).rename (D.part p).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    (hpB : (fun j => (ports q j).rename (D.part q).node) = ![⟨x₂, 0⟩, ⟨x₃, 0⟩])
     (hz0 : z0 ≠ 0) (hd : 1 - SA 1 1 * SB 0 0 ≠ 0) :
-    c.HasScatteringAt ports s z0 (TwoPort.star SA SB) := by
+    N.netlist.HasScatteringAt ![⟨x₁, 0⟩, ⟨x₃, 0⟩] s z0 (TwoPort.star SA SB) := by
   intro V I
-  rw [hc, TwoPort.satisfiesScattering_star_iff hz0 hd]
+  rw [Text.Decomposition.phasorPortBehavior_iff_cascade h hall hgr h₁ h₂ h₃ h₁₂ h₁₃ h₂₃ hpA hpB,
+    TwoPort.satisfiesScattering_star_iff hz0 hd]
   simp only [TwoPort.cascade, hA _ _, hB _ _]
 
-/-- A conditional helper: **assuming** `hc`, that the phasor port behaviour of `c` is the cascade
-of those of `A` and `B`, with `ABCD` matrices `MA` and `MB`, the `ABCD` matrix of `c` is
-`MA * MB`. That wiring gives `hc` is not proved here (cslib-community/cslib-frontier#9014). -/
-theorem HasABCDAt.mul_of_cascade {MA MB : Matrix (Fin 2) (Fin 2) ℂ} (hA : A.HasABCDAt pa s MA)
-    (hB : B.HasABCDAt pb s MB)
-    (hc : ∀ V I, c.PhasorPortBehavior ports s V I ↔
-      TwoPort.cascade (A.PhasorPortBehavior pa s) (B.PhasorPortBehavior pb s) V I) :
-    c.HasABCDAt ports s (MA * MB) := by
+/-- **The `ABCD` matrix of a cascade of netlists is the product.** In the setting of
+`HasScatteringAt.star`, if the parts have the `ABCD` matrices `MA` and `MB` at `s`, then `N`, with
+ports at `x₁` and `x₃`, has the `ABCD` matrix `MA * MB`. -/
+theorem HasABCDAt.mul {MA MB : Matrix (Fin 2) (Fin 2) ℂ}
+    (hA : (D.part p).netlist.HasABCDAt (ports p) s MA)
+    (hB : (D.part q).netlist.HasABCDAt (ports q) s MB) (h : D.check N = true)
+    (hall : ∀ r, r = p ∨ r = q)
+    (hgr : ∀ r, Text.Decomposition.GroundReferenced (D.part r) (ports r))
+    (h₁ : x₁ ≠ 0) (h₂ : x₂ ≠ 0) (h₃ : x₃ ≠ 0) (h₁₂ : x₁ ≠ x₂) (h₁₃ : x₁ ≠ x₃) (h₂₃ : x₂ ≠ x₃)
+    (hpA : (fun j => (ports p j).rename (D.part p).node) = ![⟨x₁, 0⟩, ⟨x₂, 0⟩])
+    (hpB : (fun j => (ports q j).rename (D.part q).node) = ![⟨x₂, 0⟩, ⟨x₃, 0⟩]) :
+    N.netlist.HasABCDAt ![⟨x₁, 0⟩, ⟨x₃, 0⟩] s (MA * MB) := by
   intro V I
-  rw [hc, TwoPort.satisfiesABCD_mul_iff]
+  rw [Text.Decomposition.phasorPortBehavior_iff_cascade h hall hgr h₁ h₂ h₃ h₁₂ h₁₃ h₂₃ hpA hpB,
+    TwoPort.satisfiesABCD_mul_iff]
   simp only [TwoPort.cascade, hA _ _, hB _ _]
 
 end TwoPorts
@@ -483,18 +500,24 @@ private example :
 private def lcSection : Netlist :=
   ⟨2, 0, [⟨1, 2, .inductor 50⟩, ⟨2, 0, .capacitor (1 / 50)⟩]⟩
 
-/-- Its `ABCD` matrix at `s = i / 2` is `[[1 + s² L C, s L], [s C, 1]] = [[3/4, 25 i], [i/100, 1]]`,
-so its scattering matrix for `z0 = 50` is `ofABCD 50` of it. -/
+/-- Its `ABCD` matrix at `s = i / 2` is `[[1 + s² L C, s L], [s C, 1]] = [[3/4, 25 i], [i/100, 1]]`.
+-/
+private theorem lcSection_hasABCDAt :
+    lcSection.HasABCDAt tPadPorts (toComplex ⟨0, 1 / 2⟩)
+      ((!![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩] :
+        Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
+  hasABCDAt_of_pencilCert (cert := ⟨
+    !![⟨3/4, 0⟩, ⟨0, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩;
+      ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
+    !![⟨0, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, -25⟩; ⟨-1, 0⟩, ⟨-1, 0⟩,
+      ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩]⟩) (by decide +kernel)
+
+/-- So its scattering matrix for `z0 = 50` is `ofABCD 50` of its `ABCD` matrix. -/
 private example :
     lcSection.HasScatteringAt tPadPorts (toComplex ⟨0, 1 / 2⟩) 50
       (TwoPort.ofABCD 50 ((!![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩] :
         Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex)) := by
-  refine HasABCDAt.hasScatteringAt (hasABCDAt_of_pencilCert (cert := ⟨
-    !![⟨3/4, 0⟩, ⟨0, 25⟩; ⟨1, 0⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩;
-      ⟨0, 1/100⟩, ⟨0, 0⟩; ⟨0, 1/100⟩, ⟨1, 0⟩; ⟨0, 0⟩, ⟨-1, 0⟩],
-    !![⟨0, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨0, -25⟩, ⟨0, 0⟩, ⟨0, -25⟩; ⟨-1, 0⟩, ⟨-1, 0⟩,
-      ⟨0, 0⟩, ⟨0, 0⟩, ⟨0, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩, ⟨-1, 0⟩]⟩)
-    (by decide +kernel)) (by norm_num) ?_
+  refine lcSection_hasABCDAt.hasScatteringAt (by norm_num) ?_
   simp only [map_apply, of_apply, cons_val', cons_val_zero, cons_val_one, empty_val',
     cons_val_fin_one, toComplex_apply]
   intro h
@@ -502,13 +525,33 @@ private example :
   norm_num at this
 
 /-- The pad followed by the section, wired as one netlist (nodes `1`, `2` and the pad's centre
-`3`, the section's output `4`; ports `(1, 0)` and `(4, 0)`). Its `ABCD` matrix at `s = i / 2`,
-certified directly on the wired netlist, is the product of the two stages' matrices (so, by
-`TwoPort.satisfiesABCD_mul_iff`, its port behaviour at this point is the cascade of theirs). -/
+`3`, the section's output `4`; ports `(1, 0)` and `(4, 0)`). -/
 private def padThenSection : Netlist :=
   ⟨4, 0, [⟨1, 3, .resistor 25⟩, ⟨3, 2, .resistor 25⟩, ⟨3, 0, .resistor (75 / 2)⟩,
     ⟨2, 4, .inductor 50⟩, ⟨4, 0, .capacitor (1 / 50)⟩]⟩
 
+/-- `padThenSection` split into the pad (nodes `1`, `2`, `3`) and the section (nodes `2`, `4`),
+each with the ports `(1, 0)` and `(2, 0)`. -/
+private def padThenSectionDec : Text.Decomposition where
+  parts := [⟨⟨tPad, [1, 2], [1, 2, 3], []⟩, [0, 1, 2]⟩, ⟨⟨lcSection, [1, 2], [2, 4], []⟩, [3, 4]⟩]
+  probes := []
+
+/-- **The cascade theorem on a client**: the `ABCD` matrix of the wired netlist at `s = i / 2` is
+the product of the stages' certified matrices (`HasABCDAt.mul`). -/
+private example :
+    padThenSection.HasABCDAt ![⟨1, 0⟩, ⟨4, 0⟩] (toComplex ⟨0, 1 / 2⟩)
+      ((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] :
+          Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex *
+        (!![⟨3 / 4, 0⟩, ⟨0, 25⟩; ⟨0, 1 / 100⟩, ⟨1, 0⟩] :
+          Matrix (Fin 2) (Fin 2) (QuadraticAlgebra ℚ (-1) 0)).map toComplex) :=
+  HasABCDAt.mul (N := ⟨padThenSection, [], [], []⟩) (D := padThenSectionDec)
+    (p := ⟨0, by decide⟩) (q := ⟨1, by decide⟩) (ports := fun _ => tPadPorts)
+    tPad_hasABCDAt lcSection_hasABCDAt (by decide +kernel) (by decide) (by decide +kernel)
+    (x₁ := 1) (x₂ := 2) (x₃ := 4) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by funext j; fin_cases j <;> rfl) (by funext j; fin_cases j <;> rfl)
+
+/-- The same matrix from a certificate for the wired netlist itself, which does not use the
+cascade theorem. -/
 private example :
     padThenSection.HasABCDAt ![⟨1, 0⟩, ⟨4, 0⟩] (toComplex ⟨0, 1 / 2⟩)
       (((!![⟨5 / 3, 0⟩, ⟨200 / 3, 0⟩; ⟨2 / 75, 0⟩, ⟨5 / 3, 0⟩] *
