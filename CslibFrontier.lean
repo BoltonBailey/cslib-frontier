@@ -11216,6 +11216,7 @@ public import CslibFrontier.Foundations.Combinatorics.Sunflower.Pluck
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.SpecU
 public import CslibFrontier.Foundations.Data.Fintype.EmbeddingExtend
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner.Realization
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SingularValueWeyl
 public import CslibFrontier.Crypto.Computational.MLDSA.RejNTTExhaustion
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.NQuasiPNotACC0
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Planarize

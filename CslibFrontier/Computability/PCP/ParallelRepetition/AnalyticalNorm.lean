@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Analysis.Matrix.Spectrum
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.SingularValueWeyl
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
