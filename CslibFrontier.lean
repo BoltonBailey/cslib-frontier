@@ -4247,6 +4247,7 @@ public import CslibFrontier.Foundations.Data.List.FoldrForall
 public import CslibFrontier.Computability.QueryComplexity.ShortDifferenceSmoothness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Windowed
 public import CslibFrontier.Computability.PCP.Encoded.Size
+public import CslibFrontier.Languages.Electrical.ScatteringInterpolation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Rotation
 public import CslibFrontier.Foundations.Data.Polynomial.Chebyshev
 public import CslibFrontier.DataStructure.BTree.Comparisons.Erase
