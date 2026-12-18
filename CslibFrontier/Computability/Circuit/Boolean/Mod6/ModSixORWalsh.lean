@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
@@ -377,12 +378,7 @@ private lemma row_span {α : Type*} {r : ℕ} (a : α → Fin r → ZMod 3)
   have hx : a x ∈ Submodule.span (ZMod 3) (Set.range (a ∘ f)) := by
     rw [hs]
     exact Submodule.subset_span (Set.mem_range_self _)
-  generalize a x = y at hx ⊢
-  induction hx using Submodule.span_induction with
-  | mem y hy => obtain ⟨i, rfl⟩ := hy; exact hb i
-  | zero => exact zero_dotProduct _
-  | add y z _ _ hy hz => rw [add_dotProduct, hy, hz, add_zero]
-  | smul c y _ hy => rw [smul_dotProduct, hy, smul_zero]
+  exact ForMathlib.dotProduct_eq_zero_of_mem_span_left (Set.forall_mem_range.2 hb) hx
 
 /-- We select actual rows, so a rank factorization need not have polynomial factors. -/
 private lemma neutral_point {r d : ℕ} {P : Ternary ι} (hd : P.totalDegree ≤ d)

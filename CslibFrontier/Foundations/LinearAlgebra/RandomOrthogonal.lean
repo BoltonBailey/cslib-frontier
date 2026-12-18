@@ -12,6 +12,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.ZMod.Basic
@@ -175,14 +176,9 @@ theorem one_div_four_le_card_determines_div_card {a : Fin n → ZMod 2} (ha : a 
     suffices ∀ x ∈ Submodule.span (ZMod 2) (Set.range s.val), (x : Fin n → ZMod 2) ⬝ᵥ w = 0 from
       this ⟨v, hv⟩ (s.property.span_eq_top_of_card_eq_finrank' (by rw [Fintype.card_fin, hK]) ▸
         Submodule.mem_top)
-    intro x hx
-    induction hx using Submodule.span_induction with
-    | mem _ hx =>
-      rcases hx with ⟨i, rfl⟩
-      exact hw i
-    | zero => simp
-    | add _ _ _ _ hx hy => simp [add_dotProduct, hx, hy]
-    | smul _ _ _ hx => simp [smul_dotProduct, hx]
+    exact fun x hx => ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_image.2 (Set.forall_mem_range.2 hw))
+      (Submodule.apply_mem_span_image_of_mem_span K.subtype hx)
   rw [hall, le_div_iff₀ (by positivity)]
   refine le_trans ?_ (Nat.cast_le.2 hgood)
   rw [Nat.cast_prod, Fin.prod_univ_eq_prod_range (fun i => ((2 ^ (n - 1) - 2 ^ i : ℕ) : ℝ))]

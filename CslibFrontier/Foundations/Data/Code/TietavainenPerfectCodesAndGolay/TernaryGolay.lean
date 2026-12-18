@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
 
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Nat.Totient
@@ -289,13 +290,10 @@ private lemma extTernaryGolay12_core : ExtTernaryGolayCore := by
   have hfr : Module.finrank (ZMod 3) extTernaryGolay12 = 6 := by
     rw [← range_golay12Map, LinearMap.finrank_range_of_inj golay12Map_injective,
       Module.finrank_fin_fun]
-  have horth : ∀ u v : Fin 6 → ZMod 3, dotProduct (golay12Map u) (golay12Map v) = 0 := by
-    intro u v
-    change dotProduct (∑ r : Fin 6, u r • paleyGen r) (∑ c : Fin 6, v c • paleyGen c) = 0
-    rw [sum_dotProduct]
-    refine Finset.sum_eq_zero fun r _ => ?_
-    rw [smul_dotProduct, dotProduct_sum]
-    rw [Finset.sum_eq_zero fun c _ => by rw [dotProduct_smul, paleyGen_orth, smul_zero], smul_zero]
+  have horth : ∀ u v : Fin 6 → ZMod 3, dotProduct (golay12Map u) (golay12Map v) = 0 :=
+    fun u v => ForMathlib.dotProduct_eq_zero_of_mem_span
+      (Set.forall_mem_range.2 fun r => Set.forall_mem_range.2 (paleyGen_orth r))
+      (range_golay12Map.le ⟨u, rfl⟩) (range_golay12Map.le ⟨v, rfl⟩)
   have hdual : ∀ y : Fin 12 → ZMod 3,
       (∀ c ∈ extTernaryGolay12, dotProduct c y = 0) ↔ y ∈ extTernaryGolay12 := by
     rw [← range_golay12Map]

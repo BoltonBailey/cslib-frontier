@@ -25,6 +25,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.CharP.Two
@@ -1337,11 +1338,8 @@ private theorem chi_dot_eq {n : ℕ} (a : Fin n → ZMod 2) (x : Fin n → Bool)
   rw [hpar]
   have hsum : (∑ i ∈ univ.filter (fun i : Fin n => a i = 1), vecOfBool x i) =
       ∑ i : Fin n, a i * vecOfBool x i := by
-    rw [sum_filter]
-    refine sum_congr rfl fun i _ => ?_
-    rcases ZMod.eq_zero_or_one (a i) with h0 | h1
-    · rw [h0, zero_mul, ite_eq_right zero_ne_one]
-    · rw [h1, one_mul, ite_eq_left rfl]
+    simp only [← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter,
+      ForMathlib.ZMod.ne_zero_iff_eq_one]
   rw [hsum]
 
 private theorem card_filter_vecOfBool {n : ℕ} (P : (Fin n → ZMod 2) → Prop) [DecidablePred P] :

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
-import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.Basic
@@ -419,15 +419,8 @@ private lemma list_sum_pi_single_eq_vec {n : ℕ} (v : Fin n → ZMod 2) :
       ∑ j ∈ S, Pi.single j (1 : ZMod 2) := by
     rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
     rfl
-  rw [hsum]
-  ext k
-  rw [Finset.sum_apply]
-  simp only [Pi.single_apply]
-  rw [Finset.sum_ite_eq]
-  split_ifs with hk
-  · exact (ZMod.eq_one_of_ne_zero (Finset.mem_filter.mp hk).2).symm
-  · by_contra hne
-    exact hk (Finset.mem_filter.mpr ⟨Finset.mem_univ k, Ne.symm hne⟩)
+  rw [hsum, ← Cslib.ForMathlib.sum_zmodTwo_smul_eq_sum_filter Finset.univ v]
+  simp only [← Pi.single_smul, smul_eq_mul, mul_one, Finset.univ_sum_single]
 
 /-- Any binary matrix `M` whose rows all have Hamming weight at most `2^d` is computed by an
 `XORCircuit` of size at most `∑ i, (wt(M i) - 1)` and depth at most `d`. -/

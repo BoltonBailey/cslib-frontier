@@ -12,6 +12,8 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.RealLog
@@ -195,7 +197,7 @@ private theorem edge_singleton_or_pair_of_isXorLinear [Fintype ι] [DecidableEq 
     intro v hv
     by_contra hvi
     have hvi1 : v i = 1 :=
-      ((by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) (v i)).resolve_left hvi
+      ZMod.eq_one_of_ne_zero hvi
     let d : ι → Bool := fun k => zmod2ToBool (v k)
     have hde : ∀ p ∈ e, C d p = false := fun p hp => by
       have h0 : boolToZMod2 (C d p) = 0 := congr_fun hv ⟨p, hp⟩
@@ -223,10 +225,9 @@ private theorem edge_singleton_or_pair_of_isXorLinear [Fintype ι] [DecidableEq 
     simp_rw [map_smul, smul_eq_mul] at hgj
     have hsum_eq : ∑ p ∈ S, coordCoeff C j p =
         ∑ p : e, coordCoeff C j p.val * g (Pi.single p 1) := by
-      simp only [S, Finset.sum_map, Function.Embedding.coeFn_mk, Finset.sum_filter,
-        Finset.univ_eq_attach]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rcases (by decide : ∀ a : ZMod 2, a = 0 ∨ a = 1) (g (Pi.single p 1)) with h | h <;> simp [h]
+      simp only [S, Finset.sum_map, Function.Embedding.coeFn_mk, Finset.univ_eq_attach,
+        mul_comm (coordCoeff C j _), ← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter,
+        ForMathlib.ZMod.ne_zero_iff_eq_one]
     rw [hsum_eq, hgj]
     by_cases hij : i = j <;> simp [projI, hij]
   have hScard : S.card ≤ 2 := (Finset.card_le_card hSe).trans (M.card_le_of_mem e he)

@@ -30,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -625,9 +626,8 @@ private theorem mulVec_eq_sum_support {m s : ℕ} (A : Matrix (Fin m) (Fin s) (Z
       ∑ i ∈ Finset.univ.filter (fun i : Fin s => A j i ≠ 0), γ i := by
     rw [Finset.sum_subtype (Finset.univ.filter (fun i : Fin s => A j i ≠ 0))
       (p := fun i : Fin s => A j i ≠ 0) (fun i => by simp)]
-  rw [hsub, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rcases zmod2_eq_zero_or_one (A j i) with h | h <;> simp [h]
+  rw [hsub]
+  exact ForMathlib.sum_zmodTwo_smul_eq_sum_filter Finset.univ (A j) γ
 
 /-- Any solution `γ` of `A.mulVec γ = b₁ - b₂` induces an explicit graph isomorphism
 `multipedeGraph A b₁ ≃g multipedeGraph A b₂` fixing the spine and flipping each foot pair `i`

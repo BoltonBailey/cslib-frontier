@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.SpielmanConstants
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -440,14 +440,7 @@ theorem exists_expander_matrix (h : ℕ) (hh : 1 ≤ h) :
       have hval : A.mulVec x r = ((deg r : ℕ) : ZMod 2) := by
         calc A.mulVec x r
             = ∑ v : Fin (2 * h), A r v * x v := rfl
-          _ = ∑ v ∈ S, A r v := by
-              rw [← Finset.sum_subset (Finset.subset_univ S)]
-              · refine Finset.sum_congr rfl fun v hv => ?_
-                rw [ZMod.eq_one_of_ne_zero (Finset.mem_filter.mp hv).2, mul_one]
-              · intro v _ hvnS
-                have h0 : x v = 0 := Classical.byContradiction fun hne =>
-                  hvnS (Finset.mem_filter.mpr ⟨Finset.mem_univ v, hne⟩)
-                rw [h0, mul_zero]
+          _ = ∑ v ∈ S, A r v := ForMathlib.dotProduct_zmodTwo_eq_sum_filter (A r) x
           _ = ∑ v ∈ S, ∑ j : Fin 12, if twoToOne (σ j) v = r then (1 : ZMod 2) else 0 := rfl
           _ = ∑ p ∈ E, if twoToOne (σ p.2) p.1 = r then (1 : ZMod 2) else 0 := by
               rw [Finset.sum_product]

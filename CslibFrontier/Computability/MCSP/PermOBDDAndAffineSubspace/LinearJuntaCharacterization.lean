@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Basic
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.AffineCharacterization
 import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 
@@ -130,12 +131,7 @@ private theorem invarianceSubspace_eq_orthogonal_span_wht (f : BooleanFunction n
         rw [(chi_real_eq_one_iff_dotProduct δ γ).mpr hdot, one_mul]
   rw [h1]
   constructor
-  · intro hall x hx
-    induction hx using Submodule.span_induction with
-    | mem y hy => exact hall y hy
-    | zero => exact zero_dotProduct δ
-    | add y₁ y₂ _ _ ih₁ ih₂ => rw [add_dotProduct, ih₁, ih₂, add_zero]
-    | smul c y _ ih => rw [smul_dotProduct, ih, smul_zero]
+  · exact fun hall x hx => ForMathlib.dotProduct_eq_zero_of_mem_span_left hall hx
   · intro hall γ hγ
     exact hall γ (Submodule.subset_span hγ)
 

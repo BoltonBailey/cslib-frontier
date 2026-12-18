@@ -12,6 +12,8 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 
 import CslibFrontier.Algorithms.Lean.Matroid.Union
 import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Rat.Cast.Order
@@ -1972,12 +1974,7 @@ theorem veblen_two_flow_iff_even_degree {n m : ℕ} (G : FinLoopMultigraph n m) 
   have hz2_to_even : HasNowhereZeroGroupFlow G (ZMod 2) →
       ∀ v : Fin n, Even (multiVertDegree G v) := by
     rintro ⟨ψ, hK, hnz⟩ v
-    have hψ1 : ∀ e : Fin m, ψ e = 1 := fun e => by
-      have hne := hnz e
-      generalize h : ψ e = z at hne ⊢
-      fin_cases z
-      · exact absurd rfl hne
-      · rfl
+    have hψ1 : ∀ e : Fin m, ψ e = 1 := fun e => ZMod.eq_one_of_ne_zero (hnz e)
     have hv := hK v
     simp only [hψ1, Finset.sum_const, nsmul_eq_mul, mul_one] at hv
     have h0 : (multiVertDegree G v : ZMod 2) = 0 := by
@@ -2004,28 +2001,14 @@ private theorem exists_int_sign_flow_of_zmod2 {n m : ℕ} {G : FinLoopMultigraph
       (∀ e : Fin m, ψ e = 0 → φ e = 0) ∧
       (∀ e : Fin m, ψ e ≠ 0 → φ e = 1 ∨ φ e = -1) := by
   let F : Finset (Fin m) := Finset.univ.filter fun e => ψ e ≠ 0
-  have hψ_ite : ∀ e : Fin m, ψ e = if e ∈ F then 1 else 0 := by
-    intro e
-    by_cases h0 : ψ e = 0
-    · have hnot : e ∉ F := fun h => (Finset.mem_filter.mp h).right h0
-      simp only [h0, hnot, ↓reduceIte]
-    · have hin : e ∈ F := Finset.mem_filter.mpr ⟨Finset.mem_univ _, h0⟩
-      simp only [hin, ↓reduceIte]
-      generalize hz : ψ e = z at h0 ⊢
-      fin_cases z
-      · exact absurd rfl h0
-      · rfl
   have heven : ∀ v : Fin n, Even (subDeg G F v) := by
     intro v
     have hv := hK v
     have hsum_eq : ∀ (P : Fin m → Prop) [DecidablePred P],
         (∑ e ∈ Finset.univ.filter P, ψ e) = ((F.filter P).card : ZMod 2) := by
       intro P _
-      rw [Finset.sum_congr rfl fun e _ => hψ_ite e, Finset.sum_ite, Finset.sum_const,
-        Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one]
-      congr 2
-      ext e
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_comm]
+      rw [ForMathlib.sum_zmodTwo_eq_card_filter, Finset.filter_filter, Finset.filter_filter]
+      simp only [and_comm]
     rw [hsum_eq, hsum_eq] at hv
     have h0 : (subDeg G F v : ZMod 2) = 0 := by
       unfold subDeg
@@ -2279,7 +2262,7 @@ private theorem isKirchhoffFlow_indicator_zmod2 {n m : ℕ} {G : FinLoopMultigra
       (∑ e ∈ Finset.univ.filter P, if e ∈ C then (1 : ZMod 2) else 0) =
         ((C.filter P).card : ZMod 2) := by
     intro P _
-    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one]
+    rw [Finset.sum_boole, Finset.filter_filter]
     congr 2
     ext e
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_comm]

@@ -12,8 +12,9 @@ public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MacWi
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.SelfDual
 public import Mathlib.Algebra.Field.Rat
 import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.GleasonEngine
+import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.DoublyEven
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.Polynomial.AlgebraMap
@@ -525,20 +526,8 @@ variable {F : Type*} {n k : ℕ}
 
 private theorem span_le_orthoDualCode [CommRing F]
     (S : Set (Fin n → F)) (hS : ∀ u ∈ S, ∀ v ∈ S, dotProduct u v = 0) :
-    Submodule.span F S ≤ orthoDualCode (Submodule.span F S) := by
-  refine Submodule.span_le.mpr fun v hv => ?_
-  let kerDot : Submodule F (Fin n → F) :=
-    { carrier := {c | dotProduct c v = 0}
-      zero_mem' := zero_dotProduct v
-      add_mem' := fun {x y} hx hy => by
-        change dotProduct (x + y) v = 0
-        rw [add_dotProduct, hx, hy, add_zero]
-      smul_mem' := fun r x hx => by
-        change dotProduct (r • x) v = 0
-        rw [smul_dotProduct, hx, smul_zero] }
-  have hle : Submodule.span F S ≤ kerDot :=
-    Submodule.span_le.mpr fun u hu => hS u hu v hv
-  exact fun c hc => hle hc
+    Submodule.span F S ≤ orthoDualCode (Submodule.span F S) :=
+  fun _ hy _ hc => ForMathlib.dotProduct_eq_zero_of_mem_span hS hc hy
 
 private theorem finrank_ge_of_surjective [Field F]
     (C : Submodule F (Fin n → F)) (f : C →ₗ[F] (Fin k → F))
@@ -571,59 +560,6 @@ private theorem homWeightEnum_eq_of_weightPoly_eq_psi [CommRing F] [Fintype F] [
 
 end WitnessHelpers
 
-private theorem zmod2_add_wt_bit :
-    ∀ a b : ZMod 2,
-      (if a + b ≠ 0 then 1 else 0) + 2 * (if a * b ≠ 0 then 1 else 0) =
-        (if a ≠ 0 then 1 else 0) + (if b ≠ 0 then 1 else 0) := by decide
-
-private theorem zmod2_mul_wt_cast :
-    ∀ a b : ZMod 2, ((if a * b ≠ 0 then 1 else 0 : ℕ) : ZMod 2) = a * b := by decide
-
-private theorem zmod2_eq_zero_or_one :
-    ∀ r : ZMod 2, r = 0 ∨ r = 1 := by decide
-
-private theorem four_dvd_weight_span_zmod2 {n : ℕ} (S : Set (Fin n → ZMod 2))
-    (hself : Submodule.span (ZMod 2) S ≤ orthoDualCode (Submodule.span (ZMod 2) S))
-    (hwt4 : ∀ u ∈ S, 4 ∣ vecHammingWeight u) :
-    ∀ c ∈ Submodule.span (ZMod 2) S, 4 ∣ vecHammingWeight c := by
-  set C := Submodule.span (ZMod 2) S
-  let D : Submodule (ZMod 2) (Fin n → ZMod 2) :=
-    { carrier := {c | c ∈ C ∧ 4 ∣ vecHammingWeight c}
-      zero_mem' := by
-        refine ⟨C.zero_mem, ?_⟩
-        rw [(vecHammingWeight_eq_zero_iff (0 : Fin n → ZMod 2)).mpr rfl]
-        exact dvd_zero 4
-      add_mem' := fun {u v} hu hv => by
-        refine ⟨C.add_mem hu.left hv.left, ?_⟩
-        have hdot : dotProduct u v = 0 := hself hv.left u hu.left
-        have hsum_wt :
-            vecHammingWeight (u + v) + 2 * vecHammingWeight (fun i => u i * v i) =
-              vecHammingWeight u + vecHammingWeight v := by
-          simp only [vecHammingWeight, card_filter, Pi.add_apply]
-          rw [mul_sum, ← sum_add_distrib, ← sum_add_distrib]
-          refine sum_congr rfl fun i _ => zmod2_add_wt_bit (u i) (v i)
-        have hcast : (vecHammingWeight (fun i => u i * v i) : ZMod 2) = dotProduct u v := by
-          unfold vecHammingWeight dotProduct
-          rw [card_filter, Nat.cast_sum]
-          exact sum_congr rfl fun i _ => zmod2_mul_wt_cast (u i) (v i)
-        rw [hdot] at hcast
-        have hdvd2 : 2 ∣ vecHammingWeight (fun i => u i * v i) :=
-          (ZMod.natCast_eq_zero_iff _ 2).mp hcast
-        rcases hdvd2 with ⟨t, ht⟩
-        rcases hu.right with ⟨a, ha⟩
-        rcases hv.right with ⟨b, hb⟩
-        refine ⟨a + b - t, ?_⟩
-        omega
-      smul_mem' := fun r c hc => by
-        rcases zmod2_eq_zero_or_one r with rfl | rfl
-        · rw [zero_smul]
-          refine ⟨C.zero_mem, ?_⟩
-          rw [(vecHammingWeight_eq_zero_iff (0 : Fin n → ZMod 2)).mpr rfl]
-          exact dvd_zero 4
-        · simpa only [one_smul] using hc }
-  have hle : C ≤ D := Submodule.span_le.mpr fun u hu => ⟨Submodule.subset_span hu, hwt4 u hu⟩
-  exact fun c hc => (hle hc).right
-
 private def extHamming8Gen (r : Fin 4) : Fin 8 → ZMod 2 :=
   fun c =>
     if c.val < 4 then (if c.val = r.val then 1 else 0)
@@ -635,14 +571,13 @@ theorem isTypeII_and_weightEnum_extHamming8 [DecidablePred (· ∈ extHamming8)]
   have horth_gen : ∀ r₁ r₂ : Fin 4, dotProduct (extHamming8Gen r₁) (extHamming8Gen r₂) = 0 := by
     decide
   have hwt4_gen : ∀ r : Fin 4, 4 ∣ vecHammingWeight (extHamming8Gen r) := by decide
-  have hle : extHamming8 ≤ orthoDualCode extHamming8 := by
-    refine span_le_orthoDualCode _ ?_
-    rintro _ ⟨r₁, rfl⟩ _ ⟨r₂, rfl⟩
-    exact horth_gen r₁ r₂
-  have hwt4 : ∀ c ∈ extHamming8, 4 ∣ vecHammingWeight c := by
-    refine four_dvd_weight_span_zmod2 _ hle ?_
-    rintro _ ⟨r, rfl⟩
-    exact hwt4_gen r
+  have horth : ∀ u ∈ Set.range extHamming8Gen, ∀ v ∈ Set.range extHamming8Gen,
+      dotProduct u v = 0 :=
+    Set.forall_mem_range.2 fun r₁ => Set.forall_mem_range.2 (horth_gen r₁)
+  have hle : extHamming8 ≤ orthoDualCode extHamming8 := span_le_orthoDualCode _ horth
+  have hwt4 : ∀ c ∈ extHamming8, 4 ∣ vecHammingWeight c := fun c hc =>
+    TietavainenGolay.four_dvd_codeWordWeight_of_mem_span horth
+      (Set.forall_mem_range.2 hwt4_gen) hc
   let proj4 : extHamming8 →ₗ[ZMod 2] (Fin 4 → ZMod 2) :=
     { toFun := fun x i => x.val ⟨i.val, by omega⟩
       map_add' := fun _ _ => rfl

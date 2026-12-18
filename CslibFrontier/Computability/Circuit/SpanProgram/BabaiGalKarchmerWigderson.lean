@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Circuit.SpanProgram.Composition
 import CslibFrontier.Computability.Circuit.SpanProgram.Dual
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
@@ -744,28 +745,24 @@ private theorem colSpan_graphIncMat_eq_top_iff (F : Type*) [Field F] {m : ℕ} (
       · have hw_mk : (⟨(⟨w.val - 1, by omega⟩ : Fin (m - 1)).val + 1, by omega⟩ : Fin m) = w :=
           Fin.ext (by dsimp only; omega)
         rw [← hw_mk, reducedVertexVec_succ, single_one_dotProduct]
-    obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun F).mp
-      (htop ▸ (Submodule.mem_top : Pi.single j₀ (1 : F) ∈ ⊤))
-    have hdot := congrArg (fun v => dotProduct v cutVec) hc
-    rw [sum_dotProduct, single_one_dotProduct] at hdot
-    have hlhs : ∑ e : s, dotProduct (c e • fun j : Fin (m - 1) => graphIncMat F j e.val) cutVec =
-        0 := Finset.sum_eq_zero fun e _ => by
-      rw [smul_dotProduct, smul_eq_mul]
-      have hout : s(e.val.val.out.1, e.val.val.out.2) = e.val.val := Quot.out_eq e.val.val
-      have hiff : Relation.ReflTransGen adj v0 e.val.val.out.2 ↔
-          Relation.ReflTransGen adj v0 e.val.val.out.1 :=
-        ⟨fun h2 => h2.tail ⟨e.val, e.property, hout.symm.trans Sym2.eq_swap⟩,
-         fun h1 => h1.tail ⟨e.val, e.property, hout.symm⟩⟩
-      change c e * dotProduct (reducedVertexVec F e.val.val.out.2 -
-          reducedVertexVec F e.val.val.out.1) cutVec = 0
-      rw [sub_dotProduct, hdot_v, hdot_v, show (if Relation.ReflTransGen adj v0 e.val.val.out.2
-          then (0 : F) else 1) = if Relation.ReflTransGen adj v0 e.val.val.out.1 then 0 else 1
-          from by simp [hiff], sub_self, mul_zero]
-    rw [hlhs] at hdot
+    have hdot : dotProduct (Pi.single j₀ (1 : F)) cutVec = 0 :=
+      ForMathlib.dotProduct_eq_zero_of_mem_span_left (Set.forall_mem_range.2 fun e : s => by
+        have hout : s(e.val.val.out.1, e.val.val.out.2) = e.val.val := Quot.out_eq e.val.val
+        have hiff : Relation.ReflTransGen adj v0 e.val.val.out.2 ↔
+            Relation.ReflTransGen adj v0 e.val.val.out.1 :=
+          ⟨fun h2 => h2.tail ⟨e.val, e.property, hout.symm.trans Sym2.eq_swap⟩,
+           fun h1 => h1.tail ⟨e.val, e.property, hout.symm⟩⟩
+        change dotProduct (reducedVertexVec F e.val.val.out.2 -
+            reducedVertexVec F e.val.val.out.1) cutVec = 0
+        rw [sub_dotProduct, hdot_v, hdot_v, show (if Relation.ReflTransGen adj v0 e.val.val.out.2
+            then (0 : F) else 1) = if Relation.ReflTransGen adj v0 e.val.val.out.1 then 0 else 1
+            from by simp [hiff], sub_self])
+        (htop ▸ (Submodule.mem_top : Pi.single j₀ (1 : F) ∈ ⊤))
+    rw [single_one_dotProduct] at hdot
     have hu_mk : (⟨j₀.val + 1, by omega⟩ : Fin m) = u := Fin.ext (by dsimp only [j₀]; omega)
     dsimp only [cutVec] at hdot
     rw [hu_mk, ite_eq_right hnot] at hdot
-    exact zero_ne_one hdot
+    exact one_ne_zero hdot
   · intro hconn
     have hreach : ∀ u : Fin m, Relation.ReflTransGen adj v0 u → reducedVertexVec F u ∈ colSpan := by
       intro u hpath

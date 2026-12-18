@@ -8880,6 +8880,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Un
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.FastDelete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Layout
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
+public import CslibFrontier.Foundations.Data.ZMod.TwoSum
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Registers
 public import CslibFrontier.Foundations.Relation.Layered
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
@@ -16876,6 +16877,7 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Memb
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.HiltonMilnerGreeneKleitmanAndBaranyai.SplitFlow
 public import CslibFrontier.Computability.Languages.D0L.Decidable
 public import CslibFrontier.Logics.FirstOrder.Ordered.Encoding
+public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.DoublyEven
 public import CslibFrontier.Foundations.BooleanAnalysis.Fibers
 public import CslibFrontier.Crypto.Primitives.PRG.SpectrallyScheduledINW.ExplicitTower
 public import CslibFrontier.Foundations.Geometry.FiniteHilbertCoordinates
@@ -18008,6 +18010,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.MaxSAT
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Path
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateSetupParams
 public import CslibFrontier.Foundations.Quantum.Fourier
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Routed
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Basic
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin.Routing

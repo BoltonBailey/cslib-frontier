@@ -13,6 +13,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.LinearAlgebra.Span.Defs
 public import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Algorithms.Matching.Edmonds
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform.Translate
 import Mathlib.LinearAlgebra.Lagrange
@@ -536,12 +537,9 @@ theorem rowOutsideSpan_iff_exists_ker_decode_one (O : LinearOKVS K F m) (keys : 
     O.RowOutsideSpan keys x ↔ ∃ z : Fin m → F, O.rowMatrix keys *ᵥ z = 0 ∧ O.decode z x = 1 := by
   refine ⟨exists_ker_dotProduct_one, ?_⟩
   rintro ⟨z, hz, hdec⟩ hmem
-  let φ : (Fin m → F) →ₗ[F] F := (dotProductBilin F F).flip z
-  have hle : Submodule.span F (Set.range (O.rowMatrix keys)) ≤ LinearMap.ker φ := by
-    rw [Submodule.span_le]
-    rintro _ ⟨i, rfl⟩
-    exact congrFun hz i
-  exact zero_ne_one ((hle hmem : O.decode z x = 0).symm.trans hdec)
+  have h0 : O.decode z x = 0 :=
+    ForMathlib.dotProduct_eq_zero_of_mem_span_left (Set.forall_mem_range.2 (congrFun hz)) hmem
+  exact zero_ne_one (h0.symm.trans hdec)
 
 end LinearOKVS
 

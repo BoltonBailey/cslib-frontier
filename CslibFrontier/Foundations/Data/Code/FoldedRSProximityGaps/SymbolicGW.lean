@@ -13,6 +13,7 @@ public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.Matrix.Adjugate
@@ -360,22 +361,13 @@ theorem exists_poly_matrix_kernel_vec {F Row Col : Type*} [Field F] [Fintype Row
       change MK r ∈ Submodule.span K (Set.range ((fun r => MK r) ∘ R_piv))
       rw [hR_span]
       exact Submodule.subset_span ⟨r, rfl⟩
-    rw [Submodule.mem_span_range_iff_exists_fun] at hr_mem
-    obtain ⟨lam, hlam⟩ := hr_mem
-    have hι_mul : ι ((M *ᵥ v) r) = (MK *ᵥ (ι ∘ v)) r := by
+    have hι_mul : ι ((M *ᵥ v) r) = MK r ⬝ᵥ (ι ∘ v) := by
       simp [Matrix.mulVec, dotProduct, MK, map_sum, map_mul]
     rw [hι_mul]
-    have hrow : (MK *ᵥ (ι ∘ v)) r = MK r ⬝ᵥ (ι ∘ v) := rfl
-    rw [hrow, ← hlam]
-    simp only [dotProduct, Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_mul]
-    rw [Finset.sum_comm]
-    apply Finset.sum_eq_zero
-    intro i _
-    simp_rw [Function.comp_apply, mul_assoc, ← Finset.mul_sum]
-    have hpiv0 : ∑ c : Col, MK (R_piv i) c * ι (v c) = 0 := by
-      have h1 := congr_arg ι (hMv_piv i)
-      simpa [Matrix.mulVec, dotProduct, MK, map_sum, map_mul] using h1
-    rw [hpiv0, mul_zero]
+    refine ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 fun i => ?_) hr_mem
+    have h1 := congr_arg ι (hMv_piv i)
+    simpa [Matrix.mulVec, dotProduct, MK, map_sum, map_mul] using h1
   have hdet_bnd : ∀ (A : Matrix (Fin ρ) (Fin ρ) R) (idx : Fin ρ → Col),
       Function.Injective idx → (∀ i j, (A i j).totalDegree ≤ colDeg (idx j)) →
       A.det.totalDegree ≤ Dbnd := by

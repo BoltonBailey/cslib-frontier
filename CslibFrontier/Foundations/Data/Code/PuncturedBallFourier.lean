@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
@@ -273,15 +274,7 @@ variable {n w : ℕ}
 private theorem neg_one_pow_dotProduct_bitEquiv (x : Fin n → ZMod 2) (y : Fin n → Bool) :
     (-1 : ℝ) ^ ((fun i => BitString.bitEquiv.symm (y i)) ⬝ᵥ x).val =
       BitString.chi ℝ (univ.filter fun i => x i ≠ 0) y := by
-  have hdot : (fun i => BitString.bitEquiv.symm (y i)) ⬝ᵥ x =
-      ∑ i ∈ univ.filter fun i => x i ≠ 0, BitString.bitEquiv.symm (y i) := by
-    rw [dotProduct, sum_filter]
-    refine sum_congr rfl fun i _ => ?_
-    by_cases hx : x i = 0
-    · simp [hx]
-    · have hx1 : x i = 1 := by revert hx; generalize x i = z; decide +revert
-      simp [hx1]
-  rw [hdot, ZMod.neg_one_pow_val_sum, BitString.chi]
+  rw [ForMathlib.dotProduct_zmodTwo_eq_sum_filter, ZMod.neg_one_pow_val_sum, BitString.chi]
   refine prod_congr rfl fun i _ => ?_
   cases y i <;> rfl
 

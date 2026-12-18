@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.FieldTheory.Finiteness
@@ -996,9 +997,7 @@ private lemma badEvent_vector_in_interval {b : ℕ} (hb : 4 ≤ b) {k : ℕ} (hk
     have hidx : (⟨k + (j.val - k), by omega⟩ : Fin b) = j := Fin.ext (Nat.add_sub_cancel' hj)
     rwa [hidx] at h
   have hdot_km1 : vecEquiv b (s.matrix ⟨k - 1, by omega⟩) ⬝ᵥ v = 0 := by
-    refine Submodule.span_induction ?_ (zero_dotProduct v)
-      (fun x y _ _ hx hy => by rw [add_dotProduct, hx, hy, add_zero])
-      (fun c x _ hx => by rw [smul_dotProduct, hx, smul_zero]) hs.row_pred_mem_span
+    refine ForMathlib.dotProduct_eq_zero_of_mem_span_left ?_ hs.row_pred_mem_span
     rintro _ ⟨i, rfl⟩
     exact hdot_high ⟨k + i.val, by omega⟩ (Nat.le_add_right k i.val)
   have hdot_km2 : vecEquiv b (s.matrix ⟨k - 2, by omega⟩) ⬝ᵥ v = 1 := by

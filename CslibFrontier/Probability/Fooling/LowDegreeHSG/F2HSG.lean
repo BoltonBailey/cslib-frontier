@@ -15,6 +15,8 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Addition
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -558,21 +560,8 @@ private theorem smallBias_prob_diffDir_deg_drop {n : ℕ} {ε : ℝ} {D : PMF (B
       rw [subsetMobius_diffDir_top hpos (mem_lowDegree_totalDegree P) a hT₀_card]
       have hsplit : (∑ i ∈ T₀ᶜ, μ (insert i T₀) * bitVal (ZMod 2) (a i)) =
           ∑ i ∈ U, bitVal (ZMod 2) (a i) := by
-        rw [← sum_filter_add_sum_filter_not T₀ᶜ (fun i => μ (insert i T₀) = 1)]
-        have h1 : (∑ i ∈ U, μ (insert i T₀) * bitVal (ZMod 2) (a i)) =
-            ∑ i ∈ U, bitVal (ZMod 2) (a i) :=
-          sum_congr rfl fun i hi => by rw [(mem_filter.1 hi).2, one_mul]
-        have h2 : (∑ i ∈ T₀ᶜ.filter (fun i => ¬ μ (insert i T₀) = 1),
-            μ (insert i T₀) * bitVal (ZMod 2) (a i)) = 0 :=
-          sum_eq_zero fun i hi => by
-            have hne1 : μ (insert i T₀) ≠ 1 := (mem_filter.1 hi).2
-            have h0 : μ (insert i T₀) = 0 := by
-              have hlt := ZMod.val_lt (μ (insert i T₀))
-              have hne : (μ (insert i T₀)).val ≠ 1 := fun hv =>
-                hne1 (by rw [← ZMod.natCast_zmod_val (μ (insert i T₀)), hv]; rfl)
-              exact (ZMod.val_eq_zero _).1 (by omega)
-            rw [h0, zero_mul]
-        rw [h1, h2, add_zero]
+        simp only [U, ← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter,
+          ForMathlib.ZMod.ne_zero_iff_eq_one]
       rw [hsplit]
       simp only [← bitEquiv_symm_apply, ← map_sum, ← parityOn_eq_sum, ha, bitEquiv_symm_true]
     have hne0 : (fun x => P (x + a) - P x) ≠ 0 := by

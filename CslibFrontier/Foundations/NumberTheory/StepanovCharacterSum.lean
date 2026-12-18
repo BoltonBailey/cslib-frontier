@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.NatDegree
 
 /-!
@@ -971,15 +973,8 @@ private theorem stdAddChar_paley_eq_outside {F : Type*} [Field F] [Fintype F] [D
       (-(quadraticChar F (-1) : ℂ)) ^ U.card * (quadraticChar F (∏ y ∈ U, (x - y)) : ℂ) := by
   intro U
   set sgn : ℂ := -(quadraticChar F (-1) : ℂ)
-  have hu_one : ∀ y ∈ U, u y = 1 := fun y hy => by
-    have hcases : ∀ b : ZMod 2, b = 0 ∨ b = 1 := by decide
-    exact (hcases (u y)).resolve_left (Finset.mem_filter.mp hy).2
-  have hsum_U : (∑ y : F, K x y * u y) = ∑ y ∈ U, K x y := by
-    rw [← Finset.sum_subset (Finset.subset_univ U)]
-    · exact Finset.sum_congr rfl fun y hy => by rw [hu_one y hy, mul_one]
-    · intro y _ hyU
-      have hy0 : u y = 0 := by simpa [U] using hyU
-      rw [hy0, mul_zero]
+  have hsum_U : (∑ y : F, K x y * u y) = ∑ y ∈ U, K x y :=
+    Cslib.ForMathlib.dotProduct_zmodTwo_eq_sum_filter (K x) u
   have hsum_prod : ZMod.stdAddChar (∑ y ∈ U, K x y) = ∏ y ∈ U, ZMod.stdAddChar (K x y) := by
     have h := map_prod (ZMod.stdAddChar (N := 2)).toMonoidHom
       (fun y => Multiplicative.ofAdd (K x y)) U
@@ -990,8 +985,7 @@ private theorem stdAddChar_paley_eq_outside {F : Type*} [Field F] [Fintype F] [D
     have hxy : x ≠ y := fun heq => hxU (heq ▸ hy)
     have hchi_neg : (quadraticChar F (y - x) : ℂ) = -sgn * (quadraticChar F (x - y) : ℂ) := by
       rw [show y - x = (-1 : F) * (x - y) by ring, map_mul, Int.cast_mul]; simp [sgn]
-    have hK_cases : ∀ b : ZMod 2, b = 0 ∨ b = 1 := by decide
-    rcases hK_cases (K x y) with hK0 | hK1
+    rcases ZMod.eq_zero_or_one (K x y) with hK0 | hK1
     · have hq_neg : quadraticChar F (y - x) = -1 :=
         quadraticChar_neg_one_iff_not_isSquare.mpr fun hsq =>
           zero_ne_one (hK0 ▸ (hK x y hxy).mpr hsq)

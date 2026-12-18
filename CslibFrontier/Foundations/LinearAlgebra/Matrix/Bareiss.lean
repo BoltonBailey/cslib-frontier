@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.Echelon.Pivot
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
@@ -531,24 +532,16 @@ theorem rank_rrefOfBareiss (hΔ : pivotDet A S C ≠ 0) : (rrefOfBareiss A S C).
   exact congrArg (fun s : Submodule K (Fin n → K) => Module.finrank K s)
     (span_row_rrefOfBareiss hΔ)
 
-/-- A vector orthogonal to every member of a family is orthogonal to its span. -/
-private theorem dotProduct_eq_zero_of_mem_span {ι : Type*} {M : ι → Fin n → K} {v : Fin n → K}
-    (hv : ∀ i, M i ⬝ᵥ v = 0) {w : Fin n → K} (hw : w ∈ Submodule.span K (Set.range M)) :
-    w ⬝ᵥ v = 0 := by
-  induction hw using Submodule.span_induction with
-  | mem x hx => obtain ⟨i, rfl⟩ := hx; exact hv i
-  | zero => exact zero_dotProduct v
-  | add x y _ _ hx hy => rw [add_dotProduct, hx, hy, add_zero]
-  | smul c x _ hx => rw [smul_dotProduct, hx, smul_zero]
-
 /-- `rrefOfBareiss` has the exact same kernel as `A`. -/
 theorem ker_mulVecLin_rrefOfBareiss (hΔ : pivotDet A S C ≠ 0) :
     LinearMap.ker (rrefOfBareiss A S C).mulVecLin = LinearMap.ker A.mulVecLin := by
   ext v
   simp only [LinearMap.mem_ker, mulVecLin_apply, funext_iff, mulVec, Pi.zero_apply]
   have hspan := span_row_rrefOfBareiss hΔ
-  exact ⟨fun hv i => dotProduct_eq_zero_of_mem_span hv (hspan.ge (subset_span ⟨i, rfl⟩)),
-    fun hv i => dotProduct_eq_zero_of_mem_span hv (hspan.le (subset_span ⟨i, rfl⟩))⟩
+  exact ⟨fun hv i => Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 hv) (hspan.ge (subset_span ⟨i, rfl⟩)),
+    fun hv i => Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 hv) (hspan.le (subset_span ⟨i, rfl⟩))⟩
 
 /-- The selected pivot rows `A ∘ S` are linearly independent whenever `pivotDet A S C ≠ 0`. -/
 theorem linearIndependent_row_of_pivotDet_ne_zero (hΔ : pivotDet A S C ≠ 0) :
@@ -776,9 +769,10 @@ theorem mulVec_solveVec_eq_iff_exists_mulVec_eq {A : Matrix (Fin m) (Fin n) K}
   ext i
   have hi : A i ∈ span K (Set.range fun a : Fin k => A (S a)) :=
     (span_rowBasis_eq_of_bareiss_terminal hΔ hterm).ge (subset_span ⟨i, rfl⟩)
-  have hdot := dotProduct_eq_zero_of_mem_span (v := x - solveVec A S C (A *ᵥ x)) (fun a => by
-    rw [dotProduct_sub]
-    exact sub_eq_zero.2 (mulVec_solveVec_pivot hΔ (A *ᵥ x) a).symm) hi
+  have hdot := Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+    (v := x - solveVec A S C (A *ᵥ x)) (Set.forall_mem_range.2 fun a => by
+      rw [dotProduct_sub]
+      exact sub_eq_zero.2 (mulVec_solveVec_pivot hΔ (A *ᵥ x) a).symm) hi
   rw [dotProduct_sub] at hdot
   exact (sub_eq_zero.mp hdot).symm
 

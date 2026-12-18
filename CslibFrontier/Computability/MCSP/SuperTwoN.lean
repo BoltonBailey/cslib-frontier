@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Finset.Average
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.SumRing
@@ -313,10 +314,8 @@ private theorem card_constAffines_false {m : ℕ} (U : Finset (BitString m)) (x0
       cases b0 <;> cases hDot : a ⬝ᵥ x0 <;> simp_all
     refine Finset.mem_filter.mpr
       ⟨Finset.mem_univ _, Cslib.BitString.mem_orthogonal.mpr fun w hw => ?_⟩
+    refine ForMathlib.dotProduct_eq_zero_of_mem_span_left (fun z hz => ?_) hw
     rw [dotProduct_comm]
-    refine Submodule.span_induction (fun z hz => ?_) (dotProduct_zero a)
-      (fun u v _ _ hu hv => by rw [dotProduct_add, hu, hv]; rfl)
-      (fun c u _ hu => by cases c <;> simp [hu]) hw
     obtain ⟨z', hz', rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hz)
     have hOnZ := hOn z' hz'
     rw [dotProduct_add, hb0]

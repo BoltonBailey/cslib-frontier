@@ -18,6 +18,8 @@ public import CslibFrontier.Logics.Propositional.CNF.Parity
 public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -1122,13 +1124,6 @@ theorem exists_ns_refutation_xorCNF_of_charP_two {m n : ℕ} {R : Type*} [CommRi
       NS.degree ((xorCNF H b).toBoolPolys R ++ boolAxioms (Fin n) R) P ≤ 3 := by
   classical
   let S₁ : Finset (Fin m) := Finset.univ.filter fun e => s e = 1
-  have hs_eq_one (e : Fin m) : s e = if e ∈ S₁ then 1 else 0 := by
-    simp only [S₁, mem_filter, mem_univ, true_and]
-    by_cases h1 : s e = 1
-    · rw [ite_eq_left h1, h1]
-    · rw [ite_eq_right h1]
-      have hz2 : ∀ z : ZMod 2, z ≠ 1 → z = 0 := by decide
-      exact hz2 (s e) h1
   let idxSet : Finset (Σ _ : Fin m, Finset (Fin n)) := S₁.sigma fun e =>
     {A ∈ (H e).powerset | parityOn (H e) (fun i => decide (i ∈ A)) ≠ b e}
   let polyOf (p : Σ _ : Fin m, Finset (Fin n)) : MvPolynomial (Fin n) R :=
@@ -1148,15 +1143,8 @@ theorem exists_ns_refutation_xorCNF_of_charP_two {m n : ℕ} {R : Type*} [CommRi
         (hz_sum : ∑ e : Fin m, (if P e then s e else 0) = z) :
         (#{e ∈ S₁ | P e} : MvPolynomial (Fin n) R) = (z.val : MvPolynomial (Fin n) R) := by
       have hz : (#{e ∈ S₁ | P e} : ZMod 2) = z := by
-        rw [← hz_sum]
-        calc (#{e ∈ S₁ | P e} : ZMod 2)
-            = ∑ e ∈ S₁, if P e then (1 : ZMod 2) else 0 := by rw [Finset.sum_boole]
-          _ = ∑ e : Fin m, if e ∈ S₁ then (if P e then (1 : ZMod 2) else 0) else 0 := by
-              rw [Finset.sum_ite_mem, Finset.univ_inter]
-          _ = ∑ e : Fin m, if P e then s e else 0 := by
-              refine Finset.sum_congr rfl fun e _ => ?_
-              rw [hs_eq_one e]
-              by_cases he : e ∈ S₁ <;> by_cases hP : P e <;> simp only [he, hP, ↓reduceIte]
+        rw [← hz_sum, ← Finset.sum_filter, Cslib.ForMathlib.sum_zmodTwo_eq_card_filter]
+        simp only [S₁, Finset.filter_filter, Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one, and_comm]
       have hmod : #{e ∈ S₁ | P e} % 2 = z.val := by
         simpa only [ZMod.val_natCast] using congrArg ZMod.val hz
       rw [CharP.cast_eq_mod (R := MvPolynomial (Fin n) R) (p := 2), hmod]

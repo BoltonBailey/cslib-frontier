@@ -12,11 +12,11 @@ public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Foundations.Probability.FinDist
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Finset.Powerset
-import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.BernoulliMatrix
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Ring.GeomSum
@@ -198,7 +198,7 @@ theorem colSupportMatrix_weight_one {k n c : ℕ} (f : Fin n → ColSupport k c)
   have hmul : ∀ i : Fin k, (colSupportMatrix f).mulVec x i = if i ∈ (f j₀).val then 1 else 0 := by
     intro i
     change dotProduct (colSupportMatrix f i) x = _
-    rw [dotProduct_eq_sum_filter, hj₀, Finset.sum_singleton]
+    rw [ForMathlib.dotProduct_zmodTwo_eq_sum_filter, hj₀, Finset.sum_singleton]
     rfl
   have hwt : hammingWeight ((colSupportMatrix f).mulVec x) = (f j₀).val.card := by
     rw [hammingWeight_eq_card_filter]
@@ -267,7 +267,7 @@ theorem colSupport_union_card_le {k n c : ℕ} (f : Fin n → ColSupport k c)
     rw [Finset.mem_filter]
     refine ⟨Finset.mem_univ i, ?_⟩
     change dotProduct (colSupportMatrix f i) x ≠ 0
-    rw [dotProduct_eq_sum_filter]
+    rw [ForMathlib.dotProduct_zmodTwo_eq_sum_filter]
     have hsum_val : (∑ j ∈ S, colSupportMatrix f i j) = (deg i : ZMod 2) := by
       unfold colSupportMatrix
       simp only [Matrix.of_apply]

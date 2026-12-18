@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.D
 import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.DicksonClassification
 import CslibFrontier.Foundations.Data.Nat.DigitSum
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Nat.Choose.Factorization
 import Mathlib.Data.Nat.Choose.Multinomial
@@ -248,15 +249,9 @@ private theorem two_pow_dvd_boolHammingWeight {n d : ℕ} (hd : 1 ≤ d)
       rw [anf_expansion f x]
       dsimp only [F]
       rw [Int.cast_sum]
-      have hsub : (∑ S : Finset (Fin n), boolAnfCoeff f S * ∏ i ∈ S, x i) =
-          ∑ S ∈ 𝒜, boolAnfCoeff f S * ∏ i ∈ S, x i := by
-        symm
-        refine Finset.sum_subset (Finset.filter_subset _ _) fun S _ hS => ?_
-        simp only [𝒜, mem_filter, mem_univ, true_and, not_not] at hS
-        rw [hS, zero_mul]
-      rw [hsub]
-      refine sum_congr rfl fun S hS => ?_
-      rw [ZMod.eq_one_of_ne_zero (mem_filter.mp hS).2, one_mul, prod_eq_ite_subset]
+      simp only [← smul_eq_mul, ForMathlib.sum_zmodTwo_smul_eq_sum_filter]
+      refine sum_congr rfl fun S _ => ?_
+      rw [prod_eq_ite_subset]
       split_ifs <;> simp
     by_cases hfx : f x = 0
     · rw [ite_eq_right (not_not.mpr hfx), sub_zero]
@@ -435,16 +430,7 @@ private theorem boolAnfCoeff_eq_zero_of_two_dvd_wt_sub {n : ℕ}
     boolAnfCoeff g S = 0 := by
   have hcast : ((univ.filter fun α : Fin n → ZMod 2 =>
       (∀ i, α i ≠ 0 → i ∈ S) ∧ g α ≠ 0).card : ZMod 2) = boolAnfCoeff g S := by
-    unfold boolAnfCoeff
-    have hfilt : (univ.filter fun α : Fin n → ZMod 2 =>
-        (∀ i, α i ≠ 0 → i ∈ S) ∧ g α ≠ 0) =
-        (univ.filter fun α : Fin n → ZMod 2 => ∀ i, α i ≠ 0 → i ∈ S).filter
-          fun α => g α ≠ 0 := by
-      ext α
-      simp
-    rw [hfilt, Finset.card_filter, Nat.cast_sum]
-    refine sum_congr rfl fun α _ => ?_
-    rcases ZMod.eq_zero_or_one (g α) with h' | h' <;> simp [h']
+    rw [boolAnfCoeff, ForMathlib.sum_zmodTwo_eq_card_filter, filter_filter]
   rw [← hcast]
   have hcast_int : (((univ.filter fun α : Fin n → ZMod 2 =>
       (∀ i, α i ≠ 0 → i ∈ S) ∧ g α ≠ 0).card : ℤ) : ZMod 2) = 0 :=

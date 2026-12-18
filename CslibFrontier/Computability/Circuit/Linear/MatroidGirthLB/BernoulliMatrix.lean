@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import CslibFrontier.Foundations.Probability.FinDist
 import CslibFrontier.Foundations.Data.ZMod.Two
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -118,19 +119,6 @@ theorem bernoulliDist_expect_zmodSign (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) 
     FinDist ℝ (Matrix (Fin m) (Fin k) (ZMod 2)) :=
   FinDist.pi (fun _ : Fin m => bernoulliVecDist k p hp0 hp1)
 
-theorem dotProduct_eq_sum_filter {k : ℕ} (r b : Fin k → ZMod 2) :
-    dotProduct r b = ∑ j ∈ Finset.univ.filter (fun j => b j ≠ 0), r j := by
-  unfold dotProduct
-  rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun j => b j ≠ 0)]
-  have h0 : ∑ j ∈ Finset.univ.filter (fun j => ¬ b j ≠ 0), r j * b j = 0 := by
-    refine Finset.sum_eq_zero fun j hj => ?_
-    have hbj : b j = 0 := not_not.mp (Finset.mem_filter.mp hj).2
-    simp only [hbj, mul_zero]
-  rw [h0, add_zero]
-  refine Finset.sum_congr rfl fun j hj => ?_
-  have hbj : b j = 1 := ZMod.eq_one_of_ne_zero (Finset.mem_filter.mp hj).2
-  simp only [hbj, mul_one]
-
 /-- Exact Fourier character bias of a Bernoulli(`p`) dot product:
 `E[zmodSign (r ⋅ b)] = (1 - 2 p)^{wt(b)}`. -/
 theorem bernoulliVecDist_expect_zmodSign_dotProduct {k : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
@@ -142,7 +130,7 @@ theorem bernoulliVecDist_expect_zmodSign_dotProduct {k : ℕ} {p : ℝ} (hp0 : 0
   have hEq : (fun r : Fin k → ZMod 2 => zmodSign (dotProduct r b)) =
       (fun r => ∏ j : Fin k, g j (r j)) := by
     funext r
-    rw [dotProduct_eq_sum_filter, zmodSign_sum]
+    rw [ForMathlib.dotProduct_zmodTwo_eq_sum_filter, zmodSign_sum]
     dsimp only [g]
     rw [Finset.prod_ite, Finset.prod_const_one, mul_one]
     congr 1

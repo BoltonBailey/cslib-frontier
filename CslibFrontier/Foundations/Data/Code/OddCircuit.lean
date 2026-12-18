@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -140,30 +141,13 @@ section ZModTwo
 
 variable {G : Type*} [AddCommGroup G] [Module (ZMod 2) G]
 
-/-- Over `𝔽₂`, a linear combination is the sum of the vectors with nonzero coefficient. -/
-theorem sum_zmodTwo_smul_eq_sum_filter {α : Type*} (s : Finset α) (a : α → ZMod 2) (f : α → G) :
-    ∑ i ∈ s, a i • f i = ∑ i ∈ s with a i ≠ 0, f i := by
-  classical
-  rw [sum_filter]
-  refine sum_congr rfl fun i _ => ?_
-  by_cases h : a i = 0
-  · simp [h]
-  · have h1 : a i = 1 := by revert h; generalize a i = z; decide +revert
-    simp [h1]
-
-/-- Over `𝔽₂`, the sum of the coefficients is the parity of the number of nonzero ones. -/
-theorem sum_zmodTwo_eq_card_filter {α : Type*} (s : Finset α) (a : α → ZMod 2) :
-    ∑ i ∈ s, a i = (#{i ∈ s | a i ≠ 0} : ZMod 2) := by
-  classical
-  simpa using sum_zmodTwo_smul_eq_sum_filter s a (fun _ => (1 : ZMod 2))
-
 /-- Over `𝔽₂`, a finite set in which no nonempty subset sums to zero is linearly independent. -/
 theorem linearIndepOn_of_forall_sum_ne_zero {s : Finset G}
     (hs : ∀ T ⊆ s, T.Nonempty → ∑ x ∈ T, x ≠ 0) : LinearIndepOn (ZMod 2) id (s : Set G) := by
   rw [linearIndepOn_finset_iff]
   intro a ha i hi
   by_contra hai
-  rw [sum_zmodTwo_smul_eq_sum_filter] at ha
+  rw [ForMathlib.sum_zmodTwo_smul_eq_sum_filter] at ha
   exact hs _ (filter_subset _ _) ⟨i, mem_filter.2 ⟨hi, hai⟩⟩ ha
 
 /-- **The rank of a circuit** [Saglam2027, Section 2]. Removing one element of a zero-sum circuit
@@ -212,13 +196,13 @@ theorem exists_dotProduct_eq_one_of_even {K : Finset (ι → ZMod 2)}
     have hsum : ∑ x, a x • (x : ι → ZMod 2) = 0 := by
       ext i
       simpa [comb, Fintype.linearCombination_apply] using ha i
-    rw [sum_zmodTwo_smul_eq_sum_filter] at hsum
+    rw [ForMathlib.sum_zmodTwo_smul_eq_sum_filter] at hsum
     have heven := hK ((univ.filter fun x : K => a x ≠ 0).map (Function.Embedding.subtype _))
       (by intro y hy; obtain ⟨x, -, rfl⟩ := mem_map.1 hy; exact x.property)
       (by rwa [sum_map])
     rw [card_map] at heven
     simp only [LinearMap.mem_ker, ones, Fintype.linearCombination_apply, smul_eq_mul, mul_one]
-    rw [sum_zmodTwo_eq_card_filter, (ZMod.natCast_eq_zero_iff_even).2 heven]
+    rw [ForMathlib.sum_zmodTwo_eq_card_filter, (ZMod.natCast_eq_zero_iff_even).2 heven]
   obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun (ZMod 2)).1
     (mem_span_of_iInf_ker_le_ker hker)
   refine ⟨c, fun x hx => ?_⟩

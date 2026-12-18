@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.BinaryGolay
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Classification
+public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.DoublyEven
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Lloyd
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.TernaryGolay
 
@@ -50,6 +51,8 @@ Umbrella module re-exporting a self-contained, purely algebraic, kernel-checked 
 * `Basic`: `codeWordWeight`, `codeWordDist`, `IsPerfectCode`, `IsSteinerSystem`, `lloydPoly`,
   sphere-packing identity, finite-field linear-code puncturing (`IsLinearPerfectCode`), and
   shared `ZMod 2` weight helpers.
+* `DoublyEven`: generator criterion for doubly-even binary spans
+  (`four_dvd_codeWordWeight_of_mem_span`).
 * `BinaryGolay`: `extCyclicHamming8`, Turyn's `extBinaryGolay24`, `exists_binaryGolay23_perfect`,
   `exists_steinerSystem_5_8_24`, and `extBinaryGolay24_properties`.
 * `TernaryGolay`: `paley5Entry`, Pless's `extTernaryGolay12`, `exists_ternaryGolay11_perfect`,
