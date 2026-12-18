@@ -54,21 +54,23 @@ This module develops two classical prime-modulus steps modeled after `[Regev2009
     every good secret, as well as one-sided sign elimination turning any good-secret fraction into
     average-case advantage (`advantage_amplifyDistinguisherWord_ge_of_goodFraction`).
   * `rerandomizeDistinguisherWord`: certified uniform strict-PPT single-block secret
-    re-randomization (via `shiftRerandomizeRows`) turning an average-case distinguisher into one
-    with uniform per-secret advantage on every fixed secret `s`, which composes with
-    `amplifyDistinguisherWord` to yield an all-secret `1 - 2 ^ (-t)` distinguisher
-    (`allSecret_exp_bounds_of_avg_advantage`).
+    re-randomization (via `shiftRerandomizeRows`, accepting binary `encNat` modulus schedules
+    `q`) turning an average-case distinguisher into one with uniform per-secret advantage on every
+    fixed secret `s`, which composes with `amplifyDistinguisherWord` to yield an all-secret
+    `1 - 2 ^ (-t)` distinguisher (`allSecret_exp_bounds_of_avg_advantage`).
 * **Worst-case all-secret search-to-decision (after `[Regev2009]` Lemma 4.2, p. 31):**
-  * `rerandomizeSearchWord`: certified uniform strict-PPT standalone search self-reduction reducing
-    arbitrary fixed secrets `s` to uniform-secret `searchGame` up to `n * (q / 2 ^ width)` TV
-    error (`succProbability_fixedSecretSearchGame_rerandomizeSearchWord`).
+  * `rerandomizeSearchWord`: certified uniform strict-PPT standalone search self-reduction
+    (accepting binary `encNat` modulus schedules `q`) reducing arbitrary fixed secrets `s` to
+    uniform-secret `searchGame` up to `n * (q / 2 ^ width)` TV error
+    (`succProbability_fixedSecretSearchGame_rerandomizeSearchWord`).
   * `one_sub_inv_two_pow_le_reduceSearchToDecisionWord` and
     `one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord`: overwhelming `1 - 2 ^ (-t)`
     recovery for every fixed secret `s : Fin n → ZMod q` directly via `reduceSearchToDecisionWord`
     (reusing `fixedSecretSearchGame_reduceSearchToDecisionWord_ge` from `.Efficient`) from either an
     average-case distinguisher or a good-secret-fraction distinguisher, yielding the constructive
-    asymptotic theorems `exists_worstCaseSolver_of_nonnegl_advantage` and
-    `exists_worstCaseSolver_of_nonnegl_goodFraction`.
+    asymptotic theorems `exists_worstCaseSolver_of_nonnegl_advantage`,
+    `exists_worstCaseSearchSolver_of_not_primeDecisionLWE`, `primeDecisionLWE_of_worstCaseSearch`,
+    and `exists_worstCaseSolver_of_nonnegl_goodFraction`.
 
 ## Main definitions
 
@@ -111,8 +113,11 @@ This module develops two classical prime-modulus steps modeled after `[Regev2009
 * `Cslib.Crypto.PrimeLWE.one_sub_inv_two_pow_le_reduceSearchToDecisionWord`,
   `Cslib.Crypto.PrimeLWE.one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord`,
   `Cslib.Crypto.PrimeLWE.exists_worstCaseSolver_of_nonnegl_advantage`,
+  `Cslib.Crypto.PrimeLWE.exists_worstCaseSearchSolver_of_not_primeDecisionLWE`,
+  `Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_worstCaseSearch`,
   `Cslib.Crypto.PrimeLWE.exists_worstCaseSolver_of_nonnegl_goodFraction`: concrete and
-  asymptotic all-secret `1 - 2 ^ (-t)` search-to-decision reductions after `[Regev2009]` Lemma 4.2.
+  asymptotic all-secret `1 - 2 ^ (-t)` search-to-decision reductions and `PrimeDecisionLWE`
+  contrapositive wrappers after `[Regev2009]` Lemma 4.2.
 
 ## Source-to-Lean mapping and deviations
 
@@ -932,7 +937,7 @@ private noncomputable def rerandomizeDistinguisherExact (κ n m q : ℕ) [NeZero
   adversary κ (encodeNatRows (shiftRerandomizeRows n m q 0 0 rows s' []))
 
 /-- Uniform strict PPT certificate for `rerandomizeDistinguisherWord` over arbitrary unary
-polynomial-time parameter schedules. -/
+polynomial-time schedules `κ, n, m, width` and binary (`encNat`) polynomial-time modulus `q`. -/
 @[program_certificate]
 theorem isPPTOn_rerandomizeDistinguisherWord {α : Type} {input : α ↪ List Bool}
     {κ n m q width : α → ℕ} {word : α → List Bool}
@@ -940,7 +945,7 @@ theorem isPPTOn_rerandomizeDistinguisherWord {α : Type} {input : α ↪ List Bo
     (hκ : ComputableInPolyTime κ input encUnary)
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
     (hwidth : ComputableInPolyTime width input encUnary)
     (hword : ComputableInPolyTime word input encBits)
     (hadversary : IsPPT encBool adversary) :
@@ -948,22 +953,24 @@ theorem isPPTOn_rerandomizeDistinguisherWord {α : Type} {input : α ↪ List Bo
       rerandomizeDistinguisherWord (κ a) (n a) (m a) (q a) (width a) adversary (word a) := by
   have _ := ComputableInPolyTime.binary_sum
   have _ : IsPPTOn input encNat fun a => ProbComp.sampleModNat (width a) (q a) :=
-    isPPTOn_sampleModNat hwidth (by realize_ppt)
+    isPPTOn_sampleModNat hwidth hq
   realize_ppt [rerandomizeDistinguisherWord, shiftRerandomizeRows]
 
-/-- `rerandomizeDistinguisherWord` is uniformly strict PPT whenever its parameter schedules are
-computable in unary polynomial time and `adversary` is uniform strict PPT. -/
+/-- `rerandomizeDistinguisherWord` is uniformly strict PPT whenever `n, m, width` are computable in
+unary polynomial time, `q` is computable in binary (`encNat`) polynomial time, and `adversary` is
+uniform strict PPT. -/
 @[program_certificate]
 theorem isPPT_rerandomizeDistinguisherWord {n m q width : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     {adversary : Distinguisher} (hadversary : IsPPT encBool adversary) :
     IsPPT encBool fun κ word =>
       rerandomizeDistinguisherWord κ (n κ) (m κ) (q κ) (width κ) adversary word :=
   isPPTOn_rerandomizeDistinguisherWord (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) hadversary
+    (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by realize_ppt) (by realize_ppt)
+    hadversary
 
 private theorem closeTo_rerandomizeDistinguisherExact_word (κ n m q width : ℕ) [NeZero q]
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) :
@@ -1142,14 +1149,15 @@ private theorem poly_subVecModNat {α : Type} {input : α ↪ List Bool}
   realize_ppt [subVecModNat]
 
 /-- Uniform strict PPT certificate for `rerandomizeSearchWord` over arbitrary unary
-polynomial-time parameter schedules and a parameterized solver family. -/
+polynomial-time schedules `n, m, width`, binary (`encNat`) polynomial-time modulus `q`, and a
+parameterized solver family. -/
 @[program_certificate]
 theorem isPPTOn_rerandomizeSearchWord {α : Type} {input : α ↪ List Bool}
     {n m q width : α → ℕ} {word : α → List Bool}
     {solver : α → List Bool → ProbComp (List Bool)}
     (hn : ComputableInPolyTime n input encUnary)
     (hm : ComputableInPolyTime m input encUnary)
-    (hq : ComputableInPolyTime q input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
     (hwidth : ComputableInPolyTime width input encUnary)
     (hword : ComputableInPolyTime word input encBits)
     (hsolver : IsPPTOn (encProd input encBits) encBits fun p => solver p.1 p.2) :
@@ -1157,10 +1165,10 @@ theorem isPPTOn_rerandomizeSearchWord {α : Type} {input : α ↪ List Bool}
       rerandomizeSearchWord (n a) (m a) (q a) (width a) (solver a) (word a) := by
   have _ := ComputableInPolyTime.binary_sum
   have _ : IsPPTOn input encNat fun a => ProbComp.sampleModNat (width a) (q a) :=
-    isPPTOn_sampleModNat hwidth (by realize_ppt)
+    isPPTOn_sampleModNat hwidth hq
   have _ : ComputableInPolyTime (fun a => decodeZModRows (q a) (word a))
       input (encList (encList encNat)) :=
-    computableInPolyTime_decodeZModRows (by realize_ppt) hword
+    computableInPolyTime_decodeZModRows hq hword
   have _ : ComputableInPolyTime
       (fun p : α × List ℕ =>
         encodeNatRows (shiftRerandomizeRows (n p.1) (m p.1) (q p.1) 0 0
@@ -1185,18 +1193,20 @@ theorem isPPTOn_rerandomizeSearchWord {α : Type} {input : α ↪ List Bool}
     realize_ppt
   exact h1.bind_with (h2.bind_with h3.isPPTOn)
 
-/-- `rerandomizeSearchWord` is uniformly strict PPT whenever its parameter schedules are
-computable in unary polynomial time and `solver` is uniform strict PPT. -/
+/-- `rerandomizeSearchWord` is uniformly strict PPT whenever `n, m, width` are computable in unary
+polynomial time, `q` is computable in binary (`encNat`) polynomial time, and `solver` is uniform
+strict PPT. -/
 @[program_certificate]
 theorem isPPT_rerandomizeSearchWord {n m q width : ℕ → ℕ}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encNat)
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     {solver : ℕ → List Bool → ProbComp (List Bool)} (hsolver : IsPPT encBits solver) :
     IsPPT encBits fun κ word =>
       rerandomizeSearchWord (n κ) (m κ) (q κ) (width κ) (solver κ) word :=
-  isPPTOn_rerandomizeSearchWord (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  isPPTOn_rerandomizeSearchWord (by realize_ppt) (by realize_ppt)
+    (hq.comp' (ComputableInPolyTime.fst encUnary encBits))
     (by realize_ppt) (by realize_ppt)
     (IsPPTOn.preprocess hsolver
       (prepare := fun p : (ℕ × List Bool) × List Bool => (p.1.1, p.2))
@@ -1414,6 +1424,52 @@ theorem exists_worstCaseSolver_of_nonnegl_advantage (n m q t : ℕ → ℕ)
     hfreq.mono fun κ hadv s => ?_⟩
   exact one_sub_inv_two_pow_le_reduceSearchToDecisionWord (noise κ) adversary
     (by positivity : 0 < C κ) hadv.le s
+
+/-- Unfolding `¬ PrimeDecisionLWE n m q noise` into a worst-case search solver achieving
+`1 - 2 ^ (-t κ)` success for every fixed secret `s` infinitely often (`#1213` and `#3673` remain
+open). -/
+theorem exists_worstCaseSearchSolver_of_not_primeDecisionLWE (n m q t : ℕ → ℕ)
+    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encUnary)
+    (ht : ComputableInPolyTime t encUnary encUnary)
+    (hnot : ¬ PrimeDecisionLWE n m q noise) :
+    ∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
+      ∃ solver : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits solver ∧
+        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin (n κ) → ZMod (q κ),
+          1 - ((2 : ℝ) ^ (t κ))⁻¹ ≤
+            Game.succProbability
+              (fixedSecretSearchGame (n κ) (M κ) (q κ) (noise κ) s (solver κ)) := by
+  by_contra hnone
+  apply hnot
+  intro adversary hadversary
+  by_contra hnonnegl
+  exact hnone (exists_worstCaseSolver_of_nonnegl_advantage n m q t noise hn hm hq ht adversary
+    hadversary hnonnegl)
+
+/-- Contrapositive decision hardness from worst-case search hardness (`#1213` and `#3673` remain
+open): if no unary polynomial-time `M` and uniform strict-PPT `solver` can solve
+`fixedSecretSearchGame` with `1 - 2 ^ (-t κ)` probability for all secrets infinitely often, then
+`PrimeDecisionLWE n m q noise` holds. -/
+theorem primeDecisionLWE_of_worstCaseSearch (n m q t : ℕ → ℕ)
+    [∀ κ, Fact (Nat.Prime (q κ))] (noise : (κ : ℕ) → PMF (ZMod (q κ)))
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encUnary)
+    (ht : ComputableInPolyTime t encUnary encUnary)
+    (hhard : ∀ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary →
+      ∀ solver : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits solver →
+        ∀ᶠ κ : ℕ in atTop, ∃ s : Fin (n κ) → ZMod (q κ),
+          (Game.succProbability
+            (fixedSecretSearchGame (n κ) (M κ) (q κ) (noise κ) s (solver κ)) : ℝ) <
+            1 - ((2 : ℝ) ^ (t κ))⁻¹) :
+    PrimeDecisionLWE n m q noise := by
+  by_contra hnot
+  obtain ⟨M, hM, solver, hsolver, hfreq⟩ :=
+    exists_worstCaseSearchSolver_of_not_primeDecisionLWE n m q t noise hn hm hq ht hnot
+  obtain ⟨κ, hwin, ⟨s, hfail⟩⟩ := (hfreq.and_eventually (hhard M hM solver hsolver)).exists
+  exact (hwin s).not_gt hfail
 
 /-- Unregistered asymptotic combined step after `[Regev2009]` Lemmas 4.1 + 4.2 (`#1213` and
 `#3673` remain open): for unary polynomial-time `n, m, q, t` (`q` prime), any uniform classical

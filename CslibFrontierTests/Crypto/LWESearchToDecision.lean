@@ -887,6 +887,93 @@ example :
     exact inv_anti₀ (by norm_num) hpow
   linarith
 
+-- Non-unary binary (`encNat`) modulus `q κ = 2 ^ κ` PPT certificates for `rerandomize*Word`.
+example :
+    IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
+      rerandomizeDistinguisherWord p.1 1 1 (2 ^ p.1) (p.1 + 1)
+        (fun _ => posGapDistinguisher) p.2) ∧
+    IsPPT encBool (fun κ w =>
+      rerandomizeDistinguisherWord κ 1 1 (2 ^ κ) (κ + 1) (fun _ => posGapDistinguisher) w) ∧
+    IsPPTOn (encProd encUnary encBits) encBits (fun p : ℕ × List Bool =>
+      rerandomizeSearchWord 1 1 (2 ^ p.1) (p.1 + 1) (primeZeroSecretSolver (fun _ => 1) p.1) p.2) ∧
+    IsPPT encBits (fun κ w =>
+      rerandomizeSearchWord 1 1 (2 ^ κ) (κ + 1) (primeZeroSecretSolver (fun _ => 1) κ) w) := by
+  have hD : IsPPT encBool (fun _ => posGapDistinguisher) :=
+    (ComputableInPolyTime.decide_or
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 0]]))))
+      ((ComputableInPolyTime.snd encUnary encBits).decide_eq'
+        (ComputableInPolyTime.const (encMatrix 1 2 2 (Matrix.of ![![0, 1]]))))).isPPTOn
+  have hq : ComputableInPolyTime (fun κ : ℕ => 2 ^ κ) encUnary encNat :=
+    ComputableInPolyTime.binary_pow' (ComputableInPolyTime.const 2) (by fun_prop)
+  have hS : IsPPT encBits (primeZeroSecretSolver (fun _ => 1)) :=
+    isPPT_primeZeroSecretSolver (ComputableInPolyTime.const 1)
+  have hDon : IsPPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
+      rerandomizeDistinguisherWord p.1 1 1 (2 ^ p.1) (p.1 + 1)
+        (fun _ => posGapDistinguisher) p.2) :=
+    isPPTOn_rerandomizeDistinguisherWord (by fun_prop) (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 1)
+      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by realize_ppt)
+      (ComputableInPolyTime.snd encUnary encBits) hD
+  have hSon : IsPPTOn (encProd encUnary encBits) encBits (fun p : ℕ × List Bool =>
+      rerandomizeSearchWord 1 1 (2 ^ p.1) (p.1 + 1)
+        (primeZeroSecretSolver (fun _ => 1) p.1) p.2) :=
+    isPPTOn_rerandomizeSearchWord (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 1)
+      (hq.comp' (ComputableInPolyTime.fst encUnary encBits)) (by realize_ppt)
+      (ComputableInPolyTime.snd encUnary encBits)
+      (IsPPTOn.preprocess hS
+        (prepare := fun p : (ℕ × List Bool) × List Bool => (p.1.1, p.2))
+        (by realize_ppt))
+  refine ⟨hDon,
+    isPPT_rerandomizeDistinguisherWord (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 1) hq (by realize_ppt) hD,
+    hSon,
+    isPPT_rerandomizeSearchWord (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.const 1) hq (by realize_ppt) hS⟩
+
+-- Two-sided non-vacuous witness for the `PrimeDecisionLWE` contrapositive wrappers:
+-- (1) `exists_worstCaseSearchSolver_of_not_primeDecisionLWE` produces an overwhelming fixed-secret
+--     solver from `not_primeDecisionLWE_fixedZeroNoise`;
+-- (2) `primeDecisionLWE_of_worstCaseSearch` concludes `PrimeDecisionLWE` under uniform noise.
+example :
+    (∃ M : ℕ → ℕ, ComputableInPolyTime M encUnary encUnary ∧
+      ∃ solver : ℕ → List Bool → ProbComp (List Bool), IsPPT encBits solver ∧
+        ∃ᶠ κ : ℕ in atTop, ∀ s : Fin 1 → ZMod 2,
+          1 - ((2 : ℝ) ^ 2)⁻¹ ≤
+            Game.succProbability (fixedSecretSearchGame 1 (M κ) 2 (PMF.pure 0) s (solver κ))) ∧
+    PrimeDecisionLWE id id (fun _ => 2) (fun _ => PMF.uniformOfFintype (ZMod 2)) := by
+  refine ⟨exists_worstCaseSearchSolver_of_not_primeDecisionLWE (fun _ => 1) (fun _ => 2)
+      (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+      (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const 2) (ComputableInPolyTime.const 2)
+      not_primeDecisionLWE_fixedZeroNoise, ?_⟩
+  refine primeDecisionLWE_of_worstCaseSearch id id (fun _ => 2) id
+    (fun _ => PMF.uniformOfFintype (ZMod 2)) (by fun_prop) (by fun_prop)
+    (ComputableInPolyTime.const 2) (by fun_prop) fun M _ solver _ => ?_
+  filter_upwards [eventually_ge_atTop 2] with κ hκ
+  have hle := succProbability_searchGame_uniformNoise_le κ (M κ) (solver κ)
+  by_contra hnot
+  push Not at hnot
+  have hge : 1 - ((2 : ℝ) ^ κ)⁻¹ ≤
+      Game.succProbability
+        (searchGame κ (M κ) 2 (PMF.uniformOfFintype (ZMod 2)) (solver κ)) := by
+    rw [searchGame_eq_bind_fixedSecretSearchGame]
+    exact NNReal.coe_le_coe.mpr <| Game.le_succProbability_bind_of_support
+      (PMF.uniformOfFintype (Fin κ → ZMod 2))
+      (fun s => fixedSecretSearchGame κ (M κ) 2 (PMF.uniformOfFintype (ZMod 2)) s (solver κ))
+      (c := ⟨1 - ((2 : ℝ) ^ κ)⁻¹, sub_nonneg.mpr
+        (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))⟩)
+      fun s _ => NNReal.coe_le_coe.mp (by
+        change 1 - ((2 : ℝ) ^ κ)⁻¹ ≤ _
+        simpa only [id] using hnot s)
+  have hpow : (4 : ℝ) ≤ (2 : ℝ) ^ κ := by
+    calc (4 : ℝ) = (2 : ℝ) ^ 2 := by norm_num
+      _ ≤ (2 : ℝ) ^ κ := pow_le_pow_right₀ (by norm_num) hκ
+  have hinv : ((2 : ℝ) ^ κ)⁻¹ ≤ 1 / 4 := by
+    rw [one_div]
+    exact inv_anti₀ (by norm_num) hpow
+  linarith
+
 end WorstCaseTests
 
 end CslibFrontierTests.Crypto.LWESearchToDecision
