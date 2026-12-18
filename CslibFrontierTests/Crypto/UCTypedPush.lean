@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.BurstExit
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.ReactiveTime
 import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
@@ -39,6 +40,14 @@ End-to-end witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush`:
   (`¬ SubExitsWithin ... 4 ...` and `¬ SubExitsWithin ... 0 ...`) via external elimination of
   opaque `SubExitsWithin` (`subExitsWithin_zero`, `subExitsWithin_succ_of_not_mem_halted`), and
   `.halt`/`.yield` exits via `subExitsWithin_succ_of_mem_halted`.
+* **Reactive burst execution, encapsulation, and finite-fuel termination
+  (`TypedPush.ReactiveTime`)**: embeds `PairRole` into a 3-node system with an external observer to
+  verify `runSubBurst`, `runFrom_eq_bind_runSubBurst`, `eval_runSubBurst_congr_sub`,
+  `support_runSubBurst_of_subExitsWithin`, `support_runFrom_of_subExitsWithin`,
+  `exists_inv_runSubBurst_of_subReactiveWiring`, and `fuel = 4` non-exit tightness; verifies global
+  finite-fuel termination and exact `runFrom`/`runFull` stabilization at sharp threshold `7` (vs.
+  undecided at `6`); and verifies three-role `execSystem` termination at sharp threshold `5` (vs.
+  undecided at `4`).
 -/
 
 set_option linter.privateModule false
@@ -821,5 +830,408 @@ example (b : Bool) :
     simp only [yieldSub, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure] at h
     rcases (PMF.mem_support_pure_iff _ _).mp h with ⟨rfl, rfl⟩
     rfl
+
+/-! ### Embedded subsystem burst-exit, encapsulation, and global termination (`ReactiveTime`) -/
+
+private abbrev ObsRole : Type := PairRole ⊕ Unit
+
+private abbrev pairEmbed : PairRole ↪ ObsRole := Function.Embedding.inl
+
+private abbrev obsNodeSig : ObsRole → PortSig
+  | .inl _ => burstCallSig
+  | .inr _ => burstExtSig
+
+private def obsWiring : Wiring burstExtSig obsNodeSig where
+  fromEnv _ := .toNode (.inl .outer) false rfl
+  fromNode
+    | .inl .outer, true => .toNode (.inl .inner) false rfl
+    | .inl .outer, false => .toNode (.inr ()) () rfl
+    | .inl .inner, _ => .toNode (.inl .outer) true rfl
+    | .inr _, () => .toEnv () rfl
+
+private abbrev obsComp : (i : ObsRole) → PushComponent (obsNodeSig i)
+  | .inl .outer => oneSubCallComp
+  | .inl .inner => PushComponent.stateless fun ⟨_, b⟩ => .emit false b
+  | .inr _ => PushComponent.ofPure ℕ 0 fun ⟨_, b⟩ n => (.emit () b, n + 1)
+
+private abbrev oneEmitEnv : EnvComponent burstExtSig :=
+  EnvComponent.ofPure Bool false fun d sent =>
+    match d, sent with
+    | .start _, false => (.emit () true, true)
+    | .deliver ⟨(), b⟩, _ => (.decide b, true)
+    | _, _ => (.decide false, true)
+
+private abbrev obsSystem : TypedSystem burstExtSig obsNodeSig where
+  env := oneEmitEnv
+  comp := obsComp
+  wiring := obsWiring
+
+private def mkObsState (e : Bool) (o : Bool) (obs : ℕ) : SystemState obsSystem where
+  env := e
+  node
+    | .inl .outer => o
+    | .inl .inner => ()
+    | .inr _ => obs
+
+private theorem obsWiring_matches : pairSubWiring.Matches pairEmbed obsWiring := by
+  rintro (_ | _) (_ | _)
+  · intro i hi
+    cases hi
+  · rfl
+  · rfl
+  · rfl
+
+private def pairRank : PairRole → ℕ
+  | .inner => 0
+  | .outer => 1
+
+private def pairSpecs : (i : PairRole) → CascadeSpec burstCallSig
+  | .outer => burstCallSpec
+  | .inner => leafCascadeSpec burstCallSig
+
+private theorem pairSub_cascade :
+    ∀ i : PairRole, (pairSubComp i).CascadeBounded (pairSpecs i) (pairRank i) := by
+  rintro (_ | _)
+  · exact oneSubCallComp_cascadeBounded
+  · exact PushComponent.cascadeBounded_leaf _
+
+private theorem pairSub_rank_witness :
+    SubReactiveWiring pairSubWiring pairSpecs pairRank ∧
+      reactiveBurstFuel pairRank pairRank 1 = 5 := by
+  refine ⟨?_, ?_⟩
+  · rintro (_ | _) (_ | _)
+    · exact trivial
+    · exact Nat.zero_lt_one
+    · exact ⟨Nat.zero_lt_one, rfl⟩
+    · exact ⟨Nat.zero_lt_one, rfl⟩
+  · have h1 : rankBudget pairRank pairRank 1 = 1 := by
+      change ∑ i ∈ ({PairRole.outer, PairRole.inner} : Finset PairRole),
+        (if pairRank i = 1 then pairRank i else 0) = 1
+      rw [Finset.sum_pair (by decide)]
+      rfl
+    exact congrArg (fun k => (1 + 1) * (k + 1) + 1) h1
+
+private theorem runSubBurst_succ_obs {k : ℕ} {ts : SchedulerState burstExtSig obsNodeSig}
+    {i : PairRole} {inp : PortInput burstCallSig} {st : SystemState obsSystem}
+    {out : PushOutcome burstCallSig} {s' : (obsSystem.comp (.inl i)).State}
+    (ho : ts.output = none) (ht : ts.token = .node (.inl i) inp) (hh : Sum.inl i ∉ ts.halted)
+    (h : (obsComp (.inl i)).handle inp (st.node (.inl i)) = pure (out, s')) :
+    runSubBurst obsSystem pairEmbed (k + 1) ts st =
+      (runSubBurst obsSystem pairEmbed k (ts.stepNode obsWiring (.inl i) out)
+        (st.updateNode (.inl i) s') >>= fun res =>
+        pure ⟨res.steps + 1, res.sched, res.state⟩) := by
+  have hmem : Sum.inl i ∈ Finset.univ.image pairEmbed :=
+    Finset.mem_image_of_mem pairEmbed (Finset.mem_univ i)
+  conv_lhs => unfold runSubBurst
+  simp only [ho, ht, hmem, ↓reduceIte, step_node_of_not_mem_halted obsSystem ho ht hh, bind_assoc]
+  rw [h, pure_bind, pure_bind]
+
+private theorem obsBurst4_eq (b : Bool) :
+    let ts₀ : SchedulerState burstExtSig obsNodeSig :=
+      { token := .node (.inl .outer) ⟨false, b⟩, halted := ∅, trace := [], wireLog := [],
+        output := none }
+    runSubBurst obsSystem pairEmbed 4 ts₀ (mkObsState true false 42) =
+      pure ⟨4,
+        SchedulerState.mk (.node (.inl .outer) ⟨true, !b⟩) ∅
+          [some (.inl .outer), some (.inl .inner), some (.inl .outer), some (.inl .inner)]
+          [.fromNode (.inl .outer) true b, .fromNode (.inl .inner) false b,
+            .fromNode (.inl .outer) true (!b), .fromNode (.inl .inner) false (!b)] none,
+        mkObsState true true 42⟩ := by
+  dsimp only
+  rw [runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl, runSubBurst_zero]
+  simp only [pure_bind]
+  refine congrArg pure (congrArg (SubBurstResult.mk _ _) (congrArg (SystemState.mk _)
+    (funext fun i => ?_)))
+  rcases i with (_ | _) | ⟨⟩ <;> rfl
+
+private theorem obsBurst5_eq (b : Bool) :
+    let ts₀ : SchedulerState burstExtSig obsNodeSig :=
+      { token := .node (.inl .outer) ⟨false, b⟩, halted := ∅, trace := [], wireLog := [],
+        output := none }
+    runSubBurst obsSystem pairEmbed 5 ts₀ (mkObsState true false 42) =
+      pure ⟨5,
+        SchedulerState.mk (.node (.inr ()) ⟨(), !b⟩) ∅
+          [some (.inl .outer), some (.inl .inner), some (.inl .outer), some (.inl .inner),
+            some (.inl .outer)]
+          [.fromNode (.inl .outer) true b, .fromNode (.inl .inner) false b,
+            .fromNode (.inl .outer) true (!b), .fromNode (.inl .inner) false (!b),
+            .fromNode (.inl .outer) false (!b)] none,
+        mkObsState true false 42⟩ := by
+  dsimp only
+  rw [runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl,
+    runSubBurst_succ_obs rfl rfl (Finset.notMem_empty _) rfl, runSubBurst_zero]
+  simp only [pure_bind]
+  refine congrArg pure (congrArg (SubBurstResult.mk _ _) (congrArg (SystemState.mk _)
+    (funext fun i => ?_)))
+  rcases i with (_ | _) | ⟨⟩ <;> rfl
+
+-- Embedded two-node reactive subsystem inside `obsSystem`: verifies exact 5-step `runSubBurst`
+-- exit, write-encapsulation preserving `observer` state `42` (`ExternalUnchanged`), non-exit
+-- tightness at fuel `4`, read-encapsulation (`eval_runSubBurst_congr_sub`) between observer states
+-- `42` and `99`, and `runFrom` factorization (`runFrom_eq_bind_runSubBurst`).
+private theorem embedded_subsystem_encapsulation_and_tightness (b : Bool) :
+    let ts₀ : SchedulerState burstExtSig obsNodeSig :=
+      { token := .node (.inl .outer) ⟨false, b⟩, halted := ∅, trace := [], wireLog := [],
+        output := none }
+    let st42 := mkObsState true false 42
+    let st99 := mkObsState false false 99
+    (∃ res ∈ (runSubBurst obsSystem pairEmbed 5 ts₀ st42).eval.support,
+      res.steps = 5 ∧ res.sched.token = .node (.inr ()) ⟨(), !b⟩ ∧
+      res.sched.token.IsOutside pairEmbed ∧
+      ExternalUnchanged pairEmbed ts₀ res.sched st42 res.state ∧
+      res.state.node (.inr ()) = (42 : ℕ) ∧ res.state.env = true) ∧
+    (∃ res ∈ (runSubBurst obsSystem pairEmbed 4 ts₀ st42).eval.support,
+      res.steps = 4 ∧ ¬ res.sched.token.IsOutside pairEmbed) ∧
+    ((runSubBurst obsSystem pairEmbed 5 ts₀ st42).eval.map
+        (fun r => (r.steps, r.sched.token, projectSubState pairEmbed r.sched r.state)) =
+      (runSubBurst obsSystem pairEmbed 5 ts₀ st99).eval.map
+        (fun r => (r.steps, r.sched.token, projectSubState pairEmbed r.sched r.state))) ∧
+    (∀ ts' st', (ts', st') ∈ (runFrom obsSystem 6 ts₀ st42).eval.support →
+      ts'.token = .env (.deliver ⟨(), !b⟩) ∧ st'.node (.inr ()) = (43 : ℕ)) := by
+  intro ts₀ st42 st99
+  obtain ⟨hW, h5⟩ := pairSub_rank_witness
+  obtain ⟨Inv, hInit, hBurst⟩ := exists_inv_runSubBurst_of_subReactiveWiring obsSystem pairEmbed
+    pairSubWiring pairSpecs pairRank pairRank 1 (by rintro (_ | _) <;> decide)
+    (by
+      rintro (_ | _)
+      · exact oneSubCallComp_cascadeBounded
+      · exact PushComponent.cascadeBounded_leaf _) hW obsWiring_matches
+  obtain ⟨res4, hres4, hsteps4, htok4⟩ :
+      ∃ res, runSubBurst obsSystem pairEmbed 4 ts₀ st42 = pure res ∧
+        res.steps = 4 ∧ res.sched.token = .node (.inl .outer) ⟨true, !b⟩ :=
+    ⟨_, obsBurst4_eq b, rfl, rfl⟩
+  obtain ⟨res5, hres5, hsteps5, htok5, hst5⟩ :
+      ∃ res, runSubBurst obsSystem pairEmbed 5 ts₀ st42 = pure res ∧
+        res.steps = 5 ∧ res.sched.token = .node (.inr ()) ⟨(), !b⟩ ∧
+        res.state = st42 ∧ res.sched.output = none ∧ Sum.inr () ∉ res.sched.halted :=
+    ⟨_, obsBurst5_eq b, rfl, rfl, rfl, rfl, Finset.notMem_empty _⟩
+  have hInv0 : Inv (projectSubState pairEmbed ts₀ st42) := hInit [] st42 fun i => by
+    cases i
+    · exact (PMF.mem_support_pure_iff false false).mpr rfl
+    · exact (PMF.mem_support_pure_iff () ()).mpr rfl
+  have hmem5 : res5 ∈ (runSubBurst obsSystem pairEmbed 5 ts₀ st42).eval.support := by
+    rw [hres5, ProbComp.eval_pure]
+    exact (PMF.mem_support_pure_iff _ _).mpr rfl
+  obtain ⟨_, _, hout5, hExt5, _⟩ :=
+    hBurst ts₀ st42 .outer ⟨false, b⟩ rfl rfl hInv0 res5 (h5.symm ▸ hmem5)
+  have hmem4 : res4 ∈ (runSubBurst obsSystem pairEmbed 4 ts₀ st42).eval.support := by
+    rw [hres4, ProbComp.eval_pure]
+    exact (PMF.mem_support_pure_iff _ _).mpr rfl
+  have hSubEq : projectSubState pairEmbed ts₀ st42 = projectSubState pairEmbed ts₀ st99 := by
+    refine congrArg (fun n => SubCompState.mk n (projectSubState pairEmbed ts₀ st42).halted)
+      (funext fun i => ?_)
+    cases i <;> rfl
+  refine ⟨⟨res5, hmem5, hsteps5, htok5, hout5, hExt5, hst5.1 ▸ rfl, hst5.1 ▸ rfl⟩,
+    ⟨res4, hmem4, hsteps4, fun h => (htok4 ▸ h) .outer rfl⟩,
+    eval_runSubBurst_congr_sub obsSystem pairEmbed 5 rfl rfl hSubEq, fun ts' st' h6 => ?_⟩
+  rw [runFrom_eq_bind_runSubBurst obsSystem pairEmbed (by decide : 5 ≤ 6) ts₀ st42,
+    hres5, pure_bind, hsteps5, hst5.1] at h6
+  rw [runFrom_succ_node_of_pure obsSystem 0 hst5.2.1 htok5 hst5.2.2 rfl,
+    runFrom_zero, ProbComp.eval_pure] at h6
+  rcases (PMF.mem_support_pure_iff _ _).mp h6 with ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl⟩
+
+private instance : FinEnum PairRole :=
+  FinEnum.ofList [.outer, .inner] (by rintro (_ | _) <;> decide)
+
+private def pairFullWiring : Wiring burstExtSig (fun _ : PairRole => burstCallSig) where
+  fromEnv _ := .toNode .outer false rfl
+  fromNode := pairSubWiring.fromSub
+
+private def pairFullSystem : TypedSystem burstExtSig (fun _ : PairRole => burstCallSig) where
+  env := oneEmitEnv
+  comp := pairSubComp
+  wiring := pairFullWiring
+
+private theorem oneEmitEnv_emitBounded : oneEmitEnv.EmitBounded 1 := by
+  refine ⟨fun k sent => sent = false → 1 ≤ k, fun _ h0 => ?_, ?_⟩
+  · simp only [oneEmitEnv, EnvComponent.ofPure, ProbComp.eval_pure] at h0
+    rw [(PMF.mem_support_pure_iff _ _).mp h0]
+    exact fun _ => le_rfl
+  · intro k sent d out s' hI hmem
+    simp only [oneEmitEnv, EnvComponent.ofPure, ProbComp.eval_pure] at hmem
+    cases d <;> cases sent <;>
+      rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+    · exact ⟨hI rfl, fun h => by cases h⟩
+    all_goals exact trivial
+
+-- Global finite-fuel termination and exact `runFrom`/`runFull` stabilization on `pairFullSystem`
+-- at exact threshold `reactiveGlobalFuel 1 5 = 7`, plus strict sharpness (`none` at `fuel = 6`).
+private theorem global_reactive_termination_and_sharpness (aux : List Bool) :
+    (run pairFullSystem aux 7).eval none = 0 ∧
+      (run pairFullSystem aux 6).eval = PMF.pure none ∧
+      (∀ f₁ f₂, 7 ≤ f₁ → 7 ≤ f₂ →
+        runFull pairFullSystem aux f₁ = runFull pairFullSystem aux f₂ ∧
+        runFrom pairFullSystem f₁ (SchedulerState.initial aux)
+          ⟨false, fun | .outer => false | .inner => ()⟩ =
+        runFrom pairFullSystem f₂ (SchedulerState.initial aux)
+          ⟨false, fun | .outer => false | .inner => ()⟩) := by
+  obtain ⟨hW, h5⟩ := pairSub_rank_witness
+  have h7 : reactiveGlobalFuel 1 (reactiveBurstFuel pairRank pairRank 1) = 7 := by
+    simp only [reactiveGlobalFuel, h5]
+  have hNone7 : (run pairFullSystem aux 7).eval none = 0 :=
+    eval_run_none_eq_zero_of_reactive pairFullSystem pairSpecs pairRank pairRank 1 1 7
+      oneEmitEnv_emitBounded (by rintro (_ | _) <;> decide) pairSub_cascade hW (le_of_eq h7) aux
+  let st0 : SystemState pairFullSystem := ⟨false, fun | .outer => false | .inner => ()⟩
+  have h6Run : ∃ ts6 st6, runFrom pairFullSystem 6 (SchedulerState.initial aux) st0 =
+      pure (ts6, st6) ∧ ts6.output = none :=
+    ⟨_, _, by
+      rw [runFrom_succ_env_of_pure _ _ rfl rfl rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl, runFrom_zero], rfl⟩
+  obtain ⟨ts6, st6, h6Eq, h6Out⟩ := h6Run
+  have hNone6 : (run pairFullSystem aux 6).eval = PMF.pure none := by
+    rw [run, ProbComp.eval_map, eval_runFull_of_pure_init pairFullSystem aux 6 st0 rfl
+      (by rintro (_ | _) <;> rfl), h6Eq, ProbComp.eval_pure, PMF.pure_map, h6Out]
+  have hDec0 : ∀ ts' st', (ts', st') ∈
+      (runFrom pairFullSystem 7 (SchedulerState.initial aux) st0).eval.support →
+      ts'.output.isSome := fun ts' st' hmem => by
+    have hfull : (ts', st') ∈ (runFull pairFullSystem aux 7).eval.support := by
+      rw [eval_runFull_of_pure_init pairFullSystem aux 7 st0 rfl (by rintro (_ | _) <;> rfl)]
+      exact hmem
+    exact support_runFull_output_isSome_of_reactive pairFullSystem pairSpecs pairRank pairRank 1 1
+      7 oneEmitEnv_emitBounded (by rintro (_ | _) <;> decide) pairSub_cascade hW (le_of_eq h7) aux
+      hfull
+  refine ⟨hNone7, hNone6, fun f₁ f₂ hf₁ hf₂ => ⟨?_, ?_⟩⟩
+  · rw [runFull_eq_of_reactive pairFullSystem pairSpecs pairRank pairRank 1 1 f₁
+        oneEmitEnv_emitBounded (by rintro (_ | _) <;> decide) pairSub_cascade hW (h7.symm ▸ hf₁)
+        aux,
+      runFull_eq_of_reactive pairFullSystem pairSpecs pairRank pairRank 1 1 f₂
+        oneEmitEnv_emitBounded (by rintro (_ | _) <;> decide) pairSub_cascade hW (h7.symm ▸ hf₂)
+        aux]
+  · rw [runFrom_eq_of_support_output_isSome pairFullSystem hDec0 hf₁,
+      runFrom_eq_of_support_output_isSome pairFullSystem hDec0 hf₂]
+
+-- Three-role `execSystem` finite-fuel termination (`support_runFull_output_isSome_execSystem`)
+-- at exact threshold `reactiveGlobalFuel 1 (2 * 0 + 3) = 5` (tight vs. undecided at `fuel = 4`),
+-- plus interface checks (`ActiveToken.isOutside_refl_iff`, `Wiring.toSubWiring_matches`,
+-- `runSubBurst_zero`, `runSubBurst_of_isOutside`).
+example (aux : List Bool) :
+    let P : PushComponent (pushProtoSig Bool Bool Bool Bool) :=
+      PushComponent.stateless fun
+        | ⟨.partyQuery, b⟩ => .emit .partyReply b
+        | ⟨.netQuery, b⟩ => .emit .netReply (!b)
+    let A : PushComponent (pushAdvSig Bool Bool Bool Bool) :=
+      PushComponent.stateless fun
+        | ⟨.advQuery, b⟩ => .emit .netQuery b
+        | ⟨.netReply, b⟩ => .emit .advReply b
+    let Z : EnvComponent (pushEnvSig Bool Bool Bool Bool) :=
+      EnvComponent.ofPure Bool false fun d sent =>
+        match d, sent with
+        | .start _, false => (.emit .advQuery true, true)
+        | .deliver ⟨.advReply, b⟩, _ => (.decide b, true)
+        | _, _ => (.decide false, true)
+    let S := execSystem P A Z
+    (run S aux 5).eval none = 0 ∧
+      (run S aux 4).eval = PMF.pure none ∧
+      (∀ f ≥ 5, runFull S aux f = runFull S aux 5) ∧
+      ((ActiveToken.env (envSig := pushEnvSig Bool Bool Bool Bool)
+          (nodeSig := pushNodeSig Bool Bool Bool Bool Bool Bool)
+          (EnvDelivery.start aux)).IsOutside (Function.Embedding.refl PushRole)) ∧
+      S.wiring.toSubWiring.Matches (Function.Embedding.refl PushRole) S.wiring ∧
+      runSubBurst S (Function.Embedding.refl PushRole) 0 (SchedulerState.initial aux)
+          ⟨false, fun | .adv => () | .proto => ()⟩ =
+        pure ⟨0, SchedulerState.initial aux, ⟨false, fun | .adv => () | .proto => ()⟩⟩ ∧
+      runSubBurst S (Function.Embedding.refl PushRole) 5 (SchedulerState.initial aux)
+          ⟨false, fun | .adv => () | .proto => ()⟩ =
+        pure ⟨0, SchedulerState.initial aux, ⟨false, fun | .adv => () | .proto => ()⟩⟩ := by
+  intro P A Z S
+  have hZ : Z.EmitBounded 1 := by
+    refine ⟨fun k sent => sent = false → 1 ≤ k, fun _ h0 => ?_, ?_⟩
+    · simp only [Z, EnvComponent.ofPure, ProbComp.eval_pure] at h0
+      rw [(PMF.mem_support_pure_iff _ _).mp h0]
+      exact fun _ => le_rfl
+    · intro k sent d out s' hI hmem
+      simp only [Z, EnvComponent.ofPure, ProbComp.eval_pure] at hmem
+      rcases d with z | ⟨p, b⟩ | _
+      · cases sent <;> rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+        · exact ⟨hI rfl, fun h => by cases h⟩
+        · exact trivial
+      · cases p <;> cases sent <;> rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩ <;>
+          exact trivial
+      · cases sent <;> rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩ <;>
+          exact trivial
+  have hA : A.CascadeBounded (pushAdvCascadeSpec Bool Bool Bool Bool) 0 := by
+    refine ⟨fun _ _ => True, fun _ _ => trivial, fun {_ _ inp out _} _ hmem => ?_⟩
+    simp only [A, PushComponent.stateless, PushComponent.ofPure, ProbComp.eval_pure] at hmem
+    rcases inp with ⟨p, b⟩
+    cases p <;> rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩ <;> trivial
+  have hDec5 : ∀ ts' st', (ts', st') ∈ (runFull S aux 5).eval.support → ts'.output.isSome :=
+    fun _ _ hmem => support_runFull_output_isSome_execSystem P A Z hZ hA (by decide) aux hmem
+  let st0 : SystemState S := ⟨false, fun | .adv => () | .proto => ()⟩
+  have h4Run : ∃ ts4 st4, runFrom S 4 (SchedulerState.initial aux) st0 = pure (ts4, st4) ∧
+      ts4.output = none :=
+    ⟨_, _, by
+      rw [runFrom_succ_env_of_pure _ _ rfl rfl rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
+        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl, runFrom_zero], rfl⟩
+  obtain ⟨ts4, st4, h4Eq, h4Out⟩ := h4Run
+  refine ⟨eval_run_none_eq_zero_of_support_output_isSome S aux 5 hDec5, ?_,
+    fun f hf => runFull_eq_of_support_output_isSome S aux hDec5 hf,
+    (ActiveToken.isOutside_refl_iff _).mpr ⟨.start aux, rfl⟩,
+    S.wiring.toSubWiring_matches, runSubBurst_zero S _ _ _,
+    runSubBurst_of_isOutside S _ 5 ((ActiveToken.isOutside_refl_iff _).mpr ⟨.start aux, rfl⟩) _⟩
+  rw [run, ProbComp.eval_map, eval_runFull_of_pure_init S aux 4 st0 rfl (by rintro (_ | _) <;> rfl),
+    h4Eq, ProbComp.eval_pure, PMF.pure_map, h4Out]
+
+-- Direct client check for `support_runSubBurst_of_subExitsWithin`,
+-- `support_runFrom_of_subExitsWithin`, `support_runFull_output_isSome_of_subExitsWithin`,
+-- `projectSubState_node`, and `mem_projectSubState_halted`.
+example (aux : List Bool) (b : Bool) :
+    let ts₀ : SchedulerState burstExtSig obsNodeSig :=
+      { token := .node (.inl .outer) ⟨false, b⟩, halted := {.inl .inner}, trace := [],
+        wireLog := [], output := none }
+    let st0 := mkObsState true false 7
+    (projectSubState pairEmbed ts₀ st0).node .outer = false ∧
+      (PairRole.inner ∈ (projectSubState pairEmbed ts₀ st0).halted) ∧
+      (∀ res ∈ (runSubBurst obsSystem pairEmbed 2 ts₀ st0).eval.support,
+        1 ≤ res.steps ∧ res.steps ≤ 2 ∧
+          res.sched.token.IsOutside pairEmbed ∧
+          ExternalUnchanged pairEmbed ts₀ res.sched st0 res.state) ∧
+      (∀ ts' st', (ts', st') ∈ (runFrom obsSystem 3 ts₀ st0).eval.support →
+        ∃ res ∈ (runSubBurst obsSystem pairEmbed 2 ts₀ st0).eval.support,
+          res.sched.token.IsOutside pairEmbed ∧
+            ExternalUnchanged pairEmbed ts₀ res.sched st0 res.state) ∧
+      (∀ ts' st', (ts', st') ∈ (runFull pairFullSystem aux 7).eval.support →
+        ts'.output.isSome) := by
+  intro ts₀ st0
+  have hSubExit : SubExitsWithin (fun i => obsSystem.comp (pairEmbed i)) pairSubWiring
+      (fun _ => True) 2 ⟨.outer, ⟨false, b⟩⟩ (projectSubState pairEmbed ts₀ st0) := by
+    refine (subExitsWithin_succ_of_not_mem_halted (by
+      rw [mem_projectSubState_halted]
+      simp only [ts₀, pairEmbed, Function.Embedding.inl_apply, Finset.mem_singleton,
+        Sum.inl.injEq, reduceCtorEq, not_false_eq_true])).mpr fun out s' hmem => ?_
+    change (out, s') ∈ (pure (.emit true b, false) :
+      ProbComp (PushOutcome burstCallSig × Bool)).eval.support at hmem
+    rw [ProbComp.eval_pure] at hmem
+    rcases (PMF.mem_support_pure_iff _ _).mp hmem with ⟨rfl, rfl⟩
+    exact (subExitsWithin_succ_of_mem_halted (by
+      rw [mem_projectSubState_halted]
+      exact Finset.mem_singleton_self _)).mpr trivial
+  refine ⟨projectSubState_node pairEmbed ts₀ st0 .outer,
+    (mem_projectSubState_halted pairEmbed ts₀ st0 .inner).mpr (Finset.mem_singleton_self _),
+    fun res hres => ?_, fun ts' st' hmem => ?_, fun ts' st' hmem => ?_⟩
+  · obtain ⟨hpos, hle, hout, hExt, _⟩ := support_runSubBurst_of_subExitsWithin obsSystem
+      pairEmbed pairSubWiring obsWiring_matches rfl rfl hSubExit hres
+    exact ⟨hpos, hle, hout, hExt⟩
+  · obtain ⟨res, hres, _, _, hout, hExt, _, _⟩ := support_runFrom_of_subExitsWithin obsSystem
+      pairEmbed pairSubWiring obsWiring_matches (by decide : 2 ≤ 3) rfl rfl hSubExit hmem
+    exact ⟨res, hres, hout, hExt⟩
+  · obtain ⟨hW, h5⟩ := pairSub_rank_witness
+    obtain ⟨Inv, hInit, hExit⟩ := subExitsWithin_of_subReactiveWiring pairFullSystem.comp
+      pairFullSystem.wiring.toSubWiring pairSpecs pairRank pairRank 1
+      (by rintro (_ | _) <;> decide) pairSub_cascade hW
+    exact support_runFull_output_isSome_of_subExitsWithin pairFullSystem oneEmitEnv_emitBounded
+      hInit (fun tok cs hcs => h5 ▸ hExit tok cs hcs) (by decide) aux hmem
 
 end CslibFrontierTests.Crypto.UCTypedPush
