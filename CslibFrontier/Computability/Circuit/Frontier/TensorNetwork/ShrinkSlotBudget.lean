@@ -28,6 +28,10 @@ open Finset SixPartyLayout
 /-- Parallel slots reserved per occurrence of a supply edge with mass `supplyMass e`. -/
 def slotCount (K d out : ℕ) (e : Supply) : ℕ := ⌊(out : ℚ) / (K * d) * supplyMass e⌋₊
 
+/-- No slots are reserved when the old degree `d` is zero. -/
+@[simp] theorem slotCount_zero_degree (K out : ℕ) (e : Supply) : slotCount K 0 out e = 0 := by
+  simp [slotCount]
+
 /-- The rational slot count agrees with the floor of the physical mass ratio. -/
 theorem slotCount_eq {K d out : ℕ} (hK : 0 < K) (hd : 0 < d) (ho : 0 < out)
     {p : ℝ} (hp : 0 < p) (e : Supply) :

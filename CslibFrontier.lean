@@ -13599,6 +13599,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Encoding
 public import CslibFrontier.Logics.FirstOrder.QuantifierFree
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Correctness
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkIdentifierOrder
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Threshold
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation.PolyTime
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Flat

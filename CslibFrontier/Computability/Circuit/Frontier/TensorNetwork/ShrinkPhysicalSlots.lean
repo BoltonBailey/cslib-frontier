@@ -26,7 +26,8 @@ uniform and bounded by the output degree.
 ## Main results
 
 * `card_roleSite` and `card_roleRecords` count preimages of physical positions.
-* `card_slotEnd` and `slotDegree_le` control incidence at each end.
+* `card_slotEnd`, `slotDegree_le`, `sum_keptCount_le_out` and `keptCount_le_out` control
+  incidence at each end.
 -/
 
 public section
@@ -117,5 +118,21 @@ theorem slotDegree_le (first : Bool) (out : ℕ) :
   apply count_le_degree
   rw [Nat.mul_left_comm]
   exact Nat.mul_le_mul_left 3 (Nat.mul_div_le _ _)
+
+/-- The retained slots of a motif fit in the output degree. -/
+theorem sum_keptCount_le_out (out : ℕ) (first : Bool) :
+    ∑ e, keptCount d out first e ≤ out := by
+  rcases d.eq_zero_or_pos with rfl | hd
+  · simp [keptCount]
+  have four : 4 ≤ 3 * (2 ^ (2 * d + 1) * d) :=
+    calc 4 ≤ 3 * (2 ^ 1 * 1) := by decide
+      _ ≤ 3 * (2 ^ (2 * d + 1) * d) := by gcongr <;> omega
+  exact (Nat.le_mul_of_pos_left _ (by simpa using hd)).trans
+    (count_le_degree (q := 1) four out first)
+
+/-- Each supply edge has at most `out` retained slots. -/
+theorem keptCount_le_out (out : ℕ) (first : Bool) (e : Supply) : keptCount d out first e ≤ out :=
+  (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ e)).trans
+    (sum_keptCount_le_out out first)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
