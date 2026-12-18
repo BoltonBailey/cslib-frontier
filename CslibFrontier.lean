@@ -12262,6 +12262,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesni
 public import CslibFrontier.Probability.MartonTransportation
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DenseCase.Scan
 public import CslibFrontier.Logics.Propositional.Frege.Basis.Context
+public import CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.ProbeParity
 public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRoutes

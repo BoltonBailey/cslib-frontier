@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
--- Keep width, rowPin, addrPin, wordPin, initPin, rowCheck and payloadPin private while
+-- Keep width, rowPin, addrPin, wordPin, initPin and payloadPin private while
 -- compiling adjacentCheck and traceCheck here, so AdjacentCircuit needs no PolyTime imports.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 import CslibFrontier.Computability.Circuit.Boolean.Sorting.PolyTime

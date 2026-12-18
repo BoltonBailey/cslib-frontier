@@ -118,7 +118,9 @@ private def wordPin {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :=
 private def initPin {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :=
   rowPin a w i (Fin.succ (Fin.natAdd a (Fin.natAdd w j)))
 
-private def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) : Formula signature (n * width a w) :=
+/-- Check one row against the preceding row or the initial word at its address. -/
+def rowCheck {n : ℕ} (a w : ℕ) (i : Fin n) :
+    Formula signature (n * ((a + (w + w)) + 1)) :=
   let write := Formula.input (rowPin a w i 0)
   let first := Formula.equalBits (wordPin a w i) (initPin a w i)
   if h : 0 < i.val then
