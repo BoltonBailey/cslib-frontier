@@ -1143,6 +1143,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Probability.PairwiseIndependentHash.FrameChannel
 public import CslibFrontier.Crypto.Primitives.Garbling.SizeLowerBound
 public import CslibFrontier.Computability.Automata.MPDA.WellNestedWitness
+public import CslibFrontier.Foundations.Probability.Gaussian.GeneralTransference
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Runner
 public import CslibFrontier.Crypto.Computational.TreeSignature.Concrete
 public import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH

@@ -1061,8 +1061,10 @@ The library's [OnlineLowerBound](../CslibFrontier/Algorithms/Lean/BinPacking/Onl
 
 Wojciech Banaszczyk.
 "New Bounds in Some Transference Theorems in the Geometry of Numbers."
-*Mathematische Annalen* 296(4), 625–635, 1993. https://doi.org/10.1007/BF01445125 . Verified locator for the shifted Gaussian tail bound: Lemma 1.5(ii), printed p. 630 (with the centered case in Lemma 1.5(i) and mass-scaling in Lemma 1.4).
+*Mathematische Annalen* 296(4), 625–635, 1993 (bibliography key `Banaszczyk1993`). https://doi.org/10.1007/BF01445125 . Verified locator for the shifted Gaussian tail bound: Lemma 1.5(ii), printed p. 630 (with the centered case in Lemma 1.5(i) and mass-scaling in Lemma 1.4).
 The formalized statements in `Gaussian.OffCenterTail` also cross-reference [micciancioregev2007](#micciancioregev2007) Lemma 2.10 and Regev (JACM 2009, `Regev2009` in `references.bib`) Lemmas 2.4–2.5.
+The GDZ digitized journal scan at https://gdz.sub.uni-goettingen.de/id/PPN235181684_0296 (canvases `00000629`–`00000639`, printed pp. 625–635) was inspected directly on 2026-12-18 UTC for definitions (printed p. 625, SHA-256 `5a12879142f18924968c922c09f6e4d267bea069b2b04b0cf254cc78f4fd27db`), Corollary 1.2 (printed p. 627, SHA-256 `d04b910acf5b79d549ed9a995c6e9bb5f5728bf1a4646eab9cf358c21a6404aa`), Lemma 1.5(i)–(ii) (printed p. 630, SHA-256 `b2f87f0e958b45e45d5428737c10c3ba45f90d677151366659b0df5f61ae9590`), and Theorem 2.1 (`λ_i(L) λ_{n - i + 1}(L*) ≤ n` for `1 ≤ i ≤ n`, printed pp. 631–632, canvas SHA-256s `289b576141abacbc4225d928e5680e0ebaac2afe74dbc567567b254422f6870c` and `f37c13ed87d09397e5bc679ae1013b4d9dd625ded42c4c4291bb8be7131298bf`).
+Cited in [GeneralTransference.lean](../CslibFrontier/Foundations/Probability/Gaussian/GeneralTransference.lean), where `successiveMinimum_mul_dual_le` formalizes Theorem 2.1 (`λ_k(L) * λ_{n + 1 - k}(L*) ≤ n`) and `one_le_successiveMinimum_mul_dual` proves the complementary elementary lower bound (`1 ≤ λ_k(L) * λ_{n + 1 - k}(L*)`).
 
 <a id="banerjeepeikertrosen2012"></a>
 ## banerjeepeikertrosen2012
