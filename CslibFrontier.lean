@@ -16389,6 +16389,7 @@ public import CslibFrontier.Logics.Propositional.CliqueColoring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryFusion
 public import CslibFrontier.Crypto.Primitives.PRG.LinearCongruential.Concrete
+public import CslibFrontier.Crypto.Protocols.PAKE.SequentialCombiner
 public import CslibFrontier.GameTheory.Network.TriggeringModel
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
