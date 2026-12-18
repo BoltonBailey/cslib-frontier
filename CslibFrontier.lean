@@ -3314,6 +3314,7 @@ public import CslibFrontier.Algorithms.ThreeSum.ChanHe.ShiftedSizes
 public import CslibFrontier.Crypto.Protocols.TripartiteDH
 public import CslibFrontier.Crypto.Protocols.LowDensityFPSI.ConflictColoring
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.PolyTime
+public import CslibFrontier.Probability.LampChart.JointTables
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.Control
 public import CslibFrontier.Computability.Complexity.Classes.UP
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
