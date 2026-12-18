@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -51,31 +51,65 @@ theorem encAll_eq_encPi {Desc : Type} {m : ℕ} {Val : ℕ → Desc → Fin m �
     e.encAll n d x = encPi (Index := Fin m) encBits fun i => e.enc i (e.rep n d i (x i)) := by
   simp only [PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
 
+/-- Unfold `PartyEncoding.encCoalition` as `encPi encBits` of the coalition's encoded words. -/
+theorem encCoalition_eq_encPi {Desc : Type} {m : ℕ} {Val : ℕ → Desc → Fin m → Type}
+    (e : PartyEncoding Desc m Val) (n : ℕ) (d : Desc) (I : Finset (Fin m))
+    (x : (i : I) → Val n d i.val) :
+    e.encCoalition n d I x =
+      encPi (Index := I) encBits fun i => e.enc i.val (e.rep n d i.val (x i)) := by
+  simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_apply]
+
 /-- `(Decoder.pi Decoder.bits).decode` recovers party `s`'s encoded word from
 `PartyEncoding.encAll`. -/
-private theorem decodePi_bits_encAll {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
+theorem decodePi_bits_encAll {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
     (e : PartyEncoding Desc m X) (n : ℕ) (d : Desc) (x : (i : Fin m) → X n d i) (s : Fin m) :
     (Decoder.pi (Index := Fin m) Decoder.bits).decode (e.encAll n d x) s =
       e.enc s (e.rep n d s (x s)) := by
   rw [encAll_eq_encPi, (Decoder.pi Decoder.bits).decode_enc]
 
+/-- `(Decoder.pi Decoder.bits).decode` recovers coalition party `s`'s encoded word from
+`PartyEncoding.encCoalition`. -/
+theorem decodePi_bits_encCoalition {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
+    (e : PartyEncoding Desc m X) (n : ℕ) (d : Desc) (I : Finset (Fin m))
+    (x : (i : I) → X n d i.val) (s : I) :
+    (Decoder.pi (Index := I) Decoder.bits).decode (e.encCoalition n d I x) s =
+      e.enc s.val (e.rep n d s.val (x s)) := by
+  rw [encCoalition_eq_encPi, (Decoder.pi Decoder.bits).decode_enc]
+
 /-- Total word-level extension of a strict-PPT program into `encBits`. -/
-private noncomputable def pptWordExt {α : Type} {enc : α ↪ List Bool}
+noncomputable def pptWordExt {α : Type} {enc : α ↪ List Bool}
     {f : α → ProbComp (List Bool)} (hf : IsPPTOn enc encBits f) :
     List Bool → ProbComp (List Bool) :=
   Classical.choose (hf.exists_extension ComputableInPolyTime.id' fun _ => rfl)
 
 /-- `pptWordExt hf` is uniform strict PPT on raw bit words. -/
-private theorem isPPTOn_pptWordExt {α : Type} {enc : α ↪ List Bool}
+theorem isPPTOn_pptWordExt {α : Type} {enc : α ↪ List Bool}
     {f : α → ProbComp (List Bool)} (hf : IsPPTOn enc encBits f) :
     IsPPTOn encBits encBits (pptWordExt hf) :=
   (Classical.choose_spec (hf.exists_extension ComputableInPolyTime.id' fun _ => rfl)).1
 
 /-- On encoded inputs `enc a`, `pptWordExt hf` has the exact distribution of `f a`. -/
-private theorem eval_pptWordExt {α : Type} {enc : α ↪ List Bool}
+theorem eval_pptWordExt {α : Type} {enc : α ↪ List Bool}
     {f : α → ProbComp (List Bool)} (hf : IsPPTOn enc encBits f) (a : α) :
     ProbComp.eval (pptWordExt hf (enc a)) = ProbComp.eval (f a) :=
   (Classical.choose_spec (hf.exists_extension ComputableInPolyTime.id' fun _ => rfl)).2 a
+
+/-- Total word-level extension of a strict-PPT Boolean program. -/
+noncomputable def pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
+    (hf : IsPPTOn enc encBool f) : List Bool → ProbComp Bool :=
+  Classical.choose hf.exists_bool_extension
+
+/-- `pptBoolExt hf` is uniform strict PPT on raw bit words. -/
+theorem isPPTOn_pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
+    (hf : IsPPTOn enc encBool f) :
+    IsPPTOn encBits encBool (pptBoolExt hf) :=
+  (Classical.choose_spec hf.exists_bool_extension).1
+
+/-- On encoded inputs `enc a`, `pptBoolExt hf` has the exact distribution of `f a`. -/
+theorem eval_pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
+    (hf : IsPPTOn enc encBool f) (a : α) :
+    ProbComp.eval (pptBoolExt hf (enc a)) = ProbComp.eval (f a) :=
+  (Classical.choose_spec hf.exists_bool_extension).2 a
 
 /-- Decoding a framed pair `encProd e₁ e₂ p` with `Decoder.pair Decoder.bits Decoder.bits` recovers
 `(e₁ p.1, e₂ p.2)`. -/
@@ -118,7 +152,7 @@ def decSubViewWords : Decoder encSubViewWords :=
 
 /-- `(Decoder.pi decSubViewWords).decode` recovers a corrupted slot's encoded view components from
 `E.toEncoding.view.encCoalition`. -/
-private theorem decodePi_decSubViewWords_encCoalition {k : ℕ} {Sub : ProtocolFamily k}
+theorem decodePi_decSubViewWords_encCoalition {k : ℕ} {Sub : ProtocolFamily k}
     (E : SubProtocolEncoding Sub) (n : ℕ) (d : Sub.Desc) (J : Finset (Fin k))
     (v : (s : J) → PartyView (Sub.In n d) (Sub.Coins n d) (Sub.sc n d) s) (s : J) :
     (Decoder.pi (Index := J) decSubViewWords).decode (E.toEncoding.view.encCoalition n d J v) s =

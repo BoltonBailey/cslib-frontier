@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Foundations.Data.List.OfFnZip
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
@@ -1140,13 +1141,6 @@ private theorem natCast_complementMod {p : ℕ} (hp : 0 < p) (x : ℕ) :
   have hle : x % p ≤ p + 1 := (Nat.mod_lt x hp).le.trans (Nat.le_succ p)
   rw [Nat.cast_sub hle, Nat.cast_add, ZMod.natCast_self, zero_add, Nat.cast_one, natCast_mod_eq]
 
-private theorem zip_ofFn {α β : Type} {n : ℕ} (f : Fin n → α) (g : Fin n → β) :
-    (List.ofFn f).zip (List.ofFn g) = List.ofFn fun i => (f i, g i) := by
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp only [List.length_zip, List.length_ofFn, min_self] at hi
-  simp
-
 /-- Natural-number mod-`p` evaluation of a De Morgan gate operation, matching `opEvalField` in
 `ZMod p` and bounded by `p` even at `p = 0`. -/
 def opEvalMod (p : ℕ) : Op → ℕ → ℕ → ℕ
@@ -1288,7 +1282,7 @@ private theorem natCast_foldl_mulMod_zip_ofFn {p N : ℕ} (hp : 0 < p) (f g : Fi
     ((((List.ofFn f).zip (List.ofFn g)).foldl (fun (prod : ℕ) xy => mulMod p prod (k xy))
         (mulMod p 1 1) : ℕ) : ZMod p) =
       ∏ i : Fin N, (k (f i, g i) : ZMod p) := by
-  rw [zip_ofFn, foldl_mulMod_eq hp, natCast_mulMod hp]
+  rw [Cslib.ForMathlib.List.zip_ofFn, foldl_mulMod_eq hp, natCast_mulMod hp]
   simp only [Nat.cast_one, mul_one, one_mul, List.map_ofFn, List.prod_ofFn]
   rfl
 

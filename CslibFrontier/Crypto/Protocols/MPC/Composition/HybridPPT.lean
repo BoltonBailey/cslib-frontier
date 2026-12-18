@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.System
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 import CslibFrontier.Tactic.GameHop
@@ -110,23 +108,6 @@ open scoped NNReal
 
 open Detail
 
-/-- Total word-level extension of a strict-PPT Boolean program. -/
-private noncomputable def pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
-    (hf : IsPPTOn enc encBool f) : List Bool → ProbComp Bool :=
-  Classical.choose hf.exists_bool_extension
-
-/-- `pptBoolExt hf` is uniform strict PPT on raw bit words. -/
-private theorem isPPTOn_pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
-    (hf : IsPPTOn enc encBool f) :
-    IsPPTOn encBits encBool (pptBoolExt hf) :=
-  (Classical.choose_spec hf.exists_bool_extension).1
-
-/-- On encoded inputs `enc a`, `pptBoolExt hf` has the exact distribution of `f a`. -/
-private theorem eval_pptBoolExt {α : Type} {enc : α ↪ List Bool} {f : α → ProbComp Bool}
-    (hf : IsPPTOn enc encBool f) (a : α) :
-    ProbComp.eval (pptBoolExt hf (enc a)) = ProbComp.eval (f a) :=
-  (Classical.choose_spec hf.exists_bool_extension).2 a
-
 /-- Transport `IsPPTOn` across pointwise-equal output encodings. -/
 private theorem isPPTOn_of_enc_eq {α β : Type} {encIn : α ↪ List Bool}
     {encOut₁ encOut₂ : β ↪ List Bool} {f : α → ProbComp β}
@@ -140,16 +121,6 @@ private theorem encDPi_const_eq_encPi {Index α : Type} [Fintype Index] (e : α 
     encDPi (fun _ : Index => e) f = encPi e f := by
   rw [encDPi_apply, encPi_apply, encPi_apply, encList_eq_encList_bits_map e, List.map_ofFn]
   rfl
-
-/-- `(Decoder.pi Decoder.bits).decode` recovers party `s`'s encoded word from
-`PartyEncoding.encCoalition`. -/
-private theorem decodePi_bits_encCoalition {Desc : Type} {m : ℕ} {X : ℕ → Desc → Fin m → Type}
-    (e : PartyEncoding Desc m X) (n : ℕ) (d : Desc) (I : Finset (Fin m))
-    (x : (i : I) → X n d i.val) (s : I) :
-    (Decoder.pi (Index := I) Decoder.bits).decode (e.encCoalition n d I x) s =
-      e.enc s.val (e.rep n d s.val (x s)) := by
-  simp only [PartyEncoding.encCoalition, Function.Embedding.coeFn_mk, encDPi_apply,
-    (Decoder.pi Decoder.bits).decode_enc]
 
 /-- Remaining schedule after the `j`-th oracle round (`j < sc.oracleRounds`). -/
 @[reducible] private def ScheduleFamily.nthRest {m : ℕ} {Desc Op : Type} {arity : Op → ℕ}
@@ -603,19 +574,11 @@ private theorem wrapPrefixWord_polyTime {Desc Op : Type} {arity : Op → ℕ}
       dsimp only [wrapPrefixWord]
       polytime
 
-private theorem realJoint_univ_map_restrict {k : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule k spec} {In Coins Out : Fin k → Type}
-    (P : Protocol k spec sc In Coins Out) (W : MultiOracleWorld spec) (J : Finset (Fin k))
-    (x : (s : Fin k) → In s) :
-    (P.realJoint W Finset.univ x).map
-        (fun r => (fun s : J => r.1 ⟨s.val, Finset.mem_univ _⟩, r.2)) =
-      P.realJoint W J x := by
-  simp only [Protocol.realJoint, PMF.map_comp]
-  rfl
+namespace Detail
 
 /-- Execute `steps` from `st` drawing oracle rounds `< j` from `ν`, oracle round `j` from `κ`,
 and oracle rounds `> j` from `μ`. -/
-private noncomputable def hybridKernelRunAt {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+noncomputable def hybridKernelRunAt {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
     (μ ν κ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
@@ -654,7 +617,8 @@ private noncomputable def hybridKernelRunAt {m : ℕ} {spec₁ spec₂ : MultiOr
                   (fun s => (v_sub s).received) i)
                 (sub_tail i).2), y)
 
-private theorem hybridKernelRunAt_zero {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+/-- At `j = 0` with `κ = μ`, `hybridKernelRunAt μ ν μ` agrees with `kernelRun μ`. -/
+theorem hybridKernelRunAt_zero {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
     (μ ν : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
@@ -669,7 +633,8 @@ private theorem hybridKernelRunAt_zero {m : ℕ} {spec₁ spec₂ : MultiOracleS
   | message _ _ ih => simp only [hybridKernelRunAt, kernelRun, ih]
   | oracle => rfl
 
-private theorem hybridKernelRunAt_succ {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+/-- Advancing the hybrid index `j + 1` with `κ = μ` shifts one oracle call from `μ` to `ν`. -/
+theorem hybridKernelRunAt_succ {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
     (μ ν : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
@@ -687,7 +652,8 @@ private theorem hybridKernelRunAt_succ {m : ℕ} {spec₁ spec₂ : MultiOracleS
     | zero => simp only [hybridKernelRunAt, hybridKernelRunAt_zero]
     | succ j => simp only [hybridKernelRunAt, ih]
 
-private theorem hybridKernelRunAt_of_oracleRounds_le {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
+/-- Beyond `sc₁.oracleRounds`, `hybridKernelRunAt μ ν κ` runs all oracle calls with `ν`. -/
+theorem hybridKernelRunAt_of_oracleRounds_le {m : ℕ} {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
     (μ ν κ : (op : spec₁.Op) → (J : Finset (Fin (spec₁.arity op))) →
@@ -705,7 +671,8 @@ private theorem hybridKernelRunAt_of_oracleRounds_le {m : ℕ} {spec₁ spec₂ 
     obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by rw [Schedule.oracleRounds] at hj; omega⟩
     simp only [hybridKernelRunAt, kernelRun, ih (Nat.le_of_succ_le_succ hj)]
 
-private theorem roundEnv_bind_roundGame_eq_hybridKernelRunAt {m : ℕ}
+/-- Binding `roundEnv` with `roundGame κ` evaluates `D` on `hybridKernelRunAt`. -/
+theorem roundEnv_bind_roundGame_eq_hybridKernelRunAt {m : ℕ}
     {spec₁ spec₂ : MultiOracleSpec}
     {sc₂ : (op : spec₁.Op) → Schedule (spec₁.arity op) spec₂}
     {Coins₂ : (op : spec₁.Op) → Fin (spec₁.arity op) → Type}
@@ -734,6 +701,10 @@ private theorem roundEnv_bind_roundGame_eq_hybridKernelRunAt {m : ℕ}
     | succ j =>
       rw [roundEnv, hybridKernelRunAt, PMF.bind_bind, PMF.bind_bind]
       exact congrArg _ (funext fun _ => by rw [ih, PMF.bind_map]; rfl)
+
+end Detail
+
+open Detail
 
 private theorem eval_choosePrefix_eq (E : S.Encoding)
     (W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d))
@@ -1074,6 +1045,8 @@ theorem eval_composeRoundEnvToSubEnv_eq (E : S.Encoding)
       (fun i => (ch.inputs i, c₁ i)) _).symm)
 
 end WordMachinery
+
+open Detail
 
 /-! ### Asymptotic semi-honest composition theorem -/
 

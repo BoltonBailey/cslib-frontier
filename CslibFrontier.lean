@@ -1293,6 +1293,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.GoldenRatioP
 public import CslibFrontier.Languages.Electrical.ReturnRatio
 public import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RootDecision
+public import CslibFrontier.Foundations.Data.List.OfFnZip
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeExec
 public import CslibFrontier.Crypto.Computational.CBCMAC
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Attachment
@@ -5684,6 +5685,7 @@ public import CslibFrontier.Foundations.Combinatorics.BitGateProduct
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.ValueGame
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.LabelCircuit
 public import CslibFrontier.Crypto.Protocols.BCS.HeapMerkle.QromBase
+public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialPPT
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.BitBounds
 public import CslibFrontier.GameTheory.Mechanism.Online.DynamicVCG
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GateEncoding
@@ -15781,6 +15783,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleMoleCommon
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointGenus
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Writer
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
+public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialSecurityPPT
 public import CslibFrontier.Computability.BlumComplexity.Gap
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.WitnessLanguage
 public import CslibFrontier.Computability.Complexity.Classes.Promise.PP

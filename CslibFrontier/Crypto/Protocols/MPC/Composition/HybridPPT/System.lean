@@ -71,7 +71,7 @@ end ParamValueEnc
 namespace Detail
 
 /-- Pulling an embedded schedule transcript back to an embedded slot is injective. -/
-private theorem pullScheduleReceived_injective {k m : ℕ} {spec : MultiOracleSpec}
+theorem pullScheduleReceived_injective {k m : ℕ} {spec : MultiOracleSpec}
     (parties : Fin k ↪ Fin m) {s : Fin k} {i : Fin m} (hs : parties s = i) :
     (sc : Schedule k spec) → Function.Injective (pullScheduleReceived parties sc hs)
   | [], _, _, _ => rfl
@@ -87,6 +87,17 @@ private theorem pullScheduleReceived_injective {k m : ℕ} {spec : MultiOracleSp
       (pullScheduleReceived_injective parties hs rest h₂)
     have hst : subParties t = s := parties.injective (ht.trans hs.symm)
     exact congrFun (congrFun h₁ t) hst
+
+/-- Restricting the full-coalition real joint distribution to `J` yields `P.realJoint W J x`. -/
+theorem realJoint_univ_map_restrict {k : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule k spec} {In Coins Out : Fin k → Type}
+    (P : Protocol k spec sc In Coins Out) (W : MultiOracleWorld spec) (J : Finset (Fin k))
+    (x : (s : Fin k) → In s) :
+    (P.realJoint W Finset.univ x).map
+        (fun r => (fun s : J => r.1 ⟨s.val, Finset.mem_univ _⟩, r.2)) =
+      P.realJoint W J x := by
+  simp only [Protocol.realJoint, PMF.map_comp]
+  rfl
 
 end Detail
 
