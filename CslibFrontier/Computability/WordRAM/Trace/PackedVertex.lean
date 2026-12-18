@@ -244,7 +244,8 @@ theorem vertexBatches_size {α : Type*} (n : ℕ) (vs : List α) {batch : List �
     (hb : batch ∈ vertexBatches n vs) : batch.length ≤ n / 24 :=
   List.length_mem_splitLengths _ _ _ (fun _ hk => (List.eq_of_mem_replicate hk).le) batch hb
 
-private theorem prod_counts_eq {α : Type*} (batches : List (List α)) (count : List α → ℤ)
+/-- The product of the batch indicators equals the indicator for the entire list. -/
+private theorem prod_counts_eq_of_flatten {α : Type*} (batches : List (List α)) (count : List α → ℤ)
     (test : α → Bool) {xs : List α}
     (h : ∀ batch ∈ batches, count batch = if batch.all test then 1 else 0)
     (hflat : batches.flatten = xs) :
@@ -257,22 +258,25 @@ private theorem prod_counts_eq {α : Type*} (batches : List (List α)) (count : 
 private theorem batch_fits {n header len : ℕ} (hh : 2 * (header + 1) ≤ n)
     (hl : len ≤ n / 24) : header + 12 * len + 1 ≤ n := by omega
 
-private theorem count_batches {n header : ℕ} (h24 : 24 ≤ n) (hh : 2 * (header + 1) ≤ n)
-    (word : List VertexCheck → List Bool) (count : List Bool → ℤ)
-    (hcount : ∀ batch : List VertexCheck, header + 12 * batch.length + 1 ≤ n →
-      (word batch).length = n ∧ count (word batch) = if batch.all VertexCheck.accepts then 1 else 0)
-    (vs : List VertexCheck) :
+/-- For a fixed-width encoder using 12 bits per record, group at most `n / 24` records
+per batch. Multiplying the signed batch counts checks the entire list. -/
+theorem count_vertexBatches {α β : Type*} (test : α → Bool) {n header : ℕ} (h24 : 24 ≤ n)
+    (hh : 2 * (header + 1) ≤ n)
+    (word : List α → List β) (count : List β → ℤ)
+    (hcount : ∀ batch : List α, header + 12 * batch.length + 1 ≤ n →
+      (word batch).length = n ∧ count (word batch) = if batch.all test then 1 else 0)
+    (vs : List α) :
     (∀ batch ∈ vertexBatches n vs, (word batch).length = n) ∧
     ((vertexBatches n vs).map (count ∘ word)).prod =
-      if vs.all VertexCheck.accepts then 1 else 0 := by
-  have hb (batch : List VertexCheck) (hm : batch ∈ vertexBatches n vs) :
+      if vs.all test then 1 else 0 := by
+  have hb (batch : List α) (hm : batch ∈ vertexBatches n vs) :
       (word batch).length = n ∧
       count (word batch) =
-        if batch.all VertexCheck.accepts then 1 else 0 := by
+        if batch.all test then 1 else 0 := by
     exact hcount batch (batch_fits (header := header) hh (vertexBatches_size n vs hm))
   refine ⟨fun batch hm => (hb batch hm).1, ?_⟩
-  exact prod_counts_eq (vertexBatches n vs)
-    (count ∘ word) VertexCheck.accepts
+  exact prod_counts_eq_of_flatten (vertexBatches n vs)
+    (count ∘ word) test
     (fun batch hm => (hb batch hm).2) (vertexBatches_flatten n h24 vs)
 
 open scoped Nat in
@@ -289,7 +293,8 @@ theorem exists_packedVertex_count :
   refine ⟨program, max 24 (2 * overhead), hp, fun n hn vs => ?_⟩
   have h24 : 24 ≤ n := le_trans (le_max_left ..) hn
   have hh : 2 * overhead ≤ n := le_trans (le_max_right ..) hn
-  exact ⟨vertexBatches_length n vs, count_batches (header := (delimit (eDesc program)).length)
+  exact ⟨vertexBatches_length n vs, count_vertexBatches VertexCheck.accepts
+    (header := (delimit (eDesc program)).length)
     h24 hh (vertexWord program n) Signed.universalCount (hcount n) vs⟩
 
 private theorem word_incidence (r : VertexCheck) (k : Fin 3) :
