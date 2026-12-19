@@ -229,7 +229,7 @@ info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfAdd_assoc' depends on axioms: [p
 #print axioms cnfAdd_assoc
 
 /--
-info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfMul_assoc' depends on axioms: [propext, Quot.sound]
+info: 'Cslib.Order.KnasterTarskiAndGoodstein.cnfMul_assoc' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms cnfMul_assoc
