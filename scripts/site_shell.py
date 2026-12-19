@@ -2809,6 +2809,7 @@ def site_nav_items(docs: Path) -> list[tuple[str, str, str]]:
         ("guide", "Guide", "guide/"),
         ("results", "Results", "viz/results.html"),
         ("textbooks", "Textbooks", "viz/textbooks.html"),
+        ("crypto-graph", "Crypto Graph", "viz/crypto-graph.html"),
         ("classes", "Classes", "class-inclusions/"),
         ("maps", "Maps", "maps/"),
         ("playground", "Playgrounds", "playground/"),
@@ -2832,6 +2833,8 @@ def active_nav_key(rel_page: str) -> str:
         return "results"
     if rel_page == "viz/textbooks.html":
         return "textbooks"
+    if rel_page == "viz/crypto-graph.html":
+        return "crypto-graph"
     if rel_page.startswith("class-inclusions/"):
         return "classes"
     if rel_page.startswith("maps/"):
@@ -3677,6 +3680,7 @@ def render_homepage(
             "request history, disclosed worker activity, and daily Tokei line-count exports.",
             [
                 ("viz/", "Nightly briefing"),
+                ("viz/crypto-graph.html", "Crypto graph"),
                 ("viz/modules.html", "Modules"),
                 ("viz/areas.html", "Areas"),
                 ("viz/prs.html", "Pull requests"),
