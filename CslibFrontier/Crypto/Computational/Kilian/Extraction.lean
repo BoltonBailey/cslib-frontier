@@ -9,13 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -189,16 +192,6 @@ theorem length_kilianExtractTableFromRuns {H : List Bool → List Bool → List 
     (kilianExtractTableFromRuns H V k x root runs).length = (V.queryTable x).length := by
   simp [kilianExtractTableFromRuns]
 
-private theorem mem_kilianRunsToOpenings_leaf_len {H : List Bool → List Bool → List Bool}
-    {V : PCPVerifier α} {k : List Bool} {x : α} {root : List Bool}
-    {runs : List KilianChallengeRun} {entry : MerkleIndexedOpening}
-    (h : entry ∈ kilianRunsToOpenings H V k x root runs) :
-    entry.opening.leaf.length = 1 := by
-  simp only [kilianRunsToOpenings, mem_merkleVerifiedOpenings, List.mem_flatMap, List.mem_map]
-    at h
-  obtain ⟨⟨_, ⟨_, ⟨a, o⟩, _, rfl⟩⟩, -, -⟩ := h
-  rfl
-
 /-- **Deterministic transcript-extraction dichotomy**: for any list of runs, either
 `kilianRunsBindingOutput` breaks `merkleBreaksBinding`, or every accepted run's valid-length
 challenges accept the proof `V.proofOfTable x (kilianExtractTableFromRuns ...)`. -/
@@ -220,50 +213,41 @@ theorem accepts_kilianExtractTableFromRuns_or_breaksBinding
   rcases getD_merkleExtractVector_or_merkleBreaksBinding (H := H)
       (leafSpace := fun _ leaf => leaf.length == 1) (n := n) (k := k) (d := kilianDepth V x)
       (len := (V.queryTable x).length) (root := root) [false] (openings := raw)
-      (fun entry hent => by simp [mem_kilianRunsToOpenings_leaf_len hent]) with
+      (fun entry hent => by
+        simp only [mem_merkleVerifiedOpenings, raw, List.mem_flatMap, List.mem_map] at hent
+        obtain ⟨⟨_, ⟨_, ⟨_, _⟩, _, rfl⟩⟩, -, -⟩ := hent
+        rfl) with
     hbreak | hcons
   · exact Or.inl hbreak
   · refine Or.inr fun run hrun hver ρ hρ hρlen => ?_
-    rw [PCPVerifier.accepts_proofOfTable x _ ρ hρlen]
     have hacc := hver
     simp only [kilianVerify, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hacc
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hρ
-    have hi' : i < run.response.length := hacc.1 ▸ hi
-    have hmem : (run.challenges[i], run.response[i]) ∈ run.challenges.zip run.response :=
-      List.mem_iff_getElem.mpr ⟨i, by simp [hi, hi'], by simp⟩
-    have hc := hacc.2 _ hmem
-    simp only [kilianCheck, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hc
-    convert hc.2 using 3
-    refine List.ext_getElem (by simp [hc.1.1]) fun m h₁ h₂ => ?_
-    have hmq : m < (V.queries (x, run.challenges[i])).length := by simpa using h₁
-    set q := (V.queries (x, run.challenges[i]))[m]
-    have hko : (q, run.response[i][m]'(by simpa using h₂)) ∈
-        kilianOpenings V x run.challenges run.response :=
-      List.mem_flatMap.mpr ⟨_, hmem,
-        List.mem_iff_getElem.mpr ⟨m, by simp [hmq, by simpa using h₂], by simp [q]⟩⟩
-    have hqlt : kilianPosition V x q < (V.queryTable x).length :=
-      kilianPosition_lt hρlen (List.getElem_mem hmq)
-    let entry : MerkleIndexedOpening :=
-      { position := kilianPosition V x q,
-        opening := ⟨[run.response[i][m].leaf], run.response[i][m].path⟩ }
-    have hentVer : entry ∈ merkleVerifiedOpenings H k (kilianDepth V x) (V.queryTable x).length
-        root raw :=
-      mem_merkleVerifiedOpenings.mpr
-        ⟨List.mem_flatMap.mpr ⟨run, List.mem_filter.mpr ⟨hrun, hver⟩,
-          List.mem_map.mpr ⟨_, hko, rfl⟩⟩, hqlt, merkleVerify_of_mem_kilianOpenings hver hko⟩
-    have hvec : (merkleExtractVector (V.queryTable x).length [false]
-        (kilianRunsToOpenings H V k x root runs)).getD (kilianPosition V x q) [false] =
-      [run.response[i][m].leaf] := hcons entry hentVer
-    have hltVec : kilianPosition V x q <
-        (merkleExtractVector (V.queryTable x).length [false]
-          (kilianRunsToOpenings H V k x root runs)).length := by
-      simpa [length_merkleExtractVector] using hqlt
-    rw [List.getElem_map, List.getElem_map]
-    dsimp only [kilianExtractTableFromRuns, kilianPosition] at hvec hltVec ⊢
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hltVec, Option.getD_some] at hvec
-    rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hltVec,
-      Option.map_some, Option.getD_some]
-    exact congrArg (fun l => l.headD false) hvec
+    have hmem : (run.challenges[i], run.response[i]'(hacc.1 ▸ hi)) ∈
+        run.challenges.zip run.response :=
+      List.mem_iff_getElem.mpr ⟨i, by simp [hi, hacc.1], by simp⟩
+    refine accepts_kilianProof (H := H) (k := k) (root := root)
+      (ρs := [run.challenges[i]]) (response := [run.response[i]'(hacc.1 ▸ hi)])
+      (by simpa [kilianVerify] using hacc.2 _ hmem)
+      (π := fun j => (kilianExtractTableFromRuns H V k x root runs).getD j false)
+      (fun ⟨q, o⟩ hqo => ?_) (List.mem_singleton_self _) hρlen
+    have hqo' : (q, o) ∈
+        (V.queries (x, run.challenges[i])).zip (run.response[i]'(hacc.1 ▸ hi)) := by
+      simpa [kilianOpenings] using hqo
+    have hko : (q, o) ∈ kilianOpenings V x run.challenges run.response :=
+      List.mem_flatMap.mpr ⟨_, hmem, hqo'⟩
+    have hvec := congrArg (·.headD false) <|
+      hcons ⟨kilianPosition V x q, ⟨[o.leaf], o.path⟩⟩ <|
+        mem_merkleVerifiedOpenings.mpr ⟨List.mem_flatMap.mpr ⟨run, List.mem_filter.mpr ⟨hrun, hver⟩,
+          List.mem_map.mpr ⟨_, hko, rfl⟩⟩, kilianPosition_lt hρlen (List.of_mem_zip hqo').1,
+          merkleVerify_of_mem_kilianOpenings hver hko⟩
+    rw [kilianExtractTableFromRuns, List.getD_eq_getElem?_getD, List.getElem?_map]
+    dsimp only [kilianRunsToOpenings]
+    rw [List.getD_eq_getElem?_getD] at hvec
+    cases hopt : (merkleExtractVector (V.queryTable x).length [false]
+      (merkleVerifiedOpenings H k (kilianDepth V x) (V.queryTable x).length root
+        raw))[kilianPosition V x q]? <;>
+      simpa [hopt] using hvec.symm
 
 /-! ### Rewinding table extractor and strict-PPT certificates -/
 
@@ -319,87 +303,6 @@ noncomputable def kilianExtractionFracGame (H : List Bool → List Bool → List
 
 section Efficiency
 
-private theorem listSet_eq_map_zipIdx {β : Type} (l : List β) (i : ℕ) (v : β) :
-    l.set i v = l.zipIdx.map fun entry => if entry.2 == i then v else entry.1 := by
-  apply List.ext_getElem (by simp)
-  intro j hj₁ hj₂
-  have hj : j < l.length := by simpa using hj₁
-  simp only [List.getElem_set, List.getElem_map, List.getElem_zipIdx, Nat.zero_add, beq_iff_eq]
-  by_cases heq : i = j
-  · simp [heq]
-  · have hne : j ≠ i := fun h => heq h.symm
-    simp [heq, hne]
-
-private theorem computableInPolyTime_listSet {β Γ : Type} {encB : β ↪ List Bool}
-    {encIn : Γ ↪ List Bool} {l : Γ → List β} {i : Γ → ℕ} {v : Γ → β}
-    (hl : ComputableInPolyTime l encIn (encList encB))
-    (hi : ComputableInPolyTime i encIn encUnary)
-    (hv : ComputableInPolyTime v encIn encB) :
-    ComputableInPolyTime (fun x => (l x).set (i x) (v x)) encIn (encList encB) := by
-  simp_rw [listSet_eq_map_zipIdx]
-  realize_ppt
-
-private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → List Bool → List Bool}
-    {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = k.length)
-    (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {k root : γ → List Bool} {x : γ → α} {runs : γ → List KilianChallengeRun}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hx : ComputableInPolyTime x encIn enc)
-    (hroot : ComputableInPolyTime root encIn encBits)
-    (hruns : ComputableInPolyTime runs encIn (encList encKilianChallengeRun)) :
-    ComputableInPolyTime
-      (fun a => kilianRunsToOpenings H V (k a) (x a) (root a) (runs a))
-      encIn (encList encMerkleIndexedOpening) := by
-  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have _ : ComputableInPolyTime
-      (fun p : γ × KilianChallengeRun =>
-        kilianVerify H V (k p.1) (x p.1) (root p.1) p.2.challenges p.2.response)
-      (encProd encIn encKilianChallengeRun) encBool :=
-    (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp
-      (g := fun p : γ × KilianChallengeRun =>
-        ({ key := k p.1, stmt := x p.1, root := root p.1,
-           challenges := p.2.challenges, response := p.2.response } : KilianView α))
-      (by realize_ppt)
-  have _ := computableInPolyTime_kilianOpenings hV
-  have hopen : ComputableInPolyTime
-      (fun a => ((runs a).filter fun run =>
-          kilianVerify H V (k a) (x a) (root a) run.challenges run.response).flatMap fun run =>
-        (kilianOpenings V (x a) run.challenges run.response).map fun pair =>
-          let (addr, opening) := pair
-          ({ position := kilianPosition V (x a) addr,
-             opening := ⟨[opening.leaf], opening.path⟩ } : MerkleIndexedOpening))
-      encIn (encList encMerkleIndexedOpening) := by
-    realize_ppt [kilianPosition]
-  exact computableInPolyTime_merkleVerifiedOpenings hH hlen hk
-    (by realize_ppt [kilianDepth]) (by realize_ppt) hroot hopen
-
-private theorem computableInPolyTime_kilianExtractTableFromRuns
-    {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
-    {γ : Type} {encIn : γ ↪ List Bool}
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = k.length)
-    (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {k root : γ → List Bool} {x : γ → α} {runs : γ → List KilianChallengeRun}
-    (hk : ComputableInPolyTime k encIn encBits)
-    (hx : ComputableInPolyTime x encIn enc)
-    (hroot : ComputableInPolyTime root encIn encBits)
-    (hruns : ComputableInPolyTime runs encIn (encList encKilianChallengeRun)) :
-    ComputableInPolyTime
-      (fun a => kilianExtractTableFromRuns H V (k a) (x a) (root a) (runs a))
-      encIn encBits := by
-  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
-  have _ := computableInPolyTime_merkleExtractVector (by realize_ppt :
-      ComputableInPolyTime (fun a => (V.queryTable (x a)).length) encIn encUnary)
-    (ComputableInPolyTime.const [false])
-    (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns)
-  realize_ppt [kilianExtractTableFromRuns]
-
 /-- Private stage-0 bundle for Kilian rewinding extraction: security parameter, hash key, and
 prover commitment. -/
 private structure KilianStage0 (α : Type) where
@@ -434,42 +337,33 @@ private enc_structure encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α
   cm : (encKilianCommitment enc),
   coin : encBits
 
-private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool}
-    {P : KilianProver α}
+private theorem computableInPolyTime_kilianRunsToOpenings {H : List Bool → List Bool → List Bool}
+    {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ k x, (H k x).length = k.length)
     (hV : V.PolyTime enc)
-    (hP : P.IsPPT enc) :
-    IsPPTOn (encProd (encKilianStage1 enc) encUnary) encKilianChallengeRun
-      (fun q => kilianPlantedRun V P q.1.secParam q.1.cm q.1.coin q.2) := by
-  have _ := isPPTOn_kilianChallenges hV
+    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
+    ComputableInPolyTime
+      (fun q : KilianStage0 α × List KilianChallengeRun =>
+        kilianRunsToOpenings H V q.1.key q.1.cm.stmt q.1.cm.root q.2)
+      (encProd (encKilianStage0 enc) (encList encKilianChallengeRun))
+      (encList encMerkleIndexedOpening) := by
+  let encE := encProd (encKilianStage0 enc) (encList encKilianChallengeRun)
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
   have _ : ComputableInPolyTime
-      (fun p : (KilianStage1 α × ℕ) × List (List Bool) => p.2.set p.1.2 p.1.1.coin)
-      (encProd (encProd (encKilianStage1 enc) encUnary) (encList encBits)) (encList encBits) :=
-    computableInPolyTime_listSet (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt [kilianPlantedRun]
-
-private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
-    {P : KilianProver α} {T : ℕ → ℕ}
-    (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    (hP : P.IsPPT enc)
-    (hT : ComputableInPolyTime T encUnary encUnary) :
-    IsPPTOn (encKilianStage0 enc) (encList encKilianChallengeRun)
-      (fun p => kilianCollectRuns V P T p.secParam p.cm) := by
-  have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
-  have hrep : IsPPTOn (encProd (encKilianStage1 enc) encUnary) (encList encKilianChallengeRun)
-      (fun q => OracleComp.replicate (T q.1.secParam)
-        (kilianPlantedRun V P q.1.secParam q.1.cm q.1.coin q.2)) :=
-    IsPPTOn.replicate (isPPTOn_kilianPlantedRun hV hP) (by realize_ppt)
-  have hinner : IsPPTOn (encKilianStage1 enc) (encList (encList encKilianChallengeRun))
-      (fun p => (List.range p.secParam).mapM fun i =>
-        OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i)) :=
-    IsPPTOn.mapMWith (element := encUnary) (program := fun (p : KilianStage1 α) (i : ℕ) =>
-      OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i))
-      hrep (by realize_ppt)
-  have _ := hinner.preprocess (input := encProd (encKilianStage0 enc) encBits)
-    (prepare := fun (p, coin) => (⟨p.secParam, p.cm, coin⟩ : KilianStage1 α))
-    (by realize_ppt)
-  realize_ppt [kilianCollectRuns]
+      (fun p : (KilianStage0 α × List KilianChallengeRun) × KilianChallengeRun =>
+        kilianVerify H V p.1.1.key p.1.1.cm.stmt p.1.1.cm.root p.2.challenges p.2.response)
+      (encProd encE encKilianChallengeRun) encBool :=
+    (computableInPolyTime_kilianVerify hH hlen hV hcoins).comp
+      (g := fun p : (KilianStage0 α × List KilianChallengeRun) × KilianChallengeRun =>
+        ({ key := p.1.1.key, stmt := p.1.1.cm.stmt, root := p.1.1.cm.root,
+           challenges := p.2.challenges, response := p.2.response } : KilianView α))
+      (by realize_ppt)
+  have _ := computableInPolyTime_kilianOpenings hV
+  exact computableInPolyTime_merkleVerifiedOpenings hH hlen (by realize_ppt)
+    (by realize_ppt [kilianDepth]) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [kilianPosition])
 
 private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
     {P : KilianProver α} {T : ℕ → ℕ} {β : Type} {encOut : β ↪ List Bool}
@@ -478,26 +372,30 @@ private theorem isPPT_kilianCollectPost {V : PCPVerifier α} {enc : α ↪ List 
     (hP : P.IsPPT enc)
     (hT : ComputableInPolyTime T encUnary encUnary)
     (post : List Bool → α → List Bool → List KilianChallengeRun → β)
-    (hpost :
-      let encE := encProd (encKilianStage0 enc) (encList encKilianChallengeRun)
-      ∀ {k root : KilianStage0 α × List KilianChallengeRun → List Bool}
-        {x : KilianStage0 α × List KilianChallengeRun → α}
-        {runs : KilianStage0 α × List KilianChallengeRun → List KilianChallengeRun},
-        ComputableInPolyTime k encE encBits →
-        ComputableInPolyTime x encE enc →
-        ComputableInPolyTime root encE encBits →
-        ComputableInPolyTime runs encE (encList encKilianChallengeRun) →
-        ComputableInPolyTime (fun q => post (k q) (x q) (root q) (runs q)) encE encOut) :
+    (hpost : ComputableInPolyTime
+      (fun q : KilianStage0 α × List KilianChallengeRun =>
+        post q.1.key q.1.cm.stmt q.1.cm.root q.2)
+      (encProd (encKilianStage0 enc) (encList encKilianChallengeRun)) encOut) :
     IsPPT encOut (fun n k => do
       let cm ← P.commit n k
       let runs ← kilianCollectRuns V P T n cm
       return post k cm.stmt cm.root runs) := by
-  have _ := isPPTOn_kilianCollectRuns hV hcoins hP hT
-  have _ : ComputableInPolyTime
-      (fun q : KilianStage0 α × List KilianChallengeRun =>
-        post q.1.key q.1.cm.stmt q.1.cm.root q.2)
-      (encProd (encKilianStage0 enc) (encList encKilianChallengeRun)) encOut :=
-    hpost (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have _ := isPPTOn_kilianChallenges hV
+  have _ := PCPVerifier.isPolyTime_enumCoins hV hcoins
+  have hplanted : IsPPTOn (encProd (encKilianStage1 enc) encUnary) encKilianChallengeRun
+      (fun q => kilianPlantedRun V P q.1.secParam q.1.cm q.1.coin q.2) := by
+    realize_ppt [kilianPlantedRun]
+  have hinner : IsPPTOn (encKilianStage1 enc) (encList (encList encKilianChallengeRun))
+      (fun p => (List.range p.secParam).mapM fun i =>
+        OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i)) :=
+    IsPPTOn.mapMWith (element := encUnary) (program := fun (p : KilianStage1 α) (i : ℕ) =>
+      OracleComp.replicate (T p.secParam) (kilianPlantedRun V P p.secParam p.cm p.coin i))
+      (IsPPTOn.replicate hplanted (by realize_ppt)) (by realize_ppt)
+  have _ := hinner.preprocess (input := encProd (encKilianStage0 enc) encBits)
+    (prepare := fun (p, coin) => (⟨p.secParam, p.cm, coin⟩ : KilianStage1 α)) (by realize_ppt)
+  have _ : IsPPTOn (encKilianStage0 enc) (encList encKilianChallengeRun)
+      (fun p => kilianCollectRuns V P T p.secParam p.cm) := by
+    realize_ppt [kilianCollectRuns]
   have hRuns : IsPPTOn (encKilianStage0 enc) encOut (fun p : KilianStage0 α => do
       let runs ← kilianCollectRuns V P T p.secParam p.cm
       return post p.key p.cm.stmt p.cm.root runs) := by
@@ -519,14 +417,18 @@ theorem isPPT_kilianTableExtractor {H : List Bool → List Bool → List Bool} {
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
     (hP : P.IsPPT enc)
     (hT : ComputableInPolyTime T encUnary encUnary) :
-    IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) :=
-  isPPT_kilianCollectPost hV hcoins hP hT
+    IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) := by
+  refine isPPT_kilianCollectPost hV hcoins hP hT
     (fun k x root runs => ({ stmt := x, root := root,
                              table := kilianExtractTableFromRuns H V k x root runs } :
-      KilianExtractedTable α))
-    fun hk hx hroot hruns =>
-      encKilianExtractedTable_mk_polyTime enc hx hroot
-        (computableInPolyTime_kilianExtractTableFromRuns hH hlen hV hcoins hk hx hroot hruns)
+      KilianExtractedTable α)) ?_
+  have _ := PCPVerifier.isPolyTime_queryTable hV hcoins
+  have _ := computableInPolyTime_merkleExtractVector (by realize_ppt :
+      ComputableInPolyTime (fun q : KilianStage0 α × List KilianChallengeRun =>
+        (V.queryTable q.1.cm.stmt).length) _ encUnary)
+    (ComputableInPolyTime.const [false])
+    (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins)
+  realize_ppt [kilianExtractTableFromRuns]
 
 /-- **Uniform strict-PPT efficiency of `kilianExtractorBindingAdversary`**: the conflict-emitting
 binding adversary paired with `kilianTableExtractor` is uniform strict PPT under the same
@@ -543,9 +445,8 @@ theorem isPPT_kilianExtractorBindingAdversary {H : List Bool → List Bool → L
     IsPPT encMerkleBindingOutput (kilianExtractorBindingAdversary H V P T) :=
   isPPT_kilianCollectPost hV hcoins hP hT
     (fun k x root runs => kilianRunsBindingOutput H V k x root runs)
-    fun hk hx hroot hruns =>
-      computableInPolyTime_merkleVectorBindingOutput hroot
-        (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins hk hx hroot hruns)
+    (computableInPolyTime_merkleVectorBindingOutput (by realize_ppt)
+      (computableInPolyTime_kilianRunsToOpenings hH hlen hV hcoins))
 
 end Efficiency
 
@@ -553,67 +454,11 @@ end Efficiency
 
 section Bound
 
-private noncomputable def kilianCommitStage (P : KilianProver α) (n : ℕ) :
-    ProbComp (List Bool × KilianCommitment α) := do
-  let k ← BitString.sampleList n
-  let cm ← P.commit n k
-  return (k, cm)
-
 private noncomputable def kilianSingleRun (V : PCPVerifier α) (P : KilianProver α)
     (n : ℕ) (cm : KilianCommitment α) : ProbComp KilianChallengeRun := do
   let ρs ← kilianChallenges V n cm.stmt
   let resp ← P.answer n cm.state ρs
   return { challenges := ρs, response := resp }
-
-private theorem mem_support_kilianCommitStage {P : KilianProver α} {n : ℕ}
-    {s : List Bool × KilianCommitment α}
-    (hs : s ∈ (ProbComp.eval (kilianCommitStage P n)).support) :
-    s.1.length = n ∧ s.2 ∈ (ProbComp.eval (P.commit n s.1)).support := by
-  supp_cases hs [kilianCommitStage, BitString.eval_sampleList] with ⟨k, hk, cm, hcm, rfl⟩
-  exact ⟨BitString.length_of_mem_support_uniformList hk, hcm⟩
-
-private theorem eval_kilianAcceptGame (H : List Bool → List Bool → List Bool)
-    (V : PCPVerifier α) (P : KilianProver α) (n : ℕ) :
-    ProbComp.eval (kilianAcceptGame H V P n) =
-      (ProbComp.eval (kilianCommitStage P n)).bind fun s =>
-        (ProbComp.eval (kilianSingleRun V P n s.2)).map fun run =>
-          kilianVerify H V s.1 s.2.stmt s.2.root run.challenges run.response := by
-  simp [kilianAcceptGame, kilianCommitStage, kilianSingleRun, ProbComp.eval_bind,
-    ProbComp.eval_map, PMF.bind_bind, PMF.map_bind, PMF.map_comp, Function.comp_def]
-
-private theorem eval_merkleBindingGame_extractor (H : List Bool → List Bool → List Bool)
-    (V : PCPVerifier α) (P : KilianProver α) (T : ℕ → ℕ) (n : ℕ) :
-    ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
-        (kilianExtractorBindingAdversary H V P T) n) =
-      (ProbComp.eval (kilianCommitStage P n)).bind fun s =>
-        (ProbComp.eval (kilianCollectRuns V P T n s.2)).map fun runs =>
-          merkleBreaksBinding H (fun _ leaf => leaf.length == 1) n s.1
-            (kilianRunsBindingOutput H V s.1 s.2.stmt s.2.root runs) := by
-  simp [merkleBindingGame, kilianExtractorBindingAdversary, kilianCommitStage,
-    ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind, Function.comp_def]
-
-private theorem eval_kilianExtractionFracGame (H : List Bool → List Bool → List Bool)
-    (V : PCPVerifier α) (P : KilianProver α) (T : ℕ → ℕ) (num den n : ℕ) :
-    ProbComp.eval (kilianExtractionFracGame H V P T num den n) =
-      (ProbComp.eval (kilianCommitStage P n)).bind fun s =>
-        (ProbComp.eval (kilianCollectRuns V P T n s.2)).map fun runs =>
-          decide (num * 2 ^ V.coins s.2.stmt <
-            den * V.acceptCount s.2.stmt
-              (V.proofOfTable s.2.stmt
-                (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs))) := by
-  simp [kilianExtractionFracGame, kilianTableExtractor, kilianCommitStage,
-    ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_bind, Function.comp_def]
-
-private theorem map_apply_true {γ : Type*} (p : PMF γ) (f : γ → Bool) :
-    (p.map f) true = p.toOuterMeasure {x | f x = true} := by
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-  rfl
-
-private theorem listSet_append_cons {β : Type} (front : List β) (middle : β) (back : List β)
-    (v : β) : (front ++ middle :: back).set front.length v = front ++ v :: back := by
-  induction front with
-  | nil => rfl
-  | cons a front ih => simp [ih]
 
 private theorem eval_kilianChallenges_set (V : PCPVerifier α) (n i : ℕ) (hi : i < n) (x : α) :
     ProbComp.eval (do
@@ -621,27 +466,16 @@ private theorem eval_kilianChallenges_set (V : PCPVerifier α) (n i : ℕ) (hi :
       let ρs ← kilianChallenges V n x
       pure (ρs.set i ρ₀)) =
       ProbComp.eval (kilianChallenges V n x) := by
-  let src := BitString.sampleList (V.coins x)
-  have hsp := ProbComp.eval_replicate_splice src i (n - 1 - i)
-  dsimp only [src] at hsp
+  have hsp := ProbComp.eval_replicate_splice (BitString.sampleList (V.coins x)) i (n - 1 - i)
   rw [kilianChallenges, show n = i + ((n - 1 - i) + 1) by omega]
   simp only [pmf_norm]
   simp_rw [← hsp]
   simp only [pmf_norm]
-  pmf_hoist (ProbComp.eval (OracleComp.replicate i src))
+  pmf_hoist (ProbComp.eval (OracleComp.replicate i (BitString.sampleList (V.coins x))))
   refine Probability.PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
-  have hlen : front.length = i := ((ProbComp.mem_support_replicate_iff i src front).mp hfront).1
-  simp only [← hlen, listSet_append_cons, PMF.bind_const]
-
-private theorem eval_kilianSingleRun_eq_bind_planted (V : PCPVerifier α) (P : KilianProver α)
-    (n i : ℕ) (hi : i < n) (cm : KilianCommitment α) :
-    ProbComp.eval (kilianSingleRun V P n cm) =
-      (ProbComp.eval (BitString.sampleList (V.coins cm.stmt))).bind fun ρ₀ =>
-        ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i) := by
-  have hchal := eval_kilianChallenges_set V n i hi cm.stmt
-  simp only [kilianSingleRun, kilianPlantedRun, ProbComp.eval_bind]
-  conv_lhs => rw [← hchal]
-  simp [ProbComp.eval_bind, PMF.bind_bind, Function.comp_def]
+  have hlen := ((ProbComp.mem_support_replicate_iff _ _ _).mp hfront).1
+  simp only [← hlen, List.set_append_right _ _ le_rfl, Nat.sub_self, List.set_cons_zero,
+    PMF.bind_const]
 
 private theorem mem_of_mem_support_kilianPlantedRun {V : PCPVerifier α} {P : KilianProver α}
     {n i : ℕ} (hi : i < n) {cm : KilianCommitment α} {ρ₀ : List Bool}
@@ -650,8 +484,7 @@ private theorem mem_of_mem_support_kilianPlantedRun {V : PCPVerifier α} {P : Ki
     run.challenges[i]? = some ρ₀ ∧ ρ₀ ∈ run.challenges := by
   supp_cases hrun [kilianPlantedRun] with ⟨ρs, hρs, resp, -, rfl⟩
   rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs
-  have hi' : i < ρs.length := hρs.1.symm ▸ hi
-  have hget : (ρs.set i ρ₀)[i]? = some ρ₀ := by simp [hi']
+  have hget : (ρs.set i ρ₀)[i]? = some ρ₀ := by simp [hρs.1.symm ▸ hi]
   exact ⟨hget, List.mem_of_getElem? hget⟩
 
 private theorem toOuterMeasure_kilianSingleRun_getElem_le (V : PCPVerifier α) (P : KilianProver α)
@@ -661,61 +494,37 @@ private theorem toOuterMeasure_kilianSingleRun_getElem_le (V : PCPVerifier α) (
         {run | run.challenges[i]? = some ρ₀ ∧ acc run = true} ≤
       ((1 : ℝ≥0∞) / 2 ^ V.coins cm.stmt) *
         (ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i)).toOuterMeasure {run | acc run = true} := by
-  rw [eval_kilianSingleRun_eq_bind_planted V P n i hi cm, PMF.toOuterMeasure_bind_apply]
-  have hsingle (ρ' : List Bool) :
-      ProbComp.eval (BitString.sampleList (V.coins cm.stmt)) ρ' *
-          (ProbComp.eval (kilianPlantedRun V P n cm ρ' i)).toOuterMeasure
-            {run | run.challenges[i]? = some ρ₀ ∧ acc run = true} =
-        if ρ' = ρ₀ then
-          ProbComp.eval (BitString.sampleList (V.coins cm.stmt)) ρ₀ *
-            (ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i)).toOuterMeasure
-              {run | run.challenges[i]? = some ρ₀ ∧ acc run = true}
-        else 0 := by
-    split_ifs with h
-    · subst h
-      rfl
-    · have hempty : {run | run.challenges[i]? = some ρ₀ ∧ acc run = true} ∩
-          (ProbComp.eval (kilianPlantedRun V P n cm ρ' i)).support = ∅ :=
-        Set.eq_empty_iff_forall_notMem.mpr fun run ⟨⟨hget, _⟩, hsup⟩ =>
-          h (Option.some.inj ((mem_of_mem_support_kilianPlantedRun hi hsup).1.symm.trans hget))
-      rw [← PMF.toOuterMeasure_apply_inter_support, hempty,
-        MeasureTheory.measure_empty, mul_zero]
-  rw [tsum_congr hsingle, tsum_ite_eq, BitString.eval_sampleList]
-  exact mul_le_mul' (BitString.uniformList_apply_le _ _)
-    (MeasureTheory.measure_mono fun _ h => h.2)
+  have hbind : ProbComp.eval (kilianSingleRun V P n cm) =
+      (ProbComp.eval (BitString.sampleList (V.coins cm.stmt))).bind fun ρ' =>
+        ProbComp.eval (kilianPlantedRun V P n cm ρ' i) := by
+    simp only [kilianSingleRun, kilianPlantedRun, ProbComp.eval_bind]
+    conv_lhs => rw [← eval_kilianChallenges_set V n i hi cm.stmt]
+    simp [ProbComp.eval_bind, PMF.bind_bind, Function.comp_def]
+  rw [hbind, PMF.toOuterMeasure_bind_apply, tsum_eq_single ρ₀]
+  · rw [BitString.eval_sampleList]
+    exact mul_le_mul' (BitString.uniformList_apply_le _ _)
+      (MeasureTheory.measure_mono fun _ h => h.2)
+  · intro ρ' hne
+    rw [Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support, mul_zero]
+    intro run hsup ⟨hget, _⟩
+    exact hne (Option.some.inj ((mem_of_mem_support_kilianPlantedRun hi hsup).1.symm.trans hget))
 
 private theorem toOuterMeasure_mapM_all_le {β γ : Type} (bs : List β) (m : β → ProbComp γ)
     (Q : γ → Prop) {b₀ : β} (hb₀ : b₀ ∈ bs) :
     (ProbComp.eval (bs.mapM m)).toOuterMeasure {ys | ∀ y ∈ ys, Q y} ≤
       (ProbComp.eval (m b₀)).toOuterMeasure {y | Q y} := by
-  induction bs with
-  | nil => simp at hb₀
-  | cons b bs ih =>
-    have hmap : ProbComp.eval ((b :: bs).mapM m) =
-        (ProbComp.eval (m b)).bind fun y =>
-          (ProbComp.eval (bs.mapM m)).map fun ys => y :: ys := by
-      simp [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_map, PMF.map, Function.comp_def]
-    rw [hmap, PMF.toOuterMeasure_bind_apply]
-    rcases List.mem_cons.mp hb₀ with rfl | hmem
-    · calc ∑' y, ProbComp.eval (m b₀) y *
-            ((ProbComp.eval (bs.mapM m)).map (List.cons y)).toOuterMeasure {ys | ∀ z ∈ ys, Q z}
-          ≤ ∑' y, ProbComp.eval (m b₀) y * {y | Q y}.indicator 1 y := by
-            refine tsum_le_tsum fun y => mul_le_mul_of_nonneg_left ?_ zero_le
-            by_cases hy : Q y
-            · simpa [Set.indicator_of_mem hy] using Probability.PMF.toOuterMeasure_le_one
-                ((ProbComp.eval (bs.mapM m)).map (List.cons y)) {ys | ∀ z ∈ ys, Q z}
-            · have hpre : List.cons y ⁻¹' {ys | ∀ z ∈ ys, Q z} = ∅ := by
-                ext ys
-                simp [hy]
-              rw [PMF.toOuterMeasure_map_apply, hpre, MeasureTheory.measure_empty,
-                Set.indicator_of_notMem hy]
-        _ = (ProbComp.eval (m b₀)).toOuterMeasure {y | Q y} :=
-            (Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator _ _).symm
-    · refine Probability.PMF.tsum_mul_le_of_forall_le _ fun y => ?_
-      rw [PMF.toOuterMeasure_map_apply]
-      have hsub : List.cons y ⁻¹' {ys | ∀ z ∈ ys, Q z} ⊆ {ys | ∀ z ∈ ys, Q z} :=
-        fun _ hys z hz => hys z (List.mem_cons_of_mem y hz)
-      exact (MeasureTheory.measure_mono hsub).trans (ih hmem)
+  obtain ⟨before, after, rfl⟩ := List.append_of_mem hb₀
+  rw [← ProbComp.eval_mapM_splice, ProbComp.eval_bind, PMF.toOuterMeasure_bind_apply,
+    Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator]
+  refine tsum_le_tsum fun y => mul_le_mul_of_nonneg_left ?_ zero_le
+  by_cases hy : Q y
+  · rw [Set.indicator_of_mem hy]
+    exact Probability.PMF.toOuterMeasure_le_one _ _
+  · rw [Set.indicator_of_notMem hy]
+    refine (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun ys hys hQ => ?_).le
+    supp_cases hys with ⟨_, _, _, _, rfl⟩
+    exact hy (hQ y (by simp))
 
 open Classical in
 private noncomputable def kilianGoodCoins (H : List Bool → List Bool → List Bool)
@@ -738,98 +547,61 @@ private theorem kilianSingleRun_bound_of_threshold
       ((good.length : ℝ≥0∞) / 2 ^ r) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ := by
   intro r acc good
   let run := ProbComp.eval (kilianSingleRun V P n cm)
-  let bad := (BitString.enumList r).filter fun ρ₀ => decide (ρ₀ ∉ good)
-  have hcov : {y | acc y = true} ∩ run.support ⊆
-      {y | ∀ ρ ∈ y.challenges, ρ ∈ good} ∪
-        ⋃ i : Fin n, ⋃ ρ₀ ∈ bad.toFinset,
-          {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true} := by
-    intro y ⟨hyacc, hysup⟩
+  let bad : Finset (List Bool) := (BitString.enumList r).toFinset.filter (· ∉ good)
+  refine (PMF.toOuterMeasure_mono _ ?_).trans
+    ((MeasureTheory.measure_union_le {y | ∀ ρ ∈ y.challenges, ρ ∈ good}
+      (⋃ i : Fin n, ⋃ ρ₀ ∈ bad, {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true})).trans
+      (add_le_add ?_ ?_))
+  · intro y ⟨hyacc, hysup⟩
     by_cases hgood : ∀ ρ ∈ y.challenges, ρ ∈ good
     · exact Or.inl hgood
-    · refine Or.inr ?_
-      push Not at hgood
+    · push Not at hgood
       obtain ⟨ρ₀, hρ₀mem, hρ₀not⟩ := hgood
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hρ₀mem
-      supp_cases hysup [run, kilianSingleRun] with ⟨ρs, hρs, resp, -, rfl⟩
+      supp_cases hysup [run, kilianSingleRun] with ⟨ρs, hρs, _, -, rfl⟩
       rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs
-      have hbad : ρs[i] ∈ bad.toFinset := List.mem_toFinset.mpr <|
-        List.mem_filter.mpr ⟨BitString.mem_enumList.mpr
-          (BitString.length_of_mem_support_uniformList (by simpa using hρs.2 _ hρ₀mem)),
-          decide_eq_true hρ₀not⟩
-      exact Set.mem_iUnion.mpr ⟨⟨i, hρs.1 ▸ hi⟩, Set.mem_iUnion.mpr ⟨ρs[i],
-        Set.mem_iUnion.mpr ⟨hbad, List.getElem?_eq_getElem hi, hyacc⟩⟩⟩
-  have hsplit : run.toOuterMeasure {y | acc y = true} ≤
-      run.toOuterMeasure {y | ∀ ρ ∈ y.challenges, ρ ∈ good} +
-        ∑ i : Fin n, ∑ ρ₀ ∈ bad.toFinset,
-          run.toOuterMeasure {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true} := by
-    calc run.toOuterMeasure {y | acc y = true}
-        = run.toOuterMeasure ({y | acc y = true} ∩ run.support) :=
-          (PMF.toOuterMeasure_apply_inter_support _ _).symm
-      _ ≤ run.toOuterMeasure ({y | ∀ ρ ∈ y.challenges, ρ ∈ good} ∪
-            ⋃ i : Fin n, ⋃ ρ₀ ∈ bad.toFinset,
-              {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true}) :=
-          MeasureTheory.measure_mono hcov
-      _ ≤ _ := (MeasureTheory.measure_union_le _ _).trans <| add_le_add le_rfl
-          ((MeasureTheory.measure_iUnion_fintype_le _ _).trans
-            (Finset.sum_le_sum fun _ _ => MeasureTheory.measure_biUnion_finset_le _ _))
-  have hmap : run.map (fun y => y.challenges) = ProbComp.eval (kilianChallenges V n cm.stmt) := by
-    simp only [run, kilianSingleRun, ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_pure,
-      PMF.pure_map, PMF.bind_const, PMF.bind_pure]
-  have hpart1 : run.toOuterMeasure {y | ∀ ρ ∈ y.challenges, ρ ∈ good} ≤
-      ((good.length : ℝ≥0∞) / 2 ^ r) ^ n := by
-    calc run.toOuterMeasure {y | ∀ ρ ∈ y.challenges, ρ ∈ good}
-        = (ProbComp.eval (kilianChallenges V n cm.stmt)).toOuterMeasure
-            {ρs | ∀ ρ ∈ ρs, decide (ρ ∈ good) = true} := by
-            rw [← hmap, PMF.toOuterMeasure_map_apply]
-            congr 1
-            ext y
-            simp
-      _ = ((ProbComp.eval (BitString.sampleList r)).toOuterMeasure
-            {ρ | decide (ρ ∈ good) = true}) ^ n :=
-            ProbComp.toOuterMeasure_replicate_forall _ _ n
-      _ ≤ ((good.length : ℝ≥0∞) / 2 ^ r) ^ n := by
-            refine pow_le_pow_left ?_ n
-            have hgoodSet : {ρ | decide (ρ ∈ good) = true} = (good.toFinset : Set (List Bool)) := by
-              ext
-              simp
-            rw [BitString.eval_sampleList, hgoodSet]
-            refine (BitString.toOuterMeasure_uniformList_finset_le r good.toFinset).trans ?_
-            rw [one_div, ← div_eq_mul_inv]
-            gcongr
-            exact_mod_cast List.toFinset_card_le good
-  have hpart2 : ∑ i : Fin n, ∑ ρ₀ ∈ bad.toFinset,
-      run.toOuterMeasure {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true} ≤
-      (n : ℝ≥0∞) * ENNReal.ofReal θ := by
-    have hterm (i : Fin n) {ρ₀ : List Bool} (hρ₀ : ρ₀ ∈ bad.toFinset) :
-        run.toOuterMeasure {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true} ≤
-          ((1 : ℝ≥0∞) / 2 ^ r) * ENNReal.ofReal θ := by
-      obtain ⟨hmemEnum, hnot⟩ := List.mem_filter.mp (List.mem_toFinset.mp hρ₀)
-      have hlt : ((ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
-          {y | acc y = true}).toReal < θ := by
-        by_contra hge
-        exact of_decide_eq_true hnot
-          (List.mem_filter.mpr ⟨hmemEnum, decide_eq_true ⟨i, not_lt.mp hge⟩⟩)
-      exact (toOuterMeasure_kilianSingleRun_getElem_le V P n i.val i.isLt cm ρ₀ acc).trans
-        (mul_le_mul_of_nonneg_left
-          ((ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _) hθ0).mpr
-            hlt.le) zero_le)
-    calc ∑ i : Fin n, ∑ ρ₀ ∈ bad.toFinset,
+      exact Or.inr (Set.mem_iUnion.mpr ⟨⟨i, hρs.1 ▸ hi⟩, Set.mem_biUnion
+        (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr <| BitString.mem_enumList.mpr <|
+          BitString.length_of_mem_support_uniformList (by simpa using hρs.2 _ hρ₀mem), hρ₀not⟩)
+        ⟨by simp [hi], hyacc⟩⟩)
+  · have hmap : run.map (·.challenges) = ProbComp.eval (kilianChallenges V n cm.stmt) := by
+      simp only [run, kilianSingleRun, ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_pure,
+        PMF.pure_map, PMF.bind_const, PMF.bind_pure]
+    rw [show {y : KilianChallengeRun | ∀ ρ ∈ y.challenges, ρ ∈ good} =
+          (·.challenges) ⁻¹' {ρs | ∀ ρ ∈ ρs, decide (ρ ∈ good) = true} from
+            Set.ext fun _ => by simp,
+      ← PMF.toOuterMeasure_map_apply, hmap, kilianChallenges,
+      ProbComp.toOuterMeasure_replicate_forall, BitString.eval_sampleList,
+      show {ρ | decide (ρ ∈ good) = true} = (good.toFinset : Set (List Bool)) from
+        Set.ext fun _ => by simp]
+    refine pow_le_pow_left ((BitString.toOuterMeasure_uniformList_finset_le r good.toFinset).trans
+      ?_) n
+    rw [one_div, ← div_eq_mul_inv]
+    gcongr
+    exact_mod_cast List.toFinset_card_le good
+  · refine ((MeasureTheory.measure_iUnion_fintype_le _ _).trans
+      (Finset.sum_le_sum fun _ _ => MeasureTheory.measure_biUnion_finset_le _ _)).trans ?_
+    have hcard : (bad.card : ℝ≥0∞) ≤ 2 ^ r := by
+      exact_mod_cast (Finset.card_filter_le _ _).trans <|
+        (List.toFinset_card_le _).trans_eq (BitString.length_enumList r)
+    calc ∑ i : Fin n, ∑ ρ₀ ∈ bad,
             run.toOuterMeasure {y | y.challenges[i.val]? = some ρ₀ ∧ acc y = true}
-        ≤ ∑ _ : Fin n, ∑ _ ∈ bad.toFinset, ((1 : ℝ≥0∞) / 2 ^ r) * ENNReal.ofReal θ :=
-          Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun _ hρ₀ => hterm i hρ₀
-      _ = (n : ℝ≥0∞) *
-            ((bad.toFinset.card : ℝ≥0∞) * (((1 : ℝ≥0∞) / 2 ^ r) * ENNReal.ofReal θ)) := by
-          simp [Finset.sum_const, nsmul_eq_mul]
+        ≤ ∑ _ : Fin n, ∑ _ ∈ bad, ((1 : ℝ≥0∞) / 2 ^ r) * ENNReal.ofReal θ := by
+          refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun ρ₀ hρ₀ => ?_
+          obtain ⟨hmem, hnot⟩ := Finset.mem_filter.mp hρ₀
+          refine (toOuterMeasure_kilianSingleRun_getElem_le V P n i.val i.isLt cm ρ₀ acc).trans
+            (mul_le_mul_of_nonneg_left ?_ zero_le)
+          refine (ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _)
+            hθ0).mpr ?_
+          by_contra hlt
+          exact hnot (List.mem_filter.mpr ⟨List.mem_toFinset.mp hmem,
+            decide_eq_true ⟨i, (not_le.mp hlt).le⟩⟩)
       _ ≤ (n : ℝ≥0∞) * ((2 ^ r : ℝ≥0∞) * (((1 : ℝ≥0∞) / 2 ^ r) * ENNReal.ofReal θ)) := by
+          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
           gcongr
-          exact_mod_cast (List.toFinset_card_le bad).trans
-            ((List.length_filter_le _ _).trans (by rw [BitString.length_enumList]))
       _ = (n : ℝ≥0∞) * ENNReal.ofReal θ := by
           rw [← mul_assoc (2 ^ r : ℝ≥0∞), one_div,
-            ENNReal.mul_inv_cancel (by positivity)
-              (by finiteness),
-            one_mul]
-  exact hsplit.trans (add_le_add hpart1 hpart2)
+            ENNReal.mul_inv_cancel (by positivity) (by finiteness), one_mul]
 
 open Classical in
 private theorem kilianCollectRuns_cover_failure_le
@@ -840,93 +612,54 @@ private theorem kilianCollectRuns_cover_failure_le
       fun run => kilianVerify H V k cm.stmt cm.root run.challenges run.response
     let good := kilianGoodCoins H V P n k cm θ
     (ProbComp.eval (kilianCollectRuns V P T n cm)).toOuterMeasure
-        {runs | ∃ ρ₀ ∈ good, ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} ≤
+        {runs | ∀ ρ₀ ∈ good, ∃ run ∈ runs, acc run = true ∧ ρ₀ ∈ run.challenges}ᶜ ≤
       (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n) := by
   intro acc good
-  let r := V.coins cm.stmt
   let collected := ProbComp.eval (kilianCollectRuns V P T n cm)
-  have hcovSet :
-      {(runs : List KilianChallengeRun) |
-          ∃ ρ₀ ∈ good, ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} =
-        ⋃ ρ₀ ∈ good.toFinset,
-          {(runs : List KilianChallengeRun) |
-            ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} := by
-              ext
-              simp
-  rw [hcovSet]
+  let fail (ρ₀ : List Bool) (run : KilianChallengeRun) : Bool :=
+    !(acc run && decide (ρ₀ ∈ run.challenges))
+  rw [show {runs : List KilianChallengeRun |
+        ∀ ρ₀ ∈ good, ∃ run ∈ runs, acc run = true ∧ ρ₀ ∈ run.challenges}ᶜ =
+      ⋃ ρ₀ ∈ good.toFinset, {runs | ∀ run ∈ runs, fail ρ₀ run = true} from
+    Set.ext fun _ => by simp [fail, imp_iff_not_or]]
   have hsingle (ρ₀ : List Bool) (hρ₀ : ρ₀ ∈ good.toFinset) :
-      collected.toOuterMeasure {runs | ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} ≤
+      collected.toOuterMeasure {runs | ∀ run ∈ runs, fail ρ₀ run = true} ≤
         ENNReal.ofReal ((1 - θ) ^ T n) := by
     obtain ⟨hmem, hhex⟩ := List.mem_filter.mp (List.mem_toFinset.mp hρ₀)
     obtain ⟨i, hi⟩ := of_decide_eq_true hhex
     have hfailOne : (ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
-        {y | !(acc y && decide (ρ₀ ∈ y.challenges)) = true} ≤ ENNReal.ofReal (1 - θ) := by
-      have heqSupp : (ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
-          {y | acc y = true} =
-          (ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
-            {y | (acc y && decide (ρ₀ ∈ y.challenges)) = true} := by
-        refine PMF.toOuterMeasure_apply_eq_of_inter_support_eq _ (Set.ext fun y => ?_)
-        exact ⟨fun ⟨hy, hsup⟩ =>
-          ⟨by simpa [Bool.and_eq_true] using
-            And.intro hy (mem_of_mem_support_kilianPlantedRun i.isLt hsup).2, hsup⟩,
-          fun ⟨hy, hsup⟩ => ⟨(Bool.and_eq_true _ _ |>.mp hy).1, hsup⟩⟩
-      have hcompl : {y : KilianChallengeRun | !(acc y && decide (ρ₀ ∈ y.challenges)) = true} =
-          {y | (acc y && decide (ρ₀ ∈ y.challenges)) = true}ᶜ := by
-        ext y
-        by_cases hacc : acc y = true <;> simp [hacc]
-      rw [hcompl]
-      refine (Probability.PMF.toOuterMeasure_compl_le_one_sub _ _
-        (heqSupp ▸ ENNReal.ofReal_le_of_le_toReal hi)).trans_eq ?_
-      rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub 1 hθ0]
-    have hpre :
-        ((fun nested : List (List (List KilianChallengeRun)) => nested.flatten.flatten) ⁻¹'
-            {runs | ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))}) =
-          {nested | ∀ x ∈ nested, ∀ z ∈ x, ∀ run ∈ z,
-            !(acc run && decide (ρ₀ ∈ run.challenges))} := by
-      ext nested
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.mem_flatten]
-      exact ⟨fun h x hx z hz run hrun => h run ⟨z, ⟨x, hx, hz⟩, hrun⟩,
-        fun h run ⟨z, ⟨x, hx, hz⟩, hrun⟩ => h x hx z hz run hrun⟩
-    have hflat : collected =
-        (ProbComp.eval ((BitString.enumList r).mapM fun ρ =>
-          (List.range n).mapM fun j =>
-            OracleComp.replicate (T n) (kilianPlantedRun V P n cm ρ j))).map
-          (fun nested => nested.flatten.flatten) := by
-      simp [collected, kilianCollectRuns, ProbComp.eval_map, r]
-    calc collected.toOuterMeasure
-          {runs | ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))}
-        = (ProbComp.eval ((BitString.enumList r).mapM fun ρ =>
+        {y | fail ρ₀ y = true} ≤ ENNReal.ofReal (1 - θ) := by
+      rw [Probability.PMF.toOuterMeasure_congr_on_support _ (t := {y | acc y = true}ᶜ)
+          fun y hy => by simp [fail, (mem_of_mem_support_kilianPlantedRun i.isLt hy).2],
+        ENNReal.ofReal_sub 1 hθ0, ENNReal.ofReal_one]
+      exact Probability.PMF.toOuterMeasure_compl_le_one_sub _ _ (ENNReal.ofReal_le_of_le_toReal hi)
+    calc collected.toOuterMeasure {runs | ∀ run ∈ runs, fail ρ₀ run = true}
+        = (ProbComp.eval ((BitString.enumList (V.coins cm.stmt)).mapM fun ρ =>
             (List.range n).mapM fun j =>
               OracleComp.replicate (T n) (kilianPlantedRun V P n cm ρ j))).toOuterMeasure
-            {nested | ∀ x ∈ nested, ∀ z ∈ x, ∀ run ∈ z,
-              !(acc run && decide (ρ₀ ∈ run.challenges))} := by
-          rw [hflat, PMF.toOuterMeasure_map_apply, hpre]
-      _ ≤ (ProbComp.eval ((List.range n).mapM fun j =>
-            OracleComp.replicate (T n) (kilianPlantedRun V P n cm ρ₀ j))).toOuterMeasure
-            {x | ∀ z ∈ x, ∀ run ∈ z, !(acc run && decide (ρ₀ ∈ run.challenges))} :=
-          toOuterMeasure_mapM_all_le _ _ _ hmem
-      _ ≤ (ProbComp.eval
-            (OracleComp.replicate (T n) (kilianPlantedRun V P n cm ρ₀ i.val))).toOuterMeasure
-            {z | ∀ run ∈ z, !(acc run && decide (ρ₀ ∈ run.challenges)) = true} := by
-          simpa using toOuterMeasure_mapM_all_le _ _ _ (List.mem_range.mpr i.isLt)
+            {nested | ∀ x ∈ nested, ∀ z ∈ x, ∀ run ∈ z, fail ρ₀ run = true} := by
+          rw [show collected = (ProbComp.eval ((BitString.enumList (V.coins cm.stmt)).mapM fun ρ =>
+                (List.range n).mapM fun j =>
+                  OracleComp.replicate (T n) (kilianPlantedRun V P n cm ρ j))).map
+              (fun nested => nested.flatten.flatten) by
+                simp [collected, kilianCollectRuns, ProbComp.eval_map],
+            PMF.toOuterMeasure_map_apply]
+          congr 1
+          ext nested
+          simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.mem_flatten]
+          exact ⟨fun h x hx z hz r hr => h r ⟨z, ⟨x, hx, hz⟩, hr⟩,
+            fun h r ⟨z, ⟨x, hx, hz⟩, hr⟩ => h x hx z hz r hr⟩
+      _ ≤ _ := (toOuterMeasure_mapM_all_le _ _ _ hmem).trans
+          (toOuterMeasure_mapM_all_le _ _ _ (List.mem_range.mpr i.isLt))
       _ = ((ProbComp.eval (kilianPlantedRun V P n cm ρ₀ i.val)).toOuterMeasure
-            {y | !(acc y && decide (ρ₀ ∈ y.challenges)) = true}) ^ T n :=
-          ProbComp.toOuterMeasure_replicate_forall _ _ (T n)
-      _ ≤ (ENNReal.ofReal (1 - θ)) ^ T n := pow_le_pow_left hfailOne (T n)
-      _ = ENNReal.ofReal ((1 - θ) ^ T n) :=
-          (ENNReal.ofReal_pow (sub_nonneg.mpr hθ1) (T n)).symm
-  calc collected.toOuterMeasure
-        (⋃ ρ₀ ∈ good.toFinset, {runs | ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))})
-      ≤ ∑ ρ₀ ∈ good.toFinset, collected.toOuterMeasure
-          {runs | ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} :=
-        MeasureTheory.measure_biUnion_finset_le _ _
-    _ ≤ ∑ _ ∈ good.toFinset, ENNReal.ofReal ((1 - θ) ^ T n) := Finset.sum_le_sum hsingle
-    _ = (good.toFinset.card : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n) := by
-        simp [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n) := by
-        gcongr
-        exact_mod_cast (List.toFinset_card_le good).trans
-          ((List.length_filter_le _ _).trans (by simpa [BitString.length_enumList] using hM))
+            {y | fail ρ₀ y = true}) ^ T n := ProbComp.toOuterMeasure_replicate_forall _ _ _
+      _ ≤ ENNReal.ofReal ((1 - θ) ^ T n) :=
+          (pow_le_pow_left hfailOne _).trans_eq (ENNReal.ofReal_pow (sub_nonneg.mpr hθ1) _).symm
+  refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum hsingle).trans ?_)
+  simp only [Finset.sum_const, nsmul_eq_mul]
+  gcongr
+  exact_mod_cast (List.toFinset_card_le good).trans
+    ((List.length_filter_le _ _).trans (by simpa [BitString.length_enumList] using hM))
 
 /-- **Exact finite-parameter rewinding extraction bound** for Kilian's protocol: for any rational
 threshold `num / den` (`0 < den`), per-coin attempt budget `T n`, per-instance acceptance threshold
@@ -947,139 +680,67 @@ theorem succProbability_kilianAcceptGame_le_extracted
         (ProbComp.eval (kilianExtractionFracGame H V P T num den n) true).toReal := by
   classical
   have hden0 : (den : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hden.ne'
-  let errConst : ℝ≥0∞ :=
-    ((num : ℝ≥0∞) / den) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ +
-      (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n)
-  let first := ProbComp.eval (kilianCommitStage P n)
-  let extProof (s : List Bool × KilianCommitment α) (runs : List KilianChallengeRun) :=
-    V.proofOfTable s.2.stmt (kilianExtractTableFromRuns H V s.1 s.2.stmt s.2.root runs)
-  let brkPred (s : List Bool × KilianCommitment α) (runs : List KilianChallengeRun) : Bool :=
-    merkleBreaksBinding H (fun _ leaf => leaf.length == 1) n s.1
-      (kilianRunsBindingOutput H V s.1 s.2.stmt s.2.root runs)
-  let extPred (s : List Bool × KilianCommitment α) (runs : List KilianChallengeRun) : Bool :=
-    decide (num * 2 ^ V.coins s.2.stmt < den * V.acceptCount s.2.stmt (extProof s runs))
-  let bKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (brkPred s)
-  let eKernel s := (ProbComp.eval (kilianCollectRuns V P T n s.2)).map (extPred s)
-  have hpoint : ∀ s ∈ first.support,
-      ((ProbComp.eval (kilianSingleRun V P n s.2)).map fun run =>
-          kilianVerify H V s.1 s.2.stmt s.2.root run.challenges run.response) true ≤
-        errConst + bKernel s true + eKernel s true := by
-    intro s hs
-    obtain ⟨hk, hcm⟩ := mem_support_kilianCommitStage hs
-    let r := V.coins s.2.stmt
-    let acc : KilianChallengeRun → Bool :=
-      fun run => kilianVerify H V s.1 s.2.stmt s.2.root run.challenges run.response
-    let good := kilianGoodCoins H V P n s.1 s.2 θ
-    rw [map_apply_true]
-    by_cases hcase : den * good.length ≤ num * 2 ^ r
-    · have hfrac : (good.length : ℝ≥0∞) / 2 ^ r ≤ (num : ℝ≥0∞) / den := by
-        ennreal_to_real
-        rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
-        exact_mod_cast hcase
-      exact ((kilianSingleRun_bound_of_threshold H V P n s.1 s.2 hθ0).trans
-        (add_le_add (pow_le_pow_left hfrac n) le_rfl)).trans
-        (le_self_add.trans (le_self_add.trans le_self_add))
-    · let collected := ProbComp.eval (kilianCollectRuns V P T n s.2)
-      let Ecov : Set (List KilianChallengeRun) :=
-        {runs | ∀ ρ₀ ∈ good, ∃ run ∈ runs, acc run = true ∧ ρ₀ ∈ run.challenges}
-      have huniv : (Set.univ : Set (List KilianChallengeRun)) ⊆
-          Ecovᶜ ∪ ({runs | brkPred s runs = true} ∪ {runs | extPred s runs = true}) := by
-        intro runs _
-        by_cases hcov : runs ∈ Ecov
-        · rcases accepts_kilianExtractTableFromRuns_or_breaksBinding
-              (H := H) (V := V) (n := n) (k := s.1) (x := s.2.stmt) (root := s.2.root)
-              (runs := runs) with hbrk | hcons
-          · exact Or.inr (Or.inl hbrk)
-          · have hcount : good.length ≤ V.acceptCount s.2.stmt (extProof s runs) := by
-              dsimp only [good, kilianGoodCoins, r]
-              rw [← List.countP_eq_length_filter]
-              refine (List.countP_mono_left fun ρ₀ hρ₀enum hpred => ?_).trans_eq
-                (BitString.countP_enumList (V.coins s.2.stmt)
-                  fun ρ₀ => V.accepts s.2.stmt (extProof s runs) ρ₀)
-              obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ :=
-                hcov ρ₀ (List.mem_filter.mpr ⟨hρ₀enum, hpred⟩)
-              exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀enum)
-            exact Or.inr (Or.inr (decide_eq_true
-              ((lt_of_not_ge hcase).trans_le (Nat.mul_le_mul_left den hcount))))
-        · exact Or.inl hcov
-      have hcompCov : Ecovᶜ =
-          {runs | ∃ ρ₀ ∈ good, ∀ run ∈ runs, !(acc run && decide (ρ₀ ∈ run.challenges))} := by
-        ext runs
-        simp only [Set.mem_compl_iff, Ecov, Set.mem_ofPred_eq, not_forall, not_exists, not_and,
-          Bool.not_eq_true', Bool.and_eq_false_iff, decide_eq_false_iff_not]
-        grind
-      have hfail := kilianCollectRuns_cover_failure_le H V P T n M s.1 s.2 hθ0 hθ1
-        (hM s.1 hk s.2 hcm)
-      calc (ProbComp.eval (kilianSingleRun V P n s.2)).toOuterMeasure {y | acc y = true}
-          ≤ collected.toOuterMeasure Set.univ :=
-            (Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
-              (by simp [PMF.toOuterMeasure_apply])
-        _ ≤ collected.toOuterMeasure
-              (Ecovᶜ ∪ ({runs | brkPred s runs = true} ∪ {runs | extPred s runs = true})) :=
-            MeasureTheory.measure_mono huniv
-        _ ≤ collected.toOuterMeasure Ecovᶜ +
-              (collected.toOuterMeasure {runs | brkPred s runs = true} +
-                collected.toOuterMeasure {runs | extPred s runs = true}) :=
-            (MeasureTheory.measure_union_le _ _).trans
-              (add_le_add le_rfl (MeasureTheory.measure_union_le _ _))
-        _ ≤ (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n) + bKernel s true + eKernel s true := by
-            rw [← add_assoc, hcompCov, ← map_apply_true collected (brkPred s),
-              ← map_apply_true collected (extPred s)]
-            gcongr
-        _ ≤ errConst + bKernel s true + eKernel s true := by
-            simp only [errConst]
-            exact add_le_add (add_le_add le_add_self le_rfl) le_rfl
-  have hENN : ProbComp.eval (kilianAcceptGame H V P n) true ≤
-      errConst +
-        ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
-          (kilianExtractorBindingAdversary H V P T) n) true +
-        ProbComp.eval (kilianExtractionFracGame H V P T num den n) true := by
-    rw [eval_kilianAcceptGame, eval_merkleBindingGame_extractor, eval_kilianExtractionFracGame,
-      add_assoc]
-    simp only [PMF.bind_apply]
-    dsimp only [bKernel, eKernel, brkPred, extPred, extProof] at hpoint
-    exact (Cslib.Probability.PMF.tsum_mul_mono_support first hpoint).trans_eq <| by
-      simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, first.tsum_coe, one_mul, add_assoc,
-        first]
-  have h1θ : 0 ≤ (1 - θ) ^ T n := pow_nonneg (sub_nonneg.mpr hθ1) _
-  dsimp only [errConst] at hENN
-  ennreal_to_real using hENN
+  let errConst : ℝ≥0∞ := ((num : ℝ≥0∞) / den) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ +
+    (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n)
+  let B k (cm : KilianCommitment α) := {runs | merkleBreaksBinding H (fun _ l => l.length == 1)
+    n k (kilianRunsBindingOutput H V k cm.stmt cm.root runs) = true}
+  let E k (cm : KilianCommitment α) := {runs | num * 2 ^ V.coins cm.stmt < den *
+    V.acceptCount cm.stmt
+      (V.proofOfTable cm.stmt (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))}
+  let col (cm : KilianCommitment α) := ProbComp.eval (kilianCollectRuns V P T n cm)
+  suffices hENN : ProbComp.eval (kilianAcceptGame H V P n) true ≤ errConst +
+      ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (kilianExtractorBindingAdversary H V P T) n) true +
+      ProbComp.eval (kilianExtractionFracGame H V P T num den n) true by
+    have h1θ : 0 ≤ (1 - θ) ^ T n := pow_nonneg (sub_nonneg.mpr hθ1) _
+    dsimp only [errConst] at hENN
+    ennreal_to_real using hENN
+  calc ProbComp.eval (kilianAcceptGame H V P n) true
+      = ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
+          (ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure
+            {run | kilianVerify H V k cm.stmt cm.root run.challenges run.response = true} := by
+        simp [kilianAcceptGame, kilianSingleRun, ← Probability.PMF.map_apply_eq_toOuterMeasure,
+          PMF.map, Function.comp_def, pmf_norm, PMF.bind_apply]
+    _ ≤ ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
+          (errConst + (col cm).toOuterMeasure (B k cm) + (col cm).toOuterMeasure (E k cm)) :=
+        Probability.PMF.tsum_mul_mono_support _ fun k hk =>
+          Probability.PMF.tsum_mul_mono_support _ fun cm hcm => ?_
+    _ = _ := by
+        simp only [col, B, E, merkleBindingGame, kilianExtractorBindingAdversary,
+          kilianExtractionFracGame, kilianTableExtractor, ← Probability.PMF.map_decide_apply_true,
+          Bool.decide_eq_true, PMF.map, Function.comp_def, pmf_norm, PMF.bind_apply, mul_add,
+          tsum_add, Probability.PMF.tsum_mul_const, add_assoc]
+  let good := kilianGoodCoins H V P n k cm θ
+  by_cases hcase : den * good.length ≤ num * 2 ^ V.coins cm.stmt
+  · refine ((kilianSingleRun_bound_of_threshold H V P n k cm hθ0).trans
+      (add_le_add (pow_le_pow_left ?_ n) le_rfl)).trans
+      (le_self_add.trans (le_self_add.trans le_self_add))
+    ennreal_to_real
+    rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
+    exact_mod_cast hcase
+  · refine ((Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
+        (by simp [PMF.toOuterMeasure_apply] : (1 : ℝ≥0∞) = (col cm).toOuterMeasure Set.univ)).trans
+      ((MeasureTheory.measure_mono (t := (_ ∪ B k cm) ∪ E k cm) fun runs _ => ?_).trans
+      ((MeasureTheory.measure_union_le _ _).trans <| add_le_add
+        ((MeasureTheory.measure_union_le _ _).trans <| add_le_add
+          ((kilianCollectRuns_cover_failure_le H V P T n M k cm hθ0 hθ1
+            (hM k (BitString.length_of_mem_support_uniformList (by simpa using hk)) cm hcm)).trans
+            le_add_self) le_rfl) le_rfl))
+    rcases accepts_kilianExtractTableFromRuns_or_breaksBinding (H := H) (V := V) (n := n)
+        (k := k) (x := cm.stmt) (root := cm.root) (runs := runs) with hbrk | hcons
+    · exact Or.inl (Or.inr hbrk)
+    · refine or_iff_not_imp_left.mpr fun hno => (lt_of_not_ge hcase).trans_le
+        (Nat.mul_le_mul_left den <| (List.countP_eq_length_filter ..).symm.trans_le
+          ((List.countP_mono_left fun ρ₀ hρ₀ hpred => ?_).trans_eq (BitString.countP_enumList _ _)))
+      obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ :=
+        not_not.mp (fun h => hno (Or.inl h)) ρ₀ (List.mem_filter.mpr ⟨hρ₀, hpred⟩)
+      exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀)
 
 end Bound
 
 /-! ### Asymptotic weak knowledge extraction and NP witness consequence -/
 
 section Asymptotic
-
-private theorem exists_coinsBound_of_isPPT {enc : α ↪ List Bool} {V : PCPVerifier α} {c : ℕ}
-    {P : KilianProver α}
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    (hP : P.IsPPT enc) :
-    ∃ M : ℕ → ℕ, PolynomiallyBounded M ∧
-      ∀ (n : ℕ) (k : List Bool), k.length = n →
-        ∀ cm ∈ (ProbComp.eval (P.commit n k)).support, 2 ^ V.coins cm.stmt ≤ M n := by
-  obtain ⟨c₁, d₁, hlen₁⟩ := hP.commit.on.length_le
-  let M : ℕ → ℕ := fun n => (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c
-  refine ⟨M, by dsimp only [M]; fun_prop, fun n k hk cm hcm => ?_⟩
-  have h₁ := hlen₁ (n, k) cm hcm
-  have hin : (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 := by
-    simp [hk]
-    ring
-  rw [hin] at h₁
-  have hx : (enc cm.stmt).length ≤ c₁ * (3 * n + 2) ^ d₁ := by
-    simp only [encKilianCommitment_apply, encKilianMessage_apply, length_encProd] at h₁
-    omega
-  calc 2 ^ V.coins cm.stmt
-      ≤ 2 ^ (c * (Nat.log 2 (enc cm.stmt).length + 1)) :=
-        Nat.pow_le_pow_right (by norm_num) (hcoins cm.stmt)
-    _ = (2 ^ (Nat.log 2 (enc cm.stmt).length + 1)) ^ c := by rw [pow_mul']
-    _ ≤ (2 * ((enc cm.stmt).length + 1)) ^ c := by
-        refine Nat.pow_le_pow_left ?_ c
-        by_cases hm : (enc cm.stmt).length = 0
-        · simp [hm]
-        · rw [pow_succ']
-          exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hm).trans (Nat.le_succ _))
-    _ ≤ (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c := by gcongr
 
 /-- Rewinding compact PCP-table extraction step for Kilian's protocol under any
 collision-resistant `HashFamily` and `O(log |enc x|)`-coin PCP verifier `V` (a step toward
@@ -1106,45 +767,49 @@ theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List B
             Game.succProbability (ProbComp.eval (kilianExtractionFracGame H V P T num den n)) +
               ((p n + 1 : ℕ) : ℝ≥0)⁻¹ + ν n := by
   let T : ℕ → ℕ := fun n => n * ((p n + 1) * (n + 1))
-  have hT : ComputableInPolyTime T encUnary encUnary := by
-    dsimp only [T]
-    fun_prop
-  have hExtPPT : IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) :=
-    isPPT_kilianTableExtractor hH.polyTime hH.length_eq hV hcoins hP hT
-  obtain ⟨M, hMpoly, hM⟩ := exists_coinsBound_of_isPPT hcoins hP
+  have hT : ComputableInPolyTime T encUnary encUnary := by fun_prop
+  obtain ⟨c₁, d₁, hlen₁⟩ := hP.commit.on.length_le
+  let M : ℕ → ℕ := fun n => (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c
+  have hM : ∀ n k, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
+      2 ^ V.coins cm.stmt ≤ M n := fun n k hk cm hcm => by
+    have h₁ := hlen₁ (n, k) cm hcm
+    rw [show (encProd encUnary encBits (n, k)).length + 1 = 3 * n + 2 by enc_len [hk]] at h₁
+    have hx : (enc cm.stmt).length ≤ c₁ * (3 * n + 2) ^ d₁ := by
+      enc_len [encKilianCommitment_apply, encKilianMessage_apply] at h₁
+    refine (Nat.pow_le_pow_right (by decide) (hcoins cm.stmt)).trans
+      ((pow_mul' 2 c _).trans_le (Nat.pow_le_pow_left ?_ c))
+    rcases Nat.eq_zero_or_pos (enc cm.stmt).length with hm | hm
+    · simp [hm]
+    · rw [pow_succ']
+      exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hm.ne').trans (by omega))
   have hden : 0 < den := by omega
-  let ν₁ : ℕ → ℝ≥0 := fun n => ((num : ℝ≥0) / den) ^ n
-  let ν₂ : ℕ → ℝ≥0 := fun n => (M n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n
-  let ν₃ : ℕ → ℝ≥0 := fun n =>
-    Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
-      (kilianExtractorBindingAdversary H V P T) n))
-  have hν₁ : Negligible ν₁ := by
-    refine negligible_geometric ?_
-    rw [div_lt_one (by exact_mod_cast hden)]
-    exact_mod_cast hnum
-  have hν₂ : Negligible ν₂ :=
-    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul hMpoly
-  have hν₃ : Negligible ν₃ :=
-    (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
-      (isPPT_kilianExtractorBindingAdversary hH.polyTime hH.length_eq hV hcoins hP hT)
-  refine ⟨T, hT, hExtPPT, fun n => ν₁ n + ν₂ n + ν₃ n, (hν₁.add hν₂).add hν₃, fun n => ?_⟩
+  have hratio : (num : ℝ≥0) / den < 1 :=
+    (div_lt_one (by exact_mod_cast hden)).mpr (by exact_mod_cast hnum)
+  have hν₃ := (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
+    (isPPT_kilianExtractorBindingAdversary hH.polyTime hH.length_eq hV hcoins hP hT)
+  refine ⟨T, hT, isPPT_kilianTableExtractor hH.polyTime hH.length_eq hV hcoins hP hT,
+    fun n => ((num : ℝ≥0) / den) ^ n + (M n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n +
+      Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (kilianExtractorBindingAdversary H V P T) n)),
+    by negligible, fun n => ?_⟩
   let θ : ℝ := 1 / (((p n + 1) * (n + 1) : ℕ) : ℝ)
-  have hθ0 : 0 ≤ θ := by positivity
   have hθ1 : θ ≤ 1 := div_le_one_of_le₀ (by cast_nlinarith) (by positivity)
   have hfin := succProbability_kilianAcceptGame_le_extracted (H := H) (V := V) (P := P)
-    T num den n (M n) hden hθ0 hθ1 (hM n)
-  have hnθ : (n : ℝ) * θ ≤ 1 / ((p n + 1 : ℕ) : ℝ) := by
-    dsimp only [θ]
-    rw [mul_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
+    T num den n (M n) hden (by positivity) hθ1 (hM n)
+  have hnθ : (n : ℝ) * θ ≤ ((p n + 1 : ℕ) : ℝ)⁻¹ := by
+    rw [show θ = 1 / _ from rfl, mul_one_div, ← one_div,
+      div_le_div_iff₀ (by positivity) (by positivity)]
     cast_nlinarith
-  have hexpPow : (1 - θ) ^ T n ≤ (1 / 2 : ℝ) ^ n :=
-    (Real.one_sub_pow_le_exp hθ1 (c := (n : ℝ)) (by
-      dsimp only [θ, T]; push_cast; field_simp; rfl)).trans (Real.exp_le_half_pow n le_rfl)
+  have hexpPow : (1 - θ) ^ T n ≤ (1 / 2 : ℝ) ^ n := by
+    refine (Real.one_sub_pow_le_exp hθ1 (c := (n : ℝ)) ?_).trans (Real.exp_le_half_pow n le_rfl)
+    dsimp only [θ, T]
+    push_cast
+    field_simp
+    rfl
   rw [← NNReal.coe_le_coe]
   simp only [Game.succProbability, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv,
-    NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal, ν₁, ν₂, ν₃, NNReal.coe_pow,
+    NNReal.coe_natCast, ENNReal.coe_toNNReal_eq_toReal, NNReal.coe_pow,
     NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at hfin ⊢
-  rw [one_div] at hnθ
   cast_nlinarith
 
 /-- **PCP soundness witness consequence for extracted compact tables**: whenever `V` is a PCP
