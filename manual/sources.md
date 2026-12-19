@@ -10722,6 +10722,15 @@ Ran Raz.
 Checked firsthand against arXiv:1602.05161v1 on 2026-12-10 UTC: §1.4 Theorem 1 (p. 4, for any `c < 1 / 20`, there exists `α > 0` such that any parity-learning algorithm using at most `c n²` memory bits and `m ≤ 2^(α n)` samples succeeds with probability `O(2^(-α n))`) and §7 Theorem 2 (p. 19, formal branching-program affine-subspace strengthening); published JACM pagination was not inspected locally.
 Cited by [ExtractorLearningLowerBound.lean](../CslibFrontier/Computability/BranchingProgram/ExtractorLearningLowerBound.lean) for the fixed-constant (`c = 1 / 400`, `α = 1 / 40`) specialization of Theorem 1 (`parityLearning_memory_sample_lower_bound`, `readOnceProgram_parityLearning_lower_bound`).
 
+<a id="raz2026noncommutative"></a>
+## raz2026noncommutative
+
+Ran Raz.
+"Exponential Lower Bounds for Non-Commutative Circuits."
+Preprint arXiv:2612.06725v2 (`cs.CC`), submitted 4 Dec 2026, revised 10 Dec 2026 (bibliography key `Raz2026NonCommutative`). https://doi.org/10.48550/arXiv.2612.06725 ; https://arxiv.org/pdf/2612.06725 (21 pp., SHA-256 `3abad88839476466f62fee4b1975b7d5d2ba11ccf88261fae2dce89b752c2929`).
+Checked firsthand against arXiv:2612.06725v2 (PDF and LaTeX source) on 2026-12-19 UTC: §3 Lemmas 3.1–3.4 (pp. 5–7, homogenization and central-polynomial balanced-interval decomposition), §4 Theorems 1–2 (p. 10, citing [OpenAI2026EuclideanSpectrum] Theorem 1.1 and [OpenAI2026ValiantHierarchy] Theorem 3.1), §5.1 eqs. (6)–(7) (p. 12, repeated-word polynomial `f`, unit-circle placement `y`, and exact antipodal wire price `2k log₂ n`), §5.2–§5.3 Lemmas 5.1–5.2 (pp. 13–16, centroid lower bound `‖A‖ ≥ √3 d / (2π) ≥ d / 4`, auxiliary hubs `u = A / (3 ‖A‖)` and `v = -u`, wire-length bound `8 d / 9`, and summand price bound `(8 d / 9) log₂ n + (2 / 3) log₂ R`), §5.4 Theorem 3 (pp. 16–17, `n^Ω(d)` and `n^(d/7)` lower bound for `f`), §5.5 Theorem 4 (pp. 17–18, `2^Ω(n)` lower bound for non-commutative permanent and determinant), and Abstract/§1 (pp. 1–2, free non-commutative ring `R = F⟨Z⟩` corollary).
+Cited by [CirclePricing.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Noncommutative/CirclePricing.lean) as steps toward #18364 (`circleSite`, `norm_intervalCentroidSum`, `quarter_mul_le_norm_intervalCentroidSum`, `sum_dist_circleSite_aux_le`, `price_noncommWordTensor_doubled`, `priceBits_noncommWordTensor_doubled`, strict-length factored `price_le_of_balancedInterval_rank`, and the original path/cover steps `delta_circleSite_le_two_pi`, `log_lower_bound_of_balancedCover`, `rank_lower_bound_of_balancedCover_of_delta_le`, `rank_lower_bound_of_balancedCover`).
+
 <a id="razborov1990"></a>
 ## razborov1990
 

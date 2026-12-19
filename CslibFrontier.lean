@@ -4959,6 +4959,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching
 public import CslibFrontier.Foundations.Analysis.Normed.VolumetricPacking
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.Arena
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.CirclePricing
 public import CslibFrontier.Computability.Complexity.Problems.Bipartite
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Minkowski
 public import CslibFrontier.Probability.MarkovChain.ObservableEntropySymm

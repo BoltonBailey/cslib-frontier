@@ -43,6 +43,8 @@ wire prices (`SpectralSpace.toPricedSpace`).
   `Cslib.PartyTensor.SpectralSpace.delta_mul_log_unit`,
   `Cslib.PartyTensor.SpectralSpace.price_unit_two`
 * `Cslib.PartyTensor.SpectralSpace.delta_mono`: the rate increases under inclusion of supports
+* `Cslib.PartyTensor.SpectralSpace.delta_image_le_sum_path_dist`: path-length upper bound on
+  `S.delta`
 
 ## References
 
@@ -305,6 +307,41 @@ theorem delta_mono {A B : Finset X} (hAB : A ⊆ B) : S.delta A ≤ S.delta B :=
 theorem price_isEmpty {I : Type} [Fintype I] [DecidableEq I] [IsEmpty I] (z : I → X)
     (t : PartyTensor K I) : S.toPricedSpace.price z t = 0 := by
   simp [PricedSpace.price, toPricedSpace, univ_eq_empty, S.delta_empty]
+
+end SpectralSpace
+
+private theorem unit_le_prod_path_wire {K : Type*} [CommSemiring K] (d q : ℕ) :
+    unit K (Fin (d + 1)) q ≤ prod fun j : Fin d => wire K q j.castSucc j.succ := by
+  refine (antisymmRel_push_id (unit K (Fin (d + 1)) q)).2.trans ?_
+  refine push_unit_le_prod_wire q id Fin.castSucc Fin.succ fun f hstep => ?_
+  have h0 : ∀ n (hn : n < d + 1), f ⟨n, hn⟩ = f ⟨0, Nat.zero_lt_succ d⟩ := by
+    intro n
+    induction n with
+    | zero => intro _; rfl
+    | succ n ih =>
+      intro hn
+      exact (hstep ⟨n, Nat.lt_of_succ_lt_succ hn⟩).symm.trans (ih (Nat.lt_of_succ_lt hn))
+  intro p p'
+  exact (h0 p.val p.isLt).trans (h0 p'.val p'.isLt).symm
+
+namespace SpectralSpace
+
+variable {K : Type*} [Field K] {X : Type*} [PseudoMetricSpace X] [DecidableEq X]
+  (S : SpectralSpace K X)
+
+/-- In any spectral space, the diagonal rate `S.delta` of a `Fin (d + 1)`-indexed placement is
+bounded above by the sum of distances along the path `z 0 — z 1 — ⋯ — z d`. -/
+theorem delta_image_le_sum_path_dist {d : ℕ} (z : Fin (d + 1) → X) :
+    S.delta (univ.image z) ≤ ∑ j : Fin d, dist (z j.castSucc) (z j.succ) := by
+  have hne : (unit K (Fin (d + 1)) 2).entry (fun _ => (0 : Fin 2)) ≠ 0 := by
+    simp [unit_entry]
+  have hle := S.toPricedSpace.price_le_of_le z (unit_le_prod_path_wire (K := K) d 2) hne
+  have hwire_ne (j : Fin d) : ∃ y, (wire K 2 j.castSucc j.succ).entry y ≠ 0 :=
+    ⟨fun _ _ => (0 : Fin 2), by simp [wire, push, unit_entry]⟩
+  rw [S.price_unit_two z, S.toPricedSpace.price_prod z _ hwire_ne] at hle
+  simp_rw [S.toPricedSpace_hasExactWirePrices.price_wire z _ _ two_pos] at hle
+  rw [← sum_mul] at hle
+  exact le_of_mul_le_mul_right hle (Real.log_pos one_lt_two)
 
 end SpectralSpace
 

@@ -751,7 +751,9 @@ section DoubledWires
 @[expose] def secondSlot {m : ℕ} (r : Fin m) : Fin (2 * m) :=
   ⟨r.val + m, by omega⟩
 
-private theorem noncommWordTensor_doubled_entry (K : Type) [CommSemiring K] (m q : ℕ)
+/-- The entry of `noncommWordTensor K (doubled K (Fin q) m) (2 * m)` at `w` is `1` when
+`w` matches at every antipodal pair `(firstSlot r, secondSlot r)` and `0` otherwise. -/
+theorem noncommWordTensor_doubled_entry (K : Type) [CommSemiring K] (m q : ℕ)
     (w : Fin (2 * m) → Fin q) :
     (noncommWordTensor K (doubled K (Fin q) m) (2 * m)).entry w =
       if ∀ r : Fin m, w (firstSlot r) = w (secondSlot r) then 1 else 0 := by
