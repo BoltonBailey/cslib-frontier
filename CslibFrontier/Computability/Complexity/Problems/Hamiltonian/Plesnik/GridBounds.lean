@@ -303,6 +303,21 @@ theorem gridDrawing_route (F : Formula n) {i : ℕ} (hi : i < (directedGraph F).
   rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_finRange]
   exact Classical.choose_spec (gridSource_draws_arc F (List.getElem_mem hi))
 
+/-- Equal ordered edges select the same route in the grid drawing. -/
+theorem gridDrawing_routes_eq_of_edge_eq (F : Formula n)
+    {i j : Fin (directedGraph F).edges.length}
+    (same : (directedGraph F).edges[i.val] = (directedGraph F).edges[j.val]) :
+    (gridDrawing F).routes.getD i.val [] = (gridDrawing F).routes.getD j.val [] := by
+  dsimp only [gridDrawing]
+  rw [List.getD_eq_getElem _ _ (by simp [i.isLt]), List.getD_eq_getElem _ _ (by simp [j.isLt])]
+  simp only [List.getElem_map, List.getElem_finRange]
+  let select (e : {e : ℕ × ℕ // e ∈ (directedGraph F).edges}) : Route :=
+    Classical.choose (gridSource_draws_arc F (x := e.val.1) (y := e.val.2) e.property)
+  let a : {e // e ∈ (directedGraph F).edges} := ⟨_, List.getElem_mem i.isLt⟩
+  let b : {e // e ∈ (directedGraph F).edges} := ⟨_, List.getElem_mem j.isLt⟩
+  change select a = select b
+  exact congrArg select (show a = b from Subtype.ext same)
+
 /-- Translating the drawing by `(6, 2)` puts it on a nonnegative grid with both side lengths
 linear in the clause and variable counts. -/
 theorem gridDrawing_fits (F : Formula n) :

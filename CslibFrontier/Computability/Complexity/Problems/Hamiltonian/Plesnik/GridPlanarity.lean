@@ -34,6 +34,7 @@ then proves that distinct edge routes can meet only at their shared endpoints.
 * `gridDrawing_existsUnique_clauseBridge`: each inter-clause bridge occurs exactly once.
 * `gridDrawing_existsUnique_clauseTurn`: the turn to the first relay occurs exactly once
   when the formula has a clause.
+* `directedGraph_edges_nodup`: the compiler emits no repeated ordered arc.
 * `gridDrawing_planar`: the selected routes form a planar orthogonal drawing.
 -/
 
@@ -388,6 +389,15 @@ private def GridInternalRoute (F : Formula n) (i : Fin (directedGraph F).edges.l
       (directedGraph F).edges[i.val].1 = tileVertexLabel F before u.val ∧
       (gridDrawing F).routes.getD i.val [] = arc.route
 
+private theorem GridInternalRoute.source_added {F : Formula n}
+    {i : Fin (directedGraph F).edges.length} (internal : GridInternalRoute F i) :
+    (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
+      (directedGraph F).edges[i.val].1 := by
+  obtain ⟨before, _, _, _, u, _, _, label, _⟩ := internal
+  rw [label]
+  dsimp only [tileVertexLabel]
+  omega
+
 private theorem GridInternalRoute.contact {F : Formula n}
     {i j : Fin (directedGraph F).edges.length} (different : i ≠ j)
     (hi : GridInternalRoute F i) (hj : GridInternalRoute F j) {p : ℝ × ℝ}
@@ -395,15 +405,11 @@ private theorem GridInternalRoute.contact {F : Formula n}
     (hq : p ∈ support ((gridDrawing F).routes.getD j.val [])) :
     SharedRouteEndpoint ((gridDrawing F).routes.getD i.val [])
       ((gridDrawing F).routes.getD j.val []) p := by
-  obtain ⟨before, _, tile, plan, u, _, arc, label, trace⟩ := hi
+  have added := hi.source_added
+  obtain ⟨_, _, tile, plan, _, _, arc, _, trace⟩ := hi
   obtain ⟨_, _, other, otherPlan, _, _, otherArc, _, otherTrace⟩ := hj
   obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp (show tile ∈ placedPatches F by simp [plan])
   obtain ⟨l, hl, rfl⟩ := List.mem_iff_getElem.mp (show other ∈ placedPatches F by simp [otherPlan])
-  have added : (Numbering.baseNumbering F.length (relayNames F).length n).size ≤
-      (directedGraph F).edges[i.val].1 := by
-    rw [label]
-    dsimp only [tileVertexLabel]
-    omega
   rw [trace] at hp
   rw [otherTrace] at hq
   rw [trace, otherTrace]
@@ -1046,6 +1052,26 @@ private theorem gridDrawing_contact (F : Formula n)
         · rcases connector.contact_or_eq variable' hp hq with same | contact
           · exact (ne (connector.index_eq rfl same.symm)).elim
           · exact contact
+
+/-- The directed compiler's edge list has no repeated ordered arcs. -/
+theorem directedGraph_edges_nodup (F : Formula n) : (directedGraph F).edges.Nodup := by
+  apply List.nodup_iff_injective_getElem.mpr
+  intro i j edgeEq
+  let r := (gridDrawing F).routes.getD i.val []
+  have same : (gridDrawing F).routes.getD j.val [] = r :=
+    (gridDrawing_routes_eq_of_edge_eq F edgeEq).symm
+  have kind := (gridDrawing_route F i.isLt).2.2.2.2
+  rcases gridDrawing_classify_source F i kind rfl rfl with checked | (internal | arm | relay) |
+    variableRoute
+  · exact checked.index_eq rfl same
+  · exact gridDrawing_index_eq_of_added_endpoint F (Or.inl internal.source_added)
+      (congrArg List.head? same.symm) (congrArg List.getLast? same.symm)
+  · obtain ⟨a, eq⟩ := arm
+    have added := gridDrawing_added_of_endpoint F i eq a.internal_endpoint_lookup
+    exact gridDrawing_index_eq_of_added_endpoint F added
+      (congrArg List.head? same.symm) (congrArg List.getLast? same.symm)
+  · exact relay.index_eq rfl same
+  · exact variableRoute.index_eq rfl same
 
 /-- The concrete grid drawing of the routed Plesník construction is planar. -/
 theorem gridDrawing_planar (F : Formula n) :
