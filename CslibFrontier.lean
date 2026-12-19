@@ -3062,6 +3062,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Oracle
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingUpper
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.SeedSearch
 public import CslibFrontier.Probability.KLocality.Repetition
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.Superconcentrator
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.CodecWordMachines
 public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour
@@ -8051,6 +8052,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Solver
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Foundations.BooleanAnalysis.DNFWidth
 public import CslibFrontier.Computability.ExternalMemory.Scan
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.FanIn
 public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Tactic.GameHop.Common
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Basic
@@ -15265,6 +15267,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.StrictUpperTriangul
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.Hyperbolic
 public import CslibFrontier.Algorithms.LatticeReduction.LLL
 public import CslibFrontier.Computability.Circuit.Arithmetic.TermSums
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.Trace
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.FirstWriteTable
 public import CslibFrontier.Computability.MCSP.AntiChecker.Generator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.StateFlags
@@ -17942,6 +17945,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 public import CslibFrontier.Crypto.Computational.RLWE.CRT
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
+public import CslibFrontier.Computability.Pebbling.PaulTarjanCeloni.Recursive
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
 public import CslibFrontier.Foundations.Combinatorics.SharedSummaries
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Identity
