@@ -47,12 +47,23 @@ keep their documented access.
 
 For new bundled hypotheses, provide a satisfying instance; use a negative case when it exposes vacuity or a model boundary. A library instance or inline `private example` suffices; do not create a new 1-to-1 per-module test file for ordinary formalizations (see [What belongs in CslibFrontierTests](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
-After adding a library file, run `lake exe mk_all` to regenerate the aggregate. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)). At a local validation checkpoint:
+After adding a library file, run `lake exe mk_all` to regenerate the aggregate. Reserve new files under `CslibFrontierTests/` for permanent regression, automation, encoding, executable, assumption, or manual-example tests (and genuine standalone boundary or temporary public-API usability clients; built via a Lake glob). Any test reading committed files with `include_str` records their SHA-256 hashes in the test module (as in `CslibFrontierTests/KiCad/NetlistSubckt.lean`) rather than adding library-wide `needs` on `CslibFrontierTests` in `lakefile.toml` (which invalidates every test module's cache trace), so regenerating a fixture updates and rebuilds that test module (see [build and files](../../policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
-```bash
-scripts/check.sh --focused          # defer unchanged global Axioms leaf to CI
-scripts/check.sh --quick --no-full-fallback
-```
+## Choose a local check
+
+Choose the command that answers your question.
+
+| Question | Command | What to watch for |
+|---|---|---|
+| Did I break a client? | `scripts/check.sh --focused` | Ordinary checkpoint. Defers only an unchanged global axiom leaf. |
+| Do I need the global test locally too? | `scripts/check.sh --quick --no-full-fallback` | Includes the affected axiom test. Both modes return 3 for unsupported plans. |
+| Does my working tree match the planned PR? | `python3 scripts/pr_preflight.py --title "…" --body-file pr.md` | Includes uncommitted edits. Add `--head HEAD` for committed files and check which steps were skipped. |
+| What can I check while editing? | `python3 scripts/quick_check.py --pre-pr` | Checks changed sources. Some checks need fresh outputs. Duplicate theorem search is omitted. |
+| What will reviewers see? | `scripts/check.sh --pre-push --pr-body pr.md` | Includes both duplicate scans with fresh outputs. Read the skipped checks in the summary. |
+
+Before writing a large proof, identify its caller and the closest existing result. Explain
+the missing step in the existing quality pass. For a batch of inventory entries, compare a
+representative entry against the assumptions inventory before repeating the pattern.
 
 Quick mode (`--quick` or `--focused`) compares against the merge base with local `origin/main` without fetching by default. It includes committed, staged, unstaged and untracked changes and builds affected modules and importing clients when supported (`--focused` defers the unchanged `CslibFrontierTests.Axioms` leaf to hosted CI so leaf edits do not build the full root aggregate). It runs source hygiene on the changed files and the encoding readability ratchet on changed library modules before building, then the declaration linters on the affected library modules and the Lean-native dead-code and projection chain ratchets after building, so an argument that a change leaves unused in a client is reported before CI. A changed ratchet baseline (`scripts/encoding_readability_baseline.json` before building or `scripts/projection_chains_baseline.json` after building) runs its ratchet. An edit to a declared `[[input_file]]` that a library `needs` keeps the quick plan: it rebuilds every module of that library and their importing clients, and the file itself is not a source for the hygiene checks. Any other `needs`, and a `.lean` file declared as an input file, fall back to the full check. A library aggregate whose only edit is the import lines `lake exe mk_all` adds for new modules keeps the quick plan, which then builds the aggregate's importing clients. With `--no-full-fallback` (implied by `--focused`), other non-Lean, unsupported or ambiguous changes, including deletions and renames, report the reason and exit with status 3: run focused checks for the changed files and use hosted CI for full validation. Omitting the flag retains the automatic full-check fallback. Quick success is development feedback, not full integration validation.
 

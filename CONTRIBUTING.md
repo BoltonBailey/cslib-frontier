@@ -465,7 +465,9 @@ not merely a new commit with warm artifacts. See the
 
 For ordinary edits, use editor/MCP diagnostics or a targeted
 `scripts/build.sh <modules and representative clients> --wfail --iofail`. At a local checkpoint,
-use `scripts/check.sh --quick --no-full-fallback`. Status 3 means quick mode cannot plan the
+use `scripts/check.sh --focused` to keep affected clients and defer the unedited global axiom
+leaf to CI. See [local checks](manual/workflows/contributing.md#choose-a-local-check) for
+preflight and advisory coverage. Status 3 means quick mode cannot plan the
 change: run the relevant focused checks and use hosted CI for full validation. Run a full local
 `scripts/check.sh` only when explicitly requested or hosted coverage is unavailable; do not
 repeat it after successful CI covering the final revision. The restored-source audit belongs to

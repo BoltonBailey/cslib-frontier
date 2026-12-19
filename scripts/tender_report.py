@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find open pull requests that need review, queueing or other tender action.
 
-Usage: python3 scripts/tender_report.py [--pr N ...] [--source-checks] [--json] [--jobs 4]
+Usage: python3 scripts/tender_report.py [--pr N ...] [--source-checks | --actions] [--json] [--jobs 4]
                                         [--repo OWNER/NAME]
        python3 scripts/tender_report.py --share [--days 7] [--ref origin/main] [--json]
 
@@ -12,6 +12,10 @@ have a `refactor`, `perf` or `style` title prefix. Because squash merges record 
 display name and titles do not verify improvement evidence, a shared account combines its fleets
 and the output is strictly advisory (not a gate). Authors with at least ten merges and a proxy
 share below one in five are noted. Fetch first; a stale `--ref` gives a stale count.
+
+With `--actions`, show one advisory assignment per non-draft PR, including open change
+requests. It adds one GraphQL call per 40 heads. JSON retains the underlying classifications.
+An unavailable or truncated check snapshot cannot promote a head to review or queueing.
 
 Read-only: it never comments, queues, pushes or restacks. It reads each open non-draft PR's
 timeline (comments, submitted reviews, pushes, base changes and merge-queue events) through the
@@ -108,7 +112,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bump_next  # noqa: E402
 import gh_records as gr  # noqa: E402
 import queue_depends  # noqa: E402
-from queue_pr import REQUIRED_CHECKS, supersedes  # noqa: E402
+from queue_pr import REQUIRED_CHECKS, check_state, failed_other_checks, supersedes  # noqa: E402
 from stale_notices import request_unanswered  # noqa: E402
 
 APPROVED_WORD = re.compile(r"\bAPPROVED?\b")
@@ -275,13 +279,11 @@ def _request_cleared(pr: dict, request: gr.Verdict, later_verdicts: Iterable[gr.
     )
 
 
-def _has_uncleared_request_changes(a: Analysis) -> bool:
-    """Whether `a`'s current head has an uncleared `REQUEST_CHANGES` verdict."""
-    for index, verdict in enumerate(a.current_verdicts):
-        if verdict.decision == "REQUEST_CHANGES":
-            if not _request_cleared(a.pr, verdict, a.current_verdicts[index + 1:]):
-                return True
-    return False
+def open_requests(a: Analysis) -> list[gr.Verdict]:
+    """Unresolved requests in discussion order on this exact head."""
+    return [v for i, v in enumerate(a.current_verdicts)
+            if v.decision == "REQUEST_CHANGES"
+            and not _request_cleared(a.pr, v, a.current_verdicts[i + 1:])]
 
 
 def author_approval_reason(pr: dict, approval: gr.Verdict) -> str:
@@ -329,18 +331,16 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
                 f"{link(approval.post, 'approval')} does not name a reviewer (`by <id>`)")
         elif reason := author_approval_reason(pr, approval):
             analysis.notes.append(f"{link(approval.post, 'approval')} {reason}")
-        for index, verdict in enumerate(current_verdicts):
-            if verdict.decision == "REQUEST_CHANGES":
-                if not _request_cleared(pr, verdict, current_verdicts[index + 1:]):
-                    if verdict.reviewer:
-                        analysis.notes.append(
-                            f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
-                            f"this head has no later approval from `{verdict.reviewer}` or "
-                            "`Supersedes:`")
-                    else:
-                        analysis.notes.append(
-                            f"{link(verdict.post, 'REQUEST_CHANGES')} at this head has no later "
-                            "approval with `Supersedes:`")
+        for verdict in open_requests(analysis):
+            if verdict.reviewer:
+                analysis.notes.append(
+                    f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
+                    f"this head has no later approval from `{verdict.reviewer}` or "
+                    "`Supersedes:`")
+            else:
+                analysis.notes.append(
+                    f"{link(verdict.post, 'REQUEST_CHANGES')} at this head has no later "
+                    "approval with `Supersedes:`")
     return analysis
 
 
@@ -443,14 +443,9 @@ def stack_root(pr: dict, open_pulls: dict[int, dict], open_heads: dict[str, int]
 
 def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -> bool:
     """Whether this stack root has an uncleared request unanswered for 48 hours."""
-    verdicts = a.current_verdicts
-    for i, request in enumerate(verdicts):
-        if request.decision != "REQUEST_CHANGES" or now - request.post.when < timedelta(hours=48):
-            continue
-        if (not _request_cleared(a.pr, request, verdicts[i + 1:])
-                and request_unanswered(a.pr, events, a.posts, request)):
-            return True
-    return False
+    return any(now - request.post.when >= timedelta(hours=48)
+               and request_unanswered(a.pr, events, a.posts, request)
+               for request in open_requests(a))
 
 
 def dependency_states(gh: gr.GitHub, declared: dict[int, queue_depends.Declared],
@@ -630,7 +625,7 @@ def bump_next_health(gh: gr.GitHub, now: datetime, *, fetch_log=None) -> dict:
 
 def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None, jobs: int = 4,
                  maintainer: str = gr.MAINTAINER, sleep=time.sleep, *,
-                 source_checks_only: bool = False) -> dict:
+                 source_checks_only: bool = False, actions: bool = False) -> dict:
     pulls = gh.open_pulls()
     same_repo = [p for p in pulls
                  if (((p.get("head") or {}).get("repo") or {}).get("full_name") or "").lower()
@@ -776,7 +771,7 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
         active_holds = [f"HOLD by `{h.owner}` until {gr.fmt_time(h.expires)}: {h.reason}"
                         for h in active_hold_objs]
         source_holds = [h for h in active_hold_objs if is_primary_source_hold(h)]
-        if source_holds and not a.pr.get("draft") and not _has_uncleared_request_changes(a):
+        if source_holds and not a.pr.get("draft") and not open_requests(a):
             latest_hold = source_holds[-1]
             source_hold_ids = {id(h) for h in source_holds}
             other_blockers = [
@@ -901,7 +896,155 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                        not e["approved_at_head"],
                        e["number"])
     )
+    if actions:
+        report["actions"] = next_actions(gh, report, [a for a in analyses if not a.pr.get("draft")],
+                                         scan_events, now)
     return report
+
+
+def action_status(gh: gr.GitHub, analyses: list[Analysis]) -> dict[int, dict]:
+    """Advisory snapshot. A missing, moved or incomplete result never certifies a head."""
+    result = {}
+    for start in range(0, len(analyses), 40):
+        batch = analyses[start:start + 40]
+        ids = [a.pr["node_id"] for a in batch]
+        try:
+            data = gh.graphql("""
+              query { nodes(ids: %s) { ... on PullRequest {
+                id state isDraft headRefOid baseRefName mergeable mergeQueueEntry { position }
+                commits(last: 1) { nodes { commit { oid committedDate
+                  statusCheckRollup { contexts(first: 50) {
+                    pageInfo { hasNextPage }
+                    nodes { ... on CheckRun {
+                      name status conclusion startedAt checkSuite { app { databaseId } }
+                    } }
+                  } }
+                } } }
+              } } }""" % json.dumps(ids))
+        except (gr.GitHubError, subprocess.TimeoutExpired) as error:
+            print(f"tender_report: action status unavailable: {error}", file=sys.stderr)
+            continue
+        for a, node in zip(batch, (data.get("data") or {}).get("nodes") or []):
+            if not node or node["id"] != a.pr["node_id"]:
+                continue
+            if (node["state"] != "OPEN" or node["isDraft"] != bool(a.pr.get("draft"))
+                    or node["headRefOid"] != a.head or node["baseRefName"] != a.pr["base"]["ref"]):
+                result[a.number] = {"changed": True}
+                continue
+            commits = node["commits"]["nodes"]
+            if not commits or commits[0]["commit"]["oid"] != a.head:
+                continue
+            commit = commits[0]["commit"]
+            contexts = (commit.get("statusCheckRollup") or {}).get("contexts")
+            status = {"mergeable": node["mergeable"], "committed": commit["committedDate"],
+                      "queued": node["mergeQueueEntry"] is not None}
+            if contexts and not contexts["pageInfo"]["hasNextPage"]:
+                status["ci"] = check_state(node)[0]
+                status["failed_other"] = failed_other_checks(node)
+            result[a.number] = status
+    return result
+
+
+def next_actions(gh: gr.GitHub, report: dict, analyses: list[Analysis],
+                 events: dict[int, list[dict]], now: datetime) -> list[dict]:
+    """Choose one assignment per head. Preserve the full report as evidence, never enqueue."""
+    statuses = action_status(gh, analyses)
+    groups = {key: {e["number"]: e for e in report[key]} for key in (
+        "released", "restack", "source_check_needed", "review_deferred", "needs_review",
+        "depends", "needs_check", "blocked", "ready")}
+    rows = []
+    for a in analyses:
+        n = a.number
+        status = statuses.get(n, {})
+        ci = status.get("ci", "unknown")
+        mergeable = status.get("mergeable", "UNKNOWN")
+        claims = a.active_claims(now)
+        holds = [h for h in a.holds if h.state(now) == "active"]
+        waiting = groups["depends"].get(n, {}).get("waiting", [])
+        requests = open_requests(a)
+        unanswered = next((v for v in requests
+                           if request_unanswered(a.pr, events[n], a.posts, v)), None)
+        request = unanswered or (requests[-1] if requests else None)
+        removed = a.at_head and any(
+            event.get("event") == "removed_from_merge_queue" and event.get("created_at")
+            and gr.parse_time(event["created_at"]) >= a.approval.post.when
+            for event in events[n])
+        flags = [*waiting, *status.get("failed_other", []), *a.notes]
+        flags.extend(link(v.post, "Open request") for v in requests if v is not request)
+        flags.extend(f"{h.owner} until {gr.fmt_time(h.expires)}" for h in holds)
+        flags.extend(f"{c.by} until {gr.fmt_time(c.expires)}" for c in claims)
+        for key in ("blocked", "review_deferred", "needs_check"):
+            flags.extend(reason for reason in groups[key].get(n, {}).get("reasons", [])
+                         if not reason.startswith("[expired HOLD]"))
+        expired = {(h.owner, h.reason) for h in a.holds if h.state(now) == "expired"}
+        flags.extend(f"Expired hold by {owner}: {reason}" for owner, reason in sorted(expired))
+        author = next(post for post in a.posts if post.kind == "body")
+        owner, url = author.author, a.pr["html_url"]
+        if status.get("changed"):
+            action, owner = "Refresh PR", "coordinator"
+        elif a.queued or status.get("queued"):
+            action, owner = "Monitor queue", "coordinator"
+        elif claims:
+            action, owner = "Await verdict", claims[0].by
+        elif n in groups["released"]:
+            action, owner = "Arrange takeover", "coordinator"
+        elif request:
+            url = request.post.url
+            if unanswered:
+                action = "Answer review"
+            else:
+                action, owner = "Check response", request.reviewer or request.post.author
+        elif removed:
+            action, owner = "Investigate queue removal", "coordinator"
+        elif n in groups["source_check_needed"]:
+            source = groups["source_check_needed"][n]
+            action, owner, url = "Verify source", source["hold_owner"], source["hold_url"]
+        elif holds or n in groups["review_deferred"]:
+            action, owner = "Check hold or stack", holds[0].owner if holds else "coordinator"
+        elif mergeable == "CONFLICTING":
+            action = "Resolve conflict"
+        elif ci == "failure" or status.get("failed_other"):
+            action = "Inspect failed checks"
+        elif n in groups["restack"]:
+            action, owner = "Check replay", "coordinator"
+        elif waiting or a.pr["base"]["ref"] != "main":
+            action, owner = "Check dependency", "coordinator"
+        elif a.other_approval and not a.at_head:
+            action, owner = "Check review evidence", "coordinator"
+        elif n in groups["needs_check"] or n in groups["blocked"]:
+            action, owner = "Inspect discussion", "coordinator"
+        elif ci != "success" or mergeable != "MERGEABLE":
+            action, owner = "Recheck CI and base", "coordinator"
+        elif n in groups["ready"]:
+            action, owner = "Verify before queue", "non-author"
+        elif expired:
+            action, owner = "Sweep expired holds", "coordinator"
+        elif n in groups["needs_review"]:
+            action, owner = "Review", "non-author"
+        else:
+            action, owner = "Inspect discussion", "coordinator"
+        since = (request.post.when if request else gr.parse_time(status["committed"])
+                 if status.get("committed") else None)
+        rows.append({"number": n, "head": a.head, "title": a.pr["title"], "url": url,
+                     "action": action, "owner": owner, "author": author.author,
+                     "author_can_write": author.writer, "ci": ci, "mergeable": mergeable,
+                     "since": gr.fmt_time(since) if since else "",
+                     "age": gr.fmt_age(now, since) if since else "?",
+                     "flags": list(dict.fromkeys(flags))})
+    return sorted(rows, key=lambda e: (e["action"], e["author_can_write"], e["since"], e["number"]))
+
+
+def render_actions(report: dict) -> str:
+    out = ["# Next actions at " + report["generated_at"], "",
+           "Advisory only. Recheck the live head, claims, holds and notices before acting. "
+           "Age is since the outstanding request or otherwise the head commit.", "",
+           "| PR | Head | Next action | Owner | Author | Age | CI | Mergeability | Flags |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    for e in report["actions"]:
+        fields = [gr.short(e["head"]), e["action"], e["owner"], e["author"], e["age"],
+                  e["ci"], e["mergeable"], gr.excerpt(" / ".join(e["flags"]), 160)]
+        out.append(f"| {pr_cell(e)} | " + " | ".join(map(gr.markdown_cell, fields)) + " |")
+    return "\n".join(out)
 
 
 def pr_cell(entry: dict) -> str:
@@ -1104,6 +1247,8 @@ def _validate_git_ref(ref: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pr", type=int, action="append", help="only these PRs (repeatable)")
+    parser.add_argument("--actions", action="store_true",
+                        help="show one advisory next action per non-draft head")
     parser.add_argument("--source-checks", action="store_true",
                         help="show only PRs waiting on active primary-source check HOLDs")
     parser.add_argument("--json", action="store_true", help="print JSON instead of Markdown")
@@ -1121,6 +1266,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.days < 0:
         parser.error("--days must be non-negative")
+    if args.actions and (args.source_checks or args.share):
+        parser.error("--actions cannot be combined with --source-checks or --share")
     if args.source_checks and args.share:
         parser.error("--source-checks cannot be combined with --share")
     if args.share:
@@ -1153,7 +1300,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         gh.require_budget(args.min_remaining)
         report = build_report(gh, gr.utcnow(), args.pr, max(1, args.jobs),
-                              args.maintainer, source_checks_only=args.source_checks)
+                              args.maintainer, source_checks_only=args.source_checks,
+                              actions=args.actions)
     except gr.GitHubError as error:
         print(f"tender_report: {error}", file=sys.stderr)
         return 2
@@ -1170,6 +1318,9 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(payload, indent=2))
         else:
             print(render_source_checks(report) + f"\n_{gh.calls} REST calls._")
+        return 0
+    if args.actions and not args.json:
+        print(render_actions(report) + f"\n\n_{gh.calls} API calls._")
         return 0
     print(json.dumps(report, indent=2) if args.json else render(report)
           + f"\n_{gh.calls} REST calls._")

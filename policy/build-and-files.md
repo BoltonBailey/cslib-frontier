@@ -14,7 +14,7 @@ and opt-out for warm local builds are documented in [the cache guide](../scripts
 
 Use MCP goal inspection, diagnostics and theorem search while iterating. When a build is needed,
 use `scripts/build.sh <affected modules and representative clients> --wfail --iofail`;
-reserve `scripts/check.sh --quick --no-full-fallback` for local validation checkpoints.
+use `scripts/check.sh --focused` at ordinary local checkpoints.
 `scripts/build.sh [Lake build arguments]`, `scripts/check.sh` and `scripts/worktree.sh create`
 run the same bootstrap automatically. Bare `lake` and MCP commands do
 not invoke it. If MCP tools are unavailable, say so and use the smallest shell check.

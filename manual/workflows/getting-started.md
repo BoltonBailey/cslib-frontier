@@ -37,7 +37,8 @@ run the helper before using MCP in a cold checkout.
 
 For ordinary edits, use editor/MCP diagnostics or build the affected modules and a representative
 client with `scripts/build.sh <targets> --wfail --iofail`. At a local checkpoint, use
-`scripts/check.sh --quick --no-full-fallback`. If it exits with status 3, quick mode cannot plan
+`scripts/check.sh --focused` to defer the unedited global axiom leaf to CI.
+If it exits with status 3, quick mode cannot plan
 the change; run focused checks for the changed files and let hosted CI supply full validation.
 This avoids an automatic full local check. The default `scripts/check.sh` still runs the full
 suite: use it only when explicitly requested or hosted coverage is unavailable. Successful CI

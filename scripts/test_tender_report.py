@@ -359,6 +359,74 @@ class TenderReportTests(unittest.TestCase):
             tr.build_report(fake_github(self.run_routes), NOW, [1, 99])
 
 
+class ActionTests(unittest.TestCase):
+    def test_one_assignment_per_head(self):
+        pulls = [pr(n) for n in range(1, 15)]
+        pulls[6]["body"] = "Depends-on: #1"
+        events = {n: [] for n in range(1, 15)}
+        events.update({
+            1: [comment(f"**REQUEST_CHANGES** at {sha(1)} by rev", 22)],
+            2: [comment(f"**REQUEST_CHANGES** at {sha(2)} by rev", -30),
+                comment("Tested the change", 10, login="author")],
+            3: [approve(3, head=OLD)],
+            4: [comment(f"CLAIM review head={sha(4)} by=r until=2026-11-21T12:20Z", 23.75)],
+            5: [comment(f"**REQUEST_CHANGES** at {sha(5)} by rev-5", 0), approve(5)],
+            6: [comment("HOLD owner=r until=2026-11-21T13:00Z reason=check source", 23)],
+            8: [comment(f"Scope APPROVED at {sha(8)}", 10)],
+            14: [approve(14), {"event": "removed_from_merge_queue", "created_at": stamp(4)}],
+        })
+        gh = fake_github(routes(pulls, events, checks={5: runs(), 8: runs(), 14: runs()},
+                                mergeable={n: {"mergeable": True} for n in (5, 8, 14)}))
+        with mock.patch.object(tr, "action_status", return_value={
+                n: {"ci": "failure" if n == 9 else "success",
+                    "mergeable": "CONFLICTING" if n == 10 else "MERGEABLE",
+                    "changed": n == 11} for n in range(1, 13)}):
+            report = tr.build_report(gh, NOW, actions=True)
+        self.assertEqual(len(report["actions"]), len(pulls))
+        rows = {r["number"]: r for r in report["actions"]}
+        self.assertEqual([rows[n]["action"] for n in range(1, 15)], [
+            "Answer review", "Check response", "Check replay", "Await verdict",
+            "Verify before queue", "Check hold or stack", "Check dependency",
+            "Check review evidence", "Inspect failed checks", "Resolve conflict",
+            "Refresh PR", "Review", "Recheck CI and base", "Investigate queue removal"])
+        self.assertEqual(rows[1]["age"], "2h")
+        self.assertEqual(rows[2]["owner"], "rev")
+        self.assertIn("Check replay", tr.render_actions(report))
+
+    def test_new_request_after_author_response(self):
+        request = f"**REQUEST_CHANGES** at {sha(1)} by rev"
+        events = [comment(request, 5), comment("Updated", 10, login="author"), comment(request, 17)]
+        gh = fake_github(routes([pr(1)], {1: events}))
+        with mock.patch.object(tr, "action_status", return_value={}):
+            row, = tr.build_report(gh, NOW, actions=True)["actions"]
+        self.assertEqual((row["action"], row["owner"]), ("Answer review", "author"))
+        self.assertEqual((row["url"], row["age"]), ("https://x/c/17", "7h"))
+        self.assertIn("https://x/c/5", str(row["flags"]))
+
+    def test_batch_rejects_moved_incomplete_and_unavailable_heads(self):
+        analyses = [tr.analyze(pr(n), [], lambda _: True) for n in range(1, 42)]
+        check = {"name": "ci-checks", "status": "COMPLETED", "conclusion": "SUCCESS",
+                 "checkSuite": {"app": {"databaseId": 15368}}}
+        nodes = []
+        for n in range(1, 41):
+            contexts = {"pageInfo": {"hasNextPage": n == 3}, "nodes": [check]}
+            commit = {"oid": sha(n), "committedDate": stamp(1),
+                      "statusCheckRollup": {"contexts": contexts}}
+            nodes.append({"id": f"N{n}", "state": "OPEN", "isDraft": False,
+                          "baseRefName": "main", "headRefOid": OLD if n == 2 else sha(n),
+                          "mergeable": "MERGEABLE", "mergeQueueEntry": None,
+                          "commits": {"nodes": [{"commit": commit}]}})
+        gh = mock.Mock()
+        gh.graphql.side_effect = [{"data": {"nodes": nodes}}, gr.GitHubError("unavailable")]
+        with contextlib.redirect_stderr(io.StringIO()):
+            status = tr.action_status(gh, analyses)
+        self.assertEqual(gh.graphql.call_count, 2)
+        self.assertEqual(status[1]["ci"], "success")
+        self.assertTrue(status[2]["changed"])
+        self.assertNotIn("ci", status[3])
+        self.assertNotIn(41, status)
+
+
 class ReviewIntakeTests(unittest.TestCase):
     def test_exact_heads_and_expired_claims(self):
         live = "2026-11-21T12:30Z"
