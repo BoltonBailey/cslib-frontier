@@ -55,8 +55,9 @@ averaging step.
 
 ## Main results
 
-* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`: a reduction makes at most as many queries
-  as the multi-key adversary.
+* `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction`,
+  `Cslib.Crypto.PRF.isQueryBounded_multiKeyReduction_of_channel`: a reduction makes at most as many
+  queries as the adversary (and in fact at most as many as the adversary makes to channel `j`).
 * `Cslib.Crypto.PRF.interpret_multiKeyReduction_eq_bind`: against a fixed function, a reduction
   runs the adversary with eager uniform tables in place of its lazily sampled channels.
 * `Cslib.Crypto.PRF.multiKeyAdvantage_le_sum`: the multi-key advantage is at most the sum of the
@@ -120,6 +121,27 @@ noncomputable def multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D]
   Prod.fst <$> (OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (multiKeyHandler F j keys)) A).run []
+
+/-- A hybrid reduction forwards only channel `j` to the external PRF oracle: if `A` makes at most
+`Q` queries to channel `j` (with arbitrary queries to other channels), then
+`multiKeyReduction F j A` makes at most `Q` external PRF queries. -/
+theorem isQueryBounded_multiKeyReduction_of_channel [Fintype Key] [Nonempty Key] [DecidableEq D]
+    [Fintype R] [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
+    (hQ : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun q : Fin t × D => if q.1.val = j then 1 else 0) A Q) :
+    (multiKeyReduction F j A).IsQueryBounded Q := by
+  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
+    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
+  simp only [StateT.run, multiKeyHandler]
+  by_cases hlt : i.val < j
+  · simp only [hlt, ↓reduceIte, Nat.ne_of_lt hlt]
+    exact ProbOracleComp.IsQueryBounded.sample _
+  · by_cases heq : i.val = j
+    · simp only [heq, Nat.lt_irrefl, ↓reduceIte]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
+    · simp only [hlt, heq, ↓reduceIte]
+      exact OracleComp.IsCostBounded.pure _ 0
 
 /-- A hybrid reduction makes at most as many queries as the multi-key adversary: each request
 makes at most one query, and private samples make none. -/

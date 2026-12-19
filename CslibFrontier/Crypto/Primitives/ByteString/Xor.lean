@@ -21,6 +21,7 @@ protocols.
 * `Cslib.Crypto.xorByte`: bitwise XOR of two `Cslib.Crypto.Byte` values.
 * `Cslib.Crypto.xorBytes`: element-wise XOR of two byte lists, truncating unequal-length inputs to
   `min a.length b.length`.
+* `Cslib.Crypto.xorFixedBytes`: byte-wise XOR of two fixed-length `FixedBytes k` values.
 
 ## Main results
 
@@ -32,6 +33,10 @@ protocols.
   `Cslib.Crypto.xorBytes_self`, `Cslib.Crypto.xorBytes_cancel_right`,
   `Cslib.Crypto.xorBytes_cancel_left`, `Cslib.Crypto.xorBytes_append`: length, algebraic,
   cancellation, and concatenation laws for `xorBytes`.
+* `Cslib.Crypto.xorFixedBytes_self`, `Cslib.Crypto.xorFixedBytes_zero_left`,
+  `Cslib.Crypto.xorFixedBytes_zero_right`, `Cslib.Crypto.xorFixedBytes_comm`,
+  `Cslib.Crypto.xorFixedBytes_assoc`, `Cslib.Crypto.xorFixedBytes_cancel_right`,
+  `Cslib.Crypto.xorFixedBytes_cancel_left`: algebraic and cancellation laws for `xorFixedBytes`.
 -/
 
 public section
@@ -162,5 +167,44 @@ left recovers `b` exactly. -/
 
 private example : xorBytes [0x12, 0x34] [0xff, 0x0f] = [0xed, 0x3b] := rfl
 private example : xorBytes (xorBytes [0x12, 0x34] [0xff, 0x0f]) [0xff, 0x0f] = [0x12, 0x34] := rfl
+
+/-- Byte-wise XOR of two fixed-length byte strings `FixedBytes k`. -/
+@[expose] def xorFixedBytes {k : ℕ} (a b : FixedBytes k) : FixedBytes k :=
+  fun i => xorByte (a i) (b i)
+
+/-- XORing a fixed-length byte string with itself yields the all-zero `FixedBytes k`. -/
+@[simp, scoped grind =] theorem xorFixedBytes_self {k : ℕ} (a : FixedBytes k) :
+    xorFixedBytes a a = fun _ => 0 :=
+  funext fun i => xorByte_self (a i)
+
+/-- XORing a fixed-length byte string with all-zero bytes on the left leaves it unchanged. -/
+@[simp, scoped grind =] theorem xorFixedBytes_zero_left {k : ℕ} (a : FixedBytes k) :
+    xorFixedBytes (fun _ => 0) a = a :=
+  funext fun i => xorByte_zero_left (a i)
+
+/-- XORing a fixed-length byte string with all-zero bytes on the right leaves it unchanged. -/
+@[simp, scoped grind =] theorem xorFixedBytes_zero_right {k : ℕ} (a : FixedBytes k) :
+    xorFixedBytes a (fun _ => 0) = a :=
+  funext fun i => xorByte_zero_right (a i)
+
+/-- `xorFixedBytes` is commutative. -/
+theorem xorFixedBytes_comm {k : ℕ} (a b : FixedBytes k) :
+    xorFixedBytes a b = xorFixedBytes b a :=
+  funext fun i => xorByte_comm (a i) (b i)
+
+/-- `xorFixedBytes` is associative. -/
+theorem xorFixedBytes_assoc {k : ℕ} (a b c : FixedBytes k) :
+    xorFixedBytes (xorFixedBytes a b) c = xorFixedBytes a (xorFixedBytes b c) :=
+  funext fun i => xorByte_assoc (a i) (b i) (c i)
+
+/-- Right cancellation for `xorFixedBytes`. -/
+@[simp, scoped grind =] theorem xorFixedBytes_cancel_right {k : ℕ} (a b : FixedBytes k) :
+    xorFixedBytes (xorFixedBytes a b) b = a :=
+  funext fun i => xorByte_cancel_right (a i) (b i)
+
+/-- Left cancellation for `xorFixedBytes`. -/
+@[simp, scoped grind =] theorem xorFixedBytes_cancel_left {k : ℕ} (a b : FixedBytes k) :
+    xorFixedBytes a (xorFixedBytes a b) = b :=
+  funext fun i => xorByte_cancel_left (a i) (b i)
 
 end Cslib.Crypto
