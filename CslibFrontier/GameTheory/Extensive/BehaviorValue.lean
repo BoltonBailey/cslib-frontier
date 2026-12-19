@@ -34,6 +34,8 @@ leaf reached with positive probability attains it (`payoff_eq_of_le_evalBehavior
 * `Cslib.GameTheory.Extensive.payoff_eq_of_le_evalBehavior`,
   `Cslib.GameTheory.Extensive.payoff_eq_of_evalBehavior_le`: a value equal to a bound on the leaves
   reached with positive probability forces every such leaf to that bound.
+* `Cslib.GameTheory.Extensive.terminalProbBehavior_congr_occursInfoSet`: the probability of a
+  terminal path depends only on the strategies at the information sets occurring in the tree.
 * `Cslib.GameTheory.Extensive.isBehaviorStrategy_update`: a unilateral deviation to a behavior
   strategy keeps a profile of behavior strategies, as every lemma here assumes.
 -/
@@ -66,6 +68,21 @@ theorem sum_terminalProbBehavior (hβ : ∀ i, IsBehaviorStrategy (β i)) :
   | .decision i h next => by
     rw [sum_terminal_decision]
     simp [← mul_sum, sum_terminalProbBehavior hβ, (hβ i h).sum_eq_one]
+
+omit [∀ i h, Fintype (Act i h)] in
+/-- The probability of a terminal path depends only on the strategies at the information sets
+occurring in the tree. -/
+theorem terminalProbBehavior_congr_occursInfoSet {β₁ β₂ : ∀ i, ∀ h : H i, Act i h → ℝ} :
+    ∀ {T : ExtensiveTree ι H Act} (z : Terminal T),
+      (∀ i h, T.OccursInfoSet i h → β₁ i h = β₂ i h) →
+      terminalProbBehavior β₁ z = terminalProbBehavior β₂ z
+  | _, .leaf, _ => by simp
+  | _, .chance c sub, hβ => by
+    rw [terminalProbBehavior_chance, terminalProbBehavior_chance,
+      terminalProbBehavior_congr_occursInfoSet sub fun i h ⟨v, hv⟩ => hβ i h ⟨.chance c v, hv⟩]
+  | _, .decision a sub, hβ => by
+    rw [terminalProbBehavior_decision, terminalProbBehavior_decision, hβ _ _ ⟨.here, rfl⟩,
+      terminalProbBehavior_congr_occursInfoSet sub fun i h ⟨v, hv⟩ => hβ i h ⟨.decision a v, hv⟩]
 
 /-- Replacing one player's strategy in a profile of behavior strategies by a behavior strategy
 gives a profile of behavior strategies. -/

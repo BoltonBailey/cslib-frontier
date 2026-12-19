@@ -332,14 +332,6 @@ private def terminalLeafEquiv {L : ℕ} (w : Bool → ℝ) :
   left_inv := fun z => by cases z; rfl
   right_inv := fun _ => funext fun k => Fin.elim0 k
 
-private def terminalDecisionEquiv {L : ℕ} (i : Bool) (h : DelayedInfoSet L i)
-    (next : DelayedAct L i h → ExtensiveTree Bool (DelayedInfoSet L) (DelayedAct L)) :
-    Terminal (.decision i h next) ≃ Σ a : Bool, Terminal (next a) where
-  toFun := fun | .decision a sub => ⟨a, sub⟩
-  invFun := fun p => .decision p.1 p.2
-  left_inv := fun | .decision _ _ => rfl
-  right_inv := fun ⟨_, _⟩ => rfl
-
 private theorem delayedInfoSubtree_of_add_zero (L : ℕ)
     (payoff : (Fin L → Bool) → Bool → ℝ) {d : ℕ} (hdr : d + 0 = L)
     (hist : Fin d → Bool) :
@@ -357,7 +349,7 @@ private def delayedInfoSubtreeTerminalEquiv (L : ℕ) (payoff : (Fin L → Bool)
   | r + 1, d, hdr, hist =>
       (Equiv.cast
           (congrArg Terminal (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist))).trans
-        ((terminalDecisionEquiv _ _ _).trans
+        (ExtensiveTree.decisionTerminalEquiv.symm.trans
           ((Equiv.sigmaEquivProdOfEquiv fun a =>
             delayedInfoSubtreeTerminalEquiv L payoff r (d + 1) (by omega)
               (Fin.snoc hist a)).trans
@@ -381,8 +373,9 @@ private theorem delayedInfoSubtreeTerminalEquiv_symm_payoff (L : ℕ)
       dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.sigmaEquivProdOfEquiv]
       simp only [Equiv.symm_trans_apply]
       rw [cast_terminal_payoff (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)]
-      dsimp only [terminalDecisionEquiv, Equiv.sigmaEquivProd, Equiv.sigmaCongrRight,
-        Fin.consEquiv, Equiv.coe_fn_symm_mk]
+      dsimp only [ExtensiveTree.decisionTerminalEquiv, Equiv.sigmaEquivProd,
+        Equiv.sigmaCongrRight, Fin.consEquiv, Equiv.symm_symm, Equiv.coe_fn_mk,
+        Equiv.coe_fn_symm_mk]
       rw [Terminal.payoff_decision,
         delayedInfoSubtreeTerminalEquiv_symm_payoff L payoff r (d + 1) (by omega)
           (Fin.snoc hist (rem 0)) (Fin.tail rem),
@@ -417,8 +410,9 @@ private theorem mem_delayedInfoSubtreeTerminalEquiv_symm_seq_iff (L : ℕ)
       dsimp only [delayedInfoSubtreeTerminalEquiv, Equiv.sigmaEquivProdOfEquiv]
       simp only [Equiv.symm_trans_apply]
       rw [cast_terminal_seq (delayedInfoSubtree_of_lt L payoff (by omega : d < L) hist)]
-      dsimp only [terminalDecisionEquiv, Equiv.sigmaEquivProd, Equiv.sigmaCongrRight,
-        Fin.consEquiv, Equiv.coe_fn_symm_mk]
+      dsimp only [ExtensiveTree.decisionTerminalEquiv, Equiv.sigmaEquivProd,
+        Equiv.sigmaCongrRight, Fin.consEquiv, Equiv.symm_symm, Equiv.coe_fn_mk,
+        Equiv.coe_fn_symm_mk]
       have hlt : d < L := by omega
       let h_cur : DelayedInfoSet L (decide (d % 2 = 1)) :=
         ⟨d, hlt, rfl, fun k => hist ⟨k.val, by have := k.isLt; omega⟩⟩

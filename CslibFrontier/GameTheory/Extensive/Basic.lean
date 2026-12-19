@@ -355,6 +355,26 @@ inductive Terminal : ExtensiveTree ι H Act → Type (max u v 1)
   | decision {i : ι} {h : H i} {next : Act i h → ExtensiveTree ι H Act}
       (a : Act i h) (sub : Terminal (next a)) : Terminal (.decision i h next)
 
+/-- The terminal paths through a chance node: an outcome and a terminal path through its
+child. -/
+@[expose] def ExtensiveTree.chanceTerminalEquiv {C : Type} {instF : Fintype C} {prob : C → ℝ}
+    {hprob : IsMixedStrategy prob} {next : C → ExtensiveTree ι H Act} :
+    (Σ c, Terminal (next c)) ≃
+      Terminal (@ExtensiveTree.chance ι H Act C instF prob hprob next) where
+  toFun p := .chance p.1 p.2
+  invFun := fun | .chance c sub => ⟨c, sub⟩
+  left_inv := fun ⟨_, _⟩ => rfl
+  right_inv := fun | .chance _ _ => rfl
+
+/-- The terminal paths through a decision node: a choice and a terminal path through its child. -/
+@[expose] def ExtensiveTree.decisionTerminalEquiv {i : ι} {h : H i}
+    {next : Act i h → ExtensiveTree ι H Act} :
+    (Σ a, Terminal (next a)) ≃ Terminal (.decision i h next) where
+  toFun p := .decision p.1 p.2
+  invFun := fun | .decision a sub => ⟨a, sub⟩
+  left_inv := fun ⟨_, _⟩ => rfl
+  right_inv := fun | .decision _ _ => rfl
+
 namespace Terminal
 
 instance instNonempty [∀ i h, Nonempty (Act i h)] :
@@ -381,22 +401,11 @@ noncomputable instance instFintype [∀ i h, Fintype (Act i h)] :
       letI := instF
       letI := Classical.decEq C
       letI := fun c => instFintype (next c)
-      let e : (Σ c : C, Terminal (next c)) ≃
-          Terminal (@ExtensiveTree.chance ι H Act C instF prob hprob next) :=
-        { toFun := fun p => .chance p.1 p.2
-          invFun := fun z => match z with | .chance c sub => ⟨c, sub⟩
-          left_inv := fun ⟨_, _⟩ => rfl
-          right_inv := fun z => by cases z; rfl }
-      Fintype.ofEquiv _ e
+      Fintype.ofEquiv _ ExtensiveTree.chanceTerminalEquiv
   | .decision i h next =>
       letI := Classical.decEq (Act i h)
       letI := fun a => instFintype (next a)
-      let e : (Σ a : Act i h, Terminal (next a)) ≃ Terminal (.decision i h next) :=
-        { toFun := fun p => .decision p.1 p.2
-          invFun := fun z => match z with | .decision a sub => ⟨a, sub⟩
-          left_inv := fun ⟨_, _⟩ => rfl
-          right_inv := fun z => by cases z; rfl }
-      Fintype.ofEquiv _ e
+      Fintype.ofEquiv _ ExtensiveTree.decisionTerminalEquiv
 
 /-- Payoff vector at terminal node `z`. -/
 def payoff : {T : ExtensiveTree ι H Act} → Terminal T → ι → ℝ
@@ -716,29 +725,16 @@ terminal paths of each subtree. -/
 theorem sum_terminal_chance [∀ i h, Fintype (Act i h)] {C : Type} [Fintype C]
     {prob : C → ℝ} {hprob : IsMixedStrategy prob} {next : C → ExtensiveTree ι H Act}
     (f : Terminal (ExtensiveTree.chance prob hprob next) → ℝ) :
-    (∑ z, f z) = ∑ c : C, ∑ sub : Terminal (next c), f (.chance c sub) := by
-  let _ := Classical.decEq C
-  let e : (Σ c : C, Terminal (next c)) ≃
-      Terminal (ExtensiveTree.chance prob hprob next) :=
-    { toFun := fun p => .chance p.1 p.2
-      invFun := fun | .chance c sub => ⟨c, sub⟩
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun | .chance _ _ => rfl }
-  exact (e.sum_comp f).symm.trans (Fintype.sum_sigma _)
+    (∑ z, f z) = ∑ c : C, ∑ sub : Terminal (next c), f (.chance c sub) :=
+  (ExtensiveTree.chanceTerminalEquiv.sum_comp f).symm.trans (Fintype.sum_sigma _)
 
 /-- A sum over the terminal paths of a decision node is a double sum over its actions and the
 terminal paths of each subtree. -/
 theorem sum_terminal_decision [∀ i h, Fintype (Act i h)] (i : ι) (h : H i)
     (next : Act i h → ExtensiveTree ι H Act)
     (f : Terminal (.decision i h next) → ℝ) :
-    (∑ z, f z) = ∑ a : Act i h, ∑ sub : Terminal (next a), f (.decision a sub) := by
-  let _ := Classical.decEq (Act i h)
-  let e : (Σ a : Act i h, Terminal (next a)) ≃ Terminal (.decision i h next) :=
-    { toFun := fun p => .decision p.1 p.2
-      invFun := fun | .decision a sub => ⟨a, sub⟩
-      left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun | .decision _ _ => rfl }
-  exact (e.sum_comp f).symm.trans (Fintype.sum_sigma _)
+    (∑ z, f z) = ∑ a : Act i h, ∑ sub : Terminal (next a), f (.decision a sub) :=
+  (ExtensiveTree.decisionTerminalEquiv.sum_comp f).symm.trans (Fintype.sum_sigma _)
 
 theorem ExtensiveTree.evalPure_eq_sum_terminal [∀ i h, Fintype (Act i h)]
     [∀ i h, DecidableEq (Act i h)] (s : ∀ i, PureStrategy H Act i) :
