@@ -3159,6 +3159,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Pass
 public import CslibFrontier.Computability.Streaming.AMS
 public import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Perceptron
 public import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo

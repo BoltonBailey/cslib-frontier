@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Deterministic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Nondeterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
@@ -161,14 +160,6 @@ theorem apply_tick {c : Cfg k Bool State input} (hc : c.state = none)
       config r c clock (pos + 1) := by
   tm_step [tick, config, hc]
 
-/-- The fixed-coin step of the source, in the notation of the coin replay. -/
-private theorem step_withCoin_of_state (M : MultiTapePTM k Bool State)
-    {c : Cfg k Bool State input} {state : State} (hc : c.state = some state) (bit : Bool) :
-    (M.withCoin bit).toTM.step c =
-      (coinAction M state c.inputSymbol c.workTapeSymbols bit).apply c := by
-  rw [MultiTapeTM.step_of_state hc, MultiTapeMachine.toTM, MultiTapeTM.tr_ofTr]
-  rfl
-
 /-- While the clock lasts, the occurrences are the two coins, each followed by the simulated
 configuration after the corresponding coin step. -/
 private theorem actions_config_of_clock (M : MultiTapePTM k Bool State)
@@ -188,7 +179,8 @@ private theorem actions_config_of_clock (M : MultiTapePTM k Bool State)
     refine ⟨fun bit => lift (coinAction M state c.inputSymbol c.workTapeSymbols bit), ?_,
       fun bit => ?_⟩
     · simp [choices, hpos]
-    · rw [apply_lift, step_withCoin_of_state M hc]
+    · rw [apply_lift, ← step_toTM (M.withCoin bit) ⟨c, Empty.elim⟩,
+        MultiTapePTM.step_withCoin_of_state M (c := ⟨c, Empty.elim⟩) hc bit, coinAction]
 
 /-- The padded count splits over the first coin. -/
 theorem acceptCount_stepCoins_succ (M : MultiTapePTM k Bool State) (c : Cfg k Bool State input)

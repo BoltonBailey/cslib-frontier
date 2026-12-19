@@ -114,12 +114,8 @@ theorem eval_runClosedConfigFrom_succ_of_step (N : MultiTapePTM k' Symbol S')
     (fuel : ℕ) :
     ProbComp.eval (N.runClosedConfigFrom (fuel + 1) c) =
       ProbComp.eval (N.runClosedConfigFrom fuel c') := by
-  rw [eval_runClosedConfigFrom_eq_map_coins, eval_runClosedConfigFrom_eq_map_coins,
-    BitString.uniformList_succ, PMF.map_bind]
-  have hcons (bit : Bool) (coins : List Bool) :
-      N.runClosedConfigFromCoins (bit :: coins) c = N.runClosedConfigFromCoins coins c' :=
-    congrArg (N.runClosedConfigFromCoins coins) (h bit)
-  simp only [PMF.map_comp, Function.comp_def, hcons, PMF.bind_const]
+  rw [eval_runClosedConfigFrom_succ]
+  simp only [h, PMF.bind_const]
 
 
 end Simulation

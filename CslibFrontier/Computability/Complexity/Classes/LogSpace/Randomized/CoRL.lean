@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Hoza
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
-public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.FlipVerdict
 
 /-!
 # Complementary and zero-error randomized logarithmic space (`coRL`, `ZPL`) and inclusion lattice
@@ -22,32 +22,18 @@ This module defines `Cslib.Complexity.coRL`, `Cslib.Complexity.ZPL`, and `Cslib.
 on top of the library's canonical fair-coin logspace model (`Turing.MultiTapePTM`,
 `Cslib.Complexity.RL`, `Cslib.Complexity.BPL`), and establishes the inclusion, complementation,
 amplification, and collapse lattice connecting `L`, `ZPL`, `RL`, `coRL`, `BPL`, `NL`, `coNL`,
-`UL`, `ModL`, `coRP`, and `ZPP`.
-
-## Machine-level acceptance negation (`Turing.MultiTapePTM.flipAccept`)
-
-Given a fair-coin machine `M : MultiTapePTM k Bool State`, `M.flipAccept` simulates `M` on the
-same `k` work tapes while tracking `Turing.OutputSummary` in the finite control state
-`State × Option Bool` and suppressing intermediate output. On the step where `M` halts,
-`M.flipAccept` emits `[true]` if and only if `M`'s accumulated output is not `[true]`. This
-preserves the exact work-tape head trajectories (hence the exact space bound `s`) and exact halting
-time `t`, while complementing the accepting coin strings:
-`M.flipAccept.acceptCoins input t + M.acceptCoins input t = 2 ^ t`.
+`UL`, `ModL`, `coRP`, and `ZPP`. Machine-level acceptance negation reuses
+`Turing.MultiTapePTM.flipVerdict` (`Probabilistic.FlipVerdict`), preserving exact work space and
+halting time while complementing accepting coin counts.
 
 ## Main definitions
 
-* `Turing.MultiTapePTM.flipAccept`: fair-coin machine complementing acceptance at identical space
-  and halting time.
 * `Cslib.Complexity.coRL`: complements of `RL` languages (`{A | Aᶜ ∈ RL enc}`).
 * `Cslib.Complexity.ZPL`: zero-error randomized logarithmic space (`RL enc ∩ coRL enc`).
 * `Cslib.Complexity.coBPL`: complements of `BPL` languages (`{A | Aᶜ ∈ BPL enc}`).
 
 ## Main results
 
-* `Turing.MultiTapePTM.runsInSpace_toNTM_flipAccept`,
-  `Turing.MultiTapePTM.runsInTime_toNTM_flipAccept_iff`,
-  `Turing.MultiTapePTM.acceptCoins_flipAccept_add`: exact space, halting-time, and acceptance-count
-  complementation of `flipAccept`.
 * `Cslib.Complexity.mem_coRL_iff_exists_ptm`, `Cslib.Complexity.exists_polyClock_of_mem_coRL`,
   `Cslib.Complexity.mem_coRL_iff_error_le`: direct `MultiTapePTM` characterization, derived
   polynomial clock, and one-sided error amplification (`1/2` to `2 ^ (-r)`) for `coRL`.
@@ -73,222 +59,39 @@ time `t`, while complementing the accepting coin strings:
 
 public section
 
-namespace Turing.MultiTapePTM
+namespace Cslib.Complexity
 
-open Cslib MultiTapeMachine
+open _root_.Turing
 
-variable {k : ℕ} {State : Type} {input : List Bool}
+variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
-/-! ### Output-class tracking and exact acceptance complementation -/
-
-/-- Transform an action of `machine` to suppress intermediate output, track `Turing.OutputSummary`
-in the control state as an `Option Bool`, and emit `[true]` upon halting if and only if the
-tracked output is not `[true]`. -/
-private def flipAction (o : Option Bool) (a : Turing.Action k Bool State) :
-    Turing.Action k Bool (State × Option Bool) where
-  inputTape := a.inputTape
-  workTapes := a.workTapes
-  output :=
-    if a.state.isNone = true ∧
-        (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption ≠ some true then
-      some true
-    else
-      none
-  state := a.state.map fun q =>
-    (q, (OutputSummary.ofList (o.toList ++ a.output.toList)).toOption)
-
-/-- **Exact acceptance negation for a fair-coin machine**: runs `machine` on the same `k` work
-tapes while summarizing its output in the finite control state, and outputs `[true]` on halting if
-and only if `machine` halts without outputting `[true]`. -/
-def flipAccept (machine : MultiTapePTM k Bool State) :
-    MultiTapePTM k Bool (State × Option Bool) where
-  initial := (machine.initial, none)
-  tr q symbol work answer bit :=
-    match machine.tr q.1 symbol work answer bit with
-    | .step a querySymbol move => .step (flipAction q.2 a) querySymbol move
-    | .query op _ => op.elim
-
-/-- Simulation invariant mapping a configuration of `machine` to the corresponding configuration of
-`machine.flipAccept`. -/
-private def flipEmbed (c : Cfg k Bool State input) :
-    Cfg k Bool (State × Option Bool) input where
-  state := c.state.map fun q => (q, (OutputSummary.ofList c.output).toOption)
-  inputPos := c.inputPos
-  workTapes := c.workTapes
-  workTapePos := c.workTapePos
-  output := if c.state.isNone = true ∧ c.output ≠ [true] then [true] else []
-
-private theorem flipEmbed_initCfg (machine : MultiTapePTM k Bool State) (input : List Bool) :
-    flipEmbed (machine.toNTM.initCfg input) = machine.flipAccept.toNTM.initCfg input := by
-  refine Cfg.ext ?_ rfl rfl rfl ?_
-  · rfl
-  · rfl
-
-private theorem apply_flipAction (c : Cfg k Bool State input) (hc : c.state.isSome = true)
-    (a : Turing.Action k Bool State) :
-    (flipAction (OutputSummary.ofList c.output).toOption a).apply (flipEmbed c) =
-      flipEmbed (a.apply c) := by
-  have hnone : c.state.isNone = false := by
-    simpa [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using hc
-  refine Cfg.ext ?_ rfl rfl rfl ?_
-  · simp only [flipAction, flipEmbed, Turing.Action.apply_state, Turing.Action.apply_output,
-      OutputSummary.ofList_toOption_append]
-  · simp only [flipAction, flipEmbed, Turing.Action.apply_output, Turing.Action.apply_state,
-      hnone, Bool.false_eq_true, false_and, ↓reduceIte, List.nil_append,
-      OutputSummary.ofList_toOption_append, ne_eq, OutputSummary.toOption_eq_some_true_iff,
-      OutputSummary.ofList_eq_accept_iff]
-    split_ifs <;> rfl
-
-/-- One coin step of `machine.flipAccept` commutes with `flipEmbed`. -/
-private theorem step_withCoin_flipAccept (machine : MultiTapePTM k Bool State) (bit : Bool)
-    (c : Cfg k Bool State input) :
-    (machine.flipAccept.withCoin bit).toTM.step (flipEmbed c) =
-      flipEmbed ((machine.withCoin bit).toTM.step c) := by
-  cases hs : c.state with
-  | none =>
-    have h1 : (flipEmbed c).Halted := by simp [Cfg.Halted, flipEmbed, hs]
-    have h2 : c.Halted := hs
-    rw [MultiTapeTM.step_of_halt h1, MultiTapeTM.step_of_halt h2]
-  | some q =>
-    have hstate : (flipEmbed c).state =
-        some (q, (OutputSummary.ofList c.output).toOption) := by
-      simp [flipEmbed, hs]
-    have hin : (flipEmbed c).inputSymbol = c.inputSymbol := rfl
-    have hwork : (flipEmbed c).workTapeSymbols = c.workTapeSymbols := rfl
-    rw [MultiTapeTM.step_of_state hstate, MultiTapeTM.step_of_state hs]
-    cases htr : machine.tr q c.inputSymbol c.workTapeSymbols Empty.elim bit with
-    | step a _ _ =>
-      have htr1 : (machine.withCoin bit).toTM.tr q c.inputSymbol c.workTapeSymbols = a := by
-        rw [← MultiTapeTM.tr_iff]
-        simp [MultiTapeMachine.toTM, MultiTapeTM.ofTr, withCoin, htr]
-      have htr2 :
-          (machine.flipAccept.withCoin bit).toTM.tr
-            (q, (OutputSummary.ofList c.output).toOption)
-            (flipEmbed c).inputSymbol (flipEmbed c).workTapeSymbols =
-          flipAction (OutputSummary.ofList c.output).toOption a := by
-        rw [← MultiTapeTM.tr_iff]
-        simp [MultiTapeMachine.toTM, MultiTapeTM.ofTr, withCoin, flipAccept, hin, hwork, htr]
-      rw [htr1, htr2]
-      exact apply_flipAction c (by simp [hs]) a
-    | query op _ => exact op.elim
-
-/-- Replaying any coin list on `machine.flipAccept` commutes with `flipEmbed`. -/
-private theorem stepCoins_flipAccept (machine : MultiTapePTM k Bool State) (coins : List Bool)
-    (c : Cfg k Bool State input) :
-    machine.flipAccept.stepCoins coins (flipEmbed c) = flipEmbed (machine.stepCoins coins c) := by
-  induction coins generalizing c with
-  | nil => rfl
-  | cons bit coins ih =>
-    rw [stepCoins_cons, stepCoins_cons, step_withCoin_flipAccept, ih]
-
-/-- Every run path of `machine.flipAccept.toNTM` starting at `flipEmbed c` corresponds to a run
-path of `machine.toNTM` starting at `c` with the exact same visited tape cells and mapped last
-configuration. -/
-private theorem exists_runPath_of_flipAccept (machine : MultiTapePTM k Bool State)
-    (p : machine.flipAccept.toNTM.RunPath input) {c : Cfg k Bool State input}
-    (hhead : p.head = flipEmbed c) :
-    ∃ q : machine.toNTM.RunPath input, q.head = c ∧ p.last = flipEmbed q.last ∧
-      ∀ i, p.visitedByTapeHead i = q.visitedByTapeHead i := by
-  induction p using RelSeries.inductionOn' with
-  | singleton x =>
-    have hx : x = flipEmbed c := hhead
-    subst hx
-    refine ⟨RelSeries.singleton _ c, rfl, rfl, fun i => ?_⟩
-    rw [MultiTapeNTM.RunPath.visitedByTapeHead_singleton,
-      MultiTapeNTM.RunPath.visitedByTapeHead_singleton]
-    rfl
-  | snoc p d hd ih =>
-    obtain ⟨q, hqhead, hplast, hqvis⟩ := ih (by simpa using hhead)
-    change machine.flipAccept.toNTM.Step p.last d at hd
-    rw [hplast, step_toNTM_iff] at hd
-    obtain ⟨bit, rfl⟩ := hd
-    let c' := (machine.withCoin bit).toTM.step q.last
-    have hstep : machine.toNTM.Step q.last c' := (machine.step_toNTM_iff).mpr ⟨bit, rfl⟩
-    refine ⟨q.snoc c' hstep, by simpa using hqhead, ?_, fun i => ?_⟩
-    · simp only [RelSeries.last_snoc]
-      exact step_withCoin_flipAccept machine bit q.last
-    · rw [MultiTapeNTM.RunPath.visitedByTapeHead_snoc, MultiTapeNTM.RunPath.visitedByTapeHead_snoc,
-        step_withCoin_flipAccept, hqvis i]
-      rfl
-
-/-- **`flipAccept` preserves space bounds exactly**: every computation path of `machine.flipAccept`
-visits the exact same work-tape cells as the corresponding path of `machine`. -/
-theorem runsInSpace_toNTM_flipAccept (machine : MultiTapePTM k Bool State) {s : ℕ}
-    (hs : machine.toNTM.RunsInSpace input s) :
-    machine.flipAccept.toNTM.RunsInSpace input s := by
-  intro p
-  obtain ⟨q, hqhead, -, hqvis⟩ := exists_runPath_of_flipAccept machine p.toRunPath
-    (p.head_eq.trans (flipEmbed_initCfg machine input).symm)
-  have hspace : MultiTapeNTM.RunPath.space p.toRunPath = MultiTapeNTM.RunPath.space q := by
-    simp only [MultiTapeNTM.RunPath.space, MultiTapeNTM.RunPath.spaceUsedByTape, hqvis]
-  rw [MultiTapeNTM.ComputationPath.space, hspace]
-  exact hs ⟨q, hqhead⟩
-
-/-- **`flipAccept` preserves halting times exactly**: `machine.flipAccept` halts on every branch
-within `t` steps if and only if `machine` does. -/
-theorem runsInTime_toNTM_flipAccept_iff (machine : MultiTapePTM k Bool State) {t : ℕ} :
-    machine.flipAccept.toNTM.RunsInTime input t ↔ machine.toNTM.RunsInTime input t := by
-  constructor
-  · intro ht p hp
-    obtain ⟨coins, hlen, hlast⟩ := (machine.exists_runPath_toNTM_iff
-      (c := machine.toNTM.initCfg input)).mp ⟨p.toRunPath, p.head_eq, rfl, rfl⟩
-    obtain ⟨p', hp'head, hp'len, hp'last⟩ := (machine.flipAccept.exists_runPath_toNTM_iff
-      (c := machine.flipAccept.toNTM.initCfg input)).mpr ⟨coins, rfl, rfl⟩
-    have hhalt := ht ⟨p', hp'head⟩ (by
-      simpa [MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time, hp'len, hlen] using hp)
-    rw [hp'last, ← flipEmbed_initCfg, stepCoins_flipAccept, hlast] at hhalt
-    simpa [Cfg.Halted, flipEmbed] using hhalt
-  · intro ht p hp
-    obtain ⟨coins, hlen, hlast⟩ := (machine.flipAccept.exists_runPath_toNTM_iff
-      (c := machine.flipAccept.toNTM.initCfg input)).mp ⟨p.toRunPath, p.head_eq, rfl, rfl⟩
-    have hhalt := machine.halted_stepCoins ht (coins := coins) (by
-      simpa [MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time, hlen] using hp)
-    rw [← hlast, ← flipEmbed_initCfg, stepCoins_flipAccept]
-    simpa [Cfg.Halted, flipEmbed] using hhalt
-
-/-- **Exact acceptance-count complementation**: once every branch of `machine` halts within `t`
-steps, every coin string of length `t` is accepted by either `machine.flipAccept` or `machine`,
-and never by both. -/
-theorem acceptCoins_flipAccept_add (machine : MultiTapePTM k Bool State) {t : ℕ}
-    (ht : machine.toNTM.RunsInTime input t) :
-    machine.flipAccept.acceptCoins input t + machine.acceptCoins input t = 2 ^ t := by
+private theorem acceptCoins_flipVerdict_add {k : ℕ} {State : Type} {input : List Bool}
+    (machine : MultiTapePTM k Bool State) {t : ℕ} (ht : machine.toNTM.RunsInTime input t) :
+    machine.flipVerdict.acceptCoins input t + machine.acceptCoins input t = 2 ^ t := by
   classical
-  unfold acceptCoins
+  unfold MultiTapePTM.acceptCoins
   have hcongr :
       (Finset.univ.filter fun w : Fin t → Bool =>
-        (machine.flipAccept.stepCoins (List.ofFn w)
-          (machine.flipAccept.toNTM.initCfg input)).Halted ∧
-        (machine.flipAccept.stepCoins (List.ofFn w)
-          (machine.flipAccept.toNTM.initCfg input)).output = [true]) =
+        (machine.flipVerdict.stepCoins (List.ofFn w)
+          (machine.flipVerdict.toNTM.initCfg input)).Halted ∧
+        (machine.flipVerdict.stepCoins (List.ofFn w)
+          (machine.flipVerdict.toNTM.initCfg input)).output = [true]) =
       (Finset.univ.filter fun w : Fin t → Bool =>
         ¬((machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).Halted ∧
           (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).output = [true])) := by
     ext w
     have hhalt : (machine.stepCoins (List.ofFn w) (machine.toNTM.initCfg input)).Halted :=
       machine.halted_stepCoins ht (by simp)
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [← flipEmbed_initCfg, stepCoins_flipAccept]
-    simp only [Cfg.Halted, flipEmbed, hhalt, Option.map_none, Option.isNone_none, true_and]
-    split_ifs with hout
-    · exact iff_of_true rfl hout
-    · exact iff_of_false (by simp) hout
+    have hhalt' : (machine.flipVerdict.stepCoins (List.ofFn w)
+        (machine.flipVerdict.toNTM.initCfg input)).Halted :=
+      machine.flipVerdict.halted_stepCoins (machine.runsInTime_toNTM_flipVerdict_iff.mpr ht)
+        (by simp)
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and,
+      machine.output_stepCoins_flipVerdict_of_halted hhalt, List.cons.injEq, and_true,
+      decide_eq_true_eq]
+    exact ⟨fun ⟨_, h⟩ ⟨_, h'⟩ => h h', fun h => ⟨hhalt', fun h' => h ⟨hhalt, h'⟩⟩⟩
   rw [hcongr, add_comm, Finset.card_filter_add_card_filter_not]
   simp
-
-/-- Complementary form of `acceptCoins_flipAccept_add`. -/
-theorem acceptCoins_flipAccept (machine : MultiTapePTM k Bool State) {t : ℕ}
-    (ht : machine.toNTM.RunsInTime input t) :
-    machine.flipAccept.acceptCoins input t = 2 ^ t - machine.acceptCoins input t := by
-  have h := machine.acceptCoins_flipAccept_add ht
-  omega
-
-end Turing.MultiTapePTM
-
-namespace Cslib.Complexity
-
-open _root_.Turing
-
-variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 
 /-! ### Canonical definitions of `coRL`, `ZPL`, and `coBPL` -/
 
@@ -344,28 +147,28 @@ theorem mem_coRL_iff_error_le {r : ℕ} (hr : 1 ≤ r) :
   rw [mem_coRL_iff_compl_mem_RL, mem_RL_iff_error_le hr]
   constructor
   · rintro ⟨k, State, hfin, M, c, hM⟩
-    refine ⟨k, State × Option Bool, inferInstance, M.flipAccept, c, fun a => ?_⟩
+    refine ⟨k, State × Option Bool, inferInstance, M.flipVerdict, c, fun a => ?_⟩
     obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
-    have hadd := M.acceptCoins_flipAccept_add ht
-    refine ⟨M.runsInSpace_toNTM_flipAccept hs, t,
-      (M.runsInTime_toNTM_flipAccept_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
+    have hadd := acceptCoins_flipVerdict_add M ht
+    refine ⟨M.runsInSpace_toNTM_flipVerdict hs, t,
+      (M.runsInTime_toNTM_flipVerdict_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
     · have h0 := hnot (not_not.mpr ha)
       omega
     · have h1 := hmem ha
       rw [Nat.sub_mul, Nat.one_mul] at h1
-      have hmul : 2 ^ r * M.flipAccept.acceptCoins (enc a) t +
+      have hmul : 2 ^ r * M.flipVerdict.acceptCoins (enc a) t +
           2 ^ r * M.acceptCoins (enc a) t = 2 ^ r * 2 ^ t := by
         rw [← Nat.mul_add, hadd]
       omega
   · rintro ⟨k, State, hfin, M, c, hM⟩
-    refine ⟨k, State × Option Bool, inferInstance, M.flipAccept, c, fun a => ?_⟩
+    refine ⟨k, State × Option Bool, inferInstance, M.flipVerdict, c, fun a => ?_⟩
     obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
-    have hadd := M.acceptCoins_flipAccept_add ht
-    refine ⟨M.runsInSpace_toNTM_flipAccept hs, t,
-      (M.runsInTime_toNTM_flipAccept_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
+    have hadd := acceptCoins_flipVerdict_add M ht
+    refine ⟨M.runsInSpace_toNTM_flipVerdict hs, t,
+      (M.runsInTime_toNTM_flipVerdict_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
     · have h1 := hnot ha
       rw [Nat.sub_mul, Nat.one_mul]
-      have hmul : 2 ^ r * M.flipAccept.acceptCoins (enc a) t +
+      have hmul : 2 ^ r * M.flipVerdict.acceptCoins (enc a) t +
           2 ^ r * M.acceptCoins (enc a) t = 2 ^ r * 2 ^ t := by
         rw [← Nat.mul_add, hadd]
       omega
@@ -394,10 +197,10 @@ theorem exists_polyClock_of_mem_coRL (h : A ∈ coRL enc) :
         (a ∉ A → 2 * M.acceptCoins (enc a) (polyClock d (enc a).length) ≤
           2 ^ polyClock d (enc a).length) := by
   obtain ⟨k, State, hfin, M, c, d, hM, herr⟩ := exists_polyClock_of_mem_RL h
-  refine ⟨k, State × Option Bool, inferInstance, M.flipAccept, c, d,
-    ⟨fun a => M.runsInSpace_toNTM_flipAccept (hM.runsInSpace a),
-      fun a => (M.runsInTime_toNTM_flipAccept_iff).mpr (hM.runsInTime a)⟩, fun a => ?_⟩
-  have hadd := M.acceptCoins_flipAccept_add (hM.runsInTime a)
+  refine ⟨k, State × Option Bool, inferInstance, M.flipVerdict, c, d,
+    ⟨fun a => M.runsInSpace_toNTM_flipVerdict (hM.runsInSpace a),
+      fun a => (M.runsInTime_toNTM_flipVerdict_iff).mpr (hM.runsInTime a)⟩, fun a => ?_⟩
+  have hadd := acceptCoins_flipVerdict_add M (hM.runsInTime a)
   refine ⟨fun ha => ?_, fun ha => ?_⟩
   · have h0 := (herr a).2 (not_not.mpr ha)
     omega
@@ -406,15 +209,15 @@ theorem exists_polyClock_of_mem_coRL (h : A ∈ coRL enc) :
 
 /-! ### Complement closure and the `L / ZPL / RL / coRL / BPL` inclusion lattice -/
 
-/-- **`BPL` is closed under complement**: apply `Turing.MultiTapePTM.flipAccept` to a `BPL`
+/-- **`BPL` is closed under complement**: apply `Turing.MultiTapePTM.flipVerdict` to a `BPL`
 machine, preserving space and halting time while complementing acceptance probability. -/
 theorem compl_mem_BPL (h : A ∈ BPL enc) : Aᶜ ∈ BPL enc := by
   obtain ⟨k, State, hfin, M, c, hM⟩ := h
-  refine ⟨k, State × Option Bool, inferInstance, M.flipAccept, c, fun a => ?_⟩
+  refine ⟨k, State × Option Bool, inferInstance, M.flipVerdict, c, fun a => ?_⟩
   obtain ⟨hs, t, ht, hmem, hnot⟩ := hM a
-  have hadd := M.acceptCoins_flipAccept_add ht
-  refine ⟨M.runsInSpace_toNTM_flipAccept hs, t,
-    (M.runsInTime_toNTM_flipAccept_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
+  have hadd := acceptCoins_flipVerdict_add M ht
+  refine ⟨M.runsInSpace_toNTM_flipVerdict hs, t,
+    (M.runsInTime_toNTM_flipVerdict_iff).mpr ht, fun ha => ?_, fun ha => ?_⟩
   · have hle := hnot ha
     omega
   · have hge := hmem (not_not.mp ha)
