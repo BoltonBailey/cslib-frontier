@@ -52,6 +52,7 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
@@ -215,11 +216,12 @@ def syntax_names(text: str) -> set[str]:
     return names - {""}
 
 
-def known_names(ileans: dict[str, dict]) -> dict[str, set[str]]:
+def known_names(ileans: dict[str, dict] | Iterable[dict]) -> dict[str, set[str]]:
     """Every constant some module defines or refers to, without a private prefix, by its last
     component."""
     names: set[str] = set()
-    for ilean in ileans.values():
+    values = ileans.values() if isinstance(ileans, dict) else ileans
+    for ilean in values:
         names.update(ilean.get("decls", ()))
         names.update(name for name, _, _ in lo.constant_references(ilean))
     by_last: dict[str, set[str]] = defaultdict(set)
@@ -1336,9 +1338,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     modules = [rel for rel in added + modified
                if rel.startswith("CslibFrontier/") and rel.endswith(".lean")]
 
-    def load_ileans() -> dict[str, dict]:
+    def load_ileans() -> Iterable[dict]:
         lo.check_outputs(lo.DEFAULT_BUILD_DIR, args.no_build_check)
-        return lo.load_ileans(lo.DEFAULT_BUILD_DIR)
+        return (ilean for _, ilean in lo.iter_ileans(lo.DEFAULT_BUILD_DIR))
 
     base = comparison_base(root, args.base)
     errors = (

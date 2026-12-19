@@ -4,7 +4,7 @@
 
 Usage: python3 scripts/check_security_premises.py [--base REF | --all | --report | --list [PREFIX]]
            [--advisory] [--update-baseline] [--json FILE] [--summary-json]
-           [--no-build-check] [--baseline FILE]
+           [--no-build-check] [--scan-output FILE] [--baseline FILE]
 
 This is an advisory search for the rule "Security theorems" in AGENTS.md: on a pull request it
 prints what it finds in the changed modules and does not fail. A security theorem may assume named
@@ -131,7 +131,11 @@ def parse(output: str) -> tuple[dict[str, Hit], dict]:
     hits, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected security-premises scan row keys: {sorted(row)}")
             summary = row
             continue
         premises = {}
@@ -143,6 +147,29 @@ def parse(output: str) -> tuple[dict[str, Hit], dict]:
     return hits, summary
 
 
+def _hits_from_output(output: str, source: str = TOOL) -> dict[str, Hit]:
+    """Parse `scripts/SecurityPremises.lean` output and fail closed on missing build outputs."""
+    hits, summary = parse(output)
+    if not summary or "missing" not in summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
+                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return hits
+
+
+def load_scan_output(path: Path) -> dict[str, Hit]:
+    """Read precomputed `scripts/SecurityPremises.lean` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _hits_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises scan output: {exc}")
+
+
 def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
     """Run the Lean reader over every library module."""
     modules = library_modules(root)
@@ -150,11 +177,7 @@ def scan(root: Path, build_dir: Path) -> dict[str, Hit]:
                          input="\n".join(modules) + "\n", capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{TOOL} failed:\n{out.stderr or out.stdout}")
-    hits, summary = parse(out.stdout)
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return hits
+    return _hits_from_output(out.stdout)
 
 
 def load_baseline(path: Path) -> dict[str, dict]:
@@ -455,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean` output from FILE "
+                             "instead of spawning Lean")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args(argv)
     if (args.report or args.advisory or args.list is not None
@@ -466,7 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_build_check and not lo.lake_outputs_current(("CslibFrontier",)):
         sys.exit("build outputs are missing or stale; run `lake build CslibFrontier` "
                  "(or pass --no-build-check)")
-    hits = scan(ROOT, lo.DEFAULT_BUILD_DIR)
+    hits = (load_scan_output(args.scan_output)
+            if args.scan_output is not None else scan(ROOT, lo.DEFAULT_BUILD_DIR))
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: h for n, h in hits.items() if h.path.startswith(args.list)}

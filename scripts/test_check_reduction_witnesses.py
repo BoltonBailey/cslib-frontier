@@ -493,6 +493,30 @@ class MainTests(unittest.TestCase):
         self.assertIn(f"{GARBLING_PATH}: {VIA_REDUCTION}: headline `{VIA_ENTRY['headline']}` uses "
                       "the program in its proof", out)
 
+    def test_scan_output_reads_precomputed_file_and_checks_missing(self) -> None:
+        scan_file = self.baseline.parent / "reductions.jsonl"
+        scan_file.write_text(VIA_OUTPUT + "\n", encoding="utf-8")
+        baseline = {**BASELINE, VIA_REDUCTION: VIA_ENTRY}
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(baseline, "--all", "--scan-output", str(scan_file))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("1 via certified program", out)
+
+        missing_file = self.baseline.parent / "missing.jsonl"
+        missing_file.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main(baseline, "--scan-output", str(missing_file))
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(io.StringIO()):
+                c.main(["--check-gap-ratchet", "--scan-output", str(scan_file)])
+        self.assertEqual(raised.exception.code, 2)
+
     def test_pull_request_mode_reports_untouched_modules(self) -> None:
         code, out, err = self.run_main({UNCERTIFIED: BASELINE[UNCERTIFIED]})
         self.assertEqual(code, 0)
@@ -905,7 +929,17 @@ theorem eval_stepProgram_private : (1 : Nat) = 1 := rfl
 end Cslib.Crypto.Fixture
 """
 
-# A fourth module, which imports the fixture: consumers of its typed steps outside their module.
+# A split module outside Crypto that needs the fixture only in its proof.
+PROOF_MODULE = "CslibFrontier.ProofOnly"
+FIXTURE_PROOF = """module
+import CslibFrontier.Crypto.Fixture
+
+public theorem Cslib.Crypto.Fixture.proofOnly : True :=
+  (fun _ : Cslib.Crypto.Fixture.Adversary → Cslib.Crypto.Fixture.Adversary => trivial)
+    Cslib.Crypto.Fixture.typedStep
+"""
+
+# A module, which imports the fixture: consumers of its typed steps outside their module.
 CONSUMERS_MODULE = "CslibFrontier.Crypto.FixtureConsumers"
 CONSUMERS_PATH = "CslibFrontier/Crypto/FixtureConsumers.lean"
 FIXTURE_CONSUMERS = """module
@@ -1008,7 +1042,7 @@ VIA_REQUESTS = {
 # `otherStep`, whose referring theorems are not concrete.
 SCOPED_VALID = {"pathBound": "headline", "scopedHeadline": "headline",
                 "concreteBound": "concrete", "throughPrivate": "concrete",
-                "wrappedStep": "reduction"}
+                "wrappedStep": "reduction", "proofOnly": "concrete"}
 SCOPED_REQUESTS = {
     "scoped": {},
     "unpinned": {"concreteBound": None},
@@ -1064,7 +1098,8 @@ class CompiledFixtureTests(unittest.TestCase):
         lean = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
                 str(root / "build")]
         modules = ((FIXTURE_MODULE, FIXTURE), (OTHER_MODULE, FIXTURE_OTHER),
-                   (PUBLIC_MODULE, FIXTURE_PUBLIC), (CONSUMERS_MODULE, FIXTURE_CONSUMERS))
+                   (PUBLIC_MODULE, FIXTURE_PUBLIC), (CONSUMERS_MODULE, FIXTURE_CONSUMERS),
+                   (PROOF_MODULE, FIXTURE_PROOF))
         for module, text in modules:
             source = root / "src" / c.csp.module_path(module)
             olean = (root / "build" / c.csp.module_path(module)).with_suffix(".olean")
@@ -1076,11 +1111,15 @@ class CompiledFixtureTests(unittest.TestCase):
         scoped = scoped_requests()
         requests = [via_request(changes) for changes in VIA_REQUESTS.values()] + list(
             scoped.values())
-        out = subprocess.run(["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build"),
-                              "--reductions"], cwd=c.ROOT,
-                             input="\n".join([*(module for module, _ in modules),
-                                              *requests]) + "\n",
+        cmd = ["lake", "env", "lean", "--run", c.csp.TOOL, str(root / "build")]
+        stdin = "\n".join([*(module for module, _ in modules), *requests]) + "\n"
+        out = subprocess.run([*cmd, "--reductions"], cwd=c.ROOT, input=stdin,
                              capture_output=True, text=True, check=True).stdout
+        bundle = root / "reductions.jsonl"
+        subprocess.run([*cmd, "--bundle", str(root / "premises.jsonl"), "-", str(bundle)],
+                       cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True)
+        cls.bundled = bundle.read_text(encoding="utf-8")
+        cls.standalone = out
         reductions, cls.summary = c.parse(out)
         cls.reductions = {name.removeprefix(PREFIX): r for name, r in reductions.items()}
         # One verdict per request, in order; most share a reduction, so `parse_checks` would
@@ -1205,7 +1244,9 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(verdict.problems, ())
         self.assertEqual(set(verdict.referrers), {PREFIX + name for name in SCOPED_VALID})
         self.assertEqual(verdict.headline_at, "proof")
-        self.assertEqual(set(verdict.paths), {FIXTURE_PATH, CONSUMERS_PATH})
+        self.assertEqual(set(verdict.paths),
+                         {FIXTURE_PATH, CONSUMERS_PATH, "CslibFrontier/ProofOnly.lean"})
+        self.assertEqual(self.bundled, self.standalone)
 
     def test_scoped_requests_fail_on_a_new_referrer_or_a_wrong_tag(self) -> None:
         step, headline = f"`{PREFIX}typedStep`", f"`{PREFIX}scopedHeadline`"

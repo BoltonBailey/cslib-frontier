@@ -3,7 +3,7 @@
 
 Usage: python3 scripts/check_reduction_witnesses.py [--base REF | --all | --report]
            [--list [PREFIX]] [--advisory] [--update-baseline] [--json FILE] [--summary-json]
-           [--no-build-check] [--baseline FILE]
+           [--no-build-check] [--scan-output FILE] [--baseline FILE]
        python3 scripts/check_reduction_witnesses.py --check-gap-ratchet [--base REF]
            [--root DIR] [--baseline FILE]
 
@@ -229,9 +229,13 @@ def parse(output: str) -> tuple[dict[str, Reduction], dict]:
     reductions, summary = {}, {}
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "v" in row:
             continue
         if "n" not in row:
+            if not ({"theorems", "modules", "missing"} <= row.keys()):
+                raise ValueError(f"unexpected reductions scan row keys: {sorted(row)}")
             summary = row
             continue
         reductions[row["n"]] = Reduction(
@@ -276,6 +280,31 @@ def via_requests(baseline: dict[str, dict]) -> list[str]:
             for name, entry in sorted(baseline.items()) if entry["kind"] == VIA]
 
 
+def _reductions_from_output(output: str, source: str = csp.TOOL
+                            ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Parse `scripts/SecurityPremises.lean --reductions` output and fail closed on missing
+    build outputs."""
+    reductions, summary = parse(output)
+    if not summary or "missing" not in summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
+                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return reductions, parse_checks(output)
+
+
+def load_scan_output(path: Path) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
+    """Read precomputed `scripts/SecurityPremises.lean --reductions` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _reductions_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises --reductions scan output: {exc}")
+
+
 def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] | None = None
          ) -> tuple[dict[str, Reduction], dict[str, ViaCheck]]:
     """Run the Lean reader over every library module, with CSLib as context, and have it verify
@@ -287,11 +316,7 @@ def scan(root: Path, build_dir: Path, upstream: Path, baseline: dict[str, dict] 
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    reductions, summary = parse(out.stdout)
-    if summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(summary['missing'])} module(s), e.g. "
-                 f"{summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return reductions, parse_checks(out.stdout)
+    return _reductions_from_output(out.stdout)
 
 
 def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
@@ -723,6 +748,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean --reductions` output "
+                             "from FILE instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root for --check-gap-ratchet (default: checkout root)")
     parser.add_argument("--baseline", type=Path, default=None)
@@ -734,9 +762,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_gap_ratchet and (
         args.all or args.report or args.list is not None or args.advisory
         or args.update_baseline or args.json or args.summary_json
+        or args.scan_output is not None
     ):
         parser.error("--check-gap-ratchet does not combine with --all, --report, --list, "
-                     "--advisory, --update-baseline, --json or --summary-json")
+                     "--advisory, --update-baseline, --json, --summary-json or --scan-output")
     if args.root is not None and not args.check_gap_ratchet:
         parser.error("--root requires --check-gap-ratchet")
     if args.json == "-" and args.summary_json:
@@ -761,7 +790,11 @@ def main(argv: list[str] | None = None) -> int:
                  "(or pass --no-build-check)")
     baseline = (load_baseline(baseline_path)
                 if args.list is None and baseline_path.exists() else {})
-    reductions, checks = scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    reductions, checks = (
+        load_scan_output(args.scan_output)
+        if args.scan_output is not None
+        else scan(ROOT, lo.DEFAULT_BUILD_DIR, cha.UPSTREAM_BUILD, baseline)
+    )
     stdout_json = args.json == "-" or args.summary_json
     if args.list is not None:
         chosen = {n: r for n, r in reductions.items() if r.path.startswith(args.list)}

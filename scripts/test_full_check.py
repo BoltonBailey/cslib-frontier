@@ -36,6 +36,7 @@ full = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = full
 SPEC.loader.exec_module(full)
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 WORKFLOW = REPO / ".github/workflows/lean_action_ci.yml"
 EXECUTION_JOBS = ("source-checks", "lean-checks")
 ADVISORY_JOBS = ("pr-notices",)
@@ -73,12 +74,7 @@ PR_NOTICE_NAMES = frozenset({
 # base commit, which `full_check.py` passes as `BASE` instead.
 PLUMBING = frozenset({
     "set -e",
-    "BASE=",
-    'if [ "$GITHUB_EVENT_NAME" = pull_request ]; then',
-    "BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)",
-    "fi",
-    "BASE=${BASE:-$RECORDED_BASE}",
-    'git fetch --no-tags --depth=1 origin "$BASE"',
+    "BASE=$(bash scripts/ci/comparison_base.sh)",
 })
 # Step keys the local run accounts for: `if` is deliberately not reproduced (see above), and `id`
 # only names the step for later steps.
@@ -252,7 +248,7 @@ class WorkflowParityTests(unittest.TestCase):
         lean_names = [step["name"] for step in self.named_by_job["lean-checks"]]
         self.assertEqual(set(source_names), SOURCE_CHECK_NAMES)
         self.assertEqual(set(notice_names), PR_NOTICE_NAMES)
-        self.assertIn("Tidy statement ratchet", names)
+        self.assertIn("Post-build audits", names)
         self.assertIn("lake build", lean_names)
         self.assertGreater(len(names), 25)
         handoff = next(step for step in self.named if step["name"] == "Test Lake build handoff reuse")
@@ -272,10 +268,16 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
-        for audit in ("Tidy statement ratchet", "Result registry references",
+        self.assertGreater(names.index("Post-build audits"), names.index("lake build"))
+        from scripts.ci import run_post_build as post_build
+        audit_names = {check.name for check in post_build.CHECKS}
+        for audit in ("Tidy statement ratchet", "Security premise report (changed modules)",
+                      "Reduction witness ratchet (changed modules)",
+                      "Named assumptions (whole library)", "Result registry references",
                       "Changed-file lints", "Dead code (changed files)",
-                      "Projection chain ratchet (changed modules)"):
-            self.assertGreater(names.index(audit), names.index("lake build"))
+                      "Projection chain ratchet (changed modules)", "Projection chain report",
+                      "checkInitImports"):
+            self.assertIn(audit, audit_names)
 
     def test_only_pull_requests_and_manual_runs_lint(self):
         # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
@@ -924,9 +926,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertNotIn("actions/cache/save", text)
 
 
-TIDY = "          python3 -B scripts/check_tidy_surface.py --no-build-check\n"
-REGISTRY = ('      - name: "Result registry references"\n'
-            "        run: python3 -B scripts/results_registry.py --compiled\n")
+POST_BUILD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE"\n'
+MK_ALL = ('      - name: "lake exe mk_all --check"\n'
+          "        run: |\n"
+          "          set -e\n"
+          "          lake exe mk_all --check\n")
 
 
 class ParityProblemTests(unittest.TestCase):
@@ -947,12 +951,15 @@ class ParityProblemTests(unittest.TestCase):
         for line in ("bash scripts/ci/extra_gate.sh", "cd scripts", "export TIDY_STRICT=1",
                      "python3 -B scripts/extra_gate.py", "if true; then"):
             with self.subTest(line=line):
-                problems = self.report((TIDY, f"          {line}\n{TIDY}"))
-                self.assertReported(problems, "Tidy statement ratchet", line)
+                problems = self.report((POST_BUILD, f"          {line}\n{POST_BUILD}"))
+                self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
-        problems = self.report((REGISTRY, REGISTRY.replace("--compiled", "--compiled --strict")))
-        self.assertReported(problems, "Result registry references", "--strict")
+        old_cmd = "          lake exe mk_all --check\n"
+        new_cmd = "          lake exe mk_all --check --strict\n"
+        problems = self.report((MK_ALL, MK_ALL.replace(old_cmd, new_cmd, 1)))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertReported(problems, "lake exe mk_all --check", "CI runs", "--strict")
 
     def test_step_settings_the_local_run_does_not_reproduce(self):
         for setting, fragment in (("working-directory: scripts", "working-directory"),
@@ -962,23 +969,23 @@ class ParityProblemTests(unittest.TestCase):
                                   ("continue-on-error: true", "advisory"),
                                   ("timeout-minutes: 5", "timeout-minutes")):
             with self.subTest(setting=setting):
-                problems = self.report((REGISTRY, f"{REGISTRY}        {setting}\n"))
-                self.assertReported(problems, "Result registry references", fragment)
+                problems = self.report((MK_ALL, f"{MK_ALL}        {setting}\n"))
+                self.assertReported(problems, "lake exe mk_all --check", fragment)
 
     def test_mirrored_step_becomes_an_action(self):
-        problems = self.report((REGISTRY, '      - name: "Result registry references"\n'
-                                          "        uses: ./.github/actions/registry\n"))
-        self.assertReported(problems, "Result registry references", "uses")
+        problems = self.report((MK_ALL, '      - name: "lake exe mk_all --check"\n'
+                                        "        uses: ./.github/actions/mk-all\n"))
+        self.assertReported(problems, "lake exe mk_all --check", "uses")
 
     def test_unclassified_unnamed_removed_and_reordered_steps(self):
         new = '      - name: "New gate"\n        run: python3 -B scripts/new_gate.py\n'
-        self.assertReported(self.report((REGISTRY, new + REGISTRY)), "New gate", "CI_ONLY")
+        self.assertReported(self.report((MK_ALL, new + MK_ALL)), "New gate", "CI_ONLY")
         unnamed = "      - run: python3 -B scripts/new_gate.py\n"
-        self.assertReported(self.report((REGISTRY, unnamed + REGISTRY)), "unnamed")
-        self.assertReported(self.report((REGISTRY, "")), "Result registry references",
+        self.assertReported(self.report((MK_ALL, unnamed + MK_ALL)), "unnamed")
+        self.assertReported(self.report((MK_ALL, "")), "lake exe mk_all --check",
                             "no longer")
-        tidy = '      - name: "Tidy statement ratchet"\n'
-        self.assertReported(self.report((REGISTRY, ""), (tidy, REGISTRY + tidy)), "order")
+        post_build = '      - name: "Post-build audits"\n'
+        self.assertReported(self.report((MK_ALL, ""), (post_build, MK_ALL + post_build)), "order")
 
     def test_preflight_drift(self):
         command = "python3 -B scripts/check_operator_manual.py"
@@ -994,7 +1001,7 @@ class ParityProblemTests(unittest.TestCase):
 
     def test_misindented_key_is_not_absorbed(self):
         with self.assertRaisesRegex(ValueError, "unparsed workflow line"):
-            self.report((REGISTRY, REGISTRY.replace("      - name", "      -   name")))
+            self.report((MK_ALL, MK_ALL.replace("      - name", "      -   name")))
 
 
 class RunnerTests(unittest.TestCase):
@@ -1024,6 +1031,21 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("ok    third\n", out)
         self.assertIn("Full logs: ", out)
         self.assertEqual(len(leftover), 1)
+
+    def test_local_post_build_ignores_inherited_push_event(self):
+        from scripts.ci import run_post_build as post_build
+
+        step = next(step for step in full.STEPS if step.name == "Post-build audits")
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}), \
+             patch.object(full, "run_logged", return_value=subprocess.CompletedProcess([], 0)) as run:
+            status, _, _ = self.run_steps((step,))
+            self.assertEqual(status, 0)
+            env = run.call_args.kwargs["env"]
+            with patch.dict(os.environ, env, clear=True):
+                selected = post_build.select_checks(None, env["BASE"])
+            self.assertEqual(len(selected), 9)
+            self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
+            self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
 
     def test_success_removes_the_logs(self):
         status, out, leftover = self.run_steps((full.Step("only", ("true",)),))
@@ -1363,8 +1385,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertEqual(tactic_idx, parallel_idx + 1)
         self.assertEqual(pure_idx, tactic_idx + 1)
         self.assertEqual(upload_idx, pure_idx + 1)
-        self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
-        self.assertLess(upload_idx, names.index("Changed-file lints"))
+        self.assertLess(upload_idx, names.index("Post-build audits"))
         parallel_step = lean_steps[parallel_idx]
         tactic_step = lean_steps[tactic_idx]
         pure_step = lean_steps[pure_idx]
@@ -1400,7 +1421,8 @@ class AdvisoryNoticeTests(unittest.TestCase):
                            cwd=work, check=True, env=env_git)
             base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=work, text=True).strip()
             subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work, check=True)
-            (work / "scripts").mkdir()
+            (work / "scripts/ci").mkdir(parents=True)
+            shutil.copy(REPO / "scripts/ci/comparison_base.sh", work / "scripts/ci")
 
             def run_step(stub_body: str, recorded_base: str = base_sha) -> tuple[int, str, str, str]:
                 (work / "scripts/parallel_defs.py").write_text(stub_body, encoding="utf-8")
@@ -1414,7 +1436,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
                     cwd=work,
                     env={**os.environ, "RUNNER_TEMP": str(runner_temp),
                          "GITHUB_STEP_SUMMARY": str(step_summary),
-                         "RECORDED_BASE": recorded_base},
+                         "GITHUB_EVENT_NAME": "pull_request", "RECORDED_BASE": recorded_base},
                     capture_output=True, text=True,
                 )
                 artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
@@ -1459,17 +1481,24 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
             self.assertIn("**Incomplete advisory check:**", summary_md)
 
-            # 3. If `git fetch` of the base commit fails, status is non-zero and artifact records it.
-            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
-                           cwd=work, check=True, env=env_git)
-            # Shallow graft or unfetchable Recorded Base: force fetch failure via missing SHA.
+            # A missing commit must leave both scans explicitly incomplete.
             subprocess.run(["git", "remote", "set-url", "origin", str(tmp_path / "missing.git")],
                            cwd=work, check=True)
-            rc, _, artifact_md, summary_md = run_step(clean_stub)
+            rc, _, artifact_md, summary_md = run_step(clean_stub, "0" * 40)
             self.assertNotEqual(rc, 0)
-            self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
+            self.assertIn("**Incomplete advisory check:** resolution of comparison base",
                           artifact_md)
             self.assertIn("neither duplication scan ran", summary_md)
+
+            # The first parent is local and wins over a stale PR event even during an outage.
+            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
+                           cwd=work, check=True, env=env_git)
+            self.assertEqual(run_step(clean_stub, "0" * 40)[0], 0)
+            # A group must still compare against its recorded base.
+            group = subprocess.run(["bash", "scripts/ci/comparison_base.sh"], cwd=work,
+                                   env={**os.environ, "GITHUB_EVENT_NAME": "merge_group",
+                                        "RECORDED_BASE": "0" * 40}, capture_output=True)
+            self.assertNotEqual(group.returncode, 0)
 
 
 # Lean/Lake-dependent Python test modules under `scripts/` that are intentionally NOT separately

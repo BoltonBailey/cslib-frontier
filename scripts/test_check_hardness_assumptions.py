@@ -572,6 +572,63 @@ class JsonExportTests(unittest.TestCase):
                 c.main(["--json", "-", "--summary-json"])
         self.assertEqual(raised.exception.code, 2)
 
+    def test_precomputed_scan_output_and_results_export_skip_lean_spawns(self) -> None:
+        self.base_file.write_text(
+            c.baseline_text({"docstrings": {}, "locators": {}, "headlines": {}}),
+            encoding="utf-8",
+        )
+        scan_file = self.tmp / "assumptions.jsonl"
+        scan_file.write_text(
+            "\n".join([
+                json.dumps({"a": DDH, "m": "CslibFrontier.Crypto.X", "l": 1,
+                            "doc": "The DDH assumption ([BonehShoup2023], Definition 10.8)."}),
+                json.dumps({"a": ADVICE, "m": "CslibFrontier.Crypto.X", "l": 2,
+                            "doc": "A PRG against advice. It is novel to this library."}),
+                json.dumps({"a": GENERIC, "m": "CslibFrontier.Crypto.X", "l": 3,
+                            "doc": "Concrete security."}),
+                json.dumps({"t": "Cslib.Crypto.elGamal", "m": "CslibFrontier.Crypto.X", "l": 10,
+                            "doc": "ElGamal is secure.", "u": [DDH]}),
+                json.dumps({"theorems": 1, "modules": 1, "missing": []}),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        results_file = self.tmp / "results.json"
+        results_file.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "results": [{"theorems": ["Cslib.Crypto.elGamal"], "corollaries": []}],
+            }),
+            encoding="utf-8",
+        )
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(c, "scan", side_effect=AssertionError("scan ran")), \
+                mock.patch.object(c.subprocess, "run", side_effect=AssertionError("subproc ran")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = c.main([
+                "--no-build-check", "--baseline", str(self.base_file),
+                "--scan-output", str(scan_file),
+                "--results-export", str(results_file),
+            ])
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertIn("every named assumption is registered and documented.", out.getvalue())
+
+        # Missing modules in precomputed scan fail closed.
+        missing_scan = self.tmp / "missing.jsonl"
+        missing_scan.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SystemExit) as raised:
+            c.load_scan_output(missing_scan)
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        # `--check-locator-ratchet` rejects `--scan-output` and `--results-export`.
+        for bad_flag in ("--scan-output", "--results-export"):
+            with self.subTest(flag=bad_flag), self.assertRaises(SystemExit) as raised:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    c.main(["--check-locator-ratchet", bad_flag, str(scan_file)])
+            self.assertEqual(raised.exception.code, 2)
+
 
 FIXTURE = """module
 public import Init
@@ -717,6 +774,188 @@ unsafe def main : IO Unit := do
             "fromKeys": {"Cslib.Crypto.KeysIndistinguishable"}})
         self.assertEqual(self.reading.summary["theorems"], 4)
 
+    def test_bundle_matches_standalone_modes_byte_for_byte(self) -> None:
+        build_dir = str(self.root / "build")
+        mod = "CslibFrontier.Crypto.Fixture\n"
+        solo_prem = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_assump = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--assumptions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        solo_red = subprocess.run(
+            ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--reductions"],
+            cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+        ).stdout
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(p_out.read_text(encoding="utf-8"), solo_prem)
+            self.assertEqual(a_out.read_text(encoding="utf-8"), solo_assump)
+            self.assertEqual(r_out.read_text(encoding="utf-8"), solo_red)
+            # Skipping scans with `"-"` writes only the requested outputs.
+            a_only = t / "a_only.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 "-", str(a_only), "-"],
+                cwd=c.ROOT, input=mod, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(a_only.read_text(encoding="utf-8"), solo_assump)
+
+    def test_bundle_preserves_module_counts_missing_order_and_split_validation(self) -> None:
+        """Check module counts, missing order and incomplete split output validation."""
+        dummy_src = self.root / "src/CslibFrontier/Unrelated/Dummy.lean"
+        dummy_olean = self.root / "build/CslibFrontier/Unrelated/Dummy.olean"
+        dummy_src.parent.mkdir(parents=True, exist_ok=True)
+        dummy_olean.parent.mkdir(parents=True, exist_ok=True)
+        dummy_src.write_text(
+            "module\npublic import Init\npublic section\ndef dummyVal : Nat := 7\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["lake", "env", "lean", f"--root={self.root / 'src'}", "-o", str(dummy_olean),
+             str(dummy_src)],
+            cwd=c.ROOT, check=True, capture_output=True,
+        )
+        build_dir = str(self.root / "build")
+        mods_in = (
+            "CslibFrontier.Unrelated.MissingFirst\n"
+            "CslibFrontier.Unrelated.Dummy\n"
+            "CslibFrontier.Crypto.Fixture\n"
+            "CslibFrontier.Unrelated.MissingLast\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, build_dir, "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, input=mods_in, capture_output=True, text=True, check=True,
+            )
+            for out_path in (p_out, a_out, r_out):
+                summary = json.loads(out_path.read_text(encoding="utf-8").splitlines()[-1])
+                self.assertEqual(summary["modules"], 2)
+                self.assertEqual(
+                    summary["missing"],
+                    ["CslibFrontier.Unrelated.MissingFirst", "CslibFrontier.Unrelated.MissingLast"],
+                )
+            # Removing `.olean.private` from an unrelated split module must still fail closed.
+            broken_dir = t / "broken_build"
+            shutil.copytree(self.root / "build", broken_dir)
+            broken_priv = broken_dir / "CslibFrontier/Unrelated/Dummy.olean.private"
+            self.assertTrue(broken_priv.exists())
+            broken_priv.unlink()
+            failed = subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(broken_dir), "--assumptions"],
+                cwd=c.ROOT, input="CslibFrontier.Unrelated.Dummy\nCslibFrontier.Crypto.Fixture\n",
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertIn("incomplete split module outputs", failed.stderr)
+
+    def test_bundle_matches_each_standalone_scan_on_private_imports(self) -> None:
+        """Read private definitions, external atoms and downstream instance registrations."""
+        with tempfile.TemporaryDirectory(prefix="bundle-exact-") as tmp:
+            t = pathlib.Path(tmp)
+            src = t / "src"
+            build = t / "build"
+            (src / "CslibFrontier/Crypto").mkdir(parents=True)
+            (build / "CslibFrontier/Crypto").mkdir(parents=True)
+
+            files = {
+                "ExtMod.lean": "module\npublic def extAdvantage : Nat := 0\n",
+                "Utility.lean": "module\npublic abbrev Wrap (p : Prop) := p\n",
+                "HiddenMod.lean": (
+                    "module\n"
+                    "private def advantage : Nat := 0\n"
+                    "public def HiddenAssumption : Prop := advantage = 0\n"
+                ),
+                "ExtUserMod.lean": (
+                    "module\n"
+                    "public import Utility\n"
+                    "import ExtMod\n"
+                    "public def ExtAssumption : Prop := Wrap (extAdvantage = 0)\n"
+                ),
+                "PrivCrypto.lean": (
+                    "module\n"
+                    "private theorem Cslib.Crypto.privThm : True := trivial\n"
+                ),
+                "CslibFrontier/Crypto/Demo.lean": (
+                    "module\n"
+                    "public class DemoCls : Prop where\n"
+                    "  ok : True\n"
+                    "public theorem demoInst : DemoCls := ⟨trivial⟩\n"
+                    "public theorem demoPub : True := trivial\n"
+                ),
+                "DownstreamInst.lean": (
+                    "module\n"
+                    "public import CslibFrontier.Crypto.Demo\n"
+                    "attribute [instance] demoInst\n"
+                ),
+            }
+            lean_bin = subprocess.check_output(
+                ["lake", "env", "sh", "-c", "command -v lean"], cwd=c.ROOT, text=True
+            ).strip()
+            lean_env = subprocess.check_output(
+                ["lake", "env", "sh", "-c", 'printf "%s" "$LEAN_PATH"'], cwd=c.ROOT, text=True
+            )
+            # Prepend `build` ahead of the repository's `.lake/build/lib/lean` so fixture
+            # `CslibFrontier.*` modules resolve from `build` instead of being shadowed by the
+            # built library directory.
+            env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_env}"}
+            for rel, body in files.items():
+                p = src / rel
+                p.write_text(body, encoding="utf-8")
+                out_o = (build / rel).with_suffix(".olean")
+                compiled = subprocess.run(
+                    [lean_bin, f"--root={src}", "-o", str(out_o), str(p)],
+                    cwd=c.ROOT, env=env, capture_output=True, text=True,
+                )
+                self.assertEqual(
+                    compiled.returncode, 0,
+                    f"failed to compile {rel}:\n{compiled.stdout}{compiled.stderr}",
+                )
+            # ExtMod is intentionally unlisted on stdin.
+            mods_in = "\n".join([
+                "HiddenMod",
+                "ExtUserMod",
+                "PrivCrypto",
+                "CslibFrontier.Crypto.Demo",
+                "DownstreamInst",
+                "Utility",
+            ]) + "\n"
+            p_out, a_out, r_out = t / "p.jsonl", t / "a.jsonl", t / "r.jsonl"
+            scanned = subprocess.run(
+                [lean_bin, "--run", c.csp.TOOL, str(build), "--bundle",
+                 str(p_out), str(a_out), str(r_out)],
+                cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                scanned.returncode, 0,
+                f"SecurityPremises --bundle failed:\n{scanned.stdout}{scanned.stderr}",
+            )
+            for path, mode in ((p_out, []), (a_out, ["--assumptions"]),
+                               (r_out, ["--reductions"])):
+                solo = subprocess.run(
+                    [lean_bin, "--run", c.csp.TOOL, str(build), *mode],
+                    cwd=c.ROOT, env=env, input=mods_in, capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(path.read_text(encoding="utf-8"), solo.stdout)
+            prem_summary = json.loads(p_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(prem_summary["theorems"], 1)  # demoInst skipped via DownstreamInst
+            assump_reading = c.read(a_out.read_text(encoding="utf-8"))
+            self.assertEqual(set(assump_reading.assumptions), {"HiddenAssumption", "ExtAssumption"})
+            self.assertEqual(assump_reading.summary["theorems"], 1)
+            red_summary = json.loads(r_out.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(red_summary["theorems"], 2)  # demoPub + Cslib.Crypto.privThm
+
     def test_upstream_context_module_docs_extracted_for_classic_and_module_oleans(self) -> None:
         """Context modules outside `CslibFrontier.` export `/-! ... -/` module docstrings from
         both classic and `module`-system `.olean` files, while scanned modules do not."""
@@ -770,6 +1009,14 @@ end Cslib.Crypto.Mod
                  "--assumptions"],
                 cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
             ).stdout
+            # Request premises too so the bundle merges the separately loaded context.
+            bundled = root / "assumptions.jsonl"
+            subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
+                 "--bundle", str(root / "premises.jsonl"), str(bundled), "-"],
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(bundled.read_text(encoding="utf-8"), out)
             r = c.read(out)
             self.assertIn("[BonehShoup2023]", r.module_docs["Cslib.Crypto.UpstreamClassic"])
             self.assertIn("[Gentry2009]", r.module_docs["Cslib.Crypto.UpstreamMod"])

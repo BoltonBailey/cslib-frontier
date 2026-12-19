@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts/cache"))
 spec = importlib.util.spec_from_file_location("get_mathlib", REPO / "scripts/cache/get_mathlib.py")
 cache = importlib.util.module_from_spec(spec)
@@ -287,11 +288,16 @@ class WorkflowWiringTests(unittest.TestCase):
         for command in (
             "lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests",
             "lake lint",
+            "python3 -B scripts/ci/run_post_build.py --base \"$BASE\"",
             "lake exe mk_all --check",
-            "python3 -B scripts/lint_style.py",
-            "lake exe checkInitImports",
+            "python3 -B scripts/lint_style.py --no-build",
         ):
             self.assertIn(command, ci)
+        from scripts.ci import run_post_build as post_build
+        self.assertIn(
+            ("lake", "exe", "checkInitImports"),
+            [check.command for check in post_build.CHECKS],
+        )
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),
                         docs.index("      - name: Generate API documentation"))

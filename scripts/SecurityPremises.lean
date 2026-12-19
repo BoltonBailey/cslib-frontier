@@ -225,6 +225,15 @@ but its theorems are not scanned. It prints
 `"mdoc"` carrying the module docstring for context modules whose `.olean` provides one),
 `{"t": theorem, "m": module, "l": line, "doc": docstring, "u": [assumptions]}` for each scanned
 theorem whose premises' claim atoms are headed by named assumptions, and the same summary line.
+
+**Bundled single-pass mode.** With `--bundle <premises> <assumptions> <reductions>` (`lake env lean
+--run scripts/SecurityPremises.lean <lib-dir> --bundle <premises> <assumptions> <reductions>`),
+every requested scan runs in one process without deserializing the library's `.olean` files more
+than once. Any output path may be `"-"` to skip that scan. When `<premises>` is requested, the
+scanned (`CslibFrontier`) modules are loaded first and premises are written from that exact
+environment before context (`<dir>\t<module>`) modules are merged in for `--assumptions` and
+`--reductions`, using the same inputs as the three standalone checks. All listed library modules
+are read in full, including proof-only imports and the private parts of split modules.
 -/
 open Lean
 
@@ -717,21 +726,20 @@ unsafe def reducibles (entries : Array (Name × Array EnvExtensionEntry)) : Arra
         if status matches .reducible then out := out.push n
   return out
 
-/-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
-*context* module from another build directory, such as CSLib's: its constants are in the
-environment, so definitions can be followed into it, but its theorems are not scanned. A line
-that starts with `via\t` is a request of the `--reductions` mode (`checkVia`), not a module.
-Returns the environment, the scanned modules, the compacted regions (to keep reachable while their
-expressions are used), the modules without build outputs and the requests. -/
-unsafe def load (libDir : System.FilePath) :
-    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array String ×
-      Array (Array String)) := do
+/-- One module requested on standard input, with its original input position, build directory,
+module name and scan flag (`false` for `<dir>\t<module>` context modules). -/
+structure ModuleSpec where
+  index : Nat
+  dir : System.FilePath
+  mod : String
+  scan : Bool
+
+/-- Parse standard input into ordered module specifications and `via\t…` requests. -/
+def readInput (libDir : System.FilePath) : IO (Array ModuleSpec × Array (Array String)) := do
   let stdin ← IO.getStdin
-  let mut regions : Array CompactedRegion := #[]
-  let mut missing : Array String := #[]
+  let mut specs : Array ModuleSpec := #[]
   let mut requests : Array (Array String) := #[]
-  let mut env : Env := {}
-  let mut mods : Array (Name × ModuleData) := #[]
+  let mut index := 0
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
@@ -743,9 +751,23 @@ unsafe def load (libDir : System.FilePath) :
     let (dir, mod, scan) := match raw.splitOn "\t" with
       | [dir, mod] => ((dir : System.FilePath), mod, false)
       | _ => (libDir, raw, true)
-    let base := (dir / System.FilePath.mk (mod.replace "." "/")).addExtension "olean"
+    specs := specs.push { index, dir, mod, scan }
+    index := index + 1
+  return (specs, requests)
+
+/-- Read the `.olean` parts for every module in `specs`. Returns the environment, the scanned
+modules, the compacted regions (to keep reachable while their expressions are used), and the
+missing modules tagged with their original input indices. -/
+unsafe def loadSpecs (specs : Array ModuleSpec) :
+    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array (Nat × String)) := do
+  let mut regions : Array CompactedRegion := #[]
+  let mut missing : Array (Nat × String) := #[]
+  let mut env : Env := {}
+  let mut mods : Array (Name × ModuleData) := #[]
+  for spec in specs do
+    let base := (spec.dir / System.FilePath.mk (spec.mod.replace "." "/")).addExtension "olean"
     unless ← base.pathExists do
-      missing := missing.push mod
+      missing := missing.push (spec.index, spec.mod)
       continue
     let split ← (base.addExtension "private").pathExists
     let server ← (base.addExtension "server").pathExists
@@ -761,8 +783,8 @@ unsafe def load (libDir : System.FilePath) :
       throw <| IO.userError s!"incomplete split module outputs for {base}"
     let some (data, _) := parts[if split then 2 else 0]? |
       throw <| IO.userError s!"cannot read {base}"
-    let m := mod.toName
-    if scan then mods := mods.push (m, data)
+    let m := spec.mod.toName
+    if spec.scan then mods := mods.push (m, data)
     for c in data.constants do
       env := { env with consts := env.consts.insert c.name c,
                         moduleOf := env.moduleOf.insert c.name m }
@@ -772,7 +794,7 @@ unsafe def load (libDir : System.FilePath) :
     for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
         env := { env with docs := env.docs.insert n doc }
-    if !scan then
+    if !spec.scan then
       let mut mdocs : Array String := #[]
       for (part, _) in parts do
         mdocs := mdocs ++ moduleDocEntries part.entries
@@ -780,11 +802,58 @@ unsafe def load (libDir : System.FilePath) :
         env := { env with moduleDocs := env.moduleDocs.insert m ("\n\n".intercalate mdocs.toList) }
     for (n, r) in declRanges data.entries do
       env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
-  return (env, mods, regions, missing, requests)
+  return (env, mods, regions, missing)
 
-unsafe def run (libDir : System.FilePath) : IO Unit := do
-  let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+/-- Merge `back` (context modules) into `front` (scanned library modules) without overwriting any
+key already present in `front`. Assumes context (`<dir>\t<module>`) lines precede scanned library
+modules on standard input (as passed by `check_hardness_assumptions.py`,
+`check_reduction_witnesses.py`, and `run_post_build.py`), so scanned modules take precedence. -/
+def mergeEnvBehind (front back : Env) : Env := Id.run do
+  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible } := front
+  let mut consts := consts
+  let mut moduleOf := moduleOf
+  let mut skip := skip
+  let mut docs := docs
+  let mut moduleDocs := moduleDocs
+  let mut lines := lines
+  let mut reducible := reducible
+  for (k, v) in back.consts do
+    unless consts.contains k do
+      consts := consts.insert k v
+  for (k, v) in back.moduleOf do
+    unless moduleOf.contains k do
+      moduleOf := moduleOf.insert k v
+  for k in back.skip do
+    skip := skip.insert k
+  for (k, v) in back.docs do
+    unless docs.contains k do
+      docs := docs.insert k v
+  for (k, v) in back.moduleDocs do
+    unless moduleDocs.contains k do
+      moduleDocs := moduleDocs.insert k v
+  for (k, v) in back.lines do
+    unless lines.contains k do
+      lines := lines.insert k v
+  for k in back.reducible do
+    reducible := reducible.insert k
+  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible }
+
+/-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
+*context* module from another build directory, such as CSLib's: its constants are in the
+environment, so definitions can be followed into it, but its theorems are not scanned. A line
+that starts with `via\t` is a request of the `--reductions` mode (`checkVia`), not a module.
+Returns the environment, the scanned modules, the compacted regions (to keep reachable while their
+expressions are used), the modules without build outputs and the requests. -/
+unsafe def load (libDir : System.FilePath) :
+    IO (Env × Array (Name × ModuleData) × Array CompactedRegion × Array String ×
+      Array (Array String)) := do
+  let (specs, requests) ← readInput libDir
+  let (env, mods, regions, missingIndexed) ← loadSpecs specs
+  return (env, mods, regions, missingIndexed.map (·.2), requests)
+
+/-- Write the default security-premises scan rows and summary line to `out`. -/
+unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+    (missing : Array String) : IO Unit := do
   let mut scanned := 0
   for (m, data) in mods do
     let ranges := declRanges data.entries
@@ -830,31 +899,40 @@ unsafe def run (libDir : System.FilePath) : IO Unit := do
           ("c", toJson (cs.map (privateToUserName · |>.toString)))]
       unless hyps.isEmpty do
         let line := ((ranges.find? c.name).map (·.selectionRange.pos.line)).getD 0
-        stdout.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
+        out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
+  out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
+
+unsafe def run (libDir : System.FilePath) : IO Unit := do
+  let stdout ← IO.getStdout
+  let (env, mods, regions, missing, _) ← load libDir
+  writePremises stdout env mods missing
   -- Keep the regions reachable until every expression has been used.
   if regions.isEmpty then stdout.flush
 
-/-- The `--assumptions` mode (see the module docstring): every named assumption of the
-environment with its module, line and docstring, and every scanned theorem whose premises it
-heads, with the theorem's docstring. -/
-unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
-  let stdout ← IO.getStdout
-  let (env, mods, regions, missing, _) ← load libDir
+/-- Write the `--assumptions` scan rows and summary line to `out`. -/
+unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+    (missing : Array String) : IO Unit := do
   let record (key : String) (c : Name) (extra : List (String × Json)) : String :=
     Json.compress <| Json.mkObj <| [(key, toJson c.toString),
       ("m", toJson ((env.moduleOf.get? c).getD .anonymous).toString),
       ("l", toJson ((env.lines.get? c).getD 0)), ("doc", toJson ((env.docs.get? c).getD ""))] ++
       extra
   -- Named assumptions of context modules too: a theorem may assume a notion that CSLib defines.
-  for (c, _) in env.consts.toArray.qsort (fun a b => a.1.lt b.1) do
+  -- Filter before sorting (hundreds of assumptions rather than hundreds of thousands of constants)
+  -- and reuse the resulting set for O(1) premise lookups across all scanned theorems.
+  let mut assumptionSet : Std.HashSet Name := {}
+  let mut assumptions : Array Name := #[]
+  for (c, _) in env.consts do
     if namedAssumption env c then
-      let extra := match (env.moduleOf.get? c).bind (env.moduleDocs.get? ·) with
-        | some mdoc => [("mdoc", toJson mdoc)]
-        | none => []
-      stdout.putStrLn (record "a" c extra)
+      assumptionSet := assumptionSet.insert c
+      assumptions := assumptions.push c
+  for c in assumptions.qsort Name.lt do
+    let extra := match (env.moduleOf.get? c).bind (env.moduleDocs.get? ·) with
+      | some mdoc => [("mdoc", toJson mdoc)]
+      | none => []
+    out.putStrLn (record "a" c extra)
   let mut scanned := 0
   for (m, data) in mods do
     for c in data.constants do
@@ -869,14 +947,24 @@ unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
         | .mdata _ b => t := b
         | .forallE _ ty b bi =>
           unless bi.isInstImplicit do
-            heads := (assumptionHeads env ty).foldl (fun acc h =>
-              if acc.contains h then acc else acc.push h) heads
+            for a in atoms ty do
+              if let .const h _ := a.getAppFn then
+                if assumptionSet.contains h && !heads.contains h then
+                  heads := heads.push h
           t := b
         | _ => break
       unless heads.isEmpty do
-        stdout.putStrLn (record "t" c.name [("u", toJson (heads.map (·.toString)))])
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
+        out.putStrLn (record "t" c.name [("u", toJson (heads.map (·.toString)))])
+  out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
+
+/-- The `--assumptions` mode (see the module docstring): every named assumption of the
+environment with its module, line and docstring, and every scanned theorem whose premises it
+heads, with the theorem's docstring. -/
+unsafe def runAssumptions (libDir : System.FilePath) : IO Unit := do
+  let stdout ← IO.getStdout
+  let (env, mods, regions, missing, _) ← load libDir
+  writeAssumptions stdout env mods missing
   if regions.isEmpty then stdout.flush
 
 /-! ### Reductions and efficiency witnesses, for `scripts/check_reduction_witnesses.py` -/
@@ -1381,11 +1469,9 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
         it `headline`"
   return result problems at_ em modules absent (outside.map (·.toString)) defs cdefs
 
-/-- The `--reductions` mode (see the module docstring): every reduction that a public theorem
-states an advantage bound with, and how it is certified. -/
-unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
-  let stdout ← IO.getStdout
-  let (env, mods, regions, missing, requests) ← load libDir
+/-- Write the `--reductions` scan rows, `via` verdicts, and summary line to `out`. -/
+unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name × ModuleData))
+    (missing : Array String) (requests : Array (Array String)) : IO Unit := do
   let scannedModules : NameSet := mods.foldl (fun s (m, _) => s.insert m) {}
   let mut scanned := 0
   -- A reduction's stating theorems, and a constant's efficiency theorems.
@@ -1443,7 +1529,7 @@ unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
   for (r, theorems) in stated.toArray.qsort (fun a b => a.1.lt b.1) do
     let (kind, by_) := (certificate? env witnesses wrappers parts 4 r).getD ("", #[])
     let modules := theorems.filterMap fun t => (env.moduleOf.get? t).map (·.toString)
-    stdout.putStrLn <| Json.compress <| Json.mkObj [
+    out.putStrLn <| Json.compress <| Json.mkObj [
       ("n", toJson (privateToUserName r).toString),
       ("m", toJson ((env.moduleOf.get? r).getD .anonymous).toString),
       ("l", toJson ((env.lines.get? r).getD 0)), ("t", names theorems),
@@ -1476,11 +1562,64 @@ unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
         relevantModules := relevantModules.insert m
     return buildRefIndex mods directImporters relevantModules roots
   for fields in requests do
-    stdout.putStrLn <| Json.compress <|
+    out.putStrLn <| Json.compress <|
       checkVia env privateNames scannedModules refIndex witnessed fields
-  stdout.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
+  out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
     ("modules", toJson mods.size), ("missing", toJson missing)]
+
+/-- The `--reductions` mode (see the module docstring): every reduction that a public theorem
+states an advantage bound with, and how it is certified. -/
+unsafe def runReductions (libDir : System.FilePath) : IO Unit := do
+  let stdout ← IO.getStdout
+  let (env, mods, regions, missing, requests) ← load libDir
+  writeReductions stdout env mods missing requests
   if regions.isEmpty then stdout.flush
+
+/-- Open `path` for writing, pass its stream to `action`, and flush before closing. -/
+private def writeToPath (path : String) (action : IO.FS.Stream → IO Unit) : IO Unit := do
+  IO.FS.withFile path .write fun handle => do
+    let stream := IO.FS.Stream.ofHandle handle
+    action stream
+    stream.flush
+
+/-- Single-pass `--bundle` mode: load the `.olean`s once and write whichever of premises,
+assumptions, and reductions have non-`"-"` output paths. Scanned library modules are loaded before
+context modules when premises are requested so `writePremises` sees the exact same environment as
+standalone `run`. -/
+unsafe def runBundle (libDir : System.FilePath)
+    (premisesPath assumptionsPath reductionsPath : String) : IO Unit := do
+  let wantPremises := premisesPath != "-"
+  let wantAssumptions := assumptionsPath != "-"
+  let wantReductions := reductionsPath != "-"
+  unless wantPremises || wantAssumptions || wantReductions do return
+  let (specs, requests) ← readInput libDir
+  let mut regions : Array CompactedRegion := #[]
+  if !wantPremises then
+    let (env, mods, allRegions, missingIndexed) ← loadSpecs specs
+    regions := allRegions
+    let missing := missingIndexed.map (·.2)
+    if wantAssumptions then
+      writeToPath assumptionsPath (writeAssumptions · env mods missing)
+    if wantReductions then
+      writeToPath reductionsPath (writeReductions · env mods missing requests)
+  else
+    let scanSpecs := specs.filter (·.scan)
+    let ctxSpecs := specs.filter (!·.scan)
+    let (envScan, mods, scanRegions, missingScanIndexed) ← loadSpecs scanSpecs
+    regions := scanRegions
+    writeToPath premisesPath (writePremises · envScan mods (missingScanIndexed.map (·.2)))
+    if wantAssumptions || wantReductions then
+      let (envCtx, _, ctxRegions, missingCtxIndexed) ← loadSpecs ctxSpecs
+      regions := regions ++ ctxRegions
+      let env := mergeEnvBehind envScan envCtx
+      let missing := (missingScanIndexed ++ missingCtxIndexed).qsort (fun a b => a.1 < b.1)
+        |>.map (·.2)
+      if wantAssumptions then
+        writeToPath assumptionsPath (writeAssumptions · env mods missing)
+      if wantReductions then
+        writeToPath reductionsPath (writeReductions · env mods missing requests)
+  -- Keep all mapped compacted regions reachable until every scan has written its output.
+  if regions.isEmpty then (← IO.getStdout).flush
 
 end CslibFrontierScripts.SecurityPremises
 
@@ -1490,5 +1629,9 @@ unsafe def main (args : List String) : IO Unit :=
   | [libDir] => CslibFrontierScripts.SecurityPremises.run libDir
   | [libDir, "--assumptions"] => CslibFrontierScripts.SecurityPremises.runAssumptions libDir
   | [libDir, "--reductions"] => CslibFrontierScripts.SecurityPremises.runReductions libDir
-  | _ => throw <| IO.userError
-      "usage: SecurityPremises [<lib-dir> [--assumptions | --reductions]] < modules.txt"
+  | [libDir, "--bundle", premisesPath, assumptionsPath, reductionsPath] =>
+      CslibFrontierScripts.SecurityPremises.runBundle libDir premisesPath assumptionsPath
+        reductionsPath
+  | _ => throw <| IO.userError <|
+      "usage: SecurityPremises [<lib-dir> [--assumptions | --reductions | " ++
+        "--bundle <premises> <assumptions> <reductions>]] < modules.txt"

@@ -161,6 +161,53 @@ class OutputCheckTests(unittest.TestCase):
         self.assertIn("run `lake build CslibFrontier`", str(error.exception.code))
         self.assertNotIn("CslibFrontierTests", str(error.exception.code))
 
+    def test_iter_ileans_and_definitions_only_trim_usages(self) -> None:
+        self.write(self.reference, "CslibFrontier.ilean", json.dumps({
+            "module": "CslibFrontier",
+            "directImports": [["CslibFrontier.A", False, False, False],
+                              ["CslibFrontier.B", False, False, False]],
+            "references": [],
+        }))
+        self.write(self.reference, "CslibFrontier/A.ilean", json.dumps({
+            "module": "CslibFrontier.A",
+            "directImports": [],
+            "references": [
+                [0, "CslibFrontier.A", "A.kept"],
+                {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                [0, "CslibFrontier.A", "A.refOnly"],
+                {"definition": None, "usages": [[3, 0, 3, 7]]},
+                [1, "CslibFrontier.A", "localVar"],
+                {"definition": [4, 0, 4, 8], "usages": []},
+            ],
+        }))
+        self.write(self.reference, "CslibFrontier/B.ilean", json.dumps({
+            "module": "CslibFrontier.B",
+            "directImports": [],
+            "references": {
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.kept"}}):
+                    {"definition": [1, 0, 1, 4], "usages": [[2, 0, 2, 4]]},
+                json.dumps({"c": {"m": "CslibFrontier.B", "n": "B.refOnly"}}):
+                    {"definition": None, "usages": [[3, 0, 3, 7]]},
+            },
+        }))
+        streamed = dict(lo.iter_ileans(
+            self.reference, glob=lambda _: [], roots=("CslibFrontier",), definitions_only=True
+        ))
+        self.assertEqual(sorted(streamed), ["CslibFrontier.A", "CslibFrontier.B"])
+        a_refs = list(lo.constant_references(streamed["CslibFrontier.A"]))
+        self.assertEqual(a_refs, [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})])
+        b_refs = list(lo.constant_references(streamed["CslibFrontier.B"]))
+        self.assertEqual(b_refs, [("B.kept", "CslibFrontier.B", {"definition": [1, 0, 1, 4]})])
+        with mock.patch.object(lo, "load_constants", return_value=({}, [])):
+            lib = lo.Library(self.reference, roots=("CslibFrontier",), exported_only=True)
+        self.assertTrue(lib.definitions_only)
+        self.assertEqual(
+            list(lib.references("CslibFrontier.A", definitions_only=True)),
+            [("A.kept", "CslibFrontier.A", {"definition": [1, 0, 1, 4]})],
+        )
+        with self.assertRaisesRegex(ValueError, "definitions_only=True"):
+            list(lib.references("CslibFrontier.A"))
+
 
 class InventoryTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -197,6 +244,11 @@ class InventoryTests(unittest.TestCase):
         ir.parent.mkdir(parents=True)
         ir.write_text("fixture")
         self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        # Merge-group build handoffs omit `ir/<mod>.ltar` while keeping its descriptor in `.trace`.
+        self.artifacts("Demo", c="0" * 16 + ".c", l="a" * 16 + ".ltar")
+        self.assertTrue(lo.module_outputs_present(self.build, "Demo"))
+        self.artifacts("Demo", c="0" * 16 + ".c", l="bad.ltar")
+        self.assertFalse(lo.module_outputs_present(self.build, "Demo"))
 
     def test_missing_and_malformed_trace_is_refused(self) -> None:
         self.assertFalse(lo.module_outputs_present(self.build, "Demo"))

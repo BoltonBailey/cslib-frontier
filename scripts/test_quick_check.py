@@ -28,6 +28,9 @@ class QuickCheckTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.git("init", "-q")
+        # Detached Git maintenance can still be writing .git/objects at teardown (#15740).
+        self.git("config", "maintenance.auto", "false")
+        self.git("config", "gc.auto", "0")
         self.git("config", "user.name", "Quick fixture")
         self.git("config", "user.email", "quick@example.invalid")
         self.write(".gitignore", ".lake/\n")

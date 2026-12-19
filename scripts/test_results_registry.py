@@ -430,6 +430,37 @@ register_result "no-spoof" where
             with self.assertRaisesRegex(ValueError, "valid JSON"):
                 registry.load_lean_registry(self.root)
 
+    def test_results_export_and_no_build_check_skip_redundant_lake_and_lean_runs(self):
+        manifest = {"schema_version": 1, "results": [self.entry]}
+        export_file = self.root / "results_export.json"
+        export_file.write_text(json.dumps(manifest), encoding="utf-8")
+
+        # Precomputed `--results-export` skips both `lake build --no-build` and `ExportResults.lean`.
+        with patch.object(
+            registry.subprocess, "run", side_effect=AssertionError("subprocess should not run")
+        ):
+            self.assertEqual(
+                registry.load_lean_registry(self.root, results_export=export_file), manifest
+            )
+            collected = registry.collect(self.root, check_build=False, results_export=export_file)
+            self.assertEqual(len(collected), 1)
+            self.assertEqual(collected[0]["id"], "example")
+
+        # `compiled_constants(..., check_build=False)` skips `lake build --no-build *modules`.
+        with patch.object(
+            registry.lean_outputs, "run", side_effect=AssertionError("lake --no-build should not run")
+        ), patch.object(
+            registry.lean_outputs, "load_constants", return_value=({"Cslib.example": self.constant}, [])
+        ) as load:
+            consts = registry.compiled_constants([self.entry], check_build=False)
+        self.assertEqual(consts, {"Cslib.example": self.constant})
+        load.assert_called_once()
+
+        # `--from-source` rejects `--results-export`.
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            registry.main(["--from-source", "--results-export", str(export_file)])
+        self.assertEqual(cm.exception.code, 2)
+
     def test_reviewed_entries_require_verified_locators_with_legacy_allowlist(self):
         note = "Non-author agent reviewer-jetski on PR #10 against Example2026 p. 3."
 

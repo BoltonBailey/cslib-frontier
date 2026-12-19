@@ -275,6 +275,46 @@ class MainTests(unittest.TestCase):
         self.assertIn(HELPER, out)
         self.assertIn("report only", out)
 
+    def test_scan_output_reads_precomputed_file_and_checks_missing(self) -> None:
+        scan_file = self.baseline.parent / "precomputed.jsonl"
+        scan_file.write_text(OUTPUT + "\n", encoding="utf-8")
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")):
+            code, out, err = self.run_main(
+                {SCHNORR: entry(SCHNORR_PATH, ["hDL"]), HELPER: entry(HELPER_PATH, ["hε"])},
+                "--scan-output", str(scan_file),
+            )
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("2 flagged theorem(s)", out)
+
+        missing_file = self.baseline.parent / "missing.jsonl"
+        missing_file.write_text(
+            json.dumps({"theorems": 0, "modules": 0, "missing": ["CslibFrontier.Missing"]}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(missing_file))
+        self.assertIn("build outputs are missing", str(raised.exception.code))
+
+        truncated = self.baseline.parent / "truncated.jsonl"
+        truncated.write_text("", encoding="utf-8")
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(truncated))
+        self.assertIn("missing summary row", str(raised.exception.code))
+
+        wrong_mode = self.baseline.parent / "assumptions.jsonl"
+        wrong_mode.write_text(
+            json.dumps({"a": "Cslib.Crypto.DDH", "m": "CslibFrontier.Crypto.X", "l": 1, "doc": ""})
+            + "\n"
+            + json.dumps({"theorems": 1, "modules": 1, "missing": []}) + "\n",
+            encoding="utf-8",
+        )
+        with mock.patch.object(c, "scan", side_effect=AssertionError("Lean scan must not run")), \
+                self.assertRaises(SystemExit) as raised:
+            self.run_main({}, "--scan-output", str(wrong_mode))
+        self.assertIn("invalid SecurityPremises scan output", str(raised.exception.code))
+
     def test_update_then_justify(self) -> None:
         self.assertEqual(self.run_main({}, "--update-baseline")[0], 0)
         written = json.loads(self.baseline.read_text())

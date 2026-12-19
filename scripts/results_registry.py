@@ -428,35 +428,57 @@ def module_path(module: str, root: Path) -> Path:
     return root / (module.replace(".", "/") + ".lean")
 
 
-def load_lean_registry(root: Path = ROOT) -> dict:
+def load_lean_registry(
+    root: Path = ROOT,
+    *,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> dict:
     """Export canonical Lean entries only after Lake confirms their outputs are current.
 
-    Checked declarations do not establish paper correspondence: recorded citations still
-    require source review, independently of successful elaboration and export.
+    When `results_export` is provided, read the precomputed `scripts/ExportResults.lean` JSON
+    payload from disk instead of invoking Lake/Lean again. Checked declarations do not establish
+    paper correspondence: recorded citations still require source review, independently of
+    successful elaboration and export.
     """
-    subprocess.run(
-        ["lake", "build", "--no-build", "CslibFrontierResults"],
-        cwd=root,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
-    exported = subprocess.run(
-        ["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
-        cwd=root,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
+    if results_export is not None:
+        raw = results_export.read_text(encoding="utf-8")
+    else:
+        if check_build:
+            subprocess.run(
+                ["lake", "build", "--no-build", "CslibFrontierResults"],
+                cwd=root,
+                text=True,
+                check=True,
+                capture_output=True,
+            )
+        exported = subprocess.run(
+            ["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
+            cwd=root,
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+        raw = exported.stdout
     try:
-        manifest = json.loads(exported.stdout)
+        manifest = json.loads(raw)
     except (json.JSONDecodeError, TypeError) as error:
         raise ValueError("Lean registry exporter did not produce valid JSON") from error
     return manifest
 
 
-def collect(root: Path = ROOT) -> list[dict]:
-    manifest = load_lean_registry(root)
+def collect(
+    root: Path = ROOT,
+    *,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> list[dict]:
+    if check_build and results_export is None:
+        manifest = load_lean_registry(root)
+    else:
+        manifest = load_lean_registry(
+            root, check_build=check_build, results_export=results_export
+        )
     if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
         raise ValueError("Unsupported registry schema")
     if not isinstance(manifest.get("results"), list):
@@ -646,14 +668,15 @@ def validate_constants(entries: list[dict], constants: dict[str, dict]) -> None:
                 raise ValueError(f"Not a public theorem defined in {expected_mod}: {name}")
 
 
-def compiled_constants(entries: list[dict]) -> dict[str, dict]:
+def compiled_constants(entries: list[dict], *, check_build: bool = True) -> dict[str, dict]:
     mod_set = {e["module"] for e in entries}
     for entry in entries:
         mod_set.update((entry.get("corollary_modules") or {}).values())
     modules = sorted(mod_set)
-    # Do not certify a renamed/removed declaration from stale local output. CI has already
-    # built these modules, so this is a cheap freshness assertion rather than another build.
-    lean_outputs.run(["lake", "build", "--no-build", *modules], capture_output=True)
+    if check_build:
+        # Do not certify a renamed/removed declaration from stale local output. CI has already
+        # built these modules, so this is a cheap freshness assertion rather than another build.
+        lean_outputs.run(["lake", "build", "--no-build", *modules], capture_output=True)
     constants, _ = lean_outputs.load_constants(lean_outputs.DEFAULT_BUILD_DIR, modules)
     return constants
 
@@ -1128,13 +1151,42 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="fail if any entry uses a freeform topic absent from CANONICAL_TOPICS",
     )
+    parser.add_argument(
+        "--no-build-check",
+        action="store_true",
+        help="skip `lake build --no-build` freshness checks (caller already verified build outputs)",
+    )
+    parser.add_argument(
+        "--results-export",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="read precomputed `scripts/ExportResults.lean` JSON output from FILE instead of spawning Lean",
+    )
     args = parser.parse_args(argv)
-    if args.from_source and (args.compiled or args.markdown or args.papers):
-        parser.error("--from-source cannot be combined with --compiled, --markdown, or --papers")
+    if args.from_source and (
+        args.compiled or args.markdown or args.papers or args.results_export is not None
+    ):
+        parser.error(
+            "--from-source cannot be combined with --compiled, --markdown, --papers, or --results-export"
+        )
     try:
-        entries = collect_from_source() if args.from_source else collect()
+        if args.from_source:
+            entries = collect_from_source()
+        elif not args.no_build_check and args.results_export is None:
+            entries = collect()
+        else:
+            entries = collect(
+                check_build=not args.no_build_check,
+                results_export=args.results_export,
+            )
         if args.compiled:
-            validate_constants(entries, compiled_constants(entries))
+            constants = (
+                compiled_constants(entries)
+                if not args.no_build_check
+                else compiled_constants(entries, check_build=False)
+            )
+            validate_constants(entries, constants)
         missing = unmapped_topics(entries)
         if missing and (args.warn_unmapped_topics or args.strict_topics):
             for raw, ids in missing.items():
