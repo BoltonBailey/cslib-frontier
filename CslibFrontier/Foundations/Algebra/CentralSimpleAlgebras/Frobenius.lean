@@ -14,7 +14,7 @@ public import Mathlib.Algebra.Quaternion
 public import Mathlib.FieldTheory.IsRealClosed.Basic
 
 import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebras.QuaternionAlbert
-import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
+import CslibFrontier.Foundations.FieldTheory.NullstellensatzAndArtinSchreier.RealClosedQuadraticClosure
 
 /-!
 # Real-Closed Generalization of Frobenius's (1878) Theorem and Real-Closed Brauer Group
@@ -61,8 +61,7 @@ arbitrary real-closed field `R`:
      `D` into `±1`-eigenspaces under `y ↦ -i y i`, producing an anticommuting `j` with `j ^ 2 = -1`
      and `D ≃ₐ[R] ℍ[R]`.
 * The canonical real-closed linear order and algebraic closure of `QuadraticAlgebra R (-1) 0` are
-  reused from
-  `CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier`.
+  reused from `NullstellensatzAndArtinSchreier.RealClosedQuadraticClosure`.
 
 ## References
 
