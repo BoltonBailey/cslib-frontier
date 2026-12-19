@@ -16361,6 +16361,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Auto
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.ConcreteScheme
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadColumns
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Protocol
 public import CslibFrontier.Crypto.Computational.MLDSA.ResponseBinding
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
