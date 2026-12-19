@@ -524,6 +524,7 @@ public import CslibFrontier.DataStructure.SplayTree.WilberSecond.ArboralSatisfac
 public import CslibFrontier.Foundations.Algebra.Polynomial.PolishchukSpielman
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Activation
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.Invariants
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.BlockPebbling.BitProbe
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierEntropy
 public import CslibFrontier.Computability.Complexity.Classes.Immune.Core
 public import CslibFrontier.Computability.PolyTime.CSP.Table
@@ -9344,6 +9345,7 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.ExpectedTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage2Swap
 public import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork.Concrete
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.BlockPebbling.Stream
 public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabulation.AffineBitHash
 public import CslibFrontier.Foundations.Algebra.Polynomial.DyadicSignProductBounds
 public import CslibFrontier.Crypto.Protocols.DAP.Spec
