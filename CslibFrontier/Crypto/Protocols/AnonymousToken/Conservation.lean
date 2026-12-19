@@ -13,13 +13,9 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.List.Dedup
 
 /-!
 # Extracted credit conservation for single-issuer VOLE-ACT
@@ -493,7 +489,8 @@ theorem nodup_spends_of_validTrace
     ((spends reqs).map fun s => (s.ctx, s.nullifier)).Nodup :=
   nodup_spends_of_validTraceFrom h
 
-private theorem mem_reqs_of_mem_spends
+/-- Every spend appearing in `spends reqs` comes from a `.spend` entry in `reqs`. -/
+theorem mem_reqs_of_mem_spends
     {reqs : List (Request Nullifier Context Opening Commitment Sig)}
     {s : SpendRequest Nullifier Context Opening Commitment Sig}
     (hs : s ∈ spends reqs) : Request.spend s ∈ reqs := by

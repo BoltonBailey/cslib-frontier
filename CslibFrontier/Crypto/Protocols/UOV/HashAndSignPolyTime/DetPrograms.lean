@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -102,21 +101,21 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (machine : Turing.MultiTapePTM k Bool Control Bool) :
     IsOraclePPT encBool
       (detPSDistinguisherWord sys psBound keyC keyD c d k Control machine) := by
-  have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have htLen := sys.targetLen_poly
   let entryEnc : DetPSCacheEntry ↪ List Bool := encProd encBits (encSilentOption encBits)
   let stateEnc : List (List Bool × DetPSCacheEntry) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) (encList encBits)
   let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encBits) encBits
-  have hRun := hreplay.run_interpret_preprocess_open_of_bounded_growth
+  have hRun := (ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
+      ).run_interpret_preprocess_open_of_bounded_growth
     (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
     (handler := fun a req st => wordDetPSHandler sys.targetLen psBound a.1 req st)
     (prepare := fun a => (a.1.1, a.1.2, a.2)) (initial := fun _ => ([], []))
     (growth := fun a w => 16 * w.length + 12 * sys.targetLen a.1.1 + 8 * psBound a.1.1 + 64)
     (by fun_prop) (by realize_ppt [wordDetPSHandler]) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨n, pk⟩, coins⟩ req ⟨cache, signed⟩ _ res hres => by
+    fun ⟨⟨n, pk⟩, coins⟩ req ⟨cache, signed⟩ _ res hres => by
       refine ⟨trivial, ?_⟩
       have hdec (w : List Bool) :
           (encSilentOption encBits (decodePreimageWord w)).length ≤ w.length + 1 := by
@@ -130,7 +129,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       · enc_len [stateEnc, entryEnc]
       · have := hdec (dropDelimited (List.take (psBound n) ‹_›))
         have hdrop := length_dropDelimited_le (List.take (psBound n) ‹_›)
-        enc_len [stateEnc, entryEnc, List.length_take] at hdrop ⊢)
+        enc_len [stateEnc, entryEnc, List.length_take] at hdrop ⊢
   realize_ppt [detPSDistinguisherWord]
 
 /-- Caller context for target-embedding deterministic handlers. -/
@@ -265,6 +264,40 @@ private theorem isPPTOn_exists_mono_poly_length {α β : Type}
     fun _ _ hle => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hle 1) d),
     by fun_prop, hlen⟩
 
+private theorem isPPTOn_run_savedWordReplay_detTarget (sys : WordTrapdoorPreimageSystem)
+    (keyC keyD c d k : ℕ) (Control : Type) [Finite Control]
+    (machine : Turing.MultiTapePTM k Bool Control Bool)
+    {State : Type} (stateEnc : State ↪ List Bool) (init : State)
+    (handler : DetTargetCaller → Bool × List Bool → State → ProbComp (List Bool × State))
+    (hHandler : IsPPTOn (encHandlerCall (encProd encDetTargetCaller encBits) encBool stateEnc)
+      (encProd encBits stateEnc) (fun x => handler x.1.1 x.2.1 x.2.2))
+    (hGrow : ∀ B : ℕ → ℕ,
+      (∀ a x, x ∈ (ProbComp.eval (sys.wordSampleSimPair a.1 a.2)).support →
+        (encWordOptPair x).length ≤ B (encProd encUnary encBits a).length) →
+      ∀ (caller : DetTargetCaller) (req : Bool × List Bool) (st : State)
+        (res : List Bool × State),
+        res ∈ (ProbComp.eval (handler caller req st)).support →
+        (stateEnc res.2).length ≤ (stateEnc st).length +
+          (16 * req.2.length + 16 * caller.yStarWord.length +
+            16 * B (encProd encUnary encBits (caller.n, caller.pk)).length + 64)) :
+    IsPPTOn (encProd encDetTargetCaller encBits) (encProd (encProd encBits encBits) stateEnc)
+      (fun a => (OracleComp.interpret
+        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
+          (fun req st => handler a.1 req st))
+        (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
+          c d keyC keyD (a.1.n, a.1.pk, a.2))).run init) := by
+  have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
+  obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
+  exact hreplay.run_interpret_preprocess_of_bounded_growth
+    (input := encProd encDetTargetCaller encBits) (operationEncoding := encBool)
+    (stateEncoding := stateEnc) (handler := fun a req st => handler a.1 req st)
+    (prepare := fun a => (a.1.n, a.1.pk, a.2)) (initial := fun _ => init)
+    (growth := fun a w =>
+      16 * w.length + 16 * a.1.yStarWord.length +
+        16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
+    (by fun_prop) hHandler (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by growth_poly)
+    fun a req st _ res hres => ⟨trivial, hGrow B hB a.1 req st res hres⟩
+
 theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (psBound : ℕ → ℕ)
     (hpsBound : ComputableInPolyTime psBound encUnary encUnary)
@@ -272,23 +305,12 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (machine : Turing.MultiTapePTM k Bool Control Bool) :
     IsOraclePPT encBool
       (detPSOneDistinguisherWord sys psBound keyC keyD c d k Control machine) := by
-  have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
   have htLen := sys.targetLen_poly
-  obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
-  let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
-    encProd encDetTargetCaller encBits
-  have hRun := hreplay.run_interpret_preprocess_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := encDetPSOneState)
-    (handler := fun a req st => wordDetPSOneSimHandler sys a.1 req st)
-    (prepare := fun a => (a.1.n, a.1.pk, a.2)) (initial := fun _ => ⟨[], [], 0⟩)
-    (growth := fun a w =>
-      16 * w.length + 16 * a.1.yStarWord.length +
-        16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
-    (by fun_prop) (by realize_ppt [wordDetPSOneSimHandler]) (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, signed, hCount⟩ _ res hres => by
-      refine ⟨trivial, ?_⟩
+  have hRun := isPPTOn_run_savedWordReplay_detTarget sys keyC keyD c d k Control machine
+    encDetPSOneState ⟨[], [], 0⟩ (wordDetPSOneSimHandler sys)
+    (by realize_ppt [wordDetPSOneSimHandler])
+    fun B hB ⟨n, pk, yStarWord, jVal⟩ req ⟨cache, signed, hCount⟩ res hres => by
       supp_cases hres [wordDetPSOneSimHandler, apply_ite ProbComp.eval]
       · exact Nat.le_add_right _ _
       · enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
@@ -300,7 +322,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
           encDetPSOneEntryFields]
       · have := hB (n, pk) _ ‹_›
         enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
-          encDetPSOneEntryFields, encWordOptPair] at this ⊢)
+          encDetPSOneEntryFields, encWordOptPair] at this ⊢
   realize_ppt [detPSOneDistinguisherWord]
 
 /-- Cache entry stored by `wordDetInvHandler`. -/
@@ -377,23 +399,10 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
     (machine : Turing.MultiTapePTM k Bool Control Bool) :
     IsPPTOn encTrapdoorInput (encSilentOption encBits)
       (fun p => detInverterWord sys keyC keyD c d k Control machine p.1 p.2) := by
-  have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   have hsmp := sys.isPPTOn_wordSampleSimPair
-  have htLen := sys.targetLen_poly
-  obtain ⟨B, _, hBp, hB⟩ := isPPTOn_exists_mono_poly_length sys.isPPTOn_wordSampleSimPair
-  let callerEnc : DetTargetCaller × List Bool ↪ List Bool :=
-    encProd encDetTargetCaller encBits
-  have hRun := hreplay.run_interpret_preprocess_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := encDetInvState)
-    (handler := fun a req st => wordDetInvHandler sys a.1 req st)
-    (prepare := fun a => (a.1.n, a.1.pk, a.2)) (initial := fun _ => ⟨[], 0⟩)
-    (growth := fun a w =>
-      16 * w.length + 16 * a.1.yStarWord.length +
-        16 * B (encProd encUnary encBits (a.1.n, a.1.pk)).length + 64)
-    (by fun_prop) (by realize_ppt [wordDetInvHandler]) (by fun_prop)
-    (fun _ _ => True) (fun _ => trivial) (by growth_poly)
-    (fun ⟨⟨n, pk, yStarWord, jVal⟩, coins⟩ req ⟨cache, hCount⟩ _ res hres => by
-      refine ⟨trivial, ?_⟩
+  have hRun := isPPTOn_run_savedWordReplay_detTarget sys keyC keyD c d k Control machine
+    encDetInvState ⟨[], 0⟩ (wordDetInvHandler sys) (by realize_ppt [wordDetInvHandler])
+    fun B hB ⟨n, pk, yStarWord, jVal⟩ req ⟨cache, hCount⟩ res hres => by
       supp_cases hres [wordDetInvHandler, apply_ite ProbComp.eval]
       · exact Nat.le_add_right _ _
       · enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
@@ -404,7 +413,7 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
       · exact Nat.le_add_right _ _
       · have := hB (n, pk) _ ‹_›
         enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
-          encDetInvEntryFields, encWordOptPair] at this ⊢)
+          encDetInvEntryFields, encWordOptPair] at this ⊢
   realize_ppt [detInverterWord]
 
 end Cslib.Crypto.UOV.HashAndSign

@@ -13,7 +13,9 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PPT
@@ -130,48 +132,23 @@ theorem computableInPolyTime_parseWordTag? :
     ComputableInPolyTime.encoding_comp ComputableInPolyTime.id'
   fun_prop
 
+@[scoped grind =]
 theorem parseWordTag?_wordTag (c : List Bool) (x : ℕ) :
     parseWordTag? (AnonymousToken.Conservation.wordTag c x) = some (c, x) := by
-  have hw :
-      AnonymousToken.Conservation.wordTag c x =
-        encProd encBits encBits (c, encNat x) := rfl
-  rw [hw]
-  have hvp : isValidWordPair (encProd encBits encBits (c, encNat x)) = true :=
-    isValidWordPair_encProd c (encNat x)
-  have huf : undelimit (encProd encBits encBits (c, encNat x)) = c := by
-    simp [encProd_apply, encBits_apply, undelimit_delimit_append]
-  have hdf : dropDelimited (encProd encBits encBits (c, encNat x)) = encNat x := by
-    simp [encProd_apply, encBits_apply, dropDelimited_delimit_append]
-  simp only [parseWordTag?, hvp, Bool.true_and, huf, hdf, Decoder.nat.decode_enc,
-    decide_true, ↓reduceIte]
+  change parseWordTag? (encProd encBits encBits (c, encNat x)) = some (c, x)
+  rw [parseWordTag?, isValidWordPair_encProd]
+  simp only [Bool.true_and, encProd_apply, encBits_apply, undelimit_delimit_append,
+    dropDelimited_delimit_append, Decoder.nat.decode_enc, decide_true, ↓reduceIte]
 
 theorem parseWordTag?_eq_some_iff (w c : List Bool) (x : ℕ) :
     parseWordTag? w = some (c, x) ↔ w = AnonymousToken.Conservation.wordTag c x := by
-  constructor
-  · intro h
-    cases hv :
-        isValidWordPair w &&
-          decide (encNat (Decoder.nat.decode (dropDelimited w)) = dropDelimited w) with
-    | false =>
-      simp only [parseWordTag?, hv, Bool.false_eq_true, ↓reduceIte] at h
-      cases h
-    | true =>
-      simp only [parseWordTag?, hv, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl⟩
-      rcases Bool.and_eq_true _ _ |>.mp hv with ⟨hvp, hnat⟩
-      unfold isValidWordPair at hvp
-      have hvp' : w = encProd encBits encBits (undelimit w, dropDelimited w) :=
-        (of_decide_eq_true hvp).symm
-      have hnat' : encNat (Decoder.nat.decode (dropDelimited w)) = dropDelimited w :=
-        of_decide_eq_true hnat
-      calc
-        w = encProd encBits encBits (undelimit w, dropDelimited w) := hvp'
-        _ = encProd encBits encBits
-              (undelimit w, encNat (Decoder.nat.decode (dropDelimited w))) := by rw [hnat']
-        _ = AnonymousToken.Conservation.wordTag (undelimit w)
-              (Decoder.nat.decode (dropDelimited w)) := rfl
-  · rintro rfl
-    exact parseWordTag?_wordTag c x
+  refine ⟨fun h => ?_, fun h => h ▸ parseWordTag?_wordTag c x⟩
+  dsimp only [parseWordTag?] at h
+  split_ifs at h with hv
+  simp only [Option.some.injEq, Prod.mk.injEq] at h
+  simp only [isValidWordPair, Bool.and_eq_true, decide_eq_true_eq] at hv
+  rcases h with ⟨rfl, rfl⟩
+  exact hv.1.symm.trans (congrArg (fun b => encProd encBits encBits (undelimit w, b)) hv.2.symm)
 
 /-- Checked parser for salted tag random-oracle queries `((c, t), r)` encoded as
 `encProd encBits encBits (wordTag c t, encBitString sLen r)`. -/
@@ -186,26 +163,19 @@ theorem parseSaltedTagQuery?_eq_some_iff (sLen : ℕ) (w c : List Bool) (t : ℕ
     parseSaltedTagQuery? sLen w = some ((c, t), r) ↔
       w = encProd encBits encBits
         (AnonymousToken.Conservation.wordTag c t, encBitString sLen r) := by
-  constructor
-  · intro h
-    dsimp only [parseSaltedTagQuery?] at h
-    cases hq : parseSaltedQuery? sLen w with
-    | none => simp [hq] at h
-    | some mr =>
-      simp only [hq, Option.map_eq_some_iff] at h
-      rcases h with ⟨tag, htag, hpair⟩
-      have heq : mr = (AnonymousToken.Conservation.wordTag c t, r) := by
-        cases hpair
-        simp only [parseWordTag?_eq_some_iff] at htag
-        exact Prod.ext htag rfl
-      rw [heq] at hq
-      exact (parseSaltedQuery?_eq_some_iff sLen w _ r).mp hq
-  · rintro rfl
-    dsimp only [parseSaltedTagQuery?]
-    rw [parseSaltedQuery?_encProd]
-    dsimp only
-    rw [parseWordTag?_wordTag]
-    rfl
+  refine ⟨fun h => ?_, fun h => by
+    subst h
+    simp only [parseSaltedTagQuery?, parseSaltedQuery?_encProd, parseWordTag?_wordTag,
+      Option.map_some]⟩
+  dsimp only [parseSaltedTagQuery?] at h
+  cases hq : parseSaltedQuery? sLen w with
+  | none => simp [hq] at h
+  | some mr =>
+    rcases mr with ⟨m, r'⟩
+    simp only [hq, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    rcases h with ⟨tag, htag, rfl, rfl⟩
+    rw [(parseWordTag?_eq_some_iff _ _ _).mp htag] at hq
+    exact (parseSaltedQuery?_eq_some_iff sLen w _ r').mp hq
 
 /-- Filter a word-level random-oracle cache to well-formed queries parsed by `parse`, projecting
 stored digest words to `BitString tLen`. -/
@@ -287,6 +257,55 @@ private theorem computableInPolyTime_romFindBindingCollision
   option_match_to_elim
   polytime
 
+/-- Caller context `((n, ck), (pk, sk))` threaded through commitment-binding word handlers. -/
+abbrev BindingCaller := (ℕ × List Bool) × (List Bool × List Bool)
+
+private abbrev bindingCallerEnc : BindingCaller ↪ List Bool :=
+  encProd AnonymousToken.encParamInput (encProd encBits encBits)
+
+/-- Parameterized word-level stateful handler shared by `detBindingHandlerWord` and
+`saltedBindingHandlerWord`. -/
+@[expose] noncomputable def bindingHandlerWordOf {Cache : Type}
+    (sys : WordTrapdoorPreimageSystem)
+    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
+    (getRo : Cache → List (List Bool × List Bool))
+    (setRo : Cache → List (List Bool × List Bool) → Cache)
+    (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
+    (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
+    (signWord : BindingCaller → Cache → List WordConservationRequest → WordConservationRequest →
+      ProbComp (List Bool × (Cache × List WordConservationRequest)))
+    (caller : BindingCaller) (q : Bool × List Bool)
+    (st : Cache × List WordConservationRequest) :
+    ProbComp (List Bool × (Cache × List WordConservationRequest)) :=
+  let ((n, ck), (pk, _)) := caller
+  let (cache, accepted) := st
+  let (isHash, word) := q
+  if isHash then do
+    let (y, roCache') ← lookupOrSampleWord (sys.targetLen n) word (getRo cache)
+    return (y, (setRo cache roCache', accepted))
+  else
+    match AnonymousToken.Conservation.wordRequestDecoder.decode word with
+    | .issue ir =>
+      if decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment) then
+        signWord caller cache accepted (.issue ir)
+      else
+        return (encSilentOption encBits none, (cache, accepted))
+    | .spend sr =>
+      if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
+          sr.changeCommitment) &&
+          decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
+          !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
+        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
+          sr.inputNote sr.oldOpening
+        let (y₁, roCache₁) ← lookupOrSampleWord (sys.targetLen n)
+          (verifyQuery n pk m₁ sr.signature) (getRo cache)
+        if verifyCheck n pk m₁ sr.signature y₁ then
+          signWord caller (setRo cache roCache₁) accepted (.spend sr)
+        else
+          return (encSilentOption encBits none, (setRo cache roCache₁, accepted))
+      else
+        return (encSilentOption encBits none, (cache, accepted))
+
 /-- Process an accepted request by signing its target and appending it to the transcript. -/
 @[expose] noncomputable def detBindingSignWord (sys : WordTrapdoorPreimageSystem) (n : ℕ)
     (sk : List Bool) (roCache : List (List Bool × List Bool))
@@ -304,40 +323,17 @@ private theorem computableInPolyTime_romFindBindingCollision
 /-- Word-level stateful handler for `detCommitmentBindingReductionWord`. -/
 @[expose] noncomputable def detBindingHandlerWord (sys : WordTrapdoorPreimageSystem)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
-    (caller : (ℕ × List Bool) × (List Bool × List Bool))
-    (q : Bool × List Bool)
+    (caller : (ℕ × List Bool) × (List Bool × List Bool)) :
+    (q : Bool × List Bool) →
     (st : (List (List Bool × List Bool) × List (List Bool × Option (List Bool))) ×
-      List WordConservationRequest) :
+      List WordConservationRequest) →
     ProbComp (List Bool ×
       ((List (List Bool × List Bool) × List (List Bool × Option (List Bool))) ×
         List WordConservationRequest)) :=
-  let ((n, ck), (pk, sk)) := caller
-  let ((roCache, invCache), accepted) := st
-  let (isHash, word) := q
-  if isHash then do
-    let (y, roCache') ← lookupOrSampleWord (sys.targetLen n) word roCache
-    return (y, ((roCache', invCache), accepted))
-  else
-    match AnonymousToken.Conservation.wordRequestDecoder.decode word with
-    | .issue ir =>
-      if decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment) then
-        detBindingSignWord sys n sk roCache invCache accepted (.issue ir)
-      else
-        return (encSilentOption encBits none, ((roCache, invCache), accepted))
-    | .spend sr =>
-      if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-          sr.changeCommitment) &&
-          decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-          !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
-        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
-          sr.inputNote sr.oldOpening
-        let (y₁, roCache₁) ← lookupOrSampleWord (sys.targetLen n) m₁ roCache
-        if sys.wordCheck n pk y₁ (decodePreimageWord sr.signature) then
-          detBindingSignWord sys n sk roCache₁ invCache accepted (.spend sr)
-        else
-          return (encSilentOption encBits none, ((roCache₁, invCache), accepted))
-      else
-        return (encSilentOption encBits none, ((roCache, invCache), accepted))
+  bindingHandlerWordOf sys com Prod.fst (fun c ro => (ro, c.2)) detVerifyQuery (detVerifyCheck sys)
+    (fun ((n, _), (_, sk)) (roCache, invCache) acc req =>
+      detBindingSignWord sys n sk roCache invCache acc req)
+    caller
 
 /-- Word-level PPT commitment-binding reduction corresponding to
 `HashAndSign.detCommitmentBindingReduction`. -/
@@ -387,12 +383,6 @@ private theorem lazyInvertWord_support {sys : WordTrapdoorPreimageSystem} {n inv
     hInvMax (xOpt, invCache') hsupp
   simp only [encMemoCache, encBits_apply] at hsize
   omega
-
-/-- Caller context `((n, ck), (pk, sk))` threaded through commitment-binding word handlers. -/
-abbrev BindingCaller := (ℕ × List Bool) × (List Bool × List Bool)
-
-private abbrev bindingCallerEnc : BindingCaller ↪ List Bool :=
-  encProd AnonymousToken.encParamInput (encProd encBits encBits)
 
 private theorem isPPTOn_requestCases {Caller β : Type}
     {encIn : Caller ↪ List Bool} {encOut : β ↪ List Bool}
@@ -510,49 +500,6 @@ private theorem bindingCaller_step_bounds {sys : WordTrapdoorPreimageSystem}
   · have h := hDecB word
     simp only [encBits_apply] at h
     exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
-
-/-- Parameterized word-level stateful handler shared by `detBindingHandlerWord` and
-`saltedBindingHandlerWord`. -/
-@[expose] noncomputable def bindingHandlerWordOf {Cache : Type}
-    (sys : WordTrapdoorPreimageSystem)
-    (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
-    (getRo : Cache → List (List Bool × List Bool))
-    (setRo : Cache → List (List Bool × List Bool) → Cache)
-    (verifyQuery : ℕ → List Bool → List Bool → List Bool → List Bool)
-    (verifyCheck : ℕ → List Bool → List Bool → List Bool → List Bool → Bool)
-    (signWord : BindingCaller → Cache → List WordConservationRequest → WordConservationRequest →
-      ProbComp (List Bool × (Cache × List WordConservationRequest)))
-    (caller : BindingCaller) (q : Bool × List Bool)
-    (st : Cache × List WordConservationRequest) :
-    ProbComp (List Bool × (Cache × List WordConservationRequest)) :=
-  let ((n, ck), (pk, _)) := caller
-  let (cache, accepted) := st
-  let (isHash, word) := q
-  if isHash then do
-    let (y, roCache') ← lookupOrSampleWord (sys.targetLen n) word (getRo cache)
-    return (y, (setRo cache roCache', accepted))
-  else
-    match AnonymousToken.Conservation.wordRequestDecoder.decode word with
-    | .issue ir =>
-      if decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment) then
-        signWord caller cache accepted (.issue ir)
-      else
-        return (encSilentOption encBits none, (cache, accepted))
-    | .spend sr =>
-      if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-          sr.changeCommitment) &&
-          decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-          !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
-        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
-          sr.inputNote sr.oldOpening
-        let (y₁, roCache₁) ← lookupOrSampleWord (sys.targetLen n)
-          (verifyQuery n pk m₁ sr.signature) (getRo cache)
-        if verifyCheck n pk m₁ sr.signature y₁ then
-          signWord caller (setRo cache roCache₁) accepted (.spend sr)
-        else
-          return (encSilentOption encBits none, (setRo cache roCache₁, accepted))
-      else
-        return (encSilentOption encBits none, (cache, accepted))
 
 section
 attribute [-simp] Cslib.Encoding.encProd_apply
@@ -870,39 +817,15 @@ theorem isPPT_detCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSyste
 @[expose] noncomputable def saltedBindingHandlerWord (sys : WordTrapdoorPreimageSystem)
     (saltLen : ℕ → ℕ)
     (com : ℕ → List Bool → List Bool → List Bool → ℕ → List Bool → List Bool)
-    (caller : (ℕ × List Bool) × (List Bool × List Bool))
-    (q : Bool × List Bool)
-    (st : List (List Bool × List Bool) × List WordConservationRequest) :
+    (caller : (ℕ × List Bool) × (List Bool × List Bool)) :
+    (q : Bool × List Bool) →
+    (st : List (List Bool × List Bool) × List WordConservationRequest) →
     ProbComp (List Bool × (List (List Bool × List Bool) × List WordConservationRequest)) :=
-  let ((n, ck), (pk, sk)) := caller
-  let (roCache, accepted) := st
-  let (isHash, word) := q
-  if isHash then do
-    let (y, roCache') ← lookupOrSampleWord (sys.targetLen n) word roCache
-    return (y, (roCache', accepted))
-  else
-    match AnonymousToken.Conservation.wordRequestDecoder.decode word with
-    | .issue ir =>
-      if decide (com n ck ir.nullifier ir.ctx ir.amount ir.opening = ir.commitment) then
-        saltedBindingSignWord sys (saltLen n) n sk roCache accepted (.issue ir)
-      else
-        return (encSilentOption encBits none, (roCache, accepted))
-    | .spend sr =>
-      if decide (com n ck sr.newNullifier sr.ctx sr.newCredit sr.newOpening =
-          sr.changeCommitment) &&
-          decide (sr.oldCredit + sr.oldRefund = sr.newCredit + sr.debit) &&
-          !AnonymousToken.Conservation.hasSpentNullifier accepted sr.ctx sr.nullifier then do
-        let sigPair := parseSaltedSigWord (saltLen n) sr.signature
-        let m₁ := AnonymousToken.Credit.target (com n ck) AnonymousToken.Conservation.wordTag
-          sr.inputNote sr.oldOpening
-        let (y₁, roCache₁) ←
-          lookupOrSampleWord (sys.targetLen n) (encProd encBits encBits (m₁, sigPair.1)) roCache
-        if sys.wordCheck n pk y₁ sigPair.2 then
-          saltedBindingSignWord sys (saltLen n) n sk roCache₁ accepted (.spend sr)
-        else
-          return (encSilentOption encBits none, (roCache₁, accepted))
-      else
-        return (encSilentOption encBits none, (roCache, accepted))
+  bindingHandlerWordOf sys com id (fun _ ro => ro) (saltedVerifyQuery saltLen)
+    (saltedVerifyCheck sys saltLen)
+    (fun ((n, _), (_, sk)) ro acc req =>
+      saltedBindingSignWord sys (saltLen n) n sk ro acc req)
+    caller
 
 /-- Word-level PPT commitment-binding reduction corresponding to
 `HashAndSign.saltedCommitmentBindingReduction`. -/
@@ -978,27 +901,14 @@ theorem isPPT_saltedCommitmentBindingReductionWord (sys : WordTrapdoorPreimageSy
       AnonymousToken.Conservation.Request (List Bool) (List Bool) (List Bool) (List Bool) Sig
   | .issue ir => .issue ir
   | .spend sr => .spend
-      { ctx := sr.ctx
-        nullifier := sr.nullifier
-        debit := sr.debit
-        refund := sr.refund
-        changeCommitment := sr.changeCommitment
-        oldCredit := sr.oldCredit
-        oldOpening := sr.oldOpening
-        oldRefund := sr.oldRefund
-        signature := f sr.signature
-        newNullifier := sr.newNullifier
-        newCredit := sr.newCredit
-        newOpening := sr.newOpening }
+      { ctx := sr.ctx, nullifier := sr.nullifier, debit := sr.debit, refund := sr.refund,
+        changeCommitment := sr.changeCommitment, oldCredit := sr.oldCredit,
+        oldOpening := sr.oldOpening, oldRefund := sr.oldRefund, signature := f sr.signature,
+        newNullifier := sr.newNullifier, newCredit := sr.newCredit, newOpening := sr.newOpening }
 
 private theorem mapWordRequestSig_outputPayload {Sig : Type} (f : List Bool → Sig)
     (r : WordConservationRequest) :
     (mapWordRequestSig f r).outputPayload = r.outputPayload := by
-  cases r <;> rfl
-
-private theorem mapWordRequestSig_signedMessage {Sig Target : Type} (f : List Bool → Sig)
-    (tag : List Bool → ℕ → Target) (r : WordConservationRequest) :
-    (mapWordRequestSig f r).signedMessage tag = r.signedMessage tag := by
   cases r <;> rfl
 
 /-- `hasSpentNullifier` is invariant under mapping spend signatures via `mapWordRequestSig`. -/
@@ -1013,18 +923,10 @@ theorem hasSpentNullifier_map_mapWordRequestSig {Sig : Type} (f : List Bool → 
 
 private abbrev mapWordSpendSig {Sig : Type} (f : List Bool → Sig) (sr : WordSpendReq) :
     AnonymousToken.Conservation.SpendRequest (List Bool) (List Bool) (List Bool) (List Bool) Sig :=
-  { ctx := sr.ctx
-    nullifier := sr.nullifier
-    debit := sr.debit
-    refund := sr.refund
-    changeCommitment := sr.changeCommitment
-    oldCredit := sr.oldCredit
-    oldOpening := sr.oldOpening
-    oldRefund := sr.oldRefund
-    signature := f sr.signature
-    newNullifier := sr.newNullifier
-    newCredit := sr.newCredit
-    newOpening := sr.newOpening }
+  { ctx := sr.ctx, nullifier := sr.nullifier, debit := sr.debit, refund := sr.refund,
+    changeCommitment := sr.changeCommitment, oldCredit := sr.oldCredit,
+    oldOpening := sr.oldOpening, oldRefund := sr.oldRefund, signature := f sr.signature,
+    newNullifier := sr.newNullifier, newCredit := sr.newCredit, newOpening := sr.newOpening }
 
 private theorem spends_map_mapWordRequestSig {Sig : Type} (f : List Bool → Sig)
     (reqs : List WordConservationRequest) :
@@ -1037,64 +939,26 @@ private theorem spends_map_mapWordRequestSig {Sig : Type} (f : List Bool → Sig
     | issue _ => exact ih
     | spend _ => exact congrArg (List.cons _) ih
 
-private theorem findSome_spends_map {Sig : Type} (f : List Bool → Sig)
-    (cert : List (AnonymousToken.Credit.Note (List Bool) (List Bool)))
-    (xs : List WordSpendReq) :
-    List.findSome?
-        (fun s : AnonymousToken.Conservation.SpendRequest (List Bool) (List Bool)
-            (List Bool) (List Bool) Sig =>
-          if s.inputNote ∈ cert then none
-          else some ({ payload := s.inputPayload, signature := s.signature } :
-            AnonymousToken.Token (AnonymousToken.Credit.Note (List Bool) (List Bool))
-              (List Bool) Sig))
-        (xs.map (mapWordSpendSig f)) =
-      (List.findSome?
-        (fun s =>
-          if s.inputNote ∈ cert then none
-          else some ({ payload := s.inputPayload, signature := s.signature } :
-            AnonymousToken.Token (AnonymousToken.Credit.Note (List Bool) (List Bool))
-              (List Bool) (List Bool)))
-        xs).map (fun tok => { tok with signature := f tok.signature }) := by
-  induction xs with
-  | nil => rfl
-  | cons s tl ih =>
-    rw [List.map_cons, List.findSome?_cons, List.findSome?_cons]
-    have hsIn : (mapWordSpendSig f s).inputNote = s.inputNote := rfl
-    have hsPay : (mapWordSpendSig f s).inputPayload = s.inputPayload := rfl
-    dsimp only
-    rw [hsIn, hsPay]
-    by_cases hmem : s.inputNote ∈ cert
-    · simp only [hmem, ↓reduceIte]
-      exact ih
-    · simp only [hmem, ↓reduceIte, Option.map_some]
-
 private theorem findNoteForgery_map_mapWordRequestSig {Sig : Type} (f : List Bool → Sig)
     (reqs : List WordConservationRequest) :
     AnonymousToken.Conservation.findNoteForgery (reqs.map (mapWordRequestSig f)) =
       (AnonymousToken.Conservation.findNoteForgery reqs).map
         (fun tok => { tok with signature := f tok.signature }) := by
   unfold AnonymousToken.Conservation.findNoteForgery
-  have hcert :
-      List.map (fun r => r.outputPayload.message) (reqs.map (mapWordRequestSig f)) =
-        List.map (fun r => r.outputPayload.message) reqs := by
+  have hcert : List.map (fun r => r.outputPayload.message) (reqs.map (mapWordRequestSig f)) =
+      List.map (fun r => r.outputPayload.message) reqs := by
     simp [List.map_map, Function.comp_def, mapWordRequestSig_outputPayload]
   dsimp only
   rw [hcert, spends_map_mapWordRequestSig]
-  exact findSome_spends_map f _ (AnonymousToken.Conservation.spends reqs)
-
-private theorem list_find_mapWordRequestSig {Sig Target : Type} (f : List Bool → Sig)
-    (tag : List Bool → ℕ → Target) (tgt : Target) [DecidableEq Target]
-    (reqs : List WordConservationRequest) :
-    List.find? (fun r => decide (r.signedMessage tag = tgt)) (reqs.map (mapWordRequestSig f)) =
-      (List.find? (fun r => decide (r.signedMessage tag = tgt)) reqs).map
-        (mapWordRequestSig f) := by
-  induction reqs with
+  set cert := List.map (fun r => r.outputPayload.message) reqs
+  induction AnonymousToken.Conservation.spends reqs with
   | nil => rfl
-  | cons r tl ih =>
-    simp only [List.map_cons, List.find?_cons, mapWordRequestSig_signedMessage]
-    by_cases hdec : decide (r.signedMessage tag = tgt) = true
-    · simp [hdec]
-    · simp [hdec, ih]
+  | cons s tl ih =>
+    simp only [List.map_cons, List.findSome?_cons]
+    have h1 : (mapWordSpendSig f s).inputNote = s.inputNote := rfl
+    have h2 : (mapWordSpendSig f s).inputPayload = s.inputPayload := rfl
+    rw [h1, h2]
+    by_cases hmem : s.inputNote ∈ cert <;> simp [hmem, ih]
 
 /-- `romFindBindingCollision` is invariant under mapping spend signatures via
 `mapWordRequestSig`. -/
@@ -1105,75 +969,16 @@ theorem romFindBindingCollision_map_mapWordRequestSig {Sig : Type}
       romFindBindingCollision com reqs := by
   unfold romFindBindingCollision
   rw [findNoteForgery_map_mapWordRequestSig]
-  cases h : AnonymousToken.Conservation.findNoteForgery reqs with
+  cases AnonymousToken.Conservation.findNoteForgery reqs with
   | none => rfl
   | some tok =>
-    simp only [Option.map_some, Option.bind_some]
-    rw [list_find_mapWordRequestSig f Prod.mk
-      (AnonymousToken.Credit.target com Prod.mk tok.payload.message tok.payload.opening) reqs]
+    simp only [Option.map_some, Option.bind_some, List.find?_map, Function.comp_def]
+    rw [show (fun r : WordConservationRequest => decide ((mapWordRequestSig f r).signedMessage
+        Prod.mk = _)) = fun r => decide (r.signedMessage Prod.mk = _) from
+      funext fun r => by cases r <;> rfl]
     cases List.find? _ reqs with
     | none => rfl
     | some r => simp [mapWordRequestSig_outputPayload]
-
-private theorem eval_sampleList_map_ofList (n : ℕ) :
-    (ProbComp.eval (BitString.sampleList n)).map (BitString.ofList n) =
-      Probability.PMF.uniformOfFintype (BitString n) := by
-  rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp]
-  convert PMF.map_id _
-  funext b
-  exact BitString.ofList_ofFn b
-
-private theorem memoize_map_filterCache {Q Val : Type} [DecidableEq Q] {tLen : ℕ}
-    (parse : List Bool → Option Q) (embed : Q ↪ List Bool)
-    (hiff : ∀ w q, parse w = some q ↔ w = embed q)
-    (valMap : Val → BitString tLen) (sample : ProbComp Val)
-    (hSample : (ProbComp.eval sample).map valMap =
-      Probability.PMF.uniformOfFintype (BitString tLen))
-    (roCache : List (List Bool × Val)) (w : List Bool) :
-    match parse w with
-    | some q =>
-      (ProbComp.eval (memoize (fun _ => sample) w roCache)).map
-        (fun yr => (valMap yr.1,
-          (filterGoodCache parse valMap yr.2, filterBadCache parse valMap yr.2))) =
-      (ProbComp.eval (lookupOrSampleTarget (Target := BitString tLen) q
-        (filterGoodCache parse valMap roCache))).map
-        (fun yg => (yg.1, (yg.2, filterBadCache parse valMap roCache)))
-    | none =>
-      (ProbComp.eval (memoize (fun _ => sample) w roCache)).map
-        (fun yr => (valMap yr.1,
-          (filterGoodCache parse valMap yr.2, filterBadCache parse valMap yr.2))) =
-      (match (filterBadCache parse valMap roCache).lookup w with
-       | some y => PMF.pure (y, (filterGoodCache parse valMap roCache,
-           filterBadCache parse valMap roCache))
-       | none => (Probability.PMF.uniformOfFintype (BitString tLen)).map fun y =>
-           (y, (filterGoodCache parse valMap roCache,
-             (w, y) :: filterBadCache parse valMap roCache))) := by
-  cases hp : parse w with
-  | some q =>
-    dsimp only
-    rw [memoize, lookupOrSampleTarget, lookup_filterGoodCache parse embed hiff valMap,
-      ← (hiff w q).mp hp]
-    cases hlu : List.lookup w roCache with
-    | some y => simp [ProbComp.eval_pure, PMF.pure_map]
-    | none =>
-      dsimp only
-      simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-        PMF.map_bind, PMF.pure_map, filterGoodCache, filterBadCache, List.filterMap_cons, hp,
-        Option.map_some, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-      rw [← hSample, PMF.bind_map]
-      rfl
-  | none =>
-    dsimp only
-    rw [memoize, lookup_filterBadCache parse valMap roCache hp]
-    cases hlu : List.lookup w roCache with
-    | some y => simp [ProbComp.eval_pure, PMF.pure_map]
-    | none =>
-      dsimp only
-      simp only [Option.map_none, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-        PMF.pure_map, filterGoodCache, filterBadCache, List.filterMap_cons, hp, Option.map_none,
-        Option.isNone_none, ↓reduceIte]
-      rw [← hSample, PMF.map_comp]
-      rfl
 
 /-- Split a `lookupOrSampleWord` transition into well-formed (`lookupOrSampleTarget`) and malformed
 word caches under `BitString.ofList tLen`. -/
@@ -1198,9 +1003,35 @@ theorem lookupOrSampleWord_map_ofList {Q : Type} [DecidableEq Q]
            filterBadWordCache parse tLen roCache))
        | none => (Probability.PMF.uniformOfFintype (BitString tLen)).map fun y =>
            (y, (filterGoodWordCache parse tLen roCache,
-             (w, y) :: filterBadWordCache parse tLen roCache))) :=
-  memoize_map_filterCache parse embed hiff (BitString.ofList tLen)
-    (BitString.sampleList tLen) (eval_sampleList_map_ofList tLen) roCache w
+             (w, y) :: filterBadWordCache parse tLen roCache))) := by
+  have hSample : (ProbComp.eval (BitString.sampleList tLen)).map (BitString.ofList tLen) =
+      Probability.PMF.uniformOfFintype (BitString tLen) := by
+    rw [BitString.eval_sampleList, BitString.uniformList, PMF.map_comp,
+      show BitString.ofList tLen ∘ List.ofFn = id from funext BitString.ofList_ofFn, PMF.map_id]
+  dsimp only [lookupOrSampleWord, filterGoodWordCache, filterBadWordCache]
+  cases hp : parse w with
+  | some q =>
+    dsimp only
+    rw [memoize, lookupOrSampleTarget, lookup_filterGoodCache parse embed hiff
+      (BitString.ofList tLen), ← (hiff w q).mp hp]
+    cases hlu : List.lookup w roCache with
+    | some y => simp [pmf_norm]
+    | none =>
+      simp only [Option.map_none, pmf_norm, ProbComp.eval_uniform, filterGoodCache,
+        filterBadCache, List.filterMap_cons, hp, Option.map_some, Option.isNone_some,
+        Bool.false_eq_true, ↓reduceIte]
+      rw [← hSample, PMF.bind_map]
+      rfl
+  | none =>
+    dsimp only
+    rw [memoize, lookup_filterBadCache parse (BitString.ofList tLen) roCache hp]
+    cases hlu : List.lookup w roCache with
+    | some y => simp [pmf_norm]
+    | none =>
+      simp only [Option.map_none, pmf_norm, filterGoodCache, filterBadCache, List.filterMap_cons,
+        hp, Option.map_none, Option.isNone_none, ↓reduceIte]
+      rw [← hSample, PMF.map_comp]
+      rfl
 
 /-- Lift a `WordROMExtractedAdversary` to a typed `ROMExtractedAdversary` over query domain `Q` and
 signature type `Sig`, answering malformed RO queries locally via a lazy cache. -/
@@ -1292,38 +1123,23 @@ theorem eval_runWith_wordAdversaryToTyped {Sig Q State : Type} (tLen : ℕ)
       (A n (AnonymousToken.encWordPair (pk, ck))) ([], s₀)).map
       (fun (out, _, s) => (out, s)) := by
   dsimp only [wordAdversaryToTyped]
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-  simp only [Function.comp_def, ProbOracleComp.runWith_pure]
+  simp only [runWith_norm, pmf_norm, Function.comp_def]
   refine congrArg
     (PMF.map (α := List Bool × (List (List Bool × BitString tLen) × State))
       fun (out, _, s) => (out, s))
     (congrArg (fun h => ProbOracleComp.runWith h
         (A n (AnonymousToken.encWordPair (pk, ck))) ([], s₀))
       (funext fun ⟨isHash, w⟩ => funext fun st => ?_))
-  dsimp only [StateT.run]
   cases isHash
-  · simp only [ProbOracleComp.runWith, ProbOracleComp.query, OracleComp.runWith_bind,
-      OracleComp.runWith_query, OracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-    rfl
-  · dsimp only
-    cases hp : parse w with
-    | some mr =>
-      simp only [ProbOracleComp.runWith, ProbOracleComp.query, OracleComp.runWith_bind,
-        OracleComp.runWith_query, OracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-      rfl
+  · simp only [StateT.run, runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
+  · cases hp : parse w with
+    | some mr => simp only [hp, StateT.run, runWith_norm, pmf_norm, ← PMF.bind_pure_comp]
     | none =>
-      dsimp only
       cases hlu : st.1.lookup w with
-      | some y =>
-        simp only [ProbOracleComp.runWith, OracleComp.runWith_pure, PMF.pure_map]
+      | some y => simp only [hp, hlu, StateT.run, runWith_norm, pmf_norm]
       | none =>
-        simp only [ProbOracleComp.runWith]
-        rw [OracleComp.runWith_bind, ProbOracleComp.sample_eq_liftLeft,
-          OracleComp.runWith_sumHandler_liftLeft, OracleComp.runWith_memoryless,
-          ← ProbComp.eval_eq_evalWith, ProbComp.eval_uniform]
-        simp only [OracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, Function.comp_def,
-          PMF.pure_map]
-        rfl
+        simp only [hp, hlu, StateT.run, runWith_norm, pmf_norm, ProbComp.eval_uniform,
+          ← PMF.bind_pure_comp]
 
 /-- Every oracle-PPT `WordROMExtractedAdversary` admits a uniform length bound covering both
 `sysInvBound sys n` and all spend-request signatures it queries at `(n, ck)`. -/

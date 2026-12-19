@@ -111,10 +111,9 @@ private theorem oracleRunWith_map_state_and_invariant_of_costBounded
     (rep : S₁ → S₂)
     (Inv : ℕ → S₁ → Prop)
     (hmono : ∀ r₁ r₂ s, r₁ ≤ r₂ → Inv r₂ s → Inv r₁ s)
-    (hpreserve : ∀ rem q s, Inv rem s → cost q ≤ rem →
-      ∀ a s', (a, s') ∈ (stepL q s).support → Inv (rem - cost q) s')
     (hstep : ∀ rem q s, Inv rem s → cost q ≤ rem →
-      (stepL q s).map (fun (a, s') => (a, rep s')) = stepR q (rep s)) :
+      (stepL q s).map (fun (a, s') => (a, rep s')) = stepR q (rep s) ∧
+      ∀ a s', (a, s') ∈ (stepL q s).support → Inv (rem - cost q) s') :
     ∀ (program : OracleComp spec α) (rem : ℕ) (s : S₁),
       OracleComp.IsCostBounded cost program rem → Inv rem s →
         (OracleComp.runWith stepL program s).map (fun (a, s') => (a, rep s')) =
@@ -131,16 +130,17 @@ private theorem oracleRunWith_map_state_and_invariant_of_costBounded
   | liftBind q k ih =>
     intro rem s hcost hinv
     rcases OracleComp.IsCostBounded.liftBind_iff.mp hcost with ⟨hq, hk⟩
+    obtain ⟨hmap, hpres⟩ := hstep rem q s hinv hq
     have hbind : ∀ {S : Type} (step : (q : Query) → StateT S PMF (spec q)) (st : S),
         OracleComp.runWith step (PFunctor.FreeM.liftBind q k) st =
           (step q st).bind fun res => OracleComp.runWith step (k res.1) res.2 := fun _ _ => rfl
     refine ⟨?_, ?_⟩
-    · rw [hbind, hbind, ← hstep rem q s hinv hq, PMF.bind_map, PMF.map_bind]
+    · rw [hbind, hbind, ← hmap, PMF.bind_map, PMF.map_bind]
       exact PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ ha =>
-        (ih a (rem - cost q) s' (hk a) (hpreserve rem q s hinv hq a s' ha)).1
+        (ih a (rem - cost q) s' (hk a) (hpres a s' ha)).1
     · intro res s' hsup
       supp_cases hsup [hbind] with ⟨⟨a, s₁⟩, ha, hsup'⟩
-      exact (ih a (rem - cost q) s₁ (hk a) (hpreserve rem q s hinv hq a s₁ ha)).2 res s' hsup'
+      exact (ih a (rem - cost q) s₁ (hk a) (hpres a s₁ ha)).2 res s' hsup'
 
 /-! ### Typed-domain adapter lemmas and EUF-CMA world-game bridge -/
 
@@ -212,43 +212,27 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (hboundInv : sysInvBound s
       ROMSignature.worldGame
         (detScheme (toBoundedTyped sys n bound))
         (wordDetProbForgerToTyped sys n bound A coinSampler) eufCmaAccept := by
-  -- Unfold key generation and align the word and bounded-typed inversion tables.
   unfold ROMSignature.eufCmaGame ROMSignature.worldGame
   have hkg :
       (wordDetScheme sys n).keyGen =
         (ProbComp.eval (sys.keyGen n)).bind fun keys =>
           (wordInvTable sys n keys.2).map fun inv =>
             (keys.1, (keys.2, fun w => inv (BitString.ofList (sys.targetLen n) w))) := rfl
-  have hkgT :
-      (detScheme (M := List Bool) (toBoundedTyped sys n bound)).keyGen =
-        (ProbComp.eval (toBoundedTyped sys n bound).keyGen).bind fun keys =>
-          (PMF.pi fun y => ProbComp.eval ((toBoundedTyped sys n bound).invert keys.2 y)).bind
-            fun invTable => PMF.pure (keys.1, keys.2, invTable) := rfl
-  simp only [hkg, hkgT, pmf_norm]
+  conv_rhs =>
+    arg 1
+    dsimp only [detScheme]
+  simp only [hkg, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
   rw [← wordInvTable_eq_map sys n bound hboundInv hkeys, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun tblT _ => ?_
   let skW : WordDetSK :=
     (sk, fun w => (tblT (BitString.ofList (sys.targetLen n) w)).map Subtype.val)
   let typedScheme := detScheme (M := List Bool) (toBoundedTyped sys n bound)
-  -- Express the right-hand world evaluation via `ProbOracleComp.runWith` and peel coins.
   dsimp only [Function.comp_def]
-  rw [hcoins]
-  symm
-  trans ((ProbOracleComp.runWith (ROMSignature.handler typedScheme (sk, tblT))
-      (wordDetProbForgerToTyped sys n bound A coinSampler pk) ([], [])).bind
-    fun ((m, sig), (cache, signed)) =>
-      ((OracleComp.interpret (ROMSignature.oracle _) (typedScheme.verify pk m sig)).run
-        cache).map fun (ok, _) => ok &&
-          !@List.contains _ (@instBEqOfDecidableEq (List Bool) inferInstance) signed m)
-  · rw [ROMSignature.eval_world_worldRealize, ← ROMSignature.runWith_world_runLoggedForger,
-      PMF.bind_map]
-    rfl
-  symm
+  rw [hcoins, eval_world_eufCmaAccept]
   dsimp only [wordDetProbForgerToTyped]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun coins hcoinsSup => ?_
-  -- Match the word and adapted typed signing/hash handlers pointwise.
   let innerL := ROMSignature.handler (wordDetScheme sys n) skW
   let midR : DetTypedOracle sys n bound _ := ROMSignature.handler typedScheme (sk, tblT)
   let innerR : (q : List Bool ⊕ List Bool) →
@@ -261,15 +245,12 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (hboundInv : sysInvBound s
     cases q with
     | inl m =>
       dsimp only [innerL, innerR, detAdaptHandler, midR, typedScheme]
-      simp only [runWith_norm]
-      simp only [ROMSignature.handler, wordDetScheme, detScheme, skW, interp_norm]
-      simp only [pmf_norm]
+      simp only [runWith_norm, ROMSignature.handler, wordDetScheme, detScheme, skW, interp_norm,
+        pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun (y, cW') _ => ?_
       simp [encBitString_apply]
     | inr w =>
-      dsimp only [innerL, innerR, midR]
-      simp [detAdaptHandler, ROMSignature.handler, runWith_norm, pmf_norm]
-  -- Run the forger under the equal handlers and match final verification via `hforgeBound`.
+      simp [innerL, innerR, midR, detAdaptHandler, ROMSignature.handler, runWith_norm, pmf_norm]
   rw [Function.comp_apply, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_interpret,
     ← OracleComp.runWith_eq_run_interpret, PMF.bind_bind]
   change (OracleComp.runWith innerL _ _).bind _ =
@@ -281,7 +262,7 @@ private theorem eufCmaGame_wordDetScheme_eq_worldGame (hboundInv : sysInvBound s
   dsimp only [wordDetScheme, typedScheme, detScheme, wordDetDecodeSig]
   simp only [runWith_norm, interp_norm, PMF.map, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun (y, cW') _ => ?_
-  simp [toBoundedTyped_check_eq, hclip]
+  simp [hclip]
 
 end TypedAdapter
 
@@ -461,27 +442,20 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
       c d keyC keyD (n, pk, coins)
   -- Peel the single `PS` oracle query, dyadic target-index guess `jStar`, and forger coins.
   unfold detPSOneDistinguisherWord detPSOneDistinguisher
-  rw [ProbOracleComp.run_bind, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, ProbOracleComp.run_query, ProbComp.eval_bind, ProbComp.eval_bind,
-    ProbComp.eval_map, hO_eq, PMF.map_comp, PMF.bind_map]
-  dsimp only [Function.comp_def]
+  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query,
+    pmf_norm, hO_eq, Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun yxStar hyxStar => ?_
-  have hyxW_len := hO_bound _ <| by
-    rw [hO_eq, PMF.mem_support_map_iff]
-    exact ⟨yxStar, hyxStar, rfl⟩
+  have hyxW_len :=
+    hO_bound _ (hO_eq ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨yxStar, hyxStar, rfl⟩)
   rw [List.take_of_length_le hyxW_len,
-    decodeWordPSReplyList_encProd _ (by simp [encBitString_apply]),
-    ProbOracleComp.run_bind, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
+    decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
+  simp only [ProbOracleComp.run_sample, ProbComp.eval_uniform, pmf_norm]
   change (ProbComp.eval (ProbComp.sampleDyadicIndex budget)).bind _ = _
   rw [eval_sampleDyadicIndex_eq_map_val budget, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun jStar _ => ?_
-  dsimp only [Function.comp_def]
-  rw [ProbOracleComp.run_bind, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_bind, ProbOracleComp.eval_runState,
-    runWith_detAdapt_savedCoinForger_eq, PMF.bind_bind]
+  simp only [Function.comp_def, ProbOracleComp.eval_runState, pmf_norm,
+    runWith_detAdapt_savedCoinForger_eq]
   refine PMF.bind_congr_on_support _ _ _ fun coins hcoinsSup => ?_
-  rw [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind]
   -- Set up the cost-bounded simulation invariant `hCount + rem ≤ budget` and one-step handlers.
   have hcost_progW :
       OracleComp.IsCostBounded (fun q : Bool × List Bool => if q.1 then 1 else 0)
@@ -505,48 +479,50 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
     fun q st =>
       ProbComp.eval (detPSOneSimHandler (toBoundedTyped sys n bound) pk jStar.val yxStar.1 q st)
   let repEntry : TypedCacheEntry → DetPSOneEntry
-    | (y, none, idxOpt) =>
-      ⟨encBitString (sys.targetLen n) y, false, none,
-        idxOpt.map fun idx => decide (Fin.ofNat (q_H + 1) idx = jStar)⟩
-    | (y, some x, idxOpt) =>
-      ⟨encBitString (sys.targetLen n) y, true, x.map Subtype.val,
+    | (y, optX, idxOpt) =>
+      ⟨encBitString (sys.targetLen n) y, optX.isSome, optX.join.map Subtype.val,
         idxOpt.map fun idx => decide (Fin.ofNat (q_H + 1) idx = jStar)⟩
   let repR : TypedState → DetPSOneState :=
     fun (cacheT, signedT, hCount) =>
       ⟨cacheT.map fun (m, v) => (m, repEntry v), signedT, hCount⟩
   let InvR : ℕ → TypedState → Prop := fun rem (_, _, hCount) => hCount + rem ≤ budget
-  have hpreserve :
-      ∀ rem q st, InvR rem st → (if q.1 then 1 else 0) ≤ rem →
-        ∀ a st', (a, st') ∈ (detAdaptStep sys n bound midR q st).support →
-          InvR (rem - (if q.1 then 1 else 0)) st' := by
-    intro rem ⟨b, w⟩ ⟨cacheT, signedT, hCount⟩ hinv hle a ⟨cacheT', signedT', hCount'⟩ ha
-    dsimp only [InvR] at hinv ⊢
-    cases b <;>
-      simp only [detAdaptStep_true, detAdaptStep_false, midR, detPSOneSimHandler] at ha <;>
-      simp only [↓reduceIte, Bool.false_eq_true, Nat.sub_zero] at ha hle ⊢ <;>
-      cases hlu : cacheT.lookup w with
-      | some entry =>
-        rcases entry with ⟨y, optX, idxOpt⟩
-        cases optX <;> supp_cases ha [hbeqL, hlu] <;> omega
-      | none =>
-        by_cases hj : hCount = jStar.val <;> supp_cases ha [hbeqL, hlu, hj] <;> omega
-  -- Establish one-step handler simulation under `repR` and `InvR`.
+  -- Establish combined one-step handler simulation and invariant preservation under `repR`/`InvR`.
   have hstep :
       ∀ rem q st, InvR rem st → (if q.1 then 1 else 0) ≤ rem →
         (detAdaptStep sys n bound midR q st).map (fun (a, st') => (a, repR st')) =
-          stepL q (repR st) := by
+          stepL q (repR st) ∧
+        ∀ a st', (a, st') ∈ (detAdaptStep sys n bound midR q st).support →
+          InvR (rem - (if q.1 then 1 else 0)) st' := by
     intro rem ⟨b, w⟩ ⟨cacheT, signedT, hCount⟩ hinv hle
     have hluW : (repR (cacheT, signedT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry :=
       by simpa [repR] using List.lookup_map_snd cacheT repEntry w
     have hsmp := wordSampleSimPair_eq_map sys n bound (fun s hs => hboundSample (pk, sk) hkeys s hs)
-    dsimp only [stepL, midR]
+    have hpreserve : ∀ a st',
+        (a, st') ∈ (detAdaptStep sys n bound midR (b, w) (cacheT, signedT, hCount)).support →
+          InvR (rem - (if b then 1 else 0)) st' := by
+      rintro a ⟨_, _, _⟩ ha
+      dsimp only [InvR] at hinv ⊢
+      rcases b with _ | _ <;> simp only [Bool.false_eq_true, ↓reduceIte] at hle ⊢ <;>
+        cases hl : cacheT.lookup w with
+        | some entry =>
+          rcases entry with ⟨_, _ | _, _⟩ <;>
+          · supp_cases ha [detAdaptStep_false, detAdaptStep_true, midR, detPSOneSimHandler,
+              hbeqL, hl]
+            omega
+        | none =>
+          by_cases hj : hCount = jStar.val <;>
+          · supp_cases ha [detAdaptStep_false, detAdaptStep_true, midR, detPSOneSimHandler,
+              hbeqL, hl, hj]
+            omega
+    refine ⟨?_, hpreserve⟩
+    dsimp only [stepL, midR, InvR] at hinv ⊢
     cases hlook : cacheT.lookup w with
     | some entry =>
       rcases entry with ⟨y, optX, idxOpt⟩
       rw [hlook, Option.map_some] at hluW
       cases b <;> cases optX <;>
-        simp only [detAdaptStep_false, detAdaptStep_true, detPSOneSimHandler,
-          wordDetPSOneSimHandler, hbeqL, hlook, hluW] <;>
+      · simp only [detAdaptStep_false, detAdaptStep_true, detPSOneSimHandler,
+          wordDetPSOneSimHandler, hbeqL, hlook, hluW]
         simp [repR, repEntry, pmf_norm]
     | none =>
       rw [hlook, Option.map_none] at hluW
@@ -554,7 +530,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
       · simp only [detAdaptStep_false, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
           hluW]
         simp [repR, repEntry, pmf_norm, hsmp]
-      · simp only [↓reduceIte] at hle
+      · simp only [↓reduceIte] at hle ⊢
         have hCount_lt : hCount < q_H + 1 :=
           Nat.lt_of_le_of_lt ((Nat.le_add_right hCount rem).trans hinv) hbudget_lt
         by_cases hj : hCount = jStar.val
@@ -562,19 +538,17 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
             hluW]
           simp [hj, repR, repEntry, pmf_norm]
         · simp only [detAdaptStep_true, detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook,
-            hluW]
-          simp only [hj, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repR]
-          simp only [pmf_norm, hsmp]
+            hluW, hj, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repR, pmf_norm, hsmp]
           refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
           simp [repEntry, Fin.ext_iff, Nat.mod_eq_of_lt hCount_lt, hj]
   -- Lift the cost-bounded simulation across `progW coins` and match final verification.
   obtain ⟨hrun, hinv0⟩ := oracleRunWith_map_state_and_invariant_of_costBounded
     (fun q : Bool × List Bool => if q.1 then 1 else 0) (detAdaptStep sys n bound midR) stepL repR
-    InvR (fun _ _ ⟨_, _, _⟩ hr hi => Nat.le_trans (Nat.add_le_add_left hr _) hi) hpreserve hstep
+    InvR (fun _ _ ⟨_, _, _⟩ hr hi => Nat.le_trans (Nat.add_le_add_left hr _) hi) hstep
     (progW coins) budget ([], [], 0) hcost_progW (by simp [InvR])
   simp only [repR, List.map_nil] at hrun
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ROMSignature.runWith_savedWordReplay,
-    ← hrun, PMF.bind_map, PMF.bind_map]
+    ← hrun, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨res, cacheT, signedT, hCount⟩ hsup => ?_
   have hCount_lt : hCount < q_H + 1 :=
     Nat.lt_of_le_of_lt (hinv0 res (cacheT, signedT, hCount) hsup) hbudget_lt
@@ -595,15 +569,14 @@ private theorem eval_detPSOneDistinguisher_of_oracle (psBound : ℕ → ℕ)
     rw [hlook, Option.map_some] at hlu
     simp only [hbeqL, hlook, hlu, hbeqMem]
     cases optX <;> cases idxOpt <;>
-      simp [toBoundedTyped_check_eq, hclip, repEntry, hbeq]
+      simp [hclip, repEntry, hbeq]
   | none =>
     rw [hlook, Option.map_none] at hlu
-    simp only [hbeqL, hlook, hlu, hbeqMem]
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-    simp only [ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList,
-      PMF.bind_map]
+    simp only [hbeqL, hlook, hlu, hbeqMem, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+      runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
+      BitString.uniformList]
     refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-    simp [toBoundedTyped_check_eq, hclip, hbeq]
+    simp [hclip, hbeq]
 
 private theorem eval_wordTargetGame_detInverterWord_eq
     (hboundSample : ∀ keys ∈ (ProbComp.eval (sys.keyGen n)).support,
