@@ -85,31 +85,26 @@ example (n : ℕ) (ps : ACTPartyState n) (rid : ℕ) (rf : Option ℕ) :
 
 /-! ### `Functionality.NIZK` -/
 
-example {n : ℕ} (x : NIZKPartyPairIn n) :
-    encNIZKPartyPairIn n x =
-      encProd (encFinEnum (Fin (n + 1))) (encProd (encNIZKState n) (encProd encBits encBits))
-        (x.party, x.state, x.first, x.second) := rfl
+example {n : ℕ} (x : NIZKProveEntry n) :
+    encNIZKProveEntry n x =
+      encProd (encFinEnum (Fin (n + 1)))
+        (provePhaseEquiv.toEmbedding.trans (encSum encBits encBits))
+        (x.owner, x.phase) := rfl
 
-example {n : ℕ} (x : NIZKPollIn n) :
-    encNIZKPollIn n x =
-      encProd (encFinEnum (Fin (n + 1))) (encProd (encNIZKState n) encNat)
-        (x.party, x.state, x.handle) := rfl
+example {n : ℕ} (x : NIZKVerifyEntry n) :
+    encNIZKVerifyEntry n x =
+      encProd (encFinEnum (Fin (n + 1)))
+        (verifyPhaseEquiv.toEmbedding.trans (encSum (encProd encBits encBits) encBool))
+        (x.owner, x.phase) := rfl
 
-example {n : ℕ} (x : NIZKVerdictIn n) :
-    encNIZKVerdictIn n x =
-      encProd (encNIZKState n) (encProd (encSilentOption encBits) (encProd encBits encBits))
-        (x.state, x.wit, x.stmt, x.proof) := rfl
-
-example {n : ℕ} {P : Type} (encP : P ↪ List Bool) (x : NIZKDeliverIn n P) :
-    encNIZKDeliverIn n P encP x =
-      encProd (encNIZKState n) (encProd encNat encP)
-        (x.state, x.handle, x.payload) := rfl
-
-example {n : ℕ} {P E A : Type} (encP : P ↪ List Bool) (encE : E ↪ List Bool)
-    (encA : A ↪ List Bool) (x : NIZKDeliverPendIn n P E A) :
-    encNIZKDeliverPendIn n P E A encP encE encA x =
-      encProd (encNIZKState n) (encProd encNat (encProd encP (encProd encE encA)))
-        (x.state, x.handle, x.payload, x.entry, x.arg) := rfl
+example {n : ℕ} (s : NIZKState n) :
+    encNIZKState n s =
+      encProd encUnary
+        (encProd (encList (encNIZKProveEntry n))
+          (encProd (encList (encNIZKVerifyEntry n))
+            (encProd (encList (encProd encBits encBits))
+              (encList (encProd encBool (encProd encBits encBits))))))
+        (s.secParam, s.proveEntries, s.verifyEntries, s.accepted, s.verifyTable) := rfl
 
 /-! ### `JointStateSignature.Composed.SimulatorCert` -/
 
