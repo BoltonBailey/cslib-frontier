@@ -19,6 +19,7 @@ every local test passes. The labels can come from an arbitrary type.
 
 ## Main results
 
+* `checkerWords_eval` evaluates the templates to the signed checker words of the labelled batches.
 * `exists_checkerWords_count` supplies a single valid program for every admissible width.
 -/
 
@@ -39,6 +40,20 @@ theorem checkerWords_length {α : Type*} (program : Desc) (width : ℕ)
     (records : List (Kind × (Fin 3 → α))) :
     (checkerWords program width records).length = records.length ⌈/⌉ (width / 24) := by
   rw [checkerWords, List.length_map, vertexBatches_length]
+
+/-- Labelling the incidences of every checker template gives the signed checker words of the
+labelled records, batched in the same order. -/
+theorem checkerWords_eval {α : Type*} (program : Desc) (width : ℕ)
+    (records : List (Kind × (Fin 3 → α))) (label : α → Bool) :
+    (checkerWords program width records).map (List.map (Sum.elim id label)) =
+      (vertexBatches width (labelledChecks records label)).map (vertexWord program width) := by
+  have hbatches : vertexBatches width (labelledChecks records label) =
+      (vertexBatches width records).map (labelledChecks · label) := by
+    refine List.ext_getElem (by simp [vertexBatches_length, labelledChecks]) fun j _ _ => ?_
+    simp only [List.getElem_map, vertexBatches_getElem, labelledChecks, List.map_take,
+      List.map_drop]
+  rw [checkerWords, List.map_map, hbatches, List.map_map]
+  exact List.map_congr_left fun batch _ => checkerSlots_eval program width batch label
 
 /-- The fixed signed checker implements the product of the actual packed input templates. -/
 theorem exists_checkerWords_count :

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerWords
 public import CslibFrontier.Computability.WordRAM.Trace.CompleteGraphLabels
 
 /-!
@@ -15,7 +16,8 @@ public import CslibFrontier.Computability.WordRAM.Trace.CompleteGraphLabels
 
 Each input, gate, output and fan-out junction contributes one record with three numbered pins.
 The exterior pins fix input values and unused fields. Together with the emitted pairs, the
-record tests are equivalent to the complete graph labelling conditions.
+record tests are equivalent to the complete graph labelling conditions. In the packed checker
+templates of these records, the physical slot of each port holds that port's incidence name.
 
 ## Main definitions
 
@@ -27,6 +29,7 @@ record tests are equivalent to the complete graph labelling conditions.
 * `checkerRecords_length` counts the records.
 
 * `checkerRecords_iff` relates the local labels to all three graph conditions.
+* `checkerWords_incidence` locates each port's incidence name at its packed physical slot.
 -/
 
 public section
@@ -91,5 +94,44 @@ theorem checkerRecords_iff (base : ℕ) (rest : ℕ → ℕ)
   · rintro ⟨hp, hpin, ⟨⟨⟨hi, hg⟩, ho⟩, hj⟩⟩
     exact ⟨⟨hp, junctions_of_checker L bits hj, hpin.pinned, hi, hg⟩,
       hpin.inputUnused, hpin.gateUnused, ho, hpin.outputUnused⟩
+
+open Jobs Turing.MultiTapeTM Turing.MultiTapeTM.Universal in
+/-- In the signed checker templates of the canonical records, the physical slot that
+`packedIncidenceSlot` assigns to port `j` of vertex `v` holds the incidence name
+`3 * v + j`. -/
+theorem checkerWords_incidence (program : Desc) (width : ℕ) (hn : 24 ≤ width)
+    (hfit : 2 * ((delimit (eDesc program)).length + 1) ≤ width)
+    (v : Fin (n + c.size + o + (orderedConsumers c).length)) (j : Fin 3) :
+    let slot := packedIncidenceSlot program width _ hn hfit (v, j)
+    ((checkerWords program width (checkerRecords c))[slot.1.val]?).bind
+      (fun word => word[slot.2.val]?) = some (.inr (3 * v.val + j.val)) := by
+  intro slot
+  let got := ((checkerWords program width (checkerRecords c))[slot.1.val]?).bind
+    (fun word => word[slot.2.val]?)
+  -- Every labelling of the incidence names reads the label of `3 * v + j` at this slot.
+  have h (label : ℕ → Bool) : got.map (Sum.elim id label) = some (label (3 * v.val + j.val)) := by
+    let vs := labelledChecks (checkerRecords c) label
+    have hv : v.val < vs.length := by simp [vs, labelledChecks]
+    have he := packedIncidenceSlot_eval program width hn hfit vs ⟨v, hv⟩ j
+    calc got.map (Sum.elim id label)
+        = (((vertexBatches width vs).map (vertexWord program width))[slot.1.val]?).bind
+            (fun word => word[slot.2.val]?) := by
+          rw [← checkerWords_eval]
+          simp [got, List.getElem?_map, Option.bind_map, Option.map_bind]
+      _ = some (vs[v.val] (Fin.natAdd 8 j)) := he
+      _ = some (label (3 * v.val + j.val)) := by
+          have hget : vs[v.val] = VertexCheck.ofTable
+              (vertexTable (circuitKind c v).test) (fun k => label (3 * v.val + k.val)) := by
+            rw [List.getElem_eq_iff]
+            simp only [vs, labelledChecks, checkerRecords, List.getElem?_map, List.getElem?_ofFn,
+              dite_eq_left v.isLt]
+            rfl
+          rw [hget]
+          exact congrArg some (Fin.append_right _ _ _)
+  change got = _
+  match hgot : got with
+  | none => simpa [hgot] using h fun _ => false
+  | some (.inl b) => simpa [hgot] using h fun _ => !b
+  | some (.inr raw) => simpa [hgot] using h fun p => decide (p = 3 * v.val + j.val)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
