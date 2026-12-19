@@ -12614,6 +12614,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.BiasedGlobalHypercontractivity
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearComplexity
+public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Core
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
@@ -16946,6 +16947,7 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Run
 public import CslibFrontier.Computability.Complexity.Classes.Space.Separation
 public import CslibFrontier.Crypto.Primitives.ChameleonHash
 public import CslibFrontier.Crypto.Computational.Factoring.NonUnitFraction
+public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Converse
 public import CslibFrontier.Computability.Distributed.ABD.Protocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Alternative
