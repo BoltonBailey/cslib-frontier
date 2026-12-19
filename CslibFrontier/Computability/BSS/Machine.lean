@@ -409,6 +409,10 @@ private theorem BSSMachine.unrollFrom_sound {K : Type u} [Field K] {β : Type} [
         M.unrollFrom_sound x fuel
           { st with pc := st.pc + 1, work := Function.update st.work dst v } vals _ symTape
           (fun w => by by_cases hw : w = dst <;> simp [hw, harg, hW w]) hT y hrun'
+      have hKeep (pc' : ℕ) (idx' : Fin M.numIdx → ℕ)
+          (hrun' : M.runFrom fuel { st with pc := pc', idx := idx' } = .halted y) :=
+        M.unrollFrom_sound x fuel { st with pc := pc', idx := idx' } vals symWork symTape
+          hW hT y hrun'
       dsimp only [BSSMachine.runFrom, BSSMachine.step] at hrun
       dsimp only [BSSMachine.unrollFrom]
       cases hp : M.prog[st.pc]? with
@@ -432,17 +436,13 @@ private theorem BSSMachine.unrollFrom_sound {K : Type u} [Field K] {β : Type} [
           exact hUpdWork dst (st.work src) (symWork src) (hW _) hrun
         | arith op dst a b =>
           cases op with
-          | add =>
+          | add | sub | mul =>
             dsimp only [BSSInstr.exec] at hrun
-            rw [AlgTree.evalArgFrom_comp_add, hW a, hW b]
-            exact hStepVal dst _ hrun
-          | sub =>
-            dsimp only [BSSInstr.exec] at hrun
-            rw [AlgTree.evalArgFrom_comp_sub, hW a, hW b]
-            exact hStepVal dst _ hrun
-          | mul =>
-            dsimp only [BSSInstr.exec] at hrun
-            rw [AlgTree.evalArgFrom_comp_mul, hW a, hW b]
+            first
+            | rw [AlgTree.evalArgFrom_comp_add]
+            | rw [AlgTree.evalArgFrom_comp_sub]
+            | rw [AlgTree.evalArgFrom_comp_mul]
+            rw [hW a, hW b]
             exact hStepVal dst _ hrun
           | div =>
             classical
@@ -457,18 +457,10 @@ private theorem BSSMachine.unrollFrom_sound {K : Type u} [Field K] {β : Type} [
           classical
           dsimp only [BSSInstr.exec] at hrun
           rw [AlgTree.evalArgFrom_branch, hW a]
-          split_ifs with hpred <;> simp only [hpred, ↓reduceIte] at hrun
-          · exact M.unrollFrom_sound x fuel { st with pc := target } vals symWork symTape
-              hW hT y hrun
-          · exact M.unrollFrom_sound x fuel { st with pc := st.pc + 1 } vals symWork symTape
-              hW hT y hrun
+          split_ifs with hpred <;> simp only [hpred, ↓reduceIte] at hrun <;> exact hKeep _ _ hrun
         | idxZero _ | idxInc _ | idxDec _ | idxCopy _ _ | idxAdd _ _ _ | idxBranchEq _ _ _
         | goto _ =>
           dsimp only [BSSInstr.exec] at hrun
-          have hKeep (pc' : ℕ) (idx' : Fin M.numIdx → ℕ)
-              (hrun' : M.runFrom fuel { st with pc := pc', idx := idx' } = .halted y) :=
-            M.unrollFrom_sound x fuel { st with pc := pc', idx := idx' } vals symWork symTape
-              hW hT y hrun'
           exact hKeep _ _ hrun
         | halt out =>
           dsimp only [BSSInstr.exec] at hrun
@@ -550,12 +542,11 @@ private theorem AlgTree.runFrom_fixRightBind {K : Type u} [Field K] {n m : ℕ} 
   | _, .comp op u v next, vals => by
     dsimp only [AlgTree.fixRightBind]
     cases op with
-    | add =>
-      simp only [AlgTree.runFrom_comp_add, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
-    | sub =>
-      simp only [AlgTree.runFrom_comp_sub, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
-    | mul =>
-      simp only [AlgTree.runFrom_comp_mul, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+    | add | sub | mul =>
+      first
+      | simp only [AlgTree.runFrom_comp_add, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+      | simp only [AlgTree.runFrom_comp_sub, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
+      | simp only [AlgTree.runFrom_comp_mul, AlgArg.eval_fixRight, next.runFrom_fixRightBind x a f]
     | div =>
       classical
       simp only [AlgTree.runFrom_comp_div, AlgArg.eval_fixRight]

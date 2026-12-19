@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BSS.AlgTree
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -106,17 +105,19 @@ theorem not_isLexPos_zero : ∀ {k : ℕ}, ¬ isLexPos (0 : MvPolynomial (Fin k)
   | _ + 1 => by
       simpa only [isLexPos, map_zero, Polynomial.leadingCoeff_zero] using not_isLexPos_zero
 
+omit [LinearOrder R] [IsStrictOrderedRing R] in
+private theorem eq_zero_of_eval_elim0 {p : MvPolynomial (Fin 0) R}
+    (h0 : MvPolynomial.eval Fin.elim0 p = 0) : p = 0 := by
+  rw [MvPolynomial.eq_C_of_isEmpty p] at h0 ⊢
+  rw [MvPolynomial.eval_C] at h0
+  rw [h0, map_zero]
+
 theorem isLexPos_or_neg : ∀ {k : ℕ} {p : MvPolynomial (Fin k) R},
     p ≠ 0 → isLexPos p ∨ isLexPos (-p)
   | 0, p, hp => by
-      have hev : MvPolynomial.eval Fin.elim0 p ≠ 0 := fun h0 => by
-        apply hp
-        rw [MvPolynomial.eq_C_of_isEmpty p] at h0 ⊢
-        rw [MvPolynomial.eval_C] at h0
-        rw [h0, map_zero]
-      rcases lt_or_gt_of_ne hev with hlt | hgt
-      · right; simp [isLexPos, hlt]
-      · left; exact hgt
+      rcases lt_or_gt_of_ne (fun h0 => hp (eq_zero_of_eval_elim0 h0)) with hlt | hgt
+      · exact Or.inr (by simp [isLexPos, hlt])
+      · exact Or.inl hgt
   | k + 1, p, hp => by
       have hq : MvPolynomial.finSuccEquiv R k p ≠ 0 := fun h0 =>
         hp ((MvPolynomial.finSuccEquiv R k).injective (by rw [h0, map_zero]))
@@ -145,28 +146,26 @@ theorem one_le_cauchyBound {q : Polynomial R} (hlc : 0 < q.leadingCoeff) :
     div_nonneg hsum hlc.le
   linarith
 
+private theorem neg_sum_abs_mul_le_sum {n : ℕ} (c b : ℕ → R) (B : R)
+    (hb0 : ∀ i ∈ Finset.range n, 0 ≤ b i) (hbB : ∀ i ∈ Finset.range n, b i ≤ B) :
+    -((∑ i ∈ Finset.range n, |c i|) * B) ≤ ∑ i ∈ Finset.range n, c i * b i := by
+  rw [Finset.sum_mul, ← Finset.sum_neg_distrib]
+  refine Finset.sum_le_sum fun i hi =>
+    (neg_le_neg (mul_le_mul_of_nonneg_left (hbB i hi) (abs_nonneg _))).trans ?_
+  rw [← neg_mul]
+  exact mul_le_mul_of_nonneg_right (neg_abs_le _) (hb0 i hi)
+
 theorem eval_pos_of_cauchyBound_le {q : Polynomial R} (hlc : 0 < q.leadingCoeff)
     {t : R} (ht : cauchyBound q ≤ t) : 0 < q.eval t := by
   have ht1 : 1 ≤ t := (one_le_cauchyBound hlc).trans ht
   have ht0 : 0 < t := lt_of_lt_of_le zero_lt_one ht1
   rw [Polynomial.eval_eq_sum_range, Finset.sum_range_succ, Polynomial.coeff_natDegree]
   cases hd : q.natDegree with
-  | zero =>
-    simp [hlc]
+  | zero => simp [hlc]
   | succ d =>
-    have hpow_pos : 0 < t ^ d := pow_pos ht0 d
-    have hlow : -(∑ i ∈ Finset.range (d + 1), |q.coeff i|) * t ^ d ≤
-        ∑ i ∈ Finset.range (d + 1), q.coeff i * t ^ i := by
-      rw [neg_mul, Finset.sum_mul, ← Finset.sum_neg_distrib]
-      refine Finset.sum_le_sum fun i hi => ?_
-      have hi_le : i ≤ d := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-      have hti : t ^ i ≤ t ^ d := pow_le_pow_right₀ ht1 hi_le
-      have h1 : -( |q.coeff i| * t ^ d ) ≤ -( |q.coeff i| * t ^ i ) :=
-        neg_le_neg (mul_le_mul_of_nonneg_left hti (abs_nonneg _))
-      have h2 : -( |q.coeff i| * t ^ i ) ≤ q.coeff i * t ^ i := by
-        rw [← neg_mul]
-        exact mul_le_mul_of_nonneg_right (neg_abs_le _) (pow_nonneg ht0.le i)
-      exact h1.trans h2
+    have hlow := neg_sum_abs_mul_le_sum (fun i => q.coeff i) (fun i => t ^ i) (t ^ d)
+      (fun i _ => pow_nonneg ht0.le i)
+      (fun i hi => pow_le_pow_right₀ ht1 (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)))
     have hmul_gt : ∑ i ∈ Finset.range (d + 1), |q.coeff i| < q.leadingCoeff * t := by
       unfold cauchyBound at ht
       rw [hd] at ht
@@ -176,7 +175,7 @@ theorem eval_pos_of_cauchyBound_le {q : Polynomial R} (hlc : 0 < q.leadingCoeff)
     have hlead : (∑ i ∈ Finset.range (d + 1), |q.coeff i|) * t ^ d <
         q.leadingCoeff * t ^ (d + 1) := by
       rw [pow_succ', ← mul_assoc]
-      exact mul_lt_mul_of_pos_right hmul_gt hpow_pos
+      exact mul_lt_mul_of_pos_right hmul_gt (pow_pos ht0 d)
     linarith
 
 /-- Topology-free univariate positivity radius at `0`: for `q : Polynomial R` with `0 < q.coeff 0`,
@@ -204,16 +203,11 @@ theorem eval_pos_of_le_posRadius {q : Polynomial R} (hq0 : 0 < q.coeff 0)
     nlinarith
   rw [Polynomial.eval_eq_sum_range, Finset.sum_range_succ']
   simp only [pow_zero, mul_one]
-  have htail : -(M * δ) ≤ ∑ i ∈ Finset.range q.natDegree, q.coeff (i + 1) * δ ^ (i + 1) := by
-    dsimp only [M]
-    rw [Finset.sum_mul, ← Finset.sum_neg_distrib]
-    refine Finset.sum_le_sum fun i _ => ?_
-    have hpow : δ ^ (i + 1) ≤ δ := by
+  have htail := neg_sum_abs_mul_le_sum (n := q.natDegree) (fun i => q.coeff (i + 1))
+    (fun i => δ ^ (i + 1)) δ (fun i _ => pow_nonneg hδ0.le _)
+    (fun i _ => by
       rw [pow_succ']
-      calc δ * δ ^ i ≤ δ * 1 := mul_le_mul_of_nonneg_left (pow_le_one₀ hδ0.le hδ1) hδ0.le
-        _ = δ := mul_one δ
-    exact (neg_le_neg (mul_le_mul_of_nonneg_left hpow (abs_nonneg _))).trans
-      (by rw [← neg_mul]; exact mul_le_mul_of_nonneg_right (neg_abs_le _) (pow_nonneg hδ0.le _))
+      exact (mul_le_mul_of_nonneg_left (pow_le_one₀ hδ0.le hδ1) hδ0.le).trans_eq (mul_one δ))
   linarith
 
 omit [LinearOrder R] [IsStrictOrderedRing R] in
@@ -243,12 +237,8 @@ theorem exists_eval_pos_and_ne_zero :
     ∀ {k : ℕ} (gs : List (MvPolynomial (Fin k) R)) (h : MvPolynomial (Fin k) R),
       (∀ g ∈ gs, isLexPos g) → h ≠ 0 →
       ∃ x : Fin k → R, (∀ g ∈ gs, 0 < MvPolynomial.eval x g) ∧ MvPolynomial.eval x h ≠ 0
-  | 0, gs, h, hgs, hh => by
-      refine ⟨Fin.elim0, fun g hg => hgs g hg, fun h0 => ?_⟩
-      apply hh
-      rw [MvPolynomial.eq_C_of_isEmpty h] at h0 ⊢
-      rw [MvPolynomial.eval_C] at h0
-      rw [h0, map_zero]
+  | 0, gs, _, hgs, hh =>
+      ⟨Fin.elim0, hgs, fun h0 => hh (eq_zero_of_eval_elim0 h0)⟩
   | k + 1, gs, h, hgs, hh => by
       classical
       let gs' : List (MvPolynomial (Fin k) R) :=
@@ -271,23 +261,11 @@ theorem exists_eval_pos_and_ne_zero :
         dsimp only [q_h, q_g] at h0
         rw [h0, Polynomial.leadingCoeff_zero] at hlc
         exact hxTail_h hlc.symm
-      let M : R := gs.foldl (fun acc g => max acc (cauchyBound (q_g g))) 1
-      have hM_ge : ∀ g ∈ gs, cauchyBound (q_g g) ≤ M := by
-        have hfold : ∀ (l : List (MvPolynomial (Fin (k + 1)) R)) (init : R),
-            init ≤ l.foldl (fun acc g => max acc (cauchyBound (q_g g))) init ∧
-            ∀ g ∈ l, cauchyBound (q_g g) ≤
-              l.foldl (fun acc g => max acc (cauchyBound (q_g g))) init := by
-          intro l
-          induction l with
-          | nil => intro init; exact ⟨le_rfl, fun _ h => absurd h List.not_mem_nil⟩
-          | cons a t ih =>
-            intro init
-            obtain ⟨h1, h2⟩ := ih (max init (cauchyBound (q_g a)))
-            refine ⟨(le_max_left _ _).trans h1, fun g hg => ?_⟩
-            rcases List.mem_cons.mp hg with rfl | ht
-            · exact (le_max_right _ _).trans h1
-            · exact h2 g ht
-        exact (hfold gs 1).2
+      let S : Finset R := insert (1 : R) (gs.toFinset.image fun g => cauchyBound (q_g g))
+      let M : R := S.max' (Finset.insert_nonempty _ _)
+      have hM_ge (g : MvPolynomial (Fin (k + 1)) R) (hg : g ∈ gs) : cauchyBound (q_g g) ≤ M :=
+        Finset.le_max' S _ (Finset.mem_insert_of_mem
+          (Finset.mem_image.mpr ⟨g, List.mem_toFinset.mpr hg, rfl⟩))
       let cand : Finset R := (Finset.range (q_h.natDegree + 1)).image (fun j : ℕ => M + (j : R))
       have hinj : Function.Injective (fun j : ℕ => M + (j : R)) :=
         fun a b hab => Nat.cast_injective (add_left_cancel hab)
@@ -374,155 +352,46 @@ section OrdTraceProps
 
 variable {R : Type u} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
 
-private theorem symRat_div_den_ne_zero {σ : Type*} {k m : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : Fin m → SymRat R σ} (hvals : ∀ j, φ (vals j).den ≠ 0)
-    (a b : AlgArg R σ m) (h0 : φ (b.symRat vals).num ≠ 0) :
-    ∀ j, φ (SymRat.appendOpStep vals .div a b j).den ≠ 0 := by
-  have hP1 : ¬ (φ 1 = 0) := by
-    rw [map_one]
-    exact one_ne_zero
-  refine Fin.lastCases ?_ (fun j => by simpa [SymRat.appendOpStep] using hvals j)
-  simp only [SymRat.appendOpStep, Fin.snoc_last, AlgOp.symRat, map_mul]
-  exact mul_ne_zero (algArg_symRat_den_not_P (P := fun p => φ p = 0) hP1 hvals a) h0
-
-private theorem lexTraceModFrom_comp_div_zero {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+open scoped Classical in
+private theorem lexTraceModFrom_comp_div_ite {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
     {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
-    (h0 : φ (b.symRat vals).num = 0) :
+    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)} :
     (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
-      ⟨m, none, vals, gs, (b.symRat vals).num :: Es⟩ := by
-  dsimp only [AlgTree.lexTraceModFrom]
-  simp only [h0, ↓reduceIte]
+      if φ (b.symRat vals).num = 0 then ⟨m, none, vals, gs, (b.symRat vals).num :: Es⟩
+      else next.lexTraceModFrom φ (SymRat.appendOpStep vals .div a b)
+        ((if isLexPos (φ (b.symRat vals).num) then (b.symRat vals).num else -(b.symRat vals).num)
+          :: gs) Es := by
+  dsimp only [AlgTree.lexTraceModFrom, SymRat.appendOpStep]
+  split_ifs <;> rfl
 
-private theorem lexTraceModFrom_comp_div_pos {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
+open scoped Classical in
+private theorem lexTraceModFrom_branch_ite {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
     (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
     {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
-    (h0 : φ (b.symRat vals).num ≠ 0) (hlp : isLexPos (φ (b.symRat vals).num)) :
-    (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
-      next.lexTraceModFrom φ (SymRat.appendOpStep vals .div a b)
-        ((b.symRat vals).num :: gs) Es := by
-  dsimp only [AlgTree.lexTraceModFrom]
-  simp only [h0, hlp, ↓reduceIte]
-
-private theorem lexTraceModFrom_comp_div_neg {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {a b : AlgArg R σ m} {next : OrdAlgTree R σ α (m + 1)}
-    (h0 : φ (b.symRat vals).num ≠ 0) (hlp : ¬ isLexPos (φ (b.symRat vals).num)) :
-    (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
-      next.lexTraceModFrom φ (SymRat.appendOpStep vals .div a b)
-        ((-(b.symRat vals).num) :: gs) Es := by
-  dsimp only [AlgTree.lexTraceModFrom]
-  simp only [h0, hlp, ↓reduceIte]
-
-private theorem lexTraceModFrom_branch_pos {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
-    (hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))) :
+    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m} :
     (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
-      pos.lexTraceModFrom φ vals (((v.symRat vals).num * (v.symRat vals).den) :: gs) Es := by
+      if isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den)) then
+        pos.lexTraceModFrom φ vals (((v.symRat vals).num * (v.symRat vals).den) :: gs) Es
+      else if φ (v.symRat vals).num = 0 then
+        nonpos.lexTraceModFrom φ vals gs ((v.symRat vals).num :: Es)
+      else
+        nonpos.lexTraceModFrom φ vals
+          ((-((v.symRat vals).num * (v.symRat vals).den)) :: gs) Es := by
   dsimp only [AlgTree.lexTraceModFrom]
-  simp only [hlp, ↓reduceIte]
+  split_ifs <;> rfl
 
-private theorem lexTraceModFrom_branch_zero {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
-    (hlp : ¬ isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den)))
-    (h0 : φ (v.symRat vals).num = 0) :
-    (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
-      nonpos.lexTraceModFrom φ vals gs ((v.symRat vals).num :: Es) := by
-  dsimp only [AlgTree.lexTraceModFrom]
-  simp only [hlp, h0, ↓reduceIte]
-
-private theorem lexTraceModFrom_branch_neg {σ : Type*} {α : ℕ → Type*} {k m : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R)
-    {vals : Fin m → SymRat R σ} {gs Es : List (MvPolynomial σ R)}
-    {v : AlgArg R σ m} {pos nonpos : OrdAlgTree R σ α m}
+private theorem lexTraceModFrom_branch_neg_guard {σ : Type*} {k m : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) {vals : Fin m → SymRat R σ}
+    (hvals : ∀ j, φ (vals j).den ≠ 0) (v : AlgArg R σ m)
     (hlp : ¬ isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den)))
     (h0 : φ (v.symRat vals).num ≠ 0) :
-    (AlgTree.branch .pos v pos nonpos).lexTraceModFrom φ vals gs Es =
-      nonpos.lexTraceModFrom φ vals ((-((v.symRat vals).num * (v.symRat vals).den)) :: gs) Es := by
-  dsimp only [AlgTree.lexTraceModFrom]
-  simp only [hlp, h0, ↓reduceIte]
-
-/-- Unified invariants of `AlgTree.lexTraceModFrom` for any ring hom `φ`. -/
-theorem AlgTree.lexTraceModFrom_invariants {σ : Type*} {α : ℕ → Type*} {k : ℕ}
-    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
-    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ)
-      (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)),
-      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ j, φ (vals j).den ≠ 0) →
-      let res := T.lexTraceModFrom φ vals gs Es
-      (∀ g ∈ res.posGuards, isLexPos (φ g)) ∧
-      (∀ g ∈ gs, g ∈ res.posGuards) ∧
-      (∀ E ∈ res.zeroTests, φ E = 0) ∧
-      (∀ E ∈ Es, E ∈ res.zeroTests) ∧
-      (∀ j, φ (res.vals j).den ≠ 0)
-  | _, .leaf _, _, _, _, hgs, hEs, hvals => ⟨hgs, fun _ h => h, hEs, fun _ h => h, hvals⟩
-  | _, .comp op a b next, vals, gs, Es, hgs, hEs, hvals => by
-      let P : MvPolynomial σ R → Prop := fun p => φ p = 0
-      have hP1 : ¬ P 1 := by
-        simp only [P, map_one]
-        exact one_ne_zero
-      have hPmul : ∀ p q, P (p * q) → P p ∨ P q := fun _ _ h => by
-        simp only [P, map_mul] at h
-        exact mul_eq_zero.mp h
-      cases op with
-      | add | sub | mul =>
-        dsimp only [AlgTree.lexTraceModFrom]
-        exact AlgTree.lexTraceModFrom_invariants φ next _ gs Es hgs hEs
-          (symRat_nondiv_den_not_P (P := P) hP1 hPmul hvals _ (by decide) a b)
-      | div =>
-        by_cases h0 : φ (b.symRat vals).num = 0
-        · rw [lexTraceModFrom_comp_div_zero φ h0]
-          refine ⟨hgs, fun _ h => h, ?_, fun E hE => List.mem_cons_of_mem _ hE, hvals⟩
-          exact fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)
-        · have hvals' := symRat_div_den_ne_zero φ hvals a b h0
-          by_cases hlp : isLexPos (φ (b.symRat vals).num)
-          · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
-            obtain ⟨h1, h2, h3, h4, h5⟩ :=
-              AlgTree.lexTraceModFrom_invariants φ next _ _ Es (fun g hg =>
-                (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)) hEs hvals'
-            exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
-          · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
-            obtain ⟨h1, h2, h3, h4, h5⟩ :=
-              AlgTree.lexTraceModFrom_invariants φ next _ _ Es (fun g hg =>
-                (List.mem_cons.mp hg).elim
-                  (fun h => h ▸ by rw [map_neg]; exact isLexPos_neg_of_not h0 hlp) (hgs g))
-                hEs hvals'
-            exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
-  | _, .branch .pos v pos nonpos, vals, gs, Es, hgs, hEs, hvals => by
-      let P : MvPolynomial σ R → Prop := fun p => φ p = 0
-      have hP1 : ¬ P 1 := by
-        simp only [P, map_one]
-        exact one_ne_zero
-      by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
-      · rw [lexTraceModFrom_branch_pos φ hlp]
-        obtain ⟨h1, h2, h3, h4, h5⟩ :=
-          AlgTree.lexTraceModFrom_invariants φ pos vals _ Es
-            (fun g hg => (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)) hEs hvals
-        exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
-      · by_cases h0 : φ (v.symRat vals).num = 0
-        · rw [lexTraceModFrom_branch_zero φ hlp h0]
-          obtain ⟨h1, h2, h3, h4, h5⟩ :=
-            AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs
-              (fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)) hvals
-          exact ⟨h1, h2, h3, fun E hE => h4 E (List.mem_cons_of_mem _ hE), h5⟩
-        · rw [lexTraceModFrom_branch_neg φ hlp h0]
-          have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
-            rw [map_mul]
-            exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := P) hP1 hvals v)
-          obtain ⟨h1, h2, h3, h4, h5⟩ :=
-            AlgTree.lexTraceModFrom_invariants φ nonpos vals _ Es (fun g hg => by
-              rcases List.mem_cons.mp hg with rfl | hg'
-              · rw [map_neg]
-                exact isLexPos_neg_of_not hsne hlp
-              · exact hgs g hg') hEs hvals
-          exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+    isLexPos (φ (-((v.symRat vals).num * (v.symRat vals).den))) := by
+  have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
+    rw [map_mul]
+    exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := fun p => φ p = 0) (by simp) hvals v)
+  rw [map_neg]
+  exact isLexPos_neg_of_not hsne hlp
 
 open scoped Classical in
 private theorem lexTraceModFrom_div_guard {σ : Type*} {k : ℕ}
@@ -541,6 +410,60 @@ private theorem lexTraceModFrom_div_guard {σ : Type*} {k : ℕ}
     · exact hgx.ne'
     · rw [map_neg] at hgx
       linarith
+
+/-- Unified invariants of `AlgTree.lexTraceModFrom` for any ring hom `φ`. -/
+theorem AlgTree.lexTraceModFrom_invariants {σ : Type*} {α : ℕ → Type*} {k : ℕ}
+    (φ : MvPolynomial σ R →+* MvPolynomial (Fin k) R) :
+    ∀ {m : ℕ} (T : OrdAlgTree R σ α m) (vals : Fin m → SymRat R σ)
+      (gs : List (MvPolynomial σ R)) (Es : List (MvPolynomial σ R)),
+      (∀ g ∈ gs, isLexPos (φ g)) → (∀ E ∈ Es, φ E = 0) → (∀ j, φ (vals j).den ≠ 0) →
+      let res := T.lexTraceModFrom φ vals gs Es
+      (∀ g ∈ res.posGuards, isLexPos (φ g)) ∧
+      (∀ g ∈ gs, g ∈ res.posGuards) ∧
+      (∀ E ∈ res.zeroTests, φ E = 0) ∧
+      (∀ E ∈ Es, E ∈ res.zeroTests) ∧
+      (∀ j, φ (res.vals j).den ≠ 0)
+  | _, .leaf _, _, _, _, hgs, hEs, hvals => ⟨hgs, fun _ h => h, hEs, fun _ h => h, hvals⟩
+  | _, .comp op a b next, vals, gs, Es, hgs, hEs, hvals => by
+      let P : MvPolynomial σ R → Prop := fun p => φ p = 0
+      have hP1 : ¬ P 1 := by simp [P]
+      have hPmul : ∀ p q, P (p * q) → P p ∨ P q := fun _ _ h =>
+        mul_eq_zero.mp (by simpa only [P, map_mul] using h)
+      cases op with
+      | add | sub | mul =>
+        dsimp only [AlgTree.lexTraceModFrom]
+        exact AlgTree.lexTraceModFrom_invariants φ next _ gs Es hgs hEs
+          (symRat_nondiv_den_not_P (P := P) hP1 hPmul hvals _ (by decide) a b)
+      | div =>
+        rw [lexTraceModFrom_comp_div_ite]
+        by_cases h0 : φ (b.symRat vals).num = 0
+        · rw [ite_eq_left h0]
+          exact ⟨hgs, fun _ h => h, List.forall_mem_cons.mpr ⟨h0, hEs⟩,
+            fun _ hE => List.mem_cons_of_mem _ hE, hvals⟩
+        · rw [ite_eq_right h0]
+          obtain ⟨hg₀, _⟩ := lexTraceModFrom_div_guard φ (b.symRat vals).num h0
+          obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.lexTraceModFrom_invariants φ next _ _ Es
+            (List.forall_mem_cons.mpr ⟨hg₀, hgs⟩) hEs
+            (symRat_div_den_not_P (P := P) hPmul hvals a b h0)
+          exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+  | _, .branch .pos v pos nonpos, vals, gs, Es, hgs, hEs, hvals => by
+      rw [lexTraceModFrom_branch_ite]
+      by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
+      · rw [ite_eq_left hlp]
+        obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.lexTraceModFrom_invariants φ pos vals _ Es
+          (List.forall_mem_cons.mpr ⟨hlp, hgs⟩) hEs hvals
+        exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
+      · rw [ite_eq_right hlp]
+        by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [ite_eq_left h0]
+          obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs
+            (List.forall_mem_cons.mpr ⟨h0, hEs⟩) hvals
+          exact ⟨h1, h2, h3, fun E hE => h4 E (List.mem_cons_of_mem _ hE), h5⟩
+        · rw [ite_eq_right h0]
+          obtain ⟨h1, h2, h3, h4, h5⟩ := AlgTree.lexTraceModFrom_invariants φ nonpos vals _ Es
+            (List.forall_mem_cons.mpr ⟨lexTraceModFrom_branch_neg_guard φ hvals v hlp h0, hgs⟩)
+            hEs hvals
+          exact ⟨h1, fun g hg => h2 g (List.mem_cons_of_mem _ hg), h3, h4, h5⟩
 
 /-- Unified semantic soundness of `AlgTree.lexTraceModFrom` for any ring hom `φ`. -/
 theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ}
@@ -573,43 +496,30 @@ theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ
           (ratValsMatch_step_nondiv hm _ (by decide) a b) hpos hzero
       | div =>
         rw [AlgTree.runFrom_comp_div]
+        rw [lexTraceModFrom_comp_div_ite] at hpos hzero ⊢
         by_cases h0 : φ (b.symRat vals).num = 0
-        · rw [lexTraceModFrom_comp_div_zero φ h0] at hpos hzero ⊢
+        · rw [ite_eq_left h0] at hpos hzero ⊢
           have hbeval : b.eval x cvals = 0 := by
             rw [(eval_algArg_of_ratValsMatch hm b).2, hzero _ (List.mem_cons_self ..), zero_div]
           simp only [hbeval, ↓reduceIte]
-        · have hvals' := symRat_div_den_ne_zero φ hvals a b h0
-          let vals' := SymRat.appendOpStep vals .div a b
-          let g₀ : MvPolynomial σ R :=
-            open scoped Classical in
-            if isLexPos (φ (b.symRat vals).num) then (b.symRat vals).num else -(b.symRat vals).num
+        · rw [ite_eq_right h0] at hpos hzero ⊢
+          have hvals' := symRat_div_den_not_P (P := P) hPmul hvals a b h0
           obtain ⟨hg₀, hne_of_pos⟩ := lexTraceModFrom_div_guard φ (b.symRat vals).num h0
-          have hgs' : ∀ g ∈ g₀ :: gs, isLexPos (φ g) :=
-            fun g hg => (List.mem_cons.mp hg).elim (· ▸ hg₀) (hgs g)
-          have hres_eq : (AlgTree.comp .div a b next).lexTraceModFrom φ vals gs Es =
-              next.lexTraceModFrom φ vals' (g₀ :: gs) Es := by
-            by_cases hlp : isLexPos (φ (b.symRat vals).num)
-            · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
-              simp only [g₀, hlp, ↓reduceIte, vals']
-            · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
-              simp only [g₀, hlp, ↓reduceIte, vals']
-          rw [hres_eq] at hpos hzero ⊢
-          have hmem := (AlgTree.lexTraceModFrom_invariants φ next vals' (g₀ :: gs) Es hgs' hEs
-            hvals').2.1 g₀ (List.mem_cons_self ..)
-          obtain ⟨hbeval_ne, hm'⟩ := ratValsMatch_step_div hm a b (hne_of_pos x (hpos g₀ hmem))
+          have hgs' : ∀ g ∈ _ :: gs, isLexPos (φ g) := List.forall_mem_cons.mpr ⟨hg₀, hgs⟩
+          have hmem := (AlgTree.lexTraceModFrom_invariants φ next _ _ Es hgs' hEs
+            hvals').2.1 _ (List.mem_cons_self ..)
+          obtain ⟨hbeval_ne, hm'⟩ := ratValsMatch_step_div hm a b (hne_of_pos x (hpos _ hmem))
           simp only [hbeval_ne, ↓reduceIte]
-          exact AlgTree.lexTraceModFrom_sound φ next vals' _ (g₀ :: gs) Es x hgs' hEs hvals'
-            hm' hpos hzero
+          exact AlgTree.lexTraceModFrom_sound φ next _ _ _ Es x hgs' hEs hvals' hm' hpos hzero
   | _, .branch .pos v pos nonpos, vals, cvals, gs, Es, x, hgs, hEs, hvals, hm, hpos, hzero => by
       classical
-      have hP1 : ¬ (φ 1 = 0) := by simp
       obtain ⟨_, hv⟩ := eval_algArg_of_ratValsMatch hm v
       rw [AlgTree.runFrom_branch]
       simp only [branchPred_pos]
+      rw [lexTraceModFrom_branch_ite] at hpos hzero ⊢
       by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
-      · rw [lexTraceModFrom_branch_pos φ hlp] at hpos hzero ⊢
-        have hgs' : ∀ g ∈ ((v.symRat vals).num * (v.symRat vals).den) :: gs, isLexPos (φ g) :=
-          fun g hg => (List.mem_cons.mp hg).elim (· ▸ hlp) (hgs g)
+      · rw [ite_eq_left hlp] at hpos hzero ⊢
+        have hgs' : ∀ g ∈ _ :: gs, isLexPos (φ g) := List.forall_mem_cons.mpr ⟨hlp, hgs⟩
         have hmem := (AlgTree.lexTraceModFrom_invariants φ pos vals _ Es hgs' hEs hvals).2.1
           _ (List.mem_cons_self ..)
         have hv_pos : 0 < v.eval x cvals := by
@@ -617,10 +527,10 @@ theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ
           exact mul_pos_iff.mp (by simpa only [map_mul] using hpos _ hmem)
         simp only [hv_pos, ↓reduceIte]
         exact AlgTree.lexTraceModFrom_sound φ pos vals cvals _ Es x hgs' hEs hvals hm hpos hzero
-      · by_cases h0 : φ (v.symRat vals).num = 0
-        · rw [lexTraceModFrom_branch_zero φ hlp h0] at hpos hzero ⊢
-          have hEs' : ∀ E ∈ (v.symRat vals).num :: Es, φ E = 0 :=
-            fun E hE => (List.mem_cons.mp hE).elim (· ▸ h0) (hEs E)
+      · rw [ite_eq_right hlp] at hpos hzero ⊢
+        by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [ite_eq_left h0] at hpos hzero ⊢
+          have hEs' : ∀ E ∈ _ :: Es, φ E = 0 := List.forall_mem_cons.mpr ⟨h0, hEs⟩
           have hmem := (AlgTree.lexTraceModFrom_invariants φ nonpos vals gs _ hgs hEs'
             hvals).2.2.2.1 _ (List.mem_cons_self ..)
           have hnotpos : ¬ 0 < v.eval x cvals := by
@@ -629,18 +539,14 @@ theorem AlgTree.lexTraceModFrom_sound {σ : Type*} {α : ℕ → Type*} {k : ℕ
           simp only [hnotpos, ↓reduceIte]
           exact AlgTree.lexTraceModFrom_sound φ nonpos vals cvals gs _ x hgs hEs' hvals hm hpos
             hzero
-        · rw [lexTraceModFrom_branch_neg φ hlp h0] at hpos hzero ⊢
-          have hsne : φ ((v.symRat vals).num * (v.symRat vals).den) ≠ 0 := by
-            rw [map_mul]
-            exact mul_ne_zero h0 (algArg_symRat_den_not_P (P := fun p => φ p = 0) hP1 hvals v)
-          have hgs' : ∀ g ∈ (-((v.symRat vals).num * (v.symRat vals).den)) :: gs,
-              isLexPos (φ g) := fun g hg => (List.mem_cons.mp hg).elim
-            (fun h => h ▸ by rw [map_neg]; exact isLexPos_neg_of_not hsne hlp) (hgs g)
+        · rw [ite_eq_right h0] at hpos hzero ⊢
+          have hgs' : ∀ g ∈ _ :: gs, isLexPos (φ g) :=
+            List.forall_mem_cons.mpr ⟨lexTraceModFrom_branch_neg_guard φ hvals v hlp h0, hgs⟩
           have hmem := (AlgTree.lexTraceModFrom_invariants φ nonpos vals _ Es hgs' hEs
             hvals).2.1 _ (List.mem_cons_self ..)
           have hnotpos : ¬ 0 < v.eval x cvals := fun hgt => by
-            have hneg := hpos _ hmem
-            rw [map_neg, map_mul] at hneg
+            have hneg_ev := hpos _ hmem
+            rw [map_neg, map_mul] at hneg_ev
             rw [hv, div_pos_iff] at hgt
             linarith [mul_pos_iff.mpr hgt]
           simp only [hnotpos, ↓reduceIte]
@@ -681,36 +587,34 @@ theorem AlgTree.synthesis_lexTraceModFrom {σ : Type*} {α : ℕ → Type*} {k n
       | add | sub | mul =>
         exact (synthesis_bssTraceCompOp e vals 1 Es _ a b
           (AlgTree.synthesis_lexTraceModFrom e φ next _ gs Es)).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
+          Set.Subset.rfl Set.Subset.rfl (by grind)
       | div =>
+        rw [lexTraceModFrom_comp_div_ite]
         by_cases h0 : φ (b.symRat vals).num = 0
-        · rw [lexTraceModFrom_comp_div_zero φ h0]
+        · rw [ite_eq_left h0]
           exact (synthesis_bssTraceStep_cons_Es e vals 1 Es b).mono
-            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
-        · by_cases hlp : isLexPos (φ (b.symRat vals).num)
-          · rw [lexTraceModFrom_comp_div_pos φ h0 hlp]
-            exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
-              (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
-              Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
-          · rw [lexTraceModFrom_comp_div_neg φ h0 hlp]
-            exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
-              (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
-              Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_comp]; omega)
+            Set.Subset.rfl Set.Subset.rfl (by grind)
+        · rw [ite_eq_right h0]
+          exact (synthesis_bssTraceCompOp e vals 1 Es .div a b
+            (AlgTree.synthesis_lexTraceModFrom e φ next _ _ Es)).mono
+            Set.Subset.rfl Set.Subset.rfl (by grind)
   | _, .branch .pos v pos nonpos, vals, gs, Es => by
+      rw [lexTraceModFrom_branch_ite]
       by_cases hlp : isLexPos (φ ((v.symRat vals).num * (v.symRat vals).den))
-      · rw [lexTraceModFrom_branch_pos φ hlp]
+      · rw [ite_eq_left hlp]
         exact (AlgTree.synthesis_lexTraceModFrom e φ pos vals _ Es).mono
-          Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
-      · by_cases h0 : φ (v.symRat vals).num = 0
-        · rw [lexTraceModFrom_branch_zero φ hlp h0]
+          Set.Subset.rfl Set.Subset.rfl (by grind)
+      · rw [ite_eq_right hlp]
+        by_cases h0 : φ (v.symRat vals).num = 0
+        · rw [ite_eq_left h0]
           have hstep := synthesis_bssTraceStep_cons_Es e vals 1 Es v
           have ih := AlgTree.synthesis_lexTraceModFrom e φ nonpos vals gs
             ((v.symRat vals).num :: Es)
           exact (hstep.trans (ih.mono Set.subset_union_right Set.Subset.rfl le_rfl)).mono
-            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
-        · rw [lexTraceModFrom_branch_neg φ hlp h0]
+            Set.Subset.rfl Set.Subset.rfl (by grind)
+        · rw [ite_eq_right h0]
           exact (AlgTree.synthesis_lexTraceModFrom e φ nonpos vals _ Es).mono
-            Set.Subset.rfl Set.Subset.rfl (by simp only [AlgTree.depth_branch]; omega)
+            Set.Subset.rfl Set.Subset.rfl (by grind)
 
 /-- Division-free total-degree bound on all `zeroTests` of `T.lexTraceModFrom φ`. -/
 theorem AlgTree.lexTraceModFrom_divFree_totalDegree_le {σ : Type*} {α : ℕ → Type*} {k : ℕ}
@@ -814,26 +718,23 @@ private def compileBSSInstr {R : Type u} [Zero R] {nw ni : ℕ} (k : ℕ)
   let zReg : Fin (nw + 2) := ⟨nw, by omega⟩
   let negReg : Fin (nw + 2) := ⟨nw + 1, by omega⟩
   let nextPC := 5 * (k + 1)
+  let pad (i : BSSInstr R (nw + 2) ni PosBranch) :=
+    [i, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
   match instr with
-  | .constLoad dst c =>
-      [.constLoad (lift dst) c, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .load dst r => [.load (lift dst) r, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .store r src => [.store r (lift src), .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .copy dst src =>
-      [.copy (lift dst) (lift src), .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .arith op dst a b =>
-      [.arith op (lift dst) (lift a) (lift b), .goto nextPC, .goto nextPC, .goto nextPC,
-       .goto nextPC]
+  | .constLoad dst c => pad (.constLoad (lift dst) c)
+  | .load dst r => pad (.load (lift dst) r)
+  | .store r src => pad (.store r (lift src))
+  | .copy dst src => pad (.copy (lift dst) (lift src))
+  | .arith op dst a b => pad (.arith op (lift dst) (lift a) (lift b))
   | .branch .zero a t =>
       [.branch .pos (lift a) nextPC, .constLoad zReg 0, .arith .sub negReg zReg (lift a),
        .branch .pos negReg nextPC, .goto (5 * t)]
-  | .idxZero r => [.idxZero r, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .idxInc r => [.idxInc r, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .idxDec r => [.idxDec r, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .idxCopy d s => [.idxCopy d s, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .idxAdd d a b => [.idxAdd d a b, .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
-  | .idxBranchEq a b t =>
-      [.idxBranchEq a b (5 * t), .goto nextPC, .goto nextPC, .goto nextPC, .goto nextPC]
+  | .idxZero r => pad (.idxZero r)
+  | .idxInc r => pad (.idxInc r)
+  | .idxDec r => pad (.idxDec r)
+  | .idxCopy d s => pad (.idxCopy d s)
+  | .idxAdd d a b => pad (.idxAdd d a b)
+  | .idxBranchEq a b t => pad (.idxBranchEq a b (5 * t))
   | .goto t => [.goto (5 * t), .goto (5 * t), .goto (5 * t), .goto (5 * t), .goto (5 * t)]
   | .halt out =>
       [.halt (lift out), .halt (lift out), .halt (lift out), .halt (lift out), .halt (lift out)]
@@ -884,6 +785,18 @@ private theorem toOrdBSSMachine_prog_getElem? {R : Type u} [Zero R] (M : BSSMach
   | none => rfl
   | some instr => simp [zero_add]
 
+private theorem toOrdBSSMachine_step_slot {R : Type u} [Field R] [LinearOrder R]
+    (M : BSSMachine R) {k r : ℕ} (hr : r < 5) {w : Fin (M.numWork + 2) → R} {tape : ℕ → R}
+    {idx : Fin M.numIdx → ℕ} {instr : BSSInstr R M.numWork M.numIdx EqBranch}
+    {oinstr : BSSInstr R (M.numWork + 2) M.numIdx PosBranch}
+    (hprog : M.prog[k]? = some instr) (hslot : (compileBSSInstr k instr)[r]? = some oinstr) :
+    M.toOrdBSSMachine.step ⟨5 * k + r, w, tape, idx⟩ = oinstr.exec ⟨5 * k + r, w, tape, idx⟩ := by
+  have hp := toOrdBSSMachine_prog_getElem? M k r hr
+  rw [hprog, Option.bind_some, hslot] at hp
+  dsimp only [BSSMachine.step]
+  rw [hp]
+  rfl
+
 private theorem toOrdBSSMachine_sim_branch {R : Type u} [Field R] [LinearOrder R]
     [IsStrictOrderedRing R] (M : BSSMachine R) (st : BSSState R M.numWork M.numIdx)
     (w' : Fin (M.numWork + 2) → R) (a : Fin M.numWork) (target : ℕ)
@@ -896,23 +809,19 @@ private theorem toOrdBSSMachine_sim_branch {R : Type u} [Field R] [LinearOrder R
           ⟨5 * (if st.work a = 0 then target else st.pc + 1), w₂, st.tape, st.idx⟩ = .halted y →
         M.toOrdBSSMachine.runFrom (5 * fuel + 5) ⟨5 * st.pc, w', st.tape, st.idx⟩ = .halted y := by
   classical
-  have hp0 := toOrdBSSMachine_prog_getElem? M st.pc 0 (by decide)
-  have hp1 := toOrdBSSMachine_prog_getElem? M st.pc 1 (by decide)
-  have hp2 := toOrdBSSMachine_prog_getElem? M st.pc 2 (by decide)
-  have hp3 := toOrdBSSMachine_prog_getElem? M st.pc 3 (by decide)
-  have hp4 := toOrdBSSMachine_prog_getElem? M st.pc 4 (by decide)
-  simp only [add_zero, hprog, Option.bind_some] at hp0
-  simp only [hprog, Option.bind_some] at hp1 hp2 hp3 hp4
+  have hslot {r : ℕ} (hr : r < 5) {w : Fin (M.numWork + 2) → R}
+      {oi : BSSInstr R (M.numWork + 2) M.numIdx PosBranch}
+      (h : (compileBSSInstr st.pc (.branch .zero a target))[r]? = some oi) :
+      M.toOrdBSSMachine.step ⟨5 * st.pc + r, w, st.tape, st.idx⟩ =
+        oi.exec ⟨5 * st.pc + r, w, st.tape, st.idx⟩ :=
+    toOrdBSSMachine_step_slot M hr hprog h
   by_cases hpos : (0 : R) < st.work a
   · refine ⟨w', hw, fun fuel y hcont => ?_⟩
-    have hs0 : M.toOrdBSSMachine.step ⟨5 * st.pc, w', st.tape, st.idx⟩ =
-        .next ⟨5 * (st.pc + 1), w', st.tape, st.idx⟩ := by
-      simp only [BSSMachine.step, hp0, compileBSSInstr, List.getElem?_cons_zero, BSSInstr.exec,
-        branchPred_pos, hw a, hpos, ↓reduceIte]
+    have hs0 := hslot (r := 0) (by decide) (w := w') rfl
+    simp only [add_zero, BSSInstr.exec, branchPred_pos, hw a, hpos, ↓reduceIte] at hs0
     simp only [hpos.ne', ↓reduceIte] at hcont
-    refine BSSMachine.runFrom_halted_mono (a := 5 * fuel + 1) ?_ (by omega)
-    rw [BSSMachine.runFrom_succ_next hs0]
-    exact hcont
+    exact BSSMachine.runFrom_halted_mono (a := 5 * fuel + 1)
+      (by rwa [BSSMachine.runFrom_succ_next hs0]) (by omega)
   · let zReg : Fin (M.numWork + 2) := ⟨M.numWork, by omega⟩
     let negReg : Fin (M.numWork + 2) := ⟨M.numWork + 1, by omega⟩
     let w1 := Function.update w' zReg (0 : R)
@@ -925,50 +834,39 @@ private theorem toOrdBSSMachine_sim_branch {R : Type u} [Field R] [LinearOrder R
     have hw2 (w : Fin M.numWork) : w2 ⟨w.val, by omega⟩ = st.work w := by
       simp only [w2, w1, Function.update_of_ne (hw_ne w).1,
         Function.update_of_ne (hw_ne w).2, hw w]
-    have hs0 : M.toOrdBSSMachine.step ⟨5 * st.pc, w', st.tape, st.idx⟩ =
-        .next ⟨5 * st.pc + 1, w', st.tape, st.idx⟩ := by
-      simp only [BSSMachine.step, hp0, compileBSSInstr, List.getElem?_cons_zero, BSSInstr.exec,
-        branchPred_pos, hw a, hpos, ↓reduceIte]
-    have hs1 : M.toOrdBSSMachine.step ⟨5 * st.pc + 1, w', st.tape, st.idx⟩ =
-        .next ⟨5 * st.pc + 2, w1, st.tape, st.idx⟩ := by
-      simp only [BSSMachine.step, hp1, compileBSSInstr, List.getElem?_cons_succ,
-        List.getElem?_cons_zero, BSSInstr.exec, w1, zReg, Nat.add_assoc]
-      rfl
-    have hs2 : M.toOrdBSSMachine.step ⟨5 * st.pc + 2, w1, st.tape, st.idx⟩ =
-        .next ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ := by
-      simp only [BSSMachine.step, hp2, compileBSSInstr, List.getElem?_cons_succ,
-        List.getElem?_cons_zero, BSSInstr.exec, w2, w1, zReg, negReg, Function.update_self,
-        Function.update_of_ne (hw_ne a).2, hw a, zero_sub, Nat.add_assoc]
-      rfl
+    have hs0 := hslot (r := 0) (by decide) (w := w') rfl
+    simp only [add_zero, BSSInstr.exec, branchPred_pos, hw a, hpos, ↓reduceIte] at hs0
+    have hr3 : M.toOrdBSSMachine.ReachIn 3
+        ⟨5 * st.pc, w', st.tape, st.idx⟩ ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ :=
+      ⟨_, hs0,
+       _, (hslot (r := 1) (by decide) (w := w') rfl).trans (by rfl),
+       _, (hslot (r := 2) (by decide) (w := w1) rfl).trans (by
+          simp only [BSSInstr.exec, w2, w1, zReg, negReg, Function.update_self,
+            Function.update_of_ne (hw_ne a).2, hw a, zero_sub, Nat.add_assoc]
+          rfl),
+       rfl⟩
     refine ⟨w2, hw2, fun fuel y hcont => ?_⟩
+    have hw2_neg : w2 ⟨M.numWork + 1, by omega⟩ = -st.work a := Function.update_self ..
     by_cases h0 : st.work a = 0
     · simp only [h0, ↓reduceIte] at hcont
-      have hs3 : M.toOrdBSSMachine.step ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ =
-          .next ⟨5 * st.pc + 4, w2, st.tape, st.idx⟩ := by
-        simp only [BSSMachine.step, hp3, compileBSSInstr, List.getElem?_cons_succ,
-          List.getElem?_cons_zero, BSSInstr.exec, branchPred_pos, w2, negReg, Function.update_self,
-          h0, neg_zero, lt_irrefl, ↓reduceIte, Nat.add_assoc]
-      have hs4 : M.toOrdBSSMachine.step ⟨5 * st.pc + 4, w2, st.tape, st.idx⟩ =
-          .next ⟨5 * target, w2, st.tape, st.idx⟩ := by
-        simp only [BSSMachine.step, hp4, compileBSSInstr, List.getElem?_cons_succ,
-          List.getElem?_cons_zero, BSSInstr.exec]
-      rw [show 5 * fuel + 5 = ((((5 * fuel + 1) + 1) + 1) + 1) + 1 from rfl,
-        BSSMachine.runFrom_succ_next hs0, BSSMachine.runFrom_succ_next hs1,
-        BSSMachine.runFrom_succ_next hs2, BSSMachine.runFrom_succ_next hs3,
-        BSSMachine.runFrom_succ_next hs4]
+      have hs3 := hslot (r := 3) (by decide) (w := w2) rfl
+      simp only [BSSInstr.exec, branchPred_pos, hw2_neg, h0, neg_zero, lt_irrefl, ↓reduceIte,
+        Nat.add_assoc] at hs3
+      have hr2 : M.toOrdBSSMachine.ReachIn 2
+          ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ ⟨5 * target, w2, st.tape, st.idx⟩ :=
+        ⟨_, hs3, _, hslot (r := 4) (by decide) (w := w2) rfl, rfl⟩
+      rw [show 5 * fuel + 5 = (3 + 2) + 5 * fuel by omega,
+        BSSMachine.runFrom_add_of_reachIn (hr3.trans hr2)]
       exact hcont
     · have hnegpos : (0 : R) < -st.work a := neg_pos.mpr (lt_of_le_of_ne (not_lt.mp hpos) h0)
       simp only [h0, ↓reduceIte] at hcont
-      have hs3 : M.toOrdBSSMachine.step ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ =
-          .next ⟨5 * (st.pc + 1), w2, st.tape, st.idx⟩ := by
-        simp only [BSSMachine.step, hp3, compileBSSInstr, List.getElem?_cons_succ,
-          List.getElem?_cons_zero, BSSInstr.exec, branchPred_pos, w2, negReg, Function.update_self,
-          hnegpos, ↓reduceIte]
-      refine BSSMachine.runFrom_halted_mono (a := 5 * fuel + 4) ?_ (by omega)
-      rw [show 5 * fuel + 4 = (((5 * fuel + 1) + 1) + 1) + 1 from rfl,
-        BSSMachine.runFrom_succ_next hs0, BSSMachine.runFrom_succ_next hs1,
-        BSSMachine.runFrom_succ_next hs2, BSSMachine.runFrom_succ_next hs3]
-      exact hcont
+      have hs3 := hslot (r := 3) (by decide) (w := w2) rfl
+      simp only [BSSInstr.exec, branchPred_pos, hw2_neg, hnegpos, ↓reduceIte] at hs3
+      have hr1 : M.toOrdBSSMachine.ReachIn 1
+          ⟨5 * st.pc + 3, w2, st.tape, st.idx⟩ ⟨5 * (st.pc + 1), w2, st.tape, st.idx⟩ :=
+        ⟨_, hs3, rfl⟩
+      refine BSSMachine.runFrom_halted_mono (a := 4 + 5 * fuel) ?_ (by omega)
+      rwa [BSSMachine.runFrom_add_of_reachIn (hr3.trans hr1)]
 
 private theorem toOrdBSSMachine_work_update {R : Type u} {m : ℕ}
     {w' : Fin (m + 2) → R} {work : Fin m → R}
@@ -983,25 +881,41 @@ private theorem toOrdBSSMachine_work_update {R : Type u} {m : ℕ}
     simp [hne, hwd, hw w]
 
 private theorem toOrdBSSMachine_twoStep {R : Type u} [Field R] [LinearOrder R]
-    (M : BSSMachine R) {fuel : ℕ}
-    {st₀ st₁ st₂ : BSSState R (M.numWork + 2) M.numIdx} {y : R}
-    (hs0 : M.toOrdBSSMachine.step st₀ = .next st₁)
-    (hs1 : M.toOrdBSSMachine.step st₁ = .next st₂)
-    (hcont : M.toOrdBSSMachine.runFrom (5 * fuel) st₂ = .halted y) :
-    M.toOrdBSSMachine.runFrom (5 * fuel + 5) st₀ = .halted y := by
-  refine BSSMachine.runFrom_halted_mono (a := 5 * fuel + 2) ?_ (by omega)
-  rw [show 5 * fuel + 2 = (5 * fuel + 1) + 1 from rfl,
-    BSSMachine.runFrom_succ_next hs0, BSSMachine.runFrom_succ_next hs1]
-  exact hcont
+    (M : BSSMachine R) {fuel pc : ℕ} {w w1 : Fin (M.numWork + 2) → R} {tape t1 : ℕ → R}
+    {idx i1 : Fin M.numIdx → ℕ} {instr : BSSInstr R M.numWork M.numIdx EqBranch} {y : R}
+    (hprog : M.prog[pc]? = some instr)
+    (hs0 : M.toOrdBSSMachine.step ⟨5 * pc, w, tape, idx⟩ =
+      (.next ⟨5 * pc + 1, w1, t1, i1⟩ : BSSStepResult R (M.numWork + 2) M.numIdx))
+    (h1 : (compileBSSInstr pc instr)[1]? = some (.goto (5 * (pc + 1))))
+    (hcont : M.toOrdBSSMachine.runFrom (5 * fuel) ⟨5 * (pc + 1), w1, t1, i1⟩ = .halted y) :
+    M.toOrdBSSMachine.runFrom (5 * fuel + 5) ⟨5 * pc, w, tape, idx⟩ = .halted y := by
+  have hr2 : M.toOrdBSSMachine.ReachIn 2 ⟨5 * pc, w, tape, idx⟩ ⟨5 * (pc + 1), w1, t1, i1⟩ :=
+    ⟨_, hs0, _, toOrdBSSMachine_step_slot M (r := 1) (by decide) hprog h1, rfl⟩
+  refine BSSMachine.runFrom_halted_mono (a := 2 + 5 * fuel) ?_ (by omega)
+  rwa [BSSMachine.runFrom_add_of_reachIn hr2]
 
-private theorem toOrdBSSMachine_step_of_getElem? {R : Type u} [Field R] [LinearOrder R]
-    (M : BSSMachine R) {pc : ℕ} {w : Fin (M.numWork + 2) → R} {tape : ℕ → R}
-    {idx : Fin M.numIdx → ℕ} {instr : BSSInstr R (M.numWork + 2) M.numIdx PosBranch}
-    (h : M.toOrdBSSMachine.prog[pc]? = some instr) :
-    M.toOrdBSSMachine.step ⟨pc, w, tape, idx⟩ = instr.exec ⟨pc, w, tape, idx⟩ := by
-  dsimp only [BSSMachine.step]
-  rw [h]
-  rfl
+private theorem toOrdBSSMachine_step_slot0 {R : Type u} [Field R] [LinearOrder R]
+    (M : BSSMachine R) {k : ℕ} {w : Fin (M.numWork + 2) → R} {tape : ℕ → R}
+    {idx : Fin M.numIdx → ℕ} {instr : BSSInstr R M.numWork M.numIdx EqBranch}
+    {oi : BSSInstr R (M.numWork + 2) M.numIdx PosBranch}
+    {res : BSSStepResult R (M.numWork + 2) M.numIdx}
+    (hprog : M.prog[k]? = some instr) (h0 : (compileBSSInstr k instr)[0]? = some oi)
+    (heq : oi.exec ⟨5 * k, w, tape, idx⟩ = res) :
+    M.toOrdBSSMachine.step ⟨5 * k, w, tape, idx⟩ = res := by
+  have h := toOrdBSSMachine_step_slot M (r := 0) (w := w) (tape := tape) (idx := idx)
+    (by decide) hprog h0
+  rw [add_zero] at h
+  exact h.trans heq
+
+private theorem toOrdBSSMachine_oneJump {R : Type u} [Field R] [LinearOrder R]
+    (M : BSSMachine R) {fuel pc target : ℕ} {w : Fin (M.numWork + 2) → R} {tape : ℕ → R}
+    {idx : Fin M.numIdx → ℕ} {y : R}
+    (hs0 : M.toOrdBSSMachine.step ⟨5 * pc, w, tape, idx⟩ =
+      (.next ⟨5 * target, w, tape, idx⟩ : BSSStepResult R (M.numWork + 2) M.numIdx))
+    (hcont : M.toOrdBSSMachine.runFrom (5 * fuel) ⟨5 * target, w, tape, idx⟩ = .halted y) :
+    M.toOrdBSSMachine.runFrom (5 * fuel + 5) ⟨5 * pc, w, tape, idx⟩ = .halted y :=
+  BSSMachine.runFrom_halted_mono (a := 5 * fuel + 1)
+    (by rwa [BSSMachine.runFrom_succ_next hs0]) (by omega)
 
 private theorem toOrdBSSMachine_sim {R : Type u} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
     (M : BSSMachine R) :
@@ -1011,59 +925,40 @@ private theorem toOrdBSSMachine_sim {R : Type u} [Field R] [LinearOrder R] [IsSt
       M.toOrdBSSMachine.runFrom (5 * fuel) ⟨5 * st.pc, w', st.tape, st.idx⟩ = .halted y
   | 0, _, _, _, _, h => by simp [BSSMachine.runFrom] at h
   | fuel + 1, st, w', y, hw, hrun => by
-      have hp0 := toOrdBSSMachine_prog_getElem? M st.pc 0 (by decide)
-      have hp1 := toOrdBSSMachine_prog_getElem? M st.pc 1 (by decide)
-      simp only [add_zero] at hp0
       dsimp only [BSSMachine.runFrom, BSSMachine.step] at hrun
       cases hprog : M.prog[st.pc]? with
       | none =>
         rw [hprog] at hrun
         cases hrun
       | some instr =>
-        rw [hprog] at hrun hp0 hp1
+        rw [hprog] at hrun
         rw [show 5 * (fuel + 1) = 5 * fuel + 5 by ring]
-        have twoStep (w1 : Fin (M.numWork + 2) → R) (w1o : Fin M.numWork → R)
-            (t1 : ℕ → R) (i1 : Fin M.numIdx → ℕ)
-            (hw1 : ∀ w : Fin M.numWork, w1 ⟨w.val, by omega⟩ = w1o w)
+        have hstep0 {oi res} :=
+          toOrdBSSMachine_step_slot0 (oi := oi) (res := res) M (w := w') (tape := st.tape)
+            (idx := st.idx) hprog
+        have hWork (dst : Fin M.numWork) (v : R)
             (hs0 : M.toOrdBSSMachine.step ⟨5 * st.pc, w', st.tape, st.idx⟩ =
-              .next ⟨5 * st.pc + 1, w1, t1, i1⟩)
+              (.next ⟨5 * st.pc + 1, Function.update w' ⟨dst.val, Nat.lt_add_right 2 dst.isLt⟩ v,
+                st.tape, st.idx⟩ : BSSStepResult R (M.numWork + 2) M.numIdx))
             (h1 : (compileBSSInstr st.pc instr)[1]? = some (.goto (5 * (st.pc + 1))))
-            (hrun1 : M.runFrom fuel ⟨st.pc + 1, w1o, t1, i1⟩ = .halted y) :
+            (hrun1 : M.runFrom fuel
+              ⟨st.pc + 1, Function.update st.work dst v, st.tape, st.idx⟩ = .halted y) :
             M.toOrdBSSMachine.runFrom (5 * fuel + 5) ⟨5 * st.pc, w', st.tape, st.idx⟩ =
               .halted y :=
-          toOrdBSSMachine_twoStep M hs0 (by simp [BSSMachine.step, hp1, h1, BSSInstr.exec])
-            (toOrdBSSMachine_sim M fuel ⟨st.pc + 1, w1o, t1, i1⟩ w1 y hw1 hrun1)
-        have oneJump (target : ℕ)
-            (hs0 : M.toOrdBSSMachine.step ⟨5 * st.pc, w', st.tape, st.idx⟩ =
-              .next ⟨5 * target, w', st.tape, st.idx⟩)
-            (hrun1 : M.runFrom fuel { st with pc := target } = .halted y) :
-            M.toOrdBSSMachine.runFrom (5 * fuel + 5) ⟨5 * st.pc, w', st.tape, st.idx⟩ =
-              .halted y :=
-          BSSMachine.runFrom_halted_mono (a := 5 * fuel + 1)
-            (by rw [BSSMachine.runFrom_succ_next hs0]
-                exact toOrdBSSMachine_sim M fuel { st with pc := target } w' y hw hrun1) (by omega)
+          toOrdBSSMachine_twoStep M hprog hs0 h1
+            (toOrdBSSMachine_sim M fuel _ _ y (toOrdBSSMachine_work_update hw dst v) hrun1)
         cases instr with
-        | constLoad dst c =>
-          exact twoStep _ _ st.tape st.idx (toOrdBSSMachine_work_update hw dst c)
-            (toOrdBSSMachine_step_of_getElem? M hp0) rfl hrun
-        | load dst r =>
-          exact twoStep _ _ st.tape st.idx (toOrdBSSMachine_work_update hw dst _)
-            (toOrdBSSMachine_step_of_getElem? M hp0) rfl hrun
+        | constLoad dst c => exact hWork dst c (hstep0 rfl rfl) rfl hrun
+        | load dst r => exact hWork dst (st.tape (st.idx r)) (hstep0 rfl rfl) rfl hrun
         | store r src =>
-          exact twoStep w' st.work _ st.idx hw
-            (by simp [BSSMachine.step, hp0, compileBSSInstr, BSSInstr.exec, hw src]) rfl hrun
+          exact toOrdBSSMachine_twoStep M hprog (hstep0 rfl (by simp [BSSInstr.exec, hw src])) rfl
+            (toOrdBSSMachine_sim M fuel { st with pc := st.pc + 1, tape := _ } w' y hw hrun)
         | copy dst src =>
-          exact twoStep _ _ st.tape st.idx (toOrdBSSMachine_work_update hw dst _)
-            ((toOrdBSSMachine_step_of_getElem? M hp0).trans (by
-              simp only [BSSInstr.exec, hw src]
-              rfl)) rfl hrun
+          exact hWork dst (st.work src) (hstep0 rfl (by simp [BSSInstr.exec, hw src])) rfl hrun
         | arith op dst a b =>
           cases op with
           | add | sub | mul =>
-            exact twoStep _ _ st.tape st.idx (toOrdBSSMachine_work_update hw dst _)
-              ((toOrdBSSMachine_step_of_getElem? M hp0).trans (by
-                simp only [BSSInstr.exec, hw a, hw b]
-                rfl)) rfl hrun
+            exact hWork dst _ (hstep0 rfl (by simp [BSSInstr.exec, hw a, hw b])) rfl hrun
           | div =>
             classical
             dsimp only [BSSInstr.exec] at hrun
@@ -1071,10 +966,8 @@ private theorem toOrdBSSMachine_sim {R : Type u} [Field R] [LinearOrder R] [IsSt
             · simp only [hb0, ↓reduceIte] at hrun
               cases hrun
             · simp only [hb0, ↓reduceIte] at hrun
-              exact twoStep _ _ st.tape st.idx (toOrdBSSMachine_work_update hw dst _)
-                ((toOrdBSSMachine_step_of_getElem? M hp0).trans (by
-                  simp only [BSSInstr.exec, hw a, hw b, hb0, ↓reduceIte]
-                  rfl)) rfl hrun
+              exact hWork dst (st.work a / st.work b)
+                (hstep0 rfl (by simp [BSSInstr.exec, hw a, hw b, hb0])) rfl hrun
         | branch k a target =>
           cases k
           classical
@@ -1085,25 +978,26 @@ private theorem toOrdBSSMachine_sim {R : Type u} [Field R] [LinearOrder R] [IsSt
           split_ifs at hrun ⊢ <;>
             exact toOrdBSSMachine_sim M fuel { st with pc := _ } w₂ y hw₂ hrun
         | idxZero _ | idxInc _ | idxDec _ | idxCopy _ _ | idxAdd _ _ _ =>
-          exact twoStep w' st.work st.tape _ hw
-            (toOrdBSSMachine_step_of_getElem? M hp0) rfl hrun
+          exact toOrdBSSMachine_twoStep M hprog (hstep0 rfl rfl) rfl
+            (toOrdBSSMachine_sim M fuel { st with pc := st.pc + 1, idx := _ } w' y hw hrun)
         | idxBranchEq a b target =>
           dsimp only [BSSInstr.exec] at hrun
           by_cases heq : st.idx a = st.idx b
           · simp only [heq, ↓reduceIte] at hrun
-            exact oneJump target
-              (by simp [BSSMachine.step, hp0, compileBSSInstr, BSSInstr.exec, heq]) hrun
+            exact toOrdBSSMachine_oneJump M (hstep0 rfl (by simp [BSSInstr.exec, heq]))
+              (toOrdBSSMachine_sim M fuel { st with pc := target } w' y hw hrun)
           · simp only [heq, ↓reduceIte] at hrun
-            exact twoStep w' st.work st.tape st.idx hw
-              (by simp [BSSMachine.step, hp0, compileBSSInstr, BSSInstr.exec, heq]) rfl hrun
+            exact toOrdBSSMachine_twoStep M hprog (hstep0 rfl (by simp [BSSInstr.exec, heq])) rfl
+              (toOrdBSSMachine_sim M fuel { st with pc := st.pc + 1 } w' y hw hrun)
         | goto target =>
-          exact oneJump target
-            (by simp [BSSMachine.step, hp0, compileBSSInstr, BSSInstr.exec]) hrun
+          exact toOrdBSSMachine_oneJump M (hstep0 rfl rfl)
+            (toOrdBSSMachine_sim M fuel { st with pc := target } w' y hw hrun)
         | halt out =>
           dsimp only [BSSInstr.exec] at hrun
           cases hrun
           refine BSSMachine.runFrom_halted_mono (a := 1) ?_ (by omega)
-          simp [BSSMachine.runFrom, BSSMachine.step, hp0, compileBSSInstr, BSSInstr.exec, hw out]
+          rw [show (1 : ℕ) = 0 + 1 from rfl, BSSMachine.runFrom,
+            hstep0 (res := .halted (st.work out)) rfl (by simp [BSSInstr.exec, hw out])]
 
 /-- `M.toOrdBSSMachine` simulates `M` within `5×` steps over every linearly ordered field `R`. -/
 theorem BSSMachine.toOrdBSSMachine_run_of_halted {R : Type u} [Field R] [LinearOrder R]
