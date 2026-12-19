@@ -10969,6 +10969,7 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KEM
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineLift
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
+public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuel.KrullDimension
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.Counting
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenMembershipTally
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Zelikovsky
@@ -11829,6 +11830,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.XorLayer
 public import CslibFrontier.Probability.StochasticDomination.PoissonBinomial
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Initial
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
+public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuel.AssociatedGraded
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Body
 public import CslibFrontier.Crypto.Computational.FROST.Scheme
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
@@ -16305,6 +16307,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 public import CslibFrontier.DataStructure.Memory.Spec
 public import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
+public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuelAndGradedMultiplicity
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TC0SATBridge
 public import CslibFrontier.Tactic.TotalDegree

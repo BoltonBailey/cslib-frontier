@@ -29,6 +29,9 @@ univariate polynomials used in Hilbert–Serre and Hilbert–Samuel polynomial a
   coefficient.
 * `Cslib.ForMathlib.Polynomial.coeff_hilbertPoly_sub_one`: the degree-`k` coefficient of
   `Polynomial.hilbertPoly p (k + 1)` over a characteristic-zero field `F` is `p.eval 1 * (k!)⁻¹`.
+* `Cslib.ForMathlib.Polynomial.natDegree_le_of_comp_le`: degree bound `P₂.natDegree ≤ P₁.natDegree`
+  from an asymptotic linear-argument bound `P₂(n) ≤ P₁(k * n + n₀)` with `P₂` eventually
+  nonnegative on `ℕ`.
 -/
 
 assert_not_exists Real
@@ -108,5 +111,48 @@ theorem coeff_hilbertPoly_sub_one {F : Type*} [Field F] [CharZero F] (p : F[X]) 
     _ = p.eval 1 * ((k.factorial : F)⁻¹) := by
         rw [Polynomial.eval_eq_sum]
         simp only [one_pow, mul_one, Polynomial.sum_def]
+
+/-- Degree comparison for polynomials over an Archimedean linearly ordered field `F` from an
+asymptotic linear-argument bound `P₂(n) ≤ P₁(k * n + n₀)` with `P₂` eventually nonnegative on
+`ℕ`. -/
+theorem natDegree_le_of_comp_le {F : Type*} [Field F] [LinearOrder F]
+    [IsStrictOrderedRing F] [Archimedean F] {P₁ P₂ : F[X]} {k n₀ : ℕ}
+    (h2 : ∃ N : ℕ, ∀ n ≥ N, P₂.eval (n : F) ≤ P₁.eval ((k * n + n₀ : ℕ) : F))
+    (hnn₂ : ∃ N : ℕ, ∀ n ≥ N, 0 ≤ P₂.eval (n : F)) :
+    P₂.natDegree ≤ P₁.natDegree := by
+  by_cases hP₂ : P₂ = 0
+  · subst hP₂; simp
+  obtain ⟨N₂, hN₂⟩ := h2
+  let lin : F[X] := Polynomial.C (k : F) * Polynomial.X + Polynomial.C (n₀ : F)
+  let Q₁ : F[X] := P₁.comp lin
+  have hlin_le : lin.natDegree ≤ 1 := by
+    dsimp only [lin]
+    exact (Polynomial.natDegree_add_le _ _).trans
+      (max_le ((Polynomial.natDegree_mul_le).trans (by simp)) (by simp))
+  have hQ₁_le : Q₁.natDegree ≤ P₁.natDegree :=
+    Polynomial.natDegree_comp_le.trans
+      ((Nat.mul_le_mul_left P₁.natDegree hlin_le).trans_eq (mul_one _))
+  have hdiff : ∃ N : ℕ, ∀ n ≥ N, 0 ≤ (Q₁ - P₂).eval (n : F) :=
+    ⟨N₂, fun n hn => by
+      simp only [Polynomial.eval_sub, Q₁, lin, Polynomial.eval_comp, Polynomial.eval_add,
+        Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+      have hn' := hN₂ n hn
+      push_cast at hn'
+      linarith⟩
+  have hlc2 : 0 < P₂.leadingCoeff := poly_eval_nonneg_leadingCoeff_pos hP₂ hnn₂
+  by_contra hlt
+  push Not at hlt
+  have hQ₁_lt : Q₁.natDegree < P₂.natDegree := lt_of_le_of_lt hQ₁_le hlt
+  have hdeg : (Q₁ - P₂).natDegree = P₂.natDegree := by
+    rw [sub_eq_neg_add, Polynomial.natDegree_add_eq_left_of_natDegree_lt
+      (by rw [Polynomial.natDegree_neg]; exact hQ₁_lt), Polynomial.natDegree_neg]
+  have hne : Q₁ - P₂ ≠ 0 := fun h0 => by
+    have := congrArg Polynomial.natDegree h0
+    rw [hdeg, Polynomial.natDegree_zero] at this; omega
+  have hpos := poly_eval_nonneg_leadingCoeff_pos hne hdiff
+  have hlc_eq : (Q₁ - P₂).leadingCoeff = -P₂.leadingCoeff := by
+    rw [Polynomial.leadingCoeff, hdeg, Polynomial.coeff_sub,
+      Polynomial.coeff_eq_zero_of_natDegree_lt hQ₁_lt, zero_sub, ← Polynomial.leadingCoeff]
+  linarith
 
 end Cslib.ForMathlib.Polynomial
