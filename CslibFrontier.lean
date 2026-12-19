@@ -5033,6 +5033,7 @@ public import CslibFrontier.Probability.BoundedDifferences
 public import CslibFrontier.Foundations.Data.List.EraseDupsBy
 public import CslibFrontier.Computability.Circuit.Boolean.Hastad.ParityCorrelation
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.ParallelPrivacy
+public import CslibFrontier.Foundations.Analysis.Sobolev.FaberKrahn
 public import CslibFrontier.Algorithms.Lean.Submodular.Greedy
 public import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg

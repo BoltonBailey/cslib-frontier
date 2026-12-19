@@ -7844,6 +7844,25 @@ Dexter C. Kozen.
 *The Design and Analysis of Algorithms*.
 Texts and Monographs in Computer Science, Springer-Verlag, 1992 (bibliography key `Kozen1992`). https://doi.org/10.1007/978-1-4612-4400-4 . Lectures 10–11 ("Union-Find" and "Analysis of Union-Find", pp. 48–57); the book text was not inspected directly in this pass (scope and chapter numbers taken from the bibliographic/table-of-contents record).
 
+<a id="krahn1925"></a>
+## krahn1925
+
+Edgar Krahn.
+"Über eine von Rayleigh formulierte Minimaleigenschaft des Kreises."
+*Mathematische Annalen* 94, 97–100, 1925 (bibliography key `Krahn1925`).
+Open-access GDZ scan http://resolver.sub.uni-goettingen.de/purl?PPN235181684_0094 (5 PDF pp., printed pp. 97–100, SHA-256 `0c6fe24d616e0399c963a41fe922c4428d27bd8b3397a4e55b205f7f64d9688c`).
+Checked firsthand against the GDZ PDF on 2026-12-19 UTC: Theorem (p. 97, eqs. (1)–(3)) states the planar (`n = 2`) Dirichlet first-eigenvalue minimality of the disk among piecewise-analytic equal-area domains, and eq. (17) (p. 100) derives the strict inequality for non-circular domains (higher dimensions `n >= 3` appear in Krahn's 1926 sequel [#krahn1926](#krahn1926)).
+Cited by [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) (via [PolarizationHeatKernel.lean](../CslibFrontier/Foundations/Analysis/Sobolev/PolarizationHeatKernel.lean)) for `faber_krahn_dirichletFirstEig` (`faber_krahn_rayleigh_le`, `faber_krahn_dirichletFirstEig_of_open`), which extends uniformly across all `n : Nat` (including `n = 0, 1`) and arbitrary sets `Omega` with nonempty interior under the `C_c^infty` Rayleigh-quotient infimum `dirichletFirstEig`.
+
+<a id="krahn1926"></a>
+## krahn1926
+
+Edgar Krahn.
+"Über Minimaleigenschaften der Kugel in drei und mehr Dimensionen."
+*Acta et Commentationes Universitatis Dorpatensis (Tartuensis)* A IX, 1–44, 1926 (bibliography key `Krahn1926`). https://ojs.utlib.ee/index.php/tyt/article/view/29446 (monograph pp. 1–44, issue pagination pp. 5–48).
+Section 3 (monograph pp. 39–43) states Dirichlet first-eigenvalue minimality of the `n`-ball for dimensions `n >= 3` among equal-volume domains bounded by piecewise-analytic hypersurfaces, with strict inequality for non-spherical domains (p. 43).
+Cited alongside [#krahn1925](#krahn1925) in [FaberKrahn.lean](../CslibFrontier/Foundations/Analysis/Sobolev/FaberKrahn.lean) and [Entries/FaberKrahn.lean](../CslibFrontierResults/Entries/FaberKrahn.lean).
+
 <a id="krajicek1998"></a>
 ## krajicek1998
 
