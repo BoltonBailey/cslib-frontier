@@ -133,19 +133,18 @@ theorem exists_runFrom_boundaryDecision {Q : Type} {E : Evaluator} {M : MultiTap
         (.inl ⟨⟨w.length, b, q⟩, σ, none⟩) t)).length ≤ space k A w.length b q := by
     intro σ hσ
     obtain ⟨U, hhaltU, houtU, hsizeU⟩ := hE w b q σ hσ
-    obtain ⟨T, hle, hhalt, hpre, hstate⟩ := QueryMachine.exists_first_halt_le
-      E.machine w _ U hhaltU
+    obtain ⟨T, hpre, hhalt, hstate, hbd⟩ := QueryMachine.BoundedHalt.of_halt
+      (encS := E.encState) (P := fun st => E.outcome (⟨w.length, b, q⟩, st) = values σ)
+      hhaltU houtU hsizeU
     have hvalid : ScheduleCounter.valid k (σ, q) = true :=
       (ScheduleCounter.valid_eq_true_iff k σ q).mpr hσ
     have hrun := runFrom_one E ⟨w.length, b, q⟩ w σ T hvalid hpre hhalt
-    change _ = values σ at houtU
     refine ⟨T + 2, ?_, ?_⟩
     · cases hv : values σ <;>
-        simpa only [resume, hstate, houtU, hv] using hrun
+        simpa only [resume, hstate, hv] using hrun
     · have hpending : pending k ⟨⟨w.length, b, q⟩, σ, none⟩ = true := by
         simpa only [pending, Option.isSome_none, Bool.not_false, Bool.true_and] using hvalid
-      exact runFrom_one_encoding_le E A w.length b q σ none w T hpending hpre hhalt
-        (fun u hu => hsizeU u (hu.trans hle))
+      exact runFrom_one_encoding_le E A w.length b q σ none w T hpending hpre hhalt hbd
   have hsafe : ∀ σ < 3 ^ ((k + 1) * q), values σ = none ∨ values σ = result := fun σ _ => by
     dsimp only [values]
     split <;> simp

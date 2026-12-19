@@ -68,10 +68,9 @@ theorem exists_first_candidate {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k
   have : NeZero (P.blockWidth guess) := ⟨(P.blockWidth_pos guess).ne'⟩
   obtain ⟨U, hhalt, hans, hspace⟩ := ScheduleSearch.exists_runFrom_boundaryDecision hE w
     (P.blockWidth guess) (P.horizon guess)
-  obtain ⟨T, hle, hT, hpre, hstate⟩ := QueryMachine.exists_first_halt_le
-    (ScheduleSearch.machine E k) w _ U hhalt
-  exact ⟨T, hpre, hT, by rw [hstate]; exact hans,
-    fun t ht => hspace t (ht.trans hle)⟩
+  exact QueryMachine.BoundedHalt.of_halt (encS := ScheduleSearch.encState E)
+    (P := fun st => ScheduleSearch.answer st =
+      RootDecision.boundaryDecision M w (P.horizon guess * P.blockWidth guess)) hhalt hans hspace
 
 /-- A candidate call consumes its first-halt search clocks plus one entry and one return. -/
 theorem runFrom_one (E : ScheduleSearch.Evaluator) (P : Parameters)
@@ -148,9 +147,9 @@ theorem exists_first_decision {E : ScheduleSearch.Evaluator} {M : MultiTapeTM k 
       (fun guess answer _ hguess hv => by simpa only [hv] using hstep guess (by omega))
   · simp only [hnone bound (Nat.le_max_left _ _) (by omega), reduceCtorEq] at hbound
   rw [Option.some.inj (hv.symm.trans ((hsafe guess).resolve_left (by simp [hv])))] at hrun
-  obtain ⟨T, hle, hT, hpre, hstate⟩ := QueryMachine.exists_first_halt_le
-    (machine E k P) w (initial E w.length) U (congrArg (machine E k P).halted hrun)
-  exact ⟨T, guess, Nat.le_of_lt_succ hguess, hpre, hstate.trans hrun, hT,
-    fun t ht => hspace t (ht.trans hle)⟩
+  obtain ⟨T, hpre, hT, hstate, hbd⟩ := QueryMachine.BoundedHalt.of_halt
+    (encS := encState E) (P := (· = .inl ⟨w.length, guess, some result⟩))
+    (congrArg (machine E k P).halted hrun) hrun hspace
+  exact ⟨T, guess, Nat.le_of_lt_succ hguess, hpre, hstate, hT, hbd⟩
 
 end Turing.MultiTapePTM.BlockComputation.OuterSearch

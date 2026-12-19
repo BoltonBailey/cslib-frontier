@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayGate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -129,10 +130,8 @@ omit [Finite Q] in
 /-- Every accepted replay prefix lifts without changing the underlying state. -/
 theorem runFrom_inr (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
     (q : Gate.State k Q) (n : ℕ) :
-    (machine M e).runFrom w (.inr q) n = .inr ((Gate.machine M e).runFrom w q n) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [QueryMachine.runFrom_succ, ih, step_inr, QueryMachine.runFrom_succ]
+    (machine M e).runFrom w (.inr q) n = .inr ((Gate.machine M e).runFrom w q n) :=
+  QueryMachine.runFrom_map Sum.inr w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) q n
 
 omit [Finite Q] in
 /-- A rejected call remains at its paid rejection buffer at every clock. -/

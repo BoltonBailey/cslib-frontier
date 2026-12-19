@@ -53,14 +53,7 @@ theorem nodeAt_eq_gate {k q s : ℕ} {Q : Type}
 theorem runFrom_inr {k s : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (w : List Bool) (state : GateVector.State k Q) (t : ℕ) :
     (machine M e).runFrom w (.inr state) t =
-      .inr ((GateVector.machine M e).runFrom w state t) := by
-  have hstep (q : GateVector.State k Q) :
-      (machine M e).step w (.inr q) = .inr ((GateVector.machine M e).step w q) := by
-    simp only [QueryMachine.step, QueryMachine.read, machine, Sum.elim_inr]
-    by_cases h : (GateVector.machine M e).halted q = true <;>
-      simp only [h, Bool.false_eq_true, ↓reduceIte]
-  induction t with
-  | zero => rfl
-  | succ t ih => rw [QueryMachine.runFrom_succ, ih, hstep, QueryMachine.runFrom_succ]
+      .inr ((GateVector.machine M e).runFrom w state t) :=
+  QueryMachine.runFrom_map Sum.inr w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) state t
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.GateReply

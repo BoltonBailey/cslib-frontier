@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Driver
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchCorrect
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 
 /-!
 # Scanning and entering the increasing-guess simulation
@@ -38,13 +37,8 @@ variable {k : ℕ} {Q : Type} (E : ScheduleSearch.Evaluator) (P : OuterSearch.Pa
 /-- Once entered, the outer search runs step for step, including halted clocks. -/
 theorem runFrom_inr (w : List Bool) (state : OuterSearch.State E) (t : ℕ) :
     (machine E k P).runFrom w (.inr state) t =
-      .inr ((OuterSearch.machine E k P).runFrom w state t) := by
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    rw [QueryMachine.runFrom_succ, ih, QueryMachine.runFrom_succ]
-    simp only [QueryMachine.step, QueryMachine.read, machine, Sum.elim_inr]
-    split_ifs <;> rfl
+      .inr ((OuterSearch.machine E k P).runFrom w state t) :=
+  QueryMachine.runFrom_map Sum.inr w (fun _ => rfl) (fun _ => rfl) (fun _ _ _ => rfl) state t
 
 /-- Every scan clock reproduces the existing native length scanner. -/
 theorem run_scan (w : List Bool) (j : ℕ) (hj : j ≤ w.length + 1) :

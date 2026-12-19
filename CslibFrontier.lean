@@ -10799,6 +10799,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Forms
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 public import CslibFrontier.Algorithms.Recursion.StackRecursionTree
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator.UnboundedXor
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Views
 public import CslibFrontier.Computability.WordRAM.PermutationInverse
 public import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Basic
@@ -14463,6 +14464,7 @@ public import CslibFrontier.Foundations.Analysis.Complex.BorelCaratheodoryBall
 public import CslibFrontier.Computability.DecisionTree.Granularity
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator.Subroutines
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime.WordRAM
 public import CslibFrontier.Crypto.Protocols.ObliviousPolyEval
 public import CslibFrontier.Computability.Interactive.GKR.DoublyEfficient
@@ -19916,6 +19918,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
 public import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.GateSweep.Uniform
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Sim
+public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.UnboundedCircuitSpace.Evaluator.DeMorgan
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputFlag
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.NodeSlackBounds

@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ConcreteSupplierSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReplyCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
-public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.RawControllerNeed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
+import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerPoint
 
 /-!
 # Concrete replies discharge both evaluator request cases
@@ -64,22 +63,23 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
   classical
   let limit := (2 ^ m) ^ ((k * 3 + 1) * r)
   let ctx : Context := ⟨w.length, b, σ, q, m, 2 ^ m, limit⟩
-  change ∃ U, _
+  change QueryMachine.BoundedHalt (GateReply.machine M e) w GateReply.encState _ _
+    fun st => RawController.ReplyCorrect _ _ _ _ (GateReply.answer st)
   rcases cfg with ⟨S, stack, mode⟩
   cases mode with
   | call c target =>
     rw [need_ofCfg_call] at hneed
     cases hneed
-    refine ⟨0, fun t ht => by omega, rfl, ?_, fun t ht => ?_⟩
-    · exact NodeReply.reply_correct_call M e w b σ limit hcapacity hb _
-        ⟨S, stack, .call c target⟩ c target rfl
-    · obtain rfl : t = 0 := by omega
-      have hbound := node_reply_encoding_le M e limit b σ q
-        ((Iter.path stack).map Fin.val) hcapacity hb hsp
-      change (RawController.encReply (NodeReply.reply M e
-        ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩, ⟨limit, m, r⟩⟩)).length + 1 ≤ _
-      dsimp only [replySpace]
-      omega
+    exact QueryMachine.BoundedHalt.immediate rfl
+      (NodeReply.reply_correct_call M e w b σ limit hcapacity hb _
+        ⟨S, stack, .call c target⟩ c target rfl)
+      (by
+        have hbound := node_reply_encoding_le M e limit b σ q
+          ((Iter.path stack).map Fin.val) hcapacity hb hsp
+        change (RawController.encReply (NodeReply.reply M e
+          ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩, ⟨limit, m, r⟩⟩)).length + 1 ≤ _
+        dsimp only [replySpace]
+        omega)
   | ret =>
     cases stack with
     | nil =>
@@ -92,34 +92,31 @@ theorem exists_first_reply_correct {k q s p r m : ℕ} {Q : Type} [Finite Q] [Fa
         cases hneed
         rw [RawController.point_ofRegs]
         obtain ⟨T, values, hhalt, hans, hvalues, hsize⟩ :=
-          GateReply.exists_runFrom_nodeAt_padded_bounded
+          GateReply.exists_runFrom_nodeAt_padded_bounded (q := q)
           M e w b σ (Iter.path stack) (fun j => S (Cslib.TreeEval.Ary.reg fr.target j))
           hcapacity hb hm hsp h hh
-        obtain ⟨U, hle, hU, hpre, hstate⟩ := QueryMachine.exists_first_halt_le
-          (GateReply.machine M e) w _ T hhalt
-        refine ⟨U, hpre, hU, ?_, ?_⟩
+        refine QueryMachine.BoundedHalt.of_halt (U := T) hhalt ?_ fun t ht => ?_
         · change RawController.ReplyCorrect _ _ _ ⟨S, fr :: stack, .ret⟩
             (GateReply.answer ((GateReply.machine M e).runFrom w
               (GateReply.initial M e ⟨⟨σ, q, (Iter.path stack).map Fin.val⟩,
                 ⟨⟨⟨w.length, b, 0, 0, m, 0, r * m⟩, ⟨p, 2 ^ m, (k * 3 + 1) * r⟩,
-                  List.ofFn (fun a => p + (Cslib.BitString.blocksEquiv.symm
-                    (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)) a).val), limit⟩, r⟩⟩) U))
-          rw [hstate]
-          simp only [RawController.ReplyCorrect, hguard]
+                  _, limit⟩, r⟩⟩) T))
+          simp only [RawController.ReplyCorrect, hguard, gateArgs, limit]
           rw [hans]
           intro j
           cases hn : (encodedTree (MultiTapePTM.ofDeterministic M) w b
               (scheduleOfNat k q σ) e).nodeAt (Iter.path stack) <;>
             simpa only [RawController.expectedGate, hn, Pi.zero_apply] using hvalues j
-        · intro t ht
-          have hlocal := hsize t (ht.trans hle)
+        · have hlocal := hsize t ht
           have huniform := allowance_le_padded (k := k) (s := s) (Q := Q)
             w.length b σ q m (2 ^ m) limit p (k * 3 + 1) r 1 0
             ((Iter.path stack).map Fin.val)
             (Cslib.BitString.blocksEquiv.symm
               (fun j => S (Cslib.TreeEval.Ary.reg fr.target j)))
             (Fact.out : p.Prime).pos
-          exact hlocal.trans (huniform.trans (by dsimp only [replySpace, limit]; omega))
+          exact hlocal.trans (huniform.trans (by
+            dsimp only [replySpace, limit]
+            omega))
       · have hv := RawController.validBank_ofRegs (Fact.out : p.Prime).two_le S
         simp_all [RawController.need, RawController.ofCfg, RawController.ofMode,
           RawController.needCore, RawController.ofFrame]

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVector
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
 
 /-!
 # Complete native gate vectors
@@ -114,9 +113,9 @@ theorem coordinate_supplier_bounded {p q r m : ℕ} [Fact p.Prime] [Finite Q]
   dsimp only
   obtain ⟨U, z, hrun, hz, hhalt, hsize⟩ :=
     Interpolation.exists_runFrom_gateExtension_bounded M e w b σ i x hb hm chunk h hh
-  obtain ⟨T, hle, hT, hpre, hstate⟩ := QueryMachine.exists_first_halt_le
-    (Interpolation.machine M e) w _ U hhalt
-  exact ⟨T, z, hpre, hT, congrArg answer (hstate.trans hrun), hz,
-    fun t ht => hsize t (ht.trans hle)⟩
+  obtain ⟨T, hpre, hT, hst, hbd⟩ := QueryMachine.BoundedHalt.of_halt
+    (encS := Interpolation.encState) (P := fun st => answer st = z)
+    hhalt (congrArg answer hrun) hsize
+  exact ⟨T, z, hpre, hT, hst, hz, hbd⟩
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.GateVector
