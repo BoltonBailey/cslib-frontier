@@ -7764,6 +7764,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.DetCAPP
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.VSBR
+public import CslibFrontier.Computability.Complexity.Problems.FormulaValue.Encoding
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
@@ -13837,6 +13838,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerEncoding
 public import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.CFToER
+public import CslibFrontier.Computability.Complexity.Problems.FormulaValue.LogSpace
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Universes
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.HammingAndRepetition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.OutputBit
@@ -17447,6 +17449,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NativeEvaluation
 public import CslibFrontier.Crypto.Protocols.PIR.CommunicationBounds.TwoServerAlgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.CorruptCommitter
+public import CslibFrontier.Computability.Complexity.Problems.FormulaValue.Monotone
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Execution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SubLogLogSpace
 public import CslibFrontier.Computability.Circuit.Monotone.Unbounded
