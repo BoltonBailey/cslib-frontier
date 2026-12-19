@@ -1915,6 +1915,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveGraphF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ToeplitzHash
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Crypto.Protocols.MPC.BGW.Concrete
+public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
 public import CslibFrontier.Logics.Propositional.Parity.DepthThree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.KickProbeConc
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.BoundedReduction
@@ -6429,6 +6430,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Concentration
 public import CslibFrontier.Computability.Communication.Lifting.Dangerous
+public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput
 public import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 public import CslibFrontier.GameTheory.Mechanism.GreedyKnapsack
@@ -11434,6 +11436,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.Lemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Cycle
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Majorant.Interval
+public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE
 public import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSymmetricAE.ProtocolPPT
 public import CslibFrontier.Foundations.Data.Set.SymmDiff
@@ -11979,6 +11982,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
+public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 public import CslibFrontier.Algorithms.Recursion.StackScheme
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
 public import CslibFrontier.DataStructure.WordRAM.WordSize

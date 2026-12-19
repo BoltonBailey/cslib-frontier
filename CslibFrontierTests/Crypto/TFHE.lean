@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
 import CslibFrontier.Crypto.Negligible.Basic
@@ -39,6 +40,12 @@ External-module tests and multi-premise non-vacuity witnesses for
    `ZMod.modulusSwitch_halfStep_ne_zero`, concrete odd-modulus `n = 0` (`adv = 1`) and
    zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`
    without `import all`.
+5. **Blind-rotation additive variance and Chebyshev PBS decoding bounds (`section
+   BlindRotateVariance`)**: exercises `variance_rgswExtNoise_le`, `variance_blindRotateNoise_le`,
+   `blindRotateNoise_chebyshev_coeff_le`,
+   `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance` (`< 1 / 50` at `q = 2048`), and
+   `succProbability_pbsDecodeErrorGame_le_of_variance` (`< 1` at `q = 65536`) under Rademacher
+   (`±1`, variance `1`) RGSW errors.
 -/
 
 set_option linter.privateModule false
@@ -560,5 +567,143 @@ example :
       (lweCtEnsemble (fun _ => 0) (fun κ => 2 * κ + 3) (fun _ => PMF.pure Fin.elim0)
         (fun _ => PMF.pure 0) (fun κ => (((2 * κ + 3) / 2 : ℕ) : ZMod (2 * κ + 3)))) :=
   not_lweCt_indistinguishable_zeroDim (fun _ => PMF.pure Fin.elim0) (fun κ => by omega)
+
+section BlindRotateVariance
+
+open Cslib.Crypto.RLWE.CKKSAndTFHE
+
+private def rademacherVal (b : Bool) : ℤ := if b then 1 else -1
+
+private theorem expect_rademacher :
+    Probability.PMF.expect (PMF.uniformOfFintype Bool) (fun x => (rademacherVal x : ℝ)) = 0 := by
+  simp only [Probability.PMF.expect, Fintype.sum_bool, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, rademacherVal]
+  norm_num
+
+private theorem variance_rademacher_le_one :
+    Probability.PMF.variance (PMF.uniformOfFintype Bool) (fun x => (rademacherVal x : ℝ)) ≤
+      (1 : ℝ) ^ 2 := by
+  rw [Probability.PMF.variance_eq_expect_sq_sub_sq, expect_rademacher, zero_pow two_ne_zero,
+    sub_zero]
+  simp only [Probability.PMF.expect, Fintype.sum_bool, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, rademacherVal]
+  norm_num
+
+private def signLUT65536 : ZMod (2 * 4) → ZMod 65536 :=
+  fun k => if k.val < 4 then (16384 : ZMod 65536) else (-16384 : ZMod 65536)
+
+private theorem signLUT65536_negacyclic : IsNegacyclicLUT 4 65536 signLUT65536 := by
+  intro k
+  fin_cases k <;> decide
+
+private theorem signLUT65536_flat_at6 {δ : ℤ} (hδ : |(δ : ℚ)| < (2 : ℤ)) :
+    signLUT65536 (6 + ↑δ) = signLUT65536 6 := by
+  have hbd : |δ| < 2 := by exact_mod_cast hδ
+  have hcases : δ = -1 ∨ δ = 0 ∨ δ = 1 := by
+    have ⟨h1, h2⟩ := abs_lt.mp hbd
+    omega
+  rcases hcases with rfl | rfl | rfl <;> decide
+
+/-- Concrete TFHE external-product (`≤ 88`), 2-step adaptive blind-rotation additive variance
+(`≤ 176`), and per-coefficient Chebyshev tail (`≤ 11 / 25 < 1` at `B = 20`) witness at `d = 4`,
+`n = 2`, `q = 2048`, `b_g = 1`, `ℓ = 11` under Rademacher (`±1`, variance `1`) RGSW errors. -/
+example
+    (S : Negacyclic (ZMod 2048) 4) (s_in : Fin 2 → Bool)
+    (a₀ a₁ : Fin 2 → Fin 11 → Negacyclic (ZMod 2048) 4)
+    (ct : Ciphertext 4 2048) (a : Fin 2 → ZMod 8) (b : ZMod 8) (i : Fin 4) :
+    let μ_step : RGSWCoeffIdx 4 11 → PMF Bool := fun _ => PMF.uniformOfFintype Bool
+    let μ : Fin 2 → RGSWCoeffIdx 4 11 → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
+    Probability.PMF.variance (Probability.PMF.pi μ_step)
+      (fun ω => ((rgswExtNoise 1 11 ct (rgswErrPoly₀ rademacherVal ω)
+        (rgswErrPoly₁ rademacherVal ω)).coeffs i : ℝ)) ≤ 88 ∧
+    Probability.PMF.variance (bkCoeffProductLaw μ)
+      (fun ω => ((blindRotateNoiseOfSample 1 S s_in a₀ a₁ rademacherVal a b
+        (testPoly signLUT2048) ω).coeffs i : ℝ)) ≤ 176 ∧
+    ((bkCoeffProductLaw μ).toOuterMeasure
+      {ω | (20 : ℝ) ≤ |((blindRotateNoiseOfSample 1 S s_in a₀ a₁ rademacherVal a b
+        (testPoly signLUT2048) ω).coeffs i : ℝ)|}).toReal ≤ 11 / 25 := by
+  intro μ_step μ
+  have hext := variance_rgswExtNoise_le 1 11 ct rademacherVal μ_step 1
+    (fun _ => variance_rademacher_le_one) i
+  have hbr := variance_blindRotateNoise_le 1 S s_in a₀ a₁ rademacherVal μ 1
+    (fun _ _ => expect_rademacher) (fun _ _ => variance_rademacher_le_one) a b
+    (testPoly signLUT2048) i
+  have hcheb := blindRotateNoise_chebyshev_coeff_le 1 S s_in a₀ a₁ rademacherVal μ 1 20
+    (by norm_num) (fun _ _ => expect_rademacher) (fun _ _ => variance_rademacher_le_one) a b
+    (testPoly signLUT2048) i
+  have h88 : rgswExtVarianceBound 4 1 11 1 = 88 := by
+    unfold rgswExtVarianceBound
+    norm_num
+  have h176 : blindRotateVarianceBound 2 4 1 11 1 = 176 := by
+    unfold blindRotateVarianceBound rgswExtVarianceBound
+    norm_num
+  refine ⟨hext.trans_eq h88, hbr.trans_eq h176, hcheb.trans ?_⟩
+  rw [h176]
+  norm_num
+
+/-- Concrete `< 1 / 50` PBS decoding-error witness via
+`succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance` at `q = 2048, B_br = 100` under
+Rademacher (`±1`, variance `1`) bootstrapping-key noise. -/
+example
+    (sInLaw : PMF (Fin 2 → Bool)) (sRLWE2048 : PMF (Negacyclic (ZMod 2048) 4)) :
+    let μ11 : Fin 2 → RGSWCoeffIdx 4 11 → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
+    let ksk11 : PMF (Fin 4 → Fin 11 → ℤ) := PMF.pure 0
+    (pbsDecodeErrorGame 1 1 sInLaw sRLWE2048 (PMF.pure 0) (bkErrLawOfCoeff rademacherVal μ11)
+      ksk11 signLUT2048 6 (3 : ZMod 4)).succProbability < 1 / 50 := by
+  intro μ11 ksk11
+  have htol : ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 2 * ↑(4 : ℕ) / ↑(2048 : ℕ) * ↑(0 : ℕ) +
+        ↑(6 : ZMod 8).val * ↑(2048 % (2 * 4) : ℕ) / ↑(2048 : ℕ) + (1 + ↑(2 : ℕ)) / 2 →
+      signLUT2048 (6 + ↑δ) = signLUT2048 6 := fun _ hδ =>
+    signLUT2048_flat_of_lt (Or.inr rfl) (by
+      have hmod : (↑(2048 % (2 * 4) : ℕ) : ℚ) = 0 := by norm_num
+      rw [hmod] at hδ
+      norm_num at hδ ⊢
+      linarith)
+  have h1 := succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance (p := 4)
+    1 1 0 100 0 sInLaw sRLWE2048 (PMF.pure 0) rademacherVal μ11 1 ksk11
+    (fun _ _ => expect_rademacher) (fun _ _ => variance_rademacher_le_one)
+    (by decide) (by decide) signLUT2048 signLUT2048_negacyclic 6 (3 : ZMod 4)
+    (by decide) (by decide) htol 0 0 (by simp [PMF.toOuterMeasure_pure_apply])
+    (by simp [ksk11, PMF.toOuterMeasure_pure_apply])
+  refine h1.trans_lt ?_
+  simp only [zero_add, add_zero, blindRotateVarianceBound, rgswExtVarianceBound]
+  rw [Real.toNNReal_lt_iff_lt_coe (by positivity)]
+  norm_num
+
+/-- Concrete `< 1` PBS decoding-error witness via
+`succProbability_pbsDecodeErrorGame_le_of_variance` (`pbsNoiseMarginOK`) at `q = 65536, ℓ = 16,
+B_rgsw = 20` under Rademacher (`±1`, variance `1`) bootstrapping-key noise. -/
+example
+    (sInLaw : PMF (Fin 2 → Bool)) (sRLWE65536 : PMF (Negacyclic (ZMod 65536) 4)) :
+    let μ16 : Fin 2 → RGSWCoeffIdx 4 16 → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
+    let ksk16 : PMF (Fin 4 → Fin 16 → ℤ) := PMF.pure 0
+    (pbsDecodeErrorGame 1 1 sInLaw sRLWE65536 (PMF.pure 0) (bkErrLawOfCoeff rademacherVal μ16)
+      ksk16 signLUT65536 6 (3 : ZMod 4)).succProbability < 1 := by
+  intro μ16 ksk16
+  have htol : ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 2 * ↑(4 : ℕ) / ↑(65536 : ℕ) * ↑(0 : ℕ) +
+        ↑(6 : ZMod 8).val * ↑(65536 % (2 * 4) : ℕ) / ↑(65536 : ℕ) + (1 + ↑(2 : ℕ)) / 2 →
+      signLUT65536 (6 + ↑δ) = signLUT65536 6 := fun _ hδ =>
+    signLUT65536_flat_at6 (by
+      have hmod : (↑(65536 % (2 * 4) : ℕ) : ℚ) = 0 := by norm_num
+      rw [hmod] at hδ
+      norm_num at hδ ⊢
+      linarith)
+  have hmargin : pbsNoiseMarginOK 2 4 1 16 20 1 16 0 4 65536 := by
+    unfold pbsNoiseMarginOK
+    decide
+  have h2 := succProbability_pbsDecodeErrorGame_le_of_variance (p := 4)
+    1 1 0 20 0 sInLaw sRLWE65536 (PMF.pure 0) rademacherVal μ16 1 ksk16
+    (fun _ _ => expect_rademacher) (fun _ _ => variance_rademacher_le_one)
+    (by decide) (by decide) signLUT65536 signLUT65536_negacyclic 6 (3 : ZMod 4)
+    (by decide) hmargin htol 0 0 (by simp [PMF.toOuterMeasure_pure_apply])
+    (by simp [ksk16, PMF.toOuterMeasure_pure_apply])
+  refine h2.trans_lt ?_
+  simp only [zero_add, add_zero]
+  rw [Real.toNNReal_lt_iff_lt_coe (by positivity)]
+  norm_num
+
+end BlindRotateVariance
 
 end Concrete

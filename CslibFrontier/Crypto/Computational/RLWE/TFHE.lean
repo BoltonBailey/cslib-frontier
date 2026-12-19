@@ -213,7 +213,9 @@ theorem blindRotate_eq {d q ℓ n : ℕ} (b_g : ℕ)
         ⟨0, negacyclicMonomial (2 * d - b.val) * tv⟩ := by
   rfl
 
-private theorem negacyclicMonomial_step_exp {d q : ℕ} [NeZero d] (x y : ZMod (2 * d)) :
+/-- Multiplying `X^{-x}` by `X^y` in `Negacyclic (ZMod q) d` produces `X^{-(x - y)}` modulo
+`2 * d`. -/
+theorem negacyclicMonomial_step_exp {d q : ℕ} [NeZero d] (x y : ZMod (2 * d)) :
     negacyclicMonomial (R := ZMod q) (d := d) y.val * negacyclicMonomial (2 * d - x.val) =
       negacyclicMonomial (2 * d - (x - y).val) := by
   have hd : 0 < d := NeZero.pos d
@@ -689,7 +691,9 @@ theorem pbs_correct {d q ℓ ℓ_ks n : ℕ} [NeZero d] [NeZero q]
   refine ⟨e_out, ?_, hpbs_bd⟩
   rwa [← hm_eq, hflat δ hδ_le] at hpbs_ph
 
-private theorem abs_scaled_div_sub_le {q p : ℕ} [NeZero q] (m : ℕ) (e : ℤ) :
+/-- Rescaling error bound for a `⌊q / p⌋`-scaled message `m * ⌊q / p⌋ + e` multiplied by `p / q`:
+the distance to `m` is at most `(p / q) * |e| + m * (q % p) / q`. -/
+theorem abs_scaled_div_sub_le {q p : ℕ} [NeZero q] (m : ℕ) (e : ℤ) :
     |(p : ℚ) / q * ((m : ℤ) * (q / p : ℕ) + e) - (m : ℚ)| ≤
       (p : ℚ) / q * |(e : ℚ)| + (m : ℚ) * ((q % p : ℕ) : ℚ) / q := by
   have hq_pos : (0 : ℚ) < q := by exact_mod_cast NeZero.pos q
