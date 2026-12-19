@@ -8965,6 +8965,7 @@ public import CslibFrontier.Computability.Circuit.Rational.MatrixEval
 public import CslibFrontier.Foundations.Data.List.Blocks
 public import CslibFrontier.Computability.Circuit.Metric
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.RecursiveParser
+public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
 public import CslibFrontier.Computability.QueryComplexity.YaoExpected
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Programs
 public import CslibFrontier.Probability.PairwiseIndependentHash.Mixing
@@ -10258,6 +10259,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ind
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCount
+public import CslibFrontier.Crypto.Primitives.Curves.P256
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.Asymptotics
 public import CslibFrontier.Probability.IngletonConeFour.IMeasure
@@ -15559,6 +15561,7 @@ public import CslibFrontier.Crypto.Computational.HardCore.NoUniversal
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Sampling
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.CorruptSender
 public import CslibFrontier.Probability.PRG.PolarizingWalk
+public import CslibFrontier.Crypto.Primitives.Curves.HashToCurve
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledCoordinateLift
 public import CslibFrontier.Computability.Geometry.Orthogonal.PointPolyTime
 public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
@@ -16639,6 +16642,7 @@ public import CslibFrontier.DataStructure.BPlusTree.Insert
 public import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
 public import CslibFrontier.Computability.Communication.Lifting.Volume
 public import CslibFrontier.Computability.PCP.KPlayerXOR.Gluing
+public import CslibFrontier.Crypto.Primitives.Curves.BLS12381
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankEnvironmentWords
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierChunkTable
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Concrete
