@@ -27,6 +27,9 @@ Discharges or reduces `q`-step hybrid telescoping bounds on `Game.advantage`,
 * `Cslib.Crypto.Game.advantage_hybrid_le_fin_sum`,
   `Cslib.Crypto.Game.coe_advantage_hybrid_le_fin_sum`: `Fin q`-indexed hybrid telescopes in `ℝ≥0`
   and `ℝ`.
+* `Cslib.Crypto.Game.hybridFamily_step_real`, `Cslib.Crypto.Game.hybridFamily_step_ideal`:
+  pointwise `< j` / `= j` / `> j` step equalities rewriting an explicit challenge-slot branch into
+  `Cslib.Crypto.Game.hybridFamily` at index `j` (real) or `j + 1` (ideal).
 
 ## References
 
@@ -52,6 +55,26 @@ theorem coe_advantage_hybrid_le_fin_sum (H : ℕ → Game) (q : ℕ) :
     (advantage (H 0) (H q) : ℝ) ≤ ∑ i : Fin q, (advantage (H i.val) (H (i.val + 1)) : ℝ) := by
   have h := NNReal.coe_le_coe.mpr (advantage_hybrid_le_fin_sum H q)
   simpa only [NNReal.coe_sum] using h
+
+/-- Pointwise step equality matching a `< j` ideal / `= j` challenge / `> j` real branch against
+`hybridFamily` at index `j` with slot `j` of the real input array updated to `v`. -/
+theorem hybridFamily_step_real {u : ℕ} {α β : Type*} (j : Fin u) (v : α)
+    (arr : Fin u → α) (ideal : Fin u → β) (f : Fin u → α → β) :
+    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then f j v else f i (arr i)) =
+      hybridFamily (fun i => f i (Function.update arr j v i)) ideal j.val := by
+  rw [← update_hybridFamily_real]
+  funext i
+  by_cases h : i = j <;> simp [hybridFamily, h]
+
+/-- Pointwise step equality matching a `< j` ideal / `= j` challenge / `> j` real branch against
+`hybridFamily` at index `j + 1` with slot `j` of the ideal array updated to `v`. -/
+theorem hybridFamily_step_ideal {u : ℕ} {α : Type*} (j : Fin u) (v : α)
+    (ideal real : Fin u → α) :
+    (fun i : Fin u => if i.val < j.val then ideal i else if i = j then v else real i) =
+      hybridFamily real (Function.update ideal j v) (j.val + 1) := by
+  rw [← update_hybridFamily_ideal]
+  funext i
+  by_cases h : i = j <;> simp [hybridFamily, h]
 
 end Cslib.Crypto.Game
 

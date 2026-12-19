@@ -29,8 +29,15 @@ and two distinct coordinates `r₀ ≠ r₁` agree with probability `(Fintype.ca
   function matches a constant at a given input.
 * `Cslib.Probability.PMF.eval_uniformOfFintype_pi_eq_pair`: probability that a uniform random
   function collides on two distinct inputs.
+* `Cslib.Probability.PMF.bind_uniformOfFintype_comp`,
+  `Cslib.Probability.PMF.bind_uniformOfFintype_comp_prod`: transporting a `PMF.bind` through a
+  uniform-preserving map (including into a product of two uniform draws).
+* `Cslib.Probability.PMF.bind_uniformOfFintype_pi_eval`: sampling one coordinate of a uniform
+  random function agrees with a single uniform draw.
 * `Cslib.Probability.PMF.bind_uniformOfFintype_pi_pair`: sampling two distinct coordinates of a
   uniform random function agrees with two independent uniform draws.
+* `Cslib.Probability.PMF.bind_uniformOfFintype_pi_triple`: sampling three distinct coordinates of a
+  uniform random function agrees with three independent uniform draws.
 * `Cslib.Probability.PMF.uniformOfFintype_fin_succ`: splitting a uniform distribution on
   `Fin (d + 1) → α` into its head coordinate and tail.
 * `Cslib.Probability.PMF.toOuterMeasure_not_injective_uniformOfFintype_le`: birthday collision
@@ -69,6 +76,36 @@ theorem eval_uniformOfFintype_pi_eq_const {ι α : Type*} [Fintype ι] [Decidabl
     rfl
   rw [heq, uniformOfFintype_bind_decide_eq_apply_true]
 
+/-- Transport a `PMF.bind` over `PMF.uniformOfFintype α` through a uniform-preserving map `g`. -/
+theorem bind_uniformOfFintype_comp {α β γ : Type*} [Fintype α] [Nonempty α]
+    [Fintype β] [Nonempty β] {g : α → β}
+    (hg : (PMF.uniformOfFintype α).map g = PMF.uniformOfFintype β) (f : β → PMF γ) :
+    ((PMF.uniformOfFintype α).bind fun a => f (g a)) = (PMF.uniformOfFintype β).bind f := by
+  rw [← hg, PMF.bind_map]
+  rfl
+
+/-- Transport a `PMF.bind` over `PMF.uniformOfFintype α` through a uniform-preserving map into a
+product `β × γ`, splitting the result into two independent uniform draws. -/
+theorem bind_uniformOfFintype_comp_prod {α β γ δ : Type*} [Fintype α] [Nonempty α]
+    [Fintype β] [Nonempty β] [Fintype γ] [Nonempty γ] {g : α → β × γ}
+    (hg : (PMF.uniformOfFintype α).map g = PMF.uniformOfFintype (β × γ)) (f : β → γ → PMF δ) :
+    ((PMF.uniformOfFintype α).bind fun a => f (g a).1 (g a).2) =
+      (PMF.uniformOfFintype β).bind fun b => (PMF.uniformOfFintype γ).bind fun c => f b c := by
+  rw [bind_uniformOfFintype_comp hg (fun p => f p.1 p.2), ← PMF.uniformOfFintype_prod,
+    PMF.bind_bind]
+  refine congrArg _ (funext fun b => ?_)
+  rw [PMF.bind_map]
+  rfl
+
+/-- Binding one coordinate `r` of a uniform random function `g : ι → α` agrees with binding a
+single uniform draw from `α`. -/
+theorem bind_uniformOfFintype_pi_eval {ι α β : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] (r : ι) (f : α → PMF β) :
+    ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r)) =
+      (PMF.uniformOfFintype α).bind f := by
+  rw [← PMF.uniformOfFintype_pi_map_eval (π := fun _ : ι => α) r, PMF.bind_map]
+  rfl
+
 /-- Binding two distinct coordinates `r₀ ≠ r₁` of a uniform random function `g : ι → α` agrees
 with binding two independent uniform draws from `α`. -/
 theorem bind_uniformOfFintype_pi_pair {ι α β : Type*} [Fintype ι] [DecidableEq ι]
@@ -100,6 +137,32 @@ theorem uniformOfFintype_fin_succ {α : Type*} [Fintype α] [Nonempty α] (d : �
       (PMF.uniformOfFintype α).bind fun a =>
         (PMF.uniformOfFintype (Fin d → α)).map (Fin.cons a) := by
   relabel_uniform (Fin.consEquiv fun _ : Fin (d + 1) => α)
+
+/-- Binding three distinct coordinates `r₀, r₁, r₂` of a uniform random function `g : ι → α`
+agrees with binding three independent uniform draws from `α`. -/
+theorem bind_uniformOfFintype_pi_triple {ι α β : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype α] [Nonempty α] {r₀ r₁ r₂ : ι} (h01 : r₀ ≠ r₁) (h02 : r₀ ≠ r₂) (h12 : r₁ ≠ r₂)
+    (f : α → α → α → PMF β) :
+    ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁) (g r₂)) =
+      (PMF.uniformOfFintype α).bind fun x₀ =>
+        (PMF.uniformOfFintype α).bind fun x₁ =>
+          (PMF.uniformOfFintype α).bind fun x₂ => f x₀ x₁ x₂ := by
+  let e : Fin 3 ↪ ι :=
+    ⟨fun | 0 => r₀ | 1 => r₁ | 2 => r₂, fun a b h => by
+      fin_cases a <;> fin_cases b <;>
+        first | rfl | exact absurd h h01 | exact absurd h.symm h01 | exact absurd h h02 |
+          exact absurd h.symm h02 | exact absurd h h12 | exact absurd h.symm h12⟩
+  have hmap : ((PMF.uniformOfFintype (ι → α)).bind fun g => f (g r₀) (g r₁) (g r₂)) =
+      (PMF.uniformOfFintype (Fin 3 → α)).bind fun g => f (g 0) (g 1) (g 2) := by
+    rw [← uniformOfFintype_pi_map_comp_embedding e, PMF.bind_map]
+    rfl
+  let e3 : (Fin 3 → α) ≃ α × α × α :=
+    { toFun := fun g => (g 0, g 1, g 2)
+      invFun := fun p => fun | 0 => p.1 | 1 => p.2.1 | 2 => p.2.2
+      left_inv := fun g => funext fun i => by fin_cases i <;> rfl
+      right_inv := fun ⟨_, _, _⟩ => rfl }
+  rw [hmap]
+  relabel_uniform e3
 
 /-- **Birthday collision bound in `ℝ≥0∞`**: a uniformly random function `f : ι → α` fails to be
 injective with probability at most `C(|ι|, 2) / |α|`. -/

@@ -26,6 +26,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
   strict PPT programs.
 * `Cslib.Probability.IsPPTOn.map_pair`: uncurried captured-input deterministic `pure`
   continuation for closed strict PPT programs.
+* `Cslib.Probability.IsPPTOn.prod_indep`: independent binary product of two closed strict PPT
+  programs.
 * `Cslib.Probability.IsOraclePPTOn.bind_pair`: uncurried captured-input monadic bind for
   strict oracle PPT programs.
 * `Cslib.Probability.IsOraclePPTOn.map_pair'`: uncurried captured-input deterministic `pure`
@@ -61,6 +63,16 @@ theorem IsPPTOn.map_pair {first : α → ProbComp β} {second : α × β → γ}
       let b ← first a
       pure (second (a, b))) :=
   hfirst.bind_pair hsecond.isPPTOn
+
+/-- Independently run two closed strict PPT programs on the same input and pair their outputs. -/
+theorem IsPPTOn.prod_indep {first : α → ProbComp β} {second : α → ProbComp γ}
+    (hfirst : IsPPTOn input left first) (hsecond : IsPPTOn input right second) :
+    IsPPTOn input (encProd left right) (fun a => do
+      let b ← first a
+      let c ← second a
+      pure (b, c)) := by
+  simpa only [bind_pure_comp] using
+    hfirst.bind_pair ((hsecond.preprocess (.fst input left)).pair (.snd input left))
 
 /-- Sequence a strict oracle PPT program with an uncurried continuation on `(a, b)` encoded
 by `encProd input middle`. -/

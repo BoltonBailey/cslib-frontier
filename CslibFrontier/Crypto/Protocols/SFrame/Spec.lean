@@ -1,0 +1,1178 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
+public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
+public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+public import CslibFrontier.Crypto.Primitives.ByteString.Xor
+public import CslibFrontier.Crypto.Primitives.Hash.HMAC
+public import CslibFrontier.Crypto.Primitives.KDF.HKDF
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
+
+/-!
+# RFC 9605 Secure Frame (SFrame): Wire Format, Key Derivation, AEAD, and Key Ratchet
+
+This module formalizes the canonical byte-level specification and functional correctness of
+**SFrame** (E. Omara, J. Uberti, S. G. Murillo, R. Barnes, and Y. Fablet, *Secure Frame (SFrame):
+Lightweight Authenticated Encryption for Real-Time Media*, IETF RFC 9605, August 2024; primary text
+verified at `https://www.rfc-editor.org/rfc/rfc9605.txt`), reusing the repository's canonical
+RFC 5869 HKDF (`Cslib.Crypto.HKDF`), FIPS 198-1 HMAC (`Cslib.Crypto.HMAC`), FIPS 197 AES-128
+(`Cslib.Crypto.AES`), RFC 8017 big-endian codecs (`Cslib.Crypto.i2osp`, `Cslib.Crypto.os2ip`),
+byte-wise XOR (`Cslib.Crypto.xorBytes`), ASCII label encoding (`Cslib.Crypto.asciiBytes`), and
+nonce-based AEAD syntax (`Cslib.Crypto.NonceCipher`):
+
+1. **Cipher Suites (RFC 9605, Section 4.5, Table 1, and Section 8.1, Table 2):**
+   `CipherSuite` enumerates all five IANA-registered RFC 9605 cipher suites
+   (`AES_128_CTR_HMAC_SHA256_80` / `_64` / `_32`, `AES_128_GCM_SHA256_128`, and
+   `AES_256_GCM_SHA512_128`) with exact `(suiteId, Nh, Nka, Nk, Nn, Nt)` parameters and tag bit
+   lengths `τ ∈ {32, 64, 80, 128}`.
+2. **Variable-Length SFrame Header (RFC 9605, Section 4.3, Figures 3–4):**
+   `Header`, `encodeHeader`, `parseHeader`, and `decodeHeader` implement the exact config-byte
+   bit layout (`X` [bit 7, extended KID flag], `K` [bits 6..4, KID or `KLEN - 1`], `Y` [bit 3,
+   extended CTR flag], `C` [bits 2..0, CTR or `CLEN - 1`]) with minimal big-endian encoding of
+   `KID` and `CTR` in `0 ≤ v < 2^64`. We prove exact prefix-free parsing
+   (`parseHeader_encodeHeader_append`), two-sided canonical round-trips
+   (`decodeHeader_encodeHeader`, `encodeHeader_decodeHeader`), prefix-free injectivity
+   (`encodeHeader_append_inj`), and header byte-length bounds `1 ≤ len ≤ 17`.
+3. **HKDF Key & Salt Derivation and Label Domain Separation (RFC 9605, Section 4.4.2):**
+   `sframeKeyLabel`, `sframeSaltLabel`, `sframeRatchetLabel`, `deriveSecret`, and `deriveKeySalt`
+   implement `"SFrame 1.0 Secret key " || I2OSP(KID, 8) || I2OSP(cipher_suite, 2)` and
+   `"SFrame 1.0 Secret salt " || I2OSP(KID, 8) || I2OSP(cipher_suite, 2)` over `HKDF-SHA256` and
+   `HKDF-SHA512`, proving pairwise label separation (`sframeKeyLabel_ne_sframeSaltLabel`,
+   `sframeKeyLabel_ne_sframeRatchetLabel`, `sframeSaltLabel_ne_sframeRatchetLabel`), label
+   injectivity (`sframeKeyLabel_injective`, `sframeSaltLabel_injective`), and exact derived key
+   and salt lengths.
+4. **Salt-XOR Counter Nonce and Header+Metadata AAD Framing (RFC 9605, Sections 4.4.3–4.4.4):**
+   `deriveNonce` (`xor(sframe_salt, I2OSP(CTR, Nn))`) and `frameAAD` (`header || metadata`),
+   proving nonce length preservation, exact counter injectivity (`deriveNonce_injective`), and
+   unambiguous header+metadata AAD injectivity (`frameAAD_injective`).
+5. **Truncated-Tag `AES-128-CTR + HMAC-SHA256` AEAD and SFrame Framing (RFC 9605, Section 4.5.1):**
+   `deriveCtrHmacSubkeys`, `aes128CtrKeystream`, `aes128CtrCrypt`, `computeCtrHmacTag`,
+   `ctrHmacEncrypt`, `ctrHmacDecrypt`, `sframeEncryptWith`, `sframeDecryptWith`,
+   `sframeCtrHmacEncrypt`, and `sframeCtrHmacDecrypt`, proving exact decryption correctness both
+   generically for any `NonceCipher.Correct` base AEAD and concretely for the RFC 9605 Section
+   4.5.1 truncated-tag cipher suites (`0x0001`, `0x0002`, `0x0003`).
+6. **Epoch / KID Forward-Secure Key Ratcheting (RFC 9605, Sections 5.1–5.2):**
+   `ratchetBaseKey`, `ratchetBaseKeyIter`, `senderKeysKid`, and `mlsKid` formalize the Sender Keys
+   HKDF ratchet `base_key[i+1] = HKDF-Expand(HKDF-Extract("", base_key[i]), "SFrame 1.0 Ratchet",
+   Nh)` together with Sender Keys and MLS bit-packed `KID` layouts and exact field-extraction
+   identities.
+
+As a deliberate model boundary, this module specifies executable byte-level SFrame algorithms and
+structural correctness; constant-time tag comparison, hardware timing, and GCM multiplication for
+suites `0x0004`/`0x0005` are outside this module (for `0x0004`/`0x0005`, key/salt/nonce/AAD
+derivation and generic `NonceCipher` framing are provided). Multi-user confidentiality,
+truncated-tag forgery, forward-secrecy reductions, and defensive counterexamples live in the
+companion modules under `CslibFrontier/Crypto/Protocols/SFrame/`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.SFrame.CipherSuite`: the five IANA-registered RFC 9605 cipher suites and
+  their constants (`suiteId`, `hashLen`, `encKeyLen`, `keyLen`, `nonceLen`, `tagLen`, `tagBits`).
+* `Cslib.Crypto.Protocols.SFrame.Header`, `Header.Valid`, `encodeHeader`, `parseHeader`,
+  `decodeHeader`: RFC 9605 Section 4.3 variable-length SFrame header codec.
+* `Cslib.Crypto.Protocols.SFrame.sframeKeyLabel`, `sframeSaltLabel`, `sframeRatchetLabel`,
+  `KeyMaterial`, `deriveSecret`, `deriveKeySalt`: RFC 9605 Section 4.4.2 HKDF key/salt derivation.
+* `Cslib.Crypto.Protocols.SFrame.deriveNonce`, `frameAAD`: RFC 9605 Section 4.4.3 salt-XOR nonce
+  and header+metadata AAD framing.
+* `Cslib.Crypto.Protocols.SFrame.deriveCtrHmacSubkeys`, `aes128CtrKeystream`, `aes128CtrCrypt`,
+  `computeCtrHmacTag`, `ctrHmacEncrypt`, `ctrHmacDecrypt`, `sframeEncryptWith`,
+  `sframeDecryptWith`, `sframeCtrHmacEncrypt`, `sframeCtrHmacDecrypt`: RFC 9605 Section 4.5.1
+  synthetic truncated-tag AEAD and end-to-end SFrame framing.
+* `Cslib.Crypto.Protocols.SFrame.ratchetBaseKey`, `ratchetBaseKeyIter`, `senderKeysKid`,
+  `mlsKid`: RFC 9605 Sections 5.1–5.2 key ratcheting and Sender Keys / MLS `KID` packing.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.SFrame.CipherSuite.fromId_suiteId`: exact cipher-suite ID round-trip.
+* `Cslib.Crypto.Protocols.SFrame.parseHeader_encodeHeader_append`,
+  `Cslib.Crypto.Protocols.SFrame.decodeHeader_encodeHeader`,
+  `Cslib.Crypto.Protocols.SFrame.encodeHeader_decodeHeader`,
+  `Cslib.Crypto.Protocols.SFrame.encodeHeader_append_inj`,
+  `Cslib.Crypto.Protocols.SFrame.length_encodeHeader_bounds`: canonical header round-trip,
+  prefix-freeness, and `1..17` byte-length bounds.
+* `Cslib.Crypto.Protocols.SFrame.sframeKeyLabel_ne_sframeSaltLabel`,
+  `Cslib.Crypto.Protocols.SFrame.sframeKeyLabel_ne_sframeRatchetLabel`,
+  `Cslib.Crypto.Protocols.SFrame.sframeSaltLabel_ne_sframeRatchetLabel`,
+  `Cslib.Crypto.Protocols.SFrame.sframeKeyLabel_injective`,
+  `Cslib.Crypto.Protocols.SFrame.sframeSaltLabel_injective`,
+  `Cslib.Crypto.Protocols.SFrame.deriveKeySalt_lengths`: HKDF label domain separation and exact
+  derived key/salt lengths.
+* `Cslib.Crypto.Protocols.SFrame.deriveNonce_injective`,
+  `Cslib.Crypto.Protocols.SFrame.frameAAD_injective`: salt-XOR counter-to-nonce injectivity and
+  unambiguous header+metadata AAD binding.
+* `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_ctrHmacEncrypt`,
+  `Cslib.Crypto.Protocols.SFrame.sframeDecryptWith_encryptWith`,
+  `Cslib.Crypto.Protocols.SFrame.sframeCtrHmacDecrypt_encrypt`: exact decryption correctness.
+* `Cslib.Crypto.Protocols.SFrame.length_ratchetBaseKey`,
+  `Cslib.Crypto.Protocols.SFrame.senderKeysKid_extract`,
+  `Cslib.Crypto.Protocols.SFrame.mlsKid_extract`: ratchet length invariant and `KID` field
+  extraction.
+
+## References
+
+* E. Omara, J. Uberti, S. G. Murillo, R. Barnes, and Y. Fablet, *Secure Frame (SFrame):
+  Lightweight Authenticated Encryption for Real-Time Media*, IETF RFC 9605, August 2024, Sections
+  4.2–4.5, 5.1–5.2, 8.1, and Appendix C (primary text verified).
+* [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
+  RFC 5869, May 2010][RFC5869], Sections 2.2–2.3.
+* [National Institute of Standards and Technology, *Advanced Encryption Standard (AES)*, FIPS PUB
+  197, May 2023][NIST2023FIPS197], Section 5.1.
+* [National Institute of Standards and Technology, *The Keyed-Hash Message Authentication Code
+  (HMAC)*, FIPS PUB 198-1, July 2008][NISTFIPS1981], Sections 3–4.
+* [K. Moriarty, B. Kaliski, J. Jonsson, and A. Rusch, *PKCS #1: RSA Cryptography Specifications
+  Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2.
+* [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
+  Version 0.6][BonehShoup2023], Section 9.5.
+-/
+
+@[expose] public section
+
+namespace Cslib.Crypto.Protocols.SFrame
+
+open Cslib.Crypto Cslib.Crypto.HKDF Cslib.Crypto.HMAC Cslib.Crypto.AES
+
+/-! ## 1. RFC 9605 Cipher Suites (Section 4.5, Table 1, and Section 8.1, Table 2) -/
+
+/-- The five IANA-registered SFrame 1.0 cipher suites (RFC 9605, Section 4.5, Table 1, and
+Section 8.1, Table 2). -/
+inductive CipherSuite where
+  /-- `0x0001`: `AES_128_CTR_HMAC_SHA256_80` (`Nh = 32`, `Nka = 16`, `Nk = 48`, `Nn = 12`,
+  `Nt = 10`, 80-bit truncated HMAC-SHA-256 tag). -/
+  | aes128CtrHmacSha256_80
+  /-- `0x0002`: `AES_128_CTR_HMAC_SHA256_64` (`Nh = 32`, `Nka = 16`, `Nk = 48`, `Nn = 12`,
+  `Nt = 8`, 64-bit truncated HMAC-SHA-256 tag). -/
+  | aes128CtrHmacSha256_64
+  /-- `0x0003`: `AES_128_CTR_HMAC_SHA256_32` (`Nh = 32`, `Nka = 16`, `Nk = 48`, `Nn = 12`,
+  `Nt = 4`, 32-bit truncated HMAC-SHA-256 tag). -/
+  | aes128CtrHmacSha256_32
+  /-- `0x0004`: `AES_128_GCM_SHA256_128` (`Nh = 32`, `Nk = 16`, `Nn = 12`, `Nt = 16`, 128-bit
+  GCM tag). -/
+  | aes128GcmSha256_128
+  /-- `0x0005`: `AES_256_GCM_SHA512_128` (`Nh = 64`, `Nk = 32`, `Nn = 12`, `Nt = 16`, 128-bit
+  GCM tag). -/
+  | aes256GcmSha512_128
+  deriving DecidableEq, Repr
+
+namespace CipherSuite
+
+/-- IANA 16-bit numeric identifier for `s` (RFC 9605, Section 8.1, Table 2). -/
+def suiteId : CipherSuite → ℕ
+  | aes128CtrHmacSha256_80 => 0x0001
+  | aes128CtrHmacSha256_64 => 0x0002
+  | aes128CtrHmacSha256_32 => 0x0003
+  | aes128GcmSha256_128 => 0x0004
+  | aes256GcmSha512_128 => 0x0005
+
+/-- Parse a 16-bit IANA SFrame cipher-suite identifier (RFC 9605, Section 8.1, Table 2). -/
+def fromId : ℕ → Option CipherSuite
+  | 0x0001 => some aes128CtrHmacSha256_80
+  | 0x0002 => some aes128CtrHmacSha256_64
+  | 0x0003 => some aes128CtrHmacSha256_32
+  | 0x0004 => some aes128GcmSha256_128
+  | 0x0005 => some aes256GcmSha512_128
+  | _ => none
+
+/-- `Hash.Nh`: HKDF hash digest length in bytes (RFC 9605, Section 4.5, Table 1). -/
+def hashLen : CipherSuite → ℕ
+  | aes256GcmSha512_128 => 64
+  | _ => 32
+
+/-- `AEAD.Nka`: underlying AES-CTR encryption subkey length in bytes (`some 16` for CTR+HMAC
+suites, `none` for GCM suites; RFC 9605, Section 4.5, Table 1). -/
+def encKeyLen : CipherSuite → Option ℕ
+  | aes128CtrHmacSha256_80 => some 16
+  | aes128CtrHmacSha256_64 => some 16
+  | aes128CtrHmacSha256_32 => some 16
+  | aes128GcmSha256_128 => none
+  | aes256GcmSha512_128 => none
+
+/-- `AEAD.Nk`: total derived `sframe_key` length in bytes (RFC 9605, Section 4.5, Table 1). -/
+def keyLen : CipherSuite → ℕ
+  | aes128CtrHmacSha256_80 => 48
+  | aes128CtrHmacSha256_64 => 48
+  | aes128CtrHmacSha256_32 => 48
+  | aes128GcmSha256_128 => 16
+  | aes256GcmSha512_128 => 32
+
+/-- `AEAD.Nn`: nonce and `sframe_salt` length in bytes (`12` for all RFC 9605 suites; Section 4.5,
+Table 1). -/
+def nonceLen : CipherSuite → ℕ
+  | _ => 12
+
+/-- `AEAD.Nt`: authentication tag overhead in bytes (RFC 9605, Section 4.5, Table 1). -/
+def tagLen : CipherSuite → ℕ
+  | aes128CtrHmacSha256_80 => 10
+  | aes128CtrHmacSha256_64 => 8
+  | aes128CtrHmacSha256_32 => 4
+  | aes128GcmSha256_128 => 16
+  | aes256GcmSha512_128 => 16
+
+/-- Authentication tag length in bits (`8 * s.tagLen`, taking values in `{32, 64, 80, 128}`). -/
+def tagBits (s : CipherSuite) : ℕ := 8 * s.tagLen
+
+/-- Whether `s` uses SHA-512 (rather than SHA-256) for HKDF. -/
+def usesSHA512 : CipherSuite → Bool
+  | aes256GcmSha512_128 => true
+  | _ => false
+
+/-- Whether `s` is one of the Section 4.5.1 AES-128-CTR + truncated HMAC-SHA-256 suites. -/
+def isCtrHmac : CipherSuite → Bool
+  | aes128CtrHmacSha256_80 | aes128CtrHmacSha256_64 | aes128CtrHmacSha256_32 => true
+  | aes128GcmSha256_128 | aes256GcmSha512_128 => false
+
+/-- Parsing `s.suiteId` recovers `s`. -/
+@[simp, scoped grind =] theorem fromId_suiteId (s : CipherSuite) :
+    fromId s.suiteId = some s := by
+  cases s <;> rfl
+
+/-- `suiteId` is injective on `CipherSuite`. -/
+theorem suiteId_injective : Function.Injective suiteId := by
+  intro s₁ s₂ h
+  have := congrArg fromId h
+  simpa only [fromId_suiteId, Option.some.injEq] using this
+
+/-- Every RFC 9605 cipher-suite ID fits in 2 big-endian bytes (`< 65536`). -/
+theorem suiteId_lt (s : CipherSuite) : s.suiteId < 65536 := by
+  cases s <;> decide
+
+scoped grind_pattern suiteId_lt => s.suiteId
+
+/-- Every RFC 9605 cipher suite has `nonceLen = 12`. -/
+@[simp, scoped grind =] theorem nonceLen_eq (s : CipherSuite) : s.nonceLen = 12 := by
+  cases s <;> rfl
+
+/-- Every RFC 9605 cipher suite has positive hash length (`32` or `64`). -/
+theorem hashLen_pos (s : CipherSuite) : 0 < s.hashLen := by
+  cases s <;> decide
+
+scoped grind_pattern hashLen_pos => s.hashLen
+
+/-- Every CTR+HMAC cipher suite has `keyLen = 48 = 16 + 32` and `tagLen ≤ 32`. -/
+theorem ctrHmac_params {s : CipherSuite} (h : s.isCtrHmac = true) :
+    s.keyLen = 48 ∧ s.hashLen = 32 ∧ s.tagLen ≤ 32 := by
+  cases s <;> simp_all [isCtrHmac, keyLen, hashLen, tagLen]
+
+end CipherSuite
+
+/-! ## 2. Variable-Length SFrame Header Codec (RFC 9605, Section 4.3, Figures 3–4) -/
+
+/-- An SFrame header carrying Key ID (`kid`) and frame Counter (`ctr`) (RFC 9605, Section 4.3). -/
+structure Header where
+  /-- Key identifier (`KID`), an unsigned integer in `0 ≤ kid < 2 ^ 64`. -/
+  kid : ℕ
+  /-- Frame counter (`CTR`), an unsigned integer in `0 ≤ ctr < 2 ^ 64`. -/
+  ctr : ℕ
+  deriving DecidableEq, Repr
+
+/-- Validity domain of an RFC 9605 Section 4.3 SFrame header: both `kid` and `ctr` fit in 64-bit
+unsigned integers (`< 2 ^ 64 = 256 ^ 8`). -/
+def Header.Valid (h : Header) : Prop :=
+  h.kid < 2 ^ 64 ∧ h.ctr < 2 ^ 64
+
+instance (h : Header) : Decidable h.Valid := by
+  unfold Header.Valid
+  infer_instance
+
+/-- Minimum big-endian byte length in `1..8` required to represent an integer `v < 2 ^ 64`
+(RFC 9605, Section 4.3). -/
+def compactByteLen (v : ℕ) : ℕ :=
+  if v < 256 ^ 1 then 1
+  else if v < 256 ^ 2 then 2
+  else if v < 256 ^ 3 then 3
+  else if v < 256 ^ 4 then 4
+  else if v < 256 ^ 5 then 5
+  else if v < 256 ^ 6 then 6
+  else if v < 256 ^ 7 then 7
+  else 8
+
+/-- `compactByteLen v` always lies in `1..8`. -/
+theorem compactByteLen_bounds (v : ℕ) : 1 ≤ compactByteLen v ∧ compactByteLen v ≤ 8 := by
+  unfold compactByteLen
+  split_ifs <;> omega
+
+scoped grind_pattern compactByteLen_bounds => compactByteLen v
+
+/-- Any `v < 2 ^ 64` fits strictly below `256 ^ compactByteLen v`. -/
+theorem lt_pow_compactByteLen {v : ℕ} (hv : v < 2 ^ 64) : v < 256 ^ compactByteLen v := by
+  unfold compactByteLen
+  split_ifs <;> omega
+
+/-- Any nonzero `v` satisfies `256 ^ (compactByteLen v - 1) ≤ v`. -/
+theorem pow_compactByteLen_sub_one_le {v : ℕ} (hv : 1 ≤ v) :
+    256 ^ (compactByteLen v - 1) ≤ v := by
+  unfold compactByteLen
+  split_ifs <;> omega
+
+/-- Any canonical `k`-byte value (`1 ≤ k ≤ 8`, `256 ^ (k - 1) ≤ v < 256 ^ k`) has
+`compactByteLen v = k`. -/
+theorem compactByteLen_eq_of_bounds {k v : ℕ} (hk1 : 1 ≤ k) (hk8 : k ≤ 8)
+    (hlo : 256 ^ (k - 1) ≤ v) (hhi : v < 256 ^ k) : compactByteLen v = k := by
+  unfold compactByteLen
+  interval_cases k <;> split_ifs <;> omega
+
+/-- Encode a single header field (`KID` or `CTR`) as `(extFlag, threeBitField, extraBytes)` per
+RFC 9605, Section 4.3:
+* If `v < 8`, returns `(false, v, [])`.
+* Otherwise, returns `(true, len - 1, natToFixedBytesBE len v)` where `len = compactByteLen v`. -/
+def encodeHeaderField (v : ℕ) : Bool × ℕ × List Byte :=
+  if v < 8 then
+    (false, v, [])
+  else
+    let len := compactByteLen v
+    (true, len - 1, (natToFixedBytesBE len v).toList)
+
+/-- Encode an SFrame header `(kid, ctr)` into its RFC 9605 Section 4.3 byte string:
+* Config byte = `(X << 7) | (K << 4) | (Y << 3) | C` (bits `0..7` in network order).
+* Appended minimal big-endian `KID` bytes (if `kid ≥ 8`), then `CTR` bytes (if `ctr ≥ 8`). -/
+def encodeHeader (h : Header) : List Byte :=
+  let (xFlag, kVal, kBytes) := encodeHeaderField h.kid
+  let (yFlag, cVal, cBytes) := encodeHeaderField h.ctr
+  let cfgNat : ℕ :=
+    (if xFlag then 128 else 0) + (kVal % 8) * 16 + (if yFlag then 8 else 0) + (cVal % 8)
+  let cfg : Byte := ⟨cfgNat % 256, Nat.mod_lt _ (by decide)⟩
+  cfg :: (kBytes ++ cBytes)
+
+/-- Decode a canonical extended header field (`extFlag = true`, declared byte length `len ∈ 1..8`)
+from the prefix of `bs`, enforcing RFC 9605 Section 4.3 minimal-length encoding (leading byte
+nonzero and value `≥ 8`). -/
+def parseExtendedField (len : ℕ) (bs : List Byte) : Option (ℕ × List Byte) :=
+  if len ≤ bs.length then
+    let field := bs.take len
+    let rest := bs.drop len
+    match field with
+    | [] => none
+    | b₀ :: _ =>
+      let v := os2ip field
+      if b₀.val ≠ 0 ∧ 8 ≤ v then some (v, rest) else none
+  else
+    none
+
+/-- Parse a canonical RFC 9605 Section 4.3 SFrame header from the start of a byte stream,
+returning `some (header, trailingBytes)` on valid canonical input and `none` otherwise. -/
+def parseHeader (bs : List Byte) : Option (Header × List Byte) :=
+  match bs with
+  | [] => none
+  | cfg :: tail =>
+    let xFlag := 128 ≤ cfg.val
+    let kBits := (cfg.val / 16) % 8
+    let yFlag := (cfg.val / 8) % 2 = 1
+    let cBits := cfg.val % 8
+    let kidRes : Option (ℕ × List Byte) :=
+      if xFlag then parseExtendedField (kBits + 1) tail else some (kBits, tail)
+    match kidRes with
+    | none => none
+    | some (kid, afterKid) =>
+      let ctrRes : Option (ℕ × List Byte) :=
+        if yFlag then parseExtendedField (cBits + 1) afterKid else some (cBits, afterKid)
+      match ctrRes with
+      | none => none
+      | some (ctr, rest) => some (⟨kid, ctr⟩, rest)
+
+/-- Decode an exact canonical RFC 9605 Section 4.3 SFrame header with no trailing bytes. -/
+def decodeHeader (bs : List Byte) : Option Header :=
+  match parseHeader bs with
+  | some (h, []) => some h
+  | _ => none
+
+private theorem parseExtendedField_natToFixedBytesBE {v : ℕ} (h8 : 8 ≤ v) (h64 : v < 2 ^ 64)
+    (rest : List Byte) :
+    parseExtendedField (compactByteLen v)
+      ((natToFixedBytesBE (compactByteLen v) v).toList ++ rest) = some (v, rest) := by
+  set len := compactByteLen v
+  set bs := (natToFixedBytesBE len v).toList
+  have hlen : bs.length = len := FixedBytes.length_toList _
+  have hlen1 : 1 ≤ len := (compactByteLen_bounds v).1
+  have hvlt : v < 256 ^ len := lt_pow_compactByteLen h64
+  have hvge : 256 ^ (len - 1) ≤ v := pow_compactByteLen_sub_one_le (by omega)
+  have hos : os2ip bs = v := by
+    rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hvlt]
+  cases hbs : bs with
+  | nil =>
+    rw [hbs] at hlen
+    simp at hlen
+    omega
+  | cons b₀ tl =>
+    have hlen' : (b₀ :: tl).length = len := hbs ▸ hlen
+    have htl : tl.length = len - 1 := by
+      simp only [List.length_cons] at hlen'
+      omega
+    have hos' : os2ip (b₀ :: tl) = v := hbs ▸ hos
+    have hb₀ : b₀.val ≠ 0 := by
+      intro hzero
+      rw [os2ip_cons, hzero, Nat.zero_mul, Nat.zero_add] at hos'
+      have htl_lt : os2ip tl < 256 ^ (len - 1) := by
+        simpa only [htl] using os2ip_lt_pow tl
+      omega
+    have htake : ((b₀ :: tl) ++ rest).take len = b₀ :: tl := by
+      rw [List.take_append_of_le_length (by omega), List.take_of_length_le (by omega)]
+    have hdrop : ((b₀ :: tl) ++ rest).drop len = rest := by
+      rw [List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega),
+        List.nil_append]
+    have hle_app : len ≤ ((b₀ :: tl) ++ rest).length := by
+      simp only [List.length_append, hlen']
+      omega
+    unfold parseExtendedField
+    simp only [hle_app, ↓reduceIte]
+    rw [htake, hdrop]
+    dsimp only
+    simp only [hos', hb₀, h8, and_self, ne_eq, not_false_eq_true, ↓reduceIte]
+
+private theorem parseExtendedField_eq_some {len : ℕ} {bs rest : List Byte} {v : ℕ}
+    (hlen1 : 1 ≤ len) (hlen8 : len ≤ 8)
+    (h : parseExtendedField len bs = some (v, rest)) :
+    8 ≤ v ∧ v < 2 ^ 64 ∧ compactByteLen v = len ∧
+      bs = (natToFixedBytesBE len v).toList ++ rest := by
+  unfold parseExtendedField at h
+  split_ifs at h with hle
+  cases htake : bs.take len with
+  | nil => simp [htake] at h
+  | cons b₀ tl =>
+    simp only [htake] at h
+    split_ifs at h with hcond
+    rcases Option.some.inj h with ⟨rfl, rfl⟩
+    have hlen_f : (b₀ :: tl).length = len := by
+      rw [← htake, List.length_take, Nat.min_eq_left hle]
+    have htl : tl.length = len - 1 := by
+      simp only [List.length_cons] at hlen_f
+      omega
+    have hhi : os2ip (b₀ :: tl) < 256 ^ len := by
+      simpa only [hlen_f] using os2ip_lt_pow (b₀ :: tl)
+    have hlo : 256 ^ (len - 1) ≤ os2ip (b₀ :: tl) := by
+      simp only [os2ip_cons, htl]
+      have h1 : 1 * 256 ^ (len - 1) ≤ b₀.val * 256 ^ (len - 1) :=
+        Nat.mul_le_mul_right _ (Nat.pos_of_ne_zero hcond.1)
+      omega
+    have h64 : os2ip (b₀ :: tl) < 2 ^ 64 := by
+      have hpow : 256 ^ len ≤ 256 ^ 8 := Nat.pow_le_pow_right (by decide) hlen8
+      omega
+    have hcl : compactByteLen (os2ip (b₀ :: tl)) = len :=
+      compactByteLen_eq_of_bounds hlen1 hlen8 hlo hhi
+    have hnat : (natToFixedBytesBE len (os2ip (b₀ :: tl))).toList = b₀ :: tl := by
+      have h1 := i2osp_eq_natToFixedBytesBE hhi
+      have h2 := i2osp_os2ip (b₀ :: tl)
+      rw [hlen_f] at h2
+      exact Option.some.inj (h1.symm.trans h2)
+    refine ⟨hcond.2, h64, hcl, ?_⟩
+    rw [hnat, ← htake, List.take_append_drop]
+
+private theorem parseHeader_config_unpack (xFlag yFlag : Bool) {kVal cVal : ℕ}
+    (hk : kVal < 8) (hc : cVal < 8) :
+    let cfgVal :=
+      ((if xFlag then 128 else 0) + (kVal % 8) * 16 + (if yFlag then 8 else 0) + (cVal % 8)) % 256
+    (128 ≤ cfgVal ↔ xFlag = true) ∧ (cfgVal / 16) % 8 = kVal ∧
+      ((cfgVal / 8) % 2 = 1 ↔ yFlag = true) ∧ cfgVal % 8 = cVal := by
+  dsimp only
+  cases xFlag <;> cases yFlag <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, iff_true, iff_false] <;> omega
+
+/-- **Prefix-free SFrame header round-trip**: parsing `encodeHeader h ++ rest` recovers `h` and
+the exact trailing payload `rest` for every valid RFC 9605 header `h`. -/
+@[simp, scoped grind =]
+theorem parseHeader_encodeHeader_append {h : Header} (hv : h.Valid) (rest : List Byte) :
+    parseHeader (encodeHeader h ++ rest) = some (h, rest) := by
+  rcases h with ⟨kid, ctr⟩
+  rcases hv with ⟨hkid, hctr⟩
+  dsimp only at hkid hctr
+  simp only [encodeHeader, encodeHeaderField, List.cons_append, List.append_assoc, parseHeader]
+  by_cases hk : kid < 8 <;> by_cases hc : ctr < 8
+  · simp only [hk, hc, Bool.false_eq_true, ↓reduceIte, List.nil_append]
+    have hu := parseHeader_config_unpack false false hk hc
+    dsimp only at hu
+    simp only [Bool.false_eq_true, ↓reduceIte, iff_false] at hu
+    simp only [hu.1, hu.2.1, hu.2.2.1, hu.2.2.2, ↓reduceIte]
+  · simp only [hk, hc, Bool.false_eq_true, ↓reduceIte, List.nil_append]
+    have hcb := compactByteLen_bounds ctr
+    have hu := parseHeader_config_unpack false true hk (show compactByteLen ctr - 1 < 8 by omega)
+    dsimp only at hu
+    simp only [Bool.false_eq_true, ↓reduceIte, iff_false, iff_true] at hu
+    have hsub : compactByteLen ctr - 1 + 1 = compactByteLen ctr := by omega
+    simp only [hu.1, hu.2.1, hu.2.2.1, hu.2.2.2, ↓reduceIte, hsub]
+    rw [parseExtendedField_natToFixedBytesBE (by omega) hctr rest]
+  · simp only [hk, hc, Bool.false_eq_true, ↓reduceIte, List.nil_append]
+    have hkb := compactByteLen_bounds kid
+    have hu := parseHeader_config_unpack true false (show compactByteLen kid - 1 < 8 by omega) hc
+    dsimp only at hu
+    simp only [Bool.false_eq_true, ↓reduceIte, iff_false, iff_true] at hu
+    have hsub : compactByteLen kid - 1 + 1 = compactByteLen kid := by omega
+    simp only [hu.1, hu.2.1, hu.2.2.1, hu.2.2.2, ↓reduceIte, hsub]
+    rw [parseExtendedField_natToFixedBytesBE (by omega) hkid rest]
+  · simp only [hk, hc, ↓reduceIte]
+    have hkb := compactByteLen_bounds kid
+    have hcb := compactByteLen_bounds ctr
+    have hu := parseHeader_config_unpack true true (show compactByteLen kid - 1 < 8 by omega)
+      (show compactByteLen ctr - 1 < 8 by omega)
+    dsimp only at hu
+    simp only [↓reduceIte, iff_true] at hu
+    have hsubK : compactByteLen kid - 1 + 1 = compactByteLen kid := by omega
+    have hsubC : compactByteLen ctr - 1 + 1 = compactByteLen ctr := by omega
+    simp only [hu.1, hu.2.1, hu.2.2.1, hu.2.2.2, ↓reduceIte, hsubK, hsubC]
+    rw [parseExtendedField_natToFixedBytesBE (by omega) hkid _]
+    dsimp only
+    rw [parseExtendedField_natToFixedBytesBE (by omega) hctr rest]
+
+/-- Decoding an encoded valid RFC 9605 header recovers the header exactly. -/
+@[simp, scoped grind =]
+theorem decodeHeader_encodeHeader {h : Header} (hv : h.Valid) :
+    decodeHeader (encodeHeader h) = some h := by
+  unfold decodeHeader
+  have := parseHeader_encodeHeader_append hv []
+  rw [List.append_nil] at this
+  rw [this]
+
+private theorem parseHeaderField_eq_some {flag : Prop} [Decidable flag] {bits : ℕ}
+    {bs rest : List Byte} {v : ℕ} (hbits : bits < 8)
+    (hp : (if flag then parseExtendedField (bits + 1) bs else some (bits, bs)) = some (v, rest)) :
+    v < 2 ^ 64 ∧
+      encodeHeaderField v =
+        (decide flag, bits, if decide flag then (natToFixedBytesBE (bits + 1) v).toList else []) ∧
+      bs = (if decide flag then (natToFixedBytesBE (bits + 1) v).toList else []) ++ rest := by
+  by_cases hf : flag
+  · simp only [hf, ↓reduceIte] at hp
+    have ⟨h8, h64, hcl, hbs⟩ := parseExtendedField_eq_some (by omega) (by omega) hp
+    refine ⟨h64, ?_, by simp [hf, hbs]⟩
+    simp only [encodeHeaderField, show ¬ v < 8 by omega, ↓reduceIte, hf, decide_true, hcl,
+      Nat.add_sub_cancel]
+    rw [hcl]
+  · simp only [hf, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
+    rcases hp with ⟨rfl, rfl⟩
+    exact ⟨by omega, by simp [encodeHeaderField, hbits, hf], by simp [hf]⟩
+
+/-- Canonical parsing implies valid header bounds and exact re-encoding. -/
+theorem parseHeader_eq_some_imp {bs rest : List Byte} {h : Header}
+    (hp : parseHeader bs = some (h, rest)) :
+    h.Valid ∧ bs = encodeHeader h ++ rest := by
+  cases bs with
+  | nil => simp [parseHeader] at hp
+  | cons cfg tail =>
+    simp only [parseHeader] at hp
+    set xFlag := decide (128 ≤ cfg.val)
+    set kBits := (cfg.val / 16) % 8
+    set yFlag := decide ((cfg.val / 8) % 2 = 1)
+    set cBits := cfg.val % 8
+    have hcfg : cfg.val =
+        ((if xFlag then 128 else 0) + (kBits % 8) * 16 + (if yFlag then 8 else 0) +
+          (cBits % 8)) % 256 := by
+      have hlt := cfg.isLt
+      by_cases hx : 128 ≤ cfg.val <;> by_cases hy : (cfg.val / 8) % 2 = 1 <;>
+        simp only [xFlag, yFlag, kBits, cBits, hx, hy, decide_true, decide_false,
+          Bool.false_eq_true, ↓reduceIte] <;> omega
+    cases hkidRes : (if 128 ≤ cfg.val then parseExtendedField (kBits + 1) tail
+        else some (kBits, tail)) with
+    | none => simp [hkidRes] at hp
+    | some p =>
+      rcases p with ⟨kid, afterKid⟩
+      simp only [hkidRes] at hp
+      cases hctrRes : (if (cfg.val / 8) % 2 = 1 then parseExtendedField (cBits + 1) afterKid
+          else some (cBits, afterKid)) with
+      | none => simp [hctrRes] at hp
+      | some q =>
+        rcases q with ⟨ctr, r⟩
+        simp only [hctrRes, Option.some.injEq, Prod.mk.injEq] at hp
+        rcases hp with ⟨rfl, rfl⟩
+        have hkPart := parseHeaderField_eq_some (by omega) hkidRes
+        have hcPart := parseHeaderField_eq_some (by omega) hctrRes
+        refine ⟨⟨hkPart.1, hcPart.1⟩, ?_⟩
+        simp only [encodeHeader, hkPart.2.1, hcPart.2.1, List.cons_append, List.append_assoc]
+        congr 1
+        · exact Fin.ext hcfg
+        · rw [hkPart.2.2, hcPart.2.2]
+
+/-- Canonical uniqueness: if `decodeHeader bs = some h`, then `h.Valid` and
+`encodeHeader h = bs`. -/
+theorem encodeHeader_decodeHeader {bs : List Byte} {h : Header}
+    (hd : decodeHeader bs = some h) : h.Valid ∧ encodeHeader h = bs := by
+  unfold decodeHeader at hd
+  cases hp : parseHeader bs with
+  | none => simp [hp] at hd
+  | some p =>
+    rcases p with ⟨h', rest⟩
+    cases rest with
+    | nil =>
+      simp only [hp, Option.some.injEq] at hd
+      subst hd
+      have ⟨hv, hbs⟩ := parseHeader_eq_some_imp hp
+      exact ⟨hv, by simpa using hbs.symm⟩
+    | cons _ _ => simp [hp] at hd
+
+/-- Prefix-freeness of encoded RFC 9605 headers: if `encodeHeader h₁ ++ r₁ = encodeHeader h₂ ++ r₂`
+for valid headers `h₁, h₂`, then `h₁ = h₂` and `r₁ = r₂`. -/
+theorem encodeHeader_append_inj {h₁ h₂ : Header} (hv₁ : h₁.Valid) (hv₂ : h₂.Valid)
+    {r₁ r₂ : List Byte} (heq : encodeHeader h₁ ++ r₁ = encodeHeader h₂ ++ r₂) :
+    h₁ = h₂ ∧ r₁ = r₂ := by
+  have h1 := parseHeader_encodeHeader_append hv₁ r₁
+  have h2 := parseHeader_encodeHeader_append hv₂ r₂
+  rw [heq] at h1
+  have h3 := Option.some.inj (h1.symm.trans h2)
+  exact Prod.mk.inj h3
+
+/-- Every encoded SFrame header has byte length between `1` and `17` bytes (1 config byte plus
+`0..8` bytes for `KID` and `0..8` bytes for `CTR`). -/
+theorem length_encodeHeader_bounds (h : Header) :
+    1 ≤ (encodeHeader h).length ∧ (encodeHeader h).length ≤ 17 := by
+  simp only [encodeHeader, encodeHeaderField, List.length_cons, List.length_append]
+  have hkb := compactByteLen_bounds h.kid
+  have hcb := compactByteLen_bounds h.ctr
+  split_ifs <;> simp only [List.length_nil, FixedBytes.length_toList] <;> omega
+
+scoped grind_pattern length_encodeHeader_bounds => (encodeHeader h).length
+
+/-! ## 3. HKDF Key & Salt Derivation and Label Domain Separation (RFC 9605, Section 4.4.2) -/
+
+/-- Derived SFrame per-KID key material `(sframe_key, sframe_salt)` (RFC 9605, Section 4.4.2). -/
+structure KeyMaterial where
+  /-- AEAD encryption key (`sframe_key`, length `suite.keyLen`). -/
+  key : List Byte
+  /-- Nonce-masking salt (`sframe_salt`, length `suite.nonceLen = 12`). -/
+  salt : List Byte
+  deriving DecidableEq, Repr
+
+/-- RFC 9605 Section 4.4.2 key derivation label:
+`"SFrame 1.0 Secret key " || I2OSP(KID, 8) || I2OSP(cipher_suite, 2)`. -/
+def sframeKeyLabel (suite : CipherSuite) (kid : ℕ) : Option (List Byte) := do
+  let kidBytes ← i2osp 8 kid
+  let suiteBytes ← i2osp 2 suite.suiteId
+  return asciiBytes "SFrame 1.0 Secret key " ++ kidBytes ++ suiteBytes
+
+/-- RFC 9605 Section 4.4.2 salt derivation label:
+`"SFrame 1.0 Secret salt " || I2OSP(KID, 8) || I2OSP(cipher_suite, 2)`. -/
+def sframeSaltLabel (suite : CipherSuite) (kid : ℕ) : Option (List Byte) := do
+  let kidBytes ← i2osp 8 kid
+  let suiteBytes ← i2osp 2 suite.suiteId
+  return asciiBytes "SFrame 1.0 Secret salt " ++ kidBytes ++ suiteBytes
+
+/-- RFC 9605 Section 5.1 Sender Keys forward-ratchet label `"SFrame 1.0 Ratchet"` (18 ASCII
+octets). -/
+def sframeRatchetLabel : List Byte :=
+  asciiBytes "SFrame 1.0 Ratchet"
+
+/-- `sframeKeyLabel suite kid` succeeds if and only if `kid < 2 ^ 64`. -/
+@[simp, scoped grind =] theorem sframeKeyLabel_isSome_iff (suite : CipherSuite) (kid : ℕ) :
+    (sframeKeyLabel suite kid).isSome ↔ kid < 2 ^ 64 := by
+  have hs : (i2osp 2 suite.suiteId).isSome := i2osp_isSome_iff.mpr (suite.suiteId_lt)
+  obtain ⟨sb, hsb⟩ := Option.isSome_iff_exists.mp hs
+  simp only [sframeKeyLabel, Option.bind_eq_bind, Option.pure_def]
+  cases hk : i2osp 8 kid with
+  | none =>
+    have hge : 256 ^ 8 ≤ kid := i2osp_eq_none_iff.mp hk
+    simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true, false_iff]
+    omega
+  | some kb =>
+    have hlt : kid < 256 ^ 8 := i2osp_isSome_iff.mp (by simp [hk])
+    simp only [Option.bind_some, hsb, Option.isSome_some, true_iff]
+    omega
+
+/-- `sframeSaltLabel suite kid` succeeds if and only if `kid < 2 ^ 64`. -/
+@[simp, scoped grind =] theorem sframeSaltLabel_isSome_iff (suite : CipherSuite) (kid : ℕ) :
+    (sframeSaltLabel suite kid).isSome ↔ kid < 2 ^ 64 := by
+  have hs : (i2osp 2 suite.suiteId).isSome := i2osp_isSome_iff.mpr (suite.suiteId_lt)
+  obtain ⟨sb, hsb⟩ := Option.isSome_iff_exists.mp hs
+  simp only [sframeSaltLabel, Option.bind_eq_bind, Option.pure_def]
+  cases hk : i2osp 8 kid with
+  | none =>
+    have hge : 256 ^ 8 ≤ kid := i2osp_eq_none_iff.mp hk
+    simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true, false_iff]
+    omega
+  | some kb =>
+    have hlt : kid < 256 ^ 8 := i2osp_isSome_iff.mp (by simp [hk])
+    simp only [Option.bind_some, hsb, Option.isSome_some, true_iff]
+    omega
+
+/-- Every `sframeKeyLabel` has exact byte length `32` (`22 + 8 + 2`). -/
+theorem length_sframeKeyLabel {suite : CipherSuite} {kid : ℕ} {lbl : List Byte}
+    (h : sframeKeyLabel suite kid = some lbl) : lbl.length = 32 := by
+  simp only [sframeKeyLabel, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  rcases h with ⟨kb, hkb, sb, hsb, rfl⟩
+  simp only [List.length_append, i2osp_length hkb, i2osp_length hsb]
+  decide
+
+/-- Every `sframeSaltLabel` has exact byte length `33` (`23 + 8 + 2`). -/
+theorem length_sframeSaltLabel {suite : CipherSuite} {kid : ℕ} {lbl : List Byte}
+    (h : sframeSaltLabel suite kid = some lbl) : lbl.length = 33 := by
+  simp only [sframeSaltLabel, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  rcases h with ⟨kb, hkb, sb, hsb, rfl⟩
+  simp only [List.length_append, i2osp_length hkb, i2osp_length hsb]
+  decide
+
+/-- `sframeRatchetLabel` has exact byte length `18`. -/
+@[simp, scoped grind =] theorem length_sframeRatchetLabel : sframeRatchetLabel.length = 18 := rfl
+
+/-- Domain separation between key and salt labels (32 bytes vs. 33 bytes). -/
+theorem sframeKeyLabel_ne_sframeSaltLabel {s₁ s₂ : CipherSuite} {k₁ k₂ : ℕ}
+    {l₁ l₂ : List Byte} (h₁ : sframeKeyLabel s₁ k₁ = some l₁)
+    (h₂ : sframeSaltLabel s₂ k₂ = some l₂) : l₁ ≠ l₂ := by
+  intro heq
+  have hl1 := length_sframeKeyLabel h₁
+  have hl2 := length_sframeSaltLabel h₂
+  rw [heq] at hl1
+  omega
+
+/-- Domain separation between key label (32 bytes) and ratchet label (18 bytes). -/
+theorem sframeKeyLabel_ne_sframeRatchetLabel {s : CipherSuite} {k : ℕ} {l : List Byte}
+    (h : sframeKeyLabel s k = some l) : l ≠ sframeRatchetLabel := by
+  intro heq
+  have hl := length_sframeKeyLabel h
+  rw [heq, length_sframeRatchetLabel] at hl
+  omega
+
+/-- Domain separation between salt label (33 bytes) and ratchet label (18 bytes). -/
+theorem sframeSaltLabel_ne_sframeRatchetLabel {s : CipherSuite} {k : ℕ} {l : List Byte}
+    (h : sframeSaltLabel s k = some l) : l ≠ sframeRatchetLabel := by
+  intro heq
+  have hl := length_sframeSaltLabel h
+  rw [heq, length_sframeRatchetLabel] at hl
+  omega
+
+/-- `sframeKeyLabel` uniquely binds both `suite` and `kid`. -/
+theorem sframeKeyLabel_injective {s₁ s₂ : CipherSuite} {k₁ k₂ : ℕ} {l : List Byte}
+    (h₁ : sframeKeyLabel s₁ k₁ = some l) (h₂ : sframeKeyLabel s₂ k₂ = some l) :
+    s₁ = s₂ ∧ k₁ = k₂ := by
+  simp only [sframeKeyLabel, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h₁ h₂
+  rcases h₁ with ⟨kb₁, hkb₁, sb₁, hsb₁, rfl⟩
+  rcases h₂ with ⟨kb₂, hkb₂, sb₂, hsb₂, heq⟩
+  simp only [List.append_assoc, List.append_cancel_left_eq] at heq
+  obtain ⟨hk, hsb⟩ := i2osp_append_inj hkb₁ hkb₂ heq.symm
+  have hs : s₁.suiteId = s₂.suiteId := i2osp_injective hsb₁ (hsb ▸ hsb₂)
+  exact ⟨CipherSuite.suiteId_injective hs, hk⟩
+
+/-- `sframeSaltLabel` uniquely binds both `suite` and `kid`. -/
+theorem sframeSaltLabel_injective {s₁ s₂ : CipherSuite} {k₁ k₂ : ℕ} {l : List Byte}
+    (h₁ : sframeSaltLabel s₁ k₁ = some l) (h₂ : sframeSaltLabel s₂ k₂ = some l) :
+    s₁ = s₂ ∧ k₁ = k₂ := by
+  simp only [sframeSaltLabel, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h₁ h₂
+  rcases h₁ with ⟨kb₁, hkb₁, sb₁, hsb₁, rfl⟩
+  rcases h₂ with ⟨kb₂, hkb₂, sb₂, hsb₂, heq⟩
+  simp only [List.append_assoc, List.append_cancel_left_eq] at heq
+  obtain ⟨hk, hsb⟩ := i2osp_append_inj hkb₁ hkb₂ heq.symm
+  have hs : s₁.suiteId = s₂.suiteId := i2osp_injective hsb₁ (hsb ▸ hsb₂)
+  exact ⟨CipherSuite.suiteId_injective hs, hk⟩
+
+/-- Suite-dispatched RFC 5869 `HKDF-Extract` (`SHA-256` or `SHA-512`). -/
+def suiteHkdfExtract (suite : CipherSuite) (salt ikm : List Byte) : List Byte :=
+  if suite.usesSHA512 then hkdfExtractSHA512 salt ikm else hkdfExtractSHA256 salt ikm
+
+/-- Suite-dispatched RFC 5869 `HKDF-Expand` (`SHA-256` or `SHA-512`). -/
+def suiteHkdfExpand (suite : CipherSuite) (prk info : List Byte) (len : ℕ) : List Byte :=
+  if suite.usesSHA512 then hkdfExpandSHA512 prk info len else hkdfExpandSHA256 prk info len
+
+/-- `suiteHkdfExtract` always outputs `suite.hashLen` bytes. -/
+@[simp, scoped grind =] theorem length_suiteHkdfExtract (suite : CipherSuite)
+    (salt ikm : List Byte) : (suiteHkdfExtract suite salt ikm).length = suite.hashLen := by
+  cases suite <;> simp [suiteHkdfExtract, CipherSuite.usesSHA512, CipherSuite.hashLen]
+
+/-- `suiteHkdfExpand` always outputs exactly `len` bytes. -/
+@[simp, scoped grind =] theorem length_suiteHkdfExpand (suite : CipherSuite)
+    (prk info : List Byte) (len : ℕ) : (suiteHkdfExpand suite prk info len).length = len := by
+  cases suite <;> simp [suiteHkdfExpand, CipherSuite.usesSHA512]
+
+/-- RFC 9605 Section 4.4.2 `sframe_secret = HKDF-Extract("", base_key)`. -/
+def deriveSecret (suite : CipherSuite) (baseKey : List Byte) : List Byte :=
+  suiteHkdfExtract suite [] baseKey
+
+/-- `deriveSecret` always outputs `suite.hashLen` bytes. -/
+@[simp, scoped grind =] theorem length_deriveSecret (suite : CipherSuite) (baseKey : List Byte) :
+    (deriveSecret suite baseKey).length = suite.hashLen :=
+  length_suiteHkdfExtract suite [] baseKey
+
+/-- RFC 9605 Section 4.4.2 `derive_key_salt(KID, base_key)`: derives `(sframe_key, sframe_salt)`
+of lengths `(suite.keyLen, suite.nonceLen)` from `baseKey` and `kid < 2 ^ 64`. -/
+def deriveKeySalt (suite : CipherSuite) (kid : ℕ) (baseKey : List Byte) : Option KeyMaterial := do
+  let keyLabel ← sframeKeyLabel suite kid
+  let saltLabel ← sframeSaltLabel suite kid
+  let secret := deriveSecret suite baseKey
+  return {
+    key := suiteHkdfExpand suite secret keyLabel suite.keyLen
+    salt := suiteHkdfExpand suite secret saltLabel suite.nonceLen
+  }
+
+/-- `deriveKeySalt` succeeds if and only if `kid < 2 ^ 64`. -/
+@[simp, scoped grind =] theorem deriveKeySalt_isSome_iff (suite : CipherSuite) (kid : ℕ)
+    (baseKey : List Byte) : (deriveKeySalt suite kid baseKey).isSome ↔ kid < 2 ^ 64 := by
+  simp only [deriveKeySalt, Option.bind_eq_bind, Option.pure_def]
+  cases hk : sframeKeyLabel suite kid with
+  | none =>
+    have hnot : ¬ kid < 2 ^ 64 := by
+      intro hlt
+      have := (sframeKeyLabel_isSome_iff suite kid).mpr hlt
+      simp [hk] at this
+    simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true, false_iff]
+    exact hnot
+  | some kl =>
+    have hlt : kid < 2 ^ 64 := (sframeKeyLabel_isSome_iff suite kid).mp (by simp [hk])
+    obtain ⟨sl, hsl⟩ := Option.isSome_iff_exists.mp ((sframeSaltLabel_isSome_iff suite kid).mpr hlt)
+    simp only [Option.bind_some, hsl, Option.isSome_some, true_iff]
+    exact hlt
+
+/-- Derived `sframe_key` and `sframe_salt` have exact lengths `suite.keyLen` and
+`suite.nonceLen`. -/
+theorem deriveKeySalt_lengths {suite : CipherSuite} {kid : ℕ} {baseKey : List Byte}
+    {km : KeyMaterial} (h : deriveKeySalt suite kid baseKey = some km) :
+    km.key.length = suite.keyLen ∧ km.salt.length = suite.nonceLen := by
+  simp only [deriveKeySalt, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  rcases h with ⟨kl, -, sl, -, rfl⟩
+  exact ⟨length_suiteHkdfExpand _ _ _ _, length_suiteHkdfExpand _ _ _ _⟩
+
+/-! ## 4. Salt-XOR Counter Nonce and Header+Metadata AAD Framing (RFC 9605, Sections 4.4.3–4.4.4) -/
+
+/-- RFC 9605 Section 4.4.3 counter-to-nonce derivation:
+`nonce = xor(sframe_salt, I2OSP(ctr, nonceLen))`. -/
+def deriveNonce (nonceLen : ℕ) (salt : List Byte) (ctr : ℕ) : Option (List Byte) :=
+  (i2osp nonceLen ctr).map (xorBytes salt)
+
+/-- RFC 9605 Section 4.4.3 AAD framing: `aad = header || metadata`. -/
+def frameAAD (header metadata : List Byte) : List Byte :=
+  header ++ metadata
+
+/-- `deriveNonce` succeeds if and only if `ctr < 256 ^ nonceLen`. -/
+@[simp, scoped grind =] theorem deriveNonce_isSome_iff (nonceLen : ℕ) (salt : List Byte) (ctr : ℕ) :
+    (deriveNonce nonceLen salt ctr).isSome ↔ ctr < 256 ^ nonceLen := by
+  simp only [deriveNonce, Option.isSome_map, i2osp_isSome_iff]
+
+/-- Every derived nonce has exact length `nonceLen` whenever `salt.length = nonceLen`. -/
+theorem deriveNonce_length {nonceLen : ℕ} {salt nonce : List Byte} {ctr : ℕ}
+    (hsalt : salt.length = nonceLen) (h : deriveNonce nonceLen salt ctr = some nonce) :
+    nonce.length = nonceLen := by
+  obtain ⟨cb, hcb, rfl⟩ := Option.map_eq_some_iff.mp h
+  simp only [xorBytes_length, hsalt, i2osp_length hcb, Nat.min_self]
+
+/-- **Salt-XOR counter injectivity**: for any fixed `salt` of length `nonceLen`, distinct counter
+values `ctr₁, ctr₂ < 256 ^ nonceLen` always yield distinct AEAD nonces. -/
+theorem deriveNonce_injective {nonceLen : ℕ} {salt nonce : List Byte} {ctr₁ ctr₂ : ℕ}
+    (hsalt : salt.length = nonceLen)
+    (h₁ : deriveNonce nonceLen salt ctr₁ = some nonce)
+    (h₂ : deriveNonce nonceLen salt ctr₂ = some nonce) : ctr₁ = ctr₂ := by
+  obtain ⟨c₁, hc₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
+  obtain ⟨c₂, hc₂, heq⟩ := Option.map_eq_some_iff.mp h₂
+  have hlen₁ : c₁.length = nonceLen := i2osp_length hc₁
+  have hlen₂ : c₂.length = nonceLen := i2osp_length hc₂
+  have hcancel : c₁ = c₂ := by
+    have := congrArg (xorBytes salt) heq
+    rw [xorBytes_cancel_left (by omega), xorBytes_cancel_left (by omega)] at this
+    exact this.symm
+  subst hcancel
+  exact i2osp_injective hc₁ hc₂
+
+/-- **Unambiguous AAD framing**: because RFC 9605 headers are prefix-free, `frameAAD` uniquely
+determines both the valid header `(KID, CTR)` and the application `metadata`. -/
+theorem frameAAD_injective {h₁ h₂ : Header} (hv₁ : h₁.Valid) (hv₂ : h₂.Valid)
+    {m₁ m₂ : List Byte} (heq : frameAAD (encodeHeader h₁) m₁ = frameAAD (encodeHeader h₂) m₂) :
+    h₁ = h₂ ∧ m₁ = m₂ :=
+  encodeHeader_append_inj hv₁ hv₂ heq
+
+/-! ## 5. Truncated-Tag AES-128-CTR + HMAC-SHA256 AEAD and SFrame Framing (Section 4.5.1) -/
+
+/-- RFC 9605 Section 4.5.1 subkey splitting: the first `16` bytes form `enc_key` (AES-128) and the
+remaining bytes form `auth_key` (32 bytes for HMAC-SHA-256). -/
+def deriveCtrHmacSubkeys (sframeKey : List Byte) : List Byte × List Byte :=
+  (sframeKey.take 16, sframeKey.drop 16)
+
+/-- Length of `enc_key` and `auth_key` when `sframeKey` has length `48`. -/
+theorem deriveCtrHmacSubkeys_lengths {k : List Byte} (hk : k.length = 48) :
+    (deriveCtrHmacSubkeys k).1.length = 16 ∧ (deriveCtrHmacSubkeys k).2.length = 32 := by
+  simp only [deriveCtrHmacSubkeys, List.length_take, List.length_drop, hk]
+  decide
+
+/-- Generate `numBytes` of RFC 9605 Section 4.5.1 AES-128-CTR keystream from `encKey` and 12-byte
+`nonce` using initial counter block `nonce || 0x00000000` with big-endian block increments. -/
+def aes128CtrKeystream (encKey : FixedBytes 16) (nonce : List Byte) (numBytes : ℕ) : List Byte :=
+  let baseCtr := os2ip nonce * 2 ^ 32
+  let numBlocks := numBytes ⌈/⌉ 16
+  let raw := (List.range numBlocks).flatMap fun i =>
+    (aes128Encrypt encKey (natToFixedBytesBE 16 (baseCtr + i))).toList
+  raw.take numBytes
+
+/-- `aes128CtrKeystream` always outputs exactly `numBytes` bytes. -/
+@[simp, scoped grind =] theorem length_aes128CtrKeystream (encKey : FixedBytes 16)
+    (nonce : List Byte) (numBytes : ℕ) :
+    (aes128CtrKeystream encKey nonce numBytes).length = numBytes := by
+  simp only [aes128CtrKeystream, List.length_take, List.length_flatMap, FixedBytes.length_toList,
+    List.map_const', List.sum_replicate, List.length_range, smul_eq_mul]
+  exact Nat.min_eq_left (Nat.le_ceilDiv_mul (by decide : 0 < 16))
+
+/-- RFC 9605 Section 4.5.1 AES-128-CTR encryption/decryption (involutive byte-wise XOR with
+`aes128CtrKeystream`). -/
+def aes128CtrCrypt (encKey : FixedBytes 16) (nonce data : List Byte) : List Byte :=
+  xorBytes data (aes128CtrKeystream encKey nonce data.length)
+
+/-- `aes128CtrCrypt` preserves message length. -/
+@[simp, scoped grind =] theorem length_aes128CtrCrypt (encKey : FixedBytes 16)
+    (nonce data : List Byte) : (aes128CtrCrypt encKey nonce data).length = data.length := by
+  simp [aes128CtrCrypt]
+
+/-- `aes128CtrCrypt` is an exact involution. -/
+@[simp, scoped grind =] theorem aes128CtrCrypt_involutive (encKey : FixedBytes 16)
+    (nonce data : List Byte) :
+    aes128CtrCrypt encKey nonce (aes128CtrCrypt encKey nonce data) = data := by
+  simp only [aes128CtrCrypt, length_aes128CtrKeystream, xorBytes_length, Nat.min_self]
+  exact xorBytes_cancel_right (by simp)
+
+/-- RFC 9605 Section 4.5.1 authenticated input encoding for `compute_tag`:
+`I2OSP(len(aad), 8) || I2OSP(len(ct), 8) || I2OSP(tagLen, 8) || nonce || aad || ct`. -/
+def ctrHmacAuthData (tagLen : ℕ) (nonce aad ct : List Byte) : Option (List Byte) := do
+  let aadLenBytes ← i2osp 8 aad.length
+  let ctLenBytes ← i2osp 8 ct.length
+  let tagLenBytes ← i2osp 8 tagLen
+  return aadLenBytes ++ ctLenBytes ++ tagLenBytes ++ nonce ++ aad ++ ct
+
+/-- `ctrHmacAuthData` is injective on equal-length nonces: fixed-width 8-byte length prefixes
+unambiguously delimit `nonce`, `aad`, and `ct`. -/
+theorem ctrHmacAuthData_injective {t₁ t₂ : ℕ} {n₁ n₂ a₁ a₂ c₁ c₂ d : List Byte}
+    (hn : n₁.length = n₂.length)
+    (h₁ : ctrHmacAuthData t₁ n₁ a₁ c₁ = some d)
+    (h₂ : ctrHmacAuthData t₂ n₂ a₂ c₂ = some d) :
+    t₁ = t₂ ∧ n₁ = n₂ ∧ a₁ = a₂ ∧ c₁ = c₂ := by
+  simp only [ctrHmacAuthData, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h₁ h₂
+  rcases h₁ with ⟨al₁, hal₁, cl₁, hcl₁, tl₁, htl₁, rfl⟩
+  rcases h₂ with ⟨al₂, hal₂, cl₂, hcl₂, tl₂, htl₂, heq⟩
+  simp only [List.append_assoc] at heq
+  obtain ⟨haLen, r₁⟩ := i2osp_append_inj hal₁ hal₂ heq.symm
+  obtain ⟨hcLen, r₂⟩ := i2osp_append_inj hcl₁ hcl₂ r₁
+  obtain ⟨ht, r₃⟩ := i2osp_append_inj htl₁ htl₂ r₂
+  obtain ⟨rfl, r₄⟩ := List.append_inj r₃ hn
+  obtain ⟨rfl, rfl⟩ := List.append_inj r₄ haLen
+  exact ⟨ht, rfl, rfl, rfl⟩
+
+/-- RFC 9605 Section 4.5.1 `compute_tag(auth_key, nonce, aad, ct)`: computes
+`HMAC-SHA-256(auth_key, auth_data)` and truncates to the first `tagLen` bytes. -/
+def computeCtrHmacTag (tagLen : ℕ) (authKey nonce aad ct : List Byte) : Option (List Byte) :=
+  (ctrHmacAuthData tagLen nonce aad ct).map fun authData =>
+    (hmacSHA256Bytes authKey authData).take tagLen
+
+/-- `computeCtrHmacTag` returns `tagLen` bytes whenever `tagLen ≤ 32`. -/
+theorem length_computeCtrHmacTag {tagLen : ℕ} (ht : tagLen ≤ 32)
+    {authKey nonce aad ct tag : List Byte}
+    (h : computeCtrHmacTag tagLen authKey nonce aad ct = some tag) : tag.length = tagLen := by
+  obtain ⟨ad, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  simp only [List.length_take, length_hmacSHA256Bytes]
+  exact Nat.min_eq_left ht
+
+/-- RFC 9605 Section 4.5.1 `AEAD.Encrypt(key, nonce, aad, pt)` for `AES-128-CTR + HMAC-SHA-256`
+with tag byte length `tagLen` (`10` for 80-bit, `8` for 64-bit, `4` for 32-bit). Returns `none` if
+`key.length ≠ 48`, `nonce.length ≠ 12`, `32 < tagLen`, or length fields exceed `2 ^ 64 - 1`. -/
+def ctrHmacEncrypt (tagLen : ℕ) (key nonce aad pt : List Byte) : Option (List Byte) :=
+  if key.length = 48 then
+    if nonce.length = 12 ∧ tagLen ≤ 32 then
+      let sub := deriveCtrHmacSubkeys key
+      let encKey : FixedBytes 16 := fun i => sub.1.getD i.val 0
+      let innerCt := aes128CtrCrypt encKey nonce pt
+      (computeCtrHmacTag tagLen sub.2 nonce aad innerCt).map (innerCt ++ ·)
+    else none
+  else none
+
+/-- RFC 9605 Section 4.5.1 `AEAD.Decrypt(key, nonce, aad, ct)` for `AES-128-CTR + HMAC-SHA-256`
+with tag byte length `tagLen`. Verifies the truncated HMAC tag before decrypting `inner_ct`. -/
+def ctrHmacDecrypt (tagLen : ℕ) (key nonce aad ct : List Byte) : Option (List Byte) :=
+  if key.length = 48 then
+    if nonce.length = 12 ∧ tagLen ≤ 32 ∧ tagLen ≤ ct.length then
+      let innerLen := ct.length - tagLen
+      let innerCt := ct.take innerLen
+      let tag := ct.drop innerLen
+      let sub := deriveCtrHmacSubkeys key
+      match computeCtrHmacTag tagLen sub.2 nonce aad innerCt with
+      | none => none
+      | some expectedTag =>
+        if tag == expectedTag then
+          let encKey : FixedBytes 16 := fun i => sub.1.getD i.val 0
+          some (aes128CtrCrypt encKey nonce innerCt)
+        else none
+    else none
+  else none
+
+/-- **Exact RFC 9605 Section 4.5.1 AEAD correctness**: decrypting any ciphertext produced by
+`ctrHmacEncrypt` under the same `(tagLen, key, nonce, aad)` recovers `pt`. -/
+theorem ctrHmacDecrypt_ctrHmacEncrypt {tagLen : ℕ} {key nonce aad pt ct : List Byte}
+    (henc : ctrHmacEncrypt tagLen key nonce aad pt = some ct) :
+    ctrHmacDecrypt tagLen key nonce aad ct = some pt := by
+  unfold ctrHmacEncrypt at henc
+  split_ifs at henc with hkey hpar
+  obtain ⟨tag, htag, rfl⟩ := Option.map_eq_some_iff.mp henc
+  have htlen : tag.length = tagLen := length_computeCtrHmacTag hpar.2 htag
+  set encKey : FixedBytes 16 := fun i => (deriveCtrHmacSubkeys key).1.getD i.val 0
+  set innerCt := aes128CtrCrypt encKey nonce pt
+  have hctlen : (innerCt ++ tag).length = innerCt.length + tagLen := by
+    simp [htlen]
+  unfold ctrHmacDecrypt
+  simp only [hkey, hpar.1, hpar.2, hctlen, Nat.le_add_left, and_self, ↓reduceIte,
+    Nat.add_sub_cancel, List.take_left, List.drop_left]
+  rw [htag]
+  simp only [beq_self_eq_true, ↓reduceIte]
+  exact congrArg some (aes128CtrCrypt_involutive encKey nonce pt)
+
+/-- Generic RFC 9605 Section 4.4.3 SFrame encryption parameterized by any deterministic
+`NonceCipher` over byte lists. -/
+def sframeEncryptWith (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
+    (h : Header) (metadata pt : List Byte) : Option (List Byte) :=
+  if h.Valid then do
+    let km ← keyStore h.kid
+    let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+    let hdr := encodeHeader h
+    let aad := frameAAD hdr metadata
+    let ct := E.encrypt km.key pt aad nonce
+    return hdr ++ ct
+  else none
+
+/-- Generic RFC 9605 Section 4.4.4 SFrame decryption parameterized by any deterministic
+`NonceCipher` over byte lists. -/
+def sframeDecryptWith (E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte))
+    (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
+    (metadata sframeCt : List Byte) : Option (List Byte) := do
+  let (h, ct) ← parseHeader sframeCt
+  let km ← keyStore h.kid
+  let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+  let hdr := encodeHeader h
+  let aad := frameAAD hdr metadata
+  E.decrypt km.key ct aad nonce
+
+/-- **Generic SFrame decryption correctness**: for any `NonceCipher.Correct` base AEAD `E`,
+`sframeDecryptWith` inverts `sframeEncryptWith` on every valid header and provisioned `KID`. -/
+theorem sframeDecryptWith_encryptWith
+    {E : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)}
+    (hE : E.Correct) (suite : CipherSuite) (keyStore : ℕ → Option KeyMaterial)
+    {h : Header} {metadata pt sframeCt : List Byte}
+    (henc : sframeEncryptWith E suite keyStore h metadata pt = some sframeCt) :
+    sframeDecryptWith E suite keyStore metadata sframeCt = some pt := by
+  unfold sframeEncryptWith at henc
+  split_ifs at henc with hv
+  · simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+      Option.some.injEq] at henc
+    rcases henc with ⟨km, hkm, nonce, hnonce, rfl⟩
+    simp only [sframeDecryptWith, Option.bind_eq_bind, parseHeader_encodeHeader_append hv,
+      Option.bind_some, hkm, hnonce]
+    exact hE _ _ _ _
+
+/-- Concrete end-to-end RFC 9605 Section 4.4.3 + 4.5.1 SFrame encryption for CTR+HMAC suites
+(`0x0001`, `0x0002`, `0x0003`) directly from `baseKey`. -/
+def sframeCtrHmacEncrypt (suite : CipherSuite) (baseKey : List Byte)
+    (h : Header) (metadata pt : List Byte) : Option (List Byte) :=
+  if suite.isCtrHmac && decide h.Valid then do
+    let km ← deriveKeySalt suite h.kid baseKey
+    let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+    let hdr := encodeHeader h
+    let aad := frameAAD hdr metadata
+    let ct ← ctrHmacEncrypt suite.tagLen km.key nonce aad pt
+    return hdr ++ ct
+  else none
+
+/-- Concrete end-to-end RFC 9605 Section 4.4.4 + 4.5.1 SFrame decryption for CTR+HMAC suites
+(`0x0001`, `0x0002`, `0x0003`) directly from a `kid ↦ baseKey` lookup table. -/
+def sframeCtrHmacDecrypt (suite : CipherSuite) (baseKeys : ℕ → Option (List Byte))
+    (metadata sframeCt : List Byte) : Option (List Byte) :=
+  if suite.isCtrHmac then do
+    let (h, ct) ← parseHeader sframeCt
+    let baseKey ← baseKeys h.kid
+    let km ← deriveKeySalt suite h.kid baseKey
+    let nonce ← deriveNonce suite.nonceLen km.salt h.ctr
+    let hdr := encodeHeader h
+    let aad := frameAAD hdr metadata
+    ctrHmacDecrypt suite.tagLen km.key nonce aad ct
+  else none
+
+/-- **Exact concrete SFrame decryption correctness** for all three RFC 9605 Section 4.5.1
+truncated-tag cipher suites (`AES_128_CTR_HMAC_SHA256_{80,64,32}`). -/
+theorem sframeCtrHmacDecrypt_encrypt {suite : CipherSuite} {baseKey : List Byte}
+    {baseKeys : ℕ → Option (List Byte)} {h : Header} {metadata pt sframeCt : List Byte}
+    (hkey : baseKeys h.kid = some baseKey)
+    (henc : sframeCtrHmacEncrypt suite baseKey h metadata pt = some sframeCt) :
+    sframeCtrHmacDecrypt suite baseKeys metadata sframeCt = some pt := by
+  unfold sframeCtrHmacEncrypt at henc
+  split_ifs at henc with hcond
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
+    simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+      Option.some.injEq] at henc
+    rcases henc with ⟨km, hkm, nonce, hnonce, ct, hct, rfl⟩
+    simp only [sframeCtrHmacDecrypt, hcond.1, ↓reduceIte, Option.bind_eq_bind,
+      parseHeader_encodeHeader_append hcond.2, Option.bind_some, hkey, hkm, hnonce,
+      ctrHmacDecrypt_ctrHmacEncrypt hct]
+
+/-! ## 6. Epoch / KID Forward-Secure Key Ratcheting (RFC 9605, Sections 5.1–5.2) -/
+
+/-- One step of the RFC 9605 Section 5.1 Sender Keys forward-secure key ratchet:
+`base_key[i+1] = HKDF-Expand(HKDF-Extract("", base_key[i]), "SFrame 1.0 Ratchet", Nh)`. -/
+def ratchetBaseKey (suite : CipherSuite) (baseKey : List Byte) : List Byte :=
+  suiteHkdfExpand suite (deriveSecret suite baseKey) sframeRatchetLabel suite.hashLen
+
+/-- Iterated RFC 9605 Section 5.1 key ratchet applying `ratchetBaseKey` `steps` times. -/
+def ratchetBaseKeyIter (suite : CipherSuite) (baseKey : List Byte) : ℕ → List Byte
+  | 0 => baseKey
+  | n + 1 => ratchetBaseKey suite (ratchetBaseKeyIter suite baseKey n)
+
+/-- Zero ratchet steps leave `baseKey` unchanged. -/
+@[simp, scoped grind =] theorem ratchetBaseKeyIter_zero (suite : CipherSuite)
+    (baseKey : List Byte) : ratchetBaseKeyIter suite baseKey 0 = baseKey := rfl
+
+/-- Unfolding one step of `ratchetBaseKeyIter`. -/
+@[simp, scoped grind =] theorem ratchetBaseKeyIter_succ (suite : CipherSuite)
+    (baseKey : List Byte) (n : ℕ) :
+    ratchetBaseKeyIter suite baseKey (n + 1) =
+      ratchetBaseKey suite (ratchetBaseKeyIter suite baseKey n) := rfl
+
+/-- `ratchetBaseKey` always outputs `suite.hashLen` bytes. -/
+@[simp, scoped grind =] theorem length_ratchetBaseKey (suite : CipherSuite)
+    (baseKey : List Byte) : (ratchetBaseKey suite baseKey).length = suite.hashLen :=
+  length_suiteHkdfExpand suite _ _ _
+
+/-- RFC 9605 Section 5.1 Sender Keys `KID` bit packing (Figure 7):
+`KID = (key_generation << rBits) + (ratchet_step % (1 << rBits))`. -/
+def senderKeysKid (rBits keyGen ratchetStep : ℕ) : ℕ :=
+  (keyGen <<< rBits) + (ratchetStep % (1 <<< rBits))
+
+/-- Exact extraction of `keyGen` and `ratchetStep mod 2^rBits` from `senderKeysKid`. -/
+theorem senderKeysKid_extract (rBits keyGen ratchetStep : ℕ) :
+    senderKeysKid rBits keyGen ratchetStep >>> rBits = keyGen ∧
+      senderKeysKid rBits keyGen ratchetStep % (1 <<< rBits) = ratchetStep % (1 <<< rBits) := by
+  have hpow : 1 <<< rBits = 2 ^ rBits := by simp [Nat.shiftLeft_eq]
+  have hsh : keyGen <<< rBits = keyGen * 2 ^ rBits := by simp [Nat.shiftLeft_eq]
+  have hpos : 0 < 2 ^ rBits := Nat.two_pow_pos rBits
+  have hlt : ratchetStep % 2 ^ rBits < 2 ^ rBits := Nat.mod_lt _ hpos
+  simp only [senderKeysKid, hpow, hsh, Nat.shiftRight_eq_div_pow]
+  constructor
+  · rw [Nat.mul_comm, Nat.mul_add_div hpos, Nat.div_eq_of_lt hlt, Nat.add_zero]
+  · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hlt]
+
+/-- RFC 9605 Section 5.2 MLS `KID` bit packing (Figure 8):
+`KID = (context << (sBits + eBits)) + (sender_index << eBits) + (epoch % (1 << eBits))`. -/
+def mlsKid (sBits eBits context senderIndex epoch : ℕ) : ℕ :=
+  (context <<< (sBits + eBits)) + (senderIndex <<< eBits) + (epoch % (1 <<< eBits))
+
+/-- Exact extraction of `(epoch mod 2^eBits, senderIndex, context)` from `mlsKid` whenever
+`senderIndex < 2 ^ sBits`. -/
+theorem mlsKid_extract {sBits eBits context senderIndex epoch : ℕ}
+    (hidx : senderIndex < 2 ^ sBits) :
+    mlsKid sBits eBits context senderIndex epoch % (1 <<< eBits) = epoch % (1 <<< eBits) ∧
+    (mlsKid sBits eBits context senderIndex epoch >>> eBits) % (1 <<< sBits) = senderIndex ∧
+    mlsKid sBits eBits context senderIndex epoch >>> (sBits + eBits) = context := by
+  have he : 1 <<< eBits = 2 ^ eBits := by simp [Nat.shiftLeft_eq]
+  have hs : 1 <<< sBits = 2 ^ sBits := by simp [Nat.shiftLeft_eq]
+  have hposE : 0 < 2 ^ eBits := Nat.two_pow_pos eBits
+  have hposS : 0 < 2 ^ sBits := Nat.two_pow_pos sBits
+  have hltE : epoch % 2 ^ eBits < 2 ^ eBits := Nat.mod_lt _ hposE
+  have hshC : context <<< (sBits + eBits) = context * 2 ^ sBits * 2 ^ eBits := by
+    simp [Nat.shiftLeft_eq, Nat.pow_add, Nat.mul_assoc]
+  have hshI : senderIndex <<< eBits = senderIndex * 2 ^ eBits := by simp [Nat.shiftLeft_eq]
+  have hcomb : context * 2 ^ sBits * 2 ^ eBits + senderIndex * 2 ^ eBits =
+      (context * 2 ^ sBits + senderIndex) * 2 ^ eBits := (Nat.add_mul _ _ _).symm
+  simp only [mlsKid, he, hs, hshC, hshI, hcomb, Nat.shiftRight_eq_div_pow]
+  have hdivE : ((context * 2 ^ sBits + senderIndex) * 2 ^ eBits + epoch % 2 ^ eBits) / 2 ^ eBits =
+      context * 2 ^ sBits + senderIndex := by
+    rw [Nat.mul_comm, Nat.mul_add_div hposE, Nat.div_eq_of_lt hltE, Nat.add_zero]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hltE]
+  · rw [hdivE, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hidx]
+  · rw [Nat.pow_add, Nat.mul_comm (2 ^ sBits) (2 ^ eBits), ← Nat.div_div_eq_div_mul, hdivE,
+      Nat.mul_comm, Nat.mul_add_div hposS, Nat.div_eq_of_lt hidx, Nat.add_zero]
+
+end Cslib.Crypto.Protocols.SFrame
