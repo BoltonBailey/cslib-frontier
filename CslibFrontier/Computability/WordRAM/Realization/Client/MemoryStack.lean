@@ -7,11 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Realization.Bind
-public import CslibFrontier.Computability.WordRAM.Realization.Branch
-public import CslibFrontier.Computability.WordRAM.Realization.Glue
 public import CslibFrontier.Computability.WordRAM.Realization.GlueVector
-public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Stack.Memory
 import CslibFrontier.Tactic.Realize
@@ -95,10 +91,8 @@ theorem push_work_bound (L : Stack.Memory.Layout) (v : ℕ) (s : Memory.State) :
 after separately certifying all 19 units of local work, and is not a general query-only rule. -/
 theorem pop_work_bound (L : Stack.Memory.Layout) (s : Memory.State) :
     19 ≤ 19 * memoryCost (Stack.Memory.pop L) s := by
-  by_cases h : s.mem L.count.base = 0
-  · simp [memoryCost, StateTransitionSpec.clientHistory, Stack.Memory.runClient_pop_of_eq_zero,
-      h, StateTransitionSpec.totalCost, Memory.charge]
-  · simp [memoryCost, StateTransitionSpec.clientHistory, Stack.Memory.runClient_pop_of_pos,
-      h, StateTransitionSpec.totalCost, Memory.charge]
+  by_cases h : s.mem L.count.base = 0 <;>
+    simp [memoryCost, StateTransitionSpec.clientHistory, Stack.Memory.runClient_pop_of_eq_zero,
+      Stack.Memory.runClient_pop_of_pos, h, StateTransitionSpec.totalCost, Memory.charge]
 
 end Cslib.WordRAM.Realization.MemoryStack

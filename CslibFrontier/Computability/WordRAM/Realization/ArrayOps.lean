@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.Copy
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Reusable verified Word-RAM array primitives over `Memory.Prog`
@@ -72,18 +71,6 @@ private theorem realizes_copySliceStep :
     dsimp only
     fits
 
-private theorem iterate_succ_last {δ σ : Type} (body : δ × σ → Memory.Prog σ)
-    (d : δ) (n : ℕ) (a : σ) :
-    iterate body d (n + 1) a = (iterate body d n a >>= fun s => body (d, s)) := by
-  induction n generalizing a with
-  | zero => simp [iterate]
-  | succ n ih =>
-    change (body (d, a) >>= fun s' => iterate body d (n + 1) s') =
-      ((body (d, a) >>= fun s' => iterate body d n s') >>= fun s => body (d, s))
-    rw [bind_assoc]
-    congr 1 with s' : 1
-    exact ih s'
-
 private theorem copySliceStep_bind {β : Type} (src dst k : ℕ) (q : ℕ → Memory.Prog β) :
     (copySliceStep ((src, dst), k) >>= q) =
       (Memory.read (src + k) >>= fun v => Memory.write (dst + k) v >>= fun _ => q (k + 1)) := by
@@ -113,39 +100,20 @@ private theorem copy_eq_iterate (src dst count : ℕ) :
   | succ n ih =>
     have hunit : (fun _ : Unit => (Pure.pure () : Memory.Prog Unit)) = Pure.pure :=
       funext fun () => rfl
-    rw [Memory.copy_succ, ih, iterate_succ_last,
-      iterate_copySliceStep_bind (q := fun s => copySliceStep ((src, dst), s)), Nat.zero_add]
-    simp only [bind_assoc, copySliceStep_bind, pure_bind, hunit, bind_pure]
+    rw [Memory.copy_succ, ih, iterate_add,
+      iterate_copySliceStep_bind (q := iterate copySliceStep (src, dst) 1), Nat.zero_add]
+    simp only [iterate, bind_assoc, copySliceStep_bind, pure_bind, hunit, bind_pure]
 
 private theorem copySlice_iterationSafe {w src dst count : ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hcnt : Fits w count)
-    (hsrc : src + count ≤ s.frontier) (hdst : dst + count ≤ s.frontier) :
+    (hcnt : Fits w count) :
     iterationSafe copySliceStep copySliceStepSafe w (src, dst) count 0 s := by
-  let inv (k a : ℕ) (t : Memory.State) : Prop :=
-    a = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t
-  refine (iterate_potential_spec copySliceStep copySliceStepSafe w (src, dst) 2
-    count inv (fun _ _ _ => 0) Set.univ (fun k hk a t ⟨ha, htfr, hwt⟩ => by
-      subst a
-      have hvh : (Memory.spec w).ValidHistory t
-          ((Memory.spec w).clientHistory t (copySliceStep ((src, dst), k))) := by
-        dsimp only [copySliceStep]
-        exact validHistory_read_bind (by rw [htfr]; omega)
-          (validHistory_write_bind (by rw [htfr]; omega) (hwt.mem_fits _)
-            (validHistory_pure w _ _))
-      have hcost : memoryCost (copySliceStep ((src, dst), k)) t ≤ 2 := by
-        dsimp only [copySliceStep]
-        simp only [client_simps]
-        decide
-      have hres : (Memory.spec 0).clientResult t (copySliceStep ((src, dst), k)) = k + 1 := by
-        dsimp only [copySliceStep]
-        simp only [clientResult_bind_read, clientResult_bind_write,
-          StateTransitionSpec.clientResult_pure]
-      have hst : (Memory.spec 0).clientState t (copySliceStep ((src, dst), k)) =
-          ⟨Function.update t.mem (dst + k) (t.mem (src + k)), t.frontier⟩ := rfl
-      refine ⟨hcnt.of_le (by omega), hvh, by omega,
-        ⟨by rw [hst], fun _ _ hx => absurd (Set.mem_univ _) hx⟩,
-        hres, by rw [hst]; exact htfr, wellFormed_clientState hwt hvh⟩)
-    0 s ⟨rfl, rfl, hwf⟩).1
+  refine iterationSafe_of_stepInv _ _ w _ (fun rem idx _ => idx + rem = count) ?_ (Nat.zero_add _)
+  intro rem idx t hsum
+  refine ⟨hcnt.of_le (by omega), ?_⟩
+  dsimp only [copySliceStep]
+  simp only [clientResult_bind_read, clientResult_bind_write,
+    StateTransitionSpec.clientResult_pure]
+  omega
 
 /-- Uniform `Realizes .exact` certificate for `Memory.copy` with `work = 0`. -/
 theorem realizes_copy :
@@ -155,7 +123,7 @@ theorem realizes_copy :
       (fun _ _ => 0) := by
   realize [realizes_copySliceStep] rewriting [copy_eq_iterate]
   rcases d with ⟨⟨src, dst⟩, count⟩
-  exact iterationSafe_imp (copySlice_iterationSafe hmem (hwords 2) h.1 h.2)
+  exact iterationSafe_imp (copySlice_iterationSafe (hwords 2))
     (fun _ => rfl) (fun _ _ hs => hs)
 
 /-! ## In-place exclusive prefix sum (`prefixSumProg`) -/
@@ -200,72 +168,42 @@ private theorem prefixSum_loop_spec {w base count : ℕ} {s : Memory.State}
         s'.frontier = s.frontier ∧
         Memory.WellFormed w s' ∧
         ∀ j < count, s'.mem (base + j) = ∑ i ∈ Finset.range j, s.mem (base + i) := by
-  let S : Set ℕ := Set.Ico base (base + count)
-  let inv (k : ℕ) (a : ℕ × ℕ) (t : Memory.State) : Prop :=
-    a.1 = k ∧
-    a.2 = (∑ i ∈ Finset.range k, s.mem (base + i)) ∧
-    t.frontier = s.frontier ∧
-    Memory.WellFormed w t ∧
-    (∀ j < k, t.mem (base + j) = ∑ i ∈ Finset.range j, s.mem (base + i)) ∧
-    (∀ i, k ≤ i → i < count → t.mem (base + i) = s.mem (base + i))
-  have hstep : ∀ k < count, ∀ a t, inv k a t →
-      prefixSumStepSafe w (base, a) t ∧
-      (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (prefixSumStep (base, a))) ∧
-      let a' := (Memory.spec 0).clientResult t (prefixSumStep (base, a))
-      let t' := (Memory.spec 0).clientState t (prefixSumStep (base, a))
-      memoryCost (prefixSumStep (base, a)) t + 0 ≤ 0 + 2 ∧
-      Memory.Modifies S t t' ∧
-      inv (k + 1) a' t' := by
-    intro k hk ⟨idx, acc⟩ t ⟨hidx, hacc, htfr, hwt, hpref, hrest⟩
-    dsimp only at hidx hacc
-    subst idx
-    have hcur : t.mem (base + k) = s.mem (base + k) := hrest k (le_refl k) hk
-    have hacc_next : acc + t.mem (base + k) = ∑ i ∈ Finset.range (k + 1), s.mem (base + i) := by
-      rw [hacc, hcur, Finset.sum_range_succ]
-    have hfit_acc : Fits w acc :=
-      hsum.of_le (hacc ▸ Finset.sum_le_sum_of_subset (Finset.range_mono (by omega)))
-    have hfit_next : Fits w (acc + t.mem (base + k)) :=
-      hsum.of_le (hacc_next ▸ Finset.sum_le_sum_of_subset (Finset.range_mono (by omega)))
-    have hvh : (Memory.spec w).ValidHistory t
-        ((Memory.spec w).clientHistory t (prefixSumStep (base, (k, acc)))) := by
+  obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s) (c := 2)
+    (S := Set.Ico base (base + count)) (body := prefixSumStep) (safe := prefixSumStepSafe)
+    (d := base) (n := count) (a₀ := (0, 0))
+    (Q := fun a s' =>
+      a.2 = ∑ i ∈ Finset.range count, s.mem (base + i) ∧
+      s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
+      ∀ j < count, s'.mem (base + j) = ∑ i ∈ Finset.range j, s.mem (base + i))
+    (fun k a t =>
+      a.1 = k ∧ a.2 = ∑ i ∈ Finset.range k, s.mem (base + i) ∧
+      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+      (∀ j < k, t.mem (base + j) = ∑ i ∈ Finset.range j, s.mem (base + i)) ∧
+      (∀ i, k ≤ i → i < count → t.mem (base + i) = s.mem (base + i)))
+    ⟨rfl, by simp, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
+    (fun k hk ⟨idx, acc⟩ t ⟨hidx, hacc, htfr, hwt, hpref, hrest⟩ _ => by
+      dsimp only at hidx hacc
+      subst idx
+      have hcur : t.mem (base + k) = s.mem (base + k) := hrest k le_rfl hk
+      have hacc_next : acc + t.mem (base + k) = ∑ i ∈ Finset.range (k + 1), s.mem (base + i) := by
+        rw [hacc, hcur, Finset.sum_range_succ]
+      have hfit_acc : Fits w acc :=
+        hsum.of_le (hacc ▸ Finset.sum_le_sum_of_subset (Finset.range_mono (by omega)))
+      have hfit_next : Fits w (acc + t.mem (base + k)) :=
+        hsum.of_le (hacc_next ▸ Finset.sum_le_sum_of_subset (Finset.range_mono (by omega)))
+      refine ⟨⟨hcnt.of_le (by omega), hfit_next⟩, ?_⟩
       dsimp only [prefixSumStep]
-      exact validHistory_read_bind (by rw [htfr]; omega)
-        (validHistory_write_bind (by rw [htfr]; omega) hfit_acc (validHistory_pure w _ _))
-    have hcost : memoryCost (prefixSumStep (base, (k, acc))) t ≤ 2 := by
-      dsimp only [prefixSumStep]
-      simp only [client_simps]
-      decide
-    have hres : (Memory.spec 0).clientResult t (prefixSumStep (base, (k, acc))) =
-        (k + 1, acc + t.mem (base + k)) := by
-      dsimp only [prefixSumStep]
-      simp only [clientResult_bind_read, clientResult_bind_write,
-        StateTransitionSpec.clientResult_pure]
-    refine ⟨⟨hcnt.of_le (by omega), hfit_next⟩, hvh,
-      by omega, Memory.Modifies.set t ⟨base, count⟩ hk acc, ?_⟩
-    rw [hres]
-    refine ⟨rfl, hacc_next, htfr, wellFormed_clientState hwt hvh, fun j hj => ?_,
-      fun i hik hic => ?_⟩
-    · change Function.update t.mem (base + k) acc (base + j) = _
-      rcases eq_or_ne j k with rfl | hjk
-      · rw [Function.update_self, hacc]
-      · update_simp using hpref j (by omega)
-    · change Function.update t.mem (base + k) acc (base + i) = _
-      update_simp using hrest i (by omega) hic
-  obtain ⟨hsafe, hv, hcost, hmod, _, hres, htfr, hwf', hpref, _⟩ :=
-    iterate_potential_spec prefixSumStep prefixSumStepSafe w base 2 count
-      inv (fun _ _ _ => 0) S hstep (0, 0) s
-      ⟨rfl, by simp, rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
-  have hloop : Memory.FramedTriple w s (iterate prefixSumStep base count (0, 0)) (2 * count) S
-      fun res s' =>
-        res.2 = ∑ i ∈ Finset.range count, s.mem (base + i) ∧
-        s'.frontier = s.frontier ∧
-        Memory.WellFormed w s' ∧
-        ∀ j < count, s'.mem (base + j) = ∑ i ∈ Finset.range j, s.mem (base + i) :=
-    framedTriple_iff_realization.mpr ⟨hv, by simpa using hcost, hmod, hres, htfr, hwf', hpref⟩
-  exact ⟨hsafe, ((hloop.mono le_rfl fun res _ h =>
-    Memory.FramedTriple.pure (c := 0) (a := res.2) h).bind_same).mono
-    (Nat.add_zero _).le fun _ _ h => h⟩
+      framed_triple
+      have hwf_next : Memory.WellFormed w ⟨Function.update t.mem (base + k) acc, t.frontier⟩ :=
+        hwt.step (o := Memory.Op.write (base + k) acc) ⟨by omega, hfit_acc⟩
+      exact ⟨rfl, hacc_next, htfr, hwf_next,
+        fun j hj => by grind [Function.update_apply],
+        fun i hik hic => by grind [Function.update_apply]⟩)
+    fun _ _ ⟨_, hres, htfr, hwf', hpref, _⟩ _ => ⟨hres, htfr, hwf', hpref⟩
+  refine ⟨hsafe, ?_⟩
+  unfold prefixSumProg
+  framed_triple
+  exact clientResult_width _ _ _ ▸ clientState_width _ _ _ ▸ hloop.post
 
 /-- Framed specification for `prefixSumProg`: computes the in-place exclusive prefix sum over
 `[base, base + count)`, returns the total sum `∑ i ∈ Finset.range count, s.mem (base + i)`,

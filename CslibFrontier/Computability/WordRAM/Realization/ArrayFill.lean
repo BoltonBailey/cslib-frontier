@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Constant fill of a Word-RAM memory range
@@ -92,12 +90,8 @@ private theorem fillConstProg_effect (base val count : ℕ) (s : Memory.State) :
       dsimp only [fillConstStep]
       rw [clientResult_bind_write, clientState_bind_write,
         StateTransitionSpec.clientResult_pure, clientState_pure]
-      dsimp only
-      refine ⟨rfl, fun i hi => ?_, fun a ha => ?_, hfrontier⟩
-      · rcases eq_or_ne i idx with rfl | hne
-        · exact Function.update_self ..
-        · update_simp using hprev i (by omega)
-      · update_simp using hframe a ha)
+      exact ⟨rfl, fun i hi => by grind [Function.update_apply],
+        fun a ha => by grind [Function.update_apply], hfrontier⟩)
     s ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl, rfl⟩).2
 
 /-- In the total memory interpreter, the selected range is filled and all other cells are
@@ -127,11 +121,11 @@ theorem validHistory_fillConstProg {w base val count : ℕ} {s : Memory.State}
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (fillConstProg base val count)) := by
   unfold fillConstProg
-  refine validHistory_iterate_nat_bind
+  exact validHistory_iterate_nat_bind
     (Inv := fun t => Memory.WellFormed w t ∧ base + count ≤ t.frontier) ⟨hwf, hend⟩
-    (fun idx hidx t ht => ⟨?_, rfl⟩) fun _ _ _ => validHistory_pure _ _ _
-  unfold fillConstStep
-  exact validHistory_write_bind (by have := ht.2; omega) hval (validHistory_pure _ _ _)
+    (fun idx hidx t ht =>
+      ⟨validHistory_write_bind (by grind) hval (validHistory_pure _ _ _), rfl⟩)
+    fun _ _ _ => validHistory_pure _ _ _
 
 /-- Framed specification for `fillConstProg`: fills `[base, base + count)` with `val`, preserves
 frontier and all cells outside `[base, base + count)`, costs at most `count`, and preserves
@@ -145,10 +139,8 @@ theorem fillConstProg_spec {w base val count : ℕ} {s : Memory.State}
         ∀ j < count, s'.mem (base + j) = val := by
   have heffect := fillConstProg_effect base val count s
   have hv := validHistory_fillConstProg hwf hbound hval
-  refine framedTriple_iff_realization.mpr ⟨hv, memoryCost_fillConstProg_le _ _ _ s,
-    ⟨heffect.2.2.ge, fun a _ ha => heffect.2.1 a ?_⟩, heffect.2.2, ?_, heffect.1⟩
-  · simp only [Set.mem_Ico, not_and_or, not_le, not_lt] at ha
-    exact ha
-  · exact wellFormed_clientState hwf hv
+  exact framedTriple_iff_realization.mpr ⟨hv, memoryCost_fillConstProg_le _ _ _ s,
+    ⟨heffect.2.2.ge, fun a _ ha => heffect.2.1 a (by grind)⟩,
+    heffect.2.2, wellFormed_clientState hwf hv, heffect.1⟩
 
 end Cslib.WordRAM.Realization

@@ -47,25 +47,6 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private def signedValue (m s : ℕ) : ℤ := if s = 0 then m else -(m : ℤ)
-
-private def packed (m s : ℕ) : ℕ := if m = 0 then 0 else 2 * m + s
-
-private theorem encode_signedValue {m s : ℕ} (hs : s ≤ 1) :
-    Cslib.WordRAM.Signed.encode (signedValue m s) = packed m s := by
-  unfold signedValue packed Cslib.WordRAM.Signed.encode
-  split_ifs <;> omega
-
-private theorem pure_packed (m s : ℕ) :
-    (if m = 0 then (pure 0 : Memory.Prog ℕ) else pure (2 * m + s)) = pure (packed m s) := by
-  unfold packed; split_ifs <;> rfl
-
-private theorem signedValue_encode (z : ℤ) :
-    signedValue z.natAbs (if z < 0 then 1 else 0) = z := by
-  by_cases hz : z < 0
-  · simp [signedValue, hz, Int.ofNat_natAbs_of_nonpos (by omega : z ≤ 0)]
-  · simp [signedValue, hz, ← Int.eq_natAbs_of_nonneg (by omega : 0 ≤ z)]
-
 public section
 
 /-- Negate a `Signed.encode`-packed integer in `Memory.Prog ℕ` without memory accesses. -/
@@ -97,8 +78,7 @@ public section
 abbrev SignedLtWord (u v : ℕ) : Prop :=
   (u % 2 = v % 2 ∧ ((u % 2 = 0 ∧ u < v) ∨ (u % 2 ≠ 0 ∧ v < u))) ∨ (u % 2 = 1 ∧ v % 2 = 0)
 
-theorem clientState_signedNegProg {w : ℕ}
-    (s : Memory.State) (u : ℕ) :
+theorem clientState_signedNegProg {w : ℕ} (s : Memory.State) (u : ℕ) :
     (Memory.spec w).clientState s (signedNegProg u) = s := by
   unfold signedNegProg
   split_ifs <;> rfl
@@ -116,14 +96,8 @@ theorem validHistory_signedNegProg (w : ℕ) (s : Memory.State) (u : ℕ) :
 theorem clientResult_signedNegProg (s : Memory.State) (z : ℤ) :
     (Memory.spec 0).clientResult s (signedNegProg (Cslib.WordRAM.Signed.encode z)) =
       Cslib.WordRAM.Signed.encode (-z) := by
-  have hz := (signedValue_encode z).symm
-  set m := z.natAbs
-  set sg := if z < 0 then 1 else 0
-  have hsg : sg ≤ 1 := by dsimp [sg]; split_ifs <;> omega
-  rw [hz, encode_signedValue hsg, show -signedValue m sg = signedValue m (1 - sg) by
-    dsimp only [signedValue]; split_ifs <;> omega, encode_signedValue (by omega : 1 - sg ≤ 1)]
-  unfold signedNegProg packed
-  split_ifs <;> simp only [client_simps] <;> omega
+  unfold signedNegProg Cslib.WordRAM.Signed.encode
+  split_ifs <;> simp only [client_simps] <;> grind
 
 theorem signedNegProg_realizes :
     Realizes .exact signedNegProg wordWords wordWords
@@ -132,8 +106,7 @@ theorem signedNegProg_realizes :
   realize
   all_goals first | omega | exact h.1 | exact h.2.of_le (by omega)
 
-theorem clientState_signedAddProg {w : ℕ}
-    (s : Memory.State) (d : ℕ × ℕ) :
+theorem clientState_signedAddProg {w : ℕ} (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).clientState s (signedAddProg d) = s := by
   unfold signedAddProg
   dsimp only
@@ -155,21 +128,9 @@ theorem clientResult_signedAddProg (s : Memory.State) (a b : ℤ) :
     (Memory.spec 0).clientResult s
         (signedAddProg (Cslib.WordRAM.Signed.encode a, Cslib.WordRAM.Signed.encode b)) =
       Cslib.WordRAM.Signed.encode (a + b) := by
-  have ha := (signedValue_encode a).symm
-  have hb := (signedValue_encode b).symm
-  unfold signedAddProg
+  unfold signedAddProg Cslib.WordRAM.Signed.encode
   dsimp only
-  simp only [Cslib.WordRAM.Signed.encode_div_two, Cslib.WordRAM.Signed.encode_mod_two,
-    pure_packed]
-  set m₁ := a.natAbs
-  set s₁ := if a < 0 then 1 else 0
-  set m₂ := b.natAbs
-  set s₂ := if b < 0 then 1 else 0
-  have hs₁ : s₁ ≤ 1 := by dsimp [s₁]; split_ifs <;> omega
-  have hs₂ : s₂ ≤ 1 := by dsimp [s₂]; split_ifs <;> omega
-  split_ifs <;>
-    simp only [client_simps, ← encode_signedValue hs₁, ← encode_signedValue hs₂, ha, hb] <;>
-    congr 1 <;> simp only [signedValue] <;> split_ifs <;> omega
+  split_ifs <;> simp only [client_simps] <;> grind
 
 theorem signedAddProg_realizes :
     Realizes .exact signedAddProg (appendWords wordWords wordWords) wordWords
@@ -179,8 +140,7 @@ theorem signedAddProg_realizes :
   realize
   all_goals first | omega | exact h.1 | exact h.2.of_le (by omega)
 
-theorem clientState_signedSubProg {w : ℕ}
-    (s : Memory.State) (d : ℕ × ℕ) :
+theorem clientState_signedSubProg {w : ℕ} (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).clientState s (signedSubProg d) = s := by
   unfold signedSubProg
   rw [StateTransitionSpec.clientState_bind, clientState_signedNegProg, clientState_signedAddProg]
@@ -191,8 +151,7 @@ theorem clientResult_signedSubProg (s : Memory.State) (a b : ℤ) :
       Cslib.WordRAM.Signed.encode (a - b) := by
   unfold signedSubProg
   rw [StateTransitionSpec.clientResult_bind, clientState_signedNegProg,
-    clientResult_signedNegProg, clientResult_signedAddProg]
-  rfl
+    clientResult_signedNegProg, clientResult_signedAddProg, ← Int.sub_eq_add_neg]
 
 theorem runClient_signedSubProg (w : ℕ) (s : Memory.State) (a b : ℤ) :
     (Memory.spec w).runClient s
@@ -201,17 +160,20 @@ theorem runClient_signedSubProg (w : ℕ) (s : Memory.State) (a b : ℤ) :
   refine Prod.ext ((clientResult_width w _ s).trans (clientResult_signedSubProg s a b))
     (Prod.ext (clientState_signedSubProg s _) ?_)
   change (Memory.spec w).clientHistory s _ = []
+  have hneg : (Memory.spec w).clientHistory s
+      (signedNegProg (Cslib.WordRAM.Signed.encode b)) = [] := by
+    unfold signedNegProg
+    split_ifs <;> rfl
   unfold signedSubProg signedAddProg
-  rw [StateTransitionSpec.clientHistory_bind, show (Memory.spec w).clientHistory s
-    (signedNegProg (Cslib.WordRAM.Signed.encode b)) = [] by unfold signedNegProg; split_ifs <;> rfl]
-  dsimp only; split_ifs <;> rfl
+  rw [StateTransitionSpec.clientHistory_bind, hneg]
+  dsimp only
+  split_ifs <;> rfl
 
 theorem validHistory_signedSubProg (w : ℕ) (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (signedSubProg d)) := by
   unfold signedSubProg
   rw [validHistory_bind']
-  exact ⟨validHistory_signedNegProg w s d.2,
-    by rw [clientState_signedNegProg]; exact validHistory_signedAddProg w s _⟩
+  exact ⟨validHistory_signedNegProg w s d.2, validHistory_signedAddProg w _ _⟩
 
 @[simp, client_simps] theorem memoryCost_signedSubProg (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (signedSubProg d) s = 0 := by
@@ -230,17 +192,13 @@ theorem signedSubProg_realizes :
   · exact h.1
   · exact h.2.1
   · refine h.2.2.of_le ?_
-    have hdiv : (Memory.spec 0).clientResult s (signedNegProg d.2) / 2 = d.2 / 2 := by
-      unfold signedNegProg
-      split_ifs <;> simp only [client_simps] <;> omega
-    rw [hdiv]
+    unfold signedNegProg
+    split_ifs <;> simp only [client_simps] <;> omega
 
 theorem signedLtWord_iff (a b : ℤ) :
     SignedLtWord (Cslib.WordRAM.Signed.encode a) (Cslib.WordRAM.Signed.encode b) ↔ a < b := by
-  unfold SignedLtWord
-  simp only [Cslib.WordRAM.Signed.encode_mod_two]
-  by_cases ha : a < 0 <;> by_cases hb : b < 0 <;>
-    simp [ha, hb, Cslib.WordRAM.Signed.encode] <;> omega
+  unfold SignedLtWord Cslib.WordRAM.Signed.encode
+  split_ifs <;> grind
 
 end
 

@@ -143,19 +143,13 @@ theorem branchEq {B : Basis} {ε α : Type} [WordEncoding ε] [WordEncoding α]
       WordEncoding.encode WordEncoding.encode
       (fun w e s => (f₁ e = f₂ e → safePos w e s) ∧ (f₁ e ≠ f₂ e → safeNeg w e s))
       (fun _ _ => 0) := by
-  have heq (e : ε) : test (Cond.eq (w₁.ix 0) (w₂.ix 0)) (WordEncoding.encode e) ↔
-      f₁ e = f₂ e := by
+  have heq (e : ε) : test (Cond.eq (w₁.ix 0) (w₂.ix 0)) (WordEncoding.encode e) ↔ f₁ e = f₂ e := by
     change WordEncoding.encode e (w₁.ix 0) = WordEncoding.encode e (w₂.ix 0) ↔ _
     rw [← w₁.hw e 0, ← w₂.hw e 0]
     rfl
-  refine ((branch₀ (Cond.eq (w₁.ix 0) (w₂.ix 0)) hp hn).congr fun e => ?_).consequence
-    (fun w e s _ _ h => ?_) (fun _ _ => le_rfl)
-  · exact if_congr (heq e) rfl rfl
-  · by_cases hcond : f₁ e = f₂ e
-    · rw [ite_eq_left ((heq e).mpr hcond)]
-      exact h.1 hcond
-    · rw [ite_eq_right (mt (heq e).mp hcond)]
-      exact h.2 hcond
+  refine ((branch₀ (Cond.eq (w₁.ix 0) (w₂.ix 0)) hp hn).congr fun e =>
+    if_congr (heq e) rfl rfl).consequence (fun w e s _ _ h => ?_) (fun _ _ => le_rfl)
+  grind
 
 end Realizes
 

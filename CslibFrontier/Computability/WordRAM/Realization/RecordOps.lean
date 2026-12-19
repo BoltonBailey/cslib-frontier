@@ -64,10 +64,9 @@ theorem nil (stride base : ℕ) (mem : ℕ → ℕ) : HoldsRecords stride base [
 /-- Congruence for `HoldsRecords` over `[base, base + stride * rows.length)`. -/
 theorem congr {stride base : ℕ} {rows : List (Fin stride → ℕ)} {m₁ m₂ : ℕ → ℕ}
     (heq : ∀ a, base ≤ a → a < base + stride * rows.length → m₂ a = m₁ a)
-    (h : HoldsRecords stride base rows m₁) : HoldsRecords stride base rows m₂ := by
-  intro i hi j
-  have hlt : stride * i + j.val < stride * rows.length := by stride_omega [j.isLt]
-  exact (heq (base + stride * i + j.val) (by omega) (by omega)).trans (h i hi j)
+    (h : HoldsRecords stride base rows m₁) : HoldsRecords stride base rows m₂ :=
+  fun i hi j =>
+    (heq (base + stride * i + j.val) (by omega) (by stride_omega [j.isLt])).trans (h i hi j)
 
 /-- A `HoldsRecords` predicate on an allocated block disjoint from `S` survives
 `Memory.Modifies S s s'`. -/
@@ -95,23 +94,21 @@ theorem append_iff {stride base : ℕ} {rows₁ rows₂ : List (Fin stride → �
   constructor
   · intro h
     refine ⟨fun i hi j => ?_, fun k hk j => ?_⟩
-    · have hi' : i < (rows₁ ++ rows₂).length := by simp only [List.length_append]; omega
+    · have hi' : i < (rows₁ ++ rows₂).length := by grind
       simpa only [List.getElem_append_left hi] using h i hi' j
-    · have hk' : k + rows₁.length < (rows₁ ++ rows₂).length := by
-        simp only [List.length_append]; omega
-      simpa only [Nat.mul_add, Nat.add_assoc, Nat.add_left_comm (stride * k),
-        ← List.getElem_append_right' rows₁ hk] using h (k + rows₁.length) hk' j
+    · have hidx : base + stride * rows₁.length + stride * k + j.val =
+          base + stride * (k + rows₁.length) + j.val := by
+        grind [Nat.mul_add]
+      rw [hidx, h (k + rows₁.length) (by grind) j, List.getElem_append_right' rows₁ hk]
   · rintro ⟨h₁, h₂⟩ i hi j
     by_cases hlt : i < rows₁.length
     · simpa only [List.getElem_append_left hlt] using h₁ i hlt j
     · have hge : rows₁.length ≤ i := Nat.le_of_not_lt hlt
-      have hk : i - rows₁.length < rows₂.length := by
-        simp only [List.length_append] at hi; omega
       have hidx : base + stride * rows₁.length + stride * (i - rows₁.length) + j.val =
           base + stride * i + j.val := by
         rw [Nat.add_assoc base, ← Nat.mul_add, Nat.add_sub_cancel' hge]
       rw [← hidx, List.getElem_append_right hge]
-      exact h₂ (i - rows₁.length) hk j
+      exact h₂ (i - rows₁.length) (by grind) j
 
 /-- Non-overlapping `Memory.copy` transfers `HoldsRecords stride src rows` directly to
 `HoldsRecords stride dst rows` under `Memory.FramedTriple`. -/
@@ -132,9 +129,8 @@ theorem copy {w stride src dst : ℕ} {rows : List (Fin stride → ℕ)} {s : Me
   refine (hcopy.wellFormed hwf).mono le_rfl fun _ s' ⟨hs', hwf'⟩ => ?_
   subst hs'
   refine ⟨rfl, hwf', fun i hi j => ?_⟩
-  have hlt : stride * i + j.val < stride * rows.length := by stride_omega [j.isLt]
   dsimp only
-  rw [Nat.add_assoc, ArrayCopy.copyPrefix_read hlt, ← Nat.add_assoc]
+  rw [Nat.add_assoc, ArrayCopy.copyPrefix_read (by stride_omega [j.isLt]), ← Nat.add_assoc]
   exact hrows i hi j
 
 end HoldsRecords
@@ -188,19 +184,6 @@ def concatRecordsProg (a : ConcatRecordsArgs) : Memory.Prog Block := do
   Memory.copy a.srcC (out.base + a.stride * a.lenA + a.stride * a.lenB) (a.stride * a.lenC)
   pure out
 
-private theorem framedTriple_preserve_below {α : Type} {w c bound : ℕ} {s : Memory.State}
-    {p : Memory.Prog α} {dst len : ℕ} {Q : α → Memory.State → Prop}
-    (hb : bound ≤ dst) (hlim : bound ≤ s.frontier)
-    (h : Memory.FramedTriple w s p c (Set.Ico dst (dst + len)) Q) :
-    Memory.FramedTriple w s p c (Set.Ico dst (dst + len))
-      fun a s' => Q a s' ∧ ∀ x < bound, s'.mem x = s.mem x :=
-  h.frame_mem (D := Set.Iio bound) (R := fun m => ∀ x < bound, m x = s.mem x)
-    (fun _ _ => rfl) (fun m₁ m₂ heq hr x hx => (heq x hx).symm.trans (hr x hx))
-    (Set.disjoint_left.mpr fun a ha1 ha2 => by
-      simp only [Set.mem_Ico, Set.mem_Iio] at ha1 ha2
-      omega)
-    (fun _ ha => lt_of_lt_of_le ha hlim)
-
 /-- Framed specification for `concatRecordsProg`: allocates a dirty `Block` of size
 `stride * (rowsA.length + rowsB.length + rowsC.length)` at `s.frontier`, preserves all cells
 below `s.frontier` (`Memory.Modifies ∅`), realizes `HoldsRecords stride out.base (rowsA ++ rowsB ++
@@ -231,59 +214,48 @@ theorem concatRecordsProg_spec {w stride srcA srcB srcC : ℕ}
       stride * rowsA.length + stride * rowsB.length + stride * rowsC.length := by
     dsimp only [tot]
     rw [Nat.mul_add, Nat.mul_add]
-  let S := Set.Ico outBase fEnd
-  have hsubA : Set.Ico outBase (outBase + stride * rowsA.length) ⊆ S :=
-    Set.Ico_subset_Ico le_rfl (by wram_omega [hmul_tot])
-  have hsubB : Set.Ico dstB (dstB + stride * rowsB.length) ⊆ S :=
-    Set.Ico_subset_Ico (by omega) (by wram_omega [hmul_tot])
-  have hsubC : Set.Ico dstC (dstC + stride * rowsC.length) ⊆ S :=
-    Set.Ico_subset_Ico (by omega) (by wram_omega [hmul_tot])
+  have hwf0 : Memory.WellFormed w ⟨s.mem, fEnd⟩ := hwf.step (o := .allocDirty _) hfit
+  obtain ⟨_, s₁, -, -, hcA, hmA, hs₁_fr, hwf₁, hrowsA₁⟩ :=
+    (HoldsRecords.copy (w := w) (s := ⟨s.mem, fEnd⟩) (src := srcA) (dst := outBase)
+      (rows := rowsA) (Or.inl hA_lt) (by wram_omega) (by wram_omega) hwf0 hA).exists_eq
+  have hB₁ : HoldsRecords stride srcB rowsB s₁.mem :=
+    hB.congr fun x _ _ => hmA.2 x (by wram_omega) (by region_omega)
+  obtain ⟨_, s₂, -, -, hcB, hmB, hs₂_fr, hwf₂, hrowsB₂⟩ :=
+    (HoldsRecords.copy (w := w) (s := s₁) (src := srcB) (dst := dstB) (rows := rowsB)
+      (Or.inl (by omega)) (by wram_omega [hs₁_fr]) (by wram_omega [hs₁_fr]) hwf₁ hB₁).exists_eq
+  have hs₂_end : s₂.frontier = fEnd := hs₂_fr.trans hs₁_fr
+  have hC₂ : HoldsRecords stride srcC rowsC s₂.mem :=
+    hC.congr fun x _ _ =>
+      (hmB.2 x (by wram_omega [hs₁_fr]) (by region_omega)).trans
+        (hmA.2 x (by wram_omega) (by region_omega))
+  obtain ⟨_, s₃, -, -, hcC, hmC, hs₃_fr, hwf₃, hrowsC₃⟩ :=
+    (HoldsRecords.copy (w := w) (s := s₂) (src := srcC) (dst := dstC) (rows := rowsC)
+      (Or.inl (by omega)) (by wram_omega [hs₂_end]) (by wram_omega [hs₂_end]) hwf₂ hC₂).exists_eq
+  have hs₃_end : s₃.frontier = fEnd := hs₃_fr.trans hs₂_end
   have hft : Memory.FramedTriple w s (concatRecordsProg
       ⟨stride, srcA, rowsA.length, srcB, rowsB.length, srcC, rowsC.length⟩)
-      (2 * (stride * tot) + 1) S
-      fun out s' =>
-        out = ⟨outBase, stride * tot⟩ ∧
-        out.Allocated s' ∧
-        s'.frontier = fEnd ∧
+      (2 * (stride * tot) + 1) (Set.Ico outBase fEnd) fun out s' =>
+        out = ⟨outBase, stride * tot⟩ ∧ out.Allocated s' ∧ s'.frontier = fEnd ∧
         Memory.WellFormed w s' ∧
         HoldsRecords stride out.base (rowsA ++ rowsB ++ rowsC) s'.mem := by
-    have hwf0 : Memory.WellFormed w ⟨s.mem, fEnd⟩ := hwf.step (o := .allocDirty _) hfit
-    obtain ⟨_, s₁, -, -, hcA, -, ⟨hs₁_fr, hwf₁, hrowsA₁⟩, hkeep₁⟩ :=
-      ((framedTriple_preserve_below (bound := s.frontier) (dst := outBase)
-        (len := stride * rowsA.length) le_rfl (by wram_omega)
-        (HoldsRecords.copy (w := w) (s := ⟨s.mem, fEnd⟩) (src := srcA) (dst := outBase)
-          (rows := rowsA) (Or.inl hA_lt) (by wram_omega)
-          (by wram_omega) hwf0 hA)).frame_mono hsubA).exists_eq
-    have hB₁ : HoldsRecords stride srcB rowsB s₁.mem :=
-      hB.congr fun x _ hhi => hkeep₁ x (lt_of_lt_of_le hhi hB_lt)
-    obtain ⟨_, s₂, -, -, hcB, -, ⟨hs₂_fr, hwf₂, hrowsB₂⟩, hkeep₂⟩ :=
-      ((framedTriple_preserve_below (bound := dstB) (dst := dstB)
-        (len := stride * rowsB.length) le_rfl (by wram_omega [hs₁_fr])
-        (HoldsRecords.copy (w := w) (s := s₁) (src := srcB) (dst := dstB) (rows := rowsB)
-          (Or.inl (by omega)) (by wram_omega [hs₁_fr])
-          (by wram_omega [hs₁_fr]) hwf₁ hB₁)).frame_mono hsubB).exists_eq
-    have hs₂_end : s₂.frontier = fEnd := hs₂_fr.trans hs₁_fr
-    have hC₂ : HoldsRecords stride srcC rowsC s₂.mem :=
-      hC.congr fun x _ hhi =>
-        (hkeep₂ x (by omega)).trans (hkeep₁ x (lt_of_lt_of_le hhi hC_lt))
-    obtain ⟨_, s₃, -, -, hcC, -, ⟨hs₃_fr, hwf₃, hrowsC₃⟩, hkeep₃⟩ :=
-      ((framedTriple_preserve_below (bound := dstC) (dst := dstC)
-        (len := stride * rowsC.length) le_rfl (by wram_omega [hs₂_end])
-        (HoldsRecords.copy (w := w) (s := s₂) (src := srcC) (dst := dstC) (rows := rowsC)
-          (Or.inl (by omega)) (by wram_omega [hs₂_end])
-          (by wram_omega [hs₂_end]) hwf₂ hC₂)).frame_mono hsubC).exists_eq
-    have hs₃_end : s₃.frontier = fEnd := hs₃_fr.trans hs₂_end
     dsimp only [concatRecordsProg]
     framed_triple
-    refine ⟨rfl, by simp only [Block.Allocated, hs₃_end, fEnd, outBase, tot, hmul_tot]; omega,
-      hs₃_end, hwf₃, ?_⟩
+    refine ⟨rfl, le_of_eq hs₃_end.symm, hs₃_end, hwf₃, ?_⟩
     have hrowsA₃ : HoldsRecords stride outBase rowsA s₃.mem :=
-      hrowsA₁.congr fun x hlo hhi => (hkeep₃ x (by omega)).trans (hkeep₂ x hhi)
+      hrowsA₁.congr fun x _ _ =>
+        (hmC.2 x (by wram_omega [hs₂_end]) (by region_omega)).trans
+          (hmB.2 x (by wram_omega [hs₁_fr]) (by region_omega))
     have hrowsB₃ : HoldsRecords stride dstB rowsB s₃.mem :=
-      hrowsB₂.congr fun x _ hhi => hkeep₃ x hhi
+      hrowsB₂.congr fun x _ _ => hmC.2 x (by wram_omega [hs₂_end]) (by region_omega)
     exact HoldsRecords.append_iff.mpr ⟨HoldsRecords.append_iff.mpr ⟨hrowsA₃, hrowsB₃⟩, by
       simpa only [List.length_append, Nat.mul_add, ← Nat.add_assoc] using hrowsC₃⟩
   exact hft.frame_empty_of_ge_frontier fun _ ha => ha.1
+
+@[local grind =]
+private theorem clientState_copy_frontier (s : Memory.State) (src dst n : ℕ)
+    (hdisj : src + n ≤ dst ∨ dst + n ≤ src) :
+    ((Memory.spec 0).clientState s (Memory.copy src dst n)).frontier = s.frontier := by
+  rw [Memory.clientState_copy src dst n s hdisj]
 
 /-- Uniform `Realizes .exact` certificate for `concatRecordsProg` with `work = 0`. -/
 theorem realizes_concatRecordsProg :
@@ -303,29 +275,16 @@ theorem realizes_concatRecordsProg :
     have hmul : d.stride * (d.lenA + d.lenB + d.lenC) =
         d.stride * d.lenA + d.stride * d.lenB + d.stride * d.lenC := by
       rw [Nat.mul_add, Nat.mul_add]
-    have hres0 : ((Memory.spec 0).clientResult s
-        (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC)))).base = s.frontier :=
-      rfl
     have hst0 : (Memory.spec 0).clientState s
         (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC))) =
         ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩ := rfl
-    have hc1 : ((Memory.spec 0).clientState
-        ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩
-        (Memory.copy d.srcA s.frontier (d.stride * d.lenA))).frontier =
-        s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) :=
-      congrArg Memory.State.frontier (Memory.clientState_copy _ _ _ _ (Or.inl h1))
-    have hc2 : ((Memory.spec 0).clientState
-        ((Memory.spec 0).clientState
-          ⟨s.mem, s.frontier + d.stride * (d.lenA + d.lenB + d.lenC)⟩
-          (Memory.copy d.srcA s.frontier (d.stride * d.lenA)))
-        (Memory.copy d.srcB (s.frontier + d.stride * d.lenA) (d.stride * d.lenB))).frontier =
-        s.frontier + d.stride * (d.lenA + d.lenB + d.lenC) := by
-      rw [Memory.clientState_copy _ _ _ _ (Or.inl (by omega))]
-      exact hc1
-    simp only [hres0, hst0, hc2, hc1] at *
+    have hres0 : ((Memory.spec 0).clientResult s
+        (Memory.allocBlockDirty (d.stride * (d.lenA + d.lenB + d.lenC)))).base = s.frontier :=
+      rfl
+    simp only [hres0, hst0] at *
     first
     | exact hfit
     | fits [htot, hmul]
-    | omega
+    | grind
 
 end Cslib.WordRAM.Realization
