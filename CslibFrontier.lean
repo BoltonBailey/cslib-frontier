@@ -6214,6 +6214,7 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Algorithms.Lean.DPLL.Trail
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Nayak
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.SearchBlocks
+public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryAddition
 public import CslibFrontier.DataStructure.Online.SkiRental
 public import CslibFrontier.Computability.Circuit.Fusion.Boolean
