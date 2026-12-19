@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
 import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.PrefixMessage
-import CslibFrontier.Probability.Conditioning
-import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Section 8.1 Modified Inner Game and Outer Lemmas
@@ -51,23 +49,6 @@ open Cslib.Probability
 
 /-! #### Public Section 8.1 theorems (Lemma 8.1 and update-only / large-value `OuterLemma`) -/
 
-private theorem disjoint_insertedSet_activeKeys {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n)
-    (hr : t₀ + r ≤ n) :
-    Disjoint (s.insertedSet t₀ r hr) (s.activeKeys t₀ (Nat.le_of_add_right_le hr)) := by
-  refine Finset.disjoint_left.mpr fun u hu hact => ?_
-  simp only [HardKeyValSeed.insertedSet, segInsertedKeys_apply, HardKeyValSeed.activeKeys,
-    HardKeyValSeed.permKeyEmb, Finset.mem_image, Finset.mem_map, Finset.mem_univ, true_and,
-    windowEmb_apply, Function.Embedding.trans_apply, Equiv.coe_toEmbedding] at hu hact
-  obtain ⟨j, rfl⟩ := hu
-  obtain ⟨k, hk⟩ := hact
-  have hge : s.keys (liftDelPerm s.delPerm ⟨n + (t₀ + j.val), by have := j.isLt; omega⟩) =
-      s.keys ⟨n + (t₀ + j.val), by have := j.isLt; omega⟩ := by
-    rw [liftDelPerm_apply_ge s.delPerm (by omega) (by have := j.isLt; omega)]
-  rw [← hge] at hk
-  have hidx := congrArg Fin.val ((liftDelPerm s.delPerm).injective (s.keys.injective hk))
-  dsimp only at hidx
-  have := k.isLt; omega
-
 open Classical in
 /-- Query-free inner-game conditional `(seed, B)` distribution sampling `B ⊆ Finset.univ \ K`
 uniformly among `m`-subsets with `(A ∩ B).card = g` under `3 * n ≤ U` ([LiLiangYuZhou2023],
@@ -78,16 +59,7 @@ noncomputable def queryFreeInnerDist {U V n : ℕ} (t₀ m g : ℕ) (hU : 3 * n 
   innerPoolDist (by omega) hV
     (fun s => (((Finset.univ \ s.activeKeys t₀ (Nat.le_of_add_right_le ht₀)).powersetCard m).filter
       fun B => (s.insertedSet t₀ m ht₀ ∩ B).card = g))
-    (fun s => by
-      have ht₀_n : t₀ ≤ n := Nat.le_of_add_right_le ht₀
-      have hsub : s.insertedSet t₀ m ht₀ ⊆ Finset.univ \ s.activeKeys t₀ ht₀_n :=
-        Finset.subset_sdiff.mpr ⟨Finset.subset_univ _, disjoint_insertedSet_activeKeys s ht₀⟩
-      have hcard_pool : (Finset.univ \ s.activeKeys t₀ ht₀_n).card = U - n := by
-        rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ _), Finset.card_univ,
-          Fintype.card_fin, card_activeKeys s ht₀_n]
-      rw [← Finset.card_pos, card_inter_filter_powersetCard hsub (card_insertedSet s ht₀),
-        hcard_pool]
-      exact mul_pos (Nat.choose_pos hg) (Nat.choose_pos (by omega)))
+    (sdiffPoolCtx t₀ m g ht₀ hg (by omega)).hne
 
 open Classical in
 /-- **Lemma 8.1** ([LiLiangYuZhou2023], Section 8.1, pp. 28–30 / PDF pp. 29–31, adapted with the
@@ -107,31 +79,9 @@ theorem prob_isModeSeedConsistent_queryFreeInnerDist_le (withQueries : Bool)
       (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2) :
     (((queryFreeInnerDist t₀ m g hU hV (by omega) ht₀).map fun sb =>
       decide (IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t sb.1 sb.2)) true).toReal ≤
-      (U : ℝ) ^ (-γ * (m : ℝ)) := by
-  let ht₀_n : t₀ ≤ n := Nat.le_of_add_right_le ht₀
-  let pool (s : HardKeyValSeed U V n) := Finset.univ \ s.activeKeys t₀ ht₀_n
-  have hcard (s : HardKeyValSeed U V n) : (pool s).card = U - n := by
-    rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ _), Finset.card_univ,
-      Fintype.card_fin, card_activeKeys s ht₀_n]
-  have hA (s : HardKeyValSeed U V n) : s.insertedSet t₀ m ht₀ ⊆ pool s :=
-    Finset.subset_sdiff.mpr ⟨Finset.subset_univ _, disjoint_insertedSet_activeKeys s ht₀⟩
-  refine prob_queryFreePool_eq_le withQueries hU hV hm hm_n hg hspace hbudget hcorr
-    { pool := pool
-      hcard := hcard
-      hA := hA
-      hdisj := fun _ => Finset.sdiff_disjoint
-      hact := fun τ _ s => ?_
-      Fg := _
-      hFg := fun _ => rfl
-      hne := fun s => ?_ }
-  · dsimp only [pool]
-    rw [actSeed8Equiv_activeKeys, Finset.map_sdiff]
-    congr 1
-    ext x
-    simp only [Finset.mem_univ, Finset.mem_map, Equiv.coe_toEmbedding, true_iff]
-    exact ⟨τ.symm x, trivial, τ.apply_symm_apply x⟩
-  · rw [← Finset.card_pos, card_inter_filter_powersetCard (hA s) (card_insertedSet s ht₀), hcard]
-    exact mul_pos (Nat.choose_pos (by omega)) (Nat.choose_pos (by omega))
+      (U : ℝ) ^ (-γ * (m : ℝ)) :=
+  prob_queryFreePool_eq_le withQueries hU hV hm hm_n hg hspace hbudget hcorr
+    (sdiffPoolCtx t₀ m g ht₀ (by omega) (by omega))
 
 open Classical in
 /-- Claim 4.2 far-candidate expectation bound for `IsModeSeedConsistent` over the remaining
@@ -156,37 +106,12 @@ theorem expected_card_modeConsistent_segmentRest_lt_half_le (withQueries : Bool)
         (IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s)).card : ℕ) : ℝ)) ≤
       (r_rest.choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) := by
   dsimp only
-  let ht₀ : t₀ + m ≤ n := by omega
-  let pool (s : HardKeyValSeed U V n) := s.insertedSet t₀ r_rest hrest
-  have hcard_pool (s : HardKeyValSeed U V n) : (pool s).card = r_rest :=
-    card_insertedSet s hrest
-  have hA_pool (s : HardKeyValSeed U V n) : s.insertedSet t₀ m ht₀ ⊆ pool s := fun u hu => by
-    simp only [pool, HardKeyValSeed.insertedSet, segInsertedKeys_apply, Finset.mem_image,
-      Finset.mem_univ, true_and] at hu ⊢
-    obtain ⟨r, rfl⟩ := hu
-    exact ⟨⟨r.val, by omega⟩, rfl⟩
-  have hne (s : HardKeyValSeed U V n) :
-      (((pool s).powersetCard m).filter fun B =>
-        (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2).Nonempty := by
-    obtain ⟨B, hB⟩ : (((pool s).powersetCard m).filter fun B =>
-        (s.insertedSet t₀ m ht₀ ∩ B).card = 0).Nonempty := by
-      rw [← Finset.card_pos, card_inter_filter_powersetCard (hA_pool s) (card_insertedSet s ht₀),
-        hcard_pool]
-      exact mul_pos (Nat.choose_pos (Nat.zero_le m)) (Nat.choose_pos (by omega))
-    obtain ⟨hBm, hB0⟩ := Finset.mem_filter.mp hB
-    exact ⟨B, Finset.mem_filter.mpr ⟨hBm, by omega⟩⟩
-  refine (prob_and_expect_innerPoolDist_lt_half_le (by omega) hV ht₀ hrest_ge
-    (Real.rpow_nonneg (Nat.cast_nonneg U) _) pool hcard_pool hA_pool
-    (IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t) (fun g hg hne_g => ?_) hne).2
-  exact prob_queryFreePool_eq_le withQueries hU hV hm hm_n hg hspace hbudget hcorr
-    { pool := pool
-      hcard := hcard_pool
-      hA := hA_pool
-      hdisj := fun s => disjoint_insertedSet_activeKeys s hrest
-      hact := fun τ δ s => actSeed8Equiv_insertedSet τ δ s t₀ r_rest hrest
-      Fg := _
-      hFg := fun _ => rfl
-      hne := hne_g }
+  let ctx0 := segRestPoolCtx (U := U) (V := V) t₀ m r_rest 0 hrest (Nat.zero_le m) (by omega)
+  exact (prob_and_expect_innerPoolDist_lt_half_le (by omega) hV (by omega) hrest_ge
+    (Real.rpow_nonneg (Nat.cast_nonneg U) _) ctx0.pool ctx0.hcard ctx0.hA
+    (IsModeSeedConsistent withQueries D_det t₀ m (by omega) γ t)
+    (fun g hg _ => prob_queryFreePool_eq_le withQueries hU hV hm hm_n hg hspace hbudget hcorr
+      (segRestPoolCtx t₀ m r_rest g hrest (by omega) (by omega))) (ctx0.nonempty_slice_lt hm)).2
 
 private theorem outer_lemma_of_val_budget (withQueries : Bool) {U V n cells w : ℕ}
     {R_outer R_inner γ t : ℝ} (hU : 3 * n ≤ U) (hV : 1 ≤ V)

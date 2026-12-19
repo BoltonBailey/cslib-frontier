@@ -1546,6 +1546,7 @@ public import CslibFrontier.Foundations.Data.Code.LTCodes.Coverage
 public import CslibFrontier.Computability.Circuit.SimulationContext
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.SoleLeaderDefs
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.CoveringCocycle
+public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame.PostMemDiffCode
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeRestriction
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Oracle
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
@@ -5184,6 +5185,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedReplay
 public import CslibFrontier.Foundations.Data.BitString.Positions
 public import CslibFrontier.Computability.Complexity.Classes.P.Closure
+public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame.Section5
 public import CslibFrontier.GameTheory.Mechanism.Approximation.Wrapper.Internal
 public import CslibFrontier.Logics.FirstOrder.Operator.Basic
 public import CslibFrontier.Tactic.PolyTime
@@ -12778,6 +12780,7 @@ public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedW
 public import CslibFrontier.Crypto.Protocols.SecretSharing.PVSS
 public import CslibFrontier.Computability.Communication.Protocol.Alternating
 public import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.BatchVerify
+public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame.PoolDist
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Barrier
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget
@@ -16152,6 +16155,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.HierarchicalIdentity
 public import CslibFrontier.Computability.WordRAM.Dynamic
 public import CslibFrontier.Crypto.Computational.Commitment.MultiHiding
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.LeafSubroutines
+public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame.Internal
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChoose
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77Count
 public import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality

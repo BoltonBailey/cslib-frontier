@@ -8,33 +8,26 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.CandidateReplay
-public import Mathlib.Algebra.Group.Fin.Basic
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Query-Free Inner Pool Symmetry and `stateFiber` Markov Bound
 
-Equivariance (`actSeed8Equiv`) for the Section 8.1 candidate-pool distribution, uniformity of the
-post-segment dictionary `pairBOf`, and Markov sub-conditioning on decoded-state fiber multiplicities
+Uniformity of the post-segment dictionary `pairBOf` under `actSeed8Equiv` (from
+`InnerGame.PoolDist`) and Markov sub-conditioning on decoded-state fiber multiplicities
 (`prob_gt_cap_stateFiber_le`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.CellProbe.actSeed8Equiv`: key-permutation and value-shift action
-  on `HardKeyValSeed`.
 * `Cslib.DataStructure.Dictionary.CellProbe.pairBOf`: post-segment `SizedDict` extracted from
   `(s, B)`.
-* `Cslib.DataStructure.Dictionary.CellProbe.PoolCtx`: equivariant `P_size`-element pool context.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.CellProbe.toReal_innerPoolDist_actSeed8Equiv`: invariance of the
-  query-free pool distribution under `actSeed8Equiv`.
+* `Cslib.DataStructure.Dictionary.CellProbe.val_pairBOf_eq`: pointwise value of `pairBOf`.
 * `Cslib.DataStructure.Dictionary.CellProbe.prob_gt_cap_stateFiber_le`: Markov bound restricting the
   multiplicity of `stateFiber` relative to its uniform marginal.
 -/
@@ -48,59 +41,7 @@ namespace Cslib.DataStructure.Dictionary.CellProbe
 open Cslib.CellProbe Cslib.DataStructure Cslib.DataStructure.Dictionary
 open Cslib.Probability
 
-/-! #### Query-free inner pool symmetry, `T_B` uniformity, and Markov sub-conditioning -/
-
-/-- Seed equivalence permuting keys by `τ` and shifting values by `δ`. -/
-@[expose] def actSeed8Equiv {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) :
-    HardKeyValSeed U V n ≃ HardKeyValSeed U V n where
-  toFun s :=
-    { keys := s.keys.trans τ.toEmbedding
-      kv := fun u => s.kv (τ.symm u) + δ u
-      delPerm := s.delPerm }
-  invFun s :=
-    { keys := s.keys.trans τ.symm.toEmbedding
-      kv := fun u => s.kv (τ u) - δ (τ u)
-      delPerm := s.delPerm }
-  left_inv s := by
-    cases s; simp only [HardKeyValSeed.mk.injEq, and_true]
-    exact ⟨by ext i; simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        Equiv.symm_apply_apply],
-      by funext u; simp only [Equiv.symm_apply_apply, add_sub_cancel_right]⟩
-  right_inv s := by
-    cases s; simp only [HardKeyValSeed.mk.injEq, and_true]
-    exact ⟨by ext i; simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-        Equiv.apply_symm_apply],
-      by funext u; simp only [Equiv.apply_symm_apply, sub_add_cancel]⟩
-
-theorem actSeed8Equiv_activeKeys {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ : ℕ) (ht : t₀ ≤ n) :
-    (actSeed8Equiv τ δ s).activeKeys t₀ ht = (s.activeKeys t₀ ht).map τ.toEmbedding := by
-  ext u
-  simp only [HardKeyValSeed.activeKeys, HardKeyValSeed.permKeyEmb, actSeed8Equiv,
-    Equiv.coe_fn_mk, Finset.mem_map, windowEmb_apply, Function.Embedding.trans_apply,
-    Equiv.coe_toEmbedding]
-  exact ⟨fun ⟨k, _, hk⟩ => ⟨_, ⟨k, Finset.mem_univ k, rfl⟩, hk⟩,
-    fun ⟨_, ⟨k, _, rfl⟩, hk⟩ => ⟨k, Finset.mem_univ k, hk⟩⟩
-
-theorem actSeed8Equiv_insertedSet {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ r : ℕ) (hr : t₀ + r ≤ n) :
-    (actSeed8Equiv τ δ s).insertedSet t₀ r hr = (s.insertedSet t₀ r hr).map τ.toEmbedding := by
-  ext u
-  simp only [HardKeyValSeed.insertedSet, segInsertedKeys_apply, actSeed8Equiv, Equiv.coe_fn_mk,
-    Finset.mem_map, Finset.mem_image, Finset.mem_univ, true_and,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-  exact ⟨fun ⟨j, hj⟩ => ⟨_, ⟨j, rfl⟩, hj⟩, fun ⟨_, ⟨j, rfl⟩, hj⟩ => ⟨j, hj⟩⟩
-
-theorem actSeed8Equiv_deletedSet {U V n : ℕ} [NeZero V] (τ : Equiv.Perm (Fin U))
-    (δ : Fin U → Fin V) (s : HardKeyValSeed U V n) (t₀ m : ℕ) (ht₀ : t₀ + m ≤ n) :
-    Finset.univ.image (segDeletedKeys (actSeed8Equiv τ δ s).keys (actSeed8Equiv τ δ s).delPerm
-        t₀ m ht₀) =
-      (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).map τ.toEmbedding := by
-  ext u
-  simp only [segDeletedKeys_apply, actSeed8Equiv, Equiv.coe_fn_mk,
-    Finset.mem_map, Finset.mem_image, Finset.mem_univ, true_and,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-  exact ⟨fun ⟨j, hj⟩ => ⟨_, ⟨j, rfl⟩, hj⟩, fun ⟨_, ⟨j, rfl⟩, hj⟩ => ⟨j, hj⟩⟩
+/-! #### `T_B` uniformity and Markov sub-conditioning -/
 
 open Classical in
 private noncomputable def sizedDictOfFinset {U V n : ℕ} (S : Finset (Fin U)) (hS : S.card = n)
@@ -269,46 +210,6 @@ theorem val_pairBOf_eq {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
   dsimp only [pairBOf]
   rw [dite_eq_left (card_sdiff_deleted_union_eq s ht₀ hB hdisj)]
   rfl
-
-/-- Symmetry-closed candidate pool context parameterizing the query-free inner game. -/
-structure PoolCtx (U V n t₀ m g P_size : ℕ) (ht₀ : t₀ + m ≤ n) where
-  /-- Seed-indexed candidate pool of unused keys of cardinality `P_size`. -/
-  pool : HardKeyValSeed U V n → Finset (Fin U)
-  hcard : ∀ s, (pool s).card = P_size
-  hA : ∀ s, s.insertedSet t₀ m ht₀ ⊆ pool s
-  hdisj : ∀ s, Disjoint (pool s) (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀))
-  hact : ∀ [NeZero V] (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V) s,
-    pool (actSeed8Equiv τ δ s) = (pool s).map τ.toEmbedding
-  /-- Family of `m`-element subsets of `pool s` meeting `insertedSet` in `g` keys. -/
-  Fg : HardKeyValSeed U V n → Finset (Finset (Fin U))
-  hFg : ∀ s, Fg s = ((pool s).powersetCard m).filter fun B =>
-    (s.insertedSet t₀ m ht₀ ∩ B).card = g
-  hne : ∀ s, (Fg s).Nonempty
-
-open Classical in
-theorem toReal_innerPoolDist_actSeed8Equiv {U V n t₀ m g P_size : ℕ} [NeZero V]
-    (hU : 2 * n ≤ U) (hV : 1 ≤ V) {ht₀ : t₀ + m ≤ n} (ctx : PoolCtx U V n t₀ m g P_size ht₀)
-    (τ : Equiv.Perm (Fin U)) (δ : Fin U → Fin V)
-    (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
-    (innerPoolDist hU hV ctx.Fg ctx.hne (actSeed8Equiv τ δ s, B.map τ.toEmbedding)).toReal =
-      (innerPoolDist hU hV ctx.Fg ctx.hne (s, B)).toReal := by
-  have hFg_card (s' : HardKeyValSeed U V n) :
-      (ctx.Fg s').card = m.choose g * (P_size - m).choose (m - g) := by
-    rw [ctx.hFg s', card_inter_filter_powersetCard (ctx.hA s') (card_insertedSet s' ht₀),
-      ctx.hcard s']
-  have hmem_iff : B.map τ.toEmbedding ∈ ctx.Fg (actSeed8Equiv τ δ s) ↔ B ∈ ctx.Fg s := by
-    rw [ctx.hFg, ctx.hFg, ctx.hact τ δ s, actSeed8Equiv_insertedSet]
-    simp only [Finset.mem_filter, Finset.mem_powersetCard, Finset.card_map,
-      ← Finset.map_inter, Finset.map_subset_map]
-  let _ : Nonempty (HardKeyValSeed U V n) := ⟨s⟩
-  rw [toReal_innerPoolDist_apply, toReal_innerPoolDist_apply, hFg_card, hFg_card]
-  have hunif_s : ((PMF.uniformOfFintype (HardKeyValSeed U V n)) (actSeed8Equiv τ δ s)) =
-      (PMF.uniformOfFintype (HardKeyValSeed U V n)) s := by
-    simp only [PMF.uniformOfFintype_apply]
-  rw [hunif_s]
-  by_cases hB : B ∈ ctx.Fg s
-  · rw [ite_eq_left (hmem_iff.mpr hB), ite_eq_left hB]
-  · rw [ite_eq_right (mt hmem_iff.mp hB), ite_eq_right hB]
 
 open Classical in
 theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : ℝ}

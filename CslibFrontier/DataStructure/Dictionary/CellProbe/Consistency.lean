@@ -10,17 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.HardDist
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.MetaTree
-public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail
+public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.IntersectionTail -- shake: keep
 public import CslibFrontier.Foundations.Data.Finset.OrderEmb
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.Nat.Choose
-import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -61,9 +56,10 @@ hold.
 * `insertQueryDeleteDist_eq_bind_keyVals`, `insertDeleteDist_eq_bind_keyVals`,
   `map_ops_uniformOfFintype_hardKeyValSeed`, `map_modeOps_uniformOfFintype_hardKeyValSeed`,
   `HardKeyValSeed.run_take_modeOps_fst`, `HardKeyValSeed.windowDict_eq_ite`,
-  `HardKeyValSeed.decodeDict_memAt_modeOps`, `HardKeyValSeed.activeKeys_add`, `dom_ite_eq`:
-  global-value reparametrization and decoded prefix-state characterizations of
-  `insertQueryDeleteDist` and `insertDeleteDist`.
+  `HardKeyValSeed.decodeDict_memAt_modeOps`, `HardKeyValSeed.activeKeys_add`, `dom_ite_eq`,
+  `card_activeKeys`, `card_insertedSet`, `card_deletedSet`, `segDeletedKeys_subset_activeKeys`,
+  `disjoint_insertedSet_activeKeys`: global-value reparametrization, seed-window geometry, and
+  decoded prefix-state characterizations of `insertQueryDeleteDist` and `insertDeleteDist`.
 
 ## References
 
@@ -696,18 +692,59 @@ theorem HardKeyValSeed.activeKeys_add {U V n t₀ m : ℕ} (s : HardKeyValSeed U
       exact ⟨⟨k.val - m, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
     · exact ⟨⟨n - m + r.val, by omega⟩, congrArg s.permKeyEmb (Fin.ext (by dsimp; omega))⟩
 
+/-- The active key set at round `t₀` has cardinality `n`. -/
+theorem card_activeKeys {U V n t₀ : ℕ} (s : HardKeyValSeed U V n) (ht₀ : t₀ ≤ n) :
+    (s.activeKeys t₀ ht₀).card = n := by
+  simp only [HardKeyValSeed.activeKeys, Finset.card_map, Finset.card_univ, Fintype.card_fin]
+
+/-- The inserted key set over a window of length `r` has cardinality `r`. -/
+theorem card_insertedSet {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
+    (s.insertedSet t₀ r hr).card = r :=
+  (Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ r hr).injective).trans
+    (by simp only [Finset.card_univ, Fintype.card_fin])
+
+/-- The segment deleted key set has cardinality `m`. -/
+theorem card_deletedSet {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n) (ht₀ : t₀ + m ≤ n) :
+    (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).card = m :=
+  (Finset.card_image_of_injective _ (segDeletedKeys s.keys s.delPerm t₀ m ht₀).injective).trans
+    (by simp only [Finset.card_univ, Fintype.card_fin])
+
+/-- All keys deleted during `[t₀, t₀ + m)` are active at round `t₀`. -/
+theorem segDeletedKeys_subset_activeKeys {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
+    (ht₀ : t₀ + m ≤ n) :
+    Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀) ⊆
+      s.activeKeys t₀ (Nat.le_of_add_right_le ht₀) := fun _ hu => by
+  obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hu
+  refine Finset.mem_map.mpr ⟨⟨r.val, by omega⟩, Finset.mem_univ _, ?_⟩
+  simp only [windowEmb_apply, HardKeyValSeed.permKeyEmb, segDeletedKeys_apply,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+  rw [liftDelPerm_apply_lt s.delPerm (by omega)]
+
+/-- Keys inserted during `[t₀, t₀ + r)` are disjoint from the keys active at round `t₀`. -/
+theorem disjoint_insertedSet_activeKeys {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n)
+    (hr : t₀ + r ≤ n) :
+    Disjoint (s.insertedSet t₀ r hr) (s.activeKeys t₀ (Nat.le_of_add_right_le hr)) :=
+  Finset.disjoint_left.mpr fun _ hI hK => by
+    obtain ⟨j, _, rfl⟩ := Finset.mem_image.mp hI
+    obtain ⟨k, _, hk⟩ := Finset.mem_map.mp hK
+    simp only [windowEmb_apply, HardKeyValSeed.permKeyEmb, segInsertedKeys_apply,
+      Function.Embedding.trans_apply, Equiv.coe_toEmbedding] at hk
+    have hv := congrArg Fin.val (s.keys.injective hk)
+    by_cases hlt : t₀ + k.val < n
+    · rw [liftDelPerm_apply_lt s.delPerm hlt] at hv
+      dsimp at hv
+      omega
+    · rw [liftDelPerm_apply_ge s.delPerm (by omega) (by omega)] at hv
+      dsimp at hv
+      omega
+
 /-- Segment slice `[t₀, t₀ + m)` of `s.modeOps withQueries` equals `s.modeCandidateOps` on the true
 inserted key set `s.insertedSet t₀ m ht`. -/
 theorem HardKeyValSeed.elemSlice_modeOps_eq_trueCandidate (withQueries : Bool) {U V n t₀ m : ℕ}
     (s : HardKeyValSeed U V n) (ht : t₀ + m ≤ n) :
     elemSlice n (modeStride withQueries) (s.modeOps withQueries) t₀ (t₀ + m) =
-      s.modeCandidateOps withQueries t₀ m ht (s.insertedSet t₀ m ht)
-        (by simp [HardKeyValSeed.insertedSet,
-          Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ m ht).injective]) := by
-  have hcard : (s.insertedSet t₀ m ht).card = m := by
-    simp [HardKeyValSeed.insertedSet,
-      Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ m ht).injective]
-  have hord : orderSubset (s.insertedSet t₀ m ht) hcard
+      s.modeCandidateOps withQueries t₀ m ht (s.insertedSet t₀ m ht) (card_insertedSet s ht) := by
+  have hord : orderSubset (s.insertedSet t₀ m ht) (card_insertedSet s ht)
       (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht)).2 =
       segInsertedKeys s.keys t₀ m ht :=
     orderSubset_eq_of_embSetPermEquiv_fst

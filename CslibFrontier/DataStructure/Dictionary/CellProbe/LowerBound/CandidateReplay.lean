@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.OuterGame
-import CslibFrontier.Foundations.Data.Finset.OrderEmb
 
 /-!
 # Candidate Segment Replay and State Multiplicity Fibers
 
 Helper definitions and replay lemmas for Section 8.1 of [LiLiangYuZhou2023]: the decoded-state
-memory fiber `stateFiber`, cardinality helpers for `activeKeys`, `insertedSet`, and `deletedSet`,
-and validity/replay equivalence for `modeCandidateOps`.
+memory fiber `stateFiber` and validity/replay equivalence for `modeCandidateOps`.
 
 ## Main definitions
 
@@ -96,36 +94,6 @@ private theorem modeCandPrefix_succ (withQueries : Bool) {U V m : ℕ}
     Option.toList_some, List.flatMap_append, List.flatMap_singleton, List.getElem_finRange]
   rfl
 
-theorem card_activeKeys {U V n t₀ : ℕ} (s : HardKeyValSeed U V n) (ht₀ : t₀ ≤ n) :
-    (s.activeKeys t₀ ht₀).card = n := by
-  simp only [HardKeyValSeed.activeKeys, Finset.card_map, Finset.card_univ, Fintype.card_fin]
-
-theorem card_insertedSet {U V n t₀ r : ℕ} (s : HardKeyValSeed U V n) (hr : t₀ + r ≤ n) :
-    (s.insertedSet t₀ r hr).card = r :=
-  (Finset.card_image_of_injective _ (segInsertedKeys s.keys t₀ r hr).injective).trans
-    (by simp only [Finset.card_univ, Fintype.card_fin])
-
-theorem card_deletedSet {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n) (ht₀ : t₀ + m ≤ n) :
-    (Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).card = m :=
-  (Finset.card_image_of_injective _ (segDeletedKeys s.keys s.delPerm t₀ m ht₀).injective).trans
-    (by simp only [Finset.card_univ, Fintype.card_fin])
-
-private theorem segDeletedKeys_mem_activeKeys {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
-    (ht₀ : t₀ + m ≤ n) (r : Fin m) :
-    segDeletedKeys s.keys s.delPerm t₀ m ht₀ r ∈
-      s.activeKeys t₀ (Nat.le_of_add_right_le ht₀) := by
-  refine Finset.mem_map.mpr ⟨⟨r.val, by omega⟩, Finset.mem_univ _, ?_⟩
-  simp only [windowEmb_apply, segDeletedKeys_apply, HardKeyValSeed.permKeyEmb,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-  rw [liftDelPerm_apply_lt s.delPerm (by omega)]
-
-theorem segDeletedKeys_subset_activeKeys {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
-    (ht₀ : t₀ + m ≤ n) :
-    Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀) ⊆
-      s.activeKeys t₀ (Nat.le_of_add_right_le ht₀) := fun _ hu => by
-  obtain ⟨r, _, rfl⟩ := Finset.mem_image.mp hu
-  exact segDeletedKeys_mem_activeKeys s ht₀ r
-
 theorem run_take_modeOps_eq_ite (withQueries : Bool) {U V n t₀ : ℕ}
     (s : HardKeyValSeed U V n) (ht₀ : t₀ ≤ n) :
     ((Dynamic.spec U V n).run (Dictionary.empty U)
@@ -154,7 +122,8 @@ theorem validHistory_and_run_modeCandidateOps (withQueries : Bool) {U V n t₀ m
   have hpref_vh := s.validHistory_take_modeOps withQueries ht₀_n
   have hpref_len := s.length_take_modeOps withQueries ht₀_n
   have hpref_st := run_take_modeOps_eq_ite withQueries s ht₀_n
-  have hd_mem_K (r : Fin m) : d r ∈ K := segDeletedKeys_mem_activeKeys s ht₀ r
+  have hd_mem_K (r : Fin m) : d r ∈ K :=
+    segDeletedKeys_subset_activeKeys s ht₀ (Finset.mem_image_of_mem _ (Finset.mem_univ r))
   have hb_mem_B (r : Fin m) : b r ∈ B :=
     orderSubset_apply B hB π r ▸ Finset.orderEmbOfFin_mem B hB (π r)
   have hloop : ∀ k : ℕ, (hk : k ≤ m) →
