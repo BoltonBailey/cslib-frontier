@@ -9928,6 +9928,7 @@ public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientD
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Counting
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.WordRAM.RepeatEach
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant.Algebra
 public import CslibFrontier.Crypto.Protocols.SFrame.PolyTime.Confidentiality
 public import CslibFrontier.Crypto.Protocols.VDAF.Prio3
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
@@ -14703,6 +14704,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Game.UniformGuess
 public import CslibFrontier.Foundations.Analysis.Lattice.MinkowskiHlawka
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RouterEvalProg
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant.NLHardness
 public import CslibFrontier.Probability.PairwiseIndependentHash.ValidatedWords
 public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
 public import CslibFrontier.Crypto.Game.Linear
@@ -15574,6 +15576,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile.MultiBase
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.ImplicitRootSeries
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Optimization
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BerkowitzDeterminant.CoreCircuit
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PKE
 public import CslibFrontier.Computability.PCP.TwoProverGame.Sequential
 public import CslibFrontier.Crypto.Computational.Lattice.DualAttack
