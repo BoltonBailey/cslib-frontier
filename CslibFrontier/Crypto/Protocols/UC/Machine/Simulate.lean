@@ -24,6 +24,7 @@ intertwining from activations to runs and links.
 * `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_left`,
   `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_self`: from activations to runs.
+* `Cslib.Crypto.Protocols.UC.Machine.runFrom_simulate_of_forward`: state-preserving relays.
 * `Cslib.Crypto.Protocols.UC.Machine.link_simulate_left`,
   `Cslib.Crypto.Protocols.UC.Machine.link_simulate`: from activations to links.
 * `Cslib.Crypto.Protocols.UC.Machine.simulate_closed`: a program with no imports, substituted, is
@@ -82,6 +83,25 @@ theorem runFrom_simulate_self (M₁ : Machine I₁ E) (M₂ : Machine I₂ E) (�
   have := runFrom_simulate_left M₁ M₂ φ (fun q => ProbOracleComp.query q) τ
     (fun q s => by rw [runFrom_query]; exact h q s) Y s
   rwa [ProbOracleComp.simulate_query_self] at this
+
+/-- Suppose running `σ i` through `M` from state `s` gives the same reply and import
+program as `τ i` and leaves `s` unchanged. This also holds for adaptive programs
+that use these translations. Only the behavior of `M` at `s` matters. -/
+theorem runFrom_simulate_of_forward
+    (M : Machine I₁ E₁) (s : M.State)
+    (σ : (i : ιO) → ProbOracleComp E₁ (O i)) (τ : (i : ιO) → ProbOracleComp I₁ (O i))
+    (h : ∀ i, M.runFrom (σ i) s = (fun x => (x, s)) <$> τ i)
+    (p : ProbOracleComp O α) :
+    M.runFrom (ProbOracleComp.simulate σ p) s = (fun x => (x, s)) <$>
+      ProbOracleComp.simulate τ p := by
+  have lift := Machine.runFrom_simulate_left M (Machine.id O) (fun _ => s) σ τ
+    (by
+      intro i u
+      rw [← Machine.runFrom_query, Machine.runFrom_id, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_query, Functor.map_map]
+      exact h i) p PUnit.unit
+  rw [Machine.runFrom_id p PUnit.unit, ProbOracleComp.simulate_map, Functor.map_map] at lift
+  exact lift
 
 /-- Lift a substitution on both interfaces from individual calls to a linked program. -/
 theorem link_simulate_left (M₁ : Machine I₁ E₁) (M₂ : Machine I₂ E₂) (φ : M₂.State → M₁.State)
