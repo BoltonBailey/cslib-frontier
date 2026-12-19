@@ -9,20 +9,19 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
+public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -63,8 +62,6 @@ exact factor `count n` of the exercise), while `advantage_prfPolyMulti_le_sum` a
 ## Main definitions
 
 * `Cslib.Crypto.keyBlock`: the `i`-th `n`-bit block of a word.
-* `Cslib.Crypto.encMultiKeyRequest`, `Cslib.Crypto.decodeMultiKeyRequest`: single-port framing and
-  decoding for `(channel, query)` requests.
 * `Cslib.Crypto.prfPolyMultiRealGame`, `Cslib.Crypto.prfPolyMultiIdealGame`: the single-port
   poly-key PRF experiments for arbitrary `inLen`, `outLen` and `count` schedules.
 * `Cslib.Crypto.prfMultiReductionWithIndex`, `Cslib.Crypto.prfMultiSampledReduction`: the
@@ -83,6 +80,8 @@ exact factor `count n` of the exercise), while `advantage_prfPolyMulti_le_sum` a
   certificates with binary-encoded `selected`.
 * `Cslib.Crypto.isOraclePPT_prfMultiReduction`: the constant-count hybrid reduction is oracle PPT.
 * `Cslib.Crypto.eval_prfPolyMultiRealGame`: independent-key `PMF` law of `prfPolyMultiRealGame`.
+* `Cslib.Crypto.eval_prfPolyMultiRealGame_eq_muOracleGame`: characterizes `prfPolyMultiRealGame`
+  as an instance of `Cslib.Crypto.muOracleGame`.
 * `Cslib.Crypto.interpret_prfMultiReduction_eq_multiKeyReduction`: the constant-count word
   reduction has the law of `Cslib.Crypto.PRF.multiKeyReduction` against every table.
 
@@ -131,22 +130,6 @@ private theorem keyBlock_eq_listRow {n t i : ℕ} {key : List Bool} (hkey : key.
 theorem length_keyBlock {n t i : ℕ} {key : List Bool} (hkey : key.length = t * n) (hi : i < t) :
     (keyBlock n i key).length = n := by
   rw [keyBlock_eq_listRow hkey hi, BitString.length_listRow]
-
-/-- Single-port encoding of a multi-key query: a framed unary channel index (`encUnary`) followed
-by the raw query bits (`encBits`). -/
-abbrev encMultiKeyRequest : (ℕ × List Bool) ↪ List Bool := encProd encUnary encBits
-
-/-- Decode a single-port multi-key query word into `(channel, query)` by taking the length of the
-first delimited field as the unary channel index and the remaining suffix as the query bits. -/
-@[expose] def decodeMultiKeyRequest (word : List Bool) : ℕ × List Bool :=
-  ((undelimit word).length, dropDelimited word)
-
-/-- Decoding an `encMultiKeyRequest`-framed request recovers both the channel and the query. -/
-theorem decodeMultiKeyRequest_encode (request : ℕ × List Bool) :
-    decodeMultiKeyRequest (encMultiKeyRequest request) = request := by
-  rcases request with ⟨channel, query⟩
-  simp only [decodeMultiKeyRequest, encMultiKeyRequest, undelimit_encProd,
-    dropDelimited_encProd_encBits, encUnary_apply, List.length_replicate]
 
 /-! ### Single-port poly-key experiments and hybrid reductions -/
 
@@ -556,6 +539,24 @@ theorem eval_prfPolyMultiRealGame (inLen count : ℕ → ℕ)
   split_ifs with h
   · rw [keyBlock_eq_listRow hlen h, BitString.ofFn_ofList (BitString.length_listRow _ _ _)]
   · rfl
+
+/-- The canonical real poly-key PRF experiment `prfPolyMultiRealGame` has the exact law of the
+generic multi-user oracle game `muOracleGame` with independent uniform `n`-bit keys. -/
+theorem eval_prfPolyMultiRealGame_eq_muOracleGame (inLen users : ℕ → ℕ)
+    (family : List Bool → List Bool → List Bool) (adversary : OracleDistinguisher) (n : ℕ) :
+    ProbComp.eval (prfPolyMultiRealGame inLen users family adversary n) =
+      ProbComp.eval (muOracleGame users BitString.sampleList
+        (fun n k (req : Unit × List Bool) => pure (prfOracle family (inLen n) k req.2))
+        adversary n) := by
+  rw [eval_prfPolyMultiRealGame]
+  simp only [muOracleGame, ProbComp.eval_bind, ProbComp.eval_replicate_sampleList, PMF.bind_map,
+    ProbOracleComp.eval_run, Function.comp_def, List.map_ofFn]
+  congr 1 with keys : 1
+  congr 2 with req : 1
+  by_cases hu : (decodeMultiKeyRequest req.2).1 < users n
+  · simp only [hu, ↓reduceDIte, ↓reduceIte, ProbComp.eval_pure]
+    rw [List.getD_ofFn_of_lt (fun i => List.ofFn (keys i)) hu []]
+  · simp [hu, ProbComp.eval_pure]
 
 private theorem eval_prfPolyMulti_eq_finite
     {inLen outLen count : ℕ → ℕ} {family : List Bool → List Bool → List Bool} {n : ℕ}
