@@ -18,7 +18,7 @@ import Mathlib.Tactic.NormNum
 /-!
 # Client tests for AGMS join-size, heavy-hitter, and seed-charged `F₀`/`F_k` streaming lower bounds
 
-Concrete, non-vacuous client instantiations of all eight headline streaming space lower bounds
+Concrete, non-vacuous client instantiations of the headline streaming space lower bounds
 (with exact-history `PMF.pure` solvers, a two-sided `joinSketchRandom` vs.
 `joinSize_inv_sq_space_lower_bound` witness, boundary `ε = 0` and `n < k` checks, a multi-seed
 `s = 1` witness, and `MisraGries.spaceLE_misraGries` witnesses).
@@ -62,46 +62,55 @@ private theorem exactAlg_spaceLE {α β : Type} [Fintype α] (f : List α → β
   · exact congrFun heq ⟨i, hi⟩
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
 
-/-- Concrete exact-history witness for `joinSize_sanity_space_lower_bound`. -/
+/-- Concrete exact-history witness for `joinSize_sanity_space_lower_bound` above `B = M`, with
+`M = 2 ^ 14` tuples per relation and sanity bound `B = 4 * M = 2 ^ 16`: the bound is
+`M ^ 2 / (4 * B) = 1024 ≤ 50 * b + 132`, while a bound of order `M / √B = 64` would say nothing. -/
 theorem witness_joinSize_sanity :
-    ∃ (σ : Type) (μ : Randomized σ (Fin 200 ⊕ Fin 200) ℝ),
+    ∃ (σ : Type) (μ : Randomized σ (Fin 4096 ⊕ Fin 4096) ℝ),
       μ.Solves (1 / 3) (fun s ans =>
-        (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) = 0 →
-          ans < (1 / 2 : ℝ)) ∧
-        (4 ≤ joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) →
-          (1 / 2 : ℝ) ≤ ans)) 1200 ∧
-      μ.SpaceLE 600 (9 * 600) ∧
-      ∀ b, μ.SpaceLE 600 b → 2 ≤ b := by
-  let A := exactAlg fun s : List (Fin 200 ⊕ Fin 200) =>
+        2 ^ 16 ≤ joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) →
+          |ans - joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?)| ≤
+            (1 / 100 : ℝ) * joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?))
+        (2 * 2 ^ 14) ∧
+      μ.SpaceLE (2 ^ 14) (14 * 2 ^ 14) ∧
+      ∀ b, μ.SpaceLE (2 ^ 14) b → 18 ≤ b := by
+  let A := exactAlg fun s : List (Fin 4096 ⊕ Fin 4096) =>
     (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)
-  let μ : Randomized (List (Fin 200 ⊕ Fin 200)) (Fin 200 ⊕ Fin 200) ℝ := PMF.pure A
+  let μ : Randomized (List (Fin 4096 ⊕ Fin 4096)) (Fin 4096 ⊕ Fin 4096) ℝ := PMF.pure A
   have hsol : μ.Solves (1 / 3) (fun s ans =>
-      (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) = 0 →
-        ans < (1 / 2 : ℝ)) ∧
-      (4 ≤ joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) →
-        (1 / 2 : ℝ) ≤ ans)) 1200 := by
+      2 ^ 16 ≤ joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) →
+        |ans - joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?)| ≤
+          (1 / 100 : ℝ) * joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?))
+      (2 * 2 ^ 14) := by
     refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
-    rw [exactAlg_run]
-    refine ⟨fun h0 => by
-      rw [h0]
-      norm_num, fun h4 => ?_⟩
-    have h4R : (4 : ℝ) ≤ (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ) :=
-      by exact_mod_cast h4
-    linarith
-  have hsp : μ.SpaceLE 600 (9 * 600) := Randomized.spaceLE_pure
+    rw [exactAlg_run, sub_self, abs_zero]
+    exact fun _ => by positivity
+  have hsp : μ.SpaceLE (2 ^ 14) (14 * 2 ^ 14) := Randomized.spaceLE_pure
     (exactAlg_spaceLE _ (by
       simp only [Fintype.card_sum, Fintype.card_fin]
       norm_num))
-  refine ⟨List (Fin 200 ⊕ Fin 200), μ, hsol, hsp, fun b hb => ?_⟩
-  have h := joinSize_sanity_space_lower_bound (α := Fin 200) (M := 600) (B := 4) (T := 1 / 2)
-    (by decide) μ hsol hb
-  have hsq : Nat.sqrt (4 - 1) = 1 := by
-    have h1 := Nat.lt_succ_sqrt 3
-    have h2 := Nat.sqrt_le 3
-    change Nat.sqrt 3 = 1
-    nlinarith
-  rw [Fintype.card_fin, hsq] at h
+  refine ⟨List (Fin 4096 ⊕ Fin 4096), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := joinSize_sanity_space_lower_bound (by norm_num) μ hsol hb
+  rw [Fintype.card_fin] at h
+  norm_num at h
   omega
+
+-- Two-signature specialization of the asymptotic step `joinSize_sanity_signature_lower_bound`: a
+-- fixed signature `Φ` for both relations, a randomized pairing function `D`, relative error `1%`
+-- with probability `99%` (still yielding only `n ^ 2 / (4 * B) ≤ 50 * b + 132`, not Theorem 4.3's
+-- finite `(n - √B)² / B` bound).
+example {α : Type} [Fintype α] [DecidableEq α] {n B b : ℕ} (hB : n ≤ B)
+    (hα : n ^ 2 / (4 * B) ≤ Fintype.card α) (Φ : List α → Cslib.BitString b)
+    (D : PMF (Cslib.BitString b → Cslib.BitString b → ℝ))
+    (hD : ∀ F G : List α, F.length = n → G.length = n → B ≤ joinSize F G →
+      (D.toOuterMeasure {d | ¬ |d (Φ F) (Φ G) - joinSize F G| ≤ 1 / 100 * joinSize F G}).toReal ≤
+        1 / 100) :
+    n ^ 2 / (4 * B) ≤ 50 * b + 132 := by
+  have h := joinSize_sanity_signature_lower_bound (M := n) (B := B) (ε := 1 / 100) (by norm_num)
+    (D.map fun d => (Φ, fun m G => d m (Φ G))) fun F G hF hG hJ => by
+      rw [PMF.toOuterMeasure_map_apply]
+      exact (hD F G hF hG hJ).trans (by norm_num)
+  rwa [max_eq_left hB, min_eq_right hα] at h
 
 -- Concrete exact-history witness for `joinSize_multiplicative_space_lower_bound`.
 example :
@@ -110,7 +119,7 @@ example :
         (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ) / 2 ≤ ans ∧
         ans ≤ 2 * (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)) 1600 ∧
       μ.SpaceLE 800 (11 * 800) ∧
-      ∀ b, μ.SpaceLE 800 b → 9 ≤ b := by
+      ∀ b, μ.SpaceLE 800 b → 14 ≤ b := by
   let A := exactAlg fun s : List (Fin 800 ⊕ Fin 800) =>
     (joinSize (s.filterMap Sum.getLeft?) (s.filterMap Sum.getRight?) : ℝ)
   let μ : Randomized (List (Fin 800 ⊕ Fin 800)) (Fin 800 ⊕ Fin 800) ℝ := PMF.pure A
