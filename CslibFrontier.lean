@@ -9840,6 +9840,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 public import CslibFrontier.Foundations.Combinatorics.WeightedTail
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Log.ExpGrowth
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.LinearCount
 public import CslibFrontier.Crypto.Computational.StrongRSA.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
@@ -12317,6 +12318,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
 public import CslibFrontier.Computability.Streaming.GapHammingLowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.Hamming
 public import CslibFrontier.Tactic.FOOperator
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Log.Dyadic
 public import CslibFrontier.Probability.StatisticalDistance.Coupling
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.MultiRand
 public import CslibFrontier.Crypto.Computational.RSAHalfPredicate

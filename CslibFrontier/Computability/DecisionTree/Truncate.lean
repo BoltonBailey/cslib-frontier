@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.DecisionTree.Fourier
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Log.Dyadic
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
@@ -197,9 +198,7 @@ end Prefix
 /-- Cutting at `k = ⌊log₂ (s / ε)⌋` makes `s / 2 ^ (k + 1)` at most `ε`. -/
 private theorem div_two_pow_floor_logb_add_one_le {s ε : ℝ} (hs : 0 < s) (hε : 0 < ε) :
     s / 2 ^ (⌊Real.logb 2 (s / ε)⌋₊ + 1) ≤ ε := by
-  have hpow : s / ε < 2 ^ (⌊Real.logb 2 (s / ε)⌋₊ + 1) := by
-    rw [← Real.rpow_natCast, ← Real.logb_lt_iff_lt_rpow one_lt_two (div_pos hs hε)]
-    exact_mod_cast Nat.lt_floor_add_one _
+  have hpow := Cslib.ForMathlib.Real.lt_two_pow_floor_logb_add_one (div_pos hs hε)
   rw [div_lt_iff₀ hε] at hpow
   rw [div_le_iff₀ (by positivity)]
   linarith
