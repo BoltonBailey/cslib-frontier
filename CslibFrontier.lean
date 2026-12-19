@@ -5257,6 +5257,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.E
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannelConcrete
 public import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRadix.DoubleCounting
 public import CslibFrontier.Crypto.Computational.MLDSA.Basic
+public import CslibFrontier.Foundations.Analysis.Complex.CartanInverseFactorBound
 public import CslibFrontier.Foundations.Analysis.Complex.ExpPoly
 public import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap
@@ -11165,6 +11166,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Host.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.WorkCursor
 public import CslibFrontier.Crypto.Computational.Nonuniform.Concrete
+public import CslibFrontier.Foundations.Analysis.Complex.CartanProductBound
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.OneWay
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.ConnectedPaths
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
@@ -14835,6 +14837,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.Biase
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 public import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 public import CslibFrontier.GameTheory.Graphical.ExactTreeNash
+public import CslibFrontier.Foundations.Analysis.Complex.CartanBound
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers
 public import CslibFrontier.Computability.MCSP.MultiNPHard.Reduction

@@ -188,3 +188,13 @@ PrimeNumberTheoremAnd/{Sobolev,Fourier}.lean from "Prime Number Theorem and More
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2024–2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
 Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.
+
+The dyadic radial logarithmic-kernel averaging bounds, Weierstrass inverse-factor bounds, and
+infinite-product exponential lower/inverse bounds in
+CslibFrontier/Foundations/Analysis/Complex/{CartanBound,CartanInverseFactorBound,CartanProductBound}.lean
+adapt Mathlib/Analysis/Complex/{CartanBound,CartanInverseFactorBound,CartanProductBound}.lean
+(and the single-line positive-log lower bound from Mathlib/Analysis/SpecialFunctions/Log/PosLog.lean)
+from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina.
