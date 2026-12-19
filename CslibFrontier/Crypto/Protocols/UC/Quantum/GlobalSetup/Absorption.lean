@@ -120,12 +120,8 @@ theorem bindEnv_absorbAdversary (C : Finset (Fin n))
       (routeAccess A) κ C := by
     refine congrArg (QMachine.mk (A.machine κ C).State (A.machine κ C).init)
       (funext fun q => funext fun s => ?_)
-    unfold small bindAdv
-    simp only [StateT.run]
-    erw [ProbOracleComp.simulate_simulate]
-    congr 1
-    funext i
-    rcases i with op | ⟨j | r, e⟩ <;> exact ProbOracleComp.simulate_query _ _
+    exact onRight_onRight (B := Stamped I B) (LG := Stamped I (LG κ))
+      (install (outside D owner C)) (accessOutsideMap D owner C) (((A.machine κ C).handle q).run s)
   rw [← h]
   exact (link_bindAdv (B := Stamped I B) (L := Stamped I (LG κ)) (LP := LP κ) (Out := Out)
     (install (outside D owner C)) small (Z κ z)).symm

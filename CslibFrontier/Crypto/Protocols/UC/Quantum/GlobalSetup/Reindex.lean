@@ -66,6 +66,18 @@ end Routing
 variable {G H J K V O P L : Type} {LG B : G → Type} {LJ A : J → Type}
   {LK E : K → Type}
 
+/-- Successive renamings of setup calls compose in request order. -/
+theorem onRight_onRight {U W α : Type} (r : H → G) (t : U → H)
+    (Z : ProbOracleComp (QPorts W (Sum.elim LK (fun i => LG (r (t i))))
+      (E ⊕ₒ (fun i => B (r (t i))))) α) :
+    ProbOracleComp.simulate (onRight (B := B) (L := LG) LK E r)
+      (ProbOracleComp.simulate (onRight (B := fun i => B (r i))
+        (L := fun i => LG (r i)) LK E t) Z) =
+    ProbOracleComp.simulate (onRight (B := B) (L := LG) LK E (r ∘ t)) Z := by
+  rw [ProbOracleComp.simulate_simulate]
+  refine congrArg (fun h => ProbOracleComp.simulate h Z) (funext fun q => ?_)
+  rcases q with op | ⟨j | u, e⟩ <;> exact ProbOracleComp.simulate_query _ _
+
 /-- Translate each activation, keeping the state type and initialization unchanged. -/
 @[expose] def simulatePorts {K J : Type} {A LK : K → Type} {E LJ : J → Type}
     (σ : ∀ {V : Type} (q : QOp V ⊕ (Σ i, LK i ↪ V)),
