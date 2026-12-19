@@ -1163,7 +1163,7 @@
           <div class="card">
             <div class="card-head">
               <h3>CDCL Execution Replay (<span id="sat-step-count">${tIdx + 1} / ${res.trace.length}${res.traceTruncated ? "+" : ""}</span>)</h3>
-              <span class="small">${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Exec", "Cslib.Algorithms.Lean.CDCL.analyze", "CDCL.analyze")} · ${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Watched", "Cslib.Algorithms.Lean.CDCL.solve", "CDCL.solve")}</span>
+              <span class="small">${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Exec/Analysis", "Cslib.Algorithms.Lean.CDCL.analyze", "CDCL.analyze")} · ${apiLink("CslibFrontier/Algorithms/Lean/CDCL/Watched", "Cslib.Algorithms.Lean.CDCL.solve", "CDCL.solve")}</span>
             </div>
             <div class="controls" style="margin-top:8px">
               <button class="chip" type="button" id="sat-first" ${tIdx === 0 ? "disabled" : ""}>⏮ Start</button>

@@ -5678,6 +5678,7 @@ public import CslibFrontier.Computability.Circuit.Fusion.Counting
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ArborescenceIndep
 public import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+public import CslibFrontier.Algorithms.Lean.CDCL.Exec.Trail
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayWindow
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration
 public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.HalfspaceComb
@@ -7242,6 +7243,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.WorkPotential
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.LinkedLists
+public import CslibFrontier.Algorithms.Lean.CDCL.Exec.State
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable.Classes
 public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ParameterizedRootPoly
@@ -7982,6 +7984,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.GegenbauerRoots
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Corollary
 public import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
 public import CslibFrontier.Computability.Complexity.FineGrained.FunctionRates
+public import CslibFrontier.Algorithms.Lean.CDCL.Exec.Levels
 public import CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability.ForkExtract
@@ -14525,6 +14528,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPolyTime
 public import CslibFrontier.Logics.SecondOrder.Horn.GuardElimination
 public import CslibFrontier.Crypto.Protocols.NovaFolding
+public import CslibFrontier.Algorithms.Lean.CDCL.Exec.Analysis
 public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 public import CslibFrontier.Computability.Circuit.Arithmetic.BasisCircuit
 public import CslibFrontier.DataStructure.SearchTree.Basic
