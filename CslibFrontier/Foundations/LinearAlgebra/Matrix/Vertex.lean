@@ -62,6 +62,10 @@ polyhedron has finitely many vertices (`Matrix.setOf_isVertex_finite`).
 * `Matrix.IsVertex.eq_of_tightRows_subset`, `Matrix.setOf_isVertex_finite`.
 * `Matrix.isVertex_iff_card_tightRows`: for a bounded nondegenerate system, the vertices are the
   feasible points with exactly `card ι` tight rows.
+* `Cslib.ForMathlib.Matrix.isVertex_of_midpoint_extreme`: a feasible point that is not the
+  midpoint of two distinct feasible points is a vertex.
+* `Cslib.ForMathlib.Matrix.exists_isVertex_of_mulVec_eq_zero`: every nonempty line-free polyhedron
+  (`ker A = 0`) admits a vertex.
 * `Matrix.IsVertex.exists_pivot`, `Matrix.IsVertex.eq_of_erase_subset`: existence and uniqueness
   of the pivot.
 * `Matrix.vertexAdj_iff_exists_pivotVertex`, `Matrix.IsVertex.pivotVertex_injOn`.
@@ -390,3 +394,83 @@ theorem IsVertex.pivotVertex_injOn (hnd : IsNondegenerateSystem A b)
     (h ▸ (hx.pivotVertex_spec hnd hrec hl₂).2.2 (mem_erase.2 ⟨hne, hl₁⟩))
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix Finset
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {ι κ : Type*} [Fintype ι] [Fintype κ]
+variable {A : Matrix κ ι K} {b : κ → K} {x : ι → K}
+
+/-- A feasible point `x` of `{y | A *ᵥ y ≤ b}` that is not the midpoint of two distinct feasible
+points is a vertex (`Matrix.IsVertex A b x`). -/
+theorem isVertex_of_midpoint_extreme (hx : A *ᵥ x ≤ b)
+    (hext : ∀ y z : ι → K, A *ᵥ y ≤ b → A *ᵥ z ≤ b → (1 / 2 : K) • (y + z) = x → y = x) :
+    IsVertex A b x := by
+  classical
+  rw [isVertex_iff]
+  refine ⟨hx, fun v hv => ?_⟩
+  by_contra hv0
+  let slack : Finset κ := univ \ tightRows A b x
+  let ε : K :=
+    if hne : slack.Nonempty then
+      slack.inf' hne fun k => (b k - (A *ᵥ x) k) / (|(A *ᵥ v) k| + 1)
+    else 1
+  have hε : 0 < ε := by
+    dsimp only [ε]
+    split_ifs with hne
+    · exact (lt_inf'_iff hne).2 fun k hk => div_pos
+        (sub_pos.2 (lt_of_le_of_ne (hx k) fun h => (mem_sdiff.1 hk).2 (mem_tightRows.2 h)))
+        (by linarith [abs_nonneg ((A *ᵥ v) k)])
+    · exact one_pos
+  have hbound (k : κ) : ε * |(A *ᵥ v) k| ≤ b k - (A *ᵥ x) k := by
+    by_cases htk : k ∈ tightRows A b x
+    · simp [hv k htk, mem_tightRows.1 htk]
+    · have hk : k ∈ slack := mem_sdiff.2 ⟨mem_univ k, htk⟩
+      have hε_le : ε ≤ (b k - (A *ᵥ x) k) / (|(A *ᵥ v) k| + 1) :=
+        (dite_eq_left (⟨k, hk⟩ : slack.Nonempty)).trans_le (inf'_le _ hk)
+      have hden : 0 < |(A *ᵥ v) k| + 1 := by linarith [abs_nonneg ((A *ᵥ v) k)]
+      linarith [(le_div_iff₀ hden).1 hε_le, hε]
+  have hx₁ : A *ᵥ (x + ε • v) ≤ b := fun k => by
+    rw [mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    linarith [hbound k, mul_le_mul_of_nonneg_left (le_abs_self ((A *ᵥ v) k)) hε.le]
+  have hx₂ : A *ᵥ (x - ε • v) ≤ b := fun k => by
+    rw [mulVec_sub, mulVec_smul, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+    linarith [hbound k, mul_le_mul_of_nonneg_left (neg_le_abs ((A *ᵥ v) k)) hε.le]
+  have hmid : (1 / 2 : K) • ((x + ε • v) + (x - ε • v)) = x := funext fun j => by
+    simp only [Pi.smul_apply, Pi.add_apply, Pi.sub_apply, smul_eq_mul]
+    linarith
+  have hεv : ε • v = 0 := by simpa using hext _ _ hx₁ hx₂ hmid
+  exact hv0 ((smul_eq_zero.1 hεv).resolve_left hε.ne')
+
+/-- Every nonempty line-free polyhedron `{y | A *ᵥ y ≤ b}` (`ker A = 0`) admits a vertex. -/
+theorem exists_isVertex_of_mulVec_eq_zero (hker : ∀ v : ι → K, A *ᵥ v = 0 → v = 0)
+    {x : ι → K} (hx : A *ᵥ x ≤ b) : ∃ y : ι → K, IsVertex A b y := by
+  classical
+  by_cases hv : IsVertex A b x
+  · exact ⟨x, hv⟩
+  obtain ⟨v₀, hv₀, hv₀_ne⟩ : ∃ v₀ : ι → K,
+      (∀ k ∈ tightRows A b x, (A *ᵥ v₀) k = 0) ∧ v₀ ≠ 0 := by
+    rw [isVertex_iff] at hv
+    push Not at hv
+    exact hv hx
+  obtain ⟨c₀, hc₀⟩ := Function.ne_iff.1 (mt (hker v₀) hv₀_ne)
+  obtain ⟨v, hv_tight, hc⟩ : ∃ v : ι → K,
+      (∀ k ∈ tightRows A b x, (A *ᵥ v) k = 0) ∧ 0 < (A *ᵥ v) c₀ :=
+    (lt_or_gt_of_ne hc₀).elim
+      (fun h => ⟨-v₀, fun k hk => by simp [mulVec_neg, hv₀ k hk], by simpa [mulVec_neg] using h⟩)
+      (fun h => ⟨v₀, hv₀, h⟩)
+  obtain ⟨t, c', hc', hx', htight⟩ := exists_tight_add_smul hx hc
+  have hsub : tightRows A b x ⊆ tightRows A b (x + t • v) := fun k hk => by
+    simp [mem_tightRows, mulVec_add, mulVec_smul, hv_tight k hk, mem_tightRows.1 hk]
+  have hc'_not : c' ∉ tightRows A b x := fun h => hc'.ne' (hv_tight c' h)
+  have hlt : #(tightRows A b x) < #(tightRows A b (x + t • v)) :=
+    card_lt_card ⟨hsub, fun h => hc'_not (h (mem_tightRows.2 htight))⟩
+  have hcard_lt : Fintype.card κ - #(tightRows A b (x + t • v)) <
+      Fintype.card κ - #(tightRows A b x) :=
+    Nat.sub_lt_sub_left (lt_of_lt_of_le hlt (card_le_univ _)) hlt
+  exact exists_isVertex_of_mulVec_eq_zero hker hx'
+termination_by Fintype.card κ - #(tightRows A b x)
+
+end Cslib.ForMathlib.Matrix

@@ -113,6 +113,7 @@ public import CslibFrontier.Computability.PCP.BipartiteExpanderRankCeiling
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.Compression
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Quadratic
 public import CslibFrontier.Tactic.UpdateSimp.Safety
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.HoffmanKruskal
 public import CslibFrontier.Crypto.Protocols.TwistShout.Twist
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowStability
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.Hierarchy
@@ -10909,6 +10910,7 @@ public import CslibFrontier.Computability.GenericRAM.Native.StackRecursion
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding.PolyTime
 public import CslibFrontier.Computability.Circuit.MinPlus.Basic
 public import CslibFrontier.DataStructure.SplayTree.WilberInterleaveLowerBound
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step.Init
 public import CslibFrontier.MachineLearning.OnlineLearning.SequentialShattering
 public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage.Amplitude
@@ -15185,6 +15187,7 @@ public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzieTapp.Fence
 public import CslibFrontier.Probability.Entropy.Pi
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Decode
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.GhouilaHouriCamion
 public import CslibFrontier.Logics.Propositional.QBF.Assignment
 public import CslibFrontier.Crypto.Primitives.KDF.HKDF
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
@@ -19010,6 +19013,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.BinaryDigits
 public import CslibFrontier.GameTheory.Bimatrix.FNP
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnVertexTerms
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Tree
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalUnimodularity.Families
 public import CslibFrontier.Algorithms.Lean.EditDistance.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayMotion
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSearchSpace
