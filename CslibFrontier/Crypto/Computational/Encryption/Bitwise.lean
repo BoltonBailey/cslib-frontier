@@ -18,10 +18,10 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Multi-bit chosen-plaintext security of bitwise public-key encryption
@@ -33,11 +33,10 @@ multi-encryption oracle endpoint; cf. [BonehShoup2023], Section 11.3.2, Attack G
 Theorem 11.1, pp. 438–440, which instead lifts single-challenge to multi-challenge CPA security
 over the same message space `M` as in `Cslib.Crypto.Encryption.LoRCPA.FromSingle`, rather than
 1-bit-to-multi-bit bitwise encryption `{0, 1} → {0, 1}^ℓ`). Encrypting each bit of a message word
-independently under
-a single-bit public-key scheme yields a bit-word encryption scheme. Any chosen-message adversary
-against equal-length challenge words of length at most `maxLen n` reduces to a single-bit
-chosen-message adversary (`bitwiseToSingle`) by a hybrid argument across the coordinates: the
-reduction chooses its challenge pair first, samples an index `split` from
+independently under a single-bit public-key scheme yields a bit-word encryption scheme. Any
+chosen-message adversary against equal-length challenge words of length at most `maxLen n` reduces
+to a single-bit chosen-message adversary (`bitwiseToSingle`) by a hybrid argument across the
+coordinates: the reduction chooses its challenge pair first, samples an index `split` from
 `Fin (dyadicSize (maxLen n))` via `ProbComp.sampleDyadicIndex (maxLen n)` so that sampling runs in
 strict fair-coin polynomial time with zero approximation error, submits `(m₀[split], m₁[split])` to
 the single-bit challenger, and encrypts the prefix `m₁.take split` and suffix `m₀.drop (split + 1)`
@@ -116,8 +115,8 @@ open scoped NNReal ENNReal
 
 /-! ### Bitwise word encryption, decryption, and bounded-word admissibility -/
 
-/-- Encrypt each bit of `bits` independently with `encrypt n pk` and frame the resulting ciphertext
-list with `encList encBits`. -/
+/-- Encrypt each bit of `bits` independently with `encrypt n pk` and frame with
+`encList encBits`. -/
 @[expose]
 noncomputable def bitwiseEncrypt (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
     (n : ℕ) (pk bits : List Bool) : ProbComp (List Bool) :=
@@ -128,8 +127,7 @@ noncomputable def bitwiseEncrypt (encrypt : ℕ → List Bool → Bool → ProbC
 def bitwiseDecrypt (decrypt : List Bool → List Bool → Bool) (sk ct : List Bool) : List Bool :=
   (frames ct).map (decrypt sk)
 
-/-- Split `ct` into its framed bit ciphertexts via `frames`, transform each with `reEnc rk`, and
-re-frame the resulting ciphertext list with `encList encBits`. -/
+/-- Split `ct` into framed bit ciphertexts, map `reEnc rk`, and re-frame with `encList encBits`. -/
 @[expose]
 def bitwiseReEncrypt (reEnc : List Bool → List Bool → List Bool)
     (rk ct : List Bool) : List Bool :=
@@ -156,7 +154,8 @@ theorem computableInPolyTime_bitwiseDecrypt {decrypt : List Bool → List Bool �
   realize_ppt [bitwiseDecrypt]
 
 /-- `bitwiseDecrypt decrypt sk` on a framed list of bit ciphertexts maps `decrypt sk` across it. -/
-@[simp] theorem bitwiseDecrypt_encList (decrypt : List Bool → List Bool → Bool) (sk : List Bool)
+@[simp]
+theorem bitwiseDecrypt_encList (decrypt : List Bool → List Bool → Bool) (sk : List Bool)
     (cts : List (List Bool)) :
     bitwiseDecrypt decrypt sk (encList encBits cts) = cts.map (decrypt sk) := by
   simp only [bitwiseDecrypt, frames_encList, List.map_map, Function.comp_def, encBits_apply]
@@ -173,14 +172,13 @@ theorem computableInPolyTime_bitwiseReEncrypt {reEnc : List Bool → List Bool �
     (by have := hre; polytime)).encoding_comp
 
 /-- `bitwiseReEncrypt reEnc rk` on a framed list maps `reEnc rk` across it. -/
-@[simp] theorem bitwiseReEncrypt_encList (reEnc : List Bool → List Bool → List Bool)
+@[simp]
+theorem bitwiseReEncrypt_encList (reEnc : List Bool → List Bool → List Bool)
     (rk : List Bool) (cts : List (List Bool)) :
     bitwiseReEncrypt reEnc rk (encList encBits cts) = encList encBits (cts.map (reEnc rk)) := by
   simp only [bitwiseReEncrypt, frames_encList, List.map_map, Function.comp_def, encBits_apply]
 
-/-- Support-level round-trip correctness of `bitwiseEncrypt` and `bitwiseDecrypt`: if `decrypt sk`
-recovers every bit encrypted under `pk`, then `bitwiseDecrypt decrypt sk` recovers every bit word
-encrypted by `bitwiseEncrypt encrypt n pk`. -/
+/-- Support-level round-trip correctness of `bitwiseEncrypt` and `bitwiseDecrypt`. -/
 theorem bitwiseDecrypt_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {decrypt : List Bool → List Bool → Bool} {n : ℕ} {pk sk : List Bool}
     (hcorrect : ∀ b ct, ct ∈ (ProbComp.eval (encrypt n pk b)).support → decrypt sk ct = b)
@@ -193,12 +191,9 @@ theorem bitwiseDecrypt_bitwiseEncrypt {encrypt : ℕ → List Bool → Bool → 
   rw [bitwiseDecrypt_encList]
   induction hcts with
   | nil => rfl
-  | cons hhead _ ih =>
-    simp only [List.map_cons, hcorrect _ _ hhead, ih]
+  | cons hhead _ ih => simp only [List.map_cons, hcorrect _ _ hhead, ih]
 
-/-- Support-level re-encryption correctness for bitwise schemes: if `decrypt₂ sk₂ (reEnc rk c)`
-recovers every bit `b` encrypted under `pk₁`, then `bitwiseDecrypt decrypt₂ sk₂` recovers every
-bit word after `bitwiseReEncrypt reEnc rk`. -/
+/-- Support-level re-encryption correctness for bitwise schemes. -/
 theorem bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt
     {encrypt₁ : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {reEnc : List Bool → List Bool → List Bool}
@@ -212,8 +207,7 @@ theorem bitwiseDecrypt_bitwiseReEncrypt_bitwiseEncrypt
       bitwiseDecrypt (fun _ c => decrypt₂ sk₂ (reEnc rk c)) sk₂ ct := by
     simp only [bitwiseDecrypt, bitwiseReEncrypt, frames_encList, List.map_map, Function.comp_def,
       encBits_apply]
-  rw [hrew]
-  exact bitwiseDecrypt_bitwiseEncrypt hstep bits hct
+  exact hrew.trans (bitwiseDecrypt_bitwiseEncrypt hstep bits hct)
 
 private theorem toOuterMeasure_mapM_decrypt_ne_le
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -225,36 +219,25 @@ private theorem toOuterMeasure_mapM_decrypt_ne_le
         {cts | cts.map (decrypt sk) ≠ bits} ≤ (bits.length : ℝ≥0∞) * ε := by
   induction bits with
   | nil =>
-    have h0 : (ProbComp.eval (([] : List Bool).mapM (encrypt n pk))).toOuterMeasure
-        {cts | cts.map (decrypt sk) ≠ []} = 0 := by
-      rw [List.mapM_nil, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
-      simp only [Set.mem_ofPred_eq, List.map_nil, ne_eq, not_true_eq_false, ↓reduceIte]
-    rw [h0]; exact zero_le
+    simp only [List.mapM_nil, ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq,
+      List.map_nil, ne_eq, not_true_eq_false, ↓reduceIte, zero_le]
   | cons b bs ih =>
     have hrew : ProbComp.eval ((b :: bs).mapM (encrypt n pk)) =
         (ProbComp.eval (encrypt n pk b)).bind fun c₀ =>
           (ProbComp.eval (bs.mapM (encrypt n pk))).map (c₀ :: ·) := by
-      simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
-        Function.comp_def]
+      simp only [List.mapM_cons, pmf_norm, PMF.map, Function.comp_def]
     rw [hrew]
     refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ {c₀ | decrypt sk c₀ ≠ b}
       {cts : List (List Bool) | cts.map (decrypt sk) ≠ b :: bs} ((bs.length : ℝ≥0∞) * ε)
       fun c₀ _ hc₀ => ?_).trans ?_
-    · have hdec : decrypt sk c₀ = b := not_not.mp hc₀
-      rw [PMF.toOuterMeasure_map_apply]
-      have hset : (c₀ :: ·) ⁻¹' {cts | List.map (decrypt sk) cts ≠ b :: bs} =
-          {rest | rest.map (decrypt sk) ≠ bs} := by
-        ext rest
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.map_cons, hdec, ne_eq,
-          List.cons.injEq, true_and]
-      rw [hset]
-      exact ih
+    · rw [PMF.toOuterMeasure_map_apply]
+      simpa only [Set.preimage_ofPred_eq, List.map_cons, not_not.mp hc₀, ne_eq, List.cons.injEq,
+        true_and] using ih
     · refine (add_le_add (herr b) le_rfl).trans_eq ?_
       simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
-/-- Union bound for bitwise decryption error: if decrypting a single bit encrypted by
-`encrypt n pk` fails with probability at most `ε`, then decrypting a word `bits` encrypted by
-`bitwiseEncrypt encrypt n pk bits` fails with probability at most `bits.length * ε`. -/
+/-- Union bound for bitwise decryption error: single-bit failure probability at most `ε` implies
+word failure probability at most `bits.length * ε`. -/
 theorem toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {decrypt : List Bool → List Bool → Bool} {n : ℕ} {pk sk : List Bool} {ε : ℝ≥0∞}
@@ -263,15 +246,8 @@ theorem toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le
     (bits : List Bool) :
     (ProbComp.eval (bitwiseEncrypt encrypt n pk bits)).toOuterMeasure
         {ct | bitwiseDecrypt decrypt sk ct ≠ bits} ≤ (bits.length : ℝ≥0∞) * ε := by
-  have hrew : ProbComp.eval (bitwiseEncrypt encrypt n pk bits) =
-      (ProbComp.eval (bits.mapM (encrypt n pk))).map (encList encBits) := by
-    simp only [bitwiseEncrypt, ProbComp.eval_map]
-  rw [hrew, PMF.toOuterMeasure_map_apply]
-  have hset : encList encBits ⁻¹' {ct | bitwiseDecrypt decrypt sk ct ≠ bits} =
-      {cts | cts.map (decrypt sk) ≠ bits} := by
-    ext cts
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq, bitwiseDecrypt_encList]
-  rw [hset]
+  simp only [bitwiseEncrypt, ProbComp.eval_map, PMF.toOuterMeasure_map_apply,
+    Set.preimage_ofPred_eq, bitwiseDecrypt_encList]
   exact toOuterMeasure_mapM_decrypt_ne_le herr bits
 
 /-- Admissibility predicate for equal-length bit-word challenges of length at most `maxLen n`. -/
@@ -279,8 +255,8 @@ theorem toOuterMeasure_bitwiseDecrypt_bitwiseEncrypt_ne_le
 def validBoundedWords (maxLen : ℕ → ℕ) (n : ℕ) (_pk m₀ m₁ : List Bool) : Bool :=
   (m₀.length == m₁.length) && decide (m₀.length ≤ maxLen n)
 
-/-- `validBoundedWords maxLen` is computable in polynomial time on the challenge-pair input when
-`maxLen` is unary polynomial-time computable. -/
+/-- `validBoundedWords maxLen` is computable in polynomial time when `maxLen` is unary
+polynomial-time computable. -/
 theorem computableInPolyTime_validBoundedWords {maxLen : ℕ → ℕ}
     (hmax : ComputableInPolyTime maxLen encUnary encUnary) :
     ComputableInPolyTime (fun ⟨n, pk, m₀, m₁⟩ => validBoundedWords maxLen n pk m₀ m₁)
@@ -291,15 +267,10 @@ theorem computableInPolyTime_validBoundedWords {maxLen : ℕ → ℕ}
 
 /-- Saved state passed from `choose` to `guess` in `bitwiseToSingleAt` and `bitwiseToSingle`. -/
 private structure BitwiseToSingleState where
-  /-- Whether the challenge pair was admissible and `split` fell within `m₀` and `maxLen n`. -/
   active : Bool
-  /-- Public key forwarded to encrypt the prefix and suffix bits in `guess`. -/
   pk : List Bool
-  /-- Prefix `m₁.take split` encrypted before the challenge ciphertext. -/
   front : List Bool
-  /-- Suffix `m₀.drop (split + 1)` encrypted after the challenge ciphertext. -/
   back : List Bool
-  /-- Saved state word of the underlying word adversary. -/
   stateA : List Bool
 
 /-- Framing encoding of `BitwiseToSingleState`. -/
@@ -312,19 +283,19 @@ private dec_structure encBitwiseToSingleState bitwiseToSingleStateDecoder :
 private def rejectBitwiseToSingleState : List Bool :=
   encBitwiseToSingleState ⟨false, [], [], [], []⟩
 
-@[simp] private theorem decode_rejectBitwiseToSingleState :
+private theorem decode_rejectBitwiseToSingleState :
     bitwiseToSingleStateDecoder.decode rejectBitwiseToSingleState = ⟨false, [], [], [], []⟩ :=
   bitwiseToSingleStateDecoder.decode_enc ⟨false, [], [], [], []⟩
 
+section BitwiseToSingle
+
+variable (valid : ℕ → List Bool → List Bool → List Bool → Bool)
+  (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
+  (maxLen : ℕ → ℕ) (adversary : WordAdversary)
+
 /-- Single-bit chosen-message adversary wrapping `adversary : WordAdversary` at a fixed coordinate
-`split : ℕ`. On admissible challenges with `split < m₀.length` and `split < maxLen n`, `choose`
-submits `(m₀[split], m₁[split])` and saves `pk`, `m₁.take split`, `m₀.drop (split + 1)` and
-`adversary`'s state; `guess` encrypts the prefix and suffix under `pk` and splices the challenge
-ciphertext between them. -/
-noncomputable def bitwiseToSingleAt
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) (split : ℕ) : Adversary where
+`split : ℕ`. -/
+noncomputable def bitwiseToSingleAt (split : ℕ) : Adversary where
   choose n pk := do
     let choice ← adversary.choose n pk
     let m₀ := choice.msg₀
@@ -347,15 +318,29 @@ noncomputable def bitwiseToSingleAt
 
 /-- Uniform strict-PPT single-bit chosen-message adversary wrapping `adversary : WordAdversary`,
 sampling the coordinate `split` via `ProbComp.sampleDyadicIndex (maxLen n)`. -/
-noncomputable def bitwiseToSingle
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) : Adversary where
+noncomputable def bitwiseToSingle : Adversary where
   choose n pk := do
     let split ← ProbComp.sampleDyadicIndex (maxLen n)
     (bitwiseToSingleAt valid encrypt maxLen adversary split).choose n pk
   guess n state ct :=
     (bitwiseToSingleAt valid encrypt maxLen adversary 0).guess n state ct
+
+/-- `bitwiseToSingle`'s `choose` stage draws `split ← sampleDyadicIndex (maxLen n)` and invokes
+`(bitwiseToSingleAt ... split).choose`. -/
+theorem eval_bitwiseToSingle_choose (n : ℕ) (pk : List Bool) :
+    ProbComp.eval ((bitwiseToSingle valid encrypt maxLen adversary).choose n pk) =
+      ProbComp.eval (do
+        let split ← ProbComp.sampleDyadicIndex (maxLen n)
+        (bitwiseToSingleAt valid encrypt maxLen adversary split).choose n pk) := by
+  rfl
+
+/-- `bitwiseToSingle`'s `guess` stage agrees with `bitwiseToSingleAt`'s at any `split`. -/
+theorem bitwiseToSingle_guess_eq_at (split : ℕ) :
+    (bitwiseToSingle valid encrypt maxLen adversary).guess =
+      (bitwiseToSingleAt valid encrypt maxLen adversary split).guess := by
+  rfl
+
+end BitwiseToSingle
 
 /-! ### Uniform strict PPT certificates -/
 
@@ -371,30 +356,8 @@ private theorem isPPTOn_bitwiseToSingleAt_choose
       (fun p => (bitwiseToSingleAt valid encrypt maxLen adversary p.2).choose p.1.1 p.1.2) := by
   realize_ppt [bitwiseToSingleAt]
 
-/-- `bitwiseToSingle`'s `choose` stage draws `split ← sampleDyadicIndex (maxLen n)` and invokes
-`(bitwiseToSingleAt ... split).choose`. -/
-theorem eval_bitwiseToSingle_choose
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) (n : ℕ) (pk : List Bool) :
-    ProbComp.eval ((bitwiseToSingle valid encrypt maxLen adversary).choose n pk) =
-      ProbComp.eval (do
-        let split ← ProbComp.sampleDyadicIndex (maxLen n)
-        (bitwiseToSingleAt valid encrypt maxLen adversary split).choose n pk) := by
-  rfl
-
-/-- `bitwiseToSingle`'s `guess` stage agrees with `bitwiseToSingleAt`'s at any `split`. -/
-theorem bitwiseToSingle_guess_eq_at
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) (split : ℕ) :
-    (bitwiseToSingle valid encrypt maxLen adversary).guess =
-      (bitwiseToSingleAt valid encrypt maxLen adversary split).guess := by
-  rfl
-
 /-- Decomposes `(bitwiseToSingleAt valid encrypt maxLen adversary split).choose` into
-`adversary.choose` followed by a fixed polynomial-time post-processor independent of
-`encrypt`, `adversary`, and `split`. -/
+`adversary.choose` followed by a fixed polynomial-time post-processor. -/
 theorem exists_bitwiseToSingleAt_choose_decomp
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {maxLen : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
@@ -417,17 +380,14 @@ theorem exists_bitwiseToSingleAt_choose_decomp
         state := encBitwiseToSingleState
           ⟨true, pk, choice.msg₁.take split, choice.msg₀.drop (split + 1), choice.state⟩ }
     else
-      { msg₀ := false, msg₁ := false, state := rejectBitwiseToSingleState }, ?_, ?_⟩
-  · realize_ppt [rejectBitwiseToSingleState]
-  · intro encrypt adversary split n pk
-    dsimp only [bitwiseToSingleAt]
-    simp only [ProbComp.eval_bind]
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
-    split_ifs <;> rfl
+      { msg₀ := false, msg₁ := false, state := rejectBitwiseToSingleState },
+    by realize_ppt [rejectBitwiseToSingleState], fun _ _ _ _ _ => ?_⟩
+  simp only [bitwiseToSingleAt, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun choice => ?_)
+  split_ifs <;> rfl
 
 /-- Decomposes `(bitwiseToSingle valid encrypt maxLen adversary).guess` into a fixed strict-PPT
-prefix/suffix encryption sampler, polynomial-time `adversary.guess` input preparation, and
-polynomial-time output masking, independent of `valid`, `maxLen`, and `adversary`. -/
+prefix/suffix encryption sampler, polynomial-time input preparation, and output masking. -/
 theorem exists_bitwiseToSingle_guess_decomp
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b)) :
@@ -460,7 +420,7 @@ theorem exists_bitwiseToSingle_guess_decomp
         encList encBits (front ++ ct :: back)),
     fun ⟨⟨⟨_, state, _⟩, _⟩, b⟩ =>
       if (bitwiseToSingleStateDecoder.decode state).active then b else false,
-    ?_, ?_, ?_, ?_⟩
+    ?_, by realize_ppt, by realize_ppt, fun _ _ _ _ state _ => ?_⟩
   · have _ : IsPPTOn encGuessInput (encList encBits)
         (fun ⟨n, state, _⟩ =>
           (bitwiseToSingleStateDecoder.decode state).front.mapM
@@ -474,22 +434,20 @@ theorem exists_bitwiseToSingle_guess_decomp
       IsPPTOn.mapMWith (element := encBool) (by realize_ppt)
         (ComputableInPolyTime.bitsToList.comp (by realize_ppt))
     realize_ppt
-  · realize_ppt
-  · realize_ppt
-  · intro valid maxLen adversary n state ct
-    dsimp only [bitwiseToSingle, bitwiseToSingleAt]
+  · dsimp only [bitwiseToSingle, bitwiseToSingleAt]
     by_cases hact : (bitwiseToSingleStateDecoder.decode state).active = true
-    · simp [hact, ProbComp.eval_bind]
-    · have hfalse : (bitwiseToSingleStateDecoder.decode state).active = false :=
-        Bool.eq_false_iff.mpr hact
-      simp [hfalse, ProbComp.eval_bind, PMF.map, Function.comp_def, PMF.bind_const]
+    · simp [hact, pmf_norm]
+    · simp [Bool.eq_false_iff.mpr hact, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
+
+section BitwisePPT
+
+variable {valid : ℕ → List Bool → List Bool → List Bool → Bool}
+  {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
+  {maxLen : ℕ → ℕ} {adversary : WordAdversary}
 
 /-- The `guess` stage of `bitwiseToSingle` is uniform strict PPT whenever `encrypt` and
-`adversary.guess` are, independently of `valid`, `maxLen`, and `adversary.choose`. -/
+`adversary.guess` are. -/
 theorem isPPTOn_bitwiseToSingle_guess
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
     (hguess : IsPPTOn encGuessInput encBool
       (fun ⟨n, state, ct⟩ => adversary.guess n state ct)) :
@@ -502,20 +460,12 @@ theorem isPPTOn_bitwiseToSingle_guess
       (fun x => do
         let pair ← samp x
         let b ← adversary.guess (prep (x, pair)).1 (prep (x, pair)).2.1 (prep (x, pair)).2.2
-        return post ((x, pair), b)) := by
-    have _ := hsamp
-    have _ := hprep
-    have _ := hpost
-    have _ := hguess
-    realize_ppt
+        return post ((x, pair), b)) := by realize_ppt
   exact hrun.congr fun ⟨n, state, ct⟩ => (hdecomp valid maxLen adversary n state ct).symm
 
-/-- `bitwiseToSingleAt` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
-polynomial time and `encrypt` and `adversary` are strict PPT. -/
+/-- `bitwiseToSingleAt` is uniformly strict PPT whenever `valid`, `maxLen`, `encrypt`, and
+`adversary` are. -/
 theorem isPPT_bitwiseToSingleAt
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
     (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
       (encChallengePairInput encBits) encBool)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
@@ -528,12 +478,9 @@ theorem isPPT_bitwiseToSingleAt
   guess :=
     isPPTOn_bitwiseToSingle_guess (valid := valid) (maxLen := maxLen) hencrypt hadversary.guess
 
-/-- `bitwiseToSingle` is uniformly strict PPT whenever `valid` and `maxLen` are computable in
-polynomial time and `encrypt` and `adversary` are strict PPT. -/
+/-- `bitwiseToSingle` is uniformly strict PPT whenever `valid`, `maxLen`, `encrypt`, and
+`adversary` are. -/
 theorem isPPT_bitwiseToSingle
-    {valid : ℕ → List Bool → List Bool → List Bool → Bool}
-    {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
-    {maxLen : ℕ → ℕ} {adversary : WordAdversary}
     (hvalid : ComputableInPolyTime (fun ⟨n, k, m₀, m₁⟩ => valid n k m₀ m₁)
       (encChallengePairInput encBits) encBool)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨n, k, b⟩ => encrypt n k b))
@@ -544,6 +491,8 @@ theorem isPPT_bitwiseToSingle
     have _ := isPPTOn_bitwiseToSingleAt_choose (encrypt := encrypt) hvalid hmax hadversary
     realize_ppt [bitwiseToSingle]
   guess := isPPTOn_bitwiseToSingle_guess hencrypt hadversary.guess
+
+end BitwisePPT
 
 /-- The `choose` stage of `bitwiseToSingle` at `(n, pk)` depends only on `valid n`, `maxLen n`,
 and `adversary.choose n pk`. -/
@@ -566,8 +515,8 @@ theorem bitwiseToSingle_guess_congr
       (bitwiseToSingle valid₂ encrypt maxLen₂ A₂).guess := by
   simp only [bitwiseToSingle, bitwiseToSingleAt, hg]
 
-/-- The advised `choose` stage of `bitwiseToSingle`, reading an extra context/advice word `a`
-alongside `1ⁿ` and `pk`, is uniform strict PPT whenever `valid`, `maxLen`, and `choose` are. -/
+/-- The advised `choose` stage of `bitwiseToSingle` is uniform strict PPT whenever `valid`,
+`maxLen`, and `choose` are. -/
 theorem isPPTOn_bitwiseToSingle_choose_advised
     {valid : ℕ → List Bool → List Bool → List Bool → List Bool → Bool}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
@@ -593,64 +542,50 @@ theorem isPPTOn_bitwiseToSingle_choose_advised
 
 /-! ### Coordinate hybrid games and exact advantage identity -/
 
+section BitwiseHybrid
+
+variable (valid : ℕ → List Bool → List Bool → List Bool → Bool)
+  (keyGen : ℕ → ProbComp (List Bool × List Bool))
+  (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
+  (maxLen : ℕ → ℕ) (adversary : WordAdversary)
+
 /-- Coordinate hybrid experiment at `split : ℕ`: on admissible challenges `(m₀, m₁)`, encrypt the
 mixed word `m₁.take split ++ m₀.drop split` with `bitwiseEncrypt encrypt`. -/
-noncomputable def bitwiseHybridGameOn
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (adversary : WordAdversary) (split n : ℕ) : ProbComp Bool := do
+noncomputable def bitwiseHybridGameOn (split n : ℕ) : ProbComp Bool := do
   let keys ← keyGen n
   let choice ← adversary.choose n keys.1
-  let m₀ := choice.msg₀
-  let m₁ := choice.msg₁
-  if valid n keys.1 m₀ m₁ then
-    let ct ← bitwiseEncrypt encrypt n keys.1 (m₁.take split ++ m₀.drop split)
+  if valid n keys.1 choice.msg₀ choice.msg₁ then
+    let ct ← bitwiseEncrypt encrypt n keys.1 (choice.msg₁.take split ++ choice.msg₀.drop split)
     adversary.guess n choice.state ct
   else
     return false
 
 /-- At `split = 0`, `bitwiseHybridGameOn` is the `false` side of `gameOn`. -/
-@[simp] theorem eval_bitwiseHybridGameOn_zero
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (adversary : WordAdversary) (n : ℕ) :
+@[simp]
+theorem eval_bitwiseHybridGameOn_zero (n : ℕ) :
     ProbComp.eval (bitwiseHybridGameOn valid keyGen encrypt adversary 0 n) =
       ProbComp.eval (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary false n) := by
   simp only [bitwiseHybridGameOn, gameOn, List.take_zero, List.drop_zero, List.nil_append,
     Bool.false_eq_true, ↓reduceIte]
 
-/-- When every admissible challenge pair on supported keys has equal lengths at most `split`,
+/-- When admissible challenges on supported keys have equal lengths at most `split`,
 `bitwiseHybridGameOn` at `split` is the `true` side of `gameOn`. -/
-theorem eval_bitwiseHybridGameOn_of_le
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (adversary : WordAdversary) {split n : ℕ}
+theorem eval_bitwiseHybridGameOn_of_le {split n : ℕ}
     (hlen : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m₀ m₁,
       valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ split) :
     ProbComp.eval (bitwiseHybridGameOn valid keyGen encrypt adversary split n) =
       ProbComp.eval (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary true n) := by
   simp only [bitwiseHybridGameOn, gameOn, pmf_norm, ↓reduceIte]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
     congrArg (PMF.bind _) (funext fun choice => ?_)
   by_cases hv : valid n keys.1 choice.msg₀ choice.msg₁ = true
   · obtain ⟨heq, hle⟩ := hlen keys hkeys _ _ hv
-    have hle₁ : choice.msg₁.length ≤ split := heq ▸ hle
-    simp only [hv, ↓reduceIte, List.take_of_length_le hle₁, List.drop_eq_nil_of_le hle,
+    simp only [hv, ↓reduceIte, List.take_of_length_le (heq ▸ hle), List.drop_eq_nil_of_le hle,
       List.append_nil]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
-/-- Single-coordinate hybrid step for `bitwiseHybridGameOn`: for `split < maxLen n`, whenever
-admissible challenges on supported keys have equal lengths, the signed gap between
-`bitwiseHybridGameOn` at `split` and at `split + 1` equals the signed single-bit gap of
-`bitwiseToSingleAt ... split`. -/
-theorem bitwiseHybridGameOn_step_gap
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) {split n : ℕ} (hlt : split < maxLen n)
+/-- Single-coordinate hybrid step for `bitwiseHybridGameOn`. -/
+theorem bitwiseHybridGameOn_step_gap {split n : ℕ} (hlt : split < maxLen n)
     (heqLen : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m₀ m₁,
       valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length) :
     (Game.succProbability
@@ -670,49 +605,41 @@ theorem bitwiseHybridGameOn_step_gap
     Bool.and_true, pmf_norm, ↓reduceIte, Bool.false_eq_true, apply_ite ProbComp.eval]
   refine PMF.bind_apply_add_eq_on_support fun keys hkeys =>
     PMF.bind_apply_add_eq_on_support fun choice _ => ?_
-  let m₀ := choice.msg₀
-  let m₁ := choice.msg₁
-  by_cases hv : valid n keys.1 m₀ m₁ = true
-  · have hlenEq : m₀.length = m₁.length := heqLen keys hkeys m₀ m₁ hv
-    by_cases hs : split < m₀.length
-    · have hs₁ : split < m₁.length := hlenEq ▸ hs
-      simp only [m₀, m₁, hv, decide_eq_true hs, Bool.and_self, ↓reduceIte,
-        PMF.pure_bind, bitwiseToSingleStateDecoder.decode_enc]
+  by_cases hv : valid n keys.1 choice.msg₀ choice.msg₁ = true
+  · have hlenEq := heqLen keys hkeys _ _ hv
+    by_cases hs : split < choice.msg₀.length
+    · simp only [hv, decide_eq_true hs, Bool.and_self, ↓reduceIte, PMF.pure_bind,
+        bitwiseToSingleStateDecoder.decode_enc]
       have hsplice (b : Bool) :
           (ProbComp.eval (encrypt n keys.1 b)).bind (fun ct =>
-            (ProbComp.eval ((m₁.take split).mapM (encrypt n keys.1))).bind fun front =>
-              (ProbComp.eval ((m₀.drop (split + 1)).mapM (encrypt n keys.1))).bind fun back =>
-                ProbComp.eval (adversary.guess n choice.state
+            (ProbComp.eval ((choice.msg₁.take split).mapM (encrypt n keys.1))).bind fun front =>
+              (ProbComp.eval ((choice.msg₀.drop (split + 1)).mapM (encrypt n keys.1))).bind
+                fun back => ProbComp.eval (adversary.guess n choice.state
                   (encList encBits (front ++ ct :: back)))) =
             (ProbComp.eval (bitwiseEncrypt encrypt n keys.1
-              (m₁.take split ++ b :: m₀.drop (split + 1)))).bind
+              (choice.msg₁.take split ++ b :: choice.msg₀.drop (split + 1)))).bind
               (fun ct => ProbComp.eval (adversary.guess n choice.state ct)) := by
-        simpa only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-          bitwiseEncrypt, ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
+        simpa only [pmf_norm, bitwiseEncrypt, ProbComp.eval_map, PMF.bind_map,
+          Function.comp_def] using
           congrArg (fun p : PMF (List (List Bool)) =>
-            p.bind fun cts => ProbComp.eval (adversary.guess n choice.state
-              (encList encBits cts)))
-            (ProbComp.eval_mapM_splice (encrypt n keys.1) (m₁.take split) b
-              (m₀.drop (split + 1)))
+            p.bind fun cts => ProbComp.eval (adversary.guess n choice.state (encList encBits cts)))
+            (ProbComp.eval_mapM_splice (encrypt n keys.1) (choice.msg₁.take split) b
+              (choice.msg₀.drop (split + 1)))
       rw [hsplice, hsplice, List.getD_eq_getElem _ _ hs, List.getElem_cons_drop,
-        List.getD_eq_getElem _ _ hs₁, ← List.singleton_append, ← List.append_assoc,
+        List.getD_eq_getElem _ _ (hlenEq ▸ hs), ← List.singleton_append, ← List.append_assoc,
         List.take_append_getElem, add_comm]
-    · have hle₀ : m₀.length ≤ split := Nat.le_of_not_lt hs
-      have hle₁ : m₁.length ≤ split := hlenEq ▸ hle₀
-      simp only [m₀, m₁, hv, decide_eq_false hs, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    · have hle₀ : choice.msg₀.length ≤ split := Nat.le_of_not_lt hs
+      have hle₁ : choice.msg₁.length ≤ split := hlenEq ▸ hle₀
+      simp only [hv, decide_eq_false hs, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
         PMF.pure_bind, decode_rejectBitwiseToSingleState, PMF.bind_const,
         List.take_of_length_le hle₁, List.take_of_length_le (hle₁.trans (Nat.le_succ _)),
         List.drop_eq_nil_of_le hle₀, List.drop_eq_nil_of_le (hle₀.trans (Nat.le_succ _))]
-  · simp only [m₀, m₁, hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      PMF.pure_bind, decode_rejectBitwiseToSingleState, PMF.bind_const]
+  · simp only [hv, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind,
+      decode_rejectBitwiseToSingleState, PMF.bind_const]
 
-/-- Whenever `maxLen n ≤ split`, `bitwiseToSingleAt ... split` always emits the inactive state
-and evaluates to `PMF.pure false` in `game keyGen encrypt`. -/
-theorem eval_game_bitwiseToSingleAt_of_le
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) {split : ℕ} (bit : Bool) {n : ℕ}
+/-- Whenever `maxLen n ≤ split`, `bitwiseToSingleAt ... split` always evaluates to
+`PMF.pure false`. -/
+theorem eval_game_bitwiseToSingleAt_of_le {split : ℕ} (bit : Bool) {n : ℕ}
     (hle : maxLen n ≤ split) :
     ProbComp.eval
       (game keyGen encrypt (bitwiseToSingleAt valid encrypt maxLen adversary split) bit n) =
@@ -721,13 +648,9 @@ theorem eval_game_bitwiseToSingleAt_of_le
     Bool.and_false, Bool.false_eq_true, ↓reduceIte, pmf_norm,
     decode_rejectBitwiseToSingleState, PMF.bind_const]
 
-/-- Running `bitwiseToSingle` in `game` averages `bitwiseToSingleAt` uniformly over
-`Fin (dyadicSize (maxLen n))`, padding indices `i.val ≥ maxLen n` with `PMF.pure false`. -/
-theorem eval_game_bitwiseToSingle
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
+/-- Running `bitwiseToSingle` averages `bitwiseToSingleAt` uniformly over
+`Fin (dyadicSize (maxLen n))`, padding out-of-range indices with `PMF.pure false`. -/
+theorem eval_game_bitwiseToSingle (bit : Bool) (n : ℕ) :
     ProbComp.eval (game keyGen encrypt (bitwiseToSingle valid encrypt maxLen adversary) bit n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (maxLen n)))).bind fun i =>
         if i.val < maxLen n then
@@ -743,15 +666,9 @@ theorem eval_game_bitwiseToSingle
       eval_game_bitwiseToSingleAt_of_le valid keyGen encrypt maxLen adversary bit
         (Nat.le_of_not_lt hi)
 
-/-- Coordinate-hybrid reduction step for `bitwiseEncrypt`: when every admissible challenge pair on
-supported keys has equal lengths at most `maxLen n`, the word adversary's chosen-message advantage
-against `bitwiseEncrypt encrypt` equals `dyadicSize (maxLen n)` times the single-bit advantage of
-`bitwiseToSingle valid encrypt maxLen adversary`. -/
-theorem advantage_bitwiseEncrypt_eq
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (maxLen : ℕ → ℕ) (adversary : WordAdversary) (n : ℕ)
+/-- Exact coordinate-hybrid advantage identity for `bitwiseEncrypt` with factor
+`dyadicSize (maxLen n)`. -/
+theorem advantage_bitwiseEncrypt_eq (n : ℕ)
     (hlen : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ m₀ m₁,
       valid n keys.1 m₀ m₁ = true → m₀.length = m₁.length ∧ m₀.length ≤ maxLen n) :
     advantage (gameOn valid keyGen (bitwiseEncrypt encrypt) adversary) n =
@@ -775,12 +692,12 @@ theorem advantage_bitwiseEncrypt_eq
     rw [NNReal.coe_mul, Game.coe_advantage, Game.coe_advantage, NNReal.coe_natCast, hred,
       abs_mul, Nat.abs_cast]
 
+end BitwiseHybrid
+
 /-! ### Asymptotic 1-bit-to-multi-bit chosen-plaintext security -/
 
-/-- Bounded-length bitwise hybrid step: for any polynomial-time admissibility predicate `valid` and
-unary polynomial-time length schedule `maxLen` such that admissible pairs on supported keys have
-equal lengths at most `maxLen n`, single-bit `INDCPA keyGen encrypt` and strict-PPT `encrypt` imply
-`INDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt)`. Nothing is assumed about `keyGen`. -/
+/-- Bounded-length bitwise hybrid step: single-bit `INDCPA keyGen encrypt` and strict-PPT
+`encrypt` imply `INDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt)`. -/
 theorem INDCPA.indcpaOn_bitwiseEncrypt
     {valid : ℕ → List Bool → List Bool → List Bool → Bool}
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
@@ -800,10 +717,9 @@ theorem INDCPA.indcpaOn_bitwiseEncrypt
   negligible using fun n =>
     (advantage_bitwiseEncrypt_eq valid keyGen encrypt maxLen adversary n (hlen n)).le
 
-/-- For any word encryption `encWord` and key generator `keyGen` whose supported public keys have
-polynomially bounded bit-length `pkBound n`, chosen-plaintext security on
-`validBoundedWords maxLen` for every unary polynomial-time length cap `maxLen : ℕ → ℕ` implies full
-`WordINDCPA keyGen encWord`. -/
+/-- Chosen-plaintext security on `validBoundedWords maxLen` for every unary polynomial-time
+length cap `maxLen` implies full `WordINDCPA` whenever supported public keys have polynomially
+bounded bit-length. -/
 theorem wordINDCPA_of_indcpaOn_validBoundedWords
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encWord : ℕ → List Bool → List Bool → ProbComp (List Bool)}
@@ -818,31 +734,27 @@ theorem wordINDCPA_of_indcpaOn_validBoundedWords
   obtain ⟨ca, da, hchooseLen⟩ := hadversary.choose.on.length_le
   let maxLen (n : ℕ) : ℕ := ca * (2 * n + 2 * (ck * (n + 1) ^ dk) + 4) ^ da
   have hmax : ComputableInPolyTime maxLen encUnary encUnary := by
-    dsimp only [maxLen]; fun_prop
+    dsimp only [maxLen]
+    fun_prop
   have heqGame (bit : Bool) (n : ℕ) :
       ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) keyGen
         encWord adversary bit n) =
-      ProbComp.eval (gameOn (validBoundedWords maxLen) keyGen
-        encWord adversary bit n) := by
+      ProbComp.eval (gameOn (validBoundedWords maxLen) keyGen encWord adversary bit n) := by
     simp only [gameOn, pmf_norm, apply_ite ProbComp.eval]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
-      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun choice hchoice => ?_
-    have hmsgLen : choice.msg₀.length ≤ maxLen n := by
-      have hout := hchooseLen (n, keys.1) choice hchoice
-      have hk : keys.1.length ≤ ck * (n + 1) ^ dk := (hpkLen n keys hkeys).trans (hpkPoly n)
-      have hin : (encProd encUnary encBits (n, keys.1)).length + 1 ≤
-          2 * n + 2 * (ck * (n + 1) ^ dk) + 4 := by
-        enc_len
-      have hm₀ : choice.msg₀.length ≤ (encChoiceOut encBits choice).length := by
-        enc_len [encChoiceOut_apply, encChoiceOutFields, encMessagePair_apply]
-      exact hm₀.trans (hout.trans (Nat.mul_le_mul_left ca (Nat.pow_le_pow_left hin da)))
+    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
+      PMF.bind_congr_on_support _ _ _ fun choice hchoice => ?_
+    have hk : keys.1.length ≤ ck * (n + 1) ^ dk := (hpkLen n keys hkeys).trans (hpkPoly n)
+    have hin : (encProd encUnary encBits (n, keys.1)).length + 1 ≤
+        2 * n + 2 * (ck * (n + 1) ^ dk) + 4 := by enc_len
+    have hm₀ : choice.msg₀.length ≤ (encChoiceOut encBits choice).length := by
+      enc_len [encChoiceOut_apply, encChoiceOutFields, encMessagePair_apply]
+    have hmsgLen : choice.msg₀.length ≤ maxLen n :=
+      hm₀.trans ((hchooseLen (n, keys.1) choice hchoice).trans
+        (Nat.mul_le_mul_left ca (Nat.pow_le_pow_left hin da)))
     simp only [validBoundedWords, decide_eq_true hmsgLen, Bool.and_true]
   simpa only [heqGame] using hbounded maxLen hmax adversary hadversary
 
-/-- Public-key-bounded bitwise hybrid step: when every public key produced by `keyGen n` has bit
-length at most `pkBound n` for a polynomially bounded function `pkBound` (which need not be
-computable), every uniform strict-PPT word adversary's chosen messages are bounded by an explicit
-unary polynomial-time schedule in `n`, so single-bit `INDCPA keyGen encrypt` and strict-PPT
+/-- Public-key-bounded bitwise hybrid step: single-bit `INDCPA keyGen encrypt` and strict-PPT
 `encrypt` imply `WordINDCPA keyGen (bitwiseEncrypt encrypt)`. -/
 theorem INDCPA.wordINDCPA_bitwiseEncrypt_of_publicKey_length_le
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}

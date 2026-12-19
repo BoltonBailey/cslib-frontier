@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Computational.Encryption.Init
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -22,42 +23,23 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # MAC-then-encrypt over the one-block PRF cipher: random pads
 
-This module is a step of the proof of Theorem 9.3 of [BonehShoup2023] (§9.4.4, printed
-pp. 373–377); it does not prove Theorem 9.3. That result says that MAC-then-encrypt over randomized
-counter mode "provides authenticated encryption assuming `I` is a secure one-time MAC and `F` is a
-secure PRF where `1/|X|` is negligible". Its proof starts by replacing "the pseudo-random pads in
-the counter-mode cipher by truly independent one-time pads" (Game 1) and bounds the change by
-(9.13): `|Pr[W₁] − Pr[W₀]| ≤ PRFadv[B_prf, F] + Q² / (2 |X|)`.
-
-It proves that step, in the direction the proof uses, for `macThenEncrypt` over the cipher
-`prfCipher`, which encrypts one PRF block under a fresh IV, and for messages of exactly `n` bits:
-`eval_ciGame_macThenEncrypt_prfCipher_le_freshPads` bounds the winning probability of a
-ciphertext-integrity adversary with at most `Q n` encryption queries by the PRF advantage of
-`mteCIToPrfDistinguisher`, plus `(Q n).choose 2 / 2 ^ ptLen n`, plus its winning probability in
-Game 1. The distinguisher has the certificate `isOraclePPT_mteCIToPrfDistinguisher`.
-
-No security statement follows from this module alone: the bound still contains the winning
-probability in Game 1, which the later steps (9.14)–(9.17) of the proof bound by one-time MAC
-advantages, and those steps are not formalized here (#640). Counter mode over several blocks and
-messages of varying length are not covered either (#640).
-
-The proof has the two halves the source describes after (9.13). The PRF half identifies the real
-and ideal PRF games of `mteCIToPrfDistinguisher` with the ciphertext-integrity game and with the
-same game over a lazily sampled random function. The "forgetful gnome" half is an instance of
-`RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`.
+Step (9.13) of [BonehShoup2023] (§9.4.4, Theorem 9.3, printed pp. 373–377) for `macThenEncrypt`
+over one-block `prfCipher` on `n`-bit messages: `eval_ciGame_macThenEncrypt_prfCipher_le_freshPads`
+bounds CI winning probability by the PRF advantage of `mteCIToPrfDistinguisher`, plus
+`(Q n).choose 2 / 2 ^ ptLen n`, plus Game 1 winning probability (fresh random pads). Remaining
+steps (9.14)–(9.17) and multi-block / variable-length counter mode are open (#640); no security
+statement follows from this module alone.
 
 ## Main definitions
 
 * `mtePlaintextValid`: the check `macThenEncrypt` applies to a decrypted plaintext.
 * `mteCIToPrfDistinguisher`: the PRF distinguisher `B_prf`.
-* `MteRec`, `MteRec.ct`, `MteState`: query record, its induced ciphertext, and the state of Game 1.
-* `mteForgetfulOracle` and `mteIdealFinal`: the encryption oracle and the winning condition of
-  Game 1, on the state `MteState` of query records `MteRec`.
+* `MteRec`, `MteRec.ct`, `MteState`: query record, induced ciphertext, and Game 1 state.
+* `mteForgetfulOracle`, `mteIdealFinal`: Game 1 encryption oracle and winning condition.
 
 ## Main results
 
-* `eval_ciGame_macThenEncrypt_prfCipher_le_freshPads`: step (9.13), from the ciphertext-integrity
-  game to Game 1 (#640).
+* `eval_ciGame_macThenEncrypt_prfCipher_le_freshPads`: step (9.13), CI game to Game 1 (#640).
 * `isOraclePPT_mteCIToPrfDistinguisher`: `B_prf` is `IsOraclePPT` when the adversary is.
 
 ## References
@@ -71,6 +53,8 @@ namespace Cslib.Crypto
 
 open Cslib.Probability ProbComp OracleComp BitString Turing.MultiTapeTM
 open scoped NNReal ENNReal
+
+attribute [local enc_simps] undelimit_encProd_encBits dropDelimited_encProd_encBits
 
 /-! ## The plaintext check of `macThenEncrypt` -/
 
@@ -97,13 +81,9 @@ private noncomputable def mteCIToPrfHandler (M : MACScheme) (n m : ℕ) (km : Li
     else
       pure ([], log)
 
-/-- The PRF distinguisher `B_prf` of step (9.13) of the proof of [BonehShoup2023], Theorem 9.3, for
-one PRF block and messages of exactly `n` bits. At PRF parameter `m` it recovers `n` with
-`ptLen n = m` (and outputs `false` when there is none), draws a MAC key, and runs the
-ciphertext-integrity adversary: an `n`-bit message is tagged and encrypted with a fresh `m`-bit IV
-under the pad the PRF oracle returns for that IV. It outputs whether the adversary's ciphertext is
-new, has `2 * m` bits, and decrypts, with one more oracle call, to a plaintext that passes
-`mtePlaintextValid`. -/
+/-- PRF distinguisher `B_prf` for step (9.13) of [BonehShoup2023], Theorem 9.3 (#640):
+recovers `n` from `m = ptLen n`, runs `adversary n []` via `mteCIToPrfHandler`, and checks
+freshness, length `2 * m`, and `mtePlaintextValid` with one extra oracle call. -/
 noncomputable def mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ)
     (adversary : CIAdversary) : OracleDistinguisher :=
   fun m _ =>
@@ -111,16 +91,13 @@ noncomputable def mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ)
     if ptLen n == m then do
       let km ← ProbOracleComp.sample (M.keyGen n)
       let out ← (OracleComp.interpret
-        (OracleComp.sumHandler
-          (fun u => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin u)))
+        (OracleComp.sumHandler (fun u => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin u)))
           (mteCIToPrfHandler M n m km)) (adversary n [])).run []
       if !out.2.contains out.1 && out.1.length == 2 * m then do
         let pad ← List.take m <$> ProbOracleComp.query ((), out.1.take m)
         pure (mtePlaintextValid M n km (List.zipWith xor pad (out.1.drop m)))
-      else
-        pure false
-    else
-      pure false
+      else pure false
+    else pure false
 
 /-! ## The ideal games -/
 
@@ -135,24 +112,23 @@ structure MteRec where
   /-- The MAC tag sampled for `msg`. -/
   tag : List Bool
 
-/-- The ciphertext a record stands for: its IV, then its pair `(msg, tag)` under the first `m`
-bits of its pad. -/
+/-- Ciphertext represented by `e`: `e.iv ++ (e.pad.take m ⊕ (e.msg ‖ e.tag))`. -/
 @[expose] def MteRec.ct (m : ℕ) (e : MteRec) : List Bool :=
   e.iv ++ List.zipWith xor (e.pad.take m) (encProd encBits encBits (e.msg, e.tag))
 
-/-- State of the ideal games of step (9.13): the cache of `(IV, pad)` pairs and the history of
-answered queries, both newest first. -/
+/-- State of the ideal games of step (9.13): `(IV, pad)` cache and query history, newest first. -/
 structure MteState where
   /-- Lazily sampled or programmed `(IV, pad)` pairs, newest first. -/
   cache : List (List Bool × List Bool) := []
   /-- Answered encryption queries, newest first. -/
   history : List MteRec := []
 
-/-- The encryption oracle of the CI game of `macThenEncrypt` over `prfCipher` with a lazily
-sampled random function in place of the PRF: an `n`-bit message is tagged, a fresh `m`-bit IV is
-drawn, its pad is looked up in the cache or drawn, and the query is logged. -/
-private noncomputable def mteFaithfulOracle (M : MACScheme) (n m : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : StateT MteState PMF (List Bool) :=
+section MteIdealOracles
+
+variable (M : MACScheme) (n m : ℕ) (km : List Bool)
+
+private noncomputable def mteFaithfulOracle (request : Unit × List Bool) :
+    StateT MteState PMF (List Bool) :=
   fun st =>
     if request.2.length == n then
       (ProbComp.eval (M.sign km request.2)).bind fun tag =>
@@ -160,17 +136,12 @@ private noncomputable def mteFaithfulOracle (M : MACScheme) (n m : ℕ) (km : Li
           (memoize (fun _ => BitString.uniformList m) r st.cache).map fun res =>
             (r ++ List.zipWith xor (res.1.take m) (encProd encBits encBits (request.2, tag)),
               ⟨res.2, ⟨r, res.1, request.2, tag⟩ :: st.history⟩)
-    else
-      PMF.pure ([], st)
+    else PMF.pure ([], st)
 
-/-- The encryption oracle of Game 1 of the proof of [BonehShoup2023], Theorem 9.3 (p. 375), for one
-PRF block and messages of exactly `n` bits; a device of that proof (#640), with no security
-statement of its own. An `n`-bit message is tagged, a fresh `m`-bit IV and a fresh pad are drawn
-whether or not the IV was used before, the reply is `IV ++ (pad ⊕ (msg ‖ tag))`, the pair
-`(IV, pad)` is put in front of the cache, and IV, pad, message and tag are logged. Other queries
-get `[]`. -/
-@[expose] noncomputable def mteForgetfulOracle (M : MACScheme) (n m : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : StateT MteState PMF (List Bool) :=
+/-- Game 1 encryption oracle for step (9.13) of [BonehShoup2023], Theorem 9.3 (p. 375, #640):
+draws a fresh IV and fresh pad on every `n`-bit query and prepends `(IV, pad)` to the cache. -/
+@[expose] noncomputable def mteForgetfulOracle (request : Unit × List Bool) :
+    StateT MteState PMF (List Bool) :=
   fun st =>
     if request.2.length == n then
       (ProbComp.eval (M.sign km request.2)).bind fun tag =>
@@ -178,41 +149,28 @@ get `[]`. -/
           (BitString.uniformList m).map fun pad =>
             (r ++ List.zipWith xor (pad.take m) (encProd encBits encBits (request.2, tag)),
               ⟨(r, pad) :: st.cache, ⟨r, pad, request.2, tag⟩ :: st.history⟩)
-    else
-      PMF.pure ([], st)
+    else PMF.pure ([], st)
 
-/-- The winning condition of Game 1 of the proof of [BonehShoup2023], Theorem 9.3 (p. 375), for one
-PRF block and messages of exactly `n` bits; a device of that proof (#640), with no security
-statement of its own. The final ciphertext is new and has `2 * m` bits, and its plaintext passes
-`mtePlaintextValid` under the pad of its IV: the first pad the cache holds for that IV, which is
-that of the most recent query with it, or a fresh pad when there is none. The source takes the
-earliest such query, "for specificity". -/
-@[expose] noncomputable def mteIdealFinal (M : MACScheme) (n m : ℕ) (km : List Bool)
-    (out : List Bool × MteState) : PMF Bool :=
+/-- Game 1 winning condition for step (9.13) of [BonehShoup2023], Theorem 9.3 (p. 375, #640):
+checks ciphertext freshness, length `2 * m`, and `mtePlaintextValid` under the cached/fresh pad. -/
+@[expose] noncomputable def mteIdealFinal (out : List Bool × MteState) : PMF Bool :=
   if !(out.2.history.map (MteRec.ct m)).contains out.1 && out.1.length == 2 * m then
     (memoize (fun _ => BitString.uniformList m) (out.1.take m) out.2.cache).map fun res =>
       mtePlaintextValid M n km (List.zipWith xor (res.1.take m) (out.1.drop m))
-  else
-    PMF.pure false
+  else PMF.pure false
 
 /-! ## The random-function step -/
 
-/-- The coins of one encryption query: the tag of the message, then the IV. -/
-private noncomputable def mteCoins (M : MACScheme) (m : ℕ) (km : List Bool)
-    (request : Unit × List Bool) : PMF (List Bool × List Bool) :=
+private noncomputable def mteCoins (request : Unit × List Bool) : PMF (List Bool × List Bool) :=
   (ProbComp.eval (M.sign km request.2)).bind fun tag =>
     (BitString.uniformList m).map fun r => (tag, r)
 
-/-- The reply to one encryption query and the history entry it adds, from its coins and pad. -/
-private def mteFinish (m : ℕ) (request : Unit × List Bool) (coins : List Bool × List Bool)
+private def mteFinish (request : Unit × List Bool) (coins : List Bool × List Bool)
     (pad : List Bool) (history : List MteRec) : List Bool × List MteRec :=
   (coins.2 ++ List.zipWith xor (pad.take m) (encProd encBits encBits (request.2, coins.1)),
     ⟨coins.2, pad, request.2, coins.1⟩ :: history)
 
-/-- The lazily sampled game represents the programming channel of
-`RandomOracle.lazyProgramHandler`. -/
-private theorem mteFaithfulOracle_step_lazyProgramHandler (M : MACScheme) (n m : ℕ)
-    (km : List Bool) (request : Unit × List Bool)
+private theorem mteFaithfulOracle_step_lazyProgramHandler (request : Unit × List Bool)
     (s : List (List Bool × List Bool) × List MteRec) :
     (RandomOracle.lazyProgramHandler (Reply := fun _ : Unit × List Bool => List Bool)
       (Coins := fun _ : Unit × List Bool => List Bool × List Bool) (BitString.uniformList m)
@@ -223,12 +181,9 @@ private theorem mteFaithfulOracle_step_lazyProgramHandler (M : MACScheme) (n m :
   rcases s with ⟨cache, history⟩
   cases hlen : request.2.length == n <;>
     simp [mteFaithfulOracle, RandomOracle.lazyProgramHandler, hlen, mteCoins, mteFinish,
-      Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.map, Function.comp_def]
+      pmf_norm, PMF.map, Function.comp_def]
 
-/-- Game 1 represents the programming channel of `RandomOracle.overwriteProgramHandler`. -/
-private theorem mteForgetfulOracle_step_overwriteProgramHandler (M : MACScheme) (n m : ℕ)
-    (km : List Bool) (request : Unit × List Bool)
+private theorem mteForgetfulOracle_step_overwriteProgramHandler (request : Unit × List Bool)
     (s : List (List Bool × List Bool) × List MteRec) :
     (RandomOracle.overwriteProgramHandler (Reply := fun _ : Unit × List Bool => List Bool)
       (Coins := fun _ : Unit × List Bool => List Bool × List Bool) (BitString.uniformList m)
@@ -239,37 +194,31 @@ private theorem mteForgetfulOracle_step_overwriteProgramHandler (M : MACScheme) 
   rcases s with ⟨cache, history⟩
   cases hlen : request.2.length == n <;>
     simp [mteForgetfulOracle, RandomOracle.overwriteProgramHandler, hlen, mteCoins, mteFinish,
-      Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.map, Function.comp_def]
+      pmf_norm, PMF.map, Function.comp_def]
 
-/-- Replacing the lazily sampled random function by a fresh pad for every query raises the
-probability that a final check accepts by at most `Q.choose 2 / 2 ^ m`: an instance of
-`RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`, with the
-one-oracle program moved to that theorem's two channels by a query on the programming channel. -/
-private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List Bool)
+private theorem mteFaithful_bind_apply_le
     {program : FunctionOracleComp Unit (List Bool)} {Q : ℕ} (hq : program.IsQueryBounded Q)
     (next : List Bool × MteState → PMF Bool) :
     ((ProbOracleComp.runWith (mteFaithfulOracle M n m km) program {}).bind next) true ≤
       ((ProbOracleComp.runWith (mteForgetfulOracle M n m km) program {}).bind next)
           true + (Q.choose 2 : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ m) := by
-  let embed : (q : Unit × List Bool) →
+  let embed (q : Unit × List Bool) :
       ProbOracleComp (OracleSpec.sum (fun _ : Unit × List Bool => List Bool)
         (fun _ : List Bool => List Bool)) (List Bool) :=
-    fun q => ProbOracleComp.query (spec := OracleSpec.sum (fun _ : Unit × List Bool => List Bool)
-      (fun _ : List Bool => List Bool)) (.inl q)
+    ProbOracleComp.query (Sum.inl q)
   have hmin : ∀ req : Unit × List Bool, (req.2.length == n) = true → ∀ r,
       ((mteCoins M m km req).map fun coins => coins.2) r ≤ (1 : ℝ≥0∞) / 2 ^ m := fun req _ r => by
-    simp only [mteCoins, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.map_id', PMF.bind_const]
+    simp only [mteCoins, pmf_norm, Function.comp_def, PMF.map_id', PMF.bind_const]
     exact BitString.uniformList_apply_le m r
   have hqS : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
       (ProbOracleComp.simulate embed program) Q :=
     ProbOracleComp.isCostBounded_simulate (cost := fun _ => 1)
-      (cost' := Sum.elim (fun _ => 1) (fun _ => 0)) (handler := embed)
+      (cost' := Sum.elim (fun _ => 1) (fun _ => 0))
       (fun q => ProbOracleComp.isCostBounded_query _ (Sum.inl q)) hq
   have hqH : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
       (ProbOracleComp.simulate embed program) 0 :=
     ProbOracleComp.isCostBounded_simulate (cost := fun _ => 0)
-      (cost' := Sum.elim (fun _ => 0) (fun _ => 1)) (handler := embed)
+      (cost' := Sum.elim (fun _ => 0) (fun _ => 1))
       (fun q => ProbOracleComp.isCostBounded_query _ (Sum.inl q))
       (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) program)
   have hrun (oracle : (q : (Unit × List Bool) ⊕ List Bool) →
@@ -279,8 +228,8 @@ private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List
       ProbOracleComp.runWith oracle (ProbOracleComp.simulate embed program) ([], []) =
         ProbOracleComp.runWith (fun q => oracle (.inl q)) program ([], []) := by
     rw [ProbOracleComp.runWith_simulate]
-    exact congrArg (fun handler => ProbOracleComp.runWith handler program ([], []))
-      (funext fun q => funext fun s => ProbOracleComp.runWith_query oracle (Sum.inl q) s)
+    exact congrArg (ProbOracleComp.runWith · program ([], []))
+      (funext fun q => funext fun s => ProbOracleComp.runWith_query oracle (.inl q) s)
   rw [← ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
       (mteFaithfulOracle_step_lazyProgramHandler M n m km) program ([], []),
     ← ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
@@ -288,40 +237,80 @@ private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List
     ← hrun, ← hrun, PMF.bind_map, PMF.bind_map]
   ro_reprogram using [hmin, hqS, hqH]
 
+end MteIdealOracles
+
 /-! ## The PRF step -/
 
-/-- The real PRF game of `mteCIToPrfDistinguisher` is the ciphertext-integrity game of
-`macThenEncrypt` over `prfCipher`. -/
-private theorem eval_prfRealGame_mteCIToPrfDistinguisher
-    (family : List Bool → List Bool → List Bool)
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (M : MACScheme) (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
-    (hmono : StrictMono ptLen) (hmsgLen : ∀ n, M.msgLen n = n)
-    (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
-      ∀ msg, msg.length = n →
-      ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encProd encBits encBits (msg, tag)).length = ptLen n)
-    (adversary : CIAdversary) (n : ℕ) :
+private theorem eval_prfIdealGame_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ)
+    (hmono : StrictMono ptLen) (adversary : CIAdversary) (n : ℕ) :
+    ProbComp.eval (prfIdealGame id id (mteCIToPrfDistinguisher M ptLen adversary) (ptLen n)) =
+      (ProbComp.eval (M.keyGen n)).bind fun km =>
+        (ProbOracleComp.runWith (mteFaithfulOracle M n (ptLen n) km) (adversary n [])
+          {}).bind (mteIdealFinal M n (ptLen n) km) := by
+  rw [prfIdealGame_eq_cached]
+  simp only [mteCIToPrfDistinguisher, GeneratorReindex.parameter_apply_of_strictMono hmono n,
+    beq_self_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun km _ => ?_
+  have hsim := ProbOracleComp.runWith_map_state (mteFaithfulOracle M n (ptLen n) km)
+    (fun (q : Unit × List Bool) (state : List (List Bool) × List (List Bool × List Bool)) =>
+      PMF.map (fun x => (x.1.1, x.1.2, x.2)) (ProbOracleComp.runWith
+        (fun (q : Unit × List Bool) s =>
+          ProbComp.eval (cachedRandomFunctionOracle (·.length == ptLen n) (ptLen n) q.2 s))
+        ((mteCIToPrfHandler M n (ptLen n) km q).run state.1) state.2))
+    (fun st : MteState => (st.history.map (MteRec.ct (ptLen n)), st.cache)) (by
+      rintro ⟨⟨⟩, msg⟩ ⟨cache, hist⟩
+      unfold mteFaithfulOracle mteCIToPrfHandler
+      dsimp only [StateT.run]
+      by_cases hmsg : (msg.length == n) = true
+      · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList]
+        refine PMF.bind_congr_on_support _ _ _ fun tag _ =>
+          PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+        simp only [cachedRandomFunctionOracle, cachedSamplerOracle,
+          BitString.length_of_mem_support_uniformList hr, beq_self_eq_true, ↓reduceIte,
+          ProbComp.eval_memoize, BitString.eval_sampleList]
+        rfl
+      · simp [hmsg, runWith_norm, pmf_norm]) (adversary n []) {}
+  dsimp only [List.map] at hsim
+  rw [← hsim, PMF.bind_map]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨ct, cache, hist⟩ _ => ?_
+  unfold mteIdealFinal
+  dsimp only [Function.comp_apply]
+  by_cases hcond :
+      (!(hist.map (MteRec.ct (ptLen n))).contains ct && ct.length == 2 * ptLen n) = true
+  · have htakeLen : (ct.take (ptLen n)).length = ptLen n := by
+      rw [List.length_take, beq_iff_eq.mp (Bool.and_eq_true_iff.mp hcond).2]
+      omega
+    simp only [hcond, ↓reduceIte, runWith_norm, pmf_norm, cachedRandomFunctionOracle,
+      cachedSamplerOracle, htakeLen, beq_self_eq_true, ProbComp.eval_memoize,
+      BitString.eval_sampleList]
+    rfl
+  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+
+section PrfStep
+
+variable (family : List Bool → List Bool → List Bool)
+  (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
+    (encProd encBits encBits) encBits)
+  (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+  (M : MACScheme) (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
+  (hmono : StrictMono ptLen) (hmsgLen : ∀ n, M.msgLen n = n)
+  (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
+    ∀ msg, msg.length = n →
+    ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
+      (encProd encBits encBits (msg, tag)).length = ptLen n)
+include hmono
+
+private theorem eval_prfRealGame_mteCIToPrfDistinguisher (adversary : CIAdversary) (n : ℕ) :
     ProbComp.eval (prfRealGame id family (mteCIToPrfDistinguisher M ptLen adversary) (ptLen n)) =
       ProbComp.eval ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
         hpairLen).ciGame adversary n) := by
-  have hparam := GeneratorReindex.parameter_apply_of_strictMono hmono n
-  have hkeyGen : ProbComp.eval
-      ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
-        hpairLen).keyGen n) =
-      (BitString.uniformList (ptLen n)).bind (fun ke =>
-        (ProbComp.eval (M.keyGen n)).bind (fun km =>
-          PMF.pure (encProd encBits encBits (ke, km)))) := by
-    simp only [macThenEncrypt, prfCipher, ProbComp.eval_bind, ProbComp.eval_pure,
-      BitString.eval_sampleList]
   simp only [prfRealGame, id_eq, ProbOracleComp.run, SymmetricCipher.ciGame,
-    mteCIToPrfDistinguisher, hparam, beq_self_eq_true, ↓reduceIte, hkeyGen, runWith_norm, pmf_norm]
-  rw [BitString.eval_sampleList]
-  refine PMF.bind_congr_on_support _ _ _ fun ke hke => ?_
-  have hkeLen : ke.length = ptLen n := BitString.length_of_mem_support_uniformList hke
-  refine PMF.bind_congr_on_support _ _ _ fun km hkm => ?_
+    mteCIToPrfDistinguisher, macThenEncrypt, prfCipher,
+    GeneratorReindex.parameter_apply_of_strictMono hmono n, beq_self_eq_true, ↓reduceIte,
+    BitString.eval_sampleList, runWith_norm, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ke hke =>
+    PMF.bind_congr_on_support _ _ _ fun km _ => ?_
+  have hkeLen := BitString.length_of_mem_support_uniformList hke
   have horacle :
       (fun (q : Unit × List Bool) (state : List (List Bool)) =>
         evalWith (sumHandler unifOracle fun q : Unit × List Bool =>
@@ -334,22 +323,21 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
     unfold mteCIToPrfHandler SymmetricCipher.ciEncryptionOracle
     dsimp only [macThenEncrypt, prfCipher, StateT.run]
     by_cases hmsg : (msg.length == n) = true
-    · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList,
-        undelimit_encProd_encBits, dropDelimited_encProd_encBits]
-      refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      have hrLen : r.length = ptLen n := BitString.length_of_mem_support_uniformList hr
+    · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, enc_simps, BitString.eval_sampleList]
+      refine PMF.bind_congr_on_support _ _ _ fun tag _ =>
+        PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+      have hrLen := BitString.length_of_mem_support_uniformList hr
       have hpadLen := (hlen ke r (hrLen.trans hkeLen.symm)).trans hkeLen
       simp [prfOracle, hrLen, List.take_of_length_le hpadLen.le]
     · simp [hmsg, runWith_norm, pmf_norm]
   rw [horacle]
   refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
-  dsimp only [macThenEncrypt, prfCipher]
-  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+  simp only [enc_simps]
   by_cases hcond : (!out.2.contains out.1 && out.1.length == 2 * ptLen n) = true
   · obtain ⟨hfresh, hlenCt⟩ := Bool.and_eq_true_iff.mp hcond
     have htakeLen : (out.1.take (ptLen n)).length = ptLen n := by
-      rw [List.length_take, beq_iff_eq.mp hlenCt]; omega
+      rw [List.length_take, beq_iff_eq.mp hlenCt]
+      omega
     have hpadLen := (hlen _ _ (htakeLen.trans hkeLen.symm)).trans hkeLen
     simp only [runWith_norm, pmf_norm, prfOracle, htakeLen, ↓reduceIte,
       List.take_of_length_le hpadLen.le, hfresh, hlenCt, Bool.true_and, Option.elim,
@@ -362,77 +350,11 @@ private theorem eval_prfRealGame_mteCIToPrfDistinguisher
     · simp only [hfresh, Bool.false_and]
     · simp [hlenCt, Option.elim]
 
-/-- The ideal PRF game of `mteCIToPrfDistinguisher` is the ciphertext-integrity game over a lazily
-sampled random function. -/
-private theorem eval_prfIdealGame_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ)
-    (hmono : StrictMono ptLen) (adversary : CIAdversary) (n : ℕ) :
-    ProbComp.eval (prfIdealGame id id (mteCIToPrfDistinguisher M ptLen adversary) (ptLen n)) =
-      (ProbComp.eval (M.keyGen n)).bind fun km =>
-        (ProbOracleComp.runWith (mteFaithfulOracle M n (ptLen n) km) (adversary n [])
-          {}).bind (mteIdealFinal M n (ptLen n) km) := by
-  have hparam := GeneratorReindex.parameter_apply_of_strictMono hmono n
-  rw [prfIdealGame_eq_cached]
-  simp only [mteCIToPrfDistinguisher, hparam, beq_self_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun km _ => ?_
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := mteFaithfulOracle M n (ptLen n) km)
-    (oracle' := fun (q : Unit × List Bool)
-        (state : List (List Bool) × List (List Bool × List Bool)) =>
-      PMF.map (fun x => (x.1.1, x.1.2, x.2))
-        (ProbOracleComp.runWith
-          (fun (q : Unit × List Bool) state =>
-            ProbComp.eval (cachedRandomFunctionOracle (·.length == ptLen n) (ptLen n) q.2 state))
-          ((mteCIToPrfHandler M n (ptLen n) km q).run state.1) state.2))
-    (represent := fun st : MteState => (st.history.map (MteRec.ct (ptLen n)), st.cache))
-    (step := by
-      rintro ⟨⟨⟩, msg⟩ ⟨cache, hist⟩
-      unfold mteFaithfulOracle mteCIToPrfHandler
-      dsimp only [StateT.run]
-      by_cases hmsg : (msg.length == n) = true
-      · simp only [hmsg, ↓reduceIte, runWith_norm, pmf_norm, BitString.eval_sampleList]
-        refine PMF.bind_congr_on_support _ _ _ fun tag _ => ?_
-        refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-        have hrLen : r.length = ptLen n := BitString.length_of_mem_support_uniformList hr
-        simp only [cachedRandomFunctionOracle, cachedSamplerOracle, hrLen, beq_self_eq_true,
-          ↓reduceIte, ProbComp.eval_memoize, BitString.eval_sampleList]
-        rfl
-      · simp [hmsg, runWith_norm, pmf_norm])
-    (adversary n []) {}
-  erw [← hsim, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨ct, cache, hist⟩ _ => ?_
-  unfold mteIdealFinal
-  dsimp only [Function.comp_apply]
-  by_cases hcond :
-      (!(hist.map (MteRec.ct (ptLen n))).contains ct && ct.length == 2 * ptLen n) = true
-  · have htakeLen : (ct.take (ptLen n)).length = ptLen n := by
-      rw [List.length_take, beq_iff_eq.mp (Bool.and_eq_true_iff.mp hcond).2]; omega
-    simp only [hcond, ↓reduceIte, runWith_norm, pmf_norm, cachedRandomFunctionOracle,
-      cachedSamplerOracle, htakeLen, beq_self_eq_true, ProbComp.eval_memoize,
-      BitString.eval_sampleList]
-    rfl
-  · simp only [hcond, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-
-/-- A step of the proof of [BonehShoup2023], Theorem 9.3 (§9.4.4, bound (9.13), p. 375), not the
-theorem itself (#640), for `macThenEncrypt` over the one-block cipher `prfCipher`, messages of
-exactly `n` bits and a polynomial schedule `ptLen`, stated in the direction the proof uses (the
-source bounds the absolute difference). For a CI adversary with at most `Q n` encryption queries,
-its winning probability is at most the PRF advantage of `mteCIToPrfDistinguisher`, plus
-`(Q n).choose 2 / 2 ^ ptLen n` for a repeated IV (the source prints `Q ^ 2 / (2 |X|)`), plus the
-winning probability in Game 1, the ideal game with a fresh pad for every query
-(`mteForgetfulOracle`, `mteIdealFinal`), whose remaining steps (9.14)–(9.17) and multi-block /
-variable-length extensions are open (#640). `StrictMono ptLen` is what `mteCIToPrfDistinguisher`
-needs to recover `n` from the PRF parameter `ptLen n`. -/
+/-- Step (9.13) of [BonehShoup2023], Theorem 9.3 (§9.4.4, p. 375, #640): bounds the CI winning
+probability of `macThenEncrypt (prfCipher ...) M ptLen` by the PRF advantage of
+`mteCIToPrfDistinguisher`, `(Q n).choose 2 / 2 ^ ptLen n`, and Game 1 (`mteForgetfulOracle`,
+`mteIdealFinal`). -/
 theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
-    (family : List Bool → List Bool → List Bool)
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (M : MACScheme) (ptLen : ℕ → ℕ) (hptLenPoly : ComputableInPolyTime ptLen encUnary encUnary)
-    (hmono : StrictMono ptLen) (hmsgLen : ∀ n, M.msgLen n = n)
-    (hpairLen : ∀ n km, km ∈ (ProbComp.eval (M.keyGen n)).support →
-      ∀ msg, msg.length = n →
-      ∀ tag ∈ (ProbComp.eval (M.sign km msg)).support,
-        (encProd encBits encBits (msg, tag)).length = ptLen n)
     (adversary : CIAdversary) (Q : ℕ → ℕ) (n : ℕ)
     (hq : (adversary n []).IsQueryBounded (Q n)) :
     (ProbComp.eval ((macThenEncrypt (prfCipher family hpoly hlen) M ptLen hptLenPoly hmsgLen
@@ -460,6 +382,8 @@ theorem eval_ciGame_macThenEncrypt_prfCipher_le_freshPads
       mteFaithful_bind_apply_le M n (ptLen n) km hq (mteIdealFinal M n (ptLen n) km)
   exact ((Game.apply_true_le_of_advantage_le le_rfl).1.trans
     (add_le_add hideal le_rfl)).trans_eq (by ring)
+
+end PrfStep
 
 /-! ## Efficiency of `B_prf` -/
 
@@ -493,7 +417,8 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
     · have hrLen : r.length = p.1.1 := BitString.length_of_mem_support_uniformList <| by
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
       refine ⟨trivial, ?_, ?_⟩
-      · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
+      · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]
+        omega
       · enc_len [List.length_zipWith, List.length_take, hrLen]
     · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
