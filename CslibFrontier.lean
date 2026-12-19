@@ -1093,6 +1093,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Elimination
 public import CslibFrontier.Foundations.Topology.Compactification.OnePoint.ProjectiveLine
 public import CslibFrontier.Computability.BranchingProgram.SemanticVsSyntacticReadKPincer.MatchingIPUpper
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerCorrect
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery.Internal
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Basic
 public import CslibFrontier.Probability.MatrixConcentration.SchattenTypeTwo
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRecut
@@ -13587,6 +13588,7 @@ public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMor
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.PointDeletion
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery.DaviesGribonval
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMRefine
 public import CslibFrontier.Computability.Circuit.Arithmetic.SDITToPIT
 public import CslibFrontier.Computability.WordRAM.GhostLoop
@@ -14543,6 +14545,7 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.ValidatedWords
 public import CslibFrontier.Computability.WordRAM.Multiword.Workspace
 public import CslibFrontier.Crypto.Game.Linear
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery.RestrictedAdjoint
 public import CslibFrontier.Crypto.Primitives.NonMalleableCode
 public import CslibFrontier.Computability.Complexity.Classes.A0PP.Oracle
 public import CslibFrontier.Computability.Communication.CliqueIndependentSet
@@ -15416,6 +15419,7 @@ public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import CslibFrontier.Crypto.Computational.Pairing.SOK
 public import CslibFrontier.Computability.WordRAM.FourRussians.AlgoReduce
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery.CaiZhang
 public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition
 public import CslibFrontier.Computability.Circuit.Arithmetic.CircuitLowerBound
@@ -16817,6 +16821,7 @@ public import CslibFrontier.Foundations.NumberTheory.DirichletLegendreThreeSquar
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.KeyConditioned
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace
 public import CslibFrontier.GameTheory.Reputation.PeerPrediction
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery.IterativeRecovery
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.SLTowers
 public import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Quantum.QAC0Depth2Parity.MiddleState

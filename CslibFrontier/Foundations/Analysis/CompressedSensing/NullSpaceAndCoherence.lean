@@ -122,6 +122,10 @@ open scoped Classical in
 @[expose] def IsSparse {N : ℕ} (s : ℕ) (x : Fin N → ℝ) : Prop :=
   ∃ S : Finset (Fin N), S.card ≤ s ∧ ∀ j : Fin N, j ∉ S → x j = 0
 
+/-- The zero vector is `s`-sparse for every sparsity level `s`. -/
+theorem isSparse_zero {N s : ℕ} : IsSparse s (0 : Fin N → ℝ) :=
+  ⟨∅, Nat.zero_le s, fun _ _ => rfl⟩
+
 /-- Coordinate restriction of `x : Fin N → ℝ` to a subset `S : Finset (Fin N)`. -/
 @[expose] noncomputable def restrictSupport {N : ℕ} (S : Finset (Fin N))
     (x : Fin N → ℝ) : Fin N → ℝ :=

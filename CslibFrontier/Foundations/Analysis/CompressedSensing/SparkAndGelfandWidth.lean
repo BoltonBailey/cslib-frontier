@@ -18,13 +18,8 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Dimension.RankNullity
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Topology.MetricSpace.Bounded
 
 /-!
 # Kruskal Spark, Sparse Packing, Instance-Optimal Recovery, and Gelfand Width Lower Bounds
@@ -372,9 +367,6 @@ private theorem AdaptiveLinearDecoder.eval_const {N : ℕ} (xHat : Fin N → ℝ
 private theorem isSparse_single {N : ℕ} (j : Fin N) (c : ℝ) :
     IsSparse 1 (Pi.single j c) :=
   ⟨{j}, by simp, fun i hi => by simp [show i ≠ j by simpa using hi]⟩
-
-private theorem isSparse_zero {N s : ℕ} : IsSparse s (0 : Fin N → ℝ) :=
-  ⟨∅, Nat.zero_le s, fun _ _ => rfl⟩
 
 private theorem adaptive_one_sparse_threshold_of_exists {m N : ℕ}
     (h : ∃ P : AdaptiveLinearDecoder N m,
