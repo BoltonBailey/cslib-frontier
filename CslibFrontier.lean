@@ -12631,6 +12631,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TQBF.Closed
 public import CslibFrontier.Foundations.Data.List.InsertIdx
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
 public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Security.Hybrid
+public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.BranchCompile.Spec
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.LinearReduction
 public import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
@@ -17443,6 +17444,7 @@ public import CslibFrontier.Computability.PolyTime.FixedPointExp
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.Lemma64.Realization
 public import CslibFrontier.Computability.Catalytic.ThresholdLayer.StackMachine
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.PolyTime
+public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.BranchCompile.PolyTime
 public import CslibFrontier.Algorithms.WordRAM.StoerWagner
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.TimedRound
 public import CslibFrontier.GameTheory.Security.AdverseSelection
@@ -18237,6 +18239,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Sim
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.Probability.BitString.ZModPow2
+public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.BranchCompile.Core
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentPorts
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Budget
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Tower
