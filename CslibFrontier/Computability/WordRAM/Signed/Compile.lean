@@ -74,28 +74,21 @@ private theorem size_arithmeticCode (f : Arithmetic) : (arithmeticCode (r := r) 
 
 private theorem size_compileOp (o : GenericRAM.Op model r) : (compileOp o).size ≤ 31 := by
   cases o with
-  | alu f d args =>
-    simp only [compileOp, operandsCode, Program.Code.size]
-    have hsize := size_arithmeticCode (r := r) f
-    simp only [Code.size] at hsize
+  | alu f _ _ =>
+    have := size_arithmeticCode (r := r) f
+    simp only [compileOp, operandsCode, Code.size, Program.Code.size] at this ⊢
     omega
   | _ => simp [compileOp, addressCode, Code.size]
 
 private theorem size_compileCond (c : GenericRAM.Cond model r) : (compileCond c).size ≤ 20 := by
   cases c with
-  | test f args => cases f <;> simp [compileCond, operandsCode, less, Code.size]
+  | test f _ => cases f <;> simp [compileCond, operandsCode, less, Code.size]
 
 /-- Every live prefix fits in its fixed-size block. -/
 theorem length_rawBlock_le (base pc : ℕ) (i : GenericRAM.Instr model r) :
     (rawBlock base pc i).length ≤ 64 := by
-  cases i <;> simp only [rawBlock, List.length_append, WordRAM.Code.length_assemble,
-    List.length_cons, List.length_nil]
-  · have := size_compileOp ‹_›
-    omega
-  · omega
-  · have := size_compileCond ‹_›
-    omega
-  · omega
+  cases i <;> simp only [rawBlock, List.length_append, Code.length_assemble,
+    List.length_cons, List.length_nil] <;> grind [size_compileOp, size_compileCond]
 
 /-- Every source instruction occupies exactly sixty-four target slots. -/
 @[simp]
@@ -121,8 +114,7 @@ private theorem contains_raw {base start : ℕ} {p : GenericRAM.Program model r}
 
 private theorem continue_eq {w : ℕ} {s t : GenericRAM.State model r}
     (h : GenericRAM.Outcome.continue w s = .next t) : s = t := by
-  unfold GenericRAM.Outcome.continue at h
-  split_ifs at h; simp_all
+  by_cases hpc : s.pc < 2 ^ w <;> simp_all [GenericRAM.Outcome.continue]
 
 private theorem next_simulation {w base : ℕ} {p : GenericRAM.Program model r}
     {q : WordRAM.Program .standard (r + 9)} {s t : GenericRAM.State model r}
@@ -146,18 +138,13 @@ private theorem next_simulation {w base : ℕ} {p : GenericRAM.Program model r}
     have hc := hcode s.pc _ hi
     obtain ⟨y, ⟨k, hk, hex⟩, hyr, hyo, hyrep⟩ := exec_compileCond c hx htest
     have hr := hex.runs hc.append_left
-    have hb : q[entry base s.pc + (compileCond c).size]? =
-        some (.branch (.eq result two) (entry base target)) := by
-      simpa using hc.append_right.head
-    have hs := WordRAM.step_branch (w := w + 2) (s := ⟨_, y⟩) hb
+    have hs := WordRAM.step_branch (w := w + 2) (s := ⟨_, y⟩) (by simpa using hc.append_right.head)
     simp only [WordRAM.Cond.holds_eq, hyr, hyo] at hs
     cases b with
     | false =>
-      have hlast : WordRAM.Next (w + 2) q ⟨entry base s.pc + (compileCond c).size + 1, y⟩
-          ⟨entry base (s.pc + 1), y⟩ := WordRAM.step_jump (by
-        simpa only [WordRAM.Code.length_assemble] using hc.append_right.cons_tail.head)
-      exact ⟨y, k + 1 + 1, by omega,
-        (hr.tail _ _ _ _ (by simpa [WordRAM.Next] using hs)).tail _ _ _ _ hlast, hyrep⟩
+      exact ⟨y, k + 2, by omega, (hr.tail _ _ _ _ (by simpa [WordRAM.Next] using hs)).tail _ _ _ _
+        (WordRAM.step_jump (s := ⟨entry base s.pc + (compileCond c).size + 1, y⟩)
+          (by simpa using hc.append_right.cons_tail.head)), hyrep⟩
     | true =>
       exact ⟨y, k + 1, by omega, hr.tail _ _ _ _ (by simpa [WordRAM.Next] using hs), hyrep⟩
 
@@ -177,8 +164,7 @@ private theorem runs_simulation {w base n : ℕ} {p : GenericRAM.Program model r
 
 private theorem continue_ne_halt {w : ℕ} (s : GenericRAM.State model r) (v : ℤ) :
     GenericRAM.Outcome.continue w s ≠ .halt v := by
-  unfold GenericRAM.Outcome.continue
-  split_ifs <;> simp
+  by_cases hpc : s.pc < 2 ^ w <;> simp [GenericRAM.Outcome.continue, hpc]
 
 private theorem halt_simulation {w base : ℕ} {p : GenericRAM.Program model r}
     {q : WordRAM.Program .standard (r + 9)} {s : GenericRAM.State model r} {v : ℤ}
@@ -200,9 +186,8 @@ theorem contains_compileFrom (pre : WordRAM.Program .standard (r + 9))
     (hi : p[pc]? = some i) :
     (pre ++ compileFrom pre.length 0 p).Contains
       (entry pre.length pc) (rawBlock pre.length pc i) := by
-  have hstart : (pre ++ compileFrom pre.length 0 p).Contains (entry pre.length 0)
-      (compileFrom pre.length 0 p) := ⟨pre, [], by simp, by simp [entry]⟩
-  simpa only [Nat.zero_add] using contains_raw hstart hi
+  simpa only [Nat.zero_add] using
+    contains_raw (base := pre.length) (start := 0) ⟨pre, [], by simp, by simp [entry]⟩ hi
 
 /-- Every successful source run prefix preserves the represented register file and memory
 at the translated instruction boundary, within thirty-two target instructions per step.
@@ -213,8 +198,8 @@ theorem runs_compile {w n : ℕ} {p : GenericRAM.Program model r}
     (hx : Represents w s.data x) (hr : GenericRAM.Runs w p s t n) :
     ∃ y k, k ≤ 32 * n ∧
       WordRAM.Runs (w + 2) (pre ++ compileFrom pre.length 0 p)
-        ⟨entry pre.length s.pc, x⟩ ⟨entry pre.length t.pc, y⟩ k ∧ Represents w t.data y := by
-  exact runs_simulation (fun pc i hi => contains_compileFrom pre hi) hx hr
+        ⟨entry pre.length s.pc, x⟩ ⟨entry pre.length t.pc, y⟩ k ∧ Represents w t.data y :=
+  runs_simulation (fun _ _ hi => contains_compileFrom pre hi) hx hr
 
 /-- Every successful source run of a signed RAM program transfers to the compiled
 unsigned program at width `w + 2` in at most thirty-two target instructions per source

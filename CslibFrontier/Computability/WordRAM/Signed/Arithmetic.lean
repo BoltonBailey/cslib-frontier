@@ -70,23 +70,22 @@ abbrev signB : Fin (r + 9) := ⟨7, by omega⟩
 /-- Constant zero, used to normalize the result. -/
 abbrev zero : Fin (r + 9) := ⟨8, by omega⟩
 
+@[local grind =]
 private def signedValue (m s : ℕ) : ℤ := if s = 0 then m else -(m : ℤ)
 
+@[local grind =]
 private def packed (m s : ℕ) : ℕ := 2 * m + if m = 0 then 0 else s
 
-private theorem encode_signedValue {m s : ℕ} (hs : s ≤ 1) :
-    encode (signedValue m s) = packed m s := by
-  by_cases hz : m = 0
-  · simp [signedValue, packed, encode, hz]
-  · by_cases hs0 : s = 0
-    · simp [signedValue, packed, encode, hs0, hz]
-    · simp [signedValue, packed, encode, show s = 1 by omega, hz, show 0 < m by omega]
+@[local grind =]
+private theorem packed_eq_encode {m s : ℕ} (hs : s ≤ 1) :
+    packed m s = encode (signedValue m s) := by
+  grind [encode]
 
-private theorem signedValue_encode (z : ℤ) :
-    signedValue z.natAbs (if z < 0 then 1 else 0) = z := by
-  by_cases hz : z < 0
-  · simp [signedValue, hz, Int.ofNat_natAbs_of_nonpos (by omega : z ≤ 0)]
-  · simp [signedValue, hz, ← Int.eq_natAbs_of_nonneg (by omega : 0 ≤ z)]
+private theorem signedValue_mul {m₁ m₂ s₁ s₂ : ℕ} (hs₁ : s₁ ≤ 1) (hs₂ : s₂ ≤ 1) :
+    signedValue m₁ s₁ * signedValue m₂ s₂ =
+      signedValue (m₁ * m₂) (if s₁ = s₂ then 0 else 1) := by
+  dsimp [signedValue]
+  split_ifs <;> first | contradiction | omega | simp
 
 /-- Decode the two input words into four scratch registers in six instructions. -/
 def unpack : Code .standard (r + 9) := ram[
@@ -164,7 +163,7 @@ def modulo : Code .standard (r + 9) := ram[
 private theorem exec_unpack {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
     (hb : GenericRAM.Signed.Fits w b) (x : Data (r + 9))
     (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
-    ∃ y, ExecWithin (w + 2) unpack x y 6 ∧ y.regs two = 2 ∧ y.regs zero = 0 ∧
+    ∃ y, ExecWithin (w + 2) unpack x y 6 ∧ y.regs zero = 0 ∧
       y.regs left = encode a ∧ y.regs magA = a.natAbs ∧ y.regs magB = b.natAbs ∧
       y.regs signA = (if a < 0 then 1 else 0) ∧ y.regs signB = (if b < 0 then 1 else 0) ∧
       y.mem = x.mem := by
@@ -173,13 +172,11 @@ private theorem exec_unpack {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w
   wram_exec [unpack, hxa, hxb, encode_div_two, encode_mod_two]
   wram_simp [hxa]
 
-private theorem exec_finish {w : ℕ} (x : Data (r + 9)) {m s : ℕ}
-    (hm : x.regs result = m) (hs : x.regs signA = s) (hz : x.regs zero = 0)
-    (hfit : Fits w (2 * m + s)) :
-    ∃ y, ExecWithin w finish x y 4 ∧ y.regs result = packed m s ∧ y.mem = x.mem := by
-  wram_exec [finish, hm, hs, hz]
-  · wram_simp [packed, hc]
-  · wram_simp [packed, hc, two_mul]
+private theorem exec_finish {w : ℕ} (x : Data (r + 9)) (hz : x.regs zero = 0)
+    (hfit : Fits w (2 * x.regs result + x.regs signA)) :
+    ∃ y, ExecWithin w finish x y 4 ∧
+      y.regs result = packed (x.regs result) (x.regs signA) ∧ y.mem = x.mem := by
+  wram_exec [finish, hz] <;> wram_simp [packed, hc, two_mul]
 
 private theorem exec_addCore {w : ℕ} (x : Data (r + 9)) {a b sa sb : ℕ}
     (ha : x.regs magA = a) (hb : x.regs magB = b)
@@ -189,25 +186,13 @@ private theorem exec_addCore {w : ℕ} (x : Data (r + 9)) {a b sa sb : ℕ}
       y.regs result = encode (signedValue a sa + signedValue b sb) ∧ y.mem = x.mem := by
   unfold addCore addMagnitudes
   generalize hfin : (finish : Code .standard (r + 9)) = sub
-  wram_exec [ha, hb, hsa, hsb]
-  · subst hfin
-    wram_call (exec_finish _ (by wram_simp; rfl) (by wram_simp [hsa]; rfl) (by wram_simp [hz])
-        (by fits)) with y ⟨hyr, hym⟩
-    refine ⟨by omega, ?_, hym⟩
-    rw [hyr, ← encode_signedValue hsa1]
-    congr 1; unfold signedValue; split_ifs <;> omega
-  · subst hfin
-    wram_call (exec_finish _ (by wram_simp; rfl) (by wram_simp; rfl) (by wram_simp [hz])
-        (by fits)) with y ⟨hyr, hym⟩
-    refine ⟨by omega, ?_, hym⟩
-    rw [hyr, ← encode_signedValue hsb1]
-    congr 1; unfold signedValue; split_ifs <;> omega
-  · subst hfin
-    wram_call (exec_finish _ (by wram_simp; rfl) (by wram_simp [hsa]; rfl) (by wram_simp [hz])
-        (by fits)) with y ⟨hyr, hym⟩
-    refine ⟨by omega, ?_, hym⟩
-    rw [hyr, ← encode_signedValue hsa1]
-    congr 1; unfold signedValue; split_ifs <;> omega
+  wram_exec [ha, hb, hsa, hsb] <;>
+    · subst hfin
+      wram_call (exec_finish _ (by wram_simp [hz]) (by
+        wram_simp [hsa]
+        fits)) with y ⟨hyr, hym⟩
+      wram_simp [hsa] at hyr
+      exact ⟨by omega, by grind, hym⟩
 
 /-- Memory and registers outside the output and six scratch registers are unchanged. -/
 def Frame (x y : Data (r + 9)) : Prop :=
@@ -224,24 +209,34 @@ private theorem preserves {i : Fin (r + 9)} (hi : i.val < 2 ∨ 9 ≤ i.val) :
     result, two, zero, magA, magB, signA, signB, Fin.ext_iff]
   omega
 
+private theorem exec_unpacked {w T : ℕ} {a b : ℤ} {body : Code .standard (r + 9)}
+    (ha : GenericRAM.Signed.Fits w a) (hb : GenericRAM.Signed.Fits w b)
+    (x : Data (r + 9)) (hxa : x.regs left = encode a) (hxb : x.regs right = encode b)
+    {v : ℕ}
+    (hpres : ∀ i : Fin (r + 9), i.val < 2 ∨ 9 ≤ i.val → (Code.seq unpack body).Preserves i)
+    (hbody : ∀ z : Data (r + 9), z.regs zero = 0 → z.regs left = encode a →
+      z.regs magA = a.natAbs → z.regs magB = b.natAbs →
+      z.regs signA = (if a < 0 then 1 else 0) → z.regs signB = (if b < 0 then 1 else 0) →
+      WP (w + 2) body z fun y t => t ≤ T ∧ y.regs result = v ∧ y.mem = z.mem) :
+    ∃ y, ExecWithin (w + 2) (.seq unpack body) x y (T + 6) ∧
+      y.regs result = v ∧ Frame x y := by
+  obtain ⟨z, hz, hz0, hzl, hma, hmb, hsa, hsb, hzm⟩ := exec_unpack ha hb x hxa hxb
+  obtain ⟨y, hy, hyr, hym⟩ := (hbody z hz0 hzl hma hmb hsa hsb).exists_execWithin
+  have he := hz.seq hy
+  exact ⟨y, by simpa [Nat.add_comm] using he, hyr, hym.trans hzm,
+    fun i hi => he.regs_eq (hpres i hi)⟩
+
 /-- Signed addition runs within fifteen instructions at unsigned width `w + 2`.
 The result is exact even when the sum does not fit the source signed range. -/
 theorem exec_add {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
     (hb : GenericRAM.Signed.Fits w b) (x : Data (r + 9))
     (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
     ∃ y, ExecWithin (w + 2) add x y 15 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .add a b) ∧ Frame x y := by
-  have hrun : ∃ y, ExecWithin (w + 2) add x y 15 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .add a b) ∧ y.mem = x.mem := by
-    unfold add
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_unpack ha hb x hxa hxb) with z ⟨_, hz0, _, hma, hmb, hsa, hsb, hzm⟩
-    wram_call (exec_addCore z hma hmb hsa hsb hz0 (by split_ifs <;> omega)
-        (by split_ifs <;> omega) (by fits)) with y ⟨hyr, hym⟩
-    exact ⟨by omega, by simpa only [signedValue_encode, GenericRAM.Signed.Arithmetic.eval]
-      using hyr, hym.trans hzm⟩
-  obtain ⟨y, he, hyr, hym⟩ := hrun
-  exact ⟨y, he, hyr, hym, fun i hi => he.regs_eq (preserves hi).1⟩
+      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .add a b) ∧ Frame x y :=
+  exec_unpacked (T := 9) ha hb x hxa hxb (fun _ hi => (preserves hi).1)
+    fun z hz0 _ hma hmb hsa hsb =>
+      WP.of_spec (exec_addCore z hma hmb hsa hsb hz0 (by grind) (by grind) (by fits))
+        fun _ ⟨hyr, hym⟩ => ⟨le_rfl, by grind [GenericRAM.Signed.Arithmetic.eval], hym⟩
 
 /-- Signed subtraction runs within seventeen instructions at unsigned width `w + 2`.
 The result is exact even when the difference does not fit the source signed range. -/
@@ -250,25 +245,17 @@ theorem exec_subtract {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
     (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
     ∃ y, ExecWithin (w + 2) subtract x y 17 ∧
       y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .sub a b) ∧ Frame x y := by
-  have hrun : ∃ y, ExecWithin (w + 2) subtract x y 17 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .sub a b) ∧ y.mem = x.mem := by
-    unfold subtract flipRightSign
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_unpack ha hb x hxa hxb) with z ⟨_, hz0, _, hma, hmb, hsa, hsb, hzm⟩
-    generalize hcore : (addCore : Code .standard (r + 9)) = sub
-    wram_exec [hsb]
-    subst hcore
-    wram_call (exec_addCore _ (by wram_simp [hma]; rfl) (by wram_simp [hmb]; rfl)
-        (by wram_simp [hsa]; rfl) (by wram_simp; rfl) (by wram_simp [hz0])
-        (by split_ifs <;> omega) (by split_ifs <;> omega) (by fits)) with y ⟨hyr, hym⟩
-    have hneg : signedValue b.natAbs (1 - if b < 0 then 1 else 0) = -b := by
-      by_cases h : b < 0
-      · simp [signedValue, h, Int.ofNat_natAbs_of_nonpos (by omega : b ≤ 0)]
-      · simp [signedValue, h, ← Int.eq_natAbs_of_nonneg (by omega : 0 ≤ b)]
-    exact ⟨by omega, by simpa only [signedValue_encode, hneg, sub_eq_add_neg,
-      GenericRAM.Signed.Arithmetic.eval] using hyr, hym.trans hzm⟩
-  obtain ⟨y, he, hyr, hym⟩ := hrun
-  exact ⟨y, he, hyr, hym, fun i hi => he.regs_eq (preserves hi).2.1⟩
+  refine exec_unpacked (T := 11) ha hb x hxa hxb (fun _ hi => (preserves hi).2.1)
+    fun z hz0 _ hma hmb hsa hsb => ?_
+  unfold flipRightSign
+  generalize hcore : (addCore : Code .standard (r + 9)) = sub
+  wram_exec [hsb]
+  subst hcore
+  wram_call (exec_addCore _ (a := a.natAbs) (b := b.natAbs)
+      (sa := if a < 0 then 1 else 0) (sb := 1 - if b < 0 then 1 else 0)
+      (by wram_simp [hma]) (by wram_simp [hmb]) (by wram_simp [hsa]) (by wram_simp)
+      (by wram_simp [hz0]) (by grind) (by grind) (by fits)) with y ⟨hyr, hym⟩
+  exact ⟨by omega, by grind [GenericRAM.Signed.Arithmetic.eval], hym⟩
 
 /-- Signed multiplication runs within fourteen instructions at unsigned width `w + 2`,
 provided the mathematical product fits the source signed range. No double-width unsigned
@@ -279,30 +266,29 @@ theorem exec_multiply {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
     ∃ y, ExecWithin (w + 2) multiply x y 14 ∧
       y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .mul a b) ∧ Frame x y := by
   have hprod_fit : Fits (w + 2) (2 * (a.natAbs * b.natAbs) + 1) := by
-    rw [← Int.natAbs_mul]; fits
-  have hrun : ∃ y, ExecWithin (w + 2) multiply x y 14 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .mul a b) ∧ y.mem = x.mem := by
-    unfold multiply multiplyMagnitudes
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_unpack ha hb x hxa hxb) with z ⟨_, hz0, _, hma, hmb, hsa, hsb, hzm⟩
-    generalize hfin : (finish : Code .standard (r + 9)) = sub
-    wram_exec [hma, hmb, hsa, hsb] <;>
-      · subst hfin
-        wram_call (exec_finish _ (by wram_simp; rfl) (by wram_simp; rfl) (by wram_simp [hz0])
-            (by fits)) with y ⟨hyr, hym⟩
-        refine ⟨by omega, ?_, hym.trans hzm⟩
-        rw [hyr, ← encode_signedValue (by decide), ← signedValue_encode a, ← signedValue_encode b]
-        dsimp only [signedValue, GenericRAM.Signed.Arithmetic.eval]
-        split_ifs at hc ⊢ <;> simp_all
-  obtain ⟨y, he, hyr, hym⟩ := hrun
-  exact ⟨y, he, hyr, hym, fun i hi => he.regs_eq (preserves hi).2.2.1⟩
+    rw [← Int.natAbs_mul]
+    fits
+  refine exec_unpacked (T := 8) ha hb x hxa hxb (fun _ hi => (preserves hi).2.2.1)
+    fun z hz0 _ hma hmb hsa hsb => ?_
+  unfold multiplyMagnitudes
+  generalize hfin : (finish : Code .standard (r + 9)) = sub
+  wram_exec [hma, hmb, hsa, hsb] <;>
+    · subst hfin
+      wram_call (exec_finish _ (by wram_simp [hz0]) (by
+        wram_simp
+        fits)) with y ⟨hyr, hym⟩
+      wram_simp at hyr
+      exact ⟨by omega, by grind [GenericRAM.Signed.Arithmetic.eval], hym⟩
 
+@[local grind =]
 private def divMagnitude (a b sa : ℕ) : ℕ :=
   if 0 < b then a / b + if 0 < sa ∧ 0 < a % b then 1 else 0 else 0
 
+@[local grind =]
 private def divSign (b sa sb : ℕ) : ℕ :=
   if 0 < b then if sa = sb then 0 else 1 else 0
 
+@[local grind =]
 private def modMagnitude (a b sa : ℕ) : ℕ :=
   if 0 < a % b then if 0 < sa then b - a % b else a % b else 0
 
@@ -310,46 +296,30 @@ private theorem div_mod_signedValue {m n sa sb : ℕ} (hn : 0 < n) (hsa : sa ≤
     (modMagnitude m n sa : ℤ) +
       signedValue n sb * signedValue (divMagnitude m n sa) (divSign n sa sb) =
       signedValue m sa := by
-  have hrlt : m % n < n := Nat.mod_lt m hn
-  have hmn : (n : ℤ) * (m / n : ℕ) + (m % n : ℕ) = (m : ℤ) := by
-    exact_mod_cast Nat.div_add_mod m n
-  simp only [divMagnitude, divSign, modMagnitude, signedValue, hn, ↓reduceIte]
-  generalize m / n = q at hmn ⊢
-  generalize m % n = r at hmn hrlt ⊢
-  rcases (by omega : sa = 0 ∨ sa = 1) with rfl | rfl <;>
-    rcases (by omega : sb = 0 ∨ sb = 1) with rfl | rfl <;>
-    by_cases hr0 : 0 < r
-  all_goals
-    simp only [hr0, ↓reduceIte, Nat.lt_irrefl, zero_lt_one, true_and, false_and,
-      Nat.reduceEqDiff, Nat.cast_add, Nat.cast_one, Nat.cast_zero,
-      Nat.cast_sub (le_of_lt hrlt), mul_neg, neg_mul, mul_add, mul_one, mul_zero]
-    omega
+  rw [signedValue_mul hsb (by grind)]
+  have := Nat.div_add_mod m n
+  have := Nat.mod_lt m hn
+  grind [Nat.mul_add]
 
 private theorem div_mod_nonzero {a b : ℤ} (hb : b ≠ 0) :
-    let sa : ℕ := if a < 0 then 1 else 0
-    let sb : ℕ := if b < 0 then 1 else 0
-    a / b = signedValue (divMagnitude a.natAbs b.natAbs sa) (divSign b.natAbs sa sb) ∧
-      a % b = (modMagnitude a.natAbs b.natAbs sa : ℤ) := by
-  dsimp only
-  set sa : ℕ := if a < 0 then 1 else 0
-  set sb : ℕ := if b < 0 then 1 else 0
+    a / b = signedValue (divMagnitude a.natAbs b.natAbs (if a < 0 then 1 else 0))
+      (divSign b.natAbs (if a < 0 then 1 else 0) (if b < 0 then 1 else 0)) ∧
+      a % b = (modMagnitude a.natAbs b.natAbs (if a < 0 then 1 else 0) : ℤ) := by
   have hn : 0 < b.natAbs := Int.natAbs_pos.mpr hb
-  have hrlt : a.natAbs % b.natAbs < b.natAbs := Nat.mod_lt a.natAbs hn
-  have heq : (modMagnitude a.natAbs b.natAbs sa : ℤ) +
-      b * signedValue (divMagnitude a.natAbs b.natAbs sa) (divSign b.natAbs sa sb) = a := by
-    simpa only [sa, sb, signedValue_encode] using
-      div_mod_signedValue (m := a.natAbs) (sa := sa) (sb := sb) hn
-        (by dsimp only [sa]; split_ifs <;> omega) (by dsimp only [sb]; split_ifs <;> omega)
-  have hmod_lt : (modMagnitude a.natAbs b.natAbs sa : ℤ) < (b.natAbs : ℤ) := by
-    simp only [modMagnitude, Nat.cast_lt]
-    generalize a.natAbs % b.natAbs = r at hrlt ⊢
-    split_ifs <;> omega
+  have hdm := div_mod_signedValue (m := a.natAbs) (n := b.natAbs)
+    (sa := if a < 0 then 1 else 0) (sb := if b < 0 then 1 else 0) hn (by grind) (by grind)
+  have hlt := Nat.mod_lt a.natAbs hn
   by_cases hbp : 0 < b
-  · exact (Int.ediv_emod_unique hbp).mpr
-      ⟨heq, Nat.cast_nonneg _, by simpa [← Int.eq_natAbs_of_nonneg (le_of_lt hbp)] using hmod_lt⟩
-  · exact (Int.ediv_emod_unique' (by omega : b < 0)).mpr
-      ⟨heq, Nat.cast_nonneg _,
-        by simpa [Int.ofNat_natAbs_of_nonpos (by omega : b ≤ 0)] using hmod_lt⟩
+  · exact (Int.ediv_emod_unique hbp).mpr ⟨by grind, Nat.cast_nonneg _, by grind⟩
+  · exact (Int.ediv_emod_unique' (by omega)).mpr ⟨by grind, Nat.cast_nonneg _, by grind⟩
+
+private theorem ediv_eq_signedValue (a b : ℤ) :
+    a / b = signedValue (divMagnitude a.natAbs b.natAbs (if a < 0 then 1 else 0))
+      (divSign b.natAbs (if a < 0 then 1 else 0) (if b < 0 then 1 else 0)) := by
+  by_cases hb : b = 0
+  · subst hb
+    grind
+  · exact (div_mod_nonzero hb).1
 
 /-- Signed Euclidean division runs within twenty instructions at unsigned width `w + 2`,
 including Lean's `a / 0 = 0` convention. The result is exact even at the minimum/`-1`
@@ -362,35 +332,25 @@ theorem exec_divide {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
       y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .div a b) ∧ Frame x y := by
   let sa : ℕ := if a < 0 then 1 else 0
   let sb : ℕ := if b < 0 then 1 else 0
-  have hsa1 : sa ≤ 1 := by dsimp [sa]; split_ifs <;> omega
+  have : sa ≤ 1 := by grind
   have hqfit : Fits (w + 2) (2 * (a.natAbs / b.natAbs + 1) + 1) := by fits
-  have hpre_spec (z : Data (r + 9)) (hz0 : z.regs zero = 0) (hma : z.regs magA = a.natAbs)
-      (hmb : z.regs magB = b.natAbs) (hsa' : z.regs signA = sa) (hsb' : z.regs signB = sb) :
-      ∃ q, ExecWithin (w + 2) divideMagnitudes z q 10 ∧
-        q.regs result = divMagnitude a.natAbs b.natAbs sa ∧
-        q.regs signA = divSign b.natAbs sa sb ∧ q.regs zero = 0 ∧ q.mem = z.mem := by
+  refine exec_unpacked (T := 14) ha hb x hxa hxb (fun _ hi => (preserves hi).2.2.2.1)
+    fun z hz0 _ hma hmb hsa' hsb' => ?_
+  have hpre : ∃ q, ExecWithin (w + 2) divideMagnitudes z q 10 ∧
+      q.regs result = divMagnitude a.natAbs b.natAbs sa ∧
+      q.regs signA = divSign b.natAbs sa sb ∧ q.regs zero = 0 ∧ q.mem = z.mem := by
     wram_exec [divideMagnitudes, hz0, hma, hmb, hsa', hsb'] <;>
       · wram_simp [hz0]
-        dsimp only [divMagnitude, divSign]
-        split_ifs <;> omega
-  have hrun : ∃ y, ExecWithin (w + 2) divide x y 20 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .div a b) ∧ y.mem = x.mem := by
-    unfold divide
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_unpack ha hb x hxa hxb) with z ⟨_, hz0, _, hma, hmb, hsa', hsb', hzm⟩
-    refine WP.seq ?_
-    wram_call (hpre_spec z hz0 hma hmb hsa' hsb') with q ⟨hqm, hqs, hq0, hqmem⟩
-    have hdm_le : divMagnitude a.natAbs b.natAbs sa ≤ a.natAbs / b.natAbs + 1 := by
-      unfold divMagnitude; generalize a.natAbs / b.natAbs = k; split_ifs <;> omega
-    have hds_le : divSign b.natAbs sa sb ≤ 1 := by unfold divSign; split_ifs <;> omega
-    wram_call (exec_finish q hqm hqs hq0 (by fits)) with y ⟨hyr, hym⟩
-    refine ⟨by omega, ?_, hym.trans (hqmem.trans hzm)⟩
-    rw [hyr, ← encode_signedValue hds_le]
-    by_cases hb0 : b = 0
-    · subst hb0; simp [divMagnitude, divSign, signedValue, GenericRAM.Signed.Arithmetic.eval]
-    · simp only [GenericRAM.Signed.Arithmetic.eval, (div_mod_nonzero hb0).1, sa, sb]
-  obtain ⟨y, he, hyr, hym⟩ := hrun
-  exact ⟨y, he, hyr, hym, fun i hi => he.regs_eq (preserves hi).2.2.2.1⟩
+        grind
+  wram_call hpre with q ⟨hqm, hqs, hq0, hqmem⟩
+  have hdm_le : divMagnitude a.natAbs b.natAbs sa ≤ a.natAbs / b.natAbs + 1 := by grind
+  have hds_le : divSign b.natAbs sa sb ≤ 1 := by grind
+  wram_call (exec_finish q hq0 (by
+    rw [hqm, hqs]
+    fits)) with y ⟨hyr, hym⟩
+  rw [hqm, hqs] at hyr
+  exact ⟨by omega, by grind [ediv_eq_signedValue, GenericRAM.Signed.Arithmetic.eval],
+    hym.trans hqmem⟩
 
 /-- Signed Euclidean remainder runs within thirteen instructions at unsigned width `w + 2`,
 including Lean's `a % 0 = a` convention. -/
@@ -399,34 +359,15 @@ theorem exec_modulo {w : ℕ} {a b : ℤ} (ha : GenericRAM.Signed.Fits w a)
     (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
     ∃ y, ExecWithin (w + 2) modulo x y 13 ∧
       y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .mod a b) ∧ Frame x y := by
-  let sa : ℕ := if a < 0 then 1 else 0
-  have hrun : ∃ y, ExecWithin (w + 2) modulo x y 13 ∧
-      y.regs result = encode (GenericRAM.Signed.Arithmetic.eval .mod a b) ∧ y.mem = x.mem := by
-    unfold modulo moduloCore
-    refine (WP.seq ?_).exists_execWithin
-    wram_call (exec_unpack ha hb x hxa hxb) with z ⟨_, hz0, hzl, hma, hmb, hsa', _, hzm⟩
-    change z.regs signA = sa at hsa'
-    wram_exec [hz0, hzl, hma, hmb, hsa']
-    · have hb0 : b ≠ 0 := Int.natAbs_pos.mp ‹_›
-      have hmod_eq : a % b = (modMagnitude a.natAbs b.natAbs sa : ℤ) := (div_mod_nonzero hb0).2
-      wram_simp [hzm, GenericRAM.Signed.Arithmetic.eval, hmod_eq]
-      simp only [modMagnitude, ‹0 < a.natAbs % b.natAbs›, ‹0 < sa›, ↓reduceIte, encode,
-        show ¬((b.natAbs - a.natAbs % b.natAbs : ℕ) : ℤ) < 0 by omega, Int.natAbs_natCast,
-        two_mul, add_zero]
-    · have hb0 : b ≠ 0 := Int.natAbs_pos.mp ‹_›
-      have hmod_eq : a % b = (modMagnitude a.natAbs b.natAbs sa : ℤ) := (div_mod_nonzero hb0).2
-      wram_simp [hzm, GenericRAM.Signed.Arithmetic.eval, hmod_eq]
-      simp only [modMagnitude, ‹0 < a.natAbs % b.natAbs›, ‹¬0 < sa›, ↓reduceIte, encode,
-        show ¬((a.natAbs % b.natAbs : ℕ) : ℤ) < 0 by omega, Int.natAbs_natCast, two_mul, add_zero]
-    · have hb0 : b ≠ 0 := Int.natAbs_pos.mp ‹_›
-      have hmod_eq : a % b = (modMagnitude a.natAbs b.natAbs sa : ℤ) := (div_mod_nonzero hb0).2
-      wram_simp [hzm, GenericRAM.Signed.Arithmetic.eval, hmod_eq]
-      simp only [modMagnitude, ‹¬0 < a.natAbs % b.natAbs›, ↓reduceIte, Nat.cast_zero, encode]
-      rfl
-    · have hb0 : b = 0 := Int.natAbs_eq_zero.mp (by omega)
-      subst hb0
-      wram_simp [hzm, GenericRAM.Signed.Arithmetic.eval, Int.emod_zero]
-  obtain ⟨y, he, hyr, hym⟩ := hrun
-  exact ⟨y, he, hyr, hym, fun i hi => he.regs_eq (preserves hi).2.2.2.2⟩
+  refine exec_unpacked (T := 7) ha hb x hxa hxb (fun _ hi => (preserves hi).2.2.2.2)
+    fun z hz0 hzl hma hmb hsa' _ => ?_
+  unfold moduloCore
+  wram_exec [hz0, hzl, hma, hmb, hsa'] <;>
+    · wram_simp
+      by_cases hb0 : b = 0
+      · subst hb0
+        grind [GenericRAM.Signed.Arithmetic.eval]
+      · have := (div_mod_nonzero (a := a) hb0).2
+        grind [GenericRAM.Signed.Arithmetic.eval]
 
 end Cslib.WordRAM.Signed

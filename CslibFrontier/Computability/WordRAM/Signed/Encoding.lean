@@ -48,47 +48,39 @@ def decode (v : ℕ) : ℤ := if v % 2 = 0 then (v / 2 : ℕ) else -(v / 2 : ℕ
 /-- The magnitude can be read by unsigned division by two. -/
 @[simp]
 theorem encode_div_two (z : ℤ) : encode z / 2 = z.natAbs := by
-  unfold encode
-  split_ifs <;> omega
+  grind [encode]
 
 /-- The low bit is the sign. -/
 @[simp]
 theorem encode_mod_two (z : ℤ) : encode z % 2 = if z < 0 then 1 else 0 := by
-  unfold encode
-  split_ifs <;> omega
+  grind [encode]
 
 /-- Decoding an encoded integer returns that integer, including at zero. -/
 @[simp]
 theorem decode_encode (z : ℤ) : decode (encode z) = z := by
-  by_cases hz : z < 0
-  · simp [decode, hz, Int.ofNat_natAbs_of_nonpos (by omega : z ≤ 0)]
-  · simp [decode, hz, ← Int.eq_natAbs_of_nonneg (by omega : 0 ≤ z)]
+  grind [decode, encode]
 
 /-- Different integers have different encoded words. -/
 theorem encode_injective : Function.Injective encode :=
   Function.LeftInverse.injective decode_encode
 
 /-- Encoding a nonnegative integer `(k : ℤ)` equals `k + k`. -/
+@[scoped grind =]
 theorem encode_natCast_eq_add_self (k : ℕ) : encode (k : ℤ) = k + k := by
-  simp [encode, two_mul]
+  grind [encode]
 
 /-- Upper bound `encode z ≤ 2 * M + 1` from a magnitude bound `z.natAbs ≤ M`. -/
 theorem encode_le_two_mul_add_one {z : ℤ} {M : ℕ} (h : z.natAbs ≤ M) :
     encode z ≤ 2 * M + 1 := by
-  unfold encode
-  split_ifs <;> omega
+  grind [encode]
 
 /-- Every signed `w`-bit integer fits in one unsigned word with one extra bit. -/
 theorem encode_fits {w : ℕ} {z : ℤ} (h : GenericRAM.Signed.Fits w z) :
     Fits (w + 1) (encode z) := by
-  have hm := encode_le_two_mul_add_one h.natAbs_le
-  have hw0 := h.1
-  have hp : 2 ^ (w + 1) = 4 * 2 ^ (w - 1) := by
-    have hw : w + 1 = (w - 1) + 2 := by omega
-    rw [hw, pow_add]
-    omega
-  have hpos : 0 < 2 ^ (w - 1) := Nat.two_pow_pos _
-  unfold Fits
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero h.1.ne'
+  have := encode_le_two_mul_add_one h.natAbs_le
+  have := Nat.two_pow_pos k
+  simp only [fits_iff, Nat.pow_succ, Nat.succ_sub_one] at *
   omega
 
 end Cslib.WordRAM.Signed

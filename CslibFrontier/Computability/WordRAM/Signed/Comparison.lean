@@ -45,31 +45,19 @@ def less : Code .standard (r + 9) := ram[
     else [ if right < left then [ result ← #1 ] else [ result ← #0 ] ] ]
   else [ result ← signA ] ]
 
-private theorem lt_encoded (a b : ℤ) :
-    (if (if a < 0 then 1 else 0 : ℕ) = (if b < 0 then 1 else 0) then
-      if a < 0 then encode b < encode a else encode a < encode b
-    else a < 0) ↔ a < b := by
-  have ha := decode_encode a
-  have hb := decode_encode b
-  simp only [decode, encode_mod_two, encode_div_two] at ha hb
-  by_cases hna : a < 0 <;> by_cases hnb : b < 0 <;>
-    simp only [encode, hna, hnb, ↓reduceIte, Nat.reduceEqDiff] at ha hb ⊢ <;>
-    constructor <;> intro h <;> first | trivial | omega
-
 /-- Signed comparison costs at most eleven unsigned instructions. The input encodings may
 be used at any physical width admitting the constant two; the frame preserves the operands. -/
 theorem exec_less {w : ℕ} (h2 : Fits w 2) (x : Data (r + 9)) {a b : ℤ}
     (hxa : x.regs left = encode a) (hxb : x.regs right = encode b) :
     ∃ y, ExecWithin w less x y 11 ∧
       y.regs result = (if a < b then 1 else 0) ∧ Frame x y := by
-  have hcmp := lt_encoded a b
   have : Fits w (if a < 0 then 1 else 0) := by split_ifs <;> fits
   have : Fits w (if b < 0 then 1 else 0) := by split_ifs <;> fits
-  have hrun : ∃ y, ExecWithin w less x y 11 ∧
+  obtain ⟨y, he, hyr, hym⟩ : ∃ y, ExecWithin w less x y 11 ∧
       y.regs result = (if a < b then 1 else 0) ∧ y.mem = x.mem := by
-    wram_exec [less, hxa, hxb, encode_mod_two] <;> wram_simp <;>
-      split_ifs at * <;> first | rfl | omega
-  obtain ⟨y, he, hyr, hym⟩ := hrun
+    wram_exec [less, hxa, hxb, encode_mod_two] <;>
+      · wram_simp
+        grind [encode]
   refine ⟨y, he, hyr, hym, fun i hi => he.regs_eq ?_⟩
   simp only [less, Code.Preserves, Op.bin, Op.dest, ne_eq, Option.some.injEq,
     result, two, zero, signA, signB, Fin.ext_iff]

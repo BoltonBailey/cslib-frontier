@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Body
-public import CslibFrontier.Computability.WordRAM.Signed.Fits
 
+import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!
 # Complete native signed array arithmetic with exact aliases
@@ -57,39 +56,31 @@ theorem exec {w n A B : ℕ} (subtract : Bool) (x : Data 16) (u v : ℕ → ℤ)
   refine WP.of_spec (ExecWithin.loop_count (N := n) (T := 24) P
     (fun y hy => (hy.1 Reg.length (by decide)).trans hlen) ?_ ?_ ?_) ?_
   · rintro y ⟨hregs, h1, hvalues, hframe⟩ hlt
-    have hra := hregs Reg.inputA (by decide)
-    have hrb := hregs Reg.inputB (by decide)
     have hro := hregs Reg.output (by decide)
-    have readA : y.mem (y.regs Reg.inputA + y.regs Reg.index) = encode (u (y.regs Reg.index)) := by
-      rw [hra, hframe _ (by rcases hsepA with h | h | h <;> omega)]
-      exact hA _ hlt
-    have readB : y.mem (y.regs Reg.inputB + y.regs Reg.index) = encode (v (y.regs Reg.index)) := by
-      rw [hrb, hframe _ (by rcases hsepB with h | h | h <;> omega)]
-      exact hB _ hlt
     obtain ⟨z, hz, hzi, hzmem, hzregs⟩ :=
       exec_body subtract y (u (y.regs Reg.index)) (v (y.regs Reg.index))
         (hbound.of_natAbs_le ((hu _ hlt).trans (by omega)))
-        (hbound.of_natAbs_le ((hv _ hlt).trans (by omega))) readA readB
-        (by fits) (by fits) (by fits) (by fits) h1
+        (hbound.of_natAbs_le ((hv _ hlt).trans (by omega)))
+        (by grind) (by grind)
+        (by fits [hregs Reg.inputA (by decide)]) (by fits [hregs Reg.inputB (by decide)])
+        (by fits [hro]) (by fits) h1
     obtain ⟨hvalues', hframe'⟩ :=
       prefix_write_step (e := fun i => encode (if subtract then u i - v i else u i + v i))
         hvalues hframe (by simpa only [hro] using hzmem)
-    refine ⟨z, hz, ⟨fun i hip => ?_, by regs_frame, hvalues', hframe'⟩, hzi⟩
-    exact (hzregs i (by simp only [BodyLocal, Reg.index, Reg.address, Fin.ext_iff]; omega)).trans
-      (hregs i hip)
+    exact ⟨z, hz, ⟨fun i hip => (hzregs i (by grind)).trans (hregs i hip),
+      by regs_frame, hvalues', hframe'⟩, hzi⟩
   · wram_simp [Nat.zero_le]
-  · dsimp only [P]
-    wram_simp
-    refine ⟨fun i hi => ?_, fun _ => False.elim, fun _ _ => trivial⟩
-    exact (Data.set_regs_of_ne (by simp [Fin.ext_iff, Reg.one]; omega) _).trans
-      (Data.set_regs_of_ne (by simp [Fin.ext_iff, Reg.index]; omega) _)
+  · exact ⟨fun _ _ => by grind [Data.set_regs_of_ne], by wram_simp,
+      fun _ _ => by grind [Data.set_regs_self, Data.set_regs_of_ne], fun _ _ => rfl⟩
   · rintro y ⟨⟨hregs, _, hvalues, hframe⟩, _⟩
-    exact ⟨by wram_simp; omega, hvalues, fun a ha' => hframe a (by omega), hregs⟩
+    exact ⟨by grind [Data.set_regs_self, Data.set_regs_of_ne],
+      hvalues, fun a ha' => hframe a (by omega), hregs⟩
 
 /-- Both closed operation choices use fixed standard code and never read physical width. -/
 theorem program_fixed (subtract : Bool) :
     ((program subtract).program Reg.output).length ≤ 128 ∧
       ¬((program subtract).program Reg.output).ReadsWidth := by
-  cases subtract <;> exact ⟨by decide +kernel, by apply Code.not_readsWidth_program; decide +kernel⟩
+  cases subtract <;>
+    exact ⟨by decide +kernel, Code.not_readsWidth_program (by decide +kernel) Reg.output⟩
 
 end Cslib.WordRAM.Signed.ArrayArithmetic

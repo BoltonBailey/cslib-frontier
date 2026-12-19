@@ -36,7 +36,7 @@ private theorem exec_arithmetic {w : ℕ} (subtract : Bool) (x : Data 16) (a b :
   | true => exact Signed.exec_subtract ha hb x hla hlb
 
 /-- The arithmetic workspace, index and address are the only body modifications. -/
-@[expose] def BodyLocal (i : Fin 16) : Prop :=
+@[expose, scoped grind =] def BodyLocal (i : Fin 16) : Prop :=
   i.val < 9 ∨ i = Reg.index ∨ i = Reg.address
 
 instance (i : Fin 16) : Decidable (BodyLocal i) :=
@@ -60,7 +60,7 @@ theorem exec_body {w : ℕ} (subtract : Bool) (x : Data 16) (a b : ℤ)
       y.mem = Function.update x.mem (x.regs Reg.output + x.regs Reg.index)
         (encode (if subtract then a - b else a + b)) ∧
       ∀ i, ¬BodyLocal i → y.regs i = x.regs i := by
-  have hrun : ∃ y, ExecWithin (w + 2) (body subtract) x y 24 ∧
+  obtain ⟨y, he, hyi, hym⟩ : ∃ y, ExecWithin (w + 2) (body subtract) x y 24 ∧
       y.regs Reg.index = x.regs Reg.index + 1 ∧
       y.mem = Function.update x.mem (x.regs Reg.output + x.regs Reg.index)
         (encode (if subtract then a - b else a + b)) := by
@@ -70,14 +70,8 @@ theorem exec_body {w : ℕ} (subtract : Bool) (x : Data 16) (a b : ℤ)
     subst harith
     wram_call (exec_arithmetic subtract _ a b ha hb (by wram_simp) (by wram_simp))
       with t ⟨htres, htm, htf⟩
-    have hti : t.regs Reg.index = x.regs Reg.index :=
-      (htf _ (.inr (by decide))).trans (by wram_simp)
-    have hto : t.regs Reg.output = x.regs Reg.output :=
-      (htf _ (.inr (by decide))).trans (by wram_simp)
-    have ht1 : t.regs Reg.one = 1 := (htf _ (.inr (by decide))).trans (by wram_simp [hone])
-    wram_exec [hti, hto, ht1, htres]
-    wram_simp [hti, hto, htm]
-  obtain ⟨y, he, hyi, hym⟩ := hrun
+    wram_exec * [htres]
+    wram_simp * [htm]
   exact ⟨y, he, hyi, hym, fun i hi => he.regs_eq (body_preserves subtract i hi)⟩
 
 end Cslib.WordRAM.Signed.ArrayArithmetic

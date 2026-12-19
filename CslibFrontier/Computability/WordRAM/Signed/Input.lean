@@ -40,7 +40,7 @@ namespace Cslib.GenericRAM.Signed.ToWordRAM
 
 open WordRAM (Code ExecWithin Exec)
 open WordRAM.Signed
-open scoped Cslib.WordRAM
+open scoped Cslib.WordRAM Cslib.WordRAM.Signed
 
 variable {r : ℕ}
 
@@ -59,29 +59,27 @@ private def prepared (input : List ℤ) : WordRAM.Data (r + 9) :=
     (input.length * 2)
 
 private theorem prepared_represents {w : ℕ} {input : List ℤ} (hi : Signed.InputFits w input) :
-    Represents w (Signed.initial (r := r) input).data (prepared input) := by
-  refine ⟨fun _ => Signed.fits_zero hi.1.1, fun i => ?_, fun a => ?_⟩
-  · simp [prepared, bank, WordRAM.Data.init, Signed.initial, GenericRAM.Data.init, encode]
-  · cases a with
-    | zero => simp [prepared, Signed.initial, GenericRAM.Data.init, encode, Nat.mul_comm]
-    | succ a =>
+    Represents w (Signed.initial (r := r) input).data (prepared input) :=
+  ⟨fun _ => Signed.fits_zero hi.1.1,
+    fun _ => by simp [prepared, Fin.ext_iff, Signed.initial, GenericRAM.Data.init, encode],
+    fun
+    | 0 => by simp [prepared, Signed.initial, GenericRAM.Data.init, encode, Nat.mul_comm]
+    | a + 1 => by
       cases hv : input[a]? <;>
-        simp [prepared, WordRAM.Data.init, Signed.initial, GenericRAM.Data.init,
-          List.getD, List.getElem?_map, hv, encode]
+        simp [prepared, Signed.initial, GenericRAM.Data.init, List.getD, hv, encode]⟩
 
 private theorem exec_prologue {w : ℕ} {input : List ℤ} (hi : Signed.InputFits w input) :
     Exec (w + 2) prologue (WordRAM.Data.init (input.map encode)) (prepared (r := r) input) 5 := by
   have := hi.1
-  unfold prologue prepared WordRAM.Data.init
-  wram_exec [List.length_map]
+  wram_exec [prologue, WordRAM.Data.init_mem_zero, List.length_map]
+  rfl
 
 private theorem prepared_runs {w : ℕ} {input : List ℤ} (hi : Signed.InputFits w input)
     (p : GenericRAM.Program model r) :
     WordRAM.Runs (w + 2) (compile p) (WordRAM.State.init (input.map encode))
       ⟨5, prepared input⟩ 5 := by
-  have hc : (compile p).Contains 0 (prologue.assemble 0) :=
-    ⟨[], compileFrom (prologue (r := r)).size 0 p, by simp [compile], rfl⟩
-  simpa [prologue, Code.size, WordRAM.State.init] using (exec_prologue hi).runs hc
+  simpa [prologue, Code.size, WordRAM.State.init] using
+    (exec_prologue hi).runs ⟨[], compileFrom (prologue (r := r)).size 0 p, by simp [compile], rfl⟩
 
 /-- Complete run-prefix simulation preserves every source memory cell and register, with
 charged header preparation and the translated instruction counter. This supports clients
@@ -97,10 +95,10 @@ theorem runs_compile_input {w n : ℕ} {p : GenericRAM.Program model r}
 
 /-- The encoded source input fits the target width, including its native length header. -/
 theorem inputFits_encode {w : ℕ} {input : List ℤ} (hi : Signed.InputFits w input) :
-    WordRAM.InputFits (w + 2) (input.map encode) := by
-  refine ⟨by have := hi.1; rw [List.length_map]; fits, fun v hv => ?_⟩
-  obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hv
-  exact (encode_fits (hi.2 z hz)).mono (by omega)
+    WordRAM.InputFits (w + 2) (input.map encode) :=
+  ⟨by simpa using ((encode_fits hi.1).mono (by omega)).of_le (by grind), fun _ hv =>
+    let ⟨_, hz, h⟩ := List.mem_map.mp hv
+    h ▸ (encode_fits (hi.2 _ hz)).mono (by omega)⟩
 
 /-- Complete execution, starting from the ordinary unsigned input convention, costs at most
 `32 * t + 5` instructions at width `w + 2` and returns the encoded signed output. Forward
