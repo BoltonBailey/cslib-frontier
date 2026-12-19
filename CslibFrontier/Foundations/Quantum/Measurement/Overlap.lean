@@ -28,6 +28,8 @@ distance between the states (`Cslib.Quantum.abs_measureProb_sub_le_norm_sub`).
 
 * `Cslib.Quantum.norm_inner_sq_add_sq_measureProb_sub_le_one`: `|⟨ψ, φ⟩|² + (p - q)² ≤ 1`.
 * `Cslib.Quantum.abs_measureProb_sub_le_norm_sub`: `|P_ψ(S) - P_φ(S)| ≤ ‖ψ - φ‖` for unit states.
+* `Cslib.Quantum.abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one`:
+  `|P_ψ(S) - P_φ(S)| ≤ ‖ψ - φ‖` for equal-norm subnormalized states (`‖ψ‖ = ‖φ‖`, `‖ψ‖ ≤ 1`).
 * `Cslib.Quantum.abs_sqrt_measureProb_sub_le_norm_sub`:
   `|√(measureProb ψ S) - √(measureProb φ S)| ≤ ‖ψ - φ‖` for arbitrary (not necessarily unit) states.
 * `Cslib.Quantum.norm_inner_le_two_mul_sqrt_of_measureProb`: `|⟨ψ, φ⟩| ≤ 2√(ε(1-ε))` when a
@@ -107,6 +109,30 @@ theorem abs_measureProb_sub_le_norm_sub {ι : Type*} [Fintype ι]
     linarith [sq_nonneg (1 - ‖inner ℂ ψ φ‖),
       show (1 - ‖inner ℂ ψ φ‖) ^ 2 = 1 - 2 * ‖inner ℂ ψ φ‖ + ‖inner ℂ ψ φ‖ ^ 2 by ring]
   exact abs_le_of_sq_le_sq hsq (norm_nonneg _)
+
+/-- **Nearby equal-norm subnormalized states give nearby measurement probabilities**: if
+`‖ψ‖ = ‖φ‖` and `‖ψ‖ ≤ 1`, then `|P_ψ(S) - P_φ(S)| ≤ ‖ψ - φ‖`. -/
+theorem abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one {ι : Type*} [Fintype ι]
+    {ψ φ : EuclideanSpace ℂ ι} (heq : ‖ψ‖ = ‖φ‖) (hψ : ‖ψ‖ ≤ 1) (S : Finset ι) :
+    |measureProb ψ S - measureProb φ S| ≤ ‖ψ - φ‖ := by
+  by_cases h0 : ‖ψ‖ = 0
+  · have hψ0 : ψ = 0 := norm_eq_zero.mp h0
+    have hφ0 : φ = 0 := norm_eq_zero.mp (heq.symm.trans h0)
+    simp only [hψ0, hφ0, sub_self, norm_zero, measureProb, WithLp.ofLp_zero, Pi.zero_apply,
+      zero_pow two_ne_zero, sum_const_zero, abs_zero, le_rfl]
+  · let r : ℂ := ((‖ψ‖⁻¹ : ℝ) : ℂ)
+    have hr : ‖r‖ = ‖ψ‖⁻¹ := by
+      simp only [r, Complex.norm_real, Real.norm_eq_abs,
+        abs_of_nonneg (inv_nonneg.mpr (norm_nonneg ψ))]
+    have hψ' : ‖r • ψ‖ = 1 := by rw [norm_smul, hr, inv_mul_cancel₀ h0]
+    have hφ' : ‖r • φ‖ = 1 := by rw [norm_smul, hr, ← heq, inv_mul_cancel₀ h0]
+    have hunit := abs_measureProb_sub_le_norm_sub hψ' hφ' S
+    rw [measureProb_smul, measureProb_smul, ← mul_sub, abs_mul, abs_of_nonneg (sq_nonneg _),
+      ← smul_sub, norm_smul, hr] at hunit
+    have hmul := mul_le_mul_of_nonneg_left hunit (sq_nonneg ‖ψ‖)
+    rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ h0, one_pow, one_mul, sq, mul_assoc,
+      mul_inv_cancel_left₀ h0] at hmul
+    exact hmul.trans (mul_le_of_le_one_left (norm_nonneg _) hψ)
 
 /-- **Square-root measurement-probability continuity**: for any two states `ψ` and `φ` (not
 necessarily unit) and any set `S` of outcomes, `|√(measureProb ψ S) - √(measureProb φ S)| ≤

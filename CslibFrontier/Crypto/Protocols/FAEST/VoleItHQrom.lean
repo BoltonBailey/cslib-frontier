@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.FAEST.BavcVole
 public import CslibFrontier.Crypto.Protocols.FAEST.VoleItHSecurity
 public import CslibFrontier.Crypto.Quantum.QROM.BcsQrom
-import CslibFrontier.Crypto.Quantum.QROM.O2H
+public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -22,18 +22,18 @@ import Mathlib.Tactic.NormNum
 Provides two ideal-model QROM building blocks for the 5-move VOLE-in-the-Head protocol (advancing
 #4987; neither theorem covers full BAVC-backed VOLEitH or FAEST security), building on
 `CslibFrontier.Crypto.Protocols.FAEST.{BavcVole,VoleItHSecurity}`,
-`CslibFrontier.Crypto.Quantum.QROM.O2H`, and `CslibFrontier.Crypto.Quantum.QROM.BcsQrom`:
+`CslibFrontier.Crypto.Quantum.QROM.GamePlaying`, and `CslibFrontier.Crypto.Quantum.QROM.BcsQrom`:
 
 1. **Ideal-leaf / ideal-mask OneTree opening-and-commitment QROM hybrid**: defines the
    verifier-visible OneTree opening record `VoleItHOpeningView` / `oneTreeOpeningView`, the
    challenged-leaf override `overrideChallengedLeaves` (proved to preserve `copathSiblings`), and
-   coupled salted-RO vs. ideal transcript probabilities (`voleItHIdealLeafSaltedTranscriptProb`,
-   `voleItHIdealLeafIdealTranscriptProb`) where the same uniform hidden leaf seeds
+   coupled salted-RO vs. ideal transcript `Game`s (`voleItHIdealLeafSaltedGame`,
+   `voleItHIdealLeafIdealGame`) where the same uniform hidden leaf seeds
    `s : Fin p.tau → BitString p.lambdaBits` enter both `overrideChallengedLeaves` and the salted RO
    commitments `fun j => H (emb (j, s j))`. Combining `oneTreeOpeningView_eq_of_copath_agree`,
-   uniformity of `voleCommitWitness w u`, and `o2h_salted_ro_output_hiding` gives
-   `voleItHIdealLeaf_transcript_qrom_zk_hybrid` with advantage at most `2 * q / √(2 ^ λ)` (no `√τ`
-   loss).
+   uniformity of `voleCommitWitness w u`, and `advantage_o2h_salted_ro_output_hiding` gives
+   `voleItHIdealLeaf_transcript_qrom_zk_hybrid` with `Game.advantage` at most `2 * q / √(2 ^ λ)`
+   (no `√τ` loss) for subnormalized adversaries (`‖(D tr).init‖ ≤ 1`).
 2. **Adaptive straight-line deterministic-RBR QROM knowledge soundness for ideal-commitment
    `voleItHIdeal5MoveGrindingIOP`**:
    `voleItHIdeal5MoveGrinding_qrom_deterministic_rbr_knowledge_soundness_expanded` specializes
@@ -63,9 +63,8 @@ concrete `TwoChannelQromAlg` witness over `BinaryField 16` (`λ = 16`, `τ = 1`,
   `IOPDeterministicRoundByRoundKnowledgeSoundness` and a fixed deterministic two-channel query
   schedule over finite oracle domains; general probabilistic and state-restoration knowledge
   soundness remain open in #6042 and #5293.
-* **Norm hypotheses:** `voleItHIdealLeaf_transcript_qrom_zk_hybrid` requires unit-norm initial
-  states (`‖(D tr).init‖ = 1`), inherited from `o2h_salted_ro_output_hiding`; the BCS QROM theorem
-  allows sub-normalized initial states (`‖A.init‖ ≤ 1`).
+* **Norm hypotheses:** both `voleItHIdealLeaf_transcript_qrom_zk_hybrid` and the BCS QROM theorem
+  allow sub-normalized initial states (`‖init‖ ≤ 1`).
 * **Source correspondence:** original explicit-constant compositions motivated by [BaumBMRS2023],
   [BaumEtAl2025FAEST], [AHU2019], [CMS2019], and [Zhandry2019]; no internal theorem, lemma, or
   section locators are attributed (locators not verified).
@@ -78,9 +77,9 @@ concrete `TwoChannelQromAlg` witness over `BinaryField 16` (`λ = 16`, `τ = 1`,
   `posInTreeFin p i (iDelta i)` with `s i` while leaving all other nodes unchanged.
 * `Cslib.Crypto.FAEST.VoleItHZkTranscript`: opening-and-commitment transcript record
   `(openingView, hiddenCom, maskedWitness)`.
-* `Cslib.Crypto.FAEST.voleItHIdealLeafSaltedTranscriptProb`,
-  `Cslib.Crypto.FAEST.voleItHIdealLeafIdealTranscriptProb`: coupled salted shared-RO and ideal
-  simulator distinguisher acceptance probabilities.
+* `Cslib.Crypto.FAEST.voleItHIdealLeafSaltedGame`,
+  `Cslib.Crypto.FAEST.voleItHIdealLeafIdealGame`: coupled salted shared-RO and ideal simulator
+  transcript `Cslib.Crypto.Game`s.
 
 ## Main results
 
@@ -112,7 +111,7 @@ namespace Cslib.Crypto.FAEST
 
 open Finset Cslib Cslib.Quantum Cslib.BitString Cslib.Crypto Cslib.Crypto.Protocols.BCS
 open Cslib.Crypto.Protocols.VOLE Cslib.Crypto.QROM Cslib.Probability Cslib.Probability.PMF
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal NNReal
 
 /-! ### 1. OneTree opening view and salted-RO QROM transcript ZK hybrid -/
 
@@ -213,14 +212,14 @@ structure VoleItHZkTranscript (p : FaestBavcParams) (nOut : ℕ) (Seed LeafCom R
   /-- Masked witness `d = w - u`. -/
   maskedWitness : Fin nOut → R
 
-/-- Coupled ideal-leaf salted-RO transcript acceptance probability: draws `c ← copathDist`,
-a uniform VOLE mask `u`, a uniform shared random oracle `H`, and uniform hidden leaf seeds
+/-- Coupled ideal-leaf salted-RO transcript game: draws `c ← copathDist`, a uniform VOLE mask `u`,
+a uniform shared random oracle `H`, and uniform hidden leaf seeds
 `s : Fin p.tau → BitString p.lambdaBits` **once**, feeding the same `s` into both
 `overrideChallengedLeaves p iDelta c s` (inside `oneTreeOpeningView`) and the salted RO commitments
 `fun j => H (emb (j, s j))`. -/
-@[expose] noncomputable def voleItHIdealLeafSaltedTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
+@[expose] noncomputable def voleItHIdealLeafSaltedGame {p : FaestBavcParams} {nOut : ℕ}
     {R ι α V W : Type*} [CommRing R] [Fintype R] [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Fintype V] [Fintype W]
+    [Fintype α] [Nonempty α] [Fintype V] [Fintype W]
     (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
     (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))
@@ -228,34 +227,38 @@ a uniform VOLE mask `u`, a uniform shared random oracle `H`, and uniform hidden 
     (emb : Fin p.tau × BitString p.lambdaBits ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
-    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) : ℝ :=
-  ∑ c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits,
-    (copathDist c).toReal *
-      (𝔼 u : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
-        let tr : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R :=
-          ⟨oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c s),
-           fun j => H (emb (j, s j)),
-           voleCommitWitness w u⟩
-        measureProb ((D tr).run step H) (acc tr))
+    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W))
+    (hinit : ∀ tr, ‖(D tr).init‖ ≤ 1) : Game :=
+  copathDist.bind fun c =>
+    (uniformOfFintype (Fin nOut → R)).bind fun u =>
+      jointQromGame step
+        (uniformOfFintype ((ι → α) × (Fin p.tau → BitString p.lambdaBits)))
+        Prod.fst
+        (fun pHs =>
+          ⟨oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c pHs.2),
+           fun j => pHs.1 (emb (j, pHs.2 j)),
+           voleCommitWitness w u⟩)
+        D acc (fun _ _ => hinit _)
 
-/-- Witness-independent ideal simulator transcript acceptance probability: draws `c ← copathDist`,
-a uniform masked witness `d`, a uniform random oracle `H`, and independent uniform leaf commitments
+/-- Witness-independent ideal simulator transcript game: draws `c ← copathDist`, a uniform masked
+witness `d`, a uniform random oracle `H`, and independent uniform leaf commitments
 `y : Fin p.tau → α`. -/
-@[expose] noncomputable def voleItHIdealLeafIdealTranscriptProb {p : FaestBavcParams} {nOut : ℕ}
-    {R ι α V W : Type*} [Fintype R] [Fintype ι] [DecidableEq ι]
+@[expose] noncomputable def voleItHIdealLeafIdealGame {p : FaestBavcParams} {nOut : ℕ}
+    {R ι α V W : Type*} [Fintype R] [Nonempty R] [Fintype ι] [DecidableEq ι]
     [Fintype α] [Fintype V] [Fintype W]
     (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
     (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
-    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) : ℝ :=
-  ∑ c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits,
-    (copathDist c).toReal *
-      (𝔼 d : Fin nOut → R, 𝔼 H : ι → α, 𝔼 y : Fin p.tau → α,
-        let tr : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R :=
-          ⟨oneTreeOpeningView p expand iDelta c, y, d⟩
-        measureProb ((D tr).run step H) (acc tr))
+    (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W))
+    (hinit : ∀ tr, ‖(D tr).init‖ ≤ 1) : Game :=
+  copathDist.bind fun c =>
+    (uniformOfFintype (Fin nOut → R)).bind fun d =>
+      saltedROIdealGame step
+        (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+        (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+        (fun _ => hinit _)
 
 /-- Ideal-leaf / ideal-mask step (not full VOLEitH or FAEST zero-knowledge; #4987): models only the
 coupled opening-and-commitment transcript `(openingView, hiddenCom, maskedWitness)` for a fixed
@@ -263,7 +266,7 @@ challenge `iDelta` and an independent uniform VOLE mask `u` (not derived from On
 no QuickSilver check messages or receiver VOLE tags and no PRG-tree hop). Decoupling `s` from
 `oneTreeOpeningView` via `oneTreeOpeningView_eq_of_copath_agree` and
 `overrideChallengedLeaves_eq_of_mem_copath`, reindexing `voleCommitWitness w u = w - u` to a
-uniform `d`, and applying `o2h_salted_ro_output_hiding` bounds the distinguishing advantage against
+uniform `d`, and applying `advantage_o2h_salted_ro_output_hiding` bounds `Game.advantage` against
 the witness-independent simulator by `2 * q / √(2 ^ p.lambdaBits)` (no `√τ` loss; motivated by
 [BaumBMRS2023] and [AHU2019], locators not verified). -/
 theorem voleItHIdealLeaf_transcript_qrom_zk_hybrid {p : FaestBavcParams} {nOut : ℕ}
@@ -278,43 +281,66 @@ theorem voleItHIdealLeaf_transcript_qrom_zk_hybrid {p : FaestBavcParams} {nOut :
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (D : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → QuantumOracleAlg ι V W)
     (acc : VoleItHZkTranscript p nOut (BitString p.lambdaBits) α R → Finset (ι × V × W)) (q : ℕ)
-    (hq : ∀ tr, (D tr).queries ≤ q) (hinit : ∀ tr, ‖(D tr).init‖ = 1) :
-    |voleItHIdealLeafSaltedTranscriptProb expand iDelta copathDist w emb step D acc -
-      voleItHIdealLeafIdealTranscriptProb expand iDelta copathDist step D acc| ≤
-      2 * (q : ℝ) / Real.sqrt ((2 : ℝ) ^ p.lambdaBits) := by
+    (hq : ∀ tr, (D tr).queries ≤ q) (hinit : ∀ tr, ‖(D tr).init‖ ≤ 1) :
+    Game.advantage
+      (voleItHIdealLeafSaltedGame expand iDelta copathDist w emb step D acc hinit)
+      (voleItHIdealLeafIdealGame expand iDelta copathDist step D acc hinit) ≤
+      2 * (q : ℝ≥0) / NNReal.sqrt ((2 : ℝ≥0) ^ p.lambdaBits) := by
   have hview (c : Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits)
       (s : Fin p.tau → BitString p.lambdaBits) :
       oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c s) =
         oneTreeOpeningView p expand iDelta c :=
     oneTreeOpeningView_eq_of_copath_agree p expand iDelta
       (fun _ hx => overrideChallengedLeaves_eq_of_mem_copath p iDelta c s hx)
-  simp only [voleItHIdealLeafSaltedTranscriptProb, voleItHIdealLeafIdealTranscriptProb, hview,
-    ← Finset.sum_sub_distrib, ← mul_sub]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-  refine (Finset.sum_le_sum (g := fun c =>
-    (copathDist c).toReal * (2 * (q : ℝ) / Real.sqrt ((2 : ℝ) ^ p.lambdaBits)))
-    fun c _ => ?_).trans_eq ?_
-  · rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    have hmask :
-        (𝔼 u : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
-          measureProb
-            ((D ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)),
-              voleCommitWitness w u⟩).run step H)
-            (acc ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)),
-              voleCommitWitness w u⟩)) =
-        𝔼 d : Fin nOut → R, 𝔼 H : ι → α, 𝔼 s : Fin p.tau → BitString p.lambdaBits,
-          measureProb
-            ((D ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)), d⟩).run step H)
-            (acc ⟨oneTreeOpeningView p expand iDelta c, fun j => H (emb (j, s j)), d⟩) :=
-      Fintype.expect_equiv (Equiv.subLeft w) _ _ fun _ => rfl
-    rw [hmask]
-    refine mul_le_mul_of_nonneg_left (abs_expect_sub_le _ _ fun d => ?_) ENNReal.toReal_nonneg
-    have hro := o2h_salted_ro_output_hiding emb step
-      (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
-      (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩) q
-      (fun _ => hq _) (fun _ => hinit _)
-    rwa [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hro
-  · rw [← Finset.sum_mul, sum_toReal copathDist, one_mul]
+  have hdecouple :
+      voleItHIdealLeafSaltedGame expand iDelta copathDist w emb step D acc hinit =
+        copathDist.bind fun c =>
+          (uniformOfFintype (Fin nOut → R)).bind fun d =>
+            saltedRORealGame emb step
+              (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+              (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+              (fun _ => hinit _) := by
+    unfold voleItHIdealLeafSaltedGame
+    congr 1
+    funext c
+    have hinner (u : Fin nOut → R) :
+        jointQromGame step
+            (uniformOfFintype ((ι → α) × (Fin p.tau → BitString p.lambdaBits)))
+            Prod.fst
+            (fun pHs =>
+              ⟨oneTreeOpeningView p expand iDelta (overrideChallengedLeaves p iDelta c pHs.2),
+               fun j => pHs.1 (emb (j, pHs.2 j)),
+               voleCommitWitness w u⟩)
+            D acc (fun _ _ => hinit _) =
+          saltedRORealGame emb step
+            (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, voleCommitWitness w u⟩)
+            (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, voleCommitWitness w u⟩)
+            (fun _ => hinit _) := by
+      simp_rw [hview c]
+      exact (jointQromGame_comp step
+        (uniformOfFintype ((ι → α) × (Fin p.tau → BitString p.lambdaBits)))
+        Prod.fst (fun pHs => fun j => pHs.1 (emb (j, pHs.2 j)))
+        (fun y => ⟨oneTreeOpeningView p expand iDelta c, y, voleCommitWitness w u⟩)
+        D acc (fun _ _ => hinit _)).trans
+        (saltedRORealGame_eq_jointQromGame emb step
+          (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, voleCommitWitness w u⟩)
+          (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, voleCommitWitness w u⟩)
+          (fun _ => hinit _)).symm
+    simp_rw [hinner]
+    change (uniformOfFintype (Fin nOut → R)).bind
+        ((fun d => saltedRORealGame emb step
+          (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+          (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+          (fun _ => hinit _)) ∘ voleCommitWitness w) = _
+    rw [← PMF.bind_map, voleCommitWitness_uniform]
+  rw [hdecouple]
+  unfold voleItHIdealLeafIdealGame
+  peel_binds c d
+  have hro := advantage_o2h_salted_ro_output_hiding emb step
+    (fun y => D ⟨oneTreeOpeningView p expand iDelta c, y, d⟩)
+    (fun y => acc ⟨oneTreeOpeningView p expand iDelta c, y, d⟩) q
+    (fun _ => hq _) (fun _ => hinit _)
+  rwa [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hro
 
 end ZkHybrid
 
@@ -488,76 +514,126 @@ private theorem zkWit_salted_expect_eq :
     Fintype.card_fun, Fintype.card_fin, BitString.card]
   norm_num
 
+private theorem zkWit_ideal_expect_eq (H : Fin 1 × BitString 4 → ZMod 2) :
+    (𝔼 y : Fin 1 → ZMod 2, if H (0, 0) = y 0 then (1 : ℝ) else 0) = 1 / 2 := by
+  rw [Fintype.expect_eq_sum_div_card,
+    Finset.sum_eq_single (fun _ => H (0, 0))
+      (fun y _ hy => ite_eq_right fun h => hy (funext fun i => by rw [Fin.eq_zero i, h]))
+      (fun h => (h (mem_univ _)).elim),
+    ite_eq_left rfl, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+  norm_num
+
+private noncomputable def zkWitD :
+    VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
+      QuantumOracleAlg (Fin 1 × BitString 4) (ZMod 2) Unit := fun _ =>
+  { queries := 1, init := ket ((0, 0), 0, ()), unitary := fun _ => LinearIsometry.id }
+
+private def zkWitAcc :
+    VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
+      Finset ((Fin 1 × BitString 4) × ZMod 2 × Unit) :=
+  fun tr => {((0, 0), tr.hiddenCom 0, ())}
+
+private theorem zkWitD_init : ∀ tr, ‖(zkWitD tr).init‖ ≤ 1 :=
+  fun _ => (norm_ket _).le
+
+private theorem zkWit_run (tr : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2))
+    (H : Fin 1 × BitString 4 → ZMod 2) :
+    measureProb ((zkWitD tr).run addStep H) (zkWitAcc tr) =
+      if H (0, 0) = tr.hiddenCom 0 then (1 : ℝ) else 0 := by
+  simp only [zkWitD, zkWitAcc, QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue,
+    LinearIsometry.id_apply, valueOracle_addStep_ket, zero_add, measureProb_ket, mem_singleton,
+    Prod.mk.injEq, true_and, and_true]
+
+private theorem zkWit_ideal_succProb
+    (expand : BitString 4 → ℕ → BitString 4 × BitString 4)
+    (iDelta : ∀ i : Fin zkWitParams.tau, Fin (2 ^ zkWitParams.treeDepth i.val))
+    (c₀ : Fin (2 * zkWitParams.totalLeavesL - 1) → BitString 4) :
+    (Game.succProbability
+      (voleItHIdealLeafIdealGame expand iDelta (PMF.pure c₀) addStep zkWitD zkWitAcc
+        zkWitD_init) : ℝ) = 1 / 2 := by
+  simp only [voleItHIdealLeafIdealGame, PMF.pure_bind, Game.coe_succProbability,
+    PMF.bind_apply_toReal]
+  have htr (d : Fin 1 → ZMod 2) :
+      ((saltedROIdealGame addStep
+        (fun y => zkWitD ⟨oneTreeOpeningView zkWitParams expand iDelta c₀, y, d⟩)
+        (fun y => zkWitAcc ⟨oneTreeOpeningView zkWitParams expand iDelta c₀, y, d⟩)
+        (fun _ => zkWitD_init _)) true).toReal = 1 / 2 := by
+    rw [← Game.coe_succProbability, succProbability_saltedROIdealGame,
+      Real.coe_toNNReal _ (expect_nonneg fun _ _ => expect_nonneg fun _ _ =>
+        measureProb_nonneg _ _)]
+    simp only [zkWit_run]
+    change (𝔼 H : Fin 1 × BitString 4 → ZMod 2,
+      𝔼 y : Fin 1 → ZMod 2, if H (0, 0) = y 0 then (1 : ℝ) else 0) = 1 / 2
+    simp only [zkWit_ideal_expect_eq, Finset.expect_const, univ_nonempty]
+  simp_rw [htr, ← sum_mul, sum_toReal, one_mul]
+
+private theorem zkWit_salted_succProb
+    (expand : BitString 4 → ℕ → BitString 4 × BitString 4)
+    (iDelta : ∀ i : Fin zkWitParams.tau, Fin (2 ^ zkWitParams.treeDepth i.val))
+    (c₀ : Fin (2 * zkWitParams.totalLeavesL - 1) → BitString 4)
+    (w : Fin 1 → ZMod 2) :
+    (Game.succProbability
+      (voleItHIdealLeafSaltedGame expand iDelta (PMF.pure c₀) w
+        (Function.Embedding.refl _) addStep zkWitD zkWitAcc zkWitD_init) : ℝ) = 17 / 32 := by
+  simp only [voleItHIdealLeafSaltedGame, PMF.pure_bind, Game.coe_succProbability,
+    PMF.bind_apply_toReal]
+  have htr (u : Fin 1 → ZMod 2) :
+      ((jointQromGame addStep
+        (uniformOfFintype
+          ((Fin 1 × BitString 4 → ZMod 2) × (Fin 1 → BitString 4)))
+        Prod.fst
+        (fun pHs =>
+          ⟨oneTreeOpeningView zkWitParams expand iDelta
+            (overrideChallengedLeaves zkWitParams iDelta c₀ pHs.2),
+           fun j => pHs.1 (Function.Embedding.refl _ (j, pHs.2 j)),
+           voleCommitWitness w u⟩)
+        zkWitD zkWitAcc (fun _ _ => zkWitD_init _)) true).toReal = 17 / 32 := by
+    rw [← Game.coe_succProbability, succProbability_jointQromGame,
+      Real.coe_toNNReal _ (sum_nonneg fun _ _ =>
+        mul_nonneg ENNReal.toReal_nonneg (measureProb_nonneg _ _)),
+      ← zkWit_salted_expect_eq]
+    simp only [Function.Embedding.refl_apply, zkWit_run, uniformOfFintype_apply,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast]
+    simp only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul, mul_sum, Fintype.sum_prod_type,
+      Fintype.card_prod, Nat.cast_mul, mul_inv, mul_assoc]
+  simp_rw [htr, ← sum_mul, sum_toReal, one_mul]
+
 -- Non-vacuity witness for `voleItHIdealLeaf_transcript_qrom_zk_hybrid` (`λ = 4`, `τ = 1`, `q = 1`,
 -- nonzero `w`, coupled `s : Fin 1 → BitString 4` entering both `overrideChallengedLeaves` and
--- `H (emb (0, s 0))`): exact advantage `1 / 32`, bounded by `1 / 2 < 1`.
+-- `H (emb (0, s 0))`): exact `Game.advantage = 1 / 32`, bounded by `1 / 2 < 1`.
 private example :
     let iDelta : ∀ i : Fin zkWitParams.tau, Fin (2 ^ zkWitParams.treeDepth i.val) := fun _ => 0
     let expand : BitString 4 → ℕ → BitString 4 × BitString 4 := fun s _ => (s, fun i => !s i)
     let c₀ : Fin (2 * zkWitParams.totalLeavesL - 1) → BitString 4 := fun _ => 0
     let s₁ : Fin zkWitParams.tau → BitString 4 := fun _ => fun _ => true
     let w : Fin 1 → ZMod 2 := fun _ => 1
-    let D : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
-        QuantumOracleAlg (Fin 1 × BitString 4) (ZMod 2) Unit := fun _ =>
-      { queries := 1, init := ket ((0, 0), 0, ()), unitary := fun _ => LinearIsometry.id }
-    let acc : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2) →
-        Finset ((Fin 1 × BitString 4) × ZMod 2 × Unit) :=
-      fun tr => {((0, 0), tr.hiddenCom 0, ())}
-    let lhs := |voleItHIdealLeafSaltedTranscriptProb expand iDelta (PMF.pure c₀) w
-        (Function.Embedding.refl _) addStep D acc -
-      voleItHIdealLeafIdealTranscriptProb expand iDelta (PMF.pure c₀) addStep D acc|
-    let rhs : ℝ := 2 * (1 : ℝ) / Real.sqrt ((2 : ℝ) ^ zkWitParams.lambdaBits)
+    let lhs := Game.advantage
+      (voleItHIdealLeafSaltedGame expand iDelta (PMF.pure c₀) w
+        (Function.Embedding.refl _) addStep zkWitD zkWitAcc zkWitD_init)
+      (voleItHIdealLeafIdealGame expand iDelta (PMF.pure c₀) addStep zkWitD zkWitAcc zkWitD_init)
+    let rhs : ℝ≥0 := 2 * (1 : ℝ≥0) / NNReal.sqrt ((2 : ℝ≥0) ^ zkWitParams.lambdaBits)
     w ≠ 0 ∧
       overrideChallengedLeaves zkWitParams iDelta c₀ s₁ (posInTreeFin zkWitParams 0 0) = s₁ 0 ∧
       s₁ 0 ≠ c₀ (posInTreeFin zkWitParams 0 0) ∧
       lhs = 1 / 32 ∧ rhs = 1 / 2 ∧ 0 < lhs ∧ lhs ≤ rhs ∧ rhs < 1 := by
-  intro iDelta expand c₀ s₁ w D acc lhs rhs
-  have hrun (tr : VoleItHZkTranscript zkWitParams 1 (BitString 4) (ZMod 2) (ZMod 2))
-      (H : Fin 1 × BitString 4 → ZMod 2) :
-      measureProb ((D tr).run addStep H) (acc tr) =
-        if H (0, 0) = tr.hiddenCom 0 then (1 : ℝ) else 0 := by
-    simp only [D, acc, QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue,
-      LinearIsometry.id_apply, valueOracle_addStep_ket, zero_add, measureProb_ket, mem_singleton,
-      Prod.mk.injEq, true_and, and_true]
-  have hideal :
-      voleItHIdealLeafIdealTranscriptProb expand iDelta (PMF.pure c₀) addStep D acc = 1 / 2 := by
-    simp only [voleItHIdealLeafIdealTranscriptProb, hrun]
-    have hinner (H : Fin 1 × BitString 4 → ZMod 2) :
-        (𝔼 y : Fin 1 → ZMod 2, if H (0, 0) = y 0 then (1 : ℝ) else 0) = 1 / 2 := by
-      rw [Fintype.expect_eq_sum_div_card,
-        Finset.sum_eq_single (fun _ => H (0, 0))
-          (fun y _ hy => ite_eq_right fun h => hy (funext fun i => by rw [Fin.eq_zero i, h]))
-          (fun h => (h (mem_univ _)).elim),
-        ite_eq_left rfl, Fintype.card_fun, Fintype.card_fin, ZMod.card]
-      norm_num
-    simp only [hinner, Finset.expect_const, univ_nonempty]
-    rw [← Finset.sum_mul, sum_toReal (PMF.pure c₀), one_mul]
-  have hsalted :
-      voleItHIdealLeafSaltedTranscriptProb expand iDelta (PMF.pure c₀) w
-        (Function.Embedding.refl _) addStep D acc = 17 / 32 := by
-    simp only [voleItHIdealLeafSaltedTranscriptProb, Function.Embedding.refl_apply, hrun]
-    have hinner :
-        (𝔼 H : Fin zkWitParams.tau × BitString zkWitParams.lambdaBits → ZMod 2,
-          𝔼 s : Fin zkWitParams.tau → BitString zkWitParams.lambdaBits,
-            if H (0, 0) = H (0, s 0) then (1 : ℝ) else 0) = 17 / 32 :=
-      zkWit_salted_expect_eq
-    simp only [hinner, Finset.expect_const, univ_nonempty]
-    rw [← Finset.sum_mul, sum_toReal (PMF.pure c₀), one_mul]
-  have hlhs : lhs = 1 / 32 := by
+  intro iDelta expand c₀ s₁ w lhs rhs
+  have hlhs : lhs = 1 / 32 := NNReal.coe_injective (by
     dsimp only [lhs]
-    rw [hsalted, hideal]
-    norm_num
-  have hrhs : rhs = 1 / 2 := by
+    rw [Game.coe_advantage, zkWit_salted_succProb, zkWit_ideal_succProb]
+    norm_num)
+  have hrhs : rhs = 1 / 2 := NNReal.coe_injective (by
     dsimp only [rhs, zkWitParams, FaestBavcParams.lambdaBits]
+    simp only [NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_one, Real.coe_sqrt,
+      NNReal.coe_pow]
     rw [show (2 : ℝ) ^ (4 : ℕ) = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    norm_num
+    norm_num)
   have hbound := voleItHIdealLeaf_transcript_qrom_zk_hybrid expand iDelta (PMF.pure c₀) w
-    (Function.Embedding.refl _) addStep D acc 1 (fun _ => le_rfl) (fun _ => norm_ket _)
+    (Function.Embedding.refl _) addStep zkWitD zkWitAcc 1 (fun _ => le_rfl) zkWitD_init
   refine ⟨fun h => absurd (congrFun h 0) (by decide),
     overrideChallengedLeaves_apply_challenged zkWitParams iDelta c₀ s₁ 0,
     fun h => absurd (congrFun h 0) (by decide),
-    hlhs, hrhs, by rw [hlhs]; norm_num, by simpa only [Nat.cast_one] using hbound,
-    by rw [hrhs]; norm_num⟩
+    hlhs, hrhs, hlhs ▸ by norm_num, by simpa only [Nat.cast_one] using hbound,
+    hrhs ▸ by norm_num⟩
 
 private abbrev VoleQromF : Type := BinaryField 16
 

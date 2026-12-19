@@ -185,18 +185,20 @@ theorem o2h_deterministic_norm
       _ ≤ 2 * ((A.queries : ℝ) * Real.sqrt (extractProb step A H S)) := by gcongr
       _ = 2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by ring
 
-/-- **Deterministic O2H probability bound**: for unit initial state `‖A.init‖ = 1`,
+/-- **Deterministic O2H probability bound**: for subnormalized initial state `‖A.init‖ ≤ 1`,
 `|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * A.queries * √(extractProb step A H S)`. -/
 theorem o2h_deterministic_prob
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     {G H : ι → α} {S : Finset ι} (hagree : ∀ i ∉ S, G i = H i)
     (acc : Finset (ι × V × W)) :
     |measureProb (A.run step G) acc - measureProb (A.run step H) acc| ≤
       2 * (A.queries : ℝ) * Real.sqrt (extractProb step A H S) := by
-  have hG : ‖A.run step G‖ = 1 := (A.norm_run step G).trans hinit
-  have hH : ‖A.run step H‖ = 1 := (A.norm_run step H).trans hinit
-  exact (abs_measureProb_sub_le_norm_sub hG hH acc).trans (o2h_deterministic_norm step A hagree)
+  have hnorm : ‖A.run step G‖ = ‖A.run step H‖ :=
+    (A.norm_run step G).trans (A.norm_run step H).symm
+  have hle : ‖A.run step G‖ ≤ 1 := (A.norm_run step G).le.trans hinit
+  exact (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one hnorm hle acc).trans
+    (o2h_deterministic_norm step A hagree)
 
 /-- **Deterministic O2H square-root measurement-weight bound** (without requiring `‖A.init‖ = 1`):
 `|√(measureProb (A.run step G) acc) - √(measureProb (A.run step H) acc)| ≤
@@ -331,15 +333,15 @@ private theorem abs_sqrt_pmf_sum_sub_le_mul_sqrt (μ : PMF Ω)
 /-- **General Probabilistic One-Way to Hiding ([AHU2019], linear form)**:
 for any finite joint distribution `μ : PMF Ω` sampling `(G ω, H ω, S ω, z ω)` such that `G ω` and
 `H ω` agree outside `S ω` on `μ.support`, and any sequential unitary algorithm family `A (z ω)`
-making at most `q` queries with unit initial states and final basis projection `acc (z ω)`, the
-expected acceptance probabilities differ by at most `2 * q * √P_guess` (where `extractProb`
-normalizes each branch by `(A (z ω)).queries⁻¹`). -/
+making at most `q` queries with subnormalized initial states (`‖init‖ ≤ 1`) and final basis
+projection `acc (z ω)`, the expected acceptance probabilities differ by at most `2 * q * √P_guess`
+(where `extractProb` normalizes each branch by `(A (z ω)).queries⁻¹`). -/
 theorem o2h_standard
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (G H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (q : ℕ)
     (hq : ∀ ω ∈ μ.support, (A (z ω)).queries ≤ q)
-    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ = 1)
+    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1)
     (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
     |(∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (G ω)) (acc (z ω))) -
       (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))| ≤
@@ -515,17 +517,20 @@ theorem o2h_semiclassical_norm
     _ ≤ 2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by linarith
 
 /-- **Deterministic Semi-Classical O2H probability bound ([AHU2019])**:
-`|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * √(A.queries * P_find)` for unit initial state. -/
+`|Pr[A^G ∈ acc] - Pr[A^H ∈ acc]| ≤ 2 * √(A.queries * P_find)` for subnormalized initial state
+(`‖A.init‖ ≤ 1`). -/
 theorem o2h_semiclassical_prob
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     {G H : ι → α} {S : Finset ι} (hagree : ∀ i ∉ S, G i = H i)
     (acc : Finset (ι × V × W)) :
     |measureProb (A.run step G) acc - measureProb (A.run step H) acc| ≤
       2 * Real.sqrt ((A.queries : ℝ) * semiClassicalFindProb step A H S) := by
-  have hG : ‖A.run step G‖ = 1 := (A.norm_run step G).trans hinit
-  have hH : ‖A.run step H‖ = 1 := (A.norm_run step H).trans hinit
-  exact (abs_measureProb_sub_le_norm_sub hG hH acc).trans (o2h_semiclassical_norm step A hagree)
+  have hnorm : ‖A.run step G‖ = ‖A.run step H‖ :=
+    (A.norm_run step G).trans (A.norm_run step H).symm
+  have hle : ‖A.run step G‖ ≤ 1 := (A.norm_run step G).le.trans hinit
+  exact (abs_measureProb_sub_le_norm_sub_of_norm_eq_le_one hnorm hle acc).trans
+    (o2h_semiclassical_norm step A hagree)
 
 /-- **Deterministic Semi-Classical O2H square-root measurement-weight bound ([AHU2019])**:
 `|√(measureProb (A.run step G) acc) - √(measureProb (A.run step H) acc)| ≤
@@ -541,14 +546,14 @@ theorem o2h_semiclassical_sqrt
 /-- **Probabilistic Semi-Classical O2H ([AHU2019], linear form)**:
 for any finite joint distribution `μ : PMF Ω` sampling `(G ω, H ω, S ω, z ω)` with `G ω = H ω`
 outside `S ω` on `μ.support`, and sequential unitary algorithms `A (z ω)` making at most `q`
-queries with unit initial states and final basis projection `acc (z ω)`,
+queries with subnormalized initial states (`‖init‖ ≤ 1`) and final basis projection `acc (z ω)`,
 `|P_G - P_H| ≤ 2 * √(q * E_μ[P_find])`. -/
 theorem o2h_semiclassical_standard [Fintype Ω]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (μ : PMF Ω) (G H : Ω → ι → α) (S : Ω → Finset ι) (z : Ω → Z)
     (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W)) (q : ℕ)
     (hq : ∀ ω ∈ μ.support, (A (z ω)).queries ≤ q)
-    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ = 1)
+    (hinit : ∀ ω ∈ μ.support, ‖(A (z ω)).init‖ ≤ 1)
     (hagree : ∀ ω ∈ μ.support, ∀ i ∉ S ω, G ω i = H ω i) :
     |(∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (G ω)) (acc (z ω))) -
       (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω)))| ≤

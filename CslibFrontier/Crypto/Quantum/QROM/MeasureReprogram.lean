@@ -59,10 +59,11 @@ reprogramming branches rather than a packaged two-stage interactive quantum simu
   state-vector telescoping identity for single-point oracle reprogramming.
 * `Cslib.Crypto.QROM.dfms19_pointwise_le`: pointwise `(2q + 1)²` Cauchy–Schwarz bound on the
   reprogrammed oracle execution.
+* `Cslib.Crypto.QROM.sum_mrSimProb_le_norm_sq`: upper bound `∑ x₀, mrSimProb ... ≤ ‖A.init‖²`.
 * `Cslib.Crypto.QROM.dfms19_measure_and_reprogram`: expected measure-and-reprogram bound
   ([DFMS2019], locator not verified).
 * `Cslib.Crypto.QROM.dfms19_fiat_shamir_soundness`: non-adaptive single-round Fiat–Shamir QROM
-  false-statement soundness corollary.
+  false-statement soundness corollary for subnormalized `‖A.init‖ ≤ 1`.
 
 ## References
 
@@ -381,29 +382,30 @@ private noncomputable def dfms19Weight
       2 * ∑ t ∈ range A.queries, ‖setQueryProj {x₀} (A.runAt step H t)‖ ^ 2)
 
 omit [Fintype α] in
-private theorem dfms19Weight_sum_eq_one
+private theorem dfms19Weight_sum_eq_norm_sq
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
-    (outX : ι × V × W → ι) (H : ι → α) :
-    ∑ x₀ : ι, dfms19Weight step A outX H x₀ = 1 := by
-  have hrun : ∑ x₀ : ι, measureProb (A.run step H) (univ.filter fun p => outX p = x₀) = 1 := by
-    simpa only [mrAcc, and_true, filter_true, measureProb_univ, A.norm_run, hinit, one_pow] using
+    (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (H : ι → α) :
+    ∑ x₀ : ι, dfms19Weight step A outX H x₀ = ‖A.init‖ ^ 2 := by
+  have hrun : ∑ x₀ : ι, measureProb (A.run step H) (univ.filter fun p => outX p = x₀) =
+      ‖A.init‖ ^ 2 := by
+    simpa only [mrAcc, and_true, filter_true, measureProb_univ, A.norm_run] using
       (measureProb_filter_pred_eq_sum (A.run step H) outX (fun _ => ()) (fun _ _ _ => true) H).symm
   simp only [dfms19Weight, ← mul_sum, sum_add_distrib, hrun]
   rw [sum_comm]
-  simp_rw [norm_sq_setQueryProj, sum_singleton, sum_sq_norm_querySlice, A.norm_runAt, hinit,
-    one_pow, sum_const, card_range, nsmul_eq_mul, mul_one]
-  rw [show (1 : ℝ) + 2 * (A.queries : ℝ) = ((2 * A.queries + 1 : ℕ) : ℝ) by
+  simp_rw [norm_sq_setQueryProj, sum_singleton, sum_sq_norm_querySlice, A.norm_runAt,
+    sum_const, card_range, nsmul_eq_mul]
+  have hcast : ‖A.init‖ ^ 2 + 2 * ((A.queries : ℝ) * ‖A.init‖ ^ 2) =
+      ((2 * A.queries + 1 : ℕ) : ℝ) * ‖A.init‖ ^ 2 := by
     push_cast
-    ring]
-  exact inv_mul_cancel₀ (by positivity)
+    ring
+  rw [hcast, ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
 
 omit [Fintype α] in
-open Classical in
 private theorem dfms19_mrSimProb_le_bad_mul_weight
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
-    (pred : ι → α → Z → Bool) (H : ι → α) (Θ : α) (x₀ : ι) :
+    (pred : ι → α → Z → Bool) (H : ι → α) (Θ : α) (x₀ : ι)
+    [Decidable (∃ z : Z, pred x₀ Θ z = true)] :
     mrSimProb step A outX outZ pred H Θ x₀ ≤
       (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0) * dfms19Weight step A outX H x₀ := by
   by_cases h : ∃ z : Z, pred x₀ Θ z = true
@@ -432,12 +434,32 @@ private theorem dfms19_mrSimProb_le_bad_mul_weight
     simp only [h, ↓reduceIte, zero_mul, mrSimProb, hempty, measureProb, sum_empty, sum_const_zero,
       add_zero, mul_zero, le_rfl]
 
-open Classical in
+omit [Fintype α] in
+/-- The summed Measure-and-Reprogram branch average over all `x₀ : ι` is at most `‖A.init‖²`. -/
+theorem sum_mrSimProb_le_norm_sq
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
+    (pred : ι → α → Z → Bool) (H : ι → α) (Θ : α) :
+    ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀ ≤ ‖A.init‖ ^ 2 := by
+  classical
+  calc
+    ∑ x₀ : ι, mrSimProb step A outX outZ pred H Θ x₀
+        ≤ ∑ x₀ : ι, dfms19Weight step A outX H x₀ :=
+      sum_le_sum fun x₀ _ =>
+        (dfms19_mrSimProb_le_bad_mul_weight step A outX outZ pred H Θ x₀).trans
+          (mul_le_of_le_one_left
+            (by
+              unfold dfms19Weight
+              exact mul_nonneg (by positivity) (add_nonneg (measureProb_nonneg _ _)
+                (mul_nonneg zero_le_two (sum_nonneg fun _ _ => sq_nonneg _))))
+            (by split_ifs <;> [exact le_rfl; exact zero_le_one]))
+    _ = ‖A.init‖ ^ 2 := dfms19Weight_sum_eq_norm_sq step A outX H
+
 /-- **Single-Round Fiat–Shamir QROM Soundness Corollary**:
-for any `q`-query quantum algorithm `A` with unit initial state (`‖A.init‖ = 1`) over a nonempty
-finite oracle alphabet `α`, if the classical predicate `pred` satisfies statistical challenge
-soundness `∀ x₀ : ι, (𝔼 Θ : α, (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0)) ≤ ε`, then
-`Pr_H[pred (outX p) (H (outX p)) (outZ p) = true] ≤ (2q + 1)² * ε`.
+for any `q`-query quantum algorithm `A` with subnormalized initial state (`‖A.init‖ ≤ 1`) over a
+nonempty finite oracle alphabet `α`, if the classical predicate `pred` satisfies statistical
+challenge soundness `∀ x₀ : ι, (𝔼 Θ : α, (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0)) ≤ ε`
+with `0 ≤ ε`, then `Pr_H[pred (outX p) (H (outX p)) (outZ p) = true] ≤ (2q + 1)² * ε`.
 
 This theorem establishes **non-adaptive false-statement soundness** from challenge soundness
 (e.g., bounding the cheating probability on a false statement in a single-round Fiat–Shamir
@@ -445,9 +467,10 @@ protocol where `x₀` is the first message, `H(x₀)` is the challenge, and `z` 
 does not provide adaptive multi-round online witness extraction. -/
 theorem dfms19_fiat_shamir_soundness [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ = 1)
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
-    (pred : ι → α → Z → Bool) {ε : ℝ}
+    (pred : ι → α → Z → Bool) [∀ x₀ Θ, Decidable (∃ z : Z, pred x₀ Θ z = true)]
+    {ε : ℝ} (hε : 0 ≤ ε)
     (hsound : ∀ x₀ : ι,
       (𝔼 Θ : α, (if ∃ z : Z, pred x₀ Θ z = true then (1 : ℝ) else 0)) ≤ ε) :
     (𝔼 H : ι → α,
@@ -475,7 +498,8 @@ theorem dfms19_fiat_shamir_soundness [Nonempty α]
         sum_congr rfl fun x₀ _ => by rw [Finset.expect_mul]
       _ ≤ ∑ x₀ : ι, ε * dfms19Weight step A outX H x₀ :=
         sum_le_sum fun x₀ _ => mul_le_mul_of_nonneg_right (hsound x₀) (hw_nn x₀)
-      _ = ε := by rw [← mul_sum, dfms19Weight_sum_eq_one step A hinit outX H, mul_one]
+      _ = ε * ‖A.init‖ ^ 2 := by rw [← mul_sum, dfms19Weight_sum_eq_norm_sq step A outX H]
+      _ ≤ ε := mul_le_of_le_one_right hε (pow_le_one₀ (norm_nonneg _) hinit)
   refine (dfms19_measure_and_reprogram step A outX outZ pred).trans
     (mul_le_mul_of_nonneg_left ?_ (by positivity))
   rw [Fintype.expect_prod_type]
@@ -556,8 +580,8 @@ private example :
     simp_rw [hpt, Fin.expect_univ_cons, Fin.cons_zero, Fintype.expect_const,
       Fintype.expect_eq_sum_div_card, Fintype.card_fin]
     simp only [sum_ite_eq', mem_univ, ↓reduceIte, Nat.cast_ofNat]
-  have hbound := dfms19_fiat_shamir_soundness addStep A (norm_ket _) outX outZ pred
-    (ε := (1 : ℝ) / 16) (fun x₀ => by convert hsound x₀)
+  have hbound := dfms19_fiat_shamir_soundness addStep A (norm_ket _).le outX outZ pred
+    (ε := (1 : ℝ) / 16) (by norm_num) hsound
   refine ⟨A, outX, outZ, pred, rfl, norm_ket _, hsound, ?_, hbound, ?_⟩
   · rw [hlhs_eq]
     norm_num

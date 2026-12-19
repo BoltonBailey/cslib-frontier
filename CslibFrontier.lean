@@ -13349,6 +13349,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplicatio
 public import CslibFrontier.GameTheory.Reputation.Sybilproof
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 public import CslibFrontier.Computability.PCP.Amplification
+public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 public import CslibFrontier.Crypto.Computational.ElGamal.ProbComp
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshConversion
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.DynStringOT

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracle
 public import CslibFrontier.Crypto.Quantum.QROM.FiatShamirQromAugment
+public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
 import Mathlib.Tactic.Linarith
@@ -27,12 +28,12 @@ in [CanettiCHLRRW2019]; the compressed-oracle QROM proof here follows the compre
 methodology of [Zhandry2019] and the adaptive multi-round QROM Fiat–Shamir paradigm of [CMS2019].
 
 The proof works directly on a single-channel `QuantumOracleAlg ι_FS Chal W` via
-`CslibFrontier.Crypto.Quantum.QROM.CompressedOracle` and
-`CslibFrontier.Crypto.Quantum.QROM.FiatShamirQromAugment`: the adversary is coherently augmented
-with `r` sequential Fiat–Shamir verifier queries (`ipFsAugment`), the unordered escape event
-`ipFsBadDB` is bounded by `norm_projDB_compJointRun_le` with budget `ε * |Chal|`, and recording
-mismatches across the `r` verifier slots are bounded by Zhandry's Recording Lemma
-(`norm_mismatch_decompAll_le`).
+`CslibFrontier.Crypto.Quantum.QROM.{GamePlaying,CompressedOracle,FiatShamirQromAugment}`: the
+adversary is coherently augmented with `r` sequential Fiat–Shamir verifier queries (`ipFsAugment`),
+the uniform random-oracle game (`uniformROGame`) is switched to the compressed-oracle view via
+`uniformROGameAt_eq_compOracle`, the unordered escape event `ipFsBadDB` is bounded by
+`succProbability_compBadDBGame_le` with budget `ε * |Chal|`, and recording mismatches across the
+`r` verifier slots are bounded by Zhandry's Recording Lemma (`norm_mismatch_decompAll_le`).
 
 **Model scope:** Adversaries are modeled as `QuantumOracleAlg ι_FS Chal W`: purely unitary,
 sequential, single-query oracle algorithms with a fixed query count `queries`, table-independent
@@ -69,8 +70,8 @@ public section
 
 namespace Cslib.Crypto.QROM
 
-open Finset Cslib Cslib.Quantum
-open scoped BigOperators
+open Finset Cslib Cslib.Crypto Cslib.Quantum
+open scoped BigOperators NNReal
 
 /-! ### Compressed-database RBR bad event, stability, and persistence -/
 
@@ -311,10 +312,10 @@ private theorem ipFsAugment_mismatch_sum_le (x₀ : ι_FS) (w₀ : W)
 
 open Classical in
 /-- **Single-Channel Adaptive Multi-Round Fiat–Shamir QROM Soundness (from RBR Soundness)**:
-for any `r`-round message-carrying `PublicCoinIP` with RBR escape probability at most `ε` on proper
-doomed prefixes and any single-channel `QuantumOracleAlg ι_FS Chal W` adversary `A` with
-`‖A.init‖ ≤ 1` and `A.queries ≤ q`, the expected probability over a uniform `H : ι_FS → Chal` that
-`A` outputs a false statement `stmt a ∉ lang` and accepting messages `msgs a` is at most
+for any `r`-round message-carrying `PublicCoinIP` with RBR escape probability at most `ε : ℝ≥0` on
+proper doomed prefixes and any single-channel `QuantumOracleAlg ι_FS Chal W` adversary `A` with
+`‖A.init‖ ≤ 1` and `A.queries ≤ q`, the `Game.succProbability` of `uniformROGame` that `A` outputs
+a false statement `stmt a ∉ lang` and accepting messages `msgs a` is at most
 `6 * (q + r)² * ε + 2 * r / |Chal|`.
 
 **Model scope:** `A` is a purely unitary, sequential, single-query oracle algorithm with fixed
@@ -326,32 +327,40 @@ theorem fiat_shamir_rbr_qrom_soundness
     {doomed : Stmt → List (Msg × Chal) → Prop}
     {goodStep : Stmt → List (Msg × Chal) → Msg → Chal → Prop}
     (hrbr : IPRoundByRoundSoundness ip lang doomed goodStep)
-    {ε : ℝ} (hε0 : 0 ≤ ε)
+    {ε : ℝ≥0}
     (hε : ∀ (x : Stmt) (pref : List (Msg × Chal)) (m : Msg), pref.length < r → doomed x pref →
       ((univ.filter fun c : Chal => ¬ goodStep x pref m c).card : ℝ) ≤
-        ε * (Fintype.card Chal : ℝ))
+        (ε : ℝ) * (Fintype.card Chal : ℝ))
     (stmt : ι_FS × Chal × W → Stmt) (msgs : ι_FS × Chal × W → Fin r → Msg)
     (fsDecode : ι_FS → IPFSQuery Stmt Msg Chal) (fsEnc : IPFSQuery Stmt Msg Chal → ι_FS)
     (hfs_inv : ∀ a (j : Fin r) (chals : Fin r → Chal),
       fsDecode (fsEnc (stmt a, msgPrefix (msgs a) j, prevChals chals j)) =
         (stmt a, msgPrefix (msgs a) j, prevChals chals j))
     (A : QuantumOracleAlg ι_FS Chal W) (hinit : ‖A.init‖ ≤ 1) (q : ℕ) (hq : A.queries ≤ q) :
-    (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H)
-        (univ.filter fun a => stmt a ∉ lang ∧
-          ipFSVerify ip (H ∘ fsEnc) (stmt a) (msgs a) = true)) ≤
-      6 * ((q + r : ℕ) : ℝ) ^ 2 * ε + 2 * (r : ℝ) / (Fintype.card Chal : ℝ) := by
+    Game.succProbability (uniformROGame addStep A hinit fun H =>
+        univ.filter fun a => stmt a ∉ lang ∧
+          ipFSVerify ip (H ∘ fsEnc) (stmt a) (msgs a) = true) ≤
+      6 * ((q + r : ℕ) : ℝ≥0) ^ 2 * ε + 2 * (r : ℝ≥0) / (Fintype.card Chal : ℝ≥0) := by
+  rw [← NNReal.coe_le_coe, succProbability_uniformROGameAt,
+    Real.coe_toNNReal _ (expect_nonneg fun _ _ => measureProb_nonneg _ _)]
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast,
+    NNReal.coe_div]
   by_cases hne : Nonempty (ι_FS × Chal × W)
   · obtain ⟨⟨x₀, _, w₀⟩⟩ := hne
     let A_aug := ipFsAugment x₀ w₀ stmt msgs fsEnc A
+    have hinit_aug : ‖A_aug.init‖ ≤ 1 :=
+      (norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit
     let Win (e : SeqAugReg r ι_FS Chal W) : Prop :=
       stmt (seqAugOrig e) ∉ lang ∧
         ip.decide (stmt (seqAugOrig e)) (msgs (seqAugOrig e)) (seqAugAcc e) = true
     have haug : (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H)
           (univ.filter fun a => stmt a ∉ lang ∧
             ipFSVerify ip (H ∘ fsEnc) (stmt a) (msgs a) = true)) =
-        𝔼 H : ι_FS → Chal,
-          measureProb (A_aug.runAt addStep H (A.queries + r)) (univ.filter Win) :=
-      expect_congr rfl fun H _ =>
+        (Game.succProbability (compOracleGame A_aug hinit_aug (A.queries + r) Win) : ℝ) := by
+      rw [← uniformROGameAt_eq_compOracle A_aug hinit_aug (A.queries + r) Win,
+        succProbability_uniformROGameAt,
+        Real.coe_toNNReal _ (expect_nonneg fun _ _ => measureProb_nonneg _ _)]
+      exact expect_congr rfl fun H _ =>
         (measureProb_ipFsAugment_run_eq x₀ w₀ stmt msgs fsEnc A H
           (fun a c => stmt a ∉ lang ∧ ip.decide (stmt a) (msgs a) c = true)).symm
     let Bad := ipFsBadDB r fsDecode doomed goodStep
@@ -368,20 +377,25 @@ theorem fiat_shamir_rbr_qrom_soundness
           (fun j => by simpa only [Mis, not_not] using hnone.2 j)
         rw [hf] at hacc
         cases hacc
-    have hbad : measureProb (compJointRun A_aug (A.queries + r)) (univ.filter fun p => Bad p.2) ≤
-        6 * ((q + r : ℕ) : ℝ) ^ 2 * ε := by
-      have hnb := (norm_projDB_ipFsBadDB_le R_FS r fsDecode doomed goodStep hε0 hε A_aug
-        (A.queries + r)).trans (mul_le_of_le_one_right (by positivity)
-          ((norm_ipFsAugment_init x₀ w₀ stmt msgs fsEnc A).le.trans hinit))
-      have hsq := pow_le_pow_left₀ (norm_nonneg _) hnb 2
-      rw [projDB, norm_projOutcomes_sq, mul_pow, Real.sq_sqrt (by linarith)] at hsq
-      have hpow := pow_le_pow_left₀ (Nat.cast_nonneg _)
-        (show ((A.queries + r : ℕ) : ℝ) ≤ ((q + r : ℕ) : ℝ) by
-          exact_mod_cast Nat.add_le_add_right hq r) 2
-      nlinarith
-    have hmarg := (measureProb_compJointRun_adv_eq_expect A_aug (A.queries + r) Win).symm.le
-    linarith [haug.le.trans hmarg, hcov, hbad,
-      ipFsAugment_mismatch_sum_le x₀ w₀ stmt msgs fsEnc A hinit]
+    have hbad_nn := succProbability_compBadDBGame_le R_FS Bad
+      (not_ipFsBadDB_empty r fsDecode doomed goodStep) (fun _ => ε * Fintype.card Chal)
+      (fun _ z D _ => by
+        obtain ⟨F, hFc, hst⟩ := ipFsBadDB_stable r fsDecode doomed goodStep ε.coe_nonneg hε z D
+        exact ⟨F, by exact_mod_cast hFc, hst⟩)
+      A_aug hinit_aug (A.queries + r)
+    have hterm : 6 * (ε * (Fintype.card Chal : ℝ≥0)) / (Fintype.card Chal : ℝ≥0) = 6 * ε := by
+      rw [← mul_assoc, mul_div_cancel_right₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+    simp only [hterm, sum_const, card_range, nsmul_eq_mul, mul_pow, NNReal.sq_sqrt] at hbad_nn
+    have hpow : ((A.queries + r : ℕ) : ℝ≥0) ^ 2 ≤ ((q + r : ℕ) : ℝ≥0) ^ 2 :=
+      pow_le_pow_left (Nat.cast_le.mpr (Nat.add_le_add_right hq r)) 2
+    have hbad : (Game.succProbability (compBadDBGame A_aug hinit_aug (A.queries + r) Bad) : ℝ) ≤
+        6 * ((q + r : ℕ) : ℝ) ^ 2 * (ε : ℝ) := by
+      have hnn := hbad_nn.trans (mul_le_mul_left hpow (6 * ε))
+      simpa only [NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat, NNReal.coe_natCast, mul_assoc,
+        mul_comm, mul_left_comm] using NNReal.coe_le_coe.mpr hnn
+    rw [succProbability_stateQromGame, Real.coe_toNNReal _ (measureProb_nonneg _ _)] at haug hbad
+    change (𝔼 H : ι_FS → Chal, measureProb (A.run addStep H) _) ≤ _
+    linarith [haug, hcov, hbad, ipFsAugment_mismatch_sum_le x₀ w₀ stmt msgs fsEnc A hinit]
   · have := not_nonempty_iff.mp hne
     simp only [measureProb, Finset.univ_eq_empty, filter_empty, sum_empty, Fintype.expect_const]
     positivity
@@ -516,52 +530,65 @@ private noncomputable def sumcheck2WitnessAlg :
   init := ket (Sum.inl (1, (1, -1)), 0, ())
   unitary _ := LinearIsometry.id
 
+open Classical in
+private theorem sumcheck2WitnessAlg_init : ‖sumcheck2WitnessAlg.init‖ ≤ 1 :=
+  (norm_ket _).le
+
+open Classical in
+private theorem sumcheck2WitnessAlg_run (H : Sumcheck2FSQuery → ZMod 101) :
+    sumcheck2WitnessAlg.run addStep H =
+      ket (Sum.inl (1, (1, -1)), H (Sum.inl (1, (1, -1))), ()) := by
+  simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue, sumcheck2WitnessAlg,
+    LinearIsometry.id_apply]
+  ext ⟨x, y, w⟩
+  rw [valueOracle_apply, addStep_apply, ket_apply, ket_apply]
+  by_cases hx : x = Sum.inl (1, (1, -1))
+  · subst hx
+    simp only [Prod.mk.injEq, true_and, sub_eq_zero, eq_comm (a := y)]
+  · simp only [Prod.mk.injEq, hx, false_and, ↓reduceIte]
+
+private theorem sumcheck2Witness_verify_iff (H : Sumcheck2FSQuery → ZMod 101) :
+    ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true ↔
+      H (Sum.inl (1, (1, -1))) = 1 := by
+  have hc0 : ipFSChallenge (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs 0 =
+      H (Sum.inl (1, (1, -1))) := rfl
+  simp only [ipFSVerify, sumcheck2IP, sumcheck2WitnessMsgs, hc0, decide_eq_true_eq,
+    add_neg_cancel, add_zero, zero_mul, neg_one_mul, true_and, and_true, ← sub_eq_add_neg]
+  rw [eq_comm (a := (0 : ZMod 101)), sub_eq_zero, eq_comm]
+
 -- Concrete 2-round Sumcheck non-vacuity witness (`r = 2`, `q = 1`, `ε = 1/101`):
 -- `0 < 1/101 = LHS ≤ RHS = 58/101 < 1`.
 open Classical in
 private example :
-    let lhs := 𝔼 H : Sumcheck2FSQuery → ZMod 101,
-      measureProb (sumcheck2WitnessAlg.run addStep H)
-        (univ.filter fun _ => (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) ∧
+    let lhs := Game.succProbability
+      (uniformROGame addStep sumcheck2WitnessAlg sumcheck2WitnessAlg_init fun H =>
+        univ.filter fun _ => (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) ∧
           ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true)
-    let rhs := 6 * ((1 + 2 : ℕ) : ℝ) ^ 2 * ((1 : ℝ) / 101) +
-      2 * ((2 : ℕ) : ℝ) / (Fintype.card (ZMod 101) : ℝ)
+    let rhs : ℝ≥0 := 6 * ((1 + 2 : ℕ) : ℝ≥0) ^ 2 * ((1 : ℝ≥0) / 101) +
+      2 * ((2 : ℕ) : ℝ≥0) / (Fintype.card (ZMod 101) : ℝ≥0)
     0 < lhs ∧ lhs = 1 / 101 ∧ lhs ≤ rhs ∧ rhs = 58 / 101 ∧ rhs < 1 := by
   have h1ne0 : (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) := by
     simp only [Set.mem_singleton_iff]
     decide
-  have hrun (H : Sumcheck2FSQuery → ZMod 101) :
-      sumcheck2WitnessAlg.run addStep H =
-        ket (Sum.inl (1, (1, -1)), H (Sum.inl (1, (1, -1))), ()) := by
-    simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue, sumcheck2WitnessAlg,
-      LinearIsometry.id_apply]
-    ext ⟨x, y, w⟩
-    rw [valueOracle_apply, addStep_apply, ket_apply, ket_apply]
-    by_cases hx : x = Sum.inl (1, (1, -1))
-    · subst hx
-      simp only [Prod.mk.injEq, true_and, sub_eq_zero, eq_comm (a := y)]
-    · simp only [Prod.mk.injEq, hx, false_and, ↓reduceIte]
-  have hver (H : Sumcheck2FSQuery → ZMod 101) :
-      ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true ↔
-        H (Sum.inl (1, (1, -1))) = 1 := by
-    have hc0 : ipFSChallenge (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs 0 =
-        H (Sum.inl (1, (1, -1))) := rfl
-    simp only [ipFSVerify, sumcheck2IP, sumcheck2WitnessMsgs, hc0, decide_eq_true_eq,
-      add_neg_cancel, add_zero, zero_mul, neg_one_mul, true_and, and_true, ← sub_eq_add_neg]
-    rw [eq_comm (a := (0 : ZMod 101)), sub_eq_zero, eq_comm]
   have hlhs :
-      (𝔼 H : Sumcheck2FSQuery → ZMod 101,
-        measureProb (sumcheck2WitnessAlg.run addStep H)
-          (univ.filter fun _ => (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) ∧
-            ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true)) =
-        1 / 101 := by
+      Game.succProbability
+        (uniformROGame addStep sumcheck2WitnessAlg sumcheck2WitnessAlg_init fun H =>
+          univ.filter fun _ => (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) ∧
+            ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true) =
+        (1 / 101 : ℝ≥0) := by
+    apply NNReal.coe_injective
+    rw [uniformROGame, succProbability_uniformROGameAt,
+      Real.coe_toNNReal _ (expect_nonneg fun _ _ => measureProb_nonneg _ _)]
     have hpt (H : Sumcheck2FSQuery → ZMod 101) :
         measureProb (sumcheck2WitnessAlg.run addStep H)
             (univ.filter fun _ => (1 : ZMod 101) ∉ ({0} : Set (ZMod 101)) ∧
               ipFSVerify sumcheck2IP (H ∘ sumcheck2FsEnc) 1 sumcheck2WitnessMsgs = true) =
           if H (Sum.inl (1, (1, -1))) = 1 then (1 : ℝ) else 0 := by
-      rw [hrun, measureProb_ket]
-      simp only [mem_filter, mem_univ, true_and, h1ne0, not_false_eq_true, hver]
+      rw [sumcheck2WitnessAlg_run, measureProb_ket]
+      simp only [mem_filter, mem_univ, true_and, h1ne0, not_false_eq_true,
+        sumcheck2Witness_verify_iff]
+    change (𝔼 H : Sumcheck2FSQuery → ZMod 101,
+      measureProb (sumcheck2WitnessAlg.run addStep H) _) = _
     rw [expect_congr rfl fun H _ => hpt H,
       ← Fintype.expect_expect_update
         (fun H : Sumcheck2FSQuery → ZMod 101 =>
@@ -571,17 +598,22 @@ private example :
       ite_eq_left (mem_univ _), ZMod.card]
     norm_num
   have hbound := fiat_shamir_rbr_qrom_soundness (zModQromRange 101) sumcheck2_rbr
-    (ε := (1 : ℝ) / 101) (by norm_num) sumcheck2_bad_card_le
+    (ε := (1 : ℝ≥0) / 101) (by simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using
+      sumcheck2_bad_card_le)
     (fun _ => (1 : ZMod 101)) (fun _ => sumcheck2WitnessMsgs)
     sumcheck2FsDecode sumcheck2FsEnc (fun _ j _ => by fin_cases j <;> rfl)
-    sumcheck2WitnessAlg (norm_ket _).le 1 le_rfl
-  have hrhs : 6 * ((1 + 2 : ℕ) : ℝ) ^ 2 * ((1 : ℝ) / 101) +
-      2 * ((2 : ℕ) : ℝ) / (Fintype.card (ZMod 101) : ℝ) = 58 / 101 := by
-    rw [ZMod.card]
+    sumcheck2WitnessAlg sumcheck2WitnessAlg_init 1 le_rfl
+  have hrhs : 6 * ((1 + 2 : ℕ) : ℝ≥0) ^ 2 * ((1 : ℝ≥0) / 101) +
+      2 * ((2 : ℕ) : ℝ≥0) / (Fintype.card (ZMod 101) : ℝ≥0) = (58 / 101 : ℝ≥0) := by
+    apply NNReal.coe_injective
+    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_div,
+      NNReal.coe_one, NNReal.coe_ofNat, ZMod.card]
     norm_num
-  refine ⟨hlhs ▸ by norm_num, hlhs, ?_, hrhs, hrhs ▸ by norm_num⟩
-  exact (le_of_eq (expect_congr rfl fun _ _ =>
-    congrArg (measureProb _) (Finset.ext fun _ => by simp only [mem_filter]))).trans hbound
+  exact ⟨hlhs ▸ by norm_num, hlhs,
+    (le_of_eq (congrArg Game.succProbability
+      (congrArg (uniformROGame addStep sumcheck2WitnessAlg sumcheck2WitnessAlg_init)
+        (funext fun _ => Finset.ext fun _ => by simp only [mem_filter])))).trans hbound,
+    hrhs, hrhs ▸ by norm_num⟩
 
 end Witness
 
