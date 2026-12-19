@@ -20,9 +20,8 @@ import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -598,17 +597,9 @@ private theorem preloadTarget_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     ((realROMOracle P d s idStar req st).bind fun x => (preloadTarget P d idStar x.2).map
         (x.1, ·)) =
       (preloadTarget P d idStar st).bind (realROMOracle P d s idStar req) := by
-  let outFun (q : P.G₁.Carrier d) : List Bool :=
-    if req.1 then P.G₁.encode d (extractKey s q) else P.G₁.encode d q
-  let b' : Bool := if req.1 then st.2 || (req.2 == idStar) else st.2
-  have hcomm := congrArg
-    (PMF.map fun p : (P.G₁.Carrier d × P.G₁.Carrier d) ×
-        RandomOracle.Cache (fun _ : List Bool => P.G₁.Carrier d) =>
-      (outFun p.1.1, (p.2, b')))
-    (RandomOracle.answer_comm (h1Dist P d) req.2 idStar st.1)
   cases hreq : req.1 <;>
-    simpa only [realROMOracle, preloadTarget, outFun, b', hreq, ↓reduceIte,
-      Bool.false_eq_true, PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def] using hcomm
+    (simp only [realROMOracle, preloadTarget, hreq, ↓reduceIte, Bool.false_eq_true, pmf_norm];
+      ro_reprogram)
 
 /-- Running any `FunctionOracleComp` against `realROMOracle` commutes with `preloadTarget`. -/
 private theorem runWith_preloadTarget (P : PairingGroupFamily) (d : P.G₀.Desc)

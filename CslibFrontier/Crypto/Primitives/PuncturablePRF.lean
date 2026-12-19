@@ -12,10 +12,8 @@ public import CslibFrontier.Crypto.Game
 import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Synthesis
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.PRG.Game
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Data.Fin.VecNotation
@@ -354,8 +352,7 @@ private theorem advantage_hybrid_zero_sim_le {κ n : ℕ}
         Game.advantage ((pprfHybridWith G xStar idealLeaf j).bind dist)
           ((pprfHybridWith G xStar idealLeaf (j + 1)).bind dist) := by
   rw [← pprfHybridWith_self G xStar idealLeaf]
-  exact Game.advantage_hybrid_le_sum
-    (fun j => (pprfHybridWith G xStar idealLeaf j).bind dist) n
+  hybrid_step
 
 /-- **Real-vs-simulated hybrid step**: for every distinguisher `dist`, the advantage between
 `(ggmPuncture G k x*, GGM.evalBits G k x*)` and `pprfSimDist x*` (uniform co-path and uniform

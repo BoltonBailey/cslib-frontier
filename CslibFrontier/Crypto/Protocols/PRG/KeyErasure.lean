@@ -14,11 +14,11 @@ public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.StreamCipher.ChaCha20
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -377,20 +377,13 @@ theorem advantage_forwardGenerator_le_sum
       ∑ i : Fin t, G.advantage (fun p =>
         (PMF.uniformOfFintype (Fin t → Out)).bind fun u => D (forwardStepMap G i u p)) := by
   let games : ℕ → Game := fun j => (forwardHybridDist G t j).bind D
-  have hhyb := Game.advantage_hybrid_le_sum games t
   have h0 : games 0 = (forwardGenerator G t).realExperiment D := by
     simp only [games, forwardHybridDist_zero, Cslib.Crypto.PRG.Generator.realExperiment]
   have ht : games t = Cslib.Crypto.PRG.Generator.idealExperiment D := by
     simp only [games, forwardHybridDist_self, Cslib.Crypto.PRG.Generator.idealExperiment]
-  rw [h0, ht] at hhyb
-  rw [Cslib.Crypto.PRG.Generator.advantage_eq_game]
-  have hcoe : (Game.advantage ((forwardGenerator G t).realExperiment D)
-        (Cslib.Crypto.PRG.Generator.idealExperiment D) : ℝ) ≤
-      ∑ i ∈ Finset.range t, (Game.advantage (games i) (games (i + 1)) : ℝ) := by
-    exact_mod_cast hhyb
-  refine hcoe.trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Cslib.Crypto.PRG.Generator.advantage_eq_game, ← h0, ← ht]
+  hybrid_step
+  intro i
   rw [Cslib.Crypto.PRG.Generator.advantage_eq_game, realExperiment_forwardStepMap,
     idealExperiment_forwardStepMap]
 

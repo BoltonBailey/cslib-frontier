@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1121,10 +1121,9 @@ private theorem advantage_compose_opt (E : S.Encoding)
       simp only [composeSimFamilyOpt, idealJoint, pmf_norm, Finset.restrict_def]))
   rw [hideal, ← hN, add_comm]
   game_trans [hyb 0]
-  · exact (Game.advantage_comm _ _).trans_le (Game.advantage_hybrid_le_sum hyb S.sc₁.oracleRounds)
+  · hybrid_step
   · exact le_of_eq (congrArg (Game.advantage · _) h0)
-  · refine add_le_add (le_of_eq ((Fin.sum_univ_eq_sum_range _ _).symm.trans
-      (Finset.sum_congr rfl fun j _ => ?_))) le_rfl
+  · refine add_le_add (Finset.sum_le_sum fun j _ => le_of_eq ?_) le_rfl
     rw [Game.advantage_comm]
     simp only [ProtocolFamily.idealGame, ProtocolFamily.realGame, PMF.monad_bind_eq_bind]
     congr 1

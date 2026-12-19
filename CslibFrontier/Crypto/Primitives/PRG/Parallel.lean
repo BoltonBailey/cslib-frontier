@@ -9,7 +9,7 @@ module
 
 public import Cslib.Crypto.Primitives.PRG.Defs
 public import CslibFrontier.Probability.Product
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.PMFSwap
@@ -155,7 +155,6 @@ theorem advantage_parallel_eq (G : Generator Seed Output) (n : ℕ) [NeZero n]
     (A : Adversary (Fin n → Output)) :
     (G.parallel n).advantage A = n * G.advantage (G.parallelReduction n A) := by
   let games : ℕ → Game := fun j => (parallelHybrid G n j).bind A
-  have havg := Game.advantage_hybrid_average games n n le_rfl
   have h0 : games 0 = (G.parallel n).realExperiment A := by
     simp [games, Generator.realExperiment]
   have hn_eq : games n = Generator.idealExperiment A := by
@@ -174,9 +173,9 @@ theorem advantage_parallel_eq (G : Generator Seed Output) (n : ℕ) [NeZero n]
     pmf_swap with ω
     simp only [ω.isLt, ↓reduceIte, games]
     exact parallelHybrid_succ_bind G n A ω
-  rw [h0, hn_eq, ← hreal_red, ← hideal_red] at havg
-  rw [Generator.advantage_eq_game, Generator.advantage_eq_game]
-  exact_mod_cast havg
+  rw [Generator.advantage_eq_game, Generator.advantage_eq_game, ← h0, ← hn_eq,
+    hreal_red, hideal_red]
+  hybrid_step
 
 end GeneratorParallel
 

@@ -16,12 +16,10 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop.ROReprogram
 
 /-!
 # Fiat–Shamir non-interactive proofs in the random-oracle model: completeness and concrete bounds
@@ -530,16 +528,10 @@ private theorem closeTo_nizkExtHandlers [DecidableEq Y] [DecidableEq T] [Fintype
       ((Qp * (Qp + Qro) : ℕ) * (δ : ℝ≥0∞)) := by
   rw [nizkRealExtHandler_eq_lazyProgramHandler,
     nizkSimExtHandler_eq_overwriteProgramHandler hvalid hHVZK]
-  simpa only [List.length_nil, zero_add] using
-    RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
-      (Reply := fun _ : X × Y => Option (T × Z))
-      (PMF.uniformOfFintype C) (fun xy => valid xy.1 xy.2)
-      (fun _ _ proved => PMF.pure (none, proved)) (fun xy => P.commit xy.1 xy.2)
-      (fun xy ts => (xy.2, ts.1))
-      (fun xy ts c proved => (some (ts.1, P.respond xy.1 xy.2 ts.2 c), (xy.2, ts.1) :: proved))
-      (fun xy hv => RandomOracle.map_comp_apply_le_of_injective
-        (fun _ _ h => (Prod.mk.inj h).2) (hUnpred xy.1 xy.2 (hvalid xy.1 xy.2 hv)))
-      hcall.1 hcall.isQueryBounded [] []
+  ro_reprogram using [
+    fun xy hv => RandomOracle.map_comp_apply_le_of_injective
+      (fun _ _ h => (Prod.mk.inj h).2) (hUnpred xy.1 xy.2 (hvalid xy.1 xy.2 hv)),
+    hcall.1, hcall.2]
 
 /-- Two-sided difference bound between continuing from `nizkRealExtHandler` and continuing from
 `nizkSimExtHandler`. -/

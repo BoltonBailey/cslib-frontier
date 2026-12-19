@@ -11,15 +11,12 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 
@@ -354,9 +351,9 @@ private theorem permComHidingWorld_closeTo_ideal
   let bad : Set (Opening × Tail) :=
     {rz | ∃ q ∈ qs, badPermQuery π (spec.encode m rz.1)
       (spec.stateEquiv.symm (cStar, rz.2)) q = true}
-  refine (Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype (Opening × Tail))
-    _ _ bad fun rz _ hnot => ?_).mono ?_
-  · apply interpret_swap_eq_of_forall_not_bad π _ _ p []
+  until_bad bad
+  · intro rz _ hnot
+    apply interpret_swap_eq_of_forall_not_bad π _ _ p []
     intro q hq
     by_contra htrue
     have ht : badPermQuery π (spec.encode m rz.1)

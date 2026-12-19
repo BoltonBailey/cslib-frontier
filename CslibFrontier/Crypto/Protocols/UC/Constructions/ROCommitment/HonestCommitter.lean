@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -321,40 +321,23 @@ theorem advantage_roCommit_honestCommitter (saltBits outBits : ℕ → ℕ)
     advantage (roCommitProtocol saltBits outBits) fcom.toProtocol
       (dummyAdversary 2 _ _) (roCommitSim saltBits outBits) C Z κ z ≤
       ((pZ.eval κ - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ := by
-  have hid := g1_g0_identicalUntilBad saltBits outBits κ C
-  have hclose : CloseTo
-      (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) (Z κ z) {})
-      (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {})
-      (PMF.toOuterMeasure
-        (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {})
-        {x | badG x.2}) :=
-    (hid.closeTo_run (Z κ z) {}).symm
   have hsim := g2_simulates_g1 saltBits outBits κ C (Z κ z)
-  have hbad : PMF.toOuterMeasure
-      (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {})
-      {x | badG x.2} ≤
-      ((pZ.eval κ - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ saltBits κ)⁻¹ := by
-    rw [← hsim]
-    have hle := g2_badProb_le saltBits outBits κ C
-      ((hZ κ z).of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl)
-      {} g2Inv_init rfl
-    have hpot0 : g2Pot {} (pZ.eval κ) = pZ.eval κ - 1 := by
-      simp only [g2Pot, List.length_nil, Nat.zero_add]
-      split_ifs with hq <;> omega
-    simpa only [hpot0] using hle
-  have hclose' := hclose.mono hbad
-  have hadv := advantage_le_of_closeTo_div_two_pow hclose'
-  have hreal : PMF.map Prod.fst
-      (ProbOracleComp.runWith (honestStep true saltBits outBits κ C) (Z κ z) {}) =
-      (exec (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) C Z κ z).eval := by
-    rw [real_to_g0 saltBits outBits h0]
-  have hideal : PMF.map Prod.fst
-      (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {}) =
-      (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval := by
+  have hideal : (exec fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z).eval =
+      PMF.map Prod.fst
+        (ProbOracleComp.runWith (honestStep false saltBits outBits κ C) (Z κ z) {}) := by
     simpa only [← hsim, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_map_const] using
-      g2_to_ideal saltBits outBits h0 Z κ z
-  rw [hreal, hideal] at hadv
-  exact hadv
+      (g2_to_ideal saltBits outBits h0 Z κ z).symm
+  rw [advantage, real_to_g0 saltBits outBits h0 Z κ z, hideal]
+  until_bad using g1_g0_identicalUntilBad saltBits outBits κ C
+  rw [← hsim, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
+    ENNReal.coe_ofNat, div_eq_mul_inv]
+  have hle := g2_badProb_le saltBits outBits κ C
+    ((hZ κ z).of_le fun | .inl _ => Nat.zero_le 1 | .inr _ => le_rfl)
+    {} g2Inv_init rfl
+  have hpot0 : g2Pot {} (pZ.eval κ) = pZ.eval κ - 1 := by
+    simp only [g2Pot, List.length_nil, Nat.zero_add]
+    split_ifs with hq <;> omega
+  simpa only [hpot0] using hle
 
 end Cslib.Crypto.Protocols.UC
 

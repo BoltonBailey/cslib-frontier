@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.FsPresample
 public import CslibFrontier.Crypto.Protocols.Ligero.UnindexedLeafIOP
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.PMF.UniformPi
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
@@ -617,11 +616,10 @@ theorem unindexed_bcsProve_closeTo_view [Field F] [DecidableEq F] [Fintype F] [N
       ((PMF.uniformOfFintype (Fin n → BitString nonceBits)).bind hyb)
       (((n.choose 2 : ℕ) : ℝ≥0∞) / 2 ^ nonceBits) := by
     dsimp only [unindexedProveGame]
-    rw [Probability.PMF.monad_bind_eq_bind]
-    exact (Cslib.Interactive.CloseTo.bind_of_eq_on _ _ hyb {nu | ¬ Function.Injective nu}
-      fun nu _ hnu => by
-        simp only [Set.mem_ofPred_eq, not_not] at hnu
-        exact unindexed_fixed_inj_nonce_eq_overlay codec hnd x V m0 hnu D).mono hcoll
+    until_bad {nu | ¬ Function.Injective nu} using hcoll
+    intro nu _ hnu
+    simp only [Set.mem_ofPred_eq, not_not] at hnu
+    exact unindexed_fixed_inj_nonce_eq_overlay codec hnd x V m0 hnu D
   have h2 : CloseTo ((PMF.uniformOfFintype (Fin n → BitString nonceBits)).bind hyb)
       ((PMF.uniformOfFintype (Fin (μ + 3) → ComposedChal F m nLin nQuad n rRep t)).bind fun chals =>
         unindexedRunFromView codec d x chals (mkUnindexedView x V m0 chals) D)

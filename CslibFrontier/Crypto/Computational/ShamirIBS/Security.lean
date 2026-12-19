@@ -16,11 +16,10 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -923,17 +922,6 @@ private theorem hop3_closeTo_overwrite {w : ℕ} {desc : RSADesc}
         (expandShamirProg prog) ([], ([], [], []))).bind
         fun p => shamirFinishCheck w desc p.1 (ofProgState p.2))
       (((2 * B) * B + (2 * B).choose 2 : ℕ) * (desc.totient : ℝ≥0∞)⁻¹) := by
-  have hc1 := isCostBounded_expandShamirProg_allReq (N := desc.modulus) prog hB
-  have hc2 := (isCostBounded_expandShamirProg (N := desc.modulus) prog hB).2
-  have hcl := closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two
-    (BitString.uniformList w) shamirActiveReq (shamirInactive desc)
-    (fun _ => PMF.uniformOfFintype (ZMod desc.modulus)ˣ)
-    (shamirPoint desc) (shamirProgFinish desc)
-    (shamirPoint_minEnt desc) hc1 hc2 ([] : List (List Bool × List Bool))
-    (([] : List (List Bool × (ZMod desc.modulus)ˣ)), [], [])
-  have hzero : ((2 * B) * ([] : List (List Bool × List Bool)).length + (2 * B) * B +
-      (2 * B).choose 2) = (2 * B) * B + (2 * B).choose 2 := by simp
-  rw [hzero] at hcl
   have hlhs : (((interpret (touchSignOracle w desc) prog).run ⟨[], [], [], []⟩).bind
       fun p => shamirFinishCheck w desc p.1 p.2) =
       (((interpret (touchSignOracle w desc) prog).run ⟨[], [], [], []⟩).map
@@ -942,7 +930,9 @@ private theorem hop3_closeTo_overwrite {w : ℕ} {desc : RSADesc}
     rw [PMF.bind_map]
     rfl
   rw [hlhs, shamirTouchOracle_eq_lazyProgram prog ⟨[], [], [], []⟩]
-  exact hcl.bind (fun _ _ => CloseTo.refl _) |>.mono (by rw [add_zero])
+  ro_reprogram using [shamirPoint_minEnt desc,
+    isCostBounded_expandShamirProg_allReq (N := desc.modulus) prog hB,
+    (isCostBounded_expandShamirProg (N := desc.modulus) prog hB).2]
 
 /-! ### Game hop 4: reindexing `H₁` via `u ↦ u ^ e` and witness-indistinguishable signing -/
 

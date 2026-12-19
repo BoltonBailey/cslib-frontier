@@ -4109,6 +4109,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 public import CslibFrontier.Crypto.Protocols.UC.Adaptive
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Crypto.Computational.DesignatedVerifierSig
+public import CslibFrontier.Tactic.GameHop.UntilBad
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.PolyTime
 public import CslibFrontier.Computability.Circuit.Replication
@@ -5687,6 +5688,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.RedCros
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 public import CslibFrontier.Computability.QueryComplexity.FMBSFromSparsity
 public import CslibFrontier.Computability.Distributed.CRDT.CmRDT
+public import CslibFrontier.Tactic.GameHop.HybridStep
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Concat
 public import CslibFrontier.Computability.LogSpaceDerandomization.PairwiseIndependentHash.RowFourthMoment
 public import CslibFrontier.Crypto.Computational.GGM.Circuit
@@ -7724,6 +7726,7 @@ public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Foundations.BooleanAnalysis.DNFWidth
 public import CslibFrontier.Computability.ExternalMemory.Scan
 public import CslibFrontier.Computability.DecisionTree.Composition
+public import CslibFrontier.Tactic.GameHop.Common
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Emit.Basic
 public import CslibFrontier.Computability.Probabilistic.CoinTape
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotClosed
@@ -9233,6 +9236,7 @@ public import CslibFrontier.Probability.MarkovChain.PathCoupling
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Layout
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
 public import CslibFrontier.GameTheory.Mechanism.BulowKlemperer
+public import CslibFrontier.Tactic.GameHop.ROReprogram
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Exact
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter

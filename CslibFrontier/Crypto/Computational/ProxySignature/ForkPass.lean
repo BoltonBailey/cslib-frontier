@@ -15,9 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bi
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 
@@ -1450,45 +1449,31 @@ private theorem typedProxyEufCma_key_le_idealSim (d : F.Desc) {m : ℕ}
           (F.typedProxyProgram d m A (xO • F.generator d, xP • F.generator d, xP) c trs)).run
           0).map fun r => r.1.won) true +
       (Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0∞)⁻¹ := by
-  have hclose :=
-    RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
-      (Reply := fun _ : List Bool => List Bool) (PMF.uniformOfFintype (BitString m))
-      (fun _ => true) (fun _ h _ => Bool.noConfusion h)
-      (fun _ => (PMF.uniformOfFintype (ZMod (F.order d))).map
-        fun k => (F.encode d (k • F.generator d), k))
-      (fun w ts => proxyHwPoint (w, F.encode d (xP • F.generator d), ts.1))
-      (fun w ts ch signed =>
-        (encWordDelegation ⟨w, ts.1,
-          F.toPrimeOrderGroupFamily.encScalar d
-            (ts.2 + (ofBits (List.ofFn ch) : ZMod (F.order d)) * xO)⟩,
-          w :: signed))
-      (fun w _ q => by
-        have hinj : Function.Injective fun t : List Bool =>
-            proxyHwPoint (w, F.encode d (xP • F.generator d), t) :=
-          fun _ _ h => (Prod.mk.inj (Prod.mk.inj (proxyHwPoint.injective h)).2).2
-        simpa only [Function.comp_def] using
-          RandomOracle.map_comp_apply_le_of_injective hinj (proxyCommit_map_fst_le F d) q)
-      ((hA (xO • F.generator d, xP • F.generator d, xP) c).1.of_le fun q => by cases q <;> rfl)
-      (hA.isQueryBounded (xO • F.generator d, xP • F.generator d, xP) c) [] []
-  rw [handler_proxyWarrantWord_eq_lazyHandler]
-  have hle := (hclose.bind_left
-    (proxyWordVerifyFinish F d (xO • F.generator d) (xP • F.generator d) m)) {true}
-  simp only [PMF.toOuterMeasure_apply_singleton, List.length_nil, zero_add] at hle
-  refine hle.trans_eq ?_
-  change (((interpret (proxyOverwriteHandler F d m xO (F.encode d (xP • F.generator d)))
+  have hrhs := congrArg (fun h => ((interpret h
       (A.forge (xO • F.generator d, xP • F.generator d, xP) c)).run ([], [])).bind
-      (proxyWordVerifyFinish F d (xO • F.generator d) (xP • F.generator d) m)) true +
-      (Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0∞)⁻¹ = _
-  rw [proxyOverwriteHandler_eq_gameHandler F d xO (xP • F.generator d),
-    ← (hA.isQueryBounded _ c).run_interpret_presample
+      (proxyWordVerifyFinish F d (xO • F.generator d) (xP • F.generator d) m))
+    (proxyOverwriteHandler_eq_gameHandler F d xO (xP • F.generator d))
+  rw [← (hA.isQueryBounded _ c).run_interpret_presample
       (simulateConversation (F.schnorrWordSimulate d) (xO • F.generator d))
       (proxySigner m (F.encode d (xP • F.generator d))).fallback
       (ForkingReduction.gameHandler (proxySigner m (F.encode d (xP • F.generator d)))) ([], []),
-    PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  refine congrArg (· + (Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0∞)⁻¹) <|
-    congrArg (fun p : PMF Bool => p true) <| congrArg (PMF.bind _) <| funext fun _ => ?_
-  rw [typedProxyProgram, map_run_typedProxyProgram_eq]
+    PMF.bind_bind] at hrhs
+  rw [handler_proxyWarrantWord_eq_lazyHandler]
+  refine le_trans ?_ (le_of_eq (congrArg (· + (Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0∞)⁻¹)
+    (congrArg (fun p : PMF Bool => p true) (hrhs.trans (by
+      simp only [PMF.bind_map, Function.comp_def]
+      refine congrArg (PMF.bind _) <| funext fun _ => ?_
+      rw [typedProxyProgram, map_run_typedProxyProgram_eq])))))
+  dsimp only [proxyLazyHandler, proxyOverwriteHandler]
+  ro_reprogram using [
+    fun w _ q => by
+      have hinj : Function.Injective fun t : List Bool =>
+          proxyHwPoint (w, F.encode d (xP • F.generator d), t) :=
+        fun _ _ h => (Prod.mk.inj (Prod.mk.inj (proxyHwPoint.injective h)).2).2
+      simpa only [Function.comp_def] using
+        RandomOracle.map_comp_apply_le_of_injective hinj (proxyCommit_map_fst_le F d) q,
+    (hA (xO • F.generator d, xP • F.generator d, xP) c).1.of_le fun q => by cases q <;> rfl,
+    hA.isQueryBounded (xO • F.generator d, xP • F.generator d, xP) c]
 
 private theorem typedProxyEufCma_key_le_sampled (n : ℕ) (d : F.Desc) {m : ℕ}
     (A : Forger (F.Carrier d × F.Carrier d × ZMod (F.order d))

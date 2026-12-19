@@ -16,7 +16,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 
@@ -310,13 +310,12 @@ private theorem advantage_ccaGameOn_ccaRejectGameOn_le_sum
         (ccaToCIAtIndexAdversary ctBound j bit adversary n []) []).bind
       fun out => PMF.pure (!out.2.contains out.1 && (E.decrypt n k out.1).isSome)) true)
     (ProbComp.eval (E.keyGen n)) fun k hk => ?_).mono (le_of_eq ?_)
-  · have hiub := identicalUntilBad_ccaBadStepOn E allow n k bit
-    have hstep := hiub.symm.closeTo_bind (adversary n []) ⟨[], false⟩ (fun out => PMF.pure out.1)
-    have htrue := hrun true k
+  · have htrue := hrun true k
     have hfalse := hrun false k
     simp only [↓reduceIte, Bool.false_eq_true] at htrue hfalse
-    rw [← hiub.bad_eq, ← htrue, ← hfalse] at hstep
-    refine hstep.mono ((bad_ccaBadStepOn_le_sum_planted E allow n k bit hq []).trans_eq ?_)
+    rw [htrue, hfalse]
+    until_bad using identicalUntilBad_ccaBadStepOn E allow n k bit
+    refine (bad_ccaBadStepOn_le_sum_planted E allow n k bit hq []).trans_eq ?_
     refine Finset.sum_congr rfl fun j _ => ?_
     rw [eval_ciGameOn_ccaToCIAtIndexAdversary_key E allow ctBound j bit adversary n k hk hctBound]
   · -- Exchange expectation over the key with the finite sum over decryption-query indices.

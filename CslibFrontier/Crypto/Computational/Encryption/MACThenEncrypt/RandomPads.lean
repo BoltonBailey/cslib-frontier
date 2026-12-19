@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -274,11 +272,6 @@ private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List
       (cost' := Sum.elim (fun _ => 0) (fun _ => 1)) (handler := embed)
       (fun q => ProbOracleComp.isCostBounded_query _ (Sum.inl q))
       (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) program)
-  have hclose := RandomOracle.closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two
-    (Reply := fun _ : Unit × List Bool => List Bool)
-    (Coins := fun _ : Unit × List Bool => List Bool × List Bool) (BitString.uniformList m)
-    (fun req => req.2.length == n) (fun _ _ history => PMF.pure ([], history))
-    (mteCoins M m km) (fun _ coins => coins.2) (mteFinish m) hmin hqS hqH [] []
   have hrun (oracle : (q : (Unit × List Bool) ⊕ List Bool) →
       StateT (List (List Bool × List Bool) × List MteRec) PMF
       ((OracleSpec.sum (fun _ : Unit × List Bool => List Bool) (fun _ : List Bool => List Bool))
@@ -288,14 +281,12 @@ private theorem mteFaithful_bind_apply_le (M : MACScheme) (n m : ℕ) (km : List
     rw [ProbOracleComp.runWith_simulate]
     exact congrArg (fun handler => ProbOracleComp.runWith handler program ([], []))
       (funext fun q => funext fun s => ProbOracleComp.runWith_query oracle (Sum.inl q) s)
-  rw [hrun, hrun] at hclose
-  have hcloseState := hclose.map (fun (a, s') => (a, (⟨s'.1, s'.2⟩ : MteState)))
-  rw [ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
+  rw [← ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
       (mteFaithfulOracle_step_lazyProgramHandler M n m km) program ([], []),
-    ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
-      (mteForgetfulOracle_step_overwriteProgramHandler M n m km) program ([], [])] at hcloseState
-  simpa only [PMF.toOuterMeasure_apply_singleton, List.length_nil, Nat.mul_zero, Nat.zero_add]
-    using (hcloseState.bind_left next) {true}
+    ← ProbOracleComp.runWith_map_state _ _ (fun s => (⟨s.1, s.2⟩ : MteState))
+      (mteForgetfulOracle_step_overwriteProgramHandler M n m km) program ([], []),
+    ← hrun, ← hrun, PMF.bind_map, PMF.bind_map]
+  ro_reprogram using [hmin, hqS, hqH]
 
 /-! ## The PRF step -/
 

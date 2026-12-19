@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.GGM.Security
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -87,15 +88,12 @@ private theorem advantage_hybrid_level_le (generator : List Bool → List Bool)
   rw [← expansionGame_generated generator adversary n depth hdepth,
     ← expansionGame_uniform generator adversary n depth hdepth,
     ← sampleGame_replicate generator orig adversary n depth q hqueries,
-    ← sampleGame_replicate generator repl adversary n depth q hqueries]
-  have hhyb := Game.advantage_hybrid_le_sum (fun i =>
-    ProbComp.eval (sequenceHybrid repl orig q i >>= test)) q
-  simp only [sequenceHybrid_zero, sequenceHybrid_self, ProbComp.eval_bind] at hhyb ⊢
-  refine hhyb.trans (Finset.sum_le_sum fun split hmem => ?_)
-  have hsplit : split < q := Finset.mem_range.mp hmem
+    ← sampleGame_replicate generator repl adversary n depth q hqueries,
+    ← sequenceHybrid_zero repl orig q, ← sequenceHybrid_self repl orig q]
+  hybrid_step
+  intro split hsplit
   have h1 := eval_spliceTest_step_original repl orig q split hsplit test
   have h2 := eval_spliceTest_step_replacement repl orig q split test
-  simp only [ProbComp.eval_bind] at h1 h2
   rw [← h1, ← h2]
   simp only [orig, repl, test, spliceDistinguisher, prgRealGame, prgIdealGame,
     ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def, le_rfl]
@@ -116,10 +114,8 @@ theorem advantage_le_doubleHybrid (generator : List Bool → List Bool)
           (ProbComp.eval (prgIdealGame (fun m => 2 * m)
             (spliceDistinguisher generator adversary depth split q) n)) := by
   rw [← hybridGame_zero generator adversary n, ← hybridGame_self generator adversary n]
-  refine (Game.advantage_hybrid_le_sum
-    (fun depth => ProbComp.eval (hybridGame generator adversary n depth)) n).trans ?_
-  exact Finset.sum_le_sum fun depth hdepth =>
-    advantage_hybrid_level_le generator adversary n depth q (Finset.mem_range.mp hdepth) hqueries
+  hybrid_step using fun depth hdepth =>
+    advantage_hybrid_level_le generator adversary n depth q hdepth hqueries
 
 end GGM
 

@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Protocols.MPC.RandomOracle
 public import CslibFrontier.Crypto.Protocols.VOLE.PSI
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Uniform.Shuffle
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.StatisticalDistance.BindBad
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
@@ -920,13 +918,8 @@ theorem hashedVolePSI_sender_fixed_closeTo (O : LinearOKVS K F m) (H : K → F)
         let ⟨x, hx, hxq⟩ := List.mem_map.mp hΔ
         hqK ((Prod.mk.inj hxq).1 ▸ hx)
       simp [hempty]
-  simpa only [div_eq_mul_inv] using RandomOracle.closeTo_runWith_answer_of_hit_le dist
-    (PMF.uniformOfFintype F)
-    (fun Δ => RandomOracle.updateList cacheY
-      (X_non.map fun x => (x, senderOPRF O H (voleSample u v Δ) P x)) dummyTags)
-    cacheY S (Fintype.card F : ℝ≥0∞)⁻¹
-    (fun Δ _ q hq => RandomOracle.updateList_of_notMem cacheY _ dummyTags hq) hhit
-    (D (⟨Y, P, (u, v), tags⟩, idealOut)) (hD _)
+  ro_reprogram S using
+    [fun Δ _ q hq => RandomOracle.updateList_of_notMem cacheY _ dummyTags hq, hhit, hD _]
 
 /-- With the ideal intersection output substituted, the real corrupt-receiver experiment is within
 `qD / |F| + εColl` of `hashedVolePSIReceiverSim`. -/

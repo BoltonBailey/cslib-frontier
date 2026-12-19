@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Computational.Nonuniform.Basic
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.Stretch.Quantitative
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -222,14 +221,11 @@ theorem advantage_eq (generator : List Bool → List Bool) (count : ℕ → ℕ)
       eval_reduction]
     pmf_swap with i
     exact eval_ideal_hop generator count adversary n i.val
-  have havg := Game.advantage_hybrid_average
-    (fun i => (hybrid generator n (count n) i).bind
-      (fun word => ProbComp.eval (adversary n word))) (count n)
-    (2 ^ (Nat.log 2 (count n) + 1))
-    (Nat.le_of_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two (count n)))
-  rw [← hreal, ← hideal, hybrid_zero, hybrid_last] at havg
-  simpa only [eval_prgRealGame, eval_prgIdealGame, distinguishingGame_eq_bind,
-    PMF.monad_bind_eq_bind] using havg
+  rw [hreal, hideal]
+  simp only [eval_prgRealGame, eval_prgIdealGame, distinguishingGame_eq_bind,
+    PMF.monad_bind_eq_bind]
+  rw [← hybrid_zero generator count n, ← hybrid_last generator n (count n)]
+  hybrid_step using Nat.le_of_lt (Nat.lt_pow_succ_log_self Nat.one_lt_two (count n))
 
 /-- The same exact loss applies with the seed length independent of the security parameter.
 This form is convenient for indexed candidate families. -/

@@ -15,7 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Transcript
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.QueryCount.Demand
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -148,12 +148,8 @@ private theorem closeTo_runTrials_overwrite (K : ℕ) (hγ : 0 < P.γ₁)
       (runTrials P true K hγ dist sk result program)
       (((S * K) * H + (S * K).choose 2 : ℕ) * commitmentGuessProbability P hγ sk.A) := by
   obtain ⟨hs, hh⟩ := costs_expandSigningRetries P K hS hH
-  simpa only [List.length_nil, Nat.mul_zero, zero_add, runTrials, Bool.false_eq_true,
-    ↓reduceIte] using
-    (RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_choose_two
-      dist (fun _ : List Bool => true) (fun _ h _ => Bool.noConfusion h)
-      (fun _ => signingMaskLaw P hγ) (trialPoint P sk) (fun _ y c _ => (result y c, ()))
-      (fun msg _ => trialPoint_le P hγ sk msg) hs hh [] ()).map (Prod.map id Prod.fst)
+  simp only [runTrials, Bool.false_eq_true, ↓reduceIte]
+  ro_reprogram using [fun msg _ => trialPoint_le P hγ sk msg, hs, hh]
 
 /-- One terminal trial or a direct digest call, retaining the chosen annotation on each write. -/
 private noncomputable def terminalTrialHandler {Entry : Type} (dist : PMF Digest)

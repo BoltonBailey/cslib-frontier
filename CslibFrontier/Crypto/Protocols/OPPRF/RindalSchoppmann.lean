@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Basic
 public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Hybrid
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.StatisticalDistance.BindBad
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 
@@ -184,9 +183,7 @@ private theorem rsOpprf_drop_unmFin
           simp only [S, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists]
           intro i hi; exact hex ⟨i, (RsOpprfQuery.finalize.inj hi).1.symm⟩
         simp [hemp]
-  simpa only [div_eq_mul_inv] using
-    RandomOracle.closeTo_runWith_answer_of_hit_le dist (PMF.uniformOfFintype F) _ _ S
-      (Fintype.card F : ℝ≥0∞)⁻¹ hagree hhit prog hqD
+  ro_reprogram S using [hagree, hhit, hqD]
 
 /-- Drop `rsOpprfUnmPrgList` from the clean hybrid cache via
 `RandomOracle.closeTo_runWith_answer_of_hit_le` over uniform `oprfS_unm`, incurring `0` when
@@ -249,10 +246,7 @@ private theorem rsOpprf_drop_unmPrg
         simp only [List.length_singleton, Nat.cast_one, Finset.sum_const, Finset.card_univ,
           nsmul_eq_mul, mul_one]
         exact Nat.cast_le.mpr ((Fintype.card_subtype_le _).trans (by simp))
-    have hct := RandomOracle.closeTo_runWith_answer_of_hit_le dist (PMF.uniformOfFintype _)
-      _ _ S ((nS : ℝ≥0∞) / Fintype.card F) hagree hhit prog hqD
-    refine hct.mono ?_
-    rw [Nat.cast_mul, mul_div_assoc]
+    ro_reprogram S using [hagree, hhit, hqD]
 
 /-- Drop `rsOpprfOkvsValList` at zero error once `(hValR, hValS_unm)` no longer affect the
 distinguisher input or `patch`. -/

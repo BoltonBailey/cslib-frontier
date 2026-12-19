@@ -27,11 +27,10 @@ import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
-import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -1028,18 +1027,9 @@ private theorem preloadWStar_step (P : PairingGroupFamily) (idStar : List Bool)
   unfold idealROHandler preloadWStar
   by_cases h1 : req.1 <;> by_cases h2 : req.2 == idStar
   · simp [h1, h2, PMF.map, pmf_norm]
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (skExtract P sk p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (encNat p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
-  · have hcomm := congrArg (PMF.map fun p : (ℕ × ℕ) × RandomOracle.Cache (fun _ : List Bool => ℕ) =>
-        (encNat p.1.1, (p.1.2, (p.2, st.2))))
-      (RandomOracle.answer_comm (fun _ => unifVal q) req.2 idStar st.1)
-    simpa [h1, h2, pmf_norm] using hcomm
+  all_goals
+    simp only [h1, h2, ↓reduceIte, Bool.false_eq_true, pmf_norm]
+    ro_reprogram
 
 private def embedWStarState (idStar : List Bool) (wStar : ℕ) (st : RealROMState) : IdealROMState :=
   (Function.update (RandomOracle.ofList st.cache) idStar (some wStar), st.queriedTarget)

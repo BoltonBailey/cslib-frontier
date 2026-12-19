@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
 public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UOV.Games
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -26,14 +24,11 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.DensityBounds
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
-import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -1211,19 +1206,14 @@ theorem saltedRomWorldEufCma_succProbability_le {Salt : Type} [DecidableEq M] [D
         (ProbComp.eval (psExperimentReal sys (saltedPSDistinguisher sys Salt forger))) ≤
       ((q_S * q_H + q_S.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹ := by
     rw [saltedWorldEufCma_eq_lazyProgram, ← saltedOverwrite_eq_psExperimentReal]
-    refine Game.advantage_bind_le_of_support (ProbComp.eval sys.keyGen) _ _ fun ⟨pk, sk⟩ _ => ?_
+    peel_binds keys
     have hcard_ne : (Fintype.card Salt : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    simpa only [List.length_nil, mul_zero, zero_add] using
-      RandomOracle.advantage_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two_le
-        (PMF.uniformOfFintype Target) (fun _ : M => true) (fun _ h => absurd h (by decide))
-        (saltedSamplePre sys sk) (fun m coins => (m, coins.1))
-        (fun m coins y log => ((coins.1, coins.2 y), m :: log))
-        (δ := (Fintype.card Salt : ℝ≥0)⁻¹)
-        (fun m _ q => by
-          simpa only [ENNReal.coe_inv hcard_ne, ENNReal.coe_natCast] using
-            saltedSamplePre_minEnt sys sk m q)
-        ((hforger pk).1.of_le fun q => by rcases q with _ | _ | _ <;> rfl)
-        ((hforger pk).2.of_le fun q => by rcases q with _ | _ | _ <;> rfl) [] [] _
+    ro_reprogram using [
+      (hforger keys.1).1.of_le fun q => by rcases q with _ | _ | _ <;> rfl,
+      (hforger keys.1).2.of_le fun q => by rcases q with _ | _ | _ <;> rfl]
+    intro m _ q
+    simpa only [ENNReal.coe_inv hcard_ne, ENNReal.coe_natCast] using
+      saltedSamplePre_minEnt sys keys.2 m q
   game_trans
     [ProbComp.eval (psExperimentReal sys (saltedPSDistinguisher sys Salt forger)),
      ProbComp.eval (psExperimentSim sys (saltedPSDistinguisher sys Salt forger))]
@@ -1730,10 +1720,7 @@ private theorem detWorld_advantage_detPSReal_le [DecidableEq M] [DecidableEq Tar
         simp)
     (hforger.isQueryBounded pk) (s := (([], [], []), false)) (by simp [OracleComp.FlagBad])
   have hcard_ne : (Fintype.card Target : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  refine Game.advantage_bind_le_of_closeTo ?_ post
-  have hclose := hiub.closeTo_run (forger pk) (([], [], []), false)
-  rw [hiub.bad_eq] at hclose
-  refine hclose.mono ?_
+  until_bad using hiub.symm
   simpa only [List.length_nil, mul_zero, zero_add, ENNReal.coe_mul, ENNReal.coe_natCast,
     ENNReal.coe_inv hcard_ne] using hbad
 

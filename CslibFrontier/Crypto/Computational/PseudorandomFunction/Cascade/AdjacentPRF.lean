@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
@@ -782,17 +782,16 @@ theorem advantage_cascade_le_pointwise
   dsimp only
   rw [← eval_cascadePrefixHybridGame_zero, ← eval_cascadePrefixHybridGame_eq_ideal family
     adversary hcut, Nat.cast_mul, mul_assoc]
-  refine Game.advantage_hybrid_le
-    (fun i => ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n i))
-    hops (count * advantage p) fun i hi => ?_
-  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i)
+  hybrid_step
+  intro i
+  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i.val)
     (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
   rw [hbefore, hafter]
   refine (advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
-    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i (adversary m aux))).trans
-    ?_
+    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i.val
+      (adversary m aux))).trans ?_
   calc _ ≤ ∑ _j ∈ Finset.range count, advantage p :=
-        Finset.sum_le_sum fun j hj => hp (⟨i, hi⟩, ⟨j, Finset.mem_range.mp hj⟩) (Finset.mem_univ _)
+        Finset.sum_le_sum fun j hj => hp (i, ⟨j, Finset.mem_range.mp hj⟩) (Finset.mem_univ _)
     _ = count * advantage p := by simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
 
 end AdjacentPRF

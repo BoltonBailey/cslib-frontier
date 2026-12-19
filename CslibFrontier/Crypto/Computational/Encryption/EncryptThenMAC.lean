@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Lens
@@ -22,13 +21,12 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
@@ -1720,9 +1718,7 @@ private theorem advantage_prfIdealGame_prfCipherOTPOracle_le (adversary : Oracle
   rw [eval_prfIdealGame_cpaToPrfDistinguisher,
     ← run_prfCipherForgetfulStep_map_fst adversary bit n ⟨[], false⟩]
   set δ : ℝ≥0∞ := (1 : ℝ≥0∞) / 2 ^ n
-  have hiub := identicalUntilBad_prfCipherStep n bit
-  have hclose := (hiub.closeTo_run (adversary n []) ⟨[], false⟩).map Prod.fst
-  rw [hiub.bad_eq] at hclose
+  until_bad using (identicalUntilBad_prfCipherStep n bit).symm
   have hbad := PRFCipherBadState.badLens.toOuterMeasure_latch_le
     (step := prfCipherForgetfulStep n bit)
     (fun _ => 1) (fun st => (st.cache.length : ℝ≥0∞) * δ) δ
@@ -1737,10 +1733,9 @@ private theorem advantage_prfIdealGame_prfCipherOTPOracle_le (adversary : Oracle
       · supp_cases hx [hlen, Bool.false_eq_true]
         exact le_add_of_nonneg_right zero_le)
     hq hq (s := ⟨[], false⟩) rfl
-  have hadv := Game.closeTo_iff_coe_advantage_le.mp (hclose.mono hbad)
-  simp only [List.length_nil, Nat.cast_zero, zero_mul, zero_add, δ] at hadv
-  ennreal_to_real at hadv
-  exact hadv.trans_eq (by ring)
+  simp only [List.length_nil, Nat.cast_zero, zero_mul, zero_add, δ] at hbad
+  ennreal_to_real at hbad
+  exact hbad.trans_eq (by ring)
 
 /-- **Quantitative IND-CPA security bound for `prfCipher`** ([BonehShoup2023], Section 5.4.1,
 Theorem 5.2, equation (5.5), printed pp. 184–189): for any `OracleDistinguisher` making at most `Q`

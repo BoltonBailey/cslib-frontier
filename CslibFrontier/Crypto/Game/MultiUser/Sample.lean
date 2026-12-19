@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -241,11 +241,9 @@ theorem advantage_muSampleGame_le_sum (users : ℕ → ℕ)
           (ProbComp.eval (singleSampleGame idealSample
             (muSampleHybridAtSlot users realSample idealSample D slot) n)) := by
   rw [← eval_muSampleHybridGame_users users realSample idealSample D n,
-    ← eval_muSampleHybridGame_zero users realSample idealSample D n, Game.advantage_comm]
-  refine (Game.advantage_hybrid_le_sum
-    (fun k => ProbComp.eval (muSampleHybridGame users realSample idealSample D n k))
-    (users n)).trans (Finset.sum_le_sum fun slot hslot => le_of_eq ?_)
-  have hlt : slot < users n := Finset.mem_range.mp hslot
+    ← eval_muSampleHybridGame_zero users realSample idealSample D n]
+  hybrid_step
+  intro slot hlt
   rw [eval_singleSampleGame_real_atSlot users realSample idealSample D hlt,
     eval_singleSampleGame_ideal_atSlot users realSample idealSample D hlt, Game.advantage_comm]
 

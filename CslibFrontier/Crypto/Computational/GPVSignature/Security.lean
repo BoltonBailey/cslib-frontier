@@ -14,10 +14,9 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -298,13 +297,7 @@ private theorem gpvHop01_closeTo (T : GPVTrapdoor n m w Trapdoor) (tr : Trapdoor
     hqS.of_le fun q => by cases q <;> simp [ROMSignature.signingCost]
   have hqH' : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1)) prog q_h :=
     hqH.of_le fun q => by cases q <;> simp [ROMSignature.hashCost]
-  simpa only [List.length_nil, zero_add] using
-    RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler
-      (PMF.uniformOfFintype (GPVDigest n w))
-      (fun _ : M => true) (fun _ h => nomatch h)
-      (fun msg => (gpvSigSchemeIdeal T M lam bound).signCoins tr msg)
-      (fun msg coins => (msg, coins.1)) (gpvSignFinish bound)
-      hminEnt hqS' hqH' [] []
+  ro_reprogram using [hminEnt, hqS', hqH']
 
 private theorem gpvHop12_closeTo (D : PMF (Fin m → ℤ))
     (preDist : GPVDigest n w → PMF (Fin m → ℤ))

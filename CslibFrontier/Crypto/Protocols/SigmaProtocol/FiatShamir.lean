@@ -13,13 +13,9 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Languages.Probabilistic.Forking
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -297,26 +293,21 @@ private theorem run_bind_finishGame_le {P : SigmaProtocol X Y T C Z} {keyGen : P
       ((PMF.iid (simulateConversation simulate key.2) (Qs + Qro)).map List.ofFn).bind (fun trs =>
         ((interpret countingUniform (forkingProgram hashPoint P A (key.2, c, trs))).run 0).map
           fun ((_, outcome), _) => outcome.won) true + (Qs * (Qs + Qro) : ℕ) * δ := by
-  have hclose :=
-    RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler_of_isQueryBounded
-      (Reply := fun _ : M => T × Z) (PMF.uniformOfFintype C) (fun _ : M => true)
-      (fun _ h _ => Bool.noConfusion h) (fun _ => P.commit key.1 key.2)
-      (fun m ts => hashPoint (m, ts.1))
-      (fun m ts c signed => ((ts.1, P.respond key.1 key.2 ts.2 c), m :: signed))
-      (fun _ _ => RandomOracle.map_comp_apply_le_of_injective
-        (fun _ _ h => (Prod.mk.inj (hashPoint.injective h)).2) hcommit)
-      ((hA key.2 c).1.of_le fun q => by cases q <;> rfl) (hA.isQueryBounded key.2 c) [] []
-  rw [handler_fiatShamir_eq_lazyProgramHandler]
-  have hle := (hclose.bind_left (ForkingReduction.finishGame (check hashPoint P key.2))) {true}
-  simp only [PMF.toOuterMeasure_apply_singleton, List.length_nil, zero_add] at hle
-  refine hle.trans_eq ?_
-  rw [overwriteProgramHandler_eq_gameHandler hashPoint hzk hkey,
-    ← (hA.isQueryBounded key.2 c).run_interpret_presample (simulateConversation simulate key.2)
+  have hrhs := congrArg (fun h => ((interpret h (A.forge key.2 c)).run ([], [])).bind
+      (ForkingReduction.finishGame (check hashPoint P key.2)))
+    (overwriteProgramHandler_eq_gameHandler hashPoint hzk hkey)
+  rw [← (hA.isQueryBounded key.2 c).run_interpret_presample (simulateConversation simulate key.2)
       (signer hashPoint).fallback (ForkingReduction.gameHandler (signer hashPoint)) ([], []),
-    PMF.bind_bind]
-  refine congrArg (· + (Qs * (Qs + Qro) : ℕ) * δ) <| congrArg (fun p : PMF Bool => p true) <|
-    congrArg (PMF.bind _) <| funext fun _ => ?_
-  rw [PMF.bind_map, forkingProgram, ForkingReduction.map_run_program]; rfl
+    PMF.bind_bind] at hrhs
+  rw [handler_fiatShamir_eq_lazyProgramHandler]
+  refine le_trans ?_ (le_of_eq (congrArg (· + (Qs * (Qs + Qro) : ℕ) * δ)
+    (congrArg (fun p : PMF Bool => p true) (hrhs.trans (congrArg (PMF.bind _) <| funext fun _ => by
+      rw [PMF.bind_map, forkingProgram, ForkingReduction.map_run_program]
+      rfl)))))
+  ro_reprogram using [
+    fun _ _ => RandomOracle.map_comp_apply_le_of_injective
+      (fun _ _ h => (Prod.mk.inj (hashPoint.injective h)).2) hcommit,
+    (hA key.2 c).1.of_le fun q => by cases q <;> rfl, hA.isQueryBounded key.2 c]
 
 variable [DecidableEq C]
 

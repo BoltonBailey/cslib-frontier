@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -806,11 +805,10 @@ theorem multiQueryAdvantage_ideal_le_sum {P : OfflineOnlineCPIR ι β} {κ Q : �
     rw [← hcast _ hEq hEq.le _, hsp]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm, hintWire]
   rw [← h0, ← hQ]
-  refine (Game.advantage_hybrid_le_sum hyb Q).trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  exact Finset.sum_congr rfl fun t _ => by
-    rw [← hstep t false, ← hstep t true]
-    rfl
+  hybrid_step
+  intro t
+  rw [← hstep t false, ← hstep t true]
+  exact le_rfl
 
 /-- **Generic stateless `Q`-query adaptive privacy lifting (`stateless_multiQueryAdvantage_le`)**:
 triangle inequality through `idealMultiQueryView sim` bounds `multiQueryAdvantage` by the sum of

@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop.HybridStep
 
 /-!
 # Hybrid hops at an index drawn by bounded rejection sampling
@@ -68,9 +68,8 @@ theorem advantage_hybrid_interval_le (L t : ℕ) (games : ℕ → Game) :
       ENNReal.toReal_mul, ENNReal.coe_toReal, PMF.bind_map, Function.comp_def]
   set a := (advantage (U.bind fun i => games i.val) (U.bind fun i => games (i.val + 1)) : ℝ)
   have hend : (advantage (games 0) (games L) : ℝ) = L * a := by
-    have h := advantage_hybrid_average games L L le_rfl
-    simp only [Fin.isLt, ↓reduceIte] at h
-    rw [h, NNReal.coe_mul, NNReal.coe_natCast]
+    dsimp only [a, U]
+    hybrid_step
   have hred : (advantage (μ.bind fun j? => j?.elim (PMF.pure false) games)
       (μ.bind fun j? => j?.elim (PMF.pure false) fun j => games (j + 1)) : ℝ) = s * a := by
     rw [coe_advantage, havg, havg, ← mul_sub, abs_mul, abs_of_nonneg s.coe_nonneg, ← coe_advantage]

@@ -17,8 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.BitString.ZModPow2
 import CslibFrontier.Tactic.PMFSwap
@@ -961,8 +960,6 @@ theorem dcf_singleKey_advantage_le (G : List Bool → List Bool) {m d : ℕ}
   by_cases htail : 1 ≤ d ∨ m ≤ lam
   · have hzero : (if d = 0 ∧ lam < m then (1 : ℝ≥0) else 0) = 0 := ite_eq_right (by omega)
     rw [hzero, add_zero]
-    have hhyb := Game.advantage_hybrid_le_sum
-      (fun j => distinguishingGame (dcfHybrid G m β_lt β_eq d α b j lam) (D lam)) d
     have h0 : dcfHybrid G m β_lt β_eq d α b 0 lam =
         (ProbComp.eval (dcfGenAuxZMod G lam m d α β_lt β_eq)).map
           (fun p => encDCFKey lam d m (if b then p.2 else p.1)) := by
@@ -972,9 +969,9 @@ theorem dcf_singleKey_advantage_le (G : List Bool → List Bool) {m d : ℕ}
         ProbComp.eval (uniformDCFKeyWord d m lam b) := by
       simp only [dcfHybrid, dcfHybTail_diag G lam m b β_lt β_eq d α _ 0 htail,
         eval_uniformDCFKeyWord]
-    rw [h0, hd] at hhyb
-    refine hhyb.trans (Finset.sum_le_sum fun j hj => ?_)
-    have hjd : j < d := Finset.mem_range.mp hj
+    rw [← h0, ← hd]
+    hybrid_step
+    intro j hjd
     simp only [← dcfHybrid_hop_real G β_lt β_eq b α hjd lam,
       ← dcfHybrid_hop_ideal G β_lt β_eq b α hjd lam,
       distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind,

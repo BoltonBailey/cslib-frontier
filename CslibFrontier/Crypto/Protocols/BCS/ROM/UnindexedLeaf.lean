@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Protocol
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop.UntilBad
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -358,13 +357,12 @@ theorem closeTo_runWith_unindexedOverlayBCS {Stmt Chal U Nonce β : Type} [Decid
           (runWith (answer (bcsOracleDist Stmt Chal σ)) (cont p.1)
             (cacheOverlay p.2 (ovOf nu))).map Prod.fst
       have h1 : CloseTo ((PMF.uniformOfFintype _).bind lhs) ((PMF.uniformOfFintype _).bind mid)
-          ((Fintype.card U : ℝ≥0∞) / Fintype.card Nonce) :=
-        (Cslib.Interactive.CloseTo.bind_of_eq_on _ lhs mid {nu | ∃ u, key u (nu u) = msg}
-          fun nu _ hnu => by
-            dsimp only [lhs, mid]
-            rw [answer_cacheOverlay_of_none _ c (ovOf nu) (q := .inl msg) (idxCache_eq_none hnu),
-              PMF.bind_map, Function.comp_def]).mono
-          (unindexed_nonce_hit_prob_le key hkinj msg)
+          ((Fintype.card U : ℝ≥0∞) / Fintype.card Nonce) := by
+        until_bad {nu | ∃ u, key u (nu u) = msg} using unindexed_nonce_hit_prob_le key hkinj msg
+        intro nu _ hnu
+        dsimp only [lhs, mid]
+        rw [answer_cacheOverlay_of_none _ c (ovOf nu) (q := .inl msg) (idxCache_eq_none hnu),
+          PMF.bind_map, Function.comp_def]
       refine (h1.trans (δ := ((Q * Fintype.card U : ℕ) : ℝ≥0∞) / Fintype.card Nonce) ?_).mono
         (le_of_eq ?_)
       · dsimp only [mid]

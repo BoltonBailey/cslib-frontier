@@ -13,13 +13,12 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.UntilBad
 
 /-!
 # Lazy-vs-Fresh Random Function Hybrid and Shared Block-Mode CPA Utilities
@@ -183,9 +182,7 @@ theorem advantage_lazy_fresh_le (program : PRF.Adversary (BitString n) (BitStrin
         ((ProbOracleComp.runWith freshStep program ([], false)).map Prod.fst) : ℝ) ≤
       ((ProbOracleComp.runWith freshStep program ([], false)).toOuterMeasure
         {x | x.2.repeated = true}).toReal := by
-  simpa only [identicalUntilBad_lazyStep_freshStep.bad_eq, ← PMF.bind_pure_comp,
-    Function.comp_def] using
-    identicalUntilBad_lazyStep_freshStep.advantage_le program ([], false) fun x => PMF.pure x.1
+  until_bad using identicalUntilBad_lazyStep_freshStep
 
 /-- The advantage between `PRF.idealExperiment` and fresh independent sampling `freshStep` is
 bounded by the probability of raising the repetition flag under `freshStep`. -/

@@ -13,10 +13,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -1090,17 +1089,6 @@ private theorem nrWordROMScheme_to_nrSimOnline_uniform (d : F.Desc) {width msgWi
   rw [show handler (F.nrWordROMScheme d width msgWidth) (x, x • F.generator d) =
       nrLazyHandler F d width msgWidth x from nrHandler_eq_lazyHandler F d width msgWidth x]
   peel_binds coins
-  have hcl := RandomOracle.closeTo_run_lazyProgramHandler_overwriteProgramHandler
-    (PMF.uniformOfFintype (BitString width)) (fun msg => msg.length == msgWidth)
-    (fun msg _ log => PMF.pure (([], []), msg :: log))
-    (fun _ => PMF.uniformOfFintype (ZMod (F.order d)))
-    (fun _ k => F.encode d (k • F.generator d))
-    (fun msg k c log =>
-      (F.nrSignCoins (d, F.encScalar d x, msg, F.encScalar d k, List.ofFn c), msg :: log))
-    (fun _ _ pt => nrCommitment_minEnt F d pt)
-    ((hA (x • F.generator d) coins).1.of_le fun q => by cases q <;> rfl)
-    ((hA (x • F.generator d) coins).2.of_le fun q => by cases q <;> rfl) [] []
-  simp only [List.length_nil, zero_add] at hcl
   have hcl' : CloseTo ((interpret (nrLazyHandler F d width msgWidth x)
       (A.forge (x • F.generator d) coins)).run ([], []))
       ((interpret (m := StateT (List (List Bool × BitString width) × List (List Bool)) PMF)
@@ -1109,8 +1097,11 @@ private theorem nrWordROMScheme_to_nrSimOnline_uniform (d : F.Desc) {width msgWi
         (A.forge (x • F.generator d) coins)).run ([], []))
       (((Qs * (Qs + Qro) : ℕ) * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
     rw [← run_nrOverwrite_eq_nrSimOnline_uniform]
-    simpa only [nrLazyHandler, nrOverwriteHandler, ENNReal.coe_mul, ENNReal.coe_natCast,
-      ENNReal.coe_inv hq] using hcl
+    simp only [nrLazyHandler, nrOverwriteHandler, ENNReal.coe_mul, ENNReal.coe_natCast,
+      ENNReal.coe_inv hq]
+    ro_reprogram using [fun _ _ pt => nrCommitment_minEnt F d pt,
+      (hA (x • F.generator d) coins).1.of_le fun q => by cases q <;> rfl,
+      (hA (x • F.generator d) coins).2.of_le fun q => by cases q <;> rfl]
   have hcl'' := hcl'.bind_left fun forged =>
     ((interpret (oracle (BitString width)) ((F.nrWordROMScheme d width msgWidth).verify
       (x • F.generator d) forged.1.1 forged.1.2)).run forged.2.1).map fun ver =>

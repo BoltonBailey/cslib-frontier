@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Bounded
 public import CslibFrontier.Crypto.Primitives.Hash.HMAC
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.Product -- shake: keep
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -917,9 +917,7 @@ theorem keySchedule_advantage_le_sum (hTags : spec.StageTagsInjective) :
     Game.advantage (keyScheduleRealGame kdf spec D) (keyScheduleIdealGame D) ≤
       ∑ i : Fin n, (extractStageAdv kdf spec D i + expandStageAdv kdf spec D i) := by
   rw [← hybridGame_zero kdf spec D, ← hybridGame_n kdf spec D]
-  refine (Game.advantage_hybrid_le_sum (fun k => hybridGame kdf spec D k) n).trans ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  exact Finset.sum_le_sum fun i _ => hybridGame_step_le kdf spec D hTags i
+  hybrid_step using hybridGame_step_le kdf spec D hTags
 
 /-- **Multi-stage key-schedule pseudorandomness (asymmetric Dual-PRF concrete reduction bound)**:
 unconditionally bounds the multi-stage distinguishing advantage by charging each Dual-PRF

@@ -14,9 +14,8 @@ public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Languages.Probabilistic.SampleEach
 public import Mathlib.Analysis.SpecialFunctions.Exp
 
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Reindex
@@ -613,13 +612,9 @@ theorem exists_rlweHybrid_gap {m q n_samp : ℕ} [Fact q.Prime]
     rw [rlweHybridBatchLaw_last]
   have hsum : ε ≤ ∑ i : Fin (2 ^ m),
       (Cslib.Crypto.Game.advantage (H i.val) (H (i.val + 1)) : ℝ) := by
-    have htri := Cslib.Crypto.Game.advantage_hybrid_le_sum H (2 ^ m)
-    rw [hH0, hHd] at htri
-    have htriR : (rlweDecisionAdvantage n_samp χ D : ℝ) ≤
-        ∑ i ∈ Finset.range (2 ^ m), (Cslib.Crypto.Game.advantage (H i) (H (i + 1)) : ℝ) := by
-      exact_mod_cast htri
-    rw [← Fin.sum_univ_eq_sum_range] at htriR
-    exact hε.trans htriR
+    refine hε.trans ?_
+    rw [rlweDecisionAdvantage, ← hH0, ← hHd]
+    hybrid_step
   obtain ⟨i₀, -, hi₀⟩ := Finset.exists_le_of_sum_le (f := fun _ => ε / (2 ^ m : ℝ))
     (g := fun i : Fin (2 ^ m) => (Cslib.Crypto.Game.advantage (H i.val) (H (i.val + 1)) : ℝ))
     Finset.univ_nonempty (by

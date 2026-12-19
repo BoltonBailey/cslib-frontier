@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.PRP.Finite
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
 import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -20,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop.ROReprogram
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -584,28 +584,18 @@ private theorem advantage_ideal_xaesKdfToBlockCipher_le {q : ℕ}
         have := congrArg (· ^^^ dbl L) h0
         simpa [BitVec.xor_assoc] using this)
       simp [Function.update_of_ne hu, Function.update_of_ne hne]
-  have hclose := RandomOracle.closeTo_runWith_answer_of_hit_le
-    (fun _ : BitVec 128 => PMF.uniformOfFintype (BitVec 128))
-    (PMF.uniformOfFintype (BitVec 128))
-    (fun L => Function.update (fun _ => none) (dbl L) (some L))
-    (fun _ => none) (fun L => {dbl L}) ((2 ^ 128 : ℝ≥0∞)⁻¹)
-    (fun L _ u hu => Function.update_of_ne hu _ _)
-    (fun u => by
-      have hset : {L : BitVec 128 | u ∈ ({dbl L} : Set (BitVec 128))} = {undbl u} := by
-        ext L
-        simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
-        exact ⟨fun h => by rw [h, undbl_dbl], fun h => by rw [h, dbl_undbl]⟩
-      rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, card_bitVec_eq]
-      simp only [Nat.cast_pow, Nat.cast_ofNat]
-      exact le_rfl)
-    (staticKdfProg A) (isQueryBounded_staticKdfProg hQ)
-  rw [← hlazy, eval_staticKdfProg_ideal] at hclose
-  have hcoe := Game.closeTo_iff_coe_advantage_le.mp hclose
-  rw [← ENNReal.coe_le_coe]
-  refine hcoe.trans_eq ?_
-  rw [ENNReal.coe_div (by positivity), ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_ofNat,
-    ENNReal.coe_pow, ENNReal.coe_ofNat, div_eq_mul_inv]
-  simp
+  rw [← Game.closeTo_iff_advantage_le, hlazy, ← eval_staticKdfProg_ideal]
+  have hhit : ∀ u, (PMF.uniformOfFintype (BitVec 128)).toOuterMeasure
+      {L | u ∈ ({dbl L} : Set (BitVec 128))} ≤ (2 ^ 128 : ℝ≥0∞)⁻¹ := fun u => by
+    have hset : {L : BitVec 128 | u ∈ ({dbl L} : Set (BitVec 128))} = {undbl u} := by
+      ext L
+      simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
+      exact ⟨fun h => by rw [h, undbl_dbl], fun h => by rw [h, dbl_undbl]⟩
+    rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, card_bitVec_eq]
+    simp only [Nat.cast_pow, Nat.cast_ofNat]
+    exact le_rfl
+  ro_reprogram (fun L => {dbl L}) using
+    [fun L _ u hu => Function.update_of_ne hu _ _, hhit, isQueryBounded_staticKdfProg hQ]
 
 /-- **Concrete PRP-to-PRF security reduction for `xaesSubkey`** ([C2SPXAES256GCM]): for any
 block cipher `E : BitVec 256 → Equiv.Perm (BitVec 128)` and any `q`-query PRF adversary `A`, the

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.Hybrid
+import CslibFrontier.Tactic.GameHop.HybridStep
 
 /-!
 # The round hybrids of a composed protocol as games of one environment
@@ -409,11 +410,9 @@ theorem semiHonestAdvantage_compose_le_sum_roundGame (f : Functionality m In Out
   rw [← composeRoundEnv_zero_bind_roundGame P W₁ W₂ Sub S₂ I x D,
     ← composeRoundEnv_bind_roundGame_of_oracleRounds_le P W₁ W₂ Sub S₂ I x D
       (fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)) le_rfl]
-  refine (Game.advantage_hybrid_le_sum
-    (fun j => (composeRoundEnv P W₁ W₂ Sub S₂ I x D j).bind
-      (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ op) J (S₂ op J) q)))
-    sc₁.oracleRounds).trans_eq ?_
-  exact Finset.sum_congr rfl fun j _ => by rw [composeRoundEnv_succ_bind_roundGame]
+  hybrid_step
+  intro j _
+  rw [composeRoundEnv_succ_bind_roundGame]
 
 end ComposeRoundEnv
 
@@ -491,12 +490,9 @@ theorem advantage_bind_compose_le_add_sum_roundGame (p : PMF (Bool ⊕ α))
     ← fun a => composeRoundEnv_bind_roundGame_of_oracleRounds_le (P a) (W₁ a) (W₂ a) (Sub a)
       (S₂ a) (I a) (x a) (D a)
       (fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q)) (hN a)]
-  refine (Game.advantage_hybrid_le_sum
-    (fun j => p.bind (Sum.elim PMF.pure fun a =>
-      (composeRoundEnv (P a) (W₁ a) (W₂ a) (Sub a) (S₂ a) (I a) (x a) (D a) j).bind
-        (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q))))
-    N).trans_eq ?_
-  exact Finset.sum_congr rfl fun j _ => by simp only [composeRoundEnv_succ_bind_roundGame]
+  hybrid_step
+  intro j _
+  simp only [composeRoundEnv_succ_bind_roundGame, le_rfl]
 
 end Mixture
 

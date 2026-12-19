@@ -11,8 +11,7 @@ public import CslibFrontier.Crypto.Computational.BlumGoldwasser.HardCore
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.HiddenBit
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -426,18 +425,10 @@ theorem advantage_gameOn_bgIdealPadGame_le (k : ℕ) (gen : ℕ → ProbComp Blu
       5 / 2 ^ n + ∑ i : Fin k, Game.guessingAdvantage
         (rabinParityGame (fun m => ProbComp.eval (gen m))
           (bgStepPredictor k i.val adversary bit) n) := by
-  have hsum : Game.advantage (hybridGame k 0 gen adversary bit n)
-      (bgIdealPadGame k gen adversary n) ≤
-      ∑ i : Fin k, Game.guessingAdvantage (rabinParityGame
-        (fun m => ProbComp.eval (gen m)) (bgStepPredictor k i.val adversary bit) n) := by
-    rw [← hybridGame_top_eq_bgIdealPadGame k gen adversary bit n,
-      Fin.sum_univ_eq_sum_range (fun i => Game.guessingAdvantage (rabinParityGame
-        (fun m => ProbComp.eval (gen m)) (bgStepPredictor k i adversary bit) n))]
-    refine (Game.advantage_hybrid_le_sum (fun i => hybridGame k i gen adversary bit n) k).trans
-      (Finset.sum_le_sum fun i hi => ?_)
-    exact (advantage_hybrid_step_eq (Finset.mem_range.mp hi) gen adversary bit n).le
-  exact (Game.advantage_triangle _ (hybridGame k 0 gen adversary bit n) _).trans
-    (add_le_add (advantage_gameOn_hybridZero_le k gen hsize adversary bit) hsum)
+  rw [← hybridGame_top_eq_bgIdealPadGame k gen adversary bit n]
+  refine (Game.advantage_triangle _ (hybridGame k 0 gen adversary bit n) _).trans
+    (add_le_add (advantage_gameOn_hybridZero_le k gen hsize adversary bit) ?_)
+  hybrid_step using fun i => (advantage_hybrid_step_eq i.isLt gen adversary bit n).le
 
 /-- **Concrete IND-CPA advantage bound** for fixed-length (`k`-bit) Goldreich–Levin
 Blum–Goldwasser encryption: for any key generator `gen` whose support at security parameter `n` has

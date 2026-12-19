@@ -14,12 +14,11 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -656,13 +655,9 @@ theorem advantage_muOracleGame_le_sum {Op : Type} (users : ℕ → ℕ)
             (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot)
             n)) := by
   rw [← eval_muOracleHybridGame_users users genReal genIdeal realOracle idealOracle,
-    ← eval_muOracleHybridGame_zero users genReal genIdeal realOracle idealOracle,
-    Game.advantage_comm]
-  refine (Game.advantage_hybrid_le_sum
-    (fun k => ProbComp.eval
-      (muOracleHybridGame users genReal genIdeal realOracle idealOracle A n k))
-    (users n)).trans (Finset.sum_le_sum fun slot hslot => le_of_eq ?_)
-  have hlt : slot < users n := Finset.mem_range.mp hslot
+    ← eval_muOracleHybridGame_zero users genReal genIdeal realOracle idealOracle]
+  hybrid_step
+  intro slot hlt
   rw [eval_singleUserOracleGame_real_atSlot users genReal genIdeal realOracle idealOracle
         replyBound A hlt hboundR,
       eval_singleUserOracleGame_ideal_atSlot users genReal genIdeal realOracle idealOracle

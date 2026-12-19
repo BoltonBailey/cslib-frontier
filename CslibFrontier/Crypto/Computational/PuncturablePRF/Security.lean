@@ -15,8 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -469,9 +468,7 @@ private theorem advantage_pprfHybridGame_eq {σ : Type}
         eval_prgIdeal_pprfHopAt generator inLen idealLeaf adversary n i.val]
     · simp [hi]
   rw [hreal, hideal]
-  exact Game.advantage_hybrid_average
-    (fun d => ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n d))
-    (inLen n) (dyadicSize (inLen n)) (lt_dyadicSize (inLen n)).le
+  hybrid_step using (lt_dyadicSize (inLen n)).le
 
 /-- **Concrete selective punctured-point PRG hybrid bound**: for any two-stage adversary `A`, the
 selective punctured-point distinguishing advantage at security parameter `n` is at most

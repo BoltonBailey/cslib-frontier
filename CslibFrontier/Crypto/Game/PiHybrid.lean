@@ -14,7 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -96,16 +96,12 @@ theorem advantage_pi_le_sum {m : ℕ} {α : Fin m → Type}
         Game.advantage
           (ProbComp.eval (real j >>= piSlotDistinguisher real ideal D j))
           (ProbComp.eval (ideal j >>= piSlotDistinguisher real ideal D j)) := by
-  let games : ℕ → Game := fun k =>
-    ProbComp.eval (OracleComp.pi (Game.hybridFamily real ideal k) >>= D)
-  have h0 : games 0 = ProbComp.eval (OracleComp.pi real >>= D) := by
-    simp only [games, Game.hybridFamily_zero]
-  have hm : games m = ProbComp.eval (OracleComp.pi ideal >>= D) := by
-    simp only [games, Game.hybridFamily_self]
-  rw [← h0, ← hm]
-  refine (Game.advantage_hybrid_le_sum games m).trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [show OracleComp.pi real = OracleComp.pi (Game.hybridFamily real ideal 0) by
+      rw [Game.hybridFamily_zero],
+    show OracleComp.pi ideal = OracleComp.pi (Game.hybridFamily real ideal m) by
+      rw [Game.hybridFamily_self]]
+  hybrid_step
+  intro j
   rw [eval_piSlotDistinguisher_real, eval_piSlotDistinguisher_ideal]
 
 /-- Strict-PPT efficiency certificate for `piSlotDistinguisher` on fixed-length `Fin m → β`

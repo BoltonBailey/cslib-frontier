@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Tactic.GameHop.HybridStep
 
 /-!
 # The round hybrids of a composed protocol with one environment that draws the hop
@@ -128,13 +129,10 @@ theorem advantage_bind_compose_le_add_mul_roundGame (p : PMF (Bool ⊕ α))
     (D _),
     ← fun a => composeRoundEnv_bind_roundGame_of_oracleRounds_le (P a) (W₁ a) (W₂ a) (Sub a)
       (S₂ a) (I a) (x a) (D a)
-      (fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q)) ((hN a).trans hL)]
-  refine (Game.advantage_hybrid_average
-    (fun j => p.bind (Sum.elim PMF.pure fun a =>
-      (composeRoundEnv (P a) (W₁ a) (W₂ a) (Sub a) (S₂ a) (I a) (x a) (D a) j).bind
-        (roundGame fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q))))
-    (2 ^ L) (2 ^ L) le_rfl).trans ?_
-  simp only [Fin.is_lt, ↓reduceIte, Nat.cast_pow, Nat.cast_ofNat, ProbComp.eval_sampleBinaryNat,
-    PMF.bind_map, Function.comp_def, composeRoundEnv_succ_bind_roundGame]
+      (fun op J q => ProbComp.eval (idealJoint (W₁ a op) J (S₂ a op J) q)) ((hN a).trans hL),
+    ProbComp.eval_sampleBinaryNat, PMF.bind_map, Function.comp_def,
+    ← composeRoundEnv_succ_bind_roundGame]
+  rw [show (2 : ℝ≥0) ^ L = ((2 ^ L : ℕ) : ℝ≥0) by simp]
+  hybrid_step
 
 end Cslib.Crypto.Protocols.MPC
