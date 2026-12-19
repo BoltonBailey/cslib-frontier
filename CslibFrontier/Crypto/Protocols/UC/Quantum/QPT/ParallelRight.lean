@@ -88,17 +88,20 @@ private theorem keptStep_eq
     let out (r : EB k q × (B k p.corrupted).State) := (iB.reply k q r.1, codec.enc r.2)
     let f := Function.Embedding.refl (OB k ⊕ LB k q)
     have hl : liftImports (LR := fun _ : Empty => Empty) (R := OracleSpec.empty)
-        (V := OB k ⊕ LB k q) (LA k) (EA k) = deviceAt f := by
+        (V := OB k ⊕ LB k q) (LA k) (EA k) =
+        deviceAt (L := Sum.elim (LA k) (fun _ : Empty => Empty))
+          (E := EA k ⊕ₒ OracleSpec.empty) f := by
       funext r
       rcases r with ⟨_, _, _⟩ | ⟨i, _⟩
       · rfl
       · exact i.elim
     change out <$> qLowerWith port (la k) pos p.replyBound
-      (ProbOracleComp.simulate (deviceAt f) prog) = ProbOracleComp.simulate _
+      (ProbOracleComp.simulate (deviceAt f) prog) = ProbOracleComp.simulate (renameQuery dropEmpty)
         (out <$> qLowerWith more lends pos p.replyBound
           (ProbOracleComp.simulate (liftImports (LA k) (EA k)) prog))
-    erw [hl, ProbOracleComp.simulate_map, qLowerWith_deviceAt, qLowerWith_deviceAt, rename_closed]
-    rfl
+    rw [hl, qLowerWith_deviceAt, qLowerWith_deviceAt]
+    exact (congrArg (out <$> ·) (rename_closed _)).trans
+      (ProbOracleComp.simulate_map (renameQuery dropEmpty) out _).symm
 
 /-- A closed strict QPT backend can serve the right summand while forwarding the left summand.
 The lifted certificate accounts for normalized requests and bounded replies. -/

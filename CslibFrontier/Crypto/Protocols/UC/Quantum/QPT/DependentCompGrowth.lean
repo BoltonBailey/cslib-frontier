@@ -103,7 +103,7 @@ private theorem runFrom_measure (p : PPTParam n)
     · rw [QMachine.host_handle_inl, bind_map_left, qLowerWith_bind, qLowerWith_query_inl] at ho
       obtain ⟨v, hv, hout⟩ := OracleComp.mem_supportWith_bind_iff.mp ho
       obtain ⟨hq, hs⟩ := ih v (OracleComp.IsCostBounded.liftBind_iff.mp hk |>.2 v) s out hout
-      rw [qLowerWith_bind, qLowerWith_query_inl]
+      simp only [qLowerWith_bind, qpt_simps]
       exact ⟨OracleComp.mem_supportWith_bind_iff.mpr
         ⟨v, support_device pos pos' Function.Embedding.inl op hv, hq⟩, hs⟩
     · rw [QMachine.host_handle_inr, qLowerWith_bind, qLowerWith_simulate_wireMap] at ho
@@ -117,12 +117,11 @@ private theorem runFrom_measure (p : PPTParam n)
       rw [normalizeImportedReply_eq (iJ.atParam p.secParam) hfit] at hcont
       obtain ⟨hq, hs⟩ := ih v.1 hcont v.2 out hout
       have hb := step j ((resolve e).trans pos') s v hv
-      rw [qLowerWith_bind, qLowerWith_query_inr]
+      simp only [qLowerWith_bind, qpt_simps]
       refine ⟨OracleComp.mem_supportWith_bind_iff.mpr
         ⟨v.1, (iJ.atParam p.secParam).mem_support_decodeReply_query j v.1 hfit _, hq⟩, ?_⟩
-      change cost j ≤ k at hle
+      have := Nat.mul_le_mul_right g (show cost j ≤ k from hle)
       rw [Nat.sub_mul] at hs
-      have := Nat.mul_le_mul_right g hle
       omega
 
 /-- The caller result is in the support of its own certified lowering, and
@@ -152,9 +151,8 @@ theorem runFrom_growth (b : DepQPTCertificate B iI iJ li lj) (p : PPTParam n)
   unfold qWordHandleDep qWordHandle
   dsimp -zeta only
   rw [iJ.decodeQuery_request, WordCodec.decode_enc]
-  let canonical := WirePos.frame (b.own p.secParam) (cj p.secParam j) (lj p.secParam j)
   exact OracleComp.mem_supportWith_map_iff.mpr
-    ⟨out, support_changePos canonical place p _ h, rfl⟩
+    ⟨out, support_changePos _ place p _ h, rfl⟩
 
 /-- Every result of the linked caller is also possible when its imported replies may be arbitrary
 well-encoded replies of length at most `cap`. Any nonincreasing measure of the callee's

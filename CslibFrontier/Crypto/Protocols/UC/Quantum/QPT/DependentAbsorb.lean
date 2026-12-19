@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Link
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Absorbing an adversary in a dependent quantum environment
@@ -85,17 +86,20 @@ theorem QMachine.IsDepReplyBounded.liftRight
   obtain ⟨bound, hpoly, hle⟩ := h
   obtain ⟨left, hleftPoly, hleft⟩ := hnorm.exists_reply_take_bound n
   refine ⟨fun p => bound p + left p, hpoly.add hleftPoly, fun p q pos s x hx => ?_⟩
-  change (M p.secParam p.corrupted).State at s
   rcases q with l | e
-  · erw [QMachine.liftRight_handle_inl, qLowerWith_map, qLowerWith_query_inr] at hx
-    simp only [OracleComp.mem_supportWith_map_iff] at hx
-    obtain ⟨_, ⟨_, ⟨w, _, rfl⟩, rfl⟩, rfl⟩ := hx
-    exact (hleft p l w).trans (Nat.le_add_left _ _)
-  · erw [QMachine.liftRight_handle_inr,
-      lower_liftImports (iL := iL.atParam p.secParam) (iR := iR.atParam p.secParam)
-        (lendL p.secParam) (lendR p.secParam)] at hx
-    exact (hle p e pos s x (ProbOracleComp.support_simulate_subset _ _ hx)).trans
-      (Nat.le_add_right _ _)
+  · change x ∈ OracleComp.support (qLowerWith ((iL.atParam p.secParam).sum (iR.atParam p.secParam))
+      (lendSum lendL lendR p.secParam) pos p.replyBound
+      ((((M p.secParam p.corrupted).liftRight (LL p.secParam) (L p.secParam)).handle (.inl l)).run
+        s)) at hx
+    rw [qLowerWith_liftRight_handle_inl] at hx
+    supp_cases hx [DepWordInterface.atParam, WordInterface.sum, OracleSpec.sum]
+    exact Nat.le_add_left_of_le (hleft p l _)
+  · change x ∈ OracleComp.support (qLowerWith ((iL.atParam p.secParam).sum (iR.atParam p.secParam))
+      (lendSum lendL lendR p.secParam) pos p.replyBound
+      ((((M p.secParam p.corrupted).liftRight (LL p.secParam) (L p.secParam)).handle (.inr e)).run
+        s)) at hx
+    rw [qLowerWith_liftRight_handle_inr] at hx
+    exact Nat.le_add_right_of_le (hle p e pos s x (ProbOracleComp.support_simulate_subset _ _ hx))
 
 variable [∀ κ, Wires (O κ)]
   {Z : DepQEnvironmentOn (fun κ => Sum.elim (LL κ) (LE κ)) (fun κ => L κ ⊕ₒ E κ)}

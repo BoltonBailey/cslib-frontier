@@ -52,26 +52,17 @@ theorem qLowerWith_deviceAt {ι V V' α : Type} {L E : ι → Type} (iI : WordIn
   refine congrArg (fun h => ProbOracleComp.simulate h prog) ?_
   funext q
   rcases q with op | ⟨i, _⟩
-  · change ProbOracleComp.simulate _
-      (ProbOracleComp.query (spec := QPorts V' L E) (.inl (op.map f))) = _
-    rw [ProbOracleComp.simulate_query]
-    rw [show qLowerQuery iI lend pos limit (.inl (op.map f)) =
-        lowerOp pos (op.map f) from rfl,
-      show qLowerQuery WordInterface.empty (lendCard := fun _ => 0) (fun q => q.elim)
-        (f.trans pos) limit (.inl op) = lowerOp (f.trans pos) op from rfl,
-      lowerOp_map]
-    rcases op with ⟨k, wires, gate⟩
-    cases gate with
-    | unitary U =>
-      simp only [lowerOp]
+  · simp only [deviceAt, ProbOracleComp.simulate_query, qLowerQuery, qpt_simps]
+    rcases op with ⟨k, wires, U | _⟩
+    · simp only [lowerOp]
       split
       · simp only [DeviceProgram.gate, DeviceProgram.command, ProbOracleComp.simulate_map,
           ProbOracleComp.simulate_query, renameQuery]
         rfl
       · rfl
-    | measure =>
+    · simp only [lowerOp]
       suffices ∀ (n : ℕ) (p : Fin n → ℕ),
-          (measureBits (Ch := iI.Channel) n p) =
+          measureBits (Ch := iI.Channel) n p =
             ProbOracleComp.simulate (renameQuery addChannels)
               (measureBits (Ch := WordInterface.empty.Channel) n p) from this _ _
       intro n p
@@ -79,8 +70,8 @@ theorem qLowerWith_deviceAt {ι V V' α : Type} {L E : ι → Type} (iI : WordIn
       | zero => rfl
       | succ n ih =>
         simp only [measureBits, DeviceProgram.requestBit, ProbOracleComp.simulate_map,
-          ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
-        rw [← ih]
+          ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+          ← ih]
         rfl
   · exact i.elim
 
@@ -133,8 +124,7 @@ theorem QMachine.IsDepQPTFamily.place {n : ℕ} {O O' : ℕ → Type} {ιE : ℕ
         qWordHandleDep M (.const WordInterface.empty) iE (cardI := fun _ _ => 0) (fun _ x => x.elim)
           lendE cert.own cert.codec p request state := by
     intro p request state
-    simp only [qWordHandleDep, qWordHandle, StateT.run, QMachine.place]
-    rw [qLowerWith_simulate_wireMap, hframe]
+    simp only [qWordHandleDep, qWordHandle, StateT.run, QMachine.place, qpt_simps, hframe]
     rfl
   exact ⟨{
     codec := cert.codec

@@ -52,51 +52,35 @@ theorem Encoding.fixed {n : ℕ} {In Out NQ NR : Type}
   let X := PPTParam n × ((Unit ⊕ Unit) × List Bool)
   let enc := encRouteCall n (Unit ⊕ Unit)
   let raw := WordInterface.protocol party net
-  constructor
+  refine ⟨?_, ?_, ?_, ?_⟩
   · have hnorm := raw.computable_requestNormalize
-    let partyRequest : List Bool → (Unit ⊕ Unit) × List Bool :=
-      fun w => (Sum.inl (), raw.requestNormalize (.inl ()) w)
-    let f : X → (Unit ⊕ Unit) × List Bool := fun x =>
-      dispatch x.2.1 x.2.2 partyRequest partyRequest
-        (fun w => (.inr (), raw.requestNormalize (.inr ()) w))
-    have hf : ComputableInPolyTime f enc (encProd (encFinite _) encBits) := by
-      unfold f dispatch partyRequest enc X encRouteCall
-      polytime
-    convert! hf using 1
-    apply funext
-    rintro ⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩ <;> rfl
-  · let f : X → Bool := fun x =>
-      dispatch x.2.1 x.2.2
+    convert! (show ComputableInPolyTime (fun x : X => dispatch x.2.1 x.2.2
+        (fun w => ((Sum.inl () : Unit ⊕ Unit), raw.requestNormalize (.inl ()) w))
+        (fun w => ((Sum.inl () : Unit ⊕ Unit), raw.requestNormalize (.inl ()) w))
+        (fun w => ((Sum.inr () : Unit ⊕ Unit), raw.requestNormalize (.inr ()) w)))
+        enc (encProd (encFinite _) encBits) by
+      polytime [dispatch, enc, X, encRouteCall]) using 1
+    exact funext fun ⟨_, ch, w⟩ => by rcases ch, w with ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+  · convert! (show ComputableInPolyTime (fun x : X => dispatch x.2.1 x.2.2
         (fun w => decide ((party.queryDecoder.decode w).1 ∉ x.1.corrupted))
         (fun w => decide ((party.queryDecoder.decode w).1 ∈ x.1.corrupted))
-        (fun _ => true)
-    have hf : ComputableInPolyTime f enc encBool := by
-      unfold f dispatch enc X encRouteCall
-      realize_ppt
-    convert! hf using 1
-    apply funext
-    rintro ⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩ <;> rfl
+        (fun _ => true))
+        enc encBool by
+      realize_ppt [dispatch, enc, X, encRouteCall]) using 1
+    exact funext fun ⟨_, ch, w⟩ => by rcases ch, w with ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> rfl
   · have hnorm := raw.computable_replyNormalize
-    let f : X × List Bool → List Bool := fun x =>
-      dispatch x.1.2.1 x.1.2.2
+    convert! (show ComputableInPolyTime (fun x : X × List Bool => dispatch x.1.2.1 x.1.2.2
         (fun _ => raw.replyNormalize (.inl ()) x.2)
         (fun _ => false :: raw.replyNormalize (.inl ()) x.2)
-        (fun _ => true :: raw.replyNormalize (.inr ()) x.2)
-    have hf : ComputableInPolyTime f (encProd enc encBits) encBits := by
-      unfold f dispatch enc X encRouteCall
-      polytime
-    convert! hf using 1
-    apply funext
-    rintro ⟨⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩, r⟩ <;> rfl
-  · let f : X → List Bool := fun x =>
-      dispatch x.2.1 x.2.2 (fun _ => party.reply none)
-        (fun _ => false :: party.reply none) (fun _ => [])
-    have hf : ComputableInPolyTime f enc encBits := by
-      unfold f dispatch enc X encRouteCall
-      polytime
-    convert! hf using 1
-    apply funext
-    rintro ⟨p, (_ | _), _ | ⟨_ | _, w⟩⟩ <;> rfl
+        (fun _ => true :: raw.replyNormalize (.inr ()) x.2))
+        (encProd enc encBits) encBits by
+      polytime [dispatch, enc, X, encRouteCall]) using 1
+    exact funext fun ⟨⟨_, ch, w⟩, _⟩ => by rcases ch, w with ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> rfl
+  · convert! (show ComputableInPolyTime (fun x : X => dispatch x.2.1 x.2.2
+        (fun _ => party.reply none) (fun _ => false :: party.reply none) (fun _ => []))
+        enc encBits by
+      polytime [dispatch, enc, X, encRouteCall]) using 1
+    exact funext fun ⟨_, ch, w⟩ => by rcases ch, w with ⟨_ | _, _ | ⟨_ | _, _⟩⟩ <;> rfl
 
 -- Exactly one of the party and adversary routes may forward a given word.
 -- This also covers words outside the image of the request encoder.
@@ -195,12 +179,8 @@ theorem QProtocol.IsQPT.lendCard_party {n : ℕ} {In Out NetQ NetR : Type} {O : 
       (fun x : PPTParam n × List Bool => cardP x.1.secParam (party.queryDecoder.decode x.2))
       (encProd (encPPTParam n) encBits) encUnary := by
   obtain ⟨cert⟩ := h
-  have hprep : ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => (x.1, ((Sum.inl () : Unit ⊕ Unit), x.2)))
-      (encProd (encPPTParam n) encBits)
-      (encProd (encPPTParam n) (encProd (encFinite (Unit ⊕ Unit)) encBits)) := by
-    realize_ppt
-  exact cert.lendCard.comp hprep
+  exact cert.lendCard.comp (g := fun x : PPTParam n × List Bool =>
+    (x.1, ((Sum.inl () : Unit ⊕ Unit), x.2))) (by realize_ppt)
 
 end Cslib.Crypto.Protocols.UC.Quantum
 end

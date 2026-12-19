@@ -56,12 +56,10 @@ noncomputable def qLiftQuery {Ch : Type} (limit : ℕ) (call : Ch × List Bool) 
 
 /-- Lending from an empty type lends no positions. -/
 private theorem lentPositions_of_isEmpty {V L : Type} [IsEmpty L] (pos : WirePos V) {k : ℕ}
-    (lend : L ≃ Fin k) (e : L ↪ V) : lentPositions pos lend e = [] := by
-  have hk : k = 0 := by
-    by_contra hk
-    exact isEmptyElim (lend.symm ⟨0, Nat.pos_of_ne_zero hk⟩)
-  subst hk
-  rfl
+    (lend : L ≃ Fin k) (e : L ↪ V) : lentPositions pos lend e = [] :=
+  List.eq_nil_of_length_eq_zero <| by
+    rw [length_lentPositions]
+    exact Nat.eq_zero_of_not_pos fun h => isEmptyElim (lend.symm ⟨0, h⟩)
 
 /-- **Lowering a lifted classical program** is lowering the classical program and sending each word
 call through `qLiftQuery`. -/
@@ -93,21 +91,13 @@ private theorem isOraclePPTOn_qLiftQuery {α Ch : Type} [DecidableEq Ch] [Finite
     IsOraclePPTOn (encStatelessHandlerCall input (encFinite Ch)) encBits
       (fun pair => qLiftQuery (limit pair.1) pair.2) := by
   unfold encStatelessHandlerCall
-  have hop : ComputableInPolyTime
-      (fun pair : α × (Ch × List Bool) => (Sum.inr pair.2.1 : DeviceOperation ⊕ Ch))
-      (encProd input (encProd (encFinite Ch) encBits)) (encFinite _) :=
-    (ComputableInPolyTime.of_finite (fun c : Ch => (Sum.inr c : DeviceOperation ⊕ Ch))
-      (encIn := encFinite Ch) (encOut := encFinite _)).comp (by realize_ppt)
-  have hword : ComputableInPolyTime
-      (fun pair : α × (Ch × List Bool) => (pair.2.2, ([] : List ℕ)))
-      (encProd input (encProd (encFinite Ch) encBits))
-      (encProd encBits (encList encUnary)) := by realize_ppt
-  have henc : ComputableInPolyTime (fun x => encProd encBits (encList encUnary) x)
-      (encProd encBits (encList encUnary)) encBits := .of_eq fun _ => rfl
-  have hlim : ComputableInPolyTime (fun pair : α × (Ch × List Bool) => limit pair.1)
-      (encProd input (encProd (encFinite Ch) encBits)) encUnary :=
-    hlimit.comp (by realize_ppt)
-  exact IsOraclePPTOn.query_take_with hop (henc.comp hword) hlim
+  exact IsOraclePPTOn.query_take_with
+    ((ComputableInPolyTime.of_finite (fun c : Ch => (Sum.inr c : DeviceOperation ⊕ Ch))
+      (encIn := encFinite Ch) (encOut := encFinite _)).comp (by realize_ppt))
+    ((ComputableInPolyTime.of_eq (encIn := encProd encBits (encList encUnary))
+      (encOut := encBits) fun _ => rfl).comp
+      (g := fun pair : α × (Ch × List Bool) => (pair.2.2, ([] : List ℕ))) (by realize_ppt))
+    (hlimit.comp (by realize_ppt))
 
 variable {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
 
@@ -140,26 +130,21 @@ noncomputable def _root_.Cslib.Crypto.Protocols.UC.PPTCertificate.toQ
   codec := cert.codec
   own := fun _ => Function.Embedding.ofIsEmpty
   init := cert.init
-  handle := by
-    refine (IsOraclePPTOn.isOraclePPTOn_simulate (operationEncoding := encFinite iI.Channel)
+  handle :=
+    (IsOraclePPTOn.isOraclePPTOn_simulate (operationEncoding := encFinite iI.Channel)
       (handler := fun a call => qLiftQuery a.1.replyBound call)
       cert.handle (prepare := id) (by realize_ppt)
       (isOraclePPTOn_qLiftQuery
         (limit := fun a : PPTParam n × (iE.Channel × List Bool) × List Bool => a.1.replyBound)
-        (by realize_ppt))).congr
-      fun x State oracle s => ?_
-    exact congrArg (fun prog => ProbOracleComp.runWith oracle prog s)
+        (by realize_ppt))).of_eq fun x =>
       (qWordHandle_ofMachine M iI iE lendI lendE cert.codec x.1 x.2.1 x.2.2).symm
   normalize := cert.normalize
   lendCard := hcard
   growth := cert.growth
   growth_poly := cert.growth_poly
-  preserve := by
-    intro p request s result hresult
-    have hr := (congrArg (fun prog => result ∈ OracleComp.support prog)
-      (qWordHandle_ofMachine M iI iE lendI lendE cert.codec p request
-        ((cert.codec p.secParam p.corrupted).enc s))).mp hresult
-    exact cert.preserve p request s result (ProbOracleComp.support_simulate_subset _ _ hr)
+  preserve p request s result hresult := by
+    rw [qWordHandleDep, qWordHandle_ofMachine] at hresult
+    exact cert.preserve p request s result (ProbOracleComp.support_simulate_subset _ _ hresult)
   elementary := fun κ C q s => queriesSatisfy_simulate_liftC _
 
 /-- The classical lift preserves the original state encoding. -/
@@ -181,9 +166,9 @@ theorem _root_.Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.toQ
     {LE : ℕ → ιE → Type} {cardE : ℕ → ιE → ℕ} (lendE : ∀ κ q, LE κ q ≃ Fin (cardE κ q))
     (hcard : HasLendCard n (.const iE) cardE) :
     QMachine.IsQPTFamily (O := fun _ => Empty)
-      (fun κ C => QMachine.ofMachine (LI κ) (LE κ) (M κ C)) iI iE lendI lendE := by
-  obtain ⟨cert⟩ := h
-  exact ⟨cert.toQ lendI lendE hcard⟩
+      (fun κ C => QMachine.ofMachine (LI κ) (LE κ) (M κ C)) iI iE lendI lendE :=
+  let ⟨cert⟩ := h
+  ⟨cert.toQ lendI lendE hcard⟩
 
 /-! ### Protocols, adversaries, environments and ideal functionalities -/
 
@@ -233,18 +218,16 @@ theorem _root_.Cslib.Crypto.Protocols.UC.Environment.IsPPT.toQ
     (lendS : ∀ κ s, Sum.elim (fun _ : Fin n × In => Empty) (fun _ : AdvQ => Empty) s ≃
       Fin (cardS κ s)) :
     Z.toQ.IsQPT (WordInterface.exec party adv) lendS := by
-  refine ⟨fun _ => (Function.Embedding.ofIsEmpty : WirePos Empty), ?_, fun κ z =>
-    queriesSatisfy_simulate_liftC (V := Empty)
+  exact ⟨fun _ => (Function.Embedding.ofIsEmpty : WirePos Empty),
+    (IsOraclePPTOn.isOraclePPTOn_simulate
+      (operationEncoding := encFinite (WordInterface.exec party adv).Channel)
+      (handler := fun (e : EnvParam) call => qLiftQuery e.replyBound call)
+      h (prepare := id) (by realize_ppt)
+      (isOraclePPTOn_qLiftQuery (limit := fun e : EnvParam => e.replyBound)
+        (by realize_ppt))).of_eq fun _ => (qLowerWith_simulate_liftC _ _ _ _ _).symm,
+    fun κ z => queriesSatisfy_simulate_liftC (V := Empty)
       (LI := fun s => Sum.elim (fun _ : Fin n × In => Empty) (fun _ : AdvQ => Empty) s) (Z κ z),
     fun _ _ => rfl⟩
-  have hsim := IsOraclePPTOn.isOraclePPTOn_simulate
-    (operationEncoding := encFinite (WordInterface.exec party adv).Channel)
-    (handler := fun (e : EnvParam) call => qLiftQuery e.replyBound call)
-    h (prepare := id) (by realize_ppt)
-    (isOraclePPTOn_qLiftQuery (limit := fun e : EnvParam => e.replyBound) (by realize_ppt))
-  convert hsim using 1
-  funext e
-  exact qLowerWith_simulate_liftC _ _ _ _ _
 
 /-- `qWordStep` of a classical step run as a private sample is the classical `wordStep`,
 sampled. -/
@@ -284,36 +267,33 @@ theorem _root_.Cslib.Crypto.Protocols.UC.IdealFunctionality.IsPPT.toQ {BackQ Bac
     (hcardB : ComputableInPolyTime
       (fun x : ℕ × List Bool => cardB x.1 (back.queryDecoder.decode x.2))
       (encProd encUnary encBits) encUnary) :
-    (F.toQ (LP := LP) (LB := LB)).IsQPT party back lendP lendB := by
-  rcases h with ⟨cert⟩
-  refine ⟨{
+    (F.toQ (LP := LP) (LB := LB)).IsQPT party back lendP lendB :=
+  let ⟨cert⟩ := h
+  ⟨{
     stateCodec := cert.stateCodec
     init := cert.init
-    onInput := ?_
-    onBackdoor := ?_
+    onInput := isOraclePPTOn_qWordStep_sample party cert.stateCodec lendP
+      (fun q => F.onInput q.1 q.2) cert.onInput
+    onBackdoor := isOraclePPTOn_qWordStep_sample back cert.stateCodec lendB
+      F.onBackdoor cert.onBackdoor
     normalize := cert.normalize
     lendCard_onInput := hcardP
     lendCard_onBackdoor := hcardB
     growth := fun _ w => cert.growth w
     growth_poly :=
       cert.growth_poly.comp (ComputableInPolyTime.snd encUnary encBits).polyBounded_length
-    preserve_onInput := ?_
-    preserve_onBackdoor := ?_
-    elementary_onInput := fun κ i x s => ?_
-    elementary_onBackdoor := fun κ q s => ?_ }⟩
-  · exact isOraclePPTOn_qWordStep_sample party cert.stateCodec lendP
-      (fun q => F.onInput q.1 q.2) cert.onInput
-  · exact isOraclePPTOn_qWordStep_sample back cert.stateCodec lendB F.onBackdoor cert.onBackdoor
-  · intro κ req s _ result hr
-    simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.support_sample] at hr
-    exact cert.preserve_onInput req s result hr
-  · intro κ req s result hr
-    simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.support_sample] at hr
-    exact cert.preserve_onBackdoor req s result hr
-  · simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.simulate_sample]
-    exact ProbOracleComp.QueriesSatisfy.sample _
-  · simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.simulate_sample]
-    exact ProbOracleComp.QueriesSatisfy.sample _
+    preserve_onInput := fun _ req s result hr => by
+      simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.support_sample] at hr
+      exact cert.preserve_onInput req s result hr
+    preserve_onBackdoor := fun _ req s result hr => by
+      simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.support_sample] at hr
+      exact cert.preserve_onBackdoor req s result hr
+    elementary_onInput := fun _ _ _ _ => by
+      simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.simulate_sample]
+      exact ProbOracleComp.QueriesSatisfy.sample _
+    elementary_onBackdoor := fun _ _ _ => by
+      simp only [IdealFunctionality.toQ, StateT.run, ProbOracleComp.simulate_sample]
+      exact ProbOracleComp.QueriesSatisfy.sample _ }⟩
 
 end Participants
 

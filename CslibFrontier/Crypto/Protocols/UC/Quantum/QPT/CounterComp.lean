@@ -55,11 +55,8 @@ private def packed : DepQStateCodec (fun k C => (A k C).comp (B k C)) :=
     let c := DepQStateCodec.comp a.codec b.codec k C
     let f := fun s => r.pack k C (c.enc s)
     let g := fun w => c.decode (r.unpack C w)
-    have h : Function.LeftInverse g f := by
-      intro s
-      have e : r.unpack C (r.pack k C (c.enc s)) = c.enc s :=
-        r.unpack_pack _ _ (valid k C s.2)
-      exact (congrArg c.decode e).trans (c.decode_enc s)
+    have h : Function.LeftInverse g f := fun s =>
+      (congrArg c.decode (r.unpack_pack _ _ (valid k C s.2))).trans (c.decode_enc s)
     ⟨⟨f, h.injective⟩, g, h⟩
 
 -- Separate the map law from the concrete dependent product state.
@@ -77,29 +74,26 @@ private theorem repack_init {P : Type} {e : P ↪ List Bool} {S : P → Type}
 private theorem init :
     IsPPTOn (encPPTParam n) encBits (fun p =>
       (packed a b r valid p.secParam p.corrupted).enc <$>
-        ((A p.secParam p.corrupted).comp (B p.secParam p.corrupted)).init) := by
-  have base : IsPPTOn (encPPTParam n) encBits (fun p =>
-      (DepQStateCodec.comp a.codec b.codec p.secParam p.corrupted).enc <$>
         ((A p.secParam p.corrupted).comp (B p.secParam p.corrupted)).init) :=
-    WordCodec.init_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
-      (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.init b.init
-  exact repack_init (P := PPTParam n)
+  repack_init (P := PPTParam n)
     (fun p => DepQStateCodec.comp a.codec b.codec p.secParam p.corrupted)
     (fun p => packed a b r valid p.secParam p.corrupted)
     (fun p => ((A p.secParam p.corrupted).comp (B p.secParam p.corrupted)).init)
-    (fun p => r.pack p.secParam p.corrupted) base r.pack_ppt (fun _ _ => rfl)
+    (fun p => r.pack p.secParam p.corrupted)
+    (WordCodec.init_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
+      (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.init b.init)
+    r.pack_ppt (fun _ _ => rfl)
 
 private theorem normalize :
     ComputableInPolyTime (fun x : PPTParam n × List Bool =>
       let c := packed a b r valid x.1.secParam x.1.corrupted
       c.enc (c.decode x.2)) (encProd (encPPTParam n) encBits) encBits := by
-  have h := WordCodec.normalize_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
-    (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.normalize b.normalize
-  have hm := h.comp ((ComputableInPolyTime.fst _ _).prod r.unpack_ppt)
-  dsimp only [Function.comp_def] at hm
+  have hm := (WordCodec.normalize_prod (fun p : PPTParam n => a.codec p.secParam p.corrupted)
+    (fun p : PPTParam n => b.codec p.secParam p.corrupted) a.normalize b.normalize).comp
+    ((ComputableInPolyTime.fst _ _).prod r.unpack_ppt)
   have hp := r.pack_ppt
-  dsimp only [packed, DepQStateCodec.comp]
-  polytime
+  dsimp only [Function.comp_def] at hm
+  polytime [packed, DepQStateCodec.comp]
 
 private theorem handle (hr : QMachine.IsDepReplyBounded B iI iJ li) :
     IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
@@ -108,23 +102,17 @@ private theorem handle (hr : QMachine.IsDepReplyBounded B iI iJ li) :
         (fun k => WirePos.interleave (a.own k) (b.own k)) (packed a b r valid)
           x.1 x.2.1 x.2.2) := by
   let input := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
-  have h := a.handle_comp b hr
-  let prep := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-    (x.1, x.2.1, r.unpack x.1.corrupted x.2.2)
-  have hp : ComputableInPolyTime prep input input := by
-    have hu := r.unpack_ppt
-    polytime [prep, input, encHandlerCall]
-  let post := fun (x : PPTParam n × (iE.Channel × List Bool) × List Bool)
-      (y : List Bool × List Bool) =>
-    (y.1, r.pack x.1.secParam x.1.corrupted y.2)
-  have hf : ComputableInPolyTime (fun x => post x.1 x.2)
-      (encProd input (encProd encBits encBits)) (encProd encBits encBits) := by
-    have hp := r.pack_ppt
-    polytime [post, input, encHandlerCall]
-  refine ((h.preprocess hp).map_with (f := post) hf).of_eq ?_
-  intro x
-  simp only [qWordHandleDep, qWordHandle, Functor.map_map]
-  rfl
+  have hu := r.unpack_ppt
+  have hp := r.pack_ppt
+  refine (((a.handle_comp b hr).preprocess (input := input)
+      (prepare := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
+        (x.1, x.2.1, r.unpack x.1.corrupted x.2.2))
+      (by polytime [input, encHandlerCall])).map_with
+      (f := fun (x : PPTParam n × (iE.Channel × List Bool) × List Bool)
+        (y : List Bool × List Bool) => (y.1, r.pack x.1.secParam x.1.corrupted y.2))
+      (by polytime [input, encHandlerCall])).of_eq fun x => by
+    simp only [qWordHandleDep, qWordHandle, Functor.map_map]
+    rfl
 
 private theorem preserve
     (cap : PPTParam n → ℕ)
@@ -185,16 +173,10 @@ public theorem DepQPTCertificate.compOfCounters
   have hprepare : ComputableInPolyTime
       (fun x : PPTParam n × List Bool => (PPTParam.withCap x.1 (cap x.1), x.2))
       (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
-    unfold PPTParam.withCap
-    realize_ppt
-  have hf' := hf.comp hprepare.polyBounded_length
-  have hgrowA := a.growth_poly.comp hprepare.polyBounded_length
-  have hsec : ComputableInPolyTime (fun p : PPTParam n × List Bool => p.1.secParam)
-      (encProd (encPPTParam n) encBits) encUnary := by fun_prop
-  have hpg : ComputableInPolyTime (fun p : PPTParam n × List Bool => p.1)
-      (encProd (encPPTParam n) encBits) (encPPTParam n) := ComputableInPolyTime.fst _ _
-  have hg' := hg.comp hpg.polyBounded_length
-  have hsize := ((ComputableInPolyTime.unary_eval r.width).comp hsec).polyBounded
+    realize_ppt [PPTParam.withCap]
+  have hsize := ((ComputableInPolyTime.unary_eval r.width).comp
+    (encIn := encProd (encPPTParam n) encBits)
+    (g := fun p : PPTParam n × List Bool => p.1.secParam) (by fun_prop)).polyBounded
   refine ⟨{
     codec := CounterComp.packed a b r valid
     own := fun k => WirePos.interleave (a.own k) (b.own k)
@@ -205,7 +187,10 @@ public theorem DepQPTCertificate.compOfCounters
     growth := fun p w => (8 + 2 * r.width.eval p.secParam) *
         (1 + a.growth (PPTParam.withCap p (cap p)) w +
           f (PPTParam.withCap p (cap p)) w * g p)
-    growth_poly := by growth_poly [hsize, hgrowA, hf', hg']
+    growth_poly := by
+      growth_poly [hsize, a.growth_poly.comp hprepare.polyBounded_length,
+        hf.comp hprepare.polyBounded_length,
+        hg.comp (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length]
     preserve := CounterComp.preserve a b r valid cap fits g step
       (fun p => f (PPTParam.withCap p (cap p))) (fun p => calls (PPTParam.withCap p (cap p)))
     elementary := comp_elementary a b }⟩

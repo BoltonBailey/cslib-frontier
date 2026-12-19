@@ -86,35 +86,27 @@ theorem queriesSatisfy_host_runFrom (M : QMachine O LI I LE E) (W : Type) {α : 
     (hM : ∀ q s, OracleComp.QueriesSatisfy IsElementaryReq ((M.handle q).run s))
     (s : M.State) :
     OracleComp.QueriesSatisfy IsElementaryReq ((M.host W).runFrom prog s) := by
-  induction prog generalizing s with
+  induction prog using ProbOracleComp.induction generalizing s with
   | pure a => exact OracleComp.QueriesSatisfy.pure _
-  | liftBind q cont ih =>
-    rw [OracleComp.QueriesSatisfy.liftBind_iff] at hprog
-    rcases q with k | op | ⟨q, e⟩
-    · have hk : PFunctor.FreeM.liftBind
-          (Sum.inl k : ℕ ⊕ (QOp W ⊕ (Σ g : ιE, LE g ↪ W))) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-      rw [hk, Machine.runFrom_bind, Machine.runFrom_sample]
-      exact OracleComp.QueriesSatisfy.bind
-        (by
-          rw [OracleComp.queriesSatisfy_map_iff]
-          exact ProbOracleComp.QueriesSatisfy.sample _)
-        fun x => ih x.1 (hprog.2 x.1) x.2
-    · have hq : PFunctor.FreeM.liftBind
-          (Sum.inr (Sum.inl op) : ℕ ⊕ (QOp W ⊕ (Σ g : ιE, LE g ↪ W))) cont =
-          (ProbOracleComp.query (spec := QPorts W LE E) (.inl op) >>= cont) := rfl
-      rw [hq, Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inl]
-      refine OracleComp.QueriesSatisfy.bind ?_ fun x => ih x.1 (hprog.2 x.1) x.2
+  | sample_bind k cont ih =>
+    obtain ⟨_, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    rw [Machine.runFrom_bind, Machine.runFrom_sample]
+    exact OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.sample _))
+      fun x => ih x.1 (hcont x.1) x.2
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    rw [Machine.runFrom_bind, Machine.runFrom_query]
+    rcases q with op | ⟨q, e⟩
+    · rw [QMachine.host_handle_inl]
+      refine OracleComp.QueriesSatisfy.bind ?_ fun x => ih x.1 (hcont x.1) x.2
       rw [OracleComp.queriesSatisfy_map_iff]
       obtain ⟨k, w, U | _⟩ := op
-      · exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl _)) hprog.1
+      · exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl _)) hq
       · exact OracleComp.QueriesSatisfy.query (q := Sum.inr (Sum.inl _)) trivial
-    · have hq : PFunctor.FreeM.liftBind
-          (Sum.inr (Sum.inr ⟨q, e⟩) : ℕ ⊕ (QOp W ⊕ (Σ g : ιE, LE g ↪ W))) cont =
-          (ProbOracleComp.query (spec := QPorts W LE E) (.inr ⟨q, e⟩) >>= cont) := rfl
-      rw [hq, Machine.runFrom_bind, Machine.runFrom_query, QMachine.host_handle_inr]
+    · rw [QMachine.host_handle_inr]
       exact OracleComp.QueriesSatisfy.bind (queriesSatisfy_simulate_wireMap _ _ (hM q s))
-        fun x => ih x.1 (hprog.2 x.1) x.2
+        fun x => ih x.1 (hcont x.1) x.2
 
 /-- **A linked program applies elementary unitaries only** when the caller and every activation
 do. -/
@@ -122,10 +114,9 @@ theorem queriesSatisfy_host_link (M : QMachine O LI I LE E) (W : Type) {α : Typ
     (prog : ProbOracleComp (QPorts W LE E) α)
     (hprog : OracleComp.QueriesSatisfy IsElementaryReq prog)
     (hM : ∀ q s, OracleComp.QueriesSatisfy IsElementaryReq ((M.handle q).run s)) :
-    OracleComp.QueriesSatisfy IsElementaryReq ((M.host W).link prog) := by
-  refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) fun s => ?_
-  rw [OracleComp.queriesSatisfy_map_iff]
-  exact queriesSatisfy_host_runFrom M W prog hprog hM s
+    OracleComp.QueriesSatisfy IsElementaryReq ((M.host W).link prog) :=
+  OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) fun s =>
+    (OracleComp.queriesSatisfy_map_iff _ _).mpr (queriesSatisfy_host_runFrom M W prog hprog hM s)
 
 end Elementary
 
@@ -158,9 +149,7 @@ theorem DepQEnvironmentOn.IsQPT.link_of_reachable
     rw [hzero, zeroExtend_basis, zeroIndex_zeros]
     rfl
   let param : EnvParam → PPTParam n := fun e => ⟨e.secParam, e.replyBound, C⟩
-  let envParam : EnvParam → EnvParam := fun e => ⟨e.secParam, cap e, e.aux⟩
   have hparam : ComputableInPolyTime param encEnvParam (encPPTParam n) := by realize_ppt [param]
-  have henv : ComputableInPolyTime envParam encEnvParam encEnvParam := by realize_ppt [envParam]
   have hproj : ComputableInPolyTime
       (fun x : EnvParam × List Bool => (param x.1, (callDecoder.decode x.2).1))
       (encProd encEnvParam encBits) (encProd (encPPTParam n) encBits) := by
@@ -171,24 +160,24 @@ theorem DepQEnvironmentOn.IsQPT.link_of_reachable
     (fun e => (M (param e).secParam (param e).corrupted).init)
     (fun e => qLinkHandleDepWith (List.take 1) M iI iS lendI lendS cert.own cert.codec (param e))
     (fun e w => cert.growth (param e) (callDecoder.decode w).1)
-    (hprog.preprocess henv) (cert.init.preprocess hparam)
+    (hprog.preprocess (prepare := fun e : EnvParam => ⟨e.secParam, cap e, e.aux⟩) (by realize_ppt))
+    (cert.init.preprocess hparam)
     (isOraclePPTOn_qLinkHandleDep_take_one cert hparam)
     (cert.growth_poly.comp hproj.polyBounded_length)
     (fun e => cert.preserve_qLinkHandle (param e))).congr fun e State oracle s => ?_
   change _ = ProbOracleComp.runWith oracle (qLowerWith (iI.atParam e.secParam) _ _ _
     (((M e.secParam C).host (Z.Reg e.secParam)).link (Z e.secParam e.aux))) s
-  simp only [Machine.link, qLowerWith_bind, qLowerWith_sample, qLowerWith_map,
+  simp only [Machine.link, qLowerWith_bind, qLowerWith_sample, qpt_simps,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbComp.eval_map, PMF.bind_map, Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun s0 hs0 => ?_
-  have h := congrArg (PMF.map (Prod.map Prod.fst id))
+  exact (congrArg (PMF.map (Prod.map Prod.fst id))
     (runWith_qLinkHandleWith_of_repliesFit (List.take 1) (by simp) (fun _ => M e.secParam)
       (iI.atParam e.secParam) (iS.atParam e.secParam)
       (fun _ => lendI e.secParam) (fun _ => lendS e.secParam) (fun _ => cert.own e.secParam)
       (fun _ => cert.codec e.secParam) (param e) (cap e) (ownZ e.secParam)
-      (Z e.secParam e.aux) oracle s0 s (hreach e _ State oracle s s0 hs0))
-  rw [PMF.map_comp] at h
-  exact h
+      (Z e.secParam e.aux) oracle s0 s (hreach e _ State oracle s s0 hs0))).trans
+    (PMF.map_comp ..)
 
 /-- A bound uniform in every activation also suffices to link growing ports. -/
 theorem DepQEnvironmentOn.IsQPT.link

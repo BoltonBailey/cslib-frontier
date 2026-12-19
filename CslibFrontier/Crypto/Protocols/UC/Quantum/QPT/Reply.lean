@@ -45,12 +45,10 @@ theorem comp (hA : QMachine.IsDepReplyBounded A iJ iE lj)
   obtain ⟨cap, hcap, fits⟩ := hB.exists_computable_cap
   let rebase (p : PPTParam n) := p.withCap (cap p)
   have hp : ComputableInPolyTime rebase (encPPTParam n) (encPPTParam n) := by
-    unfold rebase PPTParam.withCap
-    realize_ppt
-  refine ⟨bound ∘ rebase, hbound.comp hp.polyBounded_length, ?_⟩
-  intro p q pos s x hx
-  rw [QMachine.comp_handle_run, QMachine.host_runFrom_wireMap, ProbOracleComp.simulate_map,
-    simulate_wireMap_wireMap, qLowerWith_map, qLowerWith_simulate_wireMap,
+    realize_ppt [rebase, PPTParam.withCap]
+  refine ⟨bound ∘ rebase, hbound.comp hp.polyBounded_length, fun p q pos s x hx => ?_⟩
+  rw [QMachine.comp_handle_run, QMachine.host_runFrom_wireMap] at hx
+  simp only [ProbOracleComp.simulate_map, simulate_wireMap_wireMap, qpt_simps,
     OracleComp.mem_supportWith_map_iff] at hx
   obtain ⟨y, hy, rfl⟩ := hx
   exact hreply (rebase p) q _ s.1 y.1

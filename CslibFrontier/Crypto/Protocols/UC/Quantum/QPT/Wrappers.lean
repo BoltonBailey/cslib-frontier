@@ -44,9 +44,9 @@ theorem QMachine.IsQPTFamily.liftRight {n : ℕ} {O : ℕ → Type} {ιL ιR ιE
     QMachine.IsQPTFamily (LI := fun κ => Sum.elim (LL κ) (LR κ))
       (LE := fun κ => Sum.elim (LL κ) (LE κ))
       (fun κ C => (M κ C).liftRight (LL κ) L) (iL.sum iR) (iL.sum iE)
-      (lendSum lendL lendR) (lendSum lendL lendE) := by
-  obtain ⟨cert⟩ := h
-  exact ⟨DepQPTCertificate.liftRight (iR := .const iR) (iE := .const iE)
+      (lendSum lendL lendR) (lendSum lendL lendE) :=
+  let ⟨cert⟩ := h
+  ⟨DepQPTCertificate.liftRight (iR := .const iR) (iE := .const iE)
     (M := M) cert (.const iL) lendL (.const iL) hcardL⟩
 
 /-- Lifting a strict-QPT adversary past the party port preserves strict QPT when its
@@ -90,16 +90,12 @@ private theorem ideal_handle (cert : F.QPTCertificate party back lendP lendB) :
         (.const (WordInterface.protocol party back)) (cardI := fun _ _ => 0)
         (fun _ e => e.elim) (lendSum lendP lendB) (fun _ => Function.Embedding.ofIsEmpty)
         (fun _ _ => cert.stateCodec) x.1 x.2.1 x.2.2) := by
-  have hq : ∀ (V : Type) (pos : WirePos V) (l : ℕ),
+  have hq (V : Type) (pos : WirePos V) (l : ℕ) :
       qLowerQuery (V := V) (LI := fun _ : Empty => Empty) WordInterface.empty
           (lendCard := fun _ => 0) (fun e => e.elim) pos l =
         qLowerQuery (V := V) (LI := fun _ : Empty => Empty) WordInterface.empty
-          (lendCard := fun _ => 0) (fun e => e.elim) pos 0 := by
-    intro V pos l
-    funext q
-    rcases q with op | ⟨i, _⟩
-    · rfl
-    · exact i.elim
+          (lendCard := fun _ => 0) (fun e => e.elim) pos 0 :=
+    funext fun | .inl _ => rfl | .inr ⟨i, _⟩ => i.elim
   let iP := WordInterface.protocol party back
   have hreqState : ComputableInPolyTime
       (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool =>
@@ -116,13 +112,10 @@ private theorem ideal_handle (cert : F.QPTCertificate party back lendP lendB) :
           (fun q => F.onInput x.1.secParam q.1 q.2) (x.2.1.2, x.2.2))
         (fun _ => QIdealFunctionality.qWordStep back cert.stateCodec (lendB x.1.secParam)
           (F.onBackdoor x.1.secParam) (x.2.1.2, x.2.2)) c)
-      (by realize_ppt [encHandlerCall]) ?_).congr fun x _ o t =>
-    congrArg (fun prog => ProbOracleComp.runWith o prog t) ?_
-  · rintro (c | c)
-    · exact cert.onInput.preprocess hreqState
-    · exact cert.onBackdoor.preprocess hreqState
-  · rcases x with ⟨p, ⟨ch, w⟩, state⟩
-    rcases ch with c | c <;>
+      (by realize_ppt [encHandlerCall])
+      (fun | .inl _ => cert.onInput.preprocess hreqState
+           | .inr _ => cert.onBackdoor.preprocess hreqState)).of_eq fun ⟨p, ⟨ch, w⟩, state⟩ => by
+    rcases ch with _ | _ <;>
       simp only [qWordHandleDep, qWordHandle, QIdealFunctionality.qWordStep, qLowerWith,
         Sum.elim_inl, Sum.elim_inr] <;>
       rw [hq _ _ p.replyBound] <;>
@@ -134,6 +127,10 @@ theorem QIdealFunctionality.IsQPT.toQProtocol
     (h : F.IsQPT party back lendP lendB) :
     F.toQProtocol.IsQPT party back lendP lendB := by
   obtain ⟨cert⟩ := h
+  have hprep : ComputableInPolyTime
+      (fun x : PPTParam n × (Unit × List Bool) => (x.1.secParam, x.2.2))
+      (encProd (encPPTParam n) (encProd (encFinite Unit) encBits))
+      (encProd encUnary encBits) := by realize_ppt
   refine ⟨{
     codec := fun _ _ => cert.stateCodec
     own := fun _ => Function.Embedding.ofIsEmpty
@@ -141,35 +138,25 @@ theorem QIdealFunctionality.IsQPT.toQProtocol
       (prepare := fun p : PPTParam n => (p.secParam, p.corrupted)) (by realize_ppt)
     handle := ideal_handle cert
     normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
-    lendCard := ?_
-    growth := fun p w => cert.growth p.secParam w
-    growth_poly := by growth_poly [cert.growth_poly]
-    preserve := ?_
-    elementary := ?_ }⟩
-  · have hprep : ComputableInPolyTime
-        (fun x : PPTParam n × (Unit × List Bool) => (x.1.secParam, x.2.2))
-        (encProd (encPPTParam n) (encProd (encFinite Unit) encBits))
-        (encProd encUnary encBits) := by realize_ppt
-    exact HasLendCard.sum (iL := .const (WordInterface.net party))
+    lendCard := HasLendCard.sum (iL := .const (WordInterface.net party))
       (iE := .const (WordInterface.net back)) (cert.lendCard_onInput.comp hprep)
       (cert.lendCard_onBackdoor.comp hprep)
-  · intro p request s result hresult
-    rcases request with ⟨ch, w⟩
-    simp only [qWordHandleDep, qWordHandle] at hresult
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    have hy' := support_qLowerWith_subset _ _ _ _ _ hy
-    refine le_of_le_of_eq ?_ (congrArg
-      (fun t => (cert.stateCodec.enc t).length + cert.growth p.secParam w)
-      (cert.stateCodec.decode_enc s))
-    rcases ch with c | c
-    · exact cert.preserve_onInput p.secParam w _ y
-        (ProbOracleComp.support_simulate_subset _ _ hy')
-    · exact cert.preserve_onBackdoor p.secParam w _ y
-        (ProbOracleComp.support_simulate_subset _ _ hy')
-  · intro κ C q s
-    rcases q with ⟨i, x⟩ | q
-    · exact cert.elementary_onInput κ i x s
-    · exact cert.elementary_onBackdoor κ q s
+    growth := fun p w => cert.growth p.secParam w
+    growth_poly := by growth_poly [cert.growth_poly]
+    preserve p request s result hresult := ?_
+    elementary κ _ q s := match q with
+      | .inl ⟨i, x⟩ => cert.elementary_onInput κ i x s
+      | .inr q => cert.elementary_onBackdoor κ q s }⟩
+  rcases request with ⟨ch, w⟩
+  simp only [qWordHandleDep, qWordHandle] at hresult
+  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+  have hy' := support_qLowerWith_subset _ _ _ _ _ hy
+  refine le_of_le_of_eq ?_ (congrArg
+    (fun t => (cert.stateCodec.enc t).length + cert.growth p.secParam w)
+    (cert.stateCodec.decode_enc s))
+  rcases ch with _ | _
+  · exact cert.preserve_onInput p.secParam w _ y (ProbOracleComp.support_simulate_subset _ _ hy')
+  · exact cert.preserve_onBackdoor p.secParam w _ y (ProbOracleComp.support_simulate_subset _ _ hy')
 
 end Ideal
 

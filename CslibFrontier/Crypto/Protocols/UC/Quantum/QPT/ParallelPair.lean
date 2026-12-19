@@ -46,6 +46,7 @@ open WordCodec
 open Cslib Cslib.Quantum Cslib.Probability Turing.MultiTapeTM ComputableInPolyTime
 open QMachine.Parallel (Closed pair rightWires)
 
+@[local grind =]
 private def parShift (right : Bool) (L p : ℕ) : ℕ :=
   if p < L then p else L + 2 * (p - L) + right.toNat
 
@@ -53,13 +54,11 @@ private theorem parShift_right {A B L : Type} (a : WirePos A) (b : WirePos B)
     {k : ℕ} (e : L ≃ Fin k) (v : B ⊕ L) :
     ((rightWires A B L).trans (WirePos.frame (WirePos.interleave a b) k e)) v =
       parShift true k (WirePos.frame b k e v) := by
-  cases v with
-  | inl v =>
-    change k + (2 * b v + 1) = parShift true k (k + b v)
-    simp [parShift, show ¬ k + b v < k by omega, Nat.add_assoc]
-  | inr v =>
-    change (e v).val = parShift true k (e v).val
-    simp [parShift, (e v).isLt]
+  rcases v with v | v
+  · change WirePos.frame (WirePos.interleave a b) k e (.inl (.inr v)) = _
+    grind
+  · change WirePos.frame (WirePos.interleave a b) k e (.inr v) = _
+    grind
 
 private def updateWord (right : Bool) (r : List Bool × List Bool) (other : List Bool) :
     List Bool × List Bool :=
@@ -136,10 +135,10 @@ private theorem pairLeft_word
     ((fun r : EA p.secParam q × (A p.secParam p.corrupted).State => (r.1, r.2, other)) <$>
       ProbOracleComp.simulate (wireMap compWires) prog) =
     _ <$> ProbOracleComp.simulate _ (_ <$> qLowerWith WordInterface.empty _ pos p.replyBound prog)
-  rw [qLowerWith_map, qLowerWith_simulate_wireMap, ProbOracleComp.simulate_map,
-    simulate_remapQuery_qLowerWith _ _ pos (compWires.trans dest)
-      (parShift false (ca p.secParam q)) (fun v => (outerShift_frame_compWires
-        (a.own p.secParam) (b.own p.secParam) _ (la p.secParam q) v).symm)]
+  simp only [qpt_simps, ProbOracleComp.simulate_map]
+  rw [simulate_remapQuery_qLowerWith _ _ pos (compWires.trans dest)
+    (parShift false (ca p.secParam q)) (fun v => (outerShift_frame_compWires
+      (a.own p.secParam) (b.own p.secParam) _ (la p.secParam q) v).symm)]
   simp only [Functor.map_map]
   rfl
 
@@ -165,10 +164,9 @@ private theorem pairRight_word
     ((fun r : EB p.secParam q × (B p.secParam p.corrupted).State => (r.1, other, r.2)) <$>
       ProbOracleComp.simulate (wireMap (rightWires _ _ (LB p.secParam q))) prog) =
     _ <$> ProbOracleComp.simulate _ (_ <$> qLowerWith WordInterface.empty _ pos p.replyBound prog)
-  rw [qLowerWith_map, qLowerWith_simulate_wireMap, ProbOracleComp.simulate_map,
-    simulate_remapQuery_qLowerWith _ _ pos _
-      (parShift true (cb p.secParam q))
-      (parShift_right (a.own p.secParam) (b.own p.secParam) (lb p.secParam q))]
+  simp only [qpt_simps, ProbOracleComp.simulate_map]
+  rw [simulate_remapQuery_qLowerWith _ _ pos _ (parShift true (cb p.secParam q))
+    (parShift_right (a.own p.secParam) (b.own p.secParam) (lb p.secParam q))]
   simp only [Functor.map_map]
   rfl
 
@@ -176,34 +174,29 @@ private theorem pairHandle_ppt :
     IsOraclePPTOn (callEnc (ch := (iA.sum iB).Channel) n) (encProd encBits encBits)
       (fun x => pairHandle a b x.param (x.request.channel, x.request.payload) x.stateWord) := by
   let I := callEnc (ch := (iA.sum iB).Channel) n
-  refine IsOraclePPTOn.finite_cases
-    (tag := fun x : Call n (iA.sum iB).Channel => x.request.channel)
+  let C := Call n (iA.sum iB).Channel
+  refine IsOraclePPTOn.finite_cases (tag := fun x : C => x.request.channel)
     (tagEncoding := encFinite (iA.sum iB).Channel)
-    (branch := fun ch (x : Call n (iA.sum iB).Channel) =>
-      pairHandle a b x.param (ch, x.request.payload) x.stateWord)
-    (input := I) (by unfold I; fun_prop) ?_
+    (branch := fun ch (x : C) => pairHandle a b x.param (ch, x.request.payload) x.stateWord)
+    (input := I) (by realize_ppt [I]) ?_
   rintro (ch | ch)
-  · have hprog := a.handle.preprocess (by unfold I encHandlerCall; realize_ppt :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, (ch, x.request.payload), undelimit x.stateWord)) I _)
-    have hlen := a.lendCard.comp (by unfold I; fun_prop :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, ch, x.request.payload)) I _)
-    have hs := b.normalize.comp (by unfold I; realize_ppt :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, dropDelimited x.stateWord)) I _)
-    exact (branch_ppt false hprog hlen hs).of_eq fun x =>
+  · exact (branch_ppt false
+      (a.handle.preprocess (input := I)
+        (prepare := fun x : C => (x.param, (ch, x.request.payload), undelimit x.stateWord))
+        (by realize_ppt [I, encHandlerCall]))
+      (a.lendCard.comp (encIn := I) (g := fun x : C => (x.param, ch, x.request.payload))
+        (by realize_ppt [I]))
+      (b.normalize.comp (encIn := I) (g := fun x : C => (x.param, dropDelimited x.stateWord))
+        (by realize_ppt [I]))).of_eq fun x =>
       (pairLeft_word a b x.param ch x.request.payload x.stateWord).symm
-  · have hprog := b.handle.preprocess (by unfold I encHandlerCall; realize_ppt :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, (ch, x.request.payload), dropDelimited x.stateWord)) I _)
-    have hlen := b.lendCard.comp (by unfold I; fun_prop :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, ch, x.request.payload)) I _)
-    have hs := a.normalize.comp (by unfold I; realize_ppt :
-      ComputableInPolyTime (fun x : Call n (iA.sum iB).Channel =>
-        (x.param, undelimit x.stateWord)) I _)
-    exact (branch_ppt true hprog hlen hs).of_eq fun x =>
+  · exact (branch_ppt true
+      (b.handle.preprocess (input := I)
+        (prepare := fun x : C => (x.param, (ch, x.request.payload), dropDelimited x.stateWord))
+        (by realize_ppt [I, encHandlerCall]))
+      (b.lendCard.comp (encIn := I) (g := fun x : C => (x.param, ch, x.request.payload))
+        (by realize_ppt [I]))
+      (a.normalize.comp (encIn := I) (g := fun x : C => (x.param, undelimit x.stateWord))
+        (by realize_ppt [I]))).of_eq fun x =>
       (pairRight_word a b x.param ch x.request.payload x.stateWord).symm
 
 private theorem pair_preserve (p : PPTParam n) (req : (iA.sum iB).Channel × List Bool)

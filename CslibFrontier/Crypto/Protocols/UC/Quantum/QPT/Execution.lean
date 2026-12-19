@@ -68,23 +68,23 @@ theorem QMachine.IsReplyBounded.routeCorrupt {ιI : Type} {LI : ℕ → ιI → 
   obtain ⟨bound, hpoly, hle⟩ := h
   refine ⟨fun p => bound p + (party.reply none).length + 1, (hpoly.add (.const _)).add (.const _),
     fun p q => ?_⟩
-  rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;> intro pos s x hx <;>
-    simp only [QMachine.routeCorrupt] at hx
-  · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] at hx
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
+  rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | nq <;> intro pos s x hx
+  · by_cases hi : i ∈ p.corrupted
+    · simp only [hi, qpt_simps, qLowerWith_pure] at hx
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       exact (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)
-    · exact (hle p (.inl (i, inp)) pos s x hx).trans
+    · simp only [hi, not_false_eq_true, qpt_simps] at hx
+      exact (hle p (.inl (i, inp)) pos s x hx).trans
         ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-  · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] at hx
-    · erw [StateT.run_map (m := ProbOracleComp _), qLowerWith_map,
-        OracleComp.mem_supportWith_map_iff] at hx
-      obtain ⟨y, hy, rfl⟩ := hx
+  · by_cases hi : i ∈ p.corrupted
+    · simp only [hi, qpt_simps] at hx
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
       exact Nat.succ_le_succ ((hle p (.inl (i, inp)) pos s y hy).trans (Nat.le_add_right _ _))
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
+    · simp only [hi, not_false_eq_true, qpt_simps, qLowerWith_pure] at hx
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx
       exact Nat.succ_le_succ (Nat.le_add_left _ _)
-  · erw [StateT.run_map (m := ProbOracleComp _), qLowerWith_map,
-      OracleComp.mem_supportWith_map_iff] at hx
-    obtain ⟨y, hy, rfl⟩ := hx
+  · simp only [qpt_simps] at hx
+    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
     exact Nat.succ_le_succ ((hle p (.inr nq) pos s y hy).trans (Nat.le_add_right _ _))
 
 variable {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}

@@ -163,6 +163,58 @@ variable (C : Finset (Fin n))
         StateT P.State (ProbOracleComp (QPorts (O ⊕ LN q) LI I)) (RoutedNetR Out NetR)) :=
   rfl
 
+/-- Running `QMachine.routeCorrupt` on an honest party forwards the activation unchanged. -/
+theorem QMachine.routeCorrupt_handle_inl_of_notMem_run {i : Fin n} (hi : i ∉ C) (x : In)
+    (s : (P.routeCorrupt C).State) :
+    StateT.run (α := Option Out) ((P.routeCorrupt C).handle (.inl (i, x))) s =
+      (P.handle (.inl (i, x))).run s :=
+  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inl_of_notMem C P hi x)
+
+/-- Running `QMachine.routeCorrupt` on a corrupted party directly returns `none`. -/
+theorem QMachine.routeCorrupt_handle_inl_of_mem_run {i : Fin n} (hi : i ∈ C) (x : In)
+    (s : (P.routeCorrupt C).State) :
+    StateT.run (α := Option Out) ((P.routeCorrupt C).handle (.inl (i, x))) s =
+      pure ((none : protocolSpec n In Out (RoutedNetQ n In NetQ)
+        (RoutedNetR Out NetR) (.inl (i, x))), s) :=
+  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inl_of_mem C P hi x)
+
+/-- Running `QMachine.routeCorrupt` on an adversary's corrupted-party call maps the reply with
+`Sum.inl`. -/
+theorem QMachine.routeCorrupt_handle_inr_inl_of_mem_run {i : Fin n} (hi : i ∈ C) (x : In)
+    (s : (P.routeCorrupt C).State) :
+    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inl (i, x)))) s =
+      Functor.map
+        (f := ProbOracleComp
+          (QPorts (O ⊕ Sum.elim LP (Sum.elim LP LN) (.inr (.inl (i, x)))) LI I))
+        (α := Option Out × (P.routeCorrupt C).State)
+        (β := protocolSpec n In Out (RoutedNetQ n In NetQ)
+          (RoutedNetR Out NetR) (.inr (.inl (i, x))) × (P.routeCorrupt C).State)
+        (fun r => (Sum.inl r.1, r.2))
+        (StateT.run (σ := (P.routeCorrupt C).State) (α := Option Out)
+          (P.handle (.inl (i, x))) s) :=
+  (congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inr_inl_of_mem C P hi x)).trans
+    (StateT.run_map (m := ProbOracleComp _) Sum.inl (P.handle (.inl (i, x))) s)
+
+/-- Running `QMachine.routeCorrupt` on an adversary's honest-party call returns `.inl none`. -/
+theorem QMachine.routeCorrupt_handle_inr_inl_of_notMem_run {i : Fin n} (hi : i ∉ C) (x : In)
+    (s : (P.routeCorrupt C).State) :
+    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inl (i, x)))) s =
+      pure ((.inl none : protocolSpec n In Out (RoutedNetQ n In NetQ)
+        (RoutedNetR Out NetR) (.inr (.inl (i, x)))), s) :=
+  congrArg (fun m => StateT.run m s) (QMachine.routeCorrupt_handle_inr_inl_of_notMem C P hi x)
+
+/-- Running `QMachine.routeCorrupt` on a native network call maps the reply with `Sum.inr`. -/
+theorem QMachine.routeCorrupt_handle_inr_inr_run (q : NetQ) (s : (P.routeCorrupt C).State) :
+    StateT.run (α := Option Out ⊕ NetR) ((P.routeCorrupt C).handle (.inr (.inr q))) s =
+      Functor.map
+        (f := ProbOracleComp (QPorts (O ⊕ Sum.elim LP (Sum.elim LP LN) (.inr (.inr q))) LI I))
+        (α := NetR × (P.routeCorrupt C).State)
+        (β := protocolSpec n In Out (RoutedNetQ n In NetQ)
+          (RoutedNetR Out NetR) (.inr (.inr q)) × (P.routeCorrupt C).State)
+        (fun r => (Sum.inr r.1, r.2))
+        (StateT.run (σ := (P.routeCorrupt C).State) (α := NetR) (P.handle (.inr q)) s) :=
+  StateT.run_map (m := ProbOracleComp _) Sum.inr (P.handle (.inr q)) s
+
 end RouteCorrupt
 
 variable {SubIn SubOut NQ NR : Type} {LS : Fin n × SubIn → Type} {LNQ : NQ → Type}
@@ -256,35 +308,38 @@ theorem routeCorrupt_comp {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In 
       (((M.routeCorrupt C).comp P).handle q).run s := by
     rintro (⟨i, x⟩ | ⟨i, x⟩ | q) s
     · by_cases hi : i ∈ C
-      · rw [QMachine.routeCorrupt_handle_inl_of_mem C _ hi]
-        erw [QMachine.comp_handle_run, QMachine.routeCorrupt_handle_inl_of_mem C _ hi]
-        simp only [StateT.run_pure, ProbOracleComp.simulate_pure, Machine.runFrom_pure, map_pure]
+      · refine (QMachine.routeCorrupt_handle_inl_of_mem_run C (M.comp P) hi x s).trans
+          (Eq.trans ?_ (QMachine.comp_handle_run (M.routeCorrupt C) P (.inl (i, x)) s).symm)
+        rw [QMachine.routeCorrupt_handle_inl_of_mem_run C M hi]
+        simp only [ProbOracleComp.simulate_pure, Machine.runFrom_pure, map_pure]
         rfl
-      · rw [QMachine.routeCorrupt_handle_inl_of_notMem C _ hi]
-        erw [QMachine.comp_handle_run, QMachine.comp_handle_run,
-          QMachine.routeCorrupt_handle_inl_of_notMem C _ hi]
-        rfl
+      · refine (QMachine.routeCorrupt_handle_inl_of_notMem_run C (M.comp P) hi x s).trans
+          (Eq.trans ?_ (QMachine.comp_handle_run (M.routeCorrupt C) P (.inl (i, x)) s).symm)
+        rw [QMachine.routeCorrupt_handle_inl_of_notMem_run C M hi]
+        exact QMachine.comp_handle_run M P (.inl (i, x)) s
     · by_cases hi : i ∈ C
-      · have h1 := QMachine.comp_handle_run_below M P (.inl (i, x)) s
-        have h2 := QMachine.comp_handle_run_below (M.routeCorrupt C) P (.inr (.inl (i, x))) s
-        rw [QMachine.routeCorrupt_handle_inr_inl_of_mem C M hi] at h2
-        erw [StateT.run_map (m := ProbOracleComp _)] at h2
-        rw [QMachine.routeCorrupt_handle_inr_inl_of_mem C _ hi]
-        refine (StateT.run_map (m := ProbOracleComp _) _ _ _).trans (Eq.trans ?_ h2.symm)
-        erw [h1, Machine.runFrom_map, Functor.map_map, Functor.map_map]
+      · refine (QMachine.routeCorrupt_handle_inr_inl_of_mem_run C (M.comp P) hi x s).trans
+          (Eq.trans ?_ (QMachine.comp_handle_run_below (M.routeCorrupt C) P
+            (.inr (.inl (i, x))) s).symm)
+        rw [QMachine.routeCorrupt_handle_inr_inl_of_mem_run C M hi]
+        refine (congrArg _ (QMachine.comp_handle_run_below M P (.inl (i, x)) s)).trans ?_
+        refine (Functor.map_map _ _ _).trans
+          (Eq.trans ?_ (congrArg _ (Machine.runFrom_map (P.below O _) _ _ s.2).symm))
+        refine Eq.trans ?_ (Functor.map_map (f := ProbOracleComp _) _ _ _).symm
+        exact congrArg (· <$> _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
+      · refine (QMachine.routeCorrupt_handle_inr_inl_of_notMem_run C (M.comp P) hi x s).trans
+          (Eq.trans ?_ (QMachine.comp_handle_run (M.routeCorrupt C) P (.inr (.inl (i, x))) s).symm)
+        rw [QMachine.routeCorrupt_handle_inr_inl_of_notMem_run C M hi]
+        simp only [ProbOracleComp.simulate_pure, Machine.runFrom_pure, map_pure]
         rfl
-      · rw [QMachine.routeCorrupt_handle_inr_inl_of_notMem C _ hi]
-        erw [QMachine.comp_handle_run, QMachine.routeCorrupt_handle_inr_inl_of_notMem C _ hi]
-        simp only [StateT.run_pure, ProbOracleComp.simulate_pure, Machine.runFrom_pure, map_pure]
-        rfl
-    · have h1 := QMachine.comp_handle_run_below M P (.inr q) s
-      have h2 := QMachine.comp_handle_run_below (M.routeCorrupt C) P (.inr (.inr q)) s
-      rw [QMachine.routeCorrupt_handle_inr_inr] at h2
-      erw [StateT.run_map (m := ProbOracleComp _)] at h2
-      rw [QMachine.routeCorrupt_handle_inr_inr]
-      refine (StateT.run_map (m := ProbOracleComp _) _ _ _).trans (Eq.trans ?_ h2.symm)
-      erw [h1, Machine.runFrom_map, Functor.map_map, Functor.map_map]
-      rfl
+    · refine (QMachine.routeCorrupt_handle_inr_inr_run C (M.comp P) q s).trans
+        (Eq.trans ?_ (QMachine.comp_handle_run_below (M.routeCorrupt C) P (.inr (.inr q)) s).symm)
+      rw [QMachine.routeCorrupt_handle_inr_inr_run C M q]
+      refine (congrArg _ (QMachine.comp_handle_run_below M P (.inr q) s)).trans ?_
+      refine (Functor.map_map _ _ _).trans
+        (Eq.trans ?_ (congrArg _ (Machine.runFrom_map (P.below O _) _ _ s.2).symm))
+      refine Eq.trans ?_ (Functor.map_map (f := ProbOracleComp _) _ _ _).symm
+      exact congrArg (· <$> _) (funext fun ⟨⟨_, _⟩, _⟩ => rfl)
   exact congrArg (QMachine.mk (M.comp P).State (M.comp P).init) (funext fun q => funext (key q))
 
 /-- Renaming the wires commutes with sending the imports to the right summand. -/

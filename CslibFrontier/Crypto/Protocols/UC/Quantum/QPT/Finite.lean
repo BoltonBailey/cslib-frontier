@@ -60,8 +60,7 @@ private abbrev HandlerData (n : ℕ) (Ch : Type) := PPTParam n × (Ch × List Bo
 private abbrev HandlerInput (n : ℕ) (Ch : Type) [Finite Ch] :=
   encHandlerCall (encPPTParam n) (encFinite Ch) encBits
 
-private def controllerBranch (C : Finset (Fin n)) (x : PPTParam n ×
-    (iE.Channel × List Bool) × List Bool) :
+private def controllerBranch (C : Finset (Fin n)) (x : HandlerData n iE.Channel) :
     FunctionOracleComp (DeviceOperation ⊕ iI.Channel) (List Bool × List Bool) :=
   let q := iE.decodeQuery x.2.1.1 x.2.1.2
   (fun result => (iE.reply q result.1, (controllerCodec M C).enc result.2)) <$>
@@ -74,35 +73,24 @@ private theorem controllerBranch_isOraclePPTOn
     (C : Finset (Fin n)) :
     IsOraclePPTOn (HandlerInput n iE.Channel) (encProd encBits encBits)
       (controllerBranch M iI iE lendI lendE own C) := by
-  let input := HandlerInput n iE.Channel
-  have htag : ComputableInPolyTime
-      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-        (iE.decodeQuery x.2.1.1 x.2.1.2, (controllerCodec M C).decode x.2.2))
-      input (encProd (encFinite ιE) (encFinite (M C).State)) := by
-    have hq := iE.computable_fixedDecodeQuery
-    have hs := controllerDecode M C
-    dsimp only [input, HandlerInput, encHandlerCall]
-    polytime
-  have hlimit : ComputableInPolyTime
-      (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.1.replyBound)
-      input encUnary := by
-    dsimp only [input, HandlerInput, encHandlerCall]
+  have hq := iE.computable_fixedDecodeQuery
+  have hs := controllerDecode M C
+  have hlimit : ComputableInPolyTime (fun x : HandlerData n iE.Channel => x.1.replyBound)
+      (HandlerInput n iE.Channel) encUnary := by
+    dsimp only [HandlerInput, encHandlerCall]
     fun_prop
-  unfold controllerBranch
   refine IsOraclePPTOn.finite_cases (tag := fun x : HandlerData n iE.Channel =>
-    (iE.decodeQuery x.2.1.1 x.2.1.2,
-      (controllerCodec M C).decode x.2.2))
+    (iE.decodeQuery x.2.1.1 x.2.1.2, (controllerCodec M C).decode x.2.2))
     (branch := fun (r : ιE × (M C).State) (x : HandlerData n iE.Channel) =>
       (fun out => (iE.reply r.1 out.1, (controllerCodec M C).enc out.2)) <$>
         qLowerWith iI lendI (WirePos.frame own (cardE r.1) (lendE r.1)) x.1.replyBound
-          (((M C).handle r.1).run r.2)) htag ?_
-  rintro ⟨q, s⟩
-  have hact := isOraclePPTOn_fixedLower
-    (output := encProd (iE.reply q) (encFinite (M C).State))
-    iI lendI (WirePos.frame own (cardE q) (lendE q)) hlimit (((M C).handle q).run s)
-    (hD C q s) (hE C q s)
-  exact hact.map (f := fun out => (iE.reply q out.1, (controllerCodec M C).enc out.2))
-    (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)
+          (((M C).handle r.1).run r.2))
+    (by polytime [HandlerInput, encHandlerCall]) fun ⟨q, s⟩ =>
+    (isOraclePPTOn_fixedLower (output := encProd (iE.reply q) (encFinite (M C).State))
+      iI lendI (WirePos.frame own (cardE q) (lendE q)) hlimit (((M C).handle q).run s)
+      (hD C q s) (hE C q s)).map
+      (f := fun out => (iE.reply q out.1, (controllerCodec M C).enc out.2))
+      (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)
 
 private def branchCertificate
     (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (M C).init)
@@ -147,9 +135,8 @@ def fixedFiniteQPTCertificate
     (hinit : ∀ C, OracleComp.QueriesSatisfy IsDyadicDraw (M C).init)
     (hD : ∀ C q s, AreDyadicDraws (((M C).handle q).run s))
     (hE : ∀ C q s, OracleComp.QueriesSatisfy IsElementaryReq (((M C).handle q).run s)) :
-    (fixedFiniteQPTCertificate M iI iE lendI lendE own hinit hD hE).own = fun _ => own := by
-  unfold fixedFiniteQPTCertificate
-  exact DepQPTCertificate.dispatch_own ..
+    (fixedFiniteQPTCertificate M iI iE lendI lendE own hinit hD hE).own = fun _ => own :=
+  DepQPTCertificate.dispatch_own ..
 
 end Certificate
 

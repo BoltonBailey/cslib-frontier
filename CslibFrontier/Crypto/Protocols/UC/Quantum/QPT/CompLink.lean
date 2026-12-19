@@ -68,9 +68,8 @@ private def start (cb : DepQStateCodec B) (x : Call n iE.Channel) : List Bool :=
 
 private theorem start_ppt (b : DepQPTCertificate B iI iJ li lj) :
     ComputableInPolyTime (start (iE := iE) b.codec) (callEnc (ch := iE.Channel) n) encBits := by
-  have hb := b.normalize
-  unfold start
-  realize_ppt
+  have _ := b.normalize
+  realize_ppt [start]
 
 /-- Interpret the outer word handler with the inner word handler. -/
 private def stage (a : DepQPTCertificate A iJ iE lj le) (b : DepQPTCertificate B iI iJ li lj)
@@ -91,40 +90,33 @@ private theorem stage_ppt
     IsOraclePPTOn (callEnc (ch := iE.Channel) n) (encProd (encProd encBits encBits) encBits)
       (stage a b cap) := by
   let enc := callEnc (ch := iE.Channel) n
-  let prepare (x : Call n iE.Channel) :=
-    (withCap x.param (cap x.param), (x.request.channel, x.request.payload),
-      undelimit x.stateWord)
-  have hp : ComputableInPolyTime prepare enc
-      (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) := by
-    unfold prepare withCap enc encHandlerCall
-    realize_ppt
-  let handler (x : Call n iE.Channel) :=
-    qLinkHandleDepWith (List.take 1) B iI iJ li lj b.own b.codec x.param
-  have hh := isOraclePPTOn_qLinkHandleDep_take_one b (input := enc)
-    (param := fun x : Call n iE.Channel => x.param) (by
-      unfold enc
-      fun_prop)
-  let growth (x : Call n iE.Channel) (w : List Bool) := b.growth x.param (callDecoder.decode w).1
+  have hd := callDecoder.computableInPolyTime
   have hg : ComputableInPolyTime
       (fun x : Call n iE.Channel × List Bool => (x.1.param, (callDecoder.decode x.2).1))
-      (encProd enc encBits) (encProd (encPPTParam n) encBits) := by
-    have hd := callDecoder.computableInPolyTime
-    unfold enc
-    realize_ppt
+      (encProd enc encBits) (encProd (encPPTParam n) encBits) := by realize_ppt [enc]
   unfold stage
-  apply IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
-    (program := fun (p, req, sw) =>
-      qWordHandleDep A iJ iE lj le a.own a.codec p req sw)
-    (prepare := prepare) (initial := start (iE := iE) b.codec)
+  exact IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
+    (program := fun (p, req, sw) => qWordHandleDep A iJ iE lj le a.own a.codec p req sw)
+    (prepare := fun x : Call n iE.Channel =>
+      (withCap x.param (cap x.param), (x.request.channel, x.request.payload),
+        undelimit x.stateWord))
+    (initial := start (iE := iE) b.codec)
     (operationEncoding := encFinite (DeviceOperation ⊕ iJ.Channel))
-    (stateEncoding := encBits) a.handle hp
-    (handler := handler) hh (start_ppt (iE := iE) b)
+    (stateEncoding := encBits) a.handle (by realize_ppt [withCap, enc, encHandlerCall])
+    (handler := fun x : Call n iE.Channel =>
+      qLinkHandleDepWith (List.take 1) B iI iJ li lj b.own b.codec x.param)
+    (isOraclePPTOn_qLinkHandleDep_take_one b (input := enc) (param := Call.param)
+      (by realize_ppt [enc]))
+    (start_ppt (iE := iE) b)
     (fun x state => state ∈ Set.range (b.codec x.param.secParam x.param.corrupted).enc)
-    (fun _ => ⟨_, rfl⟩) (growth := growth) (b.growth_poly.comp hg.polyBounded_length)
+    (fun _ => ⟨_, rfl⟩)
+    (growth := fun x w => b.growth x.param (callDecoder.decode w).1)
+    (b.growth_poly.comp hg.polyBounded_length)
     (fun x => b.preserve_qLinkHandle x.param)
 
 /-- Move an interleaving of the whole caller frame and the callee register
 to the export frame of the composition, whose lent wires are first. -/
+@[local grind =]
 private def shift (L p : ℕ) : ℕ :=
   if p % 2 = 0 then outerShift L (p / 2) else L + p
 
@@ -138,13 +130,11 @@ private theorem shift_frame {a b l : Type} (aPos : WirePos a) (bPos : WirePos b)
     WirePos.frame (WirePos.interleave aPos bPos) L lend (moveWires a b l v) =
       shift L (WirePos.interleave (WirePos.frame aPos L lend) bPos v) := by
   rcases v with x | y
-  · change _ = shift L (2 * WirePos.frame aPos L lend x)
-    unfold shift
-    rw [Nat.mul_mod_right, ite_eq_left rfl, Nat.mul_div_right _ (by decide)]
-    exact (outerShift_frame_compWires aPos bPos L lend x).symm
-  · change L + (2 * bPos y + 1) = shift L (2 * bPos y + 1)
-    unfold shift
-    rw [ite_eq_right (by omega)]
+  · have hm : moveWires a b l (.inl x) = compWires x := by
+      rcases x with x | x <;> rfl
+    grind
+  · have hm : moveWires a b l (.inr y) = .inl (.inr y) := rfl
+    grind
 
 /-- The named activation inputs expose both the request and its lent-wire count. -/
 private theorem handle_comp_call
@@ -161,9 +151,8 @@ private theorem handle_comp_call
       (iE.decodeQuery x.param.secParam x.request.channel x.request.payload))
   have hφ : ComputableInPolyTime (fun x : Call n iE.Channel × ℕ => φ x.1 x.2)
       (encProd (callEnc (ch := iE.Channel) n) encUnary) encUnary := by
-    have hc := a.lendCard
-    unfold φ shift outerShift
-    realize_ppt
+    have _ := a.lendCard
+    realize_ppt [φ, shift, outerShift]
   refine (IsOraclePPTOn.simulate_remapQuery ((stage_ppt a b cap hcap).map finish_poly) hφ).congr
     fun x State oracle s => ?_
   let p := x.param
@@ -177,7 +166,6 @@ private theorem handle_comp_call
     (ce p.secParam q) (le p.secParam q)
   let prog := ((A p.secParam p.corrupted).handle q).run sA
   let linked := ((B p.secParam p.corrupted).host (OA p.secParam ⊕ LE p.secParam q)).runFrom prog sB
-  let move := moveWires (OA p.secParam) (OB p.secParam) (LE p.secParam q)
   let target := fun r => ProbOracleComp.runWith oracle (remapQuery (φ x) r)
   have hstage : ProbOracleComp.runWith target (stage a b cap x) s =
       ProbOracleComp.runWith target
@@ -196,12 +184,12 @@ private theorem handle_comp_call
         (fun j _ st z hz => fits p j _ st z hz) prog sB s)
     exact (congrArg (PMF.map (Prod.map (Prod.map (fun y =>
       (iE.reply p.secParam q y.1, (a.codec p.secParam p.corrupted).enc y.2)) id) id))
-        h).trans (by rw [PMF.map_comp])
+        h).trans (PMF.map_comp ..)
   rw [ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map, hstage,
     ← ProbOracleComp.runWith_map, ← ProbOracleComp.runWith_simulate, Functor.map_map,
-    ProbOracleComp.simulate_map]
-  rw [simulate_remapQuery_qLowerWith (iI.atParam p.secParam) (li p.secParam) pos
-      (move.trans pos') (φ x) (shift_frame _ _ _)]
+    ProbOracleComp.simulate_map, simulate_remapQuery_qLowerWith (iI.atParam p.secParam)
+      (li p.secParam) pos ((moveWires (OA p.secParam) (OB p.secParam)
+        (LE p.secParam q)).trans pos') (φ x) (shift_frame _ _ _)]
   unfold qWordHandleDep qWordHandle
   change _ = ProbOracleComp.runWith oracle ((fun y => (iE.reply p.secParam q y.1,
       (DepQStateCodec.comp a.codec b.codec p.secParam p.corrupted).enc y.2)) <$>

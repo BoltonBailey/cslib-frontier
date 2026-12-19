@@ -106,6 +106,39 @@ theorem lower_liftImports (pos : WirePos V) (cap : ℕ)
     change iR.decodeReply r (w.take cap) = iR.decodeReply r ((w.take cap).take cap)
     rw [List.take_take, min_self]
 
+/-- Lowering the pass-through branch of `QMachine.liftRight` sends one word query on the left
+channel carrying the lent wire positions and leaves the private state unchanged. -/
+theorem qLowerWith_liftRight_handle_inl {O ιE : Type} {LE E : ιE → Type}
+    (M : QMachine O LR R LE E) (l : ιL)
+    (pos : WirePos (O ⊕ Sum.elim LL LE (.inl l))) (cap : ℕ) (s : (M.liftRight LL L).State) :
+    qLowerWith (iL.sum iR) (fun q => Sum.rec
+          (motive := fun q => Sum.elim LL LR q ≃ Fin (Sum.elim cardL cardR q)) lendL lendR q)
+        pos cap (((M.liftRight LL L).handle (.inl l)).run s) =
+      (fun a : L l => (a, s)) <$> (iL.decodeReply l <$> (List.take cap <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ (iL.Channel ⊕ iR.Channel)) × List Bool => List Bool)
+          (.inr (.inl (iL.channel l)),
+            encProd encBits (encList encUnary)
+              (iL.request l, lentPositions (L := LL l) pos (lendL l) Function.Embedding.inr)))) :=
+  (congrArg (qLowerWith (iL.sum iR) (lendSum (fun _ => lendL) (fun _ => lendR) 0) pos cap)
+    (QMachine.liftRight_handle_inl LL L M l s)).trans
+    ((qLowerWith_map (iL.sum iR) (lendSum (fun _ => lendL) (fun _ => lendR) 0) pos cap _ _).trans
+      (congrArg ((fun a => (a, s)) <$> ·)
+        (qLowerWith_query_inr (iL.sum iR) (lendSum (fun _ => lendL) (fun _ => lendR) 0) pos cap
+          (.inl l) Function.Embedding.inr)))
+
+/-- Lowering the original branch of `QMachine.liftRight` relabels the original lowered activation
+through `importWord Sum.inr`. -/
+theorem qLowerWith_liftRight_handle_inr {O ιE : Type} {LE E : ιE → Type}
+    (M : QMachine O LR R LE E) (e : ιE)
+    (pos : WirePos (O ⊕ Sum.elim LL LE (.inr e))) (cap : ℕ) (s : (M.liftRight LL L).State) :
+    qLowerWith (iL.sum iR) (fun q => Sum.rec
+          (motive := fun q => Sum.elim LL LR q ≃ Fin (Sum.elim cardL cardR q)) lendL lendR q)
+        pos cap (((M.liftRight LL L).handle (.inr e)).run s) =
+      ProbOracleComp.simulate (importWord Sum.inr cap)
+        (qLowerWith iR lendR pos cap ((M.handle e).run s)) :=
+  lower_liftImports lendL lendR pos cap ((M.handle e).run s)
+
 end Typed
 end Cslib.Crypto.Protocols.UC.Quantum.DepLift
 end

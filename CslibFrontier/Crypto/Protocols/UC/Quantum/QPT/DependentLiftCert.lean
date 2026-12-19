@@ -58,10 +58,10 @@ theorem HasLendCard.sum (hL : HasLendCard n iL cardL) (hE : HasLendCard n iE car
   refine ComputableInPolyTime.finite_cases (input := enc) (tagEncoding := encFinite _)
     (tag := fun x : X => x.2.1)
     (branch := fun ch x => Sum.elim (cardL x.1.secParam) (cardE x.1.secParam)
-      ((iL.sum iE).decodeQuery x.1.secParam ch x.2.2)) (by unfold enc; realize_ppt) ?_
+      ((iL.sum iE).decodeQuery x.1.secParam ch x.2.2)) (by realize_ppt [enc]) ?_
   rintro (ch | ch)
-  · exact hL.comp (g := fun x : X => (x.1, ch, x.2.2)) (by unfold enc; realize_ppt)
-  · exact hE.comp (g := fun x : X => (x.1, ch, x.2.2)) (by unfold enc; realize_ppt)
+  · exact hL.comp (g := fun x : X => (x.1, ch, x.2.2)) (by realize_ppt [enc])
+  · exact hE.comp (g := fun x : X => (x.1, ch, x.2.2)) (by realize_ppt [enc])
 
 /-- Restrict a sum interface's lending count to its left port. -/
 theorem HasLendCard.of_sum_left
@@ -88,13 +88,11 @@ theorem HasLendCard.netSum {α β γ δ : Type} {a : WordPort α β} {b : WordPo
   let X := PPTParam n × (Unit × List Bool)
   let enc := encProd (encPPTParam n) (encProd (encFinite Unit) encBits)
   have prep : ComputableInPolyTime (fun x : X => (x.1, (), x.2.2.tail)) enc enc := by
-    unfold enc
-    realize_ppt
-  have branch : ComputableInPolyTime (fun x : X => x.2.2.headD false) enc encBool := by
-    unfold enc
-    realize_ppt
+    realize_ppt [enc]
+  have hcond : ComputableInPolyTime (fun x : X => x.2.2.headD false) enc encBool := by
+    realize_ppt [enc]
   unfold HasLendCard
-  convert! ComputableInPolyTime.ite branch (hb.comp prep) (ha.comp prep) using 1
+  convert! ComputableInPolyTime.ite hcond (hb.comp prep) (ha.comp prep) using 1
   funext ⟨p, ⟨⟩, w⟩
   rcases w with _ | ⟨_ | _, w⟩ <;> rfl
 
@@ -103,8 +101,7 @@ namespace DepLift
 /-- Extract the unary reply bound from a handler call on any finite channel alphabet. -/
 theorem cap_ppt {Ch : Type} [Finite Ch] :
     ComputableInPolyTime (fun x : Input n Ch => x.1.replyBound) (inputEnc n Ch) encUnary := by
-  unfold inputEnc encHandlerCall
-  realize_ppt
+  realize_ppt [inputEnc, encHandlerCall]
 
 variable (cert : DepQPTCertificate M iR iE lendR lendE)
 variable (hnorm : iL.UniformNormalization) (hcard : HasLendCard n iL cardL)
@@ -119,14 +116,11 @@ theorem passWord_ppt (Ch : Type) [Finite Ch] (hnorm : iL.UniformNormalization)
   let Call := Input n Ch
   let enc := inputEnc n Ch
   have hreq := hnorm.request
+  unfold normInput at hreq
   have hw : ComputableInPolyTime (fun x : Call => iL.requestNormalize x.1.secParam ch x.2.1.2)
-      enc encBits := by
-    unfold enc inputEnc encHandlerCall normInput at *
-    realize_ppt
-  have hn : ComputableInPolyTime
-      (fun x : Call => cardL x.1.secParam (iL.decodeQuery x.1.secParam ch x.2.1.2))
-      enc encUnary := hcard.comp (g := fun x : Call => (x.1, ch, x.2.1.2))
-        (by unfold enc inputEnc encHandlerCall; realize_ppt)
+      enc encBits := by realize_ppt [enc, inputEnc, encHandlerCall]
+  have hn := hcard.comp (encIn := enc) (g := fun x : Call => (x.1, ch, x.2.1.2))
+    (by realize_ppt [enc, inputEnc, encHandlerCall])
   exact (ComputableInPolyTime.of_eq
     (encIn := encProd encBits (encList encUnary)) (encOut := encBits)
     (f := fun x => encProd encBits (encList encUnary) x) fun _ => rfl).comp
@@ -142,27 +136,19 @@ private theorem handle_ppt :
   refine IsOraclePPTOn.finite_cases (input := enc) (tagEncoding := encFinite _)
     (tag := fun x : Call => x.2.1.1)
     (branch := fun ch x => liftedStep cert iL lendL x.1 (ch, x.2.1.2) x.2.2)
-    (by unfold enc inputEnc encHandlerCall; realize_ppt) ?_
+    (by realize_ppt [enc, inputEnc, encHandlerCall]) ?_
   rintro (ch | ch)
   · have hquery := IsOraclePPTOn.query_take
       (Sum.inr (.inl ch) : DeviceOperation ⊕ (iL.Channel ⊕ iR.Channel))
       (passWord_ppt (iL.Channel ⊕ iE.Channel) hnorm hcard ch) cap_ppt
-    have hpost : ComputableInPolyTime
-        (fun x : Call × List Bool => (iL.replyNormalize x.1.1.secParam ch x.2,
-          (cert.codec x.1.1.secParam x.1.1.corrupted).enc
-            ((cert.codec x.1.1.secParam x.1.1.corrupted).decode x.1.2.2)))
-        (encProd enc encBits) (encProd encBits encBits) := by
-      have hr := hnorm.reply
-      have hs := cert.normalize
-      unfold enc inputEnc encHandlerCall normInput at *
-      realize_ppt
-    exact (hquery.map_with hpost).of_eq
+    have hr := hnorm.reply
+    unfold normInput at hr
+    have hs := cert.normalize
+    exact (hquery.map_with (by realize_ppt [inputEnc, encHandlerCall])).of_eq
       (fun x => (liftedStep_left (lendL := lendL) cert x.1 ch x.2.1.2 x.2.2).symm)
-  · have hprepare : ComputableInPolyTime (fun x : Call => (x.1, (ch, x.2.1.2), x.2.2))
-        enc (inputEnc n iE.Channel) := by
-      unfold enc inputEnc encHandlerCall
-      realize_ppt
-    have hbase := cert.handle.preprocess hprepare
+  · have hbase := cert.handle.preprocess (input := enc)
+      (prepare := fun x : Call => (x.1, (ch, x.2.1.2), x.2.2))
+      (by realize_ppt [enc, inputEnc, encHandlerCall])
     exact (hbase.isOraclePPTOn_simulate
       (operationEncoding := encFinite (DeviceOperation ⊕ iR.Channel))
       (handler := fun x : Call =>
@@ -201,17 +187,14 @@ pass-through construction at every security parameter. -/
       change result ∈ OracleComp.support (liftedStep cert iL lendL p (.inr ch, w)
         ((cert.codec p.secParam p.corrupted).enc s)) at hresult
       rw [liftedStep_right] at hresult
-      exact cert.preserve p (ch, w) s result
-        (ProbOracleComp.support_simulate_subset _ _ hresult)
+      exact cert.preserve p (ch, w) s result (ProbOracleComp.support_simulate_subset _ _ hresult)
   elementary κ C q s := by
     rcases q with l | e
-    · erw [QMachine.liftRight_handle_inl, OracleComp.queriesSatisfy_map_iff]
-      exact OracleComp.QueriesSatisfy.query trivial
-    · erw [QMachine.liftRight_handle_inr]
-      refine queriesSatisfy_simulate_forward (handler := liftImports (LL κ) (L κ))
-        (cert.elementary κ C e s) (fun _ => rfl) ?_
-      intro _ _
-      rw [liftImports]
+    · refine Eq.mpr (congrArg (OracleComp.QueriesSatisfy IsElementaryReq)
+        (QMachine.liftRight_handle_inl (LL κ) (L κ) (M κ C) l s).symm) ?_
+      exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (OracleComp.QueriesSatisfy.query trivial)
+    · refine queriesSatisfy_simulate_forward (handler := liftImports (LL κ) (L κ))
+        (cert.elementary κ C e s) (fun _ => rfl) fun _ _ => ?_
       exact ProbOracleComp.QueriesSatisfy.query trivial
 
 end Cslib.Crypto.Protocols.UC.Quantum

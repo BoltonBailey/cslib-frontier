@@ -80,52 +80,37 @@ theorem isOraclePPTOn_qLinkHandleDep_take_one (cert : DepQPTCertificate M iI iS 
       (fun x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool =>
         qLinkHandleDepWith (List.take 1) M iI iS lendI lendS cert.own cert.codec
           (param x.1) x.2.1 x.2.2) := by
+  let Call := Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool
   let enc := encHandlerCall input (encFinite (DeviceOperation ⊕ iS.Channel)) encBits
-  have hw : ComputableInPolyTime
-      (fun x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool => x.2.1.2)
-      enc encBits := by realize_ppt [enc, encHandlerCall]
-  refine IsOraclePPTOn.finite_cases
-    (tag := fun x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool => x.2.1.1)
-    (branch := fun (choice : DeviceOperation ⊕ iS.Channel)
-      (x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool) =>
+  have hw : ComputableInPolyTime (fun x : Call => x.2.1.2) enc encBits := by
+    realize_ppt [enc, encHandlerCall]
+  refine IsOraclePPTOn.finite_cases (tag := fun x : Call => x.2.1.1)
+    (branch := fun choice (x : Call) =>
       qLinkHandleDepWith (List.take 1) M iI iS lendI lendS cert.own cert.codec (param x.1)
         (choice, x.2.1.2) x.2.2)
     (tagEncoding := encFinite _) (by realize_ppt [encHandlerCall]) fun choice => ?_
   rcases choice with d | c
-  · -- a device request: one query, its positions doubled
-    simp only [qLinkHandleDepWith, qLinkHandleWith]
-    have hφ : ComputableInPolyTime
-        (fun y : (Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool) × ℕ =>
-          2 * y.2) (encProd enc encUnary) encUnary := by
-      realize_ppt
+  · simp only [qLinkHandleDepWith, qLinkHandleWith]
     have hreq : ComputableInPolyTime
-        (fun x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool =>
-          remapWord (Ch := iI.Channel) (2 * ·) (.inl d, x.2.1.2)) enc encBits :=
-      (computable_remapWord (Ch := iI.Channel) (φ := fun _ n => 2 * n) hφ).comp
+        (fun x : Call => remapWord (Ch := iI.Channel) (2 * ·) (.inl d, x.2.1.2)) enc encBits :=
+      (computable_remapWord (Ch := iI.Channel) (φ := fun (_ : Call) n => 2 * n)
+        (by realize_ppt)).comp
         (ComputableInPolyTime.id'.prod
           ((ComputableInPolyTime.const (Sum.inl d : DeviceOperation ⊕ iI.Channel)).prod hw))
-    have hpost : ComputableInPolyTime
-        (fun x : (Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool) × List Bool =>
-          (x.2, x.1.2.2)) (encProd enc encBits) (encProd encBits encBits) := by
-      realize_ppt [enc, encHandlerCall]
-    have hquery := IsOraclePPTOn.query_take (Sum.inl d : DeviceOperation ⊕ iI.Channel)
-      hreq (ComputableInPolyTime.const (encIn := enc) 1)
-    simpa only [remapQuery] using hquery.map_with hpost
-  · -- a port call: the activation, its positions translated
-    simp only [qLinkHandleDepWith, qLinkHandleWith]
-    have hprog := cert.handle.preprocess (input := enc)
-      (prepare := fun x : Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool =>
-        (param x.1, (c, (callDecoder.decode x.2.1.2).1), x.2.2))
-      (by
-        have hd := callDecoder.computableInPolyTime.comp hw
-        realize_ppt [enc, encHandlerCall])
-    have hφ : ComputableInPolyTime
-        (fun y : (Caller × ((DeviceOperation ⊕ iS.Channel) × List Bool) × List Bool) × ℕ =>
-          linkShift (callDecoder.decode y.1.2.1.2).2 y.2) (encProd enc encUnary) encUnary :=
-      computable_linkShift.comp
+    simpa only [remapQuery] using
+      (IsOraclePPTOn.query_take (Sum.inl d : DeviceOperation ⊕ iI.Channel)
+        hreq (ComputableInPolyTime.const (encIn := enc) 1)).map_with
+        (f := fun (x : Call) (r : List Bool) => (r, x.2.2)) (by realize_ppt [enc, encHandlerCall])
+  · simp only [qLinkHandleDepWith, qLinkHandleWith]
+    exact IsOraclePPTOn.simulate_remapQuery
+      (cert.handle.preprocess (input := enc)
+        (prepare := fun x : Call => (param x.1, (c, (callDecoder.decode x.2.1.2).1), x.2.2))
+        (by
+          have hd := callDecoder.computableInPolyTime.comp hw
+          realize_ppt [enc, encHandlerCall]))
+      (computable_linkShift.comp
         (((callDecoder.computableInPolyTime.comp
-          (hw.comp (ComputableInPolyTime.fst _ _))).snd').prod (ComputableInPolyTime.snd _ _))
-    exact IsOraclePPTOn.simulate_remapQuery hprog hφ
+          (hw.comp (ComputableInPolyTime.fst _ _))).snd').prod (ComputableInPolyTime.snd _ _)))
 
 end Cslib.Crypto.Protocols.UC.Quantum
 end
