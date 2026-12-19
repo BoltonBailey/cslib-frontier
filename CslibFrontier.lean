@@ -3721,6 +3721,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinWidth
 public import CslibFrontier.Probability.MinEntropy.ChainRule
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.RotationSystems
+public import CslibFrontier.GameTheory.Mechanism.Online.SecretaryAuction.Mechanism
 public import CslibFrontier.Computability.Circuit.Boolean.OracleFormula
 public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 public import CslibFrontier.DataStructure.Rope.Balance
@@ -5835,6 +5836,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.ReadOnce
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT.Programs
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Dynamics
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
+public import CslibFrontier.GameTheory.Mechanism.Online.SecretaryAuction.Competitive
 public import CslibFrontier.Computability.Complexity.Problems.USTCON
 public import CslibFrontier.DataStructure.Rope.WordRAM.ToList
 public import CslibFrontier.Foundations.ModelTheory.Basic
