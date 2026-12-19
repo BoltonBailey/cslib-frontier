@@ -5643,6 +5643,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Montgome
 public import CslibFrontier.Crypto.Primitives.HQC.Correctness
 public import CslibFrontier.Crypto.Protocols.TLog.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Substitution
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.Branching
 public import CslibFrontier.Crypto.Protocols.MAC.PolyEvalConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Elimination
 public import CslibFrontier.Foundations.Probability.Gaussian.Slepian
@@ -10366,6 +10367,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Andr
 public import CslibFrontier.Crypto.Protocols.FuzzyMapping
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Existence
 public import CslibFrontier.Crypto.Computational.KeyDerivation
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.Shrink
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Delete
 public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch.SmallBias
 public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
@@ -15759,6 +15761,7 @@ public import CslibFrontier.Computability.BSS.Defs
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 public import CslibFrontier.Foundations.Data.List.ArgMin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.Basic
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import CslibFrontier.GameTheory.Strategic.Universality.StableUniversality
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.Basic
@@ -16960,6 +16963,7 @@ public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.SetMultilinear.Budget
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorBlockEnergy
+public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.PairedJanson
 public import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
