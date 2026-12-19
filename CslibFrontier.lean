@@ -18588,6 +18588,7 @@ public import CslibFrontier.Computability.Communication.Discrepancy.LinearThresh
 public import CslibFrontier.Computability.PolyTime.CSP.SortMetadata
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
+public import CslibFrontier.Foundations.MeasureTheory.Group.CocompactFundamentalDomain
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SequentialSquaring
 public import CslibFrontier.Probability.Entropy.LinearMap
 public import CslibFrontier.Foundations.BooleanAnalysis.UncertaintyPrinciple
