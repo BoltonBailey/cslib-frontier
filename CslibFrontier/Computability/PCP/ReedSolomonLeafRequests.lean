@@ -19,11 +19,11 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizeOraclePPT
 import Mathlib.Data.List.Basic
 import Mathlib.Data.List.GetD
 
@@ -223,17 +223,8 @@ private theorem polyTime_assemble :
 PPT, including for arbitrary reply lengths. The unary width caps the prefix consumed. -/
 theorem isOraclePPTOn_read :
     IsOraclePPTOn enc (encList (encProd encBits encBits)) read := by
-  have hreads : IsOraclePPTOn enc (encList encBits) (fun p : ReedSolomonLeafRequestPlan =>
-      p.requests.mapM fun request =>
-        List.take p.width <$> ProbOracleComp.query request) :=
-    IsOraclePPTOn.mapM_with_of_bounded_output (false, []) (item := encProd encBool encBits)
-      (by polytime)
-      (IsOraclePPTOn.query_take_with (by polytime) (by polytime) (by polytime))
-      (bound := width) (by polytime)
-      (fun _ _ _ hresult => by
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-        exact List.length_take_le _ _)
-  exact hreads.map_with polyTime_assemble
+  have _ := polyTime_assemble
+  realize_oracle_ppt [read]
 
 private def sourceRequests (rows : List ReedSolomonLeafSourceRow) : List (Bool × List Bool) :=
   (rows.filterMap (·.source)).eraseDupsBy fun a b => decide (a = b)

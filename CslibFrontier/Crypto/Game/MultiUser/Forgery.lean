@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -21,7 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -248,92 +245,6 @@ theorem isQueryBounded_muForgeToSingle (spec : MUForgeSpec Out LogEntry) (users 
 
 section Efficiency
 
-/-- Caller state supplied to `muForgeHandlerAtSlot`: unary security parameter, unary slot,
-challenge public key, and lists of local key pairs before and after `slot`. -/
-private structure MUForgeCaller where
-  secParam : ℕ
-  slot : ℕ
-  pk : List Bool
-  preKeys : List (List Bool × List Bool)
-  postKeys : List (List Bool × List Bool)
-
-private enc_structure encMUForgeCaller : MUForgeCaller where
-  secParam : encUnary,
-  slot : encUnary,
-  pk : encBits,
-  preKeys : (encList (encProd encBits encBits)),
-  postKeys : (encList (encProd encBits encBits))
-
-private structure MUForgeParam where
-  secParam : ℕ
-  pk : List Bool
-  slot : ℕ
-
-private enc_structure encMUForgeParam : MUForgeParam where
-  secParam : encUnary,
-  pk : encBits,
-  slot : encUnary
-
-private structure MUForgeWithPre where
-  param : MUForgeParam
-  preKeys : List (List Bool × List Bool)
-
-private enc_structure encMUForgeWithPre : MUForgeWithPre where
-  param : encMUForgeParam,
-  preKeys : (encList (encProd encBits encBits))
-
-private structure MUForgeCall where
-  caller : MUForgeCaller
-  word : List Bool
-
-private enc_structure encMUForgeCall : MUForgeCall where
-  caller : encMUForgeCaller,
-  word : encBits
-
-private theorem isOraclePPTOn_muForgeHandlerAtSlot (spec : MUForgeSpec Out LogEntry)
-    {users : ℕ → ℕ} {replyBound : ℕ → List Bool → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (horacleReply : IsPPTOn encMUForgeOracleInput encBits
-      (fun p => Prod.fst <$> spec.oracleStep p.1 p.2.1 p.2.2))
-    (hreplyBound : ComputableInPolyTime (fun p : ℕ × List Bool => replyBound p.1 p.2)
-      (encProd encUnary encBits) encUnary) :
-    IsOraclePPTOn (encStatelessHandlerCall encMUForgeCaller (encFinEnum Unit)) encBits
-      (fun p => spec.muForgeHandlerAtSlot users replyBound
-        p.1.secParam p.1.slot p.1.preKeys p.1.postKeys p.2) := by
-  have hpreReply := horacleReply.preprocess
-    (prepare := fun c : MUForgeCall =>
-      (c.caller.secParam, (c.caller.preKeys.getD (decodeMultiKeyRequest c.word).1 ([], [])).2,
-        (decodeMultiKeyRequest c.word).2)) (by realize_ppt [decodeMultiKeyRequest])
-  have hpostReply := horacleReply.preprocess
-    (prepare := fun c : MUForgeCall =>
-      (c.caller.secParam,
-        (c.caller.postKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) ([], [])).2,
-        (decodeMultiKeyRequest c.word).2)) (by realize_ppt [decodeMultiKeyRequest])
-  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall => Prod.fst <$> ProbOracleComp.sample
-        (spec.oracleStep c.caller.secParam
-          (c.caller.preKeys.getD (decodeMultiKeyRequest c.word).1 ([], [])).2
-          (decodeMultiKeyRequest c.word).2)) := by
-    simpa only [ProbOracleComp.sample_map] using hpreReply.isOraclePPTOn (Operation := Unit)
-  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall => Prod.fst <$> ProbOracleComp.sample
-        (spec.oracleStep c.caller.secParam
-          (c.caller.postKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) ([], [])).2
-          (decodeMultiKeyRequest c.word).2)) := by
-    simpa only [ProbOracleComp.sample_map] using hpostReply.isOraclePPTOn (Operation := Unit)
-  have _ : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall => List.take (replyBound c.caller.secParam
-        (decodeMultiKeyRequest c.word).2) <$>
-        ProbOracleComp.query ((), (decodeMultiKeyRequest c.word).2)) :=
-    IsOraclePPTOn.query_take ()
-      (by realize_ppt [decodeMultiKeyRequest]) (by realize_ppt [decodeMultiKeyRequest])
-  have hcall : IsOraclePPTOn (Operation := Unit) encMUForgeCall encBits
-      (fun c : MUForgeCall => spec.muForgeHandlerAtSlot users replyBound
-        c.caller.secParam c.caller.slot c.caller.preKeys c.caller.postKeys ((), c.word)) := by
-    realize_ppt [muForgeHandlerAtSlot, decodeMultiKeyRequest]
-  exact hcall.preprocess (input := encStatelessHandlerCall encMUForgeCaller (encFinEnum Unit))
-    (prepare := fun p : MUForgeCaller × (Unit × List Bool) => ⟨p.1, p.2.2⟩) (by realize_ppt)
-
 /-- Explicit strict oracle-PPT certificate for the stateless guessing reduction
 `muForgeToSingle`. -/
 theorem isOraclePPT_muForgeToSingle (spec : MUForgeSpec Out LogEntry)
@@ -350,65 +261,12 @@ theorem isOraclePPT_muForgeToSingle (spec : MUForgeSpec Out LogEntry)
     (hA : IsOraclePPT (encProd encUnary encOut) A) :
     IsOraclePPT encOut
       (spec.muForgeToSingle users sampleSlot replyBound defaultOut A) := by
-  let mkAux (preKeys : List (List Bool × List Bool)) (pk : List Bool)
-      (postKeys : List (List Bool × List Bool)) : List Bool :=
-    if spec.exposePK then encList encBits (preKeys.map Prod.fst ++ pk :: postKeys.map Prod.fst)
-    else []
-  let simAt (n slot : ℕ) (pk : List Bool) (preKeys postKeys : List (List Bool × List Bool)) :
-      FunctionOracleComp Unit Out := do
-    let out ← ProbOracleComp.simulate
-      (spec.muForgeHandlerAtSlot users replyBound n slot preKeys postKeys)
-      (A n (mkAux preKeys pk postKeys))
-    return out.2
-  have haux : ComputableInPolyTime
-      (fun caller : MUForgeCaller =>
-        (caller.secParam, mkAux caller.preKeys caller.pk caller.postKeys))
-      encMUForgeCaller (encProd encUnary encBits) := by
-    dsimp only [mkAux]
-    cases spec.exposePK <;> realize_ppt
-  have hsim : IsOraclePPTOn encMUForgeCaller (encProd encUnary encOut) (fun caller =>
-      ProbOracleComp.simulate
-        (spec.muForgeHandlerAtSlot users replyBound
-          caller.secParam caller.slot caller.preKeys caller.postKeys)
-        (A caller.secParam (mkAux caller.preKeys caller.pk caller.postKeys))) :=
-    hA.isOraclePPTOn_simulate (input := encMUForgeCaller)
-      (operationEncoding := encFinEnum Unit) haux
-      (spec.isOraclePPTOn_muForgeHandlerAtSlot husers horacleReply hreplyBound)
-  have hsimOut : IsOraclePPTOn encMUForgeCaller encOut
-      (fun c => simAt c.secParam c.slot c.pk c.preKeys c.postKeys) := by
-    simpa only [simAt, bind_pure_comp] using hsim.map (ComputableInPolyTime.snd encUnary encOut)
-  have hstep2 : IsOraclePPTOn encMUForgeWithPre encOut (fun w : MUForgeWithPre => do
-      let postKeys ← ProbOracleComp.sample
-        (OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
-          (spec.keyGen w.param.secParam))
-      simAt w.param.secParam w.param.slot w.param.pk w.preKeys postKeys) :=
-    (((hkeyGen.preprocess (prepare := fun w : MUForgeWithPre => w.param.secParam)
-      (by realize_ppt)).replicate (by realize_ppt)).isOraclePPTOn (Operation := Unit)).bind_with
-      (hsimOut.preprocess (prepare := fun p : MUForgeWithPre × List (List Bool × List Bool) =>
-        ⟨p.1.param.secParam, p.1.param.slot, p.1.param.pk, p.1.preKeys, p.2⟩) (by realize_ppt))
-  have hstep1 : IsOraclePPTOn encMUForgeParam encOut (fun p : MUForgeParam => do
-      let preKeys ← ProbOracleComp.sample (OracleComp.replicate p.slot (spec.keyGen p.secParam))
-      let postKeys ← ProbOracleComp.sample
-        (OracleComp.replicate (users p.secParam - 1 - p.slot) (spec.keyGen p.secParam))
-      simAt p.secParam p.slot p.pk preKeys postKeys) :=
-    (((hkeyGen.preprocess (prepare := fun p : MUForgeParam => p.secParam)
-      (by realize_ppt)).replicate (by realize_ppt)).isOraclePPTOn (Operation := Unit)).bind_with
-      (hstep2.preprocess (prepare := fun q : MUForgeParam × List (List Bool × List Bool) =>
-        ⟨q.1, q.2⟩) (by realize_ppt))
-  have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) encOut
-      (fun q : (ℕ × List Bool) × ℕ => do
-        let preKeys ← ProbOracleComp.sample (OracleComp.replicate q.2 (spec.keyGen q.1.1))
-        let postKeys ← ProbOracleComp.sample
-          (OracleComp.replicate (users q.1.1 - 1 - q.2) (spec.keyGen q.1.1))
-        simAt q.1.1 q.2 q.1.2 preKeys postKeys) :=
-    hstep1.preprocess (prepare := fun q : (ℕ × List Bool) × ℕ => ⟨q.1.1, q.1.2, q.2⟩)
-      (by realize_ppt)
-  have _ := hsampleSlot.preprocess (ComputableInPolyTime.fst encUnary encBits)
-  have _ : ComputableInPolyTime (fun _ : (ℕ × List Bool) × ℕ => defaultOut)
-      (encProd (encProd encUnary encBits) encUnary) encOut := ComputableInPolyTime.const defaultOut
-  have _ : ComputableInPolyTime (fun _ : ℕ × List Bool => defaultOut)
-      (encProd encUnary encBits) encOut := ComputableInPolyTime.const defaultOut
-  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [muForgeToSingle])
+  have hreply : IsOraclePPTOn (Operation := Unit) encMUForgeOracleInput encBits
+      (fun p => Prod.fst <$> ProbOracleComp.sample (spec.oracleStep p.1 p.2.1 p.2.2)) := by
+    simpa only [ProbOracleComp.sample_map] using horacleReply.isOraclePPTOn (Operation := Unit)
+  cases h : spec.exposePK <;>
+    (simp only [IsOraclePPT, muForgeToSingle, h]
+     realize_oracle_ppt [muForgeHandlerAtSlot, decodeMultiKeyRequest])
 
 /-- Any strict-PPT forgery specification admits a polynomial-time uniform reply-length bound on
 all supported oracle replies under supported secret keys. -/

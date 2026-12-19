@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -22,7 +21,7 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -280,28 +279,16 @@ private theorem isOraclePPTOn_phase1_packed {K : Type} [Finite K] [DecidableEq K
   realize_ppt
 
 private theorem isOraclePPTOn_aggMacChannelCore_true {K : Type} [Finite K] [DecidableEq K]
-    [Nonempty K] (encK : K ↪ List Bool) :
+    (encK : K ↪ List Bool) :
     IsOraclePPTOn (encChannelVerifyInput K encK) encBool
       (fun v : ChannelVerifyInput K => do
         let tags ← v.attempt.batch.mapM
           (fun e => List.take v.param <$> ProbOracleComp.query (e.key, e.msg))
         pure (Cslib.BitString.listXor v.param tags == v.attempt.tag)) := by
-  have htags : IsOraclePPTOn (encChannelVerifyInput K encK) (encList encBits)
-      (fun v : ChannelVerifyInput K =>
-        v.attempt.batch.mapM
-          (fun e => List.take v.param <$> ProbOracleComp.query (e.key, e.msg))) := by
-    refine IsOraclePPTOn.mapM_with_of_bounded_output (Entry.mk (Classical.arbitrary K) [])
-      (bound := fun v => v.param) (by realize_ppt) ?_ (by realize_ppt) fun v _ r hr => ?_
-    · exact IsOraclePPTOn.query_take_with
-        (op := fun q : ChannelVerifyInput K × Entry K (List Bool) => q.2.key)
-        (request := fun q => q.2.msg) (limit := fun q => q.1.param)
-        (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    · obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      exact List.length_take_le _ _
-  realize_ppt
+  realize_oracle_ppt
 
-private theorem isOraclePPTOn_aggMacChannelCore_nonempty {K : Type} [Finite K] [DecidableEq K]
-    [Nonempty K] (encK : K ↪ List Bool)
+private theorem isOraclePPTOn_aggMacChannelCore {K : Type} [Finite K] [DecidableEq K]
+    (encK : K ↪ List Bool)
     {adversary : ℕ → List Bool → FunctionOracleComp K (AggMacForgery (Entry K (List Bool)))}
     (hadversary : IsOraclePPT (encAggMacForgery (encAggEntry encK)) adversary) :
     IsOraclePPT encBool (aggMacChannelCore adversary) := by
@@ -336,44 +323,6 @@ private theorem isOraclePPTOn_aggMacChannelCore_nonempty {K : Type} [Finite K] [
     simp only [aggMacChannelCore, bind_assoc, pure_bind]
   rw [IsOraclePPT, heq]
   realize_ppt
-
-private theorem isOraclePPTOn_aggMacChannelCore {K : Type} [Finite K] [DecidableEq K]
-    (encK : K ↪ List Bool)
-    {adversary : ℕ → List Bool → FunctionOracleComp K (AggMacForgery (Entry K (List Bool)))}
-    (hadversary : IsOraclePPT (encAggMacForgery (encAggEntry encK)) adversary) :
-    IsOraclePPT encBool (aggMacChannelCore adversary) := by
-  by_cases hne : Nonempty K
-  · exact isOraclePPTOn_aggMacChannelCore_nonempty encK hadversary
-  · have hEmpty : IsEmpty K := not_nonempty_iff.mp hne
-    have hphase1 := isOraclePPTOn_phase1 encK hadversary
-    have hpt : ∀ n aux, aggMacChannelCore adversary n aux = (do
-        let _ ← (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (macChannelLogHandlerOn (fun n msg => msg.length == n) id
-              (Function.uncurry Entry.mk) n))
-          (adversary n aux)).run []
-        pure false) := by
-      intro n aux
-      dsimp only [aggMacChannelCore]
-      simp only [Bind.bind]
-      refine congrArg (PFunctor.FreeM.bind _) (funext fun x => ?_)
-      rcases x with ⟨⟨batch, tag⟩, queried⟩
-      cases batch with
-      | nil => simp [hasOddFreshEntry]
-      | cons e _ => exact IsEmpty.elim hEmpty e.key
-    have heq : (fun caller : ℕ × List Bool => aggMacChannelCore adversary caller.1 caller.2) =
-        fun caller => (do
-          let _ ← (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-              (macChannelLogHandlerOn (fun n msg => msg.length == n) id
-                (Function.uncurry Entry.mk) caller.1))
-            (adversary caller.1 caller.2)).run []
-          pure false) := funext fun ⟨n, aux⟩ => hpt n aux
-    rw [IsOraclePPT, heq]
-    exact hphase1.bind
-      (ComputableInPolyTime.isOraclePPTOn (ComputableInPolyTime.const false))
 
 /-- `prfToAggMacDistinguisher` preserves strict oracle-PPT admissibility (`IsOraclePPT`). -/
 theorem isOraclePPT_prfToAggMacDistinguisher {adversary : AggMacForger}

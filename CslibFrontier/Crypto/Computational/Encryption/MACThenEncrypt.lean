@@ -11,14 +11,13 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Mallea
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -211,20 +210,9 @@ theorem isOraclePPT_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → �
     IsOraclePPT encBool (mteToCPAAdversary M ptLen ctBound adversary) := by
   have := M.keyGen_ppt
   have := M.sign_ppt
-  have hparam : ComputableInPolyTime (GeneratorReindex.parameter ptLen) encUnary encUnary :=
+  have _ : ComputableInPolyTime (GeneratorReindex.parameter ptLen) encUnary encUnary :=
     GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  have hrun : IsOraclePPTOn (Operation := Unit) (encProd (encProd encUnary encBits) encBits) encBool
-      (fun p : (ℕ × List Bool) × List Bool =>
-        OracleComp.interpret
-          (OracleComp.sumHandler (fun u => ProbOracleComp.sample (ProbComp.unifFin u))
-            (mteToCPAHandler M (GeneratorReindex.parameter ptLen p.1.1) (ctBound p.1.1) p.2))
-          (adversary (GeneratorReindex.parameter ptLen p.1.1) [])) :=
-    hadversary.interpret_preprocess_open
-      (operationEncoding := encFinEnum Unit)
-      (prepare := fun p : (ℕ × List Bool) × List Bool =>
-        (GeneratorReindex.parameter ptLen p.1.1, ([] : List Bool)))
-      (by realize_ppt) (by realize_ppt [mteToCPAHandler])
-  realize_ppt [mteToCPAAdversary]
+  realize_oracle_ppt [mteToCPAAdversary, mteToCPAHandler]
 
 /-- When `ptLen` is strictly monotone and `ctBound (ptLen n)` bounds all ciphertexts produced by
 `E.encrypt (ptLen n)` on `ptLen n`-bit plaintexts under supported keys, `E.cpaGame` running
@@ -395,11 +383,8 @@ noncomputable def extendCPAAdversary (ctBound : ℕ → ℕ)
 theorem isOraclePPT_extendCPAAdversary {ctBound : ℕ → ℕ}
     (hctBound : ComputableInPolyTime ctBound encUnary encUnary)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (extendCPAAdversary ctBound adversary) :=
-  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (handler := fun caller => extendCPAHandler caller.1 (ctBound caller.1))
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (by realize_ppt) (by realize_ppt [extendCPAHandler])).isOraclePPT
+    IsOraclePPT encBool (extendCPAAdversary ctBound adversary) := by
+  realize_oracle_ppt [extendCPAAdversary, extendCPAHandler]
 
 /-- When `ctBound n` bounds `E` ciphertexts on `n`-bit plaintexts, `E.cpaGame` running
 `extendCPAAdversary ctBound adversary` has the exact same distribution as `E.extendCipher.cpaGame`

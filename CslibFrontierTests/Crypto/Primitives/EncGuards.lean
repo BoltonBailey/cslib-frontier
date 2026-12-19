@@ -12,13 +12,12 @@ import all CslibFrontier.Crypto.Computational.Encryption.PlaintextIntegrity
 import all CslibFrontier.Crypto.Primitives.Garbling.OutputSimulatable
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 import all CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
-import all CslibFrontier.Crypto.Primitives.PRF.PMAC0.Security
 
 /-!
 # Encoding word-preservation tests for symmetric primitives and garbling
 
 Checked `rfl` equalities for private `enc_structure` encodings in symmetric primitives
-and garbling. The PMAC0 guard checks framing for an arbitrary descriptor encoding.
+and garbling.
 -/
 
 namespace CslibFrontierTests.Crypto.Primitives.EncGuards
@@ -82,13 +81,5 @@ example (k n m : ℕ) (gates : List (ℕ × ℕ × List Bool)) (coins : List Boo
         (k, n, m, gates, coins) := rfl
 
 end Garbling
-
-section PMAC0
-open Cslib.Crypto.PRF
-
-example (α : Type) (enc : α ↪ List Bool) (input : α) (key : List Bool) :
-    encDigestCaller α enc ⟨input, key⟩ = encProd enc encBits (input, key) := rfl
-
-end PMAC0
 
 end CslibFrontierTests.Crypto.Primitives.EncGuards

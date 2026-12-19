@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The One-More Gap Diffie–Hellman (`OMGapDH`) assumption on decodable prime-order groups
@@ -525,61 +524,7 @@ theorem isOraclePPTOn_gapCDHToOneMoreGapDH {adversary : F.GapCDHAdversary}
     (hA : IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits adversary) :
     IsOraclePPTOn (encOneMoreGapDHInput F.toPrimeOrderGroupFamily)
       (encList encOneMoreGapDHClaim) (F.gapCDHToOneMoreGapDH adversary) := by
-  let encIn := encOneMoreGapDHInput F.toPrimeOrderGroupFamily
-  have hdesc : ComputableInPolyTime
-      (fun inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily => inp.groupParameters)
-      encIn F.encDesc := by
-    fun_prop
-  have hchal : IsOraclePPTOn encIn encBits
-      (fun inp => queryOMChallenge (F.elemLenBound inp.groupParameters)) :=
-    isOraclePPTOn_queryOMChallenge (F.computableInPolyTime_elemLenBound hdesc)
-  have hprep : ComputableInPolyTime
-      (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool =>
-        (⟨p.1.secParam, p.1.groupParameters, p.2, p.1.publicKey⟩ :
-          GapCDHInput F.toPrimeOrderGroupFamily))
-      (encProd encIn encBits) (encGapCDHInput F.toPrimeOrderGroupFamily) := by
-    have hsec : ComputableInPolyTime
-        (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool => p.1.secParam)
-        (encProd encIn encBits) encUnary := by fun_prop
-    have hd : ComputableInPolyTime
-        (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool => p.1.groupParameters)
-        (encProd encIn encBits) F.encDesc := by fun_prop
-    have hpk : ComputableInPolyTime
-        (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool => p.1.publicKey)
-        (encProd encIn encBits) encBits := by fun_prop
-    have hch : ComputableInPolyTime
-        (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool => p.2)
-        (encProd encIn encBits) encBits := by fun_prop
-    exact encGapCDHInput_mk_polyTime F.toPrimeOrderGroupFamily hsec hd hch hpk
-  have hfwd : IsOraclePPTOn (encProd encUnit encBits) encBits
-      (fun req : Unit × List Bool =>
-        List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : OneMoreGapDHOp × List Bool => List Bool)
-            (.ddh, req.2)) :=
-    IsOraclePPTOn.query_take OneMoreGapDHOp.ddh (ComputableInPolyTime.snd encUnit encBits)
-      (ComputableInPolyTime.const 1)
-  have hstep : IsOraclePPTOn
-      (encStatelessHandlerCall (encProd encIn encBits) encUnit) encBits
-      (fun x => List.take 1 <$>
-        ProbOracleComp.query (spec := fun _ : OneMoreGapDHOp × List Bool => List Bool)
-          (.ddh, x.2.2)) :=
-    hfwd.preprocess (ComputableInPolyTime.snd (encProd encIn encBits) (encProd encUnit encBits))
-  have hsim : IsOraclePPTOn (encProd encIn encBits) encBits (fun p =>
-      OracleComp.interpret
-        (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
-          (fun req : Unit × List Bool =>
-            List.take 1 <$>
-              ProbOracleComp.query (spec := fun _ : OneMoreGapDHOp × List Bool => List Bool)
-                (.ddh, req.2)))
-        (adversary ⟨p.1.secParam, p.1.groupParameters, p.2, p.1.publicKey⟩)) :=
-    hA.interpret_preprocess_open hprep hstep
-  have hwrap : ComputableInPolyTime
-      (fun w : List Bool => ([⟨0, w⟩] : List OneMoreGapDHClaim))
-      encBits (encList encOneMoreGapDHClaim) :=
-    ComputableInPolyTime.cons'
-      (encOneMoreGapDHClaim_mk_polyTime (ComputableInPolyTime.const 0) ComputableInPolyTime.id')
-      (ComputableInPolyTime.const ([] : List OneMoreGapDHClaim))
-  exact hchal.bind_with (hsim.map hwrap)
+  realize_oracle_ppt [gapCDHToOneMoreGapDH, queryOMChallenge]
 
 private theorem runWith_forwardGapDDH (d : F.Desc) (sk : ZMod (F.order d)) {α : Type}
     (prog : FunctionOracleComp Unit α) (st : F.OneMoreGapDHState d) :

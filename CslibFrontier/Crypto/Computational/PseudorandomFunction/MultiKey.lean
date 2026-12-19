@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 public import CslibFrontier.Crypto.Game.MultiUser
 public import CslibFrontier.Crypto.Primitives.PRF.MultiKey
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -26,7 +24,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -820,26 +818,8 @@ theorem isOraclePPT_prfMultiReduction
       (encProd encBits encBits) encBits)
     (t j : ℕ) {adversary : MultiKeyDistinguisher t} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (prfMultiReduction family t j adversary) := by
-  let encIn := encProd encUnary encBits
-  let fwd (caller : ℕ × List Bool) (req : Fin t × List Bool) : FunctionOracleComp Unit
-      (List Bool) :=
-    List.take caller.1 <$> ProbOracleComp.query ((), encMultiKeyRequest (req.1.val, req.2))
-  have hfwd : IsOraclePPTOn (encProd encIn (encProd (encFinEnum (Fin t)) encBits)) encBits
-      (fun pair => fwd pair.1 pair.2) := by
-    refine IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin t))
-      (tag := fun (pair : (ℕ × List Bool) × (Fin t × List Bool)) => pair.2.fst)
-      (branch := fun i (pair : (ℕ × List Bool) × (Fin t × List Bool)) =>
-        List.take pair.1.fst <$>
-          ProbOracleComp.query ((), encMultiKeyRequest (i.val, pair.2.snd)))
-      (by realize_ppt) fun i =>
-        IsOraclePPTOn.query_take ()
-          (request := fun (pair : (ℕ × List Bool) × (Fin t × List Bool)) =>
-            encMultiKeyRequest (i.val, pair.2.snd))
-          (limit := fun (pair : (ℕ × List Bool) × (Fin t × List Bool)) => pair.1.fst)
-          (by realize_ppt [encMultiKeyRequest]) (by realize_ppt)
-  have henc : IsOraclePPT encBool (encodeFinDistinguisher adversary) :=
-    hadversary.isOraclePPTOn_simulate (operationEncoding := encFinEnum (Fin t))
-      (handler := fwd) (prepare := id) (by realize_ppt) hfwd
+  have henc : IsOraclePPT encBool (encodeFinDistinguisher adversary) := by
+    realize_oracle_ppt [encodeFinDistinguisher, encMultiKeyRequest]
   exact isOraclePPTOn_prfMultiReductionWithIndex hfamily henc
     (by polytime) (by polytime) (by polytime) (.const t) (.const j)
 

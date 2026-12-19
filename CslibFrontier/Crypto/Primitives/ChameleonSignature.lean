@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -23,7 +21,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -562,26 +560,7 @@ theorem isOraclePPT_dlChameleonSigToBaseForger {gen : ℕ → ProbComp F.Desc}
   have _ := F.computableInPolyTime_encodePedersenCommit
   have _ := F.computableInPolyTime_validPedersenMessageBool
   have _ := F.isPPTOn_dlChameleonWordKeyGenProb
-  have hhandler : IsOraclePPTOn (Operation := Unit)
-      (encStatelessHandlerCall
-        (encProd (encProd encUnary encBits) (encProd F.encDesc encBits))
-        (encFinEnum Unit))
-      encBits
-      (fun p : ((ℕ × List Bool) × (F.Desc × List Bool)) × (Unit × List Bool) =>
-        let (((n, _), (d, chPk)), req) := p
-        dlChameleonBaseHandler F bound n d (dropDelimited chPk) req) := by
-    unfold dlChameleonBaseHandler
-    realize_ppt
-  have hrun := hadversary.isOraclePPTOn_simulate
-    (prepare := fun c : (ℕ × List Bool) × (F.Desc × List Bool) =>
-      let ((n, spk), (_, chPk)) := c
-      (n, encProd encBits encBits (spk, chPk)))
-    (handler := fun c req =>
-      let ((n, _), (d, chPk)) := c
-      dlChameleonBaseHandler F bound n d (dropDelimited chPk) req)
-    (by realize_ppt) hhandler
-  unfold dlChameleonSigToBaseForger
-  realize_ppt
+  realize_oracle_ppt [dlChameleonSigToBaseForger, dlChameleonBaseHandler]
 
 /-! #### Log couplings and two-branch EUF-CMA reduction -/
 

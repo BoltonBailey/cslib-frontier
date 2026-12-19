@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -26,7 +25,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -180,18 +179,9 @@ theorem isOraclePPT_xorHashWordMultiQueryReduction {ℓ blockWidth width Q : ℕ
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hA : IsPPTOn (encProd encUnary encUnary) (encList (encList encBits)) A) :
     IsOraclePPT encBool (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) := by
-  let encM := encList encBits
-  have _ := polyTime_hasDistinctCollision encBits encM
+  have _ := polyTime_hasDistinctCollision encBits (encList encBits)
   have _ := isOraclePPTOn_xorHashWordQueries
-  have _ : IsOraclePPTOn (encProd (encProd encUnary encUnary) (encList encM)) (encList encBits)
-      (fun p : (ℕ × ℕ) × List (List (List Bool)) =>
-        p.2.mapM (xorHashWordQueries p.1.1 p.1.2)) :=
-    IsOraclePPTOn.mapM_with_of_bounded_output []
-      (program := fun p : (ℕ × ℕ) × List (List (List Bool)) =>
-        xorHashWordQueries p.1.1 p.1.2)
-      (by realize_ppt) (by realize_ppt [Function.uncurry]) (by realize_ppt)
-      (fun _ _ _ hout => length_le_of_mem_support_xorHashWordQueries hout)
-  realize_ppt [xorHashWordMultiQueryReduction, xorHashWordValid]
+  realize_oracle_ppt [xorHashWordMultiQueryReduction, xorHashWordValid]
 
 /-- A strict PPT collision adversary gives a uniform strict PPT function-oracle
 distinguisher. The cap and both widths are computed from the unary parameter. -/

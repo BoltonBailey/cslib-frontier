@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.TwinDH.Strong
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -25,7 +24,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -687,19 +686,12 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
       (fun call => F.simWordHandler keyLen call.input.secParam
         call.input.groupParameters call.input.challengePublic (call.op, call.arg) call.table) := by
   have _ := F.isOraclePPTOn_simHashStep hkeyLen
-  refine IsOraclePPTOn.finite_cases (Operation := Unit) (input := encSimCall F)
-    (tagEncoding := encFinEnum TwinDHKEMOp) (tag := fun call => call.op)
-    (branch := fun choice call => F.simWordHandler keyLen call.input.secParam
-      call.input.groupParameters call.input.challengePublic (choice, call.arg) call.table)
-    (by realize_ppt) fun choice => ?_
-  cases choice
-  · realize_ppt [simWordHandler]
-  · have _ := F.computableInPolyTime_isElem_app
-      (by polytime : ComputableInPolyTime (fun call : SimCall F => call.input.groupParameters)
-        (encSimCall F) F.encDesc)
-      (by polytime : ComputableInPolyTime (fun call : SimCall F => call.arg)
-        (encSimCall F) encBits)
-    realize_ppt [simWordHandler, simDecapsStep]
+  have _ := F.computableInPolyTime_isElem_app
+    (by polytime : ComputableInPolyTime (fun call : SimCall F => call.input.groupParameters)
+      (encSimCall F) F.encDesc)
+    (by polytime : ComputableInPolyTime (fun call : SimCall F => call.arg)
+      (encSimCall F) encBits)
+  realize_oracle_ppt [simWordHandler, simDecapsStep]
 
 private theorem simSampleInsert_length_le {m bound : ℕ}
     {mkEntry : List Bool → TwinDHKEMSimEntry} {mkResp : List Bool → List Bool}

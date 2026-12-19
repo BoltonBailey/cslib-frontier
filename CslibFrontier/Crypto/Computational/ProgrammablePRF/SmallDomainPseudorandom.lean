@@ -10,17 +10,11 @@ module
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.Pseudorandom
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.GGM.Security
 import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainEfficiency
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Ring.BooleanRing
 import Mathlib.Data.Set.Finite.List
@@ -288,36 +282,17 @@ private theorem isOraclePPT_paddingReduction
     (hballs : PolynomiallyBounded fun n => 2 ^ ballBits n)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (paddingReduction generator binBits ballBits adversary) := by
-  let E := encProd encUnary encBits
-  let ECaller := encProd E encSmallDomainKey
-  let EHandler := encProd ECaller (encProd (encFinEnum Unit) encBits)
-  have hparity : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × SmallDomainKey) × (Unit × List Bool) =>
-        binParity generator binBits ballBits p.1.1.1 p.1.2.puncturable p.1.2.offset
-          (binaryValue p.2.2)) EHandler encBool :=
+  have _ : ComputableInPolyTime
+      (fun p : (ℕ × SmallDomainKey) × List Bool =>
+        binParity generator binBits ballBits p.1.1 p.1.2.puncturable p.1.2.offset
+          (binaryValue p.2))
+      (encProd (encProd encUnary encSmallDomainKey) encBits) encBool :=
     computableInPolyTime_binParity hgenerator hbinBits hballBits hballs (by polytime)
       (by polytime) (by polytime) (by polytime)
-  have hvalid := computableInPolyTime_smallDomainValid (generator := generator)
-    (ballBits := ballBits) hbinBits
-  have hhandler : IsOraclePPTOn EHandler encBits
-      (fun p => paddingHandler generator binBits ballBits p.1.1.1 p.1.2 p.2) := by
-    ppt [paddingHandler]
-  have hrun : IsOraclePPTOn ECaller encBool (fun p => ProbOracleComp.simulate
-      (paddingHandler generator binBits ballBits p.1.1 p.2) (adversary p.1.1 p.1.2)) := by
-    simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-    exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
-      (prepare := Prod.fst) (resources := fun (_ : (ℕ × List Bool) × SmallDomainKey) _ => 1)
-      hadversary.on (ComputableInPolyTime.fst E encSmallDomainKey) hhandler
-      (ComputableInPolyTime.const 1) (by
-        intro p request reply hreply
-        unfold paddingHandler at hreply
-        split_ifs at hreply
-        · obtain ⟨head, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-          simp
-        · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
-          simp [hreply])
-  have hgen := isPPTOn_smallDomainGen (generator := generator) (ballBits := ballBits) hbinBits
-  ppt [paddingReduction]
+  have _ := computableInPolyTime_smallDomainValid (generator := generator) (ballBits := ballBits)
+    hbinBits
+  have _ := isPPTOn_smallDomainGen (generator := generator) (ballBits := ballBits) hbinBits
+  realize_oracle_ppt [paddingReduction, paddingHandler]
 
 end Reduction
 

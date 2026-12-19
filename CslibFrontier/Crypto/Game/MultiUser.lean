@@ -12,15 +12,13 @@ public import CslibFrontier.Crypto.Game.MultiUser.Sample
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Generic Multi-User Oracle Lift and Hybrid Reduction Engine
@@ -242,164 +240,6 @@ theorem isQueryBounded_muToSingleUserHybrid {Op : Type} (users : ℕ → ℕ)
 
 section Efficiency
 
-/-- Caller state supplied to `muOracleHandlerAtSlot`: unary security parameter, unary challenge
-slot, list of real keys (`< slot`), and list of ideal keys (`> slot`). -/
-private structure MUOracleCaller where
-  secParam : ℕ
-  slot : ℕ
-  realKeys : List (List Bool)
-  idealKeys : List (List Bool)
-
-/-- Framed unary security parameter, framed unary challenge slot, framed real-key list, and
-ideal-key list. -/
-private enc_structure encMUOracleCaller : MUOracleCaller where
-  secParam : encUnary,
-  slot : encUnary,
-  realKeys : (encList encBits),
-  idealKeys : (encList encBits)
-
-/-- Parameter pair `(secParam, slot)` passed to the fixed-slot hybrid reduction. -/
-private structure MUOracleParam where
-  secParam : ℕ
-  slot : ℕ
-
-private enc_structure encMUOracleParam : MUOracleParam where
-  secParam : encUnary,
-  slot : encUnary
-
-/-- Intermediate state after sampling `realKeys`. -/
-private structure MUOracleWithReal where
-  param : MUOracleParam
-  realKeys : List (List Bool)
-
-private enc_structure encMUOracleWithReal : MUOracleWithReal where
-  param : encMUOracleParam,
-  realKeys : (encList encBits)
-
-/-- Full input to `muOracleHandlerAtSlot` without nested pair projections. -/
-private structure MUOracleCall (Op : Type) where
-  caller : MUOracleCaller
-  op : Op
-  word : List Bool
-
-private enc_structure encMUOracleCall (Op : Type) (encOp : Op ↪ List Bool) : MUOracleCall Op where
-  caller : encMUOracleCaller,
-  op : encOp,
-  word : encBits
-
-private theorem isOraclePPTOn_muOracleHandlerAtSlot {Op : Type} [DecidableEq Op] [Finite Op]
-    {encOp : Op ↪ List Bool} {users : ℕ → ℕ}
-    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
-    {replyBound : ℕ → List Bool → ℕ}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hrealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => realOracle p.1 p.2.1 p.2.2))
-    (hidealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => idealOracle p.1 p.2.1 p.2.2))
-    (hreplyBound : ComputableInPolyTime (fun p : ℕ × List Bool => replyBound p.1 p.2)
-      (encProd encUnary encBits) encUnary) :
-    IsOraclePPTOn (encStatelessHandlerCall encMUOracleCaller encOp) encBits
-      (fun p => muOracleHandlerAtSlot users realOracle idealOracle replyBound
-        p.1.secParam p.1.slot p.1.realKeys p.1.idealKeys p.2) := by
-  have _ : IsPPTOn (encMUOracleCall Op encOp) encBits
-      (fun c : MUOracleCall Op => realOracle c.caller.secParam
-        (c.caller.realKeys.getD (decodeMultiKeyRequest c.word).1 [])
-        (c.op, (decodeMultiKeyRequest c.word).2)) :=
-    hrealOracle.preprocess
-      (prepare := fun c : MUOracleCall Op =>
-        (c.caller.secParam, c.caller.realKeys.getD (decodeMultiKeyRequest c.word).1 [],
-          c.op, (decodeMultiKeyRequest c.word).2))
-      (by realize_ppt [decodeMultiKeyRequest])
-  have _ : IsPPTOn (encMUOracleCall Op encOp) encBits
-      (fun c : MUOracleCall Op => idealOracle c.caller.secParam
-        (c.caller.idealKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) [])
-        (c.op, (decodeMultiKeyRequest c.word).2)) :=
-    hidealOracle.preprocess
-      (prepare := fun c : MUOracleCall Op =>
-        (c.caller.secParam,
-          c.caller.idealKeys.getD ((decodeMultiKeyRequest c.word).1 - c.caller.slot - 1) [],
-          c.op, (decodeMultiKeyRequest c.word).2))
-      (by realize_ppt [decodeMultiKeyRequest])
-  have _ : IsOraclePPTOn (encMUOracleCall Op encOp) encBits
-      (fun c : MUOracleCall Op => List.take (replyBound c.caller.secParam
-        (decodeMultiKeyRequest c.word).2) <$>
-        ProbOracleComp.query (c.op, (decodeMultiKeyRequest c.word).2)) :=
-    IsOraclePPTOn.query_take_with (opEncoding := encOp)
-      (by realize_ppt) (by realize_ppt [decodeMultiKeyRequest])
-      (by realize_ppt [decodeMultiKeyRequest])
-  have hcall : IsOraclePPTOn (encMUOracleCall Op encOp) encBits
-      (fun c : MUOracleCall Op => muOracleHandlerAtSlot users realOracle idealOracle replyBound
-        c.caller.secParam c.caller.slot c.caller.realKeys c.caller.idealKeys (c.op, c.word)) := by
-    realize_ppt [muOracleHandlerAtSlot, decodeMultiKeyRequest]
-  exact hcall.preprocess (input := encStatelessHandlerCall encMUOracleCaller encOp)
-    (prepare := fun p : MUOracleCaller × (Op × List Bool) => ⟨p.1, p.2.1, p.2.2⟩)
-    (by realize_ppt)
-
-private theorem isOraclePPTOn_muToSingleUserAtSlotParam {Op : Type} [DecidableEq Op] [Finite Op]
-    {encOp : Op ↪ List Bool} {users : ℕ → ℕ}
-    {genReal genIdeal : ℕ → ProbComp (List Bool)}
-    {realOracle idealOracle : ℕ → List Bool → Op × List Bool → ProbComp (List Bool)}
-    {replyBound : ℕ → List Bool → ℕ}
-    {A : ℕ → List Bool → FunctionOracleComp Op Bool}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hgenReal : IsPPTOn encUnary encBits genReal)
-    (hgenIdeal : IsPPTOn encUnary encBits genIdeal)
-    (hrealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => realOracle p.1 p.2.1 p.2.2))
-    (hidealOracle : IsPPTOn (encMUOracleInput encOp) encBits
-      (fun p => idealOracle p.1 p.2.1 p.2.2))
-    (hreplyBound : ComputableInPolyTime (fun p : ℕ × List Bool => replyBound p.1 p.2)
-      (encProd encUnary encBits) encUnary)
-    (hA : IsOraclePPT encBool A) :
-    IsOraclePPTOn encMUOracleParam encBool (fun p : MUOracleParam => do
-      let realKeys ← ProbOracleComp.sample (OracleComp.replicate p.slot (genReal p.secParam))
-      let idealKeys ← ProbOracleComp.sample
-        (OracleComp.replicate (users p.secParam - 1 - p.slot) (genIdeal p.secParam))
-      ProbOracleComp.simulate
-        (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-          p.secParam p.slot realKeys idealKeys)
-        (A p.secParam [])) := by
-  have hsim : IsOraclePPTOn encMUOracleCaller encBool (fun caller =>
-      ProbOracleComp.simulate
-        (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-          caller.secParam caller.slot caller.realKeys caller.idealKeys)
-        (A caller.secParam [])) :=
-    hA.isOraclePPTOn_simulate (input := encMUOracleCaller) (operationEncoding := encOp)
-      (prepare := fun caller => (caller.secParam, ([] : List Bool))) (by realize_ppt)
-      (isOraclePPTOn_muOracleHandlerAtSlot husers hrealOracle hidealOracle hreplyBound)
-  have hstep2 : IsOraclePPTOn encMUOracleWithReal encBool (fun w : MUOracleWithReal => do
-      let idealKeys ← ProbOracleComp.sample
-        (OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
-          (genIdeal w.param.secParam))
-      ProbOracleComp.simulate
-        (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-          w.param.secParam w.param.slot w.realKeys idealKeys)
-        (A w.param.secParam [])) := by
-    have _ : IsPPTOn encMUOracleWithReal (encList encBits) (fun w : MUOracleWithReal =>
-        OracleComp.replicate (users w.param.secParam - 1 - w.param.slot)
-          (genIdeal w.param.secParam)) :=
-      (hgenIdeal.preprocess (by realize_ppt)).replicate (by realize_ppt)
-    have _ : IsOraclePPTOn (encProd encMUOracleWithReal (encList encBits)) encBool
-        (fun p : MUOracleWithReal × List (List Bool) => ProbOracleComp.simulate
-          (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-            p.1.param.secParam p.1.param.slot p.1.realKeys p.2) (A p.1.param.secParam [])) :=
-      hsim.preprocess (prepare := fun p : MUOracleWithReal × List (List Bool) =>
-        ⟨p.1.param.secParam, p.1.param.slot, p.1.realKeys, p.2⟩) (by realize_ppt)
-    realize_ppt
-  have _ : IsPPTOn encMUOracleParam (encList encBits)
-      (fun p : MUOracleParam => OracleComp.replicate p.slot (genReal p.secParam)) :=
-    (hgenReal.preprocess (by realize_ppt)).replicate (by realize_ppt)
-  have _ : IsOraclePPTOn (encProd encMUOracleParam (encList encBits)) encBool
-      (fun p : MUOracleParam × List (List Bool) => do
-        let idealKeys ← ProbOracleComp.sample
-          (OracleComp.replicate (users p.1.secParam - 1 - p.1.slot) (genIdeal p.1.secParam))
-        ProbOracleComp.simulate
-          (muOracleHandlerAtSlot users realOracle idealOracle replyBound
-            p.1.secParam p.1.slot p.2 idealKeys) (A p.1.secParam [])) :=
-    hstep2.preprocess (prepare := fun p : MUOracleParam × List (List Bool) => ⟨p.1, p.2⟩)
-      (by realize_ppt)
-  realize_ppt
-
 /-- Explicit strict oracle-PPT certificate for the fixed-slot hybrid reduction
 `muToSingleUserAtSlot`. -/
 theorem isOraclePPT_muToSingleUserAtSlot {Op : Type} [DecidableEq Op] [Finite Op]
@@ -420,10 +260,7 @@ theorem isOraclePPT_muToSingleUserAtSlot {Op : Type} [DecidableEq Op] [Finite Op
     (hA : IsOraclePPT encBool A) (slot : ℕ) :
     IsOraclePPT encBool
       (muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A slot) := by
-  have hparam := isOraclePPTOn_muToSingleUserAtSlotParam husers hgenReal hgenIdeal
-    hrealOracle hidealOracle hreplyBound hA
-  exact IsOraclePPTOn.isOraclePPT
-    (hparam.preprocess (prepare := fun p : ℕ × List Bool => ⟨p.1, slot⟩) (by realize_ppt))
+  realize_oracle_ppt [muToSingleUserAtSlot, muOracleHandlerAtSlot, decodeMultiKeyRequest]
 
 /-- Explicit strict oracle-PPT certificate for the sampled hybrid reduction `muToSingleUserHybrid`
 whenever the user count `users` is unary polynomial-time and `sampleSlot`, the key samplers,
@@ -447,15 +284,8 @@ theorem isOraclePPT_muToSingleUserHybrid {Op : Type} [DecidableEq Op] [Finite Op
     (hA : IsOraclePPT encBool A) :
     IsOraclePPT encBool (muToSingleUserHybrid users sampleSlot genReal genIdeal realOracle
       idealOracle replyBound A) := by
-  have hparam := isOraclePPTOn_muToSingleUserAtSlotParam husers hgenReal hgenIdeal
-    hrealOracle hidealOracle hreplyBound hA
-  have _ : IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary) encBool
-      (fun p : (ℕ × List Bool) × ℕ =>
-        muToSingleUserAtSlot users genReal genIdeal realOracle idealOracle replyBound A p.2
-          p.1.1 p.1.2) :=
-    hparam.preprocess (prepare := fun p : (ℕ × List Bool) × ℕ => ⟨p.1.1, p.2⟩) (by realize_ppt)
-  have _ := hsampleSlot.preprocess (ComputableInPolyTime.fst encUnary encBits)
-  exact IsOraclePPTOn.isOraclePPT (by realize_ppt [muToSingleUserHybrid])
+  realize_oracle_ppt [muToSingleUserHybrid, muToSingleUserAtSlot, muOracleHandlerAtSlot,
+    decodeMultiKeyRequest]
 
 /-- Any strict-PPT single-user oracle pair admits a polynomial-time uniform reply-length bound
 covering all supported replies of both `realOracle` and `idealOracle` under supported keys. -/

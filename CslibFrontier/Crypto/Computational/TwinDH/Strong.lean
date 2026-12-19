@@ -13,8 +13,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Computational.TwinDH
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -28,7 +26,7 @@ import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Word-level Strong Twin Diffie–Hellman to CDH reduction step (toward #11843)
@@ -456,29 +454,8 @@ theorem isPPTOn_strongTwinDHToCDHWord {adversary : F.StrongTwinDHAdversary}
     (hA : IsOraclePPTOn (encStrongTwinDHInput F.toPrimeOrderGroupFamily) encBits adversary) :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun x => F.strongTwinDHToCDHWord adversary x.1 x.2) := by
-  let encCaller := encProd F.toPrimeOrderGroupFamily.encWordCDHInput (encProd encNat encNat)
-  let prepare (z : (ℕ × F.Desc × List Bool × List Bool) × ℕ × ℕ) :
-      StrongTwinDHInput F.toPrimeOrderGroupFamily :=
-    ⟨z.1.1, z.1.2.1, z.1.2.2.1, F.trapdoorSecondWord z.1.2.1 z.1.2.2.1 z.2.1 z.2.2, z.1.2.2.2⟩
-  let oracle (z : (ℕ × F.Desc × List Bool × List Bool) × ℕ × ℕ) (req : Unit × List Bool) :
-      ProbComp (List Bool) :=
-    pure (F.trapdoorFunctionOracle z.1.2.1 z.2.1 z.2.2 req.2)
-  have hprepare : ComputableInPolyTime prepare encCaller
-      (encStrongTwinDHInput F.toPrimeOrderGroupFamily) := by
-    polytime [prepare]
-  have horacle : IsPPTOn (encProd encCaller (encProd (encFinEnum Unit) encBits)) encBits
-      fun ⟨caller, req⟩ => oracle caller req := by
-    realize_ppt [oracle]
-  have hrun := IsOraclePPTOn.isPPTOn_run (operationEncoding := encFinEnum Unit)
-    (oracle := oracle) hA hprepare horacle
-  have hdec := twinDHResponseDecoder.computableInPolyTime
-  have hword : IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits (fun x => do
-      let r ← F.toPrimeOrderGroupFamily.sampleExp x.1 x.2.1
-      let s ← F.toPrimeOrderGroupFamily.sampleExp x.1 x.2.1
-      let out ← (adversary (prepare (x, r, s))).run (oracle (x, r, s))
-      return (twinDHResponseDecoder.decode out).first) := by
-    realize_ppt
-  exact hword.congr fun ⟨n, d, x₁W, yW⟩ => rfl
+  have _ := twinDHResponseDecoder.computableInPolyTime
+  realize_oracle_ppt [strongTwinDHToCDHWord]
 
 /-- **Direct efficiency certificate for `strongTwinDHToTypedCDH`**: `strongTwinDHToTypedCDH` is
 uniform strict PPT (`CDHAdversary.IsPPT`) whenever `adversary` is uniform strict oracle-PPT. -/

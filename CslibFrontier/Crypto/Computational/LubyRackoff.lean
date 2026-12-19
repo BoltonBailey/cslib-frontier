@@ -7,8 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 import CslibFrontier.Crypto.Game.Concrete
@@ -20,7 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The Luby–Rackoff block ciphers from a pseudorandom function
@@ -429,13 +427,10 @@ Malformed blocks are answered with `[]` without querying. -/
 /-- The adapter is oracle PPT for every oracle-PPT block-cipher adversary. -/
 theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (lubyRackoffAdversary adversary) :=
-  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (handler := fun caller req => lubyRackoffQuery caller.1 req.2) (prepare := id)
-    ComputableInPolyTime.id' (by
-      simp only [lubyRackoffQuery, feistelNetworkQuery, List.foldlM_cons, List.foldlM_nil,
-        bind_pure]
-      realize_ppt [feistelRoundQuery])).isOraclePPT
+    IsOraclePPT encBool (lubyRackoffAdversary adversary) := by
+  simp only [IsOraclePPT, lubyRackoffAdversary, lubyRackoffQuery, feistelNetworkQuery,
+    List.foldlM_cons, List.foldlM_nil, bind_pure]
+  realize_oracle_ppt [feistelRoundQuery]
 
 /-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
 most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
@@ -797,16 +792,12 @@ with `strongLubyRackoffQuery`. -/
 /-- The bidirectional adapter is oracle PPT for every oracle-PPT adversary. -/
 theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) :=
-  (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Bool)
-    (handler := fun caller => strongLubyRackoffQuery caller.1) (prepare := id)
-    ComputableInPolyTime.id' (by
-      have _ : ComputableInPolyTime (fun x : (ℕ × List Bool) × (Bool × List Bool) => x.2.1)
-          (encProd (encProd encUnary encBits) (encProd (encFinEnum Bool) encBits)) encBool :=
-        (ComputableInPolyTime.of_finite id).comp (by realize_ppt)
-      simp only [strongLubyRackoffQuery, feistelNetworkQuery, feistelNetworkInvQuery,
-        List.foldlM_cons, List.foldlM_nil, List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
-      realize_ppt [feistelRoundQuery, feistelInvRoundQuery])).isOraclePPT
+    IsOraclePPT encBool (strongLubyRackoffAdversary adversary) := by
+  simp only [IsOraclePPT, strongLubyRackoffAdversary]
+  unfold strongLubyRackoffQuery
+  simp only [feistelNetworkQuery, feistelNetworkInvQuery, List.foldlM_cons, List.foldlM_nil,
+    List.foldrM_cons, List.foldrM_nil, pure_bind, bind_pure]
+  realize_oracle_ppt [feistelRoundQuery, feistelInvRoundQuery]
 
 /-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
 query count by at most `4`. -/

@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The PRF reduction for random-IV modes
@@ -121,12 +119,9 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
-      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux :=
-  (hadversary.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => ivModePrfHandler bodyQueries (blockLen caller.1) bit)
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (by realize_ppt)
-    (by cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid])).isOraclePPT
+      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux := by
+  cases bit <;>
+    realize_oracle_ppt [ivModeToPrfDistinguisher, ivModePrfHandler, blockPairValid]
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
 `(1ⁿ, iv, msg)`, then for every uniform strict oracle-PPT adversary,

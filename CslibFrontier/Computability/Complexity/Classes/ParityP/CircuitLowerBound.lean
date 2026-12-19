@@ -178,9 +178,8 @@ private theorem mem_PWithOracle_of_queryList_majority {α : Type} {enc : α ↪ 
     have htrav : IsOraclePPTOn enc (encList encBool)
         (fun x => (queryList x).mapM fun w =>
           OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
-      IsOraclePPTOn.mapM_with_of_bounded_output (item := encBits) (output := encBool) [] hqlist
-        (isOraclePPTOn_queryBit (.snd enc encBits)) (.const 1) fun _ _ r _ => by
-          cases r <;> decide
+      IsOraclePPTOn.mapMWith (item := encBits) (output := encBool) hqlist
+        (isOraclePPTOn_queryBit (.snd enc encBits))
     have hstrict : ComputableInPolyTime BitString.listStrictMajority (encList encBool) encBool :=
       ComputableInPolyTime.bitsStrictMajority.comp ComputableInPolyTime.listToBits
     convert htrav.map hstrict using 1

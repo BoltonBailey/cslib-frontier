@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.TwinDH.HashedElGamal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -22,7 +21,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -666,68 +665,19 @@ variable {keyLen : ℕ → ℕ} {post : ℕ → List Bool → List Bool}
     (encProd encUnary encBits) encBits)
 include hkeyLen hpost
 
-@[local fun_prop]
-private theorem isOraclePPTOn_twinDHPKEKEMHandler
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {key ctK : α → List Bool}
-    {op : α → TwinDHPKEOp} {arg : α → List Bool}
-    (hn : ComputableInPolyTime n input encUnary) (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hop : ComputableInPolyTime op input (encFinEnum TwinDHPKEOp))
-    (harg : ComputableInPolyTime arg input encBits) :
-    IsOraclePPTOn input encBits (fun a =>
-      twinDHPKEKEMHandler E keyLen post (n a) (key a) (ctK a) (op a, arg a)) := by
-  refine IsOraclePPTOn.finite_cases (Operation := TwinDHKEMOp) (input := input)
-    (tagEncoding := encFinEnum TwinDHPKEOp) (tag := op)
-    (branch := fun c a => twinDHPKEKEMHandler E keyLen post (n a) (key a) (ctK a) (c, arg a))
-    hop fun c => ?_
-  cases c <;> ppt [twinDHPKEKEMHandler]
-
-@[local fun_prop]
-private theorem isOraclePPTOn_twinDHPKEKEMInterpret
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK : α → List Bool} {program : α → FunctionOracleComp TwinDHPKEOp β}
-    (hn : ComputableInPolyTime n input encUnary) (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hprogram : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (twinDHPKEKEMHandler E keyLen post (n a) (key a) (ctK a)) (program a)) :=
-  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum TwinDHPKEOp) .id' (by ppt)
-
-@[local fun_prop]
-private theorem isOraclePPTOn_twinDHPKEKEMInterpret_reject
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK ctStar : α → List Bool} {program : α → FunctionOracleComp TwinDHPKEOp β}
-    (hn : ComputableInPolyTime n input encUnary) (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hctStar : ComputableInPolyTime ctStar input encBits)
-    (hprogram : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (fun req => if req == (.decrypt, ctStar a) then pure []
-        else twinDHPKEKEMHandler E keyLen post (n a) (key a) (ctK a) req) (program a)) :=
-  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum TwinDHPKEOp) .id' (by ppt)
-
-private theorem isOraclePPTOn_twinDHPKEKEMContinuation
-    {adversary : TwinDHPKEROMAdversary} (hA : adversary.IsPPT)
-    {α : Type} {input : α ↪ List Bool} {n : α → ℕ} {pk key ctK : α → List Bool} {bit : α → Bool}
-    (hn : ComputableInPolyTime n input encUnary) (hpk : ComputableInPolyTime pk input encBits)
-    (hkey : ComputableInPolyTime key input encBits) (hctK : ComputableInPolyTime ctK input encBits)
-    (hbit : ComputableInPolyTime bit input encBool) :
-    IsOraclePPTOn input encBool (fun a =>
-      twinDHPKEKEMContinuation E keyLen post adversary (bit a) (n a) (pk a) (key a) (ctK a)) := by
-  have ⟨hchoose, hguess⟩ := hA; have hchooseOn := hchoose.on; ppt [twinDHPKEKEMContinuation]
-
-attribute [local fun_prop] isOraclePPTOn_twinDHPKEKEMContinuation
-
 /-- Uniform strict oracle-PPT certificate for the fixed-bit KEM reduction `twinDHPKEToKEM`. -/
 theorem isOraclePPT_twinDHPKEToKEM {adversary : TwinDHPKEROMAdversary} (hA : adversary.IsPPT)
     (bit : Bool) : IsOraclePPT encBool (twinDHPKEToKEM E keyLen post adversary bit) := by
-  ppt [twinDHPKEToKEM]
+  have ⟨hchoose, hguess⟩ := hA
+  realize_oracle_ppt [twinDHPKEToKEM, twinDHPKEKEMContinuation, twinDHPKEKEMHandler]
 
 /-- Uniform strict oracle-PPT certificate for `twinDHPKEToKEMHiddenBit`. -/
 theorem isOraclePPT_twinDHPKEToKEMHiddenBit {adversary : TwinDHPKEROMAdversary}
     (hA : adversary.IsPPT) :
     IsOraclePPT encBool (twinDHPKEToKEMHiddenBit E keyLen post adversary) := by
-  ppt [twinDHPKEToKEMHiddenBit, twinDHPKEToKEM]
+  have ⟨hchoose, hguess⟩ := hA
+  realize_oracle_ppt [twinDHPKEToKEMHiddenBit, twinDHPKEToKEM, twinDHPKEKEMContinuation,
+    twinDHPKEKEMHandler]
 
 end KEMPPT
 
@@ -1279,11 +1229,7 @@ private theorem isOraclePPTOn_twinDHPKEDEMHandler :
       (encDEMCall F) encBits)
     (by polytime : ComputableInPolyTime (fun c : DEMCall F => F.smul (c.d, c.x₂, undelimit c.arg))
       (encDEMCall F) encBits)).encoding_comp
-  refine IsOraclePPTOn.finite_cases (Operation := Bool) (input := encDEMCall F)
-    (tagEncoding := encFinEnum TwinDHPKEOp) (tag := fun c => c.op)
-    (branch := fun op c => F.twinDHPKEDEMHandler E keyLen post symBound c.n c.d c.x₁ c.x₂ c.ctK
-      (op, c.arg) c.cache) (by polytime) fun op => ?_
-  cases op <;> ppt [twinDHPKEDEMHandler]
+  realize_oracle_ppt [twinDHPKEDEMHandler]
 
 private theorem isOraclePPTOn_twinDHPKEDEM_interpret {α β : Type}
     {encSrc : α ↪ List Bool} {encOut : β ↪ List Bool} {Caller : Type} {encIn : Caller ↪ List Bool}

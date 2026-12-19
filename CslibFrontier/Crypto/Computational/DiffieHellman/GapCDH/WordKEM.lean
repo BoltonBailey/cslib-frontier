@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -614,13 +614,7 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
     fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inl hv)
   have _ := hlookup true decapsSelectWord (by realize_ppt [decapsSelectWord])
     fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inr hv)
-  refine IsOraclePPTOn.finite_cases (Operation := Unit) (input := encSimCall F)
-    (tagEncoding := encFinEnum DHKEMOp) (tag := fun call => call.op)
-    (branch := fun choice call =>
-      F.simWordHandler keyLen call.input.secParam call.input.groupParameters call.input.leftPublic
-        (choice, call.arg) call.table)
-    (by realize_ppt) fun choice => ?_
-  cases choice <;> realize_ppt [simWordHandler]
+  realize_oracle_ppt [simWordHandler]
 
 private theorem simLookupWord_step {keyLen : ℕ} {isDec : Bool}
     {select : DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}

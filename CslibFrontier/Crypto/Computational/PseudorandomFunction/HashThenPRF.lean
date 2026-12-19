@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOrac
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.HashThenPRF
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
@@ -23,7 +21,7 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Computational security of hash-then-PRF on words
@@ -161,14 +159,7 @@ theorem isOraclePPTOn_hashThenPRFWordReductionOn {α : Type} {enc : α ↪ List 
     IsOraclePPTOn enc encBool (fun input =>
       hashThenPRFWordReductionAt (keyLen input) (outLen input) (valid input) (H input)
         (A input)) := by
-  have hrun : IsOraclePPTOn (encProd enc encBits) encBool (fun x => ProbOracleComp.simulate
-      (precomposeFunctionOracleQuery (valid x.1) (H x.1 x.2) (List.take (outLen x.1)))
-      (A x.1)) :=
-    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) (prepare := Prod.fst)
-      (by realize_ppt)
-      (IsOraclePPTOn.ite (by realize_ppt)
-        (IsOraclePPTOn.query_take () (by realize_ppt) (by realize_ppt)) (by realize_ppt))
-  realize_ppt [hashThenPRFWordReductionAt]
+  realize_oracle_ppt [hashThenPRFWordReductionAt, precomposeFunctionOracleQuery]
 
 /-- Strict oracle-PPT certification for the version scheduled by security level. -/
 theorem isOraclePPT_hashThenPRFWordReduction {keyLen outLen : ℕ → ℕ}

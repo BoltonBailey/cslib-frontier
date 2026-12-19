@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.BBGHIBE.Scheme
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -22,7 +21,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
@@ -517,14 +516,10 @@ private theorem isPPTOn_bbgSimChoose {γ : Type} {encIn : γ ↪ List Bool}
     (hst : ComputableInPolyTime st encIn encBits) :
     IsPPTOn encIn (Encryption.encChoiceOut encBits) fun a =>
       (A.choose (caller a).secParam (st a) (encBBGWordMPK P (caller a).mpk)).run
-        (bbgSimKeyOracleWord P (caller a)) :=
-  hA.choose.isPPTOn_run (operationEncoding := encUnit)
-    (prepare := fun a => ((caller a).secParam, st a, encBBGWordMPK P (caller a).mpk))
-    (oracle := fun a => bbgSimKeyOracleWord P (caller a))
-    (by realize_ppt)
-    (((isPPTOn_bbgSimKeyOracleWord P).preprocess
-      (prepare := fun p : γ × Unit × List Bool => (caller p.1, p.2)) (by realize_ppt)).congr
-      fun ⟨_, _⟩ => congrArg ProbComp.eval rfl)
+        (bbgSimKeyOracleWord P (caller a)) := by
+  have _ := hA.choose
+  have _ := isPPTOn_bbgSimKeyOracleWord P
+  realize_oracle_ppt
 
 @[local program_certificate]
 private theorem isPPTOn_bbgSimGuess {γ : Type} {encIn : γ ↪ List Bool}
@@ -535,14 +530,10 @@ private theorem isPPTOn_bbgSimGuess {γ : Type} {encIn : γ ↪ List Bool}
     (hct : ComputableInPolyTime ct encIn encBBGWordCT) :
     IsPPTOn encIn encBool fun a =>
       (A.guess (caller a).secParam (st a) (encBBGWordCT (ct a))).run
-        (bbgSimKeyOracleWord P (caller a)) :=
-  hA.guess.isPPTOn_run (operationEncoding := encUnit)
-    (prepare := fun a => ((caller a).secParam, st a, encBBGWordCT (ct a)))
-    (oracle := fun a => bbgSimKeyOracleWord P (caller a))
-    (by realize_ppt)
-    (((isPPTOn_bbgSimKeyOracleWord P).preprocess
-      (prepare := fun p : γ × Unit × List Bool => (caller p.1, p.2)) (by realize_ppt)).congr
-      fun ⟨_, _⟩ => congrArg ProbComp.eval rfl)
+        (bbgSimKeyOracleWord P (caller a)) := by
+  have _ := hA.guess
+  have _ := isPPTOn_bbgSimKeyOracleWord P
+  realize_oracle_ppt
 
 @[local program_certificate]
 private theorem isPPTOn_bbgSimBody {α : Type} {encIn : α ↪ List Bool}

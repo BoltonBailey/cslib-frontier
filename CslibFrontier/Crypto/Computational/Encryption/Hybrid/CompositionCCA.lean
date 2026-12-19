@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -382,77 +382,6 @@ theorem isOraclePPTOn_hybridKEMCCAHandler (E : SymmetricCipher)
       hybridKEMCCAHandler E ctSpace F decBound (n a) (key a) (ctK a) ((), request a)) := by
   ppt [hybridKEMCCAHandler]
 
-private theorem isOraclePPTOn_hybridKEMCCAInterpret (E : SymmetricCipher)
-    {ctSpace : ℕ → List Bool → Bool}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    {F : ℕ → List Bool → List Bool}
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    {decBound : ℕ → List Bool → ℕ}
-    (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encProd encUnary encBits) encUnary)
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hprogram : IsOraclePPTOn input output program)
-    {reject : α → List Bool → Bool}
-    (hreject : ComputableInPolyTime (fun p : α × List Bool => reject p.1 p.2)
-      (encProd input encBits) encBool) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (fun request => if reject a request.2 then pure [] else
-        hybridKEMCCAHandler E ctSpace F decBound (n a) (key a) (ctK a) request) (program a)) :=
-  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) .id' (by ppt)
-
-@[local fun_prop]
-private theorem isOraclePPTOn_hybridKEMCCAInterpret_plain (E : SymmetricCipher)
-    {ctSpace : ℕ → List Bool → Bool}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    {F : ℕ → List Bool → List Bool}
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    {decBound : ℕ → List Bool → ℕ}
-    (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encProd encUnary encBits) encUnary)
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hprogram : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (hybridKEMCCAHandler E ctSpace F decBound (n a) (key a) (ctK a)) (program a)) := by
-  simpa only [Bool.false_eq_true, ↓reduceIte] using
-    isOraclePPTOn_hybridKEMCCAInterpret E (reject := fun _ _ => false)
-      hctSpace hF hdecBound hn hkey hctK hprogram (.const false)
-
-@[local fun_prop]
-private theorem isOraclePPTOn_hybridKEMCCAInterpret_reject (E : SymmetricCipher)
-    {ctSpace : ℕ → List Bool → Bool}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    {F : ℕ → List Bool → List Bool}
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    {decBound : ℕ → List Bool → ℕ}
-    (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encProd encUnary encBits) encUnary)
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {key ctK ct : α → List Bool} {program : α → FunctionOracleComp Unit β}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hkey : ComputableInPolyTime key input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hct : ComputableInPolyTime ct input encBits)
-    (hprogram : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (fun request => if request.2 == ct a then pure [] else
-        hybridKEMCCAHandler E ctSpace F decBound (n a) (key a) (ctK a) request) (program a)) :=
-  isOraclePPTOn_hybridKEMCCAInterpret E (reject := fun a req => req == ct a)
-    hctSpace hF hdecBound hn hkey hctK hprogram (by polytime)
-
 /-- Native certificate for both simulated phases. All external reads have a unary-computable
 cap; subsequent ciphertext-space recognition, key postprocessing, decryption and challenge handling
 are charged. -/
@@ -478,8 +407,7 @@ theorem isOraclePPTOn_hybridKEMCCAContinuation (E : SymmetricCipher)
       hybridKEMCCAContinuation E ctSpace F decBound adversary
         (bit a) (n a) (pk a) (key a) (ctK a)) := by
   have ⟨hchoose, hguess⟩ := hA
-  have hchooseOn := hchoose.on
-  ppt [hybridKEMCCAContinuation]
+  realize_oracle_ppt [hybridKEMCCAContinuation, hybridKEMCCAHandler]
 
 /-- The fixed-bit KEM reduction is uniform strict oracle PPT. It does not sample ideal keys,
 so its native certificate needs no efficiency assumption on the ideal key-length schedule. -/

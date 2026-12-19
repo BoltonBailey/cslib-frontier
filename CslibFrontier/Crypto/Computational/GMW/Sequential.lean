@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -288,25 +288,6 @@ theorem isPPTOn_gmwSeqInteract {α : Type} {enc : α ↪ List Bool}
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [gmwSeqInteract]
 
-private theorem replicate_eq_iterate {Query : Type} {spec : OracleSpec.{0, 0} Query} {α : Type}
-    (count : ℕ) (program : OracleComp spec α) :
-    OracleComp.replicate count program =
-      OracleComp.iterate count (fun xs => (fun x => xs ++ [x]) <$> program) [] := by
-  induction count with
-  | zero => rfl
-  | succ count ih => rw [OracleComp.replicate_snoc, OracleComp.iterate_succ, ih]
-
-theorem isOraclePPTOn_replicate_bool {Operation α : Type} [DecidableEq Operation]
-    {input : α ↪ List Bool} {program : α → FunctionOracleComp Operation Bool} {count : α → ℕ}
-    (hprog : IsOraclePPTOn input encBool program)
-    (hcount : ComputableInPolyTime count input encUnary) :
-    IsOraclePPTOn input encBits (fun a => OracleComp.replicate (count a) (program a)) := by
-  simp only [replicate_eq_iterate]
-  refine IsOraclePPTOn.iterateWith_of_bounded_growth hcount (.const []) (by realize_ppt)
-    (.const 1) fun _ _ _ hnext => ?_
-  supp_cases hnext
-  simp
-
 /-- The sequentially amplified GMW verifier: execute `gmwVerifier` `k n` times and accept iff all
 `k n` executions accept. -/
 noncomputable def gmwSeqVerifier {α : Type} (generator : List Bool → List Bool) (length : ℕ → ℕ)
@@ -322,10 +303,8 @@ theorem isOraclePPTOn_gmwSeqVerifier {α : Type} {enc : α ↪ List Bool}
     (hk : ComputableInPolyTime k encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary enc) encBool
       (fun p : ℕ × α => gmwSeqVerifier generator length f k p.1 p.2) := by
-  dsimp only [gmwSeqVerifier]
-  exact (isOraclePPTOn_replicate_bool (isOraclePPTOn_gmwVerifier (enc := enc) hg hlen hf)
-    (hk.comp' (.fst encUnary enc))).map
-    (ComputableInPolyTime.bitsAllWithInput (.id' (encIn := encBits)) (.snd encBits encBool))
+  have _ := isOraclePPTOn_gmwVerifier (enc := enc) hg hlen hf
+  realize_oracle_ppt [gmwSeqVerifier]
 
 private theorem runSeq_gmwVerifier {α : Type} (generator : List Bool → List Bool)
     (length : ℕ → ℕ) (f : α → CNF ℕ) (n : ℕ) (a : α)

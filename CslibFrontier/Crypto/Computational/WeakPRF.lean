@@ -7,14 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Weak pseudorandom functions
@@ -130,24 +128,11 @@ noncomputable def weakToPrfDistinguisher (adversary : OracleDistinguisher) :
     (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
       (fun _ : Unit × List Bool => weakSampleQuery n)) (adversary n [])
 
-private theorem length_le_of_mem_support_weakSampleQuery {n : ℕ} {reply : List Bool}
-    (hreply : reply ∈ OracleComp.support (weakSampleQuery n)) : reply.length ≤ 2 * n + 2 := by
-  supp_cases hreply [weakSampleQuery] with ⟨point, hpoint, _, ⟨raw, -, rfl⟩, rfl⟩
-  rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hpoint
-  rw [List.length_append, BitString.length_of_mem_support_uniformList hpoint]
-  have := List.length_take_le n raw
-  lia
-
 /-- `weakToPrfDistinguisher` preserves strict oracle-PPT admissibility. -/
 theorem isOraclePPT_weakToPrfDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
-    IsOraclePPT encBool (weakToPrfDistinguisher adversary) :=
-  (IsOraclePPTOn.interpret_preprocess_open' (input := encProd encUnary encBits)
-    (operationEncoding := encFinEnum Unit) (handler := fun caller _ => weakSampleQuery caller.1)
-    (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (resources := fun caller _ => 2 * caller.1 + 2) hadversary (by realize_ppt)
-    (by realize_ppt [weakSampleQuery]) (by realize_ppt)
-    fun _ _ _ hreply => length_le_of_mem_support_weakSampleQuery hreply).isOraclePPT
+    IsOraclePPT encBool (weakToPrfDistinguisher adversary) := by
+  realize_oracle_ppt [weakToPrfDistinguisher, weakSampleQuery]
 
 /-- `weakToPrfDistinguisher` replaces each weak sample call with one `weakSampleQuery`, making at
 most one external query per original query. -/

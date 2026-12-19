@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Game.MultiUser.Schemes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -18,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Tight Multi-User Authenticated Encryption Composition for Encrypt-then-MAC
@@ -126,31 +125,13 @@ private theorem isOraclePPT_etmMUSampleSim {α β : Type} {encA : α ↪ List Bo
       let keys ← ProbOracleComp.sample (OracleComp.replicate (users n) (keyGen n))
       let out ← ProbOracleComp.simulate (handler n keys) (adversary n [])
       return post out) := by
-  have hhandler : IsOraclePPTOn (encStatelessHandlerCall encEtMMUCaller (encFinEnum Unit)) encBits
-      (fun p => handler p.1.secParam p.1.keys p.2) :=
-    hhandlerCall.preprocess (input := encStatelessHandlerCall encEtMMUCaller (encFinEnum Unit))
-      (prepare := fun p : EtMMUCaller × (Unit × List Bool) => ⟨p.1, p.2.2⟩) (by realize_ppt)
-  have hsim : IsOraclePPTOn encEtMMUCaller encA (fun caller =>
-      ProbOracleComp.simulate (handler caller.secParam caller.keys)
-        (adversary caller.secParam [])) :=
-    hA.isOraclePPTOn_simulate (input := encEtMMUCaller) (operationEncoding := encFinEnum Unit)
-      (prepare := fun caller : EtMMUCaller => (caller.secParam, ([] : List Bool)))
-      (by realize_ppt) hhandler
-  have hsimPost : IsOraclePPTOn encEtMMUCaller encB (fun caller => do
-      let out ← ProbOracleComp.simulate (handler caller.secParam caller.keys)
-        (adversary caller.secParam [])
-      return post out) := by
-    simpa only [bind_pure_comp] using hsim.map hpost
-  have hkeys : IsPPTOn (encProd encUnary encBits) (encList encBits)
-      (fun p : ℕ × List Bool => OracleComp.replicate (users p.1) (keyGen p.1)) :=
-    (hkeyGen.preprocess (by realize_ppt)).replicate (by realize_ppt)
-  have hbody : IsOraclePPTOn (encProd (encProd encUnary encBits) (encList encBits)) encB
-      (fun q : (ℕ × List Bool) × List (List Bool) => do
-        let out ← ProbOracleComp.simulate (handler q.1.1 q.2) (adversary q.1.1 [])
-        return post out) :=
-    hsimPost.preprocess (prepare := fun q : (ℕ × List Bool) × List (List Bool) => ⟨q.1.1, q.2⟩)
+  have _ : IsOraclePPTOn
+      (encProd (encProd encUnary (encList encBits)) (encProd encUnit encBits)) encBits
+      (fun p : (ℕ × List (List Bool)) × (Unit × List Bool) => handler p.1.1 p.1.2 p.2) :=
+    hhandlerCall.preprocess
+      (prepare := fun p : (ℕ × List (List Bool)) × (Unit × List Bool) => ⟨⟨p.1.1, p.1.2⟩, p.2.2⟩)
       (by realize_ppt)
-  exact IsOraclePPTOn.isOraclePPT ((hkeys.isOraclePPTOn (Operation := Unit)).bind_with hbody)
+  realize_oracle_ppt
 
 /-! ### 1. Tight Multi-User IND-CPA Reduction for `encryptThenMAC` -/
 

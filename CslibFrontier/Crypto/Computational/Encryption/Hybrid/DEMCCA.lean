@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # The symmetric-cipher leg of hybrid CCA security
@@ -344,27 +344,6 @@ theorem isOraclePPTOn_hybridDEMHandler (E : SymmetricCipher)
       hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a) ((), request a)) := by
   ppt [hybridDEMHandler]
 
-@[local fun_prop]
-private theorem isOraclePPTOn_hybridDEMInterpret (E : SymmetricCipher)
-    {ctSpace : ℕ → List Bool → Bool}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hdecaps : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      decaps p.1 p.2.1 p.2.2) (encKeyedInput encBits) (encSilentOption encBits))
-    {decBound : ℕ → List Bool → ℕ}
-    (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encProd encUnary encBits) encUnary)
-    {α β : Type} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    {n : α → ℕ} {sk ctK : α → List Bool} {program : α → FunctionOracleComp Unit β}
-    (hn : ComputableInPolyTime n input encUnary)
-    (hsk : ComputableInPolyTime sk input encBits)
-    (hctK : ComputableInPolyTime ctK input encBits)
-    (hprogram : IsOraclePPTOn input output program) :
-    IsOraclePPTOn input output (fun a => ProbOracleComp.simulate
-      (hybridDEMHandler E ctSpace decaps decBound (n a) (sk a) (ctK a)) (program a)) :=
-  hprogram.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit) .id' (by ppt)
-
 /-- Native implementation of both phases with a captured KEM environment. External replies
 are read only up to the supplied unary-computable limits. -/
 theorem isOraclePPTOn_hybridDEMContinuation (E : SymmetricCipher)
@@ -388,8 +367,7 @@ theorem isOraclePPTOn_hybridDEMContinuation (E : SymmetricCipher)
       hybridDEMContinuation E ctSpace decaps ctBound decBound adversary
         (n a) (pk a) (sk a) (ctK a)) := by
   have ⟨hchoose, hguess⟩ := hA
-  have hchooseOn := hchoose.on
-  ppt [hybridDEMContinuation]
+  realize_oracle_ppt [hybridDEMContinuation, hybridDEMHandler]
 
 attribute [local fun_prop] isOraclePPTOn_hybridDEMContinuation
 

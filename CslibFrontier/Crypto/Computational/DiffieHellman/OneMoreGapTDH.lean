@@ -10,14 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -288,11 +286,7 @@ theorem isOraclePPTOn_queryTweakEval {α : Type} {input : α ↪ List Bool} {len
     (ht : ComputableInPolyTime t input encNat) (hw : ComputableInPolyTime w input encBits) :
     IsOraclePPTOn input (encSilentOption encBits)
       (fun a => queryTweakEval (lenBound a) (t a) (w a)) := by
-  have hreq := (encTweakEvalQuery_mk_polyTime ht hw).encoding_comp
-  have hbound : ComputableInPolyTime (fun a => lenBound a + 1) input encUnary :=
-    hlen.unary_add' (ComputableInPolyTime.const 1)
-  exact (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakEval hreq hbound).map
-    (Decoder.option Decoder.bits).computableInPolyTime
+  realize_oracle_ppt [queryTweakEval]
 
 /-- `queryTweakDDH` is uniform strict oracle-PPT whenever `t` (binary) and `a`, `b` are
 computable in polynomial time. -/
@@ -653,6 +647,7 @@ private theorem add_shift_tweak {q : ℕ} (hq : 0 < q) (sk : ZMod q) (t t₀ : �
   rw [natCast_add_modNeg hq]
   ring
 
+@[local oracle_ppt]
 private theorem computableInPolyTime_modNeg {α : Type} {enc : α ↪ List Bool} {q t : α → ℕ}
     (hq : ComputableInPolyTime q enc encNat) (ht : ComputableInPolyTime t enc encNat) :
     ComputableInPolyTime (fun a => modNeg (q a) (t a)) enc encNat :=
@@ -708,64 +703,7 @@ theorem isOraclePPTOn_shiftAdversary {F : DecodablePrimeOrderGroupFamily}
     {adv : Adversary F}
     (hA : IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput adv) :
     IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput (shiftAdversary F t₀ adv) := by
-  let encIn := encInput F.toPrimeOrderGroupFamily
-  have hd : ComputableInPolyTime (fun x : Input F.toPrimeOrderGroupFamily => x.groupParameters)
-      encIn F.encDesc := by fun_prop
-  have hord := F.computableInPolyTime_order_comp hd
-  have hneg := computableInPolyTime_modNeg hord (ht₀.comp hd)
-  have hprep : ComputableInPolyTime
-      (fun x : Input F.toPrimeOrderGroupFamily =>
-        (⟨x.secParam, x.groupParameters,
-          F.add (x.groupParameters, x.publicKey,
-            F.smul (x.groupParameters, modNeg (F.order x.groupParameters) (t₀ x.groupParameters),
-              F.encode x.groupParameters (F.generator x.groupParameters)))⟩ :
-          Input F.toPrimeOrderGroupFamily))
-      encIn encIn :=
-    encInput_mk_polyTime F.toPrimeOrderGroupFamily (by fun_prop) hd
-      (F.computableInPolyTime_add_comp hd (by fun_prop)
-        (F.computableInPolyTime_smul_comp hd hneg (F.computableInPolyTime_encode_generator hd)))
-  have hsnd := ComputableInPolyTime.snd encIn (encProd (encFinite OneMoreGapTDHOp) encBits)
-  have hdCall := hd.comp
-    (ComputableInPolyTime.fst encIn (encProd (encFinite OneMoreGapTDHOp) encBits))
-  have hreqCall := (ComputableInPolyTime.snd (encFinite OneMoreGapTDHOp) encBits).comp hsnd
-  have hopCall := (ComputableInPolyTime.fst (encFinite OneMoreGapTDHOp) encBits).comp hsnd
-  have hordCall := F.computableInPolyTime_order_comp hdCall
-  have hnegCall := computableInPolyTime_modNeg hordCall (ht₀.comp hdCall)
-  have hlenCall := F.computableInPolyTime_elemLenBound hdCall
-  have hhandler : IsOraclePPTOn (encStatelessHandlerCall encIn (encFinite OneMoreGapTDHOp)) encBits
-      (fun p => shiftHandler F t₀ p.1.groupParameters p.2) := by
-    refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinite OneMoreGapTDHOp) hopCall
-      (branch := fun op p => shiftHandler F t₀ p.1.groupParameters (op, p.2.2)) ?_).congr
-      fun _ _ _ _ => rfl
-    rintro (_ | _ | _)
-    · exact IsOraclePPTOn.query_take OneMoreGapTDHOp.challenge
-        (ComputableInPolyTime.const []) hlenCall
-    · have hdec := tweakEvalQueryDecoder.computableInPolyTime.comp hreqCall
-      have ht' := ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add' (encTweakEvalQuery_tweak_polyTime hdec) hnegCall) hordCall
-      exact IsOraclePPTOn.cond (hdec.encoding_comp.beq hreqCall)
-        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakEval
-          (encTweakEvalQuery_mk_polyTime ht' (encTweakEvalQuery_word_polyTime hdec)).encoding_comp
-          (hlenCall.unary_add' (ComputableInPolyTime.const 1)))
-        (ComputableInPolyTime.const (encSilentOption encBits none)).isOraclePPTOn
-    · have hdec := tweakDDHQueryDecoder.computableInPolyTime.comp hreqCall
-      have ht' := ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_add' (encTweakDDHQuery_tweak_polyTime hdec) hnegCall) hordCall
-      exact IsOraclePPTOn.cond (hdec.encoding_comp.beq hreqCall)
-        (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH
-          (encTweakDDHQuery_mk_polyTime ht' (encTweakDDHQuery_elemWord_polyTime hdec)
-            (encTweakDDHQuery_invWord_polyTime hdec)).encoding_comp (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
-  have hsim := hA.interpret_preprocess_open
-    (handler := fun inp req => shiftHandler F t₀ inp.groupParameters req)
-    (operationEncoding := encFinite OneMoreGapTDHOp) hprep hhandler
-  exact hsim.map_with (encOutput_mk_polyTime
-    (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_add'
-        (encOutput_targetTweak_polyTime (ComputableInPolyTime.snd encIn encOutput))
-        (hneg.comp (ComputableInPolyTime.fst encIn encOutput)))
-      (hord.comp (ComputableInPolyTime.fst encIn encOutput)))
-    (encOutput_solutions_polyTime (ComputableInPolyTime.snd encIn encOutput)))
+  realize_oracle_ppt [shiftAdversary, shiftHandler]
 
 private def shiftState {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     (t₀ : ZMod (F.order d)) (st : State F d) : State F d :=
@@ -944,62 +882,7 @@ theorem isOraclePPTOn_zeroQueryTDHToGapInvDH {F : DecodablePrimeOrderGroupFamily
     (hA : IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput adv) :
     IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits
       (zeroQueryTDHToGapInvDH F adv) := by
-  let encGap := encGapCDHInput F.toPrimeOrderGroupFamily
-  have hd : ComputableInPolyTime
-      (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.groupParameters) encGap F.encDesc := by
-    fun_prop
-  have hL : ComputableInPolyTime (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.leftPublic)
-      encGap encBits := by fun_prop
-  have hpk : ComputableInPolyTime (fun x : GapCDHInput F.toPrimeOrderGroupFamily => x.rightPublic)
-      encGap encBits := by fun_prop
-  have hprep : ComputableInPolyTime
-      (fun x : GapCDHInput F.toPrimeOrderGroupFamily =>
-        (⟨x.secParam, x.groupParameters, x.rightPublic⟩ : Input F.toPrimeOrderGroupFamily))
-      encGap (encInput F.toPrimeOrderGroupFamily) :=
-    encInput_mk_polyTime F.toPrimeOrderGroupFamily (by fun_prop) hd hpk
-  have hfst := ComputableInPolyTime.fst encGap (encProd (encFinite OneMoreGapTDHOp) encBits)
-  have hsnd := ComputableInPolyTime.snd encGap (encProd (encFinite OneMoreGapTDHOp) encBits)
-  have hdCall := hd.comp hfst
-  have hopCall := (ComputableInPolyTime.fst (encFinite OneMoreGapTDHOp) encBits).comp hsnd
-  have hreqCall := (ComputableInPolyTime.snd (encFinite OneMoreGapTDHOp) encBits).comp hsnd
-  have hhandler : IsOraclePPTOn
-      (encStatelessHandlerCall encGap (encFinite OneMoreGapTDHOp)) encBits
-      (fun p => zeroQueryHandler F p.1.groupParameters p.1.leftPublic p.1.rightPublic p.2) := by
-    refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinite OneMoreGapTDHOp) hopCall
-      (branch := fun op p =>
-        zeroQueryHandler F p.1.groupParameters p.1.leftPublic p.1.rightPublic (op, p.2.2)) ?_).congr
-      fun _ _ _ _ => rfl
-    rintro (_ | _ | _)
-    · exact (hL.comp hfst).isOraclePPTOn
-    · exact (ComputableInPolyTime.const (encSilentOption encBits none)).isOraclePPTOn
-    · have hdec := tweakDDHQueryDecoder.computableInPolyTime.comp hreqCall
-      have ha := encTweakDDHQuery_elemWord_polyTime hdec
-      have hb := encTweakDDHQuery_invWord_polyTime hdec
-      have hneg := computableInPolyTime_modNeg (F.computableInPolyTime_order_comp hdCall)
-        (encTweakDDHQuery_tweak_polyTime hdec)
-      have hnegGen := F.computableInPolyTime_smul_comp hdCall hneg
-        (F.computableInPolyTime_encode_generator hdCall)
-      have hcond := ComputableInPolyTime.bool_and.comp
-        ((ComputableInPolyTime.bool_and.comp
-          ((ComputableInPolyTime.bool_and.comp
-            ((hdec.encoding_comp.beq hreqCall).prod
-              (ComputableInPolyTime.bool_not.comp ((hpk.comp hfst).beq hnegGen)))).prod
-            (F.computableInPolyTime_isElem_app hdCall ha))).prod
-          (F.computableInPolyTime_isElem_app hdCall hb))
-      have hddhReq := (encDDHOracleQuery_mk_polyTime hb
-        (F.computableInPolyTime_add_comp hdCall ha
-          (F.computableInPolyTime_smul_comp hdCall hneg hb))).encoding_comp
-      exact IsOraclePPTOn.cond hcond
-        (IsOraclePPTOn.query_take () hddhReq (ComputableInPolyTime.const 1))
-        (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
-  have hsim := hA.interpret_preprocess_open
-    (handler := fun inp req =>
-      zeroQueryHandler F inp.groupParameters inp.leftPublic inp.rightPublic req)
-    (operationEncoding := encFinite OneMoreGapTDHOp) hprep hhandler
-  exact hsim.map (encSolution_solutionWord_polyTime
-    (ComputableInPolyTime.listHeadDWithInput
-      (encOutput_solutions_polyTime (ComputableInPolyTime.id' (encIn := encOutput)))
-      (ComputableInPolyTime.const (⟨0, []⟩ : Solution))))
+  realize_oracle_ppt [zeroQueryTDHToGapInvDH, zeroQueryHandler]
 
 /-- First-challenge pre-sampled step oracle: draws the first challenge from `draw` and subsequent
 challenges uniformly from `(ZMod (F.order d))ˣ • g`. -/
@@ -1295,50 +1178,7 @@ theorem isOraclePPTOn_gapInvDHToOneMoreGapTDH {F : DecodablePrimeOrderGroupFamil
     (hA : IsOraclePPTOn (encGapCDHInput F.toPrimeOrderGroupFamily) encBits adv) :
     IsOraclePPTOn (encInput F.toPrimeOrderGroupFamily) encOutput
       (gapInvDHToOneMoreGapTDH F adv) := by
-  let encTDH := encInput F.toPrimeOrderGroupFamily
-  have hchal : IsOraclePPTOn encTDH encBits
-      (fun inp => queryChallenge (F.elemLenBound inp.groupParameters)) :=
-    isOraclePPTOn_queryChallenge (F.computableInPolyTime_elemLenBound (by fun_prop))
-  have hprep : ComputableInPolyTime
-      (fun p : Input F.toPrimeOrderGroupFamily × List Bool =>
-        (⟨p.1.secParam, p.1.groupParameters, p.2, p.1.publicKey⟩ :
-          GapCDHInput F.toPrimeOrderGroupFamily))
-      (encProd encTDH encBits) (encGapCDHInput F.toPrimeOrderGroupFamily) :=
-    encGapCDHInput_mk_polyTime F.toPrimeOrderGroupFamily
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hreq := ComputableInPolyTime.snd encUnit encBits
-  have hdec := ddhOracleQueryDecoder.computableInPolyTime.comp hreq
-  have hfwd : IsOraclePPTOn (encProd encUnit encBits) encBits
-      (fun req : Unit × List Bool =>
-        let q := ddhOracleQueryDecoder.decode req.2
-        if encDDHOracleQuery q == req.2 then
-          List.take 1 <$>
-            ProbOracleComp.query (spec := fun _ : OneMoreGapTDHOp × List Bool => List Bool)
-              (.tweakDDH, encTweakDDHQuery ⟨0, q.target, q.base⟩)
-        else
-          pure (encBool false)) :=
-    IsOraclePPTOn.cond (hdec.encoding_comp.beq hreq)
-      (IsOraclePPTOn.query_take OneMoreGapTDHOp.tweakDDH
-        (encTweakDDHQuery_mk_polyTime (ComputableInPolyTime.const 0)
-          (encDDHOracleQuery_target_polyTime hdec)
-          (encDDHOracleQuery_base_polyTime hdec)).encoding_comp
-        (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.const (encBool false)).isOraclePPTOn
-  have hsim := hA.interpret_preprocess_open
-    (operationEncoding := encUnit)
-    (handler := fun (_ : Input F.toPrimeOrderGroupFamily × List Bool) (req : Unit × List Bool) =>
-      let q := ddhOracleQueryDecoder.decode req.2
-      if encDDHOracleQuery q == req.2 then
-        List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : OneMoreGapTDHOp × List Bool => List Bool)
-            (.tweakDDH, encTweakDDHQuery ⟨0, q.target, q.base⟩)
-      else
-        pure (encBool false)) hprep
-    (hfwd.preprocess (ComputableInPolyTime.snd (encProd encTDH encBits) (encProd encUnit encBits)))
-  exact hchal.bind_with (hsim.map (encOutput_mk_polyTime (ComputableInPolyTime.const 0)
-    (ComputableInPolyTime.cons'
-      (encSolution_mk_polyTime (ComputableInPolyTime.const 0) ComputableInPolyTime.id')
-      (ComputableInPolyTime.const ([] : List Solution)))))
+  realize_oracle_ppt [gapInvDHToOneMoreGapTDH]
 
 /-- `gapInvDHToOneMoreGapTDH` makes at most `1` `.challenge` query, `0` `.tweakEval` queries, and
 always outputs `targetTweak = 0` (non-vacuity witness for

@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
 public import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
 import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
@@ -32,7 +31,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -895,15 +894,7 @@ private theorem isOraclePPTOn_threshToSingleBLSHandler (P : PairingGroupFamily) 
   have _ := (Decoder.nat.pair Decoder.bits).computableInPolyTime
   have _ := P.G₀.computableInPolyTime_order
   have _ := P.G₀.computableInPolyTime_smul
-  refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum ThreshBLSOracleOp)
-    (tag := fun ⟨_, op, _⟩ => op)
-    (branch := fun op ⟨caller, _, word⟩ => threshToSingleBLSHandler P caller (op, word))
-    (by realize_ppt [encThreshHandlerInput, encStatelessHandlerCall]) fun op => ?_).congr
-    fun _ _ _ _ => rfl
-  cases op with
-  | hash => realize_ppt [threshToSingleBLSHandler, encThreshHandlerInput, encStatelessHandlerCall]
-  | partialSign =>
-    realize_ppt [threshToSingleBLSHandler, encThreshHandlerInput, encStatelessHandlerCall]
+  realize_oracle_ppt [threshToSingleBLSHandler, encThreshHandlerInput]
 
 /-- `threshToSingleBLSWordForger` is uniform strict oracle-PPT whenever `A` is uniform strict
 oracle-PPT. -/
@@ -911,29 +902,15 @@ theorem isOraclePPT_threshToSingleBLSWordForger (P : DecodablePairingGroupFamily
     (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     {A : WordThreshBLSForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
     IsOraclePPT (encProd encBits encBits) (threshToSingleBLSWordForger P cfg A) := by
+  dsimp only [WordThreshBLSForger.IsOraclePPT] at hA
   have _ := cfg.computableInPolyTime_description
   have _ := cfg.computableInPolyTime_numParties
   have _ := cfg.computableInPolyTime_threshold
   have _ := cfg.computableInPolyTime_corrupt
   have _ := ComputableInPolyTime.unary_to_binary.comp cfg.computableInPolyTime_numParties
   have _ := P.G₀.computableInPolyTime_order
-  have hrep : IsPPTOn (encProd encUnary encBits) (encList encNat)
-      (fun p : ℕ × List Bool =>
-        OracleComp.replicate (cfg.threshold p.1) (P.G₀.sampleExp p.1 (cfg.description p.1))) :=
-    IsPPTOn.replicate
-      (program := fun p : ℕ × List Bool => P.G₀.sampleExp p.1 (cfg.description p.1))
-      (by realize_ppt) (by realize_ppt)
-  have hsim : IsOraclePPTOn (encThreshToBLSCaller P.toPairingGroupFamily) (encProd encBits encBits)
-      (fun caller =>
-        ProbOracleComp.simulate (threshToSingleBLSHandler P.toPairingGroupFamily caller)
-          (A caller.secParam caller.groupParameters caller.commitments caller.corruptShares)) :=
-    hA.isOraclePPTOn_simulate
-      (operationEncoding := encFinEnum ThreshBLSOracleOp)
-      (prepare := fun caller : ThreshToBLSCaller P.toPairingGroupFamily =>
-        (⟨caller.secParam, caller.groupParameters, caller.commitments, caller.corruptShares⟩ :
-          ThreshBLSPublicInput P.toPairingGroupFamily))
-      (by realize_ppt) (isOraclePPTOn_threshToSingleBLSHandler P.toPairingGroupFamily)
-  realize_ppt [threshToSingleBLSWordForger]
+  have _ := isOraclePPTOn_threshToSingleBLSHandler P.toPairingGroupFamily
+  realize_oracle_ppt [threshToSingleBLSWordForger]
 
 /-! ### Exact single-query simulation and concrete game-hop reduction to native BLS -/
 

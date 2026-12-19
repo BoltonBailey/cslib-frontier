@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizeOraclePPT
 
 /-!
 # Pseudorandom coins from a pseudorandom function
@@ -204,12 +201,7 @@ theorem eval_coinIdealGame (adversary : OracleDistinguisher) (N : ℕ) :
 theorem isOraclePPT_coinDistinguisher {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (coinDistinguisher adversary) := by
-  have hdecode := coinRequestDecoder.computableInPolyTime
-  refine (hadversary.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
-    (handler := fun c => coinQuery c.1) (prepare := id) ComputableInPolyTime.id' ?_).isOraclePPT
-  refine IsOraclePPTOn.query_take () ?_ (by polytime)
-  unfold padRequest
-  polytime
+  realize_oracle_ppt [coinDistinguisher, coinQuery, padRequest]
 
 /-- **A pseudorandom function gives pseudorandom coins**: the real and ideal coin games are
 indistinguishable for every oracle-PPT adversary, with the same advantage as the forwarded

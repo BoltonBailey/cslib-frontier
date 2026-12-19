@@ -13,15 +13,13 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Replicated
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.List.AppendXor
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -273,17 +271,7 @@ private theorem isOraclePPT_sampleSimulate {Op : Type} [DecidableEq Op]
     IsOraclePPT encBool (fun n _ => do
       let keysVis ← ProbOracleComp.sample (BitString.sampleList (tVis * n))
       ProbOracleComp.simulate (handler n keysVis) (adversary n keysVis)) := by
-  have hsim := hadversary.isOraclePPTOn_simulate
-    (input := encProd (encProd encUnary encBits) encBits) (operationEncoding := opEnc)
-    (handler := fun (caller : (ℕ × List Bool) × List Bool) (req : Op × List Bool) =>
-      handler caller.1.1 caller.2 req)
-    (prepare := fun caller : (ℕ × List Bool) × List Bool => (caller.1.1, caller.2))
-    (by realize_ppt) hhandler
-  have hsample : IsOraclePPTOn (Operation := Fin tHid) (encProd encUnary encBits) encBits
-      (fun input : ℕ × List Bool =>
-        ProbOracleComp.sample (BitString.sampleList (tVis * input.1))) := by
-    realize_ppt
-  exact (hsample.bind_with hsim).isOraclePPT
+  realize_oracle_ppt
 
 end OperationalHelpers
 

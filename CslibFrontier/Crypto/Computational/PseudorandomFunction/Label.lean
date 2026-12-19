@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Probability.Uniform
 
 /-!
@@ -189,11 +187,8 @@ theorem isQueryBounded_labelReduction (W : OracleDistinguisher) (m q : ℕ) (aux
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/
 theorem isOraclePPT_labelReduction {W : OracleDistinguisher} (hW : IsOraclePPT encBool W) :
-    IsOraclePPT encBool (labelReduction W) :=
-  (hW.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-    (handler := fun caller : ℕ × List Bool => labelHandler caller.1)
-    (prepare := fun caller : ℕ × List Bool => (caller.1 - 1, ([] : List Bool)))
-    (by realize_ppt) (by realize_ppt [labelHandler])).isOraclePPT
+    IsOraclePPT encBool (labelReduction W) := by
+  realize_oracle_ppt [labelReduction, labelHandler]
 
 /-! ### Security -/
 

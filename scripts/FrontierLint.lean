@@ -737,14 +737,14 @@ def cslibPureTactics : List Name :=
   (["CircuitBound", "CommuteLeft", "DecideParse", "DecideStepBand", "Degree", "ENNRealToNNReal",
     "ENNRealToReal", "EncLen", "FOOperator", "FinIndex", "FinsetCard", "FirstOrder", "Fits",
     "GameHop", "LRATTauto", "LinarithCast", "LogSpace", "NatDegree", "NatLog", "Negligible",
-    "OptionMatch", "PMFSwap", "PPT", "PRHL", "PolyTime", "RealLog", "Realize", "RealizePPT",
-    "RealizeRand", "Space", "StrideOmega", "SumMatch", "SumRing", "SuppCases", "Synthesis",
-    "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"
+    "OptionMatch", "PMFSwap", "PPT", "PRHL", "PolyTime", "RealLog", "Realize", "RealizeOraclePPT",
+    "RealizePPT", "RealizeRand", "Space", "StrideOmega", "SumMatch", "SumRing", "SuppCases",
+    "Synthesis", "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"
   ].map (Name.mkStr3 "CslibFrontier" "Tactic")) ++ [
     `CslibFrontier.Tactic.FirstOrder.Simp, `CslibFrontier.Tactic.GameHop.Common,
     `CslibFrontier.Tactic.GameHop.HybridStep, `CslibFrontier.Tactic.GameHop.ROReprogram,
     `CslibFrontier.Tactic.GameHop.UntilBad, `CslibFrontier.Tactic.Realize.Goals,
-    `CslibFrontier.Tactic.ValidProg.Cost]
+    `CslibFrontier.Tactic.Realize.PPTCommon, `CslibFrontier.Tactic.ValidProg.Cost]
 
 def cslibTacticInitCompanion : List (Name × String) := [
   (`CslibFrontier.Tactic.CircuitBound, "CslibFrontier.Tactic.CircuitBound.Init"),
@@ -844,7 +844,7 @@ def countRules : Array CountRule := #[
   { rule := "realize-ppt-bypass", closureKey := "realize_ppt",
     closureRoots := #[`CslibFrontier.Tactic.RealizePPT],
     combPred := isRealizePPTComb, minCount := 3,
-    exclUsePred := fun s => let l := leafStr s; l == "iterateWith_of_bounded_growth" || l == "mapM_with_of_bounded_output",
+    exclUsePred := fun s => let l := leafStr s; l == "iterateWith_of_bounded_growth" || l == "mapMWith",
     tactics := ["realize_ppt"],
     mkMsg := fun nm n => s!"`{nm}` has {n} manual PPT combinator calls without invoking `realize_ppt`; consider `realize_ppt` from `CslibFrontier.Tactic.RealizePPT`." },
   { rule := "logspace-bypass", closureKey := "logspace",

@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Evaluation
 public import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Game.CloseTo
@@ -29,7 +27,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -355,17 +353,6 @@ theorem queriesSatisfy_pmac0DigestReduction
   · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (hvalid request.2 h)
   · exact OracleComp.QueriesSatisfy.pure _
 
-/-- Input and sampled outer key for the PMAC0 digest reduction. -/
-private structure DigestCaller (α : Type) where
-  /-- Encoded input shared by the parameter schedules and the test. -/
-  input : α
-  /-- Sampled outer PRF key word. -/
-  key : List Bool
-
-/-- The delimited input followed by the raw outer key word. -/
-private enc_structure encDigestCaller (α : Type) (enc : α ↪ List Bool) : DigestCaller α where
-  input : enc, key : encBits
-
 /-- Strict oracle-PPT certification of the PMAC0 digest reduction. The outer evaluator and the
 test share the encoded input. The certificate works for arbitrary inner oracle reply lengths. -/
 theorem isOraclePPTOn_pmac0DigestReductionOn {α : Type} {enc : α ↪ List Bool}
@@ -383,22 +370,9 @@ theorem isOraclePPTOn_pmac0DigestReductionOn {α : Type} {enc : α ↪ List Bool
     IsOraclePPTOn enc encBool
       (fun input => pmac0DigestReductionAt (level input) (p input) (ℓ input) (width input)
         (digestWidth input) (outWidth input) (outer input) (A input)) := by
-  have hhandler :
-      IsOraclePPTOn (encProd (encDigestCaller α enc) (encProd (encFinEnum Unit) encBits)) encBits
-      (fun x => pmac0DigestHandler (p x.1.input) (ℓ x.1.input) (width x.1.input)
-        (digestWidth x.1.input) (outWidth x.1.input) (outer x.1.input) x.1.key x.2) := by
-    have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hw
-    have _ := isOraclePPTOn_pmac0DigestQueries hℓ hw hd
-    realize_ppt [pmac0DigestHandler, prfOracle]
-  have hsim : IsOraclePPTOn (encDigestCaller α enc) encBool (fun c =>
-      ProbOracleComp.simulate
-        (pmac0DigestHandler (p c.input) (ℓ c.input) (width c.input)
-          (digestWidth c.input) (outWidth c.input) (outer c.input) c.key) (A c.input)) :=
-    hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
-      (prepare := fun c : DigestCaller α => c.input) (by realize_ppt) hhandler
-  have _ := hsim.preprocess (input := encProd enc encBits)
-    (prepare := fun pair : α × List Bool => (⟨pair.1, pair.2⟩ : DigestCaller α)) (by realize_ppt)
-  realize_ppt [pmac0DigestReductionAt]
+  have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hw
+  have _ := isOraclePPTOn_pmac0DigestQueries hℓ hw hd
+  realize_oracle_ppt [pmac0DigestReductionAt, pmac0DigestHandler, prfOracle]
 
 /-- Polynomial-time schedules, a polynomial-time outer evaluator and a strict oracle-PPT
 test give a strict oracle-PPT reduction, including against arbitrary inner reply lengths. -/
@@ -1633,25 +1607,17 @@ private theorem indistinguishable_withSetup_padPMAC0Reply {α : Type} {enc : α 
   let reader (x : ℕ × α) (reply : List Bool) :=
     padPMAC0Reply (digestWidth x) (reply.take (digestWidth x))
   let handler (x : ℕ × α) := precomposeFunctionOracleQuery (valid x) id (reader x)
-  have hhandler : IsOraclePPTOn
-      (encStatelessHandlerCall (encProd encUnary enc) encUnit) encBits
-      (fun x => handler x.1 x.2) := by
-    have htake := IsOraclePPTOn.query_take
-      (input := encStatelessHandlerCall (encProd encUnary enc) encUnit) ()
-      (request := fun x => x.2.2) (limit := fun x => digestWidth x.1)
-      (by realize_ppt) (by realize_ppt)
-    have hread := htake.map_with (f := fun x word => padPMAC0Reply (digestWidth x.1) word)
-      (by realize_ppt [padPMAC0Reply])
-    have hguard : ComputableInPolyTime
-        (fun x : (ℕ × α) × (Unit × List Bool) => valid x.1 x.2.2)
-        (encStatelessHandlerCall (encProd encUnary enc) encUnit) encBool :=
-      hvalid.comp (g := fun x : (ℕ × α) × (Unit × List Bool) => (x.1, x.2.2)) (by realize_ppt)
-    simpa only [handler, reader, precomposeFunctionOracleQuery, id_eq, Functor.map_map,
-      Function.comp_def] using IsOraclePPTOn.cond (no := fun _ => pure ([] : List Bool))
-        hguard hread (by realize_ppt)
   let B' (x : ℕ × α) := ProbOracleComp.simulate (handler x) (B x)
-  have hB' : IsOraclePPTOn (encProd encUnary enc) encBool B' :=
-    hB.isOraclePPTOn_simulate (operationEncoding := encUnit) ComputableInPolyTime.id' hhandler
+  have hB' : IsOraclePPTOn (encProd encUnary enc) encBool B' := by
+    have hread (x : ℕ × α) (q : List Bool) :
+        reader x <$> ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q) =
+          padPMAC0Reply (digestWidth x) <$>
+            (List.take (digestWidth x) <$> ProbOracleComp.query ((), q)) := by
+      simp only [reader, Functor.map_map]
+    dsimp only [B', handler]
+    unfold precomposeFunctionOracleQuery
+    simp only [id_eq, hread]
+    realize_oracle_ppt [padPMAC0Reply]
   refine negligible_of_le (hPRF B' hB') fun n => le_of_eq ?_
   congr 1
   · unfold Game.withSetup

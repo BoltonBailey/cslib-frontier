@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.MAC
 public import Mathlib.Data.Nat.Choose.Basic
-import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
@@ -20,7 +19,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -148,12 +147,7 @@ theorem isOraclePPT_randomNonceForger {msgLen nonceLen : ℕ → ℕ} {bound : �
       (encProd encUnary encUnary) encUnary)
     {adversary : Forger} (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsOraclePPT encNonceTaggedMessage (randomNonceForger msgLen nonceLen bound adversary) := by
-  have hhandler : IsOraclePPTOn (encStatelessHandlerCall (encProd encUnary encBits) encUnit) encBits
-      (fun ((n, _), request) => randomNonceHandler msgLen nonceLen bound n request) := by
-    realize_ppt [randomNonceHandler, encStatelessHandlerCall]
-  exact ((hadversary.isOraclePPTOn_simulate
-      (handler := fun (n, _) request => randomNonceHandler msgLen nonceLen bound n request)
-      ComputableInPolyTime.id' hhandler).map (by fun_prop)).isOraclePPT
+  realize_oracle_ppt [randomNonceForger, randomNonceHandler]
 
 private def packTriple (e : NonceTaggedMessage) : List Bool × List Bool :=
   (e.msg, encProd encBits encBits (e.nonce, e.tag))

@@ -31,7 +31,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -760,17 +760,10 @@ private theorem computableInPolyTime_hessForkSignPost (P : PairingGroupFamily) :
 private theorem isOraclePPTOn_hessForkStep (P : PairingGroupFamily) :
     IsOraclePPTOn (encHessStepInput P) (encProd encBits encHessForkState)
       (fun x : HessStepInput P => hessForkStep P x.1 x.2.1 x.2.2) := by
-  have htag : ComputableInPolyTime (fun x : HessStepInput P => x.2.1.1)
-      (encHessStepInput P) encHessOracleOp := by
-    realize_ppt [encHessStepInput, encHandlerCall]
-  have hbranch : ∀ op : HessOracleOp,
-      IsOraclePPTOn (encHessStepInput P) (encProd encBits encHessForkState)
-        (fun x : HessStepInput P => hessForkStep P x.1 (op, x.2.1.2) x.2.2) := fun op => by
-    have _ := computableInPolyTime_hessForkHashMsgStep P
-    have _ := computableInPolyTime_hessForkSignPost P
-    have _ := hessPairDecoder.computableInPolyTime
-    cases op <;> realize_ppt [hessForkStep, encHessStepInput, encHandlerCall]
-  exact (IsOraclePPTOn.finite_cases htag hbranch).congr fun ⟨_, ⟨_, _⟩, _⟩ _ _ _ => rfl
+  have _ := computableInPolyTime_hessForkHashMsgStep P
+  have _ := computableInPolyTime_hessForkSignPost P
+  have _ := hessPairDecoder.computableInPolyTime
+  realize_oracle_ppt [hessForkStep, encHessStepInput]
 
 private theorem isOraclePPTOn_hessForkFinish (P : DecodablePairingGroupFamily) :
     IsOraclePPTOn

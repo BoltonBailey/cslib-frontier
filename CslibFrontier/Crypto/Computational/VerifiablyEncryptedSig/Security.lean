@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Scheme
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Tactic.Negligible
@@ -21,11 +20,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -309,14 +307,7 @@ private theorem isOraclePPTOn_vesToBlsHandler (P : DecodablePairingGroupFamily) 
       (fun p => vesToBlsHandler P cL kL p.1 p.2) := by
   have _ := computableInPolyTime_vesReplyCap P.toPairingGroupFamily cL kL
   have _ := computableInPolyTime_vesAdjudicateReplyWord P
-  refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum VESOracleOp)
-    (tag := fun p : VESToBLSCaller P.toPairingGroupFamily × (VESOracleOp × List Bool) => p.2.1)
-    (branch := fun op p => vesToBlsHandler P cL kL p.1 (op, p.2.2))
-    (by realize_ppt [encVESToBLSReq]) fun op => ?_).congr fun _ _ _ _ => rfl
-  cases op with
-  | hash => realize_ppt [vesToBlsHandler, encVESToBLSReq]
-  | createVES => realize_ppt [vesToBlsHandler, encVESToBLSReq]
-  | adjudicate => realize_ppt [vesToBlsHandler, encVESToBLSReq]
+  realize_oracle_ppt [vesToBlsHandler, encVESToBLSReq]
 
 private theorem isOraclePPTOn_vesToBlsRun (P : DecodablePairingGroupFamily) (cL kL : ℕ)
     {A : VESForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
@@ -326,29 +317,9 @@ private theorem isOraclePPTOn_vesToBlsRun (P : DecodablePairingGroupFamily) (cL 
           (vesToBlsHandler P cL kL caller))
         (A caller.secParam caller.groupParameters caller.signerPK caller.adjPK₁
           caller.adjPK₂)) := by
-  let ECaller := encVESToBLSCaller P.toPairingGroupFamily
-  let EIn := encHandlerCall ECaller (encFinEnum VESOracleOp) (encFinEnum Unit)
-  have hhandler : IsOraclePPTOn EIn (encProd encBits (encFinEnum Unit))
-      (fun ⟨caller, req, s⟩ => (·, s) <$> vesToBlsHandler P cL kL caller req) :=
-    ((isOraclePPTOn_vesToBlsHandler P cL kL).preprocess (input := EIn)
-      (prepare :=
-        fun p : VESToBLSCaller P.toPairingGroupFamily × (VESOracleOp × List Bool) × Unit =>
-          (p.1, p.2.1))
-      (by realize_ppt [EIn, encHandlerCall, encVESToBLSReq, ECaller])).map_with
-      (f := fun p reply => (reply, p.2.2))
-      (by realize_ppt [EIn, encHandlerCall, ECaller])
-  have hrun := hA.run_interpret_preprocess_open_of_state_le
-    (operationEncoding := encFinEnum VESOracleOp)
-    (prepare := fun c : VESToBLSCaller P.toPairingGroupFamily =>
-      (⟨c.secParam, c.groupParameters, c.signerPK, c.adjPK₁, c.adjPK₂⟩ :
-        VESPublicInput P.toPairingGroupFamily))
-    (handler := fun caller req (s : Unit) => (·, s) <$> vesToBlsHandler P cL kL caller req)
-    (by realize_ppt [ECaller]) hhandler (.const ())
-    (.const (encFinEnum Unit ()).length) (fun _ _ => le_rfl)
-  refine (hrun.map (ComputableInPolyTime.fst encWordPair (encFinEnum Unit))).congr
-    fun caller ExtState oracle ext => ?_
-  rw [OracleComp.run_interpret_sumHandler_readOnly]
-  simp
+  dsimp only [VESForger.IsOraclePPT] at hA
+  have _ := isOraclePPTOn_vesToBlsHandler P cL kL
+  realize_oracle_ppt
 
 /-- `vesToBlsForger` is uniform strict oracle-PPT whenever `description` is computable in
 polynomial time from unary `n` and `A` is uniform strict oracle-PPT. -/
