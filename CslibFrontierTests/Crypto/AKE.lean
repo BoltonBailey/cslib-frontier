@@ -11,17 +11,19 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.AKE.BR93
 import CslibFrontier.Crypto.Protocols.AKE.ECK
+import CslibFrontier.Crypto.Protocols.AKE.MSKE
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Regression and witness tests for Bellare–Rogaway 1993 and Single-Session eCK AKE
+# Regression and witness tests for Bellare–Rogaway 1993, Single-Session eCK, and Two-Stage MSKE
 
 Exercises the shared session/partnering/freshness infrastructure (`Session.lean`), the
 Bellare–Rogaway 1993 game, unauthenticated-DH active MITM attack, and signed-DH security theorems
-(`BR93.lean`), and the single-session-pair eCK game and `splitDH` security theorems (`ECK.lean`)
-from an external `module` without `import all`.
+(`BR93.lean`), the single-session-pair eCK game and `splitDH` security theorems (`ECK.lean`), and
+the active single-session-pair, fixed 2-stage MSKE game and `twoStageSignedDH` security theorems
+(`MSKE.lean`) from an external `module` without `import all`.
 
 Includes:
 * concrete session partnering and timeless `BR93Fresh` positive and negative witnesses;
@@ -35,7 +37,11 @@ Includes:
 * zero-query `< 1` non-vacuity, active slot-3 weak-PFS falsifiability witness (`10 / 11 ≥ 1 / 2`
   and `¬ SingleSessionECKSecure` on `constKeyECK`), and external-`module` usability checks for
   `splitDH_correct`, `splitDHToDDH`, `isPPT_splitDHToDDH`, `advantage_eckRealGame_splitDH_le`, and
-  `singleSessionECKSecure_splitDH`.
+  `singleSessionECKSecure_splitDH`;
+* concrete 2-stage correctness witness, zero-query `< 1` non-vacuity, active post-acceptance
+  dual-corruption plus complementary-stage reveal falsifiability witness (`constKeyMSKE`, exact
+  advantage `10 / 11 ≥ 1 / 2`, `¬ TwoStageMSKESecure`), and a concrete instantiation of
+  `mskeToEUFCMAA`, `mskeToEUFCMAB`, `mskeToDDH`, and `mskeAdvantage_twoStageSignedDH_le` on `d23`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -357,5 +363,211 @@ example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
    fun slot => isPPT_splitDHToDDH F slot adversary hadv,
    advantage_eckRealGame_splitDH_le F setup adversary n,
    singleSessionECKSecure_splitDH F setup hDDH⟩
+
+/-! ### 5. Two-stage MSKE correctness, non-vacuity, falsifiability, and usability checks -/
+
+-- Positive correctness witness for `twoStageSignedDH` on `d23`: exhibits a concrete supported
+-- two-stage execution where both stages accept and agree on session keys.
+example (n : ℕ) :
+    ∃ pkA skA pkB skB ephA0 msgA0 msgB0 keyB0 keyA0 ephA1 msgA1 msgB1 keyB1 keyA1 : List Bool,
+    ∃ okB0 okA0 okB1 okA1 : Bool,
+      (pkA, skA) ∈
+        (ProbComp.eval ((twoStageSignedDH schnorrF trivialWordSig).longTermKeyGen n)).support ∧
+      (pkB, skB) ∈
+        (ProbComp.eval ((twoStageSignedDH schnorrF trivialWordSig).longTermKeyGen n)).support ∧
+      (ephA0, msgA0) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage0Init n d23 pkA pkB skA)).support ∧
+      (msgB0, keyB0, okB0) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage0Respond n d23 pkA pkB skB
+            msgA0)).support ∧
+      (keyA0, okA0) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage0Finish n d23 pkA pkB skA
+            ephA0 msgA0 msgB0)).support ∧
+      (ephA1, msgA1) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage1Init n d23 pkA pkB skA
+            msgA0 msgB0)).support ∧
+      (msgB1, keyB1, okB1) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage1Respond n d23 pkA pkB skB
+            msgA0 msgB0 msgA1)).support ∧
+      (keyA1, okA1) ∈
+        (ProbComp.eval
+          ((twoStageSignedDH schnorrF trivialWordSig).stage1Finish n d23 pkA pkB skA
+            msgA0 msgB0 ephA1 msgA1 msgB1)).support ∧
+      okB0 = true ∧ okA0 = true ∧ keyA0 = keyB0 ∧
+      okB1 = true ∧ okA1 = true ∧ keyA1 = keyB1 := by
+  let P := twoStageSignedDH schnorrF trivialWordSig
+  obtain ⟨⟨pkA, skA⟩, hKA⟩ := PMF.support_nonempty (ProbComp.eval (P.longTermKeyGen n))
+  obtain ⟨⟨pkB, skB⟩, hKB⟩ := PMF.support_nonempty (ProbComp.eval (P.longTermKeyGen n))
+  obtain ⟨⟨ephA0, msgA0⟩, hI0⟩ :=
+    PMF.support_nonempty (ProbComp.eval (P.stage0Init n d23 pkA pkB skA))
+  obtain ⟨⟨msgB0, keyB0, okB0⟩, hR0⟩ :=
+    PMF.support_nonempty (ProbComp.eval (P.stage0Respond n d23 pkA pkB skB msgA0))
+  obtain ⟨⟨keyA0, okA0⟩, hF0⟩ :=
+    PMF.support_nonempty (ProbComp.eval (P.stage0Finish n d23 pkA pkB skA ephA0 msgA0 msgB0))
+  obtain ⟨⟨ephA1, msgA1⟩, hI1⟩ :=
+    PMF.support_nonempty (ProbComp.eval (P.stage1Init n d23 pkA pkB skA msgA0 msgB0))
+  obtain ⟨⟨msgB1, keyB1, okB1⟩, hR1⟩ :=
+    PMF.support_nonempty (ProbComp.eval (P.stage1Respond n d23 pkA pkB skB msgA0 msgB0 msgA1))
+  obtain ⟨⟨keyA1, okA1⟩, hF1⟩ :=
+    PMF.support_nonempty
+      (ProbComp.eval (P.stage1Finish n d23 pkA pkB skA msgA0 msgB0 ephA1 msgA1 msgB1))
+  exact ⟨pkA, skA, pkB, skB, ephA0, msgA0, msgB0, keyB0, keyA0, ephA1, msgA1, msgB1, keyB1, keyA1,
+    okB0, okA0, okB1, okA1, hKA, hKB, hI0, hR0, hF0, hI1, hR1, hF1,
+    twoStageSignedDH_correct schnorrF trivialWordSig n d23 hKA hKB hI0 hR0 hF0 hI1 hR1 hF1⟩
+
+/-- Zero-query MSKE adversary outputting `false`, witnessing non-vacuity (`advantage = 0 < 1`). -/
+private def zeroMSKEAdv : MSKEAdversary := fun _ _ => pure false
+
+example (n : ℕ) :
+    Game.advantage
+      (mskeRealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n)
+      (mskeIdealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n) < 1 := by
+  have hEq : mskeRealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n =
+      mskeIdealGame (twoStageSignedDH schnorrF trivialWordSig) setup23 zeroMSKEAdv n := by
+    simp [mskeRealGame, mskeIdealGame, mskeGame, zeroMSKEAdv]
+  rw [hEq, Game.advantage_self]
+  exact zero_lt_one
+
+/-- Insecure constant-key 2-stage MSKE protocol outputting `[]` in both stages against
+`constIdealKey`. -/
+private noncomputable def constKeyMSKE : MSKEProtocol schnorrF where
+  longTermKeyGen _ := pure ([], [])
+  stage0Init _ _ _ _ _ := pure ([], [])
+  stage0Respond _ _ _ _ _ _ := pure ([], [], true)
+  stage0Finish _ _ _ _ _ _ _ _ := pure ([], true)
+  stage1Init _ _ _ _ _ _ _ := pure ([], [])
+  stage1Respond _ _ _ _ _ _ _ _ := pure ([], [], true)
+  stage1Finish _ _ _ _ _ _ _ _ _ _ := pure ([], true)
+  idealKey := constIdealKey
+
+/-- Active 11-query MSKE adversary completing Stage 0 and Stage 1, issuing post-acceptance dual
+long-term `corrupt` queries and revealing the complementary Stage 1 keys on both sides, then
+challenging Stage 0 via `testStage`. -/
+private def mskeForwardSecretAttackAdv : MSKEAdversary := fun _ _ => do
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Init, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Respond, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage0Finish, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Init, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Respond, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.sendStage1Finish, [])
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .left)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.corrupt, encRole .right)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.left, 1⟩)
+  let _ ← List.take 0 <$> ProbOracleComp.query (.revealStage, encMSKEStageQuery ⟨.right, 1⟩)
+  let chall ← List.take 2 <$> ProbOracleComp.query (.testStage, encMSKEStageQuery ⟨.left, 0⟩)
+  return (chall == encSilentOption encBits (some []))
+
+private theorem isOraclePPT_mskeForwardSecretAttackAdv :
+    IsOraclePPT encBool mskeForwardSecretAttackAdv := by
+  realize_ppt [mskeForwardSecretAttackAdv]
+
+private theorem mskeGame_constKeyMSKE_false (n : ℕ) :
+    mskeGame constKeyMSKE setup23 false mskeForwardSecretAttackAdv n = PMF.pure true := by
+  simp only [mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
+    ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
+    mskeFreshBool, MSKEState.stageState, MSKEState.setStageState, MSKEStageState.finOf,
+    MSKEStageState.keyOf, MSKEStageState.markRevealed, MSKEStageState.freshBool,
+    decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
+  simp [encSilentOption_some, encBits]
+
+private theorem mskeAdvantage_constKeyMSKE (n : ℕ) :
+    Game.advantage
+      (mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n)
+      (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) = (10 : ℝ≥0) / 11 := by
+  have hReal : mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n = PMF.pure true :=
+    mskeGame_constKeyMSKE_false n
+  have hIdeal : (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) true =
+      (1 : ENNReal) / 11 := by
+    have hEq : mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n =
+        (constIdealKey d23).map fun k =>
+          (List.take 2 (encSilentOption encBits (some k)) ==
+            encSilentOption encBits (some [])) := by
+      simp only [mskeIdealGame, mskeGame, setup23, constKeyMSKE, mskeForwardSecretAttackAdv,
+        ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, pmf_norm, mskeChallenger,
+        mskeFreshBool, MSKEState.stageState, MSKEState.setStageState, MSKEStageState.finOf,
+        MSKEStageState.keyOf, MSKEStageState.markRevealed, MSKEStageState.freshBool,
+        decRole_encRole, decMSKEStageQuery.decode_enc, Prod.map]
+      simp [PMF.map, Function.comp_def]
+    rw [hEq]
+    exact constIdealKey_hit_d23
+  rw [hReal]
+  exact advantage_pure_true_of_hit_one_eleventh _ hIdeal
+
+-- Negative falsifiability & active forward-secrecy / stage-independence witness: `constKeyMSKE`
+-- is broken with exact advantage `10 / 11 ≥ 1 / 2` despite post-acceptance dual corruption and
+-- Stage 1 key reveals, and is not `TwoStageMSKESecure`.
+example (n : ℕ) :
+    Game.advantage
+      (mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n)
+      (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) = (10 : ℝ≥0) / 11 ∧
+    (1 : ℝ≥0) / 2 ≤ Game.advantage
+      (mskeRealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n)
+      (mskeIdealGame constKeyMSKE setup23 mskeForwardSecretAttackAdv n) ∧
+    IsOraclePPT encBool mskeForwardSecretAttackAdv ∧
+    ¬ TwoStageMSKESecure constKeyMSKE setup23 := by
+  refine ⟨mskeAdvantage_constKeyMSKE n,
+    by rw [mskeAdvantage_constKeyMSKE]; exact_mod_cast (by norm_num : (1 : ℝ) / 2 ≤ 10 / 11),
+    isOraclePPT_mskeForwardSecretAttackAdv, ?_⟩
+  intro hsec
+  exact not_negligible_const (c := (10 : ℝ≥0) / 11) (by norm_num)
+    ((hsec mskeForwardSecretAttackAdv isOraclePPT_mskeForwardSecretAttackAdv).congr
+      mskeAdvantage_constKeyMSKE)
+
+-- Concrete external-module instantiation on `d23`, `trivialWordSig`, and `zeroMSKEAdv`, verifying
+-- the public signatures of `mskeToEUFCMAA`, `mskeToEUFCMAB`, `mskeToDDH`, their PPT certificates,
+-- and `mskeAdvantage_twoStageSignedDH_le` without `import all`.
+example (n : ℕ) :
+    let setupComp : ℕ → ProbComp schnorrF.Desc := fun _ => pure d23
+    let sigBound : ℕ → ℕ → ℕ := fun _ m => m
+    IsOraclePPT (encProd encBits encBits)
+      (mskeToEUFCMAA schnorrF trivialWordSig setupComp sigBound false zeroMSKEAdv) ∧
+    IsOraclePPT (encProd encBits encBits)
+      (mskeToEUFCMAB schnorrF trivialWordSig setupComp sigBound false zeroMSKEAdv) ∧
+    (mskeToDDH schnorrF trivialWordSig 0 zeroMSKEAdv).IsPPT ∧
+    (mskeToDDH schnorrF trivialWordSig 1 zeroMSKEAdv).IsPPT ∧
+    Game.advantage
+      (mskeRealGame (twoStageSignedDH schnorrF trivialWordSig)
+        (fun m => ProbComp.eval (setupComp m)) zeroMSKEAdv n)
+      (mskeIdealGame (twoStageSignedDH schnorrF trivialWordSig)
+        (fun m => ProbComp.eval (setupComp m)) zeroMSKEAdv n) ≤
+      Game.succProbability (ProbComp.eval (trivialWordSig.eufCmaGame
+        (mskeToEUFCMAA schnorrF trivialWordSig setupComp sigBound false zeroMSKEAdv) n)) +
+      Game.succProbability (ProbComp.eval (trivialWordSig.eufCmaGame
+        (mskeToEUFCMAB schnorrF trivialWordSig setupComp sigBound false zeroMSKEAdv) n)) +
+      Game.succProbability (ProbComp.eval (trivialWordSig.eufCmaGame
+        (mskeToEUFCMAA schnorrF trivialWordSig setupComp sigBound true zeroMSKEAdv) n)) +
+      Game.succProbability (ProbComp.eval (trivialWordSig.eufCmaGame
+        (mskeToEUFCMAB schnorrF trivialWordSig setupComp sigBound true zeroMSKEAdv) n)) +
+      ∑ stage : Fin 2,
+        Game.advantage
+          (schnorrF.ddhRealGame (fun m => ProbComp.eval (setupComp m))
+            (mskeToDDH schnorrF trivialWordSig stage zeroMSKEAdv) n)
+          (schnorrF.ddhRandomGame (fun m => ProbComp.eval (setupComp m))
+            (mskeToDDH schnorrF trivialWordSig stage zeroMSKEAdv) n) +
+      10 / (2 : ℝ≥0) ^ n := by
+  have hsetup : IsPPTOn encUnary schnorrF.encDesc (fun _ : ℕ => pure d23) := by ppt
+  have hsigPoly : ComputableInPolyTime (fun p : ℕ × ℕ => p.2)
+      (encProd encUnary encUnary) encUnary :=
+    ComputableInPolyTime.snd encUnary encUnary
+  have hadv : IsOraclePPT encBool zeroMSKEAdv := by realize_ppt [zeroMSKEAdv]
+  have hsigBound : ∀ keys ∈ (ProbComp.eval (trivialWordSig.keyGen n)).support, ∀ msg sig,
+      sig ∈ (ProbComp.eval (trivialWordSig.sign keys.2 msg)).support → sig.length ≤ msg.length := by
+    intro keys _ msg sig hsig
+    simp only [trivialWordSig, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hsig
+    simp [hsig]
+  exact ⟨isOraclePPT_mskeToEUFCMAA schnorrF trivialWordSig _ _ false zeroMSKEAdv
+      hsetup hsigPoly hadv,
+    isOraclePPT_mskeToEUFCMAB schnorrF trivialWordSig _ _ false zeroMSKEAdv
+      hsetup hsigPoly hadv,
+    isPPT_mskeToDDH schnorrF trivialWordSig 0 zeroMSKEAdv hadv,
+    isPPT_mskeToDDH schnorrF trivialWordSig 1 zeroMSKEAdv hadv,
+    mskeAdvantage_twoStageSignedDH_le schnorrF trivialWordSig _ _ zeroMSKEAdv n hsigBound⟩
 
 end CslibFrontierTests.Crypto.AKE
