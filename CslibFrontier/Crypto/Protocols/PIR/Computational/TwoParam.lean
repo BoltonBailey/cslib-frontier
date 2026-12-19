@@ -7,8 +7,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Nonuniform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Two-Parameter Single-Server cPIR
@@ -36,6 +39,10 @@ applies to each schedule.
   uniform family privacy for every unary polynomial-time size schedule.
 * `SingleServerCPIRTwoParam.IsNonuniformPrivate`: nonuniform family privacy for every polynomially
   bounded size schedule.
+* `Cslib.Crypto.Protocols.PIR.Computational.ceilSqrt`: integer ceiling square root `⌈√N⌉`.
+* `Cslib.Crypto.Protocols.PIR.Computational.padFlatToMatrixIdx`,
+  `Cslib.Crypto.Protocols.PIR.Computational.padFlatToMatrixDb`: row-major embedding of an arbitrary
+  flat index `Fin N` and database `Fin N → α` into a zero-padded `ceilSqrt N × ceilSqrt N` matrix.
 
 ## Main results
 
@@ -49,6 +56,11 @@ applies to each schedule.
 * `SingleServerCPIRTwoParam.IsChosenIndexPrivate.isCompPrivate`,
   `SingleServerCPIRTwoParam.IsNonuniformPrivate.isCompPrivate`: the family implications, across
   polynomial-time schedules.
+* `le_sq_ceilSqrt`, `ceilSqrt_le`, `ceilSqrt_le_sqrt_add_one`, `sq_ceilSqrt_sub_one_lt`,
+  `lt_mul_of_ceilSqrt_sub_one_mul`, `polynomiallyBounded_ceilSqrt`, `computableInPolyTime_ceilSqrt`,
+  `computableInPolyTime_ceilSqrtOneHot`, `polynomiallyBounded_encSilentOption_ceilSqrtOneHot`,
+  `padFlatToMatrixDb_padFlatToMatrixIdx`: shared ceiling square root bounds, complexity helpers,
+  and padded matrix round-trip equations.
 
 ## Scope and modeling boundaries
 
@@ -242,5 +254,140 @@ private example : download.IsCorrect ∧ download.IsStatCorrect (fun _ _ => 0) �
     simp [download]
 
 end SingleServerCPIRTwoParam
+
+/-! ### Ceiling Square Root and Zero-Padded Square-Matrix Indexing -/
+
+/-- Integer ceiling square root `⌈√N⌉`: `0` when `N = 0` and `Nat.sqrt (N - 1) + 1` otherwise. -/
+@[expose] def ceilSqrt (N : ℕ) : ℕ :=
+  if N = 0 then 0 else Nat.sqrt (N - 1) + 1
+
+/-- Ceiling square root of `0` is `0`. -/
+@[simp, scoped grind =] theorem ceilSqrt_zero : ceilSqrt 0 = 0 := rfl
+
+/-- Every `N` fits inside a `ceilSqrt N × ceilSqrt N` square matrix. -/
+theorem le_sq_ceilSqrt (N : ℕ) : N ≤ ceilSqrt N ^ 2 := by
+  by_cases h0 : N = 0
+  · simp [h0]
+  · simp only [ceilSqrt, h0, ↓reduceIte, sq]
+    have hlt := Nat.lt_succ_sqrt (N - 1)
+    rw [Nat.succ_eq_add_one] at hlt
+    omega
+
+scoped grind_pattern le_sq_ceilSqrt => ceilSqrt N
+
+/-- `ceilSqrt N` is at most `N`. -/
+theorem ceilSqrt_le (N : ℕ) : ceilSqrt N ≤ N := by
+  by_cases h0 : N = 0
+  · simp [h0]
+  · simp only [ceilSqrt, h0, ↓reduceIte]
+    have hle := Nat.sqrt_le_self (N - 1)
+    omega
+
+scoped grind_pattern ceilSqrt_le => ceilSqrt N
+
+/-- `ceilSqrt N` is at most `Nat.sqrt N + 1`. -/
+theorem ceilSqrt_le_sqrt_add_one (N : ℕ) : ceilSqrt N ≤ Nat.sqrt N + 1 := by
+  by_cases h0 : N = 0
+  · simp [h0]
+  · simp only [ceilSqrt, h0, ↓reduceIte]
+    exact Nat.add_le_add_right (Nat.sqrt_le_sqrt (Nat.sub_le N 1)) 1
+
+/-- For positive `N`, `(ceilSqrt N - 1) ^ 2 < N`, giving tightness of the ceiling square root. -/
+theorem sq_ceilSqrt_sub_one_lt {N : ℕ} (hN : 0 < N) : (ceilSqrt N - 1) ^ 2 < N := by
+  have h0 : N ≠ 0 := hN.ne'
+  simp only [ceilSqrt, h0, ↓reduceIte, Nat.add_sub_cancel, sq]
+  have hsq := Nat.sqrt_le (N - 1)
+  omega
+
+/-- Sublinearity bridge for `ceilSqrt`-padded `B`-bit block-matrix schemes: whenever
+`t < (ceilSqrt N - 1) * B` and, writing `ceilSqrt N = s + 1`, we have
+`s * wire ≤ (s ^ 2 + 1) * t`, it follows that `wire < N * B`. -/
+theorem lt_mul_of_ceilSqrt_sub_one_mul {N B t wire : ℕ}
+    (h : t < (ceilSqrt N - 1) * B)
+    (hwire : ∀ s, ceilSqrt N = s + 1 → s * wire ≤ (s ^ 2 + 1) * t) :
+    wire < N * B := by
+  have hs_pos : 0 < ceilSqrt N - 1 := Nat.pos_of_mul_pos_right ((Nat.zero_le _).trans_lt h)
+  have hsq : (ceilSqrt N - 1) ^ 2 + 1 ≤ N :=
+    sq_ceilSqrt_sub_one_lt (lt_of_lt_of_le (by omega) (ceilSqrt_le N))
+  set s := ceilSqrt N - 1
+  have h1 : s * wire ≤ (s ^ 2 + 1) * t := hwire s (by omega)
+  have h2 : (s ^ 2 + 1) * t < (s ^ 2 + 1) * (s * B) :=
+    Nat.mul_lt_mul_of_pos_left h (Nat.succ_pos _)
+  have h3 : (s ^ 2 + 1) * (s * B) ≤ s * (N * B) := by
+    rw [← Nat.mul_assoc, Nat.mul_comm (s ^ 2 + 1) s, Nat.mul_assoc]
+    exact Nat.mul_le_mul_left s (Nat.mul_le_mul_right B hsq)
+  exact Nat.lt_of_mul_lt_mul_left (lt_of_le_of_lt h1 (lt_of_lt_of_le h2 h3))
+
+/-- Taking `ceilSqrt` pointwise preserves `PolynomiallyBounded` size schedules. -/
+theorem polynomiallyBounded_ceilSqrt {N : ℕ → ℕ} (hN : PolynomiallyBounded N) :
+    PolynomiallyBounded fun κ => ceilSqrt (N κ) :=
+  hN.mono_of_le fun κ => ceilSqrt_le (N κ)
+
+/-- Taking `ceilSqrt` pointwise preserves unary polynomial-time computability. -/
+theorem computableInPolyTime_ceilSqrt {N : ℕ → ℕ}
+    (hN : ComputableInPolyTime N encUnary encUnary) :
+    ComputableInPolyTime (fun κ => ceilSqrt (N κ)) encUnary encUnary := by
+  have hsub : ComputableInPolyTime (fun κ => N κ - 1) encUnary encUnary := by
+    realize_ppt
+  have hsqrt : ComputableInPolyTime (fun κ => Nat.sqrt (N κ - 1)) encUnary encUnary :=
+    ComputableInPolyTime.unary_sqrt.comp hsub
+  have heq : (fun κ => ceilSqrt (N κ)) =
+      fun κ => if decide (N κ = 0) then 0 else Nat.sqrt (N κ - 1) + 1 := by
+    funext κ
+    simp [ceilSqrt]
+  rw [heq]
+  realize_ppt
+
+/-- Computing the length-`ceilSqrt (N κ)` one-hot column selector from `(1^κ, w)` is
+polynomial-time for any unary polynomial-time size schedule `N`. -/
+theorem computableInPolyTime_ceilSqrtOneHot {N : ℕ → ℕ}
+    (hN : ComputableInPolyTime N encUnary encUnary) :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool => oneHotNat (ceilSqrt (N p.1)) (ofBits p.2 % ceilSqrt (N p.1)))
+      (encProd encUnary encBits) encBits := by
+  have hs := computableInPolyTime_ceilSqrt hN
+  realize_ppt
+
+/-- The optional length-`ceilSqrt (N κ)` one-hot column selector encoding has polynomially bounded
+length along any `PolynomiallyBounded` size schedule `N`. -/
+theorem polynomiallyBounded_encSilentOption_ceilSqrtOneHot {N : ℕ → ℕ}
+    (hN : PolynomiallyBounded N) (i : ∀ κ, Option (Fin (N κ))) :
+    PolynomiallyBounded (fun κ => (encSilentOption encBits
+      ((i κ).map fun a : Fin (N κ) =>
+        oneHotNat (ceilSqrt (N κ)) (a.val % ceilSqrt (N κ)))).length) :=
+  ((polynomiallyBounded_ceilSqrt hN).add (.const 1)).mono_of_le fun κ => by
+    cases i κ with
+    | none => simp [encSilentOption]
+    | some a =>
+      simp only [Option.map_some, encSilentOption, Function.Embedding.coeFn_mk, Option.elim_some,
+        List.length_cons, encBits_apply, length_oneHotNat]
+      omega
+
+/-- Row-major reindexing of an arbitrary flat index `i : Fin N` into the `ceilSqrt N × ceilSqrt N`
+padded square matrix. -/
+@[expose] def padFlatToMatrixIdx (N : ℕ) (i : Fin N) : Fin (ceilSqrt N) × Fin (ceilSqrt N) :=
+  flatToMatrixIdx (ceilSqrt N) ⟨i.val, lt_of_lt_of_le i.isLt (le_sq_ceilSqrt N)⟩
+
+/-- Row-major view of a flat database `x : Fin N → α` zero-padded with `default` to a
+`ceilSqrt N × ceilSqrt N` square matrix. -/
+@[expose] def padFlatToMatrixDb {α : Type} (N : ℕ) (default : α) (x : Fin N → α) :
+    Fin (ceilSqrt N) × Fin (ceilSqrt N) → α :=
+  flatToMatrixDb (ceilSqrt N) fun k => if h : k.val < N then x ⟨k.val, h⟩ else default
+
+/-- Looking up `padFlatToMatrixIdx N i` in `padFlatToMatrixDb N default x` recovers `x i`. -/
+@[simp, scoped grind =] theorem padFlatToMatrixDb_padFlatToMatrixIdx {α : Type} (N : ℕ)
+    (default : α) (x : Fin N → α) (i : Fin N) :
+    padFlatToMatrixDb N default x (padFlatToMatrixIdx N i) = x i := by
+  simp [padFlatToMatrixDb, padFlatToMatrixIdx, i.isLt]
+
+/-- Row coordinate of `padFlatToMatrixIdx N i` is `i.val / ceilSqrt N`. -/
+@[simp, scoped grind =] theorem val_padFlatToMatrixIdx_fst (N : ℕ) (i : Fin N) :
+    (padFlatToMatrixIdx N i).1.val = i.val / ceilSqrt N :=
+  val_flatToMatrixIdx_fst (ceilSqrt N) ⟨i.val, lt_of_lt_of_le i.isLt (le_sq_ceilSqrt N)⟩
+
+/-- Column coordinate of `padFlatToMatrixIdx N i` is `i.val % ceilSqrt N`. -/
+@[simp, scoped grind =] theorem val_padFlatToMatrixIdx_snd (N : ℕ) (i : Fin N) :
+    (padFlatToMatrixIdx N i).2.val = i.val % ceilSqrt N :=
+  val_flatToMatrixIdx_snd (ceilSqrt N) ⟨i.val, lt_of_lt_of_le i.isLt (le_sq_ceilSqrt N)⟩
 
 end Cslib.Crypto.Protocols.PIR.Computational

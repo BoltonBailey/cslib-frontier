@@ -1992,6 +1992,7 @@ public import CslibFrontier.Computability.Complexity.Classes.O2P
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv.Partials
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.RoundCollapse
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWETwoParam
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryProfilesPrefixData
 public import CslibFrontier.Foundations.Quantum.LocalSupport
 public import CslibFrontier.Computability.Complexity.FineGrained.MaxSAT.PolyTime
@@ -18567,6 +18568,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CutCurve
 public import CslibFrontier.Crypto.Primitives.Garbling.BMR16
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 public import CslibFrontier.Logics.BooleanClone.Affine
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierTwoParam
 public import CslibFrontier.Foundations.Data.Code.Duality
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
 public import CslibFrontier.Probability.Fooling

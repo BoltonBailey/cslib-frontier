@@ -39,6 +39,8 @@ centered-binomial noise parameter `η κ`.
 
 * `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_lweBlockFamily`: zero-error correctness
   whenever `B κ < w κ` and `2 ^ (B κ + 1) * (s κ * (2 ^ B κ - 1) * η κ) < 2 ^ w κ` for every `κ`.
+* `Cslib.Crypto.Protocols.PIR.Computational.SingleServerCPIRFamily.decisionLWE_chosenIndexPrivate`:
+  generic two-hop `DecisionLWE` lift to adaptive chosen-index family privacy.
 * `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_lweBlockFamily`: adaptive
   chosen-index (hence uniform query-level via `.isCompPrivate`) computational privacy via a two-hop
   reduction to `DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ))`.
@@ -131,6 +133,45 @@ theorem eval_serverQuery_lweBlockFamily (n w η s B : ℕ → ℕ) (κ : ℕ) (i
     eval_serverQuery_lweBlockMatrixCPIR, val_flatToMatrixIdx_snd]
   rfl
 
+namespace SingleServerCPIRFamily
+
+/-- **`DecisionLWE` implies adaptive chosen-index family privacy**: if a `SingleServerCPIRFamily`'s
+server query at `i : ι κ` is the encoded real LWE matrix (with centered-binomial noise
+`LWE.noiseLaw (w κ) (η κ)`) shifted in column `0` at a polynomial-time row `colOf κ (encIdx κ i)`,
+and `n, m, w, B` are computable in unary polynomial time, then `DecisionLWE` implies
+`P.IsChosenIndexPrivate encIdx`. -/
+theorem decisionLWE_chosenIndexPrivate {ι β : ℕ → Type} {P : SingleServerCPIRFamily ι β}
+    {encIdx : ∀ κ, ι κ ↪ List Bool} {n m w η B : ℕ → ℕ}
+    {colOf : ℕ → List Bool → ℕ}
+    (hLWE : DecisionLWE n m w (fun κ => LWE.noiseLaw (w κ) (η κ)))
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hcol : ComputableInPolyTime (fun p : ℕ × List Bool => colOf p.1 p.2)
+      (encProd encUnary encBits) encNat)
+    (hquery : ∀ κ i, ProbComp.eval (P.serverQuery κ i) =
+      (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
+        (addScaleToCol0 (n κ) (m κ) (w κ) (B κ) (colOf κ (encIdx κ i)))) :
+    P.IsChosenIndexPrivate encIdx := by
+  let Q : SingleServerCPIR (List Bool) Unit :=
+    { query := fun κ word => lweQuerySerialized (n κ) (m κ) (w κ) (η κ) (B κ) (colOf κ word)
+      answer := fun _ _ _ => []
+      reconstruct := fun _ _ _ _ => () }
+  have hQq : ∀ κ word, ProbComp.eval (Q.serverQuery κ word) =
+      (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
+        (addScaleToCol0 (n κ) (m κ) (w κ) (B κ) (colOf κ word)) := fun κ word => by
+    rw [← LWE.eval_keyGenSerialized_publicWord n m w η κ]
+    simp only [Q, SingleServerCPIR.serverQuery_eq, lweQuerySerialized, pmf_norm, Function.comp_def]
+    rfl
+  have hQ : Q.IsChosenIndexPrivate encBits :=
+    Computational.decisionLWE_chosenIndexPrivate (P := Q) (B := B) (colOf := colOf)
+      hLWE hn hm hw hB hcol hQq
+  exact isChosenIndexPrivate_of_serverQuery hQ fun κ i =>
+    (hquery κ i).trans (hQq κ (encIdx κ i)).symm
+
+end SingleServerCPIRFamily
+
 /-- **Adaptive chosen-index computational privacy of `lweBlockFamily`**: two-hop reduction to
 `DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ))` for binary-encoded flat indices
 `encFinNat (s κ ^ 2)` (and implies `IsCompPrivate` via `.isCompPrivate`). -/
@@ -140,28 +181,12 @@ theorem isChosenIndexPrivate_lweBlockFamily {n w η s B : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary)
     (hs : ComputableInPolyTime s encUnary encUnary)
     (hB : ComputableInPolyTime B encUnary encUnary) :
-    (lweBlockFamily n w η s B).IsChosenIndexPrivate fun κ => encFinNat (s κ ^ 2) := by
-  let Q : SingleServerCPIR (List Bool) Unit :=
-    { query := fun κ word => lweQuerySerialized (n κ) (s κ) (w κ) (η κ) (B κ) (ofBits word % s κ)
-      answer := fun _ _ _ => []
-      reconstruct := fun _ _ _ _ => () }
-  have hQq : ∀ κ word, ProbComp.eval (Q.serverQuery κ word) =
-      (LWE.realEnsemble n s w (fun k => LWE.noiseLaw (w k) (η k)) κ).map
-        (addScaleToCol0 (n κ) (s κ) (w κ) (B κ) (ofBits word % s κ)) := by
-    intro κ word
-    rw [← LWE.eval_keyGenSerialized_publicWord n s w η κ]
-    simp only [Q, SingleServerCPIR.serverQuery_eq, lweQuerySerialized, pmf_norm, Function.comp_def]
-    rfl
-  have hcol : ComputableInPolyTime (fun p : ℕ × List Bool => ofBits p.2 % s p.1)
-      (encProd encUnary encBits) encNat := by
-    realize_ppt
-  have hQ : Q.IsChosenIndexPrivate encBits :=
-    decisionLWE_chosenIndexPrivate (P := Q) (B := B) (colOf := fun κ word => ofBits word % s κ)
-      hLWE hn hs hw hB hcol hQq
-  exact SingleServerCPIRFamily.isChosenIndexPrivate_of_serverQuery hQ fun κ i => by
-    simpa only [encFinNat_apply, ofBits_encNat] using
-      (eval_serverQuery_lweBlockFamily n w η s B κ i).trans (by
-        simpa only [encFinNat_apply, ofBits_encNat] using (hQq κ (encFinNat (s κ ^ 2) i)).symm)
+    (lweBlockFamily n w η s B).IsChosenIndexPrivate fun κ => encFinNat (s κ ^ 2) :=
+  SingleServerCPIRFamily.decisionLWE_chosenIndexPrivate
+    (colOf := fun κ word => ofBits word % s κ)
+    hLWE hn hs hw hB (by realize_ppt) fun κ i => by
+      simpa only [encFinNat_apply, ofBits_encNat] using
+        eval_serverQuery_lweBlockFamily n w η s B κ i
 
 /-! ### 3. Communication Bounds and Sublinearity -/
 
