@@ -13,8 +13,8 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.Matrix.Card
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -249,19 +249,13 @@ section DecidableIndex
 
 variable [DecidableEq m] [DecidableEq n]
 
-omit [Field K] in
-private theorem card_matrix_eq_pow :
-    Fintype.card (Matrix m n K) = Fintype.card K ^ (Fintype.card m * Fintype.card n) := by
-  change Fintype.card (m → n → K) = _
-  rw [Fintype.card_fun, Fintype.card_fun, ← pow_mul, mul_comm]
-
 /-- At least a quarter of the square matrices over every finite field are invertible. -/
 theorem card_matrix_le_four_mul_card_GL :
     Fintype.card (Matrix n n K) ≤ 4 * Nat.card (GL n K) := by
   let e := Fintype.equivFin n
   have hGL : Nat.card (GL n K) = Nat.card (GL (Fin (Fintype.card n)) K) :=
     Nat.card_congr (Units.mapEquiv (reindexAlgEquiv K K e).toMulEquiv).toEquiv
-  rw [card_matrix_eq_pow, pow_mul, hGL, card_GL_field]
+  rw [Cslib.Matrix.card_eq_pow, pow_mul, hGL, card_GL_field]
   exact pow_mul_le_four_mul_prod_sub Fintype.one_lt_card (Fintype.card n)
 
 /-- Counting step for finite-field rigidity bounds: over a finite field `K` of size `q`, fewer than
@@ -317,7 +311,7 @@ theorem card_rank_le_mul_lt (r : ℕ) :
     rw [hzero, pow_zero, mul_one]
     calc #{B : Matrix m n K | B.rank ≤ r}
         ≤ Fintype.card (Matrix m n K) := card_le_univ _
-      _ = q ^ (M * N) := card_matrix_eq_pow
+      _ = q ^ (M * N) := Cslib.Matrix.card_eq_pow
       _ < 4 * q ^ (M * N) := by
           have : 0 < q ^ (M * N) := Nat.pow_pos (by omega)
           omega
@@ -406,7 +400,7 @@ private theorem card_rigidity_lt_mul_pow_lt {r s t : ℕ}
   set N := Fintype.card n
   set L := Nat.log q (M * N) + 2
   have hq : 2 ≤ q := Fintype.one_lt_card
-  rw [card_matrix_eq_pow]
+  rw [Cslib.Matrix.card_eq_pow]
   rcases Nat.eq_zero_or_pos s with rfl | hs
   · rw [filter_false_of_mem fun A _ => Nat.not_lt_zero (A.rigidity r), card_empty, zero_mul]
     exact Nat.pow_pos (by omega)
@@ -498,7 +492,7 @@ theorem one_sub_lt_card_rigidity_eq_mul_sub_div (r : ℕ) :
         #{A : Matrix m n K | A.rigidity r < s} := by
       congr 1
       exact filter_congr fun A _ => by have : A.rigidity r ≤ s := A.rigidity_le_mul_sub r; omega
-    rw [heq_set, card_matrix_eq_pow]
+    rw [heq_set, Cslib.Matrix.card_eq_pow]
     have hsMN : s ≤ M * N := Nat.mul_le_mul (Nat.sub_le M r) (Nat.sub_le N r)
     have hV : (∑ j ∈ range s, (M * N).choose j * (q - 1) ^ j) ≤
         2 ^ (M * N) * q ^ (s - 1) := by
