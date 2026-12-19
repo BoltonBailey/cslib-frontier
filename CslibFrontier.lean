@@ -263,6 +263,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNon
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Liveness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.Crypto.Computational.EvenMansour
+public import CslibFrontier.Foundations.Analysis.Sobolev.PolarizationHeatKernel
 public import CslibFrontier.Algorithms.Dijkstra.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.MachineLearning.PACLearning.NatarajanLowerBound
