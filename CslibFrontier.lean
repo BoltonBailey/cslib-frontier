@@ -12135,6 +12135,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Spec
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.ForwardSecurity
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.EdgeUpdate
 public import CslibFrontier.Computability.Kolmogorov.BipartiteMatcher
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.BagMask
@@ -16721,6 +16722,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowTasks
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.PBWUniversalAndFiltration
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 public import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 public import CslibFrontier.Probability.PMF.SqrtExpect
