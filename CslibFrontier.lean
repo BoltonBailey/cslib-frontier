@@ -1456,6 +1456,7 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridge
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateCriticalLimit
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Simulation
 public import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
+public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Simulations
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 public import CslibFrontier.Computability.Pebbling.Reversible
 public import CslibFrontier.Foundations.Probability.SmoothTests
@@ -2332,6 +2333,7 @@ public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.Potential
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Concrete
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Maintenance.OverfullScan
+public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.LowerBound
 public import CslibFrontier.Algorithms.WordRAM.DFS.Collect
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Init
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Concrete
@@ -8262,6 +8264,7 @@ public import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.ReverseTwoPoint
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverSplit
+public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Basic
 public import CslibFrontier.Crypto.Computational.UndeniableSig.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
@@ -17839,6 +17842,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Cloc
 public import CslibFrontier.Computability.Probabilistic.Sampling.F4
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveReadCopy
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked.C2SP
+public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.DualWitness
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
