@@ -280,6 +280,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystem
 public import CslibFrontier.Computability.Circuit.Boolean.UniformTC0
 public import CslibFrontier.DataStructure.StateTransition.ClientMap
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Growth
+public import CslibFrontier.Crypto.Primitives.Masking.ISW
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SeparatorSide
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.TwoMask
@@ -7452,6 +7453,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF
 public import CslibFrontier.Algorithms.Reachability.Savitch
 public import CslibFrontier.Computability.Languages.Code.KraftMaximal
+public import CslibFrontier.Crypto.Primitives.Masking.Basic
 public import CslibFrontier.Probability.FiniteSampleInformation.Estimation
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentCorners
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
@@ -13298,6 +13300,7 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
 public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
+public import CslibFrontier.Crypto.Primitives.Masking.Composition
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.FreeLieMonomials
 public import CslibFrontier.Probability.Renyi
 public import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
