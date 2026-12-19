@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 
 /-!
@@ -324,11 +325,6 @@ theorem frameFields_ne_of_length_ne {fs₁ fs₂ : List (List Byte)} {b₁ b₂ 
       exact ih hpfs₁ hpfs₂ hlen hrest
 
 /-! ### RFC 9497 context string, standalone DSTs, and wire transcripts -/
-
-/-- Encode an ASCII string as a list of `Cslib.Crypto.Byte`, taking each character code modulo
-`256`. Intended for ASCII protocol labels and ciphersuite identifiers. -/
-@[expose] def asciiBytes (s : String) : List Byte :=
-  s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
 
 /-- RFC 9497 mode byte `0x00` for base `OPRF` (locator not verified). -/
 @[expose] def modeOPRF : Byte := 0x00

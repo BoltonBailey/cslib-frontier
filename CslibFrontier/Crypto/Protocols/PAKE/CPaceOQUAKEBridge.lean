@@ -564,8 +564,8 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
     ((OPRF.RFC9497.Wire.frameFields_isSome_iff (fs := [prs, pubCtx2, s1Out.key])).mpr (by
       simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
       exact ⟨hprs, hpub2Len, hs1KeyLen ▸ hf.nISK_lt⟩))
-  let ePRS := p.kdf.expand (p.kdf.extract (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "OQUAKE-context")
-    framed) (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "effective_PRS") p.nKey
+  let ePRS := p.kdf.expand (p.kdf.extract (p.dst ++ asciiBytes "OQUAKE-context")
+    framed) (p.dst ++ asciiBytes "effective_PRS") p.nKey
   have hePRS : oquakeEffectivePRS p.oquakeConfig prs pubCtx2 (some s1Out.key) = some ePRS := by
     simp only [oquakeEffectivePRS, CPaceOquakeBridgeParams.oquakeConfig, Option.bind_eq_bind,
       Option.getD_some, hframed, Option.bind_some, ePRS]
@@ -592,9 +592,9 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
     oquake_feistel_invert p.oquakeConfig ePRS pk rOquake (p.bua.keyGen_pk_length kgRand) hr
   let enc := p.bua.encaps pk encRand
   let prk2 := p.kdf.extract ePRS
-    (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "OQUAKE" ++ s ++ t ++ rho ++ pk ++ enc.2 ++ enc.1)
-  let confirm := p.kdf.expand prk2 (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "confirm") p.nKc
-  let key2 := p.kdf.expand prk2 (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "key") p.nKey
+    (p.dst ++ asciiBytes "OQUAKE" ++ s ++ t ++ rho ++ pk ++ enc.2 ++ enc.1)
+  let confirm := p.kdf.expand prk2 (p.dst ++ asciiBytes "confirm") p.nKc
+  let key2 := p.kdf.expand prk2 (p.dst ++ asciiBytes "key") p.nKey
   obtain ⟨th2, hth2⟩ := Option.isSome_iff_exists.mp
     ((transcriptHash_isSome_iff (kdf := p.kdf) (dst := p.dst) (label := "OQUAKE")
       (fields := [pubCtx2, s, t, rho, enc.2, confirm])).mpr (by
@@ -617,8 +617,8 @@ theorem bridgedCPaceOquake_honest_correctness [DecidableEq G] (p : CPaceOquakeBr
     rfl
   let clientOut : CPaceOquakeClientOutput :=
     { key := p.kdf.expand (p.kdf.extract key2 (p.dst ++
-        OPRF.RFC9497.Wire.asciiBytes "CPaceOQUAKE" ++ th2 ++ s1Out.key))
-        (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "key") p.nKey
+        asciiBytes "CPaceOQUAKE" ++ th2 ++ s1Out.key))
+        (p.dst ++ asciiBytes "key") p.nKey
       msg := { ct := enc.2, confirm }, th := th2 }
   have hIF : cpaceOquakeInitiatorFinish cfg prs pubCtx
       (cpaceOquakeInit cfg prs pubCtx secCtx ya).1
@@ -700,13 +700,13 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
     obtain ⟨_, _, _, _, _, ⟨_, _, _, hth, rfl⟩, rfl⟩ := hIF
     exact transcriptHash_length hth
   let encCt := xorBytes (c ++ kemBlind)
-    (p.pcKdf.expand coqOut.key (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "OTP") (p.kem.nCt + 32))
+    (p.pcKdf.expand coqOut.key (p.dst ++ asciiBytes "OTP") (p.kem.nCt + 32))
   let prkPC := p.pcKdf.extract coqOut.key
-    (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "PC" ++ coqOut.th ++ encCt ++ k)
+    (p.dst ++ asciiBytes "PC" ++ coqOut.th ++ encCt ++ k)
   let clientConfirm := p.pcKdf.expand prkPC
-    (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "client_confirm") p.nKc
+    (p.dst ++ asciiBytes "client_confirm") p.nKc
   let serverConfirm := p.pcKdf.expand prkPC
-    (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "server_confirm") p.nKc
+    (p.dst ++ asciiBytes "server_confirm") p.nKc
   obtain ⟨thOut, hthOut⟩ := Option.isSome_iff_exists.mp
     ((transcriptHash_isSome_iff (kdf := p.pcKdf) (dst := p.dst) (label := "PC")
       (fields := [coqOut.th, encCt, clientConfirm, serverConfirm])).mpr (by
@@ -718,7 +718,7 @@ theorem bridgedCPaceOquakePlus_honest_correctness [DecidableEq G]
         exact ⟨by omega, hf.encCt_lt, hf.nKc_lt, hf.nKc_lt⟩))
   let rState2 : PCState :=
     { serverConfirm, serverKey := p.pcKdf.expand prkPC
-        (p.dst ++ OPRF.RFC9497.Wire.asciiBytes "key") p.nKey, thOut }
+        (p.dst ++ asciiBytes "key") p.nKey, thOut }
   let msg4 : PCChallengeMsg := { encCt, clientConfirm }
   have hRC : cpaceOquakePlusResponderContinue cfg rState1 coqOut.msg ver.pk ver.kemBlind
       fallbackKey kemEncRand = some (rState2, msg4) := by
@@ -770,8 +770,8 @@ theorem cpaceOquake_ci_domain_separation
 variable-length `dst` and arbitrary field lists). -/
 theorem cpaceOquake_th_domain_separation {dst₁ dst₂ : List Byte} {label : String}
     {fields₁ fields₂ : List (List Byte)} {framed : List Byte}
-    (hsalt : dst₁ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label =
-      dst₂ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label)
+    (hsalt : dst₁ ++ asciiBytes "TH-" ++ asciiBytes label =
+      dst₂ ++ asciiBytes "TH-" ++ asciiBytes label)
     (h₁ : OPRF.RFC9497.Wire.frameFields fields₁ = some framed)
     (h₂ : OPRF.RFC9497.Wire.frameFields fields₂ = some framed) :
     dst₁ = dst₂ ∧ fields₁ = fields₂ := by
@@ -793,7 +793,7 @@ theorem cpaceOquake_th_cross_stage_separation (dst₁ dst₂ : List Byte)
     {fCPace fOquake fPC : List (List Byte)}
     (hLenCPace : fCPace.length = 3) (hLenOquake : fOquake.length = 6) (hLenPC : fPC.length = 4) :
     let salt (dst : List Byte) (label : String) : List Byte :=
-      dst ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes label
+      dst ++ asciiBytes "TH-" ++ asciiBytes label
     salt dst₁ "CPace" ≠ salt dst₂ "OQUAKE" ∧
     salt dst₁ "CPace" ≠ salt dst₂ "PC" ∧
     salt dst₁ "OQUAKE" ≠ salt dst₂ "PC" ∧
@@ -804,11 +804,11 @@ theorem cpaceOquake_th_cross_stage_separation (dst₁ dst₂ : List Byte)
     (∀ b₁ b₂, OPRF.RFC9497.Wire.frameFields fOquake = some b₁ →
       OPRF.RFC9497.Wire.frameFields fPC = some b₂ → b₁ ≠ b₂) := by
   have hSaltNe : ∀ (l₁ l₂ : String),
-      (OPRF.RFC9497.Wire.asciiBytes l₁).getLast? ≠ (OPRF.RFC9497.Wire.asciiBytes l₂).getLast? →
-      OPRF.RFC9497.Wire.asciiBytes l₁ ≠ [] →
-      OPRF.RFC9497.Wire.asciiBytes l₂ ≠ [] →
-      dst₁ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes l₁ ≠
-        dst₂ ++ OPRF.RFC9497.Wire.asciiBytes "TH-" ++ OPRF.RFC9497.Wire.asciiBytes l₂ := by
+      (asciiBytes l₁).getLast? ≠ (asciiBytes l₂).getLast? →
+      asciiBytes l₁ ≠ [] →
+      asciiBytes l₂ ≠ [] →
+      dst₁ ++ asciiBytes "TH-" ++ asciiBytes l₁ ≠
+        dst₂ ++ asciiBytes "TH-" ++ asciiBytes l₂ := by
     intro l₁ l₂ hlast hne₁ hne₂ heq
     have h := congrArg List.getLast? heq
     rw [List.getLast?_append_of_ne_nil _ hne₁, List.getLast?_append_of_ne_nil _ hne₂] at h
@@ -1228,7 +1228,7 @@ private def wMapZ7 (bs : List Byte) : ZMod 7 :=
   ((bs.foldl (fun acc b => (acc * 3 + b.val) % 7) 1 : ℕ) : ZMod 7)
 
 private def wCPace7 : CPace.CPaceParams 7 (ZMod 7) where
-  dsi := CPace.asciiBytes "CP7"
+  dsi := asciiBytes "CP7"
   sInBytes := 16
   mapToGroup := wMapZ7
   encode := wEncodeZ7
@@ -1237,8 +1237,8 @@ private def wCPace7 : CPace.CPaceParams 7 (ZMod 7) where
   decode_encode x := by simp [wEncodeZ7, wDecodeZ7, x.val_lt]
   hashISK bs := wFill (bs.foldl (fun acc b => (acc * 5 + b.val + 1) % 256) 3) 4
 
-private def wDstA : List Byte := CPace.asciiBytes "CPaceOQUAKE-A"
-private def wDstB : List Byte := CPace.asciiBytes "CPaceOQUAKE-B"
+private def wDstA : List Byte := asciiBytes "CPaceOQUAKE-A"
+private def wDstB : List Byte := asciiBytes "CPaceOQUAKE-B"
 
 private def wBridgeA : CPaceOquakePlusBridgeParams 7 (ZMod 7) where
   cpace := wCPace7
@@ -1278,27 +1278,27 @@ private example :
     wBridgeA.toCPaceOquakeBridgeParams.FramingBounds ∧
     (∃ rState msg2 clientOut,
       cpaceOquakeRespond (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-          (CPace.asciiBytes "pw1") wPubCtx none
+          (asciiBytes "pw1") wPubCtx none
           (cpaceOquakeInit (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-            (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb wKg wR = some (rState, msg2) ∧
+            (asciiBytes "pw1") wPubCtx none wYa).2 wYb wKg wR = some (rState, msg2) ∧
       cpaceOquakeInitiatorFinish (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-          (CPace.asciiBytes "pw1") wPubCtx
+          (asciiBytes "pw1") wPubCtx
           (cpaceOquakeInit (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-            (CPace.asciiBytes "pw1") wPubCtx none wYa).1 msg2 wEnc = some clientOut ∧
+            (asciiBytes "pw1") wPubCtx none wYa).1 msg2 wEnc = some clientOut ∧
       cpaceOquakeResponderFinish (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
           rState clientOut.msg wFb = some { key := clientOut.key, th := clientOut.th }) ∧
     cpaceOquakeRespond (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-      (CPace.asciiBytes "pw1") wPubCtx none (wCPace7.encode 0) wYb wKg wR = none ∧
+      (asciiBytes "pw1") wPubCtx none (wCPace7.encode 0) wYb wKg wR = none ∧
     cpaceOquakeRespond (cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams)
-      (CPace.asciiBytes "pw1") wPubCtx none [0x07] wYb wKg wR = none := by
+      (asciiBytes "pw1") wPubCtx none [0x07] wYb wKg wR = none := by
   have hf : wBridgeA.toCPaceOquakeBridgeParams.FramingBounds :=
     ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
-  have hg1 : CPace.calcGenerator wCPace7 ⟨CPace.asciiBytes "pw1", wDstA ++ [], wPubCtx⟩ ≠ 0 := by
+  have hg1 : CPace.calcGenerator wCPace7 ⟨asciiBytes "pw1", wDstA ++ [], wPubCtx⟩ ≠ 0 := by
     dsimp only [CPace.calcGenerator, wCPace7, wMapZ7, wDstA, wPubCtx]
     decide
   refine ⟨hf,
     bridgedCPaceOquake_honest_correctness wBridgeA.toCPaceOquakeBridgeParams
-      (CPace.asciiBytes "pw1") wPubCtx wR wFb none wYa wYb wKg wEnc hf
+      (asciiBytes "pw1") wPubCtx wR wFb none wYa wYb wKg wEnc hf
       (by decide) (by decide) (by decide) (by decide) hg1 rfl (by decide),
     bridgedCPaceOquake_respond_abort wBridgeA.toCPaceOquakeBridgeParams _ _ _ _ _ _ _
       (.inr (wCPace7.decode_encode 0)),
@@ -1310,9 +1310,9 @@ private example :
 private example :
     wBridgeA.FramingBounds ∧
     ∃ ver iState1 msg1 rState1 msg2 iState2 msg3 rState2 msg4 clientOut,
-      genVerifier (cpaceOquakePlusConfig wBridgeA).pc (CPace.asciiBytes "pw1") [0x55]
+      genVerifier (cpaceOquakePlusConfig wBridgeA).pc (asciiBytes "pw1") [0x55]
         [0x20] [0x30] wBlind = some ver ∧
-      cpaceOquakePlusInit (cpaceOquakePlusConfig wBridgeA) (CPace.asciiBytes "pw1") [0x55]
+      cpaceOquakePlusInit (cpaceOquakePlusConfig wBridgeA) (asciiBytes "pw1") [0x55]
         [0x20] [0x30] wPubCtx none wYa = some (iState1, msg1) ∧
       cpaceOquakePlusRespond (cpaceOquakePlusConfig wBridgeA) ver.v wPubCtx none msg1 wYb wKg wR =
         some (rState1, msg2) ∧
@@ -1327,9 +1327,9 @@ private example :
   have hf : wBridgeA.FramingBounds :=
     ⟨⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩,
       by decide, by decide⟩
-  have hvm : genVerifierMaterial wBridgeA.pcConfig (CPace.asciiBytes "pw1") [0x55] [0x20] [0x30] =
+  have hvm : genVerifierMaterial wBridgeA.pcConfig (asciiBytes "pw1") [0x55] [0x20] [0x30] =
       some { v := [0x58, 0x58, 0x58, 0x58], seed := [0x58, 0x58, 0x58, 0x58] } := by
-    change genVerifierMaterial wPC (CPace.asciiBytes "pw1") [0x55] [0x20] [0x30] = _
+    change genVerifierMaterial wPC (asciiBytes "pw1") [0x55] [0x20] [0x30] = _
     rfl
   have hgPlus : CPace.calcGenerator wCPace7
       ⟨[0x58, 0x58, 0x58, 0x58], wDstA ++ [], wPubCtx⟩ ≠ 0 := by
@@ -1349,7 +1349,7 @@ private example :
     · simp only [wKEM, wPad_length, hseedLen, and_self, ↓reduceIte]
   obtain ⟨hVer, iSt1, m1, rSt1, m2, iSt2, m3, rSt2, m4, cOut,
       hInit, hResp, hIC, hRC, hFin, hVerFin⟩ :=
-    bridgedCPaceOquakePlus_honest_correctness wBridgeA (CPace.asciiBytes "pw1") [0x55] [0x20]
+    bridgedCPaceOquakePlus_honest_correctness wBridgeA (asciiBytes "pw1") [0x55] [0x20]
       [0x30] wPubCtx wBlind wR wFb none wYa wYb wKg wEnc wKEnc vm hf (by decide) hvm
       (by simp [CPace.publicShare, wBridgeA, wCPace7, wEncodeZ7])
       (by simp [CPace.publicShare, wBridgeA, wCPace7, wEncodeZ7]) hgPlus rfl (by decide) (by decide)
@@ -1365,10 +1365,10 @@ private example :
     let cfgA := cpaceOquakeConfig wBridgeA.toCPaceOquakeBridgeParams
     let cfgB := cpaceOquakeConfig wBridgeB
     (∃ outA outB,
-      cfgA.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-        (cfgA.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb = some outA ∧
-      cfgB.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-        (cfgB.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb = some outB ∧
+      cfgA.stage1.respond (asciiBytes "pw1") wPubCtx none
+        (cfgA.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb = some outA ∧
+      cfgB.stage1.respond (asciiBytes "pw1") wPubCtx none
+        (cfgB.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb = some outB ∧
       outA.th ≠ outB.th ∧ outA.key ≠ outB.key) ∧
     (let unbound := cpaceSymmetricPAKE wCPace7 4 (fun _ => List.length_replicate) wKDF []
      let badA : CPaceOquakeConfig :=
@@ -1377,43 +1377,43 @@ private example :
        { stage1 := unbound, oquake := { bua := wBUA, kdf := wKDF, dst := wDstB } }
      badA.oquake.dst ≠ badB.oquake.dst ∧
      ∃ out : Stage1RespOutput,
-       badA.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-         (badA.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb = some out ∧
-       badB.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-         (badB.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb = some out) ∧
+       badA.stage1.respond (asciiBytes "pw1") wPubCtx none
+         (badA.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb = some out ∧
+       badB.stage1.respond (asciiBytes "pw1") wPubCtx none
+         (badB.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb = some out) ∧
     ((([0x01] : List Byte) ≠ [0x01, 0x02]) ∧
-      CPace.generatorString wCPace7.dsi (CPace.asciiBytes "pw1") ([0x01] ++ [0x02]) wPubCtx 16 =
-        CPace.generatorString wCPace7.dsi (CPace.asciiBytes "pw1") ([0x01, 0x02] ++ [])
+      CPace.generatorString wCPace7.dsi (asciiBytes "pw1") ([0x01] ++ [0x02]) wPubCtx 16 =
+        CPace.generatorString wCPace7.dsi (asciiBytes "pw1") ([0x01, 0x02] ++ [])
           wPubCtx 16) := by
   intro cfgA cfgB
-  have hgA : CPace.calcGenerator wCPace7 ⟨CPace.asciiBytes "pw1", wDstA ++ [], wPubCtx⟩ ≠ 0 := by
+  have hgA : CPace.calcGenerator wCPace7 ⟨asciiBytes "pw1", wDstA ++ [], wPubCtx⟩ ≠ 0 := by
     dsimp only [CPace.calcGenerator, wCPace7, wMapZ7, wDstA, wPubCtx]
     decide
-  have hgB : CPace.calcGenerator wCPace7 ⟨CPace.asciiBytes "pw1", wDstB ++ [], wPubCtx⟩ ≠ 0 := by
+  have hgB : CPace.calcGenerator wCPace7 ⟨asciiBytes "pw1", wDstB ++ [], wPubCtx⟩ ≠ 0 := by
     dsimp only [CPace.calcGenerator, wCPace7, wMapZ7, wDstB, wPubCtx]
     decide
-  have hg0 : CPace.calcGenerator wCPace7 ⟨CPace.asciiBytes "pw1", [] ++ [], wPubCtx⟩ ≠ 0 := by
+  have hg0 : CPace.calcGenerator wCPace7 ⟨asciiBytes "pw1", [] ++ [], wPubCtx⟩ ≠ 0 := by
     dsimp only [CPace.calcGenerator, wCPace7, wMapZ7, wPubCtx]
     decide
   obtain ⟨outA, hA, _, _⟩ := cpaceSymmetricPAKE_honest_agreement wCPace7 4
-    (fun _ => List.length_replicate) wKDF wDstA (CPace.asciiBytes "pw1") wPubCtx none wYa wYb
+    (fun _ => List.length_replicate) wKDF wDstA (asciiBytes "pw1") wPubCtx none wYa wYb
     hgA (by decide) (by decide) (by decide)
   obtain ⟨outB, hB, _, _⟩ := cpaceSymmetricPAKE_honest_agreement wCPace7 4
-    (fun _ => List.length_replicate) wKDF wDstB (CPace.asciiBytes "pw1") wPubCtx none wYa wYb
+    (fun _ => List.length_replicate) wKDF wDstB (asciiBytes "pw1") wPubCtx none wYa wYb
     hgB (by decide) (by decide) (by decide)
   have hDiff : outA.th ≠ outB.th ∧ outA.key ≠ outB.key := by
     have hcomp : (do
-        let a ← cfgA.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-          (cfgA.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb
-        let b ← cfgB.stage1.respond (CPace.asciiBytes "pw1") wPubCtx none
-          (cfgB.stage1.init (CPace.asciiBytes "pw1") wPubCtx none wYa).2 wYb
+        let a ← cfgA.stage1.respond (asciiBytes "pw1") wPubCtx none
+          (cfgA.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb
+        let b ← cfgB.stage1.respond (asciiBytes "pw1") wPubCtx none
+          (cfgB.stage1.init (asciiBytes "pw1") wPubCtx none wYa).2 wYb
         some (a.th != b.th && a.key != b.key)) = some true := by decide
     simp only [cfgA, cfgB, cpaceOquakeConfig, wBridgeA, wBridgeB, Option.bind_eq_bind] at hcomp
     rw [hA, Option.bind_some, hB, Option.bind_some, Option.some.injEq, Bool.and_eq_true,
       bne_iff_ne, bne_iff_ne] at hcomp
     exact hcomp
   obtain ⟨outBad, hBad, _, _⟩ := cpaceSymmetricPAKE_honest_agreement wCPace7 4
-    (fun _ => List.length_replicate) wKDF [] (CPace.asciiBytes "pw1") wPubCtx none wYa wYb
+    (fun _ => List.length_replicate) wKDF [] (asciiBytes "pw1") wPubCtx none wYa wYb
     hg0 (by decide) (by decide) (by decide)
   exact ⟨⟨outA, outB, hA, hB, hDiff.1, hDiff.2⟩, ⟨by decide, outBad, hBad, hBad⟩, ⟨by decide, rfl⟩⟩
 
@@ -1421,7 +1421,7 @@ private example :
 -- `256 ^ 4 = 4294967296`, `qMax = 2`, non-trivial quantitative loss `2 * (2 / 256 ^ 4) < 1`).
 private example :
     let toPRS : Bool → List Byte := fun b =>
-      if b then CPace.asciiBytes "pw2" else CPace.asciiBytes "pw1"
+      if b then asciiBytes "pw2" else asciiBytes "pw1"
     have hNonzero : ∀ pw : Bool,
         CPace.calcGenerator wCPace7 ⟨toPRS pw, wDstA ++ [], wPubCtx⟩ ≠ 0 := fun pw => by
       cases pw <;> dsimp only [toPRS, CPace.calcGenerator, wCPace7, wMapZ7, wDstA, wPubCtx] <;>

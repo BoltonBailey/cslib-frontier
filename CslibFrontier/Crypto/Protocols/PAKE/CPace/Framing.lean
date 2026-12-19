@@ -7,7 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.ByteString
+public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import Mathlib.Data.Nat.Log
 
 /-!
@@ -46,8 +46,8 @@ transcript construction of the CFRG CPace balanced PAKE specification
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.PAKE.CPace.asciiBytes`, `Cslib.Crypto.Protocols.PAKE.CPace.zeroBytes`:
-  ASCII octet conversion and zero-byte padding helper.
+* `Cslib.Crypto.Protocols.PAKE.CPace.zeroBytes`:
+  zero-byte padding helper (reusing `Cslib.Crypto.asciiBytes`).
 * `Cslib.Crypto.Protocols.PAKE.CPace.leb128Encode`,
   `Cslib.Crypto.Protocols.PAKE.CPace.leb128Decode`: unsigned LEB128 encoder and canonical decoder.
 * `Cslib.Crypto.Protocols.PAKE.CPace.prependLen`,
@@ -107,11 +107,6 @@ namespace Cslib.Crypto.Protocols.PAKE.CPace
 open Cslib.Crypto
 
 /-! ### Basic byte-string helpers -/
-
-/-- Encode an ASCII label string as a list of `Cslib.Crypto.Byte`, taking each character code
-modulo `256` (used for CPace ASCII literals such as `b"oc"` and `b"_ISK"`). -/
-@[expose] def asciiBytes (s : String) : List Byte :=
-  s.toList.map fun c => ⟨c.toNat % 256, Nat.mod_lt _ (by decide)⟩
 
 /-- `zero_bytes(n)` (`draft-irtf-cfrg-cpace`, Section 6.3): `n` zero octets. -/
 abbrev zeroBytes (n : ℕ) : List Byte :=
