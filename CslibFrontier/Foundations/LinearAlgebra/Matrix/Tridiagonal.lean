@@ -36,7 +36,9 @@ tracked in #17961.
 
 * `Cslib.ForMathlib.Matrix.tridiagonal_transpose`, `Cslib.ForMathlib.Matrix.isSymm_tridiagonal`:
   transpose swaps superdiagonal and subdiagonal; `a = c → (tridiagonal a b c n).IsSymm`.
-* `Cslib.ForMathlib.Matrix.tridiagonal_mulVec`: row-wise three-term action on sequences.
+* `Cslib.ForMathlib.Matrix.tridiagonal_mulVec`,
+  `Cslib.ForMathlib.Matrix.dotProduct_tridiagonal_mulVec`: row-wise three-term action and
+  quadratic form on sequences.
 * `Cslib.ForMathlib.Matrix.diagonal_mul_tridiagonal`: diagonal intertwining scaling superdiagonal
   and subdiagonal weights (yielding diagonal similarity when the diagonal entries are units).
 * `Cslib.ForMathlib.Matrix.charpoly_tridiagonal_add_two`: three-term characteristic-polynomial
@@ -148,6 +150,41 @@ theorem tridiagonal_mulVec {S : Type*} [NonUnitalNonAssocSemiring S] (a b c u : 
     · rw [ite_eq_right hpos]
       exact sum_eq_zero fun j _ => ite_eq_right (by omega)
   simp_rw [hterm, sum_add_distrib, hdiag, hsup, hsub]
+
+/-- Quadratic form of `tridiagonal a b c n` on a sequence `v : ℕ → S`. -/
+theorem dotProduct_tridiagonal_mulVec {S : Type*} [CommSemiring S] (a b c v : ℕ → S) (n : ℕ) :
+    dotProduct (fun i : Fin n => v i.val)
+        ((tridiagonal a b c n).mulVec fun i : Fin n => v i.val) =
+      ∑ i ∈ range n, b i * (v i) ^ 2 +
+        ∑ m ∈ range (n - 1), (a m + c m) * (v m * v (m + 1)) := by
+  rw [dotProduct]
+  simp_rw [tridiagonal_mulVec]
+  rw [Fin.sum_univ_eq_sum_range (fun i =>
+    v i * (b i * v i + (if i + 1 < n then a i * v (i + 1) else 0) +
+      (if 0 < i then c (i - 1) * v (i - 1) else 0))) n]
+  simp_rw [mul_add, sum_add_distrib]
+  have hdiag : (∑ i ∈ range n, v i * (b i * v i)) = ∑ i ∈ range n, b i * (v i) ^ 2 :=
+    sum_congr rfl fun _ _ => by ring
+  have hsup : (∑ i ∈ range n, v i * if i + 1 < n then a i * v (i + 1) else 0) =
+      ∑ m ∈ range (n - 1), a m * (v m * v (m + 1)) := by
+    cases n with
+    | zero => simp
+    | succ k =>
+      rw [Nat.add_sub_cancel, sum_range_succ, ite_eq_right (lt_irrefl _), mul_zero, add_zero]
+      refine sum_congr rfl fun m hm => ?_
+      rw [ite_eq_left (Nat.succ_lt_succ (mem_range.mp hm))]
+      ring
+  have hsub : (∑ i ∈ range n, v i * if 0 < i then c (i - 1) * v (i - 1) else 0) =
+      ∑ m ∈ range (n - 1), c m * (v m * v (m + 1)) := by
+    cases n with
+    | zero => simp
+    | succ k =>
+      rw [Nat.add_sub_cancel, sum_range_succ', ite_eq_right (lt_irrefl 0), mul_zero, add_zero]
+      refine sum_congr rfl fun m _ => ?_
+      rw [ite_eq_left (Nat.succ_pos m), Nat.add_sub_cancel]
+      ring
+  rw [hdiag, hsup, hsub, add_assoc, ← sum_add_distrib]
+  refine congrArg (_ + ·) (sum_congr rfl fun _ _ => by ring)
 
 /-- Diagonal intertwining
 `D * tridiagonal (d * a) b c n = tridiagonal a b (d * c) n * D`,
