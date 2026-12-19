@@ -117,12 +117,14 @@ namespace Cslib.Crypto.QROM
 open Finset Cslib Cslib.Crypto Cslib.Quantum Cslib.Probability
 open scoped BigOperators NNReal
 
-/-! ### Private `PMF.coin` and Normalization Helpers -/
+/-! ### `PMF.coin` and Normalization Helpers -/
 
-private noncomputable def coinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : Game :=
+/-- A Boolean `Game` succeeding with exact real probability `p ∈ [0, 1]`. -/
+noncomputable def coinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : Game :=
   Cslib.Probability.PMF.coin ⟨p, hp0, hp1⟩
 
-private theorem succProbability_coinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
+/-- Success probability of `coinGame p` as an `ℝ≥0`. -/
+theorem succProbability_coinGame (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     Game.succProbability (coinGame p hp0 hp1) = Real.toNNReal p := by
   apply NNReal.coe_injective
   rw [coinGame, Game.coe_succProbability, Cslib.Probability.PMF.coin_apply_toReal, ite_eq_left rfl,

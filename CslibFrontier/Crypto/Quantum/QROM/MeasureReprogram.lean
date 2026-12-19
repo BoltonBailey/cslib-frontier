@@ -325,7 +325,9 @@ section MainTheorems
 variable {ι V W α Z : Type*} [Fintype ι] [Fintype V] [Fintype W] [Fintype α] [DecidableEq ι]
 
 omit [Fintype α] in
-private theorem measureProb_filter_pred_eq_sum
+/-- Decompose the acceptance probability of an `H`-dependent predicate by the output index
+`x₀ = outX p` into the sum of `mrAcc` probabilities. -/
+theorem measureProb_filter_pred_eq_sum
     (ψ : ValueState ι V W) (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
     (pred : ι → α → Z → Bool) (H : ι → α) :
     measureProb ψ (univ.filter fun p => pred (outX p) (H (outX p)) (outZ p) = true) =

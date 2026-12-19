@@ -45,8 +45,10 @@ Gram–Schmidt centers.
 
 * `Cslib.Algorithms.LatticeReduction.sampleD_apply_toReal_proj`: exact pointwise product mass
   formula against `InnerProductSpace.gramSchmidtProj`.
-* `Cslib.Algorithms.LatticeReduction.sampleD_ge_ratio_mul_discreteGaussian`: pointwise ratio lower
-  bound `((1 - ε) / (1 + ε)) ^ n` against `ZLattice.discreteGaussian`.
+* `Cslib.Algorithms.LatticeReduction.sampleD_ge_ratio_mul_discreteGaussian`,
+  `Cslib.Algorithms.LatticeReduction.sampleD_le_ratio_mul_discreteGaussian`: pointwise ratio lower
+  and upper bounds `((1 - ε) / (1 + ε)) ^ n` and `((1 + ε) / (1 - ε)) ^ n` against
+  `ZLattice.discreteGaussian`.
 * `Cslib.Algorithms.LatticeReduction.sampleD_closeTo_discreteGaussian`: statistical closeness bound
   `1 - ((1 - ε) / (1 + ε)) ^ n` via the zero-covolume per-coordinate smoothing argument.
 * `Cslib.Algorithms.LatticeReduction.sampleD_eq_discreteGaussian_one`: exact equality
@@ -427,16 +429,17 @@ private theorem gaussianMass_proj_mem_Icc (B : Fin n → E) (hB : LinearIndepend
             (hPsum.mul_right _)
       _ = A * (1 + ε) ^ n := by rw [tsum_mul_right, hPone, one_mul]
 
-/-- Sharp pointwise ratio lower bound for `sampleD` against `ZLattice.discreteGaussian`. -/
-theorem sampleD_ge_ratio_mul_discreteGaussian (B : Fin n → E) (hB : LinearIndependent ℝ B)
+private theorem sampleD_toReal_mem_Icc (B : Fin n → E) (hB : LinearIndependent ℝ B)
     [DiscreteTopology (Submodule.span ℤ (Set.range B))]
     (s : ℝ) (hs : 0 < s) (ε : ℝ) (hε0 : 0 < ε) (hε1 : ε < 1)
     (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
       s / ‖gramSchmidt ℝ B i‖)
     (c : E) (v : Submodule.span ℤ (Set.range B)) :
-    ENNReal.ofReal (((1 - ε) / (1 + ε)) ^ n) *
-        ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c v ≤
-      sampleD B hB s hs c v := by
+    (sampleD B hB s hs c v).toReal ∈ Set.Icc
+      (((1 - ε) / (1 + ε)) ^ n *
+        (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c v).toReal)
+      (((1 + ε) / (1 - ε)) ^ n *
+        (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c v).toReal) := by
   let L := Submodule.span ℤ (Set.range B)
   let A := ∏ i : Fin n, s / ‖gramSchmidt ℝ B i‖
   let ZP := ∏ i : Fin n, ZLattice.gaussianMass ZLattice.intLatticeReal
@@ -447,28 +450,59 @@ theorem sampleD_ge_ratio_mul_discreteGaussian (B : Fin n → E) (hB : LinearInde
   have hZP_pos : 0 < ZP := Finset.prod_pos fun i _ =>
     ZLattice.gaussianMass_pos _ _ (div_pos hs (norm_gramSchmidt_pos hB i)) _
   have hZQ_pos : 0 < ZQ := ZLattice.gaussianMass_pos L s hs (gramSchmidtProj B c)
-  have hratio : ((1 - ε) / (1 + ε)) ^ n ≤ ZQ / ZP := by
+  have hratio_lo : ((1 - ε) / (1 + ε)) ^ n ≤ ZQ / ZP := by
     rw [div_pow, div_le_div_iff₀ (pow_pos (by linarith) n) hZP_pos]
     have hmul : (1 - ε) ^ n * ZP ≤ (1 - ε) ^ n * (A * (1 + ε) ^ n) :=
       mul_le_mul_of_nonneg_left hZP_mem.2 (pow_nonneg (by linarith) n)
     have hmul2 : A * (1 - ε) ^ n * (1 + ε) ^ n ≤ ZQ * (1 + ε) ^ n :=
       mul_le_mul_of_nonneg_right hZQ_mem.1 (pow_nonneg (by linarith) n)
     linarith
-  have hreal : ((1 - ε) / (1 + ε)) ^ n *
-      (ZLattice.discreteGaussian L s hs c v).toReal ≤
-      (sampleD B hB s hs c v).toReal := by
+  have hratio_hi : ZQ / ZP ≤ ((1 + ε) / (1 - ε)) ^ n := by
+    rw [div_pow, div_le_div_iff₀ hZP_pos (pow_pos (by linarith) n)]
+    have hmul : ZQ * (1 - ε) ^ n ≤ A * (1 + ε) ^ n * (1 - ε) ^ n :=
+      mul_le_mul_of_nonneg_right hZQ_mem.2 (pow_nonneg (by linarith) n)
+    have hmul2 : (1 + ε) ^ n * (A * (1 - ε) ^ n) ≤ (1 + ε) ^ n * ZP :=
+      mul_le_mul_of_nonneg_left hZP_mem.1 (pow_nonneg (by linarith) n)
+    linarith
+  have hscaled : (sampleD B hB s hs c v).toReal =
+      ZQ / ZP * (ZLattice.discreteGaussian L s hs c v).toReal := by
     rw [discreteGaussian_eq_proj B s hs c, ZLattice.discreteGaussian_apply_toReal,
       sampleD_apply_toReal_proj]
-    have hw : 0 < gaussianWeight s ((v : E) - gramSchmidtProj B c) := gaussianWeight_pos _ _
-    have hstep := mul_le_mul_of_nonneg_right hratio (div_pos hw hZQ_pos).le
-    calc ((1 - ε) / (1 + ε)) ^ n * (gaussianWeight s ((v : E) - gramSchmidtProj B c) / ZQ)
-        ≤ ZQ / ZP * (gaussianWeight s ((v : E) - gramSchmidtProj B c) / ZQ) := hstep
-      _ = gaussianWeight s ((v : E) - gramSchmidtProj B c) / ZP := by
-          field_simp [hZP_pos.ne', hZQ_pos.ne']
-  rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top (ZLattice.discreteGaussian L s hs c) v),
-    ← ENNReal.ofReal_toReal (PMF.apply_ne_top (sampleD B hB s hs c) v),
-    ← ENNReal.ofReal_mul (pow_nonneg (div_nonneg (by linarith) (by linarith)) n)]
-  exact ENNReal.ofReal_le_ofReal hreal
+    change gaussianWeight s ((v : E) - gramSchmidtProj B c) / ZP =
+      ZQ / ZP * (gaussianWeight s ((v : E) - gramSchmidtProj B c) / ZQ)
+    field_simp [hZP_pos.ne', hZQ_pos.ne']
+  rw [hscaled]
+  exact ⟨mul_le_mul_of_nonneg_right hratio_lo ENNReal.toReal_nonneg,
+    mul_le_mul_of_nonneg_right hratio_hi ENNReal.toReal_nonneg⟩
+
+/-- Sharp pointwise ratio lower bound for `sampleD` against `ZLattice.discreteGaussian`. -/
+theorem sampleD_ge_ratio_mul_discreteGaussian (B : Fin n → E) (hB : LinearIndependent ℝ B)
+    [DiscreteTopology (Submodule.span ℤ (Set.range B))]
+    (s : ℝ) (hs : 0 < s) (ε : ℝ) (hε0 : 0 < ε) (hε1 : ε < 1)
+    (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+      s / ‖gramSchmidt ℝ B i‖)
+    (c : E) (v : Submodule.span ℤ (Set.range B)) :
+    ENNReal.ofReal (((1 - ε) / (1 + ε)) ^ n) *
+        ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c v ≤
+      sampleD B hB s hs c v := by
+  have hreal := (sampleD_toReal_mem_Icc B hB s hs ε hε0 hε1 hη c v).1
+  have hnn : 0 ≤ ((1 - ε) / (1 + ε)) ^ n := pow_nonneg (div_nonneg (by linarith) (by linarith)) n
+  ennreal_to_real using hreal
+
+/-- Sharp pointwise ratio upper bound for `sampleD` against `ZLattice.discreteGaussian`, pairing
+with `sampleD_ge_ratio_mul_discreteGaussian`. -/
+theorem sampleD_le_ratio_mul_discreteGaussian (B : Fin n → E) (hB : LinearIndependent ℝ B)
+    [DiscreteTopology (Submodule.span ℤ (Set.range B))]
+    (s : ℝ) (hs : 0 < s) (ε : ℝ) (hε0 : 0 < ε) (hε1 : ε < 1)
+    (hη : ∀ i : Fin n, ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+      s / ‖gramSchmidt ℝ B i‖)
+    (c : E) (v : Submodule.span ℤ (Set.range B)) :
+    sampleD B hB s hs c v ≤
+      ENNReal.ofReal (((1 + ε) / (1 - ε)) ^ n) *
+        ZLattice.discreteGaussian (Submodule.span ℤ (Set.range B)) s hs c v := by
+  have hreal := (sampleD_toReal_mem_Icc B hB s hs ε hε0 hε1 hη c v).2
+  have hnn : 0 ≤ ((1 + ε) / (1 - ε)) ^ n := pow_nonneg (div_nonneg (by linarith) (by linarith)) n
+  ennreal_to_real using hreal
 
 /-- Whenever `0 < ε < 1` and `s / ‖gramSchmidt ℝ B i‖ ≥ η_ε(ℤ)` for every `i`, `sampleD B hB s hs c`
 is within statistical distance `1 - ((1 - ε) / (1 + ε)) ^ n` (`< 1`) of
