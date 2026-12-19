@@ -1435,6 +1435,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completenes
 public import CslibFrontier.Crypto.Protocols.Spartan.NIZK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
 public import CslibFrontier.GameTheory.Strategic.StrongNash
+public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuel.HilbertSerre
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.DedekindFrobenius
 public import CslibFrontier.Computability.Complexity.FineGrained.DyadicBoxes
@@ -6526,6 +6527,7 @@ public import CslibFrontier.Computability.Languages.OmegaRegularLanguage
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankCutoffs
 public import CslibFrontier.Foundations.Data.BiTape.OfCells
 public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.Init
+public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuel.GradedMultiplicity
 public import CslibFrontier.Computability.Circuit.Parallel
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel
 public import CslibFrontier.MachineLearning.PACLearning.DualVCDimension
@@ -18857,6 +18859,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Simulates
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierRow
 public import CslibFrontier.Computability.Automata.Tree.TopDown
 public import CslibFrontier.Computability.Kolmogorov.MKtP
+public import CslibFrontier.Foundations.Algebra.Polynomial.HilbertPoly
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Rebalance
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 public import CslibFrontier.Algorithms.Lean.OnlineMatching.AdWords

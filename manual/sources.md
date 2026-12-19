@@ -970,6 +970,15 @@ Sepehr Assadi and Aaron Bernstein.
 *2nd Symposium on Simplicity in Algorithms (SOSA 2019)*, OASIcs Vol. 69, Article No. 11, pp. 11:1–11:20, Schloss Dagstuhl, 2019 (bibliography key `AssadiBernstein2019`). https://doi.org/10.4230/OASIcs.SOSA.2019.11 ; arXiv:1811.02009v2 https://arxiv.org/abs/1811.02009 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS OASIcs PDF (20 pages, printed pp. 11:1–11:20, SHA-256 `6e243b96b911f62999bfe3c06ed6450737f7ec384e25f0fc311bfe165cf35b04`): Definition 1 (p. 11:3) defines an `(G, β, β⁻)`-EDCS (properties P1 and P2), Proposition 7 (pp. 11:6–11:7) gives the Cauchy–Schwarz degree-average bound, and Section 3, Lemma 8 (pp. 11:7–11:8) proves the bipartite EDCS `(3/2 + ε)` matching approximation.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) for `IsEDCS` and `edcs_matching_approx`; non-bipartite graphs (Lemma 9) and communication/stochastic/fault-tolerant applications are not formalized here.
 
+<a id="atiyahmacdonald1969"></a>
+## atiyahmacdonald1969
+
+Michael F. Atiyah and Ian G. Macdonald.
+*Introduction to Commutative Algebra*.
+Addison-Wesley, 1969 (bibliography key `AtiyahMacdonald1969`).
+Bibliographic metadata only (`references.bib`); the print book was not inspected locally in this pass and no chapter, theorem, or page locators are attributed here.
+Cited as unregistered foundational algebraic step context (after `AtiyahMacdonald1969`) in [HilbertSerre.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/HilbertSerre.lean) and [GradedMultiplicity.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/GradedMultiplicity.lean) for graded Poincaré series, Hilbert–Serre rationality steps over Artinian base rings (using `Module.length R` as the Artinian-base analogue of `dim_k`), graded Hilbert polynomial uniqueness and multiplicity steps, and algebraic regular-element multiplicity scaling steps (not the geometric intersection-multiplicity Bézout theorem).
+
 <a id="atseriasdalmau2008"></a>
 ## atseriasdalmau2008
 
@@ -4384,6 +4393,15 @@ Friedrich Eisenbrand.
 In *50 Years of Integer Programming 1958–2008*, 505–559, Springer, 2010 (bibliography key `Eisenbrand2010`). https://doi.org/10.1007/978-3-540-68279-0_14 . Bibliographic metadata as cited in [fischerpolakschmidt2026](#fischerpolakschmidt2026) (§3.1, p. 10, referencing Lemma 14.9 and Theorem 14.30); the Springer chapter PDF was not inspected firsthand in this pass.
 Cited in [FrankTardos.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/FrankTardos.lean) for the LLL-based proof architecture of simultaneous Diophantine approximation and Frank–Tardos rounding.
 
+<a id="eisenbud1995"></a>
+## eisenbud1995
+
+David Eisenbud.
+*Commutative Algebra with a View Toward Algebraic Geometry*.
+Graduate Texts in Mathematics Vol. 150, Springer, 1995 (bibliography key `Eisenbud1995`).
+Bibliographic metadata only (`references.bib`); the print book was not inspected locally in this pass and no chapter, theorem, or page locators are attributed here.
+Cited as unregistered foundational algebraic step context (after `Eisenbud1995`) in [GradedMultiplicity.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/GradedMultiplicity.lean) for graded Hilbert polynomials and graded multiplicity additivity.
+
 <a id="eldangross2022"></a>
 ## eldangross2022
 
@@ -6054,6 +6072,15 @@ In [Padding/TallyEquiv.lean](../CslibFrontier/Computability/Complexity/Classes/P
 Sergiu Hart and Andreu Mas-Colell.
 "A Simple Adaptive Procedure Leading to Correlated Equilibrium."
 *Econometrica* 68(5), 1127–1150, September 2000. https://doi.org/10.1111/1468-0262.00153 . Inspected on 2026-11-24 against the published *Econometrica* PDF: checked §2 (pp. 1129–1131: correlated equilibrium and correlated `ε`-equilibrium definitions, Chicken non-convex-hull-of-Nash remark on p. 1129, pairwise regret `(2.1a)–(2.1c)`, inertial transition probabilities `(2.2)` with footnote 5 normalization, empirical distribution `(2.3)`, and Main Theorem), §3 (pp. 1133–1138: stationary regret-matching balance equation `(3.1)`, Theorem A, the Proposition on pp. 1133–1134 characterizing empirical convergence to correlated `ε`-equilibria via pairwise regrets, the Corollary on p. 1134, Blackwell's Approachability Theorem `(3.2)` with Euclidean projection `F(x) = [x]_-` onto `ℝ_-^L` in Figure 2 on p. 1137, proof `(3.3)–(3.5)` of Theorem A, and the `1/√t` rate remark on p. 1138), §4(c) (p. 1139: unconditional/external regret-matching `(4.2a)–(4.2b)` and Theorem B, attributing Blackwell's approachability construction to [Blackwell 1956]), and Appendix Step M1 (p. 1146: quadratic nonpositive-orthant potential recursion), formalized in [OnlineLearning/RegretMatching.lean](../CslibFrontier/MachineLearning/OnlineLearning/RegretMatching.lean) and [Strategic/RegretMatching.lean](../CslibFrontier/GameTheory/Strategic/RegretMatching.lean).
+
+<a id="hartshorne1977"></a>
+## hartshorne1977
+
+Robin Hartshorne.
+*Algebraic Geometry*.
+Graduate Texts in Mathematics Vol. 52, Springer, 1977 (bibliography key `Hartshorne1977`).
+Bibliographic metadata only (`references.bib`); the print book was not inspected locally in this pass and no chapter, theorem, or page locators are attributed here.
+Cited as unregistered foundational algebraic step context (after `Hartshorne1977`) in [GradedMultiplicity.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/GradedMultiplicity.lean) for graded Hilbert polynomials and algebraic regular-element / regular-sequence multiplicity scaling steps (`hilbertPoleOrder_and_multiplicity_quot_smul_of_isSMulRegular`, `hilbertPoleOrder_and_multiplicity_quot_of_isRegular`, `hilbertPoleOrder_and_multiplicity_mvPolynomial_quot_of_isRegular`, and `length_and_finrank_mvPolynomial_quot_of_isRegular`, proving `d(M / fM) = d(M) - 1` and `e(M / fM) = δ · e(M)` for homogeneous nonzerodivisors rather than the geometric intersection-multiplicity Bézout theorem over irreducible components).
 
 <a id="hastad1986"></a>
 ## hastad1986
@@ -8787,6 +8814,15 @@ That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decryp
 
 Mathlib contributors.
 *Mathlib*, pinned source `69552756cd8a2d2d48763cf7279fd814d6a1224d`, inspected 2026-11-01. https://github.com/leanprover-community/mathlib4/tree/69552756cd8a2d2d48763cf7279fd814d6a1224d
+
+<a id="matsumura1986"></a>
+## matsumura1986
+
+Hideyuki Matsumura.
+*Commutative Ring Theory*.
+Cambridge Studies in Advanced Mathematics Vol. 8, Cambridge University Press, 1986 (bibliography key `Matsumura1986`).
+Bibliographic metadata only (`references.bib`); the print book was not inspected locally in this pass and no chapter, theorem, or page locators are attributed here.
+Cited as unregistered foundational algebraic step context (after `Matsumura1986`) in [HilbertSerre.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/HilbertSerre.lean) and [GradedMultiplicity.lean](../CslibFrontier/Foundations/AlgebraicGeometry/HilbertSamuel/GradedMultiplicity.lean) for graded Poincaré series, Hilbert–Serre rationality steps over Artinian base rings (using `Module.length R`), graded Hilbert polynomials, and graded multiplicity.
 
 <a id="mattern1987"></a>
 ## mattern1987
