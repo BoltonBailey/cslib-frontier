@@ -26,23 +26,6 @@ namespace Cslib.InterlacingFamilies.Internal
 open Finset Polynomial
 open scoped BigOperators
 
-/-- Every matching `M` of `G` covers `2 * M.card ≤ Fintype.card V` vertices. -/
-theorem two_mul_card_le_of_isMatching {V : Type*} [Fintype V] [DecidableEq V]
-    {G : SimpleGraph V} [DecidableRel G.Adj] {M : Finset (Sym2 V)}
-    (hM : M ∈ Cslib.Ramanujan.matchingsFinset G) :
-    2 * M.card ≤ Fintype.card V := by
-  classical
-  obtain ⟨hsub, hdisj⟩ := (Cslib.Ramanujan.mem_matchingsFinset G).mp hM
-  have hsum : ∑ e ∈ M, e.toFinset.card = 2 * M.card := by
-    have h2 : ∀ e ∈ M, e.toFinset.card = 2 := fun e he =>
-      Sym2.card_toFinset_of_not_isDiag e
-        (G.not_isDiag_of_mem_edgeSet (SimpleGraph.mem_edgeFinset.mp (hsub he)))
-    rw [Finset.sum_congr rfl h2, Finset.sum_const, smul_eq_mul, mul_comm]
-  rw [← hsum, ← Finset.card_biUnion (fun e₁ he₁ e₂ he₂ hne =>
-    Finset.disjoint_left.mpr fun w hw1 hw2 =>
-      hdisj e₁ he₁ e₂ he₂ hne w ⟨Sym2.mem_toFinset.mp hw1, Sym2.mem_toFinset.mp hw2⟩)]
-  exact Finset.card_le_univ _
-
 /-- `matchingPoly G` is monic of degree `Fintype.card V`. -/
 theorem matchingPoly_monic_and_natDegree {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] :
@@ -64,7 +47,7 @@ theorem matchingPoly_monic_and_natDegree {V : Type*} [Fintype V] [DecidableEq V]
       ext M
       simp only [mem_erase, notMem_empty, iff_false, not_and]
       intro hne hM
-      have := two_mul_card_le_of_isMatching hM
+      have := Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset hM
       have := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hne)
       omega
     have hrest0 : rest = 0 := by simp [rest, her]

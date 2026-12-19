@@ -8444,6 +8444,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.HashCore
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Routing
 public import CslibFrontier.Foundations.Analysis.BernoulliInequality
+public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava.MixedCharpoly
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Polygonal
 public import CslibFrontier.Computability.Circuit.Boolean.Routing
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.AgnosticAnytime
@@ -9188,6 +9189,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ToSingleTape
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Slices
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
 public import CslibFrontier.Computability.Circuit.Fusion.Basic
+public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava.MatchingPolynomial
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Invariant
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing.Degree
@@ -10953,6 +10955,7 @@ public import CslibFrontier.Crypto.Primitives.Curves.P256
 public import CslibFrontier.Computability.Complexity.Classes.IP.CoinFixing
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.Asymptotics
 public import CslibFrontier.Probability.IngletonConeFour.IMeasure
+public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered.Reachability
 public import CslibFrontier.GameTheory.Extensive.SubgamePerfect
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar
@@ -11557,6 +11560,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LocalBooks
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.TensorPower
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Sources
+public import CslibFrontier.Foundations.Combinatorics.Expander.MarcusSpielmanSrivastava.SpectralTwoLift
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.Core
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
 public import CslibFrontier.GameTheory.Mechanism.VCGLimits

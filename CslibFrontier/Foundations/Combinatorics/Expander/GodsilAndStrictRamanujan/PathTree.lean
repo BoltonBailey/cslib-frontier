@@ -425,7 +425,8 @@ private theorem matchingPoly_eq_prod_fibers {V ι : Type*} [Fintype V] [Decidabl
     simp only [Polynomial.smul_eq_C_mul]
     rw [Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum,
       Finset.prod_pow_eq_pow_sum,
-      Finset.sum_tsub_distrib _ (fun i _ => Internal.two_mul_card_le_of_isMatching (g i).property),
+      Finset.sum_tsub_distrib _
+        (fun i _ => Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset (g i).property),
       ← Finset.mul_sum, ← hcard_V, (biUnion_fiber_matchings G π g).2]
 
 end MatchingPolyFibers

@@ -46,7 +46,7 @@ private theorem matchingPoly_eval_neg {V : Type*} [Fintype V] [DecidableEq V]
       (Polynomial.evalRingHom x) (∑ M ∈ Cslib.Ramanujan.matchingsFinset G, _)
   rw [map_sum, map_sum, Finset.mul_sum]
   refine Finset.sum_congr rfl fun M hM => ?_
-  have h2le := Internal.two_mul_card_le_of_isMatching hM
+  have h2le := Cslib.Ramanujan.two_mul_card_le_of_mem_matchingsFinset hM
   simp only [Polynomial.smul_eq_C_mul, Polynomial.coe_evalRingHom, Polynomial.eval_mul,
     Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
   have hneg_pow : (-x) ^ (Fintype.card V - 2 * M.card) =
