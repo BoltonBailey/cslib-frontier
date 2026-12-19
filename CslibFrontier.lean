@@ -3218,6 +3218,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.ModReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketEvaluator
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 public import CslibFrontier.Computability.Kolmogorov.RandomAccessKT
+public import CslibFrontier.Algorithms.Lean.CDCL.Watched.Core
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerifierPasting
 public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -5049,6 +5050,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.PolyTime
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.AE
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.MixedCrossover
+public import CslibFrontier.Algorithms.Lean.CDCL.Watched.Propagate
 public import CslibFrontier.GameTheory.Extensive.PerfectInfoEmbedding
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Eval
 public import CslibFrontier.Probability.Fooling.DecisionTree.Separation
@@ -7431,6 +7433,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.PowerElasticity
 public import CslibFrontier.Computability.Circuit.SpanProgram.RankLowerBound
 public import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 public import CslibFrontier.Computability.Complexity.Classes.IP.Games.Emulation
+public import CslibFrontier.Algorithms.Lean.CDCL.Watched.Reduce
 public import CslibFrontier.Computability.LocallyDecodable.Hadamard
 public import CslibFrontier.Foundations.Combinatorics.LindstromGesselViennot
 public import CslibFrontier.Logics.Propositional.QBF.QResolution.XORBounds
@@ -16694,6 +16697,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.
 public import CslibFrontier.Computability.Kolmogorov.Incompleteness
 public import CslibFrontier.Foundations.Geometry.Euclidean.TupleShellAveraging
 public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode
+public import CslibFrontier.Algorithms.Lean.CDCL.Watched.Conflict
 public import CslibFrontier.Crypto.Computational.LWE.NormalForm
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public import CslibFrontier.Probability.PMF.RestrictSupport
