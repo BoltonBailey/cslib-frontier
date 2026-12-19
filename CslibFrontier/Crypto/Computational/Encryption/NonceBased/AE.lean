@@ -363,60 +363,44 @@ theorem eval_aeRealGame_cpaToAEAdversary
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   rw [aeadTwoChannelCodec.runWith_adapt, adCPACodec.runWith_adapt]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-  let oOuter : Bool × List Bool →
-      StateT (AEState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
-    aeadTwoChannelCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.aeRealOracle validMsg validNonce k q st))
-  let oTarget : Unit × List Bool →
-      StateT (Bool × List (List Bool)) PMF (List Bool) :=
-    adCPACodec.functionOracle (fun q st =>
-      ProbComp.eval (E.cpaOracle (valid n) validNonce k b q st))
   let rep : Bool → AEState (List Bool) (List Bool) (List Bool) → Bool × List (List Bool) :=
     fun okValid st => (okValid && st.ok, st.seenNonces)
   have hsim := ProbOracleComp.runWith_run_interpret_map_state
-    (cpaToAEHandler (valid n) (ctLen n) b) oOuter oTarget rep (fun req okValid st => ?_)
-    (adversary n []) true ⟨true, [], []⟩
+    (cpaToAEHandler (valid n) (ctLen n) b)
+    (aeadTwoChannelCodec.functionOracle (m := StateT _ PMF)
+      (fun q st => ProbComp.eval (E.aeRealOracle validMsg validNonce k q st)))
+    (adCPACodec.functionOracle (m := StateT _ PMF)
+      (fun q st => ProbComp.eval (E.cpaOracle (valid n) validNonce k b q st)))
+    rep (fun req okValid st => ?_) (adversary n []) true ⟨true, [], []⟩
   · have hmap := congrArg (PMF.map fun (guess, ok, _) => ok && guess) hsim
     simp only [PMF.map_comp, Function.comp_def, rep, Bool.and_comm, Bool.true_and] at hmap
     simpa only [PMF.map, Function.comp_def, Bool.and_comm, Bool.and_left_comm] using hmap
   · dsimp only [cpaToAEHandler, StateT.run, rep]
     cases hdec : adCPACodec.decodeQuery req with
     | none =>
-      dsimp only [oTarget]
       rw [OracleCodec.functionOracle_stateT_of_none _ _ hdec]
       simp only [runWith_norm, pmf_norm]
     | some q =>
       rcases q with ⟨pair, ad, nonce⟩
+      rw [OracleCodec.functionOracle_stateT_of_some _ _ hdec]
       by_cases hv : (okValid && valid n pair.msg₀ pair.msg₁) = true
-      · have hqOut :
-            aeadTwoChannelCodec.decodeQuery
-              (false, encEncQuery encBits encBits encBits ⟨pair.select b, ad, nonce⟩) =
-              some (Sum.inl ⟨pair.select b, ad, nonce⟩) := by
-          simp [aeadTwoChannelCodec]
-        simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
-          ProbOracleComp.runWith_query]
-        dsimp only [oOuter, oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
-          OracleCodec.functionOracle_stateT_of_some _ _ hdec]
-        dsimp only [aeRealOracle, cpaOracle]
+      · simp only [hv, ↓reduceIte, Functor.map_map, runWith_norm,
+          aeadTwoChannelCodec_functionOracle_inl _ (decodeEncQuery_encEncQuery _),
+          aeRealOracle, cpaOracle]
         simp only [Bool.and_eq_true] at hv
         have hmsg : validMsg (pair.select b) = true := by
           cases b <;> [exact (hadm _ _ hv.2).1; exact (hadm _ _ hv.2).2]
         simp only [hv.1, hv.2, hmsg, Bool.true_and, Bool.and_true]
         split_ifs with hcond
-        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, aeadTwoChannelCodec_encodeReply_inl]
-          dsimp only [adCPACodec]
+        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, adCPACodec]
           simp only [Bool.and_eq_true] at hcond
           rw [take_encSilentOption_some_of_le (hct k hk (pair.select b) ad nonce hmsg hcond.1.2)]
-        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, aeadTwoChannelCodec_encodeReply_inl]
-          dsimp only [adCPACodec]
-          simp only [encSilentOption_none, List.take_nil]
-      · simp only [hv, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
-        dsimp only [oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_some _ _ hdec]
-        dsimp only [cpaOracle, adCPACodec]
+        · simp only [pmf_norm, Prod.map, id_eq, Bool.true_and, adCPACodec,
+            encSilentOption_none, List.take_nil]
+      · simp only [hv, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm,
+          cpaOracle, adCPACodec]
         have hv' : (okValid && st.ok && valid n pair.msg₀ pair.msg₁) = false := by
-          cases okValid <;> cases hval : valid n pair.msg₀ pair.msg₁ <;> simp_all
+          cases okValid <;> simp_all
         simp only [hv', Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm,
           encSilentOption_none]
 
@@ -444,23 +428,11 @@ theorem eval_aeIdealGame_cpaToAEAdversary
   | some q =>
     rcases q with ⟨pair, ad, nonce⟩
     by_cases hv : (okValid && valid n pair.msg₀ pair.msg₁) = true
-    · have hq₁ :
-          aeadTwoChannelCodec.decodeQuery
-            (false, encEncQuery encBits encBits encBits ⟨pair.select true, ad, nonce⟩) =
-            some (Sum.inl ⟨pair.select true, ad, nonce⟩) := by
-        simp [aeadTwoChannelCodec]
-      have hq₀ :
-          aeadTwoChannelCodec.decodeQuery
-            (false, encEncQuery encBits encBits encBits ⟨pair.select false, ad, nonce⟩) =
-            some (Sum.inl ⟨pair.select false, ad, nonce⟩) := by
-        simp [aeadTwoChannelCodec]
-      simp only [hv, ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query]
-      rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
-        OracleCodec.functionOracle_stateT_of_some _ _ hq₀]
-      dsimp only [aeIdealOracle, aeadTwoChannelCodec]
-      simp only [Bool.and_eq_true] at hv
-      obtain ⟨hm₀, hm₁, hlen⟩ := hadm pair.msg₀ pair.msg₁ hv.2
+    · simp only [hv, ↓reduceIte, Functor.map_map, runWith_norm]
+      rw [aeadTwoChannelCodec_functionOracle_inl _ (decodeEncQuery_encEncQuery _),
+        aeadTwoChannelCodec_functionOracle_inl _ (decodeEncQuery_encEncQuery _)]
+      dsimp only [aeIdealOracle]
+      obtain ⟨hm₀, hm₁, hlen⟩ := hadm pair.msg₀ pair.msg₁ ((Bool.and_eq_true _ _).mp hv).2
       simp only [MessagePair.select, Bool.cond_true, Bool.cond_false, hm₀, hm₁, hlen]
       rfl
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -618,6 +590,38 @@ theorem isOraclePPT_intCtxtToAEAdversary {ctLen : ℕ → ℕ → ℕ}
     (initial := fun _ => false) (by realize_ppt) hhandler (.const false)
   realize_ppt [intCtxtToAEAdversary]
 
+section IntCtxtToAEStep
+
+variable {State : Type} (ctLen : ℕ → ℕ)
+  (o : (q : EncQuery (List Bool) (List Bool) (List Bool) ⊕
+      DecQuery (List Bool) (List Bool) (List Bool)) →
+    StateT State PMF (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
+
+private theorem runWith_intCtxtToAEHandler_enc
+    {word : List Bool} {q : EncQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeEncQuery word = some q) (forged : Bool) (st : State) :
+    ProbOracleComp.runWith (aeadTwoChannelCodec.functionOracle o)
+        ((intCtxtToAEHandler ctLen (false, word)).run forged) st =
+      (o (Sum.inl q) st).map fun (a, st') =>
+        ((List.take (ctLen q.msg.length + 1) (encSilentOption encBits a), forged), st') := by
+  simp only [intCtxtToAEHandler, StateT.run, Bool.false_eq_true, ↓reduceIte, h, Functor.map_map,
+    runWith_norm, aeadTwoChannelCodec_functionOracle_inl o h, pmf_norm]
+
+private theorem runWith_intCtxtToAEHandler_dec
+    {word : List Bool} {q : DecQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeDecQuery word = some q) (forged : Bool) (st : State) :
+    ProbOracleComp.runWith (aeadTwoChannelCodec.functionOracle o)
+        ((intCtxtToAEHandler ctLen (true, word)).run forged) st =
+      (o (Sum.inr q) st).map fun (a, st') =>
+        ((encBool a.isSome, forged || a.isSome), st') := by
+  simp only [intCtxtToAEHandler, StateT.run, ↓reduceIte, h, Functor.map_map, runWith_norm,
+    aeadTwoChannelCodec_functionOracle_inr o h, pmf_norm]
+  congr 1
+  funext ⟨a, st'⟩
+  cases a <;> rfl
+
+end IntCtxtToAEStep
+
 /-- In the real AE world, `intCtxtToAEAdversary ctLen adversary` has the exact same output
 distribution as `verifyIntCtxtGame`. -/
 theorem eval_aeRealGame_intCtxtToAEAdversary
@@ -633,79 +637,46 @@ theorem eval_aeRealGame_intCtxtToAEAdversary
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   rw [aeadTwoChannelCodec.runWith_adapt, intCtxtTwoChannelCodec.runWith_adapt]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-  let oOuter : Bool × List Bool →
-      StateT (AEState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
-    aeadTwoChannelCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.aeRealOracle validMsg validNonce k q st))
-  let oTarget : Bool × List Bool →
-      StateT (VerifyIntCtxtState (List Bool) (List Bool) (List Bool)) PMF (List Bool) :=
-    intCtxtTwoChannelCodec.functionOracle (fun q st =>
-      ProbComp.eval (E.verifyIntCtxtOracle validMsg validNonce k q st))
   let rep : Bool → AEState (List Bool) (List Bool) (List Bool) →
       VerifyIntCtxtState (List Bool) (List Bool) (List Bool) :=
     fun forged st => ⟨st.ok, forged, st.seenNonces, st.log⟩
   have hsim := ProbOracleComp.runWith_run_interpret_map_state
-    (intCtxtToAEHandler (ctLen n)) oOuter oTarget rep (fun req forged st => ?_)
-    (adversary n []) false ⟨true, [], []⟩
+    (intCtxtToAEHandler (ctLen n))
+    (aeadTwoChannelCodec.functionOracle (m := StateT _ PMF)
+      (fun q st => ProbComp.eval (E.aeRealOracle validMsg validNonce k q st)))
+    (intCtxtTwoChannelCodec.functionOracle (m := StateT _ PMF)
+      (fun q st => ProbComp.eval (E.verifyIntCtxtOracle validMsg validNonce k q st)))
+    rep (fun ⟨ch, word⟩ forged st => ?_) (adversary n []) false ⟨true, [], []⟩
   · have hmap := congrArg (PMF.map fun (_, st) => st.ok && st.forged) hsim
     simp only [PMF.map_comp, Function.comp_def, rep] at hmap
     simpa only [PMF.map, Function.comp_def] using hmap
-  · rcases req with ⟨ch, word⟩
-    cases ch
-    · dsimp only [intCtxtToAEHandler, StateT.run, rep]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      cases hdec : decodeEncQuery word with
+  · cases ch
+    · cases hdec : decodeEncQuery word with
       | none =>
-        have hqTar : intCtxtTwoChannelCodec.decodeQuery (false, word) = none := by
-          simp [intCtxtTwoChannelCodec, hdec]
-        dsimp only [oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_none _ _ hqTar]
-        simp only [runWith_norm, pmf_norm]
+        rw [OracleCodec.functionOracle_stateT_of_none _ _ (by simp [intCtxtTwoChannelCodec, hdec])]
+        simp only [intCtxtToAEHandler, StateT.run, Bool.false_eq_true, ↓reduceIte, hdec,
+          runWith_norm, pmf_norm, rep]
       | some q =>
-        have hqOut : aeadTwoChannelCodec.decodeQuery (false, word) = some (Sum.inl q) := by
-          simp [aeadTwoChannelCodec, hdec]
-        have hqTar : intCtxtTwoChannelCodec.decodeQuery (false, word) = some (Sum.inl q) := by
-          simp [intCtxtTwoChannelCodec, hdec]
-        simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-        dsimp only [oOuter, oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
-          OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
-        dsimp only [aeRealOracle, verifyIntCtxtOracle]
+        rw [runWith_intCtxtToAEHandler_enc _ _ hdec,
+          intCtxtTwoChannelCodec_functionOracle_inl _ hdec]
+        dsimp only [aeRealOracle, verifyIntCtxtOracle, rep]
         split_ifs with hcond
-        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inl,
-            intCtxtTwoChannelCodec_encodeReply_inl]
+        · simp only [pmf_norm]
           simp only [Bool.and_eq_true] at hcond
           rw [take_encSilentOption_some_of_le (hct k hk q.msg q.ad q.nonce hcond.1.1.2 hcond.1.2)]
-        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inl,
-            intCtxtTwoChannelCodec_encodeReply_inl, encSilentOption_none, List.take_nil]
-    · dsimp only [intCtxtToAEHandler, StateT.run, rep]
-      simp only [↓reduceIte]
-      cases hdec : decodeDecQuery word with
+        · simp only [pmf_norm, encSilentOption_none, List.take_nil]
+    · cases hdec : decodeDecQuery word with
       | none =>
-        have hqTar : intCtxtTwoChannelCodec.decodeQuery (true, word) = none := by
-          simp [intCtxtTwoChannelCodec, hdec]
-        dsimp only [oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_none _ _ hqTar]
-        simp only [runWith_norm, pmf_norm]
+        rw [OracleCodec.functionOracle_stateT_of_none _ _ (by simp [intCtxtTwoChannelCodec, hdec])]
+        simp only [intCtxtToAEHandler, StateT.run, ↓reduceIte, hdec, runWith_norm, pmf_norm, rep]
       | some q =>
-        have hqOut : aeadTwoChannelCodec.decodeQuery (true, word) = some (Sum.inr q) := by
-          simp [aeadTwoChannelCodec, hdec]
-        have hqTar : intCtxtTwoChannelCodec.decodeQuery (true, word) = some (Sum.inr q) := by
-          simp [intCtxtTwoChannelCodec, hdec]
-        simp only [Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-        dsimp only [oOuter, oTarget]
-        rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut,
-          OracleCodec.functionOracle_stateT_of_some _ _ hqTar]
-        dsimp only [aeRealOracle, verifyIntCtxtOracle]
+        rw [runWith_intCtxtToAEHandler_dec _ _ hdec,
+          intCtxtTwoChannelCodec_functionOracle_inr _ hdec]
+        dsimp only [aeRealOracle, verifyIntCtxtOracle, rep]
         split_ifs with hcond
-        · simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inr,
-            intCtxtTwoChannelCodec_encodeReply_inr]
-          simp only [Bool.and_eq_true] at hcond
-          cases E.decrypt k q.ct q.ad q.nonce <;> simp [hcond.1.1]
-        · have hne : (([] : List Bool) == [true]) = false := rfl
-          simp only [pmf_norm, Prod.map, id_eq, aeadTwoChannelCodec_encodeReply_inr,
-            intCtxtTwoChannelCodec_encodeReply_inr, encSilentOption_none, List.take_nil, hne,
-            Bool.or_false]
+        · simp only [Bool.and_eq_true] at hcond
+          simp only [pmf_norm, hcond.1.1]
+        · simp only [pmf_norm, Option.isSome_none, Bool.or_false]
 
 /-- In the ideal AE world, `intCtxtToAEAdversary` always outputs `false` because every ideal
 decryption query returns `none` (`[]`). -/
@@ -716,66 +687,32 @@ theorem eval_aeIdealGame_intCtxtToAEAdversary
         (intCtxtToAEAdversary ctLen adversary n [])) = PMF.pure false := by
   simp only [aeIdealGame, eval_aeIdealExperiment, intCtxtToAEAdversary]
   rw [aeadTwoChannelCodec.runWith_adapt]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
-  let oOuter : Bool × List Bool → StateT (AEIdealState (List Bool)) PMF (List Bool) :=
-    aeadTwoChannelCodec.functionOracle (fun q s =>
-      ProbComp.eval (aeIdealOracle (D := List Bool)
-        (fun msg => BitString.sampleList (ctLen n msg.length)) validMsg validNonce q s))
-  have hinv := ProbOracleComp.runWith_invariant
-    (fun req (st : Bool × AEIdealState (List Bool)) =>
-      (ProbOracleComp.runWith oOuter
-        ((intCtxtToAEHandler (ctLen n) req).run st.1) st.2).map
-        fun ((a, s'), e') => (a, s', e'))
-    (fun st => st.1 = false)
-    (fun req st hst a st' hmem => by
-      rcases st with ⟨f, s⟩
-      rcases st' with ⟨f', s'⟩
+  simp only [runWith_norm, pmf_norm]
+  refine (PMF.bind_congr_on_support _ _ _ fun ⟨guess, forged, st⟩ hmem => ?_).trans
+    (PMF.bind_const _ _)
+  have hf : forged = false := ProbOracleComp.runWith_invariant _ (fun st => st.1 = false)
+    (fun ⟨ch, word⟩ ⟨f, s⟩ hst a ⟨f', s'⟩ hsupp => by
       dsimp only at hst ⊢
-      supp_cases hmem with ⟨⟨⟨_, _⟩, _⟩, hsupp, ⟨_, rfl, rfl⟩⟩
-      rcases req with ⟨ch, word⟩
+      supp_cases hsupp with ⟨⟨⟨_, _⟩, _⟩, hstep, ⟨_, rfl, rfl⟩⟩
       cases ch
-      · dsimp only [intCtxtToAEHandler, StateT.run] at hsupp
-        simp only [Bool.false_eq_true, ↓reduceIte] at hsupp
-        cases hdec : decodeEncQuery word with
+      · cases hdec : decodeEncQuery word with
         | none =>
-          simp only [hdec, runWith_norm] at hsupp
-          supp_cases hsupp
+          supp_cases hstep [intCtxtToAEHandler, StateT.run, Bool.false_eq_true, ↓reduceIte, hdec,
+            runWith_norm]
           exact hst
         | some q =>
-          have hqOut : aeadTwoChannelCodec.decodeQuery (false, word) = some (Sum.inl q) := by
-            simp [aeadTwoChannelCodec, hdec]
-          simp only [hdec, Functor.map_map, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query] at hsupp
-          dsimp only [oOuter] at hsupp
-          rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut] at hsupp
-          dsimp only [aeIdealOracle] at hsupp
-          split_ifs at hsupp <;> (supp_cases hsupp; exact hst)
-      · dsimp only [intCtxtToAEHandler, StateT.run] at hsupp
-        simp only [↓reduceIte] at hsupp
-        cases hdec : decodeDecQuery word with
+          rw [runWith_intCtxtToAEHandler_enc _ _ hdec] at hstep
+          supp_cases hstep
+          exact hst
+      · cases hdec : decodeDecQuery word with
         | none =>
-          simp only [hdec, runWith_norm] at hsupp
-          supp_cases hsupp
+          supp_cases hstep [intCtxtToAEHandler, StateT.run, hdec, runWith_norm]
           exact hst
         | some q =>
-          have hqOut : aeadTwoChannelCodec.decodeQuery (true, word) = some (Sum.inr q) := by
-            simp [aeadTwoChannelCodec, hdec]
-          simp only [hdec, Functor.map_map, ProbOracleComp.runWith_map,
-            ProbOracleComp.runWith_query] at hsupp
-          dsimp only [oOuter] at hsupp
-          rw [OracleCodec.functionOracle_stateT_of_some _ _ hqOut] at hsupp
-          dsimp only [aeIdealOracle] at hsupp
-          supp_cases hsupp
-          simp only [aeadTwoChannelCodec_encodeReply_inr, encSilentOption_none, List.take_nil, hst]
-          decide)
-    (adversary n []) (false, ⟨true, []⟩) rfl
-  have hrun_eq := ProbOracleComp.runWith_run_interpret
-    (intCtxtToAEHandler (ctLen n)) oOuter (adversary n []) false ⟨true, []⟩
-  refine (PMF.bind_congr_on_support _ _ _ fun x hx => ?_).trans (PMF.bind_const _ _)
-  rw [hrun_eq] at hx
-  supp_cases hx with ⟨⟨guess, forged, st⟩, hmem, hy⟩
-  cases hy
-  have hf : forged = false := hinv guess (forged, st) hmem
+          rw [runWith_intCtxtToAEHandler_dec _ _ hdec] at hstep
+          supp_cases hstep [aeIdealOracle]
+          simp [hst])
+    (adversary n []) (false, ⟨true, []⟩) rfl guess (forged, st) hmem
   simp [hf]
 
 /-- Exact concrete equality: the `INT-CTXT` forging probability of `adversary` equals the `AE`

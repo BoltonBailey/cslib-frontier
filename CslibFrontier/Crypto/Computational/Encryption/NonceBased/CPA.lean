@@ -190,15 +190,11 @@ private theorem decodeFramedTriple_eq_some_iff (word a b c : List Bool) :
   constructor
   · intro h
     unfold decodeFramedTriple at h
-    cases h₁ : decodeFramed word with
-    | none => simp [h₁] at h
-    | some p₁ =>
-      rcases p₁ with ⟨w₀, rest⟩
-      cases h₂ : decodeFramed rest with
-      | none => simp [h₁, h₂] at h
-      | some p₂ =>
-        rcases p₂ with ⟨w₁, rem⟩
-        simp only [h₁, h₂, Option.some.injEq, Prod.mk.injEq] at h
+    rcases h₁ : decodeFramed word with _ | ⟨w₀, rest⟩
+    · simp [h₁] at h
+    · rcases h₂ : decodeFramed rest with _ | ⟨w₁, rem⟩
+      · simp [h₁, h₂] at h
+      · simp only [h₁, h₂, Option.some.injEq, Prod.mk.injEq] at h
         rcases h with ⟨rfl, rfl, rfl⟩
         rw [decodeFramed_eq_some_iff] at h₁ h₂
         simp [← h₁, ← h₂, List.append_assoc]
@@ -265,14 +261,10 @@ private theorem decodeEncQuery_eq_map (word : List Bool) :
     decodeEncQuery word =
       (decodeFramedTriple word).map fun (msg, ad, nonce) => ⟨msg, ad, nonce⟩ := by
   unfold decodeEncQuery decodeFramedTriple
-  cases decodeFramed word with
-  | none => rfl
-  | some p =>
-    rcases p with ⟨a, rest⟩
-    dsimp only
-    cases decodeFramed rest with
-    | none => rfl
-    | some _ => rfl
+  rcases decodeFramed word with _ | ⟨_, rest⟩
+  · rfl
+  · dsimp only
+    cases decodeFramed rest <;> rfl
 
 /-- `decodeEncQuery` succeeds with `q` if and only if
 `encEncQuery encBits encBits encBits q = word`. -/
@@ -322,14 +314,10 @@ private theorem decodeDecQuery_eq_map (word : List Bool) :
     decodeDecQuery word =
       (decodeFramedTriple word).map fun (ct, ad, nonce) => ⟨ct, ad, nonce⟩ := by
   unfold decodeDecQuery decodeFramedTriple
-  cases decodeFramed word with
-  | none => rfl
-  | some p =>
-    rcases p with ⟨a, rest⟩
-    dsimp only
-    cases decodeFramed rest with
-    | none => rfl
-    | some _ => rfl
+  rcases decodeFramed word with _ | ⟨_, rest⟩
+  · rfl
+  · dsimp only
+    cases decodeFramed rest <;> rfl
 
 /-- `decodeDecQuery` succeeds with `q` if and only if
 `encForgery encBits encBits encBits q = word`. -/
@@ -385,15 +373,11 @@ def unitCPACodec :
     rintro ⟨⟨⟩, word⟩ ⟨⟨m₀, m₁⟩, ⟨⟩, nonce⟩
     constructor
     · intro h
-      cases h₁ : decodeFramed word with
-      | none => simp [h₁] at h
-      | some p₁ =>
-        rcases p₁ with ⟨w₀, rest⟩
-        cases h₂ : decodeFramed rest with
-        | none => simp [h₁, h₂] at h
-        | some p₂ =>
-          rcases p₂ with ⟨w₁, rem⟩
-          simp only [h₁, h₂, Option.some.injEq, Prod.mk.injEq, MessagePair.mk.injEq,
+      rcases h₁ : decodeFramed word with _ | ⟨w₀, rest⟩
+      · simp [h₁] at h
+      · rcases h₂ : decodeFramed rest with _ | ⟨w₁, rem⟩
+        · simp [h₁, h₂] at h
+        · simp only [h₁, h₂, Option.some.injEq, Prod.mk.injEq, MessagePair.mk.injEq,
             true_and] at h
           rcases h with ⟨⟨rfl, rfl⟩, rfl⟩
           rw [decodeFramed_eq_some_iff] at h₁ h₂
@@ -427,19 +411,13 @@ def adCPACodec :
     rintro ⟨⟨⟩, word⟩ ⟨⟨m₀, m₁⟩, ad, nonce⟩
     constructor
     · intro h
-      cases h₁ : decodeFramed word with
-      | none => simp [h₁] at h
-      | some p₁ =>
-        rcases p₁ with ⟨w₀, rest₁⟩
-        cases h₂ : decodeFramed rest₁ with
-        | none => simp [h₁, h₂] at h
-        | some p₂ =>
-          rcases p₂ with ⟨w₁, rest₂⟩
-          cases h₃ : decodeFramed rest₂ with
-          | none => simp [h₁, h₂, h₃] at h
-          | some p₃ =>
-            rcases p₃ with ⟨w₂, rem⟩
-            simp only [h₁, h₂, h₃, Option.some.injEq, Prod.mk.injEq, MessagePair.mk.injEq] at h
+      rcases h₁ : decodeFramed word with _ | ⟨w₀, rest₁⟩
+      · simp [h₁] at h
+      · rcases h₂ : decodeFramed rest₁ with _ | ⟨w₁, rest₂⟩
+        · simp [h₁, h₂] at h
+        · rcases h₃ : decodeFramed rest₂ with _ | ⟨w₂, rem⟩
+          · simp [h₁, h₂, h₃] at h
+          · simp only [h₁, h₂, h₃, Option.some.injEq, Prod.mk.injEq, MessagePair.mk.injEq] at h
             rcases h with ⟨⟨rfl, rfl⟩, rfl, rfl⟩
             rw [decodeFramed_eq_some_iff] at h₁ h₂ h₃
             simp [← h₁, ← h₂, ← h₃, List.append_assoc]
@@ -539,6 +517,34 @@ theorem intCtxtTwoChannelCodec_encodeReply_inr (q : DecQuery (List Bool) (List B
     (b : Bool) :
     intCtxtTwoChannelCodec.encodeReply (Sum.inr q) b = encBool b := rfl
 
+/-- Evaluate `intCtxtTwoChannelCodec.functionOracle` on a decodable encryption request
+`(false, word)`. -/
+theorem intCtxtTwoChannelCodec_functionOracle_inl {State : Type}
+    (o : (q : EncQuery (List Bool) (List Bool) (List Bool) ⊕
+        DecQuery (List Bool) (List Bool) (List Bool)) →
+      StateT State PMF (Sum.elim (fun _ => Option (List Bool)) (fun _ => Bool) q))
+    {word : List Bool} {q : EncQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeEncQuery word = some q) (st : State) :
+    intCtxtTwoChannelCodec.functionOracle o (false, word) st =
+      (o (Sum.inl q) st).map fun (a, st') => (encSilentOption encBits a, st') := by
+  simp only [OracleCodec.functionOracle, intCtxtTwoChannelCodec, h, Bool.false_eq_true, ↓reduceIte,
+    Option.map_some, Functor.map, StateT.map, PMF.map]
+  rfl
+
+/-- Evaluate `intCtxtTwoChannelCodec.functionOracle` on a decodable verification request
+`(true, word)`. -/
+theorem intCtxtTwoChannelCodec_functionOracle_inr {State : Type}
+    (o : (q : EncQuery (List Bool) (List Bool) (List Bool) ⊕
+        DecQuery (List Bool) (List Bool) (List Bool)) →
+      StateT State PMF (Sum.elim (fun _ => Option (List Bool)) (fun _ => Bool) q))
+    {word : List Bool} {q : DecQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeDecQuery word = some q) (st : State) :
+    intCtxtTwoChannelCodec.functionOracle o (true, word) st =
+      (o (Sum.inr q) st).map fun (b, st') => (encBool b, st') := by
+  simp only [OracleCodec.functionOracle, intCtxtTwoChannelCodec, h, ↓reduceIte, Option.map_some,
+    Functor.map, StateT.map, PMF.map]
+  rfl
+
 /-- Canonical two-channel word codec for `AE` and `MRAE` with encryption channel `false`
 (`EncQuery ↦ Option (List Bool)`) and decryption channel `true`
 (`DecQuery ↦ Option (List Bool)`), both encoding optional word replies with
@@ -575,6 +581,34 @@ theorem aeadTwoChannelCodec_encodeReply_inl (q : EncQuery (List Bool) (List Bool
 theorem aeadTwoChannelCodec_encodeReply_inr (q : DecQuery (List Bool) (List Bool) (List Bool))
     (o : Option (List Bool)) :
     aeadTwoChannelCodec.encodeReply (Sum.inr q) o = encSilentOption encBits o := rfl
+
+/-- Evaluate `aeadTwoChannelCodec.functionOracle` on a decodable encryption request
+`(false, word)`. -/
+theorem aeadTwoChannelCodec_functionOracle_inl {State : Type}
+    (o : (q : EncQuery (List Bool) (List Bool) (List Bool) ⊕
+        DecQuery (List Bool) (List Bool) (List Bool)) →
+      StateT State PMF (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
+    {word : List Bool} {q : EncQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeEncQuery word = some q) (st : State) :
+    aeadTwoChannelCodec.functionOracle o (false, word) st =
+      (o (Sum.inl q) st).map fun (a, st') => (encSilentOption encBits a, st') := by
+  simp only [OracleCodec.functionOracle, aeadTwoChannelCodec, h, Bool.false_eq_true, ↓reduceIte,
+    Option.map_some, Functor.map, StateT.map, PMF.map]
+  rfl
+
+/-- Evaluate `aeadTwoChannelCodec.functionOracle` on a decodable decryption request
+`(true, word)`. -/
+theorem aeadTwoChannelCodec_functionOracle_inr {State : Type}
+    (o : (q : EncQuery (List Bool) (List Bool) (List Bool) ⊕
+        DecQuery (List Bool) (List Bool) (List Bool)) →
+      StateT State PMF (Sum.elim (fun _ => Option (List Bool)) (fun _ => Option (List Bool)) q))
+    {word : List Bool} {q : DecQuery (List Bool) (List Bool) (List Bool)}
+    (h : decodeDecQuery word = some q) (st : State) :
+    aeadTwoChannelCodec.functionOracle o (true, word) st =
+      (o (Sum.inr q) st).map fun (a, st') => (encSilentOption encBits a, st') := by
+  simp only [OracleCodec.functionOracle, aeadTwoChannelCodec, h, ↓reduceIte, Option.map_some,
+    Functor.map, StateT.map, PMF.map]
+  rfl
 
 /-- Ciphertext length bound at one security parameter: on every key in `sampleKey.support` and
 every admissible message and nonce, `E.encrypt k m d nonce` has length at most
