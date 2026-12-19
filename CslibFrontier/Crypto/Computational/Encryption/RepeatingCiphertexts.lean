@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -379,9 +380,8 @@ theorem succProbability_repeatCiphertextGame_le_two_mul_advantage {α : Type}
     (A : ℕ → List Bool → FunctionOracleComp Unit α) {n : ℕ}
     (hn : 1 ≤ n) (hctBound : E.CiphertextLengthLE n (ctBound n)) :
     Game.succProbability (E.repeatCiphertextGame A n) ≤
-      2 * Game.advantage
-        (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n))
-        (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) true n)) := by
+      2 * Adv[E.cpaGame (repeatToCPAAdversary ctBound A) false n,
+              E.cpaGame (repeatToCPAAdversary ctBound A) true n] := by
   rw [eval_cpaGame_repeatToCPAAdversary_true E ctBound A n hctBound, Game.advantage_pure_false]
   have hle : E.repeatCiphertextGame A n true ≤
       2 * (ProbComp.eval (E.cpaGame (repeatToCPAAdversary ctBound A) false n)) true := by

@@ -12,6 +12,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -100,11 +101,11 @@ theorem eval_bind_test (bound : ℕ) (real ideal source : ProbComp (List Bool))
 /-- Averaging calibrated tests averages their squared advantages without sign cancellation. -/
 theorem advantage_eq (bound : ℕ) (real ideal : ProbComp (List Bool))
     (adversary : ℕ → List Bool → ProbComp Bool) :
-    Game.advantage (ProbComp.eval (real >>= test bound real ideal adversary))
-      (ProbComp.eval (ideal >>= test bound real ideal adversary)) =
-        (∑ index : Fin (dyadicSize bound),
-          Game.advantage (ProbComp.eval (real >>= adversary index.val))
-            (ProbComp.eval (ideal >>= adversary index.val)) ^ 2) / dyadicSize bound := by
+    Adv[real >>= test bound real ideal adversary,
+        ideal >>= test bound real ideal adversary] =
+      (∑ index : Fin (dyadicSize bound),
+        Adv[real >>= adversary index.val, ideal >>= adversary index.val] ^ 2) /
+          dyadicSize bound := by
   have hgap := fun index : Fin (dyadicSize bound) =>
     calibratedTest_gap (real >>= adversary index.val) (ideal >>= adversary index.val)
   apply NNReal.eq
@@ -118,15 +119,14 @@ theorem advantage_eq (bound : ℕ) (real ideal : ProbComp (List Bool))
 /-- A particular index is used only in this inequality; it need not be computed by the test. -/
 theorem advantage_sq_le (bound : ℕ) (real ideal : ProbComp (List Bool))
     (adversary : ℕ → List Bool → ProbComp Bool) {index : ℕ} (hindex : index ≤ bound) :
-    Game.advantage (ProbComp.eval (real >>= adversary index))
-      (ProbComp.eval (ideal >>= adversary index)) ^ 2 ≤
-      dyadicSize bound * Game.advantage (ProbComp.eval (real >>= test bound real ideal adversary))
-        (ProbComp.eval (ideal >>= test bound real ideal adversary)) := by
+    Adv[real >>= adversary index, ideal >>= adversary index] ^ 2 ≤
+      dyadicSize bound *
+        Adv[real >>= test bound real ideal adversary,
+            ideal >>= test bound real ideal adversary] := by
   have hpos : (0 : ℝ≥0) < dyadicSize bound := by exact_mod_cast dyadicSize_pos bound
   rw [advantage_eq, mul_div_cancel₀ _ hpos.ne']
-  exact Finset.single_le_sum (fun i _ => sq_nonneg
-    (Game.advantage (ProbComp.eval (real >>= adversary i.val))
-      (ProbComp.eval (ideal >>= adversary i.val))))
+  exact Finset.single_le_sum
+    (fun i _ => sq_nonneg Adv[real >>= adversary i.val, ideal >>= adversary i.val])
     (Finset.mem_univ (⟨index, hindex.trans_lt (lt_dyadicSize bound)⟩ : Fin (dyadicSize bound)))
 
 end UniformChoice
@@ -144,13 +144,11 @@ theorem ComputationallyIndistinguishable.uniform_bound
     (hadversary : IsPPTOn (encProd (encProd encUnary encUnary) encBits)
       encBool (fun a => adversary a.1.1 a.1.2 a.2)) :
     ∃ ε : ℕ → ℝ≥0, Negligible ε ∧ ∀ n index, index ≤ bound n →
-      Game.advantage (ProbComp.eval (real n >>= adversary n index))
-        (ProbComp.eval (ideal n >>= adversary n index)) ≤ ε n := by
+      Adv[real n >>= adversary n index, ideal n >>= adversary n index] ≤ ε n := by
   let reduction := fun n => UniformChoice.test (bound n) (real n) (ideal n) (adversary n)
   have hreduce : IsPPT encBool reduction := by realize_ppt [reduction]
   have hnegligible : Negligible (fun n =>
-      Game.advantage (ProbComp.eval (real n >>= reduction n))
-        (ProbComp.eval (ideal n >>= reduction n))) := by
+      Adv[real n >>= reduction n, ideal n >>= reduction n]) := by
     simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind,
       ProbComp.eval_bind] using hsecure reduction hreduce
   have hscaled := hnegligible.polynomiallyBounded_mul

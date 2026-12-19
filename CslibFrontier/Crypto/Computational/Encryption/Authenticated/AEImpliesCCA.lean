@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Tactic.GameHop
@@ -281,8 +282,7 @@ private theorem advantage_ccaGameOn_ccaRejectGameOn_le_sum
     (ctBound Qd : ℕ → ℕ) (adversary : CCAAdversary) (bit : Bool) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary bit n))
-        (ProbComp.eval (E.ccaRejectGameOn allow adversary bit n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary bit n, E.ccaRejectGameOn allow adversary bit n] : ℝ) ≤
       ∑ j ∈ Finset.range (Qd n),
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j bit adversary) n)) :
@@ -371,11 +371,10 @@ private theorem advantage_ccaGameOn_le_sum
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
       (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+      (Adv[cpa false, cpa true] : ℝ) +
       ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGameOn allow (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
   have hfalse :=
@@ -397,13 +396,12 @@ private theorem advantage_ccaGameOn_le
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAdversary ctBound Qd false adversary) n)) :
           ℝ) +
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+      (Adv[cpa false, cpa true] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIAdversary ctBound Qd true adversary) n)) :
@@ -437,9 +435,8 @@ private theorem advantage_ccaGameOn_le_two_mul
       ProbComp.eval (cpa bit) = ProbComp.eval (E.ccaRejectGameOn allow adversary bit n))
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGameOn allow adversary false n))
-        (ProbComp.eval (E.ccaGameOn allow adversary true n)) : ℝ) ≤
-      (Game.advantage (ProbComp.eval (cpa false)) (ProbComp.eval (cpa true)) : ℝ) +
+    (Adv[E.ccaGameOn allow adversary false n, E.ccaGameOn allow adversary true n] : ℝ) ≤
+      (Adv[cpa false, cpa true] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGameOn allow (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) :
@@ -546,8 +543,7 @@ theorem advantage_ccaGame_ccaRejectGame_le_sum (E : SymmetricCipher) (ctBound Qd
     (adversary : CCAAdversary) (bit : Bool) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary bit n))
-        (ProbComp.eval (E.ccaRejectGame adversary bit n)) : ℝ) ≤
+    (Adv[E.ccaGame adversary bit n, E.ccaRejectGame adversary bit n] : ℝ) ≤
       ∑ j ∈ Finset.range (Qd n),
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAtIndexAdversary ctBound j bit adversary) n)) : ℝ) := by
@@ -588,13 +584,11 @@ theorem advantage_ccaGame_le_sum (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
       (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGame (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciGame (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
   rw [ccaGame_eq_on, ciGame_eq_on]
@@ -612,14 +606,12 @@ theorem advantage_ccaGame_le (E : SymmetricCipher) (ctBound Qd : ℕ → ℕ)
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAdversary ctBound Qd false adversary) n)) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIAdversary ctBound Qd true adversary) n)) : ℝ) := by
@@ -649,11 +641,9 @@ theorem advantage_ccaGame_le_two_mul (E : SymmetricCipher) (ctBound Qd : ℕ →
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-        (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+    (Adv[E.ccaGame adversary false n, E.ccaGame adversary true n] : ℝ) ≤
+      (Adv[E.cpaGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) : ℝ) := by
@@ -736,13 +726,11 @@ theorem advantage_ccaOneTimeGame_le_sum (E : SymmetricCipher) (ctBound Qd : ℕ 
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
       (∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciOneTimeGame (ccaToCIAtIndexAdversary ctBound j false adversary) n)) : ℝ)) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       ∑ j ∈ Finset.range (Qd n), (Game.succProbability (ProbComp.eval
         (E.ciOneTimeGame (ccaToCIAtIndexAdversary ctBound j true adversary) n)) : ℝ) := by
   rw [ccaOneTimeGame_eq_on, ciOneTimeGame_eq_on]
@@ -760,14 +748,12 @@ theorem advantage_ccaOneTimeGame_le (E : SymmetricCipher) (ctBound Qd : ℕ → 
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIAdversary ctBound Qd false adversary) n)) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIAdversary ctBound Qd true adversary) n)) :
@@ -799,11 +785,9 @@ theorem advantage_ccaOneTimeGame_le_two_mul (E : SymmetricCipher) (ctBound Qd : 
     (adversary : CCAAdversary) (n : ℕ)
     (hq : IsDecryptionQueryBounded (adversary n []) (Qd n))
     (hctBound : E.CiphertextLengthLE n (ctBound n)) :
-    (Game.advantage (ProbComp.eval (E.ccaOneTimeGame adversary false n))
-        (ProbComp.eval (E.ccaOneTimeGame adversary true n)) : ℝ) ≤
-      (Game.advantage
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n)) : ℝ) +
+    (Adv[E.ccaOneTimeGame adversary false n, E.ccaOneTimeGame adversary true n] : ℝ) ≤
+      (Adv[E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) false n,
+           E.cpaOneTimeGame (ccaToCPAAdversary ctBound adversary) true n] : ℝ) +
       2 * (dyadicSize (Qd n - 1) : ℝ) *
         (Game.succProbability
           (ProbComp.eval (E.ciOneTimeGame (ccaToCIHiddenBitAdversary ctBound Qd adversary) n)) :

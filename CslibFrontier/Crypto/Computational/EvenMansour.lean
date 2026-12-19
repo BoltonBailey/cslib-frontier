@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Crypto.Protocols.Cipher.EvenMansour
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Crypto.Encoding
+import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.Negligible
@@ -551,9 +552,9 @@ distinguishers -/
 
 private theorem negligible_advantage_of_bitString_le {g₁ g₂ : ℕ → Game} {Q_e Q_π : ℕ → ℕ}
     (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
-    (hle : ∀ n, (Game.advantage (g₁ n) (g₂ n) : ℝ) ≤
+    (hle : ∀ n, (Adv[g₁ n, g₂ n] : ℝ) ≤
       2 * (Q_e n : ℝ) * (Q_π n : ℝ) / (2 : ℝ) ^ n) :
-    Negligible fun n => Game.advantage (g₁ n) (g₂ n) := by
+    Negligible fun n => Adv[g₁ n, g₂ n] := by
   negligible using hle
 
 /-- **Asymptotic two-key Even–Mansour security for polynomially query-bounded randomized
@@ -566,8 +567,8 @@ theorem negligible_advantage_evenMansourProbRealGame
     {Q_e Q_π : ℕ → ℕ} (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
     (hcall : ∀ n, EvenMansour.IsProbCallBounded (program n) (Q_e n) (Q_π n)) :
     Negligible fun n =>
-      Game.advantage (EvenMansour.evenMansourProbRealGame (program n))
-        (EvenMansour.evenMansourProbIdealGame (program n)) :=
+      Adv[EvenMansour.evenMansourProbRealGame (program n),
+          EvenMansour.evenMansourProbIdealGame (program n)] :=
   negligible_advantage_of_bitString_le hQ_e hQ_π fun n =>
     EvenMansour.advantage_evenMansourProbRealGame_bitString_le (hcall n)
 
@@ -581,8 +582,8 @@ theorem negligible_advantage_singleKeyEvenMansourProbRealGame
     {Q_e Q_π : ℕ → ℕ} (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
     (hcall : ∀ n, EvenMansour.IsProbCallBounded (program n) (Q_e n) (Q_π n)) :
     Negligible fun n =>
-      Game.advantage (EvenMansour.singleKeyEvenMansourProbRealGame (program n))
-        (EvenMansour.evenMansourProbIdealGame (program n)) :=
+      Adv[EvenMansour.singleKeyEvenMansourProbRealGame (program n),
+          EvenMansour.evenMansourProbIdealGame (program n)] :=
   negligible_advantage_of_bitString_le hQ_e hQ_π fun n =>
     EvenMansour.advantage_singleKeyEvenMansourProbRealGame_bitString_le (hcall n)
 
@@ -901,8 +902,7 @@ advantage at most `2 * Q_e * Q_π / 2 ^ n`. -/
 theorem advantage_evenMansourWordRealGame_evenMansourWordIdealGame_le
     (adversary : EvenMansourDistinguisher) (n Q_e Q_π : ℕ)
     (hcall : IsWordCallBounded (adversary n []) Q_e Q_π) :
-    (Game.advantage (ProbComp.eval (evenMansourWordRealGame adversary n))
-      (ProbComp.eval (evenMansourWordIdealGame adversary n)) : ℝ) ≤
+    (Adv[evenMansourWordRealGame adversary n, evenMansourWordIdealGame adversary n] : ℝ) ≤
       2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n := by
   rw [eval_evenMansourWordRealGame, eval_evenMansourWordIdealGame]
   exact EvenMansour.advantage_evenMansourProbRealGame_bitString_le
@@ -915,8 +915,7 @@ advantage at most `2 * Q_e * Q_π / 2 ^ n`. -/
 theorem advantage_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame_le
     (adversary : EvenMansourDistinguisher) (n Q_e Q_π : ℕ)
     (hcall : IsWordCallBounded (adversary n []) Q_e Q_π) :
-    (Game.advantage (ProbComp.eval (singleKeyEvenMansourWordRealGame adversary n))
-      (ProbComp.eval (evenMansourWordIdealGame adversary n)) : ℝ) ≤
+    (Adv[singleKeyEvenMansourWordRealGame adversary n, evenMansourWordIdealGame adversary n] : ℝ) ≤
       2 * (Q_e : ℝ) * (Q_π : ℝ) / (2 : ℝ) ^ n := by
   rw [eval_singleKeyEvenMansourWordRealGame, eval_evenMansourWordIdealGame]
   exact EvenMansour.advantage_singleKeyEvenMansourProbRealGame_bitString_le
@@ -928,8 +927,7 @@ theorem negligible_advantage_evenMansourWordRealGame (adversary : EvenMansourDis
     {Q_e Q_π : ℕ → ℕ} (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
     (hcall : ∀ n, IsWordCallBounded (adversary n []) (Q_e n) (Q_π n)) :
     Negligible fun n =>
-      Game.advantage (ProbComp.eval (evenMansourWordRealGame adversary n))
-        (ProbComp.eval (evenMansourWordIdealGame adversary n)) := by
+      Adv[evenMansourWordRealGame adversary n, evenMansourWordIdealGame adversary n] := by
   simpa only [eval_evenMansourWordRealGame, eval_evenMansourWordIdealGame] using
     negligible_advantage_evenMansourProbRealGame hQ_e hQ_π
       (fun n => (hcall n).evenMansourWordAdapter n)
@@ -941,8 +939,7 @@ theorem negligible_advantage_singleKeyEvenMansourWordRealGame
     {Q_e Q_π : ℕ → ℕ} (hQ_e : PolynomiallyBounded Q_e) (hQ_π : PolynomiallyBounded Q_π)
     (hcall : ∀ n, IsWordCallBounded (adversary n []) (Q_e n) (Q_π n)) :
     Negligible fun n =>
-      Game.advantage (ProbComp.eval (singleKeyEvenMansourWordRealGame adversary n))
-        (ProbComp.eval (evenMansourWordIdealGame adversary n)) := by
+      Adv[singleKeyEvenMansourWordRealGame adversary n, evenMansourWordIdealGame adversary n] := by
   simpa only [eval_singleKeyEvenMansourWordRealGame, eval_evenMansourWordIdealGame] using
     negligible_advantage_singleKeyEvenMansourProbRealGame hQ_e hQ_π
       (fun n => (hcall n).evenMansourWordAdapter n)
@@ -953,8 +950,7 @@ private theorem indistinguishable_of_negligible_wordGame
       PolynomiallyBounded Q_e → PolynomiallyBounded Q_π →
       (∀ n, IsWordCallBounded (adversary n []) (Q_e n) (Q_π n)) →
       Negligible fun n =>
-        Game.advantage (ProbComp.eval (realGame adversary n))
-          (ProbComp.eval (evenMansourWordIdealGame adversary n))) :
+        Adv[realGame adversary n, evenMansourWordIdealGame adversary n]) :
     Game.Indistinguishable
       (fun adversary n => ProbComp.eval (realGame adversary n))
       (fun adversary n => ProbComp.eval (evenMansourWordIdealGame adversary n))

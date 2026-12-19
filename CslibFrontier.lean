@@ -1924,6 +1924,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Generator
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 public import CslibFrontier.Computability.MCSP.FormulaLowerBound.Hastad
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableRO
 public import CslibFrontier.Computability.Distributed.MutualExclusion.Bakery.Safety
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.CertifiedRotation
 public import CslibFrontier.Foundations.Data.Finset.Density
@@ -8727,6 +8728,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Coupling
+public import CslibFrontier.Crypto.Game.Notation
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 public import CslibFrontier.Computability.Communication.GapHamming.Projection
