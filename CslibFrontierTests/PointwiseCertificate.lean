@@ -6,15 +6,12 @@ Authors: Vincent Liew
 
 import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 
-/-! Tests for the pointwise certificate: the lamp of a digit, and a tangent cone of the real line
-with the logarithm map `y ↦ y - o`. -/
+/-! Tests for the pointwise certificate: a tangent cone of the real line with the logarithm map
+`y ↦ y - o`. -/
 
 namespace CslibFrontierTests.PointwiseCertificate
 
 open Cslib Cslib.CAT0 Cslib.Placement
-
--- The lamp of a digit.
-example : lampOf (B := 2) (r := 3) 4 = 1 := by decide
 
 /-- The real line as a Euclidean cone with tip `0` and dilations `z ↦ τ z`. -/
 noncomputable def realCone : EuclideanCone ℝ where

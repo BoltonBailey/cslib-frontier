@@ -7,10 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 public import CslibFrontier.Probability.LampChart.JointTables
+import CslibFrontier.Probability.MarkovChain.LampPlacement
 
 /-!
-# A product-closure step for the no-ports argument
+# The product subclass and its lamp sources
 
 For the pointwise certificate in the circuit lower bound, we need a subclass in
 which finite Euclidean products are available. We follow the finite-table argument
@@ -19,16 +21,29 @@ one power give sums of squared distances with integer weights. Rescaling and tak
 limits gives real weights. Joint approximation in a minimal subclass then gives
 products of allowed tables, and the finite-table criterion gives products of spaces.
 
+Such a product class without ports supplies the lamp sources of the pointwise certificate
+(`Cslib.Placement.LampSources`). Its lamp placements come from Lemma 7.3
+(`Cslib.Probability.MarkovChain.Lamp.exists_lampPlacement`), and its tangent cones from
+Section 7.4 (`Cslib.CAT0.HadamardClass.exists_tangentCone`).
+
+## Main definitions
+
+* `Cslib.Probability.LampChart.LampClass.toLampSources`: the lamp sources of a product class
+  without ports.
+
 ## Main results
 
-* `exists_nontrivial_member_of_not_hasPorts` supplies two distinct points in one member.
-* `exists_product_subclass_of_not_hasPorts` supplies a product-closed class for the
-  pointwise certificate.
+* `Cslib.CAT0.HadamardClass.exists_nontrivial_member_of_not_hasPorts`: two distinct points in
+  one member.
+* `Cslib.CAT0.HadamardClass.exists_product_subclass_of_not_hasPorts`: a product-closed class for
+  the pointwise certificate.
+* `Cslib.Probability.LampChart.LampClass.lampPlacement`: the lamp placement lemma holds in a
+  product class without ports.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Theorem 6.1][OpenAI2026HamiltonianPermanent]
+  Theorem 6.1, Lemma 7.3 and Section 7.4][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -146,3 +161,60 @@ theorem exists_product_subclass_of_not_hasPorts (M : HadamardClass) (hi : M.Isom
   exact ⟨L, hmin.1.le, hmin.1.isometry, hmin.1.ultralimits⟩
 
 end Cslib.CAT0.HadamardClass
+
+namespace Cslib.Probability.LampChart.LampClass
+
+open Real Cslib.Placement
+
+/-- **Lamp placement** [OpenAI2026HamiltonianPermanent, Lemma 7.3] in a product class without
+ports: the hypothesis `Cslib.Placement.LampPlacement` of the pointwise certificate holds for the
+class, with `c₀ = 1 / (72 * 10 ^ 13)` and `B₀ = 72 * 10 ^ 13`. -/
+theorem lampPlacement (M : LampClass) :
+    LampPlacement M.Mem (1 / (72 * 10 ^ 13)) (72 * 10 ^ 13) := by
+  intro B r d L _ Adj _ c hB hr hd hsymm hcs hconn hc hkraft
+  have hlog : logb 2 (Fintype.card (Fin (B * r) → Fin d) : ℝ) = B * (r * logb 2 d) := by
+    simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
+    rw [Real.logb_pow]
+    push_cast
+    ring
+  have hN : 72 * 10 ^ 13 * (r * logb 2 d) ≤
+      logb 2 (Fintype.card (Fin (B * r) → Fin d) : ℝ) := by
+    rw [hlog]
+    apply mul_le_mul_of_nonneg_right (by exact_mod_cast hB)
+    exact mul_nonneg (Nat.cast_nonneg _)
+      (logb_nonneg one_lt_two (by exact_mod_cast one_le_two.trans hd))
+  have hne : ∃ u v, Adj u v := by
+    let u : (Fin (B * r) → Fin d) × Option L := (fun _ => ⟨0, by omega⟩, none)
+    let v : (Fin (B * r) → Fin d) × Option L := (fun _ => ⟨1, by omega⟩, none)
+    have huv : u ≠ v := by
+      intro he
+      have hbr : 0 < B * r := Nat.mul_pos (by omega) hr
+      have h := congrArg (fun x => (x.1 ⟨0, hbr⟩).val) he
+      exact Nat.zero_ne_one h
+    rcases (hconn u v).cases_tail with h | ⟨w, _, hw⟩
+    · exact (huv h.symm).elim
+    · exact ⟨w, v, hw⟩
+  obtain ⟨k, z, hz, hsum⟩ := MarkovChain.Lamp.exists_lampPlacement
+    (X := fun i : Member M.toHadamardClass => i.Y) M.noPorts Member.scale Member.prod
+    (fun g : Fin (B * r) → Fin d => (g, (none : Option L)))
+    (fun _ _ h => (Prod.mk.inj h).1) Adj c hsymm (fun u v _ => hcs u v) hne hc
+    (fun u => by linarith [hkraft u]) hN
+  refine ⟨k.Y, inferInstance, z, k.mem, hz, ?_⟩
+  rw [hlog] at hsum
+  convert hsum using 1
+  ring
+
+/-- **The lamp sources of a product class without ports**: the class itself, with its finite
+`ℓ²` powers, the lamp placement lemma (`lampPlacement`) and its tangent cones
+(`Cslib.CAT0.HadamardClass.exists_tangentCone`). -/
+@[expose] noncomputable def toLampSources (M : LampClass) : LampSources where
+  Mem := M.Mem
+  cat0 := M.cat0
+  pow := fun Y _ G _ hY => M.pi G (fun _ => Y) fun _ => hY
+  c₀ := 1 / (72 * 10 ^ 13)
+  c₀_pos := by norm_num
+  B₀ := 72 * 10 ^ 13
+  lampPlacement := M.lampPlacement
+  tangent := fun _ _ hY o => M.exists_tangentCone hY o
+
+end Cslib.Probability.LampChart.LampClass

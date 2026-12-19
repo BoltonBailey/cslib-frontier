@@ -29,7 +29,6 @@ The budget of a label change is `c_rep` and that of a digit move `c_dig`
 
 * Moves are reversible: adjacency and budgets are symmetric (`Lamp.adj_symm`, `Lamp.budget_symm`).
 * If the lists contain every increment, the graph is connected (`Lamp.reflTransGen_adj`).
-* Every move changes the label or a single digit (`Lamp.adj_lamp`).
 * **The prefix code with holds.** A hold costs one bit; if `(|L| + 1) 2^{-c_rep}` and
   `2 J t 2^{-c_dig}` are at most `1/4`, with lists of at most `t` sites, then
   `1/2 + ∑_{v ~ u} 2^{-c(u, v)} ≤ 1` at every state (`Lamp.kraft_hold`): describing each
@@ -44,7 +43,7 @@ The budget of a label change is `c_rep` and that of a digit move `c_dig`
 ## Main results
 
 * `Cslib.Placement.Lamp.adj_symm`, `Cslib.Placement.Lamp.reflTransGen_adj`,
-  `Cslib.Placement.Lamp.adj_lamp`, `Cslib.Placement.Lamp.kraft_hold`.
+  `Cslib.Placement.Lamp.kraft_hold`.
 
 ## References
 
@@ -121,15 +120,6 @@ theorem adj_symm {u v : State d J L} (h : Adj S u v) : Adj S v u := by
     cases b
     · exact Prod.ext (update_sub_add u.1 j i) rfl
     · exact Prod.ext (update_add_sub u.1 j i) rfl
-
-omit [NeZero d] in
-/-- **One lamp per move.** A move changes the label only, or a single digit. -/
-theorem adj_lamp {u v : State d J L} (h : Adj S u v) :
-    u.1 = v.1 ∨ (u.2 = v.2 ∧ ∃ j, ∀ j', j' ≠ j → u.1 j' = v.1 j') := by
-  obtain ⟨-, m, -, rfl⟩ := h
-  rcases m with x | ⟨j, i, b⟩
-  · exact Or.inl rfl
-  · exact Or.inr ⟨rfl, j, fun j' hj' => (Function.update_of_ne hj' _ _).symm⟩
 
 omit [NeZero d] in
 theorem budget_mem {crep cdig Smax : ℝ} (h1 : 1 ≤ crep) (h2 : 1 ≤ cdig) (h1' : crep ≤ Smax)

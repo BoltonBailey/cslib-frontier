@@ -32,10 +32,11 @@ of columns, so the certificate applies when there are labels; without labels, th
 single site gives the cone and its sites. The no-ports dictionary bound follows
 (`Cslib.Circuits.noPortsDictionaryBound_of_certifiedDictionarySources`).
 
-This is a conditional step of Section 9, not the no-ports case of Theorem 1. The lamp placement
-lemma, the tangent cones, Theorem 8.1 and the weighted price rules remain hypotheses, open under
-#8623. They are stated in a priced space on the cone: the manuscript prices the product of the cone
-with `ℓ²` by its priced cones, and that these are priced spaces is not formalized either.
+This is a conditional step of Section 9, not the no-ports case of Theorem 1. Every product class
+without ports has lamp sources (`Cslib.Probability.LampChart.LampClass.toLampSources`), but
+Theorem 8.1 and the weighted price rules remain hypotheses, open under #8623. They are stated in a
+priced space on the cone: the manuscript prices the product of the cone with `ℓ²` by its priced
+cones, and that these are priced spaces is not formalized either.
 
 ## Main definitions
 

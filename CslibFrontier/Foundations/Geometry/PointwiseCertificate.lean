@@ -22,12 +22,13 @@ stated for a characteristic without ports. Here the spaces of that characteristi
 class of spaces bundled with the results of [OpenAI2026HamiltonianPermanent] that the proof uses
 (`Cslib.Placement.LampSources`): a class of complete CAT(0) spaces, closed under finite `ℓ²`
 powers, with the lamp placement lemma (Lemma 7.3, `Cslib.Placement.LampPlacement`) and tangent
-cones in the class (Section 7.4) as hypotheses. The coordinate exchange (Equation (7.1)) holds in
+cones in the class (Section 7.4). The coordinate exchange (Equation (7.1)) holds in
 every complete CAT(0) space (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`). From these the file
 proves the certificate (`Cslib.Placement.exists_certificate_eventually_of_lampSources`), with
-constants depending on the lamp placement constant `c₀` of the class. Proving the two hypotheses for
-the spaces of a characteristic without ports, which connects the class to the ports predicates, is
-open and tracked by #8623.
+constants depending on the lamp placement constant `c₀` of the class. Every product class without
+ports, the class of Section 7, has lamp sources
+(`Cslib.Probability.LampChart.LampClass.toLampSources`). Connecting the spaces of a characteristic
+without ports to such a class is open and tracked by #8623.
 
 The proof follows the manuscript. With `m = log₂ d`, `Q = log₂ (2 d² |D|)`, `r = ⌈2 Q / m⌉` and
 `S = r m`, the arrays have `J = B r` digits in `Fin d`, `B` lamps of `r` digits each, so each lamp
@@ -71,18 +72,13 @@ open Finset Real Cslib.CAT0
 
 namespace Cslib.Placement
 
-/-- The lamp of a digit: the `B r` digits form `B` lamps of `r` digits each. -/
-@[expose] def lampOf {B r : ℕ} (j : Fin (B * r)) : Fin B :=
-  (finProdFinEquiv.symm j).1
-
 /-- **Lamp placement** [OpenAI2026HamiltonianPermanent, Lemma 7.3], as a proposition about a class
 of spaces with constants `c₀` and `B₀`. For `B ≥ B₀` lamps of `r` digits in `Fin d`, each taking
 `2 ^ S` values with `S = r log₂ d`, and a connected graph on the arrays with list labels and a
-reference label, whose moves change the label or one lamp, with symmetric budgets in `[1, S]` and a
-prefix code with one-bit holds (the Kraft inequality), some placement in a member respects the
-budgets and has mean squared distance at least `c₀ B S` between independent uniform arrays with the
-reference label. Taken as a hypothesis; its proof for the spaces of the manuscript is open (#8623).
--/
+reference label, with symmetric budgets in `[1, S]` and a prefix code with one-bit holds (the Kraft
+inequality), some placement in a member respects the budgets and has mean squared distance at least
+`c₀ B S` between independent uniform arrays with the reference label. It holds in every product
+class without ports (`Cslib.Probability.LampChart.LampClass.lampPlacement`). -/
 @[expose] def LampPlacement (Mem : (Y : Type) → [MetricSpace Y] → Prop) (c₀ : ℝ) (B₀ : ℕ) : Prop :=
   ∀ (B r d : ℕ) (L : Type) [Fintype L]
     (Adj : (Fin (B * r) → Fin d) × Option L → (Fin (B * r) → Fin d) × Option L → Prop)
@@ -92,7 +88,6 @@ reference label. Taken as a hypothesis; its proof for the spaces of the manuscri
     (∀ u v, Adj u v → Adj v u) → (∀ u v, c u v = c v u) →
     (∀ u v, Relation.ReflTransGen Adj u v) →
     (∀ u v, Adj u v → 1 ≤ c u v ∧ c u v ≤ r * logb 2 d) →
-    (∀ u v, Adj u v → u.1 = v.1 ∨ (u.2 = v.2 ∧ ∃ b : Fin B, ∀ j, lampOf j ≠ b → u.1 j = v.1 j)) →
     (∀ u, 1 / 2 + ∑ v, (if Adj u v then (2 : ℝ) ^ (-c u v) else 0) ≤ 1) →
     ∃ (Y : Type) (_ : MetricSpace Y) (z : (Fin (B * r) → Fin d) × Option L → Y), Mem Y ∧
       (∀ u v, Adj u v → dist (z u) (z v) ^ 2 ≤ c u v) ∧
@@ -102,8 +97,8 @@ reference label. Taken as a hypothesis; its proof for the spaces of the manuscri
 /-- **The lamp sources**: a class of spaces with the properties and the results of
 [OpenAI2026HamiltonianPermanent] that the pointwise certificate uses: its members are complete
 CAT(0) spaces, it is closed under finite `ℓ²` powers, it has the lamp placement lemma with constants
-`c₀ > 0` and `B₀`, and its members have tangent cones in the class. The manuscript uses these
-results for the spaces of a characteristic without ports; their proofs there are open (#8623). -/
+`c₀ > 0` and `B₀`, and its members have tangent cones in the class. Every product class without
+ports has lamp sources (`Cslib.Probability.LampChart.LampClass.toLampSources`). -/
 structure LampSources where
   /-- Membership in the class. -/
   Mem : (Y : Type) → [MetricSpace Y] → Prop
@@ -165,15 +160,11 @@ theorem exists_certificate_of_lampSources (M : LampSources) {d : ℕ} (hd : 2 �
   have hall : ∀ δ : Fin d, ∃ q, δ ∈ S' q := fun δ =>
     ⟨(eD f₀, δ - a₀), by simpa [hS'def, mem_translate] using ha₀⟩
   -- The lamp placement.
-  have hlamp : ∀ u v, Lamp.Adj (J := B * r) S' u v → u.1 = v.1 ∨
-      (u.2 = v.2 ∧ ∃ l : Fin B, ∀ j, lampOf j ≠ l → u.1 j = v.1 j) := fun u v h =>
-    (Lamp.adj_lamp S' h).imp_right fun ⟨h2, j, hj⟩ =>
-      ⟨h2, lampOf j, fun j' hj' => hj j' fun e => hj' (e ▸ rfl)⟩
   obtain ⟨Y, _, z, hY, hz, hspread⟩ := M.lampPlacement B r d (Fin (Fintype.card D) × Fin d)
     (Lamp.Adj S') (Lamp.budget Sb b) hB₀ hr hd (fun _ _ h => Lamp.adj_symm S' h)
     (Lamp.budget_symm Sb b) (Lamp.reflTransGen_adj S' hall)
     (fun u v _ => Lamp.budget_mem hS1 hb1 le_rfl hbS u v)
-    hlamp (Lamp.kraft_hold S' Sb b hS't (by simpa [Fintype.card_prod] using hk1)
+    (Lamp.kraft_hold S' Sb b hS't (by simpa [Fintype.card_prod] using hk1)
       (by exact_mod_cast hk2))
   have := M.cat0 Y hY
   -- Common suppliers.
@@ -296,8 +287,8 @@ private theorem exists_digits {m Q : ℝ} (hm : 0 < m) (hQ : m ≤ Q) :
 
 /-- **The pointwise certificate from the lamp sources**, with natural logarithms. This is not
 [Anonymous, Theorem 17][Anonymous2026MonotoneCNF], which is stated for a characteristic without
-ports and uses the results of [OpenAI2026HamiltonianPermanent] themselves; the lamp placement lemma
-and the tangent cones are hypotheses here, and their proofs are open (#8623). For a class with the
+ports; here the class comes with its lamp sources, which every product class without ports has
+(`Cslib.Probability.LampChart.LampClass.toLampSources`). For a class with the
 lamp sources there are constants `c_* , c, C > 0` such that for all `α, η > 0` with `α + η < c_*`
 and every `C_η`, for every large `d`, every family of sets `S_f` of at most `d ^ α` sites, not all
 empty, with `log₂ |D| ≤ C_η d ^ η`, has a cone in the class with unit centered sites `u_i` and
