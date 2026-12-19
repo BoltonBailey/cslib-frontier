@@ -12158,6 +12158,14 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="sonin1880"></a>
+## sonin1880
+
+Nikolaj Sonin.
+"Recherches sur les fonctions cylindriques et le développement des fonctions continues en séries."
+*Mathematische Annalen* 16, 1–80, 1880 (bibliography key `Sonin1880`). https://gdz.sub.uni-goettingen.de/id/PPN235181684_0016 . Inspected in the GDZ PDF (`PPN235181684_0016/LOG_0008.pdf`, 81 pages, SHA-256 `d7c58882e6f61860bb8dbc051519e16fd53c7153c8a6942b8326b778582ea79d`): opening section overview (printed pp. 1–2, PDF pp. 2–3); §I No. 1 eqs. (2)–(3) (`S_{n+1} + 2 dS_n/dx - S_{n-1} = 0` and `S_1 = -dS_0/dx`, printed p. 2, PDF p. 3) and §II No. 9 eq. (40) (`n S_n(x) = (x/2)[S_{n-1}(x) + S_{n+1}(x)]`, printed p. 11, PDF p. 12) postulated as defining recurrence relations for an arbitrary sequence `S_n` of cylinder functions, transferred to Bessel's `J^n` via §I eq. (15), and No. 3 eq. (17) (p. 4), at §II No. 9 for integer `n` (printed p. 11, PDF p. 12), and at §II No. 27 for arbitrary `n` (printed p. 27, PDF p. 28); §II No. 26 (printed pp. 26–27) giving Poisson's integral representation `J^n(x) = x^n / (√π · 2^n Γ(n + 1/2)) ∫_{-1}^1 cos(xt) (1 - t^2)^{n - 1/2} dt` (printed p. 27, PDF p. 28); and §V eq. (85) stating Bessel's differential equation `d^2 y/dx^2 + (1/x) dy/dx + (1 - n^2/x^2) y = 0` (printed p. 66, PDF p. 67).
+The defining recurrences, Bessel's differential equation, and Poisson's integral representation are proved for Mathlib's `J_ν` (`besselJReal`) in [BesselIntegrals.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BesselIntegrals.lean).
+
 <a id="sosturan1955"></a>
 ## sosturan1955
 

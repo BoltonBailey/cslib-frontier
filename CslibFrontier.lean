@@ -2575,6 +2575,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.S
 public import CslibFrontier.Algorithms.Lean.KCenter.DominatingSet
 public import CslibFrontier.Foundations.Data.List.FlatMapPositions
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.GLAmpCircuit
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.BesselIntegrals
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
 public import CslibFrontier.Algorithms.WordRAM.StochasticGame.LPFreeOrder.Bareiss.ActiveReach
 public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
