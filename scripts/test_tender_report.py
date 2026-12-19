@@ -1015,6 +1015,9 @@ class SourceCheckQueueTests(unittest.TestCase):
                       'non-author primary-source check per policy/review.md before enqueue"'),
             ("rev-7", "awaiting source check for foo-bar"),
             ("rev-8", "primary-source check of Theorem 3.2 in [Foo2020]"),
+            ("rev-9", "primary-source check requested in #issuecomment-123"),
+            ("rev-10", "primary-source check in #issuecomment-123 found a gap; "
+                       "awaiting separate primary-source check of Theorem 3.3"),
         ]
         for owner, reason in positives:
             with self.subTest(expected=True, owner=owner, reason=reason):
@@ -1041,6 +1044,10 @@ class SourceCheckQueueTests(unittest.TestCase):
             ("rev-9", "primary-source check failed: locator mismatch"),
             ("rev-10", "outside-authoring-fleet verification failed on Theorem 2"),
             ("rev-11", ""),
+            ("rev-12", "primary-source check in #issuecomment-123 found blocking §8 issue; "
+                       "awaiting revision and §8 source delta"),
+            ("rev-13", "primary-source check in #issuecomment-456 requested scope corrections; "
+                       "awaiting revision and restack"),
         ]
         for owner, reason in negatives:
             with self.subTest(expected=False, owner=owner, reason=reason):

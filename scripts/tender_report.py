@@ -145,7 +145,8 @@ _SOURCE_CHECK_RESULT_OR_FIX = re.compile(
     r"\b(?:(?:(?:(?:primary|independent|separate|delta)[\s-]+)?source"
     r"|outside[\s-]+(?:authoring[\s-]+)?fleet(?:[\s-]+(?:primary[\s-]+)?source)?)"
     r"[\s-]+(?:delta[\s-]+)?(?:check|verif\w*)[\s-]+"
-    r"(?:reference|confirm\w*|found|report\w*|identif\w*|fail\w*|"
+    r"(?:in\s+#issuecomment-\d+\s+(?:found|requested\b[^;]*\bcorrections?)|"
+    r"reference|confirm\w*|found|report\w*|identif\w*|fail\w*|"
     r"posted|record\w*|complet\w*|reject\w*|passed|cleared)"
     r"|(?:await(?:s|ing)?|waiting[\s-]+(?:for|on)|needs?)[\s-]+(?:the[\s-]+)?"
     r"(?:corrected|removal|maintainer|fix\w*|update\w*|revision))\b",
