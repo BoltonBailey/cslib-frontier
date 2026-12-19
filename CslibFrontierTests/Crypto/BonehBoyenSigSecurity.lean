@@ -9,7 +9,9 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BonehBoyenSig.Concrete
+import CslibFrontier.Crypto.Models.AGM
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
 
@@ -31,6 +33,9 @@ for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
   via `0`-query exponent decoding.
 * Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear` and
   `PrimeOrderGroupFamily.evalPowers` (`#14393`).
+* Concrete input-reading PPT attack witnesses for `Cslib.Crypto.Models.AGM` (`agmSingleRelGame`,
+  `agmCDHGame`, and `agmSRSPolyRelGame` with `succProbability = 1`, exercising
+  `negligible_agmSRSPolyRelGame_of_qsdhHard` on `primePairing`).
 -/
 
 set_option linter.privateModule false
@@ -370,5 +375,198 @@ private example (deg : ℕ → ℕ) (setup : ℕ → PMF PrimeDesc) :
       primeDecodeG1Exp_spec (n := 0) (r := gluePoly cf df) ⟨rfl, hcf.mono hfle⟩ (by norm_num)
 
 end PrimeDecodableWitnesses
+
+section AGMAttackWitnesses
+
+open Cslib.Crypto.Models.AGM CslibFrontierTests.Crypto.Pairing
+open CslibFrontierTests.Crypto.PrimeFieldGroups
+
+local instance (p : PrimeDesc) : NeZero p.val := ⟨p.property.ne_zero⟩
+
+/-- Input-reading PPT algebraic single-relation adversary on `primeFields`: reads `x` from `xWord`
+and outputs `[p - (x % p), 1]`, satisfying `(p - x) • 1 + 1 • x = 0` in `ZMod p`. -/
+private def primeFieldsSingleRelAdversary : AGMSingleRelAdversary primeFields :=
+  fun _ input => pure [input.1.val - ofBits input.2 % input.1.val, 1]
+
+private theorem isPPT_primeFieldsSingleRelAdversary :
+    primeFieldsSingleRelAdversary.IsPPT := by
+  unfold AGMSingleRelAdversary.IsPPT primeFieldsSingleRelAdversary
+  have hdet : ComputableInPolyTime
+      (fun input : ℕ × PrimeDesc × List Bool =>
+        [input.2.1.val - ofBits input.2.2 % input.2.1.val, 1])
+      primeFields.encDiscreteLogInput (encList encNat) := by
+    have hp := computableInPolyTime_val.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × PrimeDesc × List Bool => i.2.1)
+        primeFields.encDiscreteLogInput encPrime)
+    have hx := Decoder.nat.computableInPolyTime.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × PrimeDesc × List Bool => i.2.2)
+        primeFields.encDiscreteLogInput encBits)
+    have hsub := ComputableInPolyTime.binary_sub' hp (ComputableInPolyTime.binary_mod' hx hp)
+    realize_ppt
+  exact hdet.isPPTOn
+
+private theorem succProbability_agmSingleRelGame_primeFields (setup : ℕ → PMF PrimeDesc) (n : ℕ) :
+    Game.succProbability
+      (agmSingleRelGame primeFields setup primeFieldsSingleRelAdversary n) = 1 := by
+  have htrue : agmSingleRelGame primeFields setup primeFieldsSingleRelAdversary n true = 1 := by
+    unfold agmSingleRelGame primeFieldsSingleRelAdversary
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    have hinner (p : PrimeDesc) (x : ZMod p.val) :
+        IsNonTrivialSingleRel primeFields p (x • primeFields.generator p)
+          [p.val - ofBits (primeFields.encode p (x • primeFields.generator p)) % p.val, 1] := by
+      have : Fact p.val.Prime := ⟨p.property⟩
+      refine ⟨rfl, ⟨1, by simp, by simp⟩, ?_⟩
+      simp only [List.map_cons, List.map_nil, evalLinearRep_cons, evalLinearRep_nil_left,
+        add_zero, primeFields, smul_eq_mul, mul_one, ofBits_bits, Nat.mod_eq_of_lt x.val_lt,
+        Nat.cast_sub x.val_lt.le, Nat.cast_one, ZMod.natCast_self, ZMod.natCast_zmod_val, zero_sub,
+        one_mul, neg_add_cancel]
+    rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun p _ => by
+      rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ =>
+        congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) (hinner p x)),
+        PMF.bind_const], PMF.bind_const, PMF.pure_apply_self]
+  simp [Game.succProbability, htrue]
+
+/-- Input-reading PPT algebraic CDH adversary on `primeFields`: reads `x, y` from `(xWord, yWord)`
+and outputs `⟨((x * y) % p).bits, [0, 0, x]⟩`. -/
+private def primeFieldsAGMCDHAdversary : AGMCDHAdversary primeFields :=
+  fun _ input =>
+    let (p, xWord, yWord) := input
+    pure ⟨((ofBits xWord * ofBits yWord) % p.val).bits, [0, 0, ofBits xWord]⟩
+
+private theorem isPPT_primeFieldsAGMCDHAdversary : primeFieldsAGMCDHAdversary.IsPPT := by
+  unfold AGMCDHAdversary.IsPPT primeFieldsAGMCDHAdversary
+  have hdet : ComputableInPolyTime
+      (fun i : ℕ × PrimeDesc × List Bool × List Bool =>
+        AlgebraicWordOutput.mk ((ofBits i.2.2.1 * ofBits i.2.2.2 % i.2.1.val).bits)
+          [0, 0, ofBits i.2.2.1])
+      primeFields.encWordCDHInput encAlgebraicWordOutput := by
+    have hp := computableInPolyTime_val.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × PrimeDesc × List Bool × List Bool => i.2.1)
+        primeFields.encWordCDHInput encPrime)
+    have hx := Decoder.nat.computableInPolyTime.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × PrimeDesc × List Bool × List Bool => i.2.2.1)
+        primeFields.encWordCDHInput encBits)
+    have hy := Decoder.nat.computableInPolyTime.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × PrimeDesc × List Bool × List Bool => i.2.2.2)
+        primeFields.encWordCDHInput encBits)
+    have hword := (ComputableInPolyTime.binary_mod'
+      (ComputableInPolyTime.binary_mul' hx hy) hp).encoding_comp
+    realize_ppt
+  exact hdet.isPPTOn
+
+private theorem succProbability_agmCDHGame_primeFields (setup : ℕ → PMF PrimeDesc) (n : ℕ) :
+    Game.succProbability (agmCDHGame primeFields setup primeFieldsAGMCDHAdversary n) = 1 := by
+  have htrue : agmCDHGame primeFields setup primeFieldsAGMCDHAdversary n true = 1 := by
+    unfold agmCDHGame primeFieldsAGMCDHAdversary
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    have hinner (p : PrimeDesc) (x y : ZMod (primeFields.order p)) :
+        let out : AlgebraicWordOutput :=
+          ⟨((ofBits (primeFields.encode p (x • primeFields.generator p)) *
+              ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits,
+            [0, 0, ofBits (primeFields.encode p (x • primeFields.generator p))]⟩
+        IsValidWordAlgebraicRep primeFields p
+            [primeFields.generator p, x • primeFields.generator p, y • primeFields.generator p]
+            out ∧
+          out.elemWord = primeFields.encode p ((x * y) • primeFields.generator p) := by
+      have hword :
+          ((ofBits (primeFields.encode p (x • primeFields.generator p)) *
+              ofBits (primeFields.encode p (y • primeFields.generator p))) % p.val).bits =
+            primeFields.encode p ((x * y) • primeFields.generator p) := by
+        simp only [primeFields, smul_eq_mul, mul_one, ofBits_bits, ZMod.val_mul]
+      refine ⟨?_, hword⟩
+      rw [isValidWordAlgebraicRep_iff]
+      refine ⟨(x * y) • primeFields.generator p, hword, rfl, ?_⟩
+      simp only [List.map_cons, List.map_nil, evalLinearRep_cons, evalLinearRep_nil_left,
+        add_zero, primeFields, smul_eq_mul, mul_one, ofBits_bits, Nat.cast_zero, zero_mul,
+        zero_add, ZMod.natCast_zmod_val]
+    rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun p _ => by
+      rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x _ => by
+        rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun y _ =>
+          congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) (hinner p x y)),
+          PMF.bind_const], PMF.bind_const], PMF.bind_const, PMF.pure_apply_self]
+  simp [Game.succProbability, htrue]
+
+/-- Input-reading PPT adaptive SRS polynomial-relation adversary on `primePairing`: reads `τ` from
+entry `1` of `inp.powers` and emits `[p - (τ % p), 1]` (the linear polynomial `X - τ`). -/
+private def primePairingSRSPolyRelAdversary : AGMSRSPolyRelAdversary primePairing :=
+  fun _ inp => pure [inp.desc.val - ofBits (inp.powers.getD 1 []) % inp.desc.val, 1]
+
+private theorem isPPT_primePairingSRSPolyRelAdversary :
+    primePairingSRSPolyRelAdversary.IsPPT := by
+  unfold AGMSRSPolyRelAdversary.IsPPT primePairingSRSPolyRelAdversary
+  have hdet : ComputableInPolyTime
+      (fun i : ℕ × QSDHInput primePairing =>
+        [i.2.desc.val - ofBits (i.2.powers.getD 1 []) % i.2.desc.val, 1])
+      (encProd encUnary (encQSDHInput primePairing)) (encList encNat) := by
+    have hp := computableInPolyTime_val.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × QSDHInput primePairing => i.2.desc)
+        (encProd encUnary (encQSDHInput primePairing)) encPrime)
+    have htau := Decoder.nat.computableInPolyTime.comp (by realize_ppt :
+      ComputableInPolyTime (fun i : ℕ × QSDHInput primePairing => i.2.powers.getD 1 [])
+        (encProd encUnary (encQSDHInput primePairing)) encBits)
+    have hsub := ComputableInPolyTime.binary_sub' hp (ComputableInPolyTime.binary_mod' htau hp)
+    realize_ppt
+  exact hdet.isPPTOn
+
+private theorem succProbability_agmSRSPolyRelGame_primePairing (deg : ℕ → ℕ)
+    (setup : ℕ → PMF PrimeDesc) (n : ℕ) (hdeg : 1 ≤ deg n) :
+    Game.succProbability
+      (agmSRSPolyRelGame primePairing deg setup primePairingSRSPolyRelAdversary n) = 1 := by
+  have htrue :
+      agmSRSPolyRelGame primePairing deg setup primePairingSRSPolyRelAdversary n true = 1 := by
+    unfold agmSRSPolyRelGame primePairingSRSPolyRelAdversary
+    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+    have hinner (p : PrimeDesc) (τ : ZMod p.val) :
+        IsValidSRSPolyRel primePairing p (deg n) τ
+          [p.val - ofBits ((primePairing.G₀.powerTable p (deg n) τ).getD 1 []) % p.val, 1] := by
+      have : Fact p.val.Prime := ⟨p.property⟩
+      have h1lt : 1 < (primePairing.G₀.powerTable p (deg n) τ).length := by
+        rw [PrimeOrderGroupFamily.length_powerTable]
+        omega
+      have htau : ofBits ((primePairing.G₀.powerTable p (deg n) τ).getD 1 []) % p.val = τ.val := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1lt, Option.getD_some,
+          PrimeOrderGroupFamily.getElem_powerTable]
+        simp only [primePairing, PairingGroupFamily.ofSmulGenerator, primeFields, pow_one,
+          smul_eq_mul, mul_one, ofBits_bits, Nat.mod_eq_of_lt τ.val_lt]
+      rw [htau]
+      refine ⟨by simp; omega, fun h0 => ?_, ?_⟩
+      · have hc1 := congrArg (fun f : Polynomial (ZMod p.val) => f.coeff 1) h0
+        simp only [Polynomial.coeff_ofCoeffList, Polynomial.coeff_zero, List.map_cons,
+          List.map_nil, List.getD_cons_succ, List.getD_cons_zero, Nat.cast_one] at hc1
+        exact one_ne_zero hc1
+      · simp only [Polynomial.eval_ofCoeffList, List.map_cons, List.map_nil,
+          Polynomial.evalCoeffList_cons, Polynomial.evalCoeffList_nil, Nat.cast_one, mul_zero,
+          add_zero, mul_one, Nat.cast_sub τ.val_lt.le, ZMod.natCast_self, ZMod.natCast_zmod_val,
+          zero_sub, neg_add_cancel]
+    rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun p _ => by
+      rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun τ _ =>
+        congrArg PMF.pure (@decide_eq_true _ (Classical.propDecidable _) (hinner p τ)),
+        PMF.bind_const], PMF.bind_const, PMF.pure_apply_self]
+  simp [Game.succProbability, htrue]
+
+/-- Concrete AGM attack and non-vacuity witnesses: input-reading PPT adversaries break
+`agmSingleRelGame`, `agmCDHGame`, and `agmSRSPolyRelGame` with probability `1`, and
+`negligible_agmSRSPolyRelGame_of_qsdhHard` refutes `QSDHHard primePairing setup`. -/
+private example (setup : ℕ → PMF PrimeDesc) (n : ℕ) :
+    primeFieldsSingleRelAdversary.IsPPT ∧
+    Game.succProbability
+      (agmSingleRelGame primeFields setup primeFieldsSingleRelAdversary n) = 1 ∧
+    primeFieldsAGMCDHAdversary.IsPPT ∧
+    Game.succProbability (agmCDHGame primeFields setup primeFieldsAGMCDHAdversary n) = 1 ∧
+    primePairingSRSPolyRelAdversary.IsPPT ∧
+    Game.succProbability
+      (agmSRSPolyRelGame primePairing (fun _ => 1) setup primePairingSRSPolyRelAdversary n) = 1 ∧
+    ¬ QSDHHard primePairing setup := by
+  refine ⟨isPPT_primeFieldsSingleRelAdversary, succProbability_agmSingleRelGame_primeFields setup n,
+    isPPT_primeFieldsAGMCDHAdversary, succProbability_agmCDHGame_primeFields setup n,
+    isPPT_primePairingSRSPolyRelAdversary,
+    succProbability_agmSRSPolyRelGame_primePairing (fun _ => 1) setup n le_rfl, ?_⟩
+  intro hQSDH
+  have hneg := negligible_agmSRSPolyRelGame_of_qsdhHard hQSDH (Cslib.PolynomiallyBounded.const 1)
+    isPPT_primePairingSRSPolyRelAdversary
+  simp_rw [succProbability_agmSRSPolyRelGame_primePairing (fun _ => 1) setup _ le_rfl] at hneg
+  exact not_negligible_const (by norm_num : (1 : ℝ≥0) ≠ 0) hneg
+
+end AGMAttackWitnesses
 
 end CslibFrontierTests.Crypto.BonehBoyenSigSecurity

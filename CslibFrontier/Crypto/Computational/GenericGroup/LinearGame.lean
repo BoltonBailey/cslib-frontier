@@ -16,15 +16,13 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
 import CslibFrontier.Languages.Probabilistic.RandomPermutation
-import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.LinearCombination
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Field.ZMod
 
@@ -64,11 +62,16 @@ hypothesis on `W` gives the second term.
 ## Main definitions
 
 * `Cslib.Crypto.GenericGroup.linearGame`: the game with linear inputs and winning test `W`.
+* `Cslib.Crypto.GenericGroup.distGame`: a generic-group distinguishing game with arbitrary input
+  exponent distribution `μ : PMF (ι → ZMod q)`.
 
 ## Main results
 
 * `Cslib.Crypto.GenericGroup.succProbability_linearGame_le`: the bound
   `C(3T + |ι| + 1 + |κ|, 2) / q + ε`.
+* `Cslib.Crypto.GenericGroup.advantage_distGame_le`: distinguishing bound
+  `C(3T + |ι| + 1, 2) * (ε₁ + ε₂)` between `distGame μ₁ A` and `distGame μ₂ A` when distinct
+  linear forms collide with probability at most `ε₁` under `μ₁` and at most `ε₂` under `μ₂`.
 
 ## References
 
@@ -181,6 +184,19 @@ private theorem toOuterMeasure_uniform_linearForm_eq_le [NeZero q] (hq : q.Prime
     refine le_of_eq_of_le (congrArg _ (Set.ext fun x => ?_)) key.le
     simp only [Set.mem_ofPred_eq, hsum]
     constructor <;> intro hx <;> linear_combination hx
+
+/-- Two distinct linear forms over `ZMod q`, `q` prime, agree at a uniform point with probability
+at most `1 / q`. -/
+theorem succProbability_uniform_linearForm_eq_le [NeZero q] (hq : q.Prime)
+    {K K' : (ι → ZMod q) × ZMod q} (h : K ≠ K') :
+    Game.succProbability ((PMF.uniformOfFintype (ι → ZMod q)).bind fun x =>
+      PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) ≤ 1 / (q : ℝ≥0) := by
+  have hle : ((PMF.uniformOfFintype (ι → ZMod q)).bind fun x =>
+      PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) true ≤
+      (1 : ℝ≥0∞) / q := by
+    rw [PMF.bind_pure_decide_apply_true]
+    exact toOuterMeasure_uniform_linearForm_eq_le hq h
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-! ### Tabulating queries -/
 
@@ -996,19 +1012,21 @@ private theorem real_le (x : ι → ZMod q) (W : (ι → ZMod q) → γ → (κ 
 
 end Games
 
-/-- Distinct keys from a set of `n` keys agree at a uniform point with probability at most
-`n.choose 2 / q`. -/
-private theorem toOuterMeasure_pairs_le [NeZero q] (hq : q.Prime)
+omit [DecidableEq ι] in
+/-- Under any input law `μ` whose pairwise collision probability between distinct linear forms is at
+most `ε`, distinct keys from a set of `n` keys agree with probability at most `n.choose 2 * ε`. -/
+private theorem toOuterMeasure_pairs_le_of_bound (μ : PMF (ι → ZMod q)) {ε : ℝ≥0∞}
+    (hε : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' → μ.toOuterMeasure {x | ev x K = ev x K'} ≤ ε)
     (s : Finset ((ι → ZMod q) × ZMod q)) :
-    (PMF.uniformOfFintype (ι → ZMod q)).toOuterMeasure
-      {x | ∃ K ∈ s, ∃ K' ∈ s, K ≠ K' ∧ ev x K = ev x K'} ≤ (s.card.choose 2 : ℝ≥0∞) / q := by
+    μ.toOuterMeasure {x | ∃ K ∈ s, ∃ K' ∈ s, K ≠ K' ∧ ev x K = ev x K'} ≤
+      (s.card.choose 2 : ℝ≥0∞) * ε := by
   induction s using Finset.induction_on with
   | empty => simp
   | insert K s hK ih =>
-    have hc : ((insert K s).card.choose 2 : ℝ≥0∞) / q =
-        (s.card.choose 2 : ℝ≥0∞) / q + (s.card : ℝ≥0∞) / q := by
+    have hc : ((insert K s).card.choose 2 : ℝ≥0∞) * ε =
+        (s.card.choose 2 : ℝ≥0∞) * ε + (s.card : ℝ≥0∞) * ε := by
       rw [Finset.card_insert_of_notMem hK, Nat.choose_succ_succ', Nat.choose_one_right,
-        ← ENNReal.add_div, Nat.cast_add, add_comm]
+        Nat.cast_add, add_mul, add_comm]
     rw [hc]
     have hsub : {x : ι → ZMod q | ∃ a ∈ insert K s, ∃ b ∈ insert K s, a ≠ b ∧ ev x a = ev x b} ⊆
         {x | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ ev x a = ev x b} ∪ ⋃ K' ∈ s, {x | ev x K = ev x K'} := by
@@ -1023,16 +1041,17 @@ private theorem toOuterMeasure_pairs_le [NeZero q] (hq : q.Prime)
       · exact Or.inl ⟨a, ha, b, hb, hab, heq⟩
     refine (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le _ _).trans
       (add_le_add ih ((MeasureTheory.measure_biUnion_finset_le _ _).trans ?_)))
-    calc ∑ K' ∈ s, (PMF.uniformOfFintype (ι → ZMod q)).toOuterMeasure {x | ev x K = ev x K'}
-        ≤ ∑ _K' ∈ s, 1 / (q : ℝ≥0∞) := Finset.sum_le_sum fun K' hK' =>
-          toOuterMeasure_uniform_linearForm_eq_le hq fun h => hK (h ▸ hK')
-      _ = (s.card : ℝ≥0∞) / q := by rw [Finset.sum_const, nsmul_eq_mul, mul_one_div]
+    calc ∑ K' ∈ s, μ.toOuterMeasure {x | ev x K = ev x K'}
+        ≤ ∑ _K' ∈ s, ε := Finset.sum_le_sum fun K' hK' => hε fun h => hK (h ▸ hK')
+      _ = (s.card : ℝ≥0∞) * ε := by rw [Finset.sum_const, nsmul_eq_mul]
 
-/-- A table with `n` entries has two distinct keys that agree at a uniform point with probability
-at most `n.choose 2 / q`. -/
-private theorem toOuterMeasure_collides_le [NeZero q] (hq : q.Prime) (tab : Tab ι q) :
-    (PMF.uniformOfFintype (ι → ZMod q)).toOuterMeasure {x | HasImageCollision (ev x) tab} ≤
-      (tab.length.choose 2 : ℝ≥0∞) / q := by
+omit [DecidableEq ι] in
+/-- A table with `n` entries has two distinct keys that agree under `μ` with probability at most
+`n.choose 2 * ε`. -/
+private theorem toOuterMeasure_collides_le_of_bound (μ : PMF (ι → ZMod q)) {ε : ℝ≥0∞}
+    (hε : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' → μ.toOuterMeasure {x | ev x K = ev x K'} ≤ ε)
+    (tab : Tab ι q) :
+    μ.toOuterMeasure {x | HasImageCollision (ev x) tab} ≤ (tab.length.choose 2 : ℝ≥0∞) * ε := by
   let s := (tab.map Prod.fst).toFinset
   have hsub : {x | HasImageCollision (ev x) tab} ⊆
       {x | ∃ K ∈ s, ∃ K' ∈ s, K ≠ K' ∧ ev x K = ev x K'} := by
@@ -1041,8 +1060,18 @@ private theorem toOuterMeasure_collides_le [NeZero q] (hq : q.Prime) (tab : Tab 
     simpa only [s, List.mem_toFinset] using (hasImageCollision_iff (ev x) tab).mp hx
   have hcard : s.card ≤ tab.length :=
     (List.toFinset_card_le (tab.map Prod.fst)).trans_eq (List.length_map _)
-  refine (MeasureTheory.measure_mono hsub).trans ((toOuterMeasure_pairs_le hq s).trans ?_)
+  refine (MeasureTheory.measure_mono hsub).trans
+    ((toOuterMeasure_pairs_le_of_bound μ hε s).trans ?_)
   gcongr
+
+/-- A table with `n` entries has two distinct keys that agree at a uniform point with probability
+at most `n.choose 2 / q`. -/
+private theorem toOuterMeasure_collides_le [NeZero q] (hq : q.Prime) (tab : Tab ι q) :
+    (PMF.uniformOfFintype (ι → ZMod q)).toOuterMeasure {x | HasImageCollision (ev x) tab} ≤
+      (tab.length.choose 2 : ℝ≥0∞) / q := by
+  simpa only [mul_one_div] using
+    toOuterMeasure_collides_le_of_bound (PMF.uniformOfFintype (ι → ZMod q))
+      (fun h => toOuterMeasure_uniform_linearForm_eq_le hq h) tab
 
 /-- A test that holds on at most an `ε` fraction of the points holds at a uniform point with
 probability at most `ε`. -/
@@ -1161,5 +1190,162 @@ theorem succProbability_linearGame_le [NeZero q] [Fintype S] [DecidableEq S]
     exact detGame_apply_le hq W (fun g u => ProbOracleComp.isQueryBounded_fixCoins
       (isQueryBounded_relabelOut j hA g u) _) ε hW
   ennreal_to_nnreal [Game.succProbability] using hle
+
+/-! ### Distinguishing games with arbitrary exponent distributions -/
+
+section DistGame
+
+omit [Fintype ι] [DecidableEq ι] in
+/-- A generic-group distinguishing game with input exponent distribution `μ : PMF (ι → ZMod q)`:
+draw a uniform injective labeling `L : ZMod q ↪ S` and `x ← μ`, give the adversary `L 1` and
+`fun i => L (x i)`, run it against `answer L`, and return its Boolean output. -/
+@[expose] noncomputable def distGame {ι : Type}
+    [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)] (μ : PMF (ι → ZMod q))
+    (A : S → (ι → S) → ProbOracleComp (GroupOracleSpec q S) Bool) : Game := do
+  let L ← PMF.uniformOfFintype (ZMod q ↪ S)
+  let x ← μ
+  runLabeled L (A (L 1) fun i => L (x i))
+
+private noncomputable def detDistGame [NeZero q] (μ : PMF (ι → ZMod q))
+    (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool) : Game :=
+  (PMF.uniformOfFintype (Equiv.Perm (ZMod q))).bind fun σ =>
+    μ.bind fun x =>
+      OracleComp.interpret (fun query => PMF.pure (answer σ query)) (D (σ 1) fun i => σ (x i))
+
+private noncomputable def symDistGame [NeZero q]
+    (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool) : Game :=
+  ((OracleComp.interpret symOracle
+    (primGame (κ := Empty) (γ := Bool) fun g u => (fun b => (b, Empty.elim)) <$> D g u)).run
+    []).bind fun y => PMF.pure y.1.1
+
+private theorem detDistGame_eq [NeZero q] (μ : PMF (ι → ZMod q))
+    (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool) :
+    detDistGame μ D = μ.bind fun x =>
+      ((OracleComp.interpret (withBadFlag (realStep x))
+        (primGame (κ := Empty) (γ := Bool) fun g u => (fun b => (b, Empty.elim)) <$> D g u)).run
+        ([], false)).bind fun r => PMF.pure r.1.1 := by
+  unfold detDistGame
+  pmf_swap with x
+  have h1 := congrArg (fun p => p.bind fun r => PMF.pure r.1)
+    (uniform_interpret_eq_real x (κ := Empty) (γ := Bool)
+      fun g u => (fun b => (b, Empty.elim)) <$> D g u)
+  simpa only [OracleComp.interpret_map, pmf_norm, Function.comp_def] using h1
+
+private theorem advantage_detDistGame_symDistGame_le [NeZero q] {T : ℕ}
+    (μ : PMF (ι → ZMod q)) {ε : ℝ≥0}
+    (hμ : ∀ K K' : (ι → ZMod q) × ZMod q, K ≠ K' →
+      Game.succProbability (μ.bind fun x => PMF.pure (decide (ev x K = ev x K'))) ≤ ε)
+    {D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool}
+    (hD : ∀ g u, (D g u).IsQueryBounded T) :
+    Game.advantage (detDistGame μ D) (symDistGame D) ≤
+      ((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * ε := by
+  classical
+  let D' : ZMod q → (ι → ZMod q) →
+      OracleComp (GroupOracleSpec q (ZMod q)) (Bool × (Empty → ZMod q)) :=
+    fun g u => (fun b => (b, Empty.elim)) <$> D g u
+  set symRun := (OracleComp.interpret symOracle (primGame D')).run ([] : Tab ι q)
+  have hpair : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' →
+      μ.toOuterMeasure {x | ev x K = ev x K'} ≤ (ε : ℝ≥0∞) := fun {K K'} hne => by
+    have hsp := hμ K K' hne
+    rw [Game.succProbability, ← ENNReal.coe_le_coe,
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), PMF.bind_pure_decide_apply_true] at hsp
+    exact hsp
+  have hbad_le : (μ.bind fun x => symRun.bind fun y =>
+      PMF.pure (decide (HasImageCollision (ev x) y.2))) true ≤
+      (((3 * T + Fintype.card ι + 1).choose 2 : ℕ) : ℝ≥0∞) * (ε : ℝ≥0∞) := by
+    rw [PMF.bind_comm]
+    refine PMF.bind_apply_le_on_support _ fun y hy => ?_
+    rw [PMF.bind_pure_decide_apply_true _ (fun x : ι → ZMod q => HasImageCollision (ev x) y.2)]
+    refine (toOuterMeasure_collides_le_of_bound μ hpair y.2).trans (mul_le_mul_of_nonneg_right
+      (Nat.cast_le.mpr (Nat.choose_le_choose 2 ?_)) zero_le)
+    have hD' : ∀ g u, (D' g u).IsQueryBounded T := fun g u =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (hD g u)
+    simpa [Fintype.card_empty] using (isQueryBounded_primGame hD').measure_le symOracle List.length
+      (fun p s res s' h => length_le_of_mem_support_symOracle p s res s' h) (s := []) hy
+  have hmap_le (f : Bool → Bool) :
+      Game.succProbability ((detDistGame μ D).map f) ≤
+        Game.succProbability ((symDistGame D).map f) +
+          ((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * ε := by
+    have hle : (detDistGame μ D).map f true ≤ (symDistGame D).map f true +
+        (((3 * T + Fintype.card ι + 1).choose 2 : ℕ) : ℝ≥0∞) * (ε : ℝ≥0∞) := by
+      rw [detDistGame_eq, ← PMF.bind_const μ ((symDistGame D).map f)]
+      simp only [symDistGame, PMF.map_bind, PMF.pure_map]
+      exact (PMF.bind_apply_le_add_on_support μ true fun x _ =>
+        real_le x (fun _ b _ => f b) D').trans (add_le_add le_rfl hbad_le)
+    ennreal_to_nnreal [Game.succProbability] using hle
+  have h1 : (Game.succProbability (detDistGame μ D) : ℝ) ≤
+      Game.succProbability (symDistGame D) +
+        (((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * ε : ℝ≥0) := by
+    simpa using NNReal.coe_le_coe.mpr (hmap_le id)
+  have h2 : (Game.failProbability (detDistGame μ D) : ℝ) ≤
+      Game.failProbability (symDistGame D) +
+        (((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * ε : ℝ≥0) := by
+    simpa [Game.succProbability_not] using NNReal.coe_le_coe.mpr (hmap_le Bool.not)
+  have hs1 := congrArg NNReal.toReal (Game.succProbability_add_failProbability (detDistGame μ D))
+  have hs2 := congrArg NNReal.toReal (Game.succProbability_add_failProbability (symDistGame D))
+  rw [← NNReal.coe_le_coe, Game.coe_advantage, abs_sub_le_iff]
+  simp only [NNReal.coe_add, NNReal.coe_one] at hs1 hs2
+  exact ⟨by linarith, by linarith⟩
+
+private theorem distGame_eq_bind_detDistGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
+    (μ : PMF (ι → ZMod q)) (A : S → (ι → S) → ProbOracleComp (GroupOracleSpec q S) Bool) :
+    distGame μ A =
+      (PMF.uniformOfFintype (ZMod q ↪ S)).bind fun j =>
+        (Probability.PMF.pi fun gu : ZMod q × (ι → ZMod q) =>
+          ProbOracleComp.coinLaw (relabel j (A (j gu.1) fun i => j (gu.2 i)))).bind fun Ω =>
+            detDistGame μ fun g u =>
+              ProbOracleComp.fixCoins (relabel j (A (j g) fun i => j (u i))) (Ω (g, u)) := by
+  unfold distGame detDistGame
+  simp only [PMF.monad_bind_eq_bind]
+  rw [PMF.uniformOfFintype_embedding_bind_perm_trans]
+  refine congrArg (PMF.bind _) (funext fun j => ?_)
+  have hkey (σ : Equiv.Perm (ZMod q)) (x : ι → ZMod q) :
+      runLabeled (fun β => j (σ β)) (A (j (σ 1)) fun i => j (σ (x i))) =
+        (Probability.PMF.pi fun gu : ZMod q × (ι → ZMod q) =>
+          ProbOracleComp.coinLaw (relabel j (A (j gu.1) fun i => j (gu.2 i)))).bind fun Ω =>
+            OracleComp.interpret (fun query => PMF.pure (answer σ query))
+              (ProbOracleComp.fixCoins (relabel j (A (j (σ 1)) fun i => j (σ (x i))))
+                (Ω (σ 1, fun i => σ (x i)))) := by
+    rw [← runLabeled_relabel j σ]
+    unfold runLabeled
+    rw [← ProbOracleComp.bind_interpret_fixCoins _ (answer σ),
+      ← Probability.PMF.pi_map_eval (fun gu : ZMod q × (ι → ZMod q) =>
+        ProbOracleComp.coinLaw (relabel j (A (j gu.1) fun i => j (gu.2 i))))
+        (σ 1, fun i => σ (x i)),
+      PMF.bind_map]
+    rfl
+  refine (congrArg (PMF.bind _) (funext fun σ =>
+    congrArg (PMF.bind μ) (funext fun x => hkey σ x))).trans ?_
+  pmf_swap
+
+omit [DecidableEq ι] in
+/-- **Generic-group distinguishing bound for arbitrary exponent distributions.** If distinct linear
+forms agree with probability at most `ε₁` under `μ₁` and at most `ε₂` under `μ₂`, then any
+adversary making at most `T` group oracle queries distinguishes `distGame μ₁ A` from
+`distGame μ₂ A` with advantage at most `C(3T + |ι| + 1, 2) * (ε₁ + ε₂)`. -/
+theorem advantage_distGame_le [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
+    {μ₁ μ₂ : PMF (ι → ZMod q)} {ε₁ ε₂ : ℝ≥0} {T : ℕ}
+    {A : S → (ι → S) → ProbOracleComp (GroupOracleSpec q S) Bool}
+    (hA : ∀ g u, (A g u).IsQueryBounded T)
+    (h₁ : ∀ K K' : (ι → ZMod q) × ZMod q, K ≠ K' →
+      Game.succProbability (μ₁.bind fun x =>
+        PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) ≤ ε₁)
+    (h₂ : ∀ K K' : (ι → ZMod q) × ZMod q, K ≠ K' →
+      Game.succProbability (μ₂.bind fun x =>
+        PMF.pure (decide (∑ i, K.1 i * x i + K.2 = ∑ i, K'.1 i * x i + K'.2))) ≤ ε₂) :
+    Game.advantage (distGame μ₁ A) (distGame μ₂ A) ≤
+      ((3 * T + Fintype.card ι + 1).choose 2 : ℝ≥0) * (ε₁ + ε₂) := by
+  classical
+  rw [distGame_eq_bind_detDistGame μ₁ A, distGame_eq_bind_detDistGame μ₂ A]
+  peel_binds j Ω
+  let D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool :=
+    fun g u => ProbOracleComp.fixCoins (relabel j (A (j g) fun i => j (u i))) (Ω (g, u))
+  have hD : ∀ g u, (D g u).IsQueryBounded T := fun g u =>
+    ProbOracleComp.isQueryBounded_fixCoins (isQueryBounded_relabel j (hA _ _)) _
+  rw [mul_add]
+  game_trans symDistGame D using
+    [advantage_detDistGame_symDistGame_le μ₁ h₁ hD, advantage_detDistGame_symDistGame_le μ₂ h₂ hD]
+
+end DistGame
 
 end Cslib.Crypto.GenericGroup
