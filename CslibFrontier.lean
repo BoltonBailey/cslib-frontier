@@ -984,6 +984,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Scan
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
+public import CslibFrontier.DataStructure.WordRAM.WordSize.Deterministic
 public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadWords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceLoopBound
@@ -3227,6 +3228,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Cho
 public import CslibFrontier.Computability.Circuit.Fusion.SimulationContext
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PairedPorts
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost
+public import CslibFrontier.DataStructure.WordRAM.WordSize.UniformInit
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.CriticalTree
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.Compression
 public import CslibFrontier.Foundations.Combinatorics.Partition.Basis
@@ -16489,6 +16491,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.ViewEncoding
 public import CslibFrontier.Probability.OptimalStopping.MatroidSecretary
 public import CslibFrontier.Computability.PCP.Encoded.Iteration
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Relational.ExtensionAxiom
+public import CslibFrontier.DataStructure.WordRAM.WordSize.Lanes
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
 public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 public import CslibFrontier.Computability.Probabilistic.Memoize
