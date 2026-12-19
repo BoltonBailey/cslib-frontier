@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.Canonicalizer
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Core
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import Mathlib.Analysis.Complex.Exponential
 

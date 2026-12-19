@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Spec
 import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.DenseRect
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixTransform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Fast
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RectMatMul.Tables
