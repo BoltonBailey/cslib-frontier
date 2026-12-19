@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 
@@ -22,6 +23,7 @@ two oracles have the same law on every request satisfying `p`.
 
 * `Cslib.OracleComp.QueriesSatisfy.interpret_congr`: equal interpretations.
 * `Cslib.ProbOracleComp.QueriesSatisfy.eval_run_congr`: equal output laws of runs.
+* `Cslib.ProbOracleComp.QueriesSatisfy.runWith_congr`: equal stateful `runWith` laws.
 -/
 
 public section
@@ -85,6 +87,22 @@ theorem IsQueryBounded.eval_run_eq_of_zero {program : ProbOracleComp spec α}
     (h : program.IsQueryBounded 0) (oracle oracle' : (q : Query) → ProbComp (spec q)) :
     ProbComp.eval (program.run oracle) = ProbComp.eval (program.run oracle') :=
   h.queriesSatisfy_false.eval_run_congr fun _ impossible => impossible.elim
+
+/-- Stateful `runWith` runs of a program whose external requests all satisfy `p` agree when the two
+stateful oracles agree on every request satisfying `p`. -/
+theorem QueriesSatisfy.runWith_congr {State : Type} {p : Query → Prop}
+    {program : ProbOracleComp spec α} (h : program.QueriesSatisfy p)
+    {oracle oracle' : (q : Query) → StateT State PMF (spec q)}
+    (hagree : ∀ q s, p q → oracle q s = oracle' q s) (s : State) :
+    runWith oracle program s = runWith oracle' program s := by
+  rw [runWith_eq_run_interpret, runWith_eq_run_interpret]
+  exact congrFun (OracleComp.QueriesSatisfy.interpret_congr (m := StateT State PMF) h
+    fun q hq => by
+      cases q with
+      | inl _ => rfl
+      | inr q =>
+        funext st
+        exact hagree q st hq) s
 
 end ProbOracleComp
 

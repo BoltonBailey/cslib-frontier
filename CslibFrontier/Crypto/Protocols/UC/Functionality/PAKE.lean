@@ -104,6 +104,11 @@ not proved here** and remains tracked in `#18075`.
   `Cslib.Crypto.Protocols.UC.PAKE.fpake_polyBounded`,
   `Cslib.Crypto.Protocols.UC.PAKE.fpakeUniform_polyBounded`: call budgets (`PolyBounded 1` for
   `fpakeUniform`).
+* `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnInput_preserves_meta`,
+  `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnInput_poll_snd`,
+  `Cslib.Crypto.Protocols.UC.PAKE.fpakeOnBackdoor_preserves_meta`: preservation of static
+  `secParam`, `corrupt0`, and `corrupt1` metadata across party inputs and backdoor queries, plus
+  state invariance of `poll`.
 * `Cslib.Crypto.Protocols.UC.PAKE.fpake_single_testPwd_per_party_session`: each `(p, sid)` admits
   at most one active `testPwd` attempt across any routed execution.
 * `Cslib.Crypto.Protocols.UC.PAKE.fpake_honest_fresh_key_agreement`: two honest `fresh` parties
@@ -589,6 +594,29 @@ private theorem pakeStepRel_onBackdoor {Key : Type} (sampleKey : ℕ → ProbCom
         | none =>
           supp_cases hr with ⟨_, _, rfl⟩
           exact pakeStepRel_setRecord s p sid _ fun _ _ _ => Or.inr rfl
+
+/-- `fpakeOnInput` preserves `secParam`, `corrupt0`, and `corrupt1`. -/
+theorem fpakeOnInput_preserves_meta {Key : Type} (i : Fin 2) (x : PAKEInput) (s : PAKEState Key) :
+    let s' := (fpakeOnInput i x s).2
+    s'.secParam = s.secParam ∧ s'.corrupt0 = s.corrupt0 ∧ s'.corrupt1 = s.corrupt1 :=
+  let h := pakeStepRel_onInput i x s
+  ⟨h.secParam_eq, h.corrupt0_eq, h.corrupt1_eq⟩
+
+/-- Polling `fpakeOnInput` never modifies the `PAKEState`. -/
+theorem fpakeOnInput_poll_snd {Key : Type} (i : Fin 2) (sid : PAKESessionId) (s : PAKEState Key) :
+    (fpakeOnInput i (.poll sid) s).2 = s := by
+  dsimp only [fpakeOnInput]
+  split_ifs
+  · rfl
+  · cases s.getRecord i sid <;> rfl
+
+/-- `fpakeOnBackdoor` preserves `secParam`, `corrupt0`, and `corrupt1`. -/
+theorem fpakeOnBackdoor_preserves_meta {Key : Type} {sampleKey : ℕ → ProbComp Key}
+    {bq : PAKEBackQ Key} {s s' : PAKEState Key} {r : PAKEBackR}
+    (h : (r, s') ∈ (fpakeOnBackdoor sampleKey bq s).eval.support) :
+    s'.secParam = s.secParam ∧ s'.corrupt0 = s.corrupt0 ∧ s'.corrupt1 = s.corrupt1 :=
+  let hrel := pakeStepRel_onBackdoor sampleKey bq s h
+  ⟨hrel.secParam_eq, hrel.corrupt0_eq, hrel.corrupt1_eq⟩
 
 private theorem pakeStepRel_runFrom {Key α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (C : Finset (Fin 2)) (prog : PAKEProg Key α) (s : PAKEState Key) {x : α × PAKEState Key}

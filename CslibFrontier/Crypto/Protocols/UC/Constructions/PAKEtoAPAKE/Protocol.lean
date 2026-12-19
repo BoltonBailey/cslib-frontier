@@ -370,11 +370,14 @@ theorem pakeToApakeLocalHybrid_polyBounded (allowEnvCompromise : Bool) (saltLen 
     (fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _))
     κ C
 
-private theorem pakeToApakeSubProtocols_polyBounded (outLen keyLen kcLen : ℕ → ℕ) :
+/-- Each subroutine of `pakeToApakeSubProtocols` (`fpakeBundle` and `froBits`) has constant
+polynomial call budget `Polynomial.C 3`. -/
+theorem pakeToApakeSubProtocols_polyBounded (outLen keyLen kcLen : ℕ → ℕ) :
     ∀ j : Fin 2, (pakeToApakeSubProtocols outLen keyLen kcLen j).PolyBounded (Polynomial.C 3)
   | 0 => fpakeBundle_polyBounded keyLen kcLen
   | 1 => fun κ C => ((froBits_polyBounded outLen κ C).mono (by
-      simp only [Polynomial.eval_one, Polynomial.eval_C]; omega))
+      simp only [Polynomial.eval_one, Polynomial.eval_C]
+      omega))
 
 /-- `pakeToApakeLocalProtocol` has constant polynomial call budget `27`. -/
 theorem pakeToApakeLocalProtocol_polyBounded (saltLen outLen keyLen kcLen : ℕ → ℕ) :

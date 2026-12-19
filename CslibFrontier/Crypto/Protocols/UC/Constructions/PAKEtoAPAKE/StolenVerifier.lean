@@ -135,17 +135,6 @@ theorem stolenVerifierImpersonateEnv_polyBounded :
         (OracleComp.IsCostBounded.query (cost := fun _ => 1) (Sum.inr _)).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0
 
-private theorem liftHetMultiParty_sample_bind' {m n : ℕ} {SubIn SubOut NQ NR : Fin m → Type}
-    {α β : Type} (p : ProbComp α)
-    (k : α → ProbOracleComp (hetMultiPartySpec m n SubIn SubOut) β) :
-    liftHetMultiParty (NQ := NQ) (NR := NR) (ProbOracleComp.sample p >>= k) =
-      ProbOracleComp.sample p >>= fun a => liftHetMultiParty (NQ := NQ) (NR := NR) (k a) := by
-  rw [liftHetMultiParty_bind]
-  refine congrArg (· >>= _) ?_
-  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
-  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
-  rfl
-
 /-- Subroutine state of `(fpakeBundle, froBits)` under static client corruption `C = {1}`. -/
 private abbrev localC1SubState (outLen keyLen kcLen : ℕ → ℕ) (κ : ℕ)
     (pSt : PAKEState PAKEKeyBundle) (cache : List (PAKEtoAPAKEHashQuery × List Bool)) :
@@ -286,7 +275,7 @@ private theorem pakeToApakeLocal_C1_storePwdFile_handle
         pure (none,
           s0.setFile ⟨[]⟩ { salt := salt, rw := mrw.getD [], compromised := false })) := by
     simp [pakeToApakeLocalHybrid, pakeToApakeCore, StateT.run, h01, s0, PAKEtoAPAKEState.getFile]
-  erw [localC1_party0_run, hcore, liftHetMultiParty_sample_bind']
+  erw [localC1_party0_run, hcore, liftHetMultiParty_bind, liftHetMultiParty_sample]
   uc_norm
   rw [BitString.eval_uniformBits]
   refine congrArg ((BitString.uniformList (saltLen κ)).bind ·) (funext fun salt => ?_)

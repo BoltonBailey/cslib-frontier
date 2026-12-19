@@ -89,6 +89,8 @@ realization of `fapake` by `OQUAKE+` and `CPaceOQUAKE+` is not proved here** (`#
 
 * `fapake_isBounded`, `fapake_polyBounded`, `fapakeUniform_polyBounded`: call budgets
   (`PolyBounded 1` for `fapakeUniform`).
+* `fapakeOnInput_preserves_serverCorrupt`, `fapakeOnBackdoor_preserves_serverCorrupt`: static
+  `serverCorrupt` flag preservation across party inputs and backdoor queries.
 * `fapake_offlineTestPwd_requires_compromise`,
   `fapake_unrestricted_backdoor_preserves_uncompromised`, `fapake_compromise_isolation`: when
   `s₀.serverCorrupt = false`, all unrestricted backdoor programs (including `stealPwdFile`) and
@@ -369,9 +371,11 @@ registered file for `rec.uid`; client `1` uses its session input `rec.password`.
   ∀ file, s.getFile uid = some file → file.compromised = false
 
 /-- Outcome plan for completing a `fresh` session `(p, sid)`:
-- `none` means an honest, `fresh`, uncompleted matching-`(uid, password)` partner exists and
-  `newKey` should sample a fresh key from `sampleKey`;
-- `some out` means either reusing a completed partner's `out` or aborting on mismatch / absence. -/
+- `none` means an honest, `fresh`, matching-`(uid, password)` partner exists without a delivered
+  key yet (including if that partner was explicitly aborted via `abort`), so `newKey` should sample
+  a fresh key from `sampleKey`;
+- `some (.key k)` reuses a key already delivered to that matching partner;
+- `some .abort` aborts on mismatch, interruption, or partner absence / corruption. -/
 @[expose] def APAKEState.freshPartnerOutcome {Key : Type} (s : APAKEState Key) (p : Fin 2)
     (sid : PAKESessionId) (rec : APAKESessionRecord Key) : Option (APAKEOutput Key) :=
   if s.isCorrupt (partner p) then some .abort
@@ -380,7 +384,9 @@ registered file for `rec.uid`; client `1` uses its session input `rec.password`.
     | some prec, some pw =>
       if prec.uid == rec.uid && prec.status == .fresh &&
           s.sessionPassword (partner p) prec == some pw then
-        prec.outcome
+        match prec.outcome with
+        | some (.key k) => some (.key k)
+        | _ => none
       else some .abort
     | _, _ => some .abort
 
@@ -713,6 +719,28 @@ private theorem fapakeOnBackdoor_inv {Key : Type} (sampleKey : ℕ → ProbComp 
       · exact hs
   | newKey sid p chosenKey? =>
     exact fapakeOnBackdoor_newKey_inv sampleKey hP sid p chosenKey? s hs hr
+
+private theorem serverCorrupt_eq_closure {Key : Type} (b : Bool) :
+    APAKEInvClosure (fun _ => True) (fun s : APAKEState Key => s.serverCorrupt = b) where
+  storeFile _ _ _ h := h
+  compromiseFile _ _ _ _ h := h
+  stealFile _ _ _ _ h := h
+  openSession _ _ _ _ _ h := h
+  closeSession _ _ _ _ _ h := h
+
+/-- `fapakeOnInput` preserves the static `serverCorrupt` flag. -/
+theorem fapakeOnInput_preserves_serverCorrupt {Key : Type}
+    (i : Fin 2) (x : APAKEInput) (s : APAKEState Key) :
+    (fapakeOnInput i x s).2.serverCorrupt = s.serverCorrupt :=
+  fapakeOnInput_inv (serverCorrupt_eq_closure s.serverCorrupt) i x (fun _ _ _ => trivial) s rfl
+
+/-- `fapakeOnBackdoor` preserves the static `serverCorrupt` flag. -/
+theorem fapakeOnBackdoor_preserves_serverCorrupt {Key : Type}
+    (sampleKey : ℕ → ProbComp Key) (bq : APAKEBackQ Key) (s : APAKEState Key)
+    {r : APAKEBackR} {s' : APAKEState Key}
+    (hr : (r, s') ∈ (fapakeOnBackdoor sampleKey bq s).eval.support) :
+    s'.serverCorrupt = s.serverCorrupt :=
+  fapakeOnBackdoor_inv sampleKey (serverCorrupt_eq_closure s.serverCorrupt) bq s rfl hr
 
 private theorem fapake_runFrom_inv {Key α : Type} (sampleKey : ℕ → ProbComp Key) (κ : ℕ)
     (C : Finset (Fin 2)) (allowCompromise : APAKEUserId → Prop)
@@ -1080,9 +1108,13 @@ private theorem fapake_freshOutcome_match {Key : Type} {s : APAKEState Key} {sid
     (huid : recQ.uid = recP.uid) (hfr : recQ.status = .fresh)
     (hpwP : s.sessionPassword p recP = some pw)
     (hpwQ : s.sessionPassword (partner p) recQ = some pw) :
-    s.freshPartnerOutcome p sid recP = recQ.outcome := by
+    s.freshPartnerOutcome p sid recP =
+      match recQ.outcome with
+      | some (.key k) => some (.key k)
+      | _ => none := by
   simp only [APAKEState.freshPartnerOutcome, hq, hrecQ, hpwP, hpwQ, huid, hfr,
     beq_self_eq_true, Bool.and_self, Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 private theorem fapake_freshOutcome_mismatch {Key : Type} {s : APAKEState Key}
     {sid : PAKESessionId} {p : Fin 2} {recP recQ : APAKESessionRecord Key} {pwP pwQ : List Bool}

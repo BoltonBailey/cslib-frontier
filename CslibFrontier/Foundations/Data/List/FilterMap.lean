@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Defs
 public import Mathlib.Data.List.Basic
+public import Mathlib.Data.List.Nodup
+public import Mathlib.Data.List.Perm.Basic
+public import Mathlib.Logic.Function.Basic
 
 /-!
 # `filterMap` and guarded `flatMap` as a filter followed by a map
@@ -31,6 +34,11 @@ filters by `p` first (`List.flatMap_ite`).
   over `l`.
 * `List.sum_map_filterMap_le`: a sum over the values of `filterMap f` is at most a sum over the
   list that bounds every value.
+* `Cslib.ForMathlib.List.filterMap_lookup_eq_map_of_nodup`,
+  `Cslib.ForMathlib.List.eq_of_filterMap_nodup`,
+  `Cslib.ForMathlib.List.perm_cons_filterMap_filter_update_none`: `Nodup` lookup recovery,
+  injectivity from `(l.filterMap f).Nodup`, and permuting a distinguished key's `filterMap` value
+  to the front.
 -/
 
 public section
@@ -100,3 +108,64 @@ theorem sum_map_filterMap_le {α β : Type*} {f : α → Option β} {C : β → 
     | some b => simpa [filterMap_cons, hf] using Nat.add_le_add (h a b hf) ih
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Filtering a `Nodup` key list through `l.lookup` recovers `l.map`. -/
+theorem filterMap_lookup_eq_map_of_nodup {α β γ : Type*} [DecidableEq α]
+    (l : List (α × β)) (f : β → γ) (hnd : (l.map Prod.fst).Nodup) :
+    (l.map Prod.fst).filterMap (fun k => (l.lookup k).map fun r => (k, f r)) =
+      l.map (fun e => (e.1, f e.2)) := by
+  induction l with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨k, v⟩
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    rcases hnd with ⟨hnm, hnd'⟩
+    simp only [List.map_cons, List.filterMap_cons, List.lookup_cons_self, Option.map_some]
+    congr 1
+    rw [← ih hnd']
+    exact List.filterMap_congr rfl fun k' hk' => by
+      have hne : k' ≠ k := fun heq => hnm (heq ▸ hk')
+      simp [List.lookup_cons, beq_eq_false_iff_ne.mpr hne]
+
+/-- Injectivity of `f` on elements of `l` whenever `(l.filterMap f).Nodup`. -/
+theorem eq_of_filterMap_nodup {α β : Type*}
+    {l : List α} {f : α → Option β} (hnd : (l.filterMap f).Nodup)
+    {x₁ x₂ : α} {v : β} (h₁ : x₁ ∈ l) (h₂ : x₂ ∈ l)
+    (hf₁ : f x₁ = some v) (hf₂ : f x₂ = some v) : x₁ = x₂ := by
+  rw [List.filterMap_eq_map_filter l f v] at hnd
+  exact List.inj_on_of_nodup_map hnd
+    (List.mem_filter.mpr ⟨h₁, by simp [hf₁]⟩)
+    (List.mem_filter.mpr ⟨h₂, by simp [hf₂]⟩)
+    (by simp [hf₁, hf₂])
+
+/-- Extracting a `some v` entry at a member `q ∈ l` of a `Nodup` list to the front permutes
+`l.filterMap f`. -/
+theorem perm_cons_filterMap_filter_update_none {α β : Type*} [DecidableEq α]
+    (l : List α) (hnd : l.Nodup) (f : α → Option β) (q : α) (v : β)
+    (hm : q ∈ l) (hf : f q = some v) :
+    List.Perm (v :: (l.filter (· != q)).filterMap (Function.update f q none)) (l.filterMap f) := by
+  induction l with
+  | nil => cases hm
+  | cons hd tl ih =>
+    simp only [List.nodup_cons] at hnd
+    by_cases hq : hd = q
+    · subst hq
+      have hfilt : tl.filter (· != hd) = tl :=
+        List.filter_eq_self.mpr fun x hx => bne_iff_ne.mpr fun heq => hnd.1 (heq ▸ hx)
+      have hfm : tl.filterMap (Function.update f hd none) = tl.filterMap f :=
+        List.filterMap_congr rfl fun x hx => by
+          have hne : x ≠ hd := fun heq => hnd.1 (heq ▸ hx)
+          rw [Function.update_of_ne hne]
+      simp only [List.filter_cons, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        List.filterMap_cons, hf, hfilt, hfm]
+      exact List.Perm.refl _
+    · have htl : q ∈ tl := (List.mem_cons.mp hm).resolve_left (Ne.symm hq)
+      have hbne : (hd != q) = true := bne_iff_ne.mpr hq
+      simp only [List.filter_cons, hbne, ↓reduceIte, List.filterMap_cons, Function.update_of_ne hq]
+      cases hfd : f hd with
+      | none => exact ih hnd.2 htl
+      | some w => exact (List.Perm.swap w v _).trans (List.Perm.cons w (ih hnd.2 htl))
+
+end Cslib.ForMathlib.List

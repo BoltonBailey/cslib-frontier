@@ -349,24 +349,15 @@ theorem realOuterEval_sample_bind {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
     (sub : MulSubState) :
     realOuterEval cap κ C (ProbOracleComp.sample p >>= k) sub =
       p.eval.bind fun a => realOuterEval cap κ C (k a) sub := by
-  have hl : ∀ {NQ NR : Fin 2 → Type},
-      liftHetMultiParty (NQ := NQ) (NR := NR)
-        (ProbOracleComp.sample p : ProbOracleComp MulPartySpec α) = ProbOracleComp.sample p := by
-    intro NQ NR; induction p with
-    | pure a => rfl
-    | liftBind n g ih =>
-      change liftHetMultiParty (OracleComp.query (.inl n) >>= fun r =>
-          ProbOracleComp.sample (g r)) =
-        OracleComp.query (.inl n) >>= fun r => ProbOracleComp.sample (g r)
-      rw [liftHetMultiParty_bind, liftHetMultiParty_query_inl]; congr 1; funext r; exact ih r
   let sub' : (eagerMulSubRouter cap κ C).State := sub
   let f : (MulNetR × HComMulHybridState) × (eagerMulSubRouter cap κ C).State →
       RoutedNetR HComMulOutput HComMulCompNetR × HComMulRealState :=
     fun q => (.inr (.inl q.1.1), (q.1.2, q.2))
   change Machine.closeEval (f <$> (eagerMulSubRouter cap κ C).runFrom _ sub') =
     p.eval.bind fun a => Machine.closeEval (f <$> (eagerMulSubRouter cap κ C).runFrom _ sub')
-  erw [liftHetMultiParty_bind, hl, Machine.runFrom_bind, Machine.runFrom_sample,
-    Machine.closeEval_map, Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample]
+  erw [liftHetMultiParty_bind, liftHetMultiParty_sample, Machine.runFrom_bind,
+    Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_bind,
+    Machine.closeEval_map, Machine.closeEval_sample]
   simp only [PMF.map_bind, PMF.bind_map, Function.comp_def]
   congr 1; funext a; exact (Machine.closeEval_map _ _).symm
 

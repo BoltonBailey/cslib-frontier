@@ -105,7 +105,8 @@ Canetti's hypothesis that `ρ`, `π`, and `φ` are all bounded protocols.
 * `Cslib.Crypto.Protocols.UC.liftHetMultiParty_map`,
   `Cslib.Crypto.Protocols.UC.liftHetMultiParty_bind`,
   `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inl`,
-  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inr`: interface laws for lifting
+  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_query_inr`,
+  `Cslib.Crypto.Protocols.UC.liftHetMultiParty_sample`: interface laws for lifting
   subroutine party-port programs (`liftHetMultiParty`) over maps, binds, private coins, and calls.
 * `Cslib.Crypto.Protocols.UC.exec_composeHetFamily_dummy`: running `composeHetFamily ρ π` with
   the dummy adversary equals running `hetSessionRouter` against `absorbHetMultiHybrid`.
@@ -280,6 +281,16 @@ theorem liftHetMultiParty_query_inr {m n : ℕ} {SubIn SubOut NQ NR : Fin m → 
           (SSP.depSessionSpec fun j => protocolSpec n (SubIn j) (SubOut j) (NQ j) (NR j)))
         (.inr ⟨c.session, Sum.inl (c.party, c.input)⟩) := by
   rw [liftHetMultiParty]; erw [OracleComp.interpret_query]; dsimp only [OracleComp.sumHandler]; rfl
+
+/-- `liftHetMultiParty` preserves private-coin samples `ProbOracleComp.sample p`. -/
+theorem liftHetMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR : Fin m → Type} {α : Type}
+    (p : ProbComp α) :
+    liftHetMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.sample (spec := hetMultiPartySpec m n SubIn SubOut) p) =
+      ProbOracleComp.sample p := by
+  change OracleComp.interpret _ (ProbOracleComp.sample p) = _
+  rw [ProbOracleComp.interpret_sample, ← OracleComp.substitute_eq_interpret]
+  rfl
 
 /-- Packaging of per-session routed network replies `RoutedNetR (SubOut j) (NR j)` into an outer
 composed reply summand `OuterR`, shared between tagged heterogeneous and untagged homogeneous

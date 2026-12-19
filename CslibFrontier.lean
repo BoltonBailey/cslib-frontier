@@ -2090,6 +2090,7 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Probability.RandomInsertion
 public import CslibFrontier.MachineLearning.Rademacher.Classification
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalBridges
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Search
 public import CslibFrontier.Computability.Circuit.StateGraph.Cubic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
@@ -8895,6 +8896,7 @@ public import CslibFrontier.Logics.BoundedArithmetic.VPV
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Depth
 public import CslibFrontier.Computability.WordRAM.Trace
 public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.Soundness
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMidBase
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 public import CslibFrontier.Crypto.Protocols.UC.JointStateConcrete
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.UniversalVerifier
@@ -9391,6 +9393,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReply
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateColors
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingInsertions
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMid
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protocol
 public import CslibFrontier.Foundations.Combinatorics.CubeRectangles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
@@ -10404,6 +10407,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.AdaptiveCircuit
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy
 public import CslibFrontier.Foundations.Data.BitString.List.RankCode
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.ToroidalAndPlatonic
 public import CslibFrontier.Computability.PCP.LocalTest
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime.Runner
@@ -13268,6 +13272,7 @@ public import CslibFrontier.Foundations.Data.Seq.Computation
 public import CslibFrontier.Computability.Circuit.Boolean.BinaryField
 public import CslibFrontier.Computability.WordRAM.LoopPrefix
 public import CslibFrontier.Logics.RealArithmetic.FormulaEquation
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.Simulator
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.NonBinaryElimination
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.DenseLayout
 public import CslibFrontier.Logics.FirstOrder.Encoding.Layout
@@ -14415,6 +14420,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.FacePari
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates
 public import CslibFrontier.Computability.Complexity.DerandomizationConjectures
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealFn
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Groups
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star
 public import CslibFrontier.Probability.Guessing

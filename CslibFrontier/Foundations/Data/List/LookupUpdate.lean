@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.List.Nodup
 public import Mathlib.Logic.Function.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 
@@ -34,6 +35,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `(k, v)` or already in `xs`.
 * `Cslib.ForMathlib.List.upsertAssoc_eq_idx`: non-recursive `zipIdx` characterization of
   `upsertAssoc`.
+* `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem`,
+  `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem`,
+  `Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc`: key-list evolution and `Nodup` preservation
+  for `upsertAssoc`.
 -/
 
 public section
@@ -176,3 +181,47 @@ theorem Cslib.ForMathlib.List.upsertAssoc_eq_idx {α β : Type*} [BEq α] [Lawfu
             show (n == entry.2) = false from beq_false_of_ne (by omega), Bool.false_eq_true,
             ↓reduceIte]
   exact hgen 0 xs
+
+/-- Updating an existing key via `upsertAssoc` leaves the key list `l.map Prod.fst` unchanged. -/
+theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem {α β : Type*} [DecidableEq α]
+    (k : α) (v : β) (l : List (α × β)) (h : k ∈ l.map Prod.fst) :
+    (Cslib.ForMathlib.List.upsertAssoc k v l).map Prod.fst = l.map Prod.fst := by
+  induction l with
+  | nil => simp at h
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    simp only [Cslib.ForMathlib.List.upsertAssoc]
+    by_cases hk : k' = k
+    · subst hk
+      simp
+    · simp only [hk, ↓reduceIte, List.map_cons]
+      have htl : k ∈ tl.map Prod.fst := by
+        simp only [List.map_cons, List.mem_cons] at h
+        exact h.resolve_left (Ne.symm hk)
+      exact congrArg (k' :: ·) (ih htl)
+
+/-- Inserting a fresh key via `upsertAssoc` appends that key to `l.map Prod.fst`. -/
+theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem {α β : Type*} [DecidableEq α]
+    (k : α) (v : β) (l : List (α × β)) (h : k ∉ l.map Prod.fst) :
+    (Cslib.ForMathlib.List.upsertAssoc k v l).map Prod.fst = l.map Prod.fst ++ [k] := by
+  induction l with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    have hne : k' ≠ k := fun heq => h (by simp [heq])
+    have htl : k ∉ tl.map Prod.fst := fun hm => h (by simp [hm])
+    simp only [Cslib.ForMathlib.List.upsertAssoc, hne, ↓reduceIte, List.map_cons, List.cons_append]
+    exact congrArg (k' :: ·) (ih htl)
+
+/-- `upsertAssoc` preserves uniqueness of keys `(l.map Prod.fst).Nodup`. -/
+theorem Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc {α β : Type*} [DecidableEq α]
+    (k : α) (v : β) (l : List (α × β)) (h : (l.map Prod.fst).Nodup) :
+    ((Cslib.ForMathlib.List.upsertAssoc k v l).map Prod.fst).Nodup := by
+  by_cases hm : k ∈ l.map Prod.fst
+  · rw [Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem k v l hm]
+    exact h
+  · rw [Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem k v l hm, List.nodup_append]
+    refine ⟨h, List.nodup_singleton k, fun a ha b hb => ?_⟩
+    simp only [List.mem_singleton] at hb
+    subst hb
+    exact fun heq => hm (heq ▸ ha)
