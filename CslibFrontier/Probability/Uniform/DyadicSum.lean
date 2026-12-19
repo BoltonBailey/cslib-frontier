@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+public import Mathlib.Basic.ENNReal.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Fin
 import Mathlib.Algebra.BigOperators.Fin
@@ -27,6 +28,8 @@ over 500 transitive importers.
 
 * `Cslib.Probability.mul_uniform_eq_padded_ite`: `N` times the average of `f` on `Fin N` equals
   `M` times the average of `fun i => if i < N then f i else 0` on `Fin M` whenever `0 < N ≤ M`.
+* `Cslib.Probability.sum_fin_dyadic_split`: splitting an `ENNReal` sum over `Fin M` at `m ≤ M`
+  into the active prefix `Fin m` plus the `(M - m)` constant tail.
 -/
 
 public section
@@ -51,5 +54,24 @@ theorem mul_uniform_eq_padded_ite (N M : ℕ) (hN : 0 < N) (hNM : N ≤ M) (f : 
   have h2 : ∑ i ∈ Finset.Ico N M, (if i < N then f i else 0) = 0 :=
     Finset.sum_eq_zero fun i hi => ite_eq_right (not_lt.mpr (Finset.mem_Ico.mp hi).1)
   rw [h1, h2, add_zero]
+
+/-- Splitting a finite `ENNReal` sum over `Fin M` at `m ≤ M` separates the active prefix `Fin m`
+from the constant padding tail of length `M - m`. -/
+theorem sum_fin_dyadic_split {m M : ℕ} (hle : m ≤ M) (f : Fin m → ENNReal) (c : ENNReal) :
+    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c) =
+      (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
+  let g : ℕ → ENNReal := fun k => if h : k < m then f ⟨k, h⟩ else c
+  calc
+    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c)
+      = ∑ k ∈ Finset.range M, g k := Fin.sum_univ_eq_sum_range g M
+    _ = (∑ k ∈ Finset.range m, g k) + ∑ k ∈ Finset.Ico m M, g k :=
+        (Finset.sum_range_add_sum_Ico g hle).symm
+    _ = (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
+        congr 1
+        · rw [← Fin.sum_univ_eq_sum_range g m]
+          exact Finset.sum_congr rfl fun i _ => by simp [g, i.isLt]
+        · have hc : ∀ k ∈ Finset.Ico m M, g k = c := fun k hk => by
+            simp [g, Nat.not_lt_of_ge (Finset.mem_Ico.mp hk).left]
+          rw [Finset.sum_congr rfl hc, Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
 
 end Cslib.Probability

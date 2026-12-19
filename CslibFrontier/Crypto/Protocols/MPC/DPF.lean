@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.Neg
 import CslibFrontier.Tactic.ENNRealToReal
@@ -450,7 +451,9 @@ output conversion `convert : BitString κ → Out`. -/
 
 section TreeCorrectness
 
-private theorem dpfStep_offPath {κ : ℕ}
+/-- Off-path GGM-tree step invariant: when `st₀` and `st₁` have opposite control bits, advancing
+along `dir ≠ keep` with `dpfGenCW` sends both parties to identical child nodes. -/
+theorem dpfStep_offPath {κ : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     {st₀ st₁ : DPFNode κ} (hctrl : xor st₀.ctrl st₁.ctrl = true)
     {keep dir : Bool} (hne : dir ≠ keep) :
@@ -486,7 +489,9 @@ private theorem dpfStep_offPath {κ : ℕ}
            | rw [add_comm s₀L s₁L, ← add_assoc, BitString.add_self, zero_add],
            by cases t₀L <;> cases t₁L <;> decide⟩)
 
-private theorem dpfStep_onPath {κ : ℕ}
+/-- On-path GGM-tree step invariant: when `st₀` and `st₁` have opposite control bits, advancing
+along `keep` with `dpfGenCW` preserves opposite control bits. -/
+theorem dpfStep_onPath {κ : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     {st₀ st₁ : DPFNode κ} (hctrl : xor st₀.ctrl st₁.ctrl = true) (keep : Bool) :
     xor (dpfStep prg st₀ (dpfGenCW prg st₀.seed st₁.seed keep) keep).ctrl
@@ -772,9 +777,63 @@ private theorem dpfCWOut_map_uniform {κ : ℕ} {Out : Type} [AddCommGroup Out]
   · relabel_uniform (fun y => β - y + convert stB.seed)
   · relabel_uniform (fun y => -(β - y + convert stB.seed))
 
+private theorem dpfHopEquiv_left_inv {κ : ℕ}
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (sB : BitString κ) (tB keep : Bool)
+    (outOther : (BitString κ × Bool) × (BitString κ × Bool)) :
+    (let cw := dpfCWFromOut prg sB outOther keep
+     let sStep := if !tB then (dpfStepOut outOther (!tB) cw keep).seed + cw.seedCW
+       else (dpfStepOut outOther (!tB) cw keep).seed
+     match prg sB with
+     | ((sBL, tBL), (sBR, tBR)) =>
+       if keep then
+         ((sBL + cw.seedCW, xor tBL cw.ctrlL), (sStep, xor (xor tBR cw.ctrlR) true))
+       else
+         ((sStep, xor (xor tBL cw.ctrlL) true), (sBR + cw.seedCW, xor tBR cw.ctrlR))) =
+      outOther := by
+  rcases outOther with ⟨⟨uL, vL⟩, ⟨uR, vR⟩⟩
+  dsimp only [dpfCWFromOut, dpfStepOut]
+  rcases prg sB with ⟨⟨sBL, tBL⟩, ⟨sBR, tBR⟩⟩
+  cases keep <;> cases tB <;>
+    simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
+    refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_) <;>
+    dsimp only <;>
+    first
+    | exact BitString.add_cancel_left _ _
+    | exact BitString.add_cancel_right _ _
+    | (cases vL <;> cases vR <;> cases tBL <;> cases tBR <;> decide)
+
+private theorem dpfHopEquiv_right_inv {κ : ℕ}
+    (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
+    (sB : BitString κ) (tB keep : Bool) (p : DPFCW κ × BitString κ) :
+    (let cw := p.fst
+     let sOther' := p.snd
+     let sStep := if !tB then sOther' + cw.seedCW else sOther'
+     let outOther := match prg sB with
+       | ((sBL, tBL), (sBR, tBR)) =>
+         if keep then
+           ((sBL + cw.seedCW, xor tBL cw.ctrlL), (sStep, xor (xor tBR cw.ctrlR) true))
+         else
+           ((sStep, xor (xor tBL cw.ctrlL) true), (sBR + cw.seedCW, xor tBR cw.ctrlR))
+     let cw' := dpfCWFromOut prg sB outOther keep
+     (cw', (dpfStepOut outOther (!tB) cw' keep).seed)) = p := by
+  rcases p with ⟨⟨seedCW, ctrlL, ctrlR⟩, sOther'⟩
+  dsimp only [dpfCWFromOut, dpfStepOut]
+  rcases prg sB with ⟨⟨sBL, tBL⟩, ⟨sBR, tBR⟩⟩
+  cases keep <;> cases tB <;>
+    simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
+    refine Prod.ext ?_ (by
+      first
+      | exact rfl
+      | (rw [BitString.add_cancel_left]; exact BitString.add_cancel_right _ _)) <;>
+    rw [DPFCW.mk.injEq] <;> refine ⟨?_, ?_, ?_⟩ <;>
+    first
+    | exact BitString.add_cancel_left _ _
+    | (cases tBL <;> cases tBR <;> cases ctrlL <;> cases ctrlR <;> decide)
+
 /-- Equivalence mapping a uniform PRG output pair `((uL, vL), (uR, vR))` to a correction
 word `cw` and next-level other-party seed `sOther'`, given `prg sB`, `tB`, and `keep`. -/
-private def dpfHopEquiv {κ : ℕ}
+def dpfHopEquiv {κ : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     (sB : BitString κ) (tB keep : Bool) :
     ((BitString κ × Bool) × (BitString κ × Bool)) ≃ DPFCW κ × BitString κ where
@@ -792,41 +851,12 @@ private def dpfHopEquiv {κ : ℕ}
         ((sBL + cw.seedCW, xor tBL cw.ctrlL), (sStep, xor (xor tBR cw.ctrlR) true))
       else
         ((sStep, xor (xor tBL cw.ctrlL) true), (sBR + cw.seedCW, xor tBR cw.ctrlR))
-  left_inv outOther := by
-    cases outOther with | mk pL pR =>
-    cases pL with | mk uL vL =>
-    cases pR with | mk uR vR =>
-    dsimp only [dpfCWFromOut, dpfStepOut]
-    cases prg sB with | mk pBL pBR =>
-    cases pBL with | mk sBL tBL =>
-    cases pBR with | mk sBR tBR =>
-    cases keep <;> cases tB <;>
-      simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
-      refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_) <;>
-      dsimp only <;>
-      first
-      | exact BitString.add_cancel_left _ _
-      | exact BitString.add_cancel_right _ _
-      | (cases vL <;> cases vR <;> cases tBL <;> cases tBR <;> decide)
-  right_inv p := by
-    cases p with | mk cw sOther' =>
-    cases cw with | mk seedCW ctrlL ctrlR =>
-    dsimp only [dpfCWFromOut, dpfStepOut]
-    cases prg sB with | mk pBL pBR =>
-    cases pBL with | mk sBL tBL =>
-    cases pBR with | mk sBR tBR =>
-    cases keep <;> cases tB <;>
-      simp only [↓reduceIte, Bool.not_false, Bool.not_true, Bool.false_eq_true] <;>
-      refine Prod.ext ?_ (by
-        first
-        | exact rfl
-        | (rw [BitString.add_cancel_left]; exact BitString.add_cancel_right _ _)) <;>
-      rw [DPFCW.mk.injEq] <;> refine ⟨?_, ?_, ?_⟩ <;>
-      first
-      | exact BitString.add_cancel_left _ _
-      | (cases tBL <;> cases tBR <;> cases ctrlL <;> cases ctrlR <;> decide)
+  left_inv := dpfHopEquiv_left_inv prg sB tB keep
+  right_inv := dpfHopEquiv_right_inv prg sB tB keep
 
-private theorem dpfHopEquiv_symm_spec {κ : ℕ}
+/-- Specification of `(dpfHopEquiv ...).symm (cw₀, sOther')`: it recovers `cw₀` as the
+generated correction word and `(sOther', !(dpfStep ...).ctrl)` as the other party's next node. -/
+theorem dpfHopEquiv_symm_spec {κ : ℕ}
     (prg : PRG.Generator (BitString κ) ((BitString κ × Bool) × (BitString κ × Bool)))
     (stB : DPFNode κ) (keep : Bool) (cw₀ : DPFCW κ) (sOther' : BitString κ) :
     let outOther := (dpfHopEquiv prg stB.seed stB.ctrl keep).symm (cw₀, sOther')
@@ -1203,7 +1233,8 @@ theorem length_encodeDPFTreeKey {κ n : ℕ} (k : DPFTreeKey κ n (BitString κ)
   List.ofFn k.initSeed ++ (List.ofFn fun i => encodeDPFCW (k.cws i)).flatten ++
     [decide (k.cwOut = 1)]
 
-private theorem map_encodeDPFCW_uniform (κ : ℕ) :
+/-- Mapping uniform `DPFCW κ` through `encodeDPFCW` produces a uniform `(κ + 2)`-bit word. -/
+theorem map_encodeDPFCW_uniform (κ : ℕ) :
     (PMF.uniformOfFintype (DPFCW κ)).map encodeDPFCW = BitString.uniformList (κ + 2) := by
   let e : DPFCW κ ≃ BitString (κ + 2) :=
     { toFun := fun cw => BitString.ofList (κ + 2) (encodeDPFCW cw)
@@ -2152,23 +2183,6 @@ private theorem eval_assemble_bind_eq_stepAdv {κ : ℕ} (generator : List Bool 
         · congr 1; funext tail
           simp only [List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.flatten_cons,
             List.append_assoc]
-
-private theorem sum_fin_dyadic_split {m M : ℕ} (hle : m ≤ M) (f : Fin m → ENNReal) (c : ENNReal) :
-    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c) =
-      (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
-  let g : ℕ → ENNReal := fun k => if h : k < m then f ⟨k, h⟩ else c
-  calc
-    ∑ j : Fin M, (if h : j.val < m then f ⟨j.val, h⟩ else c)
-      = ∑ k ∈ Finset.range M, g k := Fin.sum_univ_eq_sum_range g M
-    _ = (∑ k ∈ Finset.range m, g k) + ∑ k ∈ Finset.Ico m M, g k :=
-        (Finset.sum_range_add_sum_Ico g hle).symm
-    _ = (∑ i : Fin m, f i) + ((M - m : ℕ) : ENNReal) * c := by
-        congr 1
-        · rw [← Fin.sum_univ_eq_sum_range g m]
-          exact Finset.sum_congr rfl fun i _ => by simp [g, i.isLt]
-        · have hc : ∀ k ∈ Finset.Ico m M, g k = c := fun k hk => by
-            simp [g, Nat.not_lt_of_ge (Finset.mem_Ico.mp hk).left]
-          rw [Finset.sum_congr rfl hc, Finset.sum_const, Nat.card_Ico, nsmul_eq_mul]
 
 /-- Exact pointwise decomposition linking `treeDPFWordReduction` directly to the typed hybrid
 reduction `treeDPFReduction` (at `Out = BitString κ`, `convert = id`): indices below `depth κ`

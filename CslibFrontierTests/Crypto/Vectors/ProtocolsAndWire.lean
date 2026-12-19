@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
+public import CslibFrontier.Crypto.Protocols.DAP.Spec
+public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
 public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat
 public import CslibFrontier.Crypto.Protocols.PAKE.CPace.Framing
 
@@ -40,12 +42,19 @@ domain-separation tags) with spec-derived multi-byte boundary and layout checks:
 3. **FIPS 203 (spec-derived ML-KEM compression boundaries for `d ∈ {4, 5, 10, 11}`) [NISTFIPS203]:**
    Section 4.2.1 `compress` and `decompress` at `q = 3329` across `d ∈ {4, 5, 10, 11}`
    (complementing the `d = 1` checks in `CslibFrontierTests.Crypto.MLKEM`).
+4. **`draft-ietf-ppm-dap` & `draft-mouris-cfrg-mastic` (spec-derived DAP framing, anti-replay,
+   and depth-3 Mastic VIDPF vectors; locators not verified):**
+   Role octets, `"dap-15 input share"` info separation, exact 25-byte `InputShareAad` framing and
+   metadata distinction, `BatchSelector`/`acceptReport`/`acceptBatch` transitions under
+   `BatchPolicy.strict 2`, and depth-3 Mastic VIDPF incremental evaluation over all 24 `(x, level)`
+   pairs plus `vidpfVerify` honest acceptance and shared-`pub` tampered rejection.
 -/
 
 public section
 
 namespace CslibFrontierTests.Crypto.Vectors.ProtocolsAndWire
 
+open Cslib.Crypto.Protocols.DAP
 open Cslib.Crypto.Protocols.OPRF.RFC9497
 open Cslib.Crypto.Protocols.PAKE
 open Cslib.Crypto.MLKEM
@@ -225,6 +234,80 @@ theorem fips203_mlkem_compress_decompress_boundaries :
     decompress 3329 10 1 = 3 ∧ decompress 3329 10 512 = 1665 ∧ decompress 3329 10 1023 = 3326 ∧
     compress 3329 11 1 = 1 ∧ compress 3329 11 1665 = 1024 ∧ compress 3329 11 3328 = 2047 ∧
     decompress 3329 11 1 = 2 ∧ decompress 3329 11 1024 = 1665 ∧ decompress 3329 11 2047 = 3327 := by
+  decide
+
+/-! ### 4. `draft-ietf-ppm-dap` & `draft-mouris-cfrg-mastic`: DAP framing & depth-3 VIDPF -/
+
+/-- `draft-ietf-ppm-dap` (locator not verified): spec-derived role octets, `"dap-15 input share"`
+HPKE `info` separation, exact 25-byte `InputShareAad` wire layout, and `BatchSelector` /
+`acceptReport` / `acceptBatch` transitions under `BatchPolicy.strict 2`. -/
+theorem dap_wire_framing_and_policy_vectors :
+    let meta1 : ReportMetadata := ⟨[0x11, 0x22], 42, [⟨0x0001, [0xAA]⟩]⟩
+    let meta2 : ReportMetadata := ⟨[0x55, 0x66], 142, []⟩
+    let aad1 : List Cslib.Crypto.Byte :=
+      [0xDE, 0xAD, 0x11, 0x22, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2A,
+       0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0xAA, 0x00, 0x00, 0x00, 0x02, 0x01, 0x02]
+    Role.collector.toByte = 0x00 ∧
+    Role.client.toByte = 0x01 ∧
+    Role.leader.toByte = 0x02 ∧
+    Role.helper.toByte = 0x03 ∧
+    dapInputShareInfo (dapInputShareLabel "dap-15") .client .leader ≠
+      dapInputShareInfo (dapInputShareLabel "dap-15") .client .helper ∧
+    (InputShareAad.mk [0xDE, 0xAD] meta1 [0x01, 0x02]).encode = some aad1 ∧
+    (InputShareAad.mk [0xDE, 0xAD] meta1 [0x01, 0x02]).encode ≠
+      (InputShareAad.mk [0xDE, 0xAD] meta2 [0x01, 0x02]).encode ∧
+    (BatchSelector.timeInterval 40 50).matches meta1 = true ∧
+    (BatchSelector.timeInterval 40 50).matches meta2 = false ∧
+    (match AggregatorState.empty.acceptReport (BatchPolicy.strict 2) meta1.reportId with
+      | none => false
+      | some st1 =>
+        (st1.acceptReport (BatchPolicy.strict 2) meta1.reportId == none) &&
+        (st1.acceptReport (BatchPolicy.strict 2) meta2.reportId).isSome) = true ∧
+    (match AggregatorState.empty.acceptBatch (BatchPolicy.strict 2) [[0x01], [0x02]] with
+      | none => false
+      | some st1 =>
+        (st1.acceptBatch (BatchPolicy.strict 2) [[0x03], [0x04]]).isSome &&
+        (st1.acceptBatch (BatchPolicy.strict 2) [[0x02], [0x05]] == none) &&
+        (st1.acceptBatch (BatchPolicy.strict 2) [[0x06], [0x06]] == none) &&
+        (st1.acceptBatch (BatchPolicy.strict 2) [[0x07]] == none)) = true := by
+  decide
+
+/-- `draft-mouris-cfrg-mastic` (locator not verified): spec-derived depth-3 Mastic VIDPF vector
+checking exact incremental point-function evaluation over all `8 × 3 = 24` `(x, level)` pairs over
+`ZMod 7`, `vidpfVerify` acceptance on honest keys, and `vidpfVerify` rejection when both servers
+receive a single shared tampered public share `pubBad`. -/
+theorem mastic_vidpf_depth3_vectors :
+    let prg : VIDPFPRG 4 :=
+      { tree :=
+          { toFun := fun s =>
+              ((![xor (s 0) (s 1), !(s 2), s 3, xor (s 0) true], xor (s 0) (s 3)),
+               (![s 2, xor (s 1) (s 3), !(s 0), s 1], xor (s 1) (s 2))) }
+        outPad := fun s => ![s 3, !(s 0), xor (s 1) (s 2), s 1]
+        proofPad := fun s => ![!(s 1), s 0, s 3, xor (s 2) (s 3)] }
+    let conv : Cslib.BitString 4 → ZMod 7 := fun s => ((Cslib.BitString.equivFin 4 s).val : ZMod 7)
+    let hNode : VIDPFNodeHash 4 4 := fun pref o p =>
+      let b := pref.foldl xor false
+      fun i => xor (xor (o i) (p i)) (if i.val = 0 then b else false)
+    let hProof : List (Cslib.BitString 4) → Cslib.BitString 4 := fun xs => xs.foldl (· + ·) 0
+    let α : Fin 3 → Bool := ![true, false, true]
+    let β : Fin 3 → ZMod 7 := ![2, 4, 6]
+    let ks := vidpfGenOfSeeds prg conv hNode ![true, false, true, false]
+      ![false, true, true, true] α β
+    let qs : List (VIDPFQuery 3) :=
+      [⟨0, ![true, false, true]⟩, ⟨1, ![true, false, true]⟩, ⟨2, ![true, false, true]⟩,
+       ⟨0, ![false, false, false]⟩, ⟨1, ![true, true, false]⟩, ⟨2, ![true, false, false]⟩]
+    let δ : Cslib.BitString 4 := ![true, false, false, false]
+    let pubBad : VIDPFPublicShare 4 3 (ZMod 7) 4 :=
+      ⟨fun i => if i = 0 then
+        { ks.1.pub.levels 0 with
+          dpfCW := { (ks.1.pub.levels 0).dpfCW with
+            seedCW := (ks.1.pub.levels 0).dpfCW.seedCW + δ } }
+        else ks.1.pub.levels i⟩
+    (∀ (x : Fin 3 → Bool) (k : Fin 3),
+      vidpfEvalLevel prg conv false ks.1 x k + vidpfEvalLevel prg conv true ks.2 x k =
+        if vidpfPrefixBits x k = vidpfPrefixBits α k then β k else 0) ∧
+    vidpfVerify prg hNode hProof ks.1 ks.2 qs = true ∧
+    vidpfVerify prg hNode hProof ⟨ks.1.initSeed, pubBad⟩ ⟨ks.2.initSeed, pubBad⟩ qs = false := by
   decide
 
 end CslibFrontierTests.Crypto.Vectors.ProtocolsAndWire
