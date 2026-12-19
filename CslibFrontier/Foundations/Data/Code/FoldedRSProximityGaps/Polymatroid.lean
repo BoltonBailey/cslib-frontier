@@ -121,7 +121,16 @@ private lemma finrank_map_mkQ_inf_eq {F V : Type*} [Field F] [AddCommGroup V] [M
   rw [hrange, hker_dim] at hrn
   exact hrn
 
-/-- Strong-induction core for Theorem 6 (`polymatroid_subspace_agreement`). -/
+/-- Induction for Theorem 6 (`polymatroid_subspace_agreement`).
+
+Induct first on the ambient dimension. After discarding zero kernels, a nonzero proper
+tight subspace lets us apply the smaller-dimensional bound twice, once on each occupied
+fiber and once on the quotient. The contributions add up by `posSub_one_fiber_decomp`.
+
+In the absence of a tight subspace, induct on the number of positive weights. For two or
+more such weights, perturb a pair while preserving the full-space constraint and without
+decreasing the objective. At the first boundary either one weight vanishes, reducing the
+support, or a proper nonzero subspace becomes tight, reducing the dimension as above. -/
 private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
     ∀ (d : ℕ) {V : Type*} [AddCommGroup V] [Module F V] [FiniteDimensional F V],
       Module.finrank F V = d →
@@ -219,8 +228,8 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
             intro α hα _
             exact mul_nonneg (hc_nn α hα) (Nat.cast_nonneg _)
         _ ≤ M * (Module.finrank F U : ℝ) := hbound U
-    -- Inner Case 1 helper: if a proper nonzero tight subspace exists for `c'`, bound holds.
-    have hCase1 : ∀ (c' : ι → ℝ), IsHereditarilyBounded D' K c' M →
+    -- Allow arbitrary weights here so the argument also applies after the perturbation.
+    have bound_of_tight_subspace : ∀ (c' : ι → ℝ), IsHereditarilyBounded D' K c' M →
         (∃ Ustar : Submodule F V, 1 ≤ Module.finrank F Ustar ∧ Module.finrank F Ustar < d ∧
           ∑ α ∈ D', c' α * (Module.finrank F (K α ⊓ Ustar : Submodule F V) : ℝ) =
             M * (Module.finrank F Ustar : ℝ)) →
@@ -418,7 +427,7 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
           Module.finrank F Ustar < d ∧
           ∑ α ∈ D', c' α * (Module.finrank F (K α ⊓ Ustar : Submodule F V) : ℝ) =
             M * (Module.finrank F Ustar : ℝ)
-      · exact hCase1 c' hb' htight
+      · exact bound_of_tight_subspace c' hb' htight
       let supp := D'.filter (fun α => 0 < c' α)
       by_cases hs1 : supp.card ≤ 1
       · by_cases hs0 : supp.card = 0
@@ -505,6 +514,8 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
           · simp only [αneg, hcond, ↓reduceIte] at hne
             simp only [δ, sgn, hcond, ↓reduceIte, hne]
             split_ifs <;> linarith
+        -- Even over an infinite field, only finitely many dimension profiles can occur.
+        -- Only constraints whose left side increases can stop the perturbation.
         let Profile := (D' → Fin (d + 1)) × Fin d
         let slope : Profile → ℝ := fun τ => ∑ α : D', δ α.val * ((τ.fst α : ℕ) : ℝ)
         let slack : Profile → ℝ := fun τ =>
@@ -531,6 +542,7 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
           unfold slack
           rw [hsum_eq, ← hUdim]
           exact sub_pos.mpr (lt_of_le_of_ne hle hne_eq)
+        -- Stop at the earlier of a zero weight and a tight subspace constraint.
         let t0 : ℝ := c' αneg / (- δ αneg)
         have ht0_pos : 0 < t0 := div_pos hcneg_pos (neg_pos.mpr hδneg_lt)
         let Svals : Finset ℝ := insert t0 (Tset.image (fun τ => slack τ / slope τ))
@@ -649,7 +661,7 @@ private lemma polymatroid_subspace_agreement_aux {F ι : Type*} [Field F] :
               omega
             exact ih_s c'' hhb'' hcard_le
           · obtain ⟨hτ1, ⟨Ustar, hUdim, hUinf⟩, hτ_sl⟩ := (Finset.mem_filter.mp hτ).right
-            apply hCase1 c'' hhb''
+            apply bound_of_tight_subspace c'' hhb''
             refine ⟨Ustar, by omega, by omega, ?_⟩
             have htstar_eq : tstar = slack τ / slope τ := hτ_eq.symm
             rw [hc''_sum (fun α => (Module.finrank F (K α ⊓ Ustar : Submodule F V) : ℝ)), htstar_eq]
