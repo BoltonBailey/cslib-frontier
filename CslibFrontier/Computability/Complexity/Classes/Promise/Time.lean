@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PP.Time
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
+import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -38,7 +39,9 @@ factors, is in `CslibFrontier.Computability.Complexity.Classes.Promise.Time.Veri
 * `Turing.MultiTapePTM.solvesPromiseWithBoundedErrorInTime_ofSet_iff`,
   `ofSet_mem_PromiseBPTIME`: on decision problems, the notions are
   `Turing.MultiTapePTM.DecidesWithBoundedErrorInTime` and `BPTIME`.
-* `PromiseBPTIME_mono`: increasing the time bound preserves membership.
+* `PromiseBPTIME_mono_of_le_mul_add`, `PromiseBPTIME_mono`, `PromiseBPTIME_mono_of_eventually_le`,
+  `PromiseBPTIME_succ_pow_eq`: monotonicity, constant absorption, eventual bounds, and polynomial
+  degree equivalence.
 * `mem_PromiseBPTIME_of_subset`: shrinking either side of the promise preserves membership.
 * `promiseClass_BPTIME_subset_PromiseBPTIME`: total bounded-error completions give witnesses.
 * `PromiseBPTIME_subset_promiseClass_PPTIME`: a strict-majority completion at the same time scale.
@@ -94,7 +97,7 @@ end Turing.MultiTapePTM
 
 namespace Cslib.Complexity
 
-open _root_.Turing _root_.Turing.MultiTapeTM
+open _root_.Turing _root_.Turing.MultiTapeTM Filter
 open scoped ENNReal
 
 variable {α : Type*} {enc : α ↪ List Bool} {T : ℕ → ℕ}
@@ -106,12 +109,32 @@ All encoded inputs terminate, but the error conditions only constrain promised i
     (machine : MultiTapePTM k Bool State),
       machine.SolvesPromiseWithBoundedErrorInTime enc Q fun a => c₁ * T (enc a).length + c₂}
 
+/-- `PromiseBPTIME` absorbs constant factors: a bound `T₁ n ≤ C * T₂ n + C` puts
+`PromiseBPTIME enc T₁` inside `PromiseBPTIME enc T₂`. -/
+theorem PromiseBPTIME_mono_of_le_mul_add {T₁ T₂ : ℕ → ℕ} {C : ℕ}
+    (h : ∀ n, T₁ n ≤ C * T₂ n + C) : PromiseBPTIME enc T₁ ⊆ PromiseBPTIME enc T₂ := by
+  rintro Q ⟨c₁, c₂, k, State, hfinite, machine, hQ⟩
+  exact ⟨c₁ * C, c₁ * C + c₂, k, State, hfinite, machine,
+    hQ.mono fun _ => Nat.mul_add_le_mul_add_of_le_mul_add (h _) c₁ c₂⟩
+
 /-- Membership is monotone in the caller's time bound. -/
 theorem PromiseBPTIME_mono {T₁ T₂ : ℕ → ℕ} (h : ∀ n, T₁ n ≤ T₂ n) :
-    PromiseBPTIME enc T₁ ⊆ PromiseBPTIME enc T₂ := by
-  rintro Q ⟨c₁, c₂, k, State, hfinite, machine, hQ⟩
-  exact ⟨c₁, c₂, k, State, hfinite, machine, hQ.mono fun a =>
-    Nat.add_le_add_right (Nat.mul_le_mul_left _ (h _)) _⟩
+    PromiseBPTIME enc T₁ ⊆ PromiseBPTIME enc T₂ :=
+  PromiseBPTIME_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
+
+/-- `PromiseBPTIME` depends on the time bound only eventually. -/
+theorem PromiseBPTIME_mono_of_eventually_le {T₁ T₂ : ℕ → ℕ}
+    (h : ∀ᶠ n in atTop, T₁ n ≤ T₂ n) : PromiseBPTIME enc T₁ ⊆ PromiseBPTIME enc T₂ :=
+  let ⟨_, hC⟩ := Nat.exists_le_mul_add_of_eventually_le h
+  PromiseBPTIME_mono_of_le_mul_add hC
+
+/-- Replacing the input length `n` by `n + 1` does not change a polynomial bounded-error promise
+time class, for any encoding and any natural degree. -/
+theorem PromiseBPTIME_succ_pow_eq (enc : α ↪ List Bool) (k : ℕ) :
+    PromiseBPTIME enc (fun n => (n + 1) ^ k) = PromiseBPTIME enc (fun n => n ^ k) :=
+  Set.Subset.antisymm
+    (PromiseBPTIME_mono_of_le_mul_add (C := 2 ^ k) (Nat.add_one_pow_le_two_pow_mul_add k))
+    (PromiseBPTIME_mono fun n => Nat.pow_le_pow_left (Nat.le_succ n) k)
 
 /-- A promise problem with fewer yes-instances and fewer no-instances than one in `PromiseBPTIME`
 is in `PromiseBPTIME`. -/

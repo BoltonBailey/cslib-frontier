@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVerifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalBounds
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -57,10 +56,17 @@ certificate length, not the textbook `f (n + 1) = o (g n)`.
 ## Main definitions
 
 * `Cslib.Complexity.LazyDiagonal.verifier`: the verifier of the lazy diagonal for degree `d`.
+* `Cslib.Complexity.LazyDiagonal.cheap`, `Cslib.Complexity.LazyDiagonal.branchTime`: shared
+  polynomial lazy-diagonal verifier resource bounds.
 * `Cslib.Complexity.lazyDiagonal`: the lazy diagonal problem for degree `d`.
 
 ## Main results
 
+* `Cslib.Complexity.LazyDiagonal.exists_le_certLen_clock`,
+  `Cslib.Complexity.LazyDiagonal.computableInPolyTime_accepts`,
+  `Cslib.Complexity.LazyDiagonal.exists_computableInO_verifier_of_endBranch`,
+  `Cslib.Complexity.LazyDiagonal.exists_sampleVerify_bound`: shared polynomial lazy-diagonal
+  parameter, simulation, verifier-assembly, and sample/guess-and-verify budget theorems.
 * `Cslib.Complexity.lazyDiagonal_mem_NTIME`: the lazy diagonal is in
   `NTIME ((n + 1) ^ (6 * d + 14))`.
 * `Cslib.Complexity.lazyDiagonal_notMem_NTIME`: the lazy diagonal is not in `NTIME ((n + 1) ^ d)`.
@@ -112,7 +118,7 @@ def lazyDiagonal (d : ℕ) : Set (List Bool) :=
 
 /-- The lengths at which certificates of length `certLen d m` and `clock d m` simulated steps
 suffice for a verifier with constants `c` and `c₂`. -/
-private theorem exists_le_certLen_clock (d c c₂ : ℕ) : ∃ M, ∀ m, M ≤ m →
+theorem LazyDiagonal.exists_le_certLen_clock (d c c₂ : ℕ) : ∃ M, ∀ m, M ≤ m →
     c * (m + 1) ^ d + c ≤ certLen d m ∧ c₂ * (2 * m + 1 + certLen d m + 1) ≤ clock d m := by
   refine ⟨2 * c + 3 * c₂, fun m hm => ?_⟩
   have hX : 1 ≤ (m + 1) ^ d := Nat.one_le_pow _ _ (by omega)
@@ -134,18 +140,18 @@ private theorem exists_le_certLen_clock (d c c₂ : ℕ) : ∃ M, ∀ m, M ≤ m
 theorem lazyDiagonal_notMem_NTIME (d : ℕ) :
     lazyDiagonal d ∉ NTIME encBits fun n => (n + 1) ^ d :=
   Diagonal.lazyLanguage_notMem_NTIME
-    (fun c => (exists_le_certLen_clock d c 0).imp fun _ h m hm => (h m hm).1)
-    (fun c₂ => (exists_le_certLen_clock d 0 c₂).imp fun _ h y v hy hv => by
+    (fun c => (LazyDiagonal.exists_le_certLen_clock d c 0).imp fun _ h m hm => (h m hm).1)
+    (fun c₂ => (LazyDiagonal.exists_le_certLen_clock d 0 c₂).imp fun _ h y v hy hv => by
       have := (h y.length hy).2
       enc_len [hv])
     fun P => (Nat.le_self_pow (by omega) (P + 1)).trans_lt Nat.lt_two_pow_self
 
-/-! ### The lazy diagonal is in nondeterministic polynomial time -/
+/-! ### Shared polynomial lazy-diagonal verifier and budget bounds -/
 
 /-- The bound on the simulation of `Cslib.Complexity.LazyDiagonal.accepts`, for a decoder of
 degree below `D`. -/
-private def accBound (d D : ℕ) (q : List Bool × List Bool × List Bool) : ℕ :=
-  ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 * (q.2.1.length + 1) ^ (2 * d + 6)
+def LazyDiagonal.accBound (d D : ℕ) (code y v : List Bool) : ℕ :=
+  ((code.length + 1) ^ D + y.length + v.length + 1) ^ 4 * (y.length + 1) ^ (2 * d + 6)
 
 /-- The binary length of the clock is linear in the length of the input. -/
 private theorem length_encNat_clock_le (d y : ℕ) :
@@ -157,7 +163,9 @@ private theorem length_encNat_clock_le (d y : ℕ) :
 certificate. -/
 private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInOWithOutput
     (fun q : List Bool × List Bool × List Bool => accepts d q.1 q.2.1 q.2.2)
-    (encProd encBits (encProd encBits encBits)) encBool (accBound d D) (accBound d D) := by
+    (encProd encBits (encProd encBits encBits)) encBool
+    (fun q => LazyDiagonal.accBound d D q.1 q.2.1 q.2.2)
+    (fun q => LazyDiagonal.accBound d D q.1 q.2.1 q.2.2) := by
   have hclock := (timeConstructible_succ_pow (d + 3)).computableInO.comp
     ((ComputableInOWithOutput.snd encBits (encProd encBits encBits)).fst')
   obtain ⟨D, h⟩ := Diagonal.exists_computableInO_lazyAccepts
@@ -169,9 +177,22 @@ private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInOWit
   have hring : 2 * d + 6 = (d + 3) * 2 := by omega
   have e (q : List Bool × List Bool × List Bool) :
       ((q.1.length + 1) ^ D + q.2.1.length + q.2.2.length + 1) ^ 4 *
-        ((q.2.1.length + 1) ^ (d + 3)) ^ 2 ≤ accBound d D q :=
-    le_of_eq (by rw [accBound, hring, pow_mul])
+        ((q.2.1.length + 1) ^ (d + 3)) ^ 2 ≤ LazyDiagonal.accBound d D q.1 q.2.1 q.2.2 :=
+    le_of_eq (by rw [LazyDiagonal.accBound, hring, pow_mul])
   exact ⟨D, (h.mono_le e e).of_enc_eq fun _ => rfl⟩
+
+/-- The universal simulation `Cslib.Complexity.LazyDiagonal.accepts d` is computable in polynomial
+time in the encoded description, input, and certificate/coin string. -/
+theorem LazyDiagonal.computableInPolyTime_accepts (d : ℕ) :
+    ComputableInPolyTime (fun (code, y, v) => accepts d code y v)
+      (encProd encBits (encProd encBits encBits)) encBool := by
+  obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
+  have hpoly : PolyBounded
+      (fun q : List Bool × List Bool × List Bool =>
+        (encProd encBits (encProd encBits encBits) q).length)
+      (fun q => LazyDiagonal.accBound d D q.1 q.2.1 q.2.2) := by
+    growth_poly [LazyDiagonal.accBound]
+  exact hacc.computableInPolyTime hpoly hpoly
 
 /-- The brute force at the end of an interval runs within time exponential in the description,
 the input and the certificate length. -/
@@ -180,41 +201,49 @@ private theorem exists_computableInO_brute (d : ℕ) : ∃ K, ComputableInOWithO
       (Cslib.BitString.enumList (certLen d q.2.length)).any (accepts d q.1 q.2))
     (encProd encBits encBits) encBool
     (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length)))
-    (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length))) := by
-  obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
-  have hpoly : PolyBounded
-      (fun q : List Bool × List Bool × List Bool =>
-        (encProd encBits (encProd encBits encBits) q).length) (accBound d D) := by
-    growth_poly
-  exact Diagonal.exists_computableInO_lazyBrute (hacc.computableInPolyTime hpoly hpoly)
+    (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length))) :=
+  Diagonal.exists_computableInO_lazyBrute (LazyDiagonal.computableInPolyTime_accepts d)
     ComputableInPolyTime.id' (by fun_prop [certLen])
 
 /-- The cost of the tests of the verifier: quadratic in the encoded input, times a power of the
 length of the input that pays for the clock in unary. -/
-private def cheap (d : ℕ) (p : List Bool × List Bool) : ℕ :=
+def LazyDiagonal.cheap (d : ℕ) (p : List Bool × List Bool) : ℕ :=
   ((encProd encBits encBits p).length + 1) ^ 2 * ((p.1.length + 1) ^ (d + 3)) ^ 2
 
-/-- **The verifier of the lazy diagonal is computable**, within the cost of its tests plus the
-cost of the branch taken: the simulation, or the brute force at the end of an interval. -/
-private theorem exists_computableInO_verifier (d : ℕ) :
-    ∃ (D K : ℕ) (S : List Bool × List Bool → ℕ),
-    ComputableInOWithOutput (verifier d) (encProd encBits encBits) encBool
-      (fun p => cheap d p + if Diagonal.shortDesc (undelimit p.1) then
-        (cheap d p + if Nat.size (p.1.length + 1) ≤ clock d (2 * (undelimit p.1).length + 1) then
-          cheap d p + accBound d D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
-        else (cheap d p + if Nat.size p.1.length ≤ clock d (2 * (undelimit p.1).length + 1) then
-          cheap d p + 2 ^ (K * ((encProd encBits encBits (undelimit (undelimit p.1),
-            delimit (undelimit p.1))).length + certLen d (2 * (undelimit p.1).length + 1)))
-          else cheap d p))
-        else cheap d p) S := by
+/-- The branch-sensitive verifier time bound for degree `d`, decoder degree `D`, and
+end-of-interval exponent `K`. -/
+def LazyDiagonal.branchTime (d D K : ℕ) (p : List Bool × List Bool) : ℕ :=
+  cheap d p + if Diagonal.shortDesc (undelimit p.1) then
+    (cheap d p + if Nat.size (p.1.length + 1) ≤ clock d (2 * (undelimit p.1).length + 1) then
+      cheap d p + accBound d D (undelimit (undelimit p.1)) (p.1 ++ [false]) p.2
+    else (cheap d p + if Nat.size p.1.length ≤ clock d (2 * (undelimit p.1).length + 1) then
+      cheap d p + 2 ^ (K * ((encProd encBits encBits (undelimit (undelimit p.1),
+        delimit (undelimit p.1))).length + certLen d (2 * (undelimit p.1).length + 1)))
+      else cheap d p))
+    else cheap d p
+
+/-- **Assemble a polynomial lazy-diagonal verifier for any end-of-interval decision `endBranch`**
+computable within time `2 ^ (K * (|enc q| + certLen d q.2.length))`. Shared by the
+nondeterministic (`lazyDiagonal`) and probabilistic-promise (`promiseLazyDiagonal`) hierarchies. -/
+theorem LazyDiagonal.exists_computableInO_verifier_of_endBranch (d K : ℕ)
+    {endBranch : List Bool × List Bool → Bool} {SR : List Bool × List Bool → ℕ}
+    (hend : ComputableInOWithOutput endBranch (encProd encBits encBits) encBool
+      (fun q => 2 ^ (K * ((encProd encBits encBits q).length + certLen d q.2.length))) SR) :
+    ∃ (D : ℕ) (S : List Bool × List Bool → ℕ),
+      ComputableInOWithOutput (fun p : List Bool × List Bool =>
+        if Diagonal.shortDesc (undelimit p.1) then
+          if Nat.size (p.1.length + 1) ≤ clock d (2 * (undelimit p.1).length + 1) then
+            accepts d (undelimit (undelimit p.1)) (p.1 ++ [false]) p.2
+          else if Nat.size p.1.length ≤ clock d (2 * (undelimit p.1).length + 1) then
+            endBranch (undelimit (undelimit p.1), delimit (undelimit p.1))
+          else false
+        else false) (encProd encBits encBits) encBool (branchTime d D K) S := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
-  obtain ⟨K, hbrute⟩ := exists_computableInO_brute d
   have hE := (ComputableInOWithOutput.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 3)).computableInO.comp
       (by fun_prop :
         ComputableInOWithOutput (fun p : List Bool × List Bool => delimit (undelimit p.1))
         (encProd encBits encBits) encBits _ _))
-  -- the numeric facts about the tests
   set G := 2 ^ (d + 3)
   have hfacts (p : List Bool × List Bool) : (encProd encBits encBits p).length + 1 ≤ cheap d p ∧
       ((2 * (undelimit p.1).length + 1 + 1) ^ (d + 3) + 1) ^ 2 ≤ (G + 4) ^ 2 * cheap d p ∧
@@ -237,21 +266,24 @@ private theorem exists_computableInO_verifier (d : ℕ) :
     (H := clock d) (hE'.of_enc_eq fun p => by
       simp only [Function.comp_apply, clock, length_delimit])
     (fun p => (hfacts p).1) (fun p => (hfacts p).2.2)
-  obtain ⟨S, h⟩ := Diagonal.exists_computableInO_lazyVerifier
-    (β := fun y _ => clock d y.length) (L := certLen d) (H := clock d) hacc hbrute hc₀ hc₁' hc₂'
+  obtain ⟨S, h⟩ := Diagonal.exists_computableInO_lazyBranch
+    (β := fun y _ => clock d y.length) (H := clock d) hacc hend hc₀ hc₁' hc₂'
     (fun p => (hfacts p).1)
-  exact ⟨D, K, S, by simpa only [verifier, length_delimit] using h⟩
+  exact ⟨D, S, by
+    refine (h.of_enc_eq fun p => congrArg encBool <| by simp only [accepts]).mono_le
+      (fun p => le_of_eq <| by simp only [branchTime, length_delimit]) (fun _ => le_rfl)⟩
 
-/-- **The lazy diagonal is decidable in nondeterministic time `O((n + 1) ^ (6 * d + 14))`.** Guess
-a certificate of length `(n + 2) ^ (d + 2)` and run the verifier
-(`Cslib.Complexity.setOf_exists_mem_NTIME`). Below the end of an interval, the verifier simulates
-a verifier on the input one bit longer with a certificate of that length, within time polynomial
-in both. At the end of an interval of start `P`, it tries every certificate on the input of
-length `P`, within time `2 ^ O((P + 1) ^ (d + 2))`, which is linear in the length `n` of the
-input, since `n + 1 = 2 ^ ((P + 1) ^ (d + 3))` there. -/
-theorem lazyDiagonal_mem_NTIME (d : ℕ) :
-    lazyDiagonal d ∈ NTIME encBits fun n => (n + 1) ^ (6 * d + 14) := by
-  obtain ⟨D, K, S, hV⟩ := exists_computableInO_verifier d
+/-- **Shared sample/guess-and-verify budget for degree `d`**: the certificate/coin length
+`certLen d (x.length + 1)` is computable in unary, and its cost plus `branchTime d D K (x, v)`
+is within `O((x.length + 1) ^ (6 * d + 14))` for every string `v` of length
+`certLen d (x.length + 1)`. -/
+theorem LazyDiagonal.exists_sampleVerify_bound (d D K : ℕ) :
+    ∃ (Tℓ Sℓ : List Bool → ℕ) (C : ℕ),
+      ComputableInOWithOutput (fun x : List Bool => certLen d (x.length + 1)) encBits encUnary
+        Tℓ Sℓ ∧
+      ∀ x v : List Bool, v.length = certLen d (x.length + 1) →
+        (encBits x).length + Tℓ x + branchTime d D K (x, v) ≤
+          C * (x.length + 1) ^ (6 * d + 14) + C := by
   have hℓ := ((ComputableInOWithOutput.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 2)).computableInO.comp
       (by fun_prop :
@@ -264,9 +296,9 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
   set A₁ := 9 * 2 ^ (2 * d + 4) with hA₁
   set A₂ := (CD + 3) ^ 4 * 2 ^ (6 * d + 14) with hA₂
   set A₃ := 7 * 2 ^ (2 * d + 4) with hA₃
-  refine setOf_exists_mem_NTIME hℓ hV (C := 2 + A₃ + 4 * A₁ + A₂ + 2 ^ B₀) fun x v hv => ?_
-  clear hℓ hV
-  simp only [encBits_apply]
+  refine ⟨_, _, 2 + A₃ + 4 * A₁ + A₂ + 2 ^ B₀, hℓ, fun x v hv => ?_⟩
+  clear hℓ
+  simp only [encBits_apply, branchTime]
   set n := x.length with hn
   set M := (n + 1) ^ (6 * d + 14)
   have h2 (k : ℕ) : (n + 2) ^ k ≤ 2 ^ k * (n + 1) ^ k :=
@@ -275,7 +307,6 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
     Nat.pow_le_pow_right (Nat.succ_pos _) hk
   have hnM : n + 1 ≤ M := Nat.le_self_pow (Nat.succ_ne_zero _) _
   clear_value B₀ A₁ A₂ A₃ M
-  -- the certificate length
   have hTℓ : n + n + ((x ++ [false]).length + 1) ^ (d + 2) +
       (((fun x : List Bool => (x.length + 1) ^ (d + 2)) ∘ fun x => x ++ [false]) x + 1) ^ 2 ≤
         A₃ * M := by
@@ -290,7 +321,6 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
         _ = A₃ * (n + 1) ^ (2 * d + 4) := by rw [hA₃]; ring
         _ ≤ A₃ * M := Nat.mul_le_mul_left _ (hMk _ (by omega))
     omega
-  -- the tests
   have hcheap : cheap d (x, v) ≤ A₁ * M := by
     have hN : (encProd encBits encBits (x, v)).length + 1 ≤ 3 * (n + 2) ^ (d + 2) := by
       have : n + 2 ≤ (n + 2) ^ (d + 2) := Nat.le_self_pow (Nat.succ_ne_zero _) _
@@ -303,9 +333,8 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
           Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (h2 _))
       _ = A₁ * (n + 1) ^ (4 * d + 10) := by rw [hA₁]; ring
       _ ≤ A₁ * M := Nat.mul_le_mul_left _ (hMk _ (by omega))
-  -- the simulation, when the description is short
   have hacc (h₀ : Diagonal.shortDesc (undelimit x) = true) :
-      accBound d D (undelimit (undelimit x), x ++ [false], v) ≤ A₂ * M := by
+      accBound d D (undelimit (undelimit x)) (x ++ [false]) v ≤ A₂ * M := by
     have hs : 2 ^ (undelimit (undelimit x)).length ≤ (undelimit x).length := of_decide_eq_true h₀
     have hu := length_undelimit_le x
     have hD : ((undelimit (undelimit x)).length + 1) ^ D ≤ CD * n :=
@@ -314,7 +343,7 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
         (CD + 3) * (n + 2) ^ (d + 2) :=
       LazyDiagonal.acceptance_input_bound hD
         (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    calc accBound d D (undelimit (undelimit x), x ++ [false], v) =
+    calc accBound d D (undelimit (undelimit x)) (x ++ [false]) v =
           (((undelimit (undelimit x)).length + 1) ^ D + (n + 1) + (n + 2) ^ (d + 2) + 1) ^ 4 *
             (n + 2) ^ (2 * d + 6) := by
           simp only [accBound, List.length_append, List.length_singleton, hv, certLen, ← hn,
@@ -326,7 +355,6 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
       _ ≤ (CD + 3) ^ 4 * (2 ^ (6 * d + 14) * M) :=
           Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (hMk _ le_rfl))
       _ = A₂ * M := by rw [hA₂]; ring
-  -- the brute force, at the end of an interval
   have hbrute (h₁ : ¬Nat.size (n + 1) ≤ clock d (2 * (undelimit x).length + 1)) :
       2 ^ (K * ((encProd encBits encBits (undelimit (undelimit x), delimit (undelimit x))).length +
         certLen d (2 * (undelimit x).length + 1))) ≤ n + 1 + 2 ^ B₀ := by
@@ -346,6 +374,24 @@ theorem lazyDiagonal_mem_NTIME (d : ℕ) :
     · have hle := hlen.trans (hB₀ ▸ Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hK.le _))
       exact (Nat.pow_le_pow_right Nat.one_lt_two.le hle).trans (Nat.le_add_left _ _)
   exact LazyDiagonal.verifier_branch_bound hnM hTℓ hcheap hacc hbrute
+
+/-! ### The lazy diagonal is in nondeterministic polynomial time -/
+
+/-- **The lazy diagonal is decidable in nondeterministic time `O((n + 1) ^ (6 * d + 14))`.** Guess
+a certificate of length `(n + 2) ^ (d + 2)` and run the verifier
+(`Cslib.Complexity.setOf_exists_mem_NTIME`). Below the end of an interval, the verifier simulates
+a verifier on the input one bit longer with a certificate of that length, within time polynomial
+in both. At the end of an interval of start `P`, it tries every certificate on the input of
+length `P`, within time `2 ^ O((P + 1) ^ (d + 2))`, which is linear in the length `n` of the
+input, since `n + 1 = 2 ^ ((P + 1) ^ (d + 3))` there. -/
+theorem lazyDiagonal_mem_NTIME (d : ℕ) :
+    lazyDiagonal d ∈ NTIME encBits fun n => (n + 1) ^ (6 * d + 14) := by
+  obtain ⟨K, hbrute⟩ := exists_computableInO_brute d
+  obtain ⟨D, S, hV⟩ := LazyDiagonal.exists_computableInO_verifier_of_endBranch d K
+    (ComputableInOWithOutput.not' hbrute)
+  obtain ⟨Tℓ, Sℓ, C, hℓ, ht⟩ := LazyDiagonal.exists_sampleVerify_bound d D K
+  exact setOf_exists_mem_NTIME hℓ (hV.of_enc_eq fun p => congrArg encBool <| by
+    simp only [Diagonal.lazyVerifier, accepts, length_delimit]) ht
 
 /-! ### The hierarchy -/
 
