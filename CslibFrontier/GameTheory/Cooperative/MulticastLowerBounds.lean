@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.Disjointness
-public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
+public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Tactic.FinsetCard

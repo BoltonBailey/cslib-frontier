@@ -8943,6 +8943,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.FractionalCovering
 public import CslibFrontier.GameTheory.FairDivision.Indivisible.MMSExistence
 public import CslibFrontier.Computability.Complexity.BkSequencePolyTime
+public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.Basic
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Span
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAG
 public import CslibFrontier.Crypto.Protocols.DHPSI.AdaptiveConcrete
@@ -13637,6 +13638,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Legs
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OrientedIncidence
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Distributional
+public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.PathLowerBound
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.MachineLearning.OnlineLearning.MultiplicativeWeights
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.QueryMachineProb
@@ -17043,6 +17045,7 @@ public import CslibFrontier.Algorithms.WordRAM.Hungarian.Extend
 public import CslibFrontier.DataStructure.BTree.Range
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialCorrelationAllField
 public import CslibFrontier.Computability.Circuit.Quantum.Verifier
+public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.SingleLink
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.BurnIn
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsTabStep
@@ -18523,6 +18526,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorForest
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoSupersingular
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierDiminishing
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
+public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.TwoPass
 public import CslibFrontier.Foundations.Probability.CoordinateFactorization
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PairedPorts
 public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePad
