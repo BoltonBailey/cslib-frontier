@@ -6185,6 +6185,7 @@ public import CslibFrontier.Probability.JohnsonLindenstrauss.Modular
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Liveness
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
+public import CslibFrontier.Crypto.Protocols.FRI.ProximityWitness
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 public import CslibFrontier.Foundations.Analysis.Lattice.TensorProduct
@@ -8853,6 +8854,7 @@ public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Degree
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.MXCircuit
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Confluence
+public import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir
 public import CslibFrontier.Languages.Electrical.LosslessModes
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Input
 public import CslibFrontier.Languages.Electrical.AliasBudget
@@ -12855,6 +12857,7 @@ public import CslibFrontier.Computability.Complexity.Classes.FewP
 public import CslibFrontier.Probability.PMF.UniformPattern
 public import CslibFrontier.Foundations.Data.Finset.Variance
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkBuilder
+public import CslibFrontier.Crypto.Protocols.Plonk.PermutationArgument
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.PointerWalk
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
@@ -13705,6 +13708,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
 public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
 public import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
+public import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing

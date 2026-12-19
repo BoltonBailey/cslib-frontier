@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 public import CslibFrontier.Crypto.Protocols.FRI.JohnsonSoundness
+import CslibFrontier.Crypto.Protocols.FRI.ProximityWitness
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Real.Sqrt
@@ -56,6 +57,11 @@ ordinary `module` client (no `import all`, zero gap-assumption premises) across 
    transcript-ignoring, and prefix-dependent adaptive randomized provers),
    `friSmoothIOP_rbrSound_of_johnson`, `friSmoothBCS_romSoundness_bound_of_johnson`
    (`< 1 / 25`), and `friSmoothBCS_romSoundness_bound_of_prover_verifier_of_johnson` (`< 1 / 3`).
+5. **Single-step FRI folding proximity games and forged-degree witnesses (`FRI.ProximityWitness`)**:
+   exercises `friFoldStepGame*`, `friFoldWeightedStepGame`,
+   `not_foldWord_mem_reedSolomon_of_natDegree_eq_mul`, and `forgedFoldWord` over `ZMod 17`
+   (unique decoding `4 / 17 < 1`, exact uniform `1 / 17`, adversarial `Game.advantage = 1`) and
+   `ZMod 1217` (beyond-unique-decoding Johnson bound `1116 / 1217 < 1`).
 -/
 
 -- Exports the primitive-root and monomial far-word helpers shared with
@@ -1301,5 +1307,119 @@ example :
   friGoldilocks_interactiveGame_lt_one_140th adaptiveProverGoldilocks
 
 end JohnsonGoldilocks
+
+/-! ### Suite 5: Single-Step FRI Folding Proximity Games & Forged-Degree Witnesses -/
+
+section SingleStepProximityWitness
+
+open Cslib.Crypto
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 1217) := ⟨by norm_num⟩
+
+/-- Honest degree-`< 2` folding completeness, minimal-degree barrier at degree `2`, and
+forged-degree (`degree = 3`) soundness/failure witnesses over `ZMod 17` (`a = 2, N = 4, k = 1,
+e = 2, ω = 2`, unique-decoding bound `4 / 17 < 1`). -/
+example :
+    let g : ZMod 17 := 1
+    let ω : ZMod 17 := 2
+    let pHonest : (ZMod 17)[X] := C 3 + C 5 * X
+    let fHonest : Fin (2 * 4) → ZMod 17 := fun i => pHonest.eval (cosetPoint g ω (2 * 4) i)
+    let pBarrier : (ZMod 17)[X] := X ^ 2 + 1
+    let fForged : Fin (2 * 4) → ZMod 17 := forgedFoldWord g ω 2 4 1 3
+    Game.advantage (friFoldStepGame g ω 2 4 1 2 fHonest) (PMF.pure true) = 0 ∧
+      (∀ z : ZMod 17, foldWord g ω (fun i => pBarrier.eval (cosetPoint g ω (2 * 4) i)) z ∉
+        reedSolomon (cosetPoint (g ^ 2) (ω ^ 2) 4) 1) ∧
+      fForged ∉ reedSolomon (cosetPoint g ω (2 * 4)) (2 * 1) ∧
+      Game.advantage (friFoldStepGame g ω 2 4 1 2 fForged) (PMF.pure false) = (17 : ℝ≥0)⁻¹ ∧
+      Game.advantage (friFoldStepGame g ω 2 4 1 2 fForged) (PMF.pure false) ≤
+        (((2 - 1) * 4 : ℕ) : ℝ≥0) / (17 : ℝ≥0) ∧
+      (((2 - 1) * 4 : ℕ) : ℝ≥0) / (17 : ℝ≥0) < 1 ∧
+      Game.advantage (friFoldStepGameWith g ω 2 4 1 2 fForged (PMF.pure 3))
+        (PMF.pure false) = 1 := by
+  intro g ω pHonest fHonest pBarrier fForged
+  have hg : g ≠ 0 := by decide
+  have ha : ((2 : ℕ) : ZMod 17) ≠ 0 := by decide
+  have hω : IsPrimitiveRoot ω (2 * 4) :=
+    isPrimitiveRoot_two_pow_of_neg_one (d := 3) (by omega) (by decide) (by decide)
+  have hmem : fHonest ∈ reedSolomon (cosetPoint g ω (2 * 4)) (2 * 1) := by
+    refine ⟨pHonest, ?_, rfl⟩
+    have hdeg : pHonest.natDegree ≤ 1 := by
+      refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
+      exact Polynomial.natDegree_mul_le.trans (by simp)
+    exact Polynomial.mem_degreeLT.mpr
+      (Polynomial.degree_le_natDegree.trans_lt (Nat.cast_lt.mpr (by omega)))
+  have hcomp := friFoldStepGame_advantage_pure_true_of_mem (e := 2) hg ha (by omega) hω hmem
+  have hbar_ne : pBarrier ≠ 0 := fun h0 => by
+    have h1 := congrArg (Polynomial.eval (0 : ZMod 17)) h0
+    simp [pBarrier] at h1
+  have hbar_deg : pBarrier.natDegree = 2 * 1 := by
+    rw [show pBarrier = X ^ 2 + C 1 by simp [pBarrier], Polynomial.natDegree_X_pow_add_C]
+  have hbar := not_foldWord_mem_reedSolomon_of_natDegree_eq_mul (a := 2) (N := 4) (k := 1)
+    hg ha hω (by omega) hbar_ne hbar_deg
+  have hnotmem := forgedFoldWord_not_mem_reedSolomon (a := 2) (N := 4) (k := 1)
+    hg hω (by omega) (3 : ZMod 17)
+  have hfar : ∀ c ∈ reedSolomon (cosetPoint g ω (2 * 4)) (2 * 1), 2 < hammingDist fForged c := by
+    intro c hc
+    have hge := forgedFoldWord_hammingDist_ge (a := 2) (N := 4) (k := 1) hg hω (3 : ZMod 17) hc
+    dsimp only [fForged]
+    omega
+  have huniq_bd := friFoldStepGame_advantage_le_unique (a := 2) (N := 4) (k := 1) (e := 2)
+    hg ha (by omega) hω (by omega) hfar
+  rw [ZMod.card 17] at huniq_bd
+  have hexact := friFoldStepGame_forgedFoldWord_advantage_eq_inv_card (a := 2) (N := 4) (k := 1)
+    (e := 2) hg (by omega) ha hω (by omega) (3 : ZMod 17)
+  rw [ZMod.card 17] at hexact
+  have hforge := friFoldStepGameWith_forgedFoldWord_advantage_eq_one (a := 2) (N := 4) (k := 1)
+    (e := 2) hg (by omega) ha hω (3 : ZMod 17)
+  exact ⟨hcomp, hbar, hnotmem, hexact, huniq_bd, by norm_num, hforge⟩
+
+/-- Concrete strictly-beyond-unique-decoding (`2 * 3 + 4 = 10 > 8`) non-vacuity witness for
+`friFoldWeightedStepGame_advantage_le_johnson` over `ZMod 1217` (`a = 2, N = 4, k = 2, m_GS = 1,
+D = 2, M₀ = 1, W = 1, W_tot = 8, B = 4, ω = 239`): discharges all hypotheses simultaneously and
+certifies `johnsonCurveBound 4 1 1 2 1 8 / 1217 = 1116 / 1217 < 1`. -/
+example :
+    let g : ZMod 1217 := 1
+    let ω : ZMod 1217 := 239
+    let W : Fin (2 * 4) → ℕ := fun _ => 1
+    let fFar : Fin (2 * 4) → ZMod 1217 :=
+      fun i => ((X : (ZMod 1217)[X]) ^ 4).eval (cosetPoint g ω (2 * 4) i)
+    ¬ (2 * (2 * 4 - 4 - 1) + 2 * 2 ≤ 2 * 4) ∧
+      Game.advantage (friFoldWeightedStepGame g ω 2 4 2 4 W fFar) (PMF.pure false) ≤
+        (1116 : ℝ≥0) / (1217 : ℝ≥0) ∧
+      ((1116 : ℝ≥0) / (1217 : ℝ≥0) < 1) := by
+  intro g ω W fFar
+  have hg : g ≠ 0 := by decide
+  have ha : ((2 : ℕ) : ZMod 1217) ≠ 0 := by decide
+  have hω : IsPrimitiveRoot ω (2 * 4) :=
+    isPrimitiveRoot_two_pow_of_neg_one (d := 3) (by omega) (by decide) (by decide)
+  have hfar : ∀ c ∈ reedSolomon (cosetPoint g ω (2 * 4)) (2 * 2),
+      (∑ i ∈ Finset.univ.filter (fun i => fFar i = c i), W i) ≤ 4 := by
+    rintro c ⟨p, hp, rfl⟩
+    have hlt : p.natDegree < 4 := by
+      rcases eq_or_ne p 0 with rfl | hp0
+      · simp
+      · exact Nat.cast_lt.mp
+          ((Polynomial.degree_eq_natDegree hp0).symm.trans_lt (Polynomial.mem_degreeLT.mp hp))
+    have hne : (X : (ZMod 1217)[X]) ^ 4 ≠ p := fun heq => by
+      have hd : ((X : (ZMod 1217)[X]) ^ 4).natDegree = p.natDegree := congrArg natDegree heq
+      rw [natDegree_X_pow] at hd
+      omega
+    have hcard : (Finset.univ.filter fun i : Fin (2 * 4) =>
+        ((X : (ZMod 1217)[X]) ^ 4).eval (cosetPoint g ω (2 * 4) i) =
+          p.eval (cosetPoint g ω (2 * 4) i)).card ≤ 4 :=
+      Cslib.Code.card_filter_eval_eq_eval_le (cosetPoint_injective hg hω)
+        (by rw [natDegree_X_pow]) hlt.le hne
+    simpa [W, fFar] using hcard
+  have hbd := friFoldWeightedStepGame_advantage_le_johnson (a := 2) (N := 4) (k := 2)
+    (m_GS := 1) (D := 2) (M₀ := 1) (W_tot := 8) (B := 4)
+    hg ha (by decide) hω (by decide) (by decide) (by decide)
+    (fun _ => le_rfl) (by decide) (by decide) (by decide) (by decide) hfar
+  rw [ZMod.card 1217] at hbd
+  have hcb : ProximityGap.johnsonCurveBound 4 1 (2 - 1) 2 (2 - 1) 8 = 1116 := by decide
+  rw [hcb] at hbd
+  exact ⟨by decide, by simpa using hbd, by norm_num⟩
+
+end SingleStepProximityWitness
 
 end CslibFrontierTests.Crypto.FRIJohnson

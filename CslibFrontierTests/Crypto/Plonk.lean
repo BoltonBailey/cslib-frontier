@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.Plonk.Concrete
+import CslibFrontier.Crypto.Protocols.Plonk.PermutationArgument
 import CslibFrontierTests.Crypto.KZG
 import Mathlib.Tactic.FinCases
 
@@ -34,6 +35,9 @@ External-module tests for `CslibFrontier.Crypto.Protocols.Plonk` (compiled witho
    cheat-probability decompositions, asymptotic `Game.Indistinguishable` recovery, `n = 0` domain
    vacuity, small-field (`ZMod 13`, `ZMod 7`) PIOP sharpness, `ZMod 13` SRS-short and adaptive
    pre-batching refutations, and trapdoor-extraction non-vacuity.
+5. **General `m = 4`-column permutation argument (`Plonk.PermutationArgument`) over `ZMod 17`**:
+   completeness (`≤ 8 / 17 < 1`), adaptive soundness (`≤ 8 / 17 < 1`), colliding coset-shift
+   forgery (`Game.advantage = 1`), and dropped boundary-check forgery (`Z ≡ 0`, `= 1`).
 -/
 
 set_option linter.privateModule false
@@ -592,3 +596,59 @@ example (q : ℕ → ℕ) [∀ m, Fact (Nat.Prime (q m))] (hq : ∀ m, 2 ^ m ≤
         ⟨le_rfl, fun desc hdesc =>
           ⟨hωK m desc hdesc, hinjK m desc hdesc, fun τ st hst => h m desc τ st hst⟩⟩)
       (by fun_prop) hinv
+
+section PermutationArgumentWitness
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+/-- Concrete `m = 4`-column PLONK permutation argument over `ZMod 17` (`n = 2`, `ω = 16`, disjoint
+coset shifts `k = ![1, 2, 3, 4]`): valid completeness (`≤ 8 / 17 < 1`), invalid adaptive soundness
+(`≤ 8 / 17 < 1`), colliding coset-shift forgery (`Game.advantage = 1`), and dropped boundary-check
+forgery (`Z ≡ 0`, `Game.advantage = 1`). -/
+example :
+    let ω : ZMod 17 := 16
+    let k : Fin 4 → ZMod 17 := ![1, 2, 3, 4]
+    let kColl : Fin 4 → ZMod 17 := ![1, 1, 3, 4]
+    let σ : Equiv.Perm (Fin 4 × Fin 2) :=
+      Equiv.swap ((0 : Fin 4), (0 : Fin 2)) ((3 : Fin 4), (1 : Fin 2)) *
+        Equiv.swap ((1 : Fin 4), (0 : Fin 2)) ((2 : Fin 4), (1 : Fin 2))
+    let wGood : Fin 4 × Fin 2 → ZMod 17 := fun p =>
+      if p = (0, 0) ∨ p = (3, 1) then 5 else if p = (1, 0) ∨ p = (2, 1) then 9 else 2
+    let wBad : Fin 4 × Fin 2 → ZMod 17 := fun p =>
+      if p = (3, 1) then 6 else wGood p
+    DisjointCosetShifts (n := 2) k ω ∧
+      Game.advantage (permArgGame k ω σ wGood (permArgGrandProd k ω σ wGood)) (PMF.pure true) ≤
+        (8 : ℝ≥0) / 17 ∧
+      (∀ ZStrat, Game.advantage (permArgGame k ω σ wBad ZStrat) (PMF.pure false) ≤
+        (8 : ℝ≥0) / 17) ∧
+      ((8 : ℝ≥0) / 17 < 1) ∧
+      (∃ (σC : Equiv.Perm (Fin 4 × Fin 2)) (wC : Fin 4 × Fin 2 → ZMod 17),
+        ¬ PermArgCopySat σC wC ∧
+        Game.advantage (permArgGame kColl ω σC wC (fun _ _ _ => 1)) (PMF.pure false) = 1) ∧
+      Game.advantage (permArgStepOnlyGame k ω σ wBad (fun _ _ _ => 0)) (PMF.pure false) = 1 := by
+  intro ω k kColl σ wGood wBad
+  have hdisj : DisjointCosetShifts (n := 2) k ω := by
+    intro i₁ i₂ a₁ a₂ heq
+    revert i₁ i₂ a₁ a₂ heq
+    decide
+  have hgood : PermArgCopySat σ wGood := by
+    intro p
+    fin_cases p <;> decide
+  have hbad : ¬ PermArgCopySat σ wBad := by
+    intro h
+    have h0 := h (0, 0)
+    revert h0
+    decide
+  have hcomp := permArg_complete_advantage_le k ω σ wGood hgood
+  rw [ZMod.card 17] at hcomp
+  have hsound := fun ZStrat => permArg_sound_advantage_le k ω σ wBad hdisj hbad ZStrat
+  have hcoll := permArg_forged_collidingShifts_advantage_eq_one (n := 2) kColl ω
+    (i₁ := (0 : Fin 4)) (i₂ := (1 : Fin 4)) (by decide) (by decide)
+  have hzero := permArg_forged_zeroAcc_advantage_eq_one k ω σ wBad
+  refine ⟨hdisj, by simpa using hcomp, ?_, by norm_num, ⟨_, _, hcoll.1, hcoll.2⟩, hzero⟩
+  intro ZStrat
+  have hs := hsound ZStrat
+  rw [ZMod.card 17] at hs
+  simpa using hs
+
+end PermutationArgumentWitness

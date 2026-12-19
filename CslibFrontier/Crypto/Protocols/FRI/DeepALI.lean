@@ -142,13 +142,6 @@ private lemma foldWord_eq_finCongr_sum {F : Type*} [Field F] (g ω : F) {a N : �
   exact Equiv.sum_comp (finCongr (Nat.sub_add_cancel ha)) fun r : Fin a =>
     z ^ r.val • foldComp g ω f r
 
-private lemma cosetPoint_pow_injective {F : Type*} [Field F] {g ω : F} {a N : ℕ}
-    (hg : g ≠ 0) (ha_pos : 0 < a) (hω : IsPrimitiveRoot ω (a * N)) :
-    Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
-  cosetPoint_injective (pow_ne_zero a hg)
-    (by simpa only [Nat.mul_div_cancel_left N ha_pos] using
-      hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
-
 /-- **Standalone `a`-to-1 coset-folding soundness in the unique-decoding regime**
 (`2 * (e / a) + k ≤ N`, derived from [BenSassonCarmonIshaiKoppartySaraf2020, Theorems 1.5 and 6.1]
 and `exists_mem_reedSolomon_weighted_agree_lift`): for any field `F`, nonzero coset offset `g`,

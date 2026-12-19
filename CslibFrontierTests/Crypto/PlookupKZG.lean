@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.Plookup.AGM
+import CslibFrontier.Crypto.Protocols.Plookup.FiatShamir
 import CslibFrontierTests.Crypto.KZG
 import CslibFrontier.Tactic.RealizePPT
 
@@ -37,6 +38,11 @@ External-module non-vacuity and soundness-experiment tests for
    in-support `p37` whenever `γ = 0` (`IsPlookupAGMCheat`, `0 < succProbability`, and
    `¬ PlookupKZGAGMSound testPairing agmSpec37`), while MSM-mismatched and degree-overflow
    representations fail `IsValidKZGAlgebraicRep` and `IsPlookupAGMCheat`.
+7. **Fiat–Shamir KZG-Plookup ROM and weak-FS attack (`Plookup.FiatShamir`, `p = 97`, `d = 2`)**:
+   zero-error cached completeness (`= 0`), empty-cache completeness (`≤ 7 / 97 < 1`), `Q = 1`
+   degree-bounded algebraic ROM escape soundness (`≤ 48 / 97 < 1`), cache validity invariant
+   (`fsPlookupAlgRunPMF_cache_valid`), and 3-query weak Fiat–Shamir forgery (`= 1`,
+   `plookupKZGExtract = none`).
 -/
 
 set_option linter.privateModule false
@@ -551,3 +557,131 @@ example (β γ v ζ : ZMod (testPairing.G₀.order p37)) (c₂ : PlookupAlgCommi
     simp only [c₁, agmSpec37] at hlen
     norm_num at hlen
   exact ⟨hbad, fun h => hbad h.1.1⟩
+
+/-! ## Concrete Witnesses for Fiat–Shamir KZG-Plookup ROM (`Plookup.FiatShamir`, `p = 97`) -/
+
+section FiatShamirROM
+
+open scoped NNReal
+
+private abbrev p97 : PrimeDesc := ⟨97, by decide⟩
+
+local instance : Fact (Nat.Prime 97) := ⟨by decide⟩
+
+private theorem isPrimitiveRoot_22_zmod97 : IsPrimitiveRoot (22 : ZMod 97) 4 :=
+  IsPrimitiveRoot.mk_of_lt (22 : ZMod 97) (by decide) (by decide) fun l hl1 hl2 => by
+    interval_cases l <;> decide
+
+/-- Concrete Fiat–Shamir KZG-Plookup completeness witnesses over `testPairing` (`p = 97, d = 2,
+ω = 22, τ = 3`): zero-error cached completeness (`fsPlookupKZG_complete_rom_of_cache`) and
+empty-cache completeness (`≤ 7 / 97 < 1`). -/
+example :
+    let ω : ZMod 97 := 22
+    let t : Fin 4 → ZMod 97 := ![1, 2, 3, 4]
+    let f : Fin 3 → ZMod 97 := ![1, 3, 2]
+    (∃ (s : Fin ((2 + 1) + 2 + 2) → ZMod 97)
+        (cache : List (FSPlookupQuery (ZMod 97) (ZMod 97) × (ZMod 97 × ZMod 97))),
+      Game.advantage
+        (fsPlookupKZGCompleteGame (P := testPairing) (desc := p97) (tSrs := 6) (3 : ZMod 97)
+          ω f t s cache)
+        (PMF.pure true) = 0) ∧
+      (∃ s : Fin ((2 + 1) + 2 + 2) → ZMod 97,
+        Game.advantage
+          (fsPlookupKZGCompleteGame (P := testPairing) (desc := p97) (tSrs := 6) (3 : ZMod 97)
+            ω f t s [])
+          (PMF.pure true) ≤ (7 : ℝ≥0) / 97) ∧
+      ((7 : ℝ≥0) / 97 < 1) := by
+  intro ω t f
+  have hω : IsPrimitiveRoot ω (2 + 2) := isPrimitiveRoot_22_zmod97
+  have hf : ∀ i : Fin 3, f i ∈ Set.range t := fun i => by
+    fin_cases i
+    · exact ⟨0, by decide⟩
+    · exact ⟨2, by decide⟩
+    · exact ⟨1, by decide⟩
+  obtain ⟨sC, hsC⟩ := fsPlookupKZG_complete_rom_of_cache (P := testPairing) (desc := p97)
+    (tSrs := 6) (3 : ZMod 97) hω (by decide) hf
+  have hcached : ∃ (s : Fin ((2 + 1) + 2 + 2) → ZMod 97)
+      (cache : List (FSPlookupQuery (ZMod 97) (ZMod 97) × (ZMod 97 × ZMod 97))),
+      Game.advantage
+        (fsPlookupKZGCompleteGame (P := testPairing) (desc := p97) (tSrs := 6) (3 : ZMod 97)
+          ω f t s cache)
+        (PMF.pure true) = 0 := by
+    let bad : Finset (ZMod 97) :=
+      (Finset.univ.image fun k : Fin 3 => -(plookupSplitH₁ sC k.castSucc)) ∪
+        (Finset.univ.image fun k : Fin 3 => -(plookupSplitH₂ sC k.castSucc))
+    have hlt : bad.card < (Finset.univ : Finset (ZMod 97)).card := by
+      have h1 : (Finset.univ.image fun k : Fin 3 => -(plookupSplitH₁ sC k.castSucc)).card ≤ 3 :=
+        Finset.card_image_le.trans (by simp)
+      have h2 : (Finset.univ.image fun k : Fin 3 => -(plookupSplitH₂ sC k.castSucc)).card ≤ 3 :=
+        Finset.card_image_le.trans (by simp)
+      have hle : bad.card ≤ 6 := (Finset.card_union_le _ _).trans (Nat.add_le_add h1 h2)
+      have huniv : (Finset.univ : Finset (ZMod 97)).card = 97 := by simp [ZMod.card]
+      omega
+    obtain ⟨γ, _, hγ_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+    have hden : ∀ k : Fin 3, plookupDen (plookupSplitH₁ sC) (plookupSplitH₂ sC) 0 γ k ≠ 0 := by
+      intro k hk
+      simp only [plookupDen, add_zero, mul_one, zero_mul] at hk
+      rcases mul_eq_zero.mp hk with h1 | h2
+      · exact hγ_not (Finset.mem_union_left _
+          (Finset.mem_image.mpr ⟨k, Finset.mem_univ _, (eq_neg_of_add_eq_zero_left h1).symm⟩))
+      · exact hγ_not (Finset.mem_union_right _
+          (Finset.mem_image.mpr ⟨k, Finset.mem_univ _, (eq_neg_of_add_eq_zero_left h2).symm⟩))
+    let srs6 := KZGSRS.setup testPairing p97 6 (3 : ZMod 97)
+    let q1 : FSPlookupQuery (testPairing.G₀.Carrier p97) (ZMod (testPairing.G₀.order p97)) :=
+      .round1 (kzgCommit srs6 (plookupInterp 2 ω t))
+        (kzgCommit srs6 (plookupInterp 2 ω (Fin.snoc f 0)))
+        (kzgCommit srs6 (plookupInterp 2 ω (plookupSplitH₁ sC)))
+        (kzgCommit srs6 (plookupInterp 2 ω (plookupSplitH₂ sC)))
+    exact ⟨sC, [(q1, (0, γ))], hsC [(q1, (0, γ))] (0, γ) (by simp [q1, srs6]) hden⟩
+  obtain ⟨s, hs⟩ := fsPlookupKZG_complete_rom_advantage_le (P := testPairing) (desc := p97)
+    (tSrs := 6) (3 : ZMod 97) hω (by decide) hf
+  exact ⟨hcached, ⟨s, by simpa [testPairing, primeFields] using hs⟩, by norm_num⟩
+
+/-- Concrete Fiat–Shamir KZG-Plookup soundness, cache-validity, and weak-FS attack witnesses over
+`testPairing` (`p = 97, d = 2, ω = 22, τ = 3`): `Q = 1` degree-bounded algebraic ROM escape
+soundness (`≤ 48 / 97 < 1`), supported-cache collision-to-annihilator bridge via
+`fsPlookupAlgRunPMF_cache_valid`, and explicit 3-query weak Fiat–Shamir forgery
+(`Game.advantage = 1` with `plookupKZGExtract = none`). -/
+example :
+    let ω : ZMod 97 := 22
+    let t : Fin 4 → ZMod 97 := ![1, 2, 3, 4]
+    let srs3 := KZGSRS.setup testPairing p97 3 (3 : ZMod 97)
+    (∀ (prover : ProbOracleComp (FSPlookupAlgROSpec 3 (ZMod 97))
+          (FSPlookupAlgProof 3 (ZMod 97) (ZMod 97))),
+        prover.IsQueryBounded 1 →
+        Game.advantage
+          (fsPlookupKZGEscapeGame (P := testPairing) (desc := p97) (tSrs := 3) (3 : ZMod 97)
+            ω t prover)
+          (PMF.pure false) ≤ (48 : ℝ≥0) / 97) ∧
+      ((48 : ℝ≥0) / 97 < 1) ∧
+      (∀ (prover : ProbOracleComp (FSPlookupAlgROSpec 3 (ZMod 97))
+            (FSPlookupAlgProof 3 (ZMod 97) (ZMod 97)))
+          (res : FSPlookupRunResult 3 (ZMod 97) (ZMod 97))
+          (cache : FSPlookupAlgCache testPairing p97 3),
+        (res, cache) ∈ (fsPlookupAlgRunPMF (P := testPairing) (desc := p97) (tSrs := 3)
+          (3 : ZMod 97) ω t prover).support →
+        HasProofCommitCollision srs3 (kzgCommit srs3 (plookupInterp 2 ω t)) cache res.proof
+          res.β res.γ res.v →
+        ∃ r : Polynomial (ZMod 97), r ≠ 0 ∧ r.natDegree ≤ 3 ∧ r.eval (3 : ZMod 97) = 0) ∧
+      ((weakFSForgeProver srs3 (by decide) (by decide) ω t (5 : ZMod 97)).IsQueryBounded 3 ∧
+        Game.advantage
+          (weakFSPlookupKZGCheatGame (P := testPairing) (desc := p97) (tSrs := 3) (3 : ZMod 97)
+            ω t (weakFSForgeProver srs3 (by decide) (by decide) ω t (5 : ZMod 97)))
+          (PMF.pure false) = 1) := by
+  intro ω t srs3
+  have hω : IsPrimitiveRoot ω (2 + 2) := isPrimitiveRoot_22_zmod97
+  have hyBad : (5 : ZMod 97) ∉ Set.range t := by
+    rintro ⟨x, hx⟩
+    revert x hx
+    decide
+  have hweak := weakFSPlookupKZG_forge_advantage_eq_one (P := testPairing) (desc := p97)
+    (tSrs := 3) (3 : ZMod 97) (by decide) hω (by decide) t hyBad
+  refine ⟨fun prover hQ => ?_, by norm_num, fun prover res cache hmem hcoll => ?_, hweak⟩
+  · refine (fsPlookupKZGEscapeGame_advantage_le (P := testPairing) (desc := p97) (tSrs := 3)
+      (3 : ZMod 97) hω (by decide) t hQ).trans_eq ?_
+    norm_num [testPairing, primeFields]
+  · exact exists_trapdoor_annihilator_of_hasProofCommitCollision
+      (fsPlookupAlgRunPMF_cache_valid (P := testPairing) (desc := p97) (tSrs := 3)
+        (3 : ZMod 97) ω t prover hmem) hcoll
+
+end FiatShamirROM

@@ -58,6 +58,7 @@ affine lines and parameterized curves for correlated-agreement proximity gaps.
 ## Main results
 
 * `Cslib.Crypto.Protocols.FRI.cosetPoint_injective`,
+  `Cslib.Crypto.Protocols.FRI.cosetPoint_pow_injective`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_injective`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_pow_two_pow`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_sq`,
@@ -121,6 +122,15 @@ root of unity with nonzero offset. -/
 theorem cosetPoint_injective {g ω : F} {n : ℕ} (hg : g ≠ 0) (hω : IsPrimitiveRoot ω n) :
     Function.Injective (cosetPoint g ω n) :=
   fun _ _ hij => Fin.ext (hω.pow_inj (Fin.isLt _) (Fin.isLt _) (mul_left_cancel₀ hg hij))
+
+/-- Distinct indices yield distinct evaluation points on the `a`-th powered coset
+`cosetPoint (g ^ a) (ω ^ a) N` when `g ≠ 0`, `0 < a`, and `ω` is a primitive `(a * N)`-th root of
+unity. -/
+theorem cosetPoint_pow_injective {g ω : F} {a N : ℕ}
+    (hg : g ≠ 0) (ha_pos : 0 < a) (hω : IsPrimitiveRoot ω (a * N)) :
+    Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
+  cosetPoint_injective (pow_ne_zero a hg)
+    (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
 
 /-- Raising a coset point of size `a * N` to the `a`-th power lands in the powered coset of size
 `N` at index `j % N`. -/

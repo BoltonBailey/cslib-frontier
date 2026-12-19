@@ -85,8 +85,9 @@ boundaries:
 * `Cslib.Crypto.Protocols.LogUp.toOuterMeasure_grandProd_eval_eq_le`: Schwartz–Zippel soundness
   bound `max a.length b.length / |F|` for the grand-product check.
 * `Cslib.Crypto.Protocols.LogUp.logUp_complete_ratFunc`,
-  `Cslib.Crypto.Protocols.LogUp.logUp_complete_eval`: completeness in `RatFunc F` and at any
-  challenge `β : F`.
+  `Cslib.Crypto.Protocols.LogUp.logUp_complete_eval`,
+  `Cslib.Crypto.Protocols.LogUp.logUp_eval_eq_of_ratFunc_eq`: completeness in `RatFunc F` and at
+  any challenge `β : F`, plus unconditional `RatFunc`-to-evaluation agreement.
 * `Cslib.Crypto.Protocols.LogUp.logUp_sound_ratFunc`,
   `Cslib.Crypto.Protocols.LogUp.logUp_sound_zmod`: rational-function soundness and full membership
   plus multiplicity recovery over `ZMod q` under `f.length < q` and `∀ j, m j < q`.
@@ -364,6 +365,26 @@ private theorem logUpCoeff_eq_zero_of_nodup {F : Type*} [Field F] [DecidableEq F
         simp [hne]
     rw [logUpCoeff, hsum, sub_zero] at hc
     exact hc
+
+/-- If `logUpWitnessRat f = logUpTableRat t m` in `RatFunc F` (without requiring `t.Nodup`), then
+the field evaluations `logUpWitnessEval f β` and `logUpTableEval t m β` agree at every challenge
+`β : F` (including poles under Lean's `0⁻¹ = 0` convention). -/
+theorem logUp_eval_eq_of_ratFunc_eq {F : Type*} [Field F] {f t : List F}
+    {m : Fin t.length → ℕ} (heq : logUpWitnessRat f = logUpTableRat t m) (β : F) :
+    logUpWitnessEval f β = logUpTableEval t m β := by
+  classical
+  have hpoly : logUpClearedPoly f t m = 0 := by
+    apply RatFunc.algebraMap_injective F
+    rw [← logUpClearedPoly_ratFunc_eq, heq, sub_self, zero_mul, map_zero]
+  have hzero := logUpCoeff_eq_zero_of_clearedPoly_eq_zero hpoly
+  let S : Finset F := f.toFinset ∪ t.toFinset
+  have hfS : ∀ x ∈ f, x ∈ S := fun x hx => Finset.mem_union_left _ (List.mem_toFinset.mpr hx)
+  have htS : ∀ y ∈ t, y ∈ S := fun y hy => Finset.mem_union_right _ (List.mem_toFinset.mpr hy)
+  rw [← sub_eq_zero, logUpWitnessEval, logUpTableEval,
+    list_map_sum_eq_finset_count f S hfS (fun x => (β + x)⁻¹),
+    sum_fin_eq_finset_sum_ite t m S htS (fun x => (β + x)⁻¹), ← Finset.sum_sub_distrib]
+  refine Finset.sum_eq_zero fun a ha => ?_
+  rw [← sub_mul, show (f.count a : F) - _ = logUpCoeff f t m a from rfl, hzero a ha, zero_mul]
 
 /-- **LogUp rational-function soundness:** over any field `F` and duplicate-free table `t`, if
 the LogUp identity holds in `RatFunc F`, then every table entry's multiplicity agrees modulo

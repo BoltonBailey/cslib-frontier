@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Crypto.Computational.LogUp.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.FinCases
 
 /-!
 # Computational security and concrete boundary tests for grand products and LogUp
@@ -19,8 +21,9 @@ Exercises the word-level algorithms, interactive reductions, word verifiers, `IP
 asymptotic `Negligible` soundness bounds, Fiat–Shamir ROM bounds, concrete `Game.SuccWithin` and
 `< 1` regime bounds, adaptive multi-query ROM grinding witnesses, and boundary counterexamples
 defined in `CslibFrontier.Crypto.Computational.LogUp.Scheme`,
-`CslibFrontier.Crypto.Computational.LogUp.Security`, and
-`CslibFrontier.Crypto.Computational.LogUp.Concrete`.
+`CslibFrontier.Crypto.Computational.LogUp.Security`,
+`CslibFrontier.Crypto.Computational.LogUp.Concrete`, and
+`CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable`.
 -/
 
 set_option linter.privateModule false
@@ -470,5 +473,119 @@ example :
       trivial ?_
   simpa [succProbability_logUpWordGame] using
     (logUpWordVerifier_composite_exceeds_prime_bound (coinWidth := 5) (by decide)).2
+
+/-! ### Multi-column batched LogUp, subtable-decomposed LogUp, and forged multiplicities -/
+
+section BatchedAndSubtableWitnesses
+
+local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+/-- Concrete `M = 3`-column Batched LogUp valid (`Game.advantage = 0`) and invalid (`≤ 4/17 < 1`
+and `≤ 9/17 < 1`) witnesses plus characteristic-wraparound and guard-safe duplicate-table
+forged-multiplicity witnesses (`Game.advantage = 1`) over `ZMod 17`. -/
+example :
+    let t : List (ZMod 17) := [1, 2, 5, 9]
+    let fGood : Fin 3 → List (ZMod 17) := ![[1, 5], [2, 1], [9, 5]]
+    let mGood : Fin t.length → ℕ := ![2, 1, 2, 1]
+    let fBad : Fin 3 → List (ZMod 17) := ![[1, 7], [2, 1], [9, 5]]
+    Game.advantage (batchLogUpEvalGame 17 fGood t mGood) (PMF.pure true) = 0 ∧
+      Game.advantage (batchLogUpGame 17 fBad t mGood) (PMF.pure false) ≤ (4 : ℝ≥0) / 17 ∧
+      Game.advantage (batchLogUpEvalGame 17 fBad t mGood) (PMF.pure false) ≤ (9 : ℝ≥0) / 17 ∧
+      ((9 : ℝ≥0) / 17 < 1) ∧
+      (∃ mWrap : Fin t.length → ℕ,
+        mWrap ⟨0, by decide⟩ ≠ (∑ i : Fin 3, (fGood i).count (t[0]'(by decide))) ∧
+        Game.advantage (batchLogUpEvalGame 17 fGood t mWrap) (PMF.pure false) = 1) ∧
+      (∃ fOut : Fin 3 → List (ZMod 17),
+        (∃ i, ∃ y ∈ fOut i, y ∉ ([] : List (ZMod 17))) ∧
+        Game.advantage (batchLogUpEvalGame 17 fOut [] Fin.elim0) (PMF.pure false) = 1) ∧
+      (let fDup : Fin 1 → List (ZMod 17) := fun _ => [1]
+       let tDup : List (ZMod 17) := [1, 1]
+       let mDup : Fin tDup.length → ℕ := fun j => if j.val = 0 then 0 else 1
+       Game.advantage (batchLogUpEvalGame 17 fDup tDup mDup) (PMF.pure false) = 1) := by
+  intro t fGood mGood fBad
+  have ht : t.Nodup := by decide
+  have hmemGood : ∀ i : Fin 3, ∀ x ∈ fGood i, x ∈ t := by decide
+  have hmGood : ∀ j : Fin t.length, mGood j = ∑ i : Fin 3, (fGood i).count t[j] := by
+    intro j
+    fin_cases j <;> decide
+  have hcomp := batchLogUpEvalGame_complete_advantage_eq_zero (q := 17) ht hmemGood hmGood
+  have hlenBad : (∑ i : Fin 3, (fBad i).length) < 17 := by decide
+  have hmLt : ∀ j : Fin t.length, mGood j < 17 := by
+    intro j
+    fin_cases j <;> decide
+  have hinvBad : (∃ i : Fin 3, ∃ x ∈ fBad i, x ∉ t) ∨
+      (∃ j : Fin t.length, mGood j ≠ ∑ i : Fin 3, (fBad i).count t[j]) :=
+    Or.inl ⟨0, 7, by decide, by decide⟩
+  have hs1 := batchLogUpGame_sound_advantage_le (q := 17) ht hlenBad hmLt hinvBad
+  have hs2 := batchLogUpEvalGame_sound_advantage_le (q := 17) ht hlenBad hmLt hinvBad
+  have hcard :
+      (Finset.univ.biUnion (fun i : Fin 3 => (fBad i).toFinset) ∪ t.toFinset).card = 5 := by
+    decide
+  rw [hcard] at hs1 hs2
+  have hwrap := batchLogUp_forgedMult_wraparound_advantage_eq_one (q := 17) ht hmemGood hmGood
+    ⟨0, by decide⟩
+  have hout := batchLogUp_forgedOutOfTable_wraparound_advantage_eq_one (q := 17) (M := 3)
+    (7 : ZMod 17)
+  have hdup := batchLogUp_dupTable_forgedMult_guardSafe_advantage_eq_one (q := 17) (1 : ZMod 17)
+  refine ⟨hcomp, by simpa using hs1, by simpa using hs2, by norm_num,
+    ⟨_, hwrap.1, hwrap.2.2⟩, ⟨_, hout.1, hout.2.2⟩, hdup.2.2.2.2⟩
+
+/-- Concrete base-4 subtable-decomposed LogUp table (`N = 16`, `c = 2`, subtables `[0, 1, 2, 3]`)
+over `ZMod 17`: valid witness completeness (`≤ 4 / 17 < 1`) and invalid witness (`16 ∉ {0..15}`)
+soundness (`≤ 4 / 17 < 1`). -/
+example :
+    let spec : SubtableDecompSpec 17 2 16 := {
+      virtualTable := fun x => (x.val : ZMod 17)
+      subtables := fun _ => [0, 1, 2, 3]
+      combine := fun u => u 0 + 4 * u 1
+      subtables_nodup := fun k => by fin_cases k <;> decide
+      soundDecomp := by
+        intro u hu
+        have h0 : u 0 ∈ ([0, 1, 2, 3] : List (ZMod 17)) := hu 0
+        have h1 : u 1 ∈ ([0, 1, 2, 3] : List (ZMod 17)) := hu 1
+        have hdec : ∀ a b : ZMod 17, a ∈ ([0, 1, 2, 3] : List (ZMod 17)) →
+            b ∈ ([0, 1, 2, 3] : List (ZMod 17)) →
+            ∃ x : Fin 16, (x.val : ZMod 17) = a + 4 * b := by decide
+        exact hdec (u 0) (u 1) h0 h1
+    }
+    let wGood : Fin 4 → ZMod 17 := ![0, 5, 11, 15]
+    let subGood : Fin 2 → Fin 4 → ZMod 17 := ![![0, 1, 3, 3], ![0, 1, 2, 3]]
+    let wBad : Fin 4 → ZMod 17 := ![0, 5, 16, 15]
+    let subBad : Fin 2 → Fin 4 → ZMod 17 := ![![0, 1, 0, 3], ![0, 1, 4, 3]]
+    let multsBad : ∀ k : Fin 2, Fin (spec.subtables k).length → ℕ := fun _ _ => 1
+    Game.advantage (subtableLogUpGame spec wGood subGood
+        (fun k j => (List.ofFn (subGood k)).count (spec.subtables k)[j])) (PMF.pure true) ≤
+        (4 : ℝ≥0) / 17 ∧
+      Game.advantage (subtableLogUpGame spec wBad subBad multsBad) (PMF.pure false) ≤
+        (4 : ℝ≥0) / 17 ∧
+      ((4 : ℝ≥0) / 17 < 1) := by
+  intro spec wGood subGood wBad subBad multsBad
+  have hcombGood : ∀ r : Fin 4, wGood r = spec.combine (fun k => subGood k r) := by
+    intro r
+    fin_cases r <;> decide
+  have hmemGood : ∀ k : Fin 2, ∀ r : Fin 4, subGood k r ∈ spec.subtables k := by
+    intro k r
+    fin_cases k <;> fin_cases r <;> decide
+  have hcomp := subtableLogUpGame_complete_advantage_le spec wGood subGood hcombGood hmemGood
+  have hcardGood : (Finset.univ.biUnion fun k : Fin 2 => (spec.subtables k).toFinset).card = 4 := by
+    decide
+  rw [hcardGood] at hcomp
+  have hinvBad : ∃ r : Fin 4, wBad r ∉ Set.range spec.virtualTable := by
+    refine ⟨2, ?_⟩
+    rintro ⟨x, hx⟩
+    revert x hx
+    decide
+  have hmBad : ∀ k : Fin 2, ∀ j : Fin (spec.subtables k).length, multsBad k j < 17 := by
+    intro k j
+    simp [multsBad]
+  have hsound := subtableLogUpGame_sound_advantage_le spec wBad subBad multsBad (by decide) hmBad
+    hinvBad
+  have hsupBad : (Finset.univ.sup fun k : Fin 2 =>
+      ((List.ofFn (subBad k)).toFinset ∪ (spec.subtables k).toFinset).card) = 5 := by
+    decide
+  rw [hsupBad] at hsound
+  refine ⟨by simpa using hcomp, by simpa using hsound, by norm_num⟩
+
+end BatchedAndSubtableWitnesses
 
 end CslibFrontierTests.Crypto.LogUpSecurity
