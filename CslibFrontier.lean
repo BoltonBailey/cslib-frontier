@@ -1831,6 +1831,7 @@ public import CslibFrontier.Logics.FirstOrder.Projection
 public import CslibFrontier.Computability.Circuit.Boolean.SignedVerifier
 public import CslibFrontier.GameTheory.Graphical.TreeNash
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
+public import CslibFrontier.Foundations.Combinatorics.Analytic.Pringsheim
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Powers
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
@@ -7433,6 +7434,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.ExtractMin
 public import CslibFrontier.Computability.Circuit.Boolean.XorPower
 public import CslibFrontier.Foundations.Data.Code.AsymptoticallyGood
 public import CslibFrontier.Foundations.Combinatorics.Digraph.Layered.Subdivision
+public import CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicTransfer
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.CoNP
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleLayout
@@ -13157,6 +13159,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB.DAGBuilder
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Thresholds
 public import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
+public import CslibFrontier.Foundations.Combinatorics.Analytic.MeromorphicApplications
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Size
 public import CslibFrontier.Computability.Complexity.Classes.BPPpath.ApproximateCounting
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.PairCover
