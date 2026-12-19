@@ -13,6 +13,8 @@ public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension
 public import Mathlib.Data.BitVec
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Cipher
+import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -1214,39 +1216,29 @@ end Efficiency
 
 section TestVectorsAndWitness
 
+private def aes256BitVec (k : BitVec 256) (x : BitVec 128) : BitVec 128 :=
+  BitVec.ofNat 128 (os2ip (AES.aes256Encrypt
+    (natToFixedBytesBE 32 k.toNat) (natToFixedBytesBE 16 x.toNat)).toList)
+
 /-- Official [C2SPXAES256GCM] Test Vector 1 (`MSB₁(L) = 0`) and Test Vector 2 (`MSB₁(L) = 1`):
 verifies `splitNonce`, `blockM1`, `blockM2`, `blockM1 ≠ blockM2`, `dbl` on both carry branches,
-and the complete `xaesSubkey` output `Kₓ` on 3-point stub block ciphers matching AES-256-ECB on
-`0#128`, `M1 ⊕ K1`, and `M2 ⊕ K1`. -/
+and the complete `xaesSubkey` output `Kₓ` executed directly through canonical
+`Cslib.Crypto.AES.aes256Encrypt`. -/
 private example :
     let N : BitVec 192 := 0x4142434445464748494a4b4c4d4e4f505152535455565758#192
-    let E₁ : BitVec 256 → BitVec 128 → BitVec 128 := fun _ x =>
-      if x = 0#128 then 0x7298caa565031eadc6ce23d23ea66378#128
-      else if x = 0xe530cd4a8b447e1fc8da00ec34068dbc#128 then
-        0xc8612c9ed53fe43e8e005b828a1631a0#128
-      else if x = 0xe533cd4a8b447e1fc8da00ec34068dbc#128 then
-        0xbbcb6ab2f46514ec4f439fcfd0fa969b#128
-      else 0#128
-    let E₂ : BitVec 256 → BitVec 128 → BitVec 128 := fun _ x =>
-      if x = 0#128 then 0x91c08762876dccf9ba204a33768fa5fe#128
-      else if x = 0x238056c54f99dab73106d32ea4550037#128 then
-        0xe9c621d4cdd9b11b00a6427ad7e559ae#128
-      else if x = 0x238356c54f99dab73106d32ea4550037#128 then
-        0xedd66b3857646677748f8ca796cb3fd8#128
-      else 0#128
     splitNonce N = (0x4142434445464748494a4b4c#96, 0x4d4e4f505152535455565758#96) ∧
     blockM1 (splitNonce N).1 = 0x000158004142434445464748494a4b4c#128 ∧
     blockM2 (splitNonce N).1 = 0x000258004142434445464748494a4b4c#128 ∧
     blockM1 (splitNonce N).1 ≠ blockM2 (splitNonce N).1 ∧
     dbl 0x7298caa565031eadc6ce23d23ea66378#128 = 0xe531954aca063d5b8d9c47a47d4cc6f0#128 ∧
     dbl 0x91c08762876dccf9ba204a33768fa5fe#128 = 0x23810ec50edb99f374409466ed1f4b7b#128 ∧
-    xaesSubkey E₁ 0x0101010101010101010101010101010101010101010101010101010101010101#256
+    xaesSubkey aes256BitVec 0x0101010101010101010101010101010101010101010101010101010101010101#256
         (splitNonce N).1 =
       0xc8612c9ed53fe43e8e005b828a1631a0bbcb6ab2f46514ec4f439fcfd0fa969b#256 ∧
-    xaesSubkey E₂ 0x0303030303030303030303030303030303030303030303030303030303030303#256
+    xaesSubkey aes256BitVec 0x0303030303030303030303030303030303030303030303030303030303030303#256
         (splitNonce N).1 =
       0xe9c621d4cdd9b11b00a6427ad7e559aeedd66b3857646677748f8ca796cb3fd8#256 := by
-  refine ⟨rfl, rfl, rfl, blockM1_ne_blockM2 _ _, rfl, rfl, by decide, by decide⟩
+  refine ⟨rfl, rfl, rfl, blockM1_ne_blockM2 _ _, rfl, rfl, by decide +kernel, by decide +kernel⟩
 
 /-- Concrete instantiation of `isOraclePPTOn_xaesKdfToBlockCipher` on `bitVecPolyCodec`, witnessing
 that `PolyCodec` is concretely inhabited on `encBitVec` and round-trips through

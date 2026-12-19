@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Primitives.StreamCipher.ChaCha20
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Uniform
@@ -1184,67 +1185,28 @@ private example :
     (chacha8RandPostProcessBytesEquiv raw1).1 3 = 0x12 := by
   decide
 
-private structure TestChaChaState where
-  w0 : BitVec 32
-  w1 : BitVec 32
-  w2 : BitVec 32
-  w3 : BitVec 32
-  w4 : BitVec 32
-  w5 : BitVec 32
-  w6 : BitVec 32
-  w7 : BitVec 32
-  w8 : BitVec 32
-  w9 : BitVec 32
-  w10 : BitVec 32
-  w11 : BitVec 32
-  w12 : BitVec 32
-  w13 : BitVec 32
-  w14 : BitVec 32
-  w15 : BitVec 32
-
-private def testChaChaQR (a b c d : BitVec 32) :
-    BitVec 32 × BitVec 32 × BitVec 32 × BitVec 32 :=
-  let a := a + b
-  let d := (d ^^^ a).rotateLeft 16
-  let c := c + d
-  let b := (b ^^^ c).rotateLeft 12
-  let a := a + b
-  let d := (d ^^^ a).rotateLeft 8
-  let c := c + d
-  let b := (b ^^^ c).rotateLeft 7
-  (a, b, c, d)
-
-private def testChaChaDoubleRound (s : TestChaChaState) : TestChaChaState :=
-  let (w0, w4, w8, w12) := testChaChaQR s.w0 s.w4 s.w8 s.w12
-  let (w1, w5, w9, w13) := testChaChaQR s.w1 s.w5 s.w9 s.w13
-  let (w2, w6, w10, w14) := testChaChaQR s.w2 s.w6 s.w10 s.w14
-  let (w3, w7, w11, w15) := testChaChaQR s.w3 s.w7 s.w11 s.w15
-  let (w0, w5, w10, w15) := testChaChaQR w0 w5 w10 w15
-  let (w1, w6, w11, w12) := testChaChaQR w1 w6 w11 w12
-  let (w2, w7, w8, w13) := testChaChaQR w2 w7 w8 w13
-  let (w3, w4, w9, w14) := testChaChaQR w3 w4 w9 w14
-  ⟨w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15⟩
-
 private def testChaCha8RawBlock (key : ChaCha8RandKey) (blk : Fin 16) : Fin 16 → BitVec 32 :=
   let init := chacha8InitState key blk
-  let s0 : TestChaChaState :=
-    ⟨init 0, init 1, init 2, init 3, init 4, init 5, init 6, init 7,
-     init 8, init 9, init 10, init 11, init 12, init 13, init 14, init 15⟩
-  let s := testChaChaDoubleRound (testChaChaDoubleRound
-    (testChaChaDoubleRound (testChaChaDoubleRound s0)))
+  let s0 : ChaCha20.ChaCha20State :=
+    ⟨(init 0).toNat, (init 1).toNat, (init 2).toNat, (init 3).toNat,
+     (init 4).toNat, (init 5).toNat, (init 6).toNat, (init 7).toNat,
+     (init 8).toNat, (init 9).toNat, (init 10).toNat, (init 11).toNat,
+     (init 12).toNat, (init 13).toNat, (init 14).toNat, (init 15).toNat⟩
+  let s := ChaCha20.addState (ChaCha20.iterInnerBlock 4 s0) s0
   fun pos =>
-    (match pos.val with
+    BitVec.ofNat 32 <| match pos.val with
       | 0 => s.w0 | 1 => s.w1 | 2 => s.w2 | 3 => s.w3
       | 4 => s.w4 | 5 => s.w5 | 6 => s.w6 | 7 => s.w7
       | 8 => s.w8 | 9 => s.w9 | 10 => s.w10 | 11 => s.w11
-      | 12 => s.w12 | 13 => s.w13 | 14 => s.w14 | _ => s.w15) + init pos
+      | 12 => s.w12 | 13 => s.w13 | 14 => s.w14 | _ => s.w15
 
 /-- End-to-end official `c2sp.org/chacha8rand` test-vector check ([C2SPChaCha8Rand], Sample output,
 lines 59–93) for ASCII seed `"ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"`: verifies chunk 0 words `0..1`
 (stream-order hex bytes `a516463d 06b673b7`, line 62; little-endian `BitVec 32` words
 `0x3d4616a5#32`, `0xb773b606#32`) and post-key-erasure chunk 1 words `0..1` (stream-order hex bytes
 `87045ee0 72df415f`, line 93; little-endian `BitVec 32` words `0xe05e0487#32`, `0x5f41df72#32`)
-through `iterKeyErasure` and `chacha8RandRefill`. -/
+through `iterKeyErasure`, `chacha8RandRefill`, and canonical `Cslib.Crypto.ChaCha20` (4 double
+rounds). -/
 private example :
     let key0 : ChaCha8RandKey := fun i =>
       match i.val with

@@ -200,7 +200,7 @@ def bitsToFixedBytesBE (n : ℕ) (bits : List Bool) : FixedBytes n := fun i =>
   exact List.ofFn_injective (bytesToBitsBE_injective hbits)
 
 /-- Encode a natural number as exactly `n` big-endian bytes, retaining its low `8n` bits. -/
-def natToFixedBytesBE (n value : ℕ) : FixedBytes n := fun i =>
+@[expose] def natToFixedBytesBE (n value : ℕ) : FixedBytes n := fun i =>
   ⟨value / 2 ^ (8 * (n - 1 - i.val)) % 256, Nat.mod_lt _ (by decide)⟩
 
 private theorem natToFixedBytesBE_toList_succ (n value : ℕ) :
