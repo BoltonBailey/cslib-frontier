@@ -10779,6 +10779,7 @@ public import CslibFrontier.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.Probability.FDivergence.Generators
 public import CslibFrontier.Crypto.Protocols.PIR.CoveringCode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StackLoop
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.LargeField.Internal.GibbsWalk
 public import CslibFrontier.GameTheory.Market.Tatonnement
 public import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 public import CslibFrontier.DataStructure.Dictionary.SuccinctBucket
@@ -12171,6 +12172,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.InputSetup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.SingleTape
 public import CslibFrontier.Computability.Probabilistic.RejectionSampling
 public import CslibFrontier.Logics.RealArithmetic.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.LargeField.Internal.BackwardDual
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.Canonicalizer
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting.SwapTest
@@ -15467,6 +15469,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 public import CslibFrontier.Crypto.Computational.GUOAccumulator
 public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.PartitionRank.LargeField.Internal.PolynomialTower
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import CslibFrontier.Foundations.Computability.RecursiveInRecursion
