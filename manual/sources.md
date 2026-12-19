@@ -5800,6 +5800,16 @@ GDZ digitized copy: http://resolver.sub.uni-goettingen.de/purl?PID=PPN252457811_
 Checked firsthand on 2026-12-18 UTC against the GDZ PDF: Section 2 (p. 303 / PDF p. 6, ideal characters mod `f`) and Section 4, eqs. (12)–(13) (p. 311 / PDF p. 14, ideal Dirichlet series `L(s, chi) = sum chi(r) / N(r)^s` and Euler product `prod (1 - chi(p) N(p)^(-s))^(-1)` for `Re(s) > 1`).
 Cited in [WeightedIdealEulerProducts.lean](../CslibFrontier/Foundations/NumberTheory/DedekindZeta/WeightedIdealEulerProducts.lean) for `weightedIdealEulerProduct_hasProd`, which generalizes eqs. (12)–(13) to arbitrary bounded completely multiplicative ideal weights.
 
+<a id="hecke1917zeta"></a>
+## hecke1917zeta
+
+Erich Hecke, "Über die Zetafunktion beliebiger algebraischer Zahlkörper," *Nachrichten von der Gesellschaft der Wissenschaften zu Göttingen, Mathematisch-Physikalische Klasse*, 1917, pages 77–89 (bibliography key `Hecke1917Zeta`, Göttingen Digitization Center PURL http://resolver.sub.uni-goettingen.de/purl?PPN252457811_1917, full-text digitized scan SHA-256 `7b66c08d545ef02194e0843355baba2f6c012a6c8419461e8a37cf7f82c28f7e`).
+The full 14-page digitized scan (`LOG_0010` of `PPN252457811_1917`, direct PDF https://gdz.sub.uni-goettingen.de/download/pdf/PPN252457811_1917/LOG_0010.pdf , where journal pages 80–89 correspond to PDF pages 5–14) was inspected page-by-page directly during formalization.
+Section 1 (journal pages 80–82, citing Georg Landsberg 1898) develops the trace dual fractional ideal `1 / (D * a)` (where `D` is the different ideal with `N(D) = |d_K|`), its lattice reciprocal basis, and its determinant identity `1 / (√|d_K| N(a)) = √|d_K| N(1 / (D * a))`.
+Section 2 (journal pages 82–84, equation (3)) proves the multidimensional Gaussian theta transformation formula for arbitrary signature `(r₁, r₂)` under place-wise parameter inversion `τ_p ↦ 1 / τ_p` and fractional ideal duality `a ↦ 1 / (D * a)`.
+Section 3 (journal pages 84–87) states the arbitrary-signature prescription after equation (3), works the rank-1 cubic unit-interval split and `v ↦ -v` symmetry on pages 85–87, and splits the unit group modulo torsion when unfolding the ideal-class Mellin integral (the Lean registry entries generalize the cubic worked example to arbitrary-rank Bochner unfolding and angular averaging while retaining torsion multiplicity rather than counting every associate as distinct).
+Cited across `CslibFrontier/Foundations/NumberTheory/NumberFieldTheta/` (`GaussianLattice.lean`, `TraceDualIdeal.lean`, `TraceIdealDuality.lean`, `UnitFundamentalDomain.lean`, `FractionalIdealShapeLattice.lean`, `UnitSlabIntegration.lean`, `IdealElementDecomposition.lean`, and `CenteredTheta.lean`) and registered under `hecke-trace-ideal-lattice-duality`, `hecke-number-field-theta-poisson`, and `hecke-unit-fundamental-domain-unfolding`.
+
 <a id="heilmannlieb1972"></a>
 ## heilmannlieb1972
 
