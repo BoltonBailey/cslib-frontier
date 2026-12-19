@@ -9391,6 +9391,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.LiftingAgreement
 public import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateDerivative
 public import CslibFrontier.Foundations.Data.Nat.PairIdx
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Propagation
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PTMForest

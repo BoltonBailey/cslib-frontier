@@ -13,17 +13,11 @@ public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Matrix Functional Calculus, Lieb's Concavity Theorem, and Operator Monotonicity
@@ -39,8 +33,7 @@ building on joint convexity of Umegaki relative entropy
 - `gibbs_variational_le`, `gibbs_variational_eq`: variational characterization of
   `Tr exp(H + log A)`.
 - `lieb_concavity`: Lieb's concavity theorem via relative-entropy duality.
-- `trace_matExp_mono`, `matLog_mono`: trace monotonicity of matrix exponential and operator
-  monotonicity of matrix logarithm.
+- `trace_matExp_mono`: trace monotonicity of matrix exponential.
 
 ## References
 
@@ -54,8 +47,7 @@ public section
 
 namespace Cslib.Probability
 
-open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix inv_le_inv_of_le)
-open Cslib.Quantum Finset Matrix MeasureTheory
+open Cslib.Quantum Finset Matrix
 open scoped BigOperators ComplexOrder MatrixOrder
 
 section Helpers
@@ -144,13 +136,6 @@ theorem matExp_eq_cfc (A : Matrix ι ι ℂ) : matExp A = cfc Real.exp A := by r
 theorem matLog_eq_cfc (A : Matrix ι ι ℂ) : matLog A = cfc Real.log A := by rfl
 
 /-! ### Spectral calculus lemmas for `matExp` and `matLog` -/
-
-private theorem quadForm_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) (v : ι → ℂ) :
-    (star v ⬝ᵥ cfc f A *ᵥ v).re =
-      ∑ i, Complex.normSq (((hA.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
-        f (hA.eigenvalues i) := by
-  simpa only [RCLike.re_to_complex, Complex.normSq_eq_norm_sq, mul_comm] using
-    hA.re_star_dotProduct_cfc_mulVec f v
 
 /-- `matExp A` is positive definite for any Hermitian `A`. -/
 theorem posDef_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : (matExp A).PosDef :=
@@ -372,160 +357,6 @@ theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermiti
   have htr_diff : 0 ≤ (matExp H₁ * (H₂ - H₁)).trace.re :=
     (Complex.nonneg_iff.mp ((posDef_matExp hH₁).posSemidef.trace_mul_nonneg hle)).1
   rw [Matrix.mul_sub, Matrix.trace_sub, Complex.sub_re] at htr_diff
-  linarith
-
-/-! ### Operator monotonicity of `matLog` -/
-
-/-- Spectral quadratic form of `(t + 1)⁻¹ I - (t I + X)⁻¹` for positive definite `X` and `t ≥ 0`. -/
-private theorem quadForm_resolvent_eq {X : Matrix ι ι ℂ} (hX : X.PosDef) (v : ι → ℂ)
-    {t : ℝ} (ht : 0 ≤ t) :
-    (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-      (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re =
-    ∑ i, Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
-      ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹) := by
-  have hinv : (t • (1 : Matrix ι ι ℂ) + X)⁻¹ = cfc (fun x : ℝ ↦ (t + x)⁻¹) X := by
-    have htX : t • (1 : Matrix ι ι ℂ) + X = cfc (fun x : ℝ ↦ t + x) X := by
-      simpa only [one_mul, one_smul] using (hX.isHermitian.cfc_affine t 1).symm
-    rw [htX]
-    exact hX.isHermitian.inv_cfc fun i ↦
-      (add_pos_of_nonneg_of_pos ht (hX.eigenvalues_pos i)).ne'
-  have hres : ((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) - (t • (1 : Matrix ι ι ℂ) + X)⁻¹ =
-      cfc (fun x : ℝ ↦ (t + 1)⁻¹ - (t + x)⁻¹) X := by
-    rw [hinv, cfc_sub (fun _ : ℝ ↦ (t + 1)⁻¹) (fun x : ℝ ↦ (t + x)⁻¹) X
-      (continuousOn_spectrum_matrix X _) (continuousOn_spectrum_matrix X _),
-      cfc_const (t + 1)⁻¹ X (ha := hX.isHermitian.isSelfAdjoint),
-      Algebra.algebraMap_eq_smul_one]
-  rw [hres]
-  exact quadForm_cfc_re hX.isHermitian _ v
-
-private theorem continuousOn_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
-    ContinuousOn (fun t : ℝ ↦ (t + 1)⁻¹ - (t + a)⁻¹) (Set.uIcc 0 R) := by
-  rw [Set.uIcc_of_le hR]
-  exact ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
-    (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne').sub
-    ((continuous_id.add continuous_const).continuousOn.inv₀ fun t (ht : t ∈ Set.Icc 0 R) ↦
-      (add_pos_of_nonneg_of_pos ht.1 ha).ne')
-
-private theorem intervalIntegral_inv_add_sub_inv_add {a R : ℝ} (ha : 0 < a) (hR : 0 ≤ R) :
-    ∫ t in (0 : ℝ)..R, ((t + 1)⁻¹ - (t + a)⁻¹) = Real.log a + Real.log ((R + 1) / (R + a)) := by
-  have hderiv : ∀ t ∈ Set.uIcc (0 : ℝ) R,
-      HasDerivAt (fun s ↦ Real.log (s + 1) - Real.log (s + a)) ((t + 1)⁻¹ - (t + a)⁻¹) t := by
-    intro t ht
-    rw [Set.uIcc_of_le hR] at ht
-    have h1 : HasDerivAt (fun s : ℝ ↦ Real.log (s + 1)) (t + 1)⁻¹ t := by
-      simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const (1 : ℝ)).log
-        (add_pos_of_nonneg_of_pos ht.1 zero_lt_one).ne'
-    have h2 : HasDerivAt (fun s : ℝ ↦ Real.log (s + a)) (t + a)⁻¹ t := by
-      simpa only [one_div, id_eq] using ((hasDerivAt_id t).add_const a).log
-        (add_pos_of_nonneg_of_pos ht.1 ha).ne'
-    exact h1.sub h2
-  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
-      (continuousOn_inv_add_sub_inv_add ha hR).intervalIntegrable,
-    zero_add, zero_add, Real.log_one, zero_sub, Real.log_div (by linarith) (by linarith)]
-  ring
-
-private theorem tendsto_integral_resolvent_quadForm {X : Matrix ι ι ℂ} (hX : X.PosDef)
-    (v : ι → ℂ) :
-    Filter.Tendsto
-      (fun R : ℝ ↦ ∫ t in (0 : ℝ)..R,
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re)
-      Filter.atTop (nhds (star v ⬝ᵥ matLog X *ᵥ v).re) := by
-  let c (i : ι) : ℝ :=
-    Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i)
-  have hint_eq : ∀ R : ℝ, 0 ≤ R →
-      (∫ t in (0 : ℝ)..R,
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re) =
-      ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
-        Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))) := by
-    intro R hR
-    rw [intervalIntegral.integral_congr fun t ht ↦
-        quadForm_resolvent_eq hX v (Set.uIcc_of_le hR ▸ ht).1,
-      intervalIntegral.integral_finsetSum fun i _ ↦
-        ((continuousOn_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR).intervalIntegrable.const_mul
-          (c i))]
-    refine Finset.sum_congr rfl fun i _ ↦ ?_
-    rw [intervalIntegral.integral_const_mul,
-      intervalIntegral_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR]
-  have hlim_sum : Filter.Tendsto
-      (fun R : ℝ ↦ ∑ i, c i * (Real.log (hX.isHermitian.eigenvalues i) +
-        Real.log ((R + 1) / (R + hX.isHermitian.eigenvalues i))))
-      Filter.atTop (nhds (∑ i, c i * Real.log (hX.isHermitian.eigenvalues i))) := by
-    refine tendsto_finsetSum Finset.univ fun i _ ↦ ?_
-    have hfrac : Filter.Tendsto (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i))
-        Filter.atTop (nhds 1) := by
-      have hrew : (fun R : ℝ ↦ (R + 1) / (R + hX.isHermitian.eigenvalues i)) =ᶠ[Filter.atTop]
-          (fun R : ℝ ↦ (1 + R⁻¹) / (1 + hX.isHermitian.eigenvalues i * R⁻¹)) := by
-        filter_upwards [Filter.eventually_gt_atTop (0 : ℝ)] with R hR
-        field_simp [hR.ne']
-      have hdiv : Filter.Tendsto
-          (fun R : ℝ ↦ (1 + R⁻¹) / (1 + hX.isHermitian.eigenvalues i * R⁻¹))
-          Filter.atTop (nhds ((1 + 0) / (1 + hX.isHermitian.eigenvalues i * 0))) :=
-        (tendsto_const_nhds.add tendsto_inv_atTop_zero).div
-          (tendsto_const_nhds.add (tendsto_const_nhds.mul tendsto_inv_atTop_zero)) (by norm_num)
-      exact Filter.Tendsto.congr' hrew.symm (by simpa only [add_zero, mul_zero, div_one] using hdiv)
-    simpa using tendsto_const_nhds.mul
-      (tendsto_const_nhds.add ((Real.continuousAt_log one_ne_zero).tendsto.comp hfrac))
-  rw [matLog_eq_cfc, quadForm_cfc_re hX.isHermitian Real.log v]
-  refine hlim_sum.congr' ?_
-  filter_upwards [Filter.eventually_ge_atTop (0 : ℝ)] with R hR
-  exact (hint_eq R hR).symm
-
-/-- Operator monotonicity of `matLog`: if `0 ≺ A ⪯ B`, then `\log A ⪯ \log B`. -/
-theorem matLog_mono {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
-    (hAB : (B - A).PosSemidef) : (matLog B - matLog A).PosSemidef := by
-  have hBh : (matLog B).IsHermitian := cfc_predicate Real.log B
-  have hAh : (matLog A).IsHermitian := cfc_predicate Real.log A
-  rw [Matrix.posSemidef_iff_dotProduct_mulVec]
-  refine ⟨hBh.sub hAh, fun v ↦ ?_⟩
-  rw [Complex.nonneg_iff]
-  have him : (star v ⬝ᵥ (matLog B - matLog A) *ᵥ v).im = 0 := by
-    have hconj := congrArg Complex.im ((hBh.sub hAh).star_dotProduct_mulVec_comm v v)
-    simp only [Complex.star_def, Complex.conj_im] at hconj
-    linarith
-  refine ⟨?_, him.symm⟩
-  have hle_int : ∀ᶠ R : ℝ in Filter.atTop,
-      (∫ t in (0 : ℝ)..R,
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + A)⁻¹) *ᵥ v).re) ≤
-      (∫ t in (0 : ℝ)..R,
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + B)⁻¹) *ᵥ v).re) := by
-    filter_upwards [Filter.eventually_ge_atTop (0 : ℝ)] with R hR
-    have hpt : ∀ t ∈ Set.uIcc (0 : ℝ) R,
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + A)⁻¹) *ᵥ v).re ≤
-        (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-          (t • (1 : Matrix ι ι ℂ) + B)⁻¹) *ᵥ v).re := by
-      intro t ht
-      rw [Set.uIcc_of_le hR] at ht
-      have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef :=
-        add_comm (t • (1 : Matrix ι ι ℂ)) A ▸ hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
-      have htAB : ((t • (1 : Matrix ι ι ℂ) + B) - (t • (1 : Matrix ι ι ℂ) + A)).PosSemidef := by
-        simpa [add_sub_add_left_eq_sub] using hAB
-      have hanti := (Matrix.le_iff.mp (inv_le_inv_of_le htA
-        (Matrix.le_iff.mpr htAB))).re_dotProduct_nonneg v
-      simp only [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re]
-        at hanti ⊢
-      linarith
-    have hint (X : Matrix ι ι ℂ) (hX : X.PosDef) :
-        IntervalIntegrable (fun t : ℝ ↦
-          (star v ⬝ᵥ (((t + 1)⁻¹ : ℝ) • (1 : Matrix ι ι ℂ) -
-            (t • (1 : Matrix ι ι ℂ) + X)⁻¹) *ᵥ v).re) volume 0 R := by
-      have hcont : ContinuousOn (fun t : ℝ ↦
-          ∑ i, Complex.normSq (((hX.isHermitian.eigenvectorUnitary : Matrix ι ι ℂ)ᴴ *ᵥ v) i) *
-            ((t + 1)⁻¹ - (t + hX.isHermitian.eigenvalues i)⁻¹)) (Set.uIcc 0 R) :=
-        continuousOn_finsetSum Finset.univ fun i _ ↦
-          continuousOn_const.mul (continuousOn_inv_add_sub_inv_add (hX.eigenvalues_pos i) hR)
-      refine hcont.intervalIntegrable.congr fun t ht ↦ ?_
-      rw [Set.uIoc_of_le hR] at ht
-      exact (quadForm_resolvent_eq hX v ht.1.le).symm
-    exact intervalIntegral.integral_mono_on hR (hint A hA) (hint B hB) (fun t ht ↦
-      hpt t (by rwa [Set.uIcc_of_le hR]))
-  have hle_fin := le_of_tendsto_of_tendsto
-    (tendsto_integral_resolvent_quadForm hA v) (tendsto_integral_resolvent_quadForm hB v) hle_int
-  simp only [Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re]
   linarith
 
 end Cslib.Probability

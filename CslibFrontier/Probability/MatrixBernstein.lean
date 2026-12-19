@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MatrixCalculus
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.PMF.Event
@@ -23,8 +24,9 @@ import Mathlib.Tactic.Ring
 
 This module proves the master moment generating function bound and one-sided and two-sided
 Matrix Bernstein tail inequalities for sums of independent Hermitian random matrices under
-standard Lean axioms, building on Lieb's concavity theorem and operator monotonicity of
-`matLog` in `CslibFrontier.Probability.MatrixCalculus` ([Lieb1973]; [Tropp2012]).
+standard Lean axioms, building on Lieb's concavity theorem in
+`CslibFrontier.Probability.MatrixCalculus` and operator monotonicity of `Real.log` in
+`CslibFrontier.Foundations.LinearAlgebra.Matrix.OperatorJensen` ([Lieb1973]; [Tropp2012]).
 
 ## Main results
 
@@ -385,8 +387,10 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
         (matExp V - ((1 : Matrix ι ι ℂ) + V)) +
         ((1 : Matrix ι ι ℂ) + V - ∑ a, (q a).toReal • matExp (θ • Y a)) by abel]
     exact hstepB.add hstepA
-  have hmono := matLog_mono hE_pd (posDef_matExp hVh) hle_exp
-  rwa [matLog_matExp hVh] at hmono
+  exact (open scoped MatrixOrder in by
+    have hmono := Cslib.ForMathlib.Matrix.loewnerHeinz_log hE_pd (Matrix.le_iff.mpr hle_exp)
+    rw [← matLog_eq_cfc, ← matLog_eq_cfc, matLog_matExp hVh] at hmono
+    exact Matrix.le_iff.mp hmono)
 
 /-- Tropp's Matrix Bernstein Inequality (upper tail for largest eigenvalue, [Tropp2012,
 Theorem 1.4]): for independent finite-support Hermitian matrices `X k` with zero mean, one-sided

@@ -5935,6 +5935,26 @@ Georges Hansel.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally, so no internal theorem or page locator is claimed.
 Cited in [KrichevskiiThreshold.lean](../CslibFrontier/Computability/Circuit/Monotone/KrichevskiiThreshold.lean) alongside [krichevskii1964](#krichevskii1964), [katonaszemeredi1967](#katonaszemeredi1967) and [jukna2012](#jukna2012) for the exact monotone formula size of the 2-threshold function (`eformulaSize_threshold_two`).
 
+<a id="hansen1980"></a>
+## hansen1980
+
+Frank Hansen.
+"An Operator Inequality."
+*Mathematische Annalen* 246, 249–250, 1980 (bibliography key `Hansen1980`). https://doi.org/10.1007/BF01371046 . Checked against the GDZ digitized PDF (`PPN235181684_0246`, `LOG_0049`, SHA-256 `f82a101d1805603c4d79be8ebffb613e60ed3162e22568af15d8ac7e752a42f7`, printed pp. 249–250, PDF pp. 2–3) for the main Theorem (p. 249, PDF p. 2) stating `a^* f(x) a ≤ f(a^* x a)` for bounded Hilbert-space operators `x ≥ 0`, contractions `‖a‖ ≤ 1`, and operator monotone functions `f` on `[0, ∞)`, proved via `2 × 2` unitary dilation and an `ε`-perturbation (pp. 249–250, PDF pp. 2–3).
+The statement as printed has no condition at `0`, but the dilation step writes `U^* f(X) U` with `f(X) = diag(f(x), 0)`, so it tacitly uses `f(0) = 0`; [hansenpedersen1982](#hansenpedersen1982) (Theorem 2.5, pp. 232–233, assuming `f ≤ 0` throughout and using `f(0) ≤ 0` in `(vi) ⇒ (ii)`, equivalently `(-f)(0) ≥ 0` for operator monotone `-f`) notes this gap, which is necessary (`a = 0`, `f = -1`).
+Formalized for finite matrices over any `RCLike` scalar field in [OperatorJensen.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/OperatorJensen.lean) (`hansen_div_add`, `hansen_of_operatorMonotone` and `hansen_of_operatorMonotone_smul` with the hypothesis `0 ≤ f 0`; the `hansen_rpow` and `hansen_sqrt` bounds follow via the resolvent representation, while isometric `hansen_log` is derived via the resolvent kernel and `Vᴴ * V = 1` because, although Lean has `Real.log 0 = 0`, `Real.log` is discontinuous at zero and negative on `(0, 1)`, as illustrated by the strict-contraction counterexample in `OperatorJensen.lean`).
+
+<a id="hansenpedersen1982"></a>
+## hansenpedersen1982
+
+Frank Hansen and Gert Kjærgård Pedersen.
+"Jensen's Inequality for Operators and Löwner's Theorem."
+*Mathematische Annalen* 258, 229–241, 1982 (bibliography key `HansenPedersen1982`). https://doi.org/10.1007/BF01450679 . Checked against the GDZ digitized PDF (`PPN235181684_0258`, `LOG_0043`, SHA-256 `f836e6038d451718e791db7a996a54522daae68c1bd20c1ca4e5fc3a7f52709b`, printed pp. 229–241, PDF pp. 2–14) for Section 2, Theorem 2.1 (pp. 230–231, PDF pp. 3–4, conditions `(i)`–`(iv)` characterizing operator convexity with `f(0) ≤ 0`) and Theorem 2.5 (pp. 232–233, PDF pp. 5–6, equivalence with operator monotonicity of `-f` for continuous `f ≤ 0` on `[0, ∞)`; its proof on p. 232 notes that the argument of [hansen1980](#hansen1980) tacitly assumes `f(0) = 0` and handles general `f(0) ≤ 0`), plus Section 4, Theorem 4.4 (p. 239, PDF p. 12).
+Theorem 2.1 is stated for continuous `f` on `[0, α)` with `f(0) ≤ 0` inside clause `(i)` and a two-term condition (iii) (`a^* a + b^* b ≤ 1`); the formalization generalizes it to any set `I` of real numbers with `0 ∈ I`, arbitrary `f`, and finite contraction sums, keeping `0 ≤ f 0` (resp. `f 0 ≤ 0`) inside clause 1 of `List.TFAE` matching Theorem 2.1(i).
+Theorem 4.4 (p. 239, PDF p. 12) is not formalized; the `rpow`, `CFC.sqrt`, and `Real.log` inequalities instead use explicit `cfc_setIntegral` resolvent representations.
+The isometric-weight equivalence `hansenPedersen_isometry_tfae` (any `I`, no condition at `0`) is not stated in the paper; its reflection unitary `2P - 1` adapts the paired unitary conjugations in `(i) ⇒ (ii)` of Theorem 2.1 (printed p. 230, PDF p. 3), while the proof of `(iv) ⇒ (i)` on p. 231 (PDF p. 4) uses a block rotation and the projection inequality.
+Formalized for finite matrices over any `RCLike` scalar field in [OperatorJensen.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/OperatorJensen.lean) (`hansenPedersen_concave_tfae`, `hansenPedersen_convex_tfae`, `hansenPedersen_isometry_tfae`, `hansenPedersen_monotone_iff`, `hansen_of_operatorMonotone`, `hansen_of_operatorMonotone_smul`, `operatorJensen_of_operatorConcave`, `operatorJensen_of_operatorConcaveOn_eq_one`, together with direct resolvent `cfc_setIntegral` proofs of `loewnerHeinz_rpow`, `loewnerHeinz_sqrt`, `loewnerHeinz_log`, `concaveOn_cfc_rpow`, `concaveOn_sqrt`, `concaveOn_cfc_log`, `operatorJensen_rpow`, `operatorJensen_sqrt`, and `operatorJensen_log`).
+
 <a id="hanson03"></a>
 ## hanson03
 
