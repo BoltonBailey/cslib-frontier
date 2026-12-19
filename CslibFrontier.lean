@@ -1483,6 +1483,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Transition
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.State
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctnessRAM
 public import CslibFrontier.Algorithms.Lean.ChordalColoring.PolyTime
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.DesignsConcrete
@@ -6778,6 +6779,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Instances
 public import CslibFrontier.Foundations.LinearAlgebra.WittQuadratic.ChevalleyDickson
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Strand
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackingFormat
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.Ops
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Model
 public import CslibFrontier.Crypto.Game.CloseTo.RejectedProgramming
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
@@ -7004,6 +7006,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Iterative
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
 public import CslibFrontier.Computability.Circuit.Frontier.Incidence
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.PhysSwap
 public import CslibFrontier.Computability.Circuit.FullCounting
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Concrete
@@ -11796,6 +11799,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Critic
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.Tarjan
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PathGeometry
 public import CslibFrontier.Crypto.Protocols.HessIBS.Security
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.Progress
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
@@ -12599,6 +12603,7 @@ public import CslibFrontier.DataStructure.WordRAM.FourRussians.ObliviousPopcount
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Credit
 public import CslibFrontier.Probability.LocalitySensitiveHash.BitSampling
 public import CslibFrontier.Computability.Circuit.Rational.Affine
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.Internal
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap.MinPQ.Client
 public import CslibFrontier.Crypto.Computational.ElGamal.OneWay
@@ -14025,6 +14030,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.CBCMode
 public import CslibFrontier.Foundations.Data.List.PairwiseDisjoint
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Dinitz
 public import CslibFrontier.Crypto.Protocols.LogUp.BatchedAndSubtable
+public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.Tick
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
 public import CslibFrontier.Computability.Communication.Protocol.Balancing
