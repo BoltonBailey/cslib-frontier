@@ -751,12 +751,19 @@ def chunkCIExperiment [DecidableEq MsgN] [DecidableEq C]
     | some ct => mcfg.validMsgNonce ct.msgNonce && decide (ct ∉ st.sent) &&
         (chunkDecrypt E (mcfg.atMsg ct.msgNonce) k ct.chunks).isSome
 
-private structure ChunkCIRedState (MsgN N D C : Type) where
+/-- Internal reduction state tracked by `chunkCIHandler` and `chunkCIToSingleCI`. -/
+structure ChunkCIRedState (MsgN N D C : Type) where
+  /-- Whether all adversary queries so far satisfied the chunked INT-CTXT rules. -/
   ok : Bool
+  /-- Message nonces queried so far (used to enforce message-nonce freshness). -/
   seenMsgNonces : List MsgN
+  /-- Single-chunk `(ct, ad, nonce)` records emitted by the underlying encryption oracle. -/
   records : List (Forgery C D N)
 
-private def queryChunkListCI (cfg : ChunkConfig M D N) (total : ℕ) :
+/-- Sequentially forwards each indexed plaintext chunk in a message to the single-chunk encryption
+oracle, accumulating the ciphertext list and single-chunk forgery records. -/
+@[expose]
+def queryChunkListCI (cfg : ChunkConfig M D N) (total : ℕ) :
     List (M × ℕ) → List (Forgery C D N) →
     ProbOracleComp (fun _ : EncQuery M D N => Option C)
       (Option (List C) × List (Forgery C D N))
@@ -771,7 +778,10 @@ private def queryChunkListCI (cfg : ChunkConfig M D N) (total : ℕ) :
       let (cs?, recs') ← queryChunkListCI cfg total rest (⟨c, d, n⟩ :: recs)
       return (cs?.map (c :: ·), recs')
 
-private def chunkCIHandler [DecidableEq MsgN] (mcfg : MultiChunkConfig MsgN M D N)
+/-- Stateful oracle handler implementing the chunked INT-CTXT encryption oracle via single-chunk
+`NonceCipher` encryption queries. -/
+@[expose]
+def chunkCIHandler [DecidableEq MsgN] (mcfg : MultiChunkConfig MsgN M D N)
     (q : ChunkCIQuery MsgN M) :
     StateT (ChunkCIRedState MsgN N D C)
       (ProbOracleComp (fun _ : EncQuery M D N => Option C)) (Option (List C))
@@ -791,6 +801,7 @@ private def chunkCIHandler [DecidableEq MsgN] (mcfg : MultiChunkConfig MsgN M D 
 forged chunk via `findForgedChunk`. Its behavioral specification is given by
 `eval_chunkCIExperiment_true_le_of_framingInjective` and
 `eval_chunkCIExperiment_true_le_of_indexInjective_finalityDisjoint`. -/
+@[expose]
 def chunkCIToSingleCI [DecidableEq MsgN] [DecidableEq N] [DecidableEq D] [DecidableEq C]
     (mcfg : MultiChunkConfig MsgN M D N)
     (adversary : ProbOracleComp (fun _ : ChunkCIQuery MsgN M => Option (List C))
