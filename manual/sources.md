@@ -4891,6 +4891,15 @@ DOI: [10.4086/toc.2021.v017a010](https://doi.org/10.4086/toc.2021.v017a010); pre
 In [SubsetSum.lean](../CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean), `Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one` formalizes Corollary 5.4 (§5.2, p. 43 of [ECCC TR16-098](https://eccc.weizmann.ac.il/report/2016/098/download/) / [arXiv:1606.05050v1](https://arxiv.org/pdf/1606.05050v1#page=43)) via the top subset Möbius coefficient `n! / (m)_{n + 1}` of the unique multilinear inverse of `m - ∑ Xᵢ` on the Boolean cube (the opposite-sign counterpart of the Appendix B proof via Proposition B.1 and Subclaim B.2, pp. 76–78; sparsity in Corollary B.3 is not formalized).
 As static Nullstellensatz consequences for `n ≥ 1` and `n! ≠ 0`, `NS.not_refutableInDegree_subsetSumPoly_one` rules out refutations of degree at most `n` for every `m`, and pairing this with degree-`n + 1` Nullstellensatz completeness yields the exact threshold `NS.refutableInDegree_subsetSumPoly_one_iff` when `∀ j ≤ n, (j : F) ≠ m`.
 
+<a id="fortnow2025"></a>
+## fortnow2025
+
+Lance Fortnow.
+"Search versus Decision for S₂P."
+Preprint [arXiv:2512.02808v1](https://arxiv.org/abs/2512.02808), December 2025 (bibliography key `Fortnow2025`).
+Inspected the arXiv source and PDF on 2026-12-19: Section 2.1 (Definition 1 of `S₂P`, p. 1; Definition 2 of `S₂P`-Search and Definition 3 of `TFNP^NP`, p. 2), Section 3 (Theorem 4 equivalence of `S₂P`-Search and `TFNP^NP`, Sections 3.1–3.2, pp. 2–3), and Section 4 (Corollary 5: if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP`, p. 3).
+Formalized in [SearchToDecision.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/SearchToDecision.lean).
+
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
 

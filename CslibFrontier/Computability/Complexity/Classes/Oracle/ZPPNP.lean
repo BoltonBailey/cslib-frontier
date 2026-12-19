@@ -31,6 +31,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Combinatorics.Lautemann
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
 import CslibFrontier.Foundations.Data.BitString.List
@@ -38,6 +40,7 @@ import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -63,18 +66,24 @@ multi-tape oracle machine model, and proves three structural results:
    `2 ^ (m + 7) * 8 ^ (6 m + 48) < 9 ^ (6 m + 48)` shows that at least half of all random shift
    tables cover every seed (`BPP_subset_RPWithOracle_image_SAT`). Closure of `BPP` under complement
    gives `BPP ⊆ coRP^{encCNF '' SAT}` and `BPP ⊆ ZPP^{encCNF '' SAT}`.
-3. **Oracle lowness of `ZPP`:** every language `O ∈ ZPP` adds zero power to `RP`, `coRP`, `ZPP`,
-   and `P` inside `ZPP`: `RP^O = RP`, `coRP^O = coRP`, `ZPP^O = ZPP`, and `P^O ⊆ ZPP`
-   [Gill][Gill1977], [Zachos][Zachos1988]. Given an `RP^O` verifier, extract its finite clocked
-   oracle machine via `IsOraclePPTOn.exists_fin_run_pure_false` and replace each oracle query by
-   `T(n) + 2` independent runs of a zero-error decider for `O`, tracking whether every queried step
-   received a definitive `some b` answer. Zero-error soundness prevents any false positive on
-   non-members, a union bound over at most `T(n)` queries gives acceptance probability at least
-   `3 / 8 ≥ 1 / 3` on members, and three independent runs (`repeatAny` via
-   `decidesWithOneSidedError_repeatAny_of_inv_bound`) boost acceptance to at least `1 / 2`
-   (`RPWithOracle_eq_RP_of_mem_ZPP`). Conversely, any language low for `RP`,
-   `ZPP`, or `P ⊆ ZPP` must belong to `ZPP` (`RPWithOracle_eq_RP_iff`, `ZPPWithOracle_eq_ZPP_iff`,
-   `PWithOracle_subset_ZPP_iff`).
+3. **Oracle lowness of `ZPP` (and its relativization to any base oracle `A`):** every language
+   `O ∈ ZPP^A` adds zero power to `RP`, `coRP`, `ZPP`, and `P` over `A`: `RP^O ⊆ RP^A`,
+   `coRP^O ⊆ coRP^A`, `ZPP^O ⊆ ZPP^A`, and `P^O ⊆ ZPP^A`
+   (`RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle`,
+   `coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle`,
+   `ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`,
+   `PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`) [Gill][Gill1977],
+   [Zachos][Zachos1988]. Given an `RP^O` verifier, extract its finite clocked oracle machine via
+   `IsOraclePPTOn.exists_fin_run_pure_false` and replace each oracle query by `T(n) + 2`
+   independent runs of a zero-error `A`-oracle decider for `O` on a shared coin block, tracking
+   whether every queried step received a definitive `some b` answer. Zero-error soundness prevents
+   any false positive on non-members, a union bound over at most `T(n)` deterministic true-oracle
+   queries gives acceptance probability at least `3 / 8 ≥ 1 / 3` on members, and three independent
+   runs (`repeatAny` via `decidesWithOneSidedError_repeatAny_of_inv_bound`) boost acceptance to at
+   least `1 / 2`. Specializing `A = ∅` gives `RP^O = RP`, `coRP^O = coRP`, `ZPP^O = ZPP`, and
+   `P^O ⊆ ZPP` for `O ∈ ZPP` (`RPWithOracle_eq_RP_of_mem_ZPP`), and conversely any language low for
+   `RP`, `ZPP`, or `P ⊆ ZPP` must belong to `ZPP` (`RPWithOracle_eq_RP_iff`,
+   `ZPPWithOracle_eq_ZPP_iff`, `PWithOracle_subset_ZPP_iff`).
 
 ## Main definitions
 
@@ -97,6 +106,12 @@ multi-tape oracle machine model, and proves three structural results:
   `Cslib.Complexity.BPP_subset_coRPWithOracle_image_SAT`,
   `Cslib.Complexity.BPP_subset_ZPPWithOracle_image_SAT`: the Zachos–Heller theorem
   `BPP ⊆ RP^{SAT} ∩ coRP^{SAT} = ZPP^{SAT}`.
+* `Cslib.Complexity.RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle`,
+  `Cslib.Complexity.coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle`,
+  `Cslib.Complexity.ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`,
+  `Cslib.Complexity.PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`: relativized oracle
+  lowness of `ZPP^A` (`RP^{ZPP^A} ⊆ RP^A`, `coRP^{ZPP^A} ⊆ coRP^A`, `ZPP^{ZPP^A} ⊆ ZPP^A`, and
+  `P^{ZPP^A} ⊆ ZPP^A`).
 * `Cslib.Complexity.RPWithOracle_eq_RP_of_mem_ZPP`,
   `Cslib.Complexity.coRPWithOracle_eq_coRP_of_mem_ZPP`,
   `Cslib.Complexity.ZPPWithOracle_eq_ZPP_of_mem_ZPP`,
@@ -119,7 +134,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Finset _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
+open Finset Probability _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
 variable {α : Type}
 
@@ -608,51 +623,95 @@ private enc_structure encZPPSimStepIn (k : ℕ) (m : ℕ) : ZPPSimStepIn k m whe
 end
 
 attribute [local fun_prop] encZPPSimStepIn_param_polyTime encZPPSimStepIn_cfg_polyTime
-  encZPPSimStepIn_valid_polyTime
+  encZPPSimStepIn_valid_polyTime MultiTapePTM.pendingQuery_pt MultiTapePTM.pendingRequest_pt
+  MultiTapePTM.receiveBit_pt MultiTapePTM.localStep_pt
 
-private theorem computableInPolyTime_simZPPOracle (Tpoly pO : Polynomial ℕ)
+/-- One oracle-program trial for `simZPPOracle`: evaluates `progV` on row `st.2` and accumulates
+whether any trial returned `some true` or `some false`. -/
+private def simZPPOracleStepProg (Tpoly pO : Polynomial ℕ)
+    (progV : List Bool × List Bool → WordQueryComp Unit (Option Bool))
+    (z : ZPPOracleQuery) (st : (Bool × Bool) × ℕ) :
+    WordQueryComp Unit ((Bool × Bool) × ℕ) :=
+  (fun o => ((st.1.1 || (o == some true), st.1.2 || (o == some false)), st.2 + 1)) <$>
+    progV (z.query, (BitString.listRow (pO.eval (Tpoly.eval z.param.inputLen)) st.2
+      z.param.coins).take (pO.eval z.query.length))
+
+private theorem isOraclePolyTimeOn_simZPPOracle {A : Set (List Bool)} (Tpoly pO : Polynomial ℕ)
     {VO : List Bool × List Bool → Option Bool}
-    (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
-    ComputableInPolyTime
-      (fun z : ZPPOracleQuery =>
-        simZPPOracle Tpoly pO VO (z.param.inputLen, z.param.coins) z.query)
-      encZPPOracleQuery (encOption encBool) := by
-  have hM : ComputableInPolyTime
-      (fun z : ZPPOracleQuery => pO.eval (Tpoly.eval z.param.inputLen))
+    (hVO : ComputableInPolyTimeWithOracle A VO (encProd encBits encBits) (encOption encBool)) :
+    ∃ progSim : ZPPOracleQuery → WordQueryComp Unit (Option Bool),
+      IsOraclePolyTimeOn encZPPOracleQuery (encOption encBool) progSim ∧
+      ∀ z, OracleComp.interpret (m := Id) (languageOracle A) (progSim z) =
+        simZPPOracle Tpoly pO VO (z.param.inputLen, z.param.coins) z.query := by
+  obtain ⟨progV, hprogV, hVO_eq⟩ := hVO
+  have hpre : ComputableInPolyTime
+      (fun x : ZPPOracleQuery × ((Bool × Bool) × ℕ) =>
+        (x.1.query, (BitString.listRow (pO.eval (Tpoly.eval x.1.param.inputLen)) x.2.2
+          x.1.param.coins).take (pO.eval x.1.query.length)))
+      (encProd encZPPOracleQuery (encProd (encProd encBool encBool) encUnary))
+      (encProd encBits encBits) := by polytime
+  have hstep_ppt : IsOraclePPTOn
+      (encProd encZPPOracleQuery (encProd (encProd encBool encBool) encUnary))
+      (encProd (encProd encBool encBool) encUnary)
+      (fun x => OracleComp.interpret ProbOracleComp.query
+        (simZPPOracleStepProg Tpoly pO progV x.1 x.2)) := by
+    have hcall := hprogV.isOraclePPTOn.preprocess hpre
+    have hrew : (fun x : ZPPOracleQuery × ((Bool × Bool) × ℕ) =>
+        OracleComp.interpret ProbOracleComp.query (simZPPOracleStepProg Tpoly pO progV x.1 x.2)) =
+        fun x => (fun o => ((x.2.1.1 || (o == some true), x.2.1.2 || (o == some false)),
+            x.2.2 + 1)) <$>
+          OracleComp.interpret ProbOracleComp.query (progV
+            (x.1.query, (BitString.listRow (pO.eval (Tpoly.eval x.1.param.inputLen)) x.2.2
+              x.1.param.coins).take (pO.eval x.1.query.length))) := by
+      funext x; simp [simZPPOracleStepProg, OracleComp.interpret_map]
+    rw [hrew]; realize_ppt
+  have hcount : ComputableInPolyTime (fun z : ZPPOracleQuery => Tpoly.eval z.param.inputLen + 2)
       encZPPOracleQuery encUnary := by polytime
-  have hrange : ComputableInPolyTime
-      (fun z : ZPPOracleQuery => List.range (Tpoly.eval z.param.inputLen + 2))
-      encZPPOracleQuery (encList encUnary) := by polytime
-  have heval : ComputableInPolyTime
-      (fun u : ZPPOracleQuery × ℕ =>
-        VO (u.1.query,
-          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
-            u.1.param.coins).take (pO.eval u.1.query.length)))
-      (encProd encZPPOracleQuery encUnary) (encOption encBool) := by
-    have hrow : ComputableInPolyTime
-        (fun u : ZPPOracleQuery × ℕ =>
-          BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2 u.1.param.coins)
-        (encProd encZPPOracleQuery encUnary) encBits :=
-      ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime) (by polytime)
-    have htake : ComputableInPolyTime
-        (fun u : ZPPOracleQuery × ℕ =>
-          (BitString.listRow (pO.eval (Tpoly.eval u.1.param.inputLen)) u.2
-            u.1.param.coins).take (pO.eval u.1.query.length))
-        (encProd encZPPOracleQuery encUnary) encBits :=
-      ComputableInPolyTime.bitsTakeWithInput hrow (by polytime)
-    have hq : ComputableInPolyTime (fun u : ZPPOracleQuery × ℕ => u.1.query)
-        (encProd encZPPOracleQuery encUnary) encBits := by polytime
-    exact hVO.comp (hq.prod htake)
-  have hhas (b : Bool) : ComputableInPolyTime
-      (fun z : ZPPOracleQuery =>
-        (List.range (Tpoly.eval z.param.inputLen + 2)).any fun j =>
-          VO (z.query, (BitString.listRow (pO.eval (Tpoly.eval z.param.inputLen)) j
-            z.param.coins).take (pO.eval z.query.length)) == some b)
-      encZPPOracleQuery encBool :=
-    ComputableInPolyTime.anyWithInput (encA := encUnary) hrange
-      ((ComputableInPolyTime.of_finite (fun o : Option Bool => o == some b)).comp heval)
-  exact ComputableInPolyTime.ite (hhas true) (.const (some true))
-    (ComputableInPolyTime.ite (hhas false) (.const (some false)) (.const none))
+  have hcount_pb : PolyBounded (fun z : ZPPOracleQuery => (encZPPOracleQuery z).length)
+      (fun z => Tpoly.eval z.param.inputLen + 2) := by
+    simpa only [encUnary_apply, List.length_replicate] using hcount.polyBounded_length
+  have hsz : PolyBounded (fun z : ZPPOracleQuery => (encZPPOracleQuery z).length)
+      (fun z => 12 + (Tpoly.eval z.param.inputLen + 2)) := by growth_poly
+  have hit := (IsOraclePPTOn.iterateWith_spec
+    (step := fun z st => OracleComp.interpret ProbOracleComp.query
+      (simZPPOracleStepProg Tpoly pO progV z st))
+    (hcount := hcount) (hinitial := .const ((false, false), 0)) (hstep := hstep_ppt)
+    (invariant := fun _ i st => st.2 = i) (hbase := fun _ => rfl)
+    (hpreserve := fun _ _ _ _ hst _ hnext => by
+      dsimp only [simZPPOracleStepProg] at hnext
+      rw [OracleComp.interpret_map] at hnext
+      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      exact congrArg (· + 1) hst)
+    (hsize := hsz)
+    (hbound := fun _ _ st hi hst => by
+      have hle : (encProd (encProd encBool encBool) encUnary st).length ≤ 12 + st.2 := by enc_len
+      omega)).1
+  refine ⟨fun z => (fun st : (Bool × Bool) × ℕ =>
+      if st.1.1 then some true else if st.1.2 then some false else none) <$>
+      OracleComp.iterate (Tpoly.eval z.param.inputLen + 2)
+        (simZPPOracleStepProg Tpoly pO progV z) ((false, false), 0),
+    IsOraclePPTOn.isOraclePolyTimeOn (by
+      simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+      exact hit.map (by fun_prop)), fun z => ?_⟩
+  rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
+  let rowVal (j : ℕ) : Option Bool :=
+    VO (z.query, (BitString.listRow (pO.eval (Tpoly.eval z.param.inputLen)) j
+      z.param.coins).take (pO.eval z.query.length))
+  have hiter : ∀ k,
+      ((fun st => OracleComp.interpret (m := Id) (languageOracle A)
+        (simZPPOracleStepProg Tpoly pO progV z st))^[k] ((false, false), 0)) =
+      (((List.range k).any fun j => rowVal j == some true,
+        (List.range k).any fun j => rowVal j == some false), k) := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [Function.iterate_succ_apply', ih, List.range_succ]
+      simp only [simZPPOracleStepProg, OracleComp.interpret_map, hVO_eq, List.any_append,
+        List.any_cons, List.any_nil, Bool.or_false, rowVal]
+      rfl
+  rw [hiter]
+  rfl
 
 open Classical in
 /-- Zero-error soundness of `simZPPOracle`: on any query `q` of length at most `Tpoly.eval n`,
@@ -889,96 +948,116 @@ private def zppSimVerifier {k m : ℕ} (enc : α ↪ List Bool)
   let final := (zppSimStep machine Tpoly pO VO (n, s))^[Tpoly.eval n] init
   final.2 && final.1.tapes.output.headD false
 
-private theorem computableInPolyTime_zppSimStep {k m : ℕ}
-    (machine : MultiTapePTM k Bool (Fin m) Unit) (Tpoly pO : Polynomial ℕ)
-    {VO : List Bool × List Bool → Option Bool}
-    (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
-    ComputableInPolyTime
-      (fun u : (ℕ × List Bool) × (FiniteConfig k Bool (Fin m) Unit × Bool) =>
-        zppSimStep machine Tpoly pO VO u.1 u.2)
-      (encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
-      (encProd encFiniteConfig encBool) := by
-  have hsim := computableInPolyTime_simZPPOracle Tpoly pO hVO
-  have hstepStruct : ComputableInPolyTime
-      (fun u : ZPPSimStepIn k m =>
-        zppSimStep machine Tpoly pO VO (u.param.inputLen, u.param.coins) (u.cfg, u.valid))
-      (encZPPSimStepIn k m) (encProd encFiniteConfig encBool) := by
-    have hcfg : ComputableInPolyTime (fun u : ZPPSimStepIn k m => u.cfg)
-        (encZPPSimStepIn k m) encFiniteConfig := by polytime
-    have hopt : ComputableInPolyTime
-        (fun u : ZPPSimStepIn k m =>
-          simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
-            (machine.pendingRequest u.cfg))
-        (encZPPSimStepIn k m) (encOption encBool) :=
-      hsim.comp (encZPPOracleQuery_mk_polyTime (by polytime) (machine.pendingRequest_pt.comp hcfg))
-    have hcond : ComputableInPolyTime
-        (fun u : ZPPSimStepIn k m => (machine.pendingQuery u.cfg).isSome)
-        (encZPPSimStepIn k m) encBool :=
-      (ComputableInPolyTime.of_finite Option.isSome).comp (machine.pendingQuery_pt.comp hcfg)
-    have hthen : ComputableInPolyTime
-        (fun u : ZPPSimStepIn k m =>
-          (machine.receiveBit
-              (u.cfg, (simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
-                (machine.pendingRequest u.cfg)).getD false),
-            (simZPPOracle Tpoly pO VO (u.param.inputLen, u.param.coins)
-              (machine.pendingRequest u.cfg)).isSome && u.valid))
-        (encZPPSimStepIn k m) (encProd encFiniteConfig encBool) :=
-      (machine.receiveBit_pt.comp (hcfg.prod
-        ((ComputableInPolyTime.of_finite fun o : Option Bool => o.getD false).comp hopt))).prod
-        (ComputableInPolyTime.bool_and'
-          ((ComputableInPolyTime.of_finite Option.isSome).comp hopt) (by polytime))
-    exact (ComputableInPolyTime.ite hcond hthen
-      ((machine.localStep_pt.comp hcfg).prod (by polytime))).of_enc_eq fun _ => rfl
-  exact hstepStruct.comp (ComputableInPolyTime.of_eq
-    (encIn := encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
-    (f := fun ((n, s), (cfg, ok)) => ZPPSimStepIn.mk ⟨n, s⟩ cfg ok)
-    fun ((_, _), (_, _)) => rfl)
+/-- Oracle-program step realizing `zppSimStep` via a `WordQueryComp` oracle simulation `progSim`. -/
+private def zppSimStepProg {k m : ℕ} (machine : MultiTapePTM k Bool (Fin m) Unit)
+    (progSim : ZPPOracleQuery → WordQueryComp Unit (Option Bool))
+    (par : ZPPOracleParam) (st : FiniteConfig k Bool (Fin m) Unit × Bool) :
+    WordQueryComp Unit (FiniteConfig k Bool (Fin m) Unit × Bool) :=
+  if (machine.pendingQuery st.1).isSome then
+    (fun ans => (machine.receiveBit (st.1, ans.getD false), ans.isSome && st.2)) <$>
+      progSim ⟨par, machine.pendingRequest st.1⟩
+  else pure (machine.localStep st.1, st.2)
 
-private theorem computableInPolyTime_zppSimVerifier {k m : ℕ} (enc : α ↪ List Bool)
-    (machine : MultiTapePTM k Bool (Fin m) Unit) (p Tpoly pO : Polynomial ℕ)
-    {VO : List Bool × List Bool → Option Bool}
-    (hVO : ComputableInPolyTime VO (encProd encBits encBits) (encOption encBool)) :
-    ComputableInPolyTime (zppSimVerifier enc machine p Tpoly pO VO)
+private theorem computableInPolyTimeWithOracle_zppSimVerifier {A : Set (List Bool)} {k m : ℕ}
+    (enc : α ↪ List Bool) (machine : MultiTapePTM k Bool (Fin m) Unit)
+    (p Tpoly pO : Polynomial ℕ) {VO : List Bool × List Bool → Option Bool}
+    (hVO : ComputableInPolyTimeWithOracle A VO (encProd encBits encBits) (encOption encBool)) :
+    ComputableInPolyTimeWithOracle A (zppSimVerifier enc machine p Tpoly pO VO)
       (encProd enc encBits) encBool := by
-  have hstep := computableInPolyTime_zppSimStep machine Tpoly pO hVO
+  obtain ⟨progSim, hprogSim, hSim_eq⟩ := isOraclePolyTimeOn_simZPPOracle Tpoly pO hVO
+  have hstepStruct : IsOraclePPTOn (encZPPSimStepIn k m) (encProd encFiniteConfig encBool)
+      (fun u => OracleComp.interpret ProbOracleComp.query
+        (zppSimStepProg machine progSim u.param (u.cfg, u.valid))) := by
+    have hcall := hprogSim.isOraclePPTOn.preprocess (by polytime : ComputableInPolyTime
+      (fun u : ZPPSimStepIn k m => (⟨u.param, machine.pendingRequest u.cfg⟩ : ZPPOracleQuery))
+      (encZPPSimStepIn k m) encZPPOracleQuery)
+    have hrew : (fun u : ZPPSimStepIn k m => OracleComp.interpret ProbOracleComp.query
+        (zppSimStepProg machine progSim u.param (u.cfg, u.valid))) = fun u =>
+        if (machine.pendingQuery u.cfg).isSome then
+          (fun ans => (machine.receiveBit (u.cfg, ans.getD false), ans.isSome && u.valid)) <$>
+            OracleComp.interpret ProbOracleComp.query
+              (progSim ⟨u.param, machine.pendingRequest u.cfg⟩)
+        else pure (machine.localStep u.cfg, u.valid) := by
+      funext u; simp only [zppSimStepProg]; split_ifs <;> simp [OracleComp.interpret_map]
+    rw [hrew]; realize_ppt
+  let parOf (x : α × List Bool) : ZPPOracleParam :=
+    ⟨(enc x.1).length, x.2.drop (p.eval (enc x.1).length)⟩
+  let inputWord (x : α × List Bool) : List Bool :=
+    encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))
+  have hstep_ppt : IsOraclePPTOn
+      (encProd (encProd enc encBits) (encProd encFiniteConfig encBool))
+      (encProd encFiniteConfig encBool)
+      (fun u => OracleComp.interpret ProbOracleComp.query
+        (zppSimStepProg machine progSim (parOf u.1) u.2)) :=
+    hstepStruct.preprocess ((ComputableInPolyTime.of_eq
+      (encIn := encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))
+      (f := fun x : (ℕ × List Bool) × (FiniteConfig k Bool (Fin m) Unit × Bool) =>
+        ZPPSimStepIn.mk ⟨x.1.1, x.1.2⟩ x.2.1 x.2.2)
+      fun _ => rfl).comp (by polytime : ComputableInPolyTime
+        (fun u : (α × List Bool) × (FiniteConfig k Bool (Fin m) Unit × Bool) =>
+          (((enc u.1.1).length, u.1.2.drop (p.eval (enc u.1.1).length)), u.2))
+        (encProd (encProd enc encBits) (encProd encFiniteConfig encBool))
+        (encProd (encProd encUnary encBits) (encProd encFiniteConfig encBool))))
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
-  let inputWord : α × List Bool → List Bool :=
-    fun x => encProd enc encBits (x.1, x.2.take (p.eval (enc x.1).length))
   have hword : ComputableInPolyTime inputWord (encProd enc encBits) encBits :=
     (show ComputableInPolyTime (fun x : α × List Bool => (x.1, x.2.take (p.eval (enc x.1).length)))
       (encProd enc encBits) (encProd enc encBits) by polytime).of_enc_eq fun _ => rfl
   let Bpoly : Polynomial ℕ :=
     Polynomial.C (2 * cf) * (2 * Polynomial.X + 1 + p + Tpoly + 2) + Polynomial.C 2
   have hB : PolyBounded (fun x : α × List Bool => (encProd enc encBits x).length)
-      (fun x : α × List Bool => Bpoly.eval (encProd enc encBits x).length) :=
+      (fun x => Bpoly.eval (encProd enc encBits x).length) :=
     (show ComputableInPolyTime (fun x : α × List Bool => Bpoly.eval (encProd enc encBits x).length)
       (encProd enc encBits) encUnary by polytime).polyBounded
   have hcount : ComputableInPolyTime (fun x : α × List Bool => Tpoly.eval (enc x.1).length)
       (encProd enc encBits) encUnary := by polytime
-  have hpar : ComputableInPolyTime
-      (fun x : α × List Bool => ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))
-      (encProd enc encBits) (encProd encUnary encBits) := by polytime
-  have hiter := ComputableInPolyTime.iterateWith hpar hcount
-    ((ComputableInPolyTime.finiteConfig_init hword machine.initial).prod (.const true))
-    hstep hB fun x i hi => by
-      have hsb := spaceBound_iterate_zppSimStep machine Tpoly pO VO
-        ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) (inputWord x) i
-      have hcfg_le := (hcf _ _ _ _ hsb).trans
+  have hit := (IsOraclePPTOn.iterateWith_spec
+    (step := fun x st => OracleComp.interpret ProbOracleComp.query
+      (zppSimStepProg machine progSim (parOf x) st))
+    (hcount := hcount)
+    (hinitial := (ComputableInPolyTime.finiteConfig_init hword machine.initial).prod (.const true))
+    (hstep := hstep_ppt)
+    (invariant := fun x i st => FiniteConfig.SpaceBound (inputWord x).length i 1 st.1)
+    (hbase := fun _ => FiniteConfig.spaceBound_init _ _ _)
+    (hpreserve := fun _ _ st _ hinv _ hnext => by
+      dsimp only [zppSimStepProg] at hnext
+      split_ifs at hnext with hq
+      · rw [OracleComp.interpret_map] at hnext
+        obtain ⟨ans, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+        have hs := machine.spaceBound_answerStep (fun _ => ans.getD false) hinv
+        rw [machine.answerStep_bit (fun _ => ans.getD false)] at hs; simpa [hq] using hs
+      · rw [OracleComp.eq_of_mem_supportWith_pure hnext]
+        have hs := machine.spaceBound_answerStep (fun _ => false) hinv
+        rw [machine.answerStep_bit (fun _ => false)] at hs; simpa [hq] using hs)
+    (hsize := hB)
+    (hbound := fun x i st hi hinv => by
+      have hcfg_le := (hcf _ _ _ _ hinv).trans
         (Nat.mul_le_mul_left cf (length_simInputWord_add_step_le p Tpoly x hi))
-      calc (encProd encFiniteConfig encBool
-              ((zppSimStep machine Tpoly pO VO
-                  ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)))^[i]
-                (FiniteConfig.init machine.initial (inputWord x), true))).length
+      calc (encProd encFiniteConfig encBool st).length
           ≤ 2 * (cf * (2 * (encProd enc encBits x).length + 1 +
               p.eval (encProd enc encBits x).length +
               Tpoly.eval (encProd enc encBits x).length + 2)) + 2 := by enc_len at hcfg_le ⊢
         _ = Bpoly.eval (encProd enc encBits x).length := by
             simp only [Bpoly, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_C,
-              Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
-            ring
-  exact (show ComputableInPolyTime
-      (fun st : FiniteConfig k Bool (Fin m) Unit × Bool => st.2 && st.1.tapes.output.headD false)
-      (encProd encFiniteConfig encBool) encBool by fun_prop).comp hiter
+              Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]; ring)).1
+  refine ⟨fun x => (fun st : FiniteConfig k Bool (Fin m) Unit × Bool =>
+      st.2 && st.1.tapes.output.headD false) <$>
+      OracleComp.iterate (Tpoly.eval (enc x.1).length)
+        (zppSimStepProg machine progSim (parOf x))
+        (FiniteConfig.init machine.initial (inputWord x), true),
+    IsOraclePPTOn.isOraclePolyTimeOn (by
+      simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+      exact hit.map (by fun_prop)), fun x => ?_⟩
+  rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
+  have hstep_eq : (fun st => OracleComp.interpret (m := Id) (languageOracle A)
+      (zppSimStepProg machine progSim (parOf x) st)) =
+      zppSimStep machine Tpoly pO VO ((enc x.1).length, x.2.drop (p.eval (enc x.1).length)) := by
+    funext st; simp only [zppSimStepProg, zppSimStep]
+    split_ifs <;>
+      simp only [OracleComp.interpret_map, OracleComp.interpret_pure, hSim_eq, parOf] <;> rfl
+  exact congrArg (fun f =>
+    let final := f^[Tpoly.eval (enc x.1).length]
+      (FiniteConfig.init machine.initial (inputWord x), true)
+    final.2 && final.1.tapes.output.headD false) hstep_eq
 
 open Classical in
 /-- Zero false positives of `zppSimVerifier`: when `V` never accepts a non-member `a ∉ L` and `VO`
@@ -1110,12 +1189,12 @@ private theorem three_mul_two_pow_le_four_mul_card_zppSimVerifier {O : Set (List
   dsimp only [n, Spoly] at hpart h4
   omega
 
-/-- **`RP^{ZPP} = RP`** [Gill][Gill1977], [Zachos][Zachos1988]: any oracle in `ZPP` adds zero
-power to `RP`, for every instance encoding. -/
-theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)
-    (enc : α ↪ List Bool) : RPWithOracle O enc = RP enc := by
+/-- **`RP^{ZPP^A} ⊆ RP^A`** [Gill][Gill1977], [Zachos][Zachos1988]: any oracle in `ZPP^A` adds
+zero power to `RP` over `A`, for every instance encoding. -/
+theorem RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle {A O : Set (List Bool)}
+    (hO : O ∈ ZPPWithOracle A encBits) (enc : α ↪ List Bool) :
+    RPWithOracle O enc ⊆ RPWithOracle A enc := by
   classical
-  refine Set.Subset.antisymm ?_ (RP_subset_RPWithOracle O enc)
   rintro L ⟨p, V, hV, hL⟩
   obtain ⟨pO, VO, hVO, hVO_dec⟩ := hO
   obtain ⟨program, hcert, hprogram⟩ := hV
@@ -1123,8 +1202,8 @@ theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encB
   let Tpoly : Polynomial ℕ := Polynomial.C c * (2 * Polynomial.X + 1 + p + 1) ^ d
   let Spoly : Polynomial ℕ := zppSimSpoly Tpoly pO
   let Wsim : α × List Bool → Bool := zppSimVerifier enc machine p Tpoly pO VO
-  have hWsim : ComputableInPolyTime Wsim (encProd enc encBits) encBool :=
-    computableInPolyTime_zppSimVerifier enc machine p Tpoly pO hVO
+  have hWsim : ComputableInPolyTimeWithOracle A Wsim (encProd enc encBits) encBool :=
+    computableInPolyTimeWithOracle_zppSimVerifier enc machine p Tpoly pO hVO
   have htrue_out (a : α) (r : BitString (p.eval (enc a).length)) :
       ((machine.answerStep (fun q => [decide (q.2 ∈ O)]))^[Tpoly.eval (enc a).length]
         (FiniteConfig.init machine.initial
@@ -1142,7 +1221,7 @@ theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encB
     rw [hlo] at hr
     simpa only [encBool_apply, List.headD_cons] using congrArg (fun w => w.headD false) hr
   refine ⟨3 * (p + Spoly), repeatAny enc 3 (p + Spoly) Wsim,
-    computableInPolyTime_repeatAny hWsim 3 (p + Spoly),
+    computableInPolyTimeWithOracle_repeatAny hWsim 3 (p + Spoly),
     decidesWithOneSidedError_repeatAny_of_inv_bound enc (q := 3) (fun a ha => ?_) (fun a ha =>
       zppSimVerifier_false_of_notMem machine hVO_dec (htrue_out a) ((hL a).2 ha))⟩
   set mr := p.eval (enc a).length
@@ -1162,6 +1241,40 @@ theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encB
       _ ≤ 2 * (4 * acc) := Nat.mul_le_mul_left 2 hsum_ge
       _ = 8 * acc := by ring
   omega
+
+/-- **`coRP^{ZPP^A} ⊆ coRP^A`** [Gill][Gill1977], [Zachos][Zachos1988]. -/
+theorem coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle {A O : Set (List Bool)}
+    (hO : O ∈ ZPPWithOracle A encBits) (enc : α ↪ List Bool) :
+    coRPWithOracle O enc ⊆ coRPWithOracle A enc := fun _ hL =>
+  RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle hO enc hL
+
+/-- **`ZPP^{ZPP^A} ⊆ ZPP^A`** [Gill][Gill1977], [Zachos][Zachos1988]: `ZPP^A` is self-low. -/
+theorem ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle {A O : Set (List Bool)}
+    (hO : O ∈ ZPPWithOracle A encBits) (enc : α ↪ List Bool) :
+    ZPPWithOracle O enc ⊆ ZPPWithOracle A enc := by
+  rw [ZPPWithOracle_eq_RPWithOracle_inter_coRPWithOracle,
+    ZPPWithOracle_eq_RPWithOracle_inter_coRPWithOracle]
+  exact Set.inter_subset_inter
+    (RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle hO enc)
+    (coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle hO enc)
+
+/-- **`P^{ZPP^A} ⊆ ZPP^A`**: deterministic polynomial time with a `ZPP^A` oracle stays inside
+`ZPP^A`. -/
+theorem PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle {A O : Set (List Bool)}
+    (hO : O ∈ ZPPWithOracle A encBits) (enc : α ↪ List Bool) :
+    PWithOracle O enc ⊆ ZPPWithOracle A enc :=
+  (PWithOracle_subset_ZPPWithOracle O enc).trans
+    (ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle hO enc)
+
+/-- **`RP^{ZPP} = RP`** [Gill][Gill1977], [Zachos][Zachos1988]: any oracle in `ZPP` adds zero
+power to `RP`, for every instance encoding. -/
+theorem RPWithOracle_eq_RP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)
+    (enc : α ↪ List Bool) : RPWithOracle O enc = RP enc :=
+  Set.Subset.antisymm
+    ((RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle
+        (ZPP_subset_ZPPWithOracle ∅ encBits hO) enc).trans
+      fun _ ⟨p, V, hV, hL⟩ => ⟨p, V, hV.computableInPolyTime empty_mem_P, hL⟩)
+    (RP_subset_RPWithOracle O enc)
 
 /-- **`coRP^{ZPP} = coRP`** [Gill][Gill1977], [Zachos][Zachos1988]. -/
 theorem coRPWithOracle_eq_coRP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)

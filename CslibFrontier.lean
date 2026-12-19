@@ -14087,6 +14087,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Spec
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG
+public import CslibFrontier.Computability.Complexity.Classes.S2P.SearchToDecision
 public import CslibFrontier.Computability.CostedIR.Reductions.Compose
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
