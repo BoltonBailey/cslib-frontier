@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
@@ -28,15 +29,15 @@ Definition 7.2][AroraBarak09]:
 * `Cslib.Complexity.mem_P_iff_exists_mem_DTIME`: `P = ⋃ k, DTIME (n ^ k)`.
 * `Cslib.Complexity.mem_NP_iff_exists_mem_NTIME`: `NP = ⋃ k, NTIME (n ^ k)`, through the machine
   characterization `Cslib.Complexity.mem_NP_iff_decidableInPolyTime`.
-* `Cslib.Complexity.mem_BPP_iff_exists_mem_BPTIME`: `BPP = ⋃ k, BPTIME (n ^ k)`, where a verifier
-  is run on sampled coins by a fair-coin machine compiled with a halting polynomial clock
-  (`Cslib.Probability.IsPPTOn.exists_halting_machine`), and a fair-coin machine halting within `T`
-  steps is a verifier replaying `T` coins
-  (`Turing.MultiTapePTM.computableInPolyTime_decide_runClosedCoins`).
+* `Cslib.Complexity.mem_PromiseBPP_iff_exists_mem_PromiseBPTIME`,
+  `Cslib.Complexity.PromiseBPTIME_pow_subset_PromiseBPP`: `PromiseBPP = ⋃ k, PromiseBPTIME (n ^ k)`,
+  from which `Cslib.Complexity.mem_BPP_iff_exists_mem_BPTIME` follows via `PromiseProblem.ofSet`.
 
 ## Main results
 
 * `Cslib.Complexity.mem_P_iff_exists_mem_DTIME`, `Cslib.Complexity.mem_NP_iff_exists_mem_NTIME`,
+  `Cslib.Complexity.mem_PromiseBPP_iff_exists_mem_PromiseBPTIME`,
+  `Cslib.Complexity.PromiseBPTIME_pow_subset_PromiseBPP`,
   `Cslib.Complexity.mem_BPP_iff_exists_mem_BPTIME`: the polynomial classes are unions of time
   classes.
 
@@ -86,57 +87,64 @@ theorem mem_NP_iff_exists_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : Se
   · rintro ⟨d, c₁, c₂, hA⟩
     exact ⟨_, polyBounded_linear_pow enc c₁ c₂ d, hA⟩
 
-/-- The right answer of a bounded-error verifier, on at least two thirds of the random strings. -/
-private theorem DecidesWithBoundedError.two_mul_le {α : Type} {enc : α ↪ List Bool}
-    {p : Polynomial ℕ} {V : α × List Bool → Bool} {A : Set α}
-    (h : DecidesWithBoundedError enc p V A) (a : α) :
-    2 * 2 ^ p.eval (enc a).length ≤ 3 * (Finset.univ.filter fun r : Fin (p.eval (enc a).length) →
-      Bool => V (a, List.ofFn r) = MultiTapeTM.indicator A a).card := by
-  by_cases ha : a ∈ A
-  · simpa [MultiTapeTM.indicator, ha] using (h a).1 ha
-  · simpa [MultiTapeTM.indicator, ha] using (h a).2 ha
-
-/-- **`BPP` is the union of the classes `BPTIME (n ^ k)`** [Arora and Barak, Definition 7.2,
-Section 7.1][AroraBarak09]: a polynomial-time verifier run on uniformly sampled random strings is
-a fair-coin machine halting within a polynomial clock, and a fair-coin machine halting within the
-clock `T` is a verifier replaying random strings of length `T`. -/
-theorem mem_BPP_iff_exists_mem_BPTIME {α : Type} {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ BPP enc ↔ ∃ k, A ∈ BPTIME enc (· ^ k) := by
-  rw [mem_BPP]
+/-- **`PromiseBPP` is the union of the classes `PromiseBPTIME (n ^ k)`**: a polynomial-time
+verifier run on uniformly sampled random strings is a fair-coin machine halting within a polynomial
+clock, and a fair-coin machine halting within the clock `T` is a verifier replaying random strings
+of length `T`. -/
+theorem mem_PromiseBPP_iff_exists_mem_PromiseBPTIME {α : Type} {enc : α ↪ List Bool}
+    {Q : PromiseProblem α} :
+    Q ∈ PromiseBPP enc ↔ ∃ k, Q ∈ PromiseBPTIME enc (· ^ k) := by
+  rw [mem_PromiseBPP_iff]
   constructor
-  · rintro ⟨p, V, hV, hA⟩
-    -- sample a random string and run the verifier on it
+  · rintro ⟨p, V, hV, hQ⟩
     obtain ⟨k, State, hfinite, machine, c, d, heval, hhalt⟩ :=
       (isPPTOn_sampleVerify p hV).exists_halting_machine
-    refine ⟨d, c * 2 ^ d, c, k, State, hfinite, machine,
-      MultiTapePTM.DecidesWithBoundedErrorInTime.mono (t := fun a => c * ((enc a).length + 1) ^ d)
-        (fun a => ⟨hhalt (enc a), ?_⟩) fun a => Nat.mul_add_one_pow_le_two_pow c d _⟩
-    rw [← heval a, show [MultiTapeTM.indicator A a] = encBool (MultiTapeTM.indicator A a) from rfl,
-      Probability.PMF.map_apply_of_injective _ encBool.injective, ProbComp.eval_map,
-      BitString.eval_sampleList, BitString.uniformList_map_apply]
-    exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mpr (hA.two_mul_le a)
-  · rintro ⟨d, c₁, c₂, k, State, hfinite, machine, hA⟩
-    -- replay the coins
+    have hprob (a : α) (b : Bool) (hb : BoundedErrorAt enc p V a b) :
+        (2 : ℝ≥0∞) / 3 ≤ ProbComp.eval (machine.runClosed (c * ((enc a).length + 1) ^ d)
+          (enc a)) [b] := by
+      rw [← heval a, show [b] = encBool b from rfl,
+        Probability.PMF.map_apply_of_injective _ encBool.injective, ProbComp.eval_map,
+        BitString.eval_sampleList, BitString.uniformList_map_apply]
+      exact ENNReal.two_div_three_le_natCast_div_two_pow_iff.mpr hb
+    exact ⟨d, c * 2 ^ d, c, k, State, hfinite, machine,
+      MultiTapePTM.SolvesPromiseWithBoundedErrorInTime.mono
+        (t := fun a => c * ((enc a).length + 1) ^ d)
+        (fun a => ⟨hhalt (enc a), fun ha => hprob a true ((hQ a).1 ha),
+          fun ha => hprob a false ((hQ a).2 ha)⟩)
+        fun a => Nat.mul_add_one_pow_le_two_pow c d _⟩
+  · rintro ⟨d, c₁, c₂, k, State, hfinite, machine, hQ⟩
     refine ⟨Polynomial.C c₁ * Polynomial.X ^ d + Polynomial.C c₂,
       fun x => decide (machine.runClosedCoins x.2 (enc x.1) = [true]),
       MultiTapePTM.computableInPolyTime_decide_runClosedCoins machine, fun a => ?_⟩
     have heval : (Polynomial.C c₁ * Polynomial.X ^ d + Polynomial.C c₂).eval (enc a).length =
-        c₁ * (enc a).length ^ d + c₂ := by
-      simp
-    have hprob := (hA a).2
+        c₁ * (enc a).length ^ d + c₂ := by simp
+    obtain ⟨-, hyes, hno⟩ := hQ a
     rw [MultiTapePTM.eval_runClosed_eq_map_coins, BitString.uniformList_map_apply,
-      ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hprob
-    dsimp only [DecidesWithBoundedError, PromiseProblem.SolvesWithBoundedError, BoundedErrorAt]
+      ENNReal.two_div_three_le_natCast_div_two_pow_iff] at hyes hno
+    dsimp only [BoundedErrorAt]
     rw [heval]
-    constructor
-    · intro (ha : a ∈ A)
-      simpa [MultiTapeTM.indicator, ha] using hprob
-    · intro (ha : a ∉ A)
-      refine hprob.trans (Nat.mul_le_mul_left 3 (Finset.card_le_card fun r => ?_))
-      simp only [MultiTapeTM.indicator, ha, Finset.mem_filter, Finset.mem_univ, true_and,
-        decide_eq_false_iff_not]
-      intro hr
-      rw [hr]
-      decide
+    refine ⟨fun ha => by simpa [decide_eq_true_eq] using hyes ha, fun ha => ?_⟩
+    refine (hno ha).trans (Nat.mul_le_mul_left 3 (Finset.card_le_card fun r => ?_))
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_false_iff_not]
+    intro hr
+    rw [hr]
+    decide
+
+/-- Every polynomial `PromiseBPTIME` class is contained in `PromiseBPP`. -/
+theorem PromiseBPTIME_pow_subset_PromiseBPP {α : Type} (enc : α ↪ List Bool) (k : ℕ) :
+    PromiseBPTIME enc (· ^ k) ⊆ PromiseBPP enc := fun _ hQ =>
+  mem_PromiseBPP_iff_exists_mem_PromiseBPTIME.mpr ⟨k, hQ⟩
+
+/-- **`BPP` is the union of the classes `BPTIME (n ^ k)`** [Arora and Barak, Definition 7.2,
+Section 7.1][AroraBarak09]: the decision-problem specialization of
+`Cslib.Complexity.mem_PromiseBPP_iff_exists_mem_PromiseBPTIME`. -/
+theorem mem_BPP_iff_exists_mem_BPTIME {α : Type} {enc : α ↪ List Bool} {A : Set α} :
+    A ∈ BPP enc ↔ ∃ k, A ∈ BPTIME enc (· ^ k) := by
+  simp only [← ofSet_mem_PromiseBPP, ← ofSet_mem_PromiseBPTIME]
+  exact mem_PromiseBPP_iff_exists_mem_PromiseBPTIME
+
+private example (Q : PromiseProblem (List Bool)) :
+    Q ∈ PromiseBPP encBits ↔ ∃ k, Q ∈ PromiseBPTIME encBits (· ^ k) :=
+  mem_PromiseBPP_iff_exists_mem_PromiseBPTIME
 
 end Cslib.Complexity

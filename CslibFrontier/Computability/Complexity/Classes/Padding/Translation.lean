@@ -10,22 +10,22 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OPrimitives
 
 /-!
 # Translation of deterministic time collapses
 
 If `DTIME f₁ ⊆ DTIME f₂`, then `DTIME (f₁ ∘ G) ⊆ DTIME (f₂ ∘ G)` for every padding function `G`
 with `n < G n` computable in polynomial time in binary. A word `x` of length `m` is padded to
-length exactly `G m` by prefixing `G m - m - 1` ones and a zero. The padded problem accepts `y`
-when, after removing the leading ones and one zero, the remainder `x` satisfies `G |x| ≤ |y|` and
-lies in the original problem. The guard costs `O(|y|)` and the writer `O(G m)`, so the transfer
-loses only constant factors. Since `G` runs in polynomial time on binary input, `G m` has
+length exactly `G m` by prefixing `G m - m - 1` ones and a zero. The shared guarded unpadding
+helper `Cslib.Complexity.Translation.guardedUnpad G` recovers `unpad y` when `G |unpad y| ≤ |y|`
+and falls back to `[]` otherwise; the internal preimage along `guardedUnpad G` tests membership of
+`[]` on guard failure (charging the constant `f₁ (G 0)` in the shared time budget) and round-trips
+on every word produced by `pad (G |x|) x`. The guarded unpadding costs `O(|y|)` and the writer
+`O(G m)`, so the transfer loses only constant factors across deterministic, probabilistic, and
+promise probabilistic time. Since `G` runs in polynomial time on binary input, `G m` has
 polylogarithmically many bits, so `G m ≤ 2 ^ polylog m`: padding is at most quasi-polynomial.
 Exponential bounds are handled by taking `f₁`, `f₂` exponential and `G` slowly growing.
 
@@ -35,6 +35,12 @@ only hypotheses on the bounds are that `f₁` is monotone and `n ≤ f₁ n`, `n
 
 ## Main results
 
+* `Cslib.Complexity.Translation.guardedUnpad`, `Cslib.Complexity.Translation.guardedUnpad_pad`,
+  `Cslib.Complexity.Translation.preimage_pad_guardedUnpad`,
+  `Cslib.Complexity.Translation.computableInO_guardedUnpad`,
+  `Cslib.Complexity.Translation.length_add_comp_guardedUnpad_le`,
+  `Cslib.Complexity.Translation.pad_add_comp_le`: guarded unpadding helper and time budgets shared
+  between deterministic and probabilistic translation lemmas.
 * `Cslib.Complexity.DTIME_comp_subset_of_subset`: a deterministic time collapse transfers along
   a polynomial-time padding function.
 
@@ -147,6 +153,55 @@ theorem computableInO_guard (hG : ComputableInPolyTime G encNat encNat) :
     simp only [Function.comp_apply]
     omega
 
+/-- Guarded unpadding: recover `unpad y` when `G |unpad y| ≤ |y|`, and return `[]` otherwise. -/
+@[expose]
+def guardedUnpad (G : ℕ → ℕ) (y : List Bool) : List Bool :=
+  if decide (G (unpad y).length ≤ y.length) then unpad y else []
+
+/-- Guarded unpadding recovers `x` from `pad (G |x|) x` whenever `∀ n, n < G n`. -/
+@[simp, scoped grind =]
+theorem guardedUnpad_pad (hlt : ∀ n, n < G n) (x : List Bool) :
+    guardedUnpad G (pad (G x.length) x) = x := by
+  simp only [guardedUnpad, unpad_pad, length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
+
+/-- Guarded unpadding runs in linear time and space. -/
+theorem computableInO_guardedUnpad (hG : ComputableInPolyTime G encNat encNat) :
+    ComputableInOWithOutput (guardedUnpad G) encBits encBits (fun y => y.length) fun y =>
+      y.length := by
+  have hite := (computableInO_guard hG).ite computableInO_unpad
+    (ComputableInOWithOutput.const (encMid := encBits) [])
+  refine hite.mono 4 (fun y => ?_) fun y => ?_
+  all_goals
+    simp only [encBits_apply]
+    split_ifs <;> omega
+
+/-- Time budget for pulling back a problem in time `f₁ ∘ G` along `guardedUnpad G`. -/
+theorem length_add_comp_guardedUnpad_le {f₁ : ℕ → ℕ} (hf₁ : Monotone f₁) (hf₁n : ∀ n, n ≤ f₁ n)
+    (y : List Bool) :
+    y.length + (f₁ ∘ G) (guardedUnpad G y).length ≤
+      (2 + f₁ (G 0)) * f₁ y.length + (2 + f₁ (G 0)) := by
+  simp only [Function.comp_apply, guardedUnpad]
+  have hy := hf₁n y.length
+  split_ifs with hg
+  · have hmono := hf₁ (of_decide_eq_true hg)
+    nlinarith
+  · simp only [List.length_nil]
+    nlinarith
+
+/-- Pullback round-trip for a set along `pad (G |·|)` and `guardedUnpad G`. -/
+theorem preimage_pad_guardedUnpad (hlt : ∀ n, n < G n) (A : Set (List Bool)) :
+    (fun x => pad (G x.length) x) ⁻¹' (guardedUnpad G ⁻¹' A) = A := by
+  ext x
+  simp only [Set.mem_preimage, guardedUnpad_pad hlt]
+
+/-- Time budget for pulling back a problem in time `f₂` along `pad (G |·|)`. -/
+theorem pad_add_comp_le {f₂ : ℕ → ℕ} (hf₂n : ∀ n, n ≤ f₂ n) (hlt : ∀ n, n < G n)
+    (x : List Bool) :
+    G x.length + f₂ (pad (G x.length) x).length ≤ 2 * (f₂ ∘ G) x.length + 2 := by
+  have := hf₂n (G x.length)
+  simp only [Function.comp_apply, length_pad (hlt x.length)]
+  omega
+
 end Translation
 
 /-- **Translation of deterministic time collapses.** If `DTIME f₁ ⊆ DTIME f₂`, then the collapse
@@ -157,37 +212,10 @@ theorem DTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoton
     (h : DTIME encBits f₁ ⊆ DTIME encBits f₂) :
     DTIME encBits (f₁ ∘ G) ⊆ DTIME encBits (f₂ ∘ G) := by
   intro A hA
-  classical
-  let guard (y : List Bool) := decide (G (Translation.unpad y).length ≤ y.length)
-  let B : Set (List Bool) :=
-    {y | (if guard y then indicator A (Translation.unpad y) else false) = true}
-  have hguard : ComputableInOWithOutput guard encBits encBool (fun y => y.length) fun y =>
-    y.length :=
-    Translation.computableInO_guard hG
-  have hdec := hguard.ite
-    ((computableInO_indicator_of_mem_DTIME hA).comp Translation.computableInO_unpad)
-    (ComputableInOWithOutput.const (encMid := encBool) false)
-  have hB : B ∈ DTIME encBits f₁ := by
-    refine setOf_mem_DTIME_of_computableInO
-      (hdec.mono (T' := fun y => f₁ y.length) (S' := fun y => f₁ y.length) 4
-        (fun y => ?_) fun y => ?_) fun _ => le_rfl
-    all_goals
-      have hy := hf₁n y.length
-      have hu := Translation.length_unpad_le y
-      simp only [Function.comp_apply, encBits_apply]
-      split_ifs with hg
-      · have := hf₁ (of_decide_eq_true hg)
-        omega
-      · omega
-  have hpre : A = (fun x => Translation.pad (G x.length) x) ⁻¹' B := by
-    ext x
-    simp only [Set.mem_preimage, B, Set.mem_ofPred_eq, guard, Translation.unpad_pad,
-      Translation.length_pad (hlt x.length), le_refl, decide_true, ↓reduceIte]
-    simp [indicator]
-  rw [hpre]
-  refine preimage_mem_DTIME (C := 2) (h hB) (Translation.computableInO_pad hG hlt) fun x => ?_
-  have := hf₂n (G x.length)
-  simp only [encBits_apply, Translation.length_pad (hlt x.length), Function.comp_apply]
-  omega
+  rw [← Translation.preimage_pad_guardedUnpad hlt A]
+  exact preimage_mem_DTIME
+    (h (preimage_mem_DTIME hA (Translation.computableInO_guardedUnpad hG)
+      (Translation.length_add_comp_guardedUnpad_le hf₁ hf₁n)))
+    (Translation.computableInO_pad hG hlt) (Translation.pad_add_comp_le hf₂n hlt)
 
 end Cslib.Complexity

@@ -3748,6 +3748,7 @@ public import CslibFrontier.Probability.PMF.RealExpect
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.StrongProduct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.RadixRounds
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
+public import CslibFrontier.Computability.Complexity.Classes.Padding.PromiseBPTIME
 public import CslibFrontier.Computability.Circuit.Quantum.Universal
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.UniqueEOPL
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
@@ -4356,6 +4357,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Transference
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.SubtreeCount
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentInterface
 public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.PromiseProbabilisticPolynomial
 public import CslibFrontier.Algorithms.LatticeReduction.SampleD
 public import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
