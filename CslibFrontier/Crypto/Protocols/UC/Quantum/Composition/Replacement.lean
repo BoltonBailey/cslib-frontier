@@ -85,12 +85,7 @@ theorem qExec_compose_hybridSim
 
 open scoped NNReal
 
-/-- A routed port lends the wires of its selected branch, which form a finite type. -/
-local instance finiteLendSum {A B : Type} {L : A → Type} {R : B → Type}
-    [∀ a, Finite (L a)] [∀ b, Finite (R b)] (q : A ⊕ B) : Finite (Sum.elim L R q) := by
-  cases q with
-  | inl a => exact inferInstanceAs (Finite (L a))
-  | inr b => exact inferInstanceAs (Finite (R b))
+attribute [local instance] finiteLendSum
 
 variable
   [∀ k p, Finite (LP k p)] [∀ k q, Finite (LN k q)] [∀ k p, Finite (LS k p)]

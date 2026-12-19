@@ -14299,6 +14299,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ExactThreeSAT
 public import CslibFrontier.Computability.Circuit.Arithmetic.BasisCircuit
 public import CslibFrontier.DataStructure.SearchTree.Basic
 public import CslibFrontier.Crypto.Protocols.PKE.NaorYung.Word
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Replacement
 public import CslibFrontier.GameTheory.Bimatrix.ZeroSum
 public import CslibFrontier.Foundations.Algebra.Homological.SnakeFiveNineLongExactSchanuelAndHilbertSyzygy.HilbertSyzygy
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
@@ -18243,6 +18244,7 @@ public import CslibFrontier.Crypto.Computational.MerkleHellman
 public import CslibFrontier.Crypto.Computational.Paillier.Malleability
 public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Security
 public import CslibFrontier.Crypto.Computational.Encryption.CompositionCounterexamples
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Foundations.RelationAlgebra.Finite

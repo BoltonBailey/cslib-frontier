@@ -275,4 +275,11 @@ theorem emulatesWithin_iff_qAdvantage_toQ (π : Protocol n In Out NetQ₁ NetR�
     exact ⟨S, pS, hS, hSg, fun C Z pZ hZ κ z =>
       (qAdvantage_classical π φ A S C Z κ z).trans_le (hadv C Z pZ hZ κ z)⟩
 
+/-- A routed port lends the wires of its selected branch, which form a finite type. -/
+theorem finiteLendSum {A B : Type} {L : A → Type} {R : B → Type}
+    [∀ a, Finite (L a)] [∀ b, Finite (R b)] (q : A ⊕ B) : Finite (Sum.elim L R q) := by
+  cases q with
+  | inl a => exact inferInstanceAs (Finite (L a))
+  | inr b => exact inferInstanceAs (Finite (R b))
+
 end Cslib.Crypto.Protocols.UC.Quantum
