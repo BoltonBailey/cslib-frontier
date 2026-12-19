@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -99,6 +100,52 @@ theorem splitVertex_eq_splitVertex_iff_of_mem {G : Graph} {u v r r' : ℕ} (hv :
     G.splitVertex u r = G.splitVertex v r' ↔ u = v ∧ r = r' := by
   rw [splitVertex_eq_splitVertex_iff]
   exact ⟨fun h => ⟨eq_of_idxOf_eq hv h.1, h.2⟩, fun h => ⟨h.1 ▸ rfl, h.2⟩⟩
+
+/-- The vertex split has distinct unordered edges when the directed graph has distinct
+vertices and arcs with declared endpoints. In particular, antiparallel arcs of the directed
+graph give distinct edges after the split. -/
+theorem split_unordered_edges_nodup (G : Graph) (vertices : G.vertices.Nodup)
+    (arcs : G.edges.Nodup)
+    (declared : ∀ e ∈ G.edges, e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices) :
+    (G.split.edges.map fun e => s(e.1, e.2)).Nodup := by
+  let gadget (i r : ℕ) : Sym2 ℕ := s(Nat.pair i r, Nat.pair i (r + 1))
+  let joint (e : ℕ × ℕ) : Sym2 ℕ := s(G.splitVertex e.1 2, G.splitVertex e.2 0)
+  let ids := G.vertices.map G.vertices.idxOf
+  have ordered :
+      (G.split.edges.map fun e => s(e.1, e.2)) =
+        (ids.flatMap fun i => [0, 1].map (gadget i)) ++ G.edges.map joint := by
+    simp only [split, List.map_append, List.map_flatMap, List.flatMap_map, List.map_map,
+      List.map_cons, List.map_nil, Function.comp_def, ids, gadget, joint, splitVertex]
+  have ids_nodup : ids.Nodup :=
+    vertices.map_on fun _ _ _ hv eq => eq_of_idxOf_eq hv eq
+  rw [ordered]
+  refine List.Nodup.append (List.nodup_flatMap_map ids_nodup (fun _ => by decide) ?_) ?_ ?_
+  · intro i r j t eq
+    rcases Sym2.eq_iff.mp eq with ⟨first, _⟩ | ⟨first, second⟩
+    · exact Nat.pair_eq_pair.mp first
+    · have h := (Nat.pair_eq_pair.mp first).2
+      have h' := (Nat.pair_eq_pair.mp second).2
+      omega
+  · refine arcs.map_on ?_
+    intro e he f hf eq
+    obtain ⟨h₀, h₁⟩ := declared f hf
+    rcases Sym2.eq_iff.mp eq with ⟨first, second⟩ | ⟨first, _⟩
+    · exact Prod.ext ((splitVertex_eq_splitVertex_iff_of_mem h₀).mp first).1
+        ((splitVertex_eq_splitVertex_iff_of_mem h₁).mp second).1
+    · have impossible := (splitVertex_eq_splitVertex_iff.mp first).2
+      omega
+  · refine List.disjoint_left.mpr ?_
+    intro z hz hj
+    obtain ⟨i, _, h⟩ := List.mem_flatMap.mp hz
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp h
+    obtain ⟨e, _, eq⟩ := List.mem_map.mp hj
+    have slot : r = 0 ∨ r = 1 := by simpa using hr
+    rcases Sym2.eq_iff.mp eq with ⟨first, _⟩ | ⟨first, second⟩
+    · have impossible := (Nat.pair_eq_pair.mp first).2
+      omega
+    · have h₀ := (Nat.pair_eq_pair.mp first).2
+      have h₁ := (Nat.pair_eq_pair.mp second).2
+      omega
 
 /-- Splitting a vertex adds one incident gadget edge to each of its in and out copies.
 The middle copy has two gadget edges and no external edges. -/
