@@ -4811,6 +4811,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.ProverDelayer
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Algorithms.Lean.Huffman.Optimality
 public import CslibFrontier.MachineLearning.Replicable.Composition
+public import CslibFrontier.Crypto.Protocols.WHIR.RoundSoundness
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineTerms
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali
@@ -6524,6 +6525,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.Matr
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.ImplicitRootClosure
+public import CslibFrontier.Crypto.Protocols.WHIR.ConstrainedRS
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
 public import CslibFrontier.Logics.FirstOrder.Problems.IndependentSetReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
@@ -16173,6 +16175,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.PP
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
 public import CslibFrontier.Probability.RandomMatrix.WignerSemicircle
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMSaturate
+public import CslibFrontier.Crypto.Protocols.WHIR.OutOfDomain
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Clauses
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certificates
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Abort.RandomOracle
