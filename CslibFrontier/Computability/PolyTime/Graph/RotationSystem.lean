@@ -152,4 +152,26 @@ polynomial time. -/
     ComputableInPolyTime (fun x => verifyGenusZero (G x) (c x)) enc encBool := by
   simpa only [Function.comp_def] using computableInPolyTime_verifyGenusZero.comp (hG.prod hc)
 
+/-- Having declared endpoints and a numerical genus-zero rotation is in NP.
+The witness is the binary successor table for the rotation. -/
+theorem numericalGenusZero_mem_NP :
+    {G : Graph | (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧
+      ∃ r : RotationSystem G, r.NumericalGenusZero} ∈ NP encGraph := by
+  let decoder : Decoder encRotationCertificate :=
+    Decoder.nat.list.map RotationCertificate.mk RotationCertificate.successor
+      (fun _ => rfl) (fun _ => rfl)
+  refine mem_NP_of_check (p := 10 * (Polynomial.X + 1) ^ 2) decoder
+    computableInPolyTime_verifyGenusZero ?_ ?_
+  · intro G c hc
+    obtain ⟨rotation, genus⟩ := (verifyGenusZero_eq_true_iff G c).mp hc
+    refine ⟨?_, decode G c rotation, genus⟩
+    simp only [verifyRotation, Bool.and_eq_true, List.all_eq_true, List.any_eq_true,
+      decide_eq_true_eq, exists_eq_right, and_assoc] at rotation
+    exact rotation.1
+  · rintro G ⟨declared, hasRotation⟩
+    obtain ⟨c, size, accept⟩ := (exists_bounded_certificate_iff G declared).mp hasRotation
+    refine ⟨c, accept, ?_⟩
+    simpa only [Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_add,
+      Polynomial.eval_ofNat, Polynomial.eval_one, Polynomial.eval_X] using size
+
 end Cslib.Complexity.Graph.RotationCertificate

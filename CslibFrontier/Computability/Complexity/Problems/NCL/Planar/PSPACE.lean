@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reachability
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.EdgeToEdge
 import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GraphPolyTime
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Alternation.NP
 import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.Equivalence
 import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 
 /-!
 # Planar AND/OR multigraph reachability is in PSPACE
@@ -40,32 +38,15 @@ namespace Cslib.Complexity.NCL
 open _root_.Turing.MultiTapeTM
 
 private theorem isPlanar_mem_NP : {g : AndOrGraph | g.IsPlanar} ∈ NP encAndOrGraph := by
-  let D : Decoder Graph.encRotationCertificate :=
-    Decoder.nat.list.map Graph.RotationCertificate.mk Graph.RotationCertificate.successor
-      (fun _ => rfl) (fun _ => rfl)
-  have hg := AndOrGraph.computableInPolyTime_incidenceGraph
-  have hcheck : ComputableInPolyTime
-      (fun p : AndOrGraph × Graph.RotationCertificate =>
-        Graph.RotationCertificate.verifyGenusZero p.1.incidenceGraph p.2)
-      (encProd encAndOrGraph Graph.encRotationCertificate) encBool := by fun_prop
-  obtain ⟨p, hp⟩ :=
-    AndOrGraph.computableInPolyTime_incidenceGraph.polyBounded_length.exists_polynomial
-  have hequiv (x : AndOrGraph) :=
-    (Graph.RotationSystem.exists_numericalGenusZero_iff_exists_polygonalDrawing
-      (AndOrGraph.incidenceGraph_endpoints x)).symm.trans
-      (Graph.RotationCertificate.exists_bounded_certificate_iff x.incidenceGraph
-        (AndOrGraph.incidenceGraph_endpoints x))
-  refine mem_NP_of_check (p := 10 * (p + 1) ^ 2) D hcheck ?_ ?_
-  · intro x c hc
-    obtain ⟨hr, hn⟩ := (Graph.RotationCertificate.verifyGenusZero_eq_true_iff _ _).mp hc
-    exact (Graph.RotationSystem.exists_numericalGenusZero_iff_exists_polygonalDrawing
-      (AndOrGraph.incidenceGraph_endpoints x)).mp ⟨_, hn⟩
-  · intro x hx
-    obtain ⟨c, hsize, hc⟩ := (hequiv x).mp hx
-    refine ⟨c, hc, hsize.trans ?_⟩
-    simpa only [Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_add,
-      Polynomial.eval_ofNat, Polynomial.eval_one] using
-        Nat.mul_le_mul_left 10 (Nat.pow_le_pow_left (Nat.add_le_add_right (hp x) 1) 2)
+  refine (show PolyTimeReducible encAndOrGraph encGraph {g | g.IsPlanar}
+    {G | (∀ v ∈ G.incidenceVertices, v ∈ G.vertices) ∧ ∃ r : Graph.RotationSystem G,
+      r.NumericalGenusZero} from ⟨AndOrGraph.incidenceGraph,
+      AndOrGraph.computableInPolyTime_incidenceGraph, ?_⟩).mem_NP
+    Graph.RotationCertificate.numericalGenusZero_mem_NP
+  intro g
+  have declared := AndOrGraph.incidenceGraph_endpoints g
+  exact (Graph.RotationSystem.exists_numericalGenusZero_iff_exists_polygonalDrawing
+    declared).symm.trans (and_iff_right declared).symm
 
 private theorem isPlanar_mem_PSPACE : {g : AndOrGraph | g.IsPlanar} ∈ PSPACE encAndOrGraph :=
   (NP_subset_AP.trans AP_subset_PSPACE) isPlanar_mem_NP
