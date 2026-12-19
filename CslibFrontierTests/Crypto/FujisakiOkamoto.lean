@@ -182,7 +182,7 @@ theorem not_noisyCoinPKE_deltaCorrect_quarter : ¬ noisyCoinPKE.DeltaCorrect (1 
     noisyCoinPKE_keyPairMaxFailProb] at h
   norm_num at h
 
-/- ### 3. `GammaSpread` and `indCpaAdvantage` Witnesses -/
+/- ### 3. `GammaSpread` and IND-CPA Witnesses -/
 
 /-- Positive `GammaSpread` witness: `identityPKE` is `0`-spread (`2 ^ (-0) = 1`). -/
 theorem identityPKE_gammaSpread_zero : identityPKE.GammaSpread 0 := by
@@ -201,18 +201,22 @@ theorem not_identityPKE_gammaSpread_one : ¬ identityPKE.GammaSpread 1 := by
 /-- Distinguisher against `identityPKE` that checks whether the challenge ciphertext equals `1`
 achieves two-message IND-CPA advantage `1` on challenge messages `(0, 1)`. -/
 theorem identityPKE_indCpaAdvantage_eq_one :
-    (identityPKE.indCpaAdvantage 0 1 (fun _ c => pure (decide (c = 1))) : ℝ) = 1 := by
-  rw [ExplicitCoinPKE.indCpaAdvantage, Game.coe_advantage, Game.coe_succProbability,
-    Game.coe_succProbability]
+    (Experiment.advantage (identityPKE.indCpaGame 0 1 false fun _ c => pure (decide (c = 1)))
+      (identityPKE.indCpaGame 0 1 true fun _ c => pure (decide (c = 1))) : ℝ) = 1 := by
+  rw [Experiment.coe_advantage]
   simp [ExplicitCoinPKE.indCpaGame, ExplicitCoinPKE.encrypt, identityPKE]
 
 /-- A two-stage adversary against `identityPKE` that chooses `(0, 1)` and checks whether the
 challenge ciphertext equals `1` has two-stage IND-CPA advantage `1`. -/
 theorem identityPKE_cpaAdvantage_eq_one :
-    (identityPKE.cpaAdvantage
-      (⟨fun _ => pure (⟨0, 1⟩, ()), fun _ c => pure (decide (c = 1))⟩ :
-        TwoStage Unit (MessagePair (Fin 4)) (Fin 4) Bool Unit) : ℝ) = 1 := by
-  rw [ExplicitCoinPKE.cpaAdvantage, Experiment.coe_advantage]
+    (Experiment.advantage
+      (identityPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+        (⟨fun _ => pure (⟨0, 1⟩, ()), fun _ c => pure (decide (c = 1))⟩ :
+          TwoStage Unit (MessagePair (Fin 4)) (Fin 4) Bool Unit) false)
+      (identityPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+        (⟨fun _ => pure (⟨0, 1⟩, ()), fun _ c => pure (decide (c = 1))⟩ :
+          TwoStage Unit (MessagePair (Fin 4)) (Fin 4) Bool Unit) true) : ℝ) = 1 := by
+  rw [Experiment.coe_advantage]
   simp [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
     identityPKE]
 
@@ -263,11 +267,18 @@ built from `queryCiphertextGAdv` has IND-CPA advantage `3 / 4` against `identity
 finds `m₁` when the challenge encrypts `m₁`, and finds the independent uniform `m₁` with
 probability `1 / 4` when the challenge encrypts `m₀`. -/
 theorem identityScheme_cpaAdvantage_romCpaReduction :
-    (identityPKE.cpaAdvantage
-      (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) : ℝ) = 3 / 4 := by
-  change (identityScheme.pke.cpaAdvantage
-    (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) : ℝ) = 3 / 4
-  rw [ExplicitCoinPKE.cpaAdvantage, Experiment.coe_advantage]
+    (Experiment.advantage
+      (identityPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+        (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) false)
+      (identityPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+        (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) true) : ℝ) =
+      3 / 4 := by
+  change (Experiment.advantage
+    (identityScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+      (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) false)
+    (identityScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+      (identityScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) true) : ℝ) = 3 / 4
+  rw [Experiment.coe_advantage]
   simp only [PKE.cpaExperiment, ProbComp.eval_bind, eval_lrExperiment, Scheme.romCpaReduction,
     Scheme.romFilterCpaReduction, RandomizedROAdversary.ofDeterministic, ExplicitCoinPKE.toPKE,
     ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, identityScheme_simFilterHit, ite_true,
@@ -321,8 +332,11 @@ example (A : ROAdversary (Fin 8) (Fin 8) (Fin 8) (Fin 8 × Fin 8) (Fin 16))
       Game.advantage (maskedShiftScheme.eagerIndCcaGame A false)
         (maskedShiftScheme.eagerIndCcaGame A true) ∧
     Pr[maskedShiftScheme.simFilterOwExperiment (fun _ _ _ => true) A] ≤
-      (maskedShiftPKE.cpaAdvantage
-        (maskedShiftScheme.romCpaReduction (.ofDeterministic A)) : ℝ) +
+      (Experiment.advantage
+        (maskedShiftPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+          (maskedShiftScheme.romCpaReduction (.ofDeterministic A)) false)
+        (maskedShiftPKE.toPKE.cpaExperiment (fun _ _ _ => true)
+          (maskedShiftScheme.romCpaReduction (.ofDeterministic A)) true) : ℝ) +
       ((qG : ℝ) + (qH : ℝ)) / (Fintype.card (Fin 8) : ℝ) :=
   ⟨maskedShiftScheme.indCcaRomAdvantage_eq_eager A,
     maskedShiftScheme.succProbability_simFilterOwExperiment_le (fun _ _ _ => true)
@@ -390,8 +404,12 @@ theorem notBotScheme_sampleMsg_uniform :
 IND-CPA advantage of the one reduction `romCpaReduction` plus `1 / 2`. -/
 example :
     (notBotScheme.indCcaRomAdvantage (.ofDeterministic queryCiphertextGAdv) : ℝ) ≤
-      2 * (notBotScheme.pke.cpaAdvantage
-        (notBotScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) : ℝ) + 1 / 2 := by
+      2 * (Experiment.advantage
+        (notBotScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+          (notBotScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) false)
+        (notBotScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+          (notBotScheme.romCpaReduction (.ofDeterministic queryCiphertextGAdv)) true) : ℝ) +
+      1 / 2 := by
   refine (notBotScheme.indCcaRomAdvantage_le (.ofDeterministic queryCiphertextGAdv)
     (fun _ => queryCiphertextGAdv_bounds) notBotScheme_sampleMsg_uniform
     identityPKE_deltaCorrect_zero).trans (le_of_eq ?_)
@@ -493,8 +511,11 @@ reduction `romFilterCpaReduction d` built from it has two-stage IND-CPA advantag
 `pairCoinPKE`. -/
 theorem pairCoinScheme_cpaAdvantage_probeZeroKeyAdv
     (d : Unit → List (Fin 16 × Fin 16) → Fin 16 × Fin 16 → Bool) :
-    pairCoinScheme.pke.cpaAdvantage
-      (pairCoinScheme.romFilterCpaReduction d (.ofDeterministic probeZeroKeyAdv)) = 0 := by
+    Experiment.advantage
+      (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+        (pairCoinScheme.romFilterCpaReduction d (.ofDeterministic probeZeroKeyAdv)) false)
+      (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+        (pairCoinScheme.romFilterCpaReduction d (.ofDeterministic probeZeroKeyAdv)) true) = 0 := by
   have heq : ProbComp.eval (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
       (pairCoinScheme.romFilterCpaReduction d (.ofDeterministic probeZeroKeyAdv)) false) =
       ProbComp.eval (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
@@ -502,7 +523,7 @@ theorem pairCoinScheme_cpaAdvantage_probeZeroKeyAdv
     simp only [PKE.cpaExperiment, ProbComp.eval_bind, eval_lrExperiment,
       Scheme.romFilterCpaReduction, RandomizedROAdversary.ofDeterministic, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, eval_simFilterHit_probeZeroKeyAdv, PMF.bind_const]
-  rw [ExplicitCoinPKE.cpaAdvantage, Experiment.advantage, heq]
+  rw [Experiment.advantage, heq]
   exact nnDist_self _
 
 /-- **Informative security bound (`≤ 1 / 4`)**: with `qG = 0`, `qH = 1`, `δ = 0` and `|M| = 16`,
@@ -542,8 +563,11 @@ theorem probeZeroKeyAdv_fullBounds : ROFullQueryBounds probeZeroKeyAdv 0 1 0 := 
 `pairCoinPKE` is `0`: the adversary makes no decapsulation query, so its simulator run ignores the
 challenge ciphertext. -/
 theorem pairCoinScheme_cpaAdvantage_romBotCpaReduction_probeZeroKeyAdv :
-    pairCoinScheme.pke.cpaAdvantage
-      (pairCoinScheme.romBotCpaReduction (.ofDeterministic probeZeroKeyAdv)) = 0 :=
+    Experiment.advantage
+      (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+        (pairCoinScheme.romBotCpaReduction (.ofDeterministic probeZeroKeyAdv)) false)
+      (pairCoinScheme.pke.toPKE.cpaExperiment (fun _ _ _ => true)
+        (pairCoinScheme.romBotCpaReduction (.ofDeterministic probeZeroKeyAdv)) true) = 0 :=
   pairCoinScheme_cpaAdvantage_probeZeroKeyAdv _
 
 /-- **Informative `FO^⊥` security bound (`≤ 1 / 4`)**: with `qG = 0`, `qH = 1`, `qD = 0`, `δ = 0`,

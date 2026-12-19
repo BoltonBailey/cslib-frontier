@@ -24,8 +24,9 @@ together with `(A, b)` is a `(k + 1) × k` Module-LWE sample with secret `r ← 
 independent of the challenge bit.
 
 The adversary is a two-stage IND-CPA adversary `A` against `toExplicitCoinPKE P`, in the experiment
-of `ExplicitCoinPKE.cpaAdvantage`: its first stage receives the public key and chooses the two
-challenge messages and a state, and its second stage receives the state and the challenge. Both hops
+`PKE.cpaExperiment` on `(toExplicitCoinPKE P).toPKE`: its first stage receives the public key and
+chooses the two challenge messages and a state, and its second stage receives the state and the
+challenge. Both hops
 are explicit reductions that are uniform in `A`: each runs `A`'s first stage on the public key it
 reads from its sample, so the messages are `A`'s own, and encrypts the message that a fixed bit `b`
 selects.
@@ -208,10 +209,10 @@ theorem advantage_cpaExperiment_uniformCiphertextGame_le [NeZero P.q] (A : CpaAd
     [le_rfl, by rw [randomGame_mlweKeyReduction]]
 
 /-- **Concrete two-stage IND-CPA bound for K-PKE**: for every two-stage adversary `A`, the IND-CPA
-advantage of `toExplicitCoinPKE P` (`ExplicitCoinPKE.cpaAdvantage`, messages chosen by `A` after
-seeing the public key) is at most the sum, over both values `b` of the challenge bit, of the
-Module-LWE advantages of `mlweKeyReduction A b` (`k × k`, `CBD_{η₁}` secret and error) and
-`mlweReduction A b` (`(k + 1) × k`, `CBD_{η₁}` secret, `CBD_{η₂}` errors). This is the two-hop
+advantage of `toExplicitCoinPKE P` (`PKE.cpaExperiment` on `(toExplicitCoinPKE P).toPKE`, messages
+chosen by `A` after seeing the public key) is at most the sum, over both values `b` of the challenge
+bit, of the Module-LWE advantages of `mlweKeyReduction A b` (`k × k`, `CBD_{η₁}` secret and error)
+and `mlweReduction A b` (`(k + 1) × k`, `CBD_{η₁}` secret, `CBD_{η₂}` errors). This is the two-hop
 argument behind Kyber v3.02 ([AvanziEtAl2021], §4.3.1, Theorem 1, p. 20), with the hops of §4.4,
 eq. (6), p. 22, in the model and with the deviations listed in the module documentation: a uniform
 matrix in the public key in place of `ρ` and `XOF`, with no random oracles, sampled coins in place
@@ -221,7 +222,9 @@ with ideal coin expansion and the matrix in the public key, is
 `indCPA_kpkeIdealCoins_of_decisionModuleLWEWith`, and the step with the `PRF` hop is
 `indCPA_kpkePRF_of_decisionModuleLWEWith`. -/
 theorem cpaAdvantage_le [NeZero P.q] (A : CpaAdversary P σ) :
-    (toExplicitCoinPKE P).cpaAdvantage A ≤
+    Experiment.advantage
+        ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) A false)
+        ((toExplicitCoinPKE P).toPKE.cpaExperiment (fun _ _ _ => true) A true) ≤
       (ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁)) (mlweKeyReduction P A false) +
         ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
@@ -230,7 +233,6 @@ theorem cpaAdvantage_le [NeZero P.q] (A : CpaAdversary P σ) :
           (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁)) (mlweKeyReduction P A true) +
         ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD (P.k + 1) P.n P.q P.η₂)) (mlweReduction P A true)) := by
-  unfold ExplicitCoinPKE.cpaAdvantage
   game_trans using [advantage_cpaExperiment_uniformCiphertextGame_le P A false,
     advantage_cpaExperiment_uniformCiphertextGame_le P A true]
 

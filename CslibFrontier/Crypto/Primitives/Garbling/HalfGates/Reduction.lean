@@ -267,7 +267,11 @@ CCR.offset CCR.offset` of `prvSimReduction hash B` at level `k`, read through `C
 theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary XorAndCircuit σ) (k : ℕ)
     (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.circuit.n → 2 * query.fn.circuit.q ≤ 2 ^ k) :
-    prvSimAdvantage (scheme hash) (SideInfo.circ (scheme hash)) k (simWord hash k) (B k) =
+    Experiment.advantage
+        (prvSimExperiment (scheme hash) (SideInfo.circ (scheme hash)) k (simWord hash k) (B k)
+          false)
+        (prvSimExperiment (scheme hash) (SideInfo.circ (scheme hash)) k (simWord hash k) (B k)
+          true) =
       CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (prvSimReduction hash B k [])) :=
   (redGadget hash).prvSimAdvantage_eq_ccr hash XorAndCircuit.circuit

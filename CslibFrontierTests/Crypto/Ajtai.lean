@@ -115,10 +115,13 @@ showing that `ajtaiAdvantage_negligible_of_sis` is nonvacuous and refutes `SIS z
 private theorem not_sis_zeroRowSIS_via_typed_ajtai : ¬SIS zeroRowSIS := fun hSIS => by
   have hneg := ajtaiAdvantage_negligible_of_sis hSIS zeroRowTypedFinder zeroRowTypedFinder_isPPT
   have hwin (κ : ℕ) :
-      ajtaiAdvantage (zeroRowSIS.q κ) (zeroRowSIS.β κ) (zeroRowTypedFinder κ) = 1 := by
+      Game.succProbability
+        (ProbComp.eval
+          (ajtaiCollisionExperiment (zeroRowSIS.q κ) (zeroRowSIS.β κ) (zeroRowTypedFinder κ))) =
+        1 := by
     have hcol (A : Matrix (Fin 0) (Fin 1) (ZMod 3)) : IsAjtaiCollision A 1 ![0] ![1] :=
       ⟨by decide, by decide, by decide, funext fun i => i.elim0⟩
-    unfold ajtaiAdvantage ajtaiCollisionExperiment zeroRowTypedFinder zeroRowSIS
+    unfold ajtaiCollisionExperiment zeroRowTypedFinder zeroRowSIS
     dsimp only
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hcol, decide_true,
       PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
@@ -260,7 +263,9 @@ example :
     polyGeneralSIS_q_poly ComputableInPolyTime.id' (trivialWordFinder_isPPT polyGeneralSIS)
 
 example (hSIS : SIS polyGeneralSIS) (F : polyGeneralSIS.AjtaiFinder) (hF : F.IsPPT) :
-    Negligible fun κ => ajtaiAdvantage (polyGeneralSIS.q κ) (polyGeneralSIS.β κ) (F κ) :=
+    Negligible fun κ =>
+      Game.succProbability (ProbComp.eval
+        (ajtaiCollisionExperiment (polyGeneralSIS.q κ) (polyGeneralSIS.β κ) (F κ))) :=
   ajtaiAdvantage_negligible_of_sis hSIS F hF
 
 example (hSIS : SIS polyGeneralSIS) :

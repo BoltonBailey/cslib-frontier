@@ -229,10 +229,12 @@ example :
     decide
   exact ⟨hinf, hell2, hnot⟩
 
-/-- Non-integer real-bound monotonicity of `sisEll2Advantage` and comparison with `sisAdvantage`. -/
+/-- Non-integer real-bound monotonicity of `sisEll2Advantage` and comparison with `sisExperiment`
+success probability. -/
 example (S : Matrix (Fin 1) (Fin 2) (ZMod 3) → ProbComp (Fin 2 → ℤ)) :
     sisEll2Advantage 3 1 S ≤ sisEll2Advantage 3 (Real.sqrt 2) S ∧
-    sisAdvantage 3 1 S ≤ sisEll2Advantage 3 (Real.sqrt 2) S :=
+    Game.succProbability (ProbComp.eval (sisExperiment 3 1 S)) ≤
+      sisEll2Advantage 3 (Real.sqrt 2) S :=
   ⟨sisEll2Advantage_mono 3 (by rw [Real.le_sqrt (by norm_num) (by norm_num)]; norm_num) S,
     sisAdvantage_le_sisEll2Advantage 3 (by simp) S⟩
 

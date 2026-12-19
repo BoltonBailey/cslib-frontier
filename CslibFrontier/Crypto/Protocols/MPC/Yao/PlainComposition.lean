@@ -283,10 +283,11 @@ theorem semiHonestAdvantage_protocol_evaluator_eq (hproj : G.encode = projective
       ((i : Fin 2) → List Bool) → ProbComp Bool) :
     semiHonestAdvantage (protocol G n c) (batchOTWorld c.evaluatorLen (List Bool))
         (functionality G c) {1} (evaluatorSim G Φ S n c) x D =
-      prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) := by
+      Experiment.advantage
+        (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) false)
+        (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) true) := by
   rw [semiHonestAdvantage, eval_idealJoint_evaluatorSim_bind_eq_prvSimExperiment n c Φ S x D,
     realJoint_protocol_evaluator_bind_eq_prvSimExperiment hproj hcorrect hn c Φ S x D]
-  rfl
 
 /-- **The reduction to simulation privacy with a sampled first stage**, for a corrupted evaluator
 of `Yao.protocol G n c`: the `prv.sim` adversary that first runs the program `e` itself, to sample
@@ -670,8 +671,11 @@ theorem semiHonestAdvantage_composedProtocol_evaluator_le_transfer
         ProbComp Bool) :
     (semiHonestAdvantage (composedProtocol G n c OT) W₂ (functionality G c) {1}
         (composeSim (protocol G n c) (evaluatorSim G Φ S n c) S₂) x D : ℝ≥0∞) ≤
-      prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
-          (composeDistinguisher (protocol G n c) S₂ {1} x D)) +
+      Experiment.advantage
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
+            (composeDistinguisher (protocol G n c) S₂ {1} x D)) false)
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x
+            (composeDistinguisher (protocol G n c) S₂ {1} x D)) true) +
         ∑' r, ProbComp.eval (OracleComp.pi (protocol G n c).sampleCoins) r *
           (semiHonestAdvantage OT W₂ (batchOTFunctionality c.evaluatorLen (List Bool))
             (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {1})

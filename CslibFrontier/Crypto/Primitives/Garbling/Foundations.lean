@@ -202,8 +202,10 @@ a fixed security parameter, the `prv.ind` advantage of `A` is twice the `prv.sim
 reduction `prvIndToSim` against every simulator (the bound (1) in the proof, as an equality). -/
 theorem prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : PrvSimulator Λ) (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A = 2 * prvSimAdvantage G Φ k S (prvIndToSim G Φ A) := by
-  rw [prvIndAdvantage_eq_two_mul_guessingAdvantage, prvSimAdvantage, Experiment.advantage,
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) =
+      2 * Experiment.advantage (prvSimExperiment G Φ k S (prvIndToSim G Φ A) false)
+        (prvSimExperiment G Φ k S (prvIndToSim G Φ A) true) := by
+  rw [prvIndAdvantage_eq_two_mul_guessingAdvantage, Experiment.advantage,
     eval_prvSimExperiment_false_prvIndToSim G Φ hCompat k S A,
     eval_prvSimExperiment_true_prvIndToSim G Φ hCompat k S A, Game.advantage_comm]
 
@@ -212,7 +214,9 @@ a fixed security parameter, the `prv.ind` advantage of `A` is at most twice the 
 of `prvIndToSim A` against every simulator (the bound (1) in the proof). -/
 theorem prvIndAdvantage_le_two_mul_prvSimAdvantage_prvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : PrvSimulator Λ) (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A ≤ 2 * prvSimAdvantage G Φ k S (prvIndToSim G Φ A) :=
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) ≤
+      2 * Experiment.advantage (prvSimExperiment G Φ k S (prvIndToSim G Φ A) false)
+        (prvSimExperiment G Φ k S (prvIndToSim G Φ A) true) :=
   (prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k S A).le
 
 /-- Against the simulator built from an `ev`-inverter `M`, the `prv.sim` game on `B` is the
@@ -240,10 +244,13 @@ proof, as an equality). -/
 theorem prvSimAdvantage_prvSimFromInverter_eq (hCompat : Φ.Compatible G)
     {M : Λ → List Bool → Query Fn} (hInv : Φ.IsEvInverter G M) (k : ℕ)
     (B : PrvSimAdversary Fn σ) :
-    prvSimAdvantage G Φ k (prvSimFromInverter G k M) B =
-      prvIndAdvantage G Φ k (prvSimToInd G Φ M B) := by
-  simp only [prvSimAdvantage, prvIndAdvantage, Experiment.advantage,
-    eval_prvSimExperiment_prvSimFromInverter G Φ hCompat hInv]
+    Experiment.advantage
+        (prvSimExperiment G Φ k (prvSimFromInverter G k M) B false)
+        (prvSimExperiment G Φ k (prvSimFromInverter G k M) B true) =
+      Experiment.advantage
+        (prvIndExperiment G Φ k (prvSimToInd G Φ M B) false)
+        (prvIndExperiment G Φ k (prvSimToInd G Φ M B) true) := by
+  simp only [Experiment.advantage, eval_prvSimExperiment_prvSimFromInverter G Φ hCompat hInv]
 
 /-- Step toward [BellareHoangRogaway2012], Proposition 2(2) (open, #5293), not the cited result: at
 a fixed security parameter, against the simulator built from an `ev`-inverter `M`, the `prv.sim`
@@ -252,8 +259,12 @@ proof). -/
 theorem prvSimAdvantage_prvSimFromInverter_le (hCompat : Φ.Compatible G)
     {M : Λ → List Bool → Query Fn} (hInv : Φ.IsEvInverter G M) (k : ℕ)
     (B : PrvSimAdversary Fn σ) :
-    prvSimAdvantage G Φ k (prvSimFromInverter G k M) B ≤
-      prvIndAdvantage G Φ k (prvSimToInd G Φ M B) :=
+    Experiment.advantage
+        (prvSimExperiment G Φ k (prvSimFromInverter G k M) B false)
+        (prvSimExperiment G Φ k (prvSimFromInverter G k M) B true) ≤
+      Experiment.advantage
+        (prvIndExperiment G Φ k (prvSimToInd G Φ M B) false)
+        (prvIndExperiment G Φ k (prvSimToInd G Φ M B) true) :=
   (prvSimAdvantage_prvSimFromInverter_eq G Φ hCompat hInv k B).le
 
 end Privacy
@@ -307,9 +318,11 @@ a fixed security parameter, the `obv.ind` advantage of `A` is twice the `obv.sim
 reduction `obvIndToSim` against every simulator (the bound (3) in the proof, as an equality). -/
 theorem obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : ObvSimulator Λ) (A : ObvIndAdversary Fn σ) :
-    obvIndAdvantage G Φ k A = 2 * obvSimAdvantage G Φ k S (obvIndToSim G Φ A) := by
-  rw [obvIndAdvantage, Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit
-      (obvIndExperiment G Φ k A), obvSimAdvantage, Experiment.advantage,
+    Experiment.advantage (obvIndExperiment G Φ k A false) (obvIndExperiment G Φ k A true) =
+      2 * Experiment.advantage (obvSimExperiment G Φ k S (obvIndToSim G Φ A) false)
+        (obvSimExperiment G Φ k S (obvIndToSim G Φ A) true) := by
+  rw [Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit
+      (obvIndExperiment G Φ k A), Experiment.advantage,
     eval_obvSimExperiment_false_obvIndToSim G Φ hCompat k S A,
     eval_obvSimExperiment_true_obvIndToSim G Φ hCompat k S A, Game.advantage_comm]
 
@@ -318,7 +331,9 @@ a fixed security parameter, the `obv.ind` advantage of `A` is at most twice the 
 of `obvIndToSim A` against every simulator (the bound (3) in the proof). -/
 theorem obvIndAdvantage_le_two_mul_obvSimAdvantage_obvIndToSim (hCompat : Φ.Compatible G) (k : ℕ)
     (S : ObvSimulator Λ) (A : ObvIndAdversary Fn σ) :
-    obvIndAdvantage G Φ k A ≤ 2 * obvSimAdvantage G Φ k S (obvIndToSim G Φ A) :=
+    Experiment.advantage (obvIndExperiment G Φ k A false) (obvIndExperiment G Φ k A true) ≤
+      2 * Experiment.advantage (obvSimExperiment G Φ k S (obvIndToSim G Φ A) false)
+        (obvSimExperiment G Φ k S (obvIndToSim G Φ A) true) :=
   (obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G Φ hCompat k S A).le
 
 /-- Against the simulator built from an inverter `M` of the side information, the `obv.sim`
@@ -343,10 +358,13 @@ information, the `obv.sim` advantage of `B` is the `obv.ind` advantage of the re
 `obvSimToInd` (the bound (4) in the proof, as an equality). -/
 theorem obvSimAdvantage_obvSimFromInverter_eq (hCompat : Φ.Compatible G) {M : Λ → Fn}
     (hInv : Φ.IsInverter M) (k : ℕ) (B : ObvSimAdversary Fn σ) :
-    obvSimAdvantage G Φ k (obvSimFromInverter G k M) B =
-      obvIndAdvantage G Φ k (obvSimToInd G Φ M B) := by
-  simp only [obvSimAdvantage, obvIndAdvantage, Experiment.advantage,
-    eval_obvSimExperiment_obvSimFromInverter G Φ hCompat hInv]
+    Experiment.advantage
+        (obvSimExperiment G Φ k (obvSimFromInverter G k M) B false)
+        (obvSimExperiment G Φ k (obvSimFromInverter G k M) B true) =
+      Experiment.advantage
+        (obvIndExperiment G Φ k (obvSimToInd G Φ M B) false)
+        (obvIndExperiment G Φ k (obvSimToInd G Φ M B) true) := by
+  simp only [Experiment.advantage, eval_obvSimExperiment_obvSimFromInverter G Φ hCompat hInv]
 
 /-- Step toward [BellareHoangRogaway2012], Proposition 3(2) (open, #5293), not the cited result: at
 a fixed security parameter, against the simulator built from an inverter `M` of the side
@@ -354,8 +372,12 @@ information, the `obv.sim` advantage of `B` is at most the `obv.ind` advantage o
 bound (4) in the proof). -/
 theorem obvSimAdvantage_obvSimFromInverter_le (hCompat : Φ.Compatible G) {M : Λ → Fn}
     (hInv : Φ.IsInverter M) (k : ℕ) (B : ObvSimAdversary Fn σ) :
-    obvSimAdvantage G Φ k (obvSimFromInverter G k M) B ≤
-      obvIndAdvantage G Φ k (obvSimToInd G Φ M B) :=
+    Experiment.advantage
+        (obvSimExperiment G Φ k (obvSimFromInverter G k M) B false)
+        (obvSimExperiment G Φ k (obvSimFromInverter G k M) B true) ≤
+      Experiment.advantage
+        (obvIndExperiment G Φ k (obvSimToInd G Φ M B) false)
+        (obvIndExperiment G Φ k (obvSimToInd G Φ M B) true) :=
   (obvSimAdvantage_obvSimFromInverter_eq G Φ hCompat hInv k B).le
 
 end Obliviousness

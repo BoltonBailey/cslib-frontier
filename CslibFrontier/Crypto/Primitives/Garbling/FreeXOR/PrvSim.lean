@@ -77,8 +77,10 @@ theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
     (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
       (encSilentOption encPrvView)
       encBool encσ B) :
-    Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k
-      (simWord hash k) (B k) :=
+    Negligible fun k =>
+      Experiment.advantage
+        (prvSimExperiment (FreeXOR.scheme hash) FreeXOR.phiXor k (simWord hash k) (B k) false)
+        (prvSimExperiment (FreeXOR.scheme hash) FreeXOR.phiXor k (simWord hash k) (B k) true) :=
   Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 8 fun P _ hlen =>
     ⟨_, h.negligible_advantage (isOraclePPT_prvSimReduction h.polyTime hB)
         (isTweakUnique_prvSimReduction hash B),

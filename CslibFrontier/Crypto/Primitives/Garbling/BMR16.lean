@@ -50,8 +50,8 @@ decoding information so that the evaluated output labels decode to the output. I
 in the projection payload, so it cannot read the projection functions (a parametricity argument
 about its definition, not a theorem stated here), and it does not take the input. The reduction
 identity `advantage_realGame_simGame` shows that the advantage of any distinguisher `D` between
-the real and the simulated view is *equal* to the mixed-modulus CCR advantage
-(`MixedModulus.ccrAdvantage`) of an explicit reduction `reduction`, provided the tweaks of the
+the real and the simulated view is *equal* to the mixed-modulus CCR `Game.advantage`
+of an explicit reduction `reduction`, provided the tweaks of the
 gates are distinct. The reduction samples the active labels of the input wires, evaluates the
 circuit gate by gate, and asks the oracle, at projection gate `g` reading a wire of value `v` and
 active label `A`, the query `(g, A, x - v, φ x - φ v)` for each `x ≠ v`: against the real oracle
@@ -782,7 +782,8 @@ theorem advantage_realGame_simGame [Fintype T] [DecidableEq T] (H : MixedModulus
     (tw : ℕ → T) (C : MixedModulusCircuit μ (Projection μ) Γ Θ) (x : Env (Residue μ) Γ)
     (D : View ℓ C → ProbComp Bool) (htw : Set.InjOn tw (Set.Iio C.size)) :
     Game.advantage (realGame H tw C x D) (simGame H tw C x D) =
-      ccrAdvantage H (reduction H tw C x D) := by
+      Game.advantage (ccrRealGame H (reduction H tw C x D))
+        (ccrIdealGame (reduction H tw C x D)) := by
   rw [realGame_eq_ccrRealGame, simGame_eq_ccrIdealGame H tw C x D htw]
 
 /-! ### Legality of the reduction -/

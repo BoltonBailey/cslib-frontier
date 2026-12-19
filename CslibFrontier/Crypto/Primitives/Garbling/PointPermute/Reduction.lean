@@ -604,14 +604,16 @@ theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary Vali
     (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ P k)
     (hk : 8 * P k ≤ 2 ^ k) :
-    prvSimAdvantage (scheme family) phiTopo k (simWord family k) (B k) =
+    Experiment.advantage
+        (prvSimExperiment (scheme family) phiTopo k (simWord family k) (B k) false)
+        (prvSimExperiment (scheme family) phiTopo k (simWord family k) (B k) true) =
       Probability.dyadicSize (P k) * PRF.advantage (PRF.label (PRF.atLevel family (k + 1)))
         ((labelCodec k).adapt (prvSimReduction family B P k [])) := by
   have hc : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n →
         query.fn.val.n + query.fn.val.q ≤ Probability.dyadicSize (P k) :=
     fun query state hmem hx => (hP query state hmem hx).trans (Probability.lt_dyadicSize _).le
-  rw [prvSimAdvantage, Experiment.advantage, eval_prvSimExperiment_false family B k _ hc,
+  rw [Experiment.advantage, eval_prvSimExperiment_false family B k _ hc,
     eval_prvSimExperiment_true, Game.advantage_comm,
     Game.advantage_hybrid_average (prvSimHybrid family B k) _ _ le_rfl, PRF.advantage,
     eval_realExperiment_prvSimReduction, eval_idealExperiment_prvSimReduction family B P k hP hk]

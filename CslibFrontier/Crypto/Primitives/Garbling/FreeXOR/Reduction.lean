@@ -377,7 +377,9 @@ of `prvSimReduction hash B` at level `k`, read through `CCR.codec k`. -/
 theorem prvSimAdvantage_simWord_eq {σ : Type} (B : ℕ → PrvSimAdversary ValidCircuit σ) (k : ℕ)
     (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n → 8 * query.fn.val.q ≤ 2 ^ k) :
-    prvSimAdvantage (scheme hash) phiXor k (simWord hash k) (B k) =
+    Experiment.advantage
+        (prvSimExperiment (scheme hash) phiXor k (simWord hash k) (B k) false)
+        (prvSimExperiment (scheme hash) phiXor k (simWord hash k) (B k) true) =
       CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (prvSimReduction hash B k [])) :=
   (redGadget hash).prvSimAdvantage_eq_ccr hash Subtype.val phiXor (simWord hash k) B k

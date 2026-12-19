@@ -192,13 +192,21 @@ private theorem advantage_bind_composedProtocol_maskedOT_evaluator_le_prvSim_add
             (seqBatchOT c.evaluatorLen (List Bool)).compose fun _ =>
               (maskedOT (mask a) (unmask a) (samplePads a)).compose fun _ => Sub a).realJoint
                 (W₂ a) {1} (x a)).bind fun r => ProbComp.eval (D a r)) ≤
-      prvSimAdvantage Gs Φ n (S n) (evaluatorEnvToPrvSim c e x fun a =>
-          composeDistinguisher (protocol Gs n c)
-            (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
-              (seqBatchOTSim c.evaluatorLen (List Bool) J)
-              (fun _ J => composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J)
-                (fun _ => S₂ a)))
-            {1} (x a) (D a)) +
+      Experiment.advantage
+          (prvSimExperiment Gs Φ n (S n) (evaluatorEnvToPrvSim c e x fun a =>
+            composeDistinguisher (protocol Gs n c)
+              (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
+                (seqBatchOTSim c.evaluatorLen (List Bool) J)
+                (fun _ J => composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J)
+                  (fun _ => S₂ a)))
+              {1} (x a) (D a)) false)
+          (prvSimExperiment Gs Φ n (S n) (evaluatorEnvToPrvSim c e x fun a =>
+            composeDistinguisher (protocol Gs n c)
+              (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
+                (seqBatchOTSim c.evaluatorLen (List Bool) J)
+                (fun _ J => composeSim (maskedOT (mask a) (unmask a) (samplePads a)) (Sm a J)
+                  (fun _ => S₂ a)))
+              {1} (x a) (D a)) true) +
         2 ^ L *
           (Game.advantage
               ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun j =>
@@ -347,7 +355,9 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
           (fun n => ProbComp.eval (setup n)) {1} (kdfDDHProbSim F H c T₁ Sm S₂ {1}) Z n)
         ((kdfDDHProbFamily Gs F H c).realGame (fun _ _ => noOracleWorld)
           (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
-      prvSimAdvantage Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) +
+      Experiment.advantage
+          (prvSimExperiment Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) false)
+          (prvSimExperiment Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) true) +
         2 ^ L n *
           (Game.advantage
               (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) msgLen
@@ -377,25 +387,9 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
     (fun a => S₂ n a.1) (T₁ n) hT₁ (fun a => a.2.inputs) (fun a => Z.guess n a.1 a.2.state)
     (L n) hL
   simp only [pmf_norm] at h
-  have hprv :
-      prvSimAdvantage Gs Φ n (S n) (evaluatorEnvToPrvSim (c n)
-          (do
-            let d ← setup n
-            let ch ← Z.choose n d
-            return (⟨d, ch⟩ : Σ d : F.Desc, InputChoice (kdfDDHProbFamily Gs F H c) n d))
-          (fun a => a.2.inputs) fun a =>
-            composeDistinguisher (protocol Gs n (c n))
-              (fun _ J => composeSim (seqBatchOT (c n).evaluatorLen (List Bool))
-                (seqBatchOTSim (c n).evaluatorLen (List Bool) J)
-                (fun _ J => composeSim
-                  (maskedOT (F.kdfMask H a.1) (F.kdfMask H a.1) (F.kdfPadsProb n a.1))
-                  (Sm n a.1 J) (fun _ => S₂ n a.1)))
-              {1} a.2.inputs (Z.guess n a.1 a.2.state)) =
-        prvSimAdvantage Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) :=
-    congrArg₂ Game.advantage
-      (eval_prvSimExperiment_kdfDDHProbEnvToPrvSim F setup H c Φ (S n) Sm S₂ Z n false).symm
-      (eval_prvSimExperiment_kdfDDHProbEnvToPrvSim F setup H c Φ (S n) Sm S₂ Z n true).symm
-  rw [hprv] at h
+  rw [Experiment.advantage,
+    ← eval_prvSimExperiment_kdfDDHProbEnvToPrvSim F setup H c Φ (S n) Sm S₂ Z n false,
+    ← eval_prvSimExperiment_kdfDDHProbEnvToPrvSim F setup H c Φ (S n) Sm S₂ Z n true] at h
   refine h.trans (add_le_add le_rfl (mul_le_mul' le_rfl ?_))
   have hE : ∀ d c',
       Sum.inr c' ∈ (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).support →

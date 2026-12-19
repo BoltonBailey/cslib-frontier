@@ -718,10 +718,11 @@ theorem advantage_oneSidedEvaluator_eq (hproj : G.encode = projectiveEncode) (hc
           (fun n => ProbComp.eval (samp n)) {1} Z n)
         ((oneSidedFamily G).idealGame (fun _ c => oneSidedFunctionality G c)
           (fun n => ProbComp.eval (samp n)) {1} (oneSidedEvaluatorSim G Φ S) Z n) =
-      prvSimAdvantage G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) := by
+      Experiment.advantage
+        (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) false)
+        (prvSimExperiment G Φ n (S n) (oneSidedEvaluatorToPrvSim samp Z n) true) := by
   rw [realGame_oneSidedEvaluator_eq hproj hcorrect hn samp Z Φ S,
     idealGame_oneSidedEvaluator_eq samp Z Φ S n, Game.advantage_comm]
-  rfl
 
 /-- **The reduction is exact**: at every parameter `n ≥ 1`, the advantage of an environment `Z`
 between the real game and the ideal game with `evaluatorSim G Φ S` equals the `prv.sim` advantage
@@ -735,10 +736,11 @@ theorem advantage_evaluator_eq (hproj : G.encode = projectiveEncode) (hcorrect :
           (fun n => ProbComp.eval (samp n)) {1} Z n)
         ((family G).idealGame (fun _ c => functionality G c)
           (fun n => ProbComp.eval (samp n)) {1} (evaluatorSim G Φ S) Z n) =
-      prvSimAdvantage G Φ n (S n) (evaluatorToPrvSim samp Z n) := by
+      Experiment.advantage
+        (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) false)
+        (prvSimExperiment G Φ n (S n) (evaluatorToPrvSim samp Z n) true) := by
   rw [realGame_evaluator_eq hproj hcorrect hn samp Z Φ S,
     idealGame_evaluator_eq samp Z Φ S n, Game.advantage_comm]
-  rfl
 
 /-- Perfect privacy from `n = 1` on with a PPT simulator gives `SemiHonestSecure` for
 `oneSidedFamily`. -/

@@ -148,9 +148,10 @@ The Lean definition differs from [BellareHoangRogaway2012b] in the following mod
 * Stagewise uniform strict PPT over those encodings (`Prv1Adversary.IsPPT`, with silent-`none`
   option `encSilentOption encBits` in stage 3, and `Prv1Simulator.IsPPT` whose `garble` stage
   reads `(1^k, φ)` and `input` stage reads `(1^k, stSim, y)`).
-* Absolute two-world difference `prv1Advantage` (`Experiment.advantage`), which equals twice
-  `Game.guessingAdvantage` of `Experiment.guessBit` (`prv1Advantage_eq_two_mul_guessingAdvantage`),
-  the absolute value of the source's signed guessing expression `2 Pr[Prv1] - 1` in Section 3.1.
+* Absolute two-world `Experiment.advantage` between `prv1Experiment` for `false` and `true`,
+  which equals twice `Game.guessingAdvantage` of `Experiment.guessBit`
+  (`prv1Advantage_eq_two_mul_guessingAdvantage`), the absolute value of the source's signed
+  guessing expression `2 Pr[Prv1] - 1` in Section 3.1.
 
 Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus to
 `Scheme.PrvIndSecure` via `Scheme.PrvSimSecure.prvIndSecure`). -/
@@ -161,7 +162,9 @@ Relates to `Scheme.PrvSimSecure` via `Scheme.Prv1Secure.prvSimSecure` (and thus 
     Prv1Adversary.IsPPT encFn encσ encτ A →
       ∃ (ρ : Type) (encρ : ρ ↪ List Bool) (S : ℕ → Prv1Simulator Λ ρ),
         Prv1Simulator.IsPPT encΛ encρ S ∧
-        Negligible fun k => prv1Advantage G Φ k (S k) (A k)
+        Negligible fun k =>
+          Experiment.advantage (prv1Experiment G Φ k (S k) (A k) false)
+            (prv1Experiment G Φ k (S k) (A k) true)
 
 /-- Asymptotic coarse-grained adaptive privacy (`prv1`) with one universal stateful simulator for
 every adversary (`∃ S ∀ A`), novel to this library.
@@ -169,7 +172,7 @@ every adversary (`∃ S ∀ A`), novel to this library.
 Strengthens `Scheme.Prv1Secure` (`Scheme.Prv1SecureUniversal.prv1Secure`) and thus
 [BellareHoangRogaway2012b] (ePrint 2012/564, §§2–3.1 and Fig. 2, pp. 5–7; Appendix A.1–A.2,
 pp. 24–25), whose §3.1 quantifies `∀ A ∃ S`, by requiring a single uniform strict-PPT two-stage
-stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible `prv1Advantage` against every
+stateful simulator (`Prv1Simulator.IsPPT`) to achieve negligible `prv1` advantage against every
 `Prv1Adversary.IsPPT` adversary, in the same arbitrary-side-information, exposed-encoding,
 stagewise strict-PPT, two-world-difference model as `Scheme.Prv1Secure`. Induces a universal
 selective simulator proving `Scheme.PrvSimSecureUniversal`
@@ -181,7 +184,9 @@ selective simulator proving `Scheme.PrvSimSecureUniversal`
       ∀ (σ τ : Type) (encσ : σ ↪ List Bool) (encτ : τ ↪ List Bool)
           (A : ℕ → Prv1Adversary Fn σ τ),
         Prv1Adversary.IsPPT encFn encσ encτ A →
-          Negligible fun k => prv1Advantage G Φ k (S k) (A k)
+          Negligible fun k =>
+            Experiment.advantage (prv1Experiment G Φ k (S k) (A k) false)
+              (prv1Experiment G Φ k (S k) (A k) true)
 
 /-- Asymptotic step deriving `Scheme.Prv1Secure` (`∀ A ∃ S`) from `Scheme.Prv1SecureUniversal`
 (`∃ S ∀ A`). -/

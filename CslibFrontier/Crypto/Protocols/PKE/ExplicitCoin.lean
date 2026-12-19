@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
-public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Expect
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF
@@ -33,15 +32,16 @@ uniform coin draw to `sampleCoins`.
 IND-CPA security is the two-stage game of HHK17 §2.1, Definition 2.2 / Figure 4: a first stage
 receives the public key and chooses two messages and a state, and a second stage receives the state
 and an encryption of one of them. `toPKE` is the randomized scheme `(Gen, Enc, Dec)` of an
-explicit-coin scheme, and `cpaAdvantage` is its advantage in the shared chosen-plaintext experiment
-`Cslib.Crypto.PKE.cpaExperiment`, with every pair of messages admissible. The advantage is the
-two-world difference `|Pr[1 | b = 0] - Pr[1 | b = 1]|`, which is twice HHK17's hidden-bit
-advantage `|Pr[b' = b] - 1/2|`. The Fujisaki--Okamoto theorems are stated against `cpaAdvantage`.
+explicit-coin scheme, and its two-stage IND-CPA advantage is `Experiment.advantage` over the shared
+chosen-plaintext experiment `Cslib.Crypto.PKE.cpaExperiment` with every pair of messages
+admissible. The advantage is the two-world difference `|Pr[1 | b = 0] - Pr[1 | b = 1]|`, which is
+twice HHK17's hidden-bit advantage `|Pr[b' = b] - 1/2|`. The Fujisaki--Okamoto theorems are stated
+against this two-stage experiment.
 
-`indCpaGame` and `indCpaAdvantage` are a narrower, fixed-message experiment: the messages
-`m₀, m₁` are given before key generation and the adversary is single-stage. Security for every
-fixed pair does not give two-stage security, since a two-stage adversary may choose its messages
-after seeing the public key. The fixed-message experiment is kept for the spread-necessity example
+`indCpaGame` is a narrower, fixed-message experiment: the messages `m₀, m₁` are given before key
+generation and the adversary is single-stage. Security for every fixed pair does not give two-stage
+security, since a two-stage adversary may choose its messages after seeing the public key. The
+fixed-message experiment is kept for the spread-necessity example
 `Cslib.Crypto.Protocols.FujisakiOkamoto.unspreadPointPKE_indCpaAdvantage`, a scheme that is secure
 for every fixed pair of messages away from one point but not two-stage secure.
 
@@ -56,10 +56,8 @@ deterministic encryption. KEM transforms and their security reductions live in s
 * `Cslib.Crypto.Protocols.ExplicitCoinPKE.DeltaCorrect`: expected worst-message `δ`-correctness.
 * `Cslib.Crypto.Protocols.ExplicitCoinPKE.GammaSpread`: `γ`-spreadness over sampled coins.
 * `Cslib.Crypto.Protocols.ExplicitCoinPKE.toPKE`: the randomized public-key encryption scheme.
-* `Cslib.Crypto.Protocols.ExplicitCoinPKE.cpaAdvantage`: the two-stage IND-CPA advantage.
-* `Cslib.Crypto.Protocols.ExplicitCoinPKE.indCpaGame`,
-  `Cslib.Crypto.Protocols.ExplicitCoinPKE.indCpaAdvantage`: the single-stage fixed-message
-  distinguishing experiment and probability-difference advantage.
+* `Cslib.Crypto.Protocols.ExplicitCoinPKE.indCpaGame`: the single-stage fixed-message
+  distinguishing experiment.
 
 ## Main results
 
@@ -81,7 +79,7 @@ deterministic encryption. KEM transforms and their security reductions live in s
 namespace Cslib.Crypto.Protocols
 
 open Probability
-open scoped NNReal ENNReal
+open scoped ENNReal
 
 /-- A public-key encryption scheme `PKE = (Gen, Enc, Dec)` with explicit encryption coins `r : R`
 ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1): randomized encryption draws
@@ -125,18 +123,6 @@ def toPKE (P : ExplicitCoinPKE PK SK M R CT) : PKE PK SK M CT where
   keyGen := P.keyGen
   encrypt := P.encrypt
   decrypt := P.dec
-
-/-- **Two-stage IND-CPA advantage** of `A` against `P` ([HofheinzHoevelmannsKiltz2017], ePrint
-2017/604 (2 Nov 2021), §2.1, Def. 2.2 / Fig. 4), in the shared chosen-plaintext experiment
-`PKE.cpaExperiment` of `P.toPKE` with every pair of messages admissible. The first stage of `A`
-receives `pk` and chooses `(m₀, m₁)` and a state; the second stage receives the state and an
-encryption of `m_b`, and keeps `pk` only if the first stage saved it. The advantage is the
-two-world difference `|Pr[A → 1 | b = 0] - Pr[A → 1 | b = 1]|`, which is twice HHK17's hidden-bit
-advantage `|Pr[b' = b] - 1/2|`. -/
-noncomputable def cpaAdvantage {σ : Type} (P : ExplicitCoinPKE PK SK M R CT)
-    (A : TwoStage PK (MessagePair M) CT Bool σ) : ℝ≥0 :=
-  Experiment.advantage (P.toPKE.cpaExperiment (fun _ _ _ => true) A false)
-    (P.toPKE.cpaExperiment (fun _ _ _ => true) A true)
 
 /-- Per-message decryption failure probability `Pr_{r ← sampleCoins}[Dec(sk, Enc(pk, m; r)) ≠ m]`
 for a fixed key pair `(pk, sk)` and message `m` ([HofheinzHoevelmannsKiltz2017], ePrint 2017/604
@@ -250,21 +236,12 @@ def GammaSpread (P : ExplicitCoinPKE PK SK M R CT) (γ : ℝ) : Prop :=
 challenger encrypts `m₀`, and on bit `true` it encrypts `m₁`. Unlike [HofheinzHoevelmannsKiltz2017]
 (ePrint 2017/604 (2 Nov 2021), §2.1, Def. 2.2 / Fig. 4), where a first-stage adversary receives
 `pk` and chooses `(m₀, m₁)` with state, `(m₀, m₁)` are fixed caller-supplied messages independent
-of `pk`. The two-stage notion is `cpaAdvantage`. -/
+of `pk`. The two-stage notion uses `P.toPKE.cpaExperiment (fun _ _ _ => true)`. -/
 def indCpaGame (P : ExplicitCoinPKE PK SK M R CT) (m₀ m₁ : M) (bit : Bool)
     (adversary : PK → CT → ProbComp Bool) : ProbComp Bool := do
   let (pk, _) ← P.keyGen
   let c ← P.encrypt pk (if bit then m₁ else m₀)
   adversary pk c
-
-/-- Single-challenge fixed-message IND-CPA probability-difference advantage
-`|Pr[indCpaGame m₀ m₁ false = true] - Pr[indCpaGame m₀ m₁ true = true]|` via `Game.advantage`
-(whereas [HofheinzHoevelmannsKiltz2017], ePrint 2017/604 (2 Nov 2021), §2.1, Def. 2.2 / Fig. 4
-defines `|Pr[b' = b] - 1/2|` in a two-stage key-dependent-message guessing game). -/
-noncomputable def indCpaAdvantage (P : ExplicitCoinPKE PK SK M R CT) (m₀ m₁ : M)
-    (adversary : PK → CT → ProbComp Bool) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (P.indCpaGame m₀ m₁ false adversary))
-    (ProbComp.eval (P.indCpaGame m₀ m₁ true adversary))
 
 end ExplicitCoinPKE
 

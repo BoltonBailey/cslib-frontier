@@ -35,8 +35,8 @@ scheme `PKE = (Gen, Enc, Dec)` with explicit coin space `R` into two modular ste
 **Scope of this module**: this file formalizes the `T`, `FO^⊥`, and `FO-notbot` transforms together
 with their deterministic recovery and re-encryption rigidity lemmas. The generic explicit-coin PKE
 interface, correctness and spreadness live in `CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin`.
-The IND-CPA notion of the FO security theorems is two-stage IND-CPA (`cpaAdvantage`, via
-`PKE.cpaExperiment` on `ExplicitCoinPKE.toPKE`), not the fixed-message `indCpaGame`. Adaptive
+The IND-CPA notion of the FO security theorems is two-stage IND-CPA (via `Experiment.advantage`
+and `PKE.cpaExperiment` on `ExplicitCoinPKE.toPKE`), not the fixed-message `indCpaGame`. Adaptive
 random-oracle IND-CCA games and the security reductions live in the `FujisakiOkamoto/` submodules;
 a standalone transfer of PKE `δ`-correctness to KEM correctness is not formalized (`δ` enters only
 as a hop inside the IND-CCA bounds; tracked under #5293).

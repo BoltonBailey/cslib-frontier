@@ -31,7 +31,7 @@ adversary is one adaptive program with private coins and two interfaces (`ROSpec
 sample the whole oracle table `O : M → T` uniformly and answer every oracle query `m` with `O m`.
 Experiment 0 (`roRealExperiment F A`) then samples one uniform key and answers every `F`-query `x`
 with `F O key x`; Experiment 1 (`roIdealExperiment A`) samples one uniform function `f : X → Y` and
-answers with `f x`. The advantage `roAdvantage F A` is their distinguishing advantage. A keyed
+answers with `f x`. Their distinguishing advantage is written via `Game.advantage`. A keyed
 function `F : (M → T) → Key → X → Y` of the oracle table is the book's `F^O`. When `F` ignores the
 table and the adversary never queries the oracle, this is Attack Game 4.2
 (`roAdvantage_const_simulate`).
@@ -74,7 +74,7 @@ Differences from the book:
 * Not stated: that the same construction is insecure for a Merkle–Damgård hash function (the
   book's "But wait!", p. 329), and Section 8.10.3.
 
-`ROSpec`, `ROAdversary`, `roRealExperiment`, `roIdealExperiment`, `roAdvantage`, `prependKey` and
+`ROSpec`, `ROAdversary`, `roRealExperiment`, `roIdealExperiment`, `prependKey` and
 `keyAppend` are this library's names. `Cslib.Crypto.Protocols.FujisakiOkamoto` has its own `ROSpec`
 and `ROAdversary`.
 
@@ -83,8 +83,7 @@ and `ROAdversary`.
 * `Cslib.Crypto.PRF.ROSpec`, `Cslib.Crypto.PRF.ROAdversary`: the two interfaces and the adversary.
 * `Cslib.Crypto.PRF.ROAdversary.IsOracleQueryBounded`: at most `Q` random-oracle queries on every
   path; `F`-queries and private samples are free.
-* `Cslib.Crypto.PRF.roRealExperiment`, `Cslib.Crypto.PRF.roIdealExperiment`,
-  `Cslib.Crypto.PRF.roAdvantage`: Attack Game 8.4 and its advantage.
+* `Cslib.Crypto.PRF.roRealExperiment`, `Cslib.Crypto.PRF.roIdealExperiment`: Attack Game 8.4.
 * `Cslib.Crypto.PRF.prependKey`: the key-prepending function `F_pre`.
 * `Cslib.Crypto.PRF.keyAppend`: a `κ`-bit key followed by a word of length at most `L`.
 
@@ -149,13 +148,6 @@ noncomputable def roIdealExperiment [Fintype M] [DecidableEq M] [Fintype T] [Non
   let O ← ProbComp.uniform (M → T)
   let f ← ProbComp.uniform (X → Y)
   A.run (OracleComp.sumHandler (fun x => pure (f x)) (fun m => pure (O m)))
-
-/-- The PRF distinguishing advantage of `A` against `F` in the random-oracle model
-([BonehShoup2023], Attack Game 8.4). -/
-noncomputable abbrev roAdvantage [Fintype M] [DecidableEq M] [Fintype T] [Nonempty T]
-    [Fintype Key] [Nonempty Key] [Fintype X] [DecidableEq X] [Fintype Y] [Nonempty Y]
-    (F : (M → T) → Key → X → Y) (A : ROAdversary X Y M T) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (roRealExperiment F A)) (ProbComp.eval (roIdealExperiment A))
 
 /-- A budget on all queries is a budget on the random-oracle queries. -/
 theorem ROAdversary.IsOracleQueryBounded.of_isQueryBounded {A : ROAdversary X Y M T} {Q : ℕ}
@@ -382,9 +374,13 @@ theorem eval_roIdealExperiment [Fintype Y] [Nonempty Y] (A : ROAdversary X Y M T
 Attack Game 8.4 is then Attack Game 4.2 ([BonehShoup2023]). -/
 theorem roAdvantage_const_simulate [Fintype Y] [Nonempty Y] (F : Key → X → Y)
     (A : Adversary X Y) :
-    roAdvantage (M := M) (T := T) (fun _ => F)
-      (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A) = advantage F A := by
-  rw [roAdvantage, advantage]
+    Game.advantage
+        (ProbComp.eval (roRealExperiment (M := M) (T := T) (fun _ => F)
+          (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A)))
+        (ProbComp.eval (roIdealExperiment (M := M) (T := T)
+          (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A))) =
+      advantage F A := by
+  rw [advantage]
   congr 1 <;> simp only [roRealExperiment, realExperiment, roIdealExperiment, idealExperiment,
     ProbComp.eval_uniform, runWith_norm, pmf_norm, PMF.bind_const]
 
@@ -394,9 +390,10 @@ distinguishes `F_pre(k, x) = O (encode k x)` from a random function with advanta
 `Q / |Key|`. Nothing is assumed about its `F`-queries, its private coins or its running time. -/
 theorem roAdvantage_prependKey_le {encode : Key → X → M} (hencode : Function.Injective2 encode)
     {A : ROAdversary X T M T} {Q : ℕ} (hQ : A.IsOracleQueryBounded Q) :
-    (roAdvantage (prependKey encode) A : ℝ) ≤ Q / Fintype.card Key := by
+    (Game.advantage (ProbComp.eval (roRealExperiment (prependKey encode) A))
+      (ProbComp.eval (roIdealExperiment A)) : ℝ) ≤ Q / Fintype.card Key := by
   classical
-  rw [roAdvantage, eval_roRealExperiment, eval_roIdealExperiment]
+  rw [eval_roRealExperiment, eval_roIdealExperiment]
   set G : (X → T) → (M → T) → PMF Bool := fun f O =>
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (answers f O)) A
   have hreal : ((uniformOfFintype (M → T)).bind fun O => (uniformOfFintype Key).bind fun key =>
@@ -425,7 +422,9 @@ theorem negligible_roAdvantage_prependKey {Key X M T : ℕ → Type}
     (hKey : Negligible fun n => (1 / Fintype.card (Key n) : ℝ≥0))
     {A : ∀ n, ROAdversary (X n) (T n) (M n) (T n)} {Q : ℕ → ℕ} (hQ : PolynomiallyBounded Q)
     (hA : ∀ n, (A n).IsOracleQueryBounded (Q n)) :
-    Negligible fun n => roAdvantage (prependKey (encode n)) (A n) := by
+    Negligible fun n =>
+      Game.advantage (ProbComp.eval (roRealExperiment (prependKey (encode n)) (A n)))
+        (ProbComp.eval (roIdealExperiment (A n))) := by
   negligible using fun n => roAdvantage_prependKey_le (hencode n) (hA n)
 
 /-! ### The book's bit strings -/
@@ -458,7 +457,8 @@ has advantage at most `Q / 2 ^ κ`. -/
 theorem roAdvantage_prependKey_keyAppend_le (κ L : ℕ) [Fintype T] [Nonempty T]
     {A : ROAdversary (shortWords L) T (shortWords (κ + L)) T} {Q : ℕ}
     (hQ : A.IsOracleQueryBounded Q) :
-    (roAdvantage (prependKey (keyAppend κ L)) A : ℝ) ≤ Q / 2 ^ κ := by
+    (Game.advantage (ProbComp.eval (roRealExperiment (prependKey (keyAppend κ L)) A))
+      (ProbComp.eval (roIdealExperiment A)) : ℝ) ≤ Q / 2 ^ κ := by
   have h := roAdvantage_prependKey_le (keyAppend_injective2 κ L) hQ
   simpa [BitString] using h
 
@@ -469,7 +469,9 @@ theorem negligible_roAdvantage_prependKey_keyAppend {κ : ℕ → ℕ} (hκ : �
     {T : ℕ → Type} [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     {A : ∀ n, ROAdversary (shortWords (L n)) (T n) (shortWords (κ n + L n)) (T n)} {Q : ℕ → ℕ}
     (hQ : PolynomiallyBounded Q) (hA : ∀ n, (A n).IsOracleQueryBounded (Q n)) :
-    Negligible fun n => roAdvantage (prependKey (keyAppend (κ n) (L n))) (A n) :=
+    Negligible fun n =>
+      Game.advantage (ProbComp.eval (roRealExperiment (prependKey (keyAppend (κ n) (L n))) (A n)))
+        (ProbComp.eval (roIdealExperiment (A n))) :=
   negligible_roAdvantage_prependKey (fun n => keyAppend_injective2 (κ n) (L n))
     (by simpa [BitString] using negligible_inv_two_pow_of_le hκ) hQ hA
 

@@ -41,9 +41,8 @@ the full version of [HofheinzHoevelmannsKiltz2017] served by IACR ePrint 2017/60
 **2 November 2021**:
 
 * **§2.1** and **§2.1, Definition 2.2 / Figure 4**: `ExplicitCoinPKE` and its two-stage IND-CPA
-  advantage `ExplicitCoinPKE.cpaAdvantage`, the shared experiment `Cslib.Crypto.PKE.cpaExperiment`
-  of `ExplicitCoinPKE.toPKE` with the two-world advantage (twice HHK17's
-  `|Pr[b' = b] - 1/2|`).
+  advantage via `Experiment.advantage` over the shared experiment `Cslib.Crypto.PKE.cpaExperiment`
+  of `ExplicitCoinPKE.toPKE` (twice HHK17's `|Pr[b' = b] - 1/2|`).
 * **§3.1, Figure 5**: derandomization and mandatory re-encryption check `T[PKE, G]` (`encT`,
   `decT`).
 * **§3.2.2, Figure 12**: implicit-rejection KEM `FO-notbot = U-notbot ∘ T` (`ImplicitSK`,
@@ -995,10 +994,12 @@ theorem succProbability_simFilterOwExperiment_le [Fintype M] [Nonempty M]
     (A : RandomizedROAdversary PK M R CT K) {qG qH : ℕ}
     (hq : A.QueryBounds qG qH) (hmsg : ProbComp.eval S.sampleMsg = PMF.uniformOfFintype M) :
     Pr[A.coins >>= fun ω => S.simFilterOwExperiment d (A.run ω)] ≤
-      (S.pke.cpaAdvantage (S.romFilterCpaReduction d A) : ℝ) +
+      (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) true) : ℝ) +
         ((qG : ℝ) + qH) / Fintype.card M := by
-  rw [← eval_cpaExperiment_romFilterCpaReduction_true (S := S) d A, ExplicitCoinPKE.cpaAdvantage,
-    Experiment.advantage, Game.advantage_comm]
+  rw [← eval_cpaExperiment_romFilterCpaReduction_true (S := S) d A, Experiment.advantage,
+    Game.advantage_comm]
   exact sub_le_iff_le_add.mp (Game.sub_le_coe_advantage_of_le le_rfl
     (S.succProbability_romFilterCpaReduction_false_le d A hq hmsg))
 
@@ -1006,7 +1007,7 @@ theorem succProbability_simFilterOwExperiment_le [Fintype M] [Nonempty M]
 `ω`, `game (A.run ω) b` is within `e₁` of `mid (A.run ω) b` for both bits `b`, and the challenge
 hop on `mid` is bounded by `e₂ + 2 · Pr[simFilterOwExperiment d (A.run ω)]`, then averaging over
 `A.coins` and applying `succProbability_simFilterOwExperiment_le` yields the IND-CCA bound in terms
-of `cpaAdvantage (romFilterCpaReduction d A)`. -/
+of the two-stage CPA advantage of `romFilterCpaReduction d A`. -/
 theorem indCcaAdvantage_le_of_simFilter [Fintype M] [Nonempty M]
     (S : Scheme PK SK M R CT K) (game : ROAdversary PK M R CT K → Bool → ProbComp Bool)
     (mid : ROAdversary PK M R CT K → Bool → Game) (d : PK → List (M × R) → CT → Bool)
@@ -1017,7 +1018,9 @@ theorem indCcaAdvantage_le_of_simFilter [Fintype M] [Nonempty M]
       e₂ + 2 * Pr[S.simFilterOwExperiment d (A.run ω)])
     (he : 0 ≤ 2 * e₁ + e₂) :
     (Experiment.advantage (A.play game false) (A.play game true) : ℝ) ≤
-      2 * (S.pke.cpaAdvantage (S.romFilterCpaReduction d A) : ℝ) +
+      2 * (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romFilterCpaReduction d A) true) : ℝ) +
         2 * ((qG : ℝ) + qH) / Fintype.card M + (2 * e₁ + e₂) := by
   have hcoin (ω : A.Coins) :
       (Experiment.advantage (game (A.run ω) false) (game (A.run ω) true) : ℝ) ≤

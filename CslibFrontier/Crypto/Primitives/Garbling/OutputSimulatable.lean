@@ -936,9 +936,9 @@ theorem isPPT_flipForger {family : List Bool → List Bool → List Bool}
 /-- **`PointPermute.decodeWord` fails authenticity unconditionally with advantage `1`**: for every
 `family` and every security parameter `k`, `flipForger family` wins `Aut` with probability `1`. -/
 theorem autAdvantage_flipForger (family : List Bool → List Bool → List Bool) (k : ℕ) :
-    autAdvantage (scheme family) k (flipForger family) = 1 := by
+    Experiment.succProbability (autExperiment (scheme family) k (flipForger family)) = 1 := by
   have ⟨_, hm, _⟩ := oneGateCircuit_dims
-  rw [autAdvantage, Experiment.succProbability, Game.succProbability_eq_one_iff]
+  rw [Experiment.succProbability, Game.succProbability_eq_one_iff]
   simp only [autExperiment, flipForger, ProbComp.eval_bind, ProbComp.eval_pure]
   rw [PMF.pure_bind]
   dsimp only

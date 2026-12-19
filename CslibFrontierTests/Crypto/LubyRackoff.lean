@@ -141,7 +141,9 @@ example (F : ZMod 7 → ZMod 7 → ZMod 7) :
         (2 * ((2 : ℕ).choose 2 : ℝ) * (Fintype.card (ZMod 7) : ℝ)⁻¹ +
           ((2 : ℕ).choose 2 : ℝ) * ((Fintype.card (ZMod 7) : ℝ)⁻¹) ^ 2) ∧
     (∀ j, (feistel3Reduction F j sampleAdversary).IsQueryBounded (3 * 2)) ∧
-    PRF.multiKeyAdvantage F (feistel3MultiKeyAdversary sampleAdversary) ≤
+    Game.advantage
+        (ProbComp.eval (PRF.multiKeyRealExperiment F (feistel3MultiKeyAdversary sampleAdversary)))
+        (ProbComp.eval (PRF.multiKeyIdealExperiment (feistel3MultiKeyAdversary sampleAdversary))) ≤
       ∑ j ∈ Finset.range 3, PRF.advantage F (feistel3Reduction F j sampleAdversary) :=
   ⟨prfAdvantage_feistel3Cipher_le F isQueryBounded_sampleAdversary,
    prpAdvantage_feistel3Cipher_le F isQueryBounded_sampleAdversary,

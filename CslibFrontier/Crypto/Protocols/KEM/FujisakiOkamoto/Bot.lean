@@ -611,7 +611,9 @@ theorem indCcaBotAdvantage_le [Fintype M] [Nonempty M] [Finite R] [Finite CT] [F
     (hmsg : ProbComp.eval S.sampleMsg = PMF.uniformOfFintype M)
     {δ γ : ℝ} (hδ : S.pke.DeltaCorrect δ) (hγ : S.pke.GammaSpread γ) :
     (S.indCcaBotAdvantage A : ℝ) ≤
-      2 * (S.pke.cpaAdvantage (S.romBotCpaReduction A) : ℝ) +
+      2 * (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romBotCpaReduction A) false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romBotCpaReduction A) true) : ℝ) +
         2 * (qG + qH) / Fintype.card M + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ +
         2 * ((qG + qH + qD) * (2 : ℝ) ^ (-γ)) := by
   have : Fintype CT := Fintype.ofFinite CT

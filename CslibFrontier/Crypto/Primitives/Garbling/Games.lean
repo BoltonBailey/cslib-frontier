@@ -44,15 +44,13 @@ indistinguishability and simulation notions are in
 * `Cslib.Crypto.Garbling.PrvView`, `Cslib.Crypto.Garbling.ObvView`: the views `(F, X, d)` and
   `(F, X)` handed to the adversary, and `Cslib.Crypto.Garbling.Scheme.prvView`,
   `Cslib.Crypto.Garbling.Scheme.obvView`, the real views of a query.
-* `Cslib.Crypto.Garbling.PrvIndAdversary`, `Cslib.Crypto.Garbling.prvIndExperiment`,
-  `Cslib.Crypto.Garbling.prvIndAdvantage`: the game `PrvInd` and its advantage.
+* `Cslib.Crypto.Garbling.PrvIndAdversary`, `Cslib.Crypto.Garbling.prvIndExperiment`: the game
+  `PrvInd`.
 * `Cslib.Crypto.Garbling.PrvSimAdversary`, `Cslib.Crypto.Garbling.PrvSimulator`,
-  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimGame`,
-  `Cslib.Crypto.Garbling.prvSimAdvantage`: the game `PrvSim`.
-* `Cslib.Crypto.Garbling.obvIndExperiment`, `Cslib.Crypto.Garbling.obvIndAdvantage`,
-  `Cslib.Crypto.Garbling.obvSimExperiment`, `Cslib.Crypto.Garbling.obvSimAdvantage`: the games
+  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimGame`: the game `PrvSim`.
+* `Cslib.Crypto.Garbling.obvIndExperiment`, `Cslib.Crypto.Garbling.obvSimExperiment`: the games
   `ObvInd` and `ObvSim`.
-* `Cslib.Crypto.Garbling.autExperiment`, `Cslib.Crypto.Garbling.autAdvantage`: the game `Aut`.
+* `Cslib.Crypto.Garbling.autExperiment`: the game `Aut`.
 
 ## Main results
 
@@ -69,8 +67,6 @@ indistinguishability and simulation notions are in
 @[expose] public section
 
 namespace Cslib.Crypto.Garbling
-
-open scoped NNReal
 
 variable {Fn Λ σ : Type}
 
@@ -146,12 +142,6 @@ noncomputable def prvIndExperiment [DecidableEq Λ] (G : Scheme Fn) (Φ : SideIn
   else
     A.guess st none
 
-/-- The `prv.ind` advantage of an adversary: the distinguishing advantage between the two
-experiments of `PrvInd`. -/
-noncomputable def prvIndAdvantage [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
-    (A : PrvIndAdversary Fn σ) : ℝ≥0 :=
-  Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true)
-
 /-! ## Privacy: simulation -/
 
 /-- A `prv.sim` adversary: it chooses a query and keeps a state, then guesses whether the view
@@ -179,12 +169,6 @@ garbling scheme `G`, side information `Φ`, and simulator `S`. -/
 noncomputable def prvSimGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
     (b : Bool) (B : ℕ → PrvSimAdversary Fn σ) (n : ℕ) : Game :=
   ProbComp.eval (prvSimExperiment G Φ n (S n) (B n) b)
-
-/-- The `prv.sim` advantage of an adversary against a simulator: the distinguishing advantage
-between the two experiments of `PrvSim`. -/
-noncomputable def prvSimAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ) (S : PrvSimulator Λ)
-    (B : PrvSimAdversary Fn σ) : ℝ≥0 :=
-  Experiment.advantage (prvSimExperiment G Φ k S B false) (prvSimExperiment G Φ k S B true)
 
 /-! ## Obliviousness: indistinguishability -/
 
@@ -217,12 +201,6 @@ noncomputable def obvIndExperiment [DecidableEq Λ] (G : Scheme Fn) (Φ : SideIn
   else
     A.guess st none
 
-/-- The `obv.ind` advantage of an adversary: the distinguishing advantage between the two
-experiments of `ObvInd`. -/
-noncomputable def obvIndAdvantage [DecidableEq Λ] (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
-    (A : ObvIndAdversary Fn σ) : ℝ≥0 :=
-  Experiment.advantage (obvIndExperiment G Φ k A false) (obvIndExperiment G Φ k A true)
-
 /-! ## Obliviousness: simulation -/
 
 /-- An `obv.sim` adversary: it chooses a query and keeps a state, then guesses whether the view
@@ -245,12 +223,6 @@ noncomputable def obvSimExperiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : �
   else
     B.guess st none
 
-/-- The `obv.sim` advantage of an adversary against a simulator: the distinguishing advantage
-between the two experiments of `ObvSim`. -/
-noncomputable def obvSimAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ) (S : ObvSimulator Λ)
-    (B : ObvSimAdversary Fn σ) : ℝ≥0 :=
-  Experiment.advantage (obvSimExperiment G Φ k S B false) (obvSimExperiment G Φ k S B true)
-
 /-! ## Authenticity -/
 
 /-- An `aut` adversary: it chooses a query and keeps a state, then forges a garbled output from
@@ -270,39 +242,16 @@ noncomputable def autExperiment (G : Scheme Fn) (k : ℕ) (A : AutAdversary Fn �
   else
     return false
 
-/-- The `aut` advantage of an adversary: its probability of winning `Aut`. -/
-noncomputable def autAdvantage (G : Scheme Fn) (k : ℕ) (A : AutAdversary Fn σ) : ℝ≥0 :=
-  Experiment.succProbability (autExperiment G k A)
-
 /-! ## Elementary bounds -/
 
 section Bounds
 
 variable (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
 
-theorem prvIndAdvantage_le_one [DecidableEq Λ] (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A ≤ 1 :=
-  Game.advantage_le_one _ _
-
-theorem prvSimAdvantage_le_one (S : PrvSimulator Λ) (B : PrvSimAdversary Fn σ) :
-    prvSimAdvantage G Φ k S B ≤ 1 :=
-  Game.advantage_le_one _ _
-
-theorem obvIndAdvantage_le_one [DecidableEq Λ] (A : ObvIndAdversary Fn σ) :
-    obvIndAdvantage G Φ k A ≤ 1 :=
-  Game.advantage_le_one _ _
-
-theorem obvSimAdvantage_le_one (S : ObvSimulator Λ) (B : ObvSimAdversary Fn σ) :
-    obvSimAdvantage G Φ k S B ≤ 1 :=
-  Game.advantage_le_one _ _
-
-theorem autAdvantage_le_one (A : AutAdversary Fn σ) : autAdvantage G k A ≤ 1 :=
-  Game.succProbability_le_one _
-
 /-- The `prv.ind` advantage is twice the bias of the bit-guessing experiment, the absolute value
 of `2 Pr[PrvInd = 1] − 1` in [BellareHoangRogaway2012], Section 3.4. -/
 theorem prvIndAdvantage_eq_two_mul_guessingAdvantage [DecidableEq Λ] (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A =
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) =
       2 * Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit (prvIndExperiment G Φ k A))) :=
   Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit _
 
@@ -310,7 +259,7 @@ theorem prvIndAdvantage_eq_two_mul_guessingAdvantage [DecidableEq Λ] (A : PrvIn
 `⊥`. -/
 theorem prvIndAdvantage_eq_zero_of_invalid [DecidableEq Λ] (A : PrvIndAdversary Fn σ)
     (h : ∀ pair st, (pair, st) ∈ (ProbComp.eval (A.choose ())).support → ¬ prvIndValid G Φ pair) :
-    prvIndAdvantage G Φ k A = 0 := by
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) = 0 := by
   have hexp : ∀ b, ProbComp.eval (prvIndExperiment G Φ k A b) =
       (ProbComp.eval (A.choose ())).bind fun q => ProbComp.eval (A.guess q.2 none) := by
     intro b
@@ -318,7 +267,7 @@ theorem prvIndAdvantage_eq_zero_of_invalid [DecidableEq Λ] (A : PrvIndAdversary
     refine Probability.PMF.bind_congr_on_support _ _ _ ?_
     rintro ⟨pair, st⟩ hq
     simp only [h pair st hq, ↓reduceIte]
-  rw [prvIndAdvantage, Experiment.advantage, hexp false, hexp true, Game.advantage_self]
+  rw [Experiment.advantage, hexp false, hexp true, Game.advantage_self]
 
 /-- Library infrastructure (no cited result): rewrite the `PrvSim` experiment distribution
 on a predicate `P` holding on all valid queries in the support of `B.choose ()`, replacing the

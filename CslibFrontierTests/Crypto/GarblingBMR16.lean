@@ -107,7 +107,8 @@ example (x : Env (Residue μ) [0, 1]) (D : View ℓ crossC → ProbComp Bool) :
 -- with the toy hash the right side is not small.
 example (x : Env (Residue μ) [0, 1]) (D : View ℓ crossC → ProbComp Bool) :
     Game.advantage (realGame toyH tw crossC x D) (simGame toyH tw crossC x D) =
-      ccrAdvantage toyH (reduction toyH tw crossC x D) :=
+      Game.advantage (ccrRealGame toyH (reduction toyH tw crossC x D))
+        (ccrIdealGame (reduction toyH tw crossC x D)) :=
   advantage_realGame_simGame toyH tw crossC x D tw_injOn
 
 -- An adversary that makes no query is legal and has advantage zero.
@@ -115,14 +116,16 @@ example (b : Bool) : CCRAdversary.IsLegal (pure b : CCRAdversary (Fin 2) μ ℓ)
   rintro requests b' ⟨rfl, -⟩
   simp [CCRLegal]
 
-example (b : Bool) : ccrAdvantage toyH (pure b : CCRAdversary (Fin 2) μ ℓ) = 0 := by
+example (b : Bool) :
+    Game.advantage (ccrRealGame toyH (pure b : CCRAdversary (Fin 2) μ ℓ))
+      (ccrIdealGame (pure b : CCRAdversary (Fin 2) μ ℓ)) = 0 := by
   have h₁ : ccrRealGame toyH (pure b : CCRAdversary (Fin 2) μ ℓ) = PMF.pure b := by
     simp only [ccrRealGame, OracleComp.interpret_pure, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_const]
   have h₂ : ccrIdealGame (pure b : CCRAdversary (Fin 2) μ ℓ) = PMF.pure b := by
     simp only [ccrIdealGame, OracleComp.interpret_pure, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.bind_const]
-  rw [ccrAdvantage, h₁, h₂, Game.advantage_self]
+  rw [h₁, h₂, Game.advantage_self]
 
 /-- An adversary asking a query with multiplier `a = 0`. -/
 def zeroQuery : CCRAdversary (Fin 2) μ ℓ := do
@@ -233,10 +236,10 @@ private theorem ccrIdealGame_colourTest :
 /-- **The zero hash is broken by a legal adversary**: the one-query adversary `colourTest` is legal
 and has mixed-modulus CCR advantage `1 / 2` against the zero hash. -/
 theorem isLegal_colourTest_and_ccrAdvantage_zeroH :
-    colourTest.IsLegal ∧ ccrAdvantage zeroH colourTest = 2⁻¹ := by
+    colourTest.IsLegal ∧ Game.advantage (ccrRealGame zeroH colourTest) (ccrIdealGame colourTest) =
+      2⁻¹ := by
   refine ⟨colourTest_isLegal, ?_⟩
-  rw [ccrAdvantage, ccrRealGame_zeroH_colourTest, ccrIdealGame_colourTest,
-    Game.advantage_pure_true_left]
+  rw [ccrRealGame_zeroH_colourTest, ccrIdealGame_colourTest, Game.advantage_pure_true_left]
   simp [Game.failProbability, Probability.PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
 
 /-! ### Word-level BMR16 garbling tests -/

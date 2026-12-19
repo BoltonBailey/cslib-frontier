@@ -76,7 +76,9 @@ theorem prvIndSecure_of_prvSimWithinControl [DecidableEq Λ]
       Negligible fun k => ε k (budget k)) :
     G.PrvIndSecure Φ encFn := by
   intro τ encτ A hA
-  have hnegSim : Negligible fun k => prvSimAdvantage G Φ k (S k) (prvIndToSim G Φ (A k)) :=
+  have hnegSim : Negligible fun k =>
+      Experiment.advantage (prvSimExperiment G Φ k (S k) (prvIndToSim G Φ (A k)) false)
+        (prvSimExperiment G Φ k (S k) (prvIndToSim G Φ (A k)) true) :=
     twoStage_indistinguishable_of_controlWithin
       (hsim (encIndToSimState Fn τ encFn encτ)) hneg _ (isPPT_prvIndToSim heff hphi hA)
   negligible using fun k =>
@@ -138,8 +140,11 @@ theorem PointPermute.prvSimAdvantage_simWord_eq_dyadicSize_mul_prfAdvantage {σ 
     (hP : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ P k)
     (hk : 8 * P k ≤ 2 ^ k) :
-    Garbling.prvSimAdvantage (PointPermute.scheme family) phiTopo k (PointPermute.simWord family k)
-        (B k) =
+    Experiment.advantage
+        (prvSimExperiment (PointPermute.scheme family) phiTopo k (PointPermute.simWord family k)
+          (B k) false)
+        (prvSimExperiment (PointPermute.scheme family) phiTopo k (PointPermute.simWord family k)
+          (B k) true) =
       dyadicSize (P k) *
         Game.advantage
           (ProbComp.eval (prfRealGame id family
@@ -166,9 +171,11 @@ theorem PointPermute.not_autWithin_flipForger {family : List Bool → List Bool 
         (fun A k => ProbComp.eval (autExperiment (PointPermute.scheme family) k (A k)))
         Within ε := by
   intro haut
-  have h1 : autAdvantage (PointPermute.scheme family) k (PointPermute.flipForger family) = 1 :=
+  have h1 :
+      Experiment.succProbability
+        (autExperiment (PointPermute.scheme family) k (PointPermute.flipForger family)) = 1 :=
     PointPermute.autAdvantage_flipForger family k
-  rw [← h1, autAdvantage, Experiment.succProbability] at hlt
+  rw [← h1, Experiment.succProbability] at hlt
   exact not_lt_of_ge (haut k r _ hw) hlt
 
 end Refutations

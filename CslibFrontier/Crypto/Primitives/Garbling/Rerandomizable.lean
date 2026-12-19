@@ -127,10 +127,6 @@ running time is not tracked, so no asymptotic security or efficiency of the redu
 * `Cslib.Crypto.Garbling.RerandomizableGarbling.explainGbReduction`,
   `Cslib.Crypto.Garbling.RerandomizableGarbling.explainRerandReductionLeft`,
   `Cslib.Crypto.Garbling.RerandomizableGarbling.explainRerandReductionRight`: the reductions.
-* `Cslib.Crypto.Garbling.RerandomizableGarbling.rerandAdvantage`,
-  `Cslib.Crypto.Garbling.RerandomizableGarbling.explainGbAdvantage`,
-  `Cslib.Crypto.Garbling.RerandomizableGarbling.explainRerandAdvantage`: distinguishing
-  advantages.
 
 ## Main results
 
@@ -160,7 +156,6 @@ running time is not tracked, so no asymptotic security or efficiency of the redu
 namespace Cslib.Crypto.Garbling
 
 open Probability
-open scoped NNReal
 
 /-- The output of garbling: a garbled circuit and, for each of the `m` input wires, its pair of
 labels for the bits `false` and `true`. -/
@@ -476,25 +471,6 @@ noncomputable def explainRerandIdealExperiment (f : F) (x : Fin m → Bool)
   let v ← G.explainRerandIdealView f x
   D v
 
-/-- The advantage of `D` in telling the real rerandomization-privacy view from the ideal one. -/
-noncomputable def rerandAdvantage (f : F) (x : Fin m → Bool)
-    (D : G.RerandView → ProbComp Bool) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (G.rerandRealExperiment f x D))
-    (ProbComp.eval (G.rerandIdealExperiment f x D))
-
-/-- The advantage of `D` in telling the real explainable-garbling view from the ideal one. -/
-noncomputable def explainGbAdvantage (rc : G.RandomnessComposition) (f : F) (x : Fin m → Bool)
-    (D : G.ExplainGbView → ProbComp Bool) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (G.explainGbRealExperiment rc f x D))
-    (ProbComp.eval (G.explainGbIdealExperiment f x D))
-
-/-- The advantage of `D` in telling the real explainable-rerandomization view from the ideal
-one. -/
-noncomputable def explainRerandAdvantage (rc : G.RandomnessComposition) (f : F)
-    (x : Fin m → Bool) (D : G.ExplainRerandView → ProbComp Bool) : ℝ≥0 :=
-  Game.advantage (ProbComp.eval (G.explainRerandRealExperiment rc f x D))
-    (ProbComp.eval (G.explainRerandIdealExperiment f x D))
-
 /-! ### Reductions -/
 
 /-- The rerandomization-privacy distinguisher built from an explainable-garbling distinguisher:
@@ -593,9 +569,11 @@ explainable-garbling advantage of `D` equals the rerandomization-privacy advanta
 `explainGbReduction f D`. -/
 theorem explainGbAdvantage_eq (rc : G.RandomnessComposition) (hinv : rc.Invertible) (f : F)
     (x : Fin m → Bool) (D : G.ExplainGbView → ProbComp Bool) :
-    G.explainGbAdvantage rc f x D = G.rerandAdvantage f x (G.explainGbReduction f D) := by
-  rw [explainGbAdvantage, rerandAdvantage, eval_explainGbRealExperiment rc hinv,
-    eval_explainGbIdealExperiment]
+    Game.advantage (ProbComp.eval (G.explainGbRealExperiment rc f x D))
+        (ProbComp.eval (G.explainGbIdealExperiment f x D)) =
+      Game.advantage (ProbComp.eval (G.rerandRealExperiment f x (G.explainGbReduction f D)))
+        (ProbComp.eval (G.rerandIdealExperiment f x (G.explainGbReduction f D))) := by
+  rw [eval_explainGbRealExperiment rc hinv, eval_explainGbIdealExperiment]
 
 /-- Running the right reduction on the real rerandomization-privacy view is the ideal
 explainable-rerandomization experiment. -/
@@ -656,10 +634,14 @@ view. -/
 theorem explainRerandAdvantage_le (rc : G.RandomnessComposition) (hinv : rc.Invertible)
     (hcomp : ∀ (p q : G.Perm) (L : G.Label), G.act (G.comp p q) L = G.act q (G.act p L))
     (f : F) (x : Fin m → Bool) (D : G.ExplainRerandView → ProbComp Bool) :
-    G.explainRerandAdvantage rc f x D ≤
-      G.rerandAdvantage f x (G.explainRerandReductionLeft hinv f D) +
-        G.rerandAdvantage f x (G.explainRerandReductionRight f D) := by
-  unfold explainRerandAdvantage rerandAdvantage
+    Game.advantage (ProbComp.eval (G.explainRerandRealExperiment rc f x D))
+        (ProbComp.eval (G.explainRerandIdealExperiment f x D)) ≤
+      Game.advantage
+          (ProbComp.eval (G.rerandRealExperiment f x (G.explainRerandReductionLeft hinv f D)))
+          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionLeft hinv f D))) +
+        Game.advantage
+          (ProbComp.eval (G.rerandRealExperiment f x (G.explainRerandReductionRight f D)))
+          (ProbComp.eval (G.rerandIdealExperiment f x (G.explainRerandReductionRight f D))) := by
   rw [rerandRealExperiment_explainRerandReductionRight,
     eval_explainRerandRealExperiment rc hinv hcomp,
     eval_rerandIdealExperiment_explainRerandReductionRight rc hinv]

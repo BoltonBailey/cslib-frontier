@@ -48,8 +48,7 @@ lattice reduction is formalized.
   and the centered integer lift.
 * `Cslib.Crypto.SIS.encodeMatrix`, `Cslib.Crypto.SIS.encodeVec`: the matrix and integer-vector
   encodings read and written by machines.
-* `Cslib.Crypto.sisExperiment`, `Cslib.Crypto.sisAdvantage`: the fixed-instance SIS experiment and
-  its success probability.
+* `Cslib.Crypto.sisExperiment`: the fixed-instance SIS experiment.
 * `Cslib.Crypto.SISParams`, `Cslib.Crypto.SISParams.Input`, `Cslib.Crypto.SISParams.encInput`,
   `Cslib.Crypto.SISParams.Solver`, `Cslib.Crypto.SISParams.Solver.IsPPT`: parameter families,
   solver inputs and their encoding, and efficient solvers.
@@ -73,7 +72,7 @@ lattice reduction is formalized.
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped _root_.Matrix NNReal
+open scoped _root_.Matrix
 
 namespace SIS
 
@@ -178,11 +177,6 @@ noncomputable def sisExperiment (β : ℕ)
   let z ← S A
   return decide (SIS.IsSolution A β z)
 
-/-- The SIS advantage of `S`: its success probability in `sisExperiment`. -/
-noncomputable def sisAdvantage (β : ℕ)
-    (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) : ℝ≥0 :=
-  Game.succProbability (ProbComp.eval (sisExperiment q β S))
-
 end Experiment
 
 /-! ### Parameter families -/
@@ -283,6 +277,7 @@ Definition 3.1, p. 6 (ePrint full version 2011/537), states it for arbitrary par
   in `κ`. Ajtai's Theorem 1 assumes an algorithm polynomial in `n` that succeeds with probability
   at least `1/2`, or `n^{-c}` (Remark 1, p. 6). -/
 def SIS (P : SISParams) : Prop :=
-  ∀ S : P.Solver, S.IsPPT → Negligible fun κ => sisAdvantage (P.q κ) (P.β κ) (S κ)
+  ∀ S : P.Solver, S.IsPPT →
+    Negligible fun κ => Game.succProbability (ProbComp.eval (sisExperiment (P.q κ) (P.β κ) (S κ)))
 
 end Cslib.Crypto

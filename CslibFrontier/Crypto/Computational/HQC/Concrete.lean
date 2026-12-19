@@ -40,7 +40,8 @@ This module equips the ideal expanded-value HQC-PKE core
 2. **`ExplicitCoinPKE` factor-of-two equivalence
    (`cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage`,
    `cpaAdvantage_toExplicitCoinPKE_idealCore_le`):**
-   Proves that `(toExplicitCoinPKE P encode decode).cpaAdvantage` equals `2 * indCpaAdvantage`, and
+   Proves that the two-world CPA advantage of `toExplicitCoinPKE P encode decode` equals
+   `2 * Game.guessingAdvantage (ProbComp.eval (indCpaGame P encode adversary))`, and
    derives the pointwise left-or-right triangle bound after [HQC2026], Theorem 6.3 (uncertified
    algebraic step without circuit or PPT bounds on the intermediate distinguishers).
 3. **Deterministic noise weight bound & `PKE.Correct` bridge (`weight_pkeDecryptionNoise_le`,
@@ -49,12 +50,12 @@ This module equips the ideal expanded-value HQC-PKE core
    weight e`, giving exact `PKE.Correct` whenever `2 * P.omega * P.omegaR + P.omegaE ≤ P.delta` and
    `DecoderCorrects P encode decode`.
 4. **Concrete sharpness & boundary refutations:**
-   * `witnessRecoveryAdversary` (`cpaAdvantage = 1`, `indCpaAdvantage = 1/2`): an unbounded
+   * `witnessRecoveryAdversary` (two-world CPA advantage `1`, hidden-bit bias `1/2`): an unbounded
      `TwoStage` adversary recovering fixed-weight key witnesses breaks ideal HQC-PKE
      unconditionally whenever `2 * P.omega * P.omegaR + P.omegaE ≤ P.delta`, `DecoderCorrects`, and
      `m₀ ≠ m₁`.
    * `zeroMaskAdversary` (`P.omega = 0 ∨ P.omegaR = 0`): trivial zero-search `TwoStage` break
-     achieving `cpaAdvantage = 1` when `P.omegaE ≤ P.delta`.
+     achieving two-world CPA advantage `1` when `P.omegaE ≤ P.delta`.
    * `fullWeightHQCParams` (`n = 2, ω = ωᵣ = ωₑ = 2, ℓ = 1`): an explicit uniform native quantum
      circuit family XORing three bits achieves exact `Game.advantage = 1/2` on both **fair parity
      mixtures** `mixedTwoRealEnsemble` and `mixedThreeRealEnsemble`, refuting both
@@ -78,7 +79,7 @@ This module equips the ideal expanded-value HQC-PKE core
   `.nativeQuantum_mixedThree_indistinguishableWithin`: concrete native-quantum fair parity-mixture
   indistinguishability bounds.
 * `Cslib.Crypto.HQC.cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage`: exact factor-of-two
-  equivalence between `ExplicitCoinPKE.cpaAdvantage` and `indCpaAdvantage`.
+  equivalence between the two-world CPA advantage and the hidden-bit bias of `indCpaGame`.
 * `Cslib.Crypto.HQC.pkeCorrect_of_weight_bound`: deterministic `PKE.Correct` from
   `2 * ω * ωᵣ + ωₑ ≤ Δ`.
 * `Cslib.Crypto.HQC.cpaAdvantage_witnessRecoveryAdversary_eq_one`,
@@ -361,28 +362,39 @@ theorem eval_indCpaGame_eq_guessBit_cpaExperiment {State : Type} (P : PKEParams)
   pmf_swap
 
 /-- **Exact factor-of-two equivalence between left-or-right and hidden-bit advantage:**
-`ExplicitCoinPKE.cpaAdvantage` of `toExplicitCoinPKE P encode decode` is `2 * indCpaAdvantage`. -/
+the two-world CPA advantage of `toExplicitCoinPKE P encode decode` is
+`2 * Game.guessingAdvantage (ProbComp.eval (indCpaGame P encode adversary))`. -/
 theorem cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage {State : Type} (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
       (PKECiphertext P) Bool State) :
-    (toExplicitCoinPKE P encode decode).cpaAdvantage adversary =
-      2 * indCpaAdvantage P encode adversary := by
-  rw [ExplicitCoinPKE.cpaAdvantage, indCpaAdvantage,
-    eval_indCpaGame_eq_guessBit_cpaExperiment P encode decode adversary]
+    Experiment.advantage
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) adversary
+          false)
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) adversary
+          true) =
+      2 * Game.guessingAdvantage (ProbComp.eval (indCpaGame P encode adversary)) := by
+  rw [eval_indCpaGame_eq_guessBit_cpaExperiment P encode decode adversary]
   exact Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq
     fun bit => ProbComp.eval ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment
       (fun _ _ _ => true) adversary bit)
 
-/-- Pointwise left-or-right triangle bound on `(toExplicitCoinPKE P encode decode).cpaAdvantage`
-after [HQC2026], Theorem 6.3 / Equation (10) (uncertified algebraic step, without circuit or PPT
-resource certificates on `twoDQCSDDistinguisher` / `threeDQCSDDistinguisher`). -/
+/-- Pointwise left-or-right triangle bound on the two-world CPA advantage of
+`toExplicitCoinPKE P encode decode` after [HQC2026], Theorem 6.3 / Equation (10) (uncertified
+algebraic step, without circuit or PPT resource certificates on `twoDQCSDDistinguisher` /
+`threeDQCSDDistinguisher`). -/
 theorem cpaAdvantage_toExplicitCoinPKE_idealCore_le {State : Type} (P : PKEParams) [NeZero P.n]
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (adversary : TwoStage (PKEPublicKey P) (MessagePair (PKEMessage P))
       (PKECiphertext P) Bool State) (hweight : P.omegaE = P.omegaR) :
-    (toExplicitCoinPKE P encode decode).cpaAdvantage adversary ≤
-      2 * (twoDQCSDAdvantage P encode adversary + threeDQCSDAdvantage P encode adversary) := by
+    Experiment.advantage
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) adversary
+          false)
+        ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) adversary
+          true) ≤
+      2 * (Game.advantage (twoRealGame P encode adversary) (twoUniformGame P encode adversary) +
+        Game.advantage (threeRealGame P encode adversary)
+          (threeUniformGame P encode adversary)) := by
   rw [cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage]
   exact mul_le_mul_of_nonneg_left (indCpaAdvantage_idealCore_le P encode adversary hweight) zero_le
 
@@ -465,9 +477,10 @@ private theorem cpaAdvantage_eq_one_of_recover {P : PKEParams}
       (fun _ _ _ => true) A false) = PMF.pure false)
     (h1 : ProbComp.eval ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment
       (fun _ _ _ => true) A true) = PMF.pure true) :
-    (toExplicitCoinPKE P encode decode).cpaAdvantage A = 1 := by
-  rw [ExplicitCoinPKE.cpaAdvantage, Experiment.advantage, h0, h1,
-    Game.advantage_pure_of_ne (by decide)]
+    Experiment.advantage
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) A false)
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true) A true) = 1 := by
+  rw [Experiment.advantage, h0, h1, Game.advantage_pure_of_ne (by decide)]
 
 /-- Witness extractor for `witnessRecoveryAdversary`: returns a valid `y` explaining `pk` when one
 exists, and `0` otherwise. -/
@@ -497,15 +510,18 @@ noncomputable def witnessRecoveryAdversary (P : PKEParams)
   guess y' ct := pure (decide (pkeDecrypt P decode y' ct = m₁))
 
 /-- **Exact `1` unbounded-adversary break:** whenever `2 * ω * ωᵣ + ωₑ ≤ Δ`, `DecoderCorrects`,
-and `m₀ ≠ m₁`, `witnessRecoveryAdversary` wins `toExplicitCoinPKE.cpaAdvantage` with exact
-advantage `1`. -/
+and `m₀ ≠ m₁`, `witnessRecoveryAdversary` wins the two-world CPA experiment of `toExplicitCoinPKE`
+with exact advantage `1`. -/
 theorem cpaAdvantage_witnessRecoveryAdversary_eq_one (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode)
     (hΔ : 2 * P.omega * P.omegaR + P.omegaE ≤ P.delta)
     {m₀ m₁ : PKEMessage P} (hne : m₀ ≠ m₁) :
-    (toExplicitCoinPKE P encode decode).cpaAdvantage
-      (witnessRecoveryAdversary P decode m₀ m₁) = 1 := by
+    Experiment.advantage
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true)
+        (witnessRecoveryAdversary P decode m₀ m₁) false)
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true)
+        (witnessRecoveryAdversary P decode m₀ m₁) true) = 1 := by
   have hdec : ∀ bit,
       ProbComp.eval ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment
         (fun _ _ _ => true) (witnessRecoveryAdversary P decode m₀ m₁) bit) =
@@ -529,13 +545,14 @@ theorem cpaAdvantage_witnessRecoveryAdversary_eq_one (P : PKEParams)
     · simp [witnessRecoveryAdversary, henc]
   exact cpaAdvantage_eq_one_of_recover _ (hdec false) (hdec true)
 
-/-- Concrete `witnessRecoveryAdversary` achieves exact `indCpaAdvantage = 1 / 2`. -/
+/-- Concrete `witnessRecoveryAdversary` achieves exact hidden-bit guessing advantage `1 / 2`. -/
 theorem indCpaAdvantage_witnessRecoveryAdversary_eq_half (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode)
     (hΔ : 2 * P.omega * P.omegaR + P.omegaE ≤ P.delta)
     {m₀ m₁ : PKEMessage P} (hne : m₀ ≠ m₁) :
-    indCpaAdvantage P encode (witnessRecoveryAdversary P decode m₀ m₁) = 2⁻¹ := by
+    Game.guessingAdvantage
+      (ProbComp.eval (indCpaGame P encode (witnessRecoveryAdversary P decode m₀ m₁))) = 2⁻¹ := by
   have h := cpaAdvantage_witnessRecoveryAdversary_eq_one P encode decode hcorrect hΔ hne
   rw [cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage] at h
   exact mul_left_cancel₀ (two_ne_zero : (2 : ℝ≥0) ≠ 0) (by simpa [mul_inv_cancel₀] using h)
@@ -550,13 +567,17 @@ truncate P e`): ignores `pk` and decodes `ct.v` directly. -/
 
 /-- **Zero-weight (`ω = 0 ∨ ωᵣ = 0`) break:** when `P.omega = 0 ∨ P.omegaR = 0`,
 `P.omegaE ≤ P.delta`, `DecoderCorrects`, and `m₀ ≠ m₁`, `zeroMaskAdversary` achieves exact
-`cpaAdvantage = 1`. -/
+two-world CPA advantage `1`. -/
 theorem cpaAdvantage_zeroMaskAdversary_eq_one (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode)
     (hzero : P.omega = 0 ∨ P.omegaR = 0) (hΔ : P.omegaE ≤ P.delta)
     {m₀ m₁ : PKEMessage P} (hne : m₀ ≠ m₁) :
-    (toExplicitCoinPKE P encode decode).cpaAdvantage (zeroMaskAdversary P decode m₀ m₁) = 1 := by
+    Experiment.advantage
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true)
+        (zeroMaskAdversary P decode m₀ m₁) false)
+      ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment (fun _ _ _ => true)
+        (zeroMaskAdversary P decode m₀ m₁) true) = 1 := by
   have hdec : ∀ bit,
       ProbComp.eval ((toExplicitCoinPKE P encode decode).toPKE.cpaExperiment
         (fun _ _ _ => true) (zeroMaskAdversary P decode m₀ m₁) bit) =

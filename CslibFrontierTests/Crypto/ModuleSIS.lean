@@ -62,10 +62,12 @@ private def zeroRowSIS : SISParams where
 private def onesSolver : zeroRowSIS.Solver := fun _ _ => pure 1
 
 private theorem not_sis_zeroRowSIS : ¬SIS zeroRowSIS := fun h => by
-  have hwin (κ : ℕ) : sisAdvantage (zeroRowSIS.q κ) (zeroRowSIS.β κ) (onesSolver κ) = 1 := by
+  have hwin (κ : ℕ) :
+      Game.succProbability
+        (ProbComp.eval (sisExperiment (zeroRowSIS.q κ) (zeroRowSIS.β κ) (onesSolver κ))) = 1 := by
     have hsol (A : Matrix (Fin 0) (Fin 1) (ZMod 3)) : SIS.IsSolution A 1 1 :=
       ⟨by decide, by decide, funext fun i => i.elim0⟩
-    unfold sisAdvantage sisExperiment onesSolver zeroRowSIS
+    unfold sisExperiment onesSolver zeroRowSIS
     dsimp only
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
       PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
@@ -139,11 +141,14 @@ private def onesModuleSolver : zeroRankModuleSIS.Solver := fun _ _ => pure 1
 
 private theorem not_moduleSIS_zeroRankModuleSIS : ¬ModuleSIS zeroRankModuleSIS := fun h => by
   have hwin (κ : ℕ) :
-      moduleSISAdvantage (zeroRankModuleSIS.q κ) (zeroRankModuleSIS.β κ) (onesModuleSolver κ) =
+      Game.succProbability
+        (ProbComp.eval
+          (moduleSISExperiment (zeroRankModuleSIS.q κ) (zeroRankModuleSIS.β κ)
+            (onesModuleSolver κ))) =
         1 := by
     have hsol (A : Matrix (Fin 0) (Fin 1) (Fin 1 → ZMod 5)) : ModuleSIS.IsSolution A 1 1 :=
       ⟨by decide, by decide, funext fun i => i.elim0⟩
-    unfold moduleSISAdvantage moduleSISExperiment onesModuleSolver zeroRankModuleSIS
+    unfold moduleSISExperiment onesModuleSolver zeroRankModuleSIS
     dsimp only
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsol, decide_true,
       PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
@@ -157,7 +162,10 @@ private def boundAtModulusRingSIS : RingSISParams where
 private theorem not_ringSIS_boundAtModulus : ¬RingSIS boundAtModulusRingSIS := fun h => by
   let S : boundAtModulusRingSIS.toModuleSISParams.Solver := fun _ _ => pure 2
   have hwin (κ : ℕ) :
-      moduleSISAdvantage (boundAtModulusRingSIS.q κ) (boundAtModulusRingSIS.β κ) (S κ) = 1 := by
+      Game.succProbability
+        (ProbComp.eval
+          (moduleSISExperiment (boundAtModulusRingSIS.q κ) (boundAtModulusRingSIS.β κ) (S κ))) =
+        1 := by
     have hsol (A : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 2)) : ModuleSIS.IsSolution A 2 2 := by
       refine ⟨by decide, by decide, ?_⟩
       rw [show (fun j s => ((2 : Fin 1 → Fin 1 → ℤ) j s : ZMod 2)) = 0 by decide]

@@ -215,14 +215,14 @@ theorem sisEll2Advantage_mono {β β' : ℝ} (hβ : β ≤ β')
 advantage, because `‖z‖_∞ ≤ ‖z‖₂`. -/
 theorem sisEll2Advantage_le_sisAdvantage (β : ℕ)
     (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) :
-    sisEll2Advantage q (β : ℝ) S ≤ sisAdvantage q β S :=
+    sisEll2Advantage q (β : ℝ) S ≤ Game.succProbability (ProbComp.eval (sisExperiment q β S)) :=
   sisAdvantage_le_of_imp q _ _ S fun _ _ h => by simpa [Nat.floor_natCast] using h.isSolution
 
 /-- Whenever `√m · β ≤ β₂`, every solver's `ℓ_∞`-SIS advantage at bound `β` is at most its
 `ℓ₂`-SIS advantage at bound `β₂`, because `‖z‖₂ ≤ √m · ‖z‖_∞`. -/
 theorem sisAdvantage_le_sisEll2Advantage {β : ℕ} {β₂ : ℝ} (hβ : Real.sqrt m * β ≤ β₂)
     (S : Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ)) :
-    sisAdvantage q β S ≤ sisEll2Advantage q β₂ S :=
+    Game.succProbability (ProbComp.eval (sisExperiment q β S)) ≤ sisEll2Advantage q β₂ S :=
   sisAdvantage_le_of_imp q _ _ S fun _ _ h =>
     h.isEll2Solution.mono (by simpa [Fintype.card_fin] using hβ)
 

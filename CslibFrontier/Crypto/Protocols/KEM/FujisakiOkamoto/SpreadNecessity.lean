@@ -38,9 +38,9 @@ ciphertext space `Option CT`:
   when `P.dec sk c = some m` with `m ≠ m₀`, and `none` otherwise.
 
 The modified PKE preserves `δ`-correctness (`unspreadPointPKE_deltaCorrect`) and preserves
-fixed-message IND-CPA advantages (`indCpaAdvantage`) on all message pairs away from `m₀`
-(`unspreadPointPKE_indCpaAdvantage`); it is not two-stage IND-CPA secure (`cpaAdvantage`), since
-an adversary may choose `m₀`. It fails `γ`-spreadness for every `γ > 0`
+fixed-message IND-CPA advantages (`ExplicitCoinPKE.indCpaGame`) on all message pairs away from `m₀`
+(`unspreadPointPKE_indCpaAdvantage`); it is not two-stage IND-CPA secure (`PKE.cpaExperiment`),
+since an adversary may choose `m₀`. It fails `γ`-spreadness for every `γ > 0`
 (`unspreadPointPKE_gammaSpread_zero`, `unspreadPointPKE_not_gammaSpread_of_pos`).
 
 The 1-query adversary `probeDecapsAdv` makes zero queries to `G`, zero queries to `H`, and a single
@@ -78,7 +78,7 @@ For a uniform message sampler on a finite message space `M`, the distinguishing 
   `Cslib.Crypto.Protocols.FujisakiOkamoto.unspreadPointPKE_gammaSpread_zero`,
   `Cslib.Crypto.Protocols.FujisakiOkamoto.unspreadPointPKE_not_gammaSpread_of_pos`:
   `unspreadPointPKE P m₀` preserves `δ`-correctness and fixed-message IND-CPA advantages
-  (`indCpaAdvantage`) away from `m₀`, is
+  (`ExplicitCoinPKE.indCpaGame`) away from `m₀`, is
   `0`-spread, and is not `γ`-spread for any `γ > 0`.
 * `Cslib.Crypto.Protocols.FujisakiOkamoto.roFullQueryBounds_probeDecapsAdv`: `probeDecapsAdv`
   satisfies `ROFullQueryBounds probeDecapsAdv 0 0 1`.
@@ -154,13 +154,15 @@ theorem unspreadPointPKE_deltaCorrect [Fintype M] [Nonempty M]
     (P.msgFailProb_le_keyPairMaxFailProb x.1 x.2 m)
 
 /-- On any pair of challenge messages `m₁ ≠ m₀` and `m₂ ≠ m₀`, `unspreadPointPKE P m₀` has the exact
-same fixed-message IND-CPA advantages (`indCpaAdvantage`) as `P`. It is not two-stage IND-CPA
-secure (`cpaAdvantage`), since a two-stage adversary may choose `m₀`. -/
+same fixed-message IND-CPA advantages (`ExplicitCoinPKE.indCpaGame`) as `P`. It is not two-stage
+IND-CPA secure (`PKE.cpaExperiment`), since a two-stage adversary may choose `m₀`. -/
 theorem unspreadPointPKE_indCpaAdvantage (P : ExplicitCoinPKE PK SK M R CT) (m₀ m₁ m₂ : M)
     (hm₁ : m₁ ≠ m₀) (hm₂ : m₂ ≠ m₀) (A : PK → Option CT → ProbComp Bool) :
-    (unspreadPointPKE P m₀).indCpaAdvantage m₁ m₂ A =
-      P.indCpaAdvantage m₁ m₂ (fun pk c => A pk (some c)) := by
-  simp [ExplicitCoinPKE.indCpaAdvantage, ExplicitCoinPKE.indCpaGame, ExplicitCoinPKE.encrypt,
+    Experiment.advantage ((unspreadPointPKE P m₀).indCpaGame m₁ m₂ false A)
+        ((unspreadPointPKE P m₀).indCpaGame m₁ m₂ true A) =
+      Experiment.advantage (P.indCpaGame m₁ m₂ false fun pk c => A pk (some c))
+        (P.indCpaGame m₁ m₂ true fun pk c => A pk (some c)) := by
+  simp [Experiment.advantage, ExplicitCoinPKE.indCpaGame, ExplicitCoinPKE.encrypt,
     unspreadPointPKE, hm₁, hm₂]
 
 /-- Every explicit-coin PKE (and in particular `unspreadPointPKE P m₀`) is trivially `0`-spread. -/

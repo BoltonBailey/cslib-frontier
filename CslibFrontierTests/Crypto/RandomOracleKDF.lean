@@ -473,7 +473,9 @@ theorem collisionTest_isOracleQueryBounded :
 /-- With one key and `encode` constant in the input, an adversary making no random-oracle query has
 advantage `1 / 2`, above the bound `0 / 1` that Theorem 8.9 would give. -/
 theorem roAdvantage_collisionTest :
-    (roAdvantage (Key := Unit) (prependKey fun _ _ => ()) collisionTest : ℝ) = 1 / 2 := by
+    (Game.advantage
+      (ProbComp.eval (roRealExperiment (Key := Unit) (prependKey fun _ _ => ()) collisionTest))
+      (ProbComp.eval (roIdealExperiment collisionTest)) : ℝ) = 1 / 2 := by
   have hreal : ProbComp.eval (roRealExperiment (Key := Unit) (prependKey fun _ _ => ())
       collisionTest) = PMF.pure true := by
     rw [eval_roRealExperiment]
@@ -485,7 +487,7 @@ theorem roAdvantage_collisionTest :
   have hcard : Nat.card {f : Bool → Bool // (f false == f true) = true} = 2 := by
     rw [Nat.card_eq_fintype_card]
     decide
-  rw [roAdvantage, hreal, hideal, Game.coe_advantage_pure_true_left,
+  rw [hreal, hideal, Game.coe_advantage_pure_true_left,
     PMF.uniformOfFintype_map_apply, hcard]
   simp
   norm_num
@@ -511,7 +513,9 @@ theorem sharedPointTest_isOracleQueryBounded :
 /-- When all keys share the one oracle point, one random-oracle query gives advantage `1 / 2`,
 however many keys there are. -/
 theorem roAdvantage_sharedPointTest (Key : Type) [Fintype Key] [Nonempty Key] :
-    (roAdvantage (Key := Key) (prependKey fun _ _ => ()) sharedPointTest : ℝ) = 1 / 2 := by
+    (Game.advantage
+      (ProbComp.eval (roRealExperiment (Key := Key) (prependKey fun _ _ => ()) sharedPointTest))
+      (ProbComp.eval (roIdealExperiment sharedPointTest)) : ℝ) = 1 / 2 := by
   have hreal : ProbComp.eval (roRealExperiment (Key := Key) (prependKey fun _ _ => ())
       sharedPointTest) = PMF.pure true := by
     rw [eval_roRealExperiment]
@@ -526,14 +530,16 @@ theorem roAdvantage_sharedPointTest (Key : Type) [Fintype Key] [Nonempty Key] :
   have hcard : Nat.card {p : (Unit → Bool) × (Unit → Bool) // (p.2 () == p.1 ()) = true} = 2 := by
     rw [Nat.card_eq_fintype_card]
     decide
-  rw [roAdvantage, hreal, hideal, Game.coe_advantage_pure_true_left,
+  rw [hreal, hideal, Game.coe_advantage_pure_true_left,
     PMF.uniformOfFintype_map_apply, hcard]
   simp
   norm_num
 
 /-- With three keys the conclusion of Theorem 8.9 is false for this adversary: `1 / 2` is above
 `1 / 3`. -/
-example : ¬ ((roAdvantage (Key := Fin 3) (prependKey fun _ _ => ()) sharedPointTest : ℝ) ≤
+example : ¬ ((Game.advantage
+    (ProbComp.eval (roRealExperiment (Key := Fin 3) (prependKey fun _ _ => ()) sharedPointTest))
+    (ProbComp.eval (roIdealExperiment sharedPointTest)) : ℝ) ≤
     (1 : ℕ) / Fintype.card (Fin 3)) := by
   rw [roAdvantage_sharedPointTest]
   norm_num
@@ -541,13 +547,17 @@ example : ¬ ((roAdvantage (Key := Fin 3) (prependKey fun _ _ => ()) sharedPoint
 /-! ### A large key space is needed -/
 
 /-- With one key the pairing is injective and Theorem 8.9 applies, with bound `1 / 1`. -/
-example : (roAdvantage (Key := Unit) (prependKey fun _ _ => ()) sharedPointTest : ℝ) ≤
+example : (Game.advantage
+    (ProbComp.eval (roRealExperiment (Key := Unit) (prependKey fun _ _ => ()) sharedPointTest))
+    (ProbComp.eval (roIdealExperiment sharedPointTest)) : ℝ) ≤
     (1 : ℕ) / Fintype.card Unit :=
   roAdvantage_prependKey_le (fun _ _ _ _ _ => ⟨rfl, rfl⟩) sharedPointTest_isOracleQueryBounded
 
 /-- The advantage is then `1 / 2` with one random-oracle query: no bound independent of the number
 of keys holds. -/
-example : (roAdvantage (Key := Unit) (prependKey fun _ _ => ()) sharedPointTest : ℝ) = 1 / 2 :=
+example : (Game.advantage
+    (ProbComp.eval (roRealExperiment (Key := Unit) (prependKey fun _ _ => ()) sharedPointTest))
+    (ProbComp.eval (roIdealExperiment sharedPointTest)) : ℝ) = 1 / 2 :=
   roAdvantage_sharedPointTest Unit
 
 /-! ### The theorem at small instances -/
@@ -555,14 +565,16 @@ example : (roAdvantage (Key := Unit) (prependKey fun _ _ => ()) sharedPointTest 
 /-- Without random-oracle queries the two experiments have the same law, however many `F`-queries
 the adversary makes. -/
 example {A : ROAdversary Bool Bool (Bool × Bool) Bool} (hA : A.IsOracleQueryBounded 0) :
-    roAdvantage (Key := Bool) (prependKey Prod.mk) A = 0 := by
+    Game.advantage (ProbComp.eval (roRealExperiment (Key := Bool) (prependKey Prod.mk) A))
+      (ProbComp.eval (roIdealExperiment A)) = 0 := by
   have h := roAdvantage_prependKey_le (encode := Prod.mk) (fun _ _ _ _ h => Prod.mk.inj h) hA
   rw [Nat.cast_zero, zero_div] at h
   exact le_antisymm (NNReal.coe_le_coe.mp h) zero_le
 
 /-- With one random-oracle query and two keys the advantage is at most `1 / 2`. -/
 example {A : ROAdversary Bool Bool (Bool × Bool) Bool} (hA : A.IsOracleQueryBounded 1) :
-    (roAdvantage (Key := Bool) (prependKey Prod.mk) A : ℝ) ≤ 1 / 2 := by
+    (Game.advantage (ProbComp.eval (roRealExperiment (Key := Bool) (prependKey Prod.mk) A))
+      (ProbComp.eval (roIdealExperiment A)) : ℝ) ≤ 1 / 2 := by
   have h := roAdvantage_prependKey_le (encode := Prod.mk) (fun _ _ _ _ h => Prod.mk.inj h) hA
   simpa using h
 
@@ -578,14 +590,20 @@ open Cslib.BitString in
 /-- Two-bit keys: one random-oracle query gives advantage at most `1 / 4`. -/
 example {A : ROAdversary (shortWords 1) Bool (shortWords (2 + 1)) Bool}
     (hA : A.IsOracleQueryBounded 1) :
-    (roAdvantage (prependKey (keyAppend 2 1)) A : ℝ) ≤ 1 / 4 :=
+    (Game.advantage (ProbComp.eval (roRealExperiment (prependKey (keyAppend 2 1)) A))
+      (ProbComp.eval (roIdealExperiment A)) : ℝ) ≤ 1 / 4 :=
   (roAdvantage_prependKey_keyAppend_le 2 1 hA).trans_eq (by norm_num)
 
 open Cslib.BitString in
 /-- The hypotheses of the asymptotic statement can be met: `n`-bit keys and adversaries that make
 no query. -/
-example : Negligible fun n => roAdvantage (T := Bool) (prependKey (keyAppend n 1))
-    (pure true : ProbOracleComp (ROSpec (shortWords 1) Bool (shortWords (n + 1)) Bool) Bool) :=
+example : Negligible fun n =>
+    Game.advantage
+      (ProbComp.eval (roRealExperiment (T := Bool) (prependKey (keyAppend n 1))
+        (pure true : ProbOracleComp (ROSpec (shortWords 1) Bool (shortWords (n + 1)) Bool) Bool)))
+      (ProbComp.eval (roIdealExperiment
+        (pure true : ProbOracleComp (ROSpec (shortWords 1) Bool (shortWords (n + 1)) Bool) Bool)))
+    :=
   negligible_roAdvantage_prependKey_keyAppend (fun _ => le_rfl) (fun _ => 1)
     (Q := fun _ => 0) ⟨0, Filter.Eventually.of_forall fun _ => Nat.zero_le _⟩
     fun _ => OracleComp.IsCostBounded.pure true 0
@@ -594,8 +612,12 @@ example : Negligible fun n => roAdvantage (T := Bool) (prependKey (keyAppend n 1
 
 /-- A keyed function that ignores the oracle has its ordinary PRF advantage. -/
 example (F : Bool → Bool → Bool) (A : Adversary Bool Bool) :
-    roAdvantage (M := Unit) (T := Bool) (fun _ => F)
-      (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A) = advantage F A :=
+    Game.advantage
+        (ProbComp.eval (roRealExperiment (M := Unit) (T := Bool) (fun _ => F)
+          (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A)))
+        (ProbComp.eval (roIdealExperiment (M := Unit) (T := Bool)
+          (ProbOracleComp.simulate (fun x => ProbOracleComp.query (Sum.inl x)) A))) =
+      advantage F A :=
   roAdvantage_const_simulate F A
 
 /-- Three queries in all are at most three random-oracle queries. -/

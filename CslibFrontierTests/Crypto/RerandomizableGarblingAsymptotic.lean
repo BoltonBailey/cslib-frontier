@@ -871,14 +871,24 @@ example (p q L : ZMod 3) : toy.act (toy.comp p q) L = toy.act q (toy.act p L) :=
 -- Both reductions apply to the toy scheme.
 example (f : Bool) (x : Fin 1 → Bool)
     (D : toy.ExplainGbView → ProbComp Bool) :
-    toy.explainGbAdvantage toyRC f x D = toy.rerandAdvantage f x (toy.explainGbReduction f D) :=
+    Game.advantage (ProbComp.eval (toy.explainGbRealExperiment toyRC f x D))
+        (ProbComp.eval (toy.explainGbIdealExperiment f x D)) =
+      Game.advantage (ProbComp.eval (toy.rerandRealExperiment f x (toy.explainGbReduction f D)))
+        (ProbComp.eval (toy.rerandIdealExperiment f x (toy.explainGbReduction f D))) :=
   explainGbAdvantage_eq toyRC toyInvertible f x D
 
 example (f : Bool) (x : Fin 1 → Bool)
     (D : toy.ExplainRerandView → ProbComp Bool) :
-    toy.explainRerandAdvantage toyRC f x D ≤
-      toy.rerandAdvantage f x (toy.explainRerandReductionLeft toyInvertible f D) +
-        toy.rerandAdvantage f x (toy.explainRerandReductionRight f D) :=
+    Game.advantage (ProbComp.eval (toy.explainRerandRealExperiment toyRC f x D))
+        (ProbComp.eval (toy.explainRerandIdealExperiment f x D)) ≤
+      Game.advantage
+          (ProbComp.eval (toy.rerandRealExperiment f x
+            (toy.explainRerandReductionLeft toyInvertible f D)))
+          (ProbComp.eval (toy.rerandIdealExperiment f x
+            (toy.explainRerandReductionLeft toyInvertible f D))) +
+        Game.advantage
+          (ProbComp.eval (toy.rerandRealExperiment f x (toy.explainRerandReductionRight f D)))
+          (ProbComp.eval (toy.rerandIdealExperiment f x (toy.explainRerandReductionRight f D))) :=
   explainRerandAdvantage_le toyRC toyInvertible
     (fun p q L => show L + (p + q) = L + p + q by ring) f x D
 

@@ -128,14 +128,22 @@ private theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
       TargetWithin (fun n r => ε n (mapRes n r)) := by
   intro n r D hD
   obtain ⟨h0, h1⟩ := hmap n r D hD
-  have hadv0 : predictionAdvantage f predicate (hardCorePredictor D false) n ≤ ε n (mapRes n r) :=
-    by simpa only [predictionAdvantage, Game.guessingAdvantage] using hpred n (mapRes n r) _ h0
-  have hadv1 : predictionAdvantage f predicate (hardCorePredictor D true) n ≤ ε n (mapRes n r) :=
-    by simpa only [predictionAdvantage, Game.guessingAdvantage] using hpred n (mapRes n r) _ h1
+  have hadv0 :
+      Game.guessingAdvantage
+        (ProbComp.eval (predictionGame f predicate (hardCorePredictor D false) n)) ≤
+        ε n (mapRes n r) :=
+    hpred n (mapRes n r) _ h0
+  have hadv1 :
+      Game.guessingAdvantage
+        (ProbComp.eval (predictionGame f predicate (hardCorePredictor D true) n)) ≤
+        ε n (mapRes n r) :=
+    hpred n (mapRes n r) _ h1
   refine (hardCore_advantage_le f predicate D n).trans ?_
   calc
-    (predictionAdvantage f predicate (hardCorePredictor D false) n +
-        predictionAdvantage f predicate (hardCorePredictor D true) n) / 2
+    (Game.guessingAdvantage
+          (ProbComp.eval (predictionGame f predicate (hardCorePredictor D false) n)) +
+        Game.guessingAdvantage
+          (ProbComp.eval (predictionGame f predicate (hardCorePredictor D true) n))) / 2
       ≤ (ε n (mapRes n r) + ε n (mapRes n r)) / 2 :=
         div_le_div_of_nonneg_right (add_le_add hadv0 hadv1) (by positivity)
     _ = ε n (mapRes n r) := add_self_div_two _
@@ -390,7 +398,7 @@ theorem not_indistinguishableWithin_prediction_appendPredicate {Resource : Type*
   have hadv :
       Game.advantage (ProbComp.eval (predictionGame (appendPredicate f b) b lastBitPredictor n))
         (PMF.uniformOfFintype Bool) = (2 : ℝ≥0)⁻¹ := by
-    simpa [predictionAdvantage, Game.guessingAdvantage, one_div] using
+    simpa [Game.guessingAdvantage, one_div] using
       predictionAdvantage_lastBitPredictor f b n
   exact hε.trans_eq hadv.symm
 

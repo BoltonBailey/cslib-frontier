@@ -161,7 +161,7 @@ theorem padded_hardCore {f : List Bool → List Bool} (hf : OneWay f) :
     (isPPT_paddedPredictor hPPT 1))).div_const two_pos) fun n => ?_
   have hgame := eval_paddedPrediction f adversary (n / 2) (n % 2) (by lia)
   rw [show 2 * (n / 2) + n % 2 = n by lia] at hgame
-  simp only [predictionAdvantage, hgame]
+  simp only [hgame]
   rcases Nat.mod_two_eq_zero_or_one n with heven | hodd
   · rw [heven]
     exact le_add_of_nonneg_right zero_le

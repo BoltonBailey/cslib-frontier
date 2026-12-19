@@ -439,7 +439,10 @@ circuit garbling scheme, the `prv.ind` advantage under `phiTopo` is twice the `p
 `prvIndToSim` against any simulator. No running-time bound for `prvIndToSim` is proved. -/
 theorem prvIndAdvantage_phiTopo_eq_two_mul_prvSimAdvantage (k : ℕ) (S : PrvSimulator ValidTopo)
     (A : PrvIndAdversary ValidCircuit σ) :
-    prvIndAdvantage G phiTopo k A = 2 * prvSimAdvantage G phiTopo k S (prvIndToSim G phiTopo A) :=
+    Experiment.advantage (prvIndExperiment G phiTopo k A false)
+        (prvIndExperiment G phiTopo k A true) =
+      2 * Experiment.advantage (prvSimExperiment G phiTopo k S (prvIndToSim G phiTopo A) false)
+        (prvSimExperiment G phiTopo k S (prvIndToSim G phiTopo A) true) :=
   prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G phiTopo (phiTopo_compatible hG) k S A
 
 /-- Step toward Corollary 1 of [BellareHoangRogaway2012], Section 4.2 (open, #5293), not the cited
@@ -448,8 +451,12 @@ circuit garbling scheme, the `prv.sim` advantage against the `mTopo` inverter si
 `prv.ind` advantage of `prvSimToInd`. No running-time bound for the simulator or for `prvSimToInd`
 is proved. -/
 theorem prvSimAdvantage_phiTopo_mTopo_eq (k : ℕ) (B : PrvSimAdversary ValidCircuit σ) :
-    prvSimAdvantage G phiTopo k (prvSimFromInverter G k mTopo) B =
-      prvIndAdvantage G phiTopo k (prvSimToInd G phiTopo mTopo B) :=
+    Experiment.advantage
+        (prvSimExperiment G phiTopo k (prvSimFromInverter G k mTopo) B false)
+        (prvSimExperiment G phiTopo k (prvSimFromInverter G k mTopo) B true) =
+      Experiment.advantage
+        (prvIndExperiment G phiTopo k (prvSimToInd G phiTopo mTopo B) false)
+        (prvIndExperiment G phiTopo k (prvSimToInd G phiTopo mTopo B) true) :=
   prvSimAdvantage_prvSimFromInverter_eq G phiTopo (phiTopo_compatible hG)
     (phiTopo_isEvInverter hG) k B
 
@@ -459,7 +466,10 @@ circuit garbling scheme, the `prv.ind` advantage under `phiSize` is twice the `p
 `prvIndToSim` against any simulator. No running-time bound for `prvIndToSim` is proved. -/
 theorem prvIndAdvantage_phiSize_eq_two_mul_prvSimAdvantage (k : ℕ) (S : PrvSimulator ValidShape)
     (A : PrvIndAdversary ValidCircuit σ) :
-    prvIndAdvantage G phiSize k A = 2 * prvSimAdvantage G phiSize k S (prvIndToSim G phiSize A) :=
+    Experiment.advantage (prvIndExperiment G phiSize k A false)
+        (prvIndExperiment G phiSize k A true) =
+      2 * Experiment.advantage (prvSimExperiment G phiSize k S (prvIndToSim G phiSize A) false)
+        (prvSimExperiment G phiSize k S (prvIndToSim G phiSize A) true) :=
   prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G phiSize (phiSize_compatible hG) k S A
 
 /-- Step toward Corollary 1 of [BellareHoangRogaway2012], Section 4.2 (open, #5293), not the cited
@@ -468,8 +478,12 @@ circuit garbling scheme, the `prv.sim` advantage against the `mSize` inverter si
 `prv.ind` advantage of `prvSimToInd`. No running-time bound for the simulator or for `prvSimToInd`
 is proved. -/
 theorem prvSimAdvantage_phiSize_mSize_eq (k : ℕ) (B : PrvSimAdversary ValidCircuit σ) :
-    prvSimAdvantage G phiSize k (prvSimFromInverter G k mSize) B =
-      prvIndAdvantage G phiSize k (prvSimToInd G phiSize mSize B) :=
+    Experiment.advantage
+        (prvSimExperiment G phiSize k (prvSimFromInverter G k mSize) B false)
+        (prvSimExperiment G phiSize k (prvSimFromInverter G k mSize) B true) =
+      Experiment.advantage
+        (prvIndExperiment G phiSize k (prvSimToInd G phiSize mSize B) false)
+        (prvIndExperiment G phiSize k (prvSimToInd G phiSize mSize B) true) :=
   prvSimAdvantage_prvSimFromInverter_eq G phiSize (phiSize_compatible hG)
     (phiSize_isEvInverter hG) k B
 
@@ -479,7 +493,10 @@ circuit garbling scheme, the `obv.ind` advantage under `phiTopo` is twice the `o
 `obvIndToSim` against any simulator. No running-time bound for `obvIndToSim` is proved. -/
 theorem obvIndAdvantage_phiTopo_eq_two_mul_obvSimAdvantage (k : ℕ) (S : ObvSimulator ValidTopo)
     (A : ObvIndAdversary ValidCircuit σ) :
-    obvIndAdvantage G phiTopo k A = 2 * obvSimAdvantage G phiTopo k S (obvIndToSim G phiTopo A) :=
+    Experiment.advantage (obvIndExperiment G phiTopo k A false)
+        (obvIndExperiment G phiTopo k A true) =
+      2 * Experiment.advantage (obvSimExperiment G phiTopo k S (obvIndToSim G phiTopo A) false)
+        (obvSimExperiment G phiTopo k S (obvIndToSim G phiTopo A) true) :=
   obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G phiTopo (phiTopo_compatible hG) k S A
 
 /-- Step toward Corollary 2 of [BellareHoangRogaway2012], Section 4.3 (open, #5293), not the cited
@@ -488,8 +505,12 @@ circuit garbling scheme, the `obv.sim` advantage against the `mTopoInv` inverter
 the `obv.ind` advantage of `obvSimToInd`. No running-time bound for the simulator or for
 `obvSimToInd` is proved. -/
 theorem obvSimAdvantage_phiTopo_mTopoInv_eq (k : ℕ) (B : ObvSimAdversary ValidCircuit σ) :
-    obvSimAdvantage G phiTopo k (obvSimFromInverter G k mTopoInv) B =
-      obvIndAdvantage G phiTopo k (obvSimToInd G phiTopo mTopoInv B) :=
+    Experiment.advantage
+        (obvSimExperiment G phiTopo k (obvSimFromInverter G k mTopoInv) B false)
+        (obvSimExperiment G phiTopo k (obvSimFromInverter G k mTopoInv) B true) =
+      Experiment.advantage
+        (obvIndExperiment G phiTopo k (obvSimToInd G phiTopo mTopoInv B) false)
+        (obvIndExperiment G phiTopo k (obvSimToInd G phiTopo mTopoInv B) true) :=
   obvSimAdvantage_obvSimFromInverter_eq G phiTopo (phiTopo_compatible hG) phiTopo_isInverter k B
 
 /-- Step toward Corollary 2 of [BellareHoangRogaway2012], Section 4.3 (open, #5293), not the cited
@@ -498,7 +519,10 @@ circuit garbling scheme, the `obv.ind` advantage under `phiSize` is twice the `o
 `obvIndToSim` against any simulator. No running-time bound for `obvIndToSim` is proved. -/
 theorem obvIndAdvantage_phiSize_eq_two_mul_obvSimAdvantage (k : ℕ) (S : ObvSimulator ValidShape)
     (A : ObvIndAdversary ValidCircuit σ) :
-    obvIndAdvantage G phiSize k A = 2 * obvSimAdvantage G phiSize k S (obvIndToSim G phiSize A) :=
+    Experiment.advantage (obvIndExperiment G phiSize k A false)
+        (obvIndExperiment G phiSize k A true) =
+      2 * Experiment.advantage (obvSimExperiment G phiSize k S (obvIndToSim G phiSize A) false)
+        (obvSimExperiment G phiSize k S (obvIndToSim G phiSize A) true) :=
   obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G phiSize (phiSize_compatible hG) k S A
 
 /-- Step toward Corollary 2 of [BellareHoangRogaway2012], Section 4.3 (open, #5293), not the cited
@@ -507,8 +531,12 @@ circuit garbling scheme, the `obv.sim` advantage against the `mSizeInv` inverter
 the `obv.ind` advantage of `obvSimToInd`. No running-time bound for the simulator or for
 `obvSimToInd` is proved. -/
 theorem obvSimAdvantage_phiSize_mSizeInv_eq (k : ℕ) (B : ObvSimAdversary ValidCircuit σ) :
-    obvSimAdvantage G phiSize k (obvSimFromInverter G k mSizeInv) B =
-      obvIndAdvantage G phiSize k (obvSimToInd G phiSize mSizeInv B) :=
+    Experiment.advantage
+        (obvSimExperiment G phiSize k (obvSimFromInverter G k mSizeInv) B false)
+        (obvSimExperiment G phiSize k (obvSimFromInverter G k mSizeInv) B true) =
+      Experiment.advantage
+        (obvIndExperiment G phiSize k (obvSimToInd G phiSize mSizeInv B) false)
+        (obvIndExperiment G phiSize k (obvSimToInd G phiSize mSizeInv B) true) :=
   obvSimAdvantage_obvSimFromInverter_eq G phiSize (phiSize_compatible hG) phiSize_isInverter k B
 
 /-- Step toward Corollary 2 of [BellareHoangRogaway2012], Section 4.3 (open, #5293), not the cited
@@ -517,7 +545,10 @@ circuit garbling scheme, the `obv.ind` advantage under `phiCirc` is twice the `o
 `obvIndToSim` against any simulator. No running-time bound for `obvIndToSim` is proved. -/
 theorem obvIndAdvantage_phiCirc_eq_two_mul_obvSimAdvantage (k : ℕ) (S : ObvSimulator ValidCircuit)
     (A : ObvIndAdversary ValidCircuit σ) :
-    obvIndAdvantage G phiCirc k A = 2 * obvSimAdvantage G phiCirc k S (obvIndToSim G phiCirc A) :=
+    Experiment.advantage (obvIndExperiment G phiCirc k A false)
+        (obvIndExperiment G phiCirc k A true) =
+      2 * Experiment.advantage (obvSimExperiment G phiCirc k S (obvIndToSim G phiCirc A) false)
+        (obvSimExperiment G phiCirc k S (obvIndToSim G phiCirc A) true) :=
   obvIndAdvantage_eq_two_mul_obvSimAdvantage_obvIndToSim G phiCirc (phiCirc_compatible hG) k S A
 
 /-- Step toward Corollary 2 of [BellareHoangRogaway2012], Section 4.3 (open, #5293), not the cited
@@ -526,8 +557,12 @@ circuit garbling scheme, the `obv.sim` advantage against the identity inverter s
 `obv.ind` advantage of `obvSimToInd`. No running-time bound for the simulator or for `obvSimToInd`
 is proved. -/
 theorem obvSimAdvantage_phiCirc_id_eq (k : ℕ) (B : ObvSimAdversary ValidCircuit σ) :
-    obvSimAdvantage G phiCirc k (obvSimFromInverter G k id) B =
-      obvIndAdvantage G phiCirc k (obvSimToInd G phiCirc id B) :=
+    Experiment.advantage
+        (obvSimExperiment G phiCirc k (obvSimFromInverter G k id) B false)
+        (obvSimExperiment G phiCirc k (obvSimFromInverter G k id) B true) =
+      Experiment.advantage
+        (obvIndExperiment G phiCirc k (obvSimToInd G phiCirc id B) false)
+        (obvIndExperiment G phiCirc k (obvSimToInd G phiCirc id B) true) :=
   obvSimAdvantage_obvSimFromInverter_eq G phiCirc (phiCirc_compatible hG) phiCirc_isInverter k B
 
 end Corollaries

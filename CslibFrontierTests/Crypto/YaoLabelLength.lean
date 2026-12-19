@@ -232,9 +232,13 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
             (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) {1}) Z n)
         ((Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c).realGame
           (fun _ _ => noOracleWorld) (fun n => ProbComp.eval (setup n)) {1} Z n) ≤
-      prvSimAdvantage (PointPermute.scheme family) Φ n (S n)
-          (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
-            (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) +
+      Experiment.advantage
+          (prvSimExperiment (PointPermute.scheme family) Φ n (S n)
+            (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
+              (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) false)
+          (prvSimExperiment (PointPermute.scheme family) Φ n (S n)
+            (Yao.kdfDDHProbEnvToPrvSim F setup (constKey F (n + 2)) c
+              (maskedSims F (constKey F (n + 2)) Sm) (ddhSims F S₂) Z n) true) +
         2 ^ Nat.clog 2 (c n).evaluatorLen *
           (Game.advantage
               (F.kdfIdealGame (fun n => ProbComp.eval (setup n)) (fun n => n + 2)

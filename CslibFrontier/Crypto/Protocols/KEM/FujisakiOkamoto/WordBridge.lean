@@ -60,7 +60,7 @@ polynomial-time key length, a typed adversary at each parameter with polynomiall
 and decapsulation queries. When the ciphertexts of `P` fit, each word game has the law of the
 corresponding typed game (`Scheme.roIndCcaGame`, `Scheme.roIndCcaBotGame`) played by it, and the
 advantage of each native reduction in the IND-CPA game of `P` is the two-stage IND-CPA advantage
-`ExplicitCoinPKE.cpaAdvantage` of the typed reduction (`Scheme.romCpaReduction`,
+(`Experiment.advantage` over `PKE.cpaExperiment`) of the typed reduction (`Scheme.romCpaReduction`,
 `Scheme.romBotCpaReduction`). The proofs represent typed caches as word caches: one lazy call of
 the typed game or simulator gives the word call on the represented cache (`memoize_map`), and
 replaying the machine against the typed oracles gives its replay against the function oracles. The
@@ -1265,21 +1265,29 @@ theorem IsEfficient.exists_typedAdversary (hP : P.IsEfficient)
           ProbComp.eval ((B n).play (P.finiteScheme keyLen n).roIndCcaGame b)) ∧
         Encryption.advantage (Encryption.gameOn P.IsMessagePair P.keyGen P.encrypt
             (P.romCpaReductionWord keyLen A)) n =
-          (P.finitePKE n).cpaAdvantage ((P.finiteScheme keyLen n).romCpaReduction (B n)) ∧
+          Experiment.advantage
+            ((P.finitePKE n).toPKE.cpaExperiment (fun _ _ _ => true)
+              ((P.finiteScheme keyLen n).romCpaReduction (B n)) false)
+            ((P.finitePKE n).toPKE.cpaExperiment (fun _ _ _ => true)
+              ((P.finiteScheme keyLen n).romCpaReduction (B n)) true) ∧
         (∀ b, ProbComp.eval (P.romIndCcaBotGameWord keyLen A b n) =
           ProbComp.eval ((B n).play (P.finiteScheme keyLen n).roIndCcaBotGame b)) ∧
         Encryption.advantage (Encryption.gameOn P.IsMessagePair P.keyGen P.encrypt
             (P.romBotCpaReductionWord keyLen A)) n =
-          (P.finitePKE n).cpaAdvantage ((P.finiteScheme keyLen n).romBotCpaReduction (B n))) := by
+          Experiment.advantage
+            ((P.finitePKE n).toPKE.cpaExperiment (fun _ _ _ => true)
+              ((P.finiteScheme keyLen n).romBotCpaReduction (B n)) false)
+            ((P.finitePKE n).toPKE.cpaExperiment (fun _ _ _ => true)
+              ((P.finiteScheme keyLen n).romBotCpaReduction (B n)) true)) := by
   obtain ⟨k, Control, -, machine, c, d, keyC, keyD, hrun⟩ := exists_savedCoins hP hkeyLen hA
   refine ⟨fun n => P.savedCoinAdversary keyLen machine c d keyC keyD n,
     savedCoinBudget c d keyC keyD, polynomiallyBounded_savedCoinBudget c d keyC keyD,
     fun n => savedCoinAdversary_fullQueryBounds machine c d keyC keyD n, fun hfit n =>
       ⟨fun b => eval_romIndCcaGameWord_eq hfit machine c d keyC keyD (hrun n) b, ?_,
         fun b => eval_romIndCcaBotGameWord_eq hfit machine c d keyC keyD (hrun n) b, ?_⟩⟩
-  · simp only [Encryption.advantage, ExplicitCoinPKE.cpaAdvantage, Experiment.advantage,
+  · simp only [Encryption.advantage, Experiment.advantage,
       eval_gameOn_romCpaReductionWord_eq hfit machine c d keyC keyD (hrun n)]
-  · simp only [Encryption.advantage, ExplicitCoinPKE.cpaAdvantage, Experiment.advantage,
+  · simp only [Encryption.advantage, Experiment.advantage,
       eval_gameOn_romBotCpaReductionWord_eq hfit machine c d keyC keyD (hrun n)]
 
 end WordPKE

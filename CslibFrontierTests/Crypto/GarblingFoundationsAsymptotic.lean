@@ -86,7 +86,7 @@ theorem constFalseScheme_prvIndSecure :
         true) := by
     simp only [prvIndExperiment, ProbComp.eval_bind]
     congr 1
-  rw [prvIndAdvantage, Experiment.advantage, hexp, Game.advantage_self]
+  rw [Experiment.advantage, hexp, Game.advantage_self]
 
 /-- An efficient `(Φ_circ, ev)`-inverter for `constFalseScheme`: return `(n, 0^n)`. -/
 def constFalseEvInverter : ℕ → List Bool → Query ℕ :=
@@ -130,7 +130,7 @@ theorem constFalseScheme_obvIndSecure :
         true) := by
     simp only [obvIndExperiment, ProbComp.eval_bind]
     congr 1
-  rw [obvIndAdvantage, Experiment.advantage, hexp, Game.advantage_self]
+  rw [Experiment.advantage, hexp, Game.advantage_self]
 
 /-- Positive witness: `constFalseScheme` satisfies `Scheme.ObvSimSecureUniversal`. -/
 theorem constFalseScheme_obvSimSecureUniversal :
@@ -165,7 +165,7 @@ theorem constFalseScheme_autSecure : constFalseScheme.AutSecure encUnary := by
       | nil => simp
       | cons b bs => simp
     · simp [hlen]
-  rw [← NNReal.coe_le_coe, NNReal.coe_zero, autAdvantage, Experiment.coe_succProbability, hexp]
+  rw [← NNReal.coe_le_coe, NNReal.coe_zero, Experiment.coe_succProbability, hexp]
   simp
 
 /-! ## Representative caller: `PointPermute` gains `PrvIndSecure` from `prvSim_pointPermute` -/
@@ -236,8 +236,12 @@ theorem not_prvIndSecure_leakyPrvScheme :
     ¬ leakyPrvScheme.PrvIndSecure (SideInfo.circ leakyPrvScheme) encUnary := by
   intro hsec
   have hneg := hsec _ encUnit leakyPrvIndAdversary isPPT_leakyPrvIndAdversary
-  have hadv : ∀ k, prvIndAdvantage leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
-      (leakyPrvIndAdversary k) = 1 := by
+  have hadv : ∀ k,
+      Experiment.advantage
+        (prvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
+          (leakyPrvIndAdversary k) false)
+        (prvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
+          (leakyPrvIndAdversary k) true) = 1 := by
     intro k
     have h0 : ProbComp.eval (prvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
         (leakyPrvIndAdversary k) false) = PMF.pure false := by
@@ -247,7 +251,7 @@ theorem not_prvIndSecure_leakyPrvScheme :
         (leakyPrvIndAdversary k) true) = PMF.pure true := by
       simp [prvIndExperiment, leakyPrvIndAdversary, prvIndValid, leakyPrvScheme,
         Scheme.prvView, Scheme.garble, Scheme.coins, BitString.uniformList_zero, SideInfo.circ]
-    rw [← NNReal.coe_eq_one, prvIndAdvantage, Experiment.coe_advantage, h0, h1]
+    rw [← NNReal.coe_eq_one, Experiment.coe_advantage, h0, h1]
     simp
   exact not_negligible_const (c := 1) one_ne_zero (hneg.congr' (Filter.Eventually.of_forall hadv))
 
@@ -289,8 +293,12 @@ theorem not_obvIndSecure_leakyPrvScheme :
     ¬ leakyPrvScheme.ObvIndSecure (SideInfo.circ leakyPrvScheme) encUnary := by
   intro hsec
   have hneg := hsec _ encUnit leakyObvIndAdversary isPPT_leakyObvIndAdversary
-  have hadv : ∀ k, obvIndAdvantage leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
-      (leakyObvIndAdversary k) = 1 := by
+  have hadv : ∀ k,
+      Experiment.advantage
+        (obvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
+          (leakyObvIndAdversary k) false)
+        (obvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
+          (leakyObvIndAdversary k) true) = 1 := by
     intro k
     have h0 : ProbComp.eval (obvIndExperiment leakyPrvScheme (SideInfo.circ leakyPrvScheme) k
         (leakyObvIndAdversary k) false) = PMF.pure false := by
@@ -300,7 +308,7 @@ theorem not_obvIndSecure_leakyPrvScheme :
         (leakyObvIndAdversary k) true) = PMF.pure true := by
       simp [obvIndExperiment, leakyObvIndAdversary, obvIndValid, leakyPrvScheme,
         Scheme.obvView, Scheme.garble, Scheme.coins, BitString.uniformList_zero, SideInfo.circ]
-    rw [← NNReal.coe_eq_one, obvIndAdvantage, Experiment.coe_advantage, h0, h1]
+    rw [← NNReal.coe_eq_one, Experiment.coe_advantage, h0, h1]
     simp
   exact not_negligible_const (c := 1) one_ne_zero (hneg.congr' (Filter.Eventually.of_forall hadv))
 
@@ -344,14 +352,15 @@ theorem isPPT_forgingAdversary :
 theorem not_autSecure_forgingScheme : ¬ forgingScheme.AutSecure encUnary := by
   intro hsec
   have hneg := hsec _ encUnit forgingAdversary isPPT_forgingAdversary
-  have hadv : ∀ k, autAdvantage forgingScheme k (forgingAdversary k) = 1 := by
+  have hadv : ∀ k, Experiment.succProbability (autExperiment forgingScheme k (forgingAdversary k)) =
+      1 := by
     intro k
     have hexp : ProbComp.eval (autExperiment forgingScheme k (forgingAdversary k)) =
         PMF.pure true := by
       simp [autExperiment, forgingAdversary, forgingScheme, Scheme.garble, Scheme.coins,
         BitString.uniformList_zero]
       rfl
-    rw [← NNReal.coe_eq_one, autAdvantage, Experiment.coe_succProbability, hexp]
+    rw [← NNReal.coe_eq_one, Experiment.coe_succProbability, hexp]
     simp
   exact not_negligible_const (c := 1) one_ne_zero (hneg.congr' (Filter.Eventually.of_forall hadv))
 

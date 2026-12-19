@@ -36,8 +36,9 @@ The security of the garbling scheme rests on *mixed-modulus circular correlation
 of a tweakable hash `H` [BallMalkinRosulek2016, Definition 1]. A secret offset `Δ_i = (δ_i, 1)` is
 drawn for each sort, with uniform key part and colour `1`. The real oracle answers a query
 `(g, i, j, X, a, b)` of source sort `i` and target sort `j` with `H(g, X + a Δ_i) + b Δ_j`; the
-ideal oracle is a uniformly random function. This file defines the two experiments and the
-advantage `ccrAdvantage` of one adversary against one hash. It states no assumption: an asymptotic
+ideal oracle is a uniformly random function. This file defines the two experiments `ccrRealGame`
+and `ccrIdealGame`, whose distinguishing advantage is `Game.advantage (ccrRealGame H B)
+(ccrIdealGame B)`. It states no assumption: an asymptotic
 assumption against efficient adversaries, and the privacy theorem of `BMR16` that would rest on it,
 are tracked in #6068.
 
@@ -63,7 +64,7 @@ composite with least prime factor `p`, a nonzero multiplier can be a zero diviso
 target sort `j`, a key `k` and a colour `c`. The queries with labels `(k, c)` and `(k, c - r)`,
 multipliers `a = 1` and `a' = 1 + r`, and `b = 0` have different `ccrKey`s and nonzero multipliers,
 and they hash the same input exactly when `r • δ_i = 0`. The adversary that asks both and compares
-the answers is legal, never evaluates `H`, and has `ccrAdvantage` at least
+the answers is legal, never evaluates `H`, and has distinguishing advantage at least
 `1 / p ^ ℓ i - 1 / μ j ^ (ℓ j + 1)` against every `H`; for `μ i = 2 ^ λ` with `λ ≥ 2` and
 `ℓ i = 1` that is `1 / 2 - 1 / μ j ^ (ℓ j + 1)`. The single query `(g, i, j, X, r, 0)`, compared
 with `H g i (X + (0, r)) j`, does as well and is legal for Definition 1 too, so the analogue of
@@ -90,8 +91,8 @@ does not force `ℓ` to grow; this observation does not prove security.
   `Add_m`, `Mult_c` and `Proj_φ` gates and their evaluation.
 * `Cslib.Crypto.Garbling.MixedModulus.CCRInput`: a CCR query without its tweak, read through
   `source`, `target`, `label`, `a` and `b`.
-* `Cslib.Crypto.Garbling.MixedModulus.ccrOracle`, `.ccrRealGame`, `.ccrIdealGame`, `.ccrAdvantage`:
-  the mixed-modulus circular correlation robustness experiments.
+* `Cslib.Crypto.Garbling.MixedModulus.ccrOracle`, `.ccrRealGame`, `.ccrIdealGame`:
+  the mixed-modulus circular correlation robustness oracle and experiments.
 * `Cslib.Crypto.Garbling.MixedModulus.IsRun`: the runs of an oracle program.
 * `Cslib.Crypto.Garbling.MixedModulus.CCRAdversary.IsLegal`: legal adversaries, in a relaxed sense
   that admits more adversaries than Definition 1 of [BallMalkinRosulek2016].
@@ -105,8 +106,6 @@ does not force `ℓ` to grow; this observation does not prove security.
 @[expose] public section
 
 namespace Cslib.Crypto.Garbling.MixedModulus
-
-open scoped NNReal
 
 variable {ι : Type}
 
@@ -360,9 +359,5 @@ noncomputable def ccrIdealGame (B : CCRAdversary T μ ℓ) : Game :=
     let f ← ProbComp.uniform (T → CCRTable μ ℓ)
     OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
       fun q : T × CCRInput μ ℓ => pure (f q.1 q.2)) B
-
-/-- The mixed-modulus CCR advantage of `B` against `H`. -/
-noncomputable abbrev ccrAdvantage (H : MixedModulusHash T μ ℓ) (B : CCRAdversary T μ ℓ) : ℝ≥0 :=
-  Game.advantage (ccrRealGame H B) (ccrIdealGame B)
 
 end Cslib.Crypto.Garbling.MixedModulus

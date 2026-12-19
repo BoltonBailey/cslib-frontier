@@ -483,7 +483,7 @@ theorem strongAdvantage_feistel4Cipher_le (F : K → G → G) {A : PRP.StrongAdv
         (2 * (Q.choose 2 : ℝ) * (Fintype.card G : ℝ)⁻¹ +
           2 * (Q.choose 2 : ℝ) * ((Fintype.card G : ℝ)⁻¹) ^ 2) := by
   have h1 := PRF.multiKeyAdvantage_le_sum F (feistel4StrongMultiKeyAdversary A)
-  simp only [PRF.multiKeyAdvantage, multiKeyRealExperiment_feistel4StrongMultiKeyAdversary] at h1
+  simp only [multiKeyRealExperiment_feistel4StrongMultiKeyAdversary] at h1
   rw [PRP.strongAdvantage, ← NNReal.coe_sum]
   game_trans using [h1, advantage_feistel4StrongRandomRounds_strongIdealExperiment_le hQ]
 

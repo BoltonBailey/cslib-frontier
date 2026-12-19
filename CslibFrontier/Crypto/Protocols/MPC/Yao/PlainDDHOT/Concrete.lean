@@ -797,8 +797,11 @@ theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
     have hmul := advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul hproj hcorrect F
       setup H msgLen c Φ S (Simulators.Internal.evaluatorT₁ c Φ S) Sm S₂ Z L hn
       (dite_eq_left rfl) (fun _ => hSm n _) (fun _ => hS₂ n _) (hH_len n hn) (hlabel n hn) hL_le
-    have h1 : prvSimAdvantage Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) ≤
-        εPrv n (ovPrv.controlBudget n B) :=
+    have h1 :
+        Experiment.advantage
+            (prvSimExperiment Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) false)
+            (prvSimExperiment Gs Φ n (S n) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n) true) ≤
+          εPrv n (ovPrv.controlBudget n B) :=
       hPrv n (ovPrv.controlBudget n B) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z)
         (hPrv_ctrl n B Z hZ)
     have h2 := hKDF n (ovKDF.controlProfile B) _ (hKDF_ctrl n B Z hZ)

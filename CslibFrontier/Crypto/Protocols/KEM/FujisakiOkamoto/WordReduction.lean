@@ -66,7 +66,8 @@ strict PPT in the full state (`WordPKE.IsEfficient.isPPTOn_simFilterWordHandler`
 cached value at most `coinLen n + keyLen n` bits long, and adds at most a polynomial in the
 request length and `n` to the encoded state.
 
-The advantages of the two instances are the typed `cpaAdvantage` of `Scheme.romCpaReduction` and
+The advantages of the two instances are the typed two-stage IND-CPA advantages
+(`Experiment.advantage` over `PKE.cpaExperiment`) of `Scheme.romCpaReduction` and
 `Scheme.romBotCpaReduction` on a typed view of `A` (`WordPKE.IsEfficient.exists_typedAdversary` in
 `CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge`), and the asymptotic IND-CCA
 theorems `WordPKE.INDCPA.romINDCCA` and `WordPKE.INDCPA.romINDCCABot` in

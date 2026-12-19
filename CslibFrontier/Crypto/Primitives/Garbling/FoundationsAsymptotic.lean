@@ -106,7 +106,9 @@ negligible in the security parameter. -/
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (A : ℕ → PrvIndAdversary Fn σ),
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encPrvView) encBool
       encσ A →
-      Negligible fun k => prvIndAdvantage G Φ k (A k)
+      Negligible fun k =>
+        Experiment.advantage (prvIndExperiment G Φ k (A k) false)
+          (prvIndExperiment G Φ k (A k) true)
 
 /-- **Indistinguishability obliviousness** `obv.ind` of [BellareHoangRogaway2012], §3.5 (pp. 9–10):
 for every uniform strict PPT two-stage adversary `A` choosing a pair of queries encoded by
@@ -119,7 +121,9 @@ fixes one circuit with two inputs. -/
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (A : ℕ → ObvIndAdversary Fn σ),
     TwoStage.IsPPT encUnit (encMessagePair (encQuery Fn encFn)) (encSilentOption encObvView) encBool
       encσ A →
-      Negligible fun k => obvIndAdvantage G Φ k (A k)
+      Negligible fun k =>
+        Experiment.advantage (obvIndExperiment G Φ k (A k) false)
+          (obvIndExperiment G Φ k (A k) true)
 
 /-- **Simulation obliviousness** `obv.sim` of [BellareHoangRogaway2012], §3.5 (pp. 9–10), with
 side information `Φ`: for every uniform strict PPT adversary `B` there is a simulator `S`, uniform
@@ -130,7 +134,9 @@ strict PPT on `(1^k, φ)`, whose `obv.sim` advantage against `B` is negligible. 
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool encσ B →
       ∃ S : ℕ → ObvSimulator Λ,
         IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
-        Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
+        Negligible fun k =>
+          Experiment.advantage (obvSimExperiment G Φ k (S k) (B k) false)
+            (obvSimExperiment G Φ k (S k) (B k) true)
 
 /-- **Simulation obliviousness with one simulator for every adversary**, with side information
 `Φ`: one simulator `S`, uniform strict PPT on `(1^k, φ)`, whose `obv.sim` advantage against every
@@ -148,7 +154,9 @@ from `ObvIndSecure` (`Scheme.ObvIndSecure.obvSimSecureUniversal`). -/
     IsPPTOn (encProd encUnary encΛ) encObvView (fun (k, φ) => S k φ) ∧
       ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → ObvSimAdversary Fn σ),
         TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encObvView) encBool encσ B →
-          Negligible fun k => obvSimAdvantage G Φ k (S k) (B k)
+          Negligible fun k =>
+            Experiment.advantage (obvSimExperiment G Φ k (S k) (B k) false)
+              (obvSimExperiment G Φ k (S k) (B k) true)
 
 /-- One simulator for every adversary gives a simulator for each adversary:
 `Scheme.ObvSimSecureUniversal` (`∃ S ∀ B`) implies `Scheme.ObvSimSecure` (`∀ B ∃ S`). -/
@@ -166,7 +174,7 @@ parameter. -/
 @[expose] def Scheme.AutSecure (G : Scheme Fn) (encFn : Fn ↪ List Bool) : Prop :=
   ∀ (σ : Type) (encσ : σ ↪ List Bool) (A : ℕ → AutAdversary Fn σ),
     TwoStage.IsPPT encUnit (encQuery Fn encFn) encObvView encBits encσ A →
-      Negligible fun k => autAdvantage G k (A k)
+      Negligible fun k => Experiment.succProbability (autExperiment G k (A k))
 
 /-! ## Strict-PPT execution of efficient schemes -/
 

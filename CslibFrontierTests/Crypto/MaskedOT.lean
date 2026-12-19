@@ -289,12 +289,19 @@ example {Fn Λ G : Type} (Gs : Garbling.Scheme Fn) (hproj : Gs.encode = Garbling
           (seqBatchOTSim c.evaluatorLen (List Bool) J)
           (fun _ J => composeSim (maskedOT mask unmask samplePads) (S₁ J) (fun _ => S₂))))
       x D : ℝ≥0∞) ≤
-      Garbling.prvSimAdvantage Gs Φ n (S n) (Yao.evaluatorDistinguisherToPrvSim c x
-        (composeDistinguisher (Yao.protocol Gs n c)
-          (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
-            (seqBatchOTSim c.evaluatorLen (List Bool) J)
-            (fun _ J => composeSim (maskedOT mask unmask samplePads) (S₁ J) (fun _ => S₂)))
-          {1} x D)) +
+      Experiment.advantage
+        (Garbling.prvSimExperiment Gs Φ n (S n) (Yao.evaluatorDistinguisherToPrvSim c x
+          (composeDistinguisher (Yao.protocol Gs n c)
+            (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
+              (seqBatchOTSim c.evaluatorLen (List Bool) J)
+              (fun _ J => composeSim (maskedOT mask unmask samplePads) (S₁ J) (fun _ => S₂)))
+            {1} x D)) false)
+        (Garbling.prvSimExperiment Gs Φ n (S n) (Yao.evaluatorDistinguisherToPrvSim c x
+          (composeDistinguisher (Yao.protocol Gs n c)
+            (fun _ J => composeSim (seqBatchOT c.evaluatorLen (List Bool))
+              (seqBatchOTSim c.evaluatorLen (List Bool) J)
+              (fun _ J => composeSim (maskedOT mask unmask samplePads) (S₁ J) (fun _ => S₂)))
+            {1} x D)) true) +
         c.evaluatorLen * (ε₁ + ε₂) := by
   refine (Yao.semiHonestAdvantage_composedProtocol_evaluator_le_transfer hproj hcorrect hn c Φ S
     ((seqBatchOT c.evaluatorLen (List Bool)).compose fun _ =>

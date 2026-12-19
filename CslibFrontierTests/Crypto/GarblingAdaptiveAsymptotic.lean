@@ -57,8 +57,11 @@ theorem isPPT_constAdaptiveSim : Prv1Simulator.IsPPT encUnary encUnit constAdapt
 /-- For every adaptive adversary `A`, `constFalseScheme` and `constAdaptiveSim` have identical
 real and simulated `Prv1` distributions, hence advantage `0`. -/
 theorem constAdaptive_advantage_zero {σ τ : Type} (k : ℕ) (A : Prv1Adversary ℕ σ τ) :
-    prv1Advantage constFalseScheme (SideInfo.circ constFalseScheme) k
-      (constAdaptiveSim k) A = 0 := by
+    Experiment.advantage
+      (prv1Experiment constFalseScheme (SideInfo.circ constFalseScheme) k
+        (constAdaptiveSim k) A false)
+      (prv1Experiment constFalseScheme (SideInfo.circ constFalseScheme) k
+        (constAdaptiveSim k) A true) = 0 := by
   have hexp :
       ProbComp.eval (prv1Experiment constFalseScheme (SideInfo.circ constFalseScheme) k
         (constAdaptiveSim k) A false) =
@@ -66,7 +69,7 @@ theorem constAdaptive_advantage_zero {σ τ : Type} (k : ℕ) (A : Prv1Adversary
         (constAdaptiveSim k) A true) := by
     simp [prv1Experiment, constAdaptiveSim, Scheme.garble, Scheme.coins,
       constFalseScheme]
-  rw [prv1Advantage, Experiment.advantage, hexp, Game.advantage_self]
+  rw [Experiment.advantage, hexp, Game.advantage_self]
 
 /-- Positive witness: `constFalseScheme` satisfies `Scheme.Prv1SecureUniversal`. -/
 theorem constFalseScheme_prv1SecureUniversal :
@@ -170,10 +173,13 @@ private theorem tsum_uniformList_mul_le (k : ℕ) (x : List Bool)
         rw [tsum_add, tsum_ite_eq]
 
 private theorem prvSimAdvantage_adaptiveSepScheme_le (k : ℕ) {σ : Type} (B : PrvSimAdversary ℕ σ) :
-    prvSimAdvantage adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) k
-      (adaptiveSepSelectiveSim k) B ≤ ((2 : ℝ≥0) ^ k)⁻¹ := by
+    Experiment.advantage
+      (prvSimExperiment adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) k
+        (adaptiveSepSelectiveSim k) B false)
+      (prvSimExperiment adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) k
+        (adaptiveSepSelectiveSim k) B true) ≤ ((2 : ℝ≥0) ^ k)⁻¹ := by
   rw [← NNReal.coe_le_coe]
-  simp only [prvSimAdvantage, Experiment.advantage, prvSimExperiment, ProbComp.eval_bind]
+  simp only [Experiment.advantage, prvSimExperiment, ProbComp.eval_bind]
   refine Game.advantage_bind_le (ProbComp.eval (B.choose ())) _ _ fun ⟨q, st⟩ => ?_
   by_cases hlen : q.input.length = adaptiveSepScheme.inLen q.fn
   · simp only [hlen, ↓reduceIte, Bool.false_eq_true, adaptiveSepScheme, adaptiveSepSelectiveSim,
@@ -312,10 +318,14 @@ private theorem sim_adaptiveSepAdversary_le {ρ : Type} (S : Prv1Simulator ℕ �
 
 private theorem half_le_prv1Advantage_adaptiveSepScheme {ρ : Type} (S : Prv1Simulator ℕ ρ)
     (k : ℕ) :
-    (1 / 2 : ℝ≥0) ≤ prv1Advantage adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) (k + 1) S
-      (adaptiveSepAdversary (k + 1)) := by
+    (1 / 2 : ℝ≥0) ≤
+      Experiment.advantage
+        (prv1Experiment adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) (k + 1) S
+          (adaptiveSepAdversary (k + 1)) false)
+        (prv1Experiment adaptiveSepScheme (SideInfo.circ adaptiveSepScheme) (k + 1) S
+          (adaptiveSepAdversary (k + 1)) true) := by
   rw [← NNReal.coe_le_coe]
-  simp only [prv1Advantage, Experiment.advantage, real_adaptiveSepAdversary]
+  simp only [Experiment.advantage, real_adaptiveSepAdversary]
   rw [Game.advantage_comm, Game.coe_advantage_pure_true_left]
   have hsim := sim_adaptiveSepAdversary_le S k
   push_cast

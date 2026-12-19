@@ -227,10 +227,12 @@ example : ¬ HardCore id (fun w => w.headD false) := by
       ProbComp.eval_pure, BitString.eval_sampleList]
     simp
   have hneg := h.unpredictable copyFirst copyFirst_ppt
-  have hfun : predictionAdvantage id (fun w => w.headD false) copyFirst =
+  have hfun :
+      (fun n => Game.guessingAdvantage
+          (ProbComp.eval (predictionGame id (fun w => w.headD false) copyFirst n))) =
       fun _ => Game.guessingAdvantage (PMF.pure true) := by
     funext n
-    rw [predictionAdvantage, hgame]
+    rw [hgame]
   rw [hfun] at hneg
   refine not_negligible_const ?_ hneg
   rw [Game.guessingAdvantage, Game.advantage, ne_eq, nnDist_eq_zero]

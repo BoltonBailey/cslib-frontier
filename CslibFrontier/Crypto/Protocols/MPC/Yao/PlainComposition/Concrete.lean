@@ -248,8 +248,12 @@ theorem composedProtocol_evaluator_indistinguishableWithin_of_transfer
   rintro n res D ⟨hn, hD⟩
   have hle := semiHonestAdvantage_composedProtocol_evaluator_le_transfer
     hproj hcorrect hn (c n) Φ S (OT n) (W₂ n) (S₂ n) (x n) (D n)
-  have hg : (prvSimAdvantage G Φ n (S n) (evaluatorDistinguisherToPrvSim (c n) (x n)
-      (composeDistinguisher (protocol G n (c n)) (S₂ n) {1} (x n) (D n))) : ℝ≥0∞) ≤
+  have hg :
+      (Experiment.advantage
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim (c n) (x n)
+            (composeDistinguisher (protocol G n (c n)) (S₂ n) {1} (x n) (D n))) false)
+          (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim (c n) (x n)
+            (composeDistinguisher (protocol G n (c n)) (S₂ n) {1} (x n) (D n))) true) : ℝ≥0∞) ≤
       ε_G n (mapResG n res) :=
     ENNReal.coe_le_coe.mpr (hgarble n (mapResG n res)
       (fun k => evaluatorDistinguisherToPrvSim (c k) (x k)

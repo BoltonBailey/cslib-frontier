@@ -60,9 +60,12 @@ example : threeUniformGame toyParams encode keyDependentAdversary =
     PMF.uniformOfFintype Bool :=
   threeUniformGame_eq_uniform toyParams encode keyDependentAdversary
 
-example : indCpaAdvantage toyParams encode keyDependentAdversary ≤
-    twoDQCSDAdvantage toyParams encode keyDependentAdversary +
-      threeDQCSDAdvantage toyParams encode keyDependentAdversary :=
+example :
+    Game.guessingAdvantage (ProbComp.eval (indCpaGame toyParams encode keyDependentAdversary)) ≤
+      Game.advantage (twoRealGame toyParams encode keyDependentAdversary)
+        (twoUniformGame toyParams encode keyDependentAdversary) +
+      Game.advantage (threeRealGame toyParams encode keyDependentAdversary)
+        (threeUniformGame toyParams encode keyDependentAdversary) :=
   indCpaAdvantage_idealCore_le toyParams encode keyDependentAdversary rfl
 
 section ConcreteChecks
@@ -126,13 +129,22 @@ private theorem rep7Msg0_ne_rep7Msg1 : rep7Msg0 ≠ rep7Msg1 := fun h => by
 example : (toExplicitCoinPKE rep7Params rep7Encode rep7Decode).toPKE.Correct :=
   pkeCorrect_of_weight_bound rep7Params rep7Encode rep7Decode rep7_decoderCorrects (by decide)
 
-example : (toExplicitCoinPKE rep7Params rep7Encode rep7Decode).cpaAdvantage
-    (witnessRecoveryAdversary rep7Params rep7Decode rep7Msg0 rep7Msg1) = 1 :=
+example :
+    Experiment.advantage
+      ((toExplicitCoinPKE rep7Params rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (witnessRecoveryAdversary rep7Params rep7Decode rep7Msg0 rep7Msg1)
+        false)
+      ((toExplicitCoinPKE rep7Params rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (witnessRecoveryAdversary rep7Params rep7Decode rep7Msg0 rep7Msg1)
+        true) = 1 :=
   cpaAdvantage_witnessRecoveryAdversary_eq_one rep7Params rep7Encode rep7Decode
     rep7_decoderCorrects (by decide) rep7Msg0_ne_rep7Msg1
 
-example : indCpaAdvantage rep7Params rep7Encode
-    (witnessRecoveryAdversary rep7Params rep7Decode rep7Msg0 rep7Msg1) = 2⁻¹ :=
+example :
+    Game.guessingAdvantage
+      (ProbComp.eval
+        (indCpaGame rep7Params rep7Encode
+          (witnessRecoveryAdversary rep7Params rep7Decode rep7Msg0 rep7Msg1))) = 2⁻¹ :=
   indCpaAdvantage_witnessRecoveryAdversary_eq_half rep7Params rep7Encode rep7Decode
     rep7_decoderCorrects (by decide) rep7Msg0_ne_rep7Msg1
 
@@ -149,8 +161,14 @@ private abbrev zeroMaskWeightParams : PKEParams where
   omegaR_le_n := by decide
   omegaE_le_n := by decide
 
-example : (toExplicitCoinPKE zeroMaskWeightParams rep7Encode rep7Decode).cpaAdvantage
-    (zeroMaskAdversary zeroMaskWeightParams rep7Decode rep7Msg0 rep7Msg1) = 1 :=
+example :
+    Experiment.advantage
+      ((toExplicitCoinPKE zeroMaskWeightParams rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (zeroMaskAdversary zeroMaskWeightParams rep7Decode rep7Msg0 rep7Msg1)
+        false)
+      ((toExplicitCoinPKE zeroMaskWeightParams rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (zeroMaskAdversary zeroMaskWeightParams rep7Decode rep7Msg0 rep7Msg1)
+        true) = 1 :=
   cpaAdvantage_zeroMaskAdversary_eq_one zeroMaskWeightParams rep7Encode rep7Decode
     rep7_decoderCorrects (Or.inl rfl) (by decide) rep7Msg0_ne_rep7Msg1
 
@@ -167,13 +185,25 @@ private abbrev zeroMaskR0Params : PKEParams where
   omegaR_le_n := by decide
   omegaE_le_n := by decide
 
-example : (toExplicitCoinPKE zeroMaskR0Params rep7Encode rep7Decode).cpaAdvantage
-    (zeroMaskAdversary zeroMaskR0Params rep7Decode rep7Msg0 rep7Msg1) = 1 :=
+example :
+    Experiment.advantage
+      ((toExplicitCoinPKE zeroMaskR0Params rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (zeroMaskAdversary zeroMaskR0Params rep7Decode rep7Msg0 rep7Msg1)
+        false)
+      ((toExplicitCoinPKE zeroMaskR0Params rep7Encode rep7Decode).toPKE.cpaExperiment
+        (fun _ _ _ => true) (zeroMaskAdversary zeroMaskR0Params rep7Decode rep7Msg0 rep7Msg1)
+        true) = 1 :=
   cpaAdvantage_zeroMaskAdversary_eq_one zeroMaskR0Params rep7Encode rep7Decode
     rep7_decoderCorrects (Or.inr rfl) (by decide) rep7Msg0_ne_rep7Msg1
 
-example : (toExplicitCoinPKE toyParams encode id).cpaAdvantage keyDependentAdversary =
-    2 * indCpaAdvantage toyParams encode keyDependentAdversary :=
+example :
+    Experiment.advantage
+      ((toExplicitCoinPKE toyParams encode id).toPKE.cpaExperiment
+        (fun _ _ _ => true) keyDependentAdversary false)
+      ((toExplicitCoinPKE toyParams encode id).toPKE.cpaExperiment
+        (fun _ _ _ => true) keyDependentAdversary true) =
+    2 * Game.guessingAdvantage
+      (ProbComp.eval (indCpaGame toyParams encode keyDependentAdversary)) :=
   cpaAdvantage_toExplicitCoinPKE_eq_two_mul_indCpaAdvantage toyParams encode id
     keyDependentAdversary
 

@@ -107,10 +107,15 @@ carry `none`, and `Dec(sk, (c, some i))` is the constant message with value `m i
 is an adversary against `P` whose second stage appends the tag `none` to the challenge. -/
 theorem leakyPKE_cpaAdvantage (P : ExplicitCoinPKE PK SK (Fin n → Bool) R CT) {σ : Type}
     (A : TwoStage PK (MessagePair (Fin n → Bool)) (CT × Option (Fin n)) Bool σ) :
-    (leakyPKE P).cpaAdvantage A =
-      P.cpaAdvantage ⟨A.choose, fun state c => A.guess state (c, none)⟩ := by
-  simp [ExplicitCoinPKE.cpaAdvantage, PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE,
-    ExplicitCoinPKE.encrypt, leakyPKE]
+    Experiment.advantage ((leakyPKE P).toPKE.cpaExperiment (fun _ _ _ => true) A false)
+        ((leakyPKE P).toPKE.cpaExperiment (fun _ _ _ => true) A true) =
+      Experiment.advantage
+        (P.toPKE.cpaExperiment (fun _ _ _ => true)
+          ⟨A.choose, fun state c => A.guess state (c, none)⟩ false)
+        (P.toPKE.cpaExperiment (fun _ _ _ => true)
+          ⟨A.choose, fun state c => A.guess state (c, none)⟩ true) := by
+  simp [PKE.cpaExperiment, lrExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
+    leakyPKE]
 
 /-- `leakyPKE P` is `δ`-correct whenever `P` is. -/
 theorem leakyPKE_deltaCorrect (P : ExplicitCoinPKE PK SK (Fin n → Bool) R CT) {δ : ℝ}

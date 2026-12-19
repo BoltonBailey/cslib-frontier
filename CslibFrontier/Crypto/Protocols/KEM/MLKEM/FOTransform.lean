@@ -916,8 +916,13 @@ theorem mlkemTransform_indCcaRomAdvantage_le
     {pSeed : ℝ≥0} (hseed : ∀ z, ProbComp.eval sampleSeed z ≤ pSeed)
     {δ : ℝ} (hδ : pke.DeltaCorrect δ) :
     (mlkemIndCcaRomAdvantage pke sampleMsg sampleSeed sampleKey H A : ℝ) ≤
-      2 * (pke.cpaAdvantage ((⟨pke, sampleMsg, sampleKey⟩ : Scheme PK SK M R CT K).romCpaReduction
-        (mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A)) : ℝ) +
+      2 * (Experiment.advantage
+          (pke.toPKE.cpaExperiment (fun _ _ _ => true)
+            ((⟨pke, sampleMsg, sampleKey⟩ : Scheme PK SK M R CT K).romCpaReduction
+              (mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A)) false)
+          (pke.toPKE.cpaExperiment (fun _ _ _ => true)
+            ((⟨pke, sampleMsg, sampleKey⟩ : Scheme PK SK M R CT K).romCpaReduction
+              (mlkemToFoAdversary pke.encDet pke.sampleCoins sampleKey H A)) true) : ℝ) +
         2 * (qJ : ℝ) * (pSeed : ℝ) + 4 * (qG : ℝ) / Fintype.card M +
         2 * ((2 * qG + 1 : ℕ) : ℝ) * δ := by
   let S : Scheme PK SK M R CT K := ⟨pke, sampleMsg, sampleKey⟩

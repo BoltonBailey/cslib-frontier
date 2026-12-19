@@ -130,7 +130,9 @@ theorem indCcaRomAdvantage_le [Fintype M] [Nonempty M] [Finite R] [Finite CT] [F
     (hq : A.QueryBounds qG qH) (hmsg : ProbComp.eval S.sampleMsg = PMF.uniformOfFintype M)
     {δ : ℝ} (hδ : S.pke.DeltaCorrect δ) :
     (S.indCcaRomAdvantage A : ℝ) ≤
-      2 * (S.pke.cpaAdvantage (S.romCpaReduction A) : ℝ) +
+      2 * (Experiment.advantage
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romCpaReduction A) false)
+          (S.pke.toPKE.cpaExperiment (fun _ _ _ => true) (S.romCpaReduction A) true) : ℝ) +
         (2 * qH + 2 * (qG + qH)) / Fintype.card M + 2 * ((qG + qH + 1 : ℕ) : ℝ) * δ := by
   have : Fintype CT := Fintype.ofFinite CT
   have hδ0 : 0 ≤ δ := ENNReal.toReal_nonneg.trans hδ

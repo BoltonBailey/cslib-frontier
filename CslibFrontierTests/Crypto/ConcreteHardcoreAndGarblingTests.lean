@@ -383,8 +383,11 @@ example :
     (labelReduction
       (PointPermute.prvSimReduction (fun key _ => key) testAndSimAdv (fun _ => 3))
       (5 + 1) []).IsQueryBounded 16 ∧
-    Garbling.prvSimAdvantage (PointPermute.scheme fun key _ => key) phiTopo 5
-        (PointPermute.simWord (fun key _ => key) 5) (testAndSimAdv 5) =
+    Experiment.advantage
+        (Garbling.prvSimExperiment (PointPermute.scheme fun key _ => key) phiTopo 5
+          (PointPermute.simWord (fun key _ => key) 5) (testAndSimAdv 5) false)
+        (Garbling.prvSimExperiment (PointPermute.scheme fun key _ => key) phiTopo 5
+          (PointPermute.simWord (fun key _ => key) 5) (testAndSimAdv 5) true) =
       dyadicSize 3 *
         Game.advantage
           (ProbComp.eval (prfRealGame id (fun key _ => key)
@@ -478,7 +481,8 @@ private theorem advantage_eq_one_of_pure {g₀ g₁ : Game}
   simp
 
 private theorem leaky_prvInd_witness :
-    prvIndAdvantage leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv = 1 :=
+    Experiment.advantage (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv false)
+      (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv true) = 1 :=
   advantage_eq_one_of_pure
     (by
       have hbeq : (({ fn := [], input := [false], decInfo := [] } : PrvView) ==
@@ -490,7 +494,9 @@ private theorem leaky_prvInd_witness :
         MessagePair.select, Scheme.prvView, Scheme.garble, Scheme.coins])
 
 private theorem leaky_prvSim_witness :
-    prvSimAdvantage leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv = 1 :=
+    Experiment.advantage
+      (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv false)
+      (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv true) = 1 :=
   advantage_eq_one_of_pure
     (by
       have hbeq : (({ fn := [], input := [], decInfo := [] } : PrvView) ==
@@ -501,7 +507,8 @@ private theorem leaky_prvSim_witness :
         Scheme.coins])
 
 private theorem leaky_obvInd_witness :
-    obvIndAdvantage leakyZeroScheme leakySideInfo 0 leakyObvIndAdv = 1 :=
+    Experiment.advantage (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv false)
+      (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv true) = 1 :=
   advantage_eq_one_of_pure
     (by
       have hbeq : (({ fn := [], input := [false] } : ObvView) ==
@@ -513,7 +520,9 @@ private theorem leaky_obvInd_witness :
         MessagePair.select, Scheme.obvView, Scheme.garble, Scheme.coins])
 
 private theorem leaky_prv1_witness :
-    prv1Advantage leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv = 1 :=
+    Experiment.advantage
+      (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv false)
+      (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv true) = 1 :=
   advantage_eq_one_of_pure
     (by simp [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, leakySideInfo, constZeroPrv1Sim])
     (by simp [prv1Experiment, leakyPrv1Adv, leakyZeroScheme, Scheme.garble, Scheme.coins])
@@ -545,24 +554,34 @@ private theorem leakyZeroScheme_refutations :
         (fun _ _ => (2 : ℝ≥0)⁻¹) :=
   ⟨Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrvIndAdv) rfl
       (by
-        change (2 : ℝ≥0)⁻¹ < prvIndAdvantage leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv
+        change (2 : ℝ≥0)⁻¹ <
+          Experiment.advantage
+            (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv false)
+            (prvIndExperiment leakyZeroScheme leakySideInfo 0 leakyPrvIndAdv true)
         rw [leaky_prvInd_witness]
         norm_num),
     Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrvSimAdv) rfl
       (by
         change (2 : ℝ≥0)⁻¹ <
-          prvSimAdvantage leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv
+          Experiment.advantage
+            (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv false)
+            (prvSimExperiment leakyZeroScheme leakySideInfo 0 constZeroPrvSim leakyPrvSimAdv true)
         rw [leaky_prvSim_witness]
         norm_num),
     Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyObvIndAdv) rfl
       (by
-        change (2 : ℝ≥0)⁻¹ < obvIndAdvantage leakyZeroScheme leakySideInfo 0 leakyObvIndAdv
+        change (2 : ℝ≥0)⁻¹ <
+          Experiment.advantage
+            (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv false)
+            (obvIndExperiment leakyZeroScheme leakySideInfo 0 leakyObvIndAdv true)
         rw [leaky_obvInd_witness]
         norm_num),
     Game.IndistinguishableWithin.not_of_lt 0 () (fun _ => leakyPrv1Adv) rfl
       (by
         change (2 : ℝ≥0)⁻¹ <
-          prv1Advantage leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv
+          Experiment.advantage
+            (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv false)
+            (prv1Experiment leakyZeroScheme leakySideInfo 0 constZeroPrv1Sim leakyPrv1Adv true)
         rw [leaky_prv1_witness]
         norm_num)⟩
 

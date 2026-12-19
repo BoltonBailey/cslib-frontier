@@ -64,7 +64,9 @@ theorem PseudorandomFunction.negligible_prvSimAdvantage_simWord
       (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k =>
-      prvSimAdvantage (PointPermute.scheme family) phiTopo k (simWord family k) (B k) :=
+      Experiment.advantage
+        (prvSimExperiment (PointPermute.scheme family) phiTopo k (simWord family k) (B k) false)
+        (prvSimExperiment (PointPermute.scheme family) phiTopo k (simWord family k) (B k) true) :=
   Scheme.negligible_prvSimAdvantage_of_poly_length_bound hB 8 fun P hPpoly hlen =>
     ⟨fun k => (dyadicSize (P k) : NNReal) *
         PRF.advantage (PRF.label (PRF.atLevel family (k + 1)))

@@ -31,8 +31,9 @@ cases alongside Boneh–Shoup Definition 23.4 (`Scheme.OutputSimulatable`) separ
   `Y = []`, rejecting `Y = [false]`), malformed `decInfo` outside `Set.range encTokenDecInfo`,
   wrong `Y.length`, non-positive token width `w = 0`, colliding per-wire tags, and valid decoding.
 * `tokenGateScheme` (built via `Scheme.withTokenDecoding`) satisfies `Scheme.OutputSimulatable`,
-  unconditional `AutSecure` (`autAdvantage ≤ 2^(-(k+1))`), and perfect `ObvSimSecureUniversal`
-  (`obvSimAdvantage = 0`), whereas its parity-decoded sibling `baseGateScheme` shares the exact
+  unconditional `AutSecure` (`aut` success probability `≤ 2^(-(k+1))`), and perfect
+  `ObvSimSecureUniversal` (`obv.sim` advantage `0`), whereas its parity-decoded sibling
+  `baseGateScheme` shares the exact
   same oblivious view (`ObvSimSecureUniversal`, via `obvView_withTokenDecoding`).
 * `transparentScheme` satisfies `Scheme.OutputSimulatable` yet fails `ObvSimSecure`.
 * `colorTagGateScheme` exercises `Scheme.withTokenDecoding` with a non-identity `tag` (storing only
@@ -786,10 +787,11 @@ private theorem obvView_otpMask_split_indep (k : ℕ) (b x0 p q_out : Bool)
   exact congrArg₂ ObvView.mk hfn_eq ((henc_val T_inact).trans (henc_val T_inact').symm)
 
 /-- Unconditional **authenticity** of `tokenGateScheme`: for every security parameter `k > 0` and
-every adversary `A`, `autAdvantage tokenGateScheme k A ≤ 2^(-(k + 1))`. -/
+every adversary `A`, `Experiment.succProbability (autExperiment tokenGateScheme k A) ≤ 2^(-(k+1))`.
+-/
 theorem tokenGateScheme_autAdvantage_le {k : ℕ} (hk : 0 < k) {σ : Type} (A : AutAdversary Bool σ) :
-    autAdvantage tokenGateScheme k A ≤ ((2 : ℝ≥0) ^ (k + 1))⁻¹ := by
-  rw [autAdvantage, autExperiment]
+    Experiment.succProbability (autExperiment tokenGateScheme k A) ≤ ((2 : ℝ≥0) ^ (k + 1))⁻¹ := by
+  rw [autExperiment]
   refine Experiment.succProbability_bind_le_of_support _ _ fun ⟨q, st⟩ _ => ?_
   by_cases hlen : q.input.length = tokenGateScheme.inLen q.fn
   · simp only [hlen, ↓reduceIte]
@@ -1176,7 +1178,9 @@ theorem eval_obvView_tokenGateScheme (k : ℕ) (q : Query Bool) (hx : q.input.le
   exact hreal.trans hsim.symm
 
 theorem obvSimAdvantage_tokenGateScheme_eq_zero (k : ℕ) {σ : Type} (B : ObvSimAdversary Bool σ) :
-    obvSimAdvantage tokenGateScheme unitSideInfo k (tokenGateObvSim k) B = 0 := by
+    Experiment.advantage
+      (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) B false)
+      (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) B true) = 0 := by
   have hexp : ProbComp.eval (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) B
       true) =
       ProbComp.eval (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) B
@@ -1187,7 +1191,7 @@ theorem obvSimAdvantage_tokenGateScheme_eq_zero (k : ℕ) {σ : Type} (B : ObvSi
     · simp only [hlen, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind]
       rw [eval_obvView_tokenGateScheme k q hlen]
     · simp [hlen]
-  rw [obvSimAdvantage, Experiment.advantage, hexp, Game.advantage_self]
+  rw [Experiment.advantage, hexp, Game.advantage_self]
 
 theorem tokenGateScheme_obvSimSecureUniversal :
     tokenGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
@@ -1198,11 +1202,19 @@ theorem tokenGateScheme_obvSimSecureUniversal :
 theorem baseGateScheme_obvSimSecureUniversal :
     baseGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
   ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
-    have h0 : ∀ k, obvSimAdvantage baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) = 0 :=
+    have h0 : ∀ k,
+        Experiment.advantage
+          (obvSimExperiment baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+          (obvSimExperiment baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) = 0 :=
       fun k => by
-        have heq : obvSimAdvantage tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) =
-            obvSimAdvantage baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) := by
-          simp only [tokenGateScheme, obvSimAdvantage, obvSimExperiment, obvView_withTokenDecoding]
+        have heq :
+            Experiment.advantage
+              (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+              (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) =
+            Experiment.advantage
+              (obvSimExperiment baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+              (obvSimExperiment baseGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) := by
+          simp only [tokenGateScheme, obvSimExperiment, obvView_withTokenDecoding]
           rfl
         exact heq.symm.trans (obvSimAdvantage_tokenGateScheme_eq_zero k (B k))
     simp only [h0]
@@ -1285,7 +1297,10 @@ theorem transparentScheme_not_obvSimSecure :
       funext ⟨_, (_, mv)⟩
       cases mv <;> rfl
   obtain ⟨S, _, hneg⟩ := hobv Bool encBool B hBPPT
-  have hadv : ∀ k, obvSimAdvantage transparentScheme unitSideInfo k (S k) (B k) = 1 / 2 := by
+  have hadv : ∀ k,
+      Experiment.advantage
+        (obvSimExperiment transparentScheme unitSideInfo k (S k) (B k) false)
+        (obvSimExperiment transparentScheme unitSideInfo k (S k) (B k) true) = 1 / 2 := by
     intro k
     have htrue :
         ProbComp.eval (obvSimExperiment transparentScheme unitSideInfo k (S k) (B k) true) =
@@ -1307,7 +1322,7 @@ theorem transparentScheme_not_obvSimSecure :
         ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
       have hlen1 : ∀ a : Bool, ([a] : List Bool).length = 1 := fun _ => rfl
       simp only [hlen1, ↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [obvSimAdvantage, Experiment.advantage, htrue, hfalse]
+    rw [Experiment.advantage, htrue, hfalse]
     exact advantage_pure_true_uniform_bool_beq (ProbComp.eval (S k ()))
       (fun v => v.input.headD false)
   exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num) (by simpa [hadv] using hneg)
@@ -1371,11 +1386,19 @@ theorem colorTagGateScheme_isEfficient : colorTagGateScheme.IsEfficient encBool 
 theorem colorTagGateScheme_obvSimSecureUniversal :
     colorTagGateScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
   ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
-    have h0 : ∀ k, obvSimAdvantage colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) =
+    have h0 : ∀ k,
+        Experiment.advantage
+          (obvSimExperiment colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+          (obvSimExperiment colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) =
         0 := fun k => by
-      have heq : obvSimAdvantage colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) =
-          obvSimAdvantage tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) := by
-        simp only [colorTagGateScheme, tokenGateScheme, obvSimAdvantage, obvSimExperiment,
+      have heq :
+          Experiment.advantage
+            (obvSimExperiment colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+            (obvSimExperiment colorTagGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) =
+          Experiment.advantage
+            (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+            (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) := by
+        simp only [colorTagGateScheme, tokenGateScheme, obvSimExperiment,
           obvView_withTokenDecoding]
         rfl
       exact heq.trans (obvSimAdvantage_tokenGateScheme_eq_zero k (B k))
@@ -1436,19 +1459,26 @@ theorem leakyDecTokenScheme_outputSimulatable : leakyDecTokenScheme.OutputSimula
 theorem leakyDecTokenScheme_obvSimSecureUniversal :
     leakyDecTokenScheme.ObvSimSecureUniversal unitSideInfo encBool encUnit :=
   ⟨tokenGateObvSim, tokenGateObvSim_isPPT, fun _ _ B _ => by
-    have heq : ∀ k, obvSimAdvantage leakyDecTokenScheme unitSideInfo k (tokenGateObvSim k) (B k) =
-        obvSimAdvantage tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) := fun k => by
-      have hv : ∀ q, leakyDecTokenScheme.obvView k q = tokenGateScheme.obvView k q := fun q => by
-        simp [Scheme.obvView, Scheme.garble, leakyDecTokenScheme, Scheme.coins]
-      simp only [obvSimAdvantage, obvSimExperiment, hv]
-      rfl
+    have heq : ∀ k,
+        Experiment.advantage
+          (obvSimExperiment leakyDecTokenScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+          (obvSimExperiment leakyDecTokenScheme unitSideInfo k (tokenGateObvSim k) (B k) true) =
+        Experiment.advantage
+          (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) false)
+          (obvSimExperiment tokenGateScheme unitSideInfo k (tokenGateObvSim k) (B k) true) :=
+      fun k => by
+        have hv : ∀ q, leakyDecTokenScheme.obvView k q = tokenGateScheme.obvView k q := fun q => by
+          simp [Scheme.obvView, Scheme.garble, leakyDecTokenScheme, Scheme.coins]
+        simp only [obvSimExperiment, hv]
+        rfl
     simp only [heq, obvSimAdvantage_tokenGateScheme_eq_zero]
     exact negligible_zero⟩
 
 theorem leakyDecTokenScheme_autSecure : leakyDecTokenScheme.AutSecure encBool := by
   intro σ encσ A hA
-  have heq : ∀ k, autAdvantage leakyDecTokenScheme k (A k) =
-      autAdvantage tokenGateScheme k (A k) := fun k => by
+  have heq : ∀ k,
+      Experiment.succProbability (autExperiment leakyDecTokenScheme k (A k)) =
+        Experiment.succProbability (autExperiment tokenGateScheme k (A k)) := fun k => by
     have htrue :
         ProbComp.eval (autExperiment leakyDecTokenScheme k (A k)) =
         ProbComp.eval (autExperiment tokenGateScheme k (A k)) := by
@@ -1459,7 +1489,7 @@ theorem leakyDecTokenScheme_autSecure : leakyDecTokenScheme.AutSecure encBool :=
           ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
         rfl
       · simp [leakyDecTokenScheme, hlen]
-    rw [autAdvantage, autAdvantage, Experiment.succProbability, Experiment.succProbability, htrue]
+    rw [Experiment.succProbability, Experiment.succProbability, htrue]
   simpa only [heq] using tokenGateScheme_autSecure σ encσ A hA
 
 /-- `leakyDecTokenScheme` is NOT `PrvSimSecure`: choosing a uniform gate `b ← Bool` and input
@@ -1506,7 +1536,10 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
       funext ⟨_, (_, mv)⟩
       cases mv <;> rfl
   obtain ⟨S, _, hneg⟩ := hprv Bool encBool B hBPPT
-  have hadv : ∀ k, prvSimAdvantage leakyDecTokenScheme unitSideInfo k (S k) (B k) = 1 / 2 := by
+  have hadv : ∀ k,
+      Experiment.advantage
+        (prvSimExperiment leakyDecTokenScheme unitSideInfo k (S k) (B k) false)
+        (prvSimExperiment leakyDecTokenScheme unitSideInfo k (S k) (B k) true) = 1 / 2 := by
     intro k
     have htrue :
         ProbComp.eval (prvSimExperiment leakyDecTokenScheme unitSideInfo k (S k) (B k) true) =
@@ -1532,7 +1565,7 @@ theorem leakyDecTokenScheme_not_prvSimSecure :
         cases b <;> rfl
       simp only [hlen1, ↓reduceIte, Bool.false_eq_true, hev_const, ProbComp.eval_bind,
         ProbComp.eval_pure]
-    rw [prvSimAdvantage, Experiment.advantage, htrue, hfalse]
+    rw [Experiment.advantage, htrue, hfalse]
     exact advantage_pure_true_uniform_bool_beq (ProbComp.eval (S k [false] ()))
       (fun v => v.decInfo.headD false)
   exact not_negligible_const (c := (1 / 2 : ℝ≥0)) (by norm_num) (by simpa [hadv] using hneg)

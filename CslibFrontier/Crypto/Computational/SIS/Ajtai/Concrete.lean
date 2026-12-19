@@ -234,11 +234,14 @@ theorem not_sis_of_q_le_beta (P : SISParams)
     ¬ SIS P := by
   intro hSIS
   have hev : ∀ᶠ κ in Filter.atTop,
-      sisAdvantage (P.q κ) (P.β κ) (qBasisSolver P κ) < 1 := by
+      Game.succProbability (ProbComp.eval (sisExperiment (P.q κ) (P.β κ) (qBasisSolver P κ))) <
+        1 := by
     simpa using (hSIS (qBasisSolver P) (isPPT_qBasisSolver P hm hq) 0).eventually
       (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
   obtain ⟨κ, ⟨hmκ, hqβ⟩, hlt1⟩ := (hfreq.and_eventually hev).exists
-  have h1 : sisAdvantage (P.q κ) (P.β κ) (qBasisSolver P κ) = 1 :=
+  have h1 :
+      Game.succProbability (ProbComp.eval (sisExperiment (P.q κ) (P.β κ) (qBasisSolver P κ))) =
+        1 :=
     succProbability_sisConcreteGame_qBasisSolver P κ hmκ hqβ
   rw [h1] at hlt1
   exact lt_irrefl 1 hlt1

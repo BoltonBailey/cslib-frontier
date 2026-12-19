@@ -135,14 +135,16 @@ def lastBitPredictor : Distinguisher :=
 
 /-- The last-bit predictor always predicts `b` from `appendPredicate f b`. -/
 theorem predictionAdvantage_lastBitPredictor (f : List Bool → List Bool) (b : List Bool → Bool)
-    (n : ℕ) : predictionAdvantage (appendPredicate f b) b lastBitPredictor n = 1 / 2 := by
+    (n : ℕ) :
+    Game.guessingAdvantage
+      (ProbComp.eval (predictionGame (appendPredicate f b) b lastBitPredictor n)) = 1 / 2 := by
   have hgame : ProbComp.eval (predictionGame (appendPredicate f b) b lastBitPredictor n) =
       PMF.pure true := by
     simp only [predictionGame, predictionExperiment, lastBitPredictor, appendPredicate,
       List.getLastD_concat, bind_pure_comp, map_pure, BEq.rfl, ProbComp.eval_map]
     exact PMF.map_const _ _
   apply NNReal.coe_injective
-  rw [predictionAdvantage, Game.coe_guessingAdvantage, Game.succProbability, hgame]
+  rw [Game.coe_guessingAdvantage, Game.succProbability, hgame]
   norm_num
 
 /-- `b` is not a hard-core of `f'(x) = (f(x), b(x))`: the last bit of the image is `b x`. The

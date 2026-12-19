@@ -180,8 +180,11 @@ private theorem evaluator_hybrid_pointPermute_core
     (red : ℕ → PrvSimAdversary ValidCircuit (ReductionState (PointPermute.scheme family)))
     (realG idealG : ℕ → Game)
     (hadv : ∀ n, 0 < n → Game.advantage (realG n) (idealG n) =
-      Garbling.prvSimAdvantage (PointPermute.scheme family) Garbling.phiTopo n
-        (PointPermute.simWord family n) (red n))
+      Experiment.advantage
+        (Garbling.prvSimExperiment (PointPermute.scheme family) Garbling.phiTopo n
+          (PointPermute.simWord family n) (red n) false)
+        (Garbling.prvSimExperiment (PointPermute.scheme family) Garbling.phiTopo n
+          (PointPermute.simWord family n) (red n) true))
     (hsupp : ∀ {n query state}, (query, state) ∈ (ProbComp.eval ((red n).choose ())).support →
       ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn)
     (hprf : ∀ n r A, WithinSrc n r A →
@@ -299,8 +302,11 @@ private theorem evaluator_hybrid_halfGates_core
     (red : ℕ → PrvSimAdversary XorAndCircuit (ReductionState (HalfGates.scheme hash)))
     (realG idealG : ℕ → Game)
     (hadv : ∀ n, 0 < n → Game.advantage (realG n) (idealG n) =
-      Garbling.prvSimAdvantage (HalfGates.scheme hash) (SideInfo.circ (HalfGates.scheme hash)) n
-        (HalfGates.simWord hash n) (red n))
+      Experiment.advantage
+        (Garbling.prvSimExperiment (HalfGates.scheme hash)
+          (SideInfo.circ (HalfGates.scheme hash)) n (HalfGates.simWord hash n) (red n) false)
+        (Garbling.prvSimExperiment (HalfGates.scheme hash)
+          (SideInfo.circ (HalfGates.scheme hash)) n (HalfGates.simWord hash n) (red n) true))
     (hsupp : ∀ {n query state}, (query, state) ∈ (ProbComp.eval ((red n).choose ())).support →
       ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn)
     (hccr : ∀ n r A, WithinSrc n r A →

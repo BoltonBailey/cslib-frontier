@@ -334,7 +334,11 @@ theorem roAdvantage_roKeySearchDistinguisher
     [Fintype Key] [Nonempty Key] [Fintype X] [DecidableEq X]
     {encode : Key → X → M} (x₀ : X) (hencode : Function.Injective fun k => encode k x₀)
     {keys : List Key} (hnd : keys.Nodup) :
-    (roAdvantage (prependKey encode) (roKeySearchDistinguisher (T := T) encode x₀ keys) : ℝ) =
+    (Game.advantage
+      (ProbComp.eval (roRealExperiment (prependKey encode)
+        (roKeySearchDistinguisher (T := T) encode x₀ keys)))
+      (ProbComp.eval (roIdealExperiment
+        (roKeySearchDistinguisher (T := T) encode x₀ keys))) : ℝ) =
       ((keys.length : ℝ) / (Fintype.card Key : ℝ)) *
         (1 - (Fintype.card T : ℝ)⁻¹) ^ keys.length := by
   classical
@@ -364,7 +368,7 @@ theorem roAdvantage_roKeySearchDistinguisher
     dsimp [p_miss]
     ennreal_to_real
     ring
-  rw [roAdvantage, eval_roRealExperiment]
+  rw [eval_roRealExperiment]
   simp_rw [interpret_roKeySearchDistinguisher, prependKey_apply,
     PMF.bind_comm (PMF.uniformOfFintype (M → T))]
   rw [advantage_uniform_bind_ite _ _ keys.toFinset p_miss
@@ -431,8 +435,11 @@ theorem roAdvantage_roCollapseDistinguisher
     [Fintype Key] [Nonempty Key] [Fintype X] [DecidableEq X]
     {encode : Key → X → M} {x₀ x₁ : X} (hne : x₀ ≠ x₁) :
     let coll := Finset.univ.filter fun k : Key => encode k x₀ = encode k x₁
-    (roAdvantage (prependKey encode)
-      (roCollapseDistinguisher (Y := T) (M := M) (T := T) x₀ x₁) : ℝ) =
+    (Game.advantage
+      (ProbComp.eval (roRealExperiment (prependKey encode)
+        (roCollapseDistinguisher (Y := T) (M := M) (T := T) x₀ x₁)))
+      (ProbComp.eval (roIdealExperiment
+        (roCollapseDistinguisher (Y := T) (M := M) (T := T) x₀ x₁))) : ℝ) =
       ((coll.card : ℝ) / (Fintype.card Key : ℝ)) * (1 - (Fintype.card T : ℝ)⁻¹) := by
   classical
   intro coll
@@ -454,7 +461,7 @@ theorem roAdvantage_roCollapseDistinguisher
   have hT_le : (Fintype.card T : ℝ≥0∞)⁻¹ ≤ 1 :=
     ENNReal.inv_le_one.mpr (by exact_mod_cast Fintype.card_pos)
   have hT_ne : (Fintype.card T : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  rw [roAdvantage, eval_roRealExperiment]
+  rw [eval_roRealExperiment]
   simp_rw [interpret_roCollapseDistinguisher, prependKey_apply,
     PMF.bind_comm (PMF.uniformOfFintype (M → T))]
   rw [advantage_uniform_bind_ite _ _ coll (Fintype.card T : ℝ≥0∞)⁻¹ hideal hT_le hterm]

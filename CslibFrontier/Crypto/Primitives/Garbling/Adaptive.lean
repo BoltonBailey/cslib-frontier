@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Primitives.Garbling.Foundations
 
 This module defines the coarse-grained adaptive privacy game `Prv1` after Bellare, Hoang and
 Rogaway [BellareHoangRogaway2012b], Section 3.1, Figure 2, at a fixed security parameter `k`,
-together with fixed-parameter concrete advantage steps relating `prv1Advantage` to selective
-`prvSimAdvantage` and `prvIndAdvantage`. These advantage equalities and bounds are fixed-parameter
+together with fixed-parameter concrete advantage steps relating `prv1Experiment` to selective
+`prvSimExperiment` and `prvIndExperiment`. These advantage equalities and bounds are fixed-parameter
 steps; uniform strict-PPT certificates (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`), the
 asymptotic notions `Scheme.Prv1Secure` and `Scheme.Prv1SecureUniversal`, and the resulting
 asymptotic implications (`Scheme.Prv1Secure.prvSimSecure`,
@@ -37,10 +37,8 @@ simulator `S` induces a selective `prv.sim` simulator `prv1SimulatorToPrv S` tha
 simulator stages back to back, and every selective `prv.sim` adversary `B` embeds into an adaptive
 `prv1` adversary `prvSimToPrv1 B` that commits to `x` in its first-stage state. At each fixed
 parameter `k`, this embedding preserves the experiment distribution on the nose in both worlds
-(`eval_prv1Experiment_prvSimToPrv1`), giving exact advantage equality
-`prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B)`
+(`eval_prv1Experiment_prvSimToPrv1`), giving exact advantage equality via `Experiment.advantage`
 (`prvSimAdvantage_prv1SimulatorToPrv_eq`) and the factor-of-two relation
-`prvIndAdvantage G Φ k A = 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A))`
 (`prvIndAdvantage_eq_two_mul_prv1Advantage`); the sibling module
 `CslibFrontier.Crypto.Primitives.Garbling.AdaptiveAsymptotic` supplies the uniform strict-PPT
 certificates (`isPPT_prvSimToPrv1`, `isPPTOn_prv1SimulatorToPrv`) and lifts these steps to the
@@ -52,8 +50,7 @@ asymptotic implications `Scheme.Prv1Secure.prvSimSecure` and
 * `Cslib.Crypto.Garbling.GarbledFn`: the answer `(F, d)` to the `Garble` query.
 * `Cslib.Crypto.Garbling.Prv1Adversary`: a fixed-parameter three-stage adaptive privacy adversary.
 * `Cslib.Crypto.Garbling.Prv1Simulator`: a fixed-parameter two-stage stateful simulator for `Prv1`.
-* `Cslib.Crypto.Garbling.prv1Experiment`, `Cslib.Crypto.Garbling.prv1Advantage`: the fixed-parameter
-  `Prv1` game and its advantage at parameter `k`.
+* `Cslib.Crypto.Garbling.prv1Experiment`: the fixed-parameter `Prv1` game at parameter `k`.
 * `Cslib.Crypto.Garbling.prv1SimulatorToPrv`, `Cslib.Crypto.Garbling.prvSimToPrv1`: fixed-parameter
   simulator projection and adversary embedding between selective `prv.sim` and adaptive `prv1`
   (certified uniform strict PPT in `AdaptiveAsymptotic.lean`).
@@ -86,7 +83,6 @@ asymptotic implications `Scheme.Prv1Secure.prvSimSecure` and
 namespace Cslib.Crypto.Garbling
 
 open Probability
-open scoped NNReal
 
 variable {Fn Λ σ τ ρ : Type}
 
@@ -150,25 +146,12 @@ noncomputable def prv1Experiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     else
       A.guess st' none
 
-/-- The fixed-parameter `prv1` advantage of an adaptive adversary `A` against a stateful simulator
-`S` at parameter `k`: the distinguishing advantage between the simulated (`b = false`) and real
-(`b = true`) experiments of `Prv1`. -/
-noncomputable def prv1Advantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
-    (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) : ℝ≥0 :=
-  Experiment.advantage (prv1Experiment G Φ k S A false) (prv1Experiment G Φ k S A true)
-
-/-- At a fixed security parameter `k`, the `prv1` advantage is at most `1`. -/
-theorem prv1Advantage_le_one (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ) (S : Prv1Simulator Λ ρ)
-    (A : Prv1Adversary Fn σ τ) :
-    prv1Advantage G Φ k S A ≤ 1 :=
-  Game.advantage_le_one _ _
-
 /-- At a fixed security parameter `k`, the `prv1` advantage is twice the bias of the bit-guessing
 experiment, matching `|2 Pr[Prv1 = 1] - 1|` for the game of [BellareHoangRogaway2012b], Section
 3.1. -/
 theorem prv1Advantage_eq_two_mul_guessingAdvantage (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (A : Prv1Adversary Fn σ τ) :
-    prv1Advantage G Φ k S A =
+    Experiment.advantage (prv1Experiment G Φ k S A false) (prv1Experiment G Φ k S A true) =
       2 * Game.guessingAdvantage (ProbComp.eval (Experiment.guessBit (prv1Experiment G Φ k S A))) :=
   Experiment.advantage_eq_two_mul_guessingAdvantage_guessBit _
 
@@ -228,9 +211,13 @@ theorem eval_prv1Experiment_prvSimToPrv1 (G : Scheme Fn) (Φ : SideInfo Fn Λ) (
 against `prv1SimulatorToPrv S` equals the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
 theorem prvSimAdvantage_prv1SimulatorToPrv_eq (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
-    prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B = prv1Advantage G Φ k S (prvSimToPrv1 B) := by
-  simp only [prvSimAdvantage, prv1Advantage, Experiment.advantage,
-    eval_prv1Experiment_prvSimToPrv1]
+    Experiment.advantage
+        (prvSimExperiment G Φ k (prv1SimulatorToPrv S) B false)
+        (prvSimExperiment G Φ k (prv1SimulatorToPrv S) B true) =
+      Experiment.advantage
+        (prv1Experiment G Φ k S (prvSimToPrv1 B) false)
+        (prv1Experiment G Φ k S (prvSimToPrv1 B) true) := by
+  simp only [Experiment.advantage, eval_prv1Experiment_prvSimToPrv1]
 
 /-- Fixed-parameter concrete advantage bound between `prv.sim` and `prv1` (after
 [BellareHoangRogaway2012b], Section 3.1; lifted asymptotically in `AdaptiveAsymptotic.lean`): at a
@@ -238,7 +225,12 @@ fixed security parameter `k`, the `prv.sim` advantage of `B` against `prv1Simula
 most the `prv1` advantage of `prvSimToPrv1 B` against `S`. -/
 theorem prvSimAdvantage_prv1SimulatorToPrv_le (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : ℕ)
     (S : Prv1Simulator Λ ρ) (B : PrvSimAdversary Fn σ) :
-    prvSimAdvantage G Φ k (prv1SimulatorToPrv S) B ≤ prv1Advantage G Φ k S (prvSimToPrv1 B) :=
+    Experiment.advantage
+        (prvSimExperiment G Φ k (prv1SimulatorToPrv S) B false)
+        (prvSimExperiment G Φ k (prv1SimulatorToPrv S) B true) ≤
+      Experiment.advantage
+        (prv1Experiment G Φ k S (prvSimToPrv1 B) false)
+        (prv1Experiment G Φ k S (prvSimToPrv1 B) true) :=
   (prvSimAdvantage_prv1SimulatorToPrv_eq G Φ k S B).le
 
 /-- Fixed-parameter concrete reduction identity between `prv.ind` and `prv1` (combining
@@ -250,7 +242,10 @@ every stateful `prv1` simulator `S`. -/
 theorem prvIndAdvantage_eq_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
     (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
     (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A = 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) := by
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) =
+      2 * Experiment.advantage
+        (prv1Experiment G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) false)
+        (prv1Experiment G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) true) := by
   rw [prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim G Φ hCompat k (prv1SimulatorToPrv S),
     prvSimAdvantage_prv1SimulatorToPrv_eq]
 
@@ -262,7 +257,10 @@ asymptotically via `Scheme.Prv1Secure.prvSimSecure.prvIndSecure`): at a fixed se
 theorem prvIndAdvantage_le_two_mul_prv1Advantage [DecidableEq Λ] (G : Scheme Fn)
     (Φ : SideInfo Fn Λ) (hCompat : Φ.Compatible G) (k : ℕ) (S : Prv1Simulator Λ ρ)
     (A : PrvIndAdversary Fn σ) :
-    prvIndAdvantage G Φ k A ≤ 2 * prv1Advantage G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) :=
+    Experiment.advantage (prvIndExperiment G Φ k A false) (prvIndExperiment G Φ k A true) ≤
+      2 * Experiment.advantage
+        (prv1Experiment G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) false)
+        (prv1Experiment G Φ k S (prvSimToPrv1 (prvIndToSim G Φ A)) true) :=
   (prvIndAdvantage_eq_two_mul_prv1Advantage G Φ hCompat k S A).le
 
 end Cslib.Crypto.Garbling

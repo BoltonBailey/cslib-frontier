@@ -585,7 +585,7 @@ cryptographic development:
    verify canonical `encProd` framing and the KEM ciphertext-space predicate `ctSpace` on
    decryption, enforce challenge freshness on raw ciphertext words, distinguish failed decapsulation
    `none` from an empty key `some []`, and state public-key CPA assumptions with two-stage
-   `cpaAdvantage`
+   `PKE.cpaExperiment` on `ExplicitCoinPKE.toPKE`
    ([PKE/ExplicitCoin.lean](../../CslibFrontier/Crypto/Protocols/PKE/ExplicitCoin.lean)) rather than
    fixed message pairs.
 

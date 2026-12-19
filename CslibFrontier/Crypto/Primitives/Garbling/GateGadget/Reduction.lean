@@ -798,7 +798,9 @@ theorem prvSimAdvantage_eq_ccr {Fn Λ σ Q : Type} [Fintype Q] [DecidableEq Q]
           ProbComp.eval ((B k).guess state (some v)))
     (hq : ∀ query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
       query.input.length = (toConv query.fn).n → R.numQuery * (toConv query.fn).q ≤ 2 ^ k) :
-    prvSimAdvantage (G.scheme toConv) Φ k S (B k) =
+    Experiment.advantage
+        (prvSimExperiment (G.scheme toConv) Φ k S (B k) false)
+        (prvSimExperiment (G.scheme toConv) Φ k S (B k) true) =
       CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (R.prvSimReduction toConv B k [])) := by
   have hprvTrue := eval_prvSimExperiment_eq_bind (G.scheme toConv) Φ k S (B k) true
@@ -845,7 +847,7 @@ theorem prvSimAdvantage_eq_ccr {Fn Λ σ Q : Type} [Fintype Q] [DecidableEq Q]
       rfl
     · simp only [show (G.scheme toConv).inLen query.fn = (toConv query.fn).n from rfl,
         hguard, ↓reduceIte, PMF.bind_const]
-  rw [prvSimAdvantage, Experiment.advantage, Game.advantage_comm, CCR.advantage, PRF.advantage,
+  rw [Experiment.advantage, Game.advantage_comm, CCR.advantage, PRF.advantage,
     hccrReal, hccrIdeal]
 
 /-! ### Efficiency -/

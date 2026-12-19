@@ -27,9 +27,9 @@ weakens the notion beyond the change of formal setting:
 * An adversary is a uniform strict PPT two-stage program (`TwoStage.IsPPT`): its first stage
   chooses the single `Garble` query `(f, x)` and a state of any type, encoded by any `encσ`; its
   second stage guesses from the state and the answer `(F, X, d)`, or `⊥` on an invalid query.
-* The advantage is the two-world advantage `prvSimAdvantage`, the distance between the
-  probabilities of answering `true` with the real and the simulated view; it is the absolute value
-  of the source's `2 Pr[PrvSim] - 1`.
+* The advantage is the two-world `Experiment.advantage` between the real and simulated
+  `prvSimExperiment`, the distance between the probabilities of answering `true` with the real and
+  the simulated view; it is the absolute value of the source's `2 Pr[PrvSim] - 1`.
 * Functions and side information are typed, `Fn` and `Λ`, and enter the efficiency predicates
   through the encodings `encFn` and `encΛ`. The simulator runs in time polynomial in all of its
   inputs `(1^k, y, φ)`, as the source's convention (§2.1, p. 4) requires.
@@ -85,7 +85,9 @@ differences from the source's formal setting. -/
       ∃ S : ℕ → PrvSimulator Λ,
         IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView
           (fun (k, y, φ) => S k y φ) ∧
-        Negligible fun k => prvSimAdvantage G Φ k (S k) (B k)
+        Negligible fun k =>
+          Experiment.advantage (prvSimExperiment G Φ k (S k) (B k) false)
+            (prvSimExperiment G Φ k (S k) (B k) true)
 
 /-- **Simulation privacy with one simulator for every adversary**, with side information `Φ`: one
 simulator `S`, uniform strict PPT on `(1^k, y, φ)`, whose `prv.sim` advantage against every
@@ -112,7 +114,9 @@ garbled input is its input (`CslibFrontierTests.Crypto.GarblingScheme`). -/
     IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView (fun (k, y, φ) => S k y φ) ∧
       ∀ (σ : Type) (encσ : σ ↪ List Bool) (B : ℕ → PrvSimAdversary Fn σ),
         TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool encσ B →
-          Negligible fun k => prvSimAdvantage G Φ k (S k) (B k)
+          Negligible fun k =>
+            Experiment.advantage (prvSimExperiment G Φ k (S k) (B k) false)
+              (prvSimExperiment G Φ k (S k) (B k) true)
 
 /-- One simulator for every adversary gives a simulator for each adversary:
 `Scheme.PrvSimSecureUniversal` (`∃ S ∀ B`) implies `Scheme.PrvSimSecure` (`∀ B ∃ S`). -/
@@ -124,8 +128,8 @@ theorem Scheme.PrvSimSecureUniversal.prvSimSecure {G : Scheme Fn} {Φ : SideInfo
 
 /-- Asymptotic `prv.sim` reduction from a polynomial upper bound on the adversary's chosen function
 encoding length: if every polynomial-time upper bound `P` on `|(encFn query.fn)|` admits a
-negligible function bounding `prvSimAdvantage G Φ k (S k) (B k)` whenever `scale * P k ≤ 2 ^ k`,
-then `prvSimAdvantage` is negligible. -/
+negligible function bounding the `prv.sim` advantage whenever `scale * P k ≤ 2 ^ k`, then the
+`prv.sim` advantage is negligible. -/
 theorem Scheme.negligible_prvSimAdvantage_of_poly_length_bound
     {G : Scheme Fn} {Φ : SideInfo Fn Λ} {encFn : Fn ↪ List Bool}
     {σ : Type} {encσ : σ ↪ List Bool}
@@ -136,8 +140,12 @@ theorem Scheme.negligible_prvSimAdvantage_of_poly_length_bound
       (∀ k query state, (query, state) ∈ (ProbComp.eval ((B k).choose ())).support →
         (encFn query.fn).length ≤ P k) →
       ∃ adv : ℕ → NNReal, Negligible adv ∧
-        ∀ k, scale * P k ≤ 2 ^ k → prvSimAdvantage G Φ k (S k) (B k) ≤ adv k) :
-    Negligible fun k => prvSimAdvantage G Φ k (S k) (B k) := by
+        ∀ k, scale * P k ≤ 2 ^ k →
+          Experiment.advantage (prvSimExperiment G Φ k (S k) (B k) false)
+            (prvSimExperiment G Φ k (S k) (B k) true) ≤ adv k) :
+    Negligible fun k =>
+      Experiment.advantage (prvSimExperiment G Φ k (S k) (B k) false)
+        (prvSimExperiment G Φ k (S k) (B k) true) := by
   obtain ⟨c, d, hlen⟩ := exists_length_fn_le_of_isPPT hB
   let P : ℕ → ℕ := fun k => c * (4 * (k + 1)) ^ d
   have hPpoly : ComputableInPolyTime P encUnary encUnary := by
