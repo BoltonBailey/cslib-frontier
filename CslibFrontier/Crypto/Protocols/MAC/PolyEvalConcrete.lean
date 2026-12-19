@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.GHASH
 import CslibFrontier.Crypto.Protocols.MAC.OneTime
 import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -63,7 +62,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib.Probability Cslib.Crypto.Protocols.CarterWegman
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-! ### Section 1: Concrete `Game.SuccWithin` Security for Masked-DUF MACs -/
 
@@ -72,9 +71,9 @@ section OneTimeConcrete
 private theorem isDeltaUniversalHash_coe_div {K M Y : Type} [Fintype K] [Nonempty K] [AddGroup Y]
     {hash : K → M → Y} {ℓ : ℕ}
     (h : IsDeltaUniversalHash (PMF.uniformOfFintype K) hash
-      ((ℓ : ℝ≥0∞) / (Fintype.card K : ℝ≥0∞))) :
+      ((ℓ : ENNReal) / (Fintype.card K : ENNReal))) :
     IsDeltaUniversalHash (PMF.uniformOfFintype K) hash
-      (((ℓ : ℝ≥0) / (Fintype.card K : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+      (((ℓ : ℝ≥0) / (Fintype.card K : ℝ≥0) : ℝ≥0) : ENNReal) := by
   simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := K))),
     ENNReal.coe_natCast] using h
 
@@ -93,9 +92,9 @@ theorem succWithin_forgeExperiment_add_uniform_of_duf {K M Y : ℕ → Type}
           (Signer.ofSign (fun (key : K n × Y n) m => pure (H n key.1 m + key.2))).oneTime
           (fun _ (key : K n × Y n) m t => decide (H n key.1 m + key.2 = t)) freshPair (A n)))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => ε n) := fun n _ A _ => by
-  ennreal_to_nnreal [Game.succProbability] using
-    forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n)
+      (fun n _ => ε n) := fun n _ A _ =>
+  NNReal.coe_le_coe.mp
+    (forgeExperiment_hash_freshPair_le (UHF.isPairwiseUnpredictable_add_uniform (h n)) (A n))
 
 end OneTimeConcrete
 
@@ -259,7 +258,7 @@ private theorem isDeltaUniversalHash_ghashBits_nnreal {F X : Type} [Field F] {w 
     (hlast : ∀ x x', (enc x).getLastD 0 = (enc x').getLastD 0 → (enc x).length = (enc x').length)
     (hlen : ∀ x, (enc x).length ≤ ℓ) :
     IsDeltaUniversalHash (PMF.uniformOfFintype (BitString w))
-      (fun k x => ghashBits e k (enc x)) (((ℓ : ℝ≥0) / (2 : ℝ≥0) ^ w : ℝ≥0) : ℝ≥0∞) := by
+      (fun k x => ghashBits e k (enc x)) (((ℓ : ℝ≥0) / (2 : ℝ≥0) ^ w : ℝ≥0) : ENNReal) := by
   simpa only [ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
     ENNReal.coe_ofNat] using isDeltaUniversalHash_ghashBits e enc hinj hlast hlen
 

@@ -275,7 +275,7 @@ example (e : F ≃+ BitString 128) {a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 6
       have := x.2.property
       omega)
 
-open Cslib.Crypto.Protocols.CarterWegman in
+open Cslib.Probability Cslib.Crypto.Protocols.CarterWegman in
 -- The caller: the random-function step of the proof of Theorem 7.10 for the tag layer of GCM, with
 -- a truly random pad function. A forger choosing its nonces, never repeating one, wins with
 -- probability at most `ε + 2 ^ (-128)`.
@@ -284,10 +284,17 @@ example (e : F ≃+ BitString 128) {X N : Type} [DecidableEq X] [Fintype N] [Dec
     (hd : ∀ x, (d x).length < 2 ^ 64) (hc : ∀ x, (c x).length < 2 ^ 64)
     (hlen : ∀ x, (gcmHashInput (d x) (c x)).length ≤ ℓ)
     (forger : NonceForger X N (BitString 128)) :
-    nonceStrongGame (PMF.uniformOfFintype (BitString 128))
-        (fun k x => ghashBits e k (gcmHashInput (d x) (c x))) forger true ≤
-      (ℓ : ℝ≥0∞) / 2 ^ 128 + (Fintype.card (BitString 128) : ℝ≥0∞)⁻¹ :=
-  nonceStrongGame_le (isDeltaUniversalHash_ghashBits_gcmHashInput e d c hinj hd hc hlen) forger
+    Pr[nonceStrongGame (PMF.uniformOfFintype (BitString 128))
+        (fun k x => ghashBits e k (gcmHashInput (d x) (c x))) forger] ≤
+      (ℓ : ℝ) / 2 ^ 128 + (Fintype.card (BitString 128) : ℝ)⁻¹ := by
+  have hduf : IsDeltaUniversalHash (PMF.uniformOfFintype (BitString 128))
+      (fun k x => ghashBits e k (gcmHashInput (d x) (c x)))
+      (((ℓ : NNReal) / 2 ^ 128 : NNReal) : ENNReal) := by
+    simpa only [ENNReal.coe_div (pow_ne_zero 128 two_ne_zero), ENNReal.coe_natCast,
+      ENNReal.coe_pow, ENNReal.coe_ofNat] using
+      isDeltaUniversalHash_ghashBits_gcmHashInput e d c hinj hd hc hlen
+  simpa only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat] using
+    nonceStrongGame_le hduf forger
 
 end CslibFrontierTests.Crypto.GHASH
 

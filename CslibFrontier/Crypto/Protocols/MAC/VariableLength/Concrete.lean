@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MAC.VariableLength
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -186,6 +185,27 @@ theorem withinQueries_mixBlocksAdversary (M : MACScheme) (replyBound : ℕ → �
       queriesSatisfy_toForger_query_bind _ _ _ (by simp; omega) fun _ =>
         OracleComp.QueriesSatisfy.pure _⟩
 
+private theorem not_succWithin_blockwiseGame_of_eq_one (M : MACScheme) {E : Encoder}
+    (hE : IsPolyTimeEncoder E) (A : BlockwiseMACAdversary) {ε : ℕ → ℕ × ℕ → ℝ≥0}
+    {q n : ℕ}
+    (hwithin : ∀ replyBound,
+      BlockwiseMACForger.WithinQueries n (q, 2 * fieldWidth (M.msgLen n)) (A.toForger replyBound))
+    (hwin : Pr[M.blockwiseGame E A n] = 1)
+    (hlt : ε n (q, 2 * fieldWidth (M.msgLen n)) < 1) :
+    ¬ Game.SuccWithin
+      (fun (F : BlockwiseMACForger) n =>
+        ProbComp.eval (M.blockwiseGame E F.toAdversary n))
+      BlockwiseMACForger.WithinQueries ε := by
+  obtain ⟨replyBound, _, hbound⟩ := M.exists_blockwiseSign_length_bound hE
+  refine Game.SuccWithin.not_of_lt n (q, 2 * fieldWidth (M.msgLen n))
+    (A.toForger replyBound) (hwithin replyBound) ?_
+  have h1 : Game.succProbability
+      (ProbComp.eval (M.blockwiseGame E (A.toForger replyBound).toAdversary n)) = 1 :=
+    NNReal.coe_inj.mp (by
+      rw [Game.coe_succProbability, M.eval_blockwiseGame_toForger E A replyBound n (hbound n),
+        hwin, NNReal.coe_one])
+  rwa [h1]
+
 /-- Concrete non-security without the block index: `M.swapBlocksAdversary.toForger` breaks any
 `BlockwiseMACForger.WithinQueries` bound strictly below `1` at `1` query of length
 `2 * fieldWidth (M.msgLen n)`. -/
@@ -196,14 +216,9 @@ theorem not_succWithin_blockwiseGame_noIndex (M : MACScheme) {ε : ℕ → ℕ �
         ProbComp.eval (M.blockwiseGame noIndexEncoder F.toAdversary n))
       BlockwiseMACForger.WithinQueries ε := by
   obtain ⟨n, hwn, hlt⟩ := hw
-  obtain ⟨replyBound, _, hbound⟩ :=
-    M.exists_blockwiseSign_length_bound isPolyTimeEncoder_noIndexEncoder
-  refine Game.SuccWithin.not_of_lt n (1, 2 * fieldWidth (M.msgLen n))
-    (M.swapBlocksAdversary.toForger replyBound)
-    (withinQueries_swapBlocksAdversary M replyBound n) ?_
-  rwa [Game.succProbability_eq_iff_apply_true_eq.mpr (by
-    rw [M.eval_blockwiseGame_toForger noIndexEncoder M.swapBlocksAdversary replyBound n (hbound n),
-      M.blockwiseGame_noIndex n hwn, ENNReal.coe_one])]
+  exact not_succWithin_blockwiseGame_of_eq_one M isPolyTimeEncoder_noIndexEncoder
+    M.swapBlocksAdversary (fun rb => withinQueries_swapBlocksAdversary M rb n)
+    (M.blockwiseGame_noIndex n hwn) hlt
 
 /-- Concrete non-security without the message length: `M.truncateAdversary.toForger` breaks any
 `BlockwiseMACForger.WithinQueries` bound strictly below `1` at `1` query of length
@@ -215,14 +230,9 @@ theorem not_succWithin_blockwiseGame_noLength (M : MACScheme) {ε : ℕ → ℕ 
         ProbComp.eval (M.blockwiseGame noLengthEncoder F.toAdversary n))
       BlockwiseMACForger.WithinQueries ε := by
   obtain ⟨n, hwn, hlt⟩ := hw
-  obtain ⟨replyBound, _, hbound⟩ :=
-    M.exists_blockwiseSign_length_bound isPolyTimeEncoder_noLengthEncoder
-  refine Game.SuccWithin.not_of_lt n (1, 2 * fieldWidth (M.msgLen n))
-    (M.truncateAdversary.toForger replyBound)
-    (withinQueries_truncateAdversary M replyBound n) ?_
-  rwa [Game.succProbability_eq_iff_apply_true_eq.mpr (by
-    rw [M.eval_blockwiseGame_toForger noLengthEncoder M.truncateAdversary replyBound n (hbound n),
-      M.blockwiseGame_noLength n hwn, ENNReal.coe_one])]
+  exact not_succWithin_blockwiseGame_of_eq_one M isPolyTimeEncoder_noLengthEncoder
+    M.truncateAdversary (fun rb => withinQueries_truncateAdversary M rb n)
+    (M.blockwiseGame_noLength n hwn) hlt
 
 /-- Concrete non-security without the identifier: `M.mixBlocksAdversary.toForger` breaks any
 `BlockwiseMACForger.WithinQueries` bound strictly below `1` at `2` queries of length
@@ -234,13 +244,8 @@ theorem not_succWithin_blockwiseGame_noIdentifier (M : MACScheme) {ε : ℕ → 
         ProbComp.eval (M.blockwiseGame noIdentifierEncoder F.toAdversary n))
       BlockwiseMACForger.WithinQueries ε := by
   obtain ⟨n, hwn, hlt⟩ := hw
-  obtain ⟨replyBound, _, hbound⟩ :=
-    M.exists_blockwiseSign_length_bound isPolyTimeEncoder_noIdentifierEncoder
-  refine Game.SuccWithin.not_of_lt n (2, 2 * fieldWidth (M.msgLen n))
-    (M.mixBlocksAdversary.toForger replyBound)
-    (withinQueries_mixBlocksAdversary M replyBound n) ?_
-  rwa [Game.succProbability_eq_iff_apply_true_eq.mpr (by
-    rw [M.eval_blockwiseGame_toForger noIdentifierEncoder M.mixBlocksAdversary replyBound n
-      (hbound n), M.blockwiseGame_noIdentifier n hwn, ENNReal.coe_one])]
+  exact not_succWithin_blockwiseGame_of_eq_one M isPolyTimeEncoder_noIdentifierEncoder
+    M.mixBlocksAdversary (fun rb => withinQueries_mixBlocksAdversary M rb n)
+    (M.blockwiseGame_noIdentifier n hwn) hlt
 
 end Cslib.Crypto

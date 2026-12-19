@@ -93,65 +93,101 @@ public section
 namespace Cslib.Crypto.Protocols.CarterWegman
 
 open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal
 
 section Instantiations
+
+private theorem isDeltaUniversalHash_xpolyHash_nnreal {F : Type} [Field F] [Fintype F] (ℓ : ℕ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m)
+      ((((ℓ : ℝ≥0) + 1) / Fintype.card F : ℝ≥0) : ENNReal) := by
+  classical
+  simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := F))),
+    ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one] using
+    isDeltaUniversalHash_xpolyHash (F := F) ℓ
+
+private theorem isDeltaUniversalHash_linearHash_nnreal (n m : ℕ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash ((((2 : ℝ≥0) ^ m)⁻¹ : ℝ≥0) : ENNReal) := by
+  simpa only [BitString.card, ENNReal.coe_inv (pow_ne_zero m two_ne_zero), ENNReal.coe_pow,
+    ENNReal.coe_ofNat, Nat.cast_pow, Nat.cast_ofNat] using
+    BitString.LinearHash.isDeltaUniversalHash n m
+
+private theorem isDeltaUniversalHash_subsetSum_nnreal {ι G : Type} [Fintype ι] [DecidableEq ι]
+    [AddCommGroup G] [Fintype G] :
+    IsDeltaUniversalHash (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash
+      (((Fintype.card G : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
+  classical
+  simpa only [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := G))),
+    ENNReal.coe_natCast] using BitString.SubsetSum.isDeltaUniversalHash (ι := ι) (G := G)
+
+private theorem isDeltaUniversalHash_of_pairwise_nnreal {K M Y : Type} [Fintype K] [Nonempty K]
+    [AddGroup Y] [Fintype Y] [Nonempty Y] [DecidableEq Y] {hash : K → M → Y}
+    (hh : IsPairwiseIndependentHash hash) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype K) hash
+      (((Fintype.card Y : ℝ≥0)⁻¹ : ℝ≥0) : ENNReal) := by
+  classical
+  simpa only [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := Y))),
+    ENNReal.coe_natCast] using hh.isDeltaUniversalHash
 
 /-- **Polynomial Carter–Wegman one-time MAC (`xpolyHash`)** ([BonehShoup2023], Section 7.4.1):
 over a finite field `F`, authenticating messages of length at most `ℓ` via `xpolyHash` has
 adaptive one-time EUF-CMA (and SUF-CMA) forgery probability at most `(ℓ + 1) / |F|`. -/
 theorem oneTimeGame_xpolyHash_le {F : Type} [Field F] [Fintype F] [DecidableEq F] (ℓ : ℕ)
     (forger : OneTimeForger {m : List F // m.length ≤ ℓ} F) :
-    oneTimeGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (ℓ + 1) / Fintype.card F :=
-  oneTimeGame_le (isDeltaUniversalHash_xpolyHash ℓ) forger
+    Pr[oneTimeGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      ((ℓ : ℝ) + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    oneTimeGame_le (isDeltaUniversalHash_xpolyHash_nnreal ℓ) forger
 
 /-- **Polynomial Carter–Wegman multi-query issued-counter MAC (`xpolyHash`)**:
 authenticating messages of length at most `ℓ` via `xpolyHash` with fresh pads per query has
 adaptive multi-query issued-counter EUF-CMA forgery probability at most `(ℓ + 1) / |F|`. -/
 theorem counterGame_xpolyHash_le {F : Type} [Field F] [Fintype F] [DecidableEq F] (ℓ : ℕ)
     (forger : CounterForger {m : List F // m.length ≤ ℓ} F) :
-    counterGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (ℓ + 1) / Fintype.card F :=
-  counterGame_le (isDeltaUniversalHash_xpolyHash ℓ) forger
+    Pr[counterGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      ((ℓ : ℝ) + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    counterGame_le (isDeltaUniversalHash_xpolyHash_nnreal ℓ) forger
 
 /-- **Polynomial Carter–Wegman multi-query issued-slot strong unforgeability (`xpolyHash`)**. -/
 theorem counterStrongGame_xpolyHash_le {F : Type} [Field F] [Fintype F] [DecidableEq F] (ℓ : ℕ)
     (forger : CounterForger {m : List F // m.length ≤ ℓ} F) :
-    counterStrongGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (ℓ + 1) / Fintype.card F :=
-  counterStrongGame_le (isDeltaUniversalHash_xpolyHash ℓ) forger
+    Pr[counterStrongGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      ((ℓ : ℝ) + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    counterStrongGame_le (isDeltaUniversalHash_xpolyHash_nnreal ℓ) forger
 
 /-- **Boolean-matrix Carter–Wegman one-time MAC (`BitString.LinearHash.hash`)**:
 hashing `n`-bit messages to `m`-bit tags with a uniform Boolean matrix has adaptive one-time
 forgery probability at most `2⁻ᵐ`. -/
 theorem oneTimeGame_linearHash_le (n m : ℕ)
     (forger : OneTimeForger (BitString n) (BitString m)) :
-    oneTimeGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤ ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    oneTimeGame_le (BitString.LinearHash.isDeltaUniversalHash n m) forger
+    Pr[oneTimeGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤ ((2 : ℝ) ^ m)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using
+    oneTimeGame_le (isDeltaUniversalHash_linearHash_nnreal n m) forger
 
 /-- **Boolean-matrix Carter–Wegman multi-query issued-counter MAC (`BitString.LinearHash.hash`)**:
 adaptive multi-query issued-counter EUF-CMA forgery probability is at most `2⁻ᵐ`. -/
 theorem counterGame_linearHash_le (n m : ℕ)
     (forger : CounterForger (BitString n) (BitString m)) :
-    counterGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤ ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    counterGame_le (BitString.LinearHash.isDeltaUniversalHash n m) forger
+    Pr[counterGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤ ((2 : ℝ) ^ m)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using
+    counterGame_le (isDeltaUniversalHash_linearHash_nnreal n m) forger
 
 /-- **Boolean-matrix Carter–Wegman multi-query issued-slot strong unforgeability
 (`BitString.LinearHash.hash`)**. -/
 theorem counterStrongGame_linearHash_le (n m : ℕ)
     (forger : CounterForger (BitString n) (BitString m)) :
-    counterStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤ ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    counterStrongGame_le (BitString.LinearHash.isDeltaUniversalHash n m) forger
+    Pr[counterStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤ ((2 : ℝ) ^ m)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using
+    counterStrongGame_le (isDeltaUniversalHash_linearHash_nnreal n m) forger
 
 /-- **Subset-sum Carter–Wegman one-time MAC (`BitString.SubsetSum.hash`)**:
 hashing binary words `ι → Bool` into a finite additive abelian group `G` via uniform subset-sum
@@ -159,18 +195,20 @@ weights has adaptive one-time forgery probability at most `1 / |G|`. -/
 theorem oneTimeGame_subsetSum_le {ι G : Type} [Fintype ι] [DecidableEq ι]
     [AddCommGroup G] [Fintype G] [DecidableEq G]
     (forger : OneTimeForger (ι → Bool) G) :
-    oneTimeGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger true ≤
-      (Fintype.card G : ℝ≥0∞)⁻¹ :=
-  oneTimeGame_le BitString.SubsetSum.isDeltaUniversalHash forger
+    Pr[oneTimeGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger] ≤
+      (Fintype.card G : ℝ)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast] using
+    oneTimeGame_le isDeltaUniversalHash_subsetSum_nnreal forger
 
 /-- **Subset-sum Carter–Wegman multi-query issued-counter MAC (`BitString.SubsetSum.hash`)**:
 adaptive multi-query issued-counter EUF-CMA forgery probability is at most `1 / |G|`. -/
 theorem counterGame_subsetSum_le {ι G : Type} [Fintype ι] [DecidableEq ι]
     [AddCommGroup G] [Fintype G] [DecidableEq G]
     (forger : CounterForger (ι → Bool) G) :
-    counterGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger true ≤
-      (Fintype.card G : ℝ≥0∞)⁻¹ :=
-  counterGame_le BitString.SubsetSum.isDeltaUniversalHash forger
+    Pr[counterGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger] ≤
+      (Fintype.card G : ℝ)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast] using
+    counterGame_le isDeltaUniversalHash_subsetSum_nnreal forger
 
 /-- **Pairwise-independent Carter–Wegman one-time MAC**: any pairwise independent hash family
 `hash : K → M → Y` into a finite additive group `Y` has adaptive one-time forgery probability at
@@ -178,8 +216,9 @@ most `1 / |Y|`. -/
 theorem oneTimeGame_of_isPairwiseIndependentHash_le {K M Y : Type} [Fintype K] [Nonempty K]
     [AddGroup Y] [Fintype Y] [Nonempty Y] [DecidableEq M] [DecidableEq Y] {hash : K → M → Y}
     (hh : IsPairwiseIndependentHash hash) (forger : OneTimeForger M Y) :
-    oneTimeGame (PMF.uniformOfFintype K) hash forger true ≤ (Fintype.card Y : ℝ≥0∞)⁻¹ :=
-  oneTimeGame_le hh.isDeltaUniversalHash forger
+    Pr[oneTimeGame (PMF.uniformOfFintype K) hash forger] ≤ (Fintype.card Y : ℝ)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast] using
+    oneTimeGame_le (isDeltaUniversalHash_of_pairwise_nnreal hh) forger
 
 /-- **Pairwise-independent Carter–Wegman multi-query issued-counter MAC**: any pairwise independent
 hash family `hash : K → M → Y` has adaptive multi-query issued-counter forgery probability at most
@@ -187,8 +226,9 @@ hash family `hash : K → M → Y` has adaptive multi-query issued-counter forge
 theorem counterGame_of_isPairwiseIndependentHash_le {K M Y : Type} [Fintype K] [Nonempty K]
     [AddGroup Y] [Fintype Y] [Nonempty Y] [DecidableEq M] [DecidableEq Y] {hash : K → M → Y}
     (hh : IsPairwiseIndependentHash hash) (forger : CounterForger M Y) :
-    counterGame (PMF.uniformOfFintype K) hash forger true ≤ (Fintype.card Y : ℝ≥0∞)⁻¹ :=
-  counterGame_le hh.isDeltaUniversalHash forger
+    Pr[counterGame (PMF.uniformOfFintype K) hash forger] ≤ (Fintype.card Y : ℝ)⁻¹ := by
+  simpa only [NNReal.coe_inv, NNReal.coe_natCast] using
+    counterGame_le (isDeltaUniversalHash_of_pairwise_nnreal hh) forger
 
 /-- **Polynomial Carter–Wegman nonce-based MAC (`xpolyHash`)** (after [BonehShoup2023],
 Section 7.4.1 and Section 7.5.1, Theorem 7.10, p. 274, with a truly random function in place of the
@@ -198,78 +238,83 @@ PRF): over a finite field `F` and finite nonce space `N`, authenticating message
 theorem nonceStrongGame_xpolyHash_le {F N : Type} [Field F] [Fintype F] [DecidableEq F]
     [Fintype N] [DecidableEq N] (ℓ : ℕ)
     (forger : NonceForger {m : List F // m.length ≤ ℓ} N F) :
-    nonceStrongGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (ℓ + 1) / Fintype.card F := by
-  refine (nonceStrongGame_le_max (isDeltaUniversalHash_xpolyHash ℓ) forger).trans (max_le le_rfl ?_)
+    Pr[nonceStrongGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      ((ℓ : ℝ) + 1) / Fintype.card F := by
+  have h := nonceStrongGame_le_max (isDeltaUniversalHash_xpolyHash_nnreal ℓ) forger
+  simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] at h
+  refine h.trans (max_le le_rfl ?_)
   rw [← one_div]
   gcongr
-  exact le_add_self
+  exact le_add_of_nonneg_left (Nat.cast_nonneg ℓ)
 
 /-- **Polynomial Carter–Wegman nonce-based EUF-CMA (message-freshness) security (`xpolyHash`)**. -/
 theorem nonceGame_xpolyHash_le {F N : Type} [Field F] [Fintype F] [DecidableEq F]
     [Fintype N] [DecidableEq N] (ℓ : ℕ)
     (forger : NonceForger {m : List F // m.length ≤ ℓ} N F) :
-    nonceGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (ℓ + 1) / Fintype.card F :=
+    Pr[nonceGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      ((ℓ : ℝ) + 1) / Fintype.card F :=
   (nonceGame_le_nonceStrongGame _ _ forger).trans (nonceStrongGame_xpolyHash_le ℓ forger)
 
 /-- **Polynomial Carter–Wegman randomized MAC (`xpolyHash`)** (after [BonehShoup2023],
 Section 7.4, Theorem 7.9, p. 270, with a truly random function in place of the PRF): over a finite
 field `F` and nonempty finite nonce space `N`, any `Q`-query-bounded `RandomNonceForger` wins
 `randomNonceStrongGame` with probability at most
-`(Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card F : ℝ≥0∞)⁻¹ + (ℓ + 1) / Fintype.card F`. -/
+`(Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card F : ℝ)⁻¹ + ((ℓ : ℝ) + 1) / Fintype.card F`. -/
 theorem randomNonceStrongGame_xpolyHash_le {F N : Type} [Field F] [Fintype F] [DecidableEq F]
     [Fintype N] [Nonempty N] [DecidableEq N] (ℓ : ℕ)
     {forger : RandomNonceForger {m : List F // m.length ≤ ℓ} N F} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
-    randomNonceStrongGame (PMF.uniformOfFintype F)
-      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger true ≤
-      (Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card F : ℝ≥0∞)⁻¹ +
-        (ℓ + 1) / Fintype.card F :=
-  randomNonceStrongGame_le (isDeltaUniversalHash_xpolyHash ℓ) hforger
+    Pr[randomNonceStrongGame (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m) forger] ≤
+      (Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card F : ℝ)⁻¹ +
+        ((ℓ : ℝ) + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    randomNonceStrongGame_le (isDeltaUniversalHash_xpolyHash_nnreal ℓ) hforger
 
 /-- **Boolean-matrix Carter–Wegman nonce-based MAC (`BitString.LinearHash.hash`)**:
 hashing `n`-bit messages to `m`-bit tags with a uniform Boolean matrix has adaptive nonce-based
 SUF-CMA forgery probability at most `2⁻ᵐ` (since `max (2⁻ᵐ) (2⁻ᵐ) = 2⁻ᵐ`). -/
 theorem nonceStrongGame_linearHash_le {N : Type} [Fintype N] [DecidableEq N] (n m : ℕ)
     (forger : NonceForger (BitString n) N (BitString m)) :
-    nonceStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤ ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-  simpa only [max_self, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    nonceStrongGame_le_max (BitString.LinearHash.isDeltaUniversalHash n m) forger
+    Pr[nonceStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤ ((2 : ℝ) ^ m)⁻¹ := by
+  simpa only [max_self, BitString.card, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat,
+    Nat.cast_pow, Nat.cast_ofNat] using
+    nonceStrongGame_le_max (isDeltaUniversalHash_linearHash_nnreal n m) forger
 
 /-- **Boolean-matrix Carter–Wegman nonce-based EUF-CMA (message-freshness) security
 (`BitString.LinearHash.hash`)**. -/
 theorem nonceGame_linearHash_le {N : Type} [Fintype N] [DecidableEq N] (n m : ℕ)
     (forger : NonceForger (BitString n) N (BitString m)) :
-    nonceGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤ ((2 : ℝ≥0∞) ^ m)⁻¹ :=
+    Pr[nonceGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤ ((2 : ℝ) ^ m)⁻¹ :=
   (nonceGame_le_nonceStrongGame _ _ forger).trans (nonceStrongGame_linearHash_le n m forger)
 
 /-- **Boolean-matrix Carter–Wegman randomized MAC (`BitString.LinearHash.hash`)**
 (after [BonehShoup2023], Section 7.4, Theorem 7.9, p. 270, with a truly random function in place of
 the PRF): any `Q`-query-bounded `RandomNonceForger` wins `randomNonceStrongGame` with probability
-at most `(Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + ((2 : ℝ≥0∞) ^ m)⁻¹ + ((2 : ℝ≥0∞) ^ m)⁻¹`. -/
+at most `(Q : ℝ) ^ 2 / (2 * Fintype.card N) + ((2 : ℝ) ^ m)⁻¹ + ((2 : ℝ) ^ m)⁻¹`. -/
 theorem randomNonceStrongGame_linearHash_le {N : Type} [Fintype N] [Nonempty N] [DecidableEq N]
     (n m : ℕ) {forger : RandomNonceForger (BitString n) N (BitString m)} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
-    randomNonceStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
-      BitString.LinearHash.hash forger true ≤
-      (Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + ((2 : ℝ≥0∞) ^ m)⁻¹ + ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-  simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
-    randomNonceStrongGame_le (BitString.LinearHash.isDeltaUniversalHash n m) hforger
+    Pr[randomNonceStrongGame (PMF.uniformOfFintype (Fin m → BitString n))
+      BitString.LinearHash.hash forger] ≤
+      (Q : ℝ) ^ 2 / (2 * Fintype.card N) + ((2 : ℝ) ^ m)⁻¹ + ((2 : ℝ) ^ m)⁻¹ := by
+  simpa only [BitString.card, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat,
+    Nat.cast_pow, Nat.cast_ofNat] using
+    randomNonceStrongGame_le (isDeltaUniversalHash_linearHash_nnreal n m) hforger
 
 /-- **Subset-sum Carter–Wegman nonce-based MAC (`BitString.SubsetSum.hash`)**:
 adaptive nonce-based SUF-CMA forgery probability is at most `1 / |G|`. -/
 theorem nonceStrongGame_subsetSum_le {ι N G : Type} [Fintype ι] [DecidableEq ι]
     [Fintype N] [DecidableEq N] [AddCommGroup G] [Fintype G] [DecidableEq G]
     (forger : NonceForger (ι → Bool) N G) :
-    nonceStrongGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger true ≤
-      (Fintype.card G : ℝ≥0∞)⁻¹ := by
-  simpa only [max_self] using
-    nonceStrongGame_le_max BitString.SubsetSum.isDeltaUniversalHash forger
+    Pr[nonceStrongGame (PMF.uniformOfFintype (ι → G)) BitString.SubsetSum.hash forger] ≤
+      (Fintype.card G : ℝ)⁻¹ := by
+  simpa only [max_self, NNReal.coe_inv, NNReal.coe_natCast] using
+    nonceStrongGame_le_max isDeltaUniversalHash_subsetSum_nnreal forger
 
 /-- **Pairwise-independent Carter–Wegman nonce-based MAC**: any pairwise independent hash family
 `hash : K → M → Y` has adaptive nonce-based SUF-CMA forgery probability at most `1 / |Y|`. -/
@@ -277,8 +322,9 @@ theorem nonceStrongGame_of_isPairwiseIndependentHash_le {K M N Y : Type} [Fintyp
     [Fintype N] [DecidableEq N] [AddGroup Y] [Fintype Y] [Nonempty Y] [DecidableEq M]
     [DecidableEq Y] {hash : K → M → Y}
     (hh : IsPairwiseIndependentHash hash) (forger : NonceForger M N Y) :
-    nonceStrongGame (PMF.uniformOfFintype K) hash forger true ≤ (Fintype.card Y : ℝ≥0∞)⁻¹ := by
-  simpa only [max_self] using nonceStrongGame_le_max hh.isDeltaUniversalHash forger
+    Pr[nonceStrongGame (PMF.uniformOfFintype K) hash forger] ≤ (Fintype.card Y : ℝ)⁻¹ := by
+  simpa only [max_self, NNReal.coe_inv, NNReal.coe_natCast] using
+    nonceStrongGame_le_max (isDeltaUniversalHash_of_pairwise_nnreal hh) forger
 
 /-- Sampling an `(n * msgLen n)`-bit Boolean-matrix seed is uniformly strict PPT whenever `msgLen`
 is computable in polynomial time. -/
@@ -307,6 +353,14 @@ noncomputable def linearHashNonceMAC (msgLen : ℕ → ℕ)
     BitString.LinearHash.wordHash family hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
 
+private theorem isDeltaUniversalHash_linearHashWordHash_nnreal (msgLen : ℕ → ℕ) (n : ℕ) :
+    IsDeltaUniversalHash (ProbComp.eval (BitString.sampleList (n * msgLen n)))
+      (fun k (m : BitString (msgLen n)) =>
+        BitString.ofList n (BitString.LinearHash.wordHash n k (List.ofFn m)))
+      (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := by
+  simpa only [ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
+    BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n
+
 /-- Step instance of [BonehShoup2023], Theorem 7.10 (Section 7.5.1, p. 274), for the Boolean-matrix
 linear hash, not the cited result, which holds for every DUF hash: the quantitative SUF-CMA bound
 for `linearHashNonceMAC`. At security parameter `n`, the SUF-CMA forgery probability of any
@@ -319,8 +373,7 @@ theorem sufCmaGame_linearHashNonceMAC_toReal_le
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
     (n : ℕ) (adversary : NonceMACForger) :
-    (ProbComp.eval
-      ((linearHashNonceMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤
+    Pr[(linearHashNonceMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n] ≤
       ((2 : ℝ) ^ n)⁻¹ + ((2 : ℝ) ^ n)⁻¹ +
         (Game.advantage
           (ProbComp.eval
@@ -333,17 +386,8 @@ theorem sufCmaGame_linearHashNonceMAC_toReal_le
                 BitString.LinearHash.wordHash adversary) n)) : ℝ) := by
   have h := sufCmaGame_carterWegmanNonceMAC_toReal_le hmsgLen (isPPTOn_linearHashSeed hmsgLen)
     computableInPolyTime_linearHashWordHash hfamily
-    (BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n) (by simp) adversary
-  simpa only [linearHashNonceMAC, ENNReal.toReal_inv, ENNReal.toReal_pow,
-    ENNReal.toReal_ofNat] using h
-
-private theorem isDeltaUniversalHash_linearHashWordHash_nnreal (msgLen : ℕ → ℕ) (n : ℕ) :
-    IsDeltaUniversalHash (ProbComp.eval (BitString.sampleList (n * msgLen n)))
-      (fun k (m : BitString (msgLen n)) =>
-        BitString.ofList n (BitString.LinearHash.wordHash n k (List.ofFn m)))
-      (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := by
-  simpa only [ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat] using
-    BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n
+    (isDeltaUniversalHash_linearHashWordHash_nnreal msgLen n) adversary
+  simpa only [linearHashNonceMAC, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using h
 
 /-- Step instance of [BonehShoup2023], Theorem 7.10 (Section 7.5.1, p. 274), for the Boolean-matrix
 linear hash, not the cited result, which holds for every DUF hash: asymptotic
@@ -409,8 +453,7 @@ theorem sufCmaGame_linearHashRandomMAC_toReal_le
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
     {n Q : ℕ} {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
-    (ProbComp.eval
-      ((linearHashRandomMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n) true).toReal ≤
+    Pr[(linearHashRandomMAC msgLen family hmsgLen hfamily).sufCmaGame adversary n] ≤
       (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ((2 : ℝ) ^ n)⁻¹ +
         (Game.advantage
           (ProbComp.eval
@@ -424,10 +467,10 @@ theorem sufCmaGame_linearHashRandomMAC_toReal_le
                 (fun k => BitString.sampleList (k * msgLen k))
                 BitString.LinearHash.wordHash adversary) n)) : ℝ) := by
   dsimp only [linearHashRandomMAC]
-  simpa only [ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat] using
+  simpa only [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using
     sufCmaGame_carterWegmanRandomMAC_toReal_le hmsgLen (isPPTOn_linearHashSeed hmsgLen)
       computableInPolyTime_linearHashWordHash hfamily
-      (BitString.LinearHash.isDeltaUniversalHash_wordHash (msgLen n) n) (by simp) hq
+      (isDeltaUniversalHash_linearHashWordHash_nnreal msgLen n) hq
 
 /-- Step instance of [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), for the Boolean-matrix
 linear hash, not the cited result, which holds for every DUF hash: asymptotic `MACScheme.SUFCMA`

@@ -13,7 +13,10 @@ public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
@@ -23,13 +26,13 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.SuppCases
@@ -106,7 +109,7 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal
 
 namespace BlockwiseMAC
 
@@ -652,9 +655,7 @@ first. -/
 outputs a message it never queried together with a tag that `blockwiseVerify` accepts. -/
 @[expose] noncomputable def blockwiseGame (A : BlockwiseMACAdversary) (n : ℕ) : ProbComp Bool := do
   let sk ← M.keyGen n
-  let ((msg, tag), log) ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (M.blockwiseSigningOracle E n sk)) (A n)).run []
+  let ((msg, tag), log) ← ((A n).runState (M.blockwiseSigningOracle E n sk)).run []
   return !(log.map Prod.fst).contains msg && M.blockwiseVerify E n sk msg tag
 
 /-- The same experiment, reporting instead whether two signing queries received the same
@@ -662,9 +663,7 @@ identifier. -/
 @[expose] noncomputable def blockwiseRepeatGame (A : BlockwiseMACAdversary) (n : ℕ) :
     ProbComp Bool := do
   let sk ← M.keyGen n
-  let (_, log) ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-      (M.blockwiseSigningOracle E n sk)) (A n)).run []
+  let (_, log) ← ((A n).runState (M.blockwiseSigningOracle E n sk)).run []
   return !decide (log.map fun (_, (r, _)) => r).Nodup
 
 /-- Answers a blockwise signing query with fixed-length signing queries, one per block input,
@@ -681,9 +680,7 @@ and logs the query. -/
 `blockwiseSimulator`, then output the first block input of its message that no simulated query
 covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseReduction (A : BlockwiseMACAdversary) : Forger := fun n _ => do
-  let ((msg, tag), log) ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (M.blockwiseSimulator E n)) (A n)).run []
+  let ((msg, tag), log) ← (ProbOracleComp.simulateState (M.blockwiseSimulator E n) (A n)).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- Output distribution of the blockwise adversary together with the final log. -/
@@ -701,14 +698,15 @@ theorem eval_blockwiseGame (A : BlockwiseMACAdversary) (n : ℕ) :
     ProbComp.eval (M.blockwiseGame E A n) = (ProbComp.eval (M.keyGen n)).bind fun sk =>
       (M.blockwiseRun E A n sk).bind fun ((msg, tag), log) => PMF.pure
         (!(log.map Prod.fst).contains msg && M.blockwiseVerify E n sk msg tag) := by
-  simp only [blockwiseGame, blockwiseRun, runWith_norm, pmf_norm]
+  simp only [blockwiseGame, blockwiseRun, ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
 
 /-- Evaluates `blockwiseRepeatGame` in terms of `M.keyGen` and `M.blockwiseRun`. -/
 theorem eval_blockwiseRepeatGame (A : BlockwiseMACAdversary) (n : ℕ) :
     ProbComp.eval (M.blockwiseRepeatGame E A n) = (ProbComp.eval (M.keyGen n)).bind fun sk =>
       (M.blockwiseRun E A n sk).bind fun (_, log) =>
         PMF.pure (!decide (log.map fun (_, (r, _)) => r).Nodup) := by
-  simp only [blockwiseRepeatGame, blockwiseRun, runWith_norm, pmf_norm]
+  simp only [blockwiseRepeatGame, blockwiseRun, ProbOracleComp.eval_runState, runWith_norm,
+    pmf_norm]
 
 /-- Evaluates `blockwiseSigningOracle` as uniform sampling of `r` followed by blockwise signing. -/
 theorem eval_blockwiseSigningOracle (n : ℕ) (sk m : List Bool)
@@ -814,9 +812,7 @@ private theorem runWith_blockwiseSimulator (A : BlockwiseMACAdversary) (n : ℕ)
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      ((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (M.blockwiseSimulator E n)) (A n)).run []) [] =
+      ((ProbOracleComp.simulateState (M.blockwiseSimulator E n) (A n)).run []) [] =
       (M.blockwiseRun E A n sk).map fun out => (out, authenticatedInputs E (M.msgLen n) out.2) := by
   exact ProbOracleComp.runWith_run_interpret_map (M.blockwiseSimulator E n)
     (fun q s => ProbComp.eval (M.signingOracle n sk q s))
@@ -853,25 +849,29 @@ private theorem eval_eufCmaGame_blockwiseReduction (A : BlockwiseMACAdversary) (
 /-- The blockwise success probability is at most the EUF-CMA success of `blockwiseReduction`
 against `M` plus the probability that two signing queries share an identifier. -/
 theorem blockwiseGame_le_add_repeat (A : BlockwiseMACAdversary) (n : ℕ) :
-    ProbComp.eval (M.blockwiseGame fullEncoder A n) true ≤
+    Pr[M.blockwiseGame fullEncoder A n] ≤
+      Pr[M.eufCmaGame (M.blockwiseReduction fullEncoder A) n] +
+        Pr[M.blockwiseRepeatGame fullEncoder A n] := by
+  have hle : ProbComp.eval (M.blockwiseGame fullEncoder A n) true ≤
       ProbComp.eval (M.eufCmaGame (M.blockwiseReduction fullEncoder A) n) true +
         ProbComp.eval (M.blockwiseRepeatGame fullEncoder A n) true := by
-  rw [eval_blockwiseGame,
-    eval_eufCmaGame_blockwiseReduction _ _ _ _ fun _ _ _ _ hr hb => length_fullEncoder hr hb,
-    eval_blockwiseRepeatGame]
-  refine PMF.bind_apply_le_add_on_support _ _ fun sk _ =>
-    PMF.bind_apply_le_add_on_support _ _ ?_
-  rintro ⟨⟨msg, tag⟩, log⟩ _
-  dsimp only
-  by_cases hnodup : (log.map fun entry => entry.2.1).Nodup
-  · by_cases hwin : (!(log.map Prod.fst).contains msg &&
-        M.blockwiseVerify fullEncoder n sk msg tag) = true
-    · rw [hwin, M.reductionWins_of_blockwiseWins hnodup hwin, PMF.pure_apply, ite_eq_left rfl]
-      exact le_self_add
-    · rw [Bool.eq_false_iff.2 hwin]; simp
-  · rw [show (!decide (log.map fun entry => entry.2.1).Nodup) = true by simp [hnodup],
-      PMF.pure_apply true true, ite_eq_left rfl]
-    exact le_add_left (PMF.coe_le_one _ _)
+    rw [eval_blockwiseGame,
+      eval_eufCmaGame_blockwiseReduction _ _ _ _ fun _ _ _ _ hr hb => length_fullEncoder hr hb,
+      eval_blockwiseRepeatGame]
+    refine PMF.bind_apply_le_add_on_support _ _ fun sk _ =>
+      PMF.bind_apply_le_add_on_support _ _ ?_
+    rintro ⟨⟨msg, tag⟩, log⟩ _
+    dsimp only
+    by_cases hnodup : (log.map fun entry => entry.2.1).Nodup
+    · by_cases hwin : (!(log.map Prod.fst).contains msg &&
+          M.blockwiseVerify fullEncoder n sk msg tag) = true
+      · rw [hwin, M.reductionWins_of_blockwiseWins hnodup hwin, PMF.pure_apply, ite_eq_left rfl]
+        exact le_self_add
+      · rw [Bool.eq_false_iff.2 hwin]; simp
+    · rw [show (!decide (log.map fun entry => entry.2.1).Nodup) = true by simp [hnodup],
+        PMF.pure_apply true true, ite_eq_left rfl]
+      exact le_add_left (PMF.coe_le_one _ _)
+  ennreal_to_real using hle
 
 /-- Correctness of the blockwise scheme: an honest tag on a message in the domain verifies. -/
 theorem blockwiseVerify_blockwiseSign {n : ℕ} {sk : List Bool}
@@ -885,10 +885,10 @@ theorem blockwiseVerify_blockwiseSign {n : ℕ} {sk : List Bool}
     (fun x hx => length_of_mem_blockInputs (fun _ _ _ hb => length_fullEncoder hrlen hb) hx)
     htags)
 
-private theorem repeat_arith {c len k w : ℕ} (x : ℝ≥0∞) (hc : c ≤ len) :
-    (c : ℝ≥0∞) * (1 / 2 ^ w) +
-        (x + (((len + 1) * k + ∑ i ∈ Finset.range k, i : ℕ) : ℝ≥0∞) / 2 ^ w) ≤
-      x + ((len * (k + 1) + ∑ i ∈ Finset.range (k + 1), i : ℕ) : ℝ≥0∞) / 2 ^ w := by
+private theorem repeat_arith {c len k w : ℕ} (x : ENNReal) (hc : c ≤ len) :
+    (c : ENNReal) * (1 / 2 ^ w) +
+        (x + (((len + 1) * k + ∑ i ∈ Finset.range k, i : ℕ) : ENNReal) / 2 ^ w) ≤
+      x + ((len * (k + 1) + ∑ i ∈ Finset.range (k + 1), i : ℕ) : ENNReal) / 2 ^ w := by
   rw [mul_one_div, add_left_comm, ← ENNReal.add_div, ← Nat.cast_add]
   refine add_le_add le_rfl (ENNReal.div_le_div_right (Nat.cast_le.2 ?_) _)
   rw [Finset.sum_range_succ]
@@ -907,7 +907,8 @@ private theorem runWith_repeat_le (n : ℕ) (sk : List Bool) {α : Type}
     ((ProbOracleComp.runWith (fun q s => ProbComp.eval (M.blockwiseSigningOracle E n sk q s))
       p log).bind fun (_, log') => PMF.pure (!decide (log'.map fun (_, (r, _)) => r).Nodup)) true ≤
       PMF.pure (!decide (log.map fun (_, (r, _)) => r).Nodup) true +
-        ((log.length * Q + ∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) := by
+        ((log.length * Q + ∑ i ∈ Finset.range Q, i : ℕ) : ENNReal) /
+          2 ^ fieldWidth (M.msgLen n) := by
   induction hp generalizing log with
   | pure a k =>
     rw [ProbOracleComp.runWith_pure, PMF.pure_bind]
@@ -935,7 +936,7 @@ private theorem runWith_repeat_le (n : ℕ) (sk : List Bool) {α : Type}
         (BitString.uniformList_apply_le (fieldWidth (M.msgLen n)))
         (log.map fun (_, (r, _)) => r).toFinset
         (B := PMF.pure (!decide (log.map fun (_, (r, _)) => r).Nodup) true +
-          (((log.length + 1) * k + ∑ i ∈ Finset.range k, i : ℕ) : ℝ≥0∞) /
+          (((log.length + 1) * k + ∑ i ∈ Finset.range k, i : ℕ) : ENNReal) /
             2 ^ fieldWidth (M.msgLen n)) fun r =>
           PMF.bind_apply_le_on_support _ fun tags _ => (ih (r, tags) _).trans (by
             rw [List.length_cons, List.map_cons, ← add_assoc]
@@ -946,9 +947,11 @@ private theorem runWith_repeat_le (n : ℕ) (sk : List Bool) {α : Type}
 probability at most `(∑ i ∈ range Q, i) / 2 ^ w`. -/
 theorem blockwiseRepeatGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
     (hA : ProbOracleComp.IsQueryBounded (A n) Q) :
-    ProbComp.eval (M.blockwiseRepeatGame E A n) true ≤
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) := by
-  rw [eval_blockwiseRepeatGame]
+    Pr[M.blockwiseRepeatGame E A n] ≤
+      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / 2 ^ fieldWidth (M.msgLen n) := by
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
+    ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_ofNat, eval_blockwiseRepeatGame]
   refine PMF.bind_apply_le_on_support _ fun sk _ => ?_
   rw [blockwiseRun]
   have h := M.runWith_repeat_le E n sk hA []
@@ -964,9 +967,9 @@ a length bound, the unbounded reduction itself has no uniform oracle-PPT certifi
 asymptotic security theorem. -/
 theorem blockwiseGame_le (A : BlockwiseMACAdversary) (n Q : ℕ)
     (hA : ProbOracleComp.IsQueryBounded (A n) Q) :
-    ProbComp.eval (M.blockwiseGame fullEncoder A n) true ≤
-      ProbComp.eval (M.eufCmaGame (M.blockwiseReduction fullEncoder A) n) true +
-        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) :=
+    Pr[M.blockwiseGame fullEncoder A n] ≤
+      Pr[M.eufCmaGame (M.blockwiseReduction fullEncoder A) n] +
+        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / 2 ^ fieldWidth (M.msgLen n) :=
   (M.blockwiseGame_le_add_repeat A n).trans
     (add_le_add le_rfl (M.blockwiseRepeatGame_le fullEncoder A n Q hA))
 
@@ -1004,14 +1007,16 @@ private theorem blockwiseGame_eq_one {A : BlockwiseMACAdversary} {n : ℕ}
     (h : ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ out ∈ (M.blockwiseRun E A n sk).support,
       (!(out.2.map Prod.fst).contains out.1.1 && M.blockwiseVerify E n sk out.1.1 out.1.2) =
         true) :
-    ProbComp.eval (M.blockwiseGame E A n) true = 1 := by
-  rw [eval_blockwiseGame]
-  refine le_antisymm (PMF.coe_le_one _ _) ?_
-  refine PMF.le_bind_apply_on_support _ fun sk hsk => ?_
-  refine PMF.le_bind_apply_on_support _ ?_
-  rintro ⟨⟨msg, tag⟩, log⟩ hout
-  dsimp only
-  rw [h sk hsk ((msg, tag), log) hout, PMF.pure_apply, ite_eq_left rfl]
+    Pr[M.blockwiseGame E A n] = 1 := by
+  have heq : ProbComp.eval (M.blockwiseGame E A n) true = 1 := by
+    rw [eval_blockwiseGame]
+    refine le_antisymm (PMF.coe_le_one _ _) ?_
+    refine PMF.le_bind_apply_on_support _ fun sk hsk => ?_
+    refine PMF.le_bind_apply_on_support _ ?_
+    rintro ⟨⟨msg, tag⟩, log⟩ hout
+    dsimp only
+    rw [h sk hsk ((msg, tag), log) hout, PMF.pure_apply, ite_eq_left rfl]
+  rw [heq, ENNReal.toReal_one]
 
 private theorem wins_of_forall₂ {n : ℕ} {sk : List Bool} {log : List (List Bool × Tag)}
     {msg : List Bool} {tag : Tag} (hnew : msg ∉ log.map Prod.fst)
@@ -1048,7 +1053,7 @@ private theorem support_twoBlock_tags {E : Encoder} {n : ℕ} {sk : List Bool}
 /-- Without the block index the construction is not EUF-CMA: `swapBlocksAdversary` wins with
 probability one. -/
 theorem blockwiseGame_noIndex (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)) :
-    ProbComp.eval (M.blockwiseGame noIndexEncoder M.swapBlocksAdversary n) true = 1 := by
+    Pr[M.blockwiseGame noIndexEncoder M.swapBlocksAdversary n] = 1 := by
   refine M.blockwiseGame_eq_one noIndexEncoder fun sk hsk out hout => ?_
   supp_cases hout [blockwiseRun, swapBlocksAdversary, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] with ⟨⟨⟨r, tags⟩, log⟩, hq, rfl⟩
@@ -1062,7 +1067,7 @@ theorem blockwiseGame_noIndex (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)) :
 /-- Without the message length the construction is not EUF-CMA: `truncateAdversary` wins with
 probability one. -/
 theorem blockwiseGame_noLength (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)) :
-    ProbComp.eval (M.blockwiseGame noLengthEncoder M.truncateAdversary n) true = 1 := by
+    Pr[M.blockwiseGame noLengthEncoder M.truncateAdversary n] = 1 := by
   refine M.blockwiseGame_eq_one noLengthEncoder fun sk hsk out hout => ?_
   supp_cases hout [blockwiseRun, truncateAdversary, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] with ⟨⟨⟨r, tags⟩, log⟩, hq, rfl⟩
@@ -1077,7 +1082,7 @@ theorem blockwiseGame_noLength (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)) :
 /-- Without the identifier the construction is not EUF-CMA: `mixBlocksAdversary` wins with
 probability one. -/
 theorem blockwiseGame_noIdentifier (n : ℕ) (hw : 3 ≤ fieldWidth (M.msgLen n)) :
-    ProbComp.eval (M.blockwiseGame noIdentifierEncoder M.mixBlocksAdversary n) true = 1 := by
+    Pr[M.blockwiseGame noIdentifierEncoder M.mixBlocksAdversary n] = 1 := by
   refine M.blockwiseGame_eq_one noIdentifierEncoder fun sk hsk out hout => ?_
   supp_cases hout [blockwiseRun, mixBlocksAdversary, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
@@ -1173,24 +1178,18 @@ theorem isPPTOn_blockwiseWordSigningOracle (hE : IsPolyTimeEncoder E) :
 
 private theorem run_interpret_blockwiseSigningOracle_toAdversary (F : BlockwiseMACForger)
     (n : ℕ) (sk : List Bool) (log : List (List Bool × Tag)) :
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (M.blockwiseSigningOracle E n sk)) (F.toAdversary n)).run log =
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (M.blockwiseWordSigningOracle E n sk)) (F n [])).run log := by
-  rw [BlockwiseMACForger.toAdversary, ProbOracleComp.interpret_simulate]
+    ((F.toAdversary n).runState (M.blockwiseSigningOracle E n sk)).run log =
+    ((F n []).runState (M.blockwiseWordSigningOracle E n sk)).run log := by
+  rw [BlockwiseMACForger.toAdversary, ProbOracleComp.runState, ProbOracleComp.runState,
+    ProbOracleComp.interpret_simulate]
   congr 3
   funext request log'
-  change (OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-        (M.blockwiseSigningOracle E n sk))
-      (do
+  change ((do
         let tag ← ProbOracleComp.query (spec := fun _ : List Bool => Tag) request.2
-        return encTag tag)).run log' =
+        return encTag tag).runState (M.blockwiseSigningOracle E n sk)).run log' =
     (M.blockwiseWordSigningOracle E n sk request).run log'
-  simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure]
+  simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_query,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure]
   simp only [blockwiseSigningOracle, blockwiseWordSigningOracle, StateT.run, bind_assoc, pure_bind]
 
 private theorem length_encLog_cons (m : List Bool) (tag : Tag) (log : List (List Bool × Tag)) :
@@ -1207,9 +1206,7 @@ theorem isPPTOn_blockwiseGame (hE : IsPolyTimeEncoder E) {F : BlockwiseMACForger
   obtain ⟨cs, ds, hlens⟩ := (M.isPPTOn_blockwiseSign hE).length_le
   have hrun : IsPPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
       (fun c : ℕ × List Bool =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (M.blockwiseWordSigningOracle E c.1 c.2)) (F c.1 [])).run []) :=
+        ((F c.1 []).runState (M.blockwiseWordSigningOracle E c.1 c.2)).run []) :=
     hF.run_interpret_preprocess (input := encProd encUnary encBits)
       (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
       (initial := fun _ : ℕ × List Bool => ([] : List (List Bool × Tag)))
@@ -1227,9 +1224,7 @@ theorem isPPTOn_blockwiseGame (hE : IsPolyTimeEncoder E) {F : BlockwiseMACForger
   have := M.computableInPolyTime_blockwiseVerify hE
   rw [show M.blockwiseGame E F.toAdversary = fun n => do
       let sk ← M.keyGen n
-      let ((msg, tag), log) ← (OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          (M.blockwiseWordSigningOracle E n sk)) (F n [])).run []
+      let ((msg, tag), log) ← ((F n []).runState (M.blockwiseWordSigningOracle E n sk)).run []
       return !(log.map Prod.fst).contains msg && M.blockwiseVerify E n sk msg tag from
     funext fun n => by simp only [blockwiseGame, run_interpret_blockwiseSigningOracle_toAdversary]]
   realize_ppt
@@ -1280,9 +1275,8 @@ variable (E) in
 input of its message that no simulated query covered, with the matching block tag. -/
 @[expose] noncomputable def blockwiseBoundedReduction (tagBound : ℕ → ℕ) (F : BlockwiseMACForger) :
     Forger := fun n _ => do
-  let ((msg, tag), log) ← (OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (M.blockwiseBoundedSimulator E tagBound n)) (F n [])).run []
+  let ((msg, tag), log) ←
+    (ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound n) (F n [])).run []
   return freshBlockPair E (M.msgLen n) log msg tag
 
 /-- `blockwiseBoundedSimulator E tagBound` is strict oracle PPT in the caller `(n, aux)`, the
@@ -1338,9 +1332,8 @@ theorem isOraclePPT_blockwiseBoundedReduction (hE : IsPolyTimeEncoder E)
   have := M.msgLen_polyTime
   have hr : IsOraclePPTOn (encProd encUnary encBits) (encProd encForgerOutput encLog)
       (fun c : ℕ × List Bool =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (M.blockwiseBoundedSimulator E tagBound c.1)) (F c.1 [])).run []) :=
+        (ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound c.1)
+          (F c.1 [])).run []) :=
     hF.run_interpret_preprocess_open
       (input := encProd encUnary encBits)
       (prepare := fun c : ℕ × List Bool => (c.1, ([] : List Bool)))
@@ -1361,19 +1354,17 @@ private theorem runWith_blockwiseBoundedSimulator (F : BlockwiseMACForger) (tagB
       b.length = fieldWidth (M.msgLen n) →
         (E (fieldWidth (M.msgLen n)) (M.msgLen n) r len idx b).length = M.msgLen n) :
     ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-      ((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (M.blockwiseBoundedSimulator E tagBound n)) (F n [])).run []) [] =
+      ((ProbOracleComp.simulateState (M.blockwiseBoundedSimulator E tagBound n) (F n [])).run [])
+      [] =
       ProbOracleComp.runWith (fun q s => ProbComp.eval (M.signingOracle n sk q s))
-        ((OracleComp.interpret (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-          (M.blockwiseSimulator E n)) (F.toAdversary n)).run []) [] := by
-  rw [BlockwiseMACForger.toAdversary, ProbOracleComp.interpret_simulate,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret]
+        ((ProbOracleComp.simulateState (M.blockwiseSimulator E n) (F.toAdversary n)).run [])
+        [] := by
+  rw [BlockwiseMACForger.toAdversary, ProbOracleComp.simulateState_simulate,
+    ProbOracleComp.runWith_simulateState, ProbOracleComp.runWith_simulateState]
   refine congrArg (PMF.map _) (congrArg (fun o => ProbOracleComp.runWith o (F n []) ([], []))
     (funext fun request => funext fun state => congrArg (PMF.map _) ?_))
-  simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure]
+  simp only [ProbOracleComp.simulateState_bind, ProbOracleComp.simulateState_query,
+    ProbOracleComp.simulateState_pure, StateT.run_bind, StateT.run_pure]
   simp only [blockwiseBoundedSimulator, blockwiseSimulator, StateT.run,
     bind_assoc, pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_pure, BitString.eval_sampleList, PMF.bind_map, Function.comp_def]
@@ -1410,9 +1401,9 @@ theorem blockwiseGame_le_blockwiseBoundedReduction (F : BlockwiseMACForger) (tag
     (n Q : ℕ) (hF : ProbOracleComp.IsQueryBounded (F n []) Q)
     (htagBound : ∀ sk ∈ (ProbComp.eval (M.keyGen n)).support, ∀ msg, msg.length = M.msgLen n →
       ∀ tag ∈ (ProbComp.eval (M.sign sk msg)).support, tag.length ≤ tagBound n) :
-    ProbComp.eval (M.blockwiseGame fullEncoder F.toAdversary n) true ≤
-      ProbComp.eval (M.eufCmaGame (M.blockwiseBoundedReduction fullEncoder tagBound F) n) true +
-        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) := by
+    Pr[M.blockwiseGame fullEncoder F.toAdversary n] ≤
+      Pr[M.eufCmaGame (M.blockwiseBoundedReduction fullEncoder tagBound F) n] +
+        ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / 2 ^ fieldWidth (M.msgLen n) := by
   rw [M.eval_eufCmaGame_blockwiseBoundedReduction F tagBound n htagBound]
   exact M.blockwiseGame_le F.toAdversary n Q (F.isQueryBounded_toAdversary n Q hF)
 
@@ -1425,8 +1416,10 @@ theorem succProbability_blockwiseGame_le (F : BlockwiseMACForger) (tagBound : �
       Game.succProbability
         (ProbComp.eval (M.eufCmaGame (M.blockwiseBoundedReduction fullEncoder tagBound F) n)) +
         ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n) := by
-  ennreal_to_nnreal [Game.succProbability] using
-    M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
+  have h := M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
+  exact NNReal.coe_le_coe.mp (by
+    simpa only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
+      NNReal.coe_ofNat, Game.coe_succProbability] using h)
 
 /-! ### Uniform asymptotic security and separations -/
 
@@ -1489,7 +1482,7 @@ theorem eval_blockwiseGame_toForger (A : BlockwiseMACAdversary) (replyBound : �
     ProbComp.eval (M.blockwiseGame E (A.toForger replyBound).toAdversary n) =
       ProbComp.eval (M.blockwiseGame E A n) := by
   simp only [blockwiseGame, BlockwiseMACForger.toAdversary, BlockwiseMACAdversary.toForger,
-    runWith_norm, pmf_norm]
+    ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
   congr 2
   funext m log
@@ -1551,14 +1544,15 @@ private theorem not_blockwiseEUFCMA_of_adversary {E : Encoder} (hE : IsPolyTimeE
       ComputableInPolyTime (fun p : ℕ × ℕ => replyBound p.1 p.2)
         (encProd encUnary encUnary) encUnary →
       IsOraclePPT encForgerOutput (A.toForger replyBound))
-    (hwin : ∀ᶠ n in Filter.atTop, ProbComp.eval (M.blockwiseGame E A n) true = 1) :
+    (hwin : ∀ᶠ n in Filter.atTop, Pr[M.blockwiseGame E A n] = 1) :
     ¬ M.BlockwiseEUFCMA E := by
   intro hsec
   obtain ⟨replyBound, hboundPoly, hbound⟩ := M.exists_blockwiseSign_length_bound hE
   refine not_negligible_of_eventually_eq_one ?_ (hsec.negligible _ (hA hboundPoly))
   filter_upwards [hwin] with n hn
-  rw [M.eval_blockwiseGame_toForger E A replyBound n (hbound n), Game.succProbability, hn,
-    ENNReal.toNNReal_one]
+  exact NNReal.coe_inj.mp (by
+    rw [M.eval_blockwiseGame_toForger E A replyBound n (hbound n), Game.coe_succProbability, hn,
+      NNReal.coe_one])
 
 /-- Without the block index (`noIndexEncoder`), the blockwise construction is not
 `BlockwiseEUFCMA`-secure whenever `3 ≤ fieldWidth (M.msgLen n)` eventually. -/

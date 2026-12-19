@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Primitives.UHF.PairwiseUnpredictability
+public import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Semantics
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # One-time authentication from pairwise unpredictability
@@ -35,7 +37,8 @@ public section
 
 namespace Cslib.Crypto
 
-open scoped ENNReal
+open Probability
+open scoped NNReal
 
 variable {K M T σ : Type}
 
@@ -44,10 +47,10 @@ For a private uniform key, using an `ε`-PUF's digest as the tag gives success p
 most `ε` for every fresh-pair forger after one signing response. The two-stage adversary can
 use arbitrary private state and has no runtime restriction. -/
 theorem oneTimeForgeExperiment_hash_le [Fintype K] [Nonempty K] [DecidableEq M] [DecidableEq T]
-    {H : K → M → T} {ε : ℝ≥0∞} (h : UHF.IsPairwiseUnpredictable H ε)
+    {H : K → M → T} {ε : ℝ≥0} (h : UHF.IsPairwiseUnpredictable H ε)
     (A : TwoStage Unit M T (M × T) σ) :
-    ProbComp.eval (oneTimeForgeExperiment (ProbComp.uniform K) (fun k m => pure (H k m))
-      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess) true ≤ ε := by
+    Pr[oneTimeForgeExperiment (ProbComp.uniform K) (fun k m => pure (H k m))
+      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess] ≤ ε := by
   let B : UHF.PredictionAdversary M T σ :=
     ⟨A.choose, fun state t => (fun p => ⟨p.1, p.2⟩) <$> A.guess state t⟩
   have sameLaw : ProbComp.eval
@@ -64,7 +67,7 @@ theorem oneTimeForgeExperiment_hash_le [Fintype K] [Nonempty K] [DecidableEq M] 
     · by_cases hm : m' = m <;> simp [freshPair, hm]
     · simp [ht]
   rw [sameLaw]
-  exact h σ B
+  ennreal_to_real using h σ B
 
 /-- Split an oracle program at its first external `M`-query, drawing private coins until it either
 terminates without querying (`Sum.inl a`) or pauses at its first query (`Sum.inr (m₀, cont)`). -/
@@ -157,13 +160,12 @@ Over any nontrivial message space `[Nontrivial M]`, every oracle adversary `A` (
 and multi-query adversaries against `Signer.oneTime`) succeeds in the strong fresh-pair one-time MAC
 experiment with probability at most `ε`. -/
 theorem forgeExperiment_hash_freshPair_le [Fintype K] [Nonempty K] [DecidableEq M] [Nontrivial M]
-    [DecidableEq T] [Inhabited T] {H : K → M → T} {ε : ℝ≥0∞}
+    [DecidableEq T] [Inhabited T] {H : K → M → T} {ε : ℝ≥0}
     (h : UHF.IsPairwiseUnpredictable H ε)
     (A : Unit → ProbOracleComp (fun _ : M => T) (M × T)) :
-    ProbComp.eval
-        (forgeExperiment (((), ·) <$> ProbComp.uniform K)
-          (Signer.ofSign (fun k m => pure (H k m))).oneTime
-          (fun _ k m t => decide (H k m = t)) freshPair A) true ≤ ε := by
+    Pr[forgeExperiment (((), ·) <$> ProbComp.uniform K)
+      (Signer.ofSign (fun k m => pure (H k m))).oneTime
+      (fun _ k m t => decide (H k m = t)) freshPair A] ≤ ε := by
   let B : TwoStage Unit M T (M × T) ((M × T) ⊕ (T → ProbOracleComp (fun _ : M => T) (M × T))) :=
     { choose := fun _ =>
         peelFirstQuery (A ()) >>= fun

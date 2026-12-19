@@ -333,15 +333,24 @@ example : ProbComp.eval (predictionExperiment (fun k : Bool => fun _ => k) (echo
     true = 0 := by
   simp [predictionExperiment, echoGuess, ProbComp.eval_uniform]
 
+private theorem isDeltaUniversalHash_xpolyHash_nnreal {F : Type} [Field F] [Fintype F] (ℓ : ℕ) :
+    IsDeltaUniversalHash (PMF.uniformOfFintype F)
+      (fun k (m : {m : List F // m.length ≤ ℓ}) => xpolyHash k m.val)
+      ((((ℓ : ℝ≥0) + 1) / Fintype.card F : ℝ≥0) : ENNReal) := by
+  simpa only [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := F))),
+    ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_one] using
+    isDeltaUniversalHash_xpolyHash (F := F) ℓ
+
 /-- Masked `Hxpoly` gives a one-time MAC for bounded-length messages. -/
 example {F σ : Type} [Field F] [Fintype F] [DecidableEq F] (ℓ : ℕ)
     (A : TwoStage Unit {m : List F // m.length ≤ ℓ} F
       ({m : List F // m.length ≤ ℓ} × F) σ) :
     let H (key : F × F) (m : {m : List F // m.length ≤ ℓ}) := xpolyHash key.1 m.val + key.2
-    ProbComp.eval (oneTimeForgeExperiment (ProbComp.uniform (F × F)) (fun k m => pure (H k m))
-      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess) true ≤ (ℓ + 1) / Fintype.card F :=
-  oneTimeForgeExperiment_hash_le
-    (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash (F := F) ℓ)) A
+    Pr[oneTimeForgeExperiment (ProbComp.uniform (F × F)) (fun k m => pure (H k m))
+      (fun k m t => decide (H k m = t)) (A.choose ()) A.guess] ≤ (ℓ + 1) / Fintype.card F := by
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    oneTimeForgeExperiment_hash_le
+      (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash_nnreal (F := F) ℓ)) A
 
 private def repeatWithWrongTag : TwoStage Unit Bool Bool (Bool × Bool) Unit where
   choose _ := pure (false, ())
@@ -361,14 +370,14 @@ example {F : Type} [Field F] [Fintype F] [DecidableEq F] [Inhabited F] {ℓ : �
     (A : Unit → ProbOracleComp (fun _ : {m : List F // m.length ≤ ℓ} => F)
       ({m : List F // m.length ≤ ℓ} × F)) :
     let H (key : F × F) (m : {m : List F // m.length ≤ ℓ}) := xpolyHash key.1 m.val + key.2
-    ProbComp.eval
-      (forgeExperiment (((), ·) <$> ProbComp.uniform (F × F))
+    Pr[forgeExperiment (((), ·) <$> ProbComp.uniform (F × F))
         (Signer.ofSign (fun k m => pure (H k m))).oneTime
-        (fun _ k m t => decide (H k m = t)) freshPair A) true ≤ (ℓ + 1) / Fintype.card F := by
+        (fun _ k m t => decide (H k m = t)) freshPair A] ≤ (ℓ + 1) / Fintype.card F := by
   have : Nontrivial {m : List F // m.length ≤ ℓ} :=
     ⟨⟨[], Nat.zero_le _⟩, ⟨[0], Nat.succ_le_of_lt hℓ⟩, by simp⟩
-  exact forgeExperiment_hash_freshPair_le
-    (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash (F := F) ℓ)) A
+  simpa only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_one] using
+    forgeExperiment_hash_freshPair_le
+      (isPairwiseUnpredictable_add_uniform (isDeltaUniversalHash_xpolyHash_nnreal (F := F) ℓ)) A
 
 /-- **`[Nontrivial M]` necessity witness (`M = Unit`):** a constant hash `H : Unit → Unit → Bool`
 satisfies `IsPairwiseUnpredictable H 0` vacuously (no two distinct messages exist), yet a `0`-query

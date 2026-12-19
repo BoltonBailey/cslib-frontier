@@ -450,7 +450,6 @@ section CarterWegmanSection
 namespace CslibFrontierTests.Crypto.CarterWegman
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.CarterWegman Turing.MultiTapeTM
-open scoped ENNReal
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
@@ -505,17 +504,17 @@ noncomputable def sampleCounterForger :
 -- Concrete instantiation of one-time, two-query adaptive counter, and zero-query polynomial
 -- Carter–Wegman security over `ZMod 7` (`ℓ = 2`).
 example :
-    oneTimeGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[oneTimeGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleOneTimeForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    counterGame (PMF.uniformOfFintype (ZMod 7))
+      sampleOneTimeForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[counterGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    counterStrongGame (PMF.uniformOfFintype (ZMod 7))
+      sampleCounterForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[counterStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleCounterForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    zeroQueryGame (PMF.uniformOfFintype (ZMod 7)) (xpolyHash (F := ZMod 7))
-      (PMF.pure ([1, 2], 5)) true = (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ :=
+      sampleCounterForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[zeroQueryGame (PMF.uniformOfFintype (ZMod 7)) (xpolyHash (F := ZMod 7))
+      (PMF.pure ([1, 2], 5))] = (Fintype.card (ZMod 7) : ℝ)⁻¹ :=
   ⟨oneTimeGame_xpolyHash_le 2 sampleOneTimeForger,
    counterGame_xpolyHash_le 2 sampleCounterForger,
    counterStrongGame_xpolyHash_le 2 sampleCounterForger,
@@ -569,12 +568,12 @@ noncomputable def sampleNonceForger :
 -- Concrete instantiation of two-query adaptive nonce-based Carter–Wegman security over `ZMod 7`
 -- (`ℓ = 2`): forgery probability (even at an unissued nonce `x' = 2`) is at most `3 / 7`.
 example :
-    nonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[nonceStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
-    nonceGame (PMF.uniformOfFintype (ZMod 7))
+      sampleNonceForger] ≤ (2 + 1) / Fintype.card (ZMod 7) ∧
+    Pr[nonceGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleNonceForger true ≤ (2 + 1) / Fintype.card (ZMod 7) :=
+      sampleNonceForger] ≤ (2 + 1) / Fintype.card (ZMod 7) :=
   ⟨nonceStrongGame_xpolyHash_le 2 sampleNonceForger,
    nonceGame_xpolyHash_le 2 sampleNonceForger⟩
 
@@ -601,10 +600,10 @@ theorem isQueryBounded_sampleRandomNonceForger (s : sampleRandomNonceForger.Coin
 -- Concrete instantiation of two-query adaptive randomized Carter–Wegman security over `ZMod 7`
 -- (`ℓ = 2`, `Q = 2`): forgery probability is at most `2^2 / (2 * 7) + 1 / 7 + 3 / 7`.
 example :
-    randomNonceStrongGame (PMF.uniformOfFintype (ZMod 7))
+    Pr[randomNonceStrongGame (PMF.uniformOfFintype (ZMod 7))
       (fun k (m : {m : List (ZMod 7) // m.length ≤ 2}) => xpolyHash k m)
-      sampleRandomNonceForger true ≤
-      (2 : ℝ≥0∞) ^ 2 / (2 * Fintype.card (ZMod 7)) + (Fintype.card (ZMod 7) : ℝ≥0∞)⁻¹ +
+      sampleRandomNonceForger] ≤
+      (2 : ℝ) ^ 2 / (2 * Fintype.card (ZMod 7)) + (Fintype.card (ZMod 7) : ℝ)⁻¹ +
         (2 + 1) / Fintype.card (ZMod 7) :=
   randomNonceStrongGame_xpolyHash_le 2 isQueryBounded_sampleRandomNonceForger
 

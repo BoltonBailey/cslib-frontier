@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -60,7 +59,7 @@ public section
 namespace Cslib.Crypto.Protocols.CarterWegman
 
 open Cslib.Probability
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-! ### Section 1: Error Surface and Negligibility -/
 
@@ -98,7 +97,7 @@ private theorem not_succWithin_of_apply_pure_true {Adversary Resource : Type*}
     ¬ Game.SuccWithin game Within ε := by
   intro hsucc
   have hle := hsucc n r F hw
-  ennreal_to_nnreal [hprob, Game.succProbability, PMF.pure_apply_self] at hle
+  rw [hprob, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one] at hle
   exact not_lt_of_ge hle hlt
 
 /-- **Tightness of the zero-query `1 / |Y n|` term (`¬ Game.SuccWithin`)**: any concrete bound
@@ -131,9 +130,8 @@ theorem succWithin_oneTimeGame {K M Y : ℕ → Type}
     Game.SuccWithin
       (fun (F : ∀ k, OneTimeForger (M k) (Y k)) n => oneTimeGame (seed n) (hash n) (F n))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => ε n) := by
-  intro n _ F _
-  ennreal_to_nnreal [Game.succProbability] using oneTimeGame_le (hh n) (F n)
+      (fun n _ => ε n) := fun n _ F _ =>
+  NNReal.coe_le_coe.mp (oneTimeGame_le (hh n) (F n))
 
 /-- **Concrete ideal nonce-based Carter–Wegman SUF-CMA security (`Game.SuccWithin`)**
 ([BonehShoup2023], Attack Game 7.4 / Theorem 7.10 with a truly random function): every unbounded
@@ -146,10 +144,10 @@ theorem succWithin_nonceStrongGame {K M N Y : ℕ → Type}
     Game.SuccWithin
       (fun (F : ∀ k, NonceForger (M k) (N k) (Y k)) n => nonceStrongGame (seed n) (hash n) (F n))
       (fun _ (_ : Unit) _ => True)
-      (fun n _ => max (ε n) (Fintype.card (Y n) : ℝ≥0)⁻¹) := fun n _ F _ => by
-  ennreal_to_nnreal [Game.succProbability, ← ENNReal.coe_natCast (Fintype.card (Y n)),
-    ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ← ENNReal.coe_max] using
-    nonceStrongGame_le_max (hh n) (F n)
+      (fun n _ => max (ε n) (Fintype.card (Y n) : ℝ≥0)⁻¹) := fun n _ F _ =>
+  NNReal.coe_le_coe.mp (by
+    simpa only [Game.coe_succProbability, NNReal.coe_max, NNReal.coe_inv, NNReal.coe_natCast] using
+      nonceStrongGame_le_max (hh n) (F n))
 
 /-- **Sharp concrete ideal randomized-nonce Carter–Wegman SUF-CMA security (`Game.SuccWithin`)**
 ([BonehShoup2023], Theorem 7.9 with a truly random function): any `Q`-query `RandomNonceForger`
@@ -164,12 +162,11 @@ theorem succWithin_randomNonceStrongGame_sharp {K M N Y : ℕ → Type}
       (fun (F : ∀ k, RandomNonceForger (M k) (N k) (Y k)) n =>
         randomNonceStrongGame (seed n) (hash n) (F n))
       WithinRandomNonceQueries
-      (fun n Q => randomNonceSharpBound (Fintype.card (N n)) (Fintype.card (Y n)) (ε n) Q) := by
-  intro n Q F hq
-  have hcard : (Fintype.card (Y n) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  ennreal_to_nnreal [Game.succProbability, randomNonceSharpBound, Finset.sum_range_id,
-    Nat.choose_two_right, ← ENNReal.coe_natCast (Fintype.card (Y n)), ← ENNReal.coe_inv hcard,
-    ← ENNReal.coe_max] using randomNonceStrongGame_le_sum_add_max (hh n) hq
+      (fun n Q => randomNonceSharpBound (Fintype.card (N n)) (Fintype.card (Y n)) (ε n) Q) :=
+  fun n Q F hq => NNReal.coe_le_coe.mp (by
+    simpa only [Game.coe_succProbability, randomNonceSharpBound, Finset.sum_range_id,
+      Nat.choose_two_right, NNReal.coe_add, NNReal.coe_div, NNReal.coe_max, NNReal.coe_inv,
+      NNReal.coe_natCast] using randomNonceStrongGame_le_sum_add_max (hh n) hq)
 
 /-- **Growing-family asymptotic recovery for ideal randomized-nonce Carter–Wegman**: when
 `1 / |N n|`, `1 / |Y n|`, and `ε n` are negligible, every family of eventually polynomially

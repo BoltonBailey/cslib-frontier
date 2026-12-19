@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
@@ -92,7 +93,7 @@ public section
 namespace Cslib.Crypto.Protocols.CarterWegman
 
 open Cslib.Probability Cslib.Probability.PMF Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-! ### Randomized Carter–Wegman MAC (Boneh–Shoup Section 7.4, Theorem 7.9) -/
 
@@ -197,26 +198,30 @@ omit [AddGroup Y] in
 /-- Birthday-collision bound for `randomNonceSimHandler` on `ProbOracleComp` programs: starting
 from `tr`, any `Q`-query-bounded `ProbOracleComp` program produces a transcript with a repeated
 nonce with probability at most
-`((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ≥0∞) / Fintype.card N` when
+`((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ) / Fintype.card N` when
 `(tr.map (fun ((_, x), _) => x)).Nodup`, and at most `1` otherwise. -/
 theorem probOracleComp_randomNonceSimHandler_not_nodup_le {α : Type}
     [Fintype N] [Nonempty N] [DecidableEq N] [Fintype Y] [Nonempty Y]
     {prog : ProbOracleComp (fun _ : M => N × Y) α} {Q : ℕ}
     (hprog : prog.IsQueryBounded Q) (tr : List ((M × N) × Y)) :
-    ((ProbOracleComp.runWith randomNonceSimHandler prog tr).bind fun res =>
-      PMF.pure (!decide (res.2.map (fun ((_, x), _) => x)).Nodup)) true ≤
+    Pr[(ProbOracleComp.runWith randomNonceSimHandler prog tr).bind fun res =>
+      PMF.pure (!decide (res.2.map (fun ((_, x), _) => x)).Nodup)] ≤
       if (tr.map (fun ((_, x), _) => x)).Nodup then
-        ((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ≥0∞) / Fintype.card N
+        ((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ) / Fintype.card N
       else 1 := by
   have hnd (l : List ((M × N) × Y)) :
       l.map (fun ((_, x), _) => x) = l.map (fun e => e.1.2) := rfl
   simp only [hnd]
   by_cases hnodup : (tr.map (fun e => e.1.2)).Nodup
-  · simp only [hnodup, ↓reduceIte, ← _root_.decide_not, bind_pure_decide_apply_true,
+  · simp only [hnodup, ↓reduceIte]
+    refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+    rw [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr Fintype.card_pos),
+      ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+    simp only [← _root_.decide_not, bind_pure_decide_apply_true,
       ProbOracleComp.runWith_eq_run_interpret]
     refine (OracleComp.toOuterMeasure_bad_choose_two_of_isCostBounded
       (bad := fun s : List ((M × N) × Y) => ¬ (s.map (fun e => e.1.2)).Nodup)
-      (Sum.elim (fun _ => 0) (fun _ => 1)) List.length (Fintype.card N : ℝ≥0∞)⁻¹
+      (Sum.elim (fun _ => 0) (fun _ => 1)) List.length (Fintype.card N : ENNReal)⁻¹
       ?_ ?_ hprog (not_not.mpr hnodup)).trans_eq ?_
     · rintro (num | m) s hs
       · rw [← bind_pure_decide_apply_true]
@@ -241,7 +246,7 @@ theorem probOracleComp_randomNonceSimHandler_not_nodup_le {α : Type}
       norm_cast
       rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
         Finset.sum_range_id, Nat.choose_two_right]
-  · simpa only [hnodup, ↓reduceIte] using PMF.coe_le_one _ _
+  · simpa only [hnodup, ↓reduceIte] using PMF.toReal_apply_le_one _ _
 
 omit [AddGroup Y] in
 /-- Birthday-collision bound for `randomNonceSimHandler`: specialization of
@@ -250,10 +255,10 @@ theorem randomNonceSimHandler_not_nodup_le {α : Type} [Fintype N] [Nonempty N] 
     [Fintype Y] [Nonempty Y]
     {prog : OracleComp (fun _ : M => N × Y) α} {Q : ℕ}
     (hprog : prog.IsQueryBounded Q) (tr : List ((M × N) × Y)) :
-    (((OracleComp.interpret randomNonceSimHandler prog).run tr).bind fun res =>
-      PMF.pure (!decide (res.2.map (fun ((_, x), _) => x)).Nodup)) true ≤
+    Pr[((OracleComp.interpret randomNonceSimHandler prog).run tr).bind fun res =>
+      PMF.pure (!decide (res.2.map (fun ((_, x), _) => x)).Nodup)] ≤
       if (tr.map (fun ((_, x), _) => x)).Nodup then
-        ((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ≥0∞) / Fintype.card N
+        ((∑ i ∈ Finset.range Q, (tr.length + i) : ℕ) : ℝ) / Fintype.card N
       else 1 := by
   simpa only [ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret] using
     probOracleComp_randomNonceSimHandler_not_nodup_le
@@ -328,14 +333,15 @@ noncomputable def maskedRandomNonceGame (seed : PMF K) (rfDist : PMF (N → Y))
 unforgeability (`maskedRandomNonceStrongGame`). -/
 theorem maskedRandomNonceGame_le_maskedRandomNonceStrongGame (seed : PMF K) (rfDist : PMF (N → Y))
     (hash : K → M → Y) (forger : RandomNonceForger M N Y) :
-    maskedRandomNonceGame seed rfDist hash forger true ≤
-      maskedRandomNonceStrongGame seed rfDist hash forger true :=
-  bind_apply_mono_on_support seed true fun k _ =>
-    bind_apply_mono_on_support rfDist true fun rf _ =>
-      bind_apply_mono_on_support forger.coins true fun s _ =>
-        map_true_mono
-          ((OracleComp.interpret (randomNonceFnHandler hash k rf) (forger.forge s)).run [])
-          fun res _ => checkRandomNonceEUF_imp_checkRandomNonceSUF hash k rf res.2 res.1
+    Pr[maskedRandomNonceGame seed rfDist hash forger] ≤
+      Pr[maskedRandomNonceStrongGame seed rfDist hash forger] :=
+  ENNReal.toReal_mono (PMF.apply_ne_top _ _) <|
+    bind_apply_mono_on_support seed true fun k _ =>
+      bind_apply_mono_on_support rfDist true fun rf _ =>
+        bind_apply_mono_on_support forger.coins true fun s _ =>
+          map_true_mono
+            ((OracleComp.interpret (randomNonceFnHandler hash k rf) (forger.forge s)).run [])
+            fun res _ => checkRandomNonceEUF_imp_checkRandomNonceSUF hash k rf res.2 res.1
 
 variable [Fintype Y] [Nonempty Y]
 
@@ -355,7 +361,7 @@ noncomputable def randomNonceGame (seed : PMF K) (hash : K → M → Y)
 unforgeability (`randomNonceStrongGame`). -/
 theorem randomNonceGame_le_randomNonceStrongGame (seed : PMF K) (hash : K → M → Y)
     (forger : RandomNonceForger M N Y) :
-    randomNonceGame seed hash forger true ≤ randomNonceStrongGame seed hash forger true :=
+    Pr[randomNonceGame seed hash forger] ≤ Pr[randomNonceStrongGame seed hash forger] :=
   maskedRandomNonceGame_le_maskedRandomNonceStrongGame seed (PMF.uniformOfFintype (N → Y))
     hash forger
 
@@ -395,17 +401,16 @@ private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated {α
   pmf_hoist simPMF
 
 private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {α : Type}
-    {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
+    {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε)
     {prog : ProbOracleComp (fun _ : M => N × Y) α} {Q : ℕ}
     (hprog : prog.IsQueryBounded Q) (out : α → (M × N) × Y) :
-    (seed.bind fun k =>
+    Pr[seed.bind fun k =>
       (PMF.uniformOfFintype (N → Y)).bind fun rf =>
         (ProbOracleComp.runWith (randomNonceFnHandler hash k rf) prog []).bind
-          fun res => PMF.pure (checkRandomNonceSUF hash k rf res.2 (out res.1))) true ≤
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
-        max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
-  refine (seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated seed hash prog out).trans ?_
+          fun res => PMF.pure (checkRandomNonceSUF hash k rf res.2 (out res.1))] ≤
+      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N +
+        max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹ := by
   let simPMF := ProbOracleComp.runWith randomNonceSimHandler prog []
   have hpoint (res : α × List ((M × N) × Y)) :
       (seed.bind fun k =>
@@ -414,49 +419,58 @@ private theorem seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max {
             (checkRandomNonceOrCollision hash k
               (reconstructPadFn hash k res.2 table) res.2 (out res.1))) true ≤
       (PMF.pure (!decide (res.2.map (fun e => e.1.2)).Nodup)) true +
-        max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+        ENNReal.ofReal (max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹) := by
     by_cases hnodup : (res.2.map (fun e => e.1.2)).Nodup
     · simp only [checkRandomNonceOrCollision, decide_eq_true hnodup, Bool.not_true, Bool.false_or,
         PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
+      ennreal_to_real
       exact seed_uniform_checkNonceSUF_le hh res.2 (out res.1)
     · simpa only [decide_eq_false hnodup, Bool.not_false, PMF.pure_apply, ↓reduceIte] using
         (PMF.coe_le_one _ _).trans le_self_add
-  refine (bind_apply_le_add_const_on_support simPMF true fun res _ => hpoint res).trans
-    (add_le_add ?_ le_rfl)
+  have hle :=
+    (seed_uniform_probOracleComp_checkRandomNonceSUF_le_simulated seed hash prog out).trans
+      (bind_apply_le_add_const_on_support simPMF true fun res _ => hpoint res)
+  ennreal_to_real at hle
+  refine hle.trans (add_le_add ?_ le_rfl)
   simpa only [List.map_nil, List.nodup_nil, ↓reduceIte, List.length_nil, zero_add] using
     probOracleComp_randomNonceSimHandler_not_nodup_le hprog []
 
 private theorem sum_range_div_le (Q cN : ℕ) :
-    ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / cN ≤ (Q : ℝ≥0∞) ^ 2 / (2 * cN) := by
-  have hsum_nat : 2 * (∑ i ∈ Finset.range Q, i) ≤ Q ^ 2 := by
-    rw [Finset.sum_range_id, sq]
-    exact (Nat.mul_div_le (Q * (Q - 1)) 2).trans (Nat.mul_le_mul_left Q (Nat.sub_le Q 1))
-  rw [← ENNReal.mul_div_mul_left _ _ (by norm_num : (2 : ℝ≥0∞) ≠ 0) ENNReal.ofNat_ne_top]
-  gcongr
-  exact_mod_cast hsum_nat
+    ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / cN ≤ (Q : ℝ) ^ 2 / (2 * cN) := by
+  by_cases hc : cN = 0
+  · simp [hc]
+  · have hsum_nat : 2 * (∑ i ∈ Finset.range Q, i) ≤ Q ^ 2 := by
+      rw [Finset.sum_range_id, sq]
+      exact (Nat.mul_div_le (Q * (Q - 1)) 2).trans (Nat.mul_le_mul_left Q (Nat.sub_le Q 1))
+    rw [← mul_div_mul_left ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) (cN : ℝ) two_ne_zero]
+    gcongr
+    exact_mod_cast hsum_nat
 
-private theorem sum_range_div_add_max_le (Q cN cY : ℕ) (ε : ℝ≥0∞) :
-    ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / cN + max ε (cY : ℝ≥0∞)⁻¹ ≤
-      (Q : ℝ≥0∞) ^ 2 / (2 * cN) + (cY : ℝ≥0∞)⁻¹ + ε := by
+private theorem sum_range_div_add_max_le (Q cN cY : ℕ) (ε : ℝ≥0) :
+    ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / cN + max (ε : ℝ) (cY : ℝ)⁻¹ ≤
+      (Q : ℝ) ^ 2 / (2 * cN) + (cY : ℝ)⁻¹ + ε := by
   rw [add_assoc]
   exact add_le_add (sum_range_div_le Q cN)
-    ((max_le_add_of_nonneg zero_le zero_le).trans_eq (add_comm _ _))
+    ((max_le_add_of_nonneg (NNReal.coe_nonneg _) (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq
+      (add_comm _ _))
 
 /-- **Ideal randomized Carter–Wegman SUF-CMA security (`∑ i < Q` + `max` bound)**, a step of the
 proof of [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place
 of the PRF: under `IsDeltaUniversalHash seed hash ε`, any `Q`-query-bounded `RandomNonceForger`
 wins `randomNonceStrongGame` with probability at most
-`((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N + max ε (Fintype.card Y : ℝ≥0∞)⁻¹`. -/
-theorem randomNonceStrongGame_le_sum_add_max {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
+`((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N + max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹`. -/
+theorem randomNonceStrongGame_le_sum_add_max {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) {forger : RandomNonceForger M N Y} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
-    randomNonceStrongGame seed hash forger true ≤
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / Fintype.card N +
-        max ε (Fintype.card Y : ℝ≥0∞)⁻¹ := by
+    Pr[randomNonceStrongGame seed hash forger] ≤
+      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N +
+        max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹ := by
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
   dsimp only [randomNonceStrongGame, maskedRandomNonceStrongGame, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure]
   pmf_hoist forger.coins
   refine bind_apply_le_on_support forger.coins fun s _ => ?_
+  ennreal_to_real
   simpa only [ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret] using
     seed_uniform_probOracleComp_checkRandomNonceSUF_le_sum_add_max hh
       (OracleComp.IsCostBounded.liftRight (hforger s) fun _ => le_rfl) (fun x => x)
@@ -465,22 +479,22 @@ theorem randomNonceStrongGame_le_sum_add_max {seed : PMF K} {hash : K → M → 
 Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place of the PRF: under
 `IsDeltaUniversalHash seed hash ε`, any `Q`-query-bounded `RandomNonceForger` wins
 `randomNonceStrongGame` with probability at most
-`(Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ≥0∞)⁻¹ + ε`. -/
-theorem randomNonceStrongGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
+`(Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ)⁻¹ + ε`. -/
+theorem randomNonceStrongGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) {forger : RandomNonceForger M N Y} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
-    randomNonceStrongGame seed hash forger true ≤
-      (Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ≥0∞)⁻¹ + ε :=
+    Pr[randomNonceStrongGame seed hash forger] ≤
+      (Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ)⁻¹ + ε :=
   (randomNonceStrongGame_le_sum_add_max hh hforger).trans (sum_range_div_add_max_le _ _ _ _)
 
 /-- **Ideal randomized Carter–Wegman EUF-CMA (message-freshness) security**, after the proof of
 [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place of the
 PRF. -/
-theorem randomNonceGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0∞}
+theorem randomNonceGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) {forger : RandomNonceForger M N Y} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
-    randomNonceGame seed hash forger true ≤
-      (Q : ℝ≥0∞) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ≥0∞)⁻¹ + ε :=
+    Pr[randomNonceGame seed hash forger] ≤
+      (Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ)⁻¹ + ε :=
   (randomNonceGame_le_randomNonceStrongGame seed hash forger).trans
     (randomNonceStrongGame_le hh hforger)
 
@@ -582,14 +596,11 @@ private theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
     {n Q : ℕ} {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
-    (ProbComp.eval
-      ((carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
-        adversary n) true).toReal ≤
+    Pr[(carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
+        adversary n] ≤
       (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) +
-        (ProbComp.eval
-          ((carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
-            (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary) n)
-          true).toReal := by
+        Pr[(carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
+            (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary) n] := by
   have hle := NNReal.coe_le_coe.mpr <|
     NonceMACScheme.succProbability_sufCmaGame_randomMAC_le
       (M := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily)
@@ -617,7 +628,7 @@ private theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce
 Theorem 7.9, Section 7.4, p. 270, for a hash that is an `ε`-DUF at parameter `n`, with `ε` in place
 of the theorem's DUF advantage): at security parameter `n`, the SUF-CMA forgery probability of any
 `Q`-query `Forger` against `carterWegmanRandomMAC` is at most
-`(Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ε.toReal` plus the PRF distinguishing
+`(Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ε` plus the PRF distinguishing
 advantage of `prfRandomNonceToPrfDistinguisher msgLen seed hash adversary`. -/
 theorem sufCmaGame_carterWegmanRandomMAC_toReal_le
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
@@ -631,14 +642,13 @@ theorem sufCmaGame_carterWegmanRandomMAC_toReal_le
     (hfamily : ComputableInPolyTime
       (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
-    {n Q : ℕ} {ε : ℝ≥0∞}
+    {n Q : ℕ} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash (ProbComp.eval (seed n))
       (fun k (m : BitString (msgLen n)) => BitString.ofList n (hash n k (List.ofFn m))) ε)
-    (hε : ε ≠ ⊤) {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
-    (ProbComp.eval
-      ((carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
-        adversary n) true).toReal ≤
-      (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ε.toReal +
+    {adversary : Forger} (hq : (adversary n []).IsQueryBounded Q) :
+    Pr[(carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
+        adversary n] ≤
+      (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ε +
         (Game.advantage
           (ProbComp.eval
             (prfRealGame id family
@@ -647,7 +657,7 @@ theorem sufCmaGame_carterWegmanRandomMAC_toReal_le
             (prfIdealGame id id
               (prfRandomNonceToPrfDistinguisher msgLen seed hash adversary) n)) : ℝ) := by
   have h1 := sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce hmsgLen hseed hhash hfamily hq
-  have h2 := sufCmaGame_carterWegmanNonceMAC_toReal_le hmsgLen hseed hhash hfamily hh hε
+  have h2 := sufCmaGame_carterWegmanNonceMAC_toReal_le hmsgLen hseed hhash hfamily hh
     (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary)
   dsimp only [prfRandomNonceToPrfDistinguisher]
   linarith
@@ -673,9 +683,8 @@ theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_computationalDUF
     let duf := UHF.differenceGame (fun d => pure d) (fun sec _ msg => msg.length == msgLen sec)
       (fun sec d (k : K d) msg => BitString.ofList d (hash sec (keyCode d k) msg))
       encBitString (fun p => randomNonceToDUF msgLen adversary p.1) n
-    (ProbComp.eval
-      ((carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
-        adversary n) true).toReal ≤
+    Pr[(carterWegmanRandomMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
+        adversary n] ≤
       (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + Game.succProbability duf +
         (Game.advantage
           (ProbComp.eval
