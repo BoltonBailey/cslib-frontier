@@ -1448,6 +1448,15 @@ Mihir Bellare, Alexandra Boldyreva, and Silvio Micali.
 Bibliographic record from Springer LNCS; no numbered theorem or page locators from this proceedings paper are claimed.
 Cited as background motivation for tight multi-user ElGamal IND-CPA security under DDH in [Batch.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser/Batch.lean) (batch restriction) and [MultiUser.lean](../CslibFrontier/Crypto/Computational/ElGamal/MultiUser.lean) (adaptive left-or-right oracle), whose formalizations follow [BonehShoup2023] ([bs23](#bs23)) Exercises 10.11 and 11.11.
 
+<a id="bellarepatersonrogaway2014"></a>
+## bellarepatersonrogaway2014
+
+Mihir Bellare, Kenneth G. Paterson, and Phillip Rogaway.
+"Security of Symmetric Encryption against Mass Surveillance."
+*Advances in Cryptology -- CRYPTO 2014*, Lecture Notes in Computer Science, Springer, 2014 (bibliography key `BellarePatersonRogaway2014`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) as conceptual background for algorithm substitution attacks (originally introduced for symmetric encryption) and functionality-maintaining subversion.
+
 <a id="bellman58"></a>
 ## bellman58
 
@@ -2766,6 +2775,15 @@ Ran Canetti.
 Journal of the ACM 67(5), Article 28, 2020; full version Cryptology ePrint Archive 2000/067. https://doi.org/10.1145/3402457 . Locators for the static-UC definitions refer to the ePrint revision of February 11, 2020 (106 pages; printed page = PDF page − 3), read through the Internet Archive copy https://web.archive.org/web/20260904164957id_/https://eprint.iacr.org/2000/067.pdf (SHA-256 `0466f041f546ce6db5e86c7ec81ea12604c4bea6c944b73b4eeac8457564703a`, first recorded in [#5680](https://github.com/cslib-community/cslib-frontier/pull/5680); its SHA-1 matches the archive's digest for that capture); the JACM version was not inspected for those static-UC locators, and its numbering may differ.
 For adaptive corruptions in `Protocols/UC/Adaptive.lean`, `Protocols/UC/AdaptiveToStatic.lean`, and `Protocols/UC/AdaptiveDummyAdversary.lean`, the JACM version (pagination `28:1`–`28:94`) Section 7.1 (JACM pp. 28:69–70; ePrint p. 74), Section 7.1.1 (JACM p. 28:71), Section 7.2 (JACM pp. 28:73–74), JACM p. 28:15, and Claim 11 (JACM p. 28:43) were checked for adaptive corruptions, static-corruption restriction, the corruption-status query, standard PID-wise ideal-functionality corruption, and dummy-adversary completeness; the formalization provides a call-bounded statistical snapshot corruption model (`P.view` snapshots of every party after each inner activation, where `P.view` is arbitrary and may hide stored coins, and global inner-activation counts are exposed; Canetti §7.1.1's write-once storage restriction, mandatory coin exposure, per-party activation granularity, PPT time bounds, and adaptive composition stay open).
 For fixed-arity multi-session composition in [Protocols/UC/MultiSession.lean](../CslibFrontier/Crypto/Protocols/UC/MultiSession.lean), Section 6.1 Theorem 22 (JACM p. `28:58`; ePrint p. `61`), Corollaries 23 and 24 (JACM p. `28:59`; ePrint p. `62`), and Section 6.3 (JACM p. `28:67`; ePrint p. `70`) were checked; this adapts them to a fixed finite `Fin m` session family in the static-corruption, call-bounded model, and dynamic `SID` creation and full Theorem 22 stay open.
+
+<a id="canettidworknaorostrovsky1997"></a>
+## canettidworknaorostrovsky1997
+
+Ran Canetti, Cynthia Dwork, Moni Naor, and Rafail Ostrovsky.
+"Deniable Encryption."
+*Advances in Cryptology -- CRYPTO '97*, Lecture Notes in Computer Science, Springer, 1997 (bibliography key `CanettiDworkNaorOstrovsky1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [DeniableEncryption.lean](../CslibFrontier/Crypto/Protocols/Subversion/DeniableEncryption.lean) for sender-deniable encryption and the translucent-set parity bit-encryption construction.
 
 <a id="canettihalevikatz2004"></a>
 ## canettihalevikatz2004
@@ -8696,6 +8714,15 @@ Ilya Mironov.
 "Rényi Differential Privacy."
 *2017 IEEE 30th Computer Security Foundations Symposium (CSF)*, 263–275, IEEE, 2017. https://doi.org/10.1109/CSF.2017.11 ; preprint arXiv:1702.07476v3, https://arxiv.org/abs/1702.07476v3 . Checked against the arXiv:1702.07476v3 LaTeX source (`renyi.tex`, SHA-256 `3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef`) on 2026-11-22: Definitions 1–2 (pure and approximate differential privacy), Definition 3 (Section III, Rényi divergence `D_α(P ‖ Q)` of order `α > 1` in natural logarithms, with `α = 1` defined by the KL limit), Definition 4 (Section III, `(α, ε)`-Rényi differential privacy), Section III "Post-processing" (`D_α(g(P) ‖ g(Q)) ≤ D_α(P ‖ Q)`), Proposition 1 (Section III, adaptive sequential composition), Proposition 3 (Section IV, conversion from `(α, ε)`-RDP to `(ε + log(1/δ)/(α - 1), δ)`-DP), Section V Lemma 1 (`2 α ε²`, citing [bunsteinke16](#bunsteinke16), Proposition 3.3 for the sharp `α ε² / 2` bound), Proposition 5 (Section VI-A, randomized response), and Appendix A (nonnegativity `0 ≤ D_α(P ‖ Q)`).
 IEEE CSF page numbers and DOI were taken from the bibliographic record.
+
+<a id="mironovstephensdavidowitz2015"></a>
+## mironovstephensdavidowitz2015
+
+Ilya Mironov and Noah Stephens-Davidowitz.
+"Cryptographic Reverse Firewalls."
+*Advances in Cryptology -- EUROCRYPT 2015*, Lecture Notes in Computer Science, Springer, 2015 (bibliography key `MironovStephensDavidowitz2015`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers or proceedings pagination are attributed here (primary-source verification is tracked under #18400).
+Cited in [ReverseFirewall.lean](../CslibFrontier/Crypto/Protocols/Subversion/ReverseFirewall.lean) for cryptographic reverse firewalls (functionality maintenance, exfiltration resistance, and security preservation) and the ElGamal re-randomization firewall.
 
 <a id="mirroknivetta04"></a>
 ## mirroknivetta04

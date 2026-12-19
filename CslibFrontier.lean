@@ -4719,6 +4719,7 @@ public import CslibFrontier.Logics.Propositional.SigmaThree
 public import CslibFrontier.Probability.Minimax.Fano
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Computability.Circuit.Monotone.PebblingLifting
+public import CslibFrontier.Crypto.Protocols.Subversion.DeniableEncryption
 public import CslibFrontier.Crypto.Computational.HashChainAuth
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceCuts
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
@@ -12177,6 +12178,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.TotalDegreeDimension
 public import CslibFrontier.MachineLearning.StatisticalQuery.Parity
 public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtocol.GavinskyLovett
 public import CslibFrontier.Computability.Automata.MPDA.Emptiness
+public import CslibFrontier.Crypto.Protocols.Subversion.ReverseFirewall
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Node
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
