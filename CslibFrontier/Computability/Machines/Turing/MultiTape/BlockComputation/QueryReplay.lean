@@ -37,6 +37,8 @@ block labels are charged by the caller.
   `live_runFrom_loadView`: the subroutine takes exactly its requested duration.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
@@ -187,8 +189,8 @@ theorem Represents.applyAction {s : Config k Q} {c : Cfg k Bool Q w} {base : Fin
       simp only [Action.apply_workTapes, hw]
       by_cases he : i = s.heads h
       · subst i
-        rw [List.getD_set_self (hin h), cellOfCode_symbolCode, hs.heads h, Function.update_self]
-      · rw [List.getD_set_ne (Ne.symm he), hs.cells h i hlen, Function.update_of_ne]
+        rw [getD_set_self (hin h), cellOfCode_symbolCode, hs.heads h, Function.update_self]
+      · rw [getD_set_ne (Ne.symm he), hs.cells h i hlen, Function.update_of_ne]
         exact fun heq => he (by exact_mod_cast add_left_cancel (heq.trans (hs.heads h)))
 
 /-- The duration counter does not change the represented native data. -/

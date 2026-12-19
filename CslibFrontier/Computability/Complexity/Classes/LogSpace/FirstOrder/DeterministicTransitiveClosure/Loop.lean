@@ -39,6 +39,8 @@ and at another when it fails, so no inductive counting is needed.
 * [N. Immerman, *Languages That Capture Complexity Classes*, Theorem 4.2][Immerman1987]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Logic.FO.Ordered.DTCModelChecker
@@ -168,7 +170,7 @@ private theorem MainInv.set {us : Fin k → Fin n} {m : ℕ} {regs : List ℕ}
     (h : MainInv n B base k regs₀ us m regs) {j x : ℕ} (hj : base + 2 * k ≤ j)
     (hj' : j ≠ base + 2 * k + 1) (hx : x ≤ B) : MainInv n B base k regs₀ us m (regs.set j x) :=
   h.of_agree (List.length_set ..) (List.forall_mem_set_of_forall_mem h.kept.bounded hx)
-    fun i hi => List.getD_set_ne (by omega)
+    fun i hi => getD_set_ne (by omega)
 
 private theorem MainInv.of_kept {us : Fin k → Fin n} {m : ℕ} {regs regs' : List ℕ} {base' : ℕ}
     (h : MainInv n B base k regs₀ us m regs) (hk : Kept B base' regs regs')
@@ -247,9 +249,9 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
           (Reaches.refl _)
       · refine ⟨⟨by rw [List.length_set, hl₁, hl], fun i hi => ?_,
           List.forall_mem_set_of_forall_mem hB₁ (by omega)⟩, fun i => ?_, ?_⟩
-        · rw [List.getD_set_ne (by omega), hout₁ i (by omega), hmain.kept.getD_eq i hi]
-        · rw [List.getD_set_ne (by omega), hin₁ i, Equiv.symm_apply_apply]
-        · exact List.getD_set_self (by rw [hl₁, hl]; omega)
+        · rw [getD_set_ne (by omega), hout₁ i (by omega), hmain.kept.getD_eq i hi]
+        · rw [getD_set_ne (by omega), hin₁ i, Equiv.symm_apply_apply]
+        · exact getD_set_self (by rw [hl₁, hl]; omega)
   | succ e ih =>
     rintro j regs he hj ⟨hmain, hc, hcase⟩
     have hjN : j < n ^ k := by omega
@@ -307,17 +309,17 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
         refine cont _ (hpre.trans (reaches_lt_yes h10 hB₂ ((flag_lt_one (hf₂.trans hf)).mpr rfl)
           (reaches_assign h11 hB₂ (v := 1) (Expr.eval_const ..)
           (reaches_assign h12 (List.forall_mem_set_of_forall_mem hB₂ h1B) (v := j)
-            (by rw [Expr.eval_reg, List.getD_set_ne (by omega), hc₂])
+            (by rw [Expr.eval_reg, getD_set_ne (by omega), hc₂])
           (reaches_assign h13 (List.forall_mem_set_of_forall_mem
               (List.forall_mem_set_of_forall_mem hB₂ h1B) (by omega)) (v := j + 1)
-            (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, List.getD_set_ne (by omega),
-              List.getD_set_ne (by omega), hc₂]) (Reaches.refl _)))))) ⟨hmain₃, ?_, Or.inr
+            (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, getD_set_ne (by omega),
+              getD_set_ne (by omega), hc₂]) (Reaches.refl _)))))) ⟨hmain₃, ?_, Or.inr
           ⟨ys, ?_, ?_, by omega, hE, fun y' hy' hE' => ?_⟩⟩
-        · exact List.getD_set_self (by simp only [List.length_set]; omega)
-        · rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega),
-            List.getD_set_self (by omega)]
-        · rw [List.getD_set_ne (by omega),
-            List.getD_set_self (by simp only [List.length_set]; omega), hys]
+        · exact getD_set_self (by simp only [List.length_set]; omega)
+        · rw [getD_set_ne (by omega), getD_set_ne (by omega),
+            getD_set_self (by omega)]
+        · rw [getD_set_ne (by omega),
+            getD_set_self (by simp only [List.length_set]; omega), hys]
         · exact (Nat.lt_succ_iff_lt_or_eq.mp hy').elim (fun hlt => absurd hE' (hnone y' hlt))
             fun heq => finFunctionFinEquiv.injective (Fin.ext (heq.trans hys.symm))
       · -- a second successor: the walk stops
@@ -332,8 +334,8 @@ private theorem loop_scan (hP : P.CodeAt b (dtcCode b base k src dst body T F))
       refine cont _ (hpre.trans (reaches_assign h13 hB₂ (v := j + 1)
         (by rw [Expr.eval_add, Expr.eval_reg, Expr.eval_const, hc₂]) (Reaches.refl _)))
         ⟨hmain₂.set (j := base + 2 * k) le_rfl (by omega) (by omega),
-          List.getD_set_self (by omega), ?_⟩
-      rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), hf₂, hs₂]
+          getD_set_self (by omega), ?_⟩
+      rw [getD_set_ne (by omega), getD_set_ne (by omega), hf₂, hs₂]
       have hlt_j (y' : Fin k → Fin n) (hy' : (finFunctionFinEquiv y' : ℕ) < j + 1)
           (hE' : E us y') : (finFunctionFinEquiv y' : ℕ) < j :=
         Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hy') fun heq =>
@@ -411,8 +413,8 @@ private theorem loop_main (hP : P.CodeAt b (dtcCode b base k src dst body T F))
         ((regs.set (base + 2 * k + 2) 0).set (base + 2 * k) 0) :=
       ⟨(hinv.set (j := base + 2 * k + 2) (by omega) (by omega) (Nat.zero_le _)).set
           (j := base + 2 * k) le_rfl (by omega) (Nat.zero_le _),
-        List.getD_set_self (by simp only [List.length_set]; omega),
-        Or.inl ⟨by rw [List.getD_set_ne (by omega), List.getD_set_self (by omega)],
+        getD_set_self (by simp only [List.length_set]; omega),
+        Or.inl ⟨by rw [getD_set_ne (by omega), getD_set_self (by omega)],
           fun y hy => absurd hy (Nat.not_lt_zero _)⟩⟩
     have hr : P.Reaches w (P.Running B) ⟨b + k + 1, regs⟩
         ⟨b + k + 5, (regs.set (base + 2 * k + 2) 0).set (base + 2 * k) 0⟩ :=
@@ -465,10 +467,10 @@ theorem reaches_dtcCode {P : CounterProgram} {w : List Bool} {n B b base k T F :
   obtain ⟨regs₁, hr₁, hl₁, hout₁, hin₁, hB₁⟩ := reaches_loadCode (w := w) h1
     (by omega) hnB hB hsrc
   have hinv : MainInv n B base k regs₀ s₀ 0 (regs₁.set (base + 2 * k + 1) 0) :=
-    ⟨⟨by rw [List.length_set, hl₁], fun i hi => by rw [List.getD_set_ne (by omega),
+    ⟨⟨by rw [List.length_set, hl₁], fun i hi => by rw [getD_set_ne (by omega),
         hout₁ i (by omega)], List.forall_mem_set_of_forall_mem hB₁ (Nat.zero_le _)⟩,
-      fun i => by rw [List.getD_set_ne (by omega), hin₁ i],
-      List.getD_set_self (by omega)⟩
+      fun i => by rw [getD_set_ne (by omega), hin₁ i],
+      getD_set_self (by omega)⟩
   obtain ⟨res, regs', hres, hr', hk'⟩ :=
     loop_main hP hbase hlen h0 hNB hnB h1B hdst hbody _ 0 s₀ _ rfl (Nat.zero_le _) hinv
   refine ⟨res, regs', ?_, hr₁.trans (reaches_assign h2 hB₁ (Expr.eval_const ..) hr'), hk'⟩

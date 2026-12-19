@@ -69,6 +69,8 @@ Squaring and summing over outcomes in which every qubit of `S` reads `1` yields
 * [L. Fortnow, J. Rogers, *Complexity limitations on quantum computation*][FortnowRogers1999]
 -/
 
+open Cslib.ForMathlib.List (getD_set_ne)
+
 @[expose] public section
 
 namespace Cslib.Quantum
@@ -258,7 +260,7 @@ theorem getD_foldl_pathStep_of_forall_ne (gs : List GateCode) {j : ℕ}
   | cons g gs ih =>
     obtain ⟨_ | _, t, cs⟩ := g <;> simp only [List.foldl_cons, pathStep] <;>
       rw [ih (fun g' hg' => havoid g' (List.mem_cons_of_mem _ hg')),
-        List.getD_set_ne (havoid _ List.mem_cons_self)]
+        getD_set_ne (havoid _ List.mem_cons_self)]
 
 section ClassifiedPathSum
 

@@ -51,6 +51,8 @@ decision procedure for monadic languages.
 * [L. Libkin, *Elements of Finite Model Theory*][Libkin2004]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Logic.FO
@@ -159,8 +161,8 @@ private theorem mem_satList {n : ℕ} {T : List (ℕ × List ℕ)} {V : ℕ} :
       refine Fin.ext ?_
       rw [val_assign (hset i hi)]
       by_cases hyx : y = x
-      · subst hyx; rw [Function.update_self, List.getD_set_self hx]
-      · rw [Function.update_of_ne hyx, val_assign ha, List.getD_set_ne (Ne.symm hyx)]
+      · subst hyx; rw [Function.update_self, getD_set_self hx]
+      · rw [Function.update_of_ne hyx, val_assign ha, getD_set_ne (Ne.symm hyx)]
     constructor
     · intro h m
       have hm := (mem_satList φ hV.2 (by simp [hl]) (hset m m.isLt)).1 (h m m.isLt)

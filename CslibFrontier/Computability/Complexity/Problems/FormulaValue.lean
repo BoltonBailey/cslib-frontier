@@ -103,6 +103,8 @@ transducer over the framed prefix token stream
 * [R. E. Ladner, *The circuit value problem is log space complete for P*][Ladner1975]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 open Cslib.Circuits Cslib.Circuits.Boolean
@@ -768,7 +770,7 @@ private theorem reaches_skipTokCode_loop {P : CounterProgram} (x : FormulaValueI
         some false := by
       rw [w_tok_bit x hk (by omega), getElem?_delimit_two_mul_length]
     have hgd : (regs.set ptrReg (tokOff x.formula.tokens k + 2 * u.length)).getD ptrReg 0 =
-        tokOff x.formula.tokens k + 2 * u.length := List.getD_set_self hptr
+        tokOff x.formula.tokens k + 2 * u.length := getD_set_self hptr
     cp_step [h0, hgd, hbit]
     cp_step [h2, hgd, List.set_set,
       show tokOff x.formula.tokens k + 2 * u.length + 1 =
@@ -781,7 +783,7 @@ private theorem reaches_skipTokCode_loop {P : CounterProgram} (x : FormulaValueI
         some true := by
       rw [w_tok_bit x hk (by omega), getElem?_delimit_two_mul hjlt]
     have hgd : (regs.set ptrReg (tokOff x.formula.tokens k + 2 * j)).getD ptrReg 0 =
-        tokOff x.formula.tokens k + 2 * j := List.getD_set_self hptr
+        tokOff x.formula.tokens k + 2 * j := getD_set_self hptr
     cp_step [h0, hgd, hbit]
     cp_step [h1, hgd, List.set_set,
       show tokOff x.formula.tokens k + 2 * j + 2 =
@@ -858,7 +860,7 @@ private theorem reaches_endPosCode_leaf {P : CounterProgram} (x : FormulaValueIn
   cp_step [h2, hrc, hbit1]
   cp_step [h3, hrb, Nat.add_sub_cancel]
   have hskip_run := reaches_skipTokCode x (regs := regs.set balReg bal₀) hskip
-    (by simp [hcur]) hklt (by rw [List.getD_set_ne hne.symm]; exact hrc) hB
+    (by simp [hcur]) hklt (by rw [getD_set_ne hne.symm]; exact hrc) hB
     (List.forall_mem_set_of_forall_mem hregs hbal0_le)
   simpa only [hlen1, List.set_comm _ _ hne.symm] using hskip_run
 
@@ -904,7 +906,7 @@ private theorem reaches_endPosCode_not {P : CounterProgram} (x : FormulaValueIns
   cp_step [h4, hrc, hbit3]
   have hskip_run := reaches_skipTokCode x hskip hcur hklt hrc hB hregs
   have hnext := ih (bal₀' := bal₀) (by simp [hcur]) (by simp [hbal]) hdrop1 (by omega) (by omega)
-    (List.getD_set_self hcur) (by rw [List.getD_set_ne hne]; exact hrb)
+    (getD_set_self hcur) (by rw [getD_set_ne hne]; exact hrb)
     (List.forall_mem_set_of_forall_mem hregs ((tokOff_le _ _).trans hB))
   refine hskip_run.trans ?_
   simpa only [Formula.tokens, List.length_cons, List.set_set,
@@ -963,7 +965,7 @@ private theorem reaches_endPosCode_binary {P : CounterProgram} (x : FormulaValue
   cp_step [h4, hrc, hbit3]
   cp_step [h5, hrb]
   have hskip_run := reaches_skipTokCode x (regs := regs.set balReg (bal₀ + 1 + 1)) hskip
-    (by simp [hcur]) hklt (by rw [List.getD_set_ne hne.symm]; exact hrc) hB
+    (by simp [hcur]) hklt (by rw [getD_set_ne hne.symm]; exact hrc) hB
     (List.forall_mem_set_of_forall_mem hregs (by omega))
   set regs1 := (regs.set balReg (bal₀ + 1 + 1)).set curReg (tokOff x.formula.tokens (k + 1))
   have hregs1B : ∀ r ∈ regs1, r ≤ B :=
@@ -971,8 +973,8 @@ private theorem reaches_endPosCode_binary {P : CounterProgram} (x : FormulaValue
       (List.forall_mem_set_of_forall_mem hregs (by omega)) ((tokOff_le _ _).trans hB)
   have hrun0 := ih0 (k' := k + 1) (bal₀' := bal₀ + 1) (suf' := F1.tokens ++ suf) (regs' := regs1)
     (by simp [regs1, hcur]) (by simp [regs1, hbal]) hdrop1 (by omega) (by omega)
-    (List.getD_set_self (by simp [hcur]))
-    (by rw [List.getD_set_ne hne, List.getD_set_self hbal]) hregs1B
+    (getD_set_self (by simp [hcur]))
+    (by rw [getD_set_ne hne, getD_set_self hbal]) hregs1B
   set regs2 := (regs1.set curReg
     (tokOff x.formula.tokens (k + 1 + F0.tokens.length))).set balReg (bal₀ + 1)
   have hregs2B : ∀ r ∈ regs2, r ≤ B :=
@@ -980,8 +982,8 @@ private theorem reaches_endPosCode_binary {P : CounterProgram} (x : FormulaValue
       (List.forall_mem_set_of_forall_mem hregs1B ((tokOff_le _ _).trans hB)) (by omega)
   have hrun1 := ih1 (k' := k + 1 + F0.tokens.length) (bal₀' := bal₀) (suf' := suf) (regs' := regs2)
     (by simp [regs2, regs1, hcur]) (by simp [regs2, regs1, hbal]) hdrop2 (by omega) (by omega)
-    (by rw [List.getD_set_ne hne.symm, List.getD_set_self (by simp [regs1, hcur])])
-    (List.getD_set_self (by simp [regs1, hbal])) hregs2B
+    (by rw [getD_set_ne hne.symm, getD_set_self (by simp [regs1, hcur])])
+    (getD_set_self (by simp [regs1, hbal])) hregs2B
   refine (hskip_run.trans hrun0).trans ?_
   have hset_eq : (regs2.set curReg
       (tokOff x.formula.tokens (k + 1 + F0.tokens.length + F1.tokens.length))).set balReg bal₀ =
@@ -1075,11 +1077,11 @@ private theorem reaches_endPosCode {P : CounterProgram} (x : FormulaValueInstanc
     omega
   cp_step [h0]
   have hrc' : (regs.set balReg 1).getD curReg 0 = tokOff x.formula.tokens k := by
-    rw [List.getD_set_ne hne.symm]
+    rw [getD_set_ne hne.symm]
     exact hrc
   have hloop := reaches_endPosCode_loop x hcode hne hB G (k := k) (bal₀ := 0) (suf := suf)
     (regs := regs.set balReg 1) (by simp [hcur]) (by simp [hbal]) hdrop hk hbalB
-    hrc' (List.getD_set_self hbal) (List.forall_mem_set_of_forall_mem hregs (by omega))
+    hrc' (getD_set_self hbal) (List.forall_mem_set_of_forall_mem hregs (by omega))
   refine hloop.trans ?_
   have hregs'B : ∀ r ∈ ((regs.set balReg 1).set curReg
       (tokOff x.formula.tokens (k + G.tokens.length))).set balReg 0, r ≤ B :=
@@ -1089,7 +1091,7 @@ private theorem reaches_endPosCode {P : CounterProgram} (x : FormulaValueInstanc
       (Nat.zero_le _)
   have hgd0 : (((regs.set balReg 1).set curReg
       (tokOff x.formula.tokens (k + G.tokens.length))).set balReg 0).getD balReg 0 = 0 :=
-    List.getD_set_self (by simp [hbal])
+    getD_set_self (by simp [hbal])
   cp_step [h1, hgd0]
   have heq : ((regs.set balReg 1).set curReg
       (tokOff x.formula.tokens (k + G.tokens.length))).set balReg 0 =

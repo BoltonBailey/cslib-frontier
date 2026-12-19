@@ -53,6 +53,8 @@ included.
 * [M. Sipser, *Introduction to the Theory of Computation*, Section 8.5][Sipser2013]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 @[expose] public section
 
 universe u v u' v' u'' v''
@@ -324,10 +326,10 @@ private theorem reachesOut_scanCode_step (hC : Correct n C w) {b : ℕ}
       List.forall_mem_set_of_forall_mem hB₂
         (by rw [domainRank_succ, ite_eq_left hin] at hrank; exact hrank)
     refine ⟨regs₂.set 3 (I.domainRank e n k + 1), ?_,
-      by rw [List.getD_set_ne (by omega), hk₂ 4 (by omega), h4], hB₃,
-      List.getD_set_self (by simp only [List.length_set]; omega),
-      by rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
-      by rw [List.getD_set_ne (by omega), List.getD_set_self (by omega), domainRank_succ,
+      by rw [getD_set_ne (by omega), hk₂ 4 (by omega), h4], hB₃,
+      getD_set_self (by simp only [List.length_set]; omega),
+      by rw [getD_set_ne (by omega), getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
+      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_succ,
         ite_eq_left hin],
       by simp only [List.length_set, hlen₂'], List.forall_mem_set_of_forall_mem hB₃ (by omega)⟩
     have hreach := hreach₁₂.trans (ReachesOut.emit hy₀ hB₂
@@ -336,9 +338,9 @@ private theorem reachesOut_scanCode_step (hC : Correct n C w) {b : ℕ}
     simpa only [hin, ↓reduceIte] using hreach
   | false =>
     have hnot : ¬ I.InDomain e n k := fun h => Bool.false_ne_true (hdomk.mpr h)
-    refine ⟨regs₂, ?_, by rw [hk₂ 4 (by omega), h4], hB₂, List.getD_set_self (by omega),
-      by rw [List.getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
-      by rw [List.getD_set_ne (by omega), hk₂ 3 (by omega), h3, domainRank_succ,
+    refine ⟨regs₂, ?_, by rw [hk₂ 4 (by omega), h4], hB₂, getD_set_self (by omega),
+      by rw [getD_set_ne (by omega), hk₂ 0 (by omega), h0'],
+      by rw [getD_set_ne (by omega), hk₂ 3 (by omega), h3, domainRank_succ,
         ite_eq_right hnot]; rfl,
       by simp only [List.length_set, hlen₂'], List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
     simpa only [Bool.false_eq_true, hnot, ↓reduceIte] using hreach₁₂
@@ -369,9 +371,9 @@ private theorem reachesOut_scanCode (hC : Correct n C w) {b : ℕ}
       by rw [hl]; omega, hB'⟩)
     (reachesOut_scanCode_step hC hcoords hdom hy₀ hy₁ hy₂ hnB hNB regs hlen)
     (regs.set 3 0) hB₀
-    ⟨List.getD_set_self (by simp only [List.length_set]; omega),
-      by rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), h0],
-      by rw [List.getD_set_ne (by omega), List.getD_set_self (by omega), domainRank_zero],
+    ⟨getD_set_self (by simp only [List.length_set]; omega),
+      by rw [getD_set_ne (by omega), getD_set_ne (by omega), h0],
+      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_zero],
       by simp only [List.length_set], List.forall_mem_set_of_forall_mem hB₀ (Nat.zero_le _)⟩
   refine ⟨regsN, ?_, hlN, h0N, h3N, hBN⟩
   have hreach := ReachesOut.assign h₀ hB (hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _)))
@@ -520,11 +522,11 @@ private theorem reaches_unrankCode_step (hC : Correct n C w) {m A r u₀ u : ℕ
     have hnot : ¬ I.InDomain e n u := fun h => Bool.false_ne_true (hres'.mpr h)
     rw [ite_eq_right Bool.false_ne_true] at hreach₁₂
     exact ⟨regs₂.set 4 (u + 1), hreach₁₂.trans (by cp_step [h4₂]),
-      List.getD_set_self (by omega),
-      by rw [List.getD_set_ne (by omega), h5₂, domainRank_succ, ite_eq_right hnot]; rfl,
-      by rw [List.getD_set_ne (by omega), h7₂], by rw [List.length_set, hlen₂'],
+      getD_set_self (by omega),
+      by rw [getD_set_ne (by omega), h5₂, domainRank_succ, ite_eq_right hnot]; rfl,
+      by rw [getD_set_ne (by omega), h7₂], by rw [List.length_set, hlen₂'],
       fun x hx h4' h5' h7' hxm => by
-        rw [List.getD_set_ne (Ne.symm h4'), hkeep₂ x hx h4' h5' h7' hxm],
+        rw [getD_set_ne (Ne.symm h4'), hkeep₂ x hx h4' h5' h7' hxm],
       List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
   | true =>
     have hin : I.InDomain e n u := hres'.mp rfl
@@ -533,18 +535,18 @@ private theorem reaches_unrankCode_step (hC : Correct n C w) {m A r u₀ u : ℕ
       List.forall_mem_set_of_forall_mem hB₂ (by omega)
     rw [ite_eq_left rfl] at hreach₁₂
     refine ⟨(regs₂.set 5 (I.domainRank e n u + 1)).set 4 (u + 1), hreach₁₂.trans ?_,
-      List.getD_set_self (by simp only [List.length_set]; omega),
-      by rw [List.getD_set_ne (by omega), List.getD_set_self (by omega), domainRank_succ,
+      getD_set_self (by simp only [List.length_set]; omega),
+      by rw [getD_set_ne (by omega), getD_set_self (by omega), domainRank_succ,
         ite_eq_left hin],
-      by rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), h7₂],
+      by rw [getD_set_ne (by omega), getD_set_ne (by omega), h7₂],
       by simp only [List.length_set, hlen₂'],
       fun x hx h4' h5' h7' hxm => by
-        rw [List.getD_set_ne (Ne.symm h4'), List.getD_set_ne (Ne.symm h5'),
+        rw [getD_set_ne (Ne.symm h4'), getD_set_ne (Ne.symm h5'),
           hkeep₂ x hx h4' h5' h7' hxm],
       List.forall_mem_set_of_forall_mem hB₃ (by omega)⟩
     cp_step [h5₂, h7₂, hlt]
     cp_step [h5₂]
-    cp_step [List.getD_set_ne (by decide : 5 ≠ 4), h4₂]
+    cp_step [getD_set_ne (by decide : 5 ≠ 4), h4₂]
 
 private theorem reaches_unrankCode_loop (hC : Correct n C w) {m A r u₀ : ℕ} (hm : m ≤ maxArity v')
     (hcoords : P.CodeAt (A + 3) (coordinatesCode d m (A + 3)))
@@ -571,15 +573,15 @@ private theorem reaches_unrankCode_loop (hC : Correct n C w) {m A r u₀ : ℕ} 
   induction u with
   | zero =>
     exact fun _ => ⟨_, Reaches.refl _,
-      by rw [List.getD_set_ne (by omega),
-        List.getD_set_self (by simp only [List.length_set]; omega)],
-      by rw [List.getD_set_self (by simp only [List.length_set]; omega), domainRank_zero],
-      by rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega),
-        List.getD_set_self (by omega)],
+      by rw [getD_set_ne (by omega),
+        getD_set_self (by simp only [List.length_set]; omega)],
+      by rw [getD_set_self (by simp only [List.length_set]; omega), domainRank_zero],
+      by rw [getD_set_ne (by omega), getD_set_ne (by omega),
+        getD_set_self (by omega)],
       by simp only [List.length_set],
       fun x _ h4' h5' h7' _ => by
-        rw [List.getD_set_ne (Ne.symm h5'), List.getD_set_ne (Ne.symm h4'),
-          List.getD_set_ne (Ne.symm h7')], hB₅⟩
+        rw [getD_set_ne (Ne.symm h5'), getD_set_ne (Ne.symm h4'),
+          getD_set_ne (Ne.symm h7')], hB₅⟩
   | succ u ih =>
     intro hu
     obtain ⟨rs, hreach, h4, h5, h7, hl, hkeep, hB'⟩ := ih (by omega)
@@ -818,9 +820,9 @@ private theorem reachesOut_relTableCode_step (hC : Correct n C w) (j : Fin v'.co
     simp only [ht, ↓reduceDIte]
     cases res <;> simpa using hiff
   refine ⟨rs₂, ?_, by rw [hkeep₂ 6 (by omega), h6₁], hB₂,
-    List.getD_set_self (by rw [hl₂, hl₁]; omega),
-    by rw [List.getD_set_ne (by omega), hkeep₂ 0 (by omega), h0₁],
-    by rw [List.getD_set_ne (by omega), hkeep₂ 3 (by omega), h3₁],
+    getD_set_self (by rw [hl₂, hl₁]; omega),
+    by rw [getD_set_ne (by omega), hkeep₂ 0 (by omega), h0₁],
+    by rw [getD_set_ne (by omega), hkeep₂ 3 (by omega), h3₁],
     by rw [List.length_set, hl₂, hl₁], List.forall_mem_set_of_forall_mem hB₂ (by omega)⟩
   refine hreach₁.reachesOut.trans (hreach₂.reachesOut.trans ?_)
   rw [hbit]
@@ -859,8 +861,8 @@ private theorem reachesOut_relTableCode (hC : Correct n C w) (j : Fin v'.count) 
     (fun t rs ⟨h6, _, h3', hl, hB'⟩ => ⟨h6, by simp only [eval_pow, eval_reg, h3'],
       by rw [hl]; omega, hB'⟩)
     (reachesOut_relTableCode_step hC j hunr hrel hy₀ hy₁ hn₀ hn₁ hnB hNB hTB regs hlenD hlenR)
-    regs hB ⟨List.getD_set_self (by omega), by rw [List.getD_set_ne (by omega), h0],
-      by rw [List.getD_set_ne (by omega), h3], by rw [List.length_set],
+    regs hB ⟨getD_set_self (by omega), by rw [getD_set_ne (by omega), h0],
+      by rw [getD_set_ne (by omega), h3], by rw [List.length_set],
       List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)⟩
   refine ⟨regsN, ?_, hlN, h0N, h3N, hBN⟩
   have hreach := hloop.trans (ReachesOut.emit hx hBN (ReachesOut.refl _))

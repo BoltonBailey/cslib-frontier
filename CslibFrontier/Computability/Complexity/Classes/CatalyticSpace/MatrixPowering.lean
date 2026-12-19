@@ -62,6 +62,8 @@ nonnegative integer matrices and exact power-of-two threshold testing:
   Space*, STOC 2014][BuhrmanCleveKouckyLoffSpeelman2014]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity
@@ -549,7 +551,7 @@ private theorem mp_forLoop {w : List Bool}
     Reaches.forLoop_init (P := matPowThresholdCatProgram) (w := w) (B := B)
       hInit hHead hInc hidx (hbd ▸ List.getD_le_of_forall_le hB boundReg)
       (fun k rg ct => (∀ i < idxReg, rg.getD i 0 = regs.getD i 0) ∧ CatInv k ct)
-      (fun _ _ _ _ ⟨hr, hc⟩ => ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hr i hi), hc⟩)
+      (fun _ _ _ _ ⟨hr, hc⟩ => ⟨fun i hi => (getD_set_ne (by omega)).trans (hr i hi), hc⟩)
       (fun _ _ _ _ ⟨hr, _⟩ => by simp only [eval_reg, hr boundReg hbLt, hbd])
       (fun k hk rg ct hBg hlg hix ⟨hr, hc⟩ => by
         obtain ⟨rg1, ct1, hb, hB1, hlen1, hreg1, hc1⟩ := hbody k hk rg ct hBg hlg hr hix hc
@@ -1306,25 +1308,25 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance) {B k' : �
     (P := matPowThresholdCatProgram) (w := I.encode) (cat := cat)
     (v := encodeMatPowStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)) hB63 hlen63
     (show matPowThresholdCatProgram.instr 63 = _ from rfl)
-    (by simp only [eval_add, eval_mul, eval_reg, eval_const, List.getD_set_ne (show 21 ≠ 15 by
-      decide), List.getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17,
+    (by simp only [eval_add, eval_mul, eval_reg, eval_const, getD_set_ne (show 21 ≠ 15 by
+      decide), getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17,
       encodeStack_push_next wT sgn hph8 rest])
     (encodeMatPowStack_le_bound (by simp; omega) hMB.pow37_le)
   obtain ⟨regs', cat', hmul, hB', hlen', hreg', hcl', hmat', hoth'⟩ :=
     reaches_addMulBlock (w := I.encode) dstFin.isLt (by omega) (by omega) hdisj.1 hdisj.2
       hMB.two_bitWidth_le opSgn _ cat hB92 hlen92
-      ((hne92 0 (by decide)).trans ((List.getD_set_ne (by decide)).trans hI.r0))
-      ((hne92 8 (by decide)).trans ((List.getD_set_ne (by decide)).trans hI.r8))
-      ((hne92 18 (by decide)).trans ((List.getD_set_ne (by decide)).trans h58_18))
-      ((hne92 19 (by decide)).trans ((List.getD_set_ne (by decide)).trans h58_19))
-      ((hne92 20 (by decide)).trans ((List.getD_set_ne (by decide)).trans h58_20))
-      ((hne92 21 (by decide)).trans (List.getD_set_self (by omega))) hclen
+      ((hne92 0 (by decide)).trans ((getD_set_ne (by decide)).trans hI.r0))
+      ((hne92 8 (by decide)).trans ((getD_set_ne (by decide)).trans hI.r8))
+      ((hne92 18 (by decide)).trans ((getD_set_ne (by decide)).trans h58_18))
+      ((hne92 19 (by decide)).trans ((getD_set_ne (by decide)).trans h58_19))
+      ((hne92 20 (by decide)).trans ((getD_set_ne (by decide)).trans h58_20))
+      ((hne92 21 (by decide)).trans (getD_set_self (by omega))) hclen
   exact ⟨regs', cat', (hto63.trans hs63).trans hmul, hB', hlen',
     fun i hi => (hreg' i (by omega)).trans
-      ((hne92 i (by omega)).trans (List.getD_set_ne (by omega))),
+      ((hne92 i (by omega)).trans (getD_set_ne (by omega))),
     (hreg' 15 (by decide)).trans (hself92 (by decide)),
     (hreg' 16 (by decide)).trans ((hne92 16 (by decide)).trans
-      ((List.getD_set_ne (by decide)).trans h58_16)),
+      ((getD_set_ne (by decide)).trans h58_16)),
     hcl', hmat', hoth'⟩
 
 /-- Odd phase (`ph ∈ {1, 3, 5, 7}`) of `reaches_matPow_oneStep_succ` (`64 → 46`): pushes the child
@@ -1391,12 +1393,12 @@ private theorem reaches_matPow_succ_odd {w : List Bool} {B d : ℕ}
   obtain ⟨hs72, hB', hlen', hne', hself'⟩ := Reaches.assign_bound
     (P := matPowThresholdCatProgram) (w := w) (cat := cat) (v := rest.length + 1) hB72 hlen72
     (show matPowThresholdCatProgram.instr 72 = _ from rfl)
-    (by simp only [eval_add, eval_reg, eval_const, List.getD_set_ne (show 15 ≠ 16 by decide),
+    (by simp only [eval_add, eval_reg, eval_const, getD_set_ne (show 15 ≠ 16 by decide),
       r65, h58_16]) (by omega)
   exact ⟨(r65.set 15 s2).set 16 (rest.length + 1), (hs64.trans hto72).trans hs72, hB', hlen',
     fun i hi => (hne' i (by omega)).trans
-      ((List.getD_set_ne (by omega)).trans (hne65 i (by omega))),
-    (hne' 15 (by decide)).trans (List.getD_set_self (by simp [r65, hlen58])), hself' (by decide)⟩
+      ((getD_set_ne (by omega)).trans (hne65 i (by omega))),
+    (hne' 15 (by decide)).trans (getD_set_self (by simp [r65, hlen58])), hself' (by decide)⟩
 
 private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' : ℕ}
     (hMB : MatPowBounds I B) (f : MatPowFrame) (rest : List MatPowFrame)
@@ -1432,7 +1434,7 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B k' 
     (by simp only [eval_add, eval_mul, eval_sub, eval_reg, eval_const, hI.r6, h54_16, hk,
       Nat.add_sub_cancel]) (by omega)
     (by simp only [eval_add, eval_mul, eval_sub, eval_reg, eval_const,
-      List.getD_set_ne (show 19 ≠ 6 by decide), List.getD_set_ne (show 19 ≠ 16 by decide),
+      getD_set_ne (show 19 ≠ 6 by decide), getD_set_ne (show 19 ≠ 16 by decide),
       hI.r6, h54_16, hk, Nat.add_sub_cancel]) (by omega)
   have h58_lt15 (i : ℕ) (hi : i < 15) : _ = r54.getD i 0 := h58_ne i (by omega) (by omega)
   have hI58 : InstanceRegs I _ := hI.of_eq 15 (by decide) h58_lt15
@@ -1618,7 +1620,7 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
     (show matPowThresholdCatProgram.instr 48 = _ from rfl)
     (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h15, encodeMatPowStack,
       encodeStackBase_cons_mod hf37]) hfB
-    (by simp only [eval_div, eval_reg, eval_const, List.getD_set_ne (show 17 ≠ 15 by decide),
+    (by simp only [eval_div, eval_reg, eval_const, getD_set_ne (show 17 ≠ 15 by decide),
       h15, encodeMatPowStack, encodeStackBase_cons_div hf37]) hrest_B
   let dstFin := matPowTarget d rest.length f.whichTarget
   have hto54 := reaches_matPow_target (w := I.encode) f rest hrest _ cat hB49 hlen49
@@ -1631,15 +1633,15 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B : ℕ}
   have hB54 : ∀ x ∈ r54, x ≤ B := List.forall_mem_set_of_forall_mem hB49 hdstB
   have hlen54 : r54.length = 28 := by simp [r54, hlen]
   have h54_lt15 (i : ℕ) (hi : i < 15) : r54.getD i 0 = regs.getD i 0 :=
-    (List.getD_set_ne (by omega)).trans (h49_ne i (by omega) (by omega))
+    (getD_set_ne (by omega)).trans (h49_ne i (by omega) (by omega))
   have hI54 : InstanceRegs I r54 := hI.of_eq 15 (by decide) h54_lt15
   have h54_15 : r54.getD 15 0 = encodeMatPowStack rest :=
-    (List.getD_set_ne (by decide)).trans (h49_15 (by decide))
+    (getD_set_ne (by decide)).trans (h49_15 (by decide))
   have h54_16 : r54.getD 16 0 = rest.length :=
-    (List.getD_set_ne (by decide)).trans ((h49_ne 16 (by decide) (by decide)).trans h16)
+    (getD_set_ne (by decide)).trans ((h49_ne 16 (by decide) (by decide)).trans h16)
   have h54_17 : r54.getD 17 0 = encodeMatPowFrame f :=
-    (List.getD_set_ne (by decide)).trans (h49_17 (by decide) (by decide))
-  have h54_18 : r54.getD 18 0 = dstFin.val := List.getD_set_self (by simp [hlen])
+    (getD_set_ne (by decide)).trans (h49_17 (by decide) (by decide))
+  have h54_18 : r54.getD 18 0 = dstFin.val := getD_set_self (by simp [hlen])
   have hpre54 := (hs46.trans hs478).trans hto54
   cases hk : d - rest.length with
   | zero =>
@@ -1775,7 +1777,7 @@ private theorem reaches_clog_loop {w : List Bool} {B lInit rTarget rLog rPow tar
       obtain ⟨hs12, hB2, hlen2, hne2, h2L, h2P⟩ := Reaches.assign_pair (w := w) (cat := cat)
         (v₁ := k + 1) (v₂ := 2 ^ (k + 1)) hBg hlg hi1 hi2
         (by simp only [eval_add, eval_reg, eval_const, hLg]) (by omega)
-        (by simp only [eval_mul, eval_const, eval_reg, List.getD_set_ne hneLP, hPg, pow_succ'])
+        (by simp only [eval_mul, eval_const, eval_reg, getD_set_ne hneLP, hPg, pow_succ'])
         ((Nat.pow_le_pow_right (by decide) (by omega)).trans hpB)
       obtain ⟨rg', htail, hB', hlen', hne', hL', hP'⟩ := ih (k + 1) _ (by omega) hB2 hlen2
         ((hne2 rTarget hneLT.symm hnePT.symm).trans hTg) (h2L hneLP hLog) (h2P hPow)
@@ -2021,8 +2023,8 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
       h31_ne 10 (by decide), h31_ne 11 (by decide), h10, h11, hxf])
     (by cases xBit <;> simp [h1B])
     (by simp only [eval_div, eval_add, eval_reg, eval_const,
-      List.getD_set_self (show 26 < (rg27a.set 25 _).length by rw [hlen31]; decide),
-      List.getD_set_ne (show 26 ≠ 10 by decide), List.getD_set_ne (show 26 ≠ 11 by decide),
+      getD_set_self (show 26 < (rg27a.set 25 _).length by rw [hlen31]; decide),
+      getD_set_ne (show 26 ≠ 10 by decide), getD_set_ne (show 26 ≠ 11 by decide),
       h31_ne 10 (by decide), h31_ne 11 (by decide), h10, h11, hcf])
     (by cases carryNext <;> simp [h1B])
   exact ⟨(hs27a.trans h28_31).trans hs312, hB33, hlen33,
@@ -2131,7 +2133,7 @@ private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
         hoth_plus⟩ :=
       reaches_matPow_call I (l0 := 24) (c15 := 10) (c14 := 0) hMB true rfl rfl rfl (by decide)
         (Nat.zero_le _) _ τ hB24 hlen24
-        (hI_.of_eq 10 (by decide) fun _ hi => List.getD_set_ne (by omega)) hcat_fits
+        (hI_.of_eq 10 (by decide) fun _ hi => getD_set_ne (by omega)) hcat_fits
     have h27a_lt10 (i : ℕ) (hi : i < 10) : rg27a.getD i 0 = rg.getD i 0 :=
       (hreg27a i (by omega)).trans (h24_ne i (by omega))
     have hafter_bits := hbit_eq catPlus (baseVal + powVal) (by
@@ -2252,7 +2254,7 @@ private theorem reaches_read_header (I : MatPowThresholdInstance) {B : ℕ} (τ 
         simp
     rcases Reaches.unaryRead (P := matPowThresholdCatProgram) (w := I.encode) (B := B)
         hiRead hiInc hrIdx (by omega) (fun rg' => ∀ i < rIdx, rg'.getD i 0 = rg.getD i 0)
-        (fun _ _ h i hi => (List.getD_set_ne (by omega)).trans (h i hi)) haddr rg τ hB hlen h0
+        (fun _ _ h i hi => (getD_set_ne (by omega)).trans (h i hi)) haddr rg τ hB hlen h0
         (fun _ _ => rfl) with ⟨u, _, hpt, hpf, hrun, hBu⟩ | ⟨hall, _, _⟩
     · have hu : u = target := by
         rcases lt_trichotomy u target with hlt | rfl | hgt
@@ -2316,9 +2318,9 @@ private theorem reaches_read_header (I : MatPowThresholdInstance) {B : ℕ} (τ 
     (by simp [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm])
   exact ⟨r5, (((hr0.trans hr1).trans hr2).trans hr3).trans hr4, hB5, rfl, rfl, rfl, rfl, rfl, rfl,
     fun i hi => by
-      simp only [r5, r4, r3, r2, r1, List.getD_set_ne (show 4 ≠ i by omega),
-        List.getD_set_ne (show 3 ≠ i by omega), List.getD_set_ne (show 2 ≠ i by omega),
-        List.getD_set_ne (show 1 ≠ i by omega), List.getD_set_ne (show 0 ≠ i by omega), hr0_get]⟩
+      simp only [r5, r4, r3, r2, r1, getD_set_ne (show 4 ≠ i by omega),
+        getD_set_ne (show 3 ≠ i by omega), getD_set_ne (show 2 ≠ i by omega),
+        getD_set_ne (show 1 ≠ i by omega), getD_set_ne (show 0 ≠ i by omega), hr0_get]⟩
 
 /-- Compute `headerLen`, `d`, `2 ^ d`, `⌈log₂ n⌉`, `2 ^ ⌈log₂ n⌉`, and `bitWidth` (`10 → 20`). -/
 private theorem reaches_setup_params (I : MatPowThresholdInstance) {B : ℕ} (τ : List Bool)

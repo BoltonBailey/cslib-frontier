@@ -77,6 +77,8 @@ membership under the encoding of `Cslib.Complexity.UniqueGamesConjecture` is pro
 * [S. Khot, *On the power of unique 2-prover 1-round games*][Khot2002]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.UniqueGames.Propagation
@@ -175,9 +177,9 @@ omit [DecidableEq α] in
 private theorem inv_start {g : Graph (α → α)} {τ : ℕ → α} {S : State α} (h : Good g τ S)
     {s : ℕ} (hs : s < S.table.length) (hnone : S.get s = none) :
     Inv g τ s S (start S s) := by
-  have hself : (start S s).get s = some id := List.getD_set_self hs
+  have hself : (start S s).get s = some id := getD_set_self hs
   have hne : ∀ v, v ≠ s → (start S s).get v = S.get v := fun v hv =>
-    List.getD_set_ne (Ne.symm hv)
+    getD_set_ne (Ne.symm hv)
   refine ⟨List.length_set.trans h.length, fun v f hv => ?_, ⟨fun v f hv => ?_, rfl⟩, ?_, ?_, ?_⟩
   · exact (hne v (ne_of_apply_ne S.get (by simp [hv, hnone]))).trans hv
   · by_cases hvs : v = s

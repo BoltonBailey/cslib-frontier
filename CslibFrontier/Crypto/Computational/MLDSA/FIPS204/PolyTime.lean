@@ -65,6 +65,8 @@ All operations run on canonical byte/residue lists rather than finite lookup tab
   Documentation*, Version 3.1][BaiEtAl2021Dilithium], §6.2.1, Appendix B.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Crypto.MLDSA.FIPS204
@@ -543,8 +545,8 @@ private theorem foldl_sampleInBallStep_eq_parse (s : Level) (signs : List Bool)
         set c' := (c.set i (c.getD b.val 0)).set b.val val
         have hlen' : c'.length = 256 := by simp [c', hlen]
         have hzero' : ∀ j : Fin 256, i + 1 ≤ j.val → c'.getD j.val 0 = 0 := fun j hj => by
-          simp only [c', List.getD_set_ne (by omega : b.val ≠ j.val),
-            List.getD_set_ne (by omega : i ≠ j.val)]
+          simp only [c', getD_set_ne (by omega : b.val ≠ j.val),
+            getD_set_ne (by omega : i ≠ j.val)]
           exact hzero j (by omega)
         have hstep := ih (i + 1) k (by omega) (by omega) c' hlen' hzero'
         cases hp : ChallengeRow.parse (i + 1) k rest with
@@ -563,19 +565,19 @@ private theorem foldl_sampleInBallStep_eq_parse (s : Level) (signs : List Bool)
           by_cases hub : u = b
           · subst hub
             simp only [show u.val < i + 1 by omega, ↓reduceIte, hfi, Equiv.swap_apply_right,
-              lt_irrefl, c', List.getD_set_self (by simp [hlen] :
+              lt_irrefl, c', getD_set_self (by simp [hlen] :
                 u.val < (c.set i (c.getD u.val 0)).length), hvalCast]
           · by_cases hui : u = ⟨i, hilt⟩
             · subst hui
               have hne : b.val ≠ i := fun h => hub (Fin.ext h.symm)
               simp only [show i < i + 1 by omega, ↓reduceIte, hfi, Equiv.swap_apply_left,
-                show b.val < i by omega, c', List.getD_set_ne hne,
-                List.getD_set_self (hlen.symm ▸ hilt)]
+                show b.val < i by omega, c', getD_set_ne hne,
+                getD_set_self (hlen.symm ▸ hilt)]
             · have hne2 : i ≠ u.val := fun h => hui (Fin.ext h.symm)
               rw [hfi, Equiv.swap_apply_of_ne_of_ne hui hub]
               by_cases hlt' : u.val < i
               · simp only [show u.val < i + 1 by omega, hlt', ↓reduceIte, c',
-                  List.getD_set_ne (fun h => hub (Fin.ext h.symm)), List.getD_set_ne hne2]
+                  getD_set_ne (fun h => hub (Fin.ext h.symm)), getD_set_ne hne2]
               · simp only [show ¬ u.val < i + 1 by omega, hlt', ↓reduceIte]
 
 private theorem sampleInBallResidues_eq (s : Level) (bytes : List Byte) :

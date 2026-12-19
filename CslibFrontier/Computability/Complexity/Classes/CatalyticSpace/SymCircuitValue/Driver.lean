@@ -46,6 +46,8 @@ The seven register-ceiling bounds (`numGates`, `maxFanIn + 1`, `numInputs + 1`, 
 abbreviations `I.bitWidth`, `I.decodeBanks`, and `I.flatBitCount`.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.SymCircuitValue
@@ -189,7 +191,7 @@ private theorem reaches_symIter_mid {B k' ph : ℕ}
       (codeAt_sym_dispatch c 14 (by decide)) (codeAt_sym_dispatch c 15 (by decide)) r4 cat hB4
       hlen4 hE4 h4_19 rfl (by simp only [↓reduceIte]; omega)
       (by simp only [eval_div, eval_mod, eval_reg, eval_const,
-            List.getD_set_ne (show 20 ≠ 18 by decide), h4_18, hph_mod])
+            getD_set_ne (show 20 ≠ 18 by decide), h4_18, hph_mod])
       (by omega) hclen
   have hpreX := ((hs7.trans hs10).trans hs11).trans hadd1
   -- Phase 2: dispatch on `r21 = ph / 2` to `accumLookup(dir)`, `bumpTbl(-)`, or
@@ -389,13 +391,13 @@ private theorem reaches_symIter_odd {B ph : ℕ}
   have hlen20 : r20.length = 30 := by simpa [r20] using hlen17
   obtain ⟨hs20, hB', hlen', h20_ne, h20_17'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
     (v := rest.length + 1) hB20 hlen20 (codeAt_sym_dispatch c 20 (by decide))
-    (by simp only [eval_add, eval_reg, eval_const, r20, List.getD_set_ne (show 16 ≠ 17 by decide),
+    (by simp only [eval_add, eval_reg, eval_const, r20, getD_set_ne (show 16 ≠ 17 by decide),
           h4_17]) hlen_B
   exact ⟨r20.set 17 (rest.length + 1), (((hs7.trans hs10).trans hs16).trans hto20).trans hs20,
     hB', hlen', fun i hi => (h20_ne i (by omega)).trans
-      ((List.getD_set_ne (show 16 ≠ i by omega)).trans (h17_ne i (by omega))),
+      ((getD_set_ne (show 16 ≠ i by omega)).trans (h17_ne i (by omega))),
     (h20_ne 16 (by decide)).trans
-      (List.getD_set_self (show 16 < (r4.set 16 s1).length by simp [hlen4])),
+      (getD_set_self (show 16 < (r4.set 16 s1).length by simp [hlen4])),
     h20_17' (by simp)⟩
 
 private theorem reaches_symIter_phase8 {B k' : ℕ}
@@ -508,7 +510,7 @@ private theorem reaches_symIter_oneStep {B : ℕ} (hBnd : EvalBounds I B)
     (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h16, encodeSymStack,
           encodeStackBase_cons_mod (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
     (by omega)
-    (by simp only [eval_div, eval_reg, eval_const, List.getD_set_ne (show 18 ≠ 16 by decide), h16,
+    (by simp only [eval_div, eval_reg, eval_const, getD_set_ne (show 18 ≠ 16 by decide), h16,
           encodeSymStack,
           encodeStackBase_cons_div (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
     hrest_B
@@ -948,7 +950,7 @@ private theorem reaches_driver {B : ℕ} (hBnd : EvalBounds I B)
   have h25_lt13 : ∀ i < 13, rg25.getD i 0 = regs.getD i 0 := fun i hi => by
     dsimp only [rg25]
     split_ifs
-    · exact (List.getD_set_ne (by omega)).trans ((h22_lt25 i (by omega)).trans
+    · exact (getD_set_ne (by omega)).trans ((h22_lt25 i (by omega)).trans
         ((hFlt16 i (by omega)).trans (hF_lt13 i hi)))
     · exact (h22_lt25 i (by omega)).trans ((hFlt16 i (by omega)).trans (hF_lt13 i hi))
   have h25_14 : rg25.getD 14 0 = if I.eval then 1 else 0 := by
@@ -957,7 +959,7 @@ private theorem reaches_driver {B : ℕ} (hBnd : EvalBounds I B)
       dsimp only [rg25]
       rw [ite_eq_left (hdiff_iff.mpr hev)]
       simp only [↓reduceIte]
-      exact List.getD_set_self (show 14 < rg22.length by omega)
+      exact getD_set_self (show 14 < rg22.length by omega)
     | false =>
       have hne : ¬ rho'.val ≠ rho.val := fun h => by
         have := hdiff_iff.mp h

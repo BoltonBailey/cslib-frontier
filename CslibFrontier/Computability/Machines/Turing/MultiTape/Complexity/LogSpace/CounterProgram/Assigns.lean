@@ -26,6 +26,8 @@ block writes every value as evaluated before the block, whatever the order of th
 * `Turing.CounterProgram.reaches_assignsCode`: running the block.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Turing
@@ -68,11 +70,11 @@ theorem reaches_assignsCode {P : CounterProgram} {w : List Bool} {B b r : ℕ} {
     · rw [show b + (k + 1) = b + k + 1 by omega]; exact Reaches.refl _
     · rw [List.length_set, hlen₁]
     · intro j hj
-      rw [List.getD_set_ne (by omega), hout₁ j (by omega)]
+      rw [getD_set_ne (by omega), hout₁ j (by omega)]
     · intro i hi
       rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | rfl
-      · rw [List.getD_set_ne (by omega), hin₁ i hi]
-      · rw [List.getD_set_self (by omega), hek]
+      · rw [getD_set_ne (by omega), hin₁ i hi]
+      · rw [getD_set_self (by omega), hek]
     · exact List.forall_mem_set_of_forall_mem hB₁ (hek ▸ heB k (by omega))
 
 end CounterProgram

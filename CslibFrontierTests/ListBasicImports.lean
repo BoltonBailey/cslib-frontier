@@ -15,6 +15,8 @@ check elaborated references, so dropping a topic from the re-export fails withou
 import masking it. Actual library consumers use the narrow topic modules.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 example :
     (([1] ++ 2 :: [3]).zip ([1] ++ 2 :: [3]).tail =
         ([1] ++ [2]).zip ([1] ++ [2]).tail ++ (2 :: [3]).zip [3] ∧
@@ -29,8 +31,8 @@ example :
         [true, false, true].countP (fun b => b = true))) :=
   ⟨List.zip_tail_append_cons [1] 2 [3],
     List.decide_mem_eq_any 2 [1, 2, 3],
-    List.getD_set_self (by decide),
-    List.getD_set_ne (by decide),
+    getD_set_self (by decide),
+    getD_set_ne (by decide),
     List.getD_idxOf (by decide) 0,
     List.getD_map_range (· + 1) 0 (by decide),
     List.map_range_eq_ofFn 3 (fun i : ℕ => i + 1),

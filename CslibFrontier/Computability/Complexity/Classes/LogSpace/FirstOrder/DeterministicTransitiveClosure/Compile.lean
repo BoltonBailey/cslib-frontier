@@ -41,6 +41,8 @@ and a negated closure needs no inductive counting.
 * [N. Immerman, *Languages That Capture Complexity Classes*, Theorem 4.2][Immerman1987]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self)
+
 public section
 
 universe u v w
@@ -239,13 +241,13 @@ theorem correct_ex (hE : Env v a B) {Γ : List ℕ} {α : Type}
           have := hk₂.bounded
           cp_step [hx₂]
         obtain ⟨res, regs', hres, hreach', hk'⟩ := ih' (m + 1) _ (by omega) hmn hk₃
-          (List.getD_set_self (by simpa only [hk₂.length_eq, hk.length_eq] using hlen))
+          (getD_set_self (by simpa only [hk₂.length_eq, hk.length_eq] using hlen))
           fun x hxm => (Nat.lt_succ_iff_lt_or_eq.mp hxm).elim (hall x) fun h =>
             (Fin.ext h : x = ⟨m, hmn⟩) ▸ mt hr.mpr Bool.false_ne_true
         exact ⟨res, regs', hres, (hr₁.trans hreach).trans (hinc.trans hreach'), hk'⟩
   obtain ⟨res, regs', hres, hreach, hk'⟩ := key _ 0 _ rfl (Nat.zero_le _)
     ((Kept.refl hregs).set_right le_rfl (Nat.zero_le _))
-    (List.getD_set_self hlen) fun x hx => absurd hx (Nat.not_lt_zero _)
+    (getD_set_self hlen) fun x hx => absurd hx (Nat.not_lt_zero _)
   exact ⟨res, regs', hres, by cp_step, hk'⟩
 
 theorem correct_op (hE : Env v a B) {Γ : List ℕ} {α : Type} (k : ℕ)

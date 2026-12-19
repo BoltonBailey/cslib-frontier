@@ -52,6 +52,8 @@ Supporting lemmas, not results: `exec_copyReg` (one register copy) and
 `CodeOK`).
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Algorithms.WordRAM.Refuter4n
@@ -182,9 +184,9 @@ private theorem Stored.setEqn {e : ℕ} (h : Stored L P mem) (hgl : P.gateRows.l
   · rw [List.length_set] at he'
     by_cases hee : e' = e
     · subst hee
-      rw [Function.update_self, List.getD_set_self he']
+      rw [Function.update_self, getD_set_self he']
     · update_simp
-      rw [List.getD_set_ne (Ne.symm hee)]
+      rw [getD_set_ne (Ne.symm hee)]
       exact h.eqnRow he'
   · update_simp using h.phiRow hi
 

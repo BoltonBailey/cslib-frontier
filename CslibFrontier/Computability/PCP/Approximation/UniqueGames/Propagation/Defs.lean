@@ -43,6 +43,8 @@ analysis (`PropagationTime`) compile in parallel with completeness.
 * [S. Khot, *On the power of unique 2-prover 1-round games*][Khot2002]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.UniqueGames.Propagation
@@ -269,12 +271,12 @@ end State
 /-- `push` stores its table. -/
 theorem get_push_self {S : State α} {w : ℕ} (hw : w < S.table.length) (f : α → α) :
     (push S w f).get w = some f :=
-  List.getD_set_self hw
+  getD_set_self hw
 
 /-- `push` leaves the other slots alone. -/
 theorem get_push_ne (S : State α) {w v : ℕ} (h : w ≠ v) (f : α → α) :
     (push S w f).get v = S.get v :=
-  List.getD_set_ne h
+  getD_set_ne h
 
 /-- `push` keeps the number of slots. -/
 theorem length_push (S : State α) (w : ℕ) (f : α → α) :

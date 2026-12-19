@@ -43,6 +43,8 @@ code lengths, quantifier order or empty-universe behavior.
 * [N. Immerman, *Descriptive Complexity*, Theorem 3.1][Immerman1999].
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 @[expose] public section
 
 universe u v
@@ -292,8 +294,8 @@ private theorem reaches_formulaCodeWith_all_loop (hnB : n ≤ B) (hbase : 0 < ba
           reaches_formulaCodeWith_all_loop hnB hbase hfv φ b T F regs xs hc₂ hc₃ hcφ hd hk h0 hv
             hxs ihφ e (m + 1) hnext (regs₁.set (base + k) (m + 1)) (by omega)
             (by rw [List.length_set, hlen₁, hlenm])
-            (fun i hi => by rw [List.getD_set_ne (by omega), hkeep₁ i (by omega), hkeepm i hi])
-            (List.getD_set_self (by rw [hlen₁, hlenm]; exact hk))
+            (fun i hi => by rw [getD_set_ne (by omega), hkeep₁ i (by omega), hkeepm i hi])
+            (getD_set_self (by rw [hlen₁, hlenm]; exact hk))
             (List.forall_mem_set_of_forall_mem hB₁ (by omega)) hprev'
         refine ⟨r, regs', hr, hr₁'.trans ?_, hlen, hkeep, hB'⟩
         cp_step [hv₁, h0₁, hnext]
@@ -334,7 +336,7 @@ private theorem reaches_formulaCodeWith_all (hnB : n ≤ B) (hbase : 0 < base)
   · obtain ⟨res, regs', hres, hreach, hlen, hkeep, hB'⟩ :=
       reaches_formulaCodeWith_all_loop hnB hbase hfv φ b T F regs xs hc₂ hc₃ hcφ hd hk h0 hv hxs
         ihφ (n - 0) 0 hn (regs.set (base + k) 0) rfl (by rw [List.length_set])
-        (fun i hi => List.getD_set_ne (by omega)) (List.getD_set_self hk)
+        (fun i hi => getD_set_ne (by omega)) (getD_set_self hk)
         (List.forall_mem_set_of_forall_mem hB (Nat.zero_le _))
         (fun m' hm' => absurd hm' (Nat.not_lt_zero _))
     refine ⟨res, regs', by rw [hres, BoundedFormula.realize_all], ?_, hlen, hkeep, hB'⟩

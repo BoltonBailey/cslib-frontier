@@ -53,6 +53,8 @@ lemmas (`ite_gateLt_succ_of_ne` and `ite_gateLt_succ_of_not_active`) factor out 
 step shared across all four inductive loop proofs.
 -/
 
+open Cslib.ForMathlib.List (getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.SymCircuitValueInstance
@@ -182,7 +184,7 @@ private theorem symCvp_gateForLoop {B L lInit lInc lExit : ℕ} (hsB : I.circuit
     (idxReg := 22) (bound := I.circuit.numGates) (boundE := reg 1) hInit hHead hInc
     (by simp) hsB Inv
     (fun _ _ _ _ ⟨hlt, hcl, hbi, hoth⟩ =>
-      ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hlt i hi), hcl, hbi, hoth⟩)
+      ⟨fun i hi => (getD_set_ne (by omega)).trans (hlt i hi), hcl, hbi, hoth⟩)
     (fun _ _ _ _ hI => (hI.1 1 (by omega)).trans hE.setup.r1)
     (fun g hg rgG ct hBG hlenG h22G ⟨hlt, hcl, hbi, hoth⟩ => by
       obtain ⟨rg1, ct1, hrun, hB1, hlen1, hle22, hcl1, hbi1, hoth1⟩ :=
@@ -442,7 +444,7 @@ theorem reaches_applyLeaves {B L : ℕ}
                 (boundE := reg 3) (codeAt_sym_apply c 7 (by decide))
                 (codeAt_sym_apply c 8 (by decide)) (codeAt_sym_apply c 11 (by decide))
                 (by simp) (by omega) IInv
-                (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun j hj => (List.getD_set_ne (by omega)).trans (h1 j hj),
+                (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun j hj => (getD_set_ne (by omega)).trans (h1 j hj),
                   h2⟩)
                 (fun _ _ _ _ hI => (hI.1 3 (by omega)).trans hEG.setup.r3)
                 (fun i hi rgI ctI hBI hlenI h23I ⟨hleI, hclI, houtI, hsumI, htblI, hothI⟩ => by
@@ -781,7 +783,7 @@ theorem reaches_addChildSums {B L : ℕ}
               (boundE := reg 2) (codeAt_sym_addCh c 5 (by decide))
               (codeAt_sym_addCh c 6 (by decide)) (codeAt_sym_addCh c 23 (by decide))
               (by simp) hmB PInv
-              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi),
+              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (getD_set_ne (by omega)).trans (h1 i hi),
                 h2⟩)
               (fun _ _ _ _ hI => (hI.1 2 (by omega)).trans hEG.setup.r2)
               (fun p hp rgP ctP hBP hlenP h23P ⟨hleP, hclP, houtP, htblP, hsumP, hothP⟩ => by
@@ -805,7 +807,7 @@ theorem reaches_addChildSums {B L : ℕ}
                     (codeAt_sym_addCh c 8 (by decide)) (codeAt_sym_addCh c 22 (by decide))
                     (by simp) hsB HInv
                     (fun _ _ _ _ ⟨h1, h2⟩ =>
-                      ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi), h2⟩)
+                      ⟨fun i hi => (getD_set_ne (by omega)).trans (h1 i hi), h2⟩)
                     (fun _ _ _ _ hI => (hI.1 1 (by omega)).trans ((hleP 1 (by omega)).trans
                       hEG.setup.r1))
                     (fun h hh rgH ctH hBH hlenH h24H ⟨hleH, hclH, houtH, htblH, hsumH, hothH⟩ => by
@@ -1021,7 +1023,7 @@ theorem reaches_accumLookup {B L : ℕ}
               (boundE := add (reg 2) (const 1)) (codeAt_sym_accum c 13 (by decide))
               (codeAt_sym_accum c 14 (by decide)) (codeAt_sym_accum c 29 (by decide))
               (by simp) hm1B AInv
-              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (List.getD_set_ne (by omega)).trans (h1 i hi),
+              (fun _ _ _ _ ⟨h1, h2⟩ => ⟨fun i hi => (getD_set_ne (by omega)).trans (h1 i hi),
                 h2⟩)
               (fun _ _ _ _ hI => by
                 simp only [eval_add, eval_reg, eval_const, (hI.1 2 (by omega)).trans

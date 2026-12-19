@@ -51,6 +51,8 @@ instruction-count bounds (`wordBound`, `timeBound`), and public output register 
   for `InputFits w (encode g)`.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.UniqueGames.Propagation
@@ -87,8 +89,8 @@ theorem buckets_spec (n : ℕ) (l : List (Edge (α → α))) (hl : ∀ e ∈ l, 
         (bs.set i x).getD u [] = if u = i then x else bs.getD u [] := by
       split_ifs with h
       · rw [h]
-        exact List.getD_set_self hi
-      · exact List.getD_set_ne (Ne.symm h)
+        exact getD_set_self hi
+      · exact getD_set_ne (Ne.symm h)
     change (insertEdge (buckets n l) e).length = n ∧
       ∀ u, (insertEdge (buckets n l) e).getD u [] = (e :: l).filter (incident u)
     unfold insertEdge

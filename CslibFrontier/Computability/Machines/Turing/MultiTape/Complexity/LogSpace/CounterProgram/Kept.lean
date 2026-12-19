@@ -30,6 +30,8 @@ in sequence compose by `Kept.trans`.
   block that keeps the registers below them.
 -/
 
+open Cslib.ForMathlib.List (getD_set_ne)
+
 public section
 
 namespace Turing
@@ -66,7 +68,7 @@ theorem mono {base' : ℕ} {regs regs' : List ℕ} (h : Kept B base' regs regs')
 theorem set_right {j m : ℕ} {regs regs' : List ℕ} (h : Kept B base regs regs') (hj : base ≤ j)
     (hm : m ≤ B) : Kept B base regs (regs'.set j m) :=
   ⟨by rw [List.length_set, h.length_eq], fun i hi => by
-    rw [List.getD_set_ne (by omega), h.getD_eq i hi],
+    rw [getD_set_ne (by omega), h.getD_eq i hi],
     List.forall_mem_set_of_forall_mem h.bounded hm⟩
 
 /-- A block that keeps the registers below `base + 1` after register `base` was set keeps the
@@ -74,7 +76,7 @@ registers below `base` of the original registers. -/
 theorem of_set {m : ℕ} {regs regs' : List ℕ} (hk : Kept B (base + 1) (regs.set base m) regs') :
     Kept B base regs regs' :=
   ⟨by rw [hk.length_eq, List.length_set], fun i hi => by
-    rw [hk.getD_eq i (by omega), List.getD_set_ne (by omega)], hk.bounded⟩
+    rw [hk.getD_eq i (by omega), getD_set_ne (by omega)], hk.bounded⟩
 
 /-- The cardinality in register `0` and the values of free variables in registers `fv x` below
 `base` survive a block that keeps the registers below `base`. -/

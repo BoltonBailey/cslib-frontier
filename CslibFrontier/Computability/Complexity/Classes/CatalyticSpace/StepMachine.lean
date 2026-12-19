@@ -71,6 +71,8 @@ Both compilers preserve `IsBinaryCatalytic` unconditionally by hardware: a flip 
 `some (!b)` and leaves `none` unchanged.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity
@@ -2661,8 +2663,8 @@ theorem CatalyticCounterProgram.Reaches.assign_bound {P : CatalyticCounterProgra
     (dst < P.registers → regs'.getD dst 0 = v) :=
   ⟨by simpa only [he] using Reaches.assign hB hlen hi,
    List.forall_mem_set_of_forall_mem hB hv, by simp [hlen],
-   fun _ hne => List.getD_set_ne hne.symm,
-   fun hr => List.getD_set_self (by omega)⟩
+   fun _ hne => getD_set_ne hne.symm,
+   fun hr => getD_set_self (by omega)⟩
 
 /-- Two consecutive `.assign` steps with evaluated values `v₁, v₂ ≤ B`, bundling the updated
 register-file bounds, length, and frame equations. -/

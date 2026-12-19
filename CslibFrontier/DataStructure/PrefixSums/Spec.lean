@@ -40,6 +40,8 @@ an implementation with machine bounds, such as a word-fit condition, restricts `
 * [P. M. Fenwick, *A New Data Structure for Cumulative Frequency Tables*][Fenwick1994]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 @[expose] public section
 
 namespace Cslib.DataStructure.PrefixSums
@@ -67,8 +69,8 @@ theorem getD_addAt (s : List α) {pos : ℕ} (δ : α) (hpos : pos < s.length) (
   unfold addAt
   split_ifs with heq
   · subst heq
-    exact List.getD_set_self hpos
-  · exact List.getD_set_ne (Ne.symm heq)
+    exact getD_set_self hpos
+  · exact getD_set_ne (Ne.symm heq)
 
 /-- A point increment of a concatenation updates the part containing the position. -/
 theorem addAt_append (s t : List α) (pos : ℕ) (δ : α) :

@@ -35,6 +35,8 @@ its logical coordinate order through the formula's variable-to-register map.
   existing order-free interpretation transducer, with its author and framing conventions retained.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 @[expose] public section
 
 open FirstOrder Language Turing Turing.CounterProgram
@@ -94,9 +96,9 @@ theorem reaches_coordinatesCode {d m b n u : ℕ} (hP : P.CodeAt b (coordinatesC
       · simp only [eval_mod, eval_div, eval_pow, eval_reg, h4₁, h0₁]
         exact Reaches.refl _
       · rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hi | rfl
-        · rw [List.getD_set_ne (by unfold tupleReg; omega), hset i hi]
-        · exact List.getD_set_self (by rw [hlen₁]; simp only [tupleReg] at hlen ⊢; omega)
-      · rw [List.getD_set_ne (Ne.symm (hr k (by omega))), hkeep r fun i hi => hr i (by omega)]
+        · rw [getD_set_ne (by unfold tupleReg; omega), hset i hi]
+        · exact getD_set_self (by rw [hlen₁]; simp only [tupleReg] at hlen ⊢; omega)
+      · rw [getD_set_ne (Ne.symm (hr k (by omega))), hkeep r fun i hi => hr i (by omega)]
   exact key d le_rfl
 
 /-- Distinct blocks have disjoint coordinate registers. -/

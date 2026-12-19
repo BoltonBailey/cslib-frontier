@@ -58,6 +58,8 @@ frame/transition lemmas, and shared edge-header / row-pointer subroutines (`edge
   `L`-word array.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.UniqueGames.Propagation
@@ -481,9 +483,9 @@ theorem TableStateAt.set_slot {L : ℕ} {g : Graph (Fin L → Fin L)} {S S' : St
     TableStateAt g S' y := by
   have hlen := h.len_table
   have hget_v : S'.get v = o := by
-    simp only [State.get, htab, List.getD_set_self (hlen ▸ hv)]
+    simp only [State.get, htab, getD_set_self (hlen ▸ hv)]
   have hget (u : ℕ) (hu : u ≠ v) : S'.get u = S.get u := by
-    simp only [State.get, htab, List.getD_set_ne (Ne.symm hu)]
+    simp only [State.get, htab, getD_set_ne (Ne.symm hu)]
   have hlow (a : ℕ) (ha : a < visBase g) : y.mem a = x.mem a :=
     hfr a (by wram_omega) (by wram_omega) (by omega)
   refine ⟨hc, h.inp.frame fun a ha => hlow a (by wram_omega), h.bkt.frame hlow,

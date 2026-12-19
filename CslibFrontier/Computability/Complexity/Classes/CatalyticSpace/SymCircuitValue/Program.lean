@@ -57,6 +57,8 @@ unfold `symCvpProgram`. The cell-address evaluation hypotheses of `reaches_symRi
 chains at call sites.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.SymCircuitValue
@@ -931,9 +933,9 @@ theorem reaches_readCellBlock {B base ret d s k ℓ g slot : ℕ} {ℓE gE slotE
       (lBody := base + 4) (lInc := base + 7) (lExit := ret) (idxReg := 27) (bound := k)
       (boundE := reg 11) hi2 hi3 hi7 (by omega) hkB Inv
       (fun _ _ rg ct ⟨hlt, h25, h26, hct⟩ =>
-        ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hlt i hi),
-         (List.getD_set_ne (by decide)).trans h25,
-         (List.getD_set_ne (by decide)).trans h26, hct⟩)
+        ⟨fun i hi => (getD_set_ne (by omega)).trans (hlt i hi),
+         (getD_set_ne (by decide)).trans h25,
+         (getD_set_ne (by decide)).trans h26, hct⟩)
       (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
       (fun b hbk rg ct hBg hlg h27 ⟨hlt25, h25, h26, hct⟩ => by
         subst ct
@@ -975,21 +977,21 @@ theorem reaches_readCellBlock {B base ret d s k ℓ g slot : ℕ} {ℓE gE slotE
         have h6_lt25 : ∀ i < 25, rg6.getD i 0 = regs.getD i 0 := fun i hi => by
           dsimp only [rg6]
           split_ifs
-          · exact (List.getD_set_ne (by omega)).trans (hlt25 i hi)
+          · exact (getD_set_ne (by omega)).trans (hlt25 i hi)
           · exact hlt25 i hi
         have h6_25 : rg6.getD 25 0 = pfxSum (b + 1) := by
           cases hbb : bits ⟨b, hbk⟩
           · simp only [rg6, hbb, Bool.false_eq_true, ↓reduceIte, hvNext, add_zero, h25]
-          · simp only [rg6, hbb, ↓reduceIte, List.getD_set_self (show 25 < rg.length by omega)]
+          · simp only [rg6, hbb, ↓reduceIte, getD_set_self (show 25 < rg.length by omega)]
         have h6_26 : rg6.getD 26 0 = 2 ^ b := by
           dsimp only [rg6]
           split_ifs
-          · exact (List.getD_set_ne (by decide)).trans h26
+          · exact (getD_set_ne (by decide)).trans h26
           · exact h26
         have h6_27 : rg6.getD 27 0 = b := by
           dsimp only [rg6]
           split_ifs
-          · exact (List.getD_set_ne (by decide)).trans h27
+          · exact (getD_set_ne (by decide)).trans h27
           · exact h27
         obtain ⟨hs6, hB7, hlen7, h7_ne, h7_26⟩ := Reaches.assign_bound (w := w) (cat := cat)
           (v := 2 ^ (b + 1)) hB6 hlen6 hi6
@@ -1072,7 +1074,7 @@ theorem reaches_addCellBlock {B base ret d s k sℓ sg ss dℓ dg ds : ℕ}
       (lBody := base + 2) (lInc := base + 4) (lExit := ret) (idxReg := 28) (bound := k)
       (boundE := reg 11) hi0 hi1 hi4 (by omega) hkB Inv
       (fun _ _ rg ct ⟨hreg, hcl, hof, hoth⟩ =>
-        ⟨fun i hi => (List.getD_set_ne (by omega)).trans (hreg i hi), hcl, hof, hoth⟩)
+        ⟨fun i hi => (getD_set_ne (by omega)).trans (hreg i hi), hcl, hof, hoth⟩)
       (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
       (fun b hbk rg ct hBg hlg h28 ⟨hreg, hcl, hof, hoth⟩ => by
         have hCtxG := hCtxPres regs rg hreg hCtx
@@ -1182,7 +1184,7 @@ theorem reaches_pow2_loop (c : ℕ) {w : List Bool}
       obtain ⟨hs12, hB2, hlen2, h2_ne, h2_c, h2_p⟩ := Reaches.assign_pair (w := w) (cat := cat)
         (v₁ := baseCnt + (j + 1)) (v₂ := 2 ^ (j + 2)) hBJ hlenJ hi1 hi2
         (by simp only [eval_add, eval_reg, eval_const, hc]; omega) (by omega)
-        (by simp only [eval_mul, eval_const, eval_reg, List.getD_set_ne hne_cp, hp, ← pow_succ'])
+        (by simp only [eval_mul, eval_const, eval_reg, getD_set_ne hne_cp, hp, ← pow_succ'])
         h2j2B
       obtain ⟨rg', htail, hB', hlen', hpres', hc', hp'⟩ :=
         ih (j + 1) _ (by omega) hB2 hlen2

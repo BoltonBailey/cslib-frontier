@@ -68,6 +68,8 @@ vacuously, and nullary relations are read from their one-bit tables.
 * [M. Sipser, *Introduction to the Theory of Computation*, Section 8.4][Sipser2013]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 @[expose] public section
 
 universe u v
@@ -250,7 +252,7 @@ private theorem reaches_count {b F : ℕ}
     intro regs he hle hlen hB
     have hlt : regs.getD 0 0 < a.card := by omega
     obtain ⟨regs', hreach, hlen', h0', hB'⟩ := ih (regs.set 0 (regs.getD 0 0 + 1))
-      (by rw [List.getD_set_self hlen]; omega) (by rw [List.getD_set_self hlen]; omega)
+      (by rw [getD_set_self hlen]; omega) (by rw [getD_set_self hlen]; omega)
       (by simpa using hlen) (List.forall_mem_set_of_forall_mem hB (by omega))
     refine ⟨regs', ?_, by simpa using hlen', h0', hB'⟩
     cp_step [getElem?_encStructure_two_mul hlt]
@@ -282,8 +284,8 @@ private theorem reaches_markers {c i F : ℕ} (hP : P.CodeAt c (tableCode v c i 
     rcases lt_or_eq_of_le hjt with hjt' | hjt'
     · obtain ⟨regs', hreach, hlen', h0', h1', h2', hB'⟩ :=
         ih (j + 1) (regs.set 2 (j + 1)) (by omega) (by omega) (by omega)
-          (by rw [List.getD_set_ne (by omega), h0]) (by rw [List.getD_set_ne (by omega), h1])
-          (List.getD_set_self (by omega)) (by simpa using hlen)
+          (by rw [getD_set_ne (by omega), h0]) (by rw [getD_set_ne (by omega), h1])
+          (getD_set_self (by omega)) (by simpa using hlen)
           (List.forall_mem_set_of_forall_mem hB (by omega))
       refine ⟨regs', ?_, by simpa using hlen', h0', h1', h2', hB'⟩
       cp_step [eval_lenExpr h0, h2, hjL']
@@ -309,9 +311,9 @@ private theorem reaches_tableCode {c i F : ℕ} (hP : P.CodeAt c (tableCode v c 
   simp only [tableCode, codeAt_cons] at hP'
   obtain ⟨h₀, h₁, h₂, h₃, -, h₅, -⟩ := hP'
   have hB₀ : ∀ r ∈ regs.set 2 0, r ≤ B := List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)
-  have h0' : (regs.set 2 0).getD 0 0 = a.card := by rw [List.getD_set_ne (by omega), h0]
-  have h1' : (regs.set 2 0).getD 1 0 = tableStart a i := by rw [List.getD_set_ne (by omega), h1]
-  have h2' : (regs.set 2 0).getD 2 0 = 0 := List.getD_set_self (by omega)
+  have h0' : (regs.set 2 0).getD 0 0 = a.card := by rw [getD_set_ne (by omega), h0]
+  have h1' : (regs.set 2 0).getD 1 0 = tableStart a i := by rw [getD_set_ne (by omega), h1]
+  have h2' : (regs.set 2 0).getD 2 0 = 0 := getD_set_self (by omega)
   rcases lt_or_eq_of_le hi with hi | hi
   · -- the table exists
     obtain ⟨regs₁, hreach₁, hlen₁, h0₁, h1₁, h2₁, hB₁⟩ :=
@@ -332,14 +334,14 @@ private theorem reaches_tableCode {c i F : ℕ} (hP : P.CodeAt c (tableCode v c 
         have hnext : tableStart a i + 2 * a.card ^ arityAt v i + 1 = tableStart a (i + 1) := by
           rw [tableStart_succ hi, heq]
         refine ⟨regs₁.set 1 (tableStart a i + 2 * a.card ^ arityAt v i + 1), ?_,
-          by simp [hlen₁], by rw [List.getD_set_ne (by omega), h0₁], fun _ => ?_,
+          by simp [hlen₁], by rw [getD_set_ne (by omega), h0₁], fun _ => ?_,
           List.forall_mem_set_of_forall_mem hB₁ ?_⟩
         · simp only [hok, ↓reduceIte]
           refine Reaches.assign h₀ hB (hreach₁'.trans ?_)
           cp_step [eval_lenExpr h0₁, h1₁, heq,
             getElem?_encStructure_tableStart_two_mul_length hi]
           cp_step [eval_lenExpr h0₁, h1₁, heq]
-        · rw [List.getD_set_self (by simp only [List.length_set] at hlen₁; omega), hnext]
+        · rw [getD_set_self (by simp only [List.length_set] at hlen₁; omega), hnext]
         · rw [hnext]
           exact (tableStart_le_length a _).trans hwB
     · -- too few bits
@@ -437,8 +439,8 @@ theorem reaches_shapeCode {b T F : ℕ} (hP : P.CodeAt b (shapeCode v b T F))
   obtain ⟨regs₂, hreach₂, hlen₂, h0₂, h1₂, hB₂⟩ :=
     reaches_tables htab hLB hwB (v.count - 0) 0 (regs₁.set 1 (2 * a.card + 1)) rfl
       (Nat.zero_le _) (fun _ h => absurd h (by omega))
-      (by rw [List.getD_set_ne (by omega), h0₁])
-      (by rw [List.getD_set_self (by omega), hstart]) (by simp only [List.length_set]; omega) hB₁'
+      (by rw [getD_set_ne (by omega), h0₁])
+      (by rw [getD_set_self (by omega), hstart]) (by simp only [List.length_set]; omega) hB₁'
   have hreach : P.Reaches (encStructure a) (P.Running B) ⟨b, regs⟩
       ⟨if ∀ i < v.count, TableOk v a i then b + 3 + 6 * v.count else F, regs₂⟩ := by
     refine hreach₁.trans (Reaches.assign h₂ hB₁ ?_)

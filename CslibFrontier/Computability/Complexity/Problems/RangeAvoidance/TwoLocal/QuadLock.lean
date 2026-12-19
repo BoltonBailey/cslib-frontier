@@ -44,6 +44,8 @@ Formalizes the algebraic normal form `QuadEq` for 2-local Boolean outputs, truth
   Pseudorandomness*][GuruswamiLyuWang2022]
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity
@@ -434,27 +436,27 @@ private theorem lockStep_sound {n m : ℕ} {orig : List QuadEq} {st : LockState}
       rw [hj_unfixed] at htk
       cases htk
     have htk' : (st.isTarget.set j true).getD k false = true := by
-      rw [List.getD_set_ne hkj]
+      rw [getD_set_ne hkj]
       exact htk
     have hm := hmatch k hk htk'
-    rwa [List.getD_set_ne hkj] at hm
+    rwa [getD_set_ne hkj] at hm
   have hx_old := hinv.sound x hx hmatch_old
   have hj_hit : q.eval x = yj := by
     rw [hinv.agree x hx hx_old j hj_m]
-    have hm := hmatch j hj_m (List.getD_set_self (hinv.len_isTarget.symm ▸ hj_m))
-    rwa [List.getD_set_self (hinv.len_targetVal.symm ▸ hj_m)] at hm
+    have hm := hmatch j hj_m (getD_set_self (hinv.len_isTarget.symm ▸ hj_m))
+    rwa [getD_set_self (hinv.len_targetVal.symm ▸ hj_m)] at hm
   obtain ⟨hxu, hxv⟩ := QuadEq.lock_forces hqd hj_hit
   intro i hi hfix'
   have hi_fv : i < st.fixedVal.length := hinv.len_fixedVal.symm ▸ hi
   by_cases hiv : i = q.v
   · subst hiv
-    rw [List.getD_set_self (List.length_set.symm ▸ hi_fv)]
+    rw [getD_set_self (List.length_set.symm ▸ hi_fv)]
     exact hxv
   · by_cases hiu : i = q.u
     · subst hiu
-      rw [List.getD_set_ne (Ne.symm hiv), List.getD_set_self hi_fv]
+      rw [getD_set_ne (Ne.symm hiv), getD_set_self hi_fv]
       exact hxu
-    · rw [List.getD_set_ne (Ne.symm hiv), List.getD_set_ne (Ne.symm hiu)] at hfix' ⊢
+    · rw [getD_set_ne (Ne.symm hiv), getD_set_ne (Ne.symm hiu)] at hfix' ⊢
       exact hx_old i hi hfix'
 
 private theorem lockStep_agree {n m : ℕ} {orig : List QuadEq} {st : LockState}
@@ -473,14 +475,14 @@ private theorem lockStep_agree {n m : ℕ} {orig : List QuadEq} {st : LockState}
   obtain ⟨hu_lt, hv_lt, huv, hu_unfixed, hv_unfixed⟩ := (hinv.clean j hj_m).2.2 hqd
   have hxu : x.getD q.u false = !q.b := by
     have hf : ((st.isFixed.set q.u true).set q.v true).getD q.u false = true := by
-      rw [List.getD_set_ne huv.symm, List.getD_set_self (hinv.len_isFixed.symm ▸ hu_lt)]
+      rw [getD_set_ne huv.symm, getD_set_self (hinv.len_isFixed.symm ▸ hu_lt)]
     have hm := hfix' q.u hu_lt hf
-    rwa [List.getD_set_ne huv.symm, List.getD_set_self (hinv.len_fixedVal.symm ▸ hu_lt)] at hm
+    rwa [getD_set_ne huv.symm, getD_set_self (hinv.len_fixedVal.symm ▸ hu_lt)] at hm
   have hxv : x.getD q.v false = !q.a := by
     have hf : ((st.isFixed.set q.u true).set q.v true).getD q.v false = true :=
-      List.getD_set_self (List.length_set.symm ▸ hinv.len_isFixed.symm ▸ hv_lt)
+      getD_set_self (List.length_set.symm ▸ hinv.len_isFixed.symm ▸ hv_lt)
     have hm := hfix' q.v hv_lt hf
-    rwa [List.getD_set_self (List.length_set.symm ▸ hinv.len_fixedVal.symm ▸ hv_lt)] at hm
+    rwa [getD_set_self (List.length_set.symm ▸ hinv.len_fixedVal.symm ▸ hv_lt)] at hm
   have hx_old : ∀ i < n, st.isFixed.getD i false = true →
       x.getD i false = st.fixedVal.getD i false := by
     intro i hi hfi
@@ -493,10 +495,10 @@ private theorem lockStep_agree {n m : ℕ} {orig : List QuadEq} {st : LockState}
       rw [hv_unfixed] at hfi
       cases hfi
     have hfi' : ((st.isFixed.set q.u true).set q.v true).getD i false = true := by
-      rw [List.getD_set_ne hiv, List.getD_set_ne hiu]
+      rw [getD_set_ne hiv, getD_set_ne hiu]
       exact hfi
     have hm := hfix' i hi hfi'
-    rwa [List.getD_set_ne hiv, List.getD_set_ne hiu] at hm
+    rwa [getD_set_ne hiv, getD_set_ne hiu] at hm
   intro k hk
   have hk_len : k < st.eqs.length := hinv.len_eqs.symm ▸ hk
   rw [List.getD_eq_getElem _ _ (by simp [hk_len]), List.getElem_map,
@@ -528,7 +530,7 @@ private theorem lockStep_clean {n m : ℕ} {orig : List QuadEq} {st : LockState}
   have hget_unfix {w : ℕ} (hwu : w ≠ u) (hwv : w ≠ v)
       (hf : st.isFixed.getD w false = false) :
       ((st.isFixed.set u true).set v true).getD w false = false := by
-    rw [List.getD_set_ne hwv.symm, List.getD_set_ne hwu.symm]
+    rw [getD_set_ne hwv.symm, getD_set_ne hwu.symm]
     exact hf
   refine ⟨fun ha => ?_, fun hb => ?_, fun hd => ?_⟩
   · obtain ⟨hnev, hcase⟩ := ha2 ha
@@ -598,7 +600,7 @@ private theorem lockInv_step {n m : ℕ} {orig : List QuadEq} {st : LockState}
     have hcount_f1 : (st.isFixed.set q.u true).count true = st.isFixed.count true + 1 :=
       count_true_set_of_false hqu_lt hu_unfixed
     have hv_unfixed1 : (st.isFixed.set q.u true).getD q.v false = false := by
-      rw [List.getD_set_ne huv]
+      rw [getD_set_ne huv]
       exact hv_unfixed
     have hcount_f2 : ((st.isFixed.set q.u true).set q.v true).count true =
         st.isFixed.count true + 2 := by

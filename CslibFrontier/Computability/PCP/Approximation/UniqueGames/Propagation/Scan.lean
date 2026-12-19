@@ -31,6 +31,8 @@ internal search-progress predicates do not leak into its public interface.
   `length_run_table`, `sum_length_adj_le`: outer-step and incidence-list bounds.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.UniqueGames.Propagation
@@ -132,7 +134,7 @@ omit [DecidableEq α] in
 /-- Starting a component at an in-range slot gives potential at most `S.table.length`. -/
 theorem potential_start {S : State α} {s : ℕ} (hs : s < S.table.length) :
     (start S s).potential ≤ S.table.length := by
-  have hself : (start S s).get s = some id := List.getD_set_self hs
+  have hself : (start S s).get s = some id := getD_set_self hs
   have hlt : (start S s).unvisited ⊂ Finset.range S.table.length :=
     (Finset.ssubset_iff_of_subset fun v hv => by
       simp only [State.unvisited, Finset.mem_filter, start, List.length_set] at hv
@@ -165,11 +167,11 @@ private theorem foldl_freeze_get (c : α) (l : List ℕ) (t : List (Option (α �
     rw [List.foldl_cons, ih]
     rcases eq_or_ne w v with rfl | hvw
     · by_cases hlt : w < t.length
-      · rw [List.getD_set_self hlt]
+      · rw [getD_set_self hlt]
         cases t.getD w none <;> split_ifs <;> simp_all [freeze]
       · rw [List.set_eq_of_length_le (by omega), List.getD_eq_default _ _ (by omega)]
         split_ifs <;> rfl
-    · rw [List.getD_set_ne hvw]
+    · rw [getD_set_ne hvw]
       simp [Ne.symm hvw]
 
 private theorem foldl_freeze_length (c : α) (l : List ℕ) (t : List (Option (α → α))) :
@@ -216,7 +218,7 @@ private theorem get_step [DecidableEq α] [Inhabited α] (labels : List α) (g :
   | none =>
     obtain ⟨f, hf⟩ := Option.isSome_iff_exists.1 hv
     have hne : e.src ≠ v := by rintro rfl; simp [hs] at hf
-    have h1 : (start S e.src).get v = some f := by rw [← hf]; exact List.getD_set_ne hne
+    have h1 : (start S e.src).get v = some f := by rw [← hf]; exact getD_set_ne hne
     rw [settle_isSome, get_iterate_scan labels g _ h1]; rfl
 
 /-- After a step on an edge whose source slot is in range, its source slot is visited. -/
@@ -227,7 +229,7 @@ theorem step_src [DecidableEq α] [Inhabited α] (labels : List α) (g : Graph (
   cases hs : S.get e.src with
   | some f => change (S.get e.src).isSome = true; rw [hs]; rfl
   | none =>
-    have h1 : (start S e.src).get e.src = some id := List.getD_set_self hlt
+    have h1 : (start S e.src).get e.src = some id := getD_set_self hlt
     rw [settle_isSome, get_iterate_scan labels g _ h1]; rfl
 
 /-- A step of the outer loop keeps the number of slots. -/

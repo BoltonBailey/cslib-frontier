@@ -57,6 +57,8 @@ per-slot invariants in `reaches_valCA_internal` use private `Prop`-valued struct
 `ChildScanStep`) so every projection is named.
 -/
 
+open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
+
 public section
 
 namespace Cslib.Complexity.SymCircuitValue
@@ -146,7 +148,7 @@ theorem SetupRegs.of_eq {k : ℕ} {rg rg' : List ℕ} (hk : 11 ≤ k)
 
 private theorem SetupRegs.of_set {r v : ℕ} {rg : List ℕ} (hr : 11 ≤ r)
     (h : SetupRegs d s m n out rg) : SetupRegs d s m n out (rg.set r v) :=
-  h.of_eq hr fun _ hi => List.getD_set_ne (by omega)
+  h.of_eq hr fun _ hi => getD_set_ne (by omega)
 
 theorem SetupRegs.eval_depthBase {rg : List ℕ} {rgG g : ℕ}
     (hS : SetupRegs d s m n out rg) (hg : rg.getD rgG 0 = g) :
@@ -267,8 +269,8 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
       (by omega)
       (by
         simp only [eval_add, eval_mul, eval_reg,
-          List.getD_set_ne (show 5 ≠ 0 by decide), List.getD_set_ne (show 5 ≠ 1 by decide),
-          List.getD_set_self (show 5 < rH'.length by omega), hH0', hH1', offL, hdr, leafOffset])
+          getD_set_ne (show 5 ≠ 0 by decide), getD_set_ne (show 5 ≠ 1 by decide),
+          getD_set_self (show 5 < rH'.length by omega), hH0', hH1', offL, hdr, leafOffset])
       (by
         simp only [tot, encodedLength, inputOffset, acceptOffset, childOffset] at htot_B
         omega)
@@ -285,8 +287,8 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
         omega)
       (by
         simp only [eval_add, eval_mul, eval_reg,
-          List.getD_set_ne (show 7 ≠ 1 by decide), List.getD_set_ne (show 7 ≠ 2 by decide),
-          List.getD_set_self (show 7 < r6.length by rw [hlen6]; simp),
+          getD_set_ne (show 7 ≠ 1 by decide), getD_set_ne (show 7 ≠ 2 by decide),
+          getD_set_self (show 7 < r6.length by rw [hlen6]; simp),
           (hne6 1 (by decide) (by decide)).trans hH1',
           (hne6 2 (by decide) (by decide)).trans hH2', offA, offC, acceptOffset])
       (by
@@ -305,8 +307,8 @@ private theorem reaches_setup_after_hdr (c : ℕ) {w τ : List Bool} {d s m n ou
         simp only [tot, encodedLength] at htot_B
         omega)
       (by
-        simp only [eval_add, eval_reg, List.getD_set_ne (show 9 ≠ 3 by decide),
-          List.getD_set_self (show 9 < r8.length by rw [hlen8]; simp),
+        simp only [eval_add, eval_reg, getD_set_ne (show 9 ≠ 3 by decide),
+          getD_set_self (show 9 < r8.length by rw [hlen8]; simp),
           (hne8 3 (by decide) (by decide)).trans ((hne6 3 (by decide) (by decide)).trans hH3'),
           tot, offI, encodedLength])
       htot_B
@@ -498,14 +500,14 @@ theorem reaches_hdr_setup (c : ℕ) (w τ : List Bool) :
     rcases Reaches.unaryRead (P := symCvpProgram c) (w := w) (B := B) hRead hInc
         (by simp; omega) (by omega)
         (fun rg' => ∀ j < dst, rg'.getD j 0 = rg.getD j 0)
-        (fun rg' _ h j hj => (List.getD_set_ne (by omega)).trans (h j hj)) hAddr rg τ hBg hlenG h0
+        (fun rg' _ h j hj => (getD_set_ne (by omega)).trans (h j hj)) hAddr rg τ hBg hlenG h0
         (fun _ _ => rfl) with ⟨u, hu, hpt, hpf, hrun, hBu⟩ | ⟨hall, hrun, hBu⟩
     · have hseg := htake_seg off u hu hpt hpf
       have hcnt' : (w.take (off + u + 1)).count false = dst + 1 := by
         rw [Nat.add_assoc, List.take_add, List.count_append, hseg, hcnt]
         simp [List.count_append, List.count_replicate]
       exact Or.inl ⟨u, hu, hseg, hcnt', hrun, hBu, by simp [hlenG],
-        fun j hj => List.getD_set_ne hj.symm, List.getD_set_self (by omega)⟩
+        fun j hj => getD_set_ne hj.symm, getD_set_self (by omega)⟩
     · obtain ⟨cEnd, hEnd, hrest⟩ := rej_halt_cfg c (w := w) (cat := τ) hBu (by simp [hlenG])
       exact Or.inr ⟨fun ⟨d', s', m', n', out', hv⟩ =>
         hfail_hdr (by omega) hall d' s' m' n' out' hv, cEnd, hrun.trans hEnd, hrest⟩
@@ -667,7 +669,7 @@ theorem reaches_valDepth (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
           (codeAt_sym_valDepth c 2 (by decide)) (codeAt_sym_valDepth c 3 (by decide))
           (codeAt_sym_valDepth c 6 (by decide)) (by simp) (by omega)
           (fun _ rg' => SetupRegs d s m n out rg' ∧ rg'.getD 22 0 = g)
-          (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+          (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (getD_set_ne (by decide)).trans h2⟩)
           (fun _ _ _ h23 ⟨h1, _⟩ => by
             simp only [eval_add, eval_reg, eval_const, h23, h1.r0]
             omega)
@@ -752,8 +754,8 @@ theorem reaches_valLeaf (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
           (codeAt_sym_valLeaf c 4 (by decide)) (codeAt_sym_valLeaf c 7 (by decide))
           (by simp) hn2B Inv
           (fun _ _ _ _ ⟨h1, h2, h3, h4⟩ =>
-            ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2,
-             (List.getD_set_ne (by decide)).trans h3, h4⟩)
+            ⟨h1.of_set (by decide), (getD_set_ne (by decide)).trans h2,
+             (getD_set_ne (by decide)).trans h3, h4⟩)
           (fun _ _ _ _ hI => by simp only [eval_add, eval_reg, eval_const, hI.1.r3])
           (fun t ht rgT ctT hBT hlenT h24T ⟨hST, h22T, h23T, hctT⟩ => by
             subst ctT
@@ -879,8 +881,8 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
       (codeAt_sym_valCA c 15 (by decide)) (codeAt_sym_valCA c 33 (by decide))
       (by simp) (by omega) PInv
       (fun _ _ _ ⟨h1, h2, h3, h4⟩ =>
-        ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2,
-         (List.getD_set_ne (by decide)).trans h3, (List.getD_set_ne (by decide)).trans h4⟩)
+        ⟨h1.of_set (by decide), (getD_set_ne (by decide)).trans h2,
+         (getD_set_ne (by decide)).trans h3, (getD_set_ne (by decide)).trans h4⟩)
       (fun _ _ _ h25 ⟨h1, _⟩ => by simp only [eval_reg, h25, h1.r2])
       (SlotValid w d s m n out g) ct
       (fun p hpm rgP hBP hlenP h25P hPI => by
@@ -892,9 +894,9 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
         let HBase (rgH : List ℕ) : Prop := PInv p rgH ∧ rgH.getD 25 0 = p
         have hBase_set : ∀ {r v : ℕ} {rgH : List ℕ}, 26 ≤ r → HBase rgH → HBase (rgH.set r v) :=
           fun {r _ _} hr ⟨⟨h1, h2, h3, h4⟩, h5⟩ =>
-            ⟨⟨h1.of_set (by omega), (List.getD_set_ne (by omega)).trans h2,
-              (List.getD_set_ne (by omega)).trans h3, (List.getD_set_ne (by omega)).trans h4⟩,
-             (List.getD_set_ne (by omega)).trans h5⟩
+            ⟨⟨h1.of_set (by omega), (getD_set_ne (by omega)).trans h2,
+              (getD_set_ne (by omega)).trans h3, (getD_set_ne (by omega)).trans h4⟩,
+             (getD_set_ne (by omega)).trans h5⟩
         let HInv (h : ℕ) (rgH : List ℕ) : Prop :=
           HBase rgH ∧ rgH.getD 26 0 = if pfxHas h then 1 else 0
         rcases Reaches.forLoop_or_rej_init (P := symCvpProgram c) (w := w) (B := B)
@@ -904,7 +906,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
             (codeAt_sym_valCA c 18 (by decide)) (codeAt_sym_valCA c 29 (by decide))
             (by simp) hsB HInv
             (fun _ _ _ ⟨hb, h26⟩ => ⟨hBase_set (by decide) hb,
-              (List.getD_set_ne (by decide)).trans h26⟩)
+              (getD_set_ne (by decide)).trans h26⟩)
             (fun _ _ _ h27 ⟨⟨⟨hS, _⟩, _⟩, _⟩ => by simp only [eval_reg, h27, hS.r1])
             (fun h => w.getD (offC + (g * m + p) * s + h) false = true →
               ChildScanStep w d s m n out g p h) ct
@@ -970,8 +972,8 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
                         (codeAt_sym_valCA c 23 (by decide)) (codeAt_sym_valCA c 24 (by decide))
                         (codeAt_sym_valCA c 28 (by decide)) (by simp) hdB JInv
                         (fun _ _ _ ⟨hb, h26, h27⟩ =>
-                          ⟨hBase_set (by decide) hb, (List.getD_set_ne (by decide)).trans h26,
-                           (List.getD_set_ne (by decide)).trans h27⟩)
+                          ⟨hBase_set (by decide) hb, (getD_set_ne (by decide)).trans h26,
+                           (getD_set_ne (by decide)).trans h27⟩)
                         (fun _ _ _ h28 ⟨⟨⟨hS, _⟩, _⟩, _⟩ => by simp only [eval_reg, h28, hS.r0])
                         (fun j => w.getD (offD + h * d + j) false = true →
                           j + 1 < d ∧ w.getD (offD + g * d + (j + 1)) false = true) ct
@@ -1134,7 +1136,7 @@ private theorem reaches_valCA_internal (c : ℕ) {w : List Bool} {B d s m n out 
         (codeAt_sym_valCA c 35 (by decide)) (codeAt_sym_valCA c 37 (by decide))
         (by simp) hm1B (by omega)
         (fun _ rgA => SetupRegs d s m n out rgA ∧ rgA.getD 22 0 = g)
-        (fun _ _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+        (fun _ _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (getD_set_ne (by decide)).trans h2⟩)
         (fun _ _ _ _ h25 ⟨h1, _⟩ => by simp only [eval_reg, eval_add, eval_const, h25, h1.r2])
         (fun a => w.getD (offA + g * (m + 1) + a) false = false) ct
         (fun a _ halt rgA hBA hlenA h25A ⟨hSA, h22A⟩ => by
@@ -1309,7 +1311,7 @@ theorem reaches_valCA (c : ℕ) {w : List Bool} {B d s m n out : ℕ}
             (lRej := lblRej) (idxReg := 23) (bound := bnd) (lhsE := reg 23) (rhsE := bndE)
             hi0 hi1 hi3 (by simp) hbB
             (fun _ rg' => SetupRegs d s m n out rg' ∧ rg'.getD 22 0 = g)
-            (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (List.getD_set_ne (by decide)).trans h2⟩)
+            (fun _ _ _ ⟨h1, h2⟩ => ⟨h1.of_set (by decide), (getD_set_ne (by decide)).trans h2⟩)
             (fun _ _ rg' h23 ⟨h1, h2⟩ => by simp only [eval_reg, h23, hbEv rg' h1 h2])
             (fun i => w.getD (base + i) false = false) cat
             (fun i hi rgI hBI hlenI h23I ⟨hSI, h22I⟩ => by

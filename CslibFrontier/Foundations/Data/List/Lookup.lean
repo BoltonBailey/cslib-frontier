@@ -21,7 +21,8 @@ import Mathlib.Data.List.OfFn
 
 * `List.getD_mem_or`, `List.getD_idxOf`: a defaulted lookup returns a member or the default,
   and returns a member at its first index.
-* `List.getD_set_self`, `List.getD_set_ne`: reading an updated entry or an unchanged entry.
+* `Cslib.ForMathlib.List.getD_set_self`, `Cslib.ForMathlib.List.getD_set_ne`: read an updated
+  entry or an unchanged entry.
 * `List.Forall₂.getD`: related lists are related at every in-range defaulted lookup.
 * `List.getD_append_cons_length`, `List.getD_append_cons_of_ne`: reading the entry at index
   `front.length` of `front ++ x :: back`, and the reads that do not depend on it.
@@ -57,13 +58,13 @@ theorem List.Forall₂.getD {α β : Type*} {R : α → β → Prop} {l₁ : Lis
     List.get_eq_getElem] using h.get hi hi'
 
 /-- Reading the updated entry of a list. -/
-theorem List.getD_set_self {α : Type*} {l : List α} {i : ℕ} {x d : α} (h : i < l.length) :
-    (l.set i x).getD i d = x := by
+theorem Cslib.ForMathlib.List.getD_set_self {α : Type*} {l : List α} {i : ℕ} {x d : α}
+    (h : i < l.length) : (l.set i x).getD i d = x := by
   rw [List.getD_eq_getElem _ _ (by simpa using h), List.getElem_set_self]
 
 /-- Reading another entry of an updated list. -/
-theorem List.getD_set_ne {α : Type*} {l : List α} {i j : ℕ} {x d : α} (h : i ≠ j) :
-    (l.set i x).getD j d = l.getD j d := by
+theorem Cslib.ForMathlib.List.getD_set_ne {α : Type*} {l : List α} {i j : ℕ} {x d : α}
+    (h : i ≠ j) : (l.set i x).getD j d = l.getD j d := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_set_ne h]
 
 /-- The entry at index `front.length` of `front ++ x :: back` is `x`. -/
