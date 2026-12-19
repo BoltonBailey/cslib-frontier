@@ -9120,6 +9120,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagMetric
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.IncidenceRoute
 public import CslibFrontier.Foundations.Probability.BerryEsseen
 public import CslibFrontier.Foundations.Combinatorics.KahnLovasz
+public import CslibFrontier.Foundations.NumberTheory.JacobiTripleProduct
 public import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
 public import CslibFrontier.Foundations.Geometry.PointwiseCertificate
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.InvPol
