@@ -3477,6 +3477,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Con
 public import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Key
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.FirstOrderHierarchy
+public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.PolynomialMethod
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.DeMorganVerifyExt
 public import CslibFrontier.Foundations.Data.Code.Sudan
 public import CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk
@@ -6837,6 +6838,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 public import CslibFrontier.Foundations.Data.Nat.Morton
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Reduction
 public import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
+public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Defs
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymCircuitValue.Verify
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.Symmetric
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctProg
@@ -16826,6 +16828,7 @@ public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.GarblerSetup
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Mul
+public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.ZModExtremals
 public import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 public import CslibFrontier.Computability.WordRAM.CopyExact
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageParameters
@@ -17836,6 +17839,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LiebTroppMartingale
 public import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 public import CslibFrontier.GameTheory.Congestion.GeneralCostSharing.SteinerMetric
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+public import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.RestrictedSumsets
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
 public import CslibFrontier.Computability.BlumComplexity.Honesty
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
