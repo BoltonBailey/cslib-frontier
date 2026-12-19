@@ -8,16 +8,18 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Primitives.Hash.SHA2
-meta import CslibFrontier.Crypto.Primitives.Hash.SHA2
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 meta import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 
 /-!
 # SHA-2 and SHAKE128 boundary clients
 
-The `abc` and longer-message digests are copied from NIST's official SHA-256 and SHA-512 example
-documents. The longer messages occupy two padded blocks, so they exercise state chaining as well as
-one-block padding and compression.
+The empty-message, `abc`, and two-block digests are copied from NIST's official FIPS 180-4
+SHA-256 and SHA-512 example vectors. All SHA-256 and SHA-512 vectors are proved in the Lean
+kernel via `decide +kernel` against the canonical `Cslib.Crypto.SHA2.sha256` and
+`Cslib.Crypto.SHA2.sha512` definitions (using `sha256Bytes_eq_toList` / `sha512Bytes_eq_toList`
+so each hash state is evaluated once). The longer messages occupy two padded blocks, exercising
+state chaining as well as one-block padding and compression.
 -/
 
 -- This module checks the exported SHA-2 API and exports no test fixtures.
@@ -29,7 +31,21 @@ namespace SHA2Tests
 
 open Cslib.Crypto Cslib.Crypto.SHA2
 
-set_option linter.hashCommand false
+private def sha256Empty : List Byte :=
+  [0xe3, 0xb0, 0xc4, 0x42, 0x98, 0xfc, 0x1c, 0x14,
+    0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24,
+    0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c,
+    0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55]
+
+private def sha512Empty : List Byte :=
+  [0xcf, 0x83, 0xe1, 0x35, 0x7e, 0xef, 0xb8, 0xbd,
+    0xf1, 0x54, 0x28, 0x50, 0xd6, 0x6d, 0x80, 0x07,
+    0xd6, 0x20, 0xe4, 0x05, 0x0b, 0x57, 0x15, 0xdc,
+    0x83, 0xf4, 0xa9, 0x21, 0xd3, 0x6c, 0xe9, 0xce,
+    0x47, 0xd0, 0xd1, 0x3c, 0x5d, 0x85, 0xf2, 0xb0,
+    0xff, 0x83, 0x18, 0xd2, 0x87, 0x7e, 0xec, 0x2f,
+    0x63, 0xb9, 0x31, 0xbd, 0x47, 0x41, 0x7a, 0x81,
+    0xa5, 0x38, 0x32, 0x7a, 0xf9, 0x27, 0xda, 0x3e]
 
 private def abc : List Byte := [0x61, 0x62, 0x63]
 
@@ -49,11 +65,26 @@ private def sha512ABC : List Byte :=
     0x45, 0x4d, 0x44, 0x23, 0x64, 0x3c, 0xe8, 0x0e,
     0x2a, 0x9a, 0xc9, 0x4f, 0xa5, 0x4c, 0xa4, 0x9f]
 
+example : ValidSHA256Input [] := by simp [ValidSHA256Input]
+example : ValidSHA512Input [] := by simp [ValidSHA512Input]
 example : ValidSHA256Input abc := by simp [abc, ValidSHA256Input]
 example : ValidSHA512Input abc := by simp [abc, ValidSHA512Input]
 
-#guard (sha256 abc).toList == sha256ABC
-#guard (sha512 abc).toList == sha512ABC
+/-- FIPS 180-4 SHA-256 empty-message digest, verified in the Lean kernel. -/
+theorem sha256_empty_vector : (sha256 []).toList = sha256Empty := by
+  rw [← sha256Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-512 empty-message digest, verified in the Lean kernel. -/
+theorem sha512_empty_vector : (sha512 []).toList = sha512Empty := by
+  rw [← sha512Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-256 `"abc"` digest, verified in the Lean kernel. -/
+theorem sha256_abc_vector : (sha256 abc).toList = sha256ABC := by
+  rw [← sha256Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-512 `"abc"` digest, verified in the Lean kernel. -/
+theorem sha512_abc_vector : (sha512 abc).toList = sha512ABC := by
+  rw [← sha512Bytes_eq_toList]; decide +kernel
 
 private def sha256TwoBlockMessage : List Byte :=
   [0x61, 0x62, 0x63, 0x64, 0x62, 0x63, 0x64, 0x65,
@@ -102,23 +133,31 @@ example : ValidSHA256Input sha256TwoBlockMessage := by
 example : ValidSHA512Input sha512TwoBlockMessage := by
   simp [sha512TwoBlockMessage, ValidSHA512Input]
 
-#guard (sha256 sha256TwoBlockMessage).toList == sha256TwoBlockDigest
-#guard (sha512 sha512TwoBlockMessage).toList == sha512TwoBlockDigest
+/-- FIPS 180-4 SHA-256 two-block message digest, verified in the Lean kernel. -/
+theorem sha256_twoBlock_vector : (sha256 sha256TwoBlockMessage).toList = sha256TwoBlockDigest := by
+  rw [← sha256Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-512 two-block message digest, verified in the Lean kernel. -/
+theorem sha512_twoBlock_vector : (sha512 sha512TwoBlockMessage).toList = sha512TwoBlockDigest := by
+  rw [← sha512Bytes_eq_toList]; decide +kernel
 
 -- Typed truncation exposes the leftmost `n` digest bytes required by the FIPS 205 SHA2 variants.
-#guard List.ofFn (Fin.take 24 (by decide) (sha512 abc)) == sha512ABC.take 24
+example : List.ofFn (Fin.take 24 (by decide) (sha512 abc)) = sha512ABC.take 24 := by
+  rw [← sha512_abc_vector, FixedBytes.toList]
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp [Fin.take_apply]
 
 -- Section 5.1 padding reaches exact block boundaries on both one- and two-block examples.
-#guard (sha256Pad abc).length == 64
-#guard (sha256Pad sha256TwoBlockMessage).length == 128
-#guard (sha512Pad abc).length == 128
-#guard (sha512Pad sha512TwoBlockMessage).length == 256
+example : (sha256Pad abc).length = 64 := by decide +kernel
+example : (sha256Pad sha256TwoBlockMessage).length = 128 := by decide +kernel
+example : (sha512Pad abc).length = 128 := by decide +kernel
+example : (sha512Pad sha512TwoBlockMessage).length = 256 := by decide +kernel
 
 -- The final byte before each length-field boundary stays in one block; the next starts two.
-#guard (sha256Pad (List.replicate 55 0)).length == 64
-#guard (sha256Pad (List.replicate 56 0)).length == 128
-#guard (sha512Pad (List.replicate 111 0)).length == 128
-#guard (sha512Pad (List.replicate 112 0)).length == 256
+example : (sha256Pad (List.replicate 55 0)).length = 64 := by decide +kernel
+example : (sha256Pad (List.replicate 56 0)).length = 128 := by decide +kernel
+example : (sha512Pad (List.replicate 111 0)).length = 128 := by decide +kernel
+example : (sha512Pad (List.replicate 112 0)).length = 256 := by decide +kernel
 
 end SHA2Tests
 

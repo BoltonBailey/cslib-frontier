@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Hash.SHA2
-import Mathlib.Data.List.GetD
 
 /-!
 # HMAC with SHA-256 and SHA-512
@@ -26,9 +25,10 @@ SHA-256 and 128 for SHA-512), the source reads as follows.
 * Section 4 and Table 1, steps 4--9: the result is
   `H((K0 xor opad) || H((K0 xor ipad) || text))`.
 
-`hmacSHA256` and `hmacSHA512` return the full 32-byte or 64-byte digest. Section 5 of the source,
-on truncation, is not transcribed: an application that prescribes truncation applies it to the
-result.
+`hmacSHA256` and `hmacSHA512` return the full 32-byte or 64-byte digest, and `hmacSHA256Bytes` /
+`hmacSHA512Bytes` return the exact same digests as byte lists with a single evaluation of the
+outer hash. Section 5 of the source, on truncation, is not transcribed: an application that
+prescribes truncation applies it to the result.
 
 The functions are total, as the SHA-2 functions are. The source's computation is defined when its
 hash inputs are inside the SHA-2 message-length domain, fewer than `2^61` bytes for SHA-256 and
@@ -53,9 +53,13 @@ exactly one block for each hash.
 ## Main definitions
 
 * `Cslib.Crypto.HMAC.hmacSHA256`, `hmacSHA512`: full-length SHA-2 HMAC functions.
+* `Cslib.Crypto.HMAC.hmacSHA256Bytes`, `hmacSHA512Bytes`: the same digests as byte lists.
 
 ## Main results
 
+* `Cslib.Crypto.HMAC.hmacSHA256Bytes_eq_toList`, `hmacSHA512Bytes_eq_toList`: `hmacSHA256Bytes`
+  and `hmacSHA512Bytes` agree with `(hmacSHA256 _ _).toList` and `(hmacSHA512 _ _).toList`.
+* `Cslib.Crypto.HMAC.length_hmacSHA256Bytes`, `length_hmacSHA512Bytes`: byte-list tag lengths.
 * `Cslib.Crypto.HMAC.hmacSHA256_append_zeros`, `hmacSHA512_append_zeros`: adding zero bytes
   to a key that remains at most one hash block does not change HMAC.
 
@@ -67,31 +71,44 @@ exactly one block for each hash.
   HMAC-SHA-512*, RFC 4231, December 2005][RFC4231], Sections 4.2 and 4.7.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Crypto.HMAC
 
 open Cslib.Crypto
 
-/-- The bytes that FIPS 198-1 pads with zeros to form `K0`: the key itself, or its digest when the
-key is longer than one block. -/
-private def keyMaterial (hash : List Byte → List Byte) (blockBytes : ℕ) (key : List Byte) :
+namespace Internal
+
+/-- The `blockBytes`-byte key block `K0` of FIPS 198-1, Table 1, steps 1--3: hash keys longer than
+one block, then pad with zero bytes to one full block. -/
+def keyBlockList (hash : List Byte → List Byte) (blockBytes : ℕ) (key : List Byte) :
     List Byte :=
-  if blockBytes < key.length then hash key else key
+  let km := if blockBytes < key.length then hash key else key
+  km ++ List.replicate (blockBytes - km.length) 0
 
-/-- The block-sized key `K0`: the key material followed by zero bytes. -/
-private def keyBlock (blockBytes : ℕ) (keyMaterial : List Byte) : FixedBytes blockBytes :=
-  fun i => keyMaterial.getD i.val 0
+/-- Compute `(K0 xor 0x36, K0 xor 0x5c)` in a single pass over the padded key block. -/
+def xorBothPads : List Byte → List Byte × List Byte
+  | [] => ([], [])
+  | b :: bs =>
+    let (ip, op) := xorBothPads bs
+    (⟨b.val ^^^ 0x36, Nat.xor_lt_two_pow b.isLt (by decide)⟩ :: ip,
+      ⟨b.val ^^^ 0x5c, Nat.xor_lt_two_pow b.isLt (by decide)⟩ :: op)
 
-/-- XOR an exact key block with one repeated HMAC pad byte. -/
-private def xorPad {blockBytes : ℕ} (key : FixedBytes blockBytes) (pad : Byte) :
-    FixedBytes blockBytes := fun i =>
-  ⟨(key i).val ^^^ pad.val, Nat.xor_lt_two_pow (key i).isLt pad.isLt⟩
+/-- The outer hash input `(K0 xor 0x5c) || hash ((K0 xor 0x36) || text)`. -/
+def hmacOuterInput (hash : List Byte → List Byte) (blockBytes : ℕ)
+    (key text : List Byte) : List Byte :=
+  let (innerPad, outerPad) := xorBothPads (keyBlockList hash blockBytes key)
+  outerPad ++ hash (innerPad ++ text)
 
-/-- The exact HMAC hash input `(K0 xor pad) || text`. -/
-private def input {blockBytes : ℕ} (key : FixedBytes blockBytes) (pad : Byte)
-    (text : List Byte) : List Byte :=
-  (xorPad key pad).toList ++ text
+end Internal
+
+/-- HMAC of FIPS 198-1 with SHA-256, returning all 32 digest bytes as a byte list. -/
+def hmacSHA256Bytes (key text : List Byte) : List Byte :=
+  SHA2.sha256Bytes (Internal.hmacOuterInput SHA2.sha256Bytes 64 key text)
+
+/-- HMAC of FIPS 198-1 with SHA-512, returning all 64 digest bytes as a byte list. -/
+def hmacSHA512Bytes (key text : List Byte) : List Byte :=
+  SHA2.sha512Bytes (Internal.hmacOuterInput SHA2.sha512Bytes 128 key text)
 
 /-- HMAC of FIPS 198-1 with SHA-256, returning all 32 digest bytes. This is the source's function
 when both hash inputs that depend on the arguments are inside the SHA-256 domain
@@ -101,8 +118,7 @@ over the total `SHA2.sha256`, which writes the bit length of its input modulo `2
 padding. The key digest and the inner digest are the byte lists `SHA2.sha256Bytes`, which are the
 bytes of `SHA2.sha256` (`SHA2.sha256Bytes_eq_toList`). -/
 def hmacSHA256 (key text : List Byte) : FixedBytes 32 :=
-  let k0 := keyBlock 64 (keyMaterial SHA2.sha256Bytes 64 key)
-  SHA2.sha256 (input k0 0x5c (SHA2.sha256Bytes (input k0 0x36 text)))
+  SHA2.sha256 (Internal.hmacOuterInput SHA2.sha256Bytes 64 key text)
 
 /-- HMAC of FIPS 198-1 with SHA-512, returning all 64 digest bytes. This is the source's function
 when both hash inputs that depend on the arguments are inside the SHA-512 domain
@@ -112,36 +128,55 @@ expression over the total `SHA2.sha512`, which writes the bit length of its inpu
 into the padding. The key digest and the inner digest are the byte lists `SHA2.sha512Bytes`, which
 are the bytes of `SHA2.sha512` (`SHA2.sha512Bytes_eq_toList`). -/
 def hmacSHA512 (key text : List Byte) : FixedBytes 64 :=
-  let k0 := keyBlock 128 (keyMaterial SHA2.sha512Bytes 128 key)
-  SHA2.sha512 (input k0 0x5c (SHA2.sha512Bytes (input k0 0x36 text)))
+  SHA2.sha512 (Internal.hmacOuterInput SHA2.sha512Bytes 128 key text)
+
+/-- `hmacSHA256Bytes` lists the bytes of `hmacSHA256`. -/
+theorem hmacSHA256Bytes_eq_toList (key text : List Byte) :
+    hmacSHA256Bytes key text = (hmacSHA256 key text).toList :=
+  SHA2.sha256Bytes_eq_toList _
+
+/-- `hmacSHA512Bytes` lists the bytes of `hmacSHA512`. -/
+theorem hmacSHA512Bytes_eq_toList (key text : List Byte) :
+    hmacSHA512Bytes key text = (hmacSHA512 key text).toList :=
+  SHA2.sha512Bytes_eq_toList _
+
+/-- `hmacSHA256Bytes` always returns 32 bytes. -/
+@[simp, scoped grind =] theorem length_hmacSHA256Bytes (key text : List Byte) :
+    (hmacSHA256Bytes key text).length = 32 :=
+  SHA2.length_sha256Bytes _
+
+/-- `hmacSHA512Bytes` always returns 64 bytes. -/
+@[simp, scoped grind =] theorem length_hmacSHA512Bytes (key text : List Byte) :
+    (hmacSHA512Bytes key text).length = 64 :=
+  SHA2.length_sha512Bytes _
 
 /-- Zero bytes appended to a key that still fits in one block do not change `K0`. -/
-private theorem keyBlock_keyMaterial_append_zeros (hash : List Byte → List Byte)
+private theorem keyBlockList_append_zeros (hash : List Byte → List Byte)
     {blockBytes : ℕ} (key : List Byte) (padding : ℕ) (h : key.length + padding ≤ blockBytes) :
-    keyBlock blockBytes (keyMaterial hash blockBytes (key ++ List.replicate padding 0)) =
-      keyBlock blockBytes (keyMaterial hash blockBytes key) := by
+    Internal.keyBlockList hash blockBytes (key ++ List.replicate padding 0) =
+      Internal.keyBlockList hash blockBytes key := by
   have hkey : ¬ blockBytes < key.length := by omega
   have hextended : ¬ blockBytes < (key ++ List.replicate padding 0).length := by simp; omega
-  simp only [keyMaterial, hkey, hextended, ↓reduceIte]
-  funext i
-  by_cases hi : i.val < key.length
-  · exact List.getD_append key (List.replicate padding 0) 0 i.val hi
-  · rw [keyBlock, keyBlock, List.getD_append_right _ _ _ _ (Nat.le_of_not_gt hi)]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_getD_replicate_default_eq,
-      List.getElem?_eq_none (Nat.le_of_not_gt hi)]
+  dsimp only [Internal.keyBlockList]
+  rw [ite_eq_right hextended, ite_eq_right hkey, List.length_append, List.length_replicate,
+    List.append_assoc, ← List.replicate_add]
+  congr 2
+  omega
 
 /-- Appending zero bytes to a SHA-256 HMAC key does not change the result while the extended key
 still fits in one 64-byte SHA-256 block. -/
 theorem hmacSHA256_append_zeros (key text : List Byte) (padding : ℕ)
     (h : key.length + padding ≤ 64) :
     hmacSHA256 (key ++ List.replicate padding 0) text = hmacSHA256 key text := by
-  rw [hmacSHA256, hmacSHA256, keyBlock_keyMaterial_append_zeros SHA2.sha256Bytes key padding h]
+  rw [hmacSHA256, hmacSHA256, Internal.hmacOuterInput, Internal.hmacOuterInput,
+    keyBlockList_append_zeros SHA2.sha256Bytes key padding h]
 
 /-- Appending zero bytes to a SHA-512 HMAC key does not change the result while the extended key
 still fits in one 128-byte SHA-512 block. -/
 theorem hmacSHA512_append_zeros (key text : List Byte) (padding : ℕ)
     (h : key.length + padding ≤ 128) :
     hmacSHA512 (key ++ List.replicate padding 0) text = hmacSHA512 key text := by
-  rw [hmacSHA512, hmacSHA512, keyBlock_keyMaterial_append_zeros SHA2.sha512Bytes key padding h]
+  rw [hmacSHA512, hmacSHA512, Internal.hmacOuterInput, Internal.hmacOuterInput,
+    keyBlockList_append_zeros SHA2.sha512Bytes key padding h]
 
 end Cslib.Crypto.HMAC
