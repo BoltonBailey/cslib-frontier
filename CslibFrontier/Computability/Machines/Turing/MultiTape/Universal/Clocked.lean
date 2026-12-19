@@ -37,7 +37,9 @@ the machines take, while Levin's universal search uses `runWord` to collect cand
 
 ## Main results
 
-* `Turing.MultiTapeTM.Universal.runBool_eq_some_iff`: `runBool` through the universal function.
+* `Turing.MultiTapeTM.Universal.runBool_eq_some_iff`, `Turing.MultiTapeTM.Universal.runBool_mono`,
+  `Turing.MultiTapeTM.Universal.runBool_ne_some_of_stepOut_halt`: `runBool` through the universal
+  function, step monotonicity, and single-step halt exclusion.
 * `Turing.MultiTapeTM.Universal.computableInPolyTime_runBool`: `runBool` is polynomial-time with
   the number of steps in unary.
 * `Turing.MultiTapeTM.Universal.runWord_eq_some_iff`, `Turing.MultiTapeTM.Universal.runWord_mono`,
@@ -68,6 +70,35 @@ theorem runBool_eq_some_iff {d : Desc} {w : List Bool} {t : ℕ} {b : Bool} :
     runBool d w t = some b ↔ universal (d, w.map eBit, t) = ([eBit b], true) := by
   unfold runBool
   cases b <;> split_ifs with h₁ h₂ <;> simp_all [eBit]
+
+/-- Once `runBool` halts with bit `b`, giving it more steps preserves `some b`. -/
+theorem runBool_mono {d : Desc} {w : List Bool} {b : Bool} {t₁ t₂ : ℕ}
+    (ht : t₁ ≤ t₂) (h : runBool d w t₁ = some b) :
+    runBool d w t₂ = some b := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le ht
+  have hu := runBool_eq_some_iff.mp h
+  refine runBool_eq_some_iff.mpr ?_
+  simp only [universal, simulate] at hu ⊢
+  rcases hiter : (stepOut d (w.map eBit))^[t₁] (init d, []) with ⟨c, out⟩
+  obtain ⟨rfl, hst⟩ : out = [eBit b] ∧ c.state = none := by
+    simpa only [hiter, Prod.mk.injEq, Option.isNone_iff_eq_none] using hu
+  rw [Nat.add_comm, Function.iterate_add_apply, hiter,
+    Function.iterate_fixed (stepOut_of_state_eq_none hst [eBit b])]
+  simp [hst]
+
+/-- If `d` halts in a single `stepOut` transition on `w` with output `out ≠ [eBit b]`,
+then `runBool d w t ≠ some b` for every step budget `t`. -/
+theorem runBool_ne_some_of_stepOut_halt {d : Desc} {w : List Bool} {b : Bool}
+    {c : SCfg} {out : List ℕ}
+    (hstep : stepOut d (w.map eBit) (init d, []) = (c, out))
+    (hstate : c.state = none) (hout : out ≠ [eBit b]) (t : ℕ) :
+    runBool d w t ≠ some b := fun hsome => by
+  have hu := runBool_eq_some_iff.mp hsome
+  rcases t with _ | t
+  · simp [universal, simulate, init] at hu
+  · simp only [universal, simulate, Function.iterate_succ_apply, hstep,
+      Function.iterate_fixed (stepOut_of_state_eq_none hstate out)] at hu
+    exact hout (congrArg Prod.fst hu)
 
 /-- **Clocked runs are polynomial-time** with the number of steps in unary. -/
 @[fun_prop]

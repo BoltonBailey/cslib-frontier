@@ -13,9 +13,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 public import Mathlib.Computability.RE
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -42,6 +42,11 @@ computable (`Turing.MultiTapeTM.IsRE.rePred`).
 * `Turing.MultiTapeTM.isRE_haltingProblem`: the native halting problem is recursively enumerable.
 * `Turing.MultiTapeTM.IsRE.empty`, `Turing.MultiTapeTM.IsRE.univ`: the empty and universal sets
   are recursively enumerable under every encoding.
+* `Turing.MultiTapeTM.exists_desc_of_isRE`,
+  `Turing.MultiTapeTM.isRE_of_computableInPolyTime_decider`, `Turing.MultiTapeTM.isRE_union`,
+  `Turing.MultiTapeTM.isRE_preimage_of_computableInPolyTime`: universal-description
+  characterization and closure of `IsRE` under polynomial-time deciders, binary union, and
+  polynomial-time preimages.
 * `Turing.MultiTapeTM.IsRE.rePred`, `Turing.MultiTapeTM.IsRE.rePred_bits`: the bridge to Mathlib's
   `REPred`.
 
@@ -104,5 +109,60 @@ theorem IsRE.rePred [Primcodable α] {L : Set α} {enc : α ↪ List Bool} (hL :
 in Mathlib's sense. -/
 theorem IsRE.rePred_bits {L : Set (List Bool)} (hL : IsRE L encBits) : REPred (· ∈ L) :=
   hL.rePred Computable.id
+
+/-- Every `IsRE` set is semi-decided by a universal description via `Universal.runWord`. -/
+theorem exists_desc_of_isRE {α : Type} {enc : α ↪ List Bool} {L : Set α} (hL : IsRE L enc) :
+    ∃ d : Universal.Desc,
+      ∀ a, a ∈ L ↔ ∃ u : ℕ, (Universal.runWord d (enc a) u).isSome = true := by
+  obtain ⟨_, State, _, tm, htm⟩ := hL
+  have := Fintype.ofFinite State
+  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
+  refine ⟨Universal.desc eS Universal.eBit tm, fun a => (htm a).trans ⟨fun ⟨u, hu⟩ => ?_, ?_⟩⟩
+  · refine ⟨u, ?_⟩
+    rw [Universal.runWord_desc_of_halted eS tm hu le_rfl]
+    rfl
+  · rintro ⟨u, hu⟩
+    rw [Universal.runWord_desc] at hu
+    split_ifs at hu with h
+    · exact ⟨u, h⟩
+    · cases hu
+
+/-- Any set decided by a polynomial-time Boolean predicate is recursively enumerable (`IsRE`). -/
+theorem isRE_of_computableInPolyTime_decider {α : Type} {enc : α ↪ List Bool}
+    {P : α → Bool} (hP : ComputableInPolyTime P enc encBool) :
+    IsRE {a : α | P a = true} enc := by
+  have hEq : {a : α | P a = true} = {a : α | ∃ _ : ℕ, P a = true} := by
+    ext
+    simp
+  exact hEq ▸ isRE_setOf_exists (hP.comp (ComputableInPolyTime.fst enc encUnary))
+
+/-- Binary union of recursively enumerable sets is recursively enumerable (`IsRE`). -/
+theorem isRE_union {α : Type} {enc : α ↪ List Bool} {L₁ L₂ : Set α}
+    (h₁ : IsRE L₁ enc) (h₂ : IsRE L₂ enc) : IsRE (L₁ ∪ L₂) enc := by
+  obtain ⟨d₁, hd₁⟩ := exists_desc_of_isRE h₁
+  obtain ⟨d₂, hd₂⟩ := exists_desc_of_isRE h₂
+  have _ : ComputableInPolyTime (fun q : α × ℕ => enc q.1) (encProd enc encUnary) encBits :=
+    ComputableInPolyTime.encoding_comp (ComputableInPolyTime.fst enc encUnary)
+  have hEq : L₁ ∪ L₂ = {a : α | ∃ u : ℕ,
+      ((Universal.runWord d₁ (enc a) u).isSome ||
+        (Universal.runWord d₂ (enc a) u).isSome) = true} := by
+    ext a
+    simp only [Set.mem_union, Set.mem_ofPred_eq, hd₁, hd₂, Bool.or_eq_true, exists_or]
+  exact hEq ▸ isRE_setOf_exists (by polytime)
+
+/-- Preimage of a recursively enumerable set under a polynomial-time function is `IsRE`. -/
+theorem isRE_preimage_of_computableInPolyTime {α β : Type} {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool} {f : α → β} {L : Set β}
+    (hf : ComputableInPolyTime f encA encB) (hL : IsRE L encB) :
+    IsRE {a : α | f a ∈ L} encA := by
+  obtain ⟨d, hd⟩ := exists_desc_of_isRE hL
+  have _ : ComputableInPolyTime (fun q : α × ℕ => encB (f q.1))
+      (encProd encA encUnary) encBits :=
+    ComputableInPolyTime.encoding_comp (hf.comp (ComputableInPolyTime.fst encA encUnary))
+  have hEq : {a : α | f a ∈ L} =
+      {a : α | ∃ u : ℕ, (Universal.runWord d (encB (f a)) u).isSome = true} := by
+    ext a
+    exact hd (f a)
+  exact hEq ▸ isRE_setOf_exists (by polytime)
 
 end Turing.MultiTapeTM

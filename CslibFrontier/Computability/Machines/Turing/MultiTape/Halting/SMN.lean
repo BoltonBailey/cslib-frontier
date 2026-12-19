@@ -38,6 +38,8 @@ offline; its runtime is not part of executing the generated description.
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.computableInPolyTime_hardwire`: the s-m-n theorem.
+* `Turing.MultiTapeTM.Universal.computableInPolyTime_hardwire_comp`: composition rule for
+  `hardwire` under `ComputableInPolyTime`.
 
 ## References
 
@@ -160,5 +162,15 @@ theorem computableInPolyTime_hardwire :
   have := computableInPolyTime_redirect
   unfold hardwire
   exact eDesc_mk_polyTime (by polytime) (const 0) (by polytime [copyEntries, rewindEntries])
+
+/-- `Turing.MultiTapeTM.Universal.hardwire` preserves polynomial-time computability under
+composition. -/
+@[fun_prop]
+theorem computableInPolyTime_hardwire_comp {α : Type} {enc : α ↪ List Bool}
+    {d : α → Desc} {p : α → List Bool}
+    (hd : ComputableInPolyTime d enc eDesc)
+    (hp : ComputableInPolyTime p enc encBits) :
+    ComputableInPolyTime (fun a => hardwire (d a) (p a)) enc eDesc :=
+  computableInPolyTime_hardwire.comp (hd.prod hp)
 
 end Turing.MultiTapeTM.Universal

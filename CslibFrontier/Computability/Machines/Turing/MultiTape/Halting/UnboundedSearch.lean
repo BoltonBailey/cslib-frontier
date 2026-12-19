@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Computable.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
 import CslibFrontier.Tactic.PolyTime
@@ -30,6 +31,8 @@ enumerable by searching for `t`.
 
 * `Turing.MultiTapeTM.exists_unboundedSearch`: one fixed machine performing the search, with its
   time and space on inputs where a stage succeeds and its exact halting domain.
+* `Turing.MultiTapeTM.isComputable_of_first_unboundedSearch`: any total function returned at the
+  first hitting stage of a polynomial-time stage search is computable.
 -/
 
 public section
@@ -110,5 +113,17 @@ theorem exists_unboundedSearch {f : α → ℕ → Option β}
   · classical
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (Nat.find_spec h)
     exact (hrun a _ b (fun s hs => by simpa using Nat.find_min h hs) hb).1.halts
+
+/-- Any total function `f` returned at the first hitting stage of a polynomial-time stage search
+`g : α → ℕ → Option β` is computable via `exists_unboundedSearch`. -/
+theorem isComputable_of_first_unboundedSearch {f : α → β} {g : α → ℕ → Option β}
+    (hg : ComputableInPolyTime (fun p : α × ℕ => g p.1 p.2)
+      (encProd encIn encUnary) (encSilentOption encOut))
+    (hspec : ∀ a, ∃ t, (∀ s < t, g a s = none) ∧ g a t = some (f a)) :
+    IsComputable f encIn encOut := by
+  obtain ⟨k, State, hfin, tm, _, _, hrun, -⟩ := exists_unboundedSearch hg
+  refine isComputable_iff.mpr ⟨k, State, hfin, tm, fun a => ?_⟩
+  obtain ⟨t, hnone, hhit⟩ := hspec a
+  exact (hrun a t (f a) hnone hhit).1
 
 end Turing.MultiTapeTM
