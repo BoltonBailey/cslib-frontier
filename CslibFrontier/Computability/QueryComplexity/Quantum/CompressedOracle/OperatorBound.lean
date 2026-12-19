@@ -341,4 +341,77 @@ theorem normBound_vecMulVec_sub_vecMulVec (w r : EuclideanSpace ℂ ι) (h : ⟪
     ext i j
     simp
 
+/-- **Schur's test for Hermitian matrices**: if `M` is Hermitian and every row has `ℓ₁`-norm at
+most `C`, then `NormBound M C`. -/
+theorem normBound_of_hermitian_rowSum_le {M : Matrix ι ι ℂ} (hH : M.IsHermitian) {C : ℝ}
+    (hC : 0 ≤ C) (hrow : ∀ i, ∑ j, ‖M i j‖ ≤ C) : NormBound M C := by
+  intro φ
+  refine le_mul_of_sq_le (norm_nonneg _) hC (norm_nonneg _) ?_
+  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+  have hstep (i : ι) :
+      ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2 ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := by
+    have h1 : ‖(M.toEuclideanLin φ).ofLp i‖ ≤ ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ := by
+      simpa only [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct, norm_mul] using
+        norm_sum_le univ fun j => M i j * φ.ofLp j
+    have h2 : (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 ≤
+        (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := by
+      have hcs := Finset.sum_mul_sq_le_sq_mul_sq univ
+        (fun j => Real.sqrt ‖M i j‖) (fun j => Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖)
+      have hL : ∑ j, Real.sqrt ‖M i j‖ * (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) =
+          ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ :=
+        Finset.sum_congr rfl fun j _ => by
+          rw [← mul_assoc, Real.mul_self_sqrt (norm_nonneg _)]
+      have hR1 : ∑ j, (Real.sqrt ‖M i j‖) ^ 2 = ∑ j, ‖M i j‖ :=
+        Finset.sum_congr rfl fun j _ => Real.sq_sqrt (norm_nonneg _)
+      have hR2 : ∑ j, (Real.sqrt ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 = ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
+        Finset.sum_congr rfl fun j _ => by rw [mul_pow, Real.sq_sqrt (norm_nonneg _)]
+      rwa [hL, hR1, hR2] at hcs
+    calc ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
+        ≤ (∑ j, ‖M i j‖ * ‖φ.ofLp j‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h1 2
+      _ ≤ (∑ j, ‖M i j‖) * (∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2) := h2
+      _ ≤ C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 :=
+          mul_le_mul_of_nonneg_right (hrow i)
+            (Finset.sum_nonneg fun j _ => mul_nonneg (norm_nonneg _) (sq_nonneg _))
+  calc ∑ i, ‖(M.toEuclideanLin φ).ofLp i‖ ^ 2
+      ≤ ∑ i, C * ∑ j, ‖M i j‖ * ‖φ.ofLp j‖ ^ 2 := Finset.sum_le_sum fun i _ => hstep i
+    _ = C * ∑ j, (∑ i, ‖M i j‖) * ‖φ.ofLp j‖ ^ 2 := by
+        rw [← Finset.mul_sum, Finset.sum_comm]
+        congr 1
+        exact Finset.sum_congr rfl fun j _ => (Finset.sum_mul ..).symm
+    _ ≤ C * ∑ j, C * ‖φ.ofLp j‖ ^ 2 := by
+        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun j _ => ?_) hC
+        have hcol : ∑ i, ‖M i j‖ = ∑ i, ‖M j i‖ :=
+          Finset.sum_congr rfl fun i _ => by
+            have hsym : M j i = star (M i j) := by
+              simpa only [conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm
+            rw [hsym, norm_star]
+        rw [hcol]
+        exact mul_le_mul_of_nonneg_right (hrow j) (sq_nonneg _)
+    _ = C ^ 2 * ∑ j, ‖φ.ofLp j‖ ^ 2 := by rw [← Finset.mul_sum, ← mul_assoc, sq]
+
+/-- Triangle inequality for finite linear combinations of bounded matrices. -/
+theorem normBound_sum_smul {α β : Type*} [Fintype α] [DecidableEq α] (s : Finset β)
+    (c : β → ℂ) (A : β → Matrix α α ℂ) (B : β → ℝ) (hA : ∀ i ∈ s, NormBound (A i) (B i)) :
+    NormBound (∑ i ∈ s, c i • A i) (∑ i ∈ s, ‖c i‖ * B i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using normBound_zero (ι := α) le_rfl
+  | insert a s ha ih =>
+    rw [Finset.sum_insert ha, Finset.sum_insert ha]
+    have haB : NormBound (c a • A a) (‖c a‖ * B a) := fun φ => by
+      rw [map_smul, LinearMap.smul_apply, norm_smul, mul_assoc]
+      exact mul_le_mul_of_nonneg_left (hA a (mem_insert_self a s) φ) (norm_nonneg _)
+    exact haB.add (ih fun i hi => hA i (mem_insert_of_mem hi))
+
+/-- Any product of contractions (`NormBound A 1`) is a contraction. -/
+theorem normBound_listProd_of_normBound_one {α : Type*} [Fintype α] [DecidableEq α]
+    (L : List (Matrix α α ℂ)) (hL : ∀ A ∈ L, NormBound A 1) :
+    NormBound L.prod 1 := by
+  induction L with
+  | nil => intro φ; simp
+  | cons A tl ih =>
+    rw [List.prod_cons]
+    simpa only [one_mul] using
+      (hL A (List.mem_cons_self ..)).mul (ih fun B hB => hL B (List.mem_cons_of_mem _ hB))
+
 end Cslib.Quantum.CompressedOracle
