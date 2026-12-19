@@ -70,5 +70,5 @@ register_result "solid-codes-unique-error-decomposition" where
     when [] ∈ K). Every word has an error decomposition over any language of nonempty words, \
     and preimages of solid codes under non-erasing morphisms are solid codes. \
     Theorem 11.1 concerns finite words. The extension in Theorem 11.2 is omitted. \
-    The second part of Theorem 11.6 (when direct images of solid codes are solid) is not \
-    formalized."
+    The second part of Theorem 11.6 (when direct images of solid codes are solid) is \
+    formalized in entry solid-codes-morphic-images."

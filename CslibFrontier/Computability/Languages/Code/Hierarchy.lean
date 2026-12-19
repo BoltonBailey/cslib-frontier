@@ -316,6 +316,27 @@ theorem isUniquelyDecodable_of_length_eq {n : ℕ} (hn : 0 < n) (hC : ∀ w ∈ 
     simp only [List.length_nil] at this
     omega
 
+/-- Prefix reflection: a morphism that is injective on letters and maps them to a prefix-free set
+of nonempty words satisfies `h x <+: h y → x <+: y`. -/
+theorem prefix_of_languageHom_prefix {h : _root_.Language.Hom α β}
+    (hinj : Function.Injective fun a => h [a])
+    (hpf : IsPrefixFree (Set.range fun a => h [a])) (hε : [] ∉ Set.range fun a => h [a]) :
+    ∀ {x y : List α}, h x <+: h y → x <+: y
+  | [], _, _ => List.nil_prefix
+  | a :: xs, [], ⟨t, ht⟩ => by
+    rw [_root_.Language.Hom.map_cons, _root_.Language.Hom.map_nil, List.append_assoc] at ht
+    exact absurd ⟨a, (List.append_eq_nil_iff.mp ht).1⟩ hε
+  | a :: xs, b :: ys, ⟨t, ht⟩ => by
+    rw [_root_.Language.Hom.map_cons h a xs, _root_.Language.Hom.map_cons h b ys,
+      List.append_assoc] at ht
+    have hab_eq : h [a] = h [b] := by
+      rcases List.append_eq_append_iff.mp ht with ⟨r, hrb, _⟩ | ⟨r, hra, _⟩
+      · exact hpf _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hrb.symm⟩
+      · exact (hpf _ ⟨b, rfl⟩ _ ⟨a, rfl⟩ ⟨r, hra.symm⟩).symm
+    obtain rfl : a = b := hinj hab_eq
+    exact List.cons_prefix_cons.mpr
+      ⟨rfl, prefix_of_languageHom_prefix hinj hpf hε ⟨t, List.append_cancel_left ht⟩⟩
+
 /-- Prefix-code composition: if `C` is prefix-free and `h : Language.Hom α β` maps distinct letters
 to distinct words forming a prefix-free set, then `h '' C` is prefix-free. -/
 theorem isPrefixFree_image_languageHom {C : Set (List α)} (hC : IsPrefixFree C)
@@ -333,31 +354,8 @@ theorem isPrefixFree_image_languageHom {C : Set (List α)} (hC : IsPrefixFree C)
       | cons a xs ih => rw [_root_.Language.Hom.map_cons, ha a, ih, List.nil_append]
     rintro _ ⟨x, _, rfl⟩ _ ⟨y, _, rfl⟩ _
     rw [hnil x, hnil y]
-  · have hpref : ∀ x y : List α, h x <+: h y → x <+: y := by
-      intro x
-      induction x with
-      | nil => intro y _; exact List.nil_prefix
-      | cons a xs ih =>
-        intro y hp
-        cases y with
-        | nil =>
-          rcases hp with ⟨t, ht⟩
-          rw [_root_.Language.Hom.map_cons, _root_.Language.Hom.map_nil, List.append_assoc] at ht
-          have ha : h [a] = [] := (List.append_eq_nil_iff.mp ht).1
-          exact absurd ⟨a, ha⟩ hε
-        | cons b ys =>
-          rcases hp with ⟨t, ht⟩
-          rw [_root_.Language.Hom.map_cons h a xs, _root_.Language.Hom.map_cons h b ys,
-            List.append_assoc] at ht
-          have hab_eq : h [a] = h [b] := by
-            rcases List.append_eq_append_iff.mp ht with ⟨r, hrb, _⟩ | ⟨r, hra, _⟩
-            · exact hpf _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ ⟨r, hrb.symm⟩
-            · exact (hpf _ ⟨b, rfl⟩ _ ⟨a, rfl⟩ ⟨r, hra.symm⟩).symm
-          obtain rfl : a = b := hinj hab_eq
-          have htail : h xs <+: h ys := ⟨t, List.append_cancel_left ht⟩
-          exact List.cons_prefix_cons.mpr ⟨rfl, ih ys htail⟩
-    rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp
-    exact congrArg h (hC x hx y hy (hpref x y hp))
+  · rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hp
+    exact congrArg h (hC x hx y hy (prefix_of_languageHom_prefix hinj hpf hε hp))
 
 end CodeClasses
 
