@@ -4970,6 +4970,7 @@ public import CslibFrontier.MachineLearning.InductiveInference.FormalLanguages
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.SchattenBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.DMFrege
 public import CslibFrontier.Crypto.Computational.Pairing.BGLS
 public import CslibFrontier.Computability.Communication.GapHamming.Streaming
 public import CslibFrontier.Crypto.Primitives.PRG.ModThreeBias
@@ -6666,6 +6667,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalan
 public import CslibFrontier.Foundations.Data.Finset.Lowest
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.MintPresent.IHAT.Scheme
 public import CslibFrontier.Crypto.Computational.ProgrammablePRF.SmallDomainPrivacy
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.Simulation
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftUOVBridge
 public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.UpperBound
 public import CslibFrontier.Crypto.Computational.DiscreteLog.PohligHellman
@@ -14485,6 +14487,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.Compiler
 public import CslibFrontier.Probability.BitString.BinarySymmetricChannel.StrongConverse
 public import CslibFrontier.Foundations.Data.BitString.Prefix
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialWord
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.Engine
 public import CslibFrontier.Crypto.Protocols.PIR.LinearSummation
 public import CslibFrontier.Computability.Complexity.FineGrained.SparsificationRounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.FlatQuery
@@ -17538,6 +17541,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalFaces
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.DataStructure.PrefixSums.Spec
+public import CslibFrontier.Logics.Propositional.Frege.TreeKEval.Soundness
 public import CslibFrontier.Foundations.Combinatorics.HighDimExpander.LocalToGlobal.CosystolicExpansion
 public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitLowerBoundBudget
