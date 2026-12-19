@@ -488,6 +488,19 @@ a single evaluation query at `Fin.tail r_y`. -/
     Verifier OracleSpec.empty (spartanSparkSpec F s k) (SparseAffineInstance F s k) Unit :=
   (spartanSparkIOP k addrEnc).verifier
 
+/-- Challenge samplers of `spartanSparkVerifier k addrEnc`. -/
+@[simp] theorem spartanSparkVerifier_samplers (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F) :
+    (spartanSparkVerifier k addrEnc).samplers =
+      PerChallenge.append _ _
+        (spartanCoreVerifier F (s + 1)).samplers
+        (PerChallenge.append _ _ ()
+          (PerChallenge.append _ _ (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers
+            (PerChallenge.append _ _ (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers
+              (sparkVerifier (F := F) (s := s + 1) k addrEnc).samplers))) := by
+  rw [spartanSparkVerifier, spartanSparkIOP, withProverOracle_verifier_eq,
+    withProverOracleVerifier_samplers]
+  rfl
+
 /-- Straight-line knowledge extractor for `spartanSparkIOP`: reads the Round-0 multilinear witness
 oracle directly from the PIOP transcript. -/
 @[expose] noncomputable def spartanSparkExtractor {F : Type} [CommRing F] {s k : ℕ} :

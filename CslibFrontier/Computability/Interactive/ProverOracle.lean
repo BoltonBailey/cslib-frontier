@@ -33,7 +33,8 @@ lifts immediately to straight-line round-by-round knowledge soundness
 * `Cslib.Interactive.queryOracleFin`: executes a finite vector of `k` uniform-response queries
   against a Round-0 prover oracle.
 * `Cslib.Interactive.withProverOracleVerifier`: lifts a witness-independent body verifier behind
-  a Round-0 prover oracle `I` and final Boolean oracle check `check`.
+  a Round-0 prover oracle `I` and final Boolean oracle check `check` (with samplers equality
+  `Cslib.Interactive.withProverOracleVerifier_samplers`).
 * `Cslib.Interactive.withProverOracle`: wraps a prover-oracle-parameterized body reduction behind
   a Round-0 honest oracle message `honestMsg` (with verifier equality
   `Cslib.Interactive.withProverOracle_verifier_eq`).
@@ -140,6 +141,15 @@ def withProverOracleVerifier
     | some out =>
       let ok ← check out
       return if ok = true then some () else none
+
+/-- Challenge samplers of `withProverOracleVerifier` are identically `bodyV.samplers`. -/
+@[simp] theorem withProverOracleVerifier_samplers
+    (liftStmt : Stmt → BodyStmt)
+    (bodyV : Verifier OracleSpec.empty bodySpec BodyStmt BodyOut)
+    (check : BodyOut →
+      OracleComp (OracleSpec.empty ⊕ₒ msgSpec (.prover M I :: bodySpec)) Bool) :
+    (withProverOracleVerifier I liftStmt bodyV check).samplers = bodyV.samplers := by
+  rfl
 
 /-- Output characterization of `withProverOracleVerifier`. -/
 theorem outputOn_withProverOracleVerifier

@@ -1386,6 +1386,7 @@ public import CslibFrontier.Computability.PCP.Approximation.Hastad.SatSoundness
 public import CslibFrontier.Computability.Circuit.Quantum.AcceptOperator
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Multiplication
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT.Completeness
+public import CslibFrontier.Crypto.Protocols.Spartan.NIZK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.BalancedParameters
 public import CslibFrontier.GameTheory.Strategic.StrongNash
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
@@ -5220,6 +5221,7 @@ public import CslibFrontier.Foundations.Probability.SecondMoment
 public import CslibFrontier.Languages.Probabilistic.OracleComp
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
 public import CslibFrontier.Foundations.Data.Code.BinaryCyclic
+public import CslibFrontier.Crypto.Protocols.BCS.SpecCompiler
 public import CslibFrontier.Foundations.Probability.Bonferroni
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransSetupMatch
@@ -16716,6 +16718,7 @@ public import CslibFrontier.Crypto.Protocols.Plookup.SubgroupIOP
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.GeneralTime
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.StretchedExponential
+public import CslibFrontier.Crypto.Protocols.Spartan.ZKCore
 public import CslibFrontier.Foundations.Data.Nat.Bits.Halving
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracleConcrete
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolProg

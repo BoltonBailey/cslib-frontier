@@ -16,6 +16,7 @@ public import Mathlib.Basic.Real.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Ring
@@ -123,6 +124,7 @@ theorem/section locators are claimed — see
 * `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_evalComplete`,
   `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_extractable`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_law_eq`,
+  `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_unpredictable`,
   `Cslib.Crypto.Protocols.Spartan.isVectorDLRelation_of_commit_eq`,
   `Cslib.Crypto.Protocols.Spartan.pedersenMultilinearPCS_perfectHiding`,
   `Cslib.Crypto.Protocols.Spartan.succProbability_pedersenMultilinear_commitmentBinding_le`.
@@ -292,6 +294,27 @@ theorem vectorPedersenCommit_law_eq {ι F G : Type} [Fintype ι] [Field F] [Fint
     simp only [vectorPedersenCommit, hα, smul_smul, ← Finset.sum_smul, shift, add_smul, add_comm]
   relabel_uniform (Equiv.addRight shift) with r
   exact hcomm r
+
+/-- **Min-entropy / `1 / |F|` unpredictability of `vectorPedersenCommit`**: whenever
+`key.blind ≠ 0`, every commitment value occurs with probability at most `1 / |F|` under uniform
+blinding randomness `r ← F`. -/
+theorem vectorPedersenCommit_unpredictable {ι F G : Type} [Fintype ι] [Field F] [Fintype F]
+    [AddCommGroup G] [Module F G] (key : VectorPedersenKey ι F G) (hblind : key.blind ≠ 0)
+    (v : ι → F) (c : G) :
+    ((ProbComp.eval (ProbComp.uniform F)).map (vectorPedersenCommit key v)) c ≤
+      (1 : ℝ≥0∞) / Fintype.card F := by
+  have hinj : Function.Injective (vectorPedersenCommit key v) := fun r₁ r₂ h => by
+    simp only [vectorPedersenCommit, add_right_inj] at h
+    exact smul_left_injective F hblind h
+  rw [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_map_apply]
+  have hsub : Subsingleton {r : F // vectorPedersenCommit key v r = c} :=
+    ⟨fun ⟨_, h₁⟩ ⟨_, h₂⟩ => Subtype.ext (hinj (h₁.trans h₂.symm))⟩
+  classical
+  have hcard : Nat.card {r : F // vectorPedersenCommit key v r = c} ≤ 1 := by
+    rw [Nat.card_eq_fintype_card]
+    exact Fintype.card_le_one_iff_subsingleton.mpr hsub
+  gcongr
+  exact_mod_cast hcard
 
 /-- Any collision between distinct message vectors under `vectorPedersenCommit` deterministically
 yields a nontrivial discrete-logarithm relation `IsVectorDLRelation key`. -/

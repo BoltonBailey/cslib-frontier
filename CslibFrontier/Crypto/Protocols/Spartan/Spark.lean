@@ -813,6 +813,14 @@ noncomputable def sparkIOP (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) :
     Verifier OracleSpec.empty (sparkSpec F s k) (SparkStatement F s k) Unit :=
   (sparkIOP k addrEnc).verifier
 
+/-- Challenge samplers of `sparkVerifier k addrEnc`. -/
+@[simp] theorem sparkVerifier_samplers (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) :
+    (sparkVerifier k addrEnc).samplers =
+      PerChallenge.append _ _
+        (PerChallenge.append _ _ (ProbComp.uniform (Fin 2 → F), ()) (Sumcheck.samplers F k))
+        () := by
+  rfl
+
 /-- Per-challenge round-by-round soundness error profile of `sparkIOP`. -/
 @[expose] noncomputable def sparkRbrError (F : Type) [Field F] [Fintype F] (s k : ℕ) :
     PerChallenge (fun _ => ℝ≥0∞) (sparkSpec F s k) :=

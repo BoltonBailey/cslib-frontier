@@ -546,6 +546,15 @@ noncomputable def spartanCoreVerifier (F : Type) [Field F] [Fintype F] [Decidabl
   ((tauStep F s).verifier.append (outerSumcheckVerifier F s)).append
     ((innerFoldVerifier F s).append (innerSumcheckVerifier F s))
 
+/-- Challenge samplers of `spartanCoreVerifier F s`. -/
+@[simp] theorem spartanCoreVerifier_samplers (F : Type) [Field F] [Fintype F] [DecidableEq F]
+    (s : ℕ) :
+    (spartanCoreVerifier F s).samplers =
+      PerChallenge.append _ _
+        (PerChallenge.append _ _ (ProbComp.uniform (Fin s → F), ()) (Sumcheck.samplers F s))
+        (PerChallenge.append _ _ (ProbComp.uniform (Fin 3 → F), ()) (Sumcheck.samplers F s)) := by
+  rfl
+
 /-- Shared 4-stage R1CS-to-Sumcheck reduction from `inst.Sat Z` to an inner multilinear evaluation
 claim `spartanInnerMatrixCoeff inst rx r ry * Z̃(ry) = claim.value`. -/
 noncomputable def spartanCore (inst : SpartanR1CS F s) (Z : (Fin s → Bool) → F) :
