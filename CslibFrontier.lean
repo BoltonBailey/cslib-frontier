@@ -2768,6 +2768,7 @@ public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingSource
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
 public import CslibFrontier.Computability.Streaming.GapHamming.OneWay
+public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ConstantDepthHierarchy
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Spec
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Probability.KLocality.PositiveQuadraticLifts
@@ -8651,6 +8652,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.GeneralCover
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 public import CslibFrontier.Computability.Circuit.Bird
 public import CslibFrontier.Computability.Communication.OneOut
+public import CslibFrontier.Logics.Propositional.Algebraic.IPS.LiftedIMM
 public import CslibFrontier.Computability.PCP.Encoded.Count
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.ClawReduction
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic

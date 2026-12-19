@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuitOps
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Logics.Propositional.Algebraic.IPS
+import CslibFrontier.Logics.Propositional.Algebraic.IPS.ConstantDepthHierarchy
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.FunctionalMethod
 import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
@@ -19,6 +20,7 @@ import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Rat.Defs
 import Mathlib.Data.Rat.Init
 import Mathlib.Data.ZMod.Basic
+import Mathlib.FieldTheory.Finite.Basic -- shake: keep
 import Mathlib.Tactic.Ring
 
 /-! # Tests for the Ideal Proof System (IPS), simulations, and syzygies -/
@@ -903,4 +905,80 @@ example :
   exact ⟨L, hdeg.trans_le (by decide), hmul⟩
 
 end CslibFrontierTests.IPSFunctionalMethod
+
+namespace CslibFrontierTests.IPSConstantDepthHierarchy
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic Cslib.Logic.PL.Algebraic Cslib.Logic.PL.IPS
+open MvPolynomial
+
+/-- **Concrete addressing-lifted `IMM` variable count and `2⁻¹`-specialization witness**:
+for `b = 1, k = 1, r = 1` over `ℚ`, `liftedVarCard 1 1 1 = 9` (`2 * 2^2 + 1`) and
+`halfSpecMap` maps `liftedImmPoly ℚ 1 1 1 0 0` to `2⁻¹` times the `(0, 0)` entry of the
+2-fold `2 × 2` generic matrix product. -/
+example :
+    liftedVarCard 1 1 1 = 9 ∧
+      MvPolynomial.aeval (halfSpecMap ℚ 1 1) (liftedImmPoly ℚ 1 1 1 0 0) =
+        MvPolynomial.C (2 : ℚ)⁻¹ *
+          (List.ofFn (immMatrix ℚ (2 ^ 1) ((1 + 1) ^ 1))).prod 0 0 := by
+  refine ⟨by rw [liftedVarCard_eq]; norm_num, ?_⟩
+  simpa using aeval_halfSpecMap_liftedImmPoly (K := ℚ) (by norm_num) 1 1 1 0 0
+
+/-- **Concrete linear constant-depth `SPCertificate` refutation and Boolean-unsatisfiability
+witness**: for `b = 0, k = 1, r = 0` over `ℚ`, `refutableInLinearSP_liftedImmRefutationPoly`
+produces a depth-1 linear `SPCertificate` refutation of `liftedImmRefutationPoly ℚ 0 1 0`,
+which by soundness excludes every Boolean solution. -/
+example :
+    let F := liftedImmRefutationPoly ℚ 0 1 0 :: boolAxioms (Fin (liftedVarCard 0 1 0)) ℚ
+    RefutableInLinearSPWireSizeAndProductDepth F (liftedRefutationWireBound 0 1 0) 1 ∧
+      ¬ ∃ a, IsBoolSolution [liftedImmRefutationPoly ℚ 0 1 0] a := by
+  intro F
+  have href := refutableInLinearSP_liftedImmRefutationPoly ℚ 0 1 0
+  refine ⟨href, fun ⟨a, ha⟩ => ?_⟩
+  obtain ⟨C, hCref, -, -⟩ := href
+  exact hCref.1.not_isBoolSolution (F := [liftedImmRefutationPoly ℚ 0 1 0]) a ha
+
+/-- **Non-vacuity witness for `exists_constantDepth_ips_hierarchy_separation` over `ℚ`**:
+at `δ = 0, c = 1`, there exists `b : ℕ` where the addressing-lifted `IMM` system admits a
+linear-in-axioms `SPCertificate` refutation at product-depth `hierarchyDepth 0 + 1` with
+wire-size `S := hierarchyUpperWireBound 0 b ≤ (2 ^ k) ^ (r * (2 * b + 8) + 12)` and no
+(possibly nonlinear) product-depth-`0` `SPCertificate` refutation of wire-size `≤ S`. -/
+example :
+    ∃ b : ℕ,
+      let k := hierarchyBitWidth 0 b
+      let r := hierarchyDepth 0
+      let F := liftedImmRefutationPoly ℚ b k r :: boolAxioms (Fin (liftedVarCard b k r)) ℚ
+      let S := hierarchyUpperWireBound 0 b
+      S ≤ (2 ^ k) ^ (r * (2 * b + 8) + 12) ∧
+        RefutableInLinearSPWireSizeAndProductDepth F S (r + 1) ∧
+        ¬ RefutableInSPWireSizeAndProductDepth F S 0 := by
+  obtain ⟨b₀, hb₀⟩ := exists_constantDepth_ips_hierarchy_separation 0 1
+  obtain ⟨hup, hlo⟩ := hb₀ ℚ (b := b₀) le_rfl
+  refine ⟨b₀, ?_, hup, by simpa only [pow_one] using hlo⟩
+  have hk : 10 * (b₀ + 1) ^ hierarchyDepth 0 ≤ hierarchyBitWidth 0 b₀ :=
+    Nat.mul_le_mul (by omega : 10 ≤ 4 * (0 + 9) + 10)
+      ((Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _))
+  exact liftedRefutationWireBound_le_pow hk
+
+/-- **Positive-characteristic non-vacuity witness for
+`exists_constantDepth_ips_hierarchy_separation_charZeroOrGt`**: at `δ = 0, c = 1`, there exist
+`b : ℕ` and a prime `p` (`Fact p.Prime`) such that `ZMod p` satisfies the `CharZeroOrGt`
+threshold and inherits the same product-depth hierarchy separation. -/
+example :
+    ∃ b p : ℕ, ∃ (_ : Fact p.Prime),
+      let k := hierarchyBitWidth 0 b
+      let r := hierarchyDepth 0
+      let F := liftedImmRefutationPoly (ZMod p) b k r ::
+        boolAxioms (Fin (liftedVarCard b k r)) (ZMod p)
+      let S := hierarchyUpperWireBound 0 b
+      RefutableInLinearSPWireSizeAndProductDepth F S (r + 1) ∧
+        ¬ RefutableInSPWireSizeAndProductDepth F S 0 := by
+  obtain ⟨b₀, hb₀⟩ := exists_constantDepth_ips_hierarchy_separation_charZeroOrGt 0 1
+  obtain ⟨p, hpge, hpprime⟩ := Nat.exists_infinite_primes (hierarchyCharBound 0 1 b₀ + 1)
+  have : Fact p.Prime := ⟨hpprime⟩
+  have hchar : CharZeroOrGt (ZMod p) (hierarchyCharBound 0 1 b₀) :=
+    Or.inr (by rw [ZMod.ringChar_zmod_n]; omega)
+  obtain ⟨hup, hlo⟩ := hb₀ (ZMod p) (b := b₀) le_rfl hchar
+  exact ⟨b₀, p, ⟨hpprime⟩, hup, by simpa only [pow_one] using hlo⟩
+
+end CslibFrontierTests.IPSConstantDepthHierarchy
 end
