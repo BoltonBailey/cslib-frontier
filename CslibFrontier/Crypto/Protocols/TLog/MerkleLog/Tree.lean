@@ -90,6 +90,86 @@ theorem isPowerOfTwo_eq_true_iff {n : ℕ} : isPowerOfTwo n = true ↔ ∃ j, n 
     refine ⟨(Nat.two_pow_pos j).ne', ?_⟩
     rw [Nat.log2_eq_log_two, Nat.log_pow Nat.one_lt_two]
 
+/-! ### Split-size list bounds and fueled recursion -/
+
+/-- Taking the `largestPowerOfTwoLt l.length` prefix of `l` has exact length
+`largestPowerOfTwoLt l.length`. -/
+@[scoped grind =]
+theorem length_take_largestPowerOfTwoLt {α : Type*} (l : List α) :
+    (l.take (largestPowerOfTwoLt l.length)).length = largestPowerOfTwoLt l.length := by
+  rw [List.length_take]
+  cases hn : l.length with
+  | zero => simp
+  | succ _ => exact Nat.min_eq_left (largestPowerOfTwoLt_lt (by omega)).le
+
+/-- For any non-empty list `l`, taking its `largestPowerOfTwoLt l.length` prefix strictly decreases
+length. -/
+theorem length_take_largestPowerOfTwoLt_lt {α : Type*} {l : List α} (h : 1 ≤ l.length) :
+    (l.take (largestPowerOfTwoLt l.length)).length < l.length := by
+  rw [length_take_largestPowerOfTwoLt]
+  exact largestPowerOfTwoLt_lt h
+
+/-- For any list `l` of length at least `2`, dropping its `largestPowerOfTwoLt l.length` prefix
+strictly decreases length. -/
+theorem length_drop_largestPowerOfTwoLt_lt {α : Type*} {l : List α} (h : 2 ≤ l.length) :
+    (l.drop (largestPowerOfTwoLt l.length)).length < l.length := by
+  rw [List.length_drop]
+  have := largestPowerOfTwoLt_pos h
+  omega
+
+/-- Fuel-indexed recursion combinator applying `step` `fuel` times starting from `base`. -/
+@[expose] def fuelRec {α β : Type*} (base : α → β) (step : (α → β) → α → β) : ℕ → α → β
+  | 0, x => base x
+  | fuel + 1, x => step (fuelRec base step fuel) x
+
+private theorem fuelRec_eq_of_le {α β : Type*} {m : α → ℕ} {base : α → β}
+    {step : (α → β) → α → β}
+    (h0 : ∀ f x, m x = 0 → step f x = base x)
+    (hcongr : ∀ f g x, (∀ y, m y < m x → f y = g y) → step f x = step g x) :
+    ∀ (f₁ f₂ : ℕ) (x : α), m x ≤ f₁ → m x ≤ f₂ →
+      fuelRec base step f₁ x = fuelRec base step f₂ x
+  | 0, 0, _, _, _ => rfl
+  | 0, _ + 1, x, h₁, _ => (h0 _ x (by omega)).symm
+  | _ + 1, 0, x, _, h₂ => h0 _ x (by omega)
+  | f₁ + 1, f₂ + 1, x, h₁, h₂ =>
+    hcongr _ _ x fun y hy => fuelRec_eq_of_le h0 hcongr f₁ f₂ y (by omega) (by omega)
+
+/-- Unfolding equation for `fuelRec` indexed by a measure `m`: if `step` agrees with `base` at
+measure `0` and depends on its recursive argument only at strictly smaller measures, then
+`fuelRec base step (m x) x` unfolds one step into `step`. -/
+theorem fuelRec_unfold {α β : Type*} {m : α → ℕ} {base : α → β}
+    {step : (α → β) → α → β}
+    (h0 : ∀ f x, m x = 0 → step f x = base x)
+    (hcongr : ∀ f g x, (∀ y, m y < m x → f y = g y) → step f x = step g x) (x : α) :
+    fuelRec base step (m x) x = step (fun y => fuelRec base step (m y) y) x := by
+  cases hm : m x with
+  | zero => exact (h0 _ x hm).symm
+  | succ f =>
+    exact hcongr _ _ x fun y hy => fuelRec_eq_of_le h0 hcongr f (m y) y (by omega) le_rfl
+
+/-- Unfolding equation for a measure-fueled `Nat.rec` function viewed through an evaluation map
+`eval : γ → α → β`, bridging exposed `Nat.rec` definitions to `fuelRec_unfold`. -/
+theorem natRec_eval_unfold {γ α β : Type*} (eval : γ → α → β) {m : α → ℕ}
+    {z : γ} {s : γ → γ} {base : α → β} {step : (α → β) → α → β} (x : α)
+    (hz : ∀ y, eval z y = base y) (hs : ∀ f y, eval (s f) y = step (eval f) y)
+    (h0 : ∀ f y, m y = 0 → step f y = base y)
+    (hcongr : ∀ f g y, (∀ w, m w < m y → f w = g w) → step f y = step g y) :
+    eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) (m x)) x =
+      step (fun y => eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) (m y)) y) x := by
+  have h : ∀ n y, eval (Nat.rec (motive := fun _ => γ) z (fun _ ih => s ih) n) y =
+      fuelRec base step n y := fun n => by
+    induction n with
+    | zero => exact hz
+    | succ n ih =>
+      intro y
+      change eval (s _) y = _
+      rw [hs, fuelRec]
+      congr 1
+      funext w
+      exact ih w
+  rw [h, fuelRec_unfold h0 hcongr]
+  simp only [h]
+
 
 /-! ### Domain-separated hashing and unpadded RFC 6962 `MTH` -/
 
@@ -206,80 +286,6 @@ theorem DigestPairInjective.nodeHashInput_inj {D : Type*} {H : List UInt8 → D}
         nodeHash H toBytes (ih (l.take k)) (ih (l.drop k)))
     hs.length hs
 
-private def mthFromHashesFuel {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → List D → D
-  | 0, [] => H []
-  | 0, d :: _ => d
-  | _ + 1, [] => H []
-  | _ + 1, [d] => d
-  | fuel + 1, d₁ :: d₂ :: rest =>
-    let l := d₁ :: d₂ :: rest
-    let k := largestPowerOfTwoLt l.length
-    nodeHash H toBytes
-      (mthFromHashesFuel H toBytes fuel (l.take k))
-      (mthFromHashesFuel H toBytes fuel (l.drop k))
-
-private theorem mthFromHashes_eq_fuel {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
-    (hs : List D) : mthFromHashes H toBytes hs = mthFromHashesFuel H toBytes hs.length hs := by
-  suffices h : ∀ fuel l,
-      Nat.rec (motive := fun _ => List D → D)
-        (fun | [] => H [] | d :: _ => d)
-        (fun _ ih => fun
-          | [] => H []
-          | [d] => d
-          | d₁ :: d₂ :: rest =>
-            let l := d₁ :: d₂ :: rest
-            let k := largestPowerOfTwoLt l.length
-            nodeHash H toBytes (ih (l.take k)) (ih (l.drop k)))
-        fuel l = mthFromHashesFuel H toBytes fuel l from h hs.length hs
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro l
-    cases l <;> rfl
-  | succ f ih =>
-    intro l
-    match l with
-    | [] => rfl
-    | [_] => rfl
-    | d₁ :: d₂ :: rest =>
-      change nodeHash H toBytes _ _ = nodeHash H toBytes _ _
-      rw [ih, ih]
-
-private theorem mthFromHashesFuel_eq_of_le {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ : ℕ) (hs : List D), hs.length ≤ f₁ → hs.length ≤ f₂ →
-      mthFromHashesFuel H toBytes f₁ hs = mthFromHashesFuel H toBytes f₂ hs
-  | f₁, f₂, [], _, _ => by cases f₁ <;> cases f₂ <;> rfl
-  | f₁, f₂, [_], _, _ => by cases f₁ <;> cases f₂ <;> rfl
-  | 0, _, _ :: _ :: _, h₁, _ => by simp at h₁
-  | _, 0, _ :: _ :: _, _, h₂ => by simp at h₂
-  | f₁ + 1, f₂ + 1, d₁ :: d₂ :: rest, h₁, h₂ => by
-    have hlen : 2 ≤ (d₁ :: d₂ :: rest).length := by simp
-    have hlt : largestPowerOfTwoLt (d₁ :: d₂ :: rest).length < (d₁ :: d₂ :: rest).length :=
-      largestPowerOfTwoLt_lt (by omega)
-    have hpos : 0 < largestPowerOfTwoLt (d₁ :: d₂ :: rest).length := largestPowerOfTwoLt_pos hlen
-    have htl : ((d₁ :: d₂ :: rest).take (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        f₁ := by
-      rw [List.length_take]
-      omega
-    have htl2 : ((d₁ :: d₂ :: rest).take (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        f₂ := by
-      rw [List.length_take]
-      omega
-    have hdl : ((d₁ :: d₂ :: rest).drop (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        f₁ := by
-      rw [List.length_drop]
-      omega
-    have hdl2 : ((d₁ :: d₂ :: rest).drop (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        f₂ := by
-      rw [List.length_drop]
-      omega
-    simp only [mthFromHashesFuel]
-    congr 1
-    · exact mthFromHashesFuel_eq_of_le H toBytes f₁ f₂ _ htl htl2
-    · exact mthFromHashesFuel_eq_of_le H toBytes f₁ f₂ _ hdl hdl2
-
 /-- The Merkle tree hash of an empty digest list is `H []`. -/
 @[simp, scoped grind =]
 theorem mthFromHashes_nil {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
@@ -297,31 +303,29 @@ theorem mthFromHashes_of_two_le {D : Type*} (H : List UInt8 → D) (toBytes : D 
       nodeHash H toBytes
         (mthFromHashes H toBytes (hs.take (largestPowerOfTwoLt hs.length)))
         (mthFromHashes H toBytes (hs.drop (largestPowerOfTwoLt hs.length))) := by
-  rw [mthFromHashes_eq_fuel, mthFromHashes_eq_fuel, mthFromHashes_eq_fuel]
   match hs with
-  | [] => simp at h
-  | [_] => simp at h
+  | [] | [_] => simp at h
   | d₁ :: d₂ :: rest =>
-    have hlen : 2 ≤ (d₁ :: d₂ :: rest).length := by simp
-    have hlt : largestPowerOfTwoLt (d₁ :: d₂ :: rest).length < (d₁ :: d₂ :: rest).length :=
-      largestPowerOfTwoLt_lt (by omega)
-    have hpos : 0 < largestPowerOfTwoLt (d₁ :: d₂ :: rest).length := largestPowerOfTwoLt_pos hlen
-    have htl : ((d₁ :: d₂ :: rest).take (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        (d₂ :: rest).length := by
-      rw [List.length_take]
-      have : (d₁ :: d₂ :: rest).length = (d₂ :: rest).length + 1 := rfl
-      omega
-    have hdl : ((d₁ :: d₂ :: rest).drop (largestPowerOfTwoLt (d₁ :: d₂ :: rest).length)).length ≤
-        (d₂ :: rest).length := by
-      rw [List.length_drop]
-      have : (d₁ :: d₂ :: rest).length = (d₂ :: rest).length + 1 := rfl
-      omega
-    change mthFromHashesFuel H toBytes ((d₂ :: rest).length + 1) (d₁ :: d₂ :: rest) = _
-    rw [mthFromHashesFuel]
-    dsimp only
-    congr 1
-    · exact mthFromHashesFuel_eq_of_le H toBytes _ _ _ htl le_rfl
-    · exact mthFromHashesFuel_eq_of_le H toBytes _ _ _ hdl le_rfl
+    let base : List D → D := fun | [] => H [] | d :: _ => d
+    let step : (List D → D) → List D → D := fun ih => fun
+      | [] => H []
+      | [d] => d
+      | x₁ :: x₂ :: xs =>
+        let l := x₁ :: x₂ :: xs
+        nodeHash H toBytes (ih (l.take (largestPowerOfTwoLt l.length)))
+          (ih (l.drop (largestPowerOfTwoLt l.length)))
+    unfold mthFromHashes
+    refine natRec_eval_unfold (fun (f : List D → D) l => f l) (m := List.length)
+      (z := base) (s := step) (base := base) (step := step) (d₁ :: d₂ :: rest)
+      (fun _ => rfl) (fun _ _ => rfl)
+      (fun _ l h0 => by rw [List.eq_nil_of_length_eq_zero h0]) ?_
+    rintro _ _ l hfg
+    match l with
+    | [] | [_] => rfl
+    | _ :: _ :: _ =>
+      dsimp only [step]
+      rw [hfg _ (length_take_largestPowerOfTwoLt_lt (by simp)),
+        hfg _ (length_drop_largestPowerOfTwoLt_lt (by simp))]
 
 /-- Unpadded RFC 6962 Section 2.1 Merkle Tree Hash `MTH(leaves)` over raw byte-string leaves. -/
 @[expose] def mth {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
@@ -374,16 +378,11 @@ theorem hash_mthInput {D : Type*} (H : List UInt8 → D) (toBytes : D → List U
     rw [mthInput, mth_of_two_le H toBytes (by simp)]
     rfl
 
-private def extractMthCollisionFuel {D : Type*} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) : ℕ → List (List UInt8) → List (List UInt8) →
-    Option (List UInt8 × List UInt8)
-  | 0, L₁, L₂ =>
-    if mth H toBytes L₁ ≠ mth H toBytes L₂ then none
-    else
-      let u := mthInput H toBytes L₁
-      let v := mthInput H toBytes L₂
-      if u ≠ v then some (u, v) else none
-  | fuel + 1, L₁, L₂ =>
+private def extractMthCollisionStep {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8)
+    (ih : List (List UInt8) × List (List UInt8) → Option (List UInt8 × List UInt8)) :
+    List (List UInt8) × List (List UInt8) → Option (List UInt8 × List UInt8)
+  | (L₁, L₂) =>
     if mth H toBytes L₁ ≠ mth H toBytes L₂ then none
     else
       let u := mthInput H toBytes L₁
@@ -396,47 +395,16 @@ private def extractMthCollisionFuel {D : Type*} [DecidableEq D] (H : List UInt8 
           let l₂ := x₂ :: y₂ :: rest₂
           let k₁ := largestPowerOfTwoLt l₁.length
           let k₂ := largestPowerOfTwoLt l₂.length
-          if l₁.take k₁ ≠ l₂.take k₂ then
-            extractMthCollisionFuel H toBytes fuel (l₁.take k₁) (l₂.take k₂)
-          else
-            extractMthCollisionFuel H toBytes fuel (l₁.drop k₁) (l₂.drop k₂)
+          if l₁.take k₁ ≠ l₂.take k₂ then ih (l₁.take k₁, l₂.take k₂)
+          else ih (l₁.drop k₁, l₂.drop k₂)
         | _, _ => none
-
-private theorem extractMthCollisionFuel_eq_of_le {D : Type*} [DecidableEq D]
-    (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ : ℕ) (L₁ L₂ : List (List UInt8)), L₁.length ≤ f₁ → L₁.length ≤ f₂ →
-      extractMthCollisionFuel H toBytes f₁ L₁ L₂ = extractMthCollisionFuel H toBytes f₂ L₁ L₂
-  | 0, f₂, L₁, L₂, h₁, _ => by
-    obtain rfl : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
-    cases f₂ <;> rfl
-  | f₁ + 1, 0, L₁, L₂, _, h₂ => by
-    obtain rfl : L₁ = [] := List.eq_nil_of_length_eq_zero (by omega)
-    rfl
-  | f₁ + 1, f₂ + 1, L₁, L₂, h₁, h₂ => by
-    unfold extractMthCollisionFuel
-    by_cases hne : mth H toBytes L₁ ≠ mth H toBytes L₂
-    · rw [ite_eq_left hne, ite_eq_left hne]
-    · rw [ite_eq_right hne, ite_eq_right hne]
-      by_cases huv : mthInput H toBytes L₁ ≠ mthInput H toBytes L₂
-      · rw [ite_eq_left huv, ite_eq_left huv]
-      · rw [ite_eq_right huv, ite_eq_right huv]
-        match L₁, L₂ with
-        | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-          dsimp only
-          have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x₁ :: y₁ :: rest₁).length)
-          have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x₁ :: y₁ :: rest₁).length)
-          split_ifs
-          · exact extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _
-              (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
-          · exact extractMthCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _
-              (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-        | [], _ | [_], _ | _ :: _ :: _, [] | _ :: _ :: _, [_] => rfl
 
 /-- Deterministically extract a hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) from two distinct
 leaf lists `L₁ ≠ L₂` that have the same RFC 6962 Merkle tree hash. -/
 def extractMthCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (L₁ L₂ : List (List UInt8)) : Option (List UInt8 × List UInt8) :=
-  extractMthCollisionFuel H toBytes L₁.length L₁ L₂
+  fuelRec (extractMthCollisionStep H toBytes (fun _ => none))
+    (extractMthCollisionStep H toBytes) L₁.length (L₁, L₂)
 
 /-- One-step recursive unfolding equation for `extractMthCollision`. -/
 theorem extractMthCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
@@ -458,38 +426,26 @@ theorem extractMthCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D
               extractMthCollision H toBytes (l₁.take k₁) (l₂.take k₂)
             else
               extractMthCollision H toBytes (l₁.drop k₁) (l₂.drop k₂)
-          | _, _ => none := by
-  simp only [extractMthCollision]
-  match L₁, L₂ with
-  | [], L₂ => rfl
-  | [x₁], L₂ =>
-    simp [extractMthCollisionFuel]
-  | x₁ :: y₁ :: rest₁, [] =>
-    simp [extractMthCollisionFuel]
-  | x₁ :: y₁ :: rest₁, [x₂] =>
-    simp [extractMthCollisionFuel]
-  | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-    rw [List.length_cons, extractMthCollisionFuel]
-    by_cases hne : mth H toBytes (x₁ :: y₁ :: rest₁) ≠ mth H toBytes (x₂ :: y₂ :: rest₂)
-    · rw [ite_eq_left hne, ite_eq_left hne]
-    · rw [ite_eq_right hne, ite_eq_right hne]
-      by_cases huv : mthInput H toBytes (x₁ :: y₁ :: rest₁) ≠ mthInput H toBytes (x₂ :: y₂ :: rest₂)
-      · rw [ite_eq_left huv, ite_eq_left huv]
-      · rw [ite_eq_right huv, ite_eq_right huv]
-        dsimp only
-        have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x₁ :: y₁ :: rest₁).length)
-        have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x₁ :: y₁ :: rest₁).length)
-        split_ifs
-        · exact extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _
-            (by
-              rw [List.length_take]
-              simp only [List.length_cons] at hlt ⊢
-              omega) le_rfl
-        · exact extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _
-            (by
-              rw [List.length_drop]
-              simp only [List.length_cons] at hpos ⊢
-              omega) le_rfl
+          | _, _ => none :=
+  fuelRec_unfold (m := fun p => p.1.length)
+    (base := extractMthCollisionStep H toBytes (fun _ => none))
+    (step := extractMthCollisionStep H toBytes)
+    (fun _ ⟨l₁, _⟩ h0 => by
+      obtain rfl : l₁ = [] := List.eq_nil_of_length_eq_zero h0
+      rfl)
+    (fun _ _ ⟨l₁, l₂⟩ hfg => by
+      dsimp only [extractMthCollisionStep]
+      split_ifs
+      · rfl
+      · rfl
+      · match l₁, l₂ with
+        | _ :: _ :: _, _ :: _ :: _ =>
+          dsimp only
+          split_ifs
+          · exact hfg _ (length_take_largestPowerOfTwoLt_lt (by simp))
+          · exact hfg _ (length_drop_largestPowerOfTwoLt_lt (by simp))
+        | [], _ | [_], _ | _ :: _ :: _, [] | _ :: _ :: _, [_] => rfl)
+    (L₁, L₂)
 
 /-- **Tree-root collision extraction**: any two distinct leaf lists `L₁ ≠ L₂` (of equal or
 different lengths) with `mth L₁ = mth L₂` yield an explicit `H`-collision via `extractMthCollision`.
@@ -501,12 +457,12 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
     ∃ u v, extractMthCollision H toBytes L₁ L₂ = some (u, v) ∧ u ≠ v ∧ H u = H v := by
   induction hn : L₁.length using Nat.strong_induction_on generalizing L₁ L₂ with
   | ind n ih =>
-    rw [extractMthCollision]
+    rw [extractMthCollision_eq, ite_eq_right (not_not.mpr heq)]
     by_cases huv : mthInput H toBytes L₁ ≠ mthInput H toBytes L₂
-    · refine ⟨mthInput H toBytes L₁, mthInput H toBytes L₂, ?_, huv, ?_⟩
-      · cases hn' : L₁.length <;> simp [extractMthCollisionFuel, heq, huv]
-      · simp only [hash_mthInput, heq]
-    · have huv_eq : mthInput H toBytes L₁ = mthInput H toBytes L₂ := not_not.mp huv
+    · exact ⟨mthInput H toBytes L₁, mthInput H toBytes L₂, ite_eq_left huv, huv,
+        by simp only [hash_mthInput, heq]⟩
+    · rw [ite_eq_right huv]
+      have huv_eq : mthInput H toBytes L₁ = mthInput H toBytes L₂ := not_not.mp huv
       match L₁, L₂ with
       | [], [] => exact absurd rfl hne
       | [], [x] => exact absurd huv_eq.symm (leafHashInput_ne_nil x)
@@ -517,36 +473,26 @@ theorem extractMthCollision_spec {D : Type*} [DecidableEq D] {H : List UInt8 →
       | _ :: _ :: _, [] => exact absurd huv_eq (nodeHashInput_ne_nil _ _ _)
       | _ :: _ :: _, [y] => exact absurd huv_eq.symm (leafHashInput_ne_nodeHashInput _ _ _ _)
       | x₁ :: y₁ :: rest₁, x₂ :: y₂ :: rest₂ =>
-        have hlen : 2 ≤ (x₁ :: y₁ :: rest₁).length := Nat.le_add_left 2 rest₁.length
         have hlt₁ :
             ((x₁ :: y₁ :: rest₁).take
               (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length)).length < n :=
-          (List.length_take ..).trans_lt
-            ((Nat.min_le_left _ _).trans_lt (hn ▸ largestPowerOfTwoLt_lt (by omega)))
+          hn ▸ length_take_largestPowerOfTwoLt_lt (by simp)
         have hlt₂ :
             ((x₁ :: y₁ :: rest₁).drop
-              (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length)).length < n := by
-          have := largestPowerOfTwoLt_pos hlen
-          rw [List.length_drop]
-          omega
+              (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length)).length < n :=
+          hn ▸ length_drop_largestPowerOfTwoLt_lt (by simp)
         simp only [mthInput] at huv_eq
         obtain ⟨hl_eq, hr_eq⟩ := hpair.nodeHashInput_inj
           (Or.inl ⟨⟨_, congrArg (List.length ∘ toBytes) (hash_mthInput H toBytes _).symm⟩,
             ⟨_, congrArg (List.length ∘ toBytes) (hash_mthInput H toBytes _).symm⟩⟩)
           huv_eq
-        have hcons_len : (y₁ :: rest₁).length + 1 = n := hn
-        rw [List.length_cons]
-        unfold extractMthCollisionFuel
-        rw [ite_eq_right (not_not.mpr heq), ite_eq_right huv]
         dsimp only
         by_cases htake :
             (x₁ :: y₁ :: rest₁).take (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length) ≠
               (x₂ :: y₂ :: rest₂).take (largestPowerOfTwoLt (x₂ :: y₂ :: rest₂).length)
-        · rw [ite_eq_left htake,
-            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl]
+        · rw [ite_eq_left htake]
           exact ih _ hlt₁ htake hl_eq rfl
-        · rw [ite_eq_right htake,
-            extractMthCollisionFuel_eq_of_le H toBytes _ _ _ _ (by omega) le_rfl]
+        · rw [ite_eq_right htake]
           have hdrop :
               (x₁ :: y₁ :: rest₁).drop (largestPowerOfTwoLt (x₁ :: y₁ :: rest₁).length) ≠
                 (x₂ :: y₂ :: rest₂).drop (largestPowerOfTwoLt (x₂ :: y₂ :: rest₂).length) :=

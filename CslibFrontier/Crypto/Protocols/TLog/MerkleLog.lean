@@ -183,27 +183,17 @@ private theorem halveStep_add_two_pow {P : ℕ → Prop} [DecidablePred P] (h0 :
       have hdiv : ∀ x, (2 ^ (j + 1) + x) / 2 = 2 ^ j + x / 2 := fun x => by
         rw [Nat.pow_succ]
         omega
-      have hstep_fn : (halveStep P)^[fn] (fn, sn) =
-          (halveStep P)^[fn / 2] (fn / 2, sn / 2) := by
-        rw [halveStep_iterate_eq P h0, ite_eq_left hP]
-      have hstep_sum : (halveStep P)^[2 ^ (j + 1) + fn] (2 ^ (j + 1) + fn, 2 ^ (j + 1) + sn) =
-          (halveStep P)^[2 ^ j + fn / 2] (2 ^ j + fn / 2, 2 ^ j + sn / 2) := by
-        rw [halveStep_iterate_eq P h0, ite_eq_left hP', hdiv, hdiv]
       obtain ⟨t, ht, hrec, h1, h2⟩ := ih (sn := sn / 2) (hIstep j fn hI hP)
         (by rw [Nat.pow_succ] at hlt; omega) (by rw [Nat.pow_succ] at hsn; omega)
-      refine ⟨t + 1, by omega, ?_, ?_, ?_⟩
-      · simpa only [hstep_sum, hstep_fn, Nat.succ_sub_succ_eq_sub] using hrec
-      · simpa only [hstep_fn, Nat.succ_sub_succ_eq_sub] using h1
-      · simpa only [hstep_fn, Nat.succ_sub_succ_eq_sub] using h2
+      refine ⟨t + 1, by omega, ?_⟩
+      simp only [halveStep_iterate_eq P h0 fn sn, halveStep_iterate_eq P h0 (2 ^ (j + 1) + fn),
+        ite_eq_left hP, ite_eq_left hP', hdiv, Nat.succ_sub_succ_eq_sub]
+      exact ⟨hrec, h1, h2⟩
     · have hP' : ¬ P (2 ^ (j + 1) + fn) := mt (hper j fn hI).mp hP
-      have hfix_fn : (halveStep P)^[fn] (fn, sn) = (fn, sn) := by
-        rw [halveStep_iterate_eq P h0, ite_eq_right hP]
-      have hfix_sum : (halveStep P)^[2 ^ (j + 1) + fn] (2 ^ (j + 1) + fn, 2 ^ (j + 1) + sn) =
-          (2 ^ (j + 1) + fn, 2 ^ (j + 1) + sn) := by
-        rw [halveStep_iterate_eq P h0, ite_eq_right hP']
-      exact ⟨0, Nat.succ_pos j, by simp only [Nat.sub_zero, hfix_sum, hfix_fn],
-        by simpa only [Nat.sub_zero, hfix_fn] using hlt,
-        by simpa only [Nat.sub_zero, hfix_fn] using hsn⟩
+      refine ⟨0, Nat.succ_pos j, ?_⟩
+      simp only [halveStep_iterate_eq P h0 fn sn, halveStep_iterate_eq P h0 (2 ^ (j + 1) + fn),
+        ite_eq_right hP, ite_eq_right hP', Nat.sub_zero]
+      exact ⟨trivial, hlt, hsn⟩
 
 private theorem shiftTrailingZeros_snd_le (fn sn : ℕ) : (shiftTrailingZeros fn sn).2 ≤ sn := by
   induction fn using Nat.strong_induction_on generalizing sn with
@@ -230,19 +220,12 @@ private theorem shiftTrailingZeros_of_odd {fn sn : ℕ} (h : fn % 2 = 1) :
 private theorem shiftTrailingZeros_two_pow (j : ℕ) :
     shiftTrailingZeros (2 ^ j) (2 ^ j) = (1, 1) := by
   induction j with
-  | zero =>
-    rw [Nat.pow_zero, shiftTrailingZeros_eq]
-    simp
+  | zero => simp [shiftTrailingZeros_eq]
   | succ j ih =>
-    rw [shiftTrailingZeros_eq]
-    have hpos : 2 ^ (j + 1) ≠ 0 := (Nat.two_pow_pos _).ne'
-    have heven : 2 ^ (j + 1) % 2 = 0 := by
-      rw [Nat.pow_succ]
-      omega
-    have hdiv : 2 ^ (j + 1) / 2 = 2 ^ j := by
-      rw [Nat.pow_succ]
-      omega
-    simp only [hpos, ne_eq, not_false_eq_true, heven, and_self, ↓reduceIte, hdiv, ih]
+    rw [shiftTrailingZeros_eq,
+      ite_eq_left ⟨(Nat.two_pow_pos _).ne', by rw [Nat.pow_succ]; omega⟩,
+      show 2 ^ (j + 1) / 2 = 2 ^ j by rw [Nat.pow_succ]; omega]
+    exact ih
 
 private theorem shiftTrailingZeros_add_two_pow {j fn sn : ℕ} (hpos : 0 < fn) (hlt : fn < 2 ^ j)
     (hsn : sn < 2 ^ j) :
@@ -355,43 +338,32 @@ private theorem pathDirs_lt_two_pow {j fn sn : ℕ} (hfn : fn < 2 ^ j)
     pathDirs fn sn = pathDirs fn (2 ^ j - 1) ++ [false] := by
   induction j generalizing fn sn with
   | zero =>
-    have hfn0 : fn = 0 := by
+    obtain rfl : fn = 0 := by
       simp at hfn
       omega
-    have hsn1 : sn = 1 := by
+    obtain rfl : sn = 1 := by
       simp at hlo hhi
       omega
-    subst hfn0 hsn1
     rw [pathDirs]
     simp [pathDirs_zero_right]
   | succ j ih =>
     have hpow : 1 ≤ 2 ^ j := Nat.one_le_two_pow
-    have hsn_ne : sn ≠ 0 := by omega
-    have hk_ne : 2 ^ (j + 1) - 1 ≠ 0 := by
-      rw [Nat.pow_succ]
-      omega
     have hdivk : (2 ^ (j + 1) - 1) / 2 = 2 ^ j - 1 := by
       rw [Nat.pow_succ]
       omega
-    have hfn_ne_sn : fn ≠ sn := by omega
-    have hfn_ne_k : fn % 2 = 0 → fn ≠ 2 ^ (j + 1) - 1 := by
-      intro heven
-      rw [Nat.pow_succ]
-      omega
+    have hrec := ih (fn := fn / 2) (sn := sn / 2)
+      (by rw [Nat.pow_succ] at hfn; omega) (by rw [Nat.pow_succ] at hlo; omega)
+      (by rw [Nat.pow_succ, Nat.pow_succ] at hhi; omega)
     conv_lhs => rw [pathDirs]
     conv_rhs => rw [pathDirs]
-    simp only [hsn_ne, hk_ne, ↓reduceIte]
+    simp only [show sn ≠ 0 by omega, show 2 ^ (j + 1) - 1 ≠ 0 by rw [Nat.pow_succ]; omega,
+      ↓reduceIte]
     by_cases hmod : fn % 2 = 1
-    · simp only [hmod, true_or, ↓reduceIte, shiftTrailingZeros_of_odd hmod, hdivk, List.cons_append]
-      congr 1
-      exact ih (by rw [Nat.pow_succ] at hfn; omega) (by rw [Nat.pow_succ] at hlo; omega)
-        (by rw [Nat.pow_succ, Nat.pow_succ] at hhi; omega)
-    · have heven : fn % 2 = 0 := by omega
-      have hne_k := hfn_ne_k heven
-      simp only [hmod, hfn_ne_sn, hne_k, or_self, ↓reduceIte, hdivk, List.cons_append]
-      congr 1
-      exact ih (by rw [Nat.pow_succ] at hfn; omega) (by rw [Nat.pow_succ] at hlo; omega)
-        (by rw [Nat.pow_succ, Nat.pow_succ] at hhi; omega)
+    · simp only [hmod, true_or, ↓reduceIte, shiftTrailingZeros_of_odd hmod, hdivk, List.cons_append,
+        hrec]
+    · simp only [hmod, show fn ≠ sn by omega,
+        show fn ≠ 2 ^ (j + 1) - 1 by rw [Nat.pow_succ]; omega, or_self, ↓reduceIte, hdivk,
+        List.cons_append, hrec]
 
 private theorem pathDirs_add_two_pow {j fn sn : ℕ} (hle : fn ≤ sn) (hsn : sn < 2 ^ j) :
     pathDirs (2 ^ j + fn) (2 ^ j + sn) = pathDirs fn sn ++ [true] := by
@@ -415,6 +387,8 @@ private theorem pathDirs_add_two_pow {j fn sn : ℕ} (hle : fn ≤ sn) (hsn : sn
         have hmod_eq : (2 ^ (j' + 1) + fn) % 2 = fn % 2 := by
           rw [Nat.pow_succ]
           omega
+        have hrec := ih j' (by omega) (fn := fn / 2) (sn := sn / 2) (by omega)
+          (by rw [Nat.pow_succ] at hsn; omega)
         conv_lhs => rw [pathDirs]
         conv_rhs => rw [pathDirs]
         simp only [show 2 ^ (j' + 1) + sn ≠ 0 by omega, hsn0, ↓reduceIte, hmod_eq,
@@ -424,8 +398,7 @@ private theorem pathDirs_add_two_pow {j fn sn : ℕ} (hle : fn ≤ sn) (hsn : sn
           congr 1
           by_cases hodd : fn % 2 = 1
           · simp only [shiftTrailingZeros_of_odd hodd,
-              shiftTrailingZeros_of_odd (by omega : (2 ^ (j' + 1) + fn) % 2 = 1), hdiv]
-            exact ih j' (by omega) (by omega) (by rw [Nat.pow_succ] at hsn; omega)
+              shiftTrailingZeros_of_odd (by omega : (2 ^ (j' + 1) + fn) % 2 = 1), hdiv, hrec]
           · have hfn_eq_sn : fn = sn := by omega
             obtain ⟨t, ht, hst, _, h2⟩ := shiftTrailingZeros_add_two_pow (j := j' + 1)
               (fn := fn) (sn := sn) (by omega) (by omega) hsn
@@ -435,9 +408,7 @@ private theorem pathDirs_add_two_pow {j fn sn : ℕ} (hle : fn ≤ sn) (hsn : sn
             rw [hst, hsub_eq, hdiv, hdiv]
             exact ih (j' - t) (by omega) (by omega)
               (by rw [hsub_eq, Nat.pow_succ] at h2; omega)
-        · simp only [hcond, ↓reduceIte, hdiv, List.cons_append]
-          congr 1
-          exact ih j' (by omega) (by omega) (by rw [Nat.pow_succ] at hsn; omega)
+        · simp only [hcond, ↓reduceIte, hdiv, List.cons_append, hrec]
 
 private theorem pathDirs_of_lt_largestPowerOfTwoLt {index n : ℕ} (h2 : 2 ≤ n)
     (hik : index < largestPowerOfTwoLt n) :
@@ -482,58 +453,6 @@ ordered from the leaf's sibling up to the root's child sibling. Returns `[]` whe
           ih (l.drop k) (i - k) ++ [mth H toBytes (l.take k)])
     leaves.length leaves index
 
-private def inclusionProofFuel {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → List (List UInt8) → ℕ → List D
-  | 0, _, _ => []
-  | fuel + 1, l, i =>
-    if l.length ≤ 1 ∨ l.length ≤ i then
-      []
-    else
-      let k := largestPowerOfTwoLt l.length
-      if i < k then
-        inclusionProofFuel H toBytes fuel (l.take k) i ++ [mth H toBytes (l.drop k)]
-      else
-        inclusionProofFuel H toBytes fuel (l.drop k) (i - k) ++ [mth H toBytes (l.take k)]
-
-private theorem inclusionProof_eq_fuel {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (leaves : List (List UInt8)) (index : ℕ) :
-    inclusionProof H toBytes leaves index =
-      inclusionProofFuel H toBytes leaves.length leaves index := by
-  unfold inclusionProof
-  generalize leaves.length = fuel
-  induction fuel generalizing leaves index with
-  | zero => rfl
-  | succ f ih =>
-    change (if leaves.length ≤ 1 ∨ leaves.length ≤ index then [] else _) =
-      inclusionProofFuel H toBytes (f + 1) leaves index
-    rw [inclusionProofFuel]
-    split_ifs <;> simp [ih]
-
-private theorem inclusionProofFuel_eq_of_le {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ : ℕ) (l : List (List UInt8)) (i : ℕ), l.length ≤ f₁ → l.length ≤ f₂ →
-      inclusionProofFuel H toBytes f₁ l i = inclusionProofFuel H toBytes f₂ l i
-  | 0, f₂, l, i, h₁, _ => by
-    have h0 : l.length ≤ 1 := by omega
-    cases f₂ with
-    | zero => rfl
-    | succ f₂ => simp [inclusionProofFuel, h0]
-  | f₁ + 1, 0, l, i, _, h₂ => by
-    have h0 : l.length ≤ 1 := by omega
-    simp [inclusionProofFuel, h0]
-  | f₁ + 1, f₂ + 1, l, i, h₁, h₂ => by
-    simp only [inclusionProofFuel]
-    split_ifs with hbad hik
-    · rfl
-    · have hlt := largestPowerOfTwoLt_lt (n := l.length) (by omega)
-      congr 1
-      exact inclusionProofFuel_eq_of_le H toBytes f₁ f₂ _ _
-        (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
-    · have hpos := largestPowerOfTwoLt_pos (n := l.length) (by omega)
-      congr 1
-      exact inclusionProofFuel_eq_of_le H toBytes f₁ f₂ _ _
-        (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-
 /-- Recursive unfolding equation for RFC 6962 Section 2.1.1 `inclusionProof`, matching the
 `PATH(index, leaves)` specification. -/
 theorem inclusionProof_eq {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8)
@@ -548,29 +467,26 @@ theorem inclusionProof_eq {D : Type*} (H : List UInt8 → D) (toBytes : D → Li
         else
           inclusionProof H toBytes (leaves.drop k) (index - k) ++
             [mth H toBytes (leaves.take k)] := by
-  by_cases hbad : leaves.length ≤ 1 ∨ leaves.length ≤ index
-  · rw [ite_eq_left hbad, inclusionProof_eq_fuel]
-    cases hn : leaves.length with
-    | zero => rfl
-    | succ f =>
-      rw [inclusionProofFuel, ite_eq_left (by omega)]
-  · rw [ite_eq_right hbad, inclusionProof_eq_fuel]
-    obtain ⟨f, hf⟩ : ∃ f, leaves.length = f + 1 := ⟨leaves.length - 1, by omega⟩
-    rw [hf, inclusionProofFuel,
-      ite_eq_right (by omega : ¬ (leaves.length ≤ 1 ∨ leaves.length ≤ index))]
-    dsimp only
-    rw [← hf]
-    by_cases hik : index < largestPowerOfTwoLt leaves.length
-    · simp only [hik, ↓reduceIte, inclusionProof_eq_fuel]
-      have hlt := largestPowerOfTwoLt_lt (n := leaves.length) (by omega)
-      congr 1
-      exact inclusionProofFuel_eq_of_le H toBytes f _ _ _
-        (by rw [List.length_take]; omega) le_rfl
-    · simp only [hik, ↓reduceIte, inclusionProof_eq_fuel]
-      have hpos := largestPowerOfTwoLt_pos (n := leaves.length) (by omega)
-      congr 1
-      exact inclusionProofFuel_eq_of_le H toBytes f _ _ _
-        (by rw [List.length_drop]; omega) le_rfl
+  let step : (List (List UInt8) × ℕ → List D) → List (List UInt8) × ℕ → List D := fun ih p =>
+    if p.1.length ≤ 1 ∨ p.1.length ≤ p.2 then []
+    else
+      let k := largestPowerOfTwoLt p.1.length
+      if p.2 < k then ih (p.1.take k, p.2) ++ [mth H toBytes (p.1.drop k)]
+      else ih (p.1.drop k, p.2 - k) ++ [mth H toBytes (p.1.take k)]
+  unfold inclusionProof
+  refine natRec_eval_unfold (fun (f : List (List UInt8) → ℕ → List D) p => f p.1 p.2)
+    (m := fun p => p.1.length) (base := fun _ => []) (step := step) (leaves, index)
+    ?_ ?_ ?_ ?_
+  · exact fun _ => rfl
+  · exact fun _ _ => rfl
+  · rintro _ ⟨l, _⟩ h0
+    simp [step, h0]
+  · rintro _ _ ⟨l, i⟩ hfg
+    dsimp only [step]
+    split_ifs with hbad hik
+    · rfl
+    · rw [hfg _ (length_take_largestPowerOfTwoLt_lt (by omega))]
+    · rw [hfg _ (length_drop_largestPowerOfTwoLt_lt (by omega))]
 
 /-- Bottom-up RFC 9162 Section 2.1.3.2 `(fn, sn)` inclusion proof fold returning the candidate
 Merkle root (or `none` on malformed proof length). -/
@@ -731,51 +647,37 @@ private theorem foldInclusion_inclusionProof {D : Type*} (H : List UInt8 → D)
       (inclusionProof H toBytes leaves index) = some (mth H toBytes leaves) := by
   induction hn : leaves.length using Nat.strong_induction_on generalizing leaves index with
   | ind n ih =>
-    by_cases h1 : n ≤ 1
-    · match leaves with
-      | [x] =>
-        have hi0 : index = 0 := by
-          simp at hi
-          omega
-        subst hi0
-        have hn1 : n = 1 := by simpa using hn.symm
-        subst hn1
-        rw [inclusionProof_eq]
-        simp [foldInclusion]
-      | [] => simp at hi
-      | _ :: _ :: _ =>
-        simp at hn
-        omega
-    · have h2 : 2 ≤ n := by omega
-      let k := largestPowerOfTwoLt n
+    match leaves with
+    | [] => simp at hi
+    | [x] =>
+      obtain rfl : index = 0 := Nat.lt_one_iff.mp hi
+      rw [inclusionProof_eq]
+      simp [foldInclusion, ← hn]
+    | x :: y :: rest =>
+      have h2 : 2 ≤ n := hn ▸ Nat.le_add_left 2 rest.length
+      set k := largestPowerOfTwoLt n
       have hpos : 0 < k := largestPowerOfTwoLt_pos h2
       have hlt : k < n := largestPowerOfTwoLt_lt (by omega)
-      have hnot : ¬ (leaves.length ≤ 1 ∨ leaves.length ≤ index) := by omega
-      rw [inclusionProof_eq, ite_eq_right hnot, mth_of_two_le H toBytes (by omega)]
+      rw [inclusionProof_eq, ite_eq_right (by omega), mth_of_two_le H toBytes (by omega)]
       simp only [hn, foldInclusion_eq_foldWithDirs]
       by_cases hik : index < k
       · rw [ite_eq_left hik, pathDirs_of_lt_largestPowerOfTwoLt h2 hik,
           foldWithDirs_append_singleton, ← foldInclusion_eq_foldWithDirs]
-        have hlen_l : (leaves.take k).length = k := by
-          rw [List.length_take, hn]
-          omega
-        have hget : leaves[index] = (leaves.take k)[index]'(by omega) := by
+        have hlen_l : ((x :: y :: rest).take k).length = k := by
+          simpa only [hn] using length_take_largestPowerOfTwoLt (x :: y :: rest)
+        have hget : (x :: y :: rest)[index] = ((x :: y :: rest).take k)[index]'(by omega) := by
           simp [List.getElem_take]
-        have hrec := ih k hlt (leaves.take k) (index := index) (by omega) hlen_l
-        dsimp only [k] at hrec
-        rw [hget, hrec]
+        rw [hget, ih k hlt ((x :: y :: rest).take k) (by omega) hlen_l]
         rfl
       · rw [ite_eq_right hik, pathDirs_of_ge_largestPowerOfTwoLt h2 (by omega) (by omega),
           foldWithDirs_append_singleton, ← foldInclusion_eq_foldWithDirs]
-        have hlen_r : (leaves.drop k).length = n - k := by
-          rw [List.length_drop, hn]
-        have hget : leaves[index] = (leaves.drop k)[index - k]'(by omega) := by
+        have hlen_r : ((x :: y :: rest).drop k).length = n - k := by rw [List.length_drop, hn]
+        have hget : (x :: y :: rest)[index] =
+            ((x :: y :: rest).drop k)[index - k]'(by omega) := by
           simp only [List.getElem_drop]
           congr 1
           omega
-        have hrec := ih (n - k) (by omega) (leaves.drop k) (index := index - k) (by omega) hlen_r
-        dsimp only [k] at hrec
-        rw [hget, hrec]
+        rw [hget, ih (n - k) (by omega) ((x :: y :: rest).drop k) (by omega) hlen_r]
         rfl
 
 /-- **Completeness of inclusion proofs** ([RFC6962], Section 2.1.1; [C2SPTLogProof]): for every
@@ -813,74 +715,6 @@ the base case `first = leaves.length`. -/
           ih (m - k) (l.drop k) false ++ [mth H toBytes (l.take k)])
     leaves.length first leaves complete
 
-private def consistencySubproofFuel {D : Type*} (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → ℕ → List (List UInt8) → Bool → List D
-  | 0, _, _, _ => []
-  | fuel + 1, m, l, b =>
-    if m = 0 ∨ l.length < m then
-      []
-    else if m = l.length then
-      if b then [] else [mth H toBytes l]
-    else
-      let k := largestPowerOfTwoLt l.length
-      if m ≤ k then
-        consistencySubproofFuel H toBytes fuel m (l.take k) b ++ [mth H toBytes (l.drop k)]
-      else
-        consistencySubproofFuel H toBytes fuel (m - k) (l.drop k) false ++
-          [mth H toBytes (l.take k)]
-
-private theorem consistencySubproof_eq_fuel {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) (first : ℕ) (leaves : List (List UInt8)) (complete : Bool) :
-    consistencySubproof H toBytes first leaves complete =
-      consistencySubproofFuel H toBytes leaves.length first leaves complete := by
-  unfold consistencySubproof
-  generalize leaves.length = fuel
-  induction fuel generalizing first leaves complete with
-  | zero => rfl
-  | succ f ih =>
-    change (if first = 0 ∨ leaves.length < first then [] else _) =
-      consistencySubproofFuel H toBytes (f + 1) first leaves complete
-    rw [consistencySubproofFuel]
-    split_ifs <;> simp [ih]
-
-private theorem consistencySubproofFuel_eq_of_le {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ m : ℕ) (l : List (List UInt8)) (b : Bool), l.length ≤ f₁ → l.length ≤ f₂ →
-      consistencySubproofFuel H toBytes f₁ m l b = consistencySubproofFuel H toBytes f₂ m l b
-  | 0, f₂, m, l, b, h₁, _ => by
-    have hl0 : l.length = 0 := by omega
-    cases f₂ with
-    | zero => rfl
-    | succ f₂ =>
-      simp only [consistencySubproofFuel, hl0]
-      have hbad : m = 0 ∨ 0 < m := by omega
-      simp [hbad]
-  | f₁ + 1, 0, m, l, b, _, h₂ => by
-    have hl0 : l.length = 0 := by omega
-    simp only [consistencySubproofFuel, hl0]
-    have hbad : m = 0 ∨ 0 < m := by omega
-    simp [hbad]
-  | f₁ + 1, f₂ + 1, m, l, b, h₁, h₂ => by
-    simp only [consistencySubproofFuel]
-    by_cases hbad : m = 0 ∨ l.length < m
-    · simp only [hbad, ↓reduceIte]
-    · simp only [hbad, ↓reduceIte]
-      by_cases heq : m = l.length
-      · simp only [heq, ↓reduceIte]
-      · simp only [heq, ↓reduceIte]
-        have h2 : 2 ≤ l.length := by omega
-        have hlt := largestPowerOfTwoLt_lt (n := l.length) (by omega)
-        have hpos := largestPowerOfTwoLt_pos h2
-        by_cases hmk : m ≤ largestPowerOfTwoLt l.length
-        · simp only [hmk, ↓reduceIte]
-          congr 1
-          exact consistencySubproofFuel_eq_of_le H toBytes f₁ f₂ _ _ _
-            (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
-        · simp only [hmk, ↓reduceIte]
-          congr 1
-          exact consistencySubproofFuel_eq_of_le H toBytes f₁ f₂ _ _ _
-            (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
-
 /-- Recursive unfolding equation for RFC 6962 Section 2.1.2 `consistencySubproof`, matching the
 `SUBPROOF(first, leaves, complete)` specification. -/
 theorem consistencySubproof_eq {D : Type*} (H : List UInt8 → D)
@@ -898,33 +732,31 @@ theorem consistencySubproof_eq {D : Type*} (H : List UInt8 → D)
         else
           consistencySubproof H toBytes (first - k) (leaves.drop k) false ++
             [mth H toBytes (leaves.take k)] := by
-  by_cases hbad : first = 0 ∨ leaves.length < first
-  · rw [ite_eq_left hbad, consistencySubproof_eq_fuel]
-    cases hn : leaves.length with
-    | zero => rfl
-    | succ f => rw [consistencySubproofFuel, ite_eq_left hbad]
-  · by_cases heq : first = leaves.length
-    · rw [ite_eq_right hbad, ite_eq_left heq, consistencySubproof_eq_fuel]
-      obtain ⟨f, hf⟩ : ∃ f, leaves.length = f + 1 := ⟨leaves.length - 1, by omega⟩
-      rw [hf, consistencySubproofFuel, ite_eq_right hbad, ite_eq_left heq]
-    · rw [ite_eq_right hbad, ite_eq_right heq, consistencySubproof_eq_fuel]
-      obtain ⟨f, hf⟩ : ∃ f, leaves.length = f + 1 := ⟨leaves.length - 1, by omega⟩
-      rw [hf, consistencySubproofFuel,
-        ite_eq_right (by omega : ¬ (first = 0 ∨ leaves.length < first)),
-        ite_eq_right (by omega : ¬ first = leaves.length)]
-      dsimp only
-      rw [← hf]
-      by_cases hmk : first ≤ largestPowerOfTwoLt leaves.length
-      · simp only [hmk, ↓reduceIte, consistencySubproof_eq_fuel]
-        have hlt := largestPowerOfTwoLt_lt (n := leaves.length) (by omega)
-        congr 1
-        exact consistencySubproofFuel_eq_of_le H toBytes f _ _ _ _
-          (by rw [List.length_take]; omega) le_rfl
-      · simp only [hmk, ↓reduceIte, consistencySubproof_eq_fuel]
-        have hpos := largestPowerOfTwoLt_pos (n := leaves.length) (by omega)
-        congr 1
-        exact consistencySubproofFuel_eq_of_le H toBytes f _ _ _ _
-          (by rw [List.length_drop]; omega) le_rfl
+  let step : (ℕ × List (List UInt8) × Bool → List D) → ℕ × List (List UInt8) × Bool → List D :=
+    fun ih p =>
+      if p.1 = 0 ∨ p.2.1.length < p.1 then []
+      else if p.1 = p.2.1.length then if p.2.2 then [] else [mth H toBytes p.2.1]
+      else
+        let k := largestPowerOfTwoLt p.2.1.length
+        if p.1 ≤ k then ih (p.1, p.2.1.take k, p.2.2) ++ [mth H toBytes (p.2.1.drop k)]
+        else ih (p.1 - k, p.2.1.drop k, false) ++ [mth H toBytes (p.2.1.take k)]
+  unfold consistencySubproof
+  refine natRec_eval_unfold
+    (fun (f : ℕ → List (List UInt8) → Bool → List D) p => f p.1 p.2.1 p.2.2)
+    (m := fun p => p.2.1.length) (base := fun _ => []) (step := step) (first, leaves, complete)
+    ?_ ?_ ?_ ?_
+  · exact fun _ => rfl
+  · exact fun _ _ => rfl
+  · rintro _ ⟨m, l, _⟩ h0
+    simp only [step, h0, show m = 0 ∨ 0 < m by omega, ↓reduceIte]
+  · rintro _ _ ⟨m, l, b⟩ hfg
+    dsimp only [step]
+    split_ifs with hbad heq _ hmk
+    · rfl
+    · rfl
+    · rfl
+    · rw [hfg _ (length_take_largestPowerOfTwoLt_lt (by omega))]
+    · rw [hfg _ (length_drop_largestPowerOfTwoLt_lt (by omega))]
 
 /-- RFC 6962 Section 2.1.2 Merkle consistency proof `PROOF(first, leaves)` certifying that the
 first `first` entries of `leaves` form a prefix of `leaves`. -/
@@ -1057,6 +889,21 @@ private theorem evalConsistency_split_le_eq {D : Type*} (H : List UInt8 → D)
   simp only [show ¬ (m = 0 ∨ m < m) by omega, hpow, hshift, hdirs, ↓reduceIte]
   cases complete <;> rcases ps with _ | ⟨c, _ | ⟨_, _⟩⟩ <;> simp [foldConsistencyWithDirs]
 
+private theorem match_cons_foldConsistencyWithDirs_append_singleton {D : Type*}
+    (H : List UInt8 → D) (toBytes : D → List UInt8) (ds : List Bool)
+    (b : Bool) (ps : List D) (sib : D) :
+    (match ps ++ [sib] with
+      | [] => none
+      | c :: rest => foldConsistencyWithDirs H toBytes c c (ds ++ [b]) rest) =
+      (match ps with
+      | [] => none
+      | c :: rest => foldConsistencyWithDirs H toBytes c c ds rest).map
+        (fun p : D × D => if b then (nodeHash H toBytes sib p.1, nodeHash H toBytes sib p.2)
+          else (p.1, nodeHash H toBytes p.2 sib)) := by
+  cases ps with
+  | nil => exact foldConsistencyWithDirs_nil_of_ne_nil H toBytes sib sib (by simp)
+  | cons c cs => exact foldConsistencyWithDirs_append_singleton H toBytes c c ds b cs sib
+
 private theorem evalConsistency_split_le {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n : ℕ} (hm : 0 < m) (hmn : m < n)
     (hmk : m ≤ largestPowerOfTwoLt n) (complete : Bool) (firstRoot : D)
@@ -1089,17 +936,9 @@ private theorem evalConsistency_split_le {D : Type*} (H : List UInt8 → D)
     by_cases hcb : (complete && isPowerOfTwo m) = true
     · simp only [hcb, ↓reduceIte, hdirs, foldConsistencyWithDirs_append_singleton,
         Bool.false_eq_true]
-    · simp only [hcb, Bool.false_eq_true, ↓reduceIte]
-      cases ps with
-      | nil =>
-        have hsn_pos : 0 < (shiftTrailingOnes (m - 1) (largestPowerOfTwoLt n - 1)).2 :=
-          Nat.zero_lt_of_lt (shiftTrailingOnes_lt (by omega))
-        simpa only [List.nil_append, hdirs, Option.map_none] using
-          foldConsistencyWithDirs_nil_of_ne_nil H toBytes sib sib
-            (by simp [pathDirs_ne_nil_of_pos hsn_pos])
-      | cons c cs =>
-        simp only [List.cons_append, hdirs, foldConsistencyWithDirs_append_singleton,
-          Bool.false_eq_true, ↓reduceIte]
+    · simp only [hcb, Bool.false_eq_true, ↓reduceIte, hdirs]
+      simpa only [Bool.false_eq_true, ↓reduceIte] using
+        match_cons_foldConsistencyWithDirs_append_singleton H toBytes _ false ps sib
 
 private theorem evalConsistency_split_gt {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n : ℕ} (hmn : m < n)
@@ -1114,44 +953,30 @@ private theorem evalConsistency_split_gt {D : Type*} (H : List UInt8 → D)
   let j := Nat.log 2 (n - 1)
   have hk_eq : k = 2 ^ j := largestPowerOfTwoLt_eq_two_pow_log h2
   have h2k : n ≤ 2 * k := le_two_mul_largestPowerOfTwoLt h2
-  have hnot_pow : isPowerOfTwo m = false := by
-    rw [Bool.eq_false_iff]
-    intro hpow
-    obtain ⟨a, ha⟩ := isPowerOfTwo_eq_true_iff.mp hpow
+  have hnot_pow : isPowerOfTwo m = false := Bool.eq_false_iff.mpr fun hpow => by
+    obtain ⟨a, rfl⟩ := isPowerOfTwo_eq_true_iff.mp hpow
     by_cases hlt_a : j < a
-    · have hge : 2 ^ (j + 1) ≤ 2 ^ a := Nat.pow_le_pow_right Nat.two_pos (by omega)
+    · have hge := Nat.pow_le_pow_right Nat.two_pos (show j + 1 ≤ a by omega)
       rw [Nat.pow_succ'] at hge
       omega
-    · have hle : 2 ^ a ≤ 2 ^ j := Nat.pow_le_pow_right Nat.two_pos (by omega)
+    · have := Nat.pow_le_pow_right Nat.two_pos (show a ≤ j by omega)
       omega
   rw [evalConsistency_of_lt H toBytes (by omega) (by omega),
     evalConsistency_of_lt H toBytes (by omega) (by omega)]
   simp only [hnot_pow, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨t, _, hst, _, h2'⟩ := shiftTrailingOnes_add_two_pow (j := j)
     (fn := m - k - 1) (sn := n - k - 1) (by omega) (by omega)
+  have hlt_p := shiftTrailingOnes_lt (fn := m - k - 1) (sn := n - k - 1) (by omega)
   have hdirs : pathDirs (shiftTrailingOnes (m - 1) (n - 1)).1
       (shiftTrailingOnes (m - 1) (n - 1)).2 =
       pathDirs (shiftTrailingOnes (m - k - 1) (n - k - 1)).1
         (shiftTrailingOnes (m - k - 1) (n - k - 1)).2 ++ [true] := by
-    have hm1 : m - 1 = 2 ^ j + (m - k - 1) := by omega
-    have hn1 : n - 1 = 2 ^ j + (n - k - 1) := by omega
-    rw [hm1, hn1, hst]
-    have hlt_p := shiftTrailingOnes_lt (fn := m - k - 1) (sn := n - k - 1) (by omega)
+    rw [show m - 1 = 2 ^ j + (m - k - 1) by omega,
+      show n - 1 = 2 ^ j + (n - k - 1) by omega, hst]
     exact pathDirs_add_two_pow (by omega) h2'
-  cases ps with
-  | nil =>
-    have hsn_pos : 0 < (shiftTrailingOnes (m - k - 1) (n - k - 1)).2 := by
-      have := shiftTrailingOnes_lt (fn := m - k - 1) (sn := n - k - 1) (by omega)
-      omega
-    simp only [List.nil_append]
-    rw [hdirs]
-    exact foldConsistencyWithDirs_nil_of_ne_nil H toBytes sib sib
-      (by simp [pathDirs_ne_nil_of_pos hsn_pos])
-  | cons c cs =>
-    simp only [List.cons_append]
-    rw [hdirs, foldConsistencyWithDirs_append_singleton]
-    simp only [↓reduceIte]
-    rfl
+  rw [hdirs]
+  simpa only [↓reduceIte] using
+    match_cons_foldConsistencyWithDirs_append_singleton H toBytes _ true ps sib
 
 private theorem evalConsistency_nil_of_lt {D : Type*} (H : List UInt8 → D)
     (toBytes : D → List UInt8) {m n : ℕ} (hm : 0 < m) (hmn : m < n)
@@ -1181,64 +1006,53 @@ private theorem evalConsistency_consistencySubproof {D : Type*} (H : List UInt8 
     by_cases heq : first = leaves.length
     · rw [ite_eq_left heq]
       unfold evalConsistency
-      have heq' : first = n := by omega
-      rw [ite_eq_right (by omega), ite_eq_left heq']
+      rw [ite_eq_right (by omega), ite_eq_left (by omega : first = n)]
       have htake : leaves.take first = leaves := by rw [heq, List.take_length]
       cases complete
       · simp [htake]
-      · have hr := hroot rfl
-        rw [htake] at hr
-        simp [htake, hr]
-    · rw [ite_eq_right heq]
-      have h2 : 2 ≤ n := by omega
-      let k := largestPowerOfTwoLt n
-      have hk_pos : 0 < k := largestPowerOfTwoLt_pos h2
-      have hk_lt : k < n := largestPowerOfTwoLt_lt (by omega)
-      rw [mth_of_two_le H toBytes (leaves := leaves) (by omega)]
+      · simp [htake, hroot rfl]
+    · rw [ite_eq_right heq, mth_of_two_le H toBytes (leaves := leaves) (by omega)]
       simp only [hn]
+      let k := largestPowerOfTwoLt n
+      have hk_pos : 0 < k := largestPowerOfTwoLt_pos (by omega)
+      have hk_lt : k < n := largestPowerOfTwoLt_lt (by omega)
       by_cases hmk : first ≤ k
       · rw [ite_eq_left hmk, evalConsistency_split_le H toBytes hpos (by omega) hmk]
         have hlen_l : (leaves.take k).length = k := by
-          rw [List.length_take, hn]
-          omega
+          simpa only [hn] using length_take_largestPowerOfTwoLt leaves
         have htake_l : (leaves.take k).take first = leaves.take first := by
           rw [List.take_take, Nat.min_eq_left hmk]
-        have hsub := ih k hk_lt (leaves.take k) (first := first) complete hpos (by omega) firstRoot
-          (fun hc => by rw [htake_l]; exact hroot hc) hlen_l
-        rw [hsub]
+        rw [ih k hk_lt (leaves.take k) complete hpos (by omega) firstRoot
+          (fun hc => by rw [htake_l]; exact hroot hc) hlen_l]
         simp only [Option.map_some, htake_l]
         rfl
       · rw [ite_eq_right hmk, evalConsistency_split_gt H toBytes (by omega) (by omega)]
         have hlen_r : (leaves.drop k).length = n - k := by rw [List.length_drop, hn]
-        have hsub := ih (n - k) (by omega) (leaves.drop k) (first := first - k) false (by omega)
-          (by omega) firstRoot (by simp) hlen_r
-        rw [hsub]
+        rw [ih (n - k) (by omega) (leaves.drop k) false (by omega) (by omega) firstRoot (by simp)
+          hlen_r]
         simp only [Option.map_some]
         congr 2
-        have hkm' : largestPowerOfTwoLt leaves.length < first := by
-          rw [hn]
-          omega
         simpa only [hn] using
-          (mth_take_split_of_gt H toBytes (leaves := leaves) (m := first) (by omega) hkm').symm
+          (mth_take_split_of_gt H toBytes (leaves := leaves) (m := first) (by omega)
+            (hn.symm ▸ (by omega : k < first))).symm
 
-private theorem mem_consistencySubproofFuel_exists_hash {D : Type*} (H : List UInt8 → D)
-    (toBytes : D → List UInt8) :
-    ∀ fuel first leaves complete {c : D},
-      c ∈ consistencySubproofFuel H toBytes fuel first leaves complete → ∃ w, H w = c
-  | 0, _, _, _, _, hc => by simp [consistencySubproofFuel] at hc
-  | fuel + 1, first, leaves, complete, c, hc => by
-    unfold consistencySubproofFuel at hc
+private theorem mem_consistencySubproof_exists_hash {D : Type*} (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (first : ℕ) (leaves : List (List UInt8)) (complete : Bool)
+    {c : D} (hc : c ∈ consistencySubproof H toBytes first leaves complete) : ∃ w, H w = c := by
+  induction hn : leaves.length using Nat.strong_induction_on
+      generalizing first leaves complete with
+  | ind n ih =>
+    rw [consistencySubproof_eq] at hc
     dsimp only at hc
-    split_ifs at hc
+    split_ifs at hc with hbad heq _ hmk
     · simp at hc
     · simp at hc
-    · simp only [List.mem_singleton] at hc
-      exact ⟨_, hc ▸ hash_mthInput H toBytes leaves⟩
+    · exact ⟨_, (List.mem_singleton.mp hc) ▸ hash_mthInput H toBytes leaves⟩
     · rcases List.mem_append.mp hc with hc | hc
-      · exact mem_consistencySubproofFuel_exists_hash H toBytes fuel _ _ _ hc
+      · exact ih _ (hn ▸ length_take_largestPowerOfTwoLt_lt (by omega)) _ _ _ hc rfl
       · exact ⟨_, (List.mem_singleton.mp hc) ▸ hash_mthInput H toBytes _⟩
     · rcases List.mem_append.mp hc with hc | hc
-      · exact mem_consistencySubproofFuel_exists_hash H toBytes fuel _ _ _ hc
+      · exact ih _ (hn ▸ length_drop_largestPowerOfTwoLt_lt (by omega)) _ _ _ hc rfl
       · exact ⟨_, (List.mem_singleton.mp hc) ▸ hash_mthInput H toBytes _⟩
 
 /-- **Completeness of consistency proofs** ([RFC6962], Section 2.1.2): for every log `leaves` and
@@ -1255,8 +1069,7 @@ theorem verifyConsistency_consistencyProof {D : Type*} [DecidableEq D] (H : List
   rw [verifyConsistency_eq_true_iff, consistencyProof]
   refine ⟨fun c hc => ?_,
     evalConsistency_consistencySubproof H toBytes leaves true hpos hle _ (fun _ => rfl)⟩
-  rw [consistencySubproof_eq_fuel] at hc
-  obtain ⟨w, rfl⟩ := mem_consistencySubproofFuel_exists_hash H toBytes _ _ _ _ hc
+  obtain ⟨w, rfl⟩ := mem_consistencySubproof_exists_hash H toBytes _ _ _ hc
   rw [hℓ w, ← hash_mthInput H toBytes leaves, hℓ]
 
 /-! ### Soundness via explicit deterministic collision extraction -/
@@ -1293,14 +1106,54 @@ private theorem collision_ite_step {D : Type*} [DecidableEq D] {H : List UInt8 �
     obtain ⟨hl, hr⟩ := hpair.nodeHashInput_inj hmatch (not_not.mp huv)
     exact hrec hl hr
 
-private def extractInclusionCollisionFuel {D : Type*} [DecidableEq D] (H : List UInt8 → D)
-    (toBytes : D → List UInt8) :
-    ℕ → List (List UInt8) → ℕ → List UInt8 → List D → Option (List UInt8 × List UInt8)
-  | 0, _, _, _, _ => none
-  | fuel + 1, leaves, index, leaf', proof =>
-    if leaves.length ≤ index then none
+private def extractSplitCollisionStep {D α : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8) (leaves : List (List UInt8)) (proof : List D)
+    (goLeft : Prop) [Decidable goLeft] (evalL evalR : List D → Option α) (proj : α → D)
+    (recL recR : List D → Option (List UInt8 × List UInt8)) :
+    Option (List UInt8 × List UInt8) :=
+  let k := largestPowerOfTwoLt leaves.length
+  match proof.reverse with
+  | [] => none
+  | sib :: revRest =>
+    let ps := revRest.reverse
+    let v := nodeHashInput toBytes (mth H toBytes (leaves.take k))
+      (mth H toBytes (leaves.drop k))
+    if goLeft then
+      match evalL ps with
+      | none => none
+      | some a =>
+        let u := nodeHashInput toBytes (proj a) sib
+        if u ≠ v then if H u = H v then some (u, v) else none else recL ps
     else
-      match leaves with
+      match evalR ps with
+      | none => none
+      | some a =>
+        let u := nodeHashInput toBytes sib (proj a)
+        if u ≠ v then if H u = H v then some (u, v) else none else recR ps
+
+private theorem extractSplitCollisionStep_congr {D α : Type*} [DecidableEq D]
+    (H : List UInt8 → D) (toBytes : D → List UInt8) (leaves : List (List UInt8))
+    (proof : List D) (goLeft : Prop) [Decidable goLeft] (evalL evalR : List D → Option α)
+    (proj : α → D) {recL₁ recL₂ recR₁ recR₂ : List D → Option (List UInt8 × List UInt8)}
+    (hL : ∀ ps, recL₁ ps = recL₂ ps) (hR : ∀ ps, recR₁ ps = recR₂ ps) :
+    extractSplitCollisionStep H toBytes leaves proof goLeft evalL evalR proj recL₁ recR₁ =
+      extractSplitCollisionStep H toBytes leaves proof goLeft evalL evalR proj recL₂ recR₂ := by
+  unfold extractSplitCollisionStep
+  cases proof.reverse with
+  | nil => rfl
+  | cons sib revRest =>
+    dsimp only
+    split_ifs
+    · cases evalL revRest.reverse <;> simp [hL]
+    · cases evalR revRest.reverse <;> simp [hR]
+
+private def extractInclusionCollisionStep {D : Type*} [DecidableEq D] (H : List UInt8 → D)
+    (toBytes : D → List UInt8)
+    (ih : List (List UInt8) × ℕ × List UInt8 × List D → Option (List UInt8 × List UInt8)) :
+    List (List UInt8) × ℕ × List UInt8 × List D → Option (List UInt8 × List UInt8)
+  | (leaves, index, leaf', proof) =>
+    if leaves.length ≤ index then none
+    else match leaves with
       | [] => none
       | [x] =>
         if leaf' ≠ x ∧ leafHash H leaf' = leafHash H x then
@@ -1309,83 +1162,19 @@ private def extractInclusionCollisionFuel {D : Type*} [DecidableEq D] (H : List 
       | x :: y :: restLeaves =>
         let l := x :: y :: restLeaves
         let k := largestPowerOfTwoLt l.length
-        match proof.reverse with
-        | [] => none
-        | sib :: revRest =>
-          let ps := revRest.reverse
-          let v := nodeHashInput toBytes (mth H toBytes (l.take k)) (mth H toBytes (l.drop k))
-          if index < k then
-            match foldInclusion H toBytes index (k - 1) (leafHash H leaf') ps with
-            | none => none
-            | some l' =>
-              let u := nodeHashInput toBytes l' sib
-              if u ≠ v then if H u = H v then some (u, v) else none
-              else extractInclusionCollisionFuel H toBytes fuel (l.take k) index leaf' ps
-          else
-            match foldInclusion H toBytes (index - k) (l.length - k - 1) (leafHash H leaf') ps with
-            | none => none
-            | some r' =>
-              let u := nodeHashInput toBytes sib r'
-              if u ≠ v then if H u = H v then some (u, v) else none
-              else extractInclusionCollisionFuel H toBytes fuel (l.drop k) (index - k) leaf' ps
-
-private theorem extractInclusionCollisionFuel_eq_of_le {D : Type*} [DecidableEq D]
-    (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ : ℕ) (leaves : List (List UInt8)) (index : ℕ) (leaf' : List UInt8) (proof : List D),
-      leaves.length ≤ f₁ → leaves.length ≤ f₂ →
-      extractInclusionCollisionFuel H toBytes f₁ leaves index leaf' proof =
-        extractInclusionCollisionFuel H toBytes f₂ leaves index leaf' proof
-  | 0, f₂, leaves, index, leaf', proof, h₁, _ => by
-    have hnil : leaves = [] := List.eq_nil_of_length_eq_zero (by omega)
-    subst hnil
-    cases f₂ <;> simp [extractInclusionCollisionFuel]
-  | f₁ + 1, 0, leaves, index, leaf', proof, _, h₂ => by
-    have hnil : leaves = [] := List.eq_nil_of_length_eq_zero (by omega)
-    subst hnil
-    simp [extractInclusionCollisionFuel]
-  | f₁ + 1, f₂ + 1, leaves, index, leaf', proof, h₁, h₂ => by
-    unfold extractInclusionCollisionFuel
-    by_cases hle : leaves.length ≤ index
-    · simp only [hle, ↓reduceIte]
-    · simp only [hle, ↓reduceIte]
-      match leaves with
-      | [] => rfl
-      | [_] => rfl
-      | x :: y :: restLeaves =>
-        dsimp only
-        have hlen : 2 ≤ (x :: y :: restLeaves).length := by simp
-        have hlt := largestPowerOfTwoLt_lt (n := (x :: y :: restLeaves).length) (by omega)
-        have hpos := largestPowerOfTwoLt_pos hlen
-        cases proof.reverse with
-        | nil => rfl
-        | cons sib revRest =>
-          dsimp only
-          by_cases hik : index < largestPowerOfTwoLt (x :: y :: restLeaves).length
-          · rw [ite_eq_left hik, ite_eq_left hik]
-            cases foldInclusion H toBytes index _ _ _ with
-            | none => rfl
-            | some l' =>
-              dsimp only
-              split_ifs <;> first
-                | rfl
-                | exact extractInclusionCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _ _ _
-                    (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
-          · rw [ite_eq_right hik, ite_eq_right hik]
-            cases foldInclusion H toBytes _ _ _ _ with
-            | none => rfl
-            | some r' =>
-              dsimp only
-              split_ifs <;> first
-                | rfl
-                | exact extractInclusionCollisionFuel_eq_of_le H toBytes f₁ f₂ _ _ _ _
-                    (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
+        extractSplitCollisionStep H toBytes l proof (index < k)
+          (fun ps => foldInclusion H toBytes index (k - 1) (leafHash H leaf') ps)
+          (fun ps => foldInclusion H toBytes (index - k) (l.length - k - 1) (leafHash H leaf') ps)
+          id (fun ps => ih (l.take k, index, leaf', ps))
+          (fun ps => ih (l.drop k, index - k, leaf', ps))
 
 /-- Deterministically extract a hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) from a verified
 inclusion proof opening `leaves[index]` to a different byte string `leaf' ≠ leaves[index]`. -/
 def extractInclusionCollision {D : Type*} [DecidableEq D] (H : List UInt8 → D)
     (toBytes : D → List UInt8) (leaves : List (List UInt8)) (index : ℕ)
     (leaf' : List UInt8) (proof : List D) : Option (List UInt8 × List UInt8) :=
-  extractInclusionCollisionFuel H toBytes leaves.length leaves index leaf' proof
+  fuelRec (fun _ => none) (extractInclusionCollisionStep H toBytes) leaves.length
+    (leaves, index, leaf', proof)
 
 /-- One-step recursive unfolding equation for `extractInclusionCollision`. -/
 theorem extractInclusionCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8 → D)
@@ -1421,48 +1210,24 @@ theorem extractInclusionCollision_eq {D : Type*} [DecidableEq D] (H : List UInt8
               | some r' =>
                 let u := nodeHashInput toBytes sib r'
                 if u ≠ v then if H u = H v then some (u, v) else none
-                else extractInclusionCollision H toBytes (l.drop k) (index - k) leaf' ps := by
-  simp only [extractInclusionCollision]
-  match leaves with
-  | [] => simp [extractInclusionCollisionFuel]
-  | [x] =>
-    simp [extractInclusionCollisionFuel]
-  | x :: y :: restLeaves =>
-    conv_lhs => rw [List.length_cons, extractInclusionCollisionFuel]
-    by_cases hle : (x :: y :: restLeaves).length ≤ index
-    · simp only [hle, ↓reduceIte]
-    · simp only [hle, ↓reduceIte]
-      have hlt := largestPowerOfTwoLt_lt (by simp : 1 ≤ (x :: y :: restLeaves).length)
-      have hpos := largestPowerOfTwoLt_pos (by simp : 2 ≤ (x :: y :: restLeaves).length)
-      cases proof.reverse with
-      | nil => rfl
-      | cons sib revRest =>
-        dsimp only
-        by_cases hik : index < largestPowerOfTwoLt (x :: y :: restLeaves).length
-        · rw [ite_eq_left hik, ite_eq_left hik]
-          cases foldInclusion H toBytes index _ _ _ with
-          | none => rfl
-          | some l' =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractInclusionCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _
-                  (by
-                    rw [List.length_take]
-                    simp only [List.length_cons] at hlt ⊢
-                    omega) le_rfl
-        · rw [ite_eq_right hik, ite_eq_right hik]
-          cases foldInclusion H toBytes _ _ _ _ with
-          | none => rfl
-          | some r' =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractInclusionCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _
-                  (by
-                    rw [List.length_drop]
-                    simp only [List.length_cons] at hpos ⊢
-                    omega) le_rfl
+                else extractInclusionCollision H toBytes (l.drop k) (index - k) leaf' ps :=
+  fuelRec_unfold (m := fun p => p.1.length) (base := fun _ => none)
+    (step := extractInclusionCollisionStep H toBytes)
+    (fun _ ⟨l, _, _, _⟩ h0 => by
+      obtain rfl : l = [] := List.eq_nil_of_length_eq_zero h0
+      simp [extractInclusionCollisionStep])
+    (fun _ _ ⟨l, _, _, _⟩ hfg => by
+      dsimp only [extractInclusionCollisionStep]
+      split_ifs
+      · rfl
+      · match l with
+        | [] => rfl
+        | [_] => rfl
+        | _ :: _ :: _ =>
+          exact extractSplitCollisionStep_congr H toBytes _ _ _ _ _ _
+            (fun _ => hfg _ (length_take_largestPowerOfTwoLt_lt (by simp)))
+            (fun _ => hfg _ (length_drop_largestPowerOfTwoLt_lt (by simp))))
+    (leaves, index, leaf', proof)
 
 private theorem foldInclusion_len_match {D : Type*} {H : List UInt8 → D}
     {toBytes : D → List UInt8} {fn sn : ℕ} {leaf' : List UInt8} {ps : List D} {res : D}
@@ -1509,8 +1274,8 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
         subst hnil
         simp [foldInclusion, hn, show n - 1 ≠ 0 by omega] at hver
       obtain ⟨ps, sib, rfl⟩ := exists_append_singleton hne_proof
-      simp only [hn, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
-        List.cons_append, List.reverse_reverse]
+      simp only [hn, List.reverse_append, List.reverse_singleton, List.singleton_append,
+        List.reverse_reverse]
       rw [mth_of_two_le H toBytes (leaves := x :: y :: restLeaves) (by omega)] at hver
       simp only [hn, foldInclusion_eq_foldWithDirs] at hver
       set k := largestPowerOfTwoLt n with hk_def
@@ -1525,8 +1290,8 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
         rw [hsub]
         refine collision_ite_step hpair
           (Or.inl ⟨foldInclusion_len_match hsub, mth_len_match H toBytes _⟩) hH fun hl'_eq _ => ?_
-        have hlen_l : ((x :: y :: restLeaves).take k).length = k :=
-          (List.length_take ..).trans (Nat.min_eq_left (by omega))
+        have hlen_l : ((x :: y :: restLeaves).take k).length = k := by
+          simpa only [hn] using length_take_largestPowerOfTwoLt (x :: y :: restLeaves)
         exact ih k hk_lt (by omega) (by rw [hlen_l, hsub, hl'_eq])
           (by simpa [List.getElem_take] using hne) hlen_l
       · rw [ite_eq_right hik]
@@ -1537,91 +1302,24 @@ theorem extractInclusionCollision_spec {D : Type*} [DecidableEq D] {H : List UIn
         rw [hsub]
         refine collision_ite_step hpair
           (Or.inr ⟨foldInclusion_len_match hsub, mth_len_match H toBytes _⟩) hH fun _ hr'_eq => ?_
-        have hlen_r : ((x :: y :: restLeaves).drop k).length = n - k :=
-          (List.length_drop ..).trans (congrArg (· - k) hn)
+        have hlen_r : ((x :: y :: restLeaves).drop k).length = n - k := by rw [List.length_drop, hn]
         exact ih (n - k) (by omega) (by omega) (by rw [hlen_r, hsub, hr'_eq])
           (by simpa [List.getElem_drop, show k + (index - k) = index by omega] using hne) hlen_r
 
-private def extractConsistencySubproofCollisionFuel {D : Type*} [DecidableEq D]
-    (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ℕ → ℕ → List (List UInt8) → Bool → D → List D → Option (List UInt8 × List UInt8)
-  | 0, _, _, _, _, _ => none
-  | fuel + 1, first, leaves, complete, firstRoot, proof =>
+private def extractConsistencySubproofCollisionStep {D : Type*} [DecidableEq D]
+    (H : List UInt8 → D) (toBytes : D → List UInt8)
+    (ih : ℕ × List (List UInt8) × Bool × D × List D → Option (List UInt8 × List UInt8)) :
+    ℕ × List (List UInt8) × Bool × D × List D → Option (List UInt8 × List UInt8)
+  | (first, leaves, complete, firstRoot, proof) =>
     if first = 0 ∨ leaves.length ≤ first then none
     else
       let k := largestPowerOfTwoLt leaves.length
-      match proof.reverse with
-      | [] => none
-      | sib :: revRest =>
-        let ps := revRest.reverse
-        let v := nodeHashInput toBytes (mth H toBytes (leaves.take k))
-          (mth H toBytes (leaves.drop k))
-        if first ≤ k then
-          match evalConsistency H toBytes first k complete firstRoot ps with
-          | none => none
-          | some (_, s') =>
-            let u := nodeHashInput toBytes s' sib
-            if u ≠ v then if H u = H v then some (u, v) else none
-            else extractConsistencySubproofCollisionFuel H toBytes fuel first (leaves.take k)
-              complete firstRoot ps
-        else
-          match evalConsistency H toBytes (first - k) (leaves.length - k) false
-              firstRoot ps with
-          | none => none
-          | some (_, s') =>
-            let u := nodeHashInput toBytes sib s'
-            if u ≠ v then if H u = H v then some (u, v) else none
-            else extractConsistencySubproofCollisionFuel H toBytes fuel (first - k)
-              (leaves.drop k) false firstRoot ps
-
-private theorem extractConsistencySubproofCollisionFuel_eq_of_le {D : Type*} [DecidableEq D]
-    (H : List UInt8 → D) (toBytes : D → List UInt8) :
-    ∀ (f₁ f₂ first : ℕ) (leaves : List (List UInt8)) (complete : Bool)
-      (firstRoot : D) (proof : List D), leaves.length ≤ f₁ → leaves.length ≤ f₂ →
-      extractConsistencySubproofCollisionFuel H toBytes f₁ first leaves complete firstRoot proof =
-        extractConsistencySubproofCollisionFuel H toBytes f₂ first leaves complete firstRoot proof
-  | 0, f₂, first, leaves, complete, firstRoot, proof, h₁, _ => by
-    have hl0 : leaves.length = 0 := by omega
-    cases f₂ with
-    | zero => rfl
-    | succ f₂ =>
-      unfold extractConsistencySubproofCollisionFuel
-      simp [hl0]
-  | f₁ + 1, 0, first, leaves, complete, firstRoot, proof, _, h₂ => by
-    have hl0 : leaves.length = 0 := by omega
-    unfold extractConsistencySubproofCollisionFuel
-    simp [hl0]
-  | f₁ + 1, f₂ + 1, first, leaves, complete, firstRoot, proof, h₁, h₂ => by
-    unfold extractConsistencySubproofCollisionFuel
-    by_cases hbad : first = 0 ∨ leaves.length ≤ first
-    · simp only [hbad, ↓reduceIte]
-    · simp only [hbad, ↓reduceIte]
-      have h2 : 2 ≤ leaves.length := by omega
-      have hlt := largestPowerOfTwoLt_lt (by omega : 1 ≤ leaves.length)
-      have hpos := largestPowerOfTwoLt_pos h2
-      cases proof.reverse with
-      | nil => rfl
-      | cons sib revRest =>
-        dsimp only
-        by_cases hmk : first ≤ largestPowerOfTwoLt leaves.length
-        · simp only [hmk, ↓reduceIte]
-          cases evalConsistency H toBytes first _ complete firstRoot _ with
-          | none => rfl
-          | some p =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes f₁ f₂
-                  _ _ _ _ _ (by rw [List.length_take]; omega) (by rw [List.length_take]; omega)
-        · simp only [hmk, ↓reduceIte]
-          cases evalConsistency H toBytes _ _ false firstRoot _ with
-          | none => rfl
-          | some p =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes f₁ f₂
-                  _ _ _ _ _ (by rw [List.length_drop]; omega) (by rw [List.length_drop]; omega)
+      extractSplitCollisionStep H toBytes leaves proof (first ≤ k)
+        (fun ps => evalConsistency H toBytes first k complete firstRoot ps)
+        (fun ps => evalConsistency H toBytes (first - k) (leaves.length - k) false firstRoot ps)
+        Prod.snd
+        (fun ps => ih (first, leaves.take k, complete, firstRoot, ps))
+        (fun ps => ih (first - k, leaves.drop k, false, firstRoot, ps))
 
 /-- Deterministically extract a hash collision `(u, v)` (`u ≠ v ∧ H u = H v`) from a verified
 consistency subproof (`complete = true` for top-level roots, `complete = false` for internal
@@ -1630,8 +1328,8 @@ def extractConsistencySubproofCollision {D : Type*} [DecidableEq D]
     (H : List UInt8 → D) (toBytes : D → List UInt8)
     (first : ℕ) (leaves : List (List UInt8)) (complete : Bool)
     (firstRoot : D) (proof : List D) : Option (List UInt8 × List UInt8) :=
-  extractConsistencySubproofCollisionFuel H toBytes leaves.length first leaves complete
-    firstRoot proof
+  fuelRec (fun _ => none) (extractConsistencySubproofCollisionStep H toBytes) leaves.length
+    (first, leaves, complete, firstRoot, proof)
 
 /-- One-step recursive unfolding equation for `extractConsistencySubproofCollision`. -/
 theorem extractConsistencySubproofCollision_eq {D : Type*} [DecidableEq D]
@@ -1664,48 +1362,26 @@ theorem extractConsistencySubproofCollision_eq {D : Type*} [DecidableEq D]
               if u ≠ v then if H u = H v then some (u, v) else none
               else extractConsistencySubproofCollision H toBytes (first - k) (leaves.drop k)
                 false firstRoot ps := by
-  simp only [extractConsistencySubproofCollision]
-  cases leaves with
-  | nil => simp [extractConsistencySubproofCollisionFuel]
-  | cons x tl =>
-    conv_lhs => rw [List.length_cons, extractConsistencySubproofCollisionFuel]
-    by_cases hbad : first = 0 ∨ (x :: tl).length ≤ first
-    · simp only [hbad, ↓reduceIte]
-    · simp only [hbad, ↓reduceIte]
-      have hlen : 2 ≤ (x :: tl).length := by
-        simp only [List.length_cons] at hbad ⊢
-        omega
-      have hlt := largestPowerOfTwoLt_lt (by omega : 1 ≤ (x :: tl).length)
-      have hpos := largestPowerOfTwoLt_pos hlen
-      cases proof.reverse with
-      | nil => rfl
-      | cons sib revRest =>
-        dsimp only
-        by_cases hmk : first ≤ largestPowerOfTwoLt (x :: tl).length
-        · rw [ite_eq_left hmk, ite_eq_left hmk]
-          cases evalConsistency H toBytes first _ complete firstRoot _ with
-          | none => rfl
-          | some p =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _ _
-                  (by
-                    rw [List.length_take]
-                    simp only [List.length_cons] at hlt ⊢
-                    omega) le_rfl
-        · rw [ite_eq_right hmk, ite_eq_right hmk]
-          cases evalConsistency H toBytes _ _ false firstRoot _ with
-          | none => rfl
-          | some p =>
-            dsimp only
-            split_ifs <;> first
-              | rfl
-              | exact extractConsistencySubproofCollisionFuel_eq_of_le H toBytes _ _ _ _ _ _ _
-                  (by
-                    rw [List.length_drop]
-                    simp only [List.length_cons] at hpos ⊢
-                    omega) le_rfl
+  refine (fuelRec_unfold (m := fun p => p.2.1.length) (base := fun _ => none)
+    (step := extractConsistencySubproofCollisionStep H toBytes)
+    (fun _ ⟨_, l, _, _, _⟩ h0 => by simp [extractConsistencySubproofCollisionStep, h0])
+    (fun _ _ ⟨m, l, _, _, _⟩ hfg => by
+      dsimp only [extractConsistencySubproofCollisionStep]
+      split_ifs with hbad
+      · rfl
+      · exact extractSplitCollisionStep_congr H toBytes _ _ _ _ _ _
+          (fun _ => hfg _ (length_take_largestPowerOfTwoLt_lt (by omega)))
+          (fun _ => hfg _ (length_drop_largestPowerOfTwoLt_lt (by omega))))
+    (first, leaves, complete, firstRoot, proof)).trans ?_
+  dsimp only [extractConsistencySubproofCollisionStep, extractSplitCollisionStep]
+  by_cases hbad : first = 0 ∨ leaves.length ≤ first
+  · rw [ite_eq_left hbad, ite_eq_left hbad]
+  · rw [ite_eq_right hbad, ite_eq_right hbad]
+    cases proof.reverse with
+    | nil => rfl
+    | cons _ _ =>
+      dsimp only
+      split_ifs <;> cases evalConsistency .. <;> rfl
 
 private theorem evalConsistency_eq_of_eq {D : Type*} {H : List UInt8 → D}
     {toBytes : D → List UInt8} {n : ℕ} {complete : Bool} {firstRoot f s : D} {proof : List D}
@@ -1750,8 +1426,8 @@ private theorem extractConsistencySubproofCollision_spec {D : Type*} [DecidableE
       have hps : ∀ c ∈ ps, ∃ w, (toBytes c).length = (toBytes (H w)).length :=
         fun c hc => hproof c (by simp [hc])
       rw [extractConsistencySubproofCollision_eq, ite_eq_right (by omega)]
-      simp only [List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
-        List.cons_append, List.reverse_reverse, hn]
+      simp only [List.reverse_append, List.reverse_singleton, List.singleton_append,
+        List.reverse_reverse, hn]
       rw [mth_of_two_le H toBytes (leaves := leaves) (by omega), hn] at heval
       set k := largestPowerOfTwoLt n with hk_def
       have hk_pos : 0 < k := largestPowerOfTwoLt_pos (by omega)
@@ -1764,8 +1440,8 @@ private theorem extractConsistencySubproofCollision_spec {D : Type*} [DecidableE
         rw [hsub]
         refine collision_ite_step hpair (Or.inr ⟨hsib, mth_len_match H toBytes _⟩) hs
           fun hs_eq _ => ?_
-        have hlen_l : (leaves.take k).length = k :=
-          (List.length_take ..).trans (Nat.min_eq_left (by omega))
+        have hlen_l : (leaves.take k).length = k := by
+          simpa only [hn] using length_take_largestPowerOfTwoLt leaves
         exact ih k hk_lt hps (by rw [hlen_l, hsub, hs_eq])
           (by simpa only [List.take_take, Nat.min_eq_left hmk, hf] using hne) hlen_l
       · rw [ite_eq_right hmk]
