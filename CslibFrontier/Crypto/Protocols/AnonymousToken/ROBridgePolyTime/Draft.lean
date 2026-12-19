@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -73,37 +72,28 @@ draft-issuer conservation experiment. -/
         ROMDraftServerState (List Bool) (List Bool) (List Bool) PolicyState →
       ProbComp (List Bool ×
         (WordVOLETraceState d ×
-          ROMDraftServerState (List Bool) (List Bool) (List Bool) PolicyState)))
-  | ⟨.sign, arg⟩, ⟨roSt, srv⟩ =>
-      let qTyped := wordROMDraftQueryToTyped d (comLen n) (rowLen n)
-        (wordROMDraftQueryDecoder.decode arg)
-      match romDraftGate (bound n) keys.1 qTyped srv with
-      | none => do
-          let out ← romDraftBypass (Sig := List Bool) (policy.policy n ck) qTyped srv
-          pure (encROMDraftReplyFor qTyped out.1, (roSt, out.2))
-      | some (stmt, _) => do
-          let vRes ← voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
-            normDraftStmt checkRel n ck (encWordROMDraftStmt stmt)
-            (match wordROMDraftQueryDecoder.decode arg with
-              | .agreeIssue _ _ => ⟨[], [], [], [], []⟩
-              | .issue r => r.proof
-              | .spend r => r.proof)
-            roSt
-          if vRes.1 = true then do
-            let out ← romDraftAcceptReal Prod.mk
-              (Conservation.pairScheme S Conservation.wordTag n) (policy.policy n ck) (bound n)
-              keys qTyped srv
-            pure (encROMDraftReplyFor qTyped out.1, (vRes.2, out.2))
-          else
-            pure (encROMDraftReplyFor qTyped (romDraftReject qTyped), (vRes.2, srv))
-  | ⟨.leaf, arg⟩, ⟨roSt, srv⟩ => do
-      let outSt ← memoizeLeafWord d sdLen comLen n
-        ((wordLeafQueryDecoder d).decode arg) roSt.1
-      pure (encProd encBits encBits outSt.1, ((outSt.2, roSt.2), srv))
-  | ⟨.fs, arg⟩, ⟨roSt, srv⟩ => do
-      let outSt ← memoizeFSWord d comLen rowLen chalLen normDraftStmt n
-        (wordFSQueryDecoder.decode arg) roSt.2
-      pure (outSt.1, ((roSt.1, outSt.2), srv))
+          ROMDraftServerState (List Bool) (List Bool) (List Bool) PolicyState))) :=
+  verifyGatedHandlerWord wordROMDraftStmtDecoder
+    (Resp := romDraftReply (List Bool))
+    d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+    (fun arg => wordROMDraftQueryToTyped d (comLen n) (rowLen n)
+      (wordROMDraftQueryDecoder.decode arg))
+    encROMDraftReplyFor
+    (fun arg srv =>
+      let qWord := wordROMDraftQueryDecoder.decode arg
+      match romDraftGate (bound n) keys.1
+          (wordROMDraftQueryToTyped d (comLen n) (rowLen n) qWord) srv with
+      | none => none
+      | some (stmt, _) =>
+        some (stmt, match qWord with
+          | .agreeIssue _ _ => ⟨[], [], [], [], []⟩
+          | .issue r => r.proof
+          | .spend r => r.proof))
+    (romDraftBypass (Sig := List Bool) (policy.policy n ck))
+    romDraftReject
+    (romDraftAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
+      (policy.policy n ck) (bound n) keys)
+    n ck
 
 /-- Execute a word-level draft-issuer ROM adversary `A` against
 `romUnextractedDraftConservationHandlerWord` at commitment key `ck` and security parameter `n`. -/
@@ -144,62 +134,6 @@ model: samples commitment key `ck ← BitString.sampleList n`, runs
 
 /-! ### 2. Exact PMF correspondences and conditional single-repetition transfer bound -/
 
-private theorem eval_voleithVerifyWord_draftStmt_eq
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (n : ℕ) (ck : List Bool)
-    (stmt : ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
-    (prf : WordVOLEITHProof) (roSt : WordVOLETraceState d)
-    (hs : WordTraceLenInv d sdLen comLen rowLen chalLen normDraftStmt n roSt) :
-    PMF.map
-        (fun x : Bool × WordVOLETraceState d =>
-          (x.1, repWordVOLETraceState d sdLen comLen rowLen chalLen
-            wordROMDraftStmtDecoder.decode n x.2))
-        (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
-          normDraftStmt checkRel n ck (encWordROMDraftStmt stmt) prf roSt).eval =
-      (((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
-          (wordChalToIdxBit d chalLen chalToIdx n)
-          (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck)
-          stmt (wordProofToTyped d (comLen n) (rowLen n) prf)).runState
-          Protocols.VOLE.voleithMemoizeProg).run
-          (repWordVOLETraceState d sdLen comLen rowLen chalLen
-            wordROMDraftStmtDecoder.decode n roSt)).eval := by
-  have hv := eval_voleithVerifyWord_eq wordROMDraftStmtDecoder d sdLen comLen rowLen
-    chalLen expand chalToIdx checkRel n ck (encWordROMDraftStmt stmt) prf roSt hs
-  have hstmt : wordROMDraftStmtDecoder.decode (encWordROMDraftStmt stmt) = stmt :=
-    wordROMDraftStmtDecoder.decode_enc stmt
-  have hfun : (fun s => encWordROMDraftStmt s) = ⇑encWordROMDraftStmt := rfl
-  rw [hstmt, hfun] at hv
-  exact hv
-
-private noncomputable def romUnextractedDraftTypedStep
-    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
-    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
-    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
-      List Bool → List Bool → List Bool → Bool)
-    (S : WordSignatureScheme)
-    {PolicyState : Type} {encP : PolicyState ↪ List Bool}
-    (policy : WordIssuerPolicy PolicyState encP) (bound : ℕ → ℕ)
-    (n : ℕ) (ck : List Bool) (keys : List Bool × List Bool) :
-    ROMWordOp × List Bool →
-      StateT
-        (Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
-          (ROMDraftStmt (List Bool) (List Bool) (List Bool) (List Bool))
-          (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) ×
-          ROMDraftServerState (List Bool) (List Bool) (List Bool) PolicyState)
-        PMF (List Bool) :=
-  fun q s =>
-    ProbOracleComp.runWith
-      (fun qT stT => ProbComp.eval
-        ((romDraftOracleProg (wordExpandBit sdLen rowLen expand n)
-          (wordChalToIdxBit d chalLen chalToIdx n) Prod.mk
-          (Conservation.pairScheme S Conservation.wordTag n) (policy.policy n ck)
-          (wordVOLECheckRelBit d rowLen chalLen encWordROMDraftStmt checkRel n ck)
-          (bound n) keys qT).run stT))
-      (romDraftWordToTypedHandler d sdLen comLen rowLen chalLen n q) s
-
 private theorem eval_runROMUnextractedDraftConservation_eq (d : ℕ)
     (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
     (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
@@ -223,96 +157,63 @@ private theorem eval_runROMUnextractedDraftConservation_eq (d : ℕ)
   have hpkLen : keys.1.length ≤ pkBound n := hpk keys.1 keys.2 hmem
   refine PMF.bind_congr_on_support ((policy.policy n ck).init).eval _ _ fun pst₀ _ => ?_
   simp only [romDraftAdversaryToTypedBounded, hpkLen, ↓reduceIte, romDraftAdversaryToTyped,
-    WordROMDraftConservationAdversary.atKey]
-  rw [ProbOracleComp.eval_runState, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
-  have hBisim := runWith_romVOLEWord_bisim wordROMDraftStmtDecoder
-    d sdLen comLen rowLen chalLen n
-    (fun q s => (romUnextractedDraftConservationHandlerWord d sdLen comLen rowLen chalLen expand
-      chalToIdx checkRel S policy bound n ck keys q s).eval)
-    (romUnextractedDraftTypedStep d sdLen comLen rowLen chalLen expand chalToIdx checkRel S policy
-      bound n ck keys)
-    (fun arg roSt srv hs a roSt' srv' ha => by
-      dsimp only [romUnextractedDraftConservationHandlerWord] at ha
-      cases hgate : romDraftGate (bound n) keys.1
-          (wordROMDraftQueryToTyped d (comLen n) (rowLen n) (wordROMDraftQueryDecoder.decode arg))
-          srv with
-      | none =>
-        rw [hgate] at ha
-        supp_cases ha
-        exact hs
-      | some sp =>
-        rw [hgate] at ha
-        supp_cases ha [apply_ite ProbComp.eval]
-        all_goals
-          exact (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
-            normDraftStmt normDraftStmt_idem checkRel n ck _ _ roSt hs ‹_›).1)
-    (fun arg roSt srv hs => by
-      dsimp only [romUnextractedDraftTypedStep]
-      simp only [romUnextractedDraftConservationHandlerWord, romDraftWordToTypedHandler,
-        romDraftOracleProg, Protocols.VOLE.verifyGatedHandlerProg, StateT.run,
-        repWordVOLETraceState, runWith_norm, pmf_norm]
-      set qWord := wordROMDraftQueryDecoder.decode arg
-      set qTyped := wordROMDraftQueryToTyped d (comLen n) (rowLen n) qWord
-      cases hgate : romDraftGate (bound n) keys.1 qTyped srv with
-      | none =>
-        simp only [repWordVOLETraceState, pmf_norm, PMF.map, Function.comp_def, Prod.map, id_eq]
-      | some sp =>
-        let prf : WordVOLEITHProof := match qWord with
+    romDraftOracleProg, WordROMDraftConservationAdversary.atKey]
+  unfold romDraftWordToTypedHandler
+  have hBisim := eval_runState_verifyGatedHandlerWord_eq wordROMDraftStmtDecoder
+    (Resp := romDraftReply (List Bool))
+    d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+    (fun arg => wordROMDraftQueryToTyped d (comLen n) (rowLen n)
+      (wordROMDraftQueryDecoder.decode arg))
+    encROMDraftReplyFor n ck
+    (fun arg srv =>
+      let qWord := wordROMDraftQueryDecoder.decode arg
+      match romDraftGate (bound n) keys.1
+          (wordROMDraftQueryToTyped d (comLen n) (rowLen n) qWord) srv with
+      | none => none
+      | some (stmt, _) =>
+        some (stmt, match qWord with
           | .agreeIssue _ _ => ⟨[], [], [], [], []⟩
           | .issue r => r.proof
-          | .spend r => r.proof
-        have hprfEq : sp.2 = wordProofToTyped d (comLen n) (rowLen n) prf := by
-          cases hq : qWord with
-          | agreeIssue _ _ =>
-            simp only [qTyped, hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
-            cases hgate
-          | issue r =>
-            simp only [qTyped, hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
-            cases hpen : srv.pending[r.ticket]? with
-            | none => simp [hpen] at hgate
-            | some ag =>
-              rw [hpen] at hgate
-              dsimp only at hgate
-              split_ifs at hgate
-              simpa only [prf, hq] using congrArg Prod.snd (Option.some.inj hgate).symm
-          | spend r =>
-            simp only [qTyped, hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
+          | .spend r => r.proof))
+    (romDraftGate (bound n) keys.1)
+    (fun arg srv => by
+      dsimp only
+      set qWord := wordROMDraftQueryDecoder.decode arg
+      cases hgate : romDraftGate (bound n) keys.1
+          (wordROMDraftQueryToTyped d (comLen n) (rowLen n) qWord) srv with
+      | none => rfl
+      | some sp =>
+        simp only [Option.map_some, Option.some.injEq, Prod.map, id_eq]
+        refine Prod.ext rfl ?_
+        cases hq : qWord with
+        | agreeIssue _ _ =>
+          simp only [hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
+          cases hgate
+        | issue r =>
+          simp only [hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
+          cases hpen : srv.pending[r.ticket]? with
+          | none => simp [hpen] at hgate
+          | some ag =>
+            rw [hpen] at hgate
+            dsimp only at hgate
             split_ifs at hgate
-            simpa only [prf, hq] using congrArg Prod.snd (Option.some.inj hgate).symm
-        dsimp only
-        rw [hprfEq]
-        have hv := eval_voleithVerifyWord_draftStmt_eq d sdLen comLen rowLen chalLen expand
-          chalToIdx checkRel n ck sp.1 prf roSt hs
-        dsimp only [repWordVOLETraceState, StateT.run] at hv
-        rw [ProbComp.eval_bind, ProbComp.eval_bind, ← hv]
-        simp only [pmf_norm, Function.comp_def]
-        refine congrArg (PMF.bind _) (funext fun vRes => ?_)
-        split_ifs <;> simp only [pmf_norm, Prod.map, id_eq, repWordVOLETraceState])
-    (fun _ _ _ => by simp only [romUnextractedDraftConservationHandlerWord, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.map, Function.comp_def])
-    (fun _ _ _ => by
-      simp only [romUnextractedDraftConservationHandlerWord, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.map, Function.comp_def]
-      rfl)
-    (fun _ _ _ => by
-      dsimp only [romUnextractedDraftTypedStep]
-      simp only [romDraftWordToTypedHandler, romDraftOracleProg,
-        Protocols.VOLE.verifyGatedHandlerProg, StateT.run, runWith_norm, pmf_norm,
-        Function.comp_def, PMF.map])
-    (fun _ _ _ => by
-      dsimp only [romUnextractedDraftTypedStep]
-      simp only [romDraftWordToTypedHandler, romDraftOracleProg,
-        Protocols.VOLE.verifyGatedHandlerProg, StateT.run, runWith_norm, pmf_norm,
-        Function.comp_def, PMF.map])
+            simpa only [hq] using congrArg Prod.snd (Option.some.inj hgate)
+        | spend r =>
+          simp only [hq, wordROMDraftQueryToTyped, romDraftGate] at hgate
+          split_ifs at hgate
+          simpa only [hq] using congrArg Prod.snd (Option.some.inj hgate))
+    (romDraftBypass (Sig := List Bool) (policy.policy n ck))
+    romDraftReject
+    (romDraftAcceptReal Prod.mk (Conservation.pairScheme S Conservation.wordTag n)
+      (policy.policy n ck) (bound n) keys)
     (A n (encWordPair (keys.1, ck))) ⟨pst₀, [], [], []⟩
   have hmap := congrArg
     (PMF.map fun x : List Bool × _ × _ =>
       ({ publicKey := keys.1, targetCtx := x.1, acceptedQueries := x.2.2.accepted } :
         ROMConservationExecution (List Bool) (List Bool) (List Bool) (List Bool))) hBisim
-  unfold romUnextractedDraftTypedStep at hmap
   rw [PMF.map_comp] at hmap
-  simpa only [StateT.run, ProbComp.eval_pure, PMF.map, Function.comp_def, Prod.map, id_eq] using
-    hmap
+  simpa only [romUnextractedDraftConservationHandlerWord, StateT.run, ProbComp.eval_pure,
+    PMF.map, Function.comp_def, Prod.map, id_eq] using hmap
 
 private noncomputable def romDraftToExtractedLhsStep {State : Type}
     (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
@@ -569,8 +470,8 @@ private theorem draftVerifyBranch_bisim {State W β : Type} {encβ : β ↪ List
       · simp only [eq_false hok, ite_false] at hm
         supp_cases hm [runWith_norm]
         exact ⟨hro1, hsMono⟩
-  have hv := eval_voleithVerifyWord_draftStmt_eq d sdLen comLen rowLen chalLen expand
-    chalToIdx checkRel n ck stmt prf roSt hroInv
+  have hv := eval_voleithVerifyWord_enc_eq wordROMDraftStmtDecoder d sdLen comLen rowLen chalLen
+    expand chalToIdx checkRel n ck stmt prf roSt hroInv
   dsimp only [StateT.run] at hv
   constructor
   · rw [← hv]
@@ -632,9 +533,7 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
       extSt := by
   simp only [WordDraftAdversary.toTyped, extractedDraftAdversaryWordOfROM,
     extractedDraftAdversaryOfROM, romDraftAdversaryToTypedBounded, hpkLen, ↓reduceIte,
-    romDraftAdversaryToTyped, WordROMDraftConservationAdversary.atKey,
-    ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_run_interpret]
+    romDraftAdversaryToTyped, WordROMDraftConservationAdversary.atKey, runWith_norm]
   have hBisim := runWith_romVOLEWord_bisim_of_budget wordROMDraftStmtDecoder
     d sdLen comLen rowLen chalLen n Q
     (romDraftToExtractedLhsStep d sdLen comLen rowLen chalLen expand decWit chalToIdx checkRel
@@ -647,19 +546,21 @@ theorem eval_runWith_romDraftToExtracted_eq {State : Type}
     (fun _ _ _ _ => by simp only [romDraftToExtractedLhsStep, romDraftVOLEHandlerWord,
       romVOLEHandlerWordWith, runWith_norm, pmf_norm, PMF.map, Function.comp_def]; rfl)
     (fun _ _ _ _ => by simp only [romDraftToExtractedRhsStep, romDraftWordToTypedHandler,
-      consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm, PMF.map, Function.comp_def])
+      romWordToTypedHandler_leaf, consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm,
+      PMF.map, Function.comp_def])
     (fun _ _ _ _ => by simp only [romDraftToExtractedRhsStep, romDraftWordToTypedHandler,
-      consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm, PMF.map, Function.comp_def])
+      romWordToTypedHandler_fs, consDraftToExtractedInner, StateT.run, runWith_norm, pmf_norm,
+      PMF.map, Function.comp_def])
     hAqb hAql ⟨[], [], []⟩ extSt hExtInit
   · unfold romDraftToExtractedLhsStep romDraftToExtractedRhsStep at hBisim
-    simpa only [StateT.run, PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
+    simpa only [StateT.run, PMF.map_comp, Function.comp_def, Prod.map, id_eq, runWith_norm] using
       congrArg (PMF.map fun x : List Bool × _ => (x.1, x.2.2)) hBisim
   · have hqdec := hArgDec arg hargLen
     let repRo := repWordVOLETraceState d sdLen comLen rowLen chalLen
       wordROMDraftStmtDecoder.decode n roSt
     simp only [romDraftToExtractedLhsStep, romDraftToExtractedRhsStep, romDraftVOLEHandlerWord,
       romVOLEHandlerWordWith, draftSignBranchWord, romDraftWordToTypedHandler,
-      wordPairDecoder.decode_enc]
+      romWordToTypedHandler_sign, wordPairDecoder.decode_enc]
     cases hq : wordROMDraftQueryDecoder.decode arg with
     | agreeIssue ctx hint =>
       rw [hq, length_encWordROMDraftQuery_agreeIssue] at hqdec

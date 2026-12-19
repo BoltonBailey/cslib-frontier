@@ -30,6 +30,8 @@ import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -2175,6 +2177,309 @@ theorem exists_keyGen_pk_length_bound (S : WordSignatureScheme) :
   refine ⟨fun n => cpk * (n + 1) ^ dpk, fun n pk sk hmem => ?_⟩
   have hle := hpkRaw n (pk, sk) hmem
   enc_len at hle ⊢
+
+end
+
+public section
+
+/-! ### 3. Shared word-to-typed ROM handler, query-cost transfer, and verify-gated bisimulation -/
+
+/-- Translate a single `ROMWordOp × List Bool` query into a typed
+`SignSpec ⊕ₒ Protocols.VOLE.VOLEITHROSpec` query by mapping `.sign` via
+`decodeSign`/`encodeSign`, `.leaf` via `wordLeafQueryDecoder`, and `.fs` via
+`wordFSQueryDecoder`/`wordFSQueryToTyped`. -/
+noncomputable def romWordToTypedHandler {SignQ Stmt : Type} {SignSpec : OracleSpec SignQ}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (decStmt : List Bool → Stmt) (decodeSign : List Bool → SignQ)
+    (encodeSign : (q : SignQ) → SignSpec q → List Bool)
+    (n : ℕ) (q : ROMWordOp × List Bool) :
+    ProbOracleComp
+      (SignSpec ⊕ₒ Protocols.VOLE.VOLEITHROSpec d (sdLen n) (comLen n) (rowLen n)
+        Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)))
+      (List Bool) :=
+  match q.1 with
+  | .sign =>
+    let qTyped := decodeSign q.2
+    encodeSign qTyped <$> ProbOracleComp.query (Sum.inl qTyped)
+  | .leaf =>
+    let ql := (wordLeafQueryDecoder d).decode q.2
+    (fun out : Protocols.VOLE.LeafOutput (sdLen n) (comLen n) =>
+      encProd encBits encBits
+        (encBitString (sdLen n) out.seedOut, encBitString (comLen n) out.com)) <$>
+      ProbOracleComp.query (Sum.inr (Sum.inl ql))
+  | .fs =>
+    let qfs := wordFSQueryDecoder.decode q.2
+    let qTyped := wordFSQueryToTyped d (comLen n) (rowLen n) decStmt qfs
+    encBitString (chalLen n) <$> ProbOracleComp.query (Sum.inr (Sum.inr qTyped))
+
+/-- Channel reduction equation for `romWordToTypedHandler` on `.sign` queries. -/
+@[simp, scoped grind =]
+theorem romWordToTypedHandler_sign {SignQ Stmt : Type} {SignSpec : OracleSpec SignQ}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (decStmt : List Bool → Stmt) (decodeSign : List Bool → SignQ)
+    (encodeSign : (q : SignQ) → SignSpec q → List Bool) (n : ℕ) (arg : List Bool) :
+    romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n
+        (.sign, arg) =
+      encodeSign (decodeSign arg) <$> ProbOracleComp.query (Sum.inl (decodeSign arg)) := by
+  rfl
+
+/-- Channel reduction equation for `romWordToTypedHandler` on `.leaf` queries. -/
+@[simp, scoped grind =]
+theorem romWordToTypedHandler_leaf {SignQ Stmt : Type} {SignSpec : OracleSpec SignQ}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (decStmt : List Bool → Stmt) (decodeSign : List Bool → SignQ)
+    (encodeSign : (q : SignQ) → SignSpec q → List Bool) (n : ℕ) (arg : List Bool) :
+    romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n
+        (.leaf, arg) =
+      (fun out : Protocols.VOLE.LeafOutput (sdLen n) (comLen n) =>
+        encProd encBits encBits
+          (encBitString (sdLen n) out.seedOut, encBitString (comLen n) out.com)) <$>
+        ProbOracleComp.query (Sum.inr (Sum.inl ((wordLeafQueryDecoder d).decode arg))) := by
+  rfl
+
+/-- Channel reduction equation for `romWordToTypedHandler` on `.fs` queries. -/
+@[simp, scoped grind =]
+theorem romWordToTypedHandler_fs {SignQ Stmt : Type} {SignSpec : OracleSpec SignQ}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (decStmt : List Bool → Stmt) (decodeSign : List Bool → SignQ)
+    (encodeSign : (q : SignQ) → SignSpec q → List Bool) (n : ℕ) (arg : List Bool) :
+    romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n
+        (.fs, arg) =
+      encBitString (chalLen n) <$>
+        ProbOracleComp.query (Sum.inr (Sum.inr
+          (wordFSQueryToTyped d (comLen n) (rowLen n) decStmt
+            (wordFSQueryDecoder.decode arg)))) := by
+  rfl
+
+/-- Transfer three-channel word-level query-cost bounds (`signCostIn`, `romWordOpCost .leaf`,
+`romWordOpCost .fs`) under `guard` through a guarded `romWordToTypedHandler` simulation into
+typed `(signCostOut, voleithLeafCost, voleithFSCost)` bounds. -/
+theorem isCostBounded_romWordToTypedBounded
+    {SignQ Stmt Out : Type} {SignSpec : OracleSpec SignQ}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (decStmt : List Bool → Stmt) (decodeSign : List Bool → SignQ)
+    (encodeSign : (q : SignQ) → SignSpec q → List Bool)
+    (n : ℕ) {guard : Prop} [Decidable guard] (fallback : Out)
+    (prog : FunctionOracleComp ROMWordOp Out)
+    {signCostIn : ROMWordOp × List Bool → ℕ} {signCostOut : SignQ → ℕ}
+    (hSignCost : ∀ arg, signCostOut (decodeSign arg) ≤ signCostIn (.sign, arg))
+    {m Q_leaf Q_FS : ℕ}
+    (hm : guard → OracleComp.IsCostBounded (Sum.elim (fun _ => 0) signCostIn) prog m)
+    (hleaf : guard →
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost .leaf)) prog Q_leaf)
+    (hfs : guard →
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (romWordOpCost .fs)) prog Q_FS) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim signCostOut (fun _ => 0)))
+        (if guard then
+          ProbOracleComp.simulate
+            (romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n)
+            prog
+        else pure fallback) m ∧
+      OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithLeafCost))
+        (if guard then
+          ProbOracleComp.simulate
+            (romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n)
+            prog
+        else pure fallback) Q_leaf ∧
+      OracleComp.IsCostBounded
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithFSCost))
+        (if guard then
+          ProbOracleComp.simulate
+            (romWordToTypedHandler d sdLen comLen rowLen chalLen decStmt decodeSign encodeSign n)
+            prog
+        else pure fallback) Q_FS := by
+  by_cases h : guard
+  · simp only [h, ↓reduceIte]
+    refine ⟨?_, ?_, ?_⟩
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => ?_) (hm h)
+      cases op
+      · rw [romWordToTypedHandler_sign, OracleComp.isCostBounded_map_iff]
+        exact (ProbOracleComp.isCostBounded_query _ _).mono (by simpa using hSignCost arg)
+      · rw [romWordToTypedHandler_leaf, OracleComp.isCostBounded_map_iff]
+        exact (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
+      · rw [romWordToTypedHandler_fs, OracleComp.isCostBounded_map_iff]
+        exact (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => by
+        cases op <;> simpa [romWordToTypedHandler, romWordOpCost,
+          OracleComp.isCostBounded_map_iff, Protocols.VOLE.voleithLeafCost] using
+          (ProbOracleComp.isCostBounded_query _ _).mono
+            (by simp [Protocols.VOLE.voleithLeafCost])) (hleaf h)
+    · refine ProbOracleComp.isCostBounded_simulate (fun ⟨op, arg⟩ => by
+        cases op <;> simpa [romWordToTypedHandler, romWordOpCost,
+          OracleComp.isCostBounded_map_iff, Protocols.VOLE.voleithFSCost] using
+          (ProbOracleComp.isCostBounded_query _ _).mono
+            (by simp [Protocols.VOLE.voleithFSCost])) (hfs h)
+  · simp only [h, ↓reduceIte]
+    exact ⟨OracleComp.IsCostBounded.pure _ _, OracleComp.IsCostBounded.pure _ _,
+      OracleComp.IsCostBounded.pure _ _⟩
+
+/-- Specialization of `eval_voleithVerifyWord_eq` to a canonically encoded statement
+`encStmt stmt`, discharging `D.decode (encStmt stmt) = stmt`. -/
+theorem eval_voleithVerifyWord_enc_eq {Stmt : Type} {encStmt : Stmt ↪ List Bool}
+    (D : Decoder encStmt) (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (n : ℕ) (ck : List Bool) (stmt : Stmt) (prf : WordVOLEITHProof)
+    (roSt : WordVOLETraceState d)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (hinv : WordTraceLenInv d sdLen comLen rowLen chalLen
+      (fun w => encStmt (D.decode w)) n roSt) :
+    PMF.map
+        (fun x : Bool × WordVOLETraceState d =>
+          (x.1, repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n x.2))
+        (voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
+          (fun w => encStmt (D.decode w)) checkRel n ck (encStmt stmt) prf roSt).eval =
+      (((Protocols.VOLE.voleithVerifyROM (wordExpandBit sdLen rowLen expand n)
+        (wordChalToIdxBit d chalLen chalToIdx n)
+        (wordVOLECheckRelBit d rowLen chalLen encStmt checkRel n ck)
+        stmt (wordProofToTyped d (comLen n) (rowLen n) prf)).runState
+        Protocols.VOLE.voleithMemoizeProg).run
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt)).eval := by
+  simpa only [D.decode_enc] using
+    eval_voleithVerifyWord_eq D d sdLen comLen rowLen chalLen expand chalToIdx checkRel n ck
+      (encStmt stmt) prf roSt hinv
+
+/-- Word-level `ProbComp` handler mirroring `Protocols.VOLE.verifyGatedHandlerProg` via
+`voleithVerifyWord`, `memoizeLeafWord`, and `memoizeFSWord`: answers `.sign` via `gateWord`
+(`none` to `onBypass`, `some (stmt, prf)` to `voleithVerifyWord` then `onAccept`/`onReject`),
+`.leaf` via `memoizeLeafWord`, and `.fs` via `memoizeFSWord`. -/
+noncomputable def verifyGatedHandlerWord {Req Stmt Log : Type} {encStmt : Stmt ↪ List Bool}
+    {Resp : OracleSpec Req} (D : Decoder encStmt)
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (decodeSign : List Bool → Req)
+    (encodeSign : (q : Req) → Resp q → List Bool)
+    (gateWord : List Bool → Log → Option (Stmt × WordVOLEITHProof))
+    (onBypass : (req : Req) → Log → ProbComp (Resp req × Log))
+    (onReject : (req : Req) → Resp req)
+    (onAccept : (req : Req) → Log → ProbComp (Resp req × Log))
+    (n : ℕ) (ck : List Bool) (q : ROMWordOp × List Bool) :
+    StateT (WordVOLETraceState d × Log) ProbComp (List Bool) :=
+  fun (roSt, log) =>
+    let normStmt := fun w => encStmt (D.decode w)
+    match q.1 with
+    | .sign =>
+      let qTyped := decodeSign q.2
+      match gateWord q.2 log with
+      | none => do
+        let out ← onBypass qTyped log
+        pure (encodeSign qTyped out.1, (roSt, out.2))
+      | some (stmt, prf) => do
+        let vRes ← voleithVerifyWord d sdLen comLen rowLen chalLen expand chalToIdx
+          normStmt checkRel n ck (encStmt stmt) prf roSt
+        if vRes.1 = true then do
+          let out ← onAccept qTyped log
+          pure (encodeSign qTyped out.1, (vRes.2, out.2))
+        else
+          pure (encodeSign qTyped (onReject qTyped), (vRes.2, log))
+    | .leaf => do
+      let outSt ← memoizeLeafWord d sdLen comLen n ((wordLeafQueryDecoder d).decode q.2) roSt.1
+      pure (encProd encBits encBits outSt.1, ((outSt.2, roSt.2), log))
+    | .fs => do
+      let outSt ← memoizeFSWord d comLen rowLen chalLen normStmt n
+        (wordFSQueryDecoder.decode q.2) roSt.2
+      pure (outSt.1, ((roSt.1, outSt.2), log))
+
+/-- Exact `PMF` bisimulation equating a `ROMWordOp` program run under `verifyGatedHandlerWord`
+with its `romWordToTypedHandler` simulation run under `Protocols.VOLE.verifyGatedHandlerProg`,
+whenever `gateWord` agrees with `gate` up to `wordProofToTyped`. -/
+theorem eval_runState_verifyGatedHandlerWord_eq
+    {Req Stmt Log α : Type} {encStmt : Stmt ↪ List Bool}
+    {Resp : OracleSpec Req} (D : Decoder encStmt)
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (expand : ℕ → List Bool → List Bool) (chalToIdx : ℕ → List Bool → Fin (2 ^ d))
+    (checkRel : ℕ → List Bool → List Bool → (Fin d → List Bool) →
+      List Bool → List Bool → List Bool → Bool)
+    (decodeSign : List Bool → Req)
+    (encodeSign : (q : Req) → Resp q → List Bool)
+    (n : ℕ) (ck : List Bool)
+    (gateWord : List Bool → Log → Option (Stmt × WordVOLEITHProof))
+    (gate : Req → Log →
+      Option (Stmt × Protocols.VOLE.VOLEITHProof d (comLen n) (rowLen n)
+        (List Bool) (List Bool) (List Bool)))
+    (hgate : ∀ arg log,
+      (gateWord arg log).map (Prod.map id (wordProofToTyped d (comLen n) (rowLen n))) =
+        gate (decodeSign arg) log)
+    (onBypass : (req : Req) → Log → ProbComp (Resp req × Log))
+    (onReject : (req : Req) → Resp req)
+    (onAccept : (req : Req) → Log → ProbComp (Resp req × Log))
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (prog : FunctionOracleComp ROMWordOp α) (log₀ : Log) :
+    PMF.map (Prod.map id
+        (Prod.map (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n) id))
+      ((prog.runState (verifyGatedHandlerWord D d sdLen comLen rowLen chalLen expand chalToIdx
+        checkRel decodeSign encodeSign gateWord onBypass onReject onAccept n ck)).run
+        (([], []), log₀)).eval =
+      (((ProbOracleComp.simulate
+          (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n)
+          prog).runState
+        (Protocols.VOLE.verifyGatedHandlerProg (Resp := Resp)
+          (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n) gate
+          (wordVOLECheckRelBit d rowLen chalLen encStmt checkRel n ck)
+          onBypass onReject onAccept)).run (([], []), log₀)).eval := by
+  rw [ProbOracleComp.eval_runState, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
+  refine runWith_romVOLEWord_bisim D d sdLen comLen rowLen chalLen n
+    (fun q st => (verifyGatedHandlerWord D d sdLen comLen rowLen chalLen expand chalToIdx checkRel
+      decodeSign encodeSign gateWord onBypass onReject onAccept n ck q st).eval)
+    (fun q st => ProbOracleComp.runWith
+      (fun qT stT => ProbComp.eval
+        ((Protocols.VOLE.verifyGatedHandlerProg (Resp := Resp)
+          (wordExpandBit sdLen rowLen expand n) (wordChalToIdxBit d chalLen chalToIdx n) gate
+          (wordVOLECheckRelBit d rowLen chalLen encStmt checkRel n ck)
+          onBypass onReject onAccept qT).run stT))
+      (romWordToTypedHandler d sdLen comLen rowLen chalLen D.decode decodeSign encodeSign n q) st)
+    (fun arg roSt log hs a roSt' log' ha => ?_)
+    (fun arg roSt log hs => ?_)
+    (fun _ _ _ => by simp only [verifyGatedHandlerWord, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map, Function.comp_def])
+    (fun _ _ _ => by simp only [verifyGatedHandlerWord, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map, Function.comp_def])
+    (fun _ _ _ => by simp only [romWordToTypedHandler_leaf,
+      Protocols.VOLE.verifyGatedHandlerProg, StateT.run, runWith_norm, pmf_norm,
+      Function.comp_def, PMF.map])
+    (fun _ _ _ => by simp only [romWordToTypedHandler_fs,
+      Protocols.VOLE.verifyGatedHandlerProg, StateT.run, runWith_norm, pmf_norm,
+      Function.comp_def, PMF.map])
+    prog log₀
+  · dsimp only [verifyGatedHandlerWord] at ha
+    cases hgw : gateWord arg log with
+    | none =>
+      rw [hgw] at ha
+      supp_cases ha
+      exact hs
+    | some sp =>
+      rw [hgw] at ha
+      supp_cases ha [apply_ite ProbComp.eval]
+      all_goals
+        exact (voleithVerifyWord_support d sdLen comLen rowLen chalLen expand chalToIdx
+          (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
+          checkRel n ck _ _ roSt hs ‹_›).1
+  · simp only [verifyGatedHandlerWord, romWordToTypedHandler_sign,
+      Protocols.VOLE.verifyGatedHandlerProg, StateT.run, repWordVOLETraceState,
+      runWith_norm, pmf_norm]
+    have hg := hgate arg log
+    cases hgw : gateWord arg log with
+    | none =>
+      rw [hgw, Option.map_none] at hg
+      rw [← hg]
+      simp only [repWordVOLETraceState, pmf_norm, PMF.map, Function.comp_def, Prod.map, id_eq]
+    | some sp =>
+      rw [hgw, Option.map_some] at hg
+      rw [← hg]
+      dsimp only [Prod.map, id_eq]
+      have hv := eval_voleithVerifyWord_enc_eq D d sdLen comLen rowLen chalLen expand
+        chalToIdx checkRel n ck sp.1 sp.2 roSt hs
+      dsimp only [repWordVOLETraceState, StateT.run] at hv
+      rw [ProbComp.eval_bind, ProbComp.eval_bind, ← hv]
+      simp only [pmf_norm, Function.comp_def]
+      refine congrArg (PMF.bind _) (funext fun vRes => ?_)
+      split_ifs <;> simp only [pmf_norm, Prod.map, id_eq, repWordVOLETraceState]
 
 end
 

@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -231,21 +230,10 @@ noncomputable def romDraftWordToTypedHandler
         (rowLen n) (List Bool) (List Bool) (List Bool) (List Bool) (BitString (chalLen n))
         (List Bool) (List Bool))
       (List Bool) :=
-  match q.1 with
-  | .sign =>
-    let qTyped := wordROMDraftQueryToTyped d (comLen n) (rowLen n)
-      (wordROMDraftQueryDecoder.decode q.2)
-    encROMDraftReplyFor qTyped <$> ProbOracleComp.query (Sum.inl qTyped)
-  | .leaf =>
-    let ql := (wordLeafQueryDecoder d).decode q.2
-    (fun out : Protocols.VOLE.LeafOutput (sdLen n) (comLen n) =>
-      encProd encBits encBits
-        (encBitString (sdLen n) out.seedOut, encBitString (comLen n) out.com)) <$>
-      ProbOracleComp.query (Sum.inr (Sum.inl ql))
-  | .fs =>
-    let qfs := wordFSQueryDecoder.decode q.2
-    let qTyped := wordFSQueryToTyped d (comLen n) (rowLen n) wordROMDraftStmtDecoder.decode qfs
-    encBitString (chalLen n) <$> ProbOracleComp.query (Sum.inr (Sum.inr qTyped))
+  romWordToTypedHandler d sdLen comLen rowLen chalLen wordROMDraftStmtDecoder.decode
+    (fun arg => wordROMDraftQueryToTyped d (comLen n) (rowLen n)
+      (wordROMDraftQueryDecoder.decode arg))
+    encROMDraftReplyFor n q
 
 /-- Simulate a `WordROMDraftConservationAdversary` against a typed `ROMDraftConservationSpec`. -/
 noncomputable def romDraftAdversaryToTyped
@@ -530,79 +518,6 @@ private theorem length_encWordROMConservationQuery_spend
     (st : ROMSpendStatement (List Bool) (List Bool) (List Bool)) :
     (encWordROMConservationQuery (.spend st)).length = (encROMSpendStatement st).length + 1 := rfl
 
-private theorem isCostBounded_romDraftAdversaryToTypedBounded
-    (d : ℕ) (sdLen comLen rowLen chalLen pkBound : ℕ → ℕ)
-    {A : WordROMDraftConservationAdversary} {m_proof Q_leaf Q_FS : ℕ → ℕ}
-    (n : ℕ) (ck : List Bool)
-    (hm : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) romDraftWordVerifyCost) (A n (encWordPair (pk, ck))) (m_proof n))
-    (hleaf : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) (romWordOpCost .leaf)) (A n (encWordPair (pk, ck))) (Q_leaf n))
-    (hfs : ∀ pk, pk.length ≤ pkBound n → OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) (romWordOpCost .fs)) (A n (encWordPair (pk, ck))) (Q_FS n))
-    (pk : List Bool) :
-    OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim romDraftVerifyCost (fun _ => 0)))
-        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        (m_proof n) ∧
-      OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithLeafCost))
-        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        (Q_leaf n) ∧
-      OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) Protocols.VOLE.voleithFSCost))
-        (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
-        (Q_FS n) := by
-  by_cases hlen : pk.length ≤ pkBound n
-  · dsimp only [romDraftAdversaryToTypedBounded]
-    rw [ite_eq_left_of_eq_true _ _ (eq_true hlen)]
-    have hsim (costIn : ROMWordOp × List Bool → ℕ) (costOut : _ → ℕ)
-        (hstep : ∀ q, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costOut)
-          (romDraftWordToTypedHandler d sdLen comLen rowLen chalLen n q) (costIn q))
-        {b : ℕ}
-        (hA : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costIn)
-          (A.atKey ck n pk) b) :
-        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) costOut)
-          (romDraftAdversaryToTyped d sdLen comLen rowLen chalLen A n ck pk) b := by
-      dsimp only [romDraftAdversaryToTyped]
-      exact ProbOracleComp.isCostBounded_simulate hstep hA
-    refine ⟨hsim _ _ (fun q => ?_) (hm pk hlen),
-        hsim _ _ (fun q => ?_) (hleaf pk hlen),
-        hsim _ _ (fun q => ?_) (hfs pk hlen)⟩
-    · rcases q with ⟨op, arg⟩
-      cases op with
-      | sign =>
-        dsimp only [romDraftWordToTypedHandler, romDraftWordVerifyCost]
-        cases hq : wordROMDraftQueryDecoder.decode arg <;>
-          simpa [wordROMDraftQueryToTyped, romDraftVerifyCost, OracleComp.isCostBounded_map_iff]
-            using (ProbOracleComp.isCostBounded_query _ _).mono (by simp [romDraftVerifyCost])
-      | leaf =>
-        simpa [romDraftWordToTypedHandler, romDraftWordVerifyCost,
-          OracleComp.isCostBounded_map_iff] using
-          (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
-      | fs =>
-        simpa [romDraftWordToTypedHandler, romDraftWordVerifyCost,
-          OracleComp.isCostBounded_map_iff] using
-          (ProbOracleComp.isCostBounded_query _ _).mono (by simp)
-    · rcases q with ⟨op, arg⟩
-      cases op <;>
-        simpa [romDraftWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
-          Protocols.VOLE.voleithLeafCost] using
-          (ProbOracleComp.isCostBounded_query _ _).mono
-            (by simp [Protocols.VOLE.voleithLeafCost])
-    · rcases q with ⟨op, arg⟩
-      cases op <;>
-        simpa [romDraftWordToTypedHandler, romWordOpCost, OracleComp.isCostBounded_map_iff,
-          Protocols.VOLE.voleithFSCost] using
-          (ProbOracleComp.isCostBounded_query _ _).mono
-            (by simp [Protocols.VOLE.voleithFSCost])
-  · have hfalse : (pk.length ≤ pkBound n) = False := eq_false hlen
-    dsimp only [romDraftAdversaryToTypedBounded]
-    simp only [hfalse, ite_false]
-    exact ⟨OracleComp.IsCostBounded.pure _ _,
-      OracleComp.IsCostBounded.pure _ _,
-      OracleComp.IsCostBounded.pure _ _⟩
-
 /-- Query-budget transfer for `romDraftAdversaryToTypedBounded` when a uniform total query bound
 `Q n` holds on supported inputs `pk.length ≤ pkBound n`: automatically clamps `m_proof n` and
 `Q_FS n` by `Q n` and derives the `Q n` leaf-query bound. -/
@@ -629,26 +544,33 @@ theorem isCostBounded_romDraftAdversaryToTypedBounded_of_queryBounded
         (romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound A n ck pk)
         (min (Q_FS n) (Q n)) := by
   have hOfQB : ∀ (c : ROMWordOp × List Bool → ℕ), (∀ q, c q ≤ 1) →
-      ∀ pk', pk'.length ≤ pkBound n →
-        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) (A n (encWordPair (pk', ck))) (Q n) :=
-    fun c hc pk' hpkL => by
-      simpa using ((hAQ pk' hpkL).mul_of_le (c := 1) (cost' := Sum.elim (fun _ => 0) c)
+      pk.length ≤ pkBound n →
+        OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) (A n (encWordPair (pk, ck))) (Q n) :=
+    fun c hc hpkL => by
+      simpa using ((hAQ pk hpkL).mul_of_le (c := 1) (cost' := Sum.elim (fun _ => 0) c)
         fun q => by cases q <;> simp [hc])
-  refine isCostBounded_romDraftAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound n ck
-    (m_proof := fun i => min (m_proof i) (Q i)) (Q_leaf := Q) (Q_FS := fun i => min (Q_FS i) (Q i))
-    (fun pk' hpkL => (le_total (m_proof n) (Q n)).elim
-      (fun h => by simpa [min_eq_left h] using hm pk' hpkL)
+  refine isCostBounded_romWordToTypedBounded d sdLen comLen rowLen chalLen
+    wordROMDraftStmtDecoder.decode
+    (fun arg => wordROMDraftQueryToTyped d (comLen n) (rowLen n)
+      (wordROMDraftQueryDecoder.decode arg))
+    encROMDraftReplyFor n (guard := pk.length ≤ pkBound n) [] (A n (encWordPair (pk, ck)))
+    (signCostIn := romDraftWordVerifyCost) (signCostOut := romDraftVerifyCost)
+    (fun arg => by
+      dsimp only [romDraftWordVerifyCost]
+      cases wordROMDraftQueryDecoder.decode arg <;>
+        simp [wordROMDraftQueryToTyped, romDraftVerifyCost])
+    (fun hpkL => (le_total (m_proof n) (Q n)).elim
+      (fun h => by simpa only [min_eq_left h] using hm pk hpkL)
       (fun h => by
-        simpa [min_eq_right h] using hOfQB romDraftWordVerifyCost (fun ⟨op, arg⟩ => by
+        simpa only [min_eq_right h] using hOfQB romDraftWordVerifyCost (fun ⟨op, arg⟩ => by
           cases op <;> simp [romDraftWordVerifyCost]
-          cases wordROMDraftQueryDecoder.decode arg <;> simp) pk' hpkL))
+          cases wordROMDraftQueryDecoder.decode arg <;> simp) hpkL))
     (hOfQB (romWordOpCost .leaf) (fun ⟨op, _⟩ => by cases op <;> simp [romWordOpCost]))
-    (fun pk' hpkL => (le_total (Q_FS n) (Q n)).elim
-      (fun h => by simpa [min_eq_left h] using hfs pk' hpkL)
+    (fun hpkL => (le_total (Q_FS n) (Q n)).elim
+      (fun h => by simpa only [min_eq_left h] using hfs pk hpkL)
       (fun h => by
-        simpa [min_eq_right h] using
-          hOfQB (romWordOpCost .fs) (fun ⟨op, _⟩ => by cases op <;> simp [romWordOpCost]) pk' hpkL))
-    pk
+        simpa only [min_eq_right h] using
+          hOfQB (romWordOpCost .fs) (fun ⟨op, _⟩ => by cases op <;> simp [romWordOpCost]) hpkL))
 
 /-! ### 2. Polynomial-time and oracle-PPT proofs for `extractedDraftAdversaryWordOfROM` -/
 
