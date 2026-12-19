@@ -9681,6 +9681,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.BPL
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Extraction
 public import CslibFrontier.Crypto.Protocols.PIR.SingleServer
 public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge.Forms
+public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance.Internal.OuterPhases
 public import CslibFrontier.Crypto.Primitives.FrameproofCode
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDefect
 public import CslibFrontier.Crypto.Computational.ThresholdElGamal.Scheme
@@ -15244,6 +15245,7 @@ public import CslibFrontier.Computability.Complexity.ProofSystem.ExtendedFregeOp
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace.EpochCover
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
+public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance.Internal.Algebra
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpWitness
 public import CslibFrontier.Foundations.Combinatorics.Lautemann
@@ -16049,6 +16051,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TC0S
 public import CslibFrontier.Tactic.TotalDegree
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Core
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
+public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance.Internal.BareissPhase
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
@@ -16594,6 +16597,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.PolynomialCalculus
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
 public import CslibFrontier.Logics.Propositional.Semantics
+public import CslibFrontier.Algorithms.WordRAM.LinearProgramming.CircuitImbalance.Spec
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
 public import CslibFrontier.GameTheory.FairDivision.EFXApproximation
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Axioms
