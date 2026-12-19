@@ -5847,6 +5847,14 @@ Uffe Haagerup.
 *Advances in Mathematics* 56(2), 93–116, 1985 (bibliography key `Haagerup1985`). https://doi.org/10.1016/0001-8708(85)90026-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
 Cited by [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for the Hahn–Banach state-extraction step in the noncommutative Grothendieck inequality.
 
+<a id="habocklevitpapini2024"></a>
+## habocklevitpapini2024
+
+Ulrich Haböck, David Levit and Shahar Papini.
+"Circle STARKs."
+*IACR Cryptology ePrint Archive*, Paper 2024/278, 2024 (bibliography key `HabockLevitPapini2024`). https://eprint.iacr.org/2024/278 . Bibliographic metadata only; the ePrint PDF is gated behind an automated anti-bot challenge so no internal section or theorem locators were verified firsthand (locator not verified).
+Cited in [CircleGroup.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/CircleGroup.lean), [Mersenne31.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/Mersenne31.lean), [TwinCoset.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/TwinCoset.lean), and [CircleFFT.lean](../CslibFrontier/Crypto/Protocols/CircleSTARK/CircleFFT.lean) for the circle group `C(𝔽_p)` over primes `p ≡ 3 (mod 4)` including Mersenne-31 (`p = 2^31 - 1`), twin-coset and standard-position domains, circle polynomial spaces, and the butterfly Circle FFT interpolation bijection.
+
 <a id="hadamard1893"></a>
 ## hadamard1893
 
