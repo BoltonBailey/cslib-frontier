@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import CslibFrontier.Languages.Electrical.PortImmittance
 public import CslibFrontier.Languages.Electrical.SeriesBranch
 import CslibFrontier.Tactic.LinarithCast
@@ -28,8 +29,8 @@ its values at the two corners `(lo, L₁, C₁)` and `(hi, L₂, C₂)`, and `|Z
 `R₁²` plus the squared distance of that interval from `0` and `R₂²` plus the larger squared end
 point. `RLBox.impedanceBounds` and `RLCBox.impedanceBounds` are these bounds as a
 `Cslib.Electrical.ImmittanceBounds`, with the modulus bounds rounded outward to rationals
-(`sqrtBelow`, `sqrtAbove`). They hold by a proof, for real element values, with no band check
-(`RLBox.impedance_holds`, `RLCBox.impedance_holds`); the admittance bounds follow by
+(`Cslib.sqrtBelow`, `Cslib.sqrtAbove`). They hold by a proof, for real element values, with no band
+check (`RLBox.impedance_holds`, `RLCBox.impedance_holds`); the admittance bounds follow by
 `ImmittanceBounds.inv`. The reactance bounds are attained at the corners, and a sign of the
 upper or lower reactance bound is the statement "capacitive on this band" or "inductive on this
 band" for every element value of the box.
@@ -46,7 +47,7 @@ a computed enclosure can be stated with rounded, readable bounds (`ImmittanceBou
 * `Cslib.Electrical.seriesRLImpedance`, `Cslib.Electrical.seriesRLCImpedance`.
 * `Cslib.Electrical.RLBox`, `Cslib.Electrical.RLCBox`, their `Mem`, `valid` and
   `impedanceBounds`.
-* `Cslib.Electrical.sqrtBelow`, `Cslib.Electrical.sqrtAbove`, `ImmittanceBounds.covers`.
+* `ImmittanceBounds.covers`.
 
 ## Main results
 
@@ -64,53 +65,6 @@ public section
 open Complex Set Cslib.LinearAlgebra
 
 namespace Cslib.Electrical
-
-/-! ### Rational bounds on square roots -/
-
-/-- A rational lower bound on `√q`, within `2⁻⁴⁰`: `⌊√⌊4⁴⁰ q⌋⌋ / 2⁴⁰`. -/
-@[expose] def sqrtBelow (q : ℚ) : ℚ := (Nat.sqrt ⌊q * 4 ^ 40⌋₊ : ℚ) / 2 ^ 40
-
-/-- A rational upper bound on `√q`, within `2⁻³⁹` for `q ≥ 0`: `(⌊√⌈4⁴⁰ q⌉⌋ + 1) / 2⁴⁰`. -/
-@[expose] def sqrtAbove (q : ℚ) : ℚ := ((Nat.sqrt ⌈q * 4 ^ 40⌉₊ + 1 : ℕ) : ℚ) / 2 ^ 40
-
-/-- `sqrtBelow q` is at most every real `x ≥ 0` with `q ≤ x²`; in particular
-`sqrtBelow q ≤ √q`. -/
-theorem sqrtBelow_le {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : (q : ℝ) ≤ x ^ 2) :
-    (sqrtBelow q : ℝ) ≤ x := by
-  rcases lt_or_ge q 0 with hq | hq
-  · have h4 : (0 : ℚ) < 4 ^ 40 := by positivity
-    rw [sqrtBelow, Nat.floor_eq_zero.2 (by nlinarith)]
-    simpa using hx
-  set m := ⌊q * 4 ^ 40⌋₊
-  have h1 : ((Nat.sqrt m : ℚ)) ^ 2 ≤ m := by exact_mod_cast Nat.sqrt_le' m
-  have h2 : (m : ℚ) ≤ q * 4 ^ 40 := Nat.floor_le (by positivity)
-  have hsq : sqrtBelow q ^ 2 ≤ q := by
-    rw [sqrtBelow, div_pow, div_le_iff₀ (by positivity)]
-    calc (Nat.sqrt m : ℚ) ^ 2 ≤ q * 4 ^ 40 := h1.trans h2
-      _ = q * (2 ^ 40) ^ 2 := by norm_num
-  have h0 : (0 : ℝ) ≤ sqrtBelow q := by rw [sqrtBelow]; positivity
-  have : ((sqrtBelow q : ℝ)) ^ 2 ≤ x ^ 2 := by
-    calc ((sqrtBelow q : ℝ)) ^ 2 = ((sqrtBelow q ^ 2 : ℚ) : ℝ) := by push_cast; ring
-      _ ≤ q := by exact_mod_cast hsq
-      _ ≤ x ^ 2 := h
-  exact (pow_le_pow_iff_left₀ h0 hx two_ne_zero).1 this
-
-/-- `sqrtAbove q` is at least every real `x ≥ 0` with `x² ≤ q`; in particular
-`√q ≤ sqrtAbove q` for `q ≥ 0`. -/
-theorem le_sqrtAbove {q : ℚ} {x : ℝ} (hx : 0 ≤ x) (h : x ^ 2 ≤ q) : x ≤ sqrtAbove q := by
-  set m := ⌈q * 4 ^ 40⌉₊
-  have h1 : (m : ℚ) < ((Nat.sqrt m + 1 : ℕ) : ℚ) ^ 2 := by exact_mod_cast Nat.lt_succ_sqrt' m
-  have h2 : q * 4 ^ 40 ≤ m := Nat.le_ceil _
-  have hsq : q ≤ sqrtAbove q ^ 2 := by
-    rw [sqrtAbove, div_pow, le_div_iff₀ (by positivity)]
-    calc q * (2 ^ 40) ^ 2 = q * 4 ^ 40 := by norm_num
-      _ ≤ _ := (h2.trans h1.le)
-  have h0 : (0 : ℝ) ≤ sqrtAbove q := by rw [sqrtAbove]; positivity
-  have : x ^ 2 ≤ ((sqrtAbove q : ℝ)) ^ 2 := by
-    calc x ^ 2 ≤ q := h
-      _ ≤ ((sqrtAbove q ^ 2 : ℚ) : ℝ) := by exact_mod_cast hsq
-      _ = ((sqrtAbove q : ℝ)) ^ 2 := by push_cast; ring
-  exact (pow_le_pow_iff_left₀ hx h0 two_ne_zero).1 this
 
 /-! ### Weaker bounds -/
 
@@ -304,7 +258,7 @@ theorem impedance_holds {P : RLBox} (hP : P.valid = true) {B : FreqBand} (hB : 0
   · intro a ha
     simp only [impedanceBounds, Option.mem_def, Option.map_eq_some_iff] at ha
     obtain ⟨h, hh, rfl⟩ := ha
-    refine le_sqrtAbove (norm_nonneg _) ?_
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
     push_cast
     have hX2 : L * ω ≤ h * P.L₂ := by
@@ -428,7 +382,7 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand}
       simp only [hlo', hhi', Option.map₂_none_left, Option.map₂_none_right, Option.map₂_some_some,
         reduceCtorEq, Option.some.injEq] at hc
     subst hc
-    refine le_sqrtAbove (norm_nonneg _) ?_
+    refine le_sqrtAbove ?_
     rw [normSq_eq]
     push_cast
     have hx := abs_le_max_abs_abs (hXlo a hlo') (hXhi b hhi')

@@ -12356,6 +12356,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.LocalTests
 public import CslibFrontier.Foundations.Quantum.Algebra.PauliFamily
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORWalsh
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Core
+public import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Enclosure
 public import CslibFrontier.Computability.Communication.GapHamming
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Parts
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopNeighbors

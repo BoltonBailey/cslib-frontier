@@ -392,7 +392,7 @@ theorem parallelAdmittance_holds {P : RLBox} (hR : 0 < P.R₁) (hL : 0 < P.L₁)
   · refine sqrtBelow_le (norm_nonneg _) ?_
     rw [hnorm]; push_cast at hre1 hgap hR0 ⊢
     nlinarith [hgap.1, hgap.2]
-  · refine le_sqrtAbove (norm_nonneg _) ?_
+  · refine le_sqrtAbove ?_
     rw [hnorm]; push_cast at hre2 him ⊢
     have := (one_div_pos.2 hRp).le
     have := (one_div_pos.2 hLω').le
