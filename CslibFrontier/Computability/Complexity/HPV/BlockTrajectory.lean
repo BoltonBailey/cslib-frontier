@@ -248,10 +248,14 @@ theorem card_gridTrajectory (d k m : ℕ) :
 
 /-! ### Section 2: `prevSlot`, `nextSlot`, exact duality, and fan-out `≤ 1` -/
 
-private theorem portOf_portBlock {k m : ℕ} (τ : Schedule k m) (e : Fin m) (ℓ : Fin k)
+/-- `portOf` recovers the port index `η` from `portBlock τ e ℓ η`. -/
+theorem portOf_portBlock {k m : ℕ} (τ : Schedule k m) (e : Fin m) (ℓ : Fin k)
     (η : Fin 3) :
     portOf τ e ℓ (portBlock τ e ℓ η) = η := by
-  have := η.isLt; apply Fin.ext; simp only [portOf, portBlock]; omega
+  have := η.isLt
+  apply Fin.ext
+  simp only [portOf, portBlock]
+  omega
 
 /-- Most recent earlier epoch slot `(e', η')` (`e' < e`) visiting `portBlock τ e ℓ η`, or `none`. -/
 def prevSlot {k m : ℕ} (τ : Schedule k m) (e : Fin m) (ℓ : Fin k) (η : Fin 3) :
