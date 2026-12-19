@@ -241,8 +241,13 @@ class TestCryptoGraphRealRepo(unittest.TestCase):
             pc["baselineViaCertified"] + pc["baselineGap"] + pc["baselineExempt"],
             len(raw_baseline),
         )
+        expected_baseline_gaps = sum(1 for v in raw_baseline.values() if v.get("kind") == "gap")
+        self.assertEqual(pc["baselineGap"], expected_baseline_gaps)
         self.assertGreater(pc["certified"], 100)
-        self.assertGreater(pc["gap"], 0)
+        if expected_baseline_gaps == 0:
+            self.assertEqual(pc["gap"], 0)
+        else:
+            self.assertGreater(pc["gap"], 0)
 
     def test_zero_dangling_edges_and_acyclic_dag(self) -> None:
         node_ids = {n["id"] for n in self.data["nodes"]}
@@ -276,7 +281,7 @@ class TestCryptoGraphRealRepo(unittest.TestCase):
         mldsa = by_id["component:Crypto.Computational.MLDSA"]
         self.assertEqual(mldsa["tier"], "standard")
         self.assertIn("FIPS 204", mldsa["standardTags"])
-        self.assertEqual(mldsa["pptStatus"], "gap")
+        self.assertEqual(mldsa["pptStatus"], "certified")
         self.assertEqual(mldsa["testCoverage"], "vectors")
         mldsa_exact = set(mldsa.get("exactAssumptions", []))
         self.assertIn("assumption:DecisionModuleLWEWith", mldsa_exact)
@@ -386,14 +391,16 @@ class TestCryptoGraphRealRepo(unittest.TestCase):
             "reduction",
         )
 
-        # ML-DSA gap component emits `reduction-gap` for its concrete assumptions.
+        # ML-DSA reductions were certified in #18237, so concrete assumptions emit `reduction`
+        # (`gap` / `reduction-gap` classification is exercised deterministically on synthetic
+        # fixtures in `TestCryptoGraphSyntheticFixtures`).
         self.assertEqual(
             edge_kinds[("assumption:DecisionModuleLWEWith", "component:Crypto.Computational.MLDSA")],
-            "reduction-gap",
+            "reduction",
         )
         self.assertEqual(
             edge_kinds[("assumption:HermiteModuleSIS", "component:Crypto.Computational.MLDSA")],
-            "reduction-gap",
+            "reduction",
         )
 
     def test_deterministic_json_output(self) -> None:
@@ -442,6 +449,8 @@ class TestCryptoGraphSyntheticFixtures(unittest.TestCase):
             self.assertEqual(toy_proto["tier"], "protocol")
             self.assertEqual(toy_proto["pptStatus"], "gap")
             self.assertIn("assumption:ToyScheme.NovelHard", toy_proto["directAssumptions"])
+            self.assertEqual(data["summary"]["pptCounts"]["baselineGap"], 1)
+            self.assertEqual(data["summary"]["pptCounts"]["gap"], 1)
 
             toy_game = by_id["component:Crypto.Game"]
             self.assertEqual(toy_game["tier"], "primitive")
