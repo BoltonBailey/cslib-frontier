@@ -11779,6 +11779,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
 public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
+public import CslibFrontier.Crypto.Protocols.SSE.ForwardBackwardPrivacy
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Concrete
@@ -14573,6 +14574,7 @@ public import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 public import CslibFrontier.Foundations.Data.Finset.InteriorCharge
 public import CslibFrontier.Probability.MoserTardos.Coupling
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+public import CslibFrontier.Crypto.Protocols.SSE.Core
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Atom
 public import CslibFrontier.Computability.Complexity.Classes.AWPP.Amplification
@@ -16341,6 +16343,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.DyadicSigns
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 public import CslibFrontier.MachineLearning.Replicable.Rounding
+public import CslibFrontier.Crypto.Protocols.SSE.CounterConstruction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
 public import CslibFrontier.Computability.Distributed.FailureDetectors.AsyncRound
 public import CslibFrontier.Languages.Probabilistic.Vector.Perm
