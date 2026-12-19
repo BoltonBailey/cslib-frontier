@@ -2839,6 +2839,7 @@ public import CslibFrontier.Computability.Complexity.ImmermanVardi
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Approximator
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Robust
 public import CslibFrontier.Foundations.Combinatorics.Design.BruckRyserChowla
+public import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt.PrimalityAndPepin
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Exec
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification
 public import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
@@ -5482,6 +5483,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Counti
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.NaturalProperty
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Computability.WordRAM.AddressSpace.ClockedDist
+public import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt.WolstenholmeAndMorley
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
@@ -6208,6 +6210,7 @@ public import CslibFrontier.Algorithms.Lean.KMP.Basic
 public import CslibFrontier.Crypto.Computational.BGWBroadcastEnc.BDHE
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.Meixner
 public import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
+public import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt.Zsigmondy
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Contract
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.LanguageReduction.Sound
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.TraceObstruction
@@ -9833,6 +9836,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.MGF1
 public import CslibFrontier.Computability.CostedIR.WordRAM.Compile
 public import CslibFrontier.Computability.Complexity.HigherType.SecondOrderPoly
 public import CslibFrontier.Foundations.Data.Finset.BiUnionFinTwo
+public import CslibFrontier.Foundations.NumberTheory.ZsigmondyWolstenholmeAndPepinKorselt.KorseltAndFrobenius
 public import CslibFrontier.Computability.Probabilistic.Oracle.SingleOracle
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS
