@@ -17913,6 +17913,7 @@ public import CslibFrontier.MachineLearning.PACLearning.SampleComplexityLower.He
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Definability
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.DescribedContraction
 public import CslibFrontier.Computability.PolyTime.CSP.Boundary
+public import CslibFrontier.Crypto.Protocols.PAKE.CPaceOQUAKEBridge
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress
 public import CslibFrontier.Computability.Circuit.Frontier.Arborescence
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyResolvent
