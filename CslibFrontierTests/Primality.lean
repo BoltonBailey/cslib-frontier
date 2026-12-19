@@ -4,20 +4,28 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Problems.Primes.MillerRabin
-import CslibFrontier.Foundations.NumberTheory.Primality.EulerLiars
+import CslibFrontier.Computability.Complexity.Problems.Primes.SolovayStrassen
 import CslibFrontier.Foundations.NumberTheory.Primality.Miller
 import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
 import Mathlib.Tactic.NormNum.LegendreSymbol
 import Mathlib.Tactic.NormNum.Prime
 
 /-! Checked instances for the Euler-liar, strong-liar and Rabin–Monier bounds and for the
-Miller–Rabin verifier: witnesses and liars for small composites, including the Carmichael number
-`561` and the strong pseudoprime `2047` to base `2`, moduli where the Rabin–Monier bound is attained
-or fails, and the verifier accepting and rejecting concrete random words. -/
+Miller–Rabin and Solovay–Strassen verifiers: witnesses and liars for small composites, including
+the non-unit boundary `n = 9, a = 3`, the Fermat pseudoprime `341`, the Carmichael number `561`,
+and the strong pseudoprime `2047` to base `2`, moduli where the Rabin–Monier bound is attained
+or fails, and the verifiers accepting and rejecting concrete random words. -/
+
+-- This module contains only checked clients.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Primality
 
+open scoped NumberTheorySymbols
 open Cslib.Complexity Turing.MultiTapeTM
 
 /-! ### Rounds -/
@@ -84,7 +92,7 @@ example : ZMod.unitOfCoprime 2 (by norm_num : Nat.Coprime 2 9) ∉ ZMod.eulerLia
 
 /-- Strong liars modulo `m + 1` are the residues that pass a Miller–Rabin round, so that counts of
 strong liars can be computed. -/
-theorem isStrongLiar_iff_passes {m : ℕ} (hm : 0 < m) (a : ZMod (m + 1)) :
+private theorem isStrongLiar_iff_passes {m : ℕ} (hm : 0 < m) (a : ZMod (m + 1)) :
     ZMod.IsStrongLiar (m + 1) a ↔ MillerRabin.passes m a.val = true := by
   rw [MillerRabin.passes_eq_true_iff hm, ZMod.natCast_zmod_val]
 
@@ -132,6 +140,74 @@ example (r : List Bool) : MillerRabin.verifier (10, r) = true := by
 
 example (r : Fin 6 → Bool) : MillerRabin.verifier (7, List.ofFn r) = false := by
   have h := (MillerRabin.decidesWithOneSidedError 7).2 (by norm_num)
+  have hlen : (2 * Polynomial.X : Polynomial ℕ).eval (encNat 7).length = 6 := by
+    rw [Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat, encNat_apply]
+    decide
+  rw [hlen] at h
+  exact h r
+
+/-! ### The Solovay–Strassen round and verifier -/
+
+-- Non-unit boundary (`n = 9, a = 3`): Euler's congruence holds (`3 ^ 4 ≡ 0 = J(3 | 9) (mod 9)`),
+-- yet the gcd guard rejects `3` so the verifier certifies `9` as composite on the coin word
+-- encoding `2` (base `1 + 2 % 8 = 3`).
+example : powMod 9 3 ((9 - 1) / 2) = (J((3 : ℤ) | 9) % (9 : ℤ)).toNat := by
+  rw [show J((3 : ℤ) | 9) = 0 by norm_num]
+  decide
+
+example : SolovayStrassen.passes 9 3 = false := by decide
+
+example : SolovayStrassen.verifier
+    (9, [false, true, false, false, false, false, false, false]) = true := by decide
+
+-- Witnesses and Euler liars for `9` and `15`, plus degenerate moduli `0` and `1`.
+example : SolovayStrassen.passes 9 2 = false ∧ SolovayStrassen.passes 9 8 = true := by decide
+
+example : SolovayStrassen.passes 15 2 = false ∧ SolovayStrassen.passes 15 14 = true := by decide
+
+example : SolovayStrassen.passes 0 1 = true ∧ SolovayStrassen.passes 0 2 = false ∧
+    SolovayStrassen.passes 1 0 = true := by decide
+
+-- `341 = 11 * 31` is a Fermat pseudoprime to base `2`, yet `2` is a Solovay–Strassen witness.
+example : SolovayStrassen.passes 341 2 = false := by decide +kernel
+
+-- For the Carmichael number `561 = 3 * 11 * 17`, `2` is an Euler liar (`2 ^ 280 ≡ 1 = J(2 | 561)`),
+-- separating Solovay–Strassen from Miller–Rabin on base `2`, while `5` is a witness.
+example : SolovayStrassen.passes 561 2 = true ∧ SolovayStrassen.passes 561 5 = false := by
+  decide +kernel
+
+-- Every nonzero residue modulo the odd prime `13` passes.
+example : ∀ a : Fin 12, SolovayStrassen.passes 13 (a + 1) = true := by decide
+
+-- `passes_eq_true_iff` connects concrete rounds back to `ZMod.eulerLiars`.
+example : ZMod.unitOfCoprime 8 (by norm_num : Nat.Coprime 8 9) ∈ ZMod.eulerLiars 9 := by
+  have h := (SolovayStrassen.passes_eq_true_iff 9 8).1 (by decide)
+  exact h.2
+
+-- Edge inputs (`0`, `1`, `2`, even `10`) and concrete `8`-coin (`2 * |9| = 2 * 4`) words on `9`:
+-- value `1` gives witness base `2` (accepted), value `7` gives Euler liar base `8` (rejected).
+example : SolovayStrassen.verifier (0, []) = true ∧ SolovayStrassen.verifier (1, []) = true := by
+  decide
+
+example (r : List Bool) : SolovayStrassen.verifier (2, r) = false := by
+  simp [SolovayStrassen.verifier]
+
+example (r : List Bool) : SolovayStrassen.verifier (10, r) = true := by
+  simp [SolovayStrassen.verifier]
+
+example : SolovayStrassen.verifier
+    (9, [true, false, false, false, false, false, false, false]) = true := by decide
+
+example : SolovayStrassen.verifier
+    (9, [true, true, true, false, false, false, false, false]) = false := by decide
+
+-- Exact acceptance count on `n = 9`: of `2 ^ 8 = 256` coin words, only bases `1` and `8` pass
+-- (`64` rejections), so `192 ≥ 128` words are accepted.
+example : acceptCount SolovayStrassen.verifier 9 8 = 192 := by decide +kernel
+
+-- On the odd prime `7`, `SolovayStrassen.decidesWithOneSidedError` rejects all `6`-bit coin words.
+example (r : Fin 6 → Bool) : SolovayStrassen.verifier (7, List.ofFn r) = false := by
+  have h := (SolovayStrassen.decidesWithOneSidedError 7).2 (by norm_num)
   have hlen : (2 * Polynomial.X : Polynomial ℕ).eval (encNat 7).length = 6 := by
     rw [Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat, encNat_apply]
     decide

@@ -2872,6 +2872,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedLeastSquare
 public import CslibFrontier.Crypto.Protocols.MPC.PolyTime
 public import CslibFrontier.Foundations.Relation.TopologicalOrder
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParitySearch
+public import CslibFrontier.Computability.Complexity.Problems.Primes.BaseSampling
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.ImageProjection
@@ -12140,6 +12141,7 @@ public import CslibFrontier.Probability.PMF.Option.Compare
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MaskedLimbInsert
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowSign
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Defs
+public import CslibFrontier.Computability.Complexity.Problems.Primes.SolovayStrassen
 public import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRTranslation
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Improve
