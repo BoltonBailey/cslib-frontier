@@ -94,7 +94,8 @@ open Cslib.Circuits.Boolean
 
 /-! ### Cost and wiring helpers for `Monotone.dualRail` -/
 
-private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.signature n g) :
+/-- Embedding a monotone program into the De Morgan basis introduces no NOT gates. -/
+theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.signature n g) :
     (p.mapOp Monotone.toDeMorgan).cost notCost = 0 := by
   induction p with
   | empty => rfl
@@ -102,12 +103,14 @@ private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.
     rw [Program.mapOp_gate, Program.cost_gate, ih, Nat.zero_add, Line.mapOp_op]
     cases line.op <;> rfl
 
-private def mkRailWiring (n : ℕ) : Fin (2 * n + 1) → Fin (n + n + 1) := fun j =>
+/-- Interleave positive and negative signals after a leading true wire. -/
+def mkRailWiring (n : ℕ) : Fin (2 * n + 1) → Fin (n + n + 1) := fun j =>
   if hj0 : j.val = 0 then ⟨n + n, by omega⟩
   else if j.val % 2 = 1 then ⟨(j.val - 1) / 2, by omega⟩
   else ⟨n + (j.val - 1) / 2, by omega⟩
 
-private theorem eval_mkRailWiring {n : ℕ} (x inv : BitString n)
+/-- With exact complements this wiring produces the canonical dual-rail input. -/
+theorem eval_mkRailWiring {n : ℕ} (x inv : BitString n)
     (hinv : ∀ i : Fin n, inv i = !(x i)) :
     Fin.append (Fin.append x inv) (fun _ : Fin 1 => true) ∘ mkRailWiring n =
       Monotone.railBitString x := by

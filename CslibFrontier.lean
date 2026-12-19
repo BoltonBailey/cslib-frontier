@@ -11688,6 +11688,7 @@ public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Connectivity
 public import CslibFrontier.Probability.Fooling.ModCompositePolyPRG.FourierGrowth
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.AgnosticSharp
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.BazziRazborovDNF
+public import CslibFrontier.Computability.Circuit.Boolean.SparseWindow
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash.Concrete
