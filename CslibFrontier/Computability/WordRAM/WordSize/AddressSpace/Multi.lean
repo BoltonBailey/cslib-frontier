@@ -183,37 +183,19 @@ private theorem isKept_size (r d k : ℕ) (q : Fin k) : IsKept r d k (asMultiSiz
   .inr (.inr (Nat.le_add_right _ _))
 
 private theorem not_isKept_base (r d k : ℕ) : ¬IsKept r d k (asMultiBaseReg r d k) := by
-  unfold IsKept
-  simp only [asMultiBaseReg, asMultiEmbed, Fin.val_castAdd, multiBaseReg, multiRegs,
-    multiScratchCount]
-  omega
+  grind [IsKept]
 
 private theorem not_isKept_cond (r d k : ℕ) : ¬IsKept r d k (asMultiCondReg r d k) := by
-  unfold IsKept
-  simp only [asMultiCondReg, asMultiEmbed, Fin.val_castAdd, multiCondReg, multiRegs,
-    multiScratchCount]
-  omega
+  grind [IsKept]
 
 private theorem not_isKept_one (r d k : ℕ) : ¬IsKept r d k (asMultiOneReg r d k) := by
-  unfold IsKept
-  simp only [asMultiOneReg, asMultiEmbed, Fin.val_castAdd, multiOneReg, multiRegs,
-    multiScratchCount]
-  omega
+  grind [IsKept]
 
 private theorem not_isKept_scratch (r d k : ℕ) (m : Fin (multiScratchCount d)) :
-    ¬IsKept r d k (asMultiScratch r d k m) := by
-  have hm := m.isLt
-  unfold IsKept
-  dsimp only [multiScratchCount] at hm
-  simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch, multiRegs,
-    multiScratchCount]
-  omega
+    ¬IsKept r d k (asMultiScratch r d k m) := by grind [IsKept]
 
 private theorem not_isKept_resize (r d k : ℕ) (m : Fin 12) :
-    ¬IsKept r d k (asMultiResizeMap r d k m) :=
-  not_isKept_scratch r d k ⟨m.val, by
-    dsimp only [multiScratchCount]
-    omega⟩
+    ¬IsKept r d k (asMultiResizeMap r d k m) := by grind [IsKept]
 
 private def asMultiWorkList (r d k : ℕ) : List (Fin (asMultiRegs r d k)) :=
   asMultiBaseReg r d k :: List.ofFn (asMultiScratch r d k)
@@ -419,9 +401,7 @@ and flags and threading `Atom.rand` through `compileRand`. -/
 @[expose] def compileMulti (isExact : Bool) (C : ℕ) {r k : ℕ} (portIdx : ι → Fin k)
     (baseOf : ι → ℕ) (c : AddressSpace.Code σ (wordBasis isExact) r) :
     AddressSpace.Code σ .exact (asMultiRegs r (3 * C) k) :=
-  let z : Fin (asMultiRegs r (3 * C) k) := ⟨0, by
-    dsimp [asMultiRegs, multiRegs, multiScratchCount]
-    omega⟩
+  let z : Fin (asMultiRegs r (3 * C) k) := ⟨0, by grind⟩
   compileMultiWithRand isExact C portIdx baseOf (fun _ _ => .rand z z) c
 
 /-- Equation lemma for `compileMultiWithRand` on `Code.skip`. -/
@@ -516,14 +496,8 @@ theorem clearASMultiFlags_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {por
       rcases hm with rfl | rfl <;> first | exact hqc rfl | exact hqo rfl
   refine ⟨y, hy, multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
     has, hc0, ho0,
-    fun ⟨hwb, hws⟩ => ⟨hc0, ho0,
-      (hout _ (by simp [asMultiBaseReg]) (by simp [asMultiBaseReg])).trans hwb,
-      fun m => (hout _ (by
-          simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch]
-          omega)
-        (by
-          simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch]
-          omega)).trans (hws m)⟩,
+    fun ⟨hwb, hws⟩ => ⟨hc0, ho0, (hout _ (by grind) (by grind)).trans hwb,
+      fun m => (hout _ (by grind) (by grind)).trans (hws m)⟩,
     fun q => hkept _ (isKept_size r d k q)⟩
 
 private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ}
@@ -550,18 +524,16 @@ private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ :
       y.regs q = x.regs q :=
     hyf q fun hm => by
       rcases List.mem_cons.mp hm with rfl | hm'
-      · simp [asMultiBaseReg] at h1
-      · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hm'
-        simp only [asMultiScratch, asMultiEmbed, Fin.val_castAdd, multiScratch] at h2
-        omega
-  refine ⟨y, ?_, multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
+      · grind
+      · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hm'
+        grind
+  refine ⟨y, hy.mono_bound (by simp [asMultiWorkList, multiScratchCount]),
+    multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
     has,
     ⟨hy0 _ (List.mem_cons_self ..), fun m => hy0 _ (List.mem_cons_of_mem _
       (List.mem_ofFn.mpr ⟨m, rfl⟩))⟩,
-    hkeep _ (by simp [asMultiCondReg]) (by simp [asMultiCondReg]),
-    hkeep _ (by simp [asMultiOneReg]) (by simp [asMultiOneReg]),
+    hkeep _ (by grind) (by grind), hkeep _ (by grind) (by grind),
     fun q => hkept _ (isKept_size r d k q)⟩
-  exact hy.mono_bound (by simp [asMultiWorkList, multiScratchCount])
 
 /-- `clearASMultiAll` zeroes both flags, `asMultiBaseReg`, and all working scratch registers in
 `7 * d + 17` steps, preserving `ASMultiRel`, address spaces, and all `sizeReg` slots. -/
@@ -647,12 +619,7 @@ theorem asMultiCondClean_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {port
   obtain ⟨he1, hu₁as, hin, hu₁sz⟩ := liftRegZero_exec (σ := σ) hyd
   have hru₁ := asMultiRel_of_regZero hrel hryd hu₁as hin hu₁sz
   have hc' : yd.regs (multiCondReg r d) =
-      if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0 := by
-    by_cases hc : cd.Holds ⟨src.regs, fun _ => 0⟩
-    · simp [hc, hyiff.mpr hc]
-    · have := mt hyiff.mp hc
-      simp only [hc, ↓reduceIte]
-      omega
+      if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0 := by grind
   obtain ⟨v, he3, hrv, hvas, hvw, hvc, hvo, hvsz⟩ := clearASMultiScratch_execPeak (σ := σ) hru₁
   refine ⟨v, (CodeExecPeak.seq_eq_same he1 (fun _ => le_rfl) he3).mono_bound (by omega),
     hrv, hvas.trans hu₁as, hvo.trans ((hin _).trans hy1), hvc.trans ((hin _).trans hc'), hvw,
@@ -944,14 +911,7 @@ private theorem exTgt_regs_of_ne {j : Fin (asMultiRegs 3 6 2)}
 
 private theorem exTgt_limb_zero (i : Fin 3) (l : Fin 6) :
     exTgt.regs (asMultiLimb 3 6 2 i l) = 0 :=
-  exTgt_regs_of_ne
-    (fun h => by
-      have hlt := multiLimb_lt 3 6 i l
-      have hv := congrArg Fin.val h
-      simp only [asMultiLimb, asMultiWidthReg, asMultiEmbed, Fin.val_castAdd,
-        multiWidthReg] at hv
-      omega)
-    (Fin.castAdd_ne_natAdd _ 0)
+  exTgt_regs_of_ne (by grind) (Fin.castAdd_ne_natAdd _ 0)
 
 private theorem exRel : ASMultiRel 3 6 2 5 3 exPortIdx exBaseOf exSrc exTgt where
   src_bounded := exSrc_bounded

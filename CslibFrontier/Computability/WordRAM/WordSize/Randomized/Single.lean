@@ -508,11 +508,7 @@ theorem bidir_exactWidth_step {r C a base S w₁ w₂ L : ℕ} {src : Data r}
       simp [Op.exactWidth, Op.eval, StandardOp.evalExact, Data.put, fits_self, t₁]))
   have ht₁b : t₁.Bounded w₂ := htb.set (fits_self w₂)
   have hrel₁ : MultiRel r D base S w₁ w₂ src (t₁.comap (Fin.castAdd r)) :=
-    multiRel_frame_ge hrel (Data.Bounded.comap ht₁b _) (fun k hk =>
-      Function.update_of_ne (fun h => by
-        have := congrArg Fin.val h
-        dsimp [wSlot, multiScratch] at this
-        omega) _ _) rfl
+    multiRel_frame_ge hrel (Data.Bounded.comap ht₁b _) (fun _ _ => by grind) rfl
   exact ⟨h1, ht₁b, hrel₁, by simp, hrel₁.width_eq, rfl⟩
 
 private theorem single_bidir_pack_step {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
@@ -638,10 +634,7 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
     exact ExecRandBounded.branch_neg
       (cond := Cond.lt wSlot (Fin.castAdd r (multiWidthReg r D)))
       (pos := (compileCodeMultiWithRand isExact cap (multiRandCode C a) c).rename (Fin.castAdd r))
-      (by
-        change ¬(t₁.regs wSlot < t₁.regs _)
-        rw [hwSlot, hw₁eq]
-        omega) hbody
+      (by grind [Cond.Holds]) hbody
   let stepFn z' := ((packFn z').1, 1 + (nu + (packFn z').2 + 2))
   have hinner : (do
       let w₁ ← (fun z => (z.1.extend (bidirSingleMap r cap) u, z.2)) <$> ms
@@ -868,10 +861,7 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
   have hbr := ExecCodeDistBounded.branch_neg
     (cond := Cond.lt wSlot (Fin.castAdd r (multiWidthReg r D)))
     (pos := (compileCodeMultiWithRand isExact cap (multiRandCode C a) c).rename (Fin.castAdd r))
-    (by
-      change ¬(t₁.regs wSlot < t₁.regs _)
-      rw [hwSlot, hw₁eq]
-      omega) hbody
+    (by grind [Cond.Holds]) hbody
   have hfull : ExecCodeDistBounded w₂ L (compileCodeRand isExact C a c) tgt
       ((μs.map fun s => s.extend (bidirSingleMap r cap) u).map packStep)
       ((singleStepFactor : ℝ≥0∞) * T_src + randBidirOverhead r C a) := by

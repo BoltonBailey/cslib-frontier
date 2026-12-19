@@ -376,8 +376,7 @@ theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ → ℕ} (h
   have hlen : (osDraw d a).length = K := by simp [K]
   have hnot_rp : osRadixPred d a ∉ osDraw d a := fun hm => by
     have := (regSlice_bounds hm).1
-    dsimp [osRadixPred, osWorkSize] at this
-    omega
+    grind
   obtain ⟨m1, hm1, hq1, hsup1, hlaw1⟩ := sampleDigitsCode_spec (L := L) hw₂ (osRadixPred d a)
     (osDraw d a) (regSlice_nodup _) hnot_rp hinv.radixPred_eq
   have hkeep (u) (hu : u ∈ m1.support) : OversampleInv d a w₂ b baseMem u.1 ∧
@@ -430,14 +429,8 @@ theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ → ℕ} (h
       rw [value_of_map_eq hdmap, Nat.mod_eq_of_lt hlt]
     exact ⟨by have := (hsup1 z₁ hz₁).1
               have := (hchk z₁.1 hk).choose_spec.1.choose_spec.1
-              dsimp [oversampleTrialSteps]
-              omega,
-      hinv', bounded_of_map_eq hdmap hk.2, hob,
-      by
-        rw [hov_eq]
-        exact hov,
-      hdle,
-      by
+              grind,
+      hinv', bounded_of_map_eq hdmap hk.2, hob, hov_eq.symm ▸ hov, hdle, by
         dsimp only [acceptSet]
         rw [Finset.mem_filter, hov_eq]
         exact hdiff.trans ⟨fun h => ⟨Finset.mem_univ _, h⟩, And.right⟩⟩

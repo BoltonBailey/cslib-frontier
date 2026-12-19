@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.MultiBase
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
@@ -42,7 +41,7 @@ open Cslib.WordRAM.Multiword.Workspace (total carry base zero IsDigit digit_ne)
 open Cslib.WordRAM.Multiword.Schoolbook (registers registers_bounds nodup_registers outputRegs)
 open Cslib.WordRAM.Multiword.Exact
 
-attribute [local wram_arith] multiScratchCount multiRegs multiStepFactor divModSteps
+attribute [local wram_arith] divModSteps
 
 private def clearLogical (r d : ℕ) (dst : Fin r) : Code .exact (multiRegs r d) :=
   (multiLimbList r d dst).foldr (fun reg acc => .seq (.op (.const reg 0)) acc) .skip
@@ -76,12 +75,7 @@ private theorem clearLogical_exec {r d base S w₁ w₂ L : ℕ} {src : Data r}
 private def compileDivModMulti (isExact isMod : Bool) {r d : ℕ} (dst i j : Fin r) :
     Code .exact (multiRegs r d) :=
   let outOff := if isMod then 4 + 3 * d else 4 + 2 * d
-  let doDiv := runBinaryLimb (r := r) (d := d) (m := divModRegs d d)
-    (by
-      dsimp [divModRegs]
-      omega) outOff (by
-      dsimp [divModRegs, outOff]
-      split_ifs <;> omega)
+  let doDiv := runBinaryLimb (r := r) (d := d) (m := divModRegs d d) (by grind) outOff (by grind)
     (divModCode d d) dst i j
   let onZero := if isMod then
       .seq (copyToScratch r d i 4 (by omega)) (copyFromScratch r d 4 (by omega) dst)
@@ -91,8 +85,7 @@ private def compileDivModMulti (isExact isMod : Bool) {r d : ℕ} (dst i j : Fin
     .seq (copyToScratch r d j 4 (by omega)) <|
     .seq ((isZeroCode d).rename (scratchEmbed r d (d + 5) (by omega))) <|
     .seq (.op (.const (multiOneReg r d) 1)) <|
-    .branch (.eq (multiScratch r d ⟨4 + d,
-      by dsimp [multiScratchCount]; omega⟩) (multiOneReg r d)) onZero doDiv
+    .branch (.eq (multiScratch r d ⟨4 + d, by grind⟩) (multiOneReg r d)) onZero doDiv
 
 private def compileShiftMulti (isLeft : Bool) {r d : ℕ} (dst i j : Fin r) :
     Code .exact (multiRegs r d) :=
@@ -101,16 +94,13 @@ private def compileShiftMulti (isLeft : Bool) {r d : ℕ} (dst i j : Fin r) :
     else
       (shiftRightCode d).rename (scratchEmbed r d (2 * d + 5) (by omega))
   .seq (copyToScratch r d j 9 (by omega)) <|
-  .seq (.op (.copy (multiScratch r d ⟨4,
-    by dsimp [multiScratchCount]; omega⟩) (multiWidthReg r d))) <|
+  .seq (.op (.copy (multiScratch r d ⟨4, by grind⟩) (multiWidthReg r d))) <|
   .seq ((assembleSatCode d).rename (scratchEmbed r d (d + 9) (by omega))) <|
-  .seq (.op (.copy (multiScratch r d ⟨4 + 2 * d + 6,
-    by dsimp [multiScratchCount]; omega⟩) (multiScratch r d ⟨5,
-    by dsimp [multiScratchCount]; omega⟩))) <|
+  .seq (.op (.copy (multiScratch r d ⟨4 + 2 * d + 6, by grind⟩)
+    (multiScratch r d ⟨5, by grind⟩))) <|
   .seq (copyToScratch r d i 4 (by omega)) <|
-  .seq (.op (.copy (multiScratch r d ⟨4 + d,
-    by dsimp [multiScratchCount]; omega⟩) (multiScratch r d ⟨4 + 2 * d + 6,
-    by dsimp [multiScratchCount]; omega⟩))) <|
+  .seq (.op (.copy (multiScratch r d ⟨4 + d, by grind⟩)
+    (multiScratch r d ⟨4 + 2 * d + 6, by grind⟩))) <|
   .seq shiftExec <|
   copyFromScratch r d (4 + d + 1) (by omega) dst
 
@@ -131,19 +121,16 @@ private def compileStandardOpMulti (isExact : Bool) {r d : ℕ} :
     (f : StandardOp) → Fin r → (Fin f.arity → Fin r) → Code .exact (multiRegs r d)
   | .bin f, dst, args => compileBinMulti isExact f dst (args (0 : Fin 2)) (args (1 : Fin 2))
   | .width, dst, _ =>
-    .seq (.op (.copy (multiScratch r d ⟨4,
-      by dsimp [multiScratchCount]; omega⟩) (multiWidthReg r d))) <|
+    .seq (.op (.copy (multiScratch r d ⟨4, by grind⟩) (multiWidthReg r d))) <|
     .seq ((splitWordCode d).rename (scratchEmbed r d (d + 5) (by omega))) <|
     copyFromScratch r d 5 (by omega) dst
 
 private def setupAddrMulti (r d : ℕ) (a : Fin r) : Code .exact (multiRegs r d) :=
   .seq (copyToScratch r d a 9 (by omega)) <|
   .seq ((assembleLimbsCode d).rename (scratchEmbed r d (d + 9) (by omega))) <|
-  .seq (.op (.copy (multiScratch r d ⟨1, by dsimp [multiScratchCount]; omega⟩)
-    (multiScratch r d ⟨5, by dsimp [multiScratchCount]; omega⟩))) <|
-  .seq (.op (.copy (multiScratch r d ⟨0, by dsimp [multiScratchCount]; omega⟩)
-    (multiBaseReg r d))) <|
-  .op (.copy (multiScratch r d ⟨10, by dsimp [multiScratchCount]; omega⟩) (multiWidthReg r d))
+  .seq (.op (.copy (multiScratch r d ⟨1, by grind⟩) (multiScratch r d ⟨5, by grind⟩))) <|
+  .seq (.op (.copy (multiScratch r d ⟨0, by grind⟩) (multiBaseReg r d))) <|
+  .op (.copy (multiScratch r d ⟨10, by grind⟩) (multiWidthReg r d))
 
 /-- Compile one source data instruction onto the multi-limb layout (`d = 3 * C` digits per logical
 register). -/
@@ -226,43 +213,39 @@ private theorem compileShiftMulti_execBounded {r d base S w₁ w₂ L : ℕ}
   obtain ⟨x₁, h₁, hr₁, hm₁, hmap₁, _⟩ :=
     copyToScratch_rel_exec (L := L) (by omega : 9 + d ≤ _) hrel j
   obtain ⟨h₂, hr₂, hw₁fit⟩ := copyWidthScratch_exec (L := L) hr₁
-  set x₂ := x₁.set (multiScratch r d ⟨4, by wram_omega⟩) w₁
+  set x₂ := x₁.set (multiScratch r d ⟨4, by grind⟩) w₁
   let hmA : d + 9 ≤ 7 * d + 14 := by omega
   have hmapA := (comap_slice_map hmA (show 9 + d ≤ d + 9 by omega) x₂).trans
     ((List.map_congr_left fun k hk => by
       obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hk
-      exact Function.update_of_ne (by fin_index [scratchSlice, multiScratch]) _ _).trans hmap₁)
+      grind).trans hmap₁)
   obtain ⟨za, hza, _, _, hza_out, hzam, _⟩ := assembleSatCode_exec hw₂
-    (x₂.comap (scratchEmbed r d _ hmA)) (by simpa [scratchEmbed, x₂, multiScratch] using hw₁fit)
+    (x₂.comap (scratchEmbed r d _ hmA)) (by grind)
     (bounded_of_map_eq hmapA (hrel.limbs_bounded j))
   obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hmA (assembleSatCode_isRegOnlyCode d) hr₂ hza hzam
   set s := min (src.regs j) w₁
+  have hval_j : value (radix w₂) (x₂.comap (scratchEmbed r d _ hmA)) (assembleIn d) = src.regs j :=
+    (value_of_map_eq hmapA).trans (hrel.reg_eq j)
   have hs_eq : (za.extend (scratchEmbed r d _ hmA) x₂).regs
-      (multiScratch r d ⟨5, by wram_omega⟩) = s :=
-    ((scratchEmbed_injective r d _ hmA).extend_apply za.regs x₂.regs (assembleOut d)).trans <| by
-      rw [hza_out,
-        show value (radix w₂) (x₂.comap (scratchEmbed r d _ hmA)) (assembleIn d) = src.regs j from
-          (value_of_map_eq hmapA).trans (hrel.reg_eq j)]
-      simp [x₂, assembleLim, scratchEmbed, multiScratch, s]
-  let saveSlot := multiScratch r d ⟨4 + 2 * d + 6, by wram_omega⟩
+      (multiScratch r d ⟨5, by grind⟩) = s := by grind
+  let saveSlot := multiScratch r d ⟨4 + 2 * d + 6, by grind⟩
   let x₄ := (za.extend (scratchEmbed r d _ hmA) x₂).set saveSlot s
   have hsfit : Fits w₂ s := hw₁fit.of_le (Nat.min_le_right _ _)
   have h₄ := copyEq (w := w₂) (L := L) (d := saveSlot) hs_eq
-  have hr₄ := multiRel_set_scratch hr₃ ⟨4 + 2 * d + 6, by wram_omega⟩ hsfit
+  have hr₄ := multiRel_set_scratch hr₃ ⟨4 + 2 * d + 6, by grind⟩ hsfit
   obtain ⟨x₅, h₅, hr₅, hm₅, hmap₅, hfr₅⟩ :=
     copyToScratch_rel_exec (L := L) (by omega : 4 + d ≤ _) hr₄ i
-  have hx₅s : x₅.regs saveSlot = s :=
-    (hfr₅ saveSlot (.inr (by dsimp [saveSlot]; omega))).trans (Function.update_self _ _ _)
-  let x₆ := x₅.set (multiScratch r d ⟨4 + d, by wram_omega⟩) s
-  have h₆ := copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨4 + d, by wram_omega⟩) hx₅s
-  have hr₆ := multiRel_set_scratch hr₅ ⟨4 + d, by wram_omega⟩ hsfit
+  have hx₅s : x₅.regs saveSlot = s := (hfr₅ saveSlot (.inr (by grind))).trans (by grind)
+  let x₆ := x₅.set (multiScratch r d ⟨4 + d, by grind⟩) s
+  have h₆ := copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨4 + d, by grind⟩) hx₅s
+  have hr₆ := multiRel_set_scratch hr₅ ⟨4 + d, by grind⟩ hsfit
   have hpm : x₆.mem = x.mem := hm₅.trans (hzam.trans hm₁)
   have hmapI (m : ℕ) (hm : m ≤ 7 * d + 14) (hi : 4 + d ≤ m) :
       (List.ofFn fun k : Fin d => (⟨4 + k.val, by omega⟩ : Fin m)).map
         (x₆.comap (scratchEmbed r d m hm)).regs = (multiLimbList r d i).map x₄.regs :=
     (comap_slice_map hm hi x₆).trans ((List.map_congr_left fun k hk => by
       obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hk
-      exact Function.update_of_ne (by fin_index [scratchSlice, multiScratch]) _ _).trans hmap₅)
+      grind).trans hmap₅)
   cases isLeft
   · simp only [Bool.false_eq_true, ↓reduceIte] at hev
     let hmR : 2 * d + 5 ≤ 7 * d + 14 := by omega
@@ -327,23 +310,14 @@ private theorem compileDivModMulti_execBounded {r d base S w₁ w₂ L : ℕ}
   have hdiv {z : Data (multiRegs r d)} (hrz : MultiRel r d base S w₁ w₂ src z)
       (hpos : 0 < src.regs j)
       (hveq : (if isMod then src.regs i % src.regs j else src.regs i / src.regs j) = v) :
-      ∃ y, ExecBounded w₂ L (runBinaryLimb (by dsimp [divModRegs]; omega) outOff
-          (by
-            dsimp [divModRegs, outOff]
-            split_ifs <;> omega) (divModCode d d) dst i j)
+      ∃ y, ExecBounded w₂ L (runBinaryLimb (by grind) outOff (by grind) (divModCode d d) dst i j)
           z y (divModSteps d d + 3 * d + 3) ∧
         MultiRel r d base S w₁ w₂ (src.set dst v) y ∧ y.mem = z.mem := by
-    refine runBinaryLimb_exec (by dsimp [divModRegs]; omega) (by dsimp [divModRegs]; omega)
-      (by
-        dsimp [divModRegs, outOff]
-        split_ifs <;> omega) (divModCode_isRegOnlyCode d d)
+    refine runBinaryLimb_exec (by grind) (by grind) (by grind) (divModCode_isRegOnlyCode d d)
       dst i j hrz hv fun u ha hb hva hvb => ?_
     obtain ⟨q, hq, hqb, hrb, hqv, hrv, hqm, _⟩ := divModCode_exec hw₂ d d u ha hb (hvb ▸ hpos)
     let outRegs : List (Fin (divModRegs d d)) :=
-      List.ofFn fun k : Fin d =>
-        ⟨outOff + k.val, by
-          dsimp [divModRegs, outOff]
-          split_ifs <;> omega⟩
+      List.ofFn fun k : Fin d => ⟨outOff + k.val, by grind⟩
     have hpick (regs : List (Fin (divModRegs d d))) (w : ℕ) (hr : regs = outRegs)
         (hb' : Bounded (radix w₂) q regs) (hv' : value (radix w₂) q regs = w) (he : w = v) :
         ∃ q', ExecWithin w₂ (divModCode d d) u q' (divModSteps d d) ∧
@@ -374,15 +348,10 @@ private theorem compileDivModMulti_execBounded {r d base S w₁ w₂ L : ℕ}
     let x₃ := (zz.extend (scratchEmbed r d _ hmZ) x₁).set (multiOneReg r d) 1
     have h₃ : ExecBounded (B := .exact) w₂ L (.op (.const (multiOneReg r d) 1)) _ x₃ 1 :=
       ExecBounded.const (by fits)
-    have hr₃ : MultiRel r d base S w₁ w₂ src x₃ :=
-      multiRel_frame_ge hr₂ (hr₂.tgt_bounded.set (by fits))
-        (fun j hj => Function.update_of_ne (by fin_index [multiOneReg]) _ _) rfl
-    have hflag : x₃.regs (multiScratch r d ⟨4 + d, by wram_omega⟩) = 1 ↔ src.regs j = 0 := by
-      have he := (scratchEmbed_injective r d _ hmZ).extend_apply zz.regs x₁.regs (isZeroOut d)
-      have hne : multiScratch r d ⟨4 + d, by wram_omega⟩ ≠ multiOneReg r d := by
-        fin_index [multiScratch, multiOneReg]
-      rw [show x₃.regs _ = zz.regs (isZeroOut d) from (Function.update_of_ne hne _ _).trans he,
-        hziff, show isZeroIn d = List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩ from rfl,
+    have hr₃ := multiRel_set_of_ge hr₂ (j := multiOneReg r d) (v := 1) (by grind) (by fits)
+    have hflag : x₃.regs (multiScratch r d ⟨4 + d, by grind⟩) = 1 ↔ src.regs j = 0 := by
+      have hreg : x₃.regs (multiScratch r d ⟨4 + d, by grind⟩) = zz.regs (isZeroOut d) := by grind
+      rw [hreg, hziff, show isZeroIn d = List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩ from rfl,
         (value_of_map_eq hmz).trans (hrel.reg_eq j)]
     have hx3_1 : x₃.regs (multiOneReg r d) = 1 := by simp [x₃]
     by_cases hj0 : src.regs j = 0
@@ -537,21 +506,19 @@ private theorem setupAddrMulti_exec {r d base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ 
   have ha_fit : Fits w₂ (src.regs a) := fits_idx_of_packed (by omega) (hrel.src_regs_lt a) hidx hfit
   have ha_le : src.regs a ≤ 2 ^ w₂ - 1 := Nat.le_sub_one_of_lt ha_fit
   have hval : (z.extend (scratchEmbed r d _ hmA) x₁).regs
-      (multiScratch r d ⟨5, by wram_omega⟩) = src.regs a := by
-    have h := (scratchEmbed_injective r d _ hmA).extend_apply z.regs x₁.regs (assembleOut d)
+      (multiScratch r d ⟨5, by grind⟩) = src.regs a := by
     have hv : value (radix w₂) (x₁.comap (scratchEmbed r d _ hmA)) (assembleIn d) = src.regs a :=
       (value_of_map_eq hma).trans (hrel.reg_eq a)
-    exact h.trans (by rw [hzout, hv, Nat.min_eq_left ha_le])
-  let hr3a := multiRel_set_scratch hr₂ ⟨1, by wram_omega⟩ ha_fit
-  let hr3b := multiRel_set_scratch hr3a ⟨0, by wram_omega⟩
+    grind [Nat.min_eq_left ha_le]
+  let hr3a := multiRel_set_scratch hr₂ ⟨1, by grind⟩ ha_fit
+  let hr3b := multiRel_set_scratch hr3a ⟨0, by grind⟩
     (hr3a.base_eq ▸ hr3a.tgt_bounded.1 (multiBaseReg r d))
-  let hr3c := multiRel_set_scratch hr3b ⟨10, by wram_omega⟩
+  let hr3c := multiRel_set_scratch hr3b ⟨10, by grind⟩
     (hr3b.width_eq ▸ hr3b.tgt_bounded.1 (multiWidthReg r d))
-  have h₃ := (copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨1, by wram_omega⟩) hval).seq <|
-    (copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨0, by wram_omega⟩) hr3a.base_eq).seq <|
-    copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨10, by wram_omega⟩) hr3b.width_eq
-  exact ⟨_, (h₁.seq (h₂.seq h₃)).mono (by omega), hr3c, hzm.trans hm₁,
-    by simp [multiScratch, Fin.ext_iff], by simp [multiScratch, Fin.ext_iff], by simp⟩
+  have h₃ := (copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨1, by grind⟩) hval).seq <|
+    (copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨0, by grind⟩) hr3a.base_eq).seq <|
+    copyEq (w := w₂) (L := L) (d := multiScratch r d ⟨10, by grind⟩) hr3b.width_eq
+  exact ⟨_, (h₁.seq (h₂.seq h₃)).mono (by omega), hr3c, hzm.trans hm₁, by grind, by grind, by grind⟩
 
 /-- Every frontier-bounded source data instruction over `wordBasis isExact` is simulated by
 `compileOpMulti` under the tight frontier `base + packedWords S w₁ w₂` whenever `2 ≤ w₂` and
@@ -621,8 +588,7 @@ theorem compileOpMulti_execBounded {isExact : Bool} {C r base S w₁ w₂ maxBit
     obtain ⟨z, hz, hzm, _, _, _, hzb, hzval⟩ := readWordLimbsCode_execBounded (d := d)
       (x := u.comap (scratchEmbed r d _ hm)) hw₂ hcap hb hfit (hru.tgt_bounded.comap _) hu0 hu1 hu10
     have h₂ := hz.rename (scratchEmbed_injective r d _ hm)
-    have hr₂ := multiRel_frame_ge hru (h₂.bounded hru.tgt_bounded)
-      (fun k hk => Function.extend_apply' _ _ _ fun ⟨_, hl⟩ => by fin_index [d]) hzm
+    have hr₂ := multiRel_frame_ge hru (h₂.bounded hru.tgt_bounded) (fun _ _ => by grind) hzm
     have hext := extend_slice_map hm (show 14 + d ≤ 14 + d by omega) z u
     obtain ⟨y, h₃, hr₃, hm₃⟩ := copyFromScratch_exec (L := L) (by omega) hr₂ dst
       (hrel.packed.read_eq _ hb ▸ readWord_lt base w₁ w₂ tgt.mem (src.regs a))
@@ -640,16 +606,15 @@ theorem compileOpMulti_execBounded {isExact : Bool} {C r base S w₁ w₂ maxBit
     obtain ⟨z, hz, hzm, _⟩ := writeWordLimbsCode_execBounded (d := d)
       (x := v.comap (scratchEmbed r d _ hm)) hw₂ hcap hb hfit (hrv.tgt_bounded.comap _)
       (bounded_of_map_eq hms (hru.limbs_bounded s))
-      ((hfrv _ (.inl (by simp))).trans hu0) ((hfrv _ (.inl (by simp))).trans hu1)
-      ((hfrv _ (.inl (by simp))).trans hu10)
+      ((hfrv _ (.inl (by grind))).trans hu0) ((hfrv _ (.inl (by grind))).trans hu1)
+      ((hfrv _ (.inl (by grind))).trans hu10)
     have h₂ := hz.rename (scratchEmbed_injective r d _ hm)
     have hwm : z.mem = writeWord base w₁ w₂ tgt.mem (src.regs a) (src.regs s) := by
       rw [hzm, Data.comap_mem, hmv, hmu,
         show limbRegs d = List.ofFn fun k : Fin d => ⟨14 + k.val, by omega⟩ from rfl,
         (value_of_map_eq hms).trans (hru.reg_eq s)]
     have hfr := multiRel_frame_ge hrv (y := ⟨(z.extend (scratchEmbed r d _ hm) v).regs, v.mem⟩)
-      ⟨(h₂.bounded hrv.tgt_bounded).1, hrv.tgt_bounded.2⟩
-      (fun k hk => Function.extend_apply' _ _ _ fun ⟨_, hl⟩ => by fin_index [d]) rfl
+      ⟨(h₂.bounded hrv.tgt_bounded).1, hrv.tgt_bounded.2⟩ (fun _ _ => by grind) rfl
     exact ⟨_, (hu.seq (hv.seq h₂)).mono (by dsimp only [multiStepFactor, d] at *; nlinarith),
       { hfr with
         tgt_bounded := h₂.bounded hrv.tgt_bounded
@@ -746,9 +711,7 @@ def compileCodeMultiWithRand (isExact : Bool) (C : ℕ) {r : ℕ}
 placeholder on `Code.rand`. -/
 def compileCodeMulti (isExact : Bool) (C : ℕ) {r : ℕ} :
     Code (wordBasis isExact) r → Code .exact (multiRegs r (3 * C)) :=
-  compileCodeMultiWithRand isExact C fun _ _ =>
-    .rand ⟨0, by dsimp [multiRegs, multiScratchCount]; omega⟩ ⟨0,
-    by dsimp [multiRegs, multiScratchCount]; omega⟩
+  compileCodeMultiWithRand isExact C fun _ _ => .rand ⟨0, by grind⟩ ⟨0, by grind⟩
 
 private abbrev mkLoop {B : Basis} {r : ℕ} (isUntil : Bool) : Cond r → Code B r → Code B r :=
   if isUntil then .loopUntil else .loop

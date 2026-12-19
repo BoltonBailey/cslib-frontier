@@ -103,10 +103,7 @@ private theorem liftEnd_exec [DecidableEq ι] {c : WordRAM.Code .exact 10} {w₂
   exact ⟨hrun, hyb, by simp [hwt],
     fun t' hne => AddressSpace.Data.embedWordRAM_addressSpaces_ne hne x _,
     fun i => embed12_inj.extend_apply z.regs x.regs i,
-    fun i hi => Function.extend_apply' z.regs x.regs i fun ⟨j, hj⟩ => by
-      have := congrArg Fin.val hj
-      dsimp at this
-      omega⟩
+    fun i hi => Function.extend_apply' z.regs x.regs i fun ⟨_, hj⟩ => by grind⟩
 
 private theorem liftPackedEnd_exec [DecidableEq ι] {base N w₁ w₂ : ℕ} {t : ι}
     (ht : (σ t).canWrite = true) {x : AddressSpace.Data ι 12} (hw₂ : 0 < w₂) (hx : x.Bounded w₂)

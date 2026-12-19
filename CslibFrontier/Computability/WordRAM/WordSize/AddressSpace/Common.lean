@@ -52,6 +52,15 @@ open Cslib.WordRAM.Multiword.Exact (clearCode isRegOnly_clearCode exec_clearCode
 
 variable {ι : Type*} {σ : AddressSpaceSig ι}
 
+@[local grind =] private theorem asData_set_regs_apply {r : ℕ} (x : AddressSpace.Data ι r)
+    (i j : Fin r) (v : ℕ) : (x.set i v).regs j = if j = i then v else x.regs j := by
+  simp [AddressSpace.Data.set, Function.update_apply]
+
+@[local grind =] private theorem asData_setAddressSpace_apply [DecidableEq ι] {r : ℕ}
+    (x : AddressSpace.Data ι r) (t p : ι) (bank : WordRAM.AddressSpace) :
+    (x.setAddressSpace t bank).addressSpaces p = if p = t then bank else x.addressSpaces p := by
+  simp [AddressSpace.Data.setAddressSpace, Function.update_apply]
+
 /-! ## Packed-frontier bounds and simulation postconditions -/
 
 /-- Monotonicity of `Fits w₂ (base + packedWords s w₁ w₂)` in the logical frontier `s`. -/
@@ -243,31 +252,18 @@ private theorem port_update_rel [DecidableEq ι] {r r₀ R k w₁ w₂ nxt : ℕ
     (hynxt : y.regs (L.sizeReg (portIdx t)) = nxt)
     (hysz : ∀ p, p ≠ t → y.regs (L.sizeReg (portIdx p)) = tgt.regs (L.sizeReg (portIdx p))) :
     ASPortRel L regRel w₁ w₂ portIdx baseOf (src.setAddressSpace t sbank) y ∧
-      ∀ p a, a < baseOf p → (y.addressSpaces p).mem a = (tgt.addressSpaces p).mem a := by
-  refine ⟨⟨hrel.src_bounded.setAddressSpace hsbb, hyb, fun p => ?_, fun p => ?_, hweq, hreg,
-    fun p => ?_, fun p => ?_, fun p => ?_⟩, fun p addr ha => ?_⟩
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace] using hsbw
-    · simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.src_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · exact hytw
-    · rw [hyo p hne]
-      exact hrel.tgt_width p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hytf, hsbf]
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.frontier_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simp [AddressSpace.Data.setAddressSpace, hynxt, hsbf]
-    · rw [hysz p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.size_eq p
-  · rcases eq_or_ne p t with rfl | hne
-    · simpa [AddressSpace.Data.setAddressSpace, hsbf] using hypack
-    · rw [hyo p hne]
-      simpa [AddressSpace.Data.setAddressSpace, Function.update_of_ne hne] using hrel.packed p
-  · rcases eq_or_ne p t with rfl | hne
-    · exact hybg addr ha
-    · rw [hyo p hne]
+      ∀ p a, a < baseOf p → (y.addressSpaces p).mem a = (tgt.addressSpaces p).mem a :=
+  ⟨⟨hrel.src_bounded.setAddressSpace hsbb, hyb,
+    fun p => by grind [hrel.src_width p],
+    fun p => by by_cases hp : p = t <;> grind [hrel.tgt_width p],
+    hweq, hreg,
+    fun p => by grind [hrel.frontier_eq p], fun p => by grind [hrel.size_eq p],
+    fun p => by
+      rcases eq_or_ne p t with rfl | hne
+      · simpa [AddressSpace.Data.setAddressSpace, hsbf] using hypack
+      · rw [hyo p hne, asData_setAddressSpace_apply, ite_eq_right hne]
+        exact hrel.packed p⟩,
+    fun p addr ha => by by_cases hp : p = t <;> grind⟩
 
 /-- Bounded flat-memory simulation contract for compiling a single `WordRAM.Op` into `code` within
 `T` target steps, preserving `widthSlot`, `regRel`, `PackedMem`, and cells below `base`. -/
@@ -549,9 +545,9 @@ private theorem setupResizeCode_exec [DecidableEq ι] {r₀ R k w w₁ sf : ℕ}
   have hne (j : Fin R) (hj : L.kept j) (m : Fin 12) : j ≠ L.rmap m :=
     fun h => L.rmap_not_kept m (h ▸ hj)
   have hr1 : (x.set (L.rmap 0) base).regs (L.embed L.widthSlot) = w₁ := by
-    simp [AddressSpace.Data.set, hne _ L.width_kept 0, hweq]
+    grind [hne _ L.width_kept 0]
   have hr2 : ((x.set (L.rmap 0) base).set (L.rmap 9) w₁).regs (L.sizeReg q) = sf := by
-    simp [AddressSpace.Data.set, hne _ (L.size_kept q) 9, hne _ (L.size_kept q) 0, hseq]
+    grind [hne _ (L.size_kept q) 9, hne _ (L.size_kept q) 0]
   have hc1 : CodeExecPeak (σ := σ) (B := .exact) w (.op (.copy (L.rmap 9) (L.embed L.widthSlot)))
       (x.set (L.rmap 0) base) (fun z pk => z = (x.set (L.rmap 0) base).set (L.rmap 9) w₁ ∧
         ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
@@ -561,15 +557,14 @@ private theorem setupResizeCode_exec [DecidableEq ι] {r₀ R k w w₁ sf : ℕ}
       (fun z pk => z = ((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf ∧
         ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
     hr2 ▸ CodeExecPeak.copy
-  refine ⟨((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf,
+  exact ⟨((x.set (L.rmap 0) base).set (L.rmap 9) w₁).set (L.rmap 10) sf,
     CodeExecPeak.seq_eq_same (CodeExecPeak.const hfitB) (fun _ => le_rfl)
       (CodeExecPeak.seq_eq_same hc1 (fun _ => le_rfl) hc2),
     ((hx.set hfitB).set (hweq ▸ hx.1 _)).set (hseq ▸ hx.1 _), rfl,
-    fun j hj => by simp [AddressSpace.Data.set, hne j hj 10, hne j hj 9, hne j hj 0],
-    by simp [AddressSpace.Data.set, L.rmap_inj.ne (show (0 : Fin 12) ≠ 10 by decide),
+    fun j hj => by grind [hne j hj 10, hne j hj 9, hne j hj 0],
+    by grind [L.rmap_inj.ne (show (0 : Fin 12) ≠ 10 by decide),
       L.rmap_inj.ne (show (0 : Fin 12) ≠ 9 by decide)],
-    by simp [AddressSpace.Data.set, L.rmap_inj.ne (show (9 : Fin 12) ≠ 10 by decide)],
-    Function.update_self _ _ _⟩
+    by grind [L.rmap_inj.ne (show (9 : Fin 12) ≠ 10 by decide)], by grind⟩
 
 private theorem bumpSizeCode_exec [DecidableEq ι] {r₀ R k w cur nxt : ℕ}
     (L : ASLayout r₀ R k) {op : BinOp} {q : Fin k} {x : AddressSpace.Data ι R}
@@ -581,19 +576,14 @@ private theorem bumpSizeCode_exec [DecidableEq ι] {r₀ R k w cur nxt : ℕ}
     y.Bounded w ∧ y.addressSpaces = x.addressSpaces ∧ y.regs (L.sizeReg q) = nxt ∧
     ∀ j, L.kept j → j ≠ L.sizeReg q → y.regs j = x.regs j := by
   have h1 : Fits w 1 := Nat.one_lt_two_pow hw.ne'
+  have hne0 : L.sizeReg q ≠ L.rmap 0 := fun h => L.rmap_not_kept 0 (h ▸ L.size_kept q)
   have he : CodeExecPeak (σ := σ) w (.op (.exactBin op (L.sizeReg q) (L.sizeReg q) (L.rmap 0)))
       (x.set (L.rmap 0) 1)
       (fun z pk => z = _ ∧ ∀ p, pk p = (x.addressSpaces p).frontier) 1 :=
-    CodeExecPeak.exactBin (by
-      change op.evalExact (Function.update x.regs (L.rmap 0) 1 (L.sizeReg q))
-        (Function.update x.regs (L.rmap 0) 1 (L.rmap 0)) = some nxt
-      rw [Function.update_of_ne (fun h : L.sizeReg q = L.rmap 0 =>
-          L.rmap_not_kept 0 (h ▸ L.size_kept q)), Function.update_self, hcur]
-      exact hev) hfit
+    CodeExecPeak.exactBin (by grind) hfit
   exact ⟨CodeExecPeak.seq_eq_same (CodeExecPeak.const h1) (fun _ => le_rfl) he,
-    (hx.set h1).set hfit, rfl, Function.update_self _ _ _,
-    fun j hjk hjn => (Function.update_of_ne hjn _ _).trans
-      (Function.update_of_ne (fun h : j = L.rmap 0 => L.rmap_not_kept 0 (h ▸ hjk)) _ _)⟩
+    (hx.set h1).set hfit, rfl, by grind,
+    fun j hjk hjn => by grind [show j ≠ L.rmap 0 from fun h => L.rmap_not_kept 0 (h ▸ hjk)]⟩
 
 private theorem resize_bump_step [DecidableEq ι] {r r₀ R k w₁ w₂ nxt : ℕ}
     {L : ASLayout r₀ R k} {regRel : (Fin r → ℕ) → (Fin r₀ → ℕ) → Prop}

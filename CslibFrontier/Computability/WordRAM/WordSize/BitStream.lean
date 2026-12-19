@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
 public import CslibFrontier.Computability.WordRAM.StoreFree
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.FinCases
@@ -644,6 +644,9 @@ theorem packMemPrefix_spec {base S w₁ w₂ : ℕ} (hw₂ : 0 < w₂) {srcMem b
 
 /-! ## Section 4: Guarded tight two-word slice programs (`Code .exact 10`) -/
 
+attribute [scoped grind =] Data.set_regs_self Data.set_regs_of_ne Data.comap_regs
+  Fin.val_castAdd Fin.val_natAdd
+
 private theorem maskSetupCode_execBounded {bOff k w₂ L : ℕ} {x : Data 10}
     (hb : bOff < w₂) (hkw : k ≤ w₂) (hr5 : x.regs 5 = bOff) (hr8 : x.regs 8 = w₂)
     (hr9 : x.regs 9 = k) :
@@ -969,16 +972,9 @@ theorem writeSliceCode_execBounded {base wOff bOff k w₂ val L : ℕ} {x : Data
         (by omega), by simp only [hxsm1, ydm, mem₁, BitPackedArray.writeBitSlice,
           Function.update_of_ne hne, Nat.shiftRight_zero, Nat.shiftLeft_zero, w0, d0, w1, d1,
           k₀, k₁],
-        (hxsr1 0 (by decide) (by decide)).trans yd0, (hxsr1 1 (by decide) (by decide)).trans yd1,
-        (hxsr1 2 (by decide) (by decide)).trans yd2, (hxsr1 3 (by decide) (by decide)).trans yd3,
-        (hxsr1 5 (by decide) (by decide)).trans yd5⟩
+        by grind, by grind, by grind, by grind, by grind⟩
     · refine ⟨by rw [Data.set_mem, hxsm0, hbm, writeBitSlice_eq_low hle]; simp [w0, d0,
-          show k₀ = k by omega],
-        by simp [hxsr0 0 (by decide) (by decide), hb0],
-        by simp [hxsr0 1 (by decide) (by decide), hb1],
-        by simp [hxsr0 2 (by decide) (by decide), hb2],
-        by simp [hxsr0 3 (by decide) (by decide), hb3],
-        by simp [hxsr0 5 (by decide) (by decide), hb5]⟩
+          show k₀ = k by omega], by grind, by grind, by grind, by grind, by grind⟩
 
 /-! ## Section 5: Overflow-free offset setup and single-register word access -/
 
@@ -1115,6 +1111,20 @@ used by `readWordLimbsCode d` and `writeWordLimbsCode d`. -/
 abbrev limbRegs (d : ℕ) : List (Fin (14 + d)) :=
   List.ofFn (Fin.natAdd 14)
 
+/-- `limbRegs d` contains no duplicate registers. -/
+theorem limbRegs_nodup (d : ℕ) : (limbRegs d).Nodup :=
+  List.nodup_ofFn.mpr (Fin.natAdd_injective d 14)
+
+/-- A register belongs to `limbRegs d` iff its index is at least `14`. -/
+@[scoped grind =] theorem mem_limbRegs_iff {d : ℕ} {g : Fin (14 + d)} :
+    g ∈ limbRegs d ↔ 14 ≤ g.val := by
+  constructor
+  · intro hg
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
+    simp
+  · intro hg
+    exact List.mem_ofFn.mpr ⟨⟨g.val - 14, by omega⟩, Fin.ext (by dsimp; omega)⟩
+
 private abbrev embed10 (d : ℕ) (i : Fin 10) : Fin (14 + d) :=
   Fin.castAdd d (Fin.castAdd 4 i)
 
@@ -1193,19 +1203,16 @@ def writeWordLimbsCode (d : ℕ) : Code .exact (14 + d) :=
 private theorem embed10_inj (d : ℕ) : Function.Injective (embed10 d) :=
   (Fin.castAdd_injective 14 d).comp (Fin.castAdd_injective 10 4)
 
-private theorem hreg_ne {d : ℕ} {i j : Fin 14} (h : i ≠ j) : hreg d i ≠ hreg d j :=
-  fun he => h (Fin.castAdd_injective 14 d he)
+@[local grind =] private theorem embed10_eq_hreg {d : ℕ} (i : Fin 10) :
+    embed10 d i = hreg d ⟨i.val, by omega⟩ := rfl
 
-private theorem ext_in {d : ℕ} (z : Data 10) (x : Data (14 + d)) (i : Fin 10) (j : Fin 14)
-    (hij : i.val = j.val) : (z.extend (embed10 d) x).regs (hreg d j) = z.regs i :=
-  Data.extend_regs_of_eq (embed10_inj d) z x i (hreg d j) (Fin.ext hij)
+@[local grind =] private theorem ext_in {d : ℕ} (z : Data 10) (x : Data (14 + d)) (j : Fin 14)
+    (hj : j.val < 10) : (z.extend (embed10 d) x).regs (hreg d j) = z.regs ⟨j.val, hj⟩ :=
+  Data.extend_regs_of_eq (embed10_inj d) z x ⟨j.val, hj⟩ (hreg d j) (Fin.ext rfl)
 
-private theorem ext_outside {d : ℕ} {z : Data 10} {x : Data (14 + d)} {g : Fin (14 + d)}
-    (hg : 10 ≤ g.val) : (z.extend (embed10 d) x).regs g = x.regs g :=
-  Data.extend_regs_of_forall_ne z x g fun j h => by
-    have := congrArg Fin.val h
-    dsimp at this
-    omega
+@[local grind =] private theorem ext_outside {d : ℕ} {z : Data 10} {x : Data (14 + d)}
+    {g : Fin (14 + d)} (hg : 10 ≤ g.val) : (z.extend (embed10 d) x).regs g = x.regs g :=
+  Data.extend_regs_of_forall_ne z x g fun j h => by grind
 
 private theorem bOff_add_chunk_lt {bOff chunk w₂ : ℕ} (hb : bOff < w₂)
     (hc : chunk ≤ w₂ / 2) : bOff + chunk < 2 ^ w₂ := by
@@ -1317,19 +1324,9 @@ private theorem limbsSetup_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data 
   have hren := hz.rename hinj
   have hseq : ExecBounded w₂ (base + packedWords S w₁ w₂) (limbsSetupCode d) x
       (z.extend (embed10 d) x₁) 18 := hpre_eb.seq hren
-  refine ⟨z.extend (embed10 d) x₁, hseq, hseq.bounded hx, hzm.trans hm₁, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, fun g hg => ?_⟩
-  · rw [ext_in z x₁ 0 0 rfl, hz0]
-  · rw [ext_in z x₁ 1 1 rfl, hz1]
-  · rw [ext_outside (by simp), h10]
-  · rw [ext_outside (by simp), h11]
-  · rw [ext_outside (by simp), h12]
-  · rw [ext_outside (by simp), h13]
-  · change (z.extend (embed10 d) x₁).regs (embed10 d 3) = _
-    rw [Data.extend_regs_of_eq hinj z x₁ 3 _ rfl, hz3, wideWordOffset_eq_mul_div hwpos]
-  · change (z.extend (embed10 d) x₁).regs (embed10 d 5) = _
-    rw [Data.extend_regs_of_eq hinj z x₁ 5 _ rfl, hz5, wideBitOffset_eq_mul_mod]
-  · rw [ext_outside (by omega), hhi g hg]
+  refine ⟨z.extend (embed10 d) x₁, hseq, hseq.bounded hx, hzm.trans hm₁,
+    by grind, by grind, by grind, by grind, by grind, by grind,
+    by grind [wideWordOffset_eq_mul_div hwpos], by grind [wideBitOffset_eq_mul_mod], by grind⟩
 
 private theorem limbTail_execBounded {d base S w₁ w₂ pos rem : ℕ} {x : Data (14 + d)}
     (hw₂ : 2 ≤ w₂) (hrem_fit : Fits w₂ rem) (hend : pos + rem ≤ S * w₁)
@@ -1348,10 +1345,8 @@ private theorem limbTail_execBounded {d base S w₁ w₂ pos rem : ℕ} {x : Dat
         g ≠ hreg d 11 → y.regs g = x.regs g := by
   obtain ⟨x₁, hm, h1m, h19, h1f⟩ := minRem_execBounded (L := base + packedWords S w₁ w₂) hr11 hr12
   obtain ⟨y, ha, hym, hy11, hycur, hyf⟩ := advanceCursor_execBounded hw₂ hrem_fit hend hfit
-    (by rw [h1f _ (hreg_ne (by decide)), hr3]) (by rw [h1f _ (hreg_ne (by decide)), hr5])
-    h19 (by rw [h1f _ (hreg_ne (by decide)), hr11]) (by rw [h1f _ (hreg_ne (by decide)), hr13])
-  exact ⟨y, hm.seq ha, hym.trans h1m, hy11, hycur,
-    fun g h3 h4 h5 h9 h11 => (hyf g h3 h4 h5 h11).trans (h1f g h9)⟩
+    (by grind) (by grind) h19 (by grind) (by grind)
+  exact ⟨y, hm.seq ha, hym.trans h1m, hy11, hycur, by grind⟩
 
 private structure LimbInv (d base w₁ w₂ pos rem : ℕ) (x : Data (14 + d)) : Prop where
   bdd : x.Bounded w₂
@@ -1361,16 +1356,6 @@ private structure LimbInv (d base w₁ w₂ pos rem : ℕ) (x : Data (14 + d)) :
   r12 : x.regs (hreg d 12) = w₂ / 2
   r13 : x.regs (hreg d 13) = w₂
   cur : 0 < rem → x.regs (hreg d 3) = base + pos / w₂ ∧ x.regs (hreg d 5) = pos % w₂
-
-private theorem limbReg_ne {d : ℕ} {g : Fin (14 + d)} (hg : 14 ≤ g.val) (i : Fin 14) :
-    g ≠ hreg d i := fun h => by
-  have := congrArg Fin.val h
-  dsimp at this
-  omega
-
-private theorem limbRegs_ge (d : ℕ) {g : Fin (14 + d)} (hg : g ∈ limbRegs d) : 14 ≤ g.val := by
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
-  simp
 
 private theorem limbStep_execBounded {d base S w₁ w₂ pos rem Tmid : ℕ}
     {zeroC mid : Code .exact (14 + d)} {x : Data (14 + d)} {Q : Data (14 + d) → Prop}
@@ -1399,60 +1384,30 @@ private theorem limbStep_execBounded {d base S w₁ w₂ pos rem Tmid : ℕ}
       x₄.regs (hreg d 1) = x.regs (hreg d 1) ∧ Q x₄ := by
   have hstep0 : ExecBounded (B := .exact) w₂ (base + packedWords S w₁ w₂)
       (.op (.const (hreg d 4) 0)) x (x.set (hreg d 4) 0) 1 := ExecBounded.const (fits_zero w₂)
-  have hne4 (i : Fin 14) (h : i ≠ 4) :
-      (x.set (hreg d 4) 0).regs (hreg d i) = x.regs (hreg d i) := by
-    have h' : hreg d i ≠ hreg d 4 := hreg_ne h
-    simp [h']
   rcases Nat.eq_zero_or_pos rem with rfl | hrem
   · obtain ⟨x₁, hz, hkeep, hq⟩ := hzero rfl
     have hst : ExecBounded w₂ (base + packedWords S w₁ w₂) (limbStepCode d zeroC mid) x x₁
         (Tmid + 20) :=
-      (hstep0.seq (ExecBounded.branch_pos (by simp [Cond.Holds, hne4 11 (by decide), hi.r11])
-        hz)).mono (by omega)
-    exact ⟨x₁, hst, ⟨hst.bounded hi.bdd, (hkeep 0 (by decide)).trans hi.r0,
-      (hkeep 10 (by decide)).trans hi.r10, (hkeep 11 (by decide)).trans hi.r11,
-      (hkeep 12 (by decide)).trans hi.r12, (hkeep 13 (by decide)).trans hi.r13, by omega⟩,
-      hkeep 1 (by decide), hq⟩
-  · have h1keep {x₁ : Data (14 + d)}
-        (h1f : ∀ g, g ≠ hreg d 9 → x₁.regs g = (x.set (hreg d 4) 0).regs g)
-        (i : Fin 14) (h4 : i ≠ 4) (h9 : i ≠ 9) : x₁.regs (hreg d i) = x.regs (hreg d i) := by
-      have h4' : hreg d i ≠ hreg d 4 := hreg_ne h4
-      rw [h1f _ (hreg_ne h9)]
-      simp [h4']
-    obtain ⟨x₁, hm1, h1m, h1_9, h1f⟩ := minRem_execBounded (rem := rem) (w₂ := w₂)
+      (hstep0.seq (ExecBounded.branch_pos (by simp [Cond.Holds, hi.r11]) hz)).mono (by omega)
+    exact ⟨x₁, hst, ⟨hst.bounded hi.bdd, by grind [hi.r0], by grind [hi.r10], by grind [hi.r11],
+      by grind [hi.r12], by grind [hi.r13], by omega⟩, hkeep 1 (by decide), hq⟩
+  · obtain ⟨x₁, hm1, h1m, h1_9, h1f⟩ := minRem_execBounded (rem := rem) (w₂ := w₂)
       (L := base + packedWords S w₁ w₂) (x := x.set (hreg d 4) 0)
-      (by rw [hne4 11 (by decide), hi.r11]) (by rw [hne4 12 (by decide), hi.r12])
+      (by simp [hi.r11]) (by simp [hi.r12])
     obtain ⟨h3, h5⟩ := hi.cur hrem
     obtain ⟨x₃, hmd, h30, h31, h33, h35, h3_10, h3_11, h3_12, h3_13, hq⟩ := hmid hrem x₁
-      ((hstep0.seq hm1).bounded hi.bdd) h1m (by rw [h1keep h1f 0 (by decide) (by decide), hi.r0])
-      (h1keep h1f 1 (by decide) (by decide)) (by rw [h1keep h1f 3 (by decide) (by decide), h3])
-      (by rw [h1keep h1f 5 (by decide) (by decide), h5]) h1_9
-      (by rw [h1keep h1f 10 (by decide) (by decide), hi.r10])
-      (by rw [h1keep h1f 11 (by decide) (by decide), hi.r11])
-      (by rw [h1keep h1f 12 (by decide) (by decide), hi.r12])
-      (by rw [h1keep h1f 13 (by decide) (by decide), hi.r13])
-      fun g hg => by
-        rw [h1f g (limbReg_ne hg 9)]
-        simp [limbReg_ne hg 4]
+      ((hstep0.seq hm1).bounded hi.bdd) h1m (by grind [hi.r0]) (by grind) (by grind) (by grind)
+      h1_9 (by grind [hi.r10]) (by grind [hi.r11]) (by grind [hi.r12]) (by grind [hi.r13])
+      (by grind)
     obtain ⟨x₄, htl, h4m, h4_11, h4cur, h4f⟩ :=
       limbTail_execBounded (x := x₃) hw₂ (hi.r11 ▸ hi.bdd.1 _)
       hend hfit h33 h35 h3_11 h3_12 h3_13
-    have hne_rem : rem ≠ 0 := by omega
     have hst : ExecBounded w₂ (base + packedWords S w₁ w₂) (limbStepCode d zeroC mid) x x₄
         (Tmid + 20) :=
       (hstep0.seq (ExecBounded.branch_neg
-        (by simp [Cond.Holds, hne4 11 (by decide), hi.r11, hne_rem])
-        (hm1.seq (hmd.seq htl)))).mono (by omega)
-    have h4keep (i : Fin 14) (h : i ∉ ([3, 4, 5, 9, 11] : List (Fin 14))) :
-        x₄.regs (hreg d i) = x₃.regs (hreg d i) := by
-      simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at h
-      exact h4f _ (hreg_ne h.1) (hreg_ne h.2.1) (hreg_ne h.2.2.1) (hreg_ne h.2.2.2.1)
-        (hreg_ne h.2.2.2.2)
-    exact ⟨x₄, hst, ⟨hst.bounded hi.bdd, (h4keep 0 (by decide)).trans h30,
-      (h4keep 10 (by decide)).trans h3_10, h4_11, (h4keep 12 (by decide)).trans h3_12,
-      (h4keep 13 (by decide)).trans h3_13, h4cur⟩, (h4keep 1 (by decide)).trans h31,
-      hq x₄ h4m fun g hg => h4f g (limbReg_ne hg 3) (limbReg_ne hg 4) (limbReg_ne hg 5)
-        (limbReg_ne hg 9) (limbReg_ne hg 11)⟩
+        (by simp [Cond.Holds, hi.r11, Nat.ne_of_gt hrem]) (hm1.seq (hmd.seq htl)))).mono (by omega)
+    exact ⟨x₄, hst, ⟨hst.bounded hi.bdd, by grind, by grind, h4_11, by grind, by grind, h4cur⟩,
+      by grind, hq x₄ h4m (by grind)⟩
 
 private theorem readLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (Fin (14 + d)))
     (hw₂ : 2 ≤ w₂) (hdisj : ∀ g ∈ regs, 14 ≤ g.val) (hnodup : regs.Nodup)
@@ -1482,31 +1437,19 @@ private theorem readLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (F
         ∀ g : Fin (14 + d), 14 ≤ g.val → g ≠ reg → x₄.regs g = x.regs g)
       hw₂ hend hfit hi
       (fun hrz => ⟨(x.set (hreg d 4) 0).set reg 0, ExecBounded.const (fits_zero w₂),
-        fun i h4 => by simp [(limbReg_ne hreg_ge i).symm, hreg_ne h4],
-        rfl, by simp [chunk, hrz, readBits], fun g hg hgr => by simp [hgr, limbReg_ne hg 4]⟩)
+        by grind, rfl, by simp [chunk, hrz, readBits], by grind⟩)
       fun _ x₁ hx₁ h1m h10 h11 h13 h15 h19 h1_10 h1_11 h1_12 h1_13 h1hi => by
         obtain ⟨z, hz, hzm, hz0, hz1, hz3, hz5, hz2⟩ := readSliceCode_execBounded (by omega)
           (hx₁.comap (embed10 d)) h13 h15 h19 fun hk =>
             sliceBounds_of_interval hwpos hk (by omega) hfit
         let x₂ := z.extend (embed10 d) x₁
-        have hin (i : Fin 10) (j : Fin 14) (hij : i.val = j.val) :
-            (x₂.set reg (x₂.regs (hreg d 2))).regs (hreg d j) = z.regs i := by
-          simp [x₂, (limbReg_ne hreg_ge j).symm, ext_in z x₁ i j hij]
-        have hout (i : Fin 14) (hi10 : 10 ≤ i.val) :
-            (x₂.set reg (x₂.regs (hreg d 2))).regs (hreg d i) = x₁.regs (hreg d i) := by
-          rw [Data.set_regs, Function.update_of_ne (limbReg_ne hreg_ge i).symm,
-            ext_outside (by simpa using hi10)]
         refine ⟨x₂.set reg (x₂.regs (hreg d 2)), (hz.rename (embed10_inj d)).seq ExecBounded.copy,
-          (hin 0 0 rfl).trans (hz0.trans h10), (hin 1 1 rfl).trans (hz1.trans h11),
-          (hin 3 3 rfl).trans hz3, (hin 5 5 rfl).trans hz5, (hout 10 (by decide)).trans h1_10,
-          (hout 11 (by decide)).trans h1_11, (hout 12 (by decide)).trans h1_12,
-          (hout 13 (by decide)).trans h1_13, fun x₄ h4m h4f => ⟨h4m.trans (hzm.trans h1m), ?_,
-            fun g hg hgr => by
-              rw [h4f g hg, Data.set_regs, Function.update_of_ne hgr, ext_outside (by omega),
-                h1hi g hg]⟩⟩
-        rw [h4f reg hreg_ge, Data.set_regs, Function.update_self, ext_in z x₁ 2 2 rfl, hz2,
-          Data.comap_mem, h1m, ← readBits_eq_readBitSlice (Nat.mod_lt pos hwpos) (by omega),
-          Nat.mul_comm, Nat.div_add_mod]
+          by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind,
+          fun x₄ h4m h4f => ⟨h4m.trans (hzm.trans h1m), ?_, by grind⟩⟩
+        have hz2' : x₄.regs reg = z.regs 2 := by grind
+        rw [hz2', hz2, Data.comap_mem, h1m,
+          ← readBits_eq_readBitSlice (Nat.mod_lt pos hwpos) (by omega), Nat.mul_comm,
+          Nat.div_add_mod]
     have hcap' : rem - chunk ≤ gs.length * (w₂ / 2) := by
       simp only [List.length_cons, Nat.add_one_mul] at hcap
       omega
@@ -1556,30 +1499,21 @@ private theorem writeLimbs_execBounded {d base S w₁ w₂ : ℕ} (regs : List (
         ∀ g : Fin (14 + d), 14 ≤ g.val → x₄.regs g = x.regs g)
       hw₂ hend hfit hi
       (fun hrz => ⟨x.set (hreg d 4) 0, ExecBoundedExact.skip.within.mono (by omega),
-        fun i h4 => by simp [hreg_ne h4], by simp [chunk, hrz, writeBits],
-        fun g hg => by simp [limbReg_ne hg 4]⟩)
+        by grind, by simp [chunk, hrz, writeBits], by grind⟩)
       fun _ x₁ hx₁ h1m h10 h11 h13 h15 h19 h1_10 h1_11 h1_12 h1_13 h1hi => by
         let x₂ := x₁.set (hreg d 2) (x₁.regs reg)
-        have h2k (i : Fin 14) (h2 : i ≠ 2) : x₂.regs (hreg d i) = x₁.regs (hreg d i) := by
-          simp [x₂, hreg_ne h2]
-        obtain ⟨z, hz, hzm, hz0, hz1, _, hz3, hz5⟩ := writeSliceCode_execBounded (by omega)
-          ((hx₁.set (i := hreg d 2) (hx₁.1 reg)).comap (embed10 d))
+        obtain ⟨z, hz, hzm, hz0, hz1, _, hz3, hz5⟩ := writeSliceCode_execBounded
+          (base := base) (wOff := pos / w₂) (bOff := pos % w₂) (k := min rem (w₂ / 2))
+          (by omega) ((hx₁.set (i := hreg d 2) (hx₁.1 reg)).comap (embed10 d))
           (by simpa [Data.comap_regs, embed10, hreg] using h1hi reg hreg_ge)
-          ((h2k 3 (by decide)).trans h13) ((h2k 5 (by decide)).trans h15)
-          ((h2k 9 (by decide)).trans h19) fun hk => sliceBounds_of_interval hwpos hk (by omega) hfit
+          (by grind) (by grind) (by grind) fun hk =>
+            sliceBounds_of_interval hwpos hk (by omega) hfit
         refine ⟨z.extend (embed10 d) x₂, ExecBounded.copy.seq (hz.rename (embed10_inj d)),
-          (ext_in z x₂ 0 0 rfl).trans (hz0.trans ((h2k 0 (by decide)).trans h10)),
-          (ext_in z x₂ 1 1 rfl).trans (hz1.trans ((h2k 1 (by decide)).trans h11)),
-          (ext_in z x₂ 3 3 rfl).trans hz3, (ext_in z x₂ 5 5 rfl).trans hz5,
-          (ext_outside (by simp)).trans ((h2k 10 (by decide)).trans h1_10),
-          (ext_outside (by simp)).trans ((h2k 11 (by decide)).trans h1_11),
-          (ext_outside (by simp)).trans ((h2k 12 (by decide)).trans h1_12),
-          (ext_outside (by simp)).trans ((h2k 13 (by decide)).trans h1_13), fun x₄ h4m h4f =>
+          by grind, by grind, by grind, by grind, by grind, by grind, by grind, by grind,
+          fun x₄ h4m h4f =>
           ⟨by rw [h4m, Data.extend_mem, hzm, Data.comap_mem, Data.set_mem, h1m,
             ← writeBits_eq_writeBitSlice (Nat.mod_lt pos hwpos) (by omega), Nat.mul_comm,
-            Nat.div_add_mod],
-            fun g hg => (h4f g hg).trans ((ext_outside (by omega)).trans (by
-              simp [x₂, limbReg_ne hg 2, h1hi g hg]))⟩⟩
+            Nat.div_add_mod], by grind⟩⟩
     have hcap' : rem - chunk ≤ gs.length * (w₂ / 2) := by
       simp only [List.length_cons, Nat.add_one_mul] at hcap
       omega
@@ -1623,9 +1557,8 @@ theorem readWordLimbsCode_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data (
       value (radix w₂) y (limbRegs d) = readWord base w₁ w₂ x.mem idx := by
   obtain ⟨x₁, hs, hx₁, h1m, h10, h11, h1_10, h1_11, h1_12, h1_13, h13, h15, _⟩ :=
     limbsSetup_execBounded hw₂ hidx hfit hx hr0 hr1 hr10
-  have hnd : (limbRegs d).Nodup := List.nodup_ofFn.mpr (Fin.natAdd_injective d 14)
   obtain ⟨y, hy, hym, hy0, hy1, hy10, hyb, hyv, _⟩ := readLimbs_execBounded (limbRegs d) hw₂
-    (fun _ => limbRegs_ge d) hnd hfit (by simpa [limbRegs] using hcap) (by stride_omega)
+    (by grind) (limbRegs_nodup d) hfit (by simpa [limbRegs] using hcap) (by stride_omega)
     ⟨hx₁, h10, h1_10, h1_11, h1_12, h1_13, fun _ => ⟨h13, h15⟩⟩
   exact ⟨y, (hs.seq hy).mono (by simp [limbRegs]; omega), hym.trans h1m, hy0, hy1.trans h11, hy10,
     hyb, h1m ▸ hyv⟩
@@ -1648,11 +1581,11 @@ theorem writeWordLimbsCode_execBounded {d base S w₁ w₂ idx : ℕ} {x : Data 
   obtain ⟨x₁, hs, hx₁, h1m, h10, h11, h1_10, h1_11, h1_12, h1_13, h13, h15, h1hi⟩ :=
     limbsSetup_execBounded hw₂ hidx hfit hx hr0 hr1 hr10
   obtain ⟨y, hy, hym, hy0, hy1, hy10, hyf⟩ := writeLimbs_execBounded (limbRegs d) hw₂
-    (fun _ => limbRegs_ge d) hfit (by simpa [limbRegs] using hcap) (by stride_omega)
+    (by grind) hfit (by simpa [limbRegs] using hcap) (by stride_omega)
     ⟨hx₁, h10, h1_10, h1_11, h1_12, h1_13, fun _ => ⟨h13, h15⟩⟩
-    fun g hg => h1hi g (limbRegs_ge d hg) ▸ hbd g hg
+    fun g hg => h1hi g (by grind) ▸ hbd g hg
   have hval : value (radix w₂) x₁ (limbRegs d) = value (radix w₂) x (limbRegs d) :=
-    Multiword.value_congr fun g hg => h1hi g (limbRegs_ge d hg)
+    Multiword.value_congr fun g hg => h1hi g (by grind)
   exact ⟨y, (hs.seq hy).mono (by simp [limbRegs]; omega), h1m ▸ hval ▸ hym, hy0, hy1.trans h11,
     hy10, fun i => (hyf _ (by simp)).trans (h1hi _ (by simp))⟩
 

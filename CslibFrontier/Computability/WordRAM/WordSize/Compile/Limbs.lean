@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact
 public import CslibFrontier.Computability.WordRAM.WordSize.BitStream
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -261,6 +259,16 @@ abbrev splitWordIn (d : ℕ) : Fin (d + 5) := ⟨4, by omega⟩
 abbrev splitWordOut (d : ℕ) : List (Fin (d + 5)) :=
   registers (r := d + 1) 1 d (by omega)
 
+/-- Membership in `splitWordOut d` is equivalent to register index `≥ 5`. -/
+@[scoped grind =] theorem mem_splitWordOut_iff {d : ℕ} {i : Fin (d + 5)} :
+    i ∈ splitWordOut d ↔ 5 ≤ i.val := by
+  constructor
+  · intro hi
+    have := registers_bounds hi
+    omega
+  · intro hi
+    exact List.mem_ofFn.mpr ⟨⟨i.val - 5, by omega⟩, Fin.ext (by dsimp; omega)⟩
+
 private def splitWordLoop {r : ℕ} : List (Fin (r + 4)) → Code .exact (r + 4)
   | [] => .skip
   | a :: as =>
@@ -330,20 +338,10 @@ theorem splitWordCode_exec {w₂ : ℕ} (hw₂ : 2 ≤ w₂) (d : ℕ) (x : Data
   have huin : u.regs (splitWordIn d) = x.regs (splitWordIn d) :=
     huf _ (by simp [IsDigit])
   obtain ⟨y, hy, hyb, hyval, _, hym, hyf⟩ := splitWordLoop_exec (w := w₂) (splitWordOut d)
-    (fun _ hi => by
-      have := registers_bounds hi
-      simp [IsDigit]
-      omega)
-    (Multiword.Schoolbook.nodup_registers 1 d _) (u.set zero (u.regs (splitWordIn d)))
-    (by simp [hub]) (by simp [huin, hfit])
-  have hnot : splitWordIn d ∉ splitWordOut d := fun hm => by
-    have := registers_bounds hm
-    dsimp at this
-    omega
+    (by grind [IsDigit]) (Multiword.Schoolbook.nodup_registers 1 d _)
+    (u.set zero (u.regs (splitWordIn d))) (by simp [hub]) (by simp [huin, hfit])
   refine ⟨y, (hu.seq (ExecWithin.copy.seq hy)).mono (by simp [splitWordOut, registers]; omega),
-    hyb, by simpa [huin, splitWordOut, registers] using hyval, hym.trans hum, ?_⟩
-  rw [hyf _ (by simp [splitWordIn, zero]) hnot]
-  simpa using huin
+    hyb, by simpa [huin, splitWordOut, registers] using hyval, hym.trans hum, by grind⟩
 
 private def doubleAddBitLoop {r : ℕ} : List (Fin (r + 4)) → Code .exact (r + 4)
   | [] => .skip
@@ -450,10 +448,7 @@ private theorem loadConstBits_exec {w₂ : ℕ} (hw₂ : 2 ≤ w₂) (d c : ℕ)
     ∃ y, ExecWithin w₂ (loadConstBits d c) x y ((4 * d + 1) * (Nat.log 2 c + 1) + 2 * d + 1) ∧
       Bounded (radix w₂) y (splitWordOut d) ∧ value (radix w₂) y (splitWordOut d) = c ∧
       y.regs base = radix w₂ ∧ y.mem = x.mem := by
-  have hdig : ∀ i ∈ splitWordOut d, IsDigit i := fun _ hi => by
-    have := registers_bounds hi
-    simp [IsDigit]
-    omega
+  have hdig : ∀ i ∈ splitWordOut d, IsDigit i := by grind [IsDigit]
   have hnd := Multiword.Schoolbook.nodup_registers (r := d + 1) 1 d (by omega)
   unfold loadConstBits
   by_cases h4 : c < 4
@@ -536,6 +531,16 @@ private abbrev assembleRem (d : ℕ) : Fin (d + 9) := ⟨8, by omega⟩
 /-- Input little-endian `Multiword.radix w₂` limb slice for `assembleLimbsCode`. -/
 abbrev assembleIn (d : ℕ) : List (Fin (d + 9)) :=
   registers (r := d + 5) 5 d (by omega)
+
+/-- Membership in `assembleIn d` is equivalent to register index `≥ 9`. -/
+@[scoped grind =] theorem mem_assembleIn_iff {d : ℕ} {i : Fin (d + 9)} :
+    i ∈ assembleIn d ↔ 9 ≤ i.val := by
+  constructor
+  · intro hi
+    have := registers_bounds hi
+    omega
+  · intro hi
+    exact List.mem_ofFn.mpr ⟨⟨i.val - 9, by omega⟩, Fin.ext (by dsimp; omega)⟩
 
 private def assembleSetSat (d : ℕ) : Code .exact (d + 9) :=
   .seq (.op (.const (assembleSat d) 1)) (.op (.copy (assembleOut d) (assembleLim d)))
@@ -663,17 +668,10 @@ private theorem assembleLoop_exec {w₂ d lim : ℕ} (hw₂ : 2 ≤ w₂) (hlim 
     obtain ⟨z, hz, hzs_le, hzs, hzo, hzm, hzf⟩ := assembleStep_exec hw₂ hlim
       (hds a List.mem_cons_self) hbase hcarry hlimr hq hrem (hbd a List.mem_cons_self)
       hsat_le hsat hout
-    have hfr9 : ∀ i : Fin (d + 9), 9 ≤ i.val → z.regs i = x.regs i := fun i hi =>
-      hzf i (by fin_index [total]) (by fin_index [assembleOut]) (by fin_index [assembleSat])
-    have hfr_lo : ∀ i : Fin (d + 9), i.val ∈ ({1, 2, 4, 7, 8} : Finset ℕ) → z.regs i = x.regs i :=
-      fun i hi => by
-        refine hzf i ?_ ?_ ?_ <;> intro h <;> subst h <;> simp at hi
+    have hfr9 : ∀ i : Fin (d + 9), 9 ≤ i.val → z.regs i = x.regs i := by grind
     have hds' : ∀ i ∈ ds, 9 ≤ i.val := fun i hi => hds i (List.mem_cons_of_mem a hi)
     obtain ⟨y, hy, hys_le, hys, hyo, hym, hyf⟩ := ih hds' (acc * radix w₂ + x.regs a) z
-      ((hfr_lo base (by simp)).trans hbase) ((hfr_lo carry (by simp)).trans hcarry)
-      ((hfr_lo (assembleLim d) (by simp)).trans hlimr)
-      ((hfr_lo (assembleQuot d) (by simp)).trans hq)
-      ((hfr_lo (assembleRem d) (by simp)).trans hrem)
+      (by grind) (by grind) (by grind) (by grind) (by grind)
       (fun i hi => hfr9 i (hds' i hi) ▸ hbd i (List.mem_cons_of_mem a hi)) hzs_le hzs hzo
     have hfold : ∀ (l : List (Fin (d + 9))) (s : ℕ), (∀ i ∈ l, 9 ≤ i.val) →
         l.foldl (fun u i => u * radix w₂ + z.regs i) s =
@@ -713,8 +711,7 @@ theorem assembleSatCode_exec {w₂ d : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (d + 
   intro v lim
   have hβ : 0 < radix w₂ := Nat.two_pow_pos _
   obtain ⟨u, hu, hub, huc, hum, huf⟩ := radixSetupCode_exec hw₂ x
-  have h9 : ∀ i : Fin (d + 9), 9 ≤ i.val → u.regs i = x.regs i := fun i hi =>
-    huf i (by simp [IsDigit]; omega)
+  have h9 : ∀ i : Fin (d + 9), 9 ≤ i.val → u.regs i = x.regs i := by grind [IsDigit]
   have hul : u.regs (assembleLim d) = lim := huf _ (by simp [IsDigit])
   let u₁ := u.set (assembleQuot d) (lim / radix w₂)
   let u₂ := u₁.set (assembleRem d) (lim % radix w₂)
@@ -725,37 +722,24 @@ theorem assembleSatCode_exec {w₂ d : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (d + 
     exactBinWithin (by simp [hul, hub, hβ.ne']) (hlim.of_le (Nat.div_le_self _ _))
   have hs2 : ExecWithin (B := .exact) w₂
       (.op (.exactBin .mod (assembleRem d) (assembleLim d) base)) u₁ u₂ 1 :=
-    exactBinWithin (by
-      simp [u₁, Function.update_of_ne, Fin.ext_iff, assembleQuot, assembleLim, base, hul, hub,
-        hβ.ne']) (hlim.of_le (Nat.mod_le _ _))
+    exactBinWithin (by simp [u₁, Function.update_of_ne, Fin.ext_iff, hul, hub, hβ.ne'])
+      (hlim.of_le (Nat.mod_le _ _))
   have hs3 : ExecWithin (B := .exact) w₂ (.op (.const (assembleOut d) 0)) u₂ u₃ 1 :=
     ExecWithin.const (fits_zero w₂)
   have hs4 : ExecWithin (B := .exact) w₂ (.op (.const (assembleSat d) 0)) u₃ u₄ 1 :=
     ExecWithin.const (fits_zero w₂)
-  have hu₄9 : ∀ i : Fin (d + 9), 9 ≤ i.val → u₄.regs i = x.regs i := fun i hi => by
-    wram_simp [u₄, u₃, u₂, u₁]
-    exact h9 i hi
-  have hds9 : ∀ i ∈ (assembleIn d).reverse, 9 ≤ i.val := fun i hi => by
-    have := registers_bounds (List.mem_reverse.mp hi)
-    omega
+  have hu₄9 : ∀ i : Fin (d + 9), 9 ≤ i.val → u₄.regs i = x.regs i := by grind
+  have hds9 : ∀ i ∈ (assembleIn d).reverse, 9 ≤ i.val := by grind
   obtain ⟨y, hy, hys_le, hys, hyo, hym, hyf⟩ := assembleLoop_exec hw₂ hlim (assembleIn d).reverse
-    hds9 0 u₄ (by wram_simp [u₄, u₃, u₂, u₁, hub]) (by wram_simp [u₄, u₃, u₂, u₁, huc])
-    (by wram_simp [u₄, u₃, u₂, u₁, hul, lim]) (by wram_simp [u₄, u₃, u₂, u₁, lim])
-    (by wram_simp [u₄, u₃, u₂, lim])
+    hds9 0 u₄ (by grind) (by grind) (by grind) (by grind) (by grind)
     (fun i hi => hu₄9 i (hds9 i hi) ▸ hbd i (List.mem_reverse.mp hi))
-    (by simp [u₄]) (by simp [u₄]) (by
-      wram_simp [u₄, u₃]
-      rfl)
+    (by simp [u₄]) (by simp [u₄]) (by grind)
   have hval_eq : (assembleIn d).reverse.foldl (fun a i => a * radix w₂ + u₄.regs i) 0 = v := by
     rw [value_reverse_aux, Nat.zero_mul, Nat.zero_add]
-    exact value_congr fun i hi => hu₄9 i (hds9 i (List.mem_reverse.mpr hi))
+    exact value_congr (by grind)
   rw [hval_eq] at hys hyo
-  refine ⟨y, (hu.seq (hs1.seq (hs2.seq (hs3.seq (hs4.seq hy))))).mono
-    (by simp [assembleIn, registers]; omega),
-    hys_le, hys, hyo, hym.trans hum, fun i hi => (hyf i ?_).trans (hu₄9 i ?_)⟩
-  all_goals
-    have := registers_bounds hi
-    omega
+  exact ⟨y, (hu.seq (hs1.seq (hs2.seq (hs3.seq (hs4.seq hy))))).mono
+    (by simp [assembleIn, registers]; omega), hys_le, hys, hyo, hym.trans hum, by grind⟩
 
 /-- Assemble `d` little-endian `Multiword.radix w₂` digits in `assembleIn d` into a single `w₂`-bit
 word in `assembleOut d`, setting `assembleSat d = 0` iff the represented value fits in `w₂` bits
@@ -791,23 +775,15 @@ theorem assembleLimbsCode_exec {w₂ d : ℕ} (hw₂ : 2 ≤ w₂) (x : Data (d 
   have hsubf : Fits w₂ (w₂ - 1) := by fits [fits_self w₂]
   have hsubp : Fits w₂ (2 ^ (w₂ - 1) - 1) := by fits
   wram_exec [assembleLimbsCode, fits_self w₂, h1f, hsubf, hsh, hpowf, h1le, hsubp, hp, hmax]
-  have hsat := assembleSatCode_exec hw₂
-    ((((((x.set total w₂).set carry 1).set total (w₂ - 1)).set base (2 ^ (w₂ - 1))).set total
-      (2 ^ (w₂ - 1) - 1)).set (assembleLim d) (2 ^ w₂ - 1))
-    (by simp [hmax]) fun i hi => by
-      have := registers_bounds hi
-      wram_simp
-      exact hbd i hi
-  obtain ⟨y, hy, hys_le, hys, hyo, hym, hyf⟩ := hsat
-  have hx₆in : ∀ i ∈ assembleIn d,
-      ((((((x.set total w₂).set carry 1).set total (w₂ - 1)).set base (2 ^ (w₂ - 1))).set total
-        (2 ^ (w₂ - 1) - 1)).set (assembleLim d) (2 ^ w₂ - 1)).regs i = x.regs i := fun i hi => by
-    have := registers_bounds hi
-    wram_simp
+  let x₆ := (((((x.set total w₂).set carry 1).set total (w₂ - 1)).set base (2 ^ (w₂ - 1))).set total
+    (2 ^ (w₂ - 1) - 1)).set (assembleLim d) (2 ^ w₂ - 1)
+  have hx₆in : ∀ i ∈ assembleIn d, x₆.regs i = x.regs i := by grind
+  obtain ⟨y, hy, hys_le, hys, hyo, hym, hyf⟩ := assembleSatCode_exec hw₂ x₆ (by simp [x₆, hmax])
+    (fun i hi => hx₆in i hi ▸ hbd i hi)
   rw [value_congr hx₆in] at hys hyo
   exact WP.of_execWithin hy ⟨by omega, hys_le,
-    by simpa [Fits, Nat.le_sub_one_iff_lt (Nat.two_pow_pos w₂)] using hys,
-    by simpa using hyo, hym, fun i hi => (hyf i hi).trans (hx₆in i hi)⟩
+    by simpa [x₆, Fits, Nat.le_sub_one_iff_lt (Nat.two_pow_pos w₂)] using hys,
+    by simpa [x₆] using hyo, hym, by grind⟩
 
 
 /-- Renaming registers preserves `IsRegOnlyCode`. -/

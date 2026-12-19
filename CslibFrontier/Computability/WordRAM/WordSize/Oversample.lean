@@ -222,8 +222,7 @@ theorem oversampleCode_rename_firstTry_halted_le {d a w₂ n pc t_rem : ℕ}
   have hsum_acc : ∑' r : Fin (b + 1), (((β ^ K / (b + 1) : ℕ) : ℝ≥0∞) / (β ^ K : ℝ≥0∞)) * g r ≤
       (evalRand w₂ p (oversampleFirstTrySteps d a + t_rem) ⟨pc, x⟩).toOuterMeasure E := by
     refine le_trans ?_ (evalRand_toOuterMeasure_mono w₂ p ⟨pc, x⟩ hE
-      (a := ns + (oversampleTrialSteps d a + (3 + t_rem) + 1))
-      (by dsimp [oversampleFirstTrySteps]; omega))
+      (a := ns + (oversampleTrialSteps d a + (3 + t_rem) + 1)) (by grind))
     have hrun := runRand_eq_pure_running_of_runs ((hxs.rename hf).runs hp.append_left)
     have hmt_run := (((Data.comap_extend hf z x).symm ▸ hmt.toExecRand).rename hf).runRand_assemble
       (T := oversampleTrialSteps d a + (3 + t_rem)) hpB fun v hv => by
@@ -382,8 +381,7 @@ theorem oversampleCode_expectedRandCalls_le {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂
   let pcL := (oversampleSetupCode d a).size
   have hnot_rp : osRadixPred d a ∉ osDraw d a := fun hm => by
     have := (regSlice_bounds hm).1
-    dsimp [osRadixPred, osWorkSize] at this
-    omega
+    grind
   have hloop : ∀ (N : ℕ) (u : Data (oversampleRegs d a)), OversampleInv d a w₂ b x.mem u →
       expectedCallsWithin w₂ p N (.running ⟨pcL, u⟩) ≤ (K : ℝ≥0∞) * 2 := by
     intro N

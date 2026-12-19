@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
-import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Growing fast-path Word-RAM word-size compiler (`w₁ ≤ w₂`)
@@ -53,14 +52,27 @@ abbrev singleReg (r : ℕ) (i : Fin r) : Fin (singleRegs r) :=
 abbrev singleBaseReg (r : ℕ) : Fin (singleRegs r) := ⟨r, Nat.lt_add_of_pos_right (by decide)⟩
 
 /-- Physical register holding logical source width `w₁` on the growing path. -/
-abbrev singleWidthReg (r : ℕ) : Fin (singleRegs r) := ⟨r + 1, by dsimp [singleRegs]; omega⟩
+abbrev singleWidthReg (r : ℕ) : Fin (singleRegs r) := ⟨r + 1, by grind⟩
 
 /-- Scratch window (`10` registers) disjoint from logical registers, `base`, and `w₁`. -/
 abbrev singleScratch (r : ℕ) (k : Fin 10) : Fin (singleRegs r) :=
-  ⟨r + 2 + k.val, by dsimp [singleRegs]; omega⟩
+  ⟨r + 2 + k.val, by grind⟩
 
-private theorem singleScratch_injective (r : ℕ) : Function.Injective (singleScratch r) :=
-  fun _ _ h => Fin.ext (by simp only [singleScratch, Fin.mk.injEq] at h; omega)
+/-- `singleScratch r` is injective across the ten scratch slots. -/
+theorem singleScratch_injective (r : ℕ) : Function.Injective (singleScratch r) :=
+  fun _ _ h => Fin.ext (by grind)
+
+/-- Reading a scratch register after extending along `singleScratch r` returns the inner
+register. -/
+@[scoped grind =] theorem extend_singleScratch_apply {r : ℕ} (y : Data 10) (x : Data (singleRegs r))
+    (k : Fin 10) : (y.extend (singleScratch r) x).regs (singleScratch r k) = y.regs k :=
+  (singleScratch_injective r).extend_apply y.regs x.regs k
+
+/-- Extending along `singleScratch r` preserves every register strictly below `r + 2`. -/
+@[scoped grind =] theorem extend_singleScratch_of_lt {r : ℕ} (y : Data 10) (x : Data (singleRegs r))
+    {a : Fin (singleRegs r)} (ha : a.val < r + 2) :
+    (y.extend (singleScratch r) x).regs a = x.regs a :=
+  Function.extend_apply' y.regs x.regs a fun ⟨_, hk⟩ => by grind
 
 /-- Worst-case instruction dilation per source step on the growing single-register path. -/
 abbrev singleStepFactor : ℕ := 57
@@ -145,16 +157,9 @@ theorem singleRel_set {r base S w₁ w₂ : ℕ} (hle : w₁ ≤ w₂) {src : Da
     (hv : Fits w₁ v) : SingleRel r base S w₁ w₂ (src.set d v) (tgt.set (singleReg r d) v) where
   tgt_bounded := hrel.tgt_bounded.set (hv.mono hle)
   src_regs_lt i := by by_cases h : i = d <;> simp [h, hv, hrel.src_regs_lt]
-  base_eq := by simpa [singleBaseReg, singleReg, Nat.ne_of_gt d.isLt] using hrel.base_eq
-  width_eq := by simpa [singleWidthReg, singleReg, Nat.ne_of_gt (by omega : d.val < r + 1)]
-    using hrel.width_eq
-  reg_eq i := by
-    by_cases h : i = d
-    · subst h
-      simp
-    · have hne : singleReg r i ≠ singleReg r d := fun he =>
-        h (Fin.ext (by simpa [singleReg] using congrArg Fin.val he))
-      simp [Function.update_of_ne hne, Function.update_of_ne h, hrel.reg_eq]
+  base_eq := by grind [hrel.base_eq]
+  width_eq := by grind [hrel.width_eq]
+  reg_eq i := by grind [hrel.reg_eq i]
   packed := hrel.packed
 
 private theorem singleRel_set_scratch {r base S w₁ w₂ : ℕ} {src : Data r}
@@ -162,9 +167,9 @@ private theorem singleRel_set_scratch {r base S w₁ w₂ : ℕ} {src : Data r}
     (hv : Fits w₂ v) : SingleRel r base S w₁ w₂ src (tgt.set (singleScratch r k) v) where
   tgt_bounded := hrel.tgt_bounded.set hv
   src_regs_lt := hrel.src_regs_lt
-  base_eq := by simpa [show singleBaseReg r ≠ singleScratch r k by fin_index] using hrel.base_eq
-  width_eq := by simpa [show singleWidthReg r ≠ singleScratch r k by fin_index] using hrel.width_eq
-  reg_eq i := by simpa [show singleReg r i ≠ singleScratch r k by fin_index] using hrel.reg_eq i
+  base_eq := by grind [hrel.base_eq]
+  width_eq := by grind [hrel.width_eq]
+  reg_eq i := by grind [hrel.reg_eq i]
   packed := hrel.packed
 
 private theorem compileBinSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
@@ -236,18 +241,9 @@ private theorem singleRel_of_scratch {r base S w₁ w₂ : ℕ} {src src' : Data
     SingleRel r base S w₁ w₂ src' (y.extend (singleScratch r) tgt) where
   tgt_bounded := hyb
   src_regs_lt := hsrc'
-  base_eq := by
-    simpa [Data.extend, Function.extend_apply' _ _ _
-      (show ¬∃ k, singleScratch r k = singleBaseReg r from fun ⟨k, hk⟩ => by fin_index)]
-      using hrel.base_eq
-  width_eq := by
-    simpa [Data.extend, Function.extend_apply' _ _ _
-      (show ¬∃ k, singleScratch r k = singleWidthReg r from fun ⟨k, hk⟩ => by fin_index)]
-      using hrel.width_eq
-  reg_eq i := by
-    simpa [Data.extend, Function.extend_apply' _ _ _
-      (show ¬∃ k, singleScratch r k = singleReg r i from fun ⟨k, hk⟩ => by fin_index), hregs i]
-      using hrel.reg_eq i
+  base_eq := by grind [hrel.base_eq]
+  width_eq := by grind [hrel.width_eq]
+  reg_eq i := by grind [hrel.reg_eq i]
   packed := hpack
 
 private theorem singleCopyScratch_exec {r base S w₁ w₂ L : ℕ} {src : Data r}
@@ -302,14 +298,12 @@ theorem compileOpSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
       (singleScratch r 9) w₁
     obtain ⟨y, hy, hym, _, _, hy2⟩ := readWordSingleCode_execBounded
       (x := t2.comap (singleScratch r)) hw₂ hle hb hfit (hr2.tgt_bounded.comap _)
-      (by simp [t2, hsinj.ne (by decide : (0 : Fin 10) ≠ 9),
-        hsinj.ne (by decide : (0 : Fin 10) ≠ 1)])
-      (by simp [t2, hsinj.ne (by decide : (1 : Fin 10) ≠ 9)]) (by simp [t2])
+      (by grind) (by grind) (by grind)
     have hrn := hy.rename hsinj
     have hrel' := singleRel_of_scratch (src' := src) hr2 (hrn.bounded hr2.tgt_bounded)
       hrel.src_regs_lt (fun _ => rfl) (by simpa [t2, hym] using hrel.packed)
     have hext2 : (y.extend (singleScratch r) t2).regs (singleScratch r 2) = src.mem (src.regs a) :=
-      (hsinj.extend_apply y.regs t2.regs 2).trans (hy2.trans (hrel.packed.read_eq _ hb))
+      by grind [Data.comap_mem, Data.set_mem, hrel.packed.read_eq _ hb]
     exact ⟨_, (h0.seq (h1.seq (h2.seq (hrn.seq (copyEq (d := singleReg r d) hext2))))).mono
         (by decide),
       singleRel_set hle hrel' d (hrel.packed.read_eq _ hb ▸ readWord_lt base w₁ w₂ tgt.mem _),
@@ -322,20 +316,9 @@ theorem compileOpSingle_execBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
     obtain ⟨h3, hr3⟩ := singleCopyScratch_exec (L := L) hr2 9 _ hr2.width_eq
     set t3 := (((tgt.set (singleScratch r 0) base).set (singleScratch r 1) (src.regs a)).set
       (singleScratch r 2) (src.regs s)).set (singleScratch r 9) w₁
-    obtain ⟨y, hy, hym, _⟩ := writeWordSingleCode_execBounded
+    obtain ⟨y, hy, hym, _⟩ := writeWordSingleCode_execBounded (val := src.regs s)
       (x := t3.comap (singleScratch r)) hw₂ hle hb hfit (hr3.tgt_bounded.comap _)
-      (by
-        change t3.regs (singleScratch r 0) = base
-        simp [t3, Fin.ext_iff])
-      (by
-        change t3.regs (singleScratch r 1) = src.regs a
-        simp [t3, Fin.ext_iff])
-      (by
-        change t3.regs (singleScratch r 2) = src.regs s
-        simp [t3, Fin.ext_iff])
-      (by
-        change t3.regs (singleScratch r 9) = w₁
-        simp [t3])
+      (by grind) (by grind) (by grind) (by grind)
     have hrn := h0.seq (h1.seq (h2.seq (h3.seq (hy.rename hsinj))))
     exact ⟨_, hrn.mono (by decide),
       singleRel_of_scratch hr3 (hrn.bounded hrel.tgt_bounded) hrel.src_regs_lt (fun _ => rfl)
@@ -443,24 +426,23 @@ theorem compileCodeSingleWithRand_execBounded {isExact : Bool} {r base S w₁ w�
   | seq _ _ ih₁ ih₂ =>
     obtain ⟨u, hu, hru, hmu⟩ := ih₁ hrel
     obtain ⟨y, hy, hry, hmy⟩ := ih₂ hru
-    exact ⟨y, (hu.seq hy).mono (by dsimp [singleStepFactor]; omega), hry,
-      fun a ha => (hmy a ha).trans (hmu a ha)⟩
+    exact ⟨y, (hu.seq hy).mono (by grind), hry, fun a ha => (hmy a ha).trans (hmu a ha)⟩
   | branch_pos ht _ ih =>
     obtain ⟨y, hy, hry, hmy⟩ := ih hrel
-    exact ⟨y, (ExecBounded.branch_pos ((cond_holds_single hrel _).mpr ht) hy).mono
-      (by dsimp [singleStepFactor]; omega), hry, hmy⟩
+    exact ⟨y, (ExecBounded.branch_pos ((cond_holds_single hrel _).mpr ht) hy).mono (by grind),
+      hry, hmy⟩
   | branch_neg ht _ ih =>
     obtain ⟨y, hy, hry, hmy⟩ := ih hrel
-    exact ⟨y, (ExecBounded.branch_neg (mt (cond_holds_single hrel _).mp ht) hy).mono
-      (by dsimp [singleStepFactor]; omega), hry, hmy⟩
+    exact ⟨y, (ExecBounded.branch_neg (mt (cond_holds_single hrel _).mp ht) hy).mono (by grind),
+      hry, hmy⟩
   | loop_exit ht =>
     exact ⟨tgt, (ExecBounded.loop_exit (mt (cond_holds_single hrel _).mp ht)).mono (by decide),
       hrel, fun _ _ => rfl⟩
   | loop_iter ht _ _ ihb ihl =>
     obtain ⟨u, hu, hru, hmu⟩ := ihb hrel
     obtain ⟨y, hy, hry, hmy⟩ := ihl hru
-    exact ⟨y, (ExecBounded.loop_iter ((cond_holds_single hrel _).mpr ht) hu hy).mono
-      (by dsimp [singleStepFactor]; omega), hry, fun a ha => (hmy a ha).trans (hmu a ha)⟩
+    exact ⟨y, (ExecBounded.loop_iter ((cond_holds_single hrel _).mpr ht) hu hy).mono (by grind),
+      hry, fun a ha => (hmy a ha).trans (hmu a ha)⟩
   | loopUntil_exit ht =>
     exact ⟨tgt, (ExecBoundedExact.loopUntil_exit ((cond_holds_single hrel _).mpr ht)).within.mono
       (by decide), hrel, fun _ _ => rfl⟩
@@ -468,7 +450,7 @@ theorem compileCodeSingleWithRand_execBounded {isExact : Bool} {r base S w₁ w�
     obtain ⟨u, hu, hru, hmu⟩ := ihb hrel
     obtain ⟨y, ⟨m₁, hm₁, he₁⟩, hry, hmy⟩ := ihl hru
     obtain ⟨m₀, hm₀, he₀⟩ := hu
-    exact ⟨y, ⟨m₀ + m₁ + 2, by dsimp [singleStepFactor]; nlinarith, ExecBoundedExact.loopUntil_iter
+    exact ⟨y, ⟨m₀ + m₁ + 2, by grind, ExecBoundedExact.loopUntil_iter
       (mt (cond_holds_single hrel _).mp ht) he₀ he₁⟩, hry, fun a ha => (hmy a ha).trans (hmu a ha)⟩
 
 /-- Frontier-bounded simulation of deterministic `compileCodeSingle` for `w₁ ≤ w₂` and `0 < w₂`. -/
