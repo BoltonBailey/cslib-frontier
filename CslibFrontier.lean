@@ -6859,6 +6859,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.BenesButte
 public import CslibFrontier.Foundations.GroupTheory.SymplecticGroupsIwasawaPSLAndBruhatBNPair
 public import CslibFrontier.Computability.Complexity.Gradel.Tableau
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMerge
+public import CslibFrontier.Computability.Interactive.GKR.Verifier.Defs
 public import CslibFrontier.Computability.Languages.StateComplexity.Concat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
@@ -14750,6 +14751,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhp.Exec
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Algorithm
 public import CslibFrontier.Crypto.Quantum.Information.MinEntropy
+public import CslibFrontier.Computability.Interactive.GKR.Verifier.Time
 public import CslibFrontier.Foundations.Algebra.Homological.HilbertBurch
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.EdgeConcentration
 public import CslibFrontier.Algorithms.Lean.Simplex.Dantzig
@@ -16450,6 +16452,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.SkewDeterminant
 public import CslibFrontier.Computability.CostedIR.Reductions.Soundness
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA.Size
 public import CslibFrontier.Probability.LocalitySensitiveHash.MinHash
+public import CslibFrontier.Computability.Interactive.GKR.Verifier.Soundness
 public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifier.Tableau
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
@@ -18043,6 +18046,7 @@ public import CslibFrontier.Probability.SmallBias.ShiftMixing
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercube
 public import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
+public import CslibFrontier.Computability.Interactive.GKR.Verifier.Execution
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Localize
 public import CslibFrontier.DataStructure.VanEmdeBoas.Basic
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.DegreePincer
