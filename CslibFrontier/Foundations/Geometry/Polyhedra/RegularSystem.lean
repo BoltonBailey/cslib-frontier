@@ -40,11 +40,17 @@ is simple.
   `Cslib.Polyhedra.InequalitySystem.IsRegular.ncard_facets`: the facets are the walls of the used
   rows, one for each.
 * `Cslib.Polyhedra.InequalitySystem.IsRegular.isSimple`: the body of a regular system is simple.
+* `Cslib.Polyhedra.InequalitySystem.first_contact`,
+  `Cslib.Polyhedra.InequalitySystem.deletion`,
+  `Cslib.Polyhedra.InequalitySystem.complete_vertex`: first contact along a falling direction,
+  deletion of unused rows, and completion of a feasible point to a vertex in a pointed system.
 
 ## Implementation notes
 
 This is a port of
 [`Regular.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Geometry/Hirsch/Regular.lean)
+and
+[`Completion.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Geometry/Hirsch/Completion.lean)
 from the Lean formalization accompanying [OpenAI2026Hirsch] (source revision `3344da5`).
 Statements are unchanged up to the following renaming (source names are in the namespace
 `OAI.Geometry.Hirsch.System`):
@@ -226,5 +232,90 @@ theorem IsRegular.isSimple (reg : sys.IsRegular) : IsSimple sys.body := by
       exact ⟨⟨row, hs hr, rfl⟩, hv.1, singleton_subset_iff.mpr hr⟩
   rw [he, (reg.injOn_wall.mono hs).ncard_image, (reg.vertex_card hv.1).mp hv,
     reg.dim_body ⟨point, hv.1⟩]
+
+/-- Moving from a feasible point `pt` along a direction `dir` that strictly decreases at least one
+normal hits a first contact point `pt + scale • dir ∈ sys.body` (`scale ≥ 0`) where some decreasing
+row becomes active. -/
+theorem first_contact {Space Row : Type*} [AddCommGroup Space] [Module ℝ Space] [Finite Row]
+    {sys : InequalitySystem Space Row} {pt dir : Space}
+    (hp : pt ∈ sys.body) (hn : ∃ row, sys.normal row dir < 0) :
+    ∃ scale : ℝ, 0 ≤ scale ∧ pt + scale • dir ∈ sys.body ∧
+      ∃ row ∈ sys.active (pt + scale • dir), sys.normal row dir < 0 := by
+  let falling := {row | sys.normal row dir < 0}
+  let ratio := fun row => (sys.normal row pt - sys.rhs row) / (-sys.normal row dir)
+  obtain ⟨pivot, hf, hmin⟩ := exists_min_image falling ratio (toFinite _) hn
+  have hh : 0 < -sys.normal pivot dir := neg_pos.mpr hf
+  have hr : 0 ≤ ratio pivot := div_nonneg (sub_nonneg.mpr (hp pivot)) hh.le
+  refine ⟨ratio pivot, hr, ?_, pivot, ?_, hf⟩
+  · intro row
+    rw [map_add, map_smul, smul_eq_mul]
+    by_cases hl : sys.normal row dir < 0
+    · have he := (le_div_iff₀ (neg_pos.mpr hl)).mp (hmin row hl)
+      linarith
+    · linarith [hp row, mul_nonneg hr (le_of_not_gt hl)]
+  · change sys.normal pivot _ = _
+    rw [map_add, map_smul, smul_eq_mul]
+    have he : ratio pivot * (-sys.normal pivot dir) = _ := div_mul_cancel₀ _ hh.ne'
+    linarith
+
+/-- Deleting redundant (unused) rows does not enlarge a nonempty system's body: if `pt` satisfies
+every row in a superset `used` of `sys.used`, then `pt ∈ sys.body`. -/
+theorem deletion {Space Row : Type*} [AddCommGroup Space] [Module ℝ Space] [Finite Row]
+    {sys : InequalitySystem Space Row} {pt : Space}
+    (used : Set Row) (hu : sys.used ⊆ used) (hne : sys.body.Nonempty)
+    (hp : ∀ row ∈ used, sys.rhs row ≤ sys.normal row pt) : pt ∈ sys.body := by
+  by_contra hn
+  simp only [body, mem_ofPred_eq, not_forall, not_le] at hn
+  obtain ⟨bad, hb⟩ := hn
+  obtain ⟨base, hf⟩ := hne
+  have hh : sys.normal bad (pt - base) < 0 := by
+    rw [map_sub]
+    linarith [hf bad]
+  obtain ⟨scale, _, hm, pivot, ht, hl⟩ := first_contact hf ⟨bad, hh⟩
+  have hs : scale < 1 := by
+    have he := hm bad
+    rw [map_add, map_smul, smul_eq_mul, map_sub] at he
+    nlinarith [hf bad]
+  have he := hp pivot (hu ⟨_, hm, ht⟩)
+  change sys.normal pivot _ = _ at ht
+  rw [map_add, map_smul, smul_eq_mul] at ht
+  have hlt := mul_lt_mul_of_neg_right hs hl
+  rw [map_sub] at ht hlt
+  linarith
+
+/-- In a pointed system (`sys.directions univ = ⊥`), every feasible point `pt` can be completed to a
+vertex `best ∈ sys.body.extremePoints ℝ` preserving all active rows of `pt`. -/
+theorem complete_vertex {Space Row : Type*} [AddCommGroup Space] [Module ℝ Space] [Finite Row]
+    {sys : InequalitySystem Space Row} {pt : Space}
+    (pointed : sys.directions univ = ⊥) (hp : pt ∈ sys.body) :
+    ∃ best ∈ sys.body.extremePoints ℝ, sys.active pt ⊆ sys.active best := by
+  let candidates := sys.active '' sys.locus (sys.active pt)
+  have hne : candidates.Nonempty := ⟨_, pt, ⟨hp, Subset.rfl⟩, rfl⟩
+  obtain ⟨_, ⟨best, hb, rfl⟩, hmax⟩ := exists_max_image candidates Set.ncard (toFinite _) hne
+  refine ⟨best, (vertex_iff hb.1).mpr ?_, hb.2⟩
+  by_contra hn
+  obtain ⟨dir, hd, hd'⟩ := (Submodule.ne_bot_iff _).mp hn
+  have hex : ∃ row, sys.normal row dir ≠ 0 := by
+    by_contra! hh
+    have hz := sys.mem_directions.mpr
+      (show ∀ row ∈ univ, sys.normal row dir = 0 from fun row _ => hh row)
+    rw [pointed] at hz
+    exact hd' hz
+  obtain ⟨row, hr⟩ := hex
+  have hf : ∃ shift ∈ sys.directions (sys.active best), sys.normal row shift < 0 := by
+    rcases lt_or_gt_of_ne hr with hh | hh
+    · exact ⟨dir, hd, hh⟩
+    · exact ⟨-dir, Submodule.neg_mem _ hd, by simpa using hh⟩
+  obtain ⟨shift, hshift, hf⟩ := hf
+  obtain ⟨scale, _, hm, pivot, ht, hl⟩ := first_contact hb.1 ⟨row, hf⟩
+  have hs : sys.active best ⊆ sys.active (best + scale • shift) := by
+    intro idx hi
+    change sys.normal idx _ = _
+    rw [map_add, map_smul, sys.mem_directions.mp hshift idx hi, smul_zero, add_zero]
+    exact hi
+  have hlt : sys.active best ⊂ sys.active (best + scale • shift) :=
+    ssubset_iff_subset_ne.mpr
+      ⟨hs, fun he => hl.ne (sys.mem_directions.mp hshift pivot (he.symm ▸ ht))⟩
+  exact (ncard_lt_ncard hlt).not_ge (hmax _ ⟨_, ⟨hm, hb.2.trans hs⟩, rfl⟩)
 
 end Cslib.Polyhedra.InequalitySystem

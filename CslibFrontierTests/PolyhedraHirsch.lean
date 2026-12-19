@@ -7,6 +7,7 @@ Authors: OpenAI, Andrew Barnes
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
@@ -384,5 +385,44 @@ example :
   · simp [Hirsch.Package.join_size, two_mul]
   · simp [Hirsch.Package.join_rows, two_mul]
   · simpa using Hirsch.nestCost_lower 4 3 2 2 (by decide)
+
+/-! ### First-contact completion, `FiniteScale`, and `CapLemma` -/
+
+/-- Completing the edge midpoint `(1/2, 0)` of the unit square yields a corner preserving the
+active bottom constraint `(1, false)`, and moving from `0` along `e₀` hits `(0, true)` at `1`. -/
+example :
+    (∃ scale : ℝ, 0 ≤ scale ∧ (0 : Fin 2 → ℝ) + scale • Pi.single 0 1 ∈ squareSystem.body ∧
+      ∃ row ∈ squareSystem.active ((0 : Fin 2 → ℝ) + scale • Pi.single 0 1),
+        squareSystem.normal row (Pi.single 0 1) < 0) ∧
+    (∃ v ∈ squareSystem.body.extremePoints ℝ,
+      squareSystem.active (fun i : Fin 2 => if i = 0 then (1 / 2 : ℝ) else 0) ⊆
+        squareSystem.active v) := by
+  have hpointed : squareSystem.directions univ = ⊥ := by
+    rw [eq_bot_iff]
+    intro d hd
+    funext i
+    exact (squareSystem.mem_directions.mp hd) (i, false) (mem_univ _)
+  have hmid : (fun i : Fin 2 => if i = 0 then (1 / 2 : ℝ) else 0) ∈ squareSystem.body := by
+    rw [mem_body]
+    intro i
+    fin_cases i <;> norm_num
+  refine ⟨squareSystem.first_contact (mem_body.mpr fun _ => by simp)
+    ⟨(0, true), by simp [normal_true]⟩, squareSystem.complete_vertex hpointed hmid⟩
+
+/-- Concrete non-vacuity checks for `InequalitySystem.deletion`, `Layer.numericalLayers`,
+`scheduler`, `finiteScale`, and `capped` (`CapLemma`) at `degree = 2, eta = 1 / 2`. -/
+example :
+    (0 : Fin 2 → ℝ) ∈ squareSystem.body ∧
+      Hirsch.Layer.NumericalLayers ∧ Hirsch.SchedulerTheorem ∧ Hirsch.FiniteScale ∧
+      ∃ base gamma height, 2 ≤ base ∧ 0 < gamma ∧
+        Hirsch.CappedSeed 2 (base ^ height) 1 (1 / 2 : ℝ) gamma := by
+  have hdel : (0 : Fin 2 → ℝ) ∈ squareSystem.body :=
+    squareSystem.deletion univ (subset_univ _) ⟨1, mem_body.mpr fun _ => by simp⟩
+      fun ⟨i, b⟩ _ => by cases b <;> simp [normal_false, normal_true, rhs_false, rhs_true]
+  obtain ⟨base, hbase, gamma, hgamma, hev⟩ :=
+    Hirsch.capped 2 (by norm_num) (1 / 2 : ℝ) (by norm_num) (by norm_num)
+  obtain ⟨height, hseed⟩ := hev.exists
+  exact ⟨hdel, Hirsch.Layer.numericalLayers, Hirsch.scheduler, Hirsch.finiteScale,
+    base, gamma, height, hbase, hgamma, hseed 1 le_rfl⟩
 
 end CslibFrontierTests.PolyhedraHirsch
