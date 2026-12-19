@@ -34,6 +34,8 @@ The cost of dispatch therefore includes computing transition multiplicities from
 ## Main results
 
 * `computableInPolyTime_signedWordVerdict` includes the description in the input length.
+* `sum_signedWordVerdict`: summing `signedWordVerdict` over all `t`-bit guess words reproduces
+  `run t x`.
 -/
 
 public section
@@ -206,5 +208,14 @@ theorem computableInPolyTime_signedWordVerdict :
   intro p
   dsimp only [signedWordVerdict, decode, framedDescription]
   split_ifs <;> simp_all
+
+/-- Guessing one bit per simulated tick reproduces `run t x` from `signedWordVerdict`. -/
+theorem sum_signedWordVerdict (t : ℕ) (x : List Bool) :
+    ∑ b : Fin t → Bool, (signedWordVerdict x (List.ofFn b) : ℤ) = run t x := by
+  cases hd : decode x with
+  | none => simp [signedWordVerdict, run, hd]
+  | some d =>
+    simpa only [signedWordVerdict, run, hd, replaySign_eq] using
+      sum_indexedReplay d (x.map eBit) (initial d) t
 
 end Turing.MultiTapeTM.Universal.Signed

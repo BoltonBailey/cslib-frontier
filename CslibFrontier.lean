@@ -8584,6 +8584,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.TwoWitnessSyndromeCollis
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Declared
 public import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 public import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TableSynthesis
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SuffixLink
 public import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionRowRecipe
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock.Correctness
@@ -8746,6 +8747,7 @@ public import CslibFrontier.Computability.WordRAM.Trace
 public import CslibFrontier.Crypto.Protocols.FuzzyVOLEPSI.Soundness
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Capture
 public import CslibFrontier.Crypto.Protocols.UC.JointStateConcrete
+public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.UniversalVerifier
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Canonical
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Refutation
@@ -13565,6 +13567,7 @@ public import CslibFrontier.Tactic.RealizePPT
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.LogarithmicPetals
 public import CslibFrontier.Computability.Communication.Lifting.GeneralDiscrepancyLifting
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Twist
+public import CslibFrontier.Computability.Circuit.Frontier.Compiler.NetworkBatchedLookup
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 public import CslibFrontier.MachineLearning.Rademacher.Dudley.Integral
 public import CslibFrontier.Probability.MarkovChain.CoverTime

@@ -40,16 +40,6 @@ namespace Turing.MultiTapeTM.Universal.Signed
 
 open Cslib.Circuits MvPolynomial
 
-/-- Guessing one bit per simulated tick gives the signed universal count exactly. -/
-private theorem sum_signedWordVerdict (t : ℕ) (x : List Bool) :
-    ∑ b : Fin t → Bool, (signedWordVerdict x (List.ofFn b) : ℤ) =
-      run t x := by
-  cases hd : decode x with
-  | none => simp [signedWordVerdict, run, hd]
-  | some d =>
-    simpa only [signedWordVerdict, run, hd, replaySign_eq] using
-      sum_indexedReplay d (x.map eBit) (initial d) t
-
 /-- Summing the signed replay weights and the selected input variables over one concatenated
 Boolean input yields the whole polynomial, over every coefficient ring. -/
 private theorem sum_signedWordVerdict_mul_variables (R : Type*) [CommRing R] (n : ℕ) :

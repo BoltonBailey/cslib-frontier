@@ -38,6 +38,8 @@ have bounded arity, and the incidence cost of a vertex is one plus its arity.
 * `OpenBitNetwork.Trivalent.power` and `OpenBitNetwork.volume_power`: its arity and volume.
 * `OpenBitNetwork.map` and `OpenBitNetwork.contraction_map`: mapping scalars by a ring hom.
 * `OpenBitNetwork.Trivalent.arityLE`: trivalent networks have arity at most three.
+* `OpenBitNetwork.incidenceCost` and `OpenBitNetwork.Trivalent.incidenceCost_le_four_mul_size`:
+  total vertex-and-incidence cost `|V| + 2|E| + |I|`.
 * `OpenBitNetwork.exists_power_substitute`: substitution of local realizations of powers.
 * `OpenBitNetwork.exists_power_substitute_of_arityLE`: the uniform cost bound.
 -/
@@ -192,6 +194,49 @@ theorem contraction_map [CommSemiring R] [CommSemiring S] [Fintype V] [Fintype E
     map_prod]
 
 end Map
+
+section IncidenceCost
+
+variable {R I V E : Type*} [Finite I] [Finite V] [Finite E]
+
+/-- Total vertex-and-incidence cost `|V| + 2|E| + |I|` of an open bit network. -/
+@[expose] noncomputable def incidenceCost (_ : OpenBitNetwork R I V E) : ℕ :=
+  Nat.card V + 2 * Nat.card E + Nat.card I
+
+/-- `incidenceCost` equals `∑ v, (1 + Nat.card (N.Port v))`. -/
+theorem incidenceCost_eq_sum_port [Fintype V] (N : OpenBitNetwork R I V E) :
+    N.incidenceCost = ∑ v : V, (1 + Nat.card (N.Port v)) := by
+  rw [Finset.sum_add_distrib, N.sum_card_port, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+    mul_one, ← Nat.card_eq_fintype_card, incidenceCost, add_assoc]
+
+/-- In a trivalent network, `incidenceCost` is at most four times `size`. -/
+theorem Trivalent.incidenceCost_le_four_mul_size {N : OpenBitNetwork R I V E}
+    (hN : N.Trivalent) : N.incidenceCost ≤ 4 * N.size := by
+  classical
+  let := Fintype.ofFinite V
+  rw [N.incidenceCost_eq_sum_port]
+  have hsum : ∑ v : V, (1 + Nat.card (N.Port v)) ≤ ∑ _ : V, 4 :=
+    Finset.sum_le_sum fun v _ => by
+      have hv : Nat.card (N.Port v) ≤ 3 := hN.arityLE v
+      omega
+  calc
+    ∑ v : V, (1 + Nat.card (N.Port v)) ≤ 4 * Nat.card V := by
+      simpa [Finset.sum_const, Finset.card_univ, smul_eq_mul, Nat.card_eq_fintype_card,
+        mul_comm] using hsum
+    _ ≤ 4 * N.size := Nat.mul_le_mul_left 4 (by simp only [size]; omega)
+
+/-- Exterior relabelling leaves `incidenceCost` unchanged. -/
+@[simp] theorem incidenceCost_relabelExterior {J : Type*} [Finite J]
+    (N : OpenBitNetwork R I V E) (legs : J ≃ I) :
+    (N.relabelExterior legs).incidenceCost = N.incidenceCost := by
+  simp only [incidenceCost, Nat.card_congr legs]
+
+/-- Mapping scalars by a semiring homomorphism leaves `incidenceCost` unchanged. -/
+@[simp] theorem incidenceCost_map {S : Type*} [NonAssocSemiring R] [NonAssocSemiring S]
+    (N : OpenBitNetwork R I V E) (f : R →+* S) :
+    (N.map f).incidenceCost = N.incidenceCost := rfl
+
+end IncidenceCost
 
 section Substitute
 

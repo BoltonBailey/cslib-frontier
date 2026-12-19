@@ -8,6 +8,7 @@ module
 -- upstream: candidate (redo of the withdrawn cslib PR #1101); blocked on the definitions of
 -- `Complexity.P` (`ComputableInPolyTime`, built on the merged #1126)
 
+public import Cslib.Computability.Circuit.Full
 public import CslibFrontier.Computability.Circuit.Boolean.BoundedError
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation
 public import CslibFrontier.Computability.Complexity.Classes.BPP
@@ -47,6 +48,9 @@ of `x ++ r` of the same size up to two gates.
 * `Cslib.Circuits.Boolean.BPP_subset_PPolyOn`, `Cslib.Circuits.Boolean.RP_subset_PPolyOn`,
   `Cslib.Circuits.Boolean.coRP_subset_PPolyOn`: `BPP, RP, coRP ⊆ P/poly`, for problems with any
   encoding of their instances.
+* `Cslib.Circuits.Boolean.exists_fullBinary_circuits_of_polyTime`: compiles any polynomial-time
+  two-word Boolean predicate into a polynomial-size full-binary circuit family reading a fixed
+  polynomial-length second input.
 
 ## References
 
@@ -218,6 +222,34 @@ theorem RP_subset_PPolyOn : Complexity.RP enc ⊆ PPolyOn enc := by
 preimage under `enc` of a language in `P/poly`. -/
 theorem coRP_subset_PPolyOn : Complexity.coRP enc ⊆ PPolyOn enc :=
   fun _ hA => by simpa using PPolyOn.compl (RP_subset_PPolyOn hA)
+
+/-- Any polynomial-time two-word Boolean predicate compiles to a polynomial-size family of
+full-binary Boolean circuits on `n + p n` bits for any polynomially bounded second-word length
+`p`. -/
+theorem exists_fullBinary_circuits_of_polyTime {V : List Bool × List Bool → Bool}
+    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool)
+    {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
+    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧ ∀ n,
+      ∃ C : Circuit (fullSignature 2 Bool) (n + p n) 1, C.size ≤ q n ∧ ∀ g,
+        C.eval fullInterpretation g 0 = V
+          (List.ofFn (g ∘ Fin.castAdd (p n)), List.ofFn (g ∘ Fin.natAdd n)) := by
+  obtain ⟨L, hL, hVL⟩ := PPoly.exists_of_polyTime hV
+  let q := fun N => complexity interpretation (single (L.slice N))
+  have hq : PolynomiallyBounded q := hL
+  refine ⟨fun n => q (2 * n + 1 + p n) + 2, by fun_prop, fun n => ?_⟩
+  let f := framedSlice L n (p n)
+  obtain ⟨c, hc, hs⟩ := exists_computes_size_eq_complexity (I := interpretation) (f := single f)
+  obtain ⟨d, hd, hds⟩ := c.exists_simulation_le (fullInterpretation_simulatesWithCost
+    interpretation (k := 2) (fun op => by cases op <;> simp))
+  refine ⟨d, (by simpa using hds : d.size ≤ c.size).trans
+    (hs.le.trans (complexity_substitute_le _ _)), fun g => ?_⟩
+  let x := g ∘ Fin.castAdd (p n)
+  let r := g ∘ Fin.natAdd n
+  have he : Fin.append x r = g := Fin.append_castAdd_natAdd (f := g)
+  have hh := verifier_eq_true_iff hVL (a := List.ofFn x) (x := x) rfl (List.ofFn r) r rfl
+  rw [hd, hc]
+  change f g = V (List.ofFn x, List.ofFn r)
+  exact Bool.eq_iff_iff.mpr (by simpa only [he, f] using hh.symm)
 
 end Encoded
 

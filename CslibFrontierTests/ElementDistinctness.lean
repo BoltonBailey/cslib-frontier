@@ -18,6 +18,7 @@ import Mathlib.Tactic.NormNum
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.BatchVolume
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Sorting
 import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.NoPortsVolume
+import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.UniversalVerifier
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.OpenBitNetwork
 
 /-!
@@ -190,4 +191,21 @@ example (K : Type) [Field K] (hno : ¬Cslib.PartyTensor.HasPorts K) (A : ℝ) :
         (single (elementDistinctness m (2 * Nat.clog 2 m))) :=
   eventually_gt_mul_of_log_power (ε := 1 / 4) (by norm_num) (by norm_num)
     (eventually_complexity_of_not_hasPorts K hno (by norm_num)) A
+
+/-- The polynomial-size universal signed verifier evaluates `universalCount` over both `ℤ` and
+`ZMod 2`, returning `0` on the empty input word (which is not a framed machine description). -/
+example :
+    ∃ (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + ℓ ^ 100) 2) (A : ℕ),
+      (∀ᶠ ℓ : ℕ in Filter.atTop, ℓ + ℓ ^ 100 + (ver ℓ).size + 1 ≤ ℓ ^ A) ∧
+      signedPathCount ℤ (ver 0) Fin.elim0 = 0 ∧
+      signedPathCount (ZMod 2) (ver 0) Fin.elim0 = 0 := by
+  obtain ⟨ver, A, hpoly, hval⟩ := exists_universalSignedVerifier
+  refine ⟨ver, A, hpoly, ?_, ?_⟩
+  · rw [hval ℤ 0 Fin.elim0]; decide
+  · rw [hval (ZMod 2) 0 Fin.elim0]
+    have h0 : Turing.MultiTapeTM.Universal.Signed.universalCount
+        (List.ofFn (Fin.elim0 : Fin 0 → Bool)) = 0 := by decide
+    rw [h0]
+    rfl
+
 end Section_ElementDistinctnessVolumeToSize

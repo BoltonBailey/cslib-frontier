@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Si
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
 import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianProjection
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import Cslib.Computability.Circuit.Full
 
 /-!
 # A polynomial-size Hamiltonian-cycle projection for the signed universal family
@@ -42,30 +41,10 @@ private theorem exists_verdict_bit (bit : SignType → Bool) :
     ∃ (p : ℕ → ℕ), PolynomiallyBounded p ∧ ∀ n,
       ∃ C : Circuit (fullSignature 2 Bool) (n + n ^ 100) 1, C.size ≤ p n ∧ ∀ g,
         C.eval fullInterpretation g 0 = bit (signedWordVerdict
-          (List.ofFn (g ∘ Fin.castAdd (n ^ 100))) (List.ofFn (g ∘ Fin.natAdd n))) := by
-  let V (y : List Bool × List Bool) := bit (signedWordVerdict y.1 y.2)
-  have hv : ComputableInPolyTime V (encProd encBits encBits) encBool :=
-    (ComputableInPolyTime.of_finite (encIn := encSign) bit).comp
-      computableInPolyTime_signedWordVerdict
-  obtain ⟨L, hL, hVL⟩ := Boolean.PPoly.exists_of_polyTime hv
-  let q := fun N => complexity Boolean.interpretation (single (L.slice N))
-  have hq : PolynomiallyBounded q := hL
-  refine ⟨fun n => q (2 * n + 1 + n ^ 100) + 2, by fun_prop, fun n => ?_⟩
-  let f := Boolean.framedSlice L n (n ^ 100)
-  obtain ⟨c, hc, hs⟩ :=
-    exists_computes_size_eq_complexity (I := Boolean.interpretation) (f := single f)
-  obtain ⟨d, hd, hds⟩ := c.exists_simulation_le (fullInterpretation_simulatesWithCost
-    Boolean.interpretation (k := 2) (fun op => by cases op <;> simp))
-  refine ⟨d, (by simpa using hds : d.size ≤ c.size).trans
-    (hs.le.trans (Boolean.complexity_substitute_le _ _)), fun g => ?_⟩
-  let x := g ∘ Fin.castAdd (n ^ 100)
-  let r := g ∘ Fin.natAdd n
-  have he : Fin.append x r = g := Fin.append_castAdd_natAdd (f := g)
-  have hh := Boolean.verifier_eq_true_iff hVL (a := List.ofFn x) (x := x) rfl
-    (List.ofFn r) r rfl
-  rw [hd, hc]
-  change f g = V (List.ofFn x, List.ofFn r)
-  exact Bool.eq_iff_iff.mpr (by simpa only [he, f] using hh.symm)
+          (List.ofFn (g ∘ Fin.castAdd (n ^ 100))) (List.ofFn (g ∘ Fin.natAdd n))) :=
+  Boolean.exists_fullBinary_circuits_of_polyTime
+    ((ComputableInPolyTime.of_finite (encIn := encSign) bit).comp
+      computableInPolyTime_signedWordVerdict) (by fun_prop)
 
 /-- The signed universal polynomial is a projection of Hamiltonian-cycle polynomials of
 polynomial order. One labeling works over every commutative ring, and every signed or variable

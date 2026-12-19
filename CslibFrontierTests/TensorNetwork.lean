@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger, Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.NetworkBatchedLookup
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchSubstitution
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FixedBatch
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TableSynthesis
+import Mathlib.FieldTheory.Finite.GaloisField
 
 /-! Concrete tests for trivalent open bit networks: self-loop compression, single-call
 substitution, batch call substitution, and substitution in tensor powers. -/
@@ -252,5 +255,58 @@ example :
     simp [f]
   · rw [hMx, Fin.prod_univ_five]
     rfl
+
+/-- Trivalent table synthesis on a 4-bit nonlinear integer table. -/
+example :
+    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
+      (N : OpenBitNetwork ℤ (Fin 4) V E), N.Trivalent ∧ N.volume ≤ 224 ∧
+      N.contraction ![true, true, true, false] = 8 ∧
+      N.contraction ![false, true, false, false] = -1 := by
+  let f (x : Fin 4 → Bool) : ℤ :=
+    (if x 0 && x 1 then 3 else -1) + (if x 2 != x 3 then 5 else 0)
+  obtain ⟨V, E, _, _, _, N, hN, hvol, hcon⟩ := OpenBitNetwork.exists_trivalent_table f
+  exact ⟨V, E, inferInstance, inferInstance, inferInstance, N, hN, by simpa using hvol,
+    by rw [hcon]; decide, by rw [hcon]; decide⟩
+
+/-- Field descent from `GF(4)` (`GaloisField 2 2`) down to `ZMod 2`, where characteristic 2
+divides the extension degree 2 and trace descent would vanish on `1`. -/
+example :
+    ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
+      (M : OpenBitNetwork (ZMod 2) (Fin 2) V E), M.Trivalent ∧
+      M.contraction ![true, true] = 1 ∧ M.contraction ![true, false] = 0 := by
+  let target (x : Fin 2 → Bool) : ZMod 2 := if x 0 && x 1 then 1 else 0
+  let N : OpenBitNetwork (GaloisField 2 2) (Fin 2) Unit Empty :=
+    { src := Empty.elim
+      tgt := Empty.elim
+      site _ := ()
+      tensor _ _ x := algebraMap (ZMod 2) (GaloisField 2 2) (target x)
+      tensor_congr _ _ _ _ := rfl
+      exterior_congr _ _ x y h := by
+        congr 1
+        dsimp [target]
+        rw [h 0 rfl, h 1 rfl] }
+  have hN : N.Trivalent := by
+    rintro ⟨⟩
+    change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} +
+      Nat.card {i : Fin 2 // () = ()} ≤ 3
+    simp [Nat.card_eq_fintype_card]
+  have hcon (x : Fin 2 → Bool) :
+      N.contraction x = algebraMap (ZMod 2) (GaloisField 2 2) (target x) := by
+    simp [N, TensorNetwork.contraction]
+  obtain ⟨V, E, _, _, _, M, hM, _, hMc⟩ :=
+    OpenBitNetwork.exists_field_descent_of_algebraMap N hN target hcon
+  exact ⟨V, E, inferInstance, inferInstance, inferInstance, M, hM,
+    by rw [hMc]; decide, by rw [hMc]; decide⟩
+
+/-- Concrete non-vacuity of the finite-extension cardinality and degree window over `ZMod 2`. -/
+example : ∃ C : ℝ, 0 < C ∧ ∀ᶠ h : ℕ in Filter.atTop,
+    ∃ (K : Type) (_ : Field K) (_ : Fintype K) (_ : Algebra (ZMod 2) K)
+      (_ : Module.Finite (ZMod 2) K),
+      2 * (1 + h ^ 4) ^ 2 ≤ Fintype.card K ∧ Fintype.card K ≤ h ^ 12 ∧
+      (Module.finrank (ZMod 2) K : ℝ) ≤ C * Real.log h := by
+  obtain ⟨C, hC, hwin⟩ := OpenBitNetwork.exists_finite_extension_window (ZMod 2) (ZMod 2) 2
+  refine ⟨C, hC, ?_⟩
+  filter_upwards [hwin] with h ⟨K, _, _, _, _, _, _, hlo, hhi, hdeg⟩
+  exact ⟨K, inferInstance, inferInstance, inferInstance, inferInstance, hlo, hhi, hdeg⟩
 
 end CslibFrontierTests.TensorNetwork
