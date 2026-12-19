@@ -2918,6 +2918,15 @@ Miguel Castro and Barbara Liskov.
 "Practical Byzantine Fault Tolerance and Proactive Recovery."
 *ACM Transactions on Computer Systems* 20(4), 398–461, November 2002. https://doi.org/10.1145/571637.571640 . Bibliographic metadata checked on 2026-11-22 UTC; the ACM journal text was not inspected, so no internal section, theorem or page locator from the 2002 article is asserted (all PBFT protocol and proof locators in [PBFT.lean](../CslibFrontier/Computability/Distributed/ByzantineQuorum/PBFT.lean) refer to [castroliskov1999](#castroliskov1999)).
 
+<a id="castryckhoubenvercauterenwesolowski2022"></a>
+## castryckhoubenvercauterenwesolowski2022
+
+Wouter Castryck, Marc Houben, Frederik Vercauteren and Benjamin Wesolowski.
+"On the Decisional Diffie–Hellman Problem for Class Group Actions on Oriented Elliptic Curves."
+Preprint arXiv:2210.01160v1, 3 October 2022, https://arxiv.org/pdf/2210.01160.pdf (18 pp., SHA-256 `9b3a72665918925c1bba98f0db0d02a859ce8e50a02485a660c47ec7e25bea72`, bibliography key `CastryckHoubenVercauterenWesolowski2022`).
+Checked firsthand against arXiv:2210.01160v1 on 2026-12-18 UTC: Section 1 (pp. 1–2, classical group-action DDH problem distinguishing `([a]E, [b]E, [a][b]E)` from `([a]E, [b]E, [c]E)` and assigned-character attack on even-order class group actions).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="cavalarkumarrossman2022"></a>
 ## cavalarkumarrossman2022
 
@@ -3701,6 +3710,15 @@ Daniel Dadush, Sophie Huiberts, Bento Natura and László A. Végh.
 *Mathematical Programming* 204, 135–206, 2024. https://doi.org/10.1007/s10107-023-01956-2 (bibliography key `DadushHuibertsNaturaVegh2024`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context (unformalized scaling-invariant layered least-squares extension) in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean) and [Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean](../CslibFrontier/Algorithms/WordRAM/LinearProgramming/CircuitImbalance.lean).
+
+<a id="dalconzo2022"></a>
+## dalconzo2022
+
+Giuseppe D'Alconzo.
+"A Note on the Hardness of Problems from Cryptographic Group Actions."
+Preprint arXiv:2202.13810v1, 28 February 2022, https://arxiv.org/pdf/2202.13810.pdf (14 pp., SHA-256 `8f2835f9f39d93d03ed415116370c05786869e9fc0cd26368119d22c56ac330b`, bibliography key `DAlconzo2022`).
+Checked firsthand against arXiv:2202.13810v1 on 2026-12-18 UTC: Section 1.1.1 Definitions 1–2 (pp. 2–3, regular group action, canonical difference `δ(x, y)`, and effective group action), Section 1.1.2 Definition 3 (p. 4, `(D_G, D_X)`-one-way group action), and Section 2.1 Definition 12 (p. 7, GAIP).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="damgardjurik2001"></a>
 ## damgardjurik2001
@@ -4977,6 +4995,16 @@ Anna Gál.
 "A Characterization of Span Program Size and Improved Lower Bounds for Monotone Span Programs."
 *Computational Complexity* 10(4), 277–296, 2001 (bibliography key `Gal2001`). https://doi.org/10.1007/s000370100001 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [RankLowerBound.lean](../CslibFrontier/Computability/Circuit/SpanProgram/RankLowerBound.lean) and [EqualityLifting.lean](../CslibFrontier/Computability/Circuit/SpanProgram/EqualityLifting.lean).
+
+<a id="galbraithpannysmithvercauteren2021"></a>
+## galbraithpannysmithvercauteren2021
+
+Steven Galbraith, Lorenz Panny, Benjamin Smith and Frederik Vercauteren.
+"Quantum Equivalence of the DLP and CDHP for Group Actions."
+*Mathematical Cryptology* 1(1), 40–44, 2021; preprint arXiv:1812.09116v2, 26 July 2021, https://arxiv.org/pdf/1812.09116.pdf (5 pp., SHA-256 `a59f8839df5e248d88d6bf6b20feb5c1463480f477c3dc0eb97d8010e7dfc009`, bibliography key `GalbraithPannySmithVercauteren2021`).
+Checked firsthand against arXiv:1812.09116v2 on 2026-12-18 UTC: Section 2 Definition 1 (p. 2, efficiently computable group action, Vectorization / DLP, and Parallelization / CDHP).
+Journal pagination was not inspected locally.
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="gallagerhumbletspira1983"></a>
 ## gallagerhumbletspira1983
@@ -11796,6 +11824,16 @@ Daniel Dominic Sleator, Robert Endre Tarjan.
 “Self-Adjusting Binary Search Trees.”
 *Journal of the ACM* 32(3), 652–686, 1985. https://doi.org/10.1145/3828.3835 ; author PDF https://www.cs.cmu.edu/~sleator/papers/self-adjusting.pdf . The author PDF was consulted on 2026-11-08 for Section 2 (Lemma 1, Theorems 1–4, pp. 658–660) and Section 3, Lemma 2 (pp. 663–664).
 
+<a id="smith2018"></a>
+## smith2018
+
+Benjamin Smith.
+"Pre- and Post-Quantum Diffie–Hellman from Groups, Actions, and Isogenies."
+*Arithmetic of Finite Fields (WAIFI 2018)*, LNCS 11321, 3–40, Springer, 2018, https://doi.org/10.1007/978-3-030-05153-2_1 ; preprint arXiv:1809.04803v3, 16 December 2019, https://arxiv.org/pdf/1809.04803.pdf (40 pp., SHA-256 `45be027b62cedf9e2967a73df4a751739736f61f133898808a3d158e6e9e33f7`, bibliography key `Smith2018`).
+Checked firsthand against arXiv:1809.04803v3 on 2026-12-18 UTC: Section 1 (p. 3, MITM on unauthenticated Diffie–Hellman), Section 8 Definition 3 (p. 14, principal homogeneous space), Section 9 Definitions 4–6 (p. 15, Vectorization, Parallelization, and hard homogeneous space), Section 10 Algorithms 7–8 (p. 16, HHS KeyPair and Diffie–Hellman key exchange), Section 11 (pp. 17–18, parallelization-to-vectorization reduction), and Section 14 (pp. 26–28, CSIDH).
+The published LNCS volume was not inspected locally.
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
 <a id="smithtutte41"></a>
 ## smithtutte41
 
@@ -13191,6 +13229,15 @@ Alexander Z. Zelikovsky.
 "An 11/6-Approximation Algorithm for the Network Steiner Problem."
 *Algorithmica* 9(5), 463–470, 1993. https://doi.org/10.1007/BF01187035 . Bibliographic metadata comes from standard references; the full journal text was not inspected directly, so no internal theorem or page locator is asserted.
 Cited by [SteinerTree/Zelikovsky.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/Zelikovsky.lean) for the 3-restricted Steiner tree `5/3` structural bound and the greedy 3-star contraction `11/6`-approximation algorithm.
+
+<a id="zhandry2025"></a>
+## zhandry2025
+
+Mark Zhandry.
+"Quantum Money from Abelian Group Actions."
+*TheoretiCS* 4, Art. 18, 2025, https://doi.org/10.46298/theoretics.25.18 ; preprint arXiv:2307.12120v5, 18 August 2025, https://arxiv.org/pdf/2307.12120.pdf (62 pp., SHA-256 `58fa00537d505dcfeae7b854e122fbf875a7f0dc5b7360306597996de6f5a936`, bibliography key `Zhandry2025`).
+Checked firsthand against arXiv:2307.12120v5 on 2026-12-18 UTC: Section 2.3 (pp. 16–18, regular abelian group actions written additively), Assumption 2.4 (p. 18, DLog / Vectorization), Assumption 2.5 (p. 18, CDH / Parallelization), Assumption 2.6 (p. 18, DDH), and Remark 2.7 (p. 18, probabilistic family descriptions).
+Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean), [GroupAction/CSIDH.lean](../CslibFrontier/Crypto/Computational/GroupAction/CSIDH.lean), [GroupAction/Identification.lean](../CslibFrontier/Crypto/Computational/GroupAction/Identification.lean), and [assumptions.md](programs-crypto-and-probability/assumptions.md).
 
 <a id="zhang05"></a>
 ## zhang05
