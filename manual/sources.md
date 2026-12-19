@@ -1505,6 +1505,14 @@ Josh Benaloh.
 *Proceedings of the 2006 USENIX/ACCURATE Electronic Voting Technology Workshop (EVT 2006)*, USENIX Association, 2006 (bibliography key `Benaloh2006`). https://www.usenix.org/conference/evt-06/simple-verifiable-elections . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are attributed here.
 Cited in [VerifiableVoting.lean](../CslibFrontier/Crypto/Protocols/Voting/VerifiableVoting.lean) for end-to-end ballot auditing and cast-or-audit receipt verification models.
 
+<a id="benalohdemare1993"></a>
+## benalohdemare1993
+
+Josh Benaloh and Michael de Mare.
+"One-Way Accumulators: A Decentralized Alternative to Digital Signatures."
+*Advances in Cryptology -- EUROCRYPT '93*, Lecture Notes in Computer Science, pp. 274--285, Springer, 1994 (bibliography key `BenalohDeMare1993`). https://doi.org/10.1007/3-540-48285-7_24 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) as the foundational one-way cryptographic accumulator notion.
+
 <a id="benes64"></a>
 ## benes64
 
@@ -2087,6 +2095,14 @@ Dan Boneh, Benedikt Bünz and Ben Fisch.
 "A Survey of Two Verifiable Delay Functions."
 Cryptology ePrint Archive, Paper 2018/712, 2018 (bibliography key `BonehBunzFisch2018`). https://eprint.iacr.org/2018/712 . Bibliographic metadata and overview were checked via search summary on 2026-12-04; the full PDF was not read locally, so no internal theorem, definition, or page locators are claimed.
 Cited in [assumptions.md](programs-crypto-and-probability/assumptions.md) and the Pietrzak VDF modules alongside [pietrzak2019](#pietrzak2019) as background context for low-order assumptions and Fiat--Shamir VDF security (the survey works over the signed quadratic-residue subgroup `QR_N^+ = QR_N / {±1}`, whereas `SignedUnit N := (ZMod N)ˣ ⧸ {±1}` is the index-2 larger full signed-unit quotient).
+
+<a id="bonehbunzfisch2019"></a>
+## bonehbunzfisch2019
+
+Dan Boneh, Benedikt Bünz and Ben Fisch.
+"Batching Techniques for Accumulators with Applications to IOPs and Stateless Blockchains."
+*Advances in Cryptology -- CRYPTO 2019*, Lecture Notes in Computer Science, pp. 561--586, Springer, 2019 (bibliography key `BonehBunzFisch2019`). https://doi.org/10.1007/978-3-030-26948-7_20 ; full version Cryptology ePrint Archive, Report 2018/1188, https://eprint.iacr.org/2018/1188 . Bibliographic metadata verified via CrossRef and IACR ePrint on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) and [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for dynamic/universal accumulators and subvector commitments.
 
 <a id="bonehfranklin2003"></a>
 ## bonehfranklin2003
@@ -2805,6 +2821,14 @@ A. R. Calderbank and Peter W. Shor.
 *Physical Review A* 54(2), 1098–1105, 1996 (bibliography key `CalderbankShor1996`). https://doi.org/10.1103/PhysRevA.54.1098 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
+<a id="camenischlysyanskaya2002"></a>
+## camenischlysyanskaya2002
+
+Jan Camenisch and Anna Lysyanskaya.
+"Dynamic Accumulators and Application to Efficient Revocation of Anonymous Credentials."
+*Advances in Cryptology -- CRYPTO 2002*, Lecture Notes in Computer Science, pp. 61--76, Springer, 2002 (bibliography key `CamenischLysyanskaya2002`). https://doi.org/10.1007/3-540-45708-9_5 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) for dynamic accumulators and public witness updates on addition and deletion.
+
 <a id="camenischlysyanskaya2005"></a>
 ## camenischlysyanskaya2005
 
@@ -2926,6 +2950,14 @@ Wouter Castryck, Marc Houben, Frederik Vercauteren and Benjamin Wesolowski.
 Preprint arXiv:2210.01160v1, 3 October 2022, https://arxiv.org/pdf/2210.01160.pdf (18 pp., SHA-256 `9b3a72665918925c1bba98f0db0d02a859ce8e50a02485a660c47ec7e25bea72`, bibliography key `CastryckHoubenVercauterenWesolowski2022`).
 Checked firsthand against arXiv:2210.01160v1 on 2026-12-18 UTC: Section 1 (pp. 1–2, classical group-action DDH problem distinguishing `([a]E, [b]E, [a][b]E)` from `([a]E, [b]E, [c]E)` and assigned-character attack on even-order class group actions).
 Cited in [GroupAction/Basic.lean](../CslibFrontier/Crypto/Computational/GroupAction/Basic.lean) and [assumptions.md](programs-crypto-and-probability/assumptions.md).
+
+<a id="catalanofiore2013"></a>
+## catalanofiore2013
+
+Dario Catalano and Dario Fiore.
+"Vector Commitments and Their Applications."
+*Public-Key Cryptography -- PKC 2013*, Lecture Notes in Computer Science, pp. 55--72, Springer, 2013 (bibliography key `CatalanoFiore2013`). https://doi.org/10.1007/978-3-642-36362-7_5 ; full version Cryptology ePrint Archive, Report 2011/495, https://eprint.iacr.org/2011/495 . Bibliographic metadata verified via CrossRef and IACR ePrint on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for vector commitments, position binding, and incremental updates.
 
 <a id="cavalarkumarrossman2022"></a>
 ## cavalarkumarrossman2022
@@ -7733,6 +7765,14 @@ Proceedings 38th Annual Symposium on Foundations of Computer Science (FOCS 1997)
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited as motivation in [Computational/Basic.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Basic.lean) and [Computational/Family.lean](../CslibFrontier/Crypto/Protocols/PIR/Computational/Family.lean).
 
+<a id="kuszmaul2019"></a>
+## kuszmaul2019
+
+John Kuszmaul.
+"Verkle Trees."
+MIT PRIMES, 2019 (bibliography key `Kuszmaul2019`). https://math.mit.edu/research/highschool/primes/materials/2018/Kuszmaul.pdf . Bibliographic metadata and title/abstract verified from the MIT PRIMES PDF on 2026-12-18; the body proofs were not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [VectorCommitment.lean](../CslibFrontier/Crypto/Primitives/Accumulator/VectorCommitment.lean) for Verkle trees built over vector commitments.
+
 <a id="kutin2005"></a>
 ## kutin2005
 
@@ -8102,6 +8142,14 @@ Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.l
 Tianxiao Li, Jingxun Liang, Huacheng Yu, and Renfei Zhou.
 *Tight Cell-Probe Lower Bounds for Dynamic Succinct Dictionaries*.
 FOCS 2023, 1842–1862. https://doi.org/10.1109/FOCS57990.2023.00112 . Section, theorem, lemma, claim, equation, and page locators follow https://arxiv.org/abs/2306.02253v3 (where printed page `p` is PDF page `p + 1`).
+
+<a id="lilixue2007"></a>
+## lilixue2007
+
+Jiangtao Li, Ninghui Li and Rui Xue.
+"Universal Accumulators with Efficient Nonmembership Proofs."
+*Applied Cryptography and Network Security (ACNS 2007)*, Lecture Notes in Computer Science, pp. 253--269, Springer, 2007 (bibliography key `LiLiXue2007`). https://doi.org/10.1007/978-3-540-72738-5_17 . Bibliographic metadata verified via CrossRef on 2026-12-18; the full text was not inspected locally in this pass and no internal theorem numbers or page locators are attributed here.
+Cited in [Basic.lean](../CslibFrontier/Crypto/Primitives/Accumulator/Basic.lean) for universal accumulators and dynamic non-membership witness updates.
 
 <a id="limayesrinivasantavenas2021"></a>
 ## limayesrinivasantavenas2021

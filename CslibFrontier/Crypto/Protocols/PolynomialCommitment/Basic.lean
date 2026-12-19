@@ -8,17 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Game.WitnessSearch
 public import CslibFrontier.Probability.LinearCombination
 public import CslibFrontier.Computability.Interactive.Plain
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Matrix.Mul
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Polynomial commitment schemes, evaluation batching, and the Ligero matrix-code IOP core
@@ -36,7 +32,7 @@ computational rather than perfect, `PolyCommitScheme.CommitmentCollision`,
 `Cslib.Crypto.Game` against an adversary that receives only the public parameters `pub k`.
 Pointwise dominance lemmas (`succProbability_commitmentBindingGame_le`,
 `succProbability_evalBindingGame_le`) reduce binding success probability to
-`PolyCommitScheme.witnessGame` via an explicit public-key extractor `extract`, and asymptotic
+`Cslib.Crypto.Game.witnessSearch` via an explicit public-key extractor `extract`, and asymptotic
 binding reductions (`commitmentBindingGame_indistinguishable_of_witnessGame`,
 `evalBindingGame_indistinguishable_of_witnessGame`) transfer `Game.Indistinguishable` only when the
 caller certifies that composing `extract` preserves adversary admissibility.
@@ -94,9 +90,8 @@ proximity and linear-evaluation soundness against arbitrary responses `v` are fo
   `Cslib.Crypto.Protocols.PolyCommitScheme.isEvalEquivocation`: structured binding-break records
   and winning predicates.
 * `Cslib.Crypto.Protocols.PolyCommitScheme.commitmentBindingGame`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.evalBindingGame`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.witnessGame`: public-keyed binding and witness-search
-  `Cslib.Crypto.Game` experiments.
+  `Cslib.Crypto.Protocols.PolyCommitScheme.evalBindingGame`: public-keyed binding
+  `Cslib.Crypto.Game` experiments (built on `Cslib.Crypto.Game.witnessSearch`).
 * `Cslib.Crypto.Protocols.PolyCommitScheme.direct`: canonical degree-bounded polynomial commitment.
 * `Cslib.Crypto.Protocols.batchEvalReduction`: public-coin interactive reduction batching `k`
   evaluation claims into a single random linear combination.
@@ -362,10 +357,9 @@ iff `adversary` outputs a valid commitment-binding collision for `scheme (pub k)
     (setup : PMF Key) (pub : Key → PubKey)
     (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
     [DecidableEq Poly] [DecidableEq Commit] [∀ pk, DecidablePred (scheme pk).ValidPoly]
-    (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) : Game := do
-  let k ← setup
-  let col ← ProbComp.eval (adversary (pub k))
-  return (scheme (pub k)).isCommitmentCollision col
+    (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) : Game :=
+  Game.witnessSearch setup pub
+    (fun k col => (scheme (pub k)).isCommitmentCollision col) adversary
 
 /-- Single-instance evaluation-binding experiment for a public-keyed polynomial commitment family:
 draws setup state `k ← setup`, gives only the public parameters `pub k` to `adversary`, and accepts
@@ -375,61 +369,9 @@ iff `adversary` outputs a valid evaluation-binding equivocation for `scheme (pub
     (setup : PMF Key) (pub : Key → PubKey)
     (scheme : PubKey → PolyCommitScheme Poly Randomness Point F Commit Proof)
     [DecidableEq F]
-    (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) : Game := do
-  let k ← setup
-  let eqv ← ProbComp.eval (adversary (pub k))
-  return (scheme (pub k)).isEvalEquivocation eqv
-
-/-- Single-instance witness-search experiment: draws setup state `k ← setup`, gives public
-parameters `pub k` to `solver`, and accepts iff `Hard k w = true` for the returned witness `w`. -/
-@[expose] noncomputable def witnessGame
-    {Key PubKey Witness : Type}
-    (setup : PMF Key) (pub : Key → PubKey) (Hard : Key → Witness → Bool)
-    (solver : PubKey → ProbComp Witness) : Game := do
-  let k ← setup
-  let w ← ProbComp.eval (solver (pub k))
-  return Hard k w
-
-private theorem succProbability_bind_eq_zero_of_false {Key α : Type}
-    (setup : PMF Key) (f : Key → PMF α) (p : Key → α → Bool)
-    (hfalse : ∀ k ∈ setup.support, ∀ a, p k a = false) :
-    Game.succProbability (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) = 0 := by
-  have hzero : (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) true = 0 := by
-    rw [PMF.bind_apply, tsum_eq_zero_iff]
-    intro k
-    by_cases hk : k ∈ setup.support
-    · rw [PMF.bind_apply]
-      have hinner : (∑' a, f k a * PMF.pure (p k a) true) = 0 := by
-        rw [tsum_eq_zero_iff]
-        intro a
-        simp [hfalse k hk a]
-      rw [hinner, mul_zero]
-    · rw [PMF.mem_support_iff, not_not] at hk
-      rw [hk, zero_mul]
-  simp [Game.succProbability, hzero]
-
-private theorem succProbability_bind_le_map {Key α Witness : Type}
-    (setup : PMF Key) (f : Key → PMF α) (p : Key → α → Bool) (q : Key → Witness → Bool)
-    (g : Key → α → Witness)
-    (himp : ∀ k ∈ setup.support, ∀ a, p k a = true → q k (g k a) = true) :
-    Game.succProbability (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) ≤
-      Game.succProbability
-        (setup.bind fun k => ((f k).map (g k)).bind fun w => PMF.pure (q k w)) := by
-  have hle : (setup.bind fun k => (f k).bind fun a => PMF.pure (p k a)) true ≤
-      (setup.bind fun k => ((f k).map (g k)).bind fun w => PMF.pure (q k w)) true := by
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun k => ?_
-    by_cases hk : k ∈ setup.support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [PMF.bind_map, PMF.bind_apply, PMF.bind_apply]
-      refine tsum_le_tsum fun a => ?_
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      cases hp : p k a
-      · simp
-      · simp [himp k hk a hp]
-    · rw [PMF.mem_support_iff, not_not] at hk
-      simp [hk]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) hle
+    (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) : Game :=
+  Game.witnessSearch setup pub
+    (fun k eqv => (scheme (pub k)).isEvalEquivocation eqv) adversary
 
 /-- Perfect commitment binding on `setup.support` forces zero success probability in
 `commitmentBindingGame` against every (even unbounded) adversary. -/
@@ -440,15 +382,12 @@ theorem succProbability_commitmentBindingGame_eq_zero
     [DecidableEq Poly] [DecidableEq Commit] [∀ pk, DecidablePred (scheme pk).ValidPoly]
     (hbind : ∀ k ∈ setup.support, (scheme (pub k)).CommitmentBinding)
     (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) :
-    (commitmentBindingGame setup pub scheme adversary).succProbability = 0 := by
-  refine succProbability_bind_eq_zero_of_false setup
-    (fun k => ProbComp.eval (adversary (pub k)))
-    (fun k col => (scheme (pub k)).isCommitmentCollision col)
-    fun k hk col => ?_
-  rw [Bool.eq_false_iff]
-  intro htrue
-  exact (commitmentBinding_iff_not_isCommitmentCollision.mp (hbind k hk) col)
-    ((scheme (pub k)).isCommitmentCollision_eq_true col |>.mp htrue)
+    (commitmentBindingGame setup pub scheme adversary).succProbability = 0 :=
+  Game.succProbability_witnessSearch_eq_zero
+    (fun k hk col => Bool.eq_false_iff.mpr fun htrue =>
+      (commitmentBinding_iff_not_isCommitmentCollision.mp (hbind k hk) col)
+        (((scheme (pub k)).isCommitmentCollision_eq_true col).mp htrue))
+    adversary
 
 /-- Perfect evaluation binding on `setup.support` forces zero success probability in
 `evalBindingGame` against every (even unbounded) adversary. -/
@@ -459,15 +398,12 @@ theorem succProbability_evalBindingGame_eq_zero
     [DecidableEq F]
     (hbind : ∀ k ∈ setup.support, (scheme (pub k)).EvaluationBinding)
     (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) :
-    (evalBindingGame setup pub scheme adversary).succProbability = 0 := by
-  refine succProbability_bind_eq_zero_of_false setup
-    (fun k => ProbComp.eval (adversary (pub k)))
-    (fun k eqv => (scheme (pub k)).isEvalEquivocation eqv)
-    fun k hk eqv => ?_
-  rw [Bool.eq_false_iff]
-  intro htrue
-  exact (evaluationBinding_iff_not_isEvalEquivocation.mp (hbind k hk) eqv)
-    ((scheme (pub k)).isEvalEquivocation_eq_true eqv |>.mp htrue)
+    (evalBindingGame setup pub scheme adversary).succProbability = 0 :=
+  Game.succProbability_witnessSearch_eq_zero
+    (fun k hk eqv => Bool.eq_false_iff.mpr fun htrue =>
+      (evaluationBinding_iff_not_isEvalEquivocation.mp (hbind k hk) eqv)
+        (((scheme (pub k)).isEvalEquivocation_eq_true eqv).mp htrue))
+    adversary
 
 /-- Concrete commitment-binding advantage bound from an explicit public-key extractor `extract`:
 if for every `k ∈ setup.support`, every valid commitment collision for `scheme (pub k)` maps via
@@ -486,13 +422,11 @@ theorem succProbability_commitmentBindingGame_le
       (scheme (pub k)).IsCommitmentCollision col → Hard k (extract (pub k) col) = true)
     (adversary : PubKey → ProbComp (CommitmentCollision Poly Randomness)) :
     (commitmentBindingGame setup pub scheme adversary).succProbability ≤
-      (witnessGame setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability := by
-  simpa only [commitmentBindingGame, witnessGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    ProbComp.eval_map] using
-    succProbability_bind_le_map setup (fun k => ProbComp.eval (adversary (pub k)))
-      (fun k col => (scheme (pub k)).isCommitmentCollision col) Hard (fun k => extract (pub k))
-      fun k hk col hcol => hextract k hk col
-        (((scheme (pub k)).isCommitmentCollision_eq_true col).mp hcol)
+      (Game.witnessSearch setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability :=
+  Game.succProbability_witnessSearch_le extract
+    (fun k hk col hcol => hextract k hk col
+      (((scheme (pub k)).isCommitmentCollision_eq_true col).mp hcol))
+    adversary
 
 /-- Concrete evaluation-binding advantage bound from an explicit public-key extractor `extract`:
 if for every `k ∈ setup.support`, every valid evaluation equivocation for `scheme (pub k)` maps via
@@ -511,19 +445,17 @@ theorem succProbability_evalBindingGame_le
       (scheme (pub k)).IsEvalEquivocation eqv → Hard k (extract (pub k) eqv) = true)
     (adversary : PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) :
     (evalBindingGame setup pub scheme adversary).succProbability ≤
-      (witnessGame setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability := by
-  simpa only [evalBindingGame, witnessGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    ProbComp.eval_map] using
-    succProbability_bind_le_map setup (fun k => ProbComp.eval (adversary (pub k)))
-      (fun k eqv => (scheme (pub k)).isEvalEquivocation eqv) Hard (fun k => extract (pub k))
-      fun k hk eqv heqv => hextract k hk eqv
-        (((scheme (pub k)).isEvalEquivocation_eq_true eqv).mp heqv)
+      (Game.witnessSearch setup pub Hard (fun pk => extract pk <$> adversary pk)).succProbability :=
+  Game.succProbability_witnessSearch_le extract
+    (fun k hk eqv heqv => hextract k hk eqv
+      (((scheme (pub k)).isEvalEquivocation_eq_true eqv).mp heqv))
+    adversary
 
-/-- Asymptotic commitment-binding reduction via `Game.Indistinguishable`: if `witnessGame` is hard
-for `SourceAdmissible` solvers, `extract` maps every valid commitment collision (in the support of
-`setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing `extract`
-preserves admissibility (`hadmissible`), then `commitmentBindingGame` is indistinguishable from
-`PMF.pure false` for `TargetAdmissible` adversaries. -/
+/-- Asymptotic commitment-binding reduction via `Game.Indistinguishable`: if `Game.witnessSearch`
+is hard for `SourceAdmissible` solvers, `extract` maps every valid commitment collision (in the
+support of `setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing
+`extract` preserves admissibility (`hadmissible`), then `commitmentBindingGame` is indistinguishable
+from `PMF.pure false` for `TargetAdmissible` adversaries. -/
 theorem commitmentBindingGame_indistinguishable_of_witnessGame
     {Key PubKey Poly Randomness Point F Commit Proof Witness : Type}
     {setup : ℕ → PMF Key} {pub : ℕ → Key → PubKey}
@@ -533,7 +465,7 @@ theorem commitmentBindingGame_indistinguishable_of_witnessGame
     {SourceAdmissible : (ℕ → PubKey → ProbComp Witness) → Prop}
     {TargetAdmissible : (ℕ → PubKey → ProbComp (CommitmentCollision Poly Randomness)) → Prop}
     (hHard : Game.Indistinguishable
-      (fun solver n => witnessGame (setup n) (pub n) (Hard n) (solver n))
+      (fun solver n => Game.witnessSearch (setup n) (pub n) (Hard n) (solver n))
       (fun _ _ => PMF.pure false) SourceAdmissible)
     (extract : ℕ → PubKey → CommitmentCollision Poly Randomness → Witness)
     (hadmissible : ∀ adversary, TargetAdmissible adversary →
@@ -550,9 +482,9 @@ theorem commitmentBindingGame_indistinguishable_of_witnessGame
       succProbability_commitmentBindingGame_le (setup n) (pub n) (scheme n) (Hard n) (extract n)
         (hextract n) (adversary n)
 
-/-- Asymptotic evaluation-binding reduction via `Game.Indistinguishable`: if `witnessGame` is hard
-for `SourceAdmissible` solvers, `extract` maps every valid evaluation equivocation (in the support
-of `setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing
+/-- Asymptotic evaluation-binding reduction via `Game.Indistinguishable`: if `Game.witnessSearch`
+is hard for `SourceAdmissible` solvers, `extract` maps every valid evaluation equivocation (in the
+support of `setup n`) to a `Hard n k`-witness using only public parameters `pub n k`, and composing
 `extract` preserves admissibility (`hadmissible`), then `evalBindingGame` is indistinguishable from
 `PMF.pure false` for `TargetAdmissible` adversaries. -/
 theorem evalBindingGame_indistinguishable_of_witnessGame
@@ -564,7 +496,7 @@ theorem evalBindingGame_indistinguishable_of_witnessGame
     {SourceAdmissible : (ℕ → PubKey → ProbComp Witness) → Prop}
     {TargetAdmissible : (ℕ → PubKey → ProbComp (EvalEquivocation Point F Commit Proof)) → Prop}
     (hHard : Game.Indistinguishable
-      (fun solver n => witnessGame (setup n) (pub n) (Hard n) (solver n))
+      (fun solver n => Game.witnessSearch (setup n) (pub n) (Hard n) (solver n))
       (fun _ _ => PMF.pure false) SourceAdmissible)
     (extract : ℕ → PubKey → EvalEquivocation Point F Commit Proof → Witness)
     (hadmissible : ∀ adversary, TargetAdmissible adversary →

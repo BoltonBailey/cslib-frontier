@@ -4708,6 +4708,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Crypto.Protocols.PIR.MultiInteractive
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.Model
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.UndirectedForests
+public import CslibFrontier.Crypto.Primitives.Accumulator.Basic
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTreeSpec
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Progress.RacingClaim
 public import CslibFrontier.Computability.Communication.Asymmetric.Richness
@@ -6016,6 +6017,7 @@ public import CslibFrontier.Crypto.Protocols.OPRF.FIPR
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.TableBank
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Multiplication
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
+public import CslibFrontier.Crypto.Game.WitnessSearch
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryAppendProgram
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TotalPositivity.Fekete
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification.QMAUpperBound
@@ -6169,6 +6171,7 @@ public import CslibFrontier.Computability.Automata.MPDA.WellNested
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Sl2Weyl
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism.NashEquilibrium
 public import CslibFrontier.Computability.Circuit.Boolean.PopulationCount.PolyTime
+public import CslibFrontier.Crypto.Primitives.Accumulator.VectorCommitment
 public import CslibFrontier.Tactic.PolyTime.ControlFlow
 public import CslibFrontier.Logics.Propositional.Parity
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.SeparatorJoin

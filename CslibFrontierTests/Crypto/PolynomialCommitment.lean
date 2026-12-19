@@ -148,12 +148,12 @@ example :
         (fun _ => brokenConstantPCS) (fun _ => pure brokenCommitCol)).succProbability = 1 := by
     have htrue : brokenConstantPCS.isCommitmentCollision brokenCommitCol = true :=
       (brokenConstantPCS.isCommitmentCollision_eq_true brokenCommitCol).mpr hcol
-    simp [PolyCommitScheme.commitmentBindingGame, Game.succProbability, htrue]
+    simp [PolyCommitScheme.commitmentBindingGame, Game.witnessSearch, Game.succProbability, htrue]
   have hgameE : (PolyCommitScheme.evalBindingGame (PMF.pure ()) id
       (fun _ => brokenConstantPCS) (fun _ => pure brokenEvalEqv)).succProbability = 1 := by
     have htrue : brokenConstantPCS.isEvalEquivocation brokenEvalEqv = true :=
       (brokenConstantPCS.isEvalEquivocation_eq_true brokenEvalEqv).mpr heqv
-    simp [PolyCommitScheme.evalBindingGame, Game.succProbability, htrue]
+    simp [PolyCommitScheme.evalBindingGame, Game.witnessSearch, Game.succProbability, htrue]
   refine ⟨hcol, heqv, fun h => hcol.2.2.1 (h _ _ _ _ hcol.1 hcol.2.1 hcol.2.2.2),
     fun h => heqv.1 (h _ _ _ _ _ _ heqv.2.1 heqv.2.2), hgameC, hgameE, fun hind => ?_⟩
   have hneg := hind.negligible_succProbability (fun _ _ => pure brokenEvalEqv) trivial
@@ -187,7 +187,7 @@ example :
       ProbComp (PolyCommitScheme.EvalEquivocation (ZMod 5) (ZMod 5) Unit (ZMod 5)),
       (PolyCommitScheme.evalBindingGame (PMF.uniformOfFintype (ZMod 5)) (fun k => 2 * k)
         keyedToyPCS adv).succProbability ≤
-      (PolyCommitScheme.witnessGame (PMF.uniformOfFintype (ZMod 5)) (fun k => 2 * k)
+      (Game.witnessSearch (PMF.uniformOfFintype (ZMod 5)) (fun k => 2 * k)
         (fun k w => decide (w = k))
         (fun pk => keyedToyExtract pk <$> adv pk)).succProbability) ∧
     (PolyCommitScheme.evalBindingGame (PMF.uniformOfFintype (ZMod 5)) (fun k => 2 * k)
@@ -209,9 +209,9 @@ example :
   · have happly :
         (PolyCommitScheme.evalBindingGame (PMF.uniformOfFintype (ZMod 5)) (fun k => 2 * k)
           keyedToyPCS (fun _ => pure ⟨(), 0, 0, 0, 1, 3⟩)) true = 1 / 5 := by
-      simp only [PolyCommitScheme.evalBindingGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-        ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply, PMF.uniformOfFintype_apply, ZMod.card,
-        tsum_fintype]
+      simp only [PolyCommitScheme.evalBindingGame, Game.witnessSearch, Game.withSetup,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply,
+        PMF.uniformOfFintype_apply, ZMod.card, tsum_fintype]
       rw [Finset.sum_eq_single (3 : ZMod 5)]
       · have htrue :
             (keyedToyPCS (2 * (3 : ZMod 5))).isEvalEquivocation ⟨(), 0, 0, 0, 1, 3⟩ = true := by

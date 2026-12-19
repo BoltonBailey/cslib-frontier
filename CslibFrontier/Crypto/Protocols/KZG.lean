@@ -398,7 +398,7 @@ theorem succProbability_kzgScheme_evalBindingGame_le
         (P.G₀.Carrier desc) (P.G₀.Carrier desc))) :
     (PolyCommitScheme.evalBindingGame τDist (KZGSRS.setup P desc d)
         (fun srs => kzgScheme srs) adversary).succProbability ≤
-      (PolyCommitScheme.witnessGame τDist (KZGSRS.setup P desc d)
+      (Game.witnessSearch τDist (KZGSRS.setup P desc d)
         (fun τ (w : ZMod (P.G₀.order desc) × P.G₀.Carrier desc) =>
           decide (τ ≠ w.fst ∧ w.snd = (τ - w.fst)⁻¹ • P.G₀.generator desc))
         (fun srs =>
