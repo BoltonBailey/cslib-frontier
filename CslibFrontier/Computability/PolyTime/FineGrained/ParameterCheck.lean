@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -93,9 +94,6 @@ abbrev encTailParams : ((ℕ × ℕ) × ℕ) × ℕ ↪ List Bool :=
 
 /-! #### Internal plain building blocks -/
 
-private theorem clog_two_le_size (n : ℕ) : Nat.clog 2 n ≤ n.size :=
-  (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_size_self n).le
-
 /-- `ReplacementParams.numGroups` (`r`) is polynomial-time over binary naturals. -/
 @[fun_prop, program_certificate]
 theorem computableInPolyTime_numGroups :
@@ -108,7 +106,8 @@ theorem computableInPolyTime_numGroups_unary :
   refine (binary_min_unary' binary_size computableInPolyTime_numGroups).of_enc_eq fun n =>
     congrArg encUnary ?_
   exact (Nat.min_eq_right
-    (((Nat.div_le_self _ _).trans (Nat.sqrt_le_self _)).trans (clog_two_le_size n))).symm
+    (((Nat.div_le_self _ _).trans (Nat.sqrt_le_self _)).trans
+      (Cslib.ForMathlib.Nat.clog_two_le_size n))).symm
 
 /-- `ReplacementParams.numNodes` (`Q`) is polynomial-time over binary naturals. -/
 @[fun_prop, program_certificate]
@@ -121,7 +120,8 @@ theorem computableInPolyTime_numNodes_unary :
     ComputableInPolyTime ReplacementParams.numNodes encNat encUnary := by
   refine (binary_min_unary' binary_size computableInPolyTime_numNodes).of_enc_eq fun n =>
     congrArg encUnary ?_
-  exact (Nat.min_eq_right ((Nat.div_le_self _ _).trans (clog_two_le_size n))).symm
+  exact (Nat.min_eq_right
+    ((Nat.div_le_self _ _).trans (Cslib.ForMathlib.Nat.clog_two_le_size n))).symm
 
 /-- `ReplacementParams.rowBound` (`R`) is polynomial-time over binary pairs `(β, n)`. -/
 @[fun_prop]

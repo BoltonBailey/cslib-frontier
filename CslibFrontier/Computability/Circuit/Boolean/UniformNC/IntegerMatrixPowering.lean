@@ -13,10 +13,7 @@ public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Computability.Circuit.Boolean.DepthTime
 import CslibFrontier.Computability.Circuit.Boolean.Modular.LogSpace
 import CslibFrontier.Computability.Circuit.Encoding.Combinators
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
-import CslibFrontier.Computability.Circuit.Encoding.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.NatLog
@@ -360,12 +357,10 @@ theorem depth_matPowCircuit_le (n V T : ℕ) (baseBitGate : ℕ → ℕ → ℕ 
       (Nat.size T + 1) * (12 * Nat.size (V * (T + 1)) + 2 * Nat.size (T + 1) + 8) + 2 := by
   set W := T + 1
   set stepD := 12 * Nat.size (V * W) + 2 * Nat.size W + 8
-  have hclog_VW : Nat.clog 2 (V * W) ≤ Nat.size (V * W) := by
-    rw [Nat.clog_two_eq_size_pred]
-    exact Nat.size_le_size (Nat.sub_le _ 1)
-  have hclog_V : Nat.clog 2 V ≤ Nat.size (V * W) := by
-    rw [Nat.clog_two_eq_size_pred]
-    exact Nat.size_le_size ((Nat.sub_le V 1).trans (Nat.le_mul_of_pos_right V (Nat.succ_pos T)))
+  have hclog_VW := Cslib.ForMathlib.Nat.clog_two_le_size (V * W)
+  have hclog_V : Nat.clog 2 V ≤ Nat.size (V * W) :=
+    (Cslib.ForMathlib.Nat.clog_two_le_size V).trans
+      (Nat.size_le_size (Nat.le_mul_of_pos_right V (Nat.succ_pos T)))
   have hmm : (Modular.matMul V W).depth ≤ stepD := (Modular.depth_matMul_le V W).trans (by omega)
   have hchain : (powChain V T).depth ≤ Nat.size T * stepD :=
     (depth_comp_le _ _).trans (by
