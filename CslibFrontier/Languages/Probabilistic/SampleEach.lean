@@ -39,4 +39,19 @@ theorem eval_sampleEach {ι β : Type} [Fintype ι] [Finite β] (programs : ι �
   rw [← h]
   rfl
 
+/-- A table lies in the support of `sampleEach` iff each coordinate lies in the support of its
+program. -/
+theorem mem_support_sampleEach_iff {ι β : Type} [Fintype ι] (programs : ι → ProbComp β)
+    (values : ι → β) :
+    values ∈ (eval (sampleEach programs)).support ↔
+      ∀ i : ι, values i ∈ (eval (programs i)).support := by
+  simp only [sampleEach, eval_map, PMF.mem_support_map_iff, mem_support_pi_iff]
+  constructor
+  · rintro ⟨vec, hvec, rfl⟩ i
+    simpa only [Equiv.symm_apply_apply] using hvec (Fintype.equivFin ι i)
+  · intro hvalues
+    refine ⟨fun k => values ((Fintype.equivFin ι).symm k), fun k => hvalues _, ?_⟩
+    funext i
+    simp only [Equiv.symm_apply_apply]
+
 end Cslib.ProbComp
