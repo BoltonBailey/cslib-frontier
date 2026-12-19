@@ -1122,47 +1122,51 @@ private theorem acceptProb_verifierWithLineCheck_coreProver_withCheck {I : Type}
   refine acceptProb_verifierWithLineCheck_of_honestProver_withCheck C check inst hmin hcorr
     P (fun q hidx hmod hq s => hcheck q hidx hmod hq CoreState P.respond
       (fun w s' hw0 => by simp [P, hw0]) s)
-    (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_ ?_ ?_ ?_
+    (fun rem pt ch wait => ⟨true, rem, pt, ch, wait⟩) ?_ ?_
   · intro r _ _
     have hc : isCore (encNatList r) = true := hcore _ (Or.inr (Or.inl ⟨r, rfl⟩))
     exact ⟨[], by simp [P, hc, coreInit, coreReply, coreStep,
       (Decoder.list Decoder.nat).decode_enc]⟩
-  · intro i hi z _ ch hch
-    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
-    let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
-    refine ⟨sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch,
-      by simp [length_sumcheckRoundCoeffs],
-      fun c hc => hm ▸ mem_sumcheckRoundCoeffs_lt C wiring inst.index i inst.modulus W z ch hc,
-      ?_, ?_⟩
-    · rw [ofNatCoeffList_sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch
-        (by omega) (fun g => hw g i hi),
-        tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [P, hc, coreReply, coreStep, hch, W]
-  · intro i hi z _ ch hch r _
-    have hc : isCore (encNat r) = true := hcore _ (Or.inl ⟨r, rfl⟩)
-    refine ⟨[], ?_⟩
-    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
-      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
-      Nat.add_sub_cancel, hch, Decoder.nat.decode_enc]
-  · intro i hi z _ ch hch
-    have hc : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
-    let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
-    set kIn := (C inst.index).width i
-    let y := ch.take kIn
-    let w := (ch.drop kIn).take kIn
-    refine ⟨linePolyCoeffs inst.modulus kIn W y w,
-      by simp [length_linePolyCoeffs, kIn],
-      fun c hc => hm ▸ mem_linePolyCoeffs_lt inst.modulus kIn W y w hc,
-      ?_, ?_⟩
-    · rw [ofNatCoeffList_linePolyCoeffs,
-        tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
-    · simp [P, hc, coreReply, coreStep, hch, W, kIn, y, w]
-  · intro i hi z _ ch hch t _
-    have hc : isCore (encNat t) = true := hcore _ (Or.inl ⟨t, rfl⟩)
-    refine ⟨[], ?_⟩
-    simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
-      Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
-      Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc]
+  intro i hi z _
+  have hreq : isCore [] = true := hcore _ (Or.inr (Or.inr rfl))
+  let W := evalLayerTable C wiring inst.index inst.modulus inst.input i
+  exact
+    { sumcheckRequest := by
+        intro ch hch
+        refine ⟨sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch,
+          by simp [length_sumcheckRoundCoeffs],
+          fun c hc => hm ▸ mem_sumcheckRoundCoeffs_lt C wiring inst.index i inst.modulus W z ch hc,
+          ?_, ?_⟩
+        · rw [ofNatCoeffList_sumcheckRoundCoeffs C wiring inst.index i inst.modulus W z ch
+            (by omega) (fun g => hw g i hi),
+            tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
+        · simp [P, hreq, coreReply, coreStep, hch, W]
+      sumcheckChallenge := by
+        intro ch hch r _
+        have hc : isCore (encNat r) = true := hcore _ (Or.inl ⟨r, rfl⟩)
+        refine ⟨[], ?_⟩
+        simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+          Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+          Nat.add_sub_cancel, hch, Decoder.nat.decode_enc]
+      lineRequest := by
+        intro ch hch
+        set kIn := (C inst.index).width i
+        let y := ch.take kIn
+        let w := (ch.drop kIn).take kIn
+        refine ⟨linePolyCoeffs inst.modulus kIn W y w,
+          by simp [length_linePolyCoeffs, kIn],
+          fun c hc => hm ▸ mem_linePolyCoeffs_lt inst.modulus kIn W y w hc,
+          ?_, ?_⟩
+        · rw [ofNatCoeffList_linePolyCoeffs,
+            tableFn_evalLayerTable C wiring inst.index inst.modulus inst.input hw i (by omega)]
+        · simp [P, hreq, coreReply, coreStep, hch, W, kIn, y, w]
+      lineChallenge := by
+        intro ch hch t _
+        have hc : isCore (encNat t) = true := hcore _ (Or.inl ⟨t, rfl⟩)
+        refine ⟨[], ?_⟩
+        simp only [P, hc, ↓reduceIte, coreReply, coreStep, Bool.not_true, Bool.false_or,
+          Bool.false_eq_true, Nat.add_eq_zero_iff, one_ne_zero, and_false, Bool.or_true,
+          Nat.add_sub_cancel, hch, lt_self_iff_false, Decoder.nat.decode_enc] }
 
 /-- **Perfect completeness of a multiplexed `coreHistoryReply` prover**: any history-based prover
 that answers core messages (`isCore msg = true`) with `coreHistoryReply` on the filtered core
