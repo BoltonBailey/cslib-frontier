@@ -9247,6 +9247,7 @@ public import CslibFrontier.Algorithms.Lean.Matroid.Intersection.Konig
 public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
 public import CslibFrontier.Probability.PMF.Pointwise
 public import CslibFrontier.Logics.FirstOrder.Ordered.BitArithmetic
+public import CslibFrontier.Computability.BranchingProgram.TimeSpace.ZModLindsey
 public import CslibFrontier.Crypto.Computational.Quantum.Mixture
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.Contraction
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.BucketProd
@@ -10941,6 +10942,7 @@ public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.ExtensionAxiom
 public import CslibFrontier.Computability.PolyTime.CSP.OccurrenceInitialization
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose.GuessAny
 public import CslibFrontier.Logics.Propositional.QBF.QResolution.Soundness
+public import CslibFrontier.Computability.BranchingProgram.TimeSpace.Execution
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumPinsker
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStabilityStages
@@ -15196,6 +15198,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Layered
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct
 public import CslibFrontier.Computability.Complexity.ProofSystem.ExtendedFregeOptimal
 public import CslibFrontier.Computability.Complexity.Classes.Alternation
+public import CslibFrontier.Computability.BranchingProgram.TimeSpace.EpochCover
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpWitness
@@ -18533,6 +18536,7 @@ public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Chernoff
 public import CslibFrontier.DataStructure.Memory.Record
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
 public import CslibFrontier.Probability.Renyi.TrapdoorLoss
+public import CslibFrontier.Computability.BranchingProgram.TimeSpace.PWay
 public import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 public import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.TimeBound
