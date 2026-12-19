@@ -56,12 +56,12 @@ except ModuleNotFoundError:
     )
 
 try:
-    from scripts.proof_lengths import masks
+    from scripts.lean_source import masks
 except ModuleNotFoundError:
     _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
     if _SCRIPTS_DIR not in sys.path:
         sys.path.insert(0, _SCRIPTS_DIR)
-    from proof_lengths import masks
+    from lean_source import masks
 
 
 ROOT = Path(__file__).resolve().parents[1]

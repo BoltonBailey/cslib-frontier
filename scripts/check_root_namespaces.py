@@ -43,10 +43,11 @@ _SCRIPTS = str(ROOT / "scripts")
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-from check_changed_files import NAME, comparison_base, git  # noqa: E402
-from check_pr_names import _split_scope_name, _strip_in_prefixes  # noqa: E402
-from proof_lengths import masks  # noqa: E402
-from upstream import comment_spans, consume_marker_span  # noqa: E402
+from check_changed_files import comparison_base, git  # noqa: E402
+from lean_source import (  # noqa: E402
+    CODEC_COMMANDS, CODEC_HEAD, NAME, codec_names, comment_spans, masks, split_scope_name, strip_in_prefixes,
+)
+from upstream import consume_marker_span  # noqa: E402
 
 LIB_PREFIX = "CslibFrontier/"
 ALLOWED_PREFIXES = ("Cslib.", "Turing.")
@@ -62,7 +63,7 @@ _SCOPE_NAME_RE = re.compile(r"(?:[^ \t«\n]|«[^»\n]*»)+")
 _SCOPE_KW_RE = re.compile(r"^(namespace|section|mutual|end)(?![\w'!?])(?:[ \t]+(.*))?$")
 _DECL_KW_RE = re.compile(
     r"^(class[ \t]+inductive|theorem|lemma|def|abbrev|instance|axiom|opaque|"
-    r"irreducible_def|structure|class|inductive|coinductive|alias)(?![\w'!?])"
+    rf"irreducible_def|structure|class|inductive|coinductive|alias|{CODEC_HEAD})(?![\w'!?])"
     r"(?:[ \t]+(.*))?$"
 )
 _BODY_KW_RE = re.compile(
@@ -218,10 +219,13 @@ def exported_declarations(text: str, *, _syntax: str | None = None) -> list[tupl
             return
         for a_line, add_name in add_attrs:
             found.append((_qualify(ns_prefix, add_name), a_line))
-        for raw_name in _decl_names(kind, rest):
+        names = (codec_names(kind, rest, lines, line_no) if kind in CODEC_COMMANDS
+                 else _decl_names(kind, rest))
+        for raw_name in names:
             found.append((_qualify(ns_prefix, raw_name), line_no))
 
-    for lineno, raw_line in enumerate(syntax.splitlines(), 1):
+    lines = syntax.splitlines()
+    for lineno, raw_line in enumerate(lines, 1):
         if attr_depth > 0:
             close_idx, attr_depth = _scan_brackets(raw_line, 0, attr_depth)
             attr_buf.append(raw_line[:close_idx])
@@ -257,7 +261,7 @@ def exported_declarations(text: str, *, _syntax: str | None = None) -> list[tupl
 
         # Strip chained same-line `... in` command prefixes and `@[...]` attribute blocks.
         while rest:
-            after_in = _strip_in_prefixes(rest)
+            after_in = strip_in_prefixes(rest)
             if after_in != rest:
                 rest = after_in
                 continue
@@ -294,11 +298,11 @@ def exported_declarations(text: str, *, _syntax: str | None = None) -> list[tupl
             label = name_match.group(0) if name_match else ""
             if kw == "namespace" and label:
                 pub = _scope_public(scopes[-1].public, modifiers)
-                for part in _split_scope_name(label):
+                for part in split_scope_name(label):
                     scopes.append(_Scope(part, True, pub))
             elif kw == "section":
                 pub = _scope_public(scopes[-1].public, modifiers)
-                parts = _split_scope_name(label) if label else [""]
+                parts = split_scope_name(label) if label else [""]
                 for part in parts:
                     scopes.append(_Scope(part, False, pub))
             elif kw == "mutual":
@@ -308,7 +312,7 @@ def exported_declarations(text: str, *, _syntax: str | None = None) -> list[tupl
                     if len(scopes) > 1:
                         scopes.pop()
                 else:
-                    parts = _split_scope_name(label)
+                    parts = split_scope_name(label)
                     count = len(parts)
                     if count and len(scopes) - 1 >= count and [
                         s.label for s in scopes[-count:]
@@ -321,14 +325,15 @@ def exported_declarations(text: str, *, _syntax: str | None = None) -> list[tupl
         if decl_match := _DECL_KW_RE.match(tail):
             kind = " ".join(decl_match.group(1).split())
             after = (decl_match.group(2) or "").strip()
-            exported = "private" not in modifiers and (
-                scopes[-1].public or "public" in modifiers
-            )
+            # Encoders and decoders generate public names by default, even in a
+            # module's private scope. `port_equiv` passes modifiers to a regular def.
+            public = scopes[-1].public or (kind in CODEC_COMMANDS and kind != "port_equiv")
+            exported = _scope_public(public, modifiers)
             ns_prefix = ".".join(s.label for s in scopes if s.is_ns)
             add_attrs = pending_attrs.copy()
             pending_attrs.clear()
             body_indent = indent
-            if not after:
+            if not after and kind not in CODEC_COMMANDS:
                 pending_decl = (kind, exported, ns_prefix, lineno, add_attrs)
             else:
                 emit_decl(kind, after, exported, ns_prefix, lineno, add_attrs)
@@ -476,7 +481,7 @@ def report_all(root: Path) -> str:
             affected_files += 1
             total += len(fqns)
             for fqn in fqns:
-                parts = _split_scope_name(fqn)
+                parts = split_scope_name(fqn)
                 roots[parts[0] if len(parts) > 1 else "<root>"] += 1
 
     lines = [

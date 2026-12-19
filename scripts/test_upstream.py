@@ -298,8 +298,8 @@ class UpstreamExportTests(unittest.TestCase):
         script_copy = self.repo / "scripts/upstream.py"
         script_copy.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(Path(upstream.__file__), script_copy)
-        shutil.copyfile(Path(upstream.__file__).with_name("proof_lengths.py"),
-                        script_copy.with_name("proof_lengths.py"))
+        shutil.copyfile(Path(upstream.__file__).with_name("lean_source.py"),
+                        script_copy.with_name("lean_source.py"))
 
         bin_dir = self.base / "bin"
         bin_dir.mkdir()

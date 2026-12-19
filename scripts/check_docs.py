@@ -20,6 +20,11 @@ import tomllib
 from urllib.parse import quote, unquote, urlsplit
 import urllib.request
 
+if __package__:
+    from .github_actions import escape_github as _escape_github
+else:
+    from github_actions import escape_github as _escape_github
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DOC_ROOTS = ("CslibFrontier", "Cslib")
@@ -1769,11 +1774,6 @@ def check_guide_links():
         )
     total_links = len(local_links) + len(external_links)
     print(f"The guide's {total_links} links into the documentation resolve.")
-
-
-def _escape_github(text, prop=False):
-    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def _scan_candidate_header(text):

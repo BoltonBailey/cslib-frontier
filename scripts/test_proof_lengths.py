@@ -45,6 +45,17 @@ class ProofLengthsTests(unittest.TestCase):
             [("natCast_mul_ofNat_eq", 1, "Tactics")],
         )
 
+    def test_codec_commands_cannot_lengthen_the_previous_proof(self) -> None:
+        proof = "theorem untouched : True := by\n" + "  skip\n" * 60 + "  trivial\n"
+        for header in ("private enc_structure e", "word_enc_structure w", "enc_inductive i",
+                       "dec_structure e d", "dec_inductive i d eq", "public port_equiv p"):
+            with self.subTest(header=header):
+                text = proof + header + " : T where\n"
+                fields = [f"  f{k} : encNat" for k in range(15)]
+                old, new = text + ", ".join(fields), text + ",\n".join(fields)
+                self.assertEqual(pl.scan(new, "A.lean")[0]["body_lines"], 61)
+                self.assertEqual(pl.long_proofs({"A.lean": old}, {"A.lean": new}), [])
+
     def test_long_proofs_are_new_or_clearly_longer(self) -> None:
         def proof(name: str, lines: int) -> str:
             return f"theorem {name} : True := by\n" + f"  {name}_step\n" * lines + "\n"

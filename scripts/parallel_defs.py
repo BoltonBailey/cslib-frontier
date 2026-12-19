@@ -82,7 +82,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 import lean_outputs as lo  # noqa: E402
-from proof_lengths import escape_github as escape  # noqa: E402
+from github_actions import escape_github as escape  # noqa: E402
 
 BUILD_DIR = ROOT / ".lake/build/lib/lean"
 READER = ROOT / "scripts/ParallelDefs.lean"

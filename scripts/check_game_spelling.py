@@ -58,13 +58,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from check_changed_files import comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 from check_security_premises import write_json  # noqa: E402
-from proof_lengths import (  # noqa: E402
-    CHAR_LITERAL,
-    COMMENT_SPECIAL,
-    NORMAL_SPECIAL,
-    STRING_SPECIAL,
-    masks,
-)
+from lean_source import comment_spans, masks  # noqa: E402
 
 IMPORT_LINE_RE = re.compile(
     rf"^\s*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?({cer.IDENT})",
@@ -258,57 +252,13 @@ def changed_crypto_files(root: Path, cmp_base: str) -> list[tuple[str, str | Non
 def extract_line_comments(text: str) -> dict[int, str]:
     """Return `{1_based_line: comment_text}` for real `-- ...` Lean line comments only,
     skipping strings, raw strings, char literals, and `/- ... -/` block comments in O(n)."""
-    comments: dict[int, str] = {}
-    size = len(text)
-    depth, quoted, i = 0, False, 0
-    line_no = 1
-    counted_to = 0
-
-    def advance_lines(pos: int) -> int:
-        nonlocal line_no, counted_to
-        if pos > counted_to:
-            line_no += text.count("\n", counted_to, pos)
-            counted_to = pos
-        return line_no
-
-    while i < size:
-        if depth:
-            match = COMMENT_SPECIAL.search(text, i)
-            if not match:
-                break
-            depth += 1 if match[0] == "/-" else -1
-            i = match.end()
-        elif quoted:
-            match = STRING_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if text[j] == "\\" and j + 1 < size:
-                i = j + 2
-            else:
-                quoted = text[j] != '"'
-                i = j + 1
-        else:
-            match = NORMAL_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if match[0] == "--":
-                end = text.find("\n", j)
-                end = size if end < 0 else end
-                comments[advance_lines(j)] = text[j:end]
-                i = end
-            elif match[0] == "/-":
-                depth, i = 1, j + 2
-            elif match[0] == "'":
-                literal = CHAR_LITERAL.match(text, j)
-                i = literal.end() if literal else j + 1
-            elif match[0] != '"':
-                close = '"' + match[0][1:-1]
-                end = text.find(close, match.end())
-                i = size if end < 0 else end + len(close)
-            else:
-                quoted, i = True, j + 1
+    comments = {}
+    line_no, pos = 1, 0
+    for start, end in comment_spans(text):
+        if text.startswith("--", start):
+            line_no += text.count("\n", pos, start)
+            pos = start
+            comments[line_no] = text[start:end]
     return comments
 
 
@@ -499,7 +449,7 @@ def scan_text(rel_path: str, text: str) -> list[Finding]:
     if not any(needle in text for needle in _FAST_NEEDLES):
         return []
 
-    # `cer.commands(text)` masks comments/strings via `proof_lengths.masks` (raising `ValueError`
+    # `cer.commands(text)` masks comments/strings via `lean_source.masks` (raising `ValueError`
     # on unbalanced comments/strings). Only lex raw line comments when an exemption marker appears.
     cmds = list(cer.commands(text))
     if not cmds:

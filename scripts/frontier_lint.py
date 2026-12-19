@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 from parallel_defs import module_of  # noqa: E402
 import proof_lengths as pl  # noqa: E402
-from proof_lengths import escape_github  # noqa: E402
+from github_actions import escape_github  # noqa: E402
 try:
     from ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
 except ModuleNotFoundError:

@@ -43,6 +43,11 @@ import re
 import subprocess
 import sys
 
+if __package__:
+    from .github_actions import escape_github as escape
+else:
+    from github_actions import escape_github as escape
+
 ROOT = Path(__file__).resolve().parents[1]
 TITLE = "Quality pass notice"
 ITEMS = ("Q1", "Q2", "Q3", "Q4", "Q5")
@@ -501,10 +506,6 @@ def format_notice_line(report: Report) -> str:
     return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
             "every accepted format; the description snapshot can miss a complete, current "
             "Quality pass supplied by the author in an edit or comment). See the job summary.")
-
-
-def escape(text: str) -> str:
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _pr_has_library_file(pr: int, data: dict[str, object], root: Path) -> bool:

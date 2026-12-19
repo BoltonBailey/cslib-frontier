@@ -488,6 +488,23 @@ class CompiledConstantsTests(unittest.TestCase):
         cls.modules = ["SplitA", "SplitB", "ClassicC"]
         cls.full_constants, cls.full_dups = lo.load_constants(cls.build, cls.modules)
 
+    @unittest.skipUnless((lo.DEFAULT_BUILD_DIR / "CslibFrontier.olean").is_file(), "needs the built library")
+    def test_encoder_source_names_match_exports(self) -> None:
+        import check_pr_names
+        import check_root_namespaces
+
+        module = "CslibFrontier.Logics.FirstOrder.Encoding"
+        text = lo.source_path(module).read_text(encoding="utf-8")
+        explicit = dict(check_root_namespaces.exported_declarations(text))
+        names = check_pr_names.Declarations()
+        check_pr_names.parse_source(text, names)
+        constants, _ = lo.load_constants(lo.DEFAULT_BUILD_DIR, [module], exported_only=True)
+        encoder = "Cslib.Logic.encStructure"
+        for name in (encoder, encoder + "Fields", encoder + "_apply"):
+            self.assertTrue(names.declared(name), name)
+            self.assertIn(name, constants)
+        self.assertEqual(explicit[encoder], constants[encoder]["r"][4])
+
     def test_exported_only_preserves_exported_surface_and_rejects_incomplete_splits(self) -> None:
         self.assertEqual({row["k"] for row in self.full_dups}, {"thm", "def"})
         constants, dups = lo.load_constants(self.build, self.modules, exported_only=True)

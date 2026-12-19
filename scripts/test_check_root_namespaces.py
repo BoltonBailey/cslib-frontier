@@ -100,6 +100,31 @@ class ParserTests(unittest.TestCase):
         )
         self.assertEqual(crn.outside_declarations(legacy_src), [("legacyPublic", 1)])
 
+    def test_codec_header_names_visibility_and_qualification(self):
+        src = """module
+namespace Cslib.Demo
+enc_structure encState : State where x : encNat
+private enc_structure _root_.Hidden : State where x : encNat
+word_enc_structure _root_.Word.code : State where x : wNat
+enc_inductive encTag : Tag where | tag
+dec_structure encPacket
+  _root_.Packet.decode : Packet where x : decNat
+dec_inductive
+  eTag dTag tagEquiv : Tag where | tag
+port_equiv hidden : Nat ≃ Nat where | n <=> n
+public port_equiv visible : Nat ≃ Nat where | n <=> n
+def quoted := by
+  exact `(command|
+    enc_structure phantom : S where x : encNat)
+end Cslib.Demo
+"""
+        self.assertEqual(crn.exported_declarations(src), [
+            ("Cslib.Demo.encState", 3), ("Word.code", 5), ("Cslib.Demo.encTag", 6),
+            ("Cslib.Demo.encPacket", 7), ("Packet.decode", 7), ("Cslib.Demo.eTag", 9),
+            ("Cslib.Demo.dTag", 9), ("Cslib.Demo.tagEquiv", 9), ("Cslib.Demo.visible", 12),
+        ])
+        self.assertEqual(crn.outside_declarations(src), [("Word.code", 5), ("Packet.decode", 7)])
+
     def test_nested_scopes_and_dotted_end(self):
         src = (
             "module\n"

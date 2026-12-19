@@ -43,7 +43,7 @@ from check_hygiene import (  # noqa: E402
     DOC_BLOCKQUOTE_RE,
     DOC_BRACKET_RE,
 )
-from proof_lengths import CHAR_LITERAL, COMMENT_SPECIAL, STRING_SPECIAL  # noqa: E402
+from lean_source import CHAR_LITERAL, COMMENT_SPECIAL, STRING_SPECIAL, comment_spans  # noqa: E402
 from upstream import (  # noqa: E402
     LIB,
     MODULE_REF_RE,
@@ -52,7 +52,6 @@ from upstream import (  # noqa: E402
     UPSTREAM_LIB,
     VENDORED_NOTE_RE,
     VENDORED_RE,
-    comment_spans,
     consume_marker_span,
 )
 

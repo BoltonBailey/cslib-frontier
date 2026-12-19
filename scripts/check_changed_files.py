@@ -62,8 +62,12 @@ TEST_DIRS = ("CslibFrontierTests/",)
 sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402
-from proof_lengths import CHAR_LITERAL, command_starts, masks, signature_end  # noqa: E402
-from upstream import comment_spans, upstream_markers  # noqa: E402
+from lean_source import (  # noqa: E402
+    CHAR_LITERAL, CODEC_COMMANDS, ID_FIRST, ID_REST, NAME, PREFIX_CMD,
+    command_starts, comment_spans, find_top_level_in, masks, split_scope_name,
+)
+from proof_lengths import signature_end  # noqa: E402
+from upstream import upstream_markers  # noqa: E402
 
 try:
     from scripts.ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
@@ -72,13 +76,6 @@ except ModuleNotFoundError:
     if _CI_DIR not in sys.path:
         sys.path.insert(0, _CI_DIR)
     from select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
-
-# Lean's identifiers (`Lean.isIdFirst`, `Lean.isIdRest`), with `«…»` escapes; dot-separated.
-_ID_FIRST = ("A-Za-z_α-κμ-ωΑ-ΟΡ-΢Τ-Ω"
-             "ϊ-ϻἀ-῾℀-⅏\U0001d49c-\U0001d59f")
-_ID_REST = _ID_FIRST + "0-9'!?₀-₉ₐ-ₜᵢ-ᵪⱼ"
-_COMPONENT = f"(?:[{_ID_FIRST}][{_ID_REST}]*|«[^»\n]*»)"
-NAME = re.compile(rf"{_COMPONENT}(?:\.{_COMPONENT})*")
 
 # Tactic and attribute names from Lean and Mathlib that module docs may list.
 UPSTREAM_SYNTAX = {"aesop", "decide", "fun_prop", "gcongr", "grind", "norm_num", "omega",
@@ -319,8 +316,8 @@ _DECL_MOD_RE = re.compile(
     r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
     r"scoped(?:\s*\[[^\]]*\])?|local|meta)(?![\w'!?])\s+"
 )
-_IDENT_RE = re.compile(rf"[{_ID_FIRST}][{_ID_REST}]*")
-_PLAIN_ARG_RE = re.compile(rf"^(?:_|[{_ID_FIRST}][{_ID_REST}]*|«[^»\n]*»)$")
+_IDENT_RE = re.compile(rf"[{ID_FIRST}][{ID_REST}]*")
+_PLAIN_ARG_RE = re.compile(rf"^(?:_|[{ID_FIRST}][{ID_REST}]*|«[^»\n]*»)$")
 _HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
 _BINDER_STOP_WORDS = frozenset({
     "fun", "let", "have", "by", "match", "with", "if", "then", "else", "do",
@@ -1043,11 +1040,8 @@ _NAMESPACE_CMD = re.compile(rf"^namespace(?![\w'!?])[ \t]+({_SCOPE_NAME})")
 _SECTION_CMD = re.compile(rf"^section(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
 _MUTUAL_CMD = re.compile(r"^mutual(?![\w'!?])")
 _END_CMD = re.compile(rf"^end(?![\w'!?])(?:[ \t]+({_SCOPE_NAME}))?")
-_PREFIX_CMD = re.compile(
-    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
 _RESERVED_PREFIX_CMD = re.compile(
     r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable)(?![\w'!?])")
-_IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
 _LEADING_IN = re.compile(r"^in(?![\w'!?»])")
 _MODIFIER_HEAD = re.compile(
     r"^(public|private|protected|noncomputable|partial|unsafe|nonrec|scoped|local|meta)\b[ \t]*")
@@ -1065,7 +1059,7 @@ DEFINING_COMMANDS = frozenset({
     "register_option", "register_simp_attr", "register_label_attr",
     "initialize_simps_projections", "unif_hint", "seal", "unseal",
     "run_cmd", "run_elab", "run_meta", "#eval", "recall",
-    "enc_structure", "dec_structure", "dec_inductive", "port_equiv",
+    *CODEC_COMMANDS,
     "mk_iff_of_inductive_prop",
 })
 
@@ -1081,25 +1075,9 @@ _UNAMBIGUOUS_COMMAND_HEADS = frozenset({
     "register_option", "register_simp_attr", "register_label_attr",
     "initialize_simps_projections", "unif_hint",
     "run_cmd", "run_elab", "run_meta", "#eval",
-    "enc_structure", "dec_structure", "dec_inductive", "port_equiv",
+    *CODEC_COMMANDS,
     "mk_iff_of_inductive_prop",
 })
-
-
-def _split_scope_name(name: str) -> list[str]:
-    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
-    parts: list[str] = []
-    start, in_guillemet = 0, False
-    for idx, ch in enumerate(name):
-        if ch == "«":
-            in_guillemet = True
-        elif ch == "»":
-            in_guillemet = False
-        elif ch == "." and not in_guillemet:
-            parts.append(name[start:idx])
-            start = idx + 1
-    parts.append(name[start:])
-    return [p for p in parts if p]
 
 
 def _consume_attr_block(s: str, pos: int, depth: int) -> tuple[int, int, bool]:
@@ -1123,20 +1101,6 @@ def _consume_attr_block(s: str, pos: int, depth: int) -> tuple[int, int, bool]:
     return pos, depth, bool(_EXPOSE_ATTR.search("".join(top_chunks)))
 
 
-def _find_top_level_in(s: str) -> tuple[int, int] | None:
-    """Find the first standalone `in` keyword in `s` outside `()`, `[]`, `{}`, `⟨⟩`, `⦃⦄`."""
-    depth = 0
-    for m in _IN_OR_BRACKET.finditer(s):
-        tok = m.group(0)
-        if tok in "([{⟨⦃":
-            depth += 1
-        elif tok in ")]}⟩⦄":
-            depth = max(0, depth - 1)
-        elif depth == 0:
-            return m.start(), m.end()
-    return None
-
-
 def _strip_command_header(
     line: str,
 ) -> tuple[set[str], str, bool, int, bool]:
@@ -1153,8 +1117,8 @@ def _strip_command_header(
             if depth > 0:
                 return set(), "", saw_expose, depth, False
             rest = rest[pos:].lstrip()
-        while _PREFIX_CMD.match(rest):
-            in_span = _find_top_level_in(rest)
+        while PREFIX_CMD.match(rest):
+            in_span = find_top_level_in(rest)
             if in_span is None:
                 return set(), "", saw_expose, 0, True
             rest = rest[in_span[1]:].lstrip()
@@ -1232,7 +1196,7 @@ def noop_expose_sections(text: str) -> list[int]:
             if indent <= pending_in_indent and not _LEADING_IN.match(rest):
                 pending_in_indent = None
             else:
-                in_span = _find_top_level_in(rest)
+                in_span = find_top_level_in(rest)
                 if in_span is not None:
                     pending_in_indent = None
                     rest = rest[in_span[1]:].lstrip()
@@ -1270,13 +1234,13 @@ def noop_expose_sections(text: str) -> list[int]:
             is_expose = pending_expose
             start_line = pending_expose_line if is_expose else lineno
             pending_expose = False
-            parts = _split_scope_name(m.group(1)) if m.group(1) else [""]
+            parts = split_scope_name(m.group(1)) if m.group(1) else [""]
             for idx, _ in enumerate(parts):
                 stack.append([is_expose and idx == 0, start_line, False])
             continue
         if m := _NAMESPACE_CMD.match(rest):
             pending_expose = False
-            for _ in _split_scope_name(m.group(1)):
+            for _ in split_scope_name(m.group(1)):
                 stack.append([False, lineno, False])
             continue
         if _MUTUAL_CMD.match(rest):
@@ -1285,7 +1249,7 @@ def noop_expose_sections(text: str) -> list[int]:
             continue
         if m := _END_CMD.match(rest):
             pending_expose = False
-            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
+            count = len(split_scope_name(m.group(1))) if m.group(1) else 1
             for _ in range(count):
                 if stack:
                     is_expose, start_line, has_def = stack.pop()

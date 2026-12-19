@@ -9,7 +9,8 @@ Checks enforced by default (see AGENTS.md):
    `lake build --wfail` and `CslibFrontierTests/Axioms.lean`.)
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
    on the same line, within the preceding 3 lines, or (for `set_option ... in`) on the next
-   line, where Mathlib's `linter.style.maxHeartbeats` expects it.
+   line, where Mathlib's `linter.style.maxHeartbeats` expects it. Documentation and status
+   markers do not count as explanations.
 4. Docstrings in `CslibFrontier/` contain only root-qualified or external Markdown links
    (`[text](target)`, where external means `http://` or `https://` and anchors start with `#`,
    matching `doc-gen4`'s `extendLink`) and root-qualified slash-containing `.lean` code tokens
@@ -87,18 +88,19 @@ _SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 for _dir in (str(_SCRIPTS_DIR / "ci"), str(_SCRIPTS_DIR)):
     if _dir not in sys.path:
         sys.path.insert(0, _dir)
-from proof_lengths import (  # noqa: E402
+from lean_source import (  # noqa: E402
     CHAR_LITERAL,
     COMMAND,
     COMMENT_SPECIAL,
     MODIFIERS,
     NORMAL_SPECIAL,
     STRING_SPECIAL,
-    _DeclMatcher,
+    comment_spans,
     masks,
 )
+from proof_lengths import _DeclMatcher  # noqa: E402
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
-from upstream import upstream_markers  # noqa: E402
+from upstream import VENDORED_NOTE_RE, consume_marker_span, upstream_markers  # noqa: E402
 try:
     from ci.select_checks import is_subtree_agents_md  # noqa: E402
 except ModuleNotFoundError:
@@ -204,57 +206,12 @@ DOC_BLOCKQUOTE_RE = re.compile(r"^[ \t]*>.*$", re.M)
 CITATION_SEGMENT_RE = re.compile(r"[^;,]+")
 
 
-def extract_docstrings(text: str) -> list[tuple[int, str]]:
-    """Return `(start_offset, body)` for every top-level `/-! ... -/` or `/-- ... -/` docstring."""
-    docstrings: list[tuple[int, str]] = []
-    size = len(text)
-    depth, quoted, i = 0, False, 0
-    doc_start: int | None = None
-    while i < size:
-        if depth:
-            match = COMMENT_SPECIAL.search(text, i)
-            if not match:
-                break
-            if match[0] == "/-":
-                depth += 1
-            else:
-                depth -= 1
-                if depth == 0 and doc_start is not None:
-                    docstrings.append((doc_start, text[doc_start:match.start()]))
-                    doc_start = None
-            i = match.end()
-        elif quoted:
-            match = STRING_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if text[j] == "\\" and j + 1 < size:
-                i = j + 2
-            else:
-                quoted = text[j] != '"'
-                i = j + 1
-        else:
-            match = NORMAL_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if match[0] == "--":
-                end = text.find("\n", j)
-                i = size if end < 0 else end
-            elif match[0] == "/-":
-                if text.startswith(("/--", "/-!"), j) and not text.startswith("/---", j):
-                    doc_start = j + 3
-                depth, i = 1, j + 2
-            elif match[0] == "'":
-                literal = CHAR_LITERAL.match(text, j)
-                i = literal.end() if literal else j + 1
-            elif match[0] != '"':
-                close = '"' + match[0][1:-1]
-                end = text.find(close, match.end())
-                i = size if end < 0 else end + len(close)
-            else:
-                quoted, i = True, j + 1
-    return docstrings
+def extract_docstrings(text: str, spans: list[tuple[int, int]] | None = None) -> list[tuple[int, str]]:
+    """Return each top-level docstring's body and its offset in the original source."""
+    if spans is None:
+        spans = comment_spans(text)
+    return [(start + 3, text[start + 3:end - 2]) for start, end in spans
+            if text.startswith(("/--", "/-!"), start) and not text.startswith("/---", start)]
 
 
 def validate_doc_module_path(part: str, root: pathlib.Path) -> str | None:
@@ -443,17 +400,23 @@ def bibliography_keys(text: str) -> frozenset[str]:
     return frozenset(m.group(1) for m in BIB_KEY_RE.finditer(text))
 
 
-def has_nearby_comment(raw_lines: list[str], code_lines: list[str], idx_0based: int) -> bool:
-    start = max(0, idx_0based - 3)
-    end = idx_0based + 1
-    # Mathlib's `linter.style.maxHeartbeats` wants the reason right after `set_option ... in`.
-    if code_lines[idx_0based].rstrip().endswith(" in") and idx_0based + 1 < len(code_lines):
-        end = idx_0based + 2
-    for j in range(start, end):
-        # If masking comments changed the line, a comment is present on line j.
-        if raw_lines[j] != code_lines[j]:
-            return True
-    return False
+def justification_lines(raw: str, spans: list[tuple[int, int]]) -> set[int]:
+    """Lines covered by ordinary nonempty comments, excluding wrapped status markers."""
+    lines = set()
+    i = 0
+    while i < len(spans):
+        if marker := consume_marker_span(raw, spans, i):
+            i = marker[-1]
+            continue
+        start, end = spans[i]
+        i += 1
+        comment = raw[start:end]
+        if comment.startswith(("/--", "/-!")) or VENDORED_NOTE_RE.match(comment):
+            continue
+        if comment[2:].removesuffix("-/").strip():
+            line = raw.count("\n", 0, start)
+            lines.update(range(line, line + comment.count("\n") + 1))
+    return lines
 
 
 BARE_SIMP_RE = re.compile(
@@ -552,9 +515,8 @@ def load_rec_depth_allowlist(path: pathlib.Path = REC_DEPTH_ALLOWLIST) -> dict[s
     return load_option_allowlist(path)
 
 
-def option_budgets(code_lines: list[str], value_re: re.Pattern[str]) -> list[tuple[int, int | None]]:
+def option_budgets(code: str, value_re: re.Pattern[str]) -> list[tuple[int, int | None]]:
     """Find inline/multiline `set_option` budgets in masked code; None denotes an unparsed value."""
-    code = "\n".join(code_lines)
     budgets: list[tuple[int, int | None]] = []
     for match in value_re.finditer(code):
         token = (match.group(1) or "").replace("_", "")
@@ -580,8 +542,8 @@ def check_option_allowlist_stale(
         if not path.exists():
             errors.append(f"{spec.allowlist_rel}: `{rel}` does not exist; remove it")
             continue
-        code, _ = masks(path.read_text(encoding="utf-8"))
-        values = [v for _, v in option_budgets(code.split("\n"), spec.value_re) if v is not None]
+        _, syntax = masks(path.read_text(encoding="utf-8"), interpolate=True)
+        values = [v for _, v in option_budgets(syntax, spec.value_re) if v is not None]
         # Lean's zero means unlimited, above every finite cap.
         if 0 in values:
             continue
@@ -609,14 +571,13 @@ def check_option_budgets(
     spec: OptionLimit,
     rel: pathlib.Path,
     code: str,
-    code_lines: list[str],
     caps: dict[str, int],
 ) -> list[str]:
     if spec.option not in code:
         return []
     errors: list[str] = []
     cap = caps.get(rel.as_posix(), spec.default)
-    for line_no, value in option_budgets(code_lines, spec.value_re):
+    for line_no, value in option_budgets(code, spec.value_re):
         if value is None:
             errors.append(f"{rel}:{line_no}: cannot parse `set_option {spec.option}` budget")
         elif cap != 0 and (value == 0 or value > cap):
@@ -750,18 +711,17 @@ def check_file(
 ) -> list[str]:
     rel, root = _resolve_rel_and_root(path, root)
     raw = path.read_text(encoding="utf-8")
-    code, syntax = masks(raw)
-    raw_lines = raw.split("\n")
-    code_lines = code.split("\n")
+    code, syntax = masks(raw, interpolate=True)
+    spans = comment_spans(raw, code)
     errors: list[str] = []
 
     in_complexity = rel.parts and rel.parts[0] == "CslibFrontier"
-    markers = upstream_markers(raw) if in_complexity else []
+    markers = upstream_markers(raw, spans) if in_complexity else []
     if in_complexity and not any(UPSTREAM_STATUS_RE.fullmatch(status) for status in markers):
         errors.append(f"{rel}: missing or invalid `-- upstream:` marker")
     docstrings: list[tuple[int, str]] | None = None
     if in_complexity or bib_keys is not None:
-        docstrings = extract_docstrings(raw) if ("/-!" in raw or "/--" in raw) else []
+        docstrings = extract_docstrings(raw, spans) if ("/-!" in raw or "/--" in raw) else []
     if in_complexity and docstrings:
         errors.extend(check_docstring_links(raw, rel, root, docstrings=docstrings))
     if bib_keys is not None and docstrings:
@@ -784,20 +744,23 @@ def check_file(
             line_no = syntax.count("\n", 0, m.end()) + 1
             errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
 
-    if "set_option" in code:
-        for match in SET_OPTION_RE.finditer(code):
-            idx = code.count("\n", 0, match.start())
-            value_idx = code.count("\n", 0, match.end())
-            if not any(has_nearby_comment(raw_lines, code_lines, line)
-                       for line in range(idx, value_idx + 1)):
+    if SET_OPTION_RE.search(syntax):
+        reasons = justification_lines(raw, spans)
+        lines = syntax.split("\n")
+        for match in SET_OPTION_RE.finditer(syntax):
+            idx = syntax.count("\n", 0, match.start())
+            end = syntax.count("\n", 0, match.end())
+            if lines[end].rstrip().endswith(" in"):
+                end += 1
+            if reasons.isdisjoint(range(idx - 3, end + 1)):
                 errors.append(
                     f"{rel}:{idx + 1}: `set_option {match.group(1)}` requires a justifying comment"
                 )
 
     if heartbeat_caps is not None:
-        errors.extend(check_option_budgets(HEARTBEAT_LIMIT, rel, code, code_lines, heartbeat_caps))
+        errors.extend(check_option_budgets(HEARTBEAT_LIMIT, rel, syntax, heartbeat_caps))
     if rec_depth_caps is not None:
-        errors.extend(check_option_budgets(REC_DEPTH_LIMIT, rel, code, code_lines, rec_depth_caps))
+        errors.extend(check_option_budgets(REC_DEPTH_LIMIT, rel, syntax, rec_depth_caps))
 
     if check_simp and "simp" in syntax and any(re.match(r"candidate\b", status) for status in markers):
         for line_no in find_nonterminal_bare_simps(syntax):

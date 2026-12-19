@@ -25,7 +25,7 @@ Run BEFORE `git push` / `gh pr create` to verify:
    `check_operator_manual.py` when `manual/` files change).
 5. Author/committer identity hygiene and zero leftover merge conflict markers or
    comment/string-masked forbidden Lean constructs (`sorry`, `native_decide`, custom `axiom`,
-   and `opaque` in `CslibFrontier/`, reusing `scripts/check_hygiene.py` and `proof_lengths.masks`).
+   and `opaque` in `CslibFrontier/`, reusing `scripts/check_hygiene.py` and `lean_source.masks`).
 
 Scope & limitations:
 - This source-only preflight complements — and never replaces — `lake build`, `lake lint`,
@@ -66,7 +66,7 @@ import check_hub_impact as chi  # noqa: E402
 import check_hygiene as ch  # noqa: E402
 import check_pr_names as cpn  # noqa: E402
 import check_quality_pass as cqp  # noqa: E402
-from proof_lengths import masks  # noqa: E402
+from lean_source import masks  # noqa: E402
 import queue_depends as qd  # noqa: E402
 
 try:

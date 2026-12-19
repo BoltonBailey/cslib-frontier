@@ -35,7 +35,8 @@ The check reads source text, not the compiled environment, and errs towards acce
   `eTPayload`, `eT_apply`, `eT_toSum` and `eT_elim`, `dec_structure eS dS` also declares `dS`,
   `dec_inductive eT dT eqT` also declares `dT`, `eqT` and `eT_toSum_symm`, and `port_equiv eq`
   declares `eq` (including with explicit parameters or line breaks); field-specific certificate
-  names are outside this source approximation;
+  names are outside this source approximation. `word_enc_structure eS` includes the
+  `enc_structure` companion names and `eS_fits`;
 * field notation on a theorem (`foo_le.trans`, `bar_iff.mp`) counts when the theorem is declared;
 * the module, function and class names of `scripts/*.py` count too, for tooling PRs.
 
@@ -70,7 +71,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from proof_lengths import masks
+from github_actions import escape_github as escape
+from lean_source import CODEC_COMMANDS, CODEC_HEAD, codec_names, masks, split_scope_name, strip_in_prefixes
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DIRS = (
@@ -106,7 +108,7 @@ TACTICS = {
     "lake", "mk_all", "lint_style", "checkInitImports", "runLinter", "pull_request",
     "merge_group", "workflow_dispatch", "to_additive", "to_dual", "simps", "irreducible_def",
     "fun_prop", "reducible_and_instances",
-    "enc_structure", "enc_inductive", "dec_structure", "dec_inductive", "port_equiv",
+    *CODEC_COMMANDS,
 }
 
 
@@ -272,20 +274,8 @@ IDENT = r"[^\s:({\[⦃⟨,|@]+"
 DECL = re.compile(
     rf"^{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
     rf"class\s+inductive|structure|class|inductive|coinductive|alias)\s+(.*)$")
-CUSTOM_DECL_CMD = re.compile(
-    rf"^{MODIFIERS}(enc_structure|enc_inductive|dec_structure|dec_inductive|port_equiv)"
-    r"(?![\w'!?])(?:\s+(.*))?$")
-_CUSTOM_DECL_SPECS: dict[str, tuple[tuple[str, ...], ...]] = {
-    "enc_structure": (("", "Fields", "_apply"),),
-    "enc_inductive": (("", "Payload", "_apply", "_toSum", "_elim"),),
-    "dec_structure": (("", "Fields", "_apply"), ("",)),
-    "dec_inductive": (("", "Payload", "_apply", "_toSum", "_toSum_symm", "_elim"), ("",), ("",)),
-    "port_equiv": (("",),),
-}
+CUSTOM_DECL_CMD = re.compile(rf"^{MODIFIERS}({CODEC_HEAD})(?:\s+(.*))?$")
 SCOPE_NAME = r"(?:[^ \t«\n]|«[^»\n]*»)+"
-PREFIX_CMD = re.compile(
-    r"^(?:open(?:[ \t]+scoped)?|set_option|attribute|universe|variable|include|omit)(?![\w'!?])")
-IN_OR_BRACKET = re.compile(r"[([{⟨⦃)\]}⟩⦄]|(?<![\w'!?«.`])in(?![\w'!?»])")
 NAMESPACE = re.compile(rf"^\s*namespace(?![\w'!?])\s+({SCOPE_NAME})")
 SECTION = re.compile(
     rf"^{MODIFIERS}(?:(section)(?![\w'!?])(?:[ \t]+({SCOPE_NAME}))?|mutual(?![\w'!?]))")
@@ -296,7 +286,7 @@ SYNTAX_KEYWORD = re.compile(rf"^{MODIFIERS}"
 FIELD_DECL = re.compile(rf"^{MODIFIERS}[({{\[⦃]?\s*((?:{IDENT}\s+)*?{IDENT})\s*"
                         r"(?:::|:=|:|\(|\{|\[|⦃)")
 SIMPS_SUFFIX = re.compile(r"^(.+?)_(?:symm_apply|apply|coe|toFun|invFun|fst|snd|val|mk)$")
-GENERATED_ENC_SUFFIX = re.compile(r"^(.+?)(?:Fields|Payload|_toSum_symm|_toSum|_elim)$")
+GENERATED_ENC_SUFFIX = re.compile(r"^(.+?)(?:Fields|Payload|_toSum_symm|_toSum|_elim|_fits)$")
 GENERATED = {"mk", "rec", "recOn", "casesOn", "noConfusion", "noConfusionType", "ext", "ext_iff",
              "inj", "injEq", "inj_iff", "eq_def", "sizeOf_spec", "below", "brecOn", "induct",
              "ctorIdx", "match_1", "proof_1", "out", "elim", "mk_iff", "fun_cases", "eq_iff"}
@@ -373,67 +363,6 @@ def _strip_attrs(line: str) -> str:
     return line[_attrs_end(line):]
 
 
-def _leading_idents(rest: str, limit: int) -> tuple[list[str], bool]:
-    """Collect up to `limit` leading identifiers from `rest` before `:`, binders, or `where`."""
-    found: list[str] = []
-    pos = 0
-    n = len(rest)
-    while len(found) < limit:
-        while pos < n and rest[pos].isspace():
-            pos += 1
-        if pos >= n:
-            return found, False
-        if rest[pos] in ":({[⦃⟨,|@":
-            return found, True
-        m = re.match(IDENT, rest[pos:])
-        if not m:
-            return found, True
-        tok = m.group(0)
-        if tok == "where":
-            return found, True
-        found.append(tok)
-        pos += m.end()
-    return found, True
-
-
-def _split_scope_name(name: str) -> list[str]:
-    """Split a dotted Lean scope name on `.` outside `«…»` guillemet escapes."""
-    parts: list[str] = []
-    start, in_guillemet = 0, False
-    for idx, ch in enumerate(name):
-        if ch == "«":
-            in_guillemet = True
-        elif ch == "»":
-            in_guillemet = False
-        elif ch == "." and not in_guillemet:
-            parts.append(name[start:idx])
-            start = idx + 1
-    parts.append(name[start:])
-    return [p for p in parts if p]
-
-
-def _strip_in_prefixes(line: str) -> str:
-    """Strip same-line `open`/`set_option`/`attribute`/`universe`/`variable`/`include`/`omit ... in`
-    command prefixes from a masked line (ignoring `in` inside brackets)."""
-    rest = line.lstrip()
-    while PREFIX_CMD.match(rest):
-        depth = 0
-        found_end: int | None = None
-        for m in IN_OR_BRACKET.finditer(rest):
-            tok = m.group(0)
-            if tok in "([{⟨⦃":
-                depth += 1
-            elif tok in ")]}⟩⦄":
-                depth = max(0, depth - 1)
-            elif depth == 0:
-                found_end = m.end()
-                break
-        if found_end is None:
-            break
-        rest = rest[found_end:].lstrip()
-    return rest
-
-
 def parse_source(text: str, decls: Declarations) -> None:
     """Add the declarations of one Lean file to `decls`."""
     stack: list[str] = []  # namespace components, "" for a section or mutual block
@@ -442,7 +371,6 @@ def parse_source(text: str, decls: Declarations) -> None:
     member_base_indent = 0
     member_indent: int | None = None
     awaiting_where = False
-    pending_custom: tuple[str, list[str]] | None = None
 
     def prefix() -> str:
         return ".".join(s for s in stack if s)
@@ -452,19 +380,14 @@ def parse_source(text: str, decls: Declarations) -> None:
             return name
         return f"{prefix()}.{name}" if prefix() else name
 
-    def emit_custom(cmd: str, names: list[str]) -> None:
-        for name, suffixes in zip(names, _CUSTOM_DECL_SPECS[cmd]):
-            if NAME.match(name):
-                for suffix in suffixes:
-                    decls.add(full(name + suffix))
-
     # `code` masks comments only (needed for syntax keyword literals and `to_additive` docstrings);
     # `syntax` also masks string/char literals so embedded keywords like `end ...` cannot pop scopes.
     try:
         code, syntax = masks(text)
     except ValueError:
         return
-    for raw, masked in zip(code.splitlines(), syntax.splitlines()):
+    lines = syntax.splitlines()
+    for lineno, (raw, masked) in enumerate(zip(code.splitlines(), lines), 1):
         line = masked.rstrip()
         if not line.strip():
             continue
@@ -511,47 +434,28 @@ def parse_source(text: str, decls: Declarations) -> None:
             continue
         # Respect the member/body context above before recognizing a command. Generated names
         # need its header, including when only a companion name was searched.
-        cmd_line = _strip_attrs(_strip_in_prefixes(line))
-        if pending_custom is not None and (
-            DECL.match(cmd_line)
-            or NAMESPACE.match(cmd_line)
-            or SECTION.match(cmd_line)
-            or END.match(cmd_line)
-            or CUSTOM_DECL_CMD.match(cmd_line)
-        ):
-            emit_custom(*pending_custom)
-            pending_custom = None
-        custom = None if pending_custom is not None else CUSTOM_DECL_CMD.match(cmd_line)
-        if pending_custom is not None or custom is not None:
-            if pending_custom is not None:
-                cmd, acc = pending_custom
-                rest = cmd_line
-            else:
-                assert custom is not None
-                cmd, acc, rest = custom.group(1), [], custom.group(2) or ""
-            need = len(_CUSTOM_DECL_SPECS[cmd]) - len(acc)
-            more, done = _leading_idents(rest, need)
-            acc.extend(more)
-            member_of, member_indent, awaiting_where = None, None, False
-            if done or len(acc) >= len(_CUSTOM_DECL_SPECS[cmd]):
-                emit_custom(cmd, acc)
-                pending_custom = None
-            else:
-                pending_custom = (cmd, acc)
+        cmd_line = _strip_attrs(strip_in_prefixes(line))
+        if custom := CUSTOM_DECL_CMD.match(cmd_line):
+            kind, rest = custom.groups()
+            names = codec_names(kind, rest or "", lines, lineno)
+            for name, suffixes in zip(names, CODEC_COMMANDS[kind]):
+                if NAME.match(name):
+                    for suffix in suffixes:
+                        decls.add(full(name + suffix))
             continue
         if m := NAMESPACE.match(cmd_line):
-            for part in _split_scope_name(m.group(1)):
+            for part in split_scope_name(m.group(1)):
                 stack.append(part)
             continue
         if m := SECTION.match(cmd_line):
             if m.group(1) and m.group(2):
-                for _ in _split_scope_name(m.group(2)):
+                for _ in split_scope_name(m.group(2)):
                     stack.append("")
             else:
                 stack.append("")
             continue
         if m := END.match(cmd_line):
-            count = len(_split_scope_name(m.group(1))) if m.group(1) else 1
+            count = len(split_scope_name(m.group(1))) if m.group(1) else 1
             for _ in range(count):
                 if stack:
                     stack.pop()
@@ -591,8 +495,6 @@ def parse_source(text: str, decls: Declarations) -> None:
         else:
             member_kind = "where"
             awaiting_where = not re.search(r"(^|\s)where\s*$", rest)
-    if pending_custom is not None:
-        emit_custom(*pending_custom)
 
 
 # --- Finding the sources --------------------------------------------------------------------------
@@ -1088,10 +990,6 @@ def markdown(report: Report, rev: str) -> str:
     lines += ["", "Fix the description, or ignore a name that is not meant to be a declaration. "
               "See `scripts/check_pr_names.py`."]
     return "\n".join(lines) + "\n"
-
-
-def escape(text: str) -> str:
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def load_body(args: argparse.Namespace, root: Path) -> str:

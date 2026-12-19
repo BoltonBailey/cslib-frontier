@@ -98,7 +98,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from aggregate_order import import_key  # noqa: E402
-from proof_lengths import masks  # noqa: E402  (the shared Lean comment and string lexer)
+from lean_source import masks  # noqa: E402  (the shared Lean comment and string lexer)
 
 TOOL = Path(__file__).resolve()
 
@@ -813,7 +813,7 @@ def report(repo: Path) -> int:
 
 def tool_digest() -> str:
     h = hashlib.sha256(TOOL.read_bytes())
-    h.update((TOOL.parent / "proof_lengths.py").read_bytes())
+    h.update((TOOL.parent / "lean_source.py").read_bytes())
     return h.hexdigest()[:16]
 
 

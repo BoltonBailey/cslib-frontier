@@ -45,8 +45,7 @@ included. Proofs inside definitions/instances and generated declarations are not
 The scanner relies on the project's unindented top-level command convention;
 unrecognized theorem bodies cause an error rather than being silently omitted.
 
-The command and statement scanner here is shared with the hygiene checks and other
-source-reading tools.
+Command boundaries come from lean_source, also used by the hygiene and namespace checks.
 """
 
 from __future__ import annotations
@@ -64,6 +63,20 @@ import tarfile
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from pathlib import Path
+
+# Keep existing scanner imports working for downstream tooling.
+if __package__:
+    from .github_actions import escape_github
+    from .lean_source import (
+        CHAR_LITERAL, COMMAND, COMMENT_SPECIAL, MODIFIERS, NORMAL_SPECIAL, STRING_SPECIAL,
+        command_starts, masks,
+    )
+else:
+    from github_actions import escape_github
+    from lean_source import (
+        CHAR_LITERAL, COMMAND, COMMENT_SPECIAL, MODIFIERS, NORMAL_SPECIAL, STRING_SPECIAL,
+        command_starts, masks,
+    )
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,10 +96,6 @@ SEMICOLON_MOD_JUMP_MIN = 4
 SEMICOLON_NEW_HEAVY_MIN = 8
 # Minimum proof-body lines for an unattributed single-use `private` helper in split-chain notices.
 SINGLE_USE_HELPER_MIN_LINES = 15
-# Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
-# Apostrophes inside identifiers are primes, not the start of character literals.
-CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
-MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
 _OPEN_TO_CLOSE = {"(": ")", "[": "]", "{": "}", "⟨": "⟩", "⦃": "⦄"}
 _CLOSE_BRACKETS = frozenset(_OPEN_TO_CLOSE.values())
 _BRACKET_SCAN_BUDGET = 256
@@ -282,16 +291,6 @@ class _DeclMatcher:
 DECL = _DeclMatcher(re.compile(MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)"))
 EXAMPLE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))"))
 EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/")
-COMMAND = re.compile(
-    r"^(?:@\[|#|" + MODIFIERS
-    + r"(?:theorem|lemma|def|abbrev|opaque|axiom|constant|instance|structure|class|inductive|"
-    r"example|namespace|section|end|open|universe|variable|include|omit|attribute|set_option|"
-    r"unseal|seal|syntax|macro|macro_rules|elab|elab_rules|notation|infixl|infixr|infix|prefix|"
-    r"postfix|initialize|builtin_initialize|mutual|export|alias|irreducible_def|add_decl_doc|"
-    r"run_cmd|deriving\s+instance)\b)", re.M
-)
-# `open Foo in`, `set_option … in` and `#guard_msgs in` prefix the command that follows.
-COMMAND_PREFIX = re.compile(r"(?<![\w'.!?])in\Z")
 # Tokens that decide where a theorem statement ends: brackets, `:=`, binders in the statement
 # that take their own `:=`, `←` (`do`-bind), or equation clauses `| pattern => …`, `match … with`/
 # `fun` alternatives, a `where` body, and equation clauses.
@@ -359,108 +358,6 @@ GROUPS = [
     ("Systems", "Systems/"),
     ("Tactics", "Tactic/"),
 ]
-
-
-NORMAL_SPECIAL = re.compile(r"--|/-|['\"]|(?<![\w'!?.])r#*\"")
-COMMENT_SPECIAL = re.compile(r"/-|-/")
-STRING_SPECIAL = re.compile(r'[\\"]')
-
-
-def masks(text: str) -> tuple[str, str]:
-    """Preserve offsets and newlines while masking nested comments, then string, raw-string
-    and character literals."""
-    code, syntax = list(text), list(text)
-    size = len(text)
-
-    def blank(target: list[str], start: int, end: int) -> None:
-        for j in range(start, end):
-            if text[j] != "\n":
-                target[j] = " "
-
-    depth, quoted, i = 0, False, 0
-    while i < size:
-        if depth:
-            match = COMMENT_SPECIAL.search(text, i)
-            if not match:
-                break
-            blank(code, i, match.end())
-            blank(syntax, i, match.end())
-            depth += 1 if match[0] == "/-" else -1
-            i = match.end()
-        elif quoted:
-            match = STRING_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            blank(syntax, i, j)
-            if text[j] == "\\" and j + 1 < size:
-                blank(syntax, j, j + 2)  # Keeps the newline of a string gap.
-                i = j + 2
-            else:
-                syntax[j], quoted, i = " ", text[j] != '"', j + 1
-        else:
-            match = NORMAL_SPECIAL.search(text, i)
-            if not match:
-                break
-            j = match.start()
-            if match[0] == "--":
-                end = text.find("\n", j)
-                end = size if end < 0 else end
-                code[j:end] = syntax[j:end] = [" "] * (end - j)
-                i = end
-            elif match[0] == "/-":
-                code[j:j + 2] = syntax[j:j + 2] = [" ", " "]
-                depth, i = 1, j + 2
-            elif match[0] == "'":
-                literal = CHAR_LITERAL.match(text, j)
-                if literal:
-                    blank(syntax, j, literal.end())
-                i = literal.end() if literal else j + 1
-            elif match[0] != '"':
-                # A raw string `r#"…"#` ends at the first quote followed by as many hashes.
-                close = '"' + match[0][1:-1]
-                end = text.find(close, match.end())
-                if end < 0:
-                    raise ValueError("Unterminated comment or string")
-                blank(syntax, j, end + len(close))
-                i = end + len(close)
-            else:
-                syntax[j], quoted, i = " ", True, j + 1
-    if depth or quoted:
-        raise ValueError("Unterminated comment or string")
-    return "".join(code), "".join(syntax)
-
-
-def command_starts(syntax: str) -> list[int]:
-    """Return the offsets of the top-level commands in masked source (see `masks`).
-
-    A command begins at column 0 with a `COMMAND` keyword or attribute. Its attribute and
-    modifier prefixes, and `… in` prefix commands, belong to the command they precede. Blank
-    lines are not boundaries, and masked docstrings and comments never contain one.
-    """
-    starts, header_end = [], -1
-    for match in COMMAND.finditer(syntax):
-        start = match.start()
-        if start <= header_end:
-            continue
-        header_end = start
-        while syntax.startswith("@[", header_end):
-            depth, header_end = 1, header_end + 2
-            while header_end < len(syntax) and depth:
-                depth += (syntax[header_end] == "[") - (syntax[header_end] == "]")
-                header_end += 1
-            while header_end < len(syntax) and syntax[header_end].isspace():
-                header_end += 1
-        if not starts:
-            starts.append(start)
-            continue
-        prev = starts[-1]
-        k = start
-        while k > prev and syntax[k - 1].isspace():
-            k -= 1
-        if not COMMAND_PREFIX.search(syntax[max(prev, k - 4):k]):
-            starts.append(start)
-    return starts
 
 
 def signature_end(statement: str) -> tuple[int, int]:
@@ -1407,12 +1304,6 @@ def _comparison_example_sources(
                 else (ROOT / path).read_text(encoding="utf-8")
             )
     return old, new
-
-
-def escape_github(text: str, prop: bool = False) -> str:
-    """Escape a GitHub workflow command's message, or a property value when `prop`."""
-    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
 
 
 def report_changes(

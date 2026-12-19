@@ -51,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_hygiene as ch  # noqa: E402
 import check_security_premises as csp  # noqa: E402
-from proof_lengths import masks  # noqa: E402
+from lean_source import masks  # noqa: E402
 
 DEFAULT_BIB = ROOT / "references.bib"
 DEFAULT_SOURCES = ROOT / "manual" / "sources.md"

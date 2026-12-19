@@ -232,6 +232,7 @@ class CheckPrNamesTests(unittest.TestCase):
             "namespace Cslib.Demo.Codec\n\n"
             "@[expose] port_equiv AuthWireQ.equivSum : Nat ≃ Nat where\n"
             "  | n <=> n\n\n"
+            "word_enc_structure wAuth : Auth where\n  x : wordNat\n"
             "private port_equiv\n"
             "  simStateEquiv : Nat ≃ Nat where\n"
             "  | n <=> n\n\n"
@@ -261,6 +262,7 @@ class CheckPrNamesTests(unittest.TestCase):
         )
         valid = [
             "Cslib.Demo.Codec.AuthWireQ.equivSum",
+            "Cslib.Demo.Codec.wAuth", "wAuthFields", "wAuth_apply", "wAuth_fits",
             "Cslib.Demo.Codec.simStateEquiv",
             "Cslib.Demo.Codec.encSpendReqWire",
             "Cslib.Demo.Codec.encSpendReqWireFields",

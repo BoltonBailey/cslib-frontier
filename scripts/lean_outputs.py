@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from proof_lengths import masks  # noqa: E402
+from lean_source import masks  # noqa: E402
 
 ROOTS = ("CslibFrontier", "CslibFrontierTests")
 # The test targets also import `CslibFrontier` and `CslibFrontierResults.Registry` (the only

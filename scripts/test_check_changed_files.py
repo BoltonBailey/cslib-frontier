@@ -374,6 +374,8 @@ class ExposeSectionTests(unittest.TestCase):
                      "syntax \"my_tac\" : tactic", "elab \"my_elab\" : tactic => pure ()",
                      "register_simp_attr my_simps", "declare_aesop_rule_sets [MyRule]",
                      "enc_structure encS : S where\n  x : encUnary",
+                     "word_enc_structure wS : S where x : wordNat",
+                     "enc_inductive encTag : Tag where | tag",
                      "@[simp [a]] noncomputable def f := 1",
                      "open Classical in noncomputable def f := 1",
                      "mutual\n  private def a := 1\n  def b := a\nend",

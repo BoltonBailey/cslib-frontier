@@ -36,7 +36,7 @@ import re
 import subprocess
 import sys
 
-from proof_lengths import masks
+from lean_source import comment_spans, masks
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIB = "CslibFrontier"
@@ -46,8 +46,6 @@ HEADER_RE = re.compile(r"\s*(?:module\s+)?(?:prelude\s+)?")
 IMPORT_RE = re.compile(
     r"(?:(?:public|private)\s+)?(?:meta\s+)?import\s+(?:all\s+)?(?P<module>\S+)\s*"
 )
-COMMENT_RE = re.compile(r"/-|--")
-BLOCK_DELIMITER_RE = re.compile(r"/-|-/")
 MARKER_RE = re.compile(r"^--\s*upstream:\s*(?P<status>.*?)\s*$")
 VENDORED_NOTE_RE = re.compile(r"^--\s*vendored:(?:\s|$)")
 _REF_SEGMENT = (
@@ -76,30 +74,6 @@ def module_to_path(module: str, root: pathlib.Path = ROOT) -> pathlib.Path:
             f"error: invalid module {module!r}; expected {LIB}.<Name> with dot-separated components"
         )
     return root.joinpath(*parts).with_suffix(".lean")
-
-
-def comment_spans(text: str, code: str | None = None) -> list[tuple[int, int]]:
-    """Locate whole comments using the shared lexer to exclude comment-like literals."""
-    code = masks(text)[0] if code is None else code
-    spans = []
-    end = 0
-    for match in COMMENT_RE.finditer(text):
-        start = match.start()
-        if start < end or code[start] != " ":
-            continue
-        if match[0] == "--":
-            end = text.find("\n", start)
-            end = len(text) if end < 0 else end
-        else:
-            depth = 1
-            end = len(text)
-            for delimiter in BLOCK_DELIMITER_RE.finditer(text, match.end()):
-                depth += 1 if delimiter[0] == "/-" else -1
-                if depth == 0:
-                    end = delimiter.end()
-                    break
-        spans.append((start, end))
-    return spans
 
 
 def marker_match(text: str, start: int, end: int) -> re.Match[str] | None:
@@ -154,8 +128,9 @@ def consume_marker_span(
     return " ".join(parts), line_start, span_end, next_idx
 
 
-def upstream_markers(text: str) -> list[str]:
-    spans = comment_spans(text)
+def upstream_markers(text: str, spans: list[tuple[int, int]] | None = None) -> list[str]:
+    if spans is None:
+        spans = comment_spans(text)
     found: list[str] = []
     idx = 0
     while idx < len(spans):
