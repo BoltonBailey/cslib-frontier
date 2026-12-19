@@ -34,37 +34,10 @@ rule applies going forward: existing headers stay unless someone asks for a corr
 keep their original authors.
 
 Keep a pull request small enough to review as one mathematical or engineering change. Batch
-related mechanical fixes when they share a contract and validation; split at independently useful
-boundaries rather than creating a PR per cleanup. Include a checked client for a new API and
-instances showing that bundled hypotheses can be met. Preserve
-the original authors and licenses when porting code; cite mathematical sources in module
-docstrings through [references.bib](references.bib), whose entries stay sorted by key. Two
-branches that add entries between the same neighbours conflict as text;
-`scripts/resolve_bib_conflict.py` merges the file entry by entry and refuses when both sides
-changed one entry. To have `git merge` use it for `references.bib`, run once per clone:
-`git config merge.bibkeys.driver 'python3 scripts/resolve_bib_conflict.py --driver %O %A %B'`.
-The manual's [bibliography](manual/sources.md) has one too, which merges its entries by key and
-the lines of each entry three ways, so edits to different lines of one entry merge:
-`git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'`.
-That file has one sentence per line, so that such edits touch different lines;
-`python3 scripts/sources_format.py --write` writes it so, and `scripts/check_operator_manual.py`
-reports lines that are not. `references.bib` is canonical for citations; `python3
-scripts/check_bib_sources.py --check` validates its field and identifier hygiene and cross-indexes
-`manual/sources.md` against it (`--report` prints an alignment summary and `--export-json FILE`
-writes the unified JSON index).
-The `mk_all` import aggregates list their imports in hash order rather than alphabetically, so
-branches adding modules to one directory rarely conflict (#8486). Their opt-in driver merges the
-import lines as sets and writes them in that order:
-`git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'`.
-Without it, git merges them as text; regenerate them with `lake exe mk_all` rather than trusting a
-hand or `merge=union` merge.
-The [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) and the
-reduction-witness baseline (`scripts/reduction_witnesses_baseline.json`) also have opt-in
-entry-wise drivers (`assumptionsmd` and `witnessesjson`), which merge non-conflicting additions,
-edits and deletions and fail closed on conflicts or malformed schema:
-`git config merge.assumptionsmd.driver 'python3 scripts/resolve_assumptions_conflict.py --driver %O %A %B'`
-and
-`git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflict.py --driver %O %A %B'`.
+related mechanical fixes when they share a contract and validation. Split at independently useful
+boundaries. Include a checked client for a new API and instances showing that bundled hypotheses
+can be met. Preserve the original authors and licenses when porting code. Cite mathematical
+sources in module docstrings through [references.bib](references.bib), sorted by key.
 
 Develop against representative clients and state the public contract: model or encodings,
 mathematical behavior, and resource or security claim. Test automation on ordinary expressions,
@@ -76,6 +49,7 @@ imports shown. Record the scope of validation and review accurately.
 
 Prepare the PR using the [writing guidance](AGENTS.md#writing-in-issues-and-prs) and
 [template](.github/pull_request_template.md), adapting the explanation to the reader and change.
+For concurrent edits, see [`leanagg` and other optional Git merge drivers](#optional-git-merge-drivers).
 
 ## Library quality standard
 
@@ -566,7 +540,40 @@ For descriptions with Lean declaration names, `python3 scripts/check_pr_names.py
 catch backticked names absent from the PR head. CI posts the same advisory notice; fix relevant
 findings without requiring a duplicate local run.
 
+## Optional Git merge drivers
+
+Git can report a conflict when two branches add independent entries in the same place. To merge
+them locally, run the commands you need once per clone from the repository root.
+[`.gitattributes`](.gitattributes) maps files to drivers. GitHub and unconfigured clones use text merges.
+
+```bash
+git config merge.bibkeys.driver 'python3 scripts/resolve_bib_conflict.py --driver %O %A %B'
+git config merge.sourcesmd.driver 'python3 scripts/resolve_sources_conflict.py --driver %O %A %B'
+git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'
+git config merge.assumptionsmd.driver 'python3 scripts/resolve_assumptions_conflict.py --driver %O %A %B'
+git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflict.py --driver %O %A %B'
+```
+
+- `bibkeys` merges [references.bib](references.bib) by key and rejects conflicting changes to an
+  entry. For [manual/sources.md](manual/sources.md), `sourcesmd` also merges each entry's lines
+  three ways, accepting edits to different lines.
+- `leanagg` merges the imports in `CslibFrontier.lean` as sets and writes them in `mk_all`'s hash
+  order, which spreads out additions to the same directory (#8486). Check the merged tree with
+  `lake exe mk_all --check`. Without the driver or if the check fails, regenerate with
+  `lake exe mk_all`. Never trust a manual or `merge=union` merge of the aggregate.
+- `assumptionsmd` and `witnessesjson` merge the
+  [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) and
+  [reduction-witness baseline](scripts/reduction_witnesses_baseline.json) entry by entry.
+  Both accept independent additions, edits and deletions and reject conflicts or malformed data.
+
 ## Documentation
+
+[references.bib](references.bib) is the canonical bibliography. Run
+`python3 scripts/check_bib_sources.py --check` to validate fields and identifiers and cross-check
+the [manual bibliography](manual/sources.md). Use `--report` for an alignment summary or
+`--export-json FILE` for the unified index. Keep one sentence per line in `manual/sources.md`
+with `python3 scripts/sources_format.py --write`. `scripts/check_operator_manual.py` reports
+formatting violations.
 
 Keep each fact in one maintained location. The README explains the purpose and points to useful
 entry points; module docstrings explain the mathematics and API; checked Lean examples show usage.

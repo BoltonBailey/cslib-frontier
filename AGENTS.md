@@ -1,16 +1,15 @@
 # Project Instructions
 
-cslib-frontier is the frontier formalization library for **cslib** (`leanprover/cslib`) in Lean 4
-(algorithms, data structures, complexity, cryptography, logic, models). Modules must upstream
-unchanged apart from `CslibFrontier.` → `Cslib.`, except documented Mathlib math or
-`-- upstream:` scaffolding. Follow pinned cslib conventions
-(`.lake/packages/cslib/{AGENTS,CONTRIBUTING,CODESTYLE}.md`). Workflow, validation, and layout live
-here, in `policy/`, and in `CONTRIBUTING.md`; `ROADMAP.md` and `roadmap/` track open directions.
+cslib-frontier is a Lean 4 library for upstreaming to `leanprover/cslib`. Modules must transfer
+unchanged except for `CslibFrontier.` → `Cslib.`, documented Mathlib math or `-- upstream:`
+scaffolding. Follow the pinned `.lake/packages/cslib/{AGENTS,CONTRIBUTING,CODESTYLE}.md`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions and [ROADMAP.md](ROADMAP.md) and
+`roadmap/` for open directions.
 
 ## How to read these instructions
 
-Kept under 20 KB for agent-client limits; states every rule briefly, most important first. Full
-binding rules live in `policy/`: read the file for your task first.
+This guide summarizes the rules within the 20 KB client limit. The linked policies are binding.
+Start with the file for your task.
 
 | Before you… | Read in full |
 |---|---|
@@ -20,85 +19,72 @@ binding rules live in `policy/`: read the file for your task first.
 | claim, hand off, coordinate or open work | [policy/workflow.md](policy/workflow.md) |
 | build, validate, add a file or bump the pin | [policy/build-and-files.md](policy/build-and-files.md) |
 
-Read this file and `policy/*.md` from current `main` on start/resume; coordinators pass updates on
-([details](policy/workflow.md#staying-current-with-these-instructions)). Explicit user directions
-control; surface conflicts. Keep policy edits focused, update linked docs together, and prefer
-shortening rules over exceptions.
+On start or resume, read this file and `policy/*.md` from current `main`. Coordinators
+[pass on updates](policy/workflow.md#staying-current-with-these-instructions). Explicit user
+directions control. Surface conflicts. Keep policy edits focused, update linked docs together
+and prefer shortening rules over exceptions.
 
 ## What matters most
 
-1. **Faithful statements first.** Lean checks proofs, not whether a statement matches its name,
-   docstring, or title; never land a weaker result under a stronger name or assume the hard part
-   ([Faithful headlines](#faithful-headlines)).
-2. **Smaller is better.** Every public declaration, definition, and file must earn its place: no
-   restatements, unused scaffolding, parallels, or existing lemmas
-   ([Placement and reuse](#placement-and-reuse); [policy/taste.md](policy/taste.md)).
-3. **Review judges what Lean cannot:** fidelity, design, and what should not exist
-   ([Review cycle](#review-cycle)).
-4. **Code quality is required.** Passing CI never excuses duplication, plumbing, or unfinished
-   migration ([Completion and scope](#completion-and-scope)).
-5. **Merge via the merge queue**, never direct merge calls ([Approve and queue](#approve-and-queue)).
-6. **Protect shared machines/checkouts.** Never use shared stash, pattern kills, or shared-DB
-   history repair ([Repository isolation](#repository-isolation)).
-7. **Honest records.** State what was proved, assumed, or unchecked; never call agent review human.
+1. [State what you prove](#faithful-headlines). Never assume the hard part or overclaim.
+2. [Reuse existing results](#placement-and-reuse). Reject restatements, parallel APIs and unused
+   scaffolding. Every public name and file needs a purpose.
+3. [Review](#review-cycle) checks fidelity, design and what should be removed. Lean checks proofs.
+4. [Finish cleanup and migrations](#completion-and-scope) even when CI passes.
+5. [Use the merge queue](#approve-and-queue) for every merge into `main`.
+6. [Protect shared machines and checkouts](#repository-isolation).
+7. State what was proved, assumed or unchecked. Never call agent review human.
 
 ## New statements and definitions
 
-Full text: [policy/statements.md](policy/statements.md). Cited results require exact source
-version/locator and Lean mapping (quantifiers, hypotheses, models, encodings, resources); verify
-locators/quotes at the source. Label original math original. Search existing notions
-([spines](manual/canonical-spines.md)) before defining public ones; explain parallels. Test subtle
-boundaries and supply holding/failing instances on request.
+[Map cited results to Lean](policy/statements.md#new-statements-and-definitions) and verify the
+exact source version, locator and quotes. Label original math. Search
+[existing notions](manual/canonical-spines.md) before defining public ones and explain parallels.
+Test subtle boundaries and supply holding and failing instances on request.
 
 ### Faithful headlines
 
-A *headline* is a theorem presented as a cited result or advertised property ("security",
-"soundness", "hardness", "is PPT") via name, docstring, module doc, manual, PR title, or
-[results inventory](results/README.md).
+A [headline](policy/statements.md#faithful-headlines) is a theorem advertised as a cited result
+or property by its name, docs, PR title or [inventory entry](results/README.md).
 
-1. **Matches its name:** quantifiers, hypotheses, model, admitted inputs/adversaries, resources,
-   and conclusion match the source apart from docstring-named deviations review accepts.
-2. **Disclosure never licenses a weaker headline:** *stand-ins* (assuming proof steps, constructed
-   objects, caller witnesses, idealized algorithms, finite instances, weaker models/classes, or
-   unimplied assumptions) land only as named steps (`…_of_reduction_le`, `…_of_realization`) opening
-   by saying they are not the cited result and leaving it open ("Limitations" sections never suffice).
-3. **No vacuous headlines:** contradictory hypotheses or trivial conclusions fail; check an
-   instance.
-4. **Supersedes stand-ins:** proving the faithful theorem deletes or demotes prior stand-ins across
-   code, docs, `ROADMAP.md`, and inventory.
-
-Existing stand-ins on `main` are defects, not precedents (#5293).
+1. Match the source's quantifiers, hypotheses, model, inputs/adversaries, encodings, resources
+   and conclusion. Name deviations in the docstring and obtain review acceptance.
+2. A weaker stand-in may land only as a named step. State the condition in its name, open its
+   docstring by saying it falls short of the cited result and keep the objective open.
+   A "Limitations" section alone never suffices. Existing stand-ins are defects (#5293).
+3. Reject contradictory hypotheses or trivial conclusions. Check an instance.
+4. When proving the result, delete or demote superseded stand-ins across code, docs,
+   `ROADMAP.md` and inventory.
 
 ### Structures for domain objects and records
 
-Model domain objects, instances, certificates, configurations, and records as documented
-`structure`s with named fields—never tuple synonyms, bare products in problem sets, or `.1.2`
-chains (#1764, #4385). Keep `×` for combinators, math products, and uncurried inputs (`Instance × List Bool`).
+Use [documented structures](policy/statements.md#structures-for-domain-objects-and-records)
+with named fields for domain objects, instances, certificates, configurations and records.
+Never use tuple synonyms, bare products in problem sets or `.1.2` chains (#1764, #4385).
+Keep `×` for combinators, math products and uncurried inputs.
 
 ### Encodings in statements
 
-1. **Name repeated compound encodings:** nested `encProd`/`encList`/`encOption`/`encSum`/
-   `encSigma`/`encDelimited`/`encPi`/`encDPi` in ≥ 3 public declarations of a module gets a named
-   `abbrev`, used everywhere.
-2. **Document layout** in the `abbrev` docstring (order, framing, tag bits).
-3. **Keep reducible:** `abbrev`, never `def` or `local notation`.
-4. **Name domain encodings** (formulas, graphs, circuits, instances) via documented definitions.
-5. **Use `enc_structure`** for structures; migrations keep encoded words, test equality with the old
-   tuple encoding, and state "encoded words unchanged" (layout changes need coordinator approval).
-6. **Show meaning-bearing choices** (unary/binary, representation, length-affecting framing) in
-   name or first line.
-7. **No hidden defaults:** no elaborator/typeclass chooses encodings (`enc%`, #1830, parked).
-8. **General encoding for restricted classes:** `{x | x ∈ Problem ∧ Restricted x}` or `Restricted x`
-   on the general type unless the source takes a witness input.
+1. Name a [compound encoding](policy/statements.md#encodings-in-statements) used in ≥3 public
+   declarations of a module and use that name throughout.
+2. Document order, framing and tag bits in the docstring.
+3. Use a reducible `abbrev`, never `def` or `local notation`.
+4. Give domain encodings named, documented definitions.
+5. Use `enc_structure` for field tuples. Test equality with the old encoding and state
+   "encoded words unchanged" in migrations. Layout changes need coordinator approval.
+6. Show representation, unary/binary and length-affecting framing in the name or first line.
+7. Never delegate encoding choice to an elaborator or typeclass (`enc%`, #1830, parked).
+8. Keep the general type and encoding for restricted classes. State the restriction in membership
+   or as a precondition. Require a witness input only when the source does.
 
 ### Security theorems
 
-Assume only (a) named hardness assumptions, (b) adversary class membership, and (c) properties
-of source-given components. Never assume properties of constructed objects (reductions,
-distinguishers, simulators, extractors, hybrids), caller objects whose existence/efficiency is
-proved, ideal scheme algorithms, or post-adversary `∃`-parameters. Write explicit reductions with
-efficiency witnesses from the adversary certificate; state asymptotics first and
-`Adv(A) ≤ f(Adv(B_A))` as lemmas. State model, notion, and deviations.
+Assume only [named hardness assumptions](policy/statements.md#security-theorems), adversary class
+membership and properties of source-given components. Never assume properties of constructed
+objects, caller witnesses whose existence or efficiency is at issue, ideal algorithms or
+post-adversary `∃`-parameters.
+Write explicit reductions with efficiency witnesses from the adversary certificate. State the
+model, notion and deviations. Lead with asymptotics and keep `Adv(A) ≤ f(Adv(B_A))` as lemmas.
 
 List named assumptions in [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md)
 as *standard*, *novel* (original results named for it only), or *vocabulary* (`"locator not verified"`
@@ -108,63 +94,63 @@ review.
 
 ## Review cycle
 
-Full text: [policy/review.md](policy/review.md). Independent non-author review covers correctness
-and API quality (one reviewer suffices unless expertise is missing):
+Every PR requires [independent agent review](policy/review.md#review-cycle) of correctness and
+API quality. One non-author suffices unless expertise is missing. Same-account reviewers use a
+separate context and one verdict comment naming reviewer and revision. Never wait for human review.
 
-1. **Headlines first:** quote abridged statement; check name/docstring/title/inventory; classify
-   cited hypotheses as (i) checked source assumption, (ii) admitted class, (iii) source-given
-   component property, (iv) else. Vacuous/(iv)/undisclosed/stand-in headlines block approval; fix or
-   rename as step and check stand-in removal/demotion.
-2. **What should not exist** ([policy/taste.md](policy/taste.md)): check callers/next step/reader,
-   restatements, free specializations, parallels; name removals or state none found (zero refs
-   alone never drops expected math API). Automation must shrink diff and serve multiple callers.
-3. **First real property** per new def/construction/algorithm (not unfoldings/`rfl`/restatements);
-   request it or definitions-only framing.
-4. **Read the mathematics:** defs, statements, proofs, client; note claim, limits, model/resources,
-   instance/edge case, and ergonomics ([Improving library ergonomics](#improving-library-ergonomics)).
-5. **Check reuse** against file, nearby modules, and CI Parallel-definition/Duplicate-statement/
-   Repeated-proof-block notices; record resolutions.
-6. **Check affected docs:** docstrings, PR description, manuals, registries.
-7. **Verdict** at identified SHA; library approvals include the
-   [review record](policy/review.md#review-record) (callers, nearest results, strength, proofs,
-   removals). Lean cannot check fidelity.
+1. Check [headlines](#faithful-headlines) first. Quote the abridged statement and compare its
+   name, docs, title and inventory. Classify cited hypotheses as (i) verified source assumption,
+   (ii) admitted class, (iii) source-given component property or (iv) other. Block vacuity, (iv),
+   undisclosed deviations and stand-ins. Registration needs a separate
+   [source check](policy/statements.md#the-cited-result-is-the-unit-of-quality).
+2. [Identify removals](policy/taste.md) or say none. Check callers, planned uses, restatements
+   and parallels. Zero references alone never justify dropping expected API. Automation must
+   shrink the diff and serve multiple callers.
+3. Require the [first real property](policy/taste.md#prove-the-first-real-property-with-the-definition)
+   of each definition or construction, or definitions-only framing.
+4. Read definitions, statements, proofs and a caller. Note claim, limits, model, resources,
+   boundary case and ergonomics.
+5. Check nearby code and record resolutions of CI notices on parallel definitions, duplicate
+   statements and repeated proofs.
+6. Check docstrings, the PR description, maintained manuals and registries.
+7. Give a verdict at the reviewed SHA. For library changes, complete the
+   [review record](policy/review.md#review-record).
 
-Substantial post-review changes need fresh whole review by a new reviewer; mechanical deltas keep
-approval only if a coordinator verifies semantics, exports, attributes, imports, and automation.
-Independent agent review is required on every PR (never wait for/claim human review; qualifying
-net-positive meta-dir PRs also need maintainer authorization before queueing under
-[policy/workflow.md](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening));
-same-account non-authors may review in a separate context (one comment naming reviewer, revision,
-verdict). Cited headlines enter [results inventory](results/README.md) only after source check.
+[Substantial changes](policy/review.md#fresh-review-after-substantial-change) require a new
+reviewer for the whole PR. Mechanical changes keep approval only after a coordinator verifies
+semantics, exports, attributes, imports and automation.
 
 ### Approve and queue
 
-Non-author reviewer approves head and queues via `scripts/queue_pr.py` from trusted `main`; authors
-never queue. Approve without queueing (stating why) only for an explicit hold (lower PR, migration,
-pending source/notice review, or unapproved net-positive meta-dir PR per `policy/workflow.md`;
-ordinary human-review requests are not holds, maintainer holds are). Never run `queue_pr.py --wait`
-while CI notices remain pending. **All `main` merges use the merge queue** (never direct merge APIs,
-connector tools, or `gh pr merge --admin` unless a maintainer explicitly requests it on that PR).
-Watch queued batches and requeue ejected PRs.
+The non-author reviewer [approves and queues](policy/review.md#approve-and-queue) the exact
+head with `scripts/queue_pr.py` from trusted `main`. Authors never queue. **All merges to `main`
+use the queue.** Never merge directly via API, connector or `gh pr merge --admin` unless a
+maintainer explicitly requests it on that PR. Watch batches and requeue ejected PRs.
+
+Approve without queueing only for an explicit hold and explain why. Respect maintainer holds,
+pending source or notice review, outstanding dependencies and migrations. Qualifying net-positive
+meta changes need [sign-off](policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening).
+Ordinary human review requests do not block. Never run `queue_pr.py --wait` with notices pending.
 
 ### Verdicts, claims and holds
 
-Verdicts open with `**APPROVE** at <sha> by <id>` or `**REQUEST_CHANGES** at <sha> by <id>`. First
-post `CLAIM review head=<sha> by=<id> until=<time>` (≤45m, renewable once, end with verdict or
-`CLAIM-RELEASED`), yielding to earlier claims. Holds: `HOLD owner=<id> until=<time> reason=<text>`
-(for CI waits use `owner=ci-wait:<id>`, ≤25m, releasable by any writer once checked).
-Write-access accounts only. Never queue during holds, active claims, failed checks, or uncleared
-`**REQUEST_CHANGES**` (`Supersedes: <id> — <reason>` to override). Coordinators sweep expired
-holds and 12h unreviewed heads.
+Use the [exact record formats](policy/review.md#verdicts-claims-and-holds) from write-access
+accounts only. Post `CLAIM` first (≤45 minutes, one renewal), yield to earlier claims and end
+with a verdict or `CLAIM-RELEASED`. CI holds use `owner=ci-wait:<id>` for ≤25 minutes.
+A non-author with write access may release a CI hold early after `ci-checks` passes and
+they inspect and record any pending advisory notices. Never queue during holds, active
+claims, failed checks or uncleared `**REQUEST_CHANGES**`. Overrides require a reason on a
+`Supersedes:` line.
+Coordinators sweep expired holds and heads without a verdict after 12 hours.
 
 ### Restacks
 
-Merge `main` into a PR only for conflicts, main-needed CI fixes, or landed lower stacked PRs.
-Dequeue before pushing. Approval carries if `python3 scripts/check_restack.py <approved> <new>`
-passes from `origin/main` and CI passes (re-run by queueing non-author).
-`scripts/restack_mechanical.py` handles aggregate, `references.bib`, `manual/sources.md`,
-`assumptions.md` and `reduction_witnesses_baseline.json` conflicts; never trust `merge=union` on
-aggregates (`lake exe mk_all`).
+Merge `main` into a PR only for conflicts, needed CI fixes or landed lower layers. Dequeue
+before pushing. Follow the [restack procedure](policy/review.md#restacks) for
+`scripts/restack_mechanical.py`. Approval carries with passing CI and `scripts/check_restack.py` from
+`origin/main` (rerun by the queueing non-author). Regenerate aggregates with `lake exe mk_all`
+or check the [optional driver](CONTRIBUTING.md#optional-git-merge-drivers) result. Never trust
+`merge=union`.
 
 ## Proof hygiene
 
@@ -188,52 +174,49 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 
 ## Agent roles and task ownership
 
-Full text: [policy/workflow.md](policy/workflow.md). State role (**coordinator** or default
-**worker**). Role switches never allow self-approval. Give parallel agents distinct scope,
-branches, and build outputs; delegators finish delegated work. Prioritize fixes/reviews/landing
-when review bottlenecks ([tending](policy/workflow.md#tending),
-[backpressure](policy/workflow.md#global-backpressure)). Fleets ≥10 PRs/week aim ≥1 in 5
-improvement PRs ([improvement share](policy/workflow.md#improvement-share)). Use issues to
-coordinate larger work. If a fix is as easy as filing an issue, open only the repair PR.
+State your role, [worker](policy/workflow.md#workers) by default or
+[coordinator](policy/workflow.md#coordinators). Switching never permits self-approval.
+Give parallel agents separate tasks, branches and build outputs. Finish what you delegate.
+When [review](policy/workflow.md#tending) or [CI](policy/workflow.md#global-backpressure)
+backs up, prioritize fixes, reviews and landing. Fleets landing ≥10 PRs/week aim for
+[≥1 in 5 improvements](policy/workflow.md#improvement-share).
 
 ### Completion and scope
 
-Resolve duplication, plumbing, misplaced infrastructure, and incomplete migration affecting your
-changes/clients before requesting approval. Faithful, reusable results beat PR count. Keep original
-objective visible when narrowing: **completed**, **milestone completed** (link remainder), or
-**not planned** (remove from `ROADMAP.md`).
+Resolve duplication, plumbing, misplaced infrastructure and incomplete migrations across
+affected clients before requesting approval. Put faithful, reusable results ahead of PR count.
+[Keep the original objective visible](policy/workflow.md#completion-and-scope) when narrowing.
+Distinguish completion, a milestone (link remaining work) and work dropped as not planned
+(remove from `ROADMAP.md`).
 
 ### Durable records
 
-Use existing issues for scope, closure criteria, and remaining work (one issue per scope); record
-the change, validation, and review in the PR. At landing, close completed issues with the merged
-PR and link any remaining objective. Link evidence, record revisions once, and use durable handoffs.
+Use one issue per substantial scope with closure criteria. For fixes as easy as filing an issue,
+open only the repair PR. Record changes, validation, review and revisions once in the PR.
+Link evidence in handoffs. At landing, close completed issues with the PR and link remaining work.
 
 ### Workers
 
-1. Check ownership. Record the agent/session and branch in the repair PR or larger task’s issue.
-2. Update on scope/blockers/handoff/stop; stay running or post `RELEASED by=<id> reason=<text>` on
-   open PRs.
-3. Before takeover, inspect issue/PR/commits and notify owner; wait 24h (6h same-account agent) on
-   no-PR claims or stalled author-action PRs (never release awaiting-review PRs by silence);
-   preserve work and credit.
-4. Implement, self-review, validate, document mappings, and update affected manuals.
-5. Open PR with validation/limitations and request review.
-6. Fix requested changes before new work (48h unanswered → draft); never approve/merge own PR.
+1. Check ownership. Record session and branch in the repair PR or existing issue.
+2. Report scope changes, blockers, handoffs and stops. Stay active or post `RELEASED` on open PRs.
+3. Inspect the issue, PR and commits before [takeover](policy/workflow.md#workers). Notify the
+   owner and wait 24h (6h for same-account agents) on inactive claims without a PR or stalled
+   author action. Silence while awaiting review never releases ownership. Preserve work and credit.
+4. Implement, self-review, validate, document mappings and update affected manuals.
+5. Open a PR with validation and limitations. Request review.
+6. Address fixes first (48h unanswered → draft). Never approve or merge your own PR.
 
 ### Coordinators
 
-Review PRs first: clear verdicts/next steps, resolve ownership/conflicts, advance stale tasks, and
-merge only via queue with validation and independent review of the current head. Follow worker
-rules and get non-author review for own code. Follow
-[landmark-first priority](policy/workflow.md#landmark-first-work-selection) and the
+Review first. Give clear verdicts and next steps, resolve ownership and conflicts, and advance
+stale tasks. Queue only validated, independently reviewed heads. Follow worker rules on your
+own PRs, [landmark priorities](policy/workflow.md#landmark-first-work-selection) and the
 [refactor ROI bar](policy/workflow.md#refactor-roi-bar).
 
 ## Working on changes
 
-Full text: [policy/workflow.md](policy/workflow.md). Use branches/isolated worktrees, split into
-reviewable milestones (≤3 open unlanded stacked layers; [details](policy/review.md#stacked-chains)),
-and preserve credit.
+Use branches or isolated worktrees and preserve credit. Split work into reviewable milestones
+with [at most three open, unlanded layers](policy/review.md#stacked-chains).
 
 ### Repository isolation
 
@@ -246,41 +229,46 @@ and preserve credit.
 
 ### Placement and reuse
 
-Put reusable defs/lemmas in the lowest suitable small topic module (never append to hubs like
-`Foundations/Data/List/Basic.lean` or `Probability/PMF.lean`, #569), extract general APIs and
-update clients in the same PR, and `@[expose]` minimally. Do not fork an existing API solely to
-avoid a transitive import (`assert_not_exists`); parameterize or generalize the shared definition
-instead ([policy/taste.md](policy/taste.md#replace-do-not-accumulate)). Never re-prove existing
-library/CSLib/Mathlib/core lemmas (even privately/inline); search first
-(`scripts/parallel_defs.py --theorems` and CI notices assist).
+Search the library, CSLib, Mathlib and core first (`scripts/parallel_defs.py --theorems` helps).
+Never re-prove existing lemmas even privately or inline. Put shared APIs in the
+[lowest suitable topic module](policy/workflow.md#placement-and-reuse), never a hub (#569).
+Minimize `@[expose]` and migrate clients in the same PR. Never fork an API solely to avoid an
+import (`assert_not_exists`). [Generalize or parameterize it](policy/taste.md#replace-do-not-accumulate).
 
 ### Improving library ergonomics
 
-Fix exposed friction across clients in the original PR with concrete benefit (shorter checked proof
-is a finding; no taste-only rewrites). Defer only for accepted technical dependencies/redesigns
-with a linked issue. For proactive refactoring, triage read-only (`scripts/proof_lengths.py`, open
-PRs `--limit 300`), fix only substantial incidental length, and never split into single-use helpers
-or `def` bodies ([targeting long proofs](policy/workflow.md#targeting-long-proofs)).
+Fix friction across clients in the original PR. Show concrete benefit, such as a shorter checked
+proof. [Deferral](policy/workflow.md#improving-library-ergonomics) needs an accepted technical
+dependency or redesign and a linked issue. For proactive refactors,
+[triage long proofs](policy/workflow.md#targeting-long-proofs) read-only
+(`scripts/proof_lengths.py`, open PRs `--limit 300`). Fix only substantial incidental length
+without hiding it in single-use helpers or `def` bodies.
 
 ### Check the API through its callers
 
-Before handoff, inspect a representative caller and nearby code (reviewers repeat this).
-Use named fields/semantic facts, one shared implementation, specializations from general
-bridges, expected public API with private one-proof wrappers, and name the caller.
+Before handoff, [inspect a representative caller](policy/workflow.md#check-the-api-through-its-callers)
+and nearby code. Name the caller. Reviewers repeat this check. Use named fields, semantic facts,
+shared implementations and general bridges. Keep expected API public and one-proof wrappers private.
 
 ## Writing in issues and PRs
 
-Full text: [policy/workflow.md](policy/workflow.md#writing-in-issues-and-prs). Write for humans new
-to the task: open with problem/setting, central idea, and what it enables, then validation and AI
-disclosure. Link evidence; keep CI polling and internal agent chatter out of public threads.
+[Explain the problem](policy/workflow.md#writing-in-issues-and-prs), idea and benefit to a
+newcomer before validation and AI disclosure. Link evidence. Keep CI polling and agent chatter
+out of public threads.
 
 ## Lean development: use the Lean MCP server first
 
-Full text: [policy/build-and-files.md](policy/build-and-files.md). Bootstrap cold checkouts with
-`scripts/cache/ensure.sh`. Use Lean MCP for goals/diagnostics/search; build via
-`scripts/build.sh <targets> --wfail --iofail`; isolate worktrees via `scripts/worktree.sh`.
+[Bootstrap](policy/build-and-files.md) cold checkouts with `scripts/cache/ensure.sh`. Use Lean
+MCP for goals, diagnostics and search, `scripts/build.sh <targets> --wfail --iofail` for builds
+and `scripts/worktree.sh` for isolation.
 
 ## Validation sequence
+
+- For docs alone, check consistency, links and changed Lean examples.
+- Iterate with `scripts/check.sh --focused` or `--quick --no-full-fallback` (exit 3 → focused + CI).
+- Lean, dependency and build PRs require [full validation](policy/build-and-files.md#validation-sequence)
+  at the final revision. Hosted CI counts. Run full `scripts/check.sh` only if asked or CI is
+  unavailable.
 
 ```bash
 lake build --wfail --iofail @cslib-frontier CslibFrontierResults
@@ -291,27 +279,22 @@ python3 -B scripts/lint_style.py
 lake exe checkInitImports
 ```
 
-Required for Lean/dep/build PRs (CI counts; run `scripts/check.sh` only if asked or CI is down).
-Iterate via `scripts/check.sh --focused` or `--quick --no-full-fallback` (exit 3 → focused + CI).
-Doc-only PRs check links/consistency. Run `lake exe mk_all` for new `CslibFrontier/` files
-([details](policy/build-and-files.md#validation-sequence)). `CslibFrontierTests/` holds tactic,
-`Axioms`, `decide`, encoding, assumption, and manual tests—no 1-to-1/`#check`/`rfl` mirrors; use
-downstream theorems, inline `private example`s, or subsystem tests
-([rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
+Run `lake exe mk_all` for new `CslibFrontier/` files. Follow the
+[test placement rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests).
+Use downstream results, inline `private example`s or subsystem tests. Never add one-to-one
+mirrors, `#check`-only tests or bare `rfl` restatements.
 
 ## File rules
 
-Full text and template: [policy/build-and-files.md](policy/build-and-files.md#file-rules).
-
-1. **Path/namespace mirror cslib:** `Turing` for multi-tape machines, `Cslib.*` elsewhere.
-2. **File template:** Apache header, `module`, `-- upstream:`, `public import`/`import`, module
-   docstring, minimal `@[expose]`, `Authors:` (originator + human).
-3. **Upstream marker:** `candidate`, `submitted #N @SHA`, `vendored <owner>:<branch> @SHA
-   (unsubmitted)`, `merged @SHA` (deprecated shim), or `local-only (reason)`. Ports keep authors.
-4. **Publicly import `Cslib.Init`** (via `CslibFrontier.Init`).
-5. **Reuse upstream first:** search cslib and in-flight PRs.
-6. **Bit strings** in `Cslib.BitString` (`+`, bits `^^`).
-7. **Citations** use `references.bib` keys in key order.
+1. Mirror cslib paths and namespaces (`Turing` for multi-tape machines, `Cslib.*` elsewhere).
+2. Follow the [file template](policy/build-and-files.md#file-rules). Credit the originator and
+   implementing human. Keep original authors on ports.
+3. Use the prescribed `-- upstream:` marker for candidates, submitted or vendored copies,
+   merged shims and justified local-only files.
+4. Publicly import `Cslib.Init` via `CslibFrontier.Init`.
+5. Search cslib and in-flight PRs first.
+6. Put bit strings in `Cslib.BitString` (`+`, bits `^^`).
+7. Cite `references.bib` keys and maintain key order.
 
 ## Staying current with upstream
 
