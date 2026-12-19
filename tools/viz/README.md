@@ -19,7 +19,7 @@ the project homepage (`../`), the checked user guide (`../guide/`), complexity-c
 |---|---|
 | `results.html` | **Result explorer.** Statement-first view of every registered result (`CslibFrontierResults`): Lean theorem signatures and docstrings with API and `#L<line>` source links, exact registry file/line link, formatted `references.bib` citations (DOI, arXiv, ePrint, URL, edition notes, and `../references.html#ref_<key>` links), honest verification/model/source-review/assumption badges with filter chips, bidirectional guide and test links, an interactive SVG prerequisite/downstream result DAG, textbook audit rows, and declaration dependency cones |
 | `textbooks.html` | **Books.** Multi-book scorecard and per-book breakdowns across definitions, theorems, lemmas, and exercises — showing coverage out of formalizable items alongside explicit Not reusable rationales, interactive chapter charts, declaration API links, and URL-hash deep-linking (`#book=...&ch=...&disp=...&kind=...&q=...`) |
-| `standards.html` | **Standards.** Source-pinned cryptographic standards explorer synced from `results/standards-*.md` across IETF/IRTF-CFRG, NIST, and C2SP: filter by standards body or assurance badge (`Test Vectors`, `Security Proof`, `Asymptotic PPT`, `UC`, `QROM`, `Spec & Wire`, `Concrete Witnesses`), search by RFC/FIPS/primitive/module/declaration/assumption, inspect cross-linked `CslibFrontierResults` entries and `assumptions.md` rows, and follow the collapsible Spec-Author Review Guide (`#s=...&body=...&badge=...&q=...`) |
+| `standards.html` | **Standards.** Source-pinned cryptographic standards explorer synced from `results/standards-*.md` across IETF/IRTF-CFRG, NIST, and C2SP: live five-check Crypto Trust & Spelling Scorecard (`Baseline Gaps`, `import all`, `Game Spelling`, `Negative Witnesses`, `Single-Def Vectors`), filter by standards body, assurance badge, or trust status, search by RFC/FIPS/primitive/module/declaration/assumption, inspect cross-linked `CslibFrontierResults` entries and `assumptions.md` rows, and follow the collapsible Spec-Author Review Guide (`#s=...&body=...&badge=...&trust=...&q=...`) |
 | `modules.html` | **Module explorer.** Search all library modules by name or docstring; each shows its docstring summary, public headline theorems and definitions, an inline SVG local import neighbourhood graph, size, rebuild reach, depth, clickable lists of results stated in and resting on it, candidate unused imports and definitions, guide chapters, and test files |
 | `areas.html` | **Areas.** One card for each of the twelve top-level areas of `CslibFrontier/` (`Computability`, `Foundations`, `Algorithms`, `Crypto`, `Logics`, `DataStructure`, `Probability`, `GameTheory`, `MachineLearning`, `Languages`, `Tactic`, `Privacy`), with sub-area breakdowns, growth trends, registered results, and hub modules |
 | `atlas.html` | **Interactive atlas.** Zoomable, pannable HTML5 `<canvas>` map of every module inside its sub-area province and area territory, with search highlighting, colour-by metric selector (`Area`, `LOC`, `Theorems`, `Commits`, `Import depth`, `Results`), toggleable import arcs, hover readouts, and click-to-inspect navigation |
@@ -180,7 +180,10 @@ series if the fetch fails for any reason but a 404.
 ## How it fits together
 
 * `history.py` replays git history; `audits.py` reads the textbook audits; `standards.py` reads
-  the curated standards catalogs (`results/standards-*.md`); `repo_meta.py` reads
+  the curated standards catalogs (`results/standards-*.md`) and `crypto_trust.py` computes the
+  live five-check Crypto Trust & Spelling Scorecard (baseline gaps, `import all` hygiene, game
+  spelling, negative-witness coverage, and single-definition vector correspondence) by reusing
+  `scripts/check_*.py`; `repo_meta.py` reads
   Lean docstrings/signatures, `references.bib`, `CslibFrontierResults/`, `assumptions.md`,
   `guide/`, `CslibFrontierTests/`, and optional `docbuild/.lake/build/api-docs.db` (read-only);
   `lean_census.py` and `LeanDecls.lean` read the built library.

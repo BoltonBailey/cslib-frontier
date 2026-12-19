@@ -109,6 +109,7 @@ headline Lean declarations, test vectors, security games, reductions, and audite
 <code>assumptions.md</code> entries. Filter by standards body or assurance badge, or inspect the
 Spec-Author Review Guide below.</p>
 <div class="tiles" id="tiles" style="margin-bottom:16px"></div>
+<section id="trust-scorecard" class="card std-scorecard" aria-label="Crypto trust and spelling scorecard" hidden></section>
 <div class="controls"><input type="search" id="q" placeholder="Search RFC, FIPS, C2SP, primitive, module, theorem, or assumption, e.g. ML-KEM, RFC 9497, FROST, DecisionModuleLWE…" aria-label="Search cryptographic standards" autofocus>
 <select id="sort" aria-label="Sort by"></select></div>
 <div class="controls"><div class="chips" id="bodies" role="group" aria-label="Filter by standards body"></div></div>

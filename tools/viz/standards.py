@@ -22,6 +22,7 @@ if _TOOLS_DIR not in sys.path:
     sys.path.append(_TOOLS_DIR)
 
 from _md_links import iter_md_links, strip_md_links  # noqa: E402
+import crypto_trust  # noqa: E402
 
 
 @dataclasses.dataclass(frozen=True)
@@ -492,6 +493,7 @@ def build_payload(
 
     seen_ids: set[str] = set()
     all_entries: list[dict] = []
+    raw_assumptions_by_id: dict[str, list[str]] = {}
     bodies_meta: list[dict] = []
     review_guides: dict[str, list[dict]] = {}
 
@@ -566,6 +568,7 @@ def build_payload(
                         seen_rids.add(rid)
                         linked_res.append([rid, r.get("title", rid)])
 
+            raw_assumptions_by_id[e["id"]] = e["raw_assumptions"]
             all_entries.append({
                 "id": e["id"],
                 "body": e["body"],
@@ -589,6 +592,13 @@ def build_payload(
                 "line": e["line"],
             })
 
+    scorecard = crypto_trust.build_scorecard(
+        repo,
+        all_entries,
+        lib_meta=lib_meta,
+        used_assumptions=used_assumptions,
+        raw_assumptions_by_id=raw_assumptions_by_id,
+    )
     formalized_entries = [e for e in all_entries if not e["foundations_only"]]
     foundations_entries = [e for e in all_entries if e["foundations_only"]]
     by_body = Counter(e["body"] for e in all_entries)
@@ -607,6 +617,7 @@ def build_payload(
             "by_badge": dict(by_badge),
             "formalized_by_badge": dict(formalized_by_badge),
         },
+        "scorecard": scorecard,
         "assumptions": used_assumptions,
         "standards": all_entries,
         "review_guide": default_guide,

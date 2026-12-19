@@ -10,6 +10,9 @@
   const ITEMS = SP.standards || [];
   const BODIES = SP.bodies || [];
   const BADGE_DEFS = SP.badges || [];
+  const SCORECARD = SP.scorecard || null;
+  const SC_CHECKS = (SCORECARD && SCORECARD.checks) || [];
+  const SC_SLUGS = new Set(SC_CHECKS.map((c) => c.slug));
   const ASSUMPTIONS = SP.assumptions || [];
   const REVIEW_GUIDES = SP.review_guides || {};
   const DEFAULT_GUIDE = SP.review_guide || [];
@@ -55,6 +58,282 @@
       `${bm.desc ? ` data-tip="${esc(bm.desc)}"` : ""}>${esc(bm.icon)} ${esc(label)}</span>`;
   }
 
+  function isPassingTrustStatus(st) {
+    return st === "clean" || st === "ok";
+  }
+
+  function isFlaggedTrustStatus(st) {
+    return st === "baselined" || st === "flagged" || st === "partial" || st === "missing" || st === "failed";
+  }
+
+  function normalizeTrustFilter(raw) {
+    if (!raw || !SCORECARD) return "";
+    if (raw === "all-clean" || raw === "flagged") return raw;
+    if (raw.includes(":")) {
+      const [slug, mode] = raw.split(":", 2);
+      if (SC_SLUGS.has(slug) && (mode === "clean" || mode === "flagged")) {
+        return `${slug}:${mode}`;
+      }
+      return "";
+    }
+    if (SC_SLUGS.has(raw)) {
+      const hasFlagged = ITEMS.some((s) => s.trust && s.trust[raw] && isFlaggedTrustStatus(s.trust[raw].status));
+      return `${raw}:${hasFlagged ? "flagged" : "clean"}`;
+    }
+    return "";
+  }
+
+  function matchesTrustFilter(s, filterVal) {
+    if (!filterVal) return true;
+    const tr = s.trust;
+    if (!tr) return false;
+    if (filterVal === "all-clean") return Boolean(tr.all_clean);
+    if (filterVal === "flagged") return (tr.flagged || 0) > 0;
+    const [slug, mode] = filterVal.split(":", 2);
+    const chk = tr[slug];
+    if (!chk) return false;
+    if (mode === "clean") return isPassingTrustStatus(chk.status);
+    if (mode === "flagged") return isFlaggedTrustStatus(chk.status);
+    return true;
+  }
+
+  function renderTrustSummaryPill(tr) {
+    if (!tr || !tr.applicable) return "";
+    const parts = SC_CHECKS.map((c) => {
+      const st = tr[c.slug] ? tr[c.slug].status : "na";
+      return `${c.short_label}: ${st}`;
+    });
+    const tip = parts.join(" · ");
+    if (tr.all_clean) {
+      return `<span class="tbadge tb-good tbadge-sm" data-tip="${esc(tip)}">✓ ${int(tr.passed)}/${int(tr.applicable)} trust</span>`;
+    }
+    if (tr.flagged > 0) {
+      const isCrit = (tr.single_def && tr.single_def.status === "failed") ||
+        (tr.import_all && tr.import_all.status === "flagged");
+      return `<span class="tbadge ${isCrit ? "tb-crit" : "tb-warn"} tbadge-sm" data-tip="${esc(tip)}">⚑ ${int(tr.passed)}/${int(tr.applicable)} trust</span>`;
+    }
+    return `<span class="tbadge tb-muted tbadge-sm" data-tip="${esc(tip)}">${int(tr.passed)}/${int(tr.applicable)} trust</span>`;
+  }
+
+  function formatShortPath(rel) {
+    return String(rel || "")
+      .replace(/^CslibFrontier\//, "")
+      .replace(/^CslibFrontierTests\//, "Tests/");
+  }
+
+  function renderDetailTrustSection(s) {
+    const tr = s.trust;
+    if (!tr) return "";
+    const rows = [];
+
+    // 1. Baseline Gaps
+    const g = tr.gaps || {};
+    let gBadgeCls = "tb-muted";
+    let gBadgeTxt = "Unavailable";
+    let gMetric = "Repository baseline files were not present in this build.";
+    if (g.status === "clean") {
+      gBadgeCls = "tb-good";
+      gBadgeTxt = "Clean";
+      gMetric = "0 reduction · 0 premise · 0 assumption gaps";
+    } else if (g.status === "baselined") {
+      gBadgeCls = "tb-warn";
+      gBadgeTxt = `${int(g.total || 0)} baselined`;
+      gMetric = `${int(g.reduction_gaps || 0)} reduction · ${int(g.premise_gaps || 0)} premise · ${int(g.assumption_gaps || 0)} assumption gaps`;
+    }
+    if (g.available && ((g.reduction_via || 0) > 0 || (g.reduction_exempt || 0) > 0)) {
+      const notes = [];
+      if (g.reduction_via) notes.push(`${int(g.reduction_via)} via certified program`);
+      if (g.reduction_exempt) notes.push(`${int(g.reduction_exempt)} exempt`);
+      gMetric += ` (${notes.join(", ")})`;
+    }
+    let gDetail = "";
+    if (g.items && g.items.length) {
+      const extra = (g.total || 0) > g.items.length
+        ? ` (showing ${int(g.items.length)} of ${int(g.total)})`
+        : "";
+      gDetail = `<details class="std-trust-details" open><summary>Baselined items (${int(g.items.length)})${extra}</summary><ul class="std-trust-items">` +
+        g.items.map((it) => {
+          const link = it.file
+            ? ` <a class="src-ln" href="${esc(V.source(it.file))}">${esc(formatShortPath(it.file))}</a>`
+            : "";
+          return `<li><span class="tbadge tb-warn tbadge-sm">${esc(it.kind)}</span> <code>${esc(it.name)}</code>${link}` +
+            (it.reason ? `<div class="small muted">${esc(it.reason)}</div>` : "") + `</li>`;
+        }).join("") + `</ul></details>`;
+    }
+    rows.push({ label: "Baseline Gaps", cls: gBadgeCls, badge: gBadgeTxt, metric: gMetric, detail: gDetail });
+
+    // 2. import all hygiene
+    const ia = tr.import_all || {};
+    const iaFilesTotal = ia.files_total != null ? ia.files_total : (ia.files || []).length;
+    let iaBadgeCls = "tb-muted";
+    let iaBadgeTxt = "N/A";
+    let iaMetric = "No linked Lean files to scan.";
+    if (ia.status === "clean") {
+      iaBadgeCls = "tb-good";
+      iaBadgeTxt = "Clean";
+      iaMetric = `0 occurrences across ${int(ia.files_checked || 0)} Lean files`;
+    } else if (ia.status === "flagged") {
+      iaBadgeCls = "tb-crit";
+      iaBadgeTxt = `${int(ia.count || 0)} flagged`;
+      iaMetric = `${int(ia.count || 0)} occurrence${ia.count === 1 ? "" : "s"} in ${int(iaFilesTotal)} of ${int(ia.files_checked || 0)} Lean files`;
+    }
+    let iaDetail = "";
+    if (ia.files && ia.files.length) {
+      const iaExtra = iaFilesTotal > ia.files.length
+        ? ` (showing ${int(ia.files.length)} of ${int(iaFilesTotal)})`
+        : "";
+      iaDetail = `<details class="std-trust-details" open><summary>Flagged files (${int(ia.files.length)})${iaExtra}</summary><ul class="std-trust-items">` +
+        ia.files.map((f) => {
+          const lnLinks = (f.lines || []).map((ln) =>
+            `<a class="src-ln" href="${esc(V.source(f.path, ln))}">#L${int(ln)}</a>`
+          ).join(" ");
+          return `<li><code>${esc(formatShortPath(f.path))}</code> ${lnLinks}</li>`;
+        }).join("") + `</ul></details>`;
+    }
+    rows.push({ label: "import all", cls: iaBadgeCls, badge: iaBadgeTxt, metric: iaMetric, detail: iaDetail });
+
+    // 3. Canonical Game Spelling
+    const gs = tr.game_spelling || {};
+    let gsBadgeCls = "tb-muted";
+    let gsBadgeTxt = gs.status === "unavailable" ? "Unavailable" : "N/A";
+    let gsMetric = gs.status === "unavailable"
+      ? "Game-spelling checker unavailable."
+      : "No CslibFrontier/Crypto/ modules linked.";
+    if (gs.status === "clean") {
+      gsBadgeCls = "tb-good";
+      gsBadgeTxt = "Clean";
+      gsMetric = `${int(gs.files_checked || 0)} Crypto files · 0 active` +
+        (gs.exempt ? ` · ${int(gs.exempt)} exempt` : "");
+    } else if (gs.status === "flagged") {
+      gsBadgeCls = "tb-warn";
+      gsBadgeTxt = `${int(gs.active || 0)} active`;
+      const ruleBits = Object.entries(gs.by_rule || {}).map(([r, n]) => `${r}: ${int(n)}`);
+      gsMetric = `${int(gs.files_checked || 0)} Crypto files · ${ruleBits.join(", ")}` +
+        (gs.exempt ? ` · ${int(gs.exempt)} exempt` : "");
+    }
+    let gsDetail = "";
+    if (gs.findings && gs.findings.length) {
+      const extra = (gs.active || 0) > gs.findings.length
+        ? ` (showing ${int(gs.findings.length)} of ${int(gs.active)})`
+        : "";
+      gsDetail = `<details class="std-trust-details"><summary>Active game-spelling findings (${int(gs.findings.length)})${extra}</summary><ul class="std-trust-items">` +
+        gs.findings.map((f) =>
+          `<li><span class="tbadge tb-warn tbadge-sm">${esc(f.rule)}</span> ` +
+          `<code>${esc(f.decl)}</code> ` +
+          `<a class="src-ln" href="${esc(V.source(f.file, f.line || undefined))}">${esc(formatShortPath(f.file))}${f.line ? `#L${int(f.line)}` : ""}</a></li>`
+        ).join("") + `</ul></details>`;
+    }
+    rows.push({ label: "Game Spelling", cls: gsBadgeCls, badge: gsBadgeTxt, metric: gsMetric, detail: gsDetail });
+
+    // 4. Negative Witnesses
+    const nw = tr.negative_witnesses || {};
+    let nwBadgeCls = "tb-muted";
+    let nwBadgeTxt = nw.status === "unavailable" ? "Unavailable" : "N/A";
+    let nwMetric = nw.status === "unavailable"
+      ? "Negative-witness checker unavailable."
+      : "No public security game definitions in linked Crypto modules.";
+    if (nw.status === "clean" || nw.status === "partial" || nw.status === "missing") {
+      const covered = (nw.witnessed || 0) + (nw.exempt || 0);
+      if (nw.status === "clean") {
+        nwBadgeCls = "tb-good";
+        nwBadgeTxt = `Clean (${int(covered)}/${int(nw.games_checked || 0)})`;
+      } else if (nw.status === "partial") {
+        nwBadgeCls = "tb-warn";
+        nwBadgeTxt = `Partial (${int(covered)}/${int(nw.games_checked || 0)})`;
+      } else {
+        nwBadgeCls = "tb-warn";
+        nwBadgeTxt = `Missing (0/${int(nw.games_checked || 0)})`;
+      }
+      const kindBits = Object.entries(nw.by_kind || {}).map(([k, n]) => `${k}: ${int(n)}`);
+      nwMetric = `${int(nw.witnessed || 0)} witnessed · ${int(nw.exempt || 0)} exempt · ${int(nw.missing || 0)} missing (${int(nw.games_checked || 0)} games)` +
+        (kindBits.length ? ` · ${kindBits.join(", ")}` : "");
+    }
+    let nwDetail = "";
+    if (nw.missing_games && nw.missing_games.length) {
+      const extra = (nw.missing || 0) > nw.missing_games.length
+        ? ` (showing ${int(nw.missing_games.length)} of ${int(nw.missing)})`
+        : "";
+      nwDetail = `<details class="std-trust-details"><summary>Unwitnessed games (${int(nw.missing_games.length)})${extra}</summary><ul class="std-trust-items">` +
+        nw.missing_games.map((mg) =>
+          `<li><code>${esc(mg.decl)}</code> ` +
+          `<a class="src-ln" href="${esc(V.source(mg.file, mg.line || undefined))}">${esc(formatShortPath(mg.file))}${mg.line ? `#L${int(mg.line)}` : ""}</a></li>`
+        ).join("") + `</ul></details>`;
+    }
+    rows.push({ label: "Negative Witnesses", cls: nwBadgeCls, badge: nwBadgeTxt, metric: nwMetric, detail: nwDetail });
+
+    // 5. Single-Def Correspondence
+    const sd = tr.single_def || {};
+    const sdViolTotal = sd.violations_total != null ? sd.violations_total : (sd.violations || []).length;
+    let sdBadgeCls = "tb-muted";
+    let sdBadgeTxt = sd.status === "unavailable" ? "Unavailable" : (sd.status === "skipped" ? "Skipped" : "N/A");
+    let sdMetricHtml = esc(
+      sd.status === "unavailable"
+        ? "Single-definition vector checker unavailable."
+        : "Not matched by single-definition catalog audit."
+    );
+    if (sd.status === "ok" || sd.status === "baselined" || sd.status === "failed") {
+      if (sd.status === "ok") {
+        sdBadgeCls = "tb-good";
+        sdBadgeTxt = "Verified";
+      } else if (sd.status === "baselined") {
+        sdBadgeCls = "tb-warn";
+        sdBadgeTxt = "Baselined";
+      } else {
+        sdBadgeCls = "tb-crit";
+        sdBadgeTxt = "Failed";
+      }
+      const bits = [];
+      if ((sd.verified_vectors || 0) > 0) {
+        bits.push(`${int(sd.verified_vectors)} verified vector${sd.verified_vectors === 1 ? "" : "s"}`);
+      } else if (sd.status === "ok") {
+        bits.push("Linked modules & declarations resolved");
+      }
+      const modePills = (sd.verification_modes || []).map((m) =>
+        `<span class="tbadge tb-info tbadge-sm">${esc(m === "guard" ? "#guard" : m)}</span>`
+      ).join(" ");
+      if (modePills) bits.push(modePills);
+      if (sd.spec_constant) {
+        bits.push(`Spec: <code>${esc(sd.spec_constant)}</code>`);
+      }
+      if (!bits.length) {
+        bits.push(`${int(sdViolTotal)} violation${sdViolTotal === 1 ? "" : "s"}`);
+      }
+      sdMetricHtml = bits.join(" · ");
+    }
+    let sdDetail = "";
+    if (sd.violations && sd.violations.length) {
+      const catHref = V.source(s.source_path, s.line || undefined);
+      const sdExtra = sdViolTotal > sd.violations.length
+        ? ` (showing ${int(sd.violations.length)} of ${int(sdViolTotal)})`
+        : "";
+      sdDetail = `<details class="std-trust-details" open><summary>Violations (${int(sd.violations.length)})${sdExtra}</summary><ul class="std-trust-items">` +
+        sd.violations.map((v) =>
+          `<li><span class="tbadge tb-crit tbadge-sm">${esc(v.code)}</span> ${esc(v.detail)} ` +
+          `<a class="src-ln" href="${esc(catHref)}">${esc(s.source_path.replace(/^results\//, ""))}#L${int(s.line)}</a></li>`
+        ).join("") + `</ul></details>`;
+    }
+    rows.push({
+      label: "Single-Def Vectors",
+      cls: sdBadgeCls,
+      badge: sdBadgeTxt,
+      metricHtml: sdMetricHtml,
+      detail: sdDetail,
+    });
+
+    const summaryLabel = tr.applicable
+      ? ` (${int(tr.passed)}/${int(tr.applicable)} passing)`
+      : "";
+    return `<div class="section-title">Crypto trust &amp; spelling scorecard${summaryLabel}</div>` +
+      `<div class="std-trust-panel">` +
+      rows.map((r) =>
+        `<div class="std-trust-row">` +
+        `<div class="std-trust-head"><span class="std-trust-label">${esc(r.label)}</span>` +
+        `<span class="tbadge ${esc(r.cls)} tbadge-sm">${esc(r.badge)}</span></div>` +
+        `<div class="small muted std-trust-metric">${r.metricHtml != null ? r.metricHtml : esc(r.metric)}</div>` +
+        `${r.detail || ""}</div>`
+      ).join("") + `</div>`;
+  }
+
   // Precompute rich search haystack per standard.
   const haystacks = ITEMS.map((s) => {
     const declText = (s.decls || []).map((d) => `${d[0]} ${d[2] || ""}`).join(" ");
@@ -63,11 +342,19 @@
       return a ? `${a.name} ${a.full} ${a.status}` : "";
     }).join(" ");
     const resText = (s.results || []).map(([id, t]) => `${id} ${t}`).join(" ");
+    const tr = s.trust || {};
+    const trustTokens = [];
+    if (tr.game_spelling && tr.game_spelling.by_rule) {
+      trustTokens.push(...Object.keys(tr.game_spelling.by_rule));
+    }
+    if (tr.single_def && tr.single_def.violations) {
+      trustTokens.push(...tr.single_def.violations.map((v) => v.code || ""));
+    }
     return [
       s.spec_id, s.title, s.body, s.body_label, s.primitive, s.coverage,
       (s.modules || []).join(" "), declText, (s.tests || []).join(" "),
       s.tests_note, s.security, s.assumptions_text, assText, resText,
-      (s.badges || []).join(" "),
+      (s.badges || []).join(" "), trustTokens.join(" "),
     ].join(" ").toLowerCase();
   });
 
@@ -82,7 +369,7 @@
         note: FOUNDATIONS_COUNT
           ? `+ ${int(FOUNDATIONS_COUNT)} foundations-only · synced from results/standards-*.md`
           : `${BODIES.length} standards bodies synced from results/standards-*.md`,
-        action: () => { state.body = ""; state.badge = ""; syncControls(); render(true); },
+        action: () => { state.body = ""; state.badge = ""; state.trust = ""; syncControls(); render(true); },
       },
       ...BODIES.map((b) => ({
         label: b.label,
@@ -119,7 +406,8 @@
   }
 
   // ---- Controls & state ---------------------------------------------------------------------
-  const state = { q: "", body: "", badge: "", sort: "catalog", sel: null };
+  const state = { q: "", body: "", badge: "", trust: "", sort: "catalog", sel: null };
+  const scorecardEl = document.getElementById("trust-scorecard");
   const qEl = document.getElementById("q");
   const sortEl = document.getElementById("sort");
   const bodiesEl = document.getElementById("bodies");
@@ -129,10 +417,114 @@
   const detailEl = document.getElementById("detail");
   const guideEl = document.getElementById("review-guide");
 
+  // ---- Live Crypto Trust & Spelling Scorecard panel -----------------------------------------
+  if (scorecardEl && SCORECARD && SC_CHECKS.length) {
+    const fSum = (SCORECARD.summary && SCORECARD.summary.formalized) ||
+      (SCORECARD.summary && SCORECARD.summary.all) || { total: FORMALIZED_COUNT, all_clean: 0, with_findings: 0, by_check: {} };
+    const allSum = (SCORECARD.summary && SCORECARD.summary.all) || fSum;
+    const rb = SCORECARD.repo_baselines || {};
+    const haTotal = (rb.hardness_assumptions_docstrings || 0) +
+      (rb.hardness_assumptions_locators || 0) +
+      (rb.hardness_assumptions_headlines || 0);
+    const scopeNote = FOUNDATIONS_COUNT
+      ? " Card totals track formalized standards; filter pills include foundations-only entries."
+      : "";
+    const baselineSub = (rb.available
+      ? `Repo baselines: ${int(rb.reduction_witnesses_gaps || 0)} reduction gaps ` +
+        `(${int(rb.reduction_witnesses_via || 0)} via certified, ${int(rb.reduction_witnesses_exempt || 0)} exempt) · ` +
+        `${int(rb.security_premises || 0)} security premises · ${int(haTotal)} hardness-assumption gaps.`
+      : "Repository baseline JSON files not loaded in this build.") + scopeNote;
+
+    const cardsHtml = SC_CHECKS.map((chk) => {
+      const slug = chk.slug;
+      const fb = (fSum.by_check && fSum.by_check[slug]) || {};
+      const ab = (allSum.by_check && allSum.by_check[slug]) || fb;
+      const fApp = fb.applicable || 0;
+      const fPass = slug === "single_def" ? (fb.ok || 0) : (fb.clean || 0);
+      const fFlag = Math.max(0, fApp - fPass);
+      const allApp = ab.applicable || 0;
+      const allPass = slug === "single_def" ? (ab.ok || 0) : (ab.clean || 0);
+      const allFlag = Math.max(0, allApp - allPass);
+
+      let badgeCls = "tb-muted";
+      let badgeLbl = fb.unavailable ? "Unavailable" : "N/A";
+      if (fApp > 0) {
+        if (fFlag === 0) {
+          badgeCls = "tb-good";
+          badgeLbl = slug === "single_def" ? "Verified" : "Clean";
+        } else if (slug === "single_def") {
+          if ((fb.failed || 0) > 0) {
+            badgeCls = "tb-crit";
+            badgeLbl = `${int(fb.failed)} failed`;
+          } else {
+            badgeCls = "tb-warn";
+            badgeLbl = `${int(fb.baselined || fFlag)} baselined`;
+          }
+        } else if (slug === "import_all") {
+          badgeCls = "tb-crit";
+          badgeLbl = `${int(fFlag)} flagged`;
+        } else {
+          badgeCls = "tb-warn";
+          badgeLbl = slug === "gaps" ? `${int(fFlag)} baselined` : `${int(fFlag)} flagged`;
+        }
+      }
+
+      let note = "";
+      if (slug === "gaps") {
+        note = rb.available ? `${int(fb.baselined || 0)} baselined · formalized` : "baselines unavailable";
+      } else if (slug === "import_all") {
+        note = `${int(fb.flagged || 0)} flagged · formalized`;
+      } else if (slug === "game_spelling") {
+        note = `${int(fb.flagged || 0)} with active findings · formalized`;
+      } else if (slug === "negative_witnesses") {
+        note = `${int(fb.partial || 0)} partial · ${int(fb.missing || 0)} missing · ${int(fb.na || 0)} N/A · formalized`;
+      } else if (slug === "single_def") {
+        note = `${int(fb.failed || 0)} failed · ${int(fb.baselined || 0)} baselined · formalized`;
+      }
+
+      const primaryTarget = fApp > 0
+        ? (fFlag > 0 ? `${slug}:flagged` : `${slug}:clean`)
+        : (allFlag > 0 ? `${slug}:flagged` : `${slug}:clean`);
+      const metricText = fApp > 0 ? `${int(fPass)} / ${int(fApp)}` : "—";
+      return `<div class="std-sc-card" data-sc-slug="${esc(slug)}">` +
+        `<button type="button" class="std-sc-main" data-trust="${esc(primaryTarget)}" aria-pressed="false" data-tip="${esc(chk.description || "")}"${allApp ? "" : " disabled"}>` +
+        `<div class="std-sc-top"><span class="std-sc-name">${esc(chk.label)}</span>` +
+        `<span class="tbadge ${esc(badgeCls)} tbadge-sm">${esc(badgeLbl)}</span></div>` +
+        `<div class="std-sc-val num">${metricText}</div>` +
+        `<div class="std-sc-note">${esc(note)}</div></button>` +
+        `<div class="std-sc-pills" role="group" aria-label="${esc(chk.label)} filter (all catalog entries)">` +
+        `<button type="button" class="std-sc-pill" data-trust="${esc(slug)}:clean" aria-pressed="false" data-tip="Filter all catalog standards passing ${esc(chk.label)}"${allPass ? "" : " disabled"}>Pass <span class="num">${int(allPass)}</span></button>` +
+        `<button type="button" class="std-sc-pill" data-trust="${esc(slug)}:flagged" aria-pressed="false" data-tip="Filter all catalog standards flagged on ${esc(chk.label)}"${allFlag ? "" : " disabled"}>Flagged <span class="num">${int(allFlag)}</span></button>` +
+        `</div></div>`;
+    }).join("");
+
+    scorecardEl.innerHTML =
+      `<div class="std-sc-head">` +
+      `<div><div class="std-sc-title-row"><h2>Crypto trust &amp; spelling scorecard</h2>` +
+      `<span class="tbadge ${fSum.with_findings ? "tb-info" : "tb-good"} tbadge-sm num">${int(fSum.all_clean || 0)} / ${int(fSum.total || FORMALIZED_COUNT)} formalized all-clean</span></div>` +
+      `<div class="small muted">${esc(baselineSub)}</div></div>` +
+      `<div class="std-sc-actions" role="group" aria-label="Quick trust filters">` +
+      `<button type="button" class="chip" data-trust="all-clean" aria-pressed="false">✓ All clean <span class="muted num" style="margin-left:4px">${int(allSum.all_clean || 0)}</span></button>` +
+      `<button type="button" class="chip" data-trust="flagged" aria-pressed="false">⚑ Flagged <span class="muted num" style="margin-left:4px">${int(allSum.with_findings || 0)}</span></button>` +
+      `</div></div>` +
+      `<div class="std-sc-grid">${cardsHtml}</div>`;
+    scorecardEl.hidden = false;
+
+    scorecardEl.querySelectorAll("button[data-trust]").forEach((btn) => {
+      btn.onclick = () => {
+        const val = btn.dataset.trust || "";
+        state.trust = state.trust === val ? "" : val;
+        syncControls();
+        render(true);
+      };
+    });
+  }
+
   const sortOpts = [
     ["catalog", "Catalog order"],
     ["spec", "Standard ID (A–Z)"],
     ["badges", "Most assurance badges"],
+    ["trust", "Most trust checks passing"],
     ["modules", "Most Lean modules"],
     ["results", "Most registered results"],
   ];
@@ -184,6 +576,15 @@
         btn.setAttribute("aria-pressed", String(btn.dataset.badge === state.badge));
       });
     }
+    if (scorecardEl) {
+      scorecardEl.querySelectorAll("button[data-trust]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.trust === state.trust));
+      });
+      const activeSlug = state.trust && state.trust.includes(":") ? state.trust.split(":", 1)[0] : "";
+      scorecardEl.querySelectorAll(".std-sc-card[data-sc-slug]").forEach((card) => {
+        card.classList.toggle("is-active", card.dataset.scSlug === activeSlug);
+      });
+    }
     sortEl.value = state.sort;
   }
 
@@ -193,6 +594,7 @@
       s: state.sel != null && ITEMS[state.sel] ? ITEMS[state.sel].id : "",
       body: state.body,
       badge: bMeta ? bMeta.slug : state.badge,
+      trust: state.trust,
       q: state.q,
       sort: state.sort === "catalog" ? "" : state.sort,
     });
@@ -205,6 +607,7 @@
     const s = ITEMS[i];
     if (state.body && s.body !== state.body) return false;
     if (state.badge && !(s.badges || []).includes(state.badge)) return false;
+    if (state.trust && !matchesTrustFilter(s, state.trust)) return false;
     if (!state.q) return true;
     const hay = haystacks[i];
     return state.q.split(/\s+/).every((tok) => hay.includes(tok));
@@ -217,12 +620,19 @@
       catalog: (a, b) => a - b,
       spec: (a, b) => ITEMS[a].spec_id.localeCompare(ITEMS[b].spec_id) || a - b,
       badges: (a, b) => (ITEMS[b].badges || []).length - (ITEMS[a].badges || []).length || a - b,
+      trust: (a, b) => {
+        const ta = ITEMS[a].trust || {};
+        const tb = ITEMS[b].trust || {};
+        const ra = ta.applicable ? (ta.passed || 0) / ta.applicable : -1;
+        const rb = tb.applicable ? (tb.passed || 0) / tb.applicable : -1;
+        return rb - ra || (tb.passed || 0) - (ta.passed || 0) || a - b;
+      },
       modules: (a, b) => (ITEMS[b].modules || []).length - (ITEMS[a].modules || []).length || a - b,
       results: (a, b) => (ITEMS[b].results || []).length - (ITEMS[a].results || []).length || a - b,
     }[state.sort] || ((a, b) => a - b);
     idx.sort(cmp);
 
-    const hasFilter = Boolean(state.q || state.body || state.badge);
+    const hasFilter = Boolean(state.q || state.body || state.badge || state.trust);
     const resetBtn = hasFilter
       ? ` · <button type="button" class="bk-clear-btn" id="reset-filters">Reset filters</button>`
       : "";
@@ -233,6 +643,7 @@
         state.q = ""; qEl.value = "";
         state.body = "";
         state.badge = "";
+        state.trust = "";
         syncControls();
         render(true);
       };
@@ -254,12 +665,13 @@
             ? `<span class="tbadge tb-muted tbadge-sm" data-tip="${esc(allBadges.slice(5).join(", "))}">+${int(allBadges.length - 5)}</span>`
             : "";
           const bHtml = allBadges.slice(0, 5).map((b) => renderBadge(b, true)).join("") + overflow;
+          const trustPill = renderTrustSummaryPill(s.trust);
           const bodyInfo = bodyByKey.get(s.body);
           const bodyShort = bodyInfo ? (bodyInfo.short_label || bodyInfo.label) : s.body_label;
           return `<tr data-i="${i}" aria-selected="${state.sel === i}">` +
             `<td><div><b>${esc(s.spec_id)}</b> · <span class="small">${esc(s.primitive)}</span></div>` +
             `<div class="small muted" style="margin-top:1px">${esc(s.title)}</div>` +
-            `<div class="res-row-badges"><span class="tag">${bodyDot(s.body)}${esc(bodyShort)}</span>${bHtml}</div></td>` +
+            `<div class="res-row-badges"><span class="tag">${bodyDot(s.body)}${esc(bodyShort)}</span>${bHtml}${trustPill}</div></td>` +
             `<td class="r num">${int((s.modules || []).length)}</td></tr>`;
         }).join("") + `</tbody></table>`;
       listEl.querySelectorAll("tbody tr").forEach((tr) => {
@@ -307,6 +719,9 @@
       }
     });
     html += `<div class="links">${links.join("")}</div>`;
+
+    // 2b. Live Crypto Trust & Spelling Scorecard
+    html += renderDetailTrustSection(s);
 
     // 3. Security Game & Reduction Theorem
     if (s.security) {
@@ -446,6 +861,7 @@
     state.body = h.body && bodyByKey.has(h.body) ? h.body : "";
     const rawBadge = h.badge || "";
     state.badge = badgeBySlug.get(rawBadge) || (badgeMeta.has(rawBadge) ? rawBadge : "");
+    state.trust = normalizeTrustFilter(h.trust || "");
     state.sort = h.sort && sortOpts.some(([v]) => v === h.sort) ? h.sort : "catalog";
     syncControls();
     if (h.s && byId.has(h.s)) {
