@@ -2311,6 +2311,7 @@ public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.ClockTransfer
 public import CslibFrontier.Computability.Interactive.Basic
 public import CslibFrontier.Foundations.Combinatorics.Words.FineWilfThueMorseMorseHedlundAndShirshov.ShirshovTokens
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer.Bound
 public import CslibFrontier.Foundations.RingTheory.Polynomial.FractionRingCoprime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.WireEnergyGrid
 public import CslibFrontier.Computability.Distributed.Paxos.Quorums
@@ -4766,6 +4767,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalComposition
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceSpokes
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Memory
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer.PPT
 public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchParameter
 public import CslibFrontier.Crypto.Computational.ThresholdElGamal.Security
 public import CslibFrontier.Crypto.Protocols.BellareMicaliOT
@@ -7714,6 +7716,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Co
 public import CslibFrontier.Foundations.Quantum.Register
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GroupCirculant
 public import CslibFrontier.Foundations.Data.Nat.Totient
+public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer.PrvSim
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.SecondEnvelope
 public import CslibFrontier.Foundations.Data.BitString.RippleCarry
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflowNorm
