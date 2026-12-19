@@ -44,7 +44,6 @@ in #9445; the original-model equivalence remains open (#5293, #8377).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.sigOracleInterface`: the word interface of a signing oracle.
 * `Cslib.Crypto.Protocols.UC.sigForgeFamily`: the scheduling machine of the signature protocol
   over the forger's machine, with the challenge key in the state.
 * `Cslib.Crypto.Protocols.UC.sigForgeCodec`: the codec of its state.
@@ -72,25 +71,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 
 /-! ### The machine family -/
-
-/-- Library construction (no cited definition): the word interface of a signing oracle. Its one
-channel carries the message as the request word and the signature as the reply word, both
-unchanged, so lowering a call at a reply bound cuts the signature at that many bits. -/
-abbrev sigOracleInterface : WordInterface (fun _ : Unit × List Bool => List Bool) where
-  Channel := Unit
-  channel _ := ()
-  request q := q.2
-  decodeQuery _ w := ((), w)
-  decodeQuery_request _ := rfl
-  reply _ := encBits
-  decodeReply _ w := w
-  decodeReply_reply _ _ := rfl
-  replyNormalize _ w := w
-  reply_decodeReply _ _ := rfl
-  computable_replyNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
-  requestNormalize _ w := w
-  request_decodeQuery _ _ := ⟨rfl, rfl⟩
-  computable_requestNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
 
 /-- Library construction (no cited definition): the forger's machine `sigForgeMachine S pk` with
 the challenge key `pk` kept in the state instead of being a parameter, so that one machine serves
@@ -296,7 +276,7 @@ private theorem lowerWith_sigForge_party (S : WordSignatureScheme) (κ : ℕ) (C
     (limit : ℕ) (i : Fin 2) (x : SigInput) (s : ForgeFull) :
     (fun r : Option SigOutput × (SigSlots × (List Bool × ForgeState)) =>
         (sigPartyPort.reply r.1, sigForgeCodec.enc r.2)) <$>
-      ProbOracleComp.lowerWith sigOracleInterface limit
+      ProbOracleComp.lowerWith WordInterface.unitBits limit
         (((sigForgeFamily S κ C).handle (Sum.inl (i, x))).run s.toTuple) =
       pure (sigPartyPort.reply (sigForgeOnInput i x s).1,
         encForgeFull (sigForgeOnInput i x s).2) := by
@@ -310,7 +290,7 @@ private theorem lowerWith_sigForge_tick (S : WordSignatureScheme) (κ : ℕ) (C 
     (limit : ℕ) (t : SigNetQ) (s : ForgeFull) :
     (fun r : Unit × (SigSlots × (List Bool × ForgeState)) =>
         (sigTickPort.reply r.1, sigForgeCodec.enc r.2)) <$>
-      ProbOracleComp.lowerWith sigOracleInterface limit
+      ProbOracleComp.lowerWith WordInterface.unitBits limit
         (((sigForgeFamily S κ C).handle (Sum.inr t)).run s.toTuple) =
       tickWord S limit s t := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
@@ -324,7 +304,7 @@ private theorem lowerWith_sigForge_tick (S : WordSignatureScheme) (κ : ℕ) (C 
     · rcases latch with _ | l <;> cases reg <;>
         uc_norm [ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind,
           ProbOracleComp.simulate_query, ProbOracleComp.simulate_map, WordInterface.lowerQuery,
-          sigOracleInterface, Equiv.prodAssoc_apply, sigForgeNeedsSign, sigForgeAfterSign,
+          WordInterface.unitBits, Equiv.prodAssoc_apply, sigForgeNeedsSign, sigForgeAfterSign,
           Option.getD_some, Bool.false_eq_true, ↓reduceIte]
   · rcases pv with _ | ⟨pk', msg, sig⟩ <;>
       uc_norm [ProbOracleComp.simulate_pure, sigForgeTickVerify]
@@ -332,7 +312,7 @@ private theorem lowerWith_sigForge_tick (S : WordSignatureScheme) (κ : ℕ) (C 
 /-- A word activation of `sigForgeFamily S` under `sigForgeCodec` is `sigForgeWord S`. -/
 private theorem wordHandle_sigForge (S : WordSignatureScheme) (p : PPTParam 2)
     (request : (Unit ⊕ Unit) × List Bool) (state : List Bool) :
-    wordHandle (sigForgeFamily S) sigOracleInterface
+    wordHandle (sigForgeFamily S) WordInterface.unitBits
         (WordInterface.protocol sigPartyPort sigTickPort) (fun _ _ => sigForgeCodec) p request
         state =
       sigForgeWord S p.replyBound request.1 request.2 (decForgeFull.decode state) := by
@@ -468,7 +448,7 @@ times the encoded party query plus four times the reply bound plus six bits. Of 
 signing oracle it reads at most `p.replyBound` bits; `sigForgeFamily S` stores the signature that
 it read, so a longer signature is stored cut. -/
 private def sigForgeCertificate (S : WordSignatureScheme) :
-    PPTCertificate (sigForgeFamily S) sigOracleInterface
+    PPTCertificate (sigForgeFamily S) WordInterface.unitBits
       (WordInterface.protocol sigPartyPort sigTickPort) where
   codec _ _ := sigForgeCodec
   init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
@@ -509,7 +489,7 @@ private abbrev sigExec :
 
 /-- The certificate of `sigForgeFamily S` behind static-corruption routing. -/
 private noncomputable def sigForgeRouted (S : WordSignatureScheme) :
-    PPTCertificate (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+    PPTCertificate (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
       sigExec :=
   (sigForgeCertificate S).routeCorrupt (WordPort.computable_partyIndex (n := 2) sigIOPort)
 
@@ -530,7 +510,7 @@ whatever the length of the signatures of `S`. -/
         match sigForgeCodec.decode out.2 with
         | (_, _, forge) => forge.latch.getD ([], [])) <$>
       (ProbOracleComp.sample (draw κ) >>= fun z =>
-        (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+        (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩) ⟨κ, 0, z⟩
           (sigForgeCodec.enc ({}, (pk, {}))) : FunctionOracleComp Unit (Bool × List Bool)))
@@ -562,12 +542,12 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
     (hcap : ComputableInPolyTime cap encEnvParam encUnary) :
     IsOraclePPTOn (Operation := Unit) encForgerCall (encProd encBool encBits)
       (fun x : ForgerCall =>
-        wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+        wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩)
           ⟨x.secParam, 0, x.aux⟩ (sigForgeCodec.enc ({}, (x.pk, {})))) := by
   obtain ⟨cert, hcodec⟩ : ∃ cert : PPTCertificate
-      (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface sigExec,
+      (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits sigExec,
       cert.codec = fun _ _ => sigForgeCodec := ⟨sigForgeRouted S, rfl⟩
   let envOf : ForgerCall → EnvParam := fun x => ⟨x.secParam, 0, x.aux⟩
   let param : EnvParam → PPTParam 2 := fun e => ⟨e.secParam, cut e, C⟩
@@ -582,7 +562,7 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
       (encHandlerCall encForgerCall (encFinite sigExec.Channel) encBits)
       (encProd encBits encBits)
       (fun x : ForgerCall × (sigExec.Channel × List Bool) × List Bool =>
-        wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface sigExec
+        wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits sigExec
           cert.codec (param (envOf x.1)) x.2.1 x.2.2) := by
     have := cert.handle
     realize_ppt [encHandlerCall]
@@ -603,7 +583,7 @@ private theorem isOraclePPTOn_forgeRun (S : WordSignatureScheme) (C : Finset (Fi
     (program := fun e : EnvParam =>
       ProbOracleComp.lowerWith sigExec e.replyBound (Z e.secParam e.aux))
     (handler := fun (x : ForgerCall) request state =>
-      wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface sigExec
+      wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits sigExec
         cert.codec (param (envOf x)) request state)
     (prepare := fun x : ForgerCall => envParam (envOf x))
     (initial := fun x : ForgerCall => sigForgeCodec.enc ({}, (x.pk, {})))

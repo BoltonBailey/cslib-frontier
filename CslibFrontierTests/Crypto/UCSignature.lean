@@ -459,7 +459,7 @@ example (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) (pk : List Boo
 /-- Scheduling a waiting signature at reply bound `L` asks the signing oracle for a signature of
 the waiting message, keeps the first `L` bits of the reply, and records the message as signed. -/
 example (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2)) (L : ℕ) (pk msg : List Bool) :
-    ProbOracleComp.lowerWith sigOracleInterface L
+    ProbOracleComp.lowerWith WordInterface.unitBits L
         (((sigForgeFamily S κ C).handle (Sum.inr SigNetQ.tickSign)).run
           (({ pendingSign := some msg } : SigSlots), (pk, ({ reg := true } : ForgeState)))) =
       (List.take L <$> ProbOracleComp.query

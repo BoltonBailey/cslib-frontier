@@ -30,6 +30,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `List.lookup`.
 * `Cslib.ForMathlib.List.map_pair_upsertAssoc`, `Cslib.ForMathlib.List.map_upsertAssoc`:
   key-dependent and value-only projections commute with `upsertAssoc`.
+* `Cslib.ForMathlib.List.mem_upsertAssoc_cases`: membership in `upsertAssoc k v xs` is either
+  `(k, v)` or already in `xs`.
+* `Cslib.ForMathlib.List.upsertAssoc_eq_idx`: non-recursive `zipIdx` characterization of
+  `upsertAssoc`.
 -/
 
 public section
@@ -107,3 +111,68 @@ theorem Cslib.ForMathlib.List.map_pair_upsertAssoc {α β γ : Type*} [Decidable
     (Cslib.ForMathlib.List.upsertAssoc k v xs).map (fun e => (e.1, f e.2)) =
       Cslib.ForMathlib.List.upsertAssoc k (f v) (xs.map (fun e => (e.1, f e.2))) :=
   Cslib.ForMathlib.List.map_pair_upsertAssoc (fun _ => f) k v xs
+
+/-- Every entry of `upsertAssoc k v xs` is either the newly written `(k, v)` or an existing entry
+of `xs`. -/
+theorem Cslib.ForMathlib.List.mem_upsertAssoc_cases {α β : Type*} [DecidableEq α]
+    {k : α} {v : β} {xs : List (α × β)} {e : α × β}
+    (h : e ∈ Cslib.ForMathlib.List.upsertAssoc k v xs) :
+    e = (k, v) ∨ e ∈ xs := by
+  induction xs with
+  | nil =>
+    simp only [Cslib.ForMathlib.List.upsertAssoc, List.mem_singleton] at h
+    exact Or.inl h
+  | cons hd tl ih =>
+    rcases hd with ⟨k', v'⟩
+    simp only [Cslib.ForMathlib.List.upsertAssoc] at h
+    split_ifs at h
+    · rcases List.mem_cons.mp h with rfl | ht
+      · exact Or.inl rfl
+      · exact Or.inr (List.mem_cons_of_mem _ ht)
+    · rcases List.mem_cons.mp h with rfl | ht
+      · exact Or.inr (List.mem_cons_self ..)
+      · exact (ih ht).imp_right (List.mem_cons_of_mem _)
+
+/-- Non-recursive `zipIdx` characterization of `upsertAssoc`: find the first index matching key `k`
+and replace that entry in place, or append `(k, v)` if absent. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_eq_idx {α β : Type*} [BEq α] [LawfulBEq α] [DecidableEq α]
+    (k : α) (v : β) (xs : List (α × β)) :
+    Cslib.ForMathlib.List.upsertAssoc k v xs =
+      match (xs.zipIdx.find? fun ((k', _), _) => k' == k).map Prod.snd with
+      | none => xs ++ [(k, v)]
+      | some j => xs.zipIdx.map fun (e, i) => if i == j then (k, v) else e := by
+  have hgen : ∀ (n : ℕ) (ys : List (α × β)),
+      Cslib.ForMathlib.List.upsertAssoc k v ys =
+        match ((ys.zipIdx n).find? fun ((k', _), _) => k' == k).map Prod.snd with
+        | none => ys ++ [(k, v)]
+        | some j => (ys.zipIdx n).map fun (e, i) => if i == j then (k, v) else e := by
+    intro n ys
+    induction ys generalizing n with
+    | nil => rfl
+    | cons hd tl ih =>
+      rcases hd with ⟨k', v'⟩
+      simp only [Cslib.ForMathlib.List.upsertAssoc, List.zipIdx_cons, List.find?_cons]
+      by_cases h : k' = k
+      · subst h
+        have hnone : ∀ (m : ℕ) (zs : List (α × β)), m > n →
+            ((zs.zipIdx m).map fun (e, i) => if i == n then (k', v) else e) = zs := by
+          intro m zs hm
+          induction zs generalizing m with
+          | nil => rfl
+          | cons z zs' ihz =>
+            simp only [List.zipIdx_cons, List.map_cons,
+              show (m == n) = false from beq_false_of_ne (by omega), Bool.false_eq_true, ↓reduceIte]
+            exact congrArg (z :: ·) (ihz (m + 1) (by omega))
+        simp only [beq_self_eq_true, Option.map_some, List.map_cons, ↓reduceIte,
+          hnone (n + 1) tl (by omega)]
+      · have hne : (k' == k) = false := beq_false_of_ne h
+        simp only [h, ↓reduceIte, hne, ih (n + 1)]
+        cases hfind : (tl.zipIdx (n + 1)).find? fun ((k', _), _) => k' == k with
+        | none => rfl
+        | some entry =>
+          have hge : n + 1 ≤ entry.2 :=
+            List.le_snd_of_mem_zipIdx (List.mem_of_find?_eq_some hfind)
+          simp only [Option.map_some, List.map_cons,
+            show (n == entry.2) = false from beq_false_of_ne (by omega), Bool.false_eq_true,
+            ↓reduceIte]
+  exact hgen 0 xs

@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -57,8 +59,13 @@ the specified caller reaches only replies covered by an efficiently computable c
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
-  `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`: deterministic step and state-invariant
-  induction principles for `RepliesFitOn`.
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.map_runWith_window_of_frozen`: deterministic step,
+  state-invariant induction, and frozen-observation reply-window invariance for `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_pure`,
+  `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_query`,
+  `Cslib.Crypto.Protocols.UC.wordHandle_canonical`: single-step reduction equations for composed
+  machines and canonical word-level activations.
 * `Cslib.Crypto.Protocols.UC.Machine.isOraclePPTOn_lowerWith_link_of_reachable` and
   `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isOraclePPTOn_lowerWith_link_of_reachable`:
   a caller-specific cap on supported replies suffices for strict oracle-PPT linking.
@@ -520,6 +527,100 @@ theorem RepliesFitOn.query_of_run_eq_pure
       supp_cases hx [runWith_lowerWith_empty, hEq, Machine.closeEval_pure, PMF.pure_map]
       exact hk)
 
+/-- Library infrastructure (no cited result): truncating every reply of a stateful step function
+`step` to `L` bits does not change an observation `obs` at the end of a run when an invariant
+`inv` holds, `step` matches a reference machine `mR` on supports while `live` holds, `mR`'s
+replies fit in `L` bits along the run (`RepliesFitOn`), and once `¬ live` the observation is
+frozen regardless of replies. -/
+theorem RepliesFitOn.map_runWith_window_of_frozen
+    {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
+    {mR : Machine I E} {iI : WordInterface I} (iE : WordInterface E) {b L : ℕ}
+    {StateO : Type} {oracle : iI.Channel × List Bool → StateT StateO PMF (List Bool)}
+    {T Ω : Type} (step : (q : ιE) → StateT T PMF (E q)) (inv live : T → Prop)
+    (toR : T → mR.State) (obs : T → Ω)
+    (hinv : ∀ q t, inv t → ∀ r t', (r, t') ∈ (step q t).support → inv t')
+    (hlive : ∀ q t, inv t → live t → ∀ r t' sO, (r, t') ∈ (step q t).support →
+      ((r, toR t'), sO) ∈ (ProbOracleComp.runWith oracle
+        (ProbOracleComp.lowerWith iI b ((mR.handle q).run (toR t))) sO).support)
+    (hdead : ∀ q t, ¬ live t → ∀ r t', (r, t') ∈ (step q t).support →
+      ¬ live t' ∧ obs t' = obs t)
+    {prog : ProbOracleComp E α} {sR : mR.State} {sO : StateO}
+    (hfit : RepliesFitOn mR iI iE b L oracle prog sR sO) (t : T) (ht : toR t = sR)
+    (hi : inv t) (hl : live t) :
+    (ProbOracleComp.runWith
+        (fun q t => (step q t).map fun x => (iE.decodeReply q ((iE.reply q x.1).take L), x.2))
+        prog t).map (fun x => obs x.2) =
+      (ProbOracleComp.runWith step prog t).map (fun x => obs x.2) := by
+  let winStep : (q : ιE) → StateT T PMF (E q) :=
+    fun q t => (step q t).map fun x => (iE.decodeReply q ((iE.reply q x.1).take L), x.2)
+  have hdeadW : ∀ q t, ¬ live t → ∀ a t', (a, t') ∈ (winStep q t).support →
+      ¬ live t' ∧ obs t' = obs t := by
+    intro q t h a t' hmem
+    obtain ⟨⟨r, t''⟩, hy, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    obtain rfl := (Prod.mk.inj heq).2
+    exact hdead q t h r t'' hy
+  change (ProbOracleComp.runWith winStep prog t).map (fun x => obs x.2) = _
+  induction hfit generalizing t with
+  | pure a s0 s => uc_norm [runWith_norm]
+  | @coin k cont s0 s _ ih =>
+    have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
+        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
+    uc_norm [hk, runWith_norm]
+    exact congrArg (PMF.bind _) (funext fun a => ih a t ht hi hl)
+  | @query q cont s0 s fits _ ih =>
+    have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
+        (ProbOracleComp.query q >>= cont) := rfl
+    subst ht
+    uc_norm [hq, winStep, runWith_norm]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨r, t'⟩ hx => ?_
+    have hmem := hlive q t hi hl r t' s hx
+    have hwin : iE.decodeReply q ((iE.reply q r).take L) = r := by
+      rw [List.take_of_length_le (fits _ hmem), iE.decodeReply_reply]
+    dsimp only [Function.comp_def]
+    rw [hwin]
+    by_cases hl' : live t'
+    · exact ih _ hmem t' rfl (hinv q t hi r t' hx) hl'
+    · rw [ProbOracleComp.map_runWith_of_frozen winStep (fun u => ¬ live u) obs hdeadW _ _ hl',
+        ProbOracleComp.map_runWith_of_frozen step (fun u => ¬ live u) obs hdead _ _ hl']
+
+/-- Library infrastructure (no cited result): an activation of a machine composition `A.comp P`
+whose outer activation returns immediately leaves `P`'s state unchanged. -/
+theorem Machine.comp_handle_of_pure {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
+    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State}
+    {x : E q × A.State} (h : (A.handle q).run sA = pure x) (sP : P.State) :
+    ((A.comp P).handle q).run (sA, sP) = pure (x.1, (x.2, sP)) := by
+  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
+  uc_norm [h]
+
+/-- Library infrastructure (no cited result): an activation of a machine composition `A.comp P`
+whose outer activation makes a single query `rq` and returns `f r` evaluates `(P.handle rq).run sP`
+and feeds its reply into `f`. -/
+theorem Machine.comp_handle_of_query {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
+    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State} {rq : ιJ}
+    {f : J rq → E q × A.State}
+    (h : (A.handle q).run sA = ProbOracleComp.query rq >>= fun r => pure (f r))
+    (sP : P.State) :
+    ((A.comp P).handle q).run (sA, sP) =
+      (P.handle rq).run sP >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) := by
+  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
+  uc_norm [h]
+
+/-- Library infrastructure (no cited result): a word-level activation `wordHandle` at the canonical
+channel and request of a typed query `q`, from an encoded state `enc s`, equals the lowered typed
+activation with its reply and next state encoded. -/
+theorem wordHandle_canonical {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    (M : ℕ → Finset (Fin n) → Machine I E) (iI : WordInterface I) (iE : WordInterface E)
+    (codec : StateCodec M) (p : PPTParam n) (q : ιE) (s : (M p.secParam p.corrupted).State) :
+    wordHandle M iI iE codec p (iE.channel q, iE.request q)
+        ((codec p.secParam p.corrupted).enc s) =
+      (fun res => (iE.reply q res.1, (codec p.secParam p.corrupted).enc res.2)) <$>
+        ProbOracleComp.lowerWith iI p.replyBound
+          (((M p.secParam p.corrupted).handle q).run s) := by
+  dsimp only [wordHandle]
+  generalize hq : iE.decodeQuery (iE.channel q) (iE.request q) = q'
+  obtain rfl := hq.symm.trans (iE.decodeQuery_request q)
+  rw [(codec p.secParam p.corrupted).decode_enc]
+
 /-- Truncating exported replies preserves the full joint distribution of result,
 encoded machine state and imported-oracle state on a supported execution. -/
 theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
@@ -571,11 +672,8 @@ theorem runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
         (ProbOracleComp.query eQ >>= cont) := rfl
     have hwh : wordHandle M iI iE codec p (iE.channel eQ, iE.request eQ) (cod.enc s0) =
         (fun res => (iE.reply eQ res.1, cod.enc res.2)) <$>
-          ProbOracleComp.lowerWith iI p.replyBound ((m.handle eQ).run s0) := by
-      unfold wordHandle
-      generalize hq : iE.decodeQuery (iE.channel eQ) (iE.request eQ) = q'
-      obtain rfl := hq.symm.trans (iE.decodeQuery_request eQ)
-      simp only [cod, m, (codec p.secParam p.corrupted).decode_enc]
+          ProbOracleComp.lowerWith iI p.replyBound ((m.handle eQ).run s0) :=
+      wordHandle_canonical M iI iE codec p eQ s0
     uc_norm [hq_eq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, WordInterface.lowerQuery, OracleComp.interpret_bind,
       OracleComp.interpret_map, ProbOracleComp.interpret_query, H]

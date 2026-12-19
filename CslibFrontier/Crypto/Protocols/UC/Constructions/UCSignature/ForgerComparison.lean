@@ -8,14 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerCertificate
-import CslibFrontier.Crypto.Protocols.UC.Linking
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Map
 
 /-!
 # The two forgers of the signature protocol win equally often
@@ -64,59 +60,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
-
-/-! ### Runs that agree until an observation freezes -/
-
-/-- Reading only the first `L` bits of every reply does not change an observation at the end of
-a run, when a second machine matches the run for as long as the observation is live and the
-replies of that machine fit `L` bits on the run (`RepliesFitOn`). Once the observation is not
-live it is frozen, whatever the replies are. -/
-private theorem map_runWith_window {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
-    {mR : Machine I E} {iI : WordInterface I} (iE : WordInterface E) {b L : ℕ}
-    {StateO : Type} {oracle : iI.Channel × List Bool → StateT StateO PMF (List Bool)}
-    {T Ω : Type} (step : (q : ιE) → StateT T PMF (E q)) (live : T → Prop)
-    (toR : T → mR.State) (obs : T → Ω)
-    (hlive : ∀ q t, live t → ∀ r t' sO, (r, t') ∈ (step q t).support →
-      ((r, toR t'), sO) ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith iI b ((mR.handle q).run (toR t))) sO).support)
-    (hdead : ∀ q t, ¬ live t → ∀ r t', (r, t') ∈ (step q t).support →
-      ¬ live t' ∧ obs t' = obs t)
-    {prog : ProbOracleComp E α} {sR : mR.State} {sO : StateO}
-    (hfit : RepliesFitOn mR iI iE b L oracle prog sR sO) (t : T) (ht : toR t = sR)
-    (hl : live t) :
-    (ProbOracleComp.runWith
-        (fun q t => (step q t).map fun x => (iE.decodeReply q ((iE.reply q x.1).take L), x.2))
-        prog t).map (fun x => obs x.2) =
-      (ProbOracleComp.runWith step prog t).map (fun x => obs x.2) := by
-  have hdeadW : ∀ q t, ¬ live t → ∀ a t',
-      (a, t') ∈ ((step q t).map fun x =>
-        (iE.decodeReply q ((iE.reply q x.1).take L), x.2)).support →
-      ¬ live t' ∧ obs t' = obs t := by
-    intro q t h a t' hmem
-    obtain ⟨y, hy, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    obtain rfl := (Prod.mk.inj heq).2
-    exact hdead q t h y.1 y.2 hy
-  induction hfit generalizing t with
-  | pure a s0 s => uc_norm [runWith_norm]
-  | @coin k cont s0 s _ ih =>
-    have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-    uc_norm [hk, runWith_norm]
-    exact congrArg _ (funext fun a => ih a t ht hl)
-  | @query q cont s0 s fits _ ih =>
-    have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.query q >>= cont) := rfl
-    subst ht
-    uc_norm [hq, runWith_norm]
-    refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-    have hmem := hlive q t hl x.1 x.2 s hx
-    have hwin : iE.decodeReply q ((iE.reply q x.1).take L) = x.1 := by
-      rw [List.take_of_length_le (fits _ hmem), iE.decodeReply_reply]
-    simp only [hwin]
-    by_cases hl' : live x.2
-    · exact ih _ hmem x.2 rfl hl'
-    · rw [ProbOracleComp.map_runWith_of_frozen _ (fun t => ¬ live t) obs hdeadW _ _ hl',
-        ProbOracleComp.map_runWith_of_frozen step (fun t => ¬ live t) obs hdead _ _ hl']
 
 /-! ### The routed scheduling machine: one call per activation, and cut signatures -/
 
@@ -221,27 +164,6 @@ private theorem hybAct_step (κ : ℕ) (C : Finset (Fin 2)) (b : ℕ) (q : SigEx
           fun ok : Bool => (Sum.inr (), ⟨kp, ps, so.map (List.take b), none, some ok⟩),
           rfl, rfl, fun _ => rfl⟩
 
-/-! ### Activations of a composition -/
-
-/-- An activation of a composition whose outer activation returns at once. -/
-private theorem comp_handle_of_pure {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
-    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State}
-    {x : E q × A.State} (h : (A.handle q).run sA = pure x) (sP : P.State) :
-    ((A.comp P).handle q).run (sA, sP) = pure (x.1, (x.2, sP)) := by
-  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
-  uc_norm [h]
-
-/-- An activation of a composition whose outer activation makes one call and returns. -/
-private theorem comp_handle_of_query {ιI ιJ ιE : Type} {I : ιI → Type} {J : ιJ → Type}
-    {E : ιE → Type} (A : Machine J E) (P : Machine I J) {q : ιE} {sA : A.State} {rq : ιJ}
-    {f : J rq → E q × A.State}
-    (h : (A.handle q).run sA = ProbOracleComp.query rq >>= fun r => pure (f r))
-    (sP : P.State) :
-    ((A.comp P).handle q).run (sA, sP) =
-      (P.handle rq).run sP >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) := by
-  change Equiv.prodAssoc _ _ _ <$> P.runFrom ((A.handle q).run sA) sP = _
-  uc_norm [h]
-
 /-! ### The resources: cut replies, the real resource, frozen states -/
 
 /-- An activation of the forger's resource, with its state type spelled out. -/
@@ -259,7 +181,7 @@ private def realRes (S : WordSignatureScheme) (κ : ℕ) (rq : SigResQ)
 /-- Lowering the forger's resource at the reply bound `b` cuts the signature that it returns. -/
 private theorem lowerWith_forgeRes (S : WordSignatureScheme) (b : ℕ) (rq : SigResQ)
     (s : List Bool × ForgeState) :
-    ProbOracleComp.lowerWith sigOracleInterface b (forgeRes S rq s) =
+    ProbOracleComp.lowerWith WordInterface.unitBits b (forgeRes S rq s) =
       (fun y => (cutRes b rq y.1, y.2)) <$> forgeRes S rq s := by
   obtain ⟨pk, ⟨reg, signed, latch⟩⟩ := s
   rcases latch with _ | l <;> rcases rq with _ | _ | msg | ⟨pk', msg, sig⟩ <;> cases reg <;>
@@ -338,7 +260,8 @@ private theorem forgeAct_of_pure (S : WordSignatureScheme) (κ : ℕ) (C : Finse
     {q : SigExecQ} {p : SigSlots} {x : sigExecSpec q × SigSlots} (h : hybAct κ C q p = pure x)
     (sP : List Bool × ForgeState) :
     forgeAct S κ C q (p, sP) = pure (x.1, (x.2, sP)) :=
-  (forgeAct_eq S κ C q p sP).trans (comp_handle_of_pure (sigRouted κ C) (sigForgeResource S) h sP)
+  (forgeAct_eq S κ C q p sP).trans
+    (Machine.comp_handle_of_pure (sigRouted κ C) (sigForgeResource S) h sP)
 
 private theorem forgeAct_of_query (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     {q : SigExecQ} {p : SigSlots} {rq : SigResQ} {f : sigResSpec rq → sigExecSpec q × SigSlots}
@@ -346,13 +269,15 @@ private theorem forgeAct_of_query (S : WordSignatureScheme) (κ : ℕ) (C : Fins
     (sP : List Bool × ForgeState) :
     forgeAct S κ C q (p, sP) =
       forgeRes S rq sP >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) :=
-  (forgeAct_eq S κ C q p sP).trans (comp_handle_of_query (sigRouted κ C) (sigForgeResource S) h sP)
+  (forgeAct_eq S κ C q p sP).trans
+    (Machine.comp_handle_of_query (sigRouted κ C) (sigForgeResource S) h sP)
 
 private theorem realAct_of_pure (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     {q : SigExecQ} {p : SigSlots} {x : sigExecSpec q × SigSlots} (h : hybAct κ C q p = pure x)
     (sR : (List Bool × List Bool) × Bool) :
     realAct S κ C q (p, sR) = pure (x.1, (x.2, sR)) :=
-  (realAct_eq S κ C q p sR).trans (comp_handle_of_pure (sigRouted κ C) (sigResource S κ) h sR)
+  (realAct_eq S κ C q p sR).trans
+    (Machine.comp_handle_of_pure (sigRouted κ C) (sigResource S κ) h sR)
 
 private theorem realAct_of_query (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     {q : SigExecQ} {p : SigSlots} {rq : SigResQ} {f : sigResSpec rq → sigExecSpec q × SigSlots}
@@ -360,7 +285,8 @@ private theorem realAct_of_query (S : WordSignatureScheme) (κ : ℕ) (C : Finse
     (sR : (List Bool × List Bool) × Bool) :
     realAct S κ C q (p, sR) =
       realRes S κ rq sR >>= fun y => pure ((f y.1).1, ((f y.1).2, y.2)) :=
-  (realAct_eq S κ C q p sR).trans (comp_handle_of_query (sigRouted κ C) (sigResource S κ) h sR)
+  (realAct_eq S κ C q p sR).trans
+    (Machine.comp_handle_of_query (sigRouted κ C) (sigResource S κ) h sR)
 
 /-- Once a forgery is recorded, an activation returns at once and leaves the key and the
 forger's bookkeeping unchanged. -/
@@ -392,7 +318,7 @@ private theorem simulate_sign_forgeAct (S : WordSignatureScheme) (κ : ℕ) (C :
 is the cut of the activation from the uncut slots. -/
 private theorem lowerWith_forgeAct (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     (b : ℕ) (q : SigExecQ) (p : SigSlots) (sP : List Bool × ForgeState) :
-    ProbOracleComp.lowerWith sigOracleInterface b (forgeAct S κ C q (cutSlots b p, sP)) =
+    ProbOracleComp.lowerWith WordInterface.unitBits b (forgeAct S κ C q (cutSlots b p, sP)) =
       (fun y => (cutReply b q y.1, (cutSlots b y.2.1, y.2.2))) <$>
         forgeAct S κ C q (p, sP) := by
   rcases hybAct_step κ C b q p with ⟨x, hx, hx'⟩ | ⟨rq, g, g', hg, hg', hcut⟩
@@ -532,7 +458,7 @@ the reply read up to `L` bits: the step function of the word run of `sigCutForge
 private noncomputable def cutStep (S : WordSignatureScheme) (κ : ℕ) (C : Finset (Fin 2))
     (sk : List Bool) (b L : ℕ) (q : SigExecQ) (t : ForgeRun) : PMF (sigExecSpec q × ForgeRun) :=
   (ProbOracleComp.runWith (signStep S sk)
-    (ProbOracleComp.lowerWith sigOracleInterface b (forgeAct S κ C q t.1)) t.2).map
+    (ProbOracleComp.lowerWith WordInterface.unitBits b (forgeAct S κ C q t.1)) t.2).map
     fun x => (sigExecInterface.decodeReply q ((sigExecInterface.reply q x.1.1).take L),
       x.1.2, x.2)
 
@@ -552,29 +478,6 @@ private theorem cutStep_cutSlots (S : WordSignatureScheme) (κ : ℕ) (C : Finse
 
 /-! ### The two runs as runs of the environment against step functions -/
 
-/-- A word activation at the canonical request of a typed query, from the encoding of a state,
-is the lowered typed activation with its reply and its next state encoded. -/
-private theorem wordHandle_canonical {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : ℕ → Finset (Fin n) → Machine I E) (iI : WordInterface I) (iE : WordInterface E)
-    (codec : StateCodec M) (p : PPTParam n) (q : ιE) (s : (M p.secParam p.corrupted).State) :
-    wordHandle M iI iE codec p (iE.channel q, iE.request q)
-        ((codec p.secParam p.corrupted).enc s) =
-      (fun res => (iE.reply q res.1, (codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI p.replyBound
-          (((M p.secParam p.corrupted).handle q).run s) := by
-  have h : ∀ q', q' = q →
-      (fun res : E q' × (M p.secParam p.corrupted).State =>
-          (iE.reply q' res.1, (codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI p.replyBound
-          (((M p.secParam p.corrupted).handle q').run
-            ((codec p.secParam p.corrupted).decode ((codec p.secParam p.corrupted).enc s))) =
-      (fun res => (iE.reply q res.1, (codec p.secParam p.corrupted).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI p.replyBound
-          (((M p.secParam p.corrupted).handle q).run s) := by
-    rintro _ rfl
-    rw [(codec p.secParam p.corrupted).decode_enc]
-  exact h _ (iE.decodeQuery_request q)
-
 /-- The word run under `sigCutForger`, against the signing oracle, is a run of the typed
 environment against the cut and windowed step function, with the final state encoded. -/
 private theorem runWith_wordRunFrom_sigForge (S : WordSignatureScheme) (C : Finset (Fin 2))
@@ -583,7 +486,7 @@ private theorem runWith_wordRunFrom_sigForge (S : WordSignatureScheme) (C : Fins
     (cut cap : EnvParam → ℕ) (e : EnvParam) (sk : List Bool)
     (s : SigSlots × (List Bool × ForgeState)) (l : List (List Bool)) :
     ProbOracleComp.runWith (signStep S sk)
-        (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+        (wordRunFrom (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
           sigPartyPort sigRealNetPort (fun _ _ => sigForgeCodec) Z
           (fun e => ⟨e.secParam, cut e, C⟩) (fun e => ⟨e.secParam, cap e, e.aux⟩) e
           (sigForgeCodec.enc s)) l =
@@ -596,24 +499,24 @@ private theorem runWith_wordRunFrom_sigForge (S : WordSignatureScheme) (C : Fins
           (fun (cw : sigExecInterface.Channel × List Bool)
               (st : List Bool × List (List Bool)) =>
             (ProbOracleComp.runWith (signStep S sk)
-              (wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+              (wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
                 sigExecInterface (fun _ _ => sigForgeCodec) ⟨e.secParam, cut e, C⟩ cw st.1)
               st.2).map fun x => (x.1.1, x.1.2, x.2))
           (sigExecInterface.lowerQuery (cap e) q) (sigForgeCodec.enc t.1, t.2) := by
     intro q t
-    have hw : wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+    have hw : wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
           sigExecInterface (fun _ _ => sigForgeCodec) ⟨e.secParam, cut e, C⟩
           (sigExecInterface.channel q, sigExecInterface.request q) (sigForgeCodec.enc t.1) =
         (fun res : sigExecSpec q × (SigSlots × (List Bool × ForgeState)) =>
             (sigExecInterface.reply q res.1, sigForgeCodec.enc res.2)) <$>
-          ProbOracleComp.lowerWith sigOracleInterface (cut e)
+          ProbOracleComp.lowerWith WordInterface.unitBits (cut e)
             (forgeAct S e.secParam C q t.1) :=
       wordHandle_canonical (fun κ C => routeCorrupt C (sigForgeFamily S κ C))
-        sigOracleInterface sigExecInterface (fun _ _ => sigForgeCodec)
+        WordInterface.unitBits sigExecInterface (fun _ _ => sigForgeCodec)
         ⟨e.secParam, cut e, C⟩ q t.1
     uc_norm [WordInterface.lowerQuery, runWith_norm, hw, cutStep]
   refine (ProbOracleComp.runWith_run_interpret
-    (wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) sigOracleInterface
+    (wordHandle (fun κ C => routeCorrupt C (sigForgeFamily S κ C)) WordInterface.unitBits
       sigExecInterface (fun _ _ => sigForgeCodec) ⟨e.secParam, cut e, C⟩)
     (signStep S sk)
     (ProbOracleComp.simulate (sigExecInterface.lowerQuery (cap e)) (Z e.secParam e.aux))
@@ -719,10 +622,10 @@ private theorem map_runWith_cutStep (S : WordSignatureScheme) (C : Finset (Fin 2
     exact ⟨hl, rfl⟩
   exact ((congrArg (PMF.map fun x => (x.2.1.2.2.latch, x.2.2)) hcut).symm.trans
     (PMF.map_comp _ _ _)).trans
-    (map_runWith_window (mR := corruptRouter C (sigProtocol S κ C)) (iI := WordInterface.empty)
-      (b := b) (L := L) (oracle := oracle) sigExecInterface (forgeStep S κ C sk)
-      (fun t => t.1.2.2.latch = none) (toReal sk) (fun t => (t.1.2.2.latch, t.2)) hlive hdead
-      hfit (forgeInit pk) rfl rfl)
+    (hfit.map_runWith_window_of_frozen sigExecInterface (forgeStep S κ C sk)
+      (fun _ => True) (fun t => t.1.2.2.latch = none) (toReal sk)
+      (fun t => (t.1.2.2.latch, t.2)) (fun _ _ _ _ _ _ => trivial)
+      (fun q t _ hl r t' sO' h => hlive q t hl r t' sO' h) hdead (forgeInit pk) rfl trivial rfl)
 
 /-- The unforgeability experiment as a run of the forger against the step function of the
 signing oracle. -/

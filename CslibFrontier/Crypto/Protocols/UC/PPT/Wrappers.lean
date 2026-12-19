@@ -48,6 +48,8 @@ model (not Definition 6 of [Canetti2020]).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.WordInterface.unitBits`: single-channel identity word interface over
+  bitstring queries and replies (`Unit × List Bool → List Bool`).
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap`: polynomial-time word-level translation between
   two `WordInterface`s.
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.adapt`: typed `ProbOracleComp.simulate` adapter
@@ -101,6 +103,25 @@ namespace Cslib.Crypto.Protocols.UC
 open Probability Turing.MultiTapeTM
 
 /-! ### Word-level port maps and lowered-program adaptation -/
+
+/-- Library construction (no cited definition): the single-channel identity word interface over
+bitstring queries and replies (`Unit × List Bool → List Bool`), passing requests and replies
+unchanged so lowering at bound `L` truncates each oracle reply to `L` bits. -/
+abbrev WordInterface.unitBits : WordInterface (fun _ : Unit × List Bool => List Bool) where
+  Channel := Unit
+  channel _ := ()
+  request q := q.2
+  decodeQuery _ w := ((), w)
+  decodeQuery_request _ := rfl
+  reply _ := encBits
+  decodeReply _ w := w
+  decodeReply_reply _ _ := rfl
+  replyNormalize _ w := w
+  reply_decodeReply _ _ := rfl
+  computable_replyNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
+  requestNormalize _ w := w
+  request_decodeQuery _ _ := ⟨rfl, rfl⟩
+  computable_requestNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
 
 /-- Library construction (no cited definition): a polynomial-time translation between two
 word-backed oracle interfaces, expressing a query-translating `ProbOracleComp.simulate` adapter on

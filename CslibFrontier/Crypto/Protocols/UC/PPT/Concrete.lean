@@ -350,19 +350,6 @@ private def HandleBounded {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE
     cert.growth p req ≤ gluePoly cG dG (4 * p.secParam + 4 * p.replyBound +
       2 * Nat.card (Finset (Fin n)) + req.length + 6)
 
-private theorem wordHandle_eq_map_lowerWith {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
-    (cert : PPTCertificate M iI iE) (κ rc : ℕ) (C : Finset (Fin n)) (q : ιE)
-    (s : (M κ C).State) :
-    wordHandle M iI iE cert.codec ⟨κ, rc, C⟩ (iE.channel q, iE.request q)
-        ((cert.codec κ C).enc s) =
-      (fun res => (iE.reply q res.1, (cert.codec κ C).enc res.2)) <$>
-        ProbOracleComp.lowerWith iI rc (((M κ C).handle q).run s) := by
-  simp only [wordHandle, (cert.codec κ C).decode_enc]
-  generalize hqdec : iE.decodeQuery (iE.channel q) (iE.request q) = q'
-  obtain rfl := hqdec.symm.trans (iE.decodeQuery_request q)
-  rfl
-
 private theorem truncateRunFrom_step_concrete {n : ℕ} {ιI ιE : Type}
     {I : ιI → Type} {E : ιE → Type}
     {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
@@ -379,7 +366,7 @@ private theorem truncateRunFrom_step_concrete {n : ℕ} {ιI ιE : Type}
       ((cert.codec κ C).enc res.2).length ≤ cur + G := by
   obtain ⟨hqB, hsB, hgB⟩ := hstep ⟨κ, rc, C⟩ (iE.channel q) (iE.request q) ((cert.codec κ C).enc s)
   dsimp only at hqB hsB hgB
-  have hwh := wordHandle_eq_map_lowerWith cert κ rc C q s
+  have hwh := wordHandle_canonical _ iI iE cert.codec ⟨κ, rc, C⟩ q s
   rw [hwh] at hqB hsB
   refine ⟨iI.toOracleCodec.isQueryBounded_adapt (((OracleComp.isCostBounded_map_iff _ _ _).mp
       hqB).mono (gluePoly_mono_right c d (by omega))),
