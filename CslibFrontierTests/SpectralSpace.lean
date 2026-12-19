@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ValuedSync
 
 /-! Tests for a non-vacuous two-point `Cslib.PartyTensor.SpectralSpace` over `ℚ` obtained from
 `PricedSpace.twoSite_hasExactWirePrices` and `SpectralSpace.nonempty_iff_isPrice`, exercising
@@ -150,5 +151,52 @@ example :
     simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Real.dist_eq, sq_abs]
     linarith
   exact ⟨h0, hmono, hdist, SpectralSpace.isBarycenter_zeroLift hbary⟩
+
+/-- Integral restriction over `ℤ ⊂ ℚ` strictly refines ordinary restriction: `scalar 2 ≤ 1` holds
+integrally, `scalar (1 / 2) ≤ 1` holds over `ℚ`, yet `IntegralLe ℤ (scalar (1 / 2)) 1` fails. -/
+example :
+    let O : Subring ℚ := (Int.castRingHom ℚ).range
+    IntegralLe O (scalar ℚ (Fin 2) 2) 1 ∧
+      scalar ℚ (Fin 2) (1 / 2) ≤ (1 : PartyTensor ℚ (Fin 2)) ∧
+      ¬ IntegralLe O (scalar ℚ (Fin 2) (1 / 2)) 1 := by
+  let O : Subring ℚ := (Int.castRingHom ℚ).range
+  refine ⟨integralLe_scalar_one ⟨2, by norm_num⟩, ?_, ?_⟩
+  · exact le_of_map (fun p _ => if p = 0 then (1 / 2 : ℚ) else 1) (fun _ _ => ()) fun _ => by
+      simp
+  · rintro ⟨L, hI, hC⟩
+    have hval := congrFun hC (fun _ => ())
+    simp only [LocalMap.eval, Fin.prod_univ_two, one_entry, mul_one] at hval
+    have hmem : (1 / 2 : ℚ) ∈ O := by
+      change (scalar ℚ (Fin 2) (1 / 2)).entry (fun _ => ()) ∈ O
+      rw [← hval]
+      exact O.sum_mem fun x _ => O.mul_mem (hI 0 () (x 0)) (hI 1 () (x 1))
+    rcases hmem with ⟨k, hk⟩
+    have h2 : (2 : ℚ) * (k : ℚ) = 1 := by
+      have : (k : ℚ) = 1 / 2 := hk
+      linarith
+    have h2z : (2 : ℤ) * k = 1 := by exact_mod_cast h2
+    omega
+
+/-- Concrete valued spectral lift over `HahnSeries ℚ ℚ` extending the two-point additive spectral
+point while matching exact exponential weights at positive and negative rational valuations. -/
+example :
+    ∃ G : IntegralSpectralPoint (HahnValRing ℚ) (Fin 2),
+      G.comapBase constants_le_hahnValRing (unit ℚ (Fin 2) 2) = 2 ∧
+      (G (scalar (HahnSeries ℚ ℚ) (Fin 2) (HahnSeries.single (3 / 2 : ℚ) 1)) : ℝ) =
+        Real.exp (-(3 / 2 : ℝ)) ∧
+      (G (scalar (HahnSeries ℚ ℚ) (Fin 2) (HahnSeries.single (-1 : ℚ) 1)) : ℝ) =
+        Real.exp 1 := by
+  have hpos : 0 < twoPointSpace.delta (Finset.univ.image (id : Fin 2 → Fin 2)) := by
+    rw [image_id_fin2, twoPointSpace.delta_pair, dist_fin2_zero_one]
+    exact zero_lt_one
+  let F : AdditiveSpectralPoint ℚ (Fin 2) :=
+    AdditiveSpectralPoint.ofIsAdditive _ (twoPointSpace.point_isAdditive id hpos)
+  obtain ⟨G, hGF, hval⟩ := F.exists_valued_lift (HahnSeries.addVal ℚ ℚ) constants_le_hahnValRing
+    one_pos
+  refine ⟨G, ?_, ?_, ?_⟩
+  · rw [hGF, F.map_unit]
+    rfl
+  · simpa using hval (HahnSeries.single (3 / 2 : ℚ) 1) (3 / 2) (hahnAddVal_single_one _)
+  · simpa using hval (HahnSeries.single (-1 : ℚ) 1) (-1) (hahnAddVal_single_one _)
 
 end CslibFrontierTests.SpectralSpace

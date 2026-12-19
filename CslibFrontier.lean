@@ -1973,6 +1973,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ValuedSync
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
 public import CslibFrontier.Tactic.RealLog
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing.Certificates
@@ -10775,6 +10776,7 @@ public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Layout
 public import CslibFrontier.Crypto.Protocols.FRI.ProximityGapObstruction
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Space
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.ValuedLift
 public import CslibFrontier.GameTheory.Mechanism.SmoothAuction
 public import CslibFrontier.Probability.UniformOrder
 public import CslibFrontier.Foundations.Combinatorics.Expander.WalkExpansion
@@ -12345,6 +12347,7 @@ public import CslibFrontier.Computability.Complexity.Problems.UGraph
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveSets
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareInput
+public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.ValuedPerimeter
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThree.PPSZCodeLowerBound
 public import CslibFrontier.Foundations.Order.TwoChains
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChild
@@ -13097,6 +13100,7 @@ public import CslibFrontier.Computability.Languages.RegularityConditions
 public import CslibFrontier.Computability.Circuit.Fusion.Homomorphism
 public import CslibFrontier.Foundations.NumberTheory.VaughanIdentity
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.XORCircuitToolkit
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Integral
 public import CslibFrontier.Probability.PairwiseIndependentHash.ProductValidatedWords
 public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance
 public import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow

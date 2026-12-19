@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Character
 public import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
-import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # Extending points of the spectrum along a padding
@@ -42,15 +41,27 @@ and adds `X i ≤ r`. Finitely many bounds are imposed one after another, and
 
 * `Cslib.SemiringSpectrum.Padding`: paddings.
 * `Cslib.SemiringSpectrum.assisted`: the assisted cost.
+* `Cslib.SemiringSpectrum.StableLE`: multiplicatively stable linear inequalities between elements.
 
 ## Main results
 
-* `Cslib.SemiringSpectrum.Padding.extension_iff`: the extension test by products.
-* `Cslib.SemiringSpectrum.Padding.exists_extension`: extensions exist.
-* `Cslib.SemiringSpectrum.Padding.exists_extension_of_slack`: finite tests with slack suffice.
-* `Cslib.SemiringSpectrum.Padding.isLeast_assisted`: the assisted cost is the least value of an
+* `Cslib.SemiringSpectrum.exists_character_of_products`: extracting a character from an additive
+  functional with product bounds and lower/upper stability bounds.
+* `Cslib.SemiringSpectrum.Padding.envelope`: additive padding envelope extending a monotone
+  homomorphism.
+* `Cslib.SemiringSpectrum.Padding.extension_iff_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.extension_iff`: the extension test by products.
+* `Cslib.SemiringSpectrum.Padding.exists_extension_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.exists_extension`: extensions exist.
+* `Cslib.SemiringSpectrum.Padding.exists_extension_of_slack_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.exists_extension_of_slack`: finite tests with slack suffice.
+* `Cslib.SemiringSpectrum.Padding.isLeast_assisted_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.isLeast_assisted`: the assisted cost is the least value of an
   extension.
-* `Cslib.SemiringSpectrum.Padding.assisted_extension_iff`: the extension test by assisted costs.
+* `Cslib.SemiringSpectrum.Padding.assisted_apply_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.assisted_apply`: assisted cost on padded elements.
+* `Cslib.SemiringSpectrum.Padding.assisted_extension_iff_of_bounds` and
+  `Cslib.SemiringSpectrum.Padding.assisted_extension_iff`: the extension test by assisted costs.
 
 ## References
 
@@ -95,8 +106,8 @@ variable {S T ι : Type*} [CommSemiring S] [PartialOrder S] [CommSemiring T] [Pa
 
 /-! ### Discounting a functional -/
 
-/-- `M (a * u) ≤ c * M (b * u)` for every `u`. -/
-private def StableLE (M : T → ℝ) (a b : T) (c : ℝ) : Prop :=
+/-- `M (a * u) ≤ c * M (b * u)` for every `u`, a multiplicatively stable linear bound. -/
+@[expose] def StableLE {R : Type*} [Mul R] (M : R → ℝ) (a b : R) (c : ℝ) : Prop :=
   ∀ u, M (a * u) ≤ c * M (b * u)
 
 /-- The product tests hold up to a constant. -/
@@ -175,9 +186,11 @@ private theorem discount {X : ι → T} {p : ι → ℝ} {M : T →+ ℝ} (hm : 
     exact div_le_div_of_nonneg_right (h _) (pow_nonneg hr0.le n)
 
 include hzero in
-/-- Turn the linear bounds into a single character. -/
-private theorem character_of_products {X : ι → T} {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
-    (M : T →+ ℝ) (hm : Monotone M) (hm1 : 0 < M 1) (hb : ProductBound X p M)
+/-- Turn multiplicatively stable linear bounds and product tests on a monotone additive state into
+a monotone semiring homomorphism `g : T →+* ℝ` preserving every stable bound. -/
+theorem exists_character_of_products {X : ι → T} {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
+    (M : T →+ ℝ) (hm : Monotone M) (hm1 : 0 < M 1)
+    (hb : ∃ K : ℝ, ∀ w : List ι, M (w.map X).prod ≤ K * (w.map p).prod)
     (hlower : ∀ x ≠ 0, ∃ c, StableLE M 1 x c)
     (hupper : ∀ x, ∃ c ≥ 0, StableLE M x 1 c) :
     ∃ g : T →+* ℝ, Monotone g ∧ (∀ i, g (X i) ≤ p i) ∧
@@ -241,9 +254,23 @@ private theorem character_of_products {X : ι → T} {p : ι → ℝ} (hp : ∀ 
 
 variable {pad : S → T}
 
+omit [IsOrderedRing T] in
+private theorem Padding.f_le_sum_of_pad_le {hp : Padding pad} (f : S →+* ℝ) (hf : Monotone f)
+    {n : ℕ} (a : Fin n → S) {s : S} (h : pad s ≤ ∑ k, pad (a k)) : f s ≤ ∑ k, f (a k) := by
+  induction n generalizing s with
+  | zero =>
+    rw [Fin.sum_univ_zero, ← hp.apply_zero, hp.le_iff] at h
+    simpa using hf h
+  | succ n ih =>
+    rw [Fin.sum_univ_succ] at h ⊢
+    obtain ⟨u, v, hu, hv, hle⟩ := hp.exists_of_le_add h
+    exact (hf hle).trans (by rw [map_add]; exact add_le_add (hf ((hp.le_iff _ _).1 hu)) (ih _ hv))
+
 include hzero in
-/-- The supremum of `f s` over `pad s ≤ x` is a monotone additive functional extending `f`. -/
-private theorem Padding.envelope (hp : Padding pad) (hbound : ∀ a : T, ∃ n : ℕ, a ≤ n)
+/-- The supremum of `f s` over `pad s ≤ x` is a monotone additive functional extending `f`
+whenever every element of `T` is bounded above by a finite sum of padded elements. -/
+theorem Padding.envelope (hp : Padding pad)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k))
     (f : S →+* ℝ) (hf : Monotone f) :
     ∃ M : T →+ ℝ, M 1 = 1 ∧ Monotone M ∧
       (∀ s x, M (pad s * x) = f s * M x) ∧
@@ -252,23 +279,11 @@ private theorem Padding.envelope (hp : Padding pad) (hbound : ∀ a : T, ∃ n :
   let M (x : T) := sSup (V x)
   have hn (x : T) : (V x).Nonempty :=
     ⟨f 0, 0, hp.apply_zero.symm ▸ hzero x, rfl⟩
-  have hb (n : ℕ) (s : S) (hs : pad s ≤ (n : T)) : f s ≤ n := by
-    induction n generalizing s with
-    | zero =>
-      rw [Nat.cast_zero, ← hp.apply_zero] at hs
-      simpa using hf ((hp.le_iff _ _).mp hs)
-    | succ n ih =>
-      rw [Nat.cast_succ, ← hp.apply_one] at hs
-      obtain ⟨a, b, ha, h1, hab⟩ := hp.exists_of_le_add hs
-      have he := hf ((hp.le_iff _ _).mp h1)
-      rw [map_one] at he
-      rw [Nat.cast_succ]
-      exact (hf hab).trans (by rw [map_add]; exact add_le_add (ih a ha) he)
   have hbd (x : T) : BddAbove (V x) := by
-    obtain ⟨n, h⟩ := hbound x
-    refine ⟨n, ?_⟩
+    obtain ⟨n, a, hx⟩ := hupper x
+    refine ⟨∑ k, f (a k), ?_⟩
     rintro _ ⟨s, hs, rfl⟩
-    exact hb n s (hs.trans h)
+    exact Padding.f_le_sum_of_pad_le (hp := hp) f hf a (hs.trans hx)
   have lo (x : T) (s : S) (hs : pad s ≤ x) : f s ≤ M x :=
     le_csSup (hbd x) ⟨s, hs, rfl⟩
   have hi (x : T) (r : ℝ) : M x ≤ r ↔ ∀ s, pad s ≤ x → f s ≤ r := by
@@ -309,11 +324,14 @@ private theorem Padding.envelope (hp : Padding pad) (hbound : ∀ a : T, ∃ n :
 
 /-! ### The extension test -/
 
-variable (hunit : ∀ a : T, a ≠ 0 → 1 ≤ a) (hbound : ∀ a : T, ∃ n : ℕ, a ≤ n)
-
-include hzero hunit hbound in
-/-- The extension test with real-valued characters. -/
-private theorem Padding.extension_iff_real (hp : Padding pad) (f : S →+* ℝ) (hf : Monotone f)
+include hzero in
+/-- Generalized real-valued extension test for a padding when every nonzero element dominates a
+padded element of positive `f`-value and every element is dominated by a finite sum of padded
+elements. -/
+private theorem Padding.extension_iff_real_of_bounds (hp : Padding pad)
+    (f : S →+* ℝ) (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k))
     (X : ι → T) (p : ι → ℝ) :
     (∃ g : T →+* ℝ, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ (∀ i, g (X i) ≤ p i)) ↔
       ∀ w : List ι, ∀ s, pad s ≤ (w.map X).prod → f s ≤ (w.map p).prod := by
@@ -329,22 +347,29 @@ private theorem Padding.extension_iff_real (hp : Padding pad) (f : S →+* ℝ) 
     rw [← he]
     exact (hg h).trans (ht w)
   · intro h
-    obtain ⟨M, h1, hm, he, hu⟩ := hp.envelope hzero hbound f hf
+    obtain ⟨M, h1, hm, he, hu⟩ := hp.envelope hzero hupper f hf
     have hb : ProductBound X p M :=
       ⟨1, fun w => by rw [one_mul]; exact (hu _ _).mpr (h w)⟩
     have hn (i : ι) : 0 ≤ p i := by
       simpa using h [i] 0 (by rw [hp.apply_zero]; exact hzero _)
-    have hlower (x : T) (hx : x ≠ 0) : ∃ c, StableLE M 1 x c := by
-      refine ⟨1, fun u => ?_⟩
-      rw [one_mul, one_mul]
-      exact hm (by simpa using mul_le_mul_of_nonneg_right (hunit x hx) (hzero u))
-    have hupper (x : T) : ∃ c ≥ 0, StableLE M x 1 c := by
-      obtain ⟨n, h⟩ := hbound x
-      refine ⟨(n : ℝ), Nat.cast_nonneg _, fun u => ?_⟩
-      rw [one_mul, ← nsmul_eq_mul, ← map_nsmul, nsmul_eq_mul]
-      exact hm (mul_le_mul_of_nonneg_right h (hzero u))
+    have hlow (x : T) (hx : x ≠ 0) : ∃ c, StableLE M 1 x c := by
+      obtain ⟨s, hs, hfs⟩ := hlower x hx
+      refine ⟨(f s)⁻¹, fun u => ?_⟩
+      have hm' := hm (mul_le_mul_of_nonneg_right hs (hzero u))
+      rw [he] at hm'
+      rw [one_mul, ← div_eq_inv_mul, le_div_iff₀' hfs]
+      exact hm'
+    have hup (x : T) : ∃ c ≥ 0, StableLE M x 1 c := by
+      obtain ⟨n, a, ha⟩ := hupper x
+      have hf0 (k) : 0 ≤ f (a k) := by
+        rw [← map_zero f]
+        exact hf ((hp.le_iff 0 (a k)).1 (hp.apply_zero.symm ▸ hzero _))
+      refine ⟨∑ k, f (a k), Finset.sum_nonneg fun k _ => hf0 k, fun u => ?_⟩
+      have hm' := hm (mul_le_mul_of_nonneg_right ha (hzero u))
+      rw [Finset.sum_mul, map_sum] at hm'
+      simpa only [one_mul, he, Finset.sum_mul] using hm'
     obtain ⟨g, hg, hb, hs⟩ :=
-      character_of_products hzero hn M hm (by rw [h1]; exact zero_lt_one) hb hlower hupper
+      exists_character_of_products hzero hn M hm (by rw [h1]; exact zero_lt_one) hb hlow hup
     refine ⟨g, hg, fun s => le_antisymm ?_ ?_, hb⟩
     · simpa using hs (pad s) 1 (f s) (fun u => by rw [one_mul, he])
     · rcases le_or_gt (f s) 0 with h | h
@@ -353,20 +378,23 @@ private theorem Padding.extension_iff_real (hp : Padding pad) (f : S →+* ℝ) 
           rw [one_mul, he, inv_mul_cancel_left₀ h.ne'])
         rwa [map_one, le_inv_mul_iff₀ h, mul_one] at hl
 
-include hzero hunit hbound in
-/-- **The price extension test** [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16,
-the ordinary case in exponentiated form].
-Let `pad : S → T` be a padding into an ordered commutative semiring with nonnegative elements,
-in which every nonzero element is at least `1` and every element is below a natural number, and
-let `f : S →+* ℝ≥0` be monotone. A monotone `g : T →+* ℝ≥0` with `g ∘ pad = f` and
-`g (X i) ≤ p i` for every `i` exists if and only if `f s ≤ ∏ p` whenever `pad s` is below a finite
-product of the `X i`, repetitions allowed. -/
-theorem Padding.extension_iff (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+include hzero in
+/-- **Generalized price extension test** for a padding into an ordered commutative semiring
+where every nonzero element dominates a padded element of positive `f`-value and every element
+is bounded above by a finite sum of padded elements (such as integral tensor classes). -/
+theorem Padding.extension_iff_of_bounds (hp : Padding pad)
+    (f : S →+* ℝ≥0) (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k))
     (X : ι → T) (p : ι → ℝ≥0) :
     (∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ (∀ i, g (X i) ≤ p i)) ↔
       ∀ w : List ι, ∀ s, pad s ≤ (w.map X).prod → f s ≤ (w.map p).prod := by
-  have key := hp.extension_iff_real hzero hunit hbound (NNReal.toRealHom.comp f)
-    (fun a b h => NNReal.coe_le_coe.2 (hf h)) X (fun i => p i)
+  have key := hp.extension_iff_real_of_bounds hzero (NNReal.toRealHom.comp f)
+    (fun a b h => NNReal.coe_le_coe.2 (hf h))
+    (fun x hx => by
+      obtain ⟨s, hs, hfs⟩ := hlower x hx
+      exact ⟨s, hs, NNReal.coe_pos.2 hfs⟩)
+    hupper X (fun i => p i)
   simp only [RingHom.comp_apply, NNReal.coe_toRealHom] at key
   have hprod (w : List ι) : ((w.map p).prod : ℝ) = (w.map fun i => (p i : ℝ)).prod := by
     rw [NNReal.coe_list_prod, List.map_map]
@@ -383,13 +411,14 @@ theorem Padding.extension_iff (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Mon
     exact ⟨toNNReal g fun x => by simpa using hg (hzero x), fun a b h => hg h,
       fun s => NNReal.eq (he s), hu⟩
 
-include hzero hunit hbound in
-/-- Every monotone `f : S →+* ℝ≥0` extends along a padding: some monotone `g : T →+* ℝ≥0` has
-`g ∘ pad = f` [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16, with no bounds]. -/
-theorem Padding.exists_extension (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f) :
+include hzero in
+/-- Every monotone `f : S →+* ℝ≥0` extends along a padding under generalized lower/upper bounds. -/
+theorem Padding.exists_extension_of_bounds (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k)) :
     ∃ g : T →+* ℝ≥0, Monotone g ∧ ∀ s, g (pad s) = f s := by
-  obtain ⟨g, hg, he, -⟩ := (hp.extension_iff hzero hunit hbound f hf (fun i : Empty => i.elim)
-    (fun i => i.elim)).mpr fun w s h => by
+  obtain ⟨g, hg, he, -⟩ := (hp.extension_iff_of_bounds hzero f hf hlower hupper
+    (fun i : Empty => i.elim) (fun i => i.elim)).mpr fun w s h => by
       cases w with
       | nil =>
         rw [List.map_nil, List.prod_nil, ← hp.apply_one, hp.le_iff] at h
@@ -397,17 +426,18 @@ theorem Padding.exists_extension (hp : Padding pad) (f : S →+* ℝ≥0) (hf : 
       | cons i _ => exact i.elim
   exact ⟨g, hg, he⟩
 
-include hzero hunit hbound in
-/-- **Finite tests with slack suffice.** If every finite subfamily of the bounds, each relaxed by
-any `ε > 0`, is attained by an extension of `f`, then the bounds themselves are attained by one
-extension of `f`. -/
-theorem Padding.exists_extension_of_slack (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+include hzero in
+/-- **Finite tests with slack suffice** under generalized lower/upper bounds. -/
+theorem Padding.exists_extension_of_slack_of_bounds (hp : Padding pad) (f : S →+* ℝ≥0)
+    (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k))
     (X : ι → T) (p : ι → ℝ≥0)
     (h : ∀ (L : Finset ι) (ε : ℝ≥0), 0 < ε → ∃ g : T →+* ℝ≥0, Monotone g ∧
       (∀ s, g (pad s) = f s) ∧ ∀ i ∈ L, g (X i) ≤ p i + ε) :
     ∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ ∀ i, g (X i) ≤ p i := by
   classical
-  refine (hp.extension_iff hzero hunit hbound f hf X p).2 fun w s hs => ?_
+  refine (hp.extension_iff_of_bounds hzero f hf hlower hupper X p).2 fun w s hs => ?_
   have hm (ε : ℝ≥0) (hε : 0 < ε) : f s ≤ (w.map fun i => p i + ε).prod := by
     obtain ⟨g, hg, he, hb⟩ := h w.toFinset ε hε
     rw [← he]
@@ -424,10 +454,12 @@ theorem Padding.exists_extension_of_slack (hp : Padding pad) (f : S →+* ℝ≥
     (eventually_nhdsWithin_of_forall (s := Set.Ioi 0) hm)
   simpa using hl
 
-include hzero hunit hbound in
-/-- The assisted cost is the least value at `A` of a monotone `g : T →+* ℝ≥0` with
-`g ∘ pad = f` [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16]. -/
-theorem Padding.isLeast_assisted (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f) (A : T) :
+include hzero in
+/-- The assisted cost is the least value at `A` of a monotone `g : T →+* ℝ≥0` with `g ∘ pad = f`
+under generalized lower/upper bounds. -/
+theorem Padding.isLeast_assisted_of_bounds (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k)) (A : T) :
     IsLeast {r | ∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ g A = r}
       (assisted pad f A) := by
   let V : Set ℝ≥0 := {r | ∃ (m : ℕ) (s : S), 0 < m ∧ pad s ≤ A ^ m ∧ r = f s ^ (m : ℝ)⁻¹}
@@ -438,7 +470,7 @@ theorem Padding.isLeast_assisted (hp : Padding pad) (f : S →+* ℝ≥0) (hf : 
     rw [NNReal.rpow_inv_le_iff (Nat.cast_pos.mpr hm), NNReal.rpow_natCast, ← map_pow, ← he]
     exact hg hs
   have hb : BddAbove V := by
-    obtain ⟨g, hg, he⟩ := hp.exists_extension hzero hunit hbound f hf
+    obtain ⟨g, hg, he⟩ := hp.exists_extension_of_bounds hzero f hf hlower hupper
     exact ⟨g A, upper g hg he⟩
   have lower (g : T →+* ℝ≥0) (hg : Monotone g) (he : ∀ s, g (pad s) = f s) :
       assisted pad f A ≤ g A := csSup_le ⟨0, hv⟩ (upper g hg he)
@@ -448,22 +480,108 @@ theorem Padding.isLeast_assisted (hp : Padding pad) (f : S →+* ℝ≥0) (hf : 
       simpa using hf h
     · rw [← NNReal.rpow_natCast, ← NNReal.rpow_inv_le_iff (Nat.cast_pos.mpr hm)]
       exact le_csSup hb ⟨m, s, hm, h, rfl⟩
-  obtain ⟨g, hg, he, hA⟩ := (hp.extension_iff hzero hunit hbound f hf (fun _ : Unit => A)
-    (fun _ => assisted pad f A)).mpr fun w s h => by
+  obtain ⟨g, hg, he, hA⟩ := (hp.extension_iff_of_bounds hzero f hf hlower hupper
+    (fun _ : Unit => A) (fun _ => assisted pad f A)).mpr fun w s h => by
       simp only [List.map_const', List.prod_replicate] at h ⊢
       exact test _ s h
   refine ⟨⟨g, hg, he, le_antisymm (hA ()) (lower g hg he)⟩, ?_⟩
   rintro _ ⟨g', hg', he', rfl⟩
   exact lower g' hg' he'
 
+include hzero in
+/-- The assisted cost of a padded element is its value under generalized lower/upper bounds. -/
+theorem Padding.assisted_apply_of_bounds (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k)) (s : S) :
+    assisted pad f (pad s) = f s := by
+  obtain ⟨g, hg, he⟩ := hp.exists_extension_of_bounds hzero f hf hlower hupper
+  refine (hp.isLeast_assisted_of_bounds hzero f hf hlower hupper (pad s)).unique
+    ⟨⟨g, hg, he, he s⟩, ?_⟩
+  rintro _ ⟨g', -, he', rfl⟩
+  exact (he' s).ge
+
+include hzero in
+/-- **The price extension test by assisted costs** under generalized lower/upper bounds. -/
+theorem Padding.assisted_extension_iff_of_bounds (hp : Padding pad) (f : S →+* ℝ≥0)
+    (hf : Monotone f)
+    (hlower : ∀ x : T, x ≠ 0 → ∃ s : S, pad s ≤ x ∧ 0 < f s)
+    (hupper : ∀ x : T, ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k))
+    (X : ι → T) (p : ι → ℝ≥0) :
+    (∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ (∀ i, g (X i) ≤ p i)) ↔
+      ∀ w : List ι, assisted pad f (w.map X).prod ≤ (w.map p).prod := by
+  constructor
+  · rintro ⟨g, hg, he, hu⟩ w
+    refine ((hp.isLeast_assisted_of_bounds hzero f hf hlower hupper _).2 ⟨g, hg, he, rfl⟩).trans ?_
+    rw [map_list_prod, List.map_map]
+    exact List.prod_le_prod fun i _ => hu i
+  · intro h
+    refine (hp.extension_iff_of_bounds hzero f hf hlower hupper X p).mpr fun w s hs => ?_
+    obtain ⟨g, hg, he, hA⟩ :=
+      (hp.isLeast_assisted_of_bounds hzero f hf hlower hupper (w.map X).prod).1
+    exact ((he s).symm.trans_le (hg hs)).trans (hA.trans_le (h w))
+
+variable (hunit : ∀ a : T, a ≠ 0 → 1 ≤ a) (hbound : ∀ a : T, ∃ n : ℕ, a ≤ n)
+
+omit [IsOrderedRing T] in
+private theorem Padding.lower_of_unit (hp : Padding pad) (f : S →+* ℝ≥0)
+    (hunit : ∀ a : T, a ≠ 0 → 1 ≤ a) (x : T) (hx : x ≠ 0) :
+    ∃ s : S, pad s ≤ x ∧ 0 < f s :=
+  ⟨1, hp.apply_one.symm ▸ hunit x hx, by simp⟩
+
+omit [IsOrderedRing T] in
+private theorem Padding.upper_of_bound (hp : Padding pad) (hbound : ∀ a : T, ∃ n : ℕ, a ≤ n)
+    (x : T) : ∃ (n : ℕ) (a : Fin n → S), x ≤ ∑ k, pad (a k) := by
+  obtain ⟨n, hn⟩ := hbound x
+  refine ⟨n, fun _ => 1, hn.trans ?_⟩
+  simp [hp.apply_one]
+
+include hzero hunit hbound in
+/-- **The price extension test** [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16,
+the ordinary case in exponentiated form].
+Let `pad : S → T` be a padding into an ordered commutative semiring with nonnegative elements,
+in which every nonzero element is at least `1` and every element is below a natural number, and
+let `f : S →+* ℝ≥0` be monotone. A monotone `g : T →+* ℝ≥0` with `g ∘ pad = f` and
+`g (X i) ≤ p i` for every `i` exists if and only if `f s ≤ ∏ p` whenever `pad s` is below a finite
+product of the `X i`, repetitions allowed. -/
+theorem Padding.extension_iff (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+    (X : ι → T) (p : ι → ℝ≥0) :
+    (∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ (∀ i, g (X i) ≤ p i)) ↔
+      ∀ w : List ι, ∀ s, pad s ≤ (w.map X).prod → f s ≤ (w.map p).prod :=
+  hp.extension_iff_of_bounds hzero f hf (hp.lower_of_unit f hunit) (hp.upper_of_bound hbound) X p
+
+include hzero hunit hbound in
+/-- Every monotone `f : S →+* ℝ≥0` extends along a padding: some monotone `g : T →+* ℝ≥0` has
+`g ∘ pad = f` [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16, with no bounds]. -/
+theorem Padding.exists_extension (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f) :
+    ∃ g : T →+* ℝ≥0, Monotone g ∧ ∀ s, g (pad s) = f s :=
+  hp.exists_extension_of_bounds hzero f hf (hp.lower_of_unit f hunit) (hp.upper_of_bound hbound)
+
+include hzero hunit hbound in
+/-- **Finite tests with slack suffice.** If every finite subfamily of the bounds, each relaxed by
+any `ε > 0`, is attained by an extension of `f`, then the bounds themselves are attained by one
+extension of `f`. -/
+theorem Padding.exists_extension_of_slack (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
+    (X : ι → T) (p : ι → ℝ≥0)
+    (h : ∀ (L : Finset ι) (ε : ℝ≥0), 0 < ε → ∃ g : T →+* ℝ≥0, Monotone g ∧
+      (∀ s, g (pad s) = f s) ∧ ∀ i ∈ L, g (X i) ≤ p i + ε) :
+    ∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ ∀ i, g (X i) ≤ p i :=
+  hp.exists_extension_of_slack_of_bounds hzero f hf (hp.lower_of_unit f hunit)
+    (hp.upper_of_bound hbound) X p h
+
+include hzero hunit hbound in
+/-- The assisted cost is the least value at `A` of a monotone `g : T →+* ℝ≥0` with
+`g ∘ pad = f` [OpenAI2026MatrixExponentNineFourths, §5.2, Theorem 5.1, p. 16]. -/
+theorem Padding.isLeast_assisted (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f) (A : T) :
+    IsLeast {r | ∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ g A = r}
+      (assisted pad f A) :=
+  hp.isLeast_assisted_of_bounds hzero f hf (hp.lower_of_unit f hunit)
+    (hp.upper_of_bound hbound) A
+
 include hzero hunit hbound in
 /-- The assisted cost of a padded element is its value. -/
 theorem Padding.assisted_apply (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f) (s : S) :
-    assisted pad f (pad s) = f s := by
-  obtain ⟨g, hg, he⟩ := hp.exists_extension hzero hunit hbound f hf
-  refine (hp.isLeast_assisted hzero hunit hbound f hf (pad s)).unique ⟨⟨g, hg, he, he s⟩, ?_⟩
-  rintro _ ⟨g', -, he', rfl⟩
-  exact (he' s).ge
+    assisted pad f (pad s) = f s :=
+  hp.assisted_apply_of_bounds hzero f hf (hp.lower_of_unit f hunit) (hp.upper_of_bound hbound) s
 
 include hzero hunit hbound in
 /-- **The price extension test by assisted costs** [OpenAI2026MatrixExponentNineFourths, §5.2,
@@ -473,15 +591,8 @@ every finite product of the `X i` is at most the product of the bounds. -/
 theorem Padding.assisted_extension_iff (hp : Padding pad) (f : S →+* ℝ≥0) (hf : Monotone f)
     (X : ι → T) (p : ι → ℝ≥0) :
     (∃ g : T →+* ℝ≥0, Monotone g ∧ (∀ s, g (pad s) = f s) ∧ (∀ i, g (X i) ≤ p i)) ↔
-      ∀ w : List ι, assisted pad f (w.map X).prod ≤ (w.map p).prod := by
-  constructor
-  · rintro ⟨g, hg, he, hu⟩ w
-    refine ((hp.isLeast_assisted hzero hunit hbound f hf _).2 ⟨g, hg, he, rfl⟩).trans ?_
-    rw [map_list_prod, List.map_map]
-    exact List.prod_le_prod fun i _ => hu i
-  · intro h
-    refine (hp.extension_iff hzero hunit hbound f hf X p).mpr fun w s hs => ?_
-    obtain ⟨g, hg, he, hA⟩ := (hp.isLeast_assisted hzero hunit hbound f hf (w.map X).prod).1
-    exact ((he s).symm.trans_le (hg hs)).trans (hA.trans_le (h w))
+      ∀ w : List ι, assisted pad f (w.map X).prod ≤ (w.map p).prod :=
+  hp.assisted_extension_iff_of_bounds hzero f hf (hp.lower_of_unit f hunit)
+    (hp.upper_of_bound hbound) X p
 
 end Cslib.SemiringSpectrum

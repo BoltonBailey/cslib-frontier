@@ -69,6 +69,20 @@ def LocalMap.copair {X Y Z : I → Type} (f : LocalMap K X Z) (g : LocalMap K Y 
     LocalMap K (fun p => X p ⊕ Y p) Z :=
   ⟨fun p => Matrix.fromCols (f.matrix p) (g.matrix p)⟩
 
+omit [Fintype I] [CommSemiring K] [DecidableEq I] in
+/-- Left-block entries of a copaired local map come from its first component. -/
+@[simp] theorem LocalMap.copair_matrix_inl {X Y Z : I → Type} (f : LocalMap K X Z)
+    (g : LocalMap K Y Z) (p : I) (z : Z p) (x : X p) :
+    (f.copair g).matrix p z (.inl x) = f.matrix p z x := by
+  simp [LocalMap.copair]
+
+omit [Fintype I] [CommSemiring K] [DecidableEq I] in
+/-- Right-block entries of a copaired local map come from its second component. -/
+@[simp] theorem LocalMap.copair_matrix_inr {X Y Z : I → Type} (f : LocalMap K X Z)
+    (g : LocalMap K Y Z) (p : I) (z : Z p) (y : Y p) :
+    (f.copair g).matrix p z (.inr y) = g.matrix p z y := by
+  simp [LocalMap.copair]
+
 /-- Splitting the columns at the block boundary gives two independent programs. -/
 theorem LocalMap.eval_directSum {Z : I → Type} (s t : PartyTensor K I)
     (f : LocalMap K (s.directSum t).Index Z) (x : ∀ i, Z i) :

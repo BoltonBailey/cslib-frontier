@@ -168,11 +168,13 @@ theorem antisymmRel_zero_directSum (t : PartyTensor K I) :
   · exact le_directSum_iff_exists_add.2 ⟨fun _ => 0, t.entry, fun _ => (zero_add _).symm,
       le_of_entry_eq_zero (fun _ => rfl) _, le_of_entry_eq (fun _ a => a) fun _ => rfl⟩
 
-omit [Nonempty I] in
-/-- The product distributes over direct sums. -/
-theorem antisymmRel_mul_directSum (s t u : PartyTensor K I) :
-    AntisymmRel (· ≤ ·) (s * t.directSum u) ((s * t).directSum (s * u)) := by
-  refine antisymmRel_of_equiv (fun _ => Equiv.prodSumDistrib _ _ _) fun x => ?_
+omit [Nonempty I] [DecidableEq I] in
+/-- Entrywise distributivity of tensor product over block direct sum along
+`Equiv.prodSumDistrib`. -/
+theorem mul_directSum_entry_equiv (s t u : PartyTensor K I)
+    (x : ∀ p, (s * t.directSum u).Index p) :
+    (s * t.directSum u).entry x =
+      ((s * t).directSum (s * u)).entry (fun i => Equiv.prodSumDistrib _ _ _ (x i)) := by
   have h : (fun i => Equiv.prodSumDistrib _ _ _ (x i)) =
       fun i => (x i).2.map (Prod.mk (x i).1) (Prod.mk (x i).1) := by
     funext i
@@ -193,6 +195,12 @@ theorem antisymmRel_mul_directSum (s t u : PartyTensor K I) :
         (congrArg (Sum.map (Prod.mk (x i).1) (Prod.mk (x i).1))
           (Sum.inr_getRight (x i).2 (hr i))).symm).symm
     · exact mul_zero _
+
+omit [Nonempty I] in
+/-- The product distributes over direct sums. -/
+theorem antisymmRel_mul_directSum (s t u : PartyTensor K I) :
+    AntisymmRel (· ≤ ·) (s * t.directSum u) ((s * t).directSum (s * u)) :=
+  antisymmRel_of_equiv (fun _ => Equiv.prodSumDistrib _ _ _) (mul_directSum_entry_equiv s t u)
 
 /-! ### The semiring -/
 

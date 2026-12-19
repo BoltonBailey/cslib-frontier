@@ -38,12 +38,12 @@ namespace LocalMap
 variable {K : Type*} {I J : Type} {X Y Z X' Y' : I → Type}
 
 /-- Run `f` first, then `g`. -/
-def comp [Mul K] [AddCommMonoid K] [∀ p, Fintype (Y p)]
+@[expose] def comp [Mul K] [AddCommMonoid K] [∀ p, Fintype (Y p)]
     (g : LocalMap K Y Z) (f : LocalMap K X Y) : LocalMap K X Z :=
   ⟨fun p => g.matrix p * f.matrix p⟩
 
 /-- Run two independent programs on paired labels at each party. -/
-def parallel [Mul K] (f : LocalMap K X Y) (g : LocalMap K X' Y') :
+@[expose] def parallel [Mul K] (f : LocalMap K X Y) (g : LocalMap K X' Y') :
     LocalMap K (fun p => X p × X' p) (fun p => Y p × Y' p) :=
   -- Definitionally the Kronecker product, without importing determinants into restriction.
   ⟨fun p => Matrix.of fun y x => f.matrix p y.1 x.1 * g.matrix p y.2 x.2⟩
@@ -55,7 +55,7 @@ def parallel [Mul K] (f : LocalMap K X Y) (g : LocalMap K X' Y') :
   ⟨fun p => Matrix.of fun y x => ∏ i, (f i).matrix p (y i) (x i)⟩
 
 /-- Group the programs of all parties assigned to the same site. -/
-def push [CommMonoid K] [DecidableEq J] [Fintype I] (π : I → J) (f : LocalMap K X Y) :
+@[expose] def push [CommMonoid K] [DecidableEq J] [Fintype I] (π : I → J) (f : LocalMap K X Y) :
     LocalMap K (fun q => ∀ i : {i // π i = q}, X i.val)
       (fun q => ∀ i : {i // π i = q}, Y i.val) :=
   ⟨fun q => Matrix.of fun y x => ∏ i : {i // π i = q}, f.matrix i.val (y i) (x i)⟩
@@ -70,7 +70,7 @@ def id (K : Type*) [Zero K] [One K] (X : I → Type) [∀ p, DecidableEq (X p)] 
   ⟨fun p => Matrix.of fun y x => if x = g p y then w p y else 0⟩
 
 /-- Apply a scalar function to every local matrix, preserving the program's shape. -/
-def map {L : Type*} (φ : K → L) (f : LocalMap K X Y) : LocalMap L X Y :=
+@[expose] def map {L : Type*} (φ : K → L) (f : LocalMap K X Y) : LocalMap L X Y :=
   ⟨fun p => (f.matrix p).map φ⟩
 
 variable [CommSemiring K] [Fintype I] [DecidableEq I] [∀ p, Fintype (X p)]

@@ -93,7 +93,7 @@ theorem close_entry (A : PartyTensor K (I ⊕ U)) (v : ∀ u, A.Index (.inr u) �
   rfl
 
 /-- Local maps on the legs of `I ⊕ U` act first on the legs of `U`, then on those of `I`. -/
-private theorem LocalMap.eval_sum_type {α β : I ⊕ U → Type} [∀ q, Fintype (β q)]
+theorem LocalMap.eval_sum_type {α β : I ⊕ U → Type} [∀ q, Fintype (β q)]
     (L : LocalMap K β α) (f : (∀ q, β q) → K) (x : ∀ q, α q) :
     L.eval f x = LocalMap.eval (X := fun i => β (.inl i)) (Y := fun i => α (.inl i))
       ⟨fun i => L.matrix (.inl i)⟩
@@ -128,14 +128,15 @@ theorem push_inl_le_iff {s : PartyTensor K I} {A : PartyTensor K (I ⊕ U)} :
     rw [LocalMap.eval_sum_type]
     exact congrFun hL (fun i => x (.inl i) ⟨i, rfl⟩)
 
-/-- Closing a product with a padded factor only needs covectors on the other factor. -/
-private theorem close_push_inl_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕ U))
-    (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K) :
-    ∃ w, (push Sum.inl a * x).close v ≤ a * x.close w := by
+/-- Entrywise identity for closing a product with a padded factor `push Sum.inl a`. -/
+theorem close_push_inl_mul_entry (a : PartyTensor K I) (x : PartyTensor K (I ⊕ U))
+    (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K)
+    (y : ∀ i, ((push Sum.inl a * x).close v).Index i) :
+    ((push Sum.inl a * x).close v).entry y =
+      (a * x.close fun u b => v u (fun j => (Sum.inl_ne_inr j.property).elim, b)).entry
+        (fun i => ((y i).1 ⟨i, rfl⟩, (y i).2)) := by
   let _ (u : U) : Unique ((push Sum.inl a).Index (.inr u)) :=
     @Pi.uniqueOfIsEmpty {i : I // Sum.inl i = Sum.inr u} ⟨fun j => Sum.inl_ne_inr j.property⟩ _
-  refine ⟨fun u y => v u (default, y), le_of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2))
-    fun y => ?_⟩
   change ∑ z, _ = a.entry (fun i => (y i).1 ⟨i, rfl⟩) * ∑ z, _
   rw [Finset.mul_sum]
   symm
@@ -148,6 +149,14 @@ private theorem close_push_inl_mul_le (a : PartyTensor K I) (x : PartyTensor K (
   change _ = (∏ u, v u (t u)) * (a.entry (fun i => (y i).1 ⟨i, rfl⟩) *
     x.entry (fun q => ((Equiv.sumPiEquivProdPi (push Sum.inl a * x).Index).symm (y, t) q).2))
   rw [hx, mul_left_comm]
+  rfl
+
+/-- Closing a product with a padded factor only needs covectors on the other factor. -/
+private theorem close_push_inl_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕ U))
+    (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K) :
+    ∃ w, (push Sum.inl a * x).close v ≤ a * x.close w :=
+  ⟨fun u b => v u (fun j => (Sum.inl_ne_inr j.property).elim, b),
+    le_of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2)) (close_push_inl_mul_entry a x v)⟩
 
 /-! ### The padding on classes -/
 

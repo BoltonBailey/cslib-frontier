@@ -9,6 +9,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.NineQ
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Characteristic
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.StrassenRank
+import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.ValuedPerimeter
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Specialization
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -239,5 +240,29 @@ example {K : Type} [Field K] (F : Cslib.PartyTensor.SpectralPoint K (Fin 3)) {u 
   rw [hP, hD] at h
   apply le_of_mul_le_mul_right _ hu
   nlinarith only [h]
+
+/-- Over `𝔽₂`, a slope-`2` valued integral spectral lift on `HahnSeries ℚ (AlgebraicClosure 𝔽₂)`
+attains `omega (ZMod 2)` and assigns exact weight `exp (-1)` to the valuation-`1/2` uniformizer. -/
+example :
+    ∃ G : Cslib.PartyTensor.IntegralSpectralPoint
+        (Cslib.PartyTensor.HahnValRing (AlgebraicClosure (ZMod 2))) (Fin 3),
+      (G (Cslib.PartyTensor.scalar _ (Fin 3) (HahnSeries.single (1 / 2 : ℚ) 1)) : ℝ) =
+        Real.exp (-1) ∧
+      2 ≤ (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent 0 2
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            0 1
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            1 2 ∧
+      (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent 0 2
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            0 1
+          + (G.comapBase Cslib.PartyTensor.constants_le_hahnValRing).toSpectralPoint.wireExponent
+            1 2 ≤ 9 / 4 := by
+  obtain ⟨G, hval, hperim⟩ :=
+    exists_hahn_valued_lift_attaining_omega (ZMod 2) (b := 2) two_pos
+  refine ⟨G, ?_, hperim ▸ two_le_omega (ZMod 2), hperim ▸ omega_le_nine_quarters (ZMod 2)⟩
+  have h1 := hval (HahnSeries.single (1 / 2 : ℚ) 1) (1 / 2)
+    (Cslib.PartyTensor.hahnAddVal_single_one _)
+  simpa [show -((1 / 2 : ℚ) : ℝ) * 2 = -1 by norm_num] using h1
 
 end CslibFrontierTests.MatrixMultiplicationExponent
