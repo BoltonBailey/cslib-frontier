@@ -1452,6 +1452,7 @@ public import CslibFrontier.GameTheory.Strategic.StrongNash
 public import CslibFrontier.Foundations.AlgebraicGeometry.HilbertSamuel.HilbertSerre
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Search
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.DedekindFrobenius
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.CHSH
 public import CslibFrontier.Computability.Complexity.FineGrained.DyadicBoxes
 public import CslibFrontier.Logics.Propositional.StabbingPlanes
 public import CslibFrontier.Computability.Circuit.StateGraph.Path
@@ -4396,6 +4397,7 @@ public import CslibFrontier.Crypto.Protocols.TLog.Security
 public import CslibFrontier.Computability.MCSP.Succinct
 public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 public import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.BilinearSDP
 public import CslibFrontier.Computability.Distributed.SelfStabilization.DijkstraRing.Defs
 public import CslibFrontier.Foundations.Analysis.ENNRealTsum
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Correct
@@ -13711,6 +13713,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazA
 public import CslibFrontier.Computability.Communication.TopDown.RoundEquiv
 public import CslibFrontier.Probability.MoserTardos.Parallel
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.LogSpaceMSF
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.ParallelRepetition
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Elimination
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
@@ -15241,6 +15244,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 public import CslibFrontier.Languages.Electrical.NetlistScattering
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.Multiplicity
+public import CslibFrontier.Computability.PCP.TwoProverGame.XORGameParallelRepetition.Defs
 public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
