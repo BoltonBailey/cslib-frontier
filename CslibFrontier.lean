@@ -8141,6 +8141,7 @@ public import CslibFrontier.DataStructure.WordRAM.WordSizeRand
 public import CslibFrontier.DataStructure.RMQ.EulerTourLCA
 public import CslibFrontier.Computability.Circuit.Boolean.RowColumnDNF
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
+public import CslibFrontier.Crypto.Protocols.Threshold.VSS
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Tseitin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Sigma
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
@@ -10813,6 +10814,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerWireExpr
 public import CslibFrontier.Computability.MCSP.SharpMagnification.HighGirthDetector
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayWriteBase
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Composition
+public import CslibFrontier.Crypto.Protocols.Threshold.Beacon
 public import CslibFrontier.Probability.BilinearFingerprint
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyGrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.DisjointRotation

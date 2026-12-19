@@ -16,11 +16,14 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.ThresholdFor
 import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
 import CslibFrontier.Crypto.Protocols.Threshold.BLS
 import CslibFrontier.Crypto.Protocols.Threshold.BLSSecurity
+import CslibFrontier.Crypto.Protocols.Threshold.Beacon
+import CslibFrontier.Crypto.Protocols.Threshold.VSS
 import CslibFrontier.Crypto.Protocols.ThresholdPRF
 import CslibFrontier.Crypto.Protocols.ThresholdPRF.Concrete
 import CslibFrontier.Crypto.Protocols.ThresholdRSA
 import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm -- shake: keep
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
@@ -29,7 +32,7 @@ import CslibFrontierTests.Crypto.Pairing
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
-# Threshold ElGamal, BLS, PRF, RSA, and formula MSP tests
+# Threshold ElGamal, BLS, beacons/VSS falsification, PRF, RSA, and formula MSP tests
 -/
 
 set_option linter.privateModule false
@@ -542,6 +545,326 @@ example (P : PairingGroupFamily) :
   realize_ppt [encThreshBLSPublicInput]
 
 end Merged_ThresholdBLS
+
+namespace ThresholdVSSBeacon
+
+/-!
+## Broken-Group Falsification and `module` Clients for `Threshold.Beacon` and `Threshold.VSS`
+
+Independent broken-group falsification tests (using plain `module` imports, zero `import all`):
+
+1. **Threshold BLS beacon unpredictability falsification (`primeDecodablePairing` at `d7`)**:
+   `primeDecodableBeaconBreaker` is certified `WordBeaconPredictor.IsOraclePPT`, predicts round `0`
+   with exact `Game.succProbability = 1`, and refutes `BLSBeaconUnpredictable primeDecodablePairing
+   cfg7`.
+2. **Pedersen VSS word-realized binding falsification (`primeDecodableFields` at `d7`)**:
+   instantiates `(A, Aword, hrealize, hAword)` on `primeDecodableFields` with a computable
+   `IsPPTOn` trapdoor equivocator `primeDecodablePedersenWordBreaker` that breaks
+   `pedersenVSSFamilyEquivocationGame` with probability `≥ 1 / 7` (`¬ Negligible`), witnessing both
+   non-vacuity of the realization interface with a winning adversary and necessity of
+   `PrimeOrderGroupFamily.DiscreteLog` in `pedersenVSS_binding_of_discreteLog`.
+-/
+
+open scoped NNReal
+open scoped Cslib.Crypto.Protocols.Threshold.BLS
+open scoped Cslib.Crypto.Protocols.SecretSharing.Shamir.Pedersen
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold
+open Cslib.Crypto.Protocols.Threshold.VSS
+open Cslib.Crypto.Protocols.Threshold.Beacon
+open CslibFrontierTests.Crypto.Pairing
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Constant `d7` threshold BLS schedule on `primeDecodablePairing` (`N = 3, t = 1`, `[0]`). -/
+private abbrev cfg7 : BLS.ThreshBLSSchedule primeDecodablePairing.toPairingGroupFamily where
+  description _ := d7
+  numParties _ := 3
+  threshold _ := 1
+  corrupt _ := [0]
+  threshold_lt_numParties _ := by decide
+  numParties_lt_order _ := by decide
+  corrupt_nodup _ := by decide
+  corrupt_lt _ := by decide
+  corrupt_length_le _ := by decide
+  computableInPolyTime_description := .const _
+  computableInPolyTime_numParties := .const _
+  computableInPolyTime_threshold := .const _
+  computableInPolyTime_corrupt := .const _
+
+/-- Broken-group uniform strict oracle-PPT predictor on `primeDecodablePairing` at `d7`: decodes
+`α` directly from `commits.headD []`, queries `(.hash, encNat 0)` for `h`, and outputs
+`(0, ((α * h) % 7).bits)`. -/
+private def primeDecodableBeaconBreaker :
+    WordBeaconPredictor primeDecodablePairing.toPairingGroupFamily :=
+  fun _ _ commits _ => do
+    let hWord ← List.take 3 <$> ProbOracleComp.query (BeaconOracleOp.hash, encNat 0)
+    return (0, ((ofBits (commits.headD []) * ofBits hWord) % 7).bits)
+
+private theorem isOraclePPT_primeDecodableBeaconBreaker :
+    primeDecodableBeaconBreaker.IsOraclePPT := by
+  unfold WordBeaconPredictor.IsOraclePPT primeDecodableBeaconBreaker
+  have _ := Decoder.nat.computableInPolyTime
+  realize_ppt
+
+private theorem take_three_primeEncode_d7 (h : ZMod 7) :
+    List.take 3 (primeDecodablePairing.G₀.encode d7 h) = primeDecodablePairing.G₀.encode d7 h := by
+  fin_cases h <;> decide
+
+private theorem primeDecodableBeaconBreaker_inner_eq_true (n αNat : ℕ) :
+    (Protocols.ROMSignature.oracle (ZMod 7) (encNat 0) []).bind (fun a =>
+      PMF.map (fun x => x.1)
+        ((OracleComp.interpret (Protocols.ROMSignature.oracle (ZMod 7))
+              ((primeDecodablePairing.blsNativeROMScheme n d7).verify
+                ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits (encNat 0)
+                (ofBits ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits *
+                  ofBits (List.take 3 a.1.val.bits) % 7).bits)).run
+          a.2)) = PMF.pure true := by
+  have horacle : Protocols.ROMSignature.oracle (ZMod 7) (encNat 0) [] =
+      (PMF.uniformOfFintype (ZMod 7)).map fun h => (h, [(encNat 0, h)]) :=
+    Protocols.ROMSignature.run_oracle_of_lookup_eq_none rfl
+  rw [horacle, PMF.bind_map]
+  have hstep : ∀ h : ZMod 7,
+      PMF.map (fun x => x.1)
+        ((OracleComp.interpret (Protocols.ROMSignature.oracle (ZMod 7))
+              ((primeDecodablePairing.blsNativeROMScheme n d7).verify
+                ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits (encNat 0)
+                (ofBits ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits *
+                  ofBits (List.take 3 h.val.bits) % 7).bits)).run
+          [(encNat 0, h)]) = PMF.pure true := by
+    intro h
+    simp only [DecodablePairingGroupFamily.blsNativeROMScheme, interp_norm]
+    rw [Protocols.ROMSignature.run_oracle_of_lookup_eq_some (c := h) (by simp)]
+    simp only [pmf_norm]
+    have htake : List.take 3 h.val.bits = h.val.bits := take_three_primeEncode_d7 h
+    have hbits : ∀ m : ℕ, ofBits m.bits = m := fun m => Decoder.nat.decode_enc m
+    rw [htake, hbits, hbits]
+    have hmul : ((((αNat : ZMod 7) • (1 : ZMod 7)).val * h.val) % 7).bits =
+        primeDecodablePairing.G₀.encode d7 ((αNat : ZMod 7) • h) := by
+      change (((((αNat : ZMod 7) * 1).val * h.val) % 7).bits) = (((αNat : ZMod 7) * h).val).bits
+      simp [ZMod.val_mul]
+    rw [hmul]
+    have his : primeDecodablePairing.isElem₀ (d7,
+        primeDecodablePairing.G₀.encode d7 ((αNat : ZMod 7) • h)) = true := by
+      change (primeDecodablePairing.decode₀ d7
+        (primeDecodablePairing.G₀.encode d7 ((αNat : ZMod 7) • h))).isSome = true
+      rw [primeDecodablePairing.decode₀_encode]
+      rfl
+    have hpair : primeDecodablePairing.pairEncoded
+          (d7, primeDecodablePairing.G₀.encode d7 h,
+            primeDecodablePairing.G₁.encode d7
+              ((αNat : ZMod 7) • primeDecodablePairing.G₁.generator d7)) =
+        primeDecodablePairing.pairEncoded
+          (d7, primeDecodablePairing.G₀.encode d7 ((αNat : ZMod 7) • h),
+            primeDecodablePairing.G₁.encode d7 (primeDecodablePairing.G₁.generator d7)) := by
+      rw [primeDecodablePairing.pairEncoded_encode, primeDecodablePairing.pairEncoded_encode]
+      congr 1
+      change h * ((αNat : ZMod 7) * 1) = ((αNat : ZMod 7) * h) * 1
+      ring
+    have hpair' : primePairEncoded (d7, h.val.bits, ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits) =
+        primePairEncoded (d7, ((αNat : ZMod 7) • h).val.bits, (1 : ZMod 7).val.bits) := hpair
+    simp only [his, hpair', decide_true, Bool.and_self]
+  simp_rw [Function.comp_def, hstep]
+  exact PMF.bind_const _ _
+
+private theorem primeDecodableBeaconBreaker_game_eq_true (n : ℕ) :
+    blsBeaconUnpredictabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker n =
+      PMF.pure true := by
+  unfold blsBeaconUnpredictabilityGame primeDecodableBeaconBreaker
+  simp only [cfg7, runWith_norm, wordBLSBeaconOracle, pmf_norm, List.contains_nil,
+    Bool.not_false, Bool.and_true]
+  have hhead : ∀ (αNat : ℕ) (rNats : List ℕ),
+      (List.ofFn fun k : Fin (1 + 1) =>
+        (Shamir.Feldman.commit
+          (Shamir.zmodShamirParams (cfg7.threshold_lt_numParties n) (cfg7.numParties_lt_order n))
+          (1 : ZMod 7) (fun k => (rNats.getD k.val 0 : ZMod 7)) (αNat : ZMod 7) k).val.bits).headD
+        [] = ((αNat : ZMod 7) • (1 : ZMod 7)).val.bits := fun αNat rNats => by
+    simp only [List.ofFn_succ, List.headD_cons]
+    congr 2
+  simp_rw [hhead, primeDecodableBeaconBreaker_inner_eq_true, PMF.bind_const]
+
+/-- Independent falsification of `BLSBeaconUnpredictable` on `primeDecodablePairing` at `cfg7`:
+`primeDecodableBeaconBreaker` is uniform strict oracle-PPT and wins with exact probability `1`. -/
+example (n : ℕ) :
+    primeDecodableBeaconBreaker.IsOraclePPT ∧
+    Game.succProbability
+      (blsBeaconUnpredictabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker n) =
+      1 ∧
+    ¬ BLSBeaconUnpredictable primeDecodablePairing cfg7 := by
+  have h1 : ∀ k, Game.succProbability
+      (blsBeaconUnpredictabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker k) =
+      1 := fun k => by
+    rw [primeDecodableBeaconBreaker_game_eq_true k]
+    simp [Game.succProbability]
+  have hnot : ¬ BLSBeaconUnpredictable primeDecodablePairing cfg7 := fun hsec =>
+    not_negligible_of_eventually_ge (c := 1) one_ne_zero
+      (Filter.Eventually.of_forall fun k => (h1 k).ge)
+      (hsec primeDecodableBeaconBreaker isOraclePPT_primeDecodableBeaconBreaker)
+  exact ⟨isOraclePPT_primeDecodableBeaconBreaker, h1 n, hnot⟩
+
+/-- Single-party threshold-`0` Shamir parameters on `primeDecodableFields`. -/
+private def pedParams1 (d : primeDecodableFields.Desc) :
+    letI : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
+    Shamir.Params (ZMod (primeDecodableFields.order d)) (Fin 1) :=
+  letI : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
+  { threshold := 0
+    threshold_lt_card := by decide
+    point _ := 1
+    point_injective := fun i j _ => Subsingleton.elim i j
+    point_nonzero := fun _ => one_ne_zero }
+
+/-- Typed trapdoor equivocator attacking `primeDecodableFields` when `d.val = 7` and `h ≠ 0`
+(falling back to the zero opening otherwise). -/
+private noncomputable def primeDecodablePedersenBreaker :
+    ℕ → ∀ (d : primeDecodableFields.Desc), primeDecodableFields.Carrier d →
+      PMF (Equivocation (Fin 1)
+        (Fin ((pedParams1 d).threshold + 1) → primeDecodableFields.Carrier d)
+        (Shamir.Pedersen.Share (ZMod (primeDecodableFields.order d)))) :=
+  fun _ d h =>
+    letI : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
+    if d.val = 7 ∧ h ≠ 0 then
+      pedersenTrapdoorEquivocator (pedParams1 d) (primeDecodableFields.generator d) h 0 0 1
+    else
+      PMF.pure
+        { commit := fun _ => 0
+          first := ⟨Finset.univ, fun _ => ⟨0, 0⟩⟩
+          second := ⟨Finset.univ, fun _ => ⟨0, 0⟩⟩ }
+
+/-- Computable word-level realization of `primeDecodablePedersenBreaker`: on `d.val = 7` and
+`h ≠ 0`, computes `(-h⁻¹ : ZMod 7).val = (7 - (h^5 % 7)) % 7` directly from `hWord`. -/
+private def primeDecodablePedersenWordBreaker :
+    ℕ → primeDecodableFields.Desc × List Bool → ProbComp Shamir.Pedersen.WordEquivocation :=
+  fun _ inp =>
+    let k := ofBits inp.2
+    let invNeg := (7 - (k * k * k * k * k % 7)) % 7
+    let secondShare : Shamir.Pedersen.WordShare :=
+      if inp.1.val == 7 && k != 0 then { node := 1, value := 1, blinding := invNeg }
+      else { node := 1, value := 0, blinding := 0 }
+    pure
+      { commitments := [[]]
+        first := [{ node := 1, value := 0, blinding := 0 }]
+        second := [secondShare] }
+
+private theorem isPPTOn_primeDecodablePedersenWordBreaker :
+    IsPPTOn primeDecodableFields.toPrimeOrderGroupFamily.encDiscreteLogInput
+      Shamir.Pedersen.encWordEquivocation
+      (fun inp => primeDecodablePedersenWordBreaker inp.1 inp.2) := by
+  unfold PrimeOrderGroupFamily.encDiscreteLogInput primeDecodablePedersenWordBreaker
+  have _ := Decoder.nat.computableInPolyTime
+  have _ := CslibFrontierTests.Crypto.PrimeFieldGroups.computableInPolyTime_val
+  realize_ppt
+
+private theorem zmod7_neg_inv_val (α : ZMod 7) (hα : α ≠ 0) :
+    (-α⁻¹ : ZMod 7).val =
+      (7 - (α.val * α.val * α.val * α.val * α.val % 7)) % 7 := by
+  have hinv : α⁻¹ = α ^ 5 := inv_eq_of_mul_eq_one_right <| by
+    fin_cases α
+    · exact absurd rfl hα
+    all_goals decide
+  rw [hinv]
+  fin_cases α
+  · exact absurd rfl hα
+  all_goals decide
+
+private theorem primeDecodablePedersenBreaker_realize (n : ℕ)
+    (d : primeDecodableFields.Desc) (hd : d ∈ (PMF.pure d7).support) :
+    letI : Fact (primeDecodableFields.order d).Prime := ⟨primeDecodableFields.prime_order d⟩
+    ∀ α : ZMod (primeDecodableFields.order d),
+      (primeDecodablePedersenBreaker n d (α • primeDecodableFields.generator d)).map
+          (fun e => Shamir.Pedersen.encodeEquivocation
+            primeDecodableFields.toPrimeOrderGroupFamily d (pedParams1 d)
+            (toPedersenEquivocation e)) =
+        ProbComp.eval (primeDecodablePedersenWordBreaker n
+          (d, primeDecodableFields.encode d (α • primeDecodableFields.generator d))) := by
+  have hd7 : d = d7 := by simpa [PMF.support_pure] using hd
+  subst hd7
+  intro α
+  let _ : Fact (primeDecodableFields.order d7).Prime := ⟨primeDecodableFields.prime_order d7⟩
+  have : Fact (1 < primeDecodableFields.order d7) := ⟨(primeDecodableFields.prime_order d7).one_lt⟩
+  have h1 : (1 : ZMod (primeDecodableFields.order d7)).val = 1 :=
+    ZMod.val_one (primeDecodableFields.order d7)
+  by_cases hα : α = 0
+  · subst hα
+    have h0 : ofBits ([] : List Bool) = 0 := rfl
+    simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker, h0,
+      Shamir.Pedersen.encodeEquivocation, toPedersenEquivocation, pedParams1, h1,
+      primeDecodableFields, CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields]
+  · have hinv := zmod7_neg_inv_val α hα
+    have hα_bits : ofBits α.val.bits = α.val := Decoder.nat.decode_enc α.val
+    simp [primeDecodablePedersenBreaker, primeDecodablePedersenWordBreaker,
+      pedersenTrapdoorEquivocator, hα, hα_bits, hinv, Shamir.Pedersen.commit,
+      Shamir.Feldman.commit, Shamir.Pedersen.encodeEquivocation,
+      toPedersenEquivocation, pedParams1, h1, primeDecodableFields,
+      CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields, d7]
+    rfl
+
+/-- Independent broken-group falsification of `pedersenVSSFamilyEquivocationGame` on
+`primeDecodableFields` at `d7`: `primeDecodablePedersenBreaker` is realized by the `IsPPTOn`
+word-level adversary `primeDecodablePedersenWordBreaker` (`hrealize`, `hAword`) and wins with
+non-negligible probability (`≥ 1 / 7`), demonstrating both non-vacuity of the realization interface
+and necessity of `DiscreteLog` in `pedersenVSS_binding_of_discreteLog`. -/
+example :
+    IsPPTOn primeDecodableFields.toPrimeOrderGroupFamily.encDiscreteLogInput
+      Shamir.Pedersen.encWordEquivocation
+      (fun inp => primeDecodablePedersenWordBreaker inp.1 inp.2) ∧
+    (∀ n, Game.succProbability (pedersenVSSFamilyEquivocationGame
+        primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7) pedParams1
+        primeDecodablePedersenBreaker n) ≤
+      Game.succProbability (Shamir.Pedersen.bindingGame
+        primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7)
+        (fun d => (pedParams1 d).threshold) primeDecodablePedersenWordBreaker n)) ∧
+    ¬ Negligible fun n => Game.succProbability (pedersenVSSFamilyEquivocationGame
+        primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7) pedParams1
+        primeDecodablePedersenBreaker n) := by
+  have hge : ∀ n, ((7 : ℝ≥0)⁻¹ : ℝ≥0) ≤ Game.succProbability (pedersenVSSFamilyEquivocationGame
+      primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7) pedParams1
+      primeDecodablePedersenBreaker n) := by
+    intro n
+    have htrap : Game.succProbability ((pedersenVSS (pedParams1 d7) (1 : ZMod 7)
+          ((1 : ZMod 7) • (1 : ZMod 7))).equivocationGame
+        (primeDecodablePedersenBreaker n d7 ((1 : ZMod 7) • (1 : ZMod 7)))) = 1 := by
+      have hdef : primeDecodablePedersenBreaker n d7 ((1 : ZMod 7) • (1 : ZMod 7)) =
+          pedersenTrapdoorEquivocator (pedParams1 d7) (1 : ZMod 7) (1 : ZMod 7) 0 0 1 := by
+        simp [primeDecodablePedersenBreaker, primeDecodableFields,
+          CslibFrontierTests.Crypto.PrimeFieldGroups.primeFields]
+      rw [hdef]
+      exact (pedersenTrapdoorEquivocator_succProbability_eq_one (pedParams1 d7) (1 : ZMod 7)
+        one_ne_zero 0 (zero_ne_one (α := ZMod 7))).1
+    have hbind : (PMF.uniformOfFintype (ZMod 7) (1 : ZMod 7)) *
+        ((pedersenVSS (pedParams1 d7) (1 : ZMod 7) ((1 : ZMod 7) • (1 : ZMod 7))).equivocationGame
+          (primeDecodablePedersenBreaker n d7 ((1 : ZMod 7) • (1 : ZMod 7))) true) ≤
+        (pedersenVSSFamilyEquivocationGame primeDecodableFields.toPrimeOrderGroupFamily
+          (fun _ => PMF.pure d7) pedParams1 primeDecodablePedersenBreaker n) true := by
+      unfold pedersenVSSFamilyEquivocationGame
+      simp only [PMF.pure_bind, PMF.bind_apply, tsum_fintype]
+      exact Finset.single_le_sum
+        (f := fun a : ZMod 7 =>
+          (PMF.uniformOfFintype (ZMod 7) a) *
+            ((pedersenVSS (pedParams1 d7) (1 : ZMod 7) (a • (1 : ZMod 7))).equivocationGame
+              (primeDecodablePedersenBreaker n d7 (a • (1 : ZMod 7))) true))
+        (fun _ _ => bot_le) (Finset.mem_univ (1 : ZMod 7))
+    have h1 : ((pedersenVSS (pedParams1 d7) (1 : ZMod 7)
+          ((1 : ZMod 7) • (1 : ZMod 7))).equivocationGame
+        (primeDecodablePedersenBreaker n d7 ((1 : ZMod 7) • (1 : ZMod 7))) true) = 1 := by
+      rw [Game.succProbability] at htrap
+      exact (ENNReal.toNNReal_eq_one_iff _).mp htrap
+    rw [h1, mul_one, PMF.uniformOfFintype_apply, ZMod.card 7] at hbind
+    rw [Game.succProbability]
+    have h7 : ((7 : ENNReal)⁻¹).toNNReal = (7 : ℝ≥0)⁻¹ := by
+      rw [ENNReal.toNNReal_inv]
+      rfl
+    rw [← h7]
+    exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hbind
+  refine ⟨isPPTOn_primeDecodablePedersenWordBreaker, fun n =>
+    succProbability_pedersenVSSFamilyEquivocationGame_le_bindingGame
+      primeDecodableFields.toPrimeOrderGroupFamily (fun _ => PMF.pure d7) pedParams1
+      primeDecodablePedersenBreaker primeDecodablePedersenWordBreaker n
+      (primeDecodablePedersenBreaker_realize n),
+    not_negligible_of_eventually_ge (c := (7 : ℝ≥0)⁻¹) (by norm_num)
+      (Filter.Eventually.of_forall hge)⟩
+
+end ThresholdVSSBeacon
 
 /-!
 ## Tests for Naor–Pinkas–Reingold Distributed Threshold DDH-PRF Core
