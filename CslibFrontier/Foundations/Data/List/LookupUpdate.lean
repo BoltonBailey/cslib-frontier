@@ -26,7 +26,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
 * `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending a list updates
   `List.contains` via `Function.update`.
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
-* `Cslib.ForMathlib.List.map_upsertAssoc`: value projection commutes with `upsertAssoc`.
+* `Cslib.ForMathlib.List.lookup_map_pair`: key-dependent value projection commutes with
+  `List.lookup`.
+* `Cslib.ForMathlib.List.map_pair_upsertAssoc`, `Cslib.ForMathlib.List.map_upsertAssoc`:
+  key-dependent and value-only projections commute with `upsertAssoc`.
 -/
 
 public section
@@ -73,14 +76,34 @@ otherwise. -/
         simp only [ha, ↓reduceIte]
       · simp only [hka, ↓reduceIte]
 
-/-- Value projection commutes with `upsertAssoc`. -/
-@[simp] theorem Cslib.ForMathlib.List.map_upsertAssoc {α β γ : Type*} [DecidableEq α]
-    (f : β → γ) (k : α) (v : β) (xs : List (α × β)) :
-    (Cslib.ForMathlib.List.upsertAssoc k v xs).map (fun e => (e.1, f e.2)) =
-      Cslib.ForMathlib.List.upsertAssoc k (f v) (xs.map (fun e => (e.1, f e.2))) := by
+/-- Key-dependent value projection commutes with `List.lookup` at every key `k`. -/
+theorem Cslib.ForMathlib.List.lookup_map_pair {α β γ : Type*} [BEq α] [LawfulBEq α]
+    (f : α → β → γ) (xs : List (α × β)) (k : α) :
+    (xs.map fun e => (e.1, f e.1 e.2)).lookup k = (xs.lookup k).map (f k) := by
+  induction xs with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨a, b⟩
+    simp only [List.map_cons, List.lookup_cons]
+    cases h : (k == a)
+    · simp only [ih]
+    · simp only [beq_iff_eq.mp h, Option.map_some]
+
+/-- Key-dependent value projection commutes with `upsertAssoc`. -/
+theorem Cslib.ForMathlib.List.map_pair_upsertAssoc {α β γ : Type*} [DecidableEq α]
+    (f : α → β → γ) (k : α) (v : β) (xs : List (α × β)) :
+    (Cslib.ForMathlib.List.upsertAssoc k v xs).map (fun e => (e.1, f e.1 e.2)) =
+      Cslib.ForMathlib.List.upsertAssoc k (f k v) (xs.map fun e => (e.1, f e.1 e.2)) := by
   induction xs with
   | nil => rfl
   | cons hd tl ih =>
     rcases hd with ⟨a, b⟩
     simp only [Cslib.ForMathlib.List.upsertAssoc, List.map_cons]
     split_ifs <;> simp only [List.map_cons, ih]
+
+/-- Value projection commutes with `upsertAssoc`. -/
+@[simp] theorem Cslib.ForMathlib.List.map_upsertAssoc {α β γ : Type*} [DecidableEq α]
+    (f : β → γ) (k : α) (v : β) (xs : List (α × β)) :
+    (Cslib.ForMathlib.List.upsertAssoc k v xs).map (fun e => (e.1, f e.2)) =
+      Cslib.ForMathlib.List.upsertAssoc k (f v) (xs.map (fun e => (e.1, f e.2))) :=
+  Cslib.ForMathlib.List.map_pair_upsertAssoc (fun _ => f) k v xs
