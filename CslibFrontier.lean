@@ -2563,6 +2563,7 @@ public import CslibFrontier.GameTheory.Market.HomogeneousFisher
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.TwoBlockCounting
 public import CslibFrontier.Foundations.LinearAlgebra.MultiplicationCharacter
 public import CslibFrontier.Computability.Languages.StateComplexity.Unary
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.MachineToFO
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStat
 public import CslibFrontier.Foundations.NumberTheory.Harmonic
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching.Homology
@@ -3641,6 +3642,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.GameTheory.Market.ScarfInstability
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Generator
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Flow
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.FOToMachine
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Common
@@ -4901,6 +4903,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineTerms
 public import CslibFrontier.Crypto.Computational.GoldwasserMicali
 public import CslibFrontier.Computability.Distributed.CausalBroadcast.Causal
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Combinators
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Pentagon
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.Codec
 public import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
@@ -10333,6 +10336,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.CheapCenter
 public import CslibFrontier.MachineLearning.Rademacher.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Verdict
 public import CslibFrontier.Computability.Communication.QuantumFingerprinting.PrivateCoinSMP
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.LogTimeFO
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Decoder
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Time
@@ -16126,6 +16130,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Crypto.Computational.WatersSig.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseIncidence
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal
+public import CslibFrontier.Computability.Complexity.Classes.LogarithmicTimeHierarchy.AlternatingLogTime.Defs
 public import CslibFrontier.Foundations.Data.Finset.UniqueTail
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Midpoint
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget.Graph
