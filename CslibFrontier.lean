@@ -11466,6 +11466,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.EndpointInpu
 public import CslibFrontier.Foundations.Probability.Multilinear.Bonami
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SegmentArrangement
 public import CslibFrontier.Logics.Propositional.CSP
+public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.RSK.Internal.ShadowLines
 public import CslibFrontier.Probability.BalancedHash
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Bundles
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
@@ -14960,6 +14961,7 @@ public import CslibFrontier.Algorithms.GraphIsomorphism.Babai.WielandtSuborbit
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.WindowedSpeedup
 public import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.UpdateWorkConc
+public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.RSK.Internal.Recording
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.ExtractCheck
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Sound.Backtrack
 public import CslibFrontier.Languages.Electrical.PortWiring.PairedCheck
