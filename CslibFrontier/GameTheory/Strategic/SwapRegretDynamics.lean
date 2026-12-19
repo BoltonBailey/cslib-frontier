@@ -61,10 +61,10 @@ namespace Cslib.GameTheory.CostGame
 
 open Finset Real Function Cslib.MachineLearning.OnlineLearning.Experts
 
-set_option linter.unusedDecidableInType false
 variable {ι : Type*} {S : ι → Type*} [DecidableEq ι] [Fintype ι] [∀ i, DecidableEq (S i)]
   [∀ i, Fintype (S i)] (G : CostGame ι S)
 
+omit [∀ i, DecidableEq (S i)] in
 /-- **No-swap-regret play yields approximate correlated equilibria** ([Roughgarden2013CS364A],
 Lecture 18, Proposition 1.3; [BlumMansour2007], Theorem 3): if after `T > 0` rounds player `i` has
 total swap regret at most `R i` with respect to every switching function, then the time average of

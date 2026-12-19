@@ -313,8 +313,6 @@ end DeterministicBridges
 
 section RegretMatchingDynamics
 
-set_option linter.unusedDecidableInType false
-
 variable {ι : Type*} {S : ι → Type*} [DecidableEq ι] [Fintype ι] [∀ i, Fintype (S i)]
   (G : CostGame ι S)
 
