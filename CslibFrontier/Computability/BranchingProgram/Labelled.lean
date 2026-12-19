@@ -76,6 +76,12 @@ def edgeCount : {n : ℕ} → LabelledBP L n → ℕ
   | _, target => 0
   | _, node P edges => P.edgeCount + edges.length
 
+/-- Reindexing the node count along an equality preserves `edgeCount`. -/
+@[simp] theorem edgeCount_cast {n₁ n₂ : ℕ} (h : n₁ = n₂) (P : LabelledBP L n₁) :
+    (h ▸ P : LabelledBP L n₂).edgeCount = P.edgeCount := by
+  subst h
+  rfl
+
 /-- `P.addLayer edges` is `P` followed by `m` new nodes, the `i`-th with the edges `edges i`. All
 heads are nodes of `P`, so no edge joins two new nodes. -/
 @[no_expose]
@@ -84,6 +90,30 @@ def addLayer (P : LabelledBP L n) : {m : ℕ} → (Fin m → List (L × Fin n)) 
   | m + 1, edges =>
     (P.addLayer (edges ∘ Fin.castSucc)).node
       ((edges (Fin.last m)).map (Prod.map id (Fin.castAdd m)))
+
+/-- The source of `P.addLayer edges` for a nonempty added layer is its last new node. -/
+@[simp] theorem source_addLayer_succ (P : LabelledBP L n) {m : ℕ}
+    (edges : Fin (m + 1) → List (L × Fin n)) :
+    (P.addLayer edges).source = Fin.natAdd n (Fin.last m) :=
+  Fin.ext rfl
+
+/-- When `addLayer` adds a single node, that node is the new source. -/
+theorem source_addLayer_of_eq_one (P : LabelledBP L n) {m : ℕ} (hm : m = 1)
+    (edges : Fin m → List (L × Fin n)) :
+    (P.addLayer edges).source = Fin.natAdd n ⟨0, hm.symm ▸ Nat.zero_lt_one⟩ := by
+  subst hm
+  exact source_addLayer_succ P edges
+
+/-- Adding `m` nodes increases the edge count by the total number of new edges. -/
+theorem edgeCount_addLayer (P : LabelledBP L n) {m : ℕ}
+    (edges : Fin m → List (L × Fin n)) :
+    (P.addLayer edges).edgeCount =
+      P.edgeCount + ((List.finRange m).map fun i => (edges i).length).sum := by
+  induction m with
+  | zero => simp [addLayer]
+  | succ m ih =>
+    simp [addLayer, edgeCount, ih, List.finRange_succ_last, List.map_append, List.map_map,
+      Function.comp_def, Nat.add_assoc]
 
 /-- Adding `m` nodes of out-degree at most `a` adds at most `m * a` edges. -/
 theorem edgeCount_addLayer_le (P : LabelledBP L n) {m a : ℕ}
@@ -148,6 +178,12 @@ def sums : {n : ℕ} → LabelledBP L n → Fin n → A
 /-- The *value* of a program: the path sum of its source. -/
 def value (P : LabelledBP L n) : A :=
   P.sums w P.source
+
+/-- Reindexing the node count along an equality preserves `value`. -/
+@[simp] theorem value_cast {n₁ n₂ : ℕ} (h : n₁ = n₂) (P : LabelledBP L n₁) :
+    (h ▸ P : LabelledBP L n₂).value w = P.value w := by
+  subst h
+  rfl
 
 end Sums
 

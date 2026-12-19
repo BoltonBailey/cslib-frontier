@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Dete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Formula
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.GeneralABP
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Palindrome
-import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisan
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.LinearAlgebra.Matrix.Rank
 
 /-!
 # Free-constants formula-to-ABP compilation and refined Nisan lower bounds
@@ -331,11 +329,6 @@ private theorem source_val {L : Type*} {s : ℕ} (Q : LabelledBP L s) :
     (Q.source : ℕ) + 1 = s := by
   cases Q <;> simp [LabelledBP.source]
 
-private theorem value_castBP {L A : Type*} [Semiring A] (w : L → A) {s t : ℕ}
-    (h : s = t) (P : LabelledBP L s) :
-    (h ▸ P : LabelledBP L t).value w = P.value w := by
-  subst h; rfl
-
 private theorem sums_zero {L A : Type*} [Semiring A] (w : L → A) :
     ∀ {n : ℕ} (B : LabelledBP L (n + 1)), B.sums w 0 = 1
   | 0, .target => rfl
@@ -512,7 +505,7 @@ theorem exists_labelledBP_of_leafSize {K : Type*} [CommSemiring K] {n : ℕ}
           (args 0).leafSize + (args 1).leafSize := by
         simp [arithSignature, ArithOp.arity, Fin.sum_univ_two]
       refine ⟨i₁ + i₀, (by omega : i₁ + 1 + i₀ + 1 = i₁ + i₀ + 2) ▸ parallelBP P₀ P₁, ?_, by omega⟩
-      rw [value_castBP, value_parallelBP, hP₀, hP₁, noncommPolynomial_add]
+      rw [LabelledBP.value_cast, value_parallelBP, hP₀, hP₁, noncommPolynomial_add]
     | mul =>
       have hleaf : (Formula.gate (σ := arithSignature K) ArithOp.mul args).leafSize =
           (args 0).leafSize + (args 1).leafSize := by
@@ -533,7 +526,7 @@ theorem exists_labelledBP_of_leafSize {K : Type*} [CommSemiring K] {n : ℕ}
             (by omega : (i₁ + 1) + 1 + (i₀ + 1) = (i₁ + i₀ + 1) + 2) ▸
               seriesBP (n₁ := i₀ + 1) (m₂ := i₁ + 1) P₀ P₁,
             ?_, by omega⟩
-          rw [value_castBP, value_seriesBP, hP₀, hP₁, noncommPolynomial_mul]
+          rw [LabelledBP.value_cast, value_seriesBP, hP₀, hP₁, noncommPolynomial_mul]
 
 end FormulaToABP
 
