@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Compressed
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleLocal
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -35,9 +36,11 @@ defines the joint operators `liftAdv`, `stdJointOracle`, `compJointOracle`, `lif
 ## Main results
 
 * `Cslib.Crypto.QROM.card_dbSupport_update_le`, `Cslib.Crypto.QROM.card_dbSupport_update_gt`:
-  updating one slot changes `|dbSupport D|` by at most `1`.
+  updating one database slot changes `|dbSupport D|` by at most `1`.
 * `Cslib.Crypto.QROM.projOutcomes_snd_liftLeftIso_comm`, `Cslib.Crypto.QROM.norm_fixedSndKet`:
   second-register projection commutation with `liftLeftIso` and fixed-register product ket norms.
+* `Cslib.Crypto.QROM.decompAll_eq_FAllD`: canonical bridge identifying `decompAll` with
+  `Cslib.Quantum.CompressedOracle.FAllD`.
 * `Cslib.Crypto.QROM.decompAll_involutive`,
   `Cslib.Crypto.QROM.decompAll_eq_decompRest_comp_decompSlot`,
   `Cslib.Crypto.QROM.decompAll_comm_projAdv`: involutivity, single-slot factorization, and
@@ -68,7 +71,7 @@ public section
 namespace Cslib.Crypto.QROM
 
 open Finset Cslib Cslib.Quantum
-open scoped BigOperators
+open scoped BigOperators Kronecker
 
 /-! ### Multi-Slot Purified Oracle Register (`JointState`, `decompAll`, `compJointOracle`) -/
 
@@ -76,7 +79,8 @@ section MultiSlotDB
 
 variable {ι Y : Type*} [Fintype ι]
 
-/-- Purified database type `ι → Option Y` (`none` = unqueried, `some y` = recorded value `y`). -/
+/-- Purified database type `ι → Option Y` (`none` = unqueried, `some y` = recorded value `y`),
+definitionally equal to `Cslib.Quantum.CompressedOracle.Database (fun _ : ι => Y)`. -/
 abbrev OracleDB (ι Y : Type*) := ι → Option Y
 
 /-- Active support of a compressed database `D`: inputs `x : ι` with `D x ≠ none`. -/
@@ -90,16 +94,8 @@ theorem dbSupport_empty : dbSupport (fun _ : ι => (none : Option Y)) = ∅ := b
 
 /-- Updating a single database slot increases `|dbSupport D|` by at most `1`. -/
 theorem card_dbSupport_update_le [DecidableEq ι] (D : OracleDB ι Y) (x : ι) (d : Option Y) :
-    (dbSupport (Function.update D x d)).card ≤ (dbSupport D).card + 1 := by
-  have hsub : dbSupport (Function.update D x d) ⊆ insert x (dbSupport D) := by
-    intro j hj
-    rw [dbSupport, mem_filter] at hj
-    by_cases hxj : j = x
-    · subst hxj
-      exact mem_insert_self _ _
-    · rw [Function.update_of_ne hxj] at hj
-      exact mem_insert_of_mem (mem_filter.mpr ⟨mem_univ _, hj.2⟩)
-  exact (card_le_card hsub).trans (card_insert_le _ _)
+    (dbSupport (Function.update D x d)).card ≤ (dbSupport D).card + 1 :=
+  Cslib.Quantum.CompressedOracle.dbSize_le_of_eq_off fun _ hy => Function.update_of_ne hy d D
 
 /-- Updating a single database slot lowers `|dbSupport D|` by at most `1`. -/
 theorem card_dbSupport_update_gt [DecidableEq ι] {D : OracleDB ι Y} {t : ℕ}
@@ -207,27 +203,6 @@ private theorem liftSlot_apply (x : ι)
   change ψ.ofLp (a, (Equiv.piSplitAt x (fun _ : ι => Option Y)).symm (d, fun j => D j.val)) = _
   rw [piSplitAt_symm_of_eq]
 
-private theorem liftSlot_id (x : ι) :
-    liftSlot (ι := ι) (Y := Y) (W := W) x (LinearIsometryEquiv.refl ℂ _) =
-      LinearIsometryEquiv.refl ℂ _ := by
-  apply LinearIsometryEquiv.ext
-  intro ψ
-  ext ⟨a, D⟩
-  rw [liftSlot_apply]
-  exact congrArg (fun D' => ψ.ofLp (a, D')) (Function.update_eq_self x D)
-
-private theorem liftSlot_trans (x : ι)
-    (U V : EuclideanSpace ℂ (Option Y) ≃ₗᵢ[ℂ] EuclideanSpace ℂ (Option Y)) :
-    (liftSlot (ι := ι) (Y := Y) (W := W) x U).trans (liftSlot x V) =
-      liftSlot x (U.trans V) := by
-  apply LinearIsometryEquiv.ext
-  intro ψ
-  ext ⟨a, D⟩
-  simp only [LinearIsometryEquiv.trans_apply, liftSlot_apply]
-  refine congrArg (fun v => (V v).ofLp (D x)) ?_
-  ext d
-  simp only [Function.update_self, Function.update_idem]
-
 private theorem liftSlot_comm {x₁ x₂ : ι} (hne : x₁ ≠ x₂)
     (U₁ U₂ : EuclideanSpace ℂ (Option Y) ≃ₗᵢ[ℂ] EuclideanSpace ℂ (Option Y))
     (ψ : JointState ι Y W) :
@@ -320,25 +295,26 @@ noncomputable def decompSlot (x : ι) : JointState ι Y W ≃ₗᵢ[ℂ] JointSt
         (D x) :=
   liftSlot_apply x (localDecomp Y) ψ a D
 
-private theorem decompSlot_symm (x : ι) :
-    (decompSlot (ι := ι) (Y := Y) (W := W) x).symm = decompSlot x := by
-  have h : (decompSlot (ι := ι) (Y := Y) (W := W) x).trans (decompSlot x) =
-      LinearIsometryEquiv.refl ℂ _ := by
-    rw [decompSlot, liftSlot_trans]
-    have hl : (localDecomp Y).trans (localDecomp Y) = LinearIsometryEquiv.refl ℂ _ := by
-      apply LinearIsometryEquiv.ext
-      intro φ
-      exact localDecomp_involutive Y φ
-    rw [hl, liftSlot_id]
-  apply LinearIsometryEquiv.ext
-  intro φ
-  apply (decompSlot x).injective
-  rw [LinearIsometryEquiv.apply_symm_apply]
-  exact (congrArg (fun g => g φ) h).symm
+private theorem decompSlot_eq_onRegister [DecidableEq W] (x : ι) (ψ : JointState ι Y W) :
+    decompSlot x ψ =
+      (Cslib.Quantum.TableRegister.onRegister (D := ι × Y × W) (W := fun _ : ι => Option Y)
+        x (Cslib.Quantum.CompressedOracle.F Y)).toEuclideanLin ψ := by
+  ext ⟨a, D⟩
+  rw [decompSlot_apply, ← Cslib.Quantum.CompressedOracle.F_toEuclideanLin,
+    Cslib.Quantum.TableRegister.onRegister, Matrix.ofLp_toLpLin, Matrix.ofLp_toLpLin,
+    Matrix.one_kronecker_mulVec_apply, Cslib.Quantum.TableRegister.tableOp_mulVec]
+  rfl
 
 private theorem decompSlot_involutive (x : ι) (ψ : JointState ι Y W) :
     decompSlot x (decompSlot x ψ) = ψ := by
-  simpa only [decompSlot_symm] using (decompSlot x).symm_apply_apply ψ
+  ext ⟨a, D⟩
+  have hinner :
+      (WithLp.toLp 2 fun d : Option Y => (decompSlot x ψ).ofLp (a, Function.update D x d)) =
+        localDecomp Y (WithLp.toLp 2 fun d : Option Y => ψ.ofLp (a, Function.update D x d)) := by
+    ext d
+    simp only [decompSlot_apply, Function.update_self, Function.update_idem]
+  rw [decompSlot_apply, hinner, localDecomp_involutive]
+  exact congrArg (fun D' => ψ.ofLp (a, D')) (Function.update_eq_self x D)
 
 /-- `decompSlot`s on any two slots commute. -/
 theorem decompSlot_comm (x₁ x₂ : ι) (ψ : JointState ι Y W) :
@@ -404,6 +380,40 @@ theorem decompAll_eq_decompList (ψ : JointState ι Y W) :
     decompAll ψ = decompList (univ : Finset ι).toList ψ := by
   rfl
 
+private theorem decompList_eq_prodOp [DecidableEq W] (l : List ι) (hnd : l.Nodup)
+    (ψ : JointState ι Y W) :
+    decompList l ψ =
+      ((1 : Matrix (ι × Y × W) (ι × Y × W) ℂ) ⊗ₖ
+        Cslib.Quantum.PurifiedOracle.prodOp (V := fun _ : ι => Option Y) fun x =>
+          if x ∈ l then Cslib.Quantum.CompressedOracle.F Y else 1).toEuclideanLin ψ := by
+  induction l generalizing ψ with
+  | nil =>
+    simp only [decompList_nil, List.not_mem_nil, ↓reduceIte,
+      Cslib.Quantum.PurifiedOracle.prodOp_one, Matrix.one_kronecker_one, Matrix.toLpLin_one,
+      LinearMap.id_apply]
+  | cons x xs ih =>
+    obtain ⟨hxs, hnd_xs⟩ := List.nodup_cons.mp hnd
+    rw [decompList_cons, ih hnd_xs, decompSlot_eq_onRegister,
+      Cslib.Quantum.TableRegister.onRegister, ← Cslib.Quantum.toEuclideanLin_mul_apply,
+      ← Matrix.mul_kronecker_mul, Matrix.mul_one, Cslib.Quantum.PurifiedOracle.tableOp_eq_prodOp,
+      Cslib.Quantum.PurifiedOracle.prodOp_mul]
+    refine congrArg (fun M => ((1 : Matrix (ι × Y × W) (ι × Y × W) ℂ) ⊗ₖ
+        Cslib.Quantum.PurifiedOracle.prodOp (V := fun _ : ι => Option Y) M).toEuclideanLin ψ)
+      (funext fun y => ?_)
+    by_cases hy : y = x
+    · subst hy
+      simp only [List.mem_cons_self, ↓reduceIte, hxs, Function.update_self, Matrix.one_mul]
+    · simp only [List.mem_cons, hy, false_or, Function.update_of_ne hy, Matrix.mul_one]
+
+/-- `decompAll` agrees with the matrix operator `CompressedOracle.FAllD` from
+`Cslib.Quantum.CompressedOracle`. -/
+theorem decompAll_eq_FAllD [DecidableEq W] (ψ : JointState ι Y W) :
+    decompAll ψ =
+      (Cslib.Quantum.CompressedOracle.FAllD (ι × Y × W) (fun _ : ι => Y)).toEuclideanLin ψ := by
+  rw [decompAll_eq_decompList, decompList_eq_prodOp _ (Finset.nodup_toList _)]
+  simp only [Finset.mem_toList, Finset.mem_univ, ↓reduceIte]
+  rfl
+
 /-- `decompAll` is involutive. -/
 @[simp] theorem decompAll_involutive (ψ : JointState ι Y W) :
     decompAll (decompAll ψ) = ψ :=
@@ -462,23 +472,6 @@ theorem decompAll_eq_of_eq_on_adv {ψ₁ ψ₂ : JointState ι Y W} {a : ι × Y
     (decompAll ψ₁).ofLp (a, D) = (decompAll ψ₂).ofLp (a, D) :=
   decompList_eq_of_eq_on_adv _ heq D
 
-/-- `decompAll` commutes with projecting purely on the adversary register `a`. -/
-theorem decompAll_comm_projAdv (P : ι × Y × W → Prop) [DecidablePred P] (ψ : JointState ι Y W) :
-    projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) (decompAll ψ) =
-      decompAll (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) ψ) := by
-  ext ⟨a, D⟩
-  rw [projOutcomes_apply]
-  by_cases hP : P a
-  · simp only [hP, ↓reduceIte]
-    exact decompAll_eq_of_eq_on_adv (fun _ => by simp only [projOutcomes_apply, hP, ↓reduceIte]) D
-  · simp only [hP, ↓reduceIte]
-    rw [show (decompAll (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) ψ)).ofLp
-        (a, D) = (decompAll (0 : JointState ι Y W)).ofLp (a, D) from
-      decompAll_eq_of_eq_on_adv (fun _ => by
-        simp only [projOutcomes_apply, hP, ↓reduceIte, WithLp.ofLp_zero, Pi.zero_apply]) D,
-      map_zero]
-    rfl
-
 /-- `decompList l` commutes with `projOutcomes P` whenever `P` is invariant under updating slots
 in `l`. -/
 theorem decompList_comm_projOutcomes (l : List ι) (P : (ι × Y × W) × OracleDB ι Y → Prop)
@@ -509,6 +502,12 @@ theorem decompList_comm_projOutcomes (l : List ι) (P : (ι × Y × W) × Oracle
     simp only [decompList_cons]
     rw [ih (fun w hw => hinv w (List.mem_cons_of_mem z hw)),
       hslot z (hinv z (List.mem_cons_self ..))]
+
+/-- `decompAll` commutes with projecting purely on the adversary register `a`. -/
+theorem decompAll_comm_projAdv (P : ι × Y × W → Prop) [DecidablePred P] (ψ : JointState ι Y W) :
+    projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) (decompAll ψ) =
+      decompAll (projOutcomes (fun p : (ι × Y × W) × OracleDB ι Y => P p.1) ψ) :=
+  decompList_comm_projOutcomes _ _ (fun _ _ _ _ _ => Iff.rfl) ψ
 
 private theorem norm_sq_mismatch_decompSlot_fiber_le
     (x : ι) (y : Y) (a : ι × Y × W) (φ : JointState ι Y W)
@@ -757,14 +756,12 @@ equals `‖init‖`. -/
 theorem norm_fixedSndKet [DecidableEq β] (init : EuclideanSpace ℂ α) (b₀ : β) :
     ‖(WithLp.toLp 2 fun p : α × β => if p.2 = b₀ then init.ofLp p.1 else 0 :
       EuclideanSpace ℂ (α × β))‖ = ‖init‖ := by
-  refine (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp ?_
-  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
-    Fintype.sum_prod_type (f := fun p : α × β => _)]
-  refine sum_congr rfl fun a _ => ?_
-  rw [sum_eq_single b₀
-    (fun b _ hb => by simp only [hb, ↓reduceIte, norm_zero, zero_pow two_ne_zero])
-    (fun h' => absurd (mem_univ _) h')]
-  simp only [↓reduceIte]
+  have heq :
+      (WithLp.toLp 2 fun p : α × β => if p.2 = b₀ then init.ofLp p.1 else 0 :
+        EuclideanSpace ℂ (α × β)) = prodState init (ket b₀) := by
+    ext ⟨a, b⟩
+    simp only [prodState_apply, ket_apply, mul_ite, mul_one, mul_zero]
+  rw [heq, norm_prodState, norm_ket, mul_one]
 
 end ProductLift
 
@@ -828,31 +825,29 @@ section MultiSlotOperators
 
 variable {ι Y W : Type*} [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W]
 
+private theorem liftAdv_eq_onDevice [DecidableEq Y] [DecidableEq W]
+    (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (ψ : JointState ι Y W) :
+    liftAdv U ψ =
+      (Cslib.Quantum.TableRegister.onDevice (W := fun _ : ι => Option Y)
+        (Matrix.toEuclideanLin.symm U.toLinearMap)).toEuclideanLin ψ := by
+  ext ⟨a, D⟩
+  have hslice := congrArg (fun v => v.ofLp a)
+    (Cslib.Quantum.TableRegister.slice_onDevice (W := fun _ : ι => Option Y)
+      (Matrix.toEuclideanLin.symm U.toLinearMap) ψ D)
+  simpa only [liftAdv_apply, Cslib.Quantum.TableRegister.slice,
+    Cslib.Quantum.TableRegister.slice_apply, LinearEquiv.apply_symm_apply,
+    LinearIsometry.coe_toLinearMap] using hslice.symm
+
 private theorem liftAdv_decompSlot_comm [DecidableEq Y] [Nonempty Y]
     (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (x : ι) (ψ : JointState ι Y W) :
     liftAdv U (decompSlot x ψ) = decompSlot x (liftAdv U ψ) := by
   classical
-  ext ⟨a, D⟩
-  rw [liftAdv_apply, decompSlot_apply, linearMap_ofLp_eq_sum U,
-    linearMap_ofLp_eq_sum (localDecomp Y)]
-  have hlhs :
-      ∑ a' : ι × Y × W, (decompSlot x ψ).ofLp (a', D) * (U (ket a')).ofLp a =
-        ∑ a' : ι × Y × W, ∑ d : Option Y,
-          ψ.ofLp (a', Function.update D x d) *
-            ((localDecomp Y (ket d)).ofLp (D x) * (U (ket a')).ofLp a) := by
-    refine sum_congr rfl fun a' _ => ?_
-    rw [decompSlot_apply, linearMap_ofLp_eq_sum (localDecomp Y), sum_mul]
-    exact sum_congr rfl fun _ _ => by ring
-  have hrhs :
-      ∑ d : Option Y, (liftAdv U ψ).ofLp (a, Function.update D x d) *
-          (localDecomp Y (ket d)).ofLp (D x) =
-        ∑ d : Option Y, ∑ a' : ι × Y × W,
-          ψ.ofLp (a', Function.update D x d) *
-            ((localDecomp Y (ket d)).ofLp (D x) * (U (ket a')).ofLp a) := by
-    refine sum_congr rfl fun d _ => ?_
-    rw [liftAdv_apply, linearMap_ofLp_eq_sum U, sum_mul]
-    exact sum_congr rfl fun _ _ => by ring
-  rw [hlhs, hrhs, sum_comm]
+  rw [liftAdv_eq_onDevice, decompSlot_eq_onRegister, decompSlot_eq_onRegister,
+    liftAdv_eq_onDevice, ← Cslib.Quantum.toEuclideanLin_mul_apply,
+    ← Cslib.Quantum.toEuclideanLin_mul_apply]
+  exact congrArg (fun M => M.toEuclideanLin ψ)
+    (Cslib.Quantum.TableRegister.onRegister_commute_onDevice (W := fun _ : ι => Option Y)
+      x (Cslib.Quantum.CompressedOracle.F Y) _).eq.symm
 
 private theorem liftAdv_decompList_comm [DecidableEq Y] [Nonempty Y]
     (U : ValueState ι Y W →ₗᵢ[ℂ] ValueState ι Y W) (l : List ι) (ψ : JointState ι Y W) :

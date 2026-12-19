@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Quantum.QROM.QuantumOracle
 public import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Zhandry's Compressed Standard Oracle in Lean 4
@@ -233,82 +232,56 @@ private theorem norm_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [D
     ‖emptyOracleKet init‖ = ‖init‖ :=
   norm_fixedSndKet init (fun _ => none)
 
-private theorem decompList_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y]
-    [Fintype W] [Nonempty Y] (init : ValueState ι Y W) (l : List ι) (hnd : l.Nodup) :
-    decompList l (emptyOracleKet init) =
-      WithLp.toLp 2 fun (a, D) =>
-        if ∀ x : ι, (D x).isSome ↔ x ∈ l then
-          (((Real.sqrt ((Fintype.card Y : ℝ) ^ l.length))⁻¹ : ℝ) : ℂ) * init.ofLp a
-        else 0 := by
-  induction l with
-  | nil =>
-    ext ⟨a, D⟩
-    simp [decompList_nil, emptyOracleKet_apply, funext_iff, Option.isSome_iff_ne_none]
-  | cons z zs ih =>
-    obtain ⟨hzs, hnd_zs⟩ := List.nodup_cons.mp hnd
-    rw [decompList_cons, decompList_decompSlot_comm, ih hnd_zs]
-    ext ⟨a, D⟩
-    rw [decompSlot_apply]
-    set c : ℂ := (((Real.sqrt ((Fintype.card Y : ℝ) ^ zs.length))⁻¹ : ℝ) : ℂ) * init.ofLp a
-    have hcond (d : Option Y) : (∀ x : ι, (Function.update D z d x).isSome ↔ x ∈ zs) ↔
-        (d = none ∧ ∀ x ≠ z, (D x).isSome ↔ x ∈ zs) :=
-      ⟨fun h => ⟨Option.not_isSome_iff_eq_none.mp fun hs =>
-          hzs ((h z).mp (by simpa only [Function.update_self] using hs)),
-        fun x hxz => by simpa only [Function.update_of_ne hxz] using h x⟩,
-       fun ⟨hd, hrest⟩ x => by
-        rcases eq_or_ne x z with rfl | hxz
-        · simp [hd, hzs]
-        · simpa only [Function.update_of_ne hxz] using hrest x hxz⟩
-    have hslice :
-        (WithLp.toLp 2 fun d : Option Y =>
-          if ∀ x : ι, (Function.update D z d x).isSome ↔ x ∈ zs then c else 0 :
-          EuclideanSpace ℂ (Option Y)) =
-        if ∀ x ≠ z, (D x).isSome ↔ x ∈ zs then c • ket (none : Option Y) else 0 := by
-      ext d
-      change (if ∀ x : ι, (Function.update D z d x).isSome ↔ x ∈ zs then c else 0) = _
-      simp only [hcond d]
-      by_cases hrest : ∀ x ≠ z, (D x).isSome ↔ x ∈ zs
-      · rw [ite_eq_left_iff.mpr fun h => absurd hrest h]
-        by_cases hd : d = none
-        · rw [ite_eq_left_iff.mpr fun h => absurd ⟨hd, hrest⟩ h]
-          simp [hd, ket_apply]
-        · rw [ite_eq_right_iff.mpr fun h => absurd h.1 hd]
-          simp [hd, ket_apply]
-      · rw [ite_eq_right_iff.mpr fun h => absurd h.2 hrest,
-          ite_eq_right_iff.mpr fun h => absurd h hrest]
-        rfl
-    have hcons : (∀ x : ι, (D x).isSome ↔ x ∈ z :: zs) ↔
-        ((D z).isSome ∧ ∀ x ≠ z, (D x).isSome ↔ x ∈ zs) :=
-      ⟨fun h => ⟨(h z).mpr (List.mem_cons_self ..), fun x hxz => by
-          simpa only [List.mem_cons, hxz, false_or] using h x⟩,
-       fun ⟨hz, hrest⟩ x => by
-        rcases eq_or_ne x z with rfl | hxz
-        · simp [hz]
-        · simpa only [List.mem_cons, hxz, false_or] using hrest x hxz⟩
-    rw [hslice]
-    change _ = if ∀ x : ι, (D x).isSome ↔ x ∈ z :: zs then _ else 0
-    simp only [hcons]
-    by_cases hrest : ∀ x ≠ z, (D x).isSome ↔ x ∈ zs
-    · rw [ite_eq_left_iff.mpr fun h => absurd hrest h, map_smul, localDecomp_ket_none]
-      cases hDz : D z with
-      | none => simp [uniformSome_apply_none]
-      | some y =>
-        rw [ite_eq_left_iff.mpr fun h => absurd ⟨by simp, hrest⟩ h]
-        simp only [WithLp.ofLp_smul, Pi.smul_apply, smul_eq_mul, uniformSome_apply_some, c,
-          List.length_cons, pow_succ, Real.sqrt_mul (pow_nonneg (Nat.cast_nonneg _) _), mul_inv,
-          Complex.ofReal_mul]
-        ring
-    · simp [hrest]
+private theorem emptyOracleKet_eq_prodState [Fintype ι] [DecidableEq Y]
+    (init : ValueState ι Y W) :
+    emptyOracleKet init =
+      Cslib.Quantum.prodState init (Cslib.Quantum.CompressedOracle.initDB fun _ : ι => Y) := by
+  classical
+  ext ⟨a, D⟩
+  simp only [emptyOracleKet_apply, Cslib.Quantum.prodState_apply,
+    Cslib.Quantum.CompressedOracle.initDB, PiLp.single_apply, mul_ite, mul_one, mul_zero]
+
+private theorem uniformOracleKet_eq_prodState [Fintype ι] [Fintype Y]
+    (init : ValueState ι Y W) :
+    uniformOracleKet init =
+      Cslib.Quantum.prodState init
+        (Cslib.Quantum.CompressedOracle.uniformTable fun _ : ι => Y) := by
+  classical
+  ext ⟨a, D⟩
+  simp only [uniformOracleKet_apply, Cslib.Quantum.prodState_apply,
+    Cslib.Quantum.CompressedOracle.uniformTable]
+  by_cases hD : ∀ x : ι, (D x).isSome
+  · rw [ite_eq_left hD]
+    have hprod : ∏ x : ι, (uniformSome Y).ofLp (D x) =
+        (((Real.sqrt ((Fintype.card Y : ℝ) ^ Fintype.card ι))⁻¹ : ℝ) : ℂ) := by
+      have hfac (x : ι) : (uniformSome Y).ofLp (D x) =
+          (((Real.sqrt (Fintype.card Y : ℝ))⁻¹ : ℝ) : ℂ) := by
+        obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (hD x)
+        rw [hy, uniformSome_apply_some]
+      simp only [hfac, ← Complex.ofReal_prod, Finset.prod_inv_distrib]
+      rw [← Real.sqrt_prod _ fun _ _ => Nat.cast_nonneg _, Finset.prod_const, Finset.card_univ]
+    rw [hprod, mul_comm]
+  · rw [ite_eq_right hD]
+    push Not at hD
+    obtain ⟨x, hx⟩ := hD
+    have hx' : D x = none := Option.not_isSome_iff_eq_none.mp hx
+    rw [Finset.prod_eq_zero (Finset.mem_univ x) (by rw [hx', uniformSome_apply_none]), mul_zero]
 
 /-- Applying `decompAll` to the empty-database initial state `emptyOracleKet init` produces the
 exact uniform superposition `uniformOracleKet init` over all random oracles `H : ι → Y`. -/
 theorem decompAll_emptyOracleKet [Fintype ι] [DecidableEq ι] [Fintype Y] [DecidableEq Y]
     [Fintype W] [Nonempty Y] (init : ValueState ι Y W) :
     decompAll (emptyOracleKet init) = uniformOracleKet init := by
-  rw [decompAll_eq_decompList, decompList_emptyOracleKet init _ (Finset.nodup_toList _)]
+  classical
+  suffices h : decompAll (uniformOracleKet init) = emptyOracleKet init by
+    rw [← h, decompAll_involutive]
+  rw [decompAll_eq_FAllD, uniformOracleKet_eq_prodState, emptyOracleKet_eq_prodState]
   ext ⟨a, D⟩
-  simp only [uniformOracleKet, Finset.mem_toList, mem_univ, iff_true, Finset.length_toList,
-    card_univ]
+  rw [Cslib.Quantum.CompressedOracle.FAllD, Matrix.ofLp_toLpLin,
+    Cslib.Quantum.kronecker_mulVec_prodState, Matrix.one_mulVec, Cslib.Quantum.prodState_apply]
+  have hF := congrArg (fun v => v.ofLp D)
+    (Cslib.Quantum.CompressedOracle.FAll_uniformTable (V := fun _ : ι => Y))
+  simpa only [Matrix.ofLp_toLpLin] using congrArg (init.ofLp a * ·) hF
 
 /-- Execute `A` in the purified standard QROM for `t` queries starting from `uniformOracleKet`. -/
 noncomputable def stdJointRun [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W] [AddCommGroup Y]
