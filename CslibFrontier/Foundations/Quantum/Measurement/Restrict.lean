@@ -33,10 +33,12 @@ projections on `p` and on `¬p` (`Cslib.Quantum.projOutcomes_add_projOutcomes_no
 * `Cslib.Quantum.inner_restrictOutcomes`: `⟪R_S φ, R_S ψ⟫ = ∑_{y ∈ S} conj(φ_y) ψ_y`.
 * `Cslib.Quantum.projOutcomes_add_projOutcomes_not`: `P_p ψ + P_{¬p} ψ = ψ`.
 * `Cslib.Quantum.norm_projOutcomes_sq`, `Cslib.Quantum.norm_projOutcomes_sq_mem`,
-  `Cslib.Quantum.norm_projOutcomes_le`, `Cslib.Quantum.norm_projOutcomes_iso_step_le`: norm
-  identities, contraction, and one-step isometry stability for `projOutcomes`.
-* `Cslib.Quantum.inner_projOutcomes_eq_zero`: orthogonality of `projOutcomes` for disjoint
-  predicates.
+  `Cslib.Quantum.norm_projOutcomes_sq_add_not`, `Cslib.Quantum.norm_projOutcomes_le`,
+  `Cslib.Quantum.norm_projOutcomes_iso_step_le`: norm identities, contraction, and one-step
+  isometry stability for `projOutcomes`.
+* `Cslib.Quantum.projOutcomes_idem`, `Cslib.Quantum.inner_projOutcomes_right`,
+  `Cslib.Quantum.inner_projOutcomes_eq_zero`: idempotency, self-adjointness, and orthogonality of
+  `projOutcomes`.
 -/
 
 public section
@@ -105,6 +107,13 @@ theorem projOutcomes_projOutcomes (p q : ι → Prop) [DecidablePred p] [Decidab
   simp only [projOutcomes_apply]
   split_ifs <;> simp_all
 
+/-- Outcome projection is idempotent: `P_p (P_p ψ) = P_p ψ`. -/
+@[simp] theorem projOutcomes_idem (p : ι → Prop) [DecidablePred p] (ψ : EuclideanSpace ℂ ι) :
+    projOutcomes p (projOutcomes p ψ) = projOutcomes p ψ := by
+  ext y
+  simp only [projOutcomes_apply]
+  split_ifs <;> simp
+
 /-- The squared norm of `projOutcomes p ψ` is the probability of outcomes satisfying `p`. -/
 theorem norm_projOutcomes_sq [Fintype ι] (p : ι → Prop) [DecidablePred p]
     (ψ : EuclideanSpace ℂ ι) : ‖projOutcomes p ψ‖ ^ 2 = measureProb ψ (univ.filter p) := by
@@ -117,6 +126,13 @@ theorem norm_projOutcomes_sq [Fintype ι] (p : ι → Prop) [DecidablePred p]
 theorem norm_projOutcomes_sq_mem [Fintype ι] [DecidableEq ι] (S : Finset ι)
     (ψ : EuclideanSpace ℂ ι) : ‖projOutcomes (· ∈ S) ψ‖ ^ 2 = measureProb ψ S := by
   simpa only [filter_mem_eq_inter, univ_inter] using norm_projOutcomes_sq (· ∈ S) ψ
+
+/-- Pythagorean decomposition of squared norm across `projOutcomes p` and `projOutcomes (¬ p ·)`. -/
+theorem norm_projOutcomes_sq_add_not [Fintype ι] (p : ι → Prop) [DecidablePred p]
+    (ψ : EuclideanSpace ℂ ι) :
+    ‖projOutcomes p ψ‖ ^ 2 + ‖projOutcomes (fun y => ¬p y) ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
+  rw [norm_projOutcomes_sq, norm_projOutcomes_sq, measureProb, measureProb,
+    sum_filter_add_sum_filter_not, EuclideanSpace.norm_sq_eq]
 
 /-- Projecting onto a predicate `p` cannot increase norm. -/
 theorem norm_projOutcomes_le [Fintype ι] (p : ι → Prop) [DecidablePred p]
@@ -153,5 +169,14 @@ theorem inner_projOutcomes_eq_zero [Fintype ι] (p q : ι → Prop)
   by_cases hp : p y
   · simp [projOutcomes_apply, hp, show ¬q y from fun hq => hpq y ⟨hp, hq⟩]
   · simp [projOutcomes_apply, hp]
+
+/-- Outcome projection is self-adjoint under the complex inner product:
+`⟪φ, P_p ψ⟫ = ⟪P_p φ, ψ⟫`. -/
+theorem inner_projOutcomes_right [Fintype ι] (p : ι → Prop) [DecidablePred p]
+    (φ ψ : EuclideanSpace ℂ ι) :
+    inner ℂ φ (projOutcomes p ψ) = inner ℂ (projOutcomes p φ) ψ := by
+  rw [PiLp.inner_apply, PiLp.inner_apply]
+  refine sum_congr rfl fun y _ => ?_
+  by_cases hp : p y <;> simp [projOutcomes_apply, hp]
 
 end Cslib.Quantum

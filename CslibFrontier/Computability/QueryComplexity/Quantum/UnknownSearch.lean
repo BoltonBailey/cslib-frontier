@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.Grover
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Composition
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import CslibFrontier.Foundations.Quantum.AmplitudeAmplification
 
 /-!
 # Quantum search with an unknown number of marked items
@@ -130,52 +131,6 @@ theorem sum_regProb_run_grover (hN : 0 < N) (x : Fin N → Bool) (k : ℕ) :
     field_simp
 
 /-! ### Random iteration counts -/
-
-/-- **The cosine sum** of [Boyer, Brassard, Høyer, Tapp][BoyerBrassardHoyerTapp1998] (Lemma 1 with
-`α = β`): `2 sin α ∑_{j < m} cos((2j + 1) α) = sin(2mα)`. -/
-theorem two_mul_sin_mul_sum_cos (α : ℝ) (m : ℕ) :
-    2 * Real.sin α * ∑ j ∈ range m, Real.cos ((2 * j + 1) * α) = Real.sin (2 * m * α) := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [sum_range_succ, mul_add, ih, Real.two_mul_sin_mul_cos]
-    have h1 : α - (2 * m + 1) * α = -(2 * m * α) := by ring
-    have h2 : α + (2 * m + 1) * α = 2 * ((m + 1 : ℕ) : ℝ) * α := by push_cast; ring
-    rw [h1, h2, Real.sin_neg]
-    ring
-
-/-- The sum of the success probabilities `sin²((2j + 1) θ)` for `j < m` is
-`m / 2 - (1/2) ∑_{j < m} cos((2j + 1) 2θ)`. -/
-private theorem sum_sin_sq_eq (θ : ℝ) (m : ℕ) :
-    ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 =
-      m / 2 - (∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ))) / 2 := by
-  simp only [Real.sin_sq_eq_half_sub, mul_left_comm (2 : ℝ) _ θ, sum_sub_distrib, sum_const,
-    card_range, nsmul_eq_mul, ← sum_div]
-  ring
-
-/-- **The average success probability of a random number of iterations** [Boyer, Brassard, Høyer,
-Tapp][BoyerBrassardHoyerTapp1998] (Lemma 2): for `j` uniform below `m`, a marked item is found
-with probability `P_m = 1/2 - sin(4mθ) / (4m sin 2θ)`, where `sin² θ = t / N`. -/
-theorem sum_sin_sq_div (θ : ℝ) {m : ℕ} (hm : 0 < m) (hθ : Real.sin (2 * θ) ≠ 0) :
-    (∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2) / m =
-      1 / 2 - Real.sin (4 * m * θ) / (4 * m * Real.sin (2 * θ)) := by
-  have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
-  have h4 : 4 * (m : ℝ) * θ = 2 * m * (2 * θ) := by ring
-  rw [sum_sin_sq_eq, h4, ← two_mul_sin_mul_sum_cos]
-  generalize ∑ j ∈ range m, Real.cos ((2 * j + 1) * (2 * θ)) = σ
-  field_simp
-  ring
-
-/-- **A lower bound on the average success probability** [Boyer, Brassard, Høyer,
-Tapp][BoyerBrassardHoyerTapp1998] (Lemma 2): if `sin 2θ > 0`, then
-`∑_{j < m} sin²((2j + 1) θ) ≥ m / 2 - 1 / (4 sin 2θ)`. In particular `P_m ≥ 1/4` when
-`m ≥ 1 / sin 2θ`. -/
-theorem le_sum_sin_sq (θ : ℝ) (m : ℕ) (hθ : 0 < Real.sin (2 * θ)) :
-    m / 2 - 1 / (4 * Real.sin (2 * θ)) ≤ ∑ j ∈ range m, Real.sin ((2 * j + 1) * θ) ^ 2 := by
-  have h := two_mul_sin_mul_sum_cos (2 * θ) m
-  have h1 := Real.sin_le_one (2 * m * (2 * θ))
-  rw [sum_sin_sq_eq, sub_le_sub_iff_left, div_le_div_iff₀ zero_lt_two (by positivity)]
-  nlinarith
 
 /-- For `1 ≤ t < N` marked items and `c² N ≤ m²`, the range `m` is at least `c / sin 2θ`. -/
 theorem le_mul_sin_two_mul_searchAngle {t m : ℕ} {c : ℝ} (ht : 1 ≤ t) (htN : t < N) (hc : 0 ≤ c)

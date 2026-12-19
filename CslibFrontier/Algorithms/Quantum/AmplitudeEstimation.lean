@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Foundations.Algebra.Order.Round
+public import CslibFrontier.Foundations.Quantum.AmplitudeAmplification
 public import CslibFrontier.Foundations.Quantum.Fourier
 public import CslibFrontier.Foundations.Quantum.Register
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
@@ -279,6 +280,56 @@ private theorem unitaryEquiv_ampAmpIterate_eq (A : unitaryGroup ι ℂ) (χ : ι
     Pi.neg_apply, unitaryEquiv_apply, unitaryEquiv_apply, mulVec_mulVec]
   rfl
 
+omit [Fintype ι] [DecidableEq ι] in
+private theorem goodComponent_eq_projOutcomes (χ : ι → Bool) (ψ : EuclideanSpace ℂ ι) :
+    goodComponent χ ψ = projOutcomes (fun x => χ x = true) ψ := by
+  ext x
+  simp only [goodComponent_apply, projOutcomes_apply]
+
+omit [Fintype ι] [DecidableEq ι] in
+private theorem badComponent_eq_projOutcomes (χ : ι → Bool) (ψ : EuclideanSpace ℂ ι) :
+    badComponent χ ψ = projOutcomes (fun x => ¬χ x = true) ψ := by
+  ext x
+  cases hx : χ x <;> simp [hx]
+
+private theorem unitaryEquiv_ampAmpIterate_eq_ampIterate (A : unitaryGroup ι ℂ) (χ : ι → Bool)
+    (x₀ : ι) (φ : EuclideanSpace ℂ ι) :
+    unitaryEquiv (ampAmpIterate A χ x₀) φ =
+      ampIterate (unitaryEquiv A (ket x₀)) (fun x => χ x = true) φ := by
+  have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, norm_ket]
+  have hflip : unitaryEquiv (phaseFlip χ) φ = goodReflection (fun x => χ x = true) φ := by
+    ext x
+    cases hx : χ x <;> simp [hx]
+  rw [unitaryEquiv_ampAmpIterate_eq, unitaryEquiv_reflect_state, hflip]
+  change _ = stateReflection (unitaryEquiv A (ket x₀)) (goodReflection (fun x => χ x = true) φ)
+  rw [stateReflection_span_eq, hnorm, one_pow, Complex.ofReal_one, div_one]
+
+private theorem unitaryEquiv_ampAmpIterate_pow_eq (A : unitaryGroup ι ℂ) (χ : ι → Bool) (x₀ : ι)
+    (j : ℕ) :
+    unitaryEquiv (ampAmpIterate A χ x₀ ^ j * A) (ket x₀) =
+      (ampIterate (unitaryEquiv A (ket x₀)) (fun x => χ x = true) ^ j)
+        (unitaryEquiv A (ket x₀)) := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [pow_succ', mul_assoc, unitaryEquiv_mul, ih,
+      unitaryEquiv_ampAmpIterate_eq_ampIterate, pow_succ']
+    rfl
+
+private theorem ampAngle_unitaryEquiv (A : unitaryGroup ι ℂ) (χ : ι → Bool) (x₀ : ι) :
+    ampAngle (unitaryEquiv A (ket x₀)) (fun x => χ x = true) =
+      Real.arcsin (Real.sqrt (ampSuccessProb A χ x₀)) := by
+  have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, norm_ket]
+  have hne : unitaryEquiv A (ket x₀) ≠ 0 := by
+    intro h; rw [h, norm_zero] at hnorm; exact zero_ne_one hnorm
+  have hgnorm : ‖projOutcomes (fun x => χ x = true) (unitaryEquiv A (ket x₀))‖ =
+      Real.sqrt (ampSuccessProb A χ x₀) := by
+    rw [← goodComponent_eq_projOutcomes, ampSuccessProb_eq_norm_sq,
+      Real.sqrt_sq (norm_nonneg _)]
+  simp only [ampAngle, hne, ↓reduceIte, hnorm, div_one, hgnorm]
+
 /-- **Invariant-plane action on `|Ψ₁⟩`** ([BrassardHoyerMoscaTapp2002], §2, Lemma 1, pp. 5–6):
 `Q |Ψ₁⟩ = (1 - 2a) |Ψ₁⟩ - 2a |Ψ₀⟩`. -/
 theorem unitaryEquiv_ampAmpIterate_goodComponent (A : unitaryGroup ι ℂ) (χ : ι → Bool) (x₀ : ι) :
@@ -287,27 +338,12 @@ theorem unitaryEquiv_ampAmpIterate_goodComponent (A : unitaryGroup ι ℂ) (χ :
     unitaryEquiv (ampAmpIterate A χ x₀) (goodComponent χ ψ) =
       ((1 - 2 * a : ℝ) : ℂ) • goodComponent χ ψ - ((2 * a : ℝ) : ℂ) • badComponent χ ψ := by
   dsimp only
-  set ψ := unitaryEquiv A (ket x₀)
-  set g := goodComponent χ ψ
-  set b := badComponent χ ψ
-  have hflip : unitaryEquiv (phaseFlip χ) g = -g := by
-    ext x
-    cases hx : χ x <;> simp [g, hx]
-  have hinner : inner ℂ ψ g = (ampSuccessProb A χ x₀ : ℂ) := by
-    conv_lhs => rw [← goodComponent_add_badComponent χ ψ]
-    change inner ℂ (g + b) g = _
-    rw [inner_add_left, inner_self_eq_norm_sq_to_K, inner_eq_zero_symm.mp (inner_good_bad χ ψ),
-      add_zero, ampSuccessProb_eq_norm_sq]
-    simp [g, ψ]
-  rw [unitaryEquiv_ampAmpIterate_eq, hflip, unitaryEquiv_reflect_state, inner_neg_right,
-    hinner, sub_neg_eq_add]
-  conv_lhs =>
-    rw [show unitaryEquiv A (ket x₀) = g + b from (goodComponent_add_badComponent χ ψ).symm]
-  ext x
-  simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-    Pi.smul_apply, smul_eq_mul, Complex.ofReal_sub, Complex.ofReal_one, Complex.ofReal_mul,
-    Complex.ofReal_ofNat]
-  ring
+  have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, norm_ket]
+  simpa only [goodComponent_eq_projOutcomes, badComponent_eq_projOutcomes,
+    ampSuccessProb_eq_norm_sq, hnorm, one_pow, div_one] using
+    (unitaryEquiv_ampAmpIterate_eq_ampIterate A χ x₀ _).trans
+      (ampIterate_projOutcomes_good (unitaryEquiv A (ket x₀)) (fun x => χ x = true))
 
 /-- **Invariant-plane action on `|Ψ₀⟩`** ([BrassardHoyerMoscaTapp2002], §2, Lemma 1, pp. 5–6):
 `Q |Ψ₀⟩ = 2(1 - a) |Ψ₁⟩ + (1 - 2a) |Ψ₀⟩`. -/
@@ -317,25 +353,16 @@ theorem unitaryEquiv_ampAmpIterate_badComponent (A : unitaryGroup ι ℂ) (χ : 
     unitaryEquiv (ampAmpIterate A χ x₀) (badComponent χ ψ) =
       ((2 * (1 - a) : ℝ) : ℂ) • goodComponent χ ψ + ((1 - 2 * a : ℝ) : ℂ) • badComponent χ ψ := by
   dsimp only
-  set ψ := unitaryEquiv A (ket x₀)
-  set g := goodComponent χ ψ
-  set b := badComponent χ ψ
-  have hflip : unitaryEquiv (phaseFlip χ) b = b := by
-    ext x
-    cases hx : χ x <;> simp [b, hx]
-  have hinner : inner ℂ ψ b = ((1 - ampSuccessProb A χ x₀ : ℝ) : ℂ) := by
-    conv_lhs => rw [← goodComponent_add_badComponent χ ψ]
-    change inner ℂ (g + b) b = _
-    rw [inner_add_left, inner_good_bad, zero_add, inner_self_eq_norm_sq_to_K, ← map_pow]
-    exact congrArg Complex.ofReal (norm_badComponent_sq A χ x₀)
-  rw [unitaryEquiv_ampAmpIterate_eq, hflip, unitaryEquiv_reflect_state, hinner]
-  conv_lhs =>
-    rw [show unitaryEquiv A (ket x₀) = g + b from (goodComponent_add_badComponent χ ψ).symm]
-  ext x
-  simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-    Pi.smul_apply, smul_eq_mul, Complex.ofReal_sub, Complex.ofReal_one, Complex.ofReal_mul,
-    Complex.ofReal_ofNat]
-  ring
+  have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, norm_ket]
+  have hne : unitaryEquiv A (ket x₀) ≠ 0 := by
+    intro h
+    rw [h, norm_zero] at hnorm
+    exact zero_ne_one hnorm
+  simpa only [goodComponent_eq_projOutcomes, badComponent_eq_projOutcomes,
+    ampSuccessProb_eq_norm_sq, hnorm, one_pow, div_one] using
+    (unitaryEquiv_ampAmpIterate_eq_ampIterate A χ x₀ _).trans
+      (ampIterate_projOutcomes_bad hne (fun x => χ x = true))
 
 private theorem sin_arcsin_sqrt {a : ℝ} (ha1 : a ≤ 1) :
     Real.sin (Real.arcsin (Real.sqrt a)) = Real.sqrt a :=
@@ -560,55 +587,6 @@ private theorem unitaryEquiv_pow_of_eigenvector {κ : Type*} [Fintype κ] [Decid
   | succ j ih =>
     rw [pow_succ', unitaryEquiv_mul, ih, _root_.map_smul, hφ, smul_smul, pow_succ', mul_comm]
 
-private theorem unitaryEquiv_ampAmpIterate_pow_Ioo (A : unitaryGroup ι ℂ) (χ : ι → Bool) (x₀ : ι)
-    (ha0 : 0 < ampSuccessProb A χ x₀) (ha1 : ampSuccessProb A χ x₀ < 1) (j : ℕ) :
-    let ψ := unitaryEquiv A (ket x₀)
-    let a := ampSuccessProb A χ x₀
-    let θ := Real.arcsin (Real.sqrt a)
-    unitaryEquiv (ampAmpIterate A χ x₀ ^ j * A) (ket x₀) =
-      ((Real.sin ((2 * j + 1) * θ) / Real.sqrt a : ℝ) : ℂ) • goodComponent χ ψ +
-        ((Real.cos ((2 * j + 1) * θ) / Real.sqrt (1 - a) : ℝ) : ℂ) • badComponent χ ψ := by
-  dsimp only
-  set a := ampSuccessProb A χ x₀
-  set θ := Real.arcsin (Real.sqrt a)
-  have h1a : 0 < 1 - a := sub_pos.mpr ha1
-  have hsin : Real.sin θ = Real.sqrt a := sin_arcsin_sqrt ha1.le
-  have hcos : Real.cos θ = Real.sqrt (1 - a) := cos_arcsin_sqrt ha0.le
-  have hsa : Real.sqrt a ≠ 0 := (Real.sqrt_pos.mpr ha0).ne'
-  have hs1a : Real.sqrt (1 - a) ≠ 0 := (Real.sqrt_pos.mpr h1a).ne'
-  induction j with
-  | zero =>
-    rw [pow_zero, one_mul, Nat.cast_zero, mul_zero, zero_add, one_mul, hsin, hcos,
-      div_self hsa, div_self hs1a, Complex.ofReal_one, one_smul, one_smul,
-      goodComponent_add_badComponent]
-  | succ j ih =>
-    rw [pow_succ', mul_assoc, unitaryEquiv_mul, ih, map_add, _root_.map_smul, _root_.map_smul,
-      unitaryEquiv_ampAmpIterate_goodComponent, unitaryEquiv_ampAmpIterate_badComponent]
-    obtain ⟨hre, him⟩ := cos_sin_two_mul_arcsin_sqrt ha0.le ha1.le
-    have harg : (2 * ((j + 1 : ℕ) : ℝ) + 1) * θ = (2 * j + 1) * θ + 2 * θ := by
-      push_cast
-      ring
-    have c1 : Real.sin ((2 * j + 1) * θ) / Real.sqrt a * (1 - 2 * a) +
-        Real.cos ((2 * j + 1) * θ) / Real.sqrt (1 - a) * (2 * (1 - a)) =
-        Real.sin ((2 * ((j + 1 : ℕ) : ℝ) + 1) * θ) / Real.sqrt a := by
-      rw [harg, Real.sin_add, ← hre, ← him]
-      field_simp [hsa, hs1a]
-      linear_combination (2 * Real.cos ((2 * j + 1) * θ) * Real.sqrt a) *
-        (Real.sq_sqrt h1a.le).symm
-    have c2 : -(Real.sin ((2 * j + 1) * θ) / Real.sqrt a * (2 * a)) +
-        Real.cos ((2 * j + 1) * θ) / Real.sqrt (1 - a) * (1 - 2 * a) =
-        Real.cos ((2 * ((j + 1 : ℕ) : ℝ) + 1) * θ) / Real.sqrt (1 - a) := by
-      rw [harg, Real.cos_add, ← hre, ← him]
-      field_simp [hsa, hs1a]
-      linear_combination (-2 * Real.sin ((2 * j + 1) * θ) * Real.sqrt (1 - a)) *
-        (Real.sq_sqrt ha0.le).symm
-    rw [← c1, ← c2]
-    ext x
-    simp only [WithLp.ofLp_add, WithLp.ofLp_sub, WithLp.ofLp_smul, Pi.add_apply, Pi.sub_apply,
-      Pi.smul_apply, smul_eq_mul]
-    push_cast
-    ring
-
 /-- **Closed-form `j`-step rotation** ([BrassardHoyerMoscaTapp2002], §2, eq. (8), p. 7): after `j`
 applications of `Q` to `A |x₀⟩`, the state is
 `(sin((2j + 1) θ_a) / √a) |Ψ₁⟩ + (cos((2j + 1) θ_a) / √(1 - a)) |Ψ₀⟩`, where
@@ -642,7 +620,29 @@ theorem unitaryEquiv_ampAmpIterate_pow (A : unitaryGroup ι ℂ) (χ : ι → Bo
     rw [unitaryEquiv_mul, unitaryEquiv_pow_of_eigenvector heig, hbad, hψ, smul_zero, add_zero, h1,
       Real.sqrt_one, Real.arcsin_one, hsinj, div_one]
     simp
-  · exact unitaryEquiv_ampAmpIterate_pow_Ioo A χ x₀ ha_pos ha_lt j
+  · have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+      rw [LinearIsometryEquiv.norm_map, norm_ket]
+    have hg : projOutcomes (fun x => χ x = true) (unitaryEquiv A (ket x₀)) ≠ 0 := by
+      intro h
+      have := ampSuccessProb_eq_norm_sq A χ x₀
+      rw [goodComponent_eq_projOutcomes, h, norm_zero, zero_pow two_ne_zero] at this
+      exact ha_pos.ne' this
+    have hb : projOutcomes (fun x => ¬χ x = true) (unitaryEquiv A (ket x₀)) ≠ 0 := by
+      intro h
+      have := norm_badComponent_sq A χ x₀
+      rw [badComponent_eq_projOutcomes, h, norm_zero, zero_pow two_ne_zero] at this
+      linarith
+    have hgn : ‖projOutcomes (fun x => χ x = true) (unitaryEquiv A (ket x₀))‖ =
+        Real.sqrt (ampSuccessProb A χ x₀) := by
+      rw [← goodComponent_eq_projOutcomes, ampSuccessProb_eq_norm_sq,
+        Real.sqrt_sq (norm_nonneg _)]
+    have hbn : ‖projOutcomes (fun x => ¬χ x = true) (unitaryEquiv A (ket x₀))‖ =
+        Real.sqrt (1 - ampSuccessProb A χ x₀) := by
+      rw [← badComponent_eq_projOutcomes, ← norm_badComponent_sq A χ x₀,
+        Real.sqrt_sq (norm_nonneg _)]
+    rw [unitaryEquiv_ampAmpIterate_pow_eq, ampIterate_pow_decomp _ hg hb j, ampAngle_unitaryEquiv,
+      hnorm, mul_one, mul_one, hgn, hbn, goodComponent_eq_projOutcomes,
+      badComponent_eq_projOutcomes]
 
 /-- **Success probability after `j` iterations** ([BrassardHoyerMoscaTapp2002], §2, p. 7):
 measuring `Q^j A |x₀⟩` yields a good state with probability `sin²((2j + 1) θ_a)`. -/
@@ -650,29 +650,10 @@ theorem measureProb_ampAmpIterate_pow (A : unitaryGroup ι ℂ) (χ : ι → Boo
     measureProb (unitaryEquiv (ampAmpIterate A χ x₀ ^ j * A) (ket x₀))
         (univ.filter fun x => χ x = true) =
       Real.sin ((2 * j + 1) * Real.arcsin (Real.sqrt (ampSuccessProb A χ x₀))) ^ 2 := by
-  set a := ampSuccessProb A χ x₀
-  set θ := Real.arcsin (Real.sqrt a)
-  rw [unitaryEquiv_ampAmpIterate_pow, measureProb]
-  have hterm : ∀ x ∈ univ.filter (fun x : ι => χ x = true),
-      ‖(((Real.sin ((2 * j + 1) * θ) / Real.sqrt a : ℝ) : ℂ) •
-          goodComponent χ (unitaryEquiv A (ket x₀)) +
-        ((Real.cos ((2 * j + 1) * θ) / Real.sqrt (1 - a) : ℝ) : ℂ) •
-          badComponent χ (unitaryEquiv A (ket x₀))).ofLp x‖ ^ 2 =
-        (Real.sin ((2 * j + 1) * θ) / Real.sqrt a) ^ 2 *
-          ‖(unitaryEquiv A (ket x₀)).ofLp x‖ ^ 2 := by
-    intro x hx
-    simp only [mem_filter, mem_univ, true_and] at hx
-    simp only [WithLp.ofLp_add, WithLp.ofLp_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-      goodComponent_apply, badComponent_apply, hx, ite_true, mul_zero, add_zero, norm_mul, mul_pow,
-      Complex.norm_real, Real.norm_eq_abs, sq_abs]
-  rw [sum_congr rfl hterm, ← mul_sum, ← measureProb]
-  change (Real.sin ((2 * j + 1) * θ) / Real.sqrt a) ^ 2 * a = _
-  obtain ⟨ha0, _⟩ := ampSuccessProb_mem_Icc A χ x₀
-  rcases ha0.eq_or_lt with h0 | hpos
-  · have ha : a = 0 := h0.symm
-    have hθ : θ = 0 := by simp [θ, ha]
-    simp [ha, hθ]
-  · rw [div_pow, Real.sq_sqrt hpos.le, div_mul_cancel₀ _ hpos.ne']
+  have hnorm : ‖unitaryEquiv A (ket x₀)‖ = 1 := by
+    rw [LinearIsometryEquiv.norm_map, norm_ket]
+  rw [unitaryEquiv_ampAmpIterate_pow_eq, measureProb_ampIterate_pow, hnorm, one_pow, one_mul,
+    ampAngle_unitaryEquiv]
 
 /-- **Quadratic speedup with known `a`** ([BrassardHoyerMoscaTapp2002], §2, Theorem 2, p. 7): if
 `a > 0` and `m = ⌊π / (4 θ_a)⌋` where `θ_a = arcsin √a`, then measuring `Q^m A |x₀⟩` yields a good
