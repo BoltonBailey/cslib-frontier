@@ -43,15 +43,14 @@ Remark 12.3, printed pp. 488–493][BonehShoup2023].
 
 We first prove the concrete and asymptotic 1CCA bounds for the **ideal exact-uniform PMF** games
 (`cramerShoupMsgCCA2Game`, `cramerShoupADGroupCCA2Game`, `cramerShoupADGroupIdealINDCCA2`,
-`cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`, `cramerShoupADCCA2Game`,
-`cramerShoupCCA2Game`), in which key and challenge exponents are drawn from
-`PMF.uniformOfFintype (ZMod (F.order d))` and the `42 / 2 ^ n` dyadic loss arises solely from the
-`sampleModNat` exponent draws inside the strict-PPT DDH and CRHF reductions. These
+`cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`), in which key and challenge exponents
+are drawn from `PMF.uniformOfFintype (ZMod (F.order d))` and the `42 / 2 ^ n` dyadic loss arises
+solely from the `sampleModNat` exponent draws inside the strict-PPT DDH and CRHF reductions. These
 ideal-sampling results, the concrete bounds
 (`advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds`,
-`advantage_cramerShoupMsgCCA2Game_le_ideal` and its four specializations) and the asymptotic
-`DDH.cramerShoupMsgIdealINDCCA2` with its two group-element specializations, are steps, not the
-cited result. We then bridge these ideal games to the
+`advantage_cramerShoupMsgCCA2Game_le_ideal` and its two group-element specializations) and the
+asymptotic `DDH.cramerShoupMsgIdealINDCCA2` with its two group-element specializations, are steps,
+not the cited result. We then bridge these ideal games to the
 library's **native strict-PPT PKE 1CCA notions** (`Encryption.cca2ADGameOn`,
 `Encryption.INDCCA2ADOn`, `Encryption.cca2GameOn`, and
 `Encryption.INDCCA2On`) via `advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le` and
@@ -139,8 +138,8 @@ Verbatim from [BonehShoup2023], Exercise 12.27 (printed pp. 521–522):
   full challenge pair $((\hat{v}, \hat{w}, \hat{e}, \hat{z}'), \hat{d}) = ((v, w, e, z'), d)$).
 * **Ideal exact-uniform PMF games vs. native `Encryption.INDCCA2ADOn` / `Encryption.INDCCA2On`**:
   `cramerShoupMsgCCA2Game`, `cramerShoupADGroupCCA2Game`, `cramerShoupADGroupIdealINDCCA2`,
-  `cramerShoupGroupCCA2Game`, `cramerShoupGroupIdealINDCCA2`, `cramerShoupADCCA2Game` and
-  `cramerShoupCCA2Game` are **ideal exact-uniform PMF** 1CCA experiments and security definitions,
+  `cramerShoupGroupCCA2Game`, and `cramerShoupGroupIdealINDCCA2` are **ideal exact-uniform PMF**
+  1CCA experiments and security definitions,
   in which the challenger samples exponents from `PMF.uniformOfFintype (ZMod (F.order d))`. In
   `advantage_cramerShoupADGroupCCA2Game_le_ideal` and
   `advantage_cramerShoupGroupCCA2Game_le_ideal` (original quantitative adaptations of `(12.19)` to
@@ -171,9 +170,10 @@ Verbatim from [BonehShoup2023], Exercise 12.27 (printed pp. 521–522):
   computable group family `d : ℕ → F.Desc` and a polynomial-time key length `keyLen`: the group at
   parameter `n` is `d n` and is not sampled, and the hash key is a uniform `keyLen n`-bit word.
   DDH is assumed for the point-mass setup `fun n => PMF.pure (d n)`; `DDH.withKey` transfers it to
-  `F.withKey`. Collision resistance is assumed for the keyed family
-  `F.withKey.cramerShoupHashMod H` under `withKeySetup (fun n => PMF.pure (d n)) keyLen` on its
-  well-formed inputs, and its collision finders receive the group and the key. The hypotheses make
+  `F.withKey`. Collision resistance is assumed for the keyed hash
+  `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed setup drawing a uniform
+  `keyLen n`-bit key paired with `d n` on its well-formed inputs, and its collision finders receive
+  the group and the key. The hypotheses make
   `n ↦ F.order (d n)` a sequence of primes that is computable in polynomial time from the unary
   parameter and has negligible inverse.
 * **Hash assumption on well-formed inputs**: Exercise 12.27 (printed p. 521) declares
@@ -296,26 +296,6 @@ def cramerShoupGroupIdealINDCCA2
     (fun adversary n => F.cramerShoupGroupCCA2Game setup H isElem adversary false n)
     (fun adversary n => F.cramerShoupGroupCCA2Game setup H isElem adversary true n)
     WordCCA2Adversary.IsPPT
-
-/-- The **ideal exact-uniform PMF** single-challenge 1CCA experiment with associated data for
-Multiplicative Cramer–Shoup over single-bit messages (`Msg = Bool`, embedded into `F.Carrier d` via
-`F.encodeBit`) and associated-data type `AD` encoded via `encAD : AD ↪ List Bool`. -/
-noncomputable abbrev cramerShoupADCCA2Game
-    {AD : Type} (encAD : AD ↪ List Bool)
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool) (adversary : ADCCA2Adversary AD)
-    (bit : Bool) (n : ℕ) : Game :=
-  F.cramerShoupMsgCCA2Game true (fun p => F.encodeBit p.1 p.2) (fun p => encAD p.2)
-    setup H isElem adversary bit n
-
-/-- The **ideal exact-uniform PMF** single-challenge 1CCA experiment for Multiplicative Cramer–Shoup
-over single-bit messages (`Msg = Bool`, embedded into `F.Carrier d` via `F.encodeBit`,
-associated-data-free specialization `ad = []`). -/
-noncomputable abbrev cramerShoupCCA2Game
-    (setup : ℕ → PMF F.Desc) (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool) (adversary : CCA2Adversary) (bit : Bool) (n : ℕ) : Game :=
-  F.cramerShoupMsgCCA2Game false (fun p => F.encodeBit p.1 p.2) (fun _ => [])
-    setup H isElem adversary.toADUnit bit n
 
 /-- Shared challenge experiment for **Games 1 and 2** ([BonehShoup2023], Section 12.5.3, printed
 p. 490) at fixed group `d` and triple exponents `(α, β, γ)`: sample the six secret-key exponents
@@ -872,45 +852,6 @@ theorem advantage_cramerShoupGroupCCA2Game_le_ideal
   F.advantage_cramerShoupMsgCCA2Game_le_ideal false Prod.snd (fun _ => []) setup H isElem hmem
     (fun _ => .inr rfl) adversary.toADUnit Q₁ Q₂ hQ.toADUnit n m hm0 hm
 
-/-- Ideal-sampling step toward [BonehShoup2023], Theorem 12.9 and Exercise 12.27, not the cited
-result: the bound of `advantage_cramerShoupMsgCCA2Game_le_ideal` for single-bit messages with
-associated data, in the ideal exact-uniform PMF game `cramerShoupADCCA2Game`. -/
-theorem advantage_cramerShoupADCCA2Game_le_ideal
-    {AD : Type} (encAD : AD ↪ List Bool)
-    (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (adversary : ADCCA2Adversary AD) (Q₁ Q₂ : ℕ → ℕ)
-    (hQ : adversary.IsQueryBounded Q₁ Q₂) (n m : ℕ)
-    (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    Game.advantage
-      (F.cramerShoupADCCA2Game encAD setup H isElem adversary false n)
-      (F.cramerShoupADCCA2Game encAD setup H isElem adversary true n) ≤
-      F.cramerShoupCCA2Bound true (fun p => F.encodeBit p.1 p.2) (fun p => encAD p.2) setup H
-        isElem adversary n (Q₁ n) (Q₂ n) m :=
-  F.advantage_cramerShoupMsgCCA2Game_le_ideal true (fun p => F.encodeBit p.1 p.2)
-    (fun p => encAD p.2) setup H isElem hmem (fun _ => .inl rfl) adversary Q₁ Q₂ hQ n m hm0 hm
-
-/-- Ideal-sampling step toward [BonehShoup2023], Theorem 12.9 and Exercise 12.27, not the cited
-result: the bound of `advantage_cramerShoupMsgCCA2Game_le_ideal` for single-bit messages, in the
-ideal exact-uniform PMF game `cramerShoupCCA2Game`. -/
-theorem advantage_cramerShoupCCA2Game_le_ideal
-    (setup : ℕ → PMF F.Desc)
-    (H : F.Desc × List Bool → List Bool)
-    (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (adversary : CCA2Adversary) (Q₁ Q₂ : ℕ → ℕ)
-    (hQ : adversary.IsQueryBounded Q₁ Q₂) (n m : ℕ)
-    (hm0 : 0 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    Game.advantage
-      (F.cramerShoupCCA2Game setup H isElem adversary false n)
-      (F.cramerShoupCCA2Game setup H isElem adversary true n) ≤
-      F.cramerShoupCCA2Bound false (fun p => F.encodeBit p.1 p.2) (fun _ => []) setup H
-        isElem adversary.toADUnit n (Q₁ n) (Q₂ n) m :=
-  F.advantage_cramerShoupMsgCCA2Game_le_ideal false (fun p => F.encodeBit p.1 p.2) (fun _ => [])
-    setup H isElem hmem (fun _ => .inr rfl) adversary.toADUnit Q₁ Q₂ hQ.toADUnit n m hm0 hm
-
 /-! ### Polynomial length bounds and asymptotic 1CCA security -/
 
 private theorem length_encBits4_encode_le {d : F.Desc} {B : ℕ}
@@ -961,7 +902,8 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hAD : ∀ p, hasAD = true ∨ encodeAD p = [])
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput hasAD isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -975,6 +917,7 @@ theorem DDH.cramerShoupMsgIdealINDCCA2
         F.cramerShoupMsgCCA2Game hasAD encodeMsg encodeAD setup H isElem adversary true n)
       (ADCCA2AdversaryOf.IsPPT encMsg encAD) := by
   intro adversary hA
+  change CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H) _ at hCR
   obtain ⟨cd, kd, hdesc_le⟩ := hdesc
   obtain ⟨ce, ke, henc_le⟩ := F.exists_length_encode_le
   obtain ⟨c₁, d₁, c₂, d₂, cs, ds, hQ₁_raw, hQ₂_raw, hstate⟩ := hA.query_bounds
@@ -1033,7 +976,8 @@ theorem DDH.cramerShoupADGroupIdealINDCCA2
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput true isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -1063,7 +1007,8 @@ theorem DDH.cramerShoupGroupIdealINDCCA2
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH setup)
-    (hCR : CollisionResistantForOn F.encDesc setup (F.cramerShoupHashMod H)
+    (hCR : CollisionResistantForOn F.encDesc setup
+      (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
       (fun _ => F.isCramerShoupHashInput false isElem))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
@@ -1296,13 +1241,11 @@ private theorem negligible_advantage_of_eight_le {g₀ g₁ h₀ h₁ : ℕ → 
     game_trans [h₀ n, h₁ n] using [hle₀ n, le_rfl, hle₁ n]
   negligible using hbound
 
-/-- Binding the ideal game over `withKeySetup` for a fixed group family draws the key first. -/
-private theorem withKeySetup_pure_bind {α : Type} (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (n : ℕ)
-    (f : F.withKey.Desc → PMF α) :
-    (F.withKeySetup (fun n => PMF.pure (d n)) keyLen n).bind f =
-      (ProbComp.eval (BitString.sampleList (keyLen n))).bind fun hk => f (d n, hk) := by
-  rw [withKeySetup, PMF.pure_bind, PMF.bind_map]
-  rfl
+/-- Point-mass `withKeySetup` draws a uniform `keyLen n`-bit key and pairs it with `d n`. -/
+theorem withKeySetup_pure (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) :
+    F.withKeySetup (fun n => PMF.pure (d n)) keyLen =
+      fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk) :=
+  funext fun _ => PMF.pure_bind _ _
 
 /-- The native `Encryption.cca2ADGameOn` experiment for `(cramerShoupValid, cramerShoupKeyGenProb,
 cramerShoupADEncryptProb, cramerShoupADDecryptOpt)` with a keyed hash is within statistical
@@ -1342,7 +1285,7 @@ theorem advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le
       F.withKey.cramerShoupCCA2InnerSK_false_eq true (fun p => encAD p.2) H
         (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (d n, hk) adversary bit n a sk)))
   rw [hgame0, cramerShoupADGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
-    F.withKeySetup_pure_bind]
+    F.withKeySetup_pure, PMF.bind_map]
   exact Game.advantage_bind_le_nnreal _ _ _ fun hk =>
     F.withKey.advantage_cramerShoupCCA2InnerSK_le true (fun p => encAD p.2) H
       (F.isElemWithKey isElem) (d n, hk) adversary bit n
@@ -1363,17 +1306,17 @@ encodings of group elements, the probabilistic polynomial-time scheme
 cramerShoupADDecryptOpt H isElem d)`, with associated data the bit strings themselves
 (`encBits` is the identity embedding), satisfies the native single-challenge
 `Encryption.INDCCA2ADOn` notion with respect to `cramerShoupValid isElem d`. The premises are DDH
-for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the keyed hash family
-`F.withKey.cramerShoupHashMod H`, whose system parameter is the group `d n` together with a
-uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput true` accepts (encoded
-group-element triples with any associated-data word); and a positive lower bound
+for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the keyed hash
+`(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))`, whose system parameter is the group `d n`
+together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput true`
+accepts (encoded group-element triples with any associated-data word); and a positive lower bound
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
 target collision resistance of the keyed hash. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
@@ -1382,9 +1325,10 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.isCramerShoupHashInput true isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -1393,7 +1337,8 @@ theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
       (F.cramerShoupADDecryptOpt H isElem d) := fun adversary hA =>
   negligible_advantage_of_eight_le
     ((hDDH.withKey hkeyLen).cramerShoupADGroupIdealINDCCA2 encBits hH
-      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
+      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem)
+      (F.withKeySetup_pure d keyLen ▸ hCR) hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
       adversary hA)
     (F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encBits H isElem hmem d keyLen
@@ -1439,7 +1384,7 @@ theorem advantage_cca2GameOn_cramerShoupGroupCCA2Game_le
     rw [eval_run_interpret_map_bind]
     rfl
   rw [hgame0, cramerShoupGroupCCA2Game, F.withKey.cramerShoupMsgCCA2Game_eq_bind_innerSK,
-    F.withKeySetup_pure_bind]
+    F.withKeySetup_pure, PMF.bind_map]
   exact Game.advantage_bind_le_nnreal _ _ _ fun hk =>
     F.withKey.advantage_cramerShoupCCA2InnerSK_le false (fun _ => []) H
       (F.isElemWithKey isElem) (d n, hk) adversary.toADUnit bit n
@@ -1454,8 +1399,8 @@ elements, the probabilistic polynomial-time scheme `(cramerShoupKeyGenProb d key
 cramerShoupEncryptProb H d, cramerShoupDecryptOpt H isElem d)` satisfies the native
 single-challenge `Encryption.INDCCA2On` notion with respect to `cramerShoupValid isElem d`. The
 premises are DDH for the point-mass setup `fun n => PMF.pure (d n)`; collision resistance of the
-keyed hash family `F.withKey.cramerShoupHashMod H`, whose system parameter is the group `d n`
-together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput false`
+keyed hash `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))`, whose system parameter is the group
+`d n` together with a uniform `keyLen n`-bit key, on the words that `isCramerShoupHashInput false`
 accepts (encoded group-element triples with empty associated data); and a positive lower bound
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
@@ -1463,7 +1408,7 @@ is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1,
 target collision resistance of the keyed hash. -/
 theorem DDH.indcca2On_cramerShoup
     {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
@@ -1472,9 +1417,10 @@ theorem DDH.indcca2On_cramerShoup
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.isCramerShoupHashInput false isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -1483,7 +1429,8 @@ theorem DDH.indcca2On_cramerShoup
       (F.cramerShoupDecryptOpt H isElem d) := fun adversary hA =>
   negligible_advantage_of_eight_le
     ((hDDH.withKey hkeyLen).cramerShoupGroupIdealINDCCA2 hH
-      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem) hCR hm0
+      (F.computableInPolyTime_isElemWithKey hisElem) (F.isElemWithKey_iff hmem)
+      (F.withKeySetup_pure d keyLen ▸ hCR) hm0
       (F.order_withKeySetup_ge hm) hinv (F.exists_length_encDesc_withKeySetup_le hd hkeyLen)
       adversary hA)
     (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false)

@@ -354,28 +354,29 @@ with multiplicative Cramer–Shoup over any `DecodablePrimeOrderGroupFamily` wit
 group selector `d`, key length `keyLen`, and keyed hash `H`. Assumes (1) DDH for
 `fun n => PMF.pure (d n)` (which also discharges negligible `1 / F.order (d n)` via
 `PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`) and (2) full collision resistance of
-`F.withKey.cramerShoupHashMod H` on well-formed inputs (as in [BonehShoup2023], Exercise 12.27,
-stronger than target collision resistance in [CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`,
-`E.LeakagePPT`, and `E.Correct` are discharged automatically. Under `pkeSourceProfile E control`,
-strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s
-sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
-`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
-coins without exposing them on any port, so a corrupted decryptor only drives party `0`'s port
-interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly weaker
-than Canetti–Herzog Byzantine decryptor corruption with key exposure)—and restricted to
-`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps
-replies of both `pkeProtocol E` and `execMachine (fpke ...) (pkeSim E)` running the designated
-simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
+the keyed hash `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` on well-formed inputs (as in
+[BonehShoup2023], Exercise 12.27, stronger than target collision resistance in
+[CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`, `E.LeakagePPT`, and `E.Correct` are discharged
+automatically. Under `pkeSourceProfile E control`, strict-PPT environments are admitted
+unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s sealed-key corruption model, where
+`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState` (`pending0` before `.deliver0`,
+`keys` thereafter), and discards key-generation coins without exposing them on any port, so a
+corrupted decryptor only drives party `0`'s port interface via `corruptRouter C` and neither learns
+`sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with
+key exposure)—and restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
+`(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps replies of both `pkeProtocol E` and
+`execMachine (fpke ...) (pkeSim E)` running the designated simulator `pkeSim E`, the admitted tester
+class depends on `pkeSim E` (#5293, #8377). -/
 theorem emulatesOn_cramerShoup_admissibleTesters {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false
-        (F.toPrimeOrderGroupFamily.isElemWithKey F.isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput false F.isElem p.1))
     {Q R : Type} (control : WordPort Q R) :
     let E := cramerShoupWordPKEScheme F H d keyLen
     Computational.EmulatesOn pkePartyPort control (pkeSourceProfile E control)

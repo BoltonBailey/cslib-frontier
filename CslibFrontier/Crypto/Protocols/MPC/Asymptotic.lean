@@ -418,11 +418,10 @@ with `S n d` equals the real one, the real game and the ideal game with `S` are 
 environment. -/
 theorem realGame_eq_idealGame {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {S : SimulatorFamily P I}
-    (h : ∀ n d x, ProbComp.eval (idealJoint (f n d) I (S n d) x) =
-      (P.protocol n d).realJoint (W n d) I x)
+    (h : ∀ n d, PerfectSemiHonestPrivateFor (P.protocol n d) (W n d) (f n d) I (S n d))
     (Z : Environment P I) (n : ℕ) :
     P.realGame W setup I Z n = P.idealGame f setup I S Z n := by
-  simp only [realGame, idealGame, h]
+  simp only [realGame, idealGame, h _ _ _]
 
 /-- **Replacing a simulator family by a close one.** If at the security parameter `n` the
 simulators `S n d` and `S' n d` are within `ε` on every input against every test, the ideal games
@@ -443,8 +442,7 @@ distribution with `S n d` equals the real one, and `S` is PPT for `E`, then `P` 
 realizes `f` against `I` for `E`. -/
 theorem SemiHonestSecure.of_perfect {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {E : P.Encoding} {S : SimulatorFamily P I} (hS : S.IsPPT E)
-    (h : ∀ n d x, ProbComp.eval (idealJoint (f n d) I (S n d) x) =
-      (P.protocol n d).realJoint (W n d) I x) :
+    (h : ∀ n d, PerfectSemiHonestPrivateFor (P.protocol n d) (W n d) (f n d) I (S n d)) :
     P.SemiHonestSecure W f setup I E :=
   ⟨S, hS, fun Z _ => by
     simp only [realGame_eq_idealGame h, Game.advantage_self]
@@ -494,8 +492,7 @@ theorem SemiHonestWithin.of_perfect {Resource : Type*} {P : ProtocolFamily m} {W
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
     {S : SimulatorFamily P I} (hS : S.IsPPT E)
     (Within : ℕ → Resource → Environment P I → Prop)
-    (h : ∀ n d x, ProbComp.eval (idealJoint (f n d) I (S n d) x) =
-      (P.protocol n d).realJoint (W n d) I x) :
+    (h : ∀ n d, PerfectSemiHonestPrivateFor (P.protocol n d) (W n d) (f n d) I (S n d)) :
     P.SemiHonestWithin W f setup I E Within (fun _ _ => 0) :=
   ⟨S, hS, fun n _ Z _ => by
     simp only [realGame_eq_idealGame h, Game.advantage_self, le_rfl]⟩

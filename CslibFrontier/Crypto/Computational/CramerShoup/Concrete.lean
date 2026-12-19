@@ -153,7 +153,7 @@ theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le
     (hDDH : IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
       (WithinDDHControl F) εDDH)
     (hCR : SuccWithin
-      (collisionGameFor setup (F.cramerShoupHashMod H)
+      (collisionGameFor setup (fun d x => (ofBits (H (d, x)) : ZMod (F.order d)))
         fun _ => F.isCramerShoupHashInput hasAD isElem)
       (WithinCollisionControl F.encDesc) εCR)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
@@ -166,6 +166,7 @@ theorem indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le
       (F.WithinCramerShoupControlResources hasAD encodeMsg encodeAD setup H isElem)
       (cramerShoupMsgConcreteBound εDDH εCR m) := by
   intro n r adversary ⟨hq1, hq2, hddh, hcr⟩
+  change SuccWithin (collisionGameFor setup (F.cramerShoupHashMod H) _) _ _ at hCR
   refine (F.advantage_cramerShoupMsgCCA2Game_le_ideal_of_honest_bounds hasAD encodeMsg encodeAD
     setup H isElem hmem hAD adversary n r.q1 r.q2 (m n) (hm0 n) (hm n) hq1 hq2).trans ?_
   have hd0 := hDDH n r.ddh _ (hddh false)
@@ -194,7 +195,7 @@ assumes type-(iv) `WithinDDHControl F.withKey` and `WithinCollisionControl F.wit
 bounds on the proof's constructed reductions rather than a budget on the adversary (`#4088`,
 `#5285`). -/
 theorem indcca2ControlWithin_cramerShoup_of_reduction_le
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
     {εDDH εCR : ℕ → ControlProfile → ℝ≥0}
@@ -203,10 +204,11 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
       (F.withKey.ddhRandomGame (F.withKeySetup (fun n => PMF.pure (d n)) keyLen))
       (WithinDDHControl F.withKey) εDDH)
     (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
+      (collisionGameFor
+        (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+        (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+        (fun _ p => F.isCramerShoupHashInput false isElem p.1))
+      (WithinCollisionControl (encProd F.encDesc encBits)) εCR)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
     IndistinguishableWithin
       (fun (adversary : WordCCA2Adversary) n =>
@@ -226,7 +228,8 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
   have hideal := F.withKey.indcca2ControlWithin_cramerShoupMsgCCA2Game_ideal_of_reduction_le false
     Prod.snd (fun _ => []) (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) H
     (F.isElemWithKey isElem) (F.isElemWithKey_iff hmem) (fun _ => .inr rfl)
-    hDDH hCR hm0 (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
+    hDDH (F.withKeySetup_pure d keyLen ▸ hCR) hm0
+    (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
     n r adversary.toADUnit hA
   dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
   game_trans using
@@ -239,7 +242,7 @@ composes `indcca2ControlWithin_cramerShoup_of_reduction_le` with `ddhWithKey_con
 `keyLen` is computable in polynomial time, while retaining type-(iv) caller-supplied finite-control
 assumptions on the constructed DDH and CRHF reductions (`#4088`, `#5285`). -/
 theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (d : ℕ → F.Desc) {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
@@ -247,10 +250,11 @@ theorem indcca2ControlWithin_cramerShoup_of_baseDDH_reduction_le
     (hDDH : IndistinguishableWithin (F.ddhRealGame fun n => PMF.pure (d n))
       (F.ddhRandomGame fun n => PMF.pure (d n)) (WithinDDHControl F) εDDH)
     (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
+      (collisionGameFor
+        (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+        (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+        (fun _ p => F.isCramerShoupHashInput false isElem p.1))
+      (WithinCollisionControl (encProd F.encDesc encBits)) εCR)
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, m n ≤ F.order (d n)) :
     ∃ kGlue sGlue c dGlue : ℕ, IndistinguishableWithin
       (fun (adversary : WordCCA2Adversary) n =>
@@ -499,7 +503,7 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
 concrete DDH (`WithinDDHControl F`) and keyed CRHF (`WithinCollisionControl F.withKey.encDesc`)
 bounds negligible along every polynomial `ControlProfile` (`#11120`). -/
 theorem indcca2On_cramerShoup_of_controlWithin
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
@@ -511,10 +515,11 @@ theorem indcca2On_cramerShoup_of_controlWithin
     (hDDHNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εDDH n b)
     (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
+      (collisionGameFor
+        (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+        (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+        (fun _ p => F.isCramerShoupHashInput false isElem p.1))
+      (WithinCollisionControl (encProd F.encDesc encBits)) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2On (F.cramerShoupValid isElem d) encBits encBits
@@ -531,7 +536,7 @@ theorem indcca2On_cramerShoup_of_controlWithin
 associated data from finite-control concrete DDH and keyed CRHF bounds negligible along every
 polynomial `ControlProfile` (`#11120`). -/
 theorem indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
@@ -543,10 +548,11 @@ theorem indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin
     (hDDHNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εDDH n b)
     (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
+      (collisionGameFor
+        (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+        (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+        (fun _ p => F.isCramerShoupHashInput true isElem p.1))
+      (WithinCollisionControl (encProd F.encDesc encBits)) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2ADOn (F.cramerShoupValid isElem d) encBits encBits encBits
@@ -563,7 +569,7 @@ theorem indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin
 finite-control concrete DDH and keyed CRHF bounds negligible along every polynomial
 `ControlProfile` (`#11120`). -/
 theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
-    {H : F.withKey.Desc × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool} {isElem : F.Desc × List Bool → Bool}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool)
     {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc)
@@ -575,10 +581,11 @@ theorem indcca2InterleavedOn_cramerShoup_of_controlWithin
     (hDDHNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εDDH n b)
     (hCR : SuccWithin
-      (collisionGameFor (F.withKeySetup (fun n => PMF.pure (d n)) keyLen)
-        (F.withKey.cramerShoupHashMod H)
-        fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
-      (WithinCollisionControl F.withKey.encDesc) εCR)
+      (collisionGameFor
+        (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+        (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+        (fun _ p => F.isCramerShoupHashInput false isElem p.1))
+      (WithinCollisionControl (encProd F.encDesc encBits)) εCR)
     (hCRNeg : ∀ b : ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => εCR n b) :
     INDCCA2InterleavedOn (F.cramerShoupValid isElem d) encBits encBits

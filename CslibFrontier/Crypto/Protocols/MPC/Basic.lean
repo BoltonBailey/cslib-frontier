@@ -64,6 +64,7 @@ deterministically from its own `PartyView`.
   `Cslib.Crypto.Protocols.MPC.Functionality.ofDeterministic`,
   `Cslib.Crypto.Protocols.MPC.CoalitionSimulator`, `Cslib.Crypto.Protocols.MPC.SetupSimulator`,
   `Cslib.Crypto.Protocols.MPC.idealJoint`,
+  `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateFor`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateProper`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateLe`: ideal joint view-and-output
@@ -658,6 +659,15 @@ theorem eval_idealJoint {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec
       (ProbComp.eval (f x)).bind fun y =>
         (ProbComp.eval (S (I.restrict x) (I.restrict y))).map (·, y) := by
   simp only [idealJoint, bind_pure_comp, ProbComp.eval_bind, ProbComp.eval_map]
+
+/-- Perfect semi-honest privacy against a single static coalition `I : Finset (Fin m)`
+([Goldreich2004], Def. 7.5.1, Eq. 7.40, p. 696, locator not verified), with exact equality of the
+ideal and real joint distributions and an unrestricted simulator `S`. -/
+def PerfectSemiHonestPrivateFor {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+    {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
+    (W : MultiOracleWorld spec) (f : Functionality m In Out) (I : Finset (Fin m))
+    (S : CoalitionSimulator sc In Coins Out I) : Prop :=
+  ∀ x : (i : Fin m) → In i, ProbComp.eval (idealJoint f I S x) = proto.realJoint W I x
 
 /-- Perfect semi-honest privacy for all static coalitions `I : Finset (Fin m)` ([Goldreich2004],
 Def. 7.5.1, Eq. 7.40, p. 696; cf. Def. 7.2.1, Eqs. 7.9–7.10, p. 620; locator not verified), with

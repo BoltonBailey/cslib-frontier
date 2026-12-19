@@ -41,8 +41,8 @@ Adapted from the cslib `crypto` branch at `5ff69ca`.
 
 * `guessCount_maskCount_le`, `maskCount_sufficient`: output-size and recovery bounds.
 * `guessCount_polynomial`, `randomMaskBits_polynomial`: polynomially bounded enumeration and coins.
-* `negligible_prediction_of_negligible_inversion`: each fixed-precision inverter's negligible
-  success implies negligible prediction bias, in the shared nonnegative game API.
+* `negligible_of_le_inv_precision_add`: any nonnegative sequence bounded at every precision degree
+  by `1 / precision degree n + C * b degree n` with each `b degree` negligible is itself negligible.
 
 ## References
 
@@ -54,6 +54,7 @@ Adapted from the cslib `crypto` branch at `5ff69ca`.
 
 namespace Cslib.Crypto.GoldreichLevin
 open Probability
+open scoped NNReal
 
 /-- A computable number of base masks sufficient for prediction bias at least `1 / precision`. -/
 def maskCount (n precision : ℕ) : ℕ := Nat.log 2 (2 * n * precision ^ 2 + 1) + 1
@@ -155,40 +156,29 @@ theorem randomMaskBits_polynomial (degree : ℕ) :
     PolynomiallyBounded (fun n => n * maskCount n (precision degree n)) :=
   PolynomiallyBounded.id.mul (maskCount_polynomial degree)
 
-/-- If every fixed-precision inverter has negligible success, prediction bias is negligible.
-For each power, multiply the pointwise reduction by that power of the parameter. The precision
-term is at most one and the inversion term tends to zero, giving superpolynomial decay. -/
-theorem negligible_prediction_of_negligible_inversion
-    {Image : ℕ → Type*} [∀ n, BEq (Image n)] [∀ n, LawfulBEq (Image n)]
-    {Coins : (n : ℕ) → Image n → Type*} [∀ n image, Finite (Coins n image)]
-    (f : (n : ℕ) → BitString n → Image n)
-    (predictor : (n : ℕ) → (image : Image n) → Coins n image → BitString n → Bool)
-    (coins : (n : ℕ) → (image : Image n) → PMF (Coins n image))
-    (hinversion : ∀ degree, Negligible (fun n =>
-      Game.succProbability (inversionExperiment (PMF.uniformOfFintype (BitString n)) (f n)
-        (invertSigned (f n) (predictor n) (coins n)
-          (maskCount n (precision degree n)))))) :
-    Negligible (fun n => Game.guessingAdvantage
-      (parityPredictionExperiment (f n) (predictor n) (coins n))) := by
+/-- If `a n ≤ 1 / precision degree n + C * b degree n` for every precision degree and `n`, and
+each `b degree` is negligible, then `a` is negligible. For each power, multiply the pointwise bound
+by that power of the parameter: the precision term is at most one and the scaled `b` term tends to
+zero, giving superpolynomial decay. -/
+theorem negligible_of_le_inv_precision_add {a : ℕ → ℝ≥0} {b : ℕ → ℕ → ℝ≥0} {C : ℝ≥0}
+    (hbound : ∀ degree n, (a n : ℝ) ≤ 1 / (precision degree n : ℝ) + (C : ℝ) * (b degree n : ℝ))
+    (hb : ∀ degree, Negligible (b degree)) :
+    Negligible a := by
   apply negligible_iff_coe.mpr
-  simp only [Game.coe_guessingAdvantage]
   apply (Asymptotics.superpolynomialDecay_iff_abs_isBoundedUnder _
     tendsto_natCast_atTop_atTop).mpr
   intro degree
-  refine ⟨9, Filter.eventually_map.mpr ?_⟩
-  filter_upwards [((negligible_iff_coe.mp (hinversion degree)) degree).eventually_lt_const
+  refine ⟨1 + C, Filter.eventually_map.mpr ?_⟩
+  filter_upwards [((negligible_iff_coe.mp (hb degree)) degree).eventually_lt_const
     (by norm_num : (0 : ℝ) < 1)] with n hsmall
-  rw [abs_of_nonneg (mul_nonneg (pow_nonneg (Nat.cast_nonneg n) _) (abs_nonneg _))]
-  have h := mul_le_mul_of_nonneg_left
-    (invertSigned_advantage_le (f n) (predictor n) (coins n)
-      (precision degree n) (precision_pos degree n))
+  rw [abs_of_nonneg (mul_nonneg (pow_nonneg (Nat.cast_nonneg n) _) (NNReal.coe_nonneg _))]
+  have h := mul_le_mul_of_nonneg_left (hbound degree n)
     (pow_nonneg (Nat.cast_nonneg n : (0 : ℝ) ≤ n) degree)
   have hprecision : (n : ℝ) ^ degree * (1 / (precision degree n : ℝ)) ≤ 1 := by
     rw [mul_one_div, div_le_one (by exact_mod_cast precision_pos degree n)]
     simp only [precision, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
     gcongr
     linarith
-  simp only [Game.succProbability, ENNReal.toReal] at hsmall h ⊢
-  nlinarith
+  nlinarith [NNReal.coe_nonneg C]
 
 end Cslib.Crypto.GoldreichLevin

@@ -760,12 +760,13 @@ example : ¬ schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun _ => PMF.pu
   PrimeOrderGroupFixture.not_ddh_const _ d23
 
 open PrimeOrderGroupFamily in
-example : ¬ CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
-      (schnorrDecodableGroups.withKeySetup (fun _ => PMF.pure d23) (fun _ => 1))
-      (schnorrDecodableGroups.withKey.cramerShoupHashMod (fun _ => []))
-      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
-        (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
-          schnorrDecodableGroups.isElem)) := by
+example : ¬ CollisionResistantForOn (encProd schnorrDecodableGroups.encDesc encBits)
+      (fun _ => (ProbComp.eval (BitString.sampleList 1)).map fun hk => (d23, hk))
+      (fun (p : schnorrDecodableGroups.Desc × List Bool) x =>
+        (ofBits ((fun _ : (schnorrDecodableGroups.Desc × List Bool) × List Bool => []) (p, x)) :
+          ZMod (schnorrDecodableGroups.order p.1)))
+      (fun _ p => schnorrDecodableGroups.toPrimeOrderGroupFamily.isCramerShoupHashInput false
+        schnorrDecodableGroups.isElem p.1) := by
   let x := encBits4 ((1 : ℕ).bits, (1 : ℕ).bits, (1 : ℕ).bits, [])
   let y := encBits4 ((2 : ℕ).bits, (1 : ℕ).bits, (1 : ℕ).bits, [])
   have h1 : schnorrDecodableGroups.isElem (d23, (1 : ℕ).bits) = true :=
@@ -775,17 +776,17 @@ example : ¬ CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
   have hxy : x ≠ y := fun he =>
     (by decide : (1 : ℕ).bits ≠ (2 : ℕ).bits) (congrArg Prod.fst (encBits4.injective he))
   have hcol (n : ℕ) (k : List Bool) : isCollisionFor
-      (schnorrDecodableGroups.withKey.cramerShoupHashMod (fun _ => []))
-      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
-        (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
-          schnorrDecodableGroups.isElem)) n (d23, k) x y = true := by
+      (fun (p : schnorrDecodableGroups.Desc × List Bool) _ =>
+        (ofBits [] : ZMod (schnorrDecodableGroups.order p.1)))
+      (fun _ p => schnorrDecodableGroups.toPrimeOrderGroupFamily.isCramerShoupHashInput false
+        schnorrDecodableGroups.isElem p.1) n (d23, k) x y = true := by
     refine isCollisionFor_eq_true_iff.mpr ⟨?_, ?_, hxy, rfl⟩
-    · simpa [x, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4] using h1
-    · simpa [y, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4, h2] using h1
+    · simpa [x, isCramerShoupHashInput, decodeBits4_encBits4] using h1
+    · simpa [y, isCramerShoupHashInput, decodeBits4_encBits4, h2] using h1
   refine not_collisionResistantForOn_of_le_succProbability one_ne_zero
     (fun _ _ => pure (x, y)) (ComputableInPolyTime.const (x, y)).isPPTOn fun n => ?_
-  simp only [collisionGameFor, Game.withSetup, withKeySetup, collisionExperiment,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def,
+  simp only [collisionGameFor, Game.withSetup, collisionExperiment,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, PMF.pure_bind, Function.comp_def,
     hcol, PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one,
     le_refl]
 
@@ -795,12 +796,13 @@ example : ¬ CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
 --    pins only the public theorem signature and efficiency-premise wiring.
 example
     (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun _ => PMF.pure d23))
-    (hCR : CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
-      (schnorrDecodableGroups.withKeySetup (fun _ => PMF.pure d23) (fun _ => 1))
-      (schnorrDecodableGroups.withKey.cramerShoupHashMod (fun _ => []))
-      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
-        (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
-          schnorrDecodableGroups.isElem))) :
+    (hCR : CollisionResistantForOn (encProd schnorrDecodableGroups.encDesc encBits)
+      (fun _ => (ProbComp.eval (BitString.sampleList 1)).map fun hk => (d23, hk))
+      (fun (p : schnorrDecodableGroups.Desc × List Bool) x =>
+        (ofBits ((fun _ : (schnorrDecodableGroups.Desc × List Bool) × List Bool => []) (p, x)) :
+          ZMod (schnorrDecodableGroups.order p.1)))
+      (fun _ p => schnorrDecodableGroups.toPrimeOrderGroupFamily.isCramerShoupHashInput false
+        schnorrDecodableGroups.isElem p.1)) :
     let E := cramerShoupWordPKEScheme schnorrDecodableGroups (fun _ => []) (fun _ => d23)
       (fun _ => 1)
     Computational.EmulatesOn pkePartyPort pkeRealNetPort

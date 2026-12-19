@@ -51,12 +51,12 @@ polynomial-time scheme
 satisfies the fully adaptive interleaved-query multi-challenge `Encryption.INDCCA2InterleavedOn`
 notion with respect to `cramerShoupValid isElem d`. Key generation draws a uniform
 `keyLen n`-bit hash key and publishes it in the public key, and the hash assumption is collision
-resistance of the keyed family `F.withKey.cramerShoupHashMod H` under
-`withKeySetup (fun n => PMF.pure (d n)) keyLen` on the words that `isCramerShoupHashInput false`
+resistance of `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed setup drawing a
+uniform `keyLen n`-bit key paired with `d n` on the words that `isCramerShoupHashInput false`
 accepts. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : PrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {isElem : F.Desc × List Bool → Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
@@ -65,9 +65,10 @@ theorem DDH.indcca2InterleavedOn_cramerShoup
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (hDDH : F.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.isCramerShoupHashInput false isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :

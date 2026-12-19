@@ -50,12 +50,12 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
   `n` is `d n` and is not sampled. DDH is assumed for the point-mass setup
   `fun n => PMF.pure (d n)`. The hash key is a uniform `keyLen n`-bit word drawn at key generation
   and published in the public key ([CramerShoup2003], Section 6.1, Figure 1), and collision
-  resistance is assumed for `F.withKey.cramerShoupHashMod H` under
-  `F.withKeySetup (fun n => PMF.pure (d n)) keyLen` on its well-formed inputs.
+  resistance is assumed for `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed
+  setup drawing a uniform `keyLen n`-bit key paired with `d n` on its well-formed inputs.
 * **Hash assumption**: following [BonehShoup2023], Exercise 12.27, which declares
   $H' : \mathbb{G}^3 \times \mathcal{D} \to \mathbb{Z}_q$, the theorems assume collision
   resistance of the keyed hash on the words that `isCramerShoupHashInput` accepts with
-  `isElemWithKey F.isElem`, the encodings of $\mathbb{G}^3 \times \mathcal{D}$. With associated
+  `F.isElem`, the encodings of $\mathbb{G}^3 \times \mathcal{D}$. With associated
   data, $\mathcal{D} = \{0,1\}^*$, because decryption hashes any associated-data word; a general
   $\mathcal{D}$ is open (#5293).
   [CramerShoup2003], Theorem 1 (Section 6.2), needs only target collision resistance, which is
@@ -112,15 +112,16 @@ it needs decryption to reject associated data outside $\mathcal{D}$. This is
 `isElem`, `hisElem`, or `hmem` parameters). -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey F.isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput true F.isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -139,15 +140,16 @@ $\mathbb{G}^3 \times \mathcal{D}$, here with $\mathcal{D} = \{[]\}$:
 parameters). -/
 theorem DDH.indcca2On_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey F.isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput false F.isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
@@ -165,15 +167,16 @@ $\mathcal{D} = \{[]\}$: `PrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerSh
 `DecodablePrimeOrderGroupFamily`. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
-    {H : F.withKey.Desc × List Bool → List Bool}
+    {H : (F.Desc × List Bool) × List Bool → List Bool}
     {d : ℕ → F.Desc} {keyLen : ℕ → ℕ}
     (hH : ComputableInPolyTime H (encProd F.withKey.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary)
     (hDDH : F.toPrimeOrderGroupFamily.DDH (fun n => PMF.pure (d n)))
-    (hCR : CollisionResistantForOn F.withKey.encDesc
-      (F.withKeySetup (fun n => PMF.pure (d n)) keyLen) (F.withKey.cramerShoupHashMod H)
-      (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey F.isElem)))
+    (hCR : CollisionResistantForOn (encProd F.encDesc encBits)
+      (fun n => (ProbComp.eval (BitString.sampleList (keyLen n))).map fun hk => (d n, hk))
+      (fun (p : F.Desc × List Bool) x => (ofBits (H (p, x)) : ZMod (F.order p.1)))
+      (fun _ p => F.toPrimeOrderGroupFamily.isCramerShoupHashInput false F.isElem p.1))
     {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n)
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :

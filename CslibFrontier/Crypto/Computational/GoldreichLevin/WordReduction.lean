@@ -183,12 +183,11 @@ theorem negligible_parityPrediction {f : List Bool → List Bool} (hf : OneWay f
     Negligible (fun n => Game.guessingAdvantage
       (ProbComp.eval (parityPredictionGame f adversary n))) := by
   obtain ⟨c, d, evaluate, hefficient, hrealize⟩ := hPPT.on.exists_seeded_evaluator
-  simp only [eval_parityPredictionGame f adversary evaluate c d
-    (fun n input => hrealize (n, input))]
-  apply negligible_prediction_of_negligible_inversion
-  intro degree
-  simpa only [eval_wordInversionGame f] using
+  refine negligible_of_le_inv_precision_add (C := 8) (fun degree n => ?_) fun degree =>
     hf.inversion_negligible _ (isPPT_wordInverter hf.polyTime hefficient c d degree)
+  simpa only [Game.coe_guessingAdvantage, Game.coe_succProbability, NNReal.coe_ofNat] using
+    word_prediction_advantage_le f adversary evaluate c d
+      (fun n input => hrealize (n, input)) degree n
 
 /-- One efficient typed evaluator witnesses the concrete reduction at every precision degree.
 When `f` is efficient, `isPPT_wordInverter` certifies each resulting inverter. -/
