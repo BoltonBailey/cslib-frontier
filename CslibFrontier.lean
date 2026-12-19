@@ -8439,6 +8439,7 @@ public import CslibFrontier.Computability.Distributed.ChandyLamport.Basic
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkLoop
 public import CslibFrontier.DataStructure.Dictionary.CuckooHashing.StashZero
+public import CslibFrontier.Foundations.Data.Code.MRRW2.Finite
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Sampled
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder.Ordered
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedLabel
@@ -9273,6 +9274,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 public import CslibFrontier.Foundations.Data.List.Lex
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Reduction
 public import CslibFrontier.DataStructure.Paging.Marking
+public import CslibFrontier.Foundations.Data.Code.MRRW2.Asymptotic
 public import CslibFrontier.Foundations.Computability.KleeneTree
 public import CslibFrontier.Crypto.Computational.TCRSignature.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.OperatorScalingDecision
@@ -12149,6 +12151,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.MidpointSystem
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Salted
 public import CslibFrontier.Crypto.Protocols.PIR.Basic
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
+public import CslibFrontier.Foundations.Data.Code.MRRW2.Scheme
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Parameters
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows
@@ -14826,6 +14829,7 @@ public import CslibFrontier.Computability.Communication.NOF.ExactlyNMulti.Behren
 public import CslibFrontier.Probability.BitString.UniformSplit
 public import CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed
 public import CslibFrontier.Crypto.Primitives.PRF.IdealPermModel
+public import CslibFrontier.Foundations.Data.Code.MRRW2.Hahn
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
