@@ -32,6 +32,7 @@ definitions of propositions.
 
 ## Main results
 
+* `Cslib.Polyhedra.Hirsch.subpolynomial_one`: the constant sequence `1` is subpolynomial.
 * `Cslib.Polyhedra.Hirsch.not_polynomialHirsch_of_main`: `MainTheorem` implies that the
   polynomial Hirsch conjecture fails.
 
@@ -61,6 +62,12 @@ namespace Cslib.Polyhedra.Hirsch
 eventually at most `n^ε`. -/
 def Subpolynomial (seq : ℕ → ℕ) : Prop :=
   ∀ eps : ℝ, 0 < eps → ∀ᶠ n : ℕ in atTop, (seq n : ℝ) ≤ (n : ℝ) ^ eps
+
+/-- The constant sequence `1` is subpolynomial. -/
+theorem subpolynomial_one : Subpolynomial (fun _ => 1) := by
+  intro eps he
+  filter_upwards [eventually_ge_atTop 1] with n hn
+  simpa using Real.one_le_rpow (show (1 : ℝ) ≤ n by exact_mod_cast hn) he.le
 
 /-- A sequence of natural numbers is **superpolynomial**, `n^{ω(1)}`: for every real exponent `e` it
 is eventually at least `n^e`. -/
@@ -129,11 +136,7 @@ not proved here, implies that the polynomial Hirsch conjecture fails. This is th
 after Theorem 1.1 in [OpenAI2026Hirsch]: take `s(n) = 1`. -/
 theorem not_polynomialHirsch_of_main (main : MainTheorem) : ¬ PolynomialHirsch := by
   rintro ⟨coeff, power, bound⟩
-  have sub : Subpolynomial (fun _ => 1) := by
-    intro eps he
-    filter_upwards [eventually_ge_atTop 1] with n hn
-    simpa using Real.one_le_rpow (show (1 : ℝ) ≤ n by exact_mod_cast hn) he.le
-  obtain ⟨family, hf, _, hg, _⟩ := main _ (fun _ => Nat.zero_lt_one) sub
+  obtain ⟨family, hf, _, hg, _⟩ := main _ (fun _ => Nat.zero_lt_one) subpolynomial_one
   obtain ⟨n, ⟨hs, hc, he⟩, hd, hn⟩ :=
     (hf.and ((hg (power + 1 : ℕ)).and (eventually_gt_atTop (coeff * 2 ^ power)))).exists
   rw [Real.rpow_natCast] at hd

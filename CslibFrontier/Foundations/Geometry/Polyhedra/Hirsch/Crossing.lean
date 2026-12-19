@@ -9,18 +9,14 @@ module
 
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Asymptotics
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Blocking
-import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# From finite-scale crossing seeds to `CapLemma`, `MainTheorem`, and `ExcessTheorem`
+# From finite-scale crossing seeds to `CapLemma`
 
 Defines the finite-scale crossing interface `Cslib.Polyhedra.Hirsch.FiniteScale` (via `Episodes`,
-`Spans`, `Segments`, `CrossingBound`, and `CrossingSeed`) and proves the conditional reduction step
-`Cslib.Polyhedra.Hirsch.cap_of_crossing : FiniteScale → CapLemma`, together with its immediate
-corollaries `main_of_crossing`, `excess_of_crossing`, and `not_polynomialHirsch_of_crossing`.
-Neither `FiniteScale`, `CapLemma`, `MainTheorem`, nor `ExcessTheorem` is proved unconditionally
-here (`#9001`).
+`Spans`, `Segments`, `CrossingBound`, and `CrossingSeed`) and proves the reduction step
+`Cslib.Polyhedra.Hirsch.cap_of_crossing : FiniteScale → CapLemma`.
 
 ## Main definitions
 
@@ -38,10 +34,7 @@ here (`#9001`).
   by at least `8 / scale` spans some episode of `grid scale`.
 * `Cslib.Polyhedra.Hirsch.cappedSeed_of_grid`: capping and rationalizing a `CrossingSeed` over
   `grid scale` yields a `CappedSeed`.
-* `Cslib.Polyhedra.Hirsch.cap_of_crossing`, `Cslib.Polyhedra.Hirsch.main_of_crossing`,
-  `Cslib.Polyhedra.Hirsch.excess_of_crossing`,
-  `Cslib.Polyhedra.Hirsch.not_polynomialHirsch_of_crossing`: conditional reductions from
-  `FiniteScale` to `CapLemma`, `MainTheorem`, `ExcessTheorem`, and `¬ PolynomialHirsch`.
+* `Cslib.Polyhedra.Hirsch.cap_of_crossing`: reduction from `FiniteScale` to `CapLemma`.
 
 ## Implementation notes
 
@@ -233,17 +226,5 @@ theorem cap_of_crossing (seed : FiniteScale) : CapLemma := by
       gcongr
       omega
   exact cappedSeed_of_grid (by omega) hscale hg.le (hh mult hm _)
-
-/-- Conditional step toward [OpenAI2026Hirsch, Theorem 1.1]: `FiniteScale` implies `MainTheorem`. -/
-theorem main_of_crossing (seed : FiniteScale) : MainTheorem := main_of_cap (cap_of_crossing seed)
-
-/-- Conditional step toward [OpenAI2026Hirsch, Theorem 1.2]: `FiniteScale` implies
-`ExcessTheorem`. -/
-theorem excess_of_crossing (seed : FiniteScale) : ExcessTheorem :=
-  excess_of_cap (cap_of_crossing seed)
-
-/-- Conditional step refuting the polynomial Hirsch conjecture from `FiniteScale`. -/
-theorem not_polynomialHirsch_of_crossing (seed : FiniteScale) : ¬ PolynomialHirsch :=
-  not_polynomialHirsch_of_main (main_of_crossing seed)
 
 end Cslib.Polyhedra.Hirsch

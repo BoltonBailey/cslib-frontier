@@ -4,11 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: OpenAI, Andrew Barnes
 -/
 
+import CslibFrontier.Algorithms.Lean.Simplex.HirschLowerBound
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Main
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
@@ -424,5 +426,60 @@ example :
   obtain ⟨height, hseed⟩ := hev.exists
   exact ⟨hdel, Hirsch.Layer.numericalLayers, Hirsch.scheduler, Hirsch.finiteScale,
     base, gamma, height, hbase, hgamma, hseed 1 le_rfl⟩
+
+/-! ### Unconditional Hirsch disproof and concrete simplex bridge on the unit square -/
+
+/-- Unconditional disproof of the polynomial Hirsch conjecture, Theorem 1.1 (`main`,
+`theorem_1_1`, `superpolynomial_graph_diameter`, `graph_diameter_beats_polynomials`), and
+Theorem 1.2 (`theorem_1_2`). -/
+example :
+    ¬ Hirsch.PolynomialHirsch ∧ Hirsch.MainTheorem ∧ Hirsch.ExcessTheorem ∧
+      ∃ poly : RationalHPolytope, IsSimple poly.body ∧ (faceGraph poly.body 1).Connected ∧
+        (poly.facetCount : ℝ) ^ (3 : ℕ) < (faceGraph poly.body 1).diam := by
+  obtain ⟨F, hF, -, hbeat⟩ := Hirsch.graph_diameter_beats_polynomials
+  obtain ⟨n, ⟨hs, hc, hfac⟩, hgt⟩ := (hF.and (hbeat (Polynomial.X ^ 3))).exists
+  refine ⟨Hirsch.not_polynomialHirsch, Hirsch.main, Hirsch.theorem_1_2, F n, hs, hc, ?_⟩
+  simpa [hfac] using hgt
+
+/-- Concrete check of `PolytopeLP.exists_of_regular`, `dist_le_of_pivotChain`,
+`objRange_bounds_of_approx`, `gap_of_optimal_dict`, and `gap_of_dict_pair` on the unit square
+anchored at `sumObjective.low` (`bottom`). -/
+example :
+    ∃ P : Cslib.Algorithms.Lean.Simplex.PolytopeLP square isRegular sumObjective.low,
+      P.ineqs = 2 ∧ (∀ i, 0 < P.b i) ∧
+      (∀ (c : Fin square.dimension → ℚ) (k : ℕ) (D' : Cslib.Algorithms.Lean.Simplex.Dictionary _ ℚ)
+        (hch : (P.toStandardLP c).dict.PivotChain D' k),
+        P.vertexOf D' hch.equivalent (hch.feasible_right (P.toStandardLP c).dict_feasible) = top →
+          2 ≤ k) ∧
+      ∃ c : Fin square.dimension → ℚ,
+        (3 / 2 : ℝ) ≤ (P.toStandardLP c).objRange ∧ (P.toStandardLP c).objRange ≤ 5 / 2 ∧
+        (∀ D' (heq : (P.toStandardLP c).dict.Equivalent D') (hf : D'.Feasible),
+          (∀ j ∉ D'.basis, D'.objCoeff j ≤ 0) →
+            (1 / 2 : ℝ) ≤ sumObjective.gap (P.vertexOf D' heq hf) sumObjective.low) ∧
+        (∀ D₀ D₁ (heq₀ : (P.toStandardLP c).dict.Equivalent D₀) (hf₀ : D₀.Feasible)
+          (heq₁ : (P.toStandardLP c).dict.Equivalent D₁) (hf₁ : D₁.Feasible),
+          |(((D₁.objConst - D₀.objConst : ℚ) : ℝ))| - 1 / 2 ≤
+            |sumObjective.lin (P.vertexOf D₁ heq₁ hf₁).val -
+              sumObjective.lin (P.vertexOf D₀ heq₀ hf₀).val|) := by
+  obtain ⟨P⟩ :=
+    Cslib.Algorithms.Lean.Simplex.PolytopeLP.exists_of_regular square isRegular sumObjective.low
+  obtain ⟨c, hc⟩ := P.exists_rat_objective sumObjective (δ := 1 / 4) (by norm_num)
+  have hR : sumObjective.lin sumObjective.high.val - sumObjective.lin sumObjective.low.val = 2 := by
+    change sumForm 1 - sumForm 0 = 2
+    norm_num [sumForm_apply]
+  have hrg := P.objRange_bounds_of_approx hc
+  dsimp only at hrg
+  rw [hR] at hrg
+  refine ⟨P, ?_, P.b_pos, fun c' k D' hch htop => ?_, c, by linarith, by linarith,
+    fun D' heq hf hopt => P.gap_of_optimal_dict (by linarith) hc heq hf hopt,
+    fun D₀ D₁ heq₀ hf₀ heq₁ hf₁ => ?_⟩
+  · have h := P.dim_add_ineqs
+    rw [square_dimension, square_facetCount] at h
+    omega
+  · have hdist := P.dist_le_of_pivotChain (.refl _) (P.toStandardLP c').dict_feasible hch
+    rw [P.vertexOf_dict, htop] at hdist
+    exact dist_bottom_top ▸ hdist
+  · have hp := P.gap_of_dict_pair hc heq₀ hf₀ heq₁ hf₁
+    linarith
 
 end CslibFrontierTests.PolyhedraHirsch

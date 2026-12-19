@@ -10101,6 +10101,19 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [PairSweepInit.lean](../CslibFrontier/Computability/WordRAM/Trace/PairSweepInit.lean) constructs the indexed pair endpoints for an ordered list of wire consumers with an exact instruction count.
 The program supplies the pair-listing step in [the wiring construction](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L162-L178).
 
+<a id="openai-hirsch26"></a>
+## openai-hirsch26
+
+OpenAI.
+*Superpolynomial graph diameter of simple polytopes*, Theorems 1.1 and 1.2.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026Hirsch`; Apache-2.0 Lean 4 source revision `3344da59991ed94f9ba711217b29c1d760badfa6` ([`lean/docs/380.md`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/docs/380.md), [`lean/ComparatorChallenges/Hirsch.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/ComparatorChallenges/Hirsch.lean), [`lean/OAI/Geometry/Hirsch/Main.lean`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/lean/OAI/Geometry/Hirsch/Main.lean), [`build/sections/introduction.tex`](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Superpolynomial-graph-diameter-of-simple-polytopes-November-24-2026/build/sections/introduction.tex)).
+Checked firsthand on 2026-12-19 UTC against `openai/math` at `3344da59991ed94f9ba711217b29c1d760badfa6`: `build/sections/introduction.tex` lines 22–36 (`\label{thm:main}`, Theorem 1.1) and lines 49–58 (`\label{thm:excess}`, Theorem 1.2); `lean/docs/380.md` lines 16–20 and 29–34; and `lean/ComparatorChallenges/Hirsch.lean` lines 19–161.
+The comparator primitives (`IsFace`, `dim`, `facets`, `Simple`, `System`, `Vertex`, `graph`, `Polytope`, `Objective`, `Subpolynomial`, `Superpolynomial`, `Example`) match `Cslib.Polyhedra` one-to-one (`IsPolytopeFace`, `affineDim`, `facets`, `IsSimple`, `InequalitySystem`, `Vertex`, `faceGraph`, `RationalHPolytope`, `RationalHPolytope.Objective`, `Hirsch.Subpolynomial`, `Hirsch.Superpolynomial`, `Hirsch.Example`).
+Ported directly onto `Cslib.Polyhedra` in [Hirsch.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch.lean), [Hirsch/FiniteScale.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch/FiniteScale.lean) (`finiteScale`, `capped`), and [Hirsch/Main.lean](../CslibFrontier/Foundations/Geometry/Polyhedra/Hirsch/Main.lean) (`main`, `theorem_1_1`, `superpolynomial_graph_diameter`, `graph_diameter_beats_polynomials`, `not_polynomialHirsch`, matching `ComparatorChallenges/Hirsch.lean` lines 108–150, and `theorem_1_2`, matching lines 153–160), closing [#9001](https://github.com/cslib-community/cslib-frontier/issues/9001).
+[Simplex/HirschLowerBound.lean](../CslibFrontier/Algorithms/Lean/Simplex/HirschLowerBound.lean) adds a library-original corollary bridging `main_regular` (`moves = 1`) via exact rational affine reduction (`PolytopeLP`) onto `Cslib.Algorithms.Lean.Simplex` (`Dictionary`, `slackDictionary`, `runWith`, `blandStep`, `dantzigStep`), proving `universal_simplex_pivot_lower_bound`, `bland_superpolynomial_lower_bound`, and `dantzig_superpolynomial_lower_bound` with explicit feasible-region boundedness (`IsCompact realFeasibleSet`, `BddAbove feasibleSet`, `BddAbove dict.feasibleSet`).
+Registered in [PolyhedraHirsch.lean](../CslibFrontierResults/Entries/PolyhedraHirsch.lean).
+
 <a id="openai-job-stream26"></a>
 ## openai-job-stream26
 

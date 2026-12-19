@@ -32,6 +32,8 @@ Defines the finite-scale intermediate target `Cslib.Polyhedra.Hirsch.CapLemma` (
 
 * `Cslib.Polyhedra.Hirsch.eventually_scale`: trapping powers of `base ≥ 2` between `n ^ lo` and
   `n ^ hi` whenever `lo < hi` and `0 < hi`.
+* `Cslib.Polyhedra.Hirsch.main_regular_of_cap`: regular-presentation form of `main_of_cap`,
+  retaining `InequalitySystem.IsRegular` for downstream LP reductions.
 * `Cslib.Polyhedra.Hirsch.main_of_cap`: `CapLemma` implies `MainTheorem`
   ([OpenAI2026Hirsch, Theorem 1.1]).
 
@@ -200,9 +202,20 @@ private theorem stage_of_cap (cap : CapLemma) (moves : ℕ → ℕ) (hm : ∀ n,
       _ ≤ _ := hc.trans (Nat.cast_le.mpr ((poly.dist_anti reg (hm n) hallow _ _).trans
         (poly.product_dist pad reg hreg (hm n) first last)))
 
-/-- A step toward [OpenAI2026Hirsch, Theorem 1.1] (`#9001`): `CapLemma`, which is not proved here,
-implies `MainTheorem` by diagonalizing across stages and padding facet counts with polygons. -/
-theorem main_of_cap (cap : CapLemma) : MainTheorem := by
+/-- Regular-presentation version of `main_of_cap`: `CapLemma` produces a family of `Example`s whose
+inequality systems are eventually regular (`IsRegular`), with connected edge graphs, exact facet
+count `n`, subpolynomial dimension, and superpolynomial `moves n`-face-graph distances. -/
+theorem main_regular_of_cap (cap : CapLemma) :
+    ∀ moves : ℕ → ℕ, (∀ n, 0 < moves n) → Subpolynomial moves →
+      ∃ family : ℕ → Example,
+        (∀ᶠ n in atTop, let poly := (family n).poly
+          poly.sys.IsRegular ∧ (faceGraph poly.body 1).Connected ∧ poly.facetCount = n) ∧
+        Subpolynomial (fun n => (family n).poly.dimension) ∧
+        Superpolynomial (fun n => (family n).poly.dist (moves n)
+          (family n).obj.high (family n).obj.low) ∧
+        ∀ alpha : ℝ, 0 < alpha → alpha < 1 → ∀ exponent : ℝ, ∀ᶠ n : ℕ in atTop,
+          ∀ first last : (family n).poly.V, (n : ℝ) ^ (-alpha) ≤ (family n).obj.gap first last →
+            (n : ℝ) ^ exponent ≤ (family n).poly.dist (moves n) first last := by
   classical
   intro moves hm sub
   let good := fun n stage => ∃ ex, StageBound (moves n) n stage ex
@@ -230,7 +243,7 @@ theorem main_of_cap (cap : CapLemma) : MainTheorem := by
       (hn.2.2.2.2 first last hsep)
   refine ⟨family, ?_, ?_, ?_, fun alpha _ ha => separated alpha ha⟩
   · filter_upwards [hlevel 0] with n hn
-    exact ⟨hn.2.1.isSimple, (family n).poly.connected hn.2.1 le_rfl, hn.2.2.1⟩
+    exact ⟨hn.2.1, (family n).poly.connected hn.2.1 le_rfl, hn.2.2.1⟩
   · intro eps he
     obtain ⟨stage, hs, _⟩ := exists_stage he 0
     filter_upwards [hlevel stage, eventually_ge_atTop 1] with n hn hp
@@ -239,5 +252,14 @@ theorem main_of_cap (cap : CapLemma) : MainTheorem := by
   · intro exponent
     filter_upwards [separated 0 zero_lt_one exponent] with n hn
     exact hn _ _ (by simp [RationalHPolytope.Objective.gap_extremes])
+
+/-- A step toward [OpenAI2026Hirsch, Theorem 1.1] (`#9001`): `CapLemma`, which is not proved here,
+implies `MainTheorem` by diagonalizing across stages and padding facet counts with polygons. -/
+theorem main_of_cap (cap : CapLemma) : MainTheorem := by
+  intro moves hm sub
+  obtain ⟨family, hf, hd, hh, hs⟩ := main_regular_of_cap cap moves hm sub
+  refine ⟨family, ?_, hd, hh, hs⟩
+  filter_upwards [hf] with n ⟨hreg, hconn, hfac⟩
+  exact ⟨hreg.isSimple, hconn, hfac⟩
 
 end Cslib.Polyhedra.Hirsch
