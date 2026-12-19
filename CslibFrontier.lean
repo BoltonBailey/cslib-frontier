@@ -2962,6 +2962,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupPro
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting.StepEncoding
 public import CslibFrontier.Probability.StochasticBlockModel.Recovery
 public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann.AdaptiveRound
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distance
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.RingArithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayMotionCorrect
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
@@ -6858,6 +6859,7 @@ public import CslibFrontier.Computability.Streaming.GapHamming.IndexBound
 public import CslibFrontier.Algorithms.Lean.Simplex.KleeMinty
 public import CslibFrontier.Foundations.Quantum.Algebra.CHSHRigidity
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.AdaptiveShrinkageCorrelation
+public import CslibFrontier.Computability.PropertyTesting.Monotonicity.NearSqrtLowerBound.Distribution
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Aggregation
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
 public import CslibFrontier.Probability.SDPI.BinaryChannel

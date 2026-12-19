@@ -846,13 +846,6 @@ private theorem density_far_truncUniqueTermDNF_true {n : ℕ} (hn : 2 ^ 62 ≤ n
   dsimp only
   have : Nonempty (Fin n) := ⟨⟨0, by omega⟩⟩
   set r := Nat.sqrt n / 8
-  have hrel_le_one : ∀ f : BitString n → Bool, relDistMonotone f ≤ 1 := by
-    intro f
-    rw [relDistMonotone_eq, Fintype.card_fin, div_le_one (by positivity)]
-    have h0 : distMonotone f ≤ hammingDist f (fun _ => false) := distMonotone_le monotone_const
-    have h1 : hammingDist f (fun _ => false) ≤ 2 ^ n :=
-      (card_filter_le _ _).trans_eq (by simp)
-    exact_mod_cast h0.trans h1
   have hrev :
       𝔼 ω : TermFamily n r, relDistMonotone (truncUniqueTermDNF true ω) ≤
         (1 / 192 : ℝ) +
@@ -865,7 +858,7 @@ private theorem density_far_truncUniqueTermDNF_true {n : ℕ} (hn : 2 ^ 62 ≤ n
           refine Finset.expect_le_expect fun ω _ => ?_
           by_cases hfar : (1 / 192 : ℝ) ≤ relDistMonotone (truncUniqueTermDNF true ω)
           · rw [ite_eq_left hfar]
-            linarith [hrel_le_one (truncUniqueTermDNF true ω)]
+            linarith [relDistMonotone_le_one (truncUniqueTermDNF true ω)]
           · rw [ite_eq_right hfar]
             linarith [not_le.1 hfar]
       _ = (1 / 192 : ℝ) + 𝔼 ω : TermFamily n r,

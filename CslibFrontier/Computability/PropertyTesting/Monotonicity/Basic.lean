@@ -421,6 +421,14 @@ theorem relDistMonotone_of_monotone {f : (ι → Bool) → Bool} (hf : Monotone 
     relDistMonotone f = 0 := by
   rw [relDistMonotone, distMonotone_eq_zero_iff.2 hf, Nat.cast_zero, zero_div]
 
+/-- Relative distance to monotone is always at most `1`. -/
+theorem relDistMonotone_le_one (f : (ι → Bool) → Bool) : relDistMonotone f ≤ 1 := by
+  rw [relDistMonotone, div_le_one (by positivity)]
+  have h1 : distMonotone f ≤ hammingDist f (fun _ => false) := distMonotone_le monotone_const
+  have h2 : hammingDist f (fun _ => false) ≤ 2 ^ Fintype.card ι :=
+    (Finset.card_filter_le _ _).trans_eq (by simp)
+  exact_mod_cast h1.trans h2
+
 /-! ### The fraction of violated edges -/
 
 /-- The **fraction of violated edges** of `f`: the number of violated edges divided by the

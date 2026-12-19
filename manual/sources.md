@@ -3194,6 +3194,15 @@ Bernard Chazelle.
 Cited by [SoftHeap.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap.lean), [Params.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Params.lean), and [Standard.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Standard.lean) for a single-heap Word-RAM soft-heap step toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624) (`insert`, `extractMin`, and `collectCorrupted`, without `meld` or arbitrary-handle `delete`) parameterized by arbitrary rank threshold `r : ℕ` and `rankThresholdForEps ε` (`0 < ε : ℚ`).
 The dismantling-free binary-tree representation, `defill` (`targetSize r k = 2 ^ ((k - r + 1) / 2)`), `12 / 2 ^ r` `sizeCap` recurrence (`shInv_corrupted_le`), `rankThresholdForEps ε` for arbitrary `0 < ε : ℚ` (extending Theorem 1.1's `0 < ε ≤ 1 / 2`), and `+(r : ℚ)` baseline credit in `itemPhi` are that module's self-contained Word-RAM adaptation rather than locators claimed from `Chazelle2000`.
 
+<a id="chenchencuipiresstockwell2025"></a>
+## chenchencuipiresstockwell2025
+
+Mark Chen, Xi Chen, Hao Cui, William Pires and Jonah Stockwell.
+"Boolean Function Monotonicity Testing Requires (Almost) $n^{1/2}$ Queries."
+Preprint arXiv:2511.04558v2, https://arxiv.org/abs/2511.04558 (bibliography key `ChenChenCuiPiresStockwell2025`).
+Inspected firsthand from the arXiv:2511.04558v2 LaTeX source (`Standard_Model.tex`) on 2026-12-19 UTC: Section 1 Theorem 1 (adaptive two-sided `Ω(n ^ (1 / 2 - c))` lower bound), Section 3.1 Definition 7 and Lemma 8 (multiplexer trees, unique activation paths, and monotonicity of `Γ_M`), Section 3.2–3.3 Lemmas 9–10 (`D_yes` monotonicity and `D_no` constant distance from monotone with constant probability), Section 3.4–3.5 Facts 11–12, Definitions 13–14, Lemma 15, and Fact 16 (stronger-oracle outcomes, product consistency, dangerous sets, safe outcomes, and likelihood ratio), and Section 4 Theorem 17, Definition 18, Lemmas 19–20, Claims 21–22, Fact 23, Corollaries 24–25, Lemma 26 (Smoothing Lemma), Lemma 27, and Claim 28 (fixed-`ℓ` adaptive `Ω̃(n ^ (1 / 2 - 1 / (4ℓ + 2)))` lower bound).
+Cited by [Distribution.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/NearSqrtLowerBound/Distribution.lean) and [Distance.lean](../CslibFrontier/Computability/PropertyTesting/Monotonicity/NearSqrtLowerBound/Distance.lean).
+
 <a id="chendeng06"></a>
 ## chendeng06
 
