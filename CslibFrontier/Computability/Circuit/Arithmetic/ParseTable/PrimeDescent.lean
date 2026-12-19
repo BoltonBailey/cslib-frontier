@@ -35,6 +35,15 @@ open MvPolynomial
 /-- Indices of the output coefficient vector, including monomials with repeated variables. -/
 abbrev DegreeIndex (m n : ℕ) := {v : Fin m →₀ ℕ // v.degree = n}
 
+noncomputable section
+
+/-- The degree-`n` exponent vectors in `m` variables, as a finite type. It is not a global
+instance; modules that need it enable it with `attribute [local instance]`. -/
+local instance degreeIndexFintype (m n : ℕ) : Fintype (DegreeIndex m n) :=
+  @Fintype.ofFinite _ (Finsupp.finite_of_degree_eq (σ := Fin m) n).to_subtype
+
+end
+
 /-- All coefficient vectors obtained by specializing the parameters of the degree-`n` table. -/
 noncomputable def coefficientImage (K : Type*) [Field K] (m s n : ℕ) : Set (DegreeIndex m n → K) :=
   Set.range fun x : Param m s n → K => fun v => spec x (coord m s n v.val)

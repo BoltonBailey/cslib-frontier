@@ -2574,6 +2574,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Reducti
 public import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.Probabilistic
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.Projection
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EffectiveColumn
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.BlockNetworks
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.Lie
 public import CslibFrontier.Crypto.Computational.Lattice.ScoreDecoder
