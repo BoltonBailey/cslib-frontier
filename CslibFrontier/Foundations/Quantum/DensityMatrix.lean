@@ -47,6 +47,7 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 
 ## Main results
 
+* `Cslib.Quantum.nonempty_of_isDensityMatrix`: any register carrying a density matrix is nonempty.
 * `Cslib.Quantum.isDensityMatrix_pureState`: `|ψ⟩⟨ψ|` is a density matrix for a unit vector `ψ`.
 * `Cslib.Quantum.isDensityMatrix_invCard_smul_one`: `(1 / |ι|) • 1` is a density matrix on a
   nonempty finite register.
@@ -89,6 +90,17 @@ structure IsDensityMatrix [Fintype ι] (ρ : Matrix ι ι ℂ) : Prop where
   posSemidef : ρ.PosSemidef
   /-- A density matrix has trace one. -/
   trace_eq_one : ρ.trace = 1
+
+/-- Any register carrying a density matrix is nonempty. -/
+theorem nonempty_of_isDensityMatrix [Fintype ι] {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    Nonempty ι := by
+  by_contra h
+  rw [not_nonempty_iff] at h
+  have h0 : ρ.trace = 0 := by
+    simp only [Matrix.trace, Finset.univ_eq_empty, Finset.sum_empty]
+  have h1 := hρ.trace_eq_one
+  rw [h0] at h1
+  exact zero_ne_one h1
 
 /-- The **pure state** `|ψ⟩⟨ψ|`, with entries `ψᵢ conj ψⱼ`. -/
 noncomputable def pureState (ψ : EuclideanSpace ℂ ι) : Matrix ι ι ℂ :=

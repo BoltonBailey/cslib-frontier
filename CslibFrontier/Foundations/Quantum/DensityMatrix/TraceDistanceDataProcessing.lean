@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 public import CslibFrontier.Foundations.Quantum.POVM.Density
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Spectrum
@@ -73,11 +74,13 @@ total variation distance. Using `Matrix.traceNorm_eq_max_re_trace`
   and attainment by the nonnegative-eigenspace projector for Hermitian matrices.
 * `Cslib.Quantum.traceDistance_eq_zero_iff`, `Cslib.Quantum.traceDistance_comm`,
   `Cslib.Quantum.traceDistance_triangle`, `Cslib.Quantum.traceDistance_le_one`,
-  `Cslib.Quantum.traceDistance_sum_smul_le`: metric and joint-convexity laws for `traceDistance`.
-* `Cslib.Quantum.traceDistance_densityConj`, `Cslib.Quantum.traceDistance_partialTraceRight_le`,
+  `Cslib.Quantum.traceDistance_sum_smul_le`, `Cslib.Quantum.traceDistance_blockDiagonal`: metric,
+  joint-convexity, and block-diagonal decomposition laws for `traceDistance`.
+* `Cslib.Quantum.traceDistance_densityConj`, `Cslib.Quantum.traceDistance_conj_unitary`,
+  `Cslib.Quantum.traceDistance_submatrix_equiv`, `Cslib.Quantum.traceDistance_partialTraceRight_le`,
   `Cslib.Quantum.traceDistance_partialTraceLeft_le`, `Cslib.Quantum.traceDistance_kraus_le`:
-  invariance under rectangular isometries and data processing under partial trace and CPTP Kraus
-  channels.
+  invariance under rectangular isometries, unitaries, and index relabelings, and data processing
+  under partial trace and CPTP Kraus channels.
 * `Cslib.Quantum.re_trace_mul_sub_le_traceDistance`, `Cslib.Quantum.re_trace_nonnegProj_mul_sub`:
   variational characterization of `traceDistance` as the maximum of `re Tr(E (ρ - σ))` over
   effects `0 ≤ E ≤ 1`.
@@ -330,6 +333,38 @@ theorem traceDistance_sum_smul_le {α : Type*} (s : Finset α) (p : α → ℝ)
   rw [hdiv]
   exact div_le_div_of_nonneg_right hsum (by norm_num)
 
+/-- The trace norm of a block-diagonal matrix is the sum of the trace norms of its blocks. -/
+private theorem traceNorm_blockDiagonal {X : Type*} [Fintype X] [DecidableEq X]
+    (A : X → Matrix ι ι ℂ) :
+    (Matrix.blockDiagonal A).traceNorm = ∑ x, (A x).traceNorm := by
+  unfold Matrix.traceNorm
+  have hgram : (Matrix.blockDiagonal A)ᴴ * Matrix.blockDiagonal A =
+      Matrix.blockDiagonal fun x => (A x)ᴴ * A x := by
+    rw [Matrix.blockDiagonal_conjTranspose, ← Matrix.blockDiagonal_mul]
+  let B (x : X) : Matrix ι ι ℂ := CFC.sqrt ((A x)ᴴ * A x)
+  have hB_psd (x : X) : (B x).PosSemidef :=
+    Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
+  have hB_sq (x : X) : B x * B x = (A x)ᴴ * A x :=
+    CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self (A x)).nonneg
+  have hsqrt : CFC.sqrt (Matrix.blockDiagonal fun x => (A x)ᴴ * A x) =
+      Matrix.blockDiagonal B := by
+    refine CFC.sqrt_unique (b := Matrix.blockDiagonal B) ?_
+      (Matrix.posSemidef_blockDiagonal hB_psd).nonneg
+    rw [← Matrix.blockDiagonal_mul B B]
+    exact congrArg Matrix.blockDiagonal (funext hB_sq)
+  rw [hgram, hsqrt, Matrix.trace_blockDiagonal, Complex.re_sum]
+
+/-- The trace distance between two block-diagonal matrices is the sum of blockwise trace
+distances. -/
+@[simp, scoped grind =]
+theorem traceDistance_blockDiagonal {X : Type*} [Fintype X] [DecidableEq X]
+    (A B : X → Matrix ι ι ℂ) :
+    traceDistance (Matrix.blockDiagonal A) (Matrix.blockDiagonal B) =
+      ∑ x, traceDistance (A x) (B x) := by
+  unfold traceDistance
+  rw [← Matrix.blockDiagonal_sub, traceNorm_blockDiagonal, Finset.sum_div]
+  rfl
+
 end MetricAndConvexity
 
 /-! ### Data-processing inequality under isometries, partial trace, and CPTP Kraus channels -/
@@ -351,6 +386,21 @@ theorem traceDistance_conj_unitary {ι : Type*} [Fintype ι] [DecidableEq ι]
     traceDistance (U * ρ * Uᴴ) (U * σ * Uᴴ) = traceDistance ρ σ := by
   have hUU : Uᴴ * U = 1 := (mem_unitaryGroup_iff').mp hU
   simpa only [densityConj_apply] using traceDistance_densityConj hUU ρ σ
+
+/-- Relabeling both matrix coordinates by an equivalence preserves trace distance. -/
+@[simp, scoped grind =]
+theorem traceDistance_submatrix_equiv {ι κ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] (e : κ ≃ ι) (ρ σ : Matrix ι ι ℂ) :
+    traceDistance (ρ.submatrix e e) (σ.submatrix e e) = traceDistance ρ σ := by
+  let V : Matrix κ ι ℂ := Matrix.of fun k i => if e k = i then (1 : ℂ) else 0
+  have hV : Vᴴ * V = 1 := by
+    ext i j
+    simp [V, Matrix.mul_apply, Matrix.one_apply, ← e.eq_symm_apply, eq_comm]
+  have hconj (M : Matrix ι ι ℂ) : densityConj V M = M.submatrix e e := by
+    ext k l
+    simp [densityConj_apply, V, Matrix.mul_apply, eq_comm]
+  rw [← hconj ρ, ← hconj σ]
+  exact traceDistance_densityConj hV ρ σ
 
 /-- Tracing out the second register cannot increase the trace norm. -/
 theorem traceNorm_partialTraceRight_le {ι κ : Type*} [Fintype ι] [DecidableEq ι]

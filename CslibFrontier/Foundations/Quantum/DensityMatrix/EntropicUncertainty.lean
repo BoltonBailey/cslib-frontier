@@ -104,15 +104,6 @@ private theorem trace_mul_re_le_of_le {ι : Type*} [Fintype ι]
   rw [Matrix.sub_mul, Matrix.trace_sub, Complex.sub_re] at hnn
   linarith
 
-private theorem nonempty_of_isDensityMatrix {ι : Type*} [Fintype ι]
-    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) : Nonempty ι := by
-  by_contra h
-  rw [not_nonempty_iff] at h
-  have h0 : ρ.trace = 0 := by
-    simp only [Matrix.trace, Matrix.diag, Finset.univ_eq_empty, Finset.sum_empty]
-  rw [hρ.trace_eq_one] at h0
-  exact one_ne_zero h0
-
 private theorem isDensityMatrix_maximallyMixed {ι : Type*} [Fintype ι] [DecidableEq ι]
     [Nonempty ι] :
     IsDensityMatrix (((Fintype.card ι : ℝ)⁻¹ : ℂ) • (1 : Matrix ι ι ℂ)) := by
