@@ -6,41 +6,51 @@
 
 Usage:
   python3 scripts/pr_preflight.py [--base origin/main] [--title "feat(Area): ..."] \\
-      [--body-file pr_body.md] [--jobs 4] [--require-noreply] [--json]
+      [--body-file pr_body.md] [--jobs 4] [--require-noreply] [--strict] \\
+      [--with-lean] [--json]
 
 Run BEFORE `git push` / `gh pr create` to verify:
 1. Branch sanity & title/body-vs-diff coherence: non-empty diff since `--base`, clean working
    tree advisory, CI conventional-title syntax (`pr-title.yml`), and verification that the
    scope/files/symbols advertised in `--title` and `--body-file` are touched by the diff
    (catching mis-pushed branches immediately).
-2. `Quality pass:` (`Q1`–`Q5`) completeness on library PRs via `scripts/check_quality_pass.py`.
+2. `Quality pass:` (`Q1`–`Q5`) completeness on library PRs via `scripts/check_quality_pass.py`
+   (covering uncommitted and untracked working-tree library files as well as committed diffs),
+   plus advisory PR-body declaration name validation via `scripts/check_pr_names.py` when
+   `--body-file` is passed and `.lake/packages` is present (promoted to `FAIL` under `--strict`).
 3. Scope coherence & stacked-chain limits: flags unrelated top-level `CslibFrontier/` areas
-   with no direct cross-area `CslibFrontier.<Area>` import from any changed file, validates
-   `Depends-on:` syntax (`scripts/queue_depends.py`), and enforces the `--stack-depth` cap
-   (`<= 3` open layers per `policy/review.md#stacked-chains`).
+   with no direct cross-area `CslibFrontier.<Area>` import from any changed file, prints a
+   non-blocking note when a PR mixes `CslibFrontier/` library edits with
+   `CslibFrontierResults/Entries/` registry files, validates `Depends-on:` syntax
+   (`scripts/queue_depends.py`), and enforces the `--stack-depth` cap (`<= 3` open layers per
+   `policy/review.md#stacked-chains`).
 4. Parallel chained fast repository checks (`check_hygiene.py`, `check_root_namespaces.py`,
    `check_changed_files.py --source-only`, `check_encoding_readability.py`,
-   `check_foundations_layering.py`, `check_hub_impact.py`, `proof_lengths.py`,
+   `check_foundations_layering.py`, `check_hub_impact.py`, `proof_lengths.py` with explicit
+   `>100L` standalone and single-use `private` split-chain highlights,
    `results_registry.py --from-source`, `check_bib_sources.py --check`, and
-   `check_operator_manual.py` when `manual/` files change).
+   `check_operator_manual.py` when `manual/` files change). With `--with-lean`, also runs
+   `proof_copies.py` plus freshness-gated compiled checks (`parallel_defs.py` for definitions and
+   `--theorems`, and all four `frontier_lint.py` modes: `tactics`, `dead-code`,
+   `dead-code --pure-imports`, `projections`), skipping cleanly whenever `.lake` outputs or
+   `.lake/build/bin/frontier_lint` are absent or stale.
 5. Author/committer identity hygiene and zero leftover merge conflict markers or
    comment/string-masked forbidden Lean constructs (`sorry`, `native_decide`, custom `axiom`,
    and `opaque` in `CslibFrontier/`, reusing `scripts/check_hygiene.py` and `lean_source.masks`).
 
 Scope & limitations:
-- This source-only preflight complements — and never replaces — `lake build`, `lake lint`,
-  `scripts/check.sh`, or full CI (`scripts/full_check.py`).
-- Unlike `scripts/check.sh --pre-push` (which runs `check_operator_manual.py`,
-  `test_operator_manual.py`, and `scripts/full_check.py --advisory-only` — including
-  `proof_copies.py`, `check_pr_names.py`, and compiled-artifact advisories when fresh), this tool
-  focuses on fast parallel source-only blocking ratchets plus pre-push
-  branch/title/body/identity/marker checks and `--json` output.
+- This preflight complements — and never replaces — `lake build`, `lake lint`, `scripts/check.sh`,
+  or full CI (`scripts/full_check.py`).
+- Default mode is fast and source-only; pass `--with-lean` after building changed modules to
+  include freshness-gated compiled checks (`frontier_lint.py` and `parallel_defs.py`) plus
+  `proof_copies.py` in one report, and `--strict` to fail on any advisory `WARN`.
   CI `source-checks` also runs `check_timem.py`, `check_hardness_assumptions.py`,
   `check_reduction_witnesses.py`, `check_docs.py`, and whole-repo `check_hygiene.py`.
 - `--root` executes scripts under `<root>/scripts/`; point `--root` only at trusted checkouts.
 
-Exit codes: 0 when no check fails, 1 when any check fails (including non-zero exit or timeout of
-an advisory checker), 2 on usage/git/operational error.
+Exit codes: 0 when no check fails (and no check warns under `--strict`), 1 when any check fails
+(including non-zero exit or timeout of an advisory checker, or any `WARN` under `--strict`), 2 on
+usage/git/operational error.
 """
 
 from __future__ import annotations
@@ -50,10 +60,12 @@ from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -66,6 +78,7 @@ import check_hub_impact as chi  # noqa: E402
 import check_hygiene as ch  # noqa: E402
 import check_pr_names as cpn  # noqa: E402
 import check_quality_pass as cqp  # noqa: E402
+import full_check as fc  # noqa: E402
 from lean_source import masks  # noqa: E402
 import queue_depends as qd  # noqa: E402
 
@@ -79,12 +92,17 @@ DEFAULT_MAX_STACK_DEPTH = 3
 LARGE_FILE_COUNT_WARN = 30
 LARGE_LEAN_ADD_LINES_WARN = 3000
 MAX_UNSQUASHED_COMMITS_WARN = 20
+PROOF_HIGHLIGHT_THRESHOLD = 100
 GIT_TIMEOUT_S = 60
 REPO_CHECK_TIMEOUT_S = 120
 
 PREFLIGHT_DISCLAIMER = (
     "Source-only preflight complements (never replaces) `lake build`, `lake lint`, "
     "`scripts/check.sh`, and full CI."
+)
+PREFLIGHT_WITH_LEAN_DISCLAIMER = (
+    "Local preflight (including freshness-gated compiled checks) complements "
+    "(never replaces) `lake build`, `lake lint`, `scripts/check.sh`, and full CI."
 )
 
 # Generic conventional-commit scopes that do not name a specific directory or Lean module path.
@@ -192,6 +210,10 @@ CONFLICT_MID_RE = re.compile(r"^={7}$")
 
 _HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _ZERO_LONG_PROOFS_RE = re.compile(r"(?m)^0 added or lengthened proofs over\b")
+_LONG_PROOF_BULLET_RE = re.compile(r"^- (\d+) lines: `([^`]+)` \(([^)]+)\)")
+_PRIVATE_SPLIT_BULLET_RE = re.compile(
+    r"^- (\d+) lines \((\d+) combined with ([^)]+)\): `([^`]+)` \(([^)]+)\)"
+)
 _HUB_IMPACT_HIT_RE = re.compile(r"(?m)^(?:hub-impact|heavy-leaf-import):")
 _HUB_IMPACT_CLEAN_RE = re.compile(r"(?m)^no modified library modules exceed\b")
 _PROOF_LENGTHS_EXTRA_NOTICES = (
@@ -201,6 +223,11 @@ _PROOF_LENGTHS_EXTRA_NOTICES = (
     "single-use private proof-split",
     "per-file proof-body summary",
 )
+_ADVISORY_SKIP_LINE_RE = re.compile(
+    r"(?mi)^(?:(?:repeated-proof-block|parallel-definition|duplicate-statement|"
+    r"tactic adoption and hygiene)\s+notice|unused private and pure-lemma imports)\s+skipped:"
+)
+_PR_NAMES_ALL_OK_RE = re.compile(r"(?m)^all \d+ backticked names\b.*declared\b")
 
 
 class PreflightError(Exception):
@@ -1030,6 +1057,21 @@ def check_scope_coherence(
             else:
                 has_warn = True
 
+    info_notes: list[str] = []
+    lib_files = [p for p in snap.all_changed if p.startswith("CslibFrontier/")]
+    entry_files = [
+        p for p in snap.all_changed if p.startswith("CslibFrontierResults/Entries/")
+    ]
+    if lib_files and entry_files:
+        sample = ", ".join(f"`{p}`" for p in entry_files[:3])
+        more = f" (+{len(entry_files) - 3} more)" if len(entry_files) > 3 else ""
+        info_notes.append(
+            f"Note (non-blocking): mixes `CslibFrontier/` ({len(lib_files)} file(s)) and "
+            f"`CslibFrontierResults/Entries/` ({len(entry_files)} file(s): {sample}{more}) — "
+            "optional: consider splitting `Entries/` into a separate registry PR if "
+            "primary-source verification is still pending."
+        )
+
     if body_text is not None:
         declared = qd.parse(body_text)
         if declared.malformed:
@@ -1069,17 +1111,19 @@ def check_scope_coherence(
 
     status = "FAIL" if has_fail else ("WARN" if has_warn else "PASS")
     area_note = f"{len(areas)} library area(s)" if areas else "non-library scope"
-    summary = (
-        f"{area_note}, {len(non_agg)} file(s), +{added_lean} Lean line(s)"
-        if status == "PASS"
-        else details[0]
-    )
+    all_details = [*details, *info_notes]
+    if status == "PASS":
+        summary = f"{area_note}, {len(non_agg)} file(s), +{added_lean} Lean line(s)"
+        if info_notes:
+            summary += " (note: also touches CslibFrontierResults/Entries/)"
+    else:
+        summary = details[0]
     return CheckResult(
         name="scope-coherence",
         status=status,
         duration_s=time.monotonic() - t0,
         summary=summary,
-        details=tuple(details),
+        details=tuple(all_details),
     )
 
 
@@ -1290,6 +1334,132 @@ class RepoCheckSpec:
     cmd: tuple[str, ...]
     advisory: bool = False
     skip_reason: str | None = None
+    extra_advisories: tuple[str, ...] = ()
+
+
+def _lean_outputs_skip_reason(
+    root: Path,
+    base: str,
+    untracked: tuple[str, ...],
+    roots: tuple[str, ...],
+    *,
+    need_ilean: bool,
+) -> str | None:
+    """Reuse `full_check._changed_outputs_skip_reason` and also verify untracked Lean files."""
+    reason = fc._changed_outputs_skip_reason(root, base, roots, need_ilean=need_ilean)
+    if reason is not None:
+        return reason
+    prefixes = tuple(r.rstrip("/") + "/" for r in roots)
+    lib_dir = root / ".lake/build/lib/lean"
+    stale: list[str] = []
+    for rel_str in untracked:
+        if not rel_str.endswith(".lean") or not rel_str.startswith(prefixes):
+            continue
+        if not _is_regular_file_in_root(root, rel_str):
+            continue
+        src = root / rel_str
+        try:
+            src_mtime = src.stat().st_mtime_ns
+        except OSError:
+            continue
+        rel = Path(rel_str)
+        olean = lib_dir / rel.with_suffix(".olean")
+        required = [olean]
+        server = Path(f"{olean}.server")
+        private = Path(f"{olean}.private")
+        if os.path.lexists(server) or os.path.lexists(private):
+            required.extend((server, private))
+        if need_ilean:
+            required.append(lib_dir / rel.with_suffix(".ilean"))
+        if any(not p.is_file() or p.stat().st_mtime_ns < src_mtime for p in required):
+            stale.append(rel_str)
+    if stale:
+        return (
+            f"missing or stale build outputs for {len(stale)} untracked module(s), "
+            f"e.g. {stale[0]}; rebuild changed modules first"
+        )
+    return None
+
+
+def parse_proof_lengths_highlights(stdout: str) -> dict[str, list[Any]]:
+    """Extract >100L standalone proofs, >100L single-use private split chains, and secondary
+    notices (semicolon packing, long unnamed examples, per-file summaries) from
+    `scripts/proof_lengths.py --base ...` output."""
+    standalone_over_100: list[dict[str, Any]] = []
+    standalone_61_to_100: list[dict[str, Any]] = []
+    splits_over_100: list[dict[str, Any]] = []
+    splits_61_to_100: list[dict[str, Any]] = []
+    semicolon_packed: list[str] = []
+    long_examples: list[str] = []
+    per_file_summary: list[str] = []
+    seen_standalone: set[tuple[str, str]] = set()
+    section = ""
+    for raw in stdout.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("### "):
+            section = line.lower()
+            continue
+        if section.startswith("### per-file proof-body summary"):
+            if line.startswith("|---") or line.startswith("| File |"):
+                continue
+            if line.startswith("| ") and line.endswith(" |"):
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                if len(cells) >= 3:
+                    per_file_summary.append(f"{cells[0]}: {cells[1]} ({cells[2]})")
+            elif line.startswith("Net proof-body lines") or line.startswith("Note:"):
+                per_file_summary.append(line)
+            continue
+        if not line.startswith("- "):
+            continue
+        if section.startswith("### long-proof notice") or section.startswith(
+            "### compression-pass target"
+        ):
+            m = _LONG_PROOF_BULLET_RE.match(line)
+            if m:
+                n = int(m.group(1))
+                key = (m.group(3), m.group(2))
+                if key in seen_standalone:
+                    continue
+                seen_standalone.add(key)
+                entry = {"lines": n, "name": m.group(2), "location": m.group(3)}
+                target = (
+                    standalone_over_100
+                    if n > PROOF_HIGHLIGHT_THRESHOLD
+                    else standalone_61_to_100
+                )
+                target.append(entry)
+        elif section.startswith("### single-use private proof-split notice"):
+            m = _PRIVATE_SPLIT_BULLET_RE.match(line)
+            if m:
+                combined_n = int(m.group(2))
+                entry = {
+                    "body_lines": int(m.group(1)),
+                    "combined_lines": combined_n,
+                    "helpers": m.group(3),
+                    "name": m.group(4),
+                    "location": m.group(5),
+                }
+                target = (
+                    splits_over_100
+                    if combined_n > PROOF_HIGHLIGHT_THRESHOLD
+                    else splits_61_to_100
+                )
+                target.append(entry)
+        elif section.startswith("### semicolon-packing notice"):
+            semicolon_packed.append(line[2:].strip())
+        elif section.startswith("### long unnamed example"):
+            long_examples.append(line[2:].strip())
+    return {
+        "standalone_over_100": standalone_over_100,
+        "standalone_61_to_100": standalone_61_to_100,
+        "private_splits_over_100": splits_over_100,
+        "private_splits_61_to_100": splits_61_to_100,
+        "semicolon_packed": semicolon_packed,
+        "long_examples": long_examples,
+        "per_file_summary": per_file_summary,
+    }
 
 
 def plan_repo_checks(
@@ -1297,8 +1467,15 @@ def plan_repo_checks(
     snap: DiffSnapshot,
     *,
     all_checks: bool = False,
+    with_lean: bool = False,
+    body_file_path: Path | None = None,
 ) -> list[RepoCheckSpec]:
-    """Select fast repository checks applicable to `snap` (or all with `all_checks=True`)."""
+    """Select fast repository checks applicable to `snap` (or all with `all_checks=True`).
+
+    When `with_lean=True`, also plans `proof-copies` and freshness-gated compiled checks
+    (`parallel_defs.py` for definitions & `--theorems`, and all four `frontier_lint.py` modes),
+    reusing `scripts/full_check.py`'s freshness checks so stale `.lake` outputs skip cleanly.
+    """
     changed = snap.all_changed
     present = snap.present_changed
     py = sys.executable
@@ -1327,6 +1504,13 @@ def plan_repo_checks(
         if (p.startswith("CslibFrontier/") or p.startswith("CslibFrontierTests/"))
         and p.endswith(".lean")
     ]
+    untracked_lean_any = [
+        p
+        for p in snap.untracked
+        if (p.startswith("CslibFrontier/") or p.startswith("CslibFrontierTests/"))
+        and p.endswith(".lean")
+        and _is_regular_file_in_root(root, p)
+    ]
     changed_foundations = [
         p for p in changed if p.startswith("CslibFrontier/Foundations/") and p.endswith(".lean")
     ]
@@ -1350,6 +1534,8 @@ def plan_repo_checks(
         *,
         advisory: bool = False,
         supports_ref: bool = False,
+        skip_reason: str | None = None,
+        extra_advisories: tuple[str, ...] = (),
     ) -> None:
         script_path = root / "scripts" / script
         if not script_path.is_file():
@@ -1375,6 +1561,16 @@ def plan_repo_checks(
                 )
             )
             return
+        if skip_reason is not None:
+            specs.append(
+                RepoCheckSpec(
+                    name=name,
+                    cmd=(),
+                    advisory=advisory,
+                    skip_reason=skip_reason,
+                )
+            )
+            return
         cmd_args = list(args)
         if is_commit_mode and supports_ref and head_target is not None:
             cmd_args.extend(["--ref", head_target])
@@ -1383,6 +1579,7 @@ def plan_repo_checks(
                 name=name,
                 cmd=(py, "-B", str(script_path), *cmd_args),
                 advisory=advisory,
+                extra_advisories=extra_advisories,
             )
         )
 
@@ -1419,12 +1616,20 @@ def plan_repo_checks(
             supports_ref=True,
         )
     if all_checks or changed_lean_any:
+        untracked_note: tuple[str, ...] = ()
+        if not is_commit_mode and untracked_lean_any:
+            untracked_note = (
+                f"Untracked Lean file(s) ({len(untracked_lean_any)}, e.g. "
+                f"`{untracked_lean_any[0]}`) are ignored by `proof_lengths.py --base`; "
+                "run `git add -N` to include them.",
+            )
         add(
             "proof-lengths",
             "proof_lengths.py",
             ["--base", base_arg],
             advisory=True,
             supports_ref=True,
+            extra_advisories=untracked_note,
         )
     if all_checks or changed_results or changed_bib or changed_lean_lib:
         add("results-registry", "results_registry.py", ["--from-source"])
@@ -1432,18 +1637,167 @@ def plan_repo_checks(
         add("bib-sources", "check_bib_sources.py", ["--check"])
     if all_checks or changed_manual:
         add("operator-manual", "check_operator_manual.py", [])
+    if body_file_path is not None:
+        pr_names_skip = (
+            None
+            if is_commit_mode or (root / ".lake/packages").is_dir()
+            else (
+                "no .lake/packages; external Mathlib/Cslib name resolution requires "
+                ".lake/packages"
+            )
+        )
+        add(
+            "pr-names",
+            "check_pr_names.py",
+            ["--file", str(body_file_path), "--base", base_arg],
+            advisory=True,
+            skip_reason=pr_names_skip,
+        )
+
+    if with_lean:
+        if all_checks or changed_lean_lib:
+            add("proof-copies", "proof_copies.py", ["--base", base_arg], advisory=True)
+
+            if is_commit_mode:
+                pd_skip: str | None = None  # handled by supports_ref=False
+            elif not (root / ".lake/packages").is_dir() or not (
+                root / ".lake/build/lib/lean"
+            ).is_dir():
+                pd_skip = "no .lake/packages or .lake/build/lib/lean; build changed modules first"
+            else:
+                pd_skip = _lean_outputs_skip_reason(
+                    root, base_arg, snap.untracked, ("CslibFrontier",), need_ilean=False
+                )
+            add(
+                "parallel-defs",
+                "parallel_defs.py",
+                ["--base", base_arg, "--no-build-check"],
+                advisory=True,
+                skip_reason=pd_skip,
+            )
+            add(
+                "parallel-theorems",
+                "parallel_defs.py",
+                ["--theorems", "--base", base_arg, "--no-build-check"],
+                advisory=True,
+                skip_reason=pd_skip,
+            )
+
+        if all_checks or changed_lean_any:
+            if is_commit_mode:
+                fl_skip: str | None = None  # handled by supports_ref=False
+            elif not (root / ".lake/build/lib/lean").is_dir():
+                fl_skip = "no .lake/build/lib/lean; build changed modules first"
+            elif not fc._has_fresh_frontier_lint(root):
+                fl_skip = (
+                    "no current .lake/build/bin/frontier_lint; run `lake build @/frontier_lint`"
+                )
+            else:
+                fl_skip = _lean_outputs_skip_reason(
+                    root,
+                    base_arg,
+                    snap.untracked,
+                    ("CslibFrontier", "CslibFrontierTests"),
+                    need_ilean=True,
+                )
+            if all_checks or changed_lean_lib:
+                add(
+                    "frontier-lint-tactics",
+                    "frontier_lint.py",
+                    ["tactics", "--base", base_arg],
+                    advisory=True,
+                    skip_reason=fl_skip,
+                )
+            add(
+                "frontier-lint-dead-code",
+                "frontier_lint.py",
+                ["dead-code", "--base", base_arg],
+                advisory=False,
+                skip_reason=fl_skip,
+            )
+            add(
+                "frontier-lint-pure-imports",
+                "frontier_lint.py",
+                ["dead-code", "--pure-imports", "--base", base_arg],
+                advisory=True,
+                skip_reason=fl_skip,
+            )
+            if all_checks or changed_lean_lib:
+                add(
+                    "frontier-lint-projections",
+                    "frontier_lint.py",
+                    ["projections", "--base", base_arg],
+                    advisory=False,
+                    skip_reason=fl_skip,
+                )
 
     return specs
 
 
+def _advisory_is_skipped(name: str, output: str) -> bool:
+    if name in (
+        "proof-copies",
+        "parallel-defs",
+        "parallel-theorems",
+        "frontier-lint-tactics",
+        "frontier-lint-pure-imports",
+    ):
+        return bool(_ADVISORY_SKIP_LINE_RE.search(output))
+    return False
+
+
 def _advisory_has_findings(name: str, output: str) -> bool:
     low = output.lower()
+    if name == "pr-names":
+        if _PR_NAMES_ALL_OK_RE.search(low):
+            return False
+        bullets = [ln.strip() for ln in output.splitlines() if ln.strip().startswith("- `")]
+        if bullets:
+            return any(": declared at the base `" not in b for b in bullets)
+        return True
     if name == "hub-impact":
         return bool(_HUB_IMPACT_HIT_RE.search(low)) or not _HUB_IMPACT_CLEAN_RE.search(low)
     if name == "proof-lengths":
         has_zero_long = _ZERO_LONG_PROOFS_RE.search(low) is not None
         has_extra_notice = any(k in low for k in _PROOF_LENGTHS_EXTRA_NOTICES)
         return (not has_zero_long) or has_extra_notice
+    if name == "proof-copies":
+        return not (
+            "no repeated proof block in the" in low
+            or "no `cslibfrontier/` file added or modified" in low
+        )
+    if name == "parallel-defs":
+        if "incomplete comparison:" in low:
+            return True
+        return not (
+            "no candidate parallel definitions" in low
+            or "no `cslibfrontier/` definitions added or modified" in low
+        )
+    if name == "parallel-theorems":
+        if "incomplete comparison:" in low:
+            return True
+        return not (
+            "no theorem among the" in low
+            or "no `cslibfrontier/` theorems added or modified" in low
+        )
+    if name == "frontier-lint-tactics":
+        if (
+            "incomplete coverage" in low
+            or "no `cslibfrontier/` files were completely scanned" in low
+        ):
+            return True
+        return not (
+            "no tactic-adoption or hygiene findings" in low
+            or "no `cslibfrontier/` file added or modified" in low
+            or "no added or modified lines in `cslibfrontier/`" in low
+        )
+    if name == "frontier-lint-pure-imports":
+        if "incomplete coverage" in low:
+            return True
+        return not (
+            "no newly unused private or pure-lemma imports" in low
+            or "no checked lean file added or modified" in low
+        )
     return False
 
 
@@ -1496,6 +1850,92 @@ def _advisory_summary_line(name: str, stdout: str) -> str:
     return _first_meaningful_line(stdout, "")
 
 
+def _format_proof_lengths_result(
+    stdout: str,
+    combined: str,
+    detail_lines: tuple[str, ...],
+    extra_advisories: tuple[str, ...],
+    dt: float,
+) -> CheckResult:
+    """Format `proof-lengths` output with explicit >100L standalone & private-split highlights
+    while preserving secondary notices (semicolon packing, long examples, per-file summary)."""
+    hl = parse_proof_lengths_highlights(stdout)
+    over_100 = hl["standalone_over_100"]
+    splits_100 = hl["private_splits_over_100"]
+    mid_long = hl["standalone_61_to_100"]
+    mid_splits = hl["private_splits_61_to_100"]
+    semi_packed = hl["semicolon_packed"]
+    long_ex = hl["long_examples"]
+    per_file = hl["per_file_summary"]
+
+    has_pl_findings = _advisory_has_findings("proof-lengths", combined)
+    if not has_pl_findings and not extra_advisories:
+        return CheckResult(
+            name="proof-lengths",
+            status="PASS",
+            duration_s=dt,
+            summary=_first_meaningful_line(stdout, ""),
+            advisory=True,
+        )
+
+    highlighted: list[str] = []
+    for item in over_100:
+        highlighted.append(
+            f"[>100L standalone] {item['location']}: `{item['name']}` ({item['lines']}L)"
+        )
+    for item in splits_100:
+        highlighted.append(
+            f"[>100L private-split] {item['location']}: `{item['name']}` "
+            f"({item['body_lines']}L caller, {item['combined_lines']}L combined with "
+            f"{item['helpers']})"
+        )
+    for item in mid_long:
+        highlighted.append(f"[61-100L] {item['location']}: `{item['name']}` ({item['lines']}L)")
+    for item in mid_splits:
+        highlighted.append(
+            f"[61-100L private-split] {item['location']}: `{item['name']}` "
+            f"({item['body_lines']}L caller, {item['combined_lines']}L combined)"
+        )
+    for item in semi_packed:
+        highlighted.append(f"[semicolon-packing] {item}")
+    for item in long_ex:
+        highlighted.append(f"[long-example] {item}")
+    for item in per_file:
+        highlighted.append(f"[per-file summary] {item}")
+
+    parts: list[str] = []
+    if over_100:
+        parts.append(f"{len(over_100)} standalone >100L")
+    if splits_100:
+        parts.append(f"{len(splits_100)} private-split >100L")
+    if mid_long:
+        parts.append(f"{len(mid_long)} proof(s) 61-100L")
+    if mid_splits:
+        parts.append(f"{len(mid_splits)} private-split 61-100L")
+    if semi_packed:
+        parts.append(f"{len(semi_packed)} semicolon-packed proof(s)")
+    if long_ex:
+        parts.append(f"{len(long_ex)} long unnamed example(s)")
+    if per_file:
+        parts.append("per-file proof-body summary")
+
+    if has_pl_findings and not highlighted:
+        highlighted.extend(detail_lines)
+        parts.append(_advisory_summary_line("proof-lengths", stdout))
+    highlighted.extend(extra_advisories)
+    if extra_advisories:
+        parts.append("untracked Lean file(s) ignored")
+    summary_body = ", ".join(parts) if parts else _advisory_summary_line("proof-lengths", stdout)
+    return CheckResult(
+        name="proof-lengths",
+        status="WARN",
+        duration_s=dt,
+        summary=f"advisory notice: {summary_body}",
+        details=tuple(highlighted[:20]),
+        advisory=True,
+    )
+
+
 def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
     if spec.skip_reason is not None:
         return CheckResult(
@@ -1529,7 +1969,7 @@ def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
         )
     dt = time.monotonic() - t0
     combined = (proc.stdout + ("\n" + proc.stderr if proc.stderr else "")).strip()
-    detail_lines = tuple(line for line in combined.splitlines()[:20] if line.strip())
+    detail_lines = tuple(line for line in combined.splitlines() if line.strip())[:20]
     if proc.returncode != 0:
         json_errors = _extract_json_errors(proc.stdout)
         fail_details = tuple(json_errors[:20]) if json_errors else detail_lines
@@ -1548,13 +1988,26 @@ def _run_repo_check(root: Path, spec: RepoCheckSpec) -> CheckResult:
             details=fail_details,
             advisory=spec.advisory,
         )
-    if spec.advisory and _advisory_has_findings(spec.name, combined):
+    if spec.advisory and _advisory_is_skipped(spec.name, combined):
+        return CheckResult(
+            name=spec.name,
+            status="SKIP",
+            duration_s=dt,
+            summary=_first_meaningful_line(proc.stdout, proc.stderr, fallback="skipped"),
+            details=detail_lines,
+            advisory=True,
+        )
+    if spec.name == "proof-lengths":
+        return _format_proof_lengths_result(
+            proc.stdout, combined, detail_lines, spec.extra_advisories, dt
+        )
+    if spec.advisory and (_advisory_has_findings(spec.name, combined) or spec.extra_advisories):
         return CheckResult(
             name=spec.name,
             status="WARN",
             duration_s=dt,
             summary=f"advisory notice: {_advisory_summary_line(spec.name, proc.stdout)}",
-            details=detail_lines,
+            details=tuple((*spec.extra_advisories, *detail_lines))[:20],
             advisory=True,
         )
     return CheckResult(
@@ -1584,6 +2037,31 @@ def run_repo_checks(
 # --- Formatting & CLI ---------------------------------------------------------------------------
 
 
+def _evaluate_passed(results: list[CheckResult], *, strict: bool = False) -> bool:
+    if any(r.status == "FAIL" for r in results):
+        return False
+    return not (strict and any(r.status == "WARN" for r in results))
+
+
+def _collect_highlights(results: list[CheckResult]) -> dict[str, Any]:
+    by_name = {r.name: r for r in results}
+    pl = by_name.get("proof-lengths")
+    pl_details = pl.details if pl is not None else ()
+    scope = by_name.get("scope-coherence")
+    return {
+        "standalone_proofs_over_100": [
+            d for d in pl_details if d.startswith("[>100L standalone] ")
+        ],
+        "private_split_chains_over_100": [
+            d for d in pl_details if d.startswith("[>100L private-split] ")
+        ],
+        "mixed_entries_advisory": bool(
+            scope is not None
+            and any("CslibFrontierResults/Entries/" in d for d in scope.details)
+        ),
+    }
+
+
 def _escape_cell(text: str, max_len: int = 110) -> str:
     compact = " ".join(text.split())
     if len(compact) > max_len:
@@ -1592,10 +2070,17 @@ def _escape_cell(text: str, max_len: int = 110) -> str:
 
 
 def render_markdown(
-    snap: DiffSnapshot, results: list[CheckResult], elapsed_s: float
+    snap: DiffSnapshot,
+    results: list[CheckResult],
+    elapsed_s: float,
+    *,
+    strict: bool = False,
+    with_lean: bool = False,
 ) -> str:
-    passed = all(r.status != "FAIL" for r in results)
+    passed = _evaluate_passed(results, strict=strict)
     verdict = "PASS" if passed else "FAIL"
+    strict_tag = ", strict" if strict else ""
+    disclaimer = PREFLIGHT_WITH_LEAN_DISCLAIMER if with_lean else PREFLIGHT_DISCLAIMER
     counts = {
         k: sum(1 for r in results if r.status == k)
         for k in ("PASS", "WARN", "FAIL", "SKIP")
@@ -1611,7 +2096,7 @@ def render_markdown(
             f"- **Branch:** `{snap.branch}` against `{snap.base_ref}` (`{snap.merge_base[:10]}`)"
         )
     lines = [
-        f"### PR Preflight Check: **{verdict}** ({elapsed_s:.2f}s)",
+        f"### PR Preflight Check: **{verdict}** ({elapsed_s:.2f}s{strict_tag})",
         "",
         target_line,
         f"- **Diff:** {len(snap.commits)} commit(s), {len(snap.all_changed)} file(s) "
@@ -1633,21 +2118,36 @@ def render_markdown(
         for r in flagged:
             lines.append(f"- **`{r.name}` ({r.status}):**")
             for item in r.details[:12]:
-                lines.append(f"  - {item}")
+                lines.append(f"  - {' '.join(item.splitlines())}")
             if len(r.details) > 12:
                 lines.append(f"  - … +{len(r.details) - 12} more line(s)")
 
-    lines.extend(["", f"_{PREFLIGHT_DISCLAIMER}_"])
+    notes = [r for r in results if r.status == "PASS" and r.details]
+    if notes:
+        lines.extend(["", "#### Advisory notes (non-blocking)", ""])
+        for r in notes:
+            lines.append(f"- **`{r.name}` (NOTE):**")
+            for item in r.details[:12]:
+                lines.append(f"  - {' '.join(item.splitlines())}")
+
+    lines.extend(["", f"_{disclaimer}_"])
     return "\n".join(lines) + "\n"
 
 
 def render_json_payload(
-    snap: DiffSnapshot, results: list[CheckResult], elapsed_s: float
+    snap: DiffSnapshot,
+    results: list[CheckResult],
+    elapsed_s: float,
+    *,
+    strict: bool = False,
+    with_lean: bool = False,
 ) -> dict[str, Any]:
-    passed = all(r.status != "FAIL" for r in results)
+    passed = _evaluate_passed(results, strict=strict)
+    disclaimer = PREFLIGHT_WITH_LEAN_DISCLAIMER if with_lean else PREFLIGHT_DISCLAIMER
     return {
         "schema_version": SCHEMA_VERSION,
         "passed": passed,
+        "strict": strict,
         "elapsed_s": round(elapsed_s, 3),
         "base": snap.base_ref,
         "merge_base": snap.merge_base,
@@ -1667,7 +2167,8 @@ def render_json_payload(
             "fail": sum(1 for r in results if r.status == "FAIL"),
             "skip": sum(1 for r in results if r.status == "SKIP"),
         },
-        "disclaimer": PREFLIGHT_DISCLAIMER,
+        "highlights": _collect_highlights(results),
+        "disclaimer": disclaimer,
         "checks": [r.to_dict() for r in results],
     }
 
@@ -1739,6 +2240,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="fail (instead of warn) when touching unrelated top-level CslibFrontier/ areas",
     )
     parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="fail (exit 1) if any check reports WARN in addition to FAIL",
+    )
+    parser.add_argument(
+        "--with-lean",
+        action="store_true",
+        help=(
+            "also run `proof_copies.py` and freshness-gated compiled checks "
+            "(`parallel_defs.py` defs/theorems and all four `frontier_lint.py` modes)"
+        ),
+    )
+    parser.add_argument(
         "--stack-depth",
         type=int,
         default=None,
@@ -1799,11 +2313,30 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--stack-depth must be at least 1")
     if args.max_stack_depth < 1:
         parser.error("--max-stack-depth must be at least 1")
+    if args.with_lean and args.skip_repo_checks:
+        parser.error("--with-lean cannot be combined with --skip-repo-checks")
     root = args.root.resolve()
     t_start = time.monotonic()
+    temp_body_path: Path | None = None
 
     try:
         body_text = _read_body_file(args.body_file)
+        body_file_path: Path | None = None
+        if args.body_file is not None:
+            if args.body_file == "-":
+                with tempfile.NamedTemporaryFile(
+                    "w",
+                    prefix="pr-preflight-body-",
+                    suffix=".md",
+                    encoding="utf-8",
+                    delete=False,
+                ) as fh:
+                    fh.write(body_text or "")
+                    temp_body_path = Path(fh.name)
+                body_file_path = temp_body_path
+            else:
+                body_file_path = Path(args.body_file).resolve()
+
         snap = collect_diff_snapshot(root, args.base, head_ref=args.head)
         corpus = _searchable_diff_corpus(root, snap)
 
@@ -1825,14 +2358,29 @@ def main(argv: list[str] | None = None) -> int:
         ]
 
         if not args.skip_repo_checks and snap.all_changed:
-            specs = plan_repo_checks(root, snap, all_checks=args.all_repo_checks)
+            specs = plan_repo_checks(
+                root,
+                snap,
+                all_checks=args.all_repo_checks,
+                with_lean=args.with_lean,
+                body_file_path=body_file_path,
+            )
             results.extend(run_repo_checks(root, specs, jobs=args.jobs))
 
         elapsed = time.monotonic() - t_start
         rendered = (
-            json.dumps(render_json_payload(snap, results, elapsed), indent=2, sort_keys=True) + "\n"
+            json.dumps(
+                render_json_payload(
+                    snap, results, elapsed, strict=args.strict, with_lean=args.with_lean
+                ),
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n"
             if args.json
-            else render_markdown(snap, results, elapsed)
+            else render_markdown(
+                snap, results, elapsed, strict=args.strict, with_lean=args.with_lean
+            )
         )
         if args.output is not None:
             try:
@@ -1841,10 +2389,13 @@ def main(argv: list[str] | None = None) -> int:
             except OSError as exc:
                 raise PreflightError(f"cannot write --output {args.output}: {exc}") from exc
         sys.stdout.write(rendered)
-        return 0 if all(r.status != "FAIL" for r in results) else 1
+        return 0 if _evaluate_passed(results, strict=args.strict) else 1
     except PreflightError as exc:
         print(f"pr_preflight: error: {exc}", file=sys.stderr)
         return 2
+    finally:
+        if temp_body_path is not None:
+            temp_body_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
