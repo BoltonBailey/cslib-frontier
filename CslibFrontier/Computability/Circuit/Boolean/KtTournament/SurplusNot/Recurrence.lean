@@ -13,9 +13,9 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
-import CslibFrontier.Foundations.Data.Fin.CardFilter
-import CslibFrontier.Foundations.Data.Finset.OrderedFilter
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -583,17 +583,6 @@ end TopoDAGPrefix
 
 /-! ### Maximum direct in-degree trade-off bound -/
 
-private theorem sum_two_pow_fin_lt {t : ℕ} (k : ℕ) (hk : k ≤ t) :
-    1 + ∑ i ∈ Finset.univ.filter (fun i : Fin t => i.val < k), 2 ^ i.val = 2 ^ k := by
-  induction k with
-  | zero => simp
-  | succ s ih =>
-    rw [Finset.filter_fin_lt_succ hk, Finset.sum_insert (by simp)]
-    have hprev := ih (Nat.le_of_succ_le hk)
-    dsimp only
-    rw [pow_succ]
-    omega
-
 /-- If every negation gate of `p` has direct in-degree at most `k` (`k ≤ p.notCount`), then
 `1 + trChain p X ≤ (p.notCount - k + 1) * 2 ^ k`. -/
 theorem one_add_trChain_le_of_maxInDeg {n g m k : ℕ} (p : Program Boolean.signature n g)
@@ -613,9 +602,11 @@ theorem one_add_trChain_le_of_maxInDeg {n g m k : ℕ} (p : Program Boolean.sign
         ≤ 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => i.val < k), 2 ^ i.val :=
           Nat.add_le_add_left (Finset.sum_le_sum fun i _ =>
             Nat.pow_le_pow_right (by omega) ((directNotDAG p).inDeg_le i)) 1
-      _ = 2 ^ k := sum_two_pow_fin_lt k hk
+      _ = 2 ^ k := by
+          rw [Fin.sum_filter_lt_eq_sum_fin hk (fun i : Fin p.notCount => 2 ^ i.val),
+            Nat.sum_fin_two_pow, Nat.add_sub_of_le Nat.one_le_two_pow]
   have hcard_lt : (Finset.univ.filter (fun i : Fin p.notCount => i.val < k)).card = k :=
-    Fin.card_filter_val_lt_of_le hk
+    Fin.card_filter_lt hk
   have hcard_ge : (Finset.univ.filter (fun i : Fin p.notCount => ¬(i.val < k))).card =
       p.notCount - k := by
     have hadd := Finset.sum_filter_add_sum_filter_not

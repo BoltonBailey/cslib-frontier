@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
-import CslibFrontier.Computability.Circuit.Program
+public import CslibFrontier.Computability.Circuit.Boolean.NotCost
+public import Cslib.Computability.Circuit.Boolean.Basic
+public import Cslib.Foundations.Data.BitString
 
 /-!
 # Consistent `t`-NOT polarity-swap Karchmer–Wigderson DAG protocols
