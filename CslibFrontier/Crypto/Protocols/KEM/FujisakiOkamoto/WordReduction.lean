@@ -285,7 +285,7 @@ private theorem isPPTOn_zoomMemoize {Key : Type} [DecidableEq Key]
   realize_ppt [RandomOracle.zoomStateT]
 
 /-- The simulator state `SimState` over words. -/
-local notation "WState" => SimState (List Bool) (List Bool) (List Bool) (List Bool)
+private abbrev WState : Type := SimState (List Bool) (List Bool) (List Bool) (List Bool)
 
 @[local fun_prop]
 private theorem isPPTOn_simHashG {α : Type} {input : α ↪ List Bool} {len : α → ℕ}
@@ -732,9 +732,6 @@ private structure FilterArgs where
 order, matching `encFilterInput`. -/
 private enc_structure encFilterArgs : FilterArgs where
   secParam : encUnary, pk : encBits, gCache : (encMemoCache encBits encBits), ciphertext : encBits
-
-/-- A cached `G` query `(m, r)`. -/
-local notation "Entry" => List Bool × List Bool
 
 /-- The `FO^⊥` filter `simBotCheck` of the explicit-coin scheme at parameter `n` is polynomial-time
 on `(1ⁿ, pk, gCache, c)`. -/

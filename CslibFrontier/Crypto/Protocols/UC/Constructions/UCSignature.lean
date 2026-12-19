@@ -355,14 +355,12 @@ private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m]
     (f : α → β) (x : StateT σ m α) (s : σ) : (f <$> x) s = (fun p => (f p.1, p.2)) <$> x s :=
   StateT.run_map f x s
 
-/-- Unfold one activation of the machines compared in `eval_exec_fsig_sigSim`. -/
-local macro "sig_step" : tactic => `(tactic|
-  simp only [Machine.comp, routeCorrupt, corruptRouter, routeNet, liftAdversary, liftNet,
-    Machine.liftRight, execMachine, HybridFunctionality.toMachine, IdealFunctionality.toProtocol,
-    sigHybrid, sigSim, sigLedger, fsig, StateT.run, StateT.lift, stateT_pure_apply,
-    stateT_map_apply, uc_norm, pmf_norm, sigJoint, fsigOnBackdoor, fsigOnInput,
-    SigState.acceptsKey, SigState.acceptsSig, Bool.false_eq_true, Bool.true_and, Bool.false_and,
-    ↓reduceIte, *])
+section
+
+attribute [local uc_norm] Machine.comp routeCorrupt corruptRouter routeNet liftAdversary liftNet
+  Machine.liftRight execMachine HybridFunctionality.toMachine IdealFunctionality.toProtocol
+  sigHybrid sigSim sigLedger fsig StateT.run StateT.lift stateT_pure_apply stateT_map_apply
+  sigJoint fsigOnBackdoor fsigOnInput SigState.acceptsKey SigState.acceptsSig
 
 /-- `fsig` with the simulator behaves as the scheduling machine over the bookkeeping resource. -/
 private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin 2))
@@ -376,25 +374,23 @@ private theorem eval_exec_fsig_sigSim (S : WordSignatureScheme) (C : Finset (Fin
     ((routeCorrupt C (sigHybrid.toMachine κ C)).comp (sigLedger S κ C))
     (execMachine fsig.toProtocol (sigSim S) κ C)
     (fun st => (st.2.1, { st.2.2.led with toSigSlots := st.1 })) ?_ ?_ (Z κ z)
-  · simp only [Machine.comp, routeCorrupt, HybridFunctionality.toMachine, sigHybrid, sigLedger,
-      execMachine, corruptRouter, IdealFunctionality.toProtocol, fsig, sigSim, pmf_norm]
+  · simp only [uc_norm, pmf_norm]
     rfl
   · rintro (⟨i, x⟩ | ⟨i, x⟩ | t) ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, ω⟩
-    · by_cases hi : i ∈ C <;> sig_step <;> rfl
-    · by_cases hi : i ∈ C <;> sig_step <;> rfl
+    · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
+    · by_cases hi : i ∈ C <;> simp only [uc_norm, pmf_norm, ↓reduceIte, hi] <;> rfl
     · rcases t with _ | _ | _
-      · cases kp
-        · sig_step
-          rfl
-        · sig_step
+      · cases kp <;> simp only [uc_norm, pmf_norm, Bool.false_eq_true, Bool.true_and,
+          Bool.false_and, ↓reduceIte]
+        · rfl
+        · split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
+      · cases ps <;> simp only [uc_norm, pmf_norm]
+        · rfl
+        · refine congrArg (PMF.bind _) (funext fun sig => ?_)
           split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
-      · cases ps
-        · sig_step
-          rfl
-        · sig_step
-          refine congrArg (PMF.bind _) (funext fun sig => ?_)
-          split_ifs with h <;> simp only [h, ↓reduceIte] <;> rfl
-      · rcases pv with _ | ⟨pk', msg, sig⟩ <;> sig_step <;> rfl
+      · rcases pv with _ | ⟨pk', msg, sig⟩ <;> simp only [uc_norm, pmf_norm] <;> rfl
+
+end
 
 /-! ### Agreement of the two resources -/
 
@@ -641,16 +637,6 @@ private def forgeWins (S : WordSignatureScheme) (pk : List Bool) (f : ForgeState
   !queried.contains (f.latch.getD ([], [])).1 &&
     S.verify pk (f.latch.getD ([], [])).1 (f.latch.getD ([], [])).2
 
-/-- Unfold one call to `sigForgeMachine` and to the frozen joint run. -/
-local macro "forge_step" : tactic => `(tactic|
-  simp only [frozenStep, realStep, sigJoint, sigForgeMachine, ForgeState.getKey,
-    ForgeState.register, ForgeState.verify, sigResDefault, StateT.run, Option.isSome_none,
-    Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true, Bool.true_and,
-    Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    pmf_norm, PMF.bind_const, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_query, WordSignatureScheme.signingOracle,
-    SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, *])
-
 /-- The forger's machine with the signing oracle runs a program as the frozen joint run does. -/
 private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk : List Bool)
     {α : Type} (P : ProbOracleComp sigResSpec α) :
@@ -664,15 +650,16 @@ private theorem runWith_runFrom_sigForgeMachine (S : WordSignatureScheme) (pk sk
         (ProbOracleComp.runWith (fun q l => (S.signingOracle sk q l).eval)
           (((sigForgeMachine S pk).handle q).run ω.toForgeState) ω.signed).map
             (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
-    rintro q ⟨⟨reg, signed, latch⟩, led⟩
-    rcases latch with _ | l
-    · rcases q with _ | _ | msg | ⟨pk', msg, sig⟩
-      · forge_step
-      · forge_step
-      · cases reg <;> forge_step
-      · rcases Bool.eq_false_or_eq_true (pk' == pk && S.verify pk' msg sig &&
-          !signed.contains msg) with hX | hX <;> forge_step
-    · rcases q with _ | _ | msg | ⟨pk', msg, sig⟩ <;> forge_step
+    rintro (_ | _ | msg | ⟨pk', msg, sig⟩) ⟨⟨reg, signed, _ | l⟩, led⟩ <;>
+      cases reg <;>
+      simp only [frozenStep, realStep, sigJoint, sigForgeMachine, ForgeState.getKey,
+        ForgeState.register, ForgeState.verify, sigResDefault, StateT.run, Option.isSome_none,
+        Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true, Bool.true_and,
+        Bool.false_and, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.bind_const,
+        ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+        WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+        SignatureScheme.signingOracleOn] <;>
+      split_ifs <;> rfl
   exact (ProbOracleComp.runWith_run_interpret (Hidden := ForgeState) (sigForgeMachine S pk).handle
     _ P {} []).trans ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state (frozenStep S pk sk)
       _ (fun ω : Joint => (ω.toForgeState, ω.signed)) step P (jointInit false)).symm).trans

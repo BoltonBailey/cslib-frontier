@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfe
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level steps of the simulator of the dual-mode DDH 1-out-of-2 OT
@@ -109,7 +110,8 @@ attribute [local fun_prop] ComputableInPolyTime.binary_mod'
   unfold sanitizePVWSimState
   fun_prop
 
-private theorem isPPTOn_pvwSampleEncPairSampled (F : PrimeOrderGroupFamily) {α : Type}
+@[local program_certificate] private theorem isPPTOn_pvwSampleEncPairSampled
+    (F : PrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {κ : α → ℕ} {desc : α → F.Desc} {crs : α → CRSTriple}
     {pk : α → PVWRecvMsg} {msgs : α → OTMessages Bool}
     (hκ : ComputableInPolyTime κ enc encUnary)
@@ -127,20 +129,28 @@ private theorem isPPTOn_pvwSampleEncPairSampled (F : PrimeOrderGroupFamily) {α 
           (ComputableInPolyTime.isPPTOn ?_))))
   fun_prop
 
-private theorem computableInPolyTime_chooseQuery {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop] private theorem computableInPolyTime_chooseQuery {α : Type} {enc : α ↪ List Bool}
     {b : α → Bool} (hb : ComputableInPolyTime b enc encBool) :
     ComputableInPolyTime (fun a => (Sum.inl (1, .choose (b a)) : OTIdealQ)) enc
       fotBoolIdealNetPort.query :=
   (ComputableInPolyTime.of_finite
     fun b : Bool => (Sum.inl (1, .choose b) : OTIdealQ)).comp hb
 
-private theorem computableInPolyTime_sendQuery {α : Type} {enc : α ↪ List Bool}
+@[local fun_prop] private theorem computableInPolyTime_sendQuery {α : Type} {enc : α ↪ List Bool}
     {m₀ m₁ : α → Bool} (h₀ : ComputableInPolyTime m₀ enc encBool)
     (h₁ : ComputableInPolyTime m₁ enc encBool) :
     ComputableInPolyTime (fun a => (Sum.inl (0, .send ⟨m₀ a, m₁ a⟩) : OTIdealQ)) enc
       fotBoolIdealNetPort.query :=
   (ComputableInPolyTime.of_finite
     fun p : Bool × Bool => (Sum.inl (0, .send ⟨p.1, p.2⟩) : OTIdealQ)).comp (h₀.prod h₁)
+
+@[local fun_prop] private theorem isOraclePPTOn_lowerWith_otNetCall {α : Type}
+    {ea : α ↪ List Bool} {lim : α → ℕ} {q : α → OTIdealQ}
+    (hq : ComputableInPolyTime q ea fotBoolIdealNetPort.query)
+    (hlim : ComputableInPolyTime lim ea encUnary) :
+    IsOraclePPTOn (Operation := Unit) ea fotBoolIdealNetPort.reply fun a =>
+      ProbOracleComp.lowerWith otIdealI (lim a) (queryNet (q a)) :=
+  fotBoolIdealNetPort.isOraclePPTOn_netCall hq hlim
 
 /-! ### Shapes of a query and of a state -/
 
@@ -245,35 +255,14 @@ private def simBranch (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
   ((pvwOTSimAt F fr.desc fr.secParam C).handle
     (mkOTQ kq fr.pk fr.ct)).run (fixSt bPK bCT fr.st)
 
-local macro "red_refine " t:term : tactic => `(tactic| with_reducible refine $t)
-
-/-- Certify a straight-line program of `pvwOTSim` step by step. -/
-local macro "low_steps" : tactic => `(tactic|
-  repeat' first
-    | ((red_refine fotBoolIdealNetPort.lowerWith_pure ?_); fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_sampleBind
-          (PrimeOrderGroupFamily.isPPTOn_sampleExp _ ?_ ?_) ?_);
-       fun_prop; fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_sampleBind
-          (isPPTOn_pvwSampleEncPairSampled _ ?_ ?_ ?_ ?_ ?_) ?_);
-       fun_prop; fun_prop; fun_prop; fun_prop; fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_queryThen ?_ ?_ ?_); fun_prop; fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_queryThen ?_
-          (computableInPolyTime_chooseQuery ?_) ?_);
-       fun_prop; fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_queryThen ?_
-          (computableInPolyTime_sendQuery ?_ ?_) ?_);
-       fun_prop; fun_prop; fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_queryBind ?_ ?_ fun r => ?_);
-       fun_prop; fun_prop
-       rcases r with (_ | ((_ | _) | _)) | (_ | ⟨_ | _, _ | _⟩) <;> dsimp only)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_cond ?_ ?_ ?_); fun_prop)
-    | ((red_refine fotBoolIdealNetPort.lowerWith_ite ?_ ?_ ?_); fun_prop))
-
 private abbrev LowBranch (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (kq : OTQShape) (bPK bCT : Bool) : Prop :=
   IsOraclePPTOn (Operation := Unit) (encSimFrame F) (encProd otRealReplyEnc encPVWSimState)
     (fun fr => ProbOracleComp.lowerWith otIdealI fr.lim (simBranch F C kq bPK bCT fr))
+
+section LowBranches
+
+open ProbOracleComp (lowerWith_bind lowerWith_sample lowerWith_pure lowerWith_ite)
 
 private theorem lowBranch_deliverPK_cr (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (bPK : Bool) :
@@ -283,15 +272,14 @@ private theorem lowBranch_deliverPK_cr (F : DecodablePrimeOrderGroupFamily) (C :
   refine fotBoolIdealNetPort.lowerWith_cond (by fun_prop) ?_
     (fotBoolIdealNetPort.lowerWith_pure (by fun_prop))
   refine fotBoolIdealNetPort.lowerWith_queryBind (by fun_prop) (by fun_prop) fun r => ?_
-  rcases r with _ | (⟨_ | _, _⟩ | _) <;> dsimp only
-  · exact fotBoolIdealNetPort.lowerWith_pure (by fun_prop)
-  · exact fotBoolIdealNetPort.lowerWith_pure (by fun_prop)
-  · refine fotBoolIdealNetPort.lowerWith_queryThen (by fun_prop)
-      (computableInPolyTime_chooseQuery (by fun_prop)) ?_
+  rcases r with _ | (⟨_ | _, _⟩ | _)
+  case inr.status.true =>
+    refine fotBoolIdealNetPort.lowerWith_queryThen (by fun_prop) (by fun_prop) ?_
     refine fotBoolIdealNetPort.lowerWith_queryThen (by fun_prop) (by fun_prop) ?_
     refine fotBoolIdealNetPort.lowerWith_queryBind (by fun_prop) (by fun_prop) fun r2 => ?_
-    rcases r2 with (_ | ((_ | _) | _)) | _ <;> dsimp only <;> low_steps
-  · exact fotBoolIdealNetPort.lowerWith_pure (by fun_prop)
+    rcases r2 with (_ | ((_ | _) | _)) | _ <;>
+      simp only [lowerWith_bind, lowerWith_sample, lowerWith_pure] <;> realize_ppt
+  all_goals exact fotBoolIdealNetPort.lowerWith_pure (by fun_prop)
 
 private theorem lowBranch_deliverPK_bh (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (bPK : Bool) :
@@ -300,7 +288,8 @@ private theorem lowBranch_deliverPK_bh (F : DecodablePrimeOrderGroupFamily) (C :
     simPK_sanitize_fixSt_true, simPK_sanitize_fixSt_false,
     simCT_sanitize_fixSt_false, pure_bind, h0, h1, ↓reduceIte] <;>
     refine fotBoolIdealNetPort.lowerWith_queryBind (by fun_prop) (by fun_prop) fun r => ?_ <;>
-    rcases r with _ | (_ | ⟨_ | _, _ | _⟩) <;> dsimp only <;> low_steps
+    rcases r with _ | (_ | ⟨_ | _, _ | _⟩) <;>
+    simp only [lowerWith_bind, lowerWith_sample, lowerWith_pure, lowerWith_ite] <;> realize_ppt
 
 private theorem lowBranch_deliverPK (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (bPK bCT : Bool) : LowBranch F C .deliverPK bPK bCT := by
@@ -325,9 +314,11 @@ private theorem lowBranch_deliverCT (F : DecodablePrimeOrderGroupFamily) (C : Fi
       refine fotBoolIdealNetPort.lowerWith_cond (by fun_prop)
         (fotBoolIdealNetPort.lowerWith_pure (by fun_prop)) ?_ <;>
       refine fotBoolIdealNetPort.lowerWith_queryBind (by fun_prop) (by fun_prop) fun r => ?_ <;>
-      rcases r with _ | (_ | ⟨_ | _, _ | _⟩) <;> dsimp only <;> low_steps
-  · simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ, h0, ↓reduceIte]
-    low_steps
+      rcases r with _ | (_ | ⟨_ | _, _ | _⟩) <;>
+      simp only [lowerWith_bind, lowerWith_sample, lowerWith_pure, lowerWith_ite] <;> realize_ppt
+  · simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ, h0, ↓reduceIte,
+      lowerWith_bind, lowerWith_pure, lowerWith_ite]
+    realize_ppt
 
 private theorem lowBranch (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (kq : OTQShape) (bPK bCT : Bool) : LowBranch F C kq bPK bCT := by
@@ -335,11 +326,22 @@ private theorem lowBranch (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 
   case deliverPK => exact lowBranch_deliverPK F C bPK bCT
   case deliverCT => exact lowBranch_deliverCT F C bPK bCT
   case readPK =>
-    cases bPK <;> simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ,
-      simPK_sanitize_fixSt_true, simPK_sanitize_fixSt_false] <;> low_steps
+    cases bPK
+    · simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ, simPK_sanitize_fixSt_false]
+      refine fotBoolIdealNetPort.lowerWith_ite (by fun_prop)
+        (fotBoolIdealNetPort.lowerWith_pure (by fun_prop)) ?_
+      refine fotBoolIdealNetPort.lowerWith_queryBind (by fun_prop) (by fun_prop) fun r => ?_
+      rcases r with _ | (_ | ⟨_ | _, _ | _⟩) <;>
+        simp only [lowerWith_bind, lowerWith_sample, lowerWith_pure, lowerWith_ite] <;> realize_ppt
+    · simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ,
+        simPK_sanitize_fixSt_true, lowerWith_ite, lowerWith_pure]
+      realize_ppt
   all_goals
-    simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ]
-    low_steps
+    simp only [LowBranch, simBranch, pvwOTSimAt, StateT.run, mkOTQ,
+      lowerWith_bind, lowerWith_pure, lowerWith_ite]
+    realize_ppt
+
+end LowBranches
 
 /-! ### Dispatch on the shapes of the request and of the state -/
 

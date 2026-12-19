@@ -589,25 +589,22 @@ private theorem fst_eq_span {Q α S₁ S₂ I : Type} {spec : Q → Type}
   choose step h1 h2 using h
   exact (fst_eq_sim r₁ hi₁ h1 prog).symm.trans (fst_eq_sim r₂ hi₂ h2 prog)
 
-local macro "sred" : tactic =>
-  `(tactic| simp only [realStep_inl, realStep_inr_inl, realStep_net, realStep_sub_p, realStep_sub_b,
-    coinTossIdealStep_inl, coinTossIdealStep_inr_inl, coinTossIdealStep_inr_inr,
-    runFcom_pure, runFcom_bind,
-    runFcom_sample, runFcom_query, runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl,
-    runFcoin_q_inr, runFcoin_poll, coinTossHybrid, coinTossSim, ensureReceiverBit,
-    simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
-    ValComState.backdoorView, ValComState.receiverView, ValComState.applyOpen,
-    ValComState.applyDeliverCommit, ValComState.applyDeliverOpen,
-    ValComState.stepInput, ValComState.stepBackdoor,
-    fcom, fcomVal, fcoin, StateT.run, ValComState.committed, ProbComp.eval_pure,
-    ProbComp.eval_bind, ProbComp.eval_map, PMF.map, PMF.pure_bind, PMF.bind_pure, PMF.bind_bind,
-    PMF.bind_const, Function.comp_def, f01, f10, ite_self, xor_l, Bool.false_eq_true, Bool.not_true,
-    Bool.not_false, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and, Bool.or_true,
-    Bool.or_false, Bool.true_or, Bool.false_or, Option.bind_some, Option.bind_none,
-    Option.getD_some, Option.getD_none, Option.map_some, Option.map_none, Option.isNone_some,
-    Option.isNone_none, reduceCtorEq, Finset.notMem_empty, Finset.mem_singleton, Finset.mem_insert,
-    not_true_eq_false, not_false_eq_true, true_or, or_true, false_or, or_false, true_and, and_true,
-    false_and, and_false, ↓reduceIte])
+section ExactSimulation
+
+attribute [local uc_norm] realStep_inl realStep_inr_inl realStep_net realStep_sub_p realStep_sub_b
+  coinTossIdealStep_inl coinTossIdealStep_inr_inl coinTossIdealStep_inr_inr runFcom_pure
+  runFcom_bind runFcom_sample runFcom_query runFcoin_pure runFcoin_bind runFcoin_sample
+  runFcoin_q_inl runFcoin_q_inr runFcoin_poll coinTossHybrid coinTossSim ensureReceiverBit
+  simEnsureReceiverBit simFinishOpen syncHonestCommitter ValComState.backdoorView
+  ValComState.receiverView ValComState.applyOpen ValComState.applyDeliverCommit
+  ValComState.applyDeliverOpen ValComState.stepInput ValComState.stepBackdoor fcom fcomVal fcoin
+  StateT.run ValComState.committed PMF.map PMF.bind_const Function.comp_def f01 f10 ite_self xor_l
+  Bool.false_eq_true Bool.not_true Bool.not_false Bool.and_true Bool.and_false Bool.true_and
+  Bool.false_and Bool.or_true Bool.or_false Bool.true_or Bool.false_or Option.bind_some
+  Option.bind_none Option.getD_some Option.getD_none Option.map_some Option.map_none
+  Option.isNone_some Option.isNone_none Finset.notMem_empty Finset.mem_singleton Finset.mem_insert
+  not_true_eq_false not_false_eq_true true_or or_true false_or or_false true_and and_true
+  false_and and_false
 
 /-! ### Four exact corruption cases (`{0, 1}`, `{1}`, `{0}`, `∅`) -/
 
@@ -622,7 +619,9 @@ private theorem run_C01 (prog : ProbOracleComp CTSpec Bool) :
   rcases q with ⟨i, _⟩ | ⟨_, _⟩ | nq | ⟨i, x⟩ | bq <;> (try induction i using fin2_ind) <;>
     (try cases x) <;> (try cases nq) <;> (try cases bq) <;>
     rcases sf with _ | ⟨_, ⟨_ | _, _ | _, _ | _⟩⟩ <;>
-    (refine ⟨PMF.pure (?_, ?_), ?_, ?_⟩; rotate_left 2; (focus (sred; rfl)); sred)
+    (refine ⟨PMF.pure (?_, ?_), ?_, ?_⟩; rotate_left 2
+     focus (simp only [uc_norm, pmf_norm, ↓reduceIte]; rfl)
+     simp only [uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte])
 
 private inductive StC1 | idle (ab : Bool) | s0 (ab : Bool) | com (rd ab : Bool)
   | done (b0 c rd od : Bool)
@@ -652,6 +651,8 @@ private def nxC1 : CTQuery → StC1 → StC1
   | .inr (.inr (.inr (.inr .deliverOpen))), .done b0 c true _ => .done b0 c true true
   | _, s => s
 
+attribute [local uc_norm] rC1R mkC1I nxC1
+
 private theorem run_C1 (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (realStep {1}) prog ((.idle, {}), .idle)).map Prod.fst =
       (ProbOracleComp.runWith (coinTossIdealStep {1}) prog ({}, { corrupt1 := true })).map
@@ -663,44 +664,46 @@ private theorem run_C1 (prog : ProbOracleComp CTSpec Bool) :
       rcases s with (_ | _) | (_ | _) | ⟨_, _ | _⟩ | _
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxC1, rC1R]; sred; rfl
-      · simp only [j, nxC1, mkC1I]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · rcases s with (_ | _) | (_ | _) | ⟨_, _ | _⟩ | _
-    all_goals exact ⟨PMF.pure (.inl none, j), by simp only [j, nxC1, rC1R]; sred,
-      by simp only [j, nxC1, mkC1I]; sred⟩
+    all_goals exact ⟨PMF.pure (.inl none, j),
+      by simp only [j, uc_norm, pmf_norm, ↓reduceIte], by simp only [j, uc_norm, pmf_norm]⟩
   · cases nq <;> rcases s with (_ | _) | (_ | _) | ⟨rd, _ | _⟩ | _
     case deliverBit.s0.false b =>
       exact ⟨unifBool.eval.map fun b0 => (.inr (.inl .ack), .done b0 (b0 ^^ b) false false),
-        by simp only [rC1R]; sred,
-        by simp only [mkC1I]; sred; exact (unif_xor b fun _ => by simp only [xor_r]).symm⟩
+        by simp only [uc_norm, pmf_norm, ↓reduceIte],
+        by simp only [uc_norm, pmf_norm, ↓reduceIte]
+           exact (unif_xor b fun _ => by simp only [xor_r]).symm⟩
     case deliverBit.com.false b =>
       exact ⟨unifBool.eval.map fun b0 => (.inr (.inl .ack), .done b0 (b0 ^^ b) rd false),
-        by simp only [rC1R]; sred,
-        by simp only [mkC1I]; sred; exact (unif_xor b fun _ => by simp only [xor_r]).symm⟩
+        by simp only [uc_norm, pmf_norm, ↓reduceIte],
+        by simp only [uc_norm, pmf_norm, ↓reduceIte]
+           exact (unif_xor b fun _ => by simp only [xor_r]).symm⟩
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxC1, rC1R]; sred; rfl
-      · simp only [j, nxC1, mkC1I]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · induction i using fin2_ind
     · rcases s with (_ | _) | (_ | _) | ⟨_, _ | _⟩ | _
-      all_goals exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxC1, rC1R]; sred,
-        by simp only [j, nxC1, mkC1I]; sred⟩
+      all_goals refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+        simp only [j, uc_norm, pmf_norm, ↓reduceIte]
     · cases x with
       | commit _ | openCom =>
         rcases s with (_ | _) | (_ | _) | ⟨_, _ | _⟩ | _
-        all_goals exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxC1, rC1R]; sred,
-          by simp only [j, nxC1, mkC1I]; sred⟩
+        all_goals refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+          simp only [j, uc_norm, pmf_norm, ↓reduceIte]
       | query =>
         rcases s with (_ | _) | (_ | _) | ⟨_ | _, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩
         all_goals
           refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-          · simp only [j, nxC1, rC1R]; sred; rfl
-          · simp only [j, nxC1, mkC1I]; sred
+          · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+          · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · cases bq <;> rcases s with (_ | _) | (_ | _) | ⟨_, _ | _⟩ | ⟨_, _, _ | _, _⟩
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxC1, rC1R]; sred; rfl
-      · simp only [j, nxC1, mkC1I]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]
 
 private inductive StC0R | idle (s1 ab : Bool) | noRd (b0 op s1 ab : Bool)
   | rd (b0 op s1 ab : Bool) | rdB (b0 op b1 ab : Bool) | od (b0 s1 ab : Bool)
@@ -811,6 +814,8 @@ private theorem norm_unif {q : CTQuery} {s : StC0I} (f : Bool → CTSpec q × St
         (PMF.pure (normC0 (mkC0I s))).bind (stepC0 q) :=
   ⟨unifBool.eval.map f, by uc_norm [h], by uc_norm [hn, stepC0, h]⟩
 
+attribute [local uc_norm] mkC0R mkC0I normC0 stepC0_eq rC0I nxC0I nxC0R
+
 private theorem step_C0_norm_od (q : CTQuery) (b0 c : Bool) :
     ∃ d : PMF (CTSpec q × StC0I),
       d.bind (fun p => (PMF.pure (mkC0I p.2)).map (p.1, ·)) =
@@ -822,8 +827,8 @@ private theorem step_C0_norm_od (q : CTQuery) (b0 c : Bool) :
     (try cases x) <;> (try cases nq) <;> (try cases bq)
   all_goals
     refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-    · simp only [j, nxC0I, mkC0I]; sred; rfl
-    · simp only [j, nxC0I, mkC0I, normC0, stepC0_eq]; sred
+    · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]; rfl
+    · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]
 
 private theorem run_C0_norm (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (coinTossIdealStep {0}) prog ({}, { corrupt0 := true })).map Prod.fst =
@@ -837,45 +842,48 @@ private theorem run_C0_norm (prog : ProbOracleComp CTSpec Bool) :
   all_goals
     rcases q with ⟨i, x⟩ | ⟨_, _⟩ | nq | ⟨i, x⟩ | bq
     · induction i using fin2_ind
-      · exact norm_pure (j := j) none rfl (by simp only [j, nxC0I, mkC0I]; sred)
+      · exact norm_pure (j := j) none rfl (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
       · cases x with
         | toss => first
           | (refine norm_unif (fun c => (none, .noRd1 b0 c op ab)) rfl ?_
-             simp only [mkC0I]; sred; done)
+             simp only [uc_norm, pmf_norm, ↓reduceIte]; done)
           | (refine norm_unif (fun c => (none, .rd1 b0 c op ab false)) rfl ?_
-             simp only [mkC0I]; sred; done)
+             simp only [uc_norm, pmf_norm, ↓reduceIte]; done)
           | (refine norm_unif (fun c => (none, .od1 b0 c ab false)) rfl ?_
-             simp only [mkC0I]; sred; done)
+             simp only [uc_norm, pmf_norm, ↓reduceIte]; done)
           | ((try cases s1) <;>
-              exact norm_pure (j := j) none rfl (by simp only [j, nxC0I, mkC0I]; sred))
+              exact norm_pure (j := j) none rfl (by simp only [j, uc_norm, pmf_norm, ↓reduceIte]))
         | query =>
           (try cases s1) <;> (try cases ab) <;>
-            (refine norm_pure (j := j) ?_ rfl ?_; swap; simp only [j, nxC0I, mkC0I]; sred; rfl)
-    · exact norm_pure (j := j) (.inl none) rfl (by simp only [j, nxC0I, mkC0I]; sred)
+            (refine norm_pure (j := j) ?_ rfl ?_; swap
+             simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl)
+    · exact norm_pure (j := j) (.inl none) rfl (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
     · cases nq with
-      | deliverBit _ | abort0 =>
-        exact norm_pure (j := j) (.inr (.inl .ack)) rfl (by simp only [j, nxC0I, mkC0I]; sred)
+      | deliverBit _ | abort0 | abort1 =>
+        (try cases ab) <;>
+          exact norm_pure (j := j) (.inr (.inl .ack)) rfl
+            (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
       | readBit =>
         (try cases ab) <;> (try cases vis) <;>
-          (refine norm_pure (j := j) ?_ rfl ?_; swap; simp only [j, nxC0I, mkC0I]; sred; rfl)
-      | abort1 =>
-        (try cases ab) <;>
-          exact norm_pure (j := j) (.inr (.inl .ack)) rfl (by simp only [j, nxC0I, mkC0I]; sred)
+          (refine norm_pure (j := j) ?_ rfl ?_; swap
+           simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl)
     · induction i using fin2_ind
       · cases x with
         | commit b =>
           (try cases s1) <;> first
           | (refine norm_unif (fun c => (.inr (.inr (.inl none)), .noRd1 b c false ab)) rfl ?_
-             simp only [mkC0I]; sred; done)
+             simp only [uc_norm, pmf_norm, ↓reduceIte]; done)
           | exact norm_pure (j := j) (.inr (.inr (.inl none))) rfl
-              (by simp only [j, nxC0I, mkC0I]; sred)
+              (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
         | openCom | query =>
           exact norm_pure (j := j) (.inr (.inr (.inl none))) rfl
-            (by simp only [j, nxC0I, mkC0I]; sred)
+            (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
       · exact norm_pure (j := j) (.inr (.inr (.inl none))) rfl
-          (by simp only [j, nxC0I, mkC0I]; sred)
+          (by simp only [j, uc_norm, pmf_norm, ↓reduceIte])
     · cases bq <;> (try cases op) <;> (try cases ab)
-      all_goals (refine norm_pure (j := j) ?_ rfl ?_; swap; simp only [j, nxC0I, mkC0I]; sred; rfl)
+      all_goals
+        refine norm_pure (j := j) ?_ rfl ?_; swap
+        simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]; rfl
 
 private theorem step_C0_real_subp (i : Fin 2) (x : CommitmentInput) (s : StC0R) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inr (.inl (i, x))))) × StC0R),
@@ -887,11 +895,11 @@ private theorem step_C0_real_subp (i : Fin 2) (x : CommitmentInput) (s : StC0R) 
   induction i using fin2_ind
   · cases x <;> rcases s with ⟨_ | _, _⟩ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ |
       ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩ <;>
-      exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxC0R, mkC0R]; sred,
-        by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+      refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ | ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
 
 private theorem step_C0_real_subb (bq : CommitmentBackdoor) (s : StC0R) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inr (.inr bq)))) × StC0R),
@@ -903,20 +911,21 @@ private theorem step_C0_real_subb (bq : CommitmentBackdoor) (s : StC0R) :
   cases bq with
   | deliverCommit =>
     rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ | ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inr (.inr (.inr none)), j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals exact ⟨PMF.pure (.inr (.inr (.inr none)), j),
+      by simp only [j, uc_norm, pmf_norm],
+      by simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]⟩
   | query =>
     rcases s with _ | ⟨_, _ | _, _ | _, _⟩ | ⟨_, _ | _, _ | _, _⟩ | ⟨_, _ | _, _, _⟩ |
       ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxC0R, mkC0R]; sred; rfl
-      · simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]
   | deliverOpen =>
     rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _ | _, _ | _, _ | _⟩ | ⟨_, _ | _, _, _ | _⟩ |
       ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inr (.inr (.inr none)), j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals refine ⟨PMF.pure (.inr (.inr (.inr none)), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
 
 private theorem step_C0_real_net (nq : CoinTossNetQ) (s : StC0R) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inl nq))) × StC0R),
@@ -928,28 +937,30 @@ private theorem step_C0_real_net (nq : CoinTossNetQ) (s : StC0R) :
   cases nq with
   | deliverBit _ | abort0 =>
     rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ | ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals refine ⟨PMF.pure (.inr (.inl .ack), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   | readBit =>
     rcases s with ⟨_ | _, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩ | ⟨b0, op, _ | _, _ | _⟩ | _ |
       ⟨b0, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
     case rd.true.false =>
       exact ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .rdB b0 op b1 false),
-        by simp only [mkC0R]; sred, by simp only [rC0I, mkC0I, stepC0_eq, normC0]; sred
-                                       exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
+        by simp only [uc_norm, pmf_norm, ↓reduceIte],
+        by simp only [uc_norm, pmf_norm, ↓reduceIte]
+           exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
     case od.true.false =>
       exact ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .odB b0 b1 false),
-        by simp only [mkC0R]; sred, by simp only [rC0I, mkC0I, stepC0_eq, normC0]; sred
-                                       exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
+        by simp only [uc_norm, pmf_norm, ↓reduceIte],
+        by simp only [uc_norm, pmf_norm, ↓reduceIte]
+           exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxC0R, mkC0R]; sred; rfl
-      · simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   | abort1 =>
     rcases s with ⟨_, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩ | ⟨_, _, _, _ | _⟩ |
       ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals refine ⟨PMF.pure (.inr (.inl .ack), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
 
 private theorem run_C0_real (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (realStep {0}) prog ((.idle, {}), .idle)).map Prod.fst =
@@ -959,27 +970,27 @@ private theorem run_C0_real (prog : ProbOracleComp CTSpec Bool) :
   rcases q with ⟨i, x⟩ | ⟨_, _⟩ | nq | ⟨i, x⟩ | bq
   · induction i using fin2_ind
     · rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ | ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-      all_goals exact ⟨PMF.pure (none, j), by simp only [j, nxC0R, mkC0R]; sred,
-        by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+      all_goals refine ⟨PMF.pure (none, j), ?_, ?_⟩ <;>
+        simp only [j, uc_norm, pmf_norm, ↓reduceIte]
     · cases x with
       | toss => rcases s with ⟨_ | _, _⟩ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ |
           ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩ <;>
-          exact ⟨PMF.pure (none, j), by simp only [j, nxC0R, mkC0R]; sred,
-            by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+          refine ⟨PMF.pure (none, j), ?_, ?_⟩ <;> simp only [j, uc_norm, pmf_norm, ↓reduceIte]
       | query =>
         rcases s with ⟨_ | _, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩ | ⟨_, _, _ | _, _ | _⟩ |
           ⟨_, _, _, _ | _⟩ | ⟨b0, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
         case od.true.false =>
           exact ⟨unifBool.eval.map fun b1 => (some (.coin (b0 ^^ b1)), .odB b0 b1 false),
-            by simp only [mkC0R]; sred, by simp only [rC0I, mkC0I, stepC0_eq, normC0]; sred
-                                           exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
+            by simp only [uc_norm, pmf_norm, ↓reduceIte],
+            by simp only [uc_norm, pmf_norm, ↓reduceIte]
+               exact (unif_xor_l b0 fun _ => by simp only [xor_l]).symm⟩
         all_goals
           refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-          · simp only [j, nxC0R, mkC0R]; sred; rfl
-          · simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred
+          · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+          · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · rcases s with _ | ⟨_, _, _ | _, _⟩ | ⟨_, _, _ | _, _⟩ | _ | ⟨_, _ | _, _ | _⟩ | ⟨_, _, _ | _⟩
-    all_goals exact ⟨PMF.pure (.inl none, j), by simp only [j, nxC0R, mkC0R]; sred,
-      by simp only [j, nxC0R, rC0I, mkC0I, stepC0_eq, normC0]; sred⟩
+    all_goals exact ⟨PMF.pure (.inl none, j),
+      by simp only [j, uc_norm, pmf_norm], by simp only [j, uc_norm, pmf_norm, ↓reduceIte]⟩
   · exact step_C0_real_net nq s
   · exact step_C0_real_subp i x s
   · exact step_C0_real_subb bq s
@@ -1045,6 +1056,8 @@ private def nxCEI : CTQuery → StCEI → StCEI
   | .inr (.inr (.inr (.inr .deliverOpen))), .done b1 c _ => .done b1 c true
   | _, s => s
 
+attribute [local uc_norm] normCE stepCE_eq rCER rCEI mkCEI nxCE nxCEI
+
 private theorem run_CE_span (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (realStep ∅) prog ((.idle, {}), .idle)).map Prod.fst =
       (ProbOracleComp.runWith stepCE prog ({}, {})).map Prod.fst := by
@@ -1055,56 +1068,60 @@ private theorem run_CE_span (prog : ProbOracleComp CTSpec Bool) :
       rcases s with (_ | _) | (_ | _) | _ | _ | ⟨_, _, _ | _⟩
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxCE, rCER]; sred; rfl
-      · simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred
-  · cases s <;> exact ⟨PMF.pure (.inl none, j), by simp only [j, nxCE, rCER]; sred,
-      by simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred⟩
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
+  · cases s <;> exact ⟨PMF.pure (.inl none, j),
+      by simp only [j, uc_norm, pmf_norm], by simp only [j, uc_norm, pmf_norm, ↓reduceIte]⟩
   · cases nq with
     | abort0 | abort1 =>
-      cases s <;> exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCE, rCER]; sred,
-        by simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred⟩
+      cases s <;> refine ⟨PMF.pure (.inr (.inl .ack), j), ?_, ?_⟩ <;>
+        simp only [j, uc_norm, pmf_norm, ↓reduceIte]
     | readBit =>
       rcases s with (_ | _) | (_ | _) | _ | (_ | _) | _
       case com1R.none =>
         exact ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .com1R (some b1)),
-          by simp only [rCER]; sred; exact PMF.bind_comm _ _ _,
-          by simp only [rCEI, stepCE_eq, normCE]; sred; exact PMF.bind_comm _ _ _⟩
+          by simp only [uc_norm, pmf_norm, ↓reduceIte]; exact PMF.bind_comm _ _ _,
+          by simp only [uc_norm, pmf_norm, ↓reduceIte]; exact PMF.bind_comm _ _ _⟩
       all_goals
         refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-        · simp only [j, nxCE, rCER]; sred; rfl
-        · simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred
+        · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+        · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
     | deliverBit b =>
       rcases s with _ | (_ | _) | _ | (_ | b1) | _
       case com1R.none =>
         refine ⟨unifBool.eval.bind fun b1 => if b1 = b then
             unifBool.eval.map fun b0 => (.inr (.inl .ack), .done b0 b1 false)
-          else PMF.pure (.inr (.inl .ack), .com1R (some b1)), ?_, ?_⟩
-        · simp only [rCER]; sred; conv_rhs => rw [PMF.bind_comm]
-          refine congrArg _ (funext fun b1 => ?_); by_cases hb : b1 = b
-          · subst hb; sred
-          · simp only [hb, Option.some.injEq, ↓reduceIte]; sred
-        · simp only [rCEI, stepCE_eq, normCE]; sred; conv_rhs => rw [PMF.bind_comm]
-          refine congrArg _ (funext fun b1 => ?_); by_cases hb : b1 = b
-          · subst hb; sred; exact (unif_xor b1 fun _ => by simp only [xor_r]).symm
-          · simp only [hb, ↓reduceIte]; sred
+          else PMF.pure (.inr (.inl .ack), .com1R (some b1)), ?_, ?_⟩ <;>
+          (simp only [uc_norm, pmf_norm, ↓reduceIte]
+           conv_rhs => rw [PMF.bind_comm]
+           refine congrArg _ (funext fun b1 => ?_))
+        · by_cases hb : b1 = b
+          · subst hb; simp only [uc_norm, pmf_norm, ↓reduceIte]
+          · simp only [hb, Option.some.injEq, uc_norm, pmf_norm, ↓reduceIte]
+        · by_cases hb : b1 = b
+          · subst hb; simp only [uc_norm, pmf_norm, ↓reduceIte]
+            exact (unif_xor b1 fun _ => by simp only [xor_r]).symm
+          · simp only [hb, uc_norm, pmf_norm, ↓reduceIte]
       case com1R.some =>
         by_cases hb : b1 = b
-        · subst hb; exact ⟨unifBool.eval.map fun b0 => (.inr (.inl .ack), .done b0 b1 false),
-            by simp only [rCER]; sred,
-            by simp only [rCEI, stepCE_eq, normCE]; sred
+        · subst hb
+          exact ⟨unifBool.eval.map fun b0 => (.inr (.inl .ack), .done b0 b1 false),
+            by simp only [uc_norm, pmf_norm, ↓reduceIte],
+            by simp only [uc_norm, pmf_norm, ↓reduceIte]
                exact (unif_xor b1 fun _ => by simp only [xor_r]).symm⟩
         · exact ⟨PMF.pure (.inr (.inl .ack), .com1R (some b1)),
-            by simp only [rCER]; sred; simp only [hb, Option.some.injEq, ↓reduceIte]; sred,
-            by simp only [rCEI, stepCE_eq, normCE]; sred; simp only [hb, ↓reduceIte]; sred⟩
-      all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCE, rCER]; sred,
-        by simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred⟩
-  · cases s <;> exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxCE, rCER]; sred,
-      by simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred⟩
+            by simp only [hb, Option.some.injEq, uc_norm, pmf_norm, ↓reduceIte],
+            by simp only [hb, uc_norm, pmf_norm, ↓reduceIte]⟩
+      all_goals exact ⟨PMF.pure (.inr (.inl .ack), j),
+        by simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte],
+        by simp only [j, uc_norm, pmf_norm, ↓reduceIte]⟩
+  · cases s <;> refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · cases bq <;> rcases s with _ | _ | _ | _ | _
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxCE, rCER]; sred; rfl
-      · simp only [j, nxCE, rCEI, stepCE_eq, normCE]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]
 
 private theorem step_CE_norm_b (bq : CommitmentBackdoor) (s : StCEI) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inr (.inr bq)))) × StCEI),
@@ -1116,8 +1133,8 @@ private theorem step_CE_norm_b (bq : CommitmentBackdoor) (s : StCEI) :
   cases bq <;> cases s
   all_goals
     refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-    · simp only [j, nxCEI, mkCEI]; sred; rfl
-    · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
+    · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]; rfl
+    · simp only [j, uc_norm, pmf_norm, reduceCtorEq, ↓reduceIte]
 
 private theorem step_CE_norm_net (nq : CoinTossNetQ) (s : StCEI) :
     ∃ d : PMF (CTSpec (.inr (.inr (.inl nq))) × StCEI),
@@ -1128,32 +1145,34 @@ private theorem step_CE_norm_net (nq : CoinTossNetQ) (s : StCEI) :
   let j : StCEI := nxCEI (.inr (.inr (.inl nq))) s
   cases nq with
   | abort0 | abort1 =>
-    cases s <;> exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
-      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+    cases s <;> refine ⟨PMF.pure (.inr (.inl .ack), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   | readBit =>
     rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | _⟩ | _
     case com1R.none =>
       refine ⟨unifBool.eval.map fun b1 => (.inr (.inl (.bitMsg (some b1))), .com1R c (some b1)),
-        ?_, ?_⟩ <;> (simp only [mkCEI, normCE, stepCE_eq]; sred)
+        ?_, ?_⟩ <;> simp only [uc_norm, pmf_norm, ↓reduceIte]
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxCEI, mkCEI]; sred; rfl
-      · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   | deliverBit b =>
     rcases s with _ | _ | _ | (_ | _) | _ | ⟨c, _ | b1⟩ | _
     case com1R.none =>
       refine ⟨unifBool.eval.map fun b1 => (.inr (.inl .ack),
         if b1 = b then .done b1 c false else .com1R c (some b1)), ?_, ?_⟩ <;>
-        (simp only [mkCEI, normCE, stepCE_eq]; sred; refine congrArg _ (funext fun b1 => ?_)
-         by_cases hb : b1 = b <;> simp only [hb, ↓reduceIte] <;> sred)
+        (simp only [uc_norm, pmf_norm, ↓reduceIte]
+         refine congrArg _ (funext fun b1 => ?_)
+         by_cases hb : b1 = b <;> simp only [hb, uc_norm, pmf_norm, ↓reduceIte])
     case com1R.some =>
       by_cases hb : b1 = b
-      · subst hb; refine ⟨PMF.pure (.inr (.inl .ack), .done b1 c false), ?_, ?_⟩ <;>
-          (simp only [mkCEI, normCE, stepCE_eq]; sred)
+      · subst hb
+        refine ⟨PMF.pure (.inr (.inl .ack), .done b1 c false), ?_, ?_⟩ <;>
+          simp only [uc_norm, pmf_norm, ↓reduceIte]
       · refine ⟨PMF.pure (.inr (.inl .ack), .com1R c (some b1)), ?_, ?_⟩ <;>
-          (simp only [mkCEI, normCE, stepCE_eq]; sred; simp only [hb, ↓reduceIte]; sred)
-    all_goals exact ⟨PMF.pure (.inr (.inl .ack), j), by simp only [j, nxCEI, mkCEI]; sred,
-      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+          simp only [hb, uc_norm, pmf_norm, ↓reduceIte]
+    all_goals refine ⟨PMF.pure (.inr (.inl .ack), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
 
 private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
     (ProbOracleComp.runWith (coinTossIdealStep ∅) prog ({}, {})).map Prod.fst =
@@ -1166,23 +1185,25 @@ private theorem run_CE_norm (prog : ProbOracleComp CTSpec Bool) :
       rcases s with (_ | _) | _ | _ | (_ | _) | _ | _ | ⟨_, _, _ | _⟩
     case h0.toss.idle.true | h1.toss.s0U =>
       refine ⟨unifBool.eval.map fun c => (none, .s1U c), ?_, ?_⟩ <;>
-        (simp only [mkCEI, normCE, stepCE_eq]; sred)
+        simp only [uc_norm, pmf_norm, ↓reduceIte]
     case h1.toss.com0.false =>
       refine ⟨unifBool.eval.map fun c => (none, .com1N c), ?_, ?_⟩ <;>
-        (simp only [mkCEI, normCE, stepCE_eq]; sred)
+        simp only [uc_norm, pmf_norm, ↓reduceIte]
     case h1.toss.com0.true =>
       refine ⟨unifBool.eval.map fun c => (none, .com1R c none), ?_, ?_⟩ <;>
-        (simp only [mkCEI, normCE, stepCE_eq]; sred)
+        simp only [uc_norm, pmf_norm, ↓reduceIte]
     all_goals
       refine ⟨PMF.pure (?_, j), ?_, ?_⟩; rotate_left 1
-      · simp only [j, nxCEI, mkCEI]; sred; rfl
-      · simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred
-  · cases s <;> exact ⟨PMF.pure (.inl none, j), by simp only [j, nxCEI, mkCEI]; sred,
-      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]; rfl
+      · simp only [j, uc_norm, pmf_norm, ↓reduceIte]
+  · cases s <;> exact ⟨PMF.pure (.inl none, j),
+      by simp only [j, uc_norm, pmf_norm], by simp only [j, uc_norm, pmf_norm, ↓reduceIte]⟩
   · exact step_CE_norm_net nq s
-  · cases s <;> exact ⟨PMF.pure (.inr (.inr (.inl none)), j), by simp only [j, nxCEI, mkCEI]; sred,
-      by simp only [j, nxCEI, mkCEI, normCE, stepCE_eq]; sred⟩
+  · cases s <;> refine ⟨PMF.pure (.inr (.inr (.inl none)), j), ?_, ?_⟩ <;>
+      simp only [j, uc_norm, pmf_norm, ↓reduceIte]
   · exact step_CE_norm_b bq s
+
+end ExactSimulation
 
 /-! ### Main realization theorems and generic composition corollaries -/
 

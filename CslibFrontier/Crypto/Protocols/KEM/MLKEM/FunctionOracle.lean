@@ -202,10 +202,6 @@ private theorem isMLKEMGQuery_encMLKEMPair {P : WordPKE} {hkLen : ℕ → ℕ} {
     isMLKEMGQuery P hkLen n (encMLKEMPair (m, h)) = true := by
   simp only [isMLKEMGQuery, mlkemPairDecoder.decode_enc, hm, hh, beq_self_eq_true, Bool.and_self]
 
-/-- The `G` and `J` caches of the word-level experiment: `MLKEMROCache` over words. -/
-local notation "WCache" =>
-  MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-
 /-- Encoding of the word caches as the framed tuple of the `G` cache (keys and values
 `encMLKEMPair (m, h)` and `encMLKEMPair (k, r)`) and the `J` cache (keys `encMLKEMPair (z, c)`,
 values raw key words), in this field order. -/
@@ -223,7 +219,9 @@ of length `coinLen n`. -/
 
 /-- Lazily sampled `(G, J)` word random oracles at parameter `n`. -/
 @[expose] noncomputable def mlkemWordRO (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ) :
-    MLKEMWordRO × List Bool → StateT WCache ProbComp (List Bool)
+    MLKEMWordRO × List Bool →
+      StateT (MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+        ProbComp (List Bool)
   | (.G, w) =>
     if isMLKEMGQuery P hkLen n w then
       encMLKEMPair <$> RandomOracle.zoomStateT MLKEMROCache.gCache
@@ -238,7 +236,9 @@ of length `coinLen n`. -/
 
 /-- Run a word program against `mlkemWordRO`. -/
 @[expose] noncomputable def withMLKEMRO (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
-    {α : Type} (prog : FunctionOracleComp MLKEMWordRO α) : StateT WCache ProbComp α :=
+    {α : Type} (prog : FunctionOracleComp MLKEMWordRO α) :
+    StateT (MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+      ProbComp α :=
   OracleComp.interpret
     (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
       (mlkemWordRO P hkLen seedLen keyLen n)) prog
@@ -294,7 +294,8 @@ decapsulation answers the challenge ciphertext `cStar` with `[]` and any other w
 @[expose] noncomputable def mlkemCcaFunctionOracle (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ)
     (n : ℕ) (dk : MLKEMTransform.DecapsKey (List Bool) (List Bool) (List Bool) (List Bool))
     (cStar : List Bool) (request : MLKEMWordOp × List Bool) :
-    StateT WCache ProbComp (List Bool) :=
+    StateT (MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+      ProbComp (List Bool) :=
   match request with
   | (.G, w) => mlkemWordRO P hkLen seedLen keyLen n (.G, w)
   | (.J, w) => mlkemWordRO P hkLen seedLen keyLen n (.J, w)
@@ -342,7 +343,10 @@ a `G` query `(m, h)` with `h = H(pk)` is answered from the FO oracles `G(m)` and
 `mlkemWordRO`, and decapsulation from the FO decapsulation oracle. -/
 @[expose] noncomputable def mlkemToFoWordHandler (P : WordPKE) (H : ℕ → List Bool → List Bool)
     (hkLen seedLen keyLen : ℕ → ℕ) (caller : ℕ × List Bool) (request : MLKEMWordOp × List Bool)
-    (st : WCache) : FunctionOracleComp CCAOp (List Bool × WCache) :=
+    (st : MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :
+    FunctionOracleComp CCAOp
+      (List Bool ×
+        MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)) :=
   let n := caller.1
   let pk := (mlkemChallengeDecoder.decode caller.2).1
   match request with
@@ -374,6 +378,10 @@ a `G` query `(m, h)` with `h = H(pk)` is answered from the FO oracles `G(m)` and
 /-! ### Efficiency of the simulator -/
 
 section Efficiency
+
+/-- The `G` and `J` caches of the word-level experiment: `MLKEMROCache` over words. -/
+private abbrev WCache : Type :=
+  MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 
 /-- The word caches hold values of size at most linear in `V`. -/
 private structure MLKEMWordCachesBounded (V : ℕ) (st : WCache) : Prop where
@@ -454,11 +462,11 @@ private theorem mlkemToFoWordHandler_support (P : WordPKE) (H : ℕ → List Boo
 
 /-- Inputs of one simulator call: caller `(n, challenge)`, operation and payload, and the word
 caches. -/
-local notation "HIn" => (ℕ × List Bool) × (MLKEMWordOp × List Bool) × WCache
+private abbrev HIn : Type := (ℕ × List Bool) × (MLKEMWordOp × List Bool) × WCache
 
 /-- Input encoding of one simulator call: caller `(1ⁿ, challenge)`, operation and payload, and the
 word caches. -/
-local notation "hEnc" =>
+private abbrev hEnc : HIn ↪ List Bool :=
   encHandlerCall (encProd encUnary encBits) (encFinEnum MLKEMWordOp) encMLKEMWordCache
 
 /-- The domain tests of `G` and `J` are polynomial-time. -/
@@ -581,7 +589,7 @@ end Efficiency
 @[expose] def mlkemCacheRep (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
     (st : MLKEMROCache (BitString (P.msgLen n)) (BitString (P.coinLen n))
       (BitString (hkLen n)) (BitString (seedLen n)) (P.Ciphertext n) (BitString (keyLen n))) :
-    WCache where
+    MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   gCache := st.gCache.map fun e =>
     (mlkemGKeyEmb (P.msgLen n) (hkLen n) e.1, Prod.map List.ofFn List.ofFn e.2)
   jCache := st.jCache.map fun e => (mlkemJKeyEmb P (seedLen n) n e.1, List.ofFn e.2)
@@ -757,11 +765,6 @@ theorem exists_mlkemSavedCoins {P : WordPKE} (hP : P.IsEfficient)
 section Bridge
 
 variable (P : WordPKE) (hkLen seedLen keyLen : ℕ → ℕ) (n : ℕ)
-
-/-- The typed caches at parameter `n`. -/
-local notation "TCache" =>
-  MLKEMROCache (BitString (P.msgLen n)) (BitString (P.coinLen n)) (BitString (hkLen n))
-    (BitString (seedLen n)) (P.Ciphertext n) (BitString (keyLen n))
 
 private theorem eval_mlkemGSample_eq_bind :
     ProbComp.eval (mlkemGSample P keyLen n) =

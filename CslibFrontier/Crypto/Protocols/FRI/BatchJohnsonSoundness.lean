@@ -339,23 +339,6 @@ end SmoothConditionalSummedBridge
 
 end
 
-/-- Internal notation for adaptive two-channel batched BCS-ROM cheating provers. -/
-local notation "BatchROMProver(" F ", " d ", " q ", " t ", " r ")" =>
-  Cslib.OracleComp
-    (Cslib.Crypto.Protocols.BCS.BCSROMSpec
-      (Cslib.Crypto.Protocols.FRI.FRIBatchStmt F d t)
-      (Cslib.Crypto.Protocols.FRI.FRIBatchChal F d q t))
-    (Cslib.Crypto.Protocols.FRI.FRIBatchStmt F d t × Cslib.Crypto.Protocols.BCS.BCSProof r F)
-
-open scoped ENNReal in
-/-- Internal notation for the adaptive two-channel batched BCS-FRI ROM soundness error bound. -/
-local notation
-    "friBatchBCSROMBound(" F ", " d ", " q ", " t ", " r ", " tFS ", " err ", " Q ", " σ ")" =>
-  (((tFS + r : ℕ) : ℝ≥0∞) *
-      (err + ((tFS + r : ℕ) : ℝ≥0∞) *
-        ((1 : ℝ≥0∞) / Fintype.card (Cslib.Crypto.Protocols.FRI.FRIBatchChal F d q t))) +
-    ((Q : ℕ) : ℝ≥0∞) * (((3 * (Q) + r * (tFS + r) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)))
-
 section
 
 open scoped BigOperators ENNReal
@@ -507,7 +490,9 @@ omit [Fintype F] in
 /-- Combine prover and verifier Merkle hash query budgets for `friSmoothBatchIOP`. -/
 private theorem bcsMTCost_friSmoothBatchSoundnessProg (t : ℕ) {encSym : F → List Bool}
     {lang : Set (FRIBatchStmt F params.d t)}
-    {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+    {P : OracleComp
+      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
     {t_MT L_path : ℕ} (hMT : IsCostBounded bcsMTCost P t_MT)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     IsCostBounded bcsMTCost (bcsSoundnessProg (friSmoothBatchIOP params t) encSym lang P)
@@ -524,16 +509,22 @@ private theorem friSmoothBatchBCS_corrAgree_romSoundness_bound_of_escape (t : �
       (2 ^ params.d - (2 ^ params.d - ⌈α * (2 ^ params.d : ℝ)⌉₊) - 1) B_commit)
     {encSym : F → List Bool} {decSym : List Bool → F}
     (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+    {P : OracleComp
+      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
     {t_FS Q_MT : ℕ} (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        max ε_batch
-          (max ((B_commit : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) (ENNReal.ofReal (α ^ params.q))),
-        Q_MT, σ) := by
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (max ε_batch
+              (max ((B_commit : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) (ENNReal.ofReal (α ^ params.q))) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
   rw [FRISmoothParams.batchCorrAgreeLang,
       friBatchCorrAgreeLang_eq_proximityLang params.initialCode t hα_le] at hMT ⊢
   refine (friSmoothBatchBCS_romSoundness_bound_of_escape params t hbatch hgap hdec σ hFS hMT).trans
@@ -696,7 +687,9 @@ section ROMUnique
 variable {e : ℕ} (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
   {encSym : F → List Bool} {decSym : List Bool → F}
   (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+  {P : OracleComp
+    (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+    (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
 include huniq hdec
 
 /-- **Unconditional adaptive two-channel smooth batched BCS-FRI ROM soundness in the
@@ -707,10 +700,14 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_unique {t_FS Q_MT : ℕ}
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-          e (2 ^ params.d - 2 ^ (params.d - params.firstStepLog)),
-        Q_MT, σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+              e (2 ^ params.d - 2 ^ (params.d - params.firstStepLog)) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_escape params t
     (smoothBatchRound0Escape_of_unique params t huniq)
     (weightedCurveGapBound_of_unique params huniq) hdec σ hFS hMT
@@ -722,10 +719,15 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_unique {t_MT 
     (hMT : IsCostBounded bcsMTCost P t_MT) (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-          e (2 ^ params.d - 2 ^ (params.d - params.firstStepLog)),
-        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+              e (2 ^ params.d - 2 ^ (params.d - params.firstStepLog)) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
+              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_unique params t huniq hdec σ hFS
     (bcsMTCost_friSmoothBatchSoundnessProg params t hMT hops)
 
@@ -738,18 +740,24 @@ theorem friSmoothBatchBCS_corrAgree_romSoundness_bound_of_unique {α : ℝ}
     (hα : (1 + (params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / 2 ≤ α) (hα_le : α ≤ 1)
     {encSym : F → List Bool} {decSym : List Bool → F}
     (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-    {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+    {P : OracleComp
+      (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+      (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
     {t_FS Q_MT : ℕ} (hFS : IsCostBounded bcsFSCost P t_FS)
     (hMT : IsCostBounded bcsMTCost
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        max ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-          (max (((2 ^ params.d - 2 ^ (params.d - params.firstStepLog) : ℕ) : ℝ≥0∞) /
-              (Fintype.card F : ℝ≥0∞))
-            (ENNReal.ofReal (α ^ params.q))),
-        Q_MT, σ) := by
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (max ((2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+              (max (((2 ^ params.d - 2 ^ (params.d - params.firstStepLog) : ℕ) : ℝ≥0∞) /
+                  (Fintype.card F : ℝ≥0∞))
+                (ENNReal.ofReal (α ^ params.q))) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
   have hα_pos : 0 < α := lt_of_lt_of_le (by positivity) hα
   have huniq := smooth_two_mul_add_dim_le_of_div_le params
     ((friBatchCeilThreshold_bounds params.d hα_pos hα_le).2.2.trans (by linarith))
@@ -833,7 +841,9 @@ variable (hbound : ∀ i : Fin params.m,
       (params.dim (i.val + 1) - 1) (DRound i) (params.arity i - 1) (2 ^ params.d) ≤ B_commit)
   {encSym : F → List Bool} {decSym : List Bool → F}
   (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+  {P : OracleComp
+    (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+    (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
 include he hbound hdec
 
 /-- **Explicit-parameter Guruswami–Sudan adaptive two-channel smooth batched BCS-FRI ROM
@@ -844,9 +854,13 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_johnson_discrete {t_FS Q_MT : �
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit,
-        Q_MT, σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_escape params t
     (smoothBatchRound0Escape_of_johnson_discrete params t hm₀ hk₀_le hinterp₀ hroot₀ hbound₀)
     (weightedCurveGapBound_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot
@@ -859,9 +873,14 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson_discr
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit,
-        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params ((B_batch : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞)) e B_commit +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
+              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_johnson_discrete params t he hm₀ hk₀_le hinterp₀ hroot₀
     hbound₀ mRound DRound hm hk_le hinterp hroot hbound hdec σ hFS
     (bcsMTCost_friSmoothBatchSoundnessProg params t hMT hops)
@@ -1138,7 +1157,9 @@ variable {e mJ : ℕ} (hmJ : 1 ≤ mJ)
       Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ)))
   {encSym : F → List Bool} {decSym : List Bool → F}
   (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+  {P : OracleComp
+    (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+    (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
 include hmJ he hdec
 
 /-- **Original explicit-constant Johnson adaptive two-channel smooth batched BCS-FRI ROM
@@ -1149,12 +1170,16 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_johnson {t_FS Q_MT : ℕ}
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params
-          (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-            (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-          e (friSmoothJohnsonCommitBound params mJ),
-        Q_MT, σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params
+              (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
+              e (friSmoothJohnsonCommitBound params mJ) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_escape params t
     (smoothBatchRound0Escape_of_johnson params t hmJ he)
     (weightedCurveGapBound_of_johnson params hmJ he) hdec σ hFS hMT
@@ -1165,12 +1190,17 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson {t_MT
     (hMT : IsCostBounded bcsMTCost P t_MT) (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params
-          (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-            (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-          e (friSmoothJohnsonCommitBound params mJ),
-        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params
+              (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
+              e (friSmoothJohnsonCommitBound params mJ) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
+              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_johnson params t hmJ he hdec σ hFS
     (bcsMTCost_friSmoothBatchSoundnessProg params t hMT hops)
 
@@ -1183,7 +1213,9 @@ variable {e : ℕ} {η : ℝ} (hη : 0 < η)
     1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η)
   {encSym : F → List Bool} {decSym : List Bool → F}
   (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+  {P : OracleComp
+    (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+    (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
 include hη he hdec
 
 /-- **Original explicit-constant `η`-gap Johnson adaptive two-channel smooth batched BCS-FRI ROM
@@ -1194,12 +1226,16 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_johnson_eta {t_FS Q_MT : ℕ}
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params
-          (ENNReal.ofReal (115200 * ((2 ^ params.d : ℝ) ^ 2) /
-            (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ))))
-          e (friSmoothJohnsonEtaCommitBound params η),
-        Q_MT, σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params
+              (ENNReal.ofReal (115200 * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ))))
+              e (friSmoothJohnsonEtaCommitBound params η) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_escape params t
     (smoothBatchRound0Escape_of_johnson_eta params t hη he)
     (weightedCurveGapBound_of_johnson_eta params hη he) hdec σ hFS hMT
@@ -1212,12 +1248,17 @@ theorem friSmoothBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson_eta
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        friSmoothBatchRBRError params
-          (ENNReal.ofReal (115200 * ((2 ^ params.d : ℝ) ^ 2) /
-            (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ))))
-          e (friSmoothJohnsonEtaCommitBound params η),
-        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (friSmoothBatchRBRError params
+              (ENNReal.ofReal (115200 * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ))))
+              e (friSmoothJohnsonEtaCommitBound params η) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
+              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_romSoundness_bound_of_johnson_eta params t hη he hdec σ hFS
     (bcsMTCost_friSmoothBatchSoundnessProg params t hMT hops)
 
@@ -1230,7 +1271,9 @@ variable {mJ : ℕ} (hmJ : 1 ≤ mJ) {α : ℝ}
   (hα_le : α ≤ 1)
   {encSym : F → List Bool} {decSym : List Bool → F}
   (hdec : Function.LeftInverse decSym encSym) (σ : ℕ)
-  {P : BatchROMProver(F, params.d, params.q, t, params.m + 2)}
+  {P : OracleComp
+    (BCSROMSpec (FRIBatchStmt F params.d t) (FRIBatchChal F params.d params.q t))
+    (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)}
 include hmJ hα hα_le hdec
 
 /-- **Original explicit-constant real-`α` Johnson adaptive two-channel smooth batched BCS-FRI ROM
@@ -1242,12 +1285,16 @@ theorem friSmoothBatchBCS_corrAgree_romSoundness_bound_of_johnson {t_FS Q_MT : �
       (bcsSoundnessProg (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P)
       Q_MT) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        max (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-              (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-          (max ((friSmoothJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-            (ENNReal.ofReal (α ^ params.q))),
-        Q_MT, σ) := by
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (max (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
+              (max ((friSmoothJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+                (ENNReal.ofReal (α ^ params.q))) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((Q_MT : ℕ) : ℝ≥0∞) *
+          (((3 * Q_MT + (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) := by
   have hα_pos := (smooth_johnson_slack_of_le params hmJ hα le_rfl).1
   have he_slack := (smooth_johnson_slack_of_le params hmJ hα
     (friBatchCeilThreshold_bounds params.d hα_pos hα_le).2.2).2
@@ -1263,12 +1310,17 @@ theorem friSmoothBatchBCS_corrAgree_romSoundness_bound_of_prover_verifier_of_joh
     (hFS : IsCostBounded bcsFSCost P t_FS)
     (hops : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ L_path) :
     bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchCorrAgreeLang t α) P σ true ≤
-      friBatchBCSROMBound(F, params.d, params.q, t, params.m + 2, t_FS,
-        max (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-              (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-          (max ((friSmoothJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
-            (ENNReal.ofReal (α ^ params.q))),
-        t_MT + params.proofOracleQueries * (L_path + 1), σ) :=
+      ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+          (max (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+                (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
+              (max ((friSmoothJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
+                (ENNReal.ofReal (α ^ params.q))) +
+            ((t_FS + (params.m + 2) : ℕ) : ℝ≥0∞) *
+              ((1 : ℝ≥0∞) / Fintype.card (FRIBatchChal F params.d params.q t))) +
+        ((t_MT + params.proofOracleQueries * (L_path + 1) : ℕ) : ℝ≥0∞) *
+          (((3 * (t_MT + params.proofOracleQueries * (L_path + 1)) +
+              (params.m + 2) * (t_FS + (params.m + 2)) : ℕ) : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / 2 ^ σ)) :=
   friSmoothBatchBCS_corrAgree_romSoundness_bound_of_johnson params t hmJ hα hα_le hdec σ hFS
     (bcsMTCost_friSmoothBatchSoundnessProg params t hMT hops)
 

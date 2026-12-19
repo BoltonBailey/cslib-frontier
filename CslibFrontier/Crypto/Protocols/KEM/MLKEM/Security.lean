@@ -96,10 +96,10 @@ open scoped ENNReal NNReal
 
 namespace Cslib.Crypto.MLKEM
 
-local notation "WMLKEMCache" =>
+private abbrev WMLKEMCache : Type :=
   MLKEMROCache (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
 
-local notation "WFOCache" =>
+private abbrev WFOCache : Type :=
   ROCache (List Bool) (List Bool) (List Bool) (List Bool)
 
 private noncomputable def mlkemToFoLazyHandlerGen {PK SK M R Hk Z CT K : Type}

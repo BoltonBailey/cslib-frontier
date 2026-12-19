@@ -89,32 +89,31 @@ abbrev NetQ := RoutedNetQ 2 (SFEInput Bool)
 abbrev NetR := RoutedNetR (SFEOutput Bool)
   (Unit ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)
 
-local notation "IdealReply" => RoutedNetR (SFEOutput Bool) OTBackdoorReply
-
 /-- Extract the second OT table entry as the sender's AND input. A corrupted receiver obtains
 the ideal AND output on choice one; on choice zero, it obtains the first table entry when the
 sender is also corrupt and zero otherwise. Each activation issues at most one ideal call. -/
 @[expose] def simulator : Adversary 2 NetQ NetR
-    (RoutedNetQ 2 (SFEInput Bool) OTBackdoor) IdealReply := fun _ C => {
+    (RoutedNetQ 2 (SFEInput Bool) OTBackdoor)
+    (RoutedNetR (SFEOutput Bool) OTBackdoorReply) := fun _ C => {
   State := SimState
   init := pure {}
   handle q st := match q with
     | .inl _ => pure (.inl none, st)
     | .inr (.inl ()) => pure (.inr (.inl ()), st)
     | .inr (.inr (.inr cmd)) => do
-      let r ← queryNet (NetR := IdealReply) (.inr cmd)
+      let r ← queryNet (.inr cmd)
       return (.inr (.inr (.inr (match r with | .inr reply => reply | _ => .ack))), st)
     | .inr (.inr (.inl (i, x))) =>
       if i ∈ C then
         match i, x with
         | 0, .send msgs => do
-          let _ ← queryNet (NetR := IdealReply) (.inl (0, .input msgs.m₁))
+          let _ ← queryNet (.inl (0, .input msgs.m₁))
           return (.inr (.inr (.inl none)), {st with firstEntry := st.firstEntry.or (some msgs.m₀)})
         | 1, .choose b => do
-          let _ ← queryNet (NetR := IdealReply) (.inl (1, .input b))
+          let _ ← queryNet (.inl (1, .input b))
           return (.inr (.inr (.inl none)), {st with choice := st.choice.or (some b)})
         | 1, .query => do
-          let r ← queryNet (NetR := IdealReply) (.inl (1, .query))
+          let r ← queryNet (.inl (1, .query))
           let answer := match r with
             | .inl (some (.output y)) =>
               some (.delivered (if st.choice = some false then st.firstEntry.getD false else y))
