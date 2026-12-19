@@ -121,147 +121,14 @@ open scoped NNReal ENNReal Matrix
 
 /-! ### Part 1: Joint view-and-output privacy for `mulProtocol` -/
 
-section JointAlgebra
+section JointPrivacy
 
-variable {F : Type} [Field F] {m : ℕ}
+variable {F : Type} [Field F] [Fintype F] {m : ℕ}
 
 /-- Deterministic honest pivot party outside `I`, returning `none` only when `I = Finset.univ`. -/
 @[expose] noncomputable def cdmPivot (m : ℕ) (I : Finset (Fin m)) : Option (Fin m) :=
   letI : DecidablePred (· ∈ I) := Classical.decPred _
   (List.finRange m).find? fun j => !decide (j ∈ I)
-
-private theorem cdmPivot_spec {m : ℕ} (I : Finset (Fin m)) {j₀ : Fin m}
-    (hj₀ : cdmPivot m I = some j₀) : j₀ ∉ I := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
-  have h := (List.find?_eq_some_iff_append.mp hj₀).1
-  simpa only [Bool.not_eq_true', decide_eq_false_iff_not] using h
-
-private theorem cdmPivot_ne_none {m : ℕ} (I : Finset (Fin m)) (hne : I ≠ Finset.univ) :
-    ∃ j₀ : Fin m, cdmPivot m I = some j₀ ∧ j₀ ∉ I := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
-  have hex : ∃ j ∈ List.finRange m, (!decide (j ∈ I)) = true := by
-    by_contra! h
-    apply hne
-    refine Finset.eq_univ_of_forall fun j => ?_
-    by_contra hjI
-    exact h j (List.mem_finRange j) (by simp only [hjI, decide_false, Bool.not_false])
-  obtain ⟨j₀, hj₀⟩ := Option.isSome_iff_exists.mp (List.find?_isSome.mpr hex)
-  exact ⟨j₀, hj₀, cdmPivot_spec I hj₀⟩
-
-private noncomputable def cdmSumSplitEquiv {m : ℕ} (K : Type) [AddCommGroup K] (j₀ : Fin m) :
-    (Fin m → K) ≃ K × ((s : {s : Fin m // s ≠ j₀}) → K) where
-  toFun κ := (∑ s, κ s, fun s => κ s.val)
-  invFun p s :=
-    if hs : s = j₀ then p.1 - ∑ s' : {s' : Fin m // s' ≠ j₀}, p.2 s' else p.2 ⟨s, hs⟩
-  left_inv κ := by
-    ext s
-    by_cases hs : s = j₀
-    · subst hs
-      dsimp only
-      simp only [↓reduceDIte]
-      have hsum : ∑ s' : {s' : Fin m // s' ≠ s}, κ s'.val =
-          ∑ s' ∈ Finset.univ.erase s, κ s' := by
-        rw [← Finset.sum_coe_sort (Finset.univ.erase s)]
-        exact Fintype.sum_equiv (Equiv.subtypeEquivRight fun t => by
-          simp only [Finset.mem_erase, Finset.mem_univ, and_true]) _ _ fun _ => rfl
-      rw [hsum, ← Finset.add_sum_erase Finset.univ κ (Finset.mem_univ s), add_sub_cancel_right]
-    · simp only [hs, ↓reduceDIte]
-  right_inv p := by
-    rcases p with ⟨kTot, rest⟩
-    refine Prod.ext ?_ (funext fun ⟨s, hs⟩ => by simp only [hs, ↓reduceDIte])
-    dsimp only
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ j₀)]
-    simp only [↓reduceDIte]
-    have hrest : ∑ s' ∈ Finset.univ.erase j₀,
-        (if hs : s' = j₀ then kTot - ∑ t, rest t else rest ⟨s', hs⟩) =
-        ∑ t : {t : Fin m // t ≠ j₀}, rest t := by
-      rw [← Finset.sum_coe_sort (Finset.univ.erase j₀)]
-      refine Fintype.sum_equiv (Equiv.subtypeEquivRight fun t => by
-        simp only [Finset.mem_erase, Finset.mem_univ, and_true]) _ rest fun x => ?_
-      have hne : x.val ≠ j₀ := (Finset.mem_erase.mp x.property).1
-      simp only [Equiv.subtypeEquivRight_apply, hne, ↓reduceDIte]
-    rw [hrest, sub_add_cancel]
-
-private noncomputable def cdmNonPivotInbox (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) (I : Finset (Fin m)) (j₀ : Fin m)
-    (uv : (i : Fin m) → MulInput P i) (rest : {s : Fin m // s ≠ j₀} → LinearKey P)
-    (s i : Fin m) : LinearShare P i :=
-  letI : DecidablePred (· ∈ I) := Classical.decPred _
-  if hs0 : s = j₀ then 0
-  else if s ∈ I then subShare P ρ s (uv s) (rest ⟨s, hs0⟩) i
-  else linearShare P (rest ⟨s, hs0⟩) 0 i
-
-private noncomputable def cdmPivotJoint (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) (I : Finset (Fin m)) {j₀ : Fin m} (hj₀ : j₀ ∉ I)
-    (uv : (i : Fin m) → MulInput P i) (kTot : LinearKey P)
-    (rest : {s : Fin m // s ≠ j₀} → LinearKey P) :
-    ((i : I) → PartyView (MulInput P) (fun _ => LinearKey P)
-      (allToAllSchedule m (spec := noOracleSpec) (SubShares P)) i) ×
-    ((i : Fin m) → LinearShare P i) :=
-  let L := ∑ s', localProduct P ρ s' (uv s').fst (uv s').snd
-  (fun i =>
-    mulViewOf P i.val (uv i.val) (rest ⟨i.val, fun h => hj₀ (h ▸ i.property)⟩) fun s =>
-      if s = j₀ then
-        linearShare P kTot L i.val -
-          ∑ s' ∈ Finset.univ.erase j₀, cdmNonPivotInbox P ρ I j₀ uv rest s' i.val
-      else cdmNonPivotInbox P ρ I j₀ uv rest s i.val,
-   fun j => linearShare P kTot L j)
-
-private def mulInboxOfReceived (P : MonotoneSpanProgram F (Fin m)) (i : Fin m)
-    (recv : (allToAllSchedule m (spec := noOracleSpec) (SubShares P)).Received i) :
-    Fin m → LinearShare P i :=
-  fun s => sumReceivedMsgs (spec := noOracleSpec) (allPairs m) i recv s i
-
-private theorem mulInboxOfReceived_mulViewOf (P : MonotoneSpanProgram F (Fin m)) (i : Fin m)
-    (uv_i : MulInput P i) (κ_i : LinearKey P) (inbox_i : Fin m → LinearShare P i) :
-    mulInboxOfReceived P i (mulViewOf P i uv_i κ_i inbox_i).received = inbox_i := by
-  ext s
-  simp only [mulInboxOfReceived, mulViewOf, sumReceivedMsgs_receivedScheduleOfInbox,
-    Pi.single_eq_same]
-
-private theorem cdmPivotJoint_eq_of_split (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) (I : Finset (Fin m)) {j₀ : Fin m} (hj₀ : j₀ ∉ I)
-    (uv : (i : Fin m) → MulInput P i) (kTot a : LinearKey P)
-    (rest : {s : Fin m // s ≠ j₀} → LinearKey P) :
-    letI : DecidablePred (· ∈ I) := Classical.decPred _
-    let κ := (Equiv.piSplitAt j₀ (fun _ : Fin m => LinearKey P)).symm (a, rest)
-    let np (s : Fin m) (i : I) :=
-      if _ : s ∈ I then subShare P ρ s (uv s) (κ s) i.val else linearShare P (κ s) 0 i.val
-    ((fun i : I =>
-        mulViewOf P i.val (uv i.val) (κ i.val) fun s =>
-          if s = j₀ then
-            linearShare P kTot (∑ s', localProduct P ρ s' (uv s').fst (uv s').snd) i.val -
-              ∑ s' ∈ Finset.univ.erase j₀, np s' i
-          else np s i),
-      fun j => linearShare P kTot (∑ s', localProduct P ρ s' (uv s').fst (uv s').snd) j) =
-      cdmPivotJoint P ρ I hj₀ uv kTot rest := by
-  intro κ np
-  refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl
-  have hne : i ≠ j₀ := fun h => hj₀ (h ▸ hi)
-  have hi_eq : κ i = rest ⟨i, hne⟩ := by
-    simp only [κ, Equiv.piSplitAt_symm_apply, hne, ↓reduceDIte]
-  have hnp : ∀ s' (hs' : s' ≠ j₀),
-      np s' ⟨i, hi⟩ = cdmNonPivotInbox P ρ I j₀ uv rest s' i := by
-    intro s' hs'
-    have hs'_eq : κ s' = rest ⟨s', hs'⟩ := by
-      simp only [κ, Equiv.piSplitAt_symm_apply, hs', ↓reduceDIte]
-    by_cases hs'I : s' ∈ I <;>
-      simp only [np, cdmNonPivotInbox, hs', ↓reduceDIte, hs'I, ↓reduceIte, hs'_eq]
-  rw [cdmPivotJoint]
-  dsimp only
-  rw [hi_eq]
-  refine congrArg (mulViewOf P i (uv i) (rest ⟨i, hne⟩)) (funext fun s => ?_)
-  by_cases hs0 : s = j₀
-  · simp only [hs0, ↓reduceIte]
-    refine congrArg (_ - ·) (Finset.sum_congr rfl fun s' hs' =>
-      hnp s' (Finset.mem_erase.mp hs').1)
-  · simp only [hs0, ↓reduceIte, hnp s hs0]
-
-end JointAlgebra
-
-section JointPrivacy
-
-variable {F : Type} [Field F] [Fintype F] {m : ℕ}
 
 /-- Ideal multiplication-gate functionality for `P` and `ρ`: given share pairs `uv`, samples a
 fresh uniform key `k : LinearKey P` and delivers each party `i`'s `P`-share of the total local
@@ -305,83 +172,6 @@ as `yI i` minus the sum of all other sub-shares addressed to `i`. -/
         else nonPivotInbox s i
   | none => pure fun i => mulViewOf P i.val (uvI i) 0 0
 
-private theorem idealJoint_mulSim_pivot (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) (I : Finset (Fin m)) {j₀ : Fin m}
-    (hpiv : cdmPivot m I = some j₀) (hj₀ : j₀ ∉ I) (uv : (i : Fin m) → MulInput P i) :
-    ProbComp.eval (idealJoint (mulFunctionality P ρ) I (mulSim P ρ I) uv) =
-      (PMF.uniformOfFintype (LinearKey P)).bind fun kTot =>
-        (PMF.uniformOfFintype ({s : Fin m // s ≠ j₀} → LinearKey P)).map
-          (cdmPivotJoint P ρ I hj₀ uv kTot) := by
-  simp only [eval_idealJoint, mulFunctionality, mulSim, hpiv, bind_pure_comp,
-    ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map, Finset.restrict]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (LinearKey P))) (funext fun kTot => ?_)
-  rw [← (PMF.uniformOfFintype (LinearKey P)).bind_const
-    ((PMF.uniformOfFintype _).map (cdmPivotJoint P ρ I hj₀ uv kTot))]
-  relabel_uniform ← (Equiv.piSplitAt j₀ (fun _ : Fin m => LinearKey P)).symm with p
-  exact cdmPivotJoint_eq_of_split P ρ I hj₀ uv kTot p.1 p.2
-
-private theorem realJoint_mulProtocol_pivot (P : MonotoneSpanProgram F (Fin m))
-    (ρ : ProductRecombination P) {I : Finset (Fin m)} (hI : ¬ P.Accepts I)
-    {j₀ : Fin m} (hj₀ : j₀ ∉ I) (uv : (i : Fin m) → MulInput P i) :
-    (mulProtocol P ρ).realJoint noOracleWorld I uv =
-      (PMF.uniformOfFintype (LinearKey P)).bind fun kTot =>
-        (PMF.uniformOfFintype ({s : Fin m // s ≠ j₀} → LinearKey P)).map
-          (cdmPivotJoint P ρ I hj₀ uv kTot) := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
-  obtain ⟨x, hx0, hx⟩ := P.exists_nullVector_of_not_accepts hI
-  rw [Protocol.realJoint, evalWith_mulProtocol, PMF.map_comp]
-  let δ : {s : Fin m // s ≠ j₀} → LinearKey P := fun s =>
-    if s.val ∈ I then 0 else localProduct P ρ s.val (uv s.val).fst (uv s.val).snd • Fin.tail x
-  let e := cdmSumSplitEquiv (LinearKey P) j₀
-  let shift : LinearKey P × ({s : Fin m // s ≠ j₀} → LinearKey P) ≃
-      LinearKey P × ({s : Fin m // s ≠ j₀} → LinearKey P) :=
-    ⟨fun p => (p.1, p.2 - δ), fun p => (p.1, p.2 + δ),
-      fun _ => Prod.ext rfl (sub_add_cancel _ _), fun _ => Prod.ext rfl (add_sub_cancel_right _ _)⟩
-  relabel_uniform ← (e.trans shift).symm with p
-  rcases p with ⟨kTot, rest⟩
-  have hshift : shift.symm (kTot, rest) = (kTot, rest + δ) := rfl
-  simp only [Equiv.symm_trans_apply, hshift, cdmPivotJoint, Prod.map_apply, id_eq]
-  have hsumK : ∑ s : Fin m, (e.symm (kTot, rest + δ)) s = kTot :=
-    congrArg Prod.fst (e.apply_symm_apply (kTot, rest + δ))
-  have hY : (fun j => ∑ s : Fin m, subShare P ρ s (uv s) ((e.symm (kTot, rest + δ)) s) j) =
-      fun j => linearShare P kTot (∑ s', localProduct P ρ s' (uv s').fst (uv s').snd) j :=
-    funext fun j => (sum_linearShare P Finset.univ _ _ j).trans (by rw [hsumK])
-  refine Prod.ext (funext fun ⟨i, hi⟩ => ?_) hY
-  dsimp only [Finset.restrict]
-  have hne : i ≠ j₀ := fun h => hj₀ (h ▸ hi)
-  have hκi : (e.symm (kTot, rest + δ)) i = rest ⟨i, hne⟩ := by
-    simp only [e, cdmSumSplitEquiv, Equiv.coe_fn_symm_mk, hne, ↓reduceDIte, Pi.add_apply, δ,
-      hi, ↓reduceIte, add_zero]
-  have hz0 : linearShare P (Fin.tail x) 1 i = 0 := by
-    rw [linearShare, ← hx0, Fin.cons_self_tail, hx i hi]
-  have hrest_eq : ∀ s' (hs' : s' ≠ j₀),
-      subShare P ρ s' (uv s') ((e.symm (kTot, rest + δ)) s') i =
-        cdmNonPivotInbox P ρ I j₀ uv rest s' i := by
-    intro s' hs'
-    rw [show (e.symm (kTot, rest + δ)) s' = (rest + δ) ⟨s', hs'⟩ by
-      simp only [e, cdmSumSplitEquiv, Equiv.coe_fn_symm_mk, hs', ↓reduceDIte]]
-    by_cases hs'I : s' ∈ I
-    · simp only [cdmNonPivotInbox, hs', ↓reduceDIte, hs'I, ↓reduceIte, Pi.add_apply, δ, add_zero]
-    · simp only [cdmNonPivotInbox, hs', ↓reduceDIte, hs'I, ↓reduceIte, subShare, Pi.add_apply, δ]
-      let c := localProduct P ρ s' (uv s').fst (uv s').snd
-      have hsm := linearShare_smul P c (Fin.tail x) 1 i
-      rw [mul_one, hz0, smul_zero] at hsm
-      have hadd := linearShare_add P (rest ⟨s', hs'⟩) (c • Fin.tail x) 0 c i
-      rwa [zero_add, hsm, add_zero] at hadd
-  rw [hκi]
-  refine congrArg (mulViewOf P i (uv i) (rest ⟨i, hne⟩)) (funext fun s => ?_)
-  by_cases hs0 : s = j₀
-  · subst hs0
-    simp only [↓reduceIte]
-    have hsum_i := sum_linearShare P Finset.univ (e.symm (kTot, rest + δ))
-      (fun s' => localProduct P ρ s' (uv s').fst (uv s').snd) i
-    rw [hsumK, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s)] at hsum_i
-    rw [Finset.sum_congr rfl fun s' hs' => (hrest_eq s' (Finset.mem_erase.mp hs').1).symm,
-      ← hsum_i]
-    exact (add_sub_cancel_right _ _).symm
-  · simp only [hs0, ↓reduceIte]
-    exact hrest_eq s hs0
-
 /-- **Exact joint view-and-output privacy of `CDM.mulProtocol`**: for every coalition `I` rejected
 by `P` that omits at least one party (`I ≠ Finset.univ`), `idealJoint` with `mulFunctionality P ρ`
 and `mulSim P ρ I` reproduces `(mulProtocol P ρ).realJoint noOracleWorld I uv` identically. -/
@@ -390,9 +180,66 @@ theorem idealJoint_mulFunctionality_eq_realJoint (P : MonotoneSpanProgram F (Fin
     (hne : I ≠ Finset.univ) (uv : (i : Fin m) → MulInput P i) :
     ProbComp.eval (idealJoint (mulFunctionality P ρ) I (mulSim P ρ I) uv) =
       (mulProtocol P ρ).realJoint noOracleWorld I uv := by
-  obtain ⟨j₀, hpiv, hj₀⟩ := cdmPivot_ne_none I hne
-  exact (idealJoint_mulSim_pivot P ρ I hpiv hj₀ uv).trans
-    (realJoint_mulProtocol_pivot P ρ hI hj₀ uv).symm
+  let : DecidablePred (· ∈ I) := Classical.decPred _
+  have ⟨j, hj⟩ : ∃ j : Fin m, j ∉ I := not_forall.mp fun h => hne (Finset.eq_univ_of_forall h)
+  obtain ⟨j₀, hpiv⟩ : ∃ j₀ : Fin m, cdmPivot m I = some j₀ := Option.isSome_iff_exists.mp <|
+    List.find?_isSome.mpr ⟨j, List.mem_finRange j, by simp only [hj, decide_false, Bool.not_false]⟩
+  have hj₀ : j₀ ∉ I := by
+    simpa only [Bool.not_eq_true', decide_eq_false_iff_not] using List.find?_some hpiv
+  obtain ⟨x, hx0, hx⟩ := P.exists_nullVector_of_not_accepts hI
+  simp only [eval_idealJoint, mulFunctionality, mulSim, hpiv, bind_pure_comp, ProbComp.eval_map,
+    ProbComp.eval_uniform, PMF.bind_map, Finset.restrict, Protocol.realJoint, evalWith_mulProtocol,
+    PMF.map_comp]
+  rw [← (PMF.uniformOfFintype (LinearKey P)).bind_const ((PMF.uniformOfFintype _).map _)]
+  let δ : Fin m → LinearKey P := fun s =>
+    if s ∈ I then 0 else localProduct P ρ s (uv s).fst (uv s).snd • Fin.tail x
+  let f : LinearKey P × (Fin m → LinearKey P) → LinearKey P × (Fin m → LinearKey P) := fun p =>
+    (p.2 j₀, Function.update (p.2 + δ) j₀ (p.1 - ∑ s' ∈ Finset.univ.erase j₀, (p.2 + δ) s'))
+  have hf : Function.Bijective f := Finite.injective_iff_bijective.mp fun ⟨k₁, κ₁⟩ ⟨k₂, κ₂⟩ h => by
+    have h2 : κ₁ = κ₂ := funext fun s => by
+      by_cases hs : s = j₀
+      · exact hs ▸ congrArg Prod.fst h
+      · exact add_right_cancel <| by
+          simpa only [f, Function.update_of_ne hs, Pi.add_apply] using
+            congrFun (congrArg Prod.snd h) s
+    subst h2
+    exact Prod.ext (sub_left_injective <| by
+      simpa only [f, Function.update_self] using congrFun (congrArg Prod.snd h) j₀) rfl
+  relabel_uniform f with p
+  rcases p with ⟨kTot, κ⟩
+  set κ' := (f (kTot, κ)).2
+  have hsumK : ∑ s, κ' s = kTot := by
+    rw [← Finset.add_sum_erase Finset.univ κ' (Finset.mem_univ j₀),
+      Finset.sum_congr rfl fun s' hs' => Function.update_of_ne (Finset.mem_erase.mp hs').1 _ _]
+    simp only [κ', f, Function.update_self, sub_add_cancel]
+  have hnonPiv (i : I) (s' : Fin m) (hs' : s' ≠ j₀) :
+      subShare P ρ s' (uv s') (κ' s') i.val =
+        if hs : s' ∈ I then subShare P ρ s' (uv s') (κ s') i.val
+        else linearShare P (κ s') 0 i.val := by
+    simp only [κ', f, Function.update_of_ne hs', Pi.add_apply, δ]
+    split_ifs with hs'I
+    · rw [add_zero]
+    · let c := localProduct P ρ s' (uv s').fst (uv s').snd
+      have hsm := linearShare_smul P c (Fin.tail x) 1 i.val
+      rw [mul_one, show linearShare P (Fin.tail x) 1 i.val = 0 by
+        rw [linearShare, ← hx0, Fin.cons_self_tail, hx i.val i.property], smul_zero] at hsm
+      simpa only [subShare, zero_add, hsm, add_zero] using
+        linearShare_add P (κ s') (c • Fin.tail x) 0 c i.val
+  refine Prod.ext (funext fun i => ?_)
+    (funext fun j => ((sum_linearShare P Finset.univ κ' _ j).trans (by rw [hsumK])).symm)
+  simp only [Finset.restrict, Prod.map_apply, id_eq, show κ' i.val = κ i.val by
+    simp only [κ', f, Function.update_of_ne (show i.val ≠ j₀ from fun h => hj₀ (h ▸ i.property)),
+      Pi.add_apply, δ, i.property, ↓reduceIte, add_zero]]
+  refine congrArg (mulViewOf P i.val (uv i.val) (κ i.val)) (funext fun s => ?_)
+  by_cases hs0 : s = j₀
+  · subst hs0
+    rw [ite_eq_left rfl,
+      Finset.sum_congr rfl fun s' hs' => (hnonPiv i s' (Finset.mem_erase.mp hs').1).symm]
+    have htot := sum_linearShare P Finset.univ κ'
+      (fun s' => localProduct P ρ s' (uv s').fst (uv s').snd) i.val
+    rw [hsumK, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s)] at htot
+    exact htot ▸ add_sub_cancel_right _ _
+  · rw [ite_eq_right hs0, ← hnonPiv i s hs0]
 
 /-- For every multiplicative span program `IsMultiplicative P ρ`, `P.Accepts Finset.univ` holds
 automatically via `accepts_univ_of_isQ2`, so every rejected coalition `¬ P.Accepts I` satisfies
@@ -411,12 +258,9 @@ tuples live in empty products over `Fin 0`. -/
 theorem idealJoint_mulFunctionality_eq_realJoint_zero (P : MonotoneSpanProgram F (Fin 0))
     (ρ : ProductRecombination P) (I : Finset (Fin 0)) (uv : (i : Fin 0) → MulInput P i) :
     ProbComp.eval (idealJoint (mulFunctionality P ρ) I (mulSim P ρ I) uv) =
-      (mulProtocol P ρ).realJoint noOracleWorld I uv := by
-  have : Subsingleton (((i : I) → PartyView (MulInput P) (fun _ => LinearKey P)
-      (allToAllSchedule 0 (spec := noOracleSpec) (SubShares P)) i) ×
-      ((i : Fin 0) → LinearShare P i)) :=
-    ⟨fun a b => Prod.ext (funext fun i => i.val.elim0) (funext fun j => j.elim0)⟩
-  exact Cslib.Probability.PMF.eq_of_subsingleton _ _
+      (mulProtocol P ρ).realJoint noOracleWorld I uv :=
+  @Cslib.Probability.PMF.eq_of_subsingleton _
+    ⟨fun _ _ => Prod.ext (funext fun i => i.val.elim0) (funext fun j => j.elim0)⟩ _ _
 
 /-- **Threshold joint view-and-output privacy (`PerfectSemiHonestPrivateLe`) for `mulProtocol`**:
 whenever every coalition of size `≤ t` is rejected by `P` and either `t < m` or `m = 0`,
@@ -454,10 +298,9 @@ theorem mulProtocol_joint_indistinguishableWithin {Resource : Type*} {F : ℕ �
           fun r => ProbComp.eval (D κ r))
       Within (fun _ _ => 0) :=
   fun κ _ D _ => by
-    dsimp only
-    rw [ProbComp.eval_bind,
-      idealJoint_mulFunctionality_eq_realJoint (P κ) (ρ κ) (hI κ) (hne κ) (uv κ)]
-    exact (Game.advantage_self _).le
+    simp only [ProbComp.eval_bind,
+      idealJoint_mulFunctionality_eq_realJoint (P κ) (ρ κ) (hI κ) (hne κ) (uv κ),
+      Game.advantage_self, le_rfl]
 
 /-- **Authorized-coalition joint-simulation impossibility**: when `P.Accepts I` and two inputs
 `uv₀, uv₁` agree on `I` and yield the same total sum of local products (so `mulFunctionality` has
@@ -484,21 +327,21 @@ theorem not_exists_sim_idealJoint_mulFunctionality_of_accepts
   let test : (((i : I) → PartyView (MulInput P) (fun _ => LinearKey P)
       (allToAllSchedule m (spec := noOracleSpec) (SubShares P)) i) ×
       ((i : Fin m) → LinearShare P i)) → F :=
-    fun r => linearReconstruct P I fun i => mulInboxOfReceived P i.val (r.1 i).received s₀
+    fun r => linearReconstruct P I fun i =>
+      sumReceivedMsgs (spec := noOracleSpec) (allPairs m) i.val (r.1 i).received s₀ i.val
   have hreal (uv : (i : Fin m) → MulInput P i) :
       ((mulProtocol P ρ).realJoint noOracleWorld I uv).map test =
         PMF.pure (localProduct P ρ s₀ (uv s₀).fst (uv s₀).snd) := by
     rw [Protocol.realJoint, evalWith_mulProtocol, PMF.map_comp, PMF.map_comp]
-    refine (PMF.map_congr_on_support _ _ (fun _ => _) fun κ _ => ?_).trans
-      (PMF.map_const _ _)
-    simp only [test, Function.comp_def, Prod.map_apply, Finset.restrict,
-      mulInboxOfReceived_mulViewOf, subShare]
-    exact linearReconstruct_linearShare P (κ s₀) _ hI
+    refine (PMF.map_congr_on_support _ _ (fun _ => _) fun κ _ => ?_).trans (PMF.map_const _ _)
+    simp only [test, Function.comp_def, Function.const_apply, Prod.map_apply, Finset.restrict,
+      mulViewOf, sumReceivedMsgs_receivedScheduleOfInbox, Pi.single_eq_same, subShare,
+      linearReconstruct_linearShare P _ _ hI]
   have h01 := congrArg (PMF.map test) ((hS uv₀).symm.trans (hideal.trans (hS uv₁)))
   rw [hreal uv₀, hreal uv₁] at h01
-  have hsupp := congrArg _root_.PMF.support h01
-  rw [_root_.PMF.support_pure, _root_.PMF.support_pure, Set.singleton_eq_singleton_iff] at hsupp
-  exact hs₀ hsupp
+  exact hs₀ <| by
+    simpa only [_root_.PMF.support_pure, Set.singleton_eq_singleton_iff] using
+      congrArg _root_.PMF.support h01
 
 end JointPrivacy
 
@@ -537,12 +380,8 @@ abbrev encBitsList : List (List Bool) ↪ List Bool := encList encBits
   List.ofFn fun i => List.ofFn fun j => (M i j).val
 
 theorem ofFnZModVec_injective {n q : ℕ} [NeZero q] :
-    Function.Injective (@ofFnZModVec n q) := by
-  intro u v huv
-  funext j
-  have hj := congrArg (fun l : List ℕ => l.getD j.val 0) huv
-  simp only [ofFnZModVec, List.getD_ofFn] at hj
-  exact ZMod.val_injective q hj
+    Function.Injective (@ofFnZModVec n q) := fun _ _ huv =>
+  funext fun j => ZMod.val_injective q (congrFun (List.ofFn_injective huv) j)
 
 /-- Word representation of `CDMDesc m`, encoding `modulus` in binary and `(tailDim, rowDim)` in
 unary alongside binary-entry span-program and recombination matrices. -/
@@ -726,12 +565,11 @@ private theorem computableInPolyTime_dotProductMod {α : Type} {enc : α ↪ Lis
     (hv : ComputableInPolyTime v enc encModVec) :
     ComputableInPolyTime (fun a => dotProductMod (q a) (u a) (v a)) enc encNat := by
   have hmax : ComputableInPolyTime (fun a => max (q a) 1) enc encNat := binary_max' hq (.const 1)
-  refine foldlWith_nat_le (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
+  exact foldlWith_nat_le (encA := encProd encNat encNat) (encL := encList (encProd encNat encNat))
     (par := fun a => max (q a) 1) (list := fun a => (u a).zip (v a)) (init := fun _ => 0)
     (bound := fun a => max (q a) 1) (step := fun m acc p => (acc + p.1 * p.2) % m)
-    hmax (by realize_ppt) (by realize_ppt) hmax (by realize_ppt)
-    (fun _ => Nat.zero_le _) (fun a _ _ _ _ => ?_)
-  exact (Nat.mod_lt _ (by omega : 0 < max (q a) 1)).le
+    hmax (by realize_ppt) (.const 0) hmax (by realize_ppt)
+    (fun _ => Nat.zero_le _) fun a _ _ _ _ => (Nat.mod_lt _ (by omega : 0 < max (q a) 1)).le
 
 @[local fun_prop]
 private theorem computableInPolyTime_matVecMod {α : Type} {enc : α ↪ List Bool}
@@ -742,105 +580,22 @@ private theorem computableInPolyTime_matVecMod {α : Type} {enc : α ↪ List Bo
   realize_ppt [matVecMod]
 
 @[local fun_prop]
-private theorem computableInPolyTime_localProdMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {R : α → List (List ℕ)} {u v : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hR : ComputableInPolyTime R enc encModMatrix)
-    (hu : ComputableInPolyTime u enc encModVec) (hv : ComputableInPolyTime v enc encModVec) :
-    ComputableInPolyTime (fun a => localProdMod (q a) (R a) (u a) (v a)) enc encNat := by
-  realize_ppt [localProdMod]
-
-@[local fun_prop]
-private theorem computableInPolyTime_linearShareMod {α : Type} {enc : α ↪ List Bool}
-    {q : α → ℕ} {M : α → List (List ℕ)} {k : α → List ℕ} {secret : α → ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hM : ComputableInPolyTime M enc encModMatrix)
-    (hk : ComputableInPolyTime k enc encModVec) (hs : ComputableInPolyTime secret enc encNat) :
-    ComputableInPolyTime (fun a => linearShareMod (q a) (M a) (k a) (secret a)) enc encModVec := by
-  have hmax : ComputableInPolyTime (fun a => max (q a) 1) enc encNat := binary_max' hq (.const 1)
-  realize_ppt [linearShareMod]
-
-@[local fun_prop]
-private theorem computableInPolyTime_vecAddModPad {α : Type} {enc : α ↪ List Bool}
-    {q len : α → ℕ} {u v : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hlen : ComputableInPolyTime len enc encUnary)
-    (hu : ComputableInPolyTime u enc encModVec) (hv : ComputableInPolyTime v enc encModVec) :
-    ComputableInPolyTime (fun a => vecAddModPad (q a) (len a) (u a) (v a)) enc encModVec := by
-  have hmax : ComputableInPolyTime (fun p : α × ℕ => max (q p.1) 1) (encProd enc encUnary) encNat :=
-    binary_max' (hq.comp (.fst enc encUnary)) (.const 1)
-  exact listTabulate hlen (by realize_ppt)
-
-@[local fun_prop]
-private theorem computableInPolyTime_vecSubModPad {α : Type} {enc : α ↪ List Bool}
-    {q len : α → ℕ} {u v : α → List ℕ}
-    (hq : ComputableInPolyTime q enc encNat) (hlen : ComputableInPolyTime len enc encUnary)
-    (hu : ComputableInPolyTime u enc encModVec) (hv : ComputableInPolyTime v enc encModVec) :
-    ComputableInPolyTime (fun a => vecSubModPad (q a) (len a) (u a) (v a)) enc encModVec := by
-  have hmax : ComputableInPolyTime (fun p : α × ℕ => max (q p.1) 1) (encProd enc encUnary) encNat :=
-    binary_max' (hq.comp (.fst enc encUnary)) (.const 1)
-  exact listTabulate hlen (by realize_ppt)
-
-private theorem vecAddModPad_length (q len : ℕ) (u v : List ℕ) :
-    (vecAddModPad q len u v).length = len := by
-  simp only [vecAddModPad, List.length_map, List.length_range]
-
-private theorem vecAddModPad_mem_lt (q len : ℕ) (u v : List ℕ) {a : ℕ}
-    (ha : a ∈ vecAddModPad q len u v) : a < max q 1 := by
-  obtain ⟨_, _, rfl⟩ := List.mem_map.mp ha
-  exact Nat.mod_lt _ (by omega)
-
-@[local fun_prop]
-private theorem computableInPolyTime_sumVecsMod {α : Type} {enc : α ↪ List Bool}
-    {q len : α → ℕ} {vs : α → List (List ℕ)}
-    (hq : ComputableInPolyTime q enc encNat) (hlen : ComputableInPolyTime len enc encUnary)
-    (hvs : ComputableInPolyTime vs enc encModMatrix) :
-    ComputableInPolyTime (fun a => sumVecsMod (q a) (len a) (vs a)) enc encModVec := by
-  have hmax : ComputableInPolyTime (fun a => max (q a) 1) enc encNat := binary_max' hq (.const 1)
-  let step : ℕ × ℕ → List ℕ → List ℕ → List ℕ := fun ql acc x => vecAddModPad ql.1 ql.2 acc x
-  have hstep : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List ℕ) × List ℕ => step p.1.1 p.1.2 p.2)
-      (encProd (encProd (encProd encNat encUnary) encModVec) encModVec) encModVec := by
-    dsimp only [step]
-    realize_ppt
-  let bound (a : α) : ℕ := len a * (2 * (encNat (max (q a) 1)).length + 1)
-  have hboundPoly : PolyBounded (fun a => (enc a).length) bound := by growth_poly
-  refine (foldlWith_inv (step := step) (hq.prod hlen) hvs
-    (ComputableInPolyTime.replicate hlen (.const 0)) hstep
-    (fun a acc => acc.length = len a ∧ ∀ y ∈ acc, y < max (q a) 1)
-    (fun a => ⟨List.length_replicate, fun y hy => by
-      obtain ⟨_, rfl⟩ := List.mem_replicate.mp hy
-      omega⟩)
-    (fun a _ _ _ _ => ⟨vecAddModPad_length _ _ _ _, fun y hy => vecAddModPad_mem_lt _ _ _ _ hy⟩)
-    hboundPoly fun a acc ⟨hlen_acc, hy_acc⟩ =>
-      length_encList_le_mul encNat hlen_acc.le fun y hy =>
-        length_encNat_mono (hy_acc y hy).le).of_enc_eq fun _ => rfl
-
-@[local fun_prop]
 private theorem computableInPolyTime_cdmKeyAt {α : Type} {enc : α ↪ List Bool}
     {q td s : α → ℕ} {coins : α → List ℕ}
     (hq : ComputableInPolyTime q enc encNat) (htd : ComputableInPolyTime td enc encUnary)
     (hcoins : ComputableInPolyTime coins enc encModVec) (hs : ComputableInPolyTime s enc encUnary) :
     ComputableInPolyTime (fun a => cdmKeyAt (q a) (td a) (coins a) (s a)) enc encModVec := by
   have hmax : ComputableInPolyTime (fun p : α × ℕ => max (q p.1) 1) (encProd enc encUnary) encNat :=
-    binary_max' (hq.comp (.fst enc encUnary)) (.const 1)
+    binary_max' (hq.comp (fst enc encUnary)) (.const 1)
   exact listTabulate htd (by realize_ppt)
-
-@[local fun_prop]
-private theorem computableInPolyTime_cdmPivotWord {α : Type} {enc : α ↪ List Bool}
-    {corrupt : α → List Bool} (hc : ComputableInPolyTime corrupt enc encBits) :
-    ComputableInPolyTime (fun a => cdmPivotWord (corrupt a)) enc (encSilentOption encUnary) := by
-  realize_ppt [cdmPivotWord]
 
 @[local fun_prop]
 private theorem computableInPolyTime_singlePartyMsgWords {α : Type} {enc : α ↪ List Bool}
     {rd : α → List ℕ} {i : α → ℕ} {sub : α → List ℕ}
     (hrd : ComputableInPolyTime rd enc encUnaryList) (hi : ComputableInPolyTime i enc encUnary)
     (hsub : ComputableInPolyTime sub enc encModVec) :
-    ComputableInPolyTime (fun a => singlePartyMsgWords (rd a) (i a) (sub a)) enc encModMatrix := by
-  have hrep : ComputableInPolyTime
-      (fun p : α × ℕ => List.replicate ((rd p.1).getD p.2 0) 0)
-      (encProd enc encUnary) encModVec :=
-    ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
-  have hlen : ComputableInPolyTime (fun a => (rd a).length) enc encUnary :=
-    (length_list encUnary).comp hrd
-  exact listTabulate hlen (by realize_ppt)
+    ComputableInPolyTime (fun a => singlePartyMsgWords (rd a) (i a) (sub a)) enc encModMatrix :=
+  listTabulate ((length_list encUnary).comp hrd) (by realize_ppt)
 
 @[local fun_prop]
 private theorem computableInPolyTime_cdmNonPivotSubshare {α : Type} {enc : α ↪ List Bool}
@@ -850,41 +605,9 @@ private theorem computableInPolyTime_cdmNonPivotSubshare {α : Type} {enc : α �
     (hi : ComputableInPolyTime i enc encUnary) (hs : ComputableInPolyTime s enc encUnary) :
     ComputableInPolyTime (fun a => cdmNonPivotSubshare (inp a) (coins a) (i a) (s a))
       enc encModVec := by
-  realize_ppt [cdmNonPivotSubshare]
-
-@[local fun_prop]
-private theorem computableInPolyTime_cdmPivotInbox {α : Type} {enc : α ↪ List Bool}
-    {inp : α → CDMWordSimInput} {coins : α → List ℕ} {i j₀ : α → ℕ}
-    (hinp : ComputableInPolyTime inp enc encCDMWordSimInput)
-    (hcoins : ComputableInPolyTime coins enc encModVec)
-    (hi : ComputableInPolyTime i enc encUnary) (hj₀ : ComputableInPolyTime j₀ enc encUnary) :
-    ComputableInPolyTime (fun a => cdmPivotInbox (inp a) (coins a) (i a) (j₀ a))
-      enc encModMatrix := by
-  have hrng : ComputableInPolyTime
-      (fun a => (List.range (inp a).rowDim.length).filter (· != j₀ a)) enc encUnaryList := by
-    have hm : ComputableInPolyTime (fun a => (inp a).rowDim.length) enc encUnary := by realize_ppt
-    exact filterWithInput (range.comp hm) (by realize_ppt)
-  have hmap : ComputableInPolyTime
-      (fun a => ((List.range (inp a).rowDim.length).filter (· != j₀ a)).map
-        (cdmNonPivotSubshare (inp a) (coins a) (i a)))
-      enc encModMatrix :=
-    mapWithInput hrng (by realize_ppt)
-  have hm : ComputableInPolyTime (fun a => (inp a).rowDim.length) enc encUnary := by realize_ppt
-  have hsum : ComputableInPolyTime
-      (fun a => sumVecsMod (inp a).modulus ((inp a).rowDim.getD (i a) 0)
-        (((List.range (inp a).rowDim.length).filter (· != j₀ a)).map
-          (cdmNonPivotSubshare (inp a) (coins a) (i a))))
-      enc encModVec := by
-    realize_ppt
-  have hpiv : ComputableInPolyTime
-      (fun a => vecSubModPad (inp a).modulus ((inp a).rowDim.getD (i a) 0)
-        ((inp a).outputs.getD (i a) [])
-        (sumVecsMod (inp a).modulus ((inp a).rowDim.getD (i a) 0)
-          (((List.range (inp a).rowDim.length).filter (· != j₀ a)).map
-            (cdmNonPivotSubshare (inp a) (coins a) (i a)))))
-      enc encModVec := by
-    realize_ppt
-  exact listTabulate hm (by realize_ppt)
+  have hmax : ComputableInPolyTime (fun a => max (inp a).modulus 1) enc encNat :=
+    binary_max' (by realize_ppt) (.const 1)
+  realize_ppt [cdmNonPivotSubshare, localProdMod, linearShareMod]
 
 /-- Computing party `i`'s simulated `CDMPartyViewWords` from `(inp, coinsFlat, i)` is uniformly
 polynomial-time across all parameters. -/
@@ -896,103 +619,85 @@ theorem computableInPolyTime_cdmMulSimPartyViewWords {α : Type} {enc : α ↪ L
     (hi : ComputableInPolyTime i enc encUnary) :
     ComputableInPolyTime (fun a => cdmMulSimPartyViewWords (inp a) (coins a) (i a))
       enc encCDMPartyViewWords := by
-  have hpiv : ComputableInPolyTime (fun a => cdmPivotWord (inp a).corrupt)
-      enc (encSilentOption encUnary) := by
-    realize_ppt
-  let body : α → ℕ → CDMPartyViewWords := fun a j₀ =>
-    CDMPartyViewWords.mk ((inp a).inputs.getD (i a) ([], []))
-      (cdmKeyAt (inp a).modulus (inp a).tailDim (coins a) (i a))
-      ((cdmPivotInbox (inp a) (coins a) (i a) j₀).map fun sub =>
-        encModMatrix (singlePartyMsgWords (inp a).rowDim (i a) sub))
-  have hsome : ComputableInPolyTime (fun p : α × ℕ => body p.1 p.2)
-      (encProd enc encUnary) encCDMPartyViewWords := by
-    have hinbox : ComputableInPolyTime
-        (fun p : α × ℕ => cdmPivotInbox (inp p.1) (coins p.1) (i p.1) p.2)
-        (encProd enc encUnary) encModMatrix := by
-      realize_ppt
-    have hrecv : ComputableInPolyTime
-        (fun p : α × ℕ =>
-          (cdmPivotInbox (inp p.1) (coins p.1) (i p.1) p.2).map fun sub =>
-            encModMatrix (singlePartyMsgWords (inp p.1).rowDim (i p.1) sub))
-        (encProd enc encUnary) encBitsList :=
-      mapWithInput hinbox
-        ((computableInPolyTime_singlePartyMsgWords (by realize_ppt) (by realize_ppt)
-          (.snd (encProd enc encUnary) encModVec)).of_enc_eq fun _ => rfl)
-    dsimp only [body]
-    realize_ppt
-  have hnone : ComputableInPolyTime
-      (fun a =>
-        CDMPartyViewWords.mk ((inp a).inputs.getD (i a) ([], []))
-          (List.replicate (inp a).tailDim 0)
-          (List.replicate (inp a).rowDim.length
-            (encModMatrix (singlePartyMsgWords (inp a).rowDim (i a)
-              (List.replicate ((inp a).rowDim.getD (i a) 0) 0)))))
-      enc encCDMPartyViewWords := by
-    have hzLen : ComputableInPolyTime (fun a => List.replicate ((inp a).rowDim.getD (i a) 0) 0)
-        enc encModVec :=
-      ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
-    have hmsg : ComputableInPolyTime
-        (fun a => encModMatrix (singlePartyMsgWords (inp a).rowDim (i a)
-          (List.replicate ((inp a).rowDim.getD (i a) 0) 0)))
-        enc encBits :=
-      (computableInPolyTime_singlePartyMsgWords (by realize_ppt) hi hzLen).of_enc_eq fun _ => rfl
-    have hzeros := ComputableInPolyTime.replicate
-      (by realize_ppt : ComputableInPolyTime (fun a => (inp a).rowDim.length) enc encUnary) hmsg
-    have hzTd : ComputableInPolyTime (fun a => List.replicate (inp a).tailDim 0) enc encModVec :=
-      ComputableInPolyTime.replicate (by realize_ppt) (.const 0)
-    realize_ppt
-  have helim : ComputableInPolyTime
-      (fun a => (cdmPivotWord (inp a).corrupt).elim
-        (CDMPartyViewWords.mk ((inp a).inputs.getD (i a) ([], []))
-          (List.replicate (inp a).tailDim 0)
-          (List.replicate (inp a).rowDim.length
-            (encModMatrix (singlePartyMsgWords (inp a).rowDim (i a)
-              (List.replicate ((inp a).rowDim.getD (i a) 0) 0)))))
-        (body a))
-      enc encCDMPartyViewWords :=
-    optionElimWithInput (body := body) hpiv hnone hsome
-  refine helim.of_enc_eq fun a => ?_
-  unfold cdmMulSimPartyViewWords
-  cases cdmPivotWord (inp a).corrupt <;> rfl
+  have hsum : ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × List (List ℕ) => sumVecsMod p.1.1 p.1.2 p.2)
+      (encProd (encProd encNat encUnary) encModMatrix) encModVec := by
+    have hmax := binary_max' ((fst encNat encUnary).comp (fst _ encModMatrix)) (.const 1)
+    have hlen := (snd encNat encUnary).comp (fst (encProd encNat encUnary) encModMatrix)
+    have hstep : ComputableInPolyTime
+        (fun p : ((ℕ × ℕ) × List ℕ) × List ℕ => vecAddModPad p.1.1.1 p.1.1.2 p.1.2 p.2)
+        (encProd (encProd (encProd encNat encUnary) encModVec) encModVec) encModVec := by
+      have hq' := binary_max' ((fst encNat encUnary).comp ((fst _ encModVec).comp
+        ((fst _ encModVec).comp (fst _ encUnary)))) (.const 1)
+      exact listTabulate ((snd encNat encUnary).comp ((fst _ _).comp (fst _ _))) (by realize_ppt)
+    refine (foldlWith_inv (step := fun (ql : ℕ × ℕ) acc x => vecAddModPad ql.1 ql.2 acc x)
+      (.fst (encProd encNat encUnary) encModMatrix) (.snd (encProd encNat encUnary) encModMatrix)
+      (ComputableInPolyTime.replicate hlen (.const 0)) hstep
+      (fun p acc => acc.length = p.1.2 ∧ ∀ y ∈ acc, y < max p.1.1 1)
+      (fun _ => ⟨List.length_replicate, fun _ hy =>
+        (List.mem_replicate.mp hy).2 ▸ Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_right _ _)⟩)
+      (fun _ _ _ _ _ => ⟨by simp only [vecAddModPad, List.length_map, List.length_range],
+        fun _ hy => by
+          obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+          exact Nat.mod_lt _ (by omega)⟩)
+      (size := fun p => p.1.2 * (2 * (encNat (max p.1.1 1)).length + 1)) (by growth_poly)
+      fun _ _ ⟨hlen_acc, hy_acc⟩ =>
+        length_encList_le_mul encNat hlen_acc.le fun y hy =>
+          length_encNat_mono (hy_acc y hy).le).of_enc_eq fun _ => rfl
+  have hinbox : ComputableInPolyTime
+      (fun p : α × ℕ => cdmPivotInbox (inp p.1) (coins p.1) (i p.1) p.2)
+      (encProd enc encUnary) encModMatrix := by
+    let npSum (p : α × ℕ) : List ℕ :=
+      sumVecsMod (inp p.1).modulus ((inp p.1).rowDim.getD (i p.1) 0)
+        (((List.range (inp p.1).rowDim.length).filter (· != p.2)).map
+          (cdmNonPivotSubshare (inp p.1) (coins p.1) (i p.1)))
+    have hsub : ComputableInPolyTime npSum (encProd enc encUnary) encModVec :=
+      hsum.comp (by realize_ppt : ComputableInPolyTime (fun p : α × ℕ =>
+        (((inp p.1).modulus, (inp p.1).rowDim.getD (i p.1) 0),
+          ((List.range (inp p.1).rowDim.length).filter (· != p.2)).map
+            (cdmNonPivotSubshare (inp p.1) (coins p.1) (i p.1))))
+        (encProd enc encUnary) (encProd (encProd encNat encUnary) encModMatrix))
+    have hpiv : ComputableInPolyTime
+        (fun p : α × ℕ => vecSubModPad (inp p.1).modulus ((inp p.1).rowDim.getD (i p.1) 0)
+          ((inp p.1).outputs.getD (i p.1) []) (npSum p))
+        (encProd enc encUnary) encModVec := by
+      have hq' : ComputableInPolyTime (fun p : (α × ℕ) × ℕ => max (inp p.1.1).modulus 1)
+          (encProd (encProd enc encUnary) encUnary) encNat :=
+        binary_max' (by realize_ppt) (.const 1)
+      exact listTabulate (by realize_ppt) (by realize_ppt)
+    exact listTabulate
+      (by realize_ppt : ComputableInPolyTime (fun p : α × ℕ => (inp p.1).rowDim.length)
+        (encProd enc encUnary) encUnary)
+      (by realize_ppt)
+  realize_ppt [cdmMulSimPartyViewWords, cdmPivotWord]
 
 /-- **Uniform strict-PPT certificate for `cdmMulSimWords`**: a single Turing machine runs in
 polynomial time across all `(secParam, modulus, tailDim, rowDim, matrices, recomb, corrupt, inputs,
 outputs)`. -/
 theorem isPPTOn_cdmMulSimWords :
     IsPPTOn encCDMWordSimInput (encList encCDMPartyViewWords) cdmMulSimWords := by
-  have hcount : ComputableInPolyTime
-      (fun inp : CDMWordSimInput => inp.rowDim.length * inp.tailDim)
-      encCDMWordSimInput encUnary := by
-    realize_ppt
   have hq : ComputableInPolyTime (fun inp : CDMWordSimInput => inp.modulus)
       encCDMWordSimInput encNat := by
     realize_ppt
   have hqsize : ComputableInPolyTime (fun inp : CDMWordSimInput => inp.modulus.size)
       encCDMWordSimInput encUnary :=
-    ComputableInPolyTime.binary_size.comp hq
-  have hwidth : ComputableInPolyTime
+    binary_size.comp hq
+  have hsample := (isPPTOn_sampleModNat (by realize_ppt : ComputableInPolyTime
       (fun inp : CDMWordSimInput =>
         inp.secParam + inp.rowDim.length * inp.tailDim + inp.modulus.size)
-      encCDMWordSimInput encUnary := by
-    realize_ppt
-  have hsample :
-      IsPPTOn encCDMWordSimInput encModVec (fun inp =>
-        OracleComp.replicate (inp.rowDim.length * inp.tailDim)
-          (ProbComp.sampleModNat
-            (inp.secParam + inp.rowDim.length * inp.tailDim + inp.modulus.size) inp.modulus)) :=
-    (isPPTOn_sampleModNat hwidth hq).replicate hcount
+      encCDMWordSimInput encUnary) hq).replicate (by realize_ppt : ComputableInPolyTime
+        (fun inp : CDMWordSimInput => inp.rowDim.length * inp.tailDim)
+        encCDMWordSimInput encUnary)
   have htail : ComputableInPolyTime
       (fun p : CDMWordSimInput × List ℕ =>
         (List.range p.1.rowDim.length).map (cdmMulSimPartyViewWords p.1 p.2))
-      (encProd encCDMWordSimInput encModVec) (encList encCDMPartyViewWords) := by
-    have hm1 : ComputableInPolyTime (fun p : CDMWordSimInput × List ℕ => p.1.rowDim.length)
-        (encProd encCDMWordSimInput encModVec) encUnary := by
-      realize_ppt
-    exact listTabulate hm1 (by realize_ppt)
-  have hcomp := hsample.map_with
-    (f := fun inp coinsFlat =>
-      (List.range inp.rowDim.length).map (cdmMulSimPartyViewWords inp coinsFlat)) htail
-  refine hcomp.congr fun inp => ?_
+      (encProd encCDMWordSimInput encModVec) (encList encCDMPartyViewWords) :=
+    listTabulate (by realize_ppt)
+      (computableInPolyTime_cdmMulSimPartyViewWords
+        ((fst _ _).comp (fst _ _)) ((snd _ _).comp (fst _ _)) (snd _ _))
+  refine (hsample.map_with (f := fun inp coinsFlat =>
+      (List.range inp.rowDim.length).map (cdmMulSimPartyViewWords inp coinsFlat))
+    htail).congr fun inp => ?_
   simp only [cdmMulSimWords, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map]
   rfl
 
@@ -1032,33 +737,21 @@ instance {m : ℕ} (d : CDMDesc m) : NeZero d.modulus := ⟨d.modulus_prime.ne_z
 /-- Injectivity of `cdmDescToWords`. -/
 theorem cdmDescToWords_injective (m : ℕ) :
     Function.Injective (@cdmDescToWords m) := by
-  rintro ⟨q₁, hq₁, P₁, ρ₁⟩ ⟨q₂, hq₂, P₂, ρ₂⟩ h
+  rintro ⟨q₁, hq₁, ⟨td₁, rd₁, M₁⟩, ρ₁⟩ ⟨q₂, hq₂, ⟨td₂, rd₂, M₂⟩, ρ₂⟩ h
   have hmod : q₁ = q₂ := congrArg CDMDescWords.modulus h
   subst hmod
   have : NeZero q₁ := ⟨hq₁.ne_zero⟩
-  have htd : P₁.tailDim = P₂.tailDim := congrArg CDMDescWords.tailDim h
-  have hrd : P₁.rowDim = P₂.rowDim := by
-    funext i
-    have hi := congrArg (fun w => w.rowDim.getD i.val 0) h
-    simpa only [cdmDescToWords, List.getD_ofFn] using hi
-  rcases P₁ with ⟨td₁, rd₁, M₁⟩
-  rcases P₂ with ⟨td₂, rd₂, M₂⟩
-  dsimp only at htd hrd
+  have htd : td₁ = td₂ := congrArg CDMDescWords.tailDim h
+  have hrd : rd₁ = rd₂ := List.ofFn_injective (congrArg CDMDescWords.rowDim h)
   subst htd
   subst hrd
-  have hM : M₁ = M₂ := by
-    funext i r c
-    have hirc := congrArg
-      (fun w => ((w.matrices.getD i.val []).getD r.val []).getD c.val 0) h
-    simp only [cdmDescToWords, ofFnZModMatrix, List.getD_ofFn] at hirc
-    exact ZMod.val_injective q₁ hirc
+  have hM : M₁ = M₂ := funext fun i => funext fun r => ofFnZModVec_injective <|
+    congrFun (List.ofFn_injective (congrFun (List.ofFn_injective
+      (congrArg CDMDescWords.matrices h)) i)) r
+  have hρ : ρ₁ = ρ₂ := funext fun i => funext fun r => ofFnZModVec_injective <|
+    congrFun (List.ofFn_injective (congrFun (List.ofFn_injective
+      (congrArg CDMDescWords.recomb h)) i)) r
   subst hM
-  have hρ : ρ₁ = ρ₂ := by
-    funext i r c
-    have hirc := congrArg
-      (fun w => ((w.recomb.getD i.val []).getD r.val []).getD c.val 0) h
-    simp only [cdmDescToWords, ofFnZModMatrix, List.getD_ofFn] at hirc
-    exact ZMod.val_injective q₁ hirc
   subst hρ
   rfl
 
@@ -1161,212 +854,100 @@ pivot reconstruction as `mulSim`. -/
 
 section Bridge
 
-private theorem dotProductMod_lt {q : ℕ} [NeZero q] (u v : List ℕ) :
-    dotProductMod q u v < q := by
-  unfold dotProductMod
-  have aux : ∀ (l : List (ℕ × ℕ)) (acc : ℕ), acc < q →
-      l.foldl (fun acc p => (acc + p.1 * p.2) % max q 1) acc < q := by
-    intro l
-    induction l with
-    | nil => exact fun _ h => h
-    | cons p l ih =>
-      intro acc _
-      refine ih _ ?_
-      rw [Nat.max_eq_left (NeZero.one_le (n := q))]
-      exact Nat.mod_lt _ (NeZero.pos q)
-  exact aux _ 0 (NeZero.pos q)
+private def cdmCoinsKey {m : ℕ} (d : CDMDesc m) (coinsFlat : List ℕ) :
+    Fin m → LinearKey d.msp :=
+  fun s k => ((coinsFlat.getD (s.val * d.msp.tailDim + k.val) 0 : ℕ) : ZMod d.modulus)
+
+private def cdmSimNonPivot {m : ℕ} (d : CDMDesc m) (I : Finset (Fin m))
+    (uvI : (i : I) → MulInput d.msp i) (s : Fin m) (κ_s : LinearKey d.msp) (i : I) :
+    LinearShare d.msp i.val :=
+  if hs : s ∈ I then subShare d.msp d.recomb s (uvI ⟨s, hs⟩) κ_s i.val
+  else linearShare d.msp κ_s 0 i.val
+
+private theorem dite_eq_cdmSimNonPivot {m : ℕ} (d : CDMDesc m) (I : Finset (Fin m))
+    (uvI : (i : I) → MulInput d.msp i) (s : Fin m) (κ_s : LinearKey d.msp) (i : I)
+    (dec : Decidable (s ∈ I)) :
+    @dite _ (s ∈ I) dec (fun hs => subShare d.msp d.recomb s (uvI ⟨s, hs⟩) κ_s i.val)
+      (fun _ => linearShare d.msp κ_s 0 i.val) = cdmSimNonPivot d I uvI s κ_s i := by
+  by_cases hs : s ∈ I <;> simp only [cdmSimNonPivot, hs, ↓reduceDIte]
 
 private theorem dotProductMod_ofFn {q n : ℕ} [NeZero q] (a b : Fin n → ZMod q) :
     dotProductMod q (ofFnZModVec a) (ofFnZModVec b) = (a ⬝ᵥ b).val := by
-  have aux (l : List (ℕ × ℕ)) (init : ℕ) :
-      ((l.foldl (fun acc p => (acc + p.1 * p.2) % max q 1) init : ℕ) : ZMod q) =
-        (init : ZMod q) + (l.map fun p => (p.1 : ZMod q) * p.2).sum := by
+  have hfold (l : List (ℕ × ℕ)) (init : ℕ) (hi : init < q) :
+      l.foldl (fun acc p => (acc + p.1 * p.2) % q) init =
+        ((init : ZMod q) + (l.map fun p => (p.1 : ZMod q) * p.2).sum).val := by
     induction l generalizing init with
-    | nil => simp only [List.foldl_nil, List.map_nil, List.sum_nil, add_zero]
+    | nil => simp only [List.foldl_nil, List.map_nil, List.sum_nil, add_zero,
+        ZMod.val_natCast_of_lt hi]
     | cons p l ih =>
-      rw [List.foldl_cons, ih, List.map_cons, List.sum_cons,
-        Nat.max_eq_left (NeZero.one_le (n := q)), ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
+      rw [List.foldl_cons, ih _ (Nat.mod_lt _ (NeZero.pos q))]
+      simp only [List.map_cons, List.sum_cons, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul,
         add_assoc]
-  have hcast : ((dotProductMod q (ofFnZModVec a) (ofFnZModVec b) : ℕ) : ZMod q) = a ⬝ᵥ b := by
-    rw [dotProductMod, aux, Nat.cast_zero, zero_add]
-    have hzip : (ofFnZModVec a).zip (ofFnZModVec b) =
-        List.ofFn fun i : Fin n => ((a i).val, (b i).val) := by
-      refine List.ext_getElem (by simp only [ofFnZModVec, List.length_zip, List.length_ofFn,
-        min_self]) fun i hi _ => ?_
-      simp only [List.length_zip, ofFnZModVec, List.length_ofFn, min_self] at hi
-      simp only [List.getElem_zip, ofFnZModVec, List.getElem_ofFn]
-    rw [hzip, List.map_ofFn, List.sum_ofFn]
-    exact Finset.sum_congr rfl fun i _ => by simp only [Function.comp_apply, ZMod.natCast_zmod_val]
-  have hv := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt (dotProductMod_lt (ofFnZModVec a) (ofFnZModVec b))] at hv
+  have hzip : (ofFnZModVec a).zip (ofFnZModVec b) =
+      List.ofFn fun i : Fin n => ((a i).val, (b i).val) := by
+    refine List.ext_getElem (by simp only [ofFnZModVec, List.length_zip, List.length_ofFn,
+      min_self]) fun i hi _ => ?_
+    simp only [ofFnZModVec, List.getElem_zip, List.getElem_ofFn]
+  rw [dotProductMod, Nat.max_eq_left NeZero.one_le, hfold _ 0 (NeZero.pos q), hzip, List.map_ofFn,
+    List.sum_ofFn, Nat.cast_zero, zero_add]
+  exact congrArg ZMod.val (Finset.sum_congr rfl fun i _ => by
+    simp only [Function.comp_apply, ZMod.natCast_zmod_val])
 
 private theorem matVecMod_ofFn {q r c : ℕ} [NeZero q] (M : Matrix (Fin r) (Fin c) (ZMod q))
     (x : Fin c → ZMod q) :
     matVecMod q (ofFnZModMatrix M) (ofFnZModVec x) = ofFnZModVec (M *ᵥ x) := by
-  refine List.ext_getElem (by simp only [matVecMod, ofFnZModMatrix, ofFnZModVec, List.length_map,
-    List.length_ofFn]) fun i hi _ => ?_
-  simp only [matVecMod, ofFnZModMatrix, ofFnZModVec, List.length_map, List.length_ofFn] at hi
-  simp only [matVecMod, ofFnZModMatrix, ofFnZModVec, List.getElem_map, List.getElem_ofFn]
-  exact dotProductMod_ofFn (M ⟨i, hi⟩) x
-
-private theorem localProdMod_ofFn {m q : ℕ} [Fact q.Prime] [NeZero q]
-    (P : MonotoneSpanProgram (ZMod q) (Fin m)) (ρ : ProductRecombination P) (s : Fin m)
-    (u v : LinearShare P s) :
-    localProdMod q (ofFnZModMatrix (ρ s)) (ofFnZModVec u) (ofFnZModVec v) =
-      (localProduct P ρ s u v).val := by
-  rw [localProdMod, matVecMod_ofFn, dotProductMod_ofFn, localProduct]
-
-private theorem linearShareMod_ofFn {m q : ℕ} [Fact q.Prime] [NeZero q]
-    (P : MonotoneSpanProgram (ZMod q) (Fin m)) (i : Fin m) (k : LinearKey P) (c : ZMod q) :
-    linearShareMod q (ofFnZModMatrix (P.matrix i)) (ofFnZModVec k) c.val =
-      ofFnZModVec (linearShare P k c i) := by
-  have hcons : c.val % max q 1 :: ofFnZModVec k = ofFnZModVec (Fin.cons c k) := by
-    rw [Nat.max_eq_left (NeZero.one_le (n := q)), Nat.mod_eq_of_lt (ZMod.val_lt c)]
-    refine List.ext_getElem (by simp only [ofFnZModVec, List.length_cons, List.length_ofFn])
-      fun j hj _ => ?_
-    cases j with
-    | zero =>
-      simp only [List.getElem_cons_zero, ofFnZModVec, List.getElem_ofFn]
-      change c.val = (@Fin.cons P.tailDim (fun _ => ZMod q) c k 0).val
-      simp only [Fin.cons_zero]
-    | succ j' =>
-      simp only [List.length_cons, ofFnZModVec, List.length_ofFn, Nat.succ_lt_succ_iff] at hj
-      simp only [List.getElem_cons_succ, ofFnZModVec, List.getElem_ofFn]
-      change (k ⟨j', hj⟩).val =
-        (@Fin.cons P.tailDim (fun _ => ZMod q) c k (Fin.succ ⟨j', hj⟩)).val
-      simp only [Fin.cons_succ]
-  rw [linearShareMod, hcons, matVecMod_ofFn, linearShare]
-
-private theorem vecAddModPad_ofFn {q len : ℕ} [NeZero q] (u v : Fin len → ZMod q) :
-    vecAddModPad q len (ofFnZModVec u) (ofFnZModVec v) = ofFnZModVec (u + v) := by
-  refine List.ext_getElem (by simp only [vecAddModPad, ofFnZModVec, List.length_map,
-    List.length_range, List.length_ofFn]) fun k hk _ => ?_
-  simp only [vecAddModPad, List.length_map, List.length_range] at hk
-  simp only [vecAddModPad, ofFnZModVec, List.getElem_map, List.getElem_range,
-    List.getD_ofFn_of_lt _ hk, List.getElem_ofFn, Nat.max_eq_left (NeZero.one_le (n := q)),
-    Pi.add_apply, ZMod.val_add]
-
-private theorem vecSubModPad_ofFn {q len : ℕ} [NeZero q] (u v : Fin len → ZMod q) :
-    vecSubModPad q len (ofFnZModVec u) (ofFnZModVec v) = ofFnZModVec (u - v) := by
-  refine List.ext_getElem (by simp only [vecSubModPad, ofFnZModVec, List.length_map,
-    List.length_range, List.length_ofFn]) fun k hk _ => ?_
-  simp only [vecSubModPad, List.length_map, List.length_range] at hk
-  simp only [vecSubModPad, ofFnZModVec, List.getElem_map, List.getElem_range,
-    List.getD_ofFn_of_lt _ hk, List.getElem_ofFn, Nat.max_eq_left (NeZero.one_le (n := q)),
-    Pi.sub_apply]
-  have hu : (u ⟨k, hk⟩).val % q = (u ⟨k, hk⟩).val := Nat.mod_eq_of_lt (ZMod.val_lt _)
-  have hv : (v ⟨k, hk⟩).val % q = (v ⟨k, hk⟩).val := Nat.mod_eq_of_lt (ZMod.val_lt _)
-  have hcast := ZMod.natCast_add_sub_mod_eq_sub q (u ⟨k, hk⟩).val (v ⟨k, hk⟩).val
-  rw [hv, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val] at hcast
-  rw [hu, hv]
-  have hlt := Nat.mod_lt ((u ⟨k, hk⟩).val + q - (v ⟨k, hk⟩).val) (NeZero.pos q)
-  have hval := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt hlt] at hval
-
-private theorem replicate_zero_eq_ofFnZModVec (q len : ℕ) :
-    List.replicate len 0 = ofFnZModVec (0 : Fin len → ZMod q) := by
-  refine List.ext_getElem (by simp only [List.length_replicate, ofFnZModVec, List.length_ofFn])
-    fun k hk _ => ?_
-  simp only [List.length_replicate] at hk
-  simp only [List.getElem_replicate, ofFnZModVec, List.getElem_ofFn, Pi.zero_apply, ZMod.val_zero]
-
-private theorem sumVecsMod_map_ofFn {ι : Type*} {q len : ℕ} [NeZero q]
-    (l : List ι) (f : ι → Fin len → ZMod q) :
-    sumVecsMod q len (l.map fun s => ofFnZModVec (f s)) =
-      ofFnZModVec (l.map f).sum := by
-  have aux : ∀ (l' : List ι) (acc : Fin len → ZMod q),
-      l'.foldl (fun a s => vecAddModPad q len a (ofFnZModVec (f s))) (ofFnZModVec acc) =
-        ofFnZModVec (acc + (l'.map f).sum) := by
-    intro l'
-    induction l' with
-    | nil =>
-      exact fun _ => by simp only [List.foldl_nil, List.map_nil, List.sum_nil, add_zero]
-    | cons s l' ih =>
-      intro acc
-      rw [List.foldl_cons, vecAddModPad_ofFn, ih, List.map_cons, List.sum_cons, add_assoc]
-  simpa only [sumVecsMod, List.foldl_map, replicate_zero_eq_ofFnZModVec q len, zero_add] using
-    aux l 0
-
-private theorem filterMap_allPairs_eq {m : ℕ} {β : Type} (i : Fin m) (f : Fin m → β) :
-    ((allPairs m).filterMap fun p => if i = p.2 then some (f p.1) else none) = List.ofFn f := by
-  have hrow : ∀ (s : Fin m) (L₂ : List (Fin m)), L₂.Nodup → i ∈ L₂ →
-      (L₂.filterMap fun r => if i = r then some (f s) else none) = [f s] := by
-    intro s L₂ hn hmem
-    induction L₂ with
-    | nil => cases hmem
-    | cons r L₂ ih =>
-      obtain ⟨hr_nmem, hn'⟩ := List.nodup_cons.mp hn
-      by_cases hr : i = r
-      · subst hr
-        have hnil : (L₂.filterMap fun r' => if i = r' then some (f s) else none) = [] :=
-          List.filterMap_eq_nil_iff.mpr fun r' hr' => by
-            simp only [show i ≠ r' from fun h => hr_nmem (h ▸ hr'), ↓reduceIte]
-        simp only [List.filterMap_cons, ↓reduceIte, hnil]
-      · simp only [List.filterMap_cons, hr, ↓reduceIte,
-          ih hn' ((List.mem_cons.mp hmem).resolve_left hr)]
-  have hflat : ∀ L₁ : List (Fin m),
-      ((L₁.flatMap fun s => (List.finRange m).map fun r => (s, r)).filterMap
-        fun p => if i = p.2 then some (f p.1) else none) = L₁.map f := by
-    intro L₁
-    induction L₁ with
-    | nil => rfl
-    | cons s L₁ ih =>
-      rw [List.flatMap_cons, List.filterMap_append, ih, List.filterMap_map]
-      have h1 : ((List.finRange m).filterMap fun r => if i = r then some (f s) else none) =
-          [f s] :=
-        hrow s (List.finRange m) (List.nodup_finRange m) (List.mem_finRange i)
-      simpa only [Function.comp_def, List.singleton_append, List.map_cons] using
-        congrArg (· ++ L₁.map f) h1
-  rw [allPairs, hflat, List.ofFn_eq_map]
+  simp only [matVecMod, ofFnZModMatrix, List.map_ofFn, Function.comp_def, ofFnZModVec]
+  exact congrArg List.ofFn (funext fun i => dotProductMod_ofFn (M i) x)
 
 private theorem receivedWords_mulViewOf {m : ℕ} (d : CDMDesc m) (i : Fin m)
     (uv_i : MulInput d.msp i) (κ_i : LinearKey d.msp) (inbox_i : Fin m → LinearShare d.msp i) :
     Schedule.receivedWords (allToAllSchedule m (SubShares d.msp))
         (cdmMsgEncodings d.msp (allPairs m))
         (mulViewOf d.msp i uv_i κ_i inbox_i).received =
-      (List.range m).map fun s =>
+      List.ofFn fun s : Fin m =>
         encModMatrix (singlePartyMsgWords (List.ofFn d.msp.rowDim) i.val
-          (if hs : s < m then ofFnZModVec (inbox_i ⟨s, hs⟩) else [])) := by
-  have hL : ∀ (m_fn : Fin m → SubShares d.msp) (L : List (Fin m × Fin m)),
+          (ofFnZModVec (inbox_i s))) := by
+  have hL (m_fn : Fin m → SubShares d.msp) (L : List (Fin m × Fin m)) :
       Schedule.receivedWords (msgSchedule (spec := noOracleSpec) (SubShares d.msp) L)
           (cdmMsgEncodings d.msp L) (receivedScheduleOfInbox i m_fn L) =
         L.filterMap fun p => if i = p.2 then some (subSharesEnc d.msp (m_fn p.1)) else none := by
-    intro m_fn L
     induction L with
     | nil => rfl
     | cons p L ih =>
-      change (if h : i = p.2 then
-          subSharesEnc d.msp (receivedMsgOfInbox (spec := noOracleSpec) p i m_fn h) ::
-            Schedule.receivedWords (msgSchedule (SubShares d.msp) L) (cdmMsgEncodings d.msp L)
-              (receivedScheduleOfInbox i m_fn L)
+      change (if _ : i = p.2 then subSharesEnc d.msp (m_fn p.1) ::
+          Schedule.receivedWords (msgSchedule (SubShares d.msp) L) (cdmMsgEncodings d.msp L)
+            (receivedScheduleOfInbox i m_fn L)
         else Schedule.receivedWords (msgSchedule (SubShares d.msp) L) (cdmMsgEncodings d.msp L)
           (receivedScheduleOfInbox i m_fn L)) = _
-      by_cases hi : i = p.2
-      · rw [dite_eq_left hi, List.filterMap_cons, ite_eq_left hi, ih]
-        rfl
-      · rw [dite_eq_right hi, List.filterMap_cons, ite_eq_right hi, ih]
+      by_cases hi : i = p.2 <;> simp only [hi, ↓reduceDIte, List.filterMap_cons, ↓reduceIte, ih]
+  have hrow (y : List Bool) (L : List (Fin m)) (hn : L.Nodup) (hmem : i ∈ L) :
+      (L.filterMap fun r => if i = r then some y else none) = [y] := by
+    induction L with
+    | nil => cases hmem
+    | cons r L ih =>
+      obtain ⟨hr_nmem, hn'⟩ := List.nodup_cons.mp hn
+      by_cases hr : i = r
+      · subst hr
+        rw [List.filterMap_cons, ite_eq_left rfl, List.filterMap_eq_nil_iff.mpr fun r' hr' => by
+          simp only [show i ≠ r' from fun h => hr_nmem (h ▸ hr'), ↓reduceIte]]
+      · simp only [List.filterMap_cons, hr, ↓reduceIte,
+          ih hn' ((List.mem_cons.mp hmem).resolve_left hr)]
   change Schedule.receivedWords (msgSchedule (SubShares d.msp) (allPairs m))
     (cdmMsgEncodings d.msp (allPairs m))
     (receivedScheduleOfInbox i (fun s => Pi.single i (inbox_i s)) (allPairs m)) = _
-  rw [hL, filterMap_allPairs_eq i (fun s => subSharesEnc d.msp (Pi.single i (inbox_i s)))]
-  refine List.ext_getElem (by simp only [List.length_ofFn, List.length_map, List.length_range])
-    fun s hs _ => ?_
-  simp only [List.length_ofFn] at hs
-  simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, subSharesEnc,
-    hs, ↓reduceDIte]
-  refine congrArg encModMatrix (List.ext_getElem (by simp only [List.length_ofFn,
-    singlePartyMsgWords, List.length_map, List.length_range]) fun j hj _ => ?_)
-  simp only [List.length_ofFn] at hj
-  simp only [List.getElem_ofFn, singlePartyMsgWords, List.getElem_map, List.getElem_range,
-    List.length_ofFn]
-  by_cases hji : j = i.val
-  · have hEq : (⟨j, hj⟩ : Fin m) = i := Fin.ext hji
-    subst hEq
+  rw [hL, allPairs, List.filterMap_flatMap]
+  simp only [List.filterMap_map, Function.comp_def,
+    hrow _ (List.finRange m) (List.nodup_finRange m) (List.mem_finRange i)]
+  rw [← List.flatMap_map (f := fun a => subSharesEnc d.msp (Pi.single i (inbox_i a)))
+      (g := fun y => [y]), List.flatMap_singleton', ← List.ofFn_eq_map]
+  refine congrArg List.ofFn (funext fun s => ?_)
+  simp only [subSharesEnc, singlePartyMsgWords, List.length_ofFn, List.map_range_eq_ofFn]
+  refine congrArg encModMatrix (congrArg List.ofFn (funext fun j => ?_))
+  by_cases hji : j = i
+  · subst hji
     simp only [↓reduceIte, Pi.single_eq_same]
-  · have hNe : (⟨j, hj⟩ : Fin m) ≠ i := fun h => hji (congrArg Fin.val h)
-    simp only [hji, ↓reduceIte, Pi.single_eq_of_ne hNe]
-    rw [List.getD_ofFn_of_lt _ hj]
-    exact (replicate_zero_eq_ofFnZModVec d.modulus _).symm
+  · simp only [Fin.val_ne_of_ne hji, ↓reduceIte, Pi.single_eq_of_ne hji, List.getD_ofFn,
+      ofFnZModVec, Pi.zero_apply, ZMod.val_zero, List.ofFn_const]
 
 private noncomputable def simInputToCDMWords {m : ℕ} {I : Finset (Fin m)}
     (x : SimInput (cdmMulFamily m) I) : CDMWordSimInput :=
@@ -1385,190 +966,105 @@ private noncomputable def simInputToCDMWords {m : ℕ} {I : Finset (Fin m)}
     outputs := List.ofFn fun j : Fin m =>
       if hj : j ∈ I then ofFnZModVec (x.outputs ⟨j, hj⟩) else [] }
 
-private theorem simInputToCDMWords_polyTime {m : ℕ} {I : Finset (Fin m)} :
-    ComputableInPolyTime (simInputToCDMWords (m := m) (I := I))
-      (encSimInput (cdmMulEncoding m)) encCDMWordSimInput := by
-  let eI := encSimInput (I := I) (cdmMulEncoding m)
-  have hx : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I => x) eI eI := .id'
-  have hsec := encSimInput_secParam_polyTime (cdmMulEncoding m) hx
-  have hd : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I => cdmDescToWords x.desc)
-      eI encCDMDescWords :=
-    (encSimInput_desc_polyTime (cdmMulEncoding m) hx).of_enc_eq fun _ => rfl
-  have hcor : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I =>
-      (simInputToCDMWords x).corrupt) eI encBits :=
-    .const _
-  have hin : ComputableInPolyTime (fun x => (simInputToCDMWords x).inputs) eI encModSharePairs := by
-    let : DecidablePred (· ∈ I) := Classical.decPred _
-    refine .ofFn fun j => ?_
-    by_cases hj : j ∈ I
-    · have hraw := PartyEncoding.encCoalition_apply_polyTime (cdmMulEncoding m).input
-        (encSimInput_inputs_polyTime (cdmMulEncoding m) hx) ⟨j, hj⟩
-      change ComputableInPolyTime (fun a => (ofFnZModVec (a.inputs ⟨j, hj⟩).1,
-        ofFnZModVec (a.inputs ⟨j, hj⟩).2)) eI encModSharePair at hraw
-      exact hraw.of_enc_eq fun _ => by simp only [hj, ↓reduceDIte]
-    · simpa only [hj, ↓reduceDIte] using ComputableInPolyTime.const ([], [])
-  have hout : ComputableInPolyTime (fun x => (simInputToCDMWords x).outputs) eI encModMatrix := by
-    let : DecidablePred (· ∈ I) := Classical.decPred _
-    refine .ofFn fun j => ?_
-    by_cases hj : j ∈ I
-    · have hraw := PartyEncoding.encCoalition_apply_polyTime (cdmMulEncoding m).output
-        (encSimInput_outputs_polyTime (cdmMulEncoding m) hx) ⟨j, hj⟩
-      change ComputableInPolyTime (fun a => ofFnZModVec (a.outputs ⟨j, hj⟩)) eI encModVec at hraw
-      exact hraw.of_enc_eq fun _ => by simp only [hj, ↓reduceDIte]
-    · simpa only [hj, ↓reduceDIte] using ComputableInPolyTime.const []
-  exact (encCDMWordSimInput_mk_polyTime hsec (encCDMDescWords_modulus_polyTime hd)
-    (encCDMDescWords_tailDim_polyTime hd) (encCDMDescWords_rowDim_polyTime hd)
-    (encCDMDescWords_matrices_polyTime hd) (encCDMDescWords_recomb_polyTime hd)
-    hcor hin hout).of_enc_eq fun _ => rfl
-
-private theorem cdmPivotWord_simInput {m : ℕ} {I : Finset (Fin m)}
-    (x : SimInput (cdmMulFamily m) I) :
-    cdmPivotWord (simInputToCDMWords x).corrupt = (cdmPivot m I).map Fin.val := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
-  have hc : (simInputToCDMWords x).corrupt.zipIdx =
-      (List.finRange m).map fun j => (decide (j ∈ I), j.val) := by
-    refine List.ext_getElem (by simp only [simInputToCDMWords, List.length_zipIdx, List.length_ofFn,
-      List.length_map, List.length_finRange]) fun k hk _ => ?_
-    simp only [simInputToCDMWords, List.length_zipIdx, List.length_ofFn] at hk
-    simp only [simInputToCDMWords, List.getElem_zipIdx, List.getElem_ofFn, List.getElem_map,
-      List.getElem_finRange, Nat.zero_add, Fin.cast_mk]
-  have hfind : ∀ L : List (Fin m),
-      ((L.map fun j => (decide (j ∈ I), j.val)).find? fun p => !p.1).map Prod.snd =
-        (L.find? fun j => !decide (j ∈ I)).map Fin.val := by
-    intro L
-    induction L with
-    | nil => rfl
-    | cons j L ih =>
-      by_cases hj : j ∈ I
-      · simpa only [List.map_cons, List.find?_cons, hj, decide_true, Bool.not_true,
-          Bool.false_eq_true, ↓reduceIte] using ih
-      · simp only [List.map_cons, List.find?_cons, hj, decide_false, Bool.not_false,
-          Option.map_some]
-  rw [cdmPivotWord, hc, hfind, cdmPivot]
-
 private theorem cdmKeyAt_eq_ofFn {m : ℕ} (d : CDMDesc m) (coinsFlat : List ℕ) (s : Fin m) :
     cdmKeyAt d.modulus d.msp.tailDim coinsFlat s.val =
-      ofFnZModVec fun k : Fin d.msp.tailDim =>
-        ((coinsFlat.getD (s.val * d.msp.tailDim + k.val) 0 : ℕ) : ZMod d.modulus) := by
-  refine List.ext_getElem (by simp only [cdmKeyAt, ofFnZModVec, List.length_map, List.length_range,
-    List.length_ofFn]) fun k hk _ => ?_
-  simp only [cdmKeyAt, List.length_map, List.length_range] at hk
-  simp only [cdmKeyAt, ofFnZModVec, List.getElem_map, List.getElem_range, List.getElem_ofFn,
-    Nat.max_eq_left (NeZero.one_le (n := d.modulus)), ZMod.val_natCast]
+      ofFnZModVec (cdmCoinsKey d coinsFlat s) := by
+  rw [cdmKeyAt, List.map_range_eq_ofFn, ofFnZModVec]
+  simp only [cdmCoinsKey, Nat.max_eq_left NeZero.one_le, ZMod.val_natCast]
 
 private theorem cdmNonPivotSubshare_simInput {m : ℕ} {I : Finset (Fin m)}
     (x : SimInput (cdmMulFamily m) I) (coinsFlat : List ℕ) (i : I) (s : Fin m) :
-    letI : DecidablePred (· ∈ I) := Classical.decPred _
-    let κ : Fin m → LinearKey x.desc.msp := fun s k =>
-      ((coinsFlat.getD (s.val * x.desc.msp.tailDim + k.val) 0 : ℕ) : ZMod x.desc.modulus)
     cdmNonPivotSubshare (simInputToCDMWords x) coinsFlat i.val.val s.val =
-      ofFnZModVec (if hs : s ∈ I then subShare x.desc.msp x.desc.recomb s (x.inputs ⟨s, hs⟩)
-          (κ s) i.val
-        else linearShare x.desc.msp (κ s) 0 i.val) := by
+      ofFnZModVec (cdmSimNonPivot x.desc I x.inputs s (cdmCoinsKey x.desc coinsFlat s) i) := by
   let : DecidablePred (· ∈ I) := Classical.decPred _
-  dsimp only [cdmNonPivotSubshare]
-  simp only [simInputToCDMWords, cdmDescToWords]
-  rw [List.getD_ofFn, List.getD_ofFn, List.getD_ofFn, List.getD_ofFn, cdmKeyAt_eq_ofFn]
+  have hlin (k : LinearKey x.desc.msp) (c : ZMod x.desc.modulus) :
+      linearShareMod x.desc.modulus (ofFnZModMatrix (x.desc.msp.matrix i.val))
+          (ofFnZModVec k) c.val =
+        ofFnZModVec (linearShare x.desc.msp k c i.val) := by
+    rw [linearShareMod, Nat.max_eq_left NeZero.one_le, Nat.mod_eq_of_lt (ZMod.val_lt c),
+      show c.val :: ofFnZModVec k = ofFnZModVec (Fin.cons c k) by
+        simp only [ofFnZModVec, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ],
+      matVecMod_ofFn, linearShare]
+  dsimp only [cdmNonPivotSubshare, cdmSimNonPivot]
+  simp only [simInputToCDMWords, cdmDescToWords, List.getD_ofFn, cdmKeyAt_eq_ofFn]
   by_cases hs : s ∈ I
-  · simp only [hs, decide_true, ↓reduceIte, ↓reduceDIte]
-    rw [localProdMod_ofFn, linearShareMod_ofFn, subShare]
-  · simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]
-    rw [← ZMod.val_zero (n := x.desc.modulus), linearShareMod_ofFn]
-
-private theorem cdmPivotInbox_simInput {m : ℕ} {I : Finset (Fin m)}
-    (x : SimInput (cdmMulFamily m) I) (coinsFlat : List ℕ) (i : I) (j₀ : Fin m) :
-    letI : DecidablePred (· ∈ I) := Classical.decPred _
-    let κ : Fin m → LinearKey x.desc.msp := fun s k =>
-      ((coinsFlat.getD (s.val * x.desc.msp.tailDim + k.val) 0 : ℕ) : ZMod x.desc.modulus)
-    let nonPivotInbox (s : Fin m) (j : I) : LinearShare x.desc.msp j.val :=
-      if hs : s ∈ I then subShare x.desc.msp x.desc.recomb s (x.inputs ⟨s, hs⟩) (κ s) j.val
-      else linearShare x.desc.msp (κ s) 0 j.val
-    cdmPivotInbox (simInputToCDMWords x) coinsFlat i.val.val j₀.val =
-      (List.range m).map fun s =>
-        if hs : s < m then
-          ofFnZModVec (if (⟨s, hs⟩ : Fin m) = j₀ then
-              x.outputs i - ∑ s' ∈ Finset.univ.erase j₀, nonPivotInbox s' i
-            else nonPivotInbox ⟨s, hs⟩ i)
-        else [] := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
-  dsimp only [cdmPivotInbox]
-  set κ : Fin m → LinearKey x.desc.msp := fun s k =>
-    ((coinsFlat.getD (s.val * x.desc.msp.tailDim + k.val) 0 : ℕ) : ZMod x.desc.modulus)
-  set nonPivotInbox : Fin m → LinearShare x.desc.msp i.val := fun s =>
-    if hs : s ∈ I then subShare x.desc.msp x.desc.recomb s (x.inputs ⟨s, hs⟩) (κ s) i.val
-    else linearShare x.desc.msp (κ s) 0 i.val
-  have hmapNP : ((List.range m).filter (· != j₀.val)).map
-      (cdmNonPivotSubshare (simInputToCDMWords x) coinsFlat i.val.val) =
-      ((List.finRange m).filter (· != j₀)).map fun s => ofFnZModVec (nonPivotInbox s) := by
-    rw [← List.map_coe_finRange_eq_range (n := m), List.filter_map, List.map_map]
-    rw [show List.filter ((· != j₀.val) ∘ fun x : Fin m => (x : ℕ)) (List.finRange m) =
-        (List.finRange m).filter (· != j₀) from List.filter_congr fun _ _ => rfl]
-    exact List.map_congr_left fun s _ => cdmNonPivotSubshare_simInput x coinsFlat i s
-  have hfinset : (((List.finRange m).filter (· != j₀)).map nonPivotInbox).sum =
-      ∑ s' ∈ Finset.univ.erase j₀, nonPivotInbox s' := by
-    rw [← List.sum_toFinset nonPivotInbox ((List.nodup_finRange m).filter _)]
-    exact Finset.sum_congr (by
-      ext s
-      simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, bne_iff_ne,
-        ne_eq, Finset.mem_erase, Finset.mem_univ, and_true]) fun _ _ => rfl
-  have hlen_m : (simInputToCDMWords x).rowDim.length = m := by
-    simp only [simInputToCDMWords, cdmDescToWords, List.length_ofFn]
-  have hlen_i : (simInputToCDMWords x).rowDim.getD i.val.val 0 = x.desc.msp.rowDim i.val := by
-    simp only [simInputToCDMWords, cdmDescToWords, List.getD_ofFn]
-  have hmod : (simInputToCDMWords x).modulus = x.desc.modulus := rfl
-  have hout : (simInputToCDMWords x).outputs.getD i.val.val [] = ofFnZModVec (x.outputs i) := by
-    simp only [simInputToCDMWords, List.getD_ofFn, i.property, ↓reduceDIte]
-  rw [hlen_m, hlen_i, hmod, hout, hmapNP, sumVecsMod_map_ofFn, hfinset, vecSubModPad_ofFn]
-  refine List.map_congr_left fun s hs => ?_
-  have hsm : s < m := List.mem_range.mp hs
-  rw [dite_eq_left hsm]
-  by_cases hs0 : s = j₀.val
-  · rw [ite_eq_left hs0, ite_eq_left (Fin.ext hs0)]
-  · rw [ite_eq_right hs0, ite_eq_right (fun h => hs0 (congrArg Fin.val h))]
-    exact cdmNonPivotSubshare_simInput x coinsFlat i ⟨s, hsm⟩
+  · simp only [hs, decide_true, ↓reduceIte, ↓reduceDIte, localProdMod, matVecMod_ofFn,
+      dotProductMod_ofFn, hlin, subShare, localProduct]
+  · simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte,
+      ← ZMod.val_zero (n := x.desc.modulus), hlin]
 
 private theorem cdmMulSimPartyViewWords_eq_cdmViewRep {m : ℕ} {I : Finset (Fin m)}
     (x : SimInput (cdmMulFamily m) I) (coinsFlat : List ℕ) (i : I) :
-    letI : DecidablePred (· ∈ I) := Classical.decPred _
-    let κ : Fin m → LinearKey x.desc.msp := fun s k =>
-      ((coinsFlat.getD (s.val * x.desc.msp.tailDim + k.val) 0 : ℕ) : ZMod x.desc.modulus)
-    let nonPivotInbox (s : Fin m) (j : I) : LinearShare x.desc.msp j.val :=
-      if hs : s ∈ I then subShare x.desc.msp x.desc.recomb s (x.inputs ⟨s, hs⟩) (κ s) j.val
-      else linearShare x.desc.msp (κ s) 0 j.val
+    let κ := cdmCoinsKey x.desc coinsFlat
     cdmMulSimPartyViewWords (simInputToCDMWords x) coinsFlat i.val =
       cdmViewRep x.desc i.val
         (match cdmPivot m I with
         | some j₀ =>
             mulViewOf x.desc.msp i.val (x.inputs i) (κ i.val) fun s =>
-              if s = j₀ then x.outputs i - ∑ s' ∈ Finset.univ.erase j₀, nonPivotInbox s' i
-              else nonPivotInbox s i
+              if s = j₀ then
+                x.outputs i - ∑ s' ∈ Finset.univ.erase j₀,
+                  cdmSimNonPivot x.desc I x.inputs s' (κ s') i
+              else cdmSimNonPivot x.desc I x.inputs s (κ s) i
         | none => mulViewOf x.desc.msp i.val (x.inputs i) 0 0) := by
   let : DecidablePred (· ∈ I) := Classical.decPred _
-  dsimp only
-  unfold cdmMulSimPartyViewWords
-  rw [cdmPivotWord_simInput x]
+  have hpivWord : cdmPivotWord (simInputToCDMWords x).corrupt = (cdmPivot m I).map Fin.val := by
+    rw [cdmPivotWord, cdmPivot, show (simInputToCDMWords x).corrupt.zipIdx =
+        (List.finRange m).map fun j => (decide (j ∈ I), j.val) from
+      List.ext_getElem
+        (by simp only [simInputToCDMWords, List.length_zipIdx, List.length_ofFn, List.length_map,
+          List.length_finRange])
+        fun _ _ _ => by simp only [simInputToCDMWords, List.getElem_zipIdx, List.getElem_ofFn,
+          List.getElem_map, List.getElem_finRange, Nat.zero_add, Fin.cast_mk],
+      List.find?_map, Option.map_map]
+    rfl
+  dsimp only [cdmMulSimPartyViewWords, cdmViewRep]
+  rw [hpivWord]
   cases hpiv : cdmPivot m I with
   | none =>
-    rw [cdmViewRep, receivedWords_mulViewOf]
+    rw [receivedWords_mulViewOf]
     simp only [Option.map_none, simInputToCDMWords, cdmDescToWords, List.getD_ofFn, i.property,
-      ↓reduceDIte, List.length_ofFn, mulViewOf]
-    congr 1
-    · exact replicate_zero_eq_ofFnZModVec _ _
-    · refine List.ext_getElem (by simp only [List.length_replicate, List.length_map,
-        List.length_range]) fun s hs _ => ?_
-      simp only [List.length_replicate] at hs
-      simp only [List.getElem_replicate, List.getElem_map, List.getElem_range, hs, ↓reduceDIte]
-      exact congrArg encModMatrix (congrArg (singlePartyMsgWords _ i.val.val)
-        (replicate_zero_eq_ofFnZModVec _ _))
+      ↓reduceDIte, List.length_ofFn, mulViewOf, ofFnZModVec, Pi.zero_apply, ZMod.val_zero,
+      List.ofFn_const]
   | some j₀ =>
-    rw [cdmViewRep, receivedWords_mulViewOf]
-    simp only [Option.map_some]
+    simp only [Option.map_some, receivedWords_mulViewOf]
     congr 1
     · simp only [simInputToCDMWords, List.getD_ofFn, i.property, ↓reduceDIte, mulViewOf]
     · simp only [simInputToCDMWords, cdmDescToWords, cdmKeyAt_eq_ofFn, mulViewOf]
-    · rw [cdmPivotInbox_simInput x coinsFlat i j₀]
-      simp only [List.map_map, simInputToCDMWords, cdmDescToWords]
-      rfl
+    · set np : Fin m → LinearShare x.desc.msp i.val := fun s =>
+        cdmSimNonPivot x.desc I x.inputs s (cdmCoinsKey x.desc coinsFlat s) i
+      rw [cdmPivotInbox, show (simInputToCDMWords x).rowDim = List.ofFn x.desc.msp.rowDim from rfl,
+        show (simInputToCDMWords x).modulus = x.desc.modulus from rfl,
+        List.length_ofFn, List.map_map, List.map_range_eq_ofFn]
+      refine congrArg List.ofFn (funext fun s =>
+        congrArg (fun sub => encModMatrix (singlePartyMsgWords _ _ sub)) ?_)
+      by_cases hs0 : s = j₀
+      · subst hs0
+        simp only [↓reduceIte, List.getD_ofFn]
+        rw [show (simInputToCDMWords x).outputs.getD i.val.val [] = ofFnZModVec (x.outputs i) by
+            simp only [simInputToCDMWords, List.getD_ofFn, i.property, ↓reduceDIte],
+          ← List.map_coe_finRange_eq_range (n := m), List.filter_map, List.map_map,
+          List.map_congr_left
+            (f := cdmNonPivotSubshare (simInputToCDMWords x) coinsFlat i.val.val ∘ Fin.val)
+            (g := ofFnZModVec ∘ np)
+            fun t _ => cdmNonPivotSubshare_simInput x coinsFlat i t,
+          ← List.map_map, sumVecsMod, List.foldl_map,
+          show List.replicate (x.desc.msp.rowDim i.val) 0 =
+            ofFnZModVec (0 : LinearShare x.desc.msp i.val) by
+            simp only [ofFnZModVec, Pi.zero_apply, ZMod.val_zero, List.ofFn_const],
+          List.foldl_hom ofFnZModVec (g₁ := (· + ·)) fun a b => by
+            simp only [vecAddModPad, List.map_range_eq_ofFn, ofFnZModVec, List.getD_ofFn,
+              Nat.max_eq_left NeZero.one_le, Pi.add_apply, ZMod.val_add],
+          ← List.sum_eq_foldl, ← List.sum_toFinset np ((List.nodup_finRange m).filter _),
+          show ((List.finRange m).filter ((· != s.val) ∘ Fin.val)).toFinset = Finset.univ.erase s
+            from Finset.ext fun t => by simp [Fin.val_inj],
+          vecSubModPad, List.map_range_eq_ofFn, ofFnZModVec]
+        refine congrArg List.ofFn (funext fun k => ?_)
+        simpa only [ofFnZModVec, List.getD_ofFn, Nat.max_eq_left NeZero.one_le,
+          Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.natCast_zmod_val,
+          ZMod.val_natCast_of_lt (Nat.mod_lt _ (NeZero.pos _)), Pi.sub_apply] using
+          congrArg ZMod.val (ZMod.natCast_add_sub_mod_eq_sub x.desc.modulus
+            (x.outputs i k).val ((∑ s' ∈ Finset.univ.erase s, np s') k).val)
+      · simp only [Fin.val_ne_of_ne hs0, hs0, ↓reduceIte, cdmNonPivotSubshare_simInput]
 
 end Bridge
 
@@ -1576,150 +1072,90 @@ end Bridge
 
 section Security
 
-private theorem mulViewOf_nonPivot_dec_eq {m : ℕ} (d : CDMDesc m) (I : Finset (Fin m))
-    (dec₁ dec₂ : DecidablePred (· ∈ I)) (j₀ : Fin m) (uvI : (i : I) → MulInput d.msp i)
-    (yI : (i : I) → LinearShare d.msp i) (κ : Fin m → LinearKey d.msp) (i : I) :
-    mulViewOf d.msp i.val (uvI i) (κ i.val) (fun s =>
-      if s = j₀ then
-        yI i - ∑ s' ∈ Finset.univ.erase j₀,
-          @dite _ (s' ∈ I) (dec₁ s')
-            (fun hs => subShare d.msp d.recomb s' (uvI ⟨s', hs⟩) (κ s') i.val)
-            (fun _ => linearShare d.msp (κ s') 0 i.val)
-      else
-        @dite _ (s ∈ I) (dec₁ s)
-          (fun hs => subShare d.msp d.recomb s (uvI ⟨s, hs⟩) (κ s) i.val)
-          (fun _ => linearShare d.msp (κ s) 0 i.val)) =
-      mulViewOf d.msp i.val (uvI i) (κ i.val) (fun s =>
-        if s = j₀ then
-          yI i - ∑ s' ∈ Finset.univ.erase j₀,
-            @dite _ (s' ∈ I) (dec₂ s')
-              (fun hs => subShare d.msp d.recomb s' (uvI ⟨s', hs⟩) (κ s') i.val)
-              (fun _ => linearShare d.msp (κ s') 0 i.val)
-        else
-          @dite _ (s ∈ I) (dec₂ s)
-            (fun hs => subShare d.msp d.recomb s (uvI ⟨s, hs⟩) (κ s) i.val)
-            (fun _ => linearShare d.msp (κ s) 0 i.val)) := by
-  refine congrArg (mulViewOf d.msp i.val (uvI i) (κ i.val)) (funext fun s => ?_)
-  by_cases hs0 : s = j₀
-  · simp only [ite_eq_left hs0]
-    refine congrArg (yI i - ·) (Finset.sum_congr rfl fun s' _ => ?_)
-    by_cases hs'I : s' ∈ I
-    · simp only [dite_eq_left hs'I]
-    · simp only [dite_eq_right hs'I]
-  · simp only [ite_eq_right hs0]
-    by_cases hsI : s ∈ I
-    · simp only [dite_eq_left hsI]
-    · simp only [dite_eq_right hsI]
-
 /-- `cdmMulSimApprox m I` is a uniform strict-PPT simulator family for `cdmMulEncoding m`. -/
 theorem isPPT_cdmMulSimApprox (m : ℕ) (I : Finset (Fin m)) :
     (cdmMulSimApprox m I).IsPPT (cdmMulEncoding m) := by
   let eI := encSimInput (I := I) (cdmMulEncoding m)
   have hx : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I => x) eI eI := .id'
-  have hinp := simInputToCDMWords_polyTime (m := m) (I := I)
-  have hq : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I => x.desc.modulus)
-      eI encNat :=
-    (encCDMWordSimInput_modulus_polyTime hinp).of_enc_eq fun _ => rfl
-  have hsec := encSimInput_secParam_polyTime (cdmMulEncoding m) hx
-  have hqsize := ComputableInPolyTime.binary_size.comp hq
-  have hwidth : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I =>
-      x.secParam + (simInputToCDMWords x).rowDim.length * (simInputToCDMWords x).tailDim +
-        x.desc.modulus.size) eI encUnary := by
-    realize_ppt
-  have hword := (isPPTOn_sampleModNat hwidth hq).replicate
-    (by realize_ppt : ComputableInPolyTime
-      (fun x : SimInput (cdmMulFamily m) I =>
-        (simInputToCDMWords x).rowDim.length * (simInputToCDMWords x).tailDim) eI encUnary)
-  have htail : ComputableInPolyTime
-      (fun p : SimInput (cdmMulFamily m) I × List ℕ =>
-        fun i : I => cdmMulSimPartyViewWords (simInputToCDMWords p.1) p.2 i.val)
-      (encProd eI encModVec) (encDPi fun i : I => (cdmMulEncoding m).view.enc i) :=
-    ComputableInPolyTime.dpi fun i => (computableInPolyTime_cdmMulSimPartyViewWords
-      (hinp.comp (.fst eI encModVec)) (.snd eI encModVec)
-      (.const (encIn := encProd eI encModVec) i.val.val)).of_enc_eq fun _ => rfl
-  refine (hword.map_with (f := fun x coinsFlat =>
-    fun i : I => cdmMulSimPartyViewWords (simInputToCDMWords x) coinsFlat i.val)
-    htail).congr fun x => ?_
+  have hd : ComputableInPolyTime (fun x : SimInput (cdmMulFamily m) I => cdmDescToWords x.desc)
+      eI encCDMDescWords :=
+    (encSimInput_desc_polyTime (cdmMulEncoding m) hx).of_enc_eq fun _ => rfl
+  have hinp :
+      ComputableInPolyTime (simInputToCDMWords (m := m) (I := I)) eI encCDMWordSimInput := by
+    let : DecidablePred (· ∈ I) := Classical.decPred _
+    have hin : ComputableInPolyTime (fun x => (simInputToCDMWords x).inputs) eI encModSharePairs :=
+      .ofFn fun j => if hj : j ∈ I then
+        (PartyEncoding.encCoalition_apply_polyTime (cdmMulEncoding m).input
+          (encSimInput_inputs_polyTime (cdmMulEncoding m) hx) ⟨j, hj⟩).of_enc_eq fun _ => by
+            simp only [hj, ↓reduceDIte]
+            rfl
+      else by simpa only [hj, ↓reduceDIte] using ComputableInPolyTime.const ([], [])
+    have hout : ComputableInPolyTime (fun x => (simInputToCDMWords x).outputs) eI encModMatrix :=
+      .ofFn fun j => if hj : j ∈ I then
+        (PartyEncoding.encCoalition_apply_polyTime (cdmMulEncoding m).output
+          (encSimInput_outputs_polyTime (cdmMulEncoding m) hx) ⟨j, hj⟩).of_enc_eq fun _ => by
+            simp only [hj, ↓reduceDIte]
+            rfl
+      else by simpa only [hj, ↓reduceDIte] using ComputableInPolyTime.const []
+    exact (encCDMWordSimInput_mk_polyTime (encSimInput_secParam_polyTime (cdmMulEncoding m) hx)
+      (encCDMDescWords_modulus_polyTime hd) (encCDMDescWords_tailDim_polyTime hd)
+      (encCDMDescWords_rowDim_polyTime hd) (encCDMDescWords_matrices_polyTime hd)
+      (encCDMDescWords_recomb_polyTime hd) (.const _) hin hout).of_enc_eq fun _ => rfl
+  have hproj : ComputableInPolyTime
+      (fun vs : List CDMPartyViewWords => fun i : I => vs.getD i.val.val ⟨([], []), [], []⟩)
+      (encList encCDMPartyViewWords) (encDPi fun i : I => (cdmMulEncoding m).view.enc i) :=
+    ComputableInPolyTime.dpi fun i => by realize_ppt
+  refine ((isPPTOn_cdmMulSimWords.preprocess hinp).map hproj).congr fun x => ?_
   change _ = ProbComp.eval ((fun v (i : I) => cdmViewRep x.desc i.val (v i)) <$>
     cdmMulSimApprox m I x.secParam x.desc x.inputs x.outputs)
   have hm_eq : (simInputToCDMWords x).rowDim.length = m := by
     simp only [simInputToCDMWords, cdmDescToWords, List.length_ofFn]
-  rw [ProbComp.eval_map, ProbComp.eval_map, hm_eq]
+  simp only [cdmMulSimWords, hm_eq, bind_pure_comp, ProbComp.eval_map, PMF.map_comp,
+    Function.comp_def]
   dsimp only [cdmMulSimApprox]
   cases hpiv : cdmPivot m I with
   | none =>
-    dsimp only
-    rw [ProbComp.eval_pure]
-    have hconst : (fun coinsFlat (i : I) =>
-        cdmMulSimPartyViewWords (simInputToCDMWords x) coinsFlat i.val) =
-        fun _ (i : I) => cdmViewRep x.desc i.val
-          (mulViewOf x.desc.msp i.val (x.inputs i) 0 0) :=
-      funext fun coinsFlat => funext fun i => by
-        simpa only [hpiv] using cdmMulSimPartyViewWords_eq_cdmViewRep x coinsFlat i
-    rw [hconst]
-    refine (PMF.map_const _ _).trans ?_
-    change _root_.PMF.pure _ = (_root_.PMF.pure _).bind (_root_.PMF.pure ∘ _)
-    rw [PMF.pure_bind]
-    rfl
+    simp only [ProbComp.eval_pure, PMF.pure_map]
+    refine (PMF.map_congr_on_support _ _ (fun _ => _) fun coinsFlat _ => funext fun i => ?_).trans
+      (PMF.map_const _ _)
+    rw [List.getD_map_range _ _ i.val.isLt]
+    simpa only [hpiv, Function.const_apply] using
+      cdmMulSimPartyViewWords_eq_cdmViewRep x coinsFlat i
   | some j₀ =>
-    dsimp only
     simp only [bind_pure_comp, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     refine congrArg (PMF.map · _) (funext fun coinsFlat => funext fun i => ?_)
+    rw [List.getD_map_range _ _ i.val.isLt]
     have hrep := cdmMulSimPartyViewWords_eq_cdmViewRep x coinsFlat i
     simp only [hpiv] at hrep
-    exact hrep.trans (congrArg (cdmViewRep x.desc i.val)
-      (mulViewOf_nonPivot_dec_eq x.desc I (Finset.decidableMem · I) (Classical.decPred _)
-        j₀ x.inputs x.outputs
-        (fun s k => ((coinsFlat.getD (s.val * x.desc.msp.tailDim + k.val) 0 : ℕ) :
-          ZMod x.desc.modulus)) i))
-
-private def prodKeyEquiv (m td q : ℕ) :
-    (Fin (m * td) → ZMod q) ≃ (Fin m → Fin td → ZMod q) where
-  toFun v s k := v (finProdFinEquiv (s, k))
-  invFun κ idx := κ (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2
-  left_inv v := funext fun idx => congrArg v (finProdFinEquiv.apply_symm_apply idx)
-  right_inv κ := funext fun s => funext fun k => by simp only [Equiv.symm_apply_apply]
+    simp only [dite_eq_cdmSimNonPivot]
+    exact hrep
 
 private theorem mulSim_eq_map_idealCoins {m : ℕ} (d : CDMDesc m) (I : Finset (Fin m))
     {j₀ : Fin m} (hpiv : cdmPivot m I = some j₀) (uvI : (i : I) → MulInput d.msp i)
     (yI : (i : I) → LinearShare d.msp i) :
-    letI : DecidablePred (· ∈ I) := Classical.decPred _
-    let post : List ℕ → (i : I) → PartyView (MulInput d.msp) (fun _ => LinearKey d.msp)
-        (allToAllSchedule m (spec := noOracleSpec) (SubShares d.msp)) i :=
-      fun coinsFlat =>
-        let κ (s : Fin m) : LinearKey d.msp := fun k =>
-          ((coinsFlat.getD (s.val * d.msp.tailDim + k.val) 0 : ℕ) : ZMod d.modulus)
-        let nonPivotInbox (s : Fin m) (i : I) : LinearShare d.msp i.val :=
-          if hs : s ∈ I then subShare d.msp d.recomb s (uvI ⟨s, hs⟩) (κ s) i.val
-          else linearShare d.msp (κ s) 0 i.val
-        fun i => mulViewOf d.msp i.val (uvI i) (κ i.val) fun s =>
-          if s = j₀ then yI i - ∑ s' ∈ Finset.univ.erase j₀, nonPivotInbox s' i
-          else nonPivotInbox s i
     ProbComp.eval (mulSim d.msp d.recomb I uvI yI) =
       ((PMF.uniformOfFintype (Fin (m * d.msp.tailDim) → ZMod d.modulus)).map
-        fun v => List.ofFn fun idx => (v idx).val).map post := by
-  intro post
+        fun v => List.ofFn fun idx => (v idx).val).map fun coinsFlat i =>
+          mulViewOf d.msp i.val (uvI i) (cdmCoinsKey d coinsFlat i.val) fun s =>
+            if s = j₀ then
+              yI i - ∑ s' ∈ Finset.univ.erase j₀,
+                cdmSimNonPivot d I uvI s' (cdmCoinsKey d coinsFlat s') i
+            else cdmSimNonPivot d I uvI s (cdmCoinsKey d coinsFlat s) i := by
   rw [mulSim, hpiv, ProbComp.eval_bind, ProbComp.eval_uniform]
   simp only [ProbComp.eval_pure, PMF.map_comp]
-  relabel_uniform ← prodKeyEquiv m d.msp.tailDim d.modulus with v
-  have hκ : ∀ s : Fin m, ∀ k : Fin d.msp.tailDim,
-      (((List.ofFn fun idx => (v idx).val).getD (s.val * d.msp.tailDim + k.val) 0 : ℕ) :
-        ZMod d.modulus) = prodKeyEquiv m d.msp.tailDim d.modulus v s k := by
-    intro s k
-    have hlt : s.val * d.msp.tailDim + k.val < m * d.msp.tailDim := by
-      rw [Nat.add_comm, Nat.mul_comm]
-      exact (finProdFinEquiv (s, k)).isLt
-    rw [List.getD_ofFn_of_lt _ hlt]
-    have hidx : (⟨s.val * d.msp.tailDim + k.val, hlt⟩ : Fin (m * d.msp.tailDim)) =
-        finProdFinEquiv (s, k) := Fin.ext (by
-      rw [finProdFinEquiv_apply_val]
-      ac_rfl)
-    rw [hidx, ZMod.natCast_zmod_val]
-    rfl
-  simp only [Function.comp_def, post, hκ]
-  exact congrArg PMF.pure (funext fun i =>
-    mulViewOf_nonPivot_dec_eq d I (Classical.decPred _) (Finset.decidableMem · I) j₀ uvI yI
-      (prodKeyEquiv m d.msp.tailDim d.modulus v) i)
+  let e : (Fin (m * d.msp.tailDim) → ZMod d.modulus) ≃ (Fin m → LinearKey d.msp) :=
+    (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl _)).trans (Equiv.curry _ _ _)
+  relabel_uniform ← e with v
+  have hκ : cdmCoinsKey d (List.ofFn fun idx => (v idx).val) = e v :=
+    funext fun s => funext fun k => by
+      have hidx : s.val * d.msp.tailDim + k.val = (finProdFinEquiv (s, k)).val := by
+        rw [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm]
+      rw [cdmCoinsKey, List.getD_ofFn_of_lt _ (hidx ▸ (finProdFinEquiv (s, k)).isLt),
+        show (⟨s.val * d.msp.tailDim + k.val, _⟩ : Fin _) = finProdFinEquiv (s, k) from
+          Fin.ext hidx,
+        ZMod.natCast_zmod_val]
+      rfl
+  simp only [Function.comp_def, hκ, dite_eq_cdmSimNonPivot]
 
 /-- **Statistical closeness of `cdmMulSimApprox` to exact `mulSim`**: at every security parameter
 `n`, public parameters `d`, coalition inputs `uvI`, and coalition outputs `yI`, the simulated
@@ -1728,37 +1164,15 @@ theorem closeTo_cdmMulSimApprox {m : ℕ} (I : Finset (Fin m)) (n : ℕ) (d : CD
     (uvI : (i : I) → MulInput d.msp i) (yI : (i : I) → LinearShare d.msp i) :
     CloseTo (ProbComp.eval (mulSim d.msp d.recomb I uvI yI))
       (ProbComp.eval (cdmMulSimApprox m I n d uvI yI)) (1 / 2 ^ n) := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
   cases hpiv : cdmPivot m I with
   | none =>
     simp only [mulSim, cdmMulSimApprox, hpiv]
     exact (CloseTo.refl _).mono zero_le
   | some j₀ =>
     rw [mulSim_eq_map_idealCoins d I hpiv uvI yI]
-    simp only [cdmMulSimApprox, hpiv, ProbComp.eval_bind, ProbComp.eval_pure]
+    simp only [cdmMulSimApprox, hpiv, bind_pure_comp, ProbComp.eval_map]
     exact (ProbComp.closeTo_replicate_sampleModNat_add_size
       (m * d.msp.tailDim) n d.modulus).map _
-
-private theorem eval_sampleModNat_two {w : ℕ} (hw : 1 ≤ w) :
-    ProbComp.eval (ProbComp.sampleModNat w 2) =
-      (PMF.uniformOfFintype (ZMod 2)).map ZMod.val := by
-  rw [ProbComp.sampleModNat, ProbComp.eval_map, ProbComp.eval_sampleBinaryNat_eq_map_val,
-    PMF.map_comp]
-  let hHom : ZMod (2 ^ w) →+ ZMod 2 :=
-    (ZMod.castHom (dvd_pow_self 2 (by omega : w ≠ 0)) (ZMod 2)).toAddMonoidHom
-  have hSurj : Function.Surjective hHom := by
-    intro b
-    refine ⟨(b.val : ZMod (2 ^ w)), ?_⟩
-    simp only [hHom, RingHom.toAddMonoidHom_eq_coe, AddMonoidHom.coe_ofClass, map_natCast,
-      ZMod.natCast_zmod_val]
-  have hfun : ((· % 2) ∘ ZMod.val : ZMod (2 ^ w) → ℕ) = ZMod.val ∘ hHom := by
-    funext x
-    have hc : ((x.val % 2 : ℕ) : ZMod 2) = hHom x := by
-      simp only [hHom, RingHom.toAddMonoidHom_eq_coe, AddMonoidHom.coe_ofClass, ZMod.natCast_mod,
-        ZMod.castHom_apply, ZMod.cast_eq_val]
-    have hv := congrArg ZMod.val hc
-    rwa [ZMod.val_natCast_of_lt (Nat.mod_lt x.val (by decide))] at hv
-  rw [hfun, ← PMF.map_comp, Cslib.Probability.PMF.uniformOfFintype_map_addHom hHom hSurj]
 
 /-- Over `ZMod 2`, `cdmMulSimApprox` agrees **identically** with `mulSim` (`0` statistical error),
 because reducing a `w`-bit fair number modulo `2` for `w ≥ 1` is exact. -/
@@ -1767,21 +1181,28 @@ theorem eval_cdmMulSimApprox_eq_mulSim_of_two {m : ℕ} (I : Finset (Fin m)) (n 
     (yI : (i : I) → LinearShare d.msp i) :
     ProbComp.eval (cdmMulSimApprox m I n d uvI yI) =
       ProbComp.eval (mulSim d.msp d.recomb I uvI yI) := by
-  let : DecidablePred (· ∈ I) := Classical.decPred _
+  open scoped Cslib.Probability.PMF in
   cases hpiv : cdmPivot m I with
   | none => simp only [cdmMulSimApprox, mulSim, hpiv]
   | some j₀ =>
     rw [mulSim_eq_map_idealCoins d I hpiv uvI yI]
-    simp only [cdmMulSimApprox, hpiv, ProbComp.eval_bind, ProbComp.eval_pure]
+    simp only [cdmMulSimApprox, hpiv, bind_pure_comp, ProbComp.eval_map]
     congr 1
     rcases d with ⟨q, hprime, P, ρ⟩
     dsimp only at hq ⊢
     subst hq
-    have hsz : (2 : ℕ).size = 2 := by decide
-    exact ProbComp.eval_replicate_of_uniform (m * P.tailDim) _ _
-      (eval_sampleModNat_two (by
-        rw [hsz]
-        omega))
+    refine ProbComp.eval_replicate_of_uniform (m * P.tailDim) _ _ ?_
+    set w := n + m * P.tailDim + (2 : ℕ).size
+    have hw : w ≠ 0 := by
+      have hsz : (2 : ℕ).size = 2 := by decide
+      omega
+    rw [ProbComp.eval_sampleModNat_eq_map_val, ProbComp.eval_map, ProbComp.eval_sampleModNat]
+    congr 1
+    rw [PMF.map_comp, show ((Nat.cast : ℕ → ZMod 2) ∘ fun x : Fin (2 ^ w) => x.val % 2) =
+      fun x => (x.val : ZMod 2) from funext fun x => ZMod.natCast_mod _ _]
+    have hdist := Cslib.Probability.PMF.dist_map_natCast_uniformOfFintype_le (2 ^ w) 2
+    rw [Nat.mod_eq_zero_of_dvd (dvd_pow_self 2 hw), Nat.cast_zero, zero_div] at hdist
+    exact dist_le_zero.mp hdist
 
 private theorem realGame_eq_idealGame_mulSim {m : ℕ} (I : Finset (Fin m))
     {setup : ℕ → PMF (CDMDesc m)}
@@ -1790,13 +1211,10 @@ private theorem realGame_eq_idealGame_mulSim {m : ℕ} (I : Finset (Fin m))
     (cdmMulFamily m).realGame (fun _ _ => noOracleWorld) setup I Z n =
       (cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
         (fun _ d => mulSim d.msp d.recomb I) Z n := by
-  simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame]
   refine Cslib.Probability.PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
-  refine congrArg (PMF.bind (ProbComp.eval (Z.choose n d))) (funext fun c => ?_)
-  obtain ⟨hI, hne⟩ := hsetup n d hd
-  rcases hne with hne | rfl
-  · rw [idealJoint_mulFunctionality_eq_realJoint d.msp d.recomb hI hne c.inputs]
-  · rw [idealJoint_mulFunctionality_eq_realJoint_zero d.msp d.recomb I c.inputs]
+  obtain ⟨hI, hne | rfl⟩ := hsetup n d hd
+  · simp only [idealJoint_mulFunctionality_eq_realJoint d.msp d.recomb hI hne]
+  · simp only [idealJoint_mulFunctionality_eq_realJoint_zero d.msp d.recomb I]
 
 /-- **Concrete `(1 / 2 ^ n)`-secure `SemiHonestWithin` for `cdmMulFamily m`** against any static
 coalition `I` that is rejected across the support of `setup` (either `I ≠ Finset.univ` or `m = 0`),
@@ -1809,20 +1227,13 @@ theorem cdmMulFamily_semiHonestWithin {Resource : Type*} {m : ℕ} (I : Finset (
     (cdmMulFamily m).SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => mulFunctionality d.msp d.recomb) setup I (cdmMulEncoding m) Within
       (fun n _ => (1 : ℝ≥0) / 2 ^ n) := by
-  have hexact : Game.IndistinguishableWithin
-      ((cdmMulFamily m).realGame (fun _ _ => noOracleWorld) setup I)
-      ((cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
-        (fun _ d => mulSim d.msp d.recomb I))
-      Within (fun _ _ => 0) := fun n _ Z _ => by
-    rw [realGame_eq_idealGame_mulSim I hsetup Z n, Game.advantage_self]
-  have hsim := ProtocolFamily.SemiHonestWithin.of_close_sim hexact
+  simpa only [zero_add] using ProtocolFamily.SemiHonestWithin.of_close_sim
+    (S := fun _ (d : CDMDesc m) => mulSim d.msp d.recomb I) (ε := fun _ _ => 0)
+    (fun n _ Z _ => by rw [realGame_eq_idealGame_mulSim I hsetup Z n, Game.advantage_self])
     (isPPT_cdmMulSimApprox m I)
-    (fun n d uvI yI k => by
-      have hc := closeTo_cdmMulSimApprox I n d uvI yI
-      exact Game.advantage_bind_le_of_closeTo (ε := (1 : ℝ≥0) / 2 ^ n) (by
-        simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-          ENNReal.coe_ofNat] using hc) k)
-  simpa only [zero_add] using hsim
+    fun n d uvI yI k => Game.advantage_bind_le_of_closeTo (ε := (1 : ℝ≥0) / 2 ^ n) (by
+      simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
+        ENNReal.coe_ofNat] using closeTo_cdmMulSimApprox I n d uvI yI) k
 
 /-- **Exact `0`-error concrete `SemiHonestWithin` over `ZMod 2`**: when every supported instance
 in `setup` uses prime `2`, the uniform strict-PPT simulator `cdmMulSimApprox m I` has exact `0`
@@ -1841,19 +1252,9 @@ theorem cdmMulFamily_semiHonestWithin_zmod2 {Resource : Type*} {m : ℕ} (I : Fi
       (cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
           (fun _ d => mulSim d.msp d.recomb I) Z n =
         (cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
-          (cdmMulSimApprox m I) Z n := by
-    simp only [ProtocolFamily.idealGame]
-    refine Cslib.Probability.PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
-    refine congrArg (PMF.bind (ProbComp.eval (Z.choose n d))) (funext fun c => ?_)
-    have hjoint : ProbComp.eval (idealJoint (mulFunctionality d.msp d.recomb) I
-        (mulSim d.msp d.recomb I) c.inputs) =
-        ProbComp.eval (idealJoint (mulFunctionality d.msp d.recomb) I
-          (cdmMulSimApprox m I n d) c.inputs) := by
-      simp only [eval_idealJoint]
-      refine congrArg (PMF.bind _) (funext fun y =>
-        congrArg (PMF.map (fun x => (x, y))) ?_)
-      exact (eval_cdmMulSimApprox_eq_mulSim_of_two I n (hsetup n d hd).1 _ _).symm
-    rw [hjoint]
+          (cdmMulSimApprox m I) Z n :=
+    Cslib.Probability.PMF.bind_congr_on_support (setup n) _ _ fun d hd => by
+      simp only [eval_idealJoint, eval_cdmMulSimApprox_eq_mulSim_of_two I n (hsetup n d hd).1]
   rw [hideal, Game.advantage_self]
 
 /-- **Asymptotic `SemiHonestSecure` of `cdmMulFamily m`** against any static coalition `I`
@@ -1863,14 +1264,13 @@ theorem cdmMulFamily_semiHonestSecure {m : ℕ} (I : Finset (Fin m))
     (setup : ℕ → PMF (CDMDesc m))
     (hsetup : ∀ n, ∀ d ∈ (setup n).support, ¬ d.msp.Accepts I ∧ (I ≠ Finset.univ ∨ m = 0)) :
     (cdmMulFamily m).SemiHonestSecure (fun _ _ => noOracleWorld)
-      (fun _ d => mulFunctionality d.msp d.recomb) setup I (cdmMulEncoding m) := by
-  refine (cdmMulFamily_semiHonestWithin I setup hsetup
+      (fun _ d => mulFunctionality d.msp d.recomb) setup I (cdmMulEncoding m) :=
+  (cdmMulFamily_semiHonestWithin I setup hsetup
     (fun _ (_ : Unit) _ => True)).semiHonestSecure_of_schedule
     (fun _ : ℕ → Unit => True) (fun _ _ => ⟨fun _ => (), trivial, .of_forall fun _ => trivial⟩)
-    fun _ _ => ?_
-  have hneg : Negligible fun n : ℕ => ((1 / 2 : ℝ≥0) ^ n) :=
-    negligible_geometric (by norm_num)
-  simpa only [one_div, inv_pow] using hneg
+    fun _ _ => by
+      simpa only [one_div, inv_pow] using
+        negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)
 
 end Security
 
