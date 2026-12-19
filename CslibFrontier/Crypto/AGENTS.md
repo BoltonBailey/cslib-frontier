@@ -1,57 +1,55 @@
 # Crypto Subtree Guide
 
-Local conventions for `CslibFrontier/Crypto/`. Read root [AGENTS.md](../../AGENTS.md),
-[policy/statements.md](../../policy/statements.md), and [policy/taste.md](../../policy/taste.md)
-first; see [probabilistic-workflows.md](../../manual/workflows/probabilistic-workflows.md) and
-[choosing-models.md](../../manual/workflows/choosing-models.md). Paths below are under
-`CslibFrontier/`.
+Local rules for `CslibFrontier/Crypto/`. Read [AGENTS.md](../../AGENTS.md),
+[statements.md](../../policy/statements.md), [taste.md](../../policy/taste.md),
+[probabilistic-workflows.md](../../manual/workflows/probabilistic-workflows.md), and
+[choosing-models.md](../../manual/workflows/choosing-models.md).
 
-## Canonical Spine (Use These — Do Not Duplicate)
+## Single-Def Rule & Core Spine
 
-- **Games, probabilities, negligibility:** Use `Crypto/Game.lean` (`Game.advantage`,
-  `Game.Indistinguishable`, `Game.IndistinguishableWithError`), `Crypto/Game/CloseTo.lean`,
-  `Crypto/Negligible.lean`, and `Languages/Probabilistic/Notation.lean` (`Pr[e]`, `$ᵗ α`).
-  State advantages in `ℝ≥0` and standalone probabilities as `Pr[e] : ℝ`; keep exact hops as
-  `ProbComp.eval G₁ = ProbComp.eval G₂` and keep `ℝ≥0∞` masses private.
-- **Two-stage adversaries and LR games:** Use `Crypto/Computational/TwoStage.lean` (`TwoStage`,
-  `TwoStage.IsPPT`, `MessagePair`, `lrExperiment`) rather than per-scheme wrappers or message-pair
-  tuples.
-- **Universal Composability (UC):** Build on `Crypto/Protocols/UC/{Execution,Emulation,Computational}.lean`
-  (`Witness`, `EmulatesOn`) and `Crypto/Protocols/UC/WordInterface.lean` (`WordPort`,
-  `WordInterface`, `WordInterface.toOracleCodec`). Normalize pull-step and execution goals via
-  `uc_norm` (`Crypto/Protocols/UC/Norm.lean`); do not add per-file `local macro` normalizers.
-- **Encodings, decoders, and oracle lowering:** Define domain objects (keys, ciphertexts,
-  instances, transcripts, certificates, states) as documented `structure`s — never bare tuple
-  `abbrev`s or `.1.2` projection chains. Generate encodings and decoders via `enc_structure`,
-  `enc_inductive`, and `dec_structure` / `dec_inductive` / `dec_enc%` in
-  `Computability/Machines/Turing/MultiTape/Encodings/{Structure,Inductive,Decoder/Commands}.lean`.
-  Preserve encoded bitstrings with checked tests. Lower typed oracles via `OracleCodec`
-  (`{Languages,Computability}/Probabilistic/Oracle/Codec.lean`) or `UC/WordInterface`.
-- **Proof and runtime tactics:** Normalize via `pmf_norm` (`Languages/Probabilistic/Norm.lean`)
-  and `runWith_norm` (`Languages/Probabilistic/Oracle/Norm.lean`); align draws/hops via
-  `pmf_swap` / `pmf_hoist` (`Tactic/PMFSwap.lean`), `peel_binds` / `game_trans`
-  (`Tactic/GameHop.lean`), and `supp_cases` (`Tactic/SuppCases.lean`); prove runtime/negligibility
-  via `ppt` (`Tactic/PPT.lean`), `realize_ppt` (`Tactic/RealizePPT.lean`), and
-  `Tactic/Negligible.lean`. Prefer `do` notation for sequential experiments.
+**Single-Def Rule:** Every core primitive has ONE canonical game spine below. Spec/protocol
+modules MUST import and instantiate it (`OracleCodec`/`WordInterface`)—never define a parallel
+game, local experiment, or custom `Advantage`.
 
-## Security Theorems and Assumptions
+- **Games & two-stage:** `Game.lean` (`Game.advantage`, `Game.Indistinguishable`),
+  `Game/CloseTo.lean`, `Negligible.lean`, `Languages/Probabilistic/Notation.lean` (`Pr[e]`,
+  `$ᵗ α`), `Computational/TwoStage.lean` (`TwoStage`, `MessagePair`, `lrExperiment`). Advantages
+  in `ℝ≥0`, probs in `ℝ`, exact hops via `ProbComp.eval`, `ℝ≥0∞` private.
+- **UC:** `Protocols/UC/{Execution,Emulation,Computational,WordInterface,Norm}.lean` (`Witness`,
+  `EmulatesOn`, `WordInterface`, `uc_norm`).
+- **Encodings & tactics:** `structure` + `enc_structure`/`dec_structure` (no `.1.2`),
+  `OracleCodec`, `pmf_norm`, `runWith_norm`, `pmf_swap`/`pmf_hoist`, `peel_binds`/`game_trans`,
+  `supp_cases`, `ppt`/`realize_ppt`, `negligible`, `do` notation.
 
-- Write reductions, simulators, extractors, and hybrids as explicit programs with `IsPPTOn` /
-  `IsOraclePPTOn` witnesses proved from the adversary's certificate; state asymptotic theorems
-  before concrete bounds.
-- Follow the [security-theorem policy](../../policy/statements.md#security-theorems) for
-  [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md) categories and the
-  `locator not verified` source check; validate with `scripts/check_hardness_assumptions.py` and
-  `scripts/SecurityPremises.lean`.
+## Canonical Primitive Games Index
 
-## Module Hygiene
+Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 
-- **Ordinary imports by default:** prefer public lemmas or `@[expose]` over `import all`, keeping
-  only documented companion/internal exceptions per
-  [CONTRIBUTING.md](../../CONTRIBUTING.md#public-surface-under-the-module-system).
-- **Minimal `public import`s:** demote proof-only imports to plain `import`.
-- **Cohesive modules:** group coupled definitions, laws, and PPT witnesses; avoid micro-file
-  sprawl and empty re-export facades.
-- **Frozen manual pages:** do not edit frozen chapters under
-  `manual/programs-crypto-and-probability/`; update only maintained registries (`assumptions.md`,
-  `manual/sources.md`, `results/`).
+| Primitive | Canonical module | Canonical declarations |
+|---|---|---|
+| `NonceAEAD` | `Computational/Encryption/NonceBased{,/Basic}.lean` | `NonceCipher`, `INDCPA`, `INDCPAAD`, `INTCTXT`, `CiphertextIntegrity`, `AEAD`, `AE`, `MRAE`, `CMT1`, `CMT4` |
+| `KEM` | `Computational/Encryption/{KEM,Hybrid,Hybrid/CCA}.lean` | `KEM`, `cpaExperiment`, `KEMINDCPA`, `kemCCARealGame`/`kemCCAIdealGame` |
+| `PKE` | `Computational/Encryption/{Scheme,Basic,PublicKeyCPA,CCA}.lean` | `PKE`, `cpaExperiment`, `INDCPAOn`/`WordINDCPA`, `WordINDCPAOracle`, `INDCCA2On`/`WordINDCCA2` |
+| `Signature` | `Computational/{Signature,WordSignature,Signature/{Scheme,VerificationQueries}}.lean` | `Signature.Scheme`, `SignatureScheme.EUFCMA`, `WordSignatureScheme.{EUFCMA,SUFCMA}` |
+| `MAC` | `Computational/MAC.lean` | `MACScheme.{EUFCMA,SUFCMA}`, `NonceMACScheme.{SUFCMA,EUFCMA}` |
+| `PRF` | `Computational/PseudorandomFunction.lean` | `prfRealGame`, `prfIdealGame`, `PseudorandomFunctionOver`, `PseudorandomFunction` |
+| `PRP` | `Computational/PseudorandomPermutation.lean` | `BlockCipher`, `PRP`, `StrongPRP` |
+| `PRG` | `Computational/PseudorandomGenerator.lean` (`Primitives/PRG/Game.lean`) | `PseudorandomGenerator`, `PRG.wordFamily`, `PRG.Family.Secure` |
+| `CRHF` | `Computational/CollisionResistant.lean` | `CollisionResistantForOn`, `CollisionResistantOn`, `CollisionResistant`, `HashFamily` |
+| `KDF` | `Computational/KeyDerivation.lean` | `KeyDerivation.{realGame,idealGame,Secure}` |
+| `RO` | `Languages/Probabilistic/RandomOracle.lean`; `Protocols/UC/Functionality/RandomOracle.lean` | `RandomOracle.answer`, `memoize`; `UC.fro`, `UC.froDyadic` |
+| `G_RO` | `Protocols/UC/{GlobalSetup,Constructions/UCGlobalSetup/GlobalRO}.lean` | `UC.gRO`, `UC.GlobalSetup`, `GlobalExec`, `GRealizes` |
+
+## Spec-Author Quick Map
+
+1. **AEAD/SIV/chunked/nonce-ext:** `NonceCipher` (`NonceBased/Basic.lean` zero-TM; spine `NonceBased.lean`) → `AE`/`MRAE`/`CMT1`/`CMT4`/`AEAD`.
+2. **KEM/HPKE/PQ hybrid:** `KEM` + `KEMINDCPA`/`kemCCARealGame` + `KeyDerivation.Secure`.
+3. **Sig/MAC/hash:** `WordSignatureScheme` / `MACScheme` / `NonceMACScheme` / `CollisionResistantOn`.
+4. **ROM/UC:** `RandomOracle.answer` or `UC.fro` (local) / `UC.gRO`, `UC.GlobalSetup` (global).
+
+## Security & Hygiene
+
+- Explicit reductions/simulators with `IsPPTOn`/`IsOraclePPTOn` certificates; asymptotic first;
+  register in [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md) and run
+  `check_hardness_assumptions.py` + `SecurityPremises.lean`.
+- Minimal `public import`s, no `import all`; edit registries only (never frozen manual chapters).

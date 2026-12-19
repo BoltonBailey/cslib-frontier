@@ -21,11 +21,9 @@ over `Cslib.Crypto.NonceCipher`, leaving direct Turing-machine encodings and str
 certificates to `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime` (while importing
 `Cslib.Crypto.NonceCipher` from `CslibFrontier.Crypto.Computational.Encryption.NonceBased`):
 
-1. **Nonce-based ciphertext integrity (`NonceCipher.EncQuery`, `NonceCipher.Forgery`,
-   `NonceCipher.IntCtxtState`, `NonceCipher.intCtxtOracle`, `NonceCipher.intCtxtExperiment`,
-   `NonceCipher.intCtxtAdvantage`)** and concrete CPA advantage (`NonceCipher.cpaAdvantage`),
-   totalizing [BonehShoup2023], Section 9.5, Attack Game 9.3 (printed p. 379) without requiring
-   `[Inhabited C]`.
+1. **Concrete CPA and INT-CTXT advantages (`NonceCipher.cpaAdvantage`,
+   `NonceCipher.intCtxtAdvantage`)** over the canonical typed CPA and single-forgery Attack Game
+   9.3 experiments imported from `CslibFrontier.Crypto.Computational.Encryption.NonceBased`.
 2. **Subkey-derivation nonce extension (`validNoncePair`, `extendNonceCipher`,
    `correct_extendNonceCipher`)**: derives `k' = kdf k n₁` and invokes `E` with `(k', n₂)`,
    preserving decryption correctness unconditionally.
@@ -39,13 +37,8 @@ certificates to `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime` (w
 
 ## Main definitions
 
-* `Cslib.Crypto.NonceCipher.EncQuery`, `Cslib.Crypto.NonceCipher.Forgery`,
-  `Cslib.Crypto.NonceCipher.IntCtxtState`: typed query, forgery, and challenger state structures
-  for nonce-based ciphertext integrity.
-* `Cslib.Crypto.NonceCipher.cpaAdvantage`, `Cslib.Crypto.NonceCipher.intCtxtOracle`,
-  `Cslib.Crypto.NonceCipher.intCtxtWins`, `Cslib.Crypto.NonceCipher.intCtxtExperiment`,
-  `Cslib.Crypto.NonceCipher.intCtxtAdvantage`: concrete CPA advantage and nonce-based
-  ciphertext-integrity game.
+* `Cslib.Crypto.NonceCipher.cpaAdvantage`, `Cslib.Crypto.NonceCipher.intCtxtAdvantage`: concrete
+  CPA and nonce-based ciphertext-integrity advantages.
 * `Cslib.Crypto.Protocols.AEAD.validNoncePair`,
   `Cslib.Crypto.Protocols.AEAD.extendNonceCipher`: subkey-derivation nonce-extension construction.
 * `Cslib.Crypto.Protocols.AEAD.cpaQueryPrefix`, `Cslib.Crypto.Protocols.AEAD.encQueryPrefix`,
@@ -55,8 +48,6 @@ certificates to `CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.PolyTime` (w
 
 ## Main results
 
-* `Cslib.Crypto.NonceCipher.eval_intCtxtExperiment`: `ProbOracleComp.runWith` law of
-  `intCtxtExperiment`.
 * `Cslib.Crypto.Protocols.AEAD.correct_extendNonceCipher`: `extendNonceCipher` preserves
   decryption correctness.
 * `Cslib.Crypto.Protocols.AEAD.PrefixBudgeted.mono`,
@@ -83,42 +74,9 @@ namespace Cslib.Crypto
 
 open scoped NNReal ENNReal
 
-/-! ### 1. Nonce-based ciphertext integrity (`INT-CTXT`) and concrete advantages -/
+/-! ### 1. Concrete CPA and INT-CTXT advantages -/
 
 namespace NonceCipher
-
-/-- An encryption query `(msg, ad, nonce)` submitted to a nonce-based INT-CTXT challenger
-([BonehShoup2023], Section 9.5, Attack Game 9.3, printed p. 379). -/
-structure EncQuery (M D N : Type) where
-  /-- Plaintext message to encrypt. -/
-  msg : M
-  /-- Associated data bound to the ciphertext. -/
-  ad : D
-  /-- Explicit nonce for this encryption query. -/
-  nonce : N
-  deriving DecidableEq
-
-/-- A ciphertext-associated-data-nonce triple `(ct, ad, nonce)` logged by encryption or submitted
-as a candidate forgery in nonce-based INT-CTXT ([BonehShoup2023], Section 9.5, Attack Game 9.3,
-printed p. 379). -/
-structure Forgery (C D N : Type) where
-  /-- Candidate or logged ciphertext. -/
-  ct : C
-  /-- Associated data paired with the ciphertext. -/
-  ad : D
-  /-- Nonce paired with the ciphertext. -/
-  nonce : N
-  deriving DecidableEq
-
-/-- Challenger state for `NonceCipher.intCtxtExperiment`. -/
-structure IntCtxtState (C D N : Type) where
-  /-- `true` while every encryption query so far was admissible and used a fresh nonce. -/
-  ok : Bool
-  /-- Nonces already used in admitted encryption queries. -/
-  seen : List N
-  /-- Transcript of admitted `(ct, ad, nonce)` encryption replies. -/
-  log : List (Forgery C D N)
-  deriving DecidableEq
 
 section ConcreteGames
 
@@ -133,63 +91,6 @@ under key sampler `sampleKey`. -/
     (ProbComp.eval (E.cpaExperiment sampleKey valid validNonce adversary false))
     (ProbComp.eval (E.cpaExperiment sampleKey valid validNonce adversary true))
 
-/-- Stateful encryption oracle for nonce-based ciphertext integrity ([BonehShoup2023], Section 9.5,
-Attack Game 9.3, printed p. 379). Admits `q` when `st.ok`, `validMsg q.msg`, `validNonce q.nonce`,
-and `q.nonce ∉ st.seen`; otherwise latches `ok := false` and returns `none` without invoking
-`E.encrypt`. -/
-@[expose] def intCtxtOracle [DecidableEq N] (E : NonceCipher K M D C N)
-    (validMsg : M → Bool) (validNonce : N → Bool) (k : K) (q : EncQuery M D N) :
-    StateT (IntCtxtState C D N) ProbComp (Option C)
-  | st =>
-    if st.ok && validMsg q.msg && validNonce q.nonce && decide (q.nonce ∉ st.seen) then
-      let c := E.encrypt k q.msg q.ad q.nonce
-      pure (some c, ⟨true, q.nonce :: st.seen, ⟨c, q.ad, q.nonce⟩ :: st.log⟩)
-    else
-      pure (none, ⟨false, st.seen, st.log⟩)
-
-/-- Predicate checking whether a candidate forgery `opt` wins nonce-based INT-CTXT under key `k`
-and final challenger state `st`. -/
-@[expose] def intCtxtWins [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K)
-    (opt : Option (Forgery C D N)) (st : IntCtxtState C D N) : Bool :=
-  match opt with
-  | none => false
-  | some f =>
-    st.ok && validNonce f.nonce && decide (f ∉ st.log) && (E.decrypt k f.ct f.ad f.nonce).isSome
-
-/-- Aborting without a candidate forgery (`none`) never wins INT-CTXT. -/
-@[simp, scoped grind =]
-theorem intCtxtWins_none [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K) (st : IntCtxtState C D N) :
-    E.intCtxtWins validNonce k none st = false := rfl
-
-/-- Evaluating `intCtxtWins` on a concrete candidate forgery `some f`. -/
-@[simp, scoped grind =]
-theorem intCtxtWins_some [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (validNonce : N → Bool) (k : K) (f : Forgery C D N)
-    (st : IntCtxtState C D N) :
-    E.intCtxtWins validNonce k (some f) st =
-      (st.ok && validNonce f.nonce && decide (f ∉ st.log) &&
-        (E.decrypt k f.ct f.ad f.nonce).isSome) := rfl
-
-/-- Nonce-based ciphertext-integrity (`INT-CTXT`) experiment ([BonehShoup2023], Section 9.5,
-Attack Game 9.3, printed p. 379). Samples `k ← sampleKey`, runs `adversary` against
-`E.intCtxtOracle`, and accepts iff `adversary` outputs `some f` with `ok = true`,
-`validNonce f.nonce = true`, `f ∉ log`, and `(E.decrypt k f.ct f.ad f.nonce).isSome`. Returning
-`none` models aborting with no forgery attempt and requires no `[Inhabited C]`. -/
-@[expose] def intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N))) :
-    ProbComp Bool := do
-  let k ← sampleKey
-  let (out, st) ←
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (E.intCtxtOracle validMsg validNonce k))
-      adversary).run ⟨true, [], []⟩
-  return E.intCtxtWins validNonce k out st
-
 /-- Concrete nonce-based ciphertext-integrity forgery probability of `adversary` against `E`. -/
 @[expose] noncomputable def intCtxtAdvantage [DecidableEq C] [DecidableEq D] [DecidableEq N]
     (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
@@ -197,21 +98,6 @@ Attack Game 9.3, printed p. 379). Samples `k ← sampleKey`, runs `adversary` ag
     (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N))) :
     ℝ≥0 :=
   Game.succProbability (ProbComp.eval (E.intCtxtExperiment sampleKey validMsg validNonce adversary))
-
-/-- Output distribution of `NonceCipher.intCtxtExperiment` via `ProbOracleComp.runWith`. -/
-theorem eval_intCtxtExperiment [DecidableEq C] [DecidableEq D] [DecidableEq N]
-    (E : NonceCipher K M D C N) (sampleKey : ProbComp K)
-    (validMsg : M → Bool) (validNonce : N → Bool)
-    (adversary : ProbOracleComp (fun _ : EncQuery M D N => Option C) (Option (Forgery C D N))) :
-    ProbComp.eval (E.intCtxtExperiment sampleKey validMsg validNonce adversary) =
-      (ProbComp.eval sampleKey).bind fun k =>
-        (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval (E.intCtxtOracle validMsg validNonce k q st))
-          adversary ⟨true, [], []⟩).map fun (out, st) => E.intCtxtWins validNonce k out st := by
-  simp only [intCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine congrArg (PMF.bind (ProbComp.eval sampleKey)) (funext fun k => ?_)
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith, PMF.map]
-  rfl
 
 end ConcreteGames
 

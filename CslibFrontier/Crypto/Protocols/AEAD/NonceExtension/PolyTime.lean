@@ -24,10 +24,9 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module defines the direct Turing-machine encodings and fixed-parameter strict oracle-PPT
 (`IsOraclePPTOn`) certificates for the four generic reductions in
-`CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA` and `IntCtxt`:
+`CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA` and `IntCtxt` (reusing
+`NonceCipher.encEncQuery` and `NonceCipher.encForgery` from `NonceBased`):
 
-* `NonceCipher.encEncQuery` and `NonceCipher.encForgery`: framed encodings for INT-CTXT queries
-  and forgeries.
 * `PolyCodec`: bundles a typed single-channel `OracleCodec` with polynomial-time coders and a
   polynomial-time reply-truncation schedule. `PolyCodec` certifies syntactic word-level PPT runtime
   on encoded queries and replies only (fixed-parameter `IsOraclePPTOn` under `encQ`/`encR`, not
@@ -39,8 +38,6 @@ This module defines the direct Turing-machine encodings and fixed-parameter stri
 
 ## Main definitions
 
-* `Cslib.Crypto.NonceCipher.encEncQuery`, `Cslib.Crypto.NonceCipher.encForgery`: framed tuple
-  encodings for nonce-based INT-CTXT queries and candidate forgeries.
 * `Cslib.Crypto.Protocols.AEAD.encExtCPAQuery`,
   `Cslib.Crypto.Protocols.AEAD.encNonceCipherInput`: named compound encodings for extended-nonce
   CPA queries and 4-tuple single-user cipher inputs.
@@ -69,29 +66,7 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 
-/-! ### 1. Framed encodings for `NonceCipher.EncQuery` and `NonceCipher.Forgery` -/
-
-namespace NonceCipher
-
-section Encodings
-
-variable {M D C N : Type}
-
-/-- Framed tuple encoding of `NonceCipher.EncQuery M D N`. -/
-enc_structure encEncQuery (encM : M ↪ List Bool) (encD : D ↪ List Bool) (encN : N ↪ List Bool) :
-    EncQuery M D N where
-  msg : encM, ad : encD, nonce : encN
-
-/-- Framed tuple encoding of `NonceCipher.Forgery C D N`. -/
-enc_structure encForgery (encC : C ↪ List Bool) (encD : D ↪ List Bool) (encN : N ↪ List Bool) :
-    Forgery C D N where
-  ct : encC, ad : encD, nonce : encN
-
-end Encodings
-
-end NonceCipher
-
-/-! ### 2. `PolyCodec` and shared polynomial-time helpers -/
+/-! ### 1. `PolyCodec` and shared polynomial-time helpers -/
 
 namespace Protocols.AEAD
 
