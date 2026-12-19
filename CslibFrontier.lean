@@ -604,6 +604,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Algorithms.Lean.CDCL.CertificateSize
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.FiniteScale
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.DerivRank
 public import CslibFrontier.Languages.Probabilistic.ZeroCoin
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveStorageConcrete
 public import CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.StepanovKloosterman
@@ -4131,6 +4132,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 public import CslibFrontier.Computability.Circuit.Boolean.TC0.DeMorganCompiler
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.InitAndScan
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Defs
 public import CslibFrontier.Computability.Streaming.GraphStream
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Domain
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
@@ -7667,6 +7669,7 @@ public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressSpec
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Selfie
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Flat
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Generator
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.EpochTick
 public import CslibFrontier.Foundations.Data.Finset.CountSum
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
@@ -8399,6 +8402,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch
 public import CslibFrontier.Probability.MarkovChain.LampCode
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPositivity
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Hardness
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummy
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Crypto.Computational.NaccacheStern.Concrete
@@ -11070,6 +11074,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTre
 public import CslibFrontier.Algorithms.Lean.TSP.Shortcut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Unified
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Bandwidth
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.OneSparse
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper.Cover
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.CuckooHashing.Rehash
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Realize
@@ -12076,6 +12081,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Program
 public import CslibFrontier.Languages.Probabilistic.Presample
 public import CslibFrontier.Crypto.Computational.MLDSA.PriorCommitmentRefresh
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Shape
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Internal
 public import CslibFrontier.Crypto.Computational.SIS.Hermite
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.Defs
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle.Concrete
@@ -17169,6 +17175,7 @@ public import CslibFrontier.Computability.Circuit.SumOfTerms
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 public import CslibFrontier.Computability.WordRAM.Trace.ChunkReplay
 public import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.WhiteBox
 public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceColumn
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryData
