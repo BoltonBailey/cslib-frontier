@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.TwinDH
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.TwinDH.HashedElGamal
+import CslibFrontier.Crypto.Computational.TwinDH.PKE
+import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -50,6 +52,17 @@ Executable `decide` and adaptive `ProbOracleComp` tests exercising `Cslib.Crypto
     `isOraclePPTOn_twinDHKEMToStrongTwinDHWord`), concrete `Q = 1` `WordCDH`/`CDH` bounds,
     asymptotic `WordCDH.twinDHKEMROMINDCCA`/`CDH.twinDHKEMROMINDCCA` instantiations on `d23`, and
     non-vacuity refutations for fixed-group `TwinDHKEMROMINDCCA`.
+* **Word-level Twin-DH PKE ROM IND-CCA integration**
+  (`CslibFrontier.Crypto.Computational.TwinDH.PKE`):
+  - Decryption correctness (`run_twinDHPKEDecryptFunctionOracle_of_mem_support`) and non-canonical /
+    out-of-group rejection on `d23` paired with `Encryption.xorSymmetricCipher`.
+  - Strict-(oracle-)PPT certificates (`isOraclePPTOn_twinDHPKEEncryptWordProb`,
+    `isOraclePPTOn_twinDHPKEDecryptFunctionOracle`, `isOraclePPT_twinDHPKEToKEMHiddenBit`,
+    `isOraclePPT_twinDHPKEToDEM`).
+  - Concrete `Q = 1` (`q₁ = 0, q₂ = 1`) `WordCDH` + DEM and typed `CDH` + DEM bounds on `d23`,
+    asymptotic `WordCDH.twinDHPKEROMINDCCA`/`CDH.twinDHPKEROMINDCCA`/
+    `CDH.twinDHPKEROMINDCCA_of_oneTimeAE` instantiations on `d23`, and exact `= 1` malleable-DEM
+    (`Encryption.xorSymmetricCipher`) non-vacuity refutations for every group family and setup.
 -/
 
 public section
@@ -746,5 +759,373 @@ example :
       hCDH hL hDesc ComputableInPolyTime.id'⟩
 
 end TwinDHKEMChecks
+
+/-! ### Word-level Twin-DH PKE ROM IND-CCA checks (`TwinDH.PKE`) -/
+
+section TwinDHPKEChecks
+
+open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped Cslib.Crypto.Encryption ENNReal NNReal
+
+private theorem listXor_flip_ne {n : ℕ} (hn : 1 ≤ n) {w : List Bool} (hw : w.length = n) :
+    BitString.listXor n [w, List.replicate n true] ≠ w := by
+  intro h
+  have h0 := BitString.getD_listXor_pair n w (List.replicate n true) 0 (by omega)
+  rw [h] at h0
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : 0 < w.length),
+    List.getElem?_replicate, show (0 : ℕ) < n by omega, ↓reduceIte, Option.getD_some,
+    Bool.xor_true] at h0
+  cases h0v : w[0] <;> simp [h0v] at h0
+
+private theorem listXor_double_flip {n : ℕ} (k : List Bool) (b : Bool) :
+    BitString.listXor n [k, BitString.listXor n
+      [BitString.listXor n [k, List.replicate n b], List.replicate n true]] =
+      List.replicate n (!b) := by
+  refine List.ext_getElem (by simp [BitString.length_listXor]) fun i hi _ => ?_
+  have hin : i < n := by simpa [BitString.length_listXor] using hi
+  have h1 := BitString.getD_listXor_pair n k
+    (BitString.listXor n [BitString.listXor n [k, List.replicate n b], List.replicate n true])
+    i hin
+  have h2 := BitString.getD_listXor_pair n (BitString.listXor n [k, List.replicate n b])
+    (List.replicate n true) i hin
+  have h3 := BitString.getD_listXor_pair n k (List.replicate n b) i hin
+  have hl1 : i < (BitString.listXor n
+      [BitString.listXor n [k, List.replicate n b], List.replicate n true]).length := by
+    simp [BitString.length_listXor, hin]
+  have hl2 : i < (BitString.listXor n [k, List.replicate n b]).length := by
+    simp [BitString.length_listXor, hin]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hl1,
+    List.getElem?_eq_getElem hl2, List.getElem?_replicate, hin, ↓reduceIte, Option.getD_some,
+    List.getElem_replicate] at h1 h2 h3 ⊢
+  rw [h1, h2, h3]
+  cases k[i]?.getD false <;> cases b <;> rfl
+
+private def twinDHPKEMaulAdv : TwinDHPKEROMAdversary where
+  choose n _ := pure { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] }
+  guess n _ ct := do
+    let ct' := encProd encBits encBits
+      (undelimit ct, BitString.listXor n [dropDelimited ct, List.replicate n true])
+    let reply ← List.take (n + 1) <$> ProbOracleComp.query (.decrypt, ct')
+    return (reply == encSilentOption encBits (some (List.replicate n false)))
+
+private theorem isPPT_twinDHPKEMaulAdv : twinDHPKEMaulAdv.IsPPT where
+  choose := by
+    change IsOraclePPT (Operation := TwinDHPKEOp) (Encryption.encChoiceOut encBits)
+      (fun n _ => pure
+        { msg₀ := List.replicate n false, msg₁ := List.replicate n true, state := [] })
+    ppt
+  guess := by
+    change IsOraclePPTOn (Operation := TwinDHPKEOp) Encryption.encGuessInput encBool (fun x => do
+      let ct' := encProd encBits encBits
+        (undelimit x.2.2, BitString.listXor x.1 [dropDelimited x.2.2, List.replicate x.1 true])
+      let reply ← List.take (x.1 + 1) <$> ProbOracleComp.query (.decrypt, ct')
+      return (reply == encSilentOption encBits (some (List.replicate x.1 false))))
+    have hxor : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool =>
+          Encryption.otpWordDecrypt x.1 (dropDelimited x.2.2) (List.replicate x.1 true))
+        Encryption.encGuessInput encBits := by polytime
+    have hct' : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool => encProd encBits encBits
+          (undelimit x.2.2, BitString.listXor x.1 [dropDelimited x.2.2, List.replicate x.1 true]))
+        Encryption.encGuessInput encBits :=
+      ((by polytime : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => undelimit x.2.2)
+        Encryption.encGuessInput encBits).prod hxor).encoding_comp
+    have _ : IsOraclePPTOn Encryption.encGuessInput encBits (fun x =>
+        List.take (x.1 + 1) <$> ProbOracleComp.query
+          (spec := fun _ : TwinDHPKEOp × List Bool => List Bool)
+          (.decrypt, encProd encBits encBits (undelimit x.2.2,
+            BitString.listXor x.1 [dropDelimited x.2.2, List.replicate x.1 true]))) :=
+      IsOraclePPTOn.query_take TwinDHPKEOp.decrypt hct' (by polytime)
+    realize_ppt
+
+private theorem isQueryBounded_twinDHPKEMaulAdv :
+    twinDHPKEMaulAdv.IsQueryBounded (fun _ => 0) (fun _ => 1) := by
+  refine ⟨fun _ _ => .pure _ 0, fun n _ _ => ?_⟩
+  exact (OracleComp.IsCostBounded.bind
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    fun _ => .pure _ 0).mono (le_refl 1)
+
+private theorem eval_twinDHPKECCAWordGame_maulAdv (F : DecodablePrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (bit : Bool) {n : ℕ} (hn : 1 ≤ n) :
+    F.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id (fun _ k => k)
+        setup twinDHPKEMaulAdv bit n = PMF.pure bit := by
+  have hAt (d : F.Desc) :
+      F.twinDHPKECCAWordGameAt Encryption.xorSymmetricCipher id (fun _ k => k)
+        twinDHPKEMaulAdv bit n d = PMF.pure bit := by
+    let _ : Fintype (F.Carrier d) :=
+      Fintype.ofBijective _ (F.toPrimeOrderGroupFamily.smul_generator_bijective d)
+    let _ : Fintype (TwinQuery (F.Carrier d)) :=
+      Fintype.ofEquiv (F.Carrier d × F.Carrier d × F.Carrier d)
+        ⟨fun (Y, Z₁, Z₂) => ⟨Y, Z₁, Z₂⟩, fun q => (q.Y, q.Z₁, q.Z₂),
+          fun ⟨_, _, _⟩ => rfl, fun ⟨_, _, _⟩ => rfl⟩
+    have hite (c : Prop) [Decidable c] (a b : List Bool) :
+        (if c then (pure a : ProbComp (List Bool)) else pure b) =
+          pure (if c then a else b) := by split_ifs <;> rfl
+    simp only [DecodablePrimeOrderGroupFamily.twinDHPKECCAWordGameAt, twinDHPKEMaulAdv,
+      ProbOracleComp.run_pure, ProbComp.eval_pure, List.length_replicate, beq_self_eq_true,
+      Bool.and_self, ↓reduceIte, PMF.bind_bind, PMF.pure_bind,
+      DecodablePrimeOrderGroupFamily.twinDHKEMKeyGenWordProb, F.smul_encode,
+      DecodablePrimeOrderGroupFamily.run_twinDHPKEEncryptWordProb, Encryption.hybridEncrypt,
+      Encryption.xorSymmetricCipher_encrypt, bind_map_left,
+      DecodablePrimeOrderGroupFamily.twinDHKEMEncapsWord_ciphertext,
+      DecodablePrimeOrderGroupFamily.twinDHKEMEncapsWord_key,
+      DecodablePrimeOrderGroupFamily.run_twinDHPKEDecryptFunctionOracle,
+      ProbOracleComp.run_bind, ProbOracleComp.run_query,
+      map_pure, hite, pure_bind, ProbComp.eval_bind, PMF.monad_bind_eq_bind]
+    have hinner (H : TwinQuery (F.Carrier d) → BitString n) (x₁ x₂ y : ℕ) :
+        let ctK := F.encode d ((y : ZMod (F.order d)) • F.generator d)
+        let k := List.ofFn (H ⟨(y : ZMod (F.order d)) • F.generator d,
+          (y : ZMod (F.order d)) • ((x₁ : ZMod (F.order d)) • F.generator d),
+          (y : ZMod (F.order d)) • ((x₂ : ZMod (F.order d)) • F.generator d)⟩)
+        let ctD := BitString.listXor n
+          [k, if bit then List.replicate n true else List.replicate n false]
+        let ctStar := encProd encBits encBits (ctK, ctD)
+        let ct' := encProd encBits encBits
+          (undelimit ctStar, BitString.listXor n [dropDelimited ctStar, List.replicate n true])
+        (List.take (n + 1) (if ct' == ctStar then [] else encSilentOption encBits
+          (Encryption.hybridDecrypt (fun _ c => F.isElem (d, c))
+            (fun _ _ c => (F.twinDHKEMDecapsWord d H (x₁ : ZMod (F.order d))
+              (x₂ : ZMod (F.order d)) c).map fun a => a)
+            Encryption.xorSymmetricCipher.decrypt n [] ct')) ==
+          encSilentOption encBits (some (List.replicate n false))) = bit := by
+      intro ctK k ctD ctStar ct'
+      have hctD_len : ctD.length = n := BitString.length_listXor _ _
+      have hct'_eq : ct' = encProd encBits encBits
+          (ctK, BitString.listXor n [ctD, List.replicate n true]) := by
+        simp only [ct', ctStar, encProd_apply, encBits_apply, undelimit_delimit_append,
+          dropDelimited_delimit_append]
+      have hne : (ct' == ctStar) = false := beq_false_of_ne fun heq =>
+        listXor_flip_ne hn hctD_len (by
+          rw [hct'_eq] at heq
+          exact (Prod.mk.inj ((encProd encBits encBits).injective heq)).2)
+      have hcap := F.twinDHKEMDecapsWord_encapsWord d H (x₁ : ZMod (F.order d))
+        (x₂ : ZMod (F.order d)) (y : ZMod (F.order d))
+      rw [F.twinDHKEMEncapsWord_ciphertext, F.twinDHKEMEncapsWord_key] at hcap
+      have hbit : (if bit then List.replicate n true else List.replicate n false) =
+          List.replicate n bit := by cases bit <;> rfl
+      have hdec : Encryption.hybridDecrypt (fun _ c => F.isElem (d, c))
+          (fun _ _ c => (F.twinDHKEMDecapsWord d H (x₁ : ZMod (F.order d))
+            (x₂ : ZMod (F.order d)) c).map fun a => a)
+          Encryption.xorSymmetricCipher.decrypt n [] ct' = some (List.replicate n (!bit)) := by
+        rw [hct'_eq, Encryption.hybridDecrypt]
+        simp only [encProd_apply, encBits_apply, undelimit_delimit_append,
+          dropDelimited_delimit_append, beq_self_eq_true, ctK, F.isElem_encode, Bool.and_self,
+          ↓reduceIte, hcap, Option.map_some, Option.bind_eq_bind, Option.bind_some,
+          Encryption.xorSymmetricCipher_decrypt, BitString.length_listXor, ctD, k, hbit,
+          listXor_double_flip]
+      rw [hne]
+      simp only [Bool.false_eq_true, ↓reduceIte, hdec,
+        List.take_of_length_le (by simp [encSilentOption_some, encBits_apply] :
+          (encSilentOption encBits (some (List.replicate n (!bit)))).length ≤ n + 1)]
+      cases bit with
+      | true => simp
+      | false =>
+        refine beq_false_of_ne fun heq => ?_
+        have hrep := Option.some.inj ((encSilentOption encBits).injective heq)
+        have h0 := congrArg (fun l => l[0]?) hrep
+        simp only [Bool.not_false, List.getElem?_replicate, show (0 : ℕ) < n by omega,
+          ↓reduceIte, Option.some.injEq] at h0
+        exact Bool.noConfusion h0
+    simp only [hinner, PMF.bind_const]
+  simp only [DecodablePrimeOrderGroupFamily.twinDHPKECCAWordGame, funext hAt, PMF.bind_const]
+
+-- Correctness, non-canonical and out-of-group rejection on `d23` with `xorSymmetricCipher`.
+example (n : ℕ) (H : TwinQuery (schnorrDecodableGroups.Carrier d23) → BitString n)
+    (keys : DecodablePrimeOrderGroupFamily.TwinDHKEMKeyPair)
+    (hkeys : keys ∈ (ProbComp.eval (schnorrDecodableGroups.twinDHKEMKeyGenWordProb n d23)).support)
+    (msg ct : List Bool) (hmsg : msg.length = n)
+    (hct : ct ∈ (ProbComp.eval ((schnorrDecodableGroups.twinDHPKEEncryptWordProb
+      Encryption.xorSymmetricCipher id (fun _ k => k) n d23
+      keys.leftPublic keys.rightPublic msg).run
+        fun req => pure (schnorrDecodableGroups.twinDHKEMROAnswer d23 H req.2))).support) :
+    (schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle Encryption.xorSymmetricCipher id
+        (fun _ k => k) n d23 keys.leftSecret keys.rightSecret ct).run
+        (fun req => pure (schnorrDecodableGroups.twinDHKEMROAnswer d23 H req.2)) =
+      pure (some msg) ∧
+    schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle Encryption.xorSymmetricCipher id
+        (fun _ k => k) n d23 keys.leftSecret keys.rightSecret [] = pure none ∧
+    (schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle Encryption.xorSymmetricCipher id
+        (fun _ k => k) n d23 keys.leftSecret keys.rightSecret
+        (encProd encBits encBits ((5 : ℕ).bits, List.replicate n false))).run
+        (fun req => pure (schnorrDecodableGroups.twinDHKEMROAnswer d23 H req.2)) =
+      pure none := by
+  have hlaw : (BitString.uniformList n).map (fun k => k) =
+      ProbComp.eval (Encryption.xorSymmetricCipher.keyGen n) := by
+    change (BitString.uniformList n).map id = _
+    simp [BitString.eval_sampleList, PMF.map_id]
+  have h5 : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  refine ⟨?_, ?_, ?_⟩
+  · exact schnorrDecodableGroups.run_twinDHPKEDecryptFunctionOracle_of_mem_support
+      Encryption.xorSymmetricCipher id (fun _ k => k) n d23 H hkeys hmsg
+      (fun k hk => by
+        rw [← hlaw, PMF.mem_support_map_iff]
+        exact ⟨k, BitString.mem_support_uniformList_iff.mpr hk, rfl⟩) hct
+  · exact schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle_of_not_canonical
+      Encryption.xorSymmetricCipher id (fun _ k => k) n d23 _ _ (by
+        intro h; have hl := congrArg List.length h
+        rw [Turing.MultiTapeTM.length_encProd] at hl; simp at hl)
+  · rw [schnorrDecodableGroups.run_twinDHPKEDecryptFunctionOracle]
+    simp [Encryption.hybridDecrypt, encProd_apply, encBits_apply, undelimit_delimit_append,
+      dropDelimited_delimit_append, h5]
+
+-- Strict-(oracle-)PPT certificates and concrete `Q = 1` (`q₁ = 0, q₂ = 1`) `WordCDH` + DEM and
+-- typed `CDH` + DEM bounds on `d23` (`m = 11`, nontrivial for `n = 6`: `2 * (1/11 + 8/64) < 1`).
+example (n : ℕ) :
+    IsOraclePPTOn (encProd encUnary encBits) encBits (fun p =>
+      schnorrDecodableGroups.twinDHPKEEncryptWordProb Encryption.xorSymmetricCipher id
+        (fun _ k => k) p.1 d23
+        (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))
+        (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)) p.2) ∧
+    IsOraclePPTOn (encProd encUnary encBits) (encSilentOption encBits) (fun p =>
+      schnorrDecodableGroups.twinDHPKEDecryptFunctionOracle Encryption.xorSymmetricCipher id
+        (fun _ k => k) p.1 d23 3 7 p.2) ∧
+    IsOraclePPT encBool (DecodablePrimeOrderGroupFamily.twinDHPKEToKEMHiddenBit
+      Encryption.xorSymmetricCipher id (fun _ k => k) twinDHPKEMaulAdv) ∧
+    IsOraclePPT encBool (schnorrDecodableGroups.twinDHPKEToDEM Encryption.xorSymmetricCipher id
+      (fun _ k => k) (fun _ => pure d23) id (fun k _ => k + 1) twinDHPKEMaulAdv) ∧
+    2 * ((1 : ℝ≥0) / 11 + 8 / 2 ^ 6) < 1 ∧
+    Game.advantage
+        (schnorrDecodableGroups.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id
+          (fun _ k => k) (fun _ => PMF.pure d23) twinDHPKEMaulAdv false n)
+        (schnorrDecodableGroups.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id
+          (fun _ k => k) (fun _ => PMF.pure d23) twinDHPKEMaulAdv true n) ≤
+      2 * (Game.succProbability (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhWordGame
+          (fun _ => PMF.pure d23) (schnorrDecodableGroups.strongTwinDHToCDHWord
+            (schnorrDecodableGroups.twinDHKEMToStrongTwinDHWord id
+              (DecodablePrimeOrderGroupFamily.twinDHPKEToKEMHiddenBit Encryption.xorSymmetricCipher
+                id (fun _ k => k) twinDHPKEMaulAdv))) n) + (1 : ℝ≥0) / 11 + 8 / 2 ^ n) +
+        Game.advantage
+          (ProbComp.eval (Encryption.xorSymmetricCipher.ccaOneTimeGame
+            (schnorrDecodableGroups.twinDHPKEToDEM Encryption.xorSymmetricCipher id (fun _ k => k)
+              (fun _ => pure d23) id (fun k _ => k + 1) twinDHPKEMaulAdv) false n))
+          (ProbComp.eval (Encryption.xorSymmetricCipher.ccaOneTimeGame
+            (schnorrDecodableGroups.twinDHPKEToDEM Encryption.xorSymmetricCipher id (fun _ k => k)
+              (fun _ => pure d23) id (fun k _ => k + 1) twinDHPKEMaulAdv) true n)) ∧
+    Game.advantage
+        (schnorrDecodableGroups.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id
+          (fun _ k => k) (fun _ => PMF.pure d23) twinDHPKEMaulAdv false n)
+        (schnorrDecodableGroups.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id
+          (fun _ k => k) (fun _ => PMF.pure d23) twinDHPKEMaulAdv true n) ≤
+      2 * (Game.succProbability (schnorrDecodableGroups.toPrimeOrderGroupFamily.cdhGame
+          (fun _ => PMF.pure d23) (schnorrDecodableGroups.strongTwinDHToTypedCDH
+            (schnorrDecodableGroups.twinDHKEMToStrongTwinDHWord id
+              (DecodablePrimeOrderGroupFamily.twinDHPKEToKEMHiddenBit Encryption.xorSymmetricCipher
+                id (fun _ k => k) twinDHPKEMaulAdv))) n) + (1 : ℝ≥0) / 11 + 8 / 2 ^ n) +
+        Game.advantage
+          (ProbComp.eval (Encryption.xorSymmetricCipher.ccaOneTimeGame
+            (schnorrDecodableGroups.twinDHPKEToDEM Encryption.xorSymmetricCipher id (fun _ k => k)
+              (fun _ => pure d23) id (fun k _ => k + 1) twinDHPKEMaulAdv) false n))
+          (ProbComp.eval (Encryption.xorSymmetricCipher.ccaOneTimeGame
+            (schnorrDecodableGroups.twinDHPKEToDEM Encryption.xorSymmetricCipher id (fun _ k => k)
+              (fun _ => pure d23) id (fun k _ => k + 1) twinDHPKEMaulAdv) true n)) := by
+  have hlaw : (BitString.uniformList n).map (fun k => k) =
+      ProbComp.eval (Encryption.xorSymmetricCipher.keyGen n) := by
+    change (BitString.uniformList n).map id = _
+    simp [BitString.eval_sampleList, PMF.map_id]
+  have hsym : ∀ k ∈ (ProbComp.eval (Encryption.xorSymmetricCipher.keyGen n)).support,
+      ∀ ct, (encSilentOption encBits (Encryption.xorSymmetricCipher.decrypt n k ct)).length ≤
+        n + 1 := by
+    intro k _ ct
+    simp only [Encryption.xorSymmetricCipher_decrypt]
+    split_ifs <;> simp [encSilentOption_some, encSilentOption_none, encBits_apply,
+      BitString.length_listXor]
+  have hm : ∀ d ∈ (ProbComp.eval (pure d23 : ProbComp schnorrDecodableGroups.Desc)).support,
+      11 ≤ schnorrDecodableGroups.order d := fun d hd => by
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd; rfl
+  have hsetup : IsPPTOn encUnary schnorrDecodableGroups.encDesc (fun _ => pure d23) := by
+    have _ : ComputableInPolyTime (fun _ : ℕ => d23) encUnary schnorrDecodableGroups.encDesc :=
+      ComputableInPolyTime.const d23
+    ppt
+  refine ⟨?_, ?_, ?_, ?_, by norm_num, ?_, ?_⟩
+  · exact schnorrDecodableGroups.isOraclePPTOn_twinDHPKEEncryptWordProb
+      Encryption.xorSymmetricCipher ComputableInPolyTime.id' (by polytime)
+      (by polytime) (ComputableInPolyTime.const d23) (ComputableInPolyTime.const _)
+      (ComputableInPolyTime.const _) (by polytime)
+  · exact schnorrDecodableGroups.isOraclePPTOn_twinDHPKEDecryptFunctionOracle
+      Encryption.xorSymmetricCipher ComputableInPolyTime.id' (by polytime)
+      (by polytime) (ComputableInPolyTime.const d23) (ComputableInPolyTime.const 3)
+      (ComputableInPolyTime.const 7) (by polytime)
+  · exact DecodablePrimeOrderGroupFamily.isOraclePPT_twinDHPKEToKEMHiddenBit
+      Encryption.xorSymmetricCipher ComputableInPolyTime.id' (by polytime) isPPT_twinDHPKEMaulAdv
+  · exact schnorrDecodableGroups.isOraclePPT_twinDHPKEToDEM Encryption.xorSymmetricCipher
+      ComputableInPolyTime.id' (by polytime) (by polytime) hsetup ComputableInPolyTime.id'
+      isPPT_twinDHPKEMaulAdv
+  · simpa only [ProbComp.eval_pure, zero_add, Nat.cast_one, Nat.cast_ofNat] using
+      schnorrDecodableGroups.advantage_twinDHPKECCAWordGame_le_cdhWordGame
+        Encryption.xorSymmetricCipher id (fun _ k => k) (fun _ => pure d23) id (fun k _ => k + 1)
+        twinDHPKEMaulAdv (n := n) (m := 11) (q₁ := 0) (q₂ := 1) (by decide) hm hlaw
+        (Encryption.xorSymmetricCipher_ciphertextLengthLE n) hsym
+        (isQueryBounded_twinDHPKEMaulAdv.1 n) (isQueryBounded_twinDHPKEMaulAdv.2 n)
+  · simpa only [ProbComp.eval_pure, zero_add, Nat.cast_one, Nat.cast_ofNat] using
+      schnorrDecodableGroups.advantage_twinDHPKECCAWordGame_le_cdhGame
+        Encryption.xorSymmetricCipher id (fun _ k => k) (fun _ => pure d23) id (fun k _ => k + 1)
+        twinDHPKEMaulAdv (n := n) (m := 11) (q₁ := 0) (q₂ := 1) (by decide) hm hlaw
+        (Encryption.xorSymmetricCipher_ciphertextLengthLE n) hsym
+        (isQueryBounded_twinDHPKEMaulAdv.1 n) (isQueryBounded_twinDHPKEMaulAdv.2 n)
+
+-- Asymptotic `WordCDH`, `CDH`, and `OneTimeAuthenticatedEncryption` instantiations on `d23`
+-- (joint satisfiability of setup, key-length, postprocessor, and key-law hypotheses).
+example (E : SymmetricCipher)
+    (hlaw : ∀ n, (BitString.uniformList n).map (fun k => k) = ProbComp.eval (E.keyGen n)) :
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.WordCDH (fun _ => PMF.pure d23) →
+      E.OneTimeINDCCA →
+      schnorrDecodableGroups.TwinDHPKEROMINDCCA E id (fun _ k => k) (fun _ => PMF.pure d23)) ∧
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.CDH (fun _ => PMF.pure d23) →
+      E.OneTimeINDCCA →
+      schnorrDecodableGroups.TwinDHPKEROMINDCCA E id (fun _ k => k) (fun _ => PMF.pure d23)) ∧
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.CDH (fun _ => PMF.pure d23) →
+      E.OneTimeAuthenticatedEncryption →
+      schnorrDecodableGroups.TwinDHPKEROMINDCCA E id (fun _ k => k) (fun _ => PMF.pure d23)) := by
+  have hsetup : IsPPTOn encUnary schnorrDecodableGroups.encDesc (fun _ => pure d23) := by
+    have _ : ComputableInPolyTime (fun _ : ℕ => d23) encUnary schnorrDecodableGroups.encDesc :=
+      ComputableInPolyTime.const d23
+    ppt
+  have hid : ComputableInPolyTime (id : ℕ → ℕ) encUnary encUnary := ComputableInPolyTime.id'
+  refine ⟨fun hW hD => ?_, fun hC hD => ?_, fun hC hAE => ?_⟩
+  · simpa only [ProbComp.eval_pure] using
+      DecodablePrimeOrderGroupFamily.WordCDH.twinDHPKEROMINDCCA hsetup hid (by polytime) hlaw
+        (by simpa only [ProbComp.eval_pure] using hW) hD
+  · simpa only [ProbComp.eval_pure] using
+      DecodablePrimeOrderGroupFamily.CDH.twinDHPKEROMINDCCA hsetup hid (by polytime) hlaw
+        (by simpa only [ProbComp.eval_pure] using hC) hD
+  · simpa only [ProbComp.eval_pure] using
+      DecodablePrimeOrderGroupFamily.CDH.twinDHPKEROMINDCCA_of_oneTimeAE hsetup hid (by polytime)
+        hlaw (by simpa only [ProbComp.eval_pure] using hC) hAE
+
+-- Non-vacuity and DEM-CCA necessity: pairing any group family and setup with the malleable
+-- `Encryption.xorSymmetricCipher` gives exact advantage `= 1` at every `n ≥ 1` via the `1`-query
+-- PPT adversary `twinDHPKEMaulAdv`, refuting `TwinDHPKEROMINDCCA`.
+example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) {n : ℕ} (hn : 1 ≤ n) :
+    Game.advantage
+        (F.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id (fun _ k => k)
+          setup twinDHPKEMaulAdv false n)
+        (F.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id (fun _ k => k)
+          setup twinDHPKEMaulAdv true n) = 1 ∧
+    ¬ schnorrDecodableGroups.TwinDHPKEROMINDCCA Encryption.xorSymmetricCipher id (fun _ k => k)
+      (fun _ => PMF.pure d23) ∧
+    ¬ F.TwinDHPKEROMINDCCA Encryption.xorSymmetricCipher id (fun _ k => k) setup := by
+  have hadv (G : DecodablePrimeOrderGroupFamily) (s : ℕ → PMF G.Desc) {k : ℕ} (hk : 1 ≤ k) :
+      Game.advantage
+        (G.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id (fun _ x => x)
+          s twinDHPKEMaulAdv false k)
+        (G.twinDHPKECCAWordGame Encryption.xorSymmetricCipher id (fun _ x => x)
+          s twinDHPKEMaulAdv true k) = 1 := by
+    rw [eval_twinDHPKECCAWordGame_maulAdv G s false hk,
+      eval_twinDHPKECCAWordGame_maulAdv G s true hk, Game.advantage]
+    simp [Game.succProbability, PMF.pure_apply, NNReal.nnDist_eq]
+  have hneg (G : DecodablePrimeOrderGroupFamily) (s : ℕ → PMF G.Desc) :
+      ¬ G.TwinDHPKEROMINDCCA Encryption.xorSymmetricCipher id (fun _ x => x) s := by
+    intro hcca
+    have hneg1 := hcca twinDHPKEMaulAdv isPPT_twinDHPKEMaulAdv
+    have hconst : Negligible (fun _ => (1 : ℝ≥0)) := fun c =>
+      (hneg1 c).congr' (Filter.eventually_atTop.mpr ⟨1, fun k hk => by
+        dsimp only
+        rw [hadv G s hk]⟩)
+    exact not_negligible_const one_ne_zero hconst
+  exact ⟨hadv F setup hn, hneg schnorrDecodableGroups (fun _ => PMF.pure d23), hneg F setup⟩
+
+end TwinDHPKEChecks
 
 end CslibFrontierTests.Crypto.TwinDH
