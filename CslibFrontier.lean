@@ -4179,6 +4179,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ExpansionP
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.AbsoluteError
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.SymmDiff
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap.LemkeDict
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.AssignmentLabels
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedLayout
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Unit
@@ -7131,6 +7132,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Occurrence
 public import CslibFrontier.DataStructure.WordRAM.Resizable.IncrementalRebuild.PhysSwap
 public import CslibFrontier.Computability.Circuit.FullCounting
 public import CslibFrontier.Logics.FirstOrder.Encoding
+public import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap.PrincipalPivot
 public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Concrete
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Expansion
@@ -15530,6 +15532,7 @@ public import CslibFrontier.Algorithms.Reachability.MinIsolation.Weights
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.TapeSpace
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertData6
 public import CslibFrontier.Crypto.Computational.ProxySignature.Security
+public import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap.Basic
 public import CslibFrontier.Algorithms.ExactTriangle.CountPrime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRecovery
 public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
