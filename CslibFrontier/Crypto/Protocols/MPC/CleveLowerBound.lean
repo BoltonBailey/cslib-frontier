@@ -14,6 +14,7 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Crypto.Protocols.MPC.NoOracle
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.RestrictSupport
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -120,7 +121,7 @@ open scoped ENNReal
 
 universe u v
 
-/-! ### Private finite-sum, finite-support, and signed-bit helpers -/
+/-! ### Private finite-sum and signed-bit helpers -/
 
 private theorem fin_sum_telescope {r : ℕ} (g : Fin (r + 1) → ℝ) :
     ∑ t : Fin r, (g t.succ - g t.castSucc) = g (Fin.last r) - g 0 := by
@@ -159,15 +160,6 @@ private theorem toReal_map_eq_eq_one_sub_ne {α : Type*} (μ : PMF α) (f g : α
     rw [PMF.map_apply, PMF.map_apply]
     exact tsum_congr fun a => by cases f a <;> cases g a <;> simp
   rw [h, toReal_false_eq_one_sub]
-
-private theorem probComp_eval_support_finite {α : Type} (p : ProbComp α) :
-    (ProbComp.eval p).support.Finite := by
-  rw [ProbComp.support_eval]
-  induction p using OracleComp.induction with
-  | pure a => simp [OracleComp.support]
-  | query_bind k cont ih =>
-    rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
-    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
 
 /-! ### Abstract backup tables with invariants -/
 
@@ -377,8 +369,8 @@ noncomputable def ofProbComp {α β : Type} (samp₀ : ProbComp α) (samp₁ : P
     TwoPartyCoinFlip r where
   Coins₀ := {c : α // c ∈ (ProbComp.eval samp₀).support}
   Coins₁ := {c : β // c ∈ (ProbComp.eval samp₁).support}
-  fintypeCoins₀ := (probComp_eval_support_finite samp₀).fintype
-  fintypeCoins₁ := (probComp_eval_support_finite samp₁).fintype
+  fintypeCoins₀ := (ProbComp.eval_support_finite samp₀).fintype
+  fintypeCoins₁ := (ProbComp.eval_support_finite samp₁).fintype
   coins₀ := restrictSupport (ProbComp.eval samp₀)
   coins₁ := restrictSupport (ProbComp.eval samp₁)
   sender := sender

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -31,13 +32,7 @@ open scoped ENNReal BigOperators
 /-- The outputs of a closed computation admit a finite cover. -/
 private theorem exists_support_cover {α : Type} (p : ProbComp α) :
     ∃ s : Finset α, ∀ a ∈ p.support, a ∈ s := by
-  have h : p.support.Finite := by
-    induction p using OracleComp.induction with
-    | pure a => simp [OracleComp.support]
-    | query_bind k cont ih =>
-      rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
-      simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
-  obtain ⟨s, hs⟩ := h.exists_finset
+  obtain ⟨s, hs⟩ := (support_finite p).exists_finset
   exact ⟨s, fun a => (hs a).mpr⟩
 
 private theorem eval_eq_zero_off_cover {α : Type} (p : ProbComp α) {s : Finset α}

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Identification
 public import CslibFrontier.Probability.UniversalHash.DeterministicLeakage
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
@@ -200,16 +201,6 @@ theorem eval_injective_of_mem_sampleInj (F : LossyTrapdoorFunction PK SK X Y)
   let pk ← F.sampleLossy
   D pk
 
-/-- Every closed finite-branching `ProbComp` has finite evaluation support. -/
-private theorem support_eval_finite {α : Type} (p : ProbComp α) :
-    (ProbComp.eval p).support.Finite := by
-  rw [ProbComp.support_eval]
-  induction p using OracleComp.induction with
-  | pure a => simp [OracleComp.support]
-  | query_bind k cont ih =>
-    rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
-    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
-
 /-- **Leftover-hash extraction on the lossy branch of a `LossyTrapdoorFunction` (`CloseTo`
 form).** For every lossy key `pk` in the support of `F.sampleLossy`, revealing `F.eval pk x` and
 the seed `s` leaves `hash s x` within statistical distance
@@ -226,7 +217,7 @@ theorem closeTo_lossy_eval_hash [Nonempty X]
       (uniformMapSeededUniform (F.eval pk) (ProbComp.eval seed))
       (ENNReal.ofReal
         (Real.sqrt ((Fintype.card Output : ℝ) * F.lossyImageBound / Fintype.card X) / 2)) :=
-  hhash.closeTo_leftover_hash_of_card_image_le (support_eval_finite seed)
+  hhash.closeTo_leftover_hash_of_card_image_le (ProbComp.eval_support_finite seed)
     (F.card_image_lossy pk hpk)
 
 /-- **Leftover-hash extraction on the lossy branch of a `LossyTrapdoorFunction` (finite `dist`

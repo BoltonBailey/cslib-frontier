@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.RestrictSupport
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import Mathlib.Tactic.FieldSimp
 
@@ -196,26 +197,9 @@ theorem IsTwoUniversal.closeTo_leftover_hash_uniform_map {Seed Input Output Side
       (ENNReal.ofReal
         (Real.sqrt ((Fintype.card Output : ℝ) * (Finset.univ.image f).card / Fintype.card Input) /
           2)) := by
-  classical
   let _ : Fintype {s : Seed // s ∈ seed.support} := hseed.fintype
-  let seed' : PMF {s : Seed // s ∈ seed.support} :=
-    ⟨fun s => seed s.val, by
-      have h := seed.hasSum_coe_one
-      rwa [← hasSum_subtype_iff_of_support_subset (s := seed.support)
-        (fun s hs => (PMF.mem_support_iff seed s).mpr (Function.mem_support.mp hs))] at h⟩
-  have hmap_seed : seed'.map Subtype.val = seed := by
-    ext s
-    rw [PMF.map_apply]
-    by_cases hs : s ∈ seed.support
-    · rw [tsum_eq_single ⟨s, hs⟩]
-      · simp only [↓reduceIte]
-        rfl
-      · intro t ht
-        simp [show s ≠ t.val from fun h => ht (Subtype.ext h.symm)]
-    · rw [tsum_eq_zero_iff.mpr]
-      · exact ((PMF.apply_eq_zero_iff seed s).mpr hs).symm
-      · intro t
-        simp [show s ≠ t.val from fun h => hs (h ▸ t.property)]
+  let seed' : PMF {s : Seed // s ∈ seed.support} := PMF.restrictSupport seed
+  have hmap_seed : seed'.map Subtype.val = seed := PMF.restrictSupport_map_val seed
   have hhash' : IsTwoUniversal seed' (fun s => hash s.val) :=
     IsUniversalHash.precompose_seed seed' Subtype.val (hmap_seed.symm ▸ hhash)
   let f' : Input → {y : Side // y ∈ Finset.univ.image f} :=

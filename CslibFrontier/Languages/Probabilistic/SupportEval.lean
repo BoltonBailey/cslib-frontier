@@ -10,15 +10,19 @@ module
 public import CslibFrontier.Languages.Probabilistic.Semantics
 
 /-!
-# Evaluation Support Inclusion
+# Evaluation Support Inclusion and Finiteness
 
 Connects positive-probability outcomes under `OracleComp.evalWith` to `OracleComp.support`
-across independent query, reply, and output universes.
+across independent query, reply, and output universes, and establishes support finiteness for
+closed finite-branching `ProbComp` programs.
 
 ## Main results
 
 * `Cslib.OracleComp.mem_support_of_mem_support_evalWith`: every outcome with positive probability
   under `OracleComp.evalWith h p` belongs to `p.support`.
+* `Cslib.ProbComp.support_finite`: every closed probabilistic program has finite support.
+* `Cslib.ProbComp.eval_support_finite`: the evaluated `PMF` of every closed probabilistic program
+  has finite support.
 -/
 
 public section
@@ -34,3 +38,21 @@ theorem mem_support_of_mem_support_evalWith {ι : Type u} {spec : OracleSpec.{u,
   supportWith_mono (fun _ => Set.subset_univ _) p (support_evalWith h p ▸ ha)
 
 end Cslib.OracleComp
+
+namespace Cslib.ProbComp
+
+universe u
+
+/-- Every closed finite-branching probabilistic computation has finite support. -/
+theorem support_finite {α : Type u} (p : ProbComp α) : p.support.Finite := by
+  induction p using OracleComp.induction with
+  | pure a => simp [OracleComp.support]
+  | query_bind _ _ ih =>
+    rw [OracleComp.support, OracleComp.supportWith_freeMBind, OracleComp.supportWith_query]
+    simpa only [Set.biUnion_univ] using Set.finite_iUnion ih
+
+/-- Every closed finite-branching probabilistic computation has finite evaluation support. -/
+theorem eval_support_finite {α : Type u} (p : ProbComp α) : (ProbComp.eval p).support.Finite :=
+  (support_eval p).symm ▸ support_finite p
+
+end Cslib.ProbComp
