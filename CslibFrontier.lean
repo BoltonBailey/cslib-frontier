@@ -6612,6 +6612,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 public import CslibFrontier.Logics.Propositional.Resolution.FusionInterpolation
 public import CslibFrontier.Foundations.Data.List.GetD
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Grover
+public import CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 public import CslibFrontier.Foundations.Analysis.Calculus.ParametricIntegralExp
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Conversions
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Successor
