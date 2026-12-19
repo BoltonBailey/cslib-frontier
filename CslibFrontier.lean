@@ -12754,6 +12754,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.LastArgume
 public import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Complexity.Classes.MIP.PCP
+public import CslibFrontier.Computability.WordRAM.WordSize.BitStream.Layout
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.AsyncQuorumProtocol
 public import CslibFrontier.Foundations.Combinatorics.Sunflower.Closure
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE.Scheme
@@ -17324,6 +17325,7 @@ public import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Canonical
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.Soundness
 public import CslibFrontier.Foundations.Data.List.AllSome
+public import CslibFrontier.Computability.WordRAM.WordSize.BitStream.Programs
 public import CslibFrontier.Computability.WordRAM.LayoutExpressionAssignments
 public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives

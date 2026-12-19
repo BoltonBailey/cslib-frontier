@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorCore
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursorPhase1
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -233,13 +233,6 @@ private theorem cursorAdvanceCode_isRegOnly {qTab r : ℕ} (B : BankSpec qTab) (
     ⟨⟨trivial, trivial, trivial, trivial, trivial⟩,
     ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩⟩⟩
 
-private theorem exists_execBounded_of_wp_regOnly {B : Basis} {r w L T : ℕ} {c : Code B r}
-    {x : Data r} {P : Data r → Prop} (hc : IsRegOnlyCode c)
-    (h : WP w c x fun y t => t ≤ T ∧ P y) :
-    ∃ y, ExecBounded w L c x y T ∧ P y :=
-  let ⟨y, hy, hP⟩ := WP.exists_execWithin h
-  ⟨y, ExecBounded.of_execWithin_regOnly hc hy, hP⟩
-
 private theorem cursorAdvance_nextX {qTab r w L shadowBase Lc Lf : ℕ} {B : BankSpec qTab}
     {C : CursorRegs B r} (ctx : CursorCtx B C w L shadowBase Lc Lf) (t : Fin qTab)
     {k xVal : ℕ} (hk : k ≤ B.cap Lc Lf t) (hxp : xVal + 1 < 2 ^ k)
@@ -294,7 +287,7 @@ private theorem cursorAdvance_rollover {qTab r w L shadowBase Lc Lf : ℕ} {B : 
   dsimp only [CursorRegs.rT, CursorRegs.rK, CursorRegs.rX, CursorRegs.rPowK, CursorRegs.rScrLen,
     CursorRegs.rPhase, CursorRegs.rClearCur, CursorRegs.rDone,
     CursorRegs.rTmp0] at hx_t hx_k hx_x hx_pk hx_sl ⊢
-  refine exists_execBounded_of_wp_regOnly (cursorAdvanceCode_isRegOnly B C _ _) ?_
+  refine ExecBounded.exists_of_wp_regOnly (cursorAdvanceCode_isRegOnly B C _ _) ?_
   dsimp only [cursorAdvanceCode, CursorRegs.rT, CursorRegs.rK, CursorRegs.rX, CursorRegs.rPowK,
     CursorRegs.rScrLen, CursorRegs.rPhase, CursorRegs.rClearCur, CursorRegs.rDone, CursorRegs.rTmp0]
   wram_exec [hx_x, hx_pk, hxeq, fits_one (Nat.ne_of_gt ctx.hw1), hx1_fit]

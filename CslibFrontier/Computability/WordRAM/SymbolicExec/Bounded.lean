@@ -15,11 +15,25 @@ public import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 `wram_exec bounded [facts]` proves straight-line execution and tracks the address of every load and
 store. It accepts both a specified final state and an existential final state with a postcondition.
+
+## Main results
+
+* `Cslib.WordRAM.ExecBounded.exists_of_wp_regOnly`: lift a weakest-precondition proof on a
+  register-only program to an existential frontier-bounded execution at an arbitrary address bound
+  `L`.
 -/
 
 public section
 
 namespace Cslib.WordRAM
+
+/-- Lift a weakest-precondition proof on a register-only program to an existential frontier-bounded
+execution at an arbitrary address bound `L`. -/
+theorem ExecBounded.exists_of_wp_regOnly {B : Basis} {r w L T : ℕ} {c : Code B r} {x : Data r}
+    {P : Data r → Prop} (hc : IsRegOnlyCode c) (h : WP w c x fun y t => t ≤ T ∧ P y) :
+    ∃ y : Data r, ExecBounded w L c x y T ∧ P y :=
+  let ⟨y, hy, hp⟩ := WP.exists_execWithin h
+  ⟨y, ExecBounded.of_execWithin_regOnly hc hy, hp⟩
 
 /-- `wram_exec bounded [...]` executes a straight-line frontier-bounded fragment. Supply register
 and memory facts in brackets. Loads and stores produce address bounds. Register-only instructions
