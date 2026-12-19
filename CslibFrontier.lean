@@ -8844,6 +8844,7 @@ public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.RadicalSol
 public import CslibFrontier.Computability.PCP.Approximation.FGLSS
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
+public import CslibFrontier.Languages.Digital.FaultSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.LastOccurrence
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.FlagPairing
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime
