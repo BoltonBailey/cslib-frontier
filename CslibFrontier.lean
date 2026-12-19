@@ -3568,6 +3568,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ExtendedFrege
 public import CslibFrontier.Crypto.Quantum.Microcrypt.DistToWeakCore.HashPuzzle
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.One9992
 public import CslibFrontier.Foundations.Data.Code.MacWilliams
+public import CslibFrontier.Crypto.Computational.SIS.ISIS
 public import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.CertifiedSources
 public import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax.PropFair
@@ -7887,6 +7888,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutMass
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation.ExtPermsCard
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Universal
+public import CslibFrontier.Foundations.Data.List.OfFnInsertNth
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.CHSH
 public import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.ResizeWord
 public import CslibFrontier.Computability.Circuit.Boolean.Razborov.LearningParams
@@ -9577,6 +9579,7 @@ public import CslibFrontier.Crypto.Computational.ShamirIBS.Scheme
 public import CslibFrontier.Logics.Propositional.CNF.Occurrence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ExtremalPSDSubspace
 public import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW
+public import CslibFrontier.Crypto.Computational.Falcon.QROM
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Randomized
 public import CslibFrontier.Crypto.Primitives.SDitH.PRG
 public import CslibFrontier.GameTheory.Bimatrix.Basic
@@ -16623,6 +16626,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 public import CslibFrontier.Computability.WordRAM.Randomized.RejectionLoop
 public import CslibFrontier.Foundations.NumberTheory.DirichletLegendreThreeSquares.DirichletAndRamanujan
+public import CslibFrontier.Crypto.Computational.Falcon.QROM.KeyConditioned
 public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace
 public import CslibFrontier.GameTheory.Reputation.PeerPrediction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.SLTowers

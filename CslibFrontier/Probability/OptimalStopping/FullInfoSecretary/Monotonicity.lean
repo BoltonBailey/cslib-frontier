@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
+import CslibFrontier.Foundations.Data.List.OfFnInsertNth
 import CslibFrontier.Foundations.MeasureTheory.Integral.UnitInterval
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
@@ -106,22 +107,6 @@ private theorem ae_mem_Ioo_iidUniform (m : ℕ) :
 
 /-! ### Minimum-injection stopping rule -/
 
-private theorem list_ofFn_insertNth {α : Type*} :
-    ∀ {n : ℕ} (k : Fin (n + 1)) (m : α) (z : Fin n → α),
-      List.ofFn (Fin.insertNth k m z) =
-        (List.ofFn z).take k.val ++ m :: (List.ofFn z).drop k.val
-  | 0, k, m, z => by
-      fin_cases k
-      simp [List.ofFn_succ]
-  | n + 1, k, m, z => by
-      refine Fin.cases ?_ (fun k => ?_) k
-      · simp [List.ofFn_succ]
-      · conv_lhs => rw [← Fin.cons_self_tail z, Fin.insertNth_succ_cons]
-        rw [List.ofFn_succ (f := Fin.cons _ _), List.ofFn_succ (f := z), Fin.cons_zero,
-          Fin.val_succ, List.take_succ_cons, List.drop_succ_cons, List.cons_append]
-        simp only [Fin.cons_succ]
-        exact congrArg (z 0 :: ·) (list_ofFn_insertNth k m (Fin.tail z))
-
 /-- Deterministic `n`-item rule obtained by injecting a fixed value `m` at position `k : Fin (n+1)`
 and rescaling all observed values via `u ↦ m + (1 - m) * u`. -/
 private def injectRule {n : ℕ} (stop : List ℝ → Bool) (k : Fin (n + 1)) (m : ℝ) : List ℝ → Bool :=
@@ -203,7 +188,7 @@ private theorem measurableRule_injectRule {n : ℕ} {stop : List ℝ → Bool}
       have h2 : ((List.ofFn v).map f).take k.val ++ m :: ((List.ofFn v).map f).drop k.val =
           List.ofFn (g2 v) := by
         simpa only [g2, k', List.map_ofFn, Function.comp_def] using
-          (list_ofFn_insertNth k' m (f ∘ v)).symm
+          (Cslib.List.ofFn_insertNth k' m (f ∘ v)).symm
       dsimp only [Function.comp_apply]
       rw [h1, h2]
     rw [hrew]
@@ -227,7 +212,7 @@ private theorem wins_injectRule_of_wins {n : ℕ} (hn : 1 ≤ n) (stop : List �
     (by simp [(k.succAbove i).isLt])).mp hstop_p
   simp only [List.append_nil] at hsi
   have hx_list : List.ofFn x = (List.ofFn z).take k.val ++ m :: (List.ofFn z).drop k.val :=
-    list_ofFn_insertNth k m z
+    Cslib.List.ofFn_insertNth k m z
   have hlen_tk : ((List.ofFn z).take k.val).length = k.val := by
     simp only [List.length_take, List.length_ofFn, min_eq_left (Nat.le_of_lt_succ k.isLt)]
   have hval_eval (j : ℕ) (hjn : j < n) (hj_le : j ≤ i.val) :

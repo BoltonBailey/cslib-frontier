@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Foundations.Data.List.OfFnInsertNth
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
@@ -268,27 +269,6 @@ private theorem fin_eq_succAbove_of_gt {m : ℕ} (guess : Fin (m + 1)) {i : ℕ}
     ite_eq_right (by omega : ¬ i - 1 < guess.val), Fin.val_succ]
   omega
 
-private theorem take_append_cons_drop_ofFn {α : Type} {m : ℕ}
-    (guess : Fin (m + 1)) (x : α) (f : Fin m → α) :
-    (List.ofFn f).take guess.val ++ x :: (List.ofFn f).drop guess.val =
-      List.ofFn (guess.insertNth x f) := by
-  have hle : guess.val ≤ m := Nat.lt_succ_iff.mp guess.isLt
-  refine List.ext_getElem (by simp [Nat.min_eq_left hle]; omega) fun i hi₁ hi₂ => ?_
-  have him : i < m + 1 := by simpa only [List.length_ofFn] using hi₂
-  simp only [List.getElem_ofFn]
-  by_cases hlt : i < guess.val
-  · rw [List.getElem_append_left (by simp [Nat.min_eq_left hle, hlt]), List.getElem_take,
-      List.getElem_ofFn, fin_eq_succAbove_of_lt guess hlt him, Fin.insertNth_apply_succAbove]
-  · rw [List.getElem_append_right (by simp [Nat.min_eq_left hle]; omega)]
-    simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hle]
-    by_cases heq : i = guess.val
-    · subst heq
-      simp
-    · have hsub : i - guess.val = (i - 1 - guess.val) + 1 := by omega
-      simp only [hsub, List.getElem_cons_succ, List.getElem_drop, List.getElem_ofFn,
-        fin_eq_succAbove_of_gt guess (by omega) him, Fin.insertNth_apply_succAbove]
-      exact congrArg f (Fin.ext (by dsimp only; omega))
-
 private noncomputable def wordSlotGame (S : WordSignatureScheme) (A : WordMultiKeyForger)
     (n m : ℕ) (guess : Fin (m + 1)) : Game :=
   ProbComp.eval do
@@ -386,7 +366,7 @@ private theorem eval_word_singleKey_eq_uniform (S : WordSignatureScheme)
           pk :: ((List.ofFn otherKeys).map Prod.fst).drop i.val =
         List.ofFn ((⟨i.val, hi⟩ : Fin (m + 1)).insertNth pk fun j => (otherKeys j).1) := by
       rw [List.map_ofFn]
-      exact take_append_cons_drop_ofFn ⟨i.val, hi⟩ pk (fun j => (otherKeys j).1)
+      exact (Cslib.List.ofFn_insertNth ⟨i.val, hi⟩ pk (fun j => (otherKeys j).1)).symm
     rw [hpks, ← runWith_wordSlotSignHandler_eq S sk (hsigBound (pk, sk) hkeys) ⟨i.val, hi⟩
       otherKeys, PMF.bind_map]
     simp only [WordMultiKeyForger.toTyped, ProbOracleComp.runLog, ProbOracleComp.eval_runState,
