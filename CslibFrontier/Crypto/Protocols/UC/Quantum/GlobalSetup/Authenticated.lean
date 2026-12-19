@@ -21,6 +21,7 @@ any of the borrowed wires to identify the caller.
 ## Main definitions
 
 * `bindTarget` restricts the protocol to its reserved positions.
+* `bindAdv` renames an adversary's setup requests while retaining its network interface.
 * `routeAccess` gives a `ScopedAdv` the adversary origin and the reserved positions
   owned by corrupted parties.
 * `bindEnv` installs the environment's view. In `exec` this includes the adversary's
@@ -67,6 +68,17 @@ theorem onRight_wireMap (f : Q → R) (g : V ↪ W)
   refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun q => ?_)
   rcases q with op | ⟨i | j, e⟩ <;>
     exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+
+/-- Rename a machine's setup requests, preserving its network calls and private operations. -/
+@[expose] def bindAdv {O NQ NR AQ AR : Type} {LN : NQ → Type} {LA : AQ → Type}
+    (B L : R → Type) (f : Q → R)
+    (A : QMachine O (Sum.elim LN (fun a => L (f a)))
+      (netSpec NQ NR ⊕ₒ (fun a => B (f a))) LA (netSpec AQ AR)) :
+    QMachine O (Sum.elim LN L) (netSpec NQ NR ⊕ₒ B) LA (netSpec AQ AR) where
+  State := A.State
+  init := A.init
+  handle q s := ProbOracleComp.simulate
+    (Quantum.GlobalPort.onRight (B := B) (L := L) LN (netSpec NQ NR) f) ((A.handle q).run s)
 
 end Routing
 
@@ -134,13 +146,8 @@ attribute [instance] ScopedAdv.wires
     QGlobalExecAdversary n In Out NQ NR AQ AR (fun k => Stamped I (LG k)) (Stamped I B)
       LP LN LA where
   Reg := A.Reg
-  machine k C := {
-    State := (A.machine k C).State
-    init := (A.machine k C).init
-    handle q s := ProbOracleComp.simulate
-      (stamp (R := netSpec (RoutedNetQ n In NQ) (RoutedNetR Out NR)) (B := B)
-        (K := Sum.elim (LP k) (LN k)) (L := LG k) (access D owner C))
-      (((A.machine k C).handle q).run s) }
+  machine k C := Quantum.GlobalPort.bindAdv (Stamped I B) (Stamped I (LG k))
+    (install (access D owner C)) (A.machine k C)
 
 /-- Bind the environment separately. It can invoke other controllers even before the
 target protocol's first activation. -/

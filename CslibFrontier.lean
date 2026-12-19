@@ -3448,6 +3448,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Concrete
 public import CslibFrontier.Computability.Automata.SeparatingWords.HornerUpperBound
 public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Scheme
 public import CslibFrontier.Algorithms.WordRAM.DPLL.Steps
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Absorption
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck
