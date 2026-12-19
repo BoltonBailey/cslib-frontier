@@ -396,7 +396,9 @@ private theorem run_lowerWith_empty_eq_closeProgram {α : Type} (rb : ℕ)
   exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O) p)
     (funext fun q => q.elim)
 
-private theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
+/-- Library infrastructure (no cited result): any outcome in the closed-program evaluation support
+of an empty-oracle computation lies in the lowered oracle support. -/
+theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
     (p : ProbOracleComp OracleSpec.empty α) {x : α}
     (hx : x ∈ (Machine.closeProgram p).eval.support) :
     x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
@@ -1103,3 +1105,55 @@ theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
 end GlobalHybrid
 
 end Cslib.Crypto.Protocols.SSP
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Probability Turing.MultiTapeTM
+
+/-- Library infrastructure (no cited result): fixing the static corruption set `C : Finset (Fin n)`
+transports an `n`-party `Machine.IsPPTFamily` to an `SSP.Package.IsPPT` certificate. -/
+theorem Machine.IsPPTFamily.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (hM : Machine.IsPPTFamily M iI iE) (C : Finset (Fin n)) :
+    SSP.Package.IsPPT (fun κ => M κ C) iI iE := by
+  obtain ⟨cert⟩ := hM
+  have hfix : ComputableInPolyTime
+      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
+      (encPPTParam 0) (encPPTParam n) := by realize_ppt
+  have hnormPrep : ComputableInPolyTime
+      (fun pair : PPTParam 0 × List Bool =>
+        ((⟨pair.1.secParam, pair.1.replyBound, C⟩ : PPTParam n), pair.2))
+      (encProd (encPPTParam 0) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
+  have hgp : Turing.MultiTapeTM.PolyBounded
+      (fun pair : PPTParam 0 × List Bool => (encProd (encPPTParam 0) encBits pair).length)
+      (fun pair => cert.growth ⟨pair.1.secParam, pair.1.replyBound, C⟩ pair.2) :=
+    cert.growth_poly.comp hnormPrep.polyBounded_length
+  refine ⟨{
+    codec := fun κ _ => cert.codec κ C
+    init := cert.init.preprocess hfix
+    normalize := (cert.normalize.comp hnormPrep).of_enc_eq fun _ => rfl
+    handle := cert.handle.preprocess
+      (prepare := fun x : PPTParam 0 × (iE.Channel × List Bool) × List Bool =>
+        (⟨x.1.secParam, x.1.replyBound, C⟩, x.2.1, x.2.2))
+      (by unfold encHandlerCall; realize_ppt)
+    growth := fun p w => cert.growth ⟨p.secParam, p.replyBound, C⟩ w
+    growth_poly := hgp
+    preserve := fun p req s res hres =>
+      cert.preserve ⟨p.secParam, p.replyBound, C⟩ req s res hres }⟩
+
+/-- Library infrastructure (no cited result): fixing the static corruption set `C : Finset (Fin n)`
+transports an `n`-party `Machine.IsReplyBounded` witness to `SSP.Package.IsReplyBounded`. -/
+theorem Machine.IsReplyBounded.toPackage {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {M : ℕ → Finset (Fin n) → Machine I E}
+    (hM : Machine.IsReplyBounded M iI iE) (C : Finset (Fin n)) :
+    SSP.Package.IsReplyBounded (fun κ => M κ C) iI iE := by
+  obtain ⟨bound, hpoly, hle⟩ := hM
+  have hfix : ComputableInPolyTime
+      (fun p : PPTParam 0 => (⟨p.secParam, p.replyBound, C⟩ : PPTParam n))
+      (encPPTParam 0) (encPPTParam n) := by realize_ppt
+  exact ⟨fun p => bound ⟨p.secParam, p.replyBound, C⟩, hpoly.comp hfix.polyBounded_length,
+    fun p q s x hx => hle ⟨p.secParam, p.replyBound, C⟩ q s x hx⟩
+
+end Cslib.Crypto.Protocols.UC

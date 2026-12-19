@@ -201,6 +201,69 @@ theorem Machine.IsReplyBounded.liftRight {n : ℕ} {ιL ιR ιE : Type}
     rw [support_lowerWith_liftRightProgram iL iR] at hx
     exact (hle p qE s' x hx).trans (Nat.le_add_right _ _)
 
+/-- Library infrastructure (no cited result), toward #6043: `UC.hybridWrapWith` preserves
+`Machine.IsReplyBounded` for any composed network port `compNet` whose reply encoding agrees with
+`WordPort.sum net nq`, whenever `lift` commutes with `Functor.map`, preserves lowered support, and
+`subQuery` forwards directly to an imported `iO` query. -/
+theorem Machine.IsReplyBounded.hybridWrapWithEquiv
+    {n : ℕ} {In Out NetQ NetR CompNetQ NQ NR : Type}
+    {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I} {iO : WordInterface O}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (compNet : WordPort CompNetQ (NetR ⊕ NR))
+    (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (splitNet : CompNetQ → NetQ ⊕ NQ)
+    (subQuery : NQ → ProbOracleComp O NR)
+    (hreply : ∀ r, compNet.reply r = (WordPort.sum net nq).reply r)
+    (hlift_map : ∀ {α β : Type} (f : α → β) (prog : ProbOracleComp I α),
+      lift (f <$> prog) = f <$> lift prog)
+    (hlift_supp : ∀ {α : Type} (limit : ℕ) (prog : ProbOracleComp I α),
+      OracleComp.support (ProbOracleComp.lowerWith iO limit (lift prog)) =
+        OracleComp.support (ProbOracleComp.lowerWith iI limit prog))
+    (fwd : NQ → ιO)
+    (hsub : ∀ (limit : ℕ) (qs : NQ),
+      nq.reply <$> ProbOracleComp.lowerWith iO limit (subQuery qs) =
+        iO.reply (fwd qs) <$> ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (fwd qs)))
+    (h : Machine.IsReplyBounded M iI (WordInterface.protocol party net)) :
+    Machine.IsReplyBounded
+      (fun κ C => UC.hybridWrapWith lift splitNet subQuery (M κ C))
+      iO (WordInterface.protocol party compNet) := by
+  obtain ⟨bM, hbM, hle⟩ := h
+  obtain ⟨bO, hbO, hleO⟩ := iO.exists_polyBounded_reply_take (n := n)
+  refine ⟨fun p => bM p + 1 + bO p, by growth_poly, fun p q => ?_⟩
+  rcases q with qp | qc
+  · simp only [UC.hybridWrapWith]
+    intro s x hx
+    rw [StateT.run, hlift_supp] at hx
+    exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  · simp only [UC.hybridWrapWith]
+    cases hsq : splitNet qc with
+    | inl qm =>
+      intro s x hx
+      simp only [StateT.run_map] at hx
+      supp_cases hx [StateT.run, hlift_map, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_map] with ⟨y, hy, rfl⟩
+      rw [← OracleComp.support, ← ProbOracleComp.lowerWith, hlift_supp] at hy
+      have h1 := hle p (.inr qm) s y hy
+      dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net] at h1 ⊢
+      rw [hreply]
+      enc_len [WordPort.sum] at h1 ⊢
+    | inr qs =>
+      intro s x hx
+      supp_cases hx [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨r, hr, rfl⟩
+      have hmem : nq.reply r ∈ OracleComp.support
+          (nq.reply <$> ProbOracleComp.lowerWith iO p.replyBound (subQuery qs)) :=
+        OracleComp.mem_supportWith_map_iff.mpr ⟨r, hr, rfl⟩
+      rw [hsub p.replyBound qs] at hmem
+      supp_cases hmem [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+        WordInterface.lowerQuery, Functor.map_map] with ⟨w, -, hw⟩
+      have h1 : (nq.reply r).length ≤ bO p := hw ▸ hleO p (fwd qs) w
+      dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net]
+      rw [hreply]
+      enc_len [WordPort.sum] at h1 ⊢
+
 /-- Library infrastructure (no cited result), toward #6043: `UC.hybridWrapWith` (for
 `splitNet = id`) preserves `Machine.IsReplyBounded` whenever `lift` commutes with `Functor.map`,
 preserves lowered support, and `subQuery` forwards directly to an imported `iO` query. -/
@@ -224,29 +287,9 @@ theorem Machine.IsReplyBounded.hybridWrapWith
     (h : Machine.IsReplyBounded M iI (WordInterface.protocol party net)) :
     Machine.IsReplyBounded
       (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
-      iO (WordInterface.protocol party (WordPort.sum net nq)) := by
-  obtain ⟨bM, hbM, hle⟩ := h
-  obtain ⟨bO, hbO, hleO⟩ := iO.exists_polyBounded_reply_take (n := n)
-  refine ⟨fun p => bM p + 1 + bO p, by growth_poly, fun p q => ?_⟩
-  rcases q with qp | qm | qs <;> simp only [UC.hybridWrapWith] <;> intro s x hx
-  · rw [StateT.run, hlift_supp] at hx
-    exact (hle p (.inl qp) s x hx).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-  · simp only [StateT.run_map] at hx
-    supp_cases hx [StateT.run, hlift_map, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_map] with ⟨y, hy, rfl⟩
-    rw [← OracleComp.support, ← ProbOracleComp.lowerWith, hlift_supp] at hy
-    have h1 := hle p (.inr qm) s y hy
-    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
-  · supp_cases hx [StateT.run_lift, bind_map_left, ProbOracleComp.lowerWith,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨r, hr, rfl⟩
-    have hmem : nq.reply r ∈ OracleComp.support
-        (nq.reply <$> ProbOracleComp.lowerWith iO p.replyBound (subQuery qs)) :=
-      OracleComp.mem_supportWith_map_iff.mpr ⟨r, hr, rfl⟩
-    rw [hsub p.replyBound qs] at hmem
-    supp_cases hmem [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, Functor.map_map] with ⟨w, -, hw⟩
-    have h1 : (nq.reply r).length ≤ bO p := hw ▸ hleO p (fwd qs) w
-    enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum] at h1 ⊢
+      iO (WordInterface.protocol party (WordPort.sum net nq)) :=
+  h.hybridWrapWithEquiv (WordPort.sum net nq) lift (fun x => x) subQuery (fun _ => rfl)
+    hlift_map hlift_supp fwd hsub
 
 /-- Library infrastructure (no cited result), toward #6043: `hybridWrap` preserves
 `Machine.IsReplyBounded`; network replies gain one sum bit, and forwarded subroutine-network replies

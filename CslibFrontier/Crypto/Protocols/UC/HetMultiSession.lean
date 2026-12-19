@@ -512,6 +512,28 @@ def hetSessionHopEnv {m n : ℕ} {In Out NetQ NetR : Type}
       (RoutedNetQ n (SubIn j₀) (NQ₁ j₀)) (RoutedNetR (SubOut j₀) (NR₁ j₀)) :=
   pkgSessionHopEnv (hetReplyPkg m SubOut NR₁) C ρ π φ S Z j₀
 
+/-- Definitional unfolding of `hetSessionHopEnv` as `SSP.hybridDistinguisherDep` over
+`absorbHetMultiHybrid`. -/
+theorem hetSessionHopEnv_apply {m n : ℕ} {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type}
+    (C : Finset (Fin n))
+    (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
+    (π : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₁ j) (NR₁ j))
+    (φ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j))
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j)))
+    (Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ₁ i)))
+      (RoutedNetR Out (NetR ⊕ ((i : Fin m) × RoutedNetR (SubOut i) (NR₁ i)))))
+    (j₀ : Fin m) (κ : ℕ) (z : List Bool) :
+    hetSessionHopEnv C ρ π φ S Z j₀ κ z =
+      SSP.hybridDistinguisherDep
+        (fun j => corruptRouter C (π j κ C))
+        (fun j => execMachine (φ j) (S j) κ C)
+        (absorbHetMultiHybrid C ρ Z κ z) j₀ := by
+  rfl
+
 /-- Polynomial dominating both a real session `corruptRouter C (π j κ C)` (`pπ`) and an ideal
 simulated session `execMachine (φ j) (S j) κ C` (`(pD + 1) * (pφ + 1) + pφ`). -/
 @[expose] noncomputable def sessionUnitPoly (pπ pφ pD : Polynomial ℕ) : Polynomial ℕ :=
