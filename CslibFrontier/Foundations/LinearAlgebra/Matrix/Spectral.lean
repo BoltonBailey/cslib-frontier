@@ -30,6 +30,7 @@ and `Mathlib.Analysis.Matrix.Order`.
   `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
   `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
@@ -58,6 +59,16 @@ theorem continuousOn_spectrum_matrix {n 𝕜 : Type*} [Fintype n] [DecidableEq n
     (A : _root_.Matrix n n 𝕜) (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
   rw [continuousOn_iff_continuous_domRestrict]
   fun_prop
+
+/-- The trace of a product of two Hermitian matrices is real:
+`((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace`. -/
+theorem IsHermitian.ofReal_re_trace_mul {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜]
+    {A B : _root_.Matrix n n 𝕜} (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    ((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace := by
+  have hstar : star (A * B).trace = (A * B).trace := by
+    rw [← _root_.Matrix.trace_conjTranspose, _root_.Matrix.conjTranspose_mul, hA.eq, hB.eq,
+      _root_.Matrix.trace_mul_comm]
+  exact RCLike.conj_eq_iff_re.mp (by simpa only [RCLike.star_def] using hstar)
 
 end Cslib.ForMathlib.Matrix
 

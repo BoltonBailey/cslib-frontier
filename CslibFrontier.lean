@@ -4938,6 +4938,7 @@ public import CslibFrontier.Computability.BranchingProgram.ReadOnceParityArithme
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 public import CslibFrontier.Crypto.Computational.RabinFactoring
 public import CslibFrontier.Probability.MarkovChain.RotationOrbit
+public import CslibFrontier.Foundations.Quantum.ClassicalShadows.PauliWords
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
 public import CslibFrontier.Computability.PolyTime.CSP.OneHot
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.CutLoss
@@ -6184,6 +6185,7 @@ public import CslibFrontier.Probability.HashStep
 public import CslibFrontier.Computability.Circuit.Arithmetic.Gradient
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PigeonLinear
 public import CslibFrontier.Foundations.Data.BitString.BinaryOrder
+public import CslibFrontier.Foundations.Quantum.ClassicalShadows.SingleQubit
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 public import CslibFrontier.Foundations.Combinatorics.Words.MorphicComplexity
@@ -10435,6 +10437,7 @@ public import CslibFrontier.Computability.PCP.Encoded.Amplification
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.Basic
 public import CslibFrontier.Languages.Probabilistic.Traverse
 public import CslibFrontier.Probability.AlmostEntropicCone
+public import CslibFrontier.Foundations.Quantum.ClassicalShadows.Projective3Design
 public import CslibFrontier.Computability.USTCON.Space
 public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks.Concrete
 public import CslibFrontier.Computability.MCSP.Partial
@@ -13956,6 +13959,7 @@ public import CslibFrontier.Probability.Minimax.Value
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Collapse
 public import CslibFrontier.Computability.Circuit.Frontier.TwoSidedWitness
 public import CslibFrontier.Foundations.BooleanAnalysis.Noise
+public import CslibFrontier.Foundations.Quantum.ClassicalShadows.Protocol
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Blocks
 public import CslibFrontier.Tactic.ValidProg.Walk
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
