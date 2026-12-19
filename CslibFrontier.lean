@@ -865,6 +865,7 @@ public import CslibFrontier.Probability.MarkovChain.PairEntropyComparison
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.Clique
 public import CslibFrontier.Foundations.Quantum.PhaseWalsh
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Derandomization
+public import CslibFrontier.Crypto.Protocols.AKE.ECK
 public import CslibFrontier.Algorithms.PlantedClique.CommonNeighborAsymptotics
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModel.Valid
 public import CslibFrontier.Computability.PCP.Encoded.AssignmentTester
@@ -4207,6 +4208,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Foundations.Data.Nat.Log2
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionCuts
 public import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
+public import CslibFrontier.Crypto.Protocols.AKE.ECK.Lazy
 public import CslibFrontier.Computability.WordRAM.Randomized.Threshold
 public import CslibFrontier.Foundations.Algebra.Covering.Gauge
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
@@ -5198,6 +5200,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.AugmentedReadTrace
 public import CslibFrontier.Algorithms.WordRAM.MergeSort.Local
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 public import CslibFrontier.Crypto.Computational.MLDSA.Signing
+public import CslibFrontier.Crypto.Protocols.AKE.ECK.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Prediction.Circuit
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Rank
