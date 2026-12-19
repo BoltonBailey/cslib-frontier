@@ -1658,6 +1658,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.Computability.Circuit.Boolean.DenseRestrictionPredictor
 public import CslibFrontier.Logics.Propositional.CNF.KWiseIndependent.Trinomial
 public import CslibFrontier.Algorithms.Lean.StableMatching.Incomplete.Incentives
+public import CslibFrontier.Foundations.Geometry.SegmentWidth
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CoordinateCharacteristicPolynomial
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.PaddedKt
 public import CslibFrontier.Computability.Circuit.Boolean.AuxiliaryFormula
