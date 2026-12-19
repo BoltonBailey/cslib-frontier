@@ -764,7 +764,7 @@ private theorem lmtInv_step_fromProbe (M : MultiTapeTM (k + 1) Bool State) (empt
       exact hinp
     rw [Cfg.inputSymbol_eq_inputAt] at hinp
     have hbw := bdWeakQ_backward M r hnext
-    have hpos_eq := moveInputPos_neg_cancel_eq c.inputPos (r.action M).inputTape hnc
+    have hpos_eq := moveInputPos_neg_moveInputPos hnc
     have hmat' := hbw.bdWeakQ_pre
     rw [hpos_eq] at hmat'
     exact hmat' hinp

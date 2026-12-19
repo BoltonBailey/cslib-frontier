@@ -716,7 +716,7 @@ private theorem lmt_euler_probe_miss (hne : 1 ≤ input.length)
         simpa only [hact_v] using congrArg FencedCfg.inPos hu_eq
       dsimp only [pos', probeInPos]
       rw [hup]
-      exact moveInputPos_neg_cancel_eq v.inPos act.inputTape hnc_v
+      exact moveInputPos_neg_moveInputPos hnc_v
     have hhd_v : ∀ i : Fin (k + 1), heads' i = fcHeads v i := fun i => by
       have huh := congrFun (congrArg FencedCfg.head hu_eq) i
       dsimp only [heads', probeHeads, fcHeads] at huh ⊢
@@ -931,7 +931,7 @@ private theorem lmt_euler_root_bounce (hne : 1 ≤ input.length)
     simp only [inFenceBool, decide_eq_false_iff_not, lmtCfg_wMark, isSome_fenceTape_iff]
     exact hout_fence
   have hpos_back : moveInputPos posNext (-act.inputTape) = u.inPos :=
-    moveInputPos_neg_cancel_eq u.inPos act.inputTape (bdWeakQ_forward M hne hwk hok).1
+    moveInputPos_neg_moveInputPos (bdWeakQ_forward M hne hwk hok).1
   have hmid_noop : ∀ (q q' : LmtState (k + 1) State M),
       (∀ inp ws, probeMatchBool M r inp ws = true → lmtTr M emptyAns q inp ws = noopAct (some q')) →
       ReachesWithin M emptyAns (S + 1)

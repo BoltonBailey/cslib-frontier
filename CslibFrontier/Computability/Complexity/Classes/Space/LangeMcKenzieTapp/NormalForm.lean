@@ -1004,40 +1004,6 @@ theorem bdWeakQ_forward (M : MultiTapeTM K Bool State) {input : List Bool}
             rw [ite_eq_right h10, ite_eq_right h12, hmv0]
             exact hwk
 
-/-- A non-clamping input-head move by `d` is inverted without clamping by `-d`. -/
-private theorem moveInputPos_neg_cancel {m : ℕ} (pos : Fin (m + 2)) (d : SignType)
-    (hnc : (pos.val = 0 → d ≠ .neg) ∧ (pos.val = m + 1 → d ≠ .pos)) :
-    ((moveInputPos pos d).val = 0 → -d ≠ .neg) ∧
-    ((moveInputPos pos d).val = m + 1 → -d ≠ .pos) ∧
-    moveInputPos (moveInputPos pos d) (-d) = pos := by
-  have hv1 := val_moveInputPos_eq pos d
-  have hv2 := val_moveInputPos_eq (moveInputPos pos d) (-d)
-  have hlt := pos.isLt
-  cases d with
-  | zero =>
-    refine ⟨fun _ => by decide, fun _ => by decide, ?_⟩
-    change moveInputPos (moveInputPos pos 0) 0 = pos
-    simp only [moveInputPos_zero]
-  | neg =>
-    have hne0 : pos.val ≠ 0 := fun h0 => hnc.1 h0 rfl
-    have hp : (-SignType.neg : SignType) = .pos := rfl
-    rw [hp] at hv2 ⊢
-    simp only [SignType.cast] at hv1 hv2
-    exact ⟨fun _ => by decide, fun h1 => by omega, Fin.ext (by omega)⟩
-  | pos =>
-    have hne1 : pos.val ≠ m + 1 := fun h1 => hnc.2 h1 rfl
-    have hn : (-SignType.pos : SignType) = .neg := rfl
-    rw [hn] at hv2 ⊢
-    simp only [SignType.cast] at hv1 hv2
-    exact ⟨fun h0 => by omega, fun _ => by decide, Fin.ext (by omega)⟩
-
-/-- Cancellation corollary of `moveInputPos_neg_cancel`. -/
-theorem moveInputPos_neg_cancel_eq {m : ℕ} (pos : Fin (m + 2)) (d : SignType)
-    (hnc : (pos.val = 0 → d ≠ .neg) ∧ (pos.val = m + 1 → d ≠ .pos)) :
-    moveInputPos (moveInputPos pos d) (-d) = pos := by
-  obtain ⟨_, _, heq⟩ := moveInputPos_neg_cancel pos d hnc
-  exact heq
-
 private theorem bdWeakQ_backward_wall {input : List Bool}
     {q q' : State} {bd outTag out' : Fin 3} {inp : Option Bool} {dAct : SignType}
     {pos : Fin (input.length + 2)}
@@ -1069,9 +1035,10 @@ private theorem bdWeakQ_backward_wall {input : List Bool}
           BdWeakQ, h10, h12] using hwk
     have hnc : (pos.val = 0 → -dLeave ≠ .neg) ∧ (pos.val = input.length + 1 → -dLeave ≠ .pos) :=
       ⟨fun hp => by omega, fun hp => by omega⟩
-    obtain ⟨h1, h2, h3⟩ := moveInputPos_neg_cancel pos (-dLeave) hnc
-    rw [neg_neg] at h1 h2 h3
-    refine ⟨hnc, ⟨h1, h2⟩, h3, fun hmat => ?_⟩
+    have hrev := noInputClamp_rev_move pos (-dLeave)
+    have h3 := moveInputPos_neg_moveInputPos hnc
+    rw [neg_neg] at hrev h3
+    refine ⟨hnc, hrev, h3, fun hmat => ?_⟩
     rw [hinp_none] at hmat
     have hor := (inputAt_eq_none_iff input _).mp hmat
     have hlt := (moveInputPos pos (-dLeave)).isLt
@@ -1097,9 +1064,10 @@ private theorem bdWeakQ_backward_wall {input : List Bool}
     have hnc0 : (pos.val = 0 → -(0 : SignType) ≠ .neg) ∧
         (pos.val = input.length + 1 → -(0 : SignType) ≠ .pos) :=
       ⟨fun _ => by decide, fun _ => by decide⟩
-    obtain ⟨h1, h2, h3⟩ := moveInputPos_neg_cancel pos (-(0 : SignType)) hnc0
-    rw [neg_neg] at h1 h2 h3
-    refine ⟨hnc0, ⟨h1, h2⟩, h3, fun _ => ?_⟩
+    have hrev := noInputClamp_rev_move pos (-(0 : SignType))
+    have h3 := moveInputPos_neg_moveInputPos hnc0
+    rw [neg_neg] at hrev h3
+    refine ⟨hnc0, hrev, h3, fun _ => ?_⟩
     have hmv0 : moveInputPos pos (-(0 : SignType)) = pos := moveInputPos_zero pos
     rw [hmv0]
     cases isRight
@@ -1127,9 +1095,10 @@ theorem bdWeakQ_backward (M : MultiTapeTM K Bool State) {input : List Bool}
       (((moveInputPos pos (-d)).val = 0 → d ≠ .neg) ∧
         ((moveInputPos pos (-d)).val = input.length + 1 → d ≠ .pos)) ∧
         moveInputPos (moveInputPos pos (-d)) d = pos := fun d hnc => by
-    obtain ⟨h1, h2, h3⟩ := moveInputPos_neg_cancel pos (-d) hnc
-    rw [neg_neg] at h1 h2 h3
-    exact ⟨⟨h1, h2⟩, h3⟩
+    have hrev := noInputClamp_rev_move pos (-d)
+    have h3 := moveInputPos_neg_moveInputPos hnc
+    rw [neg_neg] at hrev h3
+    exact ⟨hrev, h3⟩
   rcases r with ⟨q, inp, w, hok⟩
   dsimp only [lmtStepNext, LmtStep.action] at hwk ⊢
   have hmv_neg0 : moveInputPos pos (-(0 : SignType)) = pos := moveInputPos_zero pos

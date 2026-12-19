@@ -337,6 +337,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Products
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.RankAndSchur
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ContractionCall
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Bennett73
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.CrossingRows
 public import CslibFrontier.Foundations.Data.Finsupp.OddSupport
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ConstraintParity
@@ -1771,6 +1772,7 @@ public import CslibFrontier.Crypto.Protocols.ThresholdPRF.Concrete
 public import CslibFrontier.Computability.Complexity.CookLevin.Parameters
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredReduction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.BoundaryNormalForm
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversaryConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.QuoteGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.AllDistinctPairs
@@ -4828,6 +4830,7 @@ public import CslibFrontier.GameTheory.Market.CRSProduction
 public import CslibFrontier.Computability.Machines.AuxPDA.StackTransfer
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.CycleCover
 public import CslibFrontier.Computability.PCP.TwoProverGame.Quantum
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Bennett73.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Schedule
 public import CslibFrontier.Languages.Electrical.LinearCircuit
 public import CslibFrontier.Probability.Product.ConditionalExpectation
@@ -7105,6 +7108,7 @@ public import CslibFrontier.Probability.SDPI.BinaryChannel
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid.Game
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.WordSize
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Forget
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Complexity
 public import CslibFrontier.Foundations.Data.BitString.Affine
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.SubspaceFFT
 public import CslibFrontier.Languages.Electrical.ReflectometerCalibration
@@ -9830,6 +9834,7 @@ public import CslibFrontier.Foundations.Geometry.CAT0.StageFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IntervalCount.PolyTime
 public import CslibFrontier.Foundations.Data.Code.ReedMullerBoosting
 public import CslibFrontier.Foundations.Analysis.Complex.ExpPolyGrowth
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Basic
 public import CslibFrontier.Computability.Communication.RealProtocol.SliceCircuit
 public import CslibFrontier.Logics.FirstOrder.Encoding.Power
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.DyadicSummation
@@ -15847,6 +15852,7 @@ public import CslibFrontier.Foundations.RingTheory.DicksonLemmaBuchbergerGroebne
 public import CslibFrontier.Probability.OptimalStopping.Mixtures
 public import CslibFrontier.Probability.Shearer
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.NEVerifier
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Bennett73.Simulation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Ports
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowPrediction
