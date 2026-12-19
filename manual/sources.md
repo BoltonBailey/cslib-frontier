@@ -3622,6 +3622,15 @@ Claude Crépeau.
 *Advances in Cryptology — CRYPTO '87*, LNCS 293, pp. 350–354, Springer, 1988 (bibliography key `Crepeau1988`). https://doi.org/10.1007/3-540-48184-2_30 . Title, author, container, pages, year, publisher, and DOI were verified via Crossref on 2026-12-08 UTC (Crossref returns `volume: None`; LNCS volume `293` is from standard proceedings metadata); the SpringerLink PDF is paywalled and was not inspected locally, so internal theorem locators are not attributed here and no `CslibFrontierResults/` entry is registered.
 Cited as motivation for the standalone concrete semi-honest reductions between `rabinOTFunctionality` and 1-out-of-2 bit OT in [RabinOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT.lean), [RabinOT/FromOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/FromOT.lean), and [RabinOT/ToOT.lean](../CslibFrontier/Crypto/Protocols/MPC/RabinOT/ToOT.lean).
 
+<a id="critesstewart2026"></a>
+## critesstewart2026
+
+Elizabeth Crites and Alistair Stewart.
+"On Reed–Solomon Proximity Gaps Conjectures."
+*Advances in Cryptology — CRYPTO 2026*, LNCS 16803, pp. 128–156, Springer, 2026; Cryptology ePrint Archive, Paper 2025/2046 (bibliography key `CritesStewart2026`). https://doi.org/10.1007/978-3-032-35398-6_5 , https://eprint.iacr.org/2025/2046 . The official ePrint landing page and abstract (revised 2025-12-19) were verified directly on 2026-12-19, and the CRYPTO 2026 LNCS bibliographic metadata together with the `(X - β)` division reduction from correlated agreement for `RS(S, k)` to list decodability of `RS(S, k + 1)` and error-probability-1 counterexample behavior were cross-checked via public citing arXiv literature (including `arXiv:2607.10572` and `arXiv:2612.20746`).
+The full ePrint PDF is behind an anti-bot challenge and was not inspected locally, so internal theorem, section, and page locators are not attributed here.
+Formalized in [CritesStewart.lean](../CslibFrontier/Foundations/Data/Code/ProximityGap/Capacity/CritesStewart.lean) (out-of-domain `(X - β)` quotient reduction `critesStewart_correlatedAgreement_implies_listDecodable`, `critesStewart_mca_implies_listDecodable`, `critesStewart_listCounterexample_to_lineBadSet`, DEEP-FRI list-decodability refutation `critesStewart_refutes_deepfri_listDecodability`, arbitrarily-large-field superpolynomial CA/MCA refutation `critesStewart_bkr_superpolynomial_ca_mca_lower_bound` and `critesStewart_arbitrarilyLargeField_refutes_poly_ca_mca`, all-characteristic error-probability-1 affine line `critesStewart_errorProbOne_affineLine`, and pure MCA-vs-CA separation `critesStewart_mca_strictly_stronger_than_ca`) and bridged to `ZK.FoldingScheme` and smooth FRI round-by-round curve-gap contracts in [ProximityGapObstruction.lean](../CslibFrontier/Crypto/Protocols/FRI/ProximityGapObstruction.lean).
+
 <a id="crootlevpach2017"></a>
 ## crootlevpach2017
 

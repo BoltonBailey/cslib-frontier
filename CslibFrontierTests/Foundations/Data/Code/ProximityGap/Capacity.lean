@@ -41,6 +41,10 @@ imports (no `import all`, no `native_decide`, zero public exports):
    `friTreeWeight_avg_eq_pass_fraction`, `bundleFRI_query_soundness`, `bundleFRI_zeroDrift_sum_lt`,
    `bundleFRI_quasilinear_sum_lt`, `mleEval_fold_decomp`, and `whir_constraint_badSet_card_le`
    with `p = 5` simultaneous constraints.
+5. **Crites–Stewart quotient-line, error-probability-1, and MCA-vs-CA witnesses:** discharges all
+   hypotheses of `critesStewart_listCounterexample_to_lineBadSet` on `ZMod 11`,
+   `critesStewart_errorProbOne_affineLine` on `GaloisField 3 2` and `GaloisField 2 4`, and
+   `critesStewart_mca_strictly_stronger_than_ca` on `GaloisField 2 4`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -442,5 +446,96 @@ private theorem fri_query_tree_concrete
     ((∑ x : Fin (2 ^ 2 * 2), if allPass x then (1 : ℝ) else 0) / ((2 ^ 2 * 2 : ℕ) : ℝ)) ^ 3 <
       (1 / 2 : ℝ) ^ 3 :=
   bundleFRI_query_soundness 2 2 2 3 (by decide) (by decide) (by decide) pass hlt
+
+/-! ### 5. Crites–Stewart Quotient-Line, Error-Probability-1, and MCA-vs-CA Witnesses -/
+
+/-- Concrete `(X - β)` quotient-line witness over `ZMod 11` (`n = 5, k = 1, e = 2`):
+`u = ![0, 1, 2, 0, 0]` agrees on `3` points with both `0` and `X` in `reedSolomon alpha5_11 2`. -/
+private theorem zmod11_critesStewart_listCounterexample :
+    let alpha5 : Fin 5 → ZMod 11 := fun i => (i.val : ZMod 11)
+    ∃ β : ZMod 11, (∀ i : Fin 5, alpha5 i ≠ β) ∧
+      let u : Fin 5 → ZMod 11 := ![0, 1, 2, 0, 0]
+      let u₀ := quotientLineBase alpha5 β u
+      let u₁ := quotientLineDir alpha5 β
+      IsCorrelatedAgreeLe (reedSolomon alpha5 1 : Set (Fin 5 → ZMod 11)) u₀ u₁ 1 ∧
+      mcaBadSet (reedSolomon alpha5 1 : Set (Fin 5 → ZMod 11)) 2 u₀ u₁ =
+        lineBadSet (reedSolomon alpha5 1 : Set (Fin 5 → ZMod 11)) 2 u₀ u₁ ∧
+      2 ≤ (lineBadSet (reedSolomon alpha5 1 : Set (Fin 5 → ZMod 11)) 2 u₀ u₁).card := by
+  intro alpha5
+  have hinj : Function.Injective alpha5 := by
+    intro a b h
+    have hmod : a.val % 11 = b.val % 11 := by
+      have := congrArg ZMod.val h
+      simpa only [alpha5, ZMod.val_natCast] using this
+    rw [Nat.mod_eq_of_lt (by omega : a.val < 11), Nat.mod_eq_of_lt (by omega : b.val < 11)] at hmod
+    exact Fin.ext hmod
+  let u : Fin 5 → ZMod 11 := ![0, 1, 2, 0, 0]
+  let c₀ : Fin 5 → ZMod 11 := fun _ => 0
+  let c₁ : Fin 5 → ZMod 11 := fun i => alpha5 i
+  have hc₀_mem : c₀ ∈ reedSolomon alpha5 2 := (reedSolomon alpha5 2).zero_mem
+  have hc₁_mem : c₁ ∈ reedSolomon alpha5 2 := by
+    have hdeg : (X : (ZMod 11)[X]).degree < ((2 : ℕ) : WithBot ℕ) := by
+      rw [Polynomial.degree_X]; decide
+    simpa [c₁] using eval_mem_reedSolomon alpha5 hdeg
+  have hne : c₀ ≠ c₁ := fun h => by
+    have := congrFun h 1
+    simp [c₀, c₁, alpha5] at this
+  have hd₀ : hammingDist u c₀ ≤ 2 := by decide
+  have hd₁ : hammingDist u c₁ ≤ 2 := by decide
+  let L : Finset (Fin 5 → ZMod 11) := {c₀, c₁}
+  have hL_card : L.card = 2 := Finset.card_pair hne
+  obtain ⟨β, hβ_ne, hca, hmca, hbound⟩ :=
+    critesStewart_listCounterexample_to_lineBadSet hinj (k := 1) (e := 2)
+      (by decide) (by decide) u L fun c hc => by
+        simp only [L, mem_insert, mem_singleton] at hc
+        rcases hc with rfl | rfl
+        · exact ⟨hc₀_mem, hd₀⟩
+        · exact ⟨hc₁_mem, hd₁⟩
+  rw [hL_card, Fintype.card_fin, ZMod.card] at hbound
+  dsimp only [u] at hbound
+  exact ⟨β, hβ_ne, hca, hmca, by omega⟩
+
+/-- Concrete `𝔽₉ = GaloisField 3 2` (`q = 3, r = 1`) error-probability-1 affine-line witness. -/
+private theorem gf9_critesStewart_errorProbOne :
+    let F := GaloisField 3 2
+    letI : Fintype F := Fintype.ofFinite F
+    letI : DecidableEq F := Classical.decEq F
+    let Code : Set (F → F) := (reedSolomon (id : F → F) 2 : Set (F → F))
+    lineBadSet Code 5 (frobPowerBase 3 1) (frobPowerDir 3 1) = univ ∧
+    mcaBadSet Code 5 (frobPowerBase 3 1) (frobPowerDir 3 1) = univ := by
+  classical
+  let F := GaloisField 3 2
+  let : Fintype F := Fintype.ofFinite F
+  have hcard : Fintype.card F = (3 ^ 1) ^ 2 := by
+    rw [Fintype.card_eq_nat_card, GaloisField.card 3 2 (by decide)]; decide
+  obtain ⟨_, _, _, hline, hmca, _⟩ :=
+    critesStewart_errorProbOne_affineLine (F := F) (p := 3) (a := 1) (r := 1)
+      hcard le_rfl (by decide) (by decide)
+  exact ⟨hline, hmca⟩
+
+/-- Concrete `𝔽₁₆ = GaloisField 2 4` (`q = 4`) higher-dimension error-1 and pure MCA-vs-CA
+separation witnesses. -/
+private theorem gf16_critesStewart_higherDim_and_mcaSeparation :
+    let F := GaloisField 2 4
+    letI : Fintype F := Fintype.ofFinite F
+    letI : DecidableEq F := Classical.decEq F
+    let Code3 : Set (F → F) := (reedSolomon (id : F → F) 3 : Set (F → F))
+    let Code2 : Set (F → F) := (reedSolomon (id : F → F) 2 : Set (F → F))
+    mcaBadSet Code3 11 (frobPowerBase 4 2) (frobPowerDir 4 2) = univ ∧
+    ∃ u₀' u₁' : F → F,
+      (∃ (T : Finset F) (v₀ v₁ : F → F),
+        v₀ ∈ Code2 ∧ v₁ ∈ Code2 ∧ 3 ≤ T.card ∧ ∀ x ∈ T, u₀' x = v₀ x ∧ u₁' x = v₁ x) ∧
+      15 ≤ (mcaBadSet Code2 13 u₀' u₁').card := by
+  classical
+  let F := GaloisField 2 4
+  let : Fintype F := Fintype.ofFinite F
+  have hcard : Fintype.card F = (2 ^ 2) ^ 2 := by
+    rw [Fintype.card_eq_nat_card, GaloisField.card 2 4 (by decide)]; decide
+  obtain ⟨_, _, _, _, hmca3, _⟩ :=
+    critesStewart_errorProbOne_affineLine (F := F) (p := 2) (a := 2) (r := 2)
+      hcard (by decide) (by decide) (by decide)
+  obtain ⟨_, u₀', u₁', hca2, hmca2⟩ :=
+    critesStewart_mca_strictly_stronger_than_ca (F := F) (p := 2) (a := 2) hcard (by decide)
+  exact ⟨hmca3, u₀', u₁', hca2, hmca2⟩
 
 end CslibFrontierTests.Foundations.Data.Code.ProximityGap.Capacity

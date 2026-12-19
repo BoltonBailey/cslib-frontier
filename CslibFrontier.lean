@@ -10759,6 +10759,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Foundations.Data.List.TwoBitTable
 public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Layout
+public import CslibFrontier.Crypto.Protocols.FRI.ProximityGapObstruction
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Space
 public import CslibFrontier.GameTheory.Mechanism.SmoothAuction
 public import CslibFrontier.Probability.UniformOrder
@@ -16255,6 +16256,7 @@ public import CslibFrontier.Computability.PCP.LocalTest.Repetition
 public import CslibFrontier.Computability.Complexity.ProofSystem.Exhaustive
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Loop
 public import CslibFrontier.Foundations.Geometry.Polygonal.AngleOrder
+public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.CritesStewart
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Formula
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Clear
 public import CslibFrontier.Crypto.Computational.CramerShoup.Decodable

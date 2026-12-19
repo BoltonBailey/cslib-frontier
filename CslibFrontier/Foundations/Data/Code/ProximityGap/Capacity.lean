@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness
+public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.CritesStewart
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.ListDecoding
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.MDSThreshold
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.SubfieldAlgebra
@@ -20,6 +21,11 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.Subfield
 Umbrella module re-exporting the unconditional proximity-gap dichotomy and capacity-regime IOPP
 round-by-round soundness theory complementing `FoldedRSProximityGaps` and `ProximityGap`:
 
+* `CritesStewart`: Crites–Stewart (CRYPTO 2026 / ePrint 2025/2046) out-of-domain `(X - β)`
+  quotient reduction showing line CA and WHIR MCA with small error imply classical Reed–Solomon
+  list decoding, DEEP-FRI list-decodability refutation, arbitrarily-large-field superpolynomial
+  CA/MCA error lower bounds via BKR06, all-characteristic error-probability-1 affine lines, and
+  pure MCA-vs-CA separation.
 * `ListDecoding`: Guruswami–Wang affine-subspace trapping and `O(1/ε²)` weighted list-size bounds up
   to capacity `1 - ρ - ε` for Folded Reed–Solomon (`foldedRS`, all characteristics) and univariate
   multiplicity codes (`multiplicityCode`, `char = 0 ∨ k ≤ char`).
