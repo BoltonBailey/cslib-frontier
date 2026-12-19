@@ -6,8 +6,6 @@
   "CslibFrontier/Computability/Complexity/Classes/Space/HopcroftPaulValiant.lean": ["import:CslibFrontier.Tactic.EncLen"],
   "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/Pi.lean": ["import:Mathlib.Tactic.Linarith"],
   "CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/IntervalTensor.lean": ["import:Mathlib.Tactic.Linarith"],
-  "CslibFrontier/Crypto/Computational/Kilian/Knowledge.lean": ["import:CslibFrontier.Tactic.Negligible"],
-  "CslibFrontier/Crypto/Computational/SchnorrEavesdrop.lean": ["private:Cslib.Crypto.PrimeOrderGroupFamily.SchnorrEavesdropAdversary.typed_toDirect"],
   "CslibFrontier/DataStructure/FusionTree/WordRAM/Packed.lean": ["import:Mathlib.Tactic.Linarith", "import:Mathlib.Tactic.Ring"],
   "CslibFrontier/Foundations/Combinatorics/MajorityVote/Weighted.lean": ["import:Mathlib.Tactic.FieldSimp", "import:Mathlib.Tactic.Ring"],
   "CslibFrontier/GameTheory/Bimatrix/Symmetric.lean": ["import:Mathlib.Tactic.Linarith"],
@@ -16,8 +14,6 @@
   "CslibFrontier/GameTheory/Strategic/IrrationalNash.lean": ["import:Mathlib.Tactic.Positivity"],
   "CslibFrontierTests/CoinTape.lean": ["import:CslibFrontier.Tactic.PolyTime"],
   "CslibFrontierTests/Computability/Circuit/Arithmetic/SyntacticMultilinear/RazLowerBound.lean": ["import:Mathlib.Tactic.Positivity"],
-  "CslibFrontierTests/Crypto/ComputationalCBCMAC.lean": ["import:Mathlib.Tactic.NormNum"],
-  "CslibFrontierTests/Crypto/Kilian.lean": ["import:CslibFrontier.Tactic.PolyTime"],
   "CslibFrontierTests/OracleRunStatePPT.lean": ["import:CslibFrontier.Tactic.PPT"],
   "CslibFrontierTests/UpdateSimpStrideOmega.lean": ["private:UpdateSimpStrideOmegaTest.shadowMap"]
 }

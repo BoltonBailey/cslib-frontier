@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Kilian
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.MerkleTestHash
 import CslibFrontier.Crypto.Computational.Kilian.NP
 import CslibFrontier.Tactic.PPT

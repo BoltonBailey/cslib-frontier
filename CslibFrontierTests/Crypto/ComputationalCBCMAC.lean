@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.NormNum
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.LastBlockMask
 import CslibFrontier.Crypto.Negligible.Dyadic
 

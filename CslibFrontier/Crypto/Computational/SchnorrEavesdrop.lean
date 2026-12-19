@@ -415,6 +415,7 @@ private noncomputable def SchnorrEavesdropAdversary.typed (A : F.SchnorrEavesdro
     ProbComp.eval (A.commit n (d, F.encode d u, (List.ofFn views).map transcriptWords))
   respond s c := ProbComp.eval (A.respond n (s, List.ofFn c))
 
+-- shake: keep (compile-time equality witness for Impersonator.withSimulatedViews)
 /-- The word reduction `A.toDirect k Q` runs the generic reduction `withSimulatedViews`: at each
 security parameter `n` and group `d`, its fixed-group impersonator is that reduction applied to
 the typed view of `A`, with the law of the strict-PPT simulator (`schnorrSampledSimulate`) as the

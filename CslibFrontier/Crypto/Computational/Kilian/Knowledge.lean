@@ -13,11 +13,9 @@ import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.List.GetD
 
 /-!
 # Amplified compact PCP-table extraction and bounded-prefix Kilian NP arguments
