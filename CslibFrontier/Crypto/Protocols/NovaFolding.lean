@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+public import CslibFrontier.Crypto.Protocols.ZK.Folding
 
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
@@ -94,8 +95,11 @@ Model boundaries and out-of-scope items:
   `Cslib.Crypto.Protocols.NovaFolding.novaIVCFold`,
   `Cslib.Crypto.Protocols.NovaFolding.novaIVCVerifierStep`,
   `Cslib.Crypto.Protocols.NovaFolding.novaIVCVerifierFold`,
-  `Cslib.Crypto.Protocols.NovaFolding.novaIVCProverTranscript`: iterated accumulator-folding
-  definitions.
+  `Cslib.Crypto.Protocols.NovaFolding.novaIVCProverTranscript`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaStepToAccumStep`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaVerifierStepToAccumVerifierStep`: iterated
+  accumulator-folding definitions and generic `ZK.FoldingScheme` instantiation.
 
 ## Main results
 
@@ -113,10 +117,19 @@ Model boundaries and out-of-scope items:
 * `Cslib.Crypto.Protocols.NovaFolding.nova_fold_accepting_card_le_two_of_gW_binding`,
   `Cslib.Crypto.Protocols.NovaFolding.nova_fold_interactive_soundness_le_of_gW_binding`:
   information-theoretic `2 / q` soundness bound under perfectly `gW`-binding keys.
-* `Cslib.Crypto.Protocols.NovaFolding.nova_ivc_step_invariant`,
+* `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_complete`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_specialSoundness_of_gW_binding`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_soundness_of_gW_binding`: generic
+  `ZK.FoldingScheme` completeness, `3`-special soundness, and `2 / q` soundness in `ℝ≥0` under
+  perfectly `gW`-binding keys.
+* `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_accumFold_eq_novaIVCFold`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_accumProverTranscript_eq`,
+  `Cslib.Crypto.Protocols.NovaFolding.novaFoldingScheme_accumVerifierFold_eq`,
+  `Cslib.Crypto.Protocols.NovaFolding.nova_ivc_step_invariant`,
   `Cslib.Crypto.Protocols.NovaFolding.nova_ivc_from_trivial_invariant`,
   `Cslib.Crypto.Protocols.NovaFolding.novaIVCFold_fst_eq_verifierFold`: iterated `N`-step
-  accumulator-folding completeness and verifier transcript replay equivalence.
+  accumulator-folding completeness and verifier transcript replay equivalence via
+  `ZK.FoldingScheme`.
 
 ## Implementation notes
 
@@ -145,7 +158,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.NovaFolding
 
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal NNReal
 open Finset Matrix Cslib.Crypto Cslib.Probability
 
 /-! ### Section 1: Vector Pedersen Commitments and Discrete-Log Relations -/
@@ -1067,6 +1080,20 @@ section BindingSoundness
 
 variable {q m l n : ℕ} [Fact q.Prime]
 
+/-- A nontrivial `gW`-only discrete-log relation (`rel.aW ≠ 0`, `rel.aE = 0`) contradicts
+perfect `gW`-binding of `vecPedersen ck.gW ck.h`. -/
+private theorem false_of_gW_binding_dlRelation {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+    (ck : NovaCommitmentKey q G m n) (rel : DLRelation q m n)
+    (hgW : ∀ (v₁ v₂ : Fin n → ZMod q) (r₁ r₂ : ZMod q),
+      vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂ → v₁ = v₂)
+    (hrel : IsNontrivialDLRelation ck rel) (haW : rel.aW ≠ 0) (haE : rel.aE = 0) : False := by
+  have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
+      vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
+    have h0 := hrel.sum_eq_zero
+    rw [haE] at h0
+    simpa only [vecPedersen, Pi.zero_apply, zero_smul, Finset.sum_const_zero, add_zero] using h0
+  exact haW (hgW rel.aW 0 rel.b 0 hcomm)
+
 /-- **Information-Theoretic 3-Special Soundness Cardinality Bound**: information-theoretic
 perfectly-binding-key step (not computational soundness in prime-order Pedersen groups, where
 `vecPedersen ck.gW ck.h` admits discrete-log collisions whenever `n ≥ 1` with `ck.h ≠ 0` — i.e.,
@@ -1106,12 +1133,7 @@ theorem nova_fold_accepting_card_le_two_of_gW_binding {G : Type*} [AddCommGroup 
   | inr rel =>
     rw [hres] at hext
     rcases hext with ⟨hrel, haW, haE⟩
-    have hcomm : vecPedersen ck.gW ck.h rel.aW rel.b =
-        vecPedersen ck.gW ck.h (0 : Fin n → ZMod q) (0 : ZMod q) := by
-      have h0 := hrel.sum_eq_zero
-      rw [haE] at h0
-      simpa [vecPedersen] using h0
-    exact haW (hgW rel.aW 0 rel.b 0 hcomm)
+    exact false_of_gW_binding_dlRelation ck rel hgW hrel haW haE
   | inl out =>
     rcases out with ⟨W₁, W₂, _, _⟩
     rw [hres] at hext
@@ -1150,6 +1172,86 @@ theorem nova_fold_interactive_soundness_le_of_gW_binding {G : Type*} [AddCommGro
   · rw [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
 end BindingSoundness
+
+/-! ### Section 7b: Generic `ZK.FoldingScheme` Instantiation -/
+
+section GenericFolding
+
+variable {q m l n : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
+
+/-- Instantiate `Cslib.Crypto.Protocols.ZK.FoldingScheme` for Nova's committed relaxed R1CS
+folding scheme. -/
+@[expose] def novaFoldingScheme (S : R1CSInstance (ZMod q) m l n)
+    (ck : NovaCommitmentKey q G m n) :
+    ZK.FoldingScheme (CommittedRelaxedR1CS q G m l) (RelaxedR1CSWitness q m n)
+      G (ZMod q) (ZMod q) where
+  Rel U W := U.IsSatisfied S ck W
+  proverMsg U₁ U₂ W₁ W₂ rT :=
+    vecPedersen ck.gE ck.h (novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W) rT
+  foldInstance := novaFoldInstance
+  foldWitness U₁ U₂ W₁ W₂ rT r :=
+    novaFoldWitness W₁ W₂ (novaCrossTerm S U₁.u U₁.x W₁.W U₂.u U₂.x W₂.W) rT r
+  foldVerify U₁ U₂ commT r U' := U' = novaFoldInstance U₁ U₂ commT r
+
+/-- **Nova folding completeness** packaged as `ZK.FoldingScheme.FoldingComplete`. -/
+theorem novaFoldingScheme_complete (S : R1CSInstance (ZMod q) m l n)
+    (ck : NovaCommitmentKey q G m n) :
+    (novaFoldingScheme S ck).FoldingComplete :=
+  fun U₁ U₂ W₁ W₂ h₁ h₂ rT r => ⟨rfl, nova_fold_complete S ck U₁ U₂ W₁ W₂ h₁ h₂ rT r⟩
+
+/-- **Nova `3`-special soundness under perfectly `gW`-binding keys** packaged as
+`ZK.FoldingScheme.FoldingKSpecialSoundness 3`: information-theoretic perfectly-binding-key step
+(not computational soundness in prime-order Pedersen groups, where `vecPedersen ck.gW ck.h` admits
+discrete-log collisions whenever `n ≥ 1` with `ck.h ≠ 0` — i.e., every hiding Pedersen key — or
+whenever `n ≥ 2`). -/
+theorem novaFoldingScheme_specialSoundness_of_gW_binding [Fact q.Prime]
+    (S : R1CSInstance (ZMod q) m l n) (ck : NovaCommitmentKey q G m n)
+    (hgW : ∀ (v₁ v₂ : Fin n → ZMod q) (r₁ r₂ : ZMod q),
+      vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂ → v₁ = v₂) :
+    (novaFoldingScheme S ck).FoldingKSpecialSoundness 3
+      (fun _ _ _ chals resps =>
+        match novaExtractThreeChallenge (chals 0) (chals 1) (chals 2)
+            (resps 0).wit (resps 1).wit (resps 2).wit with
+        | Sum.inl (W₁, W₂, _, _) => ⟨W₁, W₂⟩
+        | Sum.inr _ => ⟨novaTrivialWitness, novaTrivialWitness⟩) := by
+  intro U₁ U₂ commT chals resps hinj hacc
+  have h01 : chals 0 ≠ chals 1 := fun h => absurd (hinj h) (by decide)
+  have h02 : chals 0 ≠ chals 2 := fun h => absurd (hinj h) (by decide)
+  have h12 : chals 1 ≠ chals 2 := fun h => absurd (hinj h) (by decide)
+  have hsat (i : Fin 3) :
+      (novaFoldInstance U₁ U₂ commT (chals i)).IsSatisfied S ck (resps i).wit := by
+    have ⟨heq, hrel⟩ := hacc i
+    exact heq ▸ hrel
+  have hext := nova_fold_threeChallenge_extract S ck U₁ U₂ commT h01 h02 h12
+    (resps 0).wit (resps 1).wit (resps 2).wit (hsat 0) (hsat 1) (hsat 2)
+  cases hres : novaExtractThreeChallenge (chals 0) (chals 1) (chals 2)
+      (resps 0).wit (resps 1).wit (resps 2).wit with
+  | inl out =>
+    rcases out with ⟨W₁, W₂, _, _⟩
+    rw [hres] at hext
+    simp only [hres]
+    exact ⟨hext.1, hext.2.1⟩
+  | inr rel =>
+    rw [hres] at hext
+    rcases hext with ⟨hrel, haW, haE⟩
+    exact False.elim (false_of_gW_binding_dlRelation ck rel hgW hrel haW haE)
+
+/-- **Nova folding soundness `≤ 2 / q` in `ℝ≥0` under perfectly `gW`-binding keys**:
+information-theoretic perfectly-binding-key step (not computational soundness in prime-order
+hiding Pedersen groups; see `novaFoldingScheme_specialSoundness_of_gW_binding`), obtained directly
+from `ZK.FoldingScheme.kSpecialSoundness_implies_soundness`. -/
+theorem novaFoldingScheme_soundness_of_gW_binding [Fact q.Prime]
+    (S : R1CSInstance (ZMod q) m l n) (ck : NovaCommitmentKey q G m n)
+    (hgW : ∀ (v₁ v₂ : Fin n → ZMod q) (r₁ r₂ : ZMod q),
+      vecPedersen ck.gW ck.h v₁ r₁ = vecPedersen ck.gW ck.h v₂ r₂ → v₁ = v₂) :
+    letI : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
+    (novaFoldingScheme S ck).FoldingSoundness ((2 : ℝ≥0) / (q : ℝ≥0)) := by
+  have : NeZero q := ⟨(Fact.out : q.Prime).ne_zero⟩
+  simpa only [Nat.reduceSub, Nat.cast_ofNat, ZMod.card] using
+    ZK.FoldingScheme.kSpecialSoundness_implies_soundness
+      (novaFoldingScheme_specialSoundness_of_gW_binding S ck hgW)
+
+end GenericFolding
 
 /-! ### Section 8: Iterated `N`-Step Accumulator-Folding Completeness -/
 
@@ -1254,6 +1356,67 @@ theorem nova_ivc_singleStep_invariant (S : R1CSInstance (ZMod q) m l n)
     (isSatisfied_toCommittedRelaxed_iff S ck _ st.x st.W st.rW).mpr ⟨rfl, hst⟩
   exact nova_fold_complete S ck acc.1 _ acc.2 _ hacc hstep st.rT st.r
 
+/-- Embed a `NovaIVCStep` into a generic `ZK.AccumStep` for `novaFoldingScheme`. -/
+@[expose] def novaStepToAccumStep (ck : NovaCommitmentKey q G m n) (st : NovaIVCStep q l n) :
+    ZK.AccumStep (CommittedRelaxedR1CS q G m l) (RelaxedR1CSWitness q m n) (ZMod q) (ZMod q) where
+  inst := toCommittedRelaxed (vecPedersen ck.gW ck.h st.W st.rW) st.x
+  wit := toRelaxedWitness st.W st.rW
+  challenge := st.r
+  rand := st.rT
+
+/-- Embed a `NovaIVCVerifierStep` into a generic `ZK.AccumVerifierStep` for `novaFoldingScheme`. -/
+@[expose] def novaVerifierStepToAccumVerifierStep (vt : NovaIVCVerifierStep q G l) :
+    ZK.AccumVerifierStep (CommittedRelaxedR1CS q G m l) G (ZMod q) where
+  inst := toCommittedRelaxed vt.commW vt.x
+  msg := vt.commT
+  challenge := vt.r
+
+/-- `(novaFoldingScheme S ck).accumFold` on embedded `NovaIVCStep`s agrees with `novaIVCFold`. -/
+theorem novaFoldingScheme_accumFold_eq_novaIVCFold (S : R1CSInstance (ZMod q) m l n)
+    (ck : NovaCommitmentKey q G m n)
+    (acc : CommittedRelaxedR1CS q G m l × RelaxedR1CSWitness q m n)
+    (steps : List (NovaIVCStep q l n)) :
+    (novaFoldingScheme S ck).accumFold ⟨acc.1, acc.2⟩ (steps.map (novaStepToAccumStep ck)) =
+      ⟨(novaIVCFold S ck acc steps).1, (novaIVCFold S ck acc steps).2⟩ := by
+  induction steps generalizing acc with
+  | nil => rfl
+  | cons st rest ih =>
+    simpa only [List.map_cons, ZK.FoldingScheme.accumFold_cons, ZK.FoldingScheme.accumStep,
+      novaFoldingScheme, novaStepToAccumStep, novaIVCFold, novaIVCFoldStep,
+      toCommittedRelaxed, toRelaxedWitness] using ih (novaIVCFoldStep S ck acc st)
+
+/-- `(novaFoldingScheme S ck).accumProverTranscript` agrees with `novaIVCProverTranscript`. -/
+theorem novaFoldingScheme_accumProverTranscript_eq (S : R1CSInstance (ZMod q) m l n)
+    (ck : NovaCommitmentKey q G m n)
+    (acc : CommittedRelaxedR1CS q G m l × RelaxedR1CSWitness q m n)
+    (steps : List (NovaIVCStep q l n)) :
+    (novaFoldingScheme S ck).accumProverTranscript ⟨acc.1, acc.2⟩
+        (steps.map (novaStepToAccumStep ck)) =
+      (novaIVCProverTranscript S ck acc steps).map
+        (novaVerifierStepToAccumVerifierStep (m := m)) := by
+  induction steps generalizing acc with
+  | nil => rfl
+  | cons st rest ih =>
+    simp only [List.map_cons, ZK.FoldingScheme.accumProverTranscript_cons,
+      ZK.FoldingScheme.accumStep, novaFoldingScheme, novaStepToAccumStep,
+      novaIVCProverTranscript, novaVerifierStepToAccumVerifierStep, novaIVCFoldStep,
+      toCommittedRelaxed, toRelaxedWitness]
+    exact congrArg (List.cons _) (ih (novaIVCFoldStep S ck acc st))
+
+/-- `(novaFoldingScheme S ck).accumVerifierFold` agrees with `novaIVCVerifierFold`. -/
+theorem novaFoldingScheme_accumVerifierFold_eq (S : R1CSInstance (ZMod q) m l n)
+    (ck : NovaCommitmentKey q G m n) (U_acc : CommittedRelaxedR1CS q G m l)
+    (vts : List (NovaIVCVerifierStep q G l)) :
+    (novaFoldingScheme S ck).accumVerifierFold U_acc
+        (vts.map (novaVerifierStepToAccumVerifierStep (m := m))) =
+      novaIVCVerifierFold U_acc vts := by
+  induction vts generalizing U_acc with
+  | nil => rfl
+  | cons vt rest ih =>
+    simpa only [List.map_cons, ZK.FoldingScheme.accumVerifierFold_cons,
+      novaFoldingScheme, novaVerifierStepToAccumVerifierStep, novaIVCVerifierFold,
+      novaIVCVerifierStep] using ih (novaIVCVerifierStep U_acc vt)
+
 /-- **Iterated `N`-Step Accumulator-Folding Completeness**:
 folding any list of `N = steps.length` satisfying standard R1CS instances `(u = 1, E = 0)` into a
 satisfying running committed relaxed R1CS accumulator preserves exact satisfiability (without
@@ -1265,12 +1428,11 @@ theorem nova_ivc_step_invariant (S : R1CSInstance (ZMod q) m l n)
     (hacc : acc.1.IsSatisfied S ck acc.2)
     (hsteps : ∀ st ∈ steps, S.IsSatisfied st.x st.W) :
     (novaIVCFold S ck acc steps).1.IsSatisfied S ck (novaIVCFold S ck acc steps).2 := by
-  induction steps generalizing acc with
-  | nil => exact hacc
-  | cons st rest ih =>
-    exact ih (novaIVCFoldStep S ck acc st)
-      (nova_ivc_singleStep_invariant S ck acc st hacc (hsteps st List.mem_cons_self))
-      (fun s hs => hsteps s (List.mem_cons_of_mem st hs))
+  have hinv := (ZK.FoldingScheme.accumFold_invariant (novaFoldingScheme_complete S ck)
+    ⟨acc.1, acc.2⟩ (steps.map (novaStepToAccumStep ck)) hacc fun st hst => by
+      rcases List.mem_map.mp hst with ⟨s, hs, rfl⟩
+      exact (isSatisfied_toCommittedRelaxed_iff S ck _ s.x s.W s.rW).mpr ⟨rfl, hsteps s hs⟩).1
+  rwa [novaFoldingScheme_accumFold_eq_novaIVCFold] at hinv
 
 /-- Starting from the trivial base accumulator `(0, 0, 0, 0)`, iterated folding of `N` satisfying
 standard R1CS steps produces a single satisfying committed relaxed R1CS accumulator. -/
@@ -1291,11 +1453,12 @@ theorem novaIVCFold_fst_eq_verifierFold (S : R1CSInstance (ZMod q) m l n)
     (steps : List (NovaIVCStep q l n)) :
     (novaIVCFold S ck acc steps).1 =
       novaIVCVerifierFold acc.1 (novaIVCProverTranscript S ck acc steps) := by
-  induction steps generalizing acc with
-  | nil => rfl
-  | cons st rest ih =>
-    simpa only [novaIVCFold, novaIVCProverTranscript, novaIVCVerifierFold,
-      novaIVCVerifierStep, novaIVCFoldStep] using ih (novaIVCFoldStep S ck acc st)
+  have h := (novaFoldingScheme S ck).accumFold_inst_eq_verifierFold
+    ⟨acc.1, acc.2⟩ (steps.map (novaStepToAccumStep ck))
+  rw [novaFoldingScheme_accumFold_eq_novaIVCFold,
+    novaFoldingScheme_accumProverTranscript_eq,
+    novaFoldingScheme_accumVerifierFold_eq] at h
+  exact h
 
 end IVCInvariant
 
