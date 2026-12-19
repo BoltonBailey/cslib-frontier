@@ -2227,6 +2227,7 @@ public import CslibFrontier.Computability.Distributed.Paxos.Quorums
 public import CslibFrontier.Computability.Communication.RandomizedEquality
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Program
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Script
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Reindex
 public import CslibFrontier.Algorithms.WordRAM.DFS.Visit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputHead
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Patches

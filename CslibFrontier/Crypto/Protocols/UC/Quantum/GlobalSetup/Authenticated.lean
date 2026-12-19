@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann, Peter Rindal
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Reindex
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 
 /-!
@@ -29,8 +29,6 @@ any of the borrowed wires to identify the caller.
 
 ## Main results
 
-* `onRight_wireMap` shows that installing an origin commutes with placing a caller's
-  wires in a larger register.
 * `stamp_scoped` restricts direct setup calls even after arbitrary replies.
 -/
 
@@ -42,43 +40,15 @@ open Cslib.Quantum Cslib.Crypto.Protocols.UC.GlobalPort
 
 section Routing
 
-variable {Q R J V W α : Type} {B L : R → Type} {E K : J → Type}
-
-/-- Rename the setup request, keeping local operations, local calls and wire loans intact. -/
-@[expose] def onRight (K E : J → Type) (f : Q → R) :
-    (q : QOp V ⊕ (Σ i : J ⊕ Q, Sum.elim K (fun a => L (f a)) i ↪ V)) →
-      ProbOracleComp (QPorts V (Sum.elim K L) (E ⊕ₒ B))
-        ((QPorts V (Sum.elim K (fun a => L (f a))) (E ⊕ₒ (fun a => B (f a)))) q)
-  | .inl op => ProbOracleComp.query
-      (spec := QPorts V (Sum.elim K L) (E ⊕ₒ B)) (.inl op)
-  | .inr ⟨.inl j, e⟩ => ProbOracleComp.query
-      (spec := QPorts V (Sum.elim K L) (E ⊕ₒ B)) (.inr ⟨.inl j, e⟩)
-  | .inr ⟨.inr q, e⟩ => ProbOracleComp.query
-      (spec := QPorts V (Sum.elim K L) (E ⊕ₒ B)) (.inr ⟨.inr (f q), e⟩)
-
-/-- Stamping and placement commute, including on arbitrary adaptive continuations. -/
-theorem onRight_wireMap (f : Q → R) (g : V ↪ W)
-    (p : ProbOracleComp (QPorts V (Sum.elim K (fun a => L (f a)))
-      (E ⊕ₒ (fun a => B (f a)))) α) :
-    ProbOracleComp.simulate (wireMap g)
-        (ProbOracleComp.simulate (Quantum.GlobalPort.onRight (B := B) (L := L) K E f) p) =
-      ProbOracleComp.simulate (Quantum.GlobalPort.onRight (B := B) (L := L) K E f)
-        (ProbOracleComp.simulate (wireMap g) p) := by
-  rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun q => ?_)
-  rcases q with op | ⟨i | j, e⟩ <;>
-    exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+variable {Q R : Type}
 
 /-- Rename a machine's setup requests, preserving its network calls and private operations. -/
 @[expose] def bindAdv {O NQ NR AQ AR : Type} {LN : NQ → Type} {LA : AQ → Type}
     (B L : R → Type) (f : Q → R)
     (A : QMachine O (Sum.elim LN (fun a => L (f a)))
       (netSpec NQ NR ⊕ₒ (fun a => B (f a))) LA (netSpec AQ AR)) :
-    QMachine O (Sum.elim LN L) (netSpec NQ NR ⊕ₒ B) LA (netSpec AQ AR) where
-  State := A.State
-  init := A.init
-  handle q s := ProbOracleComp.simulate
-    (Quantum.GlobalPort.onRight (B := B) (L := L) LN (netSpec NQ NR) f) ((A.handle q).run s)
+    QMachine O (Sum.elim LN L) (netSpec NQ NR ⊕ₒ B) LA (netSpec AQ AR) :=
+  bindRight L B f A
 
 end Routing
 
@@ -107,10 +77,9 @@ theorem stamp_scoped {α : Type} (P : Set (Caller I))
 /-- Install a reserved position of the protocol. -/
 @[expose] def component (D : Set I) :
     (q : QOp V ⊕ (Σ i : D × Q, Inside D L i ↪ V)) →
-      ProbOracleComp (QPorts V (Stamped I L) (Stamped I B)) ((QPorts V (Inside D L) (Inside D B)) q)
-  | .inl op => ProbOracleComp.query (spec := QPorts V (Stamped I L) (Stamped I B)) (.inl op)
-  | .inr ⟨r, e⟩ => ProbOracleComp.query (spec := QPorts V (Stamped I L) (Stamped I B))
-      (.inr ⟨inside D r, e⟩)
+      ProbOracleComp (QPorts V (Stamped I L) (Stamped I B))
+        ((QPorts V (Inside D L) (Inside D B)) q) :=
+  reindex (Stamped I L) (Stamped I B) (inside D)
 
 variable {In Out NQ NR AQ AR : Type} {LG : ℕ → Q → Type} {O : ℕ → Type}
   {LP : ℕ → Fin n × In → Type} {LN : ℕ → NQ → Type} {LA : ℕ → AQ → Type}
@@ -118,11 +87,7 @@ variable {In Out NQ NR AQ AR : Type} {LG : ℕ → Q → Type} {O : ℕ → Type
 /-- The protocol can originate calls only at positions in its reservation. -/
 @[expose] def bindTarget (π : QGlobalProtocol n In Out NQ NR (fun k => Inside D (LG k)) (Inside D B)
     O LP LN) : QGlobalProtocol n In Out NQ NR (fun k => Stamped I (LG k)) (Stamped I B) O LP LN :=
-  fun k C => {
-    State := (π k C).State
-    init := (π k C).init
-    handle q s := ProbOracleComp.simulate (component (B := B) (L := LG k) D)
-      (((π k C).handle q).run s) }
+  fun k C => bindPort (Stamped I (LG k)) (Stamped I B) (inside D) (π k C)
 
 /-- A single register family and a handler for each static corruption set.
 The handler can use the adversary origin and precisely the delegated positions. -/
