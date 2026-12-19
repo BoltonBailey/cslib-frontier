@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.Support
-import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
+import CslibFrontier.Computability.PolyTime.BitString.Combination
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Combinatorics.SetFamily.LYM

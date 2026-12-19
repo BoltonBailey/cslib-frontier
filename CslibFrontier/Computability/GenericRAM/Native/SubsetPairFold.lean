@@ -884,15 +884,6 @@ private theorem computableInPolyTime_scatterMask :
   have hq_sign := (binary_mod.comp ((unary_to_binary.comp hq_diff).prod (const 2))).beq (const 1)
   exact optionElimWithInput hfb hfall (encDecodedPair_mk_polyTime hq_indE hq_indU hq_sign)
 
-/-- **Unranking combinations is polynomial-time**, from `(m, k)` in unary and the rank in
-binary. -/
-@[fun_prop, program_certificate] theorem unrankCombination_polyTime :
-    ComputableInPolyTime (fun (((m, k), rank) : (ℕ × ℕ) × ℕ) => unrankCombination m k rank)
-      (encProd encParams encNat) encBits :=
-  (unrankComb_polyTime.comp
-    (id'.prod (pascalTable_polyTime.comp (fst encParams encNat).fst'))).of_enc_eq
-      fun ((m, k), rank) => congrArg encBits (unrankComb_eq_unrankCombination m k rank).symm
-
 end PlainProofs
 
 /-- Native certificate for `pascalTable`, selected via `NativeCertificate.ofPolyTime`. -/

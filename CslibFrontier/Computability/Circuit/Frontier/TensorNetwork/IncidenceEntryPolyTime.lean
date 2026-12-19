@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntry
-import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.BitString.Combination
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -125,7 +125,7 @@ theorem blockIndices_polyTime :
 theorem selectBlock_polyTime :
     ComputableInPolyTime (fun q : Block × ℕ => selectBlock q.1 q.2)
       (encProd encBlock encNat) encIncidences := by
-  have _ := bitsToList.comp (SubsetPairFold.unrankCombination_polyTime.comp
+  have _ := bitsToList.comp (computableInPolyTime_unrankCombination.comp
     (g := fun q : Block × ℕ => ((q.1.incidences.length, q.1.selected), q.2))
     (by polytime : ComputableInPolyTime _ (encProd encBlock encNat) _))
   polytime [selectBlock, encIncidences]

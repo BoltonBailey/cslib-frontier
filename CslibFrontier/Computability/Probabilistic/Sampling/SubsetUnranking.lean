@@ -10,8 +10,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Foundations.Data.BitString.Combination
 
-import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose
+import CslibFrontier.Computability.PolyTime.BitString.Combination
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.UniformRelabel
 This module builds a strict probabilistic polynomial-time (`Cslib.Probability.IsPPTOn`) approximate
 uniform `n`-subset sampler over `Fin m` on top of the library's certified combination unranker
 `Cslib.BitString.unrankCombination`, `Cslib.BitString.supportOfList`,
-`Cslib.BitString.subsetEquiv`, and `Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime`.
+`Cslib.BitString.subsetEquiv`, and `Cslib.BitString.computableInPolyTime_unrankCombination`.
 
 `sampleSubsetProgram m n width` draws `width` fair coin bits, reduces the resulting binary natural
 modulo `m.choose n` via `Cslib.ProbComp.sampleModNat`, and applies
@@ -94,7 +94,7 @@ theorem isPPTOn_sampleSubsetProgram {α : Type} {input : α ↪ List Bool}
   have hcb : ComputableInPolyTime
       (fun p : α × ℕ => BitString.unrankCombination (m p.1) (n p.1) p.2)
       (encProd input encNat) encBits :=
-    Cslib.GenericRAM.SubsetPairFold.unrankCombination_polyTime.comp'
+    Cslib.BitString.computableInPolyTime_unrankCombination.comp'
       (g := fun p : α × ℕ => ((m p.1, n p.1), p.2)) (by polytime)
   unfold sampleSubsetProgram
   exact hsample.map_with (f := fun a r => BitString.unrankCombination (m a) (n a) r) hcb
